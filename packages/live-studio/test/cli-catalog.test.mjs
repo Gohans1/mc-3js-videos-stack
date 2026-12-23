@@ -291,6 +291,8 @@ describe("cli-catalog structure & bidirectional repo drift", () => {
       "scripts/evals/find/dual.ts",
       "packages/live-studio/perf/render-bench/job.py",
       "packages/live-studio/src/tool-write.ts",
+      "packages/blood-studio/tools/export.ts",
+      ...pList("packages/blood-studio/viewer/", "build fixture/server", ".ts"),
       ...pList("scripts/voice/", "words fs_utils"),
       "scripts/tools/bake-spruce.py",
       ...pList("packages/real-actor/scripts/", "lion-skin rig-canine"),

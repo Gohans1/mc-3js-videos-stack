@@ -1,0 +1,14 @@
+namespace app
+
+/// Indices of the items in `category` (all when `.None`) whose title contains `query`, ignoring
+/// case.
+pub fn matching(items: Vec<protocol.Item>, category: Option<protocol.Category>, query: str) -> Vec<u64> {
+    let needle = std.text.lower(query)
+    let found: Vec<u64> = []
+    for i in 0..items.len() {
+        if category is .Some(wanted) && items[i].category != wanted { continue }
+        if needle.len() > 0 && !std.text.lower(items[i].title).contains(needle) { continue }
+        found.push(i)
+    }
+    found
+}

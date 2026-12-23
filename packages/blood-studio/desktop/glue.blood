@@ -1,0 +1,24 @@
+/// `native/host.c`.
+namespace desktop
+
+pub const WEB_VISIBLE: u32 = 1
+pub const WEB_INPUT: u32 = 2
+
+/// Ends the UI thread's event wait; workers call it after posting a reply.
+pub shareable extern service Waker {
+    fn wake() = "bsd_wake";
+}
+
+pub extern service Glue {
+    fn single_instance(title: [u8]) -> u32 = "bsd_single_instance";
+    fn attach(window: u64, user_data: [u8]) -> u32 = "bsd_attach";
+    /// Microseconds since the process was created.
+    fn uptime_us() -> u64 = "bsd_uptime_us";
+    fn web_sync(
+        url: [u8], x: f32, y: f32, w: f32, h: f32,
+        clip_x: f32, clip_y: f32, clip_w: f32, clip_h: f32, flags: u32,
+    ) = "bsd_web_sync";
+    fn web_release() = "bsd_web_release";
+    fn web_post(text: [u8]) -> u32 = "bsd_web_post";
+    fn web_next(mut out: [u8]) -> u64 = "bsd_web_next";
+}

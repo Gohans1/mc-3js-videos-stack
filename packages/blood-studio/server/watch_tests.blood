@@ -1,0 +1,14 @@
+namespace server
+
+test "a changed path says whether it is a film's notes, the favourites or a source file" {
+    let repo = "C:/repo"
+    assert changed_kind("C:\\repo\\films\\farm-stay\\notes\\notes.jsonl", repo) == .Notes { film: "farm-stay" }
+    assert changed_kind("C:/repo/favorites/default.json", repo) == .Favorites
+    assert changed_kind("C:/repo/films/farm-stay/src/scene.ts", repo) == .Source
+    assert changed_kind("C:/repo/vault/notes/a.json", repo) == .Source
+}
+
+test "watch roots inside another root are not watched twice" {
+    let roots = ["C:/repo/films/a/notes", "C:/repo/films", "C:/repo/favorites", "C:/repo/favorites", "C:/repo/films-old"]
+    assert outer_roots(roots) == ["C:/repo/favorites", "C:/repo/films", "C:/repo/films-old"]
+}

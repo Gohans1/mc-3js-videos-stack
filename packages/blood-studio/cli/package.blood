@@ -1,0 +1,8 @@
+Package {
+    name: "cli"
+    entry: "cli.main"
+    deps: [
+        Dep { name: "protocol", source: .Path { path: "../protocol" } },
+        Dep { name: "catalog", source: .Path { path: "../catalog" } },
+    ]
+}

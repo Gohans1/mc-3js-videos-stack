@@ -1,0 +1,22 @@
+/// The native Windows front end: `pkg/ui` (Direct3D 12 + DirectWrite) over the shared `app` core,
+/// with WebView2 children for the three.js and video panes.
+Package {
+    name: "desktop"
+    entry: "desktop.main"
+    deps: [
+        Dep { name: "protocol", source: .Path { path: "../protocol" } },
+        Dep { name: "app", source: .Path { path: "../app" } },
+        Dep { name: "ui", source: .Git { url: "https://github.com/anomalyco/blood", rev: "e586e2d8076a789720155edb95ad0f23c80dc050", path: "pkg/ui" }, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] },
+        Dep { name: "ui.app", source: .Git { url: "https://github.com/anomalyco/blood", rev: "e586e2d8076a789720155edb95ad0f23c80dc050", path: "pkg/ui/app" }, allow_ffi: true },
+        Dep { name: "http", source: .Git { url: "https://github.com/anomalyco/blood", rev: "e586e2d8076a789720155edb95ad0f23c80dc050", path: "pkg/http" }, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] },
+        Dep { name: "image", source: .Git { url: "https://github.com/anomalyco/blood", rev: "e586e2d8076a789720155edb95ad0f23c80dc050", path: "pkg/image" } },
+    ]
+    ffi: Ffi {
+        symbols: ["bsd_*"]
+        windows: Link {
+            c_sources: ["native/host.c"]
+            c_flags: ["-std=c23", "-DUNICODE", "-D_UNICODE", "-DNOMINMAX", "-DWIN32_LEAN_AND_MEAN"]
+            libs: ["WebView2LoaderStatic", "comctl32", "user32", "ole32", "oleaut32", "advapi32", "shell32", "shlwapi", "version"]
+        }
+    }
+}

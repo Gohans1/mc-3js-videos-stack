@@ -1,0 +1,136 @@
+/// Expands input patterns into files, and records a stamp for everything it looked at. A source
+/// is stale only when one of its stamps changed, so a warm open never lists a directory.
+namespace catalog
+
+/// What one path looked like.
+@derive(std.Json, Eq)
+pub struct Stamp {
+    pub path: str
+    pub found: bool = false
+    pub modified: i64 = 0
+    pub len: u64 = 0
+}
+
+/// A directory's time moves when an entry is added, removed or renamed; its size says nothing.
+pub fn stamp_of(path: str) -> catalog.Stamp needs { std.sys.Fs } {
+    try {
+        let st = std.sys.Fs.stat(path)?
+        if st.kind is .Symlink {
+            let target = std.sys.Fs.resolve(path)?
+            let real = std.sys.Fs.stat(target)?
+            return catalog.Stamp { path: path.clone(), found: true, modified: real.modified.ns }
+        }
+        let len = if st.kind is .Dir { 0 } else { st.len }
+        catalog.Stamp { path: path.clone(), found: true, modified: st.modified.ns, len }
+    } catch {
+        std.sys.IoError { .. } => catalog.Stamp { path: path.clone() },
+    }
+}
+
+pub fn stamps_fresh(stamps: Vec<catalog.Stamp>) -> bool needs { std.sys.Fs } {
+    for i in 0..stamps.len() {
+        if catalog.stamp_of(stamps[i].path) != stamps[i] { return false }
+    }
+    true
+}
+
+pub fn resolve_pattern(roots: catalog.Roots, pattern: str) -> str {
+    pattern.replace("{repo}", roots.repo).replace("{local}", roots.local).replace("{external}", roots.external)
+}
+
+pub struct Scanned {
+    pub paths: Vec<str> = []
+    pub docs: Vec<catalog.Doc> = []
+    pub stamps: Vec<catalog.Stamp> = []
+    pub unreadable: Vec<str> = []
+}
+
+pub fn Scanned.expand(mut s: catalog.Scanned, pattern: str, read: bool) needs { std.sys.Fs } {
+    let segments: Vec<str> = []
+    for part in pattern.split("/") { segments.push(part.clone()) }
+    let base = ""
+    let first: u64 = 0
+    while first < segments.len() && !segments[first].contains("*") {
+        if first > 0 { base.push("/") }
+        base.push(segments[first])
+        first += 1
+    }
+    if first == segments.len() {
+        catalog.take_path(mut s, base, read)
+    } else {
+        catalog.walk(mut s, base, segments, first, read)
+    }
+}
+
+/// A match: listed, and read when the input asks for text.
+priv fn take_path(mut s: catalog.Scanned, path: str, read: bool) needs { std.sys.Fs } {
+    let stamp = catalog.stamp_of(path)
+    let missing = !stamp.found
+    if missing || read { s.stamps.push(move stamp) }
+    if missing { return }
+    if read {
+        try {
+            s.docs.push(catalog.Doc { path: path.clone(), text: std.sys.Fs.read_text(path)? })
+        } catch {
+            std.sys.IoError { kind, .. } => {
+                s.unreadable.push("$path: $kind")
+                return
+            },
+            std.Malformed { .. } => {
+                s.unreadable.push("$path: not UTF-8")
+                return
+            },
+        }
+    }
+    s.paths.push(path.clone())
+}
+
+/// Matches `segments[at..]` below `dir`.
+priv fn walk(mut s: catalog.Scanned, dir: str, segments: Vec<str>, at: u64, read: bool) needs { std.sys.Fs } {
+    if !segments[at].contains("*") {
+        let next = "$dir/${segments[at]}"
+        if at + 1 == segments.len() {
+            catalog.take_path(mut s, next, read)
+        } else {
+            catalog.walk(mut s, next, segments, at + 1, read)
+        }
+        return
+    }
+    let stamp = catalog.stamp_of(dir)
+    let missing = !stamp.found
+    s.stamps.push(move stamp)
+    if missing { return }
+    try {
+        let entries = std.sys.Fs.list(dir)?
+        let deep = segments[at] == "**"
+        let match_at = if deep { at + 1 } else { at }
+        for i in 0..entries.len() {
+            let name: view str = entries[i].name
+            if name.starts_with(".") || name == "node_modules" { continue }
+            let kind = entries[i].kind
+            let is_dir = kind == .Dir || kind == .Symlink
+            if catalog.matches(name, segments[match_at]) {
+                if match_at + 1 == segments.len() {
+                    catalog.take_path(mut s, "$dir/$name", read && !(kind is .Dir))
+                } else if is_dir {
+                    catalog.walk(mut s, "$dir/$name", segments, match_at + 1, read)
+                }
+            }
+            if deep && is_dir { catalog.walk(mut s, "$dir/$name", segments, at, read) }
+        }
+    } catch {
+        std.sys.IoError { kind, .. } => s.unreadable.push("$dir: $kind"),
+    }
+}
+
+/// `*`, `*.ext,ext` (case-insensitive) or a literal name.
+pub fn matches(name: str, segment: str) -> bool {
+    if segment == "*" { return true }
+    if !segment.starts_with("*.") { return name == segment }
+    let lower = std.text.lower(name)
+    let extensions = segment[2..].clone()
+    for ext in extensions.split(",") {
+        if lower.len() > ext.len() + 1 && lower.ends_with(ext) && lower.byte(lower.len() - ext.len() - 1) == '.' { return true }
+    }
+    false
+}

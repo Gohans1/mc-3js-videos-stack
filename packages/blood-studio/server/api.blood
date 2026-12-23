@@ -1,0 +1,185 @@
+/// The dashboard's JSON routes. Each is a thin reading of the catalog or the studios board.
+namespace server
+
+const PAGE_LIMIT: u64 = 500
+/// Below this a gzip header costs more than it saves.
+const GZIP_FROM: u64 = 1024
+/// A studios answer older than this is scanned again, in the background.
+const SCAN_STALE_MS: u64 = 5000
+
+@derive(std.Json)
+priv struct Problem {
+    message: str
+}
+
+@derive(std.Json)
+priv struct StudioBody {
+    film: str
+}
+
+@derive(std.Json)
+priv struct MarkEvent {
+    uid: str
+    mine: protocol.Mine
+}
+
+pub fn catalog_query(pairs: [(str, str)]) -> protocol.Query {
+    let query = protocol.Query {}
+    for i in 0..pairs.len() {
+        let value = pairs[i].1.clone()
+        match pairs[i].0 {
+            "path" => query.path = move value
+            "kind" => query.kind = move value
+            "q" => query.q = move value
+            "list" => query.list = move value
+            "role" => query.role = move value
+            "fav" => query.fav = value == "1" || value == "true"
+            "noted" => query.noted = value == "1" || value == "true"
+            "offset" => query.offset = std.num.parse_u64(value) catch { _ => 0 }
+            "limit" => query.limit = std.num.min(std.num.parse_u64(value) catch { _ => query.limit }, PAGE_LIMIT)
+            _ => {}
+        }
+    }
+    query
+}
+
+pub fn error_response(code: u16, message: str) -> http.Response {
+    http.Response.json(code, Problem { message: message.clone() })
+}
+
+priv fn accepts_gzip(req: http.Request) -> bool { (req.header("accept-encoding") ?? "").contains("gzip") }
+
+/// A `200` JSON answer, compressed when it is worth it and the client takes gzip.
+priv fn json_response(req: http.Request, body: str) -> http.Response {
+    let bytes = std.bytes.of_str(body)
+    let response = if bytes.len() >= GZIP_FROM && accepts_gzip(req) {
+        http.Response.bytes(200, std.compress.gzip.compress_level(bytes, 1))
+            .with_header("content-encoding", "gzip")
+    } else {
+        http.Response.bytes(200, bytes)
+    }
+    response.with_content_type("application/json").with_header("vary", "accept-encoding")
+}
+
+priv fn query_pairs_of(req: http.Request) -> Option<Vec<(str, str)>> {
+    let raw = std.bytes.to_str(req.query()) catch { _ => return .None }
+    let pairs = http.parse_query_pairs(raw) catch { _ => return .None }
+    .Some(pairs)
+}
+
+priv fn param_of(pairs: [(str, str)], key: str) -> str {
+    for i in 0..pairs.len() {
+        if pairs[i].0 == key { return pairs[i].1.clone() }
+    }
+    ""
+}
+
+/// `GET /api/index`, built and compressed once per catalog version.
+pub fn index_response(mut app: server.App, library: catalog.Catalog, req: http.Request) -> http.Response {
+    let version = library.version()
+    if app.index is .None || app.index_version != version {
+        let body = std.json.encode(protocol.Index { version, tree: library.tree(), problems: library.problems() })
+        let raw = std.bytes.of_str(body)
+        app.index = .Some(server.Asset {
+            content_type: "application/json"
+            etag: "\"index-$version\""
+            gzip: std.compress.gzip.compress_level(raw, 6)
+            raw
+        })
+        app.index_version = version
+    }
+    if app.index is .Some(cached) { return server.Asset.respond(cached, req) }
+    http.Response.status(500)
+}
+
+/// `GET /api/items?path=&kind=&q=&fav=&offset=&limit=`.
+pub fn items_response(library: catalog.Catalog, req: http.Request) -> http.Response {
+    let .Some(pairs) = query_pairs_of(req) else { return error_response(400, "the query string is not valid") }
+    let raw = std.bytes.to_str(req.query()) catch { _ => return error_response(400, "the query string is not UTF-8") }
+    let etag = server.etag_of(std.bytes.of_str("${library.version()} $raw"))
+    if req.header("if-none-match") == .Some(etag.clone()) {
+        return http.Response.empty(304).with_header("etag", etag)
+    }
+    json_response(req, std.json.encode(library.query(catalog_query(pairs))))
+        .with_header("etag", etag)
+        .with_header("cache-control", "private, no-cache")
+}
+
+/// `GET /api/item?uid=`.
+pub fn item_response(library: catalog.Catalog, req: http.Request) -> http.Response {
+    let .Some(pairs) = query_pairs_of(req) else { return error_response(400, "the query string is not valid") }
+    let .Some(detail) = library.get(param_of(pairs, "uid")) else { return error_response(404, "no such item") }
+    json_response(req, std.json.encode(detail)).with_header("cache-control", "private, no-cache")
+}
+
+/// The file a record offers as `part`, or empty.
+priv fn part_path(record: protocol.Record, part: str) -> str {
+    match part {
+        "thumb" => record.preview.thumb.clone()
+        "audio" => record.preview.audio.clone()
+        "video" => record.preview.video.clone()
+        "model" => record.preview.model.clone()
+        "file" => record.file.clone()
+        _ => ""
+    }
+}
+
+/// `GET /api/file?uid=&part=[&rel=]` and `GET /api/thumb?uid=`. `rel` asks for a file the part's
+/// glTF names. `Err` is the answer when the record has no such file.
+pub fn record_file(library: catalog.Catalog, req: http.Request, only_part: str) -> std.Result<str, http.Response>
+    needs { std.sys.Fs }
+{
+    let .Some(pairs) = query_pairs_of(req) else { return .Err(error_response(400, "the query string is not valid")) }
+    let .Some(detail) = library.get(param_of(pairs, "uid")) else { return .Err(error_response(404, "no such item")) }
+    let part = if only_part.is_empty() { param_of(pairs, "part") } else { only_part.clone() }
+    let path = part_path(detail.record, if part.is_empty() { "file" } else { part })
+    if path.is_empty() { return .Err(error_response(404, "the item has no such file")) }
+    let rel = param_of(pairs, "rel")
+    if rel.is_empty() { return .Ok(move path) }
+    let .Some(related) = related_file(path, rel, detail.record.files.view_of()) else { return .Err(error_response(404, "the model names no such file")) }
+    .Ok(move related)
+}
+
+/// `POST /api/mark`: the item's favourite, note, role and tags.
+pub fn mark_response(mut library: catalog.Catalog, req: http.Request) -> http.Response
+    needs { std.sys.Fs, std.sys.Env, std.sys.Clock, http.SseHub }
+{
+    let text = std.bytes.to_str(req.body_bytes()) catch { _ => return error_response(400, "the body is not UTF-8") }
+    let change = std.json.decode<protocol.MarkChange>(text) catch {
+        _ => return error_response(422, "the body is not a mark change")
+    }
+    if library.get(change.uid).is_none() { return error_response(404, "no such item") }
+    try {
+        let detail = library.mark(change)?
+        let event = MarkEvent { uid: detail.record.uid.clone(), mine: detail.mine.clone() }
+        let _ = http.SseHub.publish(TOPIC, http.SseFrame { event: "mark", data: std.json.encode(event) })
+        http.Response.json(200, detail)
+    } catch {
+        catalog.Failed { message } => error_response(409, message),
+    }
+}
+
+/// `GET /api/studios`: the last scan at once, and a new one when it is old.
+pub fn studios_response(mut board: server.Board, asks: std.sync.Sink<server.StudioAsk>, req: http.Request) -> http.Response
+    needs { std.sys.Clock }
+{
+    let now_ms = std.sys.Clock.wall().ns.to_u64() / 1_000_000
+    if !board.scan_queued && now_ms > board.scanned_at_ms + SCAN_STALE_MS {
+        if asks.try_send(.Scan).is_ok() { board.scan_queued = true }
+    }
+    json_response(req, std.json.encode(server.Board.overview(board)))
+}
+
+/// `POST /api/studios/start` and `/stop` with `{"film": name}`. The work happens on the studios
+/// task; `202` says it was taken on, and the `studios` event says when the list changed.
+pub fn studio_action_response(mut board: server.Board, asks: std.sync.Sink<server.StudioAsk>, req: http.Request, start: bool) -> http.Response
+    needs { http.SseHub }
+{
+    let text = std.bytes.to_str(req.body_bytes()) catch { _ => return error_response(400, "the body is not UTF-8") }
+    let body = std.json.decode<StudioBody>(text) catch { _ => return error_response(422, "the body is not {\"film\": name}") }
+    if !board.seen.films.contains(body.film) { return error_response(404, "no such film") }
+    let .Some(ask) = server.Board.ask(mut board, body.film, start) else { return http.Response.status(204) }
+    if asks.try_send(move ask).is_err() { return error_response(503, "the server is stopping") }
+    let _ = http.SseHub.publish(TOPIC, http.SseFrame { event: "studios", data: "{}" })
+    http.Response.status(202)
+}

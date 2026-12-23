@@ -1,0 +1,14 @@
+{
+  "//": "Type-check only (bun build reads tsconfig.json): this folder is not a workspace member, so three's types are pointed at here.",
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "three": ["../../camera-lab/node_modules/@types/three/index.d.ts"],
+      "three/addons/*": ["../../camera-lab/node_modules/@types/three/examples/jsm/*"],
+      "film-kit/*": ["../../film-kit/src/*"],
+      "film-props/*": ["../../film-props/src/*"],
+      "film-stage/*": ["../../film-stage/src/*"],
+      "real-actor/*": ["../../real-actor/src/*"]
+    }
+  }
+}

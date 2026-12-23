@@ -1,0 +1,163 @@
+/// The dashboard's records: what `catalog` produces and what the server and CLI send.
+/// Kinds and sidebar paths are plain text, so a new source or folder needs no change here.
+namespace protocol
+
+@derive(std.Json, Eq)
+pub struct Fact {
+    pub key: str
+    pub value: str
+}
+
+/// Where a page finds what to show. Every path is a file on the server's disk.
+@derive(std.Json, Eq)
+pub struct Preview {
+    pub thumb: str = ""
+    pub audio: str = ""
+    pub video: str = ""
+    pub model: str = ""
+    /// How the page plays `model`, or an item that exists only as code (`camera`, `dance`, ...).
+    pub loader: str = ""
+}
+
+@derive(std.Json, Eq)
+pub struct Record {
+    /// `<namespace>:<stable key>`; sounds keep their bare `bun run find` id. It is also the id
+    /// stored in `favorites/<list>.json`.
+    pub uid: str
+    pub kind: str
+    /// The sidebar node, segments joined with `/`.
+    pub path: str
+    pub title: str
+    pub about: str = ""
+    pub tags: Vec<str> = []
+    pub aliases: Vec<str> = []
+    /// `downloaded`, `edited`, `home-made`, or empty when unknown.
+    pub origin: str = ""
+    pub author: str = ""
+    pub url: str = ""
+    pub license: str = ""
+    /// What the licence allows: `free`, `credit`, `no-raw`, `personal`, `mod` or `unknown`.
+    pub redistribute: str = ""
+    /// The command that gets or shows the item.
+    pub cli: str = ""
+    pub import_path: str = ""
+    pub file: str = ""
+    /// Every file of a model that comes in several, wherever they sit.
+    pub files: Vec<str> = []
+    pub films: Vec<str> = []
+    pub facts: Vec<protocol.Fact> = []
+    pub preview: protocol.Preview = protocol.Preview {}
+    /// Takes of one sound family share this; starring any take stars the family, as `find` does.
+    pub group: str = ""
+    /// Its favourite lives in the `sounds` bucket of the list, not `effects`.
+    pub sound: bool = false
+    /// The id favourites store, when it is not `uid`: a second view of an item stars the same one.
+    pub star: str = ""
+}
+
+/// What people attached to an item. Joined at read time, never stored in the catalog.
+@derive(std.Json, Eq)
+pub struct Mine {
+    /// Favourite lists holding the item.
+    pub lists: Vec<str> = []
+    pub note: str = ""
+    pub role: str = ""
+    pub tags: Vec<str> = []
+    pub by: str = ""
+    pub at: str = ""
+}
+
+/// The full item: `GET /api/item`.
+@derive(std.Json, Eq)
+pub struct Detail {
+    pub record: protocol.Record
+    pub mine: protocol.Mine = protocol.Mine {}
+}
+
+/// A list row: only what a card shows.
+@derive(std.Json, Eq)
+pub struct Row {
+    pub uid: str
+    pub kind: str
+    pub path: str
+    pub title: str
+    pub about: str = ""
+    pub origin: str = ""
+    pub license: str = ""
+    pub thumb: bool = false
+    pub audio: bool = false
+    pub video: bool = false
+    pub favorite: bool = false
+    pub note: str = ""
+    pub role: str = ""
+}
+
+@derive(std.Json)
+pub struct Page {
+    pub version: u64
+    /// Matches before `offset` and `limit`.
+    pub total: u64
+    pub items: Vec<protocol.Row> = []
+}
+
+@derive(std.Json)
+pub struct Node {
+    pub path: str
+    pub title: str
+    pub count: u64 = 0
+    pub children: Vec<protocol.Node> = []
+}
+
+/// Something a source could not read, or an item lacking what a card or copy needs.
+@derive(std.Json, Eq)
+pub struct Problem {
+    pub source: str
+    /// `error` when items are missing, `warning` when they are incomplete.
+    pub severity: str
+    pub message: str
+    pub path: str = ""
+}
+
+/// `GET /api/index`.
+@derive(std.Json)
+pub struct Index {
+    pub version: u64
+    pub tree: Vec<protocol.Node> = []
+    pub problems: Vec<protocol.Problem> = []
+}
+
+/// Filters are all optional; an empty string or `false` does not filter.
+@derive(std.Json)
+pub struct Query {
+    /// A sidebar node; its whole subtree matches.
+    pub path: str = ""
+    pub kind: str = ""
+    /// Words that must all appear in the uid, title, tags, about, path or note.
+    pub q: str = ""
+    pub fav: bool = false
+    /// The favourites list `fav` reads.
+    pub list: str = "default"
+    pub noted: bool = false
+    pub role: str = ""
+    pub offset: u64 = 0
+    pub limit: u64 = 100
+}
+
+/// The body of `POST /api/mark`: every absent field keeps its value.
+@derive(std.Json)
+pub struct MarkChange {
+    pub uid: str
+    pub favorite: Option<bool> = .None
+    pub list: str = "default"
+    pub note: Option<str> = .None
+    pub role: Option<str> = .None
+    pub tags: Option<Vec<str>> = .None
+    pub by: str = "human"
+}
+
+/// A directory whose changes mean `source` may be stale.
+@derive(std.Json, Eq)
+pub struct Watch {
+    pub source: str
+    pub path: str
+}

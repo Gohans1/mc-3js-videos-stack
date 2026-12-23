@@ -56,6 +56,7 @@ import {
   matchesMcPackSource,
   type McAssetItem,
 } from "../packages/mc-assets/src/catalog.ts";
+import type { WorldPartRecord } from "../packages/film-worlds/src/types";
 import type { BiomeEnvironment } from "../packages/mc-assets/src/environment";
 import type { MinecraftRecipe } from "../packages/mc-assets/src/recipes";
 import { listActingBeats, type ActingBeatMeta } from "../packages/real-actor/src/beats/index.ts";
@@ -1352,7 +1353,7 @@ const STAR_PREFIX: Record<string, string> = {
 };
 type Favorites = { sounds: string[]; effects: string[] };
 type FavoriteLists = ReturnType<typeof favoriteLists>;
-const starOf = (x: Entry) =>
+export const starOf = (x: Entry) =>
   SOUND.includes(x.kind)
     ? { kind: "sounds" as const, id: x.id }
     : isObjectKind(x.kind)
@@ -1508,7 +1509,7 @@ const mcItemToEntry = (item: McAssetItem, pickedSet?: Set<string>): Entry => {
   };
 };
 
-const filmPropsEntries = (): Entry[] => {
+export const filmPropsEntries = (): Entry[] => {
   const out: Entry[] = [];
   const seenFactories = new Set<string>();
   for (const item of ASSETS_CATALOG) {
@@ -1569,6 +1570,25 @@ const filmPropsEntries = (): Entry[] => {
   return out;
 };
 
+const filmWorldEntries = (): Entry[] => {
+  const worlds = join(ROOT, "packages", "film-worlds", "src");
+  if (!existsSync(worlds)) return [];
+  return readdirSync(worlds, { withFileTypes: true }).flatMap((dir) => {
+    const file = join(worlds, dir.name, "parts.json");
+    if (!dir.isDirectory() || !existsSync(file)) return [];
+    const parts = parseFileJson(readFileSync(file, "utf8")) as Record<string, WorldPartRecord>;
+    return Object.entries(parts).map(([part, { label, area, size }]): Entry => ({
+      kind: "prop",
+      id: `film-worlds:${dir.name}:${part}`,
+      cat: dir.name,
+      title: label,
+      about: `${part.replaceAll("-", " ")}, ${area}, ${size.map((m) => m.toFixed(2)).join(" x ")} m, from film-worlds/${dir.name}`,
+      src: "film-worlds",
+      data: { source: "film-worlds", scope: "film-worlds", world: dir.name, part, renderable: true },
+    }));
+  });
+};
+
 export async function objectEntries(options?: {
   vaultRoot?: string;
   gohansPackDir?: string;
@@ -1588,7 +1608,7 @@ export async function objectEntries(options?: {
     gohansPackDir: options?.gohansPackDir,
     quiet: options?.quiet,
   });
-  const out = [...cat.items.map((it) => mcItemToEntry(it, pickedSet)), ...filmPropsEntries()];
+  const out = [...cat.items.map((it) => mcItemToEntry(it, pickedSet)), ...filmPropsEntries(), ...filmWorldEntries()];
 
   const propLib = openPropLibrary(filmRoot ?? join(ROOT, "__no_film__"), vaultRoot);
   const propsCat = await propLib.catalog();
@@ -1645,7 +1665,7 @@ function partitionObjectEntries<T extends Entry>(entries: T[]) {
   return { pos, fixed, mc };
 }
 
-function foldObjectEntries<T extends Entry>(entries: T[]): T[] {
+export function foldObjectEntries<T extends Entry>(entries: T[]): T[] {
   const { pos, fixed, mc } = partitionObjectEntries(entries);
   type FoldedRow = T & { _orig?: T };
   const foldedMc: FoldedRow[] = foldObjectVariants(mc).map((group) => {
@@ -1999,6 +2019,7 @@ const MAKE_LOOK =
   'a named look preset: bun run find --kind look (docu-clean, teal-amber, noir-slate, warm-film, horror-cold, neon-pop, bleach-grit), mix adjust sliders (bun run find --kind adjust), or load a .cube LUT, adjust.json items[].grade.lut {"url","name","amount"}';
 const SOURCE_REPO_PATH: Record<string, string> = {
   "film-props": "packages/film-props/src/",
+  "film-worlds": "packages/film-worlds/src/",
   gohans: "packages/mc-assets/src/",
   global: "vault/props/",
   "this-film": "src/props/",
@@ -2490,6 +2511,11 @@ function details(x: Entry): string[] {
       if (files.length) out.push(files.join("; "));
       if (scopeName === "film-props" && typeof d.subpath === "string" && typeof d.factory === "string") {
         out.push(`use: import { ${d.factory} } from "film-props/${d.subpath}";`);
+      } else if (scopeName === "film-worlds") {
+        out.push(
+          `files: bun run real-asset pack install ${d.world} --part ${d.part} --film films/<name>  (without --part: the whole place)`,
+          `use: import { loadPart } from "film-worlds/${d.world}"; const thing = await loadPart(renderer, "${d.part}");`,
+        );
       } else if (scopeName === "global") {
         out.push(
           `use: bun run asset use ${x.id} --film films/<name>  (copies into src/props/; keeps relative imports safe)`,

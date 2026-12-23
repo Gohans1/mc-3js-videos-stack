@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Blood Studio</title>
+<link rel="icon" href="data:,">
+<style>
+  * { box-sizing:border-box }
+  html,body { margin:0; height:100%; overflow:hidden; background:#101113; color-scheme:dark; font:14px system-ui,sans-serif }
+  #surface { position:relative; width:100%; height:100%; height:100dvh; overflow:hidden; user-select:none; touch-action:none; outline:none }
+  #surface > canvas,#access,#access-overlay,:is(#access,#access-overlay) button,#portals { position:absolute; inset:0; width:100%; height:100%; pointer-events:none }
+  :is(#access,#access-overlay) input { position:absolute; top:0; left:0; pointer-events:auto; user-select:text; touch-action:auto;
+    background:transparent; border:0; padding:0 10px; font:13px system-ui; color:#efeff1; caret-color:#b9d5ff; border-radius:6px; min-width:0 }
+  :is(#access,#access-overlay) button { background:none; padding:0; border:none; border-radius:6px; color:white }
+  #portals { overflow:hidden }
+  #portals > * { position:absolute; top:0; left:0; margin:0; display:block; will-change:transform }
+  #portals img { object-fit:cover }
+  #portals > div { background:#1d1e22; touch-action:none }
+  #error { position:fixed; left:12px; bottom:12px; color:#ffb6b5 }
+  #status, #counter, #stats, #renderer { display:none }
+</style>
+<div id="surface" data-manual="true" data-capture-scroll="true" role="group" aria-label="Blood Studio">
+  <canvas id="back" aria-hidden="true"></canvas>
+  <canvas id="labels" aria-hidden="true"></canvas>
+  <!-- Above #labels: the renderer paints base shapes onto #labels when a frame interleaves them with text. -->
+  <div id="portals"></div>
+  <div id="access"></div>
+</div>
+<p id="error" role="alert" hidden></p>
+<span id="status"></span><span id="counter"></span><span id="stats"></span><span id="renderer"></span>
+<script type="module" src="boot.js"></script>
+</html>

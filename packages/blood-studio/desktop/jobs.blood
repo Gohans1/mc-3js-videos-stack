@@ -1,0 +1,149 @@
+/// Everything that blocks, on worker tasks. Replies reach the UI thread through a channel, and
+/// `Waker.wake` ends its event wait.
+namespace desktop
+
+pub enum Job {
+    Catalog
+    /// Fetch, decode and scale the thumbnail of `items[index]` to `w` by `h` pixels.
+    Thumb { index: u64, id: u64, w: u32, h: u32 }
+    Favorite { id: u64, favorite: bool }
+    Note { id: u64, note: str }
+    /// Build the viewer's `show` command for a catalog record; `motion` may be empty.
+    Show { uid: str, motion: str }
+}
+
+/// The body of `POST /api/note`.
+@derive(std.Json)
+priv struct NoteBody {
+    id: u64
+    note: str
+}
+
+pub enum Reply {
+    Catalog { items: Vec<protocol.Item> }
+    Thumb { index: u64, w: u32, h: u32, rgba: Vec<u8>, decode_us: u64 }
+    ThumbFailed { index: u64 }
+    Favorite { id: u64, favorite: bool }
+    Status { text: str }
+    Show { command: str }
+}
+
+priv fn post(replies: std.sync.Channel<desktop.Reply>, move reply: desktop.Reply) needs { desktop.Waker } {
+    let _ = replies.try_send(move reply)
+    desktop.Waker.wake()
+}
+
+priv fn scaled(bytes: [u8], w: u32, h: u32) -> image.Image fails { image.Error } {
+    let source = image.decode(bytes, image.Caps.default())?
+    image.resample(source, w, h, .Box)?
+}
+
+priv fn thumb(base: str, index: u64, id: u64, w: u32, h: u32) -> desktop.Reply
+    needs { http.Client, std.sys.Clock }
+{
+    try {
+        let response = http.Client.execute(http.ClientRequest.get("$base/thumb/$id"))?.filter_status_ok()?
+        let start = std.sys.Clock.now()
+        let out = scaled(response.body.view_of(), w, h)?
+        let decode_us = (std.sys.Clock.now() - start) / 1000
+        .Thumb { index, w: out.w, h: out.h, rgba: out.pixels.clone(), decode_us }
+    } catch {
+        _ => .ThumbFailed { index }
+    }
+}
+
+priv fn record(base: str, uid: str) -> Option<protocol.Record> needs { http.Client } {
+    try {
+        let url = "$base/api/item?uid="
+        std.enc.push_percent(mut url, uid, .Component)
+        let response = http.Client.execute(http.ClientRequest.get(url))?.filter_status_ok()?
+        let detail = response.json<protocol.Detail>()?
+        .Some(detail.record.clone())
+    } catch {
+        _ => .None
+    }
+}
+
+/// `viewer/src/messages.ts` `{type: "show"}`; `.None` when the server has no such record.
+priv fn show_command(base: str, uid: str, motion: str) -> Option<str> needs { http.Client } {
+    let .Some(shown) = record(base, uid) else { return .None }
+    let options = ""
+    if !motion.is_empty() {
+        let .Some(performed) = record(base, motion) else { return .None }
+        options = ",\"options\":{\"motion\":${std.json.encode(performed)}}"
+    }
+    .Some("{\"type\":\"show\",\"record\":${std.json.encode(shown)}$options}")
+}
+
+pub fn work(base: str, jobs: std.sync.Channel<desktop.Job>, replies: std.sync.Channel<desktop.Reply>)
+    needs { http.Client, std.sys.Clock, desktop.Waker }
+{
+    loop {
+        let job = try { jobs.recv()? } catch { std.sync.ChannelClosed {} => break }
+        match move job {
+            .Catalog => {
+                try {
+                    let response = http.Client.execute(http.ClientRequest.get("$base/api/items"))?
+                    let catalog: protocol.Catalog = response.json<protocol.Catalog>()?
+                    post(replies, .Catalog { items: catalog.items.clone() })
+                } catch {
+                    _ => post(replies, .Status { text: "catalog failed" })
+                }
+            }
+            .Thumb { index, id, w, h } => post(replies, thumb(base, index, id, w, h))
+            .Favorite { id, favorite } => {
+                let change = protocol.Favorite { id, favorite }
+                try {
+                    let _ = http.Client.execute(http.ClientRequest.post("$base/api/favorite").with_json(change))?
+                } catch {
+                    _ => post(replies, .Status { text: "save failed" })
+                }
+            }
+            .Note { id, note } => {
+                try {
+                    let body = NoteBody { id, note: move note }
+                    let _ = http.Client.execute(http.ClientRequest.post("$base/api/note").with_json(body))?
+                } catch {
+                    _ => post(replies, .Status { text: "save failed" })
+                }
+            }
+            .Show { uid, motion } => match show_command(base, uid, motion) {
+                .Some(command) => post(replies, .Show { command: command.clone() })
+                .None => post(replies, .Status { text: "no such record" })
+            }
+        }
+    }
+}
+
+priv fn read_events(base: str, replies: std.sync.Channel<desktop.Reply>)
+    needs { http.Tls, std.sys.Net, std.sys.Poll, std.sys.Clock, http.HostLookup, desktop.Waker }
+    fails { http.ClientError }
+{
+    let request = http.ClientRequest.get("$base/api/events").with_timeout(http.ClientTimeout.streaming())
+    let config = http.StreamConfig { allow_http: true, allow_private_ips: true }
+    let stream = http.HttpStream.open(request, config)?
+    defer http.HttpStream.close(move stream)
+    post(replies, .Status { text: "live" })
+    let parser = http.SseParser.new()
+    loop {
+        let .Some(event) = stream.next_sse(mut parser)? else { break }
+        if event.event == "favorite" {
+            try {
+                let change = std.json.decode<protocol.Favorite>(event.data)?
+                post(replies, .Favorite { id: change.id, favorite: change.favorite })
+            } catch {
+                std.json.Bad { .. } => post(replies, .Status { text: "bad event" })
+            }
+        }
+    }
+}
+
+/// Holds the server's event stream open, reconnecting until the scope is cancelled.
+pub fn listen(base: str, replies: std.sync.Channel<desktop.Reply>)
+    needs { http.Tls, std.sys.Net, std.sys.Poll, std.sys.Clock, http.HostLookup, std.tasks.Tasks, desktop.Waker }
+{
+    while !std.tasks.scope_cancelled() {
+        try { read_events(base, replies)? } catch { _ => post(replies, .Status { text: "offline" }) }
+        std.sys.Clock.sleep(std.time.seconds(1))
+    }
+}

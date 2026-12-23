@@ -1,0 +1,142 @@
+/// The one dashboard process: it serves the web app, the desktop app and, through
+/// `tailscale serve`, the phone. It listens on loopback only.
+namespace server
+
+const LEGACY_ITEMS: u64 = 2000
+
+@derive(cli.Command)
+priv struct Args {
+    @cli.Command(default: "8787", help: "port on 127.0.0.1") port: u16,
+    @cli.Command(default: "dist", value_name: "DIR", help: "built app, thumbnails and saved state") dir: str,
+}
+
+priv struct Stop {
+    message: str
+}
+
+priv fn open_app(args: Args, repo: str) -> server.App needs { std.sys.Fs } fails { Stop } {
+    try {
+        let thumbs = std.path.join(args.dir, "thumbs")
+        let listed = std.sys.Fs.list(thumbs)?
+        server.App {
+            gate: server.Gate { port: args.port, tailnet_name: "" }
+            repo: repo.clone()
+            assets: server.load_assets(args.dir)?
+            legacy: server.Store.open(std.path.join(args.dir, "state.json"), LEGACY_ITEMS)?
+            legacy_thumbs: move thumbs
+            legacy_thumb_count: std.num.max(listed.len(), 1)
+        }
+    } catch {
+        std.sys.IoError { kind, path, .. } => fail Stop { message: "cannot read $path: $kind (build the app first)" },
+        std.Malformed { .. } => fail Stop { message: "saved state is not UTF-8" },
+        std.json.Bad { .. } => fail Stop { message: "saved state is not valid JSON" },
+    }
+}
+
+/// Everything that can fail and holds nothing to hand back, then the server itself.
+priv fn serve(args: Args) needs { std.sys.Host, std.os.Libc, http.HostLookup, std.tasks.Tasks } fails { Stop } {
+    let config = catalog.Config.discover() catch { catalog.Failed { message } => fail Stop { message: message.clone() } }
+    let logs = config.cache.clone()
+    try { std.sys.Fs.make_dir_all(logs)? } catch {
+        std.sys.IoError { kind, .. } => fail Stop { message: "cannot create $logs: $kind" },
+    }
+    let app = open_app(args, config.repo)?
+    // The cache as it is, so the server answers at once; the watcher reads what changed since.
+    let library = catalog.open_with(config.clone(), .Cached) catch {
+        catalog.Failed { message } => fail Stop { message: message.clone() }
+    }
+    let pipe = http.PipeConfig {
+        client: http.ClientReactorConfig.default().with_allow_http(true).with_allow_private_ips(true)
+        max_in_flight: 32
+    }
+    let loopback = http.ClientFetchConfig { allow_http: true, allow_private_ips: true }
+    try {
+        provide { http.SseHub.Memory(http.SseHubConfig {}), http.Ticker.None, http.WorkerLane.None, http.PipeLane.Live(pipe), http.ClientFetch(loopback) } {
+            run(args.port, move config, move app, move library)?
+        }
+    } catch {
+        std.sys.IoError { kind, .. } => fail Stop { message: "cannot start the server: $kind" },
+        Stop { message } => fail Stop { message: message.clone() },
+    }
+}
+
+/// Serves until Ctrl+C, with its background tasks beside the request loop.
+priv fn run(port: u16, move config: catalog.Config, move app: server.App, move library: catalog.Catalog)
+    needs { std.sys.Host, std.os.Libc, std.tasks.Tasks, http.HostLookup, http.SseHub, http.Ticker, http.WorkerLane, http.PipeLane, http.Client }
+    fails { Stop }
+{
+    let (listener, handle) = try {
+        http.BoundServer.bind(http.ServerConfig {
+            port
+            config: http.Config { max_body: MAX_UPLOAD, idle_ms: 180_000, read_progress_ms: 30_000 }
+        })?
+    } catch {
+        std.sys.IoError { kind, .. } => fail Stop { message: "cannot listen on 127.0.0.1:$port ($kind): is another server on it?" },
+    }
+    defer http.ServerHandle.release(move handle)
+    let signals = try { std.sys.Signals.open([std.sys.Signal.Int, std.sys.Signal.Term])? } catch {
+        std.sys.IoError { kind, .. } => {
+            http.BoundServer.close(move listener)
+            fail Stop { message: "cannot watch for Ctrl+C: $kind" }
+        },
+    }
+    std.sys.Stdio.eprintln("blood-studio on http://127.0.0.1:$port/")
+    let repo = app.repo.clone()
+    let logs = config.cache.clone()
+    let app_state = std.sync.Shared.new_mutex<server.App>(move app)
+    defer std.sync.Shared.release_mutex(move app_state)
+    let library_state = std.sync.Shared.new_mutex<catalog.Catalog>(move library)
+    defer std.sync.Shared.release_mutex(move library_state)
+    let board_state = std.sync.Shared.new_mutex<server.Board>(server.Board {})
+    defer std.sync.Shared.release_mutex(move board_state)
+    let stopping = std.sync.Shared.new_atomic<u64>(0)
+    defer std.sync.Shared.release_atomic(move stopping)
+    let asks = std.sync.Channel.new<server.StudioAsk>(0)
+    defer asks.close_drain({ move _ => {} })
+    let sink = asks.sink()
+    defer std.sync.Sink.release(move sink)
+    let ran: std.Result<(), str> = scope {
+        // A forked task may not read the live environment, which is not thread-safe.
+        let studios = fork { provide { std.sys.Env.Snapshot } { server.studios_task(repo, logs, asks, board_state, handle) } }
+        let watcher = fork { provide { std.sys.Env.Snapshot } { server.watch_task(config, library_state, stopping, handle) } }
+        let tailnet = fork { provide { std.sys.Env.Snapshot } { server.tailnet_task(port, app_state, stopping) } }
+        let outcome: std.Result<(), str> = try {
+            provide { server.Dashboard(app_state, library_state, board_state, sink) } {
+                listener.run_on_signals(signals)?
+            }
+            .Ok(())
+        } catch {
+            std.sys.IoError { kind, .. } => .Err("server stopped: $kind"),
+            conflict => .Err("$conflict"),
+        }
+        // From here a second Ctrl+C ends the process instead of waiting for a source still being read.
+        std.sys.Signals.close(move signals) ?? ()
+        std.sys.Stdio.eprintln("blood-studio: stopping")
+        std.sync.Shared.with(stopping, { flag => flag.store(1, .Relaxed) })
+        sink.close()
+        studios.join_ok()
+        watcher.join_ok()
+        tailnet.join_ok()
+        outcome
+    }
+    if ran is .Err(message) { fail Stop { message: message.clone() } }
+}
+
+pub fn main() -> u8 needs { std.sys.Host } {
+    provide { http.DnsLookup, std.tasks.PoolTasks, std.os.Libc } {
+        let args: Args = try { cli.try_parse_env_as<Args>("blood-studio", "")? } catch { u => return cli.report(u) }
+        try {
+            provide { http.HostLookup.Cached(300_000_000_000) } { serve(args)? }
+            0
+        } catch {
+            Stop { message } => {
+                std.sys.Stdio.eprintln("blood-studio: $message")
+                1
+            },
+            std.sys.IoError { kind, .. } => {
+                std.sys.Stdio.eprintln("blood-studio: host cache: $kind")
+                1
+            },
+        }
+    }
+}

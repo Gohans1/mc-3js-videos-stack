@@ -25,21 +25,6 @@
         "yazl": "catalog:",
       },
     },
-    "films/_verify-lion-stare-pack": {
-      "name": "verify-lion-stare-pack",
-      "dependencies": {
-        "film-kit": "workspace:*",
-        "film-physics": "workspace:*",
-        "film-props": "workspace:*",
-        "film-stage": "workspace:*",
-        "live-studio": "workspace:*",
-        "n8ao": "catalog:",
-        "postprocessing": "catalog:",
-        "real-actor": "workspace:*",
-        "three": "catalog:",
-        "three-good-godrays": "catalog:",
-      },
-    },
     "films/airplane-emergency-door": {
       "name": "airplane-emergency-door",
       "dependencies": {
@@ -322,6 +307,22 @@
         "three-good-godrays": "catalog:",
       },
     },
+    "films/grand-buffet-demo": {
+      "name": "grand-buffet-demo",
+      "dependencies": {
+        "film-kit": "workspace:*",
+        "film-physics": "workspace:*",
+        "film-props": "workspace:*",
+        "film-stage": "workspace:*",
+        "film-worlds": "workspace:*",
+        "live-studio": "workspace:*",
+        "n8ao": "catalog:",
+        "postprocessing": "catalog:",
+        "real-actor": "workspace:*",
+        "three": "catalog:",
+        "three-good-godrays": "catalog:",
+      },
+    },
     "films/gta6-13-years": {
       "name": "gta6-13-years",
       "dependencies": {
@@ -486,6 +487,38 @@
         "three-good-godrays": "catalog:",
       },
     },
+    "films/office-tower-demo": {
+      "name": "office-tower-demo",
+      "dependencies": {
+        "film-kit": "workspace:*",
+        "film-physics": "workspace:*",
+        "film-props": "workspace:*",
+        "film-stage": "workspace:*",
+        "film-worlds": "workspace:*",
+        "live-studio": "workspace:*",
+        "n8ao": "catalog:",
+        "postprocessing": "catalog:",
+        "real-actor": "workspace:*",
+        "three": "catalog:",
+        "three-good-godrays": "catalog:",
+      },
+    },
+    "films/office-tower-tour-proof": {
+      "name": "office-tower-tour-proof",
+      "dependencies": {
+        "film-kit": "workspace:*",
+        "film-physics": "workspace:*",
+        "film-props": "workspace:*",
+        "film-stage": "workspace:*",
+        "film-worlds": "workspace:*",
+        "live-studio": "workspace:*",
+        "n8ao": "catalog:",
+        "postprocessing": "catalog:",
+        "real-actor": "workspace:*",
+        "three": "catalog:",
+        "three-good-godrays": "catalog:",
+      },
+    },
     "films/outsmart-boss": {
       "name": "outsmart-boss",
       "dependencies": {
@@ -522,11 +555,42 @@
         "@types/three": "catalog:",
       },
     },
+    "films/prison-bus": {
+      "name": "prison-bus",
+      "dependencies": {
+        "film-kit": "workspace:*",
+        "film-physics": "workspace:*",
+        "film-props": "workspace:*",
+        "film-stage": "workspace:*",
+        "live-studio": "workspace:*",
+        "n8ao": "catalog:",
+        "postprocessing": "catalog:",
+        "real-actor": "workspace:*",
+        "three": "catalog:",
+        "three-good-godrays": "catalog:",
+      },
+    },
     "films/real-starter": {
       "name": "real-starter",
       "dependencies": {
         "film-kit": "workspace:*",
         "film-stage": "workspace:*",
+        "live-studio": "workspace:*",
+        "n8ao": "catalog:",
+        "postprocessing": "catalog:",
+        "real-actor": "workspace:*",
+        "three": "catalog:",
+        "three-good-godrays": "catalog:",
+      },
+    },
+    "films/savanna-highway-demo": {
+      "name": "savanna-highway-demo",
+      "dependencies": {
+        "film-kit": "workspace:*",
+        "film-physics": "workspace:*",
+        "film-props": "workspace:*",
+        "film-stage": "workspace:*",
+        "film-worlds": "workspace:*",
         "live-studio": "workspace:*",
         "n8ao": "catalog:",
         "postprocessing": "catalog:",
@@ -557,6 +621,21 @@
       "name": "speed-cushions-real",
       "dependencies": {
         "film-kit": "workspace:*",
+        "film-stage": "workspace:*",
+        "live-studio": "workspace:*",
+        "n8ao": "catalog:",
+        "postprocessing": "catalog:",
+        "real-actor": "workspace:*",
+        "three": "catalog:",
+        "three-good-godrays": "catalog:",
+      },
+    },
+    "films/stadium-security": {
+      "name": "stadium-security",
+      "dependencies": {
+        "film-kit": "workspace:*",
+        "film-physics": "workspace:*",
+        "film-props": "workspace:*",
         "film-stage": "workspace:*",
         "live-studio": "workspace:*",
         "n8ao": "catalog:",
@@ -616,6 +695,69 @@
         "mc-assets": "workspace:*",
         "n8ao": "catalog:",
         "postprocessing": "catalog:",
+        "three": "catalog:",
+        "three-good-godrays": "catalog:",
+      },
+    },
+    "films/white-death": {
+      "name": "white-death",
+      "dependencies": {
+        "film-kit": "workspace:*",
+        "film-physics": "workspace:*",
+        "film-props": "workspace:*",
+        "film-stage": "workspace:*",
+        "live-studio": "workspace:*",
+        "n8ao": "catalog:",
+        "postprocessing": "catalog:",
+        "real-actor": "workspace:*",
+        "three": "catalog:",
+        "three-good-godrays": "catalog:",
+      },
+    },
+    "films/wildlife-crossing": {
+      "name": "wildlife-crossing",
+      "dependencies": {
+        "film-kit": "workspace:*",
+        "film-physics": "workspace:*",
+        "film-props": "workspace:*",
+        "film-stage": "workspace:*",
+        "live-studio": "workspace:*",
+        "meshoptimizer": "catalog:",
+        "n8ao": "catalog:",
+        "postprocessing": "catalog:",
+        "real-actor": "workspace:*",
+        "three": "catalog:",
+        "three-good-godrays": "catalog:",
+      },
+    },
+    "films/zz-review-grand-buffet": {
+      "name": "zz-review-grand-buffet",
+      "dependencies": {
+        "film-kit": "workspace:*",
+        "film-physics": "workspace:*",
+        "film-props": "workspace:*",
+        "film-stage": "workspace:*",
+        "film-worlds": "workspace:*",
+        "live-studio": "workspace:*",
+        "n8ao": "catalog:",
+        "postprocessing": "catalog:",
+        "real-actor": "workspace:*",
+        "three": "catalog:",
+        "three-good-godrays": "catalog:",
+      },
+    },
+    "films/zz-review-savanna-highway": {
+      "name": "zz-review-savanna-highway",
+      "dependencies": {
+        "film-kit": "workspace:*",
+        "film-physics": "workspace:*",
+        "film-props": "workspace:*",
+        "film-stage": "workspace:*",
+        "film-worlds": "workspace:*",
+        "live-studio": "workspace:*",
+        "n8ao": "catalog:",
+        "postprocessing": "catalog:",
+        "real-actor": "workspace:*",
         "three": "catalog:",
         "three-good-godrays": "catalog:",
       },
@@ -752,6 +894,25 @@
       "devDependencies": {
         "@types/three": "catalog:",
         "webgl-lint": "catalog:",
+      },
+      "peerDependencies": {
+        "three": "catalog:",
+      },
+    },
+    "packages/film-worlds": {
+      "name": "film-worlds",
+      "version": "0.1.0",
+      "dependencies": {
+        "film-kit": "workspace:*",
+        "film-physics": "workspace:*",
+        "film-props": "workspace:*",
+        "film-stage": "workspace:*",
+        "meshoptimizer": "catalog:",
+        "real-actor": "workspace:*",
+      },
+      "devDependencies": {
+        "@types/three": "catalog:",
+        "three": "catalog:",
       },
       "peerDependencies": {
         "three": "catalog:",
@@ -1835,6 +1996,8 @@
 
     "film-stage": ["film-stage@workspace:packages/film-stage"],
 
+    "film-worlds": ["film-worlds@workspace:packages/film-worlds"],
+
     "find-up": ["find-up@5.0.0", "", { "dependencies": { "locate-path": "^6.0.0", "path-exists": "^4.0.0" } }, "sha512-78/PXT1wlLLDgTzDs7sjq9hzz0vXD+zn+7wypEe4fXQxCmdmqfGsEPQxmiCSQI3ajFV91bVSsvNtrJRiW6nGng=="],
 
     "flat-cache": ["flat-cache@6.1.23", "", { "dependencies": { "cacheable": "^2.5.0", "flatted": "^3.4.2", "hookified": "^1.15.0" } }, "sha512-f++BY9pTk+983xK1FLzlLpmM0i0z+jHmx3QESGkURMXujQZz1k5wzwX6hjnQ8goaD0B+sYnDK1yZ6MTyZfUaqA=="],
@@ -1890,6 +2053,8 @@
     "gopd": ["gopd@1.2.0", "", {}, "sha512-ZUKRh6/kUFoAiTAtTYPZJ3hw9wNxx+BIBOijnlG9PnrJsCcSjs1wyyD6vJpaYtgnzDrKYRSqf3OO6Rfa93xsRg=="],
 
     "graceful-fs": ["graceful-fs@4.2.11", "", {}, "sha512-RbJ5/jmFcNNCcDV5o9eTnBLJ/HszWV0P73bc+Ff4nS/rJj+YaS6IGyiOL0VoBYX+l1Wrl3k63h/KrH+nhJ0XvQ=="],
+
+    "grand-buffet-demo": ["grand-buffet-demo@workspace:films/grand-buffet-demo"],
 
     "gta6-13-years": ["gta6-13-years@workspace:films/gta6-13-years"],
 
@@ -2179,6 +2344,10 @@
 
     "object-treeify": ["object-treeify@1.1.33", "", {}, "sha512-EFVjAYfzWqWsBMRHPMAXLCDIJnpMhdWAqR7xG6M6a2cs6PMFpl/+Z20w9zDW4vkxOFfddegBKq9Rehd0bxWE7A=="],
 
+    "office-tower-demo": ["office-tower-demo@workspace:films/office-tower-demo"],
+
+    "office-tower-tour-proof": ["office-tower-tour-proof@workspace:films/office-tower-tour-proof"],
+
     "once": ["once@1.4.0", "", { "dependencies": { "wrappy": "1" } }, "sha512-lNaJgI+2Q5URQBkccEKHTQOPaXdUxnZZElQTZY0MFUAuaEqe1E+Nyvgdz/aIyNi6Z9MzO5dv1H8n58/GELp3+w=="],
 
     "onetime": ["onetime@5.1.2", "", { "dependencies": { "mimic-fn": "^2.1.0" } }, "sha512-kbpaSSGJTWdAY5KPVeMOKXSrPtr8C8C7wodJbcsd51jRnmD+GZu8Y0VoU6Dm5Z4vWr0Ig/1NKuWRKf7j5aaYSg=="],
@@ -2263,6 +2432,8 @@
 
     "prismarine-nbt": ["prismarine-nbt@2.8.0", "", { "dependencies": { "protodef": "^1.18.0" } }, "sha512-5D6FUZq0PNtf3v/41ImDlwThVesOv5adyqCRMZLzmkUGEmRJNNh5C6AsnvrClBftXs+IF0yqPnZoj8kcNPiMGg=="],
 
+    "prison-bus": ["prison-bus@workspace:films/prison-bus"],
+
     "proc-log": ["proc-log@4.2.0", "", {}, "sha512-g8+OnU/L2v+wyiVK+D5fA34J7EH8jZ8DDlvwhRCMxmMj7UCBvxiO1mGeN+36JXIKF4zevU4kRBd8lVgG9vLelA=="],
 
     "process": ["process@0.11.10", "", {}, "sha512-cdGef/drWFoydD1JsMzuFf8100nZl+GT+yacc2bEced5f9Rjk4z+WtFUTBu9PhOi9j/jfmBPu0mMEY4wIdAF8A=="],
@@ -2327,6 +2498,8 @@
 
     "safer-buffer": ["safer-buffer@2.1.2", "", {}, "sha512-YZo3K82SD7Riyi0E1EQPojLz7kpepnSQI9IyPbHHg1XXXevb5dJI7tpyN2ADxGcQbHG7vcyRHk0cbwqcQriUtg=="],
 
+    "savanna-highway-demo": ["savanna-highway-demo@workspace:films/savanna-highway-demo"],
+
     "scheduler": ["scheduler@0.28.0", "", {}, "sha512-juorfCmIkIw8tT+p5BXSm6PJjQF/ycEYmKyzURCIt/RaZIhL+PulbQ9Yu2z1HdOJDdqDTlxA1+xKBmHXJsczAw=="],
 
     "script-desk": ["script-desk@workspace:packages/script-desk"],
@@ -2368,6 +2541,8 @@
     "speed-cushions-real": ["speed-cushions-real@workspace:films/speed-cushions-real"],
 
     "ssri": ["ssri@10.0.6", "", { "dependencies": { "minipass": "^7.0.3" } }, "sha512-MGrFH9Z4NP9Iyhqn16sDtBpRRNJ0Y2hNa6D65h736fVSaPCHr4DM4sWUNvVaSuC+0OBGhwsrydQwmgfg5LncqQ=="],
+
+    "stadium-security": ["stadium-security@workspace:films/stadium-security"],
 
     "stats.js": ["stats.js@0.17.0", "", {}, "sha512-hNKz8phvYLPEcRkeG1rsGmV5ChMjKDAWU7/OJJdDErPBNChQXxCo3WZurGpnWc6gZhAzEPFad1aVgyOANH1sMw=="],
 
@@ -2483,8 +2658,6 @@
 
     "validate-npm-package-name": ["validate-npm-package-name@7.0.2", "", {}, "sha512-hVDIBwsRruT73PbK7uP5ebUt+ezEtCmzZz3F59BSr2F6OVFnJ/6h8liuvdLrQ88Xmnk6/+xGGuq+pG9WwTuy3A=="],
 
-    "verify-lion-stare-pack": ["verify-lion-stare-pack@workspace:films/_verify-lion-stare-pack"],
-
     "vite": ["vite@8.4.4", "", { "dependencies": { "lightningcss": "^1.33.0", "picomatch": "^4.0.7", "postcss": "^8.5.35", "rolldown": "~1.5.0", "tinyglobby": "^0.2.17" }, "optionalDependencies": { "fsevents": "~2.3.3", "napi-windows-process-start-time": "^0.1.0" }, "peerDependencies": { "@types/node": "^20.19.0 || >=22.12.0", "@vitejs/devtools": "^0.7.1 || ^0.8.0 || ^0.9.0", "esbuild": "^0.27.0 || ^0.28.0", "jiti": ">=1.21.0", "less": "^4.0.0", "sass": "^1.70.0", "sass-embedded": "^1.70.0", "stylus": ">=0.54.8", "sugarss": "^5.0.0", "terser": "^5.16.0", "tsx": "^4.8.1", "yaml": "^2.4.2" }, "optionalPeers": ["@types/node", "@vitejs/devtools", "esbuild", "jiti", "less", "sass", "sass-embedded", "stylus", "sugarss", "terser", "tsx", "yaml"], "bin": { "vite": "bin/vite.js" } }, "sha512-UTXAyqEBRcwJNo562rfFirbxBDHRJg7RbYGBdSDsBp+UyZQqc3aOX39Mi0ga4gPT8T0/9w8lMTaDC/RTaJO+RQ=="],
 
     "wavesurfer.js": ["wavesurfer.js@8.1.1", "", {}, "sha512-Bcs4PqL9FKO6UfKBYW2VdDA0uK14TIYMZ2qEouyGKJNRQq4f0Xk9gMHZVyvCTRFtm0lDa16s54C21sAHmZTk+g=="],
@@ -2494,6 +2667,10 @@
     "when-exit": ["when-exit@2.1.5", "", {}, "sha512-VGkKJ564kzt6Ms1dbgPP/yuIoQCrsFAnRbptpC5wOEsDaNsbCB2bnfnaA8i/vRs5tjUSEOtIuvl9/MyVsvQZCg=="],
 
     "which": ["which@4.0.0", "", { "dependencies": { "isexe": "^3.1.1" }, "bin": { "node-which": "bin/which.js" } }, "sha512-GlaYyEb07DPxYCKhKzplCWBJtvxZcZMrL+4UkrTSJHHPyZU4mYYTv3qaOe77H7EODLSSopAUFAc6W8U4yqvscg=="],
+
+    "white-death": ["white-death@workspace:films/white-death"],
+
+    "wildlife-crossing": ["wildlife-crossing@workspace:films/wildlife-crossing"],
 
     "word-wrap": ["word-wrap@1.2.5", "", {}, "sha512-BN22B5eaMMI9UMtjrGd5g5eCYPpCPDUy0FJXbYsaT5zYxjFOckS53SQDE3pWkVoWpHXVb3BrYcEN4Twa55B5cA=="],
 
@@ -2536,6 +2713,10 @@
     "zod-validation-error": ["zod-validation-error@4.0.2", "", { "peerDependencies": { "zod": "^3.25.0 || ^4.0.0" } }, "sha512-Q6/nZLe6jxuU80qb/4uJ4t5v2VEZ44lzQjPDhYJNztRQ4wyWc6VF3D3Kb/fAuPetZQnhS3hnajCf9CsWesghLQ=="],
 
     "zustand": ["zustand@5.0.16", "", { "peerDependencies": { "@types/react": ">=18.0.0", "immer": ">=9.0.6", "react": ">=18.0.0", "use-sync-external-store": ">=1.2.0" }, "optionalPeers": ["@types/react", "immer", "react", "use-sync-external-store"] }, "sha512-Uv7e327ihlCfayfja3hDc0M64Upev1LWBKpRobdK4NyovDDPeeX4imWXc/wzC1yc6fkYPoAY/ncKVPAs2jrtQw=="],
+
+    "zz-review-grand-buffet": ["zz-review-grand-buffet@workspace:films/zz-review-grand-buffet"],
+
+    "zz-review-savanna-highway": ["zz-review-savanna-highway@workspace:films/zz-review-savanna-highway"],
 
     "@abeall/fracture/three": ["three@0.180.0", "", {}, "sha512-o+qycAMZrh+TsE01GqWUxUIKR1AL0S8pq7zDkYOQw8GqfX8b8VoCKYUoHbhiX5j+7hr8XsuHDVU6+gkQJQKg9w=="],
 

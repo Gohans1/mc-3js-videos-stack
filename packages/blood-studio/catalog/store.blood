@@ -1,0 +1,106 @@
+/// One cache file per source, and the bun exporter that fills the sources living in TypeScript.
+namespace catalog
+
+/// Bump when a cached record would mean something else to this code.
+const SCHEMA: u64 = 2
+
+const EXPORT_TIMEOUT_NS: u64 = 600_000_000_000
+
+/// What one source produced, and the stamps that prove it is still true.
+@derive(std.Json)
+pub struct Snapshot {
+    pub schema: u64
+    pub name: str
+    pub stamps: Vec<catalog.Stamp> = []
+    pub records: Vec<protocol.Record> = []
+    pub problems: Vec<protocol.Problem> = []
+}
+
+/// Why a catalog operation could not happen.
+pub struct Failed {
+    pub message: str
+}
+
+/// What `tools/export.ts` writes.
+@derive(std.Json)
+priv struct Exported {
+    records: Vec<protocol.Record>
+    inputs: Vec<str>
+    problems: Vec<protocol.Problem>
+    roots: Option<catalog.Roots>
+}
+
+pub struct Export {
+    pub set: catalog.Snapshot
+    pub roots: Option<catalog.Roots> = .None
+}
+
+pub fn cache_file(cache: str, name: str) -> str { "$cache/$name.json" }
+
+/// The cached set, when this binary wrote it or a newer one did. `built` is the running
+/// executable's time: a rebuilt adapter must not serve what the old one made.
+pub fn cached_set(cache: str, name: str, built: i64) -> Option<catalog.Snapshot> needs { std.sys.Fs } {
+    let file = catalog.cache_file(cache, name)
+    if catalog.stamp_of(file).modified <= built { return .None }
+    try {
+        let set = std.json.decode<catalog.Snapshot>(std.sys.Fs.read_text(file)?)?
+        if set.schema != SCHEMA || set.name != name { return .None }
+        .Some(move set)
+    } catch {
+        std.sys.IoError { .. } => .None,
+        std.Malformed { .. } => .None,
+        std.json.Bad { .. } => .None,
+    }
+}
+
+pub fn save_set(cache: str, set: catalog.Snapshot) needs { std.sys.Fs } fails { catalog.Failed } {
+    let file = catalog.cache_file(cache, set.name)
+    try {
+        std.sys.Fs.make_dir_all(cache)?
+        std.sys.Fs.write_atomic(file, std.bytes.of_str(std.json.encode(set)))?
+    } catch {
+        std.sys.IoError { kind, .. } => fail catalog.Failed { message: "cannot write the cache $file: $kind" },
+    }
+}
+
+pub fn new_set(name: str) -> catalog.Snapshot { catalog.Snapshot { schema: SCHEMA, name: name.clone() } }
+
+/// Runs one registry of `tools/export.ts`. A failed run is a set holding the reason, so the
+/// dashboard shows it instead of losing the source.
+pub fn run_export(repo: str, bun: str, cache: str, registry: str)
+    -> catalog.Export needs { std.sys.Fs, std.sys.Process }
+{
+    let set = catalog.new_set("export-$registry")
+    let script = "$repo/packages/blood-studio/tools/export.ts"
+    let output = "$cache/export-$registry.out"
+    let cmd = std.sys.command(bun)
+    for a in [script.clone(), registry.clone(), output.clone()] { std.sys.arg(mut cmd, a) }
+    cmd.cwd = repo.clone()
+    std.sys.timeout(mut cmd, EXPORT_TIMEOUT_NS)
+    let failure = ""
+    try {
+        std.sys.Fs.make_dir_all(cache)?
+        let _ = std.sys.Process.run(cmd)?
+        let exported = std.json.decode<Exported>(std.sys.Fs.read_text(output)?)?
+        std.sys.Fs.remove(output)?
+        for i in 0..exported.inputs.len() { set.stamps.push(catalog.stamp_of(exported.inputs[i])) }
+        set.records = exported.records.clone()
+        set.problems = exported.problems.clone()
+        return catalog.Export { set: move set, roots: exported.roots.clone() }
+    } catch {
+        std.sys.Nonzero { output } => failure = catalog.last_lines(output),
+        std.sys.IoError { kind, path, .. } => failure = "cannot run or read $path: $kind",
+        std.Malformed { .. } => failure = "the exporter wrote bytes that are not UTF-8",
+        std.json.Bad { .. } => failure = "the exporter wrote JSON this build cannot read",
+    }
+    set.stamps.push(catalog.stamp_of(script))
+    set.problems.push(protocol.Problem { source: set.name.clone(), severity: "error", message: "export failed: $failure", path: script })
+    catalog.Export { set: move set }
+}
+
+/// The end of what a failed command printed: the part that names the fault.
+priv fn last_lines(output: std.sys.Output) -> str {
+    let text: view str = if output.stderr.is_empty() { output.stdout[0..] } else { output.stderr[0..] }
+    let from = if text.len() > 600 { text.floor_char_boundary(text.len() - 600) } else { 0 }
+    "${output.status}: ${text[from..].trim()}"
+}

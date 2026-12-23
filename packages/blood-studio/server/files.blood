@@ -1,0 +1,159 @@
+/// Files a catalog record points at, served with ranges so audio and video can seek. A path only
+/// ever comes from a record.
+namespace server
+
+/// A body up to this size is read at once and sent with its length; a longer one is streamed.
+const INLINE_BYTES: u64 = 1048576
+/// `pkg/http` drops a stream whose queue passes 256 KiB: half of that fits with the framing and
+/// what is already queued.
+pub const CHUNK_BYTES: u64 = 131072
+/// Files from the vault are shown, never run: an SVG or HTML file gets no script and no origin.
+const FILE_CSP: str = "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'"
+
+@derive(Copy, std.Eq, std.Show)
+pub enum ByteRange {
+    Whole
+    Part { from: u64, to: u64 }
+    Unsatisfiable
+}
+
+/// What is left to stream of one file. `end` is exclusive.
+pub struct Sending {
+    pub path: str
+    pub at: u64
+    pub end: u64
+}
+
+pub enum FileAnswer {
+    Now(http.Response)
+    Stream { head: http.ResponseHead, sending: server.Sending }
+}
+
+pub fn asked_range(header: str, len: u64) -> server.ByteRange {
+    if !header.starts_with("bytes=") { return .Whole }
+    let spec = header[6..].trim()
+    if spec.contains(",") { return .Whole }
+    let dash = try { spec.find("-")? } catch { std.NotFound {} => return .Whole }
+    let first = spec[0..dash].clone()
+    let last = spec[dash + 1..].clone()
+    if first.is_empty() {
+        let suffix = std.num.parse_u64(last) catch { _ => return .Whole }
+        if suffix == 0 || len == 0 { return .Unsatisfiable }
+        return .Part { from: len - std.num.min(suffix, len), to: len - 1 }
+    }
+    let from = std.num.parse_u64(first) catch { _ => return .Whole }
+    let to = if last.is_empty() { std.u64.MAX } else { std.num.parse_u64(last) catch { _ => return .Whole } }
+    if to < from { return .Whole }
+    if from >= len { return .Unsatisfiable }
+    .Part { from, to: std.num.min(to, len - 1) }
+}
+
+priv fn media_type_of(path: str) -> str {
+    let name = std.text.lower(path)
+    let types = [
+        (".png", "image/png"), (".jpg", "image/jpeg"), (".jpeg", "image/jpeg"), (".webp", "image/webp"),
+        (".gif", "image/gif"), (".svg", "image/svg+xml"), (".mp4", "video/mp4"), (".webm", "video/webm"),
+        (".mov", "video/quicktime"), (".mp3", "audio/mpeg"), (".wav", "audio/wav"), (".ogg", "audio/ogg"),
+        (".flac", "audio/flac"), (".m4a", "audio/mp4"), (".aac", "audio/aac"), (".glb", "model/gltf-binary"),
+        (".gltf", "model/gltf+json"), (".json", "application/json"),
+    ]
+    for (suffix, kind) in types {
+        if name.ends_with(suffix) { return kind.clone() }
+    }
+    "application/octet-stream"
+}
+
+/// The response for the file at `path`, honouring `Range` and `If-None-Match`.
+pub fn file_answer(path: str, range: str, if_none_match: str, cache: str) -> server.FileAnswer needs { std.sys.Fs } {
+    try {
+        let stat = std.sys.Fs.stat(path)?
+        if stat.kind != .File { return .Now(http.Response.status(404)) }
+        let etag = "\"${stat.len}-${stat.modified.ns}\""
+        let headers: Vec<(str, str)> = [
+            ("accept-ranges", "bytes"),
+            ("etag", etag.clone()),
+            ("cache-control", cache.clone()),
+            ("content-security-policy", FILE_CSP),
+        ]
+        if if_none_match == etag { return .Now(with_headers(http.Response.empty(304), headers)) }
+        let code: u16 = 200
+        let from: u64 = 0
+        let end = stat.len
+        match asked_range(range, stat.len) {
+            .Whole => {}
+            .Part { from: first, to: last } => {
+                code = 206
+                from = first
+                end = last + 1
+                headers.push(("content-range", "bytes $first-$last/${stat.len}"))
+            }
+            .Unsatisfiable => {
+                headers.push(("content-range", "bytes */${stat.len}"))
+                return .Now(with_headers(http.Response.status(416), headers))
+            }
+        }
+        let kind = media_type_of(path)
+        if end - from <= INLINE_BYTES {
+            let bytes = read_slice(path, from, end - from)?
+            return .Now(with_headers(http.Response.bytes(code, bytes).with_content_type(kind), headers))
+        }
+        headers.push(("content-type", kind))
+        let head = http.ResponseHead.new(code)
+        for i in 0..headers.len() { head.headers.set(headers[i].0, headers[i].1) catch { _ => {} } }
+        .Stream { head: move head, sending: server.Sending { path: path.clone(), at: from, end } }
+    } catch {
+        std.sys.IoError { .. } => .Now(http.Response.status(404)),
+    }
+}
+
+/// Answers with the file `found` names, keeping what is left of a long one in `sending`.
+pub fn answer_file(
+    mut sending: Map<u64, server.Sending>,
+    meta: http.RequestMeta,
+    req: http.Request,
+    found: std.Result<str, http.Response>,
+    cache: str,
+) -> http.Outcome needs { std.sys.Fs } {
+    match found {
+        .Err(response) => http.Outcome.Reply(response.clone())
+        .Ok(path) => match file_answer(path, req.header("range") ?? "", req.header("if-none-match") ?? "", cache) {
+            .Now(response) => http.Outcome.Reply(response.clone())
+            .Stream { head, sending: rest } => {
+                sending.insert(meta.conn_id.raw(), server.Sending { path: rest.path.clone(), at: rest.at, end: rest.end })
+                http.Outcome.Pull { head: head.clone(), flight: http.FlightId.new(meta.conn_id.raw()) }
+            }
+        }
+    }
+}
+
+/// The next piece of the file being sent on `conn`.
+pub fn send_next(mut sending: Map<u64, server.Sending>, conn: u64, mut out: std.bytes.Bytes) -> http.PullStep
+    needs { std.sys.Fs }
+{
+    let .Some(rest) = sending.remove(conn) else { return .Abort }
+    let want = std.num.min(rest.end - rest.at, CHUNK_BYTES)
+    let chunk = try { read_slice(rest.path, rest.at, want)? } catch {
+        std.sys.IoError { .. } => return .Abort,
+    }
+    if chunk.len() < want { return .Abort }
+    out.push_bytes(chunk)
+    if rest.at + want == rest.end { return .Done }
+    sending.insert(conn, server.Sending { path: rest.path.clone(), at: rest.at + want, end: rest.end })
+    .More
+}
+
+priv fn with_headers(move response: http.Response, headers: Vec<(str, str)>) -> http.Response {
+    for i in 0..headers.len() { response = response.with_header(headers[i].0, headers[i].1) }
+    response
+}
+
+/// Up to `len` bytes from `at`; fewer only when the file ends first.
+pub fn read_slice(path: str, at: u64, len: u64) -> Vec<u8> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let file = std.sys.Fs.open(path, .Read)?
+    defer std.sys.Fs.close(move file) catch { std.sys.IoError { .. } => {} }
+    let into = std.bytes.Bytes.with_capacity(len)
+    while into.len() < len {
+        if std.sys.Fs.read_at(file, at + into.len(), len - into.len(), mut into)? == 0 { break }
+    }
+    std.bytes.Bytes.into_vec(move into)
+}

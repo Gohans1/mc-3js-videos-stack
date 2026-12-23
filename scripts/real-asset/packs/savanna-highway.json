@@ -1,0 +1,1024 @@
+{
+  "name": "savanna-highway",
+  "description": "The files of film-worlds/savanna-highway, byte for byte as the film used them, under assets/public/worlds/savanna-highway/ (CC0, CC BY 4.0, MIT). Motion clips are fetched from Mixamo by each machine.",
+  "installUnder": "worlds/savanna-highway",
+  "assets": [
+    {
+      "id": "fab:7905a69f-e0c1-4f2b-b435-0019ba96a259",
+      "res": "1k",
+      "dir": "worlds/savanna-highway/props",
+      "rename": "industrial-construction-tool-shovel-metal-square",
+      "optional": true
+    }
+  ],
+  "local": [
+    {
+      "relPath": "textures/asphalt_02/asphalt_02_arm_2k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "asphalt_02",
+      "sourceMeta": {
+        "title": "Asphalt 02, 2k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/asphalt_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "3.00 x 3.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/asphalt_02/asphalt_02_diff_2k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "asphalt_02",
+      "sourceMeta": {
+        "title": "Asphalt 02, 2k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/asphalt_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "3.00 x 3.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/asphalt_02/asphalt_02_disp_2k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "asphalt_02",
+      "sourceMeta": {
+        "title": "Asphalt 02, 2k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/asphalt_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "3.00 x 3.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/asphalt_02/asphalt_02_nor_gl_2k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "asphalt_02",
+      "sourceMeta": {
+        "title": "Asphalt 02, 2k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/asphalt_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "3.00 x 3.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/asphalt_02/surface.json",
+      "sourceDir": "textures",
+      "sourceKey": "asphalt_02",
+      "sourceMeta": {
+        "title": "Asphalt 02, 2k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/asphalt_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "3.00 x 3.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/concrete_wall_008/concrete_wall_008_arm_2k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "concrete_wall_008",
+      "sourceMeta": {
+        "title": "Concrete Wall 008, 2k",
+        "author": "Dario Barresi, Charlotte Baglioni",
+        "url": "https://polyhaven.com/a/concrete_wall_008",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.71 x 2.71 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/concrete_wall_008/concrete_wall_008_diff_2k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "concrete_wall_008",
+      "sourceMeta": {
+        "title": "Concrete Wall 008, 2k",
+        "author": "Dario Barresi, Charlotte Baglioni",
+        "url": "https://polyhaven.com/a/concrete_wall_008",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.71 x 2.71 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/concrete_wall_008/concrete_wall_008_disp_2k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "concrete_wall_008",
+      "sourceMeta": {
+        "title": "Concrete Wall 008, 2k",
+        "author": "Dario Barresi, Charlotte Baglioni",
+        "url": "https://polyhaven.com/a/concrete_wall_008",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.71 x 2.71 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/concrete_wall_008/concrete_wall_008_nor_gl_2k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "concrete_wall_008",
+      "sourceMeta": {
+        "title": "Concrete Wall 008, 2k",
+        "author": "Dario Barresi, Charlotte Baglioni",
+        "url": "https://polyhaven.com/a/concrete_wall_008",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.71 x 2.71 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/concrete_wall_008/surface.json",
+      "sourceDir": "textures",
+      "sourceKey": "concrete_wall_008",
+      "sourceMeta": {
+        "title": "Concrete Wall 008, 2k",
+        "author": "Dario Barresi, Charlotte Baglioni",
+        "url": "https://polyhaven.com/a/concrete_wall_008",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.71 x 2.71 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/concrete_wall_007/concrete_wall_007_arm_2k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "concrete_wall_007",
+      "sourceMeta": {
+        "title": "Concrete Wall 007, 2k",
+        "author": "Dario Barresi, Rico Cilliers, Charlotte Baglioni",
+        "url": "https://polyhaven.com/a/concrete_wall_007",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.16 x 2.16 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/concrete_wall_007/concrete_wall_007_diff_2k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "concrete_wall_007",
+      "sourceMeta": {
+        "title": "Concrete Wall 007, 2k",
+        "author": "Dario Barresi, Rico Cilliers, Charlotte Baglioni",
+        "url": "https://polyhaven.com/a/concrete_wall_007",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.16 x 2.16 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/concrete_wall_007/concrete_wall_007_nor_gl_2k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "concrete_wall_007",
+      "sourceMeta": {
+        "title": "Concrete Wall 007, 2k",
+        "author": "Dario Barresi, Rico Cilliers, Charlotte Baglioni",
+        "url": "https://polyhaven.com/a/concrete_wall_007",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.16 x 2.16 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/concrete_wall_007/surface.json",
+      "sourceDir": "textures",
+      "sourceKey": "concrete_wall_007",
+      "sourceMeta": {
+        "title": "Concrete Wall 007, 2k",
+        "author": "Dario Barresi, Rico Cilliers, Charlotte Baglioni",
+        "url": "https://polyhaven.com/a/concrete_wall_007",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.16 x 2.16 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/brown_mud_dry/brown_mud_dry_arm_2k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "brown_mud_dry",
+      "sourceMeta": {
+        "title": "Brown Mud Dry, 2k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/brown_mud_dry",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.30 x 1.30 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/brown_mud_dry/brown_mud_dry_diff_2k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "brown_mud_dry",
+      "sourceMeta": {
+        "title": "Brown Mud Dry, 2k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/brown_mud_dry",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.30 x 1.30 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/brown_mud_dry/brown_mud_dry_nor_gl_2k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "brown_mud_dry",
+      "sourceMeta": {
+        "title": "Brown Mud Dry, 2k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/brown_mud_dry",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.30 x 1.30 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/brown_mud_dry/surface.json",
+      "sourceDir": "textures",
+      "sourceKey": "brown_mud_dry",
+      "sourceMeta": {
+        "title": "Brown Mud Dry, 2k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/brown_mud_dry",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.30 x 1.30 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/concrete_panels/concrete_panels_arm_2k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "concrete_panels",
+      "sourceMeta": {
+        "title": "Concrete Panels, 2k",
+        "author": "Amal Kumar",
+        "url": "https://polyhaven.com/a/concrete_panels",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "8.00 x 8.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/concrete_panels/concrete_panels_diff_2k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "concrete_panels",
+      "sourceMeta": {
+        "title": "Concrete Panels, 2k",
+        "author": "Amal Kumar",
+        "url": "https://polyhaven.com/a/concrete_panels",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "8.00 x 8.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/concrete_panels/concrete_panels_disp_2k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "concrete_panels",
+      "sourceMeta": {
+        "title": "Concrete Panels, 2k",
+        "author": "Amal Kumar",
+        "url": "https://polyhaven.com/a/concrete_panels",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "8.00 x 8.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/concrete_panels/concrete_panels_nor_gl_2k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "concrete_panels",
+      "sourceMeta": {
+        "title": "Concrete Panels, 2k",
+        "author": "Amal Kumar",
+        "url": "https://polyhaven.com/a/concrete_panels",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "8.00 x 8.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/concrete_panels/surface.json",
+      "sourceDir": "textures",
+      "sourceKey": "concrete_panels",
+      "sourceMeta": {
+        "title": "Concrete Panels, 2k",
+        "author": "Amal Kumar",
+        "url": "https://polyhaven.com/a/concrete_panels",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "8.00 x 8.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/withered_grass/surface.json",
+      "sourceDir": "textures",
+      "sourceKey": "withered_grass",
+      "sourceMeta": {
+        "title": "Withered Grass, 2k",
+        "author": "Charlotte Baglioni",
+        "url": "https://polyhaven.com/a/withered_grass",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.00 x 2.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/withered_grass/withered_grass_arm_2k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "withered_grass",
+      "sourceMeta": {
+        "title": "Withered Grass, 2k",
+        "author": "Charlotte Baglioni",
+        "url": "https://polyhaven.com/a/withered_grass",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.00 x 2.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/withered_grass/withered_grass_diff_2k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "withered_grass",
+      "sourceMeta": {
+        "title": "Withered Grass, 2k",
+        "author": "Charlotte Baglioni",
+        "url": "https://polyhaven.com/a/withered_grass",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.00 x 2.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/withered_grass/withered_grass_disp_2k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "withered_grass",
+      "sourceMeta": {
+        "title": "Withered Grass, 2k",
+        "author": "Charlotte Baglioni",
+        "url": "https://polyhaven.com/a/withered_grass",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.00 x 2.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/withered_grass/withered_grass_nor_gl_2k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "withered_grass",
+      "sourceMeta": {
+        "title": "Withered Grass, 2k",
+        "author": "Charlotte Baglioni",
+        "url": "https://polyhaven.com/a/withered_grass",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.00 x 2.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/pale_sand/pale_sand_arm_2k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "pale_sand",
+      "sourceMeta": {
+        "title": "Gravelly Sand, 2k",
+        "author": "Dario Barresi",
+        "url": "https://polyhaven.com/a/gravelly_sand",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.48 x 2.48 m (width x height)",
+        "changes": "gravelly_sand graded paler and less saturated to the REF verge sand (tools/regrade.py)"
+      }
+    },
+    {
+      "relPath": "textures/pale_sand/pale_sand_diff_2k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "pale_sand",
+      "sourceMeta": {
+        "title": "Gravelly Sand, 2k",
+        "author": "Dario Barresi",
+        "url": "https://polyhaven.com/a/gravelly_sand",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.48 x 2.48 m (width x height)",
+        "changes": "gravelly_sand graded paler and less saturated to the REF verge sand (tools/regrade.py)"
+      }
+    },
+    {
+      "relPath": "textures/pale_sand/pale_sand_nor_gl_2k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "pale_sand",
+      "sourceMeta": {
+        "title": "Gravelly Sand, 2k",
+        "author": "Dario Barresi",
+        "url": "https://polyhaven.com/a/gravelly_sand",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.48 x 2.48 m (width x height)",
+        "changes": "gravelly_sand graded paler and less saturated to the REF verge sand (tools/regrade.py)"
+      }
+    },
+    {
+      "relPath": "textures/pale_sand/surface.json",
+      "sourceDir": "textures",
+      "sourceKey": "pale_sand",
+      "sourceMeta": {
+        "title": "Gravelly Sand, 2k",
+        "author": "Dario Barresi",
+        "url": "https://polyhaven.com/a/gravelly_sand",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.48 x 2.48 m (width x height)",
+        "changes": "gravelly_sand graded paler and less saturated to the REF verge sand (tools/regrade.py)"
+      }
+    },
+    {
+      "relPath": "textures/bark_willow/bark_willow_arm_2k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "bark_willow",
+      "sourceMeta": {
+        "title": "Bark Willow, 2k",
+        "author": "Dario Barresi, Dimitrios Savva",
+        "url": "https://polyhaven.com/a/bark_willow",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.00 x 1.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/bark_willow/bark_willow_diff_2k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "bark_willow",
+      "sourceMeta": {
+        "title": "Bark Willow, 2k",
+        "author": "Dario Barresi, Dimitrios Savva",
+        "url": "https://polyhaven.com/a/bark_willow",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.00 x 1.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/bark_willow/bark_willow_disp_2k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "bark_willow",
+      "sourceMeta": {
+        "title": "Bark Willow, 2k",
+        "author": "Dario Barresi, Dimitrios Savva",
+        "url": "https://polyhaven.com/a/bark_willow",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.00 x 1.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/bark_willow/bark_willow_nor_gl_2k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "bark_willow",
+      "sourceMeta": {
+        "title": "Bark Willow, 2k",
+        "author": "Dario Barresi, Dimitrios Savva",
+        "url": "https://polyhaven.com/a/bark_willow",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.00 x 1.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/bark_willow/surface.json",
+      "sourceDir": "textures",
+      "sourceKey": "bark_willow",
+      "sourceMeta": {
+        "title": "Bark Willow, 2k",
+        "author": "Dario Barresi, Dimitrios Savva",
+        "url": "https://polyhaven.com/a/bark_willow",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.00 x 1.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/cougar/body.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "cougar",
+      "sourceMeta": {
+        "title": "Black-Maned Male Lion - Rigged & Animated (head and body maps)",
+        "author": "Animal Animator",
+        "url": "https://sketchfab.com/3d-models/black-maned-male-lion-rigged-animated-2c724cd1629641389f58eaffce7e8a37",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "lion maps from films/lion-stare; the black mane root on the neck filled with the surrounding coat (tools/cougar-skin.py)"
+      }
+    },
+    {
+      "relPath": "textures/cougar/head-fur.png",
+      "sourceDir": "textures",
+      "sourceKey": "cougar",
+      "sourceMeta": {
+        "title": "Black-Maned Male Lion - Rigged & Animated (head and body maps)",
+        "author": "Animal Animator",
+        "url": "https://sketchfab.com/3d-models/black-maned-male-lion-rigged-animated-2c724cd1629641389f58eaffce7e8a37",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "lion maps from films/lion-stare; the black mane root on the neck filled with the surrounding coat (tools/cougar-skin.py)"
+      }
+    },
+    {
+      "relPath": "textures/cougar/head.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "cougar",
+      "sourceMeta": {
+        "title": "Black-Maned Male Lion - Rigged & Animated (head and body maps)",
+        "author": "Animal Animator",
+        "url": "https://sketchfab.com/3d-models/black-maned-male-lion-rigged-animated-2c724cd1629641389f58eaffce7e8a37",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "lion maps from films/lion-stare; the black mane root on the neck filled with the surrounding coat (tools/cougar-skin.py)"
+      }
+    },
+    {
+      "relPath": "models/doe.glb",
+      "sourceMeta": {
+        "title": "Realistic Animated Doe 3D Model",
+        "author": "WildMesh 3D",
+        "url": "https://sketchfab.com/3d-models/realistic-animated-doe-3d-model-b6172618aa304473a4cf7b9246c0a218",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+        "changes": "specular-glossiness materials converted to metal-roughness (glTF-Transform metalRough)"
+      }
+    },
+    {
+      "relPath": "models/elk.glb",
+      "sourceMeta": {
+        "title": "Realistic Animated Elk 3D Model",
+        "author": "WildMesh 3D",
+        "url": "https://sketchfab.com/3d-models/realistic-animated-elk-3d-model-787834f9caa2474d9f1814b807c072d7",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+        "changes": "specular-glossiness materials converted to metal-roughness (glTF-Transform metalRough)"
+      }
+    },
+    {
+      "relPath": "models/lion.glb",
+      "sourceMeta": {
+        "title": "Black-Maned Male Lion - Rigged & Animated",
+        "author": "Animal Animator",
+        "url": "https://sketchfab.com/3d-models/black-maned-male-lion-rigged-animated-2c724cd1629641389f58eaffce7e8a37",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "head and body colour repainted (tools/lion-skin.py); mane and fur regrown as strands"
+      }
+    },
+    {
+      "relPath": "models/wolf.glb",
+      "sourceMeta": {
+        "title": "Gray Wolf",
+        "author": "Mint",
+        "url": "https://mint.gg/free-3d-models/gray-wolf",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "changes": "rigged (tools/rig-canine.py); fur grown as strands"
+      }
+    },
+    {
+      "relPath": "models/boulder_01/boulder_01.bin",
+      "sourceDir": "models",
+      "sourceKey": "boulder_01",
+      "sourceMeta": {
+        "title": "Boulder 01, 1k",
+        "author": "Rico Cilliers",
+        "url": "https://polyhaven.com/a/boulder_01",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.27 x 1.83 x 1.00 m (width x depth x height)"
+      }
+    },
+    {
+      "relPath": "models/boulder_01/boulder_01_1k.gltf",
+      "sourceDir": "models",
+      "sourceKey": "boulder_01",
+      "sourceMeta": {
+        "title": "Boulder 01, 1k",
+        "author": "Rico Cilliers",
+        "url": "https://polyhaven.com/a/boulder_01",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.27 x 1.83 x 1.00 m (width x depth x height)"
+      }
+    },
+    {
+      "relPath": "models/boulder_01/textures/boulder_01_arm_1k.jpg",
+      "sourceDir": "models",
+      "sourceKey": "boulder_01",
+      "sourceMeta": {
+        "title": "Boulder 01, 1k",
+        "author": "Rico Cilliers",
+        "url": "https://polyhaven.com/a/boulder_01",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.27 x 1.83 x 1.00 m (width x depth x height)"
+      }
+    },
+    {
+      "relPath": "models/boulder_01/textures/boulder_01_diff_1k.jpg",
+      "sourceDir": "models",
+      "sourceKey": "boulder_01",
+      "sourceMeta": {
+        "title": "Boulder 01, 1k",
+        "author": "Rico Cilliers",
+        "url": "https://polyhaven.com/a/boulder_01",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.27 x 1.83 x 1.00 m (width x depth x height)"
+      }
+    },
+    {
+      "relPath": "models/boulder_01/textures/boulder_01_nor_gl_1k.jpg",
+      "sourceDir": "models",
+      "sourceKey": "boulder_01",
+      "sourceMeta": {
+        "title": "Boulder 01, 1k",
+        "author": "Rico Cilliers",
+        "url": "https://polyhaven.com/a/boulder_01",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.27 x 1.83 x 1.00 m (width x depth x height)"
+      }
+    },
+    {
+      "relPath": "models/namaqualand_boulder_02/namaqualand_boulder_02.bin",
+      "sourceDir": "models",
+      "sourceKey": "namaqualand_boulder_02",
+      "sourceMeta": {
+        "title": "Namaqualand Boulder 02, 1k",
+        "author": "Greg Zaal, Rico Cilliers",
+        "url": "https://polyhaven.com/a/namaqualand_boulder_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.53 x 1.23 x 0.88 m (width x depth x height)",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 33698 triangles"
+      }
+    },
+    {
+      "relPath": "models/namaqualand_boulder_02/namaqualand_boulder_02_1k.gltf",
+      "sourceDir": "models",
+      "sourceKey": "namaqualand_boulder_02",
+      "sourceMeta": {
+        "title": "Namaqualand Boulder 02, 1k",
+        "author": "Greg Zaal, Rico Cilliers",
+        "url": "https://polyhaven.com/a/namaqualand_boulder_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.53 x 1.23 x 0.88 m (width x depth x height)",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 33698 triangles"
+      }
+    },
+    {
+      "relPath": "models/namaqualand_boulder_02/textures/namaqualand_boulder_02_arm_1k.webp",
+      "sourceDir": "models",
+      "sourceKey": "namaqualand_boulder_02",
+      "sourceMeta": {
+        "title": "Namaqualand Boulder 02, 1k",
+        "author": "Greg Zaal, Rico Cilliers",
+        "url": "https://polyhaven.com/a/namaqualand_boulder_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.53 x 1.23 x 0.88 m (width x depth x height)",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 33698 triangles"
+      }
+    },
+    {
+      "relPath": "models/namaqualand_boulder_02/textures/namaqualand_boulder_02_diff_1k.webp",
+      "sourceDir": "models",
+      "sourceKey": "namaqualand_boulder_02",
+      "sourceMeta": {
+        "title": "Namaqualand Boulder 02, 1k",
+        "author": "Greg Zaal, Rico Cilliers",
+        "url": "https://polyhaven.com/a/namaqualand_boulder_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.53 x 1.23 x 0.88 m (width x depth x height)",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 33698 triangles"
+      }
+    },
+    {
+      "relPath": "models/namaqualand_boulder_02/textures/namaqualand_boulder_02_nor_gl_1k.jpg",
+      "sourceDir": "models",
+      "sourceKey": "namaqualand_boulder_02",
+      "sourceMeta": {
+        "title": "Namaqualand Boulder 02, 1k",
+        "author": "Greg Zaal, Rico Cilliers",
+        "url": "https://polyhaven.com/a/namaqualand_boulder_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "2.53 x 1.23 x 0.88 m (width x depth x height)",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 33698 triangles"
+      }
+    },
+    {
+      "relPath": "models/dead_tree_trunk_02/dead_tree_trunk_02.bin",
+      "sourceDir": "models",
+      "sourceKey": "dead_tree_trunk_02",
+      "sourceMeta": {
+        "title": "Dead Tree Trunk 02, 1k",
+        "author": "Jenelle van Heerden, Rico Cilliers",
+        "url": "https://polyhaven.com/a/dead_tree_trunk_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "4.05 x 1.06 x 1.06 m (width x depth x height)"
+      }
+    },
+    {
+      "relPath": "models/dead_tree_trunk_02/dead_tree_trunk_02_1k.gltf",
+      "sourceDir": "models",
+      "sourceKey": "dead_tree_trunk_02",
+      "sourceMeta": {
+        "title": "Dead Tree Trunk 02, 1k",
+        "author": "Jenelle van Heerden, Rico Cilliers",
+        "url": "https://polyhaven.com/a/dead_tree_trunk_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "4.05 x 1.06 x 1.06 m (width x depth x height)"
+      }
+    },
+    {
+      "relPath": "models/dead_tree_trunk_02/textures/dead_tree_trunk_02_arm_1k.jpg",
+      "sourceDir": "models",
+      "sourceKey": "dead_tree_trunk_02",
+      "sourceMeta": {
+        "title": "Dead Tree Trunk 02, 1k",
+        "author": "Jenelle van Heerden, Rico Cilliers",
+        "url": "https://polyhaven.com/a/dead_tree_trunk_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "4.05 x 1.06 x 1.06 m (width x depth x height)"
+      }
+    },
+    {
+      "relPath": "models/dead_tree_trunk_02/textures/dead_tree_trunk_02_diff_1k.jpg",
+      "sourceDir": "models",
+      "sourceKey": "dead_tree_trunk_02",
+      "sourceMeta": {
+        "title": "Dead Tree Trunk 02, 1k",
+        "author": "Jenelle van Heerden, Rico Cilliers",
+        "url": "https://polyhaven.com/a/dead_tree_trunk_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "4.05 x 1.06 x 1.06 m (width x depth x height)"
+      }
+    },
+    {
+      "relPath": "models/dead_tree_trunk_02/textures/dead_tree_trunk_02_nor_gl_1k.jpg",
+      "sourceDir": "models",
+      "sourceKey": "dead_tree_trunk_02",
+      "sourceMeta": {
+        "title": "Dead Tree Trunk 02, 1k",
+        "author": "Jenelle van Heerden, Rico Cilliers",
+        "url": "https://polyhaven.com/a/dead_tree_trunk_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "4.05 x 1.06 x 1.06 m (width x depth x height)"
+      }
+    },
+    {
+      "relPath": "models/tree_stump_01/textures/tree_stump_01_arm_1k.jpg",
+      "sourceDir": "models",
+      "sourceKey": "tree_stump_01",
+      "sourceMeta": {
+        "title": "Tree Stump 01, 1k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/tree_stump_01",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.43 x 1.59 x 0.57 m (width x depth x height)"
+      }
+    },
+    {
+      "relPath": "models/tree_stump_01/textures/tree_stump_01_diff_1k.jpg",
+      "sourceDir": "models",
+      "sourceKey": "tree_stump_01",
+      "sourceMeta": {
+        "title": "Tree Stump 01, 1k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/tree_stump_01",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.43 x 1.59 x 0.57 m (width x depth x height)"
+      }
+    },
+    {
+      "relPath": "models/tree_stump_01/textures/tree_stump_01_nor_gl_1k.jpg",
+      "sourceDir": "models",
+      "sourceKey": "tree_stump_01",
+      "sourceMeta": {
+        "title": "Tree Stump 01, 1k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/tree_stump_01",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.43 x 1.59 x 0.57 m (width x depth x height)"
+      }
+    },
+    {
+      "relPath": "models/tree_stump_01/tree_stump_01.bin",
+      "sourceDir": "models",
+      "sourceKey": "tree_stump_01",
+      "sourceMeta": {
+        "title": "Tree Stump 01, 1k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/tree_stump_01",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.43 x 1.59 x 0.57 m (width x depth x height)"
+      }
+    },
+    {
+      "relPath": "models/tree_stump_01/tree_stump_01_1k.gltf",
+      "sourceDir": "models",
+      "sourceKey": "tree_stump_01",
+      "sourceMeta": {
+        "title": "Tree Stump 01, 1k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/tree_stump_01",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.43 x 1.59 x 0.57 m (width x depth x height)"
+      }
+    },
+    {
+      "relPath": "nature/trees_collection.glb",
+      "sourceMeta": {
+        "title": "Realistic Trees Collection",
+        "author": "Jungle Jim",
+        "url": "https://sketchfab.com/3d-models/realistic-trees-collection-fe67c886eebf4bcb988d7c45e69995ad",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/"
+      }
+    },
+    {
+      "relPath": "hdri/kloofendal_48d_partly_cloudy_puresky_4k.hdr",
+      "sourceMeta": {
+        "title": "Kloofendal 48d Partly Cloudy (Pure Sky), 4k",
+        "author": "Greg Zaal, Jarod Guest",
+        "url": "https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "vehicles/sedan.glb",
+      "sourceMeta": {
+        "title": "Generic Sedan Car",
+        "author": "MMC Works",
+        "url": "https://sketchfab.com/3d-models/generic-sedan-car-58c33766470d46e7b2aed542650494e5",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/"
+      }
+    },
+    {
+      "relPath": "vehicles/suv.glb",
+      "sourceMeta": {
+        "title": "MMC Generic Small SUV Car",
+        "author": "MMC Works",
+        "url": "https://sketchfab.com/3d-models/mmc-generic-small-suv-car-5db696c6ed5d4bdc87905c1040fa072a",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "https://creativecommons.org/licenses/by/4.0/"
+      }
+    },
+    {
+      "relPath": "vehicles/civic_yellow.glb",
+      "sourceMeta": {
+        "title": "1991 Honda Civic EG6",
+        "author": "rifdanzz",
+        "url": "https://sketchfab.com/3d-models/1991-honda-civic-eg6-f81da34570b145deb463fa091604d251",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/"
+      }
+    },
+    {
+      "relPath": "vehicles/mustang.glb",
+      "sourceMeta": {
+        "title": "Ford Mustang Shelby 2012",
+        "author": "David_Holiday",
+        "url": "https://sketchfab.com/3d-models/ford-mustang-shelby-2012-b60b3a520c024fd69416d56a71900626",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/"
+      }
+    },
+    {
+      "relPath": "vehicles/wagon.glb",
+      "sourceMeta": {
+        "title": "Chevrolet Caprice Station Wagon 1998",
+        "author": "Doz3",
+        "url": "https://sketchfab.com/3d-models/chevrolet-caprice-station-wagon-1998-ee2fd85ef1994c00b6de0e93a019901b",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/"
+      }
+    },
+    {
+      "relPath": "vehicles/pickup.glb",
+      "sourceMeta": {
+        "title": "Pickup Truck",
+        "author": "00amza",
+        "url": "https://sketchfab.com/3d-models/pickup-truck-047615f53e2d45b9a1a2a4dd203d459c",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/"
+      }
+    },
+    {
+      "relPath": "cast/Male_Adult_06.glb",
+      "sourceMeta": {
+        "title": "Male_Adult_06: male adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_06",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/LICENSE-rocketbox.txt",
+      "skipLedger": true,
+      "sourceMeta": {
+        "title": "Male_Adult_06: male adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_06",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "motion/ual1/AnimationLibrary_Godot_Standard.gltf",
+      "sourceMeta": {
+        "title": "Universal Animation Library (46 clips: idle, walk, jog, sprint, sit, talk, interact, pick up, push, crouch, jump, punch, pistol, swim, driving, death)",
+        "author": "Quaternius",
+        "url": "https://quaternius.com/packs/universalanimationlibrary.html",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "motion/ual1/AnimationLibrary_Godot_Standard.bin",
+      "skipLedger": true,
+      "sourceMeta": {
+        "title": "Universal Animation Library (46 clips: idle, walk, jog, sprint, sit, talk, interact, pick up, push, crouch, jump, punch, pistol, swim, driving, death)",
+        "author": "Quaternius",
+        "url": "https://quaternius.com/packs/universalanimationlibrary.html",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "motion/ual1/LICENSE",
+      "skipLedger": true,
+      "sourceMeta": {
+        "title": "Universal Animation Library (46 clips: idle, walk, jog, sprint, sit, talk, interact, pick up, push, crouch, jump, punch, pistol, swim, driving, death)",
+        "author": "Quaternius",
+        "url": "https://quaternius.com/packs/universalanimationlibrary.html",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    }
+  ],
+  "clips": [
+    {
+      "id": "mixamo:c9c6c52f-b96c-11e4-a802-0aaa78deedf9",
+      "file": "Agony_Holding_The_Head_c9c6c52f.fbx",
+      "inPlace": true
+    },
+    {
+      "id": "mixamo:c9c99025-b96c-11e4-a802-0aaa78deedf9",
+      "file": "Being_Terrified_While_Standing_c9c99025.fbx"
+    },
+    {
+      "id": "mixamo:c9c6cd3e-b96c-11e4-a802-0aaa78deedf9",
+      "file": "Digging_Hole_With_Shovel_c9c6cd3e.fbx"
+    },
+    {
+      "id": "mixamo:c9c651ae-b96c-11e4-a802-0aaa78deedf9",
+      "file": "Female_African_Rainbow_Dance_c9c651ae.fbx"
+    },
+    {
+      "id": "mixamo:c9c912b9-b96c-11e4-a802-0aaa78deedf9",
+      "file": "Hard_Head_Nod_Yes_c9c912b9.fbx",
+      "inPlace": true
+    },
+    {
+      "id": "mixamo:c9cda04a-b96c-11e4-a802-0aaa78deedf9",
+      "file": "Kneeling_Planting_A_Plant_c9cda04a.fbx"
+    },
+    {
+      "id": "mixamo:c9c8fb6e-b96c-11e4-a802-0aaa78deedf9",
+      "file": "Lifting_A_Heavy_Object_With_Both_Hands_c9c8fb6e.fbx"
+    },
+    {
+      "id": "mixamo:c9cd8b3a-b96c-11e4-a802-0aaa78deedf9",
+      "file": "Shaking_It_Off_In_Relief_c9cd8b3a.fbx"
+    },
+    {
+      "id": "mixamo:c9c831cf-b96c-11e4-a802-0aaa78deedf9",
+      "file": "Standing_Idle_c9c831cf.fbx"
+    }
+  ]
+}

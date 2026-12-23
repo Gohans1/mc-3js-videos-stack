@@ -261,6 +261,26 @@ describe("real-asset CLI credits, unused/prune, format fallback & exit codes", (
     expect(unused.map((u) => u.file)).toEqual(["assets/public/models/extra.glb"]);
   });
 
+  it("counts the files of an imported film-worlds place as used, for credits and for prune", () => {
+    const film = makeTempDir("ra-world-used-");
+    const world = join(film, "assets/public/worlds/grand-buffet/models");
+    const clips = join(film, "assets/public/motion/mixamo");
+    for (const dir of [world, clips, join(film, "src")]) mkdirSync(dir, { recursive: true });
+    const ledger = (dir: string, file: string, license: string) => {
+      writeFileSync(join(dir, file), "x");
+      writeFileSync(join(dir, "SOURCES.json"), JSON.stringify({ [file]: { title: file, author: "A", license } }));
+    };
+    ledger(world, "lobster.glb", "CC BY 4.0");
+    ledger(clips, "Standing_Idle_c9c831cf.fbx", "Mixamo (Adobe)");
+    writeFileSync(join(film, "src/world.ts"), 'import { loadPart } from "film-worlds/grand-buffet";\n');
+
+    expect(collectUsedCredits(film, { used: true }).must.map((r) => r.title)).toEqual(["lobster.glb"]);
+    expect(findUnusedFilmAssets(film).unused).toEqual([]);
+
+    writeFileSync(join(film, "src/world.ts"), "");
+    expect(findUnusedFilmAssets(film).unused).toHaveLength(2);
+  });
+
   it("exits 2 on CLI usage error and 1 on runtime error", () => {
     const usage = spawnSync("bun", ["scripts/real-asset.ts", "not-a-command"], {
       cwd: REPO_ROOT,

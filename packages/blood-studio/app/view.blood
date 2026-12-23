@@ -1,0 +1,213 @@
+namespace app
+
+/// `View.surface` slot ids the host maps to DOM elements. Ids below `VIEWER_SLOT` are item indices
+/// and get a pooled `<img>` thumbnail.
+pub const VIEWER_SLOT: u32 = 0x4000_0000
+
+const NARROW_W: f32 = 720.0
+const SIDEBAR_W: f32 = 232.0
+const DETAIL_W: f32 = 400.0
+const HEADER_H: f32 = 56.0
+
+@derive(Copy)
+priv struct Palette {
+    screen: ui.StyleId
+    ink: ui.StyleId
+    side: ui.StyleId
+    frame: ui.StyleId
+    card: ui.StyleId
+    card_selected: ui.StyleId
+    thumb: ui.StyleId
+    item: ui.StyleId
+    item_on: ui.StyleId
+    title: ui.StyleId
+    muted: ui.StyleId
+    scrim: ui.StyleId
+    menu: ui.StyleId
+    clear: ui.StyleId
+}
+
+priv fn rgb(value: u32) -> ui.Color { ui.Color.from_rgb(value, 1.0) }
+
+priv fn palette(mut v: ui.View<app.Msg>) -> Palette {
+    let text = rgb(0xEDEDEF)
+    let body = ui.Style { color: .Some(text), radius: 8.0 }
+    Palette {
+        screen: v.style(ui.Style { bg: .Some(rgb(0x101113)), color: .Some(text) })
+        ink: v.style(ui.Style { color: .Some(text) })
+        side: v.style(ui.Style { bg: .Some(rgb(0x17181B)) })
+        frame: v.style(ui.Style { color: .Some(text), clip_children: true })
+        card: v.style(ui.Style { bg: .Some(rgb(0x1C1D21)), hover_bg: .Some(rgb(0x26272D)), radius: 10.0, clip_children: true })
+        card_selected: v.style(ui.Style { bg: .Some(rgb(0x2B2F55)), radius: 10.0, clip_children: true })
+        thumb: v.style(ui.Style { radius: 10.0, bg: .Some(rgb(0x222328)) })
+        item: v.style(ui.Style { hover_bg: .Some(rgb(0x222328)), ..body })
+        item_on: v.style(ui.Style { bg: .Some(rgb(0x2B2D33)), ..body })
+        title: v.style(ui.Style { color: .Some(text) })
+        muted: v.style(ui.Style { color: .Some(rgb(0x8B8D98)) })
+        scrim: v.style(ui.Style { bg: .Some(ui.Color.from_rgb(0x000000, 0.35)), overlay: true, blocks_input: true })
+        menu: v.style(ui.Style { bg: .Some(rgb(0x222328)), color: .Some(text), radius: 10.0, border_w: 1.0, border: .Some(rgb(0x34353C)), overlay: true })
+        clear: v.style(ui.Style { bg: .Some(ui.Color.clear()) })
+    }
+}
+
+priv fn category_label(category: Option<protocol.Category>) -> str {
+    match category {
+        .Some(.Camera) => "Cameras"
+        .Some(.Asset) => "Assets"
+        .Some(.Dance) => "Dances"
+        .Some(.Transition) => "Transitions"
+        .None => "All items"
+    }
+}
+
+priv fn sidebar(s: app.Model, mut v: ui.View<app.Msg>, look: Palette) {
+    v.col("side", ui.Box { w: .Fixed(SIDEBAR_W), h: .Fill, gap: 2.0, style: look.side, pad: ui.Insets.all(12.0) }, |mut v| {
+        v.text("brand", "Blood Studio", look.title)
+        v.spacer("gap", .Fill, .Fixed(12.0))
+        for i in 0..=protocol.CATEGORY_COUNT {
+            let category: Option<protocol.Category> = if i == 0 { .None } else { .Some(protocol.category_at(i - 1)) }
+            let style = if s.category == category { look.item_on } else { look.item }
+            v.row_ix(i, ui.Box { h: .Fixed(34.0) }, |mut v| {
+                v.button_box("pick", category_label(category), .Fill, .Fill, style, .Pick(category))
+            })
+        }
+    })
+}
+
+priv fn header(s: app.Model, mut v: ui.View<app.Msg>, look: Palette, narrow: bool) {
+    v.row("header", ui.Box { h: .Fixed(HEADER_H), gap: 12.0, align: .Center, style: look.screen, pad: ui.Insets.xy(GRID_PAD, 10.0) }, |mut v| {
+        if narrow { v.button_box("drawer", "Menu", .Fixed(64.0), .Fixed(34.0), look.item_on, .ToggleDrawer) }
+        v.field("search", "Search", s.query, ui.FieldSpec { w: .Fill, style: look.item_on }, |move text| .Query(move text))
+        if !narrow { v.text("status", "${s.shown.len()} items · ${s.status}", look.muted) }
+    })
+}
+
+priv fn card(s: app.Model, mut v: ui.View<app.Msg>, look: Palette, grid: app.Grid, index: u64) {
+    let style = if s.selected == .Some(index) { look.card_selected } else { look.card }
+    v.col_ix(index, ui.Box { w: .Fixed(grid.card_w), h: .Fixed(grid.row_h - GRID_GAP), style }, |mut v| {
+        v.on_click(.Open(index))
+        match s.images.lookup(index) {
+            .Some(id) => v.image("thumb", ui.Size { w: grid.card_w, h: grid.thumb_h }, id)
+            .None => v.surface_styled("thumb", index.to_u32(), .Fill, .Fixed(grid.thumb_h), look.thumb)
+        }
+        v.row("label", ui.Box { h: .Fill, gap: 6.0, align: .Center, pad: ui.Insets.xy(10.0, 0.0) }, |mut v| {
+            v.text_box("title", s.items[index].title, .Fill, .Hug, look.title)
+            if s.items[index].favorite { v.text("fav", "★", look.title) }
+        })
+    })
+}
+
+/// The card grid `draw` declares in a `width` by `height` window, for hosts that load thumbnails.
+pub fn grid_in(s: app.Model, width: f32, height: f32) -> app.Grid {
+    let narrow = width < NARROW_W
+    let detail_w: f32 = if s.selected.is_some() && !narrow { DETAIL_W } else { 0.0 }
+    let side_w: f32 = if narrow { 0.0 } else { SIDEBAR_W }
+    app.Grid.of(s.shown.len(), width - side_w - detail_w, height - HEADER_H, s.scroll)
+}
+
+priv fn cards(s: app.Model, mut v: ui.View<app.Msg>, look: Palette, grid: app.Grid) {
+    v.col("viewport", ui.Box { w: .Fill, h: .Fill, style: look.screen }, |mut v| {
+        let at = ui.ListAt { first: grid.first, end: grid.end, anchor: grid.anchor, top: grid.top, sticky: .None, count: grid.rows }
+        v.list("cards", ui.Box.fill(), at, |mut v| {
+            for row in grid.first..grid.end {
+                v.row_ix(row, ui.Box { h: .Fixed(grid.row_h), gap: GRID_GAP, pad: ui.Insets.xy(GRID_PAD, 0.0) }, |mut v| {
+                    let start = row * grid.cols
+                    for i in start..std.num.min(start + grid.cols, s.shown.len()) {
+                        card(s, mut v, look, grid, s.shown[i])
+                    }
+                })
+            }
+        })
+    })
+    v.on_input(|move ev| match ev.kind {
+        .Wheel { dy, .. } => .Send(.Scrolled(dy, ev.rect.w, ev.rect.h))
+        _ => .Pass
+    })
+}
+
+/// A rectangle the host fills with web content. The native window composes it beneath Blood's own
+/// layer, so nothing may paint behind it: the panel's background is drawn around it, not under it.
+priv fn web_slot(s: app.Model, mut v: ui.View<app.Msg>, look: Palette, key: str, slot: u32, height: f32) {
+    v.row(key, ui.Box { w: .Fill, h: .Fixed(height) }, |mut v| {
+        v.rect("left", ui.Box { w: .Fixed(16.0), h: .Fill, style: look.side })
+        v.stack("middle", ui.Box.fill(), |mut v| {
+            // A rect of its own: the native renderer does not paint a surface's style.
+            if !s.live.contains(slot) { v.rect("placeholder", ui.Box { w: .Fill, h: .Fill, style: look.thumb }) }
+            v.surface("web", slot, .Fill, .Fill)
+        })
+        v.rect("right", ui.Box { w: .Fixed(16.0), h: .Fill, style: look.side })
+    })
+}
+
+priv fn detail(s: app.Model, mut v: ui.View<app.Msg>, look: Palette, index: u64, w: ui.Sizing) {
+    v.col("detail", ui.Box { w, h: .Fill, style: look.frame }, |mut v| {
+        v.col("head", ui.Box { w: .Fill, style: look.side, pad: ui.Insets.all(16.0) }, |mut v| {
+            v.text("name", s.items[index].title, look.title)
+        })
+        web_slot(s, mut v, look, "viewer", VIEWER_SLOT, 390.0)
+        v.col("body", ui.Box { w: .Fill, h: .Fill, gap: 10.0, style: look.side, pad: ui.Insets.xy(16.0, 10.0) }, |mut v| {
+            v.field("note", "Note", s.items[index].note, ui.FieldSpec { w: .Fill, style: look.item_on }, |move text| .Note(index, move text))
+            v.row("actions", ui.Box { h: .Fixed(34.0), gap: 8.0 }, |mut v| {
+                let favorite = if s.items[index].favorite { "★ Favorited" } else { "☆ Favorite" }
+                v.button_box("favorite", favorite, .Fill, .Fill, look.item_on, .ToggleFavorite(index))
+                v.button_box("copy", "Copy id", .Fill, .Fill, look.item_on, .CopyId(index))
+                v.button_box("more", "More", .Fill, .Fill, look.item_on, .ToggleMenu)
+                v.button_box("close", "Close", .Fill, .Fill, look.item_on, .CloseDetail)
+            })
+        })
+    })
+}
+
+priv fn menu(mut v: ui.View<app.Msg>, look: Palette, index: u64) {
+    v.stack("menu_layer", ui.Box { w: .Fill, h: .Fill, style: look.scrim }, |mut v| {
+        v.rect("backdrop", ui.Box { w: .Fill, h: .Fill, style: look.clear })
+        v.on_click(.ToggleMenu)
+        v.decorative()
+        v.col("anchor", ui.Box { w: .Fill, h: .Fill, align: .End, pad: ui.Insets.all(48.0) }, |mut v| {
+            v.col("menu", ui.Box { w: .Fixed(240.0), gap: 4.0, style: look.menu, pad: ui.Insets.all(8.0) }, |mut v| {
+                v.button_box("copy_id", "Copy id", .Fill, .Fixed(34.0), look.item, .CopyId(index))
+                v.button_box("dismiss", "Close menu", .Fill, .Fixed(34.0), look.item, .ToggleMenu)
+            })
+        })
+        // The full-screen scrim is modal: only bindings declared inside it see keys.
+        v.key(.Escape, ui.Mods {}, .Dismiss)
+    })
+}
+
+pub fn draw(s: app.Model, mut v: ui.View<app.Msg>) {
+    let look = palette(mut v)
+    let width = v.width()
+    let height = v.height()
+    let narrow = width < NARROW_W
+
+    v.key(.Escape, ui.Mods {}, .Dismiss)
+    v.key(.Char { ch: 107 }, ui.Mods { cmd: true }, .ToggleDrawer)
+    v.key(.Right, ui.Mods {}, .Neighbor(true))
+    v.key(.Left, ui.Mods {}, .Neighbor(false))
+
+    // `root` has no background: it would cover the native window's web views.
+    v.stack("root", ui.Box { w: .Fill, h: .Fill, style: look.ink }, |mut v| {
+        v.row("shell", ui.Box.fill(), |mut v| {
+            if !narrow { sidebar(s, mut v, look) }
+            v.col("main", ui.Box.fill(), |mut v| {
+                header(s, mut v, look, narrow)
+                if narrow && s.selected is .Some(index) {
+                    detail(s, mut v, look, index, .Fill)
+                } else {
+                    cards(s, mut v, look, app.grid_in(s, width, height))
+                }
+            })
+            if !narrow && s.selected is .Some(index) { detail(s, mut v, look, index, .Fixed(DETAIL_W)) }
+        })
+        let spec = ui.kit.DrawerSpec { edge: .Left, size: SIDEBAR_W + 40.0 }
+        ui.kit.drawer(mut v, "drawer", narrow && s.drawer, "", .Dark, spec, .ToggleDrawer, |mut v| {
+            sidebar(s, mut v, look)
+        })
+        if s.menu && s.selected is .Some(index) { menu(mut v, look, index) }
+    })
+}
+
+pub fn on(mut s: app.Model, move msg: app.Msg, move cmds: ui.Cmds<app.Msg>) -> ui.Cmds<app.Msg> {
+    app.update(mut s, move msg)
+    cmds
+}

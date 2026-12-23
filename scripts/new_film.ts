@@ -16,13 +16,18 @@ import { checkVault } from "./vault.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const FILMS = join(ROOT, "films");
+const STARTERS = join(ROOT, "packages", "film-worlds", "starters");
+const WORLDS = existsSync(STARTERS) ? readdirSync(STARTERS) : [];
 const HELP = `A new film from a template, from the repo root: copies templates/<template> into films/<name>, connects it to the studio
 (package.json link and scripts, bun install). The Minecraft template also links the vault into it and builds its empty picks zip.
-  bun run new-film <name> [studio port] [--ratio 16:9|9:16] [--template film|real-film]
+  bun run new-film <name> [studio port] [--ratio 16:9|9:16] [--template film|real-film] [--world <place>]
   name: lowercase-with-dashes; port: studio's (default one above films' highest)
   --template real-film  realistic film (default): GLB models, HDRI light, no Minecraft code or vault links
   --template film       Minecraft film (legacy): mc-actor, mc-assets, block models, the Minecraft vault
+  --world <place>       real-film that opens inside a finished place of packages/film-worlds, with its light, look and
+                        files (${WORLDS.join(", ")}); then change src/world.ts, cameras and acting
 Example: bun run new-film river-crossing | bun run new-film cave-escape 47920 --template film
+  bun run new-film lunch-rush --world grand-buffet
 Both templates open with a portrait demo. Use --ratio 16:9 for a wide film.
 The Minecraft template requires a prepared vault (new machine: bun run setup). Downloads dependencies; each child step has a 5-minute limit.
 The film name must also be unused by any existing workspace package.
@@ -52,12 +57,13 @@ export function parseNewFilmArgs(argv: string[]): {
   duplicateRatio?: boolean;
   template?: string;
   duplicateTemplate?: boolean;
+  world?: string;
 } {
   const words: string[] = [];
-  const flags: { ratio?: string; template?: string } = {};
+  const flags: { ratio?: string; template?: string; world?: string } = {};
   const duplicates = new Set<string>();
   for (let i = 0; i < argv.length; i++) {
-    const flag = argv[i] === "--ratio" ? "ratio" : argv[i] === "--template" ? "template" : null;
+    const flag = (["ratio", "template", "world"] as const).find((f) => argv[i] === `--${f}`);
     if (flag) {
       if (flag in flags) duplicates.add(flag);
       flags[flag] = argv[++i];
@@ -109,7 +115,7 @@ function detectTailscaleHost(runCmd: TailscaleRunner = spawnSync): string | null
 }
 
 function main() {
-  const argv = cliArgs(HELP, ["--ratio RATIO", "--template TEMPLATE"], 2);
+  const argv = cliArgs(HELP, ["--ratio RATIO", "--template TEMPLATE", "--world PLACE"], 2);
   const {
     name,
     portArg,
@@ -117,6 +123,7 @@ function main() {
     duplicateRatio,
     template: templateArg = "real-film",
     duplicateTemplate,
+    world,
   } = parseNewFilmArgs(argv);
   if (
     !name ||
@@ -146,6 +153,10 @@ function main() {
   }
   if (!(TEMPLATES as readonly string[]).includes(templateArg)) {
     console.error(`--template takes ${TEMPLATES.join(" or ")}, got ${JSON.stringify(templateArg)}`);
+    process.exit(2);
+  }
+  if (world !== undefined && (templateArg !== "real-film" || !WORLDS.includes(world))) {
+    console.error(`--world takes ${WORLDS.join(" or ")} with --template real-film, got ${JSON.stringify(world)}`);
     process.exit(2);
   }
   const template = templateArg as FilmTemplate;
@@ -211,6 +222,7 @@ function main() {
     recursive: true,
     filter: shouldCopyTemplateEntry,
   });
+  if (world) cpSync(join(STARTERS, world), film, { recursive: true });
   mkdirSync(join(film, "assets/public"), { recursive: true });
   const pkg = join(film, "package.json");
   const pkgText = readFileSync(pkg, "utf8")
@@ -241,10 +253,13 @@ function main() {
   };
   run("bun", [join(studio, "init.mjs"), film], ROOT);
   if (minecraft) run("bun", ["scripts/link.ts", name], ROOT);
+  if (world) run("bun", ["scripts/real-asset.ts", "pack", "install", world, "--film", film], ROOT);
   const guide = minecraft
     ? "read ../../CAPABILITIES.md (package, acting, VFX and skill atlas)"
-    : "run bun run skills get core --ref film (what the repo already does for you: camera bake, acting, checks), read src/world.ts (HDRI + GLB loading), then bun run real-asset --help to fetch models, HDRIs and textures";
-  console.log(`\nfilms/${name} created from templates/${template}, dependencies installed${minecraft ? " and vault linked" : ""} (studio port ${port}${ratio ? `, ratio ${ratio}` : ""}).
+    : world
+      ? `read src/world.ts (what the place takes: areas to leave out, people, words), then bun run find <word> --kind prop for single objects (film-worlds:${world}:<part>)`
+      : "run bun run skills get core --ref film (what the repo already does for you: camera bake, acting, checks), read src/world.ts (HDRI + GLB loading), then bun run real-asset --help to fetch models, HDRIs and textures";
+  console.log(`\nfilms/${name} created from templates/${template}${world ? ` inside film-worlds/${world}` : ""}, dependencies installed${minecraft ? " and vault linked" : ""} (studio port ${port}${ratio ? `, ratio ${ratio}` : ""}).
 next: cd films/${name}, ${guide}, run bun run check, then bun run ${minecraft ? "studio" : "studio:lite"} --detach (check with --status, stop with --stop)`);
 }
 

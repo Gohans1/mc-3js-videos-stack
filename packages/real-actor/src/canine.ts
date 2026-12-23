@@ -205,6 +205,9 @@ export const WOLF_PACK_TONES = [
 export const CANINE_ASSETS = [
   {
     id: "corgi-model",
+    kind: "animal",
+    origin: "edited",
+    title: "Corgi",
     path: "/models/corgi.glb",
     license: "CC BY 4.0",
     author: "ofekyovel (rigged & puppy-reshaped via scripts/rig-canine.py)",
@@ -212,6 +215,9 @@ export const CANINE_ASSETS = [
   },
   {
     id: "wolf-model",
+    kind: "animal",
+    origin: "edited",
+    title: "Wolf",
     path: "/models/wolf.glb",
     license: "CC0 1.0",
     author: "Mint (gray-wolf, rigged via scripts/rig-canine.py)",

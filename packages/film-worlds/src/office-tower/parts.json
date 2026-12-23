@@ -1,0 +1,4326 @@
+{
+ "owen-office": {
+  "label": "Owen's employee office room whole: glass wall and door, curtain, desk, chair, bookcase, plant, pictures, clock",
+  "area": "rooms",
+  "size": [
+   4.748,
+   3.51,
+   8.2
+  ],
+  "files": [
+   "cast/Business_Male_02.glb",
+   "cast/Business_Male_06.glb",
+   "cast/Female_Adult_14.glb",
+   "cast/Female_Adult_17.glb",
+   "cast/Male_Adult_06.glb",
+   "cast/Male_Adult_12.glb",
+   "models/antique_ceramic_vase_01/antique_ceramic_vase_01.bin",
+   "models/antique_ceramic_vase_01/antique_ceramic_vase_01_1k.gltf",
+   "models/antique_ceramic_vase_01/textures/antique_ceramic_vase_01_arm_1k.jpg",
+   "models/antique_ceramic_vase_01/textures/antique_ceramic_vase_01_diff_1k.jpg",
+   "models/antique_ceramic_vase_01/textures/antique_ceramic_vase_01_nor_gl_1k.jpg",
+   "models/book_encyclopedia_set_01/book_encyclopedia_set_01.bin",
+   "models/book_encyclopedia_set_01/book_encyclopedia_set_01_2k.gltf",
+   "models/book_encyclopedia_set_01/textures/book_encyclopedia_set_01_cover_arm_2k.jpg",
+   "models/book_encyclopedia_set_01/textures/book_encyclopedia_set_01_cover_diff_2k.jpg",
+   "models/book_encyclopedia_set_01/textures/book_encyclopedia_set_01_cover_nor_gl_2k.jpg",
+   "models/book_encyclopedia_set_01/textures/book_encyclopedia_set_01_paper_diff_2k.jpg",
+   "models/book_encyclopedia_set_01/textures/book_encyclopedia_set_01_paper_nor_gl_2k.jpg",
+   "models/book_encyclopedia_set_01/textures/book_encyclopedia_set_01_paper_roughness_2k.jpg",
+   "models/brass_vase_03/brass_vase_03.bin",
+   "models/brass_vase_03/brass_vase_03_1k.gltf",
+   "models/brass_vase_03/textures/brass_vase_03_arm_1k.jpg",
+   "models/brass_vase_03/textures/brass_vase_03_diff_1k.jpg",
+   "models/brass_vase_03/textures/brass_vase_03_nor_gl_1k.jpg",
+   "models/casio-classwiz-calculator.glb",
+   "models/ceramic_vase_04/ceramic_vase_04.bin",
+   "models/ceramic_vase_04/ceramic_vase_04_1k.gltf",
+   "models/ceramic_vase_04/textures/ceramic_vase_04_diff_1k.jpg",
+   "models/ceramic_vase_04/textures/ceramic_vase_04_nor_gl_1k.jpg",
+   "models/ceramic_vase_04/textures/ceramic_vase_04_rough_1k.jpg",
+   "models/horse_statue_01/horse_statue_01.bin",
+   "models/horse_statue_01/horse_statue_01_1k.gltf",
+   "models/horse_statue_01/textures/horse_statue_01_arm_1k.jpg",
+   "models/horse_statue_01/textures/horse_statue_01_diff_1k.jpg",
+   "models/horse_statue_01/textures/horse_statue_01_nor_gl_1k.jpg",
+   "models/modern-slim-laptop.glb",
+   "models/office-chair.glb",
+   "models/office-mug.glb",
+   "models/office-phone.glb",
+   "models/potted_plant_01/potted_plant_01.bin",
+   "models/potted_plant_01/potted_plant_01_1k.gltf",
+   "models/potted_plant_01/textures/potted_plant_01_leaves_diff_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_leaves_nor_gl_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_leaves_rough_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_pot_diff_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_pot_nor_gl_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_pot_rough_1k.jpg",
+   "models/potted_plant_04/potted_plant_04.bin",
+   "models/potted_plant_04/potted_plant_04_1k.gltf",
+   "models/potted_plant_04/textures/potted_plant_04_arm_1k.jpg",
+   "models/potted_plant_04/textures/potted_plant_04_diff_1k.jpg",
+   "models/potted_plant_04/textures/potted_plant_04_nor_gl_1k.jpg",
+   "models/prop-globe.glb",
+   "models/ring-binders.glb",
+   "models/standing_picture_frame_01/standing_picture_frame_01.bin",
+   "models/standing_picture_frame_01/standing_picture_frame_01_1k.gltf",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_arm_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_artwork_diff_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_artwork_nor_gl_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_artwork_rough_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_diff_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_nor_gl_1k.jpg",
+   "models/standing_picture_frame_02/standing_picture_frame_02.bin",
+   "models/standing_picture_frame_02/standing_picture_frame_02_1k.gltf",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_arm_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_artwork_diff_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_artwork_rough_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_diff_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_nor_gl_1k.jpg",
+   "models/stationery_supplies/stationery_supplies.bin",
+   "models/stationery_supplies/stationery_supplies_2k.gltf",
+   "models/stationery_supplies/textures/stationery_supplies_arm_2k.jpg",
+   "models/stationery_supplies/textures/stationery_supplies_diff_2k.jpg",
+   "models/stationery_supplies/textures/stationery_supplies_nor_gl_2k.jpg",
+   "models/wall_clock/textures/wall_clock_arm_1k.jpg",
+   "models/wall_clock/textures/wall_clock_diff_1k.jpg",
+   "models/wall_clock/textures/wall_clock_glass_arm_1k.jpg",
+   "models/wall_clock/textures/wall_clock_nor_gl_1k.jpg",
+   "models/wall_clock/wall_clock.bin",
+   "models/wall_clock/wall_clock_1k.gltf",
+   "textures/OfficeCeiling001/OfficeCeiling001_AmbientOcclusion.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_Color.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_Emission.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_Metalness.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_NormalGL.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_Roughness.jpg",
+   "textures/OfficeCeiling001/surface.json",
+   "textures/Plaster001/Plaster001_Color.jpg",
+   "textures/Plaster001/Plaster001_NormalGL.jpg",
+   "textures/Plaster001/Plaster001_Roughness.jpg",
+   "textures/Plaster001/surface.json",
+   "textures/agy/print_c.jpg",
+   "textures/agy/print_d.jpg",
+   "textures/agy/print_e.jpg",
+   "textures/dark_wood/dark_wood_arm_2k.jpg",
+   "textures/dark_wood/dark_wood_diff_2k.jpg",
+   "textures/dark_wood/dark_wood_nor_gl_2k.jpg",
+   "textures/dark_wood/surface.json",
+   "textures/fabric-generic-jute-plain-weave/Textures/T_xjviejd_2K_B.png",
+   "textures/fabric-generic-jute-plain-weave/Textures/T_xjviejd_2K_N.png",
+   "textures/fabric-generic-jute-plain-weave/Textures/T_xjviejd_2K_ORM.png",
+   "textures/fabric-generic-jute-plain-weave/surface.json",
+   "textures/laminate_floor_02/laminate_floor_02_arm_2k.jpg",
+   "textures/laminate_floor_02/laminate_floor_02_diff_2k.jpg",
+   "textures/laminate_floor_02/laminate_floor_02_nor_gl_2k.jpg",
+   "textures/laminate_floor_02/surface.json",
+   "textures/leather_white/leather_white_arm_2k.jpg",
+   "textures/leather_white/leather_white_diff_2k.jpg",
+   "textures/leather_white/leather_white_nor_gl_2k.jpg",
+   "textures/leather_white/surface.json",
+   "textures/walnut_veneer_02/surface.json",
+   "textures/walnut_veneer_02/walnut_veneer_02_arm_2k.jpg",
+   "textures/walnut_veneer_02/walnut_veneer_02_diff_2k.jpg",
+   "textures/walnut_veneer_02/walnut_veneer_02_nor_gl_2k.jpg"
+  ]
+ },
+ "clara-office": {
+  "label": "Clara's employee office on the office floor, next to Owen's",
+  "area": "rooms",
+  "size": [
+   4.907,
+   3.21,
+   8.2
+  ],
+  "files": [
+   "models/antique_ceramic_vase_01/antique_ceramic_vase_01.bin",
+   "models/antique_ceramic_vase_01/antique_ceramic_vase_01_1k.gltf",
+   "models/antique_ceramic_vase_01/textures/antique_ceramic_vase_01_arm_1k.jpg",
+   "models/antique_ceramic_vase_01/textures/antique_ceramic_vase_01_diff_1k.jpg",
+   "models/antique_ceramic_vase_01/textures/antique_ceramic_vase_01_nor_gl_1k.jpg",
+   "models/brass_vase_03/brass_vase_03.bin",
+   "models/brass_vase_03/brass_vase_03_1k.gltf",
+   "models/brass_vase_03/textures/brass_vase_03_arm_1k.jpg",
+   "models/brass_vase_03/textures/brass_vase_03_diff_1k.jpg",
+   "models/brass_vase_03/textures/brass_vase_03_nor_gl_1k.jpg",
+   "models/ceramic_vase_04/ceramic_vase_04.bin",
+   "models/ceramic_vase_04/ceramic_vase_04_1k.gltf",
+   "models/ceramic_vase_04/textures/ceramic_vase_04_diff_1k.jpg",
+   "models/ceramic_vase_04/textures/ceramic_vase_04_nor_gl_1k.jpg",
+   "models/ceramic_vase_04/textures/ceramic_vase_04_rough_1k.jpg",
+   "models/horse_statue_01/horse_statue_01.bin",
+   "models/horse_statue_01/horse_statue_01_1k.gltf",
+   "models/horse_statue_01/textures/horse_statue_01_arm_1k.jpg",
+   "models/horse_statue_01/textures/horse_statue_01_diff_1k.jpg",
+   "models/horse_statue_01/textures/horse_statue_01_nor_gl_1k.jpg",
+   "models/modern-slim-laptop.glb",
+   "models/modern_arm_chair_01/modern_arm_chair_01.bin",
+   "models/modern_arm_chair_01/modern_arm_chair_01_1k.gltf",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_legs_arm_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_legs_diff_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_legs_nor_gl_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_pillow_arm_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_pillow_diff_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_pillow_nor_gl_1k.jpg",
+   "models/office-chair.glb",
+   "models/office-phone.glb",
+   "models/potted_plant_02/potted_plant_02.bin",
+   "models/potted_plant_02/potted_plant_02_1k.gltf",
+   "models/potted_plant_02/textures/potted_plant_02_leaves_diff_1k.jpg",
+   "models/potted_plant_02/textures/potted_plant_02_leaves_nor_gl_1k.jpg",
+   "models/potted_plant_02/textures/potted_plant_02_leaves_rough_1k.jpg",
+   "models/potted_plant_02/textures/potted_plant_02_pot_diff_1k.jpg",
+   "models/potted_plant_02/textures/potted_plant_02_pot_nor_gl_1k.jpg",
+   "models/potted_plant_02/textures/potted_plant_02_pot_rough_1k.jpg",
+   "models/potted_plant_04/potted_plant_04.bin",
+   "models/potted_plant_04/potted_plant_04_1k.gltf",
+   "models/potted_plant_04/textures/potted_plant_04_arm_1k.jpg",
+   "models/potted_plant_04/textures/potted_plant_04_diff_1k.jpg",
+   "models/potted_plant_04/textures/potted_plant_04_nor_gl_1k.jpg",
+   "models/ring-binders.glb",
+   "models/standing_picture_frame_01/standing_picture_frame_01.bin",
+   "models/standing_picture_frame_01/standing_picture_frame_01_1k.gltf",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_arm_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_artwork_diff_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_artwork_nor_gl_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_artwork_rough_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_diff_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_nor_gl_1k.jpg",
+   "models/standing_picture_frame_02/standing_picture_frame_02.bin",
+   "models/standing_picture_frame_02/standing_picture_frame_02_1k.gltf",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_arm_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_artwork_diff_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_artwork_rough_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_diff_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_nor_gl_1k.jpg",
+   "models/stationery_supplies/stationery_supplies.bin",
+   "models/stationery_supplies/stationery_supplies_2k.gltf",
+   "models/stationery_supplies/textures/stationery_supplies_arm_2k.jpg",
+   "models/stationery_supplies/textures/stationery_supplies_diff_2k.jpg",
+   "models/stationery_supplies/textures/stationery_supplies_nor_gl_2k.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_AmbientOcclusion.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_Color.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_Emission.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_Metalness.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_NormalGL.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_Roughness.jpg",
+   "textures/OfficeCeiling001/surface.json",
+   "textures/Plaster001/Plaster001_Color.jpg",
+   "textures/Plaster001/Plaster001_NormalGL.jpg",
+   "textures/Plaster001/Plaster001_Roughness.jpg",
+   "textures/Plaster001/surface.json",
+   "textures/agy/print_g.jpg",
+   "textures/dark_wood/dark_wood_arm_2k.jpg",
+   "textures/dark_wood/dark_wood_diff_2k.jpg",
+   "textures/dark_wood/dark_wood_nor_gl_2k.jpg",
+   "textures/dark_wood/surface.json",
+   "textures/laminate_floor_02/laminate_floor_02_arm_2k.jpg",
+   "textures/laminate_floor_02/laminate_floor_02_diff_2k.jpg",
+   "textures/laminate_floor_02/laminate_floor_02_nor_gl_2k.jpg",
+   "textures/laminate_floor_02/surface.json",
+   "textures/leather_white/leather_white_arm_2k.jpg",
+   "textures/leather_white/leather_white_diff_2k.jpg",
+   "textures/leather_white/leather_white_nor_gl_2k.jpg",
+   "textures/leather_white/surface.json",
+   "textures/oak_veneer_05/oak_veneer_05_arm_2k.jpg",
+   "textures/oak_veneer_05/oak_veneer_05_diff_2k.jpg",
+   "textures/oak_veneer_05/oak_veneer_05_nor_gl_2k.jpg",
+   "textures/oak_veneer_05/surface.json",
+   "textures/walnut_veneer_02/surface.json",
+   "textures/walnut_veneer_02/walnut_veneer_02_arm_2k.jpg",
+   "textures/walnut_veneer_02/walnut_veneer_02_diff_2k.jpg",
+   "textures/walnut_veneer_02/walnut_veneer_02_nor_gl_2k.jpg"
+  ]
+ },
+ "derek-office": {
+  "label": "Derek's employee office on the office floor, the other side of Owen's",
+  "area": "rooms",
+  "size": [
+   2.541,
+   3.21,
+   8.2
+  ],
+  "files": [
+   "models/antique_ceramic_vase_01/antique_ceramic_vase_01.bin",
+   "models/antique_ceramic_vase_01/antique_ceramic_vase_01_1k.gltf",
+   "models/antique_ceramic_vase_01/textures/antique_ceramic_vase_01_arm_1k.jpg",
+   "models/antique_ceramic_vase_01/textures/antique_ceramic_vase_01_diff_1k.jpg",
+   "models/antique_ceramic_vase_01/textures/antique_ceramic_vase_01_nor_gl_1k.jpg",
+   "models/brass_vase_03/brass_vase_03.bin",
+   "models/brass_vase_03/brass_vase_03_1k.gltf",
+   "models/brass_vase_03/textures/brass_vase_03_arm_1k.jpg",
+   "models/brass_vase_03/textures/brass_vase_03_diff_1k.jpg",
+   "models/brass_vase_03/textures/brass_vase_03_nor_gl_1k.jpg",
+   "models/ceramic_vase_04/ceramic_vase_04.bin",
+   "models/ceramic_vase_04/ceramic_vase_04_1k.gltf",
+   "models/ceramic_vase_04/textures/ceramic_vase_04_diff_1k.jpg",
+   "models/ceramic_vase_04/textures/ceramic_vase_04_nor_gl_1k.jpg",
+   "models/ceramic_vase_04/textures/ceramic_vase_04_rough_1k.jpg",
+   "models/horse_statue_01/horse_statue_01.bin",
+   "models/horse_statue_01/horse_statue_01_1k.gltf",
+   "models/horse_statue_01/textures/horse_statue_01_arm_1k.jpg",
+   "models/horse_statue_01/textures/horse_statue_01_diff_1k.jpg",
+   "models/horse_statue_01/textures/horse_statue_01_nor_gl_1k.jpg",
+   "models/modern-slim-laptop.glb",
+   "models/office-chair.glb",
+   "models/office-phone.glb",
+   "models/potted_plant_01/potted_plant_01.bin",
+   "models/potted_plant_01/potted_plant_01_1k.gltf",
+   "models/potted_plant_01/textures/potted_plant_01_leaves_diff_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_leaves_nor_gl_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_leaves_rough_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_pot_diff_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_pot_nor_gl_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_pot_rough_1k.jpg",
+   "models/potted_plant_04/potted_plant_04.bin",
+   "models/potted_plant_04/potted_plant_04_1k.gltf",
+   "models/potted_plant_04/textures/potted_plant_04_arm_1k.jpg",
+   "models/potted_plant_04/textures/potted_plant_04_diff_1k.jpg",
+   "models/potted_plant_04/textures/potted_plant_04_nor_gl_1k.jpg",
+   "models/ring-binders.glb",
+   "models/standing_picture_frame_01/standing_picture_frame_01.bin",
+   "models/standing_picture_frame_01/standing_picture_frame_01_1k.gltf",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_arm_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_artwork_diff_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_artwork_nor_gl_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_artwork_rough_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_diff_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_nor_gl_1k.jpg",
+   "models/standing_picture_frame_02/standing_picture_frame_02.bin",
+   "models/standing_picture_frame_02/standing_picture_frame_02_1k.gltf",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_arm_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_artwork_diff_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_artwork_rough_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_diff_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_nor_gl_1k.jpg",
+   "models/stationery_supplies/stationery_supplies.bin",
+   "models/stationery_supplies/stationery_supplies_2k.gltf",
+   "models/stationery_supplies/textures/stationery_supplies_arm_2k.jpg",
+   "models/stationery_supplies/textures/stationery_supplies_diff_2k.jpg",
+   "models/stationery_supplies/textures/stationery_supplies_nor_gl_2k.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_AmbientOcclusion.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_Color.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_Emission.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_Metalness.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_NormalGL.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_Roughness.jpg",
+   "textures/OfficeCeiling001/surface.json",
+   "textures/Plaster001/Plaster001_Color.jpg",
+   "textures/Plaster001/Plaster001_NormalGL.jpg",
+   "textures/Plaster001/Plaster001_Roughness.jpg",
+   "textures/Plaster001/surface.json",
+   "textures/agy/print_f.jpg",
+   "textures/dark_wood/dark_wood_arm_2k.jpg",
+   "textures/dark_wood/dark_wood_diff_2k.jpg",
+   "textures/dark_wood/dark_wood_nor_gl_2k.jpg",
+   "textures/dark_wood/surface.json",
+   "textures/laminate_floor_02/laminate_floor_02_arm_2k.jpg",
+   "textures/laminate_floor_02/laminate_floor_02_diff_2k.jpg",
+   "textures/laminate_floor_02/laminate_floor_02_nor_gl_2k.jpg",
+   "textures/laminate_floor_02/surface.json",
+   "textures/leather_white/leather_white_arm_2k.jpg",
+   "textures/leather_white/leather_white_diff_2k.jpg",
+   "textures/leather_white/leather_white_nor_gl_2k.jpg",
+   "textures/leather_white/surface.json",
+   "textures/walnut_veneer_02/surface.json",
+   "textures/walnut_veneer_02/walnut_veneer_02_arm_2k.jpg",
+   "textures/walnut_veneer_02/walnut_veneer_02_diff_2k.jpg",
+   "textures/walnut_veneer_02/walnut_veneer_02_nor_gl_2k.jpg"
+  ]
+ },
+ "office-floor": {
+  "label": "the whole office floor: all rooms, corridor, boss room and their desks, without people",
+  "area": "rooms",
+  "size": [
+   21.31,
+   3.51,
+   8.2
+  ],
+  "files": [
+   "cast/Business_Male_02.glb",
+   "cast/Business_Male_06.glb",
+   "cast/Female_Adult_14.glb",
+   "cast/Female_Adult_17.glb",
+   "cast/Male_Adult_06.glb",
+   "cast/Male_Adult_12.glb",
+   "models/Camera_01/Camera_01.bin",
+   "models/Camera_01/Camera_01_1k.gltf",
+   "models/Camera_01/textures/Camera_01_body_arm_1k.jpg",
+   "models/Camera_01/textures/Camera_01_body_diff_1k.jpg",
+   "models/Camera_01/textures/Camera_01_body_nor_gl_1k.jpg",
+   "models/Camera_01/textures/Camera_01_lens_body_arm_1k.jpg",
+   "models/Camera_01/textures/Camera_01_lens_body_diff_1k.jpg",
+   "models/Camera_01/textures/Camera_01_lens_body_nor_gl_1k.jpg",
+   "models/Camera_01/textures/Camera_01_strap_arm_1k.jpg",
+   "models/Camera_01/textures/Camera_01_strap_diff_1k.jpg",
+   "models/Camera_01/textures/Camera_01_strap_nor_gl_1k.jpg",
+   "models/android-phone.glb",
+   "models/antique_ceramic_vase_01/antique_ceramic_vase_01.bin",
+   "models/antique_ceramic_vase_01/antique_ceramic_vase_01_1k.gltf",
+   "models/antique_ceramic_vase_01/textures/antique_ceramic_vase_01_arm_1k.jpg",
+   "models/antique_ceramic_vase_01/textures/antique_ceramic_vase_01_diff_1k.jpg",
+   "models/antique_ceramic_vase_01/textures/antique_ceramic_vase_01_nor_gl_1k.jpg",
+   "models/binder_notebook/binder_notebook.bin",
+   "models/binder_notebook/binder_notebook_2k.gltf",
+   "models/binder_notebook/textures/binder_notebook_arm_2k.jpg",
+   "models/binder_notebook/textures/binder_notebook_diff_2k.jpg",
+   "models/binder_notebook/textures/binder_notebook_nor_gl_2k.jpg",
+   "models/book_encyclopedia_set_01/book_encyclopedia_set_01.bin",
+   "models/book_encyclopedia_set_01/book_encyclopedia_set_01_2k.gltf",
+   "models/book_encyclopedia_set_01/textures/book_encyclopedia_set_01_cover_arm_2k.jpg",
+   "models/book_encyclopedia_set_01/textures/book_encyclopedia_set_01_cover_diff_2k.jpg",
+   "models/book_encyclopedia_set_01/textures/book_encyclopedia_set_01_cover_nor_gl_2k.jpg",
+   "models/book_encyclopedia_set_01/textures/book_encyclopedia_set_01_paper_diff_2k.jpg",
+   "models/book_encyclopedia_set_01/textures/book_encyclopedia_set_01_paper_nor_gl_2k.jpg",
+   "models/book_encyclopedia_set_01/textures/book_encyclopedia_set_01_paper_roughness_2k.jpg",
+   "models/brass_vase_02/brass_vase_02.bin",
+   "models/brass_vase_02/brass_vase_02_1k.gltf",
+   "models/brass_vase_02/textures/brass_vase_02_arm_1k.jpg",
+   "models/brass_vase_02/textures/brass_vase_02_diff_1k.jpg",
+   "models/brass_vase_02/textures/brass_vase_02_nor_gl_1k.jpg",
+   "models/brass_vase_03/brass_vase_03.bin",
+   "models/brass_vase_03/brass_vase_03_1k.gltf",
+   "models/brass_vase_03/textures/brass_vase_03_arm_1k.jpg",
+   "models/brass_vase_03/textures/brass_vase_03_diff_1k.jpg",
+   "models/brass_vase_03/textures/brass_vase_03_nor_gl_1k.jpg",
+   "models/casio-classwiz-calculator.glb",
+   "models/ceramic_vase_01/ceramic_vase_01.bin",
+   "models/ceramic_vase_01/ceramic_vase_01_1k.gltf",
+   "models/ceramic_vase_01/textures/ceramic_vase_01_arm_1k.jpg",
+   "models/ceramic_vase_01/textures/ceramic_vase_01_diff_1k.jpg",
+   "models/ceramic_vase_01/textures/ceramic_vase_01_nor_gl_1k.jpg",
+   "models/ceramic_vase_04/ceramic_vase_04.bin",
+   "models/ceramic_vase_04/ceramic_vase_04_1k.gltf",
+   "models/ceramic_vase_04/textures/ceramic_vase_04_diff_1k.jpg",
+   "models/ceramic_vase_04/textures/ceramic_vase_04_nor_gl_1k.jpg",
+   "models/ceramic_vase_04/textures/ceramic_vase_04_rough_1k.jpg",
+   "models/coffee-cup.glb",
+   "models/desk_lamp_arm_01/desk_lamp_arm_01.bin",
+   "models/desk_lamp_arm_01/desk_lamp_arm_01_2k.gltf",
+   "models/desk_lamp_arm_01/textures/desk_lamp_arm_01_arm_2k.jpg",
+   "models/desk_lamp_arm_01/textures/desk_lamp_arm_01_diff_2k.jpg",
+   "models/desk_lamp_arm_01/textures/desk_lamp_arm_01_nor_gl_2k.jpg",
+   "models/executive-office-chair.glb",
+   "models/horse_statue_01/horse_statue_01.bin",
+   "models/horse_statue_01/horse_statue_01_1k.gltf",
+   "models/horse_statue_01/textures/horse_statue_01_arm_1k.jpg",
+   "models/horse_statue_01/textures/horse_statue_01_diff_1k.jpg",
+   "models/horse_statue_01/textures/horse_statue_01_nor_gl_1k.jpg",
+   "models/mantel_clock_01/mantel_clock_01.bin",
+   "models/mantel_clock_01/mantel_clock_01_1k.gltf",
+   "models/mantel_clock_01/textures/mantel_clock_01_arm_1k.jpg",
+   "models/mantel_clock_01/textures/mantel_clock_01_diff_1k.jpg",
+   "models/mantel_clock_01/textures/mantel_clock_01_nor_gl_1k.jpg",
+   "models/marble_bust_01/marble_bust_01.bin",
+   "models/marble_bust_01/marble_bust_01_1k.gltf",
+   "models/marble_bust_01/textures/marble_bust_01_diff_1k.jpg",
+   "models/marble_bust_01/textures/marble_bust_01_nor_gl_1k.jpg",
+   "models/marble_bust_01/textures/marble_bust_01_rough_1k.jpg",
+   "models/modern-slim-laptop.glb",
+   "models/modern_arm_chair_01/modern_arm_chair_01.bin",
+   "models/modern_arm_chair_01/modern_arm_chair_01_1k.gltf",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_legs_arm_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_legs_diff_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_legs_nor_gl_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_pillow_arm_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_pillow_diff_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_pillow_nor_gl_1k.jpg",
+   "models/modern_coffee_table_01/modern_coffee_table_01.bin",
+   "models/modern_coffee_table_01/modern_coffee_table_01_1k.gltf",
+   "models/modern_coffee_table_01/textures/modern_coffee_table_01_diff_1k.jpg",
+   "models/modern_coffee_table_01/textures/modern_coffee_table_01_nor_gl_1k.jpg",
+   "models/modern_coffee_table_01/textures/modern_coffee_table_01_rough_1k.jpg",
+   "models/modern_wooden_cabinet/modern_wooden_cabinet.bin",
+   "models/modern_wooden_cabinet/modern_wooden_cabinet_2k.gltf",
+   "models/modern_wooden_cabinet/textures/modern_wooden_cabinet_arm_2k.jpg",
+   "models/modern_wooden_cabinet/textures/modern_wooden_cabinet_diff_2k.jpg",
+   "models/modern_wooden_cabinet/textures/modern_wooden_cabinet_nor_gl_2k.jpg",
+   "models/office-chair.glb",
+   "models/office-mug.glb",
+   "models/office-phone.glb",
+   "models/office_notepads/office_notepads.bin",
+   "models/office_notepads/office_notepads_2k.gltf",
+   "models/office_notepads/textures/office_notepads_arm_2k.jpg",
+   "models/office_notepads/textures/office_notepads_diff_2k.jpg",
+   "models/office_notepads/textures/office_notepads_nor_gl_2k.jpg",
+   "models/potted_plant_01/potted_plant_01.bin",
+   "models/potted_plant_01/potted_plant_01_1k.gltf",
+   "models/potted_plant_01/textures/potted_plant_01_leaves_diff_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_leaves_nor_gl_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_leaves_rough_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_pot_diff_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_pot_nor_gl_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_pot_rough_1k.jpg",
+   "models/potted_plant_02/potted_plant_02.bin",
+   "models/potted_plant_02/potted_plant_02_1k.gltf",
+   "models/potted_plant_02/textures/potted_plant_02_leaves_diff_1k.jpg",
+   "models/potted_plant_02/textures/potted_plant_02_leaves_nor_gl_1k.jpg",
+   "models/potted_plant_02/textures/potted_plant_02_leaves_rough_1k.jpg",
+   "models/potted_plant_02/textures/potted_plant_02_pot_diff_1k.jpg",
+   "models/potted_plant_02/textures/potted_plant_02_pot_nor_gl_1k.jpg",
+   "models/potted_plant_02/textures/potted_plant_02_pot_rough_1k.jpg",
+   "models/potted_plant_04/potted_plant_04.bin",
+   "models/potted_plant_04/potted_plant_04_1k.gltf",
+   "models/potted_plant_04/textures/potted_plant_04_arm_1k.jpg",
+   "models/potted_plant_04/textures/potted_plant_04_diff_1k.jpg",
+   "models/potted_plant_04/textures/potted_plant_04_nor_gl_1k.jpg",
+   "models/prop-globe.glb",
+   "models/ring-binders.glb",
+   "models/side_table_01/side_table_01.bin",
+   "models/side_table_01/side_table_01_1k.gltf",
+   "models/side_table_01/textures/side_table_01_arm_1k.jpg",
+   "models/side_table_01/textures/side_table_01_diff_1k.jpg",
+   "models/side_table_01/textures/side_table_01_nor_gl_1k.jpg",
+   "models/sofa_02/sofa_02.bin",
+   "models/sofa_02/sofa_02_1k.gltf",
+   "models/sofa_02/textures/sofa_02_arm_1k.jpg",
+   "models/sofa_02/textures/sofa_02_diff_1k.jpg",
+   "models/sofa_02/textures/sofa_02_nor_gl_1k.jpg",
+   "models/standing_picture_frame_01/standing_picture_frame_01.bin",
+   "models/standing_picture_frame_01/standing_picture_frame_01_1k.gltf",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_arm_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_artwork_diff_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_artwork_nor_gl_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_artwork_rough_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_diff_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_nor_gl_1k.jpg",
+   "models/standing_picture_frame_02/standing_picture_frame_02.bin",
+   "models/standing_picture_frame_02/standing_picture_frame_02_1k.gltf",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_arm_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_artwork_diff_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_artwork_rough_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_diff_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_nor_gl_1k.jpg",
+   "models/stationery_supplies/stationery_supplies.bin",
+   "models/stationery_supplies/stationery_supplies_2k.gltf",
+   "models/stationery_supplies/textures/stationery_supplies_arm_2k.jpg",
+   "models/stationery_supplies/textures/stationery_supplies_diff_2k.jpg",
+   "models/stationery_supplies/textures/stationery_supplies_nor_gl_2k.jpg",
+   "models/wall_clock/textures/wall_clock_arm_1k.jpg",
+   "models/wall_clock/textures/wall_clock_diff_1k.jpg",
+   "models/wall_clock/textures/wall_clock_glass_arm_1k.jpg",
+   "models/wall_clock/textures/wall_clock_nor_gl_1k.jpg",
+   "models/wall_clock/wall_clock.bin",
+   "models/wall_clock/wall_clock_1k.gltf",
+   "textures/Carpet016/Carpet016_AmbientOcclusion.jpg",
+   "textures/Carpet016/Carpet016_Color.jpg",
+   "textures/Carpet016/Carpet016_NormalGL.jpg",
+   "textures/Carpet016/Carpet016_Roughness.jpg",
+   "textures/Carpet016/surface.json",
+   "textures/OfficeCeiling001/OfficeCeiling001_AmbientOcclusion.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_Color.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_Emission.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_Metalness.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_NormalGL.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_Roughness.jpg",
+   "textures/OfficeCeiling001/surface.json",
+   "textures/Plaster001/Plaster001_Color.jpg",
+   "textures/Plaster001/Plaster001_NormalGL.jpg",
+   "textures/Plaster001/Plaster001_Roughness.jpg",
+   "textures/Plaster001/surface.json",
+   "textures/Wallpaper002A/Wallpaper002A_Color.jpg",
+   "textures/Wallpaper002A/Wallpaper002A_NormalGL.jpg",
+   "textures/Wallpaper002A/Wallpaper002A_Roughness.jpg",
+   "textures/Wallpaper002A/surface.json",
+   "textures/agy/painting.jpg",
+   "textures/agy/print_a.jpg",
+   "textures/agy/print_b.jpg",
+   "textures/agy/print_c.jpg",
+   "textures/agy/print_d.jpg",
+   "textures/agy/print_e.jpg",
+   "textures/agy/print_f.jpg",
+   "textures/agy/print_g.jpg",
+   "textures/carpet-tiles-b/Textures/T_tesrd2l_2K_B.png",
+   "textures/carpet-tiles-b/Textures/T_tesrd2l_2K_N.png",
+   "textures/carpet-tiles-b/Textures/T_tesrd2l_2K_ORM.png",
+   "textures/carpet-tiles-b/surface.json",
+   "textures/dark_wood/dark_wood_arm_2k.jpg",
+   "textures/dark_wood/dark_wood_diff_2k.jpg",
+   "textures/dark_wood/dark_wood_nor_gl_2k.jpg",
+   "textures/dark_wood/surface.json",
+   "textures/fabric-generic-jute-plain-weave/Textures/T_xjviejd_2K_B.png",
+   "textures/fabric-generic-jute-plain-weave/Textures/T_xjviejd_2K_N.png",
+   "textures/fabric-generic-jute-plain-weave/Textures/T_xjviejd_2K_ORM.png",
+   "textures/fabric-generic-jute-plain-weave/surface.json",
+   "textures/herringbone_parquet/herringbone_parquet_arm_2k.jpg",
+   "textures/herringbone_parquet/herringbone_parquet_diff_2k.jpg",
+   "textures/herringbone_parquet/herringbone_parquet_nor_gl_2k.jpg",
+   "textures/herringbone_parquet/surface.json",
+   "textures/laminate_floor_02/laminate_floor_02_arm_2k.jpg",
+   "textures/laminate_floor_02/laminate_floor_02_diff_2k.jpg",
+   "textures/laminate_floor_02/laminate_floor_02_nor_gl_2k.jpg",
+   "textures/laminate_floor_02/surface.json",
+   "textures/leather_white/leather_white_arm_2k.jpg",
+   "textures/leather_white/leather_white_diff_2k.jpg",
+   "textures/leather_white/leather_white_nor_gl_2k.jpg",
+   "textures/leather_white/surface.json",
+   "textures/oak_veneer_05/oak_veneer_05_arm_2k.jpg",
+   "textures/oak_veneer_05/oak_veneer_05_diff_2k.jpg",
+   "textures/oak_veneer_05/oak_veneer_05_nor_gl_2k.jpg",
+   "textures/oak_veneer_05/surface.json",
+   "textures/walnut_veneer_02/surface.json",
+   "textures/walnut_veneer_02/walnut_veneer_02_arm_2k.jpg",
+   "textures/walnut_veneer_02/walnut_veneer_02_diff_2k.jpg",
+   "textures/walnut_veneer_02/walnut_veneer_02_nor_gl_2k.jpg"
+  ]
+ },
+ "office-tower": {
+  "label": "the whole five-floor office tower: facade, windows and every employee's room",
+  "area": "tower",
+  "size": [
+   21.96,
+   31.5,
+   6.8
+  ],
+  "files": [
+   "cast/Business_Male_02.glb",
+   "cast/Business_Male_06.glb",
+   "cast/Female_Adult_14.glb",
+   "cast/Female_Adult_17.glb",
+   "cast/Male_Adult_06.glb",
+   "cast/Male_Adult_12.glb",
+   "hdri/kloofendal_48d_partly_cloudy_puresky_4k.hdr",
+   "models/antique_ceramic_vase_01/antique_ceramic_vase_01.bin",
+   "models/antique_ceramic_vase_01/antique_ceramic_vase_01_1k.gltf",
+   "models/antique_ceramic_vase_01/textures/antique_ceramic_vase_01_arm_1k.jpg",
+   "models/antique_ceramic_vase_01/textures/antique_ceramic_vase_01_diff_1k.jpg",
+   "models/antique_ceramic_vase_01/textures/antique_ceramic_vase_01_nor_gl_1k.jpg",
+   "models/brass_vase_03/brass_vase_03.bin",
+   "models/brass_vase_03/brass_vase_03_1k.gltf",
+   "models/brass_vase_03/textures/brass_vase_03_arm_1k.jpg",
+   "models/brass_vase_03/textures/brass_vase_03_diff_1k.jpg",
+   "models/brass_vase_03/textures/brass_vase_03_nor_gl_1k.jpg",
+   "models/ceramic_vase_01/ceramic_vase_01.bin",
+   "models/ceramic_vase_01/ceramic_vase_01_1k.gltf",
+   "models/ceramic_vase_01/textures/ceramic_vase_01_arm_1k.jpg",
+   "models/ceramic_vase_01/textures/ceramic_vase_01_diff_1k.jpg",
+   "models/ceramic_vase_01/textures/ceramic_vase_01_nor_gl_1k.jpg",
+   "models/ceramic_vase_04/ceramic_vase_04.bin",
+   "models/ceramic_vase_04/ceramic_vase_04_1k.gltf",
+   "models/ceramic_vase_04/textures/ceramic_vase_04_diff_1k.jpg",
+   "models/ceramic_vase_04/textures/ceramic_vase_04_nor_gl_1k.jpg",
+   "models/ceramic_vase_04/textures/ceramic_vase_04_rough_1k.jpg",
+   "models/horse_statue_01/horse_statue_01.bin",
+   "models/horse_statue_01/horse_statue_01_1k.gltf",
+   "models/horse_statue_01/textures/horse_statue_01_arm_1k.jpg",
+   "models/horse_statue_01/textures/horse_statue_01_diff_1k.jpg",
+   "models/horse_statue_01/textures/horse_statue_01_nor_gl_1k.jpg",
+   "models/modern-slim-laptop.glb",
+   "models/modern_arm_chair_01/modern_arm_chair_01.bin",
+   "models/modern_arm_chair_01/modern_arm_chair_01_1k.gltf",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_legs_arm_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_legs_diff_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_legs_nor_gl_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_pillow_arm_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_pillow_diff_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_pillow_nor_gl_1k.jpg",
+   "models/office-chair.glb",
+   "models/office-phone.glb",
+   "models/potted_plant_01/potted_plant_01.bin",
+   "models/potted_plant_01/potted_plant_01_1k.gltf",
+   "models/potted_plant_01/textures/potted_plant_01_leaves_diff_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_leaves_nor_gl_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_leaves_rough_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_pot_diff_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_pot_nor_gl_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_pot_rough_1k.jpg",
+   "models/potted_plant_02/potted_plant_02.bin",
+   "models/potted_plant_02/potted_plant_02_1k.gltf",
+   "models/potted_plant_02/textures/potted_plant_02_leaves_diff_1k.jpg",
+   "models/potted_plant_02/textures/potted_plant_02_leaves_nor_gl_1k.jpg",
+   "models/potted_plant_02/textures/potted_plant_02_leaves_rough_1k.jpg",
+   "models/potted_plant_02/textures/potted_plant_02_pot_diff_1k.jpg",
+   "models/potted_plant_02/textures/potted_plant_02_pot_nor_gl_1k.jpg",
+   "models/potted_plant_02/textures/potted_plant_02_pot_rough_1k.jpg",
+   "models/potted_plant_04/potted_plant_04.bin",
+   "models/potted_plant_04/potted_plant_04_1k.gltf",
+   "models/potted_plant_04/textures/potted_plant_04_arm_1k.jpg",
+   "models/potted_plant_04/textures/potted_plant_04_diff_1k.jpg",
+   "models/potted_plant_04/textures/potted_plant_04_nor_gl_1k.jpg",
+   "models/ring-binders.glb",
+   "models/standing_picture_frame_01/standing_picture_frame_01.bin",
+   "models/standing_picture_frame_01/standing_picture_frame_01_1k.gltf",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_arm_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_artwork_diff_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_artwork_nor_gl_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_artwork_rough_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_diff_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_nor_gl_1k.jpg",
+   "models/standing_picture_frame_02/standing_picture_frame_02.bin",
+   "models/standing_picture_frame_02/standing_picture_frame_02_1k.gltf",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_arm_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_artwork_diff_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_artwork_rough_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_diff_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_nor_gl_1k.jpg",
+   "models/stationery_supplies/stationery_supplies.bin",
+   "models/stationery_supplies/stationery_supplies_2k.gltf",
+   "models/stationery_supplies/textures/stationery_supplies_arm_2k.jpg",
+   "models/stationery_supplies/textures/stationery_supplies_diff_2k.jpg",
+   "models/stationery_supplies/textures/stationery_supplies_nor_gl_2k.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_AmbientOcclusion.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_Color.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_Emission.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_Metalness.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_NormalGL.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_Roughness.jpg",
+   "textures/OfficeCeiling001/surface.json",
+   "textures/Plaster001/Plaster001_Color.jpg",
+   "textures/Plaster001/Plaster001_NormalGL.jpg",
+   "textures/Plaster001/Plaster001_Roughness.jpg",
+   "textures/Plaster001/surface.json",
+   "textures/Wallpaper002A/Wallpaper002A_Color.jpg",
+   "textures/Wallpaper002A/Wallpaper002A_NormalGL.jpg",
+   "textures/Wallpaper002A/Wallpaper002A_Roughness.jpg",
+   "textures/Wallpaper002A/surface.json",
+   "textures/agy/city_day.jpg",
+   "textures/agy/print_a.jpg",
+   "textures/agy/print_b.jpg",
+   "textures/agy/print_c.jpg",
+   "textures/agy/print_f.jpg",
+   "textures/agy/print_g.jpg",
+   "textures/concrete_wall_003/concrete_wall_003_arm_2k.jpg",
+   "textures/concrete_wall_003/concrete_wall_003_diff_2k.jpg",
+   "textures/concrete_wall_003/concrete_wall_003_nor_gl_2k.jpg",
+   "textures/concrete_wall_003/surface.json",
+   "textures/dark_wood/dark_wood_arm_2k.jpg",
+   "textures/dark_wood/dark_wood_diff_2k.jpg",
+   "textures/dark_wood/dark_wood_nor_gl_2k.jpg",
+   "textures/dark_wood/surface.json",
+   "textures/laminate_floor_02/laminate_floor_02_arm_2k.jpg",
+   "textures/laminate_floor_02/laminate_floor_02_diff_2k.jpg",
+   "textures/laminate_floor_02/laminate_floor_02_nor_gl_2k.jpg",
+   "textures/laminate_floor_02/surface.json",
+   "textures/leather_white/leather_white_arm_2k.jpg",
+   "textures/leather_white/leather_white_diff_2k.jpg",
+   "textures/leather_white/leather_white_nor_gl_2k.jpg",
+   "textures/leather_white/surface.json",
+   "textures/oak_veneer_05/oak_veneer_05_arm_2k.jpg",
+   "textures/oak_veneer_05/oak_veneer_05_diff_2k.jpg",
+   "textures/oak_veneer_05/oak_veneer_05_nor_gl_2k.jpg",
+   "textures/oak_veneer_05/surface.json",
+   "textures/walnut_veneer_02/surface.json",
+   "textures/walnut_veneer_02/walnut_veneer_02_arm_2k.jpg",
+   "textures/walnut_veneer_02/walnut_veneer_02_diff_2k.jpg",
+   "textures/walnut_veneer_02/walnut_veneer_02_nor_gl_2k.jpg"
+  ]
+ },
+ "tower-facade": {
+  "label": "facade of the office tower: precast stone piers, mirrored sky-coated windows, mullions",
+  "area": "tower",
+  "size": [
+   21.96,
+   31.5,
+   0.56
+  ],
+  "files": [
+   "hdri/kloofendal_48d_partly_cloudy_puresky_4k.hdr",
+   "textures/agy/city_day.jpg",
+   "textures/concrete_wall_003/concrete_wall_003_arm_2k.jpg",
+   "textures/concrete_wall_003/concrete_wall_003_diff_2k.jpg",
+   "textures/concrete_wall_003/concrete_wall_003_nor_gl_2k.jpg",
+   "textures/concrete_wall_003/surface.json"
+  ]
+ },
+ "tower-floor-clara": {
+  "label": "CLARA's employee room, floor 5 of the tower, with its own wall colour, desk and decoration",
+  "area": "tower",
+  "size": [
+   4.6,
+   3.02,
+   6.8
+  ],
+  "files": [
+   "cast/Business_Male_02.glb",
+   "cast/Business_Male_06.glb",
+   "cast/Female_Adult_14.glb",
+   "cast/Female_Adult_17.glb",
+   "cast/Male_Adult_06.glb",
+   "cast/Male_Adult_12.glb",
+   "hdri/kloofendal_48d_partly_cloudy_puresky_4k.hdr",
+   "models/antique_ceramic_vase_01/antique_ceramic_vase_01.bin",
+   "models/antique_ceramic_vase_01/antique_ceramic_vase_01_1k.gltf",
+   "models/antique_ceramic_vase_01/textures/antique_ceramic_vase_01_arm_1k.jpg",
+   "models/antique_ceramic_vase_01/textures/antique_ceramic_vase_01_diff_1k.jpg",
+   "models/antique_ceramic_vase_01/textures/antique_ceramic_vase_01_nor_gl_1k.jpg",
+   "models/brass_vase_03/brass_vase_03.bin",
+   "models/brass_vase_03/brass_vase_03_1k.gltf",
+   "models/brass_vase_03/textures/brass_vase_03_arm_1k.jpg",
+   "models/brass_vase_03/textures/brass_vase_03_diff_1k.jpg",
+   "models/brass_vase_03/textures/brass_vase_03_nor_gl_1k.jpg",
+   "models/ceramic_vase_04/ceramic_vase_04.bin",
+   "models/ceramic_vase_04/ceramic_vase_04_1k.gltf",
+   "models/ceramic_vase_04/textures/ceramic_vase_04_diff_1k.jpg",
+   "models/ceramic_vase_04/textures/ceramic_vase_04_nor_gl_1k.jpg",
+   "models/ceramic_vase_04/textures/ceramic_vase_04_rough_1k.jpg",
+   "models/horse_statue_01/horse_statue_01.bin",
+   "models/horse_statue_01/horse_statue_01_1k.gltf",
+   "models/horse_statue_01/textures/horse_statue_01_arm_1k.jpg",
+   "models/horse_statue_01/textures/horse_statue_01_diff_1k.jpg",
+   "models/horse_statue_01/textures/horse_statue_01_nor_gl_1k.jpg",
+   "models/modern-slim-laptop.glb",
+   "models/modern_arm_chair_01/modern_arm_chair_01.bin",
+   "models/modern_arm_chair_01/modern_arm_chair_01_1k.gltf",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_legs_arm_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_legs_diff_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_legs_nor_gl_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_pillow_arm_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_pillow_diff_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_pillow_nor_gl_1k.jpg",
+   "models/office-chair.glb",
+   "models/office-phone.glb",
+   "models/potted_plant_01/potted_plant_01.bin",
+   "models/potted_plant_01/potted_plant_01_1k.gltf",
+   "models/potted_plant_01/textures/potted_plant_01_leaves_diff_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_leaves_nor_gl_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_leaves_rough_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_pot_diff_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_pot_nor_gl_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_pot_rough_1k.jpg",
+   "models/potted_plant_02/potted_plant_02.bin",
+   "models/potted_plant_02/potted_plant_02_1k.gltf",
+   "models/potted_plant_02/textures/potted_plant_02_leaves_diff_1k.jpg",
+   "models/potted_plant_02/textures/potted_plant_02_leaves_nor_gl_1k.jpg",
+   "models/potted_plant_02/textures/potted_plant_02_leaves_rough_1k.jpg",
+   "models/potted_plant_02/textures/potted_plant_02_pot_diff_1k.jpg",
+   "models/potted_plant_02/textures/potted_plant_02_pot_nor_gl_1k.jpg",
+   "models/potted_plant_02/textures/potted_plant_02_pot_rough_1k.jpg",
+   "models/potted_plant_04/potted_plant_04.bin",
+   "models/potted_plant_04/potted_plant_04_1k.gltf",
+   "models/potted_plant_04/textures/potted_plant_04_arm_1k.jpg",
+   "models/potted_plant_04/textures/potted_plant_04_diff_1k.jpg",
+   "models/potted_plant_04/textures/potted_plant_04_nor_gl_1k.jpg",
+   "models/ring-binders.glb",
+   "models/standing_picture_frame_01/standing_picture_frame_01.bin",
+   "models/standing_picture_frame_01/standing_picture_frame_01_1k.gltf",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_arm_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_artwork_diff_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_artwork_nor_gl_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_artwork_rough_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_diff_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_nor_gl_1k.jpg",
+   "models/standing_picture_frame_02/standing_picture_frame_02.bin",
+   "models/standing_picture_frame_02/standing_picture_frame_02_1k.gltf",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_arm_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_artwork_diff_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_artwork_rough_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_diff_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_nor_gl_1k.jpg",
+   "models/stationery_supplies/stationery_supplies.bin",
+   "models/stationery_supplies/stationery_supplies_2k.gltf",
+   "models/stationery_supplies/textures/stationery_supplies_arm_2k.jpg",
+   "models/stationery_supplies/textures/stationery_supplies_diff_2k.jpg",
+   "models/stationery_supplies/textures/stationery_supplies_nor_gl_2k.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_AmbientOcclusion.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_Color.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_Emission.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_Metalness.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_NormalGL.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_Roughness.jpg",
+   "textures/OfficeCeiling001/surface.json",
+   "textures/Plaster001/Plaster001_Color.jpg",
+   "textures/Plaster001/Plaster001_NormalGL.jpg",
+   "textures/Plaster001/Plaster001_Roughness.jpg",
+   "textures/Plaster001/surface.json",
+   "textures/Wallpaper002A/Wallpaper002A_Color.jpg",
+   "textures/Wallpaper002A/Wallpaper002A_NormalGL.jpg",
+   "textures/Wallpaper002A/Wallpaper002A_Roughness.jpg",
+   "textures/Wallpaper002A/surface.json",
+   "textures/agy/city_day.jpg",
+   "textures/agy/print_a.jpg",
+   "textures/agy/print_b.jpg",
+   "textures/dark_wood/dark_wood_arm_2k.jpg",
+   "textures/dark_wood/dark_wood_diff_2k.jpg",
+   "textures/dark_wood/dark_wood_nor_gl_2k.jpg",
+   "textures/dark_wood/surface.json",
+   "textures/laminate_floor_02/laminate_floor_02_arm_2k.jpg",
+   "textures/laminate_floor_02/laminate_floor_02_diff_2k.jpg",
+   "textures/laminate_floor_02/laminate_floor_02_nor_gl_2k.jpg",
+   "textures/laminate_floor_02/surface.json",
+   "textures/leather_white/leather_white_arm_2k.jpg",
+   "textures/leather_white/leather_white_diff_2k.jpg",
+   "textures/leather_white/leather_white_nor_gl_2k.jpg",
+   "textures/leather_white/surface.json",
+   "textures/oak_veneer_05/oak_veneer_05_arm_2k.jpg",
+   "textures/oak_veneer_05/oak_veneer_05_diff_2k.jpg",
+   "textures/oak_veneer_05/oak_veneer_05_nor_gl_2k.jpg",
+   "textures/oak_veneer_05/surface.json",
+   "textures/walnut_veneer_02/surface.json",
+   "textures/walnut_veneer_02/walnut_veneer_02_arm_2k.jpg",
+   "textures/walnut_veneer_02/walnut_veneer_02_diff_2k.jpg",
+   "textures/walnut_veneer_02/walnut_veneer_02_nor_gl_2k.jpg"
+  ]
+ },
+ "tower-floor-derek": {
+  "label": "DEREK's employee room, floor 4 of the tower, with its own wall colour, desk and decoration",
+  "area": "tower",
+  "size": [
+   4.6,
+   3.02,
+   6.8
+  ],
+  "files": [
+   "cast/Business_Male_02.glb",
+   "cast/Business_Male_06.glb",
+   "cast/Female_Adult_14.glb",
+   "cast/Female_Adult_17.glb",
+   "cast/Male_Adult_06.glb",
+   "cast/Male_Adult_12.glb",
+   "hdri/kloofendal_48d_partly_cloudy_puresky_4k.hdr",
+   "models/antique_ceramic_vase_01/antique_ceramic_vase_01.bin",
+   "models/antique_ceramic_vase_01/antique_ceramic_vase_01_1k.gltf",
+   "models/antique_ceramic_vase_01/textures/antique_ceramic_vase_01_arm_1k.jpg",
+   "models/antique_ceramic_vase_01/textures/antique_ceramic_vase_01_diff_1k.jpg",
+   "models/antique_ceramic_vase_01/textures/antique_ceramic_vase_01_nor_gl_1k.jpg",
+   "models/brass_vase_03/brass_vase_03.bin",
+   "models/brass_vase_03/brass_vase_03_1k.gltf",
+   "models/brass_vase_03/textures/brass_vase_03_arm_1k.jpg",
+   "models/brass_vase_03/textures/brass_vase_03_diff_1k.jpg",
+   "models/brass_vase_03/textures/brass_vase_03_nor_gl_1k.jpg",
+   "models/ceramic_vase_04/ceramic_vase_04.bin",
+   "models/ceramic_vase_04/ceramic_vase_04_1k.gltf",
+   "models/ceramic_vase_04/textures/ceramic_vase_04_diff_1k.jpg",
+   "models/ceramic_vase_04/textures/ceramic_vase_04_nor_gl_1k.jpg",
+   "models/ceramic_vase_04/textures/ceramic_vase_04_rough_1k.jpg",
+   "models/horse_statue_01/horse_statue_01.bin",
+   "models/horse_statue_01/horse_statue_01_1k.gltf",
+   "models/horse_statue_01/textures/horse_statue_01_arm_1k.jpg",
+   "models/horse_statue_01/textures/horse_statue_01_diff_1k.jpg",
+   "models/horse_statue_01/textures/horse_statue_01_nor_gl_1k.jpg",
+   "models/modern-slim-laptop.glb",
+   "models/modern_arm_chair_01/modern_arm_chair_01.bin",
+   "models/modern_arm_chair_01/modern_arm_chair_01_1k.gltf",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_legs_arm_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_legs_diff_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_legs_nor_gl_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_pillow_arm_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_pillow_diff_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_pillow_nor_gl_1k.jpg",
+   "models/office-chair.glb",
+   "models/office-phone.glb",
+   "models/potted_plant_01/potted_plant_01.bin",
+   "models/potted_plant_01/potted_plant_01_1k.gltf",
+   "models/potted_plant_01/textures/potted_plant_01_leaves_diff_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_leaves_nor_gl_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_leaves_rough_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_pot_diff_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_pot_nor_gl_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_pot_rough_1k.jpg",
+   "models/potted_plant_04/potted_plant_04.bin",
+   "models/potted_plant_04/potted_plant_04_1k.gltf",
+   "models/potted_plant_04/textures/potted_plant_04_arm_1k.jpg",
+   "models/potted_plant_04/textures/potted_plant_04_diff_1k.jpg",
+   "models/potted_plant_04/textures/potted_plant_04_nor_gl_1k.jpg",
+   "models/ring-binders.glb",
+   "models/standing_picture_frame_01/standing_picture_frame_01.bin",
+   "models/standing_picture_frame_01/standing_picture_frame_01_1k.gltf",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_arm_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_artwork_diff_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_artwork_nor_gl_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_artwork_rough_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_diff_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_nor_gl_1k.jpg",
+   "models/standing_picture_frame_02/standing_picture_frame_02.bin",
+   "models/standing_picture_frame_02/standing_picture_frame_02_1k.gltf",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_arm_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_artwork_diff_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_artwork_rough_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_diff_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_nor_gl_1k.jpg",
+   "models/stationery_supplies/stationery_supplies.bin",
+   "models/stationery_supplies/stationery_supplies_2k.gltf",
+   "models/stationery_supplies/textures/stationery_supplies_arm_2k.jpg",
+   "models/stationery_supplies/textures/stationery_supplies_diff_2k.jpg",
+   "models/stationery_supplies/textures/stationery_supplies_nor_gl_2k.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_AmbientOcclusion.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_Color.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_Emission.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_Metalness.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_NormalGL.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_Roughness.jpg",
+   "textures/OfficeCeiling001/surface.json",
+   "textures/Plaster001/Plaster001_Color.jpg",
+   "textures/Plaster001/Plaster001_NormalGL.jpg",
+   "textures/Plaster001/Plaster001_Roughness.jpg",
+   "textures/Plaster001/surface.json",
+   "textures/Wallpaper002A/Wallpaper002A_Color.jpg",
+   "textures/Wallpaper002A/Wallpaper002A_NormalGL.jpg",
+   "textures/Wallpaper002A/Wallpaper002A_Roughness.jpg",
+   "textures/Wallpaper002A/surface.json",
+   "textures/agy/city_day.jpg",
+   "textures/agy/print_f.jpg",
+   "textures/agy/print_g.jpg",
+   "textures/dark_wood/dark_wood_arm_2k.jpg",
+   "textures/dark_wood/dark_wood_diff_2k.jpg",
+   "textures/dark_wood/dark_wood_nor_gl_2k.jpg",
+   "textures/dark_wood/surface.json",
+   "textures/laminate_floor_02/laminate_floor_02_arm_2k.jpg",
+   "textures/laminate_floor_02/laminate_floor_02_diff_2k.jpg",
+   "textures/laminate_floor_02/laminate_floor_02_nor_gl_2k.jpg",
+   "textures/laminate_floor_02/surface.json",
+   "textures/leather_white/leather_white_arm_2k.jpg",
+   "textures/leather_white/leather_white_diff_2k.jpg",
+   "textures/leather_white/leather_white_nor_gl_2k.jpg",
+   "textures/leather_white/surface.json",
+   "textures/oak_veneer_05/oak_veneer_05_arm_2k.jpg",
+   "textures/oak_veneer_05/oak_veneer_05_diff_2k.jpg",
+   "textures/oak_veneer_05/oak_veneer_05_nor_gl_2k.jpg",
+   "textures/oak_veneer_05/surface.json",
+   "textures/walnut_veneer_02/surface.json",
+   "textures/walnut_veneer_02/walnut_veneer_02_arm_2k.jpg",
+   "textures/walnut_veneer_02/walnut_veneer_02_diff_2k.jpg",
+   "textures/walnut_veneer_02/walnut_veneer_02_nor_gl_2k.jpg"
+  ]
+ },
+ "tower-floor-yuna": {
+  "label": "YUNA's employee room, floor 3 of the tower, with its own wall colour, desk and decoration",
+  "area": "tower",
+  "size": [
+   4.6,
+   3.02,
+   6.8
+  ],
+  "files": [
+   "cast/Business_Male_02.glb",
+   "cast/Business_Male_06.glb",
+   "cast/Female_Adult_14.glb",
+   "cast/Female_Adult_17.glb",
+   "cast/Male_Adult_06.glb",
+   "cast/Male_Adult_12.glb",
+   "hdri/kloofendal_48d_partly_cloudy_puresky_4k.hdr",
+   "models/antique_ceramic_vase_01/antique_ceramic_vase_01.bin",
+   "models/antique_ceramic_vase_01/antique_ceramic_vase_01_1k.gltf",
+   "models/antique_ceramic_vase_01/textures/antique_ceramic_vase_01_arm_1k.jpg",
+   "models/antique_ceramic_vase_01/textures/antique_ceramic_vase_01_diff_1k.jpg",
+   "models/antique_ceramic_vase_01/textures/antique_ceramic_vase_01_nor_gl_1k.jpg",
+   "models/brass_vase_03/brass_vase_03.bin",
+   "models/brass_vase_03/brass_vase_03_1k.gltf",
+   "models/brass_vase_03/textures/brass_vase_03_arm_1k.jpg",
+   "models/brass_vase_03/textures/brass_vase_03_diff_1k.jpg",
+   "models/brass_vase_03/textures/brass_vase_03_nor_gl_1k.jpg",
+   "models/ceramic_vase_01/ceramic_vase_01.bin",
+   "models/ceramic_vase_01/ceramic_vase_01_1k.gltf",
+   "models/ceramic_vase_01/textures/ceramic_vase_01_arm_1k.jpg",
+   "models/ceramic_vase_01/textures/ceramic_vase_01_diff_1k.jpg",
+   "models/ceramic_vase_01/textures/ceramic_vase_01_nor_gl_1k.jpg",
+   "models/ceramic_vase_04/ceramic_vase_04.bin",
+   "models/ceramic_vase_04/ceramic_vase_04_1k.gltf",
+   "models/ceramic_vase_04/textures/ceramic_vase_04_diff_1k.jpg",
+   "models/ceramic_vase_04/textures/ceramic_vase_04_nor_gl_1k.jpg",
+   "models/ceramic_vase_04/textures/ceramic_vase_04_rough_1k.jpg",
+   "models/horse_statue_01/horse_statue_01.bin",
+   "models/horse_statue_01/horse_statue_01_1k.gltf",
+   "models/horse_statue_01/textures/horse_statue_01_arm_1k.jpg",
+   "models/horse_statue_01/textures/horse_statue_01_diff_1k.jpg",
+   "models/horse_statue_01/textures/horse_statue_01_nor_gl_1k.jpg",
+   "models/modern-slim-laptop.glb",
+   "models/modern_arm_chair_01/modern_arm_chair_01.bin",
+   "models/modern_arm_chair_01/modern_arm_chair_01_1k.gltf",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_legs_arm_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_legs_diff_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_legs_nor_gl_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_pillow_arm_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_pillow_diff_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_pillow_nor_gl_1k.jpg",
+   "models/office-chair.glb",
+   "models/office-phone.glb",
+   "models/potted_plant_01/potted_plant_01.bin",
+   "models/potted_plant_01/potted_plant_01_1k.gltf",
+   "models/potted_plant_01/textures/potted_plant_01_leaves_diff_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_leaves_nor_gl_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_leaves_rough_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_pot_diff_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_pot_nor_gl_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_pot_rough_1k.jpg",
+   "models/potted_plant_04/potted_plant_04.bin",
+   "models/potted_plant_04/potted_plant_04_1k.gltf",
+   "models/potted_plant_04/textures/potted_plant_04_arm_1k.jpg",
+   "models/potted_plant_04/textures/potted_plant_04_diff_1k.jpg",
+   "models/potted_plant_04/textures/potted_plant_04_nor_gl_1k.jpg",
+   "models/ring-binders.glb",
+   "models/standing_picture_frame_01/standing_picture_frame_01.bin",
+   "models/standing_picture_frame_01/standing_picture_frame_01_1k.gltf",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_arm_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_artwork_diff_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_artwork_nor_gl_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_artwork_rough_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_diff_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_nor_gl_1k.jpg",
+   "models/standing_picture_frame_02/standing_picture_frame_02.bin",
+   "models/standing_picture_frame_02/standing_picture_frame_02_1k.gltf",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_arm_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_artwork_diff_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_artwork_rough_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_diff_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_nor_gl_1k.jpg",
+   "models/stationery_supplies/stationery_supplies.bin",
+   "models/stationery_supplies/stationery_supplies_2k.gltf",
+   "models/stationery_supplies/textures/stationery_supplies_arm_2k.jpg",
+   "models/stationery_supplies/textures/stationery_supplies_diff_2k.jpg",
+   "models/stationery_supplies/textures/stationery_supplies_nor_gl_2k.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_AmbientOcclusion.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_Color.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_Emission.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_Metalness.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_NormalGL.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_Roughness.jpg",
+   "textures/OfficeCeiling001/surface.json",
+   "textures/Plaster001/Plaster001_Color.jpg",
+   "textures/Plaster001/Plaster001_NormalGL.jpg",
+   "textures/Plaster001/Plaster001_Roughness.jpg",
+   "textures/Plaster001/surface.json",
+   "textures/Wallpaper002A/Wallpaper002A_Color.jpg",
+   "textures/Wallpaper002A/Wallpaper002A_NormalGL.jpg",
+   "textures/Wallpaper002A/Wallpaper002A_Roughness.jpg",
+   "textures/Wallpaper002A/surface.json",
+   "textures/agy/city_day.jpg",
+   "textures/agy/print_a.jpg",
+   "textures/agy/print_c.jpg",
+   "textures/dark_wood/dark_wood_arm_2k.jpg",
+   "textures/dark_wood/dark_wood_diff_2k.jpg",
+   "textures/dark_wood/dark_wood_nor_gl_2k.jpg",
+   "textures/dark_wood/surface.json",
+   "textures/laminate_floor_02/laminate_floor_02_arm_2k.jpg",
+   "textures/laminate_floor_02/laminate_floor_02_diff_2k.jpg",
+   "textures/laminate_floor_02/laminate_floor_02_nor_gl_2k.jpg",
+   "textures/laminate_floor_02/surface.json",
+   "textures/leather_white/leather_white_arm_2k.jpg",
+   "textures/leather_white/leather_white_diff_2k.jpg",
+   "textures/leather_white/leather_white_nor_gl_2k.jpg",
+   "textures/leather_white/surface.json",
+   "textures/oak_veneer_05/oak_veneer_05_arm_2k.jpg",
+   "textures/oak_veneer_05/oak_veneer_05_diff_2k.jpg",
+   "textures/oak_veneer_05/oak_veneer_05_nor_gl_2k.jpg",
+   "textures/oak_veneer_05/surface.json",
+   "textures/walnut_veneer_02/surface.json",
+   "textures/walnut_veneer_02/walnut_veneer_02_arm_2k.jpg",
+   "textures/walnut_veneer_02/walnut_veneer_02_diff_2k.jpg",
+   "textures/walnut_veneer_02/walnut_veneer_02_nor_gl_2k.jpg"
+  ]
+ },
+ "tower-floor-leo": {
+  "label": "LEO's employee room, floor 2 of the tower, with its own wall colour, desk and decoration",
+  "area": "tower",
+  "size": [
+   4.6,
+   3.02,
+   6.8
+  ],
+  "files": [
+   "cast/Business_Male_02.glb",
+   "cast/Business_Male_06.glb",
+   "cast/Female_Adult_14.glb",
+   "cast/Female_Adult_17.glb",
+   "cast/Male_Adult_06.glb",
+   "cast/Male_Adult_12.glb",
+   "hdri/kloofendal_48d_partly_cloudy_puresky_4k.hdr",
+   "models/antique_ceramic_vase_01/antique_ceramic_vase_01.bin",
+   "models/antique_ceramic_vase_01/antique_ceramic_vase_01_1k.gltf",
+   "models/antique_ceramic_vase_01/textures/antique_ceramic_vase_01_arm_1k.jpg",
+   "models/antique_ceramic_vase_01/textures/antique_ceramic_vase_01_diff_1k.jpg",
+   "models/antique_ceramic_vase_01/textures/antique_ceramic_vase_01_nor_gl_1k.jpg",
+   "models/brass_vase_03/brass_vase_03.bin",
+   "models/brass_vase_03/brass_vase_03_1k.gltf",
+   "models/brass_vase_03/textures/brass_vase_03_arm_1k.jpg",
+   "models/brass_vase_03/textures/brass_vase_03_diff_1k.jpg",
+   "models/brass_vase_03/textures/brass_vase_03_nor_gl_1k.jpg",
+   "models/ceramic_vase_04/ceramic_vase_04.bin",
+   "models/ceramic_vase_04/ceramic_vase_04_1k.gltf",
+   "models/ceramic_vase_04/textures/ceramic_vase_04_diff_1k.jpg",
+   "models/ceramic_vase_04/textures/ceramic_vase_04_nor_gl_1k.jpg",
+   "models/ceramic_vase_04/textures/ceramic_vase_04_rough_1k.jpg",
+   "models/horse_statue_01/horse_statue_01.bin",
+   "models/horse_statue_01/horse_statue_01_1k.gltf",
+   "models/horse_statue_01/textures/horse_statue_01_arm_1k.jpg",
+   "models/horse_statue_01/textures/horse_statue_01_diff_1k.jpg",
+   "models/horse_statue_01/textures/horse_statue_01_nor_gl_1k.jpg",
+   "models/modern-slim-laptop.glb",
+   "models/modern_arm_chair_01/modern_arm_chair_01.bin",
+   "models/modern_arm_chair_01/modern_arm_chair_01_1k.gltf",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_legs_arm_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_legs_diff_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_legs_nor_gl_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_pillow_arm_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_pillow_diff_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_pillow_nor_gl_1k.jpg",
+   "models/office-chair.glb",
+   "models/office-phone.glb",
+   "models/potted_plant_02/potted_plant_02.bin",
+   "models/potted_plant_02/potted_plant_02_1k.gltf",
+   "models/potted_plant_02/textures/potted_plant_02_leaves_diff_1k.jpg",
+   "models/potted_plant_02/textures/potted_plant_02_leaves_nor_gl_1k.jpg",
+   "models/potted_plant_02/textures/potted_plant_02_leaves_rough_1k.jpg",
+   "models/potted_plant_02/textures/potted_plant_02_pot_diff_1k.jpg",
+   "models/potted_plant_02/textures/potted_plant_02_pot_nor_gl_1k.jpg",
+   "models/potted_plant_02/textures/potted_plant_02_pot_rough_1k.jpg",
+   "models/potted_plant_04/potted_plant_04.bin",
+   "models/potted_plant_04/potted_plant_04_1k.gltf",
+   "models/potted_plant_04/textures/potted_plant_04_arm_1k.jpg",
+   "models/potted_plant_04/textures/potted_plant_04_diff_1k.jpg",
+   "models/potted_plant_04/textures/potted_plant_04_nor_gl_1k.jpg",
+   "models/ring-binders.glb",
+   "models/standing_picture_frame_01/standing_picture_frame_01.bin",
+   "models/standing_picture_frame_01/standing_picture_frame_01_1k.gltf",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_arm_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_artwork_diff_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_artwork_nor_gl_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_artwork_rough_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_diff_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_nor_gl_1k.jpg",
+   "models/standing_picture_frame_02/standing_picture_frame_02.bin",
+   "models/standing_picture_frame_02/standing_picture_frame_02_1k.gltf",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_arm_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_artwork_diff_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_artwork_rough_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_diff_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_nor_gl_1k.jpg",
+   "models/stationery_supplies/stationery_supplies.bin",
+   "models/stationery_supplies/stationery_supplies_2k.gltf",
+   "models/stationery_supplies/textures/stationery_supplies_arm_2k.jpg",
+   "models/stationery_supplies/textures/stationery_supplies_diff_2k.jpg",
+   "models/stationery_supplies/textures/stationery_supplies_nor_gl_2k.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_AmbientOcclusion.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_Color.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_Emission.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_Metalness.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_NormalGL.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_Roughness.jpg",
+   "textures/OfficeCeiling001/surface.json",
+   "textures/Plaster001/Plaster001_Color.jpg",
+   "textures/Plaster001/Plaster001_NormalGL.jpg",
+   "textures/Plaster001/Plaster001_Roughness.jpg",
+   "textures/Plaster001/surface.json",
+   "textures/Wallpaper002A/Wallpaper002A_Color.jpg",
+   "textures/Wallpaper002A/Wallpaper002A_NormalGL.jpg",
+   "textures/Wallpaper002A/Wallpaper002A_Roughness.jpg",
+   "textures/Wallpaper002A/surface.json",
+   "textures/agy/city_day.jpg",
+   "textures/agy/print_b.jpg",
+   "textures/agy/print_g.jpg",
+   "textures/dark_wood/dark_wood_arm_2k.jpg",
+   "textures/dark_wood/dark_wood_diff_2k.jpg",
+   "textures/dark_wood/dark_wood_nor_gl_2k.jpg",
+   "textures/dark_wood/surface.json",
+   "textures/laminate_floor_02/laminate_floor_02_arm_2k.jpg",
+   "textures/laminate_floor_02/laminate_floor_02_diff_2k.jpg",
+   "textures/laminate_floor_02/laminate_floor_02_nor_gl_2k.jpg",
+   "textures/laminate_floor_02/surface.json",
+   "textures/leather_white/leather_white_arm_2k.jpg",
+   "textures/leather_white/leather_white_diff_2k.jpg",
+   "textures/leather_white/leather_white_nor_gl_2k.jpg",
+   "textures/leather_white/surface.json",
+   "textures/oak_veneer_05/oak_veneer_05_arm_2k.jpg",
+   "textures/oak_veneer_05/oak_veneer_05_diff_2k.jpg",
+   "textures/oak_veneer_05/oak_veneer_05_nor_gl_2k.jpg",
+   "textures/oak_veneer_05/surface.json",
+   "textures/walnut_veneer_02/surface.json",
+   "textures/walnut_veneer_02/walnut_veneer_02_arm_2k.jpg",
+   "textures/walnut_veneer_02/walnut_veneer_02_diff_2k.jpg",
+   "textures/walnut_veneer_02/walnut_veneer_02_nor_gl_2k.jpg"
+  ]
+ },
+ "tower-floor-owen": {
+  "label": "OWEN's employee room, floor 1 of the tower, with its own wall colour, desk and decoration",
+  "area": "tower",
+  "size": [
+   4.6,
+   3.02,
+   6.8
+  ],
+  "files": [
+   "cast/Business_Male_02.glb",
+   "cast/Business_Male_06.glb",
+   "cast/Female_Adult_14.glb",
+   "cast/Female_Adult_17.glb",
+   "cast/Male_Adult_06.glb",
+   "cast/Male_Adult_12.glb",
+   "hdri/kloofendal_48d_partly_cloudy_puresky_4k.hdr",
+   "models/antique_ceramic_vase_01/antique_ceramic_vase_01.bin",
+   "models/antique_ceramic_vase_01/antique_ceramic_vase_01_1k.gltf",
+   "models/antique_ceramic_vase_01/textures/antique_ceramic_vase_01_arm_1k.jpg",
+   "models/antique_ceramic_vase_01/textures/antique_ceramic_vase_01_diff_1k.jpg",
+   "models/antique_ceramic_vase_01/textures/antique_ceramic_vase_01_nor_gl_1k.jpg",
+   "models/brass_vase_03/brass_vase_03.bin",
+   "models/brass_vase_03/brass_vase_03_1k.gltf",
+   "models/brass_vase_03/textures/brass_vase_03_arm_1k.jpg",
+   "models/brass_vase_03/textures/brass_vase_03_diff_1k.jpg",
+   "models/brass_vase_03/textures/brass_vase_03_nor_gl_1k.jpg",
+   "models/ceramic_vase_04/ceramic_vase_04.bin",
+   "models/ceramic_vase_04/ceramic_vase_04_1k.gltf",
+   "models/ceramic_vase_04/textures/ceramic_vase_04_diff_1k.jpg",
+   "models/ceramic_vase_04/textures/ceramic_vase_04_nor_gl_1k.jpg",
+   "models/ceramic_vase_04/textures/ceramic_vase_04_rough_1k.jpg",
+   "models/horse_statue_01/horse_statue_01.bin",
+   "models/horse_statue_01/horse_statue_01_1k.gltf",
+   "models/horse_statue_01/textures/horse_statue_01_arm_1k.jpg",
+   "models/horse_statue_01/textures/horse_statue_01_diff_1k.jpg",
+   "models/horse_statue_01/textures/horse_statue_01_nor_gl_1k.jpg",
+   "models/modern-slim-laptop.glb",
+   "models/modern_arm_chair_01/modern_arm_chair_01.bin",
+   "models/modern_arm_chair_01/modern_arm_chair_01_1k.gltf",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_legs_arm_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_legs_diff_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_legs_nor_gl_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_pillow_arm_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_pillow_diff_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_pillow_nor_gl_1k.jpg",
+   "models/office-chair.glb",
+   "models/office-phone.glb",
+   "models/potted_plant_01/potted_plant_01.bin",
+   "models/potted_plant_01/potted_plant_01_1k.gltf",
+   "models/potted_plant_01/textures/potted_plant_01_leaves_diff_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_leaves_nor_gl_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_leaves_rough_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_pot_diff_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_pot_nor_gl_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_pot_rough_1k.jpg",
+   "models/potted_plant_04/potted_plant_04.bin",
+   "models/potted_plant_04/potted_plant_04_1k.gltf",
+   "models/potted_plant_04/textures/potted_plant_04_arm_1k.jpg",
+   "models/potted_plant_04/textures/potted_plant_04_diff_1k.jpg",
+   "models/potted_plant_04/textures/potted_plant_04_nor_gl_1k.jpg",
+   "models/ring-binders.glb",
+   "models/standing_picture_frame_01/standing_picture_frame_01.bin",
+   "models/standing_picture_frame_01/standing_picture_frame_01_1k.gltf",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_arm_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_artwork_diff_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_artwork_nor_gl_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_artwork_rough_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_diff_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_nor_gl_1k.jpg",
+   "models/standing_picture_frame_02/standing_picture_frame_02.bin",
+   "models/standing_picture_frame_02/standing_picture_frame_02_1k.gltf",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_arm_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_artwork_diff_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_artwork_rough_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_diff_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_nor_gl_1k.jpg",
+   "models/stationery_supplies/stationery_supplies.bin",
+   "models/stationery_supplies/stationery_supplies_2k.gltf",
+   "models/stationery_supplies/textures/stationery_supplies_arm_2k.jpg",
+   "models/stationery_supplies/textures/stationery_supplies_diff_2k.jpg",
+   "models/stationery_supplies/textures/stationery_supplies_nor_gl_2k.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_AmbientOcclusion.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_Color.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_Emission.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_Metalness.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_NormalGL.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_Roughness.jpg",
+   "textures/OfficeCeiling001/surface.json",
+   "textures/Plaster001/Plaster001_Color.jpg",
+   "textures/Plaster001/Plaster001_NormalGL.jpg",
+   "textures/Plaster001/Plaster001_Roughness.jpg",
+   "textures/Plaster001/surface.json",
+   "textures/Wallpaper002A/Wallpaper002A_Color.jpg",
+   "textures/Wallpaper002A/Wallpaper002A_NormalGL.jpg",
+   "textures/Wallpaper002A/Wallpaper002A_Roughness.jpg",
+   "textures/Wallpaper002A/surface.json",
+   "textures/agy/city_day.jpg",
+   "textures/agy/print_c.jpg",
+   "textures/agy/print_f.jpg",
+   "textures/dark_wood/dark_wood_arm_2k.jpg",
+   "textures/dark_wood/dark_wood_diff_2k.jpg",
+   "textures/dark_wood/dark_wood_nor_gl_2k.jpg",
+   "textures/dark_wood/surface.json",
+   "textures/laminate_floor_02/laminate_floor_02_arm_2k.jpg",
+   "textures/laminate_floor_02/laminate_floor_02_diff_2k.jpg",
+   "textures/laminate_floor_02/laminate_floor_02_nor_gl_2k.jpg",
+   "textures/laminate_floor_02/surface.json",
+   "textures/leather_white/leather_white_arm_2k.jpg",
+   "textures/leather_white/leather_white_diff_2k.jpg",
+   "textures/leather_white/leather_white_nor_gl_2k.jpg",
+   "textures/leather_white/surface.json",
+   "textures/oak_veneer_05/oak_veneer_05_arm_2k.jpg",
+   "textures/oak_veneer_05/oak_veneer_05_diff_2k.jpg",
+   "textures/oak_veneer_05/oak_veneer_05_nor_gl_2k.jpg",
+   "textures/oak_veneer_05/surface.json",
+   "textures/walnut_veneer_02/surface.json",
+   "textures/walnut_veneer_02/walnut_veneer_02_arm_2k.jpg",
+   "textures/walnut_veneer_02/walnut_veneer_02_diff_2k.jpg",
+   "textures/walnut_veneer_02/walnut_veneer_02_nor_gl_2k.jpg"
+  ]
+ },
+ "sky-coated-window": {
+  "label": "one mirrored curtain-wall window pane of the facade",
+  "area": "tower",
+  "size": [
+   1.62,
+   2.75,
+   0.023
+  ],
+  "files": [
+   "hdri/kloofendal_48d_partly_cloudy_puresky_4k.hdr",
+   "textures/agy/city_day.jpg"
+  ]
+ },
+ "staff-room-decor": {
+  "label": "decoration of one tower room: framed prints, bookcases, plants, vase, photo, armchair",
+  "area": "tower",
+  "size": [
+   4.413,
+   1.999,
+   6.124
+  ],
+  "files": [
+   "models/antique_ceramic_vase_01/antique_ceramic_vase_01.bin",
+   "models/antique_ceramic_vase_01/antique_ceramic_vase_01_1k.gltf",
+   "models/antique_ceramic_vase_01/textures/antique_ceramic_vase_01_arm_1k.jpg",
+   "models/antique_ceramic_vase_01/textures/antique_ceramic_vase_01_diff_1k.jpg",
+   "models/antique_ceramic_vase_01/textures/antique_ceramic_vase_01_nor_gl_1k.jpg",
+   "models/brass_vase_03/brass_vase_03.bin",
+   "models/brass_vase_03/brass_vase_03_1k.gltf",
+   "models/brass_vase_03/textures/brass_vase_03_arm_1k.jpg",
+   "models/brass_vase_03/textures/brass_vase_03_diff_1k.jpg",
+   "models/brass_vase_03/textures/brass_vase_03_nor_gl_1k.jpg",
+   "models/ceramic_vase_04/ceramic_vase_04.bin",
+   "models/ceramic_vase_04/ceramic_vase_04_1k.gltf",
+   "models/ceramic_vase_04/textures/ceramic_vase_04_diff_1k.jpg",
+   "models/ceramic_vase_04/textures/ceramic_vase_04_nor_gl_1k.jpg",
+   "models/ceramic_vase_04/textures/ceramic_vase_04_rough_1k.jpg",
+   "models/horse_statue_01/horse_statue_01.bin",
+   "models/horse_statue_01/horse_statue_01_1k.gltf",
+   "models/horse_statue_01/textures/horse_statue_01_arm_1k.jpg",
+   "models/horse_statue_01/textures/horse_statue_01_diff_1k.jpg",
+   "models/horse_statue_01/textures/horse_statue_01_nor_gl_1k.jpg",
+   "models/modern_arm_chair_01/modern_arm_chair_01.bin",
+   "models/modern_arm_chair_01/modern_arm_chair_01_1k.gltf",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_legs_arm_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_legs_diff_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_legs_nor_gl_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_pillow_arm_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_pillow_diff_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_pillow_nor_gl_1k.jpg",
+   "models/potted_plant_01/potted_plant_01.bin",
+   "models/potted_plant_01/potted_plant_01_1k.gltf",
+   "models/potted_plant_01/textures/potted_plant_01_leaves_diff_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_leaves_nor_gl_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_leaves_rough_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_pot_diff_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_pot_nor_gl_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_pot_rough_1k.jpg",
+   "models/potted_plant_02/potted_plant_02.bin",
+   "models/potted_plant_02/potted_plant_02_1k.gltf",
+   "models/potted_plant_02/textures/potted_plant_02_leaves_diff_1k.jpg",
+   "models/potted_plant_02/textures/potted_plant_02_leaves_nor_gl_1k.jpg",
+   "models/potted_plant_02/textures/potted_plant_02_leaves_rough_1k.jpg",
+   "models/potted_plant_02/textures/potted_plant_02_pot_diff_1k.jpg",
+   "models/potted_plant_02/textures/potted_plant_02_pot_nor_gl_1k.jpg",
+   "models/potted_plant_02/textures/potted_plant_02_pot_rough_1k.jpg",
+   "models/potted_plant_04/potted_plant_04.bin",
+   "models/potted_plant_04/potted_plant_04_1k.gltf",
+   "models/potted_plant_04/textures/potted_plant_04_arm_1k.jpg",
+   "models/potted_plant_04/textures/potted_plant_04_diff_1k.jpg",
+   "models/potted_plant_04/textures/potted_plant_04_nor_gl_1k.jpg",
+   "models/ring-binders.glb",
+   "models/standing_picture_frame_01/standing_picture_frame_01.bin",
+   "models/standing_picture_frame_01/standing_picture_frame_01_1k.gltf",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_arm_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_artwork_diff_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_artwork_nor_gl_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_artwork_rough_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_diff_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_nor_gl_1k.jpg",
+   "models/standing_picture_frame_02/standing_picture_frame_02.bin",
+   "models/standing_picture_frame_02/standing_picture_frame_02_1k.gltf",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_arm_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_artwork_diff_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_artwork_rough_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_diff_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_nor_gl_1k.jpg",
+   "textures/agy/print_a.jpg",
+   "textures/agy/print_b.jpg",
+   "textures/oak_veneer_05/oak_veneer_05_arm_2k.jpg",
+   "textures/oak_veneer_05/oak_veneer_05_diff_2k.jpg",
+   "textures/oak_veneer_05/oak_veneer_05_nor_gl_2k.jpg",
+   "textures/oak_veneer_05/surface.json"
+  ]
+ },
+ "notification-card": {
+  "label": "floating email notification card (bubble) over a tower window",
+  "area": "tower",
+  "size": [
+   1.95,
+   0.64,
+   0
+  ],
+  "files": []
+ },
+ "window-wall": {
+  "label": "office window wall with black mullions, sill and glass",
+  "area": "building",
+  "size": [
+   4.6,
+   2.8,
+   0.2
+  ],
+  "files": [
+   "textures/Plaster001/Plaster001_Color.jpg",
+   "textures/Plaster001/Plaster001_NormalGL.jpg",
+   "textures/Plaster001/Plaster001_Roughness.jpg",
+   "textures/Plaster001/surface.json"
+  ]
+ },
+ "glass-partition": {
+  "label": "glass wall of an office with door pull and name plate",
+  "area": "building",
+  "size": [
+   4.7,
+   2.8,
+   0.16
+  ],
+  "files": [
+   "textures/Plaster001/Plaster001_Color.jpg",
+   "textures/Plaster001/Plaster001_NormalGL.jpg",
+   "textures/Plaster001/Plaster001_Roughness.jpg",
+   "textures/Plaster001/surface.json"
+  ]
+ },
+ "glass-door": {
+  "label": "glass wall with the swinging glass door; userData.update(t) kicks it in (story seconds, negative), 0 is whole",
+  "area": "building",
+  "size": [
+   4.6,
+   2.822,
+   0.16
+  ],
+  "files": [
+   "textures/Plaster001/Plaster001_Color.jpg",
+   "textures/Plaster001/Plaster001_NormalGL.jpg",
+   "textures/Plaster001/Plaster001_Roughness.jpg",
+   "textures/Plaster001/surface.json"
+  ]
+ },
+ "broken-door-glass": {
+  "label": "shattering glass door, tempered glass pebbles in flight; userData.update(t) moves them",
+  "area": "building",
+  "size": [
+   4.82,
+   2.816,
+   2.249
+  ],
+  "files": [
+   "textures/Plaster001/Plaster001_Color.jpg",
+   "textures/Plaster001/Plaster001_NormalGL.jpg",
+   "textures/Plaster001/Plaster001_Roughness.jpg",
+   "textures/Plaster001/surface.json"
+  ]
+ },
+ "door-sign": {
+  "label": "name plate and job title lettering on a glass wall",
+  "area": "building",
+  "size": [
+   0.72,
+   0.16,
+   0
+  ],
+  "files": []
+ },
+ "door-pull": {
+  "label": "steel door pull handle",
+  "area": "building",
+  "size": [
+   0.03,
+   0.42,
+   0.1
+  ],
+  "files": []
+ },
+ "interior-wall": {
+  "label": "painted wall between two offices with skirting",
+  "area": "building",
+  "size": [
+   0.148,
+   2.8,
+   4.34
+  ],
+  "files": [
+   "textures/Plaster001/Plaster001_Color.jpg",
+   "textures/Plaster001/Plaster001_NormalGL.jpg",
+   "textures/Plaster001/Plaster001_Roughness.jpg",
+   "textures/Plaster001/surface.json"
+  ]
+ },
+ "corridor-wall": {
+  "label": "cream wallpapered corridor walls with the lift surround",
+  "area": "building",
+  "size": [
+   13.62,
+   2.8,
+   2.54
+  ],
+  "files": [
+   "textures/Wallpaper002A/Wallpaper002A_Color.jpg",
+   "textures/Wallpaper002A/Wallpaper002A_NormalGL.jpg",
+   "textures/Wallpaper002A/Wallpaper002A_Roughness.jpg",
+   "textures/Wallpaper002A/surface.json"
+  ]
+ },
+ "boss-room-wall": {
+  "label": "boss room walls with the doorway and black door frame",
+  "area": "building",
+  "size": [
+   6.245,
+   2.8,
+   7.82
+  ],
+  "files": [
+   "textures/Plaster001/Plaster001_Color.jpg",
+   "textures/Plaster001/Plaster001_NormalGL.jpg",
+   "textures/Plaster001/Plaster001_Roughness.jpg",
+   "textures/Plaster001/surface.json",
+   "textures/Wallpaper002A/Wallpaper002A_Color.jpg",
+   "textures/Wallpaper002A/Wallpaper002A_NormalGL.jpg",
+   "textures/Wallpaper002A/Wallpaper002A_Roughness.jpg",
+   "textures/Wallpaper002A/surface.json"
+  ]
+ },
+ "plank-floor": {
+  "label": "laminate plank floor of the offices",
+  "area": "building",
+  "size": [
+   11.5,
+   0.2,
+   4.4
+  ],
+  "files": [
+   "textures/laminate_floor_02/laminate_floor_02_arm_2k.jpg",
+   "textures/laminate_floor_02/laminate_floor_02_diff_2k.jpg",
+   "textures/laminate_floor_02/laminate_floor_02_nor_gl_2k.jpg",
+   "textures/laminate_floor_02/surface.json"
+  ]
+ },
+ "carpet-floor": {
+  "label": "carpet tile floor of the corridor",
+  "area": "building",
+  "size": [
+   13.5,
+   0.2,
+   2.3
+  ],
+  "files": [
+   "textures/carpet-tiles-b/Textures/T_tesrd2l_2K_B.png",
+   "textures/carpet-tiles-b/Textures/T_tesrd2l_2K_N.png",
+   "textures/carpet-tiles-b/Textures/T_tesrd2l_2K_ORM.png",
+   "textures/carpet-tiles-b/surface.json"
+  ]
+ },
+ "parquet-floor": {
+  "label": "herringbone parquet floor of the boss room",
+  "area": "building",
+  "size": [
+   6.1,
+   0.2,
+   7.7
+  ],
+  "files": [
+   "textures/herringbone_parquet/herringbone_parquet_arm_2k.jpg",
+   "textures/herringbone_parquet/herringbone_parquet_diff_2k.jpg",
+   "textures/herringbone_parquet/herringbone_parquet_nor_gl_2k.jpg",
+   "textures/herringbone_parquet/surface.json"
+  ]
+ },
+ "concrete-ceiling-slab": {
+  "label": "concrete slab above the whole floor",
+  "area": "building",
+  "size": [
+   20.8,
+   0.2,
+   8.2
+  ],
+  "files": []
+ },
+ "suspended-ceiling": {
+  "label": "suspended acoustic tile ceiling with its grid",
+  "area": "building",
+  "size": [
+   5.98,
+   0.05,
+   7.7
+  ],
+  "files": [
+   "textures/OfficeCeiling001/OfficeCeiling001_AmbientOcclusion.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_Color.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_Emission.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_Metalness.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_NormalGL.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_Roughness.jpg",
+   "textures/OfficeCeiling001/surface.json"
+  ]
+ },
+ "ceiling-light-panel": {
+  "label": "ceiling light panel lamp in a brass rim",
+  "area": "building",
+  "size": [
+   0.63,
+   0.05,
+   1.23
+  ],
+  "files": []
+ },
+ "elevator": {
+  "label": "stainless lift with sliding doors, lit car, call panel and floor indicator; userData.setOpen(0..1)",
+  "area": "building",
+  "size": [
+   1.62,
+   2.8,
+   1.695
+  ],
+  "files": []
+ },
+ "curtain": {
+  "label": "pleated linen curtain on a ceiling track that draws shut; userData.draw(leadX, swing)",
+  "area": "building",
+  "size": [
+   4.55,
+   2.775,
+   0.08
+  ],
+  "files": [
+   "textures/fabric-generic-jute-plain-weave/Textures/T_xjviejd_2K_B.png",
+   "textures/fabric-generic-jute-plain-weave/Textures/T_xjviejd_2K_N.png",
+   "textures/fabric-generic-jute-plain-weave/Textures/T_xjviejd_2K_ORM.png",
+   "textures/fabric-generic-jute-plain-weave/surface.json"
+  ]
+ },
+ "closed-door": {
+  "label": "closed panelled office door with architrave and lever",
+  "area": "building",
+  "size": [
+   1.08,
+   2.18,
+   0.104
+  ],
+  "files": [
+   "textures/oak_veneer_05/oak_veneer_05_arm_2k.jpg",
+   "textures/oak_veneer_05/oak_veneer_05_diff_2k.jpg",
+   "textures/oak_veneer_05/oak_veneer_05_nor_gl_2k.jpg",
+   "textures/oak_veneer_05/surface.json"
+  ]
+ },
+ "hall-wood-panel": {
+  "label": "vertical oak slat (batten) wall panel of the corridor",
+  "area": "building",
+  "size": [
+   1.44,
+   2.8,
+   0.048
+  ],
+  "files": [
+   "textures/oak_veneer_05/oak_veneer_05_arm_2k.jpg",
+   "textures/oak_veneer_05/oak_veneer_05_diff_2k.jpg",
+   "textures/oak_veneer_05/oak_veneer_05_nor_gl_2k.jpg",
+   "textures/oak_veneer_05/surface.json"
+  ]
+ },
+ "slatted-walnut-wall": {
+  "label": "walnut slat (batten) wall behind the boss",
+  "area": "building",
+  "size": [
+   0.062,
+   2.8,
+   4.45
+  ],
+  "files": [
+   "textures/walnut_veneer_02/surface.json",
+   "textures/walnut_veneer_02/walnut_veneer_02_arm_2k.jpg",
+   "textures/walnut_veneer_02/walnut_veneer_02_diff_2k.jpg",
+   "textures/walnut_veneer_02/walnut_veneer_02_nor_gl_2k.jpg"
+  ]
+ },
+ "boss-door": {
+  "label": "walnut door of the boss's office with lever and hinges",
+  "area": "building",
+  "size": [
+   0.108,
+   2.18,
+   1.188
+  ],
+  "files": [
+   "textures/walnut_veneer_02/surface.json",
+   "textures/walnut_veneer_02/walnut_veneer_02_arm_2k.jpg",
+   "textures/walnut_veneer_02/walnut_veneer_02_diff_2k.jpg",
+   "textures/walnut_veneer_02/walnut_veneer_02_nor_gl_2k.jpg"
+  ]
+ },
+ "light-switch": {
+  "label": "wall light switch plate",
+  "area": "building",
+  "size": [
+   0.012,
+   0.085,
+   0.085
+  ],
+  "files": []
+ },
+ "city-backdrop": {
+  "label": "city skyline photograph seen out of the windows, on a far arc",
+  "area": "outside",
+  "size": [
+   222.291,
+   138.23,
+   44.906
+  ],
+  "files": [
+   "textures/agy/city_day.jpg"
+  ]
+ },
+ "sky-dome": {
+  "label": "cloudy blue HDRI sky that lights the world, as a dome you can show (the film itself shows black above the city)",
+  "area": "outside",
+  "size": [
+   557.091,
+   400,
+   557.091
+  ],
+  "files": [
+   "hdri/kloofendal_48d_partly_cloudy_puresky_4k.hdr"
+  ]
+ },
+ "boss-bookshelves": {
+  "label": "boss's walnut wall unit bookshelves with every book and ornament and the shelf lights",
+  "area": "boss-room",
+  "size": [
+   0.423,
+   2.615,
+   2.85
+  ],
+  "files": [
+   "models/Camera_01/Camera_01.bin",
+   "models/Camera_01/Camera_01_1k.gltf",
+   "models/Camera_01/textures/Camera_01_body_arm_1k.jpg",
+   "models/Camera_01/textures/Camera_01_body_diff_1k.jpg",
+   "models/Camera_01/textures/Camera_01_body_nor_gl_1k.jpg",
+   "models/Camera_01/textures/Camera_01_lens_body_arm_1k.jpg",
+   "models/Camera_01/textures/Camera_01_lens_body_diff_1k.jpg",
+   "models/Camera_01/textures/Camera_01_lens_body_nor_gl_1k.jpg",
+   "models/Camera_01/textures/Camera_01_strap_arm_1k.jpg",
+   "models/Camera_01/textures/Camera_01_strap_diff_1k.jpg",
+   "models/Camera_01/textures/Camera_01_strap_nor_gl_1k.jpg",
+   "models/antique_ceramic_vase_01/antique_ceramic_vase_01.bin",
+   "models/antique_ceramic_vase_01/antique_ceramic_vase_01_1k.gltf",
+   "models/antique_ceramic_vase_01/textures/antique_ceramic_vase_01_arm_1k.jpg",
+   "models/antique_ceramic_vase_01/textures/antique_ceramic_vase_01_diff_1k.jpg",
+   "models/antique_ceramic_vase_01/textures/antique_ceramic_vase_01_nor_gl_1k.jpg",
+   "models/book_encyclopedia_set_01/book_encyclopedia_set_01.bin",
+   "models/book_encyclopedia_set_01/book_encyclopedia_set_01_2k.gltf",
+   "models/book_encyclopedia_set_01/textures/book_encyclopedia_set_01_cover_arm_2k.jpg",
+   "models/book_encyclopedia_set_01/textures/book_encyclopedia_set_01_cover_diff_2k.jpg",
+   "models/book_encyclopedia_set_01/textures/book_encyclopedia_set_01_cover_nor_gl_2k.jpg",
+   "models/book_encyclopedia_set_01/textures/book_encyclopedia_set_01_paper_diff_2k.jpg",
+   "models/book_encyclopedia_set_01/textures/book_encyclopedia_set_01_paper_nor_gl_2k.jpg",
+   "models/book_encyclopedia_set_01/textures/book_encyclopedia_set_01_paper_roughness_2k.jpg",
+   "models/brass_vase_02/brass_vase_02.bin",
+   "models/brass_vase_02/brass_vase_02_1k.gltf",
+   "models/brass_vase_02/textures/brass_vase_02_arm_1k.jpg",
+   "models/brass_vase_02/textures/brass_vase_02_diff_1k.jpg",
+   "models/brass_vase_02/textures/brass_vase_02_nor_gl_1k.jpg",
+   "models/brass_vase_03/brass_vase_03.bin",
+   "models/brass_vase_03/brass_vase_03_1k.gltf",
+   "models/brass_vase_03/textures/brass_vase_03_arm_1k.jpg",
+   "models/brass_vase_03/textures/brass_vase_03_diff_1k.jpg",
+   "models/brass_vase_03/textures/brass_vase_03_nor_gl_1k.jpg",
+   "models/ceramic_vase_01/ceramic_vase_01.bin",
+   "models/ceramic_vase_01/ceramic_vase_01_1k.gltf",
+   "models/ceramic_vase_01/textures/ceramic_vase_01_arm_1k.jpg",
+   "models/ceramic_vase_01/textures/ceramic_vase_01_diff_1k.jpg",
+   "models/ceramic_vase_01/textures/ceramic_vase_01_nor_gl_1k.jpg",
+   "models/ceramic_vase_04/ceramic_vase_04.bin",
+   "models/ceramic_vase_04/ceramic_vase_04_1k.gltf",
+   "models/ceramic_vase_04/textures/ceramic_vase_04_diff_1k.jpg",
+   "models/ceramic_vase_04/textures/ceramic_vase_04_nor_gl_1k.jpg",
+   "models/ceramic_vase_04/textures/ceramic_vase_04_rough_1k.jpg",
+   "models/horse_statue_01/horse_statue_01.bin",
+   "models/horse_statue_01/horse_statue_01_1k.gltf",
+   "models/horse_statue_01/textures/horse_statue_01_arm_1k.jpg",
+   "models/horse_statue_01/textures/horse_statue_01_diff_1k.jpg",
+   "models/horse_statue_01/textures/horse_statue_01_nor_gl_1k.jpg",
+   "models/marble_bust_01/marble_bust_01.bin",
+   "models/marble_bust_01/marble_bust_01_1k.gltf",
+   "models/marble_bust_01/textures/marble_bust_01_diff_1k.jpg",
+   "models/marble_bust_01/textures/marble_bust_01_nor_gl_1k.jpg",
+   "models/marble_bust_01/textures/marble_bust_01_rough_1k.jpg",
+   "models/potted_plant_04/potted_plant_04.bin",
+   "models/potted_plant_04/potted_plant_04_1k.gltf",
+   "models/potted_plant_04/textures/potted_plant_04_arm_1k.jpg",
+   "models/potted_plant_04/textures/potted_plant_04_diff_1k.jpg",
+   "models/potted_plant_04/textures/potted_plant_04_nor_gl_1k.jpg",
+   "models/ring-binders.glb",
+   "models/standing_picture_frame_01/standing_picture_frame_01.bin",
+   "models/standing_picture_frame_01/standing_picture_frame_01_1k.gltf",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_arm_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_artwork_diff_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_artwork_nor_gl_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_artwork_rough_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_diff_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_nor_gl_1k.jpg",
+   "models/standing_picture_frame_02/standing_picture_frame_02.bin",
+   "models/standing_picture_frame_02/standing_picture_frame_02_1k.gltf",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_arm_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_artwork_diff_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_artwork_rough_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_diff_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_nor_gl_1k.jpg",
+   "textures/walnut_veneer_02/surface.json",
+   "textures/walnut_veneer_02/walnut_veneer_02_arm_2k.jpg",
+   "textures/walnut_veneer_02/walnut_veneer_02_diff_2k.jpg",
+   "textures/walnut_veneer_02/walnut_veneer_02_nor_gl_2k.jpg"
+  ]
+ },
+ "boss-shelf-decor": {
+  "label": "books and ornaments that stand on the boss's shelves",
+  "area": "boss-room",
+  "size": [
+   0.355,
+   1.815,
+   2.579
+  ],
+  "files": [
+   "models/Camera_01/Camera_01.bin",
+   "models/Camera_01/Camera_01_1k.gltf",
+   "models/Camera_01/textures/Camera_01_body_arm_1k.jpg",
+   "models/Camera_01/textures/Camera_01_body_diff_1k.jpg",
+   "models/Camera_01/textures/Camera_01_body_nor_gl_1k.jpg",
+   "models/Camera_01/textures/Camera_01_lens_body_arm_1k.jpg",
+   "models/Camera_01/textures/Camera_01_lens_body_diff_1k.jpg",
+   "models/Camera_01/textures/Camera_01_lens_body_nor_gl_1k.jpg",
+   "models/Camera_01/textures/Camera_01_strap_arm_1k.jpg",
+   "models/Camera_01/textures/Camera_01_strap_diff_1k.jpg",
+   "models/Camera_01/textures/Camera_01_strap_nor_gl_1k.jpg",
+   "models/antique_ceramic_vase_01/antique_ceramic_vase_01.bin",
+   "models/antique_ceramic_vase_01/antique_ceramic_vase_01_1k.gltf",
+   "models/antique_ceramic_vase_01/textures/antique_ceramic_vase_01_arm_1k.jpg",
+   "models/antique_ceramic_vase_01/textures/antique_ceramic_vase_01_diff_1k.jpg",
+   "models/antique_ceramic_vase_01/textures/antique_ceramic_vase_01_nor_gl_1k.jpg",
+   "models/book_encyclopedia_set_01/book_encyclopedia_set_01.bin",
+   "models/book_encyclopedia_set_01/book_encyclopedia_set_01_2k.gltf",
+   "models/book_encyclopedia_set_01/textures/book_encyclopedia_set_01_cover_arm_2k.jpg",
+   "models/book_encyclopedia_set_01/textures/book_encyclopedia_set_01_cover_diff_2k.jpg",
+   "models/book_encyclopedia_set_01/textures/book_encyclopedia_set_01_cover_nor_gl_2k.jpg",
+   "models/book_encyclopedia_set_01/textures/book_encyclopedia_set_01_paper_diff_2k.jpg",
+   "models/book_encyclopedia_set_01/textures/book_encyclopedia_set_01_paper_nor_gl_2k.jpg",
+   "models/book_encyclopedia_set_01/textures/book_encyclopedia_set_01_paper_roughness_2k.jpg",
+   "models/brass_vase_02/brass_vase_02.bin",
+   "models/brass_vase_02/brass_vase_02_1k.gltf",
+   "models/brass_vase_02/textures/brass_vase_02_arm_1k.jpg",
+   "models/brass_vase_02/textures/brass_vase_02_diff_1k.jpg",
+   "models/brass_vase_02/textures/brass_vase_02_nor_gl_1k.jpg",
+   "models/brass_vase_03/brass_vase_03.bin",
+   "models/brass_vase_03/brass_vase_03_1k.gltf",
+   "models/brass_vase_03/textures/brass_vase_03_arm_1k.jpg",
+   "models/brass_vase_03/textures/brass_vase_03_diff_1k.jpg",
+   "models/brass_vase_03/textures/brass_vase_03_nor_gl_1k.jpg",
+   "models/ceramic_vase_01/ceramic_vase_01.bin",
+   "models/ceramic_vase_01/ceramic_vase_01_1k.gltf",
+   "models/ceramic_vase_01/textures/ceramic_vase_01_arm_1k.jpg",
+   "models/ceramic_vase_01/textures/ceramic_vase_01_diff_1k.jpg",
+   "models/ceramic_vase_01/textures/ceramic_vase_01_nor_gl_1k.jpg",
+   "models/ceramic_vase_04/ceramic_vase_04.bin",
+   "models/ceramic_vase_04/ceramic_vase_04_1k.gltf",
+   "models/ceramic_vase_04/textures/ceramic_vase_04_diff_1k.jpg",
+   "models/ceramic_vase_04/textures/ceramic_vase_04_nor_gl_1k.jpg",
+   "models/ceramic_vase_04/textures/ceramic_vase_04_rough_1k.jpg",
+   "models/horse_statue_01/horse_statue_01.bin",
+   "models/horse_statue_01/horse_statue_01_1k.gltf",
+   "models/horse_statue_01/textures/horse_statue_01_arm_1k.jpg",
+   "models/horse_statue_01/textures/horse_statue_01_diff_1k.jpg",
+   "models/horse_statue_01/textures/horse_statue_01_nor_gl_1k.jpg",
+   "models/marble_bust_01/marble_bust_01.bin",
+   "models/marble_bust_01/marble_bust_01_1k.gltf",
+   "models/marble_bust_01/textures/marble_bust_01_diff_1k.jpg",
+   "models/marble_bust_01/textures/marble_bust_01_nor_gl_1k.jpg",
+   "models/marble_bust_01/textures/marble_bust_01_rough_1k.jpg",
+   "models/potted_plant_04/potted_plant_04.bin",
+   "models/potted_plant_04/potted_plant_04_1k.gltf",
+   "models/potted_plant_04/textures/potted_plant_04_arm_1k.jpg",
+   "models/potted_plant_04/textures/potted_plant_04_diff_1k.jpg",
+   "models/potted_plant_04/textures/potted_plant_04_nor_gl_1k.jpg",
+   "models/ring-binders.glb",
+   "models/standing_picture_frame_01/standing_picture_frame_01.bin",
+   "models/standing_picture_frame_01/standing_picture_frame_01_1k.gltf",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_arm_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_artwork_diff_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_artwork_nor_gl_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_artwork_rough_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_diff_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_nor_gl_1k.jpg",
+   "models/standing_picture_frame_02/standing_picture_frame_02.bin",
+   "models/standing_picture_frame_02/standing_picture_frame_02_1k.gltf",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_arm_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_artwork_diff_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_artwork_rough_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_diff_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_nor_gl_1k.jpg"
+  ]
+ },
+ "walnut-credenza": {
+  "label": "low walnut and oak credenza cabinet under the boss's window",
+  "area": "boss-room",
+  "size": [
+   1.5,
+   0.74,
+   0.5
+  ],
+  "files": [
+   "textures/oak_veneer_05/oak_veneer_05_arm_2k.jpg",
+   "textures/oak_veneer_05/oak_veneer_05_diff_2k.jpg",
+   "textures/oak_veneer_05/oak_veneer_05_nor_gl_2k.jpg",
+   "textures/oak_veneer_05/surface.json",
+   "textures/walnut_veneer_02/surface.json",
+   "textures/walnut_veneer_02/walnut_veneer_02_arm_2k.jpg",
+   "textures/walnut_veneer_02/walnut_veneer_02_diff_2k.jpg",
+   "textures/walnut_veneer_02/walnut_veneer_02_nor_gl_2k.jpg"
+  ]
+ },
+ "wool-rug": {
+  "label": "beige wool rug",
+  "area": "boss-room",
+  "size": [
+   2.6,
+   0,
+   3.6
+  ],
+  "files": [
+   "textures/Carpet016/Carpet016_AmbientOcclusion.jpg",
+   "textures/Carpet016/Carpet016_Color.jpg",
+   "textures/Carpet016/Carpet016_NormalGL.jpg",
+   "textures/Carpet016/Carpet016_Roughness.jpg",
+   "textures/Carpet016/surface.json"
+  ]
+ },
+ "boss-desk": {
+  "label": "boss's big desk with lamp, water glass, closed laptop, phone and pen",
+  "area": "boss-room",
+  "size": [
+   1.05,
+   1.343,
+   3.324
+  ],
+  "files": [
+   "models/desk_lamp_arm_01/desk_lamp_arm_01.bin",
+   "models/desk_lamp_arm_01/desk_lamp_arm_01_2k.gltf",
+   "models/desk_lamp_arm_01/textures/desk_lamp_arm_01_arm_2k.jpg",
+   "models/desk_lamp_arm_01/textures/desk_lamp_arm_01_diff_2k.jpg",
+   "models/desk_lamp_arm_01/textures/desk_lamp_arm_01_nor_gl_2k.jpg",
+   "models/modern-slim-laptop.glb",
+   "models/office-phone.glb",
+   "models/stationery_supplies/stationery_supplies.bin",
+   "models/stationery_supplies/stationery_supplies_2k.gltf",
+   "models/stationery_supplies/textures/stationery_supplies_arm_2k.jpg",
+   "models/stationery_supplies/textures/stationery_supplies_diff_2k.jpg",
+   "models/stationery_supplies/textures/stationery_supplies_nor_gl_2k.jpg",
+   "textures/walnut_veneer_02/surface.json",
+   "textures/walnut_veneer_02/walnut_veneer_02_arm_2k.jpg",
+   "textures/walnut_veneer_02/walnut_veneer_02_diff_2k.jpg",
+   "textures/walnut_veneer_02/walnut_veneer_02_nor_gl_2k.jpg"
+  ]
+ },
+ "executive-chair": {
+  "label": "boss's leather executive chair",
+  "area": "boss-room",
+  "size": [
+   0.918,
+   1.24,
+   0.918
+  ],
+  "files": [
+   "models/executive-office-chair.glb"
+  ]
+ },
+ "desk-lamp": {
+  "label": "orange clamped desk lamp with arm",
+  "area": "boss-room",
+  "size": [
+   0.151,
+   0.669,
+   0.46
+  ],
+  "files": [
+   "models/desk_lamp_arm_01/desk_lamp_arm_01.bin",
+   "models/desk_lamp_arm_01/desk_lamp_arm_01_2k.gltf",
+   "models/desk_lamp_arm_01/textures/desk_lamp_arm_01_arm_2k.jpg",
+   "models/desk_lamp_arm_01/textures/desk_lamp_arm_01_diff_2k.jpg",
+   "models/desk_lamp_arm_01/textures/desk_lamp_arm_01_nor_gl_2k.jpg"
+  ]
+ },
+ "dismissal-letter": {
+  "label": "printed dismissal letter with the person's photo",
+  "area": "boss-room",
+  "size": [
+   0.21,
+   0,
+   0.297
+  ],
+  "files": [
+   "cast/Business_Male_02.glb",
+   "cast/Male_Adult_06.glb"
+  ]
+ },
+ "boss-letters": {
+  "label": "the five dismissal letters fanned out on the boss's desk",
+  "area": "boss-room",
+  "size": [
+   0.299,
+   0.004,
+   1.01
+  ],
+  "files": [
+   "cast/Business_Male_02.glb",
+   "cast/Business_Male_06.glb",
+   "cast/Female_Adult_14.glb",
+   "cast/Female_Adult_17.glb",
+   "cast/Male_Adult_06.glb",
+   "cast/Male_Adult_12.glb"
+  ]
+ },
+ "armchair": {
+  "label": "grey modern armchair, waiting chair, guest chair",
+  "area": "furniture",
+  "size": [
+   0.728,
+   0.82,
+   0.868
+  ],
+  "files": [
+   "models/modern_arm_chair_01/modern_arm_chair_01.bin",
+   "models/modern_arm_chair_01/modern_arm_chair_01_1k.gltf",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_legs_arm_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_legs_diff_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_legs_nor_gl_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_pillow_arm_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_pillow_diff_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_pillow_nor_gl_1k.jpg"
+  ]
+ },
+ "leather-sofa": {
+  "label": "black leather sofa couch",
+  "area": "furniture",
+  "size": [
+   1.987,
+   0.78,
+   0.934
+  ],
+  "files": [
+   "models/sofa_02/sofa_02.bin",
+   "models/sofa_02/sofa_02_1k.gltf",
+   "models/sofa_02/textures/sofa_02_arm_1k.jpg",
+   "models/sofa_02/textures/sofa_02_diff_1k.jpg",
+   "models/sofa_02/textures/sofa_02_nor_gl_1k.jpg"
+  ]
+ },
+ "coffee-table": {
+  "label": "low modern coffee table",
+  "area": "furniture",
+  "size": [
+   0.692,
+   0.4,
+   1.313
+  ],
+  "files": [
+   "models/modern_coffee_table_01/modern_coffee_table_01.bin",
+   "models/modern_coffee_table_01/modern_coffee_table_01_1k.gltf",
+   "models/modern_coffee_table_01/textures/modern_coffee_table_01_diff_1k.jpg",
+   "models/modern_coffee_table_01/textures/modern_coffee_table_01_nor_gl_1k.jpg",
+   "models/modern_coffee_table_01/textures/modern_coffee_table_01_rough_1k.jpg"
+  ]
+ },
+ "side-table": {
+  "label": "small round side table",
+  "area": "furniture",
+  "size": [
+   0.539,
+   0.46,
+   0.466
+  ],
+  "files": [
+   "models/side_table_01/side_table_01.bin",
+   "models/side_table_01/side_table_01_1k.gltf",
+   "models/side_table_01/textures/side_table_01_arm_1k.jpg",
+   "models/side_table_01/textures/side_table_01_diff_1k.jpg",
+   "models/side_table_01/textures/side_table_01_nor_gl_1k.jpg"
+  ]
+ },
+ "slatted-cabinet": {
+  "label": "wooden slatted sideboard cabinet of the boss room",
+  "area": "furniture",
+  "size": [
+   1.942,
+   0.66,
+   0.688
+  ],
+  "files": [
+   "models/modern_wooden_cabinet/modern_wooden_cabinet.bin",
+   "models/modern_wooden_cabinet/modern_wooden_cabinet_2k.gltf",
+   "models/modern_wooden_cabinet/textures/modern_wooden_cabinet_arm_2k.jpg",
+   "models/modern_wooden_cabinet/textures/modern_wooden_cabinet_diff_2k.jpg",
+   "models/modern_wooden_cabinet/textures/modern_wooden_cabinet_nor_gl_2k.jpg"
+  ]
+ },
+ "mantel-clock": {
+  "label": "mantel clock",
+  "area": "decor",
+  "size": [
+   0.427,
+   0.2,
+   0.157
+  ],
+  "files": [
+   "models/mantel_clock_01/mantel_clock_01.bin",
+   "models/mantel_clock_01/mantel_clock_01_1k.gltf",
+   "models/mantel_clock_01/textures/mantel_clock_01_arm_1k.jpg",
+   "models/mantel_clock_01/textures/mantel_clock_01_diff_1k.jpg",
+   "models/mantel_clock_01/textures/mantel_clock_01_nor_gl_1k.jpg"
+  ]
+ },
+ "wall-clock": {
+  "label": "round wall clock showing Friday 4:35",
+  "area": "decor",
+  "size": [
+   0.3,
+   0.3,
+   0.044
+  ],
+  "files": [
+   "models/wall_clock/textures/wall_clock_arm_1k.jpg",
+   "models/wall_clock/textures/wall_clock_diff_1k.jpg",
+   "models/wall_clock/textures/wall_clock_glass_arm_1k.jpg",
+   "models/wall_clock/textures/wall_clock_nor_gl_1k.jpg",
+   "models/wall_clock/wall_clock.bin",
+   "models/wall_clock/wall_clock_1k.gltf"
+  ]
+ },
+ "marble-bust": {
+  "label": "marble bust sculpture",
+  "area": "decor",
+  "size": [
+   0.222,
+   0.42,
+   0.244
+  ],
+  "files": [
+   "models/marble_bust_01/marble_bust_01.bin",
+   "models/marble_bust_01/marble_bust_01_1k.gltf",
+   "models/marble_bust_01/textures/marble_bust_01_diff_1k.jpg",
+   "models/marble_bust_01/textures/marble_bust_01_nor_gl_1k.jpg",
+   "models/marble_bust_01/textures/marble_bust_01_rough_1k.jpg"
+  ]
+ },
+ "horse-statue": {
+  "label": "horse statue ornament",
+  "area": "decor",
+  "size": [
+   0.21,
+   0.282,
+   0.138
+  ],
+  "files": [
+   "models/horse_statue_01/horse_statue_01.bin",
+   "models/horse_statue_01/horse_statue_01_1k.gltf",
+   "models/horse_statue_01/textures/horse_statue_01_arm_1k.jpg",
+   "models/horse_statue_01/textures/horse_statue_01_diff_1k.jpg",
+   "models/horse_statue_01/textures/horse_statue_01_nor_gl_1k.jpg"
+  ]
+ },
+ "ming-vase": {
+  "label": "blue and white ming porcelain vase",
+  "area": "decor",
+  "size": [
+   0.174,
+   0.3,
+   0.174
+  ],
+  "files": [
+   "models/antique_ceramic_vase_01/antique_ceramic_vase_01.bin",
+   "models/antique_ceramic_vase_01/antique_ceramic_vase_01_1k.gltf",
+   "models/antique_ceramic_vase_01/textures/antique_ceramic_vase_01_arm_1k.jpg",
+   "models/antique_ceramic_vase_01/textures/antique_ceramic_vase_01_diff_1k.jpg",
+   "models/antique_ceramic_vase_01/textures/antique_ceramic_vase_01_nor_gl_1k.jpg"
+  ]
+ },
+ "brass-urn": {
+  "label": "brass urn vase",
+  "area": "decor",
+  "size": [
+   0.107,
+   0.26,
+   0.107
+  ],
+  "files": [
+   "models/brass_vase_03/brass_vase_03.bin",
+   "models/brass_vase_03/brass_vase_03_1k.gltf",
+   "models/brass_vase_03/textures/brass_vase_03_arm_1k.jpg",
+   "models/brass_vase_03/textures/brass_vase_03_diff_1k.jpg",
+   "models/brass_vase_03/textures/brass_vase_03_nor_gl_1k.jpg"
+  ]
+ },
+ "brass-jug": {
+  "label": "tall brass jug",
+  "area": "decor",
+  "size": [
+   0.151,
+   0.38,
+   0.151
+  ],
+  "files": [
+   "models/brass_vase_02/brass_vase_02.bin",
+   "models/brass_vase_02/brass_vase_02_1k.gltf",
+   "models/brass_vase_02/textures/brass_vase_02_arm_1k.jpg",
+   "models/brass_vase_02/textures/brass_vase_02_diff_1k.jpg",
+   "models/brass_vase_02/textures/brass_vase_02_nor_gl_1k.jpg"
+  ]
+ },
+ "pale-vase": {
+  "label": "pale ceramic vase",
+  "area": "decor",
+  "size": [
+   0.153,
+   0.3,
+   0.153
+  ],
+  "files": [
+   "models/ceramic_vase_01/ceramic_vase_01.bin",
+   "models/ceramic_vase_01/ceramic_vase_01_1k.gltf",
+   "models/ceramic_vase_01/textures/ceramic_vase_01_arm_1k.jpg",
+   "models/ceramic_vase_01/textures/ceramic_vase_01_diff_1k.jpg",
+   "models/ceramic_vase_01/textures/ceramic_vase_01_nor_gl_1k.jpg"
+  ]
+ },
+ "pale-jug": {
+  "label": "pale ceramic jug",
+  "area": "decor",
+  "size": [
+   0.143,
+   0.27,
+   0.143
+  ],
+  "files": [
+   "models/ceramic_vase_04/ceramic_vase_04.bin",
+   "models/ceramic_vase_04/ceramic_vase_04_1k.gltf",
+   "models/ceramic_vase_04/textures/ceramic_vase_04_diff_1k.jpg",
+   "models/ceramic_vase_04/textures/ceramic_vase_04_nor_gl_1k.jpg",
+   "models/ceramic_vase_04/textures/ceramic_vase_04_rough_1k.jpg"
+  ]
+ },
+ "film-camera": {
+  "label": "old film photo camera ornament",
+  "area": "decor",
+  "size": [
+   0.308,
+   0.085,
+   0.343
+  ],
+  "files": [
+   "models/Camera_01/Camera_01.bin",
+   "models/Camera_01/Camera_01_1k.gltf",
+   "models/Camera_01/textures/Camera_01_body_arm_1k.jpg",
+   "models/Camera_01/textures/Camera_01_body_diff_1k.jpg",
+   "models/Camera_01/textures/Camera_01_body_nor_gl_1k.jpg",
+   "models/Camera_01/textures/Camera_01_lens_body_arm_1k.jpg",
+   "models/Camera_01/textures/Camera_01_lens_body_diff_1k.jpg",
+   "models/Camera_01/textures/Camera_01_lens_body_nor_gl_1k.jpg",
+   "models/Camera_01/textures/Camera_01_strap_arm_1k.jpg",
+   "models/Camera_01/textures/Camera_01_strap_diff_1k.jpg",
+   "models/Camera_01/textures/Camera_01_strap_nor_gl_1k.jpg"
+  ]
+ },
+ "lever-arch-file": {
+  "label": "lever-arch file binder",
+  "area": "decor",
+  "size": [
+   0.075,
+   0.32,
+   0.281
+  ],
+  "files": [
+   "models/ring-binders.glb"
+  ]
+ },
+ "potted-plant-leafy": {
+  "label": "leafy potted plant, foliage",
+  "area": "plants",
+  "size": [
+   0.792,
+   0.95,
+   0.742
+  ],
+  "files": [
+   "models/potted_plant_02/potted_plant_02.bin",
+   "models/potted_plant_02/potted_plant_02_1k.gltf",
+   "models/potted_plant_02/textures/potted_plant_02_leaves_diff_1k.jpg",
+   "models/potted_plant_02/textures/potted_plant_02_leaves_nor_gl_1k.jpg",
+   "models/potted_plant_02/textures/potted_plant_02_leaves_rough_1k.jpg",
+   "models/potted_plant_02/textures/potted_plant_02_pot_diff_1k.jpg",
+   "models/potted_plant_02/textures/potted_plant_02_pot_nor_gl_1k.jpg",
+   "models/potted_plant_02/textures/potted_plant_02_pot_rough_1k.jpg"
+  ]
+ },
+ "potted-plant-spiky": {
+  "label": "small spiky potted plant succulent",
+  "area": "plants",
+  "size": [
+   0.151,
+   0.24,
+   0.166
+  ],
+  "files": [
+   "models/potted_plant_04/potted_plant_04.bin",
+   "models/potted_plant_04/potted_plant_04_1k.gltf",
+   "models/potted_plant_04/textures/potted_plant_04_arm_1k.jpg",
+   "models/potted_plant_04/textures/potted_plant_04_diff_1k.jpg",
+   "models/potted_plant_04/textures/potted_plant_04_nor_gl_1k.jpg"
+  ]
+ },
+ "coffee-mug": {
+  "label": "coffee mug with coffee on Owen's desk",
+  "area": "desk",
+  "size": [
+   0.09,
+   0.095,
+   0.103
+  ],
+  "files": [
+   "models/office-mug.glb"
+  ]
+ },
+ "coffee-cup": {
+  "label": "boss's coffee cup and saucer",
+  "area": "boss-room",
+  "size": [
+   0.168,
+   0.072,
+   0.168
+  ],
+  "files": [
+   "models/coffee-cup.glb"
+  ]
+ },
+ "leather-diary": {
+  "label": "closed leather diary notebook",
+  "area": "boss-room",
+  "size": [
+   0.171,
+   0.025,
+   0.2
+  ],
+  "files": [
+   "models/binder_notebook/binder_notebook.bin",
+   "models/binder_notebook/binder_notebook_2k.gltf",
+   "models/binder_notebook/textures/binder_notebook_arm_2k.jpg",
+   "models/binder_notebook/textures/binder_notebook_diff_2k.jpg",
+   "models/binder_notebook/textures/binder_notebook_nor_gl_2k.jpg"
+  ]
+ },
+ "photo-frame": {
+  "label": "standing photo frame",
+  "area": "decor",
+  "size": [
+   0.185,
+   0.23,
+   0.092
+  ],
+  "files": [
+   "models/standing_picture_frame_01/standing_picture_frame_01.bin",
+   "models/standing_picture_frame_01/standing_picture_frame_01_1k.gltf",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_arm_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_artwork_diff_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_artwork_nor_gl_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_artwork_rough_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_diff_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_nor_gl_1k.jpg"
+  ]
+ },
+ "mobile-phone": {
+  "label": "smartphone (in the prop kit, not placed in the film)",
+  "area": "desk",
+  "size": [
+   0.163,
+   0.009,
+   0.078
+  ],
+  "files": [
+   "models/android-phone.glb"
+  ]
+ },
+ "notepads": {
+  "label": "office notepads (in the prop kit, not placed in the film)",
+  "area": "desk",
+  "size": [
+   1.003,
+   0.02,
+   0.6
+  ],
+  "files": [
+   "models/office_notepads/office_notepads.bin",
+   "models/office_notepads/office_notepads_2k.gltf",
+   "models/office_notepads/textures/office_notepads_arm_2k.jpg",
+   "models/office_notepads/textures/office_notepads_diff_2k.jpg",
+   "models/office_notepads/textures/office_notepads_nor_gl_2k.jpg"
+  ]
+ },
+ "potted-plant-tall": {
+  "label": "tall potted plant tree, foliage",
+  "area": "plants",
+  "size": [
+   0.715,
+   1.45,
+   0.742
+  ],
+  "files": [
+   "models/potted_plant_01/potted_plant_01.bin",
+   "models/potted_plant_01/potted_plant_01_1k.gltf",
+   "models/potted_plant_01/textures/potted_plant_01_leaves_diff_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_leaves_nor_gl_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_leaves_rough_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_pot_diff_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_pot_nor_gl_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_pot_rough_1k.jpg"
+  ]
+ },
+ "potted-plant-terracotta": {
+  "label": "bushy plant in a terracotta pot, foliage",
+  "area": "plants",
+  "size": [
+   0.75,
+   0.9,
+   0.703
+  ],
+  "files": [
+   "models/potted_plant_02/potted_plant_02.bin",
+   "models/potted_plant_02/potted_plant_02_1k.gltf",
+   "models/potted_plant_02/textures/potted_plant_02_leaves_diff_1k.jpg",
+   "models/potted_plant_02/textures/potted_plant_02_leaves_nor_gl_1k.jpg",
+   "models/potted_plant_02/textures/potted_plant_02_leaves_rough_1k.jpg",
+   "models/potted_plant_02/textures/potted_plant_02_pot_diff_1k.jpg",
+   "models/potted_plant_02/textures/potted_plant_02_pot_nor_gl_1k.jpg",
+   "models/potted_plant_02/textures/potted_plant_02_pot_rough_1k.jpg"
+  ]
+ },
+ "filled-bookcase": {
+  "label": "open bookcase full of books, binders and ornaments",
+  "area": "furniture",
+  "size": [
+   0.98,
+   1.958,
+   0.314
+  ],
+  "files": [
+   "models/antique_ceramic_vase_01/antique_ceramic_vase_01.bin",
+   "models/antique_ceramic_vase_01/antique_ceramic_vase_01_1k.gltf",
+   "models/antique_ceramic_vase_01/textures/antique_ceramic_vase_01_arm_1k.jpg",
+   "models/antique_ceramic_vase_01/textures/antique_ceramic_vase_01_diff_1k.jpg",
+   "models/antique_ceramic_vase_01/textures/antique_ceramic_vase_01_nor_gl_1k.jpg",
+   "models/brass_vase_03/brass_vase_03.bin",
+   "models/brass_vase_03/brass_vase_03_1k.gltf",
+   "models/brass_vase_03/textures/brass_vase_03_arm_1k.jpg",
+   "models/brass_vase_03/textures/brass_vase_03_diff_1k.jpg",
+   "models/brass_vase_03/textures/brass_vase_03_nor_gl_1k.jpg",
+   "models/ceramic_vase_04/ceramic_vase_04.bin",
+   "models/ceramic_vase_04/ceramic_vase_04_1k.gltf",
+   "models/ceramic_vase_04/textures/ceramic_vase_04_diff_1k.jpg",
+   "models/ceramic_vase_04/textures/ceramic_vase_04_nor_gl_1k.jpg",
+   "models/ceramic_vase_04/textures/ceramic_vase_04_rough_1k.jpg",
+   "models/horse_statue_01/horse_statue_01.bin",
+   "models/horse_statue_01/horse_statue_01_1k.gltf",
+   "models/horse_statue_01/textures/horse_statue_01_arm_1k.jpg",
+   "models/horse_statue_01/textures/horse_statue_01_diff_1k.jpg",
+   "models/horse_statue_01/textures/horse_statue_01_nor_gl_1k.jpg",
+   "models/potted_plant_04/potted_plant_04.bin",
+   "models/potted_plant_04/potted_plant_04_1k.gltf",
+   "models/potted_plant_04/textures/potted_plant_04_arm_1k.jpg",
+   "models/potted_plant_04/textures/potted_plant_04_diff_1k.jpg",
+   "models/potted_plant_04/textures/potted_plant_04_nor_gl_1k.jpg",
+   "models/ring-binders.glb",
+   "models/standing_picture_frame_01/standing_picture_frame_01.bin",
+   "models/standing_picture_frame_01/standing_picture_frame_01_1k.gltf",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_arm_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_artwork_diff_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_artwork_nor_gl_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_artwork_rough_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_diff_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_nor_gl_1k.jpg",
+   "models/standing_picture_frame_02/standing_picture_frame_02.bin",
+   "models/standing_picture_frame_02/standing_picture_frame_02_1k.gltf",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_arm_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_artwork_diff_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_artwork_rough_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_diff_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_nor_gl_1k.jpg",
+   "textures/walnut_veneer_02/surface.json",
+   "textures/walnut_veneer_02/walnut_veneer_02_arm_2k.jpg",
+   "textures/walnut_veneer_02/walnut_veneer_02_diff_2k.jpg",
+   "textures/walnut_veneer_02/walnut_veneer_02_nor_gl_2k.jpg"
+  ]
+ },
+ "book-row": {
+  "label": "row of hardback books with titles",
+  "area": "decor",
+  "size": [
+   0.29,
+   0.28,
+   0.208
+  ],
+  "files": []
+ },
+ "book-pile": {
+  "label": "pile of books lying flat",
+  "area": "decor",
+  "size": [
+   0.292,
+   0.129,
+   0.205
+  ],
+  "files": []
+ },
+ "eucalyptus-vase": {
+  "label": "vase with eucalyptus sprigs",
+  "area": "plants",
+  "size": [
+   0.621,
+   0.812,
+   0.476
+  ],
+  "files": [
+   "models/ceramic_vase_04/ceramic_vase_04.bin",
+   "models/ceramic_vase_04/ceramic_vase_04_1k.gltf",
+   "models/ceramic_vase_04/textures/ceramic_vase_04_diff_1k.jpg",
+   "models/ceramic_vase_04/textures/ceramic_vase_04_nor_gl_1k.jpg",
+   "models/ceramic_vase_04/textures/ceramic_vase_04_rough_1k.jpg"
+  ]
+ },
+ "console-table": {
+  "label": "narrow oak and black steel console table",
+  "area": "furniture",
+  "size": [
+   1.2,
+   0.78,
+   0.32
+  ],
+  "files": [
+   "textures/oak_veneer_05/oak_veneer_05_arm_2k.jpg",
+   "textures/oak_veneer_05/oak_veneer_05_diff_2k.jpg",
+   "textures/oak_veneer_05/oak_veneer_05_nor_gl_2k.jpg",
+   "textures/oak_veneer_05/surface.json"
+  ]
+ },
+ "boss-painting": {
+  "label": "large painting in a gilt frame behind the boss",
+  "area": "pictures",
+  "size": [
+   1.198,
+   1.548,
+   0.028
+  ],
+  "files": [
+   "textures/agy/painting.jpg"
+  ]
+ },
+ "framed-print-a": {
+  "label": "framed art picture A (tower room)",
+  "area": "pictures",
+  "size": [
+   0.608,
+   0.798,
+   0.028
+  ],
+  "files": [
+   "textures/agy/print_a.jpg"
+  ]
+ },
+ "framed-print-b": {
+  "label": "framed art picture B (corridor)",
+  "area": "pictures",
+  "size": [
+   0.648,
+   0.848,
+   0.028
+  ],
+  "files": [
+   "textures/agy/print_b.jpg"
+  ]
+ },
+ "framed-print-c": {
+  "label": "framed art picture C (Owen's office)",
+  "area": "pictures",
+  "size": [
+   0.828,
+   0.628,
+   0.028
+  ],
+  "files": [
+   "textures/agy/print_c.jpg"
+  ]
+ },
+ "framed-print-d": {
+  "label": "framed art picture D (Owen's office, small)",
+  "area": "pictures",
+  "size": [
+   0.448,
+   0.588,
+   0.028
+  ],
+  "files": [
+   "textures/agy/print_d.jpg"
+  ]
+ },
+ "framed-print-e": {
+  "label": "framed art picture E (corridor)",
+  "area": "pictures",
+  "size": [
+   0.648,
+   0.848,
+   0.028
+  ],
+  "files": [
+   "textures/agy/print_e.jpg"
+  ]
+ },
+ "framed-print-f": {
+  "label": "framed art picture F (corridor)",
+  "area": "pictures",
+  "size": [
+   0.648,
+   0.848,
+   0.028
+  ],
+  "files": [
+   "textures/agy/print_f.jpg"
+  ]
+ },
+ "framed-print-g": {
+  "label": "framed art picture G (boss room)",
+  "area": "pictures",
+  "size": [
+   0.798,
+   1.048,
+   0.028
+  ],
+  "files": [
+   "textures/agy/print_g.jpg"
+  ]
+ },
+ "certificate-of-excellence": {
+  "label": "framed certificate award \"CERTIFICATE OF EXCELLENCE\"",
+  "area": "boss-room",
+  "size": [
+   0.464,
+   0.364,
+   0.024
+  ],
+  "files": []
+ },
+ "executive-of-the-year-award": {
+  "label": "framed certificate award \"EXECUTIVE OF THE YEAR\"",
+  "area": "boss-room",
+  "size": [
+   0.464,
+   0.364,
+   0.024
+  ],
+  "files": []
+ },
+ "mba-certificate": {
+  "label": "framed certificate award \"MASTER OF BUSINESS ADMINISTRATION\"",
+  "area": "boss-room",
+  "size": [
+   0.464,
+   0.364,
+   0.024
+  ],
+  "files": []
+ },
+ "board-of-directors-award": {
+  "label": "framed certificate award \"BOARD OF DIRECTORS AWARD\"",
+  "area": "boss-room",
+  "size": [
+   0.464,
+   0.364,
+   0.024
+  ],
+  "files": []
+ },
+ "floor-lamp": {
+  "label": "standing floor lamp",
+  "area": "furniture",
+  "size": [
+   0.612,
+   1.6,
+   0.612
+  ],
+  "files": []
+ },
+ "office-safe": {
+  "label": "steel office safe",
+  "area": "boss-room",
+  "size": [
+   0.58,
+   0.95,
+   0.58
+  ],
+  "files": []
+ },
+ "gold-trophy": {
+  "label": "gold TOP CEO trophy cup",
+  "area": "boss-room",
+  "size": [
+   0.193,
+   0.3,
+   0.133
+  ],
+  "files": []
+ },
+ "case-folders": {
+  "label": "stack of coloured case folders",
+  "area": "boss-room",
+  "size": [
+   0.269,
+   0.061,
+   0.329
+  ],
+  "files": []
+ },
+ "ceo-nameplate": {
+  "label": "CHIEF EXECUTIVE desk name plate",
+  "area": "boss-room",
+  "size": [
+   0.24,
+   0.063,
+   0.05
+  ],
+  "files": []
+ },
+ "memo-pad": {
+  "label": "pad of printed memo paper",
+  "area": "boss-room",
+  "size": [
+   0.228,
+   0.009,
+   0.31
+  ],
+  "files": []
+ },
+ "carafe": {
+  "label": "glass water carafe",
+  "area": "decor",
+  "size": [
+   0.129,
+   0.294,
+   0.129
+  ],
+  "files": []
+ },
+ "water-glass": {
+  "label": "drinking glass of water",
+  "area": "decor",
+  "size": [
+   0.103,
+   0.099,
+   0.103
+  ],
+  "files": []
+ },
+ "smoke-detector": {
+  "label": "ceiling smoke detector",
+  "area": "building",
+  "size": [
+   0.13,
+   0.04,
+   0.13
+  ],
+  "files": []
+ },
+ "sprinkler": {
+  "label": "ceiling fire sprinkler",
+  "area": "building",
+  "size": [
+   0.063,
+   0.047,
+   0.064
+  ],
+  "files": []
+ },
+ "dome-camera": {
+  "label": "ceiling CCTV dome camera",
+  "area": "building",
+  "size": [
+   0.184,
+   0.096,
+   0.184
+  ],
+  "files": []
+ },
+ "owen-desk": {
+  "label": "Owen's desk with everything on it: mat, lamp shade, name plate, pencils, tray, phone, mug, photo, calculator, papers",
+  "area": "desk",
+  "size": [
+   3.45,
+   0.97,
+   1.44
+  ],
+  "files": [
+   "models/casio-classwiz-calculator.glb",
+   "models/office-mug.glb",
+   "models/office-phone.glb",
+   "models/standing_picture_frame_01/standing_picture_frame_01.bin",
+   "models/standing_picture_frame_01/standing_picture_frame_01_1k.gltf",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_arm_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_artwork_diff_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_artwork_nor_gl_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_artwork_rough_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_diff_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_nor_gl_1k.jpg",
+   "models/stationery_supplies/stationery_supplies.bin",
+   "models/stationery_supplies/stationery_supplies_2k.gltf",
+   "models/stationery_supplies/textures/stationery_supplies_arm_2k.jpg",
+   "models/stationery_supplies/textures/stationery_supplies_diff_2k.jpg",
+   "models/stationery_supplies/textures/stationery_supplies_nor_gl_2k.jpg",
+   "textures/dark_wood/dark_wood_arm_2k.jpg",
+   "textures/dark_wood/dark_wood_diff_2k.jpg",
+   "textures/dark_wood/dark_wood_nor_gl_2k.jpg",
+   "textures/dark_wood/surface.json",
+   "textures/leather_white/leather_white_arm_2k.jpg",
+   "textures/leather_white/leather_white_diff_2k.jpg",
+   "textures/leather_white/leather_white_nor_gl_2k.jpg",
+   "textures/leather_white/surface.json",
+   "textures/walnut_veneer_02/surface.json",
+   "textures/walnut_veneer_02/walnut_veneer_02_arm_2k.jpg",
+   "textures/walnut_veneer_02/walnut_veneer_02_diff_2k.jpg",
+   "textures/walnut_veneer_02/walnut_veneer_02_nor_gl_2k.jpg"
+  ]
+ },
+ "staff-desk": {
+  "label": "plain employee desk with tray, phone, notebook and pencils",
+  "area": "desk",
+  "size": [
+   3.45,
+   0.93,
+   1.44
+  ],
+  "files": [
+   "models/office-phone.glb",
+   "models/stationery_supplies/stationery_supplies.bin",
+   "models/stationery_supplies/stationery_supplies_2k.gltf",
+   "models/stationery_supplies/textures/stationery_supplies_arm_2k.jpg",
+   "models/stationery_supplies/textures/stationery_supplies_diff_2k.jpg",
+   "models/stationery_supplies/textures/stationery_supplies_nor_gl_2k.jpg",
+   "textures/dark_wood/dark_wood_arm_2k.jpg",
+   "textures/dark_wood/dark_wood_diff_2k.jpg",
+   "textures/dark_wood/dark_wood_nor_gl_2k.jpg",
+   "textures/dark_wood/surface.json",
+   "textures/leather_white/leather_white_arm_2k.jpg",
+   "textures/leather_white/leather_white_diff_2k.jpg",
+   "textures/leather_white/leather_white_nor_gl_2k.jpg",
+   "textures/leather_white/surface.json",
+   "textures/walnut_veneer_02/surface.json",
+   "textures/walnut_veneer_02/walnut_veneer_02_arm_2k.jpg",
+   "textures/walnut_veneer_02/walnut_veneer_02_diff_2k.jpg",
+   "textures/walnut_veneer_02/walnut_veneer_02_nor_gl_2k.jpg"
+  ]
+ },
+ "sideboard": {
+  "label": "walnut sideboard with globe, carafe, glasses and books",
+  "area": "desk",
+  "size": [
+   0.44,
+   1.05,
+   1.56
+  ],
+  "files": [
+   "models/book_encyclopedia_set_01/book_encyclopedia_set_01.bin",
+   "models/book_encyclopedia_set_01/book_encyclopedia_set_01_2k.gltf",
+   "models/book_encyclopedia_set_01/textures/book_encyclopedia_set_01_cover_arm_2k.jpg",
+   "models/book_encyclopedia_set_01/textures/book_encyclopedia_set_01_cover_diff_2k.jpg",
+   "models/book_encyclopedia_set_01/textures/book_encyclopedia_set_01_cover_nor_gl_2k.jpg",
+   "models/book_encyclopedia_set_01/textures/book_encyclopedia_set_01_paper_diff_2k.jpg",
+   "models/book_encyclopedia_set_01/textures/book_encyclopedia_set_01_paper_nor_gl_2k.jpg",
+   "models/book_encyclopedia_set_01/textures/book_encyclopedia_set_01_paper_roughness_2k.jpg",
+   "models/prop-globe.glb",
+   "textures/walnut_veneer_02/surface.json",
+   "textures/walnut_veneer_02/walnut_veneer_02_arm_2k.jpg",
+   "textures/walnut_veneer_02/walnut_veneer_02_diff_2k.jpg",
+   "textures/walnut_veneer_02/walnut_veneer_02_nor_gl_2k.jpg"
+  ]
+ },
+ "desk-globe": {
+  "label": "desk globe",
+  "area": "desk",
+  "size": [
+   0.386,
+   0.334,
+   0.384
+  ],
+  "files": [
+   "models/prop-globe.glb"
+  ]
+ },
+ "encyclopedia-books": {
+  "label": "set of encyclopedia books",
+  "area": "desk",
+  "size": [
+   0.151,
+   0.22,
+   0.511
+  ],
+  "files": [
+   "models/book_encyclopedia_set_01/book_encyclopedia_set_01.bin",
+   "models/book_encyclopedia_set_01/book_encyclopedia_set_01_2k.gltf",
+   "models/book_encyclopedia_set_01/textures/book_encyclopedia_set_01_cover_arm_2k.jpg",
+   "models/book_encyclopedia_set_01/textures/book_encyclopedia_set_01_cover_diff_2k.jpg",
+   "models/book_encyclopedia_set_01/textures/book_encyclopedia_set_01_cover_nor_gl_2k.jpg",
+   "models/book_encyclopedia_set_01/textures/book_encyclopedia_set_01_paper_diff_2k.jpg",
+   "models/book_encyclopedia_set_01/textures/book_encyclopedia_set_01_paper_nor_gl_2k.jpg",
+   "models/book_encyclopedia_set_01/textures/book_encyclopedia_set_01_paper_roughness_2k.jpg"
+  ]
+ },
+ "office-chair": {
+  "label": "black rolling office chair",
+  "area": "furniture",
+  "size": [
+   0.918,
+   1.16,
+   0.918
+  ],
+  "files": [
+   "models/office-chair.glb"
+  ]
+ },
+ "laptop": {
+  "label": "slim aluminium laptop, open",
+  "area": "screens",
+  "size": [
+   0.339,
+   0.241,
+   0.32
+  ],
+  "files": [
+   "models/modern-slim-laptop.glb"
+  ]
+ },
+ "laptop-mail-screen": {
+  "label": "laptop showing the layoffs email; userData.paint(t) animates it",
+  "area": "screens",
+  "size": [
+   0.339,
+   0.241,
+   0.32
+  ],
+  "files": [
+   "cast/Business_Male_02.glb",
+   "cast/Business_Male_06.glb",
+   "cast/Female_Adult_14.glb",
+   "cast/Female_Adult_17.glb",
+   "cast/Male_Adult_06.glb",
+   "cast/Male_Adult_12.glb",
+   "models/modern-slim-laptop.glb"
+  ]
+ },
+ "laptop-copy-screen": {
+  "label": "laptop showing the files copying to the drive; userData.paint(t) animates it",
+  "area": "screens",
+  "size": [
+   0.339,
+   0.241,
+   0.32
+  ],
+  "files": [
+   "models/modern-slim-laptop.glb"
+  ]
+ },
+ "desk-nameplate": {
+  "label": "employee desk name plate",
+  "area": "desk",
+  "size": [
+   0.24,
+   0.063,
+   0.05
+  ],
+  "files": []
+ },
+ "pencil-cup": {
+  "label": "pencil cup with pencils",
+  "area": "desk",
+  "size": [
+   0.084,
+   0.192,
+   0.084
+  ],
+  "files": [
+   "models/stationery_supplies/stationery_supplies.bin",
+   "models/stationery_supplies/stationery_supplies_2k.gltf",
+   "models/stationery_supplies/textures/stationery_supplies_arm_2k.jpg",
+   "models/stationery_supplies/textures/stationery_supplies_diff_2k.jpg",
+   "models/stationery_supplies/textures/stationery_supplies_nor_gl_2k.jpg"
+  ]
+ },
+ "pencil": {
+  "label": "single pencil or ruler out of the cup",
+  "area": "desk",
+  "size": [
+   0.046,
+   0.192,
+   0.008
+  ],
+  "files": [
+   "models/stationery_supplies/stationery_supplies.bin",
+   "models/stationery_supplies/stationery_supplies_2k.gltf",
+   "models/stationery_supplies/textures/stationery_supplies_arm_2k.jpg",
+   "models/stationery_supplies/textures/stationery_supplies_diff_2k.jpg",
+   "models/stationery_supplies/textures/stationery_supplies_nor_gl_2k.jpg"
+  ]
+ },
+ "letter-tray": {
+  "label": "three-tier letter tray with papers and a printed report",
+  "area": "desk",
+  "size": [
+   0.27,
+   0.19,
+   0.34
+  ],
+  "files": []
+ },
+ "report-page": {
+  "label": "printed report page with a bar chart",
+  "area": "desk",
+  "size": [
+   0.209,
+   0,
+   0.296
+  ],
+  "files": []
+ },
+ "desk-phone": {
+  "label": "office desk telephone",
+  "area": "desk",
+  "size": [
+   0.16,
+   0.085,
+   0.204
+  ],
+  "files": [
+   "models/office-phone.glb"
+  ]
+ },
+ "desk-notebook": {
+  "label": "notebook with a pen",
+  "area": "desk",
+  "size": [
+   0.161,
+   0.027,
+   0.22
+  ],
+  "files": []
+ },
+ "calculator": {
+  "label": "pocket calculator",
+  "area": "desk",
+  "size": [
+   0.077,
+   0.009,
+   0.165
+  ],
+  "files": [
+   "models/casio-classwiz-calculator.glb"
+  ]
+ },
+ "blue-pen": {
+  "label": "blue ballpoint pen",
+  "area": "desk",
+  "size": [
+   0.161,
+   0.01,
+   0.009
+  ],
+  "files": [
+   "models/stationery_supplies/stationery_supplies.bin",
+   "models/stationery_supplies/stationery_supplies_2k.gltf",
+   "models/stationery_supplies/textures/stationery_supplies_arm_2k.jpg",
+   "models/stationery_supplies/textures/stationery_supplies_diff_2k.jpg",
+   "models/stationery_supplies/textures/stationery_supplies_nor_gl_2k.jpg"
+  ]
+ },
+ "fountain-pen": {
+  "label": "fancy fountain pen",
+  "area": "desk",
+  "size": [
+   0.131,
+   0.014,
+   0.01
+  ],
+  "files": [
+   "models/stationery_supplies/stationery_supplies.bin",
+   "models/stationery_supplies/stationery_supplies_2k.gltf",
+   "models/stationery_supplies/textures/stationery_supplies_arm_2k.jpg",
+   "models/stationery_supplies/textures/stationery_supplies_diff_2k.jpg",
+   "models/stationery_supplies/textures/stationery_supplies_nor_gl_2k.jpg"
+  ]
+ },
+ "paper-stack": {
+  "label": "stack of printed memo papers",
+  "area": "desk",
+  "size": [
+   0.227,
+   0.012,
+   0.308
+  ],
+  "files": []
+ },
+ "flying-memo-page": {
+  "label": "one loose memo page that flies in the break-in",
+  "area": "desk",
+  "size": [
+   0.219,
+   0.002,
+   0.303
+  ],
+  "files": []
+ },
+ "hard-drive": {
+  "label": "blue portable SSD hard drive with a light",
+  "area": "desk",
+  "size": [
+   0.079,
+   0.014,
+   0.113
+  ],
+  "files": []
+ },
+ "usb-plug": {
+  "label": "USB-C plug",
+  "area": "desk",
+  "size": [
+   0.012,
+   0.007,
+   0.03
+  ],
+  "files": []
+ },
+ "drive-cable": {
+  "label": "braided USB cable; userData.set(points) reshapes it",
+  "area": "desk",
+  "size": [
+   0.231,
+   0.008,
+   0.044
+  ],
+  "files": []
+ },
+ "thought-bubble-rejected": {
+  "label": "thought bubble with Owen's file stamped REJECTED",
+  "area": "screens",
+  "size": [
+   0.62,
+   0.62,
+   0
+  ],
+  "files": [
+   "cast/Business_Male_02.glb",
+   "cast/Male_Adult_06.glb"
+  ]
+ },
+ "thought-bubble-hired": {
+  "label": "thought bubble with Owen's file stamped HIRED",
+  "area": "screens",
+  "size": [
+   0.24,
+   0.24,
+   0
+  ],
+  "files": [
+   "cast/Business_Male_02.glb",
+   "cast/Male_Adult_06.glb"
+  ]
+ },
+ "desk-shade": {
+  "label": "soft contact shadow patch under a desk or table (floor shade)",
+  "area": "shades",
+  "size": [
+   1.76,
+   0,
+   0.9
+  ],
+  "files": []
+ },
+ "round-shade": {
+  "label": "soft round contact shadow under a chair or pot",
+  "area": "shades",
+  "size": [
+   0.918,
+   0,
+   0.918
+  ],
+  "files": []
+ },
+ "foot-shadow": {
+  "label": "soft shadow patch under a shoe",
+  "area": "shades",
+  "size": [
+   0.4,
+   0,
+   0.6
+  ],
+  "files": []
+ },
+ "prison-cell": {
+  "label": "the whole prison cell with bars, bunk, toilet, window and strip light",
+  "area": "prison",
+  "size": [
+   4.5,
+   2.9,
+   5.3
+  ],
+  "files": [
+   "models/prison/prison_toilet.glb",
+   "models/prison/prison_wall_bed.glb",
+   "textures/concrete_panels/concrete_panels_arm_2k.jpg",
+   "textures/concrete_panels/concrete_panels_diff_2k.jpg",
+   "textures/concrete_panels/concrete_panels_nor_gl_2k.jpg",
+   "textures/concrete_panels/surface.json",
+   "textures/concrete_wall_003/concrete_wall_003_arm_2k.jpg",
+   "textures/concrete_wall_003/concrete_wall_003_diff_2k.jpg",
+   "textures/concrete_wall_003/concrete_wall_003_nor_gl_2k.jpg",
+   "textures/concrete_wall_003/surface.json",
+   "textures/whitewashed_brick/surface.json",
+   "textures/whitewashed_brick/whitewashed_brick_arm_2k.jpg",
+   "textures/whitewashed_brick/whitewashed_brick_diff_2k.jpg",
+   "textures/whitewashed_brick/whitewashed_brick_nor_gl_2k.jpg"
+  ]
+ },
+ "cell-walls": {
+  "label": "painted brick walls and piers of the cell",
+  "area": "prison",
+  "size": [
+   4.5,
+   2.7,
+   5.3
+  ],
+  "files": [
+   "textures/whitewashed_brick/surface.json",
+   "textures/whitewashed_brick/whitewashed_brick_arm_2k.jpg",
+   "textures/whitewashed_brick/whitewashed_brick_diff_2k.jpg",
+   "textures/whitewashed_brick/whitewashed_brick_nor_gl_2k.jpg"
+  ]
+ },
+ "cell-wall": {
+  "label": "one painted brick wall of the cell",
+  "area": "prison",
+  "size": [
+   2.5,
+   2.7,
+   0.012
+  ],
+  "files": [
+   "textures/whitewashed_brick/surface.json",
+   "textures/whitewashed_brick/whitewashed_brick_arm_2k.jpg",
+   "textures/whitewashed_brick/whitewashed_brick_diff_2k.jpg",
+   "textures/whitewashed_brick/whitewashed_brick_nor_gl_2k.jpg"
+  ]
+ },
+ "cell-floor": {
+  "label": "concrete floor of the cell",
+  "area": "prison",
+  "size": [
+   4.5,
+   0,
+   5.3
+  ],
+  "files": [
+   "textures/concrete_panels/concrete_panels_arm_2k.jpg",
+   "textures/concrete_panels/concrete_panels_diff_2k.jpg",
+   "textures/concrete_panels/concrete_panels_nor_gl_2k.jpg",
+   "textures/concrete_panels/surface.json"
+  ]
+ },
+ "cell-ceiling": {
+  "label": "concrete ceiling of the cell",
+  "area": "prison",
+  "size": [
+   4.5,
+   0.2,
+   5.3
+  ],
+  "files": [
+   "textures/concrete_wall_003/concrete_wall_003_arm_2k.jpg",
+   "textures/concrete_wall_003/concrete_wall_003_diff_2k.jpg",
+   "textures/concrete_wall_003/concrete_wall_003_nor_gl_2k.jpg",
+   "textures/concrete_wall_003/surface.json"
+  ]
+ },
+ "cell-bars": {
+  "label": "jail cell bars with straps, lock and keyhole",
+  "area": "prison",
+  "size": [
+   2.5,
+   2.56,
+   0.1
+  ],
+  "files": []
+ },
+ "prison-wall-bunk": {
+  "label": "steel wall bunk bed with mattress",
+  "area": "prison",
+  "size": [
+   0.787,
+   0.5,
+   1.957
+  ],
+  "files": [
+   "models/prison/prison_wall_bed.glb"
+  ]
+ },
+ "prison-toilet": {
+  "label": "steel prison toilet and basin",
+  "area": "prison",
+  "size": [
+   0.736,
+   1.1,
+   0.814
+  ],
+  "files": [
+   "models/prison/prison_toilet.glb"
+  ]
+ },
+ "cell-window": {
+  "label": "high frosted barred window of the cell",
+  "area": "prison",
+  "size": [
+   0.7,
+   0.4,
+   0.1
+  ],
+  "files": []
+ },
+ "strip-light": {
+  "label": "fluorescent strip light tube in its housing",
+  "area": "prison",
+  "size": [
+   1.3,
+   0.055,
+   0.18
+  ],
+  "files": []
+ },
+ "owen-suit": {
+  "label": "Owen in his navy suit with a red dotted tie, office employee",
+  "area": "people",
+  "size": [
+   1.348,
+   1.831,
+   0.351
+  ],
+  "files": [
+   "cast/Business_Male_02.glb",
+   "cast/Male_Adult_06.glb"
+  ]
+ },
+ "owen-prison-uniform": {
+  "label": "Owen in the orange prison uniform",
+  "area": "people",
+  "size": [
+   1.348,
+   1.831,
+   0.34
+  ],
+  "files": [
+   "cast/Male_Adult_06.glb"
+  ]
+ },
+ "boss-suit": {
+  "label": "the boss in a charcoal suit",
+  "area": "people",
+  "size": [
+   1.348,
+   1.812,
+   0.351
+  ],
+  "files": [
+   "cast/Business_Male_01.glb",
+   "cast/Male_Adult_05.glb"
+  ]
+ },
+ "federal-agent": {
+  "label": "federal agent with FEDERAL AGENT jacket (by the window)",
+  "area": "people",
+  "size": [
+   1.348,
+   1.802,
+   0.35
+  ],
+  "files": [
+   "cast/Business_Male_05.glb"
+  ]
+ },
+ "federal-agent-second": {
+  "label": "federal agent with FEDERAL AGENT jacket (by the wall)",
+  "area": "people",
+  "size": [
+   1.348,
+   1.806,
+   0.344
+  ],
+  "files": [
+   "cast/Business_Male_03.glb",
+   "cast/Male_Adult_13.glb"
+  ]
+ },
+ "clara-outfit": {
+  "label": "Clara, employee in a pale top",
+  "area": "people",
+  "size": [
+   1.217,
+   1.751,
+   0.321
+  ],
+  "files": [
+   "cast/Female_Adult_17.glb"
+  ]
+ },
+ "derek-outfit": {
+  "label": "Derek, employee in a navy jacket",
+  "area": "people",
+  "size": [
+   1.348,
+   1.807,
+   0.36
+  ],
+  "files": [
+   "cast/Male_Adult_12.glb"
+  ]
+ },
+ "yuna-outfit": {
+  "label": "Yuna, employee in a green top with auburn hair",
+  "area": "people",
+  "size": [
+   1.217,
+   1.744,
+   0.304
+  ],
+  "files": [
+   "cast/Female_Adult_14.glb"
+  ]
+ },
+ "leo-outfit": {
+  "label": "Leo, employee in shirt and tie",
+  "area": "people",
+  "size": [
+   1.348,
+   1.81,
+   0.337
+  ],
+  "files": [
+   "cast/Business_Male_06.glb"
+  ]
+ },
+ "sweat-beads": {
+  "label": "beads of sweat and wet skin on a face (shown on Yuna; actors.sweat(person) puts them on anyone)",
+  "area": "people",
+  "size": [
+   1.217,
+   1.744,
+   0.304
+  ],
+  "files": [
+   "cast/Female_Adult_14.glb"
+  ]
+ },
+ "material-limewash-blue": {
+  "label": "material: blue limewash plaster wall paint of the office floor",
+  "area": "materials",
+  "size": [
+   1.5,
+   1,
+   0.47
+  ],
+  "files": [
+   "textures/Plaster001/Plaster001_Color.jpg",
+   "textures/Plaster001/Plaster001_NormalGL.jpg",
+   "textures/Plaster001/Plaster001_Roughness.jpg",
+   "textures/Plaster001/surface.json"
+  ]
+ },
+ "material-limewash-clara": {
+  "label": "material: violet limewash wall paint of Clara's room",
+  "area": "materials",
+  "size": [
+   1.5,
+   1,
+   0.47
+  ],
+  "files": [
+   "textures/Plaster001/Plaster001_Color.jpg",
+   "textures/Plaster001/Plaster001_NormalGL.jpg",
+   "textures/Plaster001/Plaster001_Roughness.jpg",
+   "textures/Plaster001/surface.json"
+  ]
+ },
+ "material-limewash-derek": {
+  "label": "material: blue limewash wall paint of Derek's room",
+  "area": "materials",
+  "size": [
+   1.5,
+   1,
+   0.47
+  ],
+  "files": [
+   "textures/Plaster001/Plaster001_Color.jpg",
+   "textures/Plaster001/Plaster001_NormalGL.jpg",
+   "textures/Plaster001/Plaster001_Roughness.jpg",
+   "textures/Plaster001/surface.json"
+  ]
+ },
+ "material-limewash-yuna": {
+  "label": "material: sand limewash wall paint of Yuna's room",
+  "area": "materials",
+  "size": [
+   1.5,
+   1,
+   0.47
+  ],
+  "files": [
+   "textures/Plaster001/Plaster001_Color.jpg",
+   "textures/Plaster001/Plaster001_NormalGL.jpg",
+   "textures/Plaster001/Plaster001_Roughness.jpg",
+   "textures/Plaster001/surface.json"
+  ]
+ },
+ "material-limewash-leo": {
+  "label": "material: green limewash wall paint of Leo's room",
+  "area": "materials",
+  "size": [
+   1.5,
+   1,
+   0.47
+  ],
+  "files": [
+   "textures/Plaster001/Plaster001_Color.jpg",
+   "textures/Plaster001/Plaster001_NormalGL.jpg",
+   "textures/Plaster001/Plaster001_Roughness.jpg",
+   "textures/Plaster001/surface.json"
+  ]
+ },
+ "material-limewash-owen": {
+  "label": "material: pale blue limewash wall paint of Owen's tower room",
+  "area": "materials",
+  "size": [
+   1.5,
+   1,
+   0.47
+  ],
+  "files": [
+   "textures/Plaster001/Plaster001_Color.jpg",
+   "textures/Plaster001/Plaster001_NormalGL.jpg",
+   "textures/Plaster001/Plaster001_Roughness.jpg",
+   "textures/Plaster001/surface.json"
+  ]
+ },
+ "material-linen-wallpaper": {
+  "label": "material: cream linen wallpaper of the corridor and boss room",
+  "area": "materials",
+  "size": [
+   1.5,
+   1,
+   0.47
+  ],
+  "files": [
+   "textures/Wallpaper002A/Wallpaper002A_Color.jpg",
+   "textures/Wallpaper002A/Wallpaper002A_NormalGL.jpg",
+   "textures/Wallpaper002A/Wallpaper002A_Roughness.jpg",
+   "textures/Wallpaper002A/surface.json"
+  ]
+ },
+ "material-linen-wallpaper-tower": {
+  "label": "material: cream linen wallpaper of the tower rooms",
+  "area": "materials",
+  "size": [
+   1.5,
+   1,
+   0.47
+  ],
+  "files": [
+   "textures/Wallpaper002A/Wallpaper002A_Color.jpg",
+   "textures/Wallpaper002A/Wallpaper002A_NormalGL.jpg",
+   "textures/Wallpaper002A/Wallpaper002A_Roughness.jpg",
+   "textures/Wallpaper002A/surface.json"
+  ]
+ },
+ "material-acoustic-ceiling-tiles": {
+  "label": "material: suspended acoustic ceiling tile",
+  "area": "materials",
+  "size": [
+   1.5,
+   1,
+   0.47
+  ],
+  "files": [
+   "textures/OfficeCeiling001/OfficeCeiling001_AmbientOcclusion.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_Color.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_Emission.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_Metalness.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_NormalGL.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_Roughness.jpg",
+   "textures/OfficeCeiling001/surface.json"
+  ]
+ },
+ "material-herringbone-parquet": {
+  "label": "material: satin herringbone parquet floor of the boss room",
+  "area": "materials",
+  "size": [
+   1.5,
+   1,
+   0.47
+  ],
+  "files": [
+   "textures/herringbone_parquet/herringbone_parquet_arm_2k.jpg",
+   "textures/herringbone_parquet/herringbone_parquet_diff_2k.jpg",
+   "textures/herringbone_parquet/herringbone_parquet_nor_gl_2k.jpg",
+   "textures/herringbone_parquet/surface.json"
+  ]
+ },
+ "material-laminate-floor": {
+  "label": "material: laminate plank floor of the offices",
+  "area": "materials",
+  "size": [
+   1.5,
+   1,
+   0.47
+  ],
+  "files": [
+   "textures/laminate_floor_02/laminate_floor_02_arm_2k.jpg",
+   "textures/laminate_floor_02/laminate_floor_02_diff_2k.jpg",
+   "textures/laminate_floor_02/laminate_floor_02_nor_gl_2k.jpg",
+   "textures/laminate_floor_02/surface.json"
+  ]
+ },
+ "material-carpet-tiles": {
+  "label": "material: grey carpet tiles of the corridor",
+  "area": "materials",
+  "size": [
+   1.5,
+   1,
+   0.47
+  ],
+  "files": [
+   "textures/carpet-tiles-b/Textures/T_tesrd2l_2K_B.png",
+   "textures/carpet-tiles-b/Textures/T_tesrd2l_2K_N.png",
+   "textures/carpet-tiles-b/Textures/T_tesrd2l_2K_ORM.png",
+   "textures/carpet-tiles-b/surface.json"
+  ]
+ },
+ "material-walnut-veneer": {
+  "label": "material: walnut veneer wood",
+  "area": "materials",
+  "size": [
+   1.5,
+   1,
+   0.47
+  ],
+  "files": [
+   "textures/walnut_veneer_02/surface.json",
+   "textures/walnut_veneer_02/walnut_veneer_02_arm_2k.jpg",
+   "textures/walnut_veneer_02/walnut_veneer_02_diff_2k.jpg",
+   "textures/walnut_veneer_02/walnut_veneer_02_nor_gl_2k.jpg"
+  ]
+ },
+ "material-walnut-veneer-dark": {
+  "label": "material: dark walnut veneer of the bookcases",
+  "area": "materials",
+  "size": [
+   1.5,
+   1,
+   0.47
+  ],
+  "files": [
+   "textures/walnut_veneer_02/surface.json",
+   "textures/walnut_veneer_02/walnut_veneer_02_arm_2k.jpg",
+   "textures/walnut_veneer_02/walnut_veneer_02_diff_2k.jpg",
+   "textures/walnut_veneer_02/walnut_veneer_02_nor_gl_2k.jpg"
+  ]
+ },
+ "material-oak-veneer": {
+  "label": "material: oak veneer wood",
+  "area": "materials",
+  "size": [
+   1.5,
+   1,
+   0.47
+  ],
+  "files": [
+   "textures/oak_veneer_05/oak_veneer_05_arm_2k.jpg",
+   "textures/oak_veneer_05/oak_veneer_05_diff_2k.jpg",
+   "textures/oak_veneer_05/oak_veneer_05_nor_gl_2k.jpg",
+   "textures/oak_veneer_05/surface.json"
+  ]
+ },
+ "material-oak-veneer-bookcase": {
+  "label": "material: oak veneer of the bookcases and console tables",
+  "area": "materials",
+  "size": [
+   1.5,
+   1,
+   0.47
+  ],
+  "files": [
+   "textures/oak_veneer_05/oak_veneer_05_arm_2k.jpg",
+   "textures/oak_veneer_05/oak_veneer_05_diff_2k.jpg",
+   "textures/oak_veneer_05/oak_veneer_05_nor_gl_2k.jpg",
+   "textures/oak_veneer_05/surface.json"
+  ]
+ },
+ "material-painted-oak-door": {
+  "label": "material: blue-grey painted oak of the closed doors",
+  "area": "materials",
+  "size": [
+   1.5,
+   1,
+   0.47
+  ],
+  "files": [
+   "textures/oak_veneer_05/oak_veneer_05_arm_2k.jpg",
+   "textures/oak_veneer_05/oak_veneer_05_diff_2k.jpg",
+   "textures/oak_veneer_05/oak_veneer_05_nor_gl_2k.jpg",
+   "textures/oak_veneer_05/surface.json"
+  ]
+ },
+ "material-desk-dark-wood": {
+  "label": "material: dark wood of the staff desks",
+  "area": "materials",
+  "size": [
+   1.5,
+   1,
+   0.47
+  ],
+  "files": [
+   "textures/dark_wood/dark_wood_arm_2k.jpg",
+   "textures/dark_wood/dark_wood_diff_2k.jpg",
+   "textures/dark_wood/dark_wood_nor_gl_2k.jpg",
+   "textures/dark_wood/surface.json"
+  ]
+ },
+ "material-desk-veneer": {
+  "label": "material: dark walnut top of the boss desk",
+  "area": "materials",
+  "size": [
+   1.5,
+   1,
+   0.47
+  ],
+  "files": [
+   "textures/walnut_veneer_02/surface.json",
+   "textures/walnut_veneer_02/walnut_veneer_02_arm_2k.jpg",
+   "textures/walnut_veneer_02/walnut_veneer_02_diff_2k.jpg",
+   "textures/walnut_veneer_02/walnut_veneer_02_nor_gl_2k.jpg"
+  ]
+ },
+ "material-black-leather": {
+  "label": "material: black leather desk mat",
+  "area": "materials",
+  "size": [
+   1.5,
+   1,
+   0.47
+  ],
+  "files": [
+   "textures/leather_white/leather_white_arm_2k.jpg",
+   "textures/leather_white/leather_white_diff_2k.jpg",
+   "textures/leather_white/leather_white_nor_gl_2k.jpg",
+   "textures/leather_white/surface.json"
+  ]
+ },
+ "material-wool-rug": {
+  "label": "material: beige wool rug",
+  "area": "materials",
+  "size": [
+   1.5,
+   1,
+   0.47
+  ],
+  "files": [
+   "textures/Carpet016/Carpet016_AmbientOcclusion.jpg",
+   "textures/Carpet016/Carpet016_Color.jpg",
+   "textures/Carpet016/Carpet016_NormalGL.jpg",
+   "textures/Carpet016/Carpet016_Roughness.jpg",
+   "textures/Carpet016/surface.json"
+  ]
+ },
+ "material-drapery-linen": {
+  "label": "material: grey linen curtain fabric",
+  "area": "materials",
+  "size": [
+   1.5,
+   1,
+   0.47
+  ],
+  "files": [
+   "textures/fabric-generic-jute-plain-weave/Textures/T_xjviejd_2K_B.png",
+   "textures/fabric-generic-jute-plain-weave/Textures/T_xjviejd_2K_N.png",
+   "textures/fabric-generic-jute-plain-weave/Textures/T_xjviejd_2K_ORM.png",
+   "textures/fabric-generic-jute-plain-weave/surface.json"
+  ]
+ },
+ "material-precast-stone": {
+  "label": "material: precast stone of the tower facade",
+  "area": "materials",
+  "size": [
+   1.5,
+   1,
+   0.47
+  ],
+  "files": [
+   "textures/concrete_wall_003/concrete_wall_003_arm_2k.jpg",
+   "textures/concrete_wall_003/concrete_wall_003_diff_2k.jpg",
+   "textures/concrete_wall_003/concrete_wall_003_nor_gl_2k.jpg",
+   "textures/concrete_wall_003/surface.json"
+  ]
+ },
+ "material-prison-ceiling-concrete": {
+  "label": "material: grey concrete of the cell ceiling",
+  "area": "materials",
+  "size": [
+   1.5,
+   1,
+   0.47
+  ],
+  "files": [
+   "textures/concrete_wall_003/concrete_wall_003_arm_2k.jpg",
+   "textures/concrete_wall_003/concrete_wall_003_diff_2k.jpg",
+   "textures/concrete_wall_003/concrete_wall_003_nor_gl_2k.jpg",
+   "textures/concrete_wall_003/surface.json"
+  ]
+ },
+ "material-prison-floor-concrete": {
+  "label": "material: concrete panel floor of the cell",
+  "area": "materials",
+  "size": [
+   1.5,
+   1,
+   0.47
+  ],
+  "files": [
+   "textures/concrete_panels/concrete_panels_arm_2k.jpg",
+   "textures/concrete_panels/concrete_panels_diff_2k.jpg",
+   "textures/concrete_panels/concrete_panels_nor_gl_2k.jpg",
+   "textures/concrete_panels/surface.json"
+  ]
+ },
+ "material-prison-block-upper": {
+  "label": "material: painted brick block, upper half of the cell wall",
+  "area": "materials",
+  "size": [
+   1.5,
+   1,
+   0.47
+  ],
+  "files": [
+   "textures/whitewashed_brick/surface.json",
+   "textures/whitewashed_brick/whitewashed_brick_arm_2k.jpg",
+   "textures/whitewashed_brick/whitewashed_brick_diff_2k.jpg",
+   "textures/whitewashed_brick/whitewashed_brick_nor_gl_2k.jpg"
+  ]
+ },
+ "material-prison-block-lower": {
+  "label": "material: green painted brick block, dado of the cell wall",
+  "area": "materials",
+  "size": [
+   1.5,
+   1,
+   0.47
+  ],
+  "files": [
+   "textures/whitewashed_brick/surface.json",
+   "textures/whitewashed_brick/whitewashed_brick_arm_2k.jpg",
+   "textures/whitewashed_brick/whitewashed_brick_diff_2k.jpg",
+   "textures/whitewashed_brick/whitewashed_brick_nor_gl_2k.jpg"
+  ]
+ },
+ "material-black-aluminium": {
+  "label": "material: black aluminium window and partition frame",
+  "area": "materials",
+  "size": [
+   1.5,
+   1,
+   0.47
+  ],
+  "files": []
+ },
+ "material-brushed-brass": {
+  "label": "material: brushed brass trim",
+  "area": "materials",
+  "size": [
+   1.5,
+   1,
+   0.47
+  ],
+  "files": []
+ },
+ "material-steel": {
+  "label": "material: steel of the door handles",
+  "area": "materials",
+  "size": [
+   1.5,
+   1,
+   0.47
+  ],
+  "files": []
+ },
+ "material-partition-glass": {
+  "label": "material: clear glass of the office partitions",
+  "area": "materials",
+  "size": [
+   1.5,
+   1,
+   0.47
+  ],
+  "files": []
+ },
+ "material-window-glass": {
+  "label": "material: clear window glass",
+  "area": "materials",
+  "size": [
+   1.5,
+   1,
+   0.47
+  ],
+  "files": []
+ },
+ "boss-room": {
+  "label": "boss's room whole: desk, chair, bookshelves, safe, certificates, sofa, cabinet, windows, parquet",
+  "area": "rooms",
+  "size": [
+   6.245,
+   3.21,
+   8.2
+  ],
+  "files": [
+   "cast/Business_Male_02.glb",
+   "cast/Business_Male_06.glb",
+   "cast/Female_Adult_14.glb",
+   "cast/Female_Adult_17.glb",
+   "cast/Male_Adult_06.glb",
+   "cast/Male_Adult_12.glb",
+   "models/Camera_01/Camera_01.bin",
+   "models/Camera_01/Camera_01_1k.gltf",
+   "models/Camera_01/textures/Camera_01_body_arm_1k.jpg",
+   "models/Camera_01/textures/Camera_01_body_diff_1k.jpg",
+   "models/Camera_01/textures/Camera_01_body_nor_gl_1k.jpg",
+   "models/Camera_01/textures/Camera_01_lens_body_arm_1k.jpg",
+   "models/Camera_01/textures/Camera_01_lens_body_diff_1k.jpg",
+   "models/Camera_01/textures/Camera_01_lens_body_nor_gl_1k.jpg",
+   "models/Camera_01/textures/Camera_01_strap_arm_1k.jpg",
+   "models/Camera_01/textures/Camera_01_strap_diff_1k.jpg",
+   "models/Camera_01/textures/Camera_01_strap_nor_gl_1k.jpg",
+   "models/antique_ceramic_vase_01/antique_ceramic_vase_01.bin",
+   "models/antique_ceramic_vase_01/antique_ceramic_vase_01_1k.gltf",
+   "models/antique_ceramic_vase_01/textures/antique_ceramic_vase_01_arm_1k.jpg",
+   "models/antique_ceramic_vase_01/textures/antique_ceramic_vase_01_diff_1k.jpg",
+   "models/antique_ceramic_vase_01/textures/antique_ceramic_vase_01_nor_gl_1k.jpg",
+   "models/binder_notebook/binder_notebook.bin",
+   "models/binder_notebook/binder_notebook_2k.gltf",
+   "models/binder_notebook/textures/binder_notebook_arm_2k.jpg",
+   "models/binder_notebook/textures/binder_notebook_diff_2k.jpg",
+   "models/binder_notebook/textures/binder_notebook_nor_gl_2k.jpg",
+   "models/book_encyclopedia_set_01/book_encyclopedia_set_01.bin",
+   "models/book_encyclopedia_set_01/book_encyclopedia_set_01_2k.gltf",
+   "models/book_encyclopedia_set_01/textures/book_encyclopedia_set_01_cover_arm_2k.jpg",
+   "models/book_encyclopedia_set_01/textures/book_encyclopedia_set_01_cover_diff_2k.jpg",
+   "models/book_encyclopedia_set_01/textures/book_encyclopedia_set_01_cover_nor_gl_2k.jpg",
+   "models/book_encyclopedia_set_01/textures/book_encyclopedia_set_01_paper_diff_2k.jpg",
+   "models/book_encyclopedia_set_01/textures/book_encyclopedia_set_01_paper_nor_gl_2k.jpg",
+   "models/book_encyclopedia_set_01/textures/book_encyclopedia_set_01_paper_roughness_2k.jpg",
+   "models/brass_vase_02/brass_vase_02.bin",
+   "models/brass_vase_02/brass_vase_02_1k.gltf",
+   "models/brass_vase_02/textures/brass_vase_02_arm_1k.jpg",
+   "models/brass_vase_02/textures/brass_vase_02_diff_1k.jpg",
+   "models/brass_vase_02/textures/brass_vase_02_nor_gl_1k.jpg",
+   "models/brass_vase_03/brass_vase_03.bin",
+   "models/brass_vase_03/brass_vase_03_1k.gltf",
+   "models/brass_vase_03/textures/brass_vase_03_arm_1k.jpg",
+   "models/brass_vase_03/textures/brass_vase_03_diff_1k.jpg",
+   "models/brass_vase_03/textures/brass_vase_03_nor_gl_1k.jpg",
+   "models/ceramic_vase_01/ceramic_vase_01.bin",
+   "models/ceramic_vase_01/ceramic_vase_01_1k.gltf",
+   "models/ceramic_vase_01/textures/ceramic_vase_01_arm_1k.jpg",
+   "models/ceramic_vase_01/textures/ceramic_vase_01_diff_1k.jpg",
+   "models/ceramic_vase_01/textures/ceramic_vase_01_nor_gl_1k.jpg",
+   "models/ceramic_vase_04/ceramic_vase_04.bin",
+   "models/ceramic_vase_04/ceramic_vase_04_1k.gltf",
+   "models/ceramic_vase_04/textures/ceramic_vase_04_diff_1k.jpg",
+   "models/ceramic_vase_04/textures/ceramic_vase_04_nor_gl_1k.jpg",
+   "models/ceramic_vase_04/textures/ceramic_vase_04_rough_1k.jpg",
+   "models/coffee-cup.glb",
+   "models/desk_lamp_arm_01/desk_lamp_arm_01.bin",
+   "models/desk_lamp_arm_01/desk_lamp_arm_01_2k.gltf",
+   "models/desk_lamp_arm_01/textures/desk_lamp_arm_01_arm_2k.jpg",
+   "models/desk_lamp_arm_01/textures/desk_lamp_arm_01_diff_2k.jpg",
+   "models/desk_lamp_arm_01/textures/desk_lamp_arm_01_nor_gl_2k.jpg",
+   "models/executive-office-chair.glb",
+   "models/horse_statue_01/horse_statue_01.bin",
+   "models/horse_statue_01/horse_statue_01_1k.gltf",
+   "models/horse_statue_01/textures/horse_statue_01_arm_1k.jpg",
+   "models/horse_statue_01/textures/horse_statue_01_diff_1k.jpg",
+   "models/horse_statue_01/textures/horse_statue_01_nor_gl_1k.jpg",
+   "models/mantel_clock_01/mantel_clock_01.bin",
+   "models/mantel_clock_01/mantel_clock_01_1k.gltf",
+   "models/mantel_clock_01/textures/mantel_clock_01_arm_1k.jpg",
+   "models/mantel_clock_01/textures/mantel_clock_01_diff_1k.jpg",
+   "models/mantel_clock_01/textures/mantel_clock_01_nor_gl_1k.jpg",
+   "models/marble_bust_01/marble_bust_01.bin",
+   "models/marble_bust_01/marble_bust_01_1k.gltf",
+   "models/marble_bust_01/textures/marble_bust_01_diff_1k.jpg",
+   "models/marble_bust_01/textures/marble_bust_01_nor_gl_1k.jpg",
+   "models/marble_bust_01/textures/marble_bust_01_rough_1k.jpg",
+   "models/modern-slim-laptop.glb",
+   "models/modern_arm_chair_01/modern_arm_chair_01.bin",
+   "models/modern_arm_chair_01/modern_arm_chair_01_1k.gltf",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_legs_arm_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_legs_diff_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_legs_nor_gl_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_pillow_arm_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_pillow_diff_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_pillow_nor_gl_1k.jpg",
+   "models/modern_coffee_table_01/modern_coffee_table_01.bin",
+   "models/modern_coffee_table_01/modern_coffee_table_01_1k.gltf",
+   "models/modern_coffee_table_01/textures/modern_coffee_table_01_diff_1k.jpg",
+   "models/modern_coffee_table_01/textures/modern_coffee_table_01_nor_gl_1k.jpg",
+   "models/modern_coffee_table_01/textures/modern_coffee_table_01_rough_1k.jpg",
+   "models/modern_wooden_cabinet/modern_wooden_cabinet.bin",
+   "models/modern_wooden_cabinet/modern_wooden_cabinet_2k.gltf",
+   "models/modern_wooden_cabinet/textures/modern_wooden_cabinet_arm_2k.jpg",
+   "models/modern_wooden_cabinet/textures/modern_wooden_cabinet_diff_2k.jpg",
+   "models/modern_wooden_cabinet/textures/modern_wooden_cabinet_nor_gl_2k.jpg",
+   "models/office-phone.glb",
+   "models/potted_plant_01/potted_plant_01.bin",
+   "models/potted_plant_01/potted_plant_01_1k.gltf",
+   "models/potted_plant_01/textures/potted_plant_01_leaves_diff_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_leaves_nor_gl_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_leaves_rough_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_pot_diff_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_pot_nor_gl_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_pot_rough_1k.jpg",
+   "models/potted_plant_02/potted_plant_02.bin",
+   "models/potted_plant_02/potted_plant_02_1k.gltf",
+   "models/potted_plant_02/textures/potted_plant_02_leaves_diff_1k.jpg",
+   "models/potted_plant_02/textures/potted_plant_02_leaves_nor_gl_1k.jpg",
+   "models/potted_plant_02/textures/potted_plant_02_leaves_rough_1k.jpg",
+   "models/potted_plant_02/textures/potted_plant_02_pot_diff_1k.jpg",
+   "models/potted_plant_02/textures/potted_plant_02_pot_nor_gl_1k.jpg",
+   "models/potted_plant_02/textures/potted_plant_02_pot_rough_1k.jpg",
+   "models/potted_plant_04/potted_plant_04.bin",
+   "models/potted_plant_04/potted_plant_04_1k.gltf",
+   "models/potted_plant_04/textures/potted_plant_04_arm_1k.jpg",
+   "models/potted_plant_04/textures/potted_plant_04_diff_1k.jpg",
+   "models/potted_plant_04/textures/potted_plant_04_nor_gl_1k.jpg",
+   "models/ring-binders.glb",
+   "models/sofa_02/sofa_02.bin",
+   "models/sofa_02/sofa_02_1k.gltf",
+   "models/sofa_02/textures/sofa_02_arm_1k.jpg",
+   "models/sofa_02/textures/sofa_02_diff_1k.jpg",
+   "models/sofa_02/textures/sofa_02_nor_gl_1k.jpg",
+   "models/standing_picture_frame_01/standing_picture_frame_01.bin",
+   "models/standing_picture_frame_01/standing_picture_frame_01_1k.gltf",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_arm_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_artwork_diff_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_artwork_nor_gl_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_artwork_rough_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_diff_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_nor_gl_1k.jpg",
+   "models/standing_picture_frame_02/standing_picture_frame_02.bin",
+   "models/standing_picture_frame_02/standing_picture_frame_02_1k.gltf",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_arm_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_artwork_diff_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_artwork_rough_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_diff_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_nor_gl_1k.jpg",
+   "models/stationery_supplies/stationery_supplies.bin",
+   "models/stationery_supplies/stationery_supplies_2k.gltf",
+   "models/stationery_supplies/textures/stationery_supplies_arm_2k.jpg",
+   "models/stationery_supplies/textures/stationery_supplies_diff_2k.jpg",
+   "models/stationery_supplies/textures/stationery_supplies_nor_gl_2k.jpg",
+   "models/wall_clock/textures/wall_clock_arm_1k.jpg",
+   "models/wall_clock/textures/wall_clock_diff_1k.jpg",
+   "models/wall_clock/textures/wall_clock_glass_arm_1k.jpg",
+   "models/wall_clock/textures/wall_clock_nor_gl_1k.jpg",
+   "models/wall_clock/wall_clock.bin",
+   "models/wall_clock/wall_clock_1k.gltf",
+   "textures/Carpet016/Carpet016_AmbientOcclusion.jpg",
+   "textures/Carpet016/Carpet016_Color.jpg",
+   "textures/Carpet016/Carpet016_NormalGL.jpg",
+   "textures/Carpet016/Carpet016_Roughness.jpg",
+   "textures/Carpet016/surface.json",
+   "textures/OfficeCeiling001/OfficeCeiling001_AmbientOcclusion.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_Color.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_Emission.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_Metalness.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_NormalGL.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_Roughness.jpg",
+   "textures/OfficeCeiling001/surface.json",
+   "textures/Plaster001/Plaster001_Color.jpg",
+   "textures/Plaster001/Plaster001_NormalGL.jpg",
+   "textures/Plaster001/Plaster001_Roughness.jpg",
+   "textures/Plaster001/surface.json",
+   "textures/Wallpaper002A/Wallpaper002A_Color.jpg",
+   "textures/Wallpaper002A/Wallpaper002A_NormalGL.jpg",
+   "textures/Wallpaper002A/Wallpaper002A_Roughness.jpg",
+   "textures/Wallpaper002A/surface.json",
+   "textures/agy/painting.jpg",
+   "textures/agy/print_c.jpg",
+   "textures/agy/print_g.jpg",
+   "textures/herringbone_parquet/herringbone_parquet_arm_2k.jpg",
+   "textures/herringbone_parquet/herringbone_parquet_diff_2k.jpg",
+   "textures/herringbone_parquet/herringbone_parquet_nor_gl_2k.jpg",
+   "textures/herringbone_parquet/surface.json",
+   "textures/oak_veneer_05/oak_veneer_05_arm_2k.jpg",
+   "textures/oak_veneer_05/oak_veneer_05_diff_2k.jpg",
+   "textures/oak_veneer_05/oak_veneer_05_nor_gl_2k.jpg",
+   "textures/oak_veneer_05/surface.json",
+   "textures/walnut_veneer_02/surface.json",
+   "textures/walnut_veneer_02/walnut_veneer_02_arm_2k.jpg",
+   "textures/walnut_veneer_02/walnut_veneer_02_diff_2k.jpg",
+   "textures/walnut_veneer_02/walnut_veneer_02_nor_gl_2k.jpg"
+  ]
+ },
+ "corridor": {
+  "label": "corridor hallway with elevator, closed doors, console tables, waiting chairs, plants, pictures",
+  "area": "rooms",
+  "size": [
+   15.368,
+   3.21,
+   8.2
+  ],
+  "files": [
+   "models/antique_ceramic_vase_01/antique_ceramic_vase_01.bin",
+   "models/antique_ceramic_vase_01/antique_ceramic_vase_01_1k.gltf",
+   "models/antique_ceramic_vase_01/textures/antique_ceramic_vase_01_arm_1k.jpg",
+   "models/antique_ceramic_vase_01/textures/antique_ceramic_vase_01_diff_1k.jpg",
+   "models/antique_ceramic_vase_01/textures/antique_ceramic_vase_01_nor_gl_1k.jpg",
+   "models/brass_vase_03/brass_vase_03.bin",
+   "models/brass_vase_03/brass_vase_03_1k.gltf",
+   "models/brass_vase_03/textures/brass_vase_03_arm_1k.jpg",
+   "models/brass_vase_03/textures/brass_vase_03_diff_1k.jpg",
+   "models/brass_vase_03/textures/brass_vase_03_nor_gl_1k.jpg",
+   "models/ceramic_vase_01/ceramic_vase_01.bin",
+   "models/ceramic_vase_01/ceramic_vase_01_1k.gltf",
+   "models/ceramic_vase_01/textures/ceramic_vase_01_arm_1k.jpg",
+   "models/ceramic_vase_01/textures/ceramic_vase_01_diff_1k.jpg",
+   "models/ceramic_vase_01/textures/ceramic_vase_01_nor_gl_1k.jpg",
+   "models/horse_statue_01/horse_statue_01.bin",
+   "models/horse_statue_01/horse_statue_01_1k.gltf",
+   "models/horse_statue_01/textures/horse_statue_01_arm_1k.jpg",
+   "models/horse_statue_01/textures/horse_statue_01_diff_1k.jpg",
+   "models/horse_statue_01/textures/horse_statue_01_nor_gl_1k.jpg",
+   "models/modern_arm_chair_01/modern_arm_chair_01.bin",
+   "models/modern_arm_chair_01/modern_arm_chair_01_1k.gltf",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_legs_arm_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_legs_diff_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_legs_nor_gl_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_pillow_arm_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_pillow_diff_1k.jpg",
+   "models/modern_arm_chair_01/textures/modern_arm_chair_01_pillow_nor_gl_1k.jpg",
+   "models/potted_plant_01/potted_plant_01.bin",
+   "models/potted_plant_01/potted_plant_01_1k.gltf",
+   "models/potted_plant_01/textures/potted_plant_01_leaves_diff_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_leaves_nor_gl_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_leaves_rough_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_pot_diff_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_pot_nor_gl_1k.jpg",
+   "models/potted_plant_01/textures/potted_plant_01_pot_rough_1k.jpg",
+   "models/potted_plant_02/potted_plant_02.bin",
+   "models/potted_plant_02/potted_plant_02_1k.gltf",
+   "models/potted_plant_02/textures/potted_plant_02_leaves_diff_1k.jpg",
+   "models/potted_plant_02/textures/potted_plant_02_leaves_nor_gl_1k.jpg",
+   "models/potted_plant_02/textures/potted_plant_02_leaves_rough_1k.jpg",
+   "models/potted_plant_02/textures/potted_plant_02_pot_diff_1k.jpg",
+   "models/potted_plant_02/textures/potted_plant_02_pot_nor_gl_1k.jpg",
+   "models/potted_plant_02/textures/potted_plant_02_pot_rough_1k.jpg",
+   "models/potted_plant_04/potted_plant_04.bin",
+   "models/potted_plant_04/potted_plant_04_1k.gltf",
+   "models/potted_plant_04/textures/potted_plant_04_arm_1k.jpg",
+   "models/potted_plant_04/textures/potted_plant_04_diff_1k.jpg",
+   "models/potted_plant_04/textures/potted_plant_04_nor_gl_1k.jpg",
+   "models/side_table_01/side_table_01.bin",
+   "models/side_table_01/side_table_01_1k.gltf",
+   "models/side_table_01/textures/side_table_01_arm_1k.jpg",
+   "models/side_table_01/textures/side_table_01_diff_1k.jpg",
+   "models/side_table_01/textures/side_table_01_nor_gl_1k.jpg",
+   "models/standing_picture_frame_01/standing_picture_frame_01.bin",
+   "models/standing_picture_frame_01/standing_picture_frame_01_1k.gltf",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_arm_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_artwork_diff_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_artwork_nor_gl_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_artwork_rough_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_diff_1k.jpg",
+   "models/standing_picture_frame_01/textures/standing_picture_frame_01_nor_gl_1k.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_AmbientOcclusion.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_Color.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_Emission.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_Metalness.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_NormalGL.jpg",
+   "textures/OfficeCeiling001/OfficeCeiling001_Roughness.jpg",
+   "textures/OfficeCeiling001/surface.json",
+   "textures/Plaster001/Plaster001_Color.jpg",
+   "textures/Plaster001/Plaster001_NormalGL.jpg",
+   "textures/Plaster001/Plaster001_Roughness.jpg",
+   "textures/Plaster001/surface.json",
+   "textures/Wallpaper002A/Wallpaper002A_Color.jpg",
+   "textures/Wallpaper002A/Wallpaper002A_NormalGL.jpg",
+   "textures/Wallpaper002A/Wallpaper002A_Roughness.jpg",
+   "textures/Wallpaper002A/surface.json",
+   "textures/agy/print_b.jpg",
+   "textures/agy/print_e.jpg",
+   "textures/agy/print_f.jpg",
+   "textures/carpet-tiles-b/Textures/T_tesrd2l_2K_B.png",
+   "textures/carpet-tiles-b/Textures/T_tesrd2l_2K_N.png",
+   "textures/carpet-tiles-b/Textures/T_tesrd2l_2K_ORM.png",
+   "textures/carpet-tiles-b/surface.json",
+   "textures/oak_veneer_05/oak_veneer_05_arm_2k.jpg",
+   "textures/oak_veneer_05/oak_veneer_05_diff_2k.jpg",
+   "textures/oak_veneer_05/oak_veneer_05_nor_gl_2k.jpg",
+   "textures/oak_veneer_05/surface.json",
+   "textures/walnut_veneer_02/surface.json",
+   "textures/walnut_veneer_02/walnut_veneer_02_arm_2k.jpg",
+   "textures/walnut_veneer_02/walnut_veneer_02_diff_2k.jpg",
+   "textures/walnut_veneer_02/walnut_veneer_02_nor_gl_2k.jpg"
+  ]
+ },
+ "boss-desk-slam": {
+  "label": "boss's desk things that jump when a fist slams the table, with their baked physics; userData.update(t) replays it from story second 27.65",
+  "area": "boss-room",
+  "size": [
+   1.05,
+   1.471,
+   3.324
+  ],
+  "files": [
+   "models/binder_notebook/binder_notebook.bin",
+   "models/binder_notebook/binder_notebook_2k.gltf",
+   "models/binder_notebook/textures/binder_notebook_arm_2k.jpg",
+   "models/binder_notebook/textures/binder_notebook_diff_2k.jpg",
+   "models/binder_notebook/textures/binder_notebook_nor_gl_2k.jpg",
+   "models/ceramic_vase_01/ceramic_vase_01.bin",
+   "models/ceramic_vase_01/ceramic_vase_01_1k.gltf",
+   "models/ceramic_vase_01/textures/ceramic_vase_01_arm_1k.jpg",
+   "models/ceramic_vase_01/textures/ceramic_vase_01_diff_1k.jpg",
+   "models/ceramic_vase_01/textures/ceramic_vase_01_nor_gl_1k.jpg",
+   "models/coffee-cup.glb",
+   "models/desk_lamp_arm_01/desk_lamp_arm_01.bin",
+   "models/desk_lamp_arm_01/desk_lamp_arm_01_2k.gltf",
+   "models/desk_lamp_arm_01/textures/desk_lamp_arm_01_arm_2k.jpg",
+   "models/desk_lamp_arm_01/textures/desk_lamp_arm_01_diff_2k.jpg",
+   "models/desk_lamp_arm_01/textures/desk_lamp_arm_01_nor_gl_2k.jpg",
+   "models/modern-slim-laptop.glb",
+   "models/office-phone.glb",
+   "models/standing_picture_frame_02/standing_picture_frame_02.bin",
+   "models/standing_picture_frame_02/standing_picture_frame_02_1k.gltf",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_arm_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_artwork_diff_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_artwork_rough_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_diff_1k.jpg",
+   "models/standing_picture_frame_02/textures/standing_picture_frame_02_nor_gl_1k.jpg",
+   "models/stationery_supplies/stationery_supplies.bin",
+   "models/stationery_supplies/stationery_supplies_2k.gltf",
+   "models/stationery_supplies/textures/stationery_supplies_arm_2k.jpg",
+   "models/stationery_supplies/textures/stationery_supplies_diff_2k.jpg",
+   "models/stationery_supplies/textures/stationery_supplies_nor_gl_2k.jpg",
+   "textures/walnut_veneer_02/surface.json",
+   "textures/walnut_veneer_02/walnut_veneer_02_arm_2k.jpg",
+   "textures/walnut_veneer_02/walnut_veneer_02_diff_2k.jpg",
+   "textures/walnut_veneer_02/walnut_veneer_02_nor_gl_2k.jpg"
+  ]
+ }
+}

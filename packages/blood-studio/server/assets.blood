@@ -1,0 +1,69 @@
+namespace server
+
+const GZIP_LEVEL: u8 = 6
+
+/// One file of the built app, held in memory with its gzip form. The bytes change only with a
+/// rebuild, so the server reads and compresses each once at start.
+pub struct Asset {
+    pub content_type: str
+    pub etag: str
+    pub raw: Vec<u8>
+    pub gzip: Vec<u8>
+    pub cache: str = "no-cache"
+}
+
+/// What `viewer/build.ts` puts a content hash into: the same name is always the same bytes.
+const HASHED_PREFIXES: [str; 2] = ["viewer-asset-", "viewer-chunk-"]
+
+priv fn content_type(name: str) -> Option<str> {
+    if name.ends_with(".html") { return .Some("text/html; charset=utf-8") }
+    if name.ends_with(".js") { return .Some("text/javascript; charset=utf-8") }
+    if name.ends_with(".wasm") { return .Some("application/wasm") }
+    if name.ends_with(".wgsl") { return .Some("text/plain; charset=utf-8") }
+    if name.ends_with(".jpg") { return .Some("image/jpeg") }
+    .None
+}
+
+pub fn etag_of(bytes: [u8]) -> str {
+    let digest = std.hash.blake3(bytes)
+    let tag = "\""
+    for i in 0..8 {
+        tag.push_byte(std.enc.hex_digit_lower((digest[i] >> 4).to_u64()))
+        tag.push_byte(std.enc.hex_digit_lower((digest[i] & 15).to_u64()))
+    }
+    tag.push("\"")
+    tag
+}
+
+/// Every servable file directly inside `dir`, by name.
+pub fn load_assets(dir: str) -> Map<str, server.Asset> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let assets = Map.new()
+    let entries = std.sys.Fs.list(dir)?
+    for i in 0..entries.len() {
+        let name = entries[i].name.clone()
+        let .Some(kind) = content_type(name) else { continue }
+        let raw = std.sys.Fs.read(std.path.join(dir, name))?
+        // Empty for what is compressed already.
+        let gzip: Vec<u8> = if kind.starts_with("image/") { [] } else { std.compress.gzip.compress_level(raw, GZIP_LEVEL) }
+        let hashed = HASHED_PREFIXES.any({ prefix => name.starts_with(prefix) })
+        let cache: str = if hashed { "private, max-age=31536000, immutable" } else { "no-cache" }
+        assets.insert(name, server.Asset { content_type: kind, etag: etag_of(raw), raw, gzip, cache })
+    }
+    assets
+}
+
+pub fn Asset.respond(a: server.Asset, req: http.Request) -> http.Response {
+    let response = if req.header("if-none-match") == .Some(a.etag.clone()) {
+        http.Response.empty(304)
+    } else if !a.gzip.is_empty() && (req.header("accept-encoding") ?? "").contains("gzip") {
+        http.Response.bytes(200, a.gzip.clone())
+            .with_content_type(a.content_type)
+            .with_header("content-encoding", "gzip")
+    } else {
+        http.Response.bytes(200, a.raw.clone()).with_content_type(a.content_type)
+    }
+    response
+        .with_header("etag", a.etag)
+        .with_header("cache-control", a.cache)
+        .with_header("vary", "accept-encoding")
+}

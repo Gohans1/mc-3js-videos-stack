@@ -1,0 +1,162 @@
+/// Films: what was rendered, what notes wait, and how to open each in studio lite. Film notes are
+/// only counted here; `createNotes` in live-studio stays their one writer. Whether a studio runs
+/// is live state, not catalog data.
+namespace catalog
+
+pub struct Films {}
+
+impl catalog.Source for catalog.Films {
+    fn name() -> str { "films" }
+
+    fn inputs() -> Vec<catalog.Input> {
+        [
+            catalog.list("{repo}/films/*"),
+            catalog.read("{repo}/films/*/package.json"),
+            catalog.read("{repo}/films/*/notes/notes.jsonl"),
+            catalog.list("{repo}/films/*/renders/*.mp4,png,jpg"),
+        ]
+    }
+
+    fn records(files: catalog.Files, mut out: catalog.Out) {
+        let base = "${files.roots.repo}/films"
+        let films: Vec<str> = []
+        let videos: Map<str, Vec<str>> = Map.new()
+        let posters: Map<str, str> = Map.new()
+        for i in 0..files.paths.len() {
+            let path: view str = files.paths[i]
+            let parts = catalog.below(path, base)
+            if parts.len() == 1 {
+                if !parts[0].contains(".") { films.push(parts[0].clone()) }
+                continue
+            }
+            if parts.len() < 2 { continue }
+            let film = parts[0].clone()
+            let name = catalog.file_name(path)
+            if path.ends_with(".mp4") {
+                let list = videos.remove(film.clone()) ?? []
+                list.push(path.to_owned())
+                videos.insert(move film, move list)
+            } else if name.starts_with("poster") || name.starts_with("sheet") {
+                if posters.lookup(film.clone()).is_none() || name.starts_with("poster") {
+                    posters.insert(move film, path.to_owned())
+                }
+            }
+        }
+        let configs: Map<str, str> = Map.new()
+        let notes: Map<str, str> = Map.new()
+        for doc in files.docs {
+            let parts = catalog.below(doc.path, base)
+            if parts.is_empty() { continue }
+            if doc.path.ends_with("package.json") {
+                configs.insert(parts[0].clone(), doc.text.clone())
+            } else {
+                notes.insert(parts[0].clone(), doc.text.clone())
+            }
+        }
+        for i in 0..films.len() {
+            let name = films[i].clone()
+            let config = configs.lookup(name.clone()) ?? ""
+            let note_rows = notes.lookup(name.clone()) ?? ""
+            catalog.film_record(
+                name,
+                config,
+                note_rows,
+                videos.lookup(name.clone()) ?? [],
+                posters.lookup(name.clone()) ?? "",
+                base,
+                mut out,
+            )
+        }
+    }
+}
+
+priv fn film_record(name: str, config: str, note_rows: str, videos: Vec<str>, poster: str, base: str, mut out: catalog.Out) {
+    let template = ""
+    let ratio = ""
+    let studio = ""
+    if !config.is_empty() {
+        let doc = catalog.Doc { path: "$base/$name/package.json", text: config.clone() }
+        if out.json(doc) is .Some(package) {
+            if package.get_view("live-studio") is .Some(live) {
+                template = catalog.text(live, "template")
+                ratio = catalog.text(live, "ratio")
+            }
+            if package.get_view("scripts") is .Some(scripts) { studio = catalog.text(scripts, "studio") }
+        }
+    }
+    let final_video = ""
+    let draft = ""
+    let other = ""
+    for i in 0..videos.len() {
+        let file = catalog.file_name(videos[i])
+        if file == "final.mp4" { final_video = videos[i].clone() }
+        if file == "draft_video.mp4" || file == "draft.mp4" && draft.is_empty() { draft = videos[i].clone() }
+        if other.is_empty() { other = videos[i].clone() }
+    }
+    let status = if !final_video.is_empty() { "Final" } else if !videos.is_empty() { "Draft" } else { "No video" }
+    let video = if !final_video.is_empty() { move final_video } else if !draft.is_empty() { move draft } else { move other }
+    let counts = catalog.note_counts(note_rows)
+    let facts: Vec<protocol.Fact> = [catalog.fact("status", status)]
+    if !ratio.is_empty() { facts.push(catalog.fact("ratio", ratio)) }
+    if !studio.is_empty() { facts.push(catalog.fact("studio", studio)) }
+    let tags: Vec<str> = [std.text.lower(status)]
+    if counts.check > 0 {
+        facts.push(catalog.fact("notes to check", "${counts.check}"))
+        tags.push("to check")
+    }
+    if counts.asks > 0 { facts.push(catalog.fact("AI asks", "${counts.asks}")) }
+    if counts.fixing > 0 { facts.push(catalog.fact("notes fixing", "${counts.fixing}")) }
+    if counts.open > 0 {
+        facts.push(catalog.fact("notes to fix", "${counts.open}"))
+        tags.push("to fix")
+    }
+    if counts.done > 0 { facts.push(catalog.fact("notes done", "${counts.done}")) }
+    let top = if template == "real-film" { "Films" } else { "Minecraft legacy/Films" }
+    out.add(protocol.Record {
+        uid: "film:$name"
+        kind: "film"
+        path: "$top/$status"
+        title: catalog.words(name)
+        tags: move tags
+        origin: "home-made"
+        cli: "cd films/$name && bun run studio:lite --detach"
+        file: "$base/$name"
+        films: [name.clone()]
+        facts: move facts
+        preview: protocol.Preview { thumb: poster.clone(), video: move video, loader: "film" }
+    })
+}
+
+priv struct NoteCounts {
+    open: u64 = 0
+    fixing: u64 = 0
+    check: u64 = 0
+    done: u64 = 0
+    asks: u64 = 0
+}
+
+/// Counted as `note-state.mjs` reads a row: `state`, else `done` for old rows.
+priv fn note_counts(rows: str) -> catalog.NoteCounts {
+    let counts = NoteCounts {}
+    for line in rows.split("\n") {
+        if line.trim().is_empty() { continue }
+        let row: Option<std.json.Value> = try { .Some(std.json.Value.parse(line)?) } catch { std.json.Bad { .. } => .None }
+        let .Some(n) = row else { continue }
+        let state = catalog.text(n, "state")
+        if state == "fixing" {
+            counts.fixing += 1
+        } else if state == "check" {
+            counts.check += 1
+            if n.get_view("fixes") is .Some(fixes) && fixes.len() > 0 &&
+                fixes.at_view(fixes.len() - 1) is .Some(last) && catalog.flag(last, "ask")
+            {
+                counts.asks += 1
+            }
+        } else if state == "done" || state != "open" && catalog.flag(n, "done") {
+            counts.done += 1
+        } else {
+            counts.open += 1
+        }
+    }
+    counts
+}

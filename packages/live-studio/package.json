@@ -13,6 +13,13 @@
     "./src/live.mjs": "./src/live.mjs",
     "./src/lite.mjs": "./src/lite.mjs"
   },
+  "blood-studio": {
+    "tools": [
+      { "id": "voice-mobile", "title": "Voice on the phone", "about": "Record and pick voice takes from a phone", "command": "bun run voice:mobile", "port": 4370 },
+      { "id": "perf", "title": "Studio speed notes", "about": "What was measured and what to do next", "file": "perf/NOTES.md" },
+      { "id": "ports", "title": "Ports and Tailscale routes", "about": "What this PC serves on the tailnet", "command": "tailscale serve status" }
+    ]
+  },
   "scripts": {
     "demo": "cd demo && bun ../src/live.mjs",
     "lint": "oxlint .",

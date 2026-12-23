@@ -1,0 +1,145 @@
+/// The films' studios and renders, read from the operating system and `tailscale`. State files under
+/// `renders/live` are mostly left over from dead processes, so only a port that answers as a film
+/// counts as running.
+namespace server
+
+const LOCAL_ADDRESSES: [str; 4] = ["127.0.0.1:", "0.0.0.0:", "[::1]:", "[::]:"]
+
+/// A studio that answered `/api/film.json` as a film of this repo.
+@derive(std.Eq, std.Show)
+pub struct Answer {
+    pub film: str
+    pub lite: bool
+}
+
+/// A render holding the GPU lock or waiting for it.
+@derive(std.Json)
+pub struct Job {
+    pub film: str
+    pub what: str
+    pub rendering: bool
+    pub since_ms: u64
+}
+
+/// The ports of `netstat -ano` a lite could be behind: listening on loopback or every address, and
+/// 1024 or higher. A listener is told by its foreign address: the state column is translated on
+/// non-English Windows.
+pub fn local_ports(netstat: str) -> Vec<u16> {
+    let found: Vec<u16> = []
+    for line in netstat.split("\n") {
+        let cells = words(line.trim())
+        if cells.len() != 5 || cells[0] != "TCP" { continue }
+        if cells[2] != "0.0.0.0:0" && cells[2] != "[::]:0" { continue }
+        let local: view str = cells[1]
+        if !LOCAL_ADDRESSES.any({ address => local.starts_with(address) }) { continue }
+        let .Some(port) = port_of(local) else { continue }
+        if port >= 1024 && !found.contains(port) { found.push(port) }
+    }
+    found
+}
+
+/// The process a render lock or ticket names.
+pub fn owner_pid(text: str) -> Option<u64> {
+    let bytes = std.bytes.of_str(text)
+    try { std.json.Cursor.new(bytes).opt_u64("pid")? } catch {
+        std.json.Bad { .. } => .None,
+    }
+}
+
+/// Local port to the HTTPS URL `tailscale serve` publishes it on, from `serve status --json`.
+pub fn tailnet_urls(serve_status: str) -> Map<u16, str> {
+    let urls: Map<u16, str> = Map.new()
+    let bytes = std.bytes.of_str(serve_status)
+    try {
+        if std.json.Cursor.new(bytes).opt_field("Web")? is .Some(web) {
+            let sites = web
+            loop {
+                let .Some(site) = sites.next_field()? else { break }
+                let .Some(handlers) = site.value.opt_field("Handlers")? else { continue }
+                let .Some(root) = handlers.opt_field("/")? else { continue }
+                let target = root.str_or("Proxy", "")?
+                let .Some(port) = loopback_port(target) else { continue }
+                let name = site.key_str()?
+                let url = if name.ends_with(":443") { "https://${name[0..name.len() - 4]}/" } else { "https://$name/" }
+                urls.insert(port, move url)
+            }
+        }
+    } catch {
+        std.json.Bad { .. } => {},
+    }
+    urls
+}
+
+/// This machine's name from `tailscale status --json`, or empty.
+pub fn tailnet_name(status: str) -> str {
+    let bytes = std.bytes.of_str(status)
+    try {
+        let .Some(own) = std.json.Cursor.new(bytes).opt_field("Self")? else { return "" }
+        let name = std.text.lower(own.str_or("DNSName", "")?)
+        if name.ends_with(".") { name[0..name.len() - 1].clone() } else { name }
+    } catch {
+        std.json.Bad { .. } => "",
+    }
+}
+
+/// What a `/api/film.json` body served on `port` proves. `films_dir` uses forward slashes.
+pub fn answering(body: str, port: u16, films_dir: str) -> Option<server.Answer> {
+    let bytes = std.bytes.of_str(body)
+    try {
+        let meta = std.json.Cursor.new(bytes)
+        if meta.opt_u64("port")? != .Some(port.to_u64()) { return .None }
+        let project = meta.str_or("project", "")?.replace("\\", "/")
+        let prefix = "$films_dir/"
+        if !std.text.lower(project).starts_with(std.text.lower(prefix)) { return .None }
+        let film = project[prefix.len()..].clone()
+        if film.is_empty() || film.contains("/") { return .None }
+        .Some(server.Answer { film, lite: meta.bool_or("lite", false)? })
+    } catch {
+        std.json.Bad { .. } => .None,
+    }
+}
+
+/// The lock holder followed by the queue in the order it asked. A dead owner's file is left over.
+pub fn render_jobs(lock: str, tickets: [str], alive: Set<u64>) -> Vec<server.Job> {
+    let waiting: Vec<server.Job> = []
+    for ticket in tickets {
+        if job(ticket, false, alive) is .Some(queued) { waiting.push(queued.clone()) }
+    }
+    waiting.sort_by({ a, b => a.since_ms.cmp(b.since_ms) })
+    let jobs: Vec<server.Job> = []
+    if job(lock, true, alive) is .Some(holder) { jobs.push(holder.clone()) }
+    for i in 0..waiting.len() { jobs.push(waiting[i].clone()) }
+    jobs
+}
+
+priv fn job(text: str, rendering: bool, alive: Set<u64>) -> Option<server.Job> {
+    let bytes = std.bytes.of_str(text)
+    try {
+        let meta = std.json.Cursor.new(bytes)
+        let .Some(pid) = meta.opt_u64("pid")? else { return .None }
+        if !alive.contains(pid) { return .None }
+        .Some(server.Job {
+            film: meta.str_or("film", "")?
+            what: meta.str_or("what", "")?
+            rendering
+            since_ms: meta.opt_u64("startedAt")? ?? 0
+        })
+    } catch {
+        std.json.Bad { .. } => .None,
+    }
+}
+
+priv fn words(line: str) -> Vec<str> { line.split(" ").filter { w => !w.is_empty() } }
+
+priv fn port_of(address: str) -> Option<u16> {
+    let parts = address.split(":")
+    if parts.len() < 2 { return .None }
+    let port = std.num.parse_u16(parts[parts.len() - 1]) catch { _ => return .None }
+    .Some(port)
+}
+
+priv fn loopback_port(target: str) -> Option<u16> {
+    let rest = if target.ends_with("/") { target[0..target.len() - 1].clone() } else { target.clone() }
+    if !rest.starts_with("http://127.0.0.1:") && !rest.starts_with("http://localhost:") { return .None }
+    port_of(rest)
+}

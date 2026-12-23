@@ -2824,6 +2824,14 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         tier: "common",
       },
       {
+        key: "--hold",
+        flag: "--hold",
+        label: "Longer Pause After Word (word=s)",
+        type: "string",
+        placeholder: "crime=0.15",
+        tier: "advanced",
+      },
+      {
         key: "--lead",
         flag: "--lead",
         label: "Leading Silence Kept (s)",
@@ -9470,6 +9478,15 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         options: ["real-film", "film"],
         tier: "common",
         hint: "real-film: photoreal GLB/HDRI starter, no vault (default). film: Minecraft blocks, mobs and vault (legacy).",
+      },
+      {
+        key: "--world",
+        flag: "--world",
+        label: "Finished Place",
+        type: "enum",
+        options: ["grand-buffet", "office-tower", "savanna-highway"],
+        tier: "common",
+        hint: "Open a real-film inside a finished place of packages/film-worlds, with its light, look and files.",
       },
     ],
     meta: {

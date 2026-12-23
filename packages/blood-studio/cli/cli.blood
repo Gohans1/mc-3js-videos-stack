@@ -1,0 +1,335 @@
+/// The dashboard's command line: the same catalog the server reads, with no server needed.
+namespace cli
+
+/// Which items `list` and `search` keep, and which page of them.
+@derive(cli.Command)
+priv struct Filters {
+    @cli.Command(default: "", help: "only this kind, e.g. prop, sfx, film, avatar") kind: str,
+    @cli.Command(help: "only favourites") fav: bool,
+    @cli.Command(default: "default", help: "the favourites list --fav reads") favorites: str,
+    @cli.Command(help: "only items with a note") noted: bool,
+    @cli.Command(default: "", help: "only this role") role: str,
+    @cli.Command(default: "0", help: "skip this many matches") offset: u64,
+    @cli.Command(default: "30", help: "print at most this many") limit: u64,
+}
+
+@derive(cli.Command)
+priv enum Verb {
+    @cli.Command(help: "print the items under a sidebar node")
+    List {
+        @cli.Command(positional: true, default: "", help: "a node from `tree`, e.g. Sound/SFX") path: str,
+        filters: cli.Filters,
+    },
+    @cli.Command(help: "print the items matching every word")
+    Search {
+        @cli.Command(positional: true, help: "words in the uid, title, tags, about, path or note") words: Vec<str>,
+        @cli.Command(default: "", help: "only under this sidebar node") path: str,
+        filters: cli.Filters,
+    },
+    @cli.Command(help: "print one item in full")
+    Get {
+        @cli.Command(positional: true, help: "the uid `list` and `search` print") uid: str,
+    },
+    @cli.Command(help: "print the text to paste into a chat about one item")
+    Copy {
+        @cli.Command(positional: true, help: "item uid") uid: str,
+    },
+    @cli.Command(help: "add an item to a favourites list, as `bun run find --fav` reads it")
+    Fav {
+        @cli.Command(positional: true, help: "item uid") uid: str,
+        @cli.Command(default: "default", help: "favourites list") favorites: str,
+    },
+    @cli.Command(help: "remove an item from a favourites list")
+    Unfav {
+        @cli.Command(positional: true, help: "item uid") uid: str,
+        @cli.Command(default: "default", help: "favourites list") favorites: str,
+    },
+    @cli.Command(help: "attach a note to an item; an empty text removes it")
+    Note {
+        @cli.Command(positional: true, help: "item uid") uid: str,
+        @cli.Command(positional: true, help: "the note") text: str,
+        @cli.Command(help: "replace the item's tags, separated by commas") tags: Option<str>,
+        @cli.Command(default: "ai", help: "who wrote it") by: str,
+    },
+    @cli.Command(help: "set what an item is for, e.g. hero, reference; an empty role removes it")
+    Role {
+        @cli.Command(positional: true, help: "item uid") uid: str,
+        @cli.Command(positional: true, help: "the role") role: str,
+        @cli.Command(default: "ai", help: "who set it") by: str,
+    },
+    @cli.Command(help: "print the sidebar with its counts")
+    Tree {
+        @cli.Command(positional: true, default: "", help: "start at this node") path: str,
+        @cli.Command(default: "2", help: "levels to print") depth: u64,
+    },
+    @cli.Command(help: "print sources that failed and items missing what a card or copy needs")
+    Problems {},
+    @cli.Command(help: "read changed sources again")
+    Refresh {
+        @cli.Command(help: "ignore the cache and read every source") rebuild: bool,
+    },
+}
+
+@derive(cli.Command)
+@cli.Command(
+    name: "blood-studio",
+    about: "Every asset, person, motion, sound, look, film and tool of this repo, by one uid each.",
+    after_help: "Start with `blood-studio tree`, then `list <node>` or `search <words>`, then `copy <uid>`.\nBLOOD_STUDIO_ROOT names the repo when run outside it; BLOOD_STUDIO_CACHE moves the cache.",
+)
+priv struct Args {
+    @cli.Command(help: "print JSON") json: bool,
+    @cli.Command(help: "answer from the cache without checking the files: fastest, may be stale; a new build of this program has no cache yet and reads everything first") cached: bool,
+    verb: cli.Verb,
+}
+
+priv struct Stop {
+    message: str
+}
+
+priv fn write(text: str) needs { std.sys.Stdio } fails { Stop } {
+    try { std.sys.Stdio.write_out(std.bytes.of_str(text))? } catch {
+        std.sys.IoError { kind, .. } => fail Stop { message: "cannot write output: $kind" },
+    }
+}
+
+/// Text that stays on one output line.
+priv fn flat(text: str) -> str { text.replace("\r", "").replace("\n", " ") }
+
+priv fn row_line(row: protocol.Row) -> str {
+    let mark = if row.favorite { "*" } else { "-" }
+    let line = "$mark ${row.uid}  [${row.kind}]  ${flat(row.title)}  (${row.path})"
+    if !row.license.is_empty() { line.push("  license: ${flat(row.license)}") }
+    if !row.role.is_empty() { line.push("  role: ${row.role}") }
+    if !row.note.is_empty() { line.push("  note: ${flat(row.note)}") }
+    line
+}
+
+priv fn print_page(found: catalog.Catalog, query: protocol.Query, again: str, json: bool)
+    needs { std.sys.Stdio } fails { Stop }
+{
+    let page = found.query(query)
+    if json {
+        write("${std.json.encode(page)}\n")?
+        return
+    }
+    let out = ""
+    for i in 0..page.items.len() { out.push("${row_line(page.items[i])}\n") }
+    let next = query.offset + page.items.len()
+    out.push("${page.items.len()} of ${page.total} matches")
+    if next < page.total { out.push("; next: $again --offset $next") }
+    if page.total == 0 { out.push("; try fewer words, or `blood-studio tree` for the node names") }
+    out.push("\n")
+    write(out)?
+}
+
+priv fn query_of(filters: cli.Filters, path: str, words: str) -> protocol.Query {
+    protocol.Query {
+        path: path.clone()
+        kind: filters.kind.clone()
+        q: words.clone()
+        fav: filters.fav
+        list: filters.favorites.clone()
+        noted: filters.noted
+        role: filters.role.clone()
+        offset: filters.offset
+        limit: filters.limit
+    }
+}
+
+priv fn detail_of(found: catalog.Catalog, uid: str) -> protocol.Detail fails { Stop } {
+    let .Some(detail) = found.get(uid) else {
+        fail Stop { message: "no item \"$uid\"; find one with: blood-studio search <words>" }
+    }
+    detail
+}
+
+priv fn field(mut out: str, name: str, value: str) {
+    if !value.is_empty() { out.push("$name: ${flat(value)}\n") }
+}
+
+priv fn print_detail(detail: protocol.Detail, json: bool) needs { std.sys.Stdio } fails { Stop } {
+    if json {
+        write("${std.json.encode(detail)}\n")?
+        return
+    }
+    let r: view protocol.Record = detail.record
+    let out = ""
+    field(mut out, "uid", r.uid)
+    field(mut out, "title", r.title)
+    field(mut out, "kind", r.kind)
+    field(mut out, "path", r.path)
+    field(mut out, "about", r.about)
+    field(mut out, "tags", std.text.join(r.tags, ", "))
+    field(mut out, "origin", r.origin)
+    field(mut out, "author", r.author)
+    field(mut out, "url", r.url)
+    field(mut out, "license", r.license)
+    field(mut out, "redistribute", r.redistribute)
+    field(mut out, "cli", r.cli)
+    field(mut out, "import", r.import_path)
+    field(mut out, "file", r.file)
+    field(mut out, "used in films", std.text.join(r.films, ", "))
+    for i in 0..r.facts.len() { field(mut out, r.facts[i].key, r.facts[i].value) }
+    field(mut out, "favourite in", std.text.join(detail.mine.lists, ", "))
+    field(mut out, "role", detail.mine.role)
+    field(mut out, "note", detail.mine.note)
+    field(mut out, "note tags", std.text.join(detail.mine.tags, ", "))
+    write(out)?
+}
+
+priv fn print_mark(mut found: catalog.Catalog, change: protocol.MarkChange, done: str, json: bool)
+    needs { std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Stdio } fails { Stop }
+{
+    let detail = try { found.mark(change)? } catch {
+        catalog.Failed { message } => fail Stop { message },
+    }
+    if json {
+        write("${std.json.encode(detail)}\n")?
+    } else {
+        write("$done ${detail.record.uid}\n")?
+    }
+}
+
+priv fn node_lines(mut out: str, nodes: Vec<protocol.Node>, depth: u64, indent: u64) {
+    if depth == 0 { return }
+    for i in 0..nodes.len() {
+        for _ in 0..indent { out.push("  ") }
+        out.push("${nodes[i].title}  ${nodes[i].count}  (${nodes[i].path})\n")
+        node_lines(mut out, nodes[i].children, depth - 1, indent + 1)
+    }
+}
+
+/// The node at `path`, searched depth first.
+priv fn node_at(nodes: Vec<protocol.Node>, path: str) -> Option<view protocol.Node> from { nodes } {
+    for i in 0..nodes.len() {
+        if nodes[i].path == path { return .Some(nodes[i]) }
+        if path.starts_with("${nodes[i].path}/") { return node_at(nodes[i].children, path) }
+    }
+    .None
+}
+
+priv fn print_tree(found: catalog.Catalog, path: str, depth: u64, json: bool)
+    needs { std.sys.Stdio } fails { Stop }
+{
+    let tree = found.tree()
+    let shown: Vec<protocol.Node> = []
+    if path.is_empty() {
+        shown = std.mem.take(mut tree)
+    } else {
+        let .Some(node) = node_at(tree, path) else {
+            fail Stop { message: "no node \"$path\"; `blood-studio tree` lists them" }
+        }
+        shown.push(node.to_owned())
+    }
+    if json {
+        write("${std.json.encode(shown)}\n")?
+        return
+    }
+    let out = ""
+    node_lines(mut out, shown, depth, 0)
+    write(out)?
+}
+
+priv fn print_problems(found: catalog.Catalog, json: bool) needs { std.sys.Stdio } fails { Stop } {
+    let problems = found.problems()
+    if json {
+        write("${std.json.encode(problems)}\n")?
+        return
+    }
+    let out = ""
+    for i in 0..problems.len() {
+        let p: view protocol.Problem = problems[i]
+        out.push("${p.severity}  ${p.source}: ${flat(p.message)}")
+        if !p.path.is_empty() { out.push("  (${p.path})") }
+        out.push("\n")
+    }
+    out.push("${problems.len()} problems\n")
+    write(out)?
+}
+
+priv fn open(mode: catalog.Mode) -> catalog.Catalog
+    needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock, std.sys.Stdio } fails { Stop }
+{
+    try {
+        let config = catalog.Config.discover()?
+        catalog.open_with(move config, mode)?
+    } catch {
+        catalog.Failed { message } => fail Stop { message },
+    }
+}
+
+priv fn run(args: cli.Args) needs { std.sys.Host } fails { Stop } {
+    let mode: catalog.Mode = if args.cached { .Cached } else { .Fresh }
+    if args.verb is .Refresh { rebuild } {
+        let found = open(if rebuild { .Rebuild } else { .Fresh })?
+        if args.json {
+            let reread = std.json.encode(found.reread)
+            write("{\"version\":${found.version()},\"items\":${found.len()},\"reread\":$reread}\n")?
+        } else {
+            let reread = if found.reread.is_empty() { "nothing" } else { std.text.join(found.reread, ", ") }
+            write("${found.len()} items from ${found.sources().len()} sources\nread again: $reread\n")?
+        }
+        return
+    }
+    let found = open(mode)?
+    match args.verb {
+        .List { path, filters } => {
+            let again = if path.is_empty() { "blood-studio list" } else { "blood-studio list \"$path\"" }
+            print_page(found, query_of(filters, path, ""), again, args.json)?
+        }
+        .Search { words, path, filters } => {
+            let joined = std.text.join(words, " ")
+            print_page(found, query_of(filters, path, joined), "blood-studio search $joined", args.json)?
+        }
+        .Get { uid } => print_detail(detail_of(found, uid)?, args.json)?,
+        .Copy { uid } => {
+            let text = catalog.copy_text(detail_of(found, uid)?)
+            if args.json {
+                write("${std.json.encode(text)}\n")?
+            } else {
+                write("$text\n")?
+            }
+        }
+        .Fav { uid, favorites } => {
+            let change = protocol.MarkChange { uid: uid.clone(), favorite: .Some(true), list: favorites.clone() }
+            print_mark(mut found, change, "added to $favorites:", args.json)?
+        }
+        .Unfav { uid, favorites } => {
+            let change = protocol.MarkChange { uid: uid.clone(), favorite: .Some(false), list: favorites.clone() }
+            print_mark(mut found, change, "removed from $favorites:", args.json)?
+        }
+        .Note { uid, text, tags, by } => {
+            let change = protocol.MarkChange { uid: uid.clone(), note: .Some(text.clone()), by: by.clone() }
+            if tags is .Some(list) {
+                let kept: Vec<str> = []
+                for tag in list.split(",") {
+                    if !tag.trim().is_empty() { kept.push(tag.trim().clone()) }
+                }
+                change.tags = .Some(move kept)
+            }
+            print_mark(mut found, change, "noted:", args.json)?
+        }
+        .Role { uid, role, by } => {
+            let change = protocol.MarkChange { uid: uid.clone(), role: .Some(role.clone()), by: by.clone() }
+            print_mark(mut found, change, "role set:", args.json)?
+        }
+        .Tree { path, depth } => print_tree(found, path, depth, args.json)?,
+        .Problems {} => print_problems(found, args.json)?,
+        .Refresh { .. } => {}
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Host } {
+    let args: cli.Args = try { cli.try_parse_env_as<cli.Args>("blood-studio", "")? } catch {
+        usage => return cli.report(usage)
+    }
+    try {
+        run(args)?
+        0
+    } catch {
+        Stop { message } => {
+            std.sys.Stdio.eprintln("blood-studio: $message")
+            1
+        },
+    }
+}

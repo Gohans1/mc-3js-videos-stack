@@ -125,10 +125,10 @@ test("new_film validates --ratio before copying, sets live-studio.ratio, and see
     expect(existsSync(join(root, "films/bad-ratio"))).toBe(false);
 
     const fakeBin = makeFakeTailscaleBin(root, JSON.stringify({ Self: { DNSName: "Gohans-Box.tailabc.ts.net." } }));
-    const r1 = runNew(["short-vid", "47925", "--ratio", "9:16"], { PATH: `${fakeBin}${delimiter}${process.env.PATH ?? ""}` });
+    const r1 = runNew(["short-vid", "47925", "--ratio", "9:16", "--template", "film"], { PATH: `${fakeBin}${delimiter}${process.env.PATH ?? ""}` });
     expect(r1.status, r1.stderr).toBe(0);
     const pkg = json(join(root, "films/short-vid/package.json"));
-    expect(pkg["live-studio"]).toMatchObject({ ratio: "9:16", camTimeline: "src/timeline/cam.json", template: "real-film" });
+    expect(pkg["live-studio"]).toMatchObject({ ratio: "9:16", camTimeline: "src/timeline/cam.json", liveLanes: true });
     expect(readFileSync(join(root, "films/short-vid/.live_hosts"), "utf8").trim()).toBe("gohans-box.tailabc.ts.net");
 
     writeFileSync(join(root, "films/short-vid/.live_hosts"), "custom.tail.ts.net\n");
@@ -164,6 +164,17 @@ test("new_film --template real-film copies that template and skips the Minecraft
     const pkg = json(join(root, "films/real-vid/package.json"));
     expect(pkg.name).toBe("real-vid");
     expect(pkg["live-studio"]).toMatchObject({ template: "real-film" });
+
+    put(root, "packages/film-worlds/starters/plaza/src/edit.json", JSON.stringify({ place: "plaza" }));
+    put(root, "scripts/real-asset.ts", 'await Bun.write("installed.json", JSON.stringify(process.argv.slice(2)));');
+    const elsewhere = runNew(["lost-vid", "--world", "nowhere"]);
+    expect(elsewhere.status).toBe(2);
+    expect(elsewhere.stderr).toContain("plaza");
+    expect(existsSync(join(root, "films/lost-vid"))).toBe(false);
+    const inside = runNew(["plaza-vid", "47931", "--world", "plaza"]);
+    expect(inside.status, inside.stderr).toBe(0);
+    expect(json(join(root, "films/plaza-vid/src/edit.json"))).toEqual({ place: "plaza" });
+    expect(json(join(root, "installed.json"))).toEqual(["pack", "install", "plaza", "--film", join(root, "films/plaza-vid")]);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

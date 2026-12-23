@@ -135,7 +135,7 @@ bun run voice:gen --yes                      # every take with no audio yet, int
 bun run voice:gen intro_2 --yes              # that take again, replacing its audio
 bun run voice:gen --try intro_2 --takes 3 --yes   # three new tries in voice/try/intro_2_<n>.mp3, the take kept
 bun run voice:align                          # word timings (Cohere Transcribe 2 Nano, local, free) for takes without them; voice:gen runs it itself
-bun run voice:tighten voice/raw/vo.mp3 voice/takes/vo.wav   # cut interior pauses to 0.05 s (--lead 0.08, --tail 0.25 trim edges; speed/pitch untouched); writes take + words.json
+bun run voice:tighten voice/raw/vo.mp3 voice/takes/vo.wav   # cut interior pauses to 0.05 s (--hold crime=0.15 keeps a longer beat after a word, --hold list#2=0.1 only after its 2nd time; --lead 0.08, --tail 0.25 trim edges; speed/pitch untouched); writes take + words.json
 bun run voice:lips                           # lip sync for takes a character says on screen ("by": "steve"); voice:gen runs it itself
 bun run voice:assemble [--gap 0.05]       # full_voice.wav, voice.lines, Phrase Bricks in audio.json (auto-enables audio.voice: true)
 bun run voice:cues                           # the heard second of every line, word and gap, and the pace

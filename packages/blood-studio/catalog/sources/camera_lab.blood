@@ -1,0 +1,146 @@
+/// Camera Lab's generated JSON: camera presets, dances and the prop gallery with thumbnails.
+namespace catalog
+
+const LAB: str = "{repo}/packages/camera-lab/public"
+
+/// Picture files by stem.
+pub fn by_stem(paths: Vec<str>, folder: str) -> Map<str, str> {
+    let out: Map<str, str> = Map.new()
+    for i in 0..paths.len() {
+        if paths[i].contains(folder) { out.insert(catalog.stem(paths[i]).to_owned(), paths[i].clone()) }
+    }
+    out
+}
+
+pub struct Cameras {}
+
+impl catalog.Source for catalog.Cameras {
+    fn name() -> str { "camera-presets" }
+
+    fn inputs() -> Vec<catalog.Input> {
+        [catalog.read("$LAB/presets.json"), catalog.list("$LAB/thumbs/camera/*")]
+    }
+
+    fn records(files: catalog.Files, mut out: catalog.Out) {
+        let thumbs = catalog.by_stem(files.paths, "/thumbs/camera/")
+        for doc in files.docs {
+            let .Some(root) = out.json(doc) else { continue }
+            let .Some(presets) = root.get_view("presets") else {
+                out.error("no presets array", doc.path)
+                continue
+            }
+            for i in 0..presets.len() {
+                let .Some(p) = presets.at_view(i) else { continue }
+                let id = catalog.text(p, "id")
+                out.add(protocol.Record {
+                    uid: "camera:$id"
+                    kind: "camera"
+                    path: "Camera/Presets/${catalog.words(catalog.text(p, "category"))}"
+                    title: catalog.text(p, "label")
+                    about: catalog.text(p, "directorPrompt")
+                    origin: "home-made"
+                    cli: "Camera Lab preset #$id (bun run camera-lab)"
+                    file: doc.path.clone()
+                    facts: [catalog.fact("badge", catalog.text(p, "badge"))]
+                    preview: protocol.Preview { thumb: thumbs.lookup(id.clone()) ?? "", loader: "camera" }
+                })
+            }
+        }
+    }
+}
+
+pub struct Dances {}
+
+impl catalog.Source for catalog.Dances {
+    fn name() -> str { "dances" }
+
+    fn inputs() -> Vec<catalog.Input> {
+        [catalog.read("$LAB/dances.json"), catalog.list("$LAB/thumbs/dances/*"), catalog.list("$LAB/dances/*.bin")]
+    }
+
+    fn records(files: catalog.Files, mut out: catalog.Out) {
+        let thumbs = catalog.by_stem(files.paths, "/thumbs/dances/")
+        let takes = catalog.by_stem(files.paths, "/public/dances/")
+        for doc in files.docs {
+            let .Some(root) = out.json(doc) else { continue }
+            let .Some(dances) = root.get_view("dances") else {
+                out.error("no dances array", doc.path)
+                continue
+            }
+            for i in 0..dances.len() {
+                let .Some(d) = dances.at_view(i) else { continue }
+                let id = catalog.text(d, "id")
+                let license = ""
+                let author = ""
+                let url = ""
+                if d.get_view("credit") is .Some(credit) {
+                    license = catalog.text(credit, "license")
+                    author = catalog.text(credit, "author")
+                    url = catalog.text(credit, "url")
+                }
+                out.add(protocol.Record {
+                    uid: "dance:$id"
+                    kind: "dance"
+                    path: "Motion/Dances"
+                    title: catalog.text(d, "title")
+                    about: catalog.text(d, "signatureMoves")
+                    tags: catalog.strings(d, "tags")
+                    aliases: catalog.strings(d, "aliases")
+                    origin: "downloaded"
+                    author: move author
+                    url: move url
+                    license: move license
+                    import_path: "real-actor/fortnite-dance"
+                    facts: [
+                        catalog.fact("seconds", "${catalog.number(d, "durationSec") ?? 0.0}"),
+                        catalog.fact("mood", catalog.text(d, "mood")),
+                        catalog.fact("tier", catalog.text(d, "tier")),
+                    ]
+                    preview: protocol.Preview {
+                        thumb: thumbs.lookup(id.clone()) ?? ""
+                        model: takes.lookup(id.clone()) ?? ""
+                        loader: "dance"
+                    }
+                })
+            }
+        }
+    }
+}
+
+/// The lab's prop gallery. Its ids are the `find` ids of the same film-props, so these records
+/// add thumbnails to the ones the props export names.
+pub struct LabAssets {}
+
+impl catalog.Source for catalog.LabAssets {
+    fn name() -> str { "lab-assets" }
+
+    fn inputs() -> Vec<catalog.Input> {
+        [catalog.read("$LAB/assets.json"), catalog.list("$LAB/thumbs/assets/*")]
+    }
+
+    fn records(files: catalog.Files, mut out: catalog.Out) {
+        let thumbs = catalog.by_stem(files.paths, "/thumbs/assets/")
+        for doc in files.docs {
+            let .Some(root) = out.json(doc) else { continue }
+            let assets = root.get_view("assets")
+            if assets.is_none() { assets = root.get_view("items") }
+            let .Some(items) = assets else {
+                out.error("no assets array", doc.path)
+                continue
+            }
+            for i in 0..items.len() {
+                let .Some(a) = items.at_view(i) else { continue }
+                let id = catalog.text(a, "id")
+                out.add(protocol.Record {
+                    uid: "film-props:$id"
+                    kind: "prop"
+                    path: "Assets/Props/Film props/${catalog.words(catalog.text(a, "category"))}"
+                    title: catalog.text(a, "label")
+                    tags: catalog.strings(a, "tags")
+                    origin: "home-made"
+                    preview: protocol.Preview { thumb: thumbs.lookup(id.clone()) ?? "", loader: "film-prop" }
+                })
+            }
+        }
+    }
+}

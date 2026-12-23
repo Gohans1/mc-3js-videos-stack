@@ -1,0 +1,2786 @@
+{
+  "name": "grand-buffet",
+  "description": "The files of film-worlds/grand-buffet, byte for byte as the film used them, under assets/public/worlds/grand-buffet/ (CC0, CC BY 4.0, MIT, film-made). The travertine is a Fab scan each machine fetches for itself. Motion clips are fetched from Mixamo by each machine.",
+  "installUnder": "worlds/grand-buffet",
+  "assets": [
+    {
+      "id": "fab:3960dde2-40d3-467d-b972-409d044d10a5",
+      "res": "2k",
+      "dir": "worlds/grand-buffet/textures",
+      "rename": "travertine"
+    }
+  ],
+  "local": [
+    {
+      "relPath": "cast/Business_Male_06.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Business_Male_06.glb",
+      "sourceMeta": {
+        "title": "Business_Male_06: business male",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Business_Male_06",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt; textures shrunk to at most 1024 px"
+      }
+    },
+    {
+      "relPath": "cast/Chef_Female_01.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Chef_Female_01.glb",
+      "sourceMeta": {
+        "title": "Chef_Female_01: chef female",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Chef_Female_01",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt; textures shrunk to at most 1024 px"
+      }
+    },
+    {
+      "relPath": "cast/Female_Adult_01.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Female_Adult_01.glb",
+      "sourceMeta": {
+        "title": "Female_Adult_01: female adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Female_Adult_01",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt; textures shrunk to at most 1024 px"
+      }
+    },
+    {
+      "relPath": "cast/Female_Adult_11.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Female_Adult_11.glb",
+      "sourceMeta": {
+        "title": "Female_Adult_11: female adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Female_Adult_11",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt; textures shrunk to at most 1024 px"
+      }
+    },
+    {
+      "relPath": "cast/Female_Adult_15.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Female_Adult_15.glb",
+      "sourceMeta": {
+        "title": "Female_Adult_15: female adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Female_Adult_15",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt; textures shrunk to at most 1024 px"
+      }
+    },
+    {
+      "relPath": "cast/Male_Adult_05.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Male_Adult_05.glb",
+      "sourceMeta": {
+        "title": "Male_Adult_05: male adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_05",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt; textures shrunk to at most 1024 px"
+      }
+    },
+    {
+      "relPath": "cast/Male_Adult_08.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Male_Adult_08.glb",
+      "sourceMeta": {
+        "title": "Male_Adult_08: male adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_08",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt; textures shrunk to at most 1024 px"
+      }
+    },
+    {
+      "relPath": "cast/Male_Adult_10.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Male_Adult_10.glb",
+      "sourceMeta": {
+        "title": "Male_Adult_10: male adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_10",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt; textures shrunk to at most 1024 px"
+      }
+    },
+    {
+      "relPath": "cast/Male_Adult_11.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Male_Adult_11.glb",
+      "sourceMeta": {
+        "title": "Male_Adult_11: male adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_11",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt; textures shrunk to at most 1024 px"
+      }
+    },
+    {
+      "relPath": "cast/Male_Adult_12.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Male_Adult_12.glb",
+      "sourceMeta": {
+        "title": "Male_Adult_12: male adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_12",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt; textures shrunk to at most 1024 px"
+      }
+    },
+    {
+      "relPath": "gpu/cast/Business_Female_02.glb",
+      "sourceDir": "gpu/cast",
+      "sourceKey": "Business_Female_02.glb",
+      "sourceMeta": {
+        "title": "Business_Female_02: business female",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Business_Female_02",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt; textures shrunk to at most 1024 px; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/cast/Business_Female_04.glb",
+      "sourceDir": "gpu/cast",
+      "sourceKey": "Business_Female_04.glb",
+      "sourceMeta": {
+        "title": "Business_Female_04: business female",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Business_Female_04",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt; textures shrunk to at most 1024 px; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/cast/Business_Male_06.glb",
+      "sourceDir": "gpu/cast",
+      "sourceKey": "Business_Male_06.glb",
+      "sourceMeta": {
+        "title": "Business_Male_06: business male",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Business_Male_06",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt; textures shrunk to at most 1024 px; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/cast/Business_Male_07.glb",
+      "sourceDir": "gpu/cast",
+      "sourceKey": "Business_Male_07.glb",
+      "sourceMeta": {
+        "title": "Business_Male_07: business male",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Business_Male_07",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/cast/Female_Adult_01.glb",
+      "sourceDir": "gpu/cast",
+      "sourceKey": "Female_Adult_01.glb",
+      "sourceMeta": {
+        "title": "Female_Adult_01: female adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Female_Adult_01",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt; textures shrunk to at most 1024 px; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/cast/Female_Adult_03.glb",
+      "sourceDir": "gpu/cast",
+      "sourceKey": "Female_Adult_03.glb",
+      "sourceMeta": {
+        "title": "Female_Adult_03: female adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Female_Adult_03",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt; textures shrunk to at most 1024 px; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/cast/Female_Adult_05.glb",
+      "sourceDir": "gpu/cast",
+      "sourceKey": "Female_Adult_05.glb",
+      "sourceMeta": {
+        "title": "Female_Adult_05: female adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Female_Adult_05",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt; textures shrunk to at most 1024 px; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/cast/Female_Adult_07.glb",
+      "sourceDir": "gpu/cast",
+      "sourceKey": "Female_Adult_07.glb",
+      "sourceMeta": {
+        "title": "Female_Adult_07: female adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Female_Adult_07",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt; textures shrunk to at most 1024 px; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/cast/Female_Adult_08.glb",
+      "sourceDir": "gpu/cast",
+      "sourceKey": "Female_Adult_08.glb",
+      "sourceMeta": {
+        "title": "Female_Adult_08: female adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Female_Adult_08",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt; textures shrunk to at most 1024 px; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/cast/Female_Adult_11.glb",
+      "sourceDir": "gpu/cast",
+      "sourceKey": "Female_Adult_11.glb",
+      "sourceMeta": {
+        "title": "Female_Adult_11: female adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Female_Adult_11",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt; textures shrunk to at most 1024 px; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/cast/Female_Adult_12.glb",
+      "sourceDir": "gpu/cast",
+      "sourceKey": "Female_Adult_12.glb",
+      "sourceMeta": {
+        "title": "Female_Adult_12: female adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Female_Adult_12",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt; textures shrunk to at most 1024 px; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/cast/Female_Adult_14.glb",
+      "sourceDir": "gpu/cast",
+      "sourceKey": "Female_Adult_14.glb",
+      "sourceMeta": {
+        "title": "Female_Adult_14: female adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Female_Adult_14",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt; textures shrunk to at most 1024 px; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/cast/Female_Adult_15.glb",
+      "sourceDir": "gpu/cast",
+      "sourceKey": "Female_Adult_15.glb",
+      "sourceMeta": {
+        "title": "Female_Adult_15: female adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Female_Adult_15",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt; textures shrunk to at most 1024 px; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/cast/Female_Adult_17.glb",
+      "sourceDir": "gpu/cast",
+      "sourceKey": "Female_Adult_17.glb",
+      "sourceMeta": {
+        "title": "Female_Adult_17: female adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Female_Adult_17",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt; textures shrunk to at most 1024 px; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/cast/Female_Child_01.glb",
+      "sourceDir": "gpu/cast",
+      "sourceKey": "Female_Child_01.glb",
+      "sourceMeta": {
+        "title": "Female_Child_01: female child",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Children/Female_Child_01",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt; textures shrunk to at most 1024 px; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/cast/Female_Party_02.glb",
+      "sourceDir": "gpu/cast",
+      "sourceKey": "Female_Party_02.glb",
+      "sourceMeta": {
+        "title": "Female_Party_02: woman, about 30, mixed race, curly hair, patterned dress",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Female_Party_02",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/cast/Male_Adult_01.glb",
+      "sourceDir": "gpu/cast",
+      "sourceKey": "Male_Adult_01.glb",
+      "sourceMeta": {
+        "title": "Male_Adult_01: male adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_01",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt; textures shrunk to at most 1024 px; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/cast/Male_Adult_02.glb",
+      "sourceDir": "gpu/cast",
+      "sourceKey": "Male_Adult_02.glb",
+      "sourceMeta": {
+        "title": "Male_Adult_02: male adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_02",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt; textures shrunk to at most 1024 px; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/cast/Male_Adult_03.glb",
+      "sourceDir": "gpu/cast",
+      "sourceKey": "Male_Adult_03.glb",
+      "sourceMeta": {
+        "title": "Male_Adult_03: male adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_03",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt; textures shrunk to at most 1024 px; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/cast/Male_Adult_04.glb",
+      "sourceDir": "gpu/cast",
+      "sourceKey": "Male_Adult_04.glb",
+      "sourceMeta": {
+        "title": "Male_Adult_04: male adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_04",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt; textures shrunk to at most 1024 px; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/cast/Male_Adult_05.glb",
+      "sourceDir": "gpu/cast",
+      "sourceKey": "Male_Adult_05.glb",
+      "sourceMeta": {
+        "title": "Male_Adult_05: male adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_05",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt; textures shrunk to at most 1024 px; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/cast/Male_Adult_06.glb",
+      "sourceDir": "gpu/cast",
+      "sourceKey": "Male_Adult_06.glb",
+      "sourceMeta": {
+        "title": "Male_Adult_06: male adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_06",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt; textures shrunk to at most 1024 px; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/cast/Male_Adult_07.glb",
+      "sourceDir": "gpu/cast",
+      "sourceKey": "Male_Adult_07.glb",
+      "sourceMeta": {
+        "title": "Male_Adult_07: male adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_07",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt; textures shrunk to at most 1024 px; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/cast/Male_Adult_08.glb",
+      "sourceDir": "gpu/cast",
+      "sourceKey": "Male_Adult_08.glb",
+      "sourceMeta": {
+        "title": "Male_Adult_08: male adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_08",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt; textures shrunk to at most 1024 px; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/cast/Male_Adult_10.glb",
+      "sourceDir": "gpu/cast",
+      "sourceKey": "Male_Adult_10.glb",
+      "sourceMeta": {
+        "title": "Male_Adult_10: male adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_10",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt; textures shrunk to at most 1024 px; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/cast/Male_Adult_11.glb",
+      "sourceDir": "gpu/cast",
+      "sourceKey": "Male_Adult_11.glb",
+      "sourceMeta": {
+        "title": "Male_Adult_11: male adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_11",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt; textures shrunk to at most 1024 px; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/cast/Male_Adult_12.glb",
+      "sourceDir": "gpu/cast",
+      "sourceKey": "Male_Adult_12.glb",
+      "sourceMeta": {
+        "title": "Male_Adult_12: male adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_12",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt; textures shrunk to at most 1024 px; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/cast/Male_Adult_13.glb",
+      "sourceDir": "gpu/cast",
+      "sourceKey": "Male_Adult_13.glb",
+      "sourceMeta": {
+        "title": "Male_Adult_13: male adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_13",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt; textures shrunk to at most 1024 px; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/cast/Male_Adult_14.glb",
+      "sourceDir": "gpu/cast",
+      "sourceKey": "Male_Adult_14.glb",
+      "sourceMeta": {
+        "title": "Male_Adult_14: male adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_14",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt; textures shrunk to at most 1024 px; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/cast/Male_Adult_16.glb",
+      "sourceDir": "gpu/cast",
+      "sourceKey": "Male_Adult_16.glb",
+      "sourceMeta": {
+        "title": "Male_Adult_16: male adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_16",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/cast/Male_Child_01.glb",
+      "sourceDir": "gpu/cast",
+      "sourceKey": "Male_Child_01.glb",
+      "sourceMeta": {
+        "title": "Male_Child_01: male child",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Children/Male_Child_01",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt; textures shrunk to at most 1024 px; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/cast/Male_Child_02.glb",
+      "sourceDir": "gpu/cast",
+      "sourceKey": "Male_Child_02.glb",
+      "sourceMeta": {
+        "title": "Male_Child_02: male child",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Children/Male_Child_02",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt; textures shrunk to at most 1024 px; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/cast/Security_Male_01.glb",
+      "sourceDir": "gpu/cast",
+      "sourceKey": "Security_Male_01.glb",
+      "sourceMeta": {
+        "title": "Security_Male_01: security male",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Security_Male_01",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt; textures shrunk to at most 1024 px; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/bananas/bananas_1k.glb",
+      "sourceDir": "gpu/models",
+      "sourceKey": "bananas",
+      "sourceMeta": {
+        "title": "Bananas, 1k",
+        "author": "Alexander Shulha",
+        "url": "https://polyhaven.com/a/bananas",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "0.60 x 0.24 x 0.18 m (width x depth x height)",
+        "changes": "pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/carrot_cake/carrot_cake_1k.glb",
+      "sourceDir": "gpu/models",
+      "sourceKey": "carrot_cake",
+      "sourceMeta": {
+        "title": "Carrot Cake, 1k",
+        "author": "Greg Zaal, James Ray Cock",
+        "url": "https://polyhaven.com/a/carrot_cake",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "0.23 x 0.23 x 0.10 m (width x depth x height)",
+        "changes": "pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/cars/bus-city.glb",
+      "sourceDir": "gpu/models/cars",
+      "sourceKey": "bus-city.glb",
+      "sourceMeta": {
+        "title": "City Bus - rigged | РоАЗ-5236",
+        "author": "Yo.Ri",
+        "url": "https://sketchfab.com/3d-models/city-bus-rigged-5236-36646fcf41da498ca24a02f4b6fb1d95",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/cars/sedan.glb",
+      "sourceDir": "gpu/models/cars",
+      "sourceKey": "sedan.glb",
+      "sourceMeta": {
+        "title": "Generic Sedan Car",
+        "author": "MMC Works",
+        "url": "https://sketchfab.com/3d-models/generic-sedan-car-58c33766470d46e7b2aed542650494e5",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 41978 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/cars/suv.glb",
+      "sourceDir": "gpu/models/cars",
+      "sourceKey": "suv.glb",
+      "sourceMeta": {
+        "title": "MMC Generic Small SUV Car",
+        "author": "MMC Works",
+        "url": "https://sketchfab.com/3d-models/mmc-generic-small-suv-car-5db696c6ed5d4bdc87905c1040fa072a",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 62947 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/cars/taxi.glb",
+      "sourceDir": "gpu/models/cars",
+      "sourceKey": "taxi.glb",
+      "sourceMeta": {
+        "title": "Canyon '75 Taxi - Low poly model",
+        "author": "Daniel Zhabotinsky",
+        "url": "https://sketchfab.com/3d-models/canyon-75-taxi-low-poly-model-9e8f92a215784f3d8aaaaeab1bef54c4",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 12302 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/city/brownstones.glb",
+      "sourceDir": "gpu/models/city",
+      "sourceKey": "brownstones.glb",
+      "sourceMeta": {
+        "title": "Brownstone Building Set - Low poly model",
+        "author": "Daniel Zhabotinsky",
+        "url": "https://sketchfab.com/3d-models/brownstone-building-set-low-poly-model-b15e6344acd844eabc823e1cc8332574",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 63347 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/city/city-props.glb",
+      "sourceDir": "gpu/models/city",
+      "sourceKey": "city-props.glb",
+      "sourceMeta": {
+        "title": "City Props Collection (volume 2)",
+        "author": "TampaJoey",
+        "url": "https://sketchfab.com/3d-models/city-props-collection-volume-2-2f52ea53c58e455f9b69d11f58763c96",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 34153 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/city/downtown.glb",
+      "sourceDir": "gpu/models/city",
+      "sourceKey": "downtown.glb",
+      "sourceMeta": {
+        "title": "Downtown Buildings Set - Low Poly model",
+        "author": "Daniel Zhabotinsky",
+        "url": "https://sketchfab.com/3d-models/downtown-buildings-set-low-poly-model-7378e7fb9c914c39880d9913a6f4e1d6",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 41473 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/city/midcity.glb",
+      "sourceDir": "gpu/models/city",
+      "sourceKey": "midcity.glb",
+      "sourceMeta": {
+        "title": "Midcity Buildings Set - Low Poly model",
+        "author": "Daniel Zhabotinsky",
+        "url": "https://sketchfab.com/3d-models/midcity-buildings-set-low-poly-model-d5cbc471d20c4c9da31c3df656648916",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 4642 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/city/office.glb",
+      "sourceDir": "gpu/models/city",
+      "sourceKey": "office.glb",
+      "sourceMeta": {
+        "title": "[FREE]  Atlanta, Corperate Office Building",
+        "author": "99.Miles",
+        "url": "https://sketchfab.com/3d-models/free-atlanta-corperate-office-building-d96380fb001345cca9a9be121f3e43d5",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 28636 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/city/skyscraper.glb",
+      "sourceDir": "gpu/models/city",
+      "sourceKey": "skyscraper.glb",
+      "sourceMeta": {
+        "title": "[FREE] London Skyscraper",
+        "author": "99.Miles",
+        "url": "https://sketchfab.com/3d-models/free-london-skyscraper-52b73f6ea18a440cb42734840d5edc72",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 85254 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/city/traffic-light.glb",
+      "sourceDir": "gpu/models/city",
+      "sourceKey": "traffic-light.glb",
+      "sourceMeta": {
+        "title": "Street and City Props Dumpster Traffic Light",
+        "author": "Spookyghostboo",
+        "url": "https://sketchfab.com/3d-models/street-and-city-props-dumpster-traffic-light-27a6775c51e44bfda8e1ac8725eb3e9e",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 13929 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/croissant/croissant_1k.glb",
+      "sourceDir": "gpu/models",
+      "sourceKey": "croissant",
+      "sourceMeta": {
+        "title": "Croissant, 1k",
+        "author": "Greg Zaal, Dario Barresi",
+        "url": "https://polyhaven.com/a/croissant",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "0.20 x 0.08 x 0.06 m (width x depth x height)",
+        "changes": "pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/drink/can-coke.glb",
+      "sourceDir": "gpu/models/drink",
+      "sourceKey": "can-coke.glb",
+      "sourceMeta": {
+        "title": "Coca Cola Soda Can",
+        "author": "x2w-soda",
+        "url": "https://sketchfab.com/3d-models/coca-cola-soda-can-762794c155b84267a906c29507322734",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 1960 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/drink/can-dew.glb",
+      "sourceDir": "gpu/models/drink",
+      "sourceKey": "can-dew.glb",
+      "sourceMeta": {
+        "title": "Soda Can",
+        "author": "Shadow Mine",
+        "url": "https://sketchfab.com/3d-models/soda-can-c63a465fc3fc4b5dac6bf385bd954c2c",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 13836 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/drink/can-pepsi.glb",
+      "sourceDir": "gpu/models/drink",
+      "sourceKey": "can-pepsi.glb",
+      "sourceMeta": {
+        "title": "Soda Can",
+        "author": "junhyde",
+        "url": "https://sketchfab.com/3d-models/soda-can-1b63dd4832144e89955ecf2f70e8af4b",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 836 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/drink/espresso.glb",
+      "sourceDir": "gpu/models/drink",
+      "sourceKey": "espresso.glb",
+      "sourceMeta": {
+        "title": "Espresso Machine",
+        "author": "gabriel.pronovost09",
+        "url": "https://sketchfab.com/3d-models/espresso-machine-e358d8cce62e4f52bc70796fbd4654e5",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 6244 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/drink/juice-dispenser.glb",
+      "sourceDir": "gpu/models/drink",
+      "sourceKey": "juice-dispenser.glb",
+      "sourceMeta": {
+        "title": "Juice Dispenser",
+        "author": "dg samples",
+        "url": "https://sketchfab.com/3d-models/juice-dispenser-42f33cfdfc694e46b96a9ff168e4cae9",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 4016 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/drink/soda-coke.glb",
+      "sourceDir": "gpu/models/drink",
+      "sourceKey": "soda-coke.glb",
+      "sourceMeta": {
+        "title": "Soda Fountain Machine",
+        "author": "diegogarcia_05",
+        "url": "https://sketchfab.com/3d-models/soda-fountain-machine-344bb30c8c02401fa0bd21e5be84eca9",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 1344 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/drink/soda-generic.glb",
+      "sourceDir": "gpu/models/drink",
+      "sourceKey": "soda-generic.glb",
+      "sourceMeta": {
+        "title": "Generic Soda Dispenser",
+        "author": "Glowbox 3D",
+        "url": "https://sketchfab.com/3d-models/generic-soda-dispenser-46a201367ac24a4da0772ae8b8e16bfb",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 3058 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/food/baguettes.glb",
+      "sourceDir": "gpu/models/food",
+      "sourceKey": "baguettes.glb",
+      "sourceMeta": {
+        "title": "Baguette Basket",
+        "author": "Armin Rezaei",
+        "url": "https://sketchfab.com/3d-models/baguette-basket-227e1cfecce148318531bc1b157192d7",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 69176 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/food/bread-basket.glb",
+      "sourceDir": "gpu/models/food",
+      "sourceKey": "bread-basket.glb",
+      "sourceMeta": {
+        "title": "Bread in Basket",
+        "author": "Francesco Coldesina",
+        "url": "https://sketchfab.com/3d-models/bread-in-basket-bb7e9cf4496f420c8d825d2e507f124b",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 56090 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/food/broccoli.glb",
+      "sourceDir": "gpu/models/food",
+      "sourceKey": "broccoli.glb",
+      "sourceMeta": {
+        "title": "Broccoli",
+        "author": "Andrei Alexandrescu",
+        "url": "https://sketchfab.com/3d-models/broccoli-d837fc2625234363a34e48a4d5f3e099",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/food/cake-chocolate.glb",
+      "sourceDir": "gpu/models/food",
+      "sourceKey": "cake-chocolate.glb",
+      "sourceMeta": {
+        "title": "Midnight Slice - cake",
+        "author": "Brian Trepanier",
+        "url": "https://sketchfab.com/3d-models/midnight-slice-cake-9f4b0969c5b240cd81240ae0087bbd11",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 180504 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/food/cake-fruit.glb",
+      "sourceDir": "gpu/models/food",
+      "sourceKey": "cake-fruit.glb",
+      "sourceMeta": {
+        "title": "Fruit Cake Slice",
+        "author": "matousekfoto",
+        "url": "https://sketchfab.com/3d-models/fruit-cake-slice-7b9a33386eab4dd986aa0980054ead3c",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 25774 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/food/cake-marble.glb",
+      "sourceDir": "gpu/models/food",
+      "sourceKey": "cake-marble.glb",
+      "sourceMeta": {
+        "title": "Sliced cake",
+        "author": "vorobevdesign",
+        "url": "https://sketchfab.com/3d-models/sliced-cake-02b83b475efa4d67986bc9a8c16356d6",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 15338 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/food/cake-slice.glb",
+      "sourceDir": "gpu/models/food",
+      "sourceKey": "cake-slice.glb",
+      "sourceMeta": {
+        "title": "Slice of cake",
+        "author": "mrcgdi",
+        "url": "https://sketchfab.com/3d-models/slice-of-cake-1adc97c8421c4f6da647c77362796327",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 3505 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/food/cheese-board.glb",
+      "sourceDir": "gpu/models/food",
+      "sourceKey": "cheese-board.glb",
+      "sourceMeta": {
+        "title": "Cheese board",
+        "author": "Emm",
+        "url": "https://sketchfab.com/3d-models/cheese-board-1eec8ed7b73b4b9f869a1eb1c743f1ce",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 19686 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/food/chicken-bbq.glb",
+      "sourceDir": "gpu/models/food",
+      "sourceKey": "chicken-bbq.glb",
+      "sourceMeta": {
+        "title": "Roasted Chicken",
+        "author": "BIGE",
+        "url": "https://sketchfab.com/3d-models/roasted-chicken-6f9088b9805147579d2477d406da86f1",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 8652 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/food/chicken-gold.glb",
+      "sourceDir": "gpu/models/food",
+      "sourceKey": "chicken-gold.glb",
+      "sourceMeta": {
+        "title": "Roast chicken",
+        "author": "daidaiaoko",
+        "url": "https://sketchfab.com/3d-models/roast-chicken-004fb4d72f6c4e55a15b9025a868d1a3",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 7232 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/food/chicken-roast.glb",
+      "sourceDir": "gpu/models/food",
+      "sourceKey": "chicken-roast.glb",
+      "sourceMeta": {
+        "title": "Whole Roasted Chicken",
+        "author": "inciprocal",
+        "url": "https://sketchfab.com/3d-models/whole-roasted-chicken-45f6d12dc97d41a0a8f405171579d5b7",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "specular-glossiness materials converted to metal-roughness (glTF-Transform metalRough); slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 14044 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/food/corn.glb",
+      "sourceDir": "gpu/models/food",
+      "sourceKey": "corn.glb",
+      "sourceMeta": {
+        "title": "Sweet corn",
+        "author": "Keith Ito",
+        "url": "https://sketchfab.com/3d-models/sweet-corn-effa9692c0b64245aba9c163c991b21c",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 13212 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/food/donut-tray.glb",
+      "sourceDir": "gpu/models/food",
+      "sourceKey": "donut-tray.glb",
+      "sourceMeta": {
+        "title": "Donut 3 0",
+        "author": "¡Jacques",
+        "url": "https://sketchfab.com/3d-models/donut-3-0-c15f07f7cc1a4e858159b70c2f4ba1b5",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 49459 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/food/donuts.glb",
+      "sourceDir": "gpu/models/food",
+      "sourceKey": "donuts.glb",
+      "sourceMeta": {
+        "title": "Donuts",
+        "author": "Kenetics",
+        "url": "https://sketchfab.com/3d-models/donuts-ab860c6724a446e4ab8596e629faf60c",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 31664 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/food/fries-pile.glb",
+      "sourceDir": "gpu/models/food",
+      "sourceKey": "fries-pile.glb",
+      "sourceMeta": {
+        "title": "french_fries",
+        "author": "tech.service.allwe",
+        "url": "https://sketchfab.com/3d-models/french-fries-c45d116dc25e4ab8bf2d16a4fa22a3a9",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 8258 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/food/fruit-salad.glb",
+      "sourceDir": "gpu/models/food",
+      "sourceKey": "fruit-salad.glb",
+      "sourceMeta": {
+        "title": "Bowl with fruit salad",
+        "author": "mornaista",
+        "url": "https://sketchfab.com/3d-models/bowl-with-fruit-salad-4d44940b848c4bb4a0ce3a03a82d4066",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 19708 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/food/khao-pad.glb",
+      "sourceDir": "gpu/models/food",
+      "sourceKey": "khao-pad.glb",
+      "sourceMeta": {
+        "title": "ข้าวผัดกุ้ง [Khao Pad Goong]",
+        "author": "songpancharat",
+        "url": "https://sketchfab.com/3d-models/khao-pad-goong-1b31ec73760f4dca895b0d3c168d24b4",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 79935 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/food/lettuce-bowl.glb",
+      "sourceDir": "gpu/models/food",
+      "sourceKey": "lettuce-bowl.glb",
+      "sourceMeta": {
+        "title": "Lettuce bowl salad by Chef Yoshida",
+        "author": "Nantsune Co. Ltd",
+        "url": "https://sketchfab.com/3d-models/lettuce-bowl-salad-by-chef-yoshida-2df67b7644d742d2b0c198bedfd7c3f2",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 22080 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/food/lobster-plate.glb",
+      "sourceDir": "gpu/models/food",
+      "sourceKey": "lobster-plate.glb",
+      "sourceMeta": {
+        "title": "Lobster with fries",
+        "author": "alban",
+        "url": "https://sketchfab.com/3d-models/lobster-with-fries-2602950a813f4e34ad755979af52dd46",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 136055 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/food/lobster.glb",
+      "sourceDir": "gpu/models/food",
+      "sourceKey": "lobster.glb",
+      "sourceMeta": {
+        "title": "Lobster",
+        "author": "Ant Gregory",
+        "url": "https://sketchfab.com/3d-models/lobster-3ab14e5ce84141cda62c3405d8086157",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 4643 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/food/mac-bowl.glb",
+      "sourceDir": "gpu/models/food",
+      "sourceKey": "mac-bowl.glb",
+      "sourceMeta": {
+        "title": "Mac And Cheese Bowl",
+        "author": "???",
+        "url": "https://sketchfab.com/3d-models/mac-and-cheese-bowl-2a34cd55d10a4b57b920fc27319eda51",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 1022 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/food/macarons.glb",
+      "sourceDir": "gpu/models/food",
+      "sourceKey": "macarons.glb",
+      "sourceMeta": {
+        "title": "macarons",
+        "author": "angela135",
+        "url": "https://sketchfab.com/3d-models/macarons-e2267c11d8bc4bd2b5a63cd8baa941fd",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 34982 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/food/mash-plate.glb",
+      "sourceDir": "gpu/models/food",
+      "sourceKey": "mash-plate.glb",
+      "sourceMeta": {
+        "title": "mashed_potatoes_with_cutlets",
+        "author": "ap-school",
+        "url": "https://sketchfab.com/3d-models/mashed-potatoes-with-cutlets-2dd00fd962fa4817a93b17ab39e6e0e0",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 6510 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/food/nigiri-salmon.glb",
+      "sourceDir": "gpu/models/food",
+      "sourceKey": "nigiri-salmon.glb",
+      "sourceMeta": {
+        "title": "Salmon Nigiri Sushi",
+        "author": "ditovirnantio",
+        "url": "https://sketchfab.com/3d-models/salmon-nigiri-sushi-4a09a5fdbc1240f5a56abf874a4415a5",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "specular-glossiness materials converted to metal-roughness (glTF-Transform metalRough); pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/food/noodles.glb",
+      "sourceDir": "gpu/models/food",
+      "sourceKey": "noodles.glb",
+      "sourceMeta": {
+        "title": "Noodles with Soybean Paste (Scaniverse LIDAR)",
+        "author": "JFN",
+        "url": "https://sketchfab.com/3d-models/noodles-with-soybean-paste-scaniverse-lidar-a1fd5cd41faf467fa9ffd42ee297e6f5",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 28237 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/food/nugget.glb",
+      "sourceDir": "gpu/models/food",
+      "sourceKey": "nugget.glb",
+      "sourceMeta": {
+        "title": "Chicken Nugget fried chicken",
+        "author": "usefulspunforsup",
+        "url": "https://sketchfab.com/3d-models/chicken-nugget-fried-chicken-55aaf01b3fa648c4a848029b63fa7948",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 13571 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/food/oysters.glb",
+      "sourceDir": "gpu/models/food",
+      "sourceKey": "oysters.glb",
+      "sourceMeta": {
+        "title": "Oysters",
+        "author": "alban",
+        "url": "https://sketchfab.com/3d-models/oysters-4256cb215da54681bc63b2742be119be",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 36878 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/food/pasta-meatballs.glb",
+      "sourceDir": "gpu/models/food",
+      "sourceKey": "pasta-meatballs.glb",
+      "sourceMeta": {
+        "title": "Pasta with Meatballs and Sausage",
+        "author": "Michael Bastianelli",
+        "url": "https://sketchfab.com/3d-models/pasta-with-meatballs-and-sausage-e8ef88c544114de6acd20cc050f42f73",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 50435 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/food/pie-raspberry.glb",
+      "sourceDir": "gpu/models/food",
+      "sourceKey": "pie-raspberry.glb",
+      "sourceMeta": {
+        "title": "Raspberry grid pie slice",
+        "author": "axonite",
+        "url": "https://sketchfab.com/3d-models/raspberry-grid-pie-slice-573cf5a2f8aa4468b09220e214986e16",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 36702 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/food/pizza-basil.glb",
+      "sourceDir": "gpu/models/food",
+      "sourceKey": "pizza-basil.glb",
+      "sourceMeta": {
+        "title": "Pizza",
+        "author": "Rigsters",
+        "url": "https://sketchfab.com/3d-models/pizza-40d50989fec1460f8838b608d999ccd0",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 40934 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/food/pizza-salami.glb",
+      "sourceDir": "gpu/models/food",
+      "sourceKey": "pizza-salami.glb",
+      "sourceMeta": {
+        "title": "High Quality Salami Pizza",
+        "author": "mrfunnysheep",
+        "url": "https://sketchfab.com/3d-models/high-quality-salami-pizza-a31d3912b215465e8089d7b854af647b",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 52071 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/food/pizza-slice.glb",
+      "sourceDir": "gpu/models/food",
+      "sourceKey": "pizza-slice.glb",
+      "sourceMeta": {
+        "title": "Plain Pizza Slice",
+        "author": "inciprocal",
+        "url": "https://sketchfab.com/3d-models/plain-pizza-slice-486238438ec64c3cb64d607a30d1a9e6",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "specular-glossiness materials converted to metal-roughness (glTF-Transform metalRough); slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 2590 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/food/prime-rib-board.glb",
+      "sourceDir": "gpu/models/food",
+      "sourceKey": "prime-rib-board.glb",
+      "sourceMeta": {
+        "title": "Prime rib on wood board",
+        "author": "alban",
+        "url": "https://sketchfab.com/3d-models/prime-rib-on-wood-board-0d72ef49ea764361a865207e4d0d8252",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/food/prosciutto.glb",
+      "sourceDir": "gpu/models/food",
+      "sourceKey": "prosciutto.glb",
+      "sourceMeta": {
+        "title": "Prosciutto and cheese board",
+        "author": "alban",
+        "url": "https://sketchfab.com/3d-models/prosciutto-and-cheese-board-5350e6ec2afa48ca864cc216fa4af76e",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 18481 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/food/ramen.glb",
+      "sourceDir": "gpu/models/food",
+      "sourceKey": "ramen.glb",
+      "sourceMeta": {
+        "title": "Ramen bowl",
+        "author": "Jungle Jim",
+        "url": "https://sketchfab.com/3d-models/ramen-bowl-374aba41259447e792b13ca99747a281",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 10134 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/food/salad-bowl.glb",
+      "sourceDir": "gpu/models/food",
+      "sourceKey": "salad-bowl.glb",
+      "sourceMeta": {
+        "title": "Bowl Of Salads",
+        "author": "Paul",
+        "url": "https://sketchfab.com/3d-models/bowl-of-salads-1b69326303a247d1b87c49f54ab82653",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 30473 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/food/salad-wood.glb",
+      "sourceDir": "gpu/models/food",
+      "sourceKey": "salad-wood.glb",
+      "sourceMeta": {
+        "title": "Bowl with salad",
+        "author": "Pasha",
+        "url": "https://sketchfab.com/3d-models/bowl-with-salad-60f0284340f14484a8ddee25726c9d65",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 1765 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/food/salmon.glb",
+      "sourceDir": "gpu/models/food",
+      "sourceKey": "salmon.glb",
+      "sourceMeta": {
+        "title": "Salmon sashimi",
+        "author": "usefulspunforsup",
+        "url": "https://sketchfab.com/3d-models/salmon-sashimi-fa208ac0166742a187598e6551c1f262",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 789414 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/food/sashimi-plate.glb",
+      "sourceDir": "gpu/models/food",
+      "sourceKey": "sashimi-plate.glb",
+      "sourceMeta": {
+        "title": "Sashimi plate",
+        "author": "alban",
+        "url": "https://sketchfab.com/3d-models/sashimi-plate-2ca42dd07637431ea6f1b7dda343df82",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/food/sausage-garlic.glb",
+      "sourceDir": "gpu/models/food",
+      "sourceKey": "sausage-garlic.glb",
+      "sourceMeta": {
+        "title": "Sausage Garlic 02 — Photogrammetry 3D Scan",
+        "author": "ScanWOW.com - Free 3D Scans",
+        "url": "https://sketchfab.com/3d-models/sausage-garlic-02-photogrammetry-3d-scan-67c07582c4eb4383bc5bb8fceb288870",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 1984 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/food/sausage.glb",
+      "sourceDir": "gpu/models/food",
+      "sourceKey": "sausage.glb",
+      "sourceMeta": {
+        "title": "Sausage Smokey 02 — Photogrammetry 3D Scan",
+        "author": "ScanWOW.com - Free 3D Scans",
+        "url": "https://sketchfab.com/3d-models/sausage-smokey-02-photogrammetry-3d-scan-6fa4a51f19b94932ae5bcc91a75269e5",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 1752 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/food/shrimp-corn-bowl.glb",
+      "sourceDir": "gpu/models/food",
+      "sourceKey": "shrimp-corn-bowl.glb",
+      "sourceMeta": {
+        "title": "Cooked Garlic Shrimps With Corn - 3D scan",
+        "author": "Alben Tan",
+        "url": "https://sketchfab.com/3d-models/cooked-garlic-shrimps-with-corn-3d-scan-571cce9dd5754e87a71d1295632fbfa6",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "specular-glossiness materials converted to metal-roughness (glTF-Transform metalRough); slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 15866 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/food/steak-sliced.glb",
+      "sourceDir": "gpu/models/food",
+      "sourceKey": "steak-sliced.glb",
+      "sourceMeta": {
+        "title": "Florence Steak - Fiorentina bistecca",
+        "author": "Shahriar Shahrabi",
+        "url": "https://sketchfab.com/3d-models/florence-steak-fiorentina-bistecca-969285ae788c41cd914387cecf088708",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 27454 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/food/strawberry.glb",
+      "sourceDir": "gpu/models/food",
+      "sourceKey": "strawberry.glb",
+      "sourceMeta": {
+        "title": "Single Strawberry",
+        "author": "Andrei Alexandrescu",
+        "url": "https://sketchfab.com/3d-models/single-strawberry-8762d4cd820745afba7eb22b0acb2cfd",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/food/sushi-platter.glb",
+      "sourceDir": "gpu/models/food",
+      "sourceKey": "sushi-platter.glb",
+      "sourceMeta": {
+        "title": "FREE Sushi Platter –  3D Japanese Food Set",
+        "author": "Halabalo067",
+        "url": "https://sketchfab.com/3d-models/free-sushi-platter-3d-japanese-food-set-40112dd476ae4d61b0324731dac6b1cd",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/food/sushi-roe.glb",
+      "sourceDir": "gpu/models/food",
+      "sourceKey": "sushi-roe.glb",
+      "sourceMeta": {
+        "title": "Salmonroe sushi",
+        "author": "Nestaeric",
+        "url": "https://sketchfab.com/3d-models/salmonroe-sushi-8f99b8098c0c4cdfbe9b57cdfcad66e0",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "specular-glossiness materials converted to metal-roughness (glTF-Transform metalRough); slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 306156 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/food/sushi-toro.glb",
+      "sourceDir": "gpu/models/food",
+      "sourceKey": "sushi-toro.glb",
+      "sourceMeta": {
+        "title": "Toro sushi",
+        "author": "Nestaeric",
+        "url": "https://sketchfab.com/3d-models/toro-sushi-14d73356e0484cc1936680b4b2a87cd5",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "specular-glossiness materials converted to metal-roughness (glTF-Transform metalRough); slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 81580 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/food/tomahawk.glb",
+      "sourceDir": "gpu/models/food",
+      "sourceKey": "tomahawk.glb",
+      "sourceMeta": {
+        "title": "Roasted Meat",
+        "author": "YToHiu",
+        "url": "https://sketchfab.com/3d-models/roasted-meat-44c81c84860844fbbebbdcc558548420",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "specular-glossiness materials converted to metal-roughness (glTF-Transform metalRough); slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 1512 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/furniture/chair-classic.glb",
+      "sourceDir": "gpu/models/furniture",
+      "sourceKey": "chair-classic.glb",
+      "sourceMeta": {
+        "title": "Simple Classic Chair for Restaurant",
+        "author": "Francesco Coldesina",
+        "url": "https://sketchfab.com/3d-models/simple-classic-chair-for-restaurant-4a6496362c6043eda742438a08e314c2",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 4826 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/furniture/chair-pack.glb",
+      "sourceDir": "gpu/models/furniture",
+      "sourceKey": "chair-pack.glb",
+      "sourceMeta": {
+        "title": "Table Chair Restaurant Pack Low poly models",
+        "author": "chris_models",
+        "url": "https://sketchfab.com/3d-models/table-chair-restaurant-pack-low-poly-models-8b0a984f0d9f47b48aff07c232960653",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 2684 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/kitchen/cutlery.glb",
+      "sourceDir": "gpu/models/kitchen",
+      "sourceKey": "cutlery.glb",
+      "sourceMeta": {
+        "title": "Simple cutlery set",
+        "author": "Akeelah",
+        "url": "https://sketchfab.com/3d-models/simple-cutlery-set-4b7c5f0ce7bf475bac9b2108bcd4531f",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/kitchen/dish-rack.glb",
+      "sourceDir": "gpu/models/kitchen",
+      "sourceKey": "dish-rack.glb",
+      "sourceMeta": {
+        "title": "Dish rack with plates",
+        "author": "jiesenchin11045",
+        "url": "https://sketchfab.com/3d-models/dish-rack-with-plates-ad7f2815f1ab4b6981d17beff2773364",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/kitchen/fridge-steel.glb",
+      "sourceDir": "gpu/models/kitchen",
+      "sourceKey": "fridge-steel.glb",
+      "sourceMeta": {
+        "title": "52\" Commercial Refrigerator",
+        "author": "allenbranch",
+        "url": "https://sketchfab.com/3d-models/52-commercial-refrigerator-144cf5c6902c45cbb1fd5fde56f068a5",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 432 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/kitchen/fryer.glb",
+      "sourceDir": "gpu/models/kitchen",
+      "sourceKey": "fryer.glb",
+      "sourceMeta": {
+        "title": "Low poly commercial deep fryer",
+        "author": "christian",
+        "url": "https://sketchfab.com/3d-models/low-poly-commercial-deep-fryer-dd0b744d8c554a20a5990b66d3711177",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 2033 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/kitchen/knife.glb",
+      "sourceDir": "gpu/models/kitchen",
+      "sourceKey": "knife.glb",
+      "sourceMeta": {
+        "title": "Clean Chef / Kitchen Knife",
+        "author": "JackofSpades261",
+        "url": "https://sketchfab.com/3d-models/clean-chef-kitchen-knife-8706b77d20cf44169371de9e36fc6cda",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 492 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/kitchen/line.glb",
+      "sourceDir": "gpu/models/kitchen",
+      "sourceKey": "line.glb",
+      "sourceMeta": {
+        "title": "Deep fryer",
+        "author": "Gleg3002",
+        "url": "https://sketchfab.com/3d-models/deep-fryer-d0e36eefc2bf41b39fd4ac552d452c29",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 6587 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/kitchen/pos.glb",
+      "sourceDir": "gpu/models/kitchen",
+      "sourceKey": "pos.glb",
+      "sourceMeta": {
+        "title": "POS Terminal - Digital Cash Register",
+        "author": "dg samples",
+        "url": "https://sketchfab.com/3d-models/pos-terminal-digital-cash-register-dd3b0ff62c044d8ebe59c8cdab2c6fc9",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 8526 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/kitchen/pot-black.glb",
+      "sourceDir": "gpu/models/kitchen",
+      "sourceKey": "pot-black.glb",
+      "sourceMeta": {
+        "title": "Black Steel Pot",
+        "author": "Dr_Kryzel",
+        "url": "https://sketchfab.com/3d-models/black-steel-pot-11458b94d13b4c289af101c57e1c5fa6",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 2532 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/kitchen/shelving.glb",
+      "sourceDir": "gpu/models/kitchen",
+      "sourceKey": "shelving.glb",
+      "sourceMeta": {
+        "title": "Stainless Steel Shelving Restaurant Equipment",
+        "author": "jimbogies",
+        "url": "https://sketchfab.com/3d-models/stainless-steel-shelving-restaurant-equipment-01addf6c21304a26a9634cbf725230ef",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 4804 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/kitchen/sink.glb",
+      "sourceDir": "gpu/models/kitchen",
+      "sourceKey": "sink.glb",
+      "sourceMeta": {
+        "title": "Low poly commercial sink",
+        "author": "christian",
+        "url": "https://sketchfab.com/3d-models/low-poly-commercial-sink-2d0cade455614fd989b2e81878fd7764",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 1504 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/kitchen/stockpot.glb",
+      "sourceDir": "gpu/models/kitchen",
+      "sourceKey": "stockpot.glb",
+      "sourceMeta": {
+        "title": "Kitchen Pot",
+        "author": "Carniceer",
+        "url": "https://sketchfab.com/3d-models/kitchen-pot-b2d0d9af055b4366a21486ab86f84602",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 2720 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/kitchen/stove.glb",
+      "sourceDir": "gpu/models/kitchen",
+      "sourceKey": "stove.glb",
+      "sourceMeta": {
+        "title": "Low poly commercial stove",
+        "author": "christian",
+        "url": "https://sketchfab.com/3d-models/low-poly-commercial-stove-ef058208ff4a45538616dde7517a0f11",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 4716 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/kitchen/tongs.glb",
+      "sourceDir": "gpu/models/kitchen",
+      "sourceKey": "tongs.glb",
+      "sourceMeta": {
+        "title": "metal tongs",
+        "author": "ps2enthusiast",
+        "url": "https://sketchfab.com/3d-models/metal-tongs-86628581455a4c5d85faae2511076afe",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 1370 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/lemon/lemon_1k.glb",
+      "sourceDir": "gpu/models",
+      "sourceKey": "lemon",
+      "sourceMeta": {
+        "title": "Lemon, 1k",
+        "author": "Kuutti Siitonen",
+        "url": "https://polyhaven.com/a/lemon",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "0.07 x 0.07 x 0.10 m (width x depth x height)",
+        "changes": "pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/plants/trees.glb",
+      "sourceDir": "gpu/models/plants",
+      "sourceKey": "trees.glb",
+      "sourceMeta": {
+        "title": "Realistic Trees Collection",
+        "author": "Jungle Jim",
+        "url": "https://sketchfab.com/3d-models/realistic-trees-collection-fe67c886eebf4bcb988d7c45e69995ad",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 106235 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/plants/tropical.glb",
+      "sourceDir": "gpu/models/plants",
+      "sourceKey": "tropical.glb",
+      "sourceMeta": {
+        "title": "Tropical Plants Pack M02P",
+        "author": "MozzarellaARC",
+        "url": "https://sketchfab.com/3d-models/tropical-plants-pack-m02p-2f093afb792742438f0f7ba7eaab90f0",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 43318 triangles; pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/potted_plant_01/potted_plant_01_1k.glb",
+      "sourceDir": "gpu/models",
+      "sourceKey": "potted_plant_01",
+      "sourceMeta": {
+        "title": "Potted Plant 01, 1k",
+        "author": "Rico Cilliers",
+        "url": "https://polyhaven.com/a/potted_plant_01",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "0.59 x 0.64 x 1.35 m (width x depth x height)",
+        "changes": "pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/potted_plant_02/potted_plant_02_1k.glb",
+      "sourceDir": "gpu/models",
+      "sourceKey": "potted_plant_02",
+      "sourceMeta": {
+        "title": "Potted Plant 02, 1k",
+        "author": "Rico Cilliers",
+        "url": "https://polyhaven.com/a/potted_plant_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "0.70 x 0.66 x 0.84 m (width x depth x height)",
+        "changes": "pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/potted_plant_04/potted_plant_04_1k.glb",
+      "sourceDir": "gpu/models",
+      "sourceKey": "potted_plant_04",
+      "sourceMeta": {
+        "title": "Potted Plant 04, 1k",
+        "author": "James Ray Cock",
+        "url": "https://polyhaven.com/a/potted_plant_04",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "0.17 x 0.19 x 0.27 m (width x depth x height)",
+        "changes": "pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "gpu/models/strawberry_chocolate_cake/strawberry_chocolate_cake_1k.glb",
+      "sourceDir": "gpu/models",
+      "sourceKey": "strawberry_chocolate_cake",
+      "sourceMeta": {
+        "title": "Strawberry Chocolate Cake, 1k",
+        "author": "Kuutti Siitonen",
+        "url": "https://polyhaven.com/a/strawberry_chocolate_cake",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "0.24 x 0.24 x 0.08 m (width x depth x height)",
+        "changes": "pictures compressed to KTX2 for the GPU"
+      }
+    },
+    {
+      "relPath": "hdri/kloofendal_48d_partly_cloudy_puresky_4k.hdr",
+      "sourceDir": "hdri",
+      "sourceKey": "kloofendal_48d_partly_cloudy_puresky_4k.hdr",
+      "sourceMeta": {
+        "title": "Kloofendal 48d Partly Cloudy (Pure Sky), 4k",
+        "author": "Greg Zaal, Jarod Guest",
+        "url": "https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "models/food/chicken-leg.glb",
+      "sourceDir": "models/food",
+      "sourceKey": "chicken-leg.glb",
+      "sourceMeta": {
+        "title": "Roasted Chicken Drum And Thigh",
+        "author": "-PromptPlay-",
+        "url": "https://sketchfab.com/3d-models/roasted-chicken-drum-and-thigh-1a91cb359d314162adfcb3a610bb7285",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/"
+      }
+    },
+    {
+      "relPath": "models/food/crab-whole.glb",
+      "sourceDir": "models/food",
+      "sourceKey": "crab-whole.glb",
+      "sourceMeta": {
+        "title": "Crab 3d Model Free",
+        "author": "iRahulRajput",
+        "url": "https://sketchfab.com/3d-models/crab-3d-model-free-e9a81a8226b742e780c70b7c45d5bd9d",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "https://creativecommons.org/licenses/by/4.0/"
+      }
+    },
+    {
+      "relPath": "models/food/fried-chicken.glb",
+      "sourceDir": "models/food",
+      "sourceKey": "fried-chicken.glb",
+      "sourceMeta": {
+        "title": "Krispy Fried Chicken",
+        "author": "Andrei Alexandrescu",
+        "url": "https://sketchfab.com/3d-models/krispy-fried-chicken-486c17037e7e41aa95044411bb77887c",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/"
+      }
+    },
+    {
+      "relPath": "models/food/king-crab.glb",
+      "sourceDir": "models/food",
+      "sourceKey": "king-crab.glb",
+      "sourceMeta": {
+        "title": "King Crab",
+        "author": "Auckland Museum",
+        "url": "https://sketchfab.com/3d-models/king-crab-ba482cf822e84d11950924b79ea8ed5b",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "specular-glossiness materials converted to metal-roughness (glTF-Transform metalRough)"
+      }
+    },
+    {
+      "relPath": "models/food/shrimp-cooked.glb",
+      "sourceDir": "models/food",
+      "sourceKey": "shrimp-cooked.glb",
+      "sourceMeta": {
+        "title": "Cooked Shrimp Low poly",
+        "author": "cptoey",
+        "url": "https://sketchfab.com/3d-models/cooked-shrimp-low-poly-642f550627954a7bb5b15b0ce865877a",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/"
+      }
+    },
+    {
+      "relPath": "models/food/steak-sliced.glb",
+      "sourceDir": "models/food",
+      "sourceKey": "steak-sliced.glb",
+      "sourceMeta": {
+        "title": "Florence Steak - Fiorentina bistecca",
+        "author": "Shahriar Shahrabi",
+        "url": "https://sketchfab.com/3d-models/florence-steak-fiorentina-bistecca-969285ae788c41cd914387cecf088708",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 27454 triangles"
+      }
+    },
+    {
+      "relPath": "models/food/wing.glb",
+      "sourceDir": "models/food",
+      "sourceKey": "wing.glb",
+      "sourceMeta": {
+        "title": "Fried chicken wing",
+        "author": "CzernO",
+        "url": "https://sketchfab.com/3d-models/fried-chicken-wing-0651fa619e324cfcab1d97816d13bcbd",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed with glTF-Transform (weld, simplify to 0.1% error, textures WebP at most 2048 px, PNG normal maps near-lossless and JPEG ones kept, meshopt): 11474 triangles"
+      }
+    },
+    {
+      "relPath": "textures/Marble014/Marble014_Color.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "Marble014",
+      "sourceMeta": {
+        "title": "Marble 014, 1k",
+        "author": "ambientCG",
+        "url": "https://ambientcg.com/a/Marble014",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "textures/Marble014/Marble014_NormalGL.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "Marble014",
+      "sourceMeta": {
+        "title": "Marble 014, 1k",
+        "author": "ambientCG",
+        "url": "https://ambientcg.com/a/Marble014",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "textures/Marble014/Marble014_Roughness.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "Marble014",
+      "sourceMeta": {
+        "title": "Marble 014, 1k",
+        "author": "ambientCG",
+        "url": "https://ambientcg.com/a/Marble014",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "textures/Marble014/surface.json",
+      "sourceDir": "textures",
+      "sourceKey": "Marble014",
+      "sourceMeta": {
+        "title": "Marble 014, 1k",
+        "author": "ambientCG",
+        "url": "https://ambientcg.com/a/Marble014",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "textures/Marble016/Marble016_Color.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "Marble016",
+      "sourceMeta": {
+        "title": "Marble 016, 2k",
+        "author": "ambientCG",
+        "url": "https://ambientcg.com/a/Marble016",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "textures/Marble016/Marble016_NormalGL.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "Marble016",
+      "sourceMeta": {
+        "title": "Marble 016, 2k",
+        "author": "ambientCG",
+        "url": "https://ambientcg.com/a/Marble016",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "textures/Marble016/Marble016_Roughness.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "Marble016",
+      "sourceMeta": {
+        "title": "Marble 016, 2k",
+        "author": "ambientCG",
+        "url": "https://ambientcg.com/a/Marble016",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "textures/Marble016/surface.json",
+      "sourceDir": "textures",
+      "sourceKey": "Marble016",
+      "sourceMeta": {
+        "title": "Marble 016, 2k",
+        "author": "ambientCG",
+        "url": "https://ambientcg.com/a/Marble016",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "textures/Marble021/Marble021_Color.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "Marble021",
+      "sourceMeta": {
+        "title": "Marble 021, 1k",
+        "author": "ambientCG",
+        "url": "https://ambientcg.com/a/Marble021",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "textures/Marble021/Marble021_NormalGL.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "Marble021",
+      "sourceMeta": {
+        "title": "Marble 021, 1k",
+        "author": "ambientCG",
+        "url": "https://ambientcg.com/a/Marble021",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "textures/Marble021/Marble021_Roughness.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "Marble021",
+      "sourceMeta": {
+        "title": "Marble 021, 1k",
+        "author": "ambientCG",
+        "url": "https://ambientcg.com/a/Marble021",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "textures/Marble021/surface.json",
+      "sourceDir": "textures",
+      "sourceKey": "Marble021",
+      "sourceMeta": {
+        "title": "Marble 021, 1k",
+        "author": "ambientCG",
+        "url": "https://ambientcg.com/a/Marble021",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "textures/Metal048A/Metal048A_Color.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "Metal048A",
+      "sourceMeta": {
+        "title": "Metal 048 A, 1k",
+        "author": "ambientCG",
+        "url": "https://ambientcg.com/a/Metal048A",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "textures/Metal048A/Metal048A_Metalness.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "Metal048A",
+      "sourceMeta": {
+        "title": "Metal 048 A, 1k",
+        "author": "ambientCG",
+        "url": "https://ambientcg.com/a/Metal048A",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "textures/Metal048A/Metal048A_NormalGL.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "Metal048A",
+      "sourceMeta": {
+        "title": "Metal 048 A, 1k",
+        "author": "ambientCG",
+        "url": "https://ambientcg.com/a/Metal048A",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "textures/Metal048A/Metal048A_Roughness.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "Metal048A",
+      "sourceMeta": {
+        "title": "Metal 048 A, 1k",
+        "author": "ambientCG",
+        "url": "https://ambientcg.com/a/Metal048A",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "textures/Metal048A/surface.json",
+      "sourceDir": "textures",
+      "sourceKey": "Metal048A",
+      "sourceMeta": {
+        "title": "Metal 048 A, 1k",
+        "author": "ambientCG",
+        "url": "https://ambientcg.com/a/Metal048A",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "textures/Terrazzo013/Terrazzo013_Color.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "Terrazzo013",
+      "sourceMeta": {
+        "title": "Terrazzo 013, 2k",
+        "author": "ambientCG",
+        "url": "https://ambientcg.com/a/Terrazzo013",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "textures/Terrazzo013/Terrazzo013_NormalGL.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "Terrazzo013",
+      "sourceMeta": {
+        "title": "Terrazzo 013, 2k",
+        "author": "ambientCG",
+        "url": "https://ambientcg.com/a/Terrazzo013",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "textures/Terrazzo013/Terrazzo013_Roughness.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "Terrazzo013",
+      "sourceMeta": {
+        "title": "Terrazzo 013, 2k",
+        "author": "ambientCG",
+        "url": "https://ambientcg.com/a/Terrazzo013",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "textures/Terrazzo013/surface.json",
+      "sourceDir": "textures",
+      "sourceKey": "Terrazzo013",
+      "sourceMeta": {
+        "title": "Terrazzo 013, 2k",
+        "author": "ambientCG",
+        "url": "https://ambientcg.com/a/Terrazzo013",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "textures/agy/bbq-bark.jpg",
+      "sourceDir": "textures/agy",
+      "sourceKey": "bbq-bark.jpg",
+      "sourceMeta": {
+        "title": "glazed bark of BBQ pork",
+        "author": "generated with the agy CLI image-generator (Gemini image model) for this film",
+        "license": "AI-generated, no third-party source"
+      }
+    },
+    {
+      "relPath": "textures/agy/leaves.png",
+      "sourceDir": "textures/agy",
+      "sourceKey": "leaves.png",
+      "sourceMeta": {
+        "title": "cut-out salad leaves and herb sprigs",
+        "author": "generated with the agy CLI image-generator (Gemini image model) for this film; originals in references/agy",
+        "license": "AI-generated, no third-party source"
+      }
+    },
+    {
+      "relPath": "textures/agy/meatball-crust.jpg",
+      "sourceDir": "textures/agy",
+      "sourceKey": "meatball-crust.jpg",
+      "sourceMeta": {
+        "title": "browned meatball crust",
+        "author": "generated with the agy CLI image-generator (Gemini image model) for this film",
+        "license": "AI-generated, no third-party source"
+      }
+    },
+    {
+      "relPath": "textures/agy/potato-crust.jpg",
+      "sourceDir": "textures/agy",
+      "sourceKey": "potato-crust.jpg",
+      "sourceMeta": {
+        "title": "roast potato crust",
+        "author": "generated with the agy CLI image-generator (Gemini image model) for this film",
+        "license": "AI-generated, no third-party source"
+      }
+    },
+    {
+      "relPath": "textures/agy/seared-beef.jpg",
+      "sourceDir": "textures/agy",
+      "sourceKey": "seared-beef.jpg",
+      "sourceMeta": {
+        "title": "seared stir-fried beef",
+        "author": "generated with the agy CLI image-generator (Gemini image model) for this film",
+        "license": "AI-generated, no third-party source"
+      }
+    },
+    {
+      "relPath": "textures/asphalt_04/asphalt_04_arm_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "asphalt_04",
+      "sourceMeta": {
+        "title": "Asphalt 04, 1k",
+        "author": "Jenelle van Heerden, Sergej Majboroda",
+        "url": "https://polyhaven.com/a/asphalt_04",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "4.04 x 4.04 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/asphalt_04/asphalt_04_diff_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "asphalt_04",
+      "sourceMeta": {
+        "title": "Asphalt 04, 1k",
+        "author": "Jenelle van Heerden, Sergej Majboroda",
+        "url": "https://polyhaven.com/a/asphalt_04",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "4.04 x 4.04 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/asphalt_04/asphalt_04_disp_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "asphalt_04",
+      "sourceMeta": {
+        "title": "Asphalt 04, 1k",
+        "author": "Jenelle van Heerden, Sergej Majboroda",
+        "url": "https://polyhaven.com/a/asphalt_04",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "4.04 x 4.04 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/asphalt_04/asphalt_04_nor_gl_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "asphalt_04",
+      "sourceMeta": {
+        "title": "Asphalt 04, 1k",
+        "author": "Jenelle van Heerden, Sergej Majboroda",
+        "url": "https://polyhaven.com/a/asphalt_04",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "4.04 x 4.04 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/asphalt_04/surface.json",
+      "sourceDir": "textures",
+      "sourceKey": "asphalt_04",
+      "sourceMeta": {
+        "title": "Asphalt 04, 1k",
+        "author": "Jenelle van Heerden, Sergej Majboroda",
+        "url": "https://polyhaven.com/a/asphalt_04",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "4.04 x 4.04 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/concrete_pavement/concrete_pavement_arm_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "concrete_pavement",
+      "sourceMeta": {
+        "title": "Concrete Pavement, 1k",
+        "author": "Charlotte Baglioni",
+        "url": "https://polyhaven.com/a/concrete_pavement",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.80 x 1.80 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/concrete_pavement/concrete_pavement_diff_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "concrete_pavement",
+      "sourceMeta": {
+        "title": "Concrete Pavement, 1k",
+        "author": "Charlotte Baglioni",
+        "url": "https://polyhaven.com/a/concrete_pavement",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.80 x 1.80 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/concrete_pavement/concrete_pavement_nor_gl_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "concrete_pavement",
+      "sourceMeta": {
+        "title": "Concrete Pavement, 1k",
+        "author": "Charlotte Baglioni",
+        "url": "https://polyhaven.com/a/concrete_pavement",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.80 x 1.80 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/concrete_pavement/surface.json",
+      "sourceDir": "textures",
+      "sourceKey": "concrete_pavement",
+      "sourceMeta": {
+        "title": "Concrete Pavement, 1k",
+        "author": "Charlotte Baglioni",
+        "url": "https://polyhaven.com/a/concrete_pavement",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.80 x 1.80 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/factory_brick/factory_brick_arm_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "factory_brick",
+      "sourceMeta": {
+        "title": "Factory Brick, 1k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/factory_brick",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.50 x 1.50 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/factory_brick/factory_brick_diff_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "factory_brick",
+      "sourceMeta": {
+        "title": "Factory Brick, 1k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/factory_brick",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.50 x 1.50 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/factory_brick/factory_brick_nor_gl_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "factory_brick",
+      "sourceMeta": {
+        "title": "Factory Brick, 1k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/factory_brick",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.50 x 1.50 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/factory_brick/surface.json",
+      "sourceDir": "textures",
+      "sourceKey": "factory_brick",
+      "sourceMeta": {
+        "title": "Factory Brick, 1k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/factory_brick",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.50 x 1.50 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/grey_plaster/grey_plaster_arm_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "grey_plaster",
+      "sourceMeta": {
+        "title": "Grey Plaster, 1k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/grey_plaster",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.00 x 1.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/grey_plaster/grey_plaster_diff_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "grey_plaster",
+      "sourceMeta": {
+        "title": "Grey Plaster, 1k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/grey_plaster",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.00 x 1.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/grey_plaster/grey_plaster_nor_gl_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "grey_plaster",
+      "sourceMeta": {
+        "title": "Grey Plaster, 1k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/grey_plaster",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.00 x 1.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/grey_plaster/surface.json",
+      "sourceDir": "textures",
+      "sourceKey": "grey_plaster",
+      "sourceMeta": {
+        "title": "Grey Plaster, 1k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/grey_plaster",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.00 x 1.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/herringbone_parquet/herringbone_parquet_arm_2k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "herringbone_parquet",
+      "sourceMeta": {
+        "title": "Herringbone Parquet, 2k",
+        "author": "Jenelle van Heerden, Sergej Majboroda",
+        "url": "https://polyhaven.com/a/herringbone_parquet",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "3.40 x 3.40 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/herringbone_parquet/herringbone_parquet_diff_2k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "herringbone_parquet",
+      "sourceMeta": {
+        "title": "Herringbone Parquet, 2k",
+        "author": "Jenelle van Heerden, Sergej Majboroda",
+        "url": "https://polyhaven.com/a/herringbone_parquet",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "3.40 x 3.40 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/herringbone_parquet/herringbone_parquet_nor_gl_2k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "herringbone_parquet",
+      "sourceMeta": {
+        "title": "Herringbone Parquet, 2k",
+        "author": "Jenelle van Heerden, Sergej Majboroda",
+        "url": "https://polyhaven.com/a/herringbone_parquet",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "3.40 x 3.40 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/herringbone_parquet/surface.json",
+      "sourceDir": "textures",
+      "sourceKey": "herringbone_parquet",
+      "sourceMeta": {
+        "title": "Herringbone Parquet, 2k",
+        "author": "Jenelle van Heerden, Sergej Majboroda",
+        "url": "https://polyhaven.com/a/herringbone_parquet",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "3.40 x 3.40 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/leather_white/leather_white_arm_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "leather_white",
+      "sourceMeta": {
+        "title": "Leather White, 1k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/leather_white",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "0.30 x 0.30 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/leather_white/leather_white_diff_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "leather_white",
+      "sourceMeta": {
+        "title": "Leather White, 1k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/leather_white",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "0.30 x 0.30 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/leather_white/leather_white_nor_gl_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "leather_white",
+      "sourceMeta": {
+        "title": "Leather White, 1k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/leather_white",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "0.30 x 0.30 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/leather_white/surface.json",
+      "sourceDir": "textures",
+      "sourceKey": "leather_white",
+      "sourceMeta": {
+        "title": "Leather White, 1k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/leather_white",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "0.30 x 0.30 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/oak_veneer_01/oak_veneer_01_arm_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "oak_veneer_01",
+      "sourceMeta": {
+        "title": "Oak Veneer 01, 1k",
+        "author": "Jenelle van Heerden",
+        "url": "https://polyhaven.com/a/oak_veneer_01",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.83 x 1.83 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/oak_veneer_01/oak_veneer_01_diff_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "oak_veneer_01",
+      "sourceMeta": {
+        "title": "Oak Veneer 01, 1k",
+        "author": "Jenelle van Heerden",
+        "url": "https://polyhaven.com/a/oak_veneer_01",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.83 x 1.83 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/oak_veneer_01/oak_veneer_01_nor_gl_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "oak_veneer_01",
+      "sourceMeta": {
+        "title": "Oak Veneer 01, 1k",
+        "author": "Jenelle van Heerden",
+        "url": "https://polyhaven.com/a/oak_veneer_01",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.83 x 1.83 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/oak_veneer_01/surface.json",
+      "sourceDir": "textures",
+      "sourceKey": "oak_veneer_01",
+      "sourceMeta": {
+        "title": "Oak Veneer 01, 1k",
+        "author": "Jenelle van Heerden",
+        "url": "https://polyhaven.com/a/oak_veneer_01",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.83 x 1.83 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/portraits/1.jpg",
+      "sourceDir": "textures/portraits",
+      "sourceKey": "1.jpg",
+      "sourceMeta": {
+        "title": "staff-wall mugshots rendered from the cast",
+        "author": "rendered for this film from Microsoft Rocketbox avatars",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+        "license": "MIT"
+      }
+    },
+    {
+      "relPath": "textures/portraits/2.jpg",
+      "sourceDir": "textures/portraits",
+      "sourceKey": "2.jpg",
+      "sourceMeta": {
+        "title": "staff-wall mugshots rendered from the cast",
+        "author": "rendered for this film from Microsoft Rocketbox avatars",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+        "license": "MIT"
+      }
+    },
+    {
+      "relPath": "textures/portraits/3.jpg",
+      "sourceDir": "textures/portraits",
+      "sourceKey": "3.jpg",
+      "sourceMeta": {
+        "title": "staff-wall mugshots rendered from the cast",
+        "author": "rendered for this film from Microsoft Rocketbox avatars",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+        "license": "MIT"
+      }
+    },
+    {
+      "relPath": "textures/portraits/4.jpg",
+      "sourceDir": "textures/portraits",
+      "sourceKey": "4.jpg",
+      "sourceMeta": {
+        "title": "staff-wall mugshots rendered from the cast",
+        "author": "rendered for this film from Microsoft Rocketbox avatars",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+        "license": "MIT"
+      }
+    },
+    {
+      "relPath": "textures/portraits/5.jpg",
+      "sourceDir": "textures/portraits",
+      "sourceKey": "5.jpg",
+      "sourceMeta": {
+        "title": "staff-wall mugshots rendered from the cast",
+        "author": "rendered for this film from Microsoft Rocketbox avatars",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+        "license": "MIT"
+      }
+    },
+    {
+      "relPath": "textures/portraits/6.jpg",
+      "sourceDir": "textures/portraits",
+      "sourceKey": "6.jpg",
+      "sourceMeta": {
+        "title": "staff-wall mugshots rendered from the cast",
+        "author": "rendered for this film from Microsoft Rocketbox avatars",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+        "license": "MIT"
+      }
+    },
+    {
+      "relPath": "textures/walnut_veneer_02/surface.json",
+      "sourceDir": "textures",
+      "sourceKey": "walnut_veneer_02",
+      "sourceMeta": {
+        "title": "Walnut Veneer 02, 2k",
+        "author": "Jenelle van Heerden",
+        "url": "https://polyhaven.com/a/walnut_veneer_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.00 x 1.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/walnut_veneer_02/walnut_veneer_02_arm_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "walnut_veneer_02",
+      "sourceMeta": {
+        "title": "Walnut Veneer 02, 2k",
+        "author": "Jenelle van Heerden",
+        "url": "https://polyhaven.com/a/walnut_veneer_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.00 x 1.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/walnut_veneer_02/walnut_veneer_02_diff_2k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "walnut_veneer_02",
+      "sourceMeta": {
+        "title": "Walnut Veneer 02, 2k",
+        "author": "Jenelle van Heerden",
+        "url": "https://polyhaven.com/a/walnut_veneer_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.00 x 1.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/walnut_veneer_02/walnut_veneer_02_nor_gl_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "walnut_veneer_02",
+      "sourceMeta": {
+        "title": "Walnut Veneer 02, 2k",
+        "author": "Jenelle van Heerden",
+        "url": "https://polyhaven.com/a/walnut_veneer_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.00 x 1.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/white_plaster_02/surface.json",
+      "sourceDir": "textures",
+      "sourceKey": "white_plaster_02",
+      "sourceMeta": {
+        "title": "White Plaster 02, 1k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/white_plaster_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.00 x 1.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/white_plaster_02/white_plaster_02_arm_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "white_plaster_02",
+      "sourceMeta": {
+        "title": "White Plaster 02, 1k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/white_plaster_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.00 x 1.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/white_plaster_02/white_plaster_02_diff_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "white_plaster_02",
+      "sourceMeta": {
+        "title": "White Plaster 02, 1k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/white_plaster_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.00 x 1.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "textures/white_plaster_02/white_plaster_02_nor_gl_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "white_plaster_02",
+      "sourceMeta": {
+        "title": "White Plaster 02, 1k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/white_plaster_02",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "size": "1.00 x 1.00 m (width x height)"
+      }
+    },
+    {
+      "relPath": "cast/LICENSE-rocketbox.txt",
+      "skipLedger": true,
+      "sourceMeta": {
+        "title": "Microsoft Rocketbox licence",
+        "author": "Microsoft",
+        "license": "MIT"
+      }
+    }
+  ],
+  "clips": [
+    {
+      "id": "mixamo:c9c6d0d5-b96c-11e4-a802-0aaa78deedf9",
+      "file": "Breathing_Idle_c9c6d0d5.fbx"
+    },
+    {
+      "id": "mixamo:c9c68b91-b96c-11e4-a802-0aaa78deedf9",
+      "file": "Female_Normal_Walk_c9c68b91.fbx",
+      "inPlace": true
+    },
+    {
+      "id": "mixamo:c9c609a9-b96c-11e4-a802-0aaa78deedf9",
+      "file": "Male_Happy_Walk_c9c609a9.fbx"
+    },
+    {
+      "id": "mixamo:c9c634c5-b96c-11e4-a802-0aaa78deedf9",
+      "file": "Male_Standard_Walk_c9c634c5.fbx"
+    },
+    {
+      "id": "mixamo:c9c6c004-b96c-11e4-a802-0aaa78deedf9",
+      "file": "Old_Man_Standing_Idle_c9c6c004.fbx"
+    },
+    {
+      "id": "mixamo:c9ccad56-b96c-11e4-a802-0aaa78deedf9",
+      "file": "Sitting_And_Impatiently_Waiting_c9ccad56.fbx"
+    },
+    {
+      "id": "mixamo:c9cd7793-b96c-11e4-a802-0aaa78deedf9",
+      "file": "Sitting_And_Talking_To_Another_Person_c9cd7793.fbx"
+    },
+    {
+      "id": "mixamo:c9c70079-b96c-11e4-a802-0aaa78deedf9",
+      "file": "Sitting_While_Laughing_c9c70079.fbx"
+    },
+    {
+      "id": "mixamo:c9ccab1b-b96c-11e4-a802-0aaa78deedf9",
+      "file": "Sitting_With_Breathing_Idle_c9ccab1b.fbx"
+    },
+    {
+      "id": "mixamo:c9c98b02-b96c-11e4-a802-0aaa78deedf9",
+      "file": "Standing_Angrily_c9c98b02.fbx",
+      "inPlace": true
+    },
+    {
+      "id": "mixamo:c9c79d1f-b96c-11e4-a802-0aaa78deedf9",
+      "file": "Standing_Around_Bored_Idle_c9c79d1f.fbx"
+    },
+    {
+      "id": "mixamo:c9c831cf-b96c-11e4-a802-0aaa78deedf9",
+      "file": "Standing_Idle_c9c831cf.fbx"
+    },
+    {
+      "id": "mixamo:c9c981a2-b96c-11e4-a802-0aaa78deedf9",
+      "file": "Standing_Idle_c9c981a2.fbx"
+    },
+    {
+      "id": "mixamo:c9c79c65-b96c-11e4-a802-0aaa78deedf9",
+      "file": "Weight_Shift_Idle_c9c79c65.fbx"
+    },
+    {
+      "id": "mixamo:c9cc14af-b96c-11e4-a802-0aaa78deedf9",
+      "file": "Wiping_Sweat_Idle_c9cc14af.fbx"
+    }
+  ]
+}

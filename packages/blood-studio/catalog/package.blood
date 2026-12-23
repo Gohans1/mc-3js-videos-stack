@@ -1,0 +1,6 @@
+Package {
+    name: "catalog"
+    deps: [
+        Dep { name: "protocol", source: .Path { path: "../protocol" } },
+    ]
+}

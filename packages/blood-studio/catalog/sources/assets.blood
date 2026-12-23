@@ -1,0 +1,302 @@
+/// Downloaded assets: the external shelf, the shared packs, what films carry and the world parts.
+namespace catalog
+
+pub struct Shelf {}
+
+impl catalog.Source for catalog.Shelf {
+    fn name() -> str { "shelf" }
+
+    fn inputs() -> Vec<catalog.Input> {
+        [catalog.read("{external}/real/catalog.json"), catalog.list("{external}/real/_pictures/*.jpg")]
+    }
+
+    fn records(files: catalog.Files, mut out: catalog.Out) {
+        let shelf = "${files.roots.external}/real"
+        let pictures = catalog.by_stem(files.paths, "/real/_pictures/")
+        for doc in files.docs {
+            let .Some(root) = out.json(doc) else { continue }
+            if root is .Object { keys, values } {
+                for i in 0..keys.len() { catalog.shelf_record(keys[i], values[i], shelf, pictures, mut out) }
+            }
+        }
+    }
+}
+
+priv fn shelf_record(id: str, v: std.json.Value, shelf: str, pictures: Map<str, str>, mut out: catalog.Out) {
+    let type_name = catalog.text(v, "type")
+    let categories = catalog.strings(v, "categories")
+    let animal = false
+    for i in 0..categories.len() {
+        if type_name == "model" && std.text.lower(categories[i]).contains("animal") { animal = true }
+    }
+    let provider: str = if id.contains(":") { id[0..(id.find(":") ?? 0)] } else { "local" }
+    let folder = if type_name == "model" { "Models" } else if type_name == "hdri" { "HDRI" } else if type_name == "texture" { "Textures" } else { type_name.clone() }
+    let tags = catalog.strings(v, "tags")
+    for i in 0..categories.len() { tags.push(categories[i].clone()) }
+    let file = ""
+    let files = catalog.strings(v, "files")
+    if !files.is_empty() { file = "$shelf/${files[0]}" }
+    let several: Vec<str> = []
+    if file.ends_with(".gltf") {
+        for i in 0..files.len() { several.push("$shelf/${files[i]}") }
+    }
+    let loadable = file.ends_with(".glb") || file.ends_with(".gltf") || file.ends_with(".hdr")
+    let picture = id.replace(":", " ")
+    out.add(protocol.Record {
+        uid: id.clone()
+        kind: if animal { "animal" } else { type_name.clone() }
+        path: if animal { "Animals/Shelf downloads" } else { "Assets/Shelf/$folder/$provider" }
+        title: catalog.text(v, "name")
+        about: catalog.text(v, "size")
+        tags
+        origin: "downloaded"
+        author: catalog.text(v, "author")
+        url: catalog.text(v, "url")
+        license: catalog.text(v, "license")
+        cli: "bun run real-asset get $id"
+        file: file.clone()
+        files: several
+        facts: [catalog.fact("res", catalog.text(v, "res")), catalog.fact("MB", "${catalog.number(v, "MB") ?? 0.0}")]
+        preview: protocol.Preview {
+            thumb: pictures.lookup(picture) ?? ""
+            model: if loadable { file } else { "" }
+            loader: if !loadable { "" } else if type_name == "hdri" { "hdri" } else { "gltf" }
+        }
+    })
+}
+
+pub struct Packs {}
+
+impl catalog.Source for catalog.Packs {
+    fn name() -> str { "packs" }
+
+    fn inputs() -> Vec<catalog.Input> { [catalog.read("{repo}/scripts/real-asset/packs/*.json")] }
+
+    fn records(files: catalog.Files, mut out: catalog.Out) {
+        for doc in files.docs {
+            let .Some(v) = out.json(doc) else { continue }
+            let name = catalog.stem(doc.path).to_owned()
+            out.add(protocol.Record {
+                uid: "pack:$name"
+                kind: "pack"
+                path: "Assets/Packs"
+                title: catalog.words(name)
+                about: catalog.text(v, "description")
+                tags: catalog.strings(v, "includes")
+                cli: "bun run real-asset pack install $name --film films/<film>"
+                file: doc.path.clone()
+                preview: protocol.Preview { loader: "pack" }
+            })
+        }
+    }
+}
+
+/// Every source the films' asset and sound ledgers name, once, with the films that carry it.
+pub struct FilmAssets {}
+
+impl catalog.Source for catalog.FilmAssets {
+    fn name() -> str { "film-assets" }
+
+    fn inputs() -> Vec<catalog.Input> {
+        [
+            catalog.read("{repo}/films/*/assets/public/**/SOURCES.json"),
+            catalog.read("{repo}/films/*/sound/**/SOURCES.json"),
+            catalog.list("{repo}/films/*/sound/**/*.wav,mp3,ogg,flac"),
+            catalog.list("{repo}/films/*/assets/public/**/*.glb,gltf,fbx,blend,bin,jpg,jpeg,png,webp,ktx2,hdr,exr,wav,mp3,ogg,flac,mp4,json,ttf,otf"),
+        ]
+    }
+
+    fn records(files: catalog.Files, mut out: catalog.Out) {
+        // A ledger names a file, a recording without its extension, or the folder one asset's files sit in.
+        let named_files: Map<str, str> = Map.new()
+        let folders: Map<str, str> = Map.new()
+        for i in 0..files.paths.len() {
+            let path: view str = files.paths[i]
+            named_files.insert(path.to_owned(), path.to_owned())
+            named_files.insert("${catalog.parent_dir(path)}/${catalog.stem(path)}", path.to_owned())
+            catalog.offer_face(mut folders, path.to_owned())
+        }
+        let used: Vec<protocol.Record> = []
+        let found: Map<str, u64> = Map.new()
+        let base = "${files.roots.repo}/films"
+        for doc in files.docs {
+            let film = catalog.below(doc.path, base)
+            if film.is_empty() { continue }
+            let .Some(root) = out.json(doc) else { continue }
+            let names = catalog.keys(root)
+            let dir: view str = catalog.parent_dir(doc.path)
+            for i in 0..names.len() {
+                let .Some(row) = root.get_view(names[i]) else { continue }
+                if !(row is .Object { .. }) { continue }
+                let url = catalog.text(row, "url")
+                let key = if url.is_empty() { "$dir/${names[i]}" } else { url.clone() }
+                let named = "$dir/${names[i]}"
+                let file = named_files.lookup(named) ?? folders.lookup(named) ?? ""
+                if found.lookup(key) is .Some(at) {
+                    if !used[at].films.contains(film[0]) { used[at].films.push(film[0].clone()) }
+                    if used[at].file.is_empty() && !file.is_empty() {
+                        let record = catalog.ledger_record(names[i], row, key, file)
+                        record.films = std.mem.take(mut used[at].films)
+                        used[at] = move record
+                    }
+                    continue
+                }
+                found.insert(key.clone(), used.len())
+                let record = catalog.ledger_record(names[i], row, key, file)
+                record.films = [film[0].clone()]
+                used.push(move record)
+            }
+        }
+        for record in move used { out.add(move record) }
+    }
+}
+
+/// How well a file stands for its folder: a model before a colour map before any other picture.
+priv fn face_rank(path: str) -> u64 {
+    let name = std.text.lower(catalog.file_name(path))
+    if name.ends_with(".gltf") || name.ends_with(".glb") || name.ends_with(".hdr") { return 3 }
+    if !(name.ends_with(".jpg") || name.ends_with(".jpeg") || name.ends_with(".png") || name.ends_with(".webp")) { return 0 }
+    if name.contains("diff") || name.contains("color") || name.contains("albedo") { 2 } else { 1 }
+}
+
+priv fn offer_face(mut folders: Map<str, str>, path: str) {
+    let rank = catalog.face_rank(path)
+    if rank == 0 { return }
+    let dir = catalog.parent_dir(path).to_owned()
+    let held = if folders.lookup(dir) is .Some(other) { catalog.face_rank(other) } else { 0 }
+    if rank > held { folders.insert(move dir, path.clone()) }
+}
+
+/// `file` is empty when what the ledger names is not on disk: nothing to open, but the licence stays listed.
+priv fn ledger_record(name: str, row: std.json.Value, key: str, file: str) -> protocol.Record {
+    let lower = std.text.lower(catalog.file_name(if file.is_empty() { name } else { file }))
+    let folder = if lower.ends_with(".glb") || lower.ends_with(".gltf") || lower.ends_with(".fbx") {
+        "Models"
+    } else if lower.ends_with(".hdr") || lower.ends_with(".exr") {
+        "HDRI"
+    } else if lower.ends_with(".png") || lower.ends_with(".jpg") || lower.ends_with(".jpeg") || lower.ends_with(".webp") || lower.ends_with(".ktx2") {
+        "Textures"
+    } else if lower.ends_with(".wav") || lower.ends_with(".mp3") || lower.ends_with(".ogg") || lower.ends_with(".flac") {
+        "Audio"
+    } else {
+        "Other"
+    }
+    let title = catalog.text(row, "title")
+    if title.is_empty() { title = catalog.words(catalog.stem(name)) }
+    let preview = protocol.Preview {}
+    if file.is_empty() {
+        // no preview: there is no file
+    } else if folder == "Models" && !lower.ends_with(".fbx") {
+        preview.model = file.clone()
+        preview.loader = "gltf"
+    } else if folder == "Textures" {
+        preview.thumb = file.clone()
+    } else if folder == "Audio" {
+        preview.audio = file.clone()
+    }
+    let about = catalog.text(row, "changes")
+    if about.is_empty() { about = catalog.text(row, "for") }
+    let author = catalog.text(row, "author")
+    if author.is_empty() { author = catalog.text(row, "by") }
+    protocol.Record {
+        uid: "film-asset:${catalog.hex8(key)}"
+        kind: "film-asset"
+        path: "Assets/Used in films/$folder"
+        title
+        about: move about
+        aliases: [name.clone()]
+        origin: "downloaded"
+        author: move author
+        url: catalog.text(row, "url")
+        license: catalog.text(row, "license")
+        file: file.clone()
+        preview
+    }
+}
+
+/// The parts `film-worlds` splits its worlds into.
+pub struct WorldParts {}
+
+impl catalog.Source for catalog.WorldParts {
+    fn name() -> str { "film-worlds" }
+
+    fn inputs() -> Vec<catalog.Input> { [catalog.read("{repo}/packages/film-worlds/src/*/parts.json")] }
+
+    fn records(files: catalog.Files, mut out: catalog.Out) {
+        for doc in files.docs {
+            let world: view str = catalog.file_name(catalog.parent_dir(doc.path))
+            let .Some(root) = out.json(doc) else { continue }
+            let parts = catalog.keys(root)
+            for i in 0..parts.len() {
+                let .Some(p) = root.get_view(parts[i]) else { continue }
+                let size = ""
+                if p.get_view("size") is .Some(s) {
+                    for k in 0..s.len() {
+                        if s.at_view(k) is .Some(x) {
+                            if !size.is_empty() { size.push(" x ") }
+                            size.push("${x.as_f64() ?? 0.0}")
+                        }
+                    }
+                }
+                // A world files its own cast under the `people` area.
+                let cast = catalog.text(p, "area") == "people"
+                let node = if cast { "People/World casts" } else { "Assets/Props/Film worlds" }
+                out.add(protocol.Record {
+                    uid: "film-worlds:$world:${parts[i]}"
+                    kind: "prop"
+                    path: "$node/${catalog.words(world)}"
+                    title: catalog.text(p, "label")
+                    about: "${catalog.text(p, "area")}, $size m"
+                    tags: [catalog.text(p, "area")]
+                    origin: "home-made"
+                    import_path: "film-worlds/$world loadPart(\"${parts[i]}\")"
+                    cli: "bun run find --show film-worlds:$world:${parts[i]}"
+                    preview: protocol.Preview { loader: "world-part" }
+                })
+            }
+        }
+    }
+}
+
+/// The Minecraft mod blocks and items a film picked out of the packs.
+pub struct PackPicks {}
+
+impl catalog.Source for catalog.PackPicks {
+    fn name() -> str { "pack-picks" }
+
+    fn inputs() -> Vec<catalog.Input> { [catalog.read("{repo}/films/*/pack/picks.json")] }
+
+    fn records(files: catalog.Files, mut out: catalog.Out) {
+        let base = "${files.roots.repo}/films"
+        for doc in files.docs {
+            let parts = catalog.below(doc.path, base)
+            if parts.is_empty() { continue }
+            let film = parts[0].clone()
+            let .Some(rows) = out.json(doc) else { continue }
+            for i in 0..rows.len() {
+                let .Some(row) = rows.at_view(i) else { continue }
+                let mod_id = catalog.text(row, "namespace")
+                let blocks = catalog.strings(row, "blocks")
+                let items = catalog.strings(row, "items")
+                let ids: Vec<str> = []
+                for k in 0..blocks.len() { ids.push("block:$mod_id:${blocks[k]}") }
+                for k in 0..items.len() { ids.push("item:$mod_id:${items[k]}") }
+                out.add(protocol.Record {
+                    uid: "pick:$film:$mod_id"
+                    kind: "pick"
+                    path: "Minecraft legacy/Pack picks"
+                    title: "${catalog.words(film)}: $mod_id"
+                    about: std.text.join(ids, ", ")
+                    aliases: move ids
+                    origin: "downloaded"
+                    url: catalog.text(row, "page")
+                    license: catalog.text(row, "licence")
+                    file: doc.path.clone()
+                    films: [film.clone()]
+                    facts: [catalog.fact("blocks", "${blocks.len()}"), catalog.fact("items", "${items.len()}")]
+                    preview: protocol.Preview { loader: "picks" }
+                })
+            }
+        }
+    }
+}

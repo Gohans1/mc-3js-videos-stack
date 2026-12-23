@@ -118,6 +118,17 @@ export const checkLedgerSlot = (dir: string, file: string, shown: string, url: s
     );
 };
 
+export const kindFrom = (categories: readonly string[]): { kind?: "animal" } =>
+  categories.some((category) => /^animals\b/i.test(category)) ? { kind: "animal" } : {};
+
+export const declaredFields = (...entries: (object | undefined)[]): Record<string, unknown> =>
+  Object.fromEntries(
+    ["kind", "origin"].flatMap((field) => {
+      const value = entries.map((entry) => (entry as Record<string, unknown> | undefined)?.[field]).find(Boolean);
+      return value ? [[field, value]] : [];
+    }),
+  );
+
 export const writeLedgerEntry = (
   dir: string,
   file: string,
@@ -128,6 +139,7 @@ export const writeLedgerEntry = (
   ledger[file] = {
     ...entry,
     ...(held?.changes ? { changes: held.changes } : {}),
+    ...declaredFields(held, entry),
   };
   mkdirSync(dir, { recursive: true });
   writeAtomic(join(dir, "SOURCES.json"), `${JSON.stringify(ledger, null, 2)}\n`);

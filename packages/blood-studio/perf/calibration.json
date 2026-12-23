@@ -1,0 +1,9 @@
+{
+ "targetIndex": 1000,
+ "rate": 2.9,
+ "hostIndex": 2397.5,
+ "throttledIndex": 1013,
+ "cpuBusyPct": 100,
+ "date": "2026-12-23T08:35:28.443Z",
+ "chrome": "Chrome/159.0.8154.113"
+}

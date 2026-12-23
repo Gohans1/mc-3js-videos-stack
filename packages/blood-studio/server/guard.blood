@@ -1,0 +1,98 @@
+namespace server
+
+/// The names a request may use for this server: the loopback names with our own port, and this
+/// machine's Tailscale name with any port (`tailscale serve` picks the HTTPS port and keeps the
+/// browser's `Host`). Anything else is a page that resolved its own name to us (DNS rebinding).
+@derive(std.Eq)
+pub struct Gate {
+    pub port: u16
+    /// Lowercase, without the trailing dot; empty when this machine has no Tailscale name.
+    pub tailnet_name: str
+}
+
+/// The parts of a request head that decide whether it is answered.
+pub struct Visit {
+    pub method: http.Method
+    pub host: Option<str>
+    pub origin: Option<str>
+    pub fetch_site: Option<str>
+    pub fetch_mode: Option<str>
+    pub fetch_dest: Option<str>
+    pub content_type: Option<str>
+}
+
+/// Which request bodies a state change may carry.
+@derive(Copy, std.Eq, std.Show)
+pub enum BodyRule {
+    Json
+    /// `web/boot.js` posts its JSON with no `content-type`, which `fetch` sends as `text/plain`.
+    /// Only the two spike routes it calls use this, and only from a page of our own origin.
+    JsonOrSameOriginText
+}
+
+@derive(Copy, std.Eq, std.Show)
+pub enum Refusal {
+    UnknownHost
+    ForeignOrigin
+    NotJson
+}
+
+/// `None` when the request may be answered.
+pub fn Gate.judge(gate: server.Gate, visit: server.Visit, rule: server.BodyRule) -> Option<server.Refusal> {
+    let .Some(raw_host) = visit.host else { return .Some(.UnknownHost) }
+    let host = std.text.lower(raw_host)
+    if !known_host(gate, host) { return .Some(.UnknownHost) }
+    let reads = visit.method == .Get || visit.method == .Head
+    if (visit.fetch_site ?? "none") != "same-origin" && (visit.fetch_site ?? "none") != "none" {
+        let opens_a_page = reads && (visit.fetch_mode ?? "") == "navigate" && (visit.fetch_dest ?? "") == "document"
+        if !opens_a_page { return .Some(.ForeignOrigin) }
+    }
+    if reads { return .None }
+    if visit.origin is .Some(origin) {
+        let from = std.text.lower(origin)
+        if from != "http://$host" && from != "https://$host" { return .Some(.ForeignOrigin) }
+    }
+    let kind = media_type(visit.content_type ?? "")
+    if kind == "application/json" { return .None }
+    if rule == .JsonOrSameOriginText && kind == "text/plain" && visit.origin.is_some() { return .None }
+    .Some(.NotJson)
+}
+
+priv fn known_host(gate: server.Gate, host: str) -> bool {
+    let (name, port) = split_host(host)
+    if name == "127.0.0.1" || name == "localhost" || name == "[::1]" {
+        return port == "${gate.port}"
+    }
+    let full = if name.ends_with(".") { name[0..name.len() - 1].clone() } else { name }
+    gate.tailnet_name.len() > 0 && full == gate.tailnet_name
+}
+
+/// `name[:port]`, keeping the brackets of an IPv6 literal on the name.
+priv fn split_host(host: str) -> (str, str) {
+    let after_brackets: u64 = if host.starts_with("[") { host.find("]") ?? 0 } else { 0 }
+    let colon = try { host.find_from(":", after_brackets)? } catch {
+        std.NotFound {} => return (host.clone(), ""),
+    }
+    (host[0..colon].clone(), host[colon + 1..].clone())
+}
+
+priv fn media_type(content_type: str) -> str {
+    let end: u64 = content_type.find(";") ?? content_type.len()
+    std.text.lower(content_type[0..end].trim())
+}
+
+/// Whether the part of a `/film/<name>/` path after the name may be appended to a lite URL:
+/// visible ASCII or UTF-8 only, and no dot segment before the query.
+pub fn safe_proxy_path(rest: str) -> bool {
+    for i in 0..rest.len() {
+        let b = rest.byte(i)
+        if b <= 32 || b == 127 || b == '\\' || b == '#' { return false }
+    }
+    let end: u64 = rest.find("?") ?? rest.len()
+    let path = rest[0..end].clone()
+    for segment in path.split("/") {
+        let plain = std.text.lower(segment).replace("%2e", ".")
+        if plain == "." || plain == ".." { return false }
+    }
+    true
+}

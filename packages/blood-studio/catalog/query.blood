@@ -1,0 +1,219 @@
+/// Reading and marking: tree, filtered pages, full items, and the text a user pastes into a chat.
+namespace catalog
+
+/// The id the favourite lists hold for this item.
+priv fn star_id(r: protocol.Record) -> view str { if r.star.is_empty() { r.uid[0..] } else { r.star[0..] } }
+
+priv fn starred(list: catalog.List, r: protocol.Record) -> bool {
+    let id = catalog.star_id(r).to_owned()
+    if r.sound { list.sounds.contains(id) } else { list.effects.contains(id) }
+}
+
+/// Families one list stars through any of their takes, as `find` shows them.
+priv fn starred_groups(c: catalog.Catalog, list: catalog.List) -> Set<str> {
+    let groups: Set<str> = Set.new()
+    for k in 0..c.items.len() {
+        let r: view protocol.Record = record_of(c, k)
+        if !r.group.is_empty() && catalog.starred(list, r) { let _ = groups.insert(r.group.clone()) }
+    }
+    groups
+}
+
+priv fn mine_of(c: catalog.Catalog, r: protocol.Record) -> protocol.Mine {
+    let mine = protocol.Mine {}
+    for i in 0..c.marks.lists.len() {
+        let has = catalog.starred(c.marks.lists[i], r) ||
+            (!r.group.is_empty() && catalog.starred_groups(c, c.marks.lists[i]).contains(r.group))
+        if has { mine.lists.push(c.marks.lists[i].name.clone()) }
+    }
+    if c.marks.notes.get_view(r.uid.clone()) is .Some(note) {
+        mine.note = note.text.clone()
+        mine.role = note.role.clone()
+        mine.tags = note.tags.clone()
+        mine.by = note.by.clone()
+        mine.at = note.at.clone()
+    }
+    mine
+}
+
+priv fn list_index(c: catalog.Catalog, name: str) -> Option<u64> {
+    for i in 0..c.marks.lists.len() {
+        if c.marks.lists[i].name == name { return .Some(i) }
+    }
+    .None
+}
+
+priv fn below_node(path: str, node: str) -> bool {
+    node.is_empty() || path == node || path.len() > node.len() && path.starts_with(node) && path.byte(node.len()) == '/'
+}
+
+priv fn words_in(words: Vec<str>, haystack: str, note: str) -> bool {
+    for i in 0..words.len() {
+        if !haystack.contains(words[i]) && !note.contains(words[i]) { return false }
+    }
+    true
+}
+
+/// One page of the items every filter keeps, in registry order with Minecraft legacy last.
+pub fn Catalog.query(c: catalog.Catalog, q: protocol.Query) -> protocol.Page {
+    let words: Vec<str> = []
+    for word in std.text.lower(q.q).split(" ") {
+        if !word.is_empty() { words.push(word.clone()) }
+    }
+    let list = catalog.list_index(c, q.list)
+    let groups = if list is .Some(i) { catalog.starred_groups(c, c.marks.lists[i]) } else { Set.new() }
+    let page = protocol.Page { version: c.revision, total: 0 }
+    for k in 0..c.items.len() {
+        let r: view protocol.Record = record_of(c, k)
+        if !q.kind.is_empty() && r.kind != q.kind { continue }
+        if !catalog.below_node(r.path, q.path) { continue }
+        let favorite = if list is .Some(i) {
+            catalog.starred(c.marks.lists[i], r) || !r.group.is_empty() && groups.contains(r.group)
+        } else {
+            false
+        }
+        if q.fav && !favorite { continue }
+        let note = ""
+        let role = ""
+        let noted = false
+        if c.marks.notes.get_view(r.uid.clone()) is .Some(found) {
+            noted = true
+            note = found.text.clone()
+            role = found.role.clone()
+        }
+        if q.noted && !noted { continue }
+        if !q.role.is_empty() && role != q.role { continue }
+        if !words.is_empty() && !catalog.words_in(words, c.items[k].haystack, std.text.lower(note)) { continue }
+        if page.total >= q.offset && page.items.len() < q.limit {
+            page.items.push(protocol.Row {
+                uid: r.uid.clone()
+                kind: r.kind.clone()
+                path: r.path.clone()
+                title: r.title.clone()
+                about: catalog.shortened(r.about, 160)
+                origin: r.origin.clone()
+                license: r.license.clone()
+                thumb: !r.preview.thumb.is_empty()
+                audio: !r.preview.audio.is_empty()
+                video: !r.preview.video.is_empty()
+                favorite
+                note: move note
+                role: move role
+            })
+        }
+        page.total += 1
+    }
+    page
+}
+
+pub fn shortened(text: str, max: u64) -> str {
+    if text.len() <= max { return text.clone() }
+    "${text[0..text.floor_char_boundary(max)]}..."
+}
+
+/// The full item. Its films include every film whose ledger names the same source URL.
+pub fn Catalog.get(c: catalog.Catalog, uid: str) -> Option<protocol.Detail> {
+    let .Some(k) = c.by_uid.lookup(uid.clone()) else { return .None }
+    let record = record_of(c, k).to_owned()
+    if !record.url.is_empty() && c.films_of_url.get_view(record.url.clone()) is .Some(films) {
+        for i in 0..films.len() {
+            if !record.films.contains(films[i]) { record.films.push(films[i].clone()) }
+        }
+    }
+    let mine = catalog.mine_of(c, record)
+    .Some(protocol.Detail { record: move record, mine })
+}
+
+priv struct Branch {
+    title: str
+    path: str
+    count: u64 = 0
+    children: Vec<u64> = []
+}
+
+priv fn node_of(branches: Vec<catalog.Branch>, at: u64) -> protocol.Node {
+    let node = protocol.Node { path: branches[at].path.clone(), title: branches[at].title.clone(), count: branches[at].count }
+    for i in 0..branches[at].children.len() { node.children.push(catalog.node_of(branches, branches[at].children[i])) }
+    node
+}
+
+/// The sidebar, built from the items' paths in the order they first appear.
+pub fn Catalog.tree(c: catalog.Catalog) -> Vec<protocol.Node> {
+    let branches: Vec<catalog.Branch> = []
+    let found: Map<str, u64> = Map.new()
+    let roots: Vec<u64> = []
+    for k in 0..c.items.len() {
+        let r: view protocol.Record = record_of(c, k)
+        let path = ""
+        let parent: Option<u64> = .None
+        for segment in r.path.split("/") {
+            if !path.is_empty() { path.push("/") }
+            path.push(segment)
+            let at = match found.lookup(path.clone()) {
+                .Some(at) => at
+                .None => {
+                    let at = branches.len()
+                    branches.push(catalog.Branch { title: segment.clone(), path: path.clone() })
+                    found.insert(path.clone(), at)
+                    if parent is .Some(p) { branches[p].children.push(at) } else { roots.push(at) }
+                    at
+                }
+            }
+            branches[at].count += 1
+            parent = .Some(at)
+        }
+    }
+    let out: Vec<protocol.Node> = []
+    for i in 0..roots.len() { out.push(catalog.node_of(branches, roots[i])) }
+    out
+}
+
+/// Stars, unstars or notes one item and answers it as it now is.
+pub fn Catalog.mark(mut c: catalog.Catalog, change: protocol.MarkChange) -> protocol.Detail
+    needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { catalog.Failed }
+{
+    let .Some(k) = c.by_uid.lookup(change.uid.clone()) else {
+        fail catalog.Failed { message: "no item \"${change.uid}\"; find one with: blood-studio search <words>" }
+    }
+    let record = record_of(c, k).to_owned()
+    if change.favorite is .Some(on) {
+        let uids: Vec<str> = [catalog.star_id(record).to_owned()]
+        if !on && !record.group.is_empty() {
+            for j in 0..c.items.len() {
+                let other: view protocol.Record = record_of(c, j)
+                if other.group == record.group && other.uid != record.uid { uids.push(catalog.star_id(other).to_owned()) }
+            }
+        }
+        catalog.set_favorite(c.config.repo, change.list, record.sound, uids, on)?
+    }
+    if change.note.is_some() || change.role.is_some() || change.tags.is_some() {
+        catalog.set_note(c.config.repo, change)?
+    }
+    c.marks = catalog.load_marks(c.config.repo)
+    c.revision += 1
+    let mine = catalog.mine_of(c, record)
+    protocol.Detail { record: move record, mine }
+}
+
+/// What the user pastes into a chat with an AI: enough to find and use the item without the
+/// dashboard.
+pub fn copy_text(item: protocol.Detail) -> str {
+    let r: view protocol.Record = item.record
+    let out = std.bytes.Bytes.new()
+    out.push_str("${r.title} [${r.uid}] (${r.kind}, ${r.path})\n")
+    if !item.mine.note.is_empty() { out.push_str("note: ${item.mine.note}\n") }
+    if !item.mine.role.is_empty() { out.push_str("role: ${item.mine.role}\n") }
+    if !item.mine.tags.is_empty() { out.push_str("my tags: ${std.text.join(item.mine.tags, ", ")}\n") }
+    if !item.mine.lists.is_empty() { out.push_str("favourite in: ${std.text.join(item.mine.lists, ", ")}\n") }
+    if !r.about.is_empty() { out.push_str("about: ${r.about}\n") }
+    if !r.cli.is_empty() { out.push_str("cli: ${r.cli}\n") }
+    if !r.import_path.is_empty() { out.push_str("import: ${r.import_path}\n") }
+    if !r.file.is_empty() { out.push_str("file: ${r.file}\n") }
+    if !r.license.is_empty() {
+        let by = if r.author.is_empty() { "" } else { " by ${r.author}" }
+        out.push_str("licence: ${r.license}$by\n")
+    }
+    if !r.url.is_empty() { out.push_str("source: ${r.url}\n") }
+    if !r.films.is_empty() { out.push_str("used in: ${std.text.join(r.films, ", ")}\n") }
+    out.to_str() catch { std.Malformed { .. } => r.uid.clone() }
+}

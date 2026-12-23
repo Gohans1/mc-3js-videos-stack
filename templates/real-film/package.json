@@ -88,6 +88,7 @@
     "film-physics": "workspace:*",
     "film-props": "workspace:*",
     "film-stage": "workspace:*",
+    "film-worlds": "workspace:*",
     "real-actor": "workspace:*",
     "live-studio": "workspace:*",
     "n8ao": "catalog:",

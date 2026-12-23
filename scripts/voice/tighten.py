@@ -16,8 +16,9 @@ from fs_utils import replace_with_retry, write_json_atomic
 HELP = """Shortens the pauses between the words of a narration take without touching its speed or pitch (no chipmunk voice).
 In every gap between two aligned words, the quiet run is cut down to --keep seconds and spliced with a short crossfade;
 words, loud breaths and the stops inside a word stay as they were. The creator's hand-cut Shorts keep pauses of 0.05 to
-0.09 s, so 0.05 is the default.
-  bun run voice:tighten <take> <out.wav> [--keep 0.05] [--lead 0.08] [--tail 0.25] [--quiet -32]
+0.09 s, so 0.05 is the default. --hold <word>=<sec> keeps a longer beat after every <word> (case and punctuation ignored),
+--hold <word>#<n>=<sec> only after its n-th time.
+  bun run voice:tighten <take> <out.wav> [--keep 0.05] [--hold crime=0.15] [--hold list#1=0.1] [--lead 0.08] [--tail 0.25]
 e.g. bun run voice:tighten voice/raw/vo.mp3 voice/takes/vo.wav
 To stitch the best parts of several takes, give ranges of word numbers from their words.json (first word is 0, both ends
 included): each is cut at the quietest point of the pause beside it, joined to <out.stem>.joined.wav, then tightened.
@@ -80,7 +81,12 @@ def quiet_run(db, a, b, quiet):
     return best
 
 
-def find_cuts(x, words, keep, quiet, lead=0.08, tail=0.25):
+def plain(word):
+    return "".join(ch for ch in word.lower() if ch.isalnum() or ch == "'")
+
+
+def find_cuts(x, words, keep, quiet, lead=0.08, tail=0.25, hold=None):
+    hold = hold or {}
     hop = int(FRAME * SR)
     if len(x) < hop:
         return []
@@ -101,7 +107,7 @@ def find_cuts(x, words, keep, quiet, lead=0.08, tail=0.25):
                 cuts.append((c0, c1, "<start>", words[0]["w"]))
                 prev_c1 = c1
 
-    for w, nxt in zip(words, words[1:]):
+    for i, (w, nxt) in enumerate(zip(words, words[1:])):
         if nxt["s"] - w["e"] < MIN_GAP:
             continue
         a = max(0, int((w["e"] - REACH) / FRAME))
@@ -111,9 +117,10 @@ def find_cuts(x, words, keep, quiet, lead=0.08, tail=0.25):
         if a >= b:
             continue
         q0, q1 = quiet_run(db, a, b, quiet)
-        if (q1 - q0) * FRAME > keep + 2 * XFADE:
-            c0 = max(q0 * FRAME + keep / 2, XFADE, (prev_c1 + XFADE) if prev_c1 is not None else 0.0)
-            c1 = min(q1 * FRAME - keep / 2, dur - XFADE)
+        gap = hold.get(i, keep)
+        if (q1 - q0) * FRAME > gap + 2 * XFADE:
+            c0 = max(q0 * FRAME + gap / 2, XFADE, (prev_c1 + XFADE) if prev_c1 is not None else 0.0)
+            c1 = min(q1 * FRAME - gap / 2, dur - XFADE)
             if c1 - c0 > XFADE:
                 cuts.append((c0, c1, w["w"], nxt["w"]))
                 prev_c1 = c1
@@ -267,6 +274,13 @@ def main():
     parser.add_argument("take", nargs="+", help="a take, or <take>:<first word>-<last word> ranges to stitch in order")
     parser.add_argument("out")
     parser.add_argument("--keep", type=float, default=0.05, help="seconds of pause left in each gap (default 0.05)")
+    parser.add_argument(
+        "--hold",
+        action="append",
+        default=[],
+        metavar="WORD=SEC",
+        help="keep SEC seconds of pause after every WORD instead of --keep (repeatable)",
+    )
     parser.add_argument("--lead", type=float, default=0.08, help="seconds of silence kept before the first word; <= 0 disables (default 0.08)")
     parser.add_argument("--tail", type=float, default=0.25, help="seconds of silence kept after the last word; <= 0 disables (default 0.25)")
     parser.add_argument(
@@ -287,8 +301,24 @@ def main():
         stop(f"no word timings {timings}: bun run voice:align {src.as_posix()} writes them")
     sheet = json.loads(timings.read_text(encoding="utf-8-sig"))
     words = sheet["words"] if isinstance(sheet, dict) else sheet
+    hold = {}
+    for item in args.hold:
+        word, _, sec = item.partition("=")
+        word, _, nth = word.partition("#")
+        try:
+            pause, n = float(sec), int(nth) if nth else None
+        except ValueError:
+            stop(f"--hold {item}: write it as <word>=<seconds> or <word>#<n>=<seconds>, e.g. --hold crime=0.15")
+        if not 0 < pause <= 1:
+            stop(f"--hold {item}: the pause is in seconds, more than 0 and at most 1")
+        said = [i for i, w in enumerate(words[:-1]) if plain(w["w"]) == plain(word)]
+        if n is not None:
+            said = said[n - 1 : n] if n >= 1 else []
+        if not said:
+            stop(f"--hold {item}: {timings.name} has no such word with a pause after it")
+        hold.update({i: pause for i in said})
     x = load(src)
-    cuts = find_cuts(x, words, args.keep, args.quiet, args.lead, args.tail)
+    cuts = find_cuts(x, words, args.keep, args.quiet, args.lead, args.tail, hold)
     y = splice(x, cuts)
     tightened = moved_words(words, cuts)
     write_take(out, y, {**sheet, "dur": round(len(y) / SR, 2), "words": tightened} if isinstance(sheet, dict) else tightened)

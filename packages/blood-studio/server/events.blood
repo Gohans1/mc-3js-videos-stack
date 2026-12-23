@@ -1,0 +1,10 @@
+/// The one server-sent event stream, `GET /api/events`.
+namespace server
+
+pub const TOPIC: str = "events"
+
+/// Publishes to every open page from a task other than the request loop.
+pub fn announce(handle: http.ServerHandle, event: str, data: str) needs { http.SseHub } {
+    let _ = http.SseHub.publish(TOPIC, http.SseFrame { event: event.clone(), data: data.clone() })
+    http.ServerHandle.wake(handle)
+}

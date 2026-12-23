@@ -1,0 +1,173 @@
+/// Sound, music, the Core Kit and the shared voices. Sound ids and kinds follow `find`: the file
+/// name is the id, and `vault/sound/SOURCES.json` adds licence, origin and take family.
+namespace catalog
+
+pub struct Sounds {}
+
+impl catalog.Source for catalog.Sounds {
+    fn name() -> str { "sounds" }
+
+    fn inputs() -> Vec<catalog.Input> {
+        [
+            catalog.list("{local}/mc-sound/**/*.wav,ogg"),
+            catalog.read("{local}/mc-sound/SOURCES.json"),
+            catalog.list("{local}/sound/**/*.wav,ogg"),
+            catalog.read("{local}/sound/SOURCES.json"),
+        ]
+    }
+
+    fn records(files: catalog.Files, mut out: catalog.Out) {
+        let meta: Map<str, std.json.Value> = Map.new()
+        for doc in files.docs {
+            let .Some(root) = out.json(doc) else { continue }
+            if root is .Object { keys, values } {
+                for i in 0..keys.len() { meta.insert(keys[i].clone(), values[i].clone()) }
+            }
+        }
+        let waves: Set<str> = Set.new()
+        for i in 0..files.paths.len() {
+            if files.paths[i].ends_with(".wav") { let _ = waves.insert(files.paths[i].clone()) }
+        }
+        let mc = "${files.roots.local}/mc-sound"
+        let vault = "${files.roots.local}/sound"
+        for i in 0..files.paths.len() {
+            let path: view str = files.paths[i]
+            if !path.ends_with(".wav") && !path.ends_with(".ogg") { continue }
+            let name = catalog.stem(path).to_owned()
+            if name.ends_with(".part") { continue }
+            if path.ends_with(".ogg") && waves.contains("${path[0..path.len() - 4]}.wav") { continue }
+            let below = catalog.below(path, if path.starts_with(mc) { mc[0..] } else { vault[0..] })
+            if below.is_empty() { continue }
+            let folder = below[0].clone()
+            let group = ""
+            let first: u64 = if folder == "bgm" || folder == "sfx" || folder == "mc" { 1 } else { 0 }
+            for k in first..below.len() - 1 {
+                if !group.is_empty() { group.push("/") }
+                group.push(below[k])
+            }
+            let kind = if first == 1 { folder.clone() } else { "sfx" }
+            let title = name.clone()
+            let about = ""
+            let license = ""
+            let url = ""
+            let origin = ""
+            let family = ""
+            if meta.get_view(name.clone()) is .Some(m) {
+                let declared = catalog.text(m, "kind")
+                if declared == "sfx" || declared == "bgm" || declared == "mc" { kind = move declared }
+                let category = catalog.text(m, "category")
+                if !category.is_empty() { group = move category }
+                let named = catalog.text(m, "title")
+                if !named.is_empty() { title = move named }
+                about = catalog.text(m, "for")
+                license = catalog.text(m, "license")
+                url = catalog.text(m, "url")
+                origin = catalog.text(m, "origin")
+                family = catalog.text(m, "family")
+            }
+            let top = if kind == "bgm" { "Sound/Music" } else if kind == "mc" { "Minecraft legacy/Sounds" } else { "Sound/SFX" }
+            if !group.is_empty() { top = "$top/$group" }
+            let facts: Vec<protocol.Fact> = []
+            if !origin.is_empty() { facts.push(catalog.fact("recording", origin)) }
+            out.add(protocol.Record {
+                uid: name.clone()
+                kind: move kind
+                path: move top
+                title: move title
+                about: move about
+                origin: "downloaded"
+                url: move url
+                license: move license
+                cli: "bun run find --show $name"
+                file: path.to_owned()
+                facts: move facts
+                preview: protocol.Preview { audio: path.to_owned() }
+                group: move family
+                sound: true
+            })
+        }
+    }
+}
+
+/// The Core Sound Kit: a triaged view over the same sounds, so it stars the sound itself.
+pub struct SoundKit {}
+
+impl catalog.Source for catalog.SoundKit {
+    fn name() -> str { "sound-kit" }
+
+    fn inputs() -> Vec<catalog.Input> { [catalog.read("{repo}/sound-kit/core.json")] }
+
+    fn records(files: catalog.Files, mut out: catalog.Out) {
+        for doc in files.docs {
+            let .Some(root) = out.json(doc) else { continue }
+            let .Some(items) = root.get_view("items") else {
+                out.error("no items object", doc.path)
+                continue
+            }
+            if items is .Object { keys, values } {
+                for i in 0..keys.len() {
+                    let id: view str = keys[i]
+                    let status = catalog.text(values[i], "status")
+                    out.add(protocol.Record {
+                        uid: "kit:$id"
+                        kind: "kit"
+                        path: "Sound/Core Kit/${catalog.words(status)}"
+                        title: id.to_owned()
+                        about: catalog.text(values[i], "note")
+                        tags: catalog.strings(values[i], "tags")
+                        aliases: [id.to_owned()]
+                        cli: "bun run sound:kit show $id"
+                        facts: [
+                            catalog.fact("category", catalog.text(values[i], "category")),
+                            catalog.fact("rating", "${catalog.number(values[i], "rating") ?? 0.0}"),
+                        ]
+                        preview: protocol.Preview { loader: "sound" }
+                        sound: true
+                        star: id.to_owned()
+                    })
+                }
+            }
+        }
+    }
+}
+
+pub struct Voices {}
+
+impl catalog.Source for catalog.Voices {
+    fn name() -> str { "voices" }
+
+    fn inputs() -> Vec<catalog.Input> { [catalog.read("{local}/voices/shared-en.json")] }
+
+    fn records(files: catalog.Files, mut out: catalog.Out) {
+        for doc in files.docs {
+            let .Some(root) = out.json(doc) else { continue }
+            let .Some(voices) = root.get_view("voices") else {
+                out.error("no voices array", doc.path)
+                continue
+            }
+            for i in 0..voices.len() {
+                let .Some(v) = voices.at_view(i) else { continue }
+                let id = catalog.text(v, "id")
+                let use_case = catalog.text(v, "useCase")
+                let tags: Vec<str> = []
+                for key in ["gender", "age", "accent", "descriptive", "category"] {
+                    let word = catalog.text(v, key)
+                    if !word.is_empty() { tags.push(move word) }
+                }
+                let group = if use_case.is_empty() { "Other" } else { catalog.words(use_case) }
+                out.add(protocol.Record {
+                    uid: "voice:$id"
+                    kind: "voice"
+                    path: "Sound/Voices/$group"
+                    title: catalog.text(v, "name")
+                    about: catalog.text(v, "description")
+                    tags: move tags
+                    origin: "downloaded"
+                    license: "ElevenLabs voice library terms"
+                    facts: [catalog.fact("voice id", id)]
+                    preview: protocol.Preview { audio: catalog.text(v, "previewUrl"), loader: "remote-audio" }
+                })
+            }
+        }
+    }
+}

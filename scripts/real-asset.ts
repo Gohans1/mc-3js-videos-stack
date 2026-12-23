@@ -100,6 +100,7 @@ import {
   checkLedgerSlot,
   commitStageDir,
   fabShelfFilesIfSatisfied,
+  kindFrom,
   ledgersInDir,
   liveFilmLicenses,
   liveLedgerEntries,
@@ -194,6 +195,7 @@ REAL_BROWSER_PORT, REAL_BROWSER_PROFILE and REAL_BROWSER_CHROME change the port,
   bun run real-asset pack list
   bun run real-asset pack export lion-stare --from films/lion-stare
   bun run real-asset pack install lion-stare --film films/my-film
+  bun run real-asset pack install grand-buffet --part lobster-platter --film films/my-film
   bun run real-asset credits
 
 login <fab|mixamo>  Open Fab (https://www.fab.com) or Mixamo (https://www.mixamo.com) in a visible Chrome window
@@ -219,6 +221,8 @@ get <id> [<id>...]  Download into assets/public/<dir>/ and record source, author
                     ambientCG: <dir>/<id>/<id>_Color, _NormalGL, _Roughness and, when made, _AmbientOcclusion, _Metalness,
                     _Opacity, _Displacement JPGs and surface.json (the zip's DirectX normals and other engines' files are left out).
                     Real sizes (a model's, a texture tile's) also go into SOURCES.json as "size".
+                    An animal model is marked "kind": "animal" there from the source's category (add it by hand when it has none,
+                    plus "origin": "edited" once you reshape one): that lists it under Animals in blood-studio.
                     Sketchfab: <dir>/<name>.glb; spec/gloss materials (drawn white by three.js) are converted to
                     metal/rough and SOURCES.json "changes" says so. NonCommercial, NoDerivs, Standard and Editorial licenses are refused.
                     CC BY-SA needs --allow-share-alike: whether a video using it must itself be CC BY-SA is unsettled,
@@ -303,7 +307,7 @@ metalrough <file>   Convert KHR_materials_pbrSpecularGlossiness materials in a .
 pack list           List shared binary asset packs in scripts/real-asset/packs/ with counts & shelf readiness.
 pack export <pack> --from <film>
                     Copy local pack files from <film>/assets/public/ into <shelf>/packs/<pack>/ (refuses restricted/Fab Personal licenses).
-pack install <pack> [--film <dir>] [--skip-fab]
+pack install <pack> [--part <id>] [--film <dir>] [--skip-fab]
                     Install a pack's API/shelf assets, Rocketbox MIT cast GLBs, and local files into <film>/assets/public/ and merge SOURCES.json.
 unused              List assets/public entries no string in the film names: its src/, lab/, tools/ and the
                     workspace modules they import are read; a file stem or folder name counts, and so does a
@@ -356,6 +360,8 @@ credits             Every SOURCES.json under assets/public and sound/ as attribu
 --keep-raw <list>   Comma-separated texture names/URIs/slots to keep raw (non-KTX2) in compress.
 --film <path>       Film folder (default the current folder).
 --from <path>       Source film folder for pack export.
+--part <id>         Only what one part of a film-worlds place loads (pack install; bun run find <word> --kind prop
+                    lists them as film-worlds:<place>:<part>).
 --skip-fab          Skip Fab Standard License assets during pack install.
 --look              Download each result's picture and lay them out numbered in list order on contact sheets
                     (search and shelf; at most 36, 12 per sheet, in the system temp folder; open the printed sheet
@@ -405,6 +411,7 @@ const argv = import.meta.main
         "--film PATH",
         "--from PATH",
         "--skip-fab",
+        "--part ID",
         "--json",
         "--allow-share-alike",
         "--in-place",
@@ -442,6 +449,7 @@ let values: {
   film?: string;
   from?: string;
   "skip-fab"?: boolean;
+  part?: string;
   json?: boolean;
   "allow-share-alike"?: boolean;
   "in-place"?: boolean;
@@ -481,6 +489,7 @@ if (import.meta.main) {
         film: { type: "string" },
         from: { type: "string" },
         "skip-fab": { type: "boolean" },
+        part: { type: "string" },
         json: { type: "boolean" },
         "allow-share-alike": { type: "boolean" },
         "in-place": { type: "boolean" },
@@ -1362,6 +1371,9 @@ async function getSketchfab(
     url,
     license,
     licenseUrl,
+    ...kindFrom(
+      useShelf ? shelvedEntry!.categories : (sketchfabMeta.categories ?? []).map((c: { name: string }) => c.name),
+    ),
   };
   checkLedgerSlot(dir, file, `${dirName}/${file}`, entry.url);
   const to = join(dir, file);
@@ -1730,6 +1742,7 @@ async function getFab(
     url: `${FAB}/listings/${uid}`,
     license: FAB_LICENSE,
     licenseUrl: FAB_LICENSE_URL,
+    ...kindFrom(useShelf ? shelvedEntry!.categories : fabShelfMeta(listing!, [], undefined).categories),
   };
   checkLedgerSlot(dir, name, `${dirName}/${name}`, ledgerEntry.url);
   const folder = join(dir, name);
@@ -2939,12 +2952,12 @@ try {
       }
     } else if (sub === "install") {
       const packName = rest[1];
-      if (!packName || rest.length > 2) usageFail("pack install takes <pack> [--film <dir>] [--skip-fab]");
+      if (!packName || rest.length > 2) usageFail("pack install takes <pack> [--part <id>] [--film <dir>] [--skip-fab]");
       const getAssetForPack: GetAssetFn = async (id, opts) =>
         getAsset(id, { ...opts, quiet: true });
       const report = await installPack(
         packName,
-        { film: values.film, skipFab: Boolean(values["skip-fab"]) },
+        { film: values.film, skipFab: Boolean(values["skip-fab"]), part: values.part },
         { getAsset: getAssetForPack },
       );
       if (json) {
@@ -2959,7 +2972,7 @@ try {
         console.log("next: bun run real-asset credits --used");
       }
     } else {
-      usageFail("pack takes list, export <pack> --from <filmDir>, or install <pack> [--film <dir>] [--skip-fab]");
+      usageFail("pack takes list, export <pack> --from <filmDir>, or install <pack> [--part <id>] [--film <dir>] [--skip-fab]");
     }
   } else if (command === "stock") {
     if (!target) usageFail("stock what? bun run real-asset stock <list.json>");

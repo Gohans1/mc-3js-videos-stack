@@ -1,0 +1,87 @@
+{
+  "stations": {},
+  "fill": {},
+  "plate": [
+    {
+      "t": 0,
+      "size": "plate"
+    }
+  ],
+  "boards": {
+    "price": [
+      {
+        "t": 0,
+        "title": "DINNER BUFFET",
+        "big": "$15",
+        "lines": [
+          "All you can eat  ·  per person",
+          "Kids under 10  $8",
+          "Drinks sold separately"
+        ]
+      }
+    ],
+    "drinks": [
+      {
+        "t": 0,
+        "title": "DRINKS",
+        "lines": [
+          "Coca-Cola  ·  Pepsi  ·  7UP   $3",
+          "Fresh orange juice   $4",
+          "Water   $2"
+        ]
+      }
+    ],
+    "stand": [
+      {
+        "t": 0,
+        "title": "PLEASE",
+        "lines": [
+          "Take only what",
+          "you can eat"
+        ]
+      }
+    ],
+    "scale": [
+      {
+        "t": 0,
+        "big": "0.0 kg"
+      }
+    ],
+    "timer": [
+      {
+        "t": 0,
+        "big": "60:00",
+        "accent": "#ff4b3a"
+      }
+    ]
+  },
+  "props": {},
+  "bowls": [
+    {
+      "t": 0,
+      "count": 0
+    },
+    {
+      "t": 39,
+      "count": 100
+    }
+  ],
+  "doors": [
+    {
+      "t": 2.4,
+      "amount": 0
+    },
+    {
+      "t": 3.9,
+      "amount": 1
+    },
+    {
+      "t": 6,
+      "amount": 1
+    },
+    {
+      "t": 6.02,
+      "amount": 0
+    }
+  ]
+}

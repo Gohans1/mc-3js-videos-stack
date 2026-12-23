@@ -1,0 +1,260 @@
+
+import type {
+  ShowOptions,
+  Theme,
+  ViewerCommand,
+  ViewerEvent,
+  ViewerRecord,
+  ViewerStats,
+  ViewSnapshot,
+} from "./messages";
+import type { Stage } from "./stage";
+
+export class ViewerError extends Error {}
+
+export type SurfaceName = "stage" | "own" | "dom";
+
+export interface Surface {
+  host: HTMLElement;
+  stage: Stage | null;
+}
+
+export interface Surfaces {
+  prepare(name: SurfaceName, signal: AbortSignal): Promise<Surface>;
+  setTheme(theme: Theme): void;
+  setVisible(visible: boolean): void;
+  notice(text: string | null): void;
+  stats(): ViewerStats;
+  dispose(): void;
+}
+
+export type ViewCommand = Extract<
+  ViewerCommand,
+  { type: "motion" | "set" | "play" | "pause" | "seek" | "rate" | "loop" | "angle" | "reset" }
+>;
+
+export interface Capture {
+  dataUrl: string;
+  width: number;
+  height: number;
+}
+
+export interface View {
+  snapshot(): ViewSnapshot;
+  command(command: ViewCommand): void | Promise<void>;
+  setTheme(theme: Theme): void;
+  setActive(active: boolean): void;
+  capture(): Capture;
+  dispose(): void;
+}
+
+export interface OpenContext {
+  record: ViewerRecord;
+  options: ShowOptions;
+  theme: Theme;
+  signal: AbortSignal;
+  surface: Surface;
+  apiBase: string;
+  progress(stage: "download" | "prepare", loaded: number, total: number): void;
+  warn(reason: string): void;
+  changed(): void;
+  ticked(time: number, playing: boolean): void;
+  fail(reason: string): void;
+}
+
+export type Opener = (context: OpenContext) => Promise<View>;
+
+export interface Kind {
+  id: string;
+  surface: SurfaceName;
+  matches(record: ViewerRecord): boolean;
+  load(): Promise<Opener>;
+}
+
+export interface SessionOptions {
+  kinds: readonly Kind[];
+  surfaces: Surfaces;
+  apiBase: string;
+  emit(event: ViewerEvent): void;
+}
+
+export interface Session {
+  send(command: ViewerCommand): void;
+  setActive(active: boolean): void;
+  dispose(): void;
+}
+
+type Slot =
+  | { at: "empty" }
+  | { at: "loading"; uid: string; abort: AbortController; queued: ViewCommand[] }
+  | { at: "shown"; uid: string; view: View; abort: AbortController }
+  | { at: "failed"; uid: string };
+
+const THROTTLE_MS = 100;
+
+function reasonOf(error: unknown): string {
+  if (error instanceof ViewerError) return error.message;
+  const message = error instanceof Error ? error.message : String(error);
+  return `this item could not be shown: ${message}`;
+}
+
+function noViewerReason(record: ViewerRecord): string {
+  const how = record.cli || record.import_path;
+  const what = `the viewer cannot show a ${record.kind} like "${record.title}"`;
+  return how ? `${what}; use: ${how}` : what;
+}
+
+export function createSession({ kinds, surfaces, apiBase, emit }: SessionOptions): Session {
+  let slot: Slot = { at: "empty" };
+  let theme: Theme = "dark";
+  let active = true;
+
+  const emitState = () => {
+    if (slot.at === "shown") emit({ type: "state", state: { uid: slot.uid, ...slot.view.snapshot() } });
+  };
+
+  const close = () => {
+    const closing = slot;
+    slot = { at: "empty" };
+    if (closing.at === "loading") closing.abort.abort();
+    if (closing.at === "shown") {
+      closing.abort.abort();
+      closing.view.dispose();
+    }
+    surfaces.notice(null);
+  };
+
+  const fail = (uid: string, reason: string) => {
+    emit({ type: "error", uid, reason });
+    surfaces.notice(reason);
+  };
+
+  const run = async (view: View, uid: string, command: ViewCommand) => {
+    try {
+      await view.command(command);
+    } catch (error) {
+      if ((error as Error)?.name !== "AbortError") emit({ type: "warning", uid, reason: reasonOf(error) });
+    }
+    if (slot.at === "shown" && slot.view === view) emitState();
+  };
+
+  const show = async (record: ViewerRecord, options: ShowOptions) => {
+    close();
+    const uid = record.uid;
+    const abort = new AbortController();
+    const queued: ViewCommand[] = [];
+    slot = { at: "loading", uid, abort, queued };
+    const { signal } = abort;
+    let progressAt = 0;
+    let tickedAt = 0;
+    try {
+      const kind = kinds.find((k) => k.matches(record));
+      if (!kind) throw new ViewerError(noViewerReason(record));
+      surfaces.notice("Loading…");
+      const open = await kind.load();
+      signal.throwIfAborted();
+      const surface = await surfaces.prepare(kind.surface, signal);
+      signal.throwIfAborted();
+      const view = await open({
+        record,
+        options,
+        theme,
+        signal,
+        surface,
+        apiBase,
+        progress(stage, loaded, total) {
+          const now = performance.now();
+          if (signal.aborted || (now - progressAt < THROTTLE_MS && loaded < total)) return;
+          progressAt = now;
+          emit({ type: "progress", uid, stage, loaded, total });
+          if (slot.at === "loading" && total > 0)
+            surfaces.notice(`Loading… ${Math.round((100 * loaded) / total)}%`);
+        },
+        warn: (reason) => {
+          if (!signal.aborted) emit({ type: "warning", uid, reason });
+        },
+        changed: () => {
+          if (!signal.aborted) emitState();
+        },
+        ticked(time, playing) {
+          const now = performance.now();
+          if (signal.aborted || (now - tickedAt < THROTTLE_MS && playing)) return;
+          tickedAt = now;
+          emit({ type: "time", uid, time, playing });
+        },
+        fail: (reason) => {
+          if (!signal.aborted) fail(uid, reason);
+        },
+      });
+      if (signal.aborted) {
+        view.dispose();
+        return;
+      }
+      slot = { at: "shown", uid, view, abort };
+      surfaces.notice(null);
+      view.setTheme(theme);
+      view.setActive(active);
+      for (const command of queued) {
+        await run(view, uid, command);
+        if (signal.aborted) return;
+      }
+      if (queued.length === 0) emitState();
+    } catch (error) {
+      if (signal.aborted) return;
+      slot = { at: "failed", uid };
+      fail(uid, reasonOf(error));
+    }
+  };
+
+  const setActive = (next: boolean) => {
+    active = next;
+    surfaces.setVisible(next);
+    if (slot.at === "shown") slot.view.setActive(next);
+  };
+
+  return {
+    setActive,
+    send(command) {
+      switch (command.type) {
+        case "show":
+          void show(command.record, command.options ?? {});
+          return;
+        case "clear":
+          close();
+          emit({ type: "state", state: null });
+          return;
+        case "theme":
+          theme = command.theme;
+          surfaces.setTheme(theme);
+          if (slot.at === "shown") slot.view.setTheme(theme);
+          return;
+        case "visible":
+          setActive(command.visible);
+          return;
+        case "stats":
+          emit({ type: "stats", stats: surfaces.stats(), request: command.request });
+          return;
+        case "capture": {
+          if (slot.at !== "shown") {
+            emit({ type: "warning", uid: "", reason: "there is nothing to capture" });
+            return;
+          }
+          try {
+            emit({ type: "captured", uid: slot.uid, ...slot.view.capture(), request: command.request });
+          } catch (error) {
+            emit({ type: "warning", uid: slot.uid, reason: reasonOf(error) });
+          }
+          return;
+        }
+        default:
+          if (slot.at === "loading") slot.queued.push(command);
+          else if (slot.at === "shown") void run(slot.view, slot.uid, command);
+          else emit({ type: "warning", uid: "", reason: `nothing is shown, so ${command.type} does nothing` });
+      }
+    },
+    dispose() {
+      close();
+      surfaces.dispose();
+    },
+  };
+}

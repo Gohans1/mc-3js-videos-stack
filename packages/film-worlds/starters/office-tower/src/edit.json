@@ -1,0 +1,15 @@
+{
+ "end": 11,
+ "voice": {
+  "edits": {},
+  "warp": [],
+  "lines": []
+ },
+ "takes": [],
+ "beats": {},
+ "look": {
+  "toneMapping": "agx",
+  "agxLook": "punchy",
+  "saturation": -0.16
+ }
+}

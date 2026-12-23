@@ -1,0 +1,401 @@
+/// The studios list and the start and stop of a film's `studio:lite`. One task owns the slow work
+/// (`netstat`, `tailscale`, launching lite); the request loop only reads the board and queues asks.
+namespace server
+
+const COMMAND_NS: u64 = 20_000_000_000
+/// `lite.mjs --detach` waits up to 60 s for the studio to answer.
+const LAUNCH_NS: u64 = 90_000_000_000
+
+@derive(Copy, std.Eq, std.Show, std.Json)
+pub enum Run { Off, Starting, Running, Stopping, Failed }
+
+/// A studio a scan saw answering.
+@derive(std.Json)
+pub struct Found {
+    pub film: str
+    pub lite: bool
+    pub port: u16
+    pub remote: str
+    pub remote_answers: bool
+}
+
+/// A start or stop asked for here and not yet seen done. Only a film's lite has one.
+@derive(std.Eq)
+pub enum Pending {
+    Starting
+    Stopping
+    Failed { message: str }
+}
+
+@derive(std.Json)
+pub struct StudioView {
+    pub state: server.Run
+    pub port: u16 = 0
+    pub url: str = ""
+    pub remote: str = ""
+    pub remote_answers: bool = false
+    pub error: str = ""
+}
+
+@derive(std.Json)
+pub struct FilmStudios {
+    pub film: str
+    pub lite: server.StudioView
+    pub full: server.StudioView
+}
+
+/// The answer of `GET /api/studios`.
+@derive(std.Json)
+pub struct Overview {
+    pub version: u64
+    pub scanned_at_ms: u64
+    pub films: Vec<server.FilmStudios>
+    pub renders: Vec<server.Job>
+    pub warnings: Vec<str>
+}
+
+pub enum StudioAsk {
+    Scan
+    Start { film: str }
+    Stop { film: str }
+}
+
+/// What one look at the machine found.
+@derive(std.Json)
+pub struct Scan {
+    pub films: Vec<str> = []
+    pub found: Vec<server.Found> = []
+    pub renders: Vec<server.Job> = []
+    pub warnings: Vec<str> = []
+}
+
+/// The last scan and what was asked since, shared by the request loop and the studios task.
+pub struct Board {
+    pub version: u64 = 0
+    pub scanned_at_ms: u64 = 0
+    pub seen: server.Scan = server.Scan {}
+    pub pending: Map<str, server.Pending> = Map.new()
+    pub scan_queued: bool = false
+}
+
+pub fn overview(films: [str], found: [server.Found], pending: Map<str, server.Pending>) -> Vec<server.FilmStudios> {
+    let rows: Vec<server.FilmStudios> = []
+    for film in films {
+        let lite = view(film, true, found)
+        if pending.get_view(film) is .Some(asked) {
+            match asked {
+                .Starting => if lite.state != .Running { lite.state = .Starting }
+                .Stopping => lite.state = .Stopping
+                .Failed { message } => if lite.state != .Running {
+                    lite.state = .Failed
+                    lite.error = message.clone()
+                }
+            }
+        }
+        rows.push(server.FilmStudios { film: film.clone(), lite: move lite, full: view(film, false, found) })
+    }
+    rows
+}
+
+priv fn view(film: str, lite: bool, found: [server.Found]) -> server.StudioView {
+    let wanted = std.text.lower(film)
+    for i in 0..found.len() {
+        if found[i].lite != lite || std.text.lower(found[i].film) != wanted { continue }
+        return server.StudioView {
+            state: .Running
+            port: found[i].port
+            url: "http://127.0.0.1:${found[i].port}/"
+            remote: found[i].remote.clone()
+            remote_answers: found[i].remote_answers
+        }
+    }
+    server.StudioView { state: .Off }
+}
+
+pub fn Board.overview(board: server.Board) -> server.Overview {
+    server.Overview {
+        version: board.version
+        scanned_at_ms: board.scanned_at_ms
+        films: server.overview(board.seen.films, board.seen.found, board.pending)
+        renders: board.seen.renders.clone()
+        warnings: board.seen.warnings.clone()
+    }
+}
+
+/// The port of `film`'s running lite, as the last scan saw it.
+pub fn Board.lite_port(board: server.Board, film: str) -> Option<u16> {
+    let row = view(film, true, board.seen.found)
+    if row.state == .Running { .Some(row.port) } else { .None }
+}
+
+/// Drops a lite the last scan saw and that no longer answers.
+pub fn Board.forget_lite(mut board: server.Board, film: str) {
+    let wanted = std.text.lower(film)
+    let kept: Vec<server.Found> = []
+    for i in 0..board.seen.found.len() {
+        if board.seen.found[i].lite && std.text.lower(board.seen.found[i].film) == wanted { continue }
+        kept.push(board.seen.found[i].clone())
+    }
+    board.seen.found = move kept
+    board.version += 1
+}
+
+/// Notes a start or stop. Returns what the studios task has to do, or `None` when the lite is
+/// already where it was asked to be.
+pub fn Board.ask(mut board: server.Board, film: str, start: bool) -> Option<server.StudioAsk> {
+    let running = server.Board.lite_port(board, film).is_some()
+    let starting = board.pending.get_view(film) is .Some(.Starting)
+    if start {
+        if running || starting { return .None }
+        board.pending.insert(film.clone(), .Starting)
+        board.version += 1
+        return .Some(.Start { film: film.clone() })
+    }
+    if !running && !starting { return .None }
+    board.pending.insert(film.clone(), .Stopping)
+    board.version += 1
+    .Some(.Stop { film: film.clone() })
+}
+
+/// Takes a scan in. Returns whether anything a page shows has changed.
+priv fn record(mut board: server.Board, move seen: server.Scan, at_ms: u64) -> bool {
+    let changed = std.json.encode(seen) != std.json.encode(board.seen)
+    board.seen = move seen
+    board.scanned_at_ms = at_ms
+    board.scan_queued = false
+    if changed { board.version += 1 }
+    changed
+}
+
+/// What `tailscale serve` publishes, from the last time it answered.
+priv struct Published {
+    status: str = ""
+    warnings: Vec<str> = []
+}
+
+/// Runs until `asks` closes. `root` is the repository, `logs` a directory for lite's output.
+pub fn studios_task(
+    root: str,
+    logs: str,
+    asks: std.sync.Channel<server.StudioAsk>,
+    shared: std.sync.Shared<std.sync.Mutex<server.Board>>,
+    handle: http.ServerHandle,
+) needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Clock, std.tasks.Tasks, http.Client, http.SseHub } {
+    let published = Published {}
+    look(root, published, shared, handle)
+    learn(root, mut published, shared, handle)
+    while (try asks.recv()).ok() is .Some(ask) {
+        match ask {
+            .Scan => look(root, published, shared, handle),
+            .Start { film } => {
+                let result = lite_command(root, logs, film, "--detach")
+                look(root, published, shared, handle)
+                settle(shared, film, move result, handle)
+            },
+            .Stop { film } => {
+                look(root, published, shared, handle)
+                let running = std.sync.Shared.with_mutex(shared, { mut board => server.Board.lite_port(board, film).is_some() })
+                let result: std.Result<(), str> = if running { lite_command(root, logs, film, "--stop") } else { .Ok(()) }
+                look(root, published, shared, handle)
+                settle(shared, film, move result, handle)
+            },
+        }
+        learn(root, mut published, shared, handle)
+    }
+}
+
+/// Asks Tailscale what it publishes. That can take as long as `COMMAND_NS`, so it runs only after
+/// what this machine already knows is on the board.
+priv fn learn(
+    root: str,
+    mut published: Published,
+    shared: std.sync.Shared<std.sync.Mutex<server.Board>>,
+    handle: http.ServerHandle,
+) needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Clock, std.tasks.Tasks, http.Client, http.SseHub } {
+    let warnings: Vec<str> = []
+    let answer = output("tailscale", ["serve", "status", "--json"], mut warnings)
+    // Empty means the command did not answer: what it published before most likely still stands.
+    let status = if answer.is_empty() { published.status.clone() } else { move answer }
+    if status == published.status && std.json.encode(warnings) == std.json.encode(published.warnings) { return }
+    published.status = move status
+    published.warnings = move warnings
+    look(root, published, shared, handle)
+}
+
+priv fn settle(
+    shared: std.sync.Shared<std.sync.Mutex<server.Board>>,
+    film: str,
+    move result: std.Result<(), str>,
+    handle: http.ServerHandle,
+) needs { http.SseHub } {
+    std.sync.Shared.with_mutex(shared, { mut board =>
+        match result {
+            .Ok(_) => { let _ = board.pending.remove(film) }
+            .Err(message) => board.pending.insert(film.clone(), .Failed { message: message.clone() })
+        }
+        board.version += 1
+    })
+    server.announce(handle, "studios", "{}")
+}
+
+priv fn look(
+    root: str,
+    published: Published,
+    shared: std.sync.Shared<std.sync.Mutex<server.Board>>,
+    handle: http.ServerHandle,
+) needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Clock, std.tasks.Tasks, http.Client, http.SseHub } {
+    let seen = scan(root, published)
+    let at_ms = std.sys.Clock.wall().ns.to_u64() / 1_000_000
+    let changed = std.sync.Shared.with_mutex(shared, { mut board => record(mut board, seen.clone(), at_ms) })
+    if changed { server.announce(handle, "studios", "{}") }
+}
+
+priv fn scan(root: str, published: Published) -> server.Scan
+    needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.tasks.Tasks, http.Client }
+{
+    let seen = server.Scan {}
+    let films_dir = "$root/films"
+    try {
+        let entries = std.sys.Fs.list(films_dir)?
+        for i in 0..entries.len() {
+            let name = entries[i].name.clone()
+            if std.sys.Fs.exists("$films_dir/$name/src/scene.ts")? { seen.films.push(move name) }
+        }
+    } catch {
+        std.sys.IoError { kind, .. } => seen.warnings.push("cannot list films: $kind"),
+    }
+    seen.films.sort()
+    for warning in published.warnings { seen.warnings.push(warning.clone()) }
+    let urls = tailnet_urls(published.status)
+    let ports = local_ports(output("netstat", ["-ano"], mut seen.warnings))
+    // Every candidate is asked: what a film's lite answers is the only proof of what listens.
+    let bodies = std.tasks.par_map(ports.view_of(), { port => fetch("http://127.0.0.1:$port/api/film.json") })
+    for i in 0..ports.len() {
+        let port = ports[i]
+        let .Some(answer) = answering(bodies[i], port, films_dir) else { continue }
+        let remote = urls.lookup(port) ?? ""
+        let remote_answers = !remote.is_empty() && answers("${remote}api/film.json")
+        seen.found.push(server.Found {
+            film: answer.film.clone()
+            lite: answer.lite
+            port
+            remote: move remote
+            remote_answers
+        })
+    }
+    seen.renders = renders(mut seen.warnings)
+    seen
+}
+
+priv fn renders(mut warnings: Vec<str>) -> Vec<server.Job> needs { std.sys.Fs, std.sys.Env, std.sys.Process } {
+    let lock = std.sys.Env.var("LIVE_GPU_LOCK") ?? "${std.sys.Env.var("TEMP") ?? ""}/gohans-gpu-render.lock"
+    let tickets: Vec<str> = []
+    try {
+        let queue = "$lock.queue"
+        if std.sys.Fs.exists(queue)? {
+            let entries = std.sys.Fs.list(queue)?
+            for i in 0..entries.len() {
+                if entries[i].name.ends_with(".ticket") { tickets.push(read("$queue/${entries[i].name}")) }
+            }
+        }
+    } catch {
+        std.sys.IoError { kind, .. } => warnings.push("cannot read the render queue: $kind"),
+    }
+    let holder = read(lock)
+    let alive: Set<u64> = Set.new()
+    if owner_pid(holder) is .Some(pid) && running(pid) { let _ = alive.insert(pid) }
+    for i in 0..tickets.len() {
+        if owner_pid(tickets[i]) is .Some(pid) && running(pid) { let _ = alive.insert(pid) }
+    }
+    render_jobs(holder, tickets, alive)
+}
+
+/// Signal 0 only asks whether the process exists; one we may not open exists all the same.
+priv fn running(pid: u64) -> bool needs { std.sys.Process } {
+    try {
+        std.sys.Process.kill(pid, 0)?
+        true
+    } catch {
+        std.os.Errno { code } => code == std.os.EPERM,
+    }
+}
+
+/// Empty when the file is gone: a lock and its tickets come and go while we look.
+priv fn read(path: str) -> str needs { std.sys.Fs } {
+    try { std.sys.Fs.read_text(path)? } catch {
+        std.sys.IoError { .. } => "",
+        std.Malformed { .. } => "",
+    }
+}
+
+priv fn output(program: str, args: [str], mut warnings: Vec<str>) -> str needs { std.sys.Process } {
+    let command = std.sys.command(program)
+    for i in 0..args.len() { std.sys.arg(mut command, args[i]) }
+    std.sys.timeout(mut command, COMMAND_NS)
+    try {
+        let done = std.sys.Process.run_status(command)?
+        if !succeeded(done.status) { warnings.push("$program ended with ${done.status}") }
+        done.stdout.clone()
+    } catch {
+        std.sys.IoError { kind, .. } => {
+            warnings.push("cannot run $program: $kind")
+            ""
+        },
+    }
+}
+
+pub fn fetch(url: str) -> str needs { http.Client } {
+    let request = http.ClientRequest.get(url).with_timeout(http.ClientTimeout {
+        connect_ms: 1_000
+        headers_ms: 2_000
+        total_ms: 3_000
+        idle_ms: 1_000
+    })
+    try {
+        let response = http.Client.execute(request)?
+        if response.status == 200 { http.ClientResponse.text(response)? } else { "" }
+    } catch {
+        _ => "",
+    }
+}
+
+/// Whether the Tailscale URL works from here. `curl` ships with Windows and does the TLS.
+priv fn answers(url: str) -> bool needs { std.sys.Process } {
+    let command = std.sys.command("curl")
+    for word in ["--silent", "--fail", "--max-time", "5", "--output", "NUL"] { std.sys.arg(mut command, word) }
+    std.sys.arg(mut command, url)
+    std.sys.timeout(mut command, COMMAND_NS)
+    try { succeeded(std.sys.Process.run_status(command)?.status) } catch {
+        std.sys.IoError { .. } => false,
+    }
+}
+
+/// Runs `lite.mjs` for one film. It starts detached so the studio it leaves running is not part of
+/// this server's job and outlives it; its output goes to a file because a pipe would stay open.
+priv fn lite_command(root: str, logs: str, film: str, flag: str) -> std.Result<(), str> needs { std.sys.Fs, std.sys.Process } {
+    let log = "$logs/studio-$film.log"
+    let command = std.sys.command("bun")
+    std.sys.arg(mut command, "$root/packages/live-studio/src/lite.mjs")
+    std.sys.arg(mut command, flag)
+    std.sys.in_dir(mut command, "$root/films/$film")
+    std.sys.timeout(mut command, LAUNCH_NS)
+    try {
+        let child = std.sys.spawn_io(command, std.sys.SpawnOptions {
+            stdin: .Null
+            stdout: .File { path: log.clone() }
+            stderr: .MergeStdout
+            own_group: true
+            reset_sigpipe: true
+            detached: true
+        })?
+        let exit = child.wait()?
+        if succeeded(exit) { return .Ok(()) }
+        let text = read(log)
+        let lines = text.trim().split("\n")
+        .Err(if lines.is_empty() { "lite.mjs $flag ended with $exit" } else { lines[lines.len() - 1].clone() })
+    } catch {
+        std.sys.IoError { kind, .. } => .Err("cannot run lite.mjs $flag: $kind"),
+    }
+}
+
+priv fn succeeded(exit: std.sys.Exit) -> bool { exit == .Code { code: 0 } }

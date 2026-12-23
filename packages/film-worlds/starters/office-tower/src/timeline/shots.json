@@ -1,0 +1,37 @@
+[
+ {
+  "t": 0,
+  "name": "Tower and city",
+  "size": "wide (WS)",
+  "what": "the office tower with its five staff floors against the city",
+  "id": "2e1b4397-fc0f-5959-80a6-c427300f6ff2"
+ },
+ {
+  "t": 2.5,
+  "name": "Owen's office",
+  "size": "corner wide",
+  "what": "the staff office with its desk, glass wall and city window",
+  "id": "70fadfbf-fc60-501c-b475-aa627cf0e661"
+ },
+ {
+  "t": 4.5,
+  "name": "Corridor",
+  "size": "medium (MS)",
+  "what": "through the glass wall to the corridor",
+  "id": "0d424920-48ca-5000-89d3-d6ae44011f22"
+ },
+ {
+  "t": 6.5,
+  "name": "Boss room",
+  "size": "over the shoulder",
+  "what": "the long desk, shelves and window of the boss room",
+  "id": "1d205a66-f803-5bf6-b6f8-d995ecf1985b"
+ },
+ {
+  "t": 8.5,
+  "name": "Prison cell",
+  "size": "close-up (CU)",
+  "what": "the cell behind its bars",
+  "id": "b6533edb-048f-5dbe-805e-f614fb1b3078"
+ }
+]
