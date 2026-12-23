@@ -2473,6 +2473,9 @@ const stuck = (why) => {
   }
 };
 let gpuLock = null;
+let noPictureHint = opt.entry
+  ? "a --entry page that posts no picture (it only logs numbers) needs no GPU and no queue: stop this run and start it again with the environment variable LIVE_CHROME_SWIFTSHADER=1"
+  : "";
 deadlineAt = deadlineMinutes === null ? null : Date.now() + deadlineMinutes * 60_000;
 const markDeadlineHit = () => {
   if (doneReceived) return;
@@ -2499,7 +2502,10 @@ const acquireLockOrExit = async () => {
       minFreeVramMb,
       handleSignals: false,
       isStopped: isRenderStopped,
-      log,
+      log: (line) => {
+        log(noPictureHint ? `${line}\n${noPictureHint}` : line);
+        noPictureHint = "";
+      },
     });
   } catch (err) {
     if (isDeadlineExpired()) {

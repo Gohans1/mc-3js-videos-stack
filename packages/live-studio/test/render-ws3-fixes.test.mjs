@@ -523,3 +523,24 @@ test("a clip run that takes the lock deletes the chunk temp files of killed rend
   assert.deepEqual(killed.filter(existsSync), []);
   assert.equal(existsSync(living), true);
 });
+
+test("an --entry run waiting for the GPU is told how a page without pictures skips the queue", (t) => {
+  const dir = makeTempFilm(t, "ws3-lab-wait-", { chrome: process.execPath });
+  mkdirSync(join(dir, "lab"));
+  writeFileSync(join(dir, "lab/probe.ts"), 'import { done } from "live-studio/lab";\nawait done();\n');
+  const holder = { pid: process.pid, film: "zz-holder", what: "clip", token: "t", heartbeatAt: Date.now() };
+  writeFileSync(join(dir, "gpu.lock"), JSON.stringify(holder));
+
+  const run = spawnSync(
+    "bun",
+    [RENDER, "stills", "--entry", "lab/probe.ts", "--at", "0", "--minutes", "0.05", "--retries", "0"],
+    {
+      cwd: dir,
+      encoding: "utf8",
+      timeout: 60_000,
+      env: { ...process.env, LIVE_GPU_LOCK: join(dir, "gpu.lock") },
+    },
+  );
+
+  assert.match(run.stdout, /waiting for GPU render lock[^\n]*\n[^\n]*LIVE_CHROME_SWIFTSHADER=1/, run.stderr);
+});
