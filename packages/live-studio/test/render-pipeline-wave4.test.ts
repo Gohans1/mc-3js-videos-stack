@@ -98,6 +98,9 @@ describe("Wave-4 deadline, retry, and GPU lock races (#133-1)", () => {
       let stopped = false;
       const t0 = Date.now();
       let errorMsg = "";
+      setTimeout(() => {
+        stopped = true;
+      }, 50);
       try {
         await acquireGpuRenderLock({
           lockPath,
@@ -106,9 +109,7 @@ describe("Wave-4 deadline, retry, and GPU lock races (#133-1)", () => {
           pollMs: 15,
           timeoutMs: 30_000,
           isStopped: () => stopped,
-          log: () => {
-            stopped = true;
-          },
+          log: () => {},
         });
       } catch (err) {
         errorMsg = err instanceof Error ? err.message : String(err);
