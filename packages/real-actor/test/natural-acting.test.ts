@@ -16,7 +16,9 @@ const SHAPES = [
   ]),
 ];
 
-const acting = (cues: Cue[], options: PerformOptions = {}) => {
+const sitting = new THREE.VectorKeyframeTrack("mixamorigHips.position", [0, 1], [0, 0.5, 0, 0, 0.5, 0]);
+
+const body = () => {
   const { person, face } = rig();
   person.remove(face);
   const geometry = new THREE.BoxGeometry(0.1, 0.1, 0.1);
@@ -30,7 +32,14 @@ const acting = (cues: Cue[], options: PerformOptions = {}) => {
   const head = bone("mixamorigHead", [0, 0.1, 0], bone("mixamorigNeck", [0, 0.2, 0], chest));
   person.updateMatrixWorld(true);
   const idle = clip("Idle_Loop", fists);
-  const show = perform(person, { idle, cheer: clip("Cheering_Loop", fists) }, cues, options);
+  const acts = {
+    idle,
+    cheer: clip("Cheering_Loop", fists),
+    talk: clip("Idle_Talking_Loop", fists),
+    sit: clip("Sitting_Idle_Loop", [...fists, sitting]),
+    sleep: clip("Sleeping_Loop", fists),
+  };
+  let show: ReturnType<typeof perform>;
   const at = (t: number) => {
     show.at(t);
     const weight = (name: string) => mesh.morphTargetInfluences![SHAPES.indexOf(name)]!;
@@ -42,11 +51,18 @@ const acting = (cues: Cue[], options: PerformOptions = {}) => {
       weight,
       all: () => [...mesh.morphTargetInfluences!],
       headYaw: THREE.MathUtils.radToDeg(Math.atan2(forward.x, forward.z)),
+      headPitch: THREE.MathUtils.radToDeg(Math.asin(forward.y)),
       bodyYaw: THREE.MathUtils.radToDeg(person.rotation.y),
     };
   };
-  return { person, at };
+  const direct = (cues: Cue[], options: PerformOptions = {}) => {
+    show = perform(person, acts, cues, options);
+    return { person, at };
+  };
+  return { person, direct };
 };
+
+const acting = (cues: Cue[], options: PerformOptions = {}) => body().direct(cues, options);
 
 const frames = (from: number, to: number) =>
   Array.from({ length: Math.round((to - from) * 30) }, (_, i) => from + i / 30);
@@ -123,6 +139,71 @@ describe("looking", () => {
     ]);
     expect(at(4).bodyYaw).toBeGreaterThan(70);
     expect(at(4).bodyYaw).toBeLessThan(105);
+  });
+});
+
+describe("cues that overlap", () => {
+  const free = { t: 0, at: [0, 0] as [number, number], act: "idle" };
+
+  test("a new cue in the middle of a turn carries the turn on", () => {
+    const behind: [number, number, number] = [0.2, 1.5, -2];
+    const { at } = acting([free, { ...free, t: 1, look: behind }, { ...free, t: 1.5, act: "talk" }]);
+    let last = at(1).bodyYaw;
+    for (const t of frames(1, 4)) {
+      const { bodyYaw } = at(t);
+      expect(Math.abs(bodyYaw - last)).toBeLessThan(8);
+      last = bodyYaw;
+    }
+    expect(last).toBeGreaterThan(140);
+  });
+
+  test("sitting down while looking at something moves the head over the fade", () => {
+    const { at } = acting([
+      { ...stand, look: [0.3, 1.4, 1] },
+      { ...stand, t: 2, act: "sit", fade: 0.5 },
+    ]);
+    let last = at(1.9).headPitch;
+    for (const t of frames(1.9, 3)) {
+      const { headPitch } = at(t);
+      expect(Math.abs(headPitch - last)).toBeLessThan(4);
+      last = headPitch;
+    }
+    expect(last).toBeGreaterThan(at(1.9).headPitch + 8);
+  });
+
+  test("a face guessed from an act's name lets go when the next act has no feeling", () => {
+    const { at } = acting([{ ...stand, act: "sleep" }, { ...stand, t: 3 }]);
+    expect(at(2).weight("eyeBlinkLeft")).toBeGreaterThan(0.8);
+    const open = frames(6, 9).filter((t) => at(t).weight("eyeBlinkLeft") < 0.5);
+    expect(open.length).toBeGreaterThan(80);
+  });
+
+  test("a mood held back until its target is seen never overtakes the next one", () => {
+    const { at } = acting([
+      stand,
+      { ...stand, t: 2, look: [2.5, 1.5, -0.3], face: "fear" },
+      { ...stand, t: 2.4, face: "smile" },
+    ]);
+    expect(at(6).weight("mouthSmileLeft")).toBeGreaterThan(0.25);
+    expect(at(6).weight("browInnerUp")).toBeLessThan(0.4);
+  });
+
+  test("two people who look at each other both turn, whichever is performed first", () => {
+    const pair = (bFirst: boolean) => {
+      const a = body();
+      const b = body();
+      const directA = () => a.direct([{ ...free, look: b.person }]);
+      const directB = () => b.direct([{ ...free, at: [2, -1], look: a.person }]);
+      const [second, first] = bFirst ? [directA, directB] : [directB, directA];
+      const one = first();
+      const two = second();
+      const [shownA, shownB] = bFirst ? [two, one] : [one, two];
+      return [shownA.at(3).bodyYaw, shownB.at(3).bodyYaw];
+    };
+    for (const [a, b] of [pair(false), pair(true)]) {
+      expect(Math.abs(a! - 117)).toBeLessThan(25);
+      expect(Math.abs(b! + 63)).toBeLessThan(25);
+    }
   });
 });
 

@@ -28,7 +28,7 @@ const ss = (x: number, a: number, b: number) =>
 const saccade = (amplitude: number) => THREE.MathUtils.clamp(0.025 + 0.0024 * amplitude, 0.045, 0.2);
 const HEAD_LATE = 0.07;
 const APART = 0.15;
-const headTurn = (amplitude: number) => 0.4 + amplitude / 130;
+const headTurn = (amplitude: number) => 0.4 + Math.min(amplitude, 80) / 130;
 
 const AROUND = { reach: 52, uneven: 14, hold: 1.05, spread: 0.3 };
 
