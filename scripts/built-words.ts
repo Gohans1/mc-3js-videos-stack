@@ -89,6 +89,8 @@ export const keepBuiltWords = (film: string, words: readonly TimedWord[]) =>
     `{ "words": [\n${words.map(({ w, s, e }) => JSON.stringify({ w, s, e })).join(",\n")}\n] }\n`,
   );
 
+const SPAN_DRIFT = 0.25;
+
 const describesTheSound = (
   film: string,
   out: string,
@@ -100,16 +102,14 @@ const describesTheSound = (
   const made = statSync(sound).mtimeMs + 50;
   if (wordsOf(previous).length && statSync(out).mtimeMs + 50 >= statSync(sound).mtimeMs)
     return false;
-  const takes = takeAudios(film);
-  const fits = (planned.lines.at(-1)?.e ?? 0) <= (probeAudio(sound)?.seconds ?? Infinity) + 0.05;
-  if (fits && takes.length && !takes.some((take) => statSync(take.audio).mtimeMs > made))
-    return true;
+  const said = planned.lines.map((line) => [line.s, line.e]);
+  if ((said.at(-1)?.[1] ?? 0) > (probeAudio(sound)?.seconds ?? Infinity) + 0.05) return false;
   const laid = laidLines(film);
-  return (
-    !laid?.length ||
-    !timed(film) ||
-    JSON.stringify(planned.lines.map((line) => [line.s, line.e])) === JSON.stringify(laid)
-  );
+  if (!laid?.length || JSON.stringify(said) === JSON.stringify(laid)) return true;
+  const takes = takeAudios(film);
+  if (!takes.length || takes.some((take) => statSync(take.audio).mtimeMs > made)) return false;
+  const near = (a?: number, b?: number) => Math.abs((a ?? Infinity) - (b ?? Infinity)) <= SPAN_DRIFT;
+  return near(said[0]?.[0], laid[0]![0]) && near(said.at(-1)?.[1], laid.at(-1)![1]);
 };
 
 export const writeVoiceMap = (

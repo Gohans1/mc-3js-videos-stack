@@ -139,6 +139,7 @@ test("openFilm writes renders/live/voice_map.json natively with no voice_map.py 
 
   const edit = JSON.parse(readFileSync(join(dir, "src/edit.json"), "utf8"));
   edit.takes = [{ id: "01", t: 1.25 }];
+  delete edit.voice;
   json(join(dir, "src/edit.json"), edit);
   writeFileSync(join(dir, "voice/takes/01.mp3"), Buffer.from("ID3-dummy"));
   writeFileSync(
@@ -148,7 +149,7 @@ test("openFilm writes renders/live/voice_map.json natively with no voice_map.py 
       { w: "up.", s: 0.4, e: 0.7 },
     ]),
   );
-  writePcm16Wav(join(dir, "assets/public/agent/full_voice.wav"), Array(80).fill(16384), 1000);
+  writePcm16Wav(join(dir, "assets/public/agent/full_voice.wav"), Array(2000).fill(16384), 1000);
 
   const events = new EventEmitter(),
     heard = [];

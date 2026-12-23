@@ -181,7 +181,11 @@ test.each([
   ["a take changed after the sound was made", 60, false],
 ])("with the voice map gone and edit.json's lines off the plan, it is rebuilt only when %s", (_, age, rebuilt) => {
   rmSync(join(film, "renders/live/voice_map.json"));
-  write("src/edit.json", { ...read("src/edit.json"), voice: { lines: [[0, 9]] } });
+  const split = [
+    [0.1, 1],
+    [2, 3.5],
+  ];
+  write("src/edit.json", { ...read("src/edit.json"), voice: { lines: split } });
   const sound = statSync(join(film, "assets/public/agent/full_voice.wav")).mtimeMs / 1000;
   utimesSync(join(film, "voice/takes/01.wav"), sound + age, sound + age);
 
@@ -190,9 +194,14 @@ test.each([
   expect(existsSync(join(film, "renders/live/voice_map.json"))).toBe(rebuilt);
 });
 
-test("with the voice map gone, an older longer take that was never assembled is not mapped onto the sound", () => {
+test.each([
+  ["an older longer take", 30, true],
+  ["an older shorter take", 1, true],
+  ["a longer take, with no lines listed in edit.json,", 30, false],
+])("with the voice map gone, %s that was never assembled is not mapped onto the sound", (_, second, listed) => {
   rmSync(join(film, "renders/live/voice_map.json"));
-  record("voice/takes/02.wav", 30);
+  if (!listed) write("src/edit.json", { ...read("src/edit.json"), voice: undefined });
+  record("voice/takes/02.wav", second);
   useTake("02");
   const sound = statSync(join(film, "assets/public/agent/full_voice.wav")).mtimeMs / 1000;
   utimesSync(join(film, "voice/takes/02.wav"), sound - 60, sound - 60);
