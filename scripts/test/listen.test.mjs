@@ -343,3 +343,36 @@ test("listen routes import-voice and dialogue clips on untyped tracks into the v
     `expected audible voice stem curve, got ${JSON.stringify(curve)}`,
   );
 });
+
+test("listen says where each effect's hit lands, and warns about a late one", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "listen-hits-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  makeWav(join(dir, "sound/sfx/fall.wav"), "if(lt(t\\,0.3)\\,0.02\\,0.6)*sin(2*PI*300*t)", 0.6);
+  makeWav(join(dir, "sound/sfx/whoosh.wav"), "0.6*(t/0.6)*sin(2*PI*900*t)", 0.6);
+  writeFilm(dir, {
+    end: 8,
+    audio: {
+      lufs: -14,
+      drive: 0,
+      voice: false,
+      beds: [],
+      sfx: [
+        { name: "fall", at: 1, gain: 0 },
+        { name: "fall", at: 3, gain: 0, start: 0.24 },
+        { name: "whoosh", at: 5, gain: 0 },
+        { name: "fall", at: 6, gain: 0, rate: 2 },
+      ],
+    },
+  });
+  const run = runListen(dir);
+  assert.equal(run.status, 0, run.stdout + run.stderr);
+  const { hits } = JSON.parse(readFileSync(join(dir, "renders/listen.json"), "utf8"));
+  assert.deepEqual(hits.map((h) => [h.at, h.lands, !!h.late]), [[1, 1.3, true], [3, 3.06, false], [5, 5.3, false], [6, 6.15, true]]);
+  assert.match(run.stdout, /LATE HIT fall at 1\.00: .*1\.30 \(\+0\.30 s\).*`start` by 0\.24/);
+  assert.doesNotMatch(run.stdout, /LATE HIT (whoosh|fall at 3)/);
+
+  const near = runListen(dir, ["--at", "1.2"]);
+  assert.equal(near.status, 0, near.stdout + near.stderr);
+  assert.match(near.stdout, /fall starts 1\.00, hit lands 1\.30 \(\+0\.30 s\)/);
+  assert.doesNotMatch(near.stdout, /hit lands 5\./);
+});

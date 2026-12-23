@@ -6,13 +6,15 @@ bed and sound effect without it. Run inside the film.
                                air, an abrupt end, a sound that cancels in one speaker (mono); each with the second (bun run at <second> names the rows to change)
                                every fault also lands in renders/listen.json; the first run renders the stems (about a
                                second per film second), later runs reuse renders/listen_stems/ until src/ or the film's sounds change
+                               renders/listen.json "hits" has every one-shot's `at` (where its file starts) and `lands` (where
+                               it reaches half its peak, what is heard as the hit); LATE HIT flags one that is quiet until then
   bun run listen --fresh       force a new render of the stems
   bun run listen --final       use the current renders/final.mp4's duration and cut metadata; still measures pre-master stems
   bun run listen --allow-abrupt-end  suppress the abrupt-end warning for intentional hard endings
   bun run listen --sheet       spectrogram and events of the pre-master stems, with frames from the selected picture if available.
                                Writes renders/listen_sheet.png; add --at to limit the sheet to the same window.
   bun run listen --at 35.2     the 2 s either side of one heard second using rolling 400 ms LUFS readings: the voice, the rest, what
-                               plays, and the rest's level at the last listen, so a gain change shows what it did there
+                               plays, where each effect there hits, and the rest's level at the last listen, so a change shows what it did
 Voice over the rest is a masking estimate: 15 LU is the target margin, below 8 LU flags a high risk. Use an audio
 model or listen to the exported file to verify what the audience hears.
 A sound effect may hit close to the voice (about 10 LU under), not over it; QUIET flags one more than 14 LU under (Cave Home's
@@ -239,6 +241,10 @@ def phrases(voice, stretches, longest=3.0):
 
 BURIED = 6.0
 QUIET = 14.0
+# ITU-R BT.1359: a viewer notices sound that trails its picture by more than 125 ms
+HIT_LATE = 0.125
+HIT_QUIET_DB = -18.0
+HIT_LEAD = 0.06
 
 
 def levels_around(curve, at, last=None, reach=2.0, step=0.5, duration=None):
@@ -264,8 +270,8 @@ def levels_around(curve, at, last=None, reach=2.0, step=0.5, duration=None):
 
 
 def analyse(voice_wav, rest_wav, cuts=(), hits=(), duration=None):
-    """What a listener would notice, measured on the two stems; every time is a heard second. hits: (at, length, name) of the
-    placed sound effects, each judged by how far it lifts the rest stem over the quietest moment of the second before it."""
+    """What a listener would notice, measured on the two stems; every time is a heard second. hits: (at, length, name, landing())
+    of the placed sound effects, each judged by how far it lifts the rest stem over the quietest moment of the second before it."""
     voice, rest = momentary(voice_wav, duration), momentary(rest_wav, duration)
     n = min(len(voice), len(rest))
     voice, rest = voice[:n], rest[:n]
@@ -313,7 +319,8 @@ def analyse(voice_wav, rest_wav, cuts=(), hits=(), duration=None):
     tail = [m for t, m in rest if t >= rest[-1][0] - 0.3] if rest else []
     abrupt = bool(loud) and bool(tail) and power_mean(tail) > -70 and power_mean(tail) > whole - 15
     buried, quiet, together = [], [], {}
-    for at, length, name in sorted(hits):
+    hits = sorted(hits, key=lambda h: h[:3])
+    for at, length, name, *_ in hits:
         key = next((k for k in together if abs(k - at) < 0.05), at)
         was = together.get(key)
         together[key] = (max(was[0], length or 1.0), f"{was[1]} + {name}") if was else (length or 1.0, name)
@@ -335,8 +342,11 @@ def analyse(voice_wav, rest_wav, cuts=(), hits=(), duration=None):
             quiet.append({"at": round(at, 2), "name": name, "under": round(ref - max(samples), 1)})
         elif bed > -70 and max(samples) - bed < BURIED:
             buried.append({"at": round(at, 2), "name": name, "rise": round(max(samples) - bed, 1)})
+    landed = [{"name": name, "at": round(at, 2), "lands": round(at + hit["off"], 2),
+               **({"late": True, "skip": hit["skip"]} if hit["late"] else {})}
+              for at, _, name, *rest_of in hits if rest_of and (hit := rest_of[0])]
     return {"loudness": round(whole, 1), "voice": round(ref, 1), "lines": lines, "over": over, "jumps": jumps,
-            "dead": dead, "abrupt_end": abrupt, "buried": buried, "quiet": quiet,
+            "dead": dead, "abrupt_end": abrupt, "buried": buried, "quiet": quiet, "hits": landed,
             "length": duration if duration is not None else full[-1][0] if full else 0,
             "curve": [(t, round(v, 1), round(r, 1)) for (t, v), (_, r) in zip(voice, rest)]}
 
@@ -469,6 +479,46 @@ def _load_curve(curve_file, root):
     return [(round(p[0] + 0.1, 9), p[1], p[2]) for p in samples] if legacy else samples
 
 
+def landing(mix, cue, decoded):
+    """Where a one-shot is heard to hit, in seconds after its `at`: the first sample at half the peak of the part that plays.
+    decoded: {file: mono samples at 48 kHz}, filled here."""
+    import numpy as np
+
+    path = str(mix.present(cue["name"]))
+    if path not in decoded:
+        pcm = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-i", path, "-ac", "1", "-ar", "48000", "-f", "f32le", "-"],
+                             stdin=subprocess.DEVNULL, capture_output=True, check=True, timeout=120).stdout
+        decoded[path] = np.frombuffer(pcm, np.float32)
+    rate, start, timing = float(cue.get("rate") or 1), float(cue.get("start") or 0), cue.get("__timing")
+    length = timing["duration"] if timing else cue.get("length")
+    part = decoded[path][round(start * 48000):None if length is None else round((start + float(length) * rate) * 48000)]
+    if cue.get("reverse"):
+        part = part[::-1]
+    peak = float(np.abs(part).max()) if part.size else 0.0
+    if peak <= 0:
+        return None
+    into = mix.trim_acoustic_onset(part, 48000, 0.5)[1]
+    lead = np.abs(part[:round(into * 48000)])
+    levels = [float(lead[i:i + 480].max()) for i in range(0, lead.size, 480)]
+    quiet_until_then = bool(levels) and np.median(levels) <= peak * 10 ** (HIT_QUIET_DB / 20)
+    off = into / rate
+    if timing:
+        off = next((s["from"] + (s["to"] - s["from"]) * (off - s["sourceFrom"]) / (s["sourceTo"] - s["sourceFrom"])
+                    for s in timing["timeline"]
+                    if s["kind"] == "play" and s["sourceTo"] > s["sourceFrom"] and s["sourceFrom"] <= off <= s["sourceTo"]), None)
+        if off is None:
+            return None
+    return {"off": round(off, 3), "late": bool(off > HIT_LATE and quiet_until_then),
+            "skip": None if cue.get("reverse") else round(into - HIT_LEAD * rate, 2)}
+
+
+def late_hit_line(h):
+    late = h["lands"] - h["at"]
+    trim = f", or raise its `start` by {h['skip']:.2f} to skip the lead-in" if h["skip"] else ""
+    return (f"LATE HIT {h['name']} at {h['at']:.2f}: quiet until its hit at {h['lands']:.2f} (+{late:.2f} s). If {h['at']:.2f} is "
+            f"the moment on the picture, move its `at` {late:.2f} s earlier{trim}")
+
+
 def stems(folder, source_bindings=None):
     """The narration alone and the rest, through the film's own graph (mix.py build), before the master limiter."""
     sound_dir = str(Path(__file__).resolve().parent)
@@ -500,7 +550,7 @@ def stems(folder, source_bindings=None):
             os.dup2(saved[0], 1), os.dup2(saved[1], 2)
             os.close(saved[0])
             os.close(saved[1])
-    hits = []
+    hits, decoded = [], {}
     for s in sfx:
         if spoken_clip(s):
             continue
@@ -515,7 +565,7 @@ def stems(folder, source_bindings=None):
             hit_len = (dur_s - start_s) / (float(s.get("rate", 1)) or 1.0)
         if hit_len <= 0:
             continue
-        hits.append((at_s, min(hit_len, mix.END - at_s), s["name"]))
+        hits.append((at_s, min(hit_len, mix.END - at_s), s["name"], landing(mix, s, decoded)))
     return voice, rest, hits
 
 
@@ -537,7 +587,7 @@ def kept_stems(root, *, fresh=False):
     """stems(), kept in renders/listen_stems/ while what they are made of is unchanged: the film's src/**/*.json,
     choices, timelines, its own sound/voice files, mix code and the actual used source bindings (including the vault)."""
     here = Path(__file__).resolve().parent
-    h = hashlib.sha256(b"listen-stems-v3\0")
+    h = hashlib.sha256(b"listen-stems-v4\0")
     try:
         cfg, _, sound_path, timing_path = _film_config(root)
     except ValueError:
@@ -587,7 +637,7 @@ def kept_stems(root, *, fresh=False):
         try:
             was = json.loads(meta.read_text(encoding="utf8"))
             if (isinstance(was, dict) and was.get("stamp") == stamp and isinstance(was.get("hits"), list)
-                    and all(isinstance(x, list) and len(x) == 3 for x in was["hits"])):
+                    and all(isinstance(x, list) and len(x) == 4 for x in was["hits"])):
                 bindings = was["bindings"]
                 if (all(mix.media_identity(root / p) == identity for p, identity in bindings["files"].items())
                         and mix.resolve_audio_sources(bindings["names"]) == bindings["names"]):
@@ -738,6 +788,12 @@ def focus(got, at, last, cuts, sound_rel="src/timeline/audio.json", sheet=None, 
     for q in got["quiet"]:
         if near(q["at"], q["at"]):
             print(f"  {quiet_line(q)}")
+    for h in got["hits"]:
+        if near(h["at"], h["lands"]):
+            print(f"  {h['name']} starts {h['at']:.2f}, hit lands {h['lands']:.2f} (+{h['lands'] - h['at']:.2f} s)")
+    for h in got["hits"]:
+        if h.get("late") and near(h["at"], h["lands"]):
+            print(f"  {late_hit_line(h)}")
     for c in cuts:
         if near(c, c):
             print(f"  cut at {c:.2f}")
@@ -897,6 +953,7 @@ def main(args):
                 "louder": [{**x, "playing": _over_rows(x, row_cache)} for x in got["over"]],
                 "buried": [{**b, "playing": at_rows(b["at"] + 0.05, row_cache)} for b in got["buried"]],
                 "quiet": [{**q, "playing": at_rows(q["at"] + 0.05, row_cache)} for q in got["quiet"]],
+                "hits": got["hits"],
                 "jumps": got["jumps"], "dead": got["dead"], "abrupt_end": False if allow_abrupt_end else got["abrupt_end"],
                 **({"abrupt_end_allowed": True} if allow_abrupt_end and got["abrupt_end"] else {}),
                 "mono": [{**s, "playing": at_rows((s["from"] + s["to"]) / 2, row_cache)} for s in folded["stretches"]],
@@ -960,6 +1017,11 @@ def main(args):
             print(f"{quiet_line(q)}{' (playing: ' + ', '.join(rows) + ')' if rows else ''}")
         if len(got["quiet"]) > 8:
             print(f"  and {len(got['quiet']) - 8} {more}")
+        late = [h for h in got["hits"] if h.get("late")]
+        for h in late[:8]:
+            print(late_hit_line(h))
+        if len(late) > 8:
+            print(f"  and {len(late) - 8} {more}")
         if got["jumps"]:
             jumps = got["jumps"]
             shown = ", ".join(f"{j['at']:.2f} {j['change']:+.1f}" for j in jumps[:6])
@@ -993,6 +1055,7 @@ def main(args):
                  + [{"at": x["from"], "to": x["to"], "say": "LOUDER than the voice"} for x in got["over"] if x["speaking"]]
                  + [{"at": b["at"], "say": f"BURIED {b['name']}"} for b in got["buried"]]
                  + [{"at": q["at"], "say": f"QUIET {q['name']}"} for q in got["quiet"]]
+                 + [{"at": h["lands"], "say": f"LATE HIT {h['name']}"} for h in late]
                  + [{"at": s["from"], "to": s["to"], "say": "MONO: cancels on a phone"} for s in folded["stretches"]]
                  + ([{"at": 0, "say": "PHONE-BAND: sub-bass vanishes on phone speakers"}] if phone["warn"] else [])
                  + [{"at": x["from"], "to": x["to"], "say": "LOUD with no voice"} for x in got["over"] if not x["speaking"]]
