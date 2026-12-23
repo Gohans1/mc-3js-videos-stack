@@ -162,5 +162,12 @@ describe("shotLensTimes", () => {
     const capped = shotLensTimes(5, 30, baked);
     expect(capped.length).toBe(LENS_CAP);
     expect([capped[0], capped.at(-1)]).toEqual([5, 30]);
+    for (const count of [30, 50, LENS_CAP - 1, LENS_CAP, LENS_CAP + 1]) {
+      const keys = Array.from({ length: count }, (_, i) => 1 + (i + 0.5) / count);
+      const taken = shotLensTimes(1, 2, keys);
+      expect(taken.length).toBeLessThanOrEqual(LENS_CAP);
+      expect([Math.min(...taken), Math.max(...taken)]).toEqual([1, 2]);
+      if (count <= LENS_CAP - 2) for (const key of keys) expect(taken).toContain(key);
+    }
   });
 });

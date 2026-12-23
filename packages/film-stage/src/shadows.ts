@@ -185,7 +185,8 @@ export function shotLensTimes(from: number, to: number, keys: readonly number[])
   const spread = (count: number) =>
     Array.from({ length: count }, (_, i) => from + ((to - from) * i) / (count - 1));
   const within = keys.filter((t) => t > from && t < to);
-  return within.length > LENS_CAP ? spread(LENS_CAP) : [...spread(LENS_SPREAD), ...within];
+  const evenly = Math.min(LENS_SPREAD, LENS_CAP - within.length);
+  return evenly < 2 ? spread(LENS_CAP) : [...spread(evenly), ...within];
 }
 
 export function holdShotLenses() {
