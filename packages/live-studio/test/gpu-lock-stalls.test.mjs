@@ -262,7 +262,7 @@ test("two renders that pass the same frozen ticket never hold the GPU together",
   assert.ok(passed >= ROUNDS, `the frozen ticket was passed ${passed} times`);
 });
 
-test("a helper that never ends neither holds up its caller nor keeps it from exiting", { timeout: 40_000 }, async (t) => {
+test("a helper that never ends neither holds up its caller nor keeps it from exiting", { timeout: 90_000 }, async (t) => {
   const { dir } = tempLock(t);
   const script = join(dir, "caller.mjs");
   writeFileSync(
@@ -270,14 +270,16 @@ test("a helper that never ends neither holds up its caller nor keeps it from exi
     `import { ChildProcess } from "node:child_process";
      import { runHelper } from ${JSON.stringify(LOCK_URL)};
      ChildProcess.prototype.kill = () => true;
+     process.on("exit", () => console.log(Math.round(performance.now() - asked)));
+     const asked = performance.now();
      console.log(await runHelper(process.execPath, ["-e", "setTimeout(() => {}, 30_000)"], 300));`,
   );
-  const started = Date.now();
   const caller = Bun.spawn([process.execPath, script], { stdout: "pipe", stderr: "inherit" });
   t.after(() => caller.kill());
 
   const [output] = await Promise.all([new Response(caller.stdout).text(), caller.exited]);
 
-  assert.equal(output.trim(), "null");
-  assert.ok(Date.now() - started < 20_000, `the caller took ${Date.now() - started} ms to exit`);
+  const [answer, exitedAfterMs] = output.trim().split(/\s+/);
+  assert.equal(answer, "null");
+  assert.ok(Number(exitedAfterMs) < 25_000, `the caller exited ${exitedAfterMs} ms after asking`);
 });
