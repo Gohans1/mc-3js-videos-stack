@@ -654,9 +654,13 @@ export function setObjectDissolve(root: THREE.Object3D, k: number): void {
   const fading = clamped < 0.998;
   root.traverse((o) => {
     if (!(o instanceof THREE.Mesh) || !o.material) return;
-    const casts = dissolveShadow.get(o) ?? o.castShadow;
-    dissolveShadow.set(o, casts);
-    o.castShadow = casts && clamped > 0.5;
+    if (clamped <= 0.5) {
+      if (!dissolveShadow.has(o)) dissolveShadow.set(o, o.castShadow);
+      o.castShadow = false;
+    } else if (dissolveShadow.has(o)) {
+      o.castShadow = dissolveShadow.get(o)!;
+      dissolveShadow.delete(o);
+    }
     const mats = Array.isArray(o.material) ? o.material : [o.material];
     for (const m of mats) {
       let base = dissolveBaseline.get(m);

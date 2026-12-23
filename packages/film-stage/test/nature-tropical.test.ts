@@ -325,6 +325,10 @@ describe("tropical & coastal parity in film-stage", () => {
     expect((logMesh.material as THREE.MeshStandardMaterial).opacity).toBeCloseTo(0.4, 5);
     setObjectDissolve(logMesh, 1);
     expect((logMesh.material as THREE.MeshStandardMaterial).transparent).toBe(false);
+    expect(logMesh.castShadow).toBe(true);
+    logMesh.castShadow = false;
+    setObjectDissolve(logMesh, 1);
+    expect(logMesh.castShadow).toBe(false);
     setObjectDissolve(logMesh, 0);
     expect(logMesh.visible).toBe(false);
     soaked.dispose();
