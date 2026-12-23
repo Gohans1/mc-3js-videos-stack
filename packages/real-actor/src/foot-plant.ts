@@ -2,7 +2,8 @@ import * as THREE from "three";
 
 import { type BlendMode, blendRigPose, type BoundaryState, createRigPose, mixPose, type RigPose } from "./blend";
 import { legCorrector, type LegBones, type LegPoints, legPoints, legSampler } from "./foot-leg";
-import { type FootFrame, footPlan, type FootState, type Frame, PLAN_AHEAD, PLAN_HZ } from "./foot-plan";
+import { type FootFrame, footPlan, type FootState, type Frame, LEANS, PLAN_AHEAD, PLAN_HZ } from "./foot-plan";
+import type { Standing } from "./planned-stop";
 
 const ADULT_LEG = 0.86;
 const LOW = 0.05;
@@ -36,7 +37,7 @@ export interface DrawSpec {
   level: boolean;
   travels: boolean;
   under: readonly { act: string; time: number; share: number; legs: number }[];
-  step: { lead: number; land: number; end: number | null } | null;
+  step: { lead: number; land: number; end: number | null; low: boolean } | null;
   ramping: boolean;
 }
 
@@ -196,6 +197,7 @@ export function createFootPlant(source: FootPlantSource) {
     return {
       strikes: !act.once && (mx || mz) ? ([strikeOf(0), strikeOf(1)] as const) : null,
       upright,
+      grounded,
       plants: (travels: boolean) => upright && (travels ? gait : stays),
       floor,
       still: (side: number, time: number) => {
@@ -312,6 +314,7 @@ export function createFootPlant(source: FootPlantSource) {
         lead: step.lead,
         land: step.land * PLAN_HZ,
         end: step.end === null ? null : step.end * PLAN_HZ,
+        low: step.low,
       };
       frame.plants = clip.plants(spec.travels);
       frame.ok = spec.shown && spec.level && (step !== null || frame.plants) && standing(out, root.y);
@@ -337,12 +340,16 @@ export function createFootPlant(source: FootPlantSource) {
       measure();
       return clipOf(act).strikes;
     },
-    standing(act: string, time: number): [number, number] | null {
+    standing(act: string, time: number): Standing {
       measure();
-      if (!clipOf(act).upright) return null;
       const out = sample(poseOf(act, time, now), new THREE.Vector3(), 0, legPoints());
       const hips = (out[0].hip.z + out[1].hip.z) / 2;
-      return [out[0].toe.z - hips, out[1].toe.z - hips];
+      const height = Math.min(out[0].hip.y, out[1].hip.y);
+      return {
+        ahead: [out[0].toe.z - hips, out[1].toe.z - hips],
+        drop: Math.max(0, 1 - height / reach),
+        plants: clipOf(act).grounded && out.every(({ toe }) => Math.abs(toe.z - hips) < LEANS * reach),
+      };
     },
     apply(t: number) {
       measure();

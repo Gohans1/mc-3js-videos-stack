@@ -17,7 +17,7 @@ export interface Frame {
   terrain: boolean;
   travels: boolean;
   act: string;
-  step: { lead: number; land: number; end: number | null } | null;
+  step: { lead: number; land: number; end: number | null; low: boolean } | null;
   ramping: boolean;
   plants: boolean;
 }
@@ -58,6 +58,9 @@ const LIFTS = 0.08;
 const ARRIVES = 0.85;
 const LONG_ARC = { share: 0.1, most: 0.18 };
 const STEP_FRAMES = { least: 15, most: 40 };
+const CLOSING_STEP = 0.036;
+const SWING_REACH = 0.93;
+export const LEANS = 0.8;
 
 interface Pin {
   x: number;
@@ -73,8 +76,9 @@ interface Swing {
   start: number;
   frames: number;
   arc: number;
+  released: boolean;
   to: Pin | null;
-  warp: { from: Pin; by: Pin } | null;
+  warp: { from: Pin; by: Pin; low: boolean } | null;
   drift: { x: number; z: number };
   landing: { x: number; z: number; start: number; frames: number; arc: number } | null;
 }
@@ -94,6 +98,7 @@ const rest = (): Swing => ({
   start: 0,
   frames: 1,
   arc: 0,
+  released: false,
   to: null,
   warp: null,
   drift: { x: 0, z: 0 },
@@ -125,10 +130,20 @@ export function footPlan(
     Math.min(0.07, 0.03 + (0.1 * away) / scale) * scale * smooth((away / scale - 0.02) / 0.04);
 
   const overReach = (frame: Frame, side: number, pin: Pin) => {
-    const { toe, heel, hip } = frame.feet[side]!;
-    const ankle = new THREE.Vector3(pin.x, toe.y, pin.z).add(heel);
+    const { toe, heel, hip, sunk } = frame.feet[side]!;
+    const ankle = new THREE.Vector3(pin.x, toe.y + sunk, pin.z).add(heel);
     const clip = hip.distanceTo(new THREE.Vector3().addVectors(toe, heel));
     return ankle.distanceTo(hip) > Math.max(reach * 0.99, clip + 0.04 * scale);
+  };
+
+  const overStep = (frame: Frame, side: number, dx: number, dz: number, dy: number, u: number) => {
+    const { toe, heel, hip } = frame.feet[side]!;
+    const ankle = new THREE.Vector3(toe.x + dx, toe.y + dy, toe.z + dz).add(heel).sub(hip);
+    const flat = Math.hypot(ankle.x, ankle.z);
+    const drawn = hip.distanceTo(new THREE.Vector3().addVectors(toe, heel));
+    const length = Math.max(drawn, reach * THREE.MathUtils.lerp(SWING_REACH, 1, smooth(u)));
+    const over = Math.max(0, flat - Math.sqrt(Math.max(0, length ** 2 - ankle.y ** 2))) / (flat || 1);
+    return { x: ankle.x * over, z: ankle.z * over };
   };
 
   const holds = (frame: Frame, side: number, pin: Pin) => {
@@ -220,15 +235,24 @@ export function footPlan(
     return { x, z, start: i, frames: Math.max(MIN_SWING, paced), arc };
   };
 
+  const underHips = ({ feet: legs }: Frame) =>
+    legs.every(
+      ({ toe, hip, lift }) =>
+        lift < TOUCH * scale && Math.hypot(toe.x - hip.x, toe.z - hip.z) < LEANS * reach,
+    );
+
   const easeOut = (i: number, side: number): Swing => {
-    const { track } = feet[side]!;
+    const { track, pin } = feet[side]!;
     const [x, , z, yaw] = track.subarray((i - 1) * STORED, i * STORED) as unknown as number[];
     const frames = Math.max(
       MIN_SWING,
       Math.ceil((1.5 * Math.hypot(x!, z!)) / (MOVE_PER_FRAME * scale)),
       Math.ceil((1.5 * Math.abs(yaw!)) / TURN_PER_FRAME),
     );
-    return { ...rest(), x: x!, z: z!, yaw: yaw!, start: i, frames };
+    const steps = pivots && !read(i).travels && underHips(read(i + MIN_SWING));
+    const from = steps ? pin : null;
+    const arc = from ? arcFor(Math.hypot(x!, z!)) : 0;
+    return { ...rest(), from, x: x!, z: z!, yaw: yaw!, start: i, frames, arc, released: true };
   };
 
   const slowly = (i: number) => {
@@ -237,12 +261,9 @@ export function footPlan(
   };
 
   const turnWithBody = (i: number, held: Pin) => {
-    const before = read(i - 1).facing;
     const frame = read(i);
-    const most = Math.max(TURN_PER_FRAME, Math.abs(turnBetween(before, frame.facing)));
-    const over = turnBetween(frame.facing, held.yaw);
-    const lag = over - THREE.MathUtils.clamp(over, -MAX_LAG, MAX_LAG);
-    const excess = pivots ? THREE.MathUtils.clamp(lag, -most, most) : lag;
+    const lag = turnBetween(frame.facing, held.yaw);
+    const excess = lag - THREE.MathUtils.clamp(lag, -MAX_LAG, MAX_LAG);
     if (!excess) return;
     held.yaw -= excess;
     if (frame.travels || pivots) return;
@@ -280,7 +301,7 @@ export function footPlan(
       at = last.feet.map(({ toe }) => ({ x: toe.x, z: toe.z, yaw: last.facing }));
       goals.set(land, at);
     }
-    return { lead: step.lead, land, end, at };
+    return { lead: step.lead, land, end, at, low: step.low };
   };
 
   const stepIn = (i: number, side: number, goal: NonNullable<ReturnType<typeof plannedAt>>) => {
@@ -294,21 +315,22 @@ export function footPlan(
     const { toe } = before.feet[side]!;
     const [x, , z, yaw] = foot.track.subarray((i - 1) * STORED, i * STORED) as unknown as number[];
     const from = foot.pin ?? { x: toe.x + x!, z: toe.z + z!, yaw: before.facing + yaw! };
-    const frames = THREE.MathUtils.clamp((lead ? goal.land : goal.end!) - i, STEP_FRAMES.least, STEP_FRAMES.most);
+    const away = Math.hypot(to.x - from.x, to.z - from.z);
+    const least = lead ? STEP_FRAMES.least : Math.max(STEP_FRAMES.least, Math.ceil(away / (CLOSING_STEP * scale)));
+    const frames = THREE.MathUtils.clamp((lead ? goal.land : goal.end!) - i, least, STEP_FRAMES.most);
     let warp: Swing["warp"] = null;
     const drift = { x: 0, z: 0 };
     if (lead) {
       const offset = { x: from.x - toe.x, z: from.z - toe.z, yaw: turnBetween(before.facing, from.yaw) };
       const landed = read(i + frames - 1);
       const end = landed.feet[side]!.toe;
-      warp = { from: offset, by: { x: to.x - end.x, z: to.z - end.z, yaw: turnBetween(landed.facing, to.yaw) } };
+      warp = { from: offset, by: { x: to.x - end.x, z: to.z - end.z, yaw: turnBetween(landed.facing, to.yaw) }, low: goal.low };
     } else if (!foot.pin && before.feet[side]!.lift > TOUCH * scale) {
       const earlier = read(i - 2).feet[side]!.toe;
       const [ex, , ez] = foot.track.subarray((i - 2) * STORED, (i - 1) * STORED) as unknown as number[];
       drift.x = (from.x - earlier.x - ex!) * frames;
       drift.z = (from.z - earlier.z - ez!) * frames;
     }
-    const away = Math.hypot(to.x - from.x, to.z - from.z);
     const arc = Math.max(arcFor(away), Math.min(LONG_ARC.most * scale, LONG_ARC.share * away));
     foot.swing = { ...rest(), from, to, warp, drift, start: i, frames, arc };
     foot.pin = null;
@@ -340,16 +362,17 @@ export function footPlan(
     const { swing } = foot;
     let { pin } = foot;
     if (planned && pin) turnWithBody(i, pin);
-    if (!planned && !frame.ok) {
+    const closing = !pin && swing.to !== null && i < swing.start + swing.frames;
+    if (!planned && !frame.ok && !closing) {
       const soon = read(i + SOON).feet[side]!.lift;
       const footfall = soon < Math.min(TOUCH * scale, frame.feet[side]!.lift + SUNK * scale);
       if (frame.ramping && !pin && footfall) pinWhereDown(i, side);
       const onFloor = frame.travels && frame.feet[side]!.lift < TOUCH * scale;
-      if (!(pin && onFloor && !overReach(frame, side, pin)) && (pin || swing.from || swing.landing || swing.arc)) {
+      if (!(pin && onFloor && !overReach(frame, side, pin)) && (pin || !swing.released) && (pin || swing.from || swing.landing || swing.arc)) {
         foot.swing = easeOut(i, side);
         foot.pin = null;
       }
-    } else if (!planned) {
+    } else if (!planned && frame.ok) {
       const lag = pin ? Math.abs(turnBetween(frame.facing, pin.yaw)) : 0;
       const stepsRound = !frame.travels && Boolean(other.pin) && lag > MAX_LAG && slowly(i);
       if (pin && !stepsRound) turnWithBody(i, pin);
@@ -392,6 +415,11 @@ export function footPlan(
           dx = warp.from.x + (warp.by.x - warp.from.x) * s;
           dz = warp.from.z + (warp.by.z - warp.from.z) * s;
           yaw = warp.from.yaw + (warp.by.yaw - warp.from.yaw) * s;
+          if (warp.low) {
+            const tooFar = overStep(frame, side, dx, dz, Math.max(raise, sunk), u);
+            dx -= tooFar.x;
+            dz -= tooFar.z;
+          }
         } else {
           const coast = u * (1 - u) ** 2;
           dx = from.x + (to.x - from.x) * s + swing.drift.x * coast - toe.x;
@@ -399,7 +427,7 @@ export function footPlan(
           yaw = turnBetween(frame.facing, from.yaw) * (1 - s) + turnBetween(frame.facing, to.yaw) * s;
         }
         offGround = 0;
-        if (u >= 1) foot.pin = { ...to };
+        if (u >= 1) foot.pin = { x: toe.x + dx, z: toe.z + dz, yaw: to.yaw };
       } else if (landing) {
         const v = Math.min(1, (i - landing.start + 1) / landing.frames);
         const k = smooth(v);

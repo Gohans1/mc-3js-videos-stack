@@ -248,10 +248,13 @@ describe("a body with weight", () => {
     expect(THREE.MathUtils.radToDeg(most)).toBeLessThan(8);
   });
 
-  test("a walk given the seconds its pace warning asks for is not warned about again", () => {
-    const [warning] = show(goThere("walk", 2, 0.9)).warnings;
-    const seconds = Number(warning!.match(/give it ([\d.]+) s/)![1]);
-    expect(show(goThere("walk", 2, seconds)).warnings).toEqual([]);
+  test("a walk given the seconds its pace warning asks for moves at its own pace", () => {
+    const [warning] = show(goThere("walk", 6, 2.7)).warnings;
+    const [pace, seconds] = warning!.match(/own pace is ([\d.]+) m\/s: give it ([\d.]+) s/)!.slice(1).map(Number);
+    const { speed, warnings } = show(goThere("walk", 6, seconds!));
+    expect(warnings).toEqual([]);
+    const speeds = Array.from({ length: 40 }, (_, i) => speed(1 + (seconds! * i) / 40));
+    expect(Math.max(...speeds) / pace!).toBeCloseTo(1, 1);
   });
 
   test("people on one cue set off apart unless they share a seed", () => {

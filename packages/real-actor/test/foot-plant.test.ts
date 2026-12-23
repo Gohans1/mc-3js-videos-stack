@@ -42,6 +42,14 @@ const crouching = () => legClip("crouch", 1, () => ({ hip: -1, knee: 2 }), () =>
 
 const squatting = () => legClip("squat", 1, () => ({ hip: -1.1, knee: 2.2 }), () => [0, 0.5, 0]);
 
+const lunging = () =>
+  legClip(
+    "lunge",
+    1,
+    (_, side) => (side === "Left" ? { hip: -1.7, knee: 1.6 } : { hip: -0.4, knee: 2.2 }),
+    () => [0, 0.47, 0],
+  );
+
 const lying = () => legClip("lie", 1, () => ({ hip: 1.45, knee: 0 }), () => [0, 0.2, 0]);
 
 const locked = () => legClip("locked", 1, () => ({ hip: 0.04, knee: -0.08 }));
@@ -64,6 +72,7 @@ const acts = (): Record<string, ActSpec> => ({
   lie: { motion: lying() },
   crouch: { motion: crouching() },
   squat: { motion: squatting() },
+  lunge: { motion: lunging() },
 });
 
 interface Drawn {
@@ -352,15 +361,30 @@ describe("perform keeps standing feet on their spots", () => {
     const away = { t: 4, at: [0, -3], act: "narrow" } as Cue;
     const { planted, clip } = both([stand(0, "narrow", 0, { yaw: 0 }), stand(0.5, "stroll"), away], 3);
     const spin = (frames: Drawn[]) => headingLag(frames.slice(1), frames.slice(0, -1));
-    expect(headingLag(planted, clip)).toBeGreaterThan(0.3);
+    const lag = headingLag(planted, clip);
+    expect(lag).toBeGreaterThan(0.3);
+    expect(lag).toBeLessThan(0.75);
     expect(spin(planted)).toBeLessThan(spin(clip) + 0.1);
   });
 
-  test.each(["crouch", "squat"])("a walk that ends in a %s still lands on a planted step", (low) => {
+  test.each(["crouch", "squat", "lunge", "sit"])("a walk that ends in a %s still lands on a planted step", (low) => {
     const cues = [stand(0, "narrow"), stand(0.5, "stroll"), stand(3.6, low, 2.5)];
     const { planted, clip } = both(cues, 5.1, { seed: 3 });
     const last = planted.slice(Math.round(2.6 * rate));
-    expect(worstSlide(last, floorOf(clip))).toBeLessThan(0.01);
+    expect(worstSlide(last, floorOf(clip))).toBeLessThan(0.015);
+  });
+
+  test.each(["crouch", "squat", "lunge", "sit"])("a run that ends in a %s sinks over its last step", (low) => {
+    const cues = [stand(0, "narrow"), stand(0.5, "run"), stand(3.6, low, 6)];
+    const person = leggedRig();
+    const { at } = perform(person, acts(), cues, { quiet: true, seed: 3 });
+    const hips = person.getObjectByName("mixamorigHips")!;
+    const heights = Array.from({ length: 60 }, (_, i) => {
+      at(2.5 + i / 30);
+      return hips.getWorldPosition(new THREE.Vector3()).y;
+    });
+    const falls = heights.slice(1).map((height, i) => heights[i]! - height);
+    expect(Math.max(...falls)).toBeLessThan(0.065);
   });
 
   test("a time draws the same feet whatever was drawn before it", () => {

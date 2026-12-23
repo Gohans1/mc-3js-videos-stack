@@ -326,6 +326,7 @@ export interface Chain {
   before: number | null;
   after: number | null;
   stop: PlannedStop | null;
+  sunk: ((t: number) => number) | null;
   phase: number | null;
   go: { lead: 0 | 1; land: number } | null;
 }
@@ -372,7 +373,7 @@ function link(steps: Step[], body: Body): (Chain | null)[] {
     const stretches = steps.slice(i, j + 1).map((step) => step.stretch!);
     const walk = (ends: { start: boolean; end: boolean }) =>
       walkThrough(stretches, ends, body, before !== null || after !== null);
-    const chain = { walk: walk(rest), first: i, last: j, before, after, stop: null, phase: null, go: null };
+    const chain = { walk: walk(rest), first: i, last: j, before, after, stop: null, sunk: null, phase: null, go: null };
     for (let k = i; k <= j; k++) out[k] = chain;
     i = j;
   }

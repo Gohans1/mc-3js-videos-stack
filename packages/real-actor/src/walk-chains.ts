@@ -1,7 +1,7 @@
 import type * as THREE from "three";
 
 import { type Body, type Chain, planWalks } from "./momentum";
-import { plannedStop, type Strike, whenever } from "./planned-stop";
+import { plannedStop, sinking, type Standing, type Strike, whenever } from "./planned-stop";
 import { turnSeconds } from "./turn-lead";
 
 const TRAVELS = 0.1;
@@ -84,7 +84,7 @@ export function planFootfalls(
     side: 0 | 1;
     offset: (chain: Chain) => number;
     strikes: (leg: number) => readonly [Strike, Strike] | null;
-    standing: (leg: number, t: number) => [number, number] | null;
+    standing: (leg: number, t: number) => Standing;
   },
   leg: number,
 ) {
@@ -99,7 +99,8 @@ export function planFootfalls(
     if (chain.after === null || !chain.walk.rest.end) continue;
     const strikes = source.strikes(chain.last);
     const standing = source.standing(chain.after, chain.walk.ends);
-    if (strikes && standing)
+    chain.sunk = sinking(chain.walk, standing, leg);
+    if (strikes && standing.plants)
       chain.stop = plannedStop(chain.walk, source.offset(chain), strikes, standing, leg);
   }
 }

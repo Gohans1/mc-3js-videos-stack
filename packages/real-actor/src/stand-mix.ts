@@ -16,8 +16,9 @@ export function standingUnder(chain: Chain | null, t: number, pose: (leg: number
   const { walk, before, after, stop } = chain;
   const upper = walk.gait(t);
   const legs = walk.stepping(t);
-  const settled = stop?.settled(t) ?? 0;
-  if (upper > 1 - 1e-4 && legs > 1 - 1e-4 && !settled) return NONE;
+  const sunk = after === null ? undefined : chain.sunk?.(t);
+  const settled = sunk === undefined ? (stop?.settled(t) ?? 0) : 0;
+  if (!sunk && upper > 1 - 1e-4 && legs > 1 - 1e-4 && !settled) return NONE;
   const late =
     before === null
       ? 1
@@ -34,7 +35,7 @@ export function standingUnder(chain: Chain | null, t: number, pose: (leg: number
   };
   if (before !== null) add(before, first(upper), first(legs));
   if (after !== null) {
-    add(after, (1 - upper) * late, (1 - legs) * late);
+    add(after, sunk ?? (1 - upper) * late, sunk ?? (1 - legs) * late);
     add(after, 0, settled);
   }
   return list;
@@ -44,7 +45,7 @@ export function footfallAt(chain: Chain | null, t: number) {
   if (!chain) return null;
   const { go, stop, walk } = chain;
   if (stop && t >= stop.from && t <= stop.until)
-    return { lead: stop.lead, land: stop.land - t, end: stop.until - t };
-  if (go && t >= walk.starts && t < go.land) return { lead: go.lead, land: go.land - t, end: null };
+    return { lead: stop.lead, land: stop.land - t, end: stop.until - t, low: chain.sunk !== null };
+  if (go && t >= walk.starts && t < go.land) return { lead: go.lead, land: go.land - t, end: null, low: false };
   return null;
 }

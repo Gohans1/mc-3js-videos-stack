@@ -1164,10 +1164,11 @@ export function perform(
         side: step > 0.5 ? 1 : 0,
         offset: offsetOf,
         strikes: (i) => plant.strikes(legs[i]!.cue.act),
-        standing: (i, t) =>
-          plants(legs[i]!.cue.act)
-            ? plant.standing(legs[i]!.cue.act, clipTime(legs[i]!, t, progress(legs[i]!, t)))
-            : null,
+        standing: (i, t) => {
+          const { act } = legs[i]!.cue;
+          const stands = plant.standing(act, clipTime(legs[i]!, t, progress(legs[i]!, t)));
+          return { ...stands, plants: stands.plants && plants(act) };
+        },
       },
       legLength,
     );
