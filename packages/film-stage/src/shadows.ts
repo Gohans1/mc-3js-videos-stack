@@ -195,9 +195,11 @@ export function holdShotLenses() {
     shot: number,
     inputs: readonly unknown[],
     sample: () => readonly LensPose[],
+    dragging = false,
   ): readonly LensPose[] => {
     const last = held.get(shot);
-    if (last && inputs.every((input, i) => input === last.inputs[i])) return last.poses;
+    if (last && (dragging || inputs.every((input, i) => input === last.inputs[i])))
+      return last.poses;
     const poses = sample();
     held.set(shot, { inputs, poses });
     return poses;

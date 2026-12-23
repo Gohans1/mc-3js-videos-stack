@@ -150,6 +150,22 @@ describe("holdShotLenses", () => {
     expect(read(0, [[...keys], entry])).toBe(3);
     expect(read(0, [keys, { t: 0 }])).toBe(4);
   });
+
+  test("keeps the last poses while the lens path is being dragged, and samples on release", () => {
+    const lenses = holdShotLenses();
+    let sampled = 0;
+    const read = (keys: unknown[], dragging: boolean) =>
+      lenses(
+        0,
+        [keys],
+        () => [{ p: [++sampled, 0, 0], l: [0, 0, 0], fov: 40 }],
+        dragging,
+      )[0]!.p;
+    expect(read([], false)).toEqual([1, 0, 0]);
+    expect(read([], true)).toEqual([1, 0, 0]);
+    expect(read([], true)).toEqual([1, 0, 0]);
+    expect(read([], false)).toEqual([2, 0, 0]);
+  });
 });
 
 describe("shotLensTimes", () => {

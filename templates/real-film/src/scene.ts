@@ -437,7 +437,7 @@ export async function buildScene(
   const lensThrough = (shot: number) => {
     const entry = SHOTS_OUT[shot];
     const next = SHOTS_OUT[shot + 1];
-    return heldLenses(shot, [EDIT.cam, entry, next, DURATION], () => {
+    const sample = () => {
       const anchored = EDIT.cam.some(
         (key: { p: unknown; l: unknown }) => !Array.isArray(key.p) || !Array.isArray(key.l),
       );
@@ -451,14 +451,20 @@ export async function buildScene(
         const pose = sampleCameraPath([{ world: t, camera: t }])[0]!;
         return { ...pose, shift: entry?.camera?.lensShift };
       });
-    });
+    };
+    return heldLenses(shot, [EDIT.cam, entry, next, DURATION], sample, EDIT.camPreview);
   };
   const frame = (t: number, view?: number) => {
     const scouting = free.on && !free.previewEffects;
     const activeView = view === undefined || view === shotAt(t);
     const shot = Math.max(0, view ?? shotAt(t));
     const freeActive = free.on && activeView;
-    const followsSun = world.lighting?.shadowExtent === undefined;
+    const shotStart = SHOTS_OUT[shot]?.t ?? 0;
+    const shotEnd = Math.max(shotStart, (SHOTS_OUT[shot + 1]?.t ?? DURATION) - 1e-3);
+    const lightTime = view === undefined ? t : THREE.MathUtils.clamp(t, shotStart, shotEnd);
+    const followsSun =
+      world.lighting?.shadowExtent === undefined &&
+      lightsAt(EDIT.lights, lightTime).key.shadowExtent === undefined;
     const lenses = followsSun && !freeActive ? lensThrough(shot) : [];
     worldTime = t;
     lookdev.syncLook(EDIT.look);
@@ -508,9 +514,6 @@ export async function buildScene(
     head.copy(camera.position);
     Object.assign(now, { cam });
 
-    const shotStart = SHOTS_OUT[shot]?.t ?? 0;
-    const shotEnd = Math.max(shotStart, (SHOTS_OUT[shot + 1]?.t ?? DURATION) - 1e-3);
-    const lightTime = view === undefined ? t : THREE.MathUtils.clamp(t, shotStart, shotEnd);
     lookdev.updateLighting(EDIT.lights, lightTime, EDIT.light, clocks?.sample);
     world.light?.(lookdev, scene, camera, lightTime, shot);
     if (followsSun) followSunShadow(lookdev.lightingRig, camera, lookAt, lenses);
