@@ -7,6 +7,7 @@ import { join, resolve } from "node:path";
 import { STUDIO } from "../src/film.mjs";
 import { buildPageConfig, checkWorkKey, pendingWorkFlags } from "../src/render-state.mjs";
 import { createSwiftShaderWebView } from "./helpers/webview.mjs";
+import { tinyMp4 } from "./helpers/tiny-mp4.mjs";
 
 const RENDER_CLI = join(STUDIO, "render.mjs");
 const VAULT_CHROME = resolve(
@@ -164,7 +165,7 @@ describe("render-state pageConfig filtering across recycles and retries", () => 
   }
   const todo = [0, 1].filter((i) => !(cfg.clip?.unchanged ?? []).includes(i));
   const idx = todo[0];
-  const res = await post("/chunk/" + idx, new Uint8Array([0, 0, 0, 1]));
+  const res = await post("/chunk/" + idx, ${tinyMp4()});
   if (res.headers.get("x-recycle-chrome") === "1" && todo.length > 1) {
     await post("/recycle", "2");
   } else {

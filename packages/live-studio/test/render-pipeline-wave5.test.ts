@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 
 import { STUDIO } from "../src/film.mjs";
 import { createSwiftShaderWebView } from "./helpers/webview.mjs";
+import { tinyMp4 } from "./helpers/tiny-mp4.mjs";
 
 const RENDER_CLI = join(STUDIO, "render.mjs");
 const VAULT_CHROME = resolve(
@@ -166,7 +167,7 @@ describe("Wave-5 /done and /recycle race with immediate window.close() (#167-1)"
   const unchanged = cfg.clip?.unchanged ?? [];
   await log("FAST_RECYCLE:" + JSON.stringify(unchanged));
   const todo = [0, 1].filter((i) => !unchanged.includes(i));
-  const res = await post("/chunk/" + todo[0], new Uint8Array([0, 0, 0, 1]));
+  const res = await post("/chunk/" + todo[0], ${tinyMp4()});
   if (res.headers.get("x-recycle-chrome") === "1" && todo.length > 1) {
     await post("/recycle", "2");
   } else {
