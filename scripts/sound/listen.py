@@ -172,6 +172,7 @@ def fit_encoded(raw, out, target, encode, limit=-1.0):
 
 
 DRIVE_MAX = 6
+DRIVE_WASTED_DB = 2.0
 
 
 def loudness_report(wav, target, held=0.0, drive=0.0, *, describe_upload=True, silent_draft=False):
@@ -194,6 +195,10 @@ def loudness_report(wav, target, held=0.0, drive=0.0, *, describe_upload=True, s
         out.append(f"  stopped {held:.1f} dB short so its true peak stays under {CEILING:g} dBTP; louder: {lever}")
     elif abs(i - target) > 1:
         out.append(f"  {abs(i - target):.1f} LU {'over' if i > target else 'under'} audio.json lufs ({target:g})")
+    room = CEILING - tp
+    if not short and drive > 0 and math.isfinite(room) and room >= DRIVE_WASTED_DB:
+        out.append(f"  true peak is {room:.1f} dB under the {CEILING:g} dBTP ceiling, so drive's limiter has nothing to make room for and "
+                   f"only flattens the mix: set audio.json drive to {max(0, round(drive - room)):g} (now +{drive:g}), then bun run mix again")
     if drive > DRIVE_MAX:
         out.append(
             f"  warning: audio.json drive is +{drive:g} dB (over {DRIVE_MAX} dB): heavy limiting crushes loud impacts into snare-like pops; keep drive <= {DRIVE_MAX} dB"

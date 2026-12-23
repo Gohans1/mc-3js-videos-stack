@@ -376,3 +376,24 @@ test("listen says where each effect's hit lands, and warns about a late one", (t
   assert.match(near.stdout, /fall starts 1\.00, hit lands 1\.30 \(\+0\.30 s\)/);
   assert.doesNotMatch(near.stdout, /hit lands 5\./);
 });
+
+test("a drive whose limiter has nothing to make room for is named with the lower value to set", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "listen-drive-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const low = join(dir, "low.wav");
+  const full = join(dir, "full.wav");
+  tone(low, "0.5*sin(2*PI*440*t)");
+  tone(full, "0.8*sin(2*PI*440*t)");
+  const r = spawnSync(
+    "python",
+    ["-c", `import sys, json; sys.path.insert(0, ${JSON.stringify(SOUND)}); from listen import loudness_report
+low, full = sys.argv[1:]
+print(json.dumps([loudness_report(low, -9, 0.0, 6), loudness_report(low, -9, 0.0, 0), loudness_report(full, -5, 0.0, 6)]))`, low, full],
+    { encoding: "utf8" },
+  );
+  assert.equal(r.status, 0, r.stderr);
+  const [roomy, undriven, atCeiling] = JSON.parse(r.stdout).map((lines) => lines.join("\n"));
+  assert.match(roomy, /true peak is 4\.5 dB under the -1\.5 dBTP ceiling.*set audio\.json drive to [12] /);
+  assert.doesNotMatch(undriven, /under the -1\.5 dBTP ceiling/);
+  assert.doesNotMatch(atCeiling, /under the -1\.5 dBTP ceiling/);
+});
