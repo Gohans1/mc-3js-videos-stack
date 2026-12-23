@@ -20,10 +20,11 @@ const HELP = `Work on a creator's note inside the film. ID: the id or number lis
   bun run note claim ID [ID ...]            claim before working; starts the fixing timer (supports multiple IDs)
   bun run note release ID [ID ...]          return unfinished fixes to open (supports multiple IDs)
   bun run note done ID [ID ...] --rating <0–10>
-                                            self-score the fix. The After picture is the frame of renders/draft_video.mp4
+                                            self-score the fix. The After picture is the frame of renders/draft_video.mp4,
+                                            or of the newest current renders/span_*.mp4 when the draft cannot give it,
                                             at the note's heard second (bun run at '#N'): open the printed file to check
-                                            the fix. Refused, with the render to run, when there is no draft or it may not
-                                            show your latest edits. Supports multiple IDs (space- or comma-separated).
+                                            the fix. Refused, with the span to render, when neither shows your latest
+                                            edits. Supports multiple IDs (space- or comma-separated).
   bun run note done ID [ID ...] --rating <0–10> --after <image>
                                             your own After picture (.png, .jpg, .webp): for a free-camera note or when
                                             the target moved. If the note's original angle no longer shows it,
@@ -44,7 +45,7 @@ const HELP = `Work on a creator's note inside the film. ID: the id or number lis
 Options for done / edit (ask also accepts --after, --cam, --t):
   --rating <0–10>                           required for done (optional for edit/--amend): AI self-score (whole number)
   --after <path>                            After proof picture copied into notes/img/ alongside the note's Before shot
-                                            (done without it takes the draft's frame)
+                                            (done without it takes the draft's or a span's frame)
   --no-after "<reason>"                     done/edit: explain why no visual After image fits
   --amend                                   done only: amend the latest pending fix while in check state
   --cam px,py,pz,lx,ly,lz[,fov[,roll]]      Custom FreeCam pose for clicking After when the fixed view shifted
@@ -217,11 +218,10 @@ async function takeAfter(id, out) {
   if (!Number.isFinite(second) || second < 0)
     throw new Error(`the note has no second to take a frame at: pass --after <image>`);
   try {
-    draftFrame(project, second, out);
+    return { out, source: draftFrame(project, second, out) };
   } catch (e) {
     throw new Error(`${e.message}; ${own}`);
   }
-  return out;
 }
 
 if (cmd === "done" || cmd === "edit") {
@@ -260,7 +260,8 @@ if (cmd === "done" || cmd === "edit") {
     const replaces =
       !isAmend && noteState(readNoteRows(project).find((note) => note?.id === id)) === "check";
     try {
-      const after = shots ? await takeAfter(id, join(shots, `${id}.jpg`)) : opts["--after"];
+      const taken = shots ? await takeAfter(id, join(shots, `${id}.jpg`)) : null;
+      const after = taken ? taken.out : opts["--after"];
       const via = await markDone(project, id, text, {
         amend: isAmend,
         rating,
@@ -284,9 +285,9 @@ if (cmd === "done" || cmd === "edit") {
         console.log(
           `${label}: ${replaces ? "replaced the pending fix (the earlier one stays in the history); " : ""}self-score ${rating}/10, waits for the creator's check (${HOW[via]}; ${proof}${custom}${work ? `; work ${work}` : ""}): creator review ${REVIEW_PASS_SCORE}–10 approves, 1–${REVIEW_PASS_SCORE - 1} reopens`,
         );
-        if (shots && fix?.after)
+        if (taken && fix?.after)
           console.log(
-            `After picture from the draft: ${resolve(project, fix.after)} (open it to check the fix)`,
+            `After picture from ${taken.source}: ${resolve(project, fix.after)} (open it to check the fix)`,
           );
       }
       await tell(project, {

@@ -2435,7 +2435,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
             label: "After Image",
             type: "string",
             placeholder: "renders/still_12s.jpg",
-            hint: "Leave empty to take the frame of renders/draft_video.mp4 at the note's second. Give your own (PNG/JPG/WebP) for a free-camera note or a moved target.",
+            hint: "Leave empty to take the frame of renders/draft_video.mp4 (or a current span) at the note's second. Give your own (PNG/JPG/WebP) for a free-camera note or a moved target.",
           },
           {
             key: "--no-after",

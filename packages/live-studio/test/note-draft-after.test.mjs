@@ -34,7 +34,7 @@ const film = (t, notes) => {
   return dir;
 };
 
-const drawDraft = (dir, codeReadAt = Date.now()) => {
+const drawDraft = (dir, codeReadAt = Date.now() + 1000) => {
   const source = ["red", "lime", "blue"].flatMap((color) => [
     "-f",
     "lavfi",
@@ -43,6 +43,12 @@ const drawDraft = (dir, codeReadAt = Date.now()) => {
   ]);
   ffmpeg([...source, "-filter_complex", "concat=n=3", join(dir, DRAFT)]);
   writeRenderEvidence(join(dir, DRAFT), { cuts: [], codeReadAt });
+};
+
+const drawSpan = (dir, name, color, evidence) => {
+  const file = join(dir, "renders", name);
+  ffmpeg(["-f", "lavfi", "-i", `color=${color}:size=64x40:rate=30:duration=1`, file]);
+  writeRenderEvidence(file, { cuts: [], ...evidence });
 };
 
 const done = (dir, ...args) =>
@@ -89,9 +95,10 @@ test("done refuses to take a picture that may not show the fix, and names the re
     assert.match(run.stderr, why);
   };
 
-  refused(["a"], /no renders\/draft_video\.mp4.*bun run render clip/);
+  refused(["a"], /no renders\/draft_video\.mp4.*bun run render clip --span 0,4,/);
+  writeFileSync(join(dir, "src/edit.json"), JSON.stringify({ end: 10 }));
   drawDraft(dir);
-  refused(["late"], /ends before 9.*bun run render clip/);
+  refused(["late"], /ends before 9.*bun run render clip --span 7,10,/);
   refused(["cam"], /free camera.*--after/);
   refused(["a", "--t", "2"], /--after/);
   const later = new Date(Date.now() + 60_000);
@@ -100,4 +107,24 @@ test("done refuses to take a picture that may not show the fix, and names the re
   writeRenderEvidence(join(dir, DRAFT), { cuts: [] });
   refused(["a"], /when its code was read.*bun run render clip/);
   assert.equal(saved(dir).some((n) => n.fixes), false);
+});
+
+test("done takes the frame from the newest current span when the draft is out of date", (t) => {
+  const dir = film(t, [{ id: "a", t: 1.5 }]);
+  const drawn = Date.now();
+  drawDraft(dir, drawn);
+  const edited = new Date(drawn + 60_000);
+  utimesSync(join(dir, "src/scene.ts"), edited, edited);
+  drawSpan(dir, "span_1-2.mp4", "red", { start: 1, codeReadAt: drawn + 120_000 });
+  drawSpan(dir, "span_1-2.5.mp4", "blue", { start: 1, codeReadAt: drawn + 180_000 });
+  drawSpan(dir, "span_0.5-2.mp4", "lime", {
+    start: 0.5,
+    codeReadAt: drawn + 240_000,
+    otherPicture: { hide: "crowd" },
+  });
+  const run = done(dir, "a");
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(run.stdout, /from renders\/span_1-2\.5\.mp4/);
+  const [red, green, blue] = colourOf(join(dir, saved(dir)[0].fixes[0].after));
+  assert.ok(blue > 200 && red < 60 && green < 60, `${[red, green, blue]}`);
 });

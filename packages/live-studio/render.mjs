@@ -408,6 +408,10 @@ if (!TARGETS.includes(what)) {
   process.exit(2);
 }
 const video = what === "clip" || what === "all" || what === "final";
+const ownPicture = !(
+  opt.list || opt.hide !== undefined || opt.isolate !== undefined || opt.inspect || opt.entry ||
+  Object.keys(opt.lab).length
+);
 const final = what === "final";
 const full = final || what === "poster";
 const allowRes = full || what === "stills";
@@ -1868,6 +1872,8 @@ const commitSpanDone = () => {
     assetInputs: Object.fromEntries(assetInputs),
     start: spanFrames.first / FPS,
     samples,
+    codeReadAt: t0,
+    ...(!ownPicture && { otherPicture: { hide: opt.hide, isolate: opt.isolate } }),
     liveStudioConfig: pkg["live-studio"] ?? {},
   });
   spanWritten = true;

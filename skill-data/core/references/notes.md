@@ -26,7 +26,7 @@ bun run note restore mw6hr1fm                # restore by the stable ID from the
 bun run note claim 3                          # claim before editing and start the timer
 bun run at '#3'                              # where note 3 is heard now, and every row there
                                              # fix it, then look at the new frames (references/review.md)
-bun run render clip                           # then close the note: the After picture is the draft's frame
+bun run render clip --span 40,44              # just the stretch you changed: done takes its After picture from it
 bun run note done 3 --rating 9                # open the printed picture to check the fix
 bun run note done 3 --rating 8 --after img.png --cam 2,3,8,0,1.5,0,50 --t 4.2   # custom camera/time if moved
 bun run note done 3 --rating 9 --no-after "Audio-only level change"  # reason when a picture says nothing
@@ -35,7 +35,7 @@ bun run note release 3                        # return unfinished work to open
 bun run note learned 3 "the rule, where kept"   # for a note they asked you to remember, once the rule is kept
 ```
 
-For `bun run note done`, assess your fix on a 0–10 scale and pass `--rating`. Without `--after` or `--no-after`, `done` stores the frame of `renders/draft_video.mp4` at the note's heard second (the one `bun run at '#N'` uses) and prints its path: open it. It refuses, naming the render to run, when there is no draft, the draft ends earlier, or code, timelines or assets changed since it was drawn. Give your own `--after` for a free-camera note or a target that moved, and `--no-after "<reason>"` when the fix is non-visual. Running `done` again while the fix still waits for the check replaces it and keeps the earlier one in the history. If the saved angle no longer frames the fix well, use `bun run render stills --inspect px,py,pz,lx,ly,lz,fov --at <s>`, then pass `--cam px,py,pz,lx,ly,lz[,fov] --t <s>` with the After image. The After button applies that view in Studio.
+For `bun run note done`, assess your fix on a 0–10 scale and pass `--rating`. Without `--after` or `--no-after`, `done` stores the frame of `renders/draft_video.mp4`, or else of the newest current `renders/span_*.mp4`, at the note's heard second (the one `bun run at '#N'` uses) and prints its path: open it. It refuses, naming the `--span` to render, when neither covers that second with the current code, timelines and assets; spans drawn with `--hide`, `--isolate`, `--list`, `--inspect`, `--entry` or `--lab` never count. Give your own `--after` for a free-camera note or a target that moved, and `--no-after "<reason>"` when the fix is non-visual. Running `done` again while the fix still waits for the check replaces it and keeps the earlier one in the history. If the saved angle no longer frames the fix well, use `bun run render stills --inspect px,py,pz,lx,ly,lz,fov --at <s>`, then pass `--cam px,py,pz,lx,ly,lz[,fov] --t <s>` with the After image. The After button applies that view in Studio.
 
 Click the video in Studio Compare or Studio Lite to pin feedback at that frame. Lite opens the feedback form beside the pin. Select any number of topics, one rating (1–10), one reference direction (More like ref or Less like ref), and optionally Key action. Select an active field again to clear it. A note can contain text, selected fields, or both. Use Key action to mark the moment the voice script should emphasize and name the action when it needs context.
 
