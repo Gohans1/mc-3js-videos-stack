@@ -531,7 +531,7 @@ if (opt.entry && !statSync(resolve(PROJECT, opt.entry), { throwIfNoEntry: false 
     ? readdirSync(join(PROJECT, "lab")).filter((f) => /\.[jt]s$/.test(f))
     : [];
   console.error(
-    `--entry ${opt.entry} is no file in the film (${lab.length ? `its pages: ${lab.map((f) => `lab/${f}`).join(", ")}` : "it has no lab/ pages yet"}); without --entry it renders the film itself`,
+    `--entry ${opt.entry} is no file in the film (${lab.length ? `its pages: ${lab.map((f) => `lab/${f}`).join(", ")}` : "it has no lab/ pages yet"}); without --entry it renders the film itself${lab.includes("piece.ts") ? "" : "; to look at one set piece built in code, copy ../../templates/real-film/lab/piece.ts to lab/"}`,
   );
   process.exit(2);
 }
