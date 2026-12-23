@@ -25,6 +25,7 @@
     "./hair": "./src/hair.ts",
     "./actor-fx": "./src/actor-fx.ts",
     "./puppet": "./src/puppet.ts",
+    "./collarbones": "./src/collarbones.ts",
     "./gestures": "./src/gestures.ts",
     "./body-solids": "./src/body-solids.ts",
     "./foot-shadow": "./src/foot-shadow.ts",

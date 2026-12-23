@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { limbRadius } from "./body-solids";
 import type { HandSide } from "./ik";
 import { soft } from "./joint-limits";
-import { type Puppet, solidRod } from "./puppet";
+import { nameOf, type Puppet, solidRod } from "./puppet";
 
 const rad = THREE.MathUtils.degToRad;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -76,11 +76,21 @@ function withinSwing(pup: Puppet, side: HandSide, way: THREE.Vector3) {
     .addScaledVector(UP, way.y);
 }
 
+const turnedAway = new WeakSet<Puppet["hands"][HandSide]>();
+
 export function pointAt(pup: Puppet, side: HandSide, target: THREE.Vector3, weight = 1) {
   if (weight <= 0) return;
   const hand = pup.hands[side];
   const shoulder = hand.shoulder();
-  const way = withinSwing(pup, side, target.clone().sub(shoulder).normalize());
+  const asked = target.clone().sub(shoulder).normalize();
+  const way = withinSwing(pup, side, asked);
+  if (asked.angleTo(way) > rad(45) && !turnedAway.has(hand)) {
+    turnedAway.add(hand);
+    const spot = target.toArray().map((x) => x.toFixed(2)).join(", ");
+    console.warn(
+      `pointAt: ${nameOf(pup.person)} cannot point the ${side} arm at (${spot}), it is behind: turn the person to face it`,
+    );
+  }
   const palm = UP.clone()
     .negate()
     .addScaledVector(pup.left, (side === "Left" ? -1 : 1) * 0.35)

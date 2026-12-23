@@ -1,25 +1,15 @@
 import * as THREE from "three";
 
-import { bodySolid, limbRadius, type Obstacle } from "./body-solids";
+import { limbRadius, type Obstacle } from "./body-solids";
 import type { HandSide } from "./ik";
+import { wayOut } from "./way-out";
 
 const PASSES = 8;
 const SHOULDER_SHARE = 0.15;
 const SETTLING_STEP = 0.6;
-const E = 0.004;
 
 const sunk = (depth: number, ease: number) =>
   depth <= 0 ? 0 : depth < ease ? (depth * depth) / (2 * ease) : depth - ease / 2;
-
-function outOf(solid: Obstacle, p: THREE.Vector3, side: 1 | -1) {
-  if (solid.away) return solid.away(p, side);
-  const at = (x: number, y: number, z: number) => solid(new THREE.Vector3(x, y, z).add(p));
-  return new THREE.Vector3(
-    at(E, 0, 0) - at(-E, 0, 0),
-    at(0, E, 0) - at(0, -E, 0),
-    at(0, 0, E) - at(0, 0, -E),
-  ).normalize();
-}
 
 export function armClear(person: THREE.Object3D, side: HandSide, prefix = "mixamorig") {
   const find = (name: string) => person.getObjectByName(`${prefix}${side}${name}`);
@@ -27,7 +17,7 @@ export function armClear(person: THREE.Object3D, side: HandSide, prefix = "mixam
   const fore = find("ForeArm");
   const hand = find("Hand");
   const knuckle = find("HandMiddle1");
-  if (!upper || !fore || !hand || !knuckle) return () => 0;
+  if (!upper || !fore || !hand || !knuckle) return null;
   const tip = find("HandMiddle3") ?? knuckle;
   const s = side === "Left" ? 1 : -1;
   const thick = limbRadius(person, `${side}ForeArm`, `${side}Hand`, prefix);
@@ -45,20 +35,33 @@ export function armClear(person: THREE.Object3D, side: HandSide, prefix = "mixam
     tip.getWorldPosition(T);
   };
 
-  const press = (solids: readonly Obstacle[], p: THREE.Vector3, radius: number, from = p) => {
+  const skin = (solid: Obstacle, contact: THREE.Vector3 | undefined) => {
+    if (!contact || solid.shift) return 0;
+    const under = Math.max(0, -solid(contact));
+    return under * (1 - THREE.MathUtils.smoothstep(under, 0.02 * size, 0.04 * size));
+  };
+  const press = (
+    solids: readonly Obstacle[],
+    p: THREE.Vector3,
+    radius: number,
+    lead = p,
+    contact?: THREE.Vector3,
+  ) => {
     const push = new THREE.Vector3();
     let most = 0;
     let total = 0;
     for (const solid of solids) {
-      const depth = sunk(radius - solid(p), 0.012 * size);
+      const way = wayOut(solid, S, p, radius - skin(solid, contact), s, lead);
+      const depth = sunk(way.length(), 0.012 * size);
       if (depth <= 0) continue;
-      push.addScaledVector(outOf(solid, from, s), depth * depth);
+      push.addScaledVector(way.normalize(), depth * depth);
       most = Math.max(most, depth);
       total += depth * depth;
     }
     if (total > 0) push.divideScalar(total).normalize().multiplyScalar(most);
     return { push, depth: most };
   };
+  const held = (solids: readonly Obstacle[]) => solids.map((solid) => solid.snapshot?.() ?? solid);
   const blend = (parts: { push: THREE.Vector3; depth: number; share: number }[]) => {
     const push = new THREE.Vector3();
     let most = 0;
@@ -102,9 +105,9 @@ export function armClear(person: THREE.Object3D, side: HandSide, prefix = "mixam
     if (axis.lengthSq() > 1e-12) turnBy(upper, axis.normalize(), from.angleTo(to) * weight);
   };
 
-  return (solids: readonly Obstacle[], weight = 1) => {
-    if (weight <= 0 || !solids.length) return 0;
-    let worst = 0;
+  const clear = (all: readonly Obstacle[], weight = 1) => {
+    if (weight <= 0 || !all.length) return;
+    const solids = held(all);
     for (let pass = 0; pass < PASSES; pass++) {
       upper.updateWorldMatrix(true, true);
       read();
@@ -133,7 +136,6 @@ export function armClear(person: THREE.Object3D, side: HandSide, prefix = "mixam
         { at: T, ...press(solids, T, 0.006 * size, W), share: 1 },
       ];
       const low = blend(wristWay);
-      if (pass === 0) worst = Math.max(elbow.depth, low.depth);
       if (low.depth <= 0) {
         if (elbow.depth <= 0) break;
         continue;
@@ -149,31 +151,26 @@ export function armClear(person: THREE.Object3D, side: HandSide, prefix = "mixam
       read();
       carry(W.clone().addScaledVector(low.push, SETTLING_STEP), weight);
     }
-    return worst;
   };
-}
-
-export function fatArms(person: THREE.Object3D, prefix = "mixamorig") {
-  let made: { solid: Obstacle; arms: ReturnType<typeof armClear>[] } | undefined;
-  const moved = ["Left", "Right"].flatMap((side) =>
-    ["Arm", "ForeArm"].flatMap((part) => person.getObjectByName(`${prefix}${side}${part}`) ?? []),
-  );
-  const was = moved.map(() => new THREE.Quaternion());
-  let held = false;
-  return {
-    undo() {
-      if (held) moved.forEach((bone, i) => bone.quaternion.copy(was[i]!));
-      held = false;
-    },
-    apply() {
-      if (!(person.userData.fattened > 0)) return;
-      made ??= {
-        solid: bodySolid(person, prefix),
-        arms: (["Left", "Right"] as const).map((side) => armClear(person, side, prefix)),
-      };
-      moved.forEach((bone, i) => was[i]!.copy(bone.quaternion));
-      held = true;
-      for (const arm of made.arms) arm([made.solid]);
-    },
+  const sense = (solids: readonly Obstacle[], contact?: THREE.Vector3) => {
+    upper.updateWorldMatrix(true, true);
+    read();
+    const sample = (at: THREE.Vector3, radius: number, share: number, lead = at) => ({
+      ...press(solids, at, radius, lead, contact),
+      share,
+    });
+    const hand = blend([
+      sample(W, thick * 0.5, 1),
+      sample(K, 0.01 * size, 1, W),
+      sample(T, 0.006 * size, 1, W),
+      sample(El.clone().lerp(W, 0.7), thick * 0.5, 0.7),
+    ]);
+    const elbow = blend([
+      sample(El, thick * 0.85, 1),
+      sample(S.clone().lerp(El, 0.7), thick * 0.85, 0.7),
+      sample(El.clone().lerp(W, 0.35), thick * 0.7, 0.65),
+    ]);
+    return { hand: hand.push, elbow: elbow.push };
   };
+  return { held, sense, clear };
 }

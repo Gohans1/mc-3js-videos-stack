@@ -17,7 +17,7 @@ import { measureInPlaceLocomotionPace } from "./clips";
 import { cloneRealisticEyes } from "./eyes";
 import { findLegs } from "./foot-leg";
 import { createFootPlant, type DrawSpec } from "./foot-plant";
-import { fatArms } from "./arm-clear";
+import { fatArms } from "./fat-arms";
 import { clipLids, forgetNaturalLids, naturalBlink, soundsStill } from "./natural-blink";
 import { RELAXED_HAND_CLIPS, relaxedHands } from "./natural-hands";
 import { isDance, isDrill, personPhase } from "./natural-phase";

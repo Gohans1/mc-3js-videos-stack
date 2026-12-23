@@ -27,6 +27,11 @@ export function soft(x: number, max: number, knee = 0.8): number {
 const behind = (angle: number, from: number) =>
   1 - THREE.MathUtils.smoothstep(Math.abs(angle), from, Math.PI);
 
+function lesser(a: number, b: number, ease: number) {
+  const share = THREE.MathUtils.clamp(0.5 + (0.5 * (b - a)) / ease, 0, 1);
+  return THREE.MathUtils.lerp(b, a, share) - ease * share * (1 - share);
+}
+
 const swing = new THREE.Quaternion();
 const lean = new THREE.Vector3();
 
@@ -55,7 +60,8 @@ export function limitHand(
     tilt *= k;
   }
   const asked = side * Math.atan2(new THREE.Vector3().crossVectors(neutral, flat).dot(fore), neutral.dot(flat));
-  const turn = soft(asked, WRIST.turn, 0.85) * behind(asked, rad(135)) * keep;
+  const unwound = lesser(Math.abs(soft(asked, WRIST.turn, 0.85)), 1.2 * (Math.PI - Math.abs(asked)), rad(15));
+  const turn = Math.sign(asked) * unwound * keep;
   palm.copy(neutral).applyAxisAngle(fore, side * turn);
   thumb.crossVectors(palm, fore).multiplyScalar(side);
   const made = Math.hypot(flex, tilt);
