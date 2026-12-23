@@ -1,10 +1,11 @@
 import { execFile } from "node:child_process";
+import { tmpdir } from "node:os";
 
 import { isPidAlive } from "./gpu-lock.mjs";
 
 const textOf = (command, args) =>
   new Promise((resolve) => {
-    execFile(command, args, { windowsHide: true, maxBuffer: 1 << 24, timeout: 60_000 }, (error, stdout) =>
+    execFile(command, args, { cwd: tmpdir(), windowsHide: true, maxBuffer: 1 << 24, timeout: 60_000 }, (error, stdout) =>
       resolve(error ? "" : stdout),
     );
   });
