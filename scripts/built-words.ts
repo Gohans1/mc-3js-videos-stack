@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 import { parseFileJson } from "../packages/live-studio/src/file-json.ts";
 import { projectClock } from "../packages/live-studio/src/project-clock.mjs";
+import { probeAudio } from "../packages/live-studio/src/sound.mjs";
 import { compileTiming, type Timing } from "../packages/live-studio/src/timing.mjs";
 import {
   assertInsideDir,
@@ -100,7 +101,9 @@ const describesTheSound = (
   if (wordsOf(previous).length && statSync(out).mtimeMs + 50 >= statSync(sound).mtimeMs)
     return false;
   const takes = takeAudios(film);
-  if (takes.length && !takes.some((take) => statSync(take.audio).mtimeMs > made)) return true;
+  const fits = (planned.lines.at(-1)?.e ?? 0) <= (probeAudio(sound)?.seconds ?? Infinity) + 0.05;
+  if (fits && takes.length && !takes.some((take) => statSync(take.audio).mtimeMs > made))
+    return true;
   const laid = laidLines(film);
   return (
     !laid?.length ||

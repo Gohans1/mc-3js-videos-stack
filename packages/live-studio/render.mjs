@@ -93,7 +93,7 @@ import { clockForTimeline, setTiming } from "./src/timing-state.mjs";
 import { joinedCuts, readRenderEvidence, writeRenderEvidence } from "./src/video.mjs";
 import { parseViews } from "./src/views.mjs";
 import { writeVoiceMap } from "../../scripts/built-words.ts";
-import { writeAtomicSync } from "./src/voice-map.mjs";
+import { takeAudios, writeAtomicSync } from "./src/voice-map.mjs";
 import { warp } from "./src/warp.mjs";
 import { workspacePackageSources } from "./src/workspace.mjs";
 
@@ -614,7 +614,9 @@ const writeCaptions = (video = "draft_video.mp4") => {
   if (!existsSync(map)) writeVoiceMap(PROJECT, map);
   if (!existsSync(map)) {
     log(
-      "no captions: voice/takes changed after the film's sound was made, so they may not say what it says (bun run voice:assemble makes them match)",
+      takeAudios(PROJECT).length
+        ? "no captions: the takes edit.json lists are not what the film's sound was made from, so they may not say what it says (bun run voice:assemble makes them match)"
+        : "no captions: edit.json lists voice lines but voice/takes has no take to read their words from",
     );
     return;
   }

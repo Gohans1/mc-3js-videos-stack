@@ -189,3 +189,24 @@ test.each([
 
   expect(existsSync(join(film, "renders/live/voice_map.json"))).toBe(rebuilt);
 });
+
+test("with the voice map gone, an older longer take that was never assembled is not mapped onto the sound", () => {
+  rmSync(join(film, "renders/live/voice_map.json"));
+  record("voice/takes/02.wav", 30);
+  useTake("02");
+  const sound = statSync(join(film, "assets/public/agent/full_voice.wav")).mtimeMs / 1000;
+  utimesSync(join(film, "voice/takes/02.wav"), sound - 60, sound - 60);
+
+  writeVoiceMap(film, join(film, "renders/live/voice_map.json"));
+
+  expect(existsSync(join(film, "renders/live/voice_map.json"))).toBe(false);
+});
+
+test("switching to a take that runs past the picture says so and how to follow it", async () => {
+  record("voice/try/01_slow.wav", 8);
+  const conf = read("package.json")["live-studio"];
+
+  const said = await openVoice(film, conf).useTry({ takeId: "01", tryFile: "01_slow.wav" });
+
+  expect(said.warnings.join("\n")).toMatch(/WARN .*after the picture's end.*beats fit/);
+}, 60_000);
