@@ -1908,6 +1908,10 @@ const stockItems = (path: string): StockItem[] => {
   );
 };
 
+const shellWord = (word: string) =>
+  /^[\w.,:=/@+-]+$/.test(word) ? word : `"${word.replace(/(["$`])/g, "\\$1")}"`;
+const lookHint = () =>
+  `or see the pictures numbered on a contact sheet: bun run real-asset ${[...rawCliArgs, "--look"].map(shellWord).join(" ")}`;
 const LOOK_MAX = 36;
 const SHELF_PICTURES = join(SHELF, "_pictures");
 async function motionPicture(file: string) {
@@ -2489,6 +2493,7 @@ try {
           : "next: bun run real-asset info <id>, then bun run real-asset get <id>",
       );
       if (seen) console.log(lookNote(seen));
+      else if (rows.some((r) => r.thumb)) console.log(lookHint());
     }
   } else if (command === "info") {
     let gettable = true;
@@ -2923,6 +2928,8 @@ try {
         "next: bun run real-asset get <first column> copies it into the film from the shelf",
       );
       if (seen) console.log(lookNote(seen));
+      else if (rows.some((e) => e.type === "motion" || /^(polyhaven|ambientcg|sketchfab|fab):/.test(e.id)))
+        console.log(lookHint());
     }
   } else if (command === "credits") {
     const film = filmDir();
