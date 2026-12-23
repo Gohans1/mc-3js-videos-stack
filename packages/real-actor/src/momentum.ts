@@ -36,9 +36,9 @@ const CORNER = 0.7;
 const CORNER_SHARE = 0.45;
 export const REVERSAL = THREE.MathUtils.degToRad(120);
 const STEP_POWER = 0.58;
-const BRAKE_STEP_POWER = 0.45;
+const BRAKE_STEP_POWER = { walk: 0.45, run: 0.9 };
 const SETTLE = 0.15;
-const BRAKE_STRIDE_LEAST = 0.65;
+const BRAKE_STRIDE_LEAST = { walk: 0.65, run: 0.5 };
 const PHASE_HZ = 120;
 const HEADING_HZ = 60;
 const HEADING_WINDOW = 6;
@@ -155,9 +155,9 @@ export function walkThrough(
     const corner = dirs[k - 1]!.angleTo(dirs[k]!) / REVERSAL;
     return Math.min((2 * a * b) / (a + b), KNOT_OVER * Math.min(a, b)) * (1 - CORNER_SLOWS * corner);
   };
+  const runs = (pace: number) => THREE.MathUtils.smoothstep(pace / Math.sqrt(9.81 * body.leg), 0.6, 1);
   const ramp = (pace: number, change: number, speeding: boolean) => {
-    const froude = pace / Math.sqrt(9.81 * body.leg);
-    const running = THREE.MathUtils.smoothstep(froude, 0.6, 1);
+    const running = runs(pace);
     const way = speeding ? "up" : "down";
     const full = THREE.MathUtils.lerp(WALK[way], RUN[way], running);
     const share = THREE.MathUtils.clamp(Math.abs(change) / pace, 0.35, 1);
@@ -239,12 +239,19 @@ export function walkThrough(
     return done;
   };
 
+  const lastRuns = THREE.MathUtils.smoothstep(runs(spans.at(-1)!.cruise), 0.5, 1);
+  const braked = ({ walk, run }: { walk: number; run: number }) => THREE.MathUtils.lerp(walk, run, lastRuns);
+  const brakePower = braked(BRAKE_STEP_POWER);
+  const strideLeast = braked(BRAKE_STRIDE_LEAST);
+  const brakesAt = 1 - spans.at(-1)!.down / (ends - starts);
+  const eases = [braked({ walk: 0.3, run: brakesAt }), braked({ walk: 0.7, run: (1 + brakesAt) / 2 })] as const;
   const gait = (t: number) => {
-    const late = rest.end ? THREE.MathUtils.smoothstep((t - starts) / (ends - starts), 0.3, 0.7) : 0;
-    return Math.min(1, (speed(t) / ref) ** THREE.MathUtils.lerp(STEP_POWER, BRAKE_STEP_POWER, late));
+    const late = rest.end ? THREE.MathUtils.smoothstep((t - starts) / (ends - starts), ...eases) : 0;
+    return Math.min(1, (speed(t) / ref) ** THREE.MathUtils.lerp(STEP_POWER, brakePower, late));
   };
+  const braking = (t: number) => rest.end && t > ends - spans.at(-1)!.down;
   const stepping = (t: number) =>
-    rest.end && t > ends - spans.at(-1)!.down ? Math.max(gait(t), BRAKE_STRIDE_LEAST) : gait(t);
+    braking(t) ? Math.max(gait(t), strideLeast) : gait(t);
   const table = (hz: number) => {
     const n = Math.max(1, Math.ceil((ends - starts) * hz));
     return { n, dt: (ends - starts) / n };
@@ -299,6 +306,7 @@ export function walkThrough(
       const up = wanted.start && span === spans[0] ? span.t - starts + ramp(pace, pace, true) / 2 : 0;
       return up + (wanted.end && span === spans.at(-1) ? ramp(pace, pace, false) / 2 : 0);
     },
+    shortens: (t: number) => lastRuns > 0 && short && gait(t) < 0.999,
     left: (t: number) => path.knots.at(-1)! - along(t),
     point: (t: number, out: THREE.Vector3) => path.at(along(t), out),
     heading: (t: number) => read(yaws, headings.dt, t + TRUNK_LEADS),

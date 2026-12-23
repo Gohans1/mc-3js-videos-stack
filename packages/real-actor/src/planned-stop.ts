@@ -30,6 +30,8 @@ const LAST_SWING = 0.4;
 const STRETCHED = { nearest: 1.5, chosen: 3 };
 const DEEP = 0.25;
 const STAGGERED = 0.15;
+const HOLDS_BACK = 0.3;
+const SMOOTHSTEP_PEAK = 1.5;
 const SINK = { seconds: 1.1, most: 0.6 };
 
 export function whenever(walk: Walk, reached: (t: number) => boolean) {
@@ -62,29 +64,33 @@ export function plannedStop(
   if (total < SHORTEST * size) return null;
   const { ahead, drop } = standing;
   const deep = drop > DEEP;
-  const front = deep && Math.abs(ahead[0] - ahead[1]) > STAGGERED * size ? (ahead[0] > ahead[1] ? 0 : 1) : null;
-  const reaches =
-    front === null
-      ? (strikes[0].ahead + strikes[1].ahead - ahead[0] - ahead[1]) / 2
-      : strikes[front].ahead - ahead[front];
-  const glide = Math.min(
-    THREE.MathUtils.clamp(reaches, GLIDE.least * size, GLIDE.most * size),
-    GLIDE_SHARE * total,
-  );
-  const land = whenever(walk, (t) => walk.left(t) <= glide);
-  const at = walk.cycles(land) + offset;
-  const since = whenever(walk, (t) => walk.cycles(t) + offset >= at - (front === null ? STRETCHED.nearest : STRETCHED.chosen));
-  const room = at - walk.cycles(since) - offset;
-  const owed = strikes.map(({ phase }) => THREE.MathUtils.euclideanModulo(phase - at + 0.5, 1) - 0.5);
-  const usable = owed.map((d) => (d < 0 && room < -2 * d ? d + 1 : d));
-  const lead = front ?? (Math.abs(usable[0]!) <= Math.abs(usable[1]!) ? 0 : 1);
-  const stretch = usable[lead]!;
-  return {
-    lead,
-    from: whenever(walk, (t) => walk.cycles(t) + offset + stretch * THREE.MathUtils.smoothstep(t, since, land) >= at + stretch - LAST_SWING),
-    land,
-    until: walk.ends,
-    cycles: (t) => walk.cycles(t) + offset + stretch * THREE.MathUtils.smoothstep(t, since, land),
-    settled: (t) => (t < land ? 0 : THREE.MathUtils.smoothstep(1 - walk.left(t) / glide, 0, 1)),
+  const staggered = deep && Math.abs(ahead[0] - ahead[1]) > STAGGERED * size;
+  const planned = (front: 0 | 1 | null): PlannedStop | null => {
+    const reaches =
+      front === null
+        ? (strikes[0].ahead + strikes[1].ahead - ahead[0] - ahead[1]) / 2
+        : strikes[front].ahead - ahead[front];
+    const glide = Math.min(
+      THREE.MathUtils.clamp(reaches, GLIDE.least * size, GLIDE.most * size),
+      GLIDE_SHARE * total,
+    );
+    const land = whenever(walk, (t) => walk.left(t) <= glide);
+    const at = walk.cycles(land) + offset;
+    const since = whenever(walk, (t) => walk.cycles(t) + offset >= at - (front === null ? STRETCHED.nearest : STRETCHED.chosen));
+    const room = at - walk.cycles(since) - offset;
+    const owed = strikes.map(({ phase }) => THREE.MathUtils.euclideanModulo(phase - at + 0.5, 1) - 0.5);
+    const usable = owed.map((d) => (d < 0 && room < -2 * d ? d + 1 : d));
+    const lead = front ?? (Math.abs(usable[0]!) <= Math.abs(usable[1]!) ? 0 : 1);
+    const stretch = usable[lead]!;
+    if (front !== null && -stretch * SMOOTHSTEP_PEAK > HOLDS_BACK * room) return null;
+    return {
+      lead,
+      from: whenever(walk, (t) => walk.cycles(t) + offset + stretch * THREE.MathUtils.smoothstep(t, since, land) >= at + stretch - LAST_SWING),
+      land,
+      until: walk.ends,
+      cycles: (t) => walk.cycles(t) + offset + stretch * THREE.MathUtils.smoothstep(t, since, land),
+      settled: (t) => (t < land ? 0 : THREE.MathUtils.smoothstep(1 - walk.left(t) / glide, 0, 1)),
+    };
   };
+  return (staggered ? planned(ahead[0] > ahead[1] ? 0 : 1) : null) ?? planned(null);
 }

@@ -1324,6 +1324,7 @@ export function perform(
       under: underOf(leg, clampedT),
       step: footfallAt(leg.chain, t),
       ramping: Boolean(leg.chain && leg.chain.walk.gait(t) < 0.999),
+      clears: Boolean(leg.chain && (leg.chain.sunk?.(t) || leg.chain.walk.shortens(t))),
     };
   };
 

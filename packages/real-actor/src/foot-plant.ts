@@ -39,6 +39,7 @@ export interface DrawSpec {
   under: readonly { act: string; time: number; share: number; legs: number }[];
   step: { lead: number; land: number; end: number | null; low: boolean } | null;
   ramping: boolean;
+  clears: boolean;
 }
 
 export interface FootPlantSource {
@@ -244,6 +245,7 @@ export function createFootPlant(source: FootPlantSource) {
     heel: new THREE.Vector3(),
     hip: new THREE.Vector3(),
     lift: 0,
+    above: 0,
     sunk: 0,
     still: false,
   });
@@ -266,6 +268,7 @@ export function createFootPlant(source: FootPlantSource) {
         act: "",
         step: null,
         ramping: false,
+        clears: false,
         plants: false,
       } as Frame,
     }));
@@ -291,16 +294,19 @@ export function createFootPlant(source: FootPlantSource) {
           blended,
         );
       const out = sample(pose, root, spec.yaw, points);
-      const standsOn = spec.under.map(({ act }) => clipOf(act).floor);
+      const standsOn = spec.under.map(({ act, legs }) => ({ floor: clipOf(act).floor, legs }));
       frame.feet.forEach((foot, side) => {
         const { toe, ankle, hip } = out[side]!;
         foot.toe.copy(toe);
         foot.heel.subVectors(ankle, toe);
         foot.hip.copy(hip);
         foot.lift = toe.y - root.y - clip.floor[side]!;
-        foot.sunk = standsOn.length
-          ? Math.max(0, Math.max(...standsOn.map((floor) => floor[side]!)) - (toe.y - root.y))
-          : 0;
+        const floor = standsOn.reduce(
+          (low, { floor: next, legs }) => THREE.MathUtils.lerp(low, next[side]!, legs),
+          clip.floor[side]!,
+        );
+        foot.above = toe.y - root.y - floor;
+        foot.sunk = standsOn.length ? Math.max(0, -foot.above) : 0;
         foot.still = clip.still(side, spec.time);
       });
       frame.ground = root.y;
@@ -309,6 +315,7 @@ export function createFootPlant(source: FootPlantSource) {
       frame.travels = spec.travels;
       frame.act = spec.act;
       frame.ramping = spec.ramping;
+      frame.clears = spec.clears;
       const { step } = spec;
       frame.step = step && {
         lead: step.lead,

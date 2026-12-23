@@ -50,6 +50,14 @@ const lunging = () =>
     () => [0, 0.47, 0],
   );
 
+const kneeling = () =>
+  legClip(
+    "kneel",
+    1,
+    (_, side) => (side === "Left" ? { hip: -1.5, knee: 1.5 } : { hip: 0, knee: 1.8 }),
+    () => [0, 0.52, 0],
+  );
+
 const lying = () => legClip("lie", 1, () => ({ hip: 1.45, knee: 0 }), () => [0, 0.2, 0]);
 
 const locked = () => legClip("locked", 1, () => ({ hip: 0.04, knee: -0.08 }));
@@ -73,6 +81,7 @@ const acts = (): Record<string, ActSpec> => ({
   crouch: { motion: crouching() },
   squat: { motion: squatting() },
   lunge: { motion: lunging() },
+  kneel: { motion: kneeling() },
 });
 
 interface Drawn {
@@ -367,11 +376,16 @@ describe("perform keeps standing feet on their spots", () => {
     expect(spin(planted)).toBeLessThan(spin(clip) + 0.1);
   });
 
-  test.each(["crouch", "squat", "lunge", "sit"])("a walk that ends in a %s still lands on a planted step", (low) => {
+  test.each([
+    ["crouch", 0.01],
+    ["squat", 0.01],
+    ["lunge", 0.015],
+    ["sit", 0.015],
+  ] as const)("a walk that ends in a %s still lands on a planted step", (low, most) => {
     const cues = [stand(0, "narrow"), stand(0.5, "stroll"), stand(3.6, low, 2.5)];
     const { planted, clip } = both(cues, 5.1, { seed: 3 });
     const last = planted.slice(Math.round(2.6 * rate));
-    expect(worstSlide(last, floorOf(clip))).toBeLessThan(0.015);
+    expect(worstSlide(last, floorOf(clip))).toBeLessThan(most);
   });
 
   test.each(["crouch", "squat", "lunge", "sit"])("a run that ends in a %s sinks over its last step", (low) => {
@@ -385,6 +399,19 @@ describe("perform keeps standing feet on their spots", () => {
     });
     const falls = heights.slice(1).map((height, i) => heights[i]! - height);
     expect(Math.max(...falls)).toBeLessThan(0.065);
+  });
+
+  test("a walk that ends kneeling on a raised toe never throws that foot up in one frame", () => {
+    const frames = play([stand(0, "narrow"), stand(0.5, "stroll"), stand(3.6, "kneel", 2.5)], 4, { seed: 3 });
+    const folds = frames.slice(1).flatMap(({ legs }, i) => legs.map((leg, k) => Math.abs(leg - frames[i]!.legs[k]!)));
+    expect(Math.max(...folds)).toBeLessThan(0.045);
+  });
+
+  test("a run that sinks into a low pose keeps its feet as near the floor as it does", () => {
+    const frames = play([stand(0, "narrow"), stand(0.5, "run"), stand(3, "lunge", 4.3)], 3, { seed: 3 });
+    let air = 0;
+    const longest = Math.max(...frames.map(({ toes }) => (air = toes.every(({ y }) => y > 0.04) ? air + 1 : 0)));
+    expect(longest / rate).toBeLessThan(0.15);
   });
 
   test("a time draws the same feet whatever was drawn before it", () => {
