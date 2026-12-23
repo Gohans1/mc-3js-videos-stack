@@ -5,17 +5,27 @@ export const POP = {
   landmarks: { min: 0.35, ratio: 4, floor: 0.02, unit: " face px" },
 };
 export const SEEN_SHARE_OF_FRAME_HEIGHT = 0.02;
-export const SLIDE = { lift: 0.02, rise: 0.15, far: 0.04, window: 0.5, merge: 0.5, minFrames: 4 };
+export const SLIDE = {
+  lift: 0.02,
+  rise: 0.15,
+  far: 0.04,
+  window: 0.5,
+  merge: 0.5,
+  minFrames: 4,
+  pawSeen: 0.002,
+};
 
 export const ARM = {
   share: 0.06,
+  largeShare: 0.15,
+  buried: 0.7,
   minFrames: 5,
-  limits: { forearmTwistMaxDeg: 150, wristBendMaxDeg: 110, elbowMaxDeg: 160 },
-};
-const ARM_FAULT = {
-  forearmTwistMaxDeg: "forearm twisted",
-  wristBendMaxDeg: "wrist folded",
-  elbowMaxDeg: "elbow overbent",
+  limits: {
+    forearmTwistMaxDeg: 150,
+    wristBendMaxDeg: 110,
+    elbowMaxDeg: 160,
+    armRaiseMaxDeg: 95,
+  },
 };
 
 const DISTAL_BONE_RE = /(?:Hand(?:Thumb|Index|Middle|Ring|Pinky)|ToeBase|Toe_End)/i;
@@ -161,7 +171,7 @@ export function popEvents(pops) {
 export function armEvents(hits) {
   const poses = new Map();
   for (const hit of hits) {
-    const key = `${hit.owner}|${hit.side}|${hit.metric}`;
+    const key = `${hit.owner}|${hit.fault}`;
     if (!poses.has(key)) poses.set(key, []);
     poses.get(key).push(hit);
   }
@@ -173,9 +183,10 @@ export function armEvents(hits) {
       if (k < frames.length && frames[k].i === frames[k - 1].i + 1) continue;
       if (k - start >= ARM.minFrames) {
         const run = frames.slice(start, k);
-        const { owner, side, metric } = run[0];
-        const value = Math.max(...run.map((hit) => hit.value));
-        runs.push({ owner, fault: `${side.toLowerCase()} ${ARM_FAULT[metric]}`, value, from: run[0].t, to: run.at(-1).t });
+        const { owner, fault } = run[0];
+        const degrees = run.flatMap((hit) => hit.value ?? []);
+        const value = degrees.length ? Math.max(...degrees) : null;
+        runs.push({ owner, fault, value, from: run[0].t, to: run.at(-1).t });
       }
       start = k;
     }
@@ -190,7 +201,8 @@ export function armEvents(hits) {
       out.push(event);
     }
     event.to = Math.max(event.to, to);
-    event.faults[fault] = Math.max(event.faults[fault] ?? 0, value);
+    const worst = event.faults[fault];
+    event.faults[fault] = value === null ? (worst ?? null) : Math.max(worst ?? 0, value);
   }
   return out;
 }
@@ -262,6 +274,7 @@ export function findSlides(soles, cuts, jumps = []) {
           owner: sole.owner,
           actor: sole.actor,
           part: sole.part,
+          look: Boolean(sole.look),
           from: t[start],
           to: t[end - 1],
           far,
@@ -282,6 +295,7 @@ export function findSlides(soles, cuts, jumps = []) {
     } else {
       const slide = {
         owner: r.owner,
+        ...(r.look ? { look: true } : {}),
         parts: [r.part],
         from: r.from,
         to: r.to,
@@ -362,6 +376,7 @@ const popLine = ({ owner, from, to, jumps }, tag = "POP") => {
 };
 
 const LOOK_LINES = 3;
+const lookWeight = (event) => (event.jumps ? weight(event.jumps[0]) : event.worst / SLIDE.far);
 const lookLines = (events) => {
   const owners = new Map();
   for (const event of events) {
@@ -370,12 +385,15 @@ const lookLines = (events) => {
   }
   return [...owners].flatMap(([owner, spans]) => {
     const worst = [...spans]
-      .sort((a, b) => weight(b.jumps[0]) - weight(a.jumps[0]))
+      .sort((a, b) => lookWeight(b) - lookWeight(a))
       .slice(0, LOOK_LINES)
       .sort((a, b) => a.from - b.from);
     const rest = spans.length - worst.length;
     return [
-      ...worst.map((event) => `  ${popLine(event, "LOOK")}, judge by eye`),
+      ...worst.map(
+        (event) =>
+          `  ${event.jumps ? popLine(event, "LOOK") : slideLine(event, "LOOK")}, judge by eye`,
+      ),
       ...(rest ? [`  LOOK ${owner}: ${plural(rest, "more span")} in renders/pops.json`] : []),
     ];
   });
@@ -383,11 +401,11 @@ const lookLines = (events) => {
 
 const armLine = (a) =>
   `LOOK ${fmt(a.from)}-${fmt(a.to)} ${a.owner}: ${Object.entries(a.faults)
-    .map(([fault, degrees]) => `${fault} ${Math.round(degrees)}°`)
+    .map(([fault, degrees]) => (degrees === null ? fault : `${fault} ${Math.round(degrees)}°`))
     .join(", ")}, judge by eye`;
 
-const slideLine = (s) =>
-  `SLIDE ${fmt(s.from)}-${fmt(s.to)} ${s.owner}: ${s.parts.join("/")} sole slides while planted (${s.runs} step${s.runs === 1 ? "" : "s"}, worst ${(s.worst * 100).toFixed(0)} cm)`;
+const slideLine = (s, tag = "SLIDE") =>
+  `${tag} ${fmt(s.from)}-${fmt(s.to)} ${s.owner}: ${s.parts.join("/")} sole slides while planted (${s.runs} step${s.runs === 1 ? "" : "s"}, worst ${(s.worst * 100).toFixed(0)} cm)`;
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 

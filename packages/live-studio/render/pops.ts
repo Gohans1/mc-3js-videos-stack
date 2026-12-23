@@ -143,11 +143,12 @@ export const popsCheck =
       }
       return skinned.get(actor);
     };
-    const watchSole = (actor, owner, side, i, t, exclude, body) => {
-      const visible = inView(sole);
+    const slideShows = () => SLIDE.far / frameMetres(sole) >= SLIDE.pawSeen;
+    const watchSole = (actor, owner, side, i, t, exclude, body, paw = false) => {
+      const visible = inView(sole) && (!paw || slideShows());
       const track = sample(
         `${actor}|sole${side}`,
-        () => ({ owner, actor, body, part: side, kind: "sole", support: [] }),
+        () => ({ owner, actor, body, part: side, kind: "sole", support: [], look: paw }),
         i,
         t,
         null,
@@ -162,7 +163,7 @@ export const popsCheck =
         : (2 * eye.setFromMatrixPosition(camera.matrixWorld).distanceTo(p) *
             Math.tan((camera.fov * Math.PI) / 360)) /
           camera.zoom;
-    const brokenArms = armSampler(frameMetres, inView);
+    const armsNow = armSampler(frameMetres, inView);
     const armHits = [];
     const armBodies = new Map();
     const sampleMove = (key, make, i, t, point, seen) => {
@@ -232,17 +233,18 @@ export const popsCheck =
               );
               if (seen) walkers.add(rig.name);
             }
-            if (!rig.feet) unwatched.set(rig.name, "no Mixamo-named foot bones");
-            else {
+            if (rig.paws)
+              for (const [side, soleAt] of rig.paws) {
+                soleAt(sole);
+                watchSole(rig.key, rig.name, side, i, t, rig.exclude, rig.body, true);
+              }
+            else if (!rig.feet) unwatched.set(rig.name, "no foot bones it knows");
+            if (rig.feet) {
               for (const [side, soleAt] of rig.feet) {
                 soleAt(sole);
                 watchSole(rig.key, rig.name, side, i, t, rig.exclude, rig.body);
               }
-              if (!rig.walker)
-                for (const { side, metric, value } of brokenArms(rig.root)) {
-                  armHits.push({ i, t, owner: rig.name, side, metric, value });
-                  armBodies.set(rig.name, rig.body);
-                }
+              if (!rig.walker) armsNow.see(rig);
             }
           }
         } else if (o.isInstancedMesh && o.geometry.attributes.aPose)
@@ -335,6 +337,10 @@ export const popsCheck =
           );
         }
       });
+      for (const { body, ...hit } of armsNow.judge()) {
+        armHits.push({ i, t, ...hit });
+        armBodies.set(hit.owner, body);
+      }
     }
 
     const all = [...tracks.values()];
@@ -399,14 +405,19 @@ export const popsCheck =
       for (let t = from; t < to; t += SPAN_SAMPLE) seconds.push(t);
       return [...seconds, to];
     };
-    let pops, slides, arms;
+    let pops, slides, pawSlides, arms;
     try {
       pops = await keepShown(
         events.filter((event) => !event.look),
         ({ jumps }) => jumps.flatMap((jump) => [jump.t - jump.frames / fps, jump.t]),
       );
+      const watched = rawSlides.filter((s) => !matchesIgnoredActor(s.owner, ignoreActors));
       slides = await keepShown(
-        rawSlides.filter((s) => !matchesIgnoredActor(s.owner, ignoreActors)),
+        watched.filter((s) => !s.look),
+        sampled,
+      );
+      pawSlides = await keepShown(
+        watched.filter((s) => s.look),
         sampled,
       );
       arms = await keepShown(
@@ -431,7 +442,7 @@ export const popsCheck =
           cuts,
           transitions: windows,
           pops: pops.map((event) => ({ name: findingName(event), ...event })),
-          look,
+          look: [...look, ...pawSlides],
           slides: slides.map((slide) => ({ name: findingName(slide), ...slide })),
           arms,
           unseen,
@@ -452,7 +463,7 @@ export const popsCheck =
       tracks: all.length,
       owners,
       pops,
-      look,
+      look: [...look, ...pawSlides],
       slides,
       arms,
       unseen,

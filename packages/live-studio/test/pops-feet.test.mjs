@@ -82,6 +82,20 @@ const person = (name = "Waiter", armatureName = "Bip01") => {
     const hand = joint(`${side}Hand`, foreArm, x * 0.27, 0, 0);
     bones.push(arm, foreArm, hand, joint(`${side}HandMiddle1`, hand, x * 0.08, 0, 0));
   }
+  const chest = joint("Spine2", hips, 0, 0.45, 0);
+  const head = joint("Head", chest, 0, 0.35, 0);
+  for (const [bone, size, y] of [
+    [chest, [0.3, 0.3, 0.2], 1.45],
+    [head, [0.2, 0.22, 0.2], 1.8],
+  ]) {
+    bones.push(bone);
+    const vertices = new THREE.BoxGeometry(...size, 4, 4, 4).translate(0, y, 0).toNonIndexed()
+      .attributes.position;
+    for (let i = 0; i < vertices.count; i++) {
+      positions.push(vertices.getX(i), vertices.getY(i), vertices.getZ(i));
+      skinIndex.push(bones.indexOf(bone), 0, 0, 0);
+    }
+  }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(skinIndex, 4));
@@ -93,6 +107,40 @@ const person = (name = "Waiter", armatureName = "Bip01") => {
   root.updateMatrixWorld(true);
   mesh.bind(new THREE.Skeleton(bones));
   return { root, mesh, bones };
+};
+
+const deer = () => {
+  const root = new THREE.Group();
+  root.name = "Deer";
+  const hips = new THREE.Bone();
+  hips.name = "RigPelvis_02";
+  hips.position.y = 0.5;
+  const bones = [hips];
+  const positions = [];
+  const skinIndex = [];
+  for (const [leg, x, z] of [["LF", -0.15, 0.3], ["RF", 0.15, 0.3], ["LB", -0.15, -0.3], ["RB", 0.15, -0.3]]) {
+    const ankle = new THREE.Bone();
+    ankle.name = `Rig${leg}LegAnkle_06`;
+    ankle.position.set(x, -0.45, z);
+    hips.add(ankle);
+    bones.push(ankle);
+    const hoof = new THREE.BoxGeometry(0.1, 0.06, 0.1).translate(x, 0.03, z).toNonIndexed()
+      .attributes.position;
+    for (let i = 0; i < hoof.count; i++) {
+      positions.push(hoof.getX(i), hoof.getY(i), hoof.getZ(i));
+      skinIndex.push(bones.length - 1, 0, 0, 0);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(skinIndex, 4));
+  const weights = skinIndex.map((_, i) => (i % 4 ? 0 : 1));
+  geometry.setAttribute("skinWeight", new THREE.Float32BufferAttribute(weights, 4));
+  const mesh = new THREE.SkinnedMesh(geometry, new THREE.MeshBasicMaterial());
+  root.add(hips, mesh);
+  root.updateMatrixWorld(true);
+  mesh.bind(new THREE.Skeleton(bones));
+  return root;
 };
 
 const crowdWalker = (name = "Crowd walker 1") => {
@@ -124,7 +172,7 @@ test("popsCheck watches the soles of a Mixamo rig without soleNow and never pass
 
   man.position.x = 0;
   const standing = await checkFeet(scene, () => {});
-  assert.match(standing, /NOT WATCHED feet, no Mixamo-named foot bones: dog:/);
+  assert.match(standing, /NOT WATCHED feet, no foot bones it knows: dog:/);
   assert.match(standing, /NOT WATCHED feet, instanced crowd with no skeleton: crowd:/);
   assert.doesNotMatch(standing, /no planted sole sliding$|ERROR/m);
 });
@@ -391,4 +439,42 @@ test("popsCheck reports a teleport once, not again as a slide, also out of or in
   assert.match(await checkFeet(scene, teleport(0, 20)), /ERROR pops: 1 pop, 0 slides/);
   assert.match(await checkFeet(scene, teleport(20, 0)), /ERROR pops: 1 pop, 0 slides/);
   assert.doesNotMatch(await checkFeet(scene, teleport(20, 40)), /POP /);
+});
+
+test("popsCheck notes a wrist or elbow held inside a head or chest, and an arm raised beside a large neck", async () => {
+  const scene = floorScene();
+  const waiter = person();
+  scene.add(waiter.root);
+  const arm = waiter.root.getObjectByName("mixamorigRightArm");
+  const across = () => (arm.rotation.y = Math.PI);
+
+  const buried = await checkFeet(scene, across);
+  assert.match(buried, /LOOK 0\.00-0\.97 Waiter: .*right elbow inside their own chest.*, judge by eye/);
+  assert.doesNotMatch(buried, /ERROR/);
+
+  const cook = person("Cook");
+  cook.root.position.x = -0.35;
+  scene.add(cook.root);
+  assert.match(await checkFeet(scene, across), /Waiter: .*right wrist inside Cook's chest/);
+  scene.remove(cook.root);
+
+  arm.rotation.y = 0;
+  const raised = () => (arm.rotation.z = Math.PI / 2);
+  assert.doesNotMatch(await checkFeet(scene, raised), /raised/);
+  waiter.root.position.z = 3.5;
+  assert.match(await checkFeet(scene, raised), /Waiter: right upper arm raised 1[78]\d°, judge by eye/);
+});
+
+test("popsCheck notes a planted paw that slides far enough to see, without failing on it", async () => {
+  const scene = floorScene();
+  const animal = deer();
+  scene.add(animal);
+  const walk = (t) => (animal.position.x = t - 0.5);
+
+  const near = await checkFeet(scene, walk);
+  assert.match(near, /LOOK 0\.00-0\.\d\d Deer: LF\/RF\/LB\/RB sole slides while planted .*, judge by eye/);
+  assert.doesNotMatch(near, /ERROR|NOT WATCHED|SLIDE/);
+
+  animal.position.z = -60;
+  assert.doesNotMatch(await checkFeet(scene, walk), /sole slides/);
 });

@@ -199,16 +199,19 @@ Nothing is written outside the film. Options come after the target:
                              jumps a viewer reads as a teleport (POP; cuts and transitions excepted, a joint turning 90°
                              between eligible frames counts) and planted soles sliding relative to the surface underfoot
                              (SLIDE). A jump of a skinned joint or a position counts only when the part moves 2% of the
-                             picture's height or more (a far body, an eyelid or an empty marker is not listed). Feet: perform() actors and visible skinned people with Mixamo foot bones; animals,
-                             other rigs and instanced crowds are named NOT WATCHED, never passed as clean: judge those by eye.
+                             picture's height or more (a far body, an eyelid or an empty marker is not listed). Feet: perform() actors and visible skinned people with Mixamo foot bones, and animals
+                             whose four paws are named RigLFLegAnkle, hand.L/foot.L or Manus.L/Pes.L; a paw slide is a LOOK line, never a failure.
+                             Other rigs and instanced crowds are named NOT WATCHED, never passed as clean: judge those by eye.
                              Requires draw.tools.scene and draw.tools.camera. Does not catch .visible = false -> true
                              pop-ins, 3+ frame snaps, unregistered prop moves or prop rotation/scale pops (pair with framecheck).
                              A limb, mane or tail jump of a skinned rig without Mixamo-named feet (an animal) is a LOOK
                              line to judge by eye, never a failure; its position jumps still are. A finding whose owner
                              shows no pixel in any sampled frame of it (behind a wall, out of shot) is not counted.
                              Also a LOOK line, never a failure: a person with Mixamo arm bones holding a broken pose for
-                             5 frames or more (forearm twisted past 150°, wrist folded past 110°, elbow bent past 160°)
-                             with the arm at least 6% of the picture's height (real-actor/ik auditArmAnatomy).
+                             5 frames or more (forearm twisted past 150°, wrist folded past 110°, elbow bent past 160°:
+                             real-actor/ik auditArmAnatomy) or a wrist, fingertips or elbow held deep inside a head or chest,
+                             their own or another's, with the arm at least 6% of the picture's height; and an upper arm raised
+                             past 95° with the arm at least 15% (cheers and waves cross it too).
                              Writes renders/pops.json with each pop's neighbouring steps and fails the run on findings (render/pops.ts).
   --check lighting, --check lighting:4,16  measure rendered AgX glare/hotspots, milky contrast, crushed blacks,
                              intra-shot lighting jumps, WebGL2 sampler budget, and 3D PointLight surface clearance (<45 cm);
