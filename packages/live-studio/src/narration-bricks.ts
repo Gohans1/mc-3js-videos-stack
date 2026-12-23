@@ -29,24 +29,33 @@ export interface AudioDoc {
   [k: string]: unknown;
 }
 
+const LAID_FIELDS = new Set(["id", "at", "start", "length", "name", "gain", "dialogue", "muted", "track"]);
+const UNSET: Record<string, unknown> = {
+  rate: 1,
+  pitch: 0,
+  changePitch: false,
+  reverse: false,
+  voiceFilter: "none",
+  voiceStrength: 0,
+  filters: [],
+  gainKeys: [],
+  pan: 0,
+  fadeIn: 0,
+  fadeOut: 0,
+  guide: false,
+  try: [],
+  beats: [],
+  duck: 0,
+  duckRelease: 0,
+};
+
 const isUntouchedClip = (c: AudioClip) =>
   Math.abs(c.at - (c.start ?? 0)) < 1e-6 &&
-  (c.rate ?? 1) === 1 &&
   c.dialogue !== false &&
-  !c.gainKeys?.length &&
-  !c.pitch &&
-  !c.changePitch &&
-  !c.reverse &&
-  (!c.voiceFilter || c.voiceFilter === "none") &&
-  !c.voiceStrength &&
-  !(Array.isArray(c.filters) && c.filters.length) &&
-  !c.pan &&
-  !c.fadeIn &&
-  !c.fadeOut &&
-  !(Array.isArray(c.try) && c.try.length) &&
-  !(Array.isArray(c.beats) && c.beats.length) &&
-  !c.duck &&
-  !c.duckRelease;
+  Object.entries(c).every(
+    ([field, value]) =>
+      LAID_FIELDS.has(field) || JSON.stringify(value) === JSON.stringify(UNSET[field]),
+  );
 
 export const isPristineNarrationClips = (
   clips: AudioClip[],
@@ -78,6 +87,7 @@ export const isPristineNarrationClips = (
         Math.abs((c.start ?? 0) - p.start) < 1e-6 &&
         c.length === r3(Math.max(0.05, end - p.start)) &&
         c.gain === clips[0].gain &&
+        Boolean(c.muted) === Boolean(clips[0].muted) &&
         c.track === clips[0].track
       );
     })
