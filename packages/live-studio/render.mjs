@@ -1597,14 +1597,18 @@ try {
 const t0 = Date.now();
 const spent = createSpent();
 const built = spent.start("build");
-process.on("exit", () =>
+let timeTold = false;
+const tellTime = () => {
+  if (timeTold) return;
+  timeTold = true;
   log(
     spent.line({
       total: performance.now(),
       loneStill: what === "stills" && cfg.stills.length === 1 && !cfg.checks.length,
     }),
-  ),
-);
+  );
+};
+process.on("exit", tellTime);
 let launchedAt = 0;
 const ended = await startJob(PROJECT, `render ${what}`, {
   say: `Rendering ${what}${views ? ` (${views.length} view${views.length > 1 ? "s" : ""})` : ""}${span ? ` ${span[0]}-${span[1]} s` : at.length ? ` at ${at.join(", ")} s` : ""}`,
@@ -3139,6 +3143,7 @@ if (!failed && chunks) {
     );
   }
 }
+tellTime();
 checkFailed = completedCheckFailed || attemptCheckFailed;
 if (checkFailed && !failed)
   log(
