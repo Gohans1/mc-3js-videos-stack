@@ -6114,7 +6114,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     label: "sheet",
     category: "render",
     summary:
-      "Inspect file pictures: bounded overview, exact native frames, shot/cut sheets, rendered stills (or vs), or explicit image lists/globs.",
+      "Inspect file pictures: bounded overview, exact native frames, shot/cut sheets, rendered stills (or vs, or blind old-vs-new pairs), or explicit image lists/globs.",
     runner: "bun-script",
     target: "sheet",
     cwdModes: ["film"],
@@ -11748,23 +11748,6 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     cwdModes: ["film", "root"],
     meta: {
       effect: "read",
-      cost: "free",
-      speed: "instant",
-      cancellable: true,
-      helpMode: "flag",
-    },
-  },
-  {
-    id: "tools:blind-judge",
-    label: "tools:blind-judge",
-    category: "pipeline",
-    summary:
-      "Package anonymized X/Y blind review pairs and tally keep-lower verdicts (scripts/tools/blind-judge.py).",
-    runner: "python-file",
-    target: "scripts/tools/blind-judge.py",
-    cwdModes: ["film", "root"],
-    meta: {
-      effect: "write",
       cost: "free",
       speed: "instant",
       cancellable: true,

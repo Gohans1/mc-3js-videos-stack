@@ -87,9 +87,8 @@ will be published, the hardware it must run on (phone? laptop?).
 3. **Block the world at the hero camera**: terrain + sky + atmosphere + sun → hero → vegetation → life (birds, dust,
    leaves). Check frame after each layer.
 4. **Match the reference side by side** (reference | render). Fix composition, sun side, haze, palette.
-5. **AI-reference loop** (optional, very effective): render 4–5 key frames, send them to an image model as
-   image-to-image "make this a live-action film still, keep the composition", list the differences, implement them.
-   See `references/ai-reference-loop.md`.
+5. **AI-reference loop** (optional): for a frame that looks CG when you cannot name why, have an image model repaint
+   it as a live-action still and implement the differences. See `references/ai-reference-loop.md`.
 6. **Shots** (§5) → **music + sound** (`references/trailer-music-sound.md`) → **UI** (`references/page-ui-delivery.md`).
 7. **Verify motion** (§9), then publish; optional offline 4K render (`references/offline-render.md`).
 

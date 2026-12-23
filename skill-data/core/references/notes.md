@@ -26,13 +26,15 @@ bun run note restore mw6hr1fm                # restore by the stable ID from the
 bun run note claim 3                          # claim before editing and start the timer
 bun run at '#3'                              # where note 3 is heard now, and every row there
                                              # fix it, then look at the new frames (references/review.md)
-bun run note done 3 --rating 9 --after renders/still_12s.jpg
-bun run note done 3 --rating 8 --after img.png --cam 2,3,8,0,1.5,0,50 --t 4.2   # custom camera/time if moved
-bun run note done 3 --rating 9 --no-after "Audio-only level change"  # required reason when no image
+bun run note done 3 --rating <score> --after renders/still_12s.jpg
+bun run note done 3 --rating <score> --after img.png --cam 2,3,8,0,1.5,0,50 --t 4.2   # custom camera/time if moved
+bun run note done 3 --rating <score> --no-after "Audio-only level change"  # required reason when no image
 bun run note ask 3 "your question"           # unsure what they want: the question waits the same way
 bun run note release 3                        # return unfinished work to open
 bun run note learned 3 "the rule, where kept"   # for a note they asked you to remember, once the rule is kept
 ```
+
+Everything a note does not name stays as it was. For a note that changes the picture: before editing, `bun run render stills --at` the note's second and one on each side, and copy renders/still_*.jpg into renders/before-3/ (the note's number), emptied first; after the fix, render the same seconds and run `bun run sheet blind renders/before-3`: a neighbour not listed as same changed. Notes already done on those seconds must still hold.
 
 For `bun run note done`, assess your fix on a 0–10 scale and pass `--rating`. Provide an After image or a reason with `--no-after` when the fix is non-visual. If the saved angle no longer frames the fix well, use `bun run render stills --inspect px,py,pz,lx,ly,lz,fov --at <s>`, then pass `--cam px,py,pz,lx,ly,lz[,fov] --t <s>` with the After image. The After button applies that view in Studio.
 

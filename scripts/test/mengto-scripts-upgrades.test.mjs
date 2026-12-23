@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -392,67 +392,6 @@ print(json.dumps({
     expect(data[center + 3]).toBe(255);
     expect(data[center]).toBeGreaterThan(80);
     expect(data[center + 1]).toBe(0);
-  }, 30_000);
-
-  test("blind-judge.py packs consistent per-judge X/Y bundles and tallies keep-lower scores", () => {
-    const dir = makeTemp("mengto-judge-");
-    const bDir = join(dir, "before");
-    const aDir = join(dir, "after");
-    const bundle = join(dir, "bundle");
-    mkdirSync(bDir, { recursive: true });
-    mkdirSync(aDir, { recursive: true });
-    const bFile = join(bDir, "shot1.png"), aFile = join(aDir, "shot1.png");
-    writeFileSync(bFile, "B1");
-    writeFileSync(join(bDir, "shot2.png"), "B2");
-    writeFileSync(aFile, "A1");
-    writeFileSync(join(aDir, "shot2.png"), "A2");
-    utimesSync(bFile, 1_500_000_000, 1_500_000_000);
-    utimesSync(aFile, 1_600_000_000, 1_600_000_000);
-
-    expect(runPy([pyPath("scripts/tools/blind-judge.py"), "--help"]).status).toBe(0);
-    const packRun = runPy([pyPath("scripts/tools/blind-judge.py"), "pack", "--before", bDir, "--after", aDir, "--out", bundle, "--judges", "alice,bob", "--seed", "7", "--json"]);
-    expect(packRun.status, packRun.stderr).toBe(0);
-    const packInfo = JSON.parse(packRun.stdout);
-    expect(packInfo.itemCount).toBe(2);
-    expect(existsSync(packInfo.keyFile)).toBe(true);
-
-    const key = JSON.parse(readFileSync(packInfo.keyFile, "utf8"));
-    for (const j of ["alice", "bob"]) {
-      const expectedPrefix = key.judges[j].X === "after" ? "A" : "B";
-      const xOut = join(bundle, j, "shot1-X.png");
-      expect(readFileSync(xOut, "utf8")).toBe(`${expectedPrefix}1`);
-      expect(Math.abs(statSync(xOut).mtimeMs - 1_500_000_000_000)).toBeGreaterThan(1000);
-      expect(readFileSync(join(bundle, j, "shot2-X.png"), "utf8")).toBe(`${expectedPrefix}2`);
-    }
-
-    const writeJudgeResult = (j, scoreBefore, scoreAfter) => {
-      const xIsAfter = key.judges[j].X === "after";
-      writeFileSync(
-        join(bundle, `${j}-result.json`),
-        JSON.stringify({ X: xIsAfter ? scoreAfter : scoreBefore, Y: xIsAfter ? scoreBefore : scoreAfter, better: xIsAfter ? "x" : "y" }),
-      );
-    };
-    writeJudgeResult("alice", { lighting: [6, 7], face: 6 }, { lighting: [9, 8], face: 8 });
-    writeJudgeResult("bob", { lighting: [7, 5], face: 7 }, { lighting: [8, 9], face: 7 });
-
-    const tallyRun = runPy([pyPath("scripts/tools/blind-judge.py"), "tally", "--key", packInfo.keyFile, "--dir", bundle, "--json"]);
-    expect(tallyRun.status, tallyRun.stderr).toBe(0);
-    const tally = JSON.parse(tallyRun.stdout);
-    expect(tally.lower.before.lighting).toEqual([6, 5]);
-    expect(tally.lower.after.lighting).toEqual([8, 8]);
-    expect(tally.lower.after.face).toBe(7);
-    expect(tally.tally).toEqual({ wins: 3, ties: 0, losses: 0 });
-    expect(tally.better).toEqual({ alice: "after", bob: "after" });
-    expect(tally.pairDrift.max).toBe(2);
-    const sfRun = runPy([pyPath("scripts/tools/blind-judge.py"), "pack", "--before", bFile, "--after", aFile, "--out", join(dir, "single"), "--json"]);
-    expect(sfRun.status, sfRun.stderr).toBe(0);
-    expect(existsSync(join(dir, "single/j1/item-X.png"))).toBe(true);
-    for (const badJ of ["../evil", "C:evil"]) {
-      expect(runPy([pyPath("scripts/tools/blind-judge.py"), "pack", "--before", bFile, "--after", aFile, "--out", join(dir, "bad"), "--judges", `${badJ},j2`]).status).toBe(1);
-      const badKey = join(dir, `bad-${badJ.replace(/[^a-z]/gi, "")}.json`);
-      writeFileSync(badKey, JSON.stringify({ judges: { [badJ]: { X: "before", Y: "after" }, j2: { X: "after", Y: "before" } } }));
-      expect(runPy([pyPath("scripts/tools/blind-judge.py"), "tally", "--key", badKey, "--dir", bundle]).status).toBe(1);
-    }
   }, 30_000);
 
   test("audit-glb-motion.py validates rest cuts, >90 deg quaternion jumps, and morph edge strain", () => {
