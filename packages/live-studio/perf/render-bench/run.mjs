@@ -10,6 +10,7 @@ import { appendRow } from "./plan.mjs";
 
 const OWN_LIMIT_S = 20 * 60;
 const TOTAL_LIMIT_S = 7 * 60 * 60;
+const BLOCKING_LIMIT_S = 5 * 60;
 const PAST_STOP_S = 10 * 60;
 
 const average = (list, key) => {
@@ -135,7 +136,7 @@ const work = (ctx, side, film, as = film) =>
     manifest: ctx.manifests[film],
   });
 
-const run = async (ctx, { side, film, id, dir, label, lockPath, startAt, spec = ctx.films[film] }) => {
+const run = async (ctx, { side, film, id, dir, label, lockPath, startAt, limitS = TOTAL_LIMIT_S, spec = ctx.films[film] }) => {
   const step = STEPS[id];
   return measure({
     argv: argvOf(step, spec),
@@ -145,7 +146,7 @@ const run = async (ctx, { side, film, id, dir, label, lockPath, startAt, spec = 
     out: `${label}.result.json`,
     log: `${label}.log`,
     ownLimitS: OWN_LIMIT_S,
-    totalLimitS: ctx.until ? Math.min(TOTAL_LIMIT_S, Math.max(0, ctx.until - Date.now()) / 1000 + PAST_STOP_S) : TOTAL_LIMIT_S,
+    totalLimitS: ctx.until ? Math.min(limitS, Math.max(0, ctx.until - Date.now()) / 1000 + PAST_STOP_S) : limitS,
     startAt,
   });
 };
@@ -237,7 +238,7 @@ export const runBlocking = async (ctx, unit) => {
   try {
     results = await Promise.all(
       sessions.map(({ film, dir }) =>
-        run(ctx, { side: unit.side, film, spec, id: BLOCKING.step, dir, label: join(base, `${unit.side}-${unit.rep}-${film}`), lockPath, startAt }),
+        run(ctx, { side: unit.side, film, spec, id: BLOCKING.step, dir, label: join(base, `${unit.side}-${unit.rep}-${film}`), lockPath, startAt, limitS: BLOCKING_LIMIT_S }),
       ),
     );
   } finally {
