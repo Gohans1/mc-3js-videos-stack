@@ -501,10 +501,14 @@ if (Array.isArray(camRead)) {
       ];
     }),
   );
+  let prevRead = null;
   camRead.forEach((key, i) => {
     if (!key || typeof key !== "object") return;
-    const prev = i > 0 ? camRead[i - 1] : null;
+    const skipped = i > 0 && !key.cut && key.muted,
+      prev = prevRead;
+    if (!skipped) prevRead = key;
     if (
+      !skipped &&
       prev &&
       typeof prev === "object" &&
       Number.isFinite(key.t) &&
@@ -514,7 +518,7 @@ if (Array.isArray(camRead)) {
     ) {
       found.push({
         where: conf.camTimeline,
-        issue: `✖ [${i}] duplicates previous key's t (${key.t}s)${key.cut ? " on consecutive cuts" : " without a cut"}: two keys at the same t cause zero-length spans and NaN camera matrices (shift t by e.g. 0.001s${key.cut ? "" : ' or set "cut": true'})`,
+        issue: `✖ [${i}] duplicates previous key's t (${key.t}s)${key.cut ? " on consecutive cuts" : " without a cut"}: two keys at the same t cause zero-length spans and NaN camera matrices (shift t by e.g. 0.001s${key.cut ? "" : ' or set "cut": true'}${key.bake || prev.bake ? ", or bake the camera again" : ""})`,
       });
     }
     if (key.mm !== undefined && key.fov !== undefined)

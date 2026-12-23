@@ -382,3 +382,27 @@ test("a dragged camera row with no id of its own is named by its cue", () => {
 
   expect(said).toContain("cam.json hide.hide +0.25 s");
 });
+
+test("a line with at and until is timed to the picture, and a clash with the line before is named", () => {
+  const [run, hide] = BEATS.lines;
+  writeJson(join(film, "src/beats.json"), { ...BEATS, lines: [run, { ...hide, at: 6, until: 8 }] });
+
+  beats(["estimate"], film);
+
+  const { times } = readJson(join(film, "src/beats.json"));
+  expect([times.hide, times["hide.end"], times.end]).toEqual([6, 8, 8.5]);
+  expect(times["hide.hide"]).toBeGreaterThan(6);
+  expect(times["hide.hide"]).toBeLessThan(8);
+
+  writeJson(join(film, "src/beats.json"), { ...BEATS, lines: [run, { ...hide, at: 0.5 }] });
+  expect(() => beats(["estimate"], film)).toThrow('line hide: "at" 0.5 s is before line run ends');
+});
+
+test("a line whose at or until is not a number is named instead of gluing text onto the clock", () => {
+  const [run, hide] = BEATS.lines;
+  for (const bad of [{ at: "6" }, { until: "8" }]) {
+    writeJson(join(film, "src/beats.json"), { ...BEATS, lines: [run, { ...hide, ...bad }] });
+    const key = Object.keys(bad)[0];
+    expect(() => beats(["estimate"], film)).toThrow(`line hide: "${key}" must be a number of seconds`);
+  }
+});

@@ -5,7 +5,7 @@ import { swapRealisticEyes, type SwappedRealisticEyesHandle, type SwapRealisticE
 import { setFace } from "./face";
 import { addGrin, type FaceWeights } from "./expressions";
 import { type FurCoat, metricSkin, scatterFurCoat } from "./fur";
-import { armReach, bendBone, legReach } from "./ik";
+import { armReach, bendBone, keepHung, legReach } from "./ik";
 import { fbm, lerp, smooth } from "./noise";
 import { castPerson, motionLibrary, type Performer } from "./perform";
 import {
@@ -809,18 +809,23 @@ export function bendActor(
   forward: number,
   left = 0,
   twist = 0,
+  opts?: { legsFollow?: boolean },
 ): void {
   const across = leftOf(a);
   const ahead = V(Math.sin(a.person.rotation.y), 0, Math.cos(a.person.rotation.y));
-  for (const [name, k] of [
-    ["Spine", 0.4],
-    ["Spine1", 0.33],
-    ["Spine2", 0.27],
-  ] as const) {
-    a.bend[name](across, forward * k);
-    a.bend[name](ahead, -left * k);
-    a.bend[name](UP, twist * k);
-  }
+  const turn = () => {
+    for (const [name, k] of [
+      ["Spine", 0.4],
+      ["Spine1", 0.33],
+      ["Spine2", 0.27],
+    ] as const) {
+      a.bend[name](across, forward * k);
+      a.bend[name](ahead, -left * k);
+      a.bend[name](UP, twist * k);
+    }
+  };
+  if (opts?.legsFollow) turn();
+  else keepHung(a.person, "thighs", turn);
 }
 
 export function lookAtActor(

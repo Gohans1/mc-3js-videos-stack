@@ -243,7 +243,7 @@ function main() {
   if (minecraft) run("bun", ["scripts/link.ts", name], ROOT);
   const guide = minecraft
     ? "read ../../CAPABILITIES.md (package, acting, VFX and skill atlas)"
-    : "read src/world.ts (HDRI + GLB loading), then bun run real-asset --help to fetch models, HDRIs and textures";
+    : "run bun run skills get core --ref film (what the repo already does for you: camera bake, acting, checks), read src/world.ts (HDRI + GLB loading), then bun run real-asset --help to fetch models, HDRIs and textures";
   console.log(`\nfilms/${name} created from templates/${template}, dependencies installed${minecraft ? " and vault linked" : ""} (studio port ${port}${ratio ? `, ratio ${ratio}` : ""}).
 next: cd films/${name}, ${guide}, run bun run check, then bun run ${minecraft ? "studio" : "studio:lite"} --detach (check with --status, stop with --stop)`);
 }

@@ -30,6 +30,7 @@
   },
   "include": [
     "packages/live-studio/app/*.d.ts",
+    "packages/live-studio/src/camera-bake.ts",
     "packages/film-kit/src",
     "packages/film-physics/src",
     "packages/film-props/src",

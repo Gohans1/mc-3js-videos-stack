@@ -34,6 +34,55 @@ test("whole-film touch awaits asynchronous frames and stays within a fractional 
   }
 });
 
+test("the worst frames are circled through the camera that drew them", async () => {
+  const windowBefore = globalThis.window;
+  const documentBefore = globalThis.document;
+  const circles = [];
+  const context = new Proxy(
+    {},
+    { get: (_, key) => (key === "arc" ? (x) => circles.push(x) : () => ({ width: 0 })) },
+  );
+  globalThis.window = {};
+  globalThis.document = {
+    getElementById: () => ({ width: 200, height: 200 }),
+    createElement: () => ({ getContext: () => context }),
+  };
+  try {
+    const { touchCheck } = await import("../render/touch.ts");
+    const scene = new THREE.Scene();
+    const actor = new THREE.Group();
+    actor.soleNow = (_, out) => out.copy(actor.position);
+    actor.add(new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 0.2), new THREE.MeshBasicMaterial()));
+    const desk = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.MeshBasicMaterial());
+    desk.name = "desk";
+    scene.add(actor, desk);
+    const look = (x) => {
+      const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
+      camera.position.set(x, 0, 5);
+      camera.updateMatrixWorld();
+      return camera;
+    };
+    let camera = look(0);
+    const render = () => void (camera = look(1.5));
+    render.tools = {
+      scene,
+      get camera() {
+        return camera;
+      },
+      objects: [[actor, "steve"]],
+      bones: {},
+    };
+
+    const lines = await touchCheck(render)("", 0, 1);
+
+    assert.match(lines.map((line) => line.still ?? line).join("\n"), /worst\.jpg/);
+    assert.ok(circles.length && circles.every((x) => x % 100 < 40), `circles at x ${circles}`);
+  } finally {
+    globalThis.window = windowBefore;
+    globalThis.document = documentBefore;
+  }
+});
+
 const DT = 1 / 30;
 const frames = (n, at) =>
   Array.from({ length: n }, (_, i) => ({

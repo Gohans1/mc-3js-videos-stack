@@ -25,6 +25,7 @@ const ROLES: [keyof Surface, RegExp][] = [
   ["emissiveMap", role("Emission|emit")],
 ];
 const DECAL_COLOR = role("B-O");
+const GLOSS_ONLY = role("MR|R|Roughness|rough|Gloss|G");
 
 export function surfaceOf(
   files: string[],
@@ -34,7 +35,10 @@ export function surfaceOf(
   const colors = files
     .filter((f) => COLOR.test(f))
     .sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
-  if (!colors.length) throw new Error(`no colour map among ${files.join(", ")}`);
+  if (!colors.length)
+    throw new Error(
+      `no colour map among ${files.join(", ")}${files.every((f) => GLOSS_ONLY.test(f)) ? ": roughness or gloss only (an imperfection map), loadSurface needs a colour map, so pick another surface (real-asset search <words> --type texture)" : ""}`,
+    );
   const surface: Surface = { ...(tile ? { tile } : {}), map: colors[0]! };
   if (colors.length > 1) surface.colors = colors;
   for (const [role, pattern] of ROLES) {

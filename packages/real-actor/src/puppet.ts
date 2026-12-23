@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { getLazyMorphRecord } from "./person";
 
 import { gazeWeights } from "./expressions";
-import { armReach, bendBone, type HandSide, legReach, openHand } from "./ik";
+import { armReach, bendBone, type HandSide, keepHung, legReach, openHand } from "./ik";
 import type { Cue } from "./perform";
 
 export type Key<T> = readonly [number, T];
@@ -438,11 +438,14 @@ export function puppet(person: THREE.Object3D, opts: PuppetOptions = {}) {
         .addScaledVector(ahead, f),
     spine(forward: number, twist = 0, side = 0) {
       const n = Math.max(1, spineBends.length);
-      for (const b of spineBends) {
-        b(left, forward / n);
-        b(UP, twist / n);
-        b(ahead, side / n);
-      }
+      const turn = () => {
+        for (const b of spineBends) {
+          b(left, forward / n);
+          b(UP, twist / n);
+          b(ahead, side / n);
+        }
+      };
+      keepHung(person, "thighs", turn, boneOpts);
     },
     headTo(yaw: number, pitch: number, roll = 0, weight = 1) {
       person.getWorldQuaternion(want);
@@ -450,7 +453,9 @@ export function puppet(person: THREE.Object3D, opts: PuppetOptions = {}) {
       const e = new THREE.Quaternion().setFromEuler(
         new THREE.Euler(pitch * 0.45, yaw * 0.45, roll * 0.4, "YXZ"),
       );
-      setWorldQuat(neck, body.clone().multiply(e).multiply(neckRest), weight * 0.8);
+      const turnNeck = () =>
+        setWorldQuat(neck, body.clone().multiply(e).multiply(neckRest), weight * 0.8);
+      keepHung(person, "shoulders", turnNeck, boneOpts);
       e.setFromEuler(new THREE.Euler(pitch, yaw, roll, "YXZ"));
       setWorldQuat(head, body.multiply(e).multiply(headRest), weight);
     },

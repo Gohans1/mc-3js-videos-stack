@@ -1031,6 +1031,16 @@ export function scatterFurCoat(body: THREE.SkinnedMesh, spec: FurCoatSpec): FurC
     }
   }
 
+  if (spec.count > 0 && groom.length === 0) {
+    const box = new THREE.Box3().setFromBufferAttribute(pos as THREE.BufferAttribute);
+    const span = (axis: "x" | "y" | "z") =>
+      `${axis} ${box.min[axis].toFixed(3)}..${box.max[axis].toFixed(3)}`;
+    throw new Error(
+      `fur coat "${spec.name}" accepted 0 of ${spec.count} tufts: density, where, tuft or a flow along the normal turned every one away. ` +
+        `tuft() saw positions in mesh units, ${span("x")}, ${span("y")}, ${span("z")}; for metres pass metricSkin(mesh, person).skin`,
+    );
+  }
+
   groom.shuffle(
     next,
     corners

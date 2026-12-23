@@ -830,7 +830,16 @@ const N8AO_DEPTH_TYPE_DEFAULT = 1;
 const N8AO_DEPTH_TYPE_LOG = 2;
 const N8AO_DEPTH_TYPE_REVERSE = 3;
 
+const unshadedRoots = (node: THREE.Object3D, found: THREE.Object3D[] = []) => {
+  if (!node.visible) return found;
+  if (node.userData.cannotReceiveAO) found.push(node);
+  else for (const child of node.children) unshadedRoots(child, found);
+  return found;
+};
+
 class LeanN8AOPostPass extends N8AOPostPass {
+  masksEffectsOnly = false;
+  private readonly _tmpClear = new THREE.Color();
   private readonly _tmpProjView = new THREE.Matrix4();
   private readonly _tmpCamPos = new THREE.Vector3();
   private readonly _tmpBias = new THREE.Vector2();
@@ -852,6 +861,42 @@ class LeanN8AOPostPass extends N8AOPostPass {
       rt.depthBuffer = false;
       rt.stencilBuffer = false;
       rt.dispose();
+    }
+  }
+
+  private renderEffectMask(renderer: THREE.WebGLRenderer, effects: THREE.Object3D[]): void {
+    const self = this as unknown as {
+      camera: THREE.Camera;
+      depthTexture: THREE.Texture | null;
+      configuration: { depthBufferType: number };
+      depthCopyPass: { material: THREE.ShaderMaterial; render: (r: THREE.WebGLRenderer) => void };
+      transparencyRenderTargetDWFalse: THREE.WebGLRenderTarget;
+      transparencyRenderTargetDWTrue: THREE.WebGLRenderTarget;
+    };
+    const clear = renderer.getClearColor(this._tmpClear);
+    const alpha = renderer.getClearAlpha();
+    const { autoClear } = renderer;
+    const shadows = renderer.shadowMap.autoUpdate;
+    renderer.autoClear = false;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.setClearColor(0x000000, 0);
+    try {
+      renderer.setRenderTarget(self.transparencyRenderTargetDWFalse);
+      renderer.clear(true, true, true);
+      if (effects.length) {
+        const { uniforms } = self.depthCopyPass.material;
+        uniforms.depthTexture!.value = self.depthTexture;
+        uniforms.reverseDepthBuffer!.value =
+          self.configuration.depthBufferType === N8AO_DEPTH_TYPE_REVERSE;
+        self.depthCopyPass.render(renderer);
+        for (const effect of effects) renderer.render(effect, self.camera);
+      }
+      renderer.setRenderTarget(self.transparencyRenderTargetDWTrue);
+      renderer.clear(true, true, true);
+    } finally {
+      renderer.setClearColor(clear, alpha);
+      renderer.autoClear = autoClear;
+      renderer.shadowMap.autoUpdate = shadows;
     }
   }
 
@@ -1023,7 +1068,13 @@ class LeanN8AOPostPass extends N8AOPostPass {
       self.lastViewMatrix.copy(self.camera.matrixWorldInverse);
       self.lastProjectionMatrix.copy(self.camera.projectionMatrix);
 
-      if (self.configuration.transparencyAware) self.renderTransparency(renderer);
+      const effects = this.masksEffectsOnly ? unshadedRoots(self.scene) : null;
+      if (effects?.length && !self.configuration.transparencyAware)
+        self.configuration.transparencyAware = true;
+      if (self.configuration.transparencyAware) {
+        if (effects) this.renderEffectMask(renderer, effects);
+        else self.renderTransparency(renderer);
+      }
       self._r.set(self.width, self.height);
       let trueRadius = self.configuration.aoRadius;
       if (self.configuration.halfRes && self.configuration.screenSpaceRadius) trueRadius *= 0.5;
@@ -1579,6 +1630,7 @@ export function createPostPipeline(
         true,
       );
     }
+    pass.masksEffectsOnly = aoCfg.transparencyAware === undefined;
     const wantsTransparencyAware = aoCfg.transparencyAware === true;
     (pass as unknown as { autoDetectTransparency: boolean }).autoDetectTransparency = false;
     if (pass.configuration.transparencyAware !== wantsTransparencyAware) {
@@ -1600,7 +1652,13 @@ export function createPostPipeline(
     config.nanScrub === false ? null : new NanScrubEffect({ maxRadiance: config.nanScrub });
   const contactShadow =
     config.contactShadow === false ? null : new ContactShadowEffect(config.contactShadow);
-  if (contactShadow) contactShadow.syncCamera(perspectiveCamera);
+  if (contactShadow) {
+    contactShadow.syncCamera(perspectiveCamera);
+    contactShadow.maskSource = () =>
+      aoPass?.enabled && aoPass.configuration.transparencyAware
+        ? (aoPass.transparencyRenderTargetDWFalse?.texture ?? null)
+        : null;
+  }
   const splitContactShadow = Boolean(
     contactShadow &&
       nanScrub &&

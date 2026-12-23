@@ -33,28 +33,35 @@ export {
 export { fovOf, mmOf, nearestPrime, PRIME_LENSES, PRIMES };
 export { SHAKES, type ShakeName };
 const curves = new WeakMap();
-const keyValueStamp = (v) => {
-  if (v === null || v === undefined) return "";
-  if (typeof v !== "object") return String(v);
-  if (Array.isArray(v)) return v.map(keyValueStamp).join(",");
-  return JSON.stringify(v);
+const COMPILED = [
+  "t", "cut", "muted", "motion", "ease", "easeChannels", "matchSpeed", "p", "l", "inHandle", "outHandle",
+  "railU", "fov", "mm", "fstop", "focus", "roll", "wave", "bob", "handheld", "dollyZoomScale",
+] as const;
+const stampOf = (v) =>
+  v === null || typeof v !== "object" ? v : Array.isArray(v) ? v.map(stampOf) : JSON.stringify(v);
+const stillStamped = (v, was) => {
+  if (v === null || typeof v !== "object") return Object.is(v, was);
+  if (!Array.isArray(v)) return JSON.stringify(v) === was;
+  if (!Array.isArray(was) || was.length !== v.length) return false;
+  for (let i = 0; i < v.length; i++) if (!stillStamped(v[i], was[i])) return false;
+  return true;
 };
-const keysFingerprint = (keys) => {
-  let out = `${keys.length}`;
+const unchanged = (keys, stamp) => {
+  if (keys.length !== stamp.length) return false;
   for (let i = 0; i < keys.length; i++) {
-    const k = keys[i];
-    if (!k) {
-      out += "|";
+    const k = keys[i],
+      was = stamp[i];
+    if (!k || !was) {
+      if (k || was) return false;
       continue;
     }
-    out += `|${k.t},${k.cut ? 1 : 0},${k.muted ? 1 : 0},${k.motion ?? ""},${keyValueStamp(k.ease)},${keyValueStamp(k.easeChannels)},${k.matchSpeed ? 1 : 0},${keyValueStamp(k.p)},${keyValueStamp(k.l)},${keyValueStamp(k.inHandle)},${keyValueStamp(k.outHandle)},${k.railU ?? ""},${k.fov ?? ""},${k.mm ?? ""},${k.fstop ?? ""},${keyValueStamp(k.focus)},${k.roll ?? ""},${k.wave ?? ""},${k.bob ?? ""},${keyValueStamp(k.handheld)},${k.dollyZoomScale ?? ""}`;
+    for (let f = 0; f < COMPILED.length; f++) if (!stillStamped(k[COMPILED[f]], was[f])) return false;
   }
-  return out;
+  return true;
 };
 const segments = (keys) => {
-  const fingerprint = keysFingerprint(keys);
   const cached = curves.get(keys);
-  if (cached && cached.fingerprint === fingerprint) return cached.built;
+  if (cached && unchanged(keys, cached.stamp)) return cached.built;
   const out = [];
   let cur = [];
   keys.forEach((k, i) => {
@@ -81,7 +88,8 @@ const segments = (keys) => {
     channels: null,
     channelsKey: "",
   }));
-  curves.set(keys, { fingerprint, built });
+  const stamp = keys.map((k) => k && COMPILED.map((field) => stampOf(k[field])));
+  curves.set(keys, { stamp, built });
   return built;
 };
 
@@ -416,7 +424,7 @@ const carryAt = (ks, idx, aspect, start = 0, axis?: FovAxis) => {
     fstop = 0,
     focus: FocusTargetSpec | undefined,
     mm: number | undefined,
-    hh: HandheldConfig[] = [];
+    held;
   for (let m = start; m <= idx; m++) {
     const k = ks[m];
     if (m > start && m !== idx && k.muted) continue;
@@ -429,11 +437,10 @@ const carryAt = (ks, idx, aspect, start = 0, axis?: FovAxis) => {
     }
     if (k.fstop != null) fstop = Math.max(0, k.fstop);
     if (k.focus !== undefined) focus = k.focus;
-    if (k.handheld !== undefined) {
-      const values = Array.isArray(k.handheld?.mix) ? k.handheld.mix : [k.handheld];
-      hh = values.map(normHandheld).filter(Boolean);
-    }
+    if (k.handheld !== undefined) held = k.handheld;
   }
+  const values = held === undefined ? [] : Array.isArray(held?.mix) ? held.mix : [held];
+  const hh: HandheldConfig[] = values.map(normHandheld).filter(Boolean);
   return { fov, mm, fstop, focus, hh };
 };
 

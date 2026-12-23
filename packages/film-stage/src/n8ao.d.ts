@@ -51,6 +51,7 @@ declare module "n8ao" {
     readTargetInternal: THREE.WebGLRenderTarget;
     accumulationRenderTarget: THREE.WebGLRenderTarget;
     depthDownsampleTarget?: THREE.WebGLRenderTarget | null;
+    transparencyRenderTargetDWFalse?: THREE.WebGLRenderTarget | null;
     bluenoise: THREE.DataTexture;
     configureHalfResTargets(): void;
     setQualityMode(mode: N8AOQualityMode): void;

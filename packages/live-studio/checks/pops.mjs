@@ -53,7 +53,7 @@ const farthest = (a, b) => {
   return most;
 };
 const crossesCut = (a, b, cuts) => cuts.some((c) => a < c && c <= b + 1e-9);
-const touches = (a, b, windows) => windows.some(([from, to]) => b > from && a < to);
+export const touches = (a, b, windows) => windows.some(([from, to]) => b > from && a < to);
 const FLANK_REACH = 3;
 const FARTHER_FLANK = 0.5;
 
@@ -231,12 +231,12 @@ const driftOn = (support, id, start, end, within) => {
   return far;
 };
 
-export function plantedRuns({ t, seen, support }, cuts) {
+export function plantedRuns({ t, seen, support }, cuts, ignoreSpans = []) {
   const dt = t.length > 1 ? t[1] - t[0] : 1;
   const reach = Math.max(1, Math.round(SLIDE.window / dt));
   const planted = t.map((_, i) => {
     const foot = support[i];
-    if (!seen[i] || !foot) return false;
+    if (!seen[i] || !foot || touches(t[i], t[i], ignoreSpans)) return false;
     let low = Infinity;
     for (let k = Math.max(0, i - reach); k <= Math.min(t.length - 1, i + reach); k++)
       if (support[k]?.id === foot.id) low = Math.min(low, support[k].height);
@@ -263,12 +263,13 @@ const jumpInstants = (jumps, owner, dt) =>
     .filter((jump) => jump.owner === owner && !jump.look)
     .flatMap(({ t, frames }) => Array.from({ length: frames }, (_, k) => t - k * dt - 1e-6));
 
-export function findSlides(soles, cuts, jumps = []) {
+export function findSlides(soles, cuts, jumps = [], ignoreSpans = []) {
   const runs = [];
   for (const sole of soles) {
     const { t, support, owner } = sole;
     const dt = t.length > 1 ? t[1] - t[0] : 1;
-    for (const [start, end] of plantedRuns(sole, [...cuts, ...jumpInstants(jumps, owner, dt)])) {
+    const breaks = [...cuts, ...jumpInstants(jumps, owner, dt)];
+    for (const [start, end] of plantedRuns(sole, breaks, ignoreSpans)) {
       const resting = [support[start], ...(support[start].under ?? [])];
       const far = Math.min(...resting.map(({ id }) => driftOn(support, id, start, end, Math.round(SLIDE.within / dt))));
       if (far > SLIDE.far)
@@ -309,6 +310,47 @@ export function findSlides(soles, cuts, jumps = []) {
     }
   }
   return out;
+}
+
+const samePop = (a, b, fps) =>
+  a.owner === b.owner && a.part === b.part && a.kind === b.kind && Math.abs(a.t - b.t) <= 1.5 / fps;
+
+const knownBy = (previous) => {
+  const known = previous?.known ?? previous;
+  return Array.isArray(known?.pops) && Array.isArray(known.slides) ? known : null;
+};
+
+export function markNew(previous, pops, slides, fps) {
+  const known = knownBy(previous);
+  if (!known) return false;
+  for (const p of pops) if (!known.pops.some((q) => samePop(p, q, fps))) p.new = true;
+  for (const s of slides)
+    if (!known.slides.some((q) => q.owner === s.owner && q.from <= s.to && s.from <= q.to))
+      s.new = true;
+  return true;
+}
+
+export function keepKnown(previous, { fps, first, last, lastFrame, pops, slides, ignored }) {
+  const known = knownBy(previous) ?? { pops: [], slides: [] };
+  const lo = first === 0 ? 0 : (first + 3) / fps;
+  const hi = last >= lastFrame ? Infinity : (last - 1) / fps;
+  const stays = (q, from, to) => from <= lastFrame / fps && (ignored(q) || from < lo || to > hi);
+  const seen = slides.map((s) => ({ owner: s.owner, from: s.from, to: s.to }));
+  const elsewhere = known.slides.filter((q) => {
+    if (!stays(q, q.from, q.to)) return false;
+    const again = seen.find((s) => s.owner === q.owner && q.from <= s.to && s.from <= q.to);
+    if (!again) return true;
+    again.from = Math.min(again.from, q.from);
+    again.to = Math.max(again.to, q.to);
+    return false;
+  });
+  return {
+    pops: [
+      ...known.pops.filter((q) => stays(q, q.t, q.t) && !pops.some((p) => samePop(p, q, fps))),
+      ...pops.map(({ owner, part, kind, t }) => ({ owner, part, kind, t })),
+    ],
+    slides: [...elsewhere, ...seen],
+  };
 }
 
 const fmt = (x) => x.toFixed(2);
@@ -409,6 +451,8 @@ const armLine = (a) =>
 const slideLine = (s, tag = "SLIDE") =>
   `${tag} ${fmt(s.from)}-${fmt(s.to)} ${s.owner}: ${s.parts.join("/")} sole slides while planted (${s.runs} step${s.runs === 1 ? "" : "s"}, worst ${(s.worst * 100).toFixed(0)} cm)`;
 
+const isNew = (event) => Boolean(event.new ?? event.jumps?.some((jump) => jump.new));
+
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 export function report({
@@ -424,6 +468,7 @@ export function report({
   look = [],
   unseen = [],
   arms = [],
+  compared = false,
 }) {
   const lines = [
     `pops ${fmt(from)}-${fmt(to)} s at ${fps} fps: ${tracks} tracks on ${owners} owner${owners === 1 ? "" : "s"} (joints, faces, roots, named things, soles)`,
@@ -431,7 +476,7 @@ export function report({
   const approved = new Set(accept ?? []);
   const isApproved = (event) => approved.has(findingName(event));
   const listed = (event, line) =>
-    `  ${isApproved(event) ? "ACCEPTED " : ""}${line} [${findingName(event)}]`;
+    `  ${isApproved(event) ? "ACCEPTED " : isNew(event) ? "NEW " : ""}${line} [${findingName(event)}]`;
   for (const event of pops) lines.push(listed(event, popLine(event)));
   for (const slide of slides) lines.push(listed(slide, slideLine(slide)));
   lines.push(...arms.map((arm) => `  ${armLine(arm)}`), ...lookLines(look), ...footNotes(feet));
@@ -450,9 +495,10 @@ export function report({
     lines.push(
       `  --accept-pops needs the names it approves, and only the creator may approve, after watching them. For these findings: --accept-pops ${events.map(findingName).join(",")}`,
     );
+  const since = compared ? `, ${events.filter(isNew).length} new since earlier runs` : "";
   const open = (list) => list.filter((event) => !isApproved(event)).length;
   lines.push(
-    `ERROR pops: ${plural(open(pops), "pop")}, ${plural(open(slides), "slide")} (renders/pops.json; look: bun run render stills --at <s>, or --check motion:<owner>.<bone>,<from>,<to>)`,
+    `ERROR pops: ${plural(open(pops), "pop")}, ${plural(open(slides), "slide")}${since} (renders/pops.json; look: bun run render stills --at <s>, or --check motion:<owner>.<bone>,<from>,<to>)`,
   );
   return lines;
 }

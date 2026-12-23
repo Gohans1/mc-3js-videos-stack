@@ -5741,7 +5741,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         visibleWhen: { field: "target", in: ["stills", "all"] },
         tier: "common",
         placeholder: "lighting or lighting:10,20 or pops or pops:20,45",
-        hint: "Times are heard seconds. lighting checks AgX glare, contrast, blacks, sampler budget, and 3D PointLight clearance. Pops (30 fps) writes renders/pops.json.",
+        hint: "Times are heard seconds. lighting checks AgX glare, contrast, blacks, sampler budget, and 3D PointLight clearance. Pops (30 fps) writes renders/pops.json, marks findings no earlier run reported as NEW, and skips package.json live-studio.pops.ignoreSpans.",
       },
       {
         key: "--false-color",
@@ -7720,6 +7720,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
               "sketchfab",
               "fab",
               "mixamo",
+              "unity",
               "all",
             ],
           },
@@ -7770,15 +7771,16 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         id: "get",
         label: "get",
         summary:
-          "Download into assets/public/<dir>/ and record it in that folder's SOURCES.json; HDRIs default to 4k, --slim lightens a heavy model",
+          "Download one or more ids (also unity:<effect> flipbooks) into assets/public/<dir>/ and record each in that folder's SOURCES.json, with the next step for each; HDRIs default to 4k, --slim lightens a heavy model",
         inheritFlags: true,
         args: [
           {
             key: "id",
-            label: "Asset id",
+            label: "Asset ids",
             type: "string",
             required: true,
-            placeholder: "polyhaven:Barrel_01",
+            multi: true,
+            placeholder: "polyhaven:Barrel_01 unity:FireBall01",
           },
         ],
         flags: [
@@ -7881,7 +7883,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
             flag: "--source",
             label: "Source",
             type: "enum",
-            options: ["polyhaven", "ambientcg", "sketchfab", "fab", "mixamo"],
+            options: ["polyhaven", "ambientcg", "sketchfab", "fab", "mixamo", "unity"],
           },
           { key: "-n", flag: "-n", label: "Rows (1-10000)", type: "number" },
           {

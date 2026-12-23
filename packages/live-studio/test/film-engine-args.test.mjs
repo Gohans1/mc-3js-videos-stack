@@ -167,3 +167,62 @@ test("writeStdout swallows BrokenPipe (EPIPE) cleanly and CLI exits deterministi
   const badUsage = spawnSync(process.execPath, [FILM_BIN, "nonexistent-cmd"], { encoding: "utf8" });
   expect(badUsage.status).toBe(2);
 }, 20_000);
+
+test("a command's own parameters work as flags, an unknown flag is named, and --help describes the command", () => {
+  const dir = mkdtempSync(join(tmpdir(), "film-flags-"));
+  try {
+    writeFileSync(
+      join(dir, "package.json"),
+      JSON.stringify({ "live-studio": { shotsTimeline: "shots.json" } }),
+    );
+    writeFileSync(join(dir, "shots.json"), "[]");
+    const film = (...args) =>
+      spawnSync(process.execPath, [FILM_BIN, ...args, "--film", dir, "--offline", "--json"], {
+        encoding: "utf8",
+      });
+
+    const added = film("shots", "add", "--t", "3", "--camera-clock", "output", "--dry-run", "--diff");
+    expect(added.status).toBe(EXIT_OK);
+    expect(added.stdout).toMatch(/"t":\s*3\b/);
+    expect(added.stdout).toMatch(/"cameraClock":\s*"output"/);
+
+    const typo = film("shots", "add", "--when", "3");
+    expect(typo.status).toBe(EXIT_USAGE);
+    expect(typo.stdout + typo.stderr).toContain("--when");
+    expect(typo.stdout + typo.stderr).not.toContain('argument \\"3\\"');
+
+    const help = film("shots", "add", "--help");
+    expect(help.status).toBe(EXIT_OK);
+    expect(JSON.parse(help.stdout).id).toBe("shots.add");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}, 30_000);
+
+test("a command's spec never takes a token away from the forms that already worked", () => {
+  const command = {
+    id: "cam.edit",
+    params: {
+      t: { type: "time" },
+      id: { type: "string" },
+      name: { type: "string" },
+      what: { type: "string" },
+      handheld: { type: ["boolean", "string", "object"] },
+    },
+  };
+  const parse = (...argv) => parseArgv(["cam", "edit", ...argv], command);
+
+  expect(parse("--name", "-- intro").flagParams).toEqual({ name: "-- intro" });
+  expect(parse("--what", "-- intro").flagParams).toEqual({ what: "-- intro" });
+  expect(() => parse("--id")).toThrow(/requires a value/);
+  expect(parse("--handheld", '{"t":3}').positionals).toEqual(["cam", "edit", '{"t":3}']);
+  expect(parse("--t", "t=3").positionals).toEqual(["cam", "edit", "t=3"]);
+  expect(parse("--what", "--dry-run").flags.dryRun).toBe(true);
+  expect(parse("--what", "-h").flags.help).toBe(true);
+  expect(parse("--t", '{"t":3}').positionals).toEqual(["cam", "edit", '{"t":3}']);
+  expect(parse("--handheld", '{"preset":"THE_CLOSEUP","amount":0.5}').flagParams).toEqual({
+    handheld: { preset: "THE_CLOSEUP", amount: 0.5 },
+  });
+  expect(parse("--handheld", "").flagParams).toEqual({ handheld: true });
+  expect(() => parse("--tme", "-3")).toThrow(/--tme/);
+});

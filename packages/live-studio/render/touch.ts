@@ -216,7 +216,7 @@ export const touchCheck = (render, checkHealth = () => {}) => {
     }
     return frames;
   };
-  const worstSheet = async (camera, worst) => {
+  const worstSheet = async (tools, worst) => {
     const gl = canvas(),
       shown = worst.slice(0, 6),
       TW = gl.width / 2,
@@ -232,7 +232,7 @@ export const touchCheck = (render, checkHealth = () => {}) => {
       const x0 = (k % 2) * TW,
         y0 = Math.floor(k / 2) * TH;
       s.drawImage(gl, x0, y0, TW, TH);
-      const q = new THREE.Vector3(...x.p).project(camera);
+      const q = new THREE.Vector3(...x.p).project(tools.camera);
       if (q.z < 1) {
         s.strokeStyle = x.kind === "SINK" ? "#ff3030" : "#ffd84d";
         s.lineWidth = 3;
@@ -255,7 +255,7 @@ export const touchCheck = (render, checkHealth = () => {}) => {
   };
 
   const everyActor = async (tools, from, to) => {
-    const { scene, camera, objects, bones } = tools;
+    const { scene, objects, bones } = tools;
     const actors = [];
     scene.traverse((o) => {
       if (o.soleNow) actors.push(o);
@@ -287,7 +287,7 @@ export const touchCheck = (render, checkHealth = () => {}) => {
       worst.sort((a, b) => (a.kind === b.kind ? a.t - b.t : a.kind === "SINK" ? -1 : 1));
       lines.push({
         still: `touch_actors_${from}-${to}_worst.jpg`,
-        canvas: await worstSheet(camera, worst),
+        canvas: await worstSheet(tools, worst),
       });
     }
     return lines;
@@ -302,7 +302,7 @@ export const touchCheck = (render, checkHealth = () => {}) => {
     if (!tools.scene || !tools.camera)
       return ["ERROR --check touch requires draw.tools.scene and draw.tools.camera on the film"];
     if (target === "") return everyActor(tools, from, to);
-    const { camera, objects, bones } = tools;
+    const { objects, bones } = tools;
     const obj = findTarget(tools, target);
     if (!obj || target === "cam") return [targetHelp(tools, target, { camera: false })];
     const owner = ownerOf(obj, objects);
@@ -348,7 +348,7 @@ export const touchCheck = (render, checkHealth = () => {}) => {
     );
     lines.push({ still: `${tag}.jpg`, canvas: c.canvas });
     if (worst.length)
-      lines.push({ still: `${tag}_worst.jpg`, canvas: await worstSheet(camera, worst) });
+      lines.push({ still: `${tag}_worst.jpg`, canvas: await worstSheet(tools, worst) });
     return lines;
   };
 };

@@ -25,6 +25,8 @@ const isUsableRenderer = (r) =>
       typeof r.setClearColor === "function",
   );
 
+class NotPerspective extends Error {}
+
 export const seenCheck = (render, cfg, checkHealth = () => {}) => {
   const [W2, H2] = sizeOf(cfg.ratio, 320),
     FW = W2 / WIDE,
@@ -188,6 +190,8 @@ export const seenCheck = (render, cfg, checkHealth = () => {}) => {
     if (render.renderFrame) await render.renderFrame(t);
     else render(t);
     checkHealth();
+    if (!render.tools.camera.isPerspectiveCamera)
+      throw new NotPerspective(`the film camera at ${t.toFixed(2)} s is not a PerspectiveCamera`);
     const gl = canvas();
     if (!small) {
       small = document.createElement("canvas");
@@ -273,8 +277,6 @@ export const seenCheck = (render, cfg, checkHealth = () => {}) => {
       return ["ERROR --check seen requires draw.tools.scene and draw.tools.camera on the film"];
     const obj = findTarget(tools, target);
     if (!obj || target === "cam") return [targetHelp(tools, target, { camera: false })];
-    if (!tools.camera.isPerspectiveCamera)
-      return ["ERROR seen: the film camera is not a PerspectiveCamera"];
     const frames = [];
     let lastHeartbeat = performance.now();
     const beat = async () => {
@@ -406,6 +408,9 @@ export const seenCheck = (render, cfg, checkHealth = () => {}) => {
         lines.push({ still: `${tag}_worst.jpg`, canvas: sheet });
       }
       return lines;
+    } catch (error) {
+      if (error instanceof NotPerspective) return [`ERROR seen: ${error.message}`];
+      throw error;
     } finally {
       disposeResources();
     }

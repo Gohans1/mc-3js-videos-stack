@@ -13,6 +13,40 @@ Distilled from 283+ creator Studio notes across photoreal films. Camera moves se
 | Impact-only shake (`shakeAt` vs `handheld`) | Keep the camera rock-steady during exposition and reading beats. Use `shakeAt(events, t)` in `film-stage/camera` for discrete impulse bursts (`{ t, d, amp }[]`), or set `"handheld"` in `cam.json` (`true`, a `ShakeName`, or `{ kind, amount, move, speed, ... }` / `{ mix: [...] }`, evaluated by `applyCameraFeel`) for continuous procedural camera noise. |
 | Object-relative `CameraAnchor`              | In `cam.json` `p`/`l` (and `compileOrbitKeys` targets), pass `{ target, offset, space?: "world" \| "local" }` instead of copying coordinates so shots track moving props or actors automatically.                                                                                                                                                               |
 
+## Baked camera paths (`live-studio/camera-bake`)
+
+Never write a per-film cam.json generator: a film's `tools/camera.ts` holds only its stops and flights, and `bun tools/camera.ts` (from the film folder, rerun after every retune or `beats` retime) bakes them.
+
+```ts
+import { bakeCamera, flight, stops } from "live-studio/camera-bake";
+
+import { cue } from "../src/beats";
+
+const door = cue("door");
+bakeCamera({
+  // [second, lens, looked-at point, vertical fov]: monotone cubic, two stops alike are a still
+  open: stops([[0, [0, 2, 9], [0, 1, 0], 40], [1.2, [0, 2, 9], [0, 1, 0], 40], [door, [0, 1.8, 7.2], [0, 1, 0], 40]]),
+  // one curve through `path` with speed kept through every point; speed [t, m/s] is scaled to cover it
+  sweep: flight({ from: door, to: door + 4, path: [[0, 1.8, 7.2], [0.3, 1.75, 6.4], [0.5, 1.7, 5.6]], speed: [[door, 0], [door + 1.5, 0.6], [door + 4, 0]], look: [0, 1, 0], fov: [[door, 40], [door + 4, 36]] }),
+});
+```
+
+- Every key time is a scene second (the clock of `from` and `to`). `look` is a point, `[t, point][]`, or `(t, lens, metresFlown) => point`; `fov` a number or `[t, deg][]`; `cut: true` makes a track start on a hard cut. A flight whose path points are all equal keeps the lens still (a pan or tilt).
+- A stop may also be `[second, pose]` with the `{ p, l, fov }` that `see()` returns: `[2, see(target, dist, azDeg, pitchDeg)]`. `framePoint()` returns only the looked-at point, for the third value of a stop or for `look`.
+- Optics ride in the same file: a stop's pose, `stops(rows, { ... })` for a whole track, and `flight` take `mm` (instead of `fov`), `fstop`, `focus`, `handheld`, `roll` (flights also `[t, value][]`). Numbers ease, a `focus` or `handheld` name switches at its row, and a track that names none is sharp, level and not handheld; a field the bake cannot carry is refused.
+- `stops` come to rest at their first and last row; a flight without `speed` goes rest to rest.
+- `bakeCamera(tracks, { shots: [[t, name, what]] })` writes shots.json too, ids from the names, so two shots cannot share a name.
+
+What a rebake does (one film has one bake script; every row it writes carries `bake`):
+
+- Camera keys belong to the script: each run replaces all baked keys. A key changed in Studio or by hand is listed under `WARNING` and saved in `.studio/bake-dropped.jsonl`; to change a move, change the script. Studio keying a frame that already has a baked row only edits that row, so it goes the same way.
+- Shots merge field by field: a field the script changed wins, your other changes and added fields stay. A change the script overwrote, or made on a shot it removed or renamed, is listed and saved the same way.
+- Rows added in Studio are kept. At a script cut (and a Studio shot at a script shot's second) the script wins: the Studio row, a cut's tail with it, is dropped and listed. A muted key is kept and moves nothing, unless it is the first row of cam.json, which is always read.
+- The baked move bends 1 s either side of an added camera key, within its cut; an anchored key or `mm` on an `fov` track cannot be followed and is warned. A cut added in Studio (split shot) and its tail bend nothing, so inside a baked move it shows one frame of its angle (on a track's last baked key before a gap, the lens stays off the script until the next track starts): for a new angle end the running track there and start a `cut: true` track, or run the delete commands the warning names. A baked row deleted in Studio comes back.
+- Rows neither the bake nor Studio wrote are never deleted: camera keys outside the tracks' spans stay and are counted in the output; one inside a span, or a shot not in `shots`, stops the bake, is named, and nothing is written. The template's untouched cam.json and shots.json rows are replaced. A row in the way that holds a person's edits returns even to a deleted file: remove it with `bun run film cam delete --id <id>` (`film shots delete`); the refusal says so.
+
+The bake prints its report: speed, turn and fov in scene seconds, `GAP` where no track covers a stretch (the lens glides across it), `JOIN` where two tracks meet at different lens speeds; `bun run film cam.motion [--from s --to s]` prints the report for any cam.json without a browser (path only: spans on anchored keys are left out, and they and handheld need `--check motion:cam`).
+
 ## Voice-first pacing
 
 - **Voice is source of truth**: Never speed up ElevenLabs voiceover, pause narration, insert dead air, or pad `voice:tighten` gaps to wait for slow camera travel or character walks.

@@ -252,7 +252,7 @@ Nothing is written outside the film. Options come after the target:
                              The reference is filmed with motion blur: on a moving moment give the
                              stills --samples 8 too, or ours reads sharper than it is
   --compare                  stills/poster only: keep previous still in renders/.prev/ and write Before/After diff sheet
-  --check "slide:0,108;trace:50,51,0.1"  with stills or all, run the film's draw.checks.slide(0, 108) etc. (repeatable: --check a --check b)
+  --check "slide:0,108;trace:50,51,0.1"  with stills (the default target) or all, run the film's draw.checks.slide(0, 108) etc. (repeatable: --check a --check b)
                              and print the lines they return (omit --at to keep existing renders/still_*.jpg).
                              With stills, check findings keep the failure exit status and finish writing requested evidence.
   --check motion:handR,81,83 built in for every film (target: cam, a bone, an object's .name or draw.tools.objects label),
@@ -294,6 +294,9 @@ Nothing is written outside the film. Options come after the target:
                              their own or another's, with the arm at least 6% of the picture's height; and an upper arm raised
                              past 95° with the arm at least 15% (cheers and waves cross it too).
                              Writes renders/pops.json with each pop's neighbouring steps and fails the run on findings (render/pops.ts).
+                             Findings the previous report lacks print as NEW. Intended jumps (a rewind, a time skip): film
+                             package.json "live-studio": { "pops": { "ignoreSpans": [[from, to]] } }, in heard seconds; a final still
+                             lists them, for the creator to let through with --accept-pops.
   --check lighting, --check lighting:4,16  measure rendered AgX glare/hotspots, milky contrast, crushed blacks,
                              intra-shot lighting jumps, WebGL2 sampler budget, and 3D PointLight surface clearance (<45 cm);
                              writes renders/lighting.json and hotspot stills renders/lighting_<t>s.jpg (render/lighting.ts).
@@ -304,7 +307,7 @@ Nothing is written outside the film. Options come after the target:
   --false-color              stills/poster or --check lighting: render EL Zone false-color exposure map (and lighting_fc_<t>s.jpg)
   --check probe:<t>, --check "probe:<filter>,<t>"  single-frame 3D spatial snapshot at heard second t (all draw.tools.objects,
                              or |-separated case-insensitive names/dot-paths like "probe:dish|elon.head,4" or "probe:*,4" —
-                             quote | and * in shell); honors --inspect, logs 1-line summaries and writes renders/probe_<t>s.json (render/probe.ts);
+                             quote | and * in shell); honors --inspect, logs 1-line summaries (* stops at 100) and writes renders/probe_<t>s.json (render/probe.ts);
                              screen=[x0,y0..x1,y1] in 0..1 of the frame, "past top 0.12": that far beyond the edge, in frames;
                              with an aperture (fstop > 0) the header says where the lens focuses and each target its blur in px:
                              the lens's own, as a final with shutter.apertureSamples shows it; the DOF post pass (drafts, and finals without it) tops out short of strong blur
@@ -434,7 +437,7 @@ for (let i = 0; i < rawArgs.length; i++) {
     opt[key] = nextVal;
   }
 }
-const what = positional[0];
+const what = positional[0] ?? (opt.check ? "stills" : undefined);
 const extraWords = positional.slice(1);
 const cancelPid = what === "cancel" && extraWords.length === 1 ? Number(extraWords[0]) : null;
 if (what === "cancel") {
@@ -512,7 +515,7 @@ envTypos([
 if (!TARGETS.includes(what)) {
   const near = what && TARGETS.find((t) => t.startsWith(what.slice(0, 3).toLowerCase()));
   console.error(
-    `${what ? `unknown target ${what}${near ? ` (did you mean ${near}?)` : ""}` : `which render?${opt.check || opt.at ? ` (${opt.check ? "--check" : "--at"} goes with stills)` : ""}`}: bun run render stills (seconds), clip (minutes), captions, all, final (the upload) or poster (one frame at its size; --help for everything)`,
+    `${what ? `unknown target ${what}${near ? ` (did you mean ${near}?)` : ""}` : `which render?${opt.at ? " (--at goes with stills)" : ""}`}: bun run render stills (seconds), clip (minutes), captions, all, final (the upload) or poster (one frame at its size; --help for everything)`,
   );
   process.exit(2);
 }
@@ -656,7 +659,7 @@ if (opt.entry && !statSync(resolve(PROJECT, opt.entry), { throwIfNoEntry: false 
     ? readdirSync(join(PROJECT, "lab")).filter((f) => /\.[jt]s$/.test(f))
     : [];
   console.error(
-    `--entry ${opt.entry} is no file in the film (${lab.length ? `its pages: ${lab.map((f) => `lab/${f}`).join(", ")}` : "it has no lab/ pages yet"}); without --entry it renders the film itself`,
+    `--entry ${opt.entry} is no file in the film (${lab.length ? `its pages: ${lab.map((f) => `lab/${f}`).join(", ")}` : "it has no lab/ pages yet"}); without --entry it renders the film itself${lab.includes("piece.ts") ? "" : "; to look at one set piece built in code, copy ../../templates/real-film/lab/piece.ts to lab/"}`,
   );
   process.exit(2);
 }
@@ -714,7 +717,20 @@ if (popsOutPath !== null) {
 const popsOutRel = popsOutPath
   ? relative(PROJECT, popsOutPath).replaceAll("\\", "/")
   : "renders/pops.json";
-const hasPopsOverrides = Boolean(popsOutPath || ignoreBones.length || ignoreActors.length);
+const ignoreSpans =
+  readJson(join(PROJECT, "package.json"), {})["live-studio"]?.pops?.ignoreSpans ?? [];
+if (
+  !Array.isArray(ignoreSpans) ||
+  !ignoreSpans.every((s) => Array.isArray(s) && s.length === 2 && s[0] < s[1])
+) {
+  console.error(
+    'package.json "live-studio".pops.ignoreSpans must be [[from, to], ...] in heard seconds, from before to',
+  );
+  process.exit(2);
+}
+const hasPopsOverrides = Boolean(
+  popsOutPath || ignoreBones.length || ignoreActors.length || ignoreSpans.length,
+);
 const CHUNK =
   opt.chunkSeconds === undefined
     ? 30
@@ -1655,7 +1671,13 @@ const cfg = {
   noBake: Boolean(opt.noBake),
   finalPops: final,
   acceptPops,
-  ...(hasPopsOverrides ? { pops: { out: popsOutRel, ignoreBones, ignoreActors } } : {}),
+  ...(hasPopsOverrides
+    ? { pops: { out: popsOutRel, ignoreBones, ignoreActors, ignoreSpans: final ? [] : ignoreSpans } }
+    : {}),
+  popsPrevious:
+    CHECKS.some((c) => c.name === "pops") || final
+      ? readJson(join(PROJECT, popsOutRel), null)
+      : null,
   text: textLines,
   choices: choicesFile ? readJson(choicesFile, {}) : {},
   lab: Object.fromEntries(
@@ -1978,10 +2000,31 @@ const currentStills = () => {
   const seen = new Map();
   return cfg.stills.filter((s) => stillStore.isCurrent(s.name, stillKeys.get(s.name), seen)).map((s) => s.name);
 };
-if (!final && !cfg.checks.length && what !== "poster")
+if (!final && !cfg.checks.length && what !== "poster") {
+  const run = span ?? (only && [only[0] * CHUNK, (only[0] + 1) * CHUNK]);
+  const filmEnd = ends ? Math.floor(ends.layers * 100) / 100 : Infinity;
+  const clamp = (s) => +Math.min(filmEnd, Math.max(0, s)).toFixed(2);
+  const second = run ? clamp((run[0] + clamp(run[1])) / 2) : (at[0] ?? 1);
+  const [from, to] = (run ?? [second - 1, second + 1]).map(clamp);
+  const quoted = (a) => (a.includes('"') ? `'${a}'` : `"${a}"`);
+  const again = rawArgs.map((a) => (/^[\w./-]+$/.test(a) ? a : quoted(a))).join(" ");
   log(
-    "if needed: --check motion|seen|touch:<target>,<from s>,<to s>, --check probe:<t>, --check text, --check pops (teleports, foot sliding) (bun run render --help); encoded picture faults: bun run framecheck; editorial rhythm: bun run pace",
+    [
+      "if needed:",
+      ...(opt.entry
+        ? [
+            `  bun run render ${again}   # this page again; checks and --inspect run on the film only, without --entry`,
+          ]
+        : [
+            `  bun run render stills --at ${second} --inspect "0,2,6,0,1,0,40"   # your own camera px,py,pz,lx,ly,lz,fov; several: --views "a:...;b:..."`,
+            `  bun run render stills --check probe:${second}   # names, screen boxes, and the film camera's p, l, fov to start from`,
+            `  bun run render stills --check "motion:cam,${from},${to};text"   # speed, on-screen text; seen, touch: bun run render --help`,
+            "  bun run render stills --check pops   # teleports, foot sliding: checks the whole film, slow",
+            "  bun run framecheck; bun run pace   # encoded picture faults; editorial rhythm",
+          ]),
+    ].join("\n"),
   );
+}
 
 mkdirSync(CHUNKS, { recursive: true });
 const MIME = {

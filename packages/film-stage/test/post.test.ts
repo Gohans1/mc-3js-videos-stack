@@ -93,7 +93,7 @@ describe("resolvePostConfig & createScreenEffect", () => {
     expect(photoreal.agxLook).toBe("base");
     expect(photoreal.bloom !== false && photoreal.bloom.luminanceThreshold >= 2.5).toBe(true);
     expect(photoreal.bloom !== false && photoreal.bloom.intensity <= 0.25).toBe(true);
-    expect(photoreal.ao !== false && photoreal.ao.transparencyAware === false).toBe(true);
+    expect(photoreal.ao !== false && photoreal.ao.transparencyAware === undefined).toBe(true);
 
     const cinematic = resolvePostConfig({ profile: "cinematic" });
     expect(cinematic.bloom !== false && cinematic.bloom.luminanceThreshold >= 2.4).toBe(true);

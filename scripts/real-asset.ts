@@ -119,6 +119,7 @@ import {
   lowerRes,
   matchScore,
   queryWords,
+  wordHits,
   RESOLUTIONS,
   resolveSearchOptions,
   upsertItem,
@@ -153,6 +154,7 @@ import {
 import { clipEntries, rankShelf, type ShelfEntry, sunTag } from "./real-asset/shelf";
 import { megascanTile, surfaceOf } from "./real-asset/surface";
 import { filmUse, mentionsPath } from "./real-asset/usage";
+import { UNITY_EFFECTS, unityEntries, unitySheet, unityZip } from "./real-asset/unity";
 import { EXTERNAL, LOCAL, ROOT } from "./vault.mjs";
 
 const HELP = `Usage: bun run real-asset <command> [id-or-query] [options]
@@ -160,7 +162,7 @@ const HELP = `Usage: bun run real-asset <command> [id-or-query] [options]
 Find and download photoreal assets into the film, with a license ledger. Run inside a film, or pass --film.
 Sources: Poly Haven (CC0 models, HDRIs, PBR textures; no key), ambientCG (CC0 materials, decals and leaf/foliage
 atlases; no key), Sketchfab (GLB; SKETCHFAB_API_TOKEN in the root .env.local), Fab (free Quixel Megascans scans,
-glTF) and Mixamo (character motions, FBX). Fab downloads and every Mixamo call drive a logged-in Chrome (CDP port
+glTF), Mixamo (character motions, FBX) and Unity Labs VFX flipbooks (CC0, get unity:<effect>). Fab downloads and every Mixamo call drive a logged-in Chrome (CDP port
 9334, profile ~/.agent-browser/profiles/assets), launched and closed for you; log in there once per machine.
 REAL_BROWSER_PORT, REAL_BROWSER_PROFILE and REAL_BROWSER_CHROME change the port, the profile and the Chrome executable.
 
@@ -179,6 +181,7 @@ REAL_BROWSER_PORT, REAL_BROWSER_PROFILE and REAL_BROWSER_CHROME change the port,
   bun run real-asset get fab:<listing uid> --res 2k
   bun run real-asset search "drunk walk" --source mixamo
   bun run real-asset get mixamo:<uuid> --in-place
+  bun run real-asset get unity:Explosion02HD
   bun run real-asset shelf rock
   bun run real-asset shelf "office chair" --look
   bun run real-asset shelf sneak --type motion
@@ -204,7 +207,8 @@ search <query>      Ranked matches with likes (Sketchfab), downloads (Poly Haven
                     version exists. Ids print as source:id.
                     Without a Sketchfab token a model search leaves Sketchfab out.
 info <id>           License, author, real-world size, polycount and the resolutions on offer.
-get <id>            Download into assets/public/<dir>/ and record source, author and license in <dir>/SOURCES.json.
+get <id> [<id>...]  Download into assets/public/<dir>/ and record source, author and license in <dir>/SOURCES.json.
+                    Several ids share the flags (not --as); one that fails is listed at the end, the rest still come.
                     Poly Haven model: <dir>/<id>/<id>_<res>.gltf with its .bin and textures (load it with loadModel).
                     Opacity maps the glTF leaves out are wired into its colour textures (a shelved copy without them is fetched again).
                     Poly Haven HDRI: <dir>/<id>_<res>.hdr, with where its sun is (loadSky from film-stage/assets: image-based
@@ -230,6 +234,9 @@ get <id>            Download into assets/public/<dir>/ and record source, author
                     (the travelling and the in-place version are separate files); move people with perform from
                     real-actor/perform, which plays a travelling clip along timed cues at its measured pace (a
                     looping travel clip under plain actOut jumps back each cycle). Same rule and the same git check: never share the raw FBX.
+                    Unity Labs VFX flipbooks (unity:<effect>, CC0; search explosion|fire|smoke|cloud finds them, shelf lists the
+                    downloaded ones): vfx/<effect>_<cols>x<rows>.webp,
+                    played by createFlipbook from film-stage/flipbook. No --res.
                     Multi-file assets stage into <name>.part and rename into place once complete, before writing
                     SOURCES.json; files already at the expected size are kept, so a rerun resumes an interrupted get.
                     A name already recorded for a different asset, or a file there that no ledger records, is refused;
@@ -310,8 +317,8 @@ credits             Every SOURCES.json under assets/public and sound/ as attribu
                     --used keeps only what the film's code names, by the same rule as unused, then lists under
                     "may be used" the CC BY ones unused calls "cannot tell", each with why.
 
---source <s>        polyhaven, ambientcg, sketchfab, fab, mixamo or all (search, or shelf without all; search default all for models and
-                    textures, polyhaven for HDRIs; all leaves Mixamo out).
+--source <s>        polyhaven, ambientcg, sketchfab, fab, mixamo, unity or all (search, or shelf without all; search default all for
+                    models and textures, polyhaven for HDRIs; all leaves Mixamo out).
 --type <t>          (alias --kind) model, hdri, texture or motion (search: default model, ambientcg -> texture, mixamo -> motion, with
                     --type motion only for --source mixamo; shelf: default every type). Sketchfab has models only,
                     ambientCG textures only, Fab both (texture: Megascans surfaces, decals and atlases), Mixamo motion
@@ -411,7 +418,7 @@ const argv = import.meta.main
         "--keep-raw-manifest",
         "--keep-raw PATTERNS",
       ],
-      16,
+      rawCliArgs.includes("get") ? Infinity : 16,
     )
   : [];
 
@@ -552,11 +559,11 @@ const sketchfab = (path: string) =>
       : Promise.reject(e),
   );
 
-type Source = "polyhaven" | "ambientcg" | "sketchfab" | "fab" | "mixamo";
-const SHELF_SOURCES = ["polyhaven", "ambientcg", "sketchfab", "fab", "mixamo"] as const;
+type Source = "polyhaven" | "ambientcg" | "sketchfab" | "fab" | "mixamo" | "unity";
+const SHELF_SOURCES = ["polyhaven", "ambientcg", "sketchfab", "fab", "mixamo", "unity"] as const;
 const SHELF_ID = /^(polyhaven|ambientcg|sketchfab|fab|mixamo):/;
 const parseId = (id: string | undefined) => {
-  const m = /^(polyhaven|ambientcg|sketchfab|fab|mixamo):(\S+)$/.exec(id ?? "");
+  const m = /^(polyhaven|ambientcg|sketchfab|fab|mixamo|unity):(\S+)$/.exec(id ?? "");
   if (m?.[1] === "fab" && !FAB_ID.test(m[2]!))
     usageFail(
       `${id} is not a Fab id (a listing uuid from bun run real-asset search <words> --source fab)`,
@@ -568,7 +575,7 @@ const parseId = (id: string | undefined) => {
   return m
     ? { source: m[1] as Source, id: m[2]! }
     : usageFail(
-        `which asset? ids look like polyhaven:Barrel_01, ambientcg:Carpet016, sketchfab:<uid>, fab:<listing uid> or mixamo:<uuid>, from bun run real-asset search <words>`,
+        `which asset? ids look like polyhaven:Barrel_01, ambientcg:Carpet016, sketchfab:<uid>, fab:<listing uid> or mixamo:<uuid>, from bun run real-asset search <words>, or unity:<effect> (a VFX flipbook)`,
       );
 };
 
@@ -744,6 +751,21 @@ async function acgInfo(id: string) {
       `${id} is an ambientCG ${a!.type}; only ${ACG_TYPES.replaceAll(",", ", ")} sets are fetched here`,
     );
   return a!;
+}
+
+function searchUnity(query: string, n: number) {
+  const terms = queryWords(query);
+  return unityEntries()
+    .filter((e) => wordHits([e.name, ...e.categories, ...e.tags], terms) === terms.length)
+    .slice(0, n)
+    .map(({ id, name, license, author, tags }) => ({
+      id,
+      name,
+      license,
+      author,
+      kind: `VFX flipbook, ${tags.join(" ")}`,
+      thumb: undefined as string | undefined,
+    }));
 }
 
 async function searchAmbientCg(query: string, n: number) {
@@ -1238,7 +1260,13 @@ function writeSurface(
   tile?: [number, number],
   kind: { decal?: boolean } = {},
 ) {
-  const surface = surfaceOf(files, tile, kind);
+  let surface: ReturnType<typeof surfaceOf>;
+  try {
+    surface = surfaceOf(files, tile, kind);
+  } catch (error) {
+    if (folder.endsWith(".part")) rmSync(folder, { recursive: true, force: true });
+    throw error;
+  }
   writeAtomic(join(folder, "surface.json"), `${JSON.stringify(surface, null, 2)}\n`);
   return surface;
 }
@@ -1895,8 +1923,61 @@ async function getMixamo(
   };
 }
 
+async function getUnity(
+  effect: string,
+  film: string,
+  opts: { dir?: string; as?: string },
+): Promise<GetReport> {
+  const found = unityZip(effect);
+  if (!found) usageFail(`no Unity flipbook ${effect}; there are ${UNITY_EFFECTS.join(", ")}`);
+  const { name, url, size, to: key, license } = found!;
+  let zip: Uint8Array;
+  if (existsSync(EXTERNAL)) zip = new Uint8Array(readFileSync(await shelve(url, key, size)));
+  else {
+    const scratch = mkdtempSync(join(tmpdir(), "unity-vfx-"));
+    try {
+      await download(url, join(scratch, "sheet.zip"), size);
+      zip = new Uint8Array(readFileSync(join(scratch, "sheet.zip")));
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
+  }
+  const sheet = await unitySheet(zip, name);
+  const dirName = assetDirName("vfx", opts.dir);
+  const dir = join(film, "assets/public", dirName);
+  const file = `${assetName(name, opts.as)}_${sheet.cols}x${sheet.rows}.webp`;
+  checkLedgerSlot(dir, file, `${dirName}/${file}`, url);
+  const to = join(dir, file);
+  const downloaded = !held(to, sheet.webp.length);
+  if (downloaded) {
+    mkdirSync(dir, { recursive: true });
+    writeAtomic(to, sheet.webp);
+  }
+  const loops = !name.startsWith("Explosion");
+  writeLedgerEntry(dir, file, {
+    title: `${name} flipbook (${sheet.cols}x${sheet.rows})`,
+    author: "Thomas Iche, Unity Labs",
+    url,
+    license,
+    licenseUrl: CC0_URL,
+    changes: `TGA sheet re-encoded as WebP${sheet.madeAlpha ? ", alpha made from its brightness" : ""}`,
+  });
+  return {
+    id: `unity:${name}`,
+    type: "texture",
+    license,
+    files: [
+      `assets/public/${dirName}/${file} (${sheet.width}x${sheet.height}, ${sheet.cols * sheet.rows} frames, ${(sheet.webp.length / 1e6).toFixed(1)} MB)`,
+    ],
+    downloaded,
+    loadPath: `${dirName}/${file}`,
+    notes: [],
+    next: `const fx = createFlipbook(await loadFlipbook("${dirName}/${file}")${loops ? ", { loop: true }" : ""}) (film-stage/flipbook); add fx.sprite and call fx.seek((t - start) / ${loops ? "secondsPerLoop" : "life"}) every frame`,
+  };
+}
+
 const stockShelfItem = (
-  source: Exclude<Source, "mixamo">,
+  source: Exclude<Source, "mixamo" | "unity">,
   id: string,
   res: string | undefined,
   shareAlike: boolean,
@@ -2003,10 +2084,12 @@ async function look<T extends { id: string }>(
   };
 }
 const lookNote = ({ sheets, pictured, left }: Awaited<ReturnType<typeof look>>) =>
-  [
-    ...sheets.map((s) => `sheet: ${s}`),
-    `${pictured} pictures, numbered in list order${left ? `; ${left} more not shown, narrow the words` : ""}: open the sheet to look`,
-  ].join("\n");
+  pictured
+    ? [
+        ...sheets.map((s) => `sheet: ${s}`),
+        `${pictured} pictures, numbered in list order${left ? `; ${left} more not shown, narrow the words` : ""}: open the sheet to look`,
+      ].join("\n")
+    : "no pictures for these rows (flipbooks have none: get one and open its WebP)";
 
 const pickClipChoice = (
   clip: { name?: string; try?: string[] },
@@ -2203,6 +2286,7 @@ function findExistingFilmAsset(
     if (source === "ambientcg") return url.includes(`id=${id}`) || url.endsWith(`/${id}`);
     if (source === "fab") return url === `${FAB}/listings/${id}`;
     if (source === "sketchfab") return url.endsWith(`/${id}`) || url.includes(id);
+    if (source === "unity") return url === unityZip(id)?.url;
     if (source === "mixamo") {
       return e.id === id && Boolean(e.inplace) === inplace;
     }
@@ -2283,7 +2367,7 @@ export async function getAsset(
   const shelved = shelvedEntry?.res;
   const want = defaultRes(targetId!, opts.res, shelved);
   if (!RESOLUTIONS.includes(want)) usageFail(`--res takes ${RESOLUTIONS.join(", ")}, got ${want}`);
-  if ((source === "sketchfab" || source === "mixamo") && opts.res)
+  if ((source === "sketchfab" || source === "mixamo" || source === "unity") && opts.res)
     usageFail(`--res is not for ${source}: it offers one file`);
   if (source !== "mixamo" && opts.inPlace) usageFail("--in-place is for Mixamo clips only");
   if (opts.slim && (source === "ambientcg" || source === "mixamo"))
@@ -2340,7 +2424,9 @@ export async function getAsset(
         ? await getAmbientCg(id, film, want, shelvedEntry, pathOpts)
         : source === "fab"
           ? await getFab(id, film, want, shelvedEntry, pathOpts)
-          : source === "mixamo"
+          : source === "unity"
+            ? await getUnity(id, film, pathOpts)
+            : source === "mixamo"
             ? await getMixamo(id, film, Boolean(opts.inPlace), ignoreMixamoAs, pathOpts)
             : await getSketchfab(id, film, shelvedEntry, pathOpts);
   const shareAlike = SHARE_ALIKE.test(report.license);
@@ -2391,6 +2477,7 @@ export async function getAsset(
   const got = report.res ?? want;
   const restoreItem = () =>
     remember(listItem(report.id, source === "sketchfab" ? undefined : got, report.license));
+  if (source === "unity") return report;
   if (source !== "mixamo" && !existsSync(EXTERNAL)) restoreItem();
   else if (!fromShelf && source !== "mixamo" && source !== "fab" && !belowShelf(report.id, got))
     await stockShelfItem(source, id, got, shareAlike, prefetched)
@@ -2430,8 +2517,10 @@ try {
     usageFail(`${command} takes no words, got ${rest.join(" ")}`);
   if (command === "stock" && rest.length > 1)
     usageFail(`stock takes one list file, got ${rest.join(" ")}`);
-  if ((command === "info" || command === "get") && rest.length > 1)
-    usageFail(`${command} takes one id, got ${rest.join(" ")}`);
+  if (command === "info" && rest.length > 1)
+    usageFail(`info takes one id, got ${rest.join(" ")}`);
+  if (command === "get" && rest.length > 1 && values.as)
+    usageFail("--as names one asset: get those ids one at a time");
   if (command === "search") {
     if (!target) usageFail(`search what? bun run real-asset search "oil barrel" --type model`);
     let resolvedSearch: ReturnType<typeof resolveSearchOptions>;
@@ -2456,6 +2545,8 @@ try {
     if (withSketchfab && !hasSketchfabToken())
       console.error(`Sketchfab left out: ${MISSING_TOKEN}`);
     const withAmbientCg = (source === "all" || source === "ambientcg") && type === "texture";
+    const withUnity =
+      (source === "all" || source === "unity") && (!requestedType || requestedType === "texture");
     const rows = [
       ...(source === "all" || source === "polyhaven"
         ? await searchPolyHaven(target, type as AssetType, n).catch((e: Error) =>
@@ -2483,6 +2574,7 @@ try {
             source === "fab" ? fail(e.message) : (console.error(`Fab left out: ${e.message}`), []),
           )
         : []),
+      ...(withUnity ? searchUnity(target, n) : []),
       ...(source === "mixamo"
         ? (await onMixamo(mixamoTab, (tab) => searchMixamo(tab, target, n))).map((r) => ({
             id: `mixamo:${r.id}`,
@@ -2524,10 +2616,13 @@ try {
             .filter(Boolean)
             .join(" | "),
         );
+      const unity = rows.filter((r) => r.id.startsWith("unity:")).length;
       console.log(
         source === "mixamo"
           ? "next: bun run real-asset get <id> (add --in-place for a clip that stays on the spot)"
-          : "next: bun run real-asset info <id>, then bun run real-asset get <id>",
+          : unity === rows.length
+            ? "next: bun run real-asset get <id>"
+            : `next: bun run real-asset info <id>, then bun run real-asset get <id>${unity ? " (a unity: id has no info: get it straight)" : ""}`,
       );
       if (seen) console.log(lookNote(seen));
       else if (rows.some((r) => r.thumb)) console.log(lookHint());
@@ -2536,6 +2631,8 @@ try {
     let gettable = true;
     let nextFlags = "";
     const { source, id } = parseId(target);
+    if (source === "unity")
+      usageFail(`info is not for unity: bun run real-asset get unity:<effect> names the grid; effects: ${UNITY_EFFECTS.join(", ")}`);
     if (source === "polyhaven") {
       const [a, files] = await Promise.all([phInfo(id), phJson("files", id)]);
       const type = typeOf(a.type);
@@ -2729,27 +2826,65 @@ try {
     if (!json && gettable) console.log(`next: bun run real-asset get ${target}${nextFlags}`);
   } else if (command === "get") {
     const film = filmDir();
-    const result = await getAsset(target, {
-      film,
-      res: values.res,
-      as: values.as,
-      dir: values.dir,
-      slim: values.slim,
-      allowShareAlike: values["allow-share-alike"],
-      inPlace: values["in-place"],
-      skipExisting: values["skip-existing"],
-      quiet: false,
-    });
-    if (result.skipped) {
-      if (json) console.log(JSON.stringify(result, null, 2));
-      else console.log(`already in film, skipped: ${result.files[0]}`);
-    } else if (json) {
-      console.log(JSON.stringify(result, null, 2));
-    } else {
-      for (const f of result.files)
-        console.log(`${result.downloaded ? "wrote" : "already on disk:"} ${f}`);
-      for (const note of result.notes) console.log(note);
-      console.log(`next: ${result.next}`);
+    const ids = rest.length > 1 ? rest : [target];
+    const reports: (GetReport & { skipped?: boolean })[] = [];
+    const failed: { id: string; error: unknown }[] = [];
+    let blocked: BrowserBlocked | undefined;
+    let tried = 0;
+    for (const assetId of ids) {
+      tried++;
+      try {
+        const result = await getAsset(assetId, {
+          film,
+          res: values.res,
+          as: values.as,
+          dir: values.dir,
+          slim: values.slim,
+          allowShareAlike: values["allow-share-alike"],
+          inPlace: values["in-place"],
+          skipExisting: values["skip-existing"],
+          quiet: false,
+        });
+        reports.push(result);
+        if (json) continue;
+        if (result.skipped) console.log(`already in film, skipped: ${result.files[0]}`);
+        else {
+          for (const f of result.files)
+            console.log(`${result.downloaded ? "wrote" : "already on disk:"} ${f}`);
+          for (const note of result.notes) console.log(note);
+        }
+      } catch (error) {
+        if (ids.length === 1) throw error;
+        failed.push({ id: assetId!, error });
+        if (error instanceof BrowserBlocked) {
+          blocked = error;
+          break;
+        }
+      }
+    }
+    if (json) console.log(JSON.stringify(ids.length === 1 ? reports[0] : reports, null, 2));
+    else {
+      const recipes = new Map<string, (GetReport & { skipped?: boolean })[]>();
+      for (const report of reports) {
+        if (report.skipped) continue;
+        const recipe = report.next.replaceAll(`"${report.loadPath}"`, "");
+        recipes.set(recipe, [...(recipes.get(recipe) ?? []), report]);
+      }
+      for (const [first, ...rest] of recipes.values()) {
+        console.log(ids.length === 1 ? `next: ${first!.next}` : `next (${first!.id}): ${first!.next}`);
+        if (rest.length)
+          console.log(`  the same for ${rest.map((r) => `"${r.loadPath}" (${r.id})`).join(", ")}`);
+      }
+    }
+    if (failed.length) {
+      const untried = ids.slice(tried);
+      const why = [
+        `${failed.length} of ${ids.length} failed:`,
+        ...failed.map((f) => `${f.id}: ${f.error instanceof Error ? f.error.message : f.error}`),
+        ...(untried.length ? [`not tried: ${untried.join(" ")}`] : []),
+      ].join("\n");
+      if (blocked) throw new BrowserBlocked(why, blocked.keepOpen);
+      fail(why);
     }
   } else if (command === "pack") {
     const sub = rest[0];
@@ -2848,6 +2983,8 @@ try {
           shown = item.to;
         } else {
           const { source, id } = parseId(item.id);
+          if (source === "unity")
+            fail(`${item.id}: the Unity zips are stocked by url, see scripts/real-asset/stock/files.json`);
           if (item.res !== undefined && !RESOLUTIONS.includes(item.res))
             fail(`${item.id}: res takes ${RESOLUTIONS.join(", ")}`);
           if (source === "mixamo") {
@@ -2904,7 +3041,8 @@ try {
           1,
         ),
     );
-    const everything = [...Object.values(readShelf()), ...clips];
+    const flipbooks = unityEntries().filter((e) => existsSync(join(SHELF, e.files[0]!)));
+    const everything = [...Object.values(readShelf()), ...clips, ...flipbooks];
     const meaning = queryWords(rawQuery).length
       ? await meaningScores(everything, rawQuery)
       : undefined;

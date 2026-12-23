@@ -651,6 +651,15 @@ const FOOTFALL_DOWN = 0.03;
 const SWINGS_PAST = 0.3;
 const SWITCH_DT = 1 / 60;
 
+const backToRest = (node: THREE.Object3D) => {
+  const rest = node.userData.performRest as number[] | undefined;
+  if (rest) {
+    node.position.fromArray(rest, 0);
+    node.quaternion.fromArray(rest, 3);
+  }
+  for (const child of node.children) if (!child.userData.performs) backToRest(child);
+};
+
 export function perform(
   person: Performer,
   acts: Record<string, ActSpec>,
@@ -708,6 +717,7 @@ export function perform(
     }
   }
 
+  backToRest(person);
   person.updateMatrixWorld(true);
   const hips = person.getObjectByName(HIPS);
   if (!hips?.parent) throw new Error(`perform needs a person with a ${HIPS} bone`);
@@ -932,6 +942,9 @@ export function perform(
     if (!boneIndexMap.has(bone)) boneIndexMap.set(bone, animatedBones.push(bone) - 1);
   const sinkHips = hipsSinker(person, toPerson);
   const restPose = capturePose(animatedBones);
+  for (const node of animatedBones)
+    node.userData.performRest ??= [...node.position.toArray(), ...node.quaternion.toArray()];
+  person.userData.performs = true;
   acting?.measure();
   const carriesLegs = new Set(legBones?.flatMap((leg) => [...leg.chain, leg.toe]) ?? []);
   const legIndices = new Set(
@@ -1587,7 +1600,7 @@ export function perform(
     const clampedT = Math.max(t, leg.cue.t);
     const nowTime = spec.time;
     person.visible = spec.shown;
-    person.rotation.y = spec.yaw;
+    person.rotation.set(0, spec.yaw, 0);
     person.position.copy(here);
 
     if (animatedBones.length > 0) {

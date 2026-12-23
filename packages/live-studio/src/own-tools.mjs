@@ -23,7 +23,11 @@ const hasScriptInside = (dir) => {
   return false;
 };
 
-const ownTools = (project) => [
+const isCameraBake = (project, tool) =>
+  tool === "tools/camera.ts" &&
+  /from ["']live-studio\/camera-bake["']/.test(readFileSync(join(project, tool), "utf8"));
+
+const scriptsIn = (project) => [
   ...readdirSync(project).filter((f) => SCRIPT.test(f) && !TEMPLATE(f) && !isDir(join(project, f))),
   ...["tools", "scripts"].flatMap((dir) =>
     isDir(join(project, dir))
@@ -40,6 +44,9 @@ const ownTools = (project) => [
       : [],
   ),
 ];
+
+const ownTools = (project) =>
+  scriptsIn(project).filter((tool) => !isCameraBake(project, tool));
 
 const gapsFrom = (file, film) => {
   if (!existsSync(file)) return 0;
@@ -60,5 +67,10 @@ export const ownToolsWarning = (project, gapsFile = GAPS) => {
   if (tools.length <= logged) return "";
   const shown =
     tools.slice(0, 6).join(", ") + (tools.length > 6 ? `, ${tools.length - 6} more` : "");
-  return `⚠ the film runs ${tools.length} tool${tools.length > 1 ? "s" : ""} of its own (${shown}) and bun run gap holds ${logged} from it: each is a command the repo lacked. Log what each does for you: bun run gap "<what you needed>" --did "<the tool>" --cmd <the command that lacked it>`;
+  const writesKeys = tools.some((tool) => {
+    const file = join(project, tool);
+    return !isDir(file) && readFileSync(file, "utf8").includes("cam.json");
+  });
+  const bake = writesKeys ? ". Camera keys need no tool of your own: live-studio/camera-bake (skills get core --ref camera)" : "";
+  return `⚠ the film runs ${tools.length} tool${tools.length > 1 ? "s" : ""} of its own (${shown}) and bun run gap holds ${logged} from it: each is a command the repo lacked. Log what each does for you: bun run gap "<what you needed>" --did "<the tool>" --cmd <the command that lacked it>${bake}`;
 };

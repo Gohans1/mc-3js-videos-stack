@@ -1,6 +1,9 @@
 import * as THREE from "three";
 
-export const partsInView = (camera: THREE.Camera, inView: (point: THREE.Vector3) => boolean) => {
+export const partsInView = (
+  cameraNow: () => THREE.Camera,
+  inView: (point: THREE.Vector3) => boolean,
+) => {
   const known = new WeakMap<THREE.Object3D, THREE.Object3D[]>();
   const frustum = new THREE.Frustum();
   const toClip = new THREE.Matrix4();
@@ -28,6 +31,7 @@ export const partsInView = (camera: THREE.Camera, inView: (point: THREE.Vector3)
       inView(at.setFromMatrixPosition(body.matrixWorld)) || partsOf(body).some(partShows),
     {
       nextFrame() {
+        const camera = cameraNow();
         frustum.setFromProjectionMatrix(
           toClip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
           camera.coordinateSystem,

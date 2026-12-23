@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import * as THREE from "three";
 
-import { findPops, findSlides, popEvents, report } from "../checks/pops.mjs";
+import { findPops, findSlides, keepKnown, popEvents, report } from "../checks/pops.mjs";
 
 const FPS = 30;
 const times = (from, to) => {
@@ -342,4 +342,18 @@ test("an accepted name covers only what was printed: anything changed, grown or 
   assert.match(check([knee, snap(0.5, "Cook", "leftKnee")], [skid], seen), /ERROR pops: 1 pop, 0 slides/);
   assert.match(check([snap(0.5, "Waiter", "leftKnee", 140)], [skid], seen), /ERROR pops: 1 pop, 0 slides/);
   assert.match(check([knee], [{ ...skid, to: 1.8 }], seen), /ERROR pops: 0 pops, 1 slide/);
+});
+
+test("a known slide that straddles a checked span is widened, not listed twice", () => {
+  const previous = { pops: [], slides: [{ owner: "walker", from: 0.5, to: 2.5 }] };
+  const { slides } = keepKnown(previous, {
+    fps: FPS,
+    first: 60,
+    last: 120,
+    lastFrame: 300,
+    pops: [],
+    slides: [{ owner: "walker", from: 2.1, to: 3 }],
+    ignored: () => false,
+  });
+  assert.deepEqual(slides, [{ owner: "walker", from: 0.5, to: 3 }]);
 });

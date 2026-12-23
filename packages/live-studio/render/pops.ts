@@ -7,10 +7,13 @@ import {
   findPops,
   findSlides,
   isDistalBone,
+  keepKnown,
+  markNew,
   plantedRuns,
   popEvents,
   report,
   SLIDE,
+  touches,
 } from "../checks/pops.mjs";
 import { spanOf } from "../src/frame";
 import { config, post } from "./lab";
@@ -79,7 +82,8 @@ export const popsCheck =
   (render, cuts = [], windows = [], lastFrame = Infinity, cfg = null, picture = null) =>
   async (_target, from, to) => {
     const draw = render.renderFrame?.bind(render) ?? render;
-    const { scene, camera, objects = [] } = render.tools ?? {};
+    const { scene, objects = [] } = render.tools ?? {};
+    let camera = render.tools?.camera;
     if (!scene || !camera)
       return [
         "ERROR pops: not checked, --check pops requires draw.tools.scene and draw.tools.camera on the film",
@@ -113,7 +117,7 @@ export const popsCheck =
       ndc.copy(p).project(camera);
       return ndc.z < 1 && Math.abs(ndc.x) <= 1.05 && Math.abs(ndc.y) <= 1.05;
     };
-    const partInView = partsInView(camera, inView);
+    const partInView = partsInView(() => camera, inView);
     const sample = (key, make, i, t, value, seen) => {
       let track = tracks.get(key);
       if (!track) tracks.set(key, (track = { ...make(), t: [], v: [], seen: [] }));
@@ -213,6 +217,7 @@ export const popsCheck =
       const t = frame / fps;
       await draw(t, POSE_ONLY);
       updateVisibleWorldMatrices(scene);
+      camera = render.tools.camera;
       camera.updateMatrixWorld(true);
       await heartbeat();
       support.nextFrame();
@@ -359,6 +364,7 @@ export const popsCheck =
     const popsCfg = cfg?.pops ?? (await config().catch(() => null))?.pops ?? null;
     const ignoreBones = Array.isArray(popsCfg?.ignoreBones) ? popsCfg.ignoreBones : [];
     const ignoreActors = Array.isArray(popsCfg?.ignoreActors) ? popsCfg.ignoreActors : [];
+    const ignoreSpans = Array.isArray(popsCfg?.ignoreSpans) ? popsCfg.ignoreSpans : [];
     const outLabel =
       typeof popsCfg?.out === "string" && popsCfg.out ? popsCfg.out : "renders/pops.json";
     const rawPops = findPops(
@@ -369,12 +375,10 @@ export const popsCheck =
     const jumps = rawPops.filter(
       (p) => !matchesIgnoredActor(p.owner, ignoreActors) && !matchesIgnoredBone(p.part, ignoreBones),
     );
-    const rawSlides = findSlides(
-      all.filter((x) => x.kind === "sole"),
-      cuts,
-      jumps,
-    );
-    const events = popEvents(jumps);
+    const soles = all.filter((x) => x.kind === "sole");
+    const rawSlides = findSlides(soles, cuts, jumps);
+    const unplanned = jumps.filter((p) => !touches(p.t - p.frames / fps, p.t, ignoreSpans));
+    const events = popEvents(unplanned);
     const look = events.filter((event) => event.look);
     const bodies = new Map();
     for (const [owner, body] of armBodies) bodies.set(owner, new Set(body));
@@ -389,6 +393,7 @@ export const popsCheck =
       for (const t of new Set(seconds)) {
         await draw(t, POSE_ONLY);
         updateVisibleWorldMatrices(scene);
+        camera = render.tools.camera;
         camera.updateMatrixWorld(true);
         await heartbeat();
         if (inPicture(objects)) return true;
@@ -407,13 +412,15 @@ export const popsCheck =
       for (let t = from; t < to; t += SPAN_SAMPLE) seconds.push(t);
       return [...seconds, to];
     };
+    const watched = (
+      ignoreSpans.length ? findSlides(soles, cuts, jumps, ignoreSpans) : rawSlides
+    ).filter((s) => !matchesIgnoredActor(s.owner, ignoreActors));
     let pops, slides, pawSlides, arms;
     try {
       pops = await keepShown(
         events.filter((event) => !event.look),
         ({ jumps }) => jumps.flatMap((jump) => [jump.t - jump.frames / fps, jump.t]),
       );
-      const watched = rawSlides.filter((s) => !matchesIgnoredActor(s.owner, ignoreActors));
       slides = await keepShown(
         watched.filter((s) => !s.look),
         sampled,
@@ -423,14 +430,32 @@ export const popsCheck =
         sampled,
       );
       arms = await keepShown(
-        armEvents(armHits).filter((a) => !matchesIgnoredActor(a.owner, ignoreActors)),
+        armEvents(armHits.filter((hit) => !touches(hit.t, hit.t, ignoreSpans))).filter(
+          (a) => !matchesIgnoredActor(a.owner, ignoreActors),
+        ),
         sampled,
       );
     } finally {
       inPicture?.dispose?.();
     }
-    const droppedPops = rawPops.length - jumps.length;
-    const droppedSlides = rawSlides.filter((s) => matchesIgnoredActor(s.owner, ignoreActors)).length;
+    const droppedPops = rawPops.length - unplanned.length;
+    const droppedSlides = Math.max(0, rawSlides.length - watched.length);
+    const previous = cfg?.popsPrevious ?? null;
+    const reported = pops.flatMap((event) => event.jumps);
+    const compared = markNew(previous, reported, slides, fps);
+    const known = keepKnown(cfg?.popsRun ?? previous, {
+      fps,
+      first,
+      last,
+      lastFrame,
+      pops: reported,
+      slides,
+      ignored: (q) =>
+        matchesIgnoredActor(q.owner, ignoreActors) ||
+        (q.part !== undefined && matchesIgnoredBone(q.part, ignoreBones)) ||
+        touches(q.from ?? q.t, q.to ?? q.t, ignoreSpans),
+    });
+    if (cfg) cfg.popsRun = { known };
     const feet = feetSummary(all, cuts, unwatched, walkers);
     const owners = new Set(all.map((x) => x.owner)).size;
     await post(
@@ -449,8 +474,17 @@ export const popsCheck =
           arms,
           unseen,
           feet,
-          ...(ignoreBones.length || ignoreActors.length
-            ? { ignored: { bones: ignoreBones, actors: ignoreActors, droppedPops, droppedSlides } }
+          known,
+          ...(ignoreBones.length || ignoreActors.length || ignoreSpans.length
+            ? {
+                ignored: {
+                  bones: ignoreBones,
+                  actors: ignoreActors,
+                  spans: ignoreSpans,
+                  droppedPops,
+                  droppedSlides,
+                },
+              }
             : {}),
         },
         null,
@@ -471,6 +505,7 @@ export const popsCheck =
       unseen,
       feet,
       accept,
+      compared,
     }).map((line) =>
       outLabel !== "renders/pops.json" ? line.replaceAll("renders/pops.json", outLabel) : line,
     );
@@ -478,7 +513,11 @@ export const popsCheck =
       const parts = [];
       if (droppedPops) parts.push(`${droppedPops} pop${droppedPops === 1 ? "" : "s"}`);
       if (droppedSlides) parts.push(`${droppedSlides} slide${droppedSlides === 1 ? "" : "s"}`);
-      lines.splice(1, 0, `  ignored ${parts.join(", ")} via --ignore-bones/--ignore-actors`);
+      lines.splice(
+        1,
+        0,
+        `  ignored ${parts.join(", ")} via --ignore-bones/--ignore-actors/pops.ignoreSpans`,
+      );
     }
     return lines;
   };

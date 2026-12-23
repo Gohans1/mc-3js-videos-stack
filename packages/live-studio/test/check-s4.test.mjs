@@ -48,6 +48,8 @@ test("check rejects duplicate consecutive cam.json t without a cut, warns on sta
           { t: 0, p: [0, 1, 5], l: [0, 1, 0] },
           { t: 2, p: [0, 1, 4], l: [0, 1, 0] },
           { t: 2, p: [1, 1, 4], l: [0, 1, 0] },
+          { t: 3, p: [1, 1, 4], l: [0, 1, 0] },
+          { t: 3, p: [2, 1, 4], l: [0, 1, 0], muted: true },
         ],
         "src/timeline/lights.json": {
           keys: [
@@ -103,6 +105,7 @@ test("check rejects duplicate consecutive cam.json t without a cut, warns on sta
       (p) => p.where === "src/timeline/cam.json" && /duplicates previous key's t \(2s\)/.test(p.issue),
     ),
   );
+  assert.ok(!dupReport.problems.some((p) => /\(3s\)/.test(p.issue)), "a muted key is not read");
   const dupWarnText = dupReport.warnings.join("\n");
   assert.match(dupWarnText, /stale full copy of lookdev/);
   assert.match(dupWarnText, /RectAreaLight.*contactShadow: false|contactShadow: false.*RectAreaLight/);
