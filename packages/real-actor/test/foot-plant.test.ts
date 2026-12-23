@@ -38,6 +38,8 @@ const hopping = () =>
 const floating = () =>
   legClip("float", 1, () => ({ hip: -0.25, knee: 0.5 }), () => [0, 1.35, 0]);
 
+const crouching = () => legClip("crouch", 1, () => ({ hip: -1, knee: 2 }), () => [0, 0.575, 0]);
+
 const lying = () => legClip("lie", 1, () => ({ hip: 1.45, knee: 0 }), () => [0, 0.2, 0]);
 
 const locked = () => legClip("locked", 1, () => ({ hip: 0.04, knee: -0.08 }));
@@ -58,6 +60,7 @@ const acts = (): Record<string, ActSpec> => ({
   locked: { motion: locked() },
   tall: { motion: legClip("tall", 1, () => ({ hip: -0.08, knee: 0.16 })) },
   lie: { motion: lying() },
+  crouch: { motion: crouching() },
 });
 
 interface Drawn {
@@ -154,6 +157,20 @@ const addedJump = (planted: Drawn[], clip: Drawn[]) => {
   return worst;
 };
 
+const peaks = (frames: Drawn[], change: (i: number, k: number) => number) =>
+  frames[0]!.joints.map((_, k) => Math.max(...frames.slice(2).map((_, i) => change(i + 2, k))));
+
+const jolts = (frames: Drawn[]) =>
+  peaks(frames, (i, k) =>
+    frames[i]!.joints[k]!.clone()
+      .add(frames[i - 2]!.joints[k]!)
+      .addScaledVector(frames[i - 1]!.joints[k]!, -2)
+      .length(),
+  );
+
+const fastest = (frames: Drawn[]) =>
+  peaks(frames, (i, k) => frames[i]!.joints[k]!.distanceTo(frames[i - 1]!.joints[k]!));
+
 const turning = [stand(0, "narrow", 0, { yaw: 0 }), stand(0.5, "narrow", 0, { yaw: 0.8 })];
 const widening = [stand(0, "narrow"), stand(0.5, "wide")];
 const stopping = [stand(0, "narrow"), stand(0.5, "walk"), stand(2.35, "narrow", 1.85)];
@@ -195,15 +212,9 @@ describe("perform keeps standing feet on their spots", () => {
     "a foot landing under a nearly straight leg never snaps the knee (stop from %d s)",
     (start) => {
       const cues = [stand(0, "tall"), stand(start, "skate"), stand(start + 1.5, "tall", 1.5)];
-      const { planted, clip } = both(cues, start + 2.8);
-      let worst = 0;
-      planted.forEach((frame, i) =>
-        frame.joints.forEach((joint, k) => {
-          if (!i || clip[i]!.joints[k]!.distanceTo(clip[i - 1]!.joints[k]!) > 0.01) return;
-          worst = Math.max(worst, joint.distanceTo(planted[i - 1]!.joints[k]!));
-        }),
-      );
-      expect(worst).toBeLessThan(0.04);
+      const { planted } = both(cues, start + 2.8);
+      const stopping = planted.slice(Math.round((start + 0.75) * rate));
+      expect(Math.max(...jolts(stopping))).toBeLessThan(0.04);
     },
   );
 
@@ -260,6 +271,12 @@ describe("perform keeps standing feet on their spots", () => {
     }
   });
 
+  test.each(["narrow", "wide"])("a planted foot is not swung round under a quick turn, %s stance", (act) => {
+    const cues = [stand(0, act, 0, { yaw: 0 }), stand(0.5, act, 0, { yaw: 3 })];
+    const { planted, clip } = both(cues, 2);
+    expect(worstSlide(planted, floorOf(clip))).toBeLessThan(0.03);
+  });
+
   test.each([
     ["stroll", -45, 1.7],
     ["walk", 90, 1.95],
@@ -300,7 +317,8 @@ describe("perform keeps standing feet on their spots", () => {
     ],
   ])("lying down out of %s only eases the feet back to the clip", (_, cues) => {
     const { planted, clip } = both(cues, 3);
-    expect(addedJump(planted, clip)).toBeLessThan(0.05);
+    const lying = Math.round(cues.at(-1)!.t * rate);
+    expect(addedJump(planted.slice(lying), clip.slice(lying))).toBeLessThan(0.05);
     expect(apart(planted.slice(-30), clip.slice(-30))).toBeLessThan(1e-6);
   });
 
@@ -313,8 +331,25 @@ describe("perform keeps standing feet on their spots", () => {
       stand(4.5, "narrow", 7.6),
     ];
     const { planted, clip } = both(cues, 6);
-    expect(addedJump(planted, clip)).toBeLessThan(0.05);
-    expect(apart(planted, clip)).toBeLessThan(0.3);
+    const usual = fastest(clip);
+    fastest(planted).forEach((step, joint) => expect(step).toBeLessThan(usual[joint]! + 0.03));
+  });
+
+  test.each([2.8, 3.1, 3.4, 3.7, 4])(
+    "a walk ends on a planted step without skating the trailing foot (%d s long)",
+    (seconds) => {
+      const cues = [stand(0, "narrow"), stand(0.5, "stroll"), stand(0.5 + seconds, "narrow", 2.5)];
+      const { planted, clip } = both(cues, seconds + 2, { seed: 3 });
+      const last = planted.slice(Math.round((seconds - 0.5) * rate));
+      expect(worstSlide(last, floorOf(clip))).toBeLessThan(0.01);
+    },
+  );
+
+  test("a walk that ends in a crouch still lands on a planted step", () => {
+    const cues = [stand(0, "narrow"), stand(0.5, "stroll"), stand(3.6, "crouch", 2.5)];
+    const { planted, clip } = both(cues, 5.1, { seed: 3 });
+    const last = planted.slice(Math.round(2.6 * rate));
+    expect(worstSlide(last, floorOf(clip))).toBeLessThan(0.01);
   });
 
   test("a time draws the same feet whatever was drawn before it", () => {

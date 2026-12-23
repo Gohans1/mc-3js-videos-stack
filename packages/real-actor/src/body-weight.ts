@@ -45,28 +45,38 @@ export function bodyWeight(person: THREE.Object3D, walks: SetOff[], legs: [LegBo
   const toes = [new THREE.Vector3(), new THREE.Vector3()];
   const left = new THREE.Vector3();
   const keep = new THREE.Quaternion();
+  const up = new THREE.Vector3();
+  const space = new THREE.Quaternion();
+  const toWorld = (axis: THREE.Vector3) =>
+    person.parent ? axis.applyQuaternion(person.parent.getWorldQuaternion(space)) : axis;
   const size = person.getWorldScale(new THREE.Vector3()).y;
 
   return {
     trunk(t: number, facing: number, lead: Lead, share: number) {
       forward.set(Math.sin(facing), 0, Math.cos(facing));
       right.crossVectors(UP, forward);
+      toWorld(forward);
+      toWorld(right);
+      toWorld(up.copy(UP));
+      const at = t + AHEAD;
+      const rate = (of: (t: number) => number) => (of(at + WINDOW) - of(at - WINDOW)) / (2 * WINDOW);
       let pitch = 0;
       let roll = 0;
       for (const { walk } of walks) {
-        const speed = walk.speed(t + AHEAD);
-        pitch += (walk.speed(t + AHEAD + WINDOW) - walk.speed(t + AHEAD - WINDOW)) / (2 * WINDOW);
-        if (speed)
-          roll += speed * ((walk.heading(t + AHEAD + WINDOW) - walk.heading(t + AHEAD - WINDOW)) / (2 * WINDOW));
+        const gain = rate(walk.speed);
+        const veer = walk.speed(at) * rate(walk.heading);
+        const off = walk.travel(at) - facing;
+        pitch += gain * Math.cos(off) - veer * Math.sin(off);
+        roll += gain * Math.sin(off) + veer * Math.cos(off);
       }
       const tipped = (a: number, most: number) =>
         THREE.MathUtils.clamp(Math.atan(a / G) * TRUNK_SHARE, -most, most);
       pitch = tipped(pitch, MOST_PITCH) * share;
       rotate(spine, right, pitch);
       rotate(spine, forward, -tipped(roll, MOST_ROLL) * share);
-      rotate(spine, UP, lead.chest * share);
+      rotate(spine, up, lead.chest * share);
       rotate(neck, right, -pitch * EYES_LEVEL);
-      rotate(neck, UP, (lead.head - lead.chest) * share);
+      rotate(neck, up, (lead.head - lead.chest) * share);
     },
     hips(t: number, facing: number, share: number) {
       let shift = 0;
@@ -83,7 +93,7 @@ export function bodyWeight(person: THREE.Object3D, walks: SetOff[], legs: [LegBo
         .sub(moved.setFromMatrixPosition(legs[1].upper.matrixWorld))
         .normalize();
       moved.setFromMatrixPosition(hips.matrixWorld);
-      moved.addScaledVector(right.set(Math.cos(facing), 0, -Math.sin(facing)), shift);
+      moved.addScaledVector(toWorld(right.set(Math.cos(facing), 0, -Math.sin(facing))), shift);
       hips.position.copy(hips.parent!.worldToLocal(moved));
       hips.updateWorldMatrix(false, true);
       correct.forEach((fix, i) => fix(toes[i]!, keep, left));

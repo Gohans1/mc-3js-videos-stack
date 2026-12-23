@@ -1,5 +1,7 @@
 import * as THREE from "three";
 
+import type { PlannedStop } from "./planned-stop";
+
 export interface Stretch {
   from: THREE.Vector3;
   to: THREE.Vector3;
@@ -7,12 +9,14 @@ export interface Stretch {
   end: number;
   pace: number;
   stride: number;
+  wait: number;
 }
 
 export interface Body {
   leg: number;
   delay: number;
   tempo: number;
+  side: 1 | -1;
 }
 
 const ADULT_LEG = 0.86;
@@ -21,6 +25,8 @@ const RUN = { up: 1.5, down: 1.3 };
 const RAMP_SHARE = 0.46;
 const DELAY_SHARE = 0.1;
 const FIRST_SHARE = 0.25;
+const WAIT_SHARE = 0.35;
+const ABOUT_WIDTH = 2;
 const CRAMPED = 0.3;
 const OVER_PACE = 1.35;
 const OVER_MEAN = 1.1;
@@ -32,6 +38,7 @@ export const REVERSAL = THREE.MathUtils.degToRad(120);
 const STEP_POWER = 0.58;
 const BRAKE_STEP_POWER = 0.45;
 const SETTLE = 0.15;
+const BRAKE_STRIDE_LEAST = 0.65;
 const PHASE_HZ = 120;
 const HEADING_HZ = 60;
 const HEADING_WINDOW = 6;
@@ -41,7 +48,7 @@ const smooth = (u: number) => u * u * (3 - 2 * u);
 const area = (u: number) => u * u * u - (u * u * u * u) / 2;
 const flat = (a: THREE.Vector3, b: THREE.Vector3) => new THREE.Vector3(b.x - a.x, 0, b.z - a.z).normalize();
 
-function pathOf(stretches: Stretch[], leg: number) {
+function pathOf(stretches: Stretch[], leg: number, side: number) {
   const points = [stretches[0]!.from.clone()];
   const lengths = [0];
   const knots = [0];
@@ -52,8 +59,13 @@ function pathOf(stretches: Stretch[], leg: number) {
     points.push(p);
   };
   const dirs = stretches.map((s) => flat(s.from, s.to));
-  const bisector = (k: number) =>
-    k > 0 && k < dirs.length ? dirs[k - 1]!.clone().add(dirs[k]!).normalize() : null;
+  const bisector = (k: number) => {
+    if (k <= 0 || k >= dirs.length) return null;
+    const [a, b] = [dirs[k - 1]!, dirs[k]!];
+    return a.angleTo(b) > REVERSAL
+      ? new THREE.Vector3(a.z, 0, -a.x).multiplyScalar(side * ABOUT_WIDTH)
+      : a.clone().add(b).normalize();
+  };
   const reach = (k: number) =>
     Math.min(
       (CORNER * leg) / ADULT_LEG,
@@ -131,7 +143,7 @@ export function walkThrough(
   body: Body,
   short: boolean,
 ) {
-  const path = pathOf(stretches, body.leg);
+  const path = pathOf(stretches, body.leg, body.side);
   const ref = Math.min(...stretches.map((s) => s.pace));
   const starts = stretches[0]!.start;
   const ends = stretches.at(-1)!.end;
@@ -152,7 +164,12 @@ export function walkThrough(
     return full * share * body.tempo * Math.sqrt(body.leg / ADULT_LEG);
   };
   const profile = (rest: { start: boolean; end: boolean }): Span[] => {
-    const delay = rest.start ? Math.min(body.delay, (ends - starts) * DELAY_SHARE, first * FIRST_SHARE) : 0;
+    const delay = rest.start
+      ? Math.max(
+          Math.min(body.delay, (ends - starts) * DELAY_SHARE, first * FIRST_SHARE),
+          Math.min(stretches[0]!.wait, first * WAIT_SHARE),
+        )
+      : 0;
     const spanOf = stretches.map((s, k) => s.end - s.start - (k ? 0 : delay));
     const mean = spanOf.map((span, k) => (path.knots[k + 1]! - path.knots[k]!) / span);
     return stretches.map((stretch, k) => {
@@ -226,6 +243,8 @@ export function walkThrough(
     const late = rest.end ? THREE.MathUtils.smoothstep((t - starts) / (ends - starts), 0.3, 0.7) : 0;
     return Math.min(1, (speed(t) / ref) ** THREE.MathUtils.lerp(STEP_POWER, BRAKE_STEP_POWER, late));
   };
+  const stepping = (t: number) =>
+    rest.end && t > ends - spans.at(-1)!.down ? Math.max(gait(t), BRAKE_STRIDE_LEAST) : gait(t);
   const table = (hz: number) => {
     const n = Math.max(1, Math.ceil((ends - starts) * hz));
     return { n, dt: (ends - starts) / n };
@@ -240,7 +259,7 @@ export function walkThrough(
   const cycles = new Float64Array(phases.n + 1);
   for (let i = 1; i <= phases.n; i++) {
     const t = starts + (i - 0.5) * phases.dt;
-    const stride = stretchAt(t).stride * (short ? gait(t) : 1);
+    const stride = stretchAt(t).stride * (short ? stepping(t) : 1);
     cycles[i] = cycles[i - 1]! + (stride > 1e-6 ? (along(starts + i * phases.dt) - along(starts + (i - 1) * phases.dt)) / stride : 0);
   }
 
@@ -258,23 +277,35 @@ export function walkThrough(
     return sum / (2 * HEADING_WINDOW + 1);
   });
 
+  const eased = (share: (t: number) => number) => (t: number) =>
+    short
+      ? Math.min(
+          share(t),
+          rest.start ? smooth(THREE.MathUtils.clamp((t - spans[0]!.t) / SETTLE, 0, 1)) : 1,
+          rest.end ? smooth(THREE.MathUtils.clamp((ends - t) / SETTLE, 0, 1)) : 1,
+        )
+      : 1;
+
   return {
     starts,
     ends,
     rest,
     setsOff: spans[0]!.t,
     speed,
+    cruise: (t: number) => spanAt(t).cruise,
+    lost: (t: number) => {
+      const span = spanAt(t);
+      const { pace } = stretchAt(t);
+      const up = wanted.start && span === spans[0] ? span.t - starts + ramp(pace, pace, true) / 2 : 0;
+      return up + (wanted.end && span === spans.at(-1) ? ramp(pace, pace, false) / 2 : 0);
+    },
+    left: (t: number) => path.knots.at(-1)! - along(t),
     point: (t: number, out: THREE.Vector3) => path.at(along(t), out),
     heading: (t: number) => read(yaws, headings.dt, t + TRUNK_LEADS),
     cycles: (t: number) => read(cycles, phases.dt, t),
-    gait: (t: number) =>
-      short
-        ? Math.min(
-            gait(t),
-            rest.start ? smooth(THREE.MathUtils.clamp((t - spans[0]!.t) / SETTLE, 0, 1)) : 1,
-            rest.end ? smooth(THREE.MathUtils.clamp((ends - t) / SETTLE, 0, 1)) : 1,
-          )
-        : 1,
+    travel: (t: number) => read(yaws, headings.dt, t),
+    gait: eased(gait),
+    stepping: eased(stepping),
   };
 }
 
@@ -294,7 +325,9 @@ export interface Chain {
   last: number;
   before: number | null;
   after: number | null;
-  remake: (rest: { start: boolean; end: boolean }) => Walk;
+  stop: PlannedStop | null;
+  phase: number | null;
+  go: { lead: 0 | 1; land: number } | null;
 }
 
 export function planWalks(steps: Step[], body: Body): (Chain | null)[] {
@@ -315,7 +348,6 @@ export function planWalks(steps: Step[], body: Body): (Chain | null)[] {
 
 function link(steps: Step[], body: Body): (Chain | null)[] {
   const out: (Chain | null)[] = steps.map(() => null);
-  const turnsBack = (a: Stretch, b: Stretch) => flat(a.from, a.to).angleTo(flat(b.from, b.to)) > REVERSAL;
   const standing = (i: number, by: 1 | -1) => {
     for (let k = i + by; k >= 0 && k < steps.length; k += by) {
       const step = steps[k]!;
@@ -328,29 +360,19 @@ function link(steps: Step[], body: Body): (Chain | null)[] {
     const head = steps[i]!;
     if (!head.stretch) continue;
     let j = i;
-    while (
-      steps[j + 1]?.stretch &&
-      !steps[j + 1]!.cut &&
-      !turnsBack(steps[j]!.stretch!, steps[j + 1]!.stretch!)
-    )
-      j++;
+    while (steps[j + 1]?.stretch && !steps[j + 1]!.cut) j++;
     const prev = steps[i - 1];
     const next = steps[j + 1];
     const rest = {
-      start: Boolean(prev && !prev.hidden && (prev.stretch || !prev.moving) && !head.cut),
-      end: Boolean(next && !next.hidden && (next.stretch || !next.moving) && !next.cut),
+      start: Boolean(prev && !prev.hidden && !prev.moving && !head.cut),
+      end: Boolean(next && !next.hidden && !next.moving && !next.cut),
     };
     const before = rest.start ? standing(i, -1) : null;
     const after = rest.end ? standing(j, 1) : null;
     const stretches = steps.slice(i, j + 1).map((step) => step.stretch!);
     const walk = (ends: { start: boolean; end: boolean }) =>
       walkThrough(stretches, ends, body, before !== null || after !== null);
-    const chain = { walk: walk(rest), first: i, last: j, before, after, remake: walk };
-    const back = head.cut ? null : out[i - 1];
-    if (back && back.walk.rest.end !== chain.walk.rest.start) {
-      back.walk = back.remake({ ...back.walk.rest, end: false });
-      chain.walk = walk({ ...chain.walk.rest, start: false });
-    }
+    const chain = { walk: walk(rest), first: i, last: j, before, after, stop: null, phase: null, go: null };
     for (let k = i; k <= j; k++) out[k] = chain;
     i = j;
   }

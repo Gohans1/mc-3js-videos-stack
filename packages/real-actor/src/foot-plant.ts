@@ -10,7 +10,11 @@ const STILL_SPEED = 0.45;
 const TREADMILL = 0.2;
 const PLANTABLE = 0.6;
 const STAYS = 0.04;
+const STRAIGHT = 0.65;
+const CROUCH = 0.55;
 const KEPT = PLAN_AHEAD + 4;
+const TOUCHDOWN = 0.04;
+const TOUCHDOWN_WITHIN = 0.15;
 
 export interface Sampler {
   boneIndex: number;
@@ -31,7 +35,9 @@ export interface DrawSpec {
   terrain: boolean;
   level: boolean;
   travels: boolean;
-  under: readonly { act: string; time: number; share: number }[];
+  under: readonly { act: string; time: number; share: number; legs: number }[];
+  step: { lead: number; land: number; end: number | null } | null;
+  ramping: boolean;
 }
 
 export interface FootPlantSource {
@@ -45,6 +51,7 @@ export interface FootPlantSource {
   boundary: (leg: number) => { outgoing: BoundaryState; targetAtSwitch: RigPose } | null;
   cuts: number[];
   start: number;
+  natural: boolean;
   groundAt?: (x: number, z: number) => number;
 }
 
@@ -127,6 +134,7 @@ export function createFootPlant(source: FootPlantSource) {
     const act = acts.get(name)!;
     const n = Math.max(2, Math.round(act.duration * PLAN_HZ));
     const toes: [THREE.Vector3[], THREE.Vector3[]] = [[], []];
+    const hips: THREE.Vector3[] = [];
     const out = legPoints();
     const root = new THREE.Vector3();
     let upright = true;
@@ -137,6 +145,7 @@ export function createFootPlant(source: FootPlantSource) {
       upright &&= standing(out, root.y);
       toes[0].push(out[0].toe.clone());
       toes[1].push(out[1].toe.clone());
+      hips.push(out[0].hip.clone().add(out[1].hip).multiplyScalar(0.5));
     }
     const dt = act.duration / n;
     const floor: [number, number] = [0, 0];
@@ -169,9 +178,25 @@ export function createFootPlant(source: FootPlantSource) {
         const cz = median(track.map((p) => p.z));
         return track.every((p) => Math.hypot(p.x - cx, p.z - cz) < STAYS * scale);
       });
+    const strikeOf = (side: number) => {
+      const speed = Math.hypot(mx, mz);
+      const ahead = toes[side]!.map(
+        (p, k) => -((p.x - hips[k]!.x) * mx + (p.z - hips[k]!.z) * mz) / speed,
+      );
+      const reaching = ahead.indexOf(Math.max(...ahead.slice(0, n)));
+      let k = reaching;
+      while (
+        k < reaching + TOUCHDOWN_WITHIN * n &&
+        toes[side]![k % n]!.y - floor[side]! >= TOUCHDOWN * scale
+      )
+        k++;
+      const at = toes[side]![k % n]!.y - floor[side]! < TOUCHDOWN * scale ? k % n : reaching;
+      return { phase: at / n, ahead: ahead[at]! };
+    };
     return {
+      strikes: !act.once && (mx || mz) ? ([strikeOf(0), strikeOf(1)] as const) : null,
+      upright,
       plants: (travels: boolean) => upright && (travels ? gait : stays),
-      skids: grounded && Boolean(mx || mz) && held < PLANTABLE * low.length,
       floor,
       still: (side: number, time: number) => {
         const track = still[side]!;
@@ -207,7 +232,7 @@ export function createFootPlant(source: FootPlantSource) {
     const u = THREE.MathUtils.clamp((x * ax + z * az) / Math.max(ax * ax + az * az, 1e-8), 0, 1);
     return (
       Math.hypot(x - ax * u, z - az * u) < 0.35 * reach &&
-      Math.min(l.hip.y, r.hip.y) - ground > 0.65 * reach &&
+      Math.min(l.hip.y, r.hip.y) - ground > (source.natural ? CROUCH : STRAIGHT) * reach &&
       Math.min(l.knee.y, r.knee.y) - ground > 0.22 * reach
     );
   };
@@ -217,6 +242,7 @@ export function createFootPlant(source: FootPlantSource) {
     heel: new THREE.Vector3(),
     hip: new THREE.Vector3(),
     lift: 0,
+    sunk: 0,
     still: false,
   });
   const points = legPoints();
@@ -236,6 +262,9 @@ export function createFootPlant(source: FootPlantSource) {
         terrain: false,
         travels: false,
         act: "",
+        step: null,
+        ramping: false,
+        plants: false,
       } as Frame,
     }));
     const root = new THREE.Vector3();
@@ -247,7 +276,7 @@ export function createFootPlant(source: FootPlantSource) {
       const spec = source.spec(Math.min(from + i / PLAN_HZ, last), root);
       const clip = clipOf(spec.act);
       let pose = poseOf(spec.act, spec.time, now);
-      for (const { act, time, share } of spec.under) mixPose(pose, poseOf(act, time, spare), share);
+      for (const { act, time, legs } of spec.under) mixPose(pose, poseOf(act, time, spare), legs);
       const boundary = spec.into < spec.fade ? boundaryOf(spec.leg) : null;
       if (boundary)
         pose = blendRigPose(
@@ -260,12 +289,16 @@ export function createFootPlant(source: FootPlantSource) {
           blended,
         );
       const out = sample(pose, root, spec.yaw, points);
+      const standsOn = spec.under.map(({ act }) => clipOf(act).floor);
       frame.feet.forEach((foot, side) => {
         const { toe, ankle, hip } = out[side]!;
         foot.toe.copy(toe);
         foot.heel.subVectors(ankle, toe);
         foot.hip.copy(hip);
         foot.lift = toe.y - root.y - clip.floor[side]!;
+        foot.sunk = standsOn.length
+          ? Math.max(0, Math.max(...standsOn.map((floor) => floor[side]!)) - (toe.y - root.y))
+          : 0;
         foot.still = clip.still(side, spec.time);
       });
       frame.ground = root.y;
@@ -273,10 +306,18 @@ export function createFootPlant(source: FootPlantSource) {
       frame.terrain = spec.terrain;
       frame.travels = spec.travels;
       frame.act = spec.act;
-      frame.ok = spec.shown && spec.level && clip.plants(spec.travels) && standing(out, root.y);
+      frame.ramping = spec.ramping;
+      const { step } = spec;
+      frame.step = step && {
+        lead: step.lead,
+        land: step.land * PLAN_HZ,
+        end: step.end === null ? null : step.end * PLAN_HZ,
+      };
+      frame.plants = clip.plants(spec.travels);
+      frame.ok = spec.shown && spec.level && (step !== null || frame.plants) && standing(out, root.y);
       return frame;
     };
-    plan = plans[segment] = footPlan(read, scale, reach, groundAt);
+    plan = plans[segment] = footPlan(read, scale, reach, source.natural, groundAt);
     return plan;
   };
 
@@ -292,9 +333,16 @@ export function createFootPlant(source: FootPlantSource) {
   const after: FootState = { dx: 0, dy: 0, dz: 0, yaw: 0 };
 
   return {
-    skids(act: string) {
+    strikes(act: string) {
       measure();
-      return clipOf(act).skids;
+      return clipOf(act).strikes;
+    },
+    standing(act: string, time: number): [number, number] | null {
+      measure();
+      if (!clipOf(act).upright) return null;
+      const out = sample(poseOf(act, time, now), new THREE.Vector3(), 0, legPoints());
+      const hips = (out[0].hip.z + out[1].hip.z) / 2;
+      return [out[0].toe.z - hips, out[1].toe.z - hips];
     },
     apply(t: number) {
       measure();

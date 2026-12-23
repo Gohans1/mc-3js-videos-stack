@@ -52,14 +52,15 @@ describe("a body with weight", () => {
     expect(place(5).z).toBeCloseTo(5, 3);
   });
 
-  test("a gait whose feet cannot be held is not sped up or braked, which would only slide them", () => {
+  test("a gait whose clip cannot hold its feet is still sped up and braked", () => {
     const { speed } = show(goThere("run", 19, 5), { feet: "plant" });
-    expect(speed(1.05)).toBeCloseTo(3.8, 1);
-    expect(speed(5.95)).toBeCloseTo(3.8, 1);
+    expect(speed(1.2)).toBeLessThan(1.5);
+    expect(speed(3.5)).toBeGreaterThan(4);
+    expect(speed(5.9)).toBeLessThan(1);
   });
 
-  test("a runner is round a corner in the usual turn time, not running sideways through a long one", () => {
-    const { at } = show(
+  test("a runner sent off to the side turns while barely moving", () => {
+    const { at, place } = show(
       [
         { t: 0, at: [0, 0], act: "idle", yaw: 0 },
         { t: 1, at: [0, 0], act: "run" },
@@ -67,7 +68,82 @@ describe("a body with weight", () => {
       ],
       { feet: "plant" },
     );
-    expect(at(1.36).rotation.y).toBeCloseTo(Math.PI / 2, 2);
+    let sideways = 0;
+    for (let t = 1; t < 3; t += 1 / 60) {
+      const step = place(t + 1 / 60).sub(place(t));
+      if (step.length() < 1e-6) continue;
+      const off = Math.atan2(step.x, step.z) - at(t).rotation.y;
+      if (Math.cos(off) < Math.SQRT1_2) sideways += step.length();
+    }
+    expect(sideways).toBeLessThan(0.2);
+    expect(at(2).rotation.y).toBeCloseTo(Math.PI / 2, 2);
+  });
+
+  const trunk = (cues: Cue[], setTurned = 0) => {
+    const { at } = show(cues);
+    return (t: number) => {
+      const person = at(t);
+      if (setTurned && !person.parent) {
+        const set = new THREE.Group();
+        set.rotation.y = setTurned;
+        set.add(person);
+        set.updateMatrixWorld(true);
+        at(t);
+      }
+      const where = (name: string) =>
+        person.getObjectByName(`mixamorig${name}`)!.getWorldPosition(new THREE.Vector3());
+      const up = where("Neck").sub(where("Hips"));
+      return person.parent ? up.applyQuaternion(person.parent.quaternion.clone().invert()) : up;
+    };
+  };
+
+  test.each([
+    ["walking forward", undefined, 0],
+    ["walking forward on a set turned right round", undefined, Math.PI],
+    ["walking backwards", Math.PI, 0],
+  ])("the trunk tips into each change of speed when %s", (_, yaw, setTurned) => {
+    const lean = trunk(
+      [
+        { t: 0, at: [0, 0], act: "idle", yaw: yaw ?? 0 },
+        { t: 1, at: [0, 0], act: "walk", yaw },
+        { t: 5, at: [0, 5], act: "idle", yaw },
+      ],
+      setTurned,
+    );
+    const upright = lean(0.2).z;
+    expect(lean(1.25).z - upright).toBeGreaterThan(0.02);
+    expect(lean(3).z - upright).toBeCloseTo(0, 2);
+    expect(lean(4.7).z - upright).toBeLessThan(-0.02);
+  });
+
+  test("the trunk leans into a corner", () => {
+    const cues: Cue[] = [
+      { t: 0, at: [0, 0], act: "idle", yaw: 0 },
+      { t: 1, at: [0, 0], act: "walk" },
+      { t: 4, at: [0, 4], act: "walk" },
+      { t: 7, at: [4, 4], act: "idle" },
+    ];
+    const lean = trunk(cues);
+    const { at } = show(cues);
+    const inward = lean(3.7).applyQuaternion(at(3.7).quaternion.clone().invert()).x;
+    expect(inward).toBeGreaterThan(0.03);
+  });
+
+  test("the hips shift a little over one foot before the first step", () => {
+    const { at } = show(goThere("walk", 5, 4), { feet: "plant" });
+    let most = 0;
+    for (let t = 0.6; t < 1.6; t += 1 / 30)
+      most = Math.max(most, Math.abs(at(t).getObjectByName("mixamorigHips")!.position.x));
+    expect(most).toBeGreaterThan(0.01);
+    expect(most).toBeLessThan(0.04);
+  });
+
+  test("the first step grows out of the standing pose", () => {
+    const { at } = show(goThere("walk", 5, 4));
+    const thigh = (t: number) => at(t).getObjectByName("mixamorigLeftUpLeg")!.quaternion.clone();
+    const standing = thigh(0.5);
+    for (let t = 1; t < 1.12; t += 1 / 60) expect(thigh(t).angleTo(standing)).toBeLessThan(0.05);
+    expect(thigh(2).angleTo(standing)).toBeGreaterThan(0.2);
   });
 
   test("a run takes longer to stop than a walk", () => {

@@ -7,6 +7,18 @@ const CHEST_MOST = 0.3;
 export const turnSeconds = (angle: number, tempo: number) =>
   Math.max(0.35, (0.2 + (1.5 * angle) / Math.PI) * tempo);
 
+export function planTurns<L extends { turning: number; cue: { t: number }; end: number }>(
+  legs: L[],
+  turnOf: (leg: L, i: number) => { angle: number; tempo: number; most: number } | null,
+) {
+  legs.forEach((leg, i) => {
+    const turn = turnOf(leg, i);
+    if (!turn) return;
+    const room = leg.end > leg.cue.t ? leg.end - leg.cue.t : Infinity;
+    leg.turning = Math.min(turnSeconds(turn.angle, turn.tempo), room, turn.most);
+  });
+}
+
 export interface Lead {
   head: number;
   chest: number;

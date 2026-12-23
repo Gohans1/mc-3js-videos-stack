@@ -51,6 +51,7 @@ export function rigPosture(
   person: THREE.Object3D,
   hips: THREE.Object3D,
   head: THREE.Object3D | null = findBoneByPattern(person, "mixamorigHead", HEAD_BONE_RE),
+  size = 1,
 ): Posture {
   person.updateMatrixWorld(true);
   hips.getWorldPosition(_hipsPos);
@@ -62,7 +63,7 @@ export function rigPosture(
     const len = _headPos.length();
     if (len > 1e-6) upright = _headPos.y / len;
   }
-  return postureAt(hipsMetres, upright);
+  return postureAt(hipsMetres / size, upright);
 }
 
 function measureUprightBounds(
