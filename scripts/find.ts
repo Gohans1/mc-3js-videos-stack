@@ -182,6 +182,7 @@ const REAL_INSTEAD: Record<string, string> = {
     "real particles: createParticleEmitter (sparks, dust-puff, debris, splash, steam-jet) or createParticleField (rain, snow, dust-motes, embers, smoke-steam) from src/lookdev.ts",
   biome:
     'a real place: createSkyDome, createCloudLayer, createHazeLayer, createWetGround, createWaterSurface and createParticleField({ preset: "rain" }) from src/lookdev.ts',
+  recipe: "real ingredients and tools: film-props/<theme>, or bun run real-asset shelf <words> --type model",
 };
 const REAL_USE: Record<string, string> = {
   face: `these faces are Minecraft-only; ${REAL_INSTEAD.face}`,
@@ -193,6 +194,7 @@ const REAL_USE: Record<string, string> = {
   item: `Minecraft-only (this film has no mc-assets); ${REAL_INSTEAD.item}`,
   particle: `Minecraft-only (this film has no mc-assets); ${REAL_INSTEAD.particle}`,
   biome: `Minecraft-only (this film has no mc-assets); ${REAL_INSTEAD.biome}`,
+  recipe: `Minecraft-only (this film has no mc-assets); ${REAL_INSTEAD.recipe}`,
 };
 const inRealFilm = () => filmConfig(process.cwd()).template === "real-film";
 const inFilm = () => existsSync(join(process.cwd(), "src/scene.ts"));
@@ -2215,7 +2217,7 @@ function detail(x: Entry): string[] {
 }
 function details(x: Entry): string[] {
   const face = faceEntry(x);
-  if (inRealFilm() && (face || x.kind === "particle" || x.kind === "biome"))
+  if (inRealFilm() && (face || ["particle", "biome", "recipe"].includes(x.kind)))
     return [`category: ${x.cat}`, `use: ${REAL_USE[face ? "face" : x.kind]}`];
   const noted = (kind: string, lines: string[]) =>
     inFilm() ? lines : [minecraftNote(kind), ...lines];
@@ -2223,7 +2225,8 @@ function details(x: Entry): string[] {
   if (x.kind === "particle" && typeof x.data?.example === "string")
     return noted("particle", particleDetails(x));
   if (x.kind === "biome" && x.data?.biome) return noted("biome", biomeDetails(x.data.biome));
-  if (x.kind === "recipe" && x.data?.recipe) return recipeDetails(x.data.recipe);
+  if (x.kind === "recipe" && x.data?.recipe)
+    return noted("recipe", recipeDetails(x.data.recipe));
   const d = x.data ?? {},
     side = x.kind.split("-")[1] ?? "in";
   if (x.kind === "beat") {

@@ -419,7 +419,9 @@ test("find advises a film by its template marker, not by the files in it", async
     expect(noCatalogue).not.toContain("steve.json");
     const particle = particleEntries()[0]!;
     const biome = { ...e("biome/plains", "Plains", "", "biome"), data: {} };
-    const pool = [block, mob, item, face, particle, biome];
+    const cooked = { id: "minecraft:stick", type: "minecraft:crafting_shaped", width: 1, height: 1, cells: [], result: { id: "minecraft:stick", count: 4 } };
+    const recipe = { ...e("recipe/minecraft:stick", "Stick", "", "recipe"), data: { recipe: cooked } };
+    const pool = [block, mob, item, face, particle, biome, recipe];
     const nothing = (kind: string) => run(["zzqqxx", "--kind", kind], pool, noJev);
     for (const [kind, instead] of [
       ["mob", "real-actor/{lion"],
@@ -427,12 +429,13 @@ test("find advises a film by its template marker, not by the files in it", async
       ["face", "setFace"],
       ["particle", "createParticleEmitter"],
       ["biome", "createSkyDome"],
+      ["recipe", "film-props/"],
     ] as const) {
       const out = await nothing(kind);
       expect(out, kind).toContain(instead);
       expect(out, kind).not.toMatch(/mc-assets|mc-actor|mc:mobs/);
     }
-    for (const x of [particle, biome]) expect(await show(x), x.kind).not.toContain("mc-assets/");
+    for (const x of [particle, biome, recipe]) expect(await show(x), x.kind).not.toContain("mc-assets/");
     const offered = await nothing("particle");
     for (const [builder, presets] of [
       ["createParticleEmitter", EMITTER_PRESETS],
@@ -449,8 +452,9 @@ test("find advises a film by its template marker, not by the files in it", async
     expect(mcBlock).toContain("bun run asset use");
     expect(mcBlock).not.toContain("reads no placed.json");
     expect(await show(face)).toContain("wear.");
-    for (const x of [mob, item, face, particle])
+    for (const x of [mob, item, face, particle, recipe])
       expect(await show(x), x.id).not.toContain("Minecraft films only");
+    expect(await show(recipe)).toContain("mc-assets/recipes");
     expect(await nothing("mob")).not.toContain("Minecraft films only");
     expect(await show(particle)).toContain("mc-assets/particles");
 
@@ -459,12 +463,12 @@ test("find advises a film by its template marker, not by the files in it", async
       expect(out).toContain("perform(");
       expect(out.indexOf("perform(")).toBeLessThan(out.indexOf("steve.json"));
     }
-    for (const x of [block, mob, item, face, particle]) {
+    for (const x of [block, mob, item, face, particle, recipe]) {
       const out = await show(x);
       expect(out, x.id).toContain("Minecraft films only");
       expect(out, x.id).toMatch(/real-asset shelf|film-props|real-actor\/|createParticle/);
     }
-    for (const kind of ["mob", "item", "face", "particle"])
+    for (const kind of ["mob", "item", "face", "particle", "recipe"])
       expect(await nothing(kind), kind).toContain("Minecraft films only");
   } finally {
     process.chdir(home);
