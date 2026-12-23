@@ -52,21 +52,24 @@ describe("perform walking speed", () => {
     expect(walkAt({}, 4.8, 1.5).facts.walk!.speed).toBeCloseTo(2.4, 1);
   });
 
-  const marchAt = (options: PerformOptions = {}) => {
+  const marchAt = (options: PerformOptions = {}, speed?: number) => {
     const striding = legClip("march", 1, () => ({ hip: -0.25, knee: 0.5 }), (u) => [0, 0.95, 1.2 * u]);
-    return perform(leggedRig(1.5), { march: { motion: striding } }, [stand(0, "march")], {
-      quiet: true,
-      ...options,
-    }).facts.march!.speed;
+    return perform(
+      leggedRig(1.5),
+      { march: { motion: striding, speed } },
+      [stand(0, "march"), stand(2, "march", 3.6)],
+      options,
+    );
   };
 
   test("a bigger person also goes as much further on a clip that travels", () => {
-    expect(marchAt()).toBeCloseTo(1.8, 1);
+    expect(marchAt().facts.march!.speed).toBeCloseTo(1.8, 1);
   });
 
   test("a film pinned with natural acting off keeps the pace it was made with", () => {
     expect(walkAt({}, 3.2, 1, { natural: false }).facts.walk!.speed).toBeLessThan(0.1);
-    expect(marchAt({ natural: false })).toBeCloseTo(1.2, 1);
+    expect(marchAt({ natural: false }).facts.march!.speed).toBeCloseTo(1.2, 1);
+    expect(marchAt({ natural: false }, 1.8).warnings.join()).not.toContain("slides the feet");
   });
 
   test.each([

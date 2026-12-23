@@ -339,7 +339,7 @@ describe("perform walks a person along timed cues with any Mixamo clip", () => {
       lift("Left", 10, 0.25),
       lift("Right", -10, 0.75),
     ]);
-    const show = perform(person, { stride: { motion: stride } }, [
+    const show = perform(person, { stride: { motion: stride, sync: true } }, [
       { t: 0, at: [3, 0], act: "stride" },
     ]);
 
@@ -382,7 +382,7 @@ describe("perform walks a person along timed cues with any Mixamo clip", () => {
         [10, -95, 12, 10, -75, 12, 10, -95, 12],
       ),
     ]);
-    const show = perform(person, { crouch: { motion: crouch }, hop: { motion: hop } }, [
+    const show = perform(person, { crouch: { motion: crouch }, hop: { motion: hop, sync: true } }, [
       { t: 0, at: [0, 0], act: "crouch", hide: true },
       { t: 1, at: [0, 0], act: "hop" },
     ]);
