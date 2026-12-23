@@ -2016,12 +2016,19 @@ export function applyWorldUV<T extends THREE.BufferGeometry>(
   return geo;
 }
 
-export function metreUv(g: THREE.BufferGeometry, axes: "xy" | "xz" | "zy" = "xy") {
+export function metreUv(g: THREE.BufferGeometry, axes: "xy" | "xz" | "zy" | "box" = "xy") {
+  if (axes === "box" && !g.getAttribute("normal")) g.computeVertexNormals();
   const p = g.getAttribute("position") as THREE.BufferAttribute;
+  const n = g.getAttribute("normal") as THREE.BufferAttribute;
   const uv = new Float32Array(p.count * 2);
   for (let i = 0; i < p.count; i++) {
-    uv[i * 2] = axes === "zy" ? p.getZ(i) : p.getX(i);
-    uv[i * 2 + 1] = axes === "xz" ? p.getZ(i) : p.getY(i);
+    let face = axes;
+    if (axes === "box") {
+      const x = Math.abs(n.getX(i)), y = Math.abs(n.getY(i)), z = Math.abs(n.getZ(i));
+      face = y > x && y > z ? "xz" : x > z ? "zy" : "xy";
+    }
+    uv[i * 2] = face === "zy" ? p.getZ(i) : p.getX(i);
+    uv[i * 2 + 1] = face === "xz" ? p.getZ(i) : p.getY(i);
   }
   g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
   return g;

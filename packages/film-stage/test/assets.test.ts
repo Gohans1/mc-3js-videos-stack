@@ -196,6 +196,21 @@ describe("metreUv projects vertex positions onto UVs in metres", () => {
     expect(Array.from(g.getAttribute("uv").array)).toEqual([1, 3, -0.5, 2.5]);
   });
 
+  test("box projects each face of a solid along its own normal, in metres", () => {
+    const g = metreUv(new THREE.BoxGeometry(4, 2, 6), "box");
+    const normal = g.getAttribute("normal"), uv = g.getAttribute("uv");
+    const span = (axis: "x" | "y" | "z", read: (i: number) => number) => {
+      const values = Array.from({ length: uv.count }, (_, i) => i)
+        .filter((i) => Math.abs(axis === "x" ? normal.getX(i) : axis === "y" ? normal.getY(i) : normal.getZ(i)) > 0.5)
+        .map(read);
+      return Math.max(...values) - Math.min(...values);
+    };
+    const u = (i: number) => uv.getX(i), v = (i: number) => uv.getY(i);
+    expect([span("x", u), span("x", v)]).toEqual([6, 2]);
+    expect([span("y", u), span("y", v)]).toEqual([4, 6]);
+    expect([span("z", u), span("z", v)]).toEqual([4, 2]);
+  });
+
   test("projects z and y onto u and v for zy side walls", () => {
     const g = metreUv(sampleGeometry(), "zy");
     expect(Array.from(g.getAttribute("uv").array)).toEqual([3, 2, 2.5, 4]);
