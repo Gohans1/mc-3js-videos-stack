@@ -31,6 +31,7 @@ import {
   secretEnvFileHasKey,
   type ToolProbe,
 } from "./setup_check_probes.ts";
+import { mainCheckout } from "../packages/live-studio/src/chrome-path.mjs";
 import { findChromeHeadlessShell } from "./setup_chrome.ts";
 import { loadOpticsManifest, OPTICS_ASSET_GROUPS } from "./setup_optics.ts";
 import { config, EXTERNAL, LOCAL, ROOT } from "./vault.mjs";
@@ -281,7 +282,12 @@ export function runMachineCheck(opts: MachineCheckOptions = {}): MachineCheckRep
     autoFix: qcPyOk ? undefined : "uv pip install --system -r scripts/requirements.txt",
   });
 
-  const headless = findChromeHeadlessShell({ local: vaultRoot, platform, probeVersion: false });
+  const shellIn = (local: string) =>
+    findChromeHeadlessShell({ local, platform, probeVersion: false });
+  const own = shellIn(vaultRoot);
+  const main = mainCheckout(repoRoot);
+  const mains = main ? shellIn(join(main, "vault")) : null;
+  const headless = !own.installed && mains?.installed ? mains : own;
   const envRenderChrome =
     env.CHROME?.trim() && existsSync(env.CHROME.trim()) ? env.CHROME.trim() : null;
   const systemChrome = findSystemChrome(env, homeDir, platform, probeTool, programFiles, localAppData);

@@ -1,4 +1,4 @@
-import { loginNeeded, type Tab } from "./browser";
+import { BrowserBlocked, loginNeeded, type Tab } from "./browser";
 
 export const MIXAMO = "https://www.mixamo.com";
 export const MIXAMO_LICENSE =
@@ -33,6 +33,16 @@ const API = `const h = {
     if (!r.ok) throw new Error(u + " answered " + r.status);
     return r.json();
   };`;
+
+const REFUSED = `async () => {
+  ${API}
+  try {
+    await get("/api/v1/characters/primary");
+  } catch (e) {
+    return e.message === "LOGIN";
+  }
+  return false;
+}`;
 
 const SEARCH = `async (query, n) => {
   if (!localStorage.access_token) return { login: true };
@@ -87,6 +97,53 @@ export type MixamoRow = {
   inplace: boolean;
   thumb?: string;
 };
+
+const ADOBE_SIGN_IN = /^https:\/\/([a-z0-9-]+\.)*(services\.adobe\.com|adobelogin\.com)$/;
+
+const signedIn = async (tab: Tab, waitMs: number) => {
+  const deadline = Date.now() + waitMs;
+  let origin = "no page";
+  const midNavigation = (e: unknown) => {
+    if (e instanceof BrowserBlocked) throw e;
+    return undefined;
+  };
+  do {
+    const page = await tab
+      .evaluate<{ origin: string; token: boolean }>(
+        `() => ({ origin: location.origin, token: location.origin === "${MIXAMO}" && Boolean(localStorage.access_token) })`,
+      )
+      .catch(midNavigation);
+    if (page?.origin === MIXAMO && page.token) {
+      const refused = await tab.evaluate<boolean>(REFUSED).catch(midNavigation);
+      if (refused) throw loginNeeded("mixamo.com");
+      if (refused === false) return;
+    }
+    origin = page?.origin ?? origin;
+    await new Promise((r) => setTimeout(r, waitMs / 20));
+  } while (Date.now() < deadline);
+  if (origin === MIXAMO || ADOBE_SIGN_IN.test(origin)) throw loginNeeded("mixamo.com");
+  throw new BrowserBlocked(
+    `mixamo.com did not load (the tab was on ${origin}): check the connection and the window it opened, log in there if it asks, then rerun`,
+    true,
+  );
+};
+
+export async function onMixamo<T>(
+  open: (fresh: boolean) => Promise<Tab>,
+  run: (tab: Tab) => Promise<T>,
+  waitMs = 8_000,
+): Promise<T> {
+  const ready = async (fresh: boolean) => {
+    const tab = await open(fresh);
+    await signedIn(tab, waitMs);
+    return tab;
+  };
+  const tab = await ready(false).catch((e) => {
+    if (!(e instanceof BrowserBlocked && e.keepOpen)) throw e;
+    return ready(true);
+  });
+  return run(tab);
+}
 
 export async function searchMixamo(tab: Tab, query: string, n: number) {
   const got = await tab.evaluate<{

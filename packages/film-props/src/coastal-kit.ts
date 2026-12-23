@@ -5,7 +5,7 @@ import {
   axisSteps,
   createFoliageMaterial,
   createLayeredTerrain,
-  fbm,
+  signedFbm,
   loadMangroves,
   plantSpecies,
   type FoliageMaterialHandle,
@@ -514,7 +514,7 @@ export function createWrackLine(opts: WrackLineOptions = {}): WrackLineHandle {
   const next = createLcg(opts.seed ?? 91);
   const heightAt = opts.heightAt ?? (() => 0);
   const shoreZAt = opts.shoreZAt ?? (() => 0);
-  const wrackAt = opts.wrackAt ?? ((x: number) => 5.6 + fbm(x * 0.22, 8.1, 3) * 1.5);
+  const wrackAt = opts.wrackAt ?? ((x: number) => 5.6 + signedFbm(x * 0.22, 8.1, 3) * 1.5);
   const count = opts.count ?? (standalone ? 260 : 1700);
   const xRange = opts.xRange ?? (standalone ? ([-3, 3] as const) : ([-34, 60] as const));
 
@@ -537,7 +537,7 @@ export function createWrackLine(opts: WrackLineOptions = {}): WrackLineHandle {
     const stray = next() < 0.3;
     for (
       let tries = 0;
-      !stray && tries < 4 && fbm(x * 0.32, 3.3, 2) + 0.6 * fbm(x * 1.3, 8.1, 2) < 0;
+      !stray && tries < 4 && signedFbm(x * 0.32, 3.3, 2) + 0.6 * signedFbm(x * 1.3, 8.1, 2) < 0;
       tries++
     ) {
       x += (next() - 0.5) * (standalone ? 0.6 : 4);
@@ -620,10 +620,10 @@ export function voyageIsletHeightAt(
   radius = 7.5,
   top = 2.2,
 ): number {
-  const r = Math.hypot(x - cx, z - cz) / (radius * (1 + 0.18 * fbm(x * 0.05, z * 0.05, 3)));
+  const r = Math.hypot(x - cx, z - cz) / (radius * (1 + 0.18 * signedFbm(x * 0.05, z * 0.05, 3)));
   const dome = Math.max(0, 1 - r * r) ** 1.4;
   const skirt = 4 * smooth(r, 0.98, 1.35);
-  return lerp(-6, top, dome) - skirt + fbm(x * 0.2, z * 0.2, 3) * 0.25 * dome;
+  return lerp(-6, top, dome) - skirt + signedFbm(x * 0.2, z * 0.2, 3) * 0.25 * dome;
 }
 
 export interface CoconutPalmSpeciesHandle {

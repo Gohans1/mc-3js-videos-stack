@@ -18,6 +18,13 @@ import { MeshoptDecoder } from "meshoptimizer";
 import sharp, { type OverlayOptions } from "sharp";
 
 import type { RenderResult } from "../../packages/film-stage/src/check-page";
+import {
+  type ColourMap,
+  drawnSource,
+  gltfColourMaps,
+  tileEdge,
+  writeColourMapSheet,
+} from "./colour-maps";
 import { gltfPieceLayout } from "./fab";
 import { SPEC_GLOSS, UNLIT } from "./glb";
 import { modelParts } from "./parts";
@@ -69,6 +76,8 @@ export interface UvChannelsAudit {
 export interface ModelCheckReport {
   file: string;
   sheet: string | null;
+  mapSheet?: string;
+  colourMaps?: ColourMap[];
   ok: boolean;
   size: Size3 | null;
   min: Size3 | null;
@@ -812,6 +821,8 @@ function nextAction(report: Omit<ModelCheckReport, "next">): string {
   )
     hints.push("wrap with standModel(m, <targetHeight>)");
   if (report.sheet) hints.push(`open ${report.sheet} with read_file to inspect look and scale`);
+  if (report.mapSheet)
+    hints.push(`open ${report.mapSheet} to see what is painted on it (printed brands, atlas regions)`);
   return hints.length ? hints.join("; ") : "ready to load with loadModel(...)";
 }
 
@@ -1906,7 +1917,7 @@ async function composeSheet(
     : report.warnings.length
       ? `${report.warnings.length} WARN`
       : "OK";
-  const title = `${basename(report.file)}  |  ${dims}  |  ${report.triangles.toLocaleString("en-US")} tris  |  ${report.materials} mat (${report.maxTexPx ? `${report.maxTexPx}px, ~${report.vramMB} MB` : "no tex"})  |  1m grid`;
+  const title = `${basename(report.file)}  |  ${dims}  |  ${report.triangles.toLocaleString("en-US")} tris  |  ${report.materials} mat (${report.maxTexPx ? `${report.maxTexPx}px, ~${report.vramMB} MB` : report.texturedMaterials ? "textured" : "no tex"})  |  1m grid`;
   const headerSvg = Buffer.from(
     `<svg width="${width}" height="${headerH}" xmlns="http://www.w3.org/2000/svg">
       <rect width="${width}" height="${headerH}" fill="#1a1d23"/>
@@ -1978,7 +1989,11 @@ const loadBasisModule = () =>
     new URL("../../packages/live-studio/src/basis-assets.mjs", import.meta.url).href
   ) as Promise<BasisModule>);
 
-export async function startCheckServer(serveRoot: string, bun = bunRuntime()) {
+export async function startCheckServer(
+  serveRoot: string,
+  bun = bunRuntime(),
+  maps = new Map<string, Uint8Array>(),
+) {
   const [{ files, entryJs }, { BASIS_URL_PREFIX, basisAssetFile }] = await Promise.all([
     getBundledPage(),
     loadBasisModule(),
@@ -1987,6 +2002,8 @@ export async function startCheckServer(serveRoot: string, bun = bunRuntime()) {
     port: 0,
     fetch: (req: Request) => {
       const pathname = new URL(req.url).pathname;
+      const map = maps.get(pathname);
+      if (map) return new Response(new Uint8Array(map));
       if (pathname.startsWith(BASIS_URL_PREFIX)) {
         const basisFile = basisAssetFile(serveRoot, pathname);
         if (!basisFile) return new Response("not found", { status: 404 });
@@ -2075,7 +2092,14 @@ export async function checkModel(
     .join("/")}`;
   const baseBun = bunRuntime();
   const bun: BunRuntime = opts.bun ? { ...baseBun, ...opts.bun } : baseBun;
-  const server = await startCheckServer(serveRoot, bun);
+  const isFbx = /\.fbx$/i.test(abs);
+  const gltfMaps = isFbx ? [] : await gltfColourMaps(abs);
+  const ktx2 = new Map(gltfMaps.flatMap((m) => (m.ktx2Url && m.bytes ? [[m.ktx2Url, m.bytes]] : [])));
+  const pageOptions = {
+    ktx2Urls: [...ktx2.keys()],
+    ...(gltfMaps.length ? { mapEdge: tileEdge(gltfMaps.length) } : {}),
+  };
+  const server = await startCheckServer(serveRoot, bun, ktx2);
 
   let view: InstanceType<BunRuntime["WebView"]> | null = null;
   let tmpProfile: string | null = createWebViewProfile("real-asset-check-chrome-");
@@ -2150,7 +2174,9 @@ export async function checkModel(
     )) as string;
     if (bootState !== "ok") throw new Error(`check page failed to boot (${bootState})`);
     rendered = (await withTimeout(
-      view.evaluate(`renderCheckViews(${JSON.stringify(assetUrl)})`),
+      view.evaluate(
+        `renderCheckViews(${JSON.stringify(assetUrl)}, ${JSON.stringify(pageOptions)})`,
+      ),
       remainingMs("renderCheckViews"),
       "renderCheckViews",
     )) as RenderResult;
@@ -2183,6 +2209,25 @@ export async function checkModel(
     const outPath = opts.out
       ? resolve(opts.out)
       : join(tmpdir(), "real-asset-check", `${safeStem}.jpg`);
+    const drawn = rendered.maps ?? [];
+    const sources = isFbx
+      ? drawn.map((map) => drawnSource(map, "texture did not load"))
+      : gltfMaps.map((map) => {
+          const page = drawn.find((d) => d.source === map.ktx2Url);
+          return page ? { ...drawnSource(page, "KTX2 did not transcode"), materials: map.materials } : map;
+        });
+    if (sources.length) {
+      const mapSheet = `${outPath.slice(0, outPath.length - extname(outPath).length)}-maps.jpg`;
+      mkdirSync(dirname(mapSheet), { recursive: true });
+      report.colourMaps = await writeColourMapSheet(sources, mapSheet);
+      report.mapSheet = mapSheet;
+      for (const map of report.colourMaps.filter((m) => m.unreadable))
+        report.warnings.push({
+          code: "unreadable-colour-map",
+          severity: "warn",
+          message: `cannot read the colour map of ${map.materials.join(", ")}: ${map.unreadable}`,
+        });
+    }
     await composeSheet(rendered.views, report, outPath);
     report.sheet = outPath;
   }
@@ -2214,6 +2259,7 @@ export function checkText(report: ModelCheckReport): string {
     `materials: ${report.materials} (${report.texturedMaterials} textured)${report.maxTexPx ? `, max texture ${report.maxTexPx}px (~${report.vramMB} MB VRAM)` : ""}`,
     ...report.warnings.map((w) => `  [${w.severity.toUpperCase()} ${w.code}] ${w.message}`),
     ...(report.sheet ? [`sheet: ${report.sheet}`] : []),
+    ...(report.mapSheet ? [`colour maps: ${report.mapSheet}`] : []),
     `next: ${report.next}`,
   ];
   return lines.join("\n");

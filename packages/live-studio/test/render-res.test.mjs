@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
   cpSync,
-  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -16,12 +15,9 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { STUDIO } from "../src/film.mjs";
+import { CHROME, NO_CHROME } from "./helpers/chrome.mjs";
 
 const RENDER = fileURLToPath(new URL("../render.mjs", import.meta.url));
-const VAULT_CHROME = resolve(
-  STUDIO,
-  "../../vault/tools/chrome-headless-shell/chrome-headless-shell.exe",
-);
 
 const cleanDir = (dir) => {
   try {
@@ -31,7 +27,7 @@ const cleanDir = (dir) => {
   }
 };
 
-const makeFilm = (t, { conf = {}, browser = VAULT_CHROME } = {}) => {
+const makeFilm = (t, { conf = {}, browser = CHROME } = {}) => {
   const dir = mkdtempSync(join(tmpdir(), "render-res-"));
   t.after(() => cleanDir(dir));
   cpSync(join(STUDIO, "demo/src"), join(dir, "src"), { recursive: true });
@@ -126,7 +122,7 @@ test(
     assert.equal(protoRes.status, 2, protoRes.stdout + protoRes.stderr);
     assert.match(protoRes.stderr, /--res is 1440 \(the default\), 2160 or 1080/);
 
-    if (!existsSync(VAULT_CHROME)) return t.skip("no headless Chrome in the vault");
+    if (NO_CHROME) return t.skip(NO_CHROME);
 
     const shorts = makeFilm(t, { conf: { ratio: "9:16" } });
     const defPoster = shorts.render("poster", ["--at", "1", "--samples", "2"]);

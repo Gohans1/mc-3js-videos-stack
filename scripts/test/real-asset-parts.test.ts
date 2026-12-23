@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -208,11 +208,7 @@ test("skinned GLBs omit raw quantized bounds as rigged and deduplicate repeated 
     import.meta.dir,
     "../../templates/real-film/assets/public/cast/Male_Adult_08.glb",
   );
-  const woman = join(
-    import.meta.dir,
-    "../../templates/real-film/assets/public/cast/woman_young.glb",
-  );
-  if (!existsSync(male) || !existsSync(woman)) return;
+  const woman = join(import.meta.dir, "../../packages/real-actor/test/fixtures/cast/woman_asian.glb");
 
   const maleModel = await modelParts(male);
   expect(maleModel.size).toBeNull();

@@ -2,16 +2,13 @@ import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 
 import { STUDIO } from "../src/film.mjs";
+import { CHROME, NO_CHROME } from "./helpers/chrome.mjs";
 import { createSwiftShaderWebView } from "./helpers/webview.mjs";
 
 const RENDER_CLI = join(STUDIO, "render.mjs");
-const VAULT_CHROME = resolve(
-  STUDIO,
-  "../../vault/tools/chrome-headless-shell/chrome-headless-shell.exe",
-);
 
 const safeRm = (dir: string) => {
   try {
@@ -84,8 +81,7 @@ async function openWave5BrowserPage() {
 }
 
 describe("Wave-5 /done and /recycle race with immediate window.close() (#167-1)", () => {
-  test("POST /done followed immediately by window.close() exits 0 cleanly under --retries 0", () => {
-    if (!existsSync(VAULT_CHROME)) return;
+  test.skipIf(!!NO_CHROME)("POST /done followed immediately by window.close() exits 0 cleanly under --retries 0", () => {
     const dir = mkdtempSync(join(tmpdir(), "wave5-done-close-"));
     try {
       mkdirSync(join(dir, "src"), { recursive: true });
@@ -113,7 +109,7 @@ describe("Wave-5 /done and /recycle race with immediate window.close() (#167-1)"
       );
       writeFileSync(
         join(dir, "package.json"),
-        JSON.stringify({ "live-studio": { chrome: VAULT_CHROME } }),
+        JSON.stringify({ "live-studio": { chrome: CHROME } }),
       );
 
       for (let run = 0; run < 3; run++) {
@@ -146,8 +142,7 @@ describe("Wave-5 /done and /recycle race with immediate window.close() (#167-1)"
     }
   }, 90_000);
 
-  test("POST /recycle followed immediately by window.close() recycles without spurious retry under --retries 0", () => {
-    if (!existsSync(VAULT_CHROME)) return;
+  test.skipIf(!!NO_CHROME)("POST /recycle followed immediately by window.close() recycles without spurious retry under --retries 0", () => {
     const dir = mkdtempSync(join(tmpdir(), "wave5-recycle-close-"));
     try {
       mkdirSync(join(dir, "src"), { recursive: true });
@@ -178,7 +173,7 @@ describe("Wave-5 /done and /recycle race with immediate window.close() (#167-1)"
       );
       writeFileSync(
         join(dir, "package.json"),
-        JSON.stringify({ "live-studio": { chrome: VAULT_CHROME } }),
+        JSON.stringify({ "live-studio": { chrome: CHROME } }),
       );
 
       const res = spawnSync(

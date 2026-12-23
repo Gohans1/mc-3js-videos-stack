@@ -47,6 +47,7 @@ export interface GroomHairOptions {
   alphaTest?: number;
   center?: THREE.Vector3;
   pattern?: RegExp;
+  levelNormals?: boolean;
 }
 
 export function configureHairTransparency(
@@ -127,6 +128,7 @@ const groomedGeometryCache = new WeakMap<
 function buildRadialNormalGeometry(
   srcGeo: THREE.BufferGeometry,
   center?: THREE.Vector3,
+  levelNormals?: boolean,
 ): THREE.BufferGeometry {
   const geo = makeShallowGeometry(srcGeo, true);
   geo.computeBoundingBox();
@@ -138,6 +140,7 @@ function buildRadialNormalGeometry(
   const v = new THREE.Vector3();
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i).sub(centre);
+    if (levelNormals) v.y = Math.max(v.y, 0);
     if (v.lengthSq() > 1e-12) v.normalize();
     else v.set(0, 1, 0);
     v.toArray(normals, i * 3);
@@ -221,9 +224,10 @@ export function groomHair(
 
     const baseName = mesh.name.endsWith("__morph") ? mesh.name.slice(0, -7) : mesh.name;
     const effectiveCenter = opts.center ?? groupCenterByBase.get(baseName);
-    const centerKey = effectiveCenter
+    const centreAt = effectiveCenter
       ? `${effectiveCenter.x.toFixed(5)},${effectiveCenter.y.toFixed(5)},${effectiveCenter.z.toFixed(5)}`
       : "auto";
+    const centerKey = opts.levelNormals ? `${centreAt},level` : centreAt;
 
     const origGeo = mesh.geometry;
     const shared = isSharedGeometry(origGeo);
@@ -235,7 +239,7 @@ export function groomHair(
         leanFace(mesh, supersededGeos);
       }
       const baseGeo = mesh.geometry;
-      cachedGeo = buildRadialNormalGeometry(baseGeo, effectiveCenter);
+      cachedGeo = buildRadialNormalGeometry(baseGeo, effectiveCenter, opts.levelNormals);
       if (shared) {
         markSharedGeometry(cachedGeo);
         registerDerivedGeometry(origGeo, cachedGeo);

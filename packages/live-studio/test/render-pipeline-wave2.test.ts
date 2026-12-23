@@ -3,7 +3,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative, resolve } from "node:path";
+import { join, relative } from "node:path";
 
 import { acquireChromeProfile, DEFAULT_GPU_DISK_CACHE_SIZE_KB, defaultChromeCacheRoot, pruneOverflowChromeSlots } from "../src/chrome-profile.mjs";
 import { STUDIO } from "../src/film.mjs";
@@ -11,9 +11,9 @@ import { acquireGpuRenderLock, createAsyncVramSampler, DEFAULT_TIMEOUT_MS, isPid
 import { attachChildToKillOnExit, createKillOnCloseJob } from "../src/kill-process.mjs";
 import { computeRenderBuildInputs, hashDirectoryTree, pruneRenderCache, walkTransitiveStudioImports } from "../src/render-cache.mjs";
 import { checkWatchdogQuiet, createProgressHeartbeat, HEARTBEAT_QUIET_TIMEOUT_MS, PRE_HEARTBEAT_TIMEOUT_MS } from "../src/render-health.mjs";
+import { CHROME, NO_CHROME } from "./helpers/chrome.mjs";
 
 const RENDER_CLI = join(STUDIO, "render.mjs");
-const VAULT_CHROME = resolve(STUDIO, "../../vault/tools/chrome-headless-shell/chrome-headless-shell.exe");
 
 const mkSwiftFilm = (prefix: string, sceneCode: string) => {
   const dir = mkdtempSync(join(tmpdir(), prefix));
@@ -21,7 +21,7 @@ const mkSwiftFilm = (prefix: string, sceneCode: string) => {
   writeFileSync(join(dir, "src/edit.json"), JSON.stringify({ end: 1 }));
   writeFileSync(join(dir, "src/edit.ts"), 'export { EDIT } from "live-studio/edit";\n');
   writeFileSync(join(dir, "src/scene.ts"), sceneCode);
-  writeFileSync(join(dir, "package.json"), JSON.stringify({ "live-studio": { chrome: VAULT_CHROME } }));
+  writeFileSync(join(dir, "package.json"), JSON.stringify({ "live-studio": { chrome: CHROME } }));
   return dir;
 };
 
@@ -355,8 +355,7 @@ describe("Watchdog timing, async VRAM sampler, gpu-lock heartbeat & shared Chrom
 });
 
 describe("Single-context seen.ts & direct cache staging under SwiftShader", () => {
-  test("render.mjs --check seen reuses tools.renderer without spawning a 2nd WebGLRenderer and restores renderer state", () => {
-    if (!existsSync(VAULT_CHROME)) return;
+  test.skipIf(!!NO_CHROME)("render.mjs --check seen reuses tools.renderer without spawning a 2nd WebGLRenderer and restores renderer state", () => {
     const dir = mkSwiftFilm(
       "seen-single-ctx-",
       `import * as THREE from "three";
@@ -462,8 +461,7 @@ export function buildScene(canvas, W, H, _draft, log) {
     }
   }, 75_000);
 
-  test("hung async buildScene emits zero blind /alive heartbeats", () => {
-    if (!existsSync(VAULT_CHROME)) return;
+  test.skipIf(!!NO_CHROME)("hung async buildScene emits zero blind /alive heartbeats", () => {
     const dir = mkSwiftFilm(
       "hung-async-alive-",
       `export const DURATION = 1;

@@ -9,6 +9,7 @@ import { applyRealisticEyes, disposeRealisticEyesHandle } from "./eyes";
 import {
   applyRealisticHair,
   configureHairTransparency,
+  groomHair,
   mattePaintedHair,
   type HairTransparencyMode,
 } from "./hair";
@@ -232,6 +233,13 @@ export function motionFor(
 
 const CUTOUT = new Set(["Hair", "Eyebrows", "Eyelashes"]);
 const FACE_PARTS = new Set([...CUTOUT, "Eyes", "Teeth", "Tongue"]);
+const ROCKETBOX_GROOM = {
+  pattern: /_opacity$/,
+  alphaTest: 0.45,
+  specularIntensity: 0.06,
+  envMapIntensity: 1,
+  levelNormals: true,
+};
 
 export interface PersonRealismOptions {
   skin?: boolean;
@@ -239,6 +247,7 @@ export interface PersonRealismOptions {
   hair?: boolean;
   fabric?: boolean;
   paintedHair?: boolean;
+  groomHair?: boolean;
 }
 
 export interface PersonLook {
@@ -3042,6 +3051,9 @@ export function dressPerson(person: THREE.Object3D, look: PersonLook = {}): THRE
   }
   if (!look.mannequin && !look.eagerMorphs) {
     parkLazyMorphs(person);
+  }
+  if (!look.mannequin && !fromRecipe && typeof look.realism === "object" && look.realism.groomHair) {
+    groomHair(person, ROCKETBOX_GROOM);
   }
   return person;
 }

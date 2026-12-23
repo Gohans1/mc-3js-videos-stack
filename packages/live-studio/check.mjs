@@ -67,7 +67,13 @@ import { placedRelOf } from "./src/placed-lane.mjs";
 import { isRead, PACE, readFaults, readPace, sizeFaults } from "./src/readable.mjs";
 import { formatCoverage, refCoverage } from "./src/ref-coverage.mjs";
 import { refCutsWarning, referenceCopy, unstudiedWarning } from "./src/ref-cuts.mjs";
-import { findVaults, openSound, pickSoundClip, probeAudio } from "./src/sound.mjs";
+import {
+  findVaults,
+  openSound,
+  pickSoundClip,
+  probeAudio,
+  volumeDb,
+} from "./src/sound.mjs";
 import { tell } from "./src/tell.mjs";
 import { mapTimeline } from "./src/timing-data.mjs";
 import { cameraCutSeconds, clockForTimeline } from "./src/timing-state.mjs";
@@ -703,11 +709,40 @@ if (lanesPath && existsSync(lanesPath) && !soundBroken) {
       };
     });
   const muted = new Set((lanes.tracks ?? []).flatMap((k) => (k?.mute ? [k.id] : [])));
+  const trackGain = new Map((lanes.tracks ?? []).map((k) => [k?.id, k?.gain ?? 0]));
+  const volumes = new Map();
+  const volumeOf = (file) => {
+    if (volumes.has(file)) return volumes.get(file);
+    try {
+      volumes.set(file, volumeDb(file));
+    } catch (e) {
+      warnings.push(`⚠ ${e.message}, so the large-gain check skips it: replace the file`);
+      volumes.set(file, { mean: NaN, max: NaN });
+    }
+    return volumes.get(file);
+  };
+  const peakDb = (name) => {
+    const file = sound?.fileOf(name);
+    return file ? volumeOf(file).max : -Infinity;
+  };
+  const levelMatch = (from, to) => {
+    const [a, b] = [from, to].map((name) => sound?.fileOf(name));
+    return from === to || !a || !b ? 0 : volumeOf(a).mean - volumeOf(b).mean;
+  };
   for (const list of ["beds", "sfx"])
     (lanes[list] ?? []).forEach((e, i) => {
-      if (e.gain > 12 && !e.muted && !muted.has(e.track))
+      const played = selected[list][i];
+      if (played._off || e.muted || muted.has(e.track)) return;
+      const gain =
+        e.gain +
+        (trackGain.get(e.track) ?? 0) +
+        levelMatch(e.name, played.name) +
+        20 * Math.log10(choices[e.name]?.gain ?? 1);
+      if (!(gain > 12)) return;
+      const over = peakDb(played.name) + gain;
+      if (over > 0)
         warnings.push(
-          `⚠ ${list}[${i}] "${e.name}" gain +${e.gain} dB (${conf.soundTimeline}): over +12 a sound is pushed far past its file's own level and the limiter flattens it; meant? bun run listen --at <its second> hears it`,
+          `⚠ ${list}[${i}] "${played.name}" gain +${Number(gain.toFixed(1))} dB (${conf.soundTimeline}${played.name === e.name ? "" : `, picked for "${e.name}"`}): its file peaks at ${(over - gain).toFixed(1)} dBFS, so this lifts it ${over.toFixed(1)} dB past full scale and the limiter flattens it; meant? bun run listen --at <its second> hears it`,
         );
     });
   if (typeof lanes.lufs === "number" && (lanes.lufs > -12 || lanes.lufs < -20))

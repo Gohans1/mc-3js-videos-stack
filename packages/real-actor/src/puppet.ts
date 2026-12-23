@@ -172,6 +172,53 @@ export function findMouth(
   };
 }
 
+export type Solid = (p: THREE.Vector3) => number;
+
+export function solidRod(from: THREE.Vector3, to: THREE.Vector3, radius: number): Solid {
+  const line = new THREE.Line3(from.clone(), to.clone());
+  const near = new THREE.Vector3();
+  return (p) => line.closestPointToPoint(p, true, near).distanceTo(p) - radius;
+}
+
+const FLESH = 0.0085;
+const FOLD = [1.45, 1.75, 1.15] as const;
+const THUMB_FOLD = [0.55, 0.7, 0.8] as const;
+
+interface Joint {
+  bone: THREE.Object3D;
+  bend: (axis: THREE.Vector3, angle: number) => void;
+}
+
+function lay({ bone, bend }: Joint, tip: THREE.Vector3, axis: THREE.Vector3, solid: Solid, most: number, loose: number) {
+  const flat = bone.quaternion.clone();
+  const start = bone.getWorldPosition(new THREE.Vector3());
+  const gap = (angle: number) => {
+    bone.quaternion.copy(flat);
+    bone.updateMatrixWorld(true);
+    bend(axis, angle);
+    const end = bone.localToWorld(tip.clone());
+    return Math.min(solid(end), solid(end.lerp(start, 0.45))) - FLESH;
+  };
+  let from = -0.3;
+  while (from > -1.2 && gap(from) <= 0) from -= 0.3;
+  let open = from;
+  for (let i = 1; i <= 10; i++) {
+    let shut = from + ((most - from) * i) / 10;
+    if (gap(shut) > 0) {
+      open = shut;
+      continue;
+    }
+    for (let k = 0; k < 6; k++) {
+      const half = (open + shut) / 2;
+      if (gap(half) > 0) open = half;
+      else shut = half;
+    }
+    gap(open);
+    return;
+  }
+  gap(loose);
+}
+
 const UP = new THREE.Vector3(0, 1, 0);
 const SPINE = ["Spine", "Spine1", "Spine2"] as const;
 const FINGERS = ["Thumb", "Index", "Middle", "Ring", "Pinky"] as const;
@@ -234,10 +281,11 @@ export function puppet(person: THREE.Object3D, opts: PuppetOptions = {}) {
     } catch {
       open = null;
     }
-    const bends = FINGERS.map((f) =>
-      [1, 2, 3].map((i) => {
+    const joints = FINGERS.map((f) =>
+      [1, 2, 3].map((i): Joint | null => {
         const name = `${side}Hand${f}${i}`;
-        return findBone(name) ? bendBone(person, name, boneOpts) : null;
+        const bone = findBone(name);
+        return bone ? { bone, bend: bendBone(person, name, boneOpts) } : null;
       }),
     );
 
@@ -294,12 +342,43 @@ export function puppet(person: THREE.Object3D, opts: PuppetOptions = {}) {
       FINGERS.forEach((_, f) => {
         const raw = typeof amount === "number" ? amount : (amount[f] ?? 0);
         const a = raw * weight * (f ? 1 : 0.45);
-        bends[f]!.forEach((b, i) => b?.(axis, f && i === 0 ? a * 0.8 : a));
+        joints[f]!.forEach((j, i) => j?.bend(axis, f && i === 0 ? a * 0.8 : a));
       });
+    };
+
+    const close = (solid: Solid, weight = 1, index?: number) => {
+      if (weight <= 0) return;
+      const all = joints.flat().filter((j) => j !== null);
+      const before = all.map((j) => j.bone.quaternion.clone());
+      open?.(1);
+      basis();
+      const axis = new THREE.Vector3().crossVectors(L, P);
+      const tipOf = (f: number, i: number) =>
+        joints[f]![i + 1]?.bone.position ?? joints[f]![i]!.bone.position.clone().multiplyScalar(0.95);
+      for (let f = 1; f < FINGERS.length; f++)
+        joints[f]!.forEach((j, i) => {
+          if (!j) return;
+          if (f === 1 && index !== undefined) j.bend(axis, i === 0 ? index * 0.8 : index);
+          else lay(j, tipOf(f, i), axis, solid, FOLD[i]!, 0.6 * FOLD[i]!);
+        });
+      joints[0]!.forEach((j, i) => {
+        if (!j) return;
+        const tip = tipOf(0, i);
+        const end = j.bone.localToWorld(tip.clone());
+        const slope = (x: number, y: number, z: number) =>
+          solid(end.clone().add(v.set(x, y, z))) - solid(end);
+        const inward = new THREE.Vector3(slope(0.004, 0, 0), slope(0, 0.004, 0), slope(0, 0, 0.004)).negate();
+        const swing = end.clone().sub(j.bone.getWorldPosition(v)).cross(inward);
+        if (swing.lengthSq() > 1e-14) lay(j, tip, swing.normalize(), solid, THUMB_FOLD[i]!, THUMB_FOLD[i]!);
+      });
+      all.forEach((j, i) => j.bone.quaternion.slerp(before[i]!, 1 - Math.min(1, weight)));
+      wrist.updateMatrixWorld(true);
     };
 
     return {
       basis,
+      orient: (along: THREE.Vector3, palm: THREE.Vector3, weight = 1) => orient(along, palm, weight),
+      close,
       to: (
         target: THREE.Vector3,
         along: THREE.Vector3,

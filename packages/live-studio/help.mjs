@@ -394,7 +394,7 @@ if (film) {
           ],
           [
             "assets/public/",
-            "downloaded models, HDRIs and textures, each folder with its SOURCES.json license ledger (bun run real-asset); cast/ holds 6 Rocketbox people (MIT, the template lead is Male_Adult_08) and 10 MakeHuman ones (CC0); bun run real-cast for more, motion/ual1 46 CC0 clips",
+            "downloaded models, HDRIs and textures, each folder with its SOURCES.json license ledger (bun run real-asset); a new film's cast/ holds only the template lead Male_Adult_08 (Rocketbox, MIT), bun run real-cast adds people (rocketbox:<Name>, or CC0 MakeHuman recipes), motion/ual1 46 CC0 clips",
           ],
         ]
       : [

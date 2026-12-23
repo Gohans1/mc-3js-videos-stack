@@ -25,6 +25,7 @@ import { compareRenderToReference, resolveSafeRefPath } from "./checks/photometr
 import { FINDING_NAME } from "./checks/pops.mjs";
 import { BASIS_URL_PREFIX, basisAssetFile } from "./src/basis-assets.mjs";
 import { cues, srt } from "./src/captions.mjs";
+import { resolveChrome } from "./src/chrome-path.mjs";
 import {
   acquireChromeProfile,
   DEFAULT_GPU_DISK_CACHE_SIZE_KB,
@@ -33,6 +34,7 @@ import {
 import { createChunkStreamStore, removeDeadStreams } from "./src/chunk-stream.mjs";
 import { cliArgs, envTypos, jsonFile, needFilm, numberArg, secondArg } from "./src/cli.mjs";
 import { computeCropView, parseCropRect } from "./src/crop.mjs";
+import { filmConsole } from "./src/film-console.mjs";
 import { heardLength, STUDIO, threeFromOf, voiceMapOf } from "./src/film.mjs";
 import {
   chunksOf,
@@ -175,6 +177,8 @@ retried: 30 minutes without a word while Chrome computes, 8 minutes of log lines
 a parts-sheet part that freezes the page. A clip or final run ends with its cost: wall ms a camera sample per
 stretch between cuts (its median frame), naming one over twice the median of the others and 33 ms (a heavy set to look into).
 Builds the film with the studio's own bundler, opens it in headless Chrome on the GPU and writes what the page sends back.
+The page's console.log, console.warn and console.error print here (the film's console.log once a distinct line, cut at
+2000 characters, 20000 characters in all, then how many lines were dropped; an --entry page prints every line).
 Nothing is written outside the film. Options come after the target:
   --at 40,41.5               stills at these heard seconds, or as notes print them: --at 0:40,0:41.5 (repeatable; default 1; omit --at with --check to run checks alone without drawing or clearing existing renders/still_*.jpg; render stills also accepts positional seconds like: bun run render stills 0.8 2.5)
   --keep                     stills only: keep existing renders/still_*.jpg from previous runs instead of clearing them first
@@ -320,7 +324,7 @@ Examples:
   bun run render clip --span 40,44
   bun run render clip --span 40,44 --patch   then bun run mix renders/draft_video.mp4
   bun run render final        then bun run mix renders/final_video.mp4 puts the soundtrack on it
-package.json "live-studio": { "chrome": path } names the headless Chrome (default tools/chrome-headless-shell/...);
+package.json "live-studio": { "chrome": path } names the headless Chrome (default tools/chrome-headless-shell/...; a git worktree without one takes the main checkout's);
 { "ratio": "9:16" } makes a Shorts film, drafts at 720x1280 (src/frame.ts). Next: bun run framecheck on the clip.
 Why each setting, YouTube's spec, what survives its re-encode, how to render faster: bun run skills get core --ref render.`;
 
@@ -1172,40 +1176,6 @@ if (opt.joinSpans) {
   }
   process.exit(0);
 }
-const resolveChrome = (projectDir, configuredChrome) => {
-  const raw = typeof configuredChrome === "string" ? configuredChrome.trim() : "";
-  const configuredPath = raw ? resolve(projectDir, raw) : null;
-  const baseName = raw ? basename(raw).toLowerCase() : "";
-  const isDefault =
-    !raw || baseName === "chrome-headless-shell.exe" || baseName === "chrome-headless-shell";
-  if (!isDefault) return configuredPath;
-  const envChrome = process.env.CHROME?.trim()
-    ? resolve(projectDir, process.env.CHROME.trim())
-    : null;
-  const shellName =
-    process.platform === "win32" ? "chrome-headless-shell.exe" : "chrome-headless-shell";
-  const repoRoot = resolve(STUDIO, "../..");
-  const vaultRoot = process.env.MC_VAULT_ROOT?.trim()
-    ? resolve(repoRoot, process.env.MC_VAULT_ROOT.trim())
-    : join(repoRoot, "vault");
-  const vaultShell = join(vaultRoot, "tools/chrome-headless-shell", shellName);
-  const which = typeof Bun !== "undefined" ? Bun.which : () => null;
-  const candidates = [
-    envChrome,
-    configuredPath,
-    vaultShell,
-    ...(process.platform === "win32"
-      ? [
-          "C:/Program Files/Google/Chrome/Application/chrome.exe",
-          "C:/Program Files (x86)/Google/Chrome/Application/chrome.exe",
-          process.env.LOCALAPPDATA
-            ? join(process.env.LOCALAPPDATA, "Google/Chrome/Application/chrome.exe")
-            : null,
-        ]
-      : [which("chromium"), which("google-chrome")]),
-  ];
-  return candidates.find((p) => p && existsSync(p)) ?? envChrome ?? configuredPath ?? vaultShell;
-};
 const CHROME = resolveChrome(PROJECT, pkg["live-studio"]?.chrome);
 const numbers = (name, value, limits) =>
   value.split(",").map((x, i) => numberArg(`${name} item ${i + 1}`, x.trim(), limits));
@@ -1380,15 +1350,16 @@ if (badName !== undefined) {
   );
   process.exit(2);
 }
-const span = opt.span
-  ? opt.span.split(",").map((x, i) => secondArg(`--span item ${i + 1}`, x))
-  : null;
-if (span && (span.length !== 2 || span[0] >= span[1])) {
+const badSpan = () => {
   console.error(
     `--span takes two heard seconds, the first before the second: --span 40,44 (or --span 0:40,0:44), got ${opt.span}`,
   );
   process.exit(2);
-}
+};
+const spanItems = opt.span?.split(",");
+if (spanItems && spanItems.length !== 2) badSpan();
+const span = spanItems?.map((x, i) => secondArg(`--span item ${i + 1}`, x)) ?? null;
+if (span && span[0] >= span[1]) badSpan();
 const samples = opt.samples
   ? numberArg("--samples", opt.samples, { min: 1, max: 64, int: true })
   : full
@@ -2212,6 +2183,7 @@ const commitSpanDone = () => {
   noteOutput();
   vramSampler.trigger(true);
 };
+const filmLog = filmConsole();
 const server = Bun.serve({
   hostname: "127.0.0.1",
   port: 0,
@@ -2245,7 +2217,8 @@ const server = Bun.serve({
         } else {
           noteAlive();
           lastPageLine = m.slice(0, 160);
-          fromPage.say(m);
+          const line = !opt.entry && m.startsWith("[console.log] ") ? filmLog.line(m) : m;
+          if (line) fromPage.say(line);
         }
       } else if (url === "/telemetry") {
         try {
@@ -2811,6 +2784,10 @@ process.on("SIGINT", onSignal);
 process.on("SIGTERM", onSignal);
 process.on("exit", releaseAllProfiles);
 stopSelf = () => onSignal("SIGTERM");
+process.on("exit", () => {
+  const note = filmLog.note();
+  if (note) log(note);
+});
 vramSampler.trigger(true);
 const keepCurrentStills = () => {
   if (!resumable) return;
@@ -3031,7 +3008,7 @@ const nextHint =
   views && seenPictures().length > 1
     ? `; contact sheet: bun run sheet ${seenPictures().join(" ")}`
     : seenPictures().filter((f) => f.includes("/still_")).length > 1
-      ? "; many stills at once: bun run sheet (6 to a picture)"
+      ? "; many stills at once: bun run sheet (6 to a picture; --per-sheet 10 --width 360 for smaller tiles); a video's own frames: bun run sheet <video> frames <times>"
       : "";
 const sampleNote =
   what === "poster"

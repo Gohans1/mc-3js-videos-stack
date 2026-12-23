@@ -2,7 +2,7 @@ import { loadSky, pickPart } from "film-stage/assets";
 import { mouthCues } from "live-studio/lips";
 import { mouthFromCues, setFace } from "real-actor/face";
 import { castPerson, motionLibrary, perform } from "real-actor/perform";
-import { disposePersonClone } from "real-actor/person";
+import { disposePersonClone, type PersonLook } from "real-actor/person";
 import * as THREE from "three";
 
 import { EDIT } from "./edit";
@@ -11,6 +11,8 @@ import { loadRealModel } from "./lookdev";
 export const SET_TARGET: [number, number, number] = [0, 0.5, 0];
 
 type Placement = { p: [number, number, number]; ry?: number; s?: number };
+
+const CAST_LOOK: PersonLook = { realism: { groomHair: true } };
 
 const ROCK_KIT_PIECES_TO_KEEP: Record<string, Placement> = {
   rock_moss_set_01_rock02: { p: [0.5, 0, -2.1], ry: 0.3, s: 0.75 },
@@ -69,7 +71,7 @@ export async function buildWorld(renderer: THREE.WebGLRenderer) {
     loadSky(renderer, "demo/sky.hdr", { backdrop: "grounded", sun: "key" }),
     loadRealModel("demo/rocks.glb", "Rocks"),
     loadRealModel("demo/barrel.glb", "Barrel"),
-    castPerson("cast/Male_Adult_08.glb"),
+    castPerson("cast/Male_Adult_08.glb", CAST_LOOK),
     motionLibrary("motion/ual1/AnimationLibrary_Godot_Standard.gltf"),
   ]);
   if (

@@ -19,12 +19,9 @@ import * as THREE from "three";
 import { auditMeshClearance } from "../checks/mesh-clearance.ts";
 import { compareRenderToReference, resolveSafeRefPath } from "../checks/photometric-diff.ts";
 import { runClearanceCheck } from "../render/clearance.ts";
+import { CHROME, NO_CHROME } from "./helpers/chrome.mjs";
 
 const RENDER_SCRIPT = resolve(dirname(fileURLToPath(import.meta.url)), "../render.mjs");
-const VAULT_CHROME = resolve(
-  dirname(fileURLToPath(import.meta.url)),
-  "../../../vault/tools/chrome-headless-shell/chrome-headless-shell.exe",
-);
 
 const temps: string[] = [];
 const makeTemp = () => {
@@ -353,13 +350,12 @@ describe("render.mjs clearance & ref-diff wiring", () => {
     expect(bad.stderr).toContain("from 3 must come before to 1");
   });
 
-  test("render.mjs executes --check clearance and --lab ref=... end-to-end", async () => {
-    if (!existsSync(VAULT_CHROME)) return;
+  test.skipIf(!!NO_CHROME)("render.mjs executes --check clearance and --lab ref=... end-to-end", async () => {
     const dir = makeTemp();
     mkdirSync(join(dir, "src"), { recursive: true });
     writeFileSync(
       join(dir, "package.json"),
-      JSON.stringify({ name: "clearance-e2e", "live-studio": { chrome: VAULT_CHROME } }),
+      JSON.stringify({ name: "clearance-e2e", "live-studio": { chrome: CHROME } }),
     );
     writeFileSync(join(dir, "src/edit.json"), JSON.stringify({ end: 2 }));
     writeFileSync(

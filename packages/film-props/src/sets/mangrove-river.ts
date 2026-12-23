@@ -21,7 +21,7 @@ import {
   createFoliageMaterial,
   createLayeredTerrain,
   createRiverWater,
-  fbm,
+  signedFbm,
   jittered,
   limbToward,
   loadMangroves,
@@ -216,14 +216,14 @@ export function mangroveRiverX(z: number): number {
 function coastZ(x: number): number {
   return (
     5 +
-    fbm(x * 0.035, 4.2, 3) * 10 * smooth(Math.abs(x), 25, 70) +
+    signedFbm(x * 0.035, 4.2, 3) * 10 * smooth(Math.abs(x), 25, 70) +
     26 * smooth(-x, 70, 130) -
     4 * smooth(x, 40, 120)
   );
 }
 
 export function mangroveShoreDistance(x: number, z: number): number {
-  const wobble = fbm(x * 0.12, z * 0.12, 3) * 1.6;
+  const wobble = signedFbm(x * 0.12, z * 0.12, 3) * 1.6;
   const side = Math.abs(x - mangroveRiverX(z)) - HALF_WIDTH - smooth(z, -6, 14) * 3;
   return smoothMin(side, coastZ(x) - z, 7) + wobble;
 }
@@ -231,8 +231,8 @@ export function mangroveShoreDistance(x: number, z: number): number {
 export function mangroveRiverShare(x: number, z: number): number {
   const across = x - mangroveRiverX(Math.min(z, 0));
   const tongue = 2.5 * Math.exp(-((across / 9) ** 2)) - 0.03 * Math.abs(across);
-  const swirlX = x + fbm(x * 0.11, z * 0.11, 3) * 9;
-  const swirlZ = z + fbm(x * 0.1 + 31, z * 0.1, 4) * 13 + fbm(x * 0.4, z * 0.4 + 9, 3) * 3;
+  const swirlX = x + signedFbm(x * 0.11, z * 0.11, 3) * 9;
+  const swirlZ = z + signedFbm(x * 0.1 + 31, z * 0.1, 4) * 13 + signedFbm(x * 0.4, z * 0.4 + 9, 3) * 3;
   return 1 - smooth(swirlZ - tongue + 0.1 * Math.sin(swirlX * 0.5), -2.6, 1.4);
 }
 
@@ -240,13 +240,13 @@ function mangrovePlume(x: number, z: number): number {
   const across = x - mangroveRiverX(Math.min(z, 0));
   const tongue =
     4.5 * Math.exp(-((across / 8) ** 2)) +
-    fbm(x * 0.2 + 31, z * 0.045, 4) * 15 +
-    fbm(x * 0.55, z * 0.13 + 9, 3) * 4;
+    signedFbm(x * 0.2 + 31, z * 0.045, 4) * 15 +
+    signedFbm(x * 0.55, z * 0.13 + 9, 3) * 4;
   return 1 - smooth(z - tongue, -12, 6);
 }
 
 function mudHumps(x: number, z: number): number {
-  return fbm(x * 0.22, z * 0.22, 4) * 0.22 + fbm(x * 1.3, z * 1.3, 3) * 0.05;
+  return signedFbm(x * 0.22, z * 0.22, 4) * 0.22 + signedFbm(x * 1.3, z * 1.3, 3) * 0.05;
 }
 
 export function mangroveRiverHeight(x: number, z: number): number {
@@ -263,7 +263,7 @@ export function mangroveRiverHeight(x: number, z: number): number {
 }
 
 export function mangroveForestDepth(x: number, z: number): number {
-  let d = mangroveShoreDistance(x, z) - 2.6 - fbm(x * 0.2, z * 0.2, 2) * 2;
+  let d = mangroveShoreDistance(x, z) - 2.6 - signedFbm(x * 0.2, z * 0.2, 2) * 2;
   for (const [cx, cz, r] of MANGROVE_OPEN_BANKS) {
     d = Math.min(d, Math.hypot(x - cx, z - cz) - r);
   }

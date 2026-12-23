@@ -15,13 +15,7 @@ const rawConsole = {
   warn: console.warn.bind(console),
   error: console.error.bind(console),
 };
-const consoleForward = { log: true, warn: true, error: true };
 let forwardingConsole = false;
-export const setConsoleForwardMode = (opts = {}) => {
-  if (typeof opts.log === "boolean") consoleForward.log = opts.log;
-  if (typeof opts.warn === "boolean") consoleForward.warn = opts.warn;
-  if (typeof opts.error === "boolean") consoleForward.error = opts.error;
-};
 const formatConsoleArg = (arg) => {
   if (typeof arg === "string") return arg;
   if (arg instanceof Error) return arg.stack || `${arg.name}: ${arg.message}`;
@@ -35,6 +29,12 @@ const logTo = (url, m) =>
   (said = said.then(() => post(url, String(m))).catch((error) => rawConsole.error(m, error)));
 export const log = (m) => logTo("/log", m);
 export const checkLog = (m) => logTo("/check-log", m);
+const SHADER_ERROR = /^THREE\.WebGLProgram: Shader Error/;
+const postShaderErrorBeforeUseProgram = (text) => {
+  const request = new XMLHttpRequest();
+  request.open("POST", "/log", false);
+  request.send(`ERROR SHADER: ${text.replaceAll("\0", "")}`);
+};
 if (typeof window !== "undefined") {
   window.onerror = (m, s, l, c, e) => {
     log("ERROR " + String(e?.stack ?? (typeof m === "string" ? m : "script error")));
@@ -47,11 +47,12 @@ if (typeof window !== "undefined") {
     const prefix = level === "log" ? "[console.log]" : `WARN [console.${level}]`;
     console[level] = (...args) => {
       orig(...args);
-      if (forwardingConsole || !consoleForward[level]) return;
+      if (forwardingConsole) return;
       forwardingConsole = true;
       try {
         const text = args.map(formatConsoleArg).join(" ");
-        if (text) void log(`${prefix} ${text}`);
+        if (level === "error" && SHADER_ERROR.test(text)) postShaderErrorBeforeUseProgram(text);
+        else if (text) void log(`${prefix} ${text}`);
       } finally {
         forwardingConsole = false;
       }
@@ -61,7 +62,7 @@ if (typeof window !== "undefined") {
 
 export const config = async () => (await fetch("/config")).json();
 export const canvas = () => document.getElementById("gl") as HTMLCanvasElement;
-export const still = async (name, from, quality = 0.92) => {
+export const still = async (name, from = canvas(), quality = 0.92) => {
   const blob = await new Promise((res) =>
     /\.png$/i.test(name)
       ? from.toBlob(res, "image/png")

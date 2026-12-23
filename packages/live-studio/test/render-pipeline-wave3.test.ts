@@ -2,17 +2,14 @@ import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 
 import { STUDIO } from "../src/film.mjs";
 import { buildPageConfig, checkWorkKey, pendingWorkFlags } from "../src/render-state.mjs";
+import { CHROME, NO_CHROME } from "./helpers/chrome.mjs";
 import { createSwiftShaderWebView } from "./helpers/webview.mjs";
 
 const RENDER_CLI = join(STUDIO, "render.mjs");
-const VAULT_CHROME = resolve(
-  STUDIO,
-  "../../vault/tools/chrome-headless-shell/chrome-headless-shell.exe",
-);
 
 const safeRm = (dir: string) => {
   try {
@@ -132,8 +129,7 @@ describe("render-state pageConfig filtering across recycles and retries", () => 
     expect(pendingWorkFlags(afterChunk0)).toEqual({ orderPending: false, finalPopsPending: false });
   });
 
-  test("inter-chunk Chrome recycle omits completed checks and stills on recycled launch in SwiftShader Chrome", () => {
-    if (!existsSync(VAULT_CHROME)) return;
+  test.skipIf(!!NO_CHROME)("inter-chunk Chrome recycle omits completed checks and stills on recycled launch in SwiftShader Chrome", () => {
     const dir = mkdtempSync(join(tmpdir(), "wave3-recycle-filter-"));
     try {
       mkdirSync(join(dir, "src"), { recursive: true });
@@ -175,7 +171,7 @@ describe("render-state pageConfig filtering across recycles and retries", () => 
       );
       writeFileSync(
         join(dir, "package.json"),
-        JSON.stringify({ "live-studio": { chrome: VAULT_CHROME } }),
+        JSON.stringify({ "live-studio": { chrome: CHROME } }),
       );
 
       const res = spawnSync(
@@ -214,8 +210,7 @@ describe("render-state pageConfig filtering across recycles and retries", () => 
     }
   }, 60_000);
 
-  test("final --check-pops retry after transient GPU loss skips completed finalPops in SwiftShader Chrome", () => {
-    if (!existsSync(VAULT_CHROME)) return;
+  test.skipIf(!!NO_CHROME)("final --check-pops retry after transient GPU loss skips completed finalPops in SwiftShader Chrome", () => {
     const dir = mkdtempSync(join(tmpdir(), "wave3-final-pops-retry-"));
     try {
       mkdirSync(join(dir, "src"), { recursive: true });
@@ -250,7 +245,7 @@ export async function buildScene(canvas, W, H, _draft, log) {
       );
       writeFileSync(
         join(dir, "package.json"),
-        JSON.stringify({ "live-studio": { chrome: VAULT_CHROME } }),
+        JSON.stringify({ "live-studio": { chrome: CHROME } }),
       );
 
       const res = spawnSync(
@@ -287,8 +282,7 @@ export async function buildScene(canvas, W, H, _draft, log) {
     }
   }, 90_000);
 
-  test("retry after transient GPU context loss skips already-completed checks and stills in SwiftShader Chrome", () => {
-    if (!existsSync(VAULT_CHROME)) return;
+  test.skipIf(!!NO_CHROME)("retry after transient GPU context loss skips already-completed checks and stills in SwiftShader Chrome", () => {
     const dir = mkdtempSync(join(tmpdir(), "wave3-retry-skip-"));
     try {
       mkdirSync(join(dir, "src"), { recursive: true });
@@ -325,7 +319,7 @@ export async function buildScene(canvas, W, H, _draft, log) {
       );
       writeFileSync(
         join(dir, "package.json"),
-        JSON.stringify({ "live-studio": { chrome: VAULT_CHROME } }),
+        JSON.stringify({ "live-studio": { chrome: CHROME } }),
       );
 
       const res = spawnSync(

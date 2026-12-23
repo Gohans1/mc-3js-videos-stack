@@ -8,6 +8,10 @@ import { assetInfo } from "../../packages/live-studio/src/asset-recipes.mjs";
 import { favoriteLists } from "../../packages/live-studio/src/favorites.mjs";
 import { openSoundKit } from "../../packages/live-studio/src/sound-kit.mjs";
 import { openSound } from "../../packages/live-studio/src/sound.mjs";
+import { faceEntries } from "../search/faces.ts";
+import { particleEntries } from "../search/vanilla-effects.ts";
+import { EMITTER_PRESETS, PARTICLE_PRESETS } from "../../packages/film-stage/src/particles.ts";
+import { LOCAL } from "../vault.mjs";
 import {
   actingBeatEntries,
   allEntries,
@@ -364,4 +368,110 @@ test("find --kind beat and --show beat/<id> expose all acting beats, Mixamo IDs,
   expect(policeShown).not.toContain(
     "mixamo:c9c6d0d5-b96c-11e4-a802-0aaa78deedf9 mixamo:c9c90fbc-b96c-11e4-a802-0aaa78deedf9",
   );
+});
+
+test("the gunfire builders are found by their everyday names, with the import to use", async () => {
+  const pool = presetEntries();
+  for (const [words, id] of [
+    ["tracer", "tracers"],
+    ["casing", "casings"],
+    ["muzzle flash", "muzzle-flash"],
+  ] as const) {
+    expect(keywordSearch(pool, words).matches[0]?.id, words).toBe(id);
+    expect(await run(["--show", id], pool, noJev), id).toContain("from 'film-stage/particles'");
+  }
+});
+
+test("find advises a film by its template marker, not by the files in it", async () => {
+  const film = mkdtempSync(join(tmpdir(), "find-film-"));
+  const home = process.cwd();
+  mkdirSync(join(film, "src/timeline"), { recursive: true });
+  writeFileSync(join(film, "src/scene.ts"), "");
+  const mark = (conf: Record<string, unknown>) =>
+    writeFileSync(join(film, "package.json"), JSON.stringify({ "live-studio": conf }));
+  const clip = e("ual2/Walk_Loop", "Walk Loop", "", "mocap", "stand");
+  const block = {
+    ...e("minecraft:stone", "Stone", "", "block"),
+    data: { namespace: "minecraft", name: "stone" },
+  };
+  const face = faceEntries().find((x) => x.id.startsWith("face/"))!;
+  const show = (x: Entry) => run(["--show", x.id], [x], noJev);
+  try {
+    process.chdir(film);
+    mark({ template: "real-film" });
+    const real = await show(clip);
+    expect(real).not.toContain("steve.json");
+    expect(real).not.toContain("lab/clip.ts");
+    expect(real).toContain('clip: "Walk_Loop"');
+    expect(real).toContain(`${join(LOCAL, "motion/ual2/UAL2_Standard.glb").replaceAll("\\", "/")} into`);
+    const realBlock = await show(block);
+    expect(realBlock).toContain("reads no placed.json");
+    expect(realBlock).not.toContain("bun run asset");
+    expect(realBlock).not.toContain("mc-assets");
+    const realFace = await show(face);
+    expect(realFace).toContain("setFace");
+    expect(realFace).not.toMatch(/wear\.|face\.json/);
+    const mob = { ...block, id: "minecraft:pig", title: "Pig", kind: "mob" };
+    const item = { ...block, id: "minecraft:apple", title: "Apple", kind: "item" };
+    expect(await show(mob)).toContain("real-actor/");
+    const noCatalogue = await run(["walk", "--kind", "mocap"], [block], noJev).catch(String);
+    expect(noCatalogue).toContain("no indexed clips");
+    expect(noCatalogue).not.toContain("steve.json");
+    const particle = particleEntries()[0]!;
+    const biome = { ...e("biome/plains", "Plains", "", "biome"), data: {} };
+    const cooked = { id: "minecraft:stick", type: "minecraft:crafting_shaped", width: 1, height: 1, cells: [], result: { id: "minecraft:stick", count: 4 } };
+    const recipe = { ...e("recipe/minecraft:stick", "Stick", "", "recipe"), data: { recipe: cooked } };
+    const pool = [block, mob, item, face, particle, biome, recipe];
+    const nothing = (kind: string) => run(["zzqqxx", "--kind", kind], pool, noJev);
+    for (const [kind, instead] of [
+      ["mob", "real-actor/{lion"],
+      ["item", "film-props/"],
+      ["face", "setFace"],
+      ["particle", "createParticleEmitter"],
+      ["biome", "createSkyDome"],
+      ["recipe", "film-props/"],
+    ] as const) {
+      const out = await nothing(kind);
+      expect(out, kind).toContain(instead);
+      expect(out, kind).not.toMatch(/mc-assets|mc-actor|mc:mobs/);
+    }
+    for (const x of [particle, biome, recipe]) expect(await show(x), x.kind).not.toContain("mc-assets/");
+    const offered = await nothing("particle");
+    for (const [builder, presets] of [
+      ["createParticleEmitter", EMITTER_PRESETS],
+      ["createParticleField", PARTICLE_PRESETS],
+    ] as const) {
+      const named = new RegExp(`${builder} \\(([^)]+)\\)`).exec(offered)![1]!.split(", ");
+      for (const name of named) expect(Object.keys(presets), builder).toContain(name);
+    }
+
+    mark({});
+    writeFileSync(join(film, "src/timeline/placed.json"), "[]");
+    expect(await show(clip)).toContain("steve.json moves[]");
+    const mcBlock = await show(block);
+    expect(mcBlock).toContain("bun run asset use");
+    expect(mcBlock).not.toContain("reads no placed.json");
+    expect(await show(face)).toContain("wear.");
+    for (const x of [mob, item, face, particle, recipe])
+      expect(await show(x), x.id).not.toContain("Minecraft films only");
+    expect(await show(recipe)).toContain("mc-assets/recipes");
+    expect(await nothing("mob")).not.toContain("Minecraft films only");
+    expect(await show(particle)).toContain("mc-assets/particles");
+
+    process.chdir(tmpdir());
+    for (const out of [await show(clip), await run(["walk", "--kind", "mocap"], [clip], noJev)]) {
+      expect(out).toContain("perform(");
+      expect(out.indexOf("perform(")).toBeLessThan(out.indexOf("steve.json"));
+    }
+    for (const x of [block, mob, item, face, particle, recipe]) {
+      const out = await show(x);
+      expect(out, x.id).toContain("Minecraft films only");
+      expect(out, x.id).toMatch(/real-asset shelf|film-props|real-actor\/|createParticle/);
+    }
+    for (const kind of ["mob", "item", "face", "particle", "recipe"])
+      expect(await nothing(kind), kind).toContain("Minecraft films only");
+  } finally {
+    process.chdir(home);
+    rmSync(film, { recursive: true, force: true });
+  }
 });

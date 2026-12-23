@@ -3,7 +3,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { heldMixamo, mixamoFile } from "../real-asset/mixamo";
+import { loginNeeded, type Tab } from "../real-asset/browser";
+import { heldMixamo, mixamoFile, onMixamo, searchMixamo } from "../real-asset/mixamo";
 
 const CLI = join(import.meta.dir, "../real-asset.ts");
 const dirs: string[] = [];
@@ -45,6 +46,98 @@ describe("mixamoFile names a new clip without overwriting the other variant", ()
     expect(mixamoFile("Female Start Walking", ID, false, taken)).toBe(
       "Female_Start_Walking_c9c68c4c_travel.fbx",
     );
+  });
+});
+
+type PageRead = { origin: string; token?: string; refused?: boolean; navigating?: boolean };
+const HOME: PageRead = { origin: "https://www.mixamo.com", token: "t" };
+const ADOBE: PageRead = { origin: "https://auth.services.adobe.com" };
+
+const fakeMixamo = async (url: string) =>
+  Response.json(url.includes("/primary") ? { primary_character_id: "c" } : { results: [] });
+const refusing = async () => new Response(null, { status: 401 });
+
+const fakePage = (...reads: PageRead[]): Tab => {
+  let read = 0;
+  return {
+    evaluate: async <T>(fn: string, ...args: unknown[]) => {
+      const at = reads[Math.min(read++, reads.length - 1)]!;
+      if (at.navigating) throw new Error("Execution context was destroyed");
+      const script = new Function("location", "localStorage", "fetch", `return (${fn})`);
+      const storage = {
+        get access_token() {
+          if (at.origin === "null") throw new Error("SecurityError: localStorage is not available");
+          return at.token;
+        },
+      };
+      return script({ origin: at.origin }, storage, at.refused ? refusing : fakeMixamo)(...args) as T;
+    },
+    close: async () => {},
+  };
+};
+
+const searchWithin = (waitMs: number, ...pages: Tab[]) =>
+  onMixamo(
+    async (fresh) => pages[fresh ? 1 : 0]!,
+    (tab) => searchMixamo(tab, "walk", 1),
+    waitMs,
+  );
+const search = (...pages: Tab[]) => searchWithin(50, ...pages);
+
+describe("a Mixamo sign-in is not judged from one early read of the page", () => {
+  test("waits for a token the site writes after the page has loaded", async () => {
+    const late = fakePage({ origin: HOME.origin }, { origin: HOME.origin }, HOME);
+    expect(await searchWithin(5_000, late)).toEqual([]);
+  });
+
+  test("tries a fresh tab when the first one is left on another site", async () => {
+    expect(await search(fakePage(ADOBE), fakePage(HOME))).toEqual([]);
+  });
+
+  test("keeps polling when the page navigates during the token check", async () => {
+    const moving = fakePage(HOME, { ...HOME, navigating: true }, HOME);
+    expect(await searchWithin(5_000, moving)).toEqual([]);
+  });
+
+  test("tries a fresh tab when Mixamo refuses the first one's token", async () => {
+    expect(await search(fakePage({ ...HOME, refused: true }), fakePage(HOME))).toEqual([]);
+  });
+
+  test.each([
+    ["no token on Mixamo", { origin: HOME.origin }],
+    ["a refused token", { ...HOME, refused: true }],
+    ["Adobe's sign-in page", ADOBE],
+    ["Adobe's older sign-in page", { origin: "https://ims-na1.adobelogin.com" }],
+  ])("asks for a login when both tabs have %s", async (_, at) => {
+    await expect(search(fakePage(at), fakePage(at))).rejects.toThrow(
+      /not logged into mixamo\.com in the Chrome profile .+--user-data-dir/,
+    );
+  });
+
+  test.each([
+    ["an error page", { origin: "null" }],
+    ["another site", { origin: "https://www.adobe.com" }],
+  ])("says mixamo.com did not load when both tabs are on %s", async (_, at) => {
+    await expect(search(fakePage(at), fakePage(at))).rejects.toThrow(
+      `mixamo.com did not load (the tab was on ${at.origin})`,
+    );
+  });
+
+  test.each([
+    ["the export fails", new Error("Mixamo failed the export")],
+    ["Mixamo refuses the token mid-job", loginNeeded("mixamo.com")],
+  ])("runs the job once when %s, so nothing is exported twice", async (_, fault) => {
+    let runs = 0;
+    const job = onMixamo(
+      async () => fakePage(HOME),
+      async () => {
+        runs++;
+        throw fault;
+      },
+      50,
+    );
+    await expect(job).rejects.toBe(fault);
+    expect(runs).toBe(1);
   });
 });
 

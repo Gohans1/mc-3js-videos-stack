@@ -17,12 +17,9 @@ import {
   runThresholdSeamCheck,
   type ThresholdFreeCamera,
 } from "../render/threshold-seam.ts";
+import { CHROME, NO_CHROME } from "./helpers/chrome.mjs";
 
 const RENDER_SCRIPT = resolve(dirname(fileURLToPath(import.meta.url)), "../render.mjs");
-const VAULT_CHROME = resolve(
-  dirname(fileURLToPath(import.meta.url)),
-  "../../../vault/tools/chrome-headless-shell/chrome-headless-shell.exe",
-);
 
 function makeSolidRgba(width: number, height: number, r: number, g: number, b: number): Uint8Array {
   const buf = new Uint8Array(width * height * 4);
@@ -399,13 +396,12 @@ describe("threshold-seam analyzer and runner", () => {
     }
   }, 30_000);
 
-  test("render.mjs executes --check threshold-seam end-to-end through page.ts", () => {
-    if (!existsSync(VAULT_CHROME)) return;
+  test.skipIf(!!NO_CHROME)("render.mjs executes --check threshold-seam end-to-end through page.ts", () => {
     const dir = mkdtempSync(join(tmpdir(), "threshold-seam-e2e-"));
     mkdirSync(join(dir, "src"), { recursive: true });
     writeFileSync(
       join(dir, "package.json"),
-      JSON.stringify({ name: "threshold-seam-e2e", "live-studio": { chrome: VAULT_CHROME } }),
+      JSON.stringify({ name: "threshold-seam-e2e", "live-studio": { chrome: CHROME } }),
     );
     writeFileSync(join(dir, "src/edit.json"), JSON.stringify({ end: 2 }));
     writeFileSync(

@@ -509,6 +509,9 @@ function canonicalSanitizeKey(sanitize: boolean | SanitizeMaterialsOptions | und
 const isLowerLod = (o: THREE.Object3D) =>
   typeof o.userData.lod?.index === "number" && o.userData.lod.index > 0;
 
+const lodOf = (o: THREE.Object3D): number =>
+  o.userData.lod?.index ?? (o.parent ? lodOf(o.parent) : 0);
+
 const hasPrimaryMesh = (o: THREE.Object3D): boolean => {
   if (isLowerLod(o)) return false;
   return o instanceof THREE.Mesh || o.children.some(hasPrimaryMesh);
@@ -981,28 +984,33 @@ export interface LoadModelOptions {
   maxTextureSize?: number;
   cache?: boolean;
   dequantize?: boolean;
+  lod?: number | "all";
 }
 
-function loadBaseGltf(url: string): Promise<THREE.Object3D> {
+function loadBaseGltf(url: string, lod: number | "all"): Promise<THREE.Object3D> {
   return retryLoad(() => gltf.loadAsync(url)).then(({ scene, animations }) => {
     scene.animations = animations;
-    const lowerLods: THREE.Object3D[] = [];
-    const keepPrimaryOnly = scene.children.some(hasPrimaryMesh);
+    const dropped: THREE.Object3D[] = [];
+    const keepPrimaryOnly = lod === 0 && scene.children.some(hasPrimaryMesh);
+    let kept = 0;
     scene.traverse((o) => {
-      if (keepPrimaryOnly && isLowerLod(o)) lowerLods.push(o);
+      if (keepPrimaryOnly && isLowerLod(o)) dropped.push(o);
       if (!(o instanceof THREE.Mesh)) return;
+      if (typeof lod === "number" && lod > 0 && lodOf(o) !== lod) dropped.push(o);
+      else kept++;
       if (o instanceof THREE.SkinnedMesh) o.frustumCulled = false;
       o.castShadow = o.receiveShadow = true;
       for (const m of [o.material].flat())
         for (const v of Object.values(m))
           if (v instanceof THREE.Texture) v.anisotropy = ANISOTROPY;
     });
-    for (const lod of lowerLods) lod.removeFromParent();
-    if (lowerLods.length > 0) {
+    for (const o of dropped) o.removeFromParent();
+    if (typeof lod === "number" && lod > 0 && !kept) throw new Error(`${url} has no LOD${lod}`);
+    if (dropped.length > 0) {
       const { geometries, materials, textures, skeletons, images } = collectProtectedResources([
         scene,
       ]);
-      disposeCachedModels(lowerLods, {
+      disposeCachedModels(dropped, {
         skipGeometries: geometries,
         skipMaterials: materials,
         skipTextures: textures,
@@ -1027,8 +1035,9 @@ export async function loadModel(
     typeof opts.maxTextureSize === "number" && Number.isFinite(opts.maxTextureSize) && opts.maxTextureSize > 0
       ? Math.round(opts.maxTextureSize)
       : 0;
+  const lod = opts.lod ?? 0;
   if (opts.cache === false) {
-    const root = await loadBaseGltf(url);
+    const root = await loadBaseGltf(url, lod);
     if (opts.dequantize) {
       root.traverse((o) => {
         if (o instanceof THREE.Mesh && o.geometry) toFloatAttributes(o.geometry);
@@ -1040,7 +1049,8 @@ export async function loadModel(
     return root;
   }
   const gen = modelCacheGen;
-  let baseSlot = models.get(url);
+  const key = lod === 0 ? url : `${url}#lod=${lod}`;
+  let baseSlot = models.get(key);
   if (!baseSlot) {
     const slot: ModelCacheSlot = {
       promise: null as unknown as Promise<THREE.Object3D>,
@@ -1049,9 +1059,9 @@ export async function loadModel(
       totalWaiters: 0,
       claimed: false,
     };
-    slot.promise = loadBaseGltf(url)
+    slot.promise = loadBaseGltf(url, lod)
       .then((scene) => {
-        if (gen === modelCacheGen && models.get(url) === slot) {
+        if (gen === modelCacheGen && models.get(key) === slot) {
           markSharedModelResources(scene);
           resolvedModelTemplates.add(scene);
           slot.template = scene;
@@ -1063,10 +1073,10 @@ export async function loadModel(
         return scene;
       })
       .catch((e) => {
-        if (models.get(url) === slot) models.delete(url);
+        if (models.get(key) === slot) models.delete(key);
         throw e;
       });
-    models.set(url, slot);
+    models.set(key, slot);
     baseSlot = slot;
   }
   const cloneMaterialsOn = (objRoot: THREE.Object3D) => {
@@ -1086,7 +1096,7 @@ export async function loadModel(
   };
   let activeSlot: ModelCacheSlot;
   if (opts.sanitize || maxTex > 0) {
-    const procKey = `${url}\0${canonicalSanitizeKey(opts.sanitize)}\0${maxTex}`;
+    const procKey = `${key}\0${canonicalSanitizeKey(opts.sanitize)}\0${maxTex}`;
     let procSlot = processedModels.get(procKey);
     if (!procSlot) {
       const targetBaseSlot = baseSlot;

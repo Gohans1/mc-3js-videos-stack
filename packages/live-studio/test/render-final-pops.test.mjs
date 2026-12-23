@@ -3,6 +3,7 @@ import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { NO_CHROME } from "./helpers/chrome.mjs";
 import { demoFilm } from "./helpers/demo-film.mjs";
 
 test(
@@ -10,7 +11,7 @@ test(
   { timeout: 340_000 },
   (t) => {
     const film = demoFilm(t, { chrome: true });
-    if (!film) return t.skip("no headless Chrome in the vault (bun run setup:vault)");
+    if (!film) return t.skip(NO_CHROME);
     writeFileSync(join(film.dir, "src/edit.json"), '{"end":1}');
     const sceneFile = join(film.dir, "src/scene.ts");
     const sceneSource = `import * as THREE from "three";
@@ -97,7 +98,7 @@ export function buildScene(canvas, width, height, draft) {
 
 test("render final skips a pop behind a solid wall, never one a cut or dithered wall shows", { timeout: 900_000 }, (t) => {
   const film = demoFilm(t, { chrome: true });
-  if (!film) return t.skip("no headless Chrome in the vault (bun run setup:vault)");
+  if (!film) return t.skip(NO_CHROME);
   writeFileSync(join(film.dir, "src/edit.json"), '{"end":1}');
   const sceneFile = join(film.dir, "src/scene.ts");
   const sceneSource = `import * as THREE from "three";

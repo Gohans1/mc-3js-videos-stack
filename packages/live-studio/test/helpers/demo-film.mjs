@@ -14,6 +14,7 @@ import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { STUDIO } from "../../src/film.mjs";
+import { CHROME } from "./chrome.mjs";
 
 export const RENDER = fileURLToPath(new URL("../../render.mjs", import.meta.url));
 
@@ -35,9 +36,6 @@ const cleanDir = (dir) => {
   }
 };
 
-const vaultChrome = () =>
-  resolve(STUDIO, "../../vault/tools/chrome-headless-shell/chrome-headless-shell.exe");
-
 export const demoFilm = (
   t,
   {
@@ -49,7 +47,7 @@ export const demoFilm = (
     prefix = "render-cli-",
   } = {},
 ) => {
-  const chromeBin = browser ?? (chrome ? vaultChrome() : null);
+  const chromeBin = browser ?? (chrome ? CHROME : null);
   if (chrome && (!chromeBin || !existsSync(chromeBin))) return null;
   const dir = mkdtempSync(join(tmpdir(), prefix));
   t.after(() => cleanDir(dir));

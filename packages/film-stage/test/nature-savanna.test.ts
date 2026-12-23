@@ -13,12 +13,12 @@ import {
   createFoliageMaterial,
   createGrassFieldLOD,
   createTroddenGrass,
-  fbm,
+  signedFbm,
   growAcaciaSpecies,
   growGardenTreeSpecies,
   growSpruceSpecies,
   jittered,
-  noise2,
+  signedNoise2,
   plantSpecies,
   SAVANNA_DAYLIGHT_MOODS,
   SAVANNA_SKY_FILES,
@@ -113,14 +113,14 @@ describe("savanna & lion-stare parity in film-stage/nature", () => {
   });
 
   test("noise2, fbm, smoothMin, axisSteps, and jittered helpers match ground truth", () => {
-    const n = noise2(1.7, -2.3);
+    const n = signedNoise2(1.7, -2.3);
     expect(n).toBeGreaterThanOrEqual(-1);
     expect(n).toBeLessThanOrEqual(1);
 
-    const f = fbm(3.1, -4.2, 3);
+    const f = signedFbm(3.1, -4.2, 3);
     expect(f).toBeGreaterThan(-1.1);
     expect(f).toBeLessThan(1.1);
-    expect(fbm(3.1, -4.2, 3)).toBe(f);
+    expect(signedFbm(3.1, -4.2, 3)).toBe(f);
 
     expect(smoothMin(2, 2.4, 1)).toBeLessThan(2);
     expect(smoothMin(2, 5, 1)).toBe(2);

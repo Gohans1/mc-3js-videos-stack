@@ -1,6 +1,7 @@
 // @ts-nocheck
 import { bounceBake } from "film-stage/bounce";
 import { shaderLinks } from "film-stage/programs";
+import "./lab";
 import { transitionLength } from "film-stage/transitions";
 import { buildScene, DURATION, SHOTS_OUT as SHOTS } from "film/scene";
 import { EDIT } from "live-studio/edit";
@@ -34,7 +35,6 @@ import {
   done,
   log,
   post,
-  setConsoleForwardMode,
   still,
 } from "./lab";
 import { findTarget, pairOf } from "./target";
@@ -54,7 +54,6 @@ const CONTEXT_LOST =
 const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
 
 (async () => {
-  setConsoleForwardMode({ log: false, warn: true, error: true });
   const linking = createProgressHeartbeat({ minIntervalMs: 10_000, send: (text) => log(text) });
   shaderLinks.onWait = (linked, total, seconds) => {
     if (seconds > 5) linking(`compiling shaders: ${linked}/${total}`);
@@ -215,28 +214,6 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
   await keepBakes();
   if (render.tools?.renderer?.debug) {
     render.tools.renderer.debug.checkShaderErrors = true;
-    const prevOnShaderError = render.tools.renderer.debug.onShaderError;
-    render.tools.renderer.debug.onShaderError = (
-      glCtx,
-      program,
-      glVertexShader,
-      glFragmentShader,
-    ) => {
-      prevOnShaderError?.(glCtx, program, glVertexShader, glFragmentShader);
-      const vLog = glVertexShader ? (glCtx.getShaderInfoLog(glVertexShader) ?? "").trim() : "";
-      const fLog = glFragmentShader ? (glCtx.getShaderInfoLog(glFragmentShader) ?? "").trim() : "";
-      const pLog = program ? (glCtx.getProgramInfoLog(program) ?? "").trim() : "";
-      const detail = [
-        vLog && `vertex: ${vLog}`,
-        fLog && `fragment: ${fLog}`,
-        pLog && `program: ${pLog}`,
-      ]
-        .filter(Boolean)
-        .join(" | ");
-      const msg = `ERROR SHADER: WebGL shader compile/link failed${detail ? `: ${detail}` : ""}`;
-      console.error(msg);
-      void post("/log", msg).catch(() => {});
-    };
   }
   const applyVisibilityFilters = () => {
     const hideNames = Array.isArray(cfg.hide) ? cfg.hide : [];

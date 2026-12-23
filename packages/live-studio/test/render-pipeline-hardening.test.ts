@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 
 import { createApi } from "../src/api.mjs";
 import { basisAssetFile, resolveBasisDir } from "../src/basis-assets.mjs";
@@ -22,6 +22,7 @@ import {
 import { DEFAULT_RETRY_DELAY_MS, isTransientGpuError } from "../src/render-retry.mjs";
 import { pushTopLightingCandidate } from "../render/lighting.ts";
 import { still } from "../render/lab.ts";
+import { CHROME, NO_CHROME } from "./helpers/chrome.mjs";
 
 describe("/__basis/ transcoder serving", () => {
   test("resolves Three.js basis transcoder files and rejects traversal", () => {
@@ -233,10 +234,6 @@ describe("GPU VRAM telemetry formatting & nvidia-smi process parsing", () => {
 
 describe("end-to-end render.mjs & live-studio API integration", () => {
   const RENDER_CLI = join(STUDIO, "render.mjs");
-  const VAULT_CHROME = resolve(
-    STUDIO,
-    "../../vault/tools/chrome-headless-shell/chrome-headless-shell.exe",
-  );
 
   test("live-studio API server serves /__basis/ transcoder files with proper MIME and blocks traversal", async () => {
     const dir = mkdtempSync(join(tmpdir(), "api-basis-"));
@@ -311,8 +308,7 @@ describe("end-to-end render.mjs & live-studio API integration", () => {
     }
   });
 
-  test("render.mjs aborts with non-zero exit and rejects /still and /done on Chrome stderr GPU crash", () => {
-    if (!existsSync(VAULT_CHROME)) return;
+  test.skipIf(!!NO_CHROME)("render.mjs aborts with non-zero exit and rejects /still and /done on Chrome stderr GPU crash", () => {
     const dir = mkdtempSync(join(tmpdir(), "render-stderr-crash-"));
     try {
       mkdirSync(join(dir, "src"), { recursive: true });
@@ -336,7 +332,7 @@ export async function buildScene(canvas, W, H) {
       );
       writeFileSync(
         join(dir, "package.json"),
-        JSON.stringify({ "live-studio": { chrome: VAULT_CHROME } }),
+        JSON.stringify({ "live-studio": { chrome: CHROME } }),
       );
 
       const res = spawnSync("bun", [RENDER_CLI, "stills", "--at", "1", "--retries", "0", "--fresh-cache"], {
@@ -353,8 +349,49 @@ export async function buildScene(canvas, W, H) {
     }
   }, 55_000);
 
-  test("render.mjs serves /__basis/ and streams valid MP4 chunks via StreamTarget on SwiftShader", () => {
-    if (!existsSync(VAULT_CHROME)) return;
+  test.skipIf(!!NO_CHROME)("a broken shader on a lab page is one ERROR SHADER, not a GPU crash to retry", () => {
+    const dir = mkdtempSync(join(tmpdir(), "render-lab-shader-"));
+    try {
+      mkdirSync(join(dir, "src"), { recursive: true });
+      mkdirSync(join(dir, "lab"), { recursive: true });
+      writeFileSync(join(dir, "src/edit.json"), JSON.stringify({ end: 1 }));
+      writeFileSync(join(dir, "src/edit.ts"), 'export { EDIT } from "live-studio/edit";\n');
+      writeFileSync(join(dir, "src/scene.ts"), "export const DURATION = 1;\n");
+      writeFileSync(
+        join(dir, "lab/shader.ts"),
+        `import { canvas, done, still } from "live-studio/lab";
+import * as THREE from "three";
+const renderer = new THREE.WebGLRenderer({ canvas: canvas() });
+const scene = new THREE.Scene();
+const broken = new THREE.ShaderMaterial({ fragmentShader: "void main() { gl_FragColor = vec4(uTime); }" });
+scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), broken));
+renderer.render(scene, new THREE.Camera());
+await still("lab.png", canvas());
+await done();
+`,
+      );
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({ "live-studio": { chrome: CHROME } }),
+      );
+
+      const res = spawnSync("bun", [RENDER_CLI, "stills", "--entry", "lab/shader.ts", "--fresh-cache"], {
+        cwd: dir,
+        encoding: "utf8",
+        timeout: 45_000,
+        env: { ...process.env, LIVE_PROJECT: dir, LIVE_CHROME_SWIFTSHADER: "1" },
+      });
+      expect(res.status, res.stdout + res.stderr).toBe(1);
+      expect(res.stderr).toContain("ERROR SHADER: ");
+      expect(res.stderr).toContain("'uTime' : undeclared identifier");
+      expect(res.stdout + res.stderr).not.toContain("Chrome GPU crash");
+      expect(existsSync(join(dir, "renders/lab.png"))).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    }
+  }, 55_000);
+
+  test.skipIf(!!NO_CHROME)("render.mjs serves /__basis/ and streams valid MP4 chunks via StreamTarget on SwiftShader", () => {
     const dir = mkdtempSync(join(tmpdir(), "render-stream-basis-"));
     try {
       mkdirSync(join(dir, "src"), { recursive: true });
@@ -381,7 +418,7 @@ export async function buildScene(canvas, W, H) {
       );
       writeFileSync(
         join(dir, "package.json"),
-        JSON.stringify({ "live-studio": { chrome: VAULT_CHROME } }),
+        JSON.stringify({ "live-studio": { chrome: CHROME } }),
       );
 
       const res = spawnSync(

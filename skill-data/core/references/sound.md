@@ -8,7 +8,7 @@ Choose steps for the current change; reuse available sounds instead of searching
 | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Pick from human-curated Core Sound Kit              | bun run sound:kit recommend --category <cat> --q "<words>" --top 5; bun run find --kit [cat] restricts search to approved Core Kit sounds                                                                                                                                                  |
 | Find sounds and inspect sources                     | bun run find (excludes banned kit items unless --include-banned); --kind sfx, bgm, mc or sound; --show <id> includes file, license and recipe                                                                                                                                              |
-| Find/download missing CC0 Freesound audio           | bun run sfx:get in a film; find searches online, then pin selected IDs in sound/sfx_list.json and download                                                                                                                                                                                 |
+| Find/download missing CC0 Freesound audio           | bun run sfx:get in a film; find searches online ("a, b" for several searches, -n 5 for the top few), saves each hit's preview in the temp folder and prints the earshot rank line over them; then pin selected IDs in sound/sfx_list.json and download                                                                                                                                                                                 |
 | Place, read, edit or remove cues                    | bun run asset (or bun run film audio.* for direct clip/track/mix/DSP edits); use find IDs to place, and the returned target to edit that cue                                                                                                                                               |
 | Programmatic audio, ducking & sync                  | bun run film audio inspect\|track._\|clip._\|gainKeys._\|peak\|gain\|mix.normalize\|essential._\|duck\|autoMatch\|beats.snap\|remix\|sync (plus bun run film voice inspect\|search\|removePauses\|removeFillers\|cut\|lift\|speaker.rename); edits audio/timing cleanly via TimelineClient |
 | Judge candidates, clean regions or differences      | earshot is a separate CLI; read earshot <command> -h (Windows cold Python import takes ~15s on first call; allow >= 30s timeout)                                                                                                                                                           |
@@ -119,6 +119,30 @@ When placing common beds or accents, query `sound:kit recommend` (or `sound:kit 
 | Edit target                       | Keep the returned target; older index-based rows require rereading timeline after reordering                                                                                                                                                                                                                                                          |
 | Duration defined in code          | Read asset --help about --duration when edit.end is absent and clock conversion is needed                                                                                                                                                                                                                                                             |
 | Film-local pinned sounds          | sound/sfx_list.json selects Freesound IDs; sound/sfx holds files/SOURCES.json. Run find inside the film to include them                                                                                                                                                                                                                               |
+
+One bed row and one sfx row (`sound/sfx` names or `find` ids; `bun run check` names a bad field). `from`/`to`/`at` are scene seconds, `gain` is dB, `pan` is -1 to 1.
+
+```json
+{
+  "beds": [
+    { "name": "wind-loop", "from": 0, "to": 12, "gain": -8, "fadeIn": 1, "fadeOut": 1.5, "duck": 4 }
+  ],
+  "sfx": [
+    {
+      "name": "door-slam",
+      "at": 3.2,
+      "gain": -3,
+      "start": 0.4,
+      "length": 1.2,
+      "rate": 0.95,
+      "pan": -0.3,
+      "fadeIn": 0.02,
+      "fadeOut": 0.2,
+      "reverb": { "space": "small-room", "wet": 0.25, "preDelayMs": 12 }
+    }
+  ]
+}
+```
 
 In Studio, Audio → Yours → Voiceover lists film takes, saved Playground recordings, and imported voice files. Drop files on the library to import only, or on the audio timeline to place them. To comp several readings, stack the takes on Voice lanes, solo each lane, then split, trim, and move the chosen phrases. Use the clip menu to close a gap or reveal the original recording in Voiceover.
 

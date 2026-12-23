@@ -3213,6 +3213,13 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     cwdModes: ["film"],
     flags: [
       {
+        key: "-n",
+        flag: "-n",
+        label: "Hits per search",
+        type: "number",
+        hint: 'With find: keep the top <count> of each search ("cat meow, door slam" runs two)',
+      },
+      {
         key: "--out",
         flag: "--out",
         label: "Output Folder",
@@ -6255,6 +6262,16 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         hint: "Paginate large image lists or default renders/still_*.jpg (1-36 per sheet) into <stem>_0.<ext>, <stem>_1.<ext>, ...",
       },
       {
+        key: "--width",
+        flag: "--width",
+        label: "Tile Width px (Image-list or default stills mode)",
+        type: "number",
+        tier: "advanced",
+        visibleWhen: { field: "video", nonEmpty: false },
+        placeholder: "640",
+        hint: "Width of each tile, 120-1920; the height follows the first picture's shape.",
+      },
+      {
         key: "--crop",
         flag: "--crop",
         label: "Crop Region (x0,y0,x1,y1 px)",
@@ -7895,13 +7912,13 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         id: "credits",
         label: "credits",
         summary:
-          "Attribution lines (title, author, source, license link, changes) from every SOURCES.json under assets/public and sound/; --used keeps what src/ names",
+          "Attribution lines (title, author, source, license link, changes) from every SOURCES.json under assets/public and sound/; --used keeps what the film's code names",
         inheritFlags: true,
         flags: [
           {
             key: "--used",
             flag: "--used",
-            label: "Only assets src/ names",
+            label: "Only assets the code names",
             type: "boolean",
           },
         ],
@@ -8126,7 +8143,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         id: "unused",
         label: "unused",
         summary:
-          "List files and folders in assets/public not referenced by src/ or lab/.",
+          "List assets/public entries no string in the film (src/, lab/, tools/ and their imported packages) names.",
         inheritFlags: true,
         meta: { effect: "read", speed: "instant" },
       },
@@ -8134,7 +8151,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         id: "prune",
         label: "prune",
         summary:
-          "Remove unreferenced assets/public entries and prune SOURCES.json (--dry-run previews only).",
+          "Delete what unused lists and its SOURCES.json rows; while the code builds asset paths at run time or has an import that does not resolve it deletes nothing without --force.",
         inheritFlags: true,
         flags: [
           {
@@ -8143,6 +8160,12 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
             label: "Preview without deleting",
             type: "boolean",
             tier: "common",
+          },
+          {
+            key: "--force",
+            flag: "--force",
+            label: "Delete although the list may be incomplete (run-time paths, unresolved imports)",
+            type: "boolean",
           },
         ],
         meta: { effect: "destructive", speed: "instant" },

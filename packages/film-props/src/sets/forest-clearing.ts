@@ -3,7 +3,7 @@ import {
   axisSteps,
   createBiasedGround,
   createGrassFieldLOD,
-  fbm,
+  signedFbm,
   growSpruceSpecies,
   jittered,
   plantSpecies,
@@ -147,14 +147,14 @@ function cloneNativeModel(
 export function clearingGroundHeight(x: number, z: number): number {
   const d = Math.hypot(x, z * 0.9);
   return (
-    fbm(x * 0.5 + 2, z * 0.5, 3) * 0.05 * smooth(d, 0.8, 2.4) +
-    fbm(x * 0.09, z * 0.09 + 5, 3) * 1.2 * smooth(d, 8, 22) +
+    signedFbm(x * 0.5 + 2, z * 0.5, 3) * 0.05 * smooth(d, 0.8, 2.4) +
+    signedFbm(x * 0.09, z * 0.09 + 5, 3) * 1.2 * smooth(d, 8, 22) +
     smooth(d, 11, 60) * 2.5
   );
 }
 
 function clearingEdge(x: number, z: number): number {
-  return Math.hypot(x * 0.92, z * (z > 0 ? 0.72 : 1)) + fbm(x * 0.3 + 6, z * 0.3, 2) * 2.2;
+  return Math.hypot(x * 0.92, z * (z > 0 ? 0.72 : 1)) + signedFbm(x * 0.3 + 6, z * 0.3, 2) * 2.2;
 }
 
 function joinAssetUrl(base: string, rel: string): string {
@@ -209,7 +209,7 @@ function makeProceduralBoulder(radius: number, flatY: number, seed: number, colo
     const vx = pos.getX(i);
     const vy = pos.getY(i);
     const vz = pos.getZ(i);
-    const n = 0.8 + 0.36 * (0.5 + 0.5 * fbm(vx * 2.1 + seed, vz * 2.1 - seed, 2));
+    const n = 0.8 + 0.36 * (0.5 + 0.5 * signedFbm(vx * 2.1 + seed, vz * 2.1 - seed, 2));
     pos.setXYZ(i, vx * n, vy * flatY * (0.85 + 0.25 * rng()), vz * n);
   }
   geo.computeVertexNormals();

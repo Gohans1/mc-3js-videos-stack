@@ -3,6 +3,8 @@ import * as THREE from "three";
 import { addMaterialHook, shadowLike } from "./material-hooks";
 import { mulberry32 } from "./random";
 
+export * from "./gunfire";
+
 export type ParticlePresetName =
   | "rain"
   | "snow"
@@ -1714,6 +1716,8 @@ export interface PuffCloudOptions {
   readonly thick?: number;
   readonly renderOrder?: number;
   readonly name?: string;
+  readonly litColor?: THREE.ColorRepresentation;
+  readonly shadeColor?: THREE.ColorRepresentation;
 }
 
 export interface PuffCloudHandle {
@@ -1760,6 +1764,8 @@ void main() {
     fragmentShader: `
 uniform vec3 uSunView;
 uniform vec3 uHaze;
+uniform vec3 uLit;
+uniform vec3 uShade;
 uniform float uThick;
 varying vec2 vDisc;
 varying vec4 vPuff;
@@ -1778,7 +1784,7 @@ void main() {
   if (a < 0.004) discard;
   vec3 N = normalize(vec3(vDisc * 1.05 + warp * 1.5, 0.55 + 0.5 * n));
   float sun = smoothstep(0.1, 0.95, 0.5 + 0.5 * dot(N, uSunView)) * (0.62 + 0.55 * n);
-  vec3 dust = mix(vec3(0.34, 0.32, 0.31), vec3(1.12, 0.95, 0.74), sun);
+  vec3 dust = mix(uShade, uLit, sun);
   vec3 sootCol = mix(vec3(0.075, 0.078, 0.085), vec3(0.42, 0.38, 0.34), sun);
   vec3 c = mix(dust, sootCol, vSoot);
   float fog = 1.0 - exp(-uThick * uThick * vFar * vFar);
@@ -1788,6 +1794,8 @@ void main() {
     uniforms: {
       uSunView: sunUniform,
       uHaze: { value: hazeColor },
+      uLit: { value: new THREE.Color(options.litColor ?? new THREE.Color(1.12, 0.95, 0.74)) },
+      uShade: { value: new THREE.Color(options.shadeColor ?? new THREE.Color(0.34, 0.32, 0.31)) },
       uThick: { value: thick },
     },
     transparent: true,

@@ -301,7 +301,7 @@ describe("cli-catalog structure & bidirectional repo drift", () => {
         "ocr qc native install sdk audio_sdk timeline tracking camera camera_solve shot_look library llama fs_utils",
       ),
       ...pList("scripts/sound/", "beats match_ref ir process spatial"),
-      ...pList("scripts/real-cast/", "build rocketbox"),
+      ...pList("scripts/real-cast/", "build rocketbox tailor"),
       ...pList(
         "packages/real-actor/scripts/",
         "pack-fortnite-dance render-preview-dance save-preview-catalog use-preview-dance",

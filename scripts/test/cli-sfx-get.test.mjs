@@ -191,3 +191,93 @@ test("sfx:get caches raw mp3 across re-trims, enforces CC0, handles quiet fallba
   assert.equal((await runCliAsync([], { cwd: healDir, env: { FREESOUND_BASE: baseUrl } })).status, 0);
   assert.strictEqual(JSON.parse(fs.readFileSync(path.join(healDir, "sound/sfx/SOURCES.json"), "utf8")).tap.id, 505);
 });
+
+test("sfx:get find takes several comma-separated searches and -n caps each one's hits", async (t) => {
+  const base = await startMockFreesound(t, (req, res) => {
+    const q = new URL(req.url, "http://x").searchParams.get("q");
+    const hits = [1, 2, 3].map((i) => `<div class="bw-player" data-sound-id="${i}" data-title="${q} ${i}" data-duration="1" data-num-downloads="9"></div>`);
+    res.writeHead(200, { "Content-Type": "text/html" }).end(hits.join(""));
+  });
+  const run = (args) => runCliAsync(["find", ...args], { env: { FREESOUND_BASE: base } });
+
+  const res = await run(["cat meow,", "door slam", "-n", "2"]);
+  assert.equal(res.status, 0, res.stderr);
+  assert.deepEqual(res.stdout.match(/^\d \| [a-z ]+ \d/gm), [
+    "1 | cat meow 1",
+    "2 | cat meow 2",
+    "1 | door slam 1",
+    "2 | door slam 2",
+  ]);
+  assert.equal((await run(["cat", "-n", "0"])).status, 2);
+});
+
+test("sfx:get find saves each hit's preview, ranks them in next:, and pinning reuses the saved file", async (t) => {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), "cli-sfx-pre-"));
+  t.after(() => fs.rmSync(work, { recursive: true, force: true }));
+  const tone = makeMp3Buffer(work, "tone.mp3", ["-f", "lavfi", "-i", "sine=frequency=440:duration=1"]);
+  const python = spawnSync("python", ["-c", "import sys;print(sys.executable)"], { encoding: "utf8" }).stdout.trim();
+  const tools = path.dirname(spawnSync(process.platform === "win32" ? "where" : "which", ["ffmpeg"], { encoding: "utf8" }).stdout.split(/\r?\n/)[0]);
+  const ears = path.join(work, "ears");
+  fs.mkdirSync(ears);
+  fs.writeFileSync(path.join(ears, process.platform === "win32" ? "earshot.cmd" : "earshot"), "", { mode: 0o755 });
+
+  const served = {};
+  let base = "";
+  base = await startMockFreesound(t, (req, res) => {
+    if (req.url.startsWith("/search/")) {
+      const hits = [1, 2, 3].map((i) => `<div class="bw-player" data-sound-id="${i}" data-title="Hit ${i}" data-duration="1" data-num-downloads="9" data-mp3="${base}/previews/${i}_7-lq.mp3"></div>`);
+      return void res.writeHead(200, { "Content-Type": "text/html" }).end(hits.join(""));
+    }
+    if (req.url === "/s/1/") {
+      return void res.writeHead(200, { "Content-Type": "text/html" }).end(`<meta property="og:audio:artist" content="Tester"><div class="bw-player" data-title="Hit 1" data-mp3="${base}/previews/1_7-lq.mp3"></div><a href="http://creativecommons.org/publicdomain/zero/1.0/">License</a>`);
+    }
+    served[req.url] = (served[req.url] ?? 0) + 1;
+    if (req.url === "/previews/2_7-hq.mp3") return void res.writeHead(500).end();
+    res.writeHead(200, { "Content-Type": "audio/mpeg" }).end(tone);
+  });
+  const cache = path.join(work, "tmp");
+  fs.mkdirSync(cache);
+  const dir = makeTempFilm(t);
+  const sfx = (args, pathDirs) =>
+    new Promise((resolve) => {
+      const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => k.toUpperCase() !== "PATH"));
+      const child = spawn(python, [SCRIPT, ...args], { cwd: dir, env: { ...env, PATH: pathDirs.join(path.delimiter), TMPDIR: cache, TEMP: cache, TMP: cache, FREESOUND_BASE: base } });
+      let stdout = "", stderr = "";
+      child.stdout.setEncoding("utf8").on("data", (c) => (stdout += c));
+      child.stderr.setEncoding("utf8").on("data", (c) => (stderr += c));
+      child.on("close", (status) => resolve({ status, stdout, stderr }));
+    });
+
+  const found = await sfx(["find", "cat meow"], [ears, tools]);
+  assert.equal(found.status, 0, found.stderr);
+  const last = found.stdout.split(/\r?\n/).filter((l) => /^\d \| /.test(l)).map((l) => l.split(" | ").at(-1));
+  assert.equal(last[1], "no preview");
+  assert.deepEqual(fs.readFileSync(last[0]), tone);
+  assert.deepEqual(fs.readFileSync(last[2]), tone);
+  assert.ok(found.stdout.includes(`earshot rank "cat meow" ${last[0]} ${last[2]} --top 3`), found.stdout);
+
+  const deaf = await sfx(["find", "cat meow"], [tools]);
+  assert.equal(deaf.status, 0, deaf.stderr);
+  assert.doesNotMatch(deaf.stdout, /earshot rank/);
+  assert.ok(deaf.stdout.includes(`ffplay -autoexit -nodisp ${last[0]}`), deaf.stdout);
+  assert.equal(served["/previews/1_7-hq.mp3"], 1);
+
+  fs.mkdirSync(path.join(dir, "sound"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "sound/sfx_list.json"), JSON.stringify({ meow: { id: 1, for: "cat" } }));
+  fs.writeFileSync(last[0], "not an mp3");
+  const broken = await sfx([], [tools]);
+  assert.equal(broken.status, 1, broken.stdout);
+  assert.equal(fs.existsSync(last[0]), false);
+  assert.equal(fs.existsSync(path.join(dir, "sound/sfx/raw/1.mp3")), false);
+  const noSamples = Buffer.from("RIFF$\0\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0D\xac\0\0\x88X\x01\0\x02\0\x10\0data\0\0\0\0", "latin1");
+  fs.writeFileSync(last[0], noSamples);
+  const empty = await sfx([], [tools]);
+  assert.equal(empty.status, 1, empty.stdout);
+  assert.match(empty.stderr, /decoded 0 audio frames/);
+  assert.equal(fs.existsSync(last[0]), false);
+  assert.equal(fs.existsSync(path.join(dir, "sound/sfx/raw/1.mp3")), false);
+  const pinned = await sfx([], [tools]);
+  assert.equal(pinned.status, 0, pinned.stderr);
+  assert.ok(readWavInfo(path.join(dir, "sound/sfx/meow.wav")).frames > 1000);
+  assert.equal(served["/previews/1_7-hq.mp3"], 2);
+});

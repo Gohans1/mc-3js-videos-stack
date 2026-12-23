@@ -1,0 +1,26 @@
+{
+  "Female_Adult_08.glb": {
+    "title": "Female_Adult_08: woman, about 30, white, long brown hair, grey T-shirt",
+    "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+    "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Female_Adult_08",
+    "license": "MIT",
+    "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+    "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+  },
+  "man_young.glb": {
+    "title": "man_young: man, about 25, white, average build, blue shirt and jeans",
+    "author": "MakeHuman community (built with MPFB 2)",
+    "url": "https://static.makehumancommunity.org/assets/assetpacks.html",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "changes": "skin young_caucasian_male; eyes/high-poly, eyebrows/eyebrow001, eyelashes/eyelashes01, teeth/teeth_base, tongue/tongue01, hair/short02, clothes/shoes02, clothes/male_casualsuit01"
+  },
+  "woman_asian.glb": {
+    "title": "woman_asian: woman, about 25, East Asian, slim, t-shirt and cargo trousers, long hair",
+    "author": "MakeHuman community; clothes and hair by MRT, Joel Palmius (built with MPFB 2)",
+    "url": "https://static.makehumancommunity.org/assets/assetpacks.html",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "changes": "skin young_asian_female; eyes/high-poly, eyebrows/eyebrow004, eyelashes/eyelashes02, teeth/teeth_base, tongue/tongue01, hair/long01, clothes/toigo_ballet_flats, clothes/cortu_cargo_pants, clothes/joepal_crude_t-shirt_female"
+  }
+}

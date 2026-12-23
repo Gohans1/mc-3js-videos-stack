@@ -25,6 +25,63 @@ export interface RenderResult {
   runtimeMin: [number, number, number] | null;
   runtimeMax: [number, number, number] | null;
   runtimeErrors: string[];
+  maps?: DrawnMap[];
+}
+
+export interface DrawnMap {
+  source: string;
+  materials: string[];
+  width: number;
+  height: number;
+  pngBase64: string | null;
+}
+
+function drawMap(renderer: THREE.WebGLRenderer, texture: THREE.Texture, edge: number) {
+  const image = texture.image as { width?: number; height?: number } | null | undefined;
+  const width = image?.width ?? 0;
+  const height = image?.height ?? 0;
+  if (!width || !height) return { width, height, pngBase64: null };
+  const flat = texture.clone();
+  flat.offset.set(0, 0);
+  flat.repeat.set(1, 1);
+  flat.rotation = 0;
+  flat.channel = 0;
+  flat.colorSpace = THREE.SRGBColorSpace;
+  const geometry = new THREE.PlaneGeometry(2, 2);
+  const uv = geometry.getAttribute("uv");
+  if (!texture.flipY) for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i));
+  const material = new THREE.MeshBasicMaterial({ map: flat, transparent: true, toneMapped: false });
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x808080);
+  scene.add(new THREE.Mesh(geometry, material));
+  const scale = Math.min(1, edge / Math.max(width, height));
+  renderer.setSize(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)), false);
+  renderer.render(scene, new THREE.OrthographicCamera(-1, 1, 1, -1, -1, 1));
+  const dataUrl = renderer.domElement.toDataURL("image/png");
+  geometry.dispose();
+  material.dispose();
+  flat.dispose();
+  return { width, height, pngBase64: dataUrl.slice(dataUrl.indexOf(",") + 1) };
+}
+
+function modelColourMaps(renderer: THREE.WebGLRenderer, model: THREE.Object3D, edge: number): DrawnMap[] {
+  const found = new Map<THREE.Texture["source"], { texture: THREE.Texture; names: Set<string> }>();
+  model.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    for (const material of [o.material].flat() as THREE.MeshPhongMaterial[]) {
+      for (const texture of [material.map, material.emissiveMap]) {
+        if (!texture) continue;
+        const map = found.get(texture.source) ?? { texture, names: new Set<string>() };
+        map.names.add(material.name || "(unnamed)");
+        found.set(texture.source, map);
+      }
+    }
+  });
+  return [...found.values()].map(({ texture, names }) => ({
+    source: texture.name,
+    materials: [...names],
+    ...drawMap(renderer, texture, edge),
+  }));
 }
 
 const r3 = (x: number) => Math.round(x * 1000) / 1000;
@@ -124,6 +181,8 @@ function disposeObjectTree(roots: readonly THREE.Object3D[]): void {
 export interface CheckViewsOptions {
   createRenderer?: () => THREE.WebGLRenderer;
   createPmrem?: (renderer: THREE.WebGLRenderer) => THREE.PMREMGenerator;
+  ktx2Urls?: string[];
+  mapEdge?: number;
 }
 
 export async function renderCheckViews(
@@ -195,7 +254,14 @@ export async function renderCheckViews(
         const buf = await res.arrayBuffer();
         const slash = url.lastIndexOf("/");
         const basePath = slash >= 0 ? url.slice(0, slash + 1) : "";
-        model = new FBXLoader().parse(buf, basePath);
+        const manager = new THREE.LoadingManager();
+        const texturesLoaded = new Promise<void>((done) => {
+          manager.onLoad = done;
+        });
+        manager.itemStart(url);
+        model = new FBXLoader(manager).parse(buf, basePath);
+        manager.itemEnd(url);
+        await texturesLoaded;
         model.traverse((o: THREE.Object3D) => {
           if (o instanceof THREE.Mesh) {
             if (o instanceof THREE.SkinnedMesh) o.frustumCulled = false;
@@ -308,7 +374,23 @@ export async function renderCheckViews(
     frameBox(camera, scaleBox, 18, 12, 1.2);
     views.push(capture("SCALE vs 1.8m"));
 
+    const mapEdge = options.mapEdge ?? 1024;
+    const maps = /\.fbx(?:$|\?)/i.test(url) ? modelColourMaps(renderer, model, mapEdge) : [];
+    if (options.ktx2Urls?.length) {
+      const loader = new KTX2Loader().setTranscoderPath("/__basis/").detectSupport(renderer);
+      for (const source of options.ktx2Urls) {
+        const texture = await loader.loadAsync(source).catch(() => null);
+        const drawn = texture
+          ? drawMap(renderer, texture, mapEdge)
+          : { width: 0, height: 0, pngBase64: null };
+        maps.push({ source, materials: [], ...drawn });
+        texture?.dispose();
+      }
+      loader.dispose();
+    }
+
     return {
+      maps,
       views,
       runtimeSize: hasGeo ? [r3(size.x), r3(size.y), r3(size.z)] : null,
       runtimeMin: hasGeo ? [r3(box.min.x), r3(box.min.y), r3(box.min.z)] : null,
