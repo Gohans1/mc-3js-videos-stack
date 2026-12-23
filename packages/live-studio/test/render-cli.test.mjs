@@ -525,18 +525,21 @@ export const buildScene = (canvas: HTMLCanvasElement, W: number, H: number) => {
         JSON.stringify({ narration: "voice", sfx: [{ name: "voice", at, start: 0, length: 2 }] }),
       );
     const { staleVideo } = await import("../src/stale.mjs");
+    const { readRenderEvidence, renderCuts } = await import("../src/video.mjs");
     audio(1);
+    const asked = Date.now();
     const span = film.render("clip", ["--span", "0.12,0.8", "--json"]);
     assert.equal(span.status, 0, span.stdout + span.stderr);
     const file = "renders/span_0.13-0.8.mp4";
     assert.deepEqual(JSON.parse(span.stdout), { path: file, span: [4 / 30, 0.8] });
     assert.ok(span.stderr.includes(`bun run sheet ${file} overview`));
     assert.equal(staleVideo(film.dir, file), null);
+    const { codeReadAt, otherPicture } = readRenderEvidence(join(film.dir, file));
+    assert.ok(codeReadAt >= asked && !otherPicture, `${codeReadAt} ${asked}`);
     audio(1.4);
     assert.match(staleVideo(film.dir, file)?.message, /narration clips moved/);
     audio(1);
     assert.equal(film.render("clip").status, 0);
-    const { renderCuts } = await import("../src/video.mjs");
     assert.equal(renderCuts(film.dir, "renders/draft_video.mp4").status, "bound");
     audio(30.2);
     const part = film.render("clip", ["--chunks", "0"]);
