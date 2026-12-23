@@ -1323,6 +1323,7 @@ interface BodyTriangle {
   finger: boolean;
   foot: boolean;
   legCorners: number;
+  torsoCorners: number;
 }
 
 function bodyUvs(person: THREE.Object3D, materialMatch: RegExp) {
@@ -1351,6 +1352,7 @@ function bodyUvs(person: THREE.Object3D, materialMatch: RegExp) {
     const fingered = leads.map((bone) => /Finger(?!0$)|Hand(Thumb(?!1$)|Index|Middle|Ring|Pinky)/i.test(bone));
     const footed = leads.map((bone) => /Foot|Toe/i.test(bone));
     const legged = leads.map((bone) => !/Arm/i.test(bone) && /Leg|Thigh|Calf|Foot|Toe/i.test(bone));
+    const chested = leads.map((bone) => /Spine|Neck|Clavicle|Shoulder/i.test(bone));
     const index = mesh.geometry.index;
     for (let i = 0, n = index?.count ?? uv.count; i + 2 < n; i += 3) {
       const own = [0, 1, 2].map((k) => (index ? index.getX(i + k) : i + k));
@@ -1361,6 +1363,7 @@ function bodyUvs(person: THREE.Object3D, materialMatch: RegExp) {
         finger: own.filter((v) => fingered[v]).length > 1,
         foot: own.filter((v) => footed[v]).length > 1,
         legCorners: own.filter((v) => legged[v]).length,
+        torsoCorners: own.filter((v) => chested[v]).length,
       });
     }
   }
@@ -1389,26 +1392,28 @@ function islandParts(triangles: BodyTriangle[]): number[] {
   }
   const islands = new Map<
     string,
-    { size: number; arm: number; hand: number; fingers: boolean; leg: number; foot: number; inner: boolean }
+    { size: number; arm: number; hand: number; fingers: boolean; leg: number; torso: number; foot: number; inner: boolean }
   >();
-  triangles.forEach(({ corners, arm, handCorners, finger, foot, legCorners }, i) => {
+  triangles.forEach(({ corners, arm, handCorners, finger, foot, legCorners, torsoCorners }, i) => {
     const root = rootOf(keys[i]![0]!);
     const island = islands.get(root) ??
-      { size: 0, arm: 0, hand: 0, fingers: false, leg: 0, foot: 0, inner: false };
+      { size: 0, arm: 0, hand: 0, fingers: false, leg: 0, torso: 0, foot: 0, inner: false };
     islands.set(root, island);
     island.size++;
     island.arm += arm ? 1 : 0;
     island.hand += handCorners > 1 ? 1 : 0;
     island.fingers ||= finger;
     island.leg += legCorners / 3;
+    island.torso += torsoCorners / 3;
     island.foot += foot ? 1 : 0;
     island.inner ||= corners.some((uv) => Math.abs((((uv.x % 1) + 1) % 1) - 0.5) < 0.2);
   });
   return keys.map(([key]) => {
-    const { size, arm, hand, fingers, leg, foot, inner } = islands.get(rootOf(key!))!;
+    const { size, arm, hand, fingers, leg, torso, foot, inner } = islands.get(rootOf(key!))!;
     if (foot > size / 2) return FOOT;
     if (fingers && hand > size / 2) return hand > size * 0.85 ? HAND : ARM_WITH_HAND;
     if (arm > size / 2) return ARM;
+    if (torso > size / 4) return UPPER;
     return inner && leg <= size / 2 ? UPPER : LEG;
   });
 }
@@ -1551,13 +1556,13 @@ const handsBelowZone: DyeTopAtlas = (u, v, r, g, b, shortSleeves, skin, part) =>
   const edge = u < 0.3 || u > 0.7;
   if ((part === LEG || part === 0) && v < 0.44 && edge) return "bottom";
   const bareArm = shortSleeves && edge && v > 0.555 && isAtlasSkinTexel(r, g, b);
-  return part === HAND || skin || bareArm ? "skip" : "top";
+  return (part === UPPER || part === ARM) && !skin && !bareArm ? "top" : "skip";
 };
 
 const handsOnTopZone: DyeTopAtlas = (u, v, _r, _g, _b, _shortSleeves, skin, part) => {
   if (part === FOOT) return skin ? "skip" : "shoes";
   if ((part === LEG || part === 0) && v >= 0.53 && (u < 0.32 || u > 0.68)) return skin ? "skip" : "bottom";
-  return part === HAND || skin ? "skip" : "top";
+  return (part === UPPER || part === ARM) && !skin ? "top" : "skip";
 };
 
 function warnNothingToDye(person: THREE.Object3D, materialMatch: RegExp): void {

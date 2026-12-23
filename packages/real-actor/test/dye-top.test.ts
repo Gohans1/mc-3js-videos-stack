@@ -6,11 +6,12 @@ const SIZE = 100;
 type Rgb = [number, number, number];
 type At = [number, number];
 type Box = [number, number, number, number];
-type Bone = "LeftHand" | "LeftForeArm" | "Spine" | "LeftUpLeg" | "LeftFoot" | "LeftHandIndex1";
+type Bone = "LeftHand" | "LeftForeArm" | "Spine" | "Hips" | "LeftUpLeg" | "LeftFoot" | "LeftHandIndex1";
 type Patch = [Box, Bone, Bone?];
-const BONES: Bone[] = ["LeftHand", "LeftForeArm", "Spine", "LeftUpLeg", "LeftFoot", "LeftHandIndex1"];
+const BONES: Bone[] = ["LeftHand", "LeftForeArm", "Spine", "Hips", "LeftUpLeg", "LeftFoot", "LeftHandIndex1"];
 const SLEEVE: Patch = [[0, 0.34, 0.36, 0.66], "LeftForeArm"];
 const FOREARM: Patch = [[0, 0.55, 0.3, 0.85], "LeftForeArm"];
+const TORSO: Patch = [[0.34, 0.1, 0.66, 0.7], "Spine"];
 const LEG: At = [0.1, 0.8];
 const HIP_CORNER: At = [0.1, 0.2];
 const SHIRT: At = [0.5, 0.4];
@@ -43,7 +44,7 @@ function dress(
   const [hu, hv] = handAt;
   const handBox: Box = [hu - 0.02, hv - 0.02, hu + 0.02, hv + 0.02];
   const uv: number[] = [];
-  const weighted: Patch[] = [[handBox, "LeftHandIndex1"], ...parts];
+  const weighted: Patch[] = [[handBox, "LeftHandIndex1"], TORSO, ...parts];
   const joints = new Uint16Array(weighted.length * 24);
   for (const [n, [[u0, v0, u1, v1], bone, far = bone]] of weighted.entries()) {
     uv.push(u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1);
@@ -109,7 +110,7 @@ describe("dyeTop", () => {
     const at = dress("f008_body", [0.05, 0.1], [
       [ARM, SKIN],
       [NECK, SKIN],
-    ]);
+    ], {}, HAND, [SLEEVE]);
     expect(at(ARM)).toBe("as photographed");
     expect(at(NECK)).toBe("as photographed");
     expect(at(SHIRT)).toBe("top colour");
@@ -118,7 +119,7 @@ describe("dyeTop", () => {
   test("a tan or pink sleeve is cloth, with shortSleeves or without", () => {
     for (const shortSleeves of [false, true])
       for (const cloth of [TAN, PINK]) {
-        const at = dress("f016_body", [0.05, 0.1], [[ARM, cloth]], { shortSleeves });
+        const at = dress("f016_body", [0.05, 0.1], [[ARM, cloth]], { shortSleeves }, HAND, [SLEEVE]);
         expect(at(ARM)).toBe("top colour");
       }
   });
@@ -151,10 +152,12 @@ describe("dyeTop", () => {
     const painted: [At, Rgb][] = [[[0.1, 0.6], GREY], [[0.1, 0.72], GREY], [[0.8, 0.6], GREY]];
     const at = dress("f010_body", [0.05, 0.1], painted, {}, HAND, [
       [[0, 0.55, 0.5, 0.64], "Spine"],
-      [[0.75, 0.55, 0.95, 0.66], "Spine"],
+      [[0.75, 0.55, 0.95, 0.66], "Hips"],
       [[0, 0.7, 0.3, 0.74], "Spine"],
-      [[0, 0.74, 0.3, 0.86], "LeftUpLeg"],
-      [[0, 0.86, 0.3, 0.95], "LeftUpLeg"],
+      [[0, 0.74, 0.3, 0.8], "LeftUpLeg"],
+      [[0, 0.8, 0.3, 0.85], "LeftUpLeg"],
+      [[0, 0.85, 0.3, 0.9], "LeftUpLeg"],
+      [[0, 0.9, 0.3, 0.95], "LeftUpLeg"],
     ]);
     expect(at([0.1, 0.6])).toBe("top colour");
     expect(at([0.1, 0.72])).toBe("bottom colour");
@@ -268,6 +271,31 @@ describe("dyeTop", () => {
       [[0.02, 0.5, 0.3, 0.62], "Spine"],
     ]);
     expect(at([0.1, 0.57])).toBe("top colour");
+  });
+
+  test("a leg-weighted piece outside the trouser rectangle stays as photographed", () => {
+    const boot: Box = [0.36, 0.75, 0.44, 0.85];
+    for (const [body, hand] of [
+      ["f012_body", [0.05, 0.1]],
+      ["m012_body", [0.05, 0.9]],
+    ] as [string, At][]) {
+      const at = dress(body, hand, block(boot, GREY), {}, HAND, [[boot, "LeftUpLeg"]]);
+      expect(at([0.4, 0.8])).toBe("as photographed");
+    }
+  });
+
+  test("a texel no skin weight speaks for stays as photographed", () => {
+    const at = dress("f012_body", [0.05, 0.1], [[[0.9, 0.45], GREY]]);
+    expect(at([0.9, 0.45])).toBe("as photographed");
+  });
+
+  test("a dress that hangs from the chest is dyed to its hem, though the legs weigh most of it", () => {
+    const at = dress("f006_body", [0.05, 0.1], block([0.36, 0.72, 0.64, 0.9], GREY), {}, HAND, [
+      [[0.36, 0.3, 0.64, 0.5], "Spine"],
+      [[0.36, 0.5, 0.64, 0.7], "LeftUpLeg"],
+      [[0.36, 0.7, 0.64, 0.9], "LeftUpLeg"],
+    ]);
+    expect(at([0.5, 0.8])).toBe("top colour");
   });
 
   test("a bare-chested man keeps his skin, and that is said", () => {
