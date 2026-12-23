@@ -108,7 +108,8 @@ const HELP = `Renders of the film, run inside it: draft stills, the film as vide
                               8 sub-frames a frame (180-degree shutter motion blur averaged as light), YouTube's H.264
                               (GOP half a second; 16/32/60 Mbps at 30 fps, 24/48/90 Mbps at 60 fps for 1080/1440/2160),
                               chunks in renders/final_chunks/ joined into renders/final_video.mp4.
-  bun run render clean        remove generated stills/reviews/spans inside renders/ (--stills, --reviews, --spans, --all)
+  bun run render clean        remove generated stills/reviews/spans inside renders/ (--stills, --reviews, --spans, --all;
+                              --all also drops chunks, videos and renders/mix_cache, the sounds mix reuses)
   bun run render status       show GPU render lock state, active queue, and rendered chunk/video progress (--json)
   --check-pops              with final, check for pops and foot slides before encoding. Scans the full film at 30 fps
                             (up to 10 min, even with --chunks). See renders/pops.json. Any POP or SLIDE stops final.
@@ -714,7 +715,7 @@ if (what === "clean") {
         }
       }
       if (wantAll) {
-        if (e.isDirectory() && (name === "chunks" || name === "final_chunks")) {
+        if (e.isDirectory() && ["chunks", "final_chunks", "mix_cache"].includes(name)) {
           removeInsideRenders(p);
           continue;
         }

@@ -13,7 +13,7 @@ from pathlib import Path
 
 import spawn
 
-KEEP_BYTES = 512 * 1024**2
+KEEP_BYTES = 256 * 1024**2
 STALE_TMP_S = 3600
 DIGEST_BYTES = hashlib.sha256().digest_size
 

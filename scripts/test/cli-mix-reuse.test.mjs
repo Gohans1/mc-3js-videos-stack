@@ -177,6 +177,31 @@ print(len(made))`,
   assert.equal(processed(), 1);
 });
 
+test("another rubberband processes the stretched clips again, and no others", (t) => {
+  const got = python(
+    film(t).dir,
+    `import mix, process, shutil
+from pathlib import Path
+made = []
+def stand_in(source, path, settings):
+    made.append(settings.get("rate"))
+    shutil.copyfile(source, path)
+mix.process_audio = stand_in
+def stretched(tool):
+    Path(tool).write_bytes(tool.encode())
+    process.rubberband = lambda: tool
+    made.clear()
+    mix.build(mix.ROOT / "out.wav", mix.A["beds"], mix.A["sfx"])
+    return sorted(made, key=str)
+mix.prepare_timing()
+print(json.dumps([stretched("rubberband-3"), stretched("rubberband-4")]))`,
+  );
+  assert.deepEqual(got, [
+    [0.8, 1.5, null],
+    [0.8, 1.5],
+  ]);
+});
+
 test("new mixing code, ffmpeg, reverb file or sampled scene positions rebuild", (t) => {
   const f = film(t);
   makeWav(join(f.dir, "sound/room.wav"), { dur: 0.2, freq: 500 });

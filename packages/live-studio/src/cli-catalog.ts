@@ -5992,6 +5992,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         flag: "--all",
         label: "Clean All Render Artifacts",
         type: "boolean",
+        hint: "Also drops renders/mix_cache, the processed clips and built sounds mix reuses; the next mix builds them again.",
         visibleWhen: { field: "target", in: ["clean"] },
         tier: "common",
       },
