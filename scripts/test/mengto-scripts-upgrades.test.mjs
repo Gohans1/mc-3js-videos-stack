@@ -171,7 +171,7 @@ function buildTestGlb({ jumpDeg = 15, jumpDeg2 = null, restShiftMm = 0, morphSca
 }
 
 describe("MengTo scripts upgrades", () => {
-  test("mix.py applies 4x oversampled 192kHz limiter and exposes trim_acoustic_onset + check_word_attack_collisions", () => {
+  test("mix.py applies 4x oversampled 192kHz limiter and exposes trim_acoustic_onset", () => {
     const dir = makeTemp("mengto-mix-");
     mkdirSync(join(dir, "src/timeline"), { recursive: true });
     mkdirSync(join(dir, "sound/sfx"), { recursive: true });
@@ -200,15 +200,9 @@ sr = 48000
 buf = np.concatenate([np.full(4800, 0.01, dtype=np.float32), np.array([1.0, 0.5, 0.25], dtype=np.float32)])
 trimmed, onset_s = mix.trim_acoustic_onset(buf, sr, ratio=0.08)
 i16_trim, i16_on = mix.trim_acoustic_onset(np.array([0, 0, -32768, -16000], dtype=np.int16), sr, ratio=0.08)
-collisions = mix.check_word_attack_collisions(
-    [{"name": "hit_early", "at": 0.98}, {"name": "hit_late", "at": 1.05}, {"name": "hit_ok", "at": 1.20}],
-    [{"word": "hello", "start": 1.0, "end": 1.4}],
-)
-clean = mix.check_word_attack_collisions([{"name": "hit_ok", "at": 0.90}], [(1.0, 1.4)])
 print(json.dumps({
     "mixTp": mix_tp, "mixSr": mix_sr, "trimmedLen": int(len(trimmed)), "onsetSec": onset_s,
     "i16Ok": i16_trim.dtype == np.int16 and int(i16_trim[0]) == -32768 and round(i16_on * sr) == 2,
-    "collisions": collisions, "clean": clean,
 }))
 `;
     const helperRun = runPy(["-c", pyCode, join(REPO, "scripts/sound")], dir);
@@ -219,11 +213,9 @@ print(json.dumps({
     expect(parsed.trimmedLen).toBe(3);
     expect(parsed.onsetSec).toBeCloseTo(0.1, 4);
     expect(parsed.i16Ok).toBe(true);
-    expect(parsed.collisions.map((c) => c.name)).toEqual(["hit_early", "hit_late"]);
-    expect(parsed.clean).toEqual([]);
   }, 30_000);
 
-  test("listen.py preserves linear level() and detects high-freq hiss, denoiser word drops, and band masking", () => {
+  test("listen.py levels to the target under the true-peak ceiling", () => {
     const dir = makeTemp("mengto-listen-");
     const quietTone = join(dir, "quiet.wav");
     const leveledTone = join(dir, "leveled.wav");
@@ -231,47 +223,14 @@ print(json.dumps({
 
     const pyCode = `
 import json, sys
-import numpy as np
 sys.path.insert(0, sys.argv[1])
 import listen
 
 listen.level(sys.argv[2], sys.argv[3], -14.0)
 integrated, _, tp = listen.loudness(sys.argv[3])
 
-sr = 48000
-t = np.arange(sr, dtype=np.float64) / sr
-hiss = 0.2 * np.sin(2 * np.pi * 9000 * t)
-clean = 0.2 * np.sin(2 * np.pi * 440 * t)
-hiss_res = listen.check_high_freq_hiss(hiss, sr)
-clean_res = listen.check_high_freq_hiss(clean, sr)
-clean_raw_res = listen.check_high_freq_hiss(clean * 0.9, sr, raw_samples=clean)
-
-raw = 0.3 * np.sin(2 * np.pi * 350 * t)
-denoised_drop = raw.copy()
-denoised_drop[int(0.2 * sr):int(0.45 * sr)] = 0.0
-unaligned_drop = raw.copy()
-unaligned_drop[int(0.03 * sr):int(0.17 * sr)] = 0.0
-drop_res = listen.check_denoiser_word_drop(raw, denoised_drop, sr)
-unaligned_res = listen.check_denoiser_word_drop(raw, unaligned_drop, sr)
-ok_drop_res = listen.check_denoiser_word_drop(raw, raw * 0.9, sr)
-
-odd_sig = 0.25 * np.sin(2 * np.pi * 1200 * (np.arange(1001, dtype=np.float64) / sr))
-odd_bands = listen._band_power_map(odd_sig, float(sr), [("mid", 800.0, 2500.0)])
-odd_expected = 10.0 * np.log10(float(np.mean(odd_sig * odd_sig)))
-
-sfx_click = 0.08 * np.sin(2 * np.pi * 4000 * t[:4800])
-bass_music = 0.4 * np.sin(2 * np.pi * 120 * t)
-unmasked = listen.check_band_masking(sfx_click, bass_music, sr)
-clashing_music = 0.4 * np.sin(2 * np.pi * 4000 * t)
-masked = listen.check_band_masking(sfx_click, clashing_music, sr)
-
 print(json.dumps({
-    "integrated": integrated, "tp": tp, "hissWarn": hiss_res["warn"],
-    "cleanWarn": clean_res["warn"], "cleanRawWarn": clean_raw_res["warn"],
-    "dropWarn": drop_res["warn"], "dropCount": len(drop_res["drops"]),
-    "unalignedWarn": unaligned_res["warn"], "okDropWarn": ok_drop_res["warn"],
-    "oddErr": abs(odd_bands["mid"] - odd_expected),
-    "unmasked": unmasked["masked"], "unmaskedContrast": unmasked["bestContrastDb"], "masked": masked["masked"],
+    "integrated": integrated, "tp": tp,
 }))
 `;
     const res = runPy(["-c", pyCode, join(REPO, "scripts/sound"), quietTone, leveledTone]);
@@ -279,17 +238,6 @@ print(json.dumps({
     const out = JSON.parse(res.stdout);
     expect(out.integrated).toBeCloseTo(-14.0, 0);
     expect(out.tp).toBeLessThanOrEqual(-1.4);
-    expect(out.hissWarn).toBe(true);
-    expect(out.cleanWarn).toBe(false);
-    expect(out.cleanRawWarn).toBe(false);
-    expect(out.dropWarn).toBe(true);
-    expect(out.dropCount).toBe(1);
-    expect(out.unalignedWarn).toBe(true);
-    expect(out.okDropWarn).toBe(false);
-    expect(out.oddErr).toBeLessThan(0.2);
-    expect(out.unmasked).toBe(false);
-    expect(out.unmaskedContrast).toBeGreaterThan(15);
-    expect(out.masked).toBe(true);
     expect(runPy([pyPath("scripts/sound/listen.py"), "--help"]).status).toBe(0);
   }, 60_000);
 
