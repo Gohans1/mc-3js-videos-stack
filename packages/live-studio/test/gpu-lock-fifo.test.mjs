@@ -59,7 +59,7 @@ test("acquireGpuRenderLock never steals a live PID lock older than 30 minutes", 
 });
 
 test(
-  "looking up the holder's start time does not block the waiter, and a reused PID is still reclaimed",
+  "a lock whose pid now belongs to a process that started later is reclaimed",
   { skip: process.platform !== "win32" },
   async (t) => {
     const dir = mkdtempSync(join(tmpdir(), "gpu-lock-probe-"));
@@ -74,7 +74,7 @@ test(
       JSON.stringify({ pid: other.pid, pidStartedAt: 1, film: "reused", what: "clip", token: "probe-old" }),
     );
 
-    const pending = acquireGpuRenderLock({
+    const lock = await acquireGpuRenderLock({
       lockPath,
       film: "next",
       what: "stills",
@@ -83,8 +83,6 @@ test(
       handleSignals: false,
       log: () => {},
     });
-    assert.equal(JSON.parse(readFileSync(lockPath, "utf8")).film, "reused");
-    const lock = await pending;
     assert.equal(JSON.parse(readFileSync(lockPath, "utf8")).film, "next");
     lock.release();
   },
@@ -238,7 +236,7 @@ test("runWithGpuRetries releases and re-acquires GPU lock on transient failures 
 test("a render that retries takes its turn before a job that asked after it", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "gpu-retry-turn-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const options = { lockPath: join(dir, "gpu.lock"), pollMs: 5, handleSignals: false, getProcessStart: null, log() {} };
+  const options = { lockPath: join(dir, "gpu.lock"), pollMs: 5, handleSignals: false, getProcessUsage: null, log() {} };
   const order = [];
   let later;
   await runWithGpuRetries({

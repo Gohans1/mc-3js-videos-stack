@@ -128,7 +128,7 @@ if (!existsSync(CHROME)) {
 
 type KillProcessMod = {
   attachChildToKillOnExit: (pid: number) => boolean;
-  killProcessTree: (pid: number, fallbackKill: () => void) => void;
+  killProcessTreeAsync: (pid: number, fallbackKill: () => void) => Promise<void>;
 };
 let killProcessModPromise: Promise<KillProcessMod> | undefined;
 const loadKillProcess = () =>
@@ -149,9 +149,9 @@ let cdp: Cdp | null = null;
 let cleanupPromise: Promise<void> | null = null;
 const stopChild = async (c: ChildProcess, timeoutMs = 3000) => {
   if (failedChildren.has(c) || isChildExited(c)) return;
-  let killTree: KillProcessMod["killProcessTree"] | undefined;
+  let killTree: KillProcessMod["killProcessTreeAsync"] | undefined;
   try {
-    ({ killProcessTree: killTree } = await loadKillProcess());
+    ({ killProcessTreeAsync: killTree } = await loadKillProcess());
   } catch {}
   await stopChildProcess(c, { timeoutMs, killTree, failedSpawn: failedChildren.has(c) });
 };
