@@ -15,7 +15,11 @@ import { startJob } from "../../packages/live-studio/src/tell.mjs";
 import {
   type AudioClip,
   type AudioDoc,
+  followedAt,
+  handFields,
   isPristineNarrationClips,
+  laidEnd,
+  movedBy,
   narrationBricks,
 } from "../../packages/live-studio/src/narration-bricks.ts";
 import { openToolEdit } from "../../packages/live-studio/src/tool-write.ts";
@@ -104,6 +108,15 @@ const takeOfClip = (clip: AudioClip, layout: readonly VoicePlacement[]) => {
   return layout.find((p) => start >= p.start - 1e-6 && start < p.naturalEnd - 1e-6);
 };
 
+const isCut = (clip: AudioClip, takes: readonly VoicePlacement[], take: VoicePlacement) => {
+  const start = clip.start ?? 0;
+  if (Math.abs(start - take.start) > 1e-3) return true;
+  return (
+    clip.length !== undefined &&
+    start + clip.length * (clip.rate ?? 1) < laidEnd(takes, takes.indexOf(take)) - 1e-3
+  );
+};
+
 const retargetBrick = (
   clip: AudioClip,
   previous: readonly VoicePlacement[],
@@ -121,12 +134,19 @@ const retargetBrick = (
   const rate = clip.rate ?? 1;
   let length = clip.length;
   if (length !== undefined && start + length * rate <= old.naturalEnd + 1e-6) {
-    length =
-      Math.abs(start - old.start) < 1e-6 && Math.abs(start + length * rate - old.naturalEnd) < 1e-6
-        ? available / rate
-        : Math.min(length, available / rate);
+    const end = start + length * rate;
+    const fromTop = Math.abs(start - old.start) < 1e-6;
+    if (fromTop && Math.abs(end - old.naturalEnd) < 1e-6) length = available / rate;
+    else if (fromTop && Math.abs(end - laidEnd(previous, previous.indexOf(old))) < 1e-3)
+      length = (laidEnd(placed, placed.indexOf(next)) - newStart) / rate;
+    else length = Math.min(length, available / rate);
   }
-  return { ...clip, start: newStart, ...(length !== undefined && { length: r3(length) }) };
+  return {
+    ...clip,
+    at: followedAt(clip.at, start, newStart),
+    start: newStart,
+    ...(length !== undefined && { length: r3(length) }),
+  };
 };
 
 interface EditDoc {
@@ -515,6 +535,8 @@ export const runAssemble = async (
   let bricksWritten = 0;
   let recut = false;
   let dropped: AudioClip[] = [];
+  let carried: string[] = [];
+  let byHand: string[] = [];
   let narrationName = audio?.narration;
   const lay = (audio: AudioDoc): AudioDoc | null => {
     narrationName = audio.narration;
@@ -552,24 +574,47 @@ export const runAssemble = async (
         if (!retarget) return true;
         const old = takeOfClip(c, layout);
         const next = old && placed.find((p) => p.id === old.id);
-        return next && Math.abs(next.naturalEnd - next.start - (old.naturalEnd - old.start)) > 1e-6;
+        return (
+          next &&
+          Math.abs(next.naturalEnd - next.start - (old.naturalEnd - old.start)) > 1e-6 &&
+          isCut(c, layout, old)
+        );
       });
     if (!rebuild && !retarget) return repairedTracks ? audio : null;
     const added = unclipped.length
       ? narrationBricks(audio, narrationName, existing, unclipped, placed, end)
       : [];
     dropped = [];
+    carried = [];
+    const changes = new Set<string>();
+    const note = (c: AudioClip) => {
+      const take = takeOfClip(c, placed);
+      if (take && isCut(c, placed, take)) changes.add("cut");
+      if (movedBy(c)) changes.add("moved");
+      if (c.muted) changes.add("muted");
+      for (const field of handFields(c)) changes.add(field);
+    };
     audio.sfx = rebuild
       ? [...added, ...(audio.sfx ?? []).filter((c) => c.name !== narrationName)]
       : [
           ...(audio.sfx ?? []).flatMap((c) => {
             if (c.name !== narrationName) return [c];
             const remapped = retargetBrick(c, layout, placed);
-            if (!remapped) dropped.push(c);
-            return remapped ? [remapped] : [];
+            if (!remapped) {
+              dropped.push(c);
+              return [];
+            }
+            note(remapped);
+            const offset = movedBy(remapped);
+            if (offset && remapped.at !== c.at)
+              carried.push(
+                `the narration clip at ${c.at} s was moved by hand: it stays ${Math.abs(offset)} s ${offset > 0 ? "after" : "before"} its words and now plays at ${remapped.at} s`,
+              );
+            return [remapped];
           }),
           ...added,
         ];
+    byHand = [...changes];
     if (placed.length > 0 && audio.voice === false) audio.voice = true;
     bricksWritten = added.length;
     return audio;
@@ -578,6 +623,7 @@ export const runAssemble = async (
   const notes = [
     ...(sound || !placed.length ? [] : [`no ${audioRel}: no narration clips were laid`]),
     ...(sound?.notes ?? []),
+    ...carried,
   ];
 
   const unheard = unheardWarnings(
@@ -598,6 +644,7 @@ export const runAssemble = async (
     follows,
     unkept,
     oldCuts: changed && recut,
+    byHand,
     dropped,
   };
 };
@@ -607,7 +654,8 @@ lines in src/edit.json voice.lines, renders/live/voice_map.json and one draggabl
 src/timeline/audio.json. Run inside the film, after bun run voice:gen.
   bun run voice:assemble
   A take under a new id gets a brick of its own at the old gain; bricks of the other takes that were changed by hand
-  (moved, cut, muted, faded, filtered, any other field) stay.
+  (moved, cut, muted, faded, filtered, any other field) stay. A take that changes length or place takes its bricks
+  with it: a brick moved by hand keeps its distance from its words, and is named.
   Ends with a WARN naming any word of the takes that no brick plays, or that is muted.
   --clips       rewrite the Phrase Bricks even where they were changed by hand; also needed when changed takes belong to an older assembly with no saved layout
   --gap <sec>   override silence gap between sequential takes (default 0.4, or src/edit.json voice.gap; e.g. 0.05 for tight Shorts)
@@ -681,14 +729,17 @@ if (isMain) {
     voice:
       "bun run voice:cues for the second of every line and word; hear it: bun run studio. The draft video gets the new voice through bun run render clip (the picture follows the voice, so every chunk) then bun run mix renders/draft_video.mp4",
   }[res.follows];
+  const replaces = res.byHand.length
+    ? ` (that replaces every change made by hand to the narration clips: ${res.byHand.join(", ")})`
+    : "";
   const nextLine = res.unshaped.length
     ? `next: bun run voice:lips to add mouth shapes (${res.unshaped.join(", ")}), then ${picture}`
     : res.lines.length === 0
       ? "next: add takes in src/edit.json and run bun run voice:gen"
       : res.oldCuts
-        ? "next: the narration clips in audio.json still carry the cuts made by hand for the old take: bun run voice:assemble --clips lays the new take on new ones (those edits are replaced)"
+        ? `next: the narration clips in audio.json still carry the cuts made by hand for the old take: bun run voice:assemble --clips lays the new take on new ones${replaces}`
         : res.unheard.cut && !cleanArgs.includes("--clips")
-          ? `next: ${picture}. If the words named above were not cut on purpose, run bun run voice:assemble --clips first`
+          ? `next: ${picture}. If the words named above were not cut on purpose, run bun run voice:assemble --clips first${replaces}`
           : `next: ${picture}`;
   console.log(nextLine);
 }

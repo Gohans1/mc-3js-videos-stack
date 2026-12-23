@@ -332,7 +332,7 @@ describe("voiceClipSummary, voiceClipLabel & phraseBrickWindows", () => {
       [
         { at: 0, start: 0, length: 2.2 },
         { at: 2.6, start: 2.6, length: 0.9 },
-        { at: 6.5, start: 3.9, length: 0.8 },
+        { at: 7.9, start: 3.9, length: 0.8 },
       ],
     );
 

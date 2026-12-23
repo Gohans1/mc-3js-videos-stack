@@ -8,6 +8,8 @@ export interface SwappedVoiceSpan {
   nextEnd: number;
 }
 
+import { followedAt } from "./narration-bricks.ts";
+
 const r3 = (x: number) => Math.round(x * 1000) / 1000;
 
 export const resizeNarrationBrickForSwap = (
@@ -76,10 +78,7 @@ export const resizeNarrationBrickForSwap = (
     const nextStart = Math.max(0, r3(matched.nextStart + headOffset));
     const desiredEnd = Math.max(nextStart + 0.05, matched.nextEnd);
     const desiredLength = Math.max(0.05, r3((desiredEnd - nextStart) / rate));
-    const deltaStart = matched.nextStart - matched.prevStart;
-    const wasPristinePosition = Math.abs(c.at - cStart) < 0.05;
-    const nextAt =
-      deltaStart !== 0 && wasPristinePosition ? Math.max(0, r3(c.at + deltaStart)) : c.at;
+    const nextAt = followedAt(c.at, cStart, nextStart);
     updates.push({ clip: c, origAt: c.at, origLength: c.length, nextAt, nextStart, desiredLength });
   }
 

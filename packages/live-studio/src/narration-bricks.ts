@@ -49,13 +49,29 @@ const UNSET: Record<string, unknown> = {
   duckRelease: 0,
 };
 
-const isUntouchedClip = (c: AudioClip) =>
-  Math.abs(c.at - (c.start ?? 0)) < 1e-6 &&
-  c.dialogue !== false &&
-  Object.entries(c).every(
-    ([field, value]) =>
-      LAID_FIELDS.has(field) || JSON.stringify(value) === JSON.stringify(UNSET[field]),
-  );
+export const followedAt = (at: number, oldStart: number, newStart: number) =>
+  r3(Math.max(0, newStart + at - oldStart));
+
+export const movedBy = (c: Pick<AudioClip, "at" | "start">) => {
+  const offset = c.at - (c.start ?? 0);
+  return Math.abs(offset) < 1e-6 ? 0 : r3(offset);
+};
+
+export const handFields = (c: AudioClip) => [
+  ...(c.dialogue === false ? ["dialogue"] : []),
+  ...Object.keys(c).filter(
+    (field) =>
+      !LAID_FIELDS.has(field) && JSON.stringify(c[field]) !== JSON.stringify(UNSET[field]),
+  ),
+];
+
+export const laidEnd = (
+  takes: readonly Pick<VoicePlacement, "start" | "spokenEnd" | "naturalEnd">[],
+  i: number,
+  filmEnd = Infinity,
+) => Math.max(takes[i]!.spokenEnd, Math.min(takes[i]!.naturalEnd, takes[i + 1]?.start ?? filmEnd));
+
+const isUntouchedClip = (c: AudioClip) => !movedBy(c) && !handFields(c).length;
 
 export const isPristineNarrationClips = (
   clips: AudioClip[],
@@ -81,7 +97,7 @@ export const isPristineNarrationClips = (
     clips.length === expected.length &&
     clips.every((c, i) => {
       const p = expected[i];
-      const end = Math.max(p.spokenEnd, Math.min(p.naturalEnd, expected[i + 1]?.start ?? Infinity));
+      const end = laidEnd(expected, i);
       return (
         Math.abs(c.at - p.start) < 1e-6 &&
         Math.abs((c.start ?? 0) - p.start) < 1e-6 &&
@@ -117,8 +133,7 @@ export const narrationBricks = (
     }
   }
   return takes.map((p): AudioClip => {
-    const nextStart = placed[placed.indexOf(p) + 1]?.start ?? end;
-    const clipEnd = Math.max(p.spokenEnd, Math.min(p.naturalEnd, nextStart));
+    const clipEnd = laidEnd(placed, placed.indexOf(p), end);
     const length = r3(Math.max(0.05, clipEnd - p.start));
     return {
       at: p.start,

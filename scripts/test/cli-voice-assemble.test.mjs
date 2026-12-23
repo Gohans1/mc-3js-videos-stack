@@ -311,6 +311,39 @@ test("a take under a new id gets its own brick at the old loudness, and the cuts
   }
 }, 60_000);
 
+test("a re-recorded take carries an effected and a hand-moved narration clip along with their words", () => {
+  const dir = makeFilm("follows", { takes: [{ id: "01" }, { id: "02" }, { id: "03" }] });
+  try {
+    const record = (id, seconds) => {
+      const take = join(dir, `voice/takes/${id}.wav`);
+      makeAudio(take, 440, seconds);
+      writeWords(take, [{ w: id, s: 0.1, e: seconds - 0.3 }], seconds);
+    };
+    for (const id of ["01", "02", "03"]) record(id, 1);
+    assert.equal(runCli([], dir).status, 0);
+    const audioPath = join(dir, "src/timeline/audio.json");
+    const audio = JSON.parse(readFileSync(audioPath, "utf8"));
+    Object.assign(audio.sfx[1], { fadeIn: 0.2 });
+    audio.sfx[2].at = audio.sfx[2].at + 0.6;
+    writeFileSync(audioPath, JSON.stringify(audio));
+
+    record("01", 3);
+    const res = runCli([], dir);
+
+    assert.equal(res.status, 0, res.stderr);
+    const takes = JSON.parse(readFileSync(join(dir, "renders/live/voice_map.json"), "utf8")).placements;
+    const [, faded, moved] = JSON.parse(readFileSync(audioPath, "utf8")).sfx;
+    assert.equal(faded.at, takes[1].start);
+    assert.equal(faded.start, takes[1].start);
+    assert.equal(moved.start, takes[2].start);
+    assert.ok(Math.abs(moved.at - takes[2].start - 0.6) < 1e-6, JSON.stringify(moved));
+    assert.match(res.stdout, /moved by hand.*0\.6 s/);
+    assert.doesNotMatch(res.stdout, /--clips/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}, 60_000);
+
 test("assembling names the words no narration clip plays, and keeps a muted clip muted", () => {
   const dir = makeFilm("unheard", { takes: [{ id: "01" }] });
   try {
