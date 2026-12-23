@@ -1884,7 +1884,7 @@ async function composeSheet(
     : report.warnings.length
       ? `${report.warnings.length} WARN`
       : "OK";
-  const title = `${basename(report.file)}  |  ${dims}  |  ${report.triangles.toLocaleString("en-US")} tris  |  ${report.materials} mat (${report.maxTexPx ? `${report.maxTexPx}px, ~${report.vramMB} MB` : "no tex"})  |  1m grid`;
+  const title = `${basename(report.file)}  |  ${dims}  |  ${report.triangles.toLocaleString("en-US")} tris  |  ${report.materials} mat (${report.maxTexPx ? `${report.maxTexPx}px, ~${report.vramMB} MB` : report.texturedMaterials ? "textured" : "no tex"})  |  1m grid`;
   const headerSvg = Buffer.from(
     `<svg width="${width}" height="${headerH}" xmlns="http://www.w3.org/2000/svg">
       <rect width="${width}" height="${headerH}" fill="#1a1d23"/>

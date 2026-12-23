@@ -195,7 +195,14 @@ export async function renderCheckViews(
         const buf = await res.arrayBuffer();
         const slash = url.lastIndexOf("/");
         const basePath = slash >= 0 ? url.slice(0, slash + 1) : "";
-        model = new FBXLoader().parse(buf, basePath);
+        const manager = new THREE.LoadingManager();
+        const texturesLoaded = new Promise<void>((done) => {
+          manager.onLoad = done;
+        });
+        manager.itemStart(url);
+        model = new FBXLoader(manager).parse(buf, basePath);
+        manager.itemEnd(url);
+        await texturesLoaded;
         model.traverse((o: THREE.Object3D) => {
           if (o instanceof THREE.Mesh) {
             if (o instanceof THREE.SkinnedMesh) o.frustumCulled = false;
