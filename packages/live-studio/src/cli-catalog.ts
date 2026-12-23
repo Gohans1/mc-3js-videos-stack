@@ -5653,7 +5653,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         type: "boolean",
         visibleWhen: { field: "target", in: ["stills"] },
         tier: "common",
-        hint: "Draw every asked still again; by default one already drawn from the same code, settings and served assets is kept",
+        hint: "Draw every asked still again and bake bounce light again; by default stills and bakes made from the same code, settings and served assets are reused",
       },
       {
         key: "--no-bake",

@@ -105,12 +105,24 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
   bounceBake.skip = Boolean(cfg.noBake);
   bounceBake.onSlice = (label) => tell(`building the scene: ${label}`);
   bounceBake.onBaked = (label, seconds) => bakes.push({ label, seconds });
+  const reused = [];
+  bounceBake.onReused = (label) => reused.push(label.replace("bounce light ", ""));
+  const kept = await (await fetch("/bakes")).json();
+  const saving = [];
+  if (kept)
+    bounceBake.store = {
+      load: (id) =>
+        kept[id] && new Float32Array(Uint8Array.from(atob(kept[id]), (c) => c.charCodeAt(0)).buffer),
+      save: (id, atlas) =>
+        saving.push(post(`/bake?id=${encodeURIComponent(id)}`, atlas).catch((error) => console.warn(error))),
+    };
   const stopReportingLoads = reportLoads(tell);
   const render = await Promise.race([
     buildScene(canvas, cfg.W, cfg.H, cfg.draft, log),
     lostWhileBuilding,
   ]);
   stopReportingLoads();
+  await Promise.all(saving);
   const spent = { scene: performance.now() - t0, firstFrame: 0, frames: 0, draw: 0, stream: 0, checks: 0 };
   const reportSpent = () => {
     const body = JSON.stringify(spent);
@@ -267,7 +279,7 @@ const shotAt = (t) => SHOTS.filter((s) => t >= s.t).length;
   installVisibleSceneMatrixGuard(render.tools?.scene);
   const baking = bakes.reduce((sum, b) => sum + b.seconds, 0);
   log(
-    `scene built in ${((performance.now() - t0) / 1000).toFixed(1)}s${bakes.length ? `, ${baking.toFixed(1)}s of it bounce light (${bakes.map((b) => `${b.label.replace("bounce light ", "")} ${b.seconds.toFixed(1)}s`).join(", ")}; stills --no-bake skips it)` : ""}`,
+    `scene built in ${((performance.now() - t0) / 1000).toFixed(1)}s${bakes.length ? `, ${baking.toFixed(1)}s of it bounce light (${bakes.map((b) => `${b.label.replace("bounce light ", "")} ${b.seconds.toFixed(1)}s`).join(", ")}; stills --no-bake skips it)` : ""}${reused.length ? `, bounce light reused from an earlier render of this code (${reused.join(", ")}; --redraw bakes again)` : ""}`,
   );
   if (cfg.noBake)
     log("WARN --no-bake: no bounce light was baked, so judge light and colour only on a baked still");

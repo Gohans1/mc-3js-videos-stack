@@ -76,6 +76,7 @@ import {
 import { cancelGpuJob, cancelNote, jobDetail, readGpuJobs } from "./src/gpu-queue.mjs";
 import { watchOwner } from "./src/owner-watch.mjs";
 import { isTransientGpuError, runWithGpuRetries } from "./src/render-retry.mjs";
+import { createBakeStore } from "./src/bake-store.mjs";
 import { createSpent } from "./src/render-spent.mjs";
 import { renderStamp } from "./src/render-stamp.mjs";
 import { createStillStore, STILL_RECORDS } from "./src/still-store.mjs";
@@ -170,7 +171,8 @@ Nothing is written outside the film. Options come after the target:
   --redraw                   stills only: draw every asked still again. By default one already drawn from the same code,
                              settings and served assets (the rule that keeps a chunk) is kept and named, so the same command
                              after a crash draws only what is missing; when all are current nothing opens or queues.
-                             Not kept with --entry, --compare or --lab ref=
+                             Not kept with --entry, --compare or --lab ref=. It also bakes the bounce light again:
+                             stills and draft clips otherwise reuse a bake made by the same code, settings and assets
   --no-bake                  stills only: skip the bounce light bakes (film-stage bakeBounceLight), often most of the
                              scene build, for a test still of a pose, framing or text. There is no indirect bounce in
                              that picture: judge light and colour on a baked one (not with --check lighting or text)
@@ -1866,6 +1868,7 @@ const stampOf = (clip) =>
 const stamp = stampOf(cfg.clip);
 const filmStamp = stampOf({});
 const stillStore = createStillStore(PROJECT, RENDERS);
+const bakeStore = createBakeStore(PROJECT);
 const stillKeys = new Map(
   what === "stills" && !opt.entry
     ? cfg.stills.map((s) => [
@@ -1881,6 +1884,7 @@ const stillKeys = new Map(
       ])
     : [],
 );
+const tracksAssets = () => cfg.clip || stillKeys.size;
 const resumable = stillKeys.size > 0 && !opt.redraw && !compare && !labRefPath;
 const keptStills = new Set();
 const currentStills = () => {
@@ -2091,7 +2095,7 @@ const server = Bun.serve({
     Math.ceil(((cfg.clip?.bitrate ?? 0) * CHUNK * 1.5) / 8),
   ),
   async fetch(req) {
-    const openfilm = openFilmResource(req, cfg.clip || stillKeys.size ? observeAsset : undefined);
+    const openfilm = openFilmResource(req, tracksAssets() ? observeAsset : undefined);
     if (openfilm) return openfilm;
     const parsedUrl = new URL(req.url);
     const url = decodeURIComponent(parsedUrl.pathname);
@@ -2141,6 +2145,13 @@ const server = Bun.serve({
         }
       } else if (url.startsWith("/stream-abort/")) {
         chunkStreams.abort(url.slice(14));
+      } else if (url === "/bake") {
+        try {
+          const id = parsedUrl.searchParams.get("id");
+          bakeStore.save(filmStamp, id, Object.fromEntries(assetInputs), b);
+        } catch (error) {
+          log(`WARN this bounce bake was not kept: ${error.message}`);
+        }
       } else if (url === "/phase") {
         pagePhase = b.toString();
         quiet.phase();
@@ -2367,6 +2378,10 @@ const server = Bun.serve({
       spent.add({ open: Date.now() - launchedAt });
       launchedAt = 0;
     }
+    if (url === "/bakes") {
+      const reusable = !final && tracksAssets();
+      return Response.json(reusable ? (opt.redraw ? {} : bakeStore.load(filmStamp)) : null);
+    }
     if (url === "/config")
       return new Response(JSON.stringify(pageConfig()), {
         headers: { "content-type": "application/json", "cache-control": "no-store" },
@@ -2402,7 +2417,7 @@ const server = Bun.serve({
     const file = builtFile ? join(OUT, url) : publicRenderAsset(PROJECT, url);
     if (!file) return new Response(null, { status: 404 });
     const f = Bun.file(file);
-    if ((cfg.clip || stillKeys.size) && !builtFile && !assetInputs.has(url)) {
+    if (tracksAssets() && !builtFile && !assetInputs.has(url)) {
       observeAsset(url, file);
       if (!assetInputs.get(url)) return new Response(null, { status: 404 });
     } else if (!(await f.exists())) return new Response(null, { status: 404 });
