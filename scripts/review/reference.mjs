@@ -22,7 +22,6 @@ import {
   killProcessTree,
 } from "../../packages/live-studio/src/kill-process.mjs";
 import { startJob } from "../../packages/live-studio/src/tell.mjs";
-import { compactJson } from "../../packages/live-studio/src/timeline_file.mjs";
 import { clockForTimeline } from "../../packages/live-studio/src/timing-state.mjs";
 import { filmPicture } from "../../packages/live-studio/src/video.mjs";
 import { writeAtomicSync } from "../../packages/live-studio/src/voice-map.mjs";
@@ -186,9 +185,8 @@ const writeSolvedKeys = (film, name, solvedKeys) => {
     );
     process.exit(1);
   }
-  const file = join(film, conf.camTimeline);
   const camera = openToolEdit(film, conf.camTimeline);
-  const data = existsSync(file) ? parseFileJson(readFileSync(file, "utf8")) : [];
+  const data = camera.data() ?? [];
   const list = Array.isArray(data) ? data : data?.keys;
   if (!Array.isArray(list)) {
     console.error(`reference solve: ${conf.camTimeline} is neither a key list nor {keys}`);
@@ -215,8 +213,7 @@ const writeSolvedKeys = (film, name, solvedKeys) => {
     (a, b) => a.t - b.t,
   );
   const written = Array.isArray(data) ? merged : { ...data, keys: merged };
-  if (existsSync(file)) camera.write(() => written);
-  else writeAtomicSync(file, `${compactJson(written)}\n`);
+  camera.write(() => written);
   const gone = replaced.map((k) => k.id ?? `t ${k.t}`);
   const wrote = `wrote ${keys.length} keys to ${conf.camTimeline} (camera seconds ${from}–${to})${gone.length ? `; replaced ${gone.length}: ${gone.join(", ")}` : ""}`;
   return [wrote, ...camera.notes].join("\n");

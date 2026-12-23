@@ -10,7 +10,7 @@ import {
   timingPlan,
 } from "../packages/live-studio/src/linkage.mjs";
 import { projectClock } from "../packages/live-studio/src/project-clock.mjs";
-import { openToolEdit } from "../packages/live-studio/src/tool-write.ts";
+import { commitToolEdits, openToolEdit } from "../packages/live-studio/src/tool-write.ts";
 import { compileTiming, type Timing } from "../packages/live-studio/src/timing.mjs";
 import { unheardWarnings } from "./voice/heard.ts";
 
@@ -144,7 +144,7 @@ export function fitTiming(
       `--pin ${past.scene}=${past.heard} is past the picture's end (edit.json "end": ${source} s of scene)`,
     );
   const timingEdit = openToolEdit(film, file);
-  const timing = json(file) as Timing;
+  const timing = timingEdit.data<Timing>() ?? (json(file) as Timing);
   const anchors = anchorsOf(built, heard, pins);
   const speeds = anchors
     .slice(1)
@@ -173,7 +173,7 @@ export function fitTiming(
   const soundEdit = existsSync(join(film, soundFile))
     ? openToolEdit(film, soundFile)
     : undefined;
-  const sound = soundEdit && (json(soundFile) as Sound);
+  const sound = soundEdit?.data<Sound>();
   const was = compileTiming(timing, source);
   const held = compileLayerTiming(timing, source, "audio");
   const move = (t: number, edge: "before" | "after" = "after") =>
@@ -196,8 +196,9 @@ export function fitTiming(
   });
   const moved = beds.filter((bed, i) => JSON.stringify(bed) !== JSON.stringify(sound!.beds![i]));
 
-  if (moved.length) soundEdit!.write((doc: Sound) => ({ ...doc, beds }));
-  timingEdit.write(() => next);
+  if (moved.length) soundEdit!.stage((doc: Sound) => ({ ...doc, beds }));
+  timingEdit.stage(() => next);
+  commitToolEdits(soundEdit, timingEdit);
 
   const missed = missedPhrases(picture.outputAt, anchors, phraseStarts(built, heard), pins, file);
   const late = LINKAGE_KINDS.filter(

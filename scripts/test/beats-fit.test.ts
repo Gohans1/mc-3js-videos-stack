@@ -425,3 +425,16 @@ test("two stretches of lost words are each named with their own time", () => {
 
   expect(said).toMatch(/WARN 4 of 8 words .*not heard \("when boss" at 2\.20 s[^;]*; "He hid\." at 5\.60 s/);
 });
+
+test("a refused fit leaves a value typed over a Studio save in the file", () => {
+  const saved = openTimelineFile(film, "src/timeline/timing.json", TimingTimeline);
+  const current = saved.read()!;
+  saved.write(current.version, { ...(current.data as object), speeds: [{ from: 0, to: 5, rate: 3 }] });
+  writeJson("src/timeline/timing.json", { speeds: [{ from: 0, to: 5, rate: 2 }], cuts: [] });
+  const typed = readFileSync(timingFile(), "utf8");
+
+  expect(() => beats(["fit", "new.json", "--pin", "9=7", "--pin", "11=6"], film)).toThrow(
+    /out of order/,
+  );
+  expect(readFileSync(timingFile(), "utf8")).toBe(typed);
+});

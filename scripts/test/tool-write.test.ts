@@ -71,3 +71,44 @@ test("a row typed into the file that a saved value takes back is named with the 
 
   expect(notes).toMatch(/"bell".*bun run collab write sound/s);
 });
+
+test("a row deleted from the file that Studio's saved state brings back is named", () => {
+  personSets(0, -6);
+  writeFileSync(file(), JSON.stringify({ ...onDisk(), sfx: [onDisk().sfx[1]] }));
+
+  const notes = toolSets(0, 3);
+
+  expect(onDisk().sfx.map((r) => r.name)).toContain("door");
+  expect(notes).toMatch(/put back.*"door"/s);
+});
+
+test("replacing a saved value names the sound and its second", () => {
+  personSets(0, -6);
+
+  const notes = toolSets(0, 5);
+
+  expect(notes).toMatch(/rewrote.*door at 1 s/);
+  expect(notes).not.toContain("#");
+});
+
+test("adding to saved rows without changing them is not called a rewrite", () => {
+  personSets(0, -6);
+
+  const edit = openToolEdit(film, REL);
+  edit.write((data: { sfx: Record<string, unknown>[] }) => {
+    data.sfx[0]!.cue = "open";
+    return data;
+  });
+
+  expect(edit.notes.join("\n")).not.toMatch(/rewrote/);
+});
+
+test("nothing is written until the edit is committed", () => {
+  personSets(0, -6);
+  writeFileSync(file(), JSON.stringify({ ...onDisk(), sfx: [{ name: "door", at: 1, gain: 0 }] }));
+  const typed = readFileSync(file(), "utf8");
+
+  openToolEdit(film, REL);
+
+  expect(readFileSync(file(), "utf8")).toBe(typed);
+});

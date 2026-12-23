@@ -7,7 +7,7 @@ import {
   textPresetOf,
 } from "../packages/film-stage/src/titles-catalog.ts";
 import { parseFileJson } from "../packages/live-studio/src/file-json.ts";
-import { openToolEdit } from "../packages/live-studio/src/tool-write.ts";
+import { commitToolEdits, openToolEdit } from "../packages/live-studio/src/tool-write.ts";
 import { writeAtomicSync } from "../packages/live-studio/src/voice-map.mjs";
 import { fitTiming, parsePins } from "./beats-fit.ts";
 import {
@@ -50,7 +50,8 @@ names a cue follows it, so the picture is locked to the words before a voice exi
                                    --from-dt ignores Studio drags where t != beat and trusts the row's dt)
                                    fit and retime save the timeline files through Studio's own write path, so a value
                                    saved in Studio does not come back over theirs; the output names each file where they
-                                   replaced one
+                                   replaced one, and each where Studio's saved value or row stood over what the file said.
+                                   They write their files last, so a run that stops on an error has changed no timeline
   bun run beats show               every time, in order
   bun run beats script             the narration as one paragraph, to paste into a voice generator
   bun run beats help               print this guide
@@ -317,13 +318,13 @@ function follow(
   if (!fromDt && typeof wrote === "number" && typeof now === "number" && Math.abs(now - wrote) > 1e-4) {
     dt = r3(dt + now - wrote);
     log.dragged.push(
-      `${where} ${(row.id ?? row.name ?? cue) as string} ${now - wrote > 0 ? "+" : ""}${r3(now - wrote)} s`,
+      `${where} ${(row.name ?? cue) as string} ${now - wrote > 0 ? "+" : ""}${r3(now - wrote)} s`,
     );
   }
   row[dtKey] = dt;
   const placed = r3(times[cue]! + dt);
   if (placed < 0)
-    log.early.push(`${where} ${(row.id ?? row.name ?? cue) as string} (${cue} ${dt} s)`);
+    log.early.push(`${where} ${(row.name ?? cue) as string} (${cue} ${dt} s)`);
   row[field] = row[beatKey] = Math.max(0, placed);
   return true;
 }
@@ -463,20 +464,20 @@ function squeezed(before: Times, after: Times): string[] {
 }
 
 function retime(film: string, times: Times, words: Word[], lines: Line[], fromDt = false) {
-  const notes: string[] = [];
+  const lanes: ReturnType<typeof openToolEdit>[] = [];
   const editLane = (name: string, change: (data: any) => unknown) => {
     const rel = `src/timeline/${name}`;
     if (!existsSync(join(film, rel))) return;
     const lane = openToolEdit(film, rel);
-    lane.write(change);
-    notes.push(...lane.notes);
+    lane.stage(change);
+    lanes.push(lane);
   };
   const moved: Record<string, number> = {};
   const log: RetimeLog = { dragged: [], early: [], inverted: [], wideCaptions: [] };
   const count = (name: string) => (moved[name] = (moved[name] ?? 0) + 1);
   const byTime = (a: Row, b: Row) => (Number(a.t) || 0) - (Number(b.t) || 0);
   const rowLabel = (r: Row) => {
-    const raw = r.id ?? r.name ?? r.cue;
+    const raw = r.name ?? r.cue ?? r.id;
     return typeof raw === "string" || typeof raw === "number" ? String(raw) : "?";
   };
   const noteInversions = (rows: Row[], where: string) => {
@@ -511,7 +512,7 @@ function retime(film: string, times: Times, words: Word[], lines: Line[], fromDt
       ) {
         dt = r3(dt + now - wrote);
         log.dragged.push(
-          `${where} gainKeys ${(row.id ?? row.name ?? k.cue) as string} ${now - wrote > 0 ? "+" : ""}${r3(now - wrote)} s`,
+          `${where} gainKeys ${(row.name ?? k.cue) as string} ${now - wrote > 0 ? "+" : ""}${r3(now - wrote)} s`,
         );
       }
       k.dt = dt;
@@ -625,14 +626,15 @@ function retime(film: string, times: Times, words: Word[], lines: Line[], fromDt
     return text;
   });
   const editFile = join(film, "src/edit.json");
-  if (existsSync(editFile)) {
-    const edit = parseFileJson(readFileSync(editFile, "utf8")) as Record<string, unknown>;
-    if (edit.end !== times.end) {
-      edit.end = times.end;
-      writeAtomicSync(editFile, `${JSON.stringify(edit, null, 1)}\n`);
-    }
+  const edit = existsSync(editFile)
+    ? (parseFileJson(readFileSync(editFile, "utf8")) as Record<string, unknown>)
+    : undefined;
+  commitToolEdits(...lanes);
+  if (edit && edit.end !== times.end) {
+    edit.end = times.end;
+    writeAtomicSync(editFile, `${JSON.stringify(edit, null, 1)}\n`);
   }
-  return { moved, ...log, notes };
+  return { moved, ...log, notes: lanes.flatMap((lane) => lane.notes) };
 }
 
 const builtTo = (film: string, heard: TimedWord[]): { words: TimedWord[]; from: string } => {

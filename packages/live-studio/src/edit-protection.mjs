@@ -14,17 +14,15 @@ import {
   applyEdits,
   changes,
   equalJson,
+  holds,
   overlapping,
   pointer,
+  rowTitle,
   valueAt,
 } from "./merge-edits.mjs";
 import { atomicWriteSync, withFileLockSync } from "./safe-fs.mjs";
 
 const MAX_ANCESTOR_VERSIONS = 128;
-const stillHolds = (saved, value) =>
-  Array.isArray(saved) && Array.isArray(value) && saved.every((row) => typeof row === "object")
-    ? saved.every((row) => value.some((other) => equalJson(other, row)))
-    : equalJson(saved, value);
 const MAX_JOURNAL_EVENTS = 500;
 
 const noticeKey = (notice) => (notice ? (notice.id ?? notice.at ?? "__legacy__") : null);
@@ -33,28 +31,37 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const unescapeSeg = (seg) => seg.replaceAll("~1", "/").replaceAll("~0", "~");
 const shortRowId = (id) => (UUID_RE.test(id) || id.length > 16 ? id.slice(0, 8) : id);
 
-const lookupRowAt = (candidateDocs, prefixSegs, id) => {
-  for (const doc of candidateDocs) {
-    if (doc == null || typeof doc !== "object") continue;
+const listsAt = (candidateDocs, prefixSegs) =>
+  candidateDocs.flatMap((doc) => {
     let cur = doc;
     for (const seg of prefixSegs) {
-      if (cur == null || typeof cur !== "object") {
-        cur = undefined;
-        break;
-      }
+      if (cur == null || typeof cur !== "object") return [];
       if (Array.isArray(cur) && seg.startsWith("@")) {
         cur = cur.find((row) => row && typeof row === "object" && row.id === seg.slice(1));
       } else if (!Array.isArray(cur) && Object.hasOwn(cur, seg)) {
         cur = cur[seg];
-      } else {
-        cur = undefined;
-        break;
-      }
+      } else return [];
     }
-    if (Array.isArray(cur)) {
-      const hit = cur.find((row) => row && typeof row === "object" && row.id === id);
-      if (hit) return hit;
-    }
+    return Array.isArray(cur) ? [cur] : [];
+  });
+
+const lookupRowAt = (candidateDocs, prefixSegs, id) => {
+  for (const list of listsAt(candidateDocs, prefixSegs)) {
+    const hit = list.find((row) => row && typeof row === "object" && row.id === id);
+    if (hit) return hit;
+  }
+  return undefined;
+};
+
+const NAMED_ROWS = 3;
+const titlesOfGroup = (candidateDocs, prefixSegs, track) => {
+  for (const list of listsAt(candidateDocs, prefixSegs)) {
+    const rows = list.filter(
+      (row) => row && typeof row.id !== "string" && `#${row.track ?? ""}` === track,
+    );
+    if (!rows.length) continue;
+    const more = rows.length > NAMED_ROWS ? ` and ${rows.length - NAMED_ROWS} more` : "";
+    return `(${rows.slice(0, NAMED_ROWS).map(rowTitle).join(", ")}${more})`;
   }
   return undefined;
 };
@@ -66,6 +73,8 @@ export const formatProtectedPointer = (ptr, candidateDocs = []) => {
   let foundTime;
   const displaySegs = rawSegs.map((raw, i) => {
     const seg = unescaped[i];
+    if (seg.startsWith("#"))
+      return titlesOfGroup(candidateDocs, unescaped.slice(0, i), seg) ?? raw;
     if (!seg.startsWith("@")) return raw;
     const id = seg.slice(1);
     const row = lookupRowAt(candidateDocs, unescaped.slice(0, i), id);
@@ -234,10 +243,11 @@ export const openEditProtection = (
           const value = valueAt(data, g.path);
           if (value === undefined) {
             if (g.remove) return [g];
-            replaced.push(pointer(g.path));
+            replaced.push({ path: pointer(g.path), saved: g.value });
             return [];
           }
-          if (g.remove || (!g.ensure && !stillHolds(g.value, value))) replaced.push(pointer(g.path));
+          if (g.remove || (!g.ensure && !holds(g.value, value)))
+            replaced.push({ path: pointer(g.path), saved: g.value });
           return [{ ...g, value: structuredClone(value), remove: false }];
         }
         if (g.ensure) return related.some((e) => prefix(e.path, g.path)) ? [] : [g];
@@ -257,13 +267,13 @@ export const openEditProtection = (
       save();
       return replaced;
     },
-    reconcile(incoming, validate) {
+    reconcile(incoming, validate, quiet) {
       const fallback = state.latest?.data ?? incoming;
       let data = normalize(applyEdits(incoming, state.guards, fallback, orderedRows), fallback);
       const bad = validate(data);
       if (bad.length && state.guards.length && state.latest)
         data = normalize(state.latest.data, incoming);
-      if (!equalJson(data, incoming)) {
+      if (!quiet && !equalJson(data, incoming)) {
         notify(
           incoming,
           state.guards.map((g) => pointer(g.path)),
