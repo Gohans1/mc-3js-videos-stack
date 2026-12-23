@@ -203,6 +203,14 @@ test("done again replaces a pending fix, but never an unanswered question", () =
       ["second try", "t2"],
     ],
   );
+  assert.deepEqual(applyChange(n, { fix: { amend: true, what: "as it is now" } }, "t2b"), {
+    ok: true,
+  });
+  assert.deepEqual([n.fixes.at(-1).what, n.fixes.at(-1).rating], ["as it is now", 9]);
+  assert.match(
+    applyChange(n, { review: { fixAt: "t2", rating: 10 } }, "t3").why,
+    /this fix changed/,
+  );
   const stale = applyChange(n, { review: { fixAt: "t1", rating: 10 } }, "t3");
   assert.match(stale.why, /this fix changed/);
   assert.match(applyChange(n, { fix: { what: "which door?", ask: true } }, "t4").why, /waits for/);

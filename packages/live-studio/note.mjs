@@ -37,7 +37,9 @@ const HELP = `Work on a creator's note inside the film. ID: the id or number lis
                                             An optional description follows ID.
                                             On a note whose fix still waits for the check, done replaces that fix
                                             (new score, text and picture); the earlier one stays in the history.
-  bun run note edit ID [options] [text]     amend a pending fix in place, without a history entry (same as done --amend)
+  bun run note edit ID [options] [text]     change a pending fix while it waits for the check (same as done --amend):
+                                            what you do not name carries over; the earlier one stays in the history
+                                            and the creator can no longer score it
   bun run note ask ID "your question"       not sure what they want: the question waits for their answer the same way
   bun run note learned ID "the rule, where" for a note they asked you to remember (bun run notes lists those): the
                                             lasting rule you drew and where you kept it (this film: src or lessons/,

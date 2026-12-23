@@ -106,23 +106,24 @@ const appendFix = (n, fix, at) => {
 const amendLastFix = (n, fix, at) => {
   const prev = lastFix(n);
   if (!prev) return;
-  if (typeof fix.what === "string" && fix.what.length > 0) prev.what = fix.what;
-  if (fix.rating !== undefined) prev.rating = fix.rating;
-  if (fix.checkpoint !== undefined) prev.checkpoint = fix.checkpoint;
-  if (typeof fix.after === "string" && fix.after.trim()) {
-    prev.after = fix.after.trim();
-    delete prev.noAfterReason;
-  }
-  if (typeof fix.noAfterReason === "string" && fix.noAfterReason.trim()) {
-    prev.noAfterReason = fix.noAfterReason.trim();
-    delete prev.after;
-  }
-  if (typeof fix.t === "number" && Number.isFinite(fix.t) && fix.t >= 0) {
-    prev.t = +fix.t.toFixed(3);
-  }
-  const cam = cleanFixCam(fix.cam);
-  if (cam) prev.cam = cam;
-  prev.amendedAt = at;
+  const after = fix.after?.trim();
+  const reason = fix.noAfterReason?.trim();
+  appendFix(
+    n,
+    {
+      what: fix.what || prev.what,
+      rating: fix.rating ?? prev.rating,
+      checkpoint: fix.checkpoint ?? prev.checkpoint,
+      after: after || (reason ? undefined : prev.after),
+      noAfterReason: reason || (after ? undefined : prev.noAfterReason),
+      t: Number.isFinite(fix.t) && fix.t >= 0 ? fix.t : prev.t,
+      cam: cleanFixCam(fix.cam) ?? prev.cam,
+    },
+    at,
+  );
+  if (!prev.work) return;
+  n.fixes.at(-1).work = prev.work;
+  delete prev.work;
 };
 
 const STEPS = {
