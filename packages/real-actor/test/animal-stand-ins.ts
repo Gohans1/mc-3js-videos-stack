@@ -43,10 +43,10 @@ function turns(name: string, times: number[], angles: number[]): THREE.Quaternio
 
 const keys = (seconds: number) => Array.from({ length: KEYS + 1 }, (_, i) => (i / KEYS) * seconds);
 
-function legTracks(leg: Leg, segment: number, seconds: number, at: Paw, offset: number) {
+function legTracks(leg: Leg, segment: number, seconds: number, at: Paw) {
   const times = keys(seconds);
   const angles = times.map((t) => {
-    const [forward, up] = at(offset ? THREE.MathUtils.euclideanModulo(t / seconds - leg.lands, 1) : t);
+    const [forward, up] = at(THREE.MathUtils.euclideanModulo(t / seconds - leg.lands, 1));
     const down = HIP - up;
     const aim = Math.atan2(-forward, down);
     const bend = leg.knee * Math.acos(Math.min(1, Math.hypot(forward, down) / (2 * segment)));
@@ -64,7 +64,7 @@ function stepping(u: number): [number, number] {
 const still: Paw = () => [0, 0];
 
 function cycle(name: string, legs: readonly Leg[], segment: number, seconds: number, at: Paw = stepping) {
-  return new THREE.AnimationClip(name, seconds, legs.flatMap((leg) => legTracks(leg, segment, seconds, at, 1)));
+  return new THREE.AnimationClip(name, seconds, legs.flatMap((leg) => legTracks(leg, segment, seconds, at)));
 }
 
 function body(legs: readonly Leg[], segment: number, names: { pelvis: string; chest: string; neck: string; head: string }) {
@@ -88,26 +88,7 @@ export function catStandIn(): QuadrupedRig {
   return createQuadrupedRig("Stand-in cat", model);
 }
 
-function curve(points: readonly (readonly [number, number])[], t: number): number {
-  const next = points.findIndex(([at]) => at >= t);
-  if (next <= 0) return points[next === 0 ? 0 : points.length - 1]![1];
-  const [a, from] = points[next - 1]!;
-  const [b, to] = points[next]!;
-  return THREE.MathUtils.lerp(from, to, THREE.MathUtils.smoothstep(t, a, b));
-}
-
-const LIFT = [[0, 0], [0.3, -0.11], [0.45, -0.04], [0.6, 0.3], [0.85, 0.9], [1.05, 0.5], [1.2, 0.03], [1.32, -0.15], [1.9, 0]] as const;
-const FRONT = [[0.33, 0], [0.45, 0.6], [0.7, 1.2], [0.9, 0.5], [1.05, 0]] as const;
-const HIND = [[0.48, 0], [0.6, 0.45], [0.9, 1.35], [1.1, 0.5], [1.17, 0]] as const;
 const DEER_SEGMENT = 0.8;
-
-function jumpClip(): THREE.AnimationClip {
-  const seconds = 1.9;
-  const times = keys(seconds);
-  const hips = times.flatMap((t) => [0, HIP + curve(LIFT, t), -0.5]);
-  const legs = DEER_LEGS.flatMap((leg) => legTracks(leg, DEER_SEGMENT, seconds, (t) => [0, curve(leg.knee > 0 ? FRONT : HIND, t) - curve(LIFT, t)], 0));
-  return new THREE.AnimationClip("JumpStand", seconds, [new THREE.VectorKeyframeTrack("RigPelvis_02.position", times, hips), ...legs]);
-}
 
 export function deerStandIn(): QuadrupedRig {
   const { model } = body(DEER_LEGS, DEER_SEGMENT, { pelvis: "RigPelvis_02", chest: "RigChest_013", neck: "RigNeck1_019", head: "RigHead_00" });
@@ -118,7 +99,6 @@ export function deerStandIn(): QuadrupedRig {
     cycle("Run", DEER_LEGS, DEER_SEGMENT, 0.4),
     cycle("Stand_Breathing_01", DEER_LEGS, DEER_SEGMENT, 1, still),
     new THREE.AnimationClip("Stand_Eating_01", 4, [turns("RigNeck1_019", grazing, grazing.map((t) => 1 + 0.2 * Math.sin((t * Math.PI) / 2)))]),
-    jumpClip(),
   ];
   return createQuadrupedRig("Stand-in deer", model);
 }

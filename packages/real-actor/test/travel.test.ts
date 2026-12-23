@@ -7,25 +7,6 @@ import { catStandIn as animal, deerStandIn, paws, wolfStandIn } from "./animal-s
 
 const pose = (rig: QuadrupedRig) => [...rig.bones.keys()].flatMap((name) => rig.world(name).toArray());
 
-function fastestTurn(rig: QuadrupedRig, draw: (t: number) => void, from: number, to: number): number {
-  let most = 0;
-  let before: THREE.Quaternion[] | null = null;
-  for (let i = Math.round(from * 30); i <= to * 30; i++) {
-    draw(i / 30);
-    const now = [...rig.bones.values()].map((b) => b.quaternion.clone());
-    before?.forEach((q, k) => (most = Math.max(most, THREE.MathUtils.radToDeg(q.angleTo(now[k]!)))));
-    before = now;
-  }
-  return most;
-}
-
-const JUMP: AnimalCue[] = [
-  { t: 0, at: [0, 0] },
-  { t: 1, at: [0, 0], act: "jump" },
-  { t: 1.8, at: [0, 2] },
-  { t: 3, at: [0, 2] },
-];
-
 describe("animal travel", () => {
   test("is at each cue's place at the cue's time", () => {
     const tr = travel(animal(), [
@@ -103,25 +84,6 @@ describe("animal travel", () => {
     expect(Math.max(...apart)).toBeGreaterThan(0.1);
   });
 
-  test("crouches, flies a gravity arc and gives on landing", () => {
-    const rig = animal();
-    const tr = travel(rig, [
-      { t: 0, at: [0, 0] },
-      { t: 1, at: [0, 0], act: "jump" },
-      { t: 1.8, at: [0, 2] },
-      { t: 3, at: [0, 2] },
-    ]);
-    const hip = (t: number) => {
-      tr.at(t);
-      return rig.world("pelvis").y;
-    };
-    const standing = hip(0.3);
-    expect(hip(0.88)).toBeLessThan(standing - 0.08);
-    expect(tr.where(1.4).y).toBeCloseTo((9.81 * 0.8 ** 2) / 8, 1);
-    expect(hip(1.98)).toBeLessThan(standing - 0.06);
-    expect(hip(2.9)).toBeCloseTo(standing, 1);
-  });
-
   test("turns the head to what it looks at, only as far as is comfortable", () => {
     const facing = (look: [number, number, number]) => {
       const rig = animal();
@@ -136,25 +98,6 @@ describe("animal travel", () => {
     expect(ahead).toBeGreaterThan(0.75);
     expect(ahead).toBeLessThan(1.1);
     expect(facing([5, 1.3, -1])).toBeLessThan(1.35);
-  });
-
-  test("lands a leaping cat without a one-frame snap", () => {
-    const rig = animal();
-    const tr = travel(rig, JUMP);
-    expect(fastestTurn(rig, (t) => tr.at(t), 1.5, 2.5)).toBeLessThan(30);
-  });
-
-  test("puts a leaping deer's hooves down at the landing cue, on the ground and without skating", () => {
-    const rig = deerStandIn();
-    const tr = travel(rig, JUMP);
-    const front = Array.from({ length: 60 }, (_, i) => {
-      tr.at(1.2 + i / 60);
-      return { t: 1.2 + i / 60, paw: paws(rig)[0]! };
-    });
-    const down = front.findIndex((f) => f.paw.y < 0.03);
-    expect(front[down]!.t).toBeGreaterThan(1.74);
-    front.slice(down).forEach((f) => expect(Math.hypot(f.paw.x - front[down]!.paw.x, f.paw.z - front[down]!.paw.z)).toBeLessThan(0.06));
-    expect(Math.min(...front.map((f) => f.paw.y))).toBeGreaterThan(-0.02);
   });
 
   test("keeps grazing long after the last cue", () => {
@@ -218,9 +161,5 @@ describe("animal travel", () => {
     };
     expect(span({ t: 0, at: [0, 0] }, "spine_01")).toBeGreaterThan(0.004);
     expect(span({ t: 0, at: [0, 0], act: "graze" }, "nose")).toBeGreaterThan(0.02);
-  });
-
-  test("refuses a jump with nowhere to land", () => {
-    expect(() => travel(animal(), [{ t: 0, at: [0, 0], act: "jump" }])).toThrow("land");
   });
 });

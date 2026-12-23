@@ -171,7 +171,6 @@ export function bakeMotion(body: AnimalBody, cues: readonly AnimalCue[], ground:
     set(i, "roll", -THREE.MathUtils.clamp(Math.atan((slow[i]! * spin) / G) * 0.45, -0.18, 0.18));
     set(i, "spine", THREE.MathUtils.clamp((yaw[Math.min(n - 1, i + 12)]! - yaw[i]!) * 0.45, -0.3, 0.3));
     set(i, "neckSide", THREE.MathUtils.clamp((yaw[Math.min(n - 1, i + 18)]! - yaw[i]!) * 0.7, -0.5, 0.5));
-    set(i, "arc", -1);
     const still = (k: number) => !moving(THREE.MathUtils.clamp(k, 0, n - 1));
     set(i, "quiet", still(i) && still(i - 30) && still(i + 30) ? 1 : 0);
     if (t < from) set(i, "quiet", 0);
@@ -224,7 +223,7 @@ export function bakeMotion(body: AnimalBody, cues: readonly AnimalCue[], ground:
     if (graze > 0) set(i, "quiet", read(i, "quiet") * (1 - eased(graze)));
   }
 
-  cues.forEach((c, j) => {
+  cues.forEach((c) => {
     if (c.act === "startle") {
       const up = 0.14 * h;
       const air = Math.sqrt((8 * up) / G);
@@ -243,34 +242,6 @@ export function bakeMotion(body: AnimalBody, cues: readonly AnimalCue[], ground:
         set(i, "quiet", read(i, "quiet") * (1 - alert));
       });
     }
-    const land = cues[j + 1];
-    if (c.act !== "jump" || !land) return;
-    const T = land.t - c.t;
-    const y0 = ground(c.at[0], c.at[1]);
-    const rise = (ground(land.at[0], land.at[1]) - y0 + (G * T * T) / 2) / T;
-    const run = Math.hypot(land.at[0] - c.at[0], land.at[1] - c.at[1]) / T;
-    const fall = Math.abs(rise - G * T);
-    const give = h * THREE.MathUtils.clamp(0.1 * Math.sqrt(fall / Math.sqrt(G * h)), 0.05, 0.2);
-    const clip = body.jumps;
-    const tail = v[Math.min(n - 1, Math.round((land.t + 0.1 - from) * HZ))]! > full ? 0.05 : 0.5;
-    each(c.t - 0.3, land.t + 0.5, (i, t) => {
-      const u = t - c.t;
-      if (u >= T) set(i, "arc", 1);
-      if (u > 0 && u < T) {
-        set(i, "y", y0 + rise * u - (G / 2) * u * u);
-        set(i, "air", during(t, c.t, land.t, 0.08, 0.08) > 0.5 ? 1 : 0);
-        set(i, "arc", u / T);
-        const along = -Math.atan2(rise - G * u, Math.max(run, 0.5));
-        if (!clip) set(i, "pitch", THREE.MathUtils.lerp(read(i, "pitch"), 0.55 * along, during(t, c.t, land.t, 0.12, 0.12)));
-      }
-      if (clip) set(i, "jumpTau", u < 0 ? clip.off + (0.22 * u) / 0.3 : u < T ? clip.off + ((clip.down - clip.off) * u) / T : clip.down + u - T);
-      else {
-        add(i, "dip", 0.14 * h * bump((u + 0.24) / 0.24));
-        add(i, "dip", give * bump((t - land.t) / 0.36));
-      }
-      set(i, "jump", during(t, c.t - 0.3, land.t + tail, 0.15, 0.2));
-      set(i, "quiet", 0);
-    });
   });
 
   const lookYaw = new Float32Array(n);
@@ -324,7 +295,7 @@ export function bakeMotion(body: AnimalBody, cues: readonly AnimalCue[], ground:
   for (let i = 0; i < n; i++) set(i, "quiet", quiet[i]!);
 
   const scratch = Object.fromEntries(FIELDS.map((k) => [k, 0])) as BodyState;
-  const unblended = new Set<keyof BodyState>(["turnLeft", "startGait", "air", "arc"]);
+  const unblended = new Set<keyof BodyState>(["turnLeft", "startGait", "air"]);
   return {
     from,
     samples: n,

@@ -1,6 +1,6 @@
 import * as THREE from "three";
 
-export type AnimalAct = "graze" | "startle" | "jump" | "sneak";
+export type AnimalAct = "graze" | "startle" | "sneak";
 
 export interface AnimalCue {
   t: number;
@@ -76,7 +76,6 @@ export function animalPath(cues: readonly AnimalCue[]): (t: number) => PathSpot 
   for (let i = 1; i < cues.length; i++) {
     if (!(cues[i]!.t > cues[i - 1]!.t)) throw new Error(`travel cues must rise in time: ${cues[i - 1]!.t} then ${cues[i]!.t}`);
   }
-  if (cues.at(-1)!.act === "jump") throw new Error("travel: a jump cue needs a later cue to land on");
   const places: THREE.Vector3[] = [];
   const placeOf = cues.map((c) => {
     const last = places.at(-1);
@@ -93,11 +92,7 @@ export function animalPath(cues: readonly AnimalCue[]): (t: number) => PathSpot 
   const reverses = (p: number) => (p > 0 && p < places.length - 1 ? Math.abs(wrap(bearing(p, p + 1) - bearing(p - 1, p))) : 0);
   const corners = new Set<number>();
   places.forEach((_, p) => reverses(p) > BACK && corners.add(p));
-  cues.forEach((c, i) => {
-    const p = placeOf[i]!;
-    if (i > 0 && placeOf[i - 1] === p) corners.add(p);
-    if (c.act === "jump" || cues[i - 1]?.act === "jump") corners.add(p);
-  });
+  placeOf.forEach((p, i) => i > 0 && placeOf[i - 1] === p && corners.add(p));
   const path = new THREE.CurvePath<THREE.Vector3>();
   const placeAt = [0];
   let length = 0;
@@ -116,30 +111,23 @@ export function animalPath(cues: readonly AnimalCue[]): (t: number) => PathSpot 
 
   const metres = placeOf.map((p) => placeAt[p]!);
   const lasts = (i: number) => cues[i + 1]!.t - cues[i]!.t;
-  const around = cues.map((c, i) => {
+  const around = cues.map((_, i) => {
     const p = placeOf[i]!;
     if (i === 0 || i === cues.length - 1 || placeOf[i - 1] === p || placeOf[i + 1] === p || reverses(p) <= BACK) return 0;
-    if (c.act === "jump" || cues[i - 1]!.act === "jump") return 0;
     return Math.min(turnSeconds(reverses(p)) / 2, 0.4 * lasts(i - 1), 0.4 * lasts(i));
   });
   const facing = cues[0]!.yaw === undefined ? 0 : Math.abs(wrap(bearing(0, 1) - cues[0]!.yaw));
-  const setOff = facing > 0.15 && placeOf[1] !== placeOf[0] && cues[0]!.act !== "jump" ? Math.min(turnSeconds(facing), 0.4 * lasts(0)) : 0;
+  const setOff = facing > 0.15 && placeOf[1] !== placeOf[0] ? Math.min(turnSeconds(facing), 0.4 * lasts(0)) : 0;
   const rate = cues.slice(1).map((c, i) => (metres[i + 1]! - metres[i]!) / (c.t - cues[i]!.t));
-  const speedAt = cues.map((c, i) => {
+  const speedAt = cues.map((_, i) => {
     const before = rate[i - 1] ?? 0;
     const after = rate[i] ?? 0;
     if (before < SAME || after < SAME || around[i]) return 0;
-    if (c.act === "jump") return Math.min(after, 2 * before);
-    if (cues[i - 1]!.act === "jump") return Math.min(before, 2 * after);
     return (2 * before * after) / (before + after);
   });
   const spans = cues.slice(1).map((c, i) => {
     const a = cues[i]!;
     const d = metres[i + 1]! - metres[i]!;
-    if (a.act === "jump") {
-      const v = d / (c.t - a.t);
-      return { t: a.t, end: c.t, from: metres[i]!, v0: v, cruise: v, v1: v, up: 0, down: 0 };
-    }
     const bolting = a.act === "startle" || cues[i - 1]?.act === "startle";
     const go = a.t + (i === 0 ? setOff : around[i]!);
     return span(go, c.t - around[i + 1]!, metres[i]!, d, speedAt[i]!, speedAt[i + 1]!, bolting ? BOLT : ACCEL);
