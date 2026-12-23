@@ -88,7 +88,7 @@ describe("perform supports in-place locomotion speed", () => {
       { walk: { motion: inPlaceWalk(), speed: 1.5 }, idle: { motion: idleClip() } },
       [
         { t: 0, at: [0, 0], act: "walk" },
-        { t: 2, at: [0, 0.75], act: "idle" },
+        { t: 2, at: [0, 0.75], act: "idle", fade: 0 },
       ],
       { seed: 0 },
     );
@@ -288,7 +288,7 @@ describe("perform measures horizontal travel consistently with clipFacts", () =>
       { walk: { motion: noisyWalk, speed: 1.5 }, idle: { motion: idleClip() } },
       [
         { t: 0, at: [0, 0], act: "walk" },
-        { t: 2, at: [0, 3], act: "idle" },
+        { t: 2, at: [0, 3], act: "idle", fade: 0 },
       ],
       { seed: 0 },
     );
@@ -349,7 +349,7 @@ describe("perform measures horizontal travel consistently with clipFacts", () =>
     ]);
     const show = perform(person, { walk: { motion: diagWalk }, idle: { motion: idleClip() } }, [
       { t: 0, at: [0, 0], act: "walk" },
-      { t: 2, at: [0, 2], act: "idle" },
+      { t: 2, at: [0, 2], act: "idle", fade: 0 },
     ], { seed: 0 });
 
     const expectedHeading = Math.atan2(0.6, 0.8);

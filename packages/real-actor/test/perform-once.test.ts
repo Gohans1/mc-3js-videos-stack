@@ -372,7 +372,7 @@ describe("perform once, trimmed, and cut-short carrying/turning clips", () => {
     const beforeCut = person.rotation.y;
     show.at(1.0);
     expect(Math.abs(THREE.MathUtils.radToDeg(person.rotation.y - beforeCut))).toBeLessThan(2);
-    show.at(1.5);
+    show.at(1.75);
     expect(THREE.MathUtils.radToDeg(person.rotation.y)).toBeCloseTo(0, 0);
   });
 

@@ -1,6 +1,6 @@
 import * as THREE from "three";
 
-import { type BlendMode, blendRigPose, type BoundaryState, createRigPose, type RigPose } from "./blend";
+import { type BlendMode, blendRigPose, type BoundaryState, createRigPose, mixPose, type RigPose } from "./blend";
 import { legCorrector, type LegBones, type LegPoints, legPoints, legSampler } from "./foot-leg";
 import { type FootFrame, footPlan, type FootState, type Frame, PLAN_AHEAD, PLAN_HZ } from "./foot-plan";
 
@@ -31,6 +31,7 @@ export interface DrawSpec {
   terrain: boolean;
   level: boolean;
   travels: boolean;
+  under: readonly { act: string; time: number; share: number }[];
 }
 
 export interface FootPlantSource {
@@ -94,8 +95,9 @@ export function createFootPlant(source: FootPlantSource) {
   };
 
   const now = createRigPose(chain.length);
+  const spare = createRigPose(chain.length);
   const blended = createRigPose(chain.length);
-  const poseOf = (act: string, time: number) => {
+  const poseOf = (act: string, time: number, now: RigPose) => {
     now.pos.set(rest.pos);
     now.quat.set(rest.quat);
     for (const { boneIndex, kind, interpolant } of legSamplers.get(act)!) {
@@ -131,7 +133,7 @@ export function createFootPlant(source: FootPlantSource) {
     for (let k = 0; k <= n; k++) {
       const time = Math.min((k / n) * act.duration, act.duration - 1e-4);
       const yaw = source.carried(name, time, root);
-      sample(poseOf(name, time), root, yaw, out);
+      sample(poseOf(name, time, now), root, yaw, out);
       upright &&= standing(out, root.y);
       toes[0].push(out[0].toe.clone());
       toes[1].push(out[1].toe.clone());
@@ -243,7 +245,8 @@ export function createFootPlant(source: FootPlantSource) {
       slot.i = i;
       const spec = source.spec(Math.min(from + i / PLAN_HZ, last), root);
       const clip = clipOf(spec.act);
-      let pose = poseOf(spec.act, spec.time);
+      let pose = poseOf(spec.act, spec.time, now);
+      for (const { act, time, share } of spec.under) mixPose(pose, poseOf(act, time, spare), share);
       const boundary = spec.into < spec.fade ? boundaryOf(spec.leg) : null;
       if (boundary)
         pose = blendRigPose(

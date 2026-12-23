@@ -85,7 +85,7 @@ const turnBetween = (from: number, to: number) =>
   Math.atan2(Math.sin(to - from), Math.cos(to - from));
 const smooth = (u: number) => THREE.MathUtils.smoothstep(u, 0, 1);
 const arcRaise = (arc: number, u: number, lift: number) =>
-  arc ? Math.max(0, arc * Math.sin(Math.PI * u) ** 1.2 - lift) : 0;
+  arc ? Math.max(0, arc * Math.sin(Math.PI * u) ** 1.2 - Math.max(0, lift)) : 0;
 
 export function footPlan(
   read: (i: number) => Frame,

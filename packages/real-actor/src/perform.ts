@@ -9,14 +9,17 @@ import {
   capturePose,
   computeBoundary,
   createRigPose,
+  mixPose,
   type RigPose,
 } from "./blend";
+import { bodyWeight, type SetOff } from "./body-weight";
 import { measureClassicPace } from "./classic-pace";
 import { rigPosture } from "./clip-facts";
 import { measureInPlaceLocomotionPace } from "./clips";
 import { cloneRealisticEyes } from "./eyes";
 import { findLegs } from "./foot-leg";
 import { createFootPlant, type DrawSpec } from "./foot-plant";
+import { type Chain, planWalks } from "./momentum";
 import { clipLids, forgetNaturalLids, naturalBlink, soundsStill } from "./natural-blink";
 import { RELAXED_HAND_CLIPS, relaxedHands } from "./natural-hands";
 import { isAmbient, isDance, isDrill, personPhase } from "./natural-phase";
@@ -43,6 +46,7 @@ import {
   type SharedCloneOwnership,
   stripSharedUserData,
 } from "./person";
+import { turnLead, turnSeconds } from "./turn-lead";
 
 export type { BlendMode } from "./blend";
 export { releaseGltfAssets } from "./noise";
@@ -51,6 +55,12 @@ const HIPS = "mixamorigHips";
 const SOLES = { L: "Left", R: "Right" } as const;
 const TRAVELS = 0.1;
 const PACE_OFF = 0.12;
+const RIDES = 2.5;
+const DRIFT = 0.35;
+const HESITATION = 0.25;
+const ONCE_TURN = 0.6;
+const FIRST_STEP = 0.45;
+const TRUNK = ["Spine", "Spine1", "Spine2", "Neck", "Head"];
 
 export type Performer = THREE.Object3D & {
   soleNow?: (side: "L" | "R", out: THREE.Vector3) => THREE.Vector3;
@@ -849,7 +859,10 @@ export function perform(
   const own = natural ? personPhase(person, start[0], start.at(-1)!) : 0;
   const hands = relaxed.size ? relaxedHands(person, own) : null;
   const legChain = legBones?.flatMap((leg) => [leg.upper, leg.lower, leg.foot]) ?? [];
-  for (const bone of [...legChain, ...(hands?.bones ?? [])])
+  const trunk = natural
+    ? [...TRUNK.flatMap((name) => person.getObjectByName(`mixamorig${name}`) ?? []), hips]
+    : [];
+  for (const bone of [...legChain, ...(hands?.bones ?? []), ...trunk])
     if (!boneIndexMap.has(bone)) boneIndexMap.set(bone, animatedBones.push(bone) - 1);
   const restPose = capturePose(animatedBones);
   const extraMixer = extraClips.size > 0 ? new THREE.AnimationMixer(person) : null;
@@ -886,6 +899,8 @@ export function perform(
     fade: number;
     blend: BlendMode;
     stride: Stride;
+    chain: Chain | null;
+    turning: number;
   };
   const phase = seed ? THREE.MathUtils.euclideanModulo(seed * 0.618034, 1) : 0;
   const legs: Leg[] = [];
@@ -925,13 +940,18 @@ export function perform(
       fade: cue.fade ?? fade,
       blend: cue.blend ?? blend,
       stride: { from: 0, offset: asDrawn(cue.act) ? 0 : phase },
+      chain: null,
+      turning: 0,
     });
     if (!cue.hide) {
       walked += length;
       yaw += twistAt(twists[cue.act]!, played);
     }
   });
-  const endYaw = (leg: Leg) => leg.yaw + twistAt(twists[leg.cue.act]!, leg.played);
+  const freeHeading = (leg: Leg) => Boolean(leg.chain) && leg.cue.yaw === undefined;
+  const headingOf = (leg: Leg, t: number) => leg.chain!.walk.heading(t) - facts[leg.cue.act]!.heading;
+  const endYaw = (leg: Leg) =>
+    (freeHeading(leg) ? headingOf(leg, leg.end) : leg.yaw) + twistAt(twists[leg.cue.act]!, leg.played);
   const carriedTo = (leg: Leg, t: number, yaw: number, out: THREE.Vector3) =>
     carryAt(carries[leg.cue.act]!, t, out).applyAxisAngle(UP, yaw).add(leg.from);
   const fix = (n: number) => n.toFixed(2);
@@ -943,7 +963,7 @@ export function perform(
     const was = prev && !prev.cue.hide ? endYaw(prev) : facing;
     const yawDelta = Math.abs(turnTo(was, facing, 1) - was);
     const spinWarning =
-      yawDelta > SPIN
+      yawDelta > SPIN && !leg.turning
         ? [
             `cue at ${cue.t} s: ${cue.act} turns ${THREE.MathUtils.radToDeg(yawDelta).toFixed(0)}° on the spot in ${turn} s, so the body spins on planted feet: give this cue a turn clip (real-asset shelf turn --type motion) or turn less than ${THREE.MathUtils.radToDeg(SPIN).toFixed(0)}°`,
           ]
@@ -992,6 +1012,13 @@ export function perform(
     const fact = facts[leg.cue.act]!;
     if (fact.duration <= 0) return 0;
     if (fact.once) return THREE.MathUtils.clamp(t - leg.cue.t, 0, Math.max(0, fact.duration - 1e-4));
+    if (leg.chain) {
+      const { walk, first } = leg.chain;
+      const head = legs[first]!;
+      const { speed, duration } = facts[head.cue.act]!;
+      const cycles = walk.cycles(t) + (head.walked - head.stride.from) / (speed * duration) + head.stride.offset;
+      return THREE.MathUtils.euclideanModulo(cycles * fact.duration, fact.duration);
+    }
     if (leg.length > 0 && fact.speed > 0)
       return THREE.MathUtils.euclideanModulo(
         (leg.walked - leg.stride.from + leg.length * u) / fact.speed +
@@ -1012,17 +1039,14 @@ export function perform(
       !facts[cue.act]!.once &&
       facts[cue.act]!.speed > 0 &&
       !inStep.has(cue.act),
-    ({ cue, length }) => !cue.hide && length < 0.01 && !facts[cue.act]!.once,
   );
   const progress = (leg: Leg, t: number) =>
     leg.end > leg.cue.t ? THREE.MathUtils.clamp((t - leg.cue.t) / (leg.end - leg.cue.t), 0, 1) : 1;
 
-  const sampleRawLegPose = (leg: Leg, t: number, out: RigPose) => {
+  const sampleAct = (act: string, time: number, out: RigPose) => {
     out.pos.set(restPose.pos);
     out.quat.set(restPose.quat);
-    const clampedT = Math.max(t, leg.cue.t);
-    const time = clipTime(leg, clampedT, progress(leg, clampedT));
-    const samplers = actSamplers.get(leg.cue.act)!;
+    const samplers = actSamplers.get(act)!;
     for (let s = 0; s < samplers.length; s++) {
       const sampler = samplers[s]!;
       const v = sampler.interpolant.evaluate(time);
@@ -1040,6 +1064,87 @@ export function perform(
       }
     }
   };
+
+  const under = createRigPose(animatedBones.length);
+  const sampleRawLegPose = (leg: Leg, t: number, out: RigPose) => {
+    const clampedT = Math.max(t, leg.cue.t);
+    sampleAct(leg.cue.act, clipTime(leg, clampedT, progress(leg, clampedT)), out);
+    for (const { act, time, share } of standingUnder(leg, clampedT)) {
+      sampleAct(act, time, under);
+      mixPose(out, under, share);
+    }
+  };
+
+  const size = Math.abs(person.getWorldScale(new THREE.Vector3()).y);
+  const shank = legBones ? legBones[0].lower.position.length() + legBones[0].foot.position.length() : 0;
+  const unit = legBones?.[0].lower.getWorldScale(new THREE.Vector3()).y ?? 0;
+  const tempo = 1 + 0.15 * (((step * 13) % 1) * 2 - 1);
+  const walksTo = (leg: Leg) => {
+    const { speed: pace, once, duration } = facts[leg.cue.act]!;
+    const run = Math.hypot(leg.to.x - leg.from.x, leg.to.z - leg.from.z);
+    const seconds = leg.end - leg.cue.t;
+    const walking =
+      !leg.cue.hide &&
+      !asDrawn(leg.cue.act) &&
+      !once &&
+      !dancing.has(leg.cue.act) &&
+      pace >= TRAVELS &&
+      duration > 0 &&
+      run >= 0.01 &&
+      seconds > 1e-3 &&
+      run <= RIDES * pace * seconds;
+    return walking
+      ? { from: leg.from, to: leg.to, start: leg.cue.t, end: leg.end, pace, stride: pace * duration }
+      : null;
+  };
+  if (natural) {
+    const drilled = legs.some((leg) => walksTo(leg) && inStep.has(leg.cue.act));
+    const chains = planWalks(
+      legs.map((leg) => {
+        const stretch = walksTo(leg);
+        const { once, carried, speed: pace } = facts[leg.cue.act]!;
+        const shoved =
+          !stretch &&
+          Math.hypot(leg.to.x - leg.from.x, leg.to.z - leg.from.z) > DRIFT * (leg.end - leg.cue.t);
+        return {
+          stretch,
+          cut: leg.fade <= 0,
+          hidden: Boolean(leg.cue.hide),
+          moving: shoved || (once ? carried >= CARRIES : pace >= TRAVELS),
+        };
+      }),
+      {
+        leg: shank * unit || 0.86 * size,
+        delay: drilled ? 0 : HESITATION * ((step * 7) % 1),
+        tempo: drilled ? 1 : tempo,
+      },
+    );
+    legs.forEach((leg, i) => (leg.chain = chains[i] ?? null));
+  }
+  type Under = { act: string; time: number; share: number };
+  const NONE: Under[] = [];
+  function standingUnder(leg: Leg, t: number) {
+    const { chain } = leg;
+    if (!chain) return NONE;
+    const { walk, before, after } = chain;
+    const whole = walk.gait(t);
+    if (whole > 1 - 1e-4) return NONE;
+    const late =
+      before === null
+        ? 1
+        : after === null
+          ? 0
+          : THREE.MathUtils.smoothstep((t - walk.starts) / (walk.ends - walk.starts), 0, 1);
+    const stand = (i: number, share: number) => {
+      const other = legs[i]!;
+      return { act: other.cue.act, time: clipTime(other, t, progress(other, t)), share };
+    };
+    const first = (1 - whole) * (1 - late);
+    const list: Under[] = [];
+    if (before !== null && first > 0) list.push(stand(before, first / (whole + first)));
+    if (after !== null && late > 0) list.push(stand(after, (1 - whole) * late));
+    return list;
+  }
 
   const targetNowPose = createRigPose(animatedBones.length);
   const blendedPose = createRigPose(animatedBones.length);
@@ -1152,13 +1257,22 @@ export function perform(
     const revealed = Boolean(before?.cue.hide);
     const u = progress(leg, t);
     const into = Math.max(0, t - leg.cue.t);
+    const target = freeHeading(leg) ? headingOf(leg, t) : leg.yaw;
+    const inStride = freeHeading(leg) && before?.chain === leg.chain && freeHeading(before!);
     const facing =
-      before && !revealed ? turnTo(endYaw(before), leg.yaw, smooth(turn, into)) : leg.yaw;
+      before && !revealed && !inStride
+        ? turnTo(
+            endYaw(before),
+            target,
+            leg.turning ? THREE.MathUtils.smootherstep(into, 0, leg.turning) : smooth(turn, into),
+          )
+        : target;
 
     const clampedT = Math.max(t, leg.cue.t);
     const time = clipTime(leg, clampedT, u);
     const yaw = facing + (leg.cue.hide ? 0 : twistAt(twists[leg.cue.act]!, time));
     if (!leg.cue.hide && facts[leg.cue.act]!.carried) carriedTo(leg, time, yaw, here);
+    else if (leg.chain) leg.chain.walk.point(t, here);
     else here.lerpVectors(leg.from, leg.to, u);
     const terrain = Boolean(
       groundAt &&
@@ -1180,6 +1294,7 @@ export function perform(
       terrain,
       level: terrain || Math.abs(leg.to.y - leg.from.y) <= 0.5 * run + 0.05,
       travels: run > 0.05,
+      under: standingUnder(leg, clampedT),
     };
   };
 
@@ -1190,6 +1305,27 @@ export function perform(
     applyPose(animatedBones, targetNowPose);
     if (rigPosture(person, hips, head) === "lying") still.add(name);
   }
+  const stands = new Set<string>();
+  for (const name of natural ? actSamplers.keys() : []) {
+    const leg = legs.find((l) => l.cue.act === name)!;
+    sampleAct(name, clipTime(leg, leg.cue.t, 0), targetNowPose);
+    applyPose(animatedBones, targetNowPose);
+    if (rigPosture(person, hips, head) === "stand") stands.add(name);
+  }
+  const upright = (leg: Leg) => stands.has(leg.cue.act);
+  legs.forEach((leg, i) => {
+    const before = legs[i - 1];
+    if (!natural || !before || options.turn !== undefined || leg.fade <= 0) return;
+    if ([before, leg].some((l) => l.cue.hide || asDrawn(l.cue.act) || !upright(l))) return;
+    const from = endYaw(before);
+    const to = freeHeading(leg) ? headingOf(leg, (leg.cue.t + leg.end) / 2) : leg.yaw;
+    const angle = Math.abs(turnTo(from, to, 1) - from);
+    leg.turning = Math.min(
+      turnSeconds(angle, inStep.has(leg.cue.act) ? 1 : tempo),
+      leg.end > leg.cue.t ? leg.end - leg.cue.t : Infinity,
+      facts[leg.cue.act]!.once ? ONCE_TURN : Infinity,
+    );
+  });
   const blink = natural
     ? naturalBlink(person, own, [...actSamplers.keys()].some((name) => !still.has(name)))
     : null;
@@ -1227,6 +1363,21 @@ export function perform(
       start: sorted[0]!.t,
       groundAt,
     });
+
+  const setOffs: SetOff[] = [...new Set(legs.flatMap((leg) => (leg.chain ? [leg.chain] : [])))].map((chain) => {
+    const { walk, first } = chain;
+    const leg = legs[first]!;
+    sampleAct(leg.cue.act, clipTime(leg, walk.setsOff + FIRST_STEP, 0), targetNowPose);
+    applyPose(animatedBones, targetNowPose);
+    person.updateMatrixWorld(true);
+    const height = (side: "L" | "R") =>
+      person.getObjectByName(`mixamorig${SOLES[side]}Foot`)?.getWorldPosition(new THREE.Vector3()).y ?? 0;
+    return { walk, side: height("L") > height("R") ? -1 : 1 };
+  });
+  const weight = natural ? bodyWeight(person, setOffs, legBones) : null;
+  const lead = { head: 0, chest: 0 };
+  const elsewhere = new THREE.Vector3();
+  const facingAt = (t: number) => specAt(t, elsewhere).yaw;
 
   const here = new THREE.Vector3();
   let lastT = sorted[0]!.t;
@@ -1272,8 +1423,17 @@ export function perform(
     }
     hands?.apply(handWeight(i, t));
     blink?.(t, !still.has(leg.cue.act), drawnLids.get(leg.cue.act)?.(nowTime));
+    const bears = (l: Leg) => (!l.cue.hide && !asDrawn(l.cue.act) && upright(l) ? 1 : 0);
+    const before = legs[i - 1];
+    const eased = before && !before.cue.hide && into < leg.fade ? smooth(leg.fade, into) : 1;
+    const share = spec.shown ? THREE.MathUtils.lerp(before ? bears(before) : 0, bears(leg), eased) : 0;
+    if (share) {
+      const until = cuts.find((cut) => cut > t) ?? Infinity;
+      weight?.trunk(t, spec.facing, turnLead(facingAt, t, until - 1e-4, lead), share);
+    }
     person.updateMatrixWorld(true);
     if (spec.shown) plant?.apply(t);
+    if (share && plant) weight?.hips(t, spec.facing, share);
   };
 
   const toes = Object.fromEntries(

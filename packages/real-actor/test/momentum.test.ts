@@ -1,0 +1,137 @@
+import { describe, expect, test } from "bun:test";
+
+import * as THREE from "three";
+
+import { type Cue, perform, type PerformOptions } from "../src/perform";
+import { bone, clip, rig, swing } from "./natural-rig";
+
+const body = () => {
+  const { person } = rig();
+  const spine = bone("mixamorigSpine", [0, 0.1, 0], person.getObjectByName("mixamorigHips")!);
+  const neck = bone("mixamorigNeck", [0, 0.4, 0], spine);
+  bone("mixamorigHead", [0, 0.1, 0], neck);
+  person.updateMatrixWorld(true);
+  return person;
+};
+
+const show = (cues: Cue[], options: PerformOptions = {}) => {
+  const person = body();
+  const played = perform(
+    person,
+    {
+      idle: clip("Idle_Loop", []),
+      walk: { ...clip("Walk_Loop", swing), speed: 1.4 },
+      run: { ...clip("Run_Loop", swing), speed: 4 },
+    },
+    cues,
+    options,
+  );
+  const at = (t: number) => {
+    played.at(t);
+    person.updateMatrixWorld(true);
+    return person;
+  };
+  const place = (t: number) => at(t).position.clone();
+  const speed = (t: number) => place(t + 0.01).distanceTo(place(t - 0.01)) / 0.02;
+  return { at, place, speed };
+};
+
+const goThere = (act: string, far: number, seconds: number): Cue[] => [
+  { t: 0, at: [0, 0], act: "idle", yaw: 0 },
+  { t: 1, at: [0, 0], act },
+  { t: 1 + seconds, at: [0, far], act: "idle" },
+];
+
+describe("a body with weight", () => {
+  test("speed builds up from rest and runs down to it, and the cue's place is met on time", () => {
+    const { place, speed } = show(goThere("walk", 5, 4));
+    expect(speed(1.1)).toBeLessThan(0.4);
+    expect(speed(3)).toBeGreaterThan(1.25);
+    expect(speed(4.9)).toBeLessThan(0.4);
+    expect(place(1).z).toBeCloseTo(0, 3);
+    expect(place(5).z).toBeCloseTo(5, 3);
+  });
+
+  test("a run takes longer to stop than a walk", () => {
+    const braking = (act: string, far: number) => {
+      const { speed } = show(goThere(act, far, 5));
+      const cruise = speed(3);
+      let t = 3;
+      while (t < 6 && speed(t) > cruise * 0.9) t += 0.02;
+      return 6 - t;
+    };
+    expect(braking("run", 19)).toBeGreaterThan(braking("walk", 6.5) + 0.06);
+  });
+
+  test("a walk already under way is at full speed on its first frame", () => {
+    const opening = show([
+      { t: 0, at: [0, 0], act: "walk" },
+      { t: 4, at: [0, 5], act: "idle" },
+    ]);
+    expect(opening.speed(0.02)).toBeGreaterThan(1.2);
+    const cut = show([
+      { t: 0, at: [0, 0], act: "idle", yaw: 0 },
+      { t: 1, at: [0, 0], act: "walk", fade: 0 },
+      { t: 5, at: [0, 5], act: "idle" },
+    ]);
+    expect(cut.speed(1.02)).toBeGreaterThan(1.1);
+  });
+
+  test("a waypoint is rounded on its cue time without stopping or snapping round", () => {
+    const { at, place, speed } = show([
+      { t: 0, at: [0, 0], act: "idle", yaw: 0 },
+      { t: 1, at: [0, 0], act: "walk" },
+      { t: 4, at: [0, 4], act: "walk" },
+      { t: 7, at: [4, 4], act: "idle" },
+    ]);
+    expect(place(4).distanceTo(new THREE.Vector3(0, 0, 4))).toBeLessThan(0.01);
+    expect(speed(4)).toBeGreaterThan(0.8);
+    let yaw = at(3).rotation.y;
+    let most = 0;
+    for (let t = 3; t < 5; t += 1 / 30) {
+      const next = at(t).rotation.y;
+      most = Math.max(most, Math.abs(next - yaw));
+      yaw = next;
+    }
+    expect(THREE.MathUtils.radToDeg(most)).toBeLessThan(12);
+  });
+
+  test("a stop the cue times leave no room for is walked through, not braked in a frame", () => {
+    const { speed } = show([
+      { t: 0, at: [0, 0], act: "idle", yaw: 0 },
+      { t: 1, at: [0, 0], act: "run" },
+      { t: 3, at: [0, 8], act: "run" },
+      { t: 3.1, at: [0, 8.4], act: "idle" },
+    ]);
+    expect(speed(3.07)).toBeGreaterThan(2);
+  });
+
+  test("a turn on the spot is led by the head and takes longer the further round it goes", () => {
+    const turning = (yaw: number) => {
+      const { at } = show([
+        { t: 0, at: [0, 0], act: "idle", yaw: 0 },
+        { t: 1, at: [0, 0], act: "idle", yaw },
+      ]);
+      const head = (t: number) => {
+        const q = at(t).getObjectByName("mixamorigHead")!.getWorldQuaternion(new THREE.Quaternion());
+        const ahead = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
+        return Math.atan2(ahead.x, ahead.z);
+      };
+      let done = 1;
+      while (done < 4 && Math.abs(at(done).rotation.y - yaw) > 0.05) done += 0.02;
+      return { lead: head(1.25) - at(1.25).rotation.y, done };
+    };
+    const quarter = turning(Math.PI / 2);
+    expect(quarter.lead).toBeGreaterThan(0.2);
+    expect(turning(Math.PI * 0.9).done).toBeGreaterThan(quarter.done + 0.3);
+  });
+
+  test("people on one cue set off apart unless they share a seed", () => {
+    const places = (seed: number) => {
+      const { place } = show(goThere("walk", 5, 4), { seed });
+      return [1.3, 1.6, 2].map((t) => place(t).z.toFixed(4)).join();
+    };
+    expect(places(3)).toBe(places(3));
+    expect(places(4)).not.toBe(places(3));
+  });
+});

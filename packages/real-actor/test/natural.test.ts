@@ -211,10 +211,6 @@ describe("natural acting by default", () => {
     expect(await curl(false)).toBeGreaterThan(130);
   });
 
-  const wave = (turns: number) => {
-    const p = THREE.MathUtils.euclideanModulo(turns, 1);
-    return p < 0.5 ? 0.5 - 2 * p : 2 * p - 1.5;
-  };
   const setOff = (x: number, far: number, options: PerformOptions = {}, walk = "walk") => {
     const { person } = rig();
     const acts = {
@@ -232,7 +228,7 @@ describe("natural acting by default", () => {
       ],
       { feet: "clip", quiet: true, ...options },
     );
-    return [1.7, 1.9, 2.9].map((t) => {
+    return [1.3, 1.6, 2, 3.2].map((t) => {
       show.at(t);
       return {
         thigh: person.getObjectByName("mixamorigLeftUpLeg")!.rotation.x,
@@ -243,18 +239,13 @@ describe("natural acting by default", () => {
 
   test("setting off from standing leads with either foot, and not all at once", () => {
     const people = Array.from({ length: 24 }, (_, i) => setOff(i, 2 + (i % 4) * 0.3));
-    const leads = people.map((samples) => {
-      const expected = samples.map((s) => wave(s.walked / 1.2));
-      const clearest = expected.reduce((a, v, i) => (Math.abs(v) > Math.abs(expected[a]!) ? i : a), 0);
-      const lead = Math.sign(samples[clearest]!.thigh * expected[clearest]!);
-      samples.forEach((s, i) => expect(s.thigh).toBeCloseTo(lead * expected[i]!, 4));
-      return lead;
-    });
-    expect(new Set(leads)).toEqual(new Set([1, -1]));
-    const early = Array.from({ length: 24 }, (_, i) => setOff(i, 2)[0]!.walked.toFixed(3));
+    expect(new Set(people.map(([first]) => Math.sign(first!.thigh)))).toEqual(new Set([1, -1]));
+    const early = Array.from({ length: 24 }, (_, i) => setOff(i, 2)[1]!.walked.toFixed(3));
     expect(new Set(early).size).toBeGreaterThan(8);
-    for (const [i, [first, next]] of people.entries())
-      expect((next!.walked - first!.walked) / 0.2).toBeCloseTo((2 + (i % 4) * 0.3) / 2, 6);
+    for (const [i, [, , there, last]] of people.entries()) {
+      expect(there!.walked).toBeCloseTo((2 + (i % 4) * 0.3) / 2, 2);
+      expect(last!.walked).toBeCloseTo(2 + (i % 4) * 0.3, 6);
+    }
     expect(setOff(1, 2, { seed: 3 })).toEqual(setOff(1, 2, { seed: 3 }));
   });
 
