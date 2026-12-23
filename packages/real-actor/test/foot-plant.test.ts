@@ -11,16 +11,11 @@ import {
   type Drawn,
   fastest,
   floorOf,
-  gait,
   headingLag,
   jolts,
-  kneeling,
-  locked,
-  lying,
   play,
   rate,
   reachFor,
-  stance,
   worstSlide,
 } from "./foot-rig";
 import { legClip, leggedRig, stand } from "./leg-rig";
