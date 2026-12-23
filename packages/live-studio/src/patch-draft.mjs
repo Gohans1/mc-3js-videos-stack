@@ -47,6 +47,22 @@ export const countFrames = (file) =>
     ]),
   );
 
+export const frameSize = (file) =>
+  run("ffprobe", [
+    "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", file,
+  ])
+    .trim()
+    .split(",")
+    .map(Number);
+
+export const hasBFrames = (file) =>
+  Number(
+    run("ffprobe", [
+      "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=has_b_frames", "-of", "csv=p=0",
+      file,
+    ]),
+  ) > 0;
+
 export const chunkPieces = (items, per) => {
   let at = 0;
   return items.map(({ frames: [first, end], stamp, ...held }, i) => {
@@ -119,7 +135,7 @@ export const patchDraft = (draft, span, first) => {
   if (!whole.keys.includes(first) || (end !== whole.frames && !whole.keys.includes(end))) {
     throw new Error(`frames ${first}-${end - 1} do not start and end on the draft's keyframes`);
   }
-  const tmp = mkdtempSync(join(dirname(resolve(draft)), ".patch-"));
+  const tmp = mkdtempSync(join(dirname(resolve(draft)), `.patch-${process.pid}-`));
   try {
     const sameClock = ["-video_track_timescale", whole.timescale];
     const stretch = join(tmp, "stretch.mp4");

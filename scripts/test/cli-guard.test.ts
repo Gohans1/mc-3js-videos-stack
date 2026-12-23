@@ -1,4 +1,7 @@
-import { describe, expect, it } from "bun:test";
+import { afterAll, describe, expect, it } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 
 import { verdict } from "../../.claude/hooks/cli-guard.ts";
 
@@ -122,5 +125,60 @@ describe("cli-guard hook", () => {
     expect(verdict('for q in a b; do bun run find "$q"; done | head')).toContain(
       'Refused stage: `do bun run find "$q"`, whose output goes through `done | head`.',
     );
+  });
+});
+
+describe("cli-guard refuses git stash in the shared checkout", () => {
+  const root = mkdtempSync(join(tmpdir(), "guard-stash-"));
+  afterAll(() => rmSync(root, { recursive: true, force: true }));
+  const main = join(root, "main checkout").replaceAll("\\", "/");
+  const tree = join(root, "tree").replaceAll("\\", "/");
+  const scratch = join(root, "scratch").replaceAll("\\", "/");
+  for (const repo of [main, scratch, `${main}/vault/glsl-studies`]) mkdirSync(join(repo, ".git"), { recursive: true });
+  mkdirSync(join(main, "films"), { recursive: true });
+  mkdirSync(tree, { recursive: true });
+  writeFileSync(join(tree, ".git"), "gitdir: elsewhere\n");
+  const bash = (cmd: string, cwd: string) => verdict(cmd, "Bash", cwd, main);
+
+  it("refuses the forms that hide work, and says what to do instead", () => {
+    for (const cmd of [
+      "git stash",
+      "git stash push scripts/a.ts && bun test x; git stash pop",
+      "git --no-pager stash apply",
+      "git -c core.autocrlf=false stash -u",
+    ])
+      expect(bash(cmd, `${main}/films`), cmd).toContain("git show HEAD:<file>");
+    expect(verdict("git stash; bun run check", "PowerShell", main, main)).toContain("worktree");
+  });
+
+  it("follows cd and -C to the checkout the stash would touch", () => {
+    expect(bash(`cd "${main}" && git stash`, tree)).toContain("shared checkout");
+    expect(bash(`git -C "${main}/films" stash`, tree)).toContain("shared checkout");
+    expect(bash(`cd "$X" && cd "${main}" && git stash`, tree)).toContain("shared checkout");
+    expect(bash(`cd "${tree}" && git stash`, main)).toBeUndefined();
+    expect(bash(`git -C "${tree}" stash pop`, main)).toBeUndefined();
+  });
+
+  it("lets a path it cannot read through, and every repository that is not the shared one", () => {
+    expect(bash('git -C "$W" stash', main)).toBeUndefined();
+    expect(bash("cd ${WT} && git stash", main)).toBeUndefined();
+    expect(bash("git stash", scratch)).toBeUndefined();
+    expect(bash("git stash", `${main}/vault/glsl-studies`)).toBeUndefined();
+    expect(bash("git stash", tree)).toBeUndefined();
+  });
+
+  it("allows list, show and mere mentions of the words", () => {
+    expect(bash("git stash list", main)).toBeUndefined();
+    expect(bash("git stash show -p stash@{0}", main)).toBeUndefined();
+    expect(bash('git commit -m "never git stash here"', main)).toBeUndefined();
+    expect(bash("git commit -F - <<'EOF'\ngit stash is refused\nEOF", main)).toBeUndefined();
+    expect(verdict("git commit -m @'\ndon't run\ngit stash here\n'@", "PowerShell", main, main)).toBeUndefined();
+    expect(bash("echo git stash", main)).toBeUndefined();
+    expect(bash("git log --grep=stash", main)).toBeUndefined();
+  });
+
+  it("finds this repository's shared checkout by itself, also from a linked worktree", () => {
+    const git = Bun.spawnSync(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: import.meta.dir });
+    expect(verdict("git stash", "Bash", dirname(git.stdout.toString().trim()))).toContain("shared checkout");
   });
 });

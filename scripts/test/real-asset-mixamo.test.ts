@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -196,6 +196,33 @@ describe("Mixamo CLI offline info and in-place loop speed hint", () => {
     );
     return local;
   };
+
+  test("a get that needs the login names the other variant the shelf already holds", () => {
+    const film = tempDir("ra-mixamo-film-");
+    mkdirSync(join(film, "src"), { recursive: true });
+    writeFileSync(join(film, "src/scene.ts"), "");
+    for (const [held, ask, hint] of [
+      ["_inplace", [], "add --in-place"],
+      ["", ["--in-place"], "drop --in-place"],
+    ] as const) {
+      const local = setupVault();
+      const dir = join(local, "motion", "mixamo");
+      const ledger = JSON.parse(readFileSync(join(dir, "SOURCES.json"), "utf8"));
+      for (const file of Object.keys(ledger))
+        if (file !== `Female_Normal_Walk_c9c68c4c${held}.fbx`) delete ledger[file];
+      writeFileSync(join(dir, "SOURCES.json"), JSON.stringify(ledger));
+      const run = Bun.spawnSync(["bun", CLI, "get", `mixamo:${ID}`, ...ask, "--film", film], {
+        env: {
+          ...process.env,
+          MC_VAULT_ROOT: local,
+          REAL_BROWSER_PORT: "59871",
+          REAL_BROWSER_CHROME: join(local, "no-chrome.exe"),
+        },
+      });
+      expect(run.exitCode).not.toBe(0);
+      expect(run.stderr.toString()).toContain(hint);
+    }
+  });
 
   test("get --in-place on a looping in-place clip hints speed: <m/s> in next", () => {
     const local = setupVault();

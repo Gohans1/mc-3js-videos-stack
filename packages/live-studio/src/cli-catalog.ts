@@ -5888,7 +5888,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         type: "boolean",
         visibleWhen: { field: "target", in: ["clip", "final"] },
         tier: "advanced",
-        hint: "Join span_*.mp4 files into draft_video.mp4 / final_video.mp4; old spans are left out, the rest must match and cover the film once.",
+        hint: "Join span_*.mp4 files into draft_video.mp4 / final_video.mp4; newer spans replace older ones only where no second is lost, and a join that would show older frames over newer ones is not ready. Unreadable or mismatched spans are an error.",
       },
       {
         key: "--hide",

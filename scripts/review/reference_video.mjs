@@ -310,7 +310,7 @@ const REVIEW_SAMPLES = 8;
 
 const blurredRerender = (file) => {
   const name = basename(file);
-  const span = /^span_(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)\.mp4$/.exec(name);
+  const span = /^span_(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)(?:_\d+)?\.mp4$/.exec(name);
   if (span) return `bun run render clip --span ${span[1]},${span[2]} --samples ${REVIEW_SAMPLES}`;
   const chunk = /^c(\d+)\.mp4$/.exec(name);
   if (chunk) return `bun run render clip --chunks ${Number(chunk[1])} --samples ${REVIEW_SAMPLES}`;

@@ -281,3 +281,30 @@ test("sfx:get find saves each hit's preview, ranks them in next:, and pinning re
   assert.ok(readWavInfo(path.join(dir, "sound/sfx/meow.wav")).frames > 1000);
   assert.equal(served["/previews/1_7-hq.mp3"], 2);
 });
+
+test("sfx:get leaves a bed an older run folded to mono as it is and says how to get it in stereo", async (t) => {
+  const fixDir = fs.mkdtempSync(path.join(os.tmpdir(), "cli-sfx-fix-"));
+  t.after(() => fs.rmSync(fixDir, { recursive: true, force: true }));
+  const mp3 = makeMp3Buffer(fixDir, "wind.mp3", ["-f", "lavfi", "-i", "sine=frequency=440:duration=1"]);
+  let baseUrl = "";
+  baseUrl = await startMockFreesound(t, (req, res) => {
+    if (req.url.startsWith("/previews/")) return res.writeHead(200).end(mp3);
+    res.writeHead(200, { "Content-Type": "text/html" });
+    res.end(`<meta property="og:audio:artist" content="Tester"><div data-title="Wind" data-mp3="${baseUrl}/previews/7-lq.mp3"></div><a href="http://creativecommons.org/publicdomain/zero/1.0/">CC0</a>`);
+  });
+  const dir = makeTempFilm(t, { "sound/sfx_list.json": JSON.stringify({ wind: { id: 7, bed: true, for: "air" } }) });
+  const wav = path.join(dir, "sound/sfx/wind.wav");
+  const sfxGet = () => runCliAsync([], { cwd: dir, env: { FREESOUND_BASE: baseUrl } });
+  const first = await sfxGet();
+  assert.equal(first.status, 0, first.stderr);
+  assert.equal(readWavInfo(wav).channels, 2);
+  assert.doesNotMatch(first.stdout, /aside/);
+
+  const mono = path.join(fixDir, "mono.wav");
+  assert.equal(spawnSync("ffmpeg", ["-v", "error", "-y", "-i", wav, "-ac", "1", mono]).status, 0);
+  fs.copyFileSync(mono, wav);
+  const again = await sfxGet();
+  assert.equal(again.status, 0, again.stderr);
+  assert.deepEqual(fs.readFileSync(wav), fs.readFileSync(mono));
+  assert.match(again.stdout, /move sound\/sfx\/wind\.wav aside/);
+});

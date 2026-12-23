@@ -351,6 +351,14 @@ def _wav_frames(path):
         return 0
 
 
+def _wav_channels(path):
+    try:
+        with wave.open(str(path), "rb") as wf:
+            return wf.getnchannels()
+    except (wave.Error, OSError, EOFError):
+        return 0
+
+
 def get(url):
     """Download bytes from Freesound with clear network/HTTP error reporting."""
     req = urllib.request.Request(url, headers=UA)
@@ -663,6 +671,7 @@ def main(argv=None):
     _ensure_dir(out_dir, rel_out)
     _ensure_dir(raw_dir, f"{rel_out}/raw")
     sources_dirty = False
+    mono_beds = []
 
     for name, (sid, keep, why, role) in wanted.items():
         _validate_sound_name(name)
@@ -682,6 +691,8 @@ def main(argv=None):
             elif name in music_set and existing.get("kind") != "bgm":
                 existing["kind"] = "bgm"
                 sources_dirty = True
+            if name in beds_set - music_set and _wav_channels(wav_path) == 1:
+                mono_beds.append(f"{rel_out}/{name}.wav")
             continue
         meta = fetch(name, sid, keep, out_dir=out_dir, raw_dir=raw_dir, raw_path=raw_path, is_bed=(name in beds_set), is_music=(name in music_set))
         extra = {"role": role, "kind": "sfx"} if role else ({"kind": "bgm"} if name in music_set else {})
@@ -693,6 +704,8 @@ def main(argv=None):
     if sources_dirty:
         _atomic_write_text(sources_path, json.dumps(known, indent=1, ensure_ascii=False) + "\n")
 
+    if mono_beds:
+        print(f"note: mono from an older run, and the film plays as it did; for stereo move {', '.join(mono_beds)} aside, run bun run sfx:get again, then check the level")
     print(f"{len(wanted)} sounds in {rel_out}/: use them by name in src/timeline/audio.json")
     print("next: bun run studio" if is_sweet else "next: bun run check")
     return 0

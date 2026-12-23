@@ -122,3 +122,25 @@ test("check rejects duplicate consecutive cam.json t without a cut, warns on sta
   assert.equal(cutReport.ok, true);
   assert.doesNotMatch(cutReport.warnings.join("\n"), /a reader needs/);
 });
+
+test("check names the shot whose dissolve freezes a moving camera", (t) => {
+  const key = (at, x, more) => ({ t: at, p: [x, 1, 5], l: [x, 1, 0], fov: 40, ease: "linear", ...more });
+  const { runCheck } = makeFilm(
+    t,
+    "studio-check-dissolve-",
+    { camTimeline: "src/timeline/cam.json", shotsTimeline: "src/timeline/shots.json" },
+    {
+      end: 4,
+      files: {
+        "src/timeline/cam.json": [key(0, 0), key(1.999, 2), key(2, 30, { cut: true })],
+        "src/timeline/shots.json": [
+          { t: 0 },
+          { t: 2, name: "The door", transition: { fx: "dissolve", len: 0.5 } },
+        ],
+      },
+    },
+  );
+
+  const run = runCheck();
+  assert.match(run.stdout + run.stderr, /shots\.json \[1\] "The door".*dissolveByCut/, run.stderr);
+});

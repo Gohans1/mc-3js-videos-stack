@@ -59,7 +59,9 @@ import {
   TIMING_KEYS,
 } from "./src/contract.ts";
 import { parseFileJson } from "./src/file-json.ts";
+import { frozenDissolves } from "./src/frozen-dissolve.mjs";
 import { contractFiles, heardLength, transitionCutSeconds } from "./src/film.mjs";
+import { ratioOf, sizeOf } from "./src/frame.ts";
 import { lookdevWarnings, staleLookdevWarning } from "./src/lookdev-guard.mjs";
 import { MOUTH_MAP, mouthFaults } from "./src/mouth-map.mjs";
 import { ownToolsWarning } from "./src/own-tools.mjs";
@@ -1401,6 +1403,16 @@ if (camKeys?.length && filmEnds()) {
   ).split("\n");
   if (first) warnings.push(first);
   hints.push(...rest);
+  const unread = found.some((p) => [conf.camTimeline, conf.shotsTimeline].includes(p.where));
+  if (Array.isArray(shotsRead) && !unread) {
+    const [w, h] = sizeOf(ratioOf(readJson("package.json")), 1000);
+    for (const { i, share } of frozenDissolves(shotsRead, camKeys, { aspect: w / h, heard })) {
+      const { t, name } = shotsRead[i];
+      warnings.push(
+        `⚠ ${conf.shotsTimeline} [${i}]${name ? ` "${name}"` : ""}: the camera the dissolve at ${t}s leaves is still moving, so it freezes for the second half (which would have moved ${Math.round(share * 100)}% of the frame): "fx": "dissolveByCut" is done by the cut`,
+      );
+    }
+  }
 }
 
 const coverage = camKeys?.length && filmEnds() ? refCoverage(PROJECT, covered) : null;

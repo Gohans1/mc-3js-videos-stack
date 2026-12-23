@@ -8,7 +8,7 @@ import { ratioOf, sizeOf } from "./frame.ts";
 export const videoStart = (video) => {
   const chunk = /(?:^|[\\/])(final_)?chunks[\\/]c(\d+)\.mp4$/.exec(video);
   if (chunk) return { start: Number(chunk[2]) * 30, kind: "chunk", final: Boolean(chunk[1]) };
-  const span = /(?:^|[\\/])(final_spans[\\/])?span_(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)\.mp4$/.exec(video);
+  const span = /(?:^|[\\/])(final_spans[\\/])?span_(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)(?:_\d+)?\.mp4$/.exec(video);
   if (span)
     return {
       start: Number(span[2]),
@@ -101,7 +101,7 @@ export const filmVideo = (root, video) => {
   const file = resolve(root, video);
   const rel = relative(root, file).replaceAll("\\", "/");
   if (
-    !/^renders\/(?:(?:draft|final)(?:_video)?\.mp4|(?:final_)?chunks\/c\d+\.mp4|(?:final_spans\/)?span_\d+(?:\.\d+)?-\d+(?:\.\d+)?\.mp4)$/.test(
+    !/^renders\/(?:(?:draft|final)(?:_video)?\.mp4|(?:final_)?chunks\/c\d+\.mp4|(?:final_spans\/)?span_\d+(?:\.\d+)?-\d+(?:\.\d+)?(?:_\d+)?\.mp4)$/.test(
       rel,
     )
   )

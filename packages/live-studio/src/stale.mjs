@@ -57,6 +57,11 @@ const audioChoiceKeysOf = (audioDoc, config, mixedEvidence) => {
   return keys;
 };
 
+const advise = (command, does, then) =>
+  command.includes("\n")
+    ? `run these one line at a time, which ${does}:\n${[command, then].filter(Boolean).join("\n")}`
+    : `${command} ${does}${then ? `, then ${then}` : ""}`;
+
 export const staleVideo = (
   root,
   video,
@@ -183,7 +188,7 @@ export const staleVideo = (
           .filter(([idx, prev]) => Object.hasOwn(diskStamps, idx) && diskStamps[idx] !== prev)
           .map(([idx]) => Number(idx));
         if (drifted.length) {
-          const again = `bun run render ${where.final ? "final" : "clip"}`;
+          const again = evidence.again ?? `bun run render ${where.final ? "final" : "clip"}`;
           const remix = picture
             ? `, then bun run mix ${relative(root, picture).replaceAll("\\", "/")}`
             : "";
@@ -196,16 +201,32 @@ export const staleVideo = (
     }
   }
   const oldChunks = evidence?.oldChunks;
-  if (!voiceMoved && Array.isArray(oldChunks) && oldChunks.length) {
-    const again = `bun run render ${where?.final ? "final" : "clip"}`;
-    const remix = picture
-      ? `, then bun run mix ${relative(root, picture).replaceAll("\\", "/")}`
-      : "";
+  const chunks = Array.isArray(oldChunks) ? oldChunks : [];
+  if (!voiceMoved && (chunks.length || evidence?.redraw)) {
+    const again =
+      evidence.redraw ?? evidence.again ?? `bun run render ${where?.final ? "final" : "clip"}`;
+    const remix = picture && `bun run mix ${relative(root, picture).replaceAll("\\", "/")}`;
+    const resampled = evidence.otherSubFrames ?? [];
+    const resized = evidence.otherSizes ?? [];
+    const spans = evidence.otherSpans ?? [];
+    const behind = evidence.staleSpans;
+    const older = chunks.filter((i) => !resampled.includes(i) && !resized.includes(i));
+    const holds = [
+      older.length && `older chunks (${older.join(", ")})`,
+      resampled.length && `chunks drawn with other sub-frames (${resampled.join(", ")})`,
+      resized.length && `chunks drawn at another size (${resized.join(", ")})`,
+      spans.length && `spans drawn with other sub-frames or at another size (${spans.join(", ")})`,
+      behind && `spans older than ${behind.since} (${behind.names.join(", ")})`,
+      evidence.missing && `spans that leave out heard ${evidence.missing} s`,
+    ]
+      .filter(Boolean)
+      .join(" and ");
     return {
       file: relative(root, pictureFile).replaceAll("\\", "/"),
-      message: `${shown} joins older chunks (${oldChunks.join(", ")}); ${again} updates them${remix}`,
+      message: `${shown} joins ${holds}; ${advise(again, "updates them", remix)}`,
     };
   }
+  const drawIt = evidence?.again ?? `bun run render ${where?.final ? "final" : "clip"}`;
   if (picture) {
     const rel = (p) => relative(root, p).replaceAll("\\", "/");
     const mix = `bun run mix ${rel(picture)}`;
@@ -233,17 +254,17 @@ export const staleVideo = (
     if (voiceMoved)
       return {
         file: sound,
-        message: `${shown}: ${moved}; bun run render ${where?.final ? "final" : "clip"} draws them again, then ${mix}`,
+        message: `${shown}: ${moved}; ${advise(drawIt, "draws them again", mix)}`,
       };
     if (newest)
       return {
         file: newest.rel,
-        message: `${shown} has a picture older than ${newest.rel}: its frames may not show that change; bun run render ${basename(file) === "final.mp4" ? "final" : "clip"} draws the picture again, then ${mix}`,
+        message: `${shown} has a picture older than ${newest.rel}: its frames may not show that change; ${advise(drawIt, "draws the picture again", mix)}`,
       };
     if (changedAsset)
       return {
         file: changedAsset,
-        message: `${shown} used a different picture asset (${changedAsset}); bun run render ${where?.final ? "final" : "clip"} redraws the picture, then ${mix}`,
+        message: `${shown} used a different picture asset (${changedAsset}); ${advise(drawIt, "redraws the picture", mix)}`,
       };
     let audioChoicesVerified = false;
     if (mixedEvidence && Object.hasOwn(mixedEvidence, "audioChoices")) {
@@ -349,9 +370,11 @@ export const staleVideo = (
   if (!newest && !voiceMoved && !changedAsset) return null;
   const again = where?.kind === "span"
     ? `bun run render ${where.final ? "final" : "clip"} --span ${where.span.join(",")} draws it again`
-    : where?.final
-      ? "bun run render final draws it again"
-      : "bun run render clip draws it again (--chunks <n> for one 30 s chunk only)";
+    : evidence?.again
+      ? advise(evidence.again, "draws it again")
+      : where?.final
+        ? "bun run render final draws it again"
+        : "bun run render clip draws it again (--chunks <n> for one 30 s chunk only)";
   if (!newest) {
     if (voiceMoved) return { file: sound, message: `${shown}: ${moved}; ${again}` };
     return {

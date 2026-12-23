@@ -6,6 +6,7 @@ import { basename, delimiter, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { isPidAlive } from "../src/gpu-lock.mjs";
+import { tinyMp4 } from "./helpers/tiny-mp4.mjs";
 
 const STUDIO = join(import.meta.dir, "..");
 const RENDER_SCRIPT = join(STUDIO, "render.mjs");
@@ -28,7 +29,7 @@ beforeAll(() => {
 if (!url) process.exit(2);
 const base = url.endsWith("/") ? url : url + "/";
 if (process.env.WAVE16_STUB_MODE === "clip") {
-  const c = await fetch(base + "chunk/0", { method: "POST", body: new Uint8Array([0, 0, 0, 1]) });
+  const c = await fetch(base + "chunk/0", { method: "POST", body: ${tinyMp4()} });
   if (!c.ok) process.exit(3);
   const d = await fetch(base + "done", { method: "POST", body: "1" });
   if (!d.ok) process.exit(4);

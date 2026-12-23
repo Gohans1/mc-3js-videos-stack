@@ -38,7 +38,6 @@ import { filmConsole } from "./src/film-console.mjs";
 import { heardLength, STUDIO, tailWarning, threeFromOf, voiceMapOf } from "./src/film.mjs";
 import {
   chunksOf,
-  frameCountOf,
   FINAL_LONG_SIDES,
   isRenderRes,
   ratioOf,
@@ -107,7 +106,6 @@ import {
   renderAssetIdentity,
 } from "./src/render-assets.mjs";
 import { audioInfo } from "./src/sound.mjs";
-import { staleVideo } from "./src/stale.mjs";
 import { startJob } from "./src/tell.mjs";
 import { mapTimeline, mapVoice } from "./src/timing-data.mjs";
 import { clockForTimeline, setTiming } from "./src/timing-state.mjs";
@@ -116,14 +114,17 @@ import {
   chunkPieces,
   countFrames,
   draftRecord,
+  frameSize,
   patchDraft,
   splicedCuts,
   widenToDraft,
 } from "./src/patch-draft.mjs";
+import { finalReady, flagsFor, joinWarnings } from "./src/final-ready.mjs";
+import { concatSpans, redrawsFor, spanCover, spanFaults } from "./src/join-spans.mjs";
+import { staleVideo } from "./src/stale.mjs";
 import { CODE_READ, sharedChangeWarning } from "./src/shared-changes.mjs";
 import {
   joinedCuts,
-  probeVideo,
   readRenderEvidence,
   renderIdentity,
   reviewFile,
@@ -229,10 +230,12 @@ Nothing is written outside the film. Options come after the target:
   --res 2160                 final, poster and stills: 1440 (default for final/poster, or live-studio.renderRes), 2160 or 1080
                              lines (the short side). Use --res 1080 for fast/TikTok/Reels renders; inspect at the chosen size.
   --chunk-seconds 30         clip/final: chunk length in seconds (5-120; default 30)
-  --join-spans               clip/final: join span_*.mp4 files in order into draft_video.mp4 / final_video.mp4. Spans drawn
-                             before the film's last change are left out; the rest must cover the film exactly once, at one
-                             size, frame rate and --samples, with the same --hide, --isolate, --list, --inspect, --entry
-                             and --lab
+  --join-spans               clip/final: join span_*.mp4 files into draft_video.mp4 / final_video.mp4 (newer spans replace
+                             older ones only where no second is lost; older frames over newer ones, or a span drawn before
+                             the film's last change: not ready, and the commands that make it ready are printed). A span
+                             that is unreadable, holds other seconds than its name says or has another size, frame rate or
+                             (clip) --samples than the rest is an error; spans drawn with --hide, --isolate, --list,
+                             --inspect, --entry or --lab are left out
   --out <path>               poster only: output image path inside the film (.png or .jpg)
   --hide <csv>               hide named scene objects/labels during render (comma-separated)
   --isolate <csv>            render only these named scene objects/labels (keeping lights and cameras)
@@ -553,9 +556,7 @@ const misplaced =
                 ? "--span and --chunks each pick what to draw: one at a time"
                 : opt.patch && !(what === "clip" && opt.span)
                   ? "--patch goes with render clip --span"
-                : opt.patch &&
-                    (opt.list || opt.hide !== undefined || opt.isolate !== undefined || opt.inspect ||
-                      opt.entry || Object.keys(opt.lab).length)
+                : opt.patch && !ownPicture
                   ? "--patch puts the film's own picture into the draft: not with --list, --hide, --isolate, --inspect, --lab or --entry"
                 : (what === "clip" || what === "final") && opt.at
                   ? "--at is for render stills or poster"
@@ -825,6 +826,8 @@ if (what === "clean") {
     for (const e of readdirSync(rendersRoot, { withFileTypes: true })) {
       const name = e.name;
       const p = join(rendersRoot, name);
+      const patching = Number(/^\.patch-(\d+)[-.]/.exec(name)?.[1]);
+      if (patching && isPidAlive(patching)) continue;
       if (wantStills) {
         if (
           e.isFile() &&
@@ -863,7 +866,10 @@ if (what === "clean") {
           removeInsideRenders(p);
           continue;
         }
-        if (name.startsWith(".patch-") || (e.isDirectory() && name === "final_spans")) {
+        if (
+          name.startsWith(".patch-") ||
+          (e.isDirectory() && name === "final_spans")
+        ) {
           removeInsideRenders(p);
           continue;
         }
@@ -1002,200 +1008,176 @@ if (CONFIG_RES !== undefined && ![1080, 1440, 2160].includes(CONFIG_RES)) {
   console.error("live-studio.renderRes must be 1080, 1440 or 2160");
   process.exit(2);
 }
+const samples = opt.samples
+  ? numberArg("--samples", opt.samples, { min: 1, max: 64, int: true })
+  : full
+    ? 8
+    : 1;
+const res = resolveRenderRes(opt.res, CONFIG_RES);
+if ((full || opt.res !== undefined) && !isRenderRes(res)) {
+  console.error(`--res is 1440 (the default), 2160 or 1080, got ${JSON.stringify(opt.res)}`);
+  process.exit(2);
+}
+const thisRun = { res: Number(res), samples };
+const drawnAs = (to = thisRun) =>
+  `${flagsFor(to, thisRun, opt)}${opt.acceptPops ? " --accept-pops" : ""}`;
+const ends = heardLength(PROJECT, pkg["live-studio"] ?? {});
+const lastFrame = ends ? chunksOf(ends.layers, CHUNK, FPS).at(-1)[1] : Infinity;
 if (opt.joinSpans) {
   const spanDir = final ? join(RENDERS, "final_spans") : RENDERS;
   const found = existsSync(spanDir)
     ? readdirSync(spanDir)
         .map((name) => {
           const m = /^span_(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)\.mp4$/.exec(name);
-          return m ? { name, path: join(spanDir, name), start: Number(m[1]), end: Number(m[2]) } : null;
+          if (!m) return null;
+          const path = join(spanDir, name);
+          return { name, path, start: Number(m[1]), end: Number(m[2]), made: statSync(path).mtimeMs };
         })
         .filter(Boolean)
-        .sort((a, b) => a.start - b.start || a.end - b.end)
     : [];
-  if (!found.length) {
+  const otherPicture = found.filter((s) => readRenderEvidence(s.path)?.otherPicture);
+  const joinable = found.filter((s) => !otherPicture.includes(s));
+  const total = ends ? lastFrame + 1 : 0;
+  const cover = spanCover(joinable, FPS, total);
+  const { used: spanFiles, missing, overruled } = cover;
+  const inside = cover.leftOut.filter((s) => s.why === "inside");
+  const whyLeftOut = {
+    past: () => `runs past the film's end (${ends.layers.toFixed(2)} s)`,
+    replaced: () => "newer spans draw all its seconds",
+    inside: (s) => `is newer than ${s.host.name} and lies inside it, and a join cannot cut a file's start`,
+    picture: () => "was drawn with --hide, --isolate, --list, --inspect, --entry or --lab",
+  };
+  const leftOut = [...cover.leftOut, ...otherPicture.map((s) => ({ ...s, why: "picture" }))].map(
+    (s) => ({ ...s, reason: whyLeftOut[s.why](s) }),
+  );
+  const shown = (path) => relative(PROJECT, path).replaceAll("\\", "/");
+  const heardOf = (list) => list.map(([a, b]) => `${a}-${b}`).join(", ");
+  if (!spanFiles.length) {
     console.error(
-      `ERROR no span_*.mp4 files found in ${relative(PROJECT, spanDir).replaceAll("\\", "/")}`,
+      leftOut.length
+        ? `ERROR none of the span_*.mp4 in ${shown(spanDir)} can be joined: ${leftOut.map((s) => `${s.name} ${s.reason}`).join("; ")}`
+        : `ERROR no span_*.mp4 files found in ${shown(spanDir)}`,
     );
     process.exit(1);
   }
-  const old = [];
-  const spanFiles = found.filter((s) => {
-    const stale = staleVideo(PROJECT, s.path);
-    if (stale) old.push(`${s.name}: ${stale.message}`);
-    return !stale;
-  });
-  const heard = heardLength(PROJECT, pkg["live-studio"] ?? {});
-  const faults = [];
-  let reached = 0;
-  let furthest;
-  for (const s of spanFiles) {
-    const from = Math.round(s.start * FPS);
-    if (from > reached) faults.push(`nothing covers ${+(reached / FPS).toFixed(2)}-${s.start} s`);
-    else if (from < reached)
-      faults.push(
-        `${s.name} overlaps ${furthest.name} at ${s.start}-${Math.min(s.end, furthest.end)} s`,
-      );
-    if (Math.round(s.end * FPS) > reached) {
-      reached = Math.round(s.end * FPS);
-      furthest = s;
-    }
-  }
-  const filmFrames = heard
-    ? frameCountOf(heard.layers, FPS)
-    : Math.max(...found.map((s) => Math.round(s.end * FPS)));
-  if (reached < filmFrames)
-    faults.push(`nothing covers ${+(reached / FPS).toFixed(2)}-${+(filmFrames / FPS).toFixed(2)} s`);
-  const looks = new Map();
-  const shutters = new Map();
-  for (const s of spanFiles) {
-    const video = probeVideo(s.path);
-    const record = readRenderEvidence(s.path);
-    const named = Math.round(s.end * FPS) - Math.round(s.start * FPS);
-    if (video && Math.round(video.seconds * FPS) !== named)
-      faults.push(
-        `${s.name} holds ${+video.seconds.toFixed(2)} s, its name says ${+(named / FPS).toFixed(2)} s`,
-      );
-    if (record?.samples)
-      shutters.set(record.samples, [...(shutters.get(record.samples) ?? []), s.name]);
-    const look = video
-      ? [
-          `${video.width}x${video.height} ${Math.round(video.fps)} fps`,
-          record?.drawnWith,
-        ]
-          .filter(Boolean)
-          .join(" drawn with ")
-      : "unreadable";
-    looks.set(look, [...(looks.get(look) ?? []), s.name]);
-  }
-  if (looks.size > 1 || looks.has("unreadable"))
-    faults.push(
-      `spans that do not match: ${[...looks].map(([look, names]) => `${names.join(", ")} (${look})`).join("; ")}`,
-    );
-  if (shutters.size > 1)
-    faults.push(
-      `spans drawn with different --samples: ${[...shutters].map(([count, names]) => `${names.join(", ")} (${count})`).join("; ")}`,
-    );
+  const faults = spanFaults(spanFiles, FPS, { sameLook: !final });
   if (faults.length) {
     console.error(
-      `ERROR join-spans: the current spans must cover the film once and match (nothing was joined)\n${[...faults, ...old].map((line) => `  ${line}`).join("\n")}\nrender the missing or odd stretches with --span, delete a span you do not want in the cut`,
+      `ERROR join-spans: these spans cannot be joined (nothing was joined)\n${faults.map((line) => `  ${line}`).join("\n")}\nrender the odd stretches again with --span, or delete a span you do not want in the cut`,
     );
     process.exit(1);
   }
-  for (const line of old) warnLog(`warning: left out ${line}`);
   mkdirSync(RENDERS, { recursive: true });
-  const normDir = mkdtempSync(join(tmpdir(), "render-join-spans-"));
   const joinedPath = join(RENDERS, JOINED);
-  const joinedTmp = join(RENDERS, `.${JOINED}.${process.pid}.${Date.now()}.tmp.mp4`);
-  let joinOk = false;
-  let joinFailed = false;
-  try {
-    const normalized = [];
-    for (let i = 0; i < spanFiles.length; i++) {
-      const normPath = join(normDir, `s${String(i).padStart(3, "0")}.mp4`);
-      const norm = spawnSync(
-        "ffmpeg",
-        [
-          "-v",
-          "error",
-          "-y",
-          "-fflags",
-          "+genpts",
-          "-i",
-          spanFiles[i].path,
-          "-c",
-          "copy",
-          "-video_track_timescale",
-          "90000",
-          "-use_editlist",
-          "0",
-          normPath,
-        ],
-        { stdio: "inherit", windowsHide: true },
-      );
-      if (norm.status !== 0) {
-        console.error(
-          `ERROR failed to normalize ${spanFiles[i].name}${norm.error ? ` (${norm.error.message})` : ""}`,
-        );
-        joinFailed = true;
-        break;
-      }
-      normalized.push(normPath);
-    }
-    if (!joinFailed) {
-      const listFile = join(normDir, "list.txt");
-      writeFileSync(
-        listFile,
-        normalized.map((f) => `file '${f.replace(/\\/g, "/").replace(/'/g, "'\\''")}'`).join("\n"),
-      );
-      const j = spawnSync(
-        "ffmpeg",
-        [
-          "-v",
-          "error",
-          "-y",
-          "-f",
-          "concat",
-          "-safe",
-          "0",
-          "-i",
-          listFile,
-          "-c",
-          "copy",
-          "-use_editlist",
-          "0",
-          "-movflags",
-          "+faststart",
-          joinedTmp,
-        ],
-        { stdio: "inherit", windowsHide: true },
-      );
-      if (j.status !== 0) {
-        console.error(
-          `ERROR join-spans failed${j.error ? ` (${j.error.message})` : j.signal ? ` (${j.signal})` : ""}`,
-        );
-        joinFailed = true;
-      } else {
-        renameWithRetrySync(joinedTmp, joinedPath);
-        joinOk = true;
-      }
-    }
-  } finally {
-    rmSync(normDir, { recursive: true, force: true });
-    if (!joinOk) rmSync(joinedTmp, { force: true });
-  }
-  if (!joinOk) process.exit(1);
   const spanEvidence = spanFiles.map((s) => readRenderEvidence(s.path));
-  const drawnAt = Math.min(...spanFiles.map((s) => statSync(s.path).mtimeMs)) / 1000;
-  utimesSync(joinedPath, drawnAt, drawnAt);
-  const combinedCuts = [
-    ...new Set(
-      spanEvidence
-        .flatMap((ev) => (Array.isArray(ev?.cuts) ? ev.cuts : []))
-        .filter((v) => typeof v === "number"),
-    ),
-  ].sort((a, b) => a - b);
-  const firstEv = spanEvidence.find(Boolean) ?? {};
-  writeRenderEvidence(joinedPath, {
-    cuts: combinedCuts.length ? combinedCuts : (firstEv.cuts ?? null),
-    seenSound: firstEv.seenSound ?? null,
-    pictureChoices: firstEv.pictureChoices,
-    assetInputs: Object.assign({}, ...spanEvidence.map((item) => item?.assetInputs)),
-    samples: firstEv.samples,
-  });
-  if (combinedCuts.length) writeFileSync(join(RENDERS, "cuts.json"), JSON.stringify(combinedCuts));
-  writeCaptions(JOINED);
+  const changed = spanFiles.map((s) => staleVideo(PROJECT, s.path)?.file);
+  const sizes = final ? spanFiles.map((s) => frameSize(s.path)) : [];
+  const ready = final
+    ? finalReady(
+        spanFiles.map((_, i) => ({
+          samples: spanEvidence[i]?.samples,
+          res: Math.min(...sizes[i]),
+          old: Boolean(changed[i]),
+        })),
+        thisRun,
+      )
+    : null;
+  const stale = ready?.stale ?? spanFiles.flatMap((_, i) => (changed[i] ? [i] : []));
+  const redo = ready?.redo ?? stale;
+  const names = (list) => list.map((i) => spanFiles[i].name);
+  const flags = drawnAs(ready ?? thisRun);
+  const commands = (list) =>
+    [
+      ...redrawsFor(joinable, FPS, total, [
+        ...list.map((i) => [spanFiles[i].start, spanFiles[i].end]),
+        ...missing,
+      ]).map((span) => `bun run render ${what}${flags} --span ${span.join(",")}`),
+      `bun run render ${what}${flags} --join-spans`,
+    ].join("\n");
+  const newerDropped = overruled.length + inside.length > 0;
+  const notReady = redo.length || missing.length || newerDropped
+    ? {
+        redraw: commands(redo),
+        ...(missing.length && { missing: heardOf(missing) }),
+        ...(stale.length && { staleSpans: { since: changed[stale[0]], names: names(stale) } }),
+        otherSpans: names(redo.filter((i) => !stale.includes(i))),
+      }
+    : null;
+  const keepOld = (missing.length > 0 || newerDropped) && existsSync(joinedPath);
+  if (!keepOld) {
+    try {
+      concatSpans(spanFiles, joinedPath);
+    } catch (error) {
+      console.error(`ERROR ${error.message}`);
+      process.exit(1);
+    }
+    const drawnAt = Math.min(...spanFiles.map((s) => s.made)) / 1000;
+    utimesSync(joinedPath, drawnAt, drawnAt);
+    const combinedCuts = [
+      ...new Set(
+        spanEvidence
+          .flatMap((ev) => (Array.isArray(ev?.cuts) ? ev.cuts : []))
+          .filter((v) => typeof v === "number"),
+      ),
+    ].sort((a, b) => a - b);
+    const firstEv = spanEvidence.find(Boolean) ?? {};
+    const codeReads = spanEvidence.map((item) => item?.codeReadAt);
+    writeRenderEvidence(joinedPath, {
+      cuts: combinedCuts.length ? combinedCuts : (firstEv.cuts ?? null),
+      seenSound: firstEv.seenSound ?? null,
+      pictureChoices: firstEv.pictureChoices,
+      assetInputs: Object.assign({}, ...spanEvidence.map((item) => item?.assetInputs)),
+      samples: firstEv.samples,
+      ...(codeReads.every(Boolean) && { codeReadAt: Math.min(...codeReads) }),
+      ...(notReady && { ...notReady, samples: undefined }),
+      again: commands(spanFiles.map((_, i) => i)),
+    });
+    if (combinedCuts.length) writeFileSync(join(RENDERS, "cuts.json"), JSON.stringify(combinedCuts));
+    writeCaptions(JOINED);
+  }
+  joinWarnings(
+    { ...ready, stale },
+    {
+      named: (list) => names(list).join(", "),
+      since: (list) => ` (${changed[list[0]]})`,
+      size: (i) => sizes[i].join("x"),
+      samples: (i) => spanEvidence[i]?.samples ?? "an unrecorded number of",
+      runSamples: samples,
+    },
+  ).forEach((line) => log(line));
+  for (const s of leftOut) log(`${s.why === "replaced" ? "" : "⚠ "}${s.name} is left out: it ${s.reason}`);
+  for (const s of overruled)
+    log(
+      `⚠ ${s.by.name} is newer than ${s.name}, but a join can only cut a file's end, so it would show heard ${s.start}-${s.by.end} s from the older ${s.name}`,
+    );
+  if (missing.length) log(`⚠ no span draws heard ${heardOf(missing)} s`);
+  if (notReady && (missing.length || newerDropped))
+    log(`⚠ renders/${JOINED} ${keepOld ? "is left as it was" : "is written as it stands, not ready to use"}`);
+  if (!ends)
+    log(
+      `⚠ src/edit.json has no "end", so this join cannot tell whether seconds are missing after the last span: check the film's end yourself`,
+    );
+  const mix = `bun run mix renders/${JOINED}`;
   if (opt.json) {
     console.log(
       JSON.stringify({
         ok: true,
-        output: `renders/${JOINED}`,
-        spans: spanFiles.map((s) => relative(PROJECT, s.path).replaceAll("\\", "/")),
+        ready: Boolean(ends) && !notReady,
+        next: notReady?.redraw ?? mix,
+        output: keepOld ? null : `renders/${JOINED}`,
+        spans: spanFiles.map((s) => shown(s.path)),
+        missing: missing.map((span) => heardOf([span])),
+        leftOut: leftOut.map((s) => ({ file: shown(s.path), why: s.reason })),
+        stale: stale.map((i) => shown(spanFiles[i].path)),
       }),
     );
   } else {
+    if (!keepOld)
+      log(`joined ${spanFiles.length} span${spanFiles.length === 1 ? "" : "s"} into renders/${JOINED}`);
     log(
-      `joined ${spanFiles.length} span${spanFiles.length === 1 ? "" : "s"} into renders/${JOINED}\nnext: bun run mix renders/${JOINED}`,
+      notReady
+        ? `next: run these one line at a time (renders/${JOINED} is not ready until then)\n${notReady.redraw}`
+        : `next: ${mix}`,
     );
   }
   process.exit(0);
@@ -1393,18 +1375,6 @@ const spanItems = opt.span?.split(",");
 if (spanItems && spanItems.length !== 2) badSpan();
 const span = spanItems?.map((x, i) => secondArg(`--span item ${i + 1}`, x)) ?? null;
 if (span && span[0] >= span[1]) badSpan();
-const samples = opt.samples
-  ? numberArg("--samples", opt.samples, { min: 1, max: 64, int: true })
-  : full
-    ? 8
-    : 1;
-const res = resolveRenderRes(opt.res, CONFIG_RES);
-if ((full || opt.res !== undefined) && !isRenderRes(res)) {
-  console.error(`--res is 1440 (the default), 2160 or 1080, got ${JSON.stringify(opt.res)}`);
-  process.exit(2);
-}
-const ends = heardLength(PROJECT, pkg["live-studio"] ?? {});
-const lastFrame = ends ? chunksOf(ends.layers, CHUNK, FPS).at(-1)[1] : Infinity;
 let spanFrames = span && spanOf(span, FPS, lastFrame);
 if (ends) {
   const past = at.filter((s) => s > ends.layers + 0.05);
@@ -2094,12 +2064,12 @@ const isOldPiece = (current) => (piece) =>
   !piece.assetInputs ||
   Boolean(changedRenderAsset(PROJECT, piece.assetInputs, current));
 const sized = opt.chunkSeconds === undefined ? "" : ` --chunk-seconds ${CHUNK}`;
-const redraw = (chunks) =>
-  `bun run render ${what}${sized} --chunks ${chunks.join(",")} redraws ${chunks.length === 1 ? "it" : "them"}`;
+const redrawing = (chunks, to = thisRun) =>
+  `bun run render ${what}${drawnAs(to)}${sized} --chunks ${chunks.join(",")}`;
 const named = (chunks) => `chunk${chunks.length === 1 ? "" : "s"} ${chunks.join(", ")}`;
 const DRAFT_LOCK = { timeoutMs: 10 * 60_000, staleMs: 60 * 60_000 };
 const piecesBeforeRecords = (draftRecorded) => {
-  if (!draftRecorded?.chunkStamps || draftRecorded.patches) return [];
+  if (!draftRecorded?.chunkStamps) return [];
   const items = [];
   for (const [i, joinedStamp] of Object.entries(draftRecorded.chunkStamps)) {
     const file = chunkFile(Number(i));
@@ -2234,16 +2204,6 @@ const commitSpanDone = () => {
     codeReadAt: t0,
     ...(!ownPicture && { otherPicture: { hide: opt.hide, isolate: opt.isolate } }),
     liveStudioConfig: pkg["live-studio"] ?? {},
-    drawnWith: [
-      hideList.length && `--hide ${[...hideList].sort()}`,
-      isolateList.length && `--isolate ${[...isolateList].sort()}`,
-      cfg.list && "--list",
-      opt.inspect && `--inspect ${opt.inspect}`,
-      opt.entry && `--entry ${opt.entry}`,
-      ...Object.entries(cfg.lab).map(([key, value]) => `--lab ${key}=${value}`),
-    ]
-      .filter(Boolean)
-      .join(" "),
   });
   spanWritten = true;
   noteOutput();
@@ -3272,62 +3232,89 @@ if (spanWritten && !failed && opt.patch) {
   const stretch = join(RENDERS, SPAN_FILE);
   const [a, b] = cfg.clip.span;
   const heard = `${(a / FPS).toFixed(2)}-${((b + 1) / FPS).toFixed(2)} s`;
-  withFileLockSync(
-    draft,
-    () => {
-      const before = readRenderEvidence(draft);
-      const { start: _start, ...drawn } = readRenderEvidence(stretch) ?? {};
-      try {
-        patchDraft(draft, stretch, a);
-      } catch (error) {
-        console.error(
-          `ERROR --patch: ${error.message}. renders/${JOINED} is unchanged: bun run render clip redraws the draft`,
+  try {
+    withFileLockSync(
+      draft,
+      () => {
+        const before = readRenderEvidence(draft);
+        const { start: _start, ...drawn } = readRenderEvidence(stretch) ?? {};
+        try {
+          patchDraft(draft, stretch, a);
+        } catch (error) {
+          console.error(
+            `ERROR --patch: ${error.message}. renders/${JOINED} is unchanged: bun run render clip redraws the draft`,
+          );
+          failed = true;
+          return;
+        }
+        const pieces = addPiece(before?.pieces ?? piecesBeforeRecords(before), {
+          from: a,
+          to: b + 1,
+          stamp: filmStamp,
+          assetInputs: drawn.assetInputs,
+          samples: drawn.samples,
+          patched: true,
+        });
+        const record = draftRecord(
+          chunksOf(ends.layers, CHUNK, FPS),
+          pieces,
+          isOldPiece(new Map()),
         );
-        failed = true;
-        return;
-      }
-      const pieces = addPiece(before?.pieces ?? piecesBeforeRecords(before), {
-        from: a,
-        to: b + 1,
-        stamp: filmStamp,
-        assetInputs: drawn.assetInputs,
-        samples: drawn.samples,
-        patched: true,
-      });
-      const record = draftRecord(
-        chunksOf(ends.layers, CHUNK, FPS),
-        pieces,
-        isOldPiece(new Map()),
-      );
-      writeRenderEvidence(draft, {
-        ...before,
-        ...drawn,
-        cuts: record.oldChunks
-          ? splicedCuts(before?.cuts, drawn.cuts, a / FPS, (b + 1) / FPS)
-          : (drawn.cuts ?? before?.cuts),
-        seenSound: record.oldChunks ? null : seenJson,
-        pictureChoices: drawn.pictureChoices ?? before?.pictureChoices,
-        assetInputs: { ...before?.assetInputs, ...drawn.assetInputs },
-        ...record,
-      });
-      log(
-        `patched renders/${JOINED}: heard ${heard} redrawn (widened to its keyframes), the rest kept
-next: bun run mix renders/${JOINED} (renders/draft.mp4 keeps the old picture until then), then bun run framecheck`,
-      );
-      if (record.oldChunks)
+        const { redraw: _redraw, staleSpans: _stale, otherSpans: _other, again, ...kept } = before ?? {};
+        writeRenderEvidence(draft, {
+          ...kept,
+          ...(kept.chunkStamps && { again }),
+          ...drawn,
+          codeReadAt: before?.codeReadAt && Math.min(before.codeReadAt, t0),
+          cuts: record.oldChunks
+            ? splicedCuts(before?.cuts, drawn.cuts, a / FPS, (b + 1) / FPS)
+            : (drawn.cuts ?? before?.cuts),
+          seenSound: record.oldChunks ? null : seenJson,
+          pictureChoices: drawn.pictureChoices ?? before?.pictureChoices,
+          assetInputs: { ...before?.assetInputs, ...drawn.assetInputs },
+          ...record,
+        });
         log(
-          `⚠ outside heard ${heard}, renders/${JOINED} still shows the film from before its last change (${named(record.oldChunks)}): enough for trying this stretch; bun run render clip${sized} brings all of it up to date, needed only before judging the whole film`,
+          `patched renders/${JOINED}: heard ${heard} redrawn (widened to its keyframes), the rest kept
+next: bun run mix renders/${JOINED} (renders/draft.mp4 keeps the old picture until then), then bun run framecheck`,
         );
-      writeCaptions(JOINED);
-    },
-    DRAFT_LOCK,
-  );
+        if (record.oldChunks)
+          log(
+            `⚠ outside heard ${heard}, renders/${JOINED} still shows the film from before its last change (${named(record.oldChunks)}): enough for trying this stretch; bun run render clip${sized} brings all of it up to date, needed only before judging the whole film`,
+          );
+        writeCaptions(JOINED);
+      },
+      DRAFT_LOCK,
+    );
+  } catch (error) {
+    console.error(`ERROR --patch: ${error.message}. Run the same command again`);
+    failed = true;
+  }
 } else if (spanWritten && !failed) {
   const [a, b] = cfg.clip.span;
+  const toDraft =
+    !final && ownPicture && existsSync(join(RENDERS, JOINED))
+      ? `bun run render clip${drawnAs()}${sized} --span ${span.join(",")} --patch puts it into renders/${JOINED} (drawn again); on its own: `
+      : "";
   log(
     `wrote renders/${SPAN_FILE}, heard ${(a / FPS).toFixed(2)}-${((b + 1) / FPS).toFixed(2)} s, whole frames
-next: bun run framecheck renders/${SPAN_FILE}; bun run sheet renders/${SPAN_FILE} overview`,
+next: ${toDraft}bun run framecheck renders/${SPAN_FILE}; bun run sheet renders/${SPAN_FILE} overview`,
   );
+}
+
+if (opt.patch && SPAN_FILE) {
+  const stretch = join(RENDERS, SPAN_FILE);
+  if (failed && spanWritten) {
+    let name = spanFrames.file;
+    for (let n = 2; existsSync(join(RENDERS, name)); n++)
+      name = spanFrames.file.replace(/\.mp4$/, `_${n}.mp4`);
+    renameWithRetrySync(stretch, join(RENDERS, name));
+    renameWithRetrySync(reviewFile(stretch), reviewFile(join(RENDERS, name)));
+    log(`the redrawn stretch is kept as renders/${name}`);
+  } else {
+    rmSync(stretch, { force: true });
+    rmSync(reviewFile(stretch), { force: true });
+  }
 }
 
 if (!failed && chunks) {
@@ -3336,7 +3323,7 @@ if (!failed && chunks) {
   const folder = `renders/${CHUNKS.slice(RENDERS.length + 1).replaceAll("\\", "/")}`;
   if (missing.length)
     log(
-      `not joined into renders/${JOINED}: ${missing.length === 1 ? `chunk ${missing[0]} is` : `chunks ${missing.join(", ")} are`} not in ${folder} (a --chunks run joins the chunks it draws with the ones already there, and a copied or fresh film has none).\nnext: bun run render ${what} --chunks ${missing.join(",")} draws just ${missing.length === 1 ? "that one" : "those"}; bun run render ${what} draws every chunk not current`,
+      `not joined into renders/${JOINED}: ${missing.length === 1 ? `chunk ${missing[0]} is` : `chunks ${missing.join(", ")} are`} not in ${folder} (a --chunks run joins the chunks it draws with the ones already there, and a copied or fresh film has none).\nnext: ${redrawing(missing)} draws just ${missing.length === 1 ? "that one" : "those"}; bun run render ${what}${drawnAs()}${sized} draws every chunk not current`,
     );
   else {
     writeFileSync(
@@ -3349,6 +3336,9 @@ if (!failed && chunks) {
     let joinedOk = false;
     let joinErr = "";
     const joining = Date.now();
+    let perChunk = [];
+    let sizes = [];
+    let notReady = null;
     try {
       const j = spawnSync(
         "ffmpeg",
@@ -3414,16 +3404,37 @@ if (!failed && chunks) {
         isOld,
       );
       const old = record.oldChunks ?? [];
+      sizes = all.map(frameSize);
+      const ready = final
+        ? finalReady(
+            pieces.map((p, i) => ({
+              samples: p.samples,
+              res: Math.min(...sizes[i]),
+              old: old.includes(i) && (p.misplaced || p.from === i * per),
+              misplaced: p.misplaced,
+            })),
+            thisRun,
+          )
+        : null;
       const misplaced = old.filter((i) => pieces[i].misplaced);
-      const stale = old.filter((i) => !pieces[i].misplaced && pieces[i].from === i * per);
-      if (stale.length)
-        log(
-          `⚠ ${named(stale)} ${stale.length === 1 ? "was" : "were"} drawn before the film's last change and joined as ${stale.length === 1 ? "it was" : "they were"}: ${redraw(stale)} (bun run render ${what}${sized} redraws every chunk not current)`,
-        );
+      const stale =
+        ready?.stale ?? old.filter((i) => !pieces[i].misplaced && pieces[i].from === i * per);
+      joinWarnings(
+        { ...ready, stale },
+        {
+          named,
+          since: () => "",
+          size: (i) => sizes[i].join("x"),
+          samples: (i) => pieces[i].samples ?? "an unrecorded number of",
+          runSamples: samples,
+        },
+      ).forEach((line) => log(line));
       if (misplaced.length)
         log(
-          `⚠ ${named(misplaced)} ${misplaced.length === 1 ? "holds" : "hold"} another stretch of the film than ${misplaced.length === 1 ? "its" : "their"} place in this run (drawn with another --chunk-seconds, or a copied file), so renders/${JOINED} shows the wrong picture from there: ${redraw(misplaced)}`,
+          `⚠ ${named(misplaced)} ${misplaced.length === 1 ? "holds" : "hold"} another stretch of the film than ${misplaced.length === 1 ? "its" : "their"} place in this run (drawn with another --chunk-seconds, or a copied file), so renders/${JOINED} shows the wrong picture from there`,
         );
+      const redo = ready?.redo ?? [...stale, ...misplaced].toSorted((a, b) => a - b);
+      notReady = redo.length ? redrawing(redo, ready ?? thisRun) : null;
       const differs = (patch, chunk) =>
         patch.stamp !== chunk.stamp ||
         Object.entries(patch.assetInputs ?? {}).some(
@@ -3449,7 +3460,16 @@ if (!failed && chunks) {
         codeReadAt,
         chunkStamps: Object.fromEntries(all.map((_, i) => [i, stamps[i] ?? null])),
         ...record,
+        again: `bun run render ${what}${drawnAs(ready ?? thisRun)}${sized}`,
+        ...(final && notReady && {
+          oldChunks: ready.redo,
+          otherSubFrames: ready.resampled,
+          otherSizes: ready.resized,
+          redraw: notReady,
+          samples: undefined,
+        }),
       });
+      perChunk = [...new Set(pieces.map((p) => p.samples ?? "unknown"))];
       if (encodedCuts && !old.length)
         writeFileSync(join(RENDERS, "cuts.json"), JSON.stringify(encodedCuts));
       if (seenJson && !old.length) writeFileSync(join(CHUNKS, "seen-sound.json"), seenJson);
@@ -3460,12 +3480,17 @@ if (!failed && chunks) {
     } finally {
       rmSync(joinedTmp, { force: true });
     }
+    const shot = [...new Set(sizes.map((s) => s.join("x")))].join(" and ");
+    const subFrames =
+      perChunk.length === 1
+        ? `${perChunk[0]} sub-frames a frame`
+        : `mixed sub-frames a frame: ${perChunk.join(" and ")}`;
     log(
       !joinedOk
         ? `ERROR join failed${joinErr}`
         : final
-          ? `joined renders/${JOINED} (${W}x${H}, ${samples} sub-frames a frame)\nnext: bun run mix renders/${JOINED} (the soundtrack on it: renders/final.mp4, the file to upload), then bun run framecheck renders/${JOINED}`
-          : `joined renders/${JOINED}, picture only${existsSync(join(RENDERS, "draft.mp4")) ? ": renders/draft.mp4 keeps the old picture with its sound until bun run mix renders/" + JOINED : ""}\nnext: bun run mix renders/${JOINED} (builds renders/draft.mp4 for studio:lite), then bun run framecheck (black, flashes, jumps, shimmer, freezes); frames to look at: bun run sheet renders/${JOINED} overview`,
+          ? `joined renders/${JOINED} (${shot}, ${subFrames})\nnext: ${notReady ? `${notReady} redraws what the warnings above name; renders/${JOINED} is not ready to upload until then` : `bun run mix renders/${JOINED} (the soundtrack on it: renders/final.mp4, the file to upload), then bun run framecheck renders/${JOINED}`}`
+          : `joined renders/${JOINED}, picture only${existsSync(join(RENDERS, "draft.mp4")) ? ": renders/draft.mp4 keeps the old picture with its sound until bun run mix renders/" + JOINED : ""}\nnext: ${notReady ? `${notReady} redraws what the warnings above name, then ` : ""}bun run mix renders/${JOINED} (builds renders/draft.mp4 for studio:lite), then bun run framecheck (black, flashes, jumps, shimmer, freezes); frames to look at: bun run sheet renders/${JOINED} overview`,
     );
   }
 }
@@ -3479,11 +3504,6 @@ else if (failed && !ownNext)
   log(
     "next: fix what the ERROR above says, then run the same render again",
   );
-if (opt.patch && SPAN_FILE) {
-  const stretch = join(RENDERS, SPAN_FILE);
-  rmSync(stretch, { force: true });
-  rmSync(reviewFile(stretch), { force: true });
-}
 if (!failed) writeFileSync(join(RENDERS, CODE_READ), String(t0));
 failed ||= checkFailed;
 await ended({

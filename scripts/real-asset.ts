@@ -1845,7 +1845,14 @@ const heldClip = (id: string, inplace: boolean) => {
 async function stockMixamo(id: string, inplace: boolean) {
   const kept = heldClip(id, inplace);
   if (kept) return { file: kept, downloaded: false };
-  const got = await onMixamo(mixamoTab, (tab) => exportMixamo(tab, id, inplace));
+  let got: Awaited<ReturnType<typeof exportMixamo>>;
+  try {
+    got = await onMixamo(mixamoTab, (tab) => exportMixamo(tab, id, inplace));
+  } catch (err) {
+    if (err instanceof Error && heldClip(id, !inplace))
+      err.message += `. The shelf already holds the ${inplace ? "travelling" : "in-place"} copy of mixamo:${id} (offline, no login): ${inplace ? "drop" : "add"} --in-place`;
+    throw err;
+  }
   const ledger = readLedger(MIXAMO_DIR);
   const file =
     heldMixamo(ledger, id, inplace) ??

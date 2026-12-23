@@ -459,3 +459,13 @@ export async function buildScene(canvas, W, H) {
     }
   }, 75_000);
 });
+
+describe("a page POST the local server never answers", () => {
+  test("names the URL and the size instead of a bare fetch failure", async () => {
+    const { post } = await import("../render/lab.ts");
+    const closed = Bun.serve({ port: 0, fetch: () => new Response() });
+    const url = `http://127.0.0.1:${closed.port}/still/a.jpg`;
+    closed.stop(true);
+    await expect(post(url, new Blob(["12345"]))).rejects.toThrow(`POST ${url} (5 bytes): the render's local server did not answer`);
+  });
+});
