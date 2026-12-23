@@ -1,6 +1,8 @@
 // @ts-nocheck
 export const post = async (url, body) => {
-  const response = await fetch(url, { method: "POST", body });
+  const response = await fetch(url, { method: "POST", body }).catch((cause) => {
+    throw new Error(`POST ${url} (${new Blob([body]).size} bytes): the render's local server did not answer`, { cause });
+  });
   if (!response.ok) {
     const err = new Error(`POST ${url}: HTTP ${response.status}`);
     err.httpStatus = response.status;
