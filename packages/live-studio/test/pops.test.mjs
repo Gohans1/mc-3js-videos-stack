@@ -82,6 +82,9 @@ test("rotation pops distinguish smooth/whip moves, cuts, hidden joints, transiti
   assert.ok(Math.abs(flip[0].step - 124) < 0.5);
 
   assert.deepEqual(findPops([turnTrack("d", "uaR", t, fromSteps([3, 2, 3, 7, 11, 1, 1]))], []), []);
+  const danceArm = (...swing) => fromSteps([2, 2.5, 1.2, ...swing, 1, 9.8]);
+  assert.deepEqual(findPops([turnTrack("d", "haR", t, danceArm(7.1, 8.1))], []), []);
+  assert.equal(findPops([turnTrack("d", "haR", t, danceArm(30))], []).length, 1);
   assert.deepEqual(findPops([turnTrack("w", "laR", t, (s) => (s < 1 ? 0 : 60))], [1]), []);
   assert.deepEqual(
     findPops([turnTrack("w", "laR", t, (s) => (s < 1 ? 0 : 60))], [], [[0.9, 1.2]]),
@@ -153,6 +156,12 @@ test("root movement, face/brow landmarks, and report ERROR formatting", () => {
       (l) => !l.startsWith("ERROR"),
     ),
   );
+});
+
+test("a planted foot that creeps too slowly to see is not a slide, one that visibly drifts is", () => {
+  const drifting = (speed) => soleTrack("w", "L", times(0, 10), (s) => [speed * s, 0, 0]);
+  assert.deepEqual(findSlides([drifting(0.005)], []), []);
+  assert.equal(findSlides([drifting(0.03)], []).length, 1);
 });
 
 test("report shows at most three LOOK spans a character, worst first kept, and points to the rest", () => {

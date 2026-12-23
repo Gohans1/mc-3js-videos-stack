@@ -441,6 +441,25 @@ test("popsCheck reports a teleport once, not again as a slide, also out of or in
   assert.doesNotMatch(await checkFeet(scene, teleport(20, 40)), /POP /);
 });
 
+test("popsCheck counts a jump of which a close shot shows only a part", async () => {
+  const scene = floorScene();
+  const { root, bones } = person();
+  scene.add(root);
+  const closeOn = (x, y, z, move) => {
+    const draw = (t) => {
+      draw.tools.camera.position.set(x, y, z);
+      draw.tools.camera.lookAt(x, y, 0);
+      move(t < 0.5 ? 0 : 1);
+    };
+    return checkFeet(scene, draw);
+  };
+  assert.match(await closeOn(0, 1.75, 0.9, (after) => (root.position.x = 0.25 * after)), /POP 0\.50 Waiter: /);
+  root.position.x = 0;
+  const chest = bones.find(({ name }) => name === "mixamorigSpine2");
+  const headOnly = await closeOn(0, 1.85, 0.4, (after) => (chest.rotation.y = 0.35 * after));
+  assert.match(headOnly, /POP 0\.50 Waiter: mixamorigSpine2 20°/);
+});
+
 test("popsCheck notes a wrist or elbow held inside a head or chest, and an arm raised beside a large neck", async () => {
   const scene = floorScene();
   const waiter = person();

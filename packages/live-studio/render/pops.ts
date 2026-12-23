@@ -15,6 +15,7 @@ import {
 import { spanOf } from "../src/frame";
 import { config, post } from "./lab";
 import { armSampler } from "./pops-arms";
+import { partsInView } from "./pops-in-view";
 import { pictureTest } from "./pops-picture";
 import { rigFinder } from "./pops-rig";
 import { supportSampler } from "./pops-support";
@@ -112,6 +113,7 @@ export const popsCheck =
       ndc.copy(p).project(camera);
       return ndc.z < 1 && Math.abs(ndc.x) <= 1.05 && Math.abs(ndc.y) <= 1.05;
     };
+    const partInView = partsInView(camera, inView);
     const sample = (key, make, i, t, value, seen) => {
       let track = tracks.get(key);
       if (!track) tracks.set(key, (track = { ...make(), t: [], v: [], seen: [] }));
@@ -214,6 +216,7 @@ export const popsCheck =
       camera.updateMatrixWorld(true);
       await heartbeat();
       support.nextFrame();
+      partInView.nextFrame();
       const rigs = new Set();
       scene.traverseVisible((o) => {
         if (o.isSkinnedMesh && isShown(o.material)) {
@@ -251,7 +254,7 @@ export const popsCheck =
           unwatched.set(o.name || "instanced crowd", "instanced crowd with no skeleton");
         if (o.isBone) {
           o.getWorldPosition(wp);
-          const seen = inView(wp);
+          const seen = partInView(o);
           if (!isDistalBone(o.name)) {
             const track = sample(
               `${o.uuid}|turn`,
@@ -310,14 +313,13 @@ export const popsCheck =
           return;
         }
         if (o.soleNow) {
-          o.getWorldPosition(wp);
           sample(
             `${o.uuid}|root-turn`,
             () => ({ node: o, part: "root rotation", kind: "turn" }),
             i,
             t,
             o.getWorldQuaternion(rotation).toArray(),
-            inView(wp),
+            partInView(o),
           );
           if (!hasSkinnedFeet(o))
             for (const sd of SIDES) {
@@ -333,7 +335,7 @@ export const popsCheck =
             i,
             t,
             wp,
-            inView(wp),
+            partInView(o),
           );
         }
       });

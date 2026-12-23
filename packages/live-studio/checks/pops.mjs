@@ -10,6 +10,7 @@ export const SLIDE = {
   rise: 0.15,
   far: 0.04,
   window: 0.5,
+  within: 3,
   merge: 0.5,
   minFrames: 4,
   pawSeen: 0.002,
@@ -54,6 +55,7 @@ const farthest = (a, b) => {
 const crossesCut = (a, b, cuts) => cuts.some((c) => a < c && c <= b + 1e-9);
 const touches = (a, b, windows) => windows.some(([from, to]) => b > from && a < to);
 const FLANK_REACH = 3;
+const FARTHER_FLANK = 0.5;
 
 const measureOf = (kind) => (kind === "turn" ? angle : kind === "landmarks" ? farthest : dist);
 const motionOf = (track, cuts, windows) => {
@@ -65,12 +67,13 @@ const motionOf = (track, cuts, windows) => {
       : null,
   );
 };
-const flankOf = (motion, from, dir) => {
-  for (let k = 0; k < FLANK_REACH; k++) {
-    const x = motion[from + dir * k];
-    if (x != null) return x;
-  }
-  return null;
+const flankOf = (motion, from, dir, jump) => {
+  const [nearest, ...farther] = Array.from(
+    { length: FLANK_REACH },
+    (_, k) => motion[from + dir * k],
+  ).filter((x) => x != null);
+  if (nearest === undefined) return null;
+  return Math.max(nearest, ...farther.filter((x) => x < jump).map((x) => x * FARTHER_FLANK));
 };
 
 export function findPops(tracks, cuts, windows = []) {
@@ -93,7 +96,7 @@ export function findPops(tracks, cuts, windows = []) {
         if (span.some((x) => x === null) || popped.has(i) || popped.has(i + frames - 1)) continue;
         const step = Math.max(...span, frames === 1 ? 0 : measure(track.v[i - 1], track.v[i + 1]));
         if (step < rule.min) continue;
-        const flanks = [flankOf(motion, i - 1, -1), flankOf(motion, i + frames, 1)];
+        const flanks = [flankOf(motion, i - 1, -1, rule.min), flankOf(motion, i + frames, 1, rule.min)];
         const bothSides = flanks.every((f) => f != null);
         const outgrows =
           bothSides &&
@@ -210,13 +213,12 @@ export function armEvents(hits) {
 const surfaceOf = (support, id) =>
   support.id === id ? support : support.under?.find((surface) => surface.id === id);
 
-const driftOn = (support, id, start, end) => {
-  const first = surfaceOf(support[start], id);
+const driftOn = (support, id, start, end, within) => {
   let far = 0;
   for (let k = start + 1; k < end; k++) {
     const next = surfaceOf(support[k], id)?.position;
     if (!next) return Infinity;
-    const { position, scale } = first;
+    const { position, scale } = surfaceOf(support[Math.max(start, k - within)], id);
     far = Math.max(
       far,
       Math.hypot(
@@ -268,7 +270,7 @@ export function findSlides(soles, cuts, jumps = []) {
     const dt = t.length > 1 ? t[1] - t[0] : 1;
     for (const [start, end] of plantedRuns(sole, [...cuts, ...jumpInstants(jumps, owner, dt)])) {
       const resting = [support[start], ...(support[start].under ?? [])];
-      const far = Math.min(...resting.map(({ id }) => driftOn(support, id, start, end)));
+      const far = Math.min(...resting.map(({ id }) => driftOn(support, id, start, end, Math.round(SLIDE.within / dt))));
       if (far > SLIDE.far)
         runs.push({
           owner: sole.owner,
