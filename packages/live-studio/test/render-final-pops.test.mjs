@@ -94,7 +94,7 @@ export function buildScene(canvas, width, height, draft) {
   },
 );
 
-test("render final does not stop on a pop that happens behind a wall", { timeout: 340_000 }, (t) => {
+test("render final skips a pop behind a solid wall, never one a cut or dithered wall shows", { timeout: 900_000 }, (t) => {
   const film = demoFilm(t, { chrome: true });
   if (!film) return t.skip("no headless Chrome in the vault (bun run setup:vault)");
   writeFileSync(join(film.dir, "src/edit.json"), '{"end":1}');
@@ -130,7 +130,14 @@ export function buildScene(canvas, width, height) {
   assert.match(hidden.stdout, /not in the picture, not counted: steve 0\.50/);
   assert.match(hidden.stderr, /test final reached encoder/);
 
-  const open = runFinal(sceneSource.replace("scene.add(actor, wall);", "scene.add(actor);"));
-  assert.match(open.stderr, /ERROR pops: 1 pop/);
-  assert.match(open.stdout + open.stderr, /POP 0\.50 steve: root rotation 115°/);
+  const holed = `wall.material.onBeforeCompile = (s) => {
+    s.vertexShader = "varying vec2 vCut;\\n" + s.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\\nvCut = position.xy;");
+    s.fragmentShader = "varying vec2 vCut;\\n" + s.fragmentShader.replace("#include <clipping_planes_fragment>", "#include <clipping_planes_fragment>\\nif (length(vCut) < 1.0) discard;");
+  };`;
+  const dithered = "Object.assign(wall.material, { alphaHash: true, opacity: 0.25 });";
+  for (const seeThrough of [holed, dithered, "wall.visible = false;"]) {
+    const shown = runFinal(sceneSource.replace("scene.add(actor, wall);", `${seeThrough} scene.add(actor, wall);`));
+    assert.match(shown.stderr, /ERROR pops: 1 pop/, `${seeThrough}\n${shown.stdout}`);
+    assert.match(shown.stdout + shown.stderr, /POP 0\.50 steve: root rotation 115°/);
+  }
 });

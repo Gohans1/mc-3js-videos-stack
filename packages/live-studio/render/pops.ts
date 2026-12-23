@@ -372,7 +372,7 @@ export const popsCheck =
       if (!bodies.has(track.owner)) bodies.set(track.owner, new Set());
       for (const body of [track.body].flat()) if (body) bodies.get(track.owner).add(body);
     }
-    const inPicture = picture ?? pictureTest(render.tools, cfg?.ratio);
+    const inPicture = picture ?? pictureTest(render.tools);
     const shown = async (owner, seconds) => {
       const objects = [...(bodies.get(owner) ?? [])];
       if (!inPicture || !objects.length) return true;

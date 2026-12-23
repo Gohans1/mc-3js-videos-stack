@@ -1,54 +1,71 @@
-// @ts-nocheck
-import { sizeOf } from "../src/frame";
-import { idPass, isUsableRenderer, TARGET, WIDE } from "./id-pass";
-import { inside } from "./target";
+import * as THREE from "three";
 
-const LONG_SIDE = 1920;
+export interface PictureTools {
+  renderer?: unknown;
+  scene: THREE.Scene;
+  camera: THREE.Camera;
+}
 
-const notAnOccluder = (material, id) =>
-  id !== TARGET &&
-  (material.transparent ||
-    material.transmission > 0 ||
-    material.depthWrite === false ||
-    material.colorWrite === false);
+type Drawn = THREE.Object3D & { material: THREE.Material | THREE.Material[] };
 
-const canProveAbsent = (objects) => {
-  let meshes = false;
-  let other = false;
-  for (const object of objects)
-    object.traverse((o) => {
-      meshes ||= Boolean(o.isMesh);
-      other ||= Boolean(o.isSprite || o.isPoints || o.isLine);
-    });
-  return meshes && !other;
-};
+const isDrawn = (o: THREE.Object3D): o is Drawn =>
+  "isMesh" in o || "isSprite" in o || "isPoints" in o || "isLine" in o;
 
-export const pictureTest = (tools, ratio) => {
-  if (!isUsableRenderer(tools.renderer)) return null;
-  const [width, height] = sizeOf(ratio, LONG_SIDE);
-  const ids = idPass(width, height, notAnOccluder);
-  const inPicture = (objects) => {
-    const { camera } = tools;
-    if (!camera.isPerspectiveCamera || camera.view?.enabled || !canProveAbsent(objects)) return true;
-    const isTarget = (o) => objects.some((object) => inside(object, o));
-    const culled = [];
+export const pictureTest = (tools: PictureTools) => {
+  const renderer = tools.renderer as THREE.WebGLRenderer | undefined;
+  if (typeof renderer?.readRenderTargetPixels !== "function") return null;
+  const gone = new THREE.MeshBasicMaterial({ visible: false });
+  const size = new THREE.Vector2();
+  let target: THREE.WebGLRenderTarget | null = null;
+
+  const shoot = (into: THREE.WebGLRenderTarget) => {
+    const pixels = new Uint16Array(into.width * into.height * 4);
+    renderer.clear();
+    renderer.render(tools.scene, tools.camera);
+    renderer.readRenderTargetPixels(into, 0, 0, into.width, into.height, pixels);
+    return pixels;
+  };
+
+  const inPicture = (objects: THREE.Object3D[]) => {
+    const drawn: Drawn[] = [];
     for (const object of objects)
       object.traverse((o) => {
-        if (o.isMesh && o.frustumCulled) culled.push(o);
+        if (isDrawn(o)) drawn.push(o);
       });
-    for (const mesh of culled) mesh.frustumCulled = false;
-    let buffer;
-    try {
-      buffer = ids.passes(tools, isTarget, false).all;
-    } finally {
-      for (const mesh of culled) mesh.frustumCulled = true;
+    if (!drawn.length) return true;
+    renderer.getDrawingBufferSize(size);
+    if (target?.width !== size.x || target.height !== size.y) {
+      target?.dispose();
+      target = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType });
     }
-    for (let y = (height - height / WIDE) / 2; y < (height + height / WIDE) / 2; y++)
-      for (let x = (width - width / WIDE) / 2; x < (width + width / WIDE) / 2; x++) {
-        const i = (y * width + x) * 4;
-        if (buffer[i] === TARGET && buffer[i + 1] === 0) return true;
-      }
-    return false;
+    const materials = drawn.map((o) => o.material);
+    const before = {
+      target: renderer.getRenderTarget(),
+      cubeFace: renderer.getActiveCubeFace(),
+      mipLevel: renderer.getActiveMipmapLevel(),
+      autoClear: renderer.autoClear,
+      scissorTest: renderer.getScissorTest(),
+    };
+    try {
+      renderer.autoClear = true;
+      renderer.setScissorTest(false);
+      renderer.setRenderTarget(target);
+      const withIt = shoot(target);
+      for (const o of drawn) o.material = gone;
+      const without = shoot(target);
+      return withIt.some((value, i) => value !== without[i]);
+    } finally {
+      drawn.forEach((o, i) => (o.material = materials[i]!));
+      renderer.autoClear = before.autoClear;
+      renderer.setScissorTest(before.scissorTest);
+      renderer.setRenderTarget(before.target, before.cubeFace, before.mipLevel);
+    }
   };
-  return Object.assign(inPicture, { dispose: ids.dispose });
+
+  return Object.assign(inPicture, {
+    dispose: () => {
+      target?.dispose();
+      gone.dispose();
+    },
+  });
 };
