@@ -55,6 +55,14 @@ export const frameSize = (file) =>
     .split(",")
     .map(Number);
 
+export const hasBFrames = (file) =>
+  Number(
+    run("ffprobe", [
+      "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=has_b_frames", "-of", "csv=p=0",
+      file,
+    ]),
+  ) > 0;
+
 export const chunkPieces = (items, per) => {
   let at = 0;
   return items.map(({ frames: [first, end], stamp, ...held }, i) => {

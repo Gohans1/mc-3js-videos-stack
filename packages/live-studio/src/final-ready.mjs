@@ -14,28 +14,6 @@ export const finalReady = (parts, run) => {
   return { samples, res, stale, resized, resampled, redo };
 };
 
-export const spanCover = (spans, fps, total = 0) => {
-  const frame = (s) => Math.round(s * fps);
-  const seconds = (f) => +(f / fps).toFixed(2);
-  const used = [];
-  const leftOut = [];
-  for (const span of spans.toSorted((a, b) => b.made - a.made)) {
-    const past = total && frame(span.end) > total;
-    const covered = used.some(
-      (other) => frame(span.start) < frame(other.end) && frame(other.start) < frame(span.end),
-    );
-    (past || covered ? leftOut : used).push(span);
-  }
-  used.sort((a, b) => a.start - b.start);
-  const missing = [];
-  let at = 0;
-  for (const { start, end } of [...used, { start: seconds(total), end: 0 }]) {
-    if (frame(start) > at) missing.push([seconds(at), start]);
-    at = frame(end);
-  }
-  return { used, leftOut, missing };
-};
-
 export const flagsFor = (to, usual, passed) =>
   ["res", "samples"]
     .filter((key) => passed[key] !== undefined || to[key] !== usual[key])

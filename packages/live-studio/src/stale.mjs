@@ -57,6 +57,11 @@ const audioChoiceKeysOf = (audioDoc, config, mixedEvidence) => {
   return keys;
 };
 
+const advise = (command, does, then) =>
+  command.includes("\n")
+    ? `run these one line at a time, which ${does}:\n${[command, then].filter(Boolean).join("\n")}`
+    : `${command} ${does}${then ? `, then ${then}` : ""}`;
+
 export const staleVideo = (root, video, { resolveAudioSources = true } = {}) => {
   const file = resolve(root, video);
   const where = filmVideo(root, file);
@@ -195,9 +200,7 @@ export const staleVideo = (root, video, { resolveAudioSources = true } = {}) => 
   if (!voiceMoved && (chunks.length || evidence?.redraw)) {
     const again =
       evidence.redraw ?? evidence.again ?? `bun run render ${where?.final ? "final" : "clip"}`;
-    const remix = picture
-      ? `, then bun run mix ${relative(root, picture).replaceAll("\\", "/")}`
-      : "";
+    const remix = picture && `bun run mix ${relative(root, picture).replaceAll("\\", "/")}`;
     const resampled = evidence.otherSubFrames ?? [];
     const resized = evidence.otherSizes ?? [];
     const spans = evidence.otherSpans ?? [];
@@ -215,7 +218,7 @@ export const staleVideo = (root, video, { resolveAudioSources = true } = {}) => 
       .join(" and ");
     return {
       file: relative(root, pictureFile).replaceAll("\\", "/"),
-      message: `${shown} joins ${holds}; ${again} updates them${remix}`,
+      message: `${shown} joins ${holds}; ${advise(again, "updates them", remix)}`,
     };
   }
   const drawIt = evidence?.again ?? `bun run render ${where?.final ? "final" : "clip"}`;
@@ -246,17 +249,17 @@ export const staleVideo = (root, video, { resolveAudioSources = true } = {}) => 
     if (voiceMoved)
       return {
         file: sound,
-        message: `${shown}: ${moved}; ${drawIt} draws them again, then ${mix}`,
+        message: `${shown}: ${moved}; ${advise(drawIt, "draws them again", mix)}`,
       };
     if (newest)
       return {
         file: newest.rel,
-        message: `${shown} has a picture older than ${newest.rel}: its frames may not show that change; ${drawIt} draws the picture again, then ${mix}`,
+        message: `${shown} has a picture older than ${newest.rel}: its frames may not show that change; ${advise(drawIt, "draws the picture again", mix)}`,
       };
     if (changedAsset)
       return {
         file: changedAsset,
-        message: `${shown} used a different picture asset (${changedAsset}); ${drawIt} redraws the picture, then ${mix}`,
+        message: `${shown} used a different picture asset (${changedAsset}); ${advise(drawIt, "redraws the picture", mix)}`,
       };
     let audioChoicesVerified = false;
     if (mixedEvidence && Object.hasOwn(mixedEvidence, "audioChoices")) {
@@ -363,7 +366,7 @@ export const staleVideo = (root, video, { resolveAudioSources = true } = {}) => 
   const again = where?.kind === "span"
     ? `bun run render ${where.final ? "final" : "clip"} --span ${where.span.join(",")} draws it again`
     : evidence?.again
-      ? `${evidence.again} draws it again`
+      ? advise(evidence.again, "draws it again")
       : where?.final
         ? "bun run render final draws it again"
         : "bun run render clip draws it again (--chunks <n> for one 30 s chunk only)";

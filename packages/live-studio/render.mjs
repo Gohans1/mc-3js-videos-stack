@@ -99,7 +99,8 @@ import {
   splicedCuts,
   widenToDraft,
 } from "./src/patch-draft.mjs";
-import { finalReady, flagsFor, joinWarnings, spanCover } from "./src/final-ready.mjs";
+import { finalReady, flagsFor, joinWarnings } from "./src/final-ready.mjs";
+import { concatSpans, spanCover } from "./src/join-spans.mjs";
 import { staleVideo } from "./src/stale.mjs";
 import { CODE_READ, sharedChangeWarning } from "./src/shared-changes.mjs";
 import {
@@ -175,7 +176,7 @@ Nothing is written outside the film. Options come after the target:
   --res 2160                 final, poster and stills: 1440 (default for final/poster, or live-studio.renderRes), 2160 or 1080
                              lines (the short side). Use --res 1080 for fast/TikTok/Reels renders; inspect at the chosen size.
   --chunk-seconds 30         clip/final: chunk length in seconds (5-120; default 30)
-  --join-spans               clip/final: join rendered span_*.mp4 files in film order into draft_video.mp4 / final_video.mp4; a newer span replaces older ones it overlaps
+  --join-spans               clip/final: join span_*.mp4 files into draft_video.mp4 / final_video.mp4 (newer spans replace older ones only where no second is lost)
   --out <path>               poster only: output image path inside the film (.png or .jpg)
   --hide <csv>               hide named scene objects/labels during render (comma-separated)
   --isolate <csv>            render only these named scene objects/labels (keeping lights and cameras)
@@ -918,107 +919,35 @@ if (opt.joinSpans) {
         })
         .filter(Boolean)
     : [];
-  const { used: spanFiles, leftOut, missing } = spanCover(found, FPS, ends ? lastFrame + 1 : 0);
+  const otherPicture = found.filter((s) => readRenderEvidence(s.path)?.otherPicture);
+  const cover = spanCover(
+    found.filter((s) => !otherPicture.includes(s)),
+    FPS,
+    ends ? lastFrame + 1 : 0,
+  );
+  const { used: spanFiles, missing } = cover;
+  const whyLeftOut = {
+    past: () => `runs past the film's end (${ends.layers.toFixed(2)} s)`,
+    replaced: () => "newer spans draw all its seconds",
+    inside: (s) => `lies inside ${s.host.name}, and a join cannot cut a file's start`,
+    picture: () => "was drawn with --hide, --isolate, --list, --inspect, --entry or --lab",
+  };
+  const leftOut = [...cover.leftOut, ...otherPicture.map((s) => ({ ...s, why: "picture" }))].map(
+    (s) => ({ ...s, reason: whyLeftOut[s.why](s) }),
+  );
+  const shown = (path) => relative(PROJECT, path).replaceAll("\\", "/");
   const heardOf = (list) => list.map(([a, b]) => `${a}-${b}`).join(", ");
   if (!spanFiles.length) {
     console.error(
-      `ERROR no span_*.mp4 files found in ${relative(PROJECT, spanDir).replaceAll("\\", "/")}`,
+      leftOut.length
+        ? `ERROR none of the span_*.mp4 in ${shown(spanDir)} can be joined: ${leftOut.map((s) => `${s.name} ${s.reason}`).join("; ")}`
+        : `ERROR no span_*.mp4 files found in ${shown(spanDir)}`,
     );
     process.exit(1);
   }
   mkdirSync(RENDERS, { recursive: true });
-  const normDir = mkdtempSync(join(tmpdir(), "render-join-spans-"));
   const joinedPath = join(RENDERS, JOINED);
-  const joinedTmp = join(RENDERS, `.${JOINED}.${process.pid}.${Date.now()}.tmp.mp4`);
-  let joinOk = false;
-  let joinFailed = false;
-  try {
-    const normalized = [];
-    for (let i = 0; i < spanFiles.length; i++) {
-      const normPath = join(normDir, `s${String(i).padStart(3, "0")}.mp4`);
-      const norm = spawnSync(
-        "ffmpeg",
-        [
-          "-v",
-          "error",
-          "-y",
-          "-fflags",
-          "+genpts",
-          "-i",
-          spanFiles[i].path,
-          "-c",
-          "copy",
-          "-video_track_timescale",
-          "90000",
-          "-use_editlist",
-          "0",
-          normPath,
-        ],
-        { stdio: "inherit", windowsHide: true },
-      );
-      if (norm.status !== 0) {
-        console.error(
-          `ERROR failed to normalize ${spanFiles[i].name}${norm.error ? ` (${norm.error.message})` : ""}`,
-        );
-        joinFailed = true;
-        break;
-      }
-      normalized.push(normPath);
-    }
-    if (!joinFailed) {
-      const listFile = join(normDir, "list.txt");
-      writeFileSync(
-        listFile,
-        normalized.map((f) => `file '${f.replace(/\\/g, "/").replace(/'/g, "'\\''")}'`).join("\n"),
-      );
-      const j = spawnSync(
-        "ffmpeg",
-        [
-          "-v",
-          "error",
-          "-y",
-          "-f",
-          "concat",
-          "-safe",
-          "0",
-          "-i",
-          listFile,
-          "-c",
-          "copy",
-          "-use_editlist",
-          "0",
-          "-movflags",
-          "+faststart",
-          joinedTmp,
-        ],
-        { stdio: "inherit", windowsHide: true },
-      );
-      if (j.status !== 0) {
-        console.error(
-          `ERROR join-spans failed${j.error ? ` (${j.error.message})` : j.signal ? ` (${j.signal})` : ""}`,
-        );
-        joinFailed = true;
-      } else {
-        renameWithRetrySync(joinedTmp, joinedPath);
-        joinOk = true;
-      }
-    }
-  } finally {
-    rmSync(normDir, { recursive: true, force: true });
-    if (!joinOk) rmSync(joinedTmp, { force: true });
-  }
-  if (!joinOk) process.exit(1);
   const spanEvidence = spanFiles.map((s) => readRenderEvidence(s.path));
-  const drawnAt = Math.min(...spanFiles.map((s) => statSync(s.path).mtimeMs)) / 1000;
-  utimesSync(joinedPath, drawnAt, drawnAt);
-  const combinedCuts = [
-    ...new Set(
-      spanEvidence
-        .flatMap((ev) => (Array.isArray(ev?.cuts) ? ev.cuts : []))
-        .filter((v) => typeof v === "number"),
-    ),
-  ].sort((a, b) => a - b);
-  const firstEv = spanEvidence.find(Boolean) ?? {};
   const changed = spanFiles.map((s) => staleVideo(PROJECT, s.path)?.file);
   const sizes = final ? spanFiles.map((s) => frameSize(s.path)) : [];
   const ready = final
@@ -1033,35 +962,55 @@ if (opt.joinSpans) {
     : null;
   const stale = ready?.stale ?? spanFiles.flatMap((_, i) => (changed[i] ? [i] : []));
   const redo = ready?.redo ?? stale;
-  const gaps = final ? missing : [];
   const names = (list) => list.map((i) => spanFiles[i].name);
   const flags = drawnAs(ready ?? thisRun);
-  const commands = (list) =>
+  const chainOf = (spans) =>
     [
-      ...[...list.map((i) => [spanFiles[i].start, spanFiles[i].end]), ...gaps]
+      ...spans
         .toSorted((a, b) => a[0] - b[0])
         .map((span) => `bun run render ${what}${flags} --span ${span.join(",")}`),
       `bun run render ${what}${flags} --join-spans`,
-    ].join(", then ");
-  const notReady = redo.length || gaps.length
+    ].join("\n");
+  const commands = (list) =>
+    chainOf([...list.map((i) => [spanFiles[i].start, spanFiles[i].end]), ...missing]);
+  const notReady = redo.length || missing.length
     ? {
         redraw: commands(redo),
-        ...(gaps.length && { missing: heardOf(gaps) }),
+        ...(missing.length && { missing: heardOf(missing) }),
         ...(stale.length && { staleSpans: { since: changed[stale[0]], names: names(stale) } }),
         otherSpans: names(redo.filter((i) => !stale.includes(i))),
       }
     : null;
-  writeRenderEvidence(joinedPath, {
-    cuts: combinedCuts.length ? combinedCuts : (firstEv.cuts ?? null),
-    seenSound: firstEv.seenSound ?? null,
-    pictureChoices: firstEv.pictureChoices,
-    assetInputs: Object.assign({}, ...spanEvidence.map((item) => item?.assetInputs)),
-    samples: firstEv.samples,
-    ...(notReady && { ...notReady, samples: undefined }),
-    again: commands(spanFiles.map((_, i) => i)),
-  });
-  if (combinedCuts.length) writeFileSync(join(RENDERS, "cuts.json"), JSON.stringify(combinedCuts));
-  writeCaptions(JOINED);
+  const keepOld = missing.length > 0 && existsSync(joinedPath);
+  if (!keepOld) {
+    try {
+      concatSpans(spanFiles, joinedPath);
+    } catch (error) {
+      console.error(`ERROR ${error.message}`);
+      process.exit(1);
+    }
+    const drawnAt = Math.min(...spanFiles.map((s) => s.made)) / 1000;
+    utimesSync(joinedPath, drawnAt, drawnAt);
+    const combinedCuts = [
+      ...new Set(
+        spanEvidence
+          .flatMap((ev) => (Array.isArray(ev?.cuts) ? ev.cuts : []))
+          .filter((v) => typeof v === "number"),
+      ),
+    ].sort((a, b) => a - b);
+    const firstEv = spanEvidence.find(Boolean) ?? {};
+    writeRenderEvidence(joinedPath, {
+      cuts: combinedCuts.length ? combinedCuts : (firstEv.cuts ?? null),
+      seenSound: firstEv.seenSound ?? null,
+      pictureChoices: firstEv.pictureChoices,
+      assetInputs: Object.assign({}, ...spanEvidence.map((item) => item?.assetInputs)),
+      samples: firstEv.samples,
+      ...(notReady && { ...notReady, samples: undefined }),
+      again: commands(spanFiles.map((_, i) => i)),
+    });
+    if (combinedCuts.length) writeFileSync(join(RENDERS, "cuts.json"), JSON.stringify(combinedCuts));
+    writeCaptions(JOINED);
+  }
   joinWarnings(
     { ...ready, stale },
     {
@@ -1072,26 +1021,43 @@ if (opt.joinSpans) {
       runSamples: samples,
     },
   ).forEach((line) => log(line));
-  if (leftOut.length)
+  const putIn = {
+    inside: (s) =>
+      final ? chainOf([[s.host.start, s.host.end]]) : `bun run render clip${flags} --span ${s.start},${s.end} --patch`,
+  };
+  for (const s of leftOut)
     log(
-      `⚠ left out of the join (a newer span covers the same seconds, or it runs past the film's end): ${leftOut.map((s) => s.name).join(", ")}`,
+      `${s.why === "replaced" ? "" : "⚠ "}${s.name} is left out: it ${s.reason}${putIn[s.why] ? `. To put it in:\n${putIn[s.why](s)}` : ""}`,
     );
-  if (missing.length) log(`⚠ no span draws heard ${heardOf(missing)} s, so renders/${JOINED} skips it`);
+  if (missing.length)
+    log(
+      `⚠ no span draws heard ${heardOf(missing)} s, so renders/${JOINED} ${keepOld ? "is left as it was" : "skips it"}`,
+    );
+  if (!ends)
+    log(
+      `⚠ src/edit.json has no "end", so this join cannot tell whether seconds are missing after the last span: check the film's end yourself`,
+    );
   const mix = `bun run mix renders/${JOINED}`;
   if (opt.json) {
     console.log(
       JSON.stringify({
         ok: true,
-        ready: !notReady,
+        ready: Boolean(ends) && !notReady,
         next: notReady?.redraw ?? mix,
-        output: `renders/${JOINED}`,
-        spans: spanFiles.map((s) => relative(PROJECT, s.path).replaceAll("\\", "/")),
+        output: keepOld ? null : `renders/${JOINED}`,
+        spans: spanFiles.map((s) => shown(s.path)),
+        missing: missing.map((span) => heardOf([span])),
+        leftOut: leftOut.map((s) => ({ file: shown(s.path), why: s.reason })),
+        stale: stale.map((i) => shown(spanFiles[i].path)),
       }),
     );
   } else {
-    const after = final ? `(renders/${JOINED} is not ready to upload until then)` : `(then ${mix})`;
+    if (!keepOld)
+      log(`joined ${spanFiles.length} span${spanFiles.length === 1 ? "" : "s"} into renders/${JOINED}`);
     log(
-      `joined ${spanFiles.length} span${spanFiles.length === 1 ? "" : "s"} into renders/${JOINED}\nnext: ${notReady ? `${notReady.redraw} ${after}` : mix}`,
+      notReady
+        ? `next: run these one line at a time (renders/${JOINED} is not ready until then)\n${notReady.redraw}`
+        : `next: ${mix}`,
     );
   }
   process.exit(0);
@@ -2004,6 +1970,7 @@ const commitSpanDone = () => {
     assetInputs: Object.fromEntries(assetInputs),
     start: spanFrames.first / FPS,
     samples,
+    ...(!ownPicture && { otherPicture: { hide: opt.hide, isolate: opt.isolate } }),
     liveStudioConfig: pkg["live-studio"] ?? {},
   });
   spanWritten = true;
