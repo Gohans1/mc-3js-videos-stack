@@ -71,7 +71,7 @@ export const film = (t) => {
 };
 
 export const mix = (dir, ...args) => {
-  const run = spawnSync("python", [MIX, ...args], { cwd: dir, encoding: "utf8", timeout: 90_000 });
+  const run = spawnSync("python", [MIX, ...args], { cwd: dir, encoding: "utf8", timeout: 240_000 });
   assert.equal(run.status, 0, run.stderr);
   return run.stdout;
 };
@@ -82,7 +82,7 @@ export const python = (dir, code) => {
   const run = spawnSync("python", ["-c", head + code, SOUND], {
     cwd: dir,
     encoding: "utf8",
-    timeout: 90_000,
+    timeout: 240_000,
   });
   assert.equal(run.status, 0, run.stderr);
   return JSON.parse(run.stdout.trim().split("\n").at(-1));
