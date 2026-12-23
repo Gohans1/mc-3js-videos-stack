@@ -1232,7 +1232,13 @@ function writeSurface(
   tile?: [number, number],
   kind: { decal?: boolean } = {},
 ) {
-  const surface = surfaceOf(files, tile, kind);
+  let surface: ReturnType<typeof surfaceOf>;
+  try {
+    surface = surfaceOf(files, tile, kind);
+  } catch (error) {
+    if (folder.endsWith(".part")) rmSync(folder, { recursive: true, force: true });
+    throw error;
+  }
   writeAtomic(join(folder, "surface.json"), `${JSON.stringify(surface, null, 2)}\n`);
   return surface;
 }

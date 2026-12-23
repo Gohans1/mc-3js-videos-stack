@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { Document, NodeIO } from "@gltf-transform/core";
@@ -40,6 +40,21 @@ describe("real-asset get serves shelved assets offline", () => {
     ]);
     expect(surface.roughnessMap).toBe("fake_leather_02_rough_2k.jpg");
     expect(surface.aoMap).toBe("fake_leather_02_ao_2k.jpg");
+  });
+
+  test("a scan with no colour map says to pick another and leaves no half-made folder", () => {
+    const { film, env } = setupOfflineShelf();
+    const catalog = join(env.MC_VAULT_EXTERNAL, "real/catalog.json");
+    const entries = JSON.parse(readFileSync(catalog, "utf8"));
+    const id = `fab:${FAB_UID}`;
+    entries[id].files = [`fab/${FAB_UID}/grass.json`, `fab/${FAB_UID}/Textures/T_g_2K_MR.png`];
+    writeFileSync(catalog, JSON.stringify(entries));
+    writeFileSync(join(env.MC_VAULT_EXTERNAL, "real", entries[id].files[1]), "mr");
+    const res = runCli(["get", id, "--film", film], env);
+    expect(res.exitCode).not.toBe(0);
+    expect(res.stderr.toString()).toContain("imperfection map");
+    const textures = join(film, "assets/public/textures");
+    expect(existsSync(textures) ? readdirSync(textures) : []).toEqual([]);
   });
 
   test("copies Poly Haven model and referenced textures from shelf", () => {
