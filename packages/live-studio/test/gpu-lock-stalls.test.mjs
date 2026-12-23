@@ -155,7 +155,8 @@ test("a holder that still beats keeps the lock when its beat looks over the stal
 
 test("time a waiter did not run itself does not count as a holder's silence", { timeout: 15_000 }, async (t) => {
   const { lockPath } = tempLock(t);
-  const holder = JSON.stringify({ pid: process.pid, heartbeatAt: Date.now() - 31 * 60_000, token: "asleep" });
+  const other = await startProcess(t, "setInterval(() => {}, 100);");
+  const holder = JSON.stringify({ pid: other.pid, heartbeatAt: Date.now() - 31 * 60_000, token: "asleep" });
   writeFileSync(lockPath, holder);
 
   await assert.rejects(
@@ -167,7 +168,8 @@ test("time a waiter did not run itself does not count as a holder's silence", { 
 
 test("time a waiter did not run itself does not count against a ticket ahead", { timeout: 15_000 }, async (t) => {
   const { lockPath } = tempLock(t);
-  writeFileSync(lockPath, JSON.stringify({ pid: process.pid, heartbeatAt: Date.now(), token: "drawing" }));
+  const other = await startProcess(t, "setInterval(() => {}, 100);");
+  writeFileSync(lockPath, JSON.stringify({ pid: other.pid, heartbeatAt: Date.now(), token: "drawing" }));
   const ticket = fileOlderCodeTicket(lockPath, process.pid);
   const asleepToo = () => ({ startedMs: null, cycles: 0n });
 
