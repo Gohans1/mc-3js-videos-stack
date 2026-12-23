@@ -285,7 +285,7 @@ Nothing is written outside the film. Options come after the target:
   --pops-out <path>          with --check pops or final --check-pops: write pops JSON to this path instead of renders/pops.json
   --ignore-bones <csv>       with --check pops: ignore bone/part names matching any comma-separated substring (case-insensitive)
   --ignore-actors <csv>      with --check pops: ignore actor/owner names in this comma-separated list (case-insensitive)
-  --fresh-cache              use an empty temp Chrome profile instead of the cached GPU shader profile in <tmpdir>/live-studio-chrome-cache/
+  --fresh-cache              use an empty temp Chrome profile instead of the cached GPU shader profile in ~/.cache/mc-films/live-studio-chrome-cache/
   --encoder auto|hw|sw       video encoder preference for clip/final (default auto: tries hw then sw; switches to sw on CONTEXT_LOST retry)
   --fresh-chrome-per-chunk   clip/final: recycle headless Chrome between chunks to avoid GPU driver fragmentation
   --retries 1                retry after transient WebGL context loss or Chrome GPU crash (0-10; default 1)

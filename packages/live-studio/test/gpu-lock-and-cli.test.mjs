@@ -11,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import * as THREE from "three";
 
@@ -380,4 +380,21 @@ test("check.mjs warns when audio.json drive exceeds DRIVE_MAX of 6 dB", (t) => {
   const report = JSON.parse(res.stdout);
   assert.equal(report.ok, true);
   assert.ok(report.warnings.some((w) => /drive \+7 dB.*keep drive 0-6/.test(w)));
+});
+
+test("the GPU lock and the shared shader cache stay put when TEMP differs between shells", () => {
+  const load = (file) => JSON.stringify(pathToFileURL(join(STUDIO_DIR, "src", file)).href);
+  const code = `const lock = await import(${load("gpu-lock.mjs")});
+const chrome = await import(${load("chrome-profile.mjs")});
+console.log(JSON.stringify([lock.defaultGpuLockPath(), chrome.defaultChromeCacheRoot()]));`;
+  const pathsWithTemp = (temp) => {
+    const res = spawnSync(process.execPath, ["-e", code], {
+      encoding: "utf8",
+      timeout: 180000,
+      env: { ...process.env, TEMP: temp, TMP: temp, TMPDIR: temp, LIVE_GPU_LOCK: "", LIVE_CHROME_CACHE_DIR: "" },
+    });
+    assert.equal(res.status, 0, res.stderr);
+    return JSON.parse(res.stdout);
+  };
+  assert.deepEqual(pathsWithTemp(join(STUDIO_DIR, "temp-a")), pathsWithTemp(join(STUDIO_DIR, "temp-b")));
 });

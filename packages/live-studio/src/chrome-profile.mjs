@@ -15,6 +15,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { userCacheDir } from "./user-cache.mjs";
+
 export const CACHE_DIR_NAME = ".chrome-cache";
 export const SHARED_CACHE_DIR_NAME = "live-studio-chrome-cache";
 export const DEFAULT_MAX_SLOTS = 8;
@@ -54,10 +56,10 @@ export const removeDirRetry = (
   return false;
 };
 
-export const defaultChromeCacheRoot = (env = process.env, tempDir = tmpdir()) => {
+export const defaultChromeCacheRoot = (env = process.env) => {
   const configured = typeof env?.LIVE_CHROME_CACHE_DIR === "string" ? env.LIVE_CHROME_CACHE_DIR.trim() : "";
   const pool = env?.LIVE_CHROME_SWIFTSHADER === "1" ? `${SHARED_CACHE_DIR_NAME}-swiftshader` : SHARED_CACHE_DIR_NAME;
-  return configured || join(tempDir, pool);
+  return configured || join(userCacheDir(), pool);
 };
 
 export const isPidAlive = (pid) => {

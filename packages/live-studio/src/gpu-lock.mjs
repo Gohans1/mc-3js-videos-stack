@@ -11,11 +11,11 @@ import {
   writeFileSync,
   writeSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import { readProcessUsage } from "./kill-process.mjs";
 import { renameWithRetrySync } from "./safe-fs.mjs";
+import { userCacheDir } from "./user-cache.mjs";
 
 export const DEFAULT_STALE_MS = 30 * 60_000;
 export const DEFAULT_TIMEOUT_MS = 6 * 60 * 60_000;
@@ -39,7 +39,7 @@ export const formatWait = (ms) =>
   ms < 90_000 ? `${Math.round(ms / 1000)}s` : `${Math.round(ms / 60_000)} min`;
 
 export const defaultGpuLockPath = () =>
-  process.env.LIVE_GPU_LOCK || join(tmpdir(), "gohans-gpu-render.lock");
+  process.env.LIVE_GPU_LOCK || join(userCacheDir(), "gohans-gpu-render.lock");
 
 export const isPidAlive = (pid) => {
   if (!Number.isInteger(pid) || pid <= 0) return false;

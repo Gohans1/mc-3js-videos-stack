@@ -5761,7 +5761,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
           in: ["stills", "clip", "poster", "all", "final"],
         },
         tier: "advanced",
-        hint: "Bypass <tmpdir>/live-studio-chrome-cache/ (LIVE_CHROME_CACHE_DIR) and launch headless Chrome with an ephemeral temp profile.",
+        hint: "Bypass ~/.cache/mc-films/live-studio-chrome-cache/ (LIVE_CHROME_CACHE_DIR) and launch headless Chrome with an ephemeral temp profile.",
       },
       {
         key: "--minutes",
