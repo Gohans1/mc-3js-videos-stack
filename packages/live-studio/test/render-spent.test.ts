@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, setSystemTime, test } from "bun:test";
 
 import { createSpent } from "../src/render-spent.mjs";
 
@@ -19,6 +19,18 @@ describe("the closing line of a render says where its time went", () => {
     expect(spent.line({ total: 100_000 })).toBe(
       "time: queued 60s; work: build 2.0s, first frame 1.0s, frames + encode 29.5s, other 7.5s",
     );
+  });
+
+  test("counts a piece still running when the line is written, so a wait that failed is not 'other'", () => {
+    const spent = createSpent();
+    setSystemTime(new Date(1_000));
+    spent.start("queued");
+    const built = spent.start("build");
+    setSystemTime(new Date(3_000));
+    built();
+    setSystemTime(new Date(61_000));
+    expect(spent.line({ total: 62_000 })).toBe("time: queued 60s; work: build 2.0s");
+    setSystemTime();
   });
 
   test("points a lone still at batching only when opening the film was the expensive part", () => {

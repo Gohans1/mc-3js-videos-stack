@@ -276,6 +276,7 @@ test("build error is named by file and line without colour codes, leaving existi
   assert.equal(out.status, 1, said);
   assert.match(out.stderr, /src\/scene\.ts:\d+:\d+: Identifier `twice` has already been declared/);
   assert.match(out.stderr, /the film's code does not build: fix it, then bun run render again/);
+  assert.match(out.stdout, /^time: work: build \d/m);
   assert.equal(stripVTControlCharacters(said), said);
   assert.doesNotMatch(said, /node_modules|rolldown/);
   assert.equal(readFileSync(join(film.dir, "renders/still_1s.jpg"), "utf8"), "previous-still");

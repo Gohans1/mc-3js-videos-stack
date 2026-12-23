@@ -19,21 +19,32 @@ const BATCH_WORTH_MS = 8000;
 
 export const createSpent = () => {
   const ms = {};
+  const running = new Map();
+  const add = (parts) => {
+    for (const [key, value] of Object.entries(parts ?? {}))
+      if (Number.isFinite(value) && value > 0) ms[key] = (ms[key] ?? 0) + value;
+  };
   return {
-    add(parts) {
-      for (const [key, value] of Object.entries(parts ?? {}))
-        if (Number.isFinite(value) && value > 0) ms[key] = (ms[key] ?? 0) + value;
+    add,
+    start(key) {
+      running.set(key, Date.now());
+      return () => {
+        add({ [key]: Date.now() - running.get(key) });
+        running.delete(key);
+      };
     },
     line({ total = 0, loneStill = false } = {}) {
-      const claimed = PARTS.reduce((sum, [key]) => sum + (ms[key] ?? 0), ms.queued ?? 0);
-      const all = { ...ms, other: total - claimed };
+      const now = { ...ms };
+      for (const [key, from] of running) now[key] = (now[key] ?? 0) + Date.now() - from;
+      const claimed = PARTS.reduce((sum, [key]) => sum + (now[key] ?? 0), now.queued ?? 0);
+      const all = { ...now, other: total - claimed };
       const work = PARTS.filter(([key]) => all[key] >= 50)
         .map(([key, name]) =>
-          key === "draw" ? `${ms.frames ?? 0} ${name} ${seconds(all[key])}` : `${name} ${seconds(all[key])}`,
+          key === "draw" ? `${now.frames ?? 0} ${name} ${seconds(all[key])}` : `${name} ${seconds(all[key])}`,
         )
         .join(", ");
-      const queued = ms.queued >= 1000 ? `queued ${minutes(ms.queued)}; ` : "";
-      const paid = (ms.open ?? 0) + (ms.scene ?? 0);
+      const queued = now.queued >= 1000 ? `queued ${minutes(now.queued)}; ` : "";
+      const paid = (now.open ?? 0) + (now.scene ?? 0);
       const batch =
         loneStill && paid >= BATCH_WORTH_MS
           ? `\nthis one still paid ${seconds(paid)} to open the film: more moments in one command (--at 1,2,3, --views) pay it once`

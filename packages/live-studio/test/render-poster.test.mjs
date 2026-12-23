@@ -47,6 +47,7 @@ const failingPoster = (t, args, old, before = () => {}) => {
   assert.equal(run.status, 1, run.stdout + run.stderr);
   return {
     said: run.stderr,
+    printed: run.stdout,
     left: (name) => existsSync(join(dir, "renders", name)),
     kept: (name) => readFileSync(join(dir, "renders/.prev", name), "utf8"),
   };
@@ -70,9 +71,10 @@ test("a failed poster --out moves the file it was to write and no other", (t) =>
 
 test("a --minutes spent waiting for the GPU says so and names who holds it", { timeout: 60_000 }, (t) => {
   const holder = { pid: process.pid, film: "zz-holder", what: "clip", token: "t" };
-  const { said } = failingPoster(t, ["--minutes", "0.05"], [], (dir) =>
+  const { said, printed } = failingPoster(t, ["--minutes", "0.05"], [], (dir) =>
     writeFileSync(join(dir, "gpu.lock"), JSON.stringify({ ...holder, heartbeatAt: Date.now() })),
   );
 
   assert.match(said, new RegExp(`waiting for the GPU \\(held by pid ${process.pid} film zz-holder clip\\)`));
+  assert.match(printed, /^time: queued \d+s; work: build /m);
 });

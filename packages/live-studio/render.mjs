@@ -1592,6 +1592,15 @@ try {
 }
 const t0 = Date.now();
 const spent = createSpent();
+const built = spent.start("build");
+process.on("exit", () =>
+  log(
+    spent.line({
+      total: performance.now(),
+      loneStill: what === "stills" && cfg.stills.length === 1 && !cfg.checks.length,
+    }),
+  ),
+);
 let launchedAt = 0;
 const ended = await startJob(PROJECT, `render ${what}`, {
   say: `Rendering ${what}${views ? ` (${views.length} view${views.length > 1 ? "s" : ""})` : ""}${span ? ` ${span[0]}-${span[1]} s` : at.length ? ` at ${at.join(", ")} s` : ""}`,
@@ -1715,7 +1724,7 @@ if (!outIsCached) {
     .map((f) => `<link rel="stylesheet" href="/${f.fileName}">`)
     .join("");
 }
-spent.add({ build: Date.now() - t0 });
+built();
 const sourceMaps = new Map();
 const sourceStack = (message) =>
   message.replace(
@@ -2566,9 +2575,9 @@ try {
   const retryRes = allKept ? null : await runWithGpuRetries({
     maxRetries,
     acquireLock: async () => {
-      const asked = Date.now();
+      const waited = spent.start("queued");
       const lock = await acquireLockOrExit();
-      spent.add({ queued: Date.now() - asked });
+      waited();
       return lock;
     },
     isStopped: isRenderStopped,
@@ -3114,7 +3123,6 @@ if (!failed && chunks) {
     );
   }
 }
-log(spent.line({ total: performance.now(), loneStill: what === "stills" && cfg.stills.length === 1 && !cfg.checks.length }));
 checkFailed = completedCheckFailed || attemptCheckFailed;
 if (checkFailed && !failed)
   log(
