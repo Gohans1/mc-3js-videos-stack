@@ -275,6 +275,8 @@ check <file|dir|id> Inspect a .glb, .gltf, .fbx (or surface texture folder / she
                     with a 1.8 m human figure on a 1 m grid) via headless WebGL and flags broken scale, off-ground or
                     off-center pivots, missing textures/clay materials, spec/gloss, unlit, high polycount, heavy VRAM
                     textures, near-zero ARM green-channel roughness, probable DirectX inverted normal-Y, and stacked variant kits.
+                    Also writes <sheet>-maps.jpg, every colour map with its pixel size and material names: read it for
+                    printed brands and atlas regions.
                     --no-render skips Chrome for instant structural checks; --out <path> sets where the JPG sheet is saved.
 pack-surface <dir>  Normalize an ambientCG texture folder (*_Color, *_NormalGL, *_AmbientOcclusion, *_Roughness,
                     *_Metalness, *_Displacement) into Poly Haven / loadSurface layout (*_diff.jpg, *_nor_gl.jpg,

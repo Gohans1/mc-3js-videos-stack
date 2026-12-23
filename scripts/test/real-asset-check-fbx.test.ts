@@ -58,7 +58,7 @@ async function pixels(path: string) {
 }
 
 describe("real-asset check .fbx textures", () => {
-  test("shows an .fbx texture from an outside file in the sheet of views", async () => {
+  test("shows an .fbx texture from an outside file in both sheets", async () => {
     const dir = makeTemp();
     await (await redOverBlue(64)).png().toFile(join(dir, "atlas.png"));
     const model = join(dir, "quad.fbx");
@@ -116,8 +116,11 @@ Connections:  {
 
     const report = check(model, join(dir, "quad.jpg"));
 
-    const { red, blue } = await pixels(report.sheet!);
-    expect(red.length).toBeGreaterThan(10);
-    expect(blue.length).toBeGreaterThan(10);
+    expect(report.colourMaps).toEqual([{ materials: ["poster"], width: 64, height: 64 }]);
+    for (const sheet of [report.sheet!, report.mapSheet!]) {
+      const { red, blue } = await pixels(sheet);
+      expect(red.length).toBeGreaterThan(10);
+      expect(blue.length).toBeGreaterThan(10);
+    }
   }, 180_000);
 });
