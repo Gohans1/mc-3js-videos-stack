@@ -184,7 +184,8 @@ describe("wave3 scripts hardening", () => {
       PYTHON,
       [
         "-c",
-        `import importlib.util, json
+        `import importlib.util, json, sys
+sys.path.insert(0, ${JSON.stringify(join(ROOT, "scripts/voice"))})
 spec = importlib.util.spec_from_file_location("words_mod", ${JSON.stringify(WORDS_PY)})
 mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)
