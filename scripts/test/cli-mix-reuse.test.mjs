@@ -266,6 +266,97 @@ print(json.dumps(got))`,
   });
 });
 
+const BUILD = `import hashlib, mix, mix_cache, spawn, wave
+from pathlib import Path
+out, store = mix.ROOT / "out.wav", Path("renders/mix_cache")
+def build(sfx):
+    reused = mix.build(out, [], sfx)
+    return [reused, hashlib.sha256(out.read_bytes()).hexdigest()]
+`;
+
+test("a kept mix or clip that is not what was written is made again", { timeout: 300_000 }, (t) => {
+  const got = python(
+    film(t).dir,
+    `${BUILD}
+cues = [mix.A["sfx"][2]]
+truth = build(cues)[1]
+def zeroed(data):
+    return data[:len(data) // 2] + bytes(len(data) - len(data) // 2)
+def cut(data):
+    return data[:len(data) // 3]
+got = {}
+for kind in ("mix", "clip"):
+    for harm in (zeroed, cut):
+        [entry] = store.glob(kind + "-*")
+        entry.write_bytes(harm(entry.read_bytes()))
+        if kind == "clip":
+            [built] = store.glob("mix-*")
+            built.unlink()
+        got[f"{harm.__name__} {kind}"] = [[reused, sound == truth] for reused, sound in (build(cues), build(cues))]
+print(json.dumps(got))`,
+  );
+  const madeAgain = [
+    [false, true],
+    [true, true],
+  ];
+  assert.deepEqual(got, {
+    "zeroed mix": madeAgain,
+    "cut mix": madeAgain,
+    "zeroed clip": madeAgain,
+    "cut clip": madeAgain,
+  });
+});
+
+test("nothing made from a sound that changed during the build is kept", { timeout: 300_000 }, (t) => {
+  const got = python(
+    film(t).dir,
+    `${BUILD}
+hit = Path("sound/sfx/hit.wav")
+original, when = hit.read_bytes(), hit.stat().st_mtime_ns
+def replace():
+    with wave.open(str(hit), "wb") as other:
+        other.setparams((2, 2, 48000, 0, "NONE", ""))
+        other.writeframes(bytes(len(original) - 44))
+def restore():
+    hit.write_bytes(original)
+    os.utime(hit, ns=(when, when))
+def after_a_swap(owner, name, hits, cues):
+    mix.CACHE.fresh = True
+    truth = build(cues)[1]
+    mix.CACHE.fresh = False
+    for entry in store.glob("*-*"):
+        entry.unlink()
+    real = getattr(owner, name)
+    def swapping(*args, **kwargs):
+        if hits(args):
+            replace()
+        return real(*args, **kwargs)
+    setattr(owner, name, swapping)
+    build(cues)
+    setattr(owner, name, real)
+    restore()
+    reused, sound = build(cues)
+    return [reused, sound == truth]
+got = {
+    "while its clip is made": after_a_swap(mix, "process_audio", lambda args: True, [mix.A["sfx"][2]]),
+    "while the graph runs": after_a_swap(spawn, "run", lambda args: "-/filter_complex" in args[0], [mix.A["sfx"][1]]),
+}
+lengths = mix_cache.MixCache(Path("lengths-store"))
+def measured_while_replaced():
+    replace()
+    return 9.0
+lengths.length(hit, measured_while_replaced)
+restore()
+got["while its length is probed"] = lengths.length(hit, lambda: 0.4)
+print(json.dumps(got))`,
+  );
+  assert.deepEqual(got, {
+    "while its clip is made": [false, true],
+    "while the graph runs": [false, true],
+    "while its length is probed": 0.4,
+  });
+});
+
 test("a picture that does not decode stops the mix before anything is replaced", (t) => {
   const f = film(t);
   const video = join(f.dir, "renders/draft_video.mp4");

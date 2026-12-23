@@ -1388,7 +1388,7 @@ def _build(out, beds, sfx, voice, span, master, float_output, end, folder, sourc
     from spatial import is_spatial_active
 
     inputs, chains = [], []
-    read_as, key_names, unmade = {}, {}, {}
+    read_as, key_names, unmade, changed_while_read = {}, {}, {}, []
     end = END if end is None else end
     scene_positions, scene_cameras = scene_samples if scene_samples is not None else _runtime_spatial_samples(beds, sfx, end)
 
@@ -1399,12 +1399,17 @@ def _build(out, beds, sfx, voice, span, master, float_output, end, folder, sourc
         entry, source, settings, label = unmade.pop(str(path))
         if CACHE.take(entry, path):
             return
+        was = read_as[str(source)]
+        intact = mix_cache.unchanged(source, was)
         try:
             process_audio(source, path, settings)
         except (RuntimeError, ValueError, subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as e:
             msg = (e.stderr or e.stdout or str(e)).strip().splitlines()[-1] if isinstance(e, subprocess.CalledProcessError) and (e.stderr or e.stdout) else str(e)
             raise SystemExit(f"audio processing failed for {label}: {msg}")
-        CACHE.keep(entry, path)
+        if intact and mix_cache.unchanged(source, was):
+            CACHE.keep(entry, path)
+        else:
+            changed_while_read.append(source)
 
     def add(path, at, gain, start=0.0, length=None, fade_in=0.0, fade_out=0.0, loop=False, extra=(), gain_keys=None, processing=None, reverb_spec=None, spatial_spec=None):
         if length is not None and length <= 0:
@@ -1582,8 +1587,7 @@ def _build(out, beds, sfx, voice, span, master, float_output, end, folder, sourc
         raise SystemExit("ffmpeg mix timed out")
     finally:
         script.unlink(missing_ok=True)
-    none_rewritten_meanwhile = all(os.path.exists(path) and mix_cache.identity(path) == was for path, was in read_as.items())
-    if none_rewritten_meanwhile:
+    if not changed_while_read and all(mix_cache.unchanged(path, was) for path, was in read_as.items()):
         CACHE.keep(built, out)
     return False
 

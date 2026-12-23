@@ -1,10 +1,12 @@
 """What the mix keeps between runs in the film's renders/mix_cache/: processed clips, built mixes and sound lengths, each under a
-key of everything that shapes it. An entry is renamed into place whole, so a killed run or two at once leave no half entry."""
+key of everything that shapes it. An entry is renamed into place whole, so a killed run or two at once leave no half entry, and
+ends in the sha256 of what comes before it, so one a power cut or a disk spoiled is made again instead of used."""
+import contextlib
 import hashlib
 import json
 import os
-import shutil
 import subprocess
+import sys
 import time
 from functools import cache
 from pathlib import Path
@@ -13,6 +15,7 @@ import spawn
 
 KEEP_BYTES = 512 * 1024**2
 STALE_TMP_S = 3600
+DIGEST_BYTES = hashlib.sha256().digest_size
 
 
 def key(*parts):
@@ -22,6 +25,14 @@ def key(*parts):
 def identity(path):
     stat = os.stat(path)
     return [str(Path(path).resolve()), stat.st_size, stat.st_mtime_ns]
+
+
+def unchanged(path, was):
+    """Whether the file is still the one identity() described."""
+    try:
+        return identity(path) == was
+    except OSError:
+        return False
 
 
 @cache
@@ -45,55 +56,76 @@ class MixCache:
         self.added = False
         self._lengths = None
 
+    def get(self, name):
+        """The entry's bytes, or None: not kept, not to be taken (fresh), or damaged."""
+        return None if self.fresh else self._read(name)
+
+    def _read(self, name):
+        if self.folder is None:
+            return None
+        path = self.folder / name
+        try:
+            kept = path.read_bytes()
+        except OSError:
+            return None
+        data, digest = kept[:-DIGEST_BYTES], kept[-DIGEST_BYTES:]
+        if hashlib.sha256(data).digest() != digest:
+            print(f"renders/mix_cache/{name} is damaged: making it again", file=sys.stderr)
+            with contextlib.suppress(OSError):
+                path.unlink()
+            return None
+        with contextlib.suppress(OSError):
+            os.utime(path)
+        return data
+
     def take(self, name, dest):
-        """A copy of the entry at dest; a copy, so that whatever later writes over dest leaves the entry whole."""
-        if self.folder is None or self.fresh:
+        """The entry written to dest: a copy, so that whatever later writes over dest leaves the entry whole."""
+        data = self.get(name)
+        if data is None:
             return False
         try:
-            shutil.copyfile(self.folder / name, dest)
-            os.utime(self.folder / name)
-            return True
+            Path(dest).write_bytes(data)
         except OSError:
             return False
+        return True
 
     def keep(self, name, source):
-        self._write(name, lambda tmp: shutil.copyfile(source, tmp))
+        with contextlib.suppress(OSError):
+            self.put(name, Path(source).read_bytes())
 
-    def _write(self, name, fill):
+    def put(self, name, data):
         """A full disk or an entry another mix is reading costs the next run some time, never this one its mix."""
         if self.folder is None:
             return
         tmp = self.folder / f".{name}.{os.getpid()}.tmp"
-        try:
+        with contextlib.suppress(OSError):
             self.folder.mkdir(parents=True, exist_ok=True)
             try:
-                fill(tmp)
+                tmp.write_bytes(data + hashlib.sha256(data).digest())
                 os.replace(tmp, self.folder / name)
                 self.added = True
             finally:
                 tmp.unlink(missing_ok=True)
-        except OSError:
-            pass
 
     def _read_lengths(self):
-        if self.folder is None:
-            return {}
         try:
-            data = json.loads((self.folder / "lengths.json").read_text(encoding="utf8"))
-            return data if isinstance(data, dict) else {}
-        except (OSError, ValueError):
+            data = json.loads(self._read("lengths") or b"{}")
+        except ValueError:
             return {}
+        return data if isinstance(data, dict) else {}
 
     def length(self, path, measure):
         """A sound file's seconds, measured once per path, size and mtime."""
-        entry = key(identity(path))
+        was = identity(path)
+        entry = key(was)
         if self._lengths is None:
             self._lengths = self._read_lengths()
         if not self.fresh and isinstance(self._lengths.get(entry), float):
             return self._lengths[entry]
         value = measure()
-        self._lengths = {**self._read_lengths(), **self._lengths, entry: value}
-        self._write("lengths.json", lambda tmp: tmp.write_text(json.dumps(self._lengths), encoding="utf8"))
+        if unchanged(path, was):
+            self._lengths = {**self._read_lengths(), **self._lengths, entry: value}
+            self.put("lengths", json.dumps(self._lengths).encode())
         return value
 
     def prune(self):
