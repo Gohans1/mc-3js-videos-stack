@@ -56,7 +56,7 @@ const sharedCheckout = (dir: string): boolean => {
 function stashesShared(plain: string, masked: string, cwd: string) {
   let dir = resolve(cwd);
   let start = 0;
-  for (const cut of [...masked.matchAll(/\|\||&&|\|&?|;|&|\r?\n|$/g)]) {
+  for (const cut of masked.matchAll(/\|\||&&|\|&?|;|&|\r?\n|$/g)) {
     const stage = masked.slice(start, cut.index).trimStart();
     const offset = cut.index - stage.length;
     start = cut.index + cut[0].length;

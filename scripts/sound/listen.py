@@ -246,7 +246,6 @@ def phrases(voice, stretches, longest=3.0):
 
 BURIED = 6.0
 QUIET = 14.0
-# ITU-R BT.1359: a viewer notices sound that trails its picture by more than 125 ms
 HIT_LATE = 0.125
 HIT_QUIET_DB = -18.0
 HIT_LEAD = 0.06
