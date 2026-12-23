@@ -1,0 +1,9 @@
+namespace app
+
+test "a category and a search both narrow the cards" {
+    let items = protocol.demo_catalog(40).items
+    assert app.matching(items, .None, "").len() == 40
+    assert app.matching(items, .Some(.Dance), "").len() == 10
+    assert app.matching(items, .Some(.Dance), "PRESET 2") == [2, 22, 26]
+    assert app.matching(items, .Some(.Camera), "preset 2") == [20, 24, 28]
+}

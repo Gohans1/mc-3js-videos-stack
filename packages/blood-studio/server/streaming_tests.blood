@@ -1,0 +1,55 @@
+namespace server
+
+/// Serves one file the way the dashboard's layer does.
+priv layer OneFile(path: str, sending: std.sync.Shared<std.sync.Mutex<Map<u64, server.Sending>>>): http.Exchange
+    needs { std.sys.Fs }
+{
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } { b.add(.Get, "/file", 1)? }
+    fn handle(meta: http.RequestMeta, mut req: http.Request, _body: http.CompletedBody) -> http.Outcome {
+        std.sync.Shared.with_mutex(sending, { mut all => answer_file(mut all, meta, req, .Ok(path.clone()), "no-cache") })
+    }
+    fn pull(meta: http.RequestMeta, _flight: http.FlightId, mut out: std.bytes.Bytes) -> http.PullStep {
+        std.sync.Shared.with_mutex(sending, { mut all => send_next(mut all, meta.conn_id.raw(), mut out) })
+    }
+}
+
+/// The length of what `url` sends, then stops the server.
+priv fn download(url: str, handle: http.ServerHandle) -> u64 needs { http.Client } {
+    let request = http.ClientRequest.get(url).with_timeout(http.ClientTimeout {
+        connect_ms: 5_000
+        headers_ms: 10_000
+        total_ms: 60_000
+        idle_ms: 10_000
+    })
+    let length: u64 = try { http.ClientResponse.text(http.Client.execute(request)?)?.len() } catch { _ => 0 }
+    handle.shutdown()
+    length
+}
+
+test "a file longer than the server's send queue arrives whole" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let dir = std.r#test.TempDir.with_prefix("studio-file")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let path = "${dir.path()}/long.txt"
+        let text = ""
+        for _ in 0..200_000 { text.push("0123456789abcdef") }
+        std.sys.write_text(path, text)?
+        let sending = std.sync.Shared.new_mutex<Map<u64, server.Sending>>(Map.new())
+        defer std.sync.Shared.release_mutex(move sending)
+        let loopback = http.ClientFetchConfig { allow_http: true, allow_private_ips: true }
+        let received: u64 = 0
+        provide { OneFile(path, sending), http.SseHub.Memory(http.SseHubConfig {}), http.Ticker.None, http.WorkerLane.None, http.PipeLane.None } {
+            let (listener, handle) = http.BoundServer.bind(http.ServerConfig {})?
+            defer http.ServerHandle.release(move handle)
+            let url = "http://127.0.0.1:${listener.port()}/file"
+            received = scope {
+                let client = fork {
+                    provide { std.sys.Env.Snapshot, http.DnsLookup, http.ClientFetch(loopback) } { download(url, handle) }
+                }
+                listener.run() catch { _ => {} }
+                client.join_ok()
+            }
+        }
+        assert received == text.len()
+    }
+}

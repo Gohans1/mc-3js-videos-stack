@@ -1,0 +1,71 @@
+/// The files a `.gltf` names, which `GET /api/file?rel=` serves next to the model itself.
+namespace server
+
+const MODEL_BYTES: u64 = 33_554_432
+const RELATED_SUFFIXES: [str; 6] = [".bin", ".png", ".jpg", ".jpeg", ".webp", ".ktx2"]
+
+/// Where the file `rel` of the glTF at `model` is. `rel` is a `uri` of the glTF after percent
+/// decoding, as a loader asks for it. `None` unless the glTF names it, it is a buffer or a
+/// picture, it sits at most one folder above the model's own and no link is on the way: a
+/// downloaded glTF must not reach anything else. Failing that, the one of the item's own `files`
+/// with that name: some downloads keep the textures in a folder of their own.
+pub fn related_file(model: str, rel: str, files: [str]) -> Option<str> needs { std.sys.Fs } {
+    if !std.text.lower(model).ends_with(".gltf") || !names(model, rel) { return .None }
+    let lower = std.text.lower(rel)
+    if !RELATED_SUFFIXES.any({ suffix => lower.ends_with(suffix) }) { return .None }
+    if rel.contains("\\") || rel.contains(":") { return .None }
+    if beside(model, rel) is .Some(path) { return .Some(path.clone()) }
+    let parts = rel.split("/")
+    let name = parts[parts.len() - 1].clone()
+    for i in 0..files.len() {
+        if !files[i].ends_with("/$name") { continue }
+        let kind = try { std.sys.Fs.lstat(files[i])?.kind } catch { std.sys.IoError { .. } => continue }
+        if kind == .File { return .Some(files[i].clone()) }
+    }
+    .None
+}
+
+priv fn beside(model: str, rel: str) -> Option<str> needs { std.sys.Fs } {
+    let parts = rel.split("/")
+    let path = std.path.parent(model.replace("\\", "/")) catch { std.NotFound { .. } => return .None }
+    let climbed = false
+    for i in 0..parts.len() {
+        let part = parts[i].clone()
+        if part == ".." {
+            if climbed || i != 0 { return .None }
+            climbed = true
+            path = std.path.parent(path) catch { std.NotFound { .. } => return .None }
+            continue
+        }
+        if part.is_empty() || part == "." { return .None }
+        path.push("/")
+        path.push(part)
+        // Every step is looked at by itself: a junction on the way does not show on the file.
+        let kind = try { std.sys.Fs.lstat(path)?.kind } catch { std.sys.IoError { .. } => return .None }
+        if kind != (if i + 1 == parts.len() { .File } else { .Dir }) { return .None }
+    }
+    .Some(move path)
+}
+
+priv fn names(model: str, rel: str) -> bool needs { std.sys.Fs } {
+    try {
+        let bytes = std.sys.Fs.read_regular_bounded(model, MODEL_BYTES)?
+        let gltf = std.json.Cursor.new(bytes.view_of())
+        for key in ["buffers", "images"] {
+            let .Some(list) = gltf.opt_field(key)? else { continue }
+            let entries = list
+            loop {
+                let .Some(entry) = entries.next_elem()? else { break }
+                let uri = entry.str_or("uri", "")?
+                let decoded = ""
+                std.url.decode_component(uri, mut decoded)?
+                if decoded == rel { return true }
+            }
+        }
+        false
+    } catch {
+        std.sys.IoError { .. } => false,
+        std.json.Bad { .. } => false,
+        std.Malformed { .. } => false,
+    }
+}

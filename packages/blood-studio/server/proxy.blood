@@ -1,0 +1,57 @@
+/// `/film/<name>/…` to that film's running `studio:lite`, the only writer of film notes.
+namespace server
+
+/// Request headers lite reads. Everything else, the browser's `Origin`, `Sec-Fetch-*`, cookies and
+/// `X-Forwarded-*` included, stays here: lite refuses hosts and origins it does not know, and this
+/// server has already judged them.
+const FORWARDED: [str; 8] = [
+    "accept", "accept-encoding", "content-type", "range", "if-range", "if-none-match",
+    "if-modified-since", "idempotency-key",
+]
+
+/// Whether `port` still answers as `film`'s lite. A port can change hands between two scans, and
+/// two films are configured with the same one, so a write is never sent on the board's word.
+priv fn lite_serves(port: u16, repo: str, film: str) -> bool needs { http.Client } {
+    let body = fetch("http://127.0.0.1:$port/api/film.json")
+    let .Some(answer) = answering(body, port, "$repo/films") else { return false }
+    answer.lite && std.text.lower(answer.film) == std.text.lower(film)
+}
+
+priv fn upstream(url: str, req: http.Request) -> http.ClientRequest {
+    let request = if req.method() == .Post {
+        http.ClientRequest.post(url).with_bytes_body(req.body_bytes().to_vec())
+    } else {
+        http.ClientRequest.get(url)
+    }
+    for i in 0..FORWARDED.len() {
+        if req.header(FORWARDED[i]) is .Some(value) { request.headers.set(FORWARDED[i], value) catch { _ => {} } }
+    }
+    request.with_timeout(http.ClientTimeout.streaming()).with_max_response_bytes(std.u64.MAX / 2)
+}
+
+/// Sends the request on when the film's lite runs. When it does not, a write asks for it to be
+/// started and every request is told to come back.
+pub fn proxy_film(mut board: server.Board, repo: str, asks: std.sync.Sink<server.StudioAsk>, req: http.Request) -> http.Outcome
+    needs { http.Client, http.SseHub }
+{
+    let film = req.param(0) ?? ""
+    if !board.seen.films.contains(film) { return http.Outcome.Reply(error_response(404, "no such film")) }
+    let target: str = req.param(1) ?? ""
+    let query = std.bytes.to_str(req.query()) catch { _ => return http.Outcome.Reply(error_response(400, "the query is not UTF-8")) }
+    if !query.is_empty() { target = "$target?$query" }
+    if !safe_proxy_path(target) { return http.Outcome.Reply(error_response(400, "the path is not valid")) }
+    if server.Board.lite_port(board, film) is .Some(port) {
+        if lite_serves(port, repo, film) { return http.Outcome.Pipe { upstream: upstream("http://127.0.0.1:$port/$target", req) } }
+        server.Board.forget_lite(mut board, film)
+    }
+    if req.method() == .Post {
+        if server.Board.ask(mut board, film, true) is .Some(ask) {
+            if asks.try_send(move ask).is_ok() {
+                let _ = http.SseHub.publish(TOPIC, http.SseFrame { event: "studios", data: "{}" })
+            }
+        }
+    } else if !board.scan_queued {
+        if asks.try_send(.Scan).is_ok() { board.scan_queued = true }
+    }
+    http.Outcome.Reply(error_response(503, "the film's studio:lite is not running").with_header("retry-after", "3"))
+}

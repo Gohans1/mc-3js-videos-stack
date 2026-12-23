@@ -1,0 +1,168 @@
+/// People: Rocketbox avatars, MakeHuman recipes and the characters films built themselves.
+namespace catalog
+
+const ROCKETBOX: str = "{external}/real/rocketbox"
+const CAST_RECIPES: str = "{repo}/scripts/real-cast/cast.json"
+/// Where `real-cast` writes a built person, named after who it is.
+const BUILT_PEOPLE: str = "{repo}/films/*/assets/public/cast/*.glb"
+
+/// A GLB some film already built, per person.
+priv fn built_people(paths: Vec<str>) -> Map<str, str> {
+    let out: Map<str, str> = Map.new()
+    for i in 0..paths.len() {
+        let path: view str = paths[i]
+        if !path.ends_with(".glb") || !catalog.parent_dir(path).ends_with("/assets/public/cast") { continue }
+        let name = catalog.stem(path).to_owned()
+        if !out.contains(name.clone()) { out.insert(move name, path.to_owned()) }
+    }
+    out
+}
+
+/// How to get a person no film has built yet.
+priv fn build_command(person: str) -> str { "bun run real-cast $person --film films/<film>" }
+
+pub struct Rocketbox {}
+
+impl catalog.Source for catalog.Rocketbox {
+    fn name() -> str { "rocketbox" }
+
+    fn inputs() -> Vec<catalog.Input> {
+        [catalog.list("$ROCKETBOX/*/*"), catalog.list("$ROCKETBOX/*/*/*.png"), catalog.list(BUILT_PEOPLE)]
+    }
+
+    /// One avatar per folder name; a few appear in two groups.
+    fn records(files: catalog.Files, mut out: catalog.Out) {
+        let base = "${files.roots.external}/real/rocketbox"
+        let pictures: Map<str, str> = Map.new()
+        for i in 0..files.paths.len() {
+            if files.paths[i].ends_with(".png") {
+                pictures.insert(catalog.stem(files.paths[i]).to_owned(), files.paths[i].clone())
+            }
+        }
+        let built = catalog.built_people(files.paths)
+        let seen: Set<str> = Set.new()
+        for i in 0..files.paths.len() {
+            let parts = catalog.below(files.paths[i], base)
+            if parts.len() != 2 || parts[1].contains(".") { continue }
+            let name = parts[1].clone()
+            if !seen.insert(name.clone()) { continue }
+            let model = built.lookup(name.clone()) ?? ""
+            let loader = if model.is_empty() { "avatar" } else { "gltf" }
+            out.add(protocol.Record {
+                uid: "rocketbox:$name"
+                kind: "avatar"
+                path: "People/Avatars/Rocketbox/${parts[0]}"
+                title: name.replace("_", " ")
+                origin: "downloaded"
+                author: "Microsoft Rocketbox"
+                url: "https://github.com/microsoft/Microsoft-Rocketbox"
+                license: "MIT"
+                cli: catalog.build_command("rocketbox:$name")
+                file: if model.is_empty() { files.paths[i].clone() } else { model.clone() }
+                preview: protocol.Preview { thumb: pictures.lookup(name.clone()) ?? "", model: move model, loader }
+            })
+        }
+    }
+}
+
+pub struct MakeHuman {}
+
+impl catalog.Source for catalog.MakeHuman {
+    fn name() -> str { "makehuman" }
+
+    fn inputs() -> Vec<catalog.Input> { [catalog.read(CAST_RECIPES), catalog.list(BUILT_PEOPLE)] }
+
+    fn records(files: catalog.Files, mut out: catalog.Out) {
+        let built = catalog.built_people(files.paths)
+        for doc in files.docs {
+            let .Some(root) = out.json(doc) else { continue }
+            let names = catalog.keys(root)
+            for i in 0..names.len() {
+                let .Some(recipe) = root.get_view(names[i]) else { continue }
+                let model = built.lookup(names[i].clone()) ?? ""
+                let loader = if model.is_empty() { "recipe" } else { "gltf" }
+                out.add(protocol.Record {
+                    uid: "makehuman:${names[i]}"
+                    kind: "avatar"
+                    path: "People/Avatars/MakeHuman"
+                    title: catalog.words(names[i])
+                    about: catalog.text(recipe, "who")
+                    origin: "home-made"
+                    license: "CC0 and CC BY parts (MakeHuman)"
+                    cli: catalog.build_command(names[i])
+                    file: if model.is_empty() { doc.path.clone() } else { model.clone() }
+                    preview: protocol.Preview { model: move model, loader }
+                })
+            }
+        }
+    }
+}
+
+/// Cast files films carry that are neither a Rocketbox avatar nor a recipe.
+pub struct CustomCast {}
+
+impl catalog.Source for catalog.CustomCast {
+    fn name() -> str { "film-cast" }
+
+    fn inputs() -> Vec<catalog.Input> {
+        [
+            catalog.list("{repo}/films/*/assets/public/cast/**/*.glb"),
+            catalog.list("$ROCKETBOX/*/*"),
+            catalog.read(CAST_RECIPES),
+        ]
+    }
+
+    fn records(files: catalog.Files, mut out: catalog.Out) {
+        let known: Set<str> = Set.new()
+        for i in 0..files.paths.len() {
+            if !files.paths[i].ends_with(".glb") { let _ = known.insert(std.text.lower(catalog.file_name(files.paths[i]))) }
+        }
+        for doc in files.docs {
+            if out.json(doc) is .Some(root) {
+                let names = catalog.keys(root)
+                for i in 0..names.len() { let _ = known.insert(std.text.lower(names[i])) }
+            }
+        }
+        let films: Map<str, Vec<str>> = Map.new()
+        let first: Map<str, str> = Map.new()
+        let order: Vec<str> = []
+        // A file directly in `cast/` is a person; one in a folder below it is something worn.
+        let worn: Set<str> = Set.new()
+        let base = "${files.roots.repo}/films"
+        for i in 0..files.paths.len() {
+            if !files.paths[i].ends_with(".glb") { continue }
+            let name = catalog.stem(files.paths[i]).to_owned()
+            if known.contains(std.text.lower(name)) { continue }
+            let parts = catalog.below(files.paths[i], base)
+            if parts.is_empty() { continue }
+            let uid = if catalog.parent_dir(files.paths[i]).ends_with("/assets/public/cast") {
+                "cast:$name"
+            } else {
+                let _ = worn.insert("cast-wear:$name")
+                "cast-wear:$name"
+            }
+            if first.lookup(uid.clone()).is_none() {
+                first.insert(uid.clone(), files.paths[i].clone())
+                order.push(uid.clone())
+            }
+            let seen = films.remove(uid.clone()) ?? []
+            if !seen.contains(parts[0]) { seen.push(parts[0].clone()) }
+            films.insert(move uid, move seen)
+        }
+        for i in 0..order.len() {
+            let uid = order[i].clone()
+            let file = first.lookup(uid.clone()) ?? ""
+            let is_worn = worn.contains(uid.clone())
+            out.add(protocol.Record {
+                uid: uid.clone()
+                kind: if is_worn { "model" } else { "avatar" }
+                path: if is_worn { "People/Wardrobe/Film custom" } else { "People/Avatars/Film custom" }
+                title: catalog.words(catalog.stem(file))
+                origin: "edited"
+                file: file.clone()
+                films: films.lookup(uid.clone()) ?? []
+                preview: protocol.Preview { model: move file, loader: "gltf" }
+            })
+        }
+    }
+}

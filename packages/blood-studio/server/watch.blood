@@ -1,0 +1,202 @@
+/// File changes under the catalog's roots, turned into a fresh catalog and `catalog` and `notes`
+/// events. Its own task, because waiting on the file system would stop the request loop.
+namespace server
+
+/// How long one wait for file events lasts; the stop flag is looked at between waits.
+const WAIT_MS: u64 = 1000
+/// Events within this window arrive as one batch: editors and tools write in bursts.
+const COALESCE_MS: u64 = 300
+/// The most changed paths one `catalog` event names.
+const PATHS_PER_EVENT: u64 = 100
+
+@derive(std.Eq, std.Show)
+pub enum Changed {
+    Notes { film: str }
+    Favorites
+    Source
+}
+
+@derive(std.Json)
+priv struct CatalogEvent {
+    version: u64
+    paths: Vec<str>
+}
+
+@derive(std.Json)
+priv struct NotesEvent {
+    film: str
+}
+
+priv fn slashes(path: str) -> str { path.replace("\\", "/") }
+
+pub fn changed_kind(path: str, repo: str) -> server.Changed {
+    let file = slashes(path)
+    let films = "$repo/films/"
+    if file.starts_with(films) {
+        let inside = file[films.len()..file.len()].clone()
+        let parts = inside.split("/")
+        if parts.len() > 2 && parts[1] == "notes" { return .Notes { film: parts[0].clone() } }
+    }
+    if file.starts_with("$repo/favorites/") { return .Favorites }
+    .Source
+}
+
+/// `roots` without repeats and without any folder that another one already covers.
+pub fn outer_roots(roots: [str]) -> Vec<str> {
+    let sorted: Vec<str> = []
+    for i in 0..roots.len() { sorted.push(slashes(roots[i])) }
+    sorted.sort()
+    let kept: Vec<str> = []
+    for i in 0..sorted.len() {
+        let covered = false
+        for k in 0..kept.len() {
+            if sorted[i] == kept[k] || sorted[i].starts_with("${kept[k]}/") { covered = true }
+        }
+        if !covered { kept.push(sorted[i].clone()) }
+    }
+    kept
+}
+
+/// Takes in what changed on disk and tells open pages. Runs until `stopping` is set.
+pub fn watch_task(
+    config: catalog.Config,
+    library: std.sync.Shared<std.sync.Mutex<catalog.Catalog>>,
+    stopping: std.sync.Shared<std.sync.Atomic<u64>>,
+    handle: http.ServerHandle,
+) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock, std.os.Libc, std.sys.Stdio, http.SseHub } {
+    reload(config, library, [], handle)
+    while !stopped(stopping) {
+        try {
+            watch_once(config, library, stopping, handle)?
+        } catch {
+            std.sys.IoError { kind, path, .. } => {
+                std.sys.Stdio.eprintln("blood-studio: watching $path failed: $kind; trying again")
+                std.sys.Clock.sleep(std.time.Duration { ns: 5_000_000_000 })
+            },
+        }
+    }
+}
+
+pub fn stopped(stopping: std.sync.Shared<std.sync.Atomic<u64>>) -> bool {
+    std.sync.Shared.with(stopping, { flag => flag.load(.Relaxed) }) != 0
+}
+
+priv fn roots_of(config: catalog.Config, library: std.sync.Shared<std.sync.Mutex<catalog.Catalog>>) -> Vec<str> needs { std.sys.Fs } {
+    let wanted: Vec<str> = []
+    let watches = std.sync.Shared.with_mutex(library, { mut c => c.watches() })
+    for i in 0..watches.len() { wanted.push(watches[i].path.clone()) }
+    wanted.push("${config.repo}/favorites")
+    try {
+        let films = std.sys.Fs.list("${config.repo}/films")?
+        for i in 0..films.len() {
+            let notes = "${config.repo}/films/${films[i].name}/notes"
+            if std.sys.Fs.exists(notes)? { wanted.push(move notes) }
+        }
+    } catch {
+        std.sys.IoError { .. } => {},
+    }
+    outer_roots(wanted)
+}
+
+/// Watches until the set of roots changes or `stopping` is set.
+priv fn watch_once(
+    config: catalog.Config,
+    library: std.sync.Shared<std.sync.Mutex<catalog.Catalog>>,
+    stopping: std.sync.Shared<std.sync.Atomic<u64>>,
+    handle: http.ServerHandle,
+) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock, std.os.Libc, std.sys.Stdio, http.SseHub }
+    fails { std.sys.IoError }
+{
+    let roots = roots_of(config, library)
+    let settings = watch.Config.new()
+    settings.coalesce_ms = COALESCE_MS
+    settings.ignore = ["node_modules", ".git", "*.tmp"]
+    let watcher = watch.Watch.open(move settings)?
+    defer watch.Watch.close(move watcher)
+    let attached: Map<u32, str> = Map.new()
+    for i in 0..roots.len() {
+        if watch.Watch.attach(mut watcher, roots[i]) is .Some(id) { attached.insert(id, roots[i].clone()) }
+    }
+    std.sys.Stdio.eprintln("blood-studio: watching ${attached.len()} of ${roots.len()} folders")
+    let batch: Vec<watch.Event> = []
+    let lost: Vec<watch.Overflow> = []
+    while !stopped(stopping) {
+        batch.clear()
+        let _ = watch.Watch.next_batch(mut watcher, mut batch, WAIT_MS)?
+        lost.clear()
+        if watch.Watch.take_overflow(mut watcher, mut lost) > 0 {
+            // Events were lost: a fresh open compares each source's stamps, so only changed ones are read.
+            let below: Vec<str> = []
+            for i in 0..lost.len() {
+                if attached.lookup(lost[i].root_id) is .Some(root) { below.push(root.clone()) }
+            }
+            reload(config, library, below, handle)
+        }
+        if batch.is_empty() { continue }
+        take_in(config, library, batch, handle)
+        if roots_of(config, library) != roots { return }
+    }
+}
+
+/// Whether some source read one of `paths` or its folder, so the catalog may be stale.
+priv fn looked_at(library: std.sync.Shared<std.sync.Mutex<catalog.Catalog>>, paths: [str]) -> bool {
+    let changed: Set<str> = Set.new()
+    for i in 0..paths.len() {
+        let _ = changed.insert(paths[i].clone())
+        let slash = paths[i].split("/")
+        if slash.len() > 1 {
+            let _ = changed.insert(paths[i][0..paths[i].len() - slash[slash.len() - 1].len() - 1].clone())
+        }
+    }
+    std.sync.Shared.with_mutex(library, { mut c =>
+        for i in 0..c.sets.len() {
+            for k in 0..c.sets[i].stamps.len() {
+                if changed.contains(c.sets[i].stamps[k].path.clone()) { return true }
+            }
+        }
+        for k in 0..c.marks.stamps.len() {
+            if changed.contains(c.marks.stamps[k].path.clone()) { return true }
+        }
+        false
+    })
+}
+
+priv fn take_in(
+    config: catalog.Config,
+    library: std.sync.Shared<std.sync.Mutex<catalog.Catalog>>,
+    batch: Vec<watch.Event>,
+    handle: http.ServerHandle,
+) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock, std.sys.Stdio, http.SseHub } {
+    let noted: Set<str> = Set.new()
+    let paths: Vec<str> = []
+    for i in 0..batch.len() {
+        let path = slashes(batch[i].path)
+        if changed_kind(path, config.repo) is .Notes { film } {
+            if noted.insert(film.clone()) {
+                server.announce(handle, "notes", std.json.encode(NotesEvent { film: film.clone() }))
+            }
+        }
+        paths.push(move path)
+    }
+    if looked_at(library, paths) { reload(config, library, paths.slice(0, std.num.min(paths.len(), PATHS_PER_EVENT)), handle) }
+}
+
+/// Builds the catalog again beside the one being served, reading only the sources that changed,
+/// then swaps it in: a slow source never holds up a request.
+priv fn reload(
+    config: catalog.Config,
+    library: std.sync.Shared<std.sync.Mutex<catalog.Catalog>>,
+    paths: [str],
+    handle: http.ServerHandle,
+) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock, std.sys.Stdio, http.SseHub } {
+    try {
+        let fresh = catalog.open_with(config.clone(), .Fresh)?
+        let version = fresh.version()
+        std.sync.Shared.with_mutex(library, { mut current => std.mem.swap(mut current, mut fresh) })
+        let named: Vec<str> = []
+        for i in 0..paths.len() { named.push(paths[i].clone()) }
+        server.announce(handle, "catalog", std.json.encode(CatalogEvent { version, paths: move named }))
+    } catch {
+        catalog.Failed { message } => std.sys.Stdio.eprintln("blood-studio: $message"),
+    }
+}

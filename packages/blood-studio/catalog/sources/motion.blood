@@ -1,0 +1,149 @@
+/// Motion: every Mixamo clip (from its facts, not only the few `find` tags), the UAL library and
+/// the procedural acting modules.
+namespace catalog
+
+pub struct Mixamo {}
+
+impl catalog.Source for catalog.Mixamo {
+    fn name() -> str { "mixamo" }
+
+    fn inputs() -> Vec<catalog.Input> {
+        [
+            catalog.read("{local}/motion/mixamo/_tools/facts.json"),
+            catalog.list("{local}/motion/mixamo/_tools/pictures/*.png"),
+            catalog.list("{local}/motion/mixamo/*.fbx"),
+        ]
+    }
+
+    fn records(files: catalog.Files, mut out: catalog.Out) {
+        let pictures = catalog.by_stem(files.paths, "/_tools/pictures/")
+        let clips: Map<str, str> = Map.new()
+        for i in 0..files.paths.len() {
+            if files.paths[i].ends_with(".fbx") { clips.insert(catalog.stem(files.paths[i]).to_owned(), files.paths[i].clone()) }
+        }
+        for doc in files.docs {
+            let .Some(root) = out.json(doc) else { continue }
+            let names = catalog.keys(root)
+            for i in 0..names.len() {
+                let .Some(f) = root.get_view(names[i]) else { continue }
+                let clip = catalog.stem(names[i]).to_owned()
+                let pose = catalog.flag(f, "pose")
+                let group = if pose { "Poses" } else { "Clips" }
+                let moves = catalog.text(f, "moves")
+                let title = catalog.clip_title(clip)
+                out.add(protocol.Record {
+                    uid: "mocap:mixamo/$clip"
+                    kind: "mocap"
+                    path: "Motion/Mixamo/$group"
+                    title
+                    about: "${catalog.text(f, "from")} to ${catalog.text(f, "to")}, $moves"
+                    tags: if catalog.flag(f, "loops") { ["loop"] } else { [] }
+                    origin: "downloaded"
+                    author: "Adobe Mixamo"
+                    license: "Mixamo: royalty-free, no raw redistribution"
+                    cli: "bun run find --show mixamo/$clip"
+                    file: clips.lookup(clip.clone()) ?? ""
+                    facts: [
+                        catalog.fact("seconds", "${catalog.number(f, "seconds") ?? 0.0}"),
+                        catalog.fact("moves", moves),
+                    ]
+                    preview: protocol.Preview {
+                        thumb: pictures.lookup(clip.clone()) ?? ""
+                        model: clips.lookup(clip.clone()) ?? ""
+                        loader: "fbx-clip"
+                    }
+                })
+            }
+        }
+    }
+}
+
+/// A Mixamo file stem without its hash suffix, as words.
+priv fn clip_title(clip: str) -> str {
+    let cut = clip.len()
+    for i in 0..clip.len() {
+        if clip.byte(i) == '_' { cut = i }
+    }
+    let name = clip[0..cut].clone()
+    name.replace("_", " ")
+}
+
+pub struct UalClips {}
+
+impl catalog.Source for catalog.UalClips {
+    fn name() -> str { "ual" }
+
+    fn inputs() -> Vec<catalog.Input> {
+        [
+            catalog.read("{local}/motion/catalog/ual1.jsonl"),
+            catalog.read("{local}/motion/catalog/ual2.jsonl"),
+            catalog.list("{local}/motion/*/*.gltf,glb"),
+        ]
+    }
+
+    fn records(files: catalog.Files, mut out: catalog.Out) {
+        // A library's clips live in the one model file of the folder named after its catalog.
+        let libraries: Map<str, str> = Map.new()
+        for i in 0..files.paths.len() {
+            let path: view str = files.paths[i]
+            if path.ends_with(".gltf") || path.ends_with(".glb") {
+                libraries.insert(catalog.file_name(catalog.parent_dir(path)).to_owned(), path.to_owned())
+            }
+        }
+        for doc in files.docs {
+            let library = catalog.stem(doc.path).to_owned()
+            for line in doc.text.split("\n") {
+                if line.trim().is_empty() { continue }
+                let row: Option<std.json.Value> = try { .Some(std.json.Value.parse(line)?) } catch { std.json.Bad { .. } => .None }
+                let .Some(v) = row else {
+                    out.error("a row does not parse", doc.path)
+                    continue
+                }
+                let ref_id = catalog.text(v, "ref")
+                let model = libraries.lookup(library) ?? ""
+                out.add(protocol.Record {
+                    uid: "mocap:$ref_id"
+                    kind: "mocap"
+                    path: "Motion/UAL/${std.text.lower(library)}"
+                    title: catalog.file_name(ref_id).to_owned().replace("_", " ")
+                    about: catalog.text(v, "desc")
+                    tags: catalog.strings(v, "mood")
+                    origin: "downloaded"
+                    author: "Quaternius"
+                    license: "CC0 1.0"
+                    cli: "bun run find --show $ref_id"
+                    file: model.clone()
+                    facts: [catalog.fact("seconds", "${catalog.number(v, "dur") ?? 0.0}")]
+                    preview: protocol.Preview { model: move model, loader: "ual-clip" }
+                })
+            }
+        }
+    }
+}
+
+/// `film-kit` modules: acting written as code.
+pub struct ActingModules {}
+
+impl catalog.Source for catalog.ActingModules {
+    fn name() -> str { "acting-modules" }
+
+    fn inputs() -> Vec<catalog.Input> { [catalog.list("{repo}/packages/film-kit/src/*.ts")] }
+
+    fn records(files: catalog.Files, mut out: catalog.Out) {
+        for i in 0..files.paths.len() {
+            let path: view str = files.paths[i]
+            let module = catalog.stem(path).to_owned()
+            if module.ends_with(".test") || module.ends_with(".d") || module == "index" { continue }
+            out.add(protocol.Record {
+                uid: "film-kit:$module"
+                kind: "acting"
+                path: "Motion/Procedural acting"
+                title: catalog.words(module)
+                origin: "home-made"
+                import_path: "film-kit/$module"
+                file: path.to_owned()
+                preview: protocol.Preview { loader: "code" }
+            })
+        }
+    }
+}

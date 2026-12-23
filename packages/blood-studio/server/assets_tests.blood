@@ -1,0 +1,18 @@
+namespace server
+
+test "a built texture is an image, not compressed again, that a browser may keep" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("dist")?
+        let pixels = ""
+        for _ in 0..512 { pixels.push("0") }
+        std.sys.write_text("dist/viewer-asset-oak-1a2b3c4d.jpg", pixels)?
+        std.sys.write_text("dist/viewer.html", pixels)?
+        let assets = load_assets("dist")?
+        assert assets.get_view("viewer-asset-oak-1a2b3c4d.jpg") is .Some(texture)
+            && texture.content_type == "image/jpeg"
+            && texture.gzip.is_empty()
+            && texture.cache == "private, max-age=31536000, immutable"
+        // A page keeps its name across builds, so it is asked for again.
+        assert assets.get_view("viewer.html") is .Some(page) && !page.gzip.is_empty() && page.cache == "no-cache"
+    }
+}

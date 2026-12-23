@@ -1,0 +1,43 @@
+/// This machine's Tailscale name, which the gate needs before it answers the phone. Its own
+/// task: `tailscale` can take longer than a startup should wait, and may not be up yet at login.
+namespace server
+
+const ASK_NS: u64 = 30_000_000_000
+const SECONDS_BETWEEN_ASKS: u64 = 30
+
+/// Asks until there is a name; `None` when `tailscale` is not installed or `stopping` is set.
+pub fn ask_tailnet_name(stopping: std.sync.Shared<std.sync.Atomic<u64>>) -> Option<str>
+    needs { std.sys.Process, std.sys.Clock }
+{
+    while !stopped(stopping) {
+        let command = std.sys.command("tailscale")
+        std.sys.arg(mut command, "status")
+        std.sys.arg(mut command, "--json")
+        std.sys.timeout(mut command, ASK_NS)
+        try {
+            let name = tailnet_name(std.sys.Process.run_status(command)?.stdout)
+            if !name.is_empty() { return .Some(move name) }
+        } catch {
+            std.sys.IoError { kind, .. } => {
+                if kind == .NotFound { return .None }
+            },
+        }
+        for _ in 0..SECONDS_BETWEEN_ASKS {
+            if stopped(stopping) { break }
+            std.sys.Clock.sleep(std.time.Duration { ns: 1_000_000_000 })
+        }
+    }
+    .None
+}
+
+/// Gives the gate this machine's name as soon as `tailscale` tells it.
+pub fn tailnet_task(
+    port: u16,
+    app_state: std.sync.Shared<std.sync.Mutex<server.App>>,
+    stopping: std.sync.Shared<std.sync.Atomic<u64>>,
+) needs { std.sys.Process, std.sys.Clock, std.sys.Stdio } {
+    if ask_tailnet_name(stopping) is .Some(name) {
+        std.sys.Stdio.eprintln("for the phone: tailscale serve --bg --https=<free port> http://127.0.0.1:$port  ($name)")
+        std.sync.Shared.with_mutex(app_state, { mut app => app.gate.tailnet_name = name.clone() })
+    }
+}

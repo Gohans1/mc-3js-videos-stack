@@ -1,0 +1,130 @@
+/// Tools and settings: the repo's commands, its tools and which env keys are set. Key values are
+/// never kept, only whether there is one.
+namespace catalog
+
+pub struct Commands {}
+
+impl catalog.Source for catalog.Commands {
+    fn name() -> str { "commands" }
+
+    fn inputs() -> Vec<catalog.Input> { [catalog.read("{repo}/package.json")] }
+
+    fn records(files: catalog.Files, mut out: catalog.Out) {
+        for doc in files.docs {
+            let .Some(root) = out.json(doc) else { continue }
+            let .Some(scripts) = root.get_view("scripts") else { continue }
+            let names = catalog.keys(scripts)
+            for i in 0..names.len() {
+                let command = catalog.text(scripts, names[i])
+                out.add(protocol.Record {
+                    uid: "cmd:${names[i]}"
+                    kind: "tool"
+                    path: "Tools and settings/Commands"
+                    title: names[i].clone()
+                    about: move command
+                    origin: "home-made"
+                    cli: "bun run ${names[i]}"
+                    file: doc.path.clone()
+                    preview: protocol.Preview { loader: "command" }
+                })
+            }
+        }
+    }
+}
+
+/// A tool declares itself under `"blood-studio": {"tools": [...]}` in its package's
+/// `package.json` (the repo's own for a repo-wide one). Whether it is running is the server's.
+pub struct ToolLinks {}
+
+impl catalog.Source for catalog.ToolLinks {
+    fn name() -> str { "tool-links" }
+
+    fn inputs() -> Vec<catalog.Input> {
+        [catalog.read("{repo}/package.json"), catalog.read("{repo}/packages/*/package.json")]
+    }
+
+    fn records(files: catalog.Files, mut out: catalog.Out) {
+        for doc in files.docs {
+            let .Some(root) = out.json(doc) else { continue }
+            let .Some(declared) = root.get_view("blood-studio") else { continue }
+            let .Some(tools) = declared.get_view("tools") else { continue }
+            let folder: view str = catalog.parent_dir(doc.path)
+            for i in 0..tools.len() {
+                let .Some(tool) = tools.at_view(i) else { continue }
+                let id = catalog.text(tool, "id")
+                let title = catalog.text(tool, "title")
+                if id.is_empty() || title.is_empty() {
+                    out.error("a tool here lacks an id or a title", doc.path)
+                    continue
+                }
+                let file = catalog.text(tool, "file")
+                let facts: Vec<protocol.Fact> = []
+                if catalog.number(tool, "port") is .Some(port) { facts.push(catalog.fact("port", "${port.to_u64()}")) }
+                out.add(protocol.Record {
+                    uid: "tool:$id"
+                    kind: "tool"
+                    path: "Tools and settings/Tools"
+                    title: move title
+                    about: catalog.text(tool, "about")
+                    origin: "home-made"
+                    cli: catalog.text(tool, "command")
+                    file: if file.is_empty() { doc.path.clone() } else { "$folder/$file" }
+                    facts: move facts
+                    preview: protocol.Preview { loader: "link" }
+                })
+            }
+        }
+    }
+}
+
+pub struct EnvKeys {}
+
+impl catalog.Source for catalog.EnvKeys {
+    fn name() -> str { "env-keys" }
+
+    fn inputs() -> Vec<catalog.Input> { [catalog.read("{repo}/.env.example"), catalog.read("{repo}/.env.local")] }
+
+    fn records(files: catalog.Files, mut out: catalog.Out) {
+        let present: Map<str, bool> = Map.new()
+        let order: Vec<str> = []
+        for doc in files.docs {
+            let local = doc.path.ends_with(".env.local")
+            for line in doc.text.split("\n") {
+                let entry: view str = line.trim()
+                let text: view str = if entry.starts_with("#") { entry[1..] } else { entry }
+                let name: view str = text.trim()
+                if !name.contains("=") { continue }
+                let cut = name.find("=") ?? 0
+                let key: view str = name[0..cut]
+                if !catalog.env_name(key) { continue }
+                let set = local && !entry.starts_with("#") && !name[cut + 1..].trim().is_empty()
+                let known = present.lookup(key.to_owned())
+                if known.is_none() { order.push(key.to_owned()) }
+                present.insert(key.to_owned(), set || (known ?? false))
+            }
+        }
+        for i in 0..order.len() {
+            let key: view str = order[i]
+            let state = if present.lookup(key.to_owned()) ?? false { "set" } else { "not set" }
+            out.add(protocol.Record {
+                uid: "env:$key"
+                kind: "setting"
+                path: "Tools and settings/Env keys"
+                title: key.to_owned()
+                about: "$state in .env.local"
+                tags: [state.clone()]
+                facts: [catalog.fact("status", state)]
+                preview: protocol.Preview { loader: "setting" }
+            })
+        }
+    }
+}
+
+priv fn env_name(key: str) -> bool {
+    if key.is_empty() { return false }
+    for i in 0..key.len() {
+        let c = key.byte(i)
+        if !(c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_') { return false }
+    }
+    true
+}

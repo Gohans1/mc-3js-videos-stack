@@ -1,0 +1,142 @@
+
+import { createCameraLabEngine } from "../../../../camera-lab/src/engine/CameraLabEngine";
+import { SKY_PRESET_LIST } from "../../../../camera-lab/src/engine/skyRig";
+import { PARAM_DEFS, PRESETS } from "../../../../camera-lab/src/presets";
+import type { ParamKey, SkyPresetId, ViewMode } from "../../../../camera-lab/src/types";
+
+import type { Control } from "../messages";
+import { type Opener, type ViewCommand, ViewerError } from "../session";
+import { range, unknownControl } from "./common";
+
+const VIEWS: readonly { id: ViewMode; label: string }[] = [
+  { id: "cam", label: "Camera" },
+  { id: "split", label: "Split" },
+  { id: "director", label: "Director" },
+];
+
+export const open: Opener = async (context) => {
+  const id = context.record.uid.slice(context.record.uid.indexOf(":") + 1);
+  const preset = PRESETS.find((p) => p.id === id);
+  if (!preset) throw new ViewerError(`Camera Lab has no preset called ${id}`);
+
+  const canvas = document.createElement("canvas");
+  canvas.style.cssText = "display:block;width:100%;height:100%;touch-action:none";
+  context.surface.host.append(canvas);
+  const onLost = () => context.fail("the graphics context was lost; show the item again");
+  let engine: ReturnType<typeof createCameraLabEngine>;
+  try {
+    engine = createCameraLabEngine(canvas, { presetId: preset.id, playing: context.options.autoplay !== false });
+  } catch (error) {
+    canvas.remove();
+    throw new ViewerError(`this device cannot open WebGL: ${(error as Error).message}`);
+  }
+  canvas.addEventListener("webglcontextlost", onLost);
+  engine.setTheme(context.theme);
+
+  let duration = preset.durationSec;
+  let wasPlaying = engine.getState().playing;
+  let active = true;
+  const unsubscribeFrame = engine.subscribeFrame((t) => {
+    context.ticked(t.t * t.durationSec, t.playing);
+  });
+  let playing = wasPlaying;
+  const unsubscribeState = engine.subscribeState((state) => {
+    if (playing !== state.playing && active) context.changed();
+    playing = state.playing;
+  });
+
+  return {
+    snapshot() {
+      const state = engine.getState();
+      const telemetry = engine.getTelemetry();
+      const controls: Control[] = [
+        { type: "choice", id: "view", label: "View", value: state.viewMode, options: [...VIEWS] },
+        {
+          type: "choice",
+          id: "compare",
+          label: "Compare with",
+          value: state.compareEnabled ? (state.compareId ?? "off") : "off",
+          options: [{ id: "off", label: "Off" }, ...PRESETS.map((p) => ({ id: p.id, label: p.label }))],
+        },
+        ...Object.values(PARAM_DEFS).map((p) =>
+          range(p.key, p.unit ? `${p.label} (${p.unit})` : p.label, state.params[p.key], p.min, p.max, p.step),
+        ),
+        {
+          type: "choice",
+          id: "sky",
+          label: "Sky",
+          value: state.skyPreset,
+          options: SKY_PRESET_LIST.map((s) => ({ id: s.id, label: s.label })),
+        },
+        range("sunAzimuth", "Sun azimuth (deg)", state.sunAzimuth, 0, 360, 1),
+        range("sunElevation", "Sun elevation (deg)", state.sunElevation, -10, 88, 1),
+        range("exposure", "Exposure", state.exposure, 0.5, 2, 0.05),
+      ];
+      return {
+        duration,
+        time: state.t * duration,
+        playing: state.playing,
+        loop: state.loop,
+        rate: state.playbackRate,
+        angle: "",
+        angles: [],
+        controls,
+        facts: [
+          { key: "lens", value: `${telemetry.mm} mm, f/${telemetry.fstop}` },
+          { key: "focus", value: `${telemetry.focusDist} m` },
+          { key: "director prompt", value: telemetry.directorPrompt },
+        ],
+      };
+    },
+    command(command: ViewCommand) {
+      if (command.type === "play") {
+        const state = engine.getState();
+        if (!state.loop && state.t >= 1) engine.seek(0);
+        engine.setPlaying(true);
+      } else if (command.type === "pause") engine.setPlaying(false);
+      else if (command.type === "seek") engine.seek(Math.min(1, Math.max(0, command.time / duration)));
+      else if (command.type === "rate") engine.setPlaybackRate(command.rate);
+      else if (command.type === "loop") engine.setLoop(command.loop);
+      else if (command.type === "reset") {
+        engine.resetParams();
+        engine.resetSky();
+        engine.resetStageView();
+      } else if (command.type === "set") {
+        const value = String(command.value);
+        if (command.id === "view") engine.setViewMode(value as ViewMode);
+        else if (command.id === "compare")
+          engine.setCompare(value !== "off", value === "off" ? null : value);
+        else if (command.id === "sky") engine.setSkyPreset(value as SkyPresetId);
+        else if (command.id === "sunAzimuth") engine.setSunAzimuth(Number(value));
+        else if (command.id === "sunElevation") engine.setSunElevation(Number(value));
+        else if (command.id === "exposure") engine.setExposure(Number(value));
+        else if (Object.hasOwn(PARAM_DEFS, command.id)) engine.setParam(command.id as ParamKey, Number(value));
+        else unknownControl(command.id);
+      } else throw new ViewerError("camera presets have no view angles; use the View setting");
+      duration = preset.durationSec;
+      playing = engine.getState().playing;
+    },
+    setTheme: (theme) => engine.setTheme(theme),
+    setActive(next) {
+      if (next === active) return;
+      active = next;
+      if (next) engine.setPlaying(wasPlaying);
+      else {
+        wasPlaying = engine.getState().playing;
+        engine.setPlaying(false);
+      }
+    },
+    capture() {
+      const { dataUrl, width, height } = engine.captureFrame();
+      return { dataUrl, width, height };
+    },
+    dispose() {
+      unsubscribeFrame();
+      unsubscribeState();
+      canvas.removeEventListener("webglcontextlost", onLost);
+      engine.dispose();
+      canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
+      canvas.remove();
+    },
+  };
+};

@@ -1,0 +1,299 @@
+/// Favourites and item notes. Favourites are the repo's own `favorites/<list>.json` under the
+/// lock of `packages/live-studio/src/favorites.mjs`, so `bun run find --fav` and the dashboard
+/// are one store. Notes are `favorites/notes.jsonl`, one row per item.
+namespace catalog
+
+const LOCK_DEADLINE_NS: u64 = 5_000_000_000
+const LOCK_STALE_NS: i64 = 10_000_000_000
+
+/// One row of `favorites/notes.jsonl`.
+@derive(std.Json, Eq)
+pub struct Note {
+    pub uid: str
+    pub text: str = ""
+    pub role: str = ""
+    pub tags: Vec<str> = []
+    pub by: str = ""
+    pub at: str = ""
+}
+
+pub struct List {
+    pub name: str
+    pub sounds: Set<str>
+    pub effects: Set<str>
+}
+
+pub struct Marks {
+    pub lists: Vec<catalog.List> = []
+    pub notes: Map<str, catalog.Note> = Map.new()
+    pub stamps: Vec<catalog.Stamp> = []
+    pub problems: Vec<protocol.Problem> = []
+}
+
+pub fn list_name_ok(name: str) -> bool {
+    if name.is_empty() || name.len() > 40 || name.byte(0) == '-' { return false }
+    for i in 0..name.len() {
+        let c = name.byte(i)
+        if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-') { return false }
+    }
+    true
+}
+
+pub fn notes_file(repo: str) -> str { "$repo/favorites/notes.jsonl" }
+
+priv fn list_file(repo: str, name: str) -> str { "$repo/favorites/$name.json" }
+
+/// What one list file holds, in the shape `favorites.mjs` accepts.
+priv struct Stars {
+    sounds: Vec<str> = []
+    effects: Vec<str> = []
+    kit_imported: bool = false
+}
+
+priv fn problem(message: str, path: str) -> protocol.Problem {
+    protocol.Problem { source: "favorites", severity: "error", message: message.clone(), path: path.clone() }
+}
+
+priv fn read_stars(file: str) -> catalog.Stars needs { std.sys.Fs } fails { catalog.Failed } {
+    try {
+        if !std.sys.Fs.exists(file)? { return Stars {} }
+        let v = std.json.Value.parse(std.sys.Fs.read_text(file)?)?
+        Stars {
+            sounds: catalog.strings(v, "sounds")
+            effects: catalog.strings(v, "effects")
+            kit_imported: catalog.flag(v, "kitStarsImported")
+        }
+    } catch {
+        std.sys.IoError { kind, .. } => fail catalog.Failed { message: "cannot read $file: $kind" },
+        std.Malformed { .. } => fail catalog.Failed { message: "$file is not UTF-8" },
+        std.json.Bad { .. } => fail catalog.Failed { message: "$file does not parse; fix it before marking anything" },
+    }
+}
+
+/// Tier 1 items of the Core Sound Kit, which `favorites.mjs` counts as stars of the default
+/// list until it has copied them into it once.
+priv fn kit_stars(repo: str) -> Vec<str> needs { std.sys.Fs } {
+    let out: Vec<str> = []
+    let file = "$repo/sound-kit/core.json"
+    try {
+        let v = std.json.Value.parse(std.sys.Fs.read_text(file)?)?
+        if v.get_view("items") is .Some(items) && items is .Object { values, .. } {
+            for i in 0..values.len() {
+                if catalog.number(values[i], "tier") == .Some(1.0) { out.push(catalog.text(values[i], "id")) }
+            }
+        }
+    } catch {
+        std.sys.IoError { .. } => return [],
+        std.Malformed { .. } => return [],
+        std.json.Bad { .. } => return [],
+    }
+    out
+}
+
+priv fn with_kit_stars(mut stars: catalog.Stars, repo: str, name: str) needs { std.sys.Fs } {
+    if name != "default" || stars.kit_imported { return }
+    let kit = catalog.kit_stars(repo)
+    if kit.is_empty() { return }
+    let have: Set<str> = Set.new()
+    for i in 0..stars.sounds.len() { let _ = have.insert(stars.sounds[i].clone()) }
+    for i in 0..kit.len() {
+        if have.insert(kit[i].clone()) { stars.sounds.push(kit[i].clone()) }
+    }
+    stars.kit_imported = true
+}
+
+/// Where the default list lives before the repo's file exists, as `favorites.mjs` reads it.
+priv fn legacy_file() -> str needs { std.sys.Env } {
+    let base = std.sys.Env.var("APPDATA") ?? ""
+    "$base/live-studio/favorites.json"
+}
+
+priv fn effective_stars(repo: str, name: str) -> catalog.Stars needs { std.sys.Fs, std.sys.Env } fails { catalog.Failed } {
+    let file = catalog.list_file(repo, name)
+    let missing = !catalog.stamp_of(file).found
+    let stars = catalog.read_stars(if missing && name == "default" { catalog.legacy_file() } else { file })?
+    catalog.with_kit_stars(mut stars, repo, name)
+    stars
+}
+
+pub fn load_marks(repo: str) -> catalog.Marks needs { std.sys.Fs, std.sys.Env } {
+    let marks = catalog.Marks {}
+    let dir = "$repo/favorites"
+    marks.stamps.push(catalog.stamp_of(dir))
+    marks.stamps.push(catalog.stamp_of("$repo/sound-kit/core.json"))
+    let names: Vec<str> = ["default"]
+    try {
+        let entries = std.sys.Fs.list(dir)?
+        for i in 0..entries.len() {
+            let file: view str = entries[i].name
+            if !file.ends_with(".json") || file == "default.json" { continue }
+            let name = file[0..file.len() - 5].clone()
+            if catalog.list_name_ok(name) { names.push(move name) }
+        }
+    } catch {
+        std.sys.IoError { kind, .. } => marks.problems.push(catalog.problem("cannot list favourites: $kind", dir)),
+    }
+    for i in 0..names.len() {
+        let file = catalog.list_file(repo, names[i])
+        marks.stamps.push(catalog.stamp_of(file))
+        try {
+            let stars = catalog.effective_stars(repo, names[i])?
+            let list = catalog.List { name: names[i].clone(), sounds: Set.new(), effects: Set.new() }
+            for k in 0..stars.sounds.len() { let _ = list.sounds.insert(stars.sounds[k].clone()) }
+            for k in 0..stars.effects.len() { let _ = list.effects.insert(stars.effects[k].clone()) }
+            marks.lists.push(move list)
+        } catch {
+            catalog.Failed { message } => marks.problems.push(catalog.problem(message, file)),
+        }
+    }
+    catalog.load_notes(repo, mut marks)
+    marks
+}
+
+priv fn load_notes(repo: str, mut marks: catalog.Marks) needs { std.sys.Fs } {
+    let file = catalog.notes_file(repo)
+    marks.stamps.push(catalog.stamp_of(file))
+    try {
+        let rows = catalog.read_notes(file)?
+        for i in 0..rows.len() { marks.notes.insert(rows[i].uid.clone(), rows[i].clone()) }
+    } catch {
+        catalog.Failed { message } => marks.problems.push(catalog.problem(message, file)),
+    }
+}
+
+/// Every row, in file order. A broken row fails the read, so no write can drop it.
+priv fn read_notes(file: str) -> Vec<catalog.Note> needs { std.sys.Fs } fails { catalog.Failed } {
+    let rows: Vec<catalog.Note> = []
+    try {
+        if !std.sys.Fs.exists(file)? { return rows }
+        let text = std.sys.Fs.read_text(file)?
+        for line in text.split("\n") {
+            if line.trim().is_empty() { continue }
+            let v = std.json.Value.parse(line)?
+            rows.push(catalog.Note {
+                uid: catalog.text(v, "uid")
+                text: catalog.text(v, "text")
+                role: catalog.text(v, "role")
+                tags: catalog.strings(v, "tags")
+                by: catalog.text(v, "by")
+                at: catalog.text(v, "at")
+            })
+        }
+        rows
+    } catch {
+        std.sys.IoError { kind, .. } => fail catalog.Failed { message: "cannot read $file: $kind" },
+        std.Malformed { .. } => fail catalog.Failed { message: "$file is not UTF-8" },
+        std.json.Bad { .. } => fail catalog.Failed { message: "$file has a row that does not parse; fix it before noting anything" },
+    }
+}
+
+/// The lock of `withFileLock`: whoever creates `<file>.lock` owns the file, and a lock older than
+/// ten seconds was left by a dead writer. Release with `unlock`.
+priv fn lock(file: str) -> str needs { std.sys.Fs, std.sys.Clock } fails { catalog.Failed } {
+    let path = "$file.lock"
+    let started = std.sys.Clock.now()
+    loop (attempt: u64 = 0) {
+        try {
+            std.sys.Fs.make_dir_all(catalog.parent_dir(path))?
+            std.sys.Fs.close(std.sys.Fs.open(path, .CreateNew)?)?
+            return path
+        } catch {
+            std.sys.IoError { kind, .. } => {
+                // Windows answers Denied while the previous lock is still being deleted.
+                if !(kind == .Exists || kind == .Denied) { fail catalog.Failed { message: "cannot lock $file: $kind" } }
+            },
+        }
+        if attempt % 5 == 4 {
+            let held = catalog.stamp_of(path)
+            if held.found && std.sys.Clock.wall().ns - held.modified > LOCK_STALE_NS { catalog.unlock(path) }
+        }
+        if std.sys.Clock.now() - started > LOCK_DEADLINE_NS {
+            fail catalog.Failed { message: "$file stayed locked for 5 s by another writer; try again" }
+        }
+        std.sys.Clock.sleep(std.time.millis(8 + (attempt % 14).to_i64()))
+        continue(attempt + 1)
+    }
+}
+
+priv fn unlock(path: str) needs { std.sys.Fs } {
+    // A lock that stays behind goes stale after ten seconds.
+    let _ = try std.sys.Fs.remove(path)
+}
+
+/// Atomic replace, retried because Windows refuses it while a reader holds the old file open.
+priv fn replace_file(file: str, text: str) needs { std.sys.Fs, std.sys.Clock } fails { catalog.Failed } {
+    loop (attempt: u64 = 0) {
+        try {
+            std.sys.Fs.write_atomic(file, std.bytes.of_str(text))?
+            return
+        } catch {
+            std.sys.IoError { kind, .. } => {
+                if attempt >= 20 { fail catalog.Failed { message: "cannot write $file: $kind" } }
+            },
+        }
+        std.sys.Clock.sleep(std.time.millis(10))
+        continue(attempt + 1)
+    }
+}
+
+/// Adds or removes `uids` in one bucket of one list.
+pub fn set_favorite(repo: str, list: str, sound: bool, uids: Vec<str>, on: bool)
+    needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { catalog.Failed }
+{
+    if !catalog.list_name_ok(list) {
+        fail catalog.Failed { message: "\"$list\" cannot name a favourites list: a-z, 0-9 and - only" }
+    }
+    for i in 0..uids.len() {
+        if uids[i].len() > 200 { fail catalog.Failed { message: "id is longer than 200 characters: ${uids[i]}" } }
+    }
+    let file = catalog.list_file(repo, list)
+    let held = catalog.lock(file)?
+    defer catalog.unlock(held)
+    let stars = catalog.effective_stars(repo, list)?
+    let drop: Set<str> = Set.new()
+    for i in 0..uids.len() { let _ = drop.insert(uids[i].clone()) }
+    let next: Vec<str> = []
+    let bucket = if sound { stars.sounds.clone() } else { stars.effects.clone() }
+    for i in 0..bucket.len() {
+        if !drop.contains(bucket[i]) { next.push(bucket[i].clone()) }
+    }
+    if on { for i in 0..uids.len() { next.push(uids[i].clone()) } }
+    if sound { stars.sounds = move next } else { stars.effects = move next }
+    catalog.replace_file(file, catalog.stars_json(stars))?
+}
+
+priv fn stars_json(stars: catalog.Stars) -> str {
+    let imported = if stars.kit_imported { ",\"kitStarsImported\":true" } else { "" }
+    let compact = "{\"sounds\":${std.json.encode(stars.sounds)},\"effects\":${std.json.encode(stars.effects)}$imported}"
+    let pretty = std.json.format_pretty_with(compact, std.json.PrettyOptions { indent: 1 }) catch { std.json.Bad { .. } => compact }
+    "$pretty\n"
+}
+
+/// Writes the fields present in `change`; a row left with nothing is removed.
+pub fn set_note(repo: str, change: protocol.MarkChange)
+    needs { std.sys.Fs, std.sys.Clock } fails { catalog.Failed }
+{
+    let file = catalog.notes_file(repo)
+    let held = catalog.lock(file)?
+    defer catalog.unlock(held)
+    let rows = catalog.read_notes(file)?
+    let row = catalog.Note { uid: change.uid.clone() }
+    let out = std.bytes.Bytes.new()
+    for i in 0..rows.len() {
+        if rows[i].uid == change.uid {
+            row = rows[i].clone()
+        } else {
+            out.push_str("${std.json.encode(rows[i])}\n")
+        }
+    }
+    if change.note is .Some(text) { row.text = text.clone() }
+    if change.role is .Some(role) { row.role = role.clone() }
+    if change.tags is .Some(tags) { row.tags = tags.clone() }
+    row.by = change.by.clone()
+    row.at = std.time.format_rfc3339(std.sys.Clock.wall())
+    if !(row.text.is_empty() && row.role.is_empty() && row.tags.is_empty()) {
+        out.push_str("${std.json.encode(row)}\n")
+    }
+    let text = out.to_str() catch { std.Malformed { .. } => fail catalog.Failed { message: "the note is not UTF-8" } }
+    catalog.replace_file(file, text)?
+}

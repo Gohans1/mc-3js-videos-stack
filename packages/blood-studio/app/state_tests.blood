@@ -1,0 +1,66 @@
+namespace app
+
+priv fn loaded() -> app.Model {
+    let model = app.Model {}
+    app.receive(mut model, .Catalog { items: protocol.demo_catalog(40).items })
+    model
+}
+
+test "favoriting marks the card and asks the host to save it" {
+    let model = loaded()
+    app.update(mut model, .ToggleFavorite(3))
+    assert model.items[3].favorite
+    assert model.outbox == [.SetFavorite { id: 3, favorite: true }]
+}
+
+test "a favorite pushed by the server lands without echoing back" {
+    let model = loaded()
+    app.receive(mut model, .Favorite { id: 5, favorite: true })
+    assert model.items[5].favorite
+    assert model.outbox.is_empty()
+}
+
+test "picking a category filters, rewinds and updates the address" {
+    let model = loaded()
+    app.update(mut model, .Scrolled(500.0, 800.0, 400.0))
+    app.update(mut model, .Pick(.Some(.Dance)))
+    assert model.shown.len() == 10
+    assert model.scroll == 0.0
+    assert model.outbox == [.Address { path: "dance" }]
+}
+
+test "an address opens the matching category or item" {
+    let model = loaded()
+    app.receive(mut model, .Route { path: "camera" })
+    assert model.category == .Some(.Camera)
+    app.receive(mut model, .Route { path: "item/7" })
+    assert model.selected == .Some(7)
+    app.receive(mut model, .Route { path: "nonsense" })
+    assert model.category == .None && model.selected == .None
+}
+
+test "data from the page decodes from the shape boot.js sends" {
+    let model = app.Model {}
+    try {
+        let catalog = "{\"Catalog\":{\"items\":[{\"id\":9,\"title\":\"a\",\"category\":\"Dance\",\"favorite\":false,\"note\":\"\"}]}}"
+        app.receive(mut model, std.json.decode<app.Inbound>(catalog)?)
+        app.receive(mut model, std.json.decode<app.Inbound>("{\"Favorite\":{\"id\":9,\"favorite\":true}}")?)
+        app.receive(mut model, std.json.decode<app.Inbound>("{\"Status\":{\"text\":\"live\"}}")?)
+    } catch {
+        std.json.Bad { .. } => assert false,
+    }
+    assert model.items.len() == 1 && model.items[0].favorite && model.status == "live"
+}
+
+test "effects encode as the shape boot.js reads" {
+    let effects: Vec<app.Effect> = [.SetFavorite { id: 3, favorite: true }, .Address { path: "all" }]
+    assert std.json.encode(effects) == "[{\"SetFavorite\":{\"id\":3,\"favorite\":true}},{\"Address\":{\"path\":\"all\"}}]"
+}
+
+test "stepping to a neighbor keeps the address on the shown item" {
+    let model = loaded()
+    app.update(mut model, .Open(3))
+    model.outbox.clear()
+    app.update(mut model, .Neighbor(true))
+    assert model.outbox == [.Address { path: "item/4" }]
+}

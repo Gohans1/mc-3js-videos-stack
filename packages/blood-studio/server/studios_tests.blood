@@ -1,0 +1,93 @@
+namespace server
+
+test "a studio can only be behind a listening loopback or wildcard port that lite may use" {
+    let netstat = """
+        Active Connections
+
+          Proto  Local Address          Foreign Address        State           PID
+          TCP    127.0.0.1:4321         0.0.0.0:0              LISTENING       120
+          TCP    [::1]:5705             [::]:0                 LISTENING       244
+          TCP    0.0.0.0:5720           0.0.0.0:0              LISTENING       9
+          TCP    [::]:5720              [::]:0                 LISTENING       9
+          TCP    0.0.0.0:445            0.0.0.0:0              LISTENING       4
+          TCP    100.100.10.10:8443     0.0.0.0:0              LISTENING       5988
+          TCP    127.0.0.1:4380         127.0.0.1:50111        ESTABLISHED     120
+          UDP    0.0.0.0:5353           *:*                                    120
+        """
+    assert local_ports(netstat) == [4321, 5705, 5720]
+}
+
+test "tailscale routes to a loopback root become URLs by local port" {
+    let serve = """
+        {"TCP":{},"Web":{
+          "pc.tail1.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.0.0.1:3773"}}},
+          "pc.tail1.ts.net:8444":{"Handlers":{"/":{"Proxy":"http://localhost:4380/"}}},
+          "pc.tail1.ts.net:8445":{"Handlers":{"/sub":{"Proxy":"http://127.0.0.1:4390"}}},
+          "pc.tail1.ts.net:8446":{"Handlers":{"/":{"Proxy":"http://10.0.0.5:4400"}}}
+        }}
+        """
+    let urls = tailnet_urls(serve)
+    assert urls.len() == 2
+    assert urls.lookup(3773) == .Some("https://pc.tail1.ts.net/")
+    assert urls.lookup(4380) == .Some("https://pc.tail1.ts.net:8444/")
+}
+
+test "the tailnet name is this machine without the trailing dot" {
+    assert tailnet_name(r#"{"Peer":{},"Self":{"DNSName":"PC.tail1.ts.net."}}"#) == "pc.tail1.ts.net"
+    assert tailnet_name(r#"{"BackendState":"NeedsLogin"}"#) == ""
+    assert tailnet_name("") == ""
+}
+
+test "a studio answer counts only for its own port and a film of this repo" {
+    let films = "C:/repo/films"
+    let lite = r#"{"project":"c:\\repo\\films\\Speed-Cushions","port":5720,"lite":true}"#
+    assert answering(lite, 5720, films) == .Some(server.Answer { film: "Speed-Cushions", lite: true })
+    let full = r#"{"project":"C:\\repo\\films\\farm-stay","port":4720,"name":"farm"}"#
+    assert answering(full, 4720, films) == .Some(server.Answer { film: "farm-stay", lite: false })
+    assert answering(lite, 5721, films) == .None
+    assert answering(r#"{"project":"C:\\other\\films\\farm-stay","port":4720}"#, 4720, films) == .None
+    assert answering("<html>", 4720, films) == .None
+}
+
+test "the render queue lists the holder first and drops dead owners" {
+    let lock = r#"{"pid":10,"film":"outsmart-boss","what":"stills","startedAt":1000,"token":"a"}"#
+    let tickets = [
+        r#"{"pid":12,"film":"farm-stay","what":"render","startedAt":900,"token":"c"}"#,
+        r#"{"pid":11,"film":"tank-man","what":"render","startedAt":800,"token":"b"}"#,
+        "half-written{",
+    ]
+    let alive: Set<u64> = Set.new()
+    let _ = alive.insert(10)
+    let _ = alive.insert(12)
+    let jobs = render_jobs(lock, tickets, alive)
+    assert jobs.len() == 2
+    assert jobs[0].film == "outsmart-boss" && jobs[0].rendering
+    assert jobs[1].film == "farm-stay" && !jobs[1].rendering
+}
+
+priv fn found(film: str, lite: bool, port: u16) -> server.Found {
+    server.Found { film: film.clone(), lite, port, remote: "", remote_answers: false }
+}
+
+test "each film reports its lite and full studio apart, matching names without case" {
+    let films = ["farm-stay", "tank-man"]
+    let rows = overview(films, [found("Farm-Stay", true, 5720), found("farm-stay", false, 4720)], Map.new())
+    assert rows.len() == 2
+    assert rows[0].lite.state == .Running && rows[0].lite.url == "http://127.0.0.1:5720/"
+    assert rows[0].full.state == .Running && rows[0].full.port == 4720
+    assert rows[1].lite.state == .Off && rows[1].full.state == .Off && rows[1].lite.url == ""
+}
+
+test "a lite being started or stopped says so, and a failed start keeps its reason until one answers" {
+    let films = ["a", "b", "c", "d"]
+    let pending: Map<str, server.Pending> = Map.new()
+    pending.insert("a", .Starting)
+    pending.insert("b", .Stopping)
+    pending.insert("c", .Failed { message: "port 5720 is taken" })
+    pending.insert("d", .Failed { message: "old" })
+    let rows = overview(films, [found("b", true, 5721), found("d", true, 5722)], pending)
+    assert rows[0].lite.state == .Starting
+    assert rows[1].lite.state == .Stopping
+    assert rows[2].lite.state == .Failed && rows[2].lite.error == "port 5720 is taken"
+    assert rows[3].lite.state == .Running && rows[3].lite.error == ""
+}

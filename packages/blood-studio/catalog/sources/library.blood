@@ -1,0 +1,79 @@
+/// Look and FX data that already lives as JSON: the openfilm library and the shader studies.
+namespace catalog
+
+pub struct OpenFilm {}
+
+impl catalog.Source for catalog.OpenFilm {
+    fn name() -> str { "openfilm" }
+
+    fn inputs() -> Vec<catalog.Input> { [catalog.read("{local}/openfilm/assets.json")] }
+
+    fn records(files: catalog.Files, mut out: catalog.Out) {
+        for doc in files.docs {
+            let .Some(root) = out.json(doc) else { continue }
+            for i in 0..root.len() {
+                let .Some(a) = root.at_view(i) else { continue }
+                let id = catalog.text(a, "id")
+                let license = ""
+                let url = ""
+                if a.get_view("data") is .Some(data) {
+                    license = catalog.text(data, "license")
+                    url = catalog.text(data, "url")
+                }
+                out.add(protocol.Record {
+                    uid: "asset:$id"
+                    kind: "asset"
+                    path: "Look & FX/openfilm/${catalog.words(catalog.text(a, "cat"))}"
+                    title: catalog.text(a, "title")
+                    about: catalog.text(a, "about")
+                    origin: "downloaded"
+                    author: "openfilm"
+                    url: move url
+                    license: move license
+                    cli: "bun run find --show $id"
+                    preview: protocol.Preview { loader: "openfilm" }
+                })
+            }
+        }
+    }
+}
+
+pub struct Shaders {}
+
+impl catalog.Source for catalog.Shaders {
+    fn name() -> str { "shaders" }
+
+    fn inputs() -> Vec<catalog.Input> { [catalog.read("{local}/glsl-studies/index.json")] }
+
+    fn records(files: catalog.Files, mut out: catalog.Out) {
+        for doc in files.docs {
+            let dir: view str = catalog.parent_dir(doc.path)
+            let .Some(root) = out.json(doc) else { continue }
+            let license = catalog.text(root, "license")
+            let source = catalog.text(root, "source")
+            let .Some(studies) = root.get_view("studies") else {
+                out.error("no studies array", doc.path)
+                continue
+            }
+            for i in 0..studies.len() {
+                let .Some(s) = studies.at_view(i) else { continue }
+                let id = catalog.text(s, "id")
+                let live = catalog.text(s, "live")
+                let file = "$dir/${catalog.text(s, "path")}"
+                out.add(protocol.Record {
+                    uid: "shader:$id"
+                    kind: "shader"
+                    path: "Look & FX/Shaders/${catalog.words(catalog.text(s, "category"))}"
+                    title: catalog.text(s, "name")
+                    tags: catalog.strings(s, "tags")
+                    origin: "downloaded"
+                    url: source.clone()
+                    license: license.clone()
+                    cli: "bun run shader studies show $id"
+                    file: move file
+                    preview: protocol.Preview { model: if live.is_empty() { "" } else { "$dir/$live" }, loader: "shader" }
+                })
+            }
+        }
+    }
+}

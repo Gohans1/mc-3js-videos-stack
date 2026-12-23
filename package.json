@@ -39,6 +39,11 @@
     }
   },
   "type": "module",
+  "blood-studio": {
+    "tools": [
+      { "id": "vault", "title": "Asset vault status", "about": "Which vault folders, keys and tools are ready", "command": "bun run setup:check", "file": "vault.json" }
+    ]
+  },
   "scripts": {
     "assets:semantic": "bun scripts/asset-search.ts",
     "film": "bun packages/live-studio/film.mjs",

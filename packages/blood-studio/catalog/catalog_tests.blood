@@ -1,0 +1,255 @@
+namespace catalog
+
+test "a pack file added after the first read appears without a code change" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.SystemEnv } {
+        std.sys.Fs.make_dir_all("repo/scripts/real-asset/packs")?
+        std.sys.write_text("repo/scripts/real-asset/packs/first.json", "{}")?
+        let c = catalog.Catalog {
+            config: catalog.Config { repo: "repo", cache: "cache" }
+            roots: catalog.Roots { repo: "repo", local: "repo/vault", external: "external" }
+        }
+        let pass = catalog.Pass { mode: .Fresh }
+        catalog.step<catalog.Packs>(mut c, mut pass)?
+        reindex(mut c)
+        assert c.get("pack:second").is_none()
+
+        std.sys.write_text("repo/scripts/real-asset/packs/second.json", "{not json")?
+        std.sys.write_text("repo/scripts/real-asset/packs/third.json", "{\"description\":\"a third place\"}")?
+        // MemFs moves a time only when told to; a real directory moves its own when a file is added.
+        std.sys.Fs.set_times("repo/scripts/real-asset/packs", .Now, .Now)?
+        catalog.step<catalog.Packs>(mut c, mut pass)?
+        reindex(mut c)
+        assert c.query(protocol.Query { q: "third place" }).total == 1
+        let problems = c.problems()
+        assert problems.len() == 1 && problems[0].path.ends_with("second.json")
+    }
+}
+
+test "pages keep Minecraft legacy last even when its source is read first" {
+    let c = catalog.Catalog {
+        config: catalog.Config { repo: "repo", cache: "cache" }
+        roots: catalog.Roots { repo: "repo", local: "repo/vault", external: "external" }
+    }
+    let records: Vec<protocol.Record> = [
+        protocol.Record { uid: "old", kind: "mc", path: "Minecraft legacy/Sounds", title: "Whoosh" },
+        protocol.Record { uid: "new", kind: "sfx", path: "Sound/SFX", title: "Whoosh" },
+    ]
+    c.sets.push(catalog.Snapshot { schema: 1, name: "sounds", records: move records })
+    reindex(mut c)
+    let first = c.query(protocol.Query { q: "whoosh", limit: 1 })
+    assert first.total == 2 && first.items[0].uid == "new"
+    let second = c.query(protocol.Query { q: "whoosh", offset: 1, limit: 1 })
+    assert second.items.len() == 1 && second.items[0].uid == "old"
+}
+
+test "unstarring one take of a sound removes every starred take, as find does" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.SystemEnv } {
+        std.sys.Fs.make_dir_all("repo/favorites")?
+        std.sys.write_text("repo/favorites/default.json", "{\"sounds\":[\"hit-2\",\"keep\"],\"effects\":[]}")?
+        let c = catalog.Catalog {
+            config: catalog.Config { repo: "repo", cache: "cache" }
+            roots: catalog.Roots { repo: "repo", local: "repo/vault", external: "external" }
+        }
+        let records: Vec<protocol.Record> = [
+            protocol.Record { uid: "hit-1", kind: "sfx", path: "Sound/SFX", title: "Hit", group: "hit", sound: true },
+            protocol.Record { uid: "hit-2", kind: "sfx", path: "Sound/SFX", title: "Hit", group: "hit", sound: true },
+        ]
+        c.sets.push(catalog.Snapshot { schema: 1, name: "sounds", records: move records })
+        reindex(mut c)
+        c.marks = catalog.load_marks("repo")
+        assert c.query(protocol.Query { fav: true }).total == 2
+        let _ = c.mark(protocol.MarkChange { uid: "hit-1", favorite: .Some(false) })?
+        assert c.query(protocol.Query { fav: true }).total == 0
+        assert std.sys.Fs.read_text("repo/favorites/default.json")?.contains("keep")
+    }
+}
+
+test "a sound two films fetched is listed once, with its recording and both films" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.SystemEnv } {
+        let row = "{\"roar\":{\"url\":\"https://freesound.org/s/1/\",\"title\":\"Lion loud\",\"by\":\"Bidone\",\"license\":\"CC0 1.0\"}}"
+        for film in ["a", "b"] {
+            std.sys.Fs.make_dir_all("repo/films/$film/sound/sfx")?
+            std.sys.write_text("repo/films/$film/sound/sfx/SOURCES.json", row)?
+            std.sys.write_text("repo/films/$film/sound/sfx/roar.wav", "")?
+        }
+        let c = catalog.Catalog {
+            config: catalog.Config { repo: "repo", cache: "cache" }
+            roots: catalog.Roots { repo: "repo", local: "repo/vault", external: "external" }
+        }
+        let pass = catalog.Pass { mode: .Fresh }
+        catalog.step<catalog.FilmAssets>(mut c, mut pass)?
+        reindex(mut c)
+        let found = c.query(protocol.Query { path: "Assets/Used in films/Audio" })
+        assert found.total == 1
+        assert c.get(found.items[0].uid) is .Some(sound) && sound.record.preview.audio == "repo/films/a/sound/sfx/roar.wav"
+            && sound.record.author == "Bidone" && sound.record.films == ["a", "b"]
+    }
+}
+
+test "a ledger entry naming a folder opens the asset inside it, and a deleted file is not offered" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.SystemEnv } {
+        let public = "repo/films/a/assets/public"
+        std.sys.Fs.make_dir_all("$public/chair/textures")?
+        std.sys.Fs.make_dir_all("$public/brick")?
+        for file in ["chair/chair.gltf", "chair/textures/wood_diff.jpg", "brick/brick_ao.jpg", "brick/brick_diff.jpg"] {
+            std.sys.write_text("$public/$file", "")?
+        }
+        std.sys.write_text(
+            "$public/SOURCES.json",
+            "{\"chair\":{\"title\":\"Chair\"},\"brick\":{\"title\":\"Brick\"},\"gone.glb\":{\"title\":\"Gone\"},\"tree.glb\":{\"url\":\"https://x/tree\"}}",
+        )?
+        // Film `a` lost its copy of the tree, film `b` still has it.
+        std.sys.Fs.make_dir_all("repo/films/b/assets/public")?
+        std.sys.write_text("repo/films/b/assets/public/tree.glb", "")?
+        std.sys.write_text("repo/films/b/assets/public/SOURCES.json", "{\"tree.glb\":{\"url\":\"https://x/tree\"}}")?
+        let c = catalog.Catalog {
+            config: catalog.Config { repo: "repo", cache: "cache" }
+            roots: catalog.Roots { repo: "repo", local: "repo/vault", external: "external" }
+        }
+        let pass = catalog.Pass { mode: .Fresh }
+        catalog.step<catalog.FilmAssets>(mut c, mut pass)?
+        reindex(mut c)
+        let models = c.query(protocol.Query { path: "Assets/Used in films/Models" })
+        let textures = c.query(protocol.Query { path: "Assets/Used in films/Textures" })
+        assert textures.total == 1
+        assert c.get(textures.items[0].uid) is .Some(brick) && brick.record.preview.thumb == "$public/brick/brick_diff.jpg"
+        let openable: Vec<str> = []
+        for i in 0..models.items.len() {
+            if c.get(models.items[i].uid) is .Some(found) && !found.record.preview.model.is_empty() {
+                openable.push(found.record.preview.model.clone())
+            }
+        }
+        assert openable.len() == 2 && openable.contains("$public/chair/chair.gltf") && openable.contains("repo/films/b/assets/public/tree.glb")
+    }
+}
+
+test "the people of a world sit with the avatars, its other parts with the props" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.SystemEnv } {
+        std.sys.Fs.make_dir_all("repo/packages/film-worlds/src/buffet")?
+        std.sys.write_text(
+            "repo/packages/film-worlds/src/buffet/parts.json",
+            "{\"chef\":{\"label\":\"The chef\",\"area\":\"people\",\"size\":[1,2,1]},\"pan\":{\"label\":\"Pan\",\"area\":\"pans\",\"size\":[1,1,1]}}",
+        )?
+        let c = catalog.Catalog {
+            config: catalog.Config { repo: "repo", cache: "cache" }
+            roots: catalog.Roots { repo: "repo", local: "repo/vault", external: "external" }
+        }
+        let pass = catalog.Pass { mode: .Fresh }
+        catalog.step<catalog.WorldParts>(mut c, mut pass)?
+        reindex(mut c)
+        let people = c.query(protocol.Query { path: "People/World casts" })
+        assert people.total == 1 && people.items[0].uid == "film-worlds:buffet:chef"
+        assert c.query(protocol.Query { path: "Assets/Props/Film worlds" }).total == 1
+    }
+}
+
+test "a tool is listed from the manifest that declares it" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.SystemEnv } {
+        std.sys.Fs.make_dir_all("repo/packages/desk")?
+        std.sys.write_text("repo/package.json", "{\"blood-studio\":{\"tools\":[{\"id\":\"vault\",\"title\":\"Vault\",\"command\":\"bun run setup:check\"}]}}")?
+        std.sys.write_text(
+            "repo/packages/desk/package.json",
+            "{\"blood-studio\":{\"tools\":[{\"id\":\"desk\",\"title\":\"Desk\",\"port\":4360,\"file\":\"notes.md\"}]}}",
+        )?
+        let c = catalog.Catalog {
+            config: catalog.Config { repo: "repo", cache: "cache" }
+            roots: catalog.Roots { repo: "repo", local: "repo/vault", external: "external" }
+        }
+        let pass = catalog.Pass { mode: .Fresh }
+        catalog.step<catalog.ToolLinks>(mut c, mut pass)?
+        reindex(mut c)
+        assert c.get("tool:vault") is .Some(vault) && vault.record.cli == "bun run setup:check"
+        assert c.get("tool:desk") is .Some(desk) && desk.record.file == "repo/packages/desk/notes.md"
+        assert c.query(protocol.Query { path: "Tools and settings/Tools" }).total == 2
+    }
+}
+
+test "what a film picked from a pack is listed with that film, and found by block id" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.SystemEnv } {
+        std.sys.Fs.make_dir_all("repo/films/cave/pack")?
+        std.sys.write_text(
+            "repo/films/cave/pack/picks.json",
+            "[{\"jar\":\"m.jar\",\"namespace\":\"mod\",\"blocks\":[\"oven\"],\"items\":[\"fork\"],\"licence\":\"CC-BY-4.0\"}]",
+        )?
+        let c = catalog.Catalog {
+            config: catalog.Config { repo: "repo", cache: "cache" }
+            roots: catalog.Roots { repo: "repo", local: "repo/vault", external: "external" }
+        }
+        let pass = catalog.Pass { mode: .Fresh }
+        catalog.step<catalog.PackPicks>(mut c, mut pass)?
+        reindex(mut c)
+        let found = c.query(protocol.Query { q: "mod:oven" })
+        assert found.total == 1
+        assert c.get(found.items[0].uid) is .Some(pick) && pick.record.films == ["cave"] && pick.record.license == "CC-BY-4.0"
+    }
+}
+
+test "a person points at the GLB a film built, else says how to build one" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.SystemEnv } {
+        for name in ["Built_01", "Raw_01"] {
+            std.sys.Fs.make_dir_all("external/real/rocketbox/Adults/$name")?
+        }
+        std.sys.Fs.make_dir_all("repo/films/a/assets/public/cast")?
+        std.sys.write_text("repo/films/a/assets/public/cast/Built_01.glb", "")?
+        let c = catalog.Catalog {
+            config: catalog.Config { repo: "repo", cache: "cache" }
+            roots: catalog.Roots { repo: "repo", local: "repo/vault", external: "external" }
+        }
+        let pass = catalog.Pass { mode: .Fresh }
+        catalog.step<catalog.Rocketbox>(mut c, mut pass)?
+        reindex(mut c)
+        assert c.get("rocketbox:Built_01") is .Some(built) && built.record.preview.model == "repo/films/a/assets/public/cast/Built_01.glb"
+        assert c.get("rocketbox:Raw_01") is .Some(raw) && raw.record.preview.model == ""
+            && raw.record.cli == "bun run real-cast rocketbox:Raw_01 --film films/<film>"
+    }
+}
+
+test "a cast file in a subfolder is something worn, not a person" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.SystemEnv } {
+        std.sys.Fs.make_dir_all("repo/films/a/assets/public/cast/wear")?
+        std.sys.write_text("repo/films/a/assets/public/cast/sniper.glb", "")?
+        std.sys.write_text("repo/films/a/assets/public/cast/wear/fur-cap.glb", "")?
+        let c = catalog.Catalog {
+            config: catalog.Config { repo: "repo", cache: "cache" }
+            roots: catalog.Roots { repo: "repo", local: "repo/vault", external: "external" }
+        }
+        let pass = catalog.Pass { mode: .Fresh }
+        catalog.step<catalog.CustomCast>(mut c, mut pass)?
+        reindex(mut c)
+        assert c.get("cast:sniper") is .Some(person) && person.record.kind == "avatar"
+        assert c.get("cast-wear:fur-cap") is .Some(cap) && cap.record.kind == "model" && c.get("cast:fur-cap").is_none()
+    }
+}
+
+test "a library clip points at the file that holds it" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.SystemEnv } {
+        std.sys.Fs.make_dir_all("repo/vault/motion/catalog")?
+        std.sys.Fs.make_dir_all("repo/vault/motion/ual1")?
+        std.sys.write_text("repo/vault/motion/catalog/ual1.jsonl", "{\"ref\":\"ual1/Idle\"}\n")?
+        std.sys.write_text("repo/vault/motion/ual1/Library.gltf", "")?
+        let c = catalog.Catalog {
+            config: catalog.Config { repo: "repo", cache: "cache" }
+            roots: catalog.Roots { repo: "repo", local: "repo/vault", external: "external" }
+        }
+        let pass = catalog.Pass { mode: .Fresh }
+        catalog.step<catalog.UalClips>(mut c, mut pass)?
+        reindex(mut c)
+        assert c.get("mocap:ual1/Idle") is .Some(clip) && clip.record.preview.model == "repo/vault/motion/ual1/Library.gltf"
+    }
+}
+
+test "a sound vault's ledger is not listed as a sound" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.SystemEnv } {
+        std.sys.Fs.make_dir_all("repo/vault/sound/sfx")?
+        std.sys.write_text("repo/vault/sound/SOURCES.json", "{}")?
+        std.sys.write_text("repo/vault/sound/sfx/hit.wav", "")?
+        let c = catalog.Catalog {
+            config: catalog.Config { repo: "repo", cache: "cache" }
+            roots: catalog.Roots { repo: "repo", local: "repo/vault", external: "external" }
+        }
+        let pass = catalog.Pass { mode: .Fresh }
+        catalog.step<catalog.Sounds>(mut c, mut pass)?
+        reindex(mut c)
+        assert c.len() == 1 && c.get("hit").is_some()
+    }
+}

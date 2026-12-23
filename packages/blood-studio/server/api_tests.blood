@@ -1,0 +1,9 @@
+namespace server
+
+test "list filters come from the query string and a page is capped" {
+    let query = catalog_query([("path", "sounds/foley"), ("q", "door slam"), ("fav", "1"), ("offset", "40"), ("limit", "100000")])
+    assert query.path == "sounds/foley" && query.q == "door slam" && query.fav && !query.noted
+    assert query.offset == 40 && query.limit == 500
+    let plain = catalog_query([])
+    assert plain.limit == 100 && plain.offset == 0 && !plain.fav && plain.list == "default"
+}

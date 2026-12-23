@@ -2,6 +2,11 @@
   "name": "script-desk",
   "private": true,
   "type": "module",
+  "blood-studio": {
+    "tools": [
+      { "id": "script-desk", "title": "Script desk", "about": "Write scripts, beats and voice lines", "command": "bun run script-desk", "port": 4360 }
+    ]
+  },
   "scripts": {
     "build": "vite build",
     "start": "bun run build && bun server.ts",

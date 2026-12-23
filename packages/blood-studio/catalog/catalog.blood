@@ -1,0 +1,547 @@
+/// The catalog: every item in the repo and the asset vault, found by the adapters in
+/// `registry.blood`, cached per source, with favourites and notes joined at read time. The server
+/// and the CLI use it in-process.
+namespace catalog
+
+/// Sets `repo` and `cache`; `discover` finds both.
+pub struct Config {
+    pub repo: str
+    /// Outside git. One file per source.
+    pub cache: str
+    pub bun: str = "bun"
+}
+
+/// Which sources `load_sources` reads again.
+@derive(Copy, Eq)
+pub enum Mode {
+    /// The cache where its stamps still hold.
+    Fresh,
+    /// The cache whenever it exists, stale or not: the fastest start.
+    Cached,
+    /// Every source from its files.
+    Rebuild,
+}
+
+/// One pass over the registry.
+pub struct Pass {
+    pub mode: catalog.Mode
+    /// Empty for every source.
+    pub only: str = ""
+    pub changed: Vec<str> = []
+}
+
+@derive(Copy)
+priv struct At {
+    set: u64
+    record: u64
+}
+
+/// An item's place in listing order, with the lowercase text `q` searches.
+priv struct Item {
+    at: catalog.At
+    haystack: str
+}
+
+pub struct Catalog {
+    pub config: catalog.Config
+    pub roots: catalog.Roots
+    /// The running executable's time; a cache older than it is rebuilt.
+    pub built: i64 = 0
+    pub sets: Vec<catalog.Snapshot> = []
+    pub marks: catalog.Marks = catalog.Marks {}
+    pub revision: u64 = 0
+    /// Sources the opening pass read from their files, not the cache.
+    pub reread: Vec<str> = []
+    priv items: Vec<catalog.Item> = []
+    priv by_uid: Map<str, u64> = Map.new()
+    /// Records more than one source described, merged.
+    priv merged: Map<str, protocol.Record> = Map.new()
+    priv films_of_url: Map<str, Vec<str>> = Map.new()
+    priv checks: Vec<protocol.Problem> = []
+}
+
+priv fn slashes(path: str) -> str { path.replace("\\", "/") }
+
+/// The repository holding this dashboard: `$$BLOOD_STUDIO_ROOT`, else the first parent of the
+/// executable or the working directory that has `packages/blood-studio`.
+pub fn Config.discover() -> catalog.Config needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { catalog.Failed } {
+    let repo = catalog.slashes(std.sys.Env.var("BLOOD_STUDIO_ROOT") ?? "")
+    if repo.is_empty() {
+        let starts: Vec<str> = []
+        try {
+            starts.push(std.sys.Process.self_path()?)
+            starts.push(std.sys.Fs.resolve(".")?)
+        } catch {
+            std.sys.IoError { kind, .. } => fail catalog.Failed { message: "cannot tell where the program runs: $kind" },
+        }
+        for i in 0..starts.len() {
+            let dir = catalog.slashes(starts[i])
+            while !dir.is_empty() && repo.is_empty() {
+                if catalog.stamp_of("$dir/packages/blood-studio/tools/export.ts").found { repo = dir.clone() }
+                let up = catalog.parent_dir(dir).to_owned()
+                dir = move up
+            }
+            if !repo.is_empty() { break }
+        }
+    }
+    if repo.is_empty() {
+        fail catalog.Failed { message: "cannot find the repository: run from inside it, or set BLOOD_STUDIO_ROOT" }
+    }
+    let cache = catalog.slashes(std.sys.Env.var("BLOOD_STUDIO_CACHE") ?? "")
+    if cache.is_empty() {
+        let local = catalog.slashes(std.sys.Env.var("LOCALAPPDATA") ?? "")
+        if local.is_empty() {
+            fail catalog.Failed { message: "no LOCALAPPDATA: set BLOOD_STUDIO_CACHE to a folder for the catalog cache" }
+        }
+        cache = "$local/blood-studio/catalog-${catalog.hex8(std.text.lower(repo))}"
+    }
+    catalog.Config { repo, cache }
+}
+
+/// Loads every source, reading again only those whose files changed since they were cached.
+pub fn Catalog.open(move config: catalog.Config) -> catalog.Catalog
+    needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock, std.sys.Stdio } fails { catalog.Failed }
+{
+    catalog.open_with(move config, .Fresh)?
+}
+
+/// `open` with the caller choosing how much to trust the cache. When every source has to be read
+/// again it says so on stderr first.
+pub fn open_with(move config: catalog.Config, mode: catalog.Mode) -> catalog.Catalog
+    needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock, std.sys.Stdio } fails { catalog.Failed }
+{
+    let built: i64 = 0
+    try {
+        built = catalog.stamp_of(std.sys.Process.self_path()?).modified
+    } catch {
+        std.sys.IoError { kind, .. } => fail catalog.Failed { message: "cannot find the running program: $kind" },
+    }
+    let repo = config.repo.clone()
+    let c = catalog.Catalog {
+        config: move config
+        roots: catalog.Roots { repo: repo.clone(), local: "$repo/vault", external: "$repo/vault" }
+        built
+        revision: (std.sys.Clock.wall().ns / 1_000_000).to_u64()
+    }
+    // Written once this build of the program has read every source.
+    let complete = "${c.config.cache}/complete"
+    let all = mode == .Rebuild || catalog.stamp_of(complete).modified <= built
+    if all { std.sys.Stdio.eprintln("blood-studio: reading every source again, this takes a minute or two") }
+    catalog.load_roots(mut c, mode)?
+    let pass = catalog.Pass { mode }
+    catalog.load_sources(mut c, mut pass)?
+    c.reread = std.mem.take(mut pass.changed)
+    if all {
+        try {
+            std.sys.write_text(complete, "")?
+        } catch {
+            std.sys.IoError { kind, .. } => fail catalog.Failed { message: "cannot write the cache $complete: $kind" },
+        }
+    }
+    c.marks = catalog.load_marks(c.config.repo)
+    catalog.reindex(mut c)
+    c
+}
+
+/// The vault folders, asked of the repo's own resolver (`scripts/vault.mjs`).
+priv fn load_roots(mut c: catalog.Catalog, mode: catalog.Mode)
+    needs { std.sys.Fs, std.sys.Process } fails { catalog.Failed }
+{
+    let file = "${c.config.cache}/roots.json"
+    if mode != .Rebuild && catalog.stamp_of(file).modified > c.built {
+        if catalog.cached_roots(file) is .Some(cached) && (mode == .Cached || catalog.stamps_fresh(cached.stamps)) {
+            c.roots = cached.roots.clone()
+            return
+        }
+    }
+    let exported = catalog.run_export(c.config.repo, c.config.bun, c.config.cache, "paths")
+    let .Some(roots) = exported.roots.clone() else {
+        let why = if exported.set.problems.is_empty() { "no roots" } else { exported.set.problems[0].message.clone() }
+        fail catalog.Failed { message: "cannot resolve the asset vault: $why" }
+    }
+    c.roots = roots.clone()
+    let cached = CachedRoots { roots, stamps: exported.set.stamps.clone() }
+    try {
+        std.sys.Fs.write_atomic(file, std.bytes.of_str(std.json.encode(cached)))?
+    } catch {
+        std.sys.IoError { kind, .. } => fail catalog.Failed { message: "cannot write the cache $file: $kind" },
+    }
+}
+
+@derive(std.Json)
+priv struct CachedRoots {
+    roots: catalog.Roots
+    stamps: Vec<catalog.Stamp>
+}
+
+/// `.None` for a file that cannot be read back: the caller asks the resolver again.
+priv fn cached_roots(file: str) -> Option<CachedRoots> needs { std.sys.Fs } {
+    try {
+        .Some(std.json.decode<CachedRoots>(std.sys.Fs.read_text(file)?)?)
+    } catch {
+        std.sys.IoError { .. } => .None,
+        std.Malformed { .. } => .None,
+        std.json.Bad { .. } => .None,
+    }
+}
+
+/// Puts `set` in its place, keeping registry order.
+priv fn place(mut c: catalog.Catalog, move set: catalog.Snapshot) {
+    for i in 0..c.sets.len() {
+        if c.sets[i].name == set.name {
+            c.sets[i] = move set
+            return
+        }
+    }
+    c.sets.push(move set)
+}
+
+priv fn current(c: catalog.Catalog, name: str) -> Option<u64> {
+    for i in 0..c.sets.len() {
+        if c.sets[i].name == name { return .Some(i) }
+    }
+    .None
+}
+
+/// Whether `name` needs no read: it is in memory or cached, and `mode` accepts it.
+priv fn reuse(mut c: catalog.Catalog, name: str, mode: catalog.Mode) -> bool needs { std.sys.Fs } {
+    if mode == .Rebuild { return false }
+    if catalog.current(c, name) is .Some(i) { return mode == .Cached || catalog.stamps_fresh(c.sets[i].stamps) }
+    let .Some(set) = catalog.cached_set(c.config.cache, name, c.built) else { return false }
+    if mode == .Fresh && !catalog.stamps_fresh(set.stamps) { return false }
+    catalog.place(mut c, move set)
+    true
+}
+
+/// One adapter's turn: its cached set, or a new read of its files.
+pub fn step<S: catalog.Source>(mut c: catalog.Catalog, mut pass: catalog.Pass)
+    needs { std.sys.Fs } fails { catalog.Failed }
+{
+    let name = S.name()
+    if !pass.only.is_empty() && pass.only != name { return }
+    if catalog.reuse(mut c, name, pass.mode) { return }
+    let out = catalog.Out { source: name.clone() }
+    let scanned = catalog.Scanned {}
+    let inputs = S.inputs()
+    for i in 0..inputs.len() {
+        let pattern = catalog.resolve_pattern(c.roots, inputs[i].pattern)
+        let before = scanned.paths.len()
+        scanned.expand(pattern, inputs[i].read)
+        if scanned.paths.len() == before { out.warn("nothing matches this pattern", pattern) }
+    }
+    for i in 0..scanned.unreadable.len() { out.error("cannot read ${scanned.unreadable[i]}", "") }
+    let files = catalog.Files { roots: c.roots.clone(), docs: std.mem.take(mut scanned.docs), paths: std.mem.take(mut scanned.paths) }
+    S.records(files, mut out)
+    let set = catalog.new_set(name)
+    set.stamps = std.mem.take(mut scanned.stamps)
+    set.records = std.mem.take(mut out.records)
+    set.problems = std.mem.take(mut out.problems)
+    for record in mut set.records {
+        record.redistribute = catalog.redistribute(record.license)
+    }
+    catalog.save_set(c.config.cache, set)?
+    catalog.place(mut c, move set)
+    pass.changed.push(name)
+}
+
+/// One registry of `tools/export.ts`.
+pub fn export(mut c: catalog.Catalog, mut pass: catalog.Pass, registry: str)
+    needs { std.sys.Fs, std.sys.Process } fails { catalog.Failed }
+{
+    let name = "export-$registry"
+    if !pass.only.is_empty() && pass.only != name { return }
+    if catalog.reuse(mut c, name, pass.mode) { return }
+    let exported = catalog.run_export(c.config.repo, c.config.bun, c.config.cache, registry)
+    let set = exported.set.clone()
+    for record in mut set.records {
+        record.redistribute = catalog.redistribute(record.license)
+    }
+    catalog.save_set(c.config.cache, set)?
+    catalog.place(mut c, move set)
+    pass.changed.push(name)
+}
+
+/// Reads again every source whose files changed; answers their names (`favorites` for marks).
+pub fn Catalog.refresh(mut c: catalog.Catalog) -> Vec<str>
+    needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { catalog.Failed }
+{
+    let pass = catalog.Pass { mode: .Fresh }
+    catalog.load_sources(mut c, mut pass)?
+    let changed = std.mem.take(mut pass.changed)
+    if !catalog.stamps_fresh(c.marks.stamps) {
+        c.marks = catalog.load_marks(c.config.repo)
+        changed.push("favorites")
+    }
+    if !changed.is_empty() {
+        catalog.reindex(mut c)
+        c.revision += 1
+    }
+    changed
+}
+
+/// Reads one source again, changed or not.
+pub fn Catalog.refresh_source(mut c: catalog.Catalog, name: str)
+    needs { std.sys.Fs, std.sys.Process } fails { catalog.Failed }
+{
+    if catalog.current(c, name).is_none() {
+        let known = std.text.join(c.sources(), ", ")
+        fail catalog.Failed { message: "no source \"$name\"; sources: $known" }
+    }
+    let pass = catalog.Pass { mode: .Rebuild, only: name.clone() }
+    catalog.load_sources(mut c, mut pass)?
+    catalog.reindex(mut c)
+    c.revision += 1
+}
+
+/// Reads again the sources that looked at `path` or its folder. For a file watcher.
+pub fn Catalog.refresh_path(mut c: catalog.Catalog, path: str) -> Vec<str>
+    needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { catalog.Failed }
+{
+    let changed_path = catalog.slashes(path)
+    let dir = catalog.parent_dir(changed_path).to_owned()
+    let names: Vec<str> = []
+    for i in 0..c.sets.len() {
+        for k in 0..c.sets[i].stamps.len() {
+            let seen: view str = c.sets[i].stamps[k].path
+            if seen == changed_path || seen == dir {
+                names.push(c.sets[i].name.clone())
+                break
+            }
+        }
+    }
+    let changed: Vec<str> = []
+    for i in 0..names.len() {
+        let pass = catalog.Pass { mode: .Fresh, only: names[i].clone() }
+        catalog.load_sources(mut c, mut pass)?
+        for name in pass.changed { changed.push(name.clone()) }
+    }
+    for k in 0..c.marks.stamps.len() {
+        let seen: view str = c.marks.stamps[k].path
+        if (seen == changed_path || seen == dir) && !catalog.stamps_fresh(c.marks.stamps) {
+            c.marks = catalog.load_marks(c.config.repo)
+            changed.push("favorites")
+            break
+        }
+    }
+    if !changed.is_empty() {
+        catalog.reindex(mut c)
+        c.revision += 1
+    }
+    changed
+}
+
+/// Changes whenever items, favourites or notes changed.
+pub fn Catalog.version(c: catalog.Catalog) -> u64 { c.revision }
+
+pub fn Catalog.sources(c: catalog.Catalog) -> Vec<str> {
+    let out: Vec<str> = []
+    for i in 0..c.sets.len() { out.push(c.sets[i].name.clone()) }
+    out
+}
+
+/// Recursive roots per source covering everything it looked at.
+pub fn Catalog.watches(c: catalog.Catalog) -> Vec<protocol.Watch> needs { std.sys.Fs } {
+    let out: Vec<protocol.Watch> = []
+    for i in 0..c.sets.len() {
+        let dirs: Vec<str> = []
+        for k in 0..c.sets[i].stamps.len() {
+            let path: view str = c.sets[i].stamps[k].path
+            let is_dir = try { std.sys.Fs.stat(path)?.kind != .File } catch { std.sys.IoError { .. } => false }
+            let dir = if is_dir { path.to_owned() } else { catalog.parent_dir(path).to_owned() }
+            if !catalog.covered(dirs, dir) && catalog.stamp_of(dir).found { dirs.push(move dir) }
+        }
+        for k in 0..dirs.len() {
+            if catalog.covered_by_other(dirs, k) { continue }
+            out.push(protocol.Watch { source: c.sets[i].name.clone(), path: dirs[k].clone() })
+        }
+    }
+    out
+}
+
+priv fn inside(path: str, dir: str) -> bool {
+    path == dir || path.len() > dir.len() && path.starts_with(dir) && path.byte(dir.len()) == '/'
+}
+
+priv fn covered(dirs: Vec<str>, dir: str) -> bool {
+    for i in 0..dirs.len() {
+        if catalog.inside(dir, dirs[i]) { return true }
+    }
+    false
+}
+
+priv fn covered_by_other(dirs: Vec<str>, at: u64) -> bool {
+    for i in 0..dirs.len() {
+        if i != at && dirs[i] != dirs[at] && catalog.inside(dirs[at], dirs[i]) { return true }
+    }
+    false
+}
+
+// ---- the index ----
+
+/// Fills what the first description of an item lacked from a later one.
+priv fn merge(mut into: protocol.Record, from: protocol.Record) {
+    if into.about.is_empty() { into.about = from.about.clone() }
+    if into.author.is_empty() { into.author = from.author.clone() }
+    if into.url.is_empty() { into.url = from.url.clone() }
+    if into.license.is_empty() {
+        into.license = from.license.clone()
+        into.redistribute = from.redistribute.clone()
+    }
+    if into.origin.is_empty() { into.origin = from.origin.clone() }
+    if into.cli.is_empty() { into.cli = from.cli.clone() }
+    if into.import_path.is_empty() { into.import_path = from.import_path.clone() }
+    if into.file.is_empty() { into.file = from.file.clone() }
+    if into.preview.thumb.is_empty() { into.preview.thumb = from.preview.thumb.clone() }
+    if into.preview.audio.is_empty() { into.preview.audio = from.preview.audio.clone() }
+    if into.preview.video.is_empty() { into.preview.video = from.preview.video.clone() }
+    if into.preview.model.is_empty() { into.preview.model = from.preview.model.clone() }
+    if into.preview.loader.is_empty() { into.preview.loader = from.preview.loader.clone() }
+    for i in 0..from.tags.len() {
+        if !into.tags.contains(from.tags[i]) { into.tags.push(from.tags[i].clone()) }
+    }
+    for i in 0..from.films.len() {
+        if !into.films.contains(from.films[i]) { into.films.push(from.films[i].clone()) }
+    }
+    for i in 0..from.facts.len() {
+        if !into.facts.contains(from.facts[i]) { into.facts.push(from.facts[i].clone()) }
+    }
+}
+
+priv fn push_line(mut out: std.bytes.Bytes, text: str) {
+    out.push_str(text)
+    out.push_byte('\n')
+}
+
+priv fn haystack(r: protocol.Record) -> str {
+    let out = std.bytes.Bytes.new()
+    catalog.push_line(mut out, r.uid)
+    catalog.push_line(mut out, r.title)
+    catalog.push_line(mut out, r.path)
+    catalog.push_line(mut out, r.kind)
+    catalog.push_line(mut out, r.about)
+    for i in 0..r.tags.len() { catalog.push_line(mut out, r.tags[i]) }
+    for i in 0..r.aliases.len() { catalog.push_line(mut out, r.aliases[i]) }
+    let text = out.to_str() catch { std.Malformed { .. } => r.title.clone() }
+    std.text.lower(text)
+}
+
+/// Per source, what a card or a copy would miss.
+priv struct Lack {
+    untitled: u64 = 0
+    unpictured: u64 = 0
+    unusable: u64 = 0
+    example: str = ""
+}
+
+priv fn lacks(mut checks: Vec<protocol.Problem>, source: str, lack: catalog.Lack) {
+    if lack.untitled > 0 {
+        checks.push(protocol.Problem { source: source.clone(), severity: "warning", message: "${lack.untitled} items have no title", path: "" })
+    }
+    if lack.unpictured > 0 {
+        checks.push(protocol.Problem { source: source.clone(), severity: "warning", message: "${lack.unpictured} items have no preview", path: "" })
+    }
+    if lack.unusable > 0 {
+        checks.push(protocol.Problem {
+            source: source.clone()
+            severity: "warning"
+            message: "${lack.unusable} code-made items name no import path or command, e.g. ${lack.example}"
+            path: ""
+        })
+    }
+}
+
+priv fn count_lacks(mut lack: catalog.Lack, r: protocol.Record) {
+    if r.title.is_empty() { lack.untitled += 1 }
+    let seen = !(r.preview.thumb.is_empty() && r.preview.audio.is_empty() && r.preview.video.is_empty() && r.preview.loader.is_empty())
+    if !seen { lack.unpictured += 1 }
+    if r.origin == "home-made" && r.import_path.is_empty() && r.cli.is_empty() && r.file.is_empty() {
+        lack.unusable += 1
+        if lack.example.is_empty() { lack.example = r.uid.clone() }
+    }
+}
+
+priv fn reindex(mut c: catalog.Catalog) {
+    let items: Vec<catalog.Item> = []
+    let by_uid: Map<str, u64> = Map.new()
+    let merged: Map<str, protocol.Record> = Map.new()
+    let films_of_url: Map<str, Vec<str>> = Map.new()
+    let checks: Vec<protocol.Problem> = []
+    for s in 0..c.sets.len() {
+        for i in 0..c.sets[s].records.len() {
+            let uid: view str = c.sets[s].records[i].uid
+            if by_uid.lookup(uid.clone()) is .Some(first) {
+                let at = items[first].at
+                let record = merged.remove(uid.clone()) ?? c.sets[at.set].records[at.record].clone()
+                catalog.merge(mut record, c.sets[s].records[i])
+                merged.insert(uid.to_owned(), move record)
+            } else {
+                by_uid.insert(uid.to_owned(), items.len())
+                items.push(catalog.Item { at: At { set: s, record: i }, haystack: "" })
+            }
+            if c.sets[s].records[i].url.is_empty() { continue }
+            let url = c.sets[s].records[i].url.clone()
+            let films = films_of_url.remove(url.clone()) ?? []
+            for k in 0..c.sets[s].records[i].films.len() {
+                if !films.contains(c.sets[s].records[i].films[k]) { films.push(c.sets[s].records[i].films[k].clone()) }
+            }
+            films_of_url.insert(move url, move films)
+        }
+    }
+    let lack = Lack {}
+    let source: u64 = 0
+    for k in 0..items.len() {
+        let at = items[k].at
+        if at.set != source {
+            catalog.lacks(mut checks, c.sets[source].name, lack)
+            lack = Lack {}
+            source = at.set
+        }
+        let uid: view str = c.sets[at.set].records[at.record].uid
+        if merged.get_view(uid.clone()) is .Some(record) {
+            items[k].haystack = catalog.haystack(record)
+            catalog.count_lacks(mut lack, record)
+        } else {
+            items[k].haystack = catalog.haystack(c.sets[at.set].records[at.record])
+            catalog.count_lacks(mut lack, c.sets[at.set].records[at.record])
+        }
+    }
+    if !items.is_empty() { catalog.lacks(mut checks, c.sets[source].name, lack) }
+    // Minecraft is maintenance only: it lists, ranks and sits in the sidebar after everything else.
+    let ordered: Vec<catalog.Item> = []
+    let legacy: Vec<catalog.Item> = []
+    for item in move items {
+        let old = c.sets[item.at.set].records[item.at.record].path.starts_with("Minecraft legacy")
+        if old { legacy.push(move item) } else { ordered.push(move item) }
+    }
+    for item in move legacy { ordered.push(move item) }
+    for k in 0..ordered.len() {
+        let at = ordered[k].at
+        by_uid.insert(c.sets[at.set].records[at.record].uid.clone(), k)
+    }
+    c.items = move ordered
+    c.by_uid = move by_uid
+    c.merged = move merged
+    c.films_of_url = move films_of_url
+    c.checks = move checks
+}
+
+/// The record of item `k`, merged when several sources described it.
+priv fn record_of(c: catalog.Catalog, k: u64) -> view protocol.Record from { c } {
+    let at = c.items[k].at
+    let set: view catalog.Snapshot = c.sets[at.set]
+    let uid: view str = set.records[at.record].uid
+    if c.merged.get_view(uid.clone()) is .Some(record) { return record }
+    set.records[at.record]
+}
+
+pub fn Catalog.len(c: catalog.Catalog) -> u64 { c.items.len() }
+
+pub fn Catalog.problems(c: catalog.Catalog) -> Vec<protocol.Problem> {
+    let out: Vec<protocol.Problem> = []
+    for i in 0..c.sets.len() {
+        for k in 0..c.sets[i].problems.len() { out.push(c.sets[i].problems[k].clone()) }
+    }
+    for i in 0..c.marks.problems.len() { out.push(c.marks.problems[i].clone()) }
+    for i in 0..c.checks.len() { out.push(c.checks[i].clone()) }
+    out
+}

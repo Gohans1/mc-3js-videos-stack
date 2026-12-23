@@ -1,0 +1,11 @@
+namespace server
+
+test "the route table has no conflicting patterns" {
+    let conflict: str = try {
+        let table = http.RouterBuilder.new()
+        add_routes(mut table)?
+        let _ = http.RouterBuilder.compile(move table)?
+        ""
+    } catch { e => "${e}" }
+    assert conflict == ""
+}

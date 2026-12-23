@@ -1,0 +1,75 @@
+namespace server
+
+/// A model laid out the way some downloads are: the glTF one folder below its textures.
+priv fn layered_model(root: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all("$root/asset/standard")?
+    std.sys.Fs.make_dir_all("$root/asset/Textures")?
+    std.sys.write_text("$root/asset/standard/m.bin", "buffer")?
+    std.sys.write_text("$root/asset/Textures/oak a.png", "pixels")?
+    std.sys.write_text("$root/asset/standard/notes.txt", "private")?
+    std.sys.write_text("$root/outside.png", "private")?
+    let model = "$root/asset/standard/m.gltf"
+    let text = """
+        {"buffers":[{"uri":"m.bin"}],
+         "images":[{"uri":"../Textures/oak%20a.png"},{"uri":"../../outside.png"},{"uri":"notes.txt"}]}
+        """
+    std.sys.write_text(model, text)?
+    model
+}
+
+test "a glTF's buffer and textures are found beside it and one folder up" {
+    provide { std.sys.MemFs } {
+        let model = layered_model("vault")?
+        assert related_file(model, "m.bin", []) == .Some("vault/asset/standard/m.bin")
+        assert related_file(model, "../Textures/oak a.png", []) == .Some("vault/asset/Textures/oak a.png")
+    }
+}
+
+test "a download that keeps textures in another folder is matched by file name" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("vault/gltf/2k")?
+        std.sys.Fs.make_dir_all("vault/jpg/2k")?
+        std.sys.write_text("vault/jpg/2k/oak.jpg", "pixels")?
+        std.sys.write_text("vault/jpg/2k/other.jpg", "private")?
+        let model = "vault/gltf/2k/m.gltf"
+        std.sys.write_text(model, "{\"images\":[{\"uri\":\"textures/oak.jpg\"},{\"uri\":\"textures/gone.jpg\"}]}")?
+        let files = [model.clone(), "vault/jpg/2k/oak.jpg", "vault/jpg/2k/other.jpg", "vault/jpg/2k/gone.jpg"]
+        assert related_file(model, "textures/oak.jpg", files) == .Some("vault/jpg/2k/oak.jpg")
+        assert related_file(model, "textures/other.jpg", files).is_none()
+        assert related_file(model, "textures/gone.jpg", files).is_none()
+    }
+}
+
+test "nothing else is reachable through a glTF" {
+    provide { std.sys.MemFs } {
+        let model = layered_model("vault")?
+        // Not named by the model, or not written the way it names it.
+        assert related_file(model, "m.gltf", []).is_none()
+        assert related_file(model, "../standard/m.bin", []).is_none()
+        // Named, but two folders up or not a buffer or a picture.
+        assert related_file(model, "../../outside.png", []).is_none()
+        assert related_file(model, "notes.txt", []).is_none()
+        // Only a `.gltf` names files.
+        assert related_file("vault/asset/standard/m.bin", "m.bin", []).is_none()
+    }
+}
+
+test "a link inside a model's folder is not followed" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("studio-related")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let root = dir.path().replace("/", "\\")
+        std.sys.Fs.make_dir_all("$root\\model")?
+        std.sys.Fs.make_dir_all("$root\\elsewhere\\deeper")?
+        std.sys.write_text("$root\\elsewhere\\deeper\\secret.png", "private")?
+        std.sys.write_text("$root\\model\\m.gltf", "{\"images\":[{\"uri\":\"linked/secret.png\"}]}")?
+        // A junction needs no special rights, unlike a symbolic link.
+        let command = std.sys.command("cmd")
+        for word in ["/c", "mklink", "/J", "$root\\model\\linked", "$root\\elsewhere\\deeper"] {
+            std.sys.arg(mut command, word)
+        }
+        assert std.sys.Process.run_status(command)?.status == .Code { code: 0 }
+        assert related_file("$root\\model\\m.gltf", "linked/secret.png", []).is_none()
+        std.sys.Fs.remove("$root\\model\\linked")?
+    }
+}

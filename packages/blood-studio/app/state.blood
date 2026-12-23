@@ -1,0 +1,174 @@
+namespace app
+
+pub struct Model {
+    pub items: Vec<protocol.Item> = []
+    /// Indices into `items` that pass the category and the search.
+    pub shown: Vec<u64> = []
+    pub category: Option<protocol.Category> = .None
+    pub query: str = ""
+    pub scroll: f32 = 0.0
+    pub selected: Option<u64> = .None
+    pub menu: bool = false
+    pub drawer: bool = false
+    pub status: str = "offline"
+    /// Effects the host performs after the step; `drain_outbox` empties it.
+    pub outbox: Vec<app.Effect> = []
+    /// Uploaded thumbnail per item index. The native host fills it; the web build leaves it empty and
+    /// draws a DOM image over the `thumb` surface.
+    pub images: Map<u64, ui.ImageId> = Map.new()
+    /// Web slots whose content the host already shows beneath the surface, so they need no placeholder.
+    pub live: Set<u32> = Set.new()
+}
+
+pub enum Msg {
+    /// Wheel travel, then the grid viewport's width and height.
+    Scrolled(f32, f32, f32)
+    Pick(Option<protocol.Category>)
+    Query(str)
+    Open(u64)
+    CloseDetail
+    Neighbor(bool)
+    ToggleFavorite(u64)
+    Note(u64, str)
+    CopyId(u64)
+    ToggleMenu
+    ToggleDrawer
+    Dismiss
+}
+
+/// Data the host pushes in: HTTP answers, server events and navigation. A path is `all`, a
+/// category slug or `item/<id>`; how it shows in an address bar is the host's business.
+/// Variants have named fields: a positional payload would be `{"Route":{"0":..}}` in JSON.
+@derive(std.Json)
+pub enum Inbound {
+    Catalog { items: Vec<protocol.Item> }
+    Favorite { id: u64, favorite: bool }
+    Route { path: str }
+    Status { text: str }
+}
+
+/// Work only the host can do: the app itself does no I/O.
+@derive(std.Json, Eq, Show)
+pub enum Effect {
+    SetFavorite { id: u64, favorite: bool }
+    SetNote { id: u64, note: str }
+    Copy { text: str }
+    Address { path: str }
+}
+
+pub fn slug(category: Option<protocol.Category>) -> str {
+    match category {
+        .Some(c) => protocol.slug(c)
+        .None => "all"
+    }
+}
+
+priv fn refilter(mut model: app.Model) {
+    model.shown = app.matching(model.items, model.category, model.query)
+}
+
+priv fn index_of(model: app.Model, id: u64) -> Option<u64> {
+    for i in 0..model.items.len() {
+        if model.items[i].id == id { return .Some(i) }
+    }
+    .None
+}
+
+priv fn select_neighbor(mut model: app.Model, forward: bool) {
+    let count = model.shown.len()
+    if count == 0 { return }
+    let at = count
+    if model.selected is .Some(current) {
+        for i in 0..count {
+            if model.shown[i] == current { at = i }
+        }
+    }
+    let next = if at == count {
+        0
+    } else if forward {
+        std.num.min(at + 1, count - 1)
+    } else if at > 0 {
+        at - 1
+    } else {
+        0
+    }
+    select(mut model, model.shown[next])
+}
+
+priv fn select(mut model: app.Model, index: u64) {
+    model.selected = .Some(index)
+    model.outbox.push(.Address { path: "item/${model.items[index].id}" })
+}
+
+pub fn update(mut model: app.Model, move msg: app.Msg) {
+    match move msg {
+        .Scrolled(dy, width, height) => {
+            model.scroll = app.Grid.of(model.shown.len(), width, height, model.scroll + dy).scroll
+        }
+        .Pick(category) => {
+            model.category = category
+            model.scroll = 0.0
+            model.drawer = false
+            refilter(mut model)
+            model.outbox.push(.Address { path: app.slug(category) })
+        }
+        .Query(query) => {
+            model.query = move query
+            model.scroll = 0.0
+            refilter(mut model)
+        }
+        .Open(index) => select(mut model, index)
+        .CloseDetail => {
+            model.selected = .None
+            model.menu = false
+            model.outbox.push(.Address { path: app.slug(model.category) })
+        }
+        .Neighbor(forward) => select_neighbor(mut model, forward)
+        .ToggleFavorite(index) => {
+            let favorite = !model.items[index].favorite
+            model.items[index].favorite = favorite
+            model.outbox.push(.SetFavorite { id: model.items[index].id, favorite })
+        }
+        .Note(index, note) => {
+            model.items[index].note = note.clone()
+            model.outbox.push(.SetNote { id: model.items[index].id, note: move note })
+        }
+        .CopyId(index) => model.outbox.push(.Copy { text: "${model.items[index].id}" })
+        .ToggleMenu => { model.menu = !model.menu }
+        .ToggleDrawer => { model.drawer = !model.drawer }
+        .Dismiss => {
+            if model.menu {
+                model.menu = false
+            } else if model.drawer {
+                model.drawer = false
+            } else if model.selected.is_some() {
+                app.update(mut model, .CloseDetail)
+            }
+        }
+    }
+}
+
+pub fn receive(mut model: app.Model, move inbound: app.Inbound) {
+    match move inbound {
+        .Catalog { items } => {
+            model.items = move items
+            model.selected = .None
+            refilter(mut model)
+        }
+        .Favorite { id, favorite } => {
+            if index_of(model, id) is .Some(i) { model.items[i].favorite = favorite }
+        }
+        .Route { path } => {
+            if path.starts_with("item/") {
+                let id = std.num.parse_u64(path[5..path.len()].clone()) catch { _ => return }
+                model.selected = index_of(model, id)
+            } else {
+                model.category = protocol.category_of(path)
+                model.selected = .None
+                model.scroll = 0.0
+                refilter(mut model)
+            }
+        }
+        .Status { text } => { model.status = move text }
+    }
+}

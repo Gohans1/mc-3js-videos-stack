@@ -1,0 +1,2735 @@
+{
+ "meta": {
+  "runId": "mxzvsqfp-38100",
+  "createdAt": "2026-12-23T08:39:12.086Z",
+  "config": {
+   "target": "react",
+   "profile": {
+    "id": "pc",
+    "width": 1920,
+    "height": 1080,
+    "dpr": 1,
+    "mobile": false,
+    "cpuRate": 1,
+    "network": null
+   },
+   "headed": false,
+   "loadOnly": false
+  },
+  "build": {
+   "url": "http://127.0.0.1:4395/",
+   "servedIndexSha": "71916dab8ba671ae",
+   "contentEncoding": "none",
+   "distDir": "packages/camera-lab/dist",
+   "distMatchesServed": true,
+   "distFiles": [
+    {
+     "file": "index.html",
+     "bytes": 1116,
+     "modified": "2026-12-17T06:25:36.284Z"
+    },
+    {
+     "file": "assets/index-C42Dy8lK.js",
+     "bytes": 239073,
+     "modified": "2026-12-17T06:25:35.383Z"
+    },
+    {
+     "file": "assets/rolldown-runtime-XKyaHtl9.js",
+     "bytes": 726,
+     "modified": "2026-12-17T06:25:35.416Z"
+    },
+    {
+     "file": "assets/react-C1iE8mnY.js",
+     "bytes": 218754,
+     "modified": "2026-12-17T06:25:35.415Z"
+    },
+    {
+     "file": "assets/ui-sdk-aSyZCrT3.js",
+     "bytes": 243720,
+     "modified": "2026-12-17T06:25:35.423Z"
+    },
+    {
+     "file": "assets/three-DKRjX2hf.js",
+     "bytes": 640232,
+     "modified": "2026-12-17T06:25:35.422Z"
+    },
+    {
+     "file": "assets/index-D6mOAGQZ.css",
+     "bytes": 40943,
+     "modified": "2026-12-17T06:25:36.224Z"
+    }
+   ]
+  },
+  "commit": "a9af083533bd8f6b777f076f0572776363e777f6",
+  "dirty": [],
+  "host": {
+   "cpu": "Intel(R) Core(TM) i5-9400F CPU @ 2.90GHz",
+   "threads": 6,
+   "ramGB": 17
+  },
+  "runs": 5,
+  "warmup": 0,
+  "limits": {
+   "maxCpu": 50,
+   "minFree": 900
+  },
+  "caveat": "Headless unless config.headed; env.vsyncMs is the frame clock that was in effect.",
+  "gpu": {
+   "devices": [
+    "NVIDIA GeForce RTX 2060",
+    "Microsoft Basic Render Driver"
+   ],
+   "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 2060 (0x00001F08) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.1742)",
+   "webgl": "enabled",
+   "webgpu": "enabled",
+   "webgpuAdapter": {
+    "vendor": "nvidia",
+    "architecture": "turing",
+    "fallback": false
+   }
+  },
+  "chrome": "Chrome/159.0.8154.113"
+ },
+ "sessions": [
+  {
+   "metrics": {
+    "load.cold.fcpMs": 10632,
+    "load.cold.usableMs": 10659.4,
+    "load.cold.interactiveMs": 10659.4,
+    "load.cold.tbtMs": 0,
+    "load.cold.cpuMs": 6545.514,
+    "bytes.cold.transferred.document": 1259,
+    "bytes.cold.transferred.total": 1557364,
+    "bytes.cold.decoded.document": 1116,
+    "bytes.cold.decoded.total": 1553970,
+    "bytes.cold.transferred.script": 1410174,
+    "bytes.cold.decoded.script": 1408702,
+    "bytes.cold.transferred.stylesheet": 41113,
+    "bytes.cold.decoded.stylesheet": 40943,
+    "bytes.cold.transferred.json": 670,
+    "bytes.cold.decoded.json": 437,
+    "bytes.cold.transferred.image": 104148,
+    "bytes.cold.decoded.image": 102772,
+    "bytes.cold.requests": 34,
+    "env.netProbeMs": 9.1,
+    "mem.afterLoad.jsHeapMB": 8.601,
+    "mem.afterLoad.domNodes": 1003,
+    "mem.afterLoad.elements": 757,
+    "mem.afterLoad.rendererMB": 55.169,
+    "mem.afterLoad.gpuMB": 436.072,
+    "mem.afterLoad.totalMB": 632.181,
+    "idle.default.mainThreadMsPerS": 438.813,
+    "idle.default.cpuMsPerS": 1130.417,
+    "idle.default.rendererMsPerS": 596.506,
+    "idle.default.gpuMsPerS": 531.6,
+    "idle.paused.mainThreadMsPerS": 196.964,
+    "idle.paused.cpuMsPerS": 331.835,
+    "idle.paused.rendererMsPerS": 271.48,
+    "idle.paused.gpuMsPerS": 22.188,
+    "load.warm.fcpMs": 1136,
+    "load.warm.usableMs": 1405.7,
+    "load.warm.interactiveMs": 1405.7,
+    "load.warm.tbtMs": 88.5,
+    "load.warm.cpuMs": 3027.142,
+    "bytes.warm.transferred.document": 1259,
+    "bytes.warm.transferred.total": 1259,
+    "bytes.warm.decoded.document": 1116,
+    "bytes.warm.decoded.total": 1552078,
+    "bytes.warm.transferred.script": 0,
+    "bytes.warm.decoded.script": 1408702,
+    "bytes.warm.transferred.stylesheet": 0,
+    "bytes.warm.decoded.stylesheet": 40943,
+    "bytes.warm.transferred.json": 0,
+    "bytes.warm.decoded.json": 437,
+    "bytes.warm.transferred.image": 0,
+    "bytes.warm.decoded.image": 100880,
+    "bytes.warm.requests": 32,
+    "input.openLibrary.resultMs": 364.1,
+    "input.openLibrary.imagesMs": 5175.9,
+    "input.openLibrary.stageMs": 5175.9,
+    "input.openLibrary.eventTimingMs": 40,
+    "input.openLibrary.blockingMs": 5805,
+    "input.switchCategory.resultMs": 58.6,
+    "input.switchCategory.imagesMs": 786.9,
+    "input.switchCategory.eventTimingMs": 32,
+    "input.switchCategory.blockingMs": 0,
+    "input.switchCategory.firstResultMs": 58.6,
+    "input.openItem.feedbackMs": 100.2,
+    "input.openItem.resultMs": 139.7,
+    "input.openItem.eventTimingMs": 64,
+    "input.openItem.blockingMs": 0,
+    "input.openItem.firstResultMs": 143.5,
+    "input.search.resultMs": 8.5,
+    "input.search.imagesMs": 8.5,
+    "input.search.eventTimingMs": 40,
+    "input.search.blockingMs": 0,
+    "input.search.firstResultMs": 8.5,
+    "input.toggleScale.resultMs": 49.95,
+    "input.toggleScale.eventTimingMs": 36,
+    "input.toggleScale.blockingMs": 0,
+    "input.toggleScale.firstResultMs": 88.1,
+    "input.toggleCompare.resultMs": 25,
+    "input.toggleCompare.eventTimingMs": 28,
+    "input.toggleCompare.blockingMs": 0,
+    "input.toggleCompare.firstResultMs": 712,
+    "scroll.down.frameMsP50": 6.064,
+    "scroll.down.frameMsP95": 12.118,
+    "scroll.down.frameMsP99": 18.154,
+    "scroll.down.missedVsyncPct": 15.81,
+    "scroll.down.droppedPct": 42.545,
+    "scroll.down.fps": 138.368,
+    "env.vsyncMs": 6.057,
+    "scroll.down.blockingMs": 0,
+    "scroll.up.frameMsP50": 6.061,
+    "scroll.up.frameMsP95": 12.138,
+    "scroll.up.frameMsP99": 18.173,
+    "scroll.up.missedVsyncPct": 10.664,
+    "scroll.up.droppedPct": 28.916,
+    "scroll.up.fps": 144.541,
+    "scroll.up.blockingMs": 0,
+    "mem.afterUse.jsHeapMB": 18.145,
+    "mem.afterUse.domNodes": 1923,
+    "mem.afterUse.elements": 1305,
+    "mem.afterUse.rendererMB": 152.535,
+    "mem.afterUse.gpuMB": 719.372,
+    "mem.afterUse.totalMB": 1087.586,
+    "bytes.session.transferred.document": 1259,
+    "bytes.session.transferred.total": 12861174,
+    "bytes.session.decoded.document": 1116,
+    "bytes.session.decoded.total": 12935839,
+    "bytes.session.transferred.script": 2234854,
+    "bytes.session.decoded.script": 2229407,
+    "bytes.session.transferred.stylesheet": 41113,
+    "bytes.session.decoded.stylesheet": 40943,
+    "bytes.session.transferred.json": 670,
+    "bytes.session.decoded.json": 437,
+    "bytes.session.transferred.image": 10583278,
+    "bytes.session.decoded.image": 10663936,
+    "bytes.session.requests": 194,
+    "env.pageBenchmarkIndex": 1648.5,
+    "env.cpuBusyPct": 100,
+    "env.freeMB": 4802
+   },
+   "errors": [],
+   "raw": {
+    "processes.afterLoad": [
+     [
+      "Service: tracing.mojom.TracingService",
+      13
+     ],
+     [
+      "Browser",
+      42
+     ],
+     [
+      "Renderer",
+      15
+     ],
+     [
+      "Service: storage.mojom.StorageService",
+      8
+     ],
+     [
+      "Renderer",
+      55
+     ],
+     [
+      "GPU Process",
+      436
+     ],
+     [
+      "Service: network.mojom.NetworkService",
+      18
+     ],
+     [
+      "Renderer",
+      17
+     ],
+     [
+      "WebUI Top Renderer",
+      28
+     ]
+    ],
+    "input.openLibrary": {
+     "resultMs": [
+      364.09999999962747
+     ],
+     "imagesMs": [
+      5175.89999999851
+     ],
+     "stageMs": [
+      5175.89999999851
+     ],
+     "eventTimingMs": [
+      40
+     ],
+     "blockingMs": [
+      5805
+     ]
+    },
+    "input.switchCategory": {
+     "resultMs": [
+      58.59999999962747,
+      52.90000000037253,
+      108.30000000074506,
+      107.80000000074506,
+      32.90000000037253
+     ],
+     "imagesMs": [
+      912.6999999992549,
+      988.0999999996275,
+      786.9000000003725,
+      480.90000000037253,
+      119.80000000074506
+     ],
+     "eventTimingMs": [
+      48,
+      24,
+      40,
+      32,
+      24
+     ],
+     "blockingMs": [
+      0,
+      22,
+      0,
+      0,
+      0
+     ]
+    },
+    "input.openItem": {
+     "feedbackMs": [
+      82,
+      100.19999999925494,
+      104.80000000074506,
+      208.09999999962747,
+      64
+     ],
+     "resultMs": [
+      143.5,
+      139.69999999925494,
+      107.90000000037253,
+      215.2000000011176,
+      93.09999999962747
+     ],
+     "eventTimingMs": [
+      112,
+      40,
+      48,
+      184,
+      64
+     ],
+     "blockingMs": [
+      0,
+      0,
+      0,
+      96,
+      0
+     ]
+    },
+    "input.search": {
+     "resultMs": [
+      8.5,
+      11.5,
+      7.200000001117587
+     ],
+     "imagesMs": [
+      8.5,
+      11.599999999627471,
+      7.200000001117587
+     ],
+     "eventTimingMs": [
+      56,
+      40,
+      40
+     ],
+     "blockingMs": [
+      0,
+      0,
+      0
+     ]
+    },
+    "input.toggleScale": {
+     "resultMs": [
+      88.09999999962747,
+      61.79999999888241,
+      22.90000000037253,
+      38.09999999962747
+     ],
+     "eventTimingMs": [
+      24,
+      48,
+      24,
+      48
+     ],
+     "blockingMs": [
+      0,
+      0,
+      0,
+      0
+     ]
+    },
+    "input.toggleCompare": {
+     "resultMs": [
+      712,
+      25.699999999254942,
+      20.399999998509884,
+      24.300000000745058
+     ],
+     "eventTimingMs": [
+      696,
+      32,
+      24,
+      24
+     ],
+     "blockingMs": [
+      616,
+      0,
+      0,
+      0
+     ]
+    },
+    "scroll.down": {
+     "distance": 6000,
+     "vsyncMs": 6.06,
+     "intervals": [
+      18.2,
+      12.2,
+      6,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6,
+      6,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6,
+      12.1,
+      6,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6,
+      6.1,
+      236.3,
+      12.1,
+      6.1,
+      6,
+      6.1,
+      6,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6,
+      6.1,
+      6,
+      6,
+      12.1,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6,
+      6.1,
+      6,
+      12.1,
+      6,
+      6.1,
+      6.1,
+      6.1,
+      6.1,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      12.2,
+      6,
+      6.1,
+      12.1,
+      6,
+      6.1,
+      6,
+      6,
+      6.1,
+      6,
+      6.2,
+      6,
+      6,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6,
+      6.1,
+      12.1,
+      6.1,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6,
+      6.1,
+      6,
+      6.1,
+      6,
+      6,
+      6.2,
+      6,
+      6.1,
+      12.1,
+      6.1,
+      6.1,
+      12.1,
+      6.1,
+      6.1,
+      6,
+      6,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6,
+      12.1,
+      6,
+      6.1,
+      12.1,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6.1,
+      6.1,
+      6.1,
+      6.1,
+      6,
+      12.1,
+      6.1,
+      6.1,
+      12.1,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6.3,
+      5.8,
+      6,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6,
+      6,
+      6.1,
+      6,
+      12.2,
+      6,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      8.1,
+      4.1,
+      6.1,
+      6,
+      6.1,
+      12.1,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6,
+      6.1,
+      12.1,
+      6.1,
+      6,
+      12.1,
+      6.1,
+      6.1,
+      6,
+      6.3,
+      5.8,
+      6.1,
+      6,
+      6.1,
+      6,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6,
+      12.1,
+      6.1,
+      12.1,
+      6.1,
+      6.1,
+      6,
+      12.1,
+      6.3,
+      5.8,
+      6.1,
+      6.1,
+      6,
+      6,
+      6.1,
+      12.3,
+      5.8,
+      6.2,
+      6,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6,
+      6,
+      12.1,
+      6.1,
+      6,
+      6.1,
+      6,
+      6.1,
+      6,
+      6.1,
+      6,
+      6.1,
+      6,
+      6.1,
+      6,
+      6.1,
+      6.2,
+      12,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6.1,
+      12.1,
+      6.1,
+      12.1,
+      6.1,
+      6,
+      6.1,
+      6,
+      6,
+      6.1,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      12.1,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6,
+      12.2,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6.1,
+      6.1,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6,
+      6,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6,
+      6,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6,
+      6.3,
+      5.8,
+      6.1,
+      6,
+      6,
+      6.1,
+      6,
+      6,
+      6.1,
+      6.2,
+      5.9,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6,
+      6.1,
+      6,
+      6,
+      6.1,
+      6.2,
+      5.9,
+      6.1,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6,
+      6.1,
+      6,
+      12.1,
+      6,
+      6,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      12.1,
+      6.1,
+      6,
+      6.1,
+      24.2,
+      6.1,
+      12.1,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6.2,
+      6,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6.1,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6.1,
+      6.1,
+      6.1,
+      6.1,
+      12.1,
+      6.1,
+      6.1,
+      6.1,
+      6,
+      6.4,
+      5.8,
+      6.1,
+      6,
+      6,
+      6.1,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6.1,
+      6.1,
+      6.1,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6,
+      24.2,
+      18.2,
+      6.1
+     ]
+    },
+    "scroll.up": {
+     "distance": 6000,
+     "vsyncMs": 6.057,
+     "intervals": [
+      6,
+      6.1,
+      6,
+      6.2,
+      6,
+      6,
+      6.2,
+      6,
+      6.1,
+      6,
+      6.2,
+      6.1,
+      6,
+      6,
+      6,
+      6,
+      6.2,
+      6,
+      6.1,
+      6.1,
+      6,
+      6,
+      6.1,
+      6.4,
+      5.7,
+      6,
+      6.1,
+      6,
+      6,
+      6.1,
+      6.1,
+      12.3,
+      5.9,
+      6.1,
+      18.2,
+      6,
+      6,
+      6,
+      6.1,
+      6.2,
+      6,
+      12.2,
+      6,
+      6,
+      6.1,
+      6,
+      6.4,
+      5.8,
+      6.1,
+      6,
+      6,
+      6.4,
+      6,
+      5.8,
+      6.4,
+      6,
+      5.9,
+      12.1,
+      6,
+      12.2,
+      6.3,
+      5.8,
+      6,
+      6.1,
+      6,
+      6.2,
+      6,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6.1,
+      5.9,
+      18.2,
+      6,
+      6.1,
+      6.1,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      12.1,
+      6.2,
+      6,
+      6.1,
+      12.4,
+      5.8,
+      6.1,
+      6,
+      6,
+      6.1,
+      6.1,
+      6,
+      6,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      7.3,
+      10.8,
+      6.1,
+      12.2,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      12.2,
+      6,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6.1,
+      6,
+      12.2,
+      6,
+      30.3,
+      6,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6,
+      6,
+      12.1,
+      6.1,
+      6.1,
+      12.2,
+      6,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      12.1,
+      6.1,
+      12.2,
+      6.1,
+      6,
+      6.2,
+      5.9,
+      6.1,
+      5.9,
+      6.1,
+      6,
+      6.2,
+      6,
+      6.4,
+      5.7,
+      6.1,
+      6.1,
+      12.7,
+      5.8,
+      5.9,
+      6,
+      6,
+      6.2,
+      6,
+      6,
+      6.1,
+      6,
+      6.1,
+      6,
+      6.2,
+      6,
+      12.1,
+      6.1,
+      6,
+      6.2,
+      6,
+      6,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6.1,
+      6,
+      6,
+      6.1,
+      12.1,
+      6.1,
+      6.1,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6,
+      6.1,
+      6,
+      6.2,
+      6,
+      6,
+      6,
+      6.1,
+      6.1,
+      12.2,
+      6,
+      6,
+      12.1,
+      6.1,
+      6,
+      6.1,
+      6,
+      6,
+      6.1,
+      6.1,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      12.1,
+      6.1,
+      6,
+      6.1,
+      12.1,
+      6.1,
+      6.1,
+      24.2,
+      6.1,
+      6,
+      6.1,
+      12.1,
+      6.2,
+      6,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6.1,
+      6,
+      12.1,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      12.1,
+      6.1,
+      6.1,
+      12.1,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6,
+      6.1,
+      12.1,
+      6.1,
+      6.1,
+      12.1,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6,
+      12.1,
+      6.1,
+      6,
+      12.2,
+      6,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6,
+      6,
+      6.1,
+      6.1,
+      6,
+      12.1,
+      6.1,
+      6,
+      6.1,
+      6,
+      6.2,
+      5.9,
+      6.1,
+      6.1,
+      6.1,
+      6.1,
+      6.1,
+      6.1,
+      6.1,
+      6,
+      12.1,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6.1,
+      6,
+      6,
+      6.1,
+      18.2,
+      6.1,
+      6,
+      6,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      12.1,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6.1,
+      6,
+      6,
+      6.1,
+      6.1,
+      12.1,
+      10.6,
+      7.6,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6,
+      12.1,
+      6,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6.1,
+      6.1,
+      12.1,
+      6.3,
+      5.8,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6,
+      6,
+      6.1,
+      6,
+      6.1,
+      6,
+      6.1,
+      6.1,
+      6,
+      6.1,
+      6,
+      6,
+      12.2,
+      6,
+      6.1,
+      6.1,
+      12.2,
+      6,
+      6.1,
+      6,
+      6.2,
+      6,
+      6.1,
+      6.1,
+      6.1,
+      6.1,
+      18.2
+     ]
+    },
+    "processes.afterUse": [
+     [
+      "Service: tracing.mojom.TracingService",
+      14
+     ],
+     [
+      "Browser",
+      50
+     ],
+     [
+      "Service: storage.mojom.StorageService",
+      8
+     ],
+     [
+      "Renderer",
+      65
+     ],
+     [
+      "Renderer",
+      153
+     ],
+     [
+      "GPU Process",
+      719
+     ],
+     [
+      "Service: network.mojom.NetworkService",
+      18
+     ],
+     [
+      "Renderer",
+      18
+     ],
+     [
+      "Renderer",
+      15
+     ],
+     [
+      "WebUI Top Renderer",
+      27
+     ]
+    ],
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "webgpu": {
+     "vendor": "nvidia",
+     "architecture": "turing",
+     "fallback": false
+    }
+   },
+   "round": 0,
+   "noisy": true,
+   "at": "2026-12-23T09:17:55.928Z"
+  }
+ ],
+ "summary": {
+  "bytes.cold.decoded.document": {
+   "n": 1,
+   "median": 1116,
+   "q1": 1116,
+   "q3": 1116,
+   "min": 1116,
+   "max": 1116
+  },
+  "bytes.cold.decoded.image": {
+   "n": 1,
+   "median": 102772,
+   "q1": 102772,
+   "q3": 102772,
+   "min": 102772,
+   "max": 102772
+  },
+  "bytes.cold.decoded.json": {
+   "n": 1,
+   "median": 437,
+   "q1": 437,
+   "q3": 437,
+   "min": 437,
+   "max": 437
+  },
+  "bytes.cold.decoded.script": {
+   "n": 1,
+   "median": 1408702,
+   "q1": 1408702,
+   "q3": 1408702,
+   "min": 1408702,
+   "max": 1408702
+  },
+  "bytes.cold.decoded.stylesheet": {
+   "n": 1,
+   "median": 40943,
+   "q1": 40943,
+   "q3": 40943,
+   "min": 40943,
+   "max": 40943
+  },
+  "bytes.cold.decoded.total": {
+   "n": 1,
+   "median": 1553970,
+   "q1": 1553970,
+   "q3": 1553970,
+   "min": 1553970,
+   "max": 1553970
+  },
+  "bytes.cold.requests": {
+   "n": 1,
+   "median": 34,
+   "q1": 34,
+   "q3": 34,
+   "min": 34,
+   "max": 34
+  },
+  "bytes.cold.transferred.document": {
+   "n": 1,
+   "median": 1259,
+   "q1": 1259,
+   "q3": 1259,
+   "min": 1259,
+   "max": 1259
+  },
+  "bytes.cold.transferred.image": {
+   "n": 1,
+   "median": 104148,
+   "q1": 104148,
+   "q3": 104148,
+   "min": 104148,
+   "max": 104148
+  },
+  "bytes.cold.transferred.json": {
+   "n": 1,
+   "median": 670,
+   "q1": 670,
+   "q3": 670,
+   "min": 670,
+   "max": 670
+  },
+  "bytes.cold.transferred.script": {
+   "n": 1,
+   "median": 1410174,
+   "q1": 1410174,
+   "q3": 1410174,
+   "min": 1410174,
+   "max": 1410174
+  },
+  "bytes.cold.transferred.stylesheet": {
+   "n": 1,
+   "median": 41113,
+   "q1": 41113,
+   "q3": 41113,
+   "min": 41113,
+   "max": 41113
+  },
+  "bytes.cold.transferred.total": {
+   "n": 1,
+   "median": 1557364,
+   "q1": 1557364,
+   "q3": 1557364,
+   "min": 1557364,
+   "max": 1557364
+  },
+  "bytes.session.decoded.document": {
+   "n": 1,
+   "median": 1116,
+   "q1": 1116,
+   "q3": 1116,
+   "min": 1116,
+   "max": 1116
+  },
+  "bytes.session.decoded.image": {
+   "n": 1,
+   "median": 10663936,
+   "q1": 10663936,
+   "q3": 10663936,
+   "min": 10663936,
+   "max": 10663936
+  },
+  "bytes.session.decoded.json": {
+   "n": 1,
+   "median": 437,
+   "q1": 437,
+   "q3": 437,
+   "min": 437,
+   "max": 437
+  },
+  "bytes.session.decoded.script": {
+   "n": 1,
+   "median": 2229407,
+   "q1": 2229407,
+   "q3": 2229407,
+   "min": 2229407,
+   "max": 2229407
+  },
+  "bytes.session.decoded.stylesheet": {
+   "n": 1,
+   "median": 40943,
+   "q1": 40943,
+   "q3": 40943,
+   "min": 40943,
+   "max": 40943
+  },
+  "bytes.session.decoded.total": {
+   "n": 1,
+   "median": 12935839,
+   "q1": 12935839,
+   "q3": 12935839,
+   "min": 12935839,
+   "max": 12935839
+  },
+  "bytes.session.requests": {
+   "n": 1,
+   "median": 194,
+   "q1": 194,
+   "q3": 194,
+   "min": 194,
+   "max": 194
+  },
+  "bytes.session.transferred.document": {
+   "n": 1,
+   "median": 1259,
+   "q1": 1259,
+   "q3": 1259,
+   "min": 1259,
+   "max": 1259
+  },
+  "bytes.session.transferred.image": {
+   "n": 1,
+   "median": 10583278,
+   "q1": 10583278,
+   "q3": 10583278,
+   "min": 10583278,
+   "max": 10583278
+  },
+  "bytes.session.transferred.json": {
+   "n": 1,
+   "median": 670,
+   "q1": 670,
+   "q3": 670,
+   "min": 670,
+   "max": 670
+  },
+  "bytes.session.transferred.script": {
+   "n": 1,
+   "median": 2234854,
+   "q1": 2234854,
+   "q3": 2234854,
+   "min": 2234854,
+   "max": 2234854
+  },
+  "bytes.session.transferred.stylesheet": {
+   "n": 1,
+   "median": 41113,
+   "q1": 41113,
+   "q3": 41113,
+   "min": 41113,
+   "max": 41113
+  },
+  "bytes.session.transferred.total": {
+   "n": 1,
+   "median": 12861174,
+   "q1": 12861174,
+   "q3": 12861174,
+   "min": 12861174,
+   "max": 12861174
+  },
+  "bytes.warm.decoded.document": {
+   "n": 1,
+   "median": 1116,
+   "q1": 1116,
+   "q3": 1116,
+   "min": 1116,
+   "max": 1116
+  },
+  "bytes.warm.decoded.image": {
+   "n": 1,
+   "median": 100880,
+   "q1": 100880,
+   "q3": 100880,
+   "min": 100880,
+   "max": 100880
+  },
+  "bytes.warm.decoded.json": {
+   "n": 1,
+   "median": 437,
+   "q1": 437,
+   "q3": 437,
+   "min": 437,
+   "max": 437
+  },
+  "bytes.warm.decoded.script": {
+   "n": 1,
+   "median": 1408702,
+   "q1": 1408702,
+   "q3": 1408702,
+   "min": 1408702,
+   "max": 1408702
+  },
+  "bytes.warm.decoded.stylesheet": {
+   "n": 1,
+   "median": 40943,
+   "q1": 40943,
+   "q3": 40943,
+   "min": 40943,
+   "max": 40943
+  },
+  "bytes.warm.decoded.total": {
+   "n": 1,
+   "median": 1552078,
+   "q1": 1552078,
+   "q3": 1552078,
+   "min": 1552078,
+   "max": 1552078
+  },
+  "bytes.warm.requests": {
+   "n": 1,
+   "median": 32,
+   "q1": 32,
+   "q3": 32,
+   "min": 32,
+   "max": 32
+  },
+  "bytes.warm.transferred.document": {
+   "n": 1,
+   "median": 1259,
+   "q1": 1259,
+   "q3": 1259,
+   "min": 1259,
+   "max": 1259
+  },
+  "bytes.warm.transferred.image": {
+   "n": 1,
+   "median": 0,
+   "q1": 0,
+   "q3": 0,
+   "min": 0,
+   "max": 0
+  },
+  "bytes.warm.transferred.json": {
+   "n": 1,
+   "median": 0,
+   "q1": 0,
+   "q3": 0,
+   "min": 0,
+   "max": 0
+  },
+  "bytes.warm.transferred.script": {
+   "n": 1,
+   "median": 0,
+   "q1": 0,
+   "q3": 0,
+   "min": 0,
+   "max": 0
+  },
+  "bytes.warm.transferred.stylesheet": {
+   "n": 1,
+   "median": 0,
+   "q1": 0,
+   "q3": 0,
+   "min": 0,
+   "max": 0
+  },
+  "bytes.warm.transferred.total": {
+   "n": 1,
+   "median": 1259,
+   "q1": 1259,
+   "q3": 1259,
+   "min": 1259,
+   "max": 1259
+  },
+  "env.cpuBusyPct": {
+   "n": 1,
+   "median": 100,
+   "q1": 100,
+   "q3": 100,
+   "min": 100,
+   "max": 100
+  },
+  "env.freeMB": {
+   "n": 1,
+   "median": 4802,
+   "q1": 4802,
+   "q3": 4802,
+   "min": 4802,
+   "max": 4802
+  },
+  "env.netProbeMs": {
+   "n": 1,
+   "median": 9.1,
+   "q1": 9.1,
+   "q3": 9.1,
+   "min": 9.1,
+   "max": 9.1
+  },
+  "env.pageBenchmarkIndex": {
+   "n": 1,
+   "median": 1648.5,
+   "q1": 1648.5,
+   "q3": 1648.5,
+   "min": 1648.5,
+   "max": 1648.5
+  },
+  "env.vsyncMs": {
+   "n": 1,
+   "median": 6.057,
+   "q1": 6.057,
+   "q3": 6.057,
+   "min": 6.057,
+   "max": 6.057
+  },
+  "idle.default.cpuMsPerS": {
+   "n": 1,
+   "median": 1130.417,
+   "q1": 1130.417,
+   "q3": 1130.417,
+   "min": 1130.417,
+   "max": 1130.417
+  },
+  "idle.default.gpuMsPerS": {
+   "n": 1,
+   "median": 531.6,
+   "q1": 531.6,
+   "q3": 531.6,
+   "min": 531.6,
+   "max": 531.6
+  },
+  "idle.default.mainThreadMsPerS": {
+   "n": 1,
+   "median": 438.813,
+   "q1": 438.813,
+   "q3": 438.813,
+   "min": 438.813,
+   "max": 438.813
+  },
+  "idle.default.rendererMsPerS": {
+   "n": 1,
+   "median": 596.506,
+   "q1": 596.506,
+   "q3": 596.506,
+   "min": 596.506,
+   "max": 596.506
+  },
+  "idle.paused.cpuMsPerS": {
+   "n": 1,
+   "median": 331.835,
+   "q1": 331.835,
+   "q3": 331.835,
+   "min": 331.835,
+   "max": 331.835
+  },
+  "idle.paused.gpuMsPerS": {
+   "n": 1,
+   "median": 22.188,
+   "q1": 22.188,
+   "q3": 22.188,
+   "min": 22.188,
+   "max": 22.188
+  },
+  "idle.paused.mainThreadMsPerS": {
+   "n": 1,
+   "median": 196.964,
+   "q1": 196.964,
+   "q3": 196.964,
+   "min": 196.964,
+   "max": 196.964
+  },
+  "idle.paused.rendererMsPerS": {
+   "n": 1,
+   "median": 271.48,
+   "q1": 271.48,
+   "q3": 271.48,
+   "min": 271.48,
+   "max": 271.48
+  },
+  "input.openItem.blockingMs": {
+   "n": 1,
+   "median": 0,
+   "q1": 0,
+   "q3": 0,
+   "min": 0,
+   "max": 0
+  },
+  "input.openItem.eventTimingMs": {
+   "n": 1,
+   "median": 64,
+   "q1": 64,
+   "q3": 64,
+   "min": 64,
+   "max": 64
+  },
+  "input.openItem.feedbackMs": {
+   "n": 1,
+   "median": 100.2,
+   "q1": 100.2,
+   "q3": 100.2,
+   "min": 100.2,
+   "max": 100.2
+  },
+  "input.openItem.firstResultMs": {
+   "n": 1,
+   "median": 143.5,
+   "q1": 143.5,
+   "q3": 143.5,
+   "min": 143.5,
+   "max": 143.5
+  },
+  "input.openItem.resultMs": {
+   "n": 1,
+   "median": 139.7,
+   "q1": 139.7,
+   "q3": 139.7,
+   "min": 139.7,
+   "max": 139.7
+  },
+  "input.openLibrary.blockingMs": {
+   "n": 1,
+   "median": 5805,
+   "q1": 5805,
+   "q3": 5805,
+   "min": 5805,
+   "max": 5805
+  },
+  "input.openLibrary.eventTimingMs": {
+   "n": 1,
+   "median": 40,
+   "q1": 40,
+   "q3": 40,
+   "min": 40,
+   "max": 40
+  },
+  "input.openLibrary.imagesMs": {
+   "n": 1,
+   "median": 5175.9,
+   "q1": 5175.9,
+   "q3": 5175.9,
+   "min": 5175.9,
+   "max": 5175.9
+  },
+  "input.openLibrary.resultMs": {
+   "n": 1,
+   "median": 364.1,
+   "q1": 364.1,
+   "q3": 364.1,
+   "min": 364.1,
+   "max": 364.1
+  },
+  "input.openLibrary.stageMs": {
+   "n": 1,
+   "median": 5175.9,
+   "q1": 5175.9,
+   "q3": 5175.9,
+   "min": 5175.9,
+   "max": 5175.9
+  },
+  "input.search.blockingMs": {
+   "n": 1,
+   "median": 0,
+   "q1": 0,
+   "q3": 0,
+   "min": 0,
+   "max": 0
+  },
+  "input.search.eventTimingMs": {
+   "n": 1,
+   "median": 40,
+   "q1": 40,
+   "q3": 40,
+   "min": 40,
+   "max": 40
+  },
+  "input.search.firstResultMs": {
+   "n": 1,
+   "median": 8.5,
+   "q1": 8.5,
+   "q3": 8.5,
+   "min": 8.5,
+   "max": 8.5
+  },
+  "input.search.imagesMs": {
+   "n": 1,
+   "median": 8.5,
+   "q1": 8.5,
+   "q3": 8.5,
+   "min": 8.5,
+   "max": 8.5
+  },
+  "input.search.resultMs": {
+   "n": 1,
+   "median": 8.5,
+   "q1": 8.5,
+   "q3": 8.5,
+   "min": 8.5,
+   "max": 8.5
+  },
+  "input.switchCategory.blockingMs": {
+   "n": 1,
+   "median": 0,
+   "q1": 0,
+   "q3": 0,
+   "min": 0,
+   "max": 0
+  },
+  "input.switchCategory.eventTimingMs": {
+   "n": 1,
+   "median": 32,
+   "q1": 32,
+   "q3": 32,
+   "min": 32,
+   "max": 32
+  },
+  "input.switchCategory.firstResultMs": {
+   "n": 1,
+   "median": 58.6,
+   "q1": 58.6,
+   "q3": 58.6,
+   "min": 58.6,
+   "max": 58.6
+  },
+  "input.switchCategory.imagesMs": {
+   "n": 1,
+   "median": 786.9,
+   "q1": 786.9,
+   "q3": 786.9,
+   "min": 786.9,
+   "max": 786.9
+  },
+  "input.switchCategory.resultMs": {
+   "n": 1,
+   "median": 58.6,
+   "q1": 58.6,
+   "q3": 58.6,
+   "min": 58.6,
+   "max": 58.6
+  },
+  "input.toggleCompare.blockingMs": {
+   "n": 1,
+   "median": 0,
+   "q1": 0,
+   "q3": 0,
+   "min": 0,
+   "max": 0
+  },
+  "input.toggleCompare.eventTimingMs": {
+   "n": 1,
+   "median": 28,
+   "q1": 28,
+   "q3": 28,
+   "min": 28,
+   "max": 28
+  },
+  "input.toggleCompare.firstResultMs": {
+   "n": 1,
+   "median": 712,
+   "q1": 712,
+   "q3": 712,
+   "min": 712,
+   "max": 712
+  },
+  "input.toggleCompare.resultMs": {
+   "n": 1,
+   "median": 25,
+   "q1": 25,
+   "q3": 25,
+   "min": 25,
+   "max": 25
+  },
+  "input.toggleScale.blockingMs": {
+   "n": 1,
+   "median": 0,
+   "q1": 0,
+   "q3": 0,
+   "min": 0,
+   "max": 0
+  },
+  "input.toggleScale.eventTimingMs": {
+   "n": 1,
+   "median": 36,
+   "q1": 36,
+   "q3": 36,
+   "min": 36,
+   "max": 36
+  },
+  "input.toggleScale.firstResultMs": {
+   "n": 1,
+   "median": 88.1,
+   "q1": 88.1,
+   "q3": 88.1,
+   "min": 88.1,
+   "max": 88.1
+  },
+  "input.toggleScale.resultMs": {
+   "n": 1,
+   "median": 49.95,
+   "q1": 49.95,
+   "q3": 49.95,
+   "min": 49.95,
+   "max": 49.95
+  },
+  "load.cold.cpuMs": {
+   "n": 1,
+   "median": 6545.514,
+   "q1": 6545.514,
+   "q3": 6545.514,
+   "min": 6545.514,
+   "max": 6545.514
+  },
+  "load.cold.fcpMs": {
+   "n": 1,
+   "median": 10632,
+   "q1": 10632,
+   "q3": 10632,
+   "min": 10632,
+   "max": 10632
+  },
+  "load.cold.interactiveMs": {
+   "n": 1,
+   "median": 10659.4,
+   "q1": 10659.4,
+   "q3": 10659.4,
+   "min": 10659.4,
+   "max": 10659.4
+  },
+  "load.cold.tbtMs": {
+   "n": 1,
+   "median": 0,
+   "q1": 0,
+   "q3": 0,
+   "min": 0,
+   "max": 0
+  },
+  "load.cold.usableMs": {
+   "n": 1,
+   "median": 10659.4,
+   "q1": 10659.4,
+   "q3": 10659.4,
+   "min": 10659.4,
+   "max": 10659.4
+  },
+  "load.warm.cpuMs": {
+   "n": 1,
+   "median": 3027.142,
+   "q1": 3027.142,
+   "q3": 3027.142,
+   "min": 3027.142,
+   "max": 3027.142
+  },
+  "load.warm.fcpMs": {
+   "n": 1,
+   "median": 1136,
+   "q1": 1136,
+   "q3": 1136,
+   "min": 1136,
+   "max": 1136
+  },
+  "load.warm.interactiveMs": {
+   "n": 1,
+   "median": 1405.7,
+   "q1": 1405.7,
+   "q3": 1405.7,
+   "min": 1405.7,
+   "max": 1405.7
+  },
+  "load.warm.tbtMs": {
+   "n": 1,
+   "median": 88.5,
+   "q1": 88.5,
+   "q3": 88.5,
+   "min": 88.5,
+   "max": 88.5
+  },
+  "load.warm.usableMs": {
+   "n": 1,
+   "median": 1405.7,
+   "q1": 1405.7,
+   "q3": 1405.7,
+   "min": 1405.7,
+   "max": 1405.7
+  },
+  "mem.afterLoad.domNodes": {
+   "n": 1,
+   "median": 1003,
+   "q1": 1003,
+   "q3": 1003,
+   "min": 1003,
+   "max": 1003
+  },
+  "mem.afterLoad.elements": {
+   "n": 1,
+   "median": 757,
+   "q1": 757,
+   "q3": 757,
+   "min": 757,
+   "max": 757
+  },
+  "mem.afterLoad.gpuMB": {
+   "n": 1,
+   "median": 436.072,
+   "q1": 436.072,
+   "q3": 436.072,
+   "min": 436.072,
+   "max": 436.072
+  },
+  "mem.afterLoad.jsHeapMB": {
+   "n": 1,
+   "median": 8.601,
+   "q1": 8.601,
+   "q3": 8.601,
+   "min": 8.601,
+   "max": 8.601
+  },
+  "mem.afterLoad.rendererMB": {
+   "n": 1,
+   "median": 55.169,
+   "q1": 55.169,
+   "q3": 55.169,
+   "min": 55.169,
+   "max": 55.169
+  },
+  "mem.afterLoad.totalMB": {
+   "n": 1,
+   "median": 632.181,
+   "q1": 632.181,
+   "q3": 632.181,
+   "min": 632.181,
+   "max": 632.181
+  },
+  "mem.afterUse.domNodes": {
+   "n": 1,
+   "median": 1923,
+   "q1": 1923,
+   "q3": 1923,
+   "min": 1923,
+   "max": 1923
+  },
+  "mem.afterUse.elements": {
+   "n": 1,
+   "median": 1305,
+   "q1": 1305,
+   "q3": 1305,
+   "min": 1305,
+   "max": 1305
+  },
+  "mem.afterUse.gpuMB": {
+   "n": 1,
+   "median": 719.372,
+   "q1": 719.372,
+   "q3": 719.372,
+   "min": 719.372,
+   "max": 719.372
+  },
+  "mem.afterUse.jsHeapMB": {
+   "n": 1,
+   "median": 18.145,
+   "q1": 18.145,
+   "q3": 18.145,
+   "min": 18.145,
+   "max": 18.145
+  },
+  "mem.afterUse.rendererMB": {
+   "n": 1,
+   "median": 152.535,
+   "q1": 152.535,
+   "q3": 152.535,
+   "min": 152.535,
+   "max": 152.535
+  },
+  "mem.afterUse.totalMB": {
+   "n": 1,
+   "median": 1087.586,
+   "q1": 1087.586,
+   "q3": 1087.586,
+   "min": 1087.586,
+   "max": 1087.586
+  },
+  "scroll.down.blockingMs": {
+   "n": 1,
+   "median": 0,
+   "q1": 0,
+   "q3": 0,
+   "min": 0,
+   "max": 0
+  },
+  "scroll.down.droppedPct": {
+   "n": 1,
+   "median": 42.545,
+   "q1": 42.545,
+   "q3": 42.545,
+   "min": 42.545,
+   "max": 42.545
+  },
+  "scroll.down.fps": {
+   "n": 1,
+   "median": 138.368,
+   "q1": 138.368,
+   "q3": 138.368,
+   "min": 138.368,
+   "max": 138.368
+  },
+  "scroll.down.frameMsP50": {
+   "n": 1,
+   "median": 6.064,
+   "q1": 6.064,
+   "q3": 6.064,
+   "min": 6.064,
+   "max": 6.064
+  },
+  "scroll.down.frameMsP95": {
+   "n": 1,
+   "median": 12.118,
+   "q1": 12.118,
+   "q3": 12.118,
+   "min": 12.118,
+   "max": 12.118
+  },
+  "scroll.down.frameMsP99": {
+   "n": 1,
+   "median": 18.154,
+   "q1": 18.154,
+   "q3": 18.154,
+   "min": 18.154,
+   "max": 18.154
+  },
+  "scroll.down.missedVsyncPct": {
+   "n": 1,
+   "median": 15.81,
+   "q1": 15.81,
+   "q3": 15.81,
+   "min": 15.81,
+   "max": 15.81
+  },
+  "scroll.up.blockingMs": {
+   "n": 1,
+   "median": 0,
+   "q1": 0,
+   "q3": 0,
+   "min": 0,
+   "max": 0
+  },
+  "scroll.up.droppedPct": {
+   "n": 1,
+   "median": 28.916,
+   "q1": 28.916,
+   "q3": 28.916,
+   "min": 28.916,
+   "max": 28.916
+  },
+  "scroll.up.fps": {
+   "n": 1,
+   "median": 144.541,
+   "q1": 144.541,
+   "q3": 144.541,
+   "min": 144.541,
+   "max": 144.541
+  },
+  "scroll.up.frameMsP50": {
+   "n": 1,
+   "median": 6.061,
+   "q1": 6.061,
+   "q3": 6.061,
+   "min": 6.061,
+   "max": 6.061
+  },
+  "scroll.up.frameMsP95": {
+   "n": 1,
+   "median": 12.138,
+   "q1": 12.138,
+   "q3": 12.138,
+   "min": 12.138,
+   "max": 12.138
+  },
+  "scroll.up.frameMsP99": {
+   "n": 1,
+   "median": 18.173,
+   "q1": 18.173,
+   "q3": 18.173,
+   "min": 18.173,
+   "max": 18.173
+  },
+  "scroll.up.missedVsyncPct": {
+   "n": 1,
+   "median": 10.664,
+   "q1": 10.664,
+   "q3": 10.664,
+   "min": 10.664,
+   "max": 10.664
+  }
+ },
+ "definitions": {
+  "bytes.cold.decoded.document": {
+   "unit": "B",
+   "better": "lower",
+   "text": "Response body bytes after content decoding, by response type (CDP dataReceived.dataLength)."
+  },
+  "bytes.cold.decoded.image": {
+   "unit": "B",
+   "better": "lower",
+   "text": "Response body bytes after content decoding, by response type (CDP dataReceived.dataLength)."
+  },
+  "bytes.cold.decoded.json": {
+   "unit": "B",
+   "better": "lower",
+   "text": "Response body bytes after content decoding, by response type (CDP dataReceived.dataLength)."
+  },
+  "bytes.cold.decoded.script": {
+   "unit": "B",
+   "better": "lower",
+   "text": "Response body bytes after content decoding, by response type (CDP dataReceived.dataLength)."
+  },
+  "bytes.cold.decoded.stylesheet": {
+   "unit": "B",
+   "better": "lower",
+   "text": "Response body bytes after content decoding, by response type (CDP dataReceived.dataLength)."
+  },
+  "bytes.cold.decoded.total": {
+   "unit": "B",
+   "better": "lower",
+   "text": "Response body bytes after content decoding, by response type (CDP dataReceived.dataLength)."
+  },
+  "bytes.cold.requests": {
+   "unit": "count",
+   "better": "lower",
+   "text": "HTTP requests sent."
+  },
+  "bytes.cold.transferred.document": {
+   "unit": "B",
+   "better": "lower",
+   "text": "Bytes received on the wire (CDP encodedDataLength, headers included) by response type, page and workers. cold/warm = until interactive and 1 s network idle; session = cold load plus everything the interactions and scroll fetched."
+  },
+  "bytes.cold.transferred.image": {
+   "unit": "B",
+   "better": "lower",
+   "text": "Bytes received on the wire (CDP encodedDataLength, headers included) by response type, page and workers. cold/warm = until interactive and 1 s network idle; session = cold load plus everything the interactions and scroll fetched."
+  },
+  "bytes.cold.transferred.json": {
+   "unit": "B",
+   "better": "lower",
+   "text": "Bytes received on the wire (CDP encodedDataLength, headers included) by response type, page and workers. cold/warm = until interactive and 1 s network idle; session = cold load plus everything the interactions and scroll fetched."
+  },
+  "bytes.cold.transferred.script": {
+   "unit": "B",
+   "better": "lower",
+   "text": "Bytes received on the wire (CDP encodedDataLength, headers included) by response type, page and workers. cold/warm = until interactive and 1 s network idle; session = cold load plus everything the interactions and scroll fetched."
+  },
+  "bytes.cold.transferred.stylesheet": {
+   "unit": "B",
+   "better": "lower",
+   "text": "Bytes received on the wire (CDP encodedDataLength, headers included) by response type, page and workers. cold/warm = until interactive and 1 s network idle; session = cold load plus everything the interactions and scroll fetched."
+  },
+  "bytes.cold.transferred.total": {
+   "unit": "B",
+   "better": "lower",
+   "text": "Bytes received on the wire (CDP encodedDataLength, headers included) by response type, page and workers. cold/warm = until interactive and 1 s network idle; session = cold load plus everything the interactions and scroll fetched."
+  },
+  "bytes.session.decoded.document": {
+   "unit": "B",
+   "better": "lower",
+   "text": "Response body bytes after content decoding, by response type (CDP dataReceived.dataLength)."
+  },
+  "bytes.session.decoded.image": {
+   "unit": "B",
+   "better": "lower",
+   "text": "Response body bytes after content decoding, by response type (CDP dataReceived.dataLength)."
+  },
+  "bytes.session.decoded.json": {
+   "unit": "B",
+   "better": "lower",
+   "text": "Response body bytes after content decoding, by response type (CDP dataReceived.dataLength)."
+  },
+  "bytes.session.decoded.script": {
+   "unit": "B",
+   "better": "lower",
+   "text": "Response body bytes after content decoding, by response type (CDP dataReceived.dataLength)."
+  },
+  "bytes.session.decoded.stylesheet": {
+   "unit": "B",
+   "better": "lower",
+   "text": "Response body bytes after content decoding, by response type (CDP dataReceived.dataLength)."
+  },
+  "bytes.session.decoded.total": {
+   "unit": "B",
+   "better": "lower",
+   "text": "Response body bytes after content decoding, by response type (CDP dataReceived.dataLength)."
+  },
+  "bytes.session.requests": {
+   "unit": "count",
+   "better": "lower",
+   "text": "HTTP requests sent."
+  },
+  "bytes.session.transferred.document": {
+   "unit": "B",
+   "better": "lower",
+   "text": "Bytes received on the wire (CDP encodedDataLength, headers included) by response type, page and workers. cold/warm = until interactive and 1 s network idle; session = cold load plus everything the interactions and scroll fetched."
+  },
+  "bytes.session.transferred.image": {
+   "unit": "B",
+   "better": "lower",
+   "text": "Bytes received on the wire (CDP encodedDataLength, headers included) by response type, page and workers. cold/warm = until interactive and 1 s network idle; session = cold load plus everything the interactions and scroll fetched."
+  },
+  "bytes.session.transferred.json": {
+   "unit": "B",
+   "better": "lower",
+   "text": "Bytes received on the wire (CDP encodedDataLength, headers included) by response type, page and workers. cold/warm = until interactive and 1 s network idle; session = cold load plus everything the interactions and scroll fetched."
+  },
+  "bytes.session.transferred.script": {
+   "unit": "B",
+   "better": "lower",
+   "text": "Bytes received on the wire (CDP encodedDataLength, headers included) by response type, page and workers. cold/warm = until interactive and 1 s network idle; session = cold load plus everything the interactions and scroll fetched."
+  },
+  "bytes.session.transferred.stylesheet": {
+   "unit": "B",
+   "better": "lower",
+   "text": "Bytes received on the wire (CDP encodedDataLength, headers included) by response type, page and workers. cold/warm = until interactive and 1 s network idle; session = cold load plus everything the interactions and scroll fetched."
+  },
+  "bytes.session.transferred.total": {
+   "unit": "B",
+   "better": "lower",
+   "text": "Bytes received on the wire (CDP encodedDataLength, headers included) by response type, page and workers. cold/warm = until interactive and 1 s network idle; session = cold load plus everything the interactions and scroll fetched."
+  },
+  "bytes.warm.decoded.document": {
+   "unit": "B",
+   "better": "lower",
+   "text": "Response body bytes after content decoding, by response type (CDP dataReceived.dataLength)."
+  },
+  "bytes.warm.decoded.image": {
+   "unit": "B",
+   "better": "lower",
+   "text": "Response body bytes after content decoding, by response type (CDP dataReceived.dataLength)."
+  },
+  "bytes.warm.decoded.json": {
+   "unit": "B",
+   "better": "lower",
+   "text": "Response body bytes after content decoding, by response type (CDP dataReceived.dataLength)."
+  },
+  "bytes.warm.decoded.script": {
+   "unit": "B",
+   "better": "lower",
+   "text": "Response body bytes after content decoding, by response type (CDP dataReceived.dataLength)."
+  },
+  "bytes.warm.decoded.stylesheet": {
+   "unit": "B",
+   "better": "lower",
+   "text": "Response body bytes after content decoding, by response type (CDP dataReceived.dataLength)."
+  },
+  "bytes.warm.decoded.total": {
+   "unit": "B",
+   "better": "lower",
+   "text": "Response body bytes after content decoding, by response type (CDP dataReceived.dataLength)."
+  },
+  "bytes.warm.requests": {
+   "unit": "count",
+   "better": "lower",
+   "text": "HTTP requests sent."
+  },
+  "bytes.warm.transferred.document": {
+   "unit": "B",
+   "better": "lower",
+   "text": "Bytes received on the wire (CDP encodedDataLength, headers included) by response type, page and workers. cold/warm = until interactive and 1 s network idle; session = cold load plus everything the interactions and scroll fetched."
+  },
+  "bytes.warm.transferred.image": {
+   "unit": "B",
+   "better": "lower",
+   "text": "Bytes received on the wire (CDP encodedDataLength, headers included) by response type, page and workers. cold/warm = until interactive and 1 s network idle; session = cold load plus everything the interactions and scroll fetched."
+  },
+  "bytes.warm.transferred.json": {
+   "unit": "B",
+   "better": "lower",
+   "text": "Bytes received on the wire (CDP encodedDataLength, headers included) by response type, page and workers. cold/warm = until interactive and 1 s network idle; session = cold load plus everything the interactions and scroll fetched."
+  },
+  "bytes.warm.transferred.script": {
+   "unit": "B",
+   "better": "lower",
+   "text": "Bytes received on the wire (CDP encodedDataLength, headers included) by response type, page and workers. cold/warm = until interactive and 1 s network idle; session = cold load plus everything the interactions and scroll fetched."
+  },
+  "bytes.warm.transferred.stylesheet": {
+   "unit": "B",
+   "better": "lower",
+   "text": "Bytes received on the wire (CDP encodedDataLength, headers included) by response type, page and workers. cold/warm = until interactive and 1 s network idle; session = cold load plus everything the interactions and scroll fetched."
+  },
+  "bytes.warm.transferred.total": {
+   "unit": "B",
+   "better": "lower",
+   "text": "Bytes received on the wire (CDP encodedDataLength, headers included) by response type, page and workers. cold/warm = until interactive and 1 s network idle; session = cold load plus everything the interactions and scroll fetched."
+  },
+  "env.cpuBusyPct": {
+   "unit": "",
+   "better": "info",
+   "text": "Run conditions: BenchmarkIndex inside the (possibly throttled) page, frame clock interval seen during scroll, system CPU busy % and free RAM before the session, round trip of an uncached fetch."
+  },
+  "env.freeMB": {
+   "unit": "",
+   "better": "info",
+   "text": "Run conditions: BenchmarkIndex inside the (possibly throttled) page, frame clock interval seen during scroll, system CPU busy % and free RAM before the session, round trip of an uncached fetch."
+  },
+  "env.netProbeMs": {
+   "unit": "",
+   "better": "info",
+   "text": "Run conditions: BenchmarkIndex inside the (possibly throttled) page, frame clock interval seen during scroll, system CPU busy % and free RAM before the session, round trip of an uncached fetch."
+  },
+  "env.pageBenchmarkIndex": {
+   "unit": "",
+   "better": "info",
+   "text": "Run conditions: BenchmarkIndex inside the (possibly throttled) page, frame clock interval seen during scroll, system CPU busy % and free RAM before the session, round trip of an uncached fetch."
+  },
+  "env.vsyncMs": {
+   "unit": "",
+   "better": "info",
+   "text": "Run conditions: BenchmarkIndex inside the (possibly throttled) page, frame clock interval seen during scroll, system CPU busy % and free RAM before the session, round trip of an uncached fetch."
+  },
+  "idle.default.cpuMsPerS": {
+   "unit": "ms/s",
+   "better": "lower",
+   "text": "CPU time per second over 10 s without input (cpu = all Chrome processes). default = app as loaded (it animates); paused = after stopping the animation."
+  },
+  "idle.default.gpuMsPerS": {
+   "unit": "ms/s",
+   "better": "lower",
+   "text": "CPU time per second over 10 s without input (cpu = all Chrome processes). default = app as loaded (it animates); paused = after stopping the animation."
+  },
+  "idle.default.mainThreadMsPerS": {
+   "unit": "ms/s",
+   "better": "lower",
+   "text": "Renderer main-thread task time per second while idle."
+  },
+  "idle.default.rendererMsPerS": {
+   "unit": "ms/s",
+   "better": "lower",
+   "text": "CPU time per second over 10 s without input (cpu = all Chrome processes). default = app as loaded (it animates); paused = after stopping the animation."
+  },
+  "idle.paused.cpuMsPerS": {
+   "unit": "ms/s",
+   "better": "lower",
+   "text": "CPU time per second over 10 s without input (cpu = all Chrome processes). default = app as loaded (it animates); paused = after stopping the animation."
+  },
+  "idle.paused.gpuMsPerS": {
+   "unit": "ms/s",
+   "better": "lower",
+   "text": "CPU time per second over 10 s without input (cpu = all Chrome processes). default = app as loaded (it animates); paused = after stopping the animation."
+  },
+  "idle.paused.mainThreadMsPerS": {
+   "unit": "ms/s",
+   "better": "lower",
+   "text": "Renderer main-thread task time per second while idle."
+  },
+  "idle.paused.rendererMsPerS": {
+   "unit": "ms/s",
+   "better": "lower",
+   "text": "CPU time per second over 10 s without input (cpu = all Chrome processes). default = app as loaded (it animates); paused = after stopping the animation."
+  },
+  "input.*.blockingMs": {
+   "unit": "ms",
+   "better": "lower",
+   "text": "Main-thread long-task blocking time (duration - 50 ms) during the interaction."
+  },
+  "input.*.eventTimingMs": {
+   "unit": "ms",
+   "better": "lower",
+   "text": "Event Timing API duration (input to next paint, the INP building block), worst event of the interaction. 8 ms granularity; events under 16 ms are not reported and are recorded as 16 (upper bound)."
+  },
+  "input.*.feedbackMs": {
+   "unit": "ms",
+   "better": "lower",
+   "text": "First input event to the first paint showing that the app took it (e.g. card marked active)."
+  },
+  "input.*.firstResultMs": {
+   "unit": "ms",
+   "better": "lower",
+   "text": "resultMs of the first repetition alone, so one-time costs (lazy chunk, shader compile) are not hidden by the median over repetitions that every other input metric uses."
+  },
+  "input.*.resultMs": {
+   "unit": "ms",
+   "better": "lower",
+   "text": "First input event (for typing: the last keystroke) to the end of the first main-thread frame where the target's result condition holds, async work included. Excludes GPU/compositor presentation after that frame."
+  },
+  "input.*.imagesMs": {
+   "unit": "ms",
+   "better": "lower",
+   "text": "As resultMs, but every on-screen thumbnail of the result is decoded too."
+  },
+  "input.*.stageMs": {
+   "unit": "ms",
+   "better": "lower",
+   "text": "As resultMs, for the moment the 3D stage has finished building the item it opens by default."
+  },
+  "load.cold.cpuMs": {
+   "unit": "ms",
+   "better": "lower",
+   "text": "CPU time of all Chrome processes (all threads) from navigation until network idle and interactive."
+  },
+  "load.cold.fcpMs": {
+   "unit": "ms",
+   "better": "lower",
+   "text": "Navigation start to first-contentful-paint (Paint Timing). cold = brand new browser profile (empty HTTP, code and shader caches); warm = second visit in that profile."
+  },
+  "load.cold.interactiveMs": {
+   "unit": "ms",
+   "better": "lower",
+   "text": "Later of `usable` and `appReady` (handlers and 3D engine up), pushed past any long task that starts within the following 1000 ms quiet window."
+  },
+  "load.cold.tbtMs": {
+   "unit": "ms",
+   "better": "lower",
+   "text": "Total blocking time: sum of (main-thread long task - 50 ms) between FCP and interactive. Long Tasks API, main thread only."
+  },
+  "load.cold.usableMs": {
+   "unit": "ms",
+   "better": "lower",
+   "text": "Navigation start to the first paint after the target's `usable` holds: first screen of catalog cards with every on-screen thumbnail decoded."
+  },
+  "load.warm.cpuMs": {
+   "unit": "ms",
+   "better": "lower",
+   "text": "CPU time of all Chrome processes (all threads) from navigation until network idle and interactive."
+  },
+  "load.warm.fcpMs": {
+   "unit": "ms",
+   "better": "lower",
+   "text": "Navigation start to first-contentful-paint (Paint Timing). cold = brand new browser profile (empty HTTP, code and shader caches); warm = second visit in that profile."
+  },
+  "load.warm.interactiveMs": {
+   "unit": "ms",
+   "better": "lower",
+   "text": "Later of `usable` and `appReady` (handlers and 3D engine up), pushed past any long task that starts within the following 1000 ms quiet window."
+  },
+  "load.warm.tbtMs": {
+   "unit": "ms",
+   "better": "lower",
+   "text": "Total blocking time: sum of (main-thread long task - 50 ms) between FCP and interactive. Long Tasks API, main thread only."
+  },
+  "load.warm.usableMs": {
+   "unit": "ms",
+   "better": "lower",
+   "text": "Navigation start to the first paint after the target's `usable` holds: first screen of catalog cards with every on-screen thumbnail decoded."
+  },
+  "mem.afterLoad.domNodes": {
+   "unit": "count",
+   "better": "lower",
+   "text": "domNodes = live DOM nodes after GC (text nodes included); elements = elements in the document."
+  },
+  "mem.afterLoad.elements": {
+   "unit": "count",
+   "better": "lower",
+   "text": "domNodes = live DOM nodes after GC (text nodes included); elements = elements in the document."
+  },
+  "mem.afterLoad.gpuMB": {
+   "unit": "MB",
+   "better": "lower",
+   "text": "Private memory footprint of the GPU process."
+  },
+  "mem.afterLoad.jsHeapMB": {
+   "unit": "MB",
+   "better": "lower",
+   "text": "Used JS heap of the page and its workers after forced GC. Does not count WASM memory, DOM or GPU."
+  },
+  "mem.afterLoad.rendererMB": {
+   "unit": "MB",
+   "better": "lower",
+   "text": "Private memory footprint of the largest renderer process, which is the page's (memory-infra dump): JS, WASM, DOM, decoded images."
+  },
+  "mem.afterLoad.totalMB": {
+   "unit": "MB",
+   "better": "lower",
+   "text": "Private memory footprint summed over every Chrome process of the fresh profile."
+  },
+  "mem.afterUse.domNodes": {
+   "unit": "count",
+   "better": "lower",
+   "text": "domNodes = live DOM nodes after GC (text nodes included); elements = elements in the document."
+  },
+  "mem.afterUse.elements": {
+   "unit": "count",
+   "better": "lower",
+   "text": "domNodes = live DOM nodes after GC (text nodes included); elements = elements in the document."
+  },
+  "mem.afterUse.gpuMB": {
+   "unit": "MB",
+   "better": "lower",
+   "text": "Private memory footprint of the GPU process."
+  },
+  "mem.afterUse.jsHeapMB": {
+   "unit": "MB",
+   "better": "lower",
+   "text": "Used JS heap of the page and its workers after forced GC. Does not count WASM memory, DOM or GPU."
+  },
+  "mem.afterUse.rendererMB": {
+   "unit": "MB",
+   "better": "lower",
+   "text": "Private memory footprint of the largest renderer process, which is the page's (memory-infra dump): JS, WASM, DOM, decoded images."
+  },
+  "mem.afterUse.totalMB": {
+   "unit": "MB",
+   "better": "lower",
+   "text": "Private memory footprint summed over every Chrome process of the fresh profile."
+  },
+  "scroll.down.blockingMs": {
+   "unit": "ms",
+   "better": "lower",
+   "text": "Main-thread long-task blocking time during the gesture."
+  },
+  "scroll.down.droppedPct": {
+   "unit": "%",
+   "better": "lower",
+   "text": "Share of frames Chrome marks as hurting smoothness (dropped, or presented without the main thread's update)."
+  },
+  "scroll.down.fps": {
+   "unit": "fps",
+   "better": "higher",
+   "text": "Presented frames per second during the gesture, capped by the frame clock (env.vsyncMs), so it is only comparable at the same clock."
+  },
+  "scroll.down.frameMsP50": {
+   "unit": "ms",
+   "better": "lower",
+   "text": "Percentile of the time between consecutive presented frames (PipelineReporter trace events) during a 2000 px/s scroll gesture over the longest grid (wheel on emulated profiles, touch on an attached device). The frame clock is env.vsyncMs. down = first pass (thumbnails load), up = back over loaded content."
+  },
+  "scroll.down.frameMsP95": {
+   "unit": "ms",
+   "better": "lower",
+   "text": "Percentile of the time between consecutive presented frames (PipelineReporter trace events) during a 2000 px/s scroll gesture over the longest grid (wheel on emulated profiles, touch on an attached device). The frame clock is env.vsyncMs. down = first pass (thumbnails load), up = back over loaded content."
+  },
+  "scroll.down.frameMsP99": {
+   "unit": "ms",
+   "better": "lower",
+   "text": "Percentile of the time between consecutive presented frames (PipelineReporter trace events) during a 2000 px/s scroll gesture over the longest grid (wheel on emulated profiles, touch on an attached device). The frame clock is env.vsyncMs. down = first pass (thumbnails load), up = back over loaded content."
+  },
+  "scroll.down.missedVsyncPct": {
+   "unit": "%",
+   "better": "lower",
+   "text": "Share of vsync slots during the gesture that got no new frame."
+  },
+  "scroll.up.blockingMs": {
+   "unit": "ms",
+   "better": "lower",
+   "text": "Main-thread long-task blocking time during the gesture."
+  },
+  "scroll.up.droppedPct": {
+   "unit": "%",
+   "better": "lower",
+   "text": "Share of frames Chrome marks as hurting smoothness (dropped, or presented without the main thread's update)."
+  },
+  "scroll.up.fps": {
+   "unit": "fps",
+   "better": "higher",
+   "text": "Presented frames per second during the gesture, capped by the frame clock (env.vsyncMs), so it is only comparable at the same clock."
+  },
+  "scroll.up.frameMsP50": {
+   "unit": "ms",
+   "better": "lower",
+   "text": "Percentile of the time between consecutive presented frames (PipelineReporter trace events) during a 2000 px/s scroll gesture over the longest grid (wheel on emulated profiles, touch on an attached device). The frame clock is env.vsyncMs. down = first pass (thumbnails load), up = back over loaded content."
+  },
+  "scroll.up.frameMsP95": {
+   "unit": "ms",
+   "better": "lower",
+   "text": "Percentile of the time between consecutive presented frames (PipelineReporter trace events) during a 2000 px/s scroll gesture over the longest grid (wheel on emulated profiles, touch on an attached device). The frame clock is env.vsyncMs. down = first pass (thumbnails load), up = back over loaded content."
+  },
+  "scroll.up.frameMsP99": {
+   "unit": "ms",
+   "better": "lower",
+   "text": "Percentile of the time between consecutive presented frames (PipelineReporter trace events) during a 2000 px/s scroll gesture over the longest grid (wheel on emulated profiles, touch on an attached device). The frame clock is env.vsyncMs. down = first pass (thumbnails load), up = back over loaded content."
+  },
+  "scroll.up.missedVsyncPct": {
+   "unit": "%",
+   "better": "lower",
+   "text": "Share of vsync slots during the gesture that got no new frame."
+  }
+ }
+}

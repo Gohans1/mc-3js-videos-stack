@@ -1,0 +1,70 @@
+/// JSON shapes shared by the server, the WASM app and the CLI.
+namespace protocol
+
+@derive(std.Json, Copy, Eq, Show)
+pub enum Category {
+    Camera
+    Asset
+    Dance
+    Transition
+}
+
+@derive(std.Json, Eq)
+pub struct Item {
+    pub id: u64
+    pub title: str
+    pub category: protocol.Category
+    pub favorite: bool
+    pub note: str
+}
+
+@derive(std.Json)
+pub struct Catalog {
+    pub items: Vec<protocol.Item>
+}
+
+/// The body of `POST /api/favorite`, and the `favorite` event every client receives.
+@derive(std.Json, Copy, Eq, Show)
+pub struct Favorite {
+    pub id: u64
+    pub favorite: bool
+}
+
+pub const CATEGORY_COUNT: u64 = 4
+
+pub fn category_at(index: u64) -> protocol.Category {
+    match index % protocol.CATEGORY_COUNT {
+        0 => .Camera
+        1 => .Asset
+        2 => .Dance
+        _ => .Transition
+    }
+}
+
+/// The name in URLs and command lines.
+pub fn slug(category: protocol.Category) -> str {
+    match category {
+        .Camera => "camera"
+        .Asset => "asset"
+        .Dance => "dance"
+        .Transition => "transition"
+    }
+}
+
+pub fn category_of(name: str) -> Option<protocol.Category> {
+    for i in 0..protocol.CATEGORY_COUNT {
+        let category = protocol.category_at(i)
+        if protocol.slug(category) == name { return .Some(category) }
+    }
+    .None
+}
+
+/// A generated stand-in for the real showcase catalog, sized for scroll measurements.
+pub fn demo_catalog(count: u64) -> protocol.Catalog {
+    let items = Vec.with_capacity<protocol.Item>(count)
+    for id in 0..count {
+        let category = protocol.category_at(id)
+        items.push(protocol.Item { id, title: "${protocol.slug(category)} preset $id", category, favorite: false, note: "" })
+    }
+    protocol.Catalog { items }
+}

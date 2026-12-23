@@ -1,0 +1,46 @@
+namespace catalog
+
+test "a star lands in the repo's own list file and unstarring takes it out" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.SystemEnv } {
+        catalog.set_favorite("repo", "boom", false, ["transition:fade"], true)?
+        assert std.sys.Fs.read_text("repo/favorites/boom.json")? ==
+            "{\n \"sounds\": [],\n \"effects\": [\n  \"transition:fade\"\n ]\n}\n"
+        catalog.set_favorite("repo", "boom", false, ["transition:fade"], false)?
+        assert std.sys.Fs.read_text("repo/favorites/boom.json")? == "{\n \"sounds\": [],\n \"effects\": []\n}\n"
+    }
+}
+
+test "a favourites list that does not parse is refused and left as it was" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.SystemEnv } {
+        std.sys.Fs.make_dir_all("repo/favorites")?
+        std.sys.write_text("repo/favorites/boom.json", "{broken")?
+        let written = try catalog.set_favorite("repo", "boom", true, ["whoosh"], true)
+        assert written.is_err()
+        assert std.sys.Fs.read_text("repo/favorites/boom.json")? == "{broken"
+        assert !std.sys.Fs.exists("repo/favorites/boom.json.lock")?
+    }
+}
+
+test "a note keeps the fields a later change leaves out and goes when nothing is left" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.SystemEnv } {
+        catalog.set_note("repo", protocol.MarkChange { uid: "a", note: .Some("wide shot") })?
+        catalog.set_note("repo", protocol.MarkChange { uid: "b", note: .Some("other") })?
+        catalog.set_note("repo", protocol.MarkChange { uid: "a", role: .Some("hero") })?
+        let marks = catalog.load_marks("repo")
+        assert marks.notes.get_view("a") is .Some(a) && a.text == "wide shot" && a.role == "hero"
+        catalog.set_note("repo", protocol.MarkChange { uid: "a", note: .Some(""), role: .Some("") })?
+        let after = catalog.load_marks("repo")
+        assert !after.notes.contains("a")
+        assert after.notes.contains("b")
+    }
+}
+
+test "a notes file with a broken row refuses new notes instead of dropping the row" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.SystemEnv } {
+        std.sys.Fs.make_dir_all("repo/favorites")?
+        std.sys.write_text("repo/favorites/notes.jsonl", "{\"uid\":\"a\",\"text\":\"keep me\"}\nnot json\n")?
+        let written = try catalog.set_note("repo", protocol.MarkChange { uid: "b", note: .Some("new") })
+        assert written.is_err()
+        assert std.sys.Fs.read_text("repo/favorites/notes.jsonl")?.contains("not json")
+    }
+}

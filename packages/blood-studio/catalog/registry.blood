@@ -1,0 +1,43 @@
+/// Every source, one line each, in sidebar order. An item two sources describe keeps the path of
+/// the first and is filled in by the later one.
+namespace catalog
+
+pub fn load_sources(mut c: catalog.Catalog, mut pass: catalog.Pass)
+    needs { std.sys.Fs, std.sys.Process } fails { catalog.Failed }
+{
+    catalog.step<catalog.Cameras>(mut c, mut pass)?
+    catalog.export(mut c, mut pass, "sky")?
+    catalog.step<catalog.Rocketbox>(mut c, mut pass)?
+    catalog.step<catalog.MakeHuman>(mut c, mut pass)?
+    catalog.step<catalog.CustomCast>(mut c, mut pass)?
+    catalog.export(mut c, mut pass, "characters")?
+    catalog.export(mut c, mut pass, "wardrobe")?
+    catalog.export(mut c, mut pass, "face-and-hands")?
+    catalog.step<catalog.Dances>(mut c, mut pass)?
+    catalog.step<catalog.Mixamo>(mut c, mut pass)?
+    catalog.step<catalog.UalClips>(mut c, mut pass)?
+    catalog.export(mut c, mut pass, "beats")?
+    catalog.step<catalog.ActingModules>(mut c, mut pass)?
+    catalog.export(mut c, mut pass, "animals")?
+    catalog.export(mut c, mut pass, "film-props")?
+    catalog.step<catalog.LabAssets>(mut c, mut pass)?
+    catalog.step<catalog.WorldParts>(mut c, mut pass)?
+    catalog.step<catalog.Shelf>(mut c, mut pass)?
+    catalog.step<catalog.FilmAssets>(mut c, mut pass)?
+    catalog.step<catalog.Packs>(mut c, mut pass)?
+    catalog.step<catalog.PackPicks>(mut c, mut pass)?
+    catalog.step<catalog.Sounds>(mut c, mut pass)?
+    catalog.step<catalog.SoundKit>(mut c, mut pass)?
+    catalog.step<catalog.Voices>(mut c, mut pass)?
+    catalog.export(mut c, mut pass, "takes")?
+    catalog.export(mut c, mut pass, "looks")?
+    catalog.export(mut c, mut pass, "film-stage")?
+    catalog.step<catalog.OpenFilm>(mut c, mut pass)?
+    catalog.step<catalog.Shaders>(mut c, mut pass)?
+    catalog.step<catalog.Films>(mut c, mut pass)?
+    catalog.export(mut c, mut pass, "scripts")?
+    catalog.step<catalog.ToolLinks>(mut c, mut pass)?
+    catalog.step<catalog.Commands>(mut c, mut pass)?
+    catalog.step<catalog.EnvKeys>(mut c, mut pass)?
+    catalog.export(mut c, mut pass, "minecraft")?
+}

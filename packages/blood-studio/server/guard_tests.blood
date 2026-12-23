@@ -1,0 +1,91 @@
+namespace server
+
+priv fn visit(method: http.Method, host: str, origin: str, fetch_site: str, content_type: str) -> server.Visit {
+    server.Visit {
+        method
+        host: present(host)
+        origin: present(origin)
+        fetch_site: present(fetch_site)
+        fetch_mode: .None
+        fetch_dest: .None
+        content_type: present(content_type)
+    }
+}
+
+priv fn present(value: str) -> Option<str> { if value == "" { .None } else { .Some(value.clone()) } }
+
+priv fn judge(request: server.Visit) -> Option<server.Refusal> {
+    let gate = server.Gate { port: 8787, tailnet_name: "pc.tail1.ts.net" }
+    server.Gate.judge(gate, request, .Json)
+}
+
+test "a page that resolved its own name to us is refused" {
+    assert judge(visit(.Get, "evil.example:8787", "", "", "")) == .Some(.UnknownHost)
+    assert judge(visit(.Get, "127.0.0.1.evil.example", "", "", "")) == .Some(.UnknownHost)
+    assert judge(visit(.Get, "", "", "", "")) == .Some(.UnknownHost)
+    assert judge(visit(.Get, "127.0.0.1:9999", "", "", "")) == .Some(.UnknownHost)
+}
+
+test "loopback names need our port and the tailnet name takes any port" {
+    assert judge(visit(.Get, "127.0.0.1:8787", "", "", "")) == .None
+    assert judge(visit(.Get, "localhost:8787", "", "", "")) == .None
+    assert judge(visit(.Get, "[::1]:8787", "", "", "")) == .None
+    assert judge(visit(.Get, "PC.tail1.ts.net.", "", "", "")) == .None
+    assert judge(visit(.Get, "pc.tail1.ts.net:8495", "", "", "")) == .None
+    assert judge(visit(.Get, "other.tail1.ts.net", "", "", "")) == .Some(.UnknownHost)
+}
+
+test "our own page and command line clients may change state with JSON" {
+    let page = visit(.Post, "pc.tail1.ts.net:8495", "https://pc.tail1.ts.net:8495", "same-origin", "application/json; charset=utf-8")
+    assert judge(page) == .None
+    assert judge(visit(.Post, "127.0.0.1:8787", "", "", "application/json")) == .None
+}
+
+test "another origin cannot change state" {
+    let form = visit(.Post, "127.0.0.1:8787", "https://evil.example", "cross-site", "text/plain")
+    assert judge(form) == .Some(.ForeignOrigin)
+    let old_browser_form = visit(.Post, "127.0.0.1:8787", "https://evil.example", "", "application/json")
+    assert judge(old_browser_form) == .Some(.ForeignOrigin)
+    let sandboxed_frame = visit(.Post, "127.0.0.1:8787", "null", "", "application/json")
+    assert judge(sandboxed_frame) == .Some(.ForeignOrigin)
+    let other_port = visit(.Post, "pc.tail1.ts.net:8495", "https://pc.tail1.ts.net:8450", "same-site", "application/json")
+    assert judge(other_port) == .Some(.ForeignOrigin)
+}
+
+test "a state change that a plain form could send is refused" {
+    assert judge(visit(.Post, "127.0.0.1:8787", "", "", "text/plain")) == .Some(.NotJson)
+    assert judge(visit(.Post, "127.0.0.1:8787", "", "", "application/x-www-form-urlencoded")) == .Some(.NotJson)
+    assert judge(visit(.Post, "127.0.0.1:8787", "http://127.0.0.1:8787", "same-origin", "")) == .Some(.NotJson)
+}
+
+test "the spike routes take text only from a page that proves it is ours" {
+    let gate = server.Gate { port: 8787, tailnet_name: "" }
+    let ours = visit(.Post, "127.0.0.1:8787", "http://127.0.0.1:8787", "same-origin", "text/plain;charset=UTF-8")
+    assert server.Gate.judge(gate, ours, .JsonOrSameOriginText) == .None
+    let unproven = visit(.Post, "127.0.0.1:8787", "", "", "text/plain")
+    assert server.Gate.judge(gate, unproven, .JsonOrSameOriginText) == .Some(.NotJson)
+}
+
+test "another site may link to the dashboard but not load from it" {
+    assert judge(visit(.Get, "127.0.0.1:8787", "", "cross-site", "")) == .Some(.ForeignOrigin)
+    let link = server.Visit {
+        method: .Get
+        host: .Some("127.0.0.1:8787")
+        origin: .None
+        fetch_site: .Some("cross-site")
+        fetch_mode: .Some("navigate")
+        fetch_dest: .Some("document")
+        content_type: .None
+    }
+    assert judge(link) == .None
+}
+
+test "a proxied path cannot climb or smuggle a second request" {
+    assert server.safe_proxy_path("")
+    assert server.safe_proxy_path("api/notes/abc%20d")
+    assert !server.safe_proxy_path("api/../x")
+    assert !server.safe_proxy_path("api/%2e%2E/x")
+    assert !server.safe_proxy_path("a b")
+    assert !server.safe_proxy_path("a\r\nhost: x")
+    assert !server.safe_proxy_path("a\\b")
+}

@@ -1,0 +1,14 @@
+namespace server
+
+test "favorites and notes survive a restart" {
+    provide { std.sys.MemFs } {
+        let store = server.Store.open("state.json", 8)?
+        assert server.Store.favorite(mut store, protocol.Favorite { id: 3, favorite: true })
+        assert server.Store.note(mut store, 5, "wide shot")
+        assert !server.Store.note(mut store, 99, "no such item")
+        server.Store.save(store)?
+        let reopened = server.Store.open("state.json", 8)?
+        assert reopened.catalog.items[3].favorite
+        assert reopened.catalog.items[5].note == "wide shot"
+    }
+}

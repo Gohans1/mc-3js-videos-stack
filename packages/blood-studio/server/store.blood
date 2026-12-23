@@ -1,0 +1,53 @@
+namespace server
+
+@derive(std.Json)
+priv struct SavedNote {
+    id: u64
+    note: str
+}
+
+@derive(std.Json)
+priv struct Saved {
+    favorites: Vec<u64> = []
+    notes: Vec<SavedNote> = []
+}
+
+/// The catalog plus what people changed on it. Only the changes are written to `path`.
+pub struct Store {
+    pub path: str
+    pub catalog: protocol.Catalog
+}
+
+pub fn Store.open(path: str, count: u64) -> server.Store needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let store = server.Store { path: path.clone(), catalog: protocol.demo_catalog(count) }
+    if std.sys.Fs.exists(path)? {
+        let saved = std.json.decode<Saved>(std.sys.Fs.read_text(path)?)?
+        for id in saved.favorites { let _ = server.Store.favorite(mut store, protocol.Favorite { id, favorite: true }) }
+        for i in 0..saved.notes.len() { let _ = server.Store.note(mut store, saved.notes[i].id, saved.notes[i].note) }
+    }
+    store
+}
+
+/// `false` when no item has that id.
+pub fn Store.favorite(mut s: server.Store, change: protocol.Favorite) -> bool {
+    if change.id >= s.catalog.items.len() { return false }
+    s.catalog.items[change.id].favorite = change.favorite
+    true
+}
+
+pub fn Store.note(mut s: server.Store, id: u64, note: str) -> bool {
+    if id >= s.catalog.items.len() { return false }
+    s.catalog.items[id].note = note.clone()
+    true
+}
+
+pub fn Store.save(s: server.Store) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let saved = Saved {}
+    for i in 0..s.catalog.items.len() {
+        if s.catalog.items[i].favorite { saved.favorites.push(s.catalog.items[i].id) }
+        if s.catalog.items[i].note.len() > 0 {
+            saved.notes.push(SavedNote { id: s.catalog.items[i].id, note: s.catalog.items[i].note.clone() })
+        }
+    }
+    std.sys.Fs.write_atomic(s.path, std.bytes.of_str(std.json.encode(saved)))?
+}

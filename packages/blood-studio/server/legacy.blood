@@ -1,0 +1,50 @@
+/// The routes `web/boot.js` and the spike desktop app still call, over the generated demo catalog.
+/// Delete this file, `store.blood` and `server.App.legacy*` once both use `/api/items?…`,
+/// `/api/mark` and `/api/thumb`.
+namespace server
+
+@derive(std.Json)
+priv struct NoteBody {
+    id: u64
+    note: str
+}
+
+priv fn body<T: std.Json>(req: http.Request) -> Option<T> {
+    let text = std.bytes.to_str(req.body_bytes()) catch { _ => return .None }
+    let value = std.json.decode<T>(text) catch { _ => return .None }
+    .Some(value)
+}
+
+priv fn saved(store: server.Store) -> http.Response needs { std.sys.Fs } {
+    try {
+        server.Store.save(store)?
+        http.Response.status(204)
+    } catch {
+        std.sys.IoError { kind, .. } => http.Response.text(500, "save failed: $kind"),
+    }
+}
+
+pub fn legacy_favorite(mut app: server.App, req: http.Request) -> http.Response needs { std.sys.Fs, http.SseHub } {
+    let .Some(change) = body<protocol.Favorite>(req) else { return http.Response.status(422) }
+    if !server.Store.favorite(mut app.legacy, change) { return http.Response.status(404) }
+    let _ = http.SseHub.publish(TOPIC, http.SseFrame { event: "favorite", data: std.json.encode(change) })
+    saved(app.legacy)
+}
+
+pub fn legacy_note(mut app: server.App, req: http.Request) -> http.Response needs { std.sys.Fs } {
+    let .Some(change) = body<NoteBody>(req) else { return http.Response.status(422) }
+    if !server.Store.note(mut app.legacy, change.id, change.note) { return http.Response.status(404) }
+    saved(app.legacy)
+}
+
+pub fn legacy_thumbnail(app: server.App, req: http.Request) -> http.Response needs { std.sys.Fs } {
+    let id = std.num.parse_u64(req.param(0) ?? "") catch { _ => return http.Response.status(404) }
+    let file = std.path.join(app.legacy_thumbs, "${id % app.legacy_thumb_count}.jpg")
+    try {
+        http.Response.bytes(200, std.sys.Fs.read(file)?)
+            .with_content_type("image/jpeg")
+            .with_header("cache-control", "public, max-age=31536000, immutable")
+    } catch {
+        std.sys.IoError { .. } => http.Response.status(404),
+    }
+}

@@ -1,0 +1,25 @@
+namespace server
+
+/// A `tailscale` whose first answer does not come in time, as on a busy PC.
+priv layer SlowTailscale(asked: std.sync.Shared<std.sync.Atomic<u64>>): std.sys.Process {
+    fn run_status(cmd: std.sys.Command) -> std.sys.Output fails { std.sys.IoError } {
+        if std.sync.Shared.with(asked, { count => count.fetch_add(1, .Relaxed) }) == 0 {
+            fail std.sys.io(.TimedOut, "tailscale")
+        }
+        std.sys.Output { status: .Code { code: 0 }, stdout: r#"{"Self":{"DNSName":"PC.tail1.ts.net."}}"#, stderr: "" }
+    }
+    fn self_path() -> str fails { std.sys.IoError } { "" }
+    fn pid() -> u32 { 1 }
+    fn kill(pid: u64, sig: i32) fails { std.os.Errno } {}
+    fn ignore_sigpipe() {}
+    fn exit(code: u8) {}
+}
+
+test "a Tailscale that answers late still names this machine" {
+    let asked = std.sync.Shared.new_atomic<u64>(0)
+    defer std.sync.Shared.release_atomic(move asked)
+    let stopping = std.sync.Shared.new_atomic<u64>(0)
+    defer std.sync.Shared.release_atomic(move stopping)
+    let name: Option<str> = provide { SlowTailscale(asked), std.sys.Clock.Test } { ask_tailnet_name(stopping) }
+    assert name == .Some("pc.tail1.ts.net")
+}

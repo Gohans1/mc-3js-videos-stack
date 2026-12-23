@@ -1,0 +1,200 @@
+/// What a source adapter is. An adapter is pure: it names the files it needs and turns their
+/// contents into records; the engine does the reading, stamping and caching. Adding a source is
+/// one adapter file plus one line in `registry.blood`.
+namespace catalog
+
+pub trait Source {
+    /// Stable: it names the source's cache file and its problems.
+    fn name() -> str
+    fn inputs() -> Vec<catalog.Input>
+    fn records(files: catalog.Files, mut out: catalog.Out)
+}
+
+/// A path pattern under `{repo}`, `{local}` (the repo's vault) or `{external}` (the external
+/// vault). A segment is a name, `*`, `*.ext,ext` or `**` (any depth).
+@derive(std.Json, Eq)
+pub struct Input {
+    pub pattern: str
+    /// Whether the matched files' text is loaded, or only their paths listed.
+    pub read: bool = false
+}
+
+pub fn read(pattern: str) -> catalog.Input { catalog.Input { pattern: pattern.clone(), read: true } }
+
+pub fn list(pattern: str) -> catalog.Input { catalog.Input { pattern: pattern.clone() } }
+
+pub struct Doc {
+    pub path: str
+    pub text: str
+}
+
+/// The resolved directories patterns start from, with `/` separators.
+@derive(std.Json, Eq)
+pub struct Roots {
+    pub repo: str
+    pub local: str
+    pub external: str
+}
+
+pub struct Files {
+    pub roots: catalog.Roots
+    pub docs: Vec<catalog.Doc> = []
+    pub paths: Vec<str> = []
+}
+
+pub struct Out {
+    pub source: str
+    pub records: Vec<protocol.Record> = []
+    pub problems: Vec<protocol.Problem> = []
+}
+
+pub fn Out.add(mut out: catalog.Out, move record: protocol.Record) { out.records.push(move record) }
+
+pub fn Out.error(mut out: catalog.Out, message: str, path: str) {
+    out.problems.push(protocol.Problem { source: out.source.clone(), severity: "error", message: message.clone(), path: path.clone() })
+}
+
+pub fn Out.warn(mut out: catalog.Out, message: str, path: str) {
+    out.problems.push(protocol.Problem { source: out.source.clone(), severity: "warning", message: message.clone(), path: path.clone() })
+}
+
+// ---- JSON helpers shared by the adapters ----
+
+/// The parsed document, or a problem naming the file.
+pub fn Out.json(mut out: catalog.Out, doc: catalog.Doc) -> Option<std.json.Value> {
+    let text: view str = if doc.text.starts_with("\u{FEFF}") { doc.text[3..] } else { doc.text[0..] }
+    try {
+        .Some(std.json.Value.parse(text)?)
+    } catch {
+        std.json.Bad { .. } => {
+            out.error("not valid JSON", doc.path)
+            .None
+        },
+    }
+}
+
+/// The text at `key`, or empty.
+pub fn text(v: std.json.Value, key: str) -> str {
+    match v.get_view(key) {
+        .Some(x) => x.as_str() ?? ""
+        .None => ""
+    }
+}
+
+pub fn number(v: std.json.Value, key: str) -> Option<f64> {
+    match v.get_view(key) {
+        .Some(x) => x.as_f64()
+        .None => .None
+    }
+}
+
+pub fn flag(v: std.json.Value, key: str) -> bool {
+    match v.get_view(key) {
+        .Some(x) => x.as_bool() ?? false
+        .None => false
+    }
+}
+
+/// The strings in the array at `key`.
+pub fn strings(v: std.json.Value, key: str) -> Vec<str> {
+    let out: Vec<str> = []
+    if v.get_view(key) is .Some(items) {
+        for i in 0..items.len() {
+            if items.at_view(i) is .Some(item) && item.as_str_view() is .Some(s) { out.push(s.to_owned()) }
+        }
+    }
+    out
+}
+
+/// An object's keys, in document order.
+pub fn keys(v: std.json.Value) -> Vec<str> {
+    let out: Vec<str> = []
+    if v is .Object { keys, .. } {
+        for i in 0..keys.len() { out.push(keys[i].clone()) }
+    }
+    out
+}
+
+// ---- path and title helpers ----
+
+pub fn file_name(path: str) -> view str {
+    let cut: u64 = 0
+    for i in 0..path.len() {
+        if path.byte(i) == '/' { cut = i + 1 }
+    }
+    path[cut..]
+}
+
+pub fn parent_dir(path: str) -> view str {
+    let cut: u64 = 0
+    for i in 0..path.len() {
+        if path.byte(i) == '/' { cut = i }
+    }
+    path[0..cut]
+}
+
+/// The file name without its last extension.
+pub fn stem(path: str) -> view str {
+    let name: view str = catalog.file_name(path)
+    let cut = name.len()
+    for i in 0..name.len() {
+        if name.byte(i) == '.' && i > 0 { cut = i }
+    }
+    name[0..cut]
+}
+
+/// The segments of `path` below `base`; empty when it is not below it.
+pub fn below(path: str, base: str) -> Vec<str> {
+    let out: Vec<str> = []
+    if !path.starts_with(base) || path.len() <= base.len() + 1 { return out }
+    let rest = "${path[base.len() + 1..]}"
+    for part in rest.split("/") { out.push(part.clone()) }
+    out
+}
+
+/// `crocodile_fall-v2` -> `Crocodile fall v2`.
+pub fn words(slug: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(slug.len())
+    for i in 0..slug.len() {
+        let c = slug.byte(i)
+        if c == '_' || c == '-' {
+            if out.len() > 0 { out.push_byte(' ') }
+        } else if out.is_empty() && c >= 'a' && c <= 'z' {
+            out.push_byte(c - 32)
+        } else {
+            out.push_byte(c)
+        }
+    }
+    out.to_str() catch { std.Malformed { .. } => "$slug" }
+}
+
+/// The first 16 hex digits of the BLAKE3 of `text`: a short stable key.
+pub fn hex8(text: str) -> str {
+    let digest = std.hash.blake3(std.bytes.of_str(text))
+    let out = ""
+    for i in 0..8 {
+        out.push_byte(std.enc.hex_digit_lower((digest[i] >> 4).to_u64()) & 127)
+        out.push_byte(std.enc.hex_digit_lower((digest[i] & 15).to_u64()) & 127)
+    }
+    out
+}
+
+pub fn fact(key: str, value: str) -> protocol.Fact { protocol.Fact { key: key.clone(), value: value.clone() } }
+
+/// What a licence text allows, in the dashboard's few classes.
+pub fn redistribute(license: str) -> str {
+    let l = std.text.lower(license)
+    if l.is_empty() { return "" }
+    if l.contains("fab") { return "personal" }
+    if l.contains("mixamo") || l.contains("sonniss") || l.contains("mixkit") || l.contains("pixabay") || l.contains("mojang") {
+        return "no-raw"
+    }
+    if l.contains("cc0") || l.contains("public domain") || l == "mit" || l.contains("apache") || l.contains("ofl") || l.contains("earshot") {
+        return "free"
+    }
+    if l.contains("cc by") || l.contains("cc-by") || l.contains("creative commons attribution") || l.contains("cc attribution") {
+        return "credit"
+    }
+    if l.contains("mod") || l.contains("all rights") { return "mod" }
+    "unknown"
+}

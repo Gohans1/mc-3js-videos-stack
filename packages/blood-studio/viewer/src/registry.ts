@@ -1,0 +1,51 @@
+
+import type { ViewerRecord } from "./messages";
+import type { Kind } from "./session";
+
+const loader = (r: ViewerRecord) => r.preview?.loader ?? "";
+const PICTURE = /\.(png|jpe?g|webp|gif)$/i;
+
+export const KINDS: readonly Kind[] = [
+  {
+    id: "character",
+    surface: "stage",
+    matches: (r) => r.kind === "avatar" || ["fbx-clip", "ual-clip", "dance"].includes(loader(r)),
+    load: async () => (await import("./kinds/character")).open,
+  },
+  {
+    id: "camera",
+    surface: "own",
+    matches: (r) => loader(r) === "camera",
+    load: async () => (await import("./kinds/camera")).open,
+  },
+  {
+    id: "prop",
+    surface: "stage",
+    matches: (r) => loader(r) === "film-prop",
+    load: async () => (await import("./kinds/prop")).open,
+  },
+  {
+    id: "hdri",
+    surface: "stage",
+    matches: (r) => loader(r) === "hdri",
+    load: async () => (await import("./kinds/hdri")).open,
+  },
+  {
+    id: "model",
+    surface: "stage",
+    matches: (r) => loader(r) === "gltf",
+    load: async () => (await import("./kinds/model")).open,
+  },
+  {
+    id: "texture",
+    surface: "stage",
+    matches: (r) => r.kind === "texture" && PICTURE.test(r.file ?? ""),
+    load: async () => (await import("./kinds/texture")).open,
+  },
+  {
+    id: "media",
+    surface: "dom",
+    matches: (r) => Boolean(r.preview?.video || r.preview?.audio || r.preview?.thumb),
+    load: async () => (await import("./kinds/media")).open,
+  },
+];
