@@ -240,10 +240,9 @@ test("'use this take' says which words the saved clips lose until the resize is 
   );
 }, 60_000);
 
-test("a recording applied from the playground saves its resize as a tool's, with no Confirm to ask for", async () => {
+const applyFromPlayground = async () => {
   const conf = { soundTimeline: "src/timeline/audio.json", ...read("package.json")["live-studio"] };
   write("package.json", { "live-studio": conf });
-  fadeTheClip();
   mkdirSync(join(film, "voice/playground/audio"), { recursive: true });
   record("voice/playground/audio/slow.wav", 7);
   const playground = openVoicePlayground({
@@ -268,12 +267,27 @@ test("a recording applied from the playground saves its resize as a tool's, with
       [["audioFile", "audio", readFileSync(join(film, "voice/playground/audio/slow.wav")), "slow.wav"]],
     );
 
-    const applied = await library.applyToFilm({ itemId: item.id, takeId: "01" });
-
-    const sound = openTimelineFile(film, "src/timeline/audio.json", SoundTimeline);
-    expect(sound.collaboration().protected).toEqual([]);
-    expect((applied.warnings ?? []).join("\n")).not.toMatch(/Confirm/);
+    return await library.applyToFilm({ itemId: item.id, takeId: "01" });
   } finally {
     playground.close?.();
   }
+};
+
+test("a recording applied from the playground saves its resize as a tool's, with no Confirm to ask for", async () => {
+  fadeTheClip();
+
+  const applied = await applyFromPlayground();
+
+  const sound = openTimelineFile(film, "src/timeline/audio.json", SoundTimeline);
+  expect(sound.collaboration().protected).toEqual([]);
+  expect((applied.warnings ?? []).join("\n")).not.toMatch(/Confirm/);
+}, 60_000);
+
+test("a recording applied from the playground to a film with no audio timeline file switches the take", async () => {
+  rmSync(join(film, "src/timeline/audio.json"));
+
+  const applied = await applyFromPlayground();
+
+  expect(applied.ok).toBe(true);
+  expect(existsSync(join(film, "src/timeline/audio.json"))).toBe(false);
 }, 60_000);

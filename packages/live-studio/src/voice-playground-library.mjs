@@ -642,7 +642,7 @@ export function createPlaygroundLibrary({
         ? [swapped.swapped]
         : [];
     let notes = [];
-    if (timeline) {
+    if (before) {
       try {
         const sound = openToolEdit(project, conf.soundTimeline);
         sound.write((audio) =>
