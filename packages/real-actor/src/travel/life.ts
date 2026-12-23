@@ -22,6 +22,7 @@ export function livenUp(s: BodyState, t: number, seed: number): void {
   const offset = hash(seed, 1) * 23;
   const u = t + offset;
   s.idle = offset + t * (0.9 + 0.2 * hash(seed, 2));
+  s.phase += hash(seed, 14);
   s.earL = Math.max(s.perk, flick(u, seed + 3, 2.7, 0.3));
   s.earR = Math.max(s.perk, flick(u, seed + 4, 3.3, 0.3));
   s.tail = 0.35 * flick(u, seed + 5, 3.9, 0.5) * (hash(Math.floor(u / 3.9), seed + 6) < 0.5 ? -1 : 1) + 0.05 * Math.sin(u * 1.3);

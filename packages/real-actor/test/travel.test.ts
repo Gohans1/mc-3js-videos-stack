@@ -125,6 +125,24 @@ describe("animal travel", () => {
     pose(seeked).forEach((v, i) => expect(v).toBeCloseTo(want[i]!, 5));
   });
 
+  test("keeps two animals on the same route out of step", () => {
+    const stepping = (seed: number) => {
+      const rig = animal();
+      travel(
+        rig,
+        [
+          { t: 0, at: [0, 0] },
+          { t: 5, at: [0, 6] },
+        ],
+        { seed },
+      ).at(2.5);
+      return paws(rig);
+    };
+    const one = stepping(1);
+    const apart = stepping(2).map((paw, k) => paw.distanceTo(one[k]!));
+    expect(Math.max(...apart)).toBeGreaterThan(0.1);
+  });
+
   test("crouches, flies a gravity arc and gives on landing", () => {
     const rig = animal();
     const tr = travel(rig, [
