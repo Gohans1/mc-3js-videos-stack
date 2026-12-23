@@ -2,6 +2,7 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -9,6 +10,7 @@ import { parseArgs } from "node:util";
 import { defaultGpuLockPath } from "../src/gpu-lock.mjs";
 import { BLOCKING, FILMS, GROUPS, QUICK_FILMS, QUICK_GROUPS, STEPS } from "./render-bench/cases.mjs";
 import { assertCleanCheckout, freezeFilm, removeWork, WORK_PREFIX } from "./render-bench/films.mjs";
+import { assertBenchHome, claimFolder } from "./render-bench/home.mjs";
 import { pendingUnits, planUnits, readRows, TURN_CAP_MS } from "./render-bench/plan.mjs";
 import { report, reportText, scoreRow } from "./render-bench/report.mjs";
 import { runBlocking, runUnit } from "./render-bench/run.mjs";
@@ -32,8 +34,9 @@ films/_rb-* into it. Never the main checkout.
                      (still-first) works too. blocking = four tiny test-page films asked for a still at the same moment, on the GPU
   --until 18:30      start no unit after this local time (--hours 3 likewise); the same command later goes on
   --run <name>       the folder of the saved runs (default <sha a>-<sha b>); runs are appended one by one
-  --home <dir>       frozen films, caches, runs (default RENDER_BENCH_HOME, else <repo>/.render-bench).
-                     Keep it outside virus-scanned temp folders
+  --home <dir>       frozen films, caches, runs (default RENDER_BENCH_HOME, else ~/.render-bench). The bench deletes
+                     files there: an empty folder or an earlier home, outside every git checkout. Keep it outside
+                     virus-scanned folders
   --films-from <dir> the checkout whose films/ and templates/ are frozen, once (default the main checkout)
   --chrome <exe>     the headless Chrome both sides use (default the vault of --films-from)
   --quick            a tiny test page on SwiftShader, one Chrome at a time, a few minutes, no GPU lock.
@@ -77,7 +80,14 @@ if (!["run", "report", "row", "clean"].includes(command)) fail(`unknown command 
 
 const git = (checkout, ...args) => execFileSync("git", ["-C", checkout, ...args], { encoding: "utf8" }).trim();
 const mainCheckout = () => git(ROOT, "worktree", "list", "--porcelain").split(/\r?\n/)[0].slice("worktree ".length);
-const home = resolve(opt.home ?? process.env.RENDER_BENCH_HOME ?? join(ROOT, ".render-bench"));
+const orFail = (action) => {
+  try {
+    return action();
+  } catch (error) {
+    return fail(error.message);
+  }
+};
+const home = orFail(() => assertBenchHome(opt.home ?? process.env.RENDER_BENCH_HOME ?? join(homedir(), ".render-bench")));
 const runsDir = join(home, "runs");
 
 const sideOf = (dir) => {
@@ -135,6 +145,7 @@ const workCopies = (config) =>
   });
 
 if (command === "clean") {
+  orFail(() => claimFolder(home));
   const names = existsSync(runsDir) ? readdirSync(runsDir) : [];
   for (const name of names)
     for (const work of workCopies(readConfig(name))) console.log(`removed ${removeWork(work)}`);
@@ -186,6 +197,8 @@ const until = (() => {
 if (until !== null && !Number.isFinite(until)) fail("--until takes HH:MM and --hours a number");
 
 const sides = { a: sideOf(opt.a), b: sideOf(opt.b) };
+orFail(() => claimFolder(home));
+for (const checkout of new Set([sides.a.checkout, sides.b.checkout])) orFail(() => claimFolder(join(checkout, "films")));
 const short = (side) => side.sha.replace(/^(.{9})[0-9a-f]*/, "$1");
 const name = opt.run ?? `${quick ? "quick-" : ""}${short(sides.a)}-${short(sides.b)}`;
 const runDir = join(runsDir, name);

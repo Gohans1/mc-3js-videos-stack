@@ -16,6 +16,8 @@ import {
 } from "node:fs";
 import { dirname, join, posix, relative } from "node:path";
 
+import { assertBenchHome } from "./home.mjs";
+
 const SKIP = new Set(["node_modules", "renders", ".studio", "__pycache__", "logs", "notes", "references", "retired"]);
 const SMALL_ASSET = 64 * 1024;
 export const WORK_PREFIX = "_rb-";
@@ -87,6 +89,7 @@ export const frozenDir = (home, name) => join(home, "films", name);
 const manifestFile = (home, name) => join(home, "films", `${name}.manifest.json`);
 
 export const freezeFilm = ({ home, name, spec, from }) => {
+  assertBenchHome(home);
   const source = join(from, spec.from);
   const frozen = frozenDir(home, name);
   const saved = json(manifestFile(home, name), null);
@@ -120,7 +123,7 @@ export const workDir = (checkout, side, name) => join(checkout, "films", `${WORK
 
 export const assertCleanCheckout = (checkout) => {
   const films = join(checkout, "films");
-  const own = existsSync(films) ? readdirSync(films).filter((f) => !f.startsWith(WORK_PREFIX)) : [];
+  const own = existsSync(films) ? readdirSync(films).filter((f) => !f.startsWith("_rb")) : [];
   if (own.length)
     throw new Error(
       `${checkout} holds films of its own (${own.slice(0, 3).join(", ")}): the bench writes into films/, so give it a worktree nobody makes films in (git worktree add --detach <path> <sha>, then bun install)`,
