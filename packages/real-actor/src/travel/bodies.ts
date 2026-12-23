@@ -50,10 +50,14 @@ export interface AnimalBody {
   runFrom: number;
   turns?: { left: TurnClip; right: TurnClip };
   starts?: Partial<Record<Gait, { name: string; seconds: number }>>;
-  jumps?: boolean;
+  jumps?: { off: number; down: number };
   pose(s: BodyState): void;
 }
 
+const GAIT_CLIPS: Record<"deer" | "cat", Partial<Record<Gait, string>>> = {
+  deer: { walk: "Walk", trot: "Trot", run: "Run", sneak: "Sneak" },
+  cat: { walk: "Walk", run: "Run_Gallop", sneak: "Walk" },
+};
 const SAMPLES = 48;
 const PLANTED = 0.035;
 
@@ -163,6 +167,30 @@ export function turnTau(clip: TurnClip, share: number): number {
   return clip.seconds;
 }
 
+function jumpClip(rig: QuadrupedRig, stand: string, seconds: number) {
+  return atRest(rig, () => {
+    const rest = paws(rig, DEER_LEGS, [[stand, 0, 1]]).map((p) => p.y);
+    const height = rig.world("RigPelvis_02").y;
+    const steps = SAMPLES * 2;
+    const rows = Array.from({ length: steps + 1 }, (_, i) => {
+      const at = paws(rig, DEER_LEGS, [["JumpStand", (i / steps) * seconds * 0.999, 1]]);
+      return { pelvis: rig.world("RigPelvis_02").y, low: Math.min(...at.map((p, k) => p.y - rest[k]!)) };
+    });
+    const apex = rows.reduce((best, r, i) => (r.pelvis > rows[best]!.pelvis ? i : best), 0);
+    const touches = (r: { low: number }) => r.low < 0.03 * height;
+    const lows = rows.map((r) => r.low);
+    return {
+      off: (rows.slice(0, apex).findLastIndex(touches) / steps) * seconds,
+      down: ((apex + rows.slice(apex).findIndex(touches)) / steps) * seconds,
+      low(tau: number) {
+        const f = THREE.MathUtils.clamp(tau / seconds, 0, 1) * steps;
+        const i = Math.min(steps - 1, Math.floor(f));
+        return THREE.MathUtils.lerp(lows[i]!, lows[i + 1]!, f - i);
+      },
+    };
+  });
+}
+
 function shares(s: BodyState) {
   let left = 1;
   const take = (w: number) => {
@@ -183,7 +211,6 @@ function shares(s: BodyState) {
 type Draft = Omit<AnimalBody, "hip" | "stand" | "home" | "hinges"> & { rest: QuadrupedClipMix } & ThisType<AnimalBody>;
 
 function deerBody(rig: QuadrupedRig, clips: Map<string, number>): Draft {
-  const names: Record<Gait, string> = { walk: "Walk", trot: "Trot", run: "Run", sneak: "Sneak" };
   const stand = ["Stand_Breathing_01", "Stand_Idle_02", "Take 001"].find((c) => clips.has(c))!;
   const starts: AnimalBody["starts"] = {};
   for (const [g, name] of [["walk", "Trans_Stand_to_WalkSlow"], ["trot", "Trans_Stand_to_Trot"], ["run", "Trans_Stand_to_Run"]] as const) {
@@ -196,24 +223,7 @@ function deerBody(rig: QuadrupedRig, clips: Map<string, number>): Draft {
         return a.yaw.at(-1)! > 0 ? { left: a, right: b } : { left: b, right: a };
       })()
     : undefined;
-  const jumps = clips.has("JumpStand");
-  let pelvisRest = 0;
-  const lifts = jumps
-    ? atRest(rig, () => {
-        const up = (mix: QuadrupedClipMix) => {
-          rig.play(mix, rooted);
-          rig.root.updateMatrixWorld(true);
-          return rig.world("RigPelvis_02").y;
-        };
-        pelvisRest = up([[stand, 0, 1]]);
-        return Array.from({ length: SAMPLES + 1 }, (_, i) => up([["JumpStand", (i / SAMPLES) * clips.get("JumpStand")! * 0.999, 1]]));
-      })
-    : [];
-  const lift = (tau: number) => {
-    const f = THREE.MathUtils.clamp(tau / clips.get("JumpStand")!, 0, 1) * SAMPLES;
-    const i = Math.min(SAMPLES - 1, Math.floor(f));
-    return THREE.MathUtils.lerp(lifts[i]!, lifts[i + 1]!, f - i) - pelvisRest;
-  };
+  const leap = clips.has("JumpStand") ? jumpClip(rig, stand, clips.get("JumpStand")!) : undefined;
   return {
     rig,
     kind: "deer",
@@ -225,7 +235,7 @@ function deerBody(rig: QuadrupedRig, clips: Map<string, number>): Draft {
     runFrom: 2.5,
     turns,
     starts,
-    jumps,
+    jumps: leap,
     rest: [[stand, 0, 1]],
     pose(s) {
       const w = shares(s);
@@ -235,7 +245,7 @@ function deerBody(rig: QuadrupedRig, clips: Map<string, number>): Draft {
       for (const g of GAITS) {
         const shape = this.gaits[g];
         const share = w.gait(g);
-        if (shape && share > 0) mix.push([names[g], frac(s.phase + shape.lead) * clips.get(names[g])!, share]);
+        if (shape && share > 0) mix.push([GAIT_CLIPS.deer[g]!, frac(s.phase + shape.lead) * clips.get(GAIT_CLIPS.deer[g]!)!, share]);
       }
       let yaw = s.yaw;
       if (turns && w.turn > 0) {
@@ -246,9 +256,9 @@ function deerBody(rig: QuadrupedRig, clips: Map<string, number>): Draft {
       const starting = starts[GAITS[Math.round(s.startGait)]!];
       if (starting && w.start > 0) mix.push([starting.name, Math.min(s.startTau, starting.seconds * 0.999), w.start]);
       let y = s.y;
-      if (jumps && w.jump > 0) {
+      if (leap && w.jump > 0) {
         mix.push(["JumpStand", Math.min(s.jumpTau, clips.get("JumpStand")! * 0.999), w.jump]);
-        y -= lift(s.jumpTau) * w.jump;
+        y -= leap.low(s.jumpTau) * w.jump;
       }
       rig.root.position.set(s.x, y, s.z);
       rig.root.rotation.set(s.pitch, yaw, s.roll, "YXZ");
@@ -280,12 +290,11 @@ function catBody(rig: QuadrupedRig, clips: Map<string, number>): Draft {
     rest: [["Idle_Breathe", 0, 1]],
     pose(s) {
       const w = shares(s);
-      const names: Record<Gait, string> = { walk: "Walk", trot: "Walk", run, sneak: "Walk" };
       const clipsNow: [string, number, number][] = [["Idle_Breathe", s.idle, w.stand + w.graze + w.turn + w.start]];
       for (const g of GAITS) {
         const shape = this.gaits[g];
         const share = w.gait(g);
-        if (shape && share > 0) clipsNow.push([names[g], frac(s.phase + shape.lead) * clips.get(names[g])!, share]);
+        if (shape && share > 0) clipsNow.push([GAIT_CLIPS.cat[g]!, frac(s.phase + shape.lead) * clips.get(GAIT_CLIPS.cat[g]!)!, share]);
       }
       if (w.jump > 0) clipsNow.push([run, (0.15 + 0.5 * THREE.MathUtils.clamp(s.arc, 0, 1)) * clips.get(run)!, w.jump]);
       const crouch = s.sneak + s.dip / (0.35 * this.hip);
@@ -369,6 +378,7 @@ function dogBody(rig: CanineActor): Draft {
         ears: 0.3 + 0.6 * Math.max(s.earL, s.earR),
         tail: [s.tail, -0.2 + s.tailUp],
         jaw: 0,
+        breath: s.idle * 1.4,
         blink: s.blink,
         paws: { FL: targets[0]!, FR: targets[1]!, BL: targets[2]!, BR: targets[3]! },
       });
@@ -401,14 +411,11 @@ export function animalBody(rig: QuadrupedRig): AnimalBody {
   const walk = clips.get("Walk");
   const bent: QuadrupedClipMix[] = body.kind !== "dog" && walk ? Array.from({ length: 16 }, (_, i) => [["Walk", (i / 16) * walk, 1]]) : [rest];
   const full: AnimalBody = { ...body, hip: measured.hip, home: measured.home, hinges: hinges(rig, body.legs, bent), stand: measured.home.map((p) => p.y) };
-  const has = (g: Gait): [string, string] | null => {
-    if (full.kind === "dog") return ["", ""];
-    const name = full.kind === "deer" ? { walk: "Walk", trot: "Trot", run: "Run", sneak: "Sneak" }[g] : { walk: "Walk", trot: null, run: "Run_Gallop", sneak: "Walk" }[g];
-    return name && clips.has(name) ? [name, name] : null;
-  };
+  const names: Partial<Record<Gait, string>> = full.kind === "dog" ? {} : GAIT_CLIPS[full.kind];
   for (const g of GAITS) {
-    const clip = has(g);
-    if (clip) full.gaits[g] = full.kind === "dog" ? { stride: 0, lead: 0 } : measureGait(rig, full.legs, full.hip, clip[0], clips.get(clip[0])!);
+    const clip = names[g];
+    if (full.kind === "dog") full.gaits[g] = { stride: 0, lead: 0 };
+    else if (clip && clips.has(clip)) full.gaits[g] = measureGait(rig, full.legs, full.hip, clip, clips.get(clip)!);
   }
   built.set(rig, { scale, body: full });
   return full;

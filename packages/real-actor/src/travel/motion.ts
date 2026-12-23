@@ -1,7 +1,7 @@
 import * as THREE from "three";
 
 import { type AnimalBody, type BodyState, FIELDS, type Gait, GAITS, turnTau } from "./bodies";
-import { type AnimalCue, animalPath } from "./path";
+import { type AnimalCue, animalPath, turnSeconds, wrap } from "./path";
 
 export const HZ = 60;
 const G = 9.81;
@@ -18,7 +18,6 @@ const eased = (x: number) => THREE.MathUtils.smoothstep(x, 0, 1);
 const bump = (x: number) => (x > 0 && x < 1 ? Math.sin(Math.PI * x) : 0);
 const during = (t: number, from: number, to: number, rise: number, fall: number) =>
   eased((t - from) / rise) * (1 - eased((t - to + fall) / fall));
-const wrap = (a: number) => THREE.MathUtils.euclideanModulo(a + Math.PI, Math.PI * 2) - Math.PI;
 
 function smoothed(values: Float32Array, reach: number): Float32Array {
   const out = new Float32Array(values.length);
@@ -88,7 +87,9 @@ export function bakeMotion(body: AnimalBody, cues: readonly AnimalCue[], ground:
       const angle = wrap(yaw - facing);
       if (Math.abs(angle) < 0.02) return;
       const fast = bolts(at);
-      const seconds = Math.min(Math.max(0.3, Math.abs(angle) / (fast ? 7 : 1.8) + 0.2), Math.max(0.3, (b - a) / HZ + 0.2));
+      const wanted = fast ? Math.abs(angle) / 7 + 0.2 : turnSeconds(angle);
+      const room = Math.max(0.3, (b - a) / HZ + (a === 0 && ending ? 0.15 : 0.2));
+      const seconds = Math.min(Math.max(0.3, wanted), room);
       own.push({ from: ending ? at - seconds : at, seconds, angle, fast });
       facing = yaw;
     };
@@ -250,19 +251,24 @@ export function bakeMotion(body: AnimalBody, cues: readonly AnimalCue[], ground:
     const run = Math.hypot(land.at[0] - c.at[0], land.at[1] - c.at[1]) / T;
     const fall = Math.abs(rise - G * T);
     const give = h * THREE.MathUtils.clamp(0.1 * Math.sqrt(fall / Math.sqrt(G * h)), 0.05, 0.2);
+    const clip = body.jumps;
+    const tail = v[Math.min(n - 1, Math.round((land.t + 0.1 - from) * HZ))]! > full ? 0.05 : 0.5;
     each(c.t - 0.3, land.t + 0.5, (i, t) => {
       const u = t - c.t;
+      if (u >= T) set(i, "arc", 1);
       if (u > 0 && u < T) {
         set(i, "y", y0 + rise * u - (G / 2) * u * u);
         set(i, "air", during(t, c.t, land.t, 0.08, 0.08) > 0.5 ? 1 : 0);
         set(i, "arc", u / T);
         const along = -Math.atan2(rise - G * u, Math.max(run, 0.5));
-        set(i, "pitch", THREE.MathUtils.lerp(read(i, "pitch"), (body.jumps ? 0.2 : 0.55) * along, during(t, c.t, land.t, 0.12, 0.12)));
+        if (!clip) set(i, "pitch", THREE.MathUtils.lerp(read(i, "pitch"), 0.55 * along, during(t, c.t, land.t, 0.12, 0.12)));
       }
-      add(i, "dip", 0.14 * h * bump((u + 0.24) / 0.24));
-      add(i, "dip", give * bump((t - land.t) / 0.36));
-      set(i, "jump", during(t, c.t - 0.3, land.t + 0.5, 0.15, 0.2));
-      set(i, "jumpTau", t < c.t ? 0.2 + (0.22 * (u + 0.3)) / 0.3 : t < land.t ? 0.42 + (0.73 * u) / T : 1.15 + t - land.t);
+      if (clip) set(i, "jumpTau", u < 0 ? clip.off + (0.22 * u) / 0.3 : u < T ? clip.off + ((clip.down - clip.off) * u) / T : clip.down + u - T);
+      else {
+        add(i, "dip", 0.14 * h * bump((u + 0.24) / 0.24));
+        add(i, "dip", give * bump((t - land.t) / 0.36));
+      }
+      set(i, "jump", during(t, c.t - 0.3, land.t + tail, 0.15, 0.2));
       set(i, "quiet", 0);
     });
   });
@@ -332,6 +338,7 @@ export function bakeMotion(body: AnimalBody, cues: readonly AnimalCue[], ground:
         const b = fields[(i + 1) * FIELDS.length + j]!;
         out[key] = unblended.has(key) ? (k < 0.5 ? a : b) : a + (b - a) * k;
       }
+      out.grazeTau += Math.max(0, t - from - (n - 1) / HZ);
       return out;
     },
   };

@@ -18,7 +18,7 @@ function glance(t: number, seed: number, every: number): number {
   return THREE.MathUtils.lerp(to(slot - 1), to(slot), eased(((t / every - slot) * every) / 0.7));
 }
 
-export function livenUp(s: BodyState, t: number, seed: number): void {
+export function livenUp(s: BodyState, t: number, seed: number, nibbles: boolean): void {
   const offset = hash(seed, 1) * 23;
   const u = t + offset;
   s.idle = offset + t * (0.9 + 0.2 * hash(seed, 2));
@@ -30,6 +30,7 @@ export function livenUp(s: BodyState, t: number, seed: number): void {
   s.neckSide += s.quiet * glance(u, seed + 8, 3.6 + 1.5 * hash(seed, 9));
   s.neckDown += s.quiet * 0.25 * glance(u, seed + 10, 4.7);
   s.blink = lidShut(u % (3 + 2 * hash(seed, 11)));
+  if (nibbles) s.neckDown += s.graze * 0.12 * Math.sin(u * 2.3) * (0.6 + 0.4 * Math.sin(u * 0.7));
 }
 
 export function weightShift(t: number, seed: number): readonly [side: number, ahead: number] {

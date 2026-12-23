@@ -47,7 +47,7 @@ export function travel(rig: QuadrupedRig, cues: readonly AnimalCue[], o: TravelO
   const paws = body.legs.map(() => new THREE.Vector3());
   const pose = (t: number): BodyState => {
     const s = motion.state(t);
-    livenUp(s, t, seed);
+    livenUp(s, t, seed, body.kind !== "deer");
     body.pose(s);
     o.dress?.(rig);
     forward.set(Math.sin(s.yaw), 0, Math.cos(s.yaw));

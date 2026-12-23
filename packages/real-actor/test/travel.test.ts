@@ -1,70 +1,30 @@
 import { describe, expect, test } from "bun:test";
 import * as THREE from "three";
 
-import { createQuadrupedRig, type QuadrupedRig } from "../src/quadruped";
+import type { QuadrupedRig } from "../src/quadruped";
 import { type AnimalCue, travel } from "../src/travel";
+import { catStandIn as animal, deerStandIn, paws, wolfStandIn } from "./animal-stand-ins";
 
-const HIP = 1;
-const SEGMENT = 0.55;
-const KEYS = 40;
-const LEGS = [
-  { upper: "upperarmL", lower: "forearmL", end: "handL", side: 0.2, lands: 0.25, knee: 1 },
-  { upper: "upperarmR", lower: "forearmR", end: "handR", side: -0.2, lands: 0.75, knee: 1 },
-  { upper: "thighL", lower: "shinL", end: "footL", side: 0.2, lands: 0, knee: -1 },
-  { upper: "thighR", lower: "shinR", end: "footR", side: -0.2, lands: 0.5, knee: -1 },
-] as const;
-
-function bone(name: string, at: [number, number, number], parent: THREE.Object3D): THREE.Bone {
-  const b = new THREE.Bone();
-  b.name = name;
-  b.position.set(...at);
-  parent.add(b);
-  return b;
-}
-
-function turns(name: string, times: number[], angles: number[]): THREE.QuaternionKeyframeTrack {
-  const values = angles.flatMap((a) => new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), a).toArray());
-  return new THREE.QuaternionKeyframeTrack(`${name}.quaternion`, times, values);
-}
-
-function legTracks(leg: (typeof LEGS)[number], seconds: number, at: (phase: number) => [forward: number, up: number]) {
-  const times = Array.from({ length: KEYS + 1 }, (_, i) => (i / KEYS) * seconds);
-  const angles = times.map((t) => {
-    const [forward, up] = at(THREE.MathUtils.euclideanModulo(t / seconds - leg.lands, 1));
-    const down = HIP - up;
-    const aim = Math.atan2(-forward, down);
-    const bend = leg.knee * Math.acos(Math.hypot(forward, down) / (2 * SEGMENT));
-    return [aim + bend, -2 * bend, bend - aim];
-  });
-  return [leg.upper, leg.lower, leg.end].map((name, k) => turns(name, times, angles.map((a) => a[k]!)));
-}
-
-function walk(u: number): [number, number] {
-  if (u < 0.6) return [0.3 - u, 0];
-  const swing = (u - 0.6) / 0.4;
-  return [-0.3 + 0.6 * THREE.MathUtils.smoothstep(swing, 0, 1), 0.15 * Math.sin(Math.PI * swing)];
-}
-
-function animal(): QuadrupedRig {
-  const model = new THREE.Group();
-  const pelvis = bone("pelvis", [0, HIP, -0.5], model);
-  const chest = bone("spine_01", [0, 0, 1], pelvis);
-  const neck = bone("neck_01", [0, 0.2, 0.3], chest);
-  const head = bone("head", [0, 0.2, 0.3], neck);
-  bone("nose", [0, 0, 0.3], head);
-  for (const leg of LEGS) {
-    const upper = bone(leg.upper, [leg.side, 0, 0], leg.knee > 0 ? chest : pelvis);
-    bone(leg.end, [0, -SEGMENT, 0], bone(leg.lower, [0, -SEGMENT, 0], upper));
-  }
-  model.animations = [
-    new THREE.AnimationClip("Walk", 1, LEGS.flatMap((leg) => legTracks(leg, 1, walk))),
-    new THREE.AnimationClip("Idle_Breathe", 1, LEGS.flatMap((leg) => legTracks(leg, 1, () => [0, 0]))),
-  ];
-  return createQuadrupedRig("Stand-in", model);
-}
-
-const paws = (rig: QuadrupedRig) => LEGS.map((l) => rig.world(l.end.replace(/([LR])$/, ".$1")));
 const pose = (rig: QuadrupedRig) => [...rig.bones.keys()].flatMap((name) => rig.world(name).toArray());
+
+function fastestTurn(rig: QuadrupedRig, draw: (t: number) => void, from: number, to: number): number {
+  let most = 0;
+  let before: THREE.Quaternion[] | null = null;
+  for (let i = Math.round(from * 30); i <= to * 30; i++) {
+    draw(i / 30);
+    const now = [...rig.bones.values()].map((b) => b.quaternion.clone());
+    before?.forEach((q, k) => (most = Math.max(most, THREE.MathUtils.radToDeg(q.angleTo(now[k]!)))));
+    before = now;
+  }
+  return most;
+}
+
+const JUMP: AnimalCue[] = [
+  { t: 0, at: [0, 0] },
+  { t: 1, at: [0, 0], act: "jump" },
+  { t: 1.8, at: [0, 2] },
+  { t: 3, at: [0, 2] },
+];
 
 describe("animal travel", () => {
   test("is at each cue's place at the cue's time", () => {
@@ -91,7 +51,7 @@ describe("animal travel", () => {
     });
     let stances = 0;
     let slid = 0;
-    LEGS.forEach((_, k) => {
+    [0, 1, 2, 3].forEach((k) => {
       let from: THREE.Vector3 | null = null;
       for (const frame of frames) {
         const paw = frame[k]!;
@@ -176,5 +136,91 @@ describe("animal travel", () => {
     expect(ahead).toBeGreaterThan(0.75);
     expect(ahead).toBeLessThan(1.1);
     expect(facing([5, 1.3, -1])).toBeLessThan(1.35);
+  });
+
+  test("lands a leaping cat without a one-frame snap", () => {
+    const rig = animal();
+    const tr = travel(rig, JUMP);
+    expect(fastestTurn(rig, (t) => tr.at(t), 1.5, 2.5)).toBeLessThan(30);
+  });
+
+  test("puts a leaping deer's hooves down at the landing cue, on the ground and without skating", () => {
+    const rig = deerStandIn();
+    const tr = travel(rig, JUMP);
+    const front = Array.from({ length: 60 }, (_, i) => {
+      tr.at(1.2 + i / 60);
+      return { t: 1.2 + i / 60, paw: paws(rig)[0]! };
+    });
+    const down = front.findIndex((f) => f.paw.y < 0.03);
+    expect(front[down]!.t).toBeGreaterThan(1.74);
+    front.slice(down).forEach((f) => expect(Math.hypot(f.paw.x - front[down]!.paw.x, f.paw.z - front[down]!.paw.z)).toBeLessThan(0.06));
+    expect(Math.min(...front.map((f) => f.paw.y))).toBeGreaterThan(-0.02);
+  });
+
+  test("keeps grazing long after the last cue", () => {
+    const rig = deerStandIn();
+    const tr = travel(rig, [{ t: 0, at: [0, 0], act: "graze" }]);
+    const head = (t: number) => {
+      tr.at(t);
+      return rig.world("nose");
+    };
+    expect(head(30).distanceTo(head(31))).toBeGreaterThan(0.05);
+  });
+
+  test("turns round at a believable rate and keeps the yaw asked at the start", () => {
+    for (const cues of [
+      [{ t: 0, at: [0, 0] }, { t: 5, at: [0, 5] }, { t: 10, at: [0, 0] }],
+      [{ t: 0, at: [0, 0], yaw: 0 }, { t: 4, at: [0, -4] }],
+    ] as AnimalCue[][]) {
+      const tr = travel(animal(), cues);
+      expect(tr.where(0).yaw).toBeCloseTo(0, 1);
+      for (let i = 1; i <= cues.at(-1)!.t * 30; i++) {
+        const turned = tr.where(i / 30).yaw - tr.where((i - 1) / 30).yaw;
+        expect(Math.abs(Math.atan2(Math.sin(turned), Math.cos(turned))) * 30).toBeLessThan(4);
+      }
+      for (const c of cues) expect(Math.hypot(tr.where(c.t).x - c.at[0], tr.where(c.t).z - c.at[1])).toBeLessThan(0.05);
+    }
+  });
+
+  test("faces the yaw a standing cue asks for", () => {
+    const tr = travel(animal(), [
+      { t: 0, at: [0, 0] },
+      { t: 1, at: [0, 0], yaw: 1.5 },
+      { t: 4, at: [0, 0] },
+    ]);
+    expect(tr.where(3.5).yaw).toBeCloseTo(1.5, 2);
+  });
+
+  test("changes gait with speed", () => {
+    const gait = (metres: number) =>
+      travel(deerStandIn(), [
+        { t: 0, at: [0, 0] },
+        { t: 4, at: [0, metres] },
+      ]).where(2).gait;
+    expect(gait(4)).toBe("walk");
+    expect(gait(32)).toBe("run");
+  });
+
+  test("hops when startled", () => {
+    const tr = travel(animal(), [{ t: 1, at: [0, 0], act: "startle" }]);
+    expect(tr.where(1.2).y).toBeGreaterThan(0.05);
+  });
+
+  test("breathes while a wolf stands, and moves its head as it grazes", () => {
+    const span = (cue: AnimalCue, bone: string) => {
+      const rig = wolfStandIn();
+      const tr = travel(rig, [cue]);
+      const heights = Array.from({ length: 40 }, (_, i) => {
+        tr.at(3 + i / 10);
+        return rig.world(bone).y;
+      });
+      return Math.max(...heights) - Math.min(...heights);
+    };
+    expect(span({ t: 0, at: [0, 0] }, "spine_01")).toBeGreaterThan(0.004);
+    expect(span({ t: 0, at: [0, 0], act: "graze" }, "nose")).toBeGreaterThan(0.02);
+  });
+
+  test("refuses a jump with nowhere to land", () => {
+    expect(() => travel(animal(), [{ t: 0, at: [0, 0], act: "jump" }])).toThrow("land");
   });
 });
