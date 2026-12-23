@@ -319,7 +319,9 @@ export function makeHand(rig: HandRig, side: HandSide) {
       under(spot.clone().addScaledVector(axis, step)) - under(spot.clone().addScaledVector(axis, -step));
     const out = new THREE.Vector3(slope(X), slope(UP), slope(Z)).normalize();
     const near = 1 - THREE.MathUtils.smoothstep(Math.abs(under(spot)), 0.06 * size, 0.12 * size);
-    along.addScaledVector(out, near * Math.max(0, 0.15 - along.dot(out))).normalize();
+    const rise = along.dot(out);
+    const glancing = THREE.MathUtils.smoothstep(rise, -0.8, -0.4);
+    along.addScaledVector(out, near * glancing * Math.max(0, 0.15 - rise)).normalize();
   };
   const to = (
     target: THREE.Vector3,
