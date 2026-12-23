@@ -1,7 +1,6 @@
 import * as THREE from "three";
 
-export const turnSeconds = (angle: number, tempo: number) =>
-  Math.max(0.35, (0.2 + (1.5 * angle) / Math.PI) * tempo);
+import { turnSeconds } from "./turn-lead";
 
 const HURRIED = 0.6;
 const CARRIES = 0.4;
@@ -20,10 +19,10 @@ export interface Swing {
   looked: boolean;
 }
 
-export function swingFacing({ from, to, cue, at, seconds, carry }: Swing, t: number) {
+export function swingFacing({ from, to, cue, at, seconds, carry }: Swing, t: number, veered = 0) {
   const x = THREE.MathUtils.clamp((t - cue) / CARRIES, 0, 1);
   const coasting = CARRIES * (x - 6 * x ** 3 + 8 * x ** 4 - 3 * x ** 5);
-  return from + (to - from) * THREE.MathUtils.smootherstep(t - at, 0, seconds) + carry * coasting;
+  return from + (to + veered - from) * THREE.MathUtils.smootherstep(t - at, 0, seconds) + carry * coasting;
 }
 
 interface SwingStart {

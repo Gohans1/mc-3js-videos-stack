@@ -1,4 +1,4 @@
-import type * as THREE from "three";
+import * as THREE from "three";
 
 export type BlendMode = "dead" | "inertial" | "crossfade";
 
@@ -618,4 +618,19 @@ export function blendRigPose(
   }
 
   return out;
+}
+
+export function mixPose(
+  into: RigPose,
+  other: RigPose,
+  share: number,
+  split?: { bones: ReadonlySet<number>; share: number },
+) {
+  const to = into.quat as unknown as number[];
+  for (let bone = 0; bone * 4 < to.length; bone++) {
+    const by = split?.bones.has(bone) ? split.share : share;
+    if (!by) continue;
+    for (let i = bone * 3; i < bone * 3 + 3; i++) into.pos[i]! += (other.pos[i]! - into.pos[i]!) * by;
+    THREE.Quaternion.slerpFlat(to, bone * 4, to, bone * 4, other.quat as unknown as number[], bone * 4, by);
+  }
 }
