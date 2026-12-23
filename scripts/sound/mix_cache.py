@@ -132,8 +132,12 @@ class MixCache:
         """The least recently used entries go once all of them pass KEEP_BYTES."""
         if not self.added:
             return
+        try:
+            paths = list(self.folder.iterdir())
+        except OSError:
+            return
         entries = []
-        for path in self.folder.iterdir():
+        for path in paths:
             try:
                 stat = path.stat()
                 if not path.name.endswith(".tmp"):
