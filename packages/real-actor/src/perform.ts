@@ -23,7 +23,7 @@ import { createJumpReader } from "./jump";
 import { createGroundRest, surfaceUnder } from "./ground-rest";
 import { clipLids, forgetNaturalLids, naturalBlink, soundsStill } from "./natural-blink";
 import { RELAXED_HAND_CLIPS, relaxedHands } from "./natural-hands";
-import { isAmbient, isDance, isDrill, personPhase } from "./natural-phase";
+import { isDance, isDrill, personPhase } from "./natural-phase";
 import { SQUARE_STANCE_CLIPS, standSquarely } from "./natural-stance";
 import { setOff, type Stride } from "./natural-walk";
 import { evictGltfAsset, releaseGltfAssets } from "./noise";
@@ -633,6 +633,7 @@ export interface Footfall {
 const FOOTFALL_HZ = 60;
 const FOOTFALL_LIFT = 0.06;
 const FOOTFALL_DOWN = 0.03;
+const SWINGS_PAST = 0.3;
 const SWITCH_DT = 1 / 60;
 
 export function perform(
@@ -649,7 +650,6 @@ export function perform(
   const dancing = new Set<string>();
   const relaxed = new Set<string>();
   const onCue = new Set<string>();
-  const inStep = new Set<string>();
   const still = new Set<string>();
   const drawnLids = new Map<string, NonNullable<ReturnType<typeof clipLids>>>();
   if (!Number.isFinite(fade) || fade < 0)
@@ -728,8 +728,7 @@ export function perform(
     }
     const source = spec.motion instanceof THREE.AnimationClip ? undefined : spec.motion.file;
     const names = [name, spec.clip, clip.name, source?.split("/").at(-1)];
-    if (asDrawn(name) || (spec.sync ?? !isAmbient(...names))) onCue.add(name);
-    if (asDrawn(name) || (spec.sync ?? isDrill(...names))) inStep.add(name);
+    if (asDrawn(name) || (spec.sync ?? isDrill(...names))) onCue.add(name);
     if (isDance(...names)) dancing.add(name);
     if (!(spec.blink ?? !soundsStill(...names))) still.add(name);
     const gap = loopGap(clip, toPerson);
@@ -764,6 +763,7 @@ export function perform(
       loco &&
       !quiet &&
       !spec.quiet &&
+      natural &&
       spec.speed !== undefined &&
       clipPace > 0 &&
       Math.abs(spec.speed * rate - clipPace) > clipPace * PACE_OFF
@@ -1061,7 +1061,7 @@ export function perform(
       !facts[cue.act]!.once &&
       !facts[cue.act]!.rise &&
       facts[cue.act]!.speed > 0 &&
-      !inStep.has(cue.act),
+      !onCue.has(cue.act),
     ({ cue, length }) => !cue.hide && length < 0.01 && !facts[cue.act]!.once,
   );
   const progress = (leg: Leg, t: number) =>
@@ -1346,17 +1346,32 @@ export function perform(
     const sole = new THREE.Vector3();
     const seen = (["L", "R"] as const).flatMap((foot) => (toes[foot] ? [foot] : []));
     const samples = seen.map(
-      () => [] as { t: number; up: number; at: Footfall["at"]; shown: boolean }[],
+      () => [] as { t: number; up: number; swings: boolean; at: Footfall["at"]; shown: boolean }[],
     );
+    const body = new THREE.Vector3();
+    const step = new THREE.Vector3();
+    const lastSole: Partial<Record<"L" | "R", THREE.Vector3>> = {};
+    const passes = (foot: "L" | "R", now: THREE.Vector3) => {
+      const moved = lastSole[foot] ? now.clone().sub(lastSole[foot]!).setY(0) : null;
+      (lastSole[foot] ??= new THREE.Vector3()).copy(now);
+      const gone = step.length();
+      return Boolean(moved && gone > 1e-4 && moved.dot(step) / gone > gone * (1 + SWINGS_PAST));
+    };
     try {
       for (let i = 0; i <= frames; i++) {
         const t = from + i / FOOTFALL_HZ;
         at(t);
+        const { terrain, act } = specAt(t, here);
+        const onGround = terrain && plants(act);
+        if (i > 0) step.subVectors(person.position, body).setY(0);
+        body.copy(person.position);
         seen.forEach((foot, n) => {
           sole.setFromMatrixPosition(toes[foot]!.matrixWorld);
+          const floor = onGround ? groundAt!(sole.x, sole.z) : person.position.y;
           samples[n]!.push({
             t,
-            up: sole.y - person.position.y,
+            up: sole.y - floor,
+            swings: passes(foot, sole),
             at: [sole.x, sole.y, sole.z],
             shown: person.visible,
           });
@@ -1377,7 +1392,7 @@ export function perform(
             return [];
           }
           if (sample.up > planted + FOOTFALL_LIFT) lifted = true;
-          else if (lifted && sample.up <= planted + FOOTFALL_DOWN) {
+          else if (lifted && sample.up <= planted + FOOTFALL_DOWN && !sample.swings) {
             lifted = false;
             return [{ t: Math.round(sample.t * 1000) / 1000, foot, at: sample.at }];
           }
