@@ -295,6 +295,11 @@ export function poseKudu(kudu: QuadrupedRig, p: KuduPose, index = 0): void {
   } else {
     kudu.play([]);
   }
+  dressKudu(kudu, p);
+  kudu.root.updateMatrixWorld(true);
+}
+
+export function dressKudu(kudu: QuadrupedRig, p: Pick<KuduPose, "earScale" | "earFlick" | "tail" | "neck">): void {
   const earScale = p.earScale ?? (kuduCoatModes.get(kudu) === "elk" ? 1 : 1.5);
   const [left, right] =
     p.earFlick === undefined
@@ -316,7 +321,6 @@ export function poseKudu(kudu: QuadrupedRig, p: KuduPose, index = 0): void {
   if (p.neck && kudu.bones.has("RigNeck3_021")) {
     kudu.turn("RigNeck3_021", p.neck[0] ?? 0, p.neck[1] ?? 0);
   }
-  kudu.root.updateMatrixWorld(true);
 }
 
 export function poseHerd(

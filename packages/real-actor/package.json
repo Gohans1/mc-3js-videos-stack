@@ -30,6 +30,7 @@
     "./fur": "./src/fur.ts",
     "./portraits": "./src/portraits.ts",
     "./quadruped": "./src/quadruped.ts",
+    "./travel": "./src/travel/index.ts",
     "./lion": "./src/lion.ts",
     "./canine": "./src/canine.ts",
     "./kudu": "./src/kudu.ts",
