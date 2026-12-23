@@ -130,6 +130,34 @@ describe("a bent body keeps what hangs on the wrong bone", () => {
     expectStill(world(bone("LeftFoot")), foot);
   });
 
+  test("a spine the film turns between two bends in one frame keeps the legs where it left them", () => {
+    const { person, bone } = rig("rocketbox");
+    bend(person, 0.5);
+    bendBone(person, "Spine")(new THREE.Vector3(1, 0, 0), 0.2);
+    const foot = world(bone("LeftFoot"));
+    bend(person, 0.05);
+    expectStill(world(bone("LeftFoot")), foot);
+  });
+
+  test("a neck the film turns between two head turns keeps the collarbones where it left them", () => {
+    const { person, bone } = rig("rocketbox");
+    const pup = puppet(person);
+    pup.headTo(0.9, 0.3);
+    bendBone(person, "Neck")(new THREE.Vector3(1, 0, 0), 0.3);
+    const shoulder = world(bone("LeftShoulder"));
+    pup.headTo(0.2, 0);
+    expectStill(world(bone("LeftShoulder")), shoulder);
+  });
+
+  test("a thigh posed between two bends stays where it was posed", () => {
+    const { person, bone } = rig("rocketbox");
+    bend(person, 0.5);
+    bendBone(person, "LeftUpLeg")(new THREE.Vector3(1, 0, 0), 0.3);
+    const foot = world(bone("LeftFoot"));
+    bend(person, 0.2);
+    expectStill(world(bone("LeftFoot")), foot);
+  });
+
   test("a rig that resets only rotations each frame gets the same pose every time", () => {
     const { person, bone } = rig("rocketbox");
     const rest = ["Spine", "Spine1", "Spine2", "LeftUpLeg", "RightUpLeg"].map(

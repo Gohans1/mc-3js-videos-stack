@@ -1030,7 +1030,7 @@ const HUNG = {
 
 const placed = new WeakMap<
   THREE.Object3D,
-  { was: THREE.Vector3; wrote: THREE.Vector3; turn: THREE.Quaternion }
+  { was: THREE.Vector3; wrote: THREE.Vector3; own: THREE.Quaternion; over: THREE.Quaternion }
 >();
 
 export function keepHung(
@@ -1046,7 +1046,8 @@ export function keepHung(
     if (!bone || !parent || !under.test(parent.name)) return [];
     const last = placed.get(bone);
     const ours = last && bone.position.equals(last.wrote);
-    if (ours && !parent.quaternion.equals(last.turn)) bone.position.copy(last.was);
+    if (ours && !bone.quaternion.equals(last.own) && !parent.quaternion.equals(last.over))
+      bone.position.copy(last.was);
     const was = ours ? last.was : bone.position.clone();
     bone.updateWorldMatrix(true, false);
     return [{ bone, parent, was, world: bone.matrixWorld.clone() }];
@@ -1059,7 +1060,12 @@ export function keepHung(
     local.copy(parent.matrixWorld).invert().multiply(world);
     local.decompose(bone.position, bone.quaternion, size);
     bone.updateMatrixWorld(true);
-    placed.set(bone, { was, wrote: bone.position.clone(), turn: parent.quaternion.clone() });
+    placed.set(bone, {
+      was,
+      wrote: bone.position.clone(),
+      own: bone.quaternion.clone(),
+      over: parent.quaternion.clone(),
+    });
   }
 }
 
