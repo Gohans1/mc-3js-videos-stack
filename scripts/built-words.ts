@@ -35,7 +35,7 @@ const timingOf = (film: string) => {
 type VoiceMap = ReturnType<typeof buildVoiceMap> & { placements?: unknown[] };
 
 const laidLines = (film: string) =>
-  (optional(join(film, "src/edit.json")) as { voice?: { lines?: unknown[] } } | undefined)?.voice
+  (optional(join(film, "src/edit.json")) as { voice?: { lines?: [number, number][] } } | undefined)?.voice
     ?.lines;
 const timed = (film: string) =>
   Boolean(timingOf(film).speeds?.length) ||

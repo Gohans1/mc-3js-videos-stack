@@ -139,7 +139,7 @@ test("openFilm writes renders/live/voice_map.json natively with no voice_map.py 
 
   const edit = JSON.parse(readFileSync(join(dir, "src/edit.json"), "utf8"));
   edit.takes = [{ id: "01", t: 1.25 }];
-  delete edit.voice;
+  edit.voice.lines = [];
   json(join(dir, "src/edit.json"), edit);
   writeFileSync(join(dir, "voice/takes/01.mp3"), Buffer.from("ID3-dummy"));
   writeFileSync(
@@ -369,29 +369,6 @@ test("writeVoiceMap rejects out-of-root and junction-escaped output paths", (t) 
     );
     assert.equal(existsSync(join(outside, "voice_map.json")), false);
   }
-});
-
-test("takes with no word timings stop assembly once, naming every one and the command that aligns them", (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "voice-words-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  mkdirSync(join(dir, "src"));
-  mkdirSync(join(dir, "voice/takes"), { recursive: true });
-  json(join(dir, "src/edit.json"), {
-    takes: ["01", "02", "03"].map((id) => ({ id, text: "Hi." })),
-  });
-  for (const id of ["01", "02", "03"]) writeFileSync(join(dir, `voice/takes/${id}.mp3`), "mp3");
-  writeFileSync(
-    join(dir, "voice/takes/02.mp3.words.json"),
-    wordsJson([{ w: "Hi.", s: 0, e: 0.5 }], { dur: 1 }),
-  );
-  assert.deepEqual(
-    unalignedTakes(dir).map((x) => x.id),
-    ["01", "03"],
-  );
-  assert.throws(
-    () => planVoicePlacements(dir, { strict: true, fallbackSecondsOf: () => 1 }),
-    /2 takes have no word timings \(01, 03\): bun run voice:align/,
-  );
 });
 
 test("the ASR python is the one ASR_PYTHON names", () => {

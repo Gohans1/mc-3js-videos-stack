@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { planVoicePlacements } from "../src/voice-map.mjs";
+import { planVoicePlacements, unalignedTakes } from "../src/voice-map.mjs";
 
 const makeWav = (file, seconds = 1.5) => {
   const rate = 8000;
@@ -25,7 +25,7 @@ const makeWav = (file, seconds = 1.5) => {
 };
 
 test("planVoicePlacements supports explicit gap and edit.voice.gap while preserving default 0.4s spacing", () => {
-  const dir = mkdtempSync(join(tmpdir(), "voice-map-gap-"));
+  const dir = mkdtempSync(join(tmpdir(), "voice-placements-"));
   try {
     mkdirSync(join(dir, "src"), { recursive: true });
     mkdirSync(join(dir, "voice/takes"), { recursive: true });
@@ -57,6 +57,29 @@ test("planVoicePlacements supports explicit gap and edit.voice.gap while preserv
     expect(planVoicePlacements(dir, { strict: true, gap: 0.05 })[1].start).toBe(1.05);
 
     expect(() => planVoicePlacements(dir, { strict: true, gap: -0.1 })).toThrow(/gap/i);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("takes with no word timings stop assembly once, naming every one and the command that aligns them", () => {
+  const dir = mkdtempSync(join(tmpdir(), "voice-words-"));
+  try {
+    mkdirSync(join(dir, "src"));
+    mkdirSync(join(dir, "voice/takes"), { recursive: true });
+    writeFileSync(
+      join(dir, "src/edit.json"),
+      JSON.stringify({ takes: ["01", "02", "03"].map((id) => ({ id, text: "Hi." })) }),
+    );
+    for (const id of ["01", "02", "03"]) writeFileSync(join(dir, `voice/takes/${id}.mp3`), "mp3");
+    writeFileSync(
+      join(dir, "voice/takes/02.mp3.words.json"),
+      JSON.stringify({ dur: 1, words: [{ w: "Hi.", s: 0, e: 0.5 }] }),
+    );
+    expect(unalignedTakes(dir).map((x) => x.id)).toEqual(["01", "03"]);
+    expect(() => planVoicePlacements(dir, { strict: true, fallbackSecondsOf: () => 1 })).toThrow(
+      /2 takes have no word timings \(01, 03\): bun run voice:align/,
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

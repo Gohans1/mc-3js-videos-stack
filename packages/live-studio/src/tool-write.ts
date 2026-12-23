@@ -65,7 +65,7 @@ export const openToolEdit = (project: string, rel: string) => {
   const path = join(project, rel);
   const raw = () => parseFileJson(readFileSync(path, "utf8"));
   const stamp = () =>
-    existsSync(path) ? createHash("md5").update(readFileSync(path)).digest("hex") : "";
+    existsSync(path) ? createHash("md5").update(readFileSync(path, "utf8")).digest("hex") : "";
   const notes: string[] = [];
   const plain = (data: unknown) => writeAtomicSync(path, `${compactJson(data)}\n`);
   const client = openTimelineClientSync(project);
@@ -181,6 +181,6 @@ export const writeTimelineText = (target: string, text: string): string[] => {
 };
 
 if (import.meta.main) {
-  for (const note of writeTimelineText(process.argv[2]!, await Bun.stdin.text()))
+  for (const note of writeTimelineText(process.argv[2]!, readFileSync(0, "utf8")))
     console.error(note);
 }
