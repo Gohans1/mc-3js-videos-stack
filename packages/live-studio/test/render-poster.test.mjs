@@ -8,6 +8,7 @@ import {
   readFileSync,
   rmSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -67,6 +68,15 @@ test("a failed poster --out moves the file it was to write and no other", (t) =>
   assert.equal(renders.left("thumb.png"), false);
   assert.equal(renders.kept("thumb.png"), "old thumb.png");
   assert.equal(renders.left("poster_1s.png"), true);
+});
+
+test("a failed poster --out leaves a file another run wrote since this one started", (t) => {
+  const soon = new Date(Date.now() + 60_000);
+  const renders = failingPoster(t, ["--out", "renders/thumb.png"], ["thumb.png"], (dir) =>
+    utimesSync(join(dir, "renders/thumb.png"), soon, soon),
+  );
+
+  assert.equal(renders.left("thumb.png"), true);
 });
 
 test("a --minutes spent waiting for the GPU says so and names who holds it", { timeout: 60_000 }, (t) => {

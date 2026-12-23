@@ -1398,11 +1398,14 @@ const clearPreviousStills = () => {
   if (opt.entry || !(poster || replacesAll)) return;
   if (posterOutPath) {
     if (!existsSync(posterOutPath)) return;
+    const shown = relative(PROJECT, posterOutPath).replaceAll("\\", "/");
+    if (stillStore.usedSince(relative(RENDERS, posterOutPath), performance.timeOrigin)) {
+      log(`left ${shown}, which another run wrote since this one started`);
+      return;
+    }
     preservePrev(basename(posterOutPath), posterOutPath);
     rmSync(posterOutPath, { force: true });
-    log(
-      `moved the old ${relative(PROJECT, posterOutPath).replaceAll("\\", "/")} to renders/.prev/: a failed run leaves no old one under the same name`,
-    );
+    log(`moved the old ${shown} to renders/.prev/: a failed run leaves no old one under the same name`);
     return;
   }
   if (!existsSync(RENDERS)) return;
