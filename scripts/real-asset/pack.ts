@@ -11,8 +11,10 @@ import {
 } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 
+import type { WorldPartRecord } from "../../packages/film-worlds/src/types";
 import { needFilm } from "../../packages/live-studio/src/cli.mjs";
 import {
+  declaredFields,
   parseJsonSafe,
   partPath,
   readLedger,
@@ -29,6 +31,8 @@ export type PackSourceMeta = {
   licenseUrl?: string;
   size?: string;
   changes?: string;
+  kind?: string;
+  origin?: string;
 };
 
 export type PackAssetSpec = {
@@ -58,13 +62,21 @@ export type PackLocalSpec = {
   sourceMeta: PackSourceMeta;
 };
 
+export type PackClipSpec = {
+  id: string;
+  file: string;
+  inPlace?: boolean;
+};
+
 export type PackManifest = {
   name: string;
   description?: string;
   includes?: string[];
+  installUnder?: string;
   assets?: PackAssetSpec[];
   cast?: PackCastSpec[];
   local?: PackLocalSpec[];
+  clips?: PackClipSpec[];
 };
 
 export type PackResolvedLayer = {
@@ -97,6 +109,7 @@ export type GetAssetFn = (
 
 export type PackRuntimeEnv = {
   packsDir?: string;
+  worldsDir?: string;
   externalDir?: string;
   localVault?: string;
   shelfCatalog?: Record<string, { res?: string; files?: string[] }>;
@@ -105,6 +118,8 @@ export type PackRuntimeEnv = {
 };
 
 const PACKS_DIR = join(ROOT, "scripts", "real-asset", "packs");
+const WORLDS_DIR = join(ROOT, "packages", "film-worlds", "src");
+const CLIP_DIR = "motion/mixamo";
 const SAFE_PACK_NAME = /^[a-z0-9][a-z0-9._-]*$/i;
 const SAFE_REL_PATH = /^(?![./])(?!.*\.\.)[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*$/;
 const RESTRICTED_LICENSE_RE =
@@ -193,7 +208,7 @@ export function validatePackManifest(raw: unknown, expectedName?: string): PackM
         throw new Error(`pack "${name}" has asset entry missing "id"`);
       }
       if ((a as PackAssetSpec).id.startsWith("mixamo:")) {
-        throw new Error(`pack "${name}" cannot include Mixamo clip ${(a as PackAssetSpec).id}`);
+        throw new Error(`pack "${name}" lists Mixamo clip ${(a as PackAssetSpec).id} under "assets": put it under "clips"`);
       }
     }
   }
@@ -224,13 +239,30 @@ export function validatePackManifest(raw: unknown, expectedName?: string): PackM
       }
     }
   }
+  const clips = m.clips === undefined ? undefined : (m.clips as unknown[]);
+  if (clips !== undefined) {
+    if (!Array.isArray(clips)) throw new Error(`pack "${name}" has invalid "clips" array`);
+    for (const c of clips as Partial<PackClipSpec>[]) {
+      if (!c?.id?.startsWith("mixamo:") || !c.file?.endsWith(".fbx")) {
+        throw new Error(`pack "${name}" has a clip without a mixamo: "id" and an .fbx "file"`);
+      }
+      assertSafeRelPath(c.file, name);
+    }
+  }
+  const installUnder = m.installUnder;
+  if (installUnder !== undefined) {
+    if (typeof installUnder !== "string") throw new Error(`pack "${name}" has invalid "installUnder"`);
+    assertSafeRelPath(installUnder, name);
+  }
   return {
     name,
+    ...(installUnder ? { installUnder } : {}),
     ...(typeof m.description === "string" ? { description: m.description } : {}),
     ...(includes ? { includes: includes as string[] } : {}),
     ...(assets ? { assets: assets as PackAssetSpec[] } : {}),
     ...(cast ? { cast: cast as PackCastSpec[] } : {}),
     ...(local ? { local: local as PackLocalSpec[] } : {}),
+    ...(clips ? { clips: clips as PackClipSpec[] } : {}),
   };
 }
 
@@ -333,6 +365,7 @@ function mergeLedgerEntry(
     ...(meta.licenseUrl ? { licenseUrl: meta.licenseUrl } : {}),
     ...(meta.size ? { size: meta.size } : {}),
     ...(meta.changes ? { changes: meta.changes } : {}),
+    ...declaredFields(prev, meta),
   };
   if (prev?.changes && !merged.changes) {
     merged.changes = prev.changes;
@@ -535,6 +568,7 @@ export function exportPack(
         ...item.sourceMeta,
         ...(filmEntry?.changes && !item.sourceMeta.changes ? { changes: filmEntry.changes } : {}),
         ...(filmEntry?.size && !item.sourceMeta.size ? { size: filmEntry.size } : {}),
+        ...declaredFields(filmEntry, item.sourceMeta),
       };
       copyPlans.push({
         targetPack: layerName,
@@ -686,9 +720,51 @@ export function defaultBuildRocketbox(
   }
 }
 
+const inside = (under: string, path: string) =>
+  relative(under || ".", path).replaceAll("\\", "/");
+
+function keepPart(layers: PackResolvedLayer[], world: string, part: string, worldsDir: string): PackResolvedLayer[] {
+  const file = join(worldsDir, world, "parts.json");
+  if (!existsSync(file)) throw new Error(`pack "${world}" has no parts: --part is for the places in film-worlds`);
+  const parts = parseJsonSafe(readFileSync(file, "utf8")) as Record<string, WorldPartRecord>;
+  if (!Object.hasOwn(parts, part)) {
+    throw new Error(`"${world}" has no part "${part}": bun run find <word> --kind prop lists film-worlds:${world}:<part>`);
+  }
+  const files = parts[part]!.files;
+  const unclaimed = new Set(files);
+  const claim = (match: (file: string) => boolean) => {
+    const hits = files.filter(match);
+    for (const hit of hits) unclaimed.delete(hit);
+    return hits.length > 0;
+  };
+  const kept = layers.map(({ packName, manifest }) => {
+    const under = manifest.installUnder ?? "";
+    const named = manifest.local?.filter((l) => claim((f) => f === l.relPath));
+    const folders = new Set(named?.map((l) => dirname(l.relPath)));
+    const licenses = manifest.local?.filter((l) => l.skipLedger && folders.has(dirname(l.relPath)) && !named?.includes(l));
+    return {
+      packName,
+      manifest: {
+        ...manifest,
+        assets: manifest.assets?.filter((a) => {
+          const folder = `${inside(under, a.dir ?? "")}/${a.rename}/`;
+          return claim((f) => f.startsWith(folder));
+        }),
+        cast: manifest.cast?.filter((c) => claim((f) => f === `cast/${c.name}.glb`)),
+        local: [...(named ?? []), ...(licenses ?? [])],
+        clips: manifest.clips?.filter((c) => claim((f) => f === inside(under, `${CLIP_DIR}/${c.file}`))),
+      },
+    };
+  });
+  if (unclaimed.size) {
+    throw new Error(`pack "${world}" does not carry what "${part}" loads:\n${[...unclaimed].map((f) => `  - ${f}`).join("\n")}`);
+  }
+  return kept;
+}
+
 export async function installPack(
   packName: string,
-  opts: { film?: string; skipFab?: boolean } = {},
+  opts: { film?: string; skipFab?: boolean; part?: string } = {},
   env: PackRuntimeEnv = {},
 ): Promise<PackInstallReport> {
   if (!env.getAsset) {
@@ -699,13 +775,14 @@ export async function installPack(
   const publicDir = join(film, "assets", "public");
   mkdirSync(publicDir, { recursive: true });
   const storage = resolvePacksStorage(env);
-  const layers = expandPackLayers(packName, packsDir);
+  const whole = expandPackLayers(packName, packsDir);
+  const layers = opts.part ? keepPart(whole, packName, opts.part, env.worldsDir ?? WORLDS_DIR) : whole;
 
   const assetList: { spec: PackAssetSpec; pack: string }[] = [];
   const assetIndex = new Map<string, number>();
   const castList: { spec: PackCastSpec; pack: string }[] = [];
   const seenCast = new Set<string>();
-  const localList: { spec: PackLocalSpec; pack: string }[] = [];
+  const localList: { spec: PackLocalSpec; pack: string; under: string }[] = [];
   const seenLocal = new Set<string>();
 
   for (const layer of layers) {
@@ -734,10 +811,12 @@ export async function installPack(
         castList.push({ spec: c, pack: layer.packName });
       }
     }
+    const under = layer.manifest.installUnder ?? "";
     for (const l of layer.manifest.local ?? []) {
-      if (!seenLocal.has(l.relPath)) {
-        seenLocal.add(l.relPath);
-        localList.push({ spec: l, pack: layer.packName });
+      const at = join(under, l.relPath);
+      if (!seenLocal.has(at)) {
+        seenLocal.add(at);
+        localList.push({ spec: l, pack: layer.packName, under });
       }
     }
   }
@@ -781,6 +860,13 @@ export async function installPack(
       }
       throw err;
     }
+  }
+
+  const clips = new Map(layers.flatMap((l) => l.manifest.clips ?? []).map((c) => [c.file, c]));
+  for (const clip of clips.values()) {
+    const got = await env.getAsset(clip.id, { film, dir: CLIP_DIR, inPlace: clip.inPlace, skipExisting: true });
+    installedAssets.push({ id: clip.id, loadPath: got.loadPath, downloaded: got.downloaded });
+    requiredOutputs.push(join(publicDir, CLIP_DIR, clip.file));
   }
 
   const copiedLicenseFiles = new Set<string>();
@@ -842,20 +928,21 @@ export async function installPack(
     if (!spec.optional) requiredOutputs.push(destPath);
   }
 
-  for (const { spec, pack } of localList) {
+  for (const { spec, pack, under } of localList) {
     const restricted = isRestrictedAssetMeta(spec.sourceMeta, spec.relPath);
     if (restricted) {
       throw new Error(`refusing restricted local asset "${spec.relPath}": ${restricted}`);
     }
     const srcPath = resolvePackFileInStorage([pack, packName], spec.relPath, storage);
-    const destPath = join(publicDir, spec.relPath);
+    const installed = join(under, spec.relPath).replaceAll("\\", "/");
+    const destPath = join(publicDir, installed);
     if (!srcPath) {
       if (existsSync(destPath)) {
         if (!spec.skipLedger) {
           const { dirRel, key } = ledgerLocationForLocal(spec);
-          mergeLedgerEntry(dirRel ? join(publicDir, dirRel) : publicDir, key, spec.sourceMeta);
+          mergeLedgerEntry(join(publicDir, under, dirRel), key, spec.sourceMeta);
         }
-        installedLocal.push({ relPath: spec.relPath, copied: false });
+        installedLocal.push({ relPath: installed, copied: false });
         if (!spec.optional) requiredOutputs.push(destPath);
         continue;
       }
@@ -875,9 +962,9 @@ export async function installPack(
     }
     if (!spec.skipLedger) {
       const { dirRel, key } = ledgerLocationForLocal(spec);
-      mergeLedgerEntry(dirRel ? join(publicDir, dirRel) : publicDir, key, spec.sourceMeta);
+      mergeLedgerEntry(join(publicDir, under, dirRel), key, spec.sourceMeta);
     }
-    installedLocal.push({ relPath: spec.relPath, copied });
+    installedLocal.push({ relPath: installed, copied });
     if (!spec.optional) requiredOutputs.push(destPath);
   }
 

@@ -1,0 +1,37 @@
+[
+ {
+  "t": 0,
+  "id": "street",
+  "name": "Street",
+  "size": "extreme wide (EWS)",
+  "what": "from the city roofs down to the street"
+ },
+ {
+  "t": 3.9,
+  "id": "entrance",
+  "name": "Entrance",
+  "size": "wide (WS)",
+  "what": "through the front door"
+ },
+ {
+  "t": 6,
+  "id": "food-islands",
+  "name": "Food islands",
+  "size": "wide (WS)",
+  "what": "fries, rice, bread and pizza"
+ },
+ {
+  "t": 8,
+  "id": "ordering-counter",
+  "name": "Ordering counter",
+  "size": "wide (WS)",
+  "what": "the cashier at the front desk"
+ },
+ {
+  "t": 10,
+  "id": "kitchen",
+  "name": "Kitchen",
+  "size": "wide (WS)",
+  "what": "cooks at the grill, the stove and the pass"
+ }
+]

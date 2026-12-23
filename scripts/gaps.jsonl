@@ -35,3 +35,5 @@
 {"at":"2026-12-14T02:05:53.983Z","need":"a Sketchfab tank split into moving wheels, track, turret and hatch with new painted maps","did":"tools/tank-build.py + tools/tank-paint.py in headless Blender","cmd":"real-asset","film":"tank-man"}
 {"at":"2026-12-14T02:05:54.050Z","need":"a still of the film turned into a press print used as a texture inside the film","did":"lab/prints.ts renders plates, tools/prints.py tones them and lines up the zoom plate","cmd":"render","film":"tank-man"}
 {"at":"2026-12-14T02:05:54.115Z","need":"building parts (windows, balconies, shopfronts, air conditioners) as one instanced kit","did":"tools/kit-build.py in headless Blender","cmd":"real-asset","film":"tank-man"}
+{"at":"2026-12-22T09:41:57.578Z","need":"a WW2 bomber with spinning propellers for a real-film sky","did":"tools/bomber.py builds a DB-3 style bomber GLB in Blender","cmd":"real-asset","film":"white-death"}
+{"at":"2026-12-22T09:41:57.641Z","need":"loose period clothes cut to fit a cast body (snow smock, greatcoat)","did":"tools/tailor sews and drapes them with Blender cloth and bakes the fold map","cmd":"real-cast","film":"white-death"}

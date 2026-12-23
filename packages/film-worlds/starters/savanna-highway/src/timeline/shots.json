@@ -1,0 +1,7 @@
+[
+  { "t": 0, "name": "Hills and herd", "size": "wide (WS)", "what": "oak hills over the freeway, the deer herd grazing below them", "id": "7a2e4c10-91b3-4f6d-8c2a-0d5b9e7f1a01" },
+  { "t": 2.4, "name": "Oaks and grass", "size": "medium (MS)", "what": "a deer grazing in dry grass under the oaks", "id": "7a2e4c10-91b3-4f6d-8c2a-0d5b9e7f1a02" },
+  { "t": 4.8, "name": "The planted bridge", "size": "wide (WS)", "what": "along the wildlife crossing as the herd walks over", "id": "7a2e4c10-91b3-4f6d-8c2a-0d5b9e7f1a03" },
+  { "t": 7.2, "name": "Freeway and fence", "size": "high wide", "what": "the freeway, its wildlife fence and the planted bridge from above", "id": "7a2e4c10-91b3-4f6d-8c2a-0d5b9e7f1a04" },
+  { "t": 9.6, "name": "Dusk", "size": "wide (WS)", "what": "headlights on the freeway with the sun nearly down", "id": "7a2e4c10-91b3-4f6d-8c2a-0d5b9e7f1a05" }
+]

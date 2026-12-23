@@ -1,0 +1,1580 @@
+{
+ "hills-terrain": {
+  "label": "Hills terrain, untouched savanna ground with its sand and dry-grass layers",
+  "area": "land",
+  "size": [
+   160,
+   81.76,
+   160
+  ],
+  "files": [
+   "textures/pale_sand/pale_sand_arm_2k.jpg",
+   "textures/pale_sand/pale_sand_diff_2k.jpg",
+   "textures/pale_sand/pale_sand_nor_gl_2k.jpg",
+   "textures/pale_sand/surface.json",
+   "textures/withered_grass/surface.json",
+   "textures/withered_grass/withered_grass_arm_2k.jpg",
+   "textures/withered_grass/withered_grass_diff_2k.jpg",
+   "textures/withered_grass/withered_grass_nor_gl_2k.jpg"
+  ]
+ },
+ "valley-ground": {
+  "label": "Flat valley ground: sand soil and withered grass, bare grazed patches",
+  "area": "land",
+  "size": [
+   30,
+   0.29,
+   30
+  ],
+  "files": [
+   "textures/pale_sand/pale_sand_arm_2k.jpg",
+   "textures/pale_sand/pale_sand_diff_2k.jpg",
+   "textures/pale_sand/pale_sand_nor_gl_2k.jpg",
+   "textures/pale_sand/surface.json",
+   "textures/withered_grass/surface.json",
+   "textures/withered_grass/withered_grass_arm_2k.jpg",
+   "textures/withered_grass/withered_grass_diff_2k.jpg",
+   "textures/withered_grass/withered_grass_nor_gl_2k.jpg"
+  ]
+ },
+ "underpass-cut-terrain": {
+  "label": "Freshly dug earth cut, trench, ramp down to the tunnel",
+  "area": "land",
+  "size": [
+   132,
+   14,
+   72
+  ],
+  "files": [
+   "textures/pale_sand/pale_sand_arm_2k.jpg",
+   "textures/pale_sand/pale_sand_diff_2k.jpg",
+   "textures/pale_sand/pale_sand_nor_gl_2k.jpg",
+   "textures/pale_sand/surface.json",
+   "textures/withered_grass/surface.json",
+   "textures/withered_grass/withered_grass_arm_2k.jpg",
+   "textures/withered_grass/withered_grass_diff_2k.jpg",
+   "textures/withered_grass/withered_grass_nor_gl_2k.jpg"
+  ]
+ },
+ "crossing-embankment": {
+  "label": "Earth fill embankment, approach ramp of the wildlife bridge",
+  "area": "land",
+  "size": [
+   104,
+   63.59,
+   120
+  ],
+  "files": [
+   "textures/pale_sand/pale_sand_arm_2k.jpg",
+   "textures/pale_sand/pale_sand_diff_2k.jpg",
+   "textures/pale_sand/pale_sand_nor_gl_2k.jpg",
+   "textures/pale_sand/surface.json",
+   "textures/withered_grass/surface.json",
+   "textures/withered_grass/withered_grass_arm_2k.jpg",
+   "textures/withered_grass/withered_grass_diff_2k.jpg",
+   "textures/withered_grass/withered_grass_nor_gl_2k.jpg"
+  ]
+ },
+ "wild-oats": {
+  "label": "Wild oats, tall dry golden grass tufts, meadow",
+  "area": "land",
+  "size": [
+   6.96,
+   1.67,
+   7.23
+  ],
+  "files": []
+ },
+ "short-dry-grass": {
+  "label": "Short dry grass tufts",
+  "area": "land",
+  "size": [
+   5.76,
+   0.44,
+   5.87
+  ],
+  "files": []
+ },
+ "dry-meadow": {
+  "label": "Dry meadow patch, tall and short grass together",
+  "area": "land",
+  "size": [
+   6.96,
+   1.67,
+   7.23
+  ],
+  "files": []
+ },
+ "valley-oak": {
+  "label": "Valley oak tree, broad crown",
+  "area": "land",
+  "size": [
+   15.1,
+   7.78,
+   15.1
+  ],
+  "files": [
+   "textures/bark_willow/bark_willow_diff_2k.jpg",
+   "textures/bark_willow/bark_willow_nor_gl_2k.jpg"
+  ]
+ },
+ "valley-oak-low": {
+  "label": "Low valley oak tree",
+  "area": "land",
+  "size": [
+   12.38,
+   6.45,
+   11.97
+  ],
+  "files": [
+   "textures/bark_willow/bark_willow_diff_2k.jpg",
+   "textures/bark_willow/bark_willow_nor_gl_2k.jpg"
+  ]
+ },
+ "valley-oak-tall": {
+  "label": "Tall old valley oak tree",
+  "area": "land",
+  "size": [
+   17.47,
+   9.26,
+   17.57
+  ],
+  "files": [
+   "textures/bark_willow/bark_willow_diff_2k.jpg",
+   "textures/bark_willow/bark_willow_nor_gl_2k.jpg"
+  ]
+ },
+ "valley-oak-young": {
+  "label": "Young valley oak tree, sapling",
+  "area": "land",
+  "size": [
+   11.2,
+   5.37,
+   11.15
+  ],
+  "files": [
+   "textures/bark_willow/bark_willow_diff_2k.jpg",
+   "textures/bark_willow/bark_willow_nor_gl_2k.jpg"
+  ]
+ },
+ "chaparral-bush": {
+  "label": "Chaparral shrub, grey-olive bush",
+  "area": "land",
+  "size": [
+   5.53,
+   3.41,
+   5.39
+  ],
+  "files": [
+   "textures/bark_willow/bark_willow_diff_2k.jpg",
+   "textures/bark_willow/bark_willow_nor_gl_2k.jpg"
+  ]
+ },
+ "sage-bush": {
+  "label": "Sage bush, sagebrush, shrub",
+  "area": "land",
+  "size": [
+   4.54,
+   2.84,
+   4.28
+  ],
+  "files": [
+   "textures/bark_willow/bark_willow_diff_2k.jpg",
+   "textures/bark_willow/bark_willow_nor_gl_2k.jpg"
+  ]
+ },
+ "chamise-bush": {
+  "label": "Chamise shrub, tall chaparral",
+  "area": "land",
+  "size": [
+   6.41,
+   4.04,
+   6.28
+  ],
+  "files": [
+   "textures/bark_willow/bark_willow_diff_2k.jpg",
+   "textures/bark_willow/bark_willow_nor_gl_2k.jpg"
+  ]
+ },
+ "scrub-oak": {
+  "label": "Scrub oak shrub",
+  "area": "land",
+  "size": [
+   4.09,
+   2.39,
+   3.98
+  ],
+  "files": [
+   "textures/bark_willow/bark_willow_diff_2k.jpg",
+   "textures/bark_willow/bark_willow_nor_gl_2k.jpg"
+  ]
+ },
+ "toyon-shrub": {
+  "label": "Toyon shrub, deep glossy green bush",
+  "area": "land",
+  "size": [
+   4.71,
+   2.88,
+   4.59
+  ],
+  "files": [
+   "textures/bark_willow/bark_willow_diff_2k.jpg",
+   "textures/bark_willow/bark_willow_nor_gl_2k.jpg"
+  ]
+ },
+ "coffeeberry-shrub": {
+  "label": "Coffeeberry shrub",
+  "area": "land",
+  "size": [
+   4.35,
+   2.51,
+   4.3
+  ],
+  "files": [
+   "textures/bark_willow/bark_willow_diff_2k.jpg",
+   "textures/bark_willow/bark_willow_nor_gl_2k.jpg"
+  ]
+ },
+ "far-oak-grove": {
+  "label": "Far oaks, distant tree grove with soft ground shade for hills",
+  "area": "land",
+  "size": [
+   38.66,
+   10.6,
+   47.98
+  ],
+  "files": [
+   "textures/bark_willow/bark_willow_diff_2k.jpg",
+   "textures/bark_willow/bark_willow_nor_gl_2k.jpg"
+  ]
+ },
+ "tree-shade": {
+  "label": "Tree canopy shade decal, soft shadow on the ground",
+  "area": "land",
+  "size": [
+   8.32,
+   0,
+   13.61
+  ],
+  "files": []
+ },
+ "live-oak-large": {
+  "label": "Scanned oak tree, large (Tree_EZTree0Large)",
+  "area": "land",
+  "size": [
+   12.88,
+   9.74,
+   12.89
+  ],
+  "files": [
+   "nature/trees_collection.glb"
+  ]
+ },
+ "live-oak-broad": {
+  "label": "Scanned oak tree, broad",
+  "area": "land",
+  "size": [
+   14.97,
+   10.66,
+   14.99
+  ],
+  "files": [
+   "nature/trees_collection.glb"
+  ]
+ },
+ "live-oak-medium": {
+  "label": "Scanned oak tree, medium",
+  "area": "land",
+  "size": [
+   9.3,
+   7.76,
+   9.33
+  ],
+  "files": [
+   "nature/trees_collection.glb"
+  ]
+ },
+ "live-oak-slender": {
+  "label": "Scanned oak tree, slender",
+  "area": "land",
+  "size": [
+   8.5,
+   6.76,
+   8.51
+  ],
+  "files": [
+   "nature/trees_collection.glb"
+  ]
+ },
+ "live-oak-round": {
+  "label": "Scanned oak tree, round crown",
+  "area": "land",
+  "size": [
+   8.6,
+   7.29,
+   8.38
+  ],
+  "files": [
+   "nature/trees_collection.glb"
+  ]
+ },
+ "live-oak-deep-green": {
+  "label": "Scanned oak tree, deeper green",
+  "area": "land",
+  "size": [
+   10.35,
+   9.3,
+   10.85
+  ],
+  "files": [
+   "nature/trees_collection.glb"
+  ]
+ },
+ "tall-shrub": {
+  "label": "Scanned tall bush, big shrub",
+  "area": "land",
+  "size": [
+   7.4,
+   3.46,
+   7.33
+  ],
+  "files": [
+   "nature/trees_collection.glb"
+  ]
+ },
+ "boulder": {
+  "label": "Granite boulder, rock",
+  "area": "land",
+  "size": [
+   0.97,
+   0.77,
+   1.4
+  ],
+  "files": [
+   "models/boulder_01/boulder_01.bin",
+   "models/boulder_01/boulder_01_1k.gltf",
+   "models/boulder_01/textures/boulder_01_arm_1k.jpg",
+   "models/boulder_01/textures/boulder_01_diff_1k.jpg",
+   "models/boulder_01/textures/boulder_01_nor_gl_1k.jpg"
+  ]
+ },
+ "weathered-boulder": {
+  "label": "Weathered granite boulder, rock",
+  "area": "land",
+  "size": [
+   1.1,
+   0.38,
+   0.54
+  ],
+  "files": [
+   "models/namaqualand_boulder_02/namaqualand_boulder_02.bin",
+   "models/namaqualand_boulder_02/namaqualand_boulder_02_1k.gltf",
+   "models/namaqualand_boulder_02/textures/namaqualand_boulder_02_arm_1k.webp",
+   "models/namaqualand_boulder_02/textures/namaqualand_boulder_02_diff_1k.webp",
+   "models/namaqualand_boulder_02/textures/namaqualand_boulder_02_nor_gl_1k.jpg"
+  ]
+ },
+ "fallen-log": {
+  "label": "Fallen dead tree trunk, log",
+  "area": "land",
+  "size": [
+   4,
+   1.04,
+   1.04
+  ],
+  "files": [
+   "models/dead_tree_trunk_02/dead_tree_trunk_02.bin",
+   "models/dead_tree_trunk_02/dead_tree_trunk_02_1k.gltf",
+   "models/dead_tree_trunk_02/textures/dead_tree_trunk_02_arm_1k.jpg",
+   "models/dead_tree_trunk_02/textures/dead_tree_trunk_02_diff_1k.jpg",
+   "models/dead_tree_trunk_02/textures/dead_tree_trunk_02_nor_gl_1k.jpg"
+  ]
+ },
+ "tree-stump": {
+  "label": "Tree stump",
+  "area": "land",
+  "size": [
+   1.25,
+   0.5,
+   1.4
+  ],
+  "files": [
+   "models/tree_stump_01/textures/tree_stump_01_arm_1k.jpg",
+   "models/tree_stump_01/textures/tree_stump_01_diff_1k.jpg",
+   "models/tree_stump_01/textures/tree_stump_01_nor_gl_1k.jpg",
+   "models/tree_stump_01/tree_stump_01.bin",
+   "models/tree_stump_01/tree_stump_01_1k.gltf"
+  ]
+ },
+ "underpass-rocks": {
+  "label": "Rows of boulders, logs, stumps and stones along the underpass walls",
+  "area": "land",
+  "size": [
+   46.09,
+   1.16,
+   30.02
+  ],
+  "files": [
+   "models/boulder_01/boulder_01.bin",
+   "models/boulder_01/boulder_01_1k.gltf",
+   "models/boulder_01/textures/boulder_01_arm_1k.jpg",
+   "models/boulder_01/textures/boulder_01_diff_1k.jpg",
+   "models/boulder_01/textures/boulder_01_nor_gl_1k.jpg",
+   "models/dead_tree_trunk_02/dead_tree_trunk_02.bin",
+   "models/dead_tree_trunk_02/dead_tree_trunk_02_1k.gltf",
+   "models/dead_tree_trunk_02/textures/dead_tree_trunk_02_arm_1k.jpg",
+   "models/dead_tree_trunk_02/textures/dead_tree_trunk_02_diff_1k.jpg",
+   "models/dead_tree_trunk_02/textures/dead_tree_trunk_02_nor_gl_1k.jpg",
+   "models/namaqualand_boulder_02/namaqualand_boulder_02.bin",
+   "models/namaqualand_boulder_02/namaqualand_boulder_02_1k.gltf",
+   "models/namaqualand_boulder_02/textures/namaqualand_boulder_02_arm_1k.webp",
+   "models/namaqualand_boulder_02/textures/namaqualand_boulder_02_diff_1k.webp",
+   "models/namaqualand_boulder_02/textures/namaqualand_boulder_02_nor_gl_1k.jpg",
+   "models/tree_stump_01/textures/tree_stump_01_arm_1k.jpg",
+   "models/tree_stump_01/textures/tree_stump_01_diff_1k.jpg",
+   "models/tree_stump_01/textures/tree_stump_01_nor_gl_1k.jpg",
+   "models/tree_stump_01/tree_stump_01.bin",
+   "models/tree_stump_01/tree_stump_01_1k.gltf"
+  ]
+ },
+ "crossing-planting": {
+  "label": "Planted deck of the wildlife bridge: oaks, scrub, toyon, grass",
+  "area": "land",
+  "size": [
+   106.11,
+   10.01,
+   46.71
+  ],
+  "files": [
+   "models/boulder_01/boulder_01.bin",
+   "models/boulder_01/boulder_01_1k.gltf",
+   "models/boulder_01/textures/boulder_01_arm_1k.jpg",
+   "models/boulder_01/textures/boulder_01_diff_1k.jpg",
+   "models/boulder_01/textures/boulder_01_nor_gl_1k.jpg",
+   "models/dead_tree_trunk_02/dead_tree_trunk_02.bin",
+   "models/dead_tree_trunk_02/dead_tree_trunk_02_1k.gltf",
+   "models/dead_tree_trunk_02/textures/dead_tree_trunk_02_arm_1k.jpg",
+   "models/dead_tree_trunk_02/textures/dead_tree_trunk_02_diff_1k.jpg",
+   "models/dead_tree_trunk_02/textures/dead_tree_trunk_02_nor_gl_1k.jpg",
+   "models/namaqualand_boulder_02/namaqualand_boulder_02.bin",
+   "models/namaqualand_boulder_02/namaqualand_boulder_02_1k.gltf",
+   "models/namaqualand_boulder_02/textures/namaqualand_boulder_02_arm_1k.webp",
+   "models/namaqualand_boulder_02/textures/namaqualand_boulder_02_diff_1k.webp",
+   "models/namaqualand_boulder_02/textures/namaqualand_boulder_02_nor_gl_1k.jpg",
+   "models/tree_stump_01/textures/tree_stump_01_arm_1k.jpg",
+   "models/tree_stump_01/textures/tree_stump_01_diff_1k.jpg",
+   "models/tree_stump_01/textures/tree_stump_01_nor_gl_1k.jpg",
+   "models/tree_stump_01/tree_stump_01.bin",
+   "models/tree_stump_01/tree_stump_01_1k.gltf",
+   "nature/trees_collection.glb",
+   "textures/bark_willow/bark_willow_diff_2k.jpg",
+   "textures/bark_willow/bark_willow_nor_gl_2k.jpg",
+   "textures/pale_sand/pale_sand_arm_2k.jpg",
+   "textures/pale_sand/pale_sand_diff_2k.jpg",
+   "textures/pale_sand/pale_sand_nor_gl_2k.jpg",
+   "textures/pale_sand/surface.json",
+   "textures/withered_grass/surface.json",
+   "textures/withered_grass/withered_grass_arm_2k.jpg",
+   "textures/withered_grass/withered_grass_diff_2k.jpg",
+   "textures/withered_grass/withered_grass_nor_gl_2k.jpg"
+  ]
+ },
+ "willow-bark": {
+  "label": "Tree bark texture",
+  "area": "surfaces",
+  "size": [
+   2,
+   2,
+   0.2
+  ],
+  "files": [
+   "textures/bark_willow/bark_willow_diff_2k.jpg",
+   "textures/bark_willow/bark_willow_nor_gl_2k.jpg"
+  ]
+ },
+ "pale-sand": {
+  "label": "Pale sand soil texture, dirt ground material",
+  "area": "surfaces",
+  "size": [
+   2,
+   2,
+   0.2
+  ],
+  "files": [
+   "textures/pale_sand/pale_sand_arm_2k.jpg",
+   "textures/pale_sand/pale_sand_diff_2k.jpg",
+   "textures/pale_sand/pale_sand_nor_gl_2k.jpg",
+   "textures/pale_sand/surface.json"
+  ]
+ },
+ "withered-grass": {
+  "label": "Withered grass ground texture, dry turf material",
+  "area": "surfaces",
+  "size": [
+   2,
+   2,
+   0.2
+  ],
+  "files": [
+   "textures/withered_grass/surface.json",
+   "textures/withered_grass/withered_grass_arm_2k.jpg",
+   "textures/withered_grass/withered_grass_diff_2k.jpg",
+   "textures/withered_grass/withered_grass_nor_gl_2k.jpg"
+  ]
+ },
+ "asphalt-surface": {
+  "label": "Asphalt material with lane paint, tar road surface",
+  "area": "surfaces",
+  "size": [
+   2,
+   2,
+   0.2
+  ],
+  "files": [
+   "textures/asphalt_02/asphalt_02_arm_2k.jpg",
+   "textures/asphalt_02/asphalt_02_diff_2k.jpg",
+   "textures/asphalt_02/asphalt_02_nor_gl_2k.jpg",
+   "textures/asphalt_02/surface.json"
+  ]
+ },
+ "jersey-concrete": {
+  "label": "Jointed grey barrier concrete material",
+  "area": "surfaces",
+  "size": [
+   2,
+   2,
+   0.2
+  ],
+  "files": [
+   "textures/concrete_wall_008/concrete_wall_008_arm_2k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_diff_2k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_nor_gl_2k.jpg",
+   "textures/concrete_wall_008/surface.json"
+  ]
+ },
+ "bridge-concrete": {
+  "label": "Cast bridge concrete with form panels and streaks",
+  "area": "surfaces",
+  "size": [
+   2,
+   2,
+   0.2
+  ],
+  "files": [
+   "textures/concrete_wall_008/concrete_wall_008_arm_2k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_diff_2k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_nor_gl_2k.jpg",
+   "textures/concrete_wall_008/surface.json"
+  ]
+ },
+ "precast-panel": {
+  "label": "Ribbed precast concrete panel material, sound wall",
+  "area": "surfaces",
+  "size": [
+   2,
+   2,
+   0.2
+  ],
+  "files": [
+   "textures/concrete_panels/concrete_panels_arm_2k.jpg",
+   "textures/concrete_panels/concrete_panels_diff_2k.jpg",
+   "textures/concrete_panels/concrete_panels_nor_gl_2k.jpg",
+   "textures/concrete_panels/surface.json"
+  ]
+ },
+ "girder-concrete": {
+  "label": "Dark girder concrete material",
+  "area": "surfaces",
+  "size": [
+   2,
+   2,
+   0.2
+  ],
+  "files": [
+   "textures/concrete_wall_008/concrete_wall_008_arm_2k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_diff_2k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_nor_gl_2k.jpg",
+   "textures/concrete_wall_008/surface.json"
+  ]
+ },
+ "barrel-concrete": {
+  "label": "Tunnel barrel concrete material",
+  "area": "surfaces",
+  "size": [
+   2,
+   2,
+   0.2
+  ],
+  "files": [
+   "textures/concrete_wall_008/concrete_wall_008_arm_2k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_diff_2k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_nor_gl_2k.jpg",
+   "textures/concrete_wall_008/surface.json"
+  ]
+ },
+ "culvert-concrete": {
+  "label": "Weathered culvert concrete with flood line and sand",
+  "area": "surfaces",
+  "size": [
+   2,
+   2,
+   0.2
+  ],
+  "files": [
+   "textures/concrete_wall_007/concrete_wall_007_arm_2k.jpg",
+   "textures/concrete_wall_007/concrete_wall_007_diff_2k.jpg",
+   "textures/concrete_wall_007/concrete_wall_007_nor_gl_2k.jpg",
+   "textures/concrete_wall_007/surface.json"
+  ]
+ },
+ "underpass-concrete": {
+  "label": "Underpass wall concrete with drips and damp band",
+  "area": "surfaces",
+  "size": [
+   2,
+   2,
+   0.2
+  ],
+  "files": [
+   "textures/concrete_wall_007/concrete_wall_007_arm_2k.jpg",
+   "textures/concrete_wall_007/concrete_wall_007_diff_2k.jpg",
+   "textures/concrete_wall_007/concrete_wall_007_nor_gl_2k.jpg",
+   "textures/concrete_wall_007/surface.json"
+  ]
+ },
+ "deck-soil": {
+  "label": "Dry brown mud, bare deck soil material",
+  "area": "surfaces",
+  "size": [
+   2,
+   2,
+   0.2
+  ],
+  "files": [
+   "textures/brown_mud_dry/brown_mud_dry_arm_2k.jpg",
+   "textures/brown_mud_dry/brown_mud_dry_diff_2k.jpg",
+   "textures/brown_mud_dry/brown_mud_dry_nor_gl_2k.jpg",
+   "textures/brown_mud_dry/surface.json"
+  ]
+ },
+ "galvanized-steel": {
+  "label": "Galvanized steel material",
+  "area": "surfaces",
+  "size": [
+   2,
+   2,
+   0.2
+  ],
+  "files": []
+ },
+ "car-glass": {
+  "label": "Dark car glass material",
+  "area": "surfaces",
+  "size": [
+   2,
+   2,
+   0.2
+  ],
+  "files": []
+ },
+ "sky-golden-afternoon": {
+  "label": "Sky dome, golden afternoon clouds, sun and haze",
+  "area": "sky",
+  "size": [
+   2,
+   2,
+   2
+  ],
+  "files": [
+   "hdri/kloofendal_48d_partly_cloudy_puresky_4k.hdr"
+  ]
+ },
+ "sky-sunset": {
+  "label": "Sky dome at dusk, sunset, orange haze",
+  "area": "sky",
+  "size": [
+   2,
+   2,
+   2
+  ],
+  "files": [
+   "hdri/kloofendal_48d_partly_cloudy_puresky_4k.hdr"
+  ]
+ },
+ "sky-night": {
+  "label": "Night sky dome, moonlit clouds",
+  "area": "sky",
+  "size": [
+   2,
+   2,
+   2
+  ],
+  "files": [
+   "hdri/kloofendal_48d_partly_cloudy_puresky_4k.hdr"
+  ]
+ },
+ "light-golden-afternoon": {
+  "label": "Golden afternoon sun light setup",
+  "area": "sky",
+  "size": [
+   0,
+   0,
+   0
+  ],
+  "files": []
+ },
+ "light-headlight-hour": {
+  "label": "Afternoon light with headlamps on light setup",
+  "area": "sky",
+  "size": [
+   0,
+   0,
+   0
+  ],
+  "files": []
+ },
+ "light-sunset": {
+  "label": "Sunset dusk light setup",
+  "area": "sky",
+  "size": [
+   0,
+   0,
+   0
+  ],
+  "files": []
+ },
+ "light-moonlight": {
+  "label": "Moonlight night light setup",
+  "area": "sky",
+  "size": [
+   0,
+   0,
+   0
+  ],
+  "files": []
+ },
+ "underpass-led-lights": {
+  "label": "Tunnel lights, LED rows and floor bounce inside the underpass",
+  "area": "sky",
+  "size": [
+   0,
+   0,
+   0
+  ],
+  "files": []
+ },
+ "freeway-asphalt": {
+  "label": "Freeway road: asphalt, lane lines, shoulders",
+  "area": "road",
+  "size": [
+   46.2,
+   0,
+   24
+  ],
+  "files": [
+   "textures/asphalt_02/asphalt_02_arm_2k.jpg",
+   "textures/asphalt_02/asphalt_02_diff_2k.jpg",
+   "textures/asphalt_02/asphalt_02_nor_gl_2k.jpg",
+   "textures/asphalt_02/surface.json"
+  ]
+ },
+ "median-barrier": {
+  "label": "Concrete median barrier, jersey barrier",
+  "area": "road",
+  "size": [
+   0.61,
+   0.81,
+   24
+  ],
+  "files": [
+   "textures/concrete_wall_008/concrete_wall_008_arm_2k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_diff_2k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_nor_gl_2k.jpg",
+   "textures/concrete_wall_008/surface.json"
+  ]
+ },
+ "guard-rail": {
+  "label": "Guard rail, W-beam with posts, fence of the road edge",
+  "area": "road",
+  "size": [
+   0.38,
+   1.05,
+   24.08
+  ],
+  "files": []
+ },
+ "side-road": {
+  "label": "Two-lane side road with double yellow line",
+  "area": "road",
+  "size": [
+   9.2,
+   0.51,
+   22
+  ],
+  "files": [
+   "textures/asphalt_02/asphalt_02_arm_2k.jpg",
+   "textures/asphalt_02/asphalt_02_diff_2k.jpg",
+   "textures/asphalt_02/asphalt_02_nor_gl_2k.jpg",
+   "textures/asphalt_02/surface.json"
+  ]
+ },
+ "wildlife-fence": {
+  "label": "Wildlife fence, woven wire mesh chain fence with posts and top rail",
+  "area": "road",
+  "size": [
+   12.08,
+   3.35,
+   0.17
+  ],
+  "files": []
+ },
+ "fence-post": {
+  "label": "Fence post, black steel pole",
+  "area": "road",
+  "size": [
+   0.16,
+   3.35,
+   0.17
+  ],
+  "files": []
+ },
+ "end-fence": {
+  "label": "Flaring end fences that lead animals onto the bridge",
+  "area": "road",
+  "size": [
+   40.1,
+   10.38,
+   60.11
+  ],
+  "files": []
+ },
+ "deer-crossing-sign": {
+  "label": "Deer crossing road sign, yellow diamond W11-3",
+  "area": "road",
+  "size": [
+   0.92,
+   2.71,
+   0.07
+  ],
+  "files": []
+ },
+ "crossing-money-sign": {
+  "label": "Green highway guide sign, billboard with title and amount",
+  "area": "road",
+  "size": [
+   6.2,
+   4.69,
+   0.2
+  ],
+  "files": []
+ },
+ "culvert": {
+  "label": "Box culvert, small tunnel with flared wing walls and apron",
+  "area": "road",
+  "size": [
+   57.88,
+   6.34,
+   14.78
+  ],
+  "files": [
+   "textures/concrete_wall_007/concrete_wall_007_arm_2k.jpg",
+   "textures/concrete_wall_007/concrete_wall_007_diff_2k.jpg",
+   "textures/concrete_wall_007/concrete_wall_007_nor_gl_2k.jpg",
+   "textures/concrete_wall_007/surface.json",
+   "textures/concrete_wall_008/concrete_wall_008_arm_2k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_diff_2k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_nor_gl_2k.jpg",
+   "textures/concrete_wall_008/surface.json"
+  ]
+ },
+ "wildlife-underpass": {
+  "label": "Wide wildlife underpass, tunnel under the freeway",
+  "area": "road",
+  "size": [
+   59.6,
+   6.13,
+   32.2
+  ],
+  "files": [
+   "textures/concrete_wall_007/concrete_wall_007_arm_2k.jpg",
+   "textures/concrete_wall_007/concrete_wall_007_diff_2k.jpg",
+   "textures/concrete_wall_007/concrete_wall_007_nor_gl_2k.jpg",
+   "textures/concrete_wall_007/surface.json",
+   "textures/concrete_wall_008/concrete_wall_008_arm_2k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_diff_2k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_nor_gl_2k.jpg",
+   "textures/concrete_wall_008/surface.json"
+  ]
+ },
+ "underpass-roof": {
+  "label": "Underpass roof slab",
+  "area": "road",
+  "size": [
+   47.6,
+   0.6,
+   31.2
+  ],
+  "files": [
+   "textures/concrete_wall_008/concrete_wall_008_arm_2k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_diff_2k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_nor_gl_2k.jpg",
+   "textures/concrete_wall_008/surface.json"
+  ]
+ },
+ "underpass-wall": {
+  "label": "Underpass side wall with return walls",
+  "area": "road",
+  "size": [
+   59.6,
+   6.1,
+   1.1
+  ],
+  "files": [
+   "textures/concrete_wall_007/concrete_wall_007_arm_2k.jpg",
+   "textures/concrete_wall_007/concrete_wall_007_diff_2k.jpg",
+   "textures/concrete_wall_007/concrete_wall_007_nor_gl_2k.jpg",
+   "textures/concrete_wall_007/surface.json"
+  ]
+ },
+ "underpass-girders": {
+  "label": "Precast girders under the underpass roof",
+  "area": "road",
+  "size": [
+   46.22,
+   0.85,
+   30
+  ],
+  "files": [
+   "textures/concrete_wall_008/concrete_wall_008_arm_2k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_diff_2k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_nor_gl_2k.jpg",
+   "textures/concrete_wall_008/surface.json"
+  ]
+ },
+ "underpass-headwalls": {
+  "label": "Underpass headwalls, concrete beams",
+  "area": "road",
+  "size": [
+   48.2,
+   1.15,
+   31.6
+  ],
+  "files": [
+   "textures/concrete_wall_008/concrete_wall_008_arm_2k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_diff_2k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_nor_gl_2k.jpg",
+   "textures/concrete_wall_008/surface.json"
+  ]
+ },
+ "underpass-lamps": {
+  "label": "LED tunnel lamps, strip light fittings",
+  "area": "road",
+  "size": [
+   45.9,
+   0.08,
+   19.5
+  ],
+  "files": []
+ },
+ "underpass-roof-cutaway": {
+  "label": "X-ray see-through roof outline, cutaway box",
+  "area": "road",
+  "size": [
+   47.6,
+   0.9,
+   30
+  ],
+  "files": []
+ },
+ "wildlife-bridge": {
+  "label": "Wildlife crossing bridge, overpass with deck, walls, columns, abutments",
+  "area": "road",
+  "size": [
+   106.02,
+   11.87,
+   54.4
+  ],
+  "files": [
+   "textures/brown_mud_dry/brown_mud_dry_arm_2k.jpg",
+   "textures/brown_mud_dry/brown_mud_dry_diff_2k.jpg",
+   "textures/brown_mud_dry/brown_mud_dry_nor_gl_2k.jpg",
+   "textures/brown_mud_dry/surface.json",
+   "textures/concrete_panels/concrete_panels_arm_2k.jpg",
+   "textures/concrete_panels/concrete_panels_diff_2k.jpg",
+   "textures/concrete_panels/concrete_panels_nor_gl_2k.jpg",
+   "textures/concrete_panels/surface.json",
+   "textures/concrete_wall_008/concrete_wall_008_arm_2k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_diff_2k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_nor_gl_2k.jpg",
+   "textures/concrete_wall_008/surface.json",
+   "textures/withered_grass/withered_grass_diff_2k.jpg"
+  ]
+ },
+ "bridge-deck": {
+  "label": "Bridge deck slab with edge beams and coping",
+  "area": "road",
+  "size": [
+   106,
+   1.85,
+   36.64
+  ],
+  "files": [
+   "textures/concrete_wall_008/concrete_wall_008_arm_2k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_diff_2k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_nor_gl_2k.jpg",
+   "textures/concrete_wall_008/surface.json"
+  ]
+ },
+ "bridge-supports": {
+  "label": "Bridge columns, pier cap, median wall and girders",
+  "area": "road",
+  "size": [
+   106.02,
+   8.1,
+   36.6
+  ],
+  "files": [
+   "textures/concrete_wall_008/concrete_wall_008_arm_2k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_diff_2k.jpg",
+   "textures/concrete_wall_008/concrete_wall_008_nor_gl_2k.jpg",
+   "textures/concrete_wall_008/surface.json"
+  ]
+ },
+ "bridge-sound-wall": {
+  "label": "One length of bridge sound wall with pilaster",
+  "area": "road",
+  "size": [
+   10.6,
+   2.72,
+   0.54
+  ],
+  "files": [
+   "textures/concrete_panels/concrete_panels_arm_2k.jpg",
+   "textures/concrete_panels/concrete_panels_diff_2k.jpg",
+   "textures/concrete_panels/concrete_panels_nor_gl_2k.jpg",
+   "textures/concrete_panels/surface.json"
+  ]
+ },
+ "bridge-abutments": {
+  "label": "Bridge abutments and wing walls",
+  "area": "road",
+  "size": [
+   99,
+   9.35,
+   54.4
+  ],
+  "files": [
+   "textures/concrete_panels/concrete_panels_arm_2k.jpg",
+   "textures/concrete_panels/concrete_panels_diff_2k.jpg",
+   "textures/concrete_panels/concrete_panels_nor_gl_2k.jpg",
+   "textures/concrete_panels/surface.json"
+  ]
+ },
+ "bridge-planting-soil": {
+  "label": "Deck soil slab grown over with dry grass cover",
+  "area": "road",
+  "size": [
+   105.2,
+   0.35,
+   35.2
+  ],
+  "files": [
+   "textures/brown_mud_dry/brown_mud_dry_arm_2k.jpg",
+   "textures/brown_mud_dry/brown_mud_dry_diff_2k.jpg",
+   "textures/brown_mud_dry/brown_mud_dry_nor_gl_2k.jpg",
+   "textures/brown_mud_dry/surface.json",
+   "textures/withered_grass/withered_grass_diff_2k.jpg"
+  ]
+ },
+ "underdeck-lights": {
+  "label": "Light fittings under the bridge deck",
+  "area": "road",
+  "size": [
+   40.3,
+   0.06,
+   20.4
+  ],
+  "files": []
+ },
+ "car-sedan": {
+  "label": "Sedan car",
+  "area": "traffic",
+  "size": [
+   2.1,
+   1.46,
+   4.85
+  ],
+  "files": [
+   "vehicles/sedan.glb"
+  ]
+ },
+ "car-suv": {
+  "label": "SUV car",
+  "area": "traffic",
+  "size": [
+   2,
+   1.6,
+   4.3
+  ],
+  "files": [
+   "vehicles/suv.glb"
+  ]
+ },
+ "car-civic": {
+  "label": "Compact hatch car, Civic",
+  "area": "traffic",
+  "size": [
+   1.81,
+   1.32,
+   4.07
+  ],
+  "files": [
+   "vehicles/civic_yellow.glb"
+  ]
+ },
+ "car-mustang": {
+  "label": "Sports car, Mustang coupe",
+  "area": "traffic",
+  "size": [
+   2.03,
+   1.43,
+   4.78
+  ],
+  "files": [
+   "vehicles/mustang.glb"
+  ]
+ },
+ "car-wagon": {
+  "label": "Station wagon car",
+  "area": "traffic",
+  "size": [
+   1.89,
+   1.77,
+   4.9
+  ],
+  "files": [
+   "vehicles/wagon.glb"
+  ]
+ },
+ "pickup-truck": {
+  "label": "Pickup truck",
+  "area": "traffic",
+  "size": [
+   1.58,
+   1.9,
+   4.38
+  ],
+  "files": [
+   "vehicles/pickup.glb"
+  ]
+ },
+ "headlights": {
+  "label": "Car with headlights on: lamps, glare and light pool on the road",
+  "area": "traffic",
+  "size": [
+   5.5,
+   1.46,
+   23.1
+  ],
+  "files": [
+   "vehicles/sedan.glb"
+  ]
+ },
+ "tail-lights": {
+  "label": "Car with red tail lights on",
+  "area": "traffic",
+  "size": [
+   2,
+   1.6,
+   4.3
+  ],
+  "files": [
+   "vehicles/suv.glb"
+  ]
+ },
+ "headlight-beam": {
+  "label": "Headlight beam alone: glare streak and pool of light",
+  "area": "traffic",
+  "size": [
+   5.5,
+   1.22,
+   18.32
+  ],
+  "files": []
+ },
+ "car-driver": {
+  "label": "Driver silhouette in a car",
+  "area": "traffic",
+  "size": [
+   0.38,
+   0.87,
+   0.28
+  ],
+  "files": []
+ },
+ "distant-car": {
+  "label": "Low-poly far car for crowded roads",
+  "area": "traffic",
+  "size": [
+   2.1,
+   1.46,
+   4.85
+  ],
+  "files": [
+   "vehicles/sedan.glb"
+  ]
+ },
+ "freeway-traffic": {
+  "label": "Flowing freeway traffic, ten lanes of cars",
+  "area": "traffic",
+  "size": [
+   41.14,
+   1.77,
+   4611.79
+  ],
+  "files": [
+   "vehicles/civic_yellow.glb",
+   "vehicles/mustang.glb",
+   "vehicles/pickup.glb",
+   "vehicles/sedan.glb",
+   "vehicles/suv.glb",
+   "vehicles/wagon.glb"
+  ]
+ },
+ "car-crash": {
+  "label": "Car crash physics: a pickup hits a braking SUV in traffic",
+  "area": "traffic",
+  "size": [
+   41.14,
+   2.76,
+   4633.78
+  ],
+  "files": [
+   "vehicles/civic_yellow.glb",
+   "vehicles/mustang.glb",
+   "vehicles/pickup.glb",
+   "vehicles/sedan.glb",
+   "vehicles/suv.glb",
+   "vehicles/wagon.glb"
+  ]
+ },
+ "mule-deer": {
+  "label": "Mule deer doe standing",
+  "area": "animals",
+  "size": [
+   0.59,
+   1.52,
+   2.12
+  ],
+  "files": [
+   "models/doe.glb"
+  ]
+ },
+ "mule-deer-grazing": {
+  "label": "Deer grazing, head down eating",
+  "area": "animals",
+  "size": [
+   0.84,
+   1.19,
+   1.97
+  ],
+  "files": [
+   "models/doe.glb"
+  ]
+ },
+ "mule-deer-running": {
+  "label": "Deer running, gallop",
+  "area": "animals",
+  "size": [
+   0.56,
+   1.43,
+   2.05
+  ],
+  "files": [
+   "models/doe.glb"
+  ]
+ },
+ "mule-deer-walking": {
+  "label": "Deer walking",
+  "area": "animals",
+  "size": [
+   0.51,
+   1.45,
+   2.08
+  ],
+  "files": [
+   "models/doe.glb"
+  ]
+ },
+ "struck-deer": {
+  "label": "Deer thrown by a car: tumbling arc, slide, gets up",
+  "area": "animals",
+  "size": [
+   1.97,
+   1.47,
+   1.46
+  ],
+  "files": [
+   "models/doe.glb"
+  ]
+ },
+ "kicking-deer": {
+  "label": "Deer bucking, kicking with its hind legs",
+  "area": "animals",
+  "size": [
+   0.57,
+   1.53,
+   2.12
+  ],
+  "files": [
+   "models/doe.glb"
+  ]
+ },
+ "deer-herd": {
+  "label": "Herd of seven deer grazing together",
+  "area": "animals",
+  "size": [
+   6.62,
+   1.53,
+   7.31
+  ],
+  "files": [
+   "models/doe.glb"
+  ]
+ },
+ "elk-bull": {
+  "label": "Bull elk with antlers",
+  "area": "animals",
+  "size": [
+   1.98,
+   2.33,
+   2.31
+  ],
+  "files": [
+   "models/elk.glb"
+  ]
+ },
+ "elk-cow": {
+  "label": "Cow elk",
+  "area": "animals",
+  "size": [
+   1.98,
+   2.33,
+   2.31
+  ],
+  "files": [
+   "models/elk.glb"
+  ]
+ },
+ "elk-band": {
+  "label": "Band of six elk grazing",
+  "area": "animals",
+  "size": [
+   17.3,
+   2.34,
+   21.99
+  ],
+  "files": [
+   "models/elk.glb"
+  ]
+ },
+ "mountain-lion": {
+  "label": "Mountain lion, cougar, puma, idle",
+  "area": "animals",
+  "size": [
+   0.56,
+   0.99,
+   1.84
+  ],
+  "files": [
+   "models/lion.glb",
+   "textures/cougar/body.jpg",
+   "textures/cougar/head-fur.png",
+   "textures/cougar/head.jpg"
+  ]
+ },
+ "mountain-lion-rearing": {
+  "label": "Mountain lion rearing and pawing at a fence",
+  "area": "animals",
+  "size": [
+   1.97,
+   2.07,
+   0.56
+  ],
+  "files": [
+   "models/lion.glb",
+   "textures/cougar/body.jpg",
+   "textures/cougar/head-fur.png",
+   "textures/cougar/head.jpg"
+  ]
+ },
+ "mountain-lion-running": {
+  "label": "Mountain lion galloping",
+  "area": "animals",
+  "size": [
+   0.55,
+   0.93,
+   2.02
+  ],
+  "files": [
+   "models/lion.glb",
+   "textures/cougar/body.jpg",
+   "textures/cougar/head-fur.png",
+   "textures/cougar/head.jpg"
+  ]
+ },
+ "coyote": {
+  "label": "Coyote, small wolf",
+  "area": "animals",
+  "size": [
+   0.27,
+   0.76,
+   1.07
+  ],
+  "files": [
+   "models/wolf.glb"
+  ]
+ },
+ "builder": {
+  "label": "Builder man, costume, construction worker standing",
+  "area": "people",
+  "size": [
+   0.72,
+   1.78,
+   0.68
+  ],
+  "files": [
+   "cast/Male_Adult_06.glb",
+   "motion/ual1/AnimationLibrary_Godot_Standard.bin",
+   "motion/ual1/AnimationLibrary_Godot_Standard.gltf"
+  ]
+ },
+ "builder-digging": {
+  "label": "Builder digging with a shovel",
+  "area": "people",
+  "size": [
+   1.03,
+   1.16,
+   0.84
+  ],
+  "files": [
+   "../../motion/mixamo/Digging_Hole_With_Shovel_c9c6cd3e.fbx",
+   "cast/Male_Adult_06.glb",
+   "props/industrial-construction-tool-shovel-metal-square/SM_xerlfab_tier_3.gltf",
+   "props/industrial-construction-tool-shovel-metal-square/SM_xerlfab_tier_3_data.bin",
+   "props/industrial-construction-tool-shovel-metal-square/Textures/T_xerlfab_1k_B.png",
+   "props/industrial-construction-tool-shovel-metal-square/Textures/T_xerlfab_1k_N.png",
+   "props/industrial-construction-tool-shovel-metal-square/Textures/T_xerlfab_1k_ORM.png"
+  ]
+ },
+ "builder-dancing": {
+  "label": "Builder relief and dance moves",
+  "area": "people",
+  "size": [
+   0.64,
+   1.72,
+   0.89
+  ],
+  "files": [
+   "../../motion/mixamo/Female_African_Rainbow_Dance_c9c651ae.fbx",
+   "../../motion/mixamo/Shaking_It_Off_In_Relief_c9cd8b3a.fbx",
+   "cast/Male_Adult_06.glb"
+  ]
+ },
+ "shovel": {
+  "label": "Square shovel, spade tool",
+  "area": "people",
+  "size": [
+   1.06,
+   0.15,
+   0.24
+  ],
+  "files": [
+   "props/industrial-construction-tool-shovel-metal-square/SM_xerlfab_tier_3.gltf",
+   "props/industrial-construction-tool-shovel-metal-square/SM_xerlfab_tier_3_data.bin",
+   "props/industrial-construction-tool-shovel-metal-square/Textures/T_xerlfab_1k_B.png",
+   "props/industrial-construction-tool-shovel-metal-square/Textures/T_xerlfab_1k_N.png",
+   "props/industrial-construction-tool-shovel-metal-square/Textures/T_xerlfab_1k_ORM.png"
+  ]
+ },
+ "dust-puff": {
+  "label": "Dust puff particles",
+  "area": "effects",
+  "size": [
+   0,
+   0,
+   0
+  ],
+  "files": []
+ },
+ "crash-debris": {
+  "label": "Crash dust and debris burst",
+  "area": "effects",
+  "size": [
+   0,
+   0,
+   0
+  ],
+  "files": []
+ },
+ "rain-shower": {
+  "label": "Rain shower, dense curtain of rain",
+  "area": "effects",
+  "size": [
+   10.05,
+   13.61,
+   29.99
+  ],
+  "files": []
+ },
+ "rain-overhead": {
+  "label": "Rain falling over the see-through roof",
+  "area": "effects",
+  "size": [
+   16.05,
+   13.57,
+   16
+  ],
+  "files": []
+ },
+ "drizzle": {
+  "label": "Light drizzle rain around the camera",
+  "area": "effects",
+  "size": [
+   22.01,
+   15.12,
+   21.99
+  ],
+  "files": []
+ },
+ "highlight-box": {
+  "label": "Yellow highlight box overlay around a subject",
+  "area": "overlays",
+  "size": [
+   2.33,
+   2,
+   2.68
+  ],
+  "files": []
+ },
+ "distance-line": {
+  "label": "Yellow measuring line with end ticks",
+  "area": "overlays",
+  "size": [
+   0.22,
+   0,
+   30
+  ],
+  "files": []
+ },
+ "distance-label": {
+  "label": "Yellow 30 m label sprite",
+  "area": "overlays",
+  "size": [
+   4.8,
+   2.4,
+   0
+  ],
+  "files": []
+ }
+}

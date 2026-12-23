@@ -11,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-import { exportPack, listPacks } from "../real-asset/pack";
+import { exportPack, installPack, listPacks } from "../real-asset/pack";
 
 const CLI = join(import.meta.dir, "../real-asset.ts");
 const DEMO_ROCKS = resolve(import.meta.dir, "../../templates/real-film/assets/public/demo/rocks.glb");
@@ -296,4 +296,108 @@ describe("real-asset pack export & install round-trip", () => {
       existsSync(join(destFilm, "assets/public/models/historic-wardrobe/wardrobe.gltf")),
     ).toBe(true);
   }, 15000);
+
+  test("installUnder keeps a pack's files apart from same-named files the film already has", async () => {
+    const root = tempDir("ra-under-");
+    const ext = join(root, "ext");
+    const packsDir = join(root, "packs");
+    const film = join(root, "film");
+    mkdirSync(join(ext, "real/packs/world/models"), { recursive: true });
+    mkdirSync(join(film, "src"), { recursive: true });
+    mkdirSync(join(film, "assets/public/models"), { recursive: true });
+    mkdirSync(packsDir, { recursive: true });
+    writeFileSync(join(film, "src/scene.ts"), "");
+    writeFileSync(join(film, "assets/public/models/deer.glb"), "the film's own deer");
+    copyFileSync(DEMO_ROCKS, join(ext, "real/packs/world/models/deer.glb"));
+    writeFileSync(
+      join(packsDir, "world.json"),
+      JSON.stringify({
+        name: "world",
+        installUnder: "worlds/savanna",
+        local: [{ relPath: "models/deer.glb", sourceMeta: { title: "World deer", author: "A", license: "CC0 1.0" } }],
+      }),
+    );
+
+    await installPack("world", { film }, {
+      packsDir,
+      externalDir: ext,
+      getAsset: async () => {
+        throw new Error("the pack lists no fetched asset");
+      },
+    });
+
+    expect(readFileSync(join(film, "assets/public/models/deer.glb"), "utf8")).toBe("the film's own deer");
+    expect(readFileSync(join(film, "assets/public/worlds/savanna/models/deer.glb"))).toEqual(readFileSync(DEMO_ROCKS));
+    const ledger = JSON.parse(readFileSync(join(film, "assets/public/worlds/savanna/models/SOURCES.json"), "utf8"));
+    expect(ledger["deer.glb"].title).toBe("World deer");
+  });
+
+  test("--part installs only what that part of a place loads, licence file and motion clip included", async () => {
+    const root = tempDir("ra-part-");
+    const ext = join(root, "ext");
+    const packsDir = join(root, "packs");
+    const worldsDir = join(root, "worlds");
+    const film = join(root, "film");
+    const shelf = join(ext, "real/packs/plaza");
+    for (const dir of [packsDir, join(worldsDir, "plaza"), join(shelf, "cast"), join(shelf, "models"), join(film, "src")])
+      mkdirSync(dir, { recursive: true });
+    writeFileSync(join(film, "src/scene.ts"), "");
+    for (const file of ["cast/guard.glb", "models/bench.glb"]) copyFileSync(DEMO_ROCKS, join(shelf, file));
+    writeFileSync(join(shelf, "cast/LICENSE-cast.txt"), "MIT");
+    const sourceMeta = { title: "x", author: "A", license: "CC0 1.0" };
+    writeFileSync(
+      join(packsDir, "plaza.json"),
+      JSON.stringify({
+        name: "plaza",
+        installUnder: "worlds/plaza",
+        assets: [
+          { id: `fab:${FAB_UID}`, dir: "worlds/plaza/textures", rename: "stone" },
+          { id: "polyhaven:bark", dir: "worlds/plaza/textures", rename: "bark" },
+        ],
+        local: [
+          { relPath: "cast/guard.glb", sourceMeta },
+          { relPath: "cast/LICENSE-cast.txt", skipLedger: true, sourceMeta },
+          { relPath: "models/bench.glb", sourceMeta },
+        ],
+        clips: [
+          { id: "mixamo:walk", file: "Walk.fbx" },
+          { id: "mixamo:wave", file: "Wave.fbx" },
+        ],
+      }),
+    );
+    const part = (files: string[]) => ({ label: "x", area: "x", size: [1, 1, 1], files });
+    writeFileSync(
+      join(worldsDir, "plaza/parts.json"),
+      JSON.stringify({
+        guard: part(["cast/guard.glb", "textures/bark/surface.json", "../../motion/mixamo/Walk.fbx"]),
+        ghost: part(["models/not-in-the-pack.glb"]),
+      }),
+    );
+    const install = (id: string) =>
+      installPack("plaza", { film, part: id }, {
+        packsDir,
+        worldsDir,
+        externalDir: ext,
+        getAsset: async (id, opts) => {
+          const loadPath = id === "mixamo:walk" ? `${opts.dir}/Walk.fbx` : `${opts.dir}/${opts.as}/surface.json`;
+          mkdirSync(join(film, "assets/public", loadPath, ".."), { recursive: true });
+          writeFileSync(join(film, "assets/public", loadPath), "{}");
+          return { id, type: "x", license: "x", files: [], downloaded: true, loadPath };
+        },
+      });
+
+    const report = await install("guard");
+
+    expect(report.installedLocal.map((l) => l.relPath)).toEqual([
+      "worlds/plaza/cast/guard.glb",
+      "worlds/plaza/cast/LICENSE-cast.txt",
+    ]);
+    expect(report.installedAssets.map((a) => a.loadPath)).toEqual([
+      "worlds/plaza/textures/bark/surface.json",
+      "motion/mixamo/Walk.fbx",
+    ]);
+    expect(existsSync(join(film, "assets/public/worlds/plaza/models/bench.glb"))).toBe(false);
+    await expect(install("ghost")).rejects.toThrow("models/not-in-the-pack.glb");
+    await expect(install("fountain")).rejects.toThrow('no part "fountain"');
+  });
 });

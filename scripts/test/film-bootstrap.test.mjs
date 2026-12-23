@@ -104,7 +104,7 @@ test("new-film validates duplicate ports, workspace names, and prepared vault be
       expect(existsSync(join(root, "films", args[0]))).toBe(false);
     }
     put(root, "vault.json", { ...json(join(root, "vault.json")), requiredFiles: ["jar/client_assets.zip"] });
-    const missingVault = run(root, "scripts/new_film.ts", ["fresh", "47921"]);
+    const missingVault = run(root, "scripts/new_film.ts", ["fresh", "47921", "--template", "film"]);
     expect(missingVault.status).toBe(1);
     expect(missingVault.stderr).toContain("setup:vault");
     expect(existsSync(join(root, "films/fresh"))).toBe(false);
@@ -116,7 +116,7 @@ test("new-film validates duplicate ports, workspace names, and prepared vault be
 test("new-film copies template + CAPABILITIES.md while skipping caches, links cleanly, and setup forwards --vault-zip", () => {
   const root = fixture();
   try {
-    const r = run(root, "scripts/new_film.ts", ["fresh", "47920"]);
+    const r = run(root, "scripts/new_film.ts", ["fresh", "47920", "--template", "film"]);
     expect(r.status, r.stderr).toBe(0);
     const film = join(root, "films/fresh");
     expect(json(join(film, "package.json")).scripts.studio).toContain("47920");
@@ -142,10 +142,10 @@ mkdirSync("vault/packs", { recursive: true });`,
 
     const chkBad = spawnSync(process.execPath, ["run", "check"], { cwd: REPO, encoding: "utf8", timeout: 10_000 });
     expect(chkBad.status).toBe(2);
-    expect(chkBad.stderr).toContain("cd films/<name>");
+    expect(chkBad.stderr).toContain("bun run --cwd films/<name> check");
     const chkHelp = spawnSync(process.execPath, ["run", "check", "--help"], { cwd: REPO, encoding: "utf8", timeout: 10_000 });
     expect(chkHelp.status).toBe(0);
-    expect(chkHelp.stdout).toContain("cd films/<name>");
+    expect(chkHelp.stdout).toContain("bun run --cwd films/<name> check");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

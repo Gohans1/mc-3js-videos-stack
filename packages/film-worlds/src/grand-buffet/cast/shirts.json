@@ -1,0 +1,74 @@
+{
+  "Business_Male_07": {
+    "colour": "#c4c6cc",
+    "hem": 0.615
+  },
+  "Female_Adult_03": {
+    "colour": "#7a3173",
+    "hem": 0.55
+  },
+  "Female_Adult_05": {
+    "colour": "#81868f",
+    "hem": 0.61
+  },
+  "Female_Adult_08": {
+    "colour": "#76766e",
+    "hem": 0.61
+  },
+  "Female_Adult_11": {
+    "colour": "#140f0b",
+    "hem": 0.4
+  },
+  "Female_Adult_12": {
+    "colour": "#1a1915",
+    "hem": 0.62
+  },
+  "Female_Adult_14": {
+    "colour": "#807869",
+    "hem": 0.585
+  },
+  "Female_Adult_17": {
+    "colour": "#57986f",
+    "hem": 0.615
+  },
+  "Female_Child_01": {
+    "colour": "#b907a2",
+    "hem": 0.615
+  },
+  "Male_Adult_01": {
+    "colour": "#cac1b6",
+    "hem": 0.57
+  },
+  "Male_Adult_03": {
+    "colour": "#4c4239",
+    "hem": 0.505
+  },
+  "Male_Adult_04": {
+    "colour": "#292c26",
+    "hem": 0.567
+  },
+  "Male_Adult_05": {
+    "colour": "#37291a",
+    "hem": 0.57
+  },
+  "Male_Adult_08": {
+    "colour": "#8395aa",
+    "hem": 0.55
+  },
+  "Male_Adult_10": {
+    "colour": "#511917",
+    "hem": 0.565
+  },
+  "Male_Adult_11": {
+    "colour": "#2d2b22",
+    "hem": 0.567
+  },
+  "Male_Adult_13": {
+    "colour": "#575958",
+    "hem": 0.553
+  },
+  "Male_Child_01": {
+    "colour": "#1b5f92",
+    "hem": 0.58
+  }
+}

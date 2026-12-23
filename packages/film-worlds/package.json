@@ -1,0 +1,32 @@
+{
+  "name": "film-worlds",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Whole places lifted unchanged from finished films, with their light and look, plus every object in them as a part to load alone",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    "./types": "./src/types.ts",
+    "./grand-buffet": "./src/grand-buffet/index.ts",
+    "./grand-buffet/*": "./src/grand-buffet/*.ts",
+    "./office-tower": "./src/office-tower/index.ts",
+    "./office-tower/*": "./src/office-tower/*.ts",
+    "./savanna-highway": "./src/savanna-highway/index.ts",
+    "./savanna-highway/*": "./src/savanna-highway/*.ts"
+  },
+  "dependencies": {
+    "film-kit": "workspace:*",
+    "film-physics": "workspace:*",
+    "film-props": "workspace:*",
+    "film-stage": "workspace:*",
+    "meshoptimizer": "catalog:",
+    "real-actor": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/three": "catalog:",
+    "three": "catalog:"
+  },
+  "peerDependencies": {
+    "three": "catalog:"
+  }
+}
