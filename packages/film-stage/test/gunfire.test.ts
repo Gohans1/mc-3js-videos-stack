@@ -63,11 +63,13 @@ test("a gun that moves after the shot takes neither its bullet nor its case alon
     return [picture(tracers.mesh), picture(casings.mesh)];
   };
   const before = [draw(0.1), draw(0.25), draw(5)];
+  const flown = tracers.flight(shot);
   gun.x += 3;
   aim.set(0, 0, 1);
   target.z += 3;
   shot.skip.z += 3;
   expect([draw(0.1), draw(0.25), draw(5)]).toEqual(before);
+  expect(tracers.flight(shot)).toBe(flown);
 });
 
 describe("casings", () => {

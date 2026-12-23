@@ -50,6 +50,7 @@ export function createTracers(listed: readonly Tracer[]): TracersHandle {
     to: shot.to.clone(),
     skip: shot.skip?.clone(),
   }));
+  const kept = new Map(listed.map((shot, i) => [shot, shots[i]!]));
   const room = Math.max(1, shots.length * 2);
   const geometry = new THREE.PlaneGeometry(1, 1);
   const tint = new THREE.InstancedBufferAttribute(new Float32Array(room * 3), 3);
@@ -123,7 +124,10 @@ void main() {
     tint.setXYZ(n, color.r, color.g, color.b);
     return n + 1;
   };
-  const flight = (shot: Tracer): number => shot.from.distanceTo(shot.to) / (shot.speed ?? SPEED);
+  const flight = (shot: Tracer): number => {
+    const { from, to, speed = SPEED } = kept.get(shot) ?? shot;
+    return from.distanceTo(to) / speed;
+  };
 
   const set = (t: number): void => {
     let n = 0;
