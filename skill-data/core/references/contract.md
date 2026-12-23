@@ -27,7 +27,7 @@ Use Split to create a shot boundary, including at an internal cut where picture 
 
 Split preserves pacing by subdividing the easing curve when the camera span supports it; keepTailOnMerge retains the closing key on merge so the subdivided curve stays intact.
 
-To slow, speed or hold a stretch, change `timing.json` (Speed, Freeze); never shift every key by hand. `bun run at <heard second>` converts to scene seconds, `bun run at --scene <s>` back to every heard second that shows them.
+To slow, speed or hold a stretch, change `timing.json` (Speed, Freeze); never shift every key by hand. `bun run at <heard second>` converts to scene seconds, `bun run at --scene <s>` back to every heard second that shows them. Voice, sfx, text and the other layers follow a Speed or Freeze until `timing.json` has `layerKinds`; a layer listed there keeps its own clock, which a hand-edited Speed does not move. To give one layer its own clock, run `bun run film timing.layer.set kind=voice` first (it keeps the current plan), then add the Speed by hand or with `film timing.speed.add ... linkLayers=false`; without that flag the film command lists every layer there (later hand edits then move none) and moves all but `audio`.
 
 ## Timeline row formats
 
