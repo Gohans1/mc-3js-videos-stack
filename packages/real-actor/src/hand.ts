@@ -269,14 +269,14 @@ export function makeHand(rig: HandRig, side: HandSide) {
 
   let worst = 0;
   const warn = (miss: number, spot: THREE.Vector3, { beyond, blocked }: { beyond: number; blocked: number }) => {
-    if (miss < worst + 0.05 * size) return;
-    worst = miss;
+    if (miss < worst) return;
+    worst = miss + 0.05 * size;
     const why =
       Math.max(beyond, blocked) <= 0.02 * size
         ? "the wrist cannot turn that far: change along or palm"
         : beyond >= blocked
           ? `it is ${Math.round(beyond * 100)} cm beyond the arm: move the person or the target closer`
-          : "a body or solid is in the way: put the target on the near side, or move the person round it";
+          : "a body or solid holds the hand out: turn it with along or palm, or put the target on the near side";
     const at = spot.toArray().map((x) => x.toFixed(2)).join(", ");
     console.warn(
       `puppet: ${nameOf(person)} ${side} hand stops ${Math.round(miss * 100)} cm short of (${at}) because ${why}`,
@@ -403,7 +403,7 @@ export function makeHand(rig: HandRig, side: HandSide) {
     if (weight < 1) {
       back(1);
       held(weight);
-    } else if (miss > 0.03 * size) warn(miss, spot, { beyond: upper.getWorldPosition(v).distanceTo(start) - lengths(), blocked: state.blocked });
+    } else if (miss > 0.02 * size) warn(miss, spot, { beyond: upper.getWorldPosition(v).distanceTo(start) - lengths(), blocked: state.blocked });
     return miss;
   };
 

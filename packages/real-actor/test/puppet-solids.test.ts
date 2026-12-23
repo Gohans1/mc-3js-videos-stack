@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import * as THREE from "three";
 
 import { bodySolid, boxSolid, limbRadius } from "../src/body-solids";
@@ -69,6 +69,21 @@ describe("a hand stays on the person's side of a thing", () => {
     });
 
     expect(deepest).toBeLessThan(0.01);
+  });
+
+  test("a touch held a few centimetres short of its spot says what holds it", () => {
+    const { person } = body();
+    const hand = puppet(person).hands.Right;
+    const board = slab(v(3, 3, 0.1), v(0, 1.3, 0.4));
+    const said = spyOn(console, "warn").mockImplementation(() => {});
+
+    const miss = hand.touch(v(-0.25, 1.3, 0.39), { along: v(0, 1, 0.2), palm: v(0, 0, 1), solids: [board], lean: false });
+    const warned = said.mock.calls.join();
+    said.mockRestore();
+
+    expect(miss).toBeGreaterThan(0.02);
+    expect(miss).toBeLessThan(0.05);
+    expect(warned).toContain("holds the hand out");
   });
 
   test("a gesture on a rail lands the palm on it", () => {
