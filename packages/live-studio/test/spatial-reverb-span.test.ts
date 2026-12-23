@@ -1,4 +1,4 @@
-﻿import { expect, test } from "bun:test";
+﻿import { afterAll, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -6,6 +6,9 @@ import { join } from "node:path";
 
 import { wrapPcm16ToWav } from "../src/voice-playground-genvoice.mjs";
 import { createSwiftShaderWebView } from "./helpers/webview.mjs";
+
+let session: Awaited<ReturnType<typeof createSwiftShaderWebView>> | undefined;
+afterAll(() => session?.close());
 
 async function withAudioPage(verify: (browser: Bun.WebView) => Promise<void>) {
   const dir = mkdtempSync(join(tmpdir(), "studio-reverb-span-"));
@@ -127,7 +130,7 @@ window.checkSceneListener = async (outputClock = false) => {
                 path: "edit",
                 namespace: "fixture",
               }));
-              build.onResolve({ filter: /brickwall\.worklet\.ts\?worker&url$/ }, () => ({
+              build.onResolve({ filter: /worklet(\.ts\?worker&|\?)url$/ }, () => ({
                 path: "worklet",
                 namespace: "fixture",
               }));
@@ -168,13 +171,9 @@ window.checkSceneListener = async (outputClock = false) => {
       },
     });
     try {
-      const session = await createSwiftShaderWebView();
-      try {
-        await session.navigate(server.url.href);
-        await verify(session.view);
-      } finally {
-        session.close();
-      }
+      session ??= await createSwiftShaderWebView();
+      await session.navigate(server.url.href);
+      await verify(session.view);
     } finally {
       server.stop(true);
     }
