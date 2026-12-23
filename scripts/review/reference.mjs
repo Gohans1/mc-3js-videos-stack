@@ -16,12 +16,12 @@ import { parseArgs } from "node:util";
 import { parseFileJson } from "../../packages/live-studio/src/file-json.ts";
 import { cliArgs, needFilm, numberArg } from "../../packages/live-studio/src/cli.mjs";
 import { heardLength } from "../../packages/live-studio/src/film.mjs";
+import { openToolEdit } from "../../packages/live-studio/src/tool-write.ts";
 import {
   attachChildToKillOnExit,
   killProcessTree,
 } from "../../packages/live-studio/src/kill-process.mjs";
 import { startJob } from "../../packages/live-studio/src/tell.mjs";
-import { compactJson } from "../../packages/live-studio/src/timeline_file.mjs";
 import { clockForTimeline } from "../../packages/live-studio/src/timing-state.mjs";
 import { filmPicture } from "../../packages/live-studio/src/video.mjs";
 import { writeAtomicSync } from "../../packages/live-studio/src/voice-map.mjs";
@@ -185,8 +185,8 @@ const writeSolvedKeys = (film, name, solvedKeys) => {
     );
     process.exit(1);
   }
-  const file = join(film, conf.camTimeline);
-  const data = existsSync(file) ? parseFileJson(readFileSync(file, "utf8")) : [];
+  const camera = openToolEdit(film, conf.camTimeline);
+  const data = camera.data() ?? [];
   const list = Array.isArray(data) ? data : data?.keys;
   if (!Array.isArray(list)) {
     console.error(`reference solve: ${conf.camTimeline} is neither a key list nor {keys}`);
@@ -212,12 +212,11 @@ const writeSolvedKeys = (film, name, solvedKeys) => {
   const merged = [...list.filter((k) => !replaced.includes(k)), ...keys].toSorted(
     (a, b) => a.t - b.t,
   );
-  writeAtomicSync(
-    file,
-    `${compactJson(Array.isArray(data) ? merged : { ...data, keys: merged })}\n`,
-  );
+  const written = Array.isArray(data) ? merged : { ...data, keys: merged };
+  camera.write(() => written);
   const gone = replaced.map((k) => k.id ?? `t ${k.t}`);
-  return `wrote ${keys.length} keys to ${conf.camTimeline} (camera seconds ${from}–${to})${gone.length ? `; replaced ${gone.length}: ${gone.join(", ")}` : ""}`;
+  const wrote = `wrote ${keys.length} keys to ${conf.camTimeline} (camera seconds ${from}–${to})${gone.length ? `; replaced ${gone.length}: ${gone.join(", ")}` : ""}`;
+  return [wrote, ...camera.notes].join("\n");
 };
 
 if (process.argv[2] === "inspect") {

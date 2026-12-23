@@ -3,6 +3,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { CamTimeline } from "../../packages/live-studio/src/contract.ts";
+import { openTimelineFile } from "../../packages/live-studio/src/timeline_file.mjs";
 import { beats } from "../beats";
 
 let film: string;
@@ -335,4 +337,48 @@ test("retime updates cue-anchored audio gainKeys to clip-local offsets and sorts
   ]);
   const sfxStart = audio.sfx[0].at;
   expect(audio.sfx[0].gainKeys[0].t).toBeCloseTo(times.hide - sfxStart, 3);
+});
+
+test("a camera time saved in Studio does not come back over the retime, and the retime names it", () => {
+  writeJson(lane("cam.json"), [{ id: "a", cue: "hide.hide", dt: 0, p: [0, 1, 2], l: [0, 0, 0] }]);
+  beats(["estimate"], film);
+  const studio = () => openTimelineFile(film, "src/timeline/cam.json", CamTimeline);
+  const saved = studio();
+  const current = saved.read()!;
+  const [key] = current.data as { t: number }[];
+  saved.write(current.version, [{ ...key, t: key!.t + 0.25, p: [4, 5, 6] }]);
+  const heard = ["You", "run", "to", "the", "house", "Then", "you", "hide"].map((w, i) => ({
+    w,
+    s: 1 + i,
+    e: 1.5 + i,
+  }));
+  writeJson(join(film, "heard.json"), heard);
+
+  const said = beats(["voice", join(film, "heard.json")], film);
+  studio().read();
+
+  expect(readJson(lane("cam.json"))[0].t).toBeCloseTo(8.25, 3);
+  expect(readJson(lane("cam.json"))[0].p).toEqual([4, 5, 6]);
+  expect(said).toMatch(/cam\.json: .*saved in Studio under \/hide\.hide at [\d.]+ s\/t/);
+});
+
+test("a retime that stops on a later lane leaves the earlier lanes as they were", () => {
+  writeJson(lane("cam.json"), [{ id: "a", cue: "hide.hide", dt: 0, p: [0, 1, 2], l: [0, 0, 0] }]);
+  writeJson(lane("lights.json"), { keys: [{ id: "lamp", cue: "hide.howse", t: 0 }] });
+  const before = readFileSync(lane("cam.json"), "utf8");
+
+  expect(() => beats(["estimate"], film)).toThrow(/howse/);
+  expect(readFileSync(lane("cam.json"), "utf8")).toBe(before);
+});
+
+test("a dragged camera row with no id of its own is named by its cue", () => {
+  writeJson(lane("cam.json"), [{ cue: "hide.hide", dt: 0, p: [0, 1, 2], l: [0, 0, 0] }]);
+  beats(["estimate"], film);
+  const cam = readJson(lane("cam.json"));
+  cam[0].t += 0.25;
+  writeJson(lane("cam.json"), cam);
+
+  const said = beats(["retime"], film);
+
+  expect(said).toContain("cam.json hide.hide +0.25 s");
 });

@@ -2859,15 +2859,9 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
       },
       {
         key: "file",
-        label: "Script Text (init), Words JSON (voice) or Built Words (fit)",
+        label: "Script Text (init) or Words JSON (voice; fit: the new take)",
         type: "string",
         placeholder: "voice/takes/vo.wav.words.json",
-      },
-      {
-        key: "newWords",
-        label: "New Take Words JSON (fit)",
-        type: "string",
-        placeholder: "voice/takes/vo2.wav.words.json",
       },
     ],
     flags: [
@@ -2898,7 +2892,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
       cancellable: true,
       helpMode: "flag",
       outputsHint:
-        "Writes src/beats.json, cue rows in src/timeline/*.json, src/edit.json end; fit writes timing.json speeds and layer clocks and moves audio.json beds",
+        "Writes src/beats.json, cue rows in src/timeline/*.json, src/edit.json end; fit writes timing.json speeds and layer clocks, moves audio.json beds and keeps src/built.words.json",
     },
   },
   {
@@ -2947,7 +2941,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         type: "boolean",
         requiresConfirmIfSet: true,
         tier: "common",
-        hint: "Rewrites Phrase Bricks in src/timeline/audio.json even if moved by hand",
+        hint: "Rewrites Phrase Bricks in src/timeline/audio.json even if changed by hand",
       },
       {
         key: "--gap",

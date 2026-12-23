@@ -13,6 +13,7 @@ import { basename, extname, join, resolve } from "node:path";
 import { SoundTimeline } from "./contract.ts";
 import { parseFileJson } from "./file-json.ts";
 import { openTimelineFile } from "./timeline_file.mjs";
+import { openToolEdit } from "./tool-write.ts";
 import { voiceIdentity, withVoiceMetadata } from "./voice-playground-casting.mjs";
 import { SAFE_DUBBING_VIDEO_FILE } from "./voice-playground-dubbing-contract.ts";
 import {
@@ -633,24 +634,38 @@ export function createPlaygroundLibrary({
       );
     const promoted = await getController().promoteToFilmTake({ itemId, takeId });
     if (promoted.error) throw Object.assign(new Error(promoted.error), { status: promoted.status });
-    const swapped = await voice.useTry({ takeId, tryFile: promoted.tryFile });
+    const swapped = await voice.useTry({ takeId, tryFile: promoted.tryFile, saves: true });
     if (swapped.error) throw Object.assign(new Error(swapped.error), { status: swapped.status });
     const spans = swapped.swappedSpans?.length
       ? swapped.swappedSpans
       : swapped.swapped
         ? [swapped.swapped]
         : [];
-    const current = timeline?.read();
-    if (current && resizeNarrationBrickForSwap(current.data, spans, priorBase)) {
-      const written = timeline.write(current.version, current.data);
-      if (written.conflict || written.problems)
-        throw new Error(
-          `The audio switched, but the timeline could not be saved: ${written.problems?.join("; ") || "another edit changed it"}. Refresh the film before continuing`,
+    let notes = [];
+    if (before) {
+      try {
+        const sound = openToolEdit(project, conf.soundTimeline);
+        sound.write((audio) =>
+          resizeNarrationBrickForSwap(audio, spans, priorBase) ? audio : null,
         );
+        notes = sound.notes;
+      } catch (error) {
+        throw new Error(
+          `The audio switched, but the timeline could not be saved: ${error.message}. Refresh the film before continuing`,
+          { cause: error },
+        );
+      }
     }
     const usage = await recordUsage({ itemId, takeId, tryFile: promoted.tryFile });
     onVoiceChanged?.();
-    return { ok: true, tryFile: promoted.tryFile, usage, ...swapped };
+    const warnings = [...(swapped.warnings ?? []), ...notes];
+    return {
+      ok: true,
+      tryFile: promoted.tryFile,
+      usage,
+      ...swapped,
+      ...(warnings.length ? { warnings } : {}),
+    };
   };
   const readFilmTakeSource = (takeId, { voiceName, name } = {}) => {
     const take = filmVoiceSnapshot()?.takes.find((take) => take.id === takeId);

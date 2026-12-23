@@ -145,6 +145,8 @@ const isAlignedWord = (w) =>
     w.e >= w.s,
   );
 
+export const voiceMapOf = (project) => join(project, "renders/live/voice_map.json");
+
 export const voiceFileOf = (projectDir) => {
   const root = resolve(projectDir);
   const fallback = join(root, "assets/public/agent/full_voice.wav");
@@ -547,24 +549,4 @@ export const buildVoiceMap = (projectDir, precomputedPlacements) => {
       words: p.words,
     }));
   return { step: VOICE_STEP, peaks, lines };
-};
-
-export const writeVoiceMap = (projectDir, outFile, precomputedPlacements) => {
-  const safeOut = assertInsideDir(projectDir, outFile, "Voice map output");
-  const map = buildVoiceMap(projectDir, precomputedPlacements);
-  if (Array.isArray(precomputedPlacements)) {
-    map.placements = precomputedPlacements.map(({ id, start, spokenEnd, naturalEnd }) => ({
-      id,
-      start,
-      spokenEnd,
-      naturalEnd,
-    }));
-  } else if (existsSync(safeOut)) {
-    try {
-      const previous = parseFileJson(readFileSync(safeOut, "utf8"));
-      if (Array.isArray(previous.placements)) map.placements = previous.placements;
-    } catch {}
-  }
-  writeAtomicSync(safeOut, JSON.stringify(map));
-  return { ...map, words: map.lines.reduce((n, l) => n + l.words.length, 0) };
 };

@@ -34,6 +34,7 @@ const speechWithPause = (path, spans, seconds) => {
   writeFileSync(path, buf);
 };
 const wavSeconds = (path) => (readFileSync(path).length - 44) / 2 / RATE;
+const wavSamples = (seconds) => Math.floor(RATE * seconds);
 const run = (args, cwd) => spawnSync("python", [TIGHTEN, ...args], { cwd, encoding: "utf8" });
 
 test("a long pause between two words is cut to the kept length and the later word's timing moves with it", () => {
@@ -258,6 +259,23 @@ test("word ranges of several takes are joined in order, each cut inside the paus
     assert.ok(loudest(second.s + 0.05, second.e - 0.05) > 10000);
   } finally {
     rmSync(dir, { recursive: true });
+  }
+});
+
+test("a range repeated as the last piece still fades out where it is first used", () => {
+  const dir = mkdtempSync(join(tmpdir(), "tighten-"));
+  try {
+    speechWithPause(join(dir, "raw.wav"), [[0, 2]], 1.001);
+    writeFileSync(join(dir, "raw.wav.words.json"), JSON.stringify({ words: [{ w: "again", s: 0, e: 1 }] }));
+
+    const done = run(["raw.wav:0-0", "raw.wav:0-0", "out.wav"], dir);
+
+    assert.equal(done.status, 0, done.stderr);
+    const joined = readFileSync(join(dir, "out.joined.wav"));
+    const seam = joined.readInt16LE(joined.length - 2 * (wavSamples(1.001) + 1));
+    assert.ok(Math.abs(seam) < 1000, `the first piece ends at ${seam}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 

@@ -109,10 +109,12 @@ export const decidePostAttemptAction = ({
 };
 
 export const reportLoads = (tell, Observer = PerformanceObserver) => {
-  let files = 0;
+  const files = new Set();
   const observer = new Observer((list) => {
-    const fresh = list.getEntries().filter((e) => !e.name.endsWith("/phase")).length;
-    if (fresh) tell(`building the scene: ${(files += fresh)} files loaded`);
+    const before = files.size;
+    for (const { name } of list.getEntries())
+      if (/\.\w+$/.test(new URL(name).pathname)) files.add(name);
+    if (files.size > before) tell(`building the scene: ${files.size} files loaded`);
   });
   observer.observe({ type: "resource" });
   return () => observer.disconnect();

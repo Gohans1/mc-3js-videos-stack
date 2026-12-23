@@ -14,6 +14,21 @@ export const equalJson = (a, b) => {
     Object.keys(a).every((k) => Object.hasOwn(b, k) && equalJson(a[k], b[k]))
   );
 };
+export const holds = (saved, value) => {
+  if (Array.isArray(saved) && saved.length && saved.every(object))
+    return Array.isArray(value) && saved.every((row) => value.some((other) => holds(row, other)));
+  if (object(saved) && object(value))
+    return Object.keys(saved).every(
+      (k) => Object.hasOwn(value, k) && holds(saved[k], value[k]),
+    );
+  return equalJson(saved, value);
+};
+export const rowTitle = (row) => {
+  const label = row.name ?? row.cue ?? row.id;
+  if (label === undefined) return JSON.stringify(row);
+  const at = [row.at, row.t, row.from].find((v) => typeof v === "number");
+  return at === undefined ? String(label) : `${label} at ${+at.toFixed(3)} s`;
+};
 export const pointer = (path) =>
   "/" + path.map((k) => k.replaceAll("~", "~0").replaceAll("/", "~1")).join("/");
 const tieOrder = (rows) => {
@@ -119,7 +134,7 @@ const child = (data, key) => {
   }
   return object(data) && Object.hasOwn(data, key) ? data[key] : undefined;
 };
-const at = (data, path) => path.reduce(child, data);
+export const valueAt = (data, path) => path.reduce(child, data);
 const put = (data, path, change, fallback) => {
   if (!path.length) return change.remove ? undefined : structuredClone(change.value);
   const [key, ...rest] = path;
@@ -207,7 +222,7 @@ export const mergeEdits = (base, person, incoming, mode = false) => {
     .filter(
       (m) =>
         theirs.some((t) => overlapping(m.path, t.path)) &&
-        !equalJson(at(incoming, m.path), m.remove ? undefined : m.value),
+        !equalJson(valueAt(incoming, m.path), m.remove ? undefined : m.value),
     )
     .map((m) => pointer(m.path));
   return { data: applyEdits(incoming, mine, person, mode === true), retained };

@@ -51,7 +51,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from fs_utils import write_text_atomic  # noqa: E402
+from fs_utils import write_text_atomic, write_timeline  # noqa: E402
 from seconds import heard_second  # noqa: E402
 
 
@@ -405,11 +405,7 @@ def write_text_timeline(path, captions, preset="default"):
         "preset": preset,
         "items": items,
     }
-    write_text_atomic(
-        path,
-        json.dumps(doc, indent=2, ensure_ascii=False) + "\n",
-        pending=path.with_name(f"{path.name}.{os.getpid()}.tmp"),
-    )
+    write_timeline(path, json.dumps(doc, indent=2, ensure_ascii=False) + "\n")
 
 
 def sha256_file(path):

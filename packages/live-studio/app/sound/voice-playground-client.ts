@@ -2860,7 +2860,8 @@ export const usePlaygroundTakeInFilm = async (entry: UnifiedPlaygroundEntry, tak
         body: JSON.stringify({ itemId: entry.id, takeId }),
       },
     );
-    if (!(await promoteVoiceTry(takeId, result.tryFile, { showNotice: false }))) return false;
+    const warnings = await promoteVoiceTry(takeId, result.tryFile, { showNotice: false });
+    if (!warnings) return false;
     const selected = await fetchJson<{ usage: PlaygroundUsage[] }>(
       `/api/voice/playground/usage?scope=${scope}`,
       {

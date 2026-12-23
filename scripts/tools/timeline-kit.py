@@ -11,6 +11,9 @@ import math
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "media"))
+from fs_utils import write_timeline  # noqa: E402
+
 EASE = {
     "linear": lambda u: u,
     "in": lambda u: u * u,
@@ -233,15 +236,15 @@ def emit_timeline(out_dir, *, cam_keys, shots=None, captions=None):
     target.mkdir(parents=True, exist_ok=True)
     written = []
     cam_file = target / "cam.json"
-    cam_file.write_text(json.dumps(list(cam_keys), indent=2) + "\n", encoding="utf8")
+    write_timeline(cam_file, json.dumps(list(cam_keys), indent=2) + "\n")
     written.append(str(cam_file))
     if shots is not None:
         shots_file = target / "shots.json"
-        shots_file.write_text(json.dumps(list(shots), indent=2) + "\n", encoding="utf8")
+        write_timeline(shots_file, json.dumps(list(shots), indent=2) + "\n")
         written.append(str(shots_file))
     if captions is not None:
         text_file = target / "text.json"
-        text_file.write_text(json.dumps(list(captions), indent=2) + "\n", encoding="utf8")
+        write_timeline(text_file, json.dumps(list(captions), indent=2) + "\n")
         written.append(str(text_file))
     return written
 

@@ -10,7 +10,6 @@ import {
 import { cues as subtitleCues } from "../../packages/live-studio/src/captions.mjs";
 import { cliArgs, envTypos, jsonFile, needFilm } from "../../packages/live-studio/src/cli.mjs";
 import { TextTimeline } from "../../packages/live-studio/src/contract.ts";
-import { voiceMapOf } from "../../packages/live-studio/src/film.mjs";
 import {
   compileLayerTiming,
   isTornByReorder,
@@ -30,6 +29,7 @@ import {
   assertInsideDir,
   planVoicePlacements,
   voiceFileOf,
+  voiceMapOf,
 } from "../../packages/live-studio/src/voice-map.mjs";
 import { warp } from "../../packages/live-studio/src/warp.mjs";
 
@@ -53,7 +53,12 @@ export interface VoiceGap {
 
 type AudioTimeline = NarrationAudio & { voice?: boolean };
 
-export const buildVoiceCues = (projectDir = process.cwd(), minGap = MIN_NARRATION_GAP) => {
+export const buildVoiceCues = (
+  projectDir = process.cwd(),
+  minGap = MIN_NARRATION_GAP,
+  mapLines?: NarrationLine[],
+  evenMuted = false,
+) => {
   const root = resolve(projectDir);
   const voiceWav = assertInsideDir(root, voiceFileOf(root), "Voice audio");
   const mapPath = assertInsideDir(root, voiceMapOf(root), "Voice map");
@@ -70,7 +75,9 @@ export const buildVoiceCues = (projectDir = process.cwd(), minGap = MIN_NARRATIO
     existsSync(mapPath) &&
     assembled &&
     statSync(mapPath).mtimeMs + 50 >= statSync(voiceWav).mtimeMs;
-  const baseLines: NarrationLine[] = currentMap
+  const baseLines: NarrationLine[] = mapLines
+    ? mapLines
+    : currentMap
     ? ((jsonFile(mapPath, root).lines ?? []) as NarrationLine[])
     : freshLines.length > 0
       ? freshLines
@@ -109,14 +116,15 @@ export const buildVoiceCues = (projectDir = process.cwd(), minGap = MIN_NARRATIO
     }
   })();
   const pickOf = (c: NarrationAudio["sfx"][number] & { try?: string[] }) =>
-    pickSoundClip(c, choices?.[c.name]);
+    pickSoundClip(c, evenMuted ? undefined : choices?.[c.name]);
   const durOf = (file: string) => (existsSync(file) ? (probeAudio(file)?.seconds ?? 0) : 0);
-  const wavDur = durOf(voiceWav);
+  const laidTo = mapLines?.at(-1)?.e ?? 0;
+  const wavDur = Math.max(durOf(voiceWav), laidTo);
   const durByName = new Map<string, number>();
   const durFor = (name: string) => {
     if (!durByName.has(name)) {
       const file = sound?.fileOf(name) ?? null;
-      durByName.set(name, file ? durOf(file) : wavDur);
+      durByName.set(name, file ? Math.max(durOf(file), laidTo) : wavDur);
     }
     return durByName.get(name)!;
   };
@@ -131,11 +139,17 @@ export const buildVoiceCues = (projectDir = process.cwd(), minGap = MIN_NARRATIO
     if (!rawAudio?.narration || !c || c.name !== rawAudio.narration) continue;
     const picked = pickOf(c);
     if (!picked) continue;
-    if (picked.muted || (picked.track && mutedTracks.has(picked.track))) mutedClips.push(picked);
+    if (!evenMuted && (picked.muted || (picked.track && mutedTracks.has(picked.track))))
+      mutedClips.push(picked);
     else narrClips.push(picked);
   }
   const projectClip = (c: NarrationAudio["sfx"][number]) =>
-    narrationLines(baseLines, { ...rawAudio, narration: c.name, sfx: [c] }, durFor(c.name), true);
+    narrationLines(
+      baseLines,
+      { ...rawAudio, narration: c.name, sfx: [c] },
+      durFor(c.name),
+      !evenMuted,
+    );
   const projected = !rawAudio?.narration
     ? narrationLines(baseLines, rawAudio, wavDur, true)
     : narrClips.flatMap(projectClip).sort((a, b) => a.s - b.s);
@@ -240,7 +254,7 @@ export const buildVoiceCues = (projectDir = process.cwd(), minGap = MIN_NARRATIO
   const voiceClipMuted = !voiceOff && !narrClips.length && mutedClips.length > 0 && !trackMuted;
   const isVoiceMuted = Boolean(voiceMuted || voiceClipMuted);
   const hasLines = mappedLines.length > 0;
-  const lines = voiceOff ? [] : mappedLines;
+  const lines = voiceOff && !evenMuted ? [] : mappedLines;
 
   const expectsVoiceAudio =
     !voiceOff &&
@@ -308,6 +322,7 @@ export const buildVoiceCues = (projectDir = process.cwd(), minGap = MIN_NARRATIO
     lines,
     gaps,
     unplaced,
+    stale: !currentMap && unplaced.length > 0,
     unlaid,
     voiceOff,
     voiceMuted,

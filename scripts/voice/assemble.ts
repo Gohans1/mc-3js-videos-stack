@@ -6,22 +6,39 @@ import { fileURLToPath } from "node:url";
 import { parseFileJson } from "../../packages/live-studio/src/file-json.ts";
 import { cliArgs, envTypos, jsonFile, needFilm } from "../../packages/live-studio/src/cli.mjs";
 import { SoundTimeline } from "../../packages/live-studio/src/contract.ts";
-import { voiceMapOf } from "../../packages/live-studio/src/film.mjs";
 import {
   MOUTH_MAP,
   speakingTakes,
   writeMouthMap,
 } from "../../packages/live-studio/src/mouth-map.mjs";
 import { startJob } from "../../packages/live-studio/src/tell.mjs";
-import { compactJson } from "../../packages/live-studio/src/timeline_file.mjs";
+import {
+  type AudioClip,
+  type AudioDoc,
+  followedAt,
+  handFields,
+  isPristineNarrationClips,
+  laidEnd,
+  movedBy,
+  narrationBricks,
+} from "../../packages/live-studio/src/narration-bricks.ts";
+import { openToolEdit } from "../../packages/live-studio/src/tool-write.ts";
 import {
   assertInsideDir,
   planVoicePlacements,
   voiceFileOf,
   voiceFilterGraph,
   type VoicePlacement,
-  writeVoiceMap,
+  voiceMapOf,
 } from "../../packages/live-studio/src/voice-map.mjs";
+import {
+  BUILT_WORDS,
+  pictureFollows,
+  sameTake,
+  voiceMapWords,
+  writeVoiceMap,
+} from "../built-words.ts";
+import { unheardWarnings } from "./heard.ts";
 
 const r3 = (x: number) => Math.round(x * 1000) / 1000;
 let tmpSeq = 0;
@@ -61,33 +78,6 @@ interface TakeEntry {
   text?: string;
   [k: string]: unknown;
 }
-interface AudioClip {
-  at: number;
-  start?: number;
-  length?: number;
-  name: string;
-  gain: number;
-  rate?: number;
-  dialogue?: boolean;
-  track?: string;
-  gainKeys?: unknown[];
-  [k: string]: unknown;
-}
-interface AudioTrack {
-  id: string;
-  name: string;
-  mute?: boolean;
-  lock?: boolean;
-}
-interface AudioDoc {
-  narration?: string;
-  voiceGain?: number;
-  beds: unknown[];
-  sfx: AudioClip[];
-  tracks?: AudioTrack[];
-  [k: string]: unknown;
-}
-
 const writeAtomicText = async (target: string, content: string) => {
   mkdirSync(dirname(target), { recursive: true });
   const part = `${target}.${nextTmp()}.part`;
@@ -113,58 +103,17 @@ const replaceWithRetry = async (fresh: string, target: string) => {
   }
 };
 
-const isUntouchedClip = (c: AudioClip) =>
-  Math.abs(c.at - (c.start ?? 0)) < 1e-6 &&
-  (c.rate ?? 1) === 1 &&
-  c.dialogue !== false &&
-  !c.gainKeys?.length &&
-  !c.pitch &&
-  !c.changePitch &&
-  !c.reverse &&
-  (!c.voiceFilter || c.voiceFilter === "none") &&
-  !c.voiceStrength &&
-  !(Array.isArray(c.filters) && c.filters.length) &&
-  !c.pan &&
-  !c.fadeIn &&
-  !c.fadeOut &&
-  !(Array.isArray(c.try) && c.try.length) &&
-  !(Array.isArray(c.beats) && c.beats.length) &&
-  !c.duck &&
-  !c.duckRelease;
+const takeOfClip = (clip: AudioClip, layout: readonly VoicePlacement[]) => {
+  const start = clip.start ?? 0;
+  return layout.find((p) => start >= p.start - 1e-6 && start < p.naturalEnd - 1e-6);
+};
 
-const isPristineNarrationClips = (
-  clips: AudioClip[],
-  expected: readonly Pick<VoicePlacement, "start" | "spokenEnd" | "naturalEnd">[],
-  assembled: boolean,
-) => {
-  if (clips.length === 0) return !assembled;
-  if (!clips.every(isUntouchedClip)) return false;
-  if (clips.length === 1) {
-    const c = clips[0];
-    if (Math.abs(c.at) < 1e-6 && Math.abs(c.start ?? 0) < 1e-6) {
-      if (c.length === undefined) return true;
-      if (!assembled && expected.length > 1) {
-        const firstEnd = Math.max(
-          expected[0].spokenEnd,
-          Math.min(expected[0].naturalEnd, expected[1].start),
-        );
-        if (c.length > r3(firstEnd - expected[0].start) + 0.25) return true;
-      }
-    }
-  }
+const isCut = (clip: AudioClip, takes: readonly VoicePlacement[], take: VoicePlacement) => {
+  const start = clip.start ?? 0;
+  if (Math.abs(start - take.start) > 1e-3) return true;
   return (
-    clips.length === expected.length &&
-    clips.every((c, i) => {
-      const p = expected[i];
-      const end = Math.max(p.spokenEnd, Math.min(p.naturalEnd, expected[i + 1]?.start ?? Infinity));
-      return (
-        Math.abs(c.at - p.start) < 1e-6 &&
-        Math.abs((c.start ?? 0) - p.start) < 1e-6 &&
-        c.length === r3(Math.max(0.05, end - p.start)) &&
-        c.gain === clips[0].gain &&
-        c.track === clips[0].track
-      );
-    })
+    clip.length !== undefined &&
+    start + clip.length * (clip.rate ?? 1) < laidEnd(takes, takes.indexOf(take)) - 1e-3
   );
 };
 
@@ -174,7 +123,7 @@ const retargetBrick = (
   placed: readonly VoicePlacement[],
 ) => {
   const start = clip.start ?? 0;
-  const old = previous.find((p) => start >= p.start - 1e-6 && start < p.naturalEnd - 1e-6);
+  const old = takeOfClip(clip, previous);
   if (!old) return clip;
   const next = placed.find((p) => p.id === old.id);
   if (!next) return null;
@@ -185,12 +134,19 @@ const retargetBrick = (
   const rate = clip.rate ?? 1;
   let length = clip.length;
   if (length !== undefined && start + length * rate <= old.naturalEnd + 1e-6) {
-    length =
-      Math.abs(start - old.start) < 1e-6 && Math.abs(start + length * rate - old.naturalEnd) < 1e-6
-        ? available / rate
-        : Math.min(length, available / rate);
+    const end = start + length * rate;
+    const fromTop = Math.abs(start - old.start) < 1e-6;
+    if (fromTop && Math.abs(end - old.naturalEnd) < 1e-6) length = available / rate;
+    else if (fromTop && Math.abs(end - laidEnd(previous, previous.indexOf(old))) < 1e-3)
+      length = (laidEnd(placed, placed.indexOf(next)) - newStart) / rate;
+    else length = Math.min(length, available / rate);
   }
-  return { ...clip, start: newStart, ...(length !== undefined && { length: r3(length) }) };
+  return {
+    ...clip,
+    at: followedAt(clip.at, start, newStart),
+    start: newStart,
+    ...(length !== undefined && { length: r3(length) }),
+  };
 };
 
 interface EditDoc {
@@ -317,6 +273,7 @@ const loadAndValidateInputs = (root: string, forceClips = false, gap?: number) =
   const audioPath = join(root, audioRel);
   assertInsideFilm(root, audioPath, "Audio timeline path");
   let audio: AudioDoc | null = null;
+  const sound = existsSync(audioPath) ? openToolEdit(root, audioRel) : null;
   if (existsSync(audioPath)) {
     const rawAudio = jsonFile(audioPath, root);
     if (!isPlainObject(rawAudio)) throw new Error(`${audioRel} must be a JSON object`);
@@ -410,8 +367,9 @@ const loadAndValidateInputs = (root: string, forceClips = false, gap?: number) =
   return {
     editPath,
     edit,
-    audioPath,
     audio,
+    audioRel,
+    sound,
     outWav,
     voiceMapPath,
     mouthMapPath,
@@ -438,14 +396,20 @@ export const runAssemble = async (
   const {
     editPath,
     edit,
-    audioPath,
     audio,
+    audioRel,
+    sound,
     outWav,
     voiceMapPath,
     mouthMapPath,
     placed,
     choicesOff,
   } = loadAndValidateInputs(root, forceClips, gap);
+  const follows = pictureFollows(root);
+  const changed = !sameTake(
+    voiceMapWords(root),
+    placed.flatMap((p) => p.words),
+  );
   const priorMap = (() => {
     try {
       return parseFileJson(readFileSync(voiceMapPath, "utf8"));
@@ -464,13 +428,10 @@ export const runAssemble = async (
     )
       ? previous
       : placed;
+  const assembled = existsSync(outWav);
+  const untouched = (clips: AudioClip[]) => isPristineNarrationClips(clips, layout, assembled);
   const refreshClips =
-    forceClips ||
-    isPristineNarrationClips(
-      (audio?.sfx ?? []).filter((c) => c.name === audio?.narration),
-      layout,
-      existsSync(outWav),
-    );
+    forceClips || untouched((audio?.sfx ?? []).filter((c) => c.name === audio?.narration));
 
   const lines: [number, number][] = placed.map((p) => [p.spokenStart, p.spokenEnd]);
   if (
@@ -490,7 +451,7 @@ export const runAssemble = async (
   }
   const maxNeed = placed.length ? r3(Math.max(...placed.map((p) => p.naturalEnd)) + pad) : 1;
   const end = Math.max(edit.end ?? 0, maxNeed);
-  edit.end = end;
+  if (follows !== "built" || edit.end === undefined) edit.end = end;
 
   mkdirSync(dirname(outWav), { recursive: true });
   const { inputs, filter } = voiceFilterGraph(placed, end);
@@ -561,89 +522,142 @@ export const runAssemble = async (
     lines,
   };
   await writeAtomicText(editPath, JSON.stringify(edit, null, 1) + "\n");
-  writeVoiceMap(root, voiceMapPath, placed);
+  const { unkept: unplaced } = writeVoiceMap(root, voiceMapPath, placed);
+  const unkept =
+    unplaced ??
+    (follows === "built" && changed && !existsSync(join(root, BUILT_WORDS))
+      ? "renders/live/voice_map.json, which held them, was missing"
+      : undefined);
   const onScreen = speakingTakes(root);
   if (onScreen.length || existsSync(mouthMapPath)) writeMouthMap(root);
   const unshaped = onScreen.filter((k) => !k.fresh).map((k) => k.id);
 
   let bricksWritten = 0;
+  let recut = false;
+  let dropped: AudioClip[] = [];
+  let carried: string[] = [];
+  let byHand: string[] = [];
   let narrationName = audio?.narration;
-  if (audio) {
+  const lay = (audio: AudioDoc): AudioDoc | null => {
+    narrationName = audio.narration;
     if (!narrationName && forceClips && placed.length) {
       narrationName = "narration";
       audio.narration = narrationName;
     }
-    if (narrationName) {
-      const existing = (audio.sfx ?? []).filter((c) => c.name === narrationName);
-      let repairedTracks = false;
-      if (
-        audio.tracks &&
-        existing.some((c) => c.track && !audio.tracks!.some((t) => t.id === c.track))
-      ) {
-        if (!audio.tracks.some((t) => t.id === "voice"))
-          audio.tracks.unshift({ id: "voice", name: "Voice" });
-        for (const c of existing) {
-          if (c.track && !audio.tracks.some((t) => t.id === c.track)) {
-            c.track = "voice";
-            repairedTracks = true;
-          }
+    if (!narrationName) return null;
+    const existing = (audio.sfx ?? []).filter((c) => c.name === narrationName);
+    const refresh = forceClips || untouched(existing);
+    let repairedTracks = false;
+    if (
+      audio.tracks &&
+      existing.some((c) => c.track && !audio.tracks!.some((t) => t.id === c.track))
+    ) {
+      if (!audio.tracks.some((t) => t.id === "voice"))
+        audio.tracks.unshift({ id: "voice", name: "Voice" });
+      for (const c of existing) {
+        if (c.track && !audio.tracks.some((t) => t.id === c.track)) {
+          c.track = "voice";
+          repairedTracks = true;
         }
-      }
-      const shouldUpdate = (placed.length > 0 || existing.length > 0) && refreshClips;
-      if (shouldUpdate) {
-        const baseGain = existing[0]?.gain ?? audio.voiceGain ?? 0;
-        let trackId = existing[0]?.track;
-        if (Array.isArray(audio.tracks)) {
-          const validExisting = trackId && audio.tracks.some((t) => t.id === trackId);
-          if (!validExisting) {
-            const found = audio.tracks.find((t) => t.id === "voice");
-            if (found) trackId = found.id;
-            else {
-              audio.tracks.unshift({ id: "voice", name: "Voice" });
-              trackId = "voice";
-            }
-          }
-        }
-        const bricks: AudioClip[] = placed.map((p, idx) => {
-          const nextStart = idx + 1 < placed.length ? placed[idx + 1].start : end;
-          const clipEnd = Math.max(p.spokenEnd, Math.min(p.naturalEnd, nextStart));
-          const length = r3(Math.max(0.05, clipEnd - p.start));
-          return {
-            at: p.start,
-            start: p.start,
-            length,
-            name: narrationName!,
-            gain: baseGain,
-            dialogue: true,
-            ...(trackId ? { track: trackId } : {}),
-          };
-        });
-        audio.sfx = [...bricks, ...(audio.sfx ?? []).filter((c) => c.name !== narrationName)];
-        if (placed.length > 0 && audio.voice === false) audio.voice = true;
-        await writeAtomicText(audioPath, compactJson(audio) + "\n");
-        bricksWritten = bricks.length;
-      } else if (layout === previous) {
-        audio.sfx = (audio.sfx ?? []).flatMap((c) => {
-          if (c.name !== narrationName) return [c];
-          const remapped = retargetBrick(c, layout, placed);
-          return remapped ? [remapped] : [];
-        });
-        if (placed.length > 0 && audio.voice === false) audio.voice = true;
-        await writeAtomicText(audioPath, compactJson(audio) + "\n");
-      } else if (repairedTracks) {
-        await writeAtomicText(audioPath, compactJson(audio) + "\n");
       }
     }
-  }
+    const rebuild = (placed.length > 0 || existing.length > 0) && refresh;
+    const retarget = !rebuild && layout === previous;
+    const unclipped = rebuild
+      ? placed
+      : retarget && existing.length
+        ? placed.filter((p) => !layout.some((old) => old.id === p.id))
+        : [];
+    recut =
+      !refresh &&
+      existing.some((c) => {
+        if (!retarget) return true;
+        const old = takeOfClip(c, layout);
+        const next = old && placed.find((p) => p.id === old.id);
+        return (
+          next &&
+          Math.abs(next.naturalEnd - next.start - (old.naturalEnd - old.start)) > 1e-6 &&
+          isCut(c, layout, old)
+        );
+      });
+    if (!rebuild && !retarget) return repairedTracks ? audio : null;
+    const added = unclipped.length
+      ? narrationBricks(audio, narrationName, existing, unclipped, placed, end)
+      : [];
+    dropped = [];
+    carried = [];
+    const changes = new Set<string>();
+    const note = (c: AudioClip) => {
+      const take = takeOfClip(c, placed);
+      if (take && isCut(c, placed, take)) changes.add("cut");
+      if (movedBy(c)) changes.add("moved");
+      if (c.muted) changes.add("muted");
+      for (const field of handFields(c)) changes.add(field);
+    };
+    audio.sfx = rebuild
+      ? [...added, ...(audio.sfx ?? []).filter((c) => c.name !== narrationName)]
+      : [
+          ...(audio.sfx ?? []).flatMap((c) => {
+            if (c.name !== narrationName) return [c];
+            const remapped = retargetBrick(c, layout, placed);
+            if (!remapped) {
+              dropped.push(c);
+              return [];
+            }
+            note(remapped);
+            const offset = movedBy(remapped);
+            if (offset && remapped.at !== c.at)
+              carried.push(
+                `the narration clip at ${c.at} s was moved by hand: it stays ${Math.abs(offset)} s ${offset > 0 ? "after" : "before"} its words and now plays at ${remapped.at} s`,
+              );
+            return [remapped];
+          }),
+          ...added,
+        ];
+    byHand = [...changes];
+    if (placed.length > 0 && audio.voice === false) audio.voice = true;
+    bricksWritten = added.length;
+    return audio;
+  };
+  sound?.write(lay);
+  const notes = [
+    ...(sound || !placed.length ? [] : [`no ${audioRel}: no narration clips were laid`]),
+    ...(sound?.notes ?? []),
+    ...carried,
+  ];
 
-  return { outWav, lines, bricksWritten, unshaped, narrationName, choicesOff };
+  const unheard = unheardWarnings(
+    root,
+    placed.flatMap((p) => p.words),
+    {},
+  );
+
+  return {
+    notes,
+    unheard,
+    outWav,
+    lines,
+    bricksWritten,
+    unshaped,
+    narrationName,
+    choicesOff,
+    follows,
+    unkept,
+    oldCuts: changed && recut,
+    byHand,
+    dropped,
+  };
 };
 
 const HELP = `Lays the narration takes (voice/takes/<id>.mp3|wav with <file>.words.json) onto the film: writes full_voice.wav, the
 lines in src/edit.json voice.lines, renders/live/voice_map.json and one draggable Phrase Brick per take in
 src/timeline/audio.json. Run inside the film, after bun run voice:gen.
   bun run voice:assemble
-  --clips       rewrite the Phrase Bricks even where they were moved by hand; also needed when changed takes belong to an older assembly with no saved layout
+  A take under a new id gets a brick of its own at the old gain; bricks of the other takes that were changed by hand
+  (moved, cut, muted, faded, filtered, any other field) stay. A take that changes length or place takes its bricks
+  with it: a brick moved by hand keeps its distance from its words, and is named.
+  Ends with a WARN naming any word of the takes that no brick plays, or that is muted.
+  --clips       rewrite the Phrase Bricks even where they were changed by hand; also needed when changed takes belong to an older assembly with no saved layout
   --gap <sec>   override silence gap between sequential takes (default 0.4, or src/edit.json voice.gap; e.g. 0.05 for tight Shorts)
   --pad <sec>   trailing silence padded after the last take (default 0.5)
 Next: bun run voice:cues for the heard second of every line, word and gap.`;
@@ -696,10 +710,36 @@ if (isMain) {
     console.log(
       `takes said on screen without mouth shapes (${res.unshaped.join(", ")}): bun run voice:lips`,
     );
+  for (const note of res.notes) console.log(`note: ${note}`);
+  for (const line of res.unheard.lines) console.log(line);
+  if (res.dropped.length)
+    console.log(
+      `narration clips of takes that are gone from edit.json, or now end before those clips start, were removed${res.bricksWritten ? " (new ones laid at the old gain)" : ""}, their cuts not carried over: ${res.dropped
+        .map((c) => `at ${c.at} s (${c.length ?? "to the end"} s long, gain ${c.gain ?? 0})`)
+        .join("; ")}`,
+    );
+  if (res.unkept)
+    console.log(
+      `WARN the words the picture was timed to could not be kept (${res.unkept}): before beats fit, write them in scene seconds to ${BUILT_WORDS}`,
+    );
+  const picture = {
+    cues: "bun run beats voice renders/live/voice_map.json (the cue rows follow the new words), then bun run render clip",
+    built:
+      "bun run beats fit renders/live/voice_map.json (retimes the built picture to this take; safe to run again), then bun run check and render the changed span",
+    voice:
+      "bun run voice:cues for the second of every line and word; hear it: bun run studio. The draft video gets the new voice through bun run render clip (the picture follows the voice, so every chunk) then bun run mix renders/draft_video.mp4",
+  }[res.follows];
+  const replaces = res.byHand.length
+    ? ` (that replaces every change made by hand to the narration clips: ${res.byHand.join(", ")})`
+    : "";
   const nextLine = res.unshaped.length
-    ? `next: bun run voice:lips to add mouth shapes (${res.unshaped.join(", ")}), then bun run voice:cues`
+    ? `next: bun run voice:lips to add mouth shapes (${res.unshaped.join(", ")}), then ${picture}`
     : res.lines.length === 0
       ? "next: add takes in src/edit.json and run bun run voice:gen"
-      : "next: bun run voice:cues for the second of every line and word; hear it: bun run studio. The draft video gets the new voice through bun run render clip (the picture follows the voice, so every chunk) then bun run mix renders/draft_video.mp4";
+      : res.oldCuts
+        ? `next: the narration clips in audio.json still carry the cuts made by hand for the old take: bun run voice:assemble --clips lays the new take on new ones${replaces}`
+        : res.unheard.cut && !cleanArgs.includes("--clips")
+          ? `next: ${picture}. If the words named above were not cut on purpose, run bun run voice:assemble --clips first${replaces}`
+          : `next: ${picture}`;
   console.log(nextLine);
 }

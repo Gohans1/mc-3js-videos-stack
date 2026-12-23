@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 
 import { Tip } from "../components/Tip";
 import { type Bind, S } from "../core/state";
-import { get, set, showError, useStudio } from "../core/store";
+import { get, set, showError, showTakeWarnings, useStudio } from "../core/store";
 import { StageNoteComposer } from "../notes/Compose";
 import { InkBar } from "../notes/InkBar";
 import { PinDrawToolbar } from "../notes/PinTools";
@@ -63,6 +63,7 @@ function Badges() {
     compareVideoMode = useStudio((s) => s.compareVideoMode);
   const contract = useStudio((s) => s.contract.length),
     status = useStudio((s) => s.status),
+    takeWarnings = useStudio((s) => s.takeWarnings),
     newBuild = useStudio((s) => s.newBuild);
   return (
     <div className="upright:mr-25 upright:min-h-5.5 sideways:mr-25 sideways:min-h-5.5 mr-45 flex min-h-8.5 flex-wrap items-start gap-1.5 self-stretch">
@@ -113,6 +114,23 @@ function Badges() {
       >
         {status}
       </span>
+      <div
+        role="status"
+        aria-live="polite"
+        className={takeWarnings.length ? "max-w-full" : "sr-only"}
+      >
+        {takeWarnings.length > 0 && (
+          <Tip label="Dismiss">
+            <Button
+              size="wrapping"
+              className="pointer-events-auto max-w-full whitespace-pre-line text-left"
+              onClick={() => showTakeWarnings([])}
+            >
+              {takeWarnings.join("\n")}
+            </Button>
+          </Tip>
+        )}
+      </div>
     </div>
   );
 }

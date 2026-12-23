@@ -128,7 +128,8 @@ import {
   writeRenderEvidence,
 } from "./src/video.mjs";
 import { parseViews } from "./src/views.mjs";
-import { writeAtomicSync, writeVoiceMap } from "./src/voice-map.mjs";
+import { writeVoiceMap } from "../../scripts/built-words.ts";
+import { takeAudios, writeAtomicSync } from "./src/voice-map.mjs";
 import { warp } from "./src/warp.mjs";
 import { isWarnLine, warningCollapser } from "./src/repeated-warnings.mjs";
 import { workspacePackageSources } from "./src/workspace.mjs";
@@ -187,7 +188,7 @@ Nothing is written outside the film. Options come after the target:
                              that way (a render callback, a video) bakes every time and the output says why
   --no-bake                  stills only: skip the bounce light bakes (film-stage bakeBounceLight), often most of the
                              scene build, for a test still of a pose, framing or text. There is no indirect bounce in
-                             that picture: judge light and colour on a baked one (not with --check lighting or text)
+                             that picture: judge light and colour on a baked one (not with --false-color or --check lighting or text)
   --list                     with the list of what is going on (draw.describe) over the picture; off, the picture is clean.
                              A draft frame has a strip under the picture: the heard time mm:ss.sss and the shot. The
                              picture is the frame's top at the film's ratio (720x1280 of a 9:16 draft's 720x1352):
@@ -573,8 +574,8 @@ const misplaced =
                                             ? "--false-color is for render stills or poster"
                                             : opt.noBake && (what !== "stills" || opt.entry)
                                               ? "--no-bake is for render stills of the film's own scene"
-                                            : opt.noBake && checkNames.some((c) => c === "lighting" || c === "text")
-                                              ? `--no-bake leaves out the bounce light, which --check ${checkNames.includes("lighting") ? "lighting" : "text"} is measured under: drop one of the two`
+                                            : opt.noBake && (opt.falseColor || checkNames.some((c) => c === "lighting" || c === "text"))
+                                              ? `--no-bake leaves out the bounce light, which ${opt.falseColor ? "--false-color maps" : `--check ${checkNames.includes("lighting") ? "lighting" : "text"} is measured under`}: drop one of the two`
                                             : what !== "stills" && opt.keep
                                               ? "--keep is for render stills"
                                             : opt.redraw && !["stills", "clip", "all"].includes(what)
@@ -725,7 +726,11 @@ const writeCaptions = (video = "draft_video.mp4") => {
     edit = join(PROJECT, "src/edit.json");
   if (!existsSync(map)) writeVoiceMap(PROJECT, map);
   if (!existsSync(map)) {
-    log("no captions: renders/live/voice_map.json could not be built");
+    log(
+      takeAudios(PROJECT).length
+        ? "no captions: the takes edit.json lists are not what the film's sound was made from, so they may not say what it says (bun run voice:assemble makes them match)"
+        : "no captions: edit.json lists voice lines but voice/takes has no take to read their words from",
+    );
     return;
   }
   const editData = readJson(edit, {});

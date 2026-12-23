@@ -1,11 +1,21 @@
 import { expect, test } from "bun:test";
 
-import { checkWatchdogQuiet, createQuietClock, reportLoads } from "../src/render-health.mjs";
+import { createQuietClock, evaluateWatchdogTick, reportLoads } from "../src/render-health.mjs";
 
 test("phase reports while the scene builds restart the quiet clock and keep the longer limit", () => {
   let t = 0;
   const clock = createQuietClock(() => t);
-  const breach = () => checkWatchdogQuiet({ lastAlive: clock.lastAlive, quietMs: t - clock.since });
+  const breach = () =>
+    evaluateWatchdogTick({
+      nowMs: t,
+      finalPopsPending: false,
+      finalPopsDeadline: 0,
+      finalPopsBudgetMs: 0,
+      orderPending: false,
+      orderDeadline: 0,
+      lastAlive: clock.lastAlive,
+      quietSince: clock.since,
+    });
 
   t = 200_000;
   clock.phase();
@@ -21,7 +31,7 @@ test("phase reports while the scene builds restart the quiet clock and keep the 
   expect(breach()).toBeNull();
 });
 
-test("files loading during the build are reported, the report's own request is not", () => {
+test("files loading during the build are reported, the page's own posts and repeats are not", () => {
   let arrive: (names: string[]) => void = () => {};
   class Loads {
     constructor(onList: (list: { getEntries: () => { name: string }[] }) => void) {
@@ -34,7 +44,8 @@ test("files loading during the build are reported, the report's own request is n
   reportLoads((text: string) => told.push(text), Loads);
 
   arrive(["http://host/assets/a.glb", "http://host/assets/b.hdr"]);
-  arrive(["http://host/phase"]);
+  arrive(["http://host/phase", "http://host/log", "http://host/alive"]);
+  arrive(["http://host/assets/a.glb"]);
   arrive(["http://host/assets/c.jpg"]);
 
   expect(told).toEqual(["building the scene: 2 files loaded", "building the scene: 3 files loaded"]);

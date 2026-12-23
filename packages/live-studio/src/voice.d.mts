@@ -36,7 +36,7 @@ export interface VoiceController {
   audioFile(kind: string, file: string): string | null;
   readWordTimings(kind: string, file: string): Array<{ w: string; s: number; e: number }>;
   ownEditWrite(): boolean;
-  useTry(params: { takeId: string; tryFile: string }): Promise<
+  useTry(params: { takeId: string; tryFile: string; saves?: boolean }): Promise<
     | { error: string; status: number }
     | {
         narration: boolean;
