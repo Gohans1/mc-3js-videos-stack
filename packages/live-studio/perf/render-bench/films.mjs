@@ -129,8 +129,9 @@ export const assertCleanCheckout = (checkout) => {
 
 const installed = (checkout, name) => {
   const packages = join(checkout, "packages");
-  for (const pkg of readdirSync(packages)) {
-    const dir = join(packages, pkg, "node_modules", name);
+  const owners = [checkout, ...readdirSync(packages).map((pkg) => join(packages, pkg))];
+  for (const owner of owners) {
+    const dir = join(owner, "node_modules", name);
     if (existsSync(dir)) return realpathSync(dir);
   }
   throw new Error(`${name} is not installed in ${checkout}: run bun install there`);
