@@ -10,7 +10,8 @@ const DOWN_HIPS = [0.3, 0.45] as const;
 const TILT_SPINE = [0, 1] as const;
 const TILT_HIPS = [0.15, 1] as const;
 const HOVER = [0.02, 0.12] as const;
-const ARMS_CARRY = [0.15, 0.3] as const;
+const ARMS_CARRY_OVER = 0.1;
+const ARMS_CARRY_RATE = 0.6;
 const SUPPORTS = [0.4, 0.85] as const;
 const WITHIN_KNEE = [0.45, 0.65] as const;
 const OWN_HEIGHT = [0.02, 0.1] as const;
@@ -154,7 +155,8 @@ export function createGroundRest(person: THREE.Object3D) {
         lift = Math.max(lift, sunk * holds);
       }
     }
-    lift = Math.max(lift, arms * eased(clear + lift, ARMS_CARRY, size));
+    const spared = Math.max(0, clear + lift - ARMS_CARRY_OVER * size) * ARMS_CARRY_RATE;
+    lift = Math.max(lift, Math.min(arms, spared));
     if (hover > 0) lift -= grounded * hover * (1 - eased(hover, HOVER, size)) * (1 - eased(lift, PRESSES, size));
     return lift;
   };
