@@ -5871,7 +5871,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         type: "boolean",
         visibleWhen: { field: "target", in: ["clip", "final"] },
         tier: "advanced",
-        hint: "Join rendered span_*.mp4 files in order into draft_video.mp4 / final_video.mp4.",
+        hint: "Join span_*.mp4 files into draft_video.mp4 / final_video.mp4; old spans are left out, the rest must match and cover the film once.",
       },
       {
         key: "--hide",

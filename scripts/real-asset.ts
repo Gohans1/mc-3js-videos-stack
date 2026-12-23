@@ -40,6 +40,7 @@ import {
   BROWSER_PROFILE,
   BrowserBlocked,
   closeActiveBrowsers,
+  LoginNeeded,
   openLoggedInTab,
   type Tab,
 } from "./real-asset/browser";
@@ -142,6 +143,7 @@ import {
   installPack,
   listPacks,
 } from "./real-asset/pack";
+import { UsageError } from "./real-asset/usage-error";
 import { modelParts, partsText } from "./real-asset/parts";
 import {
   polyhavenModelAlphaFiles,
@@ -358,10 +360,6 @@ After signing in, close the Chrome window (or keep it open) and run:
   bun run real-asset stock scripts/real-asset/stock/fab.json
   bun run real-asset stock scripts/real-asset/stock/mixamo.json`;
 
-class UsageError extends Error {
-  readonly code = 2;
-}
-
 const rawCliArgs = process.argv.slice(2);
 if (import.meta.main && rawCliArgs[0] === "login" && (rawCliArgs.includes("--help") || rawCliArgs.includes("-h"))) {
   console.log(LOGIN_HELP);
@@ -533,9 +531,13 @@ const usageNumberArg = (
 
 const MISSING_TOKEN = `SKETCHFAB_API_TOKEN is not set: add SKETCHFAB_API_TOKEN=<token> to ${join(ROOT, ".env.local")} (token: sketchfab.com/settings/password)`;
 const hasSketchfabToken = () => Boolean(process.env.SKETCHFAB_API_TOKEN?.trim());
-const sketchfabToken = () => process.env.SKETCHFAB_API_TOKEN?.trim() || fail(MISSING_TOKEN);
+const sketchfabToken = () => process.env.SKETCHFAB_API_TOKEN?.trim() || usageFail(MISSING_TOKEN);
 const sketchfab = (path: string) =>
-  getJson(`${SF}${path}`, { Authorization: `Token ${sketchfabToken()}` });
+  getJson(`${SF}${path}`, { Authorization: `Token ${sketchfabToken()}` }).catch((e) =>
+    e instanceof HttpError && e.status === 404
+      ? usageFail(`Sketchfab has no ${path}: bun run real-asset search <words>`)
+      : Promise.reject(e),
+  );
 
 type Source = "polyhaven" | "ambientcg" | "sketchfab" | "fab" | "mixamo";
 const SHELF_SOURCES = ["polyhaven", "ambientcg", "sketchfab", "fab", "mixamo"] as const;
@@ -729,9 +731,9 @@ async function acgAssets(query: string): Promise<AcgAsset[]> {
 async function acgInfo(id: string) {
   const [a] = await acgAssets(`id=${encodeURIComponent(id)}`);
   if (!a || a.id.toLowerCase() !== id.toLowerCase())
-    fail(`ambientCG has no ${id}: bun run real-asset search <words> --type texture`);
+    usageFail(`ambientCG has no ${id}: bun run real-asset search <words> --type texture`);
   if (!ACG_TYPES.split(",").includes(a!.type))
-    fail(
+    usageFail(
       `${id} is an ambientCG ${a!.type}; only ${ACG_TYPES.replaceAll(",", ", ")} sets are fetched here`,
     );
   return a!;
@@ -757,7 +759,7 @@ async function searchAmbientCg(query: string, n: number) {
 const phJson = (kind: "info" | "files", id: string) =>
   getJson(`${PH}/${kind}/${id}`).catch((e) =>
     e instanceof HttpError && e.status === 404
-      ? fail(
+      ? usageFail(
           `Poly Haven has no ${id} (use the exact case-sensitive id from bun run real-asset search <words>, such as Barrel_01 or barrel_03)`,
         )
       : Promise.reject(e),
@@ -765,7 +767,7 @@ const phJson = (kind: "info" | "files", id: string) =>
 
 async function phInfo(id: string) {
   const a = await phJson("info", id);
-  if (!a?.name) fail(`Poly Haven has no ${id}: bun run real-asset search <words>`);
+  if (!a?.name) usageFail(`Poly Haven has no ${id}: bun run real-asset search <words>`);
   return a;
 }
 
@@ -804,9 +806,9 @@ const refuseTracked = (film: string, path: string, what: string) => {
     windowsHide: true,
   });
   if (git.error)
-    fail(`${what} must stay out of git, and git did not run to check: ${git.error.message}`);
+    usageFail(`${what} must stay out of git, and git did not run to check: ${git.error.message}`);
   if (git.status === 1)
-    fail(
+    usageFail(
       `${what} must stay out of git, and ${relative(film, path)} is not git-ignored here (the repo is public): get it into a film under films/, or gitignore that folder first`,
     );
 };
@@ -924,7 +926,7 @@ const pickRes = (offered: Record<string, unknown>, want: string) => {
   const fit = RESOLUTIONS.slice(0, RESOLUTIONS.indexOf(want) + 1)
     .reverse()
     .find((r) => r in offered);
-  return fit ?? fail(`no ${want} or smaller on offer; it has ${Object.keys(offered).join(", ")}`);
+  return fit ?? usageFail(`no ${want} or smaller on offer; it has ${Object.keys(offered).join(", ")}`);
 };
 
 type GetReport = {
@@ -1271,7 +1273,7 @@ async function getSketchfab(
     sketchfabMeta = m;
     const slug = m.license?.slug;
     if (!SF_LICENSES.includes(slug))
-      fail(
+      usageFail(
         `${m.name} is under ${m.license?.label ?? "an unknown license"}: only CC0, CC BY and CC BY-SA allow commercial reuse with credit; pick another (bun run real-asset search <words> --source sketchfab)`,
       );
     titleName = m.name;
@@ -1284,18 +1286,18 @@ async function getSketchfab(
     isBySa = slug === "by-sa";
   }
   if (isBySa && !(opts.allowShareAlike ?? values["allow-share-alike"]))
-    fail(
+    usageFail(
       `${titleName} is CC BY-SA: whether a video using it must itself be CC BY-SA is unsettled, so prefer a CC0 or CC BY model; pass --allow-share-alike to take it anyway`,
     );
   if (isBySa && filmLicenses(film).includes(FAB_LICENSE))
-    fail(
+    usageFail(
       `${titleName} is CC BY-SA, and this film already uses Fab content, whose license forbids combining it with ShareAlike material: pick a CC0 or CC BY model`,
     );
   if (!useShelf) {
     const dl = await sketchfab(`/models/${uid}/download`);
     sketchfabDl = dl;
     if (!dl.glb?.url)
-      fail(
+      usageFail(
         `${titleName} offers no GLB download (only ${Object.keys(dl).join(", ")}); pick another`,
       );
     dlUrl = dl.glb.url;
@@ -1601,7 +1603,7 @@ async function stockAmbientCg(id: string, want: string, prefetched?: any): Promi
 const megascanListing = async (uid: string) => {
   const listing = await fabListing(uid);
   if (!isMegascan(listing))
-    fail(
+    usageFail(
       `fab:${uid} (${listing.title}) is by ${listing.user?.sellerName ?? "an unknown seller"}, not ${MEGASCANS}: only free Megascans come in the glTF tiers this command reads, so download it in the browser and record it in SOURCES.json`,
     );
   return listing;
@@ -1673,7 +1675,7 @@ async function getFab(
   const name = assetName(slug || uid, opts.as);
   refuseTracked(film, join(dir, name), "Fab files");
   if (filmLicenses(film).some((l) => SHARE_ALIKE.test(l)))
-    fail(
+    usageFail(
       "this film already uses a CC BY-SA model, and the Fab license forbids combining its content with ShareAlike material: drop one of them",
     );
   const ledgerEntry = {
@@ -1905,9 +1907,17 @@ type StockItem =
   | { id: string; res?: string; inplace: boolean; shareAlike: boolean }
   | { url: string; to: string; size?: number };
 const stockItems = (path: string): StockItem[] => {
-  const raw = readJsonList(resolve(path));
-  if (!Array.isArray(raw))
-    fail(
+  const file = resolve(path);
+  if (!existsSync(file)) usageFail(`no ${path}`);
+  if (statSync(file).isDirectory()) usageFail(`${path} is a folder: stock takes a list file`);
+  let raw: any;
+  try {
+    raw = readJsonList(file);
+  } catch (e) {
+    usageFail(`${path} is not JSON: ${(e as Error).message}`);
+  }
+  if (!Array.isArray(raw) || raw.some((item) => !item || typeof item !== "object"))
+    usageFail(
       `${path} must hold a JSON array of {"id": "polyhaven:<id>", "res"?: "1k", "inplace"?: true} or {"url", "to"}`,
     );
   return raw.map((item: Record<string, any>) =>
@@ -2433,7 +2443,7 @@ try {
             max: 100,
             int: true,
           });
-    if (source === "sketchfab" && !hasSketchfabToken()) fail(MISSING_TOKEN);
+    if (source === "sketchfab" && !hasSketchfabToken()) usageFail(MISSING_TOKEN);
     const withSketchfab = (source === "all" || source === "sketchfab") && type === "model";
     const withFab = (source === "all" || source === "fab") && type !== "hdri";
     if (withSketchfab && !hasSketchfabToken())
@@ -2609,7 +2619,7 @@ try {
         .filter(([, e]) => e.id === id)
         .sort(([, a], [, b]) => Number(Boolean(a.inplace)) - Number(Boolean(b.inplace)));
       if (!hits.length)
-        fail(
+        usageFail(
           `Mixamo clip ${target} is not in the vault: bun run real-asset search <words> --source mixamo lists name and in-place`,
         );
       const facts = readFacts();
@@ -2796,7 +2806,7 @@ try {
     if (items.some((i) => "url" in i || !i.id.startsWith("mixamo:")) && !existsSync(EXTERNAL)) {
       const drive = /^([A-Za-z]:)/.exec(EXTERNAL);
       if (drive && !existsSync(`${drive[1]}\\`) && !existsSync(`${drive[1]}/`)) {
-        fail(
+        usageFail(
           `${EXTERNAL} is not available: drive ${drive[1]} does not exist. Set MC_VAULT_EXTERNAL in .env.local (or vault.json "externalRoot") to a folder on a drive with room`,
         );
       }
@@ -2804,7 +2814,7 @@ try {
         mkdirSync(EXTERNAL, { recursive: true });
       } catch (e) {
         const why = e instanceof Error ? e.message : String(e);
-        fail(
+        usageFail(
           `could not create ${EXTERNAL} (${why}): set MC_VAULT_EXTERNAL in .env.local (or vault.json "externalRoot") to a writable folder with room`,
         );
       }
@@ -3103,11 +3113,11 @@ try {
     const isShelfId = SHELF_ID.test(target);
     const shelved = isShelfId && existsSync(EXTERNAL) ? readShelf()[target] : undefined;
     if (isShelfId && shelved?.type !== "hdri")
-      fail(
+      usageFail(
         `${target} is not an HDRI on the shelf: bun run real-asset shelf --type hdri lists them`,
       );
     const path = shelved ? join(SHELF, shelved.files[0]!) : resolveAssetFile(target);
-    if (!existsSync(path)) fail(`no ${path}`);
+    if (!existsSync(path)) usageFail(`no ${path}`);
     const sun = sunOf(path);
     const pureSky = shelved
       ? pureSkyOf(target.split(":")[1]!, shelved.categories)
@@ -3124,7 +3134,7 @@ try {
         "parts takes one .glb, .gltf or .fbx file: bun run real-asset parts assets/public/models/<dir>/<file>.glb",
       );
     const path = resolveAssetFile(target);
-    if (!existsSync(path)) fail(`no ${path}`);
+    if (!existsSync(path)) usageFail(`no ${path}`);
     if (!/\.(glb|gltf|fbx)$/i.test(path))
       usageFail(`${basename(path)} is not a .glb, .gltf or .fbx file`);
     const model = await modelParts(path);
@@ -3139,7 +3149,7 @@ try {
     const isShelfId = SHELF_ID.test(target);
     const shelved = isShelfId && existsSync(EXTERNAL) ? readShelf()[target] : undefined;
     if (isShelfId && shelved?.type !== "model")
-      fail(
+      usageFail(
         `${target} is not a model on the shelf: bun run real-asset shelf --type model lists them`,
       );
     let path: string;
@@ -3147,12 +3157,12 @@ try {
       const pick = target.startsWith("fab:")
         ? fabLoadPath(shelved.files)
         : shelved.files.find((f) => /\.(glb|gltf|fbx)$/i.test(f));
-      if (!pick) fail(`${target} has no .glb, .gltf or .fbx file on the shelf`);
+      if (!pick) usageFail(`${target} has no .glb, .gltf or .fbx file on the shelf`);
       path = join(SHELF, pick!);
     } else {
       path = resolveAssetFile(target!);
     }
-    if (!existsSync(path)) fail(`no ${path}`);
+    if (!existsSync(path)) usageFail(`no ${path}`);
     const isSurfaceDir =
       statSync(path).isDirectory() || basename(path).toLowerCase() === "surface.json";
     if (!isSurfaceDir && !/\.(glb|gltf|fbx)$/i.test(path))
@@ -3178,7 +3188,7 @@ try {
     const resolvedTarget = resolveAssetFile(target);
     const srcDir = statSync(resolvedTarget).isDirectory() ? resolvedTarget : dirname(resolvedTarget);
     const outDir = isCompressSurface && rest[1] ? resolveAssetFile(rest[1]) : srcDir;
-    if (!existsSync(srcDir) || !statSync(srcDir).isDirectory()) fail(`no texture folder ${srcDir}`);
+    if (!existsSync(srcDir) || !statSync(srcDir).isDirectory()) usageFail(`no texture folder ${srcDir}`);
     const useKtx2 = Boolean(values.ktx2);
     const maxSize =
       values["max-size"] === undefined
@@ -3190,7 +3200,7 @@ try {
         : usageNumberArg("--max-data-size", values["max-data-size"], { min: 16, max: 8192, int: true });
     const hasToktx = useKtx2 ? hasToktxBinary() : false;
     if (useKtx2 && !hasToktx && !(await canUseKtx2Fallback())) {
-      fail("--ktx2 requires toktx (KTX-Software) on PATH or ktx2-encoder installed");
+      usageFail("--ktx2 requires toktx (KTX-Software) on PATH or ktx2-encoder installed");
     }
 
     const entries = readdirSync(srcDir);
@@ -3224,7 +3234,7 @@ try {
       !opacitySrc &&
       !emissiveSrc
     ) {
-      fail(
+      usageFail(
         `no surface texture maps found in ${srcDir} (expected *_Color/*_diff, *_NormalGL/*_nor_gl, *_AmbientOcclusion/*_ao, *_Roughness/*_rough, *_Metalness, *_Displacement/*_disp, or *_arm)`,
       );
     }
@@ -3432,7 +3442,7 @@ try {
         "metalrough takes <input.glb> [output.glb]: bun run real-asset metalrough assets/public/models/prop.glb",
       );
     const input = resolveAssetFile(target);
-    if (!existsSync(input)) fail(`no ${input}`);
+    if (!existsSync(input)) usageFail(`no ${input}`);
     if (!input.toLowerCase().endsWith(".glb"))
       usageFail(`${basename(input)} is not a .glb file`);
     const output = rest[1] ? resolveAssetFile(rest[1]) : input;
@@ -3482,7 +3492,7 @@ try {
         "compress takes <input.glb|surface-dir> [output.glb]: bun run real-asset compress assets/public/models/prop.glb",
       );
     const input = resolveAssetFile(target);
-    if (!existsSync(input)) fail(`no ${input}`);
+    if (!existsSync(input)) usageFail(`no ${input}`);
     if (!/\.(glb|gltf)$/i.test(input))
       usageFail(`${basename(input)} is not a .glb, .gltf, or surface texture folder`);
     const output = rest[1] ? resolveAssetFile(rest[1]) : input.replace(/\.gltf$/i, ".glb");
@@ -3504,7 +3514,7 @@ try {
       .filter(Boolean);
     const hasToktx = useKtx2 ? hasToktxBinary() : false;
     if (useKtx2 && !hasToktx && !(await canUseKtx2Fallback())) {
-      fail(
+      usageFail(
         "--ktx2 requires toktx (KTX-Software) on PATH or ktx2-encoder installed; omit --ktx2 for WebP + meshopt compression",
       );
     }
@@ -3757,7 +3767,7 @@ try {
   }
 } catch (e) {
   failure = e instanceof Error ? e.message : String(e);
-  failureCode = e instanceof UsageError ? 2 : 1;
+  failureCode = e instanceof UsageError || e instanceof LoginNeeded ? 2 : 1;
   keepBrowser = e instanceof BrowserBlocked && e.keepOpen;
 }
 process.off("SIGINT", onSigInt);

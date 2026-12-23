@@ -549,8 +549,10 @@ export class BrowserBlocked extends Error {
   }
 }
 
+export class LoginNeeded extends BrowserBlocked {}
+
 export const loginNeeded = (site: string) =>
-  new BrowserBlocked(
+  new LoginNeeded(
     `not logged into ${site} in the Chrome profile ${BROWSER_PROFILE}: log in there once in the window that opened (or run "${CHROME}" --remote-debugging-port=${BROWSER_PORT} --user-data-dir="${BROWSER_PROFILE}"), then rerun`,
     true,
   );

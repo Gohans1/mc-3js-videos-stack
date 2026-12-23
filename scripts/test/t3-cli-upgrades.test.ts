@@ -11,6 +11,7 @@ import sharp from "sharp";
 
 import { verdict } from "../../.claude/hooks/cli-guard";
 import { beats } from "../beats";
+import { selectPython } from "../review/qc";
 
 const SCRIPTS_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const REAL_ASSET = join(SCRIPTS_DIR, "real-asset.ts");
@@ -290,7 +291,7 @@ print(json.dumps({"driveMax": listen.DRIVE_MAX, "rep": listen.loudness_report(sy
     }
   }, 60_000);
 
-  test("sheet.py --compare --crop builds a real side-by-side JPEG montage and rejects overview --out", async () => {
+  test("sheet.py --compare --crop builds a real side-by-side JPEG montage, and overview --compare writes --out", async () => {
     const dir = mkdtempSync(join(tmpdir(), "sheet-compare-"));
     try {
       mkdirSync(join(dir, "renders"), { recursive: true });
@@ -321,18 +322,20 @@ print(json.dumps({"driveMax": listen.DRIVE_MAX, "rep": listen.loudness_report(sy
       expect(meta.width ?? 0).toBeGreaterThan(0);
       expect(meta.height ?? 0).toBeGreaterThan(0);
 
-      const badOverview = spawnSync(
+      const overviewOut = join(dir, "renders/overview.jpg");
+      const overview = spawnSync(
         "python",
-        [SHEET_PY, vid, "overview", "--compare", ref, "--out", join(dir, "renders/foo.jpg")],
-        { cwd: dir, encoding: "utf8", timeout: 15_000 },
+        [SHEET_PY, vid, "overview", "0-1/1", "--compare", ref, "--out", overviewOut],
+        { cwd: dir, encoding: "utf8", timeout: 90_000 },
       );
-      expect(badOverview.status).toBe(2);
+      expect(overview.status, overview.stderr).toBe(0);
+      expect(existsSync(overviewOut)).toBe(true);
     } finally {
       rmSync(dir, CLEAN_RM);
     }
-  }, 60_000);
+  }, 150_000);
 
-  test("qc.ts forwards renders/cuts.json frame indices to forensics.py --cuts", () => {
+  test.skipIf(!selectPython(["cv2", "numpy"]))("qc.ts forwards renders/cuts.json frame indices to forensics.py --cuts", () => {
     const dir = mkdtempSync(join(tmpdir(), "qc-cuts-fwd-"));
     try {
       mkdirSync(join(dir, "src"), { recursive: true });

@@ -36,6 +36,7 @@ import { computeCropView, parseCropRect } from "./src/crop.mjs";
 import { heardLength, STUDIO, threeFromOf, voiceMapOf } from "./src/film.mjs";
 import {
   chunksOf,
+  frameCountOf,
   FINAL_LONG_SIDES,
   isRenderRes,
   ratioOf,
@@ -104,6 +105,7 @@ import {
   renderAssetIdentity,
 } from "./src/render-assets.mjs";
 import { audioInfo } from "./src/sound.mjs";
+import { staleVideo } from "./src/stale.mjs";
 import { startJob } from "./src/tell.mjs";
 import { mapTimeline, mapVoice } from "./src/timing-data.mjs";
 import { clockForTimeline, setTiming } from "./src/timing-state.mjs";
@@ -119,6 +121,7 @@ import {
 import { CODE_READ, sharedChangeWarning } from "./src/shared-changes.mjs";
 import {
   joinedCuts,
+  probeVideo,
   readRenderEvidence,
   renderIdentity,
   reviewFile,
@@ -220,7 +223,10 @@ Nothing is written outside the film. Options come after the target:
   --res 2160                 final, poster and stills: 1440 (default for final/poster, or live-studio.renderRes), 2160 or 1080
                              lines (the short side). Use --res 1080 for fast/TikTok/Reels renders; inspect at the chosen size.
   --chunk-seconds 30         clip/final: chunk length in seconds (5-120; default 30)
-  --join-spans               clip/final: join rendered span_*.mp4 files in order into draft_video.mp4 / final_video.mp4
+  --join-spans               clip/final: join span_*.mp4 files in order into draft_video.mp4 / final_video.mp4. Spans drawn
+                             before the film's last change are left out; the rest must cover the film exactly once, at one
+                             size, frame rate and --samples, with the same --hide, --isolate, --list, --inspect, --entry
+                             and --lab
   --out <path>               poster only: output image path inside the film (.png or .jpg)
   --hide <csv>               hide named scene objects/labels during render (comma-separated)
   --isolate <csv>            render only these named scene objects/labels (keeping lights and cameras)
@@ -965,31 +971,85 @@ if (CONFIG_RES !== undefined && ![1080, 1440, 2160].includes(CONFIG_RES)) {
 }
 if (opt.joinSpans) {
   const spanDir = final ? join(RENDERS, "final_spans") : RENDERS;
-  const spanFiles = existsSync(spanDir)
+  const found = existsSync(spanDir)
     ? readdirSync(spanDir)
         .map((name) => {
-          const m = /^span_(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)\.mp4$/i.exec(name);
+          const m = /^span_(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)\.mp4$/.exec(name);
           return m ? { name, path: join(spanDir, name), start: Number(m[1]), end: Number(m[2]) } : null;
         })
         .filter(Boolean)
         .sort((a, b) => a.start - b.start || a.end - b.end)
     : [];
-  if (!spanFiles.length) {
+  if (!found.length) {
     console.error(
       `ERROR no span_*.mp4 files found in ${relative(PROJECT, spanDir).replaceAll("\\", "/")}`,
     );
     process.exit(1);
   }
-  for (let i = 1; i < spanFiles.length; i++) {
-    const prev = spanFiles[i - 1];
-    const curr = spanFiles[i];
-    const gap = curr.start - prev.end;
-    if (Math.abs(gap) > 0.05) {
-      warnLog(
-        `warning: span ${prev.name} ends at ${prev.end}s and ${curr.name} starts at ${curr.start}s (${gap > 0 ? `gap ${gap.toFixed(2)}s` : `overlap ${Math.abs(gap).toFixed(2)}s`})`,
+  const old = [];
+  const spanFiles = found.filter((s) => {
+    const stale = staleVideo(PROJECT, s.path);
+    if (stale) old.push(`${s.name}: ${stale.message}`);
+    return !stale;
+  });
+  const heard = heardLength(PROJECT, pkg["live-studio"] ?? {});
+  const faults = [];
+  let reached = 0;
+  let furthest;
+  for (const s of spanFiles) {
+    const from = Math.round(s.start * FPS);
+    if (from > reached) faults.push(`nothing covers ${+(reached / FPS).toFixed(2)}-${s.start} s`);
+    else if (from < reached)
+      faults.push(
+        `${s.name} overlaps ${furthest.name} at ${s.start}-${Math.min(s.end, furthest.end)} s`,
       );
+    if (Math.round(s.end * FPS) > reached) {
+      reached = Math.round(s.end * FPS);
+      furthest = s;
     }
   }
+  const filmFrames = heard
+    ? frameCountOf(heard.layers, FPS)
+    : Math.max(...found.map((s) => Math.round(s.end * FPS)));
+  if (reached < filmFrames)
+    faults.push(`nothing covers ${+(reached / FPS).toFixed(2)}-${+(filmFrames / FPS).toFixed(2)} s`);
+  const looks = new Map();
+  const shutters = new Map();
+  for (const s of spanFiles) {
+    const video = probeVideo(s.path);
+    const record = readRenderEvidence(s.path);
+    const named = Math.round(s.end * FPS) - Math.round(s.start * FPS);
+    if (video && Math.round(video.seconds * FPS) !== named)
+      faults.push(
+        `${s.name} holds ${+video.seconds.toFixed(2)} s, its name says ${+(named / FPS).toFixed(2)} s`,
+      );
+    if (record?.samples)
+      shutters.set(record.samples, [...(shutters.get(record.samples) ?? []), s.name]);
+    const look = video
+      ? [
+          `${video.width}x${video.height} ${Math.round(video.fps)} fps`,
+          record?.drawnWith,
+        ]
+          .filter(Boolean)
+          .join(" drawn with ")
+      : "unreadable";
+    looks.set(look, [...(looks.get(look) ?? []), s.name]);
+  }
+  if (looks.size > 1 || looks.has("unreadable"))
+    faults.push(
+      `spans that do not match: ${[...looks].map(([look, names]) => `${names.join(", ")} (${look})`).join("; ")}`,
+    );
+  if (shutters.size > 1)
+    faults.push(
+      `spans drawn with different --samples: ${[...shutters].map(([count, names]) => `${names.join(", ")} (${count})`).join("; ")}`,
+    );
+  if (faults.length) {
+    console.error(
+      `ERROR join-spans: the current spans must cover the film once and match (nothing was joined)\n${[...faults, ...old].map((line) => `  ${line}`).join("\n")}\nrender the missing or odd stretches with --span, delete a span you do not want in the cut`,
+    );
+    process.exit(1);
+  }
+  for (const line of old) warnLog(`warning: left out ${line}`);
   mkdirSync(RENDERS, { recursive: true });
   const normDir = mkdtempSync(join(tmpdir(), "render-join-spans-"));
   const joinedPath = join(RENDERS, JOINED);
@@ -2132,6 +2192,16 @@ const commitSpanDone = () => {
     start: spanFrames.first / FPS,
     samples,
     liveStudioConfig: pkg["live-studio"] ?? {},
+    drawnWith: [
+      hideList.length && `--hide ${[...hideList].sort()}`,
+      isolateList.length && `--isolate ${[...isolateList].sort()}`,
+      cfg.list && "--list",
+      opt.inspect && `--inspect ${opt.inspect}`,
+      opt.entry && `--entry ${opt.entry}`,
+      ...Object.entries(cfg.lab).map(([key, value]) => `--lab ${key}=${value}`),
+    ]
+      .filter(Boolean)
+      .join(" "),
   });
   spanWritten = true;
   noteOutput();

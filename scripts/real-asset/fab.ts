@@ -7,6 +7,7 @@ import { pickPicture, type Picture } from "./look";
 import { writeResponseToFile } from "./stream";
 import { megascanTile } from "./surface";
 import { unzipFileInside } from "./unzip";
+import { UsageError } from "./usage-error";
 
 export const FAB = "https://www.fab.com";
 export const FAB_LICENSE = "Fab Standard License (Personal tier)";
@@ -42,7 +43,7 @@ export function fabFile(files: FabFile[], want: string): FabFile & { res: string
     const file = files.find((f) => f.name.endsWith(`_${tier}.zip`));
     if (file) return { ...file, res };
   }
-  throw new Error(
+  throw new UsageError(
     `no glTF zip at ${want} or below; on offer: ${files.map((f) => f.name).join(", ") || "none"}`,
   );
 }
@@ -126,7 +127,11 @@ const fabJson = async (path: string) => {
   return r.json();
 };
 
-export const fabListing = (uid: string): Promise<FabListing> => fabJson(`/i/listings/${uid}`);
+export const fabListing = (uid: string): Promise<FabListing> =>
+  fabJson(`/i/listings/${uid}`).catch((e) => {
+    if (e.status !== 404) throw e;
+    throw new UsageError(`Fab has no ${uid}: bun run real-asset search <words> --source fab`);
+  });
 export const fabGltfFiles = async (uid: string): Promise<FabFile[]> =>
   (
     await fabJson(`/i/listings/${uid}/asset-formats/gltf`).catch((e) => {

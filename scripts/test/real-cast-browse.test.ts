@@ -49,13 +49,17 @@ describe("avatarsOf captures Rocketbox official preview PNGs and group", () => {
       blob(`${police}/Other.png`, 100),
       blob(`${police}/Export/Police_Male_01_facial.fbx`, 500000),
       blob(`${police}/Textures/m220_body_color.tga`, 200000),
-      blob(`${police}/Textures/ignored.png`, 500),
+      blob(`${police}/Textures/m220_head_color.png`, 500),
+      blob(`${police}/Textures/m220_body.mat`, 100),
     ]);
 
     expect(avatar).toBeDefined();
     expect(avatar!.group).toBe("Professions");
     expect(avatar!.preview).toEqual(blob(`${police}/Police_Male_01.png`, 42000));
-    expect(avatar!.textures.map((t) => t.path)).toEqual([`${police}/Textures/m220_body_color.tga`]);
+    expect(avatar!.textures.map((t) => t.path)).toEqual([
+      `${police}/Textures/m220_body_color.tga`,
+      `${police}/Textures/m220_head_color.png`,
+    ]);
   });
 
   test("leaves preview undefined when no matching <Name>.png exists", () => {

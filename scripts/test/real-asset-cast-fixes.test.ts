@@ -269,7 +269,9 @@ describe("real-asset CLI credits, unused/prune, format fallback & exit codes", (
     });
     expect(usage.status).toBe(2);
 
-    const runtime = spawnSync("bun", ["scripts/real-asset.ts", "compress", "does-not-exist-xyz.glb"], {
+    const corrupt = join(makeTempDir("ra-corrupt-"), "corrupt.glb");
+    writeFileSync(corrupt, "not a glb");
+    const runtime = spawnSync("bun", ["scripts/real-asset.ts", "compress", corrupt], {
       cwd: REPO_ROOT,
       encoding: "utf8",
       windowsHide: true,
