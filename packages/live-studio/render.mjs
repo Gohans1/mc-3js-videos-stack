@@ -23,6 +23,7 @@ import { resolveTextItem } from "film-stage/titles-catalog";
 import { compareRenderToReference, resolveSafeRefPath } from "./checks/photometric-diff.ts";
 import { BASIS_URL_PREFIX, basisAssetFile } from "./src/basis-assets.mjs";
 import { cues, srt } from "./src/captions.mjs";
+import { resolveChrome } from "./src/chrome-path.mjs";
 import {
   acquireChromeProfile,
   DEFAULT_GPU_DISK_CACHE_SIZE_KB,
@@ -228,7 +229,7 @@ Examples:
   bun run render clip --chunks 3
   bun run render clip --span 40,44
   bun run render final        then bun run mix renders/final_video.mp4 puts the soundtrack on it
-package.json "live-studio": { "chrome": path } names the headless Chrome (default tools/chrome-headless-shell/...);
+package.json "live-studio": { "chrome": path } names the headless Chrome (default tools/chrome-headless-shell/...; a git worktree without one takes the main checkout's);
 { "ratio": "9:16" } makes a Shorts film, drafts at 720x1280 (src/frame.ts). Next: bun run framecheck on the clip.
 Why each setting, YouTube's spec, what survives its re-encode, how to render faster: bun run skills get core --ref render.`;
 
@@ -990,40 +991,6 @@ if (opt.joinSpans) {
   }
   process.exit(0);
 }
-const resolveChrome = (projectDir, configuredChrome) => {
-  const raw = typeof configuredChrome === "string" ? configuredChrome.trim() : "";
-  const configuredPath = raw ? resolve(projectDir, raw) : null;
-  const baseName = raw ? basename(raw).toLowerCase() : "";
-  const isDefault =
-    !raw || baseName === "chrome-headless-shell.exe" || baseName === "chrome-headless-shell";
-  if (!isDefault) return configuredPath;
-  const envChrome = process.env.CHROME?.trim()
-    ? resolve(projectDir, process.env.CHROME.trim())
-    : null;
-  const shellName =
-    process.platform === "win32" ? "chrome-headless-shell.exe" : "chrome-headless-shell";
-  const repoRoot = resolve(STUDIO, "../..");
-  const vaultRoot = process.env.MC_VAULT_ROOT?.trim()
-    ? resolve(repoRoot, process.env.MC_VAULT_ROOT.trim())
-    : join(repoRoot, "vault");
-  const vaultShell = join(vaultRoot, "tools/chrome-headless-shell", shellName);
-  const which = typeof Bun !== "undefined" ? Bun.which : () => null;
-  const candidates = [
-    envChrome,
-    configuredPath,
-    vaultShell,
-    ...(process.platform === "win32"
-      ? [
-          "C:/Program Files/Google/Chrome/Application/chrome.exe",
-          "C:/Program Files (x86)/Google/Chrome/Application/chrome.exe",
-          process.env.LOCALAPPDATA
-            ? join(process.env.LOCALAPPDATA, "Google/Chrome/Application/chrome.exe")
-            : null,
-        ]
-      : [which("chromium"), which("google-chrome")]),
-  ];
-  return candidates.find((p) => p && existsSync(p)) ?? envChrome ?? configuredPath ?? vaultShell;
-};
 const CHROME = resolveChrome(PROJECT, pkg["live-studio"]?.chrome);
 const numbers = (name, value, limits) =>
   value.split(",").map((x, i) => numberArg(`${name} item ${i + 1}`, x.trim(), limits));
