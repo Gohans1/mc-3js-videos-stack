@@ -32,6 +32,7 @@ import {
   validatePreviewOut,
   validatePreviewSize,
 } from "../src/asset-preview-spec.mjs";
+import { CHROME, NO_CHROME } from "./helpers/chrome.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, "../../..");
@@ -275,18 +276,16 @@ test("stagePreviewPackOverlay handles gohans built-ins, missing vault/packs, and
 const VAULT_ROOT = process.env.MC_VAULT_ROOT || join(REPO, "vault");
 const CLIENT_ZIP = join(VAULT_ROOT, "jar/client_assets.zip");
 const RIG_GLB = join(VAULT_ROOT, "mcprep/player.glb");
-const CHROME_BIN = join(
-  VAULT_ROOT,
-  "tools/chrome-headless-shell",
-  process.platform === "win32" ? "chrome-headless-shell.exe" : "chrome-headless-shell",
-);
 const BMR_DIR = join(REPO, "packages/mc-assets/node_modules/block-model-renderer");
 const BMR_ZIP = join(BMR_DIR, "assets.zip");
 const BMR_WASM = join(BMR_DIR, "dist/block_model_renderer_bg.wasm");
-const HAS_LIVE_PREVIEW_ASSETS =
-  existsSync(CLIENT_ZIP) && existsSync(BMR_ZIP) && existsSync(BMR_WASM) && existsSync(CHROME_BIN);
+const MISSING_PREVIEW_ASSETS = [CLIENT_ZIP, BMR_ZIP, BMR_WASM].filter((file) => !existsSync(file));
+if (MISSING_PREVIEW_ASSETS.length)
+  console.warn(
+    `skipped: live asset preview needs ${MISSING_PREVIEW_ASSETS.join(", ")}; run bun run setup:vault and bun install`,
+  );
 
-describe.skipIf(!HAS_LIVE_PREVIEW_ASSETS)("asset preview live headless Chrome renders", () => {
+describe.skipIf(Boolean(NO_CHROME || MISSING_PREVIEW_ASSETS.length))("asset preview live headless Chrome renders", () => {
   let film = "";
   const sentinel = Buffer.from("existing-still-sentinel-bytes");
   const runPrev = (args, extra = {}) =>
@@ -305,7 +304,7 @@ describe.skipIf(!HAS_LIVE_PREVIEW_ASSETS)("asset preview live headless Chrome re
     const pkgObj = JSON.parse(
       readFileSync(pkgPath, "utf8").replace("__NAME__", "tmp-preview").replace("__PORT__", "47999"),
     );
-    pkgObj["live-studio"] = { ...pkgObj["live-studio"], chrome: CHROME_BIN };
+    pkgObj["live-studio"] = { ...pkgObj["live-studio"], chrome: CHROME };
     writeFileSync(pkgPath, `${JSON.stringify(pkgObj, null, 2)}\n`);
 
     mkdirSync(join(film, "assets/public/mc"), { recursive: true });

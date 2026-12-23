@@ -5,6 +5,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { annotateLightingResult, collectIntentionalDeltaWindows } from "../review/qc.ts";
 
+const NO_FFMPEG =
+  spawnSync("ffmpeg", ["-version"]).status === 0
+    ? false
+    : "skipped: ffmpeg not found; install FFmpeg and put it on PATH";
+if (NO_FFMPEG) console.warn(NO_FFMPEG);
+
 const tempDirs: string[] = [];
 
 function makeTempDir(prefix: string): string {
@@ -75,10 +81,7 @@ describe("Stream 5A sound & review upgrades", () => {
     expect(helpRun.status).toBe(0);
   });
 
-  test("sheet.py --exact-frames records exactFrame indices and extracts exact frames", () => {
-    const ffmpegProbe = spawnSync("ffmpeg", ["-version"], { encoding: "utf8" });
-    if (ffmpegProbe.status !== 0) return;
-
+  test.skipIf(!!NO_FFMPEG)("sheet.py --exact-frames records exactFrame indices and extracts exact frames", () => {
     const dir = makeTempDir("s5-sheet-exact-");
     const videoPath = join(dir, "sample.mp4");
     const mkVid = spawnSync(
