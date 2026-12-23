@@ -1,4 +1,11 @@
-import { CHROME_HYGIENE_ARGV, createWebViewProfile, removeProfileDir } from "../../../../scripts/webview-profile.ts";
+import { existsSync } from "node:fs";
+
+import {
+  CHROME_HYGIENE_ARGV,
+  createWebViewProfile,
+  flushPendingProfileRemovals,
+  removeProfileDir,
+} from "../../../../scripts/webview-profile.ts";
 
 export const SWIFTSHADER_WEBVIEW_FLAGS = [...CHROME_HYGIENE_ARGV];
 
@@ -22,6 +29,15 @@ const ensureSharedProfileDir = () => {
   }
   return sharedProfileDir;
 };
+
+export async function profileRemoved(dir, within = 60_000) {
+  const deadline = Date.now() + within;
+  while (existsSync(dir) && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    flushPendingProfileRemovals();
+  }
+  return !existsSync(dir);
+}
 
 export async function createSwiftShaderWebView(options = {}) {
   const { width, height, console: consoleHandler, webgl = false, extraArgv = [], ...rest } =

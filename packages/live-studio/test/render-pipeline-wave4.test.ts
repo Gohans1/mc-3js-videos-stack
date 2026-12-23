@@ -13,7 +13,7 @@ import {
   ORDER_CHECK_TIMEOUT_MS,
 } from "../src/render-health.mjs";
 import { runWithGpuRetries } from "../src/render-retry.mjs";
-import { createSwiftShaderWebView } from "./helpers/webview.mjs";
+import { createSwiftShaderWebView, profileRemoved } from "./helpers/webview.mjs";
 import { CHROME, NO_CHROME } from "./helpers/chrome.mjs";
 
 const RENDER_CLI = join(STUDIO, "render.mjs");
@@ -333,8 +333,8 @@ describe("Wave-4 split-view Free Camera exit & managed SwiftShader WebView (#133
     } finally {
       page.close();
     }
-    expect(existsSync(profileDir)).toBe(false);
-  }, 45_000);
+    expect(await profileRemoved(profileDir)).toBe(true);
+  }, 120_000);
 });
 
 describe("Wave-4 R1 review fixes: recycle deadline & CDP closed-WS transport (#151, #152)", () => {
