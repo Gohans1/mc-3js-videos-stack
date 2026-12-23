@@ -178,3 +178,23 @@ test(
     assert.ok(existsSync(join(dir, "renders/sheet_custom.jpg")));
   },
 );
+
+test("sheet reads a typed image name from the film subfolder bun was run from", { timeout: 30000 }, (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "sheet-images-from-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const from = join(dir, "renders", "shots");
+  makeImages([{ file: join(from, "frame_000.jpg"), w: 320, h: 180, color: [30, 210, 40] }]);
+  const sheet = (file) =>
+    spawnSync("python", [SHEET, file], {
+      cwd: dir,
+      env: { ...process.env, INIT_CWD: "", npm_config_local_prefix: from },
+      encoding: "utf8",
+      timeout: 25000,
+    });
+
+  const found = sheet("frame_000.jpg");
+  assert.equal(found.status, 0, found.stderr);
+  const missing = sheet("frame_001.jpg");
+  assert.equal(missing.status, 2);
+  assert.ok(missing.stderr.includes(join(from, "frame_001.jpg")), missing.stderr);
+});

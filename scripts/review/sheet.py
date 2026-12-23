@@ -164,6 +164,14 @@ def _display_out(target, cwd_root):
     return target.as_posix()
 
 
+def _typed_bases(raw):
+    here = Path.cwd()
+    bun_run_from = Path(os.environ.get("INIT_CWD") or os.environ.get("npm_config_local_prefix") or here)
+    if Path(raw).is_absolute() or bun_run_from == here or not bun_run_from.is_relative_to(here):
+        return [here]
+    return [bun_run_from, here]
+
+
 def _expand_image_paths(paths):
     def sort_key(p):
         m = re.search(r"_(-?\d+(?:\.\d+)?)s$", p.stem)
@@ -172,20 +180,25 @@ def _expand_image_paths(paths):
     img_paths = []
     for raw in paths:
         if any(ch in raw for ch in "*?["):
-            matched = [Path(x) for x in glob.glob(raw)]
-            matched = [p for p in matched if p.is_file() and p.suffix.lower() in IMAGE_EXTS]
-            if not matched:
-                usage(f"no image files match {raw}")
+            for base in _typed_bases(raw):
+                matched = [Path(x) for x in glob.glob(str(base / raw))]
+                matched = [p for p in matched if p.is_file() and p.suffix.lower() in IMAGE_EXTS]
+                if matched:
+                    break
+            else:
+                tried = " or ".join(str(base / raw) for base in _typed_bases(raw))
+                usage(f"no image files match {tried}")
             matched.sort(key=sort_key)
             img_paths.extend(matched)
             continue
-        p = Path(raw)
+        candidates = [base / raw for base in _typed_bases(raw)]
+        p = next((c for c in candidates if c.exists()), candidates[-1])
         if p.suffix.lower() not in IMAGE_EXTS:
             usage(f"unsupported image {raw}: expected .jpg, .jpeg, .png, or .webp")
         if p.is_dir():
             usage(f"{raw} is a folder, not an image")
         if not p.is_file():
-            usage(f"no image file {raw}")
+            usage(f"no image file {' or '.join(map(str, candidates))}")
         img_paths.append(p)
     return img_paths
 
