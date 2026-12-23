@@ -673,6 +673,7 @@ VAULT = VAULTS[-1] if VAULTS else None
 
 @cache
 def _sound_index():
+    """Every stem's files, a later one winning. _indexed resolves one only when a film names it: the vault holds some 20,000."""
     out = {}
     for base in (*VAULTS, SFX):
         if base and base.exists():
@@ -682,13 +683,16 @@ def _sound_index():
                 continue
             for ext in ("*.ogg", "*.wav"):
                 for f in sorted(base.rglob(ext)):
-                    if f.name.startswith(".") or not SAFE_NAME.match(f.stem):
-                        continue
-                    if is_local and f.is_symlink():
-                        continue
-                    if _inside(real_base, f.resolve()):
-                        out[f.stem] = f
+                    if not f.name.startswith(".") and SAFE_NAME.match(f.stem):
+                        out.setdefault(f.stem, []).append((f, real_base, is_local))
     return out
+
+
+def _indexed(name):
+    for f, real_base, is_local in reversed(_sound_index().get(name, ())):
+        if not (is_local and f.is_symlink()) and _inside(real_base, f.resolve()):
+            return f
+    return None
 
 
 def audio_file(name):
@@ -707,7 +711,7 @@ def audio_file(name):
             direct = SFX / f"{name}{ext}"
             if direct.exists():
                 return _assert_in_root(direct, "Audio file")
-    hit = _sound_index().get(name)
+    hit = _indexed(name)
     if hit is not None:
         return hit
     if name == "narration":
@@ -1037,6 +1041,7 @@ _edit_end = E.get("end") if isinstance(E, dict) else None
 SOURCE_END = END = warped(_edit_end) if isinstance(_edit_end, (int, float)) and not isinstance(_edit_end, bool) else 0.0
 
 
+@cache
 def _is_imported_voice_file(name):
     try:
         path = audio_file(name)
