@@ -171,6 +171,33 @@ describe("climbing and falling between heights", () => {
       expect((height(t + step) - 2 * height(t) + height(t - step)) / step ** 2).toBeCloseTo(-9.81, 0);
   });
 
+  const hipsKeys = (heights: number[]) => heights.map((y): [number, number, number] => [0, y, 0]);
+  const drawnFromHigh = [1.75, 1.75, 1.9, 2, 1.6, 0.95, 0.95];
+  const drawnToHigh = [0.95, 0.95, 1.6, 2.2, 1.9, 1.75, 1.75];
+
+  test.each([
+    ["starts high in its clip", drawnFromHigh, 0.8, 0],
+    ["ends high in its clip", drawnToHigh, 0, 0.8],
+  ] as const)("a jump that %s stands on both floors between idles", (_, heights, from, to) => {
+    const { person, hips } = skinnedRig();
+    const idle = clipOf("idle", 1, [[0, 0.95, 0]]);
+    const show = perform(
+      person,
+      { i: { motion: idle }, j: { motion: clipOf("jump", 1.2, hipsKeys([...heights])), once: true } },
+      [
+        { t: 0, at: [0, 0], act: "i", yaw: 0 },
+        { t: 1, at: [0, 0], act: "j" },
+        { t: 3, at: [0, 1], act: "i" },
+      ],
+      { groundAt: (_, z) => (z > 0.5 ? to : from) },
+    );
+    const height = (t: number) => (show.at(t), hipsOf(hips).y);
+    const frames = Array.from({ length: 106 }, (_, i) => height(i / 30));
+    frames.slice(1).forEach((y, i) => expect(Math.abs(y - frames[i]!)).toBeLessThan(0.2));
+    for (const t of [0.9, 1, 1.1]) expect(height(t)).toBeCloseTo(from + 0.95, 1);
+    for (const t of [2.9, 3, 3.5]) expect(height(t)).toBeCloseTo(to + 0.95, 1);
+  });
+
   test("a fall that travels down a slope stays on it instead of flying", () => {
     const fall = () =>
       clipOf(

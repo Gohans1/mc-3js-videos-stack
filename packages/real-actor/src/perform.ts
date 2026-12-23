@@ -17,7 +17,7 @@ import { rigPosture } from "./clip-facts";
 import { measureInPlaceLocomotionPace } from "./clips";
 import { cloneRealisticEyes } from "./eyes";
 import { findLegs } from "./foot-leg";
-import { flight, type Flight, leavesGround } from "./flight";
+import { flight, type Flight, hipsSinker, leavesGround } from "./flight";
 import { createFootPlant, type DrawSpec } from "./foot-plant";
 import { createJumpReader } from "./jump";
 import { createGroundRest, surfaceUnder } from "./ground-rest";
@@ -860,8 +860,9 @@ export function perform(
   const hands = relaxed.size ? relaxedHands(person, own) : null;
   const legChain = legBones?.flatMap((leg) => [leg.upper, leg.lower, leg.foot]) ?? [];
   const ground = [...actSamplers.keys()].some((name) => !asDrawn(name)) ? createGroundRest(person) : null;
-  for (const bone of [...legChain, ...(hands?.bones ?? []), ...(ground?.bones ?? [])])
+  for (const bone of [hips, ...legChain, ...(hands?.bones ?? []), ...(ground?.bones ?? [])])
     if (!boneIndexMap.has(bone)) boneIndexMap.set(bone, animatedBones.push(bone) - 1);
+  const sinkHips = hipsSinker(person, toPerson);
   const restPose = capturePose(animatedBones);
   const extraMixer = extraClips.size > 0 ? new THREE.AnimationMixer(person) : null;
   const extraActions = new Map<string, THREE.AnimationAction>();
@@ -1075,6 +1076,7 @@ export function perform(
   const sampleRawLegPose = (leg: Leg, t: number, out: RigPose) => {
     const clampedT = Math.max(t, leg.cue.t);
     samplePose(leg.cue.act, clipTime(leg, clampedT, progress(leg, clampedT)), out);
+    if (leg.flight) sinkHips(out.pos, boneIndexMap.get(hips)!, leg.flight.clipFloor(clampedT - leg.cue.t));
   };
   const samplePose = (act: string, time: number, out: RigPose) => {
     out.pos.set(restPose.pos);

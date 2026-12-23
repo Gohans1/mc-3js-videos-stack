@@ -70,6 +70,7 @@ export interface Flight {
   time: (elapsed: number) => number;
   height: (elapsed: number) => number;
   across: (elapsed: number) => number;
+  clipFloor: (elapsed: number) => number;
   leavesAt: number;
   landsAt: number;
 }
@@ -98,16 +99,25 @@ export function flight(
       : elapsed < off + lasts
         ? off + (on - off) * across(elapsed)
         : on + (elapsed - off - lasts);
+  const clipFloor = (elapsed: number) => THREE.MathUtils.lerp(floor[0], floor[1], across(elapsed));
   return {
     time,
     across,
+    clipFloor,
     leavesAt: off,
     landsAt: off + lasts,
     height: (elapsed) => {
-      if (elapsed <= off) return fromY - floor[0];
-      if (elapsed >= off + lasts) return toY - floor[1];
+      if (elapsed <= off) return fromY;
+      if (elapsed >= off + lasts) return toY;
       const s = elapsed - off;
-      return start + up * s - (GRAVITY * s * s) / 2 - hips(time(elapsed));
+      return start + up * s - (GRAVITY * s * s) / 2 - hips(time(elapsed)) + clipFloor(elapsed);
     },
+  };
+}
+
+export function hipsSinker(person: THREE.Object3D, toPerson: THREE.Matrix3) {
+  const perMetre = new THREE.Vector3(0, -1 / person.scale.y, 0).applyMatrix3(toPerson.clone().invert());
+  return (positions: Float32Array, hips: number, metres: number) => {
+    for (let c = 0; c < 3; c++) positions[hips * 3 + c]! += perMetre.getComponent(c) * metres;
   };
 }
