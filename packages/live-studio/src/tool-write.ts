@@ -85,6 +85,7 @@ export const openToolEdit = (project: string, rel: string) => {
   let overridden = false;
   const look = () => {
     seen = stamp();
+    staged = undefined;
     view = file ? file.peek() : existsSync(path) ? raw() : null;
   };
   look();

@@ -104,6 +104,25 @@ test("adding to saved rows without changing them is not called a rewrite", () =>
   expect(edit.notes.join("\n")).not.toMatch(/rewrote/);
 });
 
+test("a second write on one edit starts from what the file says by then", () => {
+  const edit = openToolEdit(film, REL);
+  edit.write((data: Sound) => {
+    data.sfx[0]!.at = 1.5;
+    return data;
+  });
+  personSets(1, -6);
+
+  edit.write((data: Sound) => {
+    data.sfx[0]!.at = 1.8;
+    return data;
+  });
+
+  expect(onDisk().sfx.map((row) => [row.at, row.gain])).toEqual([
+    [1.8, 0],
+    [2, -6],
+  ]);
+});
+
 test("nothing is written until the edit is committed", () => {
   personSets(0, -6);
   writeFileSync(file(), JSON.stringify({ ...onDisk(), sfx: [{ name: "door", at: 1, gain: 0 }] }));
