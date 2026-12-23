@@ -1677,6 +1677,8 @@ if _IS_MAIN:
                 if whole:
                     cut_info = context["cuts"] or {}
                     evidence["cuts"] = cut_info.get("times")
+                    if cut_info.get("runsOn"):
+                        evidence["runsOn"] = cut_info["runsOn"]
                 sidecar = scratch / "review.json"
                 sidecar.write_text(json.dumps(evidence), encoding="utf8")
                 outputs.extend([(staged, muxed), (sidecar, muxed.with_suffix(".mp4.review.json"))])

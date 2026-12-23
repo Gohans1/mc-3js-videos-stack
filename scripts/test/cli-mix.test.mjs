@@ -7,6 +7,7 @@ import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 
 import { Trials } from "../../packages/live-studio/src/contract.ts";
+import { renderCuts, writeRenderEvidence } from "../../packages/live-studio/src/video.mjs";
 
 const ROOT = resolve(import.meta.dirname, "../..");
 const SOUND = join(ROOT, "scripts/sound");
@@ -333,10 +334,13 @@ test("mix.py studio reporting failure, corrupt input preservation, guide gate, a
   assert.ok(addr && typeof addr === "object");
   writeFileSync(join(dir, "renders/live/studio.json"), JSON.stringify({ port: addr.port }));
 
+  writeRenderEvidence(join(dir, "renders/draft_video.mp4"), { cuts: [0.5, 1], runsOn: [0.5] });
   const draftRes = await runMixAsync(dir, ["renders/draft_video.mp4"]);
   assert.equal(draftRes.status, 0, draftRes.stderr);
   assert.equal(existsSync(join(dir, "renders/draft.mp4")), true);
   assert.equal(events.length > 0, true);
+  const { times, runsOn } = renderCuts(dir, "renders/draft.mp4");
+  assert.deepEqual({ times, runsOn }, { times: [0.5, 1], runsOn: [0.5] });
 
   const finalBlocked = runMix(dir, ["renders/final_video.mp4"]);
   assert.notEqual(finalBlocked.status, 0);

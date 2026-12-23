@@ -5752,12 +5752,12 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
       {
         key: "--check",
         flag: "--check",
-        label: "Check (pops/lighting/motion/seen/touch/text/order/probe/pick)",
+        label: "Check (pops/lighting/motion/seen/touch/text/order/probe/pick/lens)",
         type: "string",
         visibleWhen: { field: "target", in: ["stills", "all"] },
         tier: "common",
         placeholder: "lighting or lighting:10,20 or pops or pops:20,45",
-        hint: "Times are heard seconds. lighting checks AgX glare, contrast, blacks, sampler budget, and 3D PointLight clearance. Pops (30 fps) writes renders/pops.json, marks findings no earlier run reported as NEW, and skips package.json live-studio.pops.ignoreSpans.",
+        hint: "Times are heard seconds. lighting checks AgX glare, contrast, blacks, sampler budget, and 3D PointLight clearance. Pops (30 fps) writes renders/pops.json, marks findings no earlier run reported as NEW, and skips package.json live-studio.pops.ignoreSpans. Lens finds the camera inside or passing through geometry (renders/lens.json).",
       },
       {
         key: "--false-color",
@@ -7914,7 +7914,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         id: "facts",
         label: "facts",
         summary:
-          "Measure the vault's Mixamo clips (length, direction, pace, loop, posture, turn) and the shelf HDRIs' sun not measured yet, and backfill Fab texture tile sizes and decal/material categories; resumable",
+          "Measure the vault's Mixamo clips (length, direction, pace, loop, posture, rise, turn) and the shelf HDRIs' sun not measured yet, and backfill Fab texture tile sizes and decal/material categories; resumable",
         inheritFlags: true,
         flags: [
           {
@@ -7961,7 +7961,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         id: "parts",
         label: "parts",
         summary:
-          "Inspect a local .glb, .gltf or .fbx offline: named parts (three.js names for pickPart / getObjectByName and sizes in metres), materials and texture slots, skin bone count and root, and animation clips with lengths",
+          "Inspect a local .glb, .gltf or .fbx offline: named parts (three.js names for pickPart / getObjectByName and sizes in metres), materials and texture slots, skin bone count and root, and animation clips with length, travel, rise and posture",
         inheritFlags: true,
         args: [
           {

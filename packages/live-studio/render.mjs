@@ -281,14 +281,15 @@ Nothing is written outside the film. Options come after the target:
                              Writes renders/order.json and the first failing pair as lossless PNGs; 2/255 tolerance
                              per 8x8 block. Optional sampled diagnostic, not a quality gate. Stops after 2 minutes.
   --check pops, --check pops:20,45  every joint, brow, actor root and draw.tools.objects label at 30 fps: one- or two-frame
-                             jumps a viewer reads as a teleport (POP; cuts and transitions excepted, a joint turning 90°
-                             between eligible frames counts) and planted soles sliding relative to the surface underfoot
+                             jumps a viewer reads as a teleport (POP; camera cuts and transitions excepted, not a shot
+                             row the lens runs straight through; a joint turning 90° between eligible frames counts) and planted soles sliding relative to the surface underfoot
                              (SLIDE). A jump of a skinned joint or a position counts only when the part moves 2% of the
                              picture's height or more (a far body, an eyelid or an empty marker is not listed). Feet: perform() actors and visible skinned people with Mixamo foot bones, and animals
                              whose four paws are named RigLFLegAnkle, hand.L/foot.L or Manus.L/Pes.L; a paw slide is a LOOK line, never a failure.
                              Other rigs and instanced crowds are named NOT WATCHED, never passed as clean: judge those by eye.
-                             Requires draw.tools.scene and draw.tools.camera. Does not catch .visible = false -> true
-                             pop-ins, 3+ frame snaps, unregistered prop moves or prop rotation/scale pops (pair with framecheck).
+                             Requires draw.tools.scene and draw.tools.camera. Does not catch 3+ frame snaps,
+                             unregistered prop moves or prop rotation/scale pops (pair with framecheck), or things switching
+                             on or off (--check lens names those).
                              A limb, mane or tail jump of a skinned rig without Mixamo-named feet (an animal) is a LOOK
                              line to judge by eye, never a failure; its position jumps still are. A finding whose owner
                              shows no pixel in any sampled frame of it (behind a wall, out of shot) is not counted.
@@ -311,6 +312,26 @@ Nothing is written outside the film. Options come after the target:
   --check pick:540,1500,12.3 what is drawn at that pixel of the frame (x right, y down, as this run's stills count them;
                              or shares 0..1) at heard second 12.3: each thing on the ray down to the first solid one, with
                              its parents, material, instance and where it is; marks the pixel in renders/pick_*.jpg (render/pick.ts)
+  --check lens, --check lens:4,16  every frame at 30 fps: surfaces inside camera.near + 5 cm in front of the lens, the
+                             lens inside a one-sided closed solid or a person's body, and surfaces that passed through
+                             it since the frame before, as the lens or the mesh moved (not across cuts; instances and
+                             limbs moving by themselves are not followed). createVatCrowd people and every instance of
+                             createForest count. Glass, see-through and depthWrite-less materials, rooms drawn BackSide,
+                             clipped holes, hidden parts and mesh.userData.skipClearance are left out, and so is a
+                             person's head for the camera that is their eyes (at their eye bones, or riding the head);
+                             any other camera in or through a head is reported. alphaTest cut-outs (fences, leaf cards)
+                             count as solid and are marked so. Not judged, and named on the "not judged" line: BatchedMesh, vertices a shader
+                             moves (checked where they were built; a ShaderMaterial, displacement, morphs, an
+                             addMaterialHook hook that wrote the position when compiled and an onBeforeCompile whose
+                             source writes it are named; a hooked material never compiled is named as such; no patch is
+                             run and a write a raw patch keeps elsewhere is not seen), inside a two-sided closed mesh, and inside a prop built
+                             from open meshes. Also warns (WARN appears|vanishes off a cut) when a draw.tools.objects label
+                             or an actor goes between not drawn and solid in view from one frame to the next: not on a cut
+                             or in a transition, not for a fade, a thing mostly hidden behind another, one stand-in taking
+                             another's place, particles, or single instances of a crowd or forest. Writes renders/lens.json and
+                             fails the run on findings (checks/lens.ts). A draft clip runs it by itself on every frame it
+                             draws, after each chunk, and only warns (WARN lens, --no-lens skips it; chunks kept from
+                             an earlier run are not checked again).
   --false-color              stills/poster or --check lighting: render EL Zone false-color exposure map (and lighting_fc_<t>s.jpg)
   --check probe:<t>, --check "probe:<filter>,<t>"  single-frame 3D spatial snapshot at heard second t (all draw.tools.objects,
                              or |-separated case-insensitive names/dot-paths like "probe:dish|elon.head,4" or "probe:*,4" —
@@ -328,6 +349,7 @@ Nothing is written outside the film. Options come after the target:
   --fresh-chrome-per-chunk   clip/final: recycle headless Chrome between chunks to avoid GPU driver fragmentation
   --retries 1                retry after transient WebGL context loss or Chrome GPU crash (0-10; default 1)
   --no-gpu-lock              bypass the cross-process GPU render mutex (also LIVE_NO_GPU_LOCK=1)
+  --no-lens                  clip: skip the --check lens pass a draft runs by itself over the frames it draws
 Examples:
   bun run render stills --at 12,30.5 --list
   bun run render clip --chunks 3
@@ -374,6 +396,7 @@ const SWITCHES = {
   "--check-pops": "checkPops",
   "--false-color": "falseColor",
   "--no-gpu-lock": "noGpuLock",
+  "--no-lens": "noLens",
   "--with-film": "withFilm",
   "--no-bake": "noBake",
   "--join-spans": "joinSpans",
@@ -851,6 +874,7 @@ if (what === "clean") {
             name === "lighting.json" ||
             name === "threshold-seam.json" ||
             name === "clearance.json" ||
+            name === "lens.json" ||
             /\.ref-diff\.json$/i.test(name))
         ) {
           removeInsideRenders(p);
@@ -1113,17 +1137,20 @@ if (opt.joinSpans) {
     }
     const drawnAt = Math.min(...spanFiles.map((s) => s.made)) / 1000;
     utimesSync(joinedPath, drawnAt, drawnAt);
-    const combinedCuts = [
-      ...new Set(
-        spanEvidence
-          .flatMap((ev) => (Array.isArray(ev?.cuts) ? ev.cuts : []))
-          .filter((v) => typeof v === "number"),
-      ),
-    ].sort((a, b) => a - b);
+    const combined = (key) =>
+      [
+        ...new Set(
+          spanEvidence
+            .flatMap((ev) => (Array.isArray(ev?.[key]) ? ev[key] : []))
+            .filter((v) => typeof v === "number"),
+        ),
+      ].sort((a, b) => a - b);
+    const combinedCuts = combined("cuts");
     const firstEv = spanEvidence.find(Boolean) ?? {};
     const codeReads = spanEvidence.map((item) => item?.codeReadAt);
     writeRenderEvidence(joinedPath, {
       cuts: combinedCuts.length ? combinedCuts : (firstEv.cuts ?? null),
+      runsOn: combined("runsOn"),
       seenSound: firstEv.seenSound ?? null,
       pictureChoices: firstEv.pictureChoices,
       assetInputs: Object.assign({}, ...spanEvidence.map((item) => item?.assetInputs)),
@@ -1197,6 +1224,7 @@ const BUILT_IN = [
   "lighting",
   "threshold-seam",
   "clearance",
+  "lens",
 ];
 const CHECKS = (opt.check ?? "")
   .split(";")
@@ -1212,7 +1240,7 @@ const CHECKS = (opt.check ?? "")
               .split(",")
               .map((a) => a.trim());
     if (
-      ["text", "order", "pops", "lighting", "threshold-seam", "clearance"].includes(name) ||
+      ["text", "order", "pops", "lighting", "threshold-seam", "clearance", "lens"].includes(name) ||
       (name === "touch" && args.length !== 3)
     ) {
       if (args.length !== 0 && args.length !== 2) {
@@ -1433,7 +1461,7 @@ for (const { c, name, args } of CHECKS.filter((x) => BUILT_IN.includes(x.name)))
     continue;
   }
   if (
-    ["text", "order", "pops", "touch", "lighting", "threshold-seam", "clearance"].includes(name) &&
+    ["text", "order", "pops", "touch", "lighting", "threshold-seam", "clearance", "lens"].includes(name) &&
     args[2] === Infinity
   )
     args[2] = ends ? +ends.layers.toFixed(2) : 1e9;
@@ -1488,6 +1516,9 @@ if (inspect || views) {
       `warning: --check ${filmCamChecks.join(",")} measures the film's own camera and ignores --inspect/--views`,
     );
   }
+}
+if (inspect && video && !full && !opt.noLens) {
+  warnLog("warning: no --check lens on this draft: --inspect draws the free camera, not the film's");
 }
 const framedCheck = CHECKS.find((x) => x.name === "probe" || x.name === "pick");
 if (views && framedCheck) {
@@ -1660,6 +1691,7 @@ const cfg = {
   checks: CHECKS.map(({ name, args }) => [name, args]),
   noBake: Boolean(opt.noBake),
   finalPops: final,
+  draftLens: video && !full && !opt.noLens && !inspect && !CHECKS.some((c) => c.name === "lens"),
   acceptPops,
   ...(hasPopsOverrides
     ? { pops: { out: popsOutRel, ignoreBones, ignoreActors, ignoreSpans: final ? [] : ignoreSpans } }
@@ -2011,6 +2043,7 @@ if (!final && !cfg.checks.length && what !== "poster") {
             `  bun run render stills --check probe:${second}   # names, screen boxes, and the film camera's p, l, fov to start from`,
             `  bun run render stills --check "motion:cam,${from},${to};text"   # speed, on-screen text; seen, touch: bun run render --help`,
             "  bun run render stills --check pops   # teleports, foot sliding: checks the whole film, slow",
+            "  bun run render stills --check lens   # camera through walls, seats or people; a draft clip runs it by itself",
             "  bun run framecheck; bun run pace   # encoded picture faults; editorial rhythm",
           ]),
     ].join("\n"),
@@ -2110,6 +2143,7 @@ const vramSampler = createAsyncVramSampler({
 
 let activeEncoder = requestedEncoder;
 let finalPopsDone = false;
+let lensSoFar;
 const checksDone = new Set();
 const stillsDone = new Set();
 const requestedStills = new Set((cfg.stills ?? []).map((s) => s.name));
@@ -2119,6 +2153,7 @@ const pageConfig = () =>
     renderedNow,
     unchanged: opt.redraw ? [] : unchangedChunks(),
     finalPopsDone,
+    lensSoFar,
     checksDone,
     stillsDone,
   });
@@ -2144,6 +2179,7 @@ const isDeadlineExpired = () =>
   deadlineHit || (deadlineAt !== null && Date.now() >= deadlineAt);
 const isRenderStopped = () => sigStopped || isDeadlineExpired();
 let encodedCuts = null;
+let encodedRunsOn;
 let spanWritten = false;
 let pictureChoices;
 let { orderPending, finalPopsPending } = pendingWorkFlags(pageConfig());
@@ -2171,6 +2207,7 @@ const noteOutput = () => {
 const commitChunkDone = async (i) => {
   writeRenderEvidence(chunkFile(i), {
     cuts: encodedCuts,
+    runsOn: encodedRunsOn,
     seenSound: seenJson,
     pictureChoices,
     assetInputs: Object.fromEntries(assetInputs),
@@ -2196,6 +2233,7 @@ const commitSpanDone = () => {
   const output = join(RENDERS, SPAN_FILE);
   writeRenderEvidence(output, {
     cuts: encodedCuts,
+    runsOn: encodedRunsOn,
     seenSound: seenJson,
     pictureChoices,
     assetInputs: Object.fromEntries(assetInputs),
@@ -2259,8 +2297,9 @@ const server = Bun.serve({
           spent.add(JSON.parse(b.toString("utf8")));
         } catch {}
       } else if (url === "/cuts") {
-        const { times, variants } = JSON.parse(b.toString());
+        const { times, runsOn, variants } = JSON.parse(b.toString());
         encodedCuts = times;
+        encodedRunsOn = runsOn;
         if (!cfg.list) {
           const narration = seenJson ? JSON.parse(seenJson).narration : null;
           const ids = new Set(narration ? [narration, ...variants] : variants);
@@ -2379,6 +2418,7 @@ const server = Bun.serve({
             if (requestedStills.has(name)) stillsDone.add(name);
             if (stillKeys.has(name)) stillStore.record(name, stillKeys.get(name), Object.fromEntries(assetInputs));
           }
+          if (name === "lens.json" && cfg.draftLens) lensSoFar = JSON.parse(b.toString("utf8"));
           if (name.startsWith("probe_") && name.endsWith(".json")) {
             try {
               probeReports.set(name, JSON.parse(b.toString("utf8")));
@@ -3269,6 +3309,9 @@ if (spanWritten && !failed && opt.patch) {
           cuts: record.oldChunks
             ? splicedCuts(before?.cuts, drawn.cuts, a / FPS, (b + 1) / FPS)
             : (drawn.cuts ?? before?.cuts),
+          runsOn: record.oldChunks
+            ? splicedCuts(before?.runsOn ?? [], drawn.runsOn ?? [], a / FPS, (b + 1) / FPS)
+            : (drawn.runsOn ?? before?.runsOn),
           seenSound: record.oldChunks ? null : seenJson,
           pictureChoices: drawn.pictureChoices ?? before?.pictureChoices,
           assetInputs: { ...before?.assetInputs, ...drawn.assetInputs },
@@ -3453,6 +3496,7 @@ if (!failed && chunks) {
         );
       writeRenderEvidence(joinedPath, {
         cuts: misplaced.length ? null : old.length ? joinedCuts(all, CHUNK) : encodedCuts,
+        runsOn: old.length ? joinedCuts(all, CHUNK, "runsOn") : encodedRunsOn,
         seenSound: old.length ? null : seenJson,
         pictureChoices,
         assetInputs: Object.assign({}, ...evidence.map((item) => item.assetInputs)),

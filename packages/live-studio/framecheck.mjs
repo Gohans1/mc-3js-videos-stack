@@ -10,7 +10,7 @@ import { attachChildToKillOnExit, killProcessTree } from "./src/kill-process.mjs
 import { referenceVideo } from "./src/ref-cuts.mjs";
 import { staleVideo } from "./src/stale.mjs";
 import { startJob } from "./src/tell.mjs";
-import { drawnCuts, filmVideo, probeVideo } from "./src/video.mjs";
+import { drawnCuts, filmVideo, probeVideo, realCuts } from "./src/video.mjs";
 
 const HELP = `Measure encoded picture faults: black frames, one-frame
 flashes, jumps away from cuts, shimmering, frozen stretches (checks/frames.mjs). Run inside the film.
@@ -28,6 +28,8 @@ A Short (package.json "live-studio".ratio "9:16") is measured at its own shape, 
                                              the strips first
 Saves each run's report and up to 12 fault strips in renders/framecheck_*/. A render skips abrupt changes at the cuts it
 was drawn with, also a --chunks draft joining older chunks (stale: only its timeline links wait for a full render clip). External files use file seconds and the full frame.
+A cut is a cam key with cut: true, a transition, or a shot start where the lens jumps; a shot row the lens runs straight through is measured.
+Faults the film means to have: package.json "live-studio".framecheck.ignoreSpans [[from, to], ...] in film seconds lists them as intended.
 --start gives a manual time offset. Use sheet <video> frames for native image detail at a precise requested time.
 Render without --list: the shot list changes the picture. Exit 0 means measurement finished; read the findings.`;
 const args = cliArgs(HELP, ["--json", "--vs <video>", "--start <seconds>", "--out <dir>"], 1);
@@ -225,9 +227,18 @@ function refChanges(file, from, seconds) {
     });
   });
 }
+const packageFile = join(PROJECT, "package.json");
+const spans =
+  clock === "file" || !existsSync(packageFile)
+    ? []
+    : (readJson(packageFile)["live-studio"]?.framecheck?.ignoreSpans ?? []);
+if (!Array.isArray(spans) || !spans.every((x) => Array.isArray(x) && x[0] <= x[1])) {
+  console.error('package.json "live-studio".framecheck.ignoreSpans is a list of [from, to] film seconds');
+  process.exit(2);
+}
 const cutInfo = ownRecord ? drawnCuts(PROJECT, video, stale) : null;
 if (cutInfo?.reason) log(cutInfo.reason);
-const cuts = (cutInfo?.times ?? []).map((c) => c - START);
+const cuts = realCuts(cutInfo ?? {}).map((c) => c - START);
 const ended = await startJob(PROJECT, "framecheck", { say: `Checking the frames of ${shown}` });
 const m = meter(w, h);
 let frames = 0;
@@ -378,6 +389,12 @@ if (refFile && sudden.length) {
   }
   for (const [i, x] of faults.entries()) if (x.ref) lines[i + 1] += `; ${x.ref.said}`;
 }
+for (const [i, x] of faults.entries())
+  if (spans.some(([a, b]) => x.t + START >= a - 1e-6 && (x.to ?? x.t) + START <= b + 1e-6)) {
+    x.intended = true;
+    lines[i + 1] += "; intended (framecheck.ignoreSpans)";
+  }
+const open = faults.filter((x) => !x.intended);
 const film = (s) => (s + START).toFixed(2);
 const exact = (s) => (s + START).toFixed(9).replace(/\.?0+$/, "");
 for (const l of lines)
@@ -393,7 +410,7 @@ const out = customOutDir
   : mkdtempSync(join(RENDERS, "framecheck_"));
 const strips = new Map();
 const artifacts = [];
-const stripFaults = faults
+const stripFaults = open
   .toSorted((a, b) => Number(Boolean(b.ref?.ours)) - Number(Boolean(a.ref?.ours)))
   .slice(0, 12)
   .toSorted((a, b) => a.t - b.t);
@@ -571,9 +588,9 @@ if (strips.size)
   log(
     `wrote ${strips.size} strip${strips.size > 1 ? "s" : ""} of up to three neighboring frames: ${relative(PROJECT, out).replaceAll("\\", "/")}/frames_<n>_<kind>_<second>.jpg`,
   );
-if (faults.length > 12)
+if (open.length > 12)
   log(
-    `${faults.length - 12} more not drawn (${faults
+    `${open.length - 12} more not drawn (${open
       .filter((x) => !strips.has(x))
       .map((x) => film(x.t))
       .join(", ")})`,
@@ -601,6 +618,7 @@ const report = {
     ...(x.to !== undefined && { fileEnd: x.to, end: x.to + START }),
     detail: x.say,
     ...(x.ref && { reference: x.ref }),
+    ...(x.intended && { intended: true }),
     strip: strips.get(x) ?? null,
   })),
   artifactErrors: artifacts,
@@ -610,12 +628,12 @@ writeFileSync(index, JSON.stringify(report, null, 2) + "\n");
 log(`index: ${report.index}`);
 if (args.includes("--json")) console.log(JSON.stringify(report));
 await ended(
-  faults.length
+  open.length
     ? {
-        say: `Frames of ${shown}: ${faults.length} fault${faults.length > 1 ? "s" : ""} (${[...new Set(faults.map((x) => x.kind))].join(", ")})`,
+        say: `Frames of ${shown}: ${open.length} fault${open.length > 1 ? "s" : ""} (${[...new Set(open.map((x) => x.kind))].join(", ")})`,
         level: "warn",
         marks: timeline
-          ? faults.map((x) => ({
+          ? open.map((x) => ({
               at: x.t + START,
               ...(x.to !== undefined && { to: x.to + START }),
               say: x.kind,
@@ -638,9 +656,9 @@ const upload =
       : "";
 const showVideo = /\s/.test(shown) ? JSON.stringify(shown) : shown;
 const focus =
-  faults.find((fault) => fault.ref?.ours) ??
-  faults.find((fault) => fault.kind !== "FROZEN") ??
-  faults[0];
+  open.find((fault) => fault.ref?.ours) ??
+  open.find((fault) => fault.kind !== "FROZEN") ??
+  open[0];
 if (!timeline) {
   log(
     `next: bun run sheet ${showVideo} ${focus ? `frames ${exact(focus.t)}` : "overview"}${again} (inspect the encoded picture)`,
@@ -657,13 +675,13 @@ if (!timeline) {
     : `bun run render stills --at ${time} --list shows the live scene`;
   const redraw = where.span
     ? `bun run render clip --span ${where.span.join(",")}`
-    : `bun run render ${where.final ? "final" : "clip"} --chunks ${[...new Set(faults.map((x) => Math.floor((x.t + START) / 30)))].join(",")}${remix}: chunk N is N*30 s on`;
+    : `bun run render ${where.final ? "final" : "clip"} --chunks ${[...new Set(open.map((x) => Math.floor((x.t + START) / 30)))].join(",")}${remix}: chunk N is N*30 s on`;
   const cutsSaid = !cutInfo?.times
     ? "a planned cut or freeze is fine"
     : activeCuts.length
       ? `a flash or jump at the render's ${activeCuts.length === 1 ? "cut" : `${activeCuts.length} cuts`} here is left out already; a planned freeze or pop can stay`
       : "the render records no cut here; a planned freeze or pop can stay";
   log(
-    `next: look at ${strips.has(focus) ? `${strips.get(focus)} first, the other strips beside it` : "the strips"}; ${context} (${cutsSaid}); if unintended, fix the scene and re-render that stretch (${redraw}), then bun run framecheck${videoArg ? ` ${showVideo}` : ""}${again} again`,
+    `next: look at ${strips.has(focus) ? `${strips.get(focus)} first, the other strips beside it` : "the strips"}; ${context} (${cutsSaid}); if unintended, fix the scene and re-render that stretch (${redraw}), then bun run framecheck${videoArg ? ` ${showVideo}` : ""}${again} again; planned ones go in package.json "live-studio".framecheck.ignoreSpans [[from, to], ...] (film seconds) and are then listed as intended`,
   );
 } else log(`next: inspect the picture: bun run sheet ${showVideo} overview${again}${upload}`);

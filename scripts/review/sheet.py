@@ -31,7 +31,7 @@
                                                  every 50 px in the video's pixels): read where a landmark sits for bun run reference solve's uv
   bun run sheet renders/draft_video.mp4 cut 4    a transition up close: 6 frames from 0.25 s before cut 4 to 0.35 s after,
                                                  (cuts from renders/cuts.json, the render clip that made the video: the shots'
-                                                 starts and camera keys with cut: true); when the cuts are the shots' starts alone it
+                                                 starts where the lens jumps, and camera keys with cut: true); when the cuts are the shots' starts alone it
                                                  names the shots either side (cut 4: shot 4 into 5, from 0) and the transition
                                                  between them (shotsTimeline row 5 .transition); shots shows each stretch between cuts
 Use film seconds for film renders, file seconds for other videos, or --start for a manual offset. TIMES accepts 65, 1:05
@@ -665,7 +665,7 @@ def cuts_of(context):
     cuts = context["cuts"] or {}
     if "times" not in cuts:
         usage(cuts.get("reason", "cut metadata unavailable"), 1 if cuts.get("status") == "invalid" else 2)
-    return sorted(set(cuts["times"]))
+    return sorted(set(cuts["times"]) - set(cuts.get("runsOn", [])))
 
 
 USE = "bun run sheet [vs] [--ref <video>], bun run sheet blind <before-folder>, bun run sheet [<img1> [<img2> ...]] [--ref <video>] [--out <path>] [--per-sheet <N>] [--width <px>] [--crop x,y,w,h], or bun run sheet <video> 10,20.5,30 | shots | cut <n> | overview [A-B[/N]] | frames TIMES [--compare <video>] (--help for more)"

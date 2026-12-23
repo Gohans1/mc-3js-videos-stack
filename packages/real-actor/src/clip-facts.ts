@@ -21,6 +21,7 @@ export interface ClipFacts {
   from: Posture;
   to: Posture;
   turn: number;
+  rise?: number;
 }
 
 export type Posture = "stand" | "low" | "lying";
@@ -140,54 +141,134 @@ export function clipFacts(clip: THREE.AnimationClip, rig?: THREE.Object3D): Clip
     ? ends(hipsTurn)
     : [new THREE.Quaternion(), new THREE.Quaternion()];
 
-  const rawDx = (v[last]! - v[0]!) * unitScale;
-  const rawDz = (v[last + 2]! - v[2]!) * unitScale;
-  const startYaw = yawOf(hipsFrom!);
+  const [uprightStart, uprightEnd] = rig
+    ? measureUprightBounds(rig, clip, hipsName, Math.max(0, clip.duration - 1e-4))
+    : [undefined, undefined];
+  return describe(clip.duration, {
+    from: new THREE.Vector3(v[0], v[1], v[2]).multiplyScalar(unitScale),
+    to: new THREE.Vector3(v[last], v[last + 1], v[last + 2]).multiplyScalar(unitScale),
+    facing: [hipsFrom!, hipsTo!],
+    limbs: turns.filter((t) => t !== hipsTurn).map((t) => ends(t) as [THREE.Quaternion, THREE.Quaternion]),
+    upright: [uprightStart, uprightEnd],
+  });
+}
+
+interface Ends {
+  from: THREE.Vector3;
+  to: THREE.Vector3;
+  facing: [THREE.Quaternion, THREE.Quaternion];
+  limbs: [THREE.Quaternion, THREE.Quaternion][];
+  upright: [number | undefined, number | undefined];
+}
+
+function describe(seconds: number, { from: start, to: end, facing, limbs, upright }: Ends): ClipFacts {
+  const [hipsFrom, hipsTo] = facing;
+  const rawDx = end.x - start.x;
+  const rawDz = end.z - start.z;
+  const startYaw = yawOf(hipsFrom);
   const cosY = Math.cos(startYaw);
   const sinY = Math.sin(startYaw);
   const dz = rawDx * sinY + rawDz * cosY;
   const dx = rawDx * cosY - rawDz * sinY;
-  const speed = clip.duration > 0 ? Math.hypot(dx, dz) / clip.duration : 0;
+  const speed = seconds > 0 ? Math.hypot(dx, dz) / seconds : 0;
   const along: Along | undefined =
     Math.abs(dz) >= Math.abs(dx) * DIAGONAL ? (dz > 0 ? "forward" : "back") : undefined;
   const side: Side | undefined =
     Math.abs(dx) >= Math.abs(dz) * DIAGONAL ? (dx > 0 ? "left" : "right") : undefined;
   const moves: ClipFacts["moves"] =
     speed < 0.1 ? "in place" : along && side ? `${along} ${side}` : (along ?? side)!;
-  const pose = clip.duration < 0.1;
+  const pose = seconds < 0.1;
 
-  const worst = Math.max(
-    0,
-    ...turns
-      .filter((t) => t !== hipsTurn)
-      .map((t) => {
-        const [a, b] = ends(t);
-        return THREE.MathUtils.radToDeg(a!.angleTo(b!));
-      }),
-  );
-  const heightChange = Math.abs(v[last + 1]! - v[1]!) * unitScale;
+  const worst = Math.max(0, ...limbs.map(([a, b]) => THREE.MathUtils.radToDeg(a.angleTo(b))));
+  const rise = end.y - start.y;
   const turn = THREE.MathUtils.radToDeg(
     Math.atan2(
-      Math.sin(yawOf(hipsTo!) - startYaw),
-      Math.cos(yawOf(hipsTo!) - startYaw),
+      Math.sin(yawOf(hipsTo) - startYaw),
+      Math.cos(yawOf(hipsTo) - startYaw),
     ),
   );
 
-  const [uprightStart, uprightEnd] = rig
-    ? measureUprightBounds(rig, clip, hipsName, Math.max(0, clip.duration - 1e-4))
-    : [undefined, undefined];
-  const from = postureAt(v[1]! * unitScale, uprightStart);
-  const to = postureAt(v[last + 1]! * unitScale, uprightEnd);
+  const from = postureAt(start.y, upright[0]);
+  const to = postureAt(end.y, upright[1]);
   return {
-    seconds: +clip.duration.toFixed(2),
+    seconds: +seconds.toFixed(2),
     moves,
     speed: +speed.toFixed(2),
-    loops: !pose && worst < 15 && heightChange < 0.1 && Math.abs(turn) < 15,
+    loops: !pose && worst < 15 && Math.abs(rise) < 0.1 && Math.abs(turn) < 15,
     pose,
     from,
     to,
     turn: from === "lying" || to === "lying" ? 0 : Math.round(turn),
+    rise: Math.abs(rise) >= 0.1 ? +rise.toFixed(2) : 0,
   };
+}
+
+export interface RigNode {
+  name: string;
+  parent: number;
+  position: number[];
+  quaternion: number[];
+  scale: number[];
+}
+
+export interface RigTrack {
+  node: number;
+  path: "position" | "quaternion";
+  times: ArrayLike<number>;
+  values: ArrayLike<number>;
+}
+
+export function rigClipFacts(nodes: RigNode[], seconds: number, tracks: RigTrack[]): ClipFacts | undefined {
+  const hipsAt = nodes.findIndex((n) => HIPS_BONE_RE.test(n.name));
+  if (hipsAt < 0) return undefined;
+  const scene = new THREE.Group();
+  const objects = nodes.map((n) => {
+    const o = new THREE.Object3D();
+    o.name = n.name;
+    o.position.fromArray(n.position);
+    o.quaternion.fromArray(n.quaternion);
+    o.scale.fromArray(n.scale);
+    return o;
+  });
+  nodes.forEach((n, i) => (objects[n.parent] ?? scene).add(objects[i]!));
+  scene.updateMatrixWorld(true);
+  const hips = objects[hipsAt]!;
+  const headAt = nodes.findIndex((n) => HEAD_BONE_RE.test(n.name));
+  const unrest = hips.getWorldQuaternion(new THREE.Quaternion()).invert();
+
+  const clip = new THREE.AnimationClip(
+    "",
+    seconds,
+    tracks.map((t) => {
+      const Track = t.path === "position" ? THREE.VectorKeyframeTrack : THREE.QuaternionKeyframeTrack;
+      return new Track(`${objects[t.node]!.uuid}.${t.path}`, Array.from(t.times), Array.from(t.values));
+    }),
+  );
+  const mixer = new THREE.AnimationMixer(scene);
+  mixer.clipAction(clip).play();
+  const pose = (t: number) => {
+    mixer.setTime(t);
+    scene.updateMatrixWorld(true);
+    const at = hips.getWorldPosition(new THREE.Vector3());
+    const spine = objects[headAt]?.getWorldPosition(new THREE.Vector3()).sub(at);
+    return {
+      at,
+      facing: hips.getWorldQuaternion(new THREE.Quaternion()).multiply(unrest),
+      upright: spine && spine.length() > 1e-6 ? spine.y / spine.length() : undefined,
+      limbs: tracks
+        .filter((k) => k.path === "quaternion" && k.node !== hipsAt)
+        .map((k) => objects[k.node]!.quaternion.clone()),
+    };
+  };
+  const first = pose(0);
+  const last = pose(Math.max(0, seconds - 1e-4));
+  return describe(seconds, {
+    from: first.at,
+    to: last.at,
+    facing: [first.facing, last.facing],
+    limbs: first.limbs.map((q, i) => [q, last.limbs[i]!]),
+    upright: [first.upright, last.upright],
+  });
 }
 
 export const fbxClipFacts = (fbx: ArrayBuffer) => {
@@ -208,6 +289,7 @@ export const factsLine = (f?: ClipFacts) =>
     f.pose ? "" : f.moves === "in place" ? "in place" : `${f.moves} ${f.speed} m/s`,
     f.pose ? "" : f.loops ? "loops" : "once",
     f.from === f.to ? f.from : `${f.from} to ${f.to}`,
+    f.rise ? `${f.rise > 0 ? "rises" : "drops"} ${Math.abs(f.rise)} m` : "",
     f.turn ? `turns ${f.turn}°` : "",
   ]
     .filter(Boolean)

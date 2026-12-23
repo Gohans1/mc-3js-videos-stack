@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
@@ -244,4 +244,15 @@ test("sheet --compare cuts a draft's time strip, so both panels come out the sam
     ).stdout,
   );
   assert.ok(Math.abs(ref - ours) <= 3, `REF is ${ref} px wide, OURS ${ours} px`);
+});
+
+test("sheet counts no cut where the lens runs straight through a shot row", (t) => {
+  const run = makeFilm(t);
+  const video = join(run.dir, "renders/draft_video.mp4");
+  const { size, mtimeMs } = statSync(video);
+  writeFileSync(`${video}.review.json`, JSON.stringify({ cuts: [1, 2], runsOn: [2], size, mtimeMs: Math.trunc(mtimeMs) }));
+  const shots = run("renders/draft_video.mp4", "shots");
+  assert.equal(shots.status, 0, shots.stdout + shots.stderr);
+  assert.match(shots.stdout, /^2 shots between the render's cuts/m);
+  assert.match(run("renders/draft_video.mp4", "cut", "1").stderr, /cut takes a number 0-0 \(1 in the render\)/);
 });

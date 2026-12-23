@@ -51,15 +51,18 @@ export const drawnCuts = (root, video, stale) => {
     : found;
 };
 
-export const joinedCuts = (files, length) => {
+export const joinedCuts = (files, length, key = "cuts") => {
   const cuts = [];
   for (const [i, file] of files.entries()) {
-    const own = readRenderEvidence(file)?.cuts;
+    const data = readRenderEvidence(file);
+    const own = key === "cuts" ? data?.cuts : (data?.[key] ?? []);
     if (!validCuts(own)) return null;
     cuts.push(...own.filter((c) => c >= i * length && c < (i + 1) * length));
   }
   return cuts;
 };
+
+export const realCuts = ({ times = [], runsOn }) => times.filter((t) => !runsOn?.includes(t));
 
 export function renderCuts(root, video) {
   const file = resolve(root, video);
@@ -69,6 +72,7 @@ export function renderCuts(root, video) {
       return {
         status: "bound",
         times: data.cuts,
+        ...(data.runsOn?.length && { runsOn: data.runsOn }),
         file: relative(root, reviewFile(file)).replaceAll("\\", "/"),
       };
     return { status: "unavailable", reason: "no matching cut metadata for this render" };

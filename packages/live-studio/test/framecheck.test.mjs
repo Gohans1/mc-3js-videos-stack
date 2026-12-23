@@ -269,6 +269,18 @@ test("a draft joining an older chunk keeps its recorded cuts and its reference",
   assert.doesNotMatch(out.stderr, /bun run at /);
 });
 
+test("a shot row the lens runs straight through is not a cut: a jump there is reported", (t) => {
+  const dir = film(t, "16:9");
+  const video = join(dir, "renders/draft_video.mp4");
+  flip(video);
+  writeRenderEvidence(video, { cuts: [1], runsOn: [1] });
+  const out = framecheck(dir, "--json");
+  assert.equal(out.status, 0, out.stdout + out.stderr);
+  const report = JSON.parse(out.stdout);
+  assert.deepEqual(report.cutsUsed, []);
+  assert.ok(report.findings.some((f) => f.kind === "JUMP" && f.fileTime === 1));
+});
+
 test("a fault in the upload's picture is drawn again by render final, never by render clip", (t) => {
   const dir = film(t, "16:9");
   mkdirSync(join(dir, "renders/final_chunks"));
@@ -389,4 +401,29 @@ test("--start takes heard seconds as notes print them", (t) => {
     out.stdout.trim().split(/\r?\n/).at(-1),
     /next: bun run sheet renders\/draft_video\.mp4 frames 61 --start 60/,
   );
+});
+
+test("faults inside package.json framecheck.ignoreSpans are listed as intended, the others stay faults", (t) => {
+  const dir = film(t, "16:9");
+  writeFileSync(
+    join(dir, "package.json"),
+    JSON.stringify({ "live-studio": { framecheck: { ignoreSpans: [[0.9, 1.1]] } } }),
+  );
+  media(join(dir, "renders/draft_video.mp4"), [
+    "-f",
+    "lavfi",
+    "-i",
+    "color=c=gray:s=64x36:r=30:d=3[a];color=c=white:s=64x36:r=30:d=3[b];[a][b]overlay=enable='between(t,1,1.99)'",
+    "-pix_fmt",
+    "yuv420p",
+  ]);
+  const out = framecheck(dir, "--json");
+  assert.equal(out.status, 0, out.stdout + out.stderr);
+  assert.match(out.stderr, /JUMP 1\.00: .*; intended/);
+  assert.doesNotMatch(out.stderr, /JUMP 2\.00: .*; intended/);
+  const report = JSON.parse(out.stdout);
+  const [first, second] = report.findings.filter((x) => x.kind === "JUMP");
+  assert.deepEqual([first.intended, first.strip], [true, null]);
+  assert.equal(second.intended, undefined);
+  assert.ok(second.strip);
 });

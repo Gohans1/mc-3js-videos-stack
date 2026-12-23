@@ -49,11 +49,22 @@ interface HookLayer {
   entries: HookEntry[];
   nextOrder: number;
   prevLayer: HookLayer | null;
+  writesPosition?: boolean;
 }
 
 const HOOK_LAYERS = new WeakMap<THREE.Material, HookLayer>();
 const SHADOW_LIKE_ATTR_CACHE = new WeakMap<THREE.Material, ShadowLikeResult>();
 let anonymousHookSeq = 0;
+
+const POSITION_WRITE = /\b(?:transformed|mvPosition|gl_Position)\b(?:\s*\.\w+)?\s*[-+*/]?=(?!=)/g;
+
+export const countPositionWrites = (source: string): number => source.match(POSITION_WRITE)?.length ?? 0;
+
+export function hookedPositionWrite(material: THREE.Material): boolean | "uncompiled" {
+  const layer = HOOK_LAYERS.get(material);
+  if (!layer) return false;
+  return layer.writesPosition ?? "uncompiled";
+}
 
 function cloneHookUniformValue(value: unknown): unknown {
   if (
@@ -150,6 +161,7 @@ function createLayer(
   };
 
   const dispatchCompile: THREE.Material["onBeforeCompile"] = (shader, renderer) => {
+    const writesBefore = countPositionWrites(shader.vertexShader);
     baseCompile.call(material, shader, renderer);
     for (const [k, u] of Object.entries(layer.uniforms)) {
       if (!(k in shader.uniforms)) {
@@ -163,6 +175,7 @@ function createLayer(
       }
       entry.onBeforeCompile(shader, renderer, layer.uniforms, material);
     }
+    layer.writesPosition = countPositionWrites(shader.vertexShader) > writesBefore;
   };
 
   const wrappedClone: THREE.Material["clone"] = function cloneWithHooks(this: THREE.Material) {
@@ -277,6 +290,7 @@ export function addMaterialHook(
       if (!stillUsed) delete layer.uniforms[k];
     }
     cleanupLayerIfEmpty(layer);
+    layer.writesPosition = undefined;
     material.needsUpdate = true;
   };
 
@@ -304,6 +318,7 @@ export function addMaterialHook(
   };
 
   layer.entries.push(entry);
+  layer.writesPosition = undefined;
   material.needsUpdate = true;
   return handle;
 }

@@ -98,7 +98,7 @@ For rendered motion, run bun run render stills --check pops (or pops:20,45 for a
 Scene code and draw(t) are evaluated by Studio and render commands.
 Exit 0 ok, 1 problems found. Find a sound, 3D object or preset: bun run find <words>.`;
 
-const RENDER_CHECKS = new Set(["pops", "text", "motion", "seen", "touch", "probe", "order", "lighting"]);
+const RENDER_CHECKS = new Set(["pops", "text", "motion", "seen", "touch", "probe", "order", "lighting", "clearance", "lens", "threshold-seam"]);
 const rawArgv = process.argv.slice(2);
 const badCheckArg = rawArgv.find(
   (a, i) => !a.startsWith("-") && rawArgv[i - 1] !== "--film" && RENDER_CHECKS.has(a.split(":")[0]),

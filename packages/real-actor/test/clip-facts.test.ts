@@ -49,6 +49,7 @@ describe("clipFacts measures a Mixamo clip from its hips, in metres", () => {
       loops: true,
       from: "stand",
       to: "stand",
+      rise: 0,
     });
     expect(f.speed).toBeCloseTo(0.8, 2);
   });

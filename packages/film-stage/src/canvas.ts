@@ -281,6 +281,75 @@ export function drawWrappedText(
   return cursorY;
 }
 
+export type TextLine = string | { text: string; size?: number; color?: string };
+
+export interface FittedTextOptions {
+  color?: string;
+  font?: string;
+  weight?: string;
+}
+
+export function drawFittedText(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  lines: readonly TextLine[],
+  opts: FittedTextOptions = {},
+): void {
+  const rows = lines.map((line) => ({ size: 1, ...(typeof line === "string" ? { text: line } : line) }));
+  const total = rows.reduce((sum, row) => sum + row.size, 0);
+  const family = opts.font ?? "Arial, sans-serif";
+  const set = (px: number) => (ctx.font = `${opts.weight ?? "bold"} ${px}px ${family}`);
+  let unit = (0.75 * height) / total;
+  unit *= Math.min(
+    1,
+    ...rows.map((row) => {
+      set(unit * row.size);
+      return width / ctx.measureText(row.text).width;
+    }),
+  );
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  let top = y;
+  for (const row of rows) {
+    const rowHeight = (height * row.size) / total;
+    set(unit * row.size);
+    ctx.fillStyle = row.color ?? opts.color ?? "#f2f2f2";
+    ctx.fillText(row.text, x + width / 2, top + rowHeight / 2);
+    top += rowHeight;
+  }
+}
+
+export function createTextPlate(
+  widthM: number,
+  heightM: number,
+  lines: readonly TextLine[],
+  opts: FittedTextOptions & {
+    bg?: string;
+    margin?: number;
+    roughness?: number;
+    emissiveIntensity?: number;
+    pxPerM?: number;
+    maxPx?: number;
+  } = {},
+): THREE.Mesh {
+  const mesh = createPaperSheet(
+    widthM,
+    heightM,
+    (ctx, w, h) => {
+      ctx.fillStyle = opts.bg ?? "#1d2228";
+      ctx.fillRect(0, 0, w, h);
+      const pad = (opts.margin ?? 0.08) * Math.min(w, h);
+      drawFittedText(ctx, pad, pad, w - 2 * pad, h - 2 * pad, lines, opts);
+    },
+    { ...opts, roughness: opts.roughness ?? 0.4 },
+  );
+  (mesh.material as THREE.Material).side = THREE.FrontSide;
+  return mesh;
+}
+
 export function drawStamp(
   ctx: CanvasRenderingContext2D,
   text: string,

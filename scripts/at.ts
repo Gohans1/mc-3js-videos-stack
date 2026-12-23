@@ -44,7 +44,7 @@ import {
   visibleOutputsAt,
 } from "../packages/live-studio/src/timing.mjs";
 import { velocityAt } from "../packages/live-studio/src/velocity.mjs";
-import { renderCuts } from "../packages/live-studio/src/video.mjs";
+import { realCuts, renderCuts } from "../packages/live-studio/src/video.mjs";
 import { warp } from "../packages/live-studio/src/warp.mjs";
 import { buildVoiceCues } from "./voice/cues.ts";
 
@@ -941,7 +941,7 @@ if (isMain) {
   } catch {}
   const times =
     cutInfo && "times" in cutInfo
-      ? [...new Set(cutInfo.times)].toSorted((a, b) => a - b)
+      ? [...new Set(realCuts(cutInfo))].toSorted((a, b) => a - b)
       : Array.isArray(legacyCuts)
         ? legacyCuts.filter((s) => Number.isFinite(s) && s >= 0)
         : [];

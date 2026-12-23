@@ -139,6 +139,26 @@ describe("lightingWarnings", () => {
     }
   });
 
+  test("a white instanced base that setColorAt tints is not a blown-out albedo", () => {
+    const { dir, cleanup } = makeTempFilm({
+      "src/set.ts": `
+        import * as THREE from "three";
+        const door = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.35 });
+        const doors = new THREE.InstancedMesh(new THREE.BoxGeometry(), door, 2);
+        doors.setColorAt(0, new THREE.Color("#203b2c"));
+        const pots = new THREE.InstancedMesh(box, new THREE.MeshStandardMaterial({ color: "#ffffff" }), 2);
+        pots.setColorAt(0, new THREE.Color("#7a3b2c"));
+        const wall = new THREE.MeshStandardMaterial({ color: "#ffffff" });
+      `,
+    });
+    try {
+      const white = lightingWarnings(dir).filter((w) => w.includes("pure-white"));
+      expect(white.map((w) => /set\.ts:(\d+)/.exec(w)?.[1])).toEqual(["8"]);
+    } finally {
+      cleanup();
+    }
+  });
+
   test("flags double-sun HDRI, low bloom luminanceThreshold, extreme non-PBR albedos, transmission+transparent, misaligned light cut, and GLB baked emissive poison", () => {
     const { dir, cleanup } = makeTempFilm(
       {

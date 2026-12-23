@@ -12,7 +12,7 @@ import {
 import { parseFileJson } from "../../packages/live-studio/src/file-json.ts";
 import { ratioOf } from "../../packages/live-studio/src/frame.ts";
 import { cameraCutSeconds } from "../../packages/live-studio/src/timing-state.mjs";
-import { renderCuts } from "../../packages/live-studio/src/video.mjs";
+import { realCuts, renderCuts } from "../../packages/live-studio/src/video.mjs";
 import { killChildTree, loadKillProcess } from "../kill-process.ts";
 
 const IMAGE_EXTS = new Set([".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff"]);
@@ -120,12 +120,12 @@ function collectFilmCutsAndFades(
   const fadeWindows: Array<[number, number]> = [];
   const conf = (pkg?.["live-studio"] as Record<string, unknown> | undefined) ?? {};
 
+  let recorded = false;
   try {
     const drawn = renderCuts(filmDir, videoPath);
     if ("times" in drawn) {
-      for (const c of drawn.times) {
-        if (typeof c === "number" && Number.isFinite(c)) cutSet.add(c);
-      }
+      recorded = true;
+      for (const c of realCuts(drawn)) cutSet.add(c);
     }
   } catch {}
 
@@ -138,7 +138,7 @@ function collectFilmCutsAndFades(
     for (let i = 0; i < shots.length; i++) {
       const s = shots[i];
       if (typeof s?.t === "number" && Number.isFinite(s.t)) {
-        if (i > 0) cutSet.add(s.t);
+        if (i > 0 && !recorded) cutSet.add(s.t);
         if (s.anim?.in?.fx === "fade") {
           const len = typeof s.anim.in.len === "number" && s.anim.in.len > 0 ? s.anim.in.len : 0.4;
           fadeWindows.push([s.t, s.t + len]);

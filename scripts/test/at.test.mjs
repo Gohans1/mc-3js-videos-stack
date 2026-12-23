@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
@@ -296,4 +296,20 @@ test("at --scene lists every heard second that shows a scene second, a Freeze as
   assert.deepEqual(heard("6"), [{ from: 6, to: 6 }]);
   assert.deepEqual(heard("11"), []);
   assert.equal(runAt(dir, ["3", "--scene", "2"]).status, 2);
+});
+
+test("at reports no cut where the lens runs straight through a shot row", (t) => {
+  const dir = film(t);
+  mkdirSync(join(dir, "renders"));
+  const video = join(dir, "renders/draft_video.mp4");
+  writeFileSync(video, "picture");
+  const { size, mtimeMs } = statSync(video);
+  writeFileSync(`${video}.review.json`, JSON.stringify({ cuts: [1, 3], runsOn: [3], size, mtimeMs: Math.trunc(mtimeMs) }));
+  const cutNear = (second) => {
+    const res = runAt(dir, [second, "--json"]);
+    assert.equal(res.status, 0, res.stderr);
+    return JSON.parse(res.stdout).cut?.at ?? null;
+  };
+  assert.equal(cutNear("1"), 1);
+  assert.equal(cutNear("3"), null);
 });

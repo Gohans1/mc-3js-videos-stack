@@ -7,6 +7,7 @@ export const buildPageConfig = (
     renderedNow = new Set(),
     unchanged = [],
     finalPopsDone = false,
+    lensSoFar,
     checksDone = new Set(),
     stillsDone = new Set(),
   } = {},
@@ -22,12 +23,15 @@ export const buildPageConfig = (
     stills: remainingStills,
     checks: remainingChecks,
     finalPops: remainingFinalPops,
+    draftLens: Boolean(cfg.draftLens),
+    lensSoFar,
     ...(cfg.clip
       ? {
           clip: {
             ...cfg.clip,
             only: cfg.clip.only?.filter((i) => !renderedNow.has(i)) ?? null,
             unchanged: cfg.clip.only ? [] : unchanged,
+            drawnNow: [...renderedNow],
           },
         }
       : {}),

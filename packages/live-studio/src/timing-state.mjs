@@ -97,6 +97,27 @@ export const renderCutTimes = (shotStarts, camKeys) => {
     .toSorted((a, b) => a - b)
     .filter((t, i, all) => !i || t - all[i - 1] > 1e-6);
 };
+const LENS_JUMPS = [
+  [(a, b) => Math.hypot(b.at[0] - a.at[0], b.at[1] - a.at[1], b.at[2] - a.at[2]), 0.02],
+  [(a, b) => 2 * Math.acos(Math.min(1, Math.abs(a.facing.reduce((n, x, i) => n + x * b.facing[i], 0)))), 0.02],
+  [(a, b) => Math.abs(b.zoom / a.zoom - 1), 0.02],
+];
+const lensJumps = ([a, b, c, d]) =>
+  LENS_JUMPS.some(([step, floor]) => step(b, c) > Math.max(floor, 3 * step(a, b), 3 * step(c, d)));
+export const pictureCutTimes = async (shotStarts, camKeys, transitionStarts, poseAt, fps) => {
+  const sure = [...cameraCutSeconds(camKeys), ...transitionStarts];
+  const out = [];
+  for (const t of renderCutTimes(shotStarts, camKeys)) {
+    if (!sure.some((c) => Math.abs(c - t) < SHOT_CUT_NEAR)) {
+      const first = Math.ceil(t * fps - 1e-6);
+      const poses = [];
+      for (let f = first - 2; f <= first + 1; f++) poses.push(await poseAt(Math.max(0, f) / fps));
+      if (!lensJumps(poses)) continue;
+    }
+    out.push(t);
+  }
+  return out;
+};
 export const layerDuration = () =>
   Math.max(0, ...Object.values(layerClocks).map((clock) => clock.duration));
 
