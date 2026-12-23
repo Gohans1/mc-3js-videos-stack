@@ -56,12 +56,12 @@ test("an --entry run waiting for the GPU is told how a page without pictures ski
 
   const run = spawnSync(
     "bun",
-    [RENDER, "stills", "--entry", "lab/probe.ts", "--at", "0", "--minutes", "0.05", "--retries", "0"],
+    [RENDER, "stills", "--entry", "lab/probe.ts", "--at", "0", "--retries", "0"],
     {
       cwd: dir,
       encoding: "utf8",
       timeout: 60_000,
-      env: { ...process.env, LIVE_GPU_LOCK: join(dir, "gpu.lock") },
+      env: { ...process.env, LIVE_GPU_LOCK: join(dir, "gpu.lock"), LIVE_GPU_LOCK_TIMEOUT_MS: "3000" },
     },
   );
 

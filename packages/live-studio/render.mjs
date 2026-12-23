@@ -51,14 +51,17 @@ import {
   formatVramSummary,
   isPidAlive,
   queryFreeVramMb,
-  resolveGpuLockTimeoutMs,
+  formatWait,
 } from "./src/gpu-lock.mjs";
 import { openFilmHistory } from "./src/history.mjs";
 import { atomicWriteSync, renameWithRetrySync, withFileLockSync } from "./src/safe-fs.mjs";
 import {
+  changedSources,
   computeRenderBuildInputs,
   DEFAULT_RENDER_CACHE_KEEP,
   hashDirectoryTree,
+  sourceStamps,
+  holdRenderCacheEntry,
   pruneRenderCache,
   touchRenderCacheEntry,
 } from "./src/render-cache.mjs";
@@ -66,15 +69,22 @@ import {
   createQuietClock,
   createChromeStderrMonitor,
   decidePostAttemptAction,
+  createCpuActivity,
   evaluateWatchdogTick,
   ORDER_CHECK_TIMEOUT_MS,
 } from "./src/render-health.mjs";
+import { cancelGpuJob, cancelNote, jobDetail, readGpuJobs } from "./src/gpu-queue.mjs";
+import { watchOwner } from "./src/owner-watch.mjs";
 import { isTransientGpuError, runWithGpuRetries } from "./src/render-retry.mjs";
 import { createSpent } from "./src/render-spent.mjs";
 import { renderStamp } from "./src/render-stamp.mjs";
 import { createStillStore, STILL_RECORDS } from "./src/still-store.mjs";
 import { buildPageConfig, pendingWorkFlags } from "./src/render-state.mjs";
-import { attachChildToKillOnExit, killProcessTree } from "./src/kill-process.mjs";
+import {
+  attachChildToKillOnExit,
+  attachedChildrenCpuMs,
+  killProcessTree,
+} from "./src/kill-process.mjs";
 import { compileLayerTiming } from "./src/layer-timing.mjs";
 import { narrationLines, seenSound } from "./src/narration.ts";
 import { openFilmResource } from "./src/openfilm.mjs";
@@ -133,7 +143,10 @@ const HELP = `Renders of the film, run inside it: draft stills, the film as vide
                               chunks in renders/final_chunks/ joined into renders/final_video.mp4.
   bun run render clean        remove generated stills/reviews/spans inside renders/ (--stills, --reviews, --spans, --all);
                               --spans also takes what a killed --patch left
-  bun run render status       show GPU render lock state, active queue, and rendered chunk/video progress (--json)
+  bun run render status       who holds the GPU and who waits, in turn order (pid, film, command, how long, whose),
+                              and this film's chunks and videos (--json)
+  bun run render cancel <pid> stop a render of this session that holds or waits for the GPU; finished chunks and
+                              stills are kept (--force for one of another session, only when the creator asks)
   --check-pops              with final, check for pops and foot slides before encoding. Scans the full film at 30 fps
                             (up to 10 min, even with --chunks). See renders/pops.json. Any POP or SLIDE stops final.
   --accept-pops             with final, run the check and encode with reported findings the creator has approved.
@@ -145,7 +158,10 @@ render (another session's edit shows up in your picture).
 A clip or final run keeps chunks whose film code, settings and served picture files still match, and renders the rest:
 after a crash, the same command again picks up where it stopped. The sound timeline is not part of it: after a sound
 edit, bun run mix renders/draft_video.mp4 alone puts the new sound on the draft. Chrome is retried (default 1 time,
---retries <n>) on transient WebGL context loss, crash or a 4-minute stall, keeping any chunks already written. A clip or final run ends with its cost: wall ms a camera sample per
+--retries <n>) on transient WebGL context loss, crash or a short stall (4 minutes without a word while Chrome is idle, 5
+before the page's first word), keeping any chunks and stills already written. A stall that would only repeat is not
+retried: 30 minutes without a word while Chrome computes, 8 minutes of log lines with nothing saved and Chrome idle, or
+a parts-sheet part that freezes the page. A clip or final run ends with its cost: wall ms a camera sample per
 stretch between cuts (its median frame), naming one over twice the median of the others and 33 ms (a heavy set to look into).
 Builds the film with the studio's own bundler, opens it in headless Chrome on the GPU and writes what the page sends back.
 Nothing is written outside the film. Options come after the target:
@@ -176,8 +192,14 @@ Nothing is written outside the film. Options come after the target:
                              together lose the WebGL context at the final's size. Cut the spans at the shots, join them in order
   --json                     clip --span or stills --check probe:...: write JSON report to stdout; progress goes to stderr.
                              For --span, writes {path, span} (--patch: path is the draft); for probe, writes the probe report object (or {probes}).
-  --minutes 8                stop the headless render and its retries after this many minutes (0.01-1440, no deadline by
-                             default). Already written pictures and chunks are kept. Build and post-processing are separate.
+  --minutes 8                stop the headless render and its retries after this many minutes on the GPU (0.01-1440, no
+                             deadline by default); the wait in the GPU queue does not count. Already written pictures and
+                             chunks are kept. Build and post-processing are separate.
+                             The queue itself gives up after 6 h (LIVE_GPU_LOCK_TIMEOUT_MS), or after 30 min without enough free
+                             GPU memory. A queued job can wait hours: run it with the tool's own background option (run_in_background) and a long timeout.
+                             Under Git Bash a render, queued or running, stops itself once the shell that started it is
+                             gone, so never start it with & or nohup (LIVE_RENDER_OUTLIVE=1 for one meant to outlive it);
+                             under PowerShell nothing watches: find it with render status, stop it with render cancel.
   --samples 16               temporal shutter samples a frame for stills, clip, final or poster (1-64; stills and clip 1, final and
                              poster 8): more is smoother blur, slower; above 1, a frame whose camera turns fast (a whip) takes more by
                              itself, up to 64. --samples 8 on stills (render all's too) gives a moving moment the final's
@@ -300,6 +322,7 @@ const SWITCHES = {
   "--list": "list",
   "--compare": "compare",
   "--fresh-cache": "freshCache",
+  "--force": "force",
   "--fresh-chrome-per-chunk": "freshChromePerChunk",
   "--keep": "keep",
   "--redraw": "redraw",
@@ -320,7 +343,7 @@ const SWITCHES = {
   "--all": "cleanAll",
 };
 const REPEAT_JOIN = { "--at": ",", "--check": ";", "--hide": ",", "--isolate": "," };
-const TARGETS = ["stills", "clip", "captions", "all", "final", "poster", "clean", "status"];
+const TARGETS = ["stills", "clip", "captions", "all", "final", "poster", "clean", "status", "cancel"];
 const POSITIONAL_TIME_RE =
   /^(?:\d+:[0-5]?\d(?:\.\d+)?|\d*\.?\d+s?)(?:,(?:\d+:[0-5]?\d(?:\.\d+)?|\d*\.?\d+s?))*$/;
 if (process.argv.slice(2).some((a) => a === "--timeout" || a.startsWith("--timeout="))) {
@@ -376,7 +399,13 @@ for (let i = 0; i < rawArgs.length; i++) {
 }
 const what = positional[0];
 const extraWords = positional.slice(1);
-if (extraWords.length) {
+const cancelPid = what === "cancel" && extraWords.length === 1 ? Number(extraWords[0]) : null;
+if (what === "cancel") {
+  if (!Number.isInteger(cancelPid) || cancelPid <= 0) {
+    console.error("render cancel takes one pid: bun run render cancel <pid> (bun run render status lists them)");
+    process.exit(2);
+  }
+} else if (extraWords.length) {
   if (
     what === "stills" &&
     opt.at === undefined &&
@@ -439,6 +468,7 @@ envTypos([
   "LIVE_NO_GPU_LOCK",
   "LIVE_GPU_MIN_FREE_VRAM_MB",
   "LIVE_GPU_LOCK_TIMEOUT_MS",
+  "LIVE_RENDER_OUTLIVE",
   "LIVE_CHROME_SWIFTSHADER",
   "LIVE_CHROME_CACHE_DIR",
 ]);
@@ -457,7 +487,9 @@ const cleanFlags = Boolean(opt.cleanStills || opt.cleanReviews || opt.cleanSpans
 const popFlag = opt.checkPops ? "--check-pops" : opt.acceptPops ? "--accept-pops" : null;
 const popFlagError = what !== "final" && popFlag ? `${popFlag} is for render final` : null;
 const misplaced =
-  what !== "clean" && cleanFlags
+  what !== "cancel" && opt.force
+    ? "--force is for render cancel"
+    : what !== "clean" && cleanFlags
     ? "--stills/--reviews/--spans/--all are for render clean"
     : !video && opt.chunks
       ? "--chunks is for render clip or final"
@@ -808,6 +840,11 @@ if (what === "clean") {
   }
   process.exit(0);
 }
+if (what === "cancel") {
+  const { code, message } = cancelGpuJob(defaultGpuLockPath(), cancelPid, { force: Boolean(opt.force) });
+  (code ? console.error : console.log)(message);
+  process.exit(code);
+}
 if (what === "status") {
   const lockPath = defaultGpuLockPath();
   let lock = null;
@@ -826,19 +863,9 @@ if (what === "status") {
       lock = { malformed: true };
     }
   }
-  const queueDir = `${lockPath}.queue`;
-  let queued = 0;
-  if (existsSync(queueDir)) {
-    try {
-      for (const f of readdirSync(queueDir)) {
-        if (!f.endsWith(".ticket")) continue;
-        try {
-          const parsed = JSON.parse(readFileSync(join(queueDir, f), "utf8"));
-          if (Number.isInteger(parsed?.pid) && isPidAlive(parsed.pid)) queued += 1;
-        } catch {}
-      }
-    } catch {}
-  }
+  const jobs = readGpuJobs(lockPath);
+  const waiting = jobs.filter((job) => job.state === "waiting");
+  const queued = waiting.length;
   const inspectChunks = (sub) => {
     const dir = join(RENDERS, sub);
     if (!existsSync(dir)) return { chunks: 0, stamped: 0 };
@@ -864,6 +891,7 @@ if (what === "status") {
     film: basename(PROJECT),
     gpuLock: lock,
     gpuQueue: queued,
+    jobs,
     draftChunks,
     finalChunks,
     videos,
@@ -871,12 +899,18 @@ if (what === "status") {
   if (opt.json) {
     console.log(JSON.stringify(statusData, null, 2));
   } else {
+    const holding = jobs.find((job) => job.state === "holding");
     const lockLine = !lock
       ? "gpu lock: free"
       : lock.malformed
         ? "gpu lock: malformed"
-        : `gpu lock: ${lock.alive ? "held" : "stale"} by pid ${lock.pid} (${lock.film ?? "?"} ${lock.what ?? "?"})`;
+        : `gpu lock: ${lock.alive ? "held" : "stale"} by pid ${lock.pid} (${lock.film ?? "?"} ${lock.what ?? "?"})${holding ? jobDetail(holding) : ""}`;
     log(queued > 0 ? `${lockLine} (${queued} queued)` : lockLine);
+    for (const [index, job] of waiting.entries())
+      log(`  ${index + 1}. pid ${job.pid} (${job.film ?? "?"} ${job.what ?? "?"})${jobDetail(job)}`);
+    const mine = jobs.filter((job) => job.owner === "this session").map((job) => job.pid);
+    if (mine.length)
+      log(`only to drop a render you no longer need: bun run render cancel ${mine[0]}${mine.length > 1 ? ` (yours: ${mine.join(", ")})` : ""}`);
     log(
       `chunks: draft ${draftChunks.chunks} (${draftChunks.stamped} stamped), final ${finalChunks.chunks} (${finalChunks.stamped} stamped)`,
     );
@@ -1610,6 +1644,21 @@ const tellTime = () => {
 };
 process.on("exit", tellTime);
 let launchedAt = 0;
+let stopSelf = () => process.exit(143);
+const cancelled = cancelNote(defaultGpuLockPath(), process.pid);
+rmSync(cancelled, { force: true });
+setInterval(() => {
+  if (!existsSync(cancelled)) return;
+  console.error(`ERROR ${readFileSync(cancelled, "utf8")}`);
+  rmSync(cancelled, { force: true });
+  stopSelf();
+}, 1000).unref();
+watchOwner(() => {
+  console.error(
+    "ERROR the shell that started this render is gone (its task was stopped, or it returned after & or nohup): leaving the GPU; finished chunks and stills are kept\nnext: the same command with the tool's own background option (run_in_background), never & or nohup; LIVE_RENDER_OUTLIVE=1 for a render meant to outlive its shell",
+  );
+  stopSelf();
+});
 const ended = await startJob(PROJECT, `render ${what}`, {
   say: `Rendering ${what}${views ? ` (${views.length} view${views.length > 1 ? "s" : ""})` : ""}${span ? ` ${span[0]}-${span[1]} s` : at.length ? ` at ${at.join(", ")} s` : ""}`,
   ...(span ? { at: span[0], to: span[1] } : at.length ? { at: at[0] } : {}),
@@ -1676,6 +1725,14 @@ const computeBuildSig = () => {
   return h.digest("hex").slice(0, 24);
 };
 
+const filmSources = () =>
+  sourceStamps({
+    contentDirs: [join(PROJECT, "src"), ...(opt.entry ? [dirname(entry)] : [])],
+    statDirs: [...workspacePackageSources(), resolve(STUDIO, "../../patches")],
+    statFiles: computeRenderBuildInputs(STUDIO, { extraEntries: opt.entry ? [entry] : [] }),
+    skipPaths: soundFile ? [soundFile] : null,
+  });
+const builtFrom = { at: new Date().toTimeString().slice(0, 5), files: filmSources() };
 const buildSig = computeBuildSig();
 const cachedOut = join(CACHE_ROOT, buildSig);
 const cachedMetaPath = join(cachedOut, ".render-meta.json");
@@ -1769,7 +1826,7 @@ const filesHash =
         .toSorted((a, b) => a.name.localeCompare(b.name))
         .forEach((e) => {
           if (e.isDirectory()) walk(join(dir, e.name));
-          else if (!e.name.endsWith(".map") && e.name !== ".render-meta.json")
+          else if (!e.name.endsWith(".map") && !/^\.(render-meta|in-use-)/.test(e.name))
             h.update(readFileSync(join(dir, e.name)));
         });
     walk(OUT);
@@ -1802,6 +1859,7 @@ if (!outIsCached) {
     pruneRenderCache(CACHE_ROOT, { keep: DEFAULT_RENDER_CACHE_KEEP, protect: [buildSig] });
   } catch {}
 }
+if (outIsCached) holdRenderCacheEntry(OUT);
 const useSwiftShader = process.env.LIVE_CHROME_SWIFTSHADER === "1";
 const stampOf = (clip) =>
   renderStamp(filesHash, cfg, { fps: FPS, entry: opt.entry ?? null, swiftshader: useSwiftShader }, clip);
@@ -1973,9 +2031,17 @@ const close = () => {
 };
 const canRetryNow = () => !isRenderStopped() && currentRetryIndex < maxRetries;
 const abortedReason = () => attemptGpuCrash ?? transientError ?? (failed ? "render failed" : null);
+let lastOutput = null,
+  lastPageLine = "",
+  pageStep = null,
+  chromeCpuKnown = false;
 const noteAlive = () => {
   quiet.frame();
   gpuLock?.touch?.(quiet.since);
+};
+const noteOutput = () => {
+  noteAlive();
+  lastOutput = quiet.since;
 };
 const commitChunkDone = async (i) => {
   writeRenderEvidence(chunkFile(i), {
@@ -1992,7 +2058,7 @@ const commitChunkDone = async (i) => {
   stamps[i] = stamp;
   atomicWriteSync(stampsFile, JSON.stringify(stamps));
   renderedNow.add(i);
-  noteAlive();
+  noteOutput();
   const freeMb = await vramSampler.sampleNow();
   const lowVramRecycle =
     final &&
@@ -2013,7 +2079,7 @@ const commitSpanDone = () => {
     liveStudioConfig: pkg["live-studio"] ?? {},
   });
   spanWritten = true;
-  noteAlive();
+  noteOutput();
   vramSampler.trigger(true);
 };
 const server = Bun.serve({
@@ -2042,11 +2108,13 @@ const server = Bun.serve({
             close();
           } else {
             console.error(sourceStack(m));
+            ownNext ||= m.includes("\nnext: ");
             failed = true;
             close();
           }
         } else {
           noteAlive();
+          lastPageLine = m.slice(0, 160);
           fromPage.say(m);
         }
       } else if (url === "/telemetry") {
@@ -2076,11 +2144,15 @@ const server = Bun.serve({
       } else if (url === "/phase") {
         pagePhase = b.toString();
         quiet.phase();
+        lastOutput = quiet.since;
         gpuLock?.touch?.(quiet.since);
+      } else if (url === "/step") {
+        noteAlive();
+        pageStep = JSON.parse(b.toString());
       } else if (url === "/alive") {
         const tag = b.toString();
         if (tag) pagePhase = /^\d+$/.test(tag) ? `drawing, last frame ${tag}` : tag;
-        noteAlive();
+        noteOutput();
         vramSampler.trigger(false);
       } else if (
         url.startsWith("/still/") ||
@@ -2210,7 +2282,7 @@ const server = Bun.serve({
               }
             }
           }
-          noteAlive();
+          noteOutput();
           vramSampler.trigger(false);
         } else if (url === "/stream-start") {
           const meta = JSON.parse(b.toString("utf8"));
@@ -2224,7 +2296,7 @@ const server = Bun.serve({
             return new Response("invalid stream target", { status: 400 });
           }
           const started = chunkStreams.start(dest, meta);
-          noteAlive();
+          noteOutput();
           return new Response(JSON.stringify({ id: started.id }), {
             headers: { "content-type": "application/json" },
           });
@@ -2232,7 +2304,7 @@ const server = Bun.serve({
           const id = url.slice(14);
           const pos = Number(parsedUrl.searchParams.get("pos"));
           chunkStreams.write(id, pos, b);
-          noteAlive();
+          noteOutput();
         } else if (url.startsWith("/stream-finish/")) {
           const id = url.slice(15);
           const doneStream = chunkStreams.finish(id);
@@ -2269,7 +2341,7 @@ const server = Bun.serve({
               if (attemptCheckFailed) completedCheckFailed = true;
             }
           } catch {}
-          noteAlive();
+          noteOutput();
         } else if (url === "/recycle") {
           if (b.length) chunks = +b.toString();
           recycleRequested = true;
@@ -2317,6 +2389,16 @@ const server = Bun.serve({
     }
     const builtFile = url === "/page.js" || url.startsWith("/_render/");
     if (builtFile && url.endsWith(".map")) return new Response(null, { status: 404 });
+    if (builtFile && !existsSync(join(OUT, "page.js"))) {
+      if (!closing) {
+        console.error(
+          `ERROR the built page of this render was deleted (${relative(PROJECT, OUT).replaceAll("\\", "/")}): run the same command again`,
+        );
+        failed = true;
+        close();
+      }
+      return new Response(null, { status: 404 });
+    }
     const file = builtFile ? join(OUT, url) : publicRenderAsset(PROJECT, url);
     if (!file) return new Response(null, { status: 404 });
     const f = Bun.file(file);
@@ -2440,7 +2522,7 @@ const launch = () => {
     // its helper processes outlive kill() for a moment: run from tmpdir, never holding the film's folder open
     { stdio: ["ignore", "ignore", "pipe"], cwd: tmpdir(), windowsHide: true },
   );
-  if (proc.pid) attachChildToKillOnExit(proc.pid);
+  chromeCpuKnown = Boolean(proc.pid) && attachChildToKillOnExit(proc.pid);
   launchedAt = Date.now();
   chromeProcs.push(proc);
   const stderrMonitor = createChromeStderrMonitor((reason) => {
@@ -2462,65 +2544,89 @@ const launch = () => {
   });
   return proc;
 };
-const stuck = (why) => {
-  if (canRetryNow()) {
+const stuck = (
+  why,
+  advice = "a GPU that hangs again: close what else uses it",
+  { retry = true, next } = {},
+) => {
+  if (retry && canRetryNow()) {
     transientError = why;
     close();
   } else {
-    const retryNote =
-      maxRetries > 0 ? ` (after ${maxRetries} ${maxRetries === 1 ? "retry" : "retries"})` : "";
+    const retries = currentRetryIndex;
+    const retryNote = retries > 0 ? ` (after ${retries} ${retries === 1 ? "retry" : "retries"})` : "";
     console.error(
-      `ERROR ${why}${retryNote}. ${cfg.clip ? `The same command again renders only the chunks not finished (renders/${CHUNKS.slice(RENDERS.length + 1)}/stamps.json); ` : ""}a GPU that hangs again: close what else uses it`,
+      `ERROR ${why}${retryNote}. ${cfg.clip ? `The same command again renders only the chunks not finished (renders/${CHUNKS.slice(RENDERS.length + 1)}/stamps.json); ` : ""}${advice}${next ? `\nnext: ${next}` : ""}`,
     );
+    ownNext ||= Boolean(next);
     failed = true;
     close();
   }
 };
-let gpuLock = null;
+let gpuLock = null,
+  ownNext = false;
+let toldChanged = "";
+let renderMs = 0,
+  waitedMs = 0,
+  renderDeadline = null;
+const gpuMsLeft = () => (deadlineMinutes === null ? Infinity : deadlineMinutes * 60_000 - renderMs);
 let noPictureHint = opt.entry
   ? "a --entry page that posts no picture (it only logs numbers) needs no GPU and no queue: stop this run and start it again with the environment variable LIVE_CHROME_SWIFTSHADER=1"
   : "";
-deadlineAt = deadlineMinutes === null ? null : Date.now() + deadlineMinutes * 60_000;
 const markDeadlineHit = () => {
   if (doneReceived) return;
   deadlineHit = true;
   failed = true;
   if (!deadlineLogged) {
     deadlineLogged = true;
+    const queued = waitedMs > 1000 ? ` (the ${formatWait(waitedMs)} in the GPU queue did not count)` : "";
     console.error(
-      `ERROR render reached the --minutes ${deadlineMinutes} deadline. Completed outputs are kept.`,
+      `ERROR render reached the --minutes ${deadlineMinutes} deadline${queued}. Completed outputs are kept.`,
     );
   }
   if (!closing) close();
 };
-const acquireLockOrExit = async () => {
-  const baseTimeoutMs = resolveGpuLockTimeoutMs({ minutes: deadlineMinutes });
-  const timeoutMs =
-    deadlineAt === null ? baseTimeoutMs : Math.min(baseTimeoutMs, Math.max(0, deadlineAt - Date.now()));
+const acquireLockOrExit = async ({ queuedAt }) => {
+  if (gpuMsLeft() <= 0) markDeadlineHit();
   try {
-    return await acquireGpuRenderLock({
+    const lock = await acquireGpuRenderLock({
       film: basename(PROJECT),
       what,
-      timeoutMs,
+      command: rawArgs.join(" "),
+      queuedAt,
       bypass: Boolean(opt.noGpuLock) || useSwiftShader,
       minFreeVramMb,
       handleSignals: false,
       isStopped: isRenderStopped,
       log: (line) => {
-        log(noPictureHint ? `${line}\n${noPictureHint}` : line);
+        const [said, ...next] = line.split("\nnext: ");
+        log([said, noPictureHint].filter(Boolean).join("\n") + next.map((step) => `\nnext: ${step}`).join(""));
         noPictureHint = "";
       },
     });
-  } catch (err) {
-    if (isDeadlineExpired()) {
-      markDeadlineHit();
-      if (err?.waitedFor)
-        console.error(
-          `ERROR the time went on waiting for the GPU (${err.waitedFor}): run the same command again once it is free, or give a larger --minutes`,
-        );
-    } else {
-      console.error(`ERROR ${err instanceof Error ? err.message : String(err)}`);
+    waitedMs += lock.waitedMs;
+    let changed = [];
+    try {
+      changed = changedSources(builtFrom.files, filmSources()).map((file) =>
+        relative(PROJECT, file).replaceAll("\\", "/"),
+      );
+    } catch (err) {
+      log(`WARN what changed while queued is unknown: ${err.message}`);
     }
+    const news = changed.length > 0 && changed.join() !== toldChanged;
+    if (lock.waitedMs > 2000 || news) {
+      log(`got the GPU after ${formatWait(lock.waitedMs)} in the queue: rendering now, drawing the code as of ${builtFrom.at}`);
+      if (news) {
+        toldChanged = changed.join();
+        log(
+          `⚠ changed since then, not in this render: ${changed.slice(0, 8).join(", ")}${changed.length > 8 ? ` and ${changed.length - 8} more` : ""}\nnext: if the pictures must show them, ${process.env.CLAUDE_CODE_SESSION_ID ? `bun run render cancel ${process.pid}` : "stop this task"}, then the same command again (it queues from the back)`,
+        );
+      }
+    }
+    return lock;
+  } catch (err) {
+    if (!isDeadlineExpired())
+      console.error(`ERROR ${err instanceof Error ? err.message : String(err)}`);
     if (renderDeadline !== null) clearTimeout(renderDeadline);
     try {
       server.stop(true);
@@ -2536,12 +2642,20 @@ const acquireLockOrExit = async () => {
     process.exit(1);
   }
 };
-const renderDeadline =
-  deadlineAt === null
-    ? null
-    : setTimeout(() => {
-        markDeadlineHit();
-      }, Math.max(0, deadlineAt - Date.now()));
+const onTheClock = async (attempt) => {
+  const startedAt = Date.now();
+  if (deadlineMinutes !== null) {
+    deadlineAt = startedAt + gpuMsLeft();
+    renderDeadline = setTimeout(markDeadlineHit, Math.max(0, gpuMsLeft()));
+  }
+  try {
+    return await attempt();
+  } finally {
+    clearTimeout(renderDeadline);
+    deadlineAt = null;
+    renderMs += Date.now() - startedAt;
+  }
+};
 const onSignal = (sig) => {
   sigStopped = true;
   closing = true;
@@ -2561,6 +2675,7 @@ const onSignal = (sig) => {
 process.on("SIGINT", onSignal);
 process.on("SIGTERM", onSignal);
 process.on("exit", releaseAllProfiles);
+stopSelf = () => onSignal("SIGTERM");
 vramSampler.trigger(true);
 const keepCurrentStills = () => {
   if (!resumable) return;
@@ -2594,9 +2709,9 @@ if (allKept) keepCurrentStills();
 try {
   const retryRes = allKept ? null : await runWithGpuRetries({
     maxRetries,
-    acquireLock: async () => {
+    acquireLock: async (turn) => {
       const waited = spent.start("queued");
-      const lock = await acquireLockOrExit();
+      const lock = await acquireLockOrExit(turn);
       waited();
       return lock;
     },
@@ -2605,9 +2720,9 @@ try {
     getFreeVramMb: minFreeVramMb > 0 ? queryFreeVramMb : null,
     onRetry: ({ attempt, maxRetries: limit, reason }) => {
       const cleanReason = reason.replace(/^ERROR\s*/, "").split("\n")[0];
-      log(`⚠ ${cleanReason}: released GPU lock; retrying (${attempt}/${limit})...`);
+      log(`⚠ ${cleanReason}: retrying (${attempt}/${limit}) before any job that asked later...`);
     },
-    runAttempt: async (lock, retryIndex, lastTransientReason) => {
+    runAttempt: (lock, retryIndex, lastTransientReason) => onTheClock(async () => {
       currentRetryIndex = retryIndex;
       gpuLock = lock;
       clearOutputsAfterLock();
@@ -2635,6 +2750,10 @@ try {
         doneReceived = false;
         quiet = createQuietClock();
         pagePhase = "building the scene";
+        lastOutput = Date.now();
+        lastPageLine = "";
+        pageStep = null;
+        let cpuActivity = () => null;
         const nextPending = pendingWorkFlags(pageConfig());
         orderPending = nextPending.orderPending;
         finalPopsPending = nextPending.finalPopsPending;
@@ -2647,6 +2766,7 @@ try {
         const watchdog = setInterval(() => {
           if (closing) return;
           const nowMs = Date.now();
+          const busyAt = cpuActivity();
           const action = evaluateWatchdogTick({
             nowMs,
             finalPopsPending,
@@ -2656,6 +2776,9 @@ try {
             orderDeadline,
             lastAlive: quiet.lastAlive,
             quietSince: quiet.since,
+            lastOutput,
+            busyAt,
+            stepMs: pageStep ? pageStep.seconds * 1000 : null,
           });
           if (!action) return;
           if (action.kind === "fatal") {
@@ -2665,12 +2788,31 @@ try {
             return;
           }
           quiet.since = nowMs;
-          stuck(
-            `no frame from the page for ${action.label} (${pagePhase}; chunks done this run: ${[...renderedNow].join(", ") || "none"})`,
-          );
+          const done = `${pagePhase}; chunks done this run: ${[...renderedNow].join(", ") || "none"}`;
+          const last = `its last line: ${JSON.stringify(lastPageLine)}`;
+          if (action.kind === "idle")
+            stuck(
+              `nothing saved for ${action.label} while Chrome sat idle: the page waits for something that never arrives (${done}; stills saved: ${stillsWritten.length}; ${last})`,
+              "Not retried, it would wait the same way: the last line names what it stopped at; finished stills and chunks are kept",
+              action,
+            );
+          else if (pageStep)
+            stuck(
+              `no report from the page for ${action.label}: ${pageStep.hung} (${done})`,
+              "Not retried, it would hang the same way",
+              { retry: action.retry, next: pageStep.next },
+            );
+          else if (action.retry) stuck(`no frame from the page for ${action.label} (${done})`);
+          else
+            stuck(
+              `no frame from the page for ${action.label} while Chrome kept computing (${done}; ${last})`,
+              "Not retried, it would hang the same way: a loop in the film's code never ends, or one step is far too heavy; the last line shows how far it got",
+              action,
+            );
         }, 10e3);
         try {
           launch();
+          if (chromeCpuKnown) cpuActivity = createCpuActivity({ read: attachedChildrenCpuMs });
           await finished;
         } finally {
           const closingAt = Date.now();
@@ -2712,7 +2854,7 @@ try {
           fatal: failed || deadlineHit || sigStopped,
         };
       }
-    },
+    }),
   });
   if (
     !sigStopped &&
@@ -2734,7 +2876,8 @@ try {
   if (!outIsCached) rmSync(OUT, { recursive: true, force: true });
 }
 await vramSampler.sampleNow();
-log(`render ${what}: ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+const queued = waitedMs > 1000 ? ` (plus ${formatWait(waitedMs)} in the GPU queue)` : "";
+log(`render ${what}: ${((Date.now() - t0 - waitedMs) / 1000).toFixed(1)}s${queued}`);
 const vramSnap = vramSampler.snapshot();
 const vramSummary = formatVramSummary({
   totalMb: vramSnap.totalMb,
@@ -3149,7 +3292,7 @@ if (checkFailed && !failed)
   log(
     "next: inspect the written evidence, fix the reported findings, then rerun the failed checks",
   );
-else if (failed)
+else if (failed && !ownNext)
   log(
     `next: fix what the ERROR above says, then run the same render again${cfg.finalPops && !cfg.acceptPops ? " (pops the creator has watched and approved: add --accept-pops)" : ""}`,
   );

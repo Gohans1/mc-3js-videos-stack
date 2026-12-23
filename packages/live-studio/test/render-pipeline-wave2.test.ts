@@ -258,12 +258,9 @@ describe("Watchdog timing, async VRAM sampler, gpu-lock heartbeat & shared Chrom
     expect(sent).toEqual(["still_1", "still_3"]);
   });
 
-  test("gpu-lock defaults to 90 min, honors --minutes / LIVE_GPU_LOCK_TIMEOUT_MS, and updates heartbeatAt", async () => {
-    expect(DEFAULT_TIMEOUT_MS).toBe(90 * 60_000);
-    expect(resolveGpuLockTimeoutMs({ minutes: 45, env: {} })).toBe(45 * 60_000);
-    expect(resolveGpuLockTimeoutMs({ minutes: 45, env: { LIVE_GPU_LOCK_TIMEOUT_MS: "75000" } })).toBe(
-      75_000,
-    );
+  test("gpu-lock queue gives up after 6 h or LIVE_GPU_LOCK_TIMEOUT_MS, and updates heartbeatAt", async () => {
+    expect(DEFAULT_TIMEOUT_MS).toBe(6 * 60 * 60_000);
+    expect(resolveGpuLockTimeoutMs({ env: { LIVE_GPU_LOCK_TIMEOUT_MS: "75000" } })).toBe(75_000);
     expect(resolveGpuLockTimeoutMs({ env: {} })).toBe(DEFAULT_TIMEOUT_MS);
 
     const dir = mkdtempSync(join(tmpdir(), "gpu-lock-hb-"));

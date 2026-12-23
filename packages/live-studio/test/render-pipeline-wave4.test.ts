@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -210,10 +210,11 @@ describe("Wave-4 deadline, retry, and GPU lock races (#133-1)", () => {
     }
   }, 60_000);
 
-  test("render.mjs --minutes deadline aborts promptly while waiting on gpu.lock without launching Chrome", async () => {
+  test("render.mjs --minutes does not run out while the job waits on gpu.lock", async () => {
     const dir = mkdtempSync(join(tmpdir(), "wave4-deadline-lock-"));
     const lockPath = join(dir, "gpu.lock");
-    const holder = await acquireGpuRenderLock({ lockPath, film: "other", what: "final" });
+    const holder = spawn(process.execPath, ["-e", "await Bun.sleep(8000)"], { stdio: "ignore" });
+    writeFileSync(lockPath, JSON.stringify({ pid: holder.pid, film: "other", what: "final" }));
     try {
       mkdirSync(join(dir, "src"), { recursive: true });
       writeFileSync(join(dir, "src/edit.json"), JSON.stringify({ end: 1 }));
@@ -227,14 +228,13 @@ describe("Wave-4 deadline, retry, and GPU lock races (#133-1)", () => {
         JSON.stringify({ "live-studio": { chrome: process.execPath } }),
       );
 
-      const t0 = Date.now();
       const res = spawnSync(
         "bun",
         [RENDER_CLI, "stills", "--at", "0.1", "--minutes", "0.02", "--retries", "0", "--fresh-cache"],
         {
           cwd: dir,
           encoding: "utf8",
-          timeout: 30_000,
+          timeout: 45_000,
           env: {
             ...process.env,
             LIVE_PROJECT: dir,
@@ -245,13 +245,12 @@ describe("Wave-4 deadline, retry, and GPU lock races (#133-1)", () => {
         },
       );
       expect(res.status, res.stdout + res.stderr).toBe(1);
-      expect(Date.now() - t0).toBeLessThan(15_000);
-      expect(res.stderr).toContain("render reached the --minutes 0.02 deadline");
+      expect(res.stdout + res.stderr).toContain("in the queue: rendering now");
     } finally {
-      holder.release();
+      holder.kill();
       safeRm(dir);
     }
-  }, 30_000);
+  }, 60_000);
 });
 
 describe("Wave-4 order check wall-clock deadline (#133-4)", () => {

@@ -1,6 +1,25 @@
 export const PRE_HEARTBEAT_TIMEOUT_MS = 300_000;
 export const HEARTBEAT_QUIET_TIMEOUT_MS = 240_000;
 export const ORDER_CHECK_TIMEOUT_MS = 120_000;
+export const STALL_TIMEOUT_MS = 8 * 60_000;
+export const SILENT_BUSY_TIMEOUT_MS = 30 * 60_000;
+const BUSY_GRACE_MS = 90_000;
+const BUSY_CORES = 0.2;
+
+export const createCpuActivity = ({ read, now = () => Date.now() }) => {
+  let cpu = read();
+  let at = now();
+  let busyAt = at;
+  return () => {
+    const next = read();
+    const t = now();
+    if (cpu === null || next === null) return null;
+    if (t > at && (next - cpu) / (t - at) >= BUSY_CORES) busyAt = t;
+    cpu = next;
+    at = t;
+    return busyAt;
+  };
+};
 
 export const checkWatchdogQuiet = ({ lastAlive, quietMs }) => {
   const limitMs = lastAlive !== null ? HEARTBEAT_QUIET_TIMEOUT_MS : PRE_HEARTBEAT_TIMEOUT_MS;
@@ -35,6 +54,9 @@ export const evaluateWatchdogTick = ({
   orderDeadline,
   lastAlive,
   quietSince,
+  lastOutput = null,
+  busyAt = null,
+  stepMs = null,
 }) => {
   if (finalPopsPending && nowMs > finalPopsDeadline) {
     return {
@@ -52,11 +74,20 @@ export const evaluateWatchdogTick = ({
   const effectiveQuietSince = lastAlive !== null ? lastAlive : quietSince;
   const quietMs = nowMs - effectiveQuietSince;
   const quietBreach = checkWatchdogQuiet({ lastAlive, quietMs });
-  if (quietBreach) {
+  const busy = busyAt !== null && nowMs - busyAt < BUSY_GRACE_MS;
+  if (stepMs !== null) {
+    if (quietMs > stepMs)
+      return { kind: "stuck", label: `${Math.round(stepMs / 1000)} seconds`, retry: !busy };
+  } else if (quietBreach && !(busy && quietMs <= SILENT_BUSY_TIMEOUT_MS)) {
     return {
       kind: "stuck",
-      label: quietBreach.label,
+      label: busy ? `${SILENT_BUSY_TIMEOUT_MS / 60_000} minutes` : quietBreach.label,
+      retry: !busy,
     };
+  }
+  if (busyAt !== null && lastOutput !== null) {
+    if (Math.min(nowMs - lastOutput, nowMs - busyAt) > STALL_TIMEOUT_MS)
+      return { kind: "idle", label: `${STALL_TIMEOUT_MS / 60_000} minutes`, retry: false };
   }
   return null;
 };

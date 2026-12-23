@@ -412,6 +412,7 @@ const renderTargetValues = [
   "final",
   "clean",
   "status",
+  "cancel",
 ] as const;
 const assetManifestFlag: CliFlagDef = {
   key: "--manifest",
@@ -5606,6 +5607,14 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         options: renderTargetValues,
         default: "stills",
       },
+      {
+        key: "pid",
+        label: "PID to cancel",
+        type: "string",
+        requiredWhen: { field: "target", in: ["cancel"] },
+        visibleWhen: { field: "target", in: ["cancel"] },
+        hint: "As render status lists it.",
+      },
     ],
     flags: [
       {
@@ -5765,7 +5774,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         },
         tier: "advanced",
         placeholder: "8",
-        hint: "Limit the headless render, checks, and retries. Completed files are kept. Build and post-processing are separate.",
+        hint: "Limit the time on the GPU for rendering, checks, and retries; the wait in the GPU queue does not count. Completed files are kept. Build and post-processing are separate.",
       },
       {
         key: "--accept-pops",
@@ -6000,6 +6009,16 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         },
         tier: "advanced",
         hint: "For clip --span, stills --check probe:..., render status, or render clean.",
+      },
+      {
+        key: "--force",
+        flag: "--force",
+        label: "Cancel Another Session's Render",
+        type: "boolean",
+        visibleWhen: { field: "target", in: ["cancel"] },
+        tier: "advanced",
+        requiresConfirmIfSet: true,
+        hint: "Only when the creator asks to stop a render this session did not start.",
       },
       {
         key: "--stills",
