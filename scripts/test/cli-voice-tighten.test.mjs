@@ -69,6 +69,89 @@ test("a long pause between two words is cut to the kept length and the later wor
   }
 });
 
+test("--hold keeps a longer pause after the named word while the other pauses are cut to --keep", () => {
+  const dir = mkdtempSync(join(tmpdir(), "tighten-hold-"));
+  try {
+    speechWithPause(
+      join(dir, "raw.wav"),
+      [
+        [0, 1],
+        [1.6, 2.6],
+        [3.2, 4.2],
+      ],
+      4.2,
+    );
+    writeFileSync(
+      join(dir, "raw.wav.words.json"),
+      JSON.stringify({
+        words: [
+          { w: "serious", s: 0, e: 1 },
+          { w: "crime.", s: 1.6, e: 2.6 },
+          { w: "Three", s: 3.2, e: 4.2 },
+        ],
+      }),
+    );
+
+    const done = run(["raw.wav", "tight.wav", "--keep", "0.05", "--hold", "crime=0.15"], dir);
+
+    assert.equal(done.status, 0, done.stderr);
+    const words = JSON.parse(readFileSync(join(dir, "tight.wav.words.json"), "utf8")).words;
+    assert.ok(Math.abs(words[1].s - words[0].e - 0.05) < 0.03, `kept gap ${words[1].s - words[0].e}`);
+    assert.ok(Math.abs(words[2].s - words[1].e - 0.15) < 0.03, `held gap ${words[2].s - words[1].e}`);
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
+});
+
+test("--hold word#n holds only the n-th time the word is said", () => {
+  const dir = mkdtempSync(join(tmpdir(), "tighten-hold-"));
+  try {
+    speechWithPause(
+      join(dir, "raw.wav"),
+      [
+        [0, 1],
+        [1.6, 2.6],
+        [3.2, 4.2],
+      ],
+      4.2,
+    );
+    writeFileSync(
+      join(dir, "raw.wav.words.json"),
+      JSON.stringify({
+        words: [
+          { w: "list.", s: 0, e: 1 },
+          { w: "list,", s: 1.6, e: 2.6 },
+          { w: "end", s: 3.2, e: 4.2 },
+        ],
+      }),
+    );
+
+    const done = run(["raw.wav", "tight.wav", "--hold", "list#2=0.2"], dir);
+
+    assert.equal(done.status, 0, done.stderr);
+    const words = JSON.parse(readFileSync(join(dir, "tight.wav.words.json"), "utf8")).words;
+    assert.ok(Math.abs(words[1].s - words[0].e - 0.05) < 0.03, `first list gap ${words[1].s - words[0].e}`);
+    assert.ok(Math.abs(words[2].s - words[1].e - 0.2) < 0.03, `second list gap ${words[2].s - words[1].e}`);
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
+});
+
+test("--hold naming a word the take does not have is refused", () => {
+  const dir = mkdtempSync(join(tmpdir(), "tighten-hold-"));
+  try {
+    speechWithPause(join(dir, "raw.wav"), [[0, 1]], 1);
+    writeFileSync(join(dir, "raw.wav.words.json"), JSON.stringify({ words: [{ w: "a", s: 0, e: 1 }] }));
+
+    const done = run(["raw.wav", "tight.wav", "--hold", "crime=0.15"], dir);
+
+    assert.equal(done.status, 2);
+    assert.match(done.stderr, /crime/);
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
+});
+
 test("a take without word timings beside it is refused with the command that makes them", () => {
   const dir = mkdtempSync(join(tmpdir(), "tighten-"));
   try {
