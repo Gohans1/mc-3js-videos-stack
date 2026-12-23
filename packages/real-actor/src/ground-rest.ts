@@ -161,6 +161,32 @@ export function createGroundRest(person: THREE.Object3D) {
     return lift;
   };
 
+  const restingPose = ({ height: ground, raised }: Surface, share: number) => {
+    const upright = uprightness();
+    const above = at.y - ground(at.x, at.z);
+    const low = 1 - eased(above, LOW_HIPS, standing);
+    const flat = 1 - eased(upright, FLAT_SPINE);
+    const down = flat * (1 - eased(above, DOWN_HIPS, size));
+    const weight = share * THREE.MathUtils.lerp(Math.max(low, flat), down, raised);
+    if (weight <= 0) return null;
+    const clear = reaches.every(({ node, reach }) => {
+      where(node, joint);
+      return joint.y - ground(joint.x, joint.z) > reach * size;
+    });
+    const tilted = (1 - eased(upright, TILT_SPINE)) * (1 - eased(above, TILT_HIPS, size)) * (1 - raised);
+    const level =
+      ground(at.x + 0.5, at.z) === ground(at.x - 0.5, at.z) && ground(at.x, at.z + 0.5) === ground(at.x, at.z - 0.5);
+    return clear && !down && (level || !tilted) ? null : { weight, down, tilted };
+  };
+
+  const tiltToSlope = (proxy: SkinProxy, share: number) => {
+    const under = slopeUnder(proxy, points, frame.height, size, normal);
+    if (under.y >= 0.9999) return;
+    lean.setFromUnitVectors(UP, under).slerp(turn.identity(), 1 - share);
+    tiltHips(lean);
+    posedSkin(proxy, toSpace, points);
+  };
+
   return {
     bones: [hips, ...limbs.bones],
     getsLow(poseAt: (time: number) => void, duration: number) {
@@ -172,39 +198,19 @@ export function createGroundRest(person: THREE.Object3D) {
       }
       return false;
     },
-    apply({ height: ground, raised }: Surface, share: number) {
+    apply(surface: Surface, share: number) {
       enterSpace();
-      const upright = uprightness();
-      const above = at.y - ground(at.x, at.z);
-      const low = 1 - eased(above, LOW_HIPS, standing);
-      const flat = 1 - eased(upright, FLAT_SPINE);
-      const down = flat * (1 - eased(above, DOWN_HIPS, size));
-      const weight = share * THREE.MathUtils.lerp(Math.max(low, flat), down, raised);
-      if (weight <= 0) return;
-      const clear = reaches.every(({ node, reach }) => {
-        where(node, joint);
-        return joint.y - ground(joint.x, joint.z) > reach * size;
-      });
-      const tilted = (1 - eased(upright, TILT_SPINE)) * (1 - eased(above, TILT_HIPS, size)) * (1 - raised);
-      const level =
-        ground(at.x + 0.5, at.z) === ground(at.x - 0.5, at.z) && ground(at.x, at.z + 0.5) === ground(at.x, at.z - 0.5);
-      if (clear && !down && (level || !tilted)) return;
-      const proxy = skinProxy(person);
-      if (!proxy) return;
+      const pose = restingPose(surface, share);
+      const proxy = pose && skinProxy(person);
+      if (!pose || !proxy) return;
+      const { weight, down, tilted } = pose;
+      const { height: ground, raised } = surface;
 
       const walled = withoutWalls(ground);
       frame.height = raised === 1 ? walled : smoothed(walled, EDGE * size);
       if (points.length < proxy.count * 3) points = new Float32Array(proxy.count * 3);
       posedSkin(proxy, toSpace, points);
-
-      if (tilted > 0) {
-        const normalUnder = slopeUnder(proxy, points, frame.height, size, normal);
-        if (normalUnder.y < 0.9999) {
-          lean.setFromUnitVectors(UP, normalUnder).slerp(turn.identity(), 1 - tilted * share);
-          tiltHips(lean);
-          posedSkin(proxy, toSpace, points);
-        }
-      }
+      if (tilted > 0) tiltToSlope(proxy, tilted * share);
 
       const lift = liftFor(proxy, frame.height, share * down * (1 - raised)) * weight;
       if (lift) {
