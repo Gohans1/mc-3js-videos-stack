@@ -797,7 +797,8 @@ def kept_stems(root, *, fresh=False):
     code_files = [*(here / name for name in ("mix.py", "process.py", "ir.py", "spatial.py")), Path(__file__).resolve()]
     if studio_src.is_dir():
         for name in ("timing-audio-cli.mjs", "timing-data.mjs", "timing-state.mjs", "timing.mjs", "timing-effects.mjs",
-                     "layer-timing.mjs", "main-track.mjs", "speed-curve.mjs", "linkage.mjs", "velocity.mjs", "bisect.mjs"):
+                     "layer-timing.mjs", "main-track.mjs", "speed-curve.mjs", "linkage.mjs", "velocity.mjs", "bisect.mjs",
+                     "camera-clock.mjs", "merge-edits.mjs"):
             code_files.append(studio_src / name)
     json_cands = [
         *root.glob("src/**/*.json"),
