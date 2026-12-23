@@ -229,7 +229,7 @@ function keepAtlas(
   const gl = renderer.getContext();
   if (gl.isContextLost()) return;
   const error = gl.getError();
-  if (error === gl.OUT_OF_MEMORY) throw new Error("bakeBounceLight: WebGL ran out of memory");
+  if (error === gl.OUT_OF_MEMORY) throw new Error("bakeBounceLight: WebGL OUT_OF_MEMORY");
   if (error !== gl.NO_ERROR)
     return bounceBake.onUnkept?.(label, `WebGL error 0x${error.toString(16)} while baking`);
   bounceBake.store?.save(id, atlas);
