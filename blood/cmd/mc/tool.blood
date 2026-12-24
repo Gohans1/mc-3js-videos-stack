@@ -5,18 +5,18 @@ namespace mc
 priv enum Verb {
     @cli.Command(help: "build programs into dist/bin (all of them without a name)")
     Build {
-        @cli.Command(positional: true, default: "", help: "packages to build, e.g. ledger") names: Vec<str>,
+        @cli.Command(positional: true, help: "packages to build, e.g. ledger") names: Vec<str>,
         @cli.Command(help: "faster to build, slower to run") dev: bool,
     },
     @cli.Command(help: "check types and ownership of the whole workspace")
     Check {},
     @cli.Command(help: "report style, dead code and unsafe patterns")
     Lint {
-        @cli.Command(positional: true, default: "", help: "packages (all of ours without a name)") names: Vec<str>,
+        @cli.Command(positional: true, help: "packages (all of ours without a name)") names: Vec<str>,
     },
     @cli.Command(help: "run tests")
     Test {
-        @cli.Command(positional: true, default: "", help: "packages (all of ours without a name)") names: Vec<str>,
+        @cli.Command(positional: true, help: "packages (all of ours without a name)") names: Vec<str>,
         @cli.Command(default: "", help: "only tests whose title has this text") filter: str,
     },
     @cli.Command(help: "check, lint, test and build everything")
@@ -74,10 +74,8 @@ pub fn build_program(t: Toolchain, entry: str, target: str, dev: bool)
 }
 
 /// The packages `names` asks for, or all of them; an unknown name is refused.
-priv fn chosen(root: str, asked: Vec<str>) -> Vec<Package> needs { std.sys.Fs } fails { Stop } {
+priv fn chosen(root: str, names: Vec<str>) -> Vec<Package> needs { std.sys.Fs } fails { Stop } {
     let all = packages(root)
-    // An omitted list arrives as its default, one empty word.
-    let names = asked.filter { name => !name.is_empty() }
     if names.is_empty() { return all }
     let out: Vec<Package> = []
     for name in names {
@@ -97,7 +95,7 @@ priv fn build(t: Toolchain, names: Vec<str>, dev: bool)
     for p in chosen(t.root, names)? {
         if p.is_program() {
             build_program(t, p.entry, "dist/bin/${p.name}.exe", dev)?
-        } else if !names.contains("") {
+        } else if !names.is_empty() {
             let why = if p.dir.starts_with(STUDIO) { "part of Blood Studio; run: mc blood studio" } else { "a library; it is built into the programs that use it" }
             fail Stop { message: "${p.name} is $why", code: 2 }
         }

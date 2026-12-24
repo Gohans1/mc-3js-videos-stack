@@ -55,12 +55,7 @@ Blood 0.0.22 (#bf91a928), Windows 11, 20 threads, `BLOOD_JOBS=4`. Newest last.
 - Expected: `std.sys.Fs.cwd()`, beside `std.sys.Fs.resolve`.
 - Did instead: `std.sys.Fs.resolve(".")`. It follows links, so it can differ from the folder the user typed.
 
-## 7. An omitted `Vec<str>` positional needs a default, and the default arrives as one empty word
-
-- `@cli.Command(positional: true, default: "") names: Vec<str>` gives `[""]`, not `[]`, when nothing is typed.
-- Did instead: filter empty words out in every command that takes an optional list.
-
-## 8. `blood test <package>` silently leaves a package out
+## 7. `blood test <package>` silently leaves a package out
 
 - A package named `args` with nine tests, in a workspace with `film` and `js`:
 
@@ -76,13 +71,13 @@ Blood 0.0.22 (#bf91a928), Windows 11, 20 threads, `BLOOD_JOBS=4`. Newest last.
 - Expected: an exact package name wins, or every name that selects nothing is refused.
 - Did instead: `mc blood test` always passes folders.
 
-## 9. `std.path.join`, `normalize`, `relative`, `parent` and `file_name` are POSIX on Windows
+## 8. `std.path.join`, `normalize`, `relative`, `parent` and `file_name` are POSIX on Windows
 
 - `std.path.file_name("C:\\a\\b.txt")` answers `C:\a\b.txt`, `std.path.parent("C:\\a")` answers nothing, `std.path.join("C:/a", "D:/b")` answers `C:/a/D:/b`. No warning, and the guide recommends them ("Prefer `std.path.join(dir, name)`").
 - The `_in(.Windows, ..)` versions are right, except that `relative_in(.Windows, "c:/a/b", "C:/A/b/d")` answers `..\..\A\b\d` where Windows (and Node) see `d`.
 - Did instead: `js.path` in `blood/lib/js`, which wraps the `_in` functions and compares without case.
 
-## 10. A method call on a slice cannot be passed on
+## 9. A method call on a slice cannot be passed on
 
 - `std.num.parse_i64(shown[i + 1..].replace("+", ""))` is refused although `replace` returns an owned `str`:
 
@@ -91,7 +86,54 @@ Blood 0.0.22 (#bf91a928), Windows 11, 20 threads, `BLOOD_JOBS=4`. Newest last.
   ```
 - Did instead: `let power = shown[i + 1..].clone()` first.
 
-## 11. `is` binds no bare name
+## 10. `is` binds no bare name
 
 - `if word.find("=") ?? word.len() is eq && eq < word.len()` is refused with `unbound_name: eq is not bound; did you mean std.bytes.eq or std.slice.eq?`. The message points away from the cause: a pattern that is only a name.
 - Did instead: a `let` before the `if`.
+
+## 11. A function with a task pool in `needs` refuses every closure that can fail
+
+- `gpu_lock.with_gpu(ask, body: |..| -> R from { body } fails E) .. needs { std.tasks.Tasks }` is refused in 0.0.22 with `undeclared_failure` at the call of `body`, although `E` is declared. Without `std.tasks.Tasks` in `needs` the same function is accepted (`files.with_lock`).
+- The message names the failure, not the service that causes the refusal, so it reads like a missing `fails`.
+- Did instead: the body returns a `Result`, and `with_gpu` hands it back.
+
+## 12. A missing `ffi` field shows up only when another package is added
+
+- `blood/lib/gpu_lock` tests provide `proc.Kernel`, an `extern service` of another package. Its own tests passed. After a second package depended on it, the check refused the first one: its `package.blood` lacks the foreign-code capability.
+- Expected: the refusal while the package is written, not when an unrelated one appears.
+- Did instead: `ffi: Ffi { symbols: [] }` in the package whose tests provide the layer.
+
+## 13. `std.sys.Host` cannot be combined with a test clock
+
+- `provide { std.sys.Host, std.sys.Clock.Test }` is refused with `ambiguous_provider`, because the bundle already has a clock. There is no way to say "Host, but this clock".
+- Did instead: a `bundle` in the test file that lists `SystemFs`, `SystemEnv`, `SystemProcess`, `Random.Live` and `Clock.Test`.
+
+## 14. Missing struct fields are reported one at a time
+
+- `std.sys.Command { program: "git", args, cwd, stdout: .Capture }` is refused for `stderr`; add it, and the next check is refused for `timeout_ns`. `SpawnOptions` took five rounds the same way.
+- Expected: one message with every missing field.
+- Did instead: `proc.inherit(program, args)` returns a full `Command`, and callers change its fields.
+
+## 15. A method in another file is reported as absent, not as private
+
+- `priv fn Held.beat(..)` in `hold.blood`, called from `watch.blood` of the same namespace: "no method `.beat` on `Held`". The guide does say such a method is private to its file, but the message sends the reader looking for a typo.
+- Did instead: `pub`.
+
+## 16. Accepting a lint finding is hard to discover
+
+- `blood lint` exits 1 for any finding. `blood lint --help` and the findings themselves do not say how to accept one; `docs/blood-style.md` in the source repository does: `{"allow":["<rule>"]}` in `blood-lint.json` beside the manifest. It switches a rule off for the whole workspace, not at one place.
+- Did instead: rewrote the code until lint was silent.
+
+## 17. `.None` in one arm of an `if` needs a type written out
+
+- `let x = if found { .Some(row) } else { .None }` is refused: "the leading-dot call .Some has no expected type here to name its owner", although `.Some` with a value names it.
+- Did instead: `let x: Option<Row> = ..`.
+
+## 18. No formatter
+
+- `blood fmt` does not exist, so two workers will format the same code differently. Lint does not cover layout.
+
+## 19. Arrays lack what `Vec` has
+
+- `["a", "b"].contains(x)` is refused on `[str; 2]` when nothing asks for a `Vec`, and the message gives no hint. A `const` list has the same problem: a constant cannot be a `Vec`.
+- Did instead: a function that returns `Vec<str>`.

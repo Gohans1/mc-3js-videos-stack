@@ -1,3 +1,4 @@
 *.blood text eol=lf
 /package.lock text eol=lf
 mc.cmd text eol=crlf
+docs/port/ledger/*.tsv text eol=lf
