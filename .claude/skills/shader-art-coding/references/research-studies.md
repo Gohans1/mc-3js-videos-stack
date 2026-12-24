@@ -2,6 +2,22 @@
 
 Choose a technique by the change that should remain visible in motion. The preview page has controls for the camera elevation, wingbeat, optical period, side light, cylinder radius and reaction rates of the relevant studies. Build it with `shader view -o studies.html` and open the file in Chrome.
 
+## Contents
+
+- [A black hole with a visible far side](#a-black-hole-with-a-visible-far-side)
+- [A butterfly that flashes blue](#a-butterfly-that-flashes-blue)
+- [A comb jelly under side light](#a-comb-jelly-under-side-light)
+- [An engraving made from a velocity field](#an-engraving-made-from-a-velocity-field)
+- [Grow a pattern with feedback](#grow-a-pattern-with-feedback)
+- [Cache a landscape across camera motion](#cache-a-landscape-across-camera-motion)
+- [Tidal inlet with sluice gate and mobile sediment](#tidal-inlet-with-sluice-gate-and-mobile-sediment)
+- [Grass contact field across LOD](#grass-contact-field-across-lod)
+- [Compare sparse volume estimators on a brick grid](#compare-sparse-volume-estimators-on-a-brick-grid)
+- [Crack-free 2:1 mesh terrain from orbit to ground](#crack-free-21-mesh-terrain-from-orbit-to-ground)
+- [Bake a triangle mesh to a 3D SDF with an error budget](#bake-a-triangle-mesh-to-a-3d-sdf-with-an-error-budget)
+- [A seed head built from anisotropic 3D Gaussians](#a-seed-head-built-from-anisotropic-3d-gaussians)
+- [How much light transport to store for a leaf](#how-much-light-transport-to-store-for-a-leaf)
+
 ## A black hole with a visible far side
 
 Start with `templates/lensed-disk.wgsl`. A null geodesic stays in a plane through the black hole. In units of the Schwarzschild radius, set (u=1/r) and integrate (u''=1.5u^2-u) with respect to orbital angle. A radial basis and its perpendicular in that plane reconstruct the ray in 3D. Disk-plane crossings recur every π radians. Evaluate the radius at the crossing angle, accept emitting material between 3 and 13 Schwarzschild radii, and continue tracing through the empty inner gap.
@@ -95,7 +111,7 @@ Compare the real-time depth-sorted splat renderer (`RENDER_MODE 0`) directly aga
 
 ## How much light transport to store for a leaf
 
-`multipass/curled-leaf-transfer/` stores real spherical harmonics to order 3. This table is the reason. It comes from an offline comparison on a 32 × 32 grid with 72 training lamps, tested on 24 other lamps against a 512-sample reference (whose own noise is 0.0008):
+`multipass/curled-leaf-transfer/` stores real spherical harmonics to order 3. The table shows what other sizes would give. It comes from an offline comparison on a 32 × 32 grid with 72 training lamps, tested on 24 other lamps against a 512-sample reference (whose own noise is 0.0008):
 
 | Stored | Size | RMS error | Worst error in the crease |
 |---|---:|---:|---:|
@@ -105,4 +121,4 @@ Compare the real-time depth-sorted splat renderer (`RENDER_MODE 0`) directly aga
 | Order 4 | 300 KB | 0.033 | 0.23 |
 | Order 2 + 6 fitted lamp terms | 133 KB | 0.030 | 0.24 |
 
-Six terms fitted to the lamp direction beat two more orders for less memory, but they belong to one leaf and must be fitted again when its shape changes. No model removes the crease error: it comes from the hard shadow edge, so trace direct light and store only the bounced part where the crease is close.
+Six terms fitted to the lamp direction beat two more orders for less memory, but they belong to one leaf and must be fitted again when its shape changes. The crease error is mostly direct light: when only the bounced light is stored, order 2 has a worst crease error of 0.06 instead of 0.28. Trace the lamp's own shadow where the crease is close to the camera.
