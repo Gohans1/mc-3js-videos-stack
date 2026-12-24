@@ -7,7 +7,7 @@ Rules for drafts in this folder. `README.md` says how the folder is organised, a
 One problem, short, with a reproduction the reader can paste. These are worth reading before you write:
 
 - [#59](https://github.com/anomalyco/blood/issues/59): the linker error, then `readelf` output that shows the exact cause.
-- [#60](https://github.com/anomalyco/blood/issues/60): a slowdown compared with ripgrep, with the root cause.
+- [#60](https://github.com/anomalyco/blood/issues/60): a difference from ripgrep on the same folder, with the root cause.
 - [#126](https://github.com/anomalyco/blood/issues/126): quotes the RFC that the behaviour breaks.
 - [#220](https://github.com/anomalyco/blood/issues/220): checked on Windows, with a patch that was run.
 - [#1309](https://github.com/anomalyco/blood/issues/1309): a benchmark with numbers for each variant.
@@ -22,9 +22,9 @@ And two that went wrong:
 
 | Problem | Template | Title starts with | Labels |
 |---|---|---|---|
-| The compiler, language, `std` or a package | `compiler_bug.md` | `[compiler] `, `[std] ` or `[<package>] ` | `bug, compiler` |
+| The compiler, language, `std` or a package, including a misleading message | `compiler_bug.md` | `[compiler] `, `[std] ` or `[<package>] ` | `bug, compiler` |
 | A tool in `apps/` | `bug_report.md` | `[<tool>] ` | `bug` |
-| Something missing, or a message that should say more | `feature_request.md` | the area in brackets, like the others | `enhancement` |
+| Something missing | `feature_request.md` | the area in brackets, like the others | `enhancement` |
 | Documentation | none; blank issues are allowed | `[docs] ` | `documentation` |
 
 Maintainers add the `area/...` labels.
