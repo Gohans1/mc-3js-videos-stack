@@ -18,13 +18,14 @@ Review: two separate reviewers per category, three for blood-studio. Each seat l
 | issue-writer | preparation done, branch t3/blood-windows-port-prep: index, guide, 21 drafts | round 1: seat A 7 blockers, seat B 7; worker fixing, then two fresh reviewers | - |
 | shader-skill | running | - | - |
 | films-survey | stopped: almost all Minecraft. Branch t3/survey-film-port-needs kept, not merged | - | - |
+| minecraft-removal | listing what to delete; deletes after the port is done | - | - |
 
 ## Waiting on wave 0
 
 - Needs gpu-core and golden: film-stage (materials, nature, water / lights, shadows, sky, volumetrics / transitions, titles, grade), film-props, film-worlds, real-actor, camera-lab, templates/real-film, blood-studio viewer.
 - Needs blood-core: scripts (find, search, semantic, evals / real-asset, real-cast / sound, voice, media / review / setup, vault, ci, lint), film-physics + film-kit, clip-catalog, script-desk, blood-studio tools and perf.
 - Needs live-studio-spec and blood-core: Live Studio render pipeline, server and CLI, full UI, lite UI, checks.
-- Last: skills and docs, third-party, sync with origin/master, `AGENTS.md` proposals.
+- Last: skills and docs, third-party, sync with origin/master, minecraft-removal, `AGENTS.md` proposals.
 
 ## Scope change 2026-12-25: no Minecraft
 
@@ -32,7 +33,6 @@ The owner dropped Minecraft; see the charter. 61 of the 68 surveyed film entries
 
 ## Open points
 
-- Does the owner want the Minecraft code deleted from this branch at the end? Until answered it stays untouched.
 - About 60 local films in the owner's `donkey-film` checkout are untracked and built on an older package layout.
 - The owner is asleep from 2026-12-25 and asked for work to continue without rushing. The running review links and Live Studio on 4377 are not ours: leave them.
 - Backup made 2026-12-25 in `E:\mc-webgpu\films-legacy`: `source` is a local-only git repository with the text source of all 63 film folders, airport-world, and the uncommitted packages, scripts and templates of the film checkout. `unpushed-branches.bundle` holds donkey-film and airport-world. Assets, renders and media are not in it. No more copies: the owner said to leave unrelated projects alone.
