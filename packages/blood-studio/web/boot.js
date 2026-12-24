@@ -6,6 +6,7 @@ const RETRY_MS = 2000
 const TROUBLE_MS = 6000
 const COUNT_AGAIN_MS = 300
 const NO_ANSWER = 'The studio server does not answer. Trying again…'
+const NO_CLIPBOARD = 'Nothing was copied: the browser keeps this page from the clipboard.'
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
 const surface = document.getElementById('surface')
@@ -149,7 +150,7 @@ const PERFORM = {
   },
   SetFavorite: change => mark(change).catch(report),
   SetNote: change => mark(change).catch(report),
-  Copy: ({ text }) => navigator.clipboard.writeText(text).then(() => push('Copied'), report),
+  Copy: ({ text }) => navigator.clipboard.writeText(text).then(() => push('Copied'), () => report(Error(NO_CLIPBOARD))),
   Visit: ({ url }) => { window.open(url, '_blank', 'noopener') },
   Address({ path }) {
     if (location.hash !== hashOf(path)) history.pushState(null, '', hashOf(path))
