@@ -12,7 +12,7 @@ Review: two separate reviewers per category, three for blood-studio. Each seat l
 | --- | --- | --- | --- |
 | golden | running | - | - |
 | gpu-core | running | - | - |
-| blood-core | running | - | - |
+| blood-core | done, branch t3/blood-core-workspace (d04c1123) | round 1 waits for free RAM (two seats) | - |
 | blood-studio | running | needs 3 reviewers, one as an ordinary user | - |
 | live-studio-spec | running | - | - |
 | issue-writer | branch t3/blood-windows-port-prep: index, guide, checker, 19 drafts; fixing round 2 | round 1: 7 and 7 blockers; round 2: seat A 4, seat B 3; round 3 needs two fresh reviewers | - |
@@ -43,6 +43,12 @@ jasonkneen/sdf-worlds returns 404. The top of the list is confirmed; the bottom 
 ## Scope change 2026-12-25: no Minecraft
 
 The owner dropped Minecraft; see the charter. 61 of the 68 surveyed film entries import a Minecraft package, so films-survey was stopped. No film project is ported, `airport-world` included: the port covers what this repository tracks and nothing else. Package work from other branches arrives only through `origin/master`. The owner also dropped Jeff's film project: nothing from `jeff/main` or its films is ported or merged. Its branch and files stay untouched.
+
+## Decisions after blood-core
+
+- Clip catalogue: scripts that measure clips on the Minecraft player go with Minecraft. The `clip-catalog` category must still be able to measure new clips, on a realistic body from `real-actor`.
+- Blood Studio's packages (`app`, `server`, `cli`, `desktop`, `catalog`, `protocol`) get a `studio_` prefix once the polish is merged, because names are unique across the workspace.
+- `mc blood verify` stays red until Blood Studio's 76 lint findings are fixed by its own category.
 
 ## Open points
 
