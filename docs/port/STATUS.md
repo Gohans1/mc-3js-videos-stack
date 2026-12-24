@@ -12,7 +12,7 @@ Review: two separate reviewers per category, three for blood-studio. Each seat l
 | --- | --- | --- | --- |
 | golden | running | - | - |
 | gpu-core | running | - | - |
-| blood-core | done, branch t3/blood-core-workspace (d04c1123) | round 1 waits for free RAM (two seats) | - |
+| blood-core | done, branch t3/blood-core-workspace (d04c1123) | round 1 running (two seats) | - |
 | blood-studio | running | needs 3 reviewers, one as an ordinary user | - |
 | live-studio-spec | running | - | - |
 | issue-writer | round 2 fixed, branch t3/blood-windows-port-prep at e34020d2: index, guide, checker, 19 drafts | round 1: 7 and 7; round 2: 4 and 3; round 3 waits for free RAM (two fresh reviewers) | - |
