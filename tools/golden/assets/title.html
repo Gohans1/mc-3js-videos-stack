@@ -1,0 +1,11 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  body { margin: 0; width: 720px; height: 450px; font: 700 64px sans-serif; color: #fff; }
+  p { position: absolute; left: 40px; bottom: 20px; margin: 0; padding: 8px 24px; background: #b3261e; }
+</style>
+<p>Golden</p>
+<script>
+  const box = document.querySelector("p");
+  window.film = { ready: Promise.resolve(), frame: (t) => void (box.style.transform = `translateX(${t * 160}px)`) };
+</script>
