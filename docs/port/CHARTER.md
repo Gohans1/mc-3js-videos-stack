@@ -63,6 +63,7 @@ The owner decided on 2026-12-25 not to port Minecraft. This outranks every other
 
 - Work only in your own checkout and the paths your brief names. Need a change elsewhere? Report it.
 - The frozen original, the other checkouts under `Desktop`, and the vaults belong to other work. Never write there.
+- Leave every project that is not part of this port alone. That covers all existing films (the SCP films are Jeff's), their renders, review links and running servers: do not open, render, copy, stop or change them. Test on `templates/real-film` or a film you create in your own checkout.
 - Other agents and the owner use this computer now. Never kill a process you did not start. Never close the owner's browser.
 - GPU work takes the shared lock in `packages/live-studio/src/gpu-lock.mjs` (or its Blood successor). Never bypass it.
 - Before a heavy command, check that 3 GB of RAM is free, else wait. Set `BLOOD_JOBS=4`. Give every long command a timeout and make it resumable.
