@@ -23,6 +23,7 @@ import { applyFaceGloss, applyRealisticSkin, bakePreIntegratedSkinLUT, bakeSkinC
 import { fadeCut, growStrandHair, hairlineShade, mopCut } from "real-actor/strand-hair";
 import * as wardrobe from "real-actor/wardrobe";
 import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 import { area, boundsOf, each, eachTime, mesh, PERSON, pinned, plain, relaxArms, shadowed, v, V3 } from "../kit";
 import { display } from "../shelf";
@@ -214,15 +215,17 @@ export const scenes: Scene[] = [
     at("strand-hair")(id, [id === "fade" ? "fadeCut" : "mopCut", "growStrandHair", "hairlineShade", "real-actor/fur#createFurCoat", "real-actor/fur#metricSkin"], man("head", (person, stage) => {
       setFurPixelScale(stage.height);
       cardsOf(person).visible = false;
-      growStrandHair(metricSkin(headOf(person), person), { color: "#4a2f1c", seed: 7, scalp: { count: 40_000, cut, line: hairlineShade }, beard: { count: 8_000, cheek: 0.004, chin: 0.012 }, brows: 1 }, person);
+      growStrandHair(metricSkin(headOf(person), person), { color: "#4a2f1c", seed: 7, scalp: { count: 40_000, cut, line: hairlineShade }, beard: { count: 8_000, cheek: 0.004, chin: 0.012 }, brows: 900 }, person);
     })),
   ),
-  at("fur")("cards-to-strands", ["hairCardsToStrands", "extractHairCardLocks", "setFurPixelScale"], man("head", (person, stage) => {
+  at("fur")("cards-to-strands", ["hairCardsToStrands", "extractHairCardLocks", "setFurPixelScale"], async (stage) => {
+    const head = new THREE.Group();
+    const cards = cardWig(0.1);
+    head.add(mesh(new THREE.SphereGeometry(0.1, 64, 48), plain(0xc99a7c, 0.6)), ...cards.skeleton.bones, cards);
     setFurPixelScale(stage.height);
-    const cards = cardsOf(person);
-    hairCardsToStrands(cards, { into: person } as never);
-    cards.visible = false;
-  })),
+    hairCardsToStrands(cards, { count: 24_000, seed: 5 });
+    await display(stage, shadowed(head), { from: [0.4, 0.3, 1], room: 0.9 });
+  }),
   at("fur")("coat", ["scatterFurCoat", "createFurCoat", "setFurTime", "setFurWind", "furSharedUniforms"], man("whole", (person, stage) => {
     setFurPixelScale(stage.height);
     setFurWind(1);
@@ -263,7 +266,7 @@ export const scenes: Scene[] = [
   at("wardrobe")("fattened", ["fatten"], man("whole", (person) => void wardrobe.fatten(person, { amount: 1, face: 0.6 }))),
   at("wardrobe")("dyed-top", ["dyeTop", "dyeClothTexel"], man("whole", (person) => void wardrobe.dyeTop(person, { top: 0xa83a2e, bottom: 0x2e4a7a }))),
   at("wardrobe")("painted-clothes", ["paintClothes"], man("whole", (person) => void wardrobe.paintClothes(person, ({ y }, [r, g, b]) => (Math.floor(y * 12) % 2 ? [r * 0.5, g * 0.6, b] : [r, g * 0.7, b * 0.4])))),
-  at("wardrobe")("skinned-shell", ["createSkinnedShell"], man("whole", (person) => void person.add(wardrobe.createSkinnedShell(person, { name: "skirt", bones: /Hips|UpLeg/, from: 1.02, to: 0.6, rows: 14, out: (down) => 0.02 + down * 0.08, material: new THREE.MeshStandardMaterial({ color: 0x4a6fa5, side: THREE.DoubleSide }) })))),
+  at("wardrobe")("skinned-shell", ["createSkinnedShell"], man("whole", (person) => void person.add(wardrobe.createSkinnedShell(person, { name: "skirt", bones: /Hips|UpLeg/, from: 0.6, to: 1.02, rows: 14, out: (up) => 0.1 - up * 0.08, material: new THREE.MeshStandardMaterial({ color: 0x4a6fa5, side: THREE.DoubleSide }) })))),
   at("wardrobe")("undressed", ["undress"], man("whole", (person) => wardrobe.undress(person))),
   at("wardrobe")("tapered-legs", ["taperLegs"], man("whole", (person) => void wardrobe.taperLegs(person))),
   at("wardrobe")("dropped-hems", ["dropHems"], man("feet", (person) => void wardrobe.dropHems(person, 0.12))),
@@ -302,7 +305,7 @@ export const scenes: Scene[] = [
     pinned(stage, taken.texture);
   }),
 
-  at("foot-shadow")("texture", ["createFootShadowTexture"], (stage) => pinned(stage, createFootShadowTexture(), 0.6)),
+  at("foot-shadow")("texture", ["createFootShadowTexture"], (stage) => pinned(stage, createFootShadowTexture(), 0.6, 0xc9c0b0)),
   at("foot-shadow")("under-feet", ["footShadows"], man("feet", (person, stage) => {
     const under = footShadows(person, stage.scene, { opacity: 0.9 });
     return () => under.follow();
@@ -387,6 +390,32 @@ function danceConst(id: (typeof FORTNITE_DANCE_IDS)[number]) {
   return `${id.toUpperCase().replaceAll("-", "_")}_DANCE`;
 }
 
+/** Separate bent hair cards on the upper half of a ball: the model's own hair is one fused cap, which has no locks. */
+function cardWig(radius: number) {
+  const cards: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < 260; i++) {
+    const up = 1 - i / 300;
+    const round = i * 2.39996;
+    const out = v(Math.cos(round) * Math.sqrt(1 - up * up), up, Math.sin(round) * Math.sqrt(1 - up * up));
+    const card = new THREE.PlaneGeometry(0.02, 0.07, 1, 5).translate(0, 0.035, 0);
+    const spots = card.getAttribute("position");
+    const down = v(0, -1, 0).addScaledVector(out, up);
+    if (down.lengthSq() < 1e-4) down.set(1, 0, 0);
+    const across = v(0, 0, 0).crossVectors(out, down.normalize());
+    for (let k = 0; k < spots.count; k++) {
+      const along = spots.getY(k) / 0.07;
+      const spot = out.clone().multiplyScalar(radius + 0.03 * along * (1.4 - along)).addScaledVector(down, 0.06 * along).addScaledVector(across, spots.getX(k));
+      spots.setXYZ(k, spot.x, spot.y, spot.z);
+    }
+    card.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(new Uint16Array(spots.count * 4), 4));
+    card.setAttribute("skinWeight", new THREE.Float32BufferAttribute(Array.from({ length: spots.count * 4 }, (_, k) => (k % 4 ? 0 : 1)), 4));
+    cards.push(card);
+  }
+  const wig = new THREE.SkinnedMesh(mergeGeometries(cards), new THREE.MeshStandardMaterial({ color: 0x5a3620, side: THREE.DoubleSide }));
+  wig.bind(new THREE.Skeleton([new THREE.Bone()]));
+  return wig;
+}
+
 function stitched() {
   const sheet = document.createElement("canvas");
   sheet.width = sheet.height = 256;
@@ -394,8 +423,8 @@ function stitched() {
   const pixels = pen.createImageData(256, 256);
   for (let y = 0; y < 256; y++)
     for (let x = 0; x < 256; x++) {
-      const values = Object.values(wardrobe.drawStitching(x / 256, y / 256)).filter((value) => typeof value === "number") as number[];
-      for (let k = 0; k < 3; k++) pixels.data[(y * 256 + x) * 4 + k] = 128 + 127 * Math.max(-1, Math.min(1, values[k] ?? values[0] ?? 0));
+      const { dark, brass } = wardrobe.drawStitching(0.35 + (x / 256) * 0.3, 0.76 - (y / 256) * 0.2);
+      [90 + 130 * brass, 110 + 60 * brass, 160 - 90 * brass].forEach((light, k) => { pixels.data[(y * 256 + x) * 4 + k] = light * dark; });
       pixels.data[(y * 256 + x) * 4 + 3] = 255;
     }
   pen.putImageData(pixels, 0, 0);

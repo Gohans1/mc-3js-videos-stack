@@ -211,9 +211,9 @@ export function checker(cells = 8, size = 256, light = "#ebe1d2", dark = "#20263
 }
 
 /** A texture seen flat, unlit. */
-export function pinned({ scene, camera }: Stage, texture: THREE.Texture, wide = 1) {
-  scene.background = new THREE.Color(0x1d1e22);
-  scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2 * wide, 2), new THREE.MeshBasicMaterial({ map: texture, toneMapped: false })));
+export function pinned({ scene, camera }: Stage, texture: THREE.Texture, wide = 1, paper?: number) {
+  scene.background = new THREE.Color(paper ?? 0x1d1e22);
+  scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2 * wide, 2), new THREE.MeshBasicMaterial({ map: texture, toneMapped: false, transparent: paper !== undefined })));
   look(camera, [0, 0, 3.6], [0, 0, 0]);
 }
 
