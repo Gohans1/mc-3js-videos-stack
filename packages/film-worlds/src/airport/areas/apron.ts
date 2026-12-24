@@ -16,19 +16,20 @@ import { curtainWall } from "../things/terminal";
  * Stand 12 and what surrounds it, in site metres: the terminal is at z > -12, the runway at z = -290.
  * The aircraft is parked nose-in on x = 8; its port side, with the jet bridge, faces +x, its hold doors -x.
  */
+export const LOUNGE = { x0: -18, x1: 42, z0: -12, z1: 9, floor: 5.4, ceiling: 5 } as const;
 export const STAND = { x: 8, noseZ: -24, front: -12, taxiway: -112, runway: -290 } as const;
 
 /** From aircraft coordinates (nose tip at the origin, z to the tail) to the stand. */
 export const parked = (x: number, y: number, z: number): [number, number, number] => [STAND.x - x, y, STAND.noseZ - z];
 
-const mast = (x: number) => ({ at: [x, 17.6, -21] as [number, number, number], to: [x * 0.35 + 5, 0, -44] as [number, number, number], candela: 5200, colour: [1, 0.93, 0.8] as [number, number, number], angle: 0.95 });
+const mast = (x: number) => ({ at: [x, 17.6, -21] as [number, number, number], to: [x * 0.35 + 5, 0, -44] as [number, number, number], candela: 2200, colour: [1, 0.93, 0.8] as [number, number, number], angle: 0.95 });
 
 export const APRON_SPEC: AreaSpec = {
   name: "apron",
   room: { min: [-24, 0, -66], max: [34, 9, -12] },
   eye: [-6, 2.4, -30],
   spacing: 5,
-  exposure: 0.72,
+  exposure: { day: 0.72, sunset: 1, night: 0.8 },
   live: { centre: [6, 0, -42], radius: 46 },
   outside: {
     day: { ...OUTSIDE.day, haze: { colour: "#b9c6d2", density: 0.0011 } },
@@ -39,9 +40,15 @@ export const APRON_SPEC: AreaSpec = {
 
 export async function apron(renderer: THREE.WebGLRenderer, opts: { baked?: boolean; daylight?: Daylight } = {}) {
   const stage = new Stage();
+  terminalFront(stage.kit, false);
+  await airside(stage);
+  return stage.finish(renderer, APRON_SPEC, opts);
+}
+
+/** Everything outside the terminal; the gate lounge looks out on it. */
+export async function airside(stage: Stage) {
   const k = stage.kit;
   ground(k);
-  terminalFront(k);
   k.at(STAND.x, 0, STAND.noseZ, Math.PI, () => airliner(k, { open: ["l1", "holdFront", "holdAft"] }));
   insides(k);
   const door = DOORS.l1;
@@ -50,7 +57,6 @@ export async function apron(renderer: THREE.WebGLRenderer, opts: { baked?: boole
   far(k);
   masts(k);
   await equipment(stage);
-  return stage.finish(renderer, APRON_SPEC, opts);
 }
 
 function ground(k: Kit) {
@@ -103,7 +109,7 @@ function ground(k: Kit) {
 }
 
 /** What is seen of the building from outside: bag hall doors below, the lounge behind glass above. */
-function terminalFront(k: Kit) {
+export function terminalFront(k: Kit, lounge: boolean) {
   const z = STAND.front;
   const [x0, x1] = [-62, 74];
   const w = x1 - x0;
@@ -127,16 +133,17 @@ function terminalFront(k: Kit) {
   // Upper floor overhang on columns.
   k.box("paint#d9dad5", w, 0.55, 9, cx, 4.85, z + 4.5, { bevel: 0.02 });
   for (let x = x0 + 4; x < x1; x += 8) k.box("concrete#b0ada5", 0.6, 4.9, 0.6, x, 0, z + 0.7, { bevel: 0.03 });
-  k.at(cx, 5.4, z, 0, () => curtainWall(k, w, 5.4, { module: 2, transoms: [2.7], sill: 0.4, frame: "paint#4b5257" }));
+  const parts: [number, number][] = lounge ? [[x0, LOUNGE.x0], [LOUNGE.x1, x1]] : [[x0, x1]];
+  for (const [a, b] of parts) k.at((a + b) / 2, 5.4, z, 0, () => curtainWall(k, b - a, 5.4, { module: 2, transoms: [2.7], sill: 0.4, frame: "paint#4b5257" }));
   k.box("paint#e2e3de", w + 3, 0.5, 14, cx, 10.8, z + 5, { bevel: 0.05 });
   k.box("alu", w + 3.04, 0.12, 0.1, cx, 11.3, z - 2, { bevel: 0.01 });
+  if (lounge) return;
   // The lounge seen from below: ceiling lamps, back wall, a few lit shop fronts.
   k.floor("wood#b39470", x0, z, x1, z + 12, 10.4, true);
   k.box("wall#cfccc3", w, 5, 0.2, cx, 5.4, z + 12);
   k.floor("carpet", x0, z, x1, z + 12, 5.42);
   for (let x = x0 + 2; x < x1; x += 4) for (const dz of [2, 5, 8, 11]) k.cyl("glow30#fff0dc", 0.09, 0.02, x, 10.37, z + dz, { sides: 16 });
   for (const x of [-50, -30, -8, 12, 44, 62]) k.box("glow3#ffe3bd", 9, 2.6, 0.05, x, 6, z + 11.86, { bevel: 0 });
-  // Roof plant, and the airport's name.
   for (const x of [-44, -18, 10, 48]) {
     k.box("paint#b9bdbd", 6, 2.2, 3.4, x, 11.3, z + 8, { bevel: 0.03 });
     for (let i = 0; i < 3; i++) k.cyl("paint#5c6266", 0.7, 0.3, x - 2 + i * 2, 13.5, z + 8, { sides: 28 });

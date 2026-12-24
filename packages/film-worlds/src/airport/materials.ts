@@ -44,7 +44,7 @@ const SURFACES: Record<string, Surface> = {
   laminate: { normal: `${PLASTIC}_NormalGL.jpg`, ...SMUDGE, tile: 0.7, roughness: 0.38, normalScale: 0.15, wear: 0.3 },
   wall: { normal: `${PLASTIC}_NormalGL.jpg`, tile: 0.6, roughness: 0.82, normalScale: 0.6, wear: 0.5 },
   steel: { normal: "Metal009/Metal009_NormalGL.jpg", rough: "Metal009/Metal009_Roughness.jpg", meanRough: 120 / 255, tile: 0.6, roughness: 0.34, metalness: 1, normalScale: 0.7, wear: 0.6 },
-  alu: { rough: "Metal012/Metal012_Roughness.jpg", meanRough: 22 / 255, tile: 0.8, roughness: 0.36, metalness: 1, wear: 0.5 },
+  alu: { rough: "Metal012/Metal012_Roughness.jpg", meanRough: 22 / 255, tile: 0.8, roughness: 0.36, metalness: 1, wear: 0.3, smudge: 0.25 },
   chrome: { ...SMUDGE, tile: 0.6, roughness: 0.1, metalness: 1, wear: 0.2 },
   rubber: { normal: `${PLASTIC}_NormalGL.jpg`, ...SMUDGE, tile: 0.4, roughness: 0.72, normalScale: 0.6, wear: 0.7 },
   mat: { normal: "Rubber004/Rubber004_NormalGL.jpg", rough: "Rubber004/Rubber004_Roughness.jpg", meanRough: 151 / 255, tile: 0.75, roughness: 0.75, wear: 0.8 },

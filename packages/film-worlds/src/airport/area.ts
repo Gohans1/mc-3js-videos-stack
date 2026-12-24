@@ -32,14 +32,15 @@ export interface AreaSpec {
   /** Metres between light probes for people and loose things. */
   spacing?: number;
   /** Brings the picture to a normal level; the baked light keeps real ratios between lamps, windows and shade. */
-  exposure: number;
+  exposure: number | Record<Daylight, number>;
   /** Outdoor areas: sun and spots are drawn live, with sharp shadows inside this circle; the bake holds only what they bounce. */
   live?: { centre: [number, number, number]; radius: number };
   /** Light from outside per time of day; a room without windows needs only "day". */
   outside: Partial<Record<Daylight, SkyLight>>;
 }
 
-export interface Area extends AreaSpec {
+export interface Area extends Omit<AreaSpec, "exposure"> {
+  exposure: number;
   daylight: Daylight;
   group: THREE.Group;
   /** Everything in the light map, one mesh per material. */
@@ -97,6 +98,7 @@ export class Stage {
     for (const mesh of fixed) if (mesh.name.startsWith("glass")) mesh.renderOrder = 5;
     return {
       ...spec,
+      exposure: typeof spec.exposure === "number" ? spec.exposure : spec.exposure[daylight],
       daylight,
       group,
       fixed,

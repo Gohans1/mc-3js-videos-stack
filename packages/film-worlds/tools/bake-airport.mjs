@@ -4,6 +4,7 @@
  *   bun ../../packages/film-worlds/tools/bake-airport.mjs security [--size 4096] [--samples 256]
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -33,6 +34,7 @@ mkdirSync(work, { recursive: true });
 console.log(`packing ${area}`);
 run(["bun", "run", "render", "stills", "--entry", "lab/airport-bake.ts", "--lab", `area=${area}`, "--keep"], 600);
 const scene = join(film, "renders", `bake_${area}.bin`);
+writeFileSync(scene, gunzipSync(readFileSync(`${scene}.gz`)));
 const setup = JSON.parse(readFileSync(join(film, "renders", `bake_${area}.json`), "utf8"));
 const size = Number(values.size);
 const bytes = readFileSync(scene);
