@@ -73,7 +73,7 @@ Write each problem, missing feature or confusing message you hit to `docs/port/f
 
 Each category has two reviewers (Blood Studio has three). They did not write the code, work separately, and do not see each other's findings. Findings use `Critical`, `Required`, `Optional`, `Nit` or `FYI`. `Critical` and `Required` are blockers.
 
-Each reviewer has its own loop. With two blockers or fewer, that reviewer is finished. With three or more, the worker fixes them and the same reviewer checks again, for as many rounds as it takes. A category passes when every reviewer is finished. Blockers that remain are still fixed before the merge.
+Each review seat has its own loop. With two blockers or fewer, that seat is finished. With three or more, the worker fixes them and a fresh reviewer takes the seat, for as many rounds as it takes. A reviewer never reviews the same category twice. A fresh reviewer first forms its own findings, and only then opens the seat's earlier findings to check that each was really fixed. A category passes when every seat is finished. Blockers that remain are still fixed before the merge.
 
 A reviewer runs the code, compares against the frozen original, and checks coverage against the ledger. Reading the diff is not enough.
 
