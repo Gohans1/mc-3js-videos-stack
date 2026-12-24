@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { type Area, type AreaSpec, type Daylight, Stage } from "../area";
 import { AIRLINE, airlineMark, DEPARTURES, flightTable } from "../flights";
 import type { Kit, Mat } from "../kit";
-import { model } from "../models";
+import { model, scannedBag } from "../models";
 import { drawnKey, plateKey } from "../prints";
 import { panel, pictogram, screen, text } from "../signs";
 import { binStation, domeCamera, downlight, fireExtinguisher, serviceDoor, skirting, sprinkler } from "../things/building";
@@ -367,6 +367,9 @@ async function furnish(stage: Stage) {
     text(c, "Baggage reclaim   Way out", w * 0.98, h * 0.54, h * 0.34, { align: "right", weight: 400 });
   });
   hang(-1.5, 2.6, 2.3, 1.35, "Departures screen", flightTable(DEPARTURES.slice(2, 11), "Departures"), 2.7);
+  stage.put(await scannedBag("soft-cabin"), [3.05, Y, -2.95], 0.25, "Cabin case");
+  stage.put(await scannedBag("hand"), [11.75, Y, -3.05], -0.3, "Tote");
+  stage.put(await scannedBag("shoulder"), [-11.3, Y, -7.35], 0.5, "Backpack");
   stage.piece("Bags by the seats", (b) => {
     b.at(-9.9, 0, -7.2, 0.5, () => bag(b, { ...BAGS[10]!, seed: 501, handle: 0.35 }));
     b.at(12.7, 0, -2.8, -0.3, () => bag(b, { ...BAGS[9]!, seed: 502 }));

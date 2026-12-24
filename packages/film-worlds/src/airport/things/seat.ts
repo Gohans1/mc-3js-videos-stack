@@ -138,7 +138,7 @@ const SCREENS: Record<string, { lit: number; draw: Draw }> = {
       c.fill();
       text(c, label, w * (0.16 + i * 0.225), h * 0.64, h * 0.075, { align: "center" });
     }
-    text(c, "HVN  ->  KSV     3 h 42 min", w * 0.06, h * 0.88, h * 0.08, { weight: 400 });
+    text(c, "HXV  ->  KSV     3 h 42 min", w * 0.06, h * 0.88, h * 0.08, { weight: 400 });
   } },
   map: { lit: 0.5, draw(c, w, h) {
     c.fillStyle = "#173f5e";

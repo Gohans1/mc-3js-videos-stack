@@ -67,6 +67,13 @@ export class Stage {
   private readonly movable: { kit: Kit; group: THREE.Group }[] = [];
   private readonly ticks: ((t: number) => void)[] = [];
 
+  /** Stands an object in the area at a place, turned about its upright axis. */
+  put(object: THREE.Object3D, at: readonly [number, number, number], ry = 0, name?: string) {
+    object.position.set(...at);
+    object.rotation.y = ry;
+    return this.add(object, name);
+  }
+
   /** A movable thing made of kit pieces, named in the studio when `name` is given. */
   piece(name: string, draw: (kit: Kit) => void, at: readonly [number, number, number] = [0, 0, 0], ry = 0) {
     const kit = new Kit();

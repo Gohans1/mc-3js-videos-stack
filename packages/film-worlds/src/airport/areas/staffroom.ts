@@ -9,7 +9,7 @@ import { fireExtinguisher, panelLamp, serviceDoor, skirting, sprinkler } from ".
 import { clipboard, notice, paperCup, radio, shoes, wasteBin, wornFloor } from "../things/clutter";
 import { cupStack } from "../things/galley";
 import { mug, papers, tileCeiling, workDesk } from "../things/office";
-import { earDefenders } from "../things/props";
+import { earDefenders, newspaper } from "../things/props";
 import { plainChair } from "./interview";
 
 /** Ground crew's room under the terminal, 9 x 6.5 m, no window: lockers along x = 0, roster and radios on z = 0, kitchen on the +x wall, door in z = 6.5. */
@@ -229,7 +229,7 @@ function middle(k: Kit) {
     k.at(-0.1, 0.74, 0.22, 0, () => paperCup(k));
     k.at(-0.9, 0.74, -0.25, 0, () => paperCup(k, true));
     k.at(0.05, 0.74, -0.3, 0, () => mug(k, AIRLINE.navy));
-    k.box("print_newspaper", 0.3, 0.008, 0.4, 0.55, 0.741, 0.24, { bevel: 0.002, ry: 0.5 });
+    k.at(0.55, 0.741, 0.24, 0.5, () => newspaper(k));
   });
   k.at(W - 0.35, 0, 4.7, -Math.PI / 2, () => wasteBin(k));
 }

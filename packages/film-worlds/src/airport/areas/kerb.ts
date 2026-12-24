@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { type AreaSpec, type Daylight, OUTSIDE, Stage } from "../area";
 import { AIRLINE, DEPARTURES, flightTable } from "../flights";
 import type { Kit } from "../kit";
-import { car, type CarKind, model } from "../models";
+import { car, type CarKind, model, scannedBag } from "../models";
 import { drawnKey, plateKey } from "../prints";
 import { pictogram, text } from "../signs";
 import { binStation, domeCamera, downlight } from "../things/building";
@@ -11,7 +11,7 @@ import { gelStand, wornFloor } from "../things/clutter";
 import { bag, BAGS } from "../things/luggage";
 import { stanchion } from "../things/security";
 import { beamSeats, checkinDesk, curtainWall, DESK, planter, slidingDoors, terminalPrints, trolley } from "../things/terminal";
-import { cityBus, emergency, taxi } from "../things/vehicles";
+import { cityBus, policeCar, taxi } from "../things/vehicles";
 import { CHECKIN } from "./checkin";
 
 /**
@@ -50,7 +50,7 @@ export async function kerbside(renderer: THREE.WebGLRenderer, opts: { baked?: bo
   carPark(k);
   signs(k);
   furniture(k);
-  luggage(stage);
+  await luggage(stage);
   await traffic(stage);
   return stage.finish(renderer, KERB_SPEC, opts);
 }
@@ -278,7 +278,9 @@ function furniture(k: Kit) {
   });
 }
 
-function luggage(stage: Stage) {
+async function luggage(stage: Stage) {
+  stage.put(await scannedBag("soft-large"), [21.05, 0, 29.6], 2.3, "Large soft case");
+  stage.put(await scannedBag("hard"), [28.95, 0, 30.35], 0.5, "Hard case");
   stage.piece("Trolleys in the bay", (t) => {
     for (let i = 0; i < 9; i++) t.at(50.5, 0, Z + 2.9 - i * 0.24, 0, () => trolley(t));
   });
@@ -314,7 +316,7 @@ async function traffic(stage: Stage) {
   await parked("minivan", "#23364d", 3.2, dropOff - 0.4, "Family van");
   await parked("hatchback", "#8f1c1c", -5.4, dropOff - 0.3, "Red hatchback");
   for (const [i, x] of [52, 58.2, 64.4].entries()) put(await taxi(stage, 214 + i * 37), x, dropOff - 0.3);
-  put(await emergency(stage, "police-suv"), -13, dropOff - 0.2);
+  put(await policeCar(stage), -13, dropOff - 0.2);
   put(await cityBus(stage), 24, I1 + 1.75);
   // Cars in the car park: along the front row of the ground and first floors.
   const colours = ["#c9ccce", "#2a2c30", "#5c6266", "#23364d", "#8f1c1c", "#e2e3e0", "#4b5a3c", "#a9b4ba"];

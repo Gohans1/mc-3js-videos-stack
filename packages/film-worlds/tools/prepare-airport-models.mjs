@@ -103,7 +103,6 @@ function whitePaint(d, { channels: c }) {
 }
 
 // Vehicles used whole: painted shadows and brand badges go, fronts turn to +z.
-await write("police-suv", await open("259fc16c23d548ba8d5802c563d8ebdc"), (n) => !/shadow/i.test(n.getName()));
 await write("ambulance", await open("2856dd3c61f940909dced9a5c0379484"), (n) => !/badge/i.test(n.getMesh().listPrimitives()[0].getMaterial()?.getName() ?? ""), -Math.PI / 2);
 await write("bus", await open("d1b260bf1af646d5a1f81921c7eae6f3"), (n) => !/shadow/i.test(n.getName()), 0, async (doc) => {
   for (const m of doc.getRoot().listMaterials()) if (m.getName() === "BusPaint") m.setBaseColorFactor([0.03, 0.12, 0.2, 1]);

@@ -1,7 +1,8 @@
 import * as THREE from "three";
+import { DecalGeometry } from "three/addons/geometries/DecalGeometry.js";
 
 import { airlineMark } from "../flights";
-import { type Kit, roundRect } from "../kit";
+import { type Kit, roundRect, type V3 } from "../kit";
 import { car, model, truckChassis } from "../models";
 import { drawnKey, plateKey } from "../prints";
 import { text } from "../signs";
@@ -247,10 +248,47 @@ export async function serviceTruck(stage: Stage, waste = true) {
   });
 }
 
-/** Hands a downloaded emergency or city vehicle to a stage under its name. */
-export async function emergency(stage: Stage, kind: "police-suv" | "ambulance") {
-  const [label, height] = { "police-suv": ["Police car", 1.75], ambulance: ["Ambulance", 2.26] }[kind] as [string, number];
-  return stage.add(await model(kind, height), label);
+export const ambulance = async (stage: Stage) => stage.add(await model("ambulance", 2.26), "Ambulance");
+
+/** A print laid onto the bodywork of a car as made by `car`, wherever its panels bend; `size` is width, height and how deep it reaches in. */
+function onBody(k: Kit, body: THREE.Object3D, key: string, at: V3, ry: number, size: V3) {
+  body.updateMatrixWorld(true);
+  body.traverse((o) => {
+    if (!(o instanceof THREE.Mesh) || !(o.material as THREE.Material).name.startsWith("Body")) return;
+    const g = new DecalGeometry(o, new THREE.Vector3(...at), new THREE.Euler(0, ry, 0), new THREE.Vector3(...size));
+    if (g.getAttribute("position").count) k.geo(key, g, undefined, true);
+  });
+}
+
+/** Black and white patrol car with a blue and red light bar and an invented force's star. */
+export async function policeCar(stage: Stage, number = 41) {
+  const body = await car("suv", "#0e1013");
+  return build(stage, "Police car", body, (k) => {
+    const door = drawnKey("police_door", { w: 2.3, h: 0.62, pxPerM: 700, roughness: 0.25, draw: (c, w, h) => {
+      c.fillStyle = "#eceeec";
+      c.fillRect(0, 0, w, h);
+      text(c, "POLICE", w * 0.56, h * 0.42, h * 0.5, { align: "center", colour: "#11151a", weight: 800, max: w * 0.6 });
+      text(c, "HALVEN AIRPORT DIVISION", w * 0.56, h * 0.78, h * 0.13, { align: "center", colour: "#1f3f6b", weight: 600 });
+      const [x, y, r] = [w * 0.13, h * 0.5, h * 0.36];
+      c.fillStyle = "#c79a35";
+      c.beginPath();
+      for (let i = 0; i < 14; i++) c.lineTo(x + Math.sin((i * Math.PI) / 7) * r * (i % 2 ? 0.55 : 1), y - Math.cos((i * Math.PI) / 7) * r * (i % 2 ? 0.55 : 1));
+      c.fill();
+      c.fillStyle = "#1f3f6b";
+      c.beginPath();
+      c.arc(x, y, r * 0.42, 0, 7);
+      c.fill();
+    } });
+    for (const s of [-1, 1]) onBody(k, body, door, [s * 0.95, 0.88, -0.1], (s * Math.PI) / 2, [2.3, 0.62, 0.5]);
+    onBody(k, body, plateKey(String(number), 0.5, 0.34, "#0e1013", "#eceeec"), [0, 1.0, -2.6], Math.PI, [0.5, 0.34, 0.9]);
+    // Light bar on its feet.
+    k.box("plastic#14161a", 1.14, 0.035, 0.24, 0, 1.76, -0.05, { bevel: 0.01 });
+    for (const s of [-1, 1]) {
+      k.box("plastic#14161a", 0.06, 0.06, 0.16, s * 0.48, 1.71, -0.05, { bevel: 0.01 });
+      k.box(s < 0 ? "glow1.6#2457ff" : "glow1.6#ff2018", 0.42, 0.09, 0.22, s * 0.34, 1.795, -0.05, { bevel: 0.025 });
+    }
+    k.box("glow1.2#f2f4f6", 0.24, 0.09, 0.22, 0, 1.795, -0.05, { bevel: 0.025 });
+  });
 }
 
 /**

@@ -6,7 +6,9 @@ import { type Draw, pictogram, text } from "./signs";
 export interface Print {
   w: number;
   h: number;
-  draw: Draw;
+  draw: (c: CanvasRenderingContext2D, w: number, h: number, pictures: HTMLImageElement[]) => void;
+  /** Files of this world that `draw` gets loaded, such as faces/captain.jpg. */
+  pictures?: readonly string[];
   pxPerM?: number;
   roughness?: number;
   lit?: number;
@@ -54,6 +56,13 @@ export function plateKey(words: string | string[], w: number, h: number, backgro
   const key = `print_plate_${lines.join("_")}_${w}_${h}_${background}_${colour}`.replace(/[^A-Za-z0-9_.]/g, "-");
   plates[key] ??= { w, h, draw: plate(lines, background, colour) };
   return key;
+}
+
+/** Draws an ID photograph of the cast (faces/<role>.jpg, 4:5) into a box, filling it. */
+export function idPhoto(c: CanvasRenderingContext2D, picture: HTMLImageElement, x: number, y: number, w: number, h: number) {
+  const scale = Math.max(w / picture.width, h / picture.height);
+  const [sw, sh] = [w / scale, h / scale];
+  c.drawImage(picture, (picture.width - sw) / 2, (picture.height - sh) * 0.3, sw, sh, x, y, w, h);
 }
 
 export function drawnKey(name: string, print: Print) {
@@ -115,55 +124,6 @@ const PRINTS: Record<string, Print> = {
       c.fillRect(w * 0.47, h * 0.66, w * 0.06, h * 0.06);
     },
   },
-  print_newspaper: {
-    w: 0.38,
-    h: 0.56,
-    pxPerM: 2600,
-    roughness: 0.92,
-    draw(c, w, h) {
-      c.fillStyle = "#dcd8cb";
-      c.fillRect(0, 0, w, h);
-      const ink = "#1b1a18";
-      text(c, "The Harbour Courier", w / 2, h * 0.055, h * 0.058, { align: "center", colour: ink, font: "Georgia, serif", weight: 700 });
-      c.fillStyle = ink;
-      c.fillRect(w * 0.04, h * 0.098, w * 0.92, 2);
-      text(c, "Tuesday 14 October     City edition     No. 21,408", w / 2, h * 0.112, h * 0.013, { align: "center", colour: ink, font: "Georgia, serif", weight: 400 });
-      c.fillRect(w * 0.04, h * 0.125, w * 0.92, 1);
-      text(c, "Airport opens its bag rooms to cameras", w / 2, h * 0.165, h * 0.042, { align: "center", colour: ink, font: "Georgia, serif", weight: 700, max: w * 0.92 });
-      // The photograph on the page: a ring of keys on a desk.
-      const g = c.createLinearGradient(0, h * 0.2, 0, h * 0.5);
-      g.addColorStop(0, "#8f8b80");
-      g.addColorStop(1, "#57544d");
-      c.fillStyle = g;
-      c.fillRect(w * 0.04, h * 0.2, w * 0.6, h * 0.29);
-      c.strokeStyle = "#d8d3c5";
-      c.lineWidth = w * 0.012;
-      c.beginPath();
-      c.arc(w * 0.26, h * 0.3, w * 0.05, 0, 7);
-      c.stroke();
-      for (const [i, a] of [0.4, 0.9, 1.5, 2.1].entries()) {
-        c.save();
-        c.translate(w * 0.26, h * 0.3);
-        c.rotate(a);
-        c.fillStyle = ["#e8e4d8", "#c9c4b6", "#b9b4a6", "#dcd7ca"][i]!;
-        c.beginPath();
-        c.arc(w * 0.085, 0, w * 0.028, 0, 7);
-        c.rect(w * 0.1, -w * 0.008, w * 0.13, w * 0.016);
-        c.rect(w * 0.19, 0, w * 0.012, w * 0.022);
-        c.rect(w * 0.212, 0, w * 0.01, w * 0.017);
-        c.fill();
-        c.restore();
-      }
-      const random = mulberry32(4);
-      const column = (x: number, y0: number, y1: number, cw: number) => {
-        c.fillStyle = "#4a4740";
-        for (let y = y0; y < y1; y += h * 0.0098) c.fillRect(x, y, cw * (random() < 0.12 ? 0.4 + random() * 0.4 : 0.94 + random() * 0.06), h * 0.0036);
-      };
-      for (let i = 0; i < 2; i++) column(w * (0.67 + i * 0.15), h * 0.2, h * 0.94, w * 0.135);
-      for (let i = 0; i < 4; i++) column(w * (0.04 + i * 0.152), h * 0.57, h * 0.94, w * 0.138);
-      text(c, "Port fees rise again as ferries fill", w * 0.04, h * 0.535, h * 0.024, { colour: ink, font: "Georgia, serif", weight: 700, max: w * 0.6 });
-    },
-  },
   print_waybill: {
     w: 0.21,
     h: 0.297,
@@ -187,7 +147,7 @@ const PRINTS: Record<string, Print> = {
       cell(0.52, 0.09, 0.44, 0.09, "Issued by", "NORTHWAY CARGO");
       cell(0.04, 0.19, 0.44, 0.09, "Consignee", "CALDER VAULT CO");
       cell(0.52, 0.19, 0.44, 0.09, "Accounting information", "PREPAID");
-      cell(0.04, 0.29, 0.22, 0.045, "From", "HVN");
+      cell(0.04, 0.29, 0.22, 0.045, "From", "HXV");
       cell(0.26, 0.29, 0.22, 0.045, "To", "KSV");
       cell(0.52, 0.29, 0.22, 0.045, "Flight / date", "NW0412/24");
       cell(0.74, 0.29, 0.22, 0.045, "Declared value", "NVD");
@@ -196,38 +156,13 @@ const PRINTS: Record<string, Print> = {
         cell(0.04 + [0, 0.1, 0.28, 0.38, 0.54][i]!, 0.42, cw, 0.2, label, value);
       cell(0.04, 0.64, 0.44, 0.13, "Charges", "TOTAL PREPAID  1,840.00");
       cell(0.52, 0.64, 0.44, 0.13, "Signature of shipper or his agent");
-      cell(0.52, 0.78, 0.44, 0.13, "Executed on (date), at (place)", "24 MAY  HVN");
+      cell(0.52, 0.78, 0.44, 0.13, "Executed on (date), at (place)", "24 MAY  HXV");
       c.strokeStyle = "#1a2f7a";
       c.lineWidth = 4;
       c.beginPath();
       for (let i = 0; i < 40; i++) c.lineTo(w * (0.56 + i * 0.008), h * (0.72 + Math.sin(i * 0.9) * 0.012 * Math.cos(i * 0.31)));
       c.stroke();
       text(c, "ORIGINAL 2 (FOR CONSIGNEE)", w / 2, h * 0.955, h * 0.014, { align: "center", colour: ink });
-    },
-  },
-  print_badge: {
-    w: 0.054,
-    h: 0.086,
-    pxPerM: 6000,
-    roughness: 0.3,
-    draw(c, w, h) {
-      c.fillStyle = "#f5f6f6";
-      c.fillRect(0, 0, w, h);
-      c.fillStyle = "#1d4b7c";
-      c.fillRect(0, 0, w, h * 0.2);
-      text(c, "HALVEN INTL", w / 2, h * 0.07, h * 0.06, { align: "center" });
-      text(c, "AIRSIDE", w / 2, h * 0.145, h * 0.05, { align: "center", weight: 500 });
-      c.fillStyle = "#b9c4cc";
-      c.fillRect(w * 0.24, h * 0.24, w * 0.52, h * 0.34);
-      c.fillStyle = "#5a6670";
-      c.beginPath();
-      c.arc(w / 2, h * 0.37, w * 0.11, 0, 7);
-      c.ellipse(w / 2, h * 0.58, w * 0.21, h * 0.11, 0, Math.PI, 0);
-      c.fill();
-      text(c, "R. DORAN", w / 2, h * 0.65, h * 0.06, { align: "center", colour: "#15181b" });
-      text(c, "Ramp services", w / 2, h * 0.715, h * 0.042, { align: "center", colour: "#15181b", weight: 400 });
-      barcode(c, w * 0.15, h * 0.77, w * 0.7, h * 0.1, 3);
-      text(c, "EXP 03/28", w / 2, h * 0.93, h * 0.045, { align: "center", colour: "#a01b1b" });
     },
   },
   print_exit: {

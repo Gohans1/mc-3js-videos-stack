@@ -146,9 +146,10 @@ export async function loadMaterials(keys: Iterable<string>, mood: readonly [numb
 const texture = (file: string, tile: number, colour = false) =>
   loadTexture(worldUrl(`textures/${file}`), { srgb: colour, repeat: [1 / tile, 1 / tile], wrap: THREE.RepeatWrapping, anisotropy: 8 });
 
-function makePrint(key: string): THREE.Material {
+async function makePrint(key: string): Promise<THREE.Material> {
   const p = findPrint(key);
-  const map = createCanvasTexture(p.w, p.h, (c, w, h) => p.draw(c as unknown as CanvasRenderingContext2D, w, h), { pxPerM: p.pxPerM ?? 900, maxPx: 2048, repeat: [1, 1] });
+  const pictures = await Promise.all((p.pictures ?? []).map(picture));
+  const map = createCanvasTexture(p.w, p.h, (c, w, h) => p.draw(c as unknown as CanvasRenderingContext2D, w, h, pictures), { pxPerM: p.pxPerM ?? 900, maxPx: 2048, repeat: [1, 1] });
   if (p.lit) {
     const m = new THREE.MeshBasicMaterial({ name: key, map });
     m.color.setScalar(p.lit);
@@ -156,6 +157,13 @@ function makePrint(key: string): THREE.Material {
     return m;
   }
   return new THREE.MeshStandardMaterial({ name: key, map, vertexColors: true, roughness: p.roughness ?? 0.5, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+}
+
+async function picture(file: string) {
+  const image = new Image();
+  image.src = worldUrl(file);
+  await image.decode();
+  return image;
 }
 
 /** Dirt that only darkens what it lies on, so it needs no light of its own. UVs run 0..1. */

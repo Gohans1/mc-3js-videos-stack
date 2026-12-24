@@ -2,86 +2,27 @@ import { mulberry32 } from "film-stage/random";
 import * as THREE from "three";
 
 import type { Kit } from "../kit";
-import { drawnKey } from "../prints";
+import { drawnKey, idPhoto } from "../prints";
 import { text } from "../signs";
 
-type Pen = CanvasRenderingContext2D;
-
-/** Photographs pinned up in the case: people as head-and-shoulder shapes against a wall, places as simple scenes. */
-const face = (skin: string, hair: string, top: string, long: boolean) => (c: Pen, w: number, h: number) => {
-  const g = c.createLinearGradient(0, 0, w, h);
-  g.addColorStop(0, "#c3cbd0");
-  g.addColorStop(1, "#8d979d");
-  c.fillStyle = g;
-  c.fillRect(0, 0, w, h);
-  const blob = (x: number, y: number, rx: number, ry: number, colour: string) => {
-    c.fillStyle = colour;
-    c.beginPath();
-    c.ellipse(x * w, y * h, rx * w, ry * h, 0, 0, 7);
-    c.fill();
-  };
-  c.filter = `blur(${w * 0.006}px)`;
-  if (long) blob(0.5, 0.5, 0.24, 0.27, hair);
-  blob(0.5, 1.02, 0.4, 0.3, top);
-  c.fillStyle = skin;
-  c.fillRect(w * 0.42, h * 0.56, w * 0.16, h * 0.18);
-  blob(0.5, 0.42, 0.165, 0.21, skin);
-  blob(0.5, 0.265, 0.185, 0.115, hair);
-  for (const s of [-1, 1]) {
-    blob(0.5 + s * 0.07, 0.41, 0.022, 0.011, "#231c18");
-    blob(0.5 + s * 0.07, 0.375, 0.038, 0.008, hair);
-  }
-  blob(0.5, 0.47, 0.018, 0.03, "rgba(80,40,25,0.25)");
-  blob(0.5, 0.535, 0.045, 0.01, "#8a4a40");
-  const shade = c.createLinearGradient(w * 0.3, 0, w * 0.72, 0);
-  shade.addColorStop(0, "rgba(0,0,0,0)");
-  shade.addColorStop(1, "rgba(0,0,0,0.3)");
-  c.fillStyle = shade;
-  c.fillRect(0, 0, w, h);
-  c.filter = "none";
-};
-
-const place = (kind: number) => (c: Pen, w: number, h: number) => {
-  c.fillStyle = ["#aab6bd", "#3b4046", "#8f8a80", "#26313a"][kind % 4]!;
-  c.fillRect(0, 0, w, h);
-  c.fillStyle = ["#6b7074", "#5e6468", "#5d584f", "#4a5358"][kind % 4]!;
-  c.fillRect(0, h * 0.58, w, h * 0.42);
-  const random = mulberry32(kind + 11);
-  c.filter = `blur(${w * 0.004}px)`;
-  for (let i = 0; i < 9; i++) {
-    c.fillStyle = `hsl(${random() * 360},${10 + random() * 25}%,${18 + random() * 40}%)`;
-    const s = 0.08 + random() * 0.2;
-    c.fillRect(w * (random() * 0.85), h * (0.62 - s + random() * 0.25), w * s, h * s * 1.1);
-  }
-  if (kind === 1) {
-    c.fillStyle = "#d8dde0";
-    for (let i = 0; i < 4; i++) c.fillRect(w * (0.05 + i * 0.25), h * 0.08, w * 0.17, h * 0.02);
-  }
-  c.filter = "none";
-};
-
-const photo = (name: string, draw: (c: Pen, w: number, h: number) => void, wide = false) =>
-  drawnKey(`photo_${name}`, {
+/** Photographs pinned up in the case: faces of the cast, and stills from the security cameras. */
+const photo = (file: string, wide = false) =>
+  drawnKey(`photo_${file.replace(/\W/g, "-")}`, {
     w: wide ? 0.15 : 0.1,
     h: wide ? 0.1 : 0.13,
-    pxPerM: 2600,
+    pxPerM: 3200,
     roughness: 0.25,
-    draw(c, w, h) {
-      draw(c, w, h);
+    pictures: [file],
+    draw(c, w, h, [picture]) {
+      idPhoto(c, picture!, 0, 0, w, h);
       c.strokeStyle = "#f2f0ea";
       c.lineWidth = w * 0.07;
       c.strokeRect(0, 0, w, h);
     },
   });
 
-const PEOPLE = [
-  photo("a", face("#c89a7c", "#2b211c", "#d9b21c", false)),
-  photo("b", face("#8a5f45", "#17120f", "#2c3f57", false)),
-  photo("c", face("#e0b79c", "#6b4a2d", "#3a3d40", true)),
-  photo("d", face("#b98262", "#201914", "#5a6b45", false)),
-  photo("e", face("#e3c2ab", "#8f8a84", "#26313f", false)),
-];
-const PLACES = [0, 1, 2, 3].map((i) => photo(`p${i}`, place(i), true));
+const PEOPLE = ["handler", "loader", "sorter", "driver", "clerk"].map((role) => photo(`faces/${role}.jpg`));
+const PLACES = ["baggage", "hold", "cargo", "apron"].map((name) => photo(`cctv/${name}.jpg`, true));
 
 const MAP = drawnKey("case_map", {
   w: 0.62,

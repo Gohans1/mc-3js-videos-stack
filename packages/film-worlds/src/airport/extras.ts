@@ -8,7 +8,7 @@ import { HERO_SEAT, rowZ } from "./areas/cabin";
 import { CHECKIN } from "./areas/checkin";
 import { DEN } from "./areas/den";
 import { SECURITY } from "./areas/security";
-import type { Act, Extra, RoleName } from "./people";
+import { type Act, built, type Extra, type RoleName } from "./people";
 import { boothX, gateX, PASSPORT } from "./areas/passport";
 import { ARRIVE } from "./areas/arrivals";
 import { INTERVIEW } from "./areas/interview";
@@ -18,6 +18,7 @@ import { STAFF } from "./areas/staffroom";
 import { OFFICE } from "./things/cargo-office";
 import { HOLD } from "./things/hold";
 import { workingDog } from "./things/dog";
+import { bag, BAGS, type BagSpec } from "./things/luggage";
 import { DECK } from "./things/flightdeck";
 import { DESK } from "./things/terminal";
 
@@ -85,6 +86,34 @@ const leads = (x: Extra, sniff = 0.55): Extra => ({
   },
 });
 
+/** Black cabin trolley of the crew. */
+const CREW_CASE: BagSpec = { kind: "soft", size: [0.36, 0.52, 0.22], colour: "#17191d", seed: 77 };
+
+/** Pulls a case along on its two back wheels, tilted, by the right hand. */
+const tows = (x: Extra, spec: BagSpec): Extra => ({
+  ...x,
+  async bring(_, parent) {
+    const PULL = 0.42;
+    const [, h, d] = spec.size;
+    const thing = await built((k) => k.at(0, 0, d / 2 - 0.03, 0, () => bag(k, { ...spec, handle: PULL, tag: false })));
+    parent.add(thing);
+    const reach = h + PULL - 0.02;
+    thing.rotation.order = "YXZ";
+    return (b) => {
+      const back = b.ahead.clone().negate();
+      const down = new THREE.Vector3(0, -1, 0).addScaledVector(back, 0.25).normalize();
+      const wrist = b.at(-0.27, 0.8, -0.14);
+      b.hands.Right.to(wrist, down, back);
+      b.hands.Right.curl(1.35);
+      const grip = wrist.clone().addScaledVector(down, 0.085).addScaledVector(back, 0.03);
+      const floor = b.at(0, 0, 0).y;
+      const lean = Math.acos(Math.min(1, (grip.y - floor) / reach));
+      thing.position.copy(grip).addScaledVector(back, reach * Math.sin(lean)).setY(floor);
+      thing.rotation.set(-lean, Math.atan2(back.x, back.z), 0);
+    };
+  },
+});
+
 const LANE = SECURITY.lanes[1];
 const DESK_X = (i: number) => CHECKIN.width / 2 + (i - (CHECKIN.desks - 1) / 2) * DESK.pitch;
 const TASK = 0.53;
@@ -121,11 +150,11 @@ export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
     stands("passenger10", 24.6, 7.2, AWAY),
     stands("child2", 25.3, 7.35, AWAY + 0.4),
     stands("passenger4", 23.1, 8.4, LEFT, "phone"),
-    walks("passenger11", [38, 18.6], [10, 18.2]),
+    tows(walks("passenger11", [38, 18.6], [10, 18.2]), BAGS[8]!),
     walks("passenger2", [8, 13.6], [34, 13.4], { act: "stroll", delay: 6 }),
     stands("passenger3", 6.95, 17.35, AWAY, "reach"),
-    walks("captain", [40, 21.4], [12, 21.2], { delay: 9 }),
-    walks("stewardess", [40.9, 22], [12.9, 21.8], { delay: 9 }),
+    tows(walks("captain", [40, 21.4], [12, 21.2], { delay: 9 }), CREW_CASE),
+    tows(walks("stewardess", [40.9, 22], [12.9, 21.8], { delay: 9 }), CREW_CASE),
   ],
   lounge: [
     stands("gateAgent", 24.35, -7.95, 0, "talk"),
@@ -133,8 +162,8 @@ export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
     ...([[-12.8, -8, 0, "passenger1"], [-1.6, -3.6, 0, "passenger8"], [2.4, -3.6, 0, "passenger6"], [3, -8, 0, "passenger12"], [10.7, -3.6, 0, "passenger9"], [11.9, -3.6, 0, "passenger7"], [16.4, -8, 0, "passenger13"]] as const).map(([x, z, yaw, role], i) =>
       sits(role, x + 1 + (i % 2) * 0.6 - 0.3, z + 0.02, yaw, 0.455, i % 3 === 2 ? "chat" : "sit")),
     stands("passenger4", 6.4, -11.2, AWAY, "phone"),
-    walks("passenger11", [-4, -0.6], [22, -0.9]),
-    walks("copilot", [30, 0.4], [4, 0.2], { delay: 5 }),
+    tows(walks("passenger11", [-4, -0.6], [22, -0.9]), BAGS[10]!),
+    tows(walks("copilot", [30, 0.4], [4, 0.2], { delay: 5 }), CREW_CASE),
   ],
   reclaim: [
     stands("passenger3", 14.6, 9.6, AWAY, "arms"),
@@ -148,7 +177,7 @@ export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
   cabin: [
     ...([[8, 2, -1, "passenger2"], [9, 0, 1, "passenger11"], [11, 0, -1, "passenger12"], [11, 2, 1, "passenger4"], [13, 1, 1, "passenger8"], [14, 2, -1, "passenger6"], [16, 0, 1, "passenger7"]] as const).map(([row, seat, side, role]) =>
       sits(role, side * 1.015 + (seat - 1) * 0.48, rowZ(row) + 0.02, AWAY, 0.45)),
-    { ...sits("passenger13", HERO_SEAT.x + (HERO_SEAT.seat - 1) * 0.48, rowZ(HERO_SEAT.row + 1) + 0.02, AWAY, 0.45), size: 2048 },
+    { ...sits("hijacker", HERO_SEAT.x + (HERO_SEAT.seat - 1) * 0.48, rowZ(HERO_SEAT.row + 1) + 0.02, AWAY, 0.45), size: 2048 },
     walks("stewardess", [0, 9], [0, 20], { act: "stroll", speed: 0.8 }),
   ],
   cockpit: ([["captain", -1], ["copilot", 1]] as const).map(([role, s]) => ({
@@ -172,8 +201,10 @@ export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
   den: [{ ...sits("handler", DEN.bench + 0.74, 1.95, RIGHT, TASK), size: 2048 }],
   apron: [
     stands("loader", -10.2, -30.4, LEFT, "lift"),
+    stands("mechanic", 3.6, -44.6, 2.4, "arms"),
     stands("sorter", -9.2, -32.7, 0),
     stands("captain", 11.4, -23.4, AWAY),
+    stands("sorter", -3.3, -51.2, RIGHT + 0.6, "lift"),
     tugDriver("driver", "Passing tug"),
     tugDriver("handler", "Baggage tug"),
   ],
@@ -190,8 +221,8 @@ export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
   ],
   arrivals: [
     stands("customs", ARRIVE.red - 2.1, 7.4, LEFT),
-    walks("passenger5", [ARRIVE.green, 1], [ARRIVE.green, 19], { act: "stroll" }),
-    walks("captain", [ARRIVE.green + 1, 0], [ARRIVE.green + 1, 20], { delay: 7 }),
+    tows(walks("passenger5", [ARRIVE.green, 1], [ARRIVE.green, 19], { act: "stroll" }), BAGS[3]!),
+    tows(walks("captain", [ARRIVE.green + 1, 0], [ARRIVE.green + 1, 20], { delay: 7 }), CREW_CASE),
     stands("passenger8", 16.4, 19.4, AWAY),
     stands("child1", 17, 19.3, AWAY),
     stands("passenger11", 21.6, 19.6, AWAY, "phone"),
@@ -199,7 +230,7 @@ export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
     walks("passenger1", [6, 29.5], [24, 29.9], { delay: 3 }),
   ],
   bridge: [
-    walks("passenger6", [0.35, -1], [0.3, -23.2]),
+    tows(walks("passenger6", [0.35, -1], [0.3, -23.2]), BAGS[8]!),
     walks("passenger9", [-0.35, -1], [-0.35, -23.2], { delay: 2.6 }),
     stands("stewardess", -2.45, -24.55, RIGHT, "stand", { size: 2048 }),
   ],
@@ -211,7 +242,7 @@ export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
   kerb: [
     stands("passenger2", 21.6, 30.2, 0.4, "talk"),
     stands("passenger10", 20.2, 29.5, RIGHT + 0.6),
-    walks("passenger5", [30, 29.2], [12, 25.4], { act: "stroll" }),
+    tows(walks("passenger5", [30, 29.2], [12, 25.4], { act: "stroll" }), BAGS[0]!),
     walks("passenger12", [44, 27.4], [12, 26.6], { delay: 8 }),
     stands("handler", 28, 28.45, 0),
     stands("passenger7", 28.5, 30.2, AWAY),

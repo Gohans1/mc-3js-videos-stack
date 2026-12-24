@@ -1,7 +1,7 @@
 import * as THREE from "three";
 
 import type { Kit } from "../kit";
-import { drawnKey, plateKey } from "../prints";
+import { drawnKey, idPhoto, plateKey } from "../prints";
 import { pictogram, text } from "../signs";
 import { steelTable, taskChair } from "./security";
 
@@ -169,7 +169,7 @@ export function passport(k: Kit, closed = false) {
   // Lying open flat, the spine along x: photo page nearest the reader.
   k.box("leather#5a1a22", h, 0.0015, w * 2, 0, 0, 0, { bevel: 0.0006 });
   for (const s of [-1, 1]) k.box("paint#e9e6da", h - 0.004, 0.0025, w - 0.004, 0, 0.0015, (s * w) / 2, { bevel: 0.001, rx: s * 0.02 });
-  k.print(drawnKey("passport_page", { w: h, h: w, pxPerM: 6000, roughness: 0.35, draw: (c, pw, ph) => {
+  k.print(drawnKey("passport_page", { w: h, h: w, pxPerM: 6000, roughness: 0.35, pictures: ["faces/passenger4.jpg"], draw: (c, pw, ph, [photo]) => {
     c.fillStyle = "#e6e2ee";
     c.fillRect(0, 0, pw, ph);
     c.strokeStyle = "#b9a9c9";
@@ -179,13 +179,7 @@ export function passport(k: Kit, closed = false) {
       for (let x = 0; x <= pw; x += pw / 60) c.lineTo(x, ph * (i / 24) + Math.sin(x / pw * 9 + i * 0.4) * ph * 0.03);
       c.stroke();
     }
-    c.fillStyle = "#c3ccd2";
-    c.fillRect(pw * 0.05, ph * 0.16, pw * 0.27, ph * 0.5);
-    c.fillStyle = "#6a5a4c";
-    c.beginPath();
-    c.arc(pw * 0.185, ph * 0.35, ph * 0.095, 0, 7);
-    c.ellipse(pw * 0.185, ph * 0.66, pw * 0.1, ph * 0.16, 0, Math.PI, 0);
-    c.fill();
+    idPhoto(c, photo!, pw * 0.05, ph * 0.15, pw * 0.28, ph * 0.53);
     text(c, "PASSPORT", pw * 0.05, ph * 0.08, ph * 0.07, { colour: "#4a2230", weight: 700 });
     for (const [i, [a, b]] of ([["Surname", "HARLOW"], ["Given names", "ELLIS JAMES"], ["Nationality", "AVERLY"], ["Date of birth", "14 FEB 1987"], ["Date of expiry", "02 NOV 2031"]] as const).entries()) {
       text(c, a, pw * 0.37, ph * (0.14 + i * 0.115), ph * 0.03, { colour: "#5d5668", weight: 400 });
@@ -213,7 +207,7 @@ export function boardingPass(k: Kit, x = 0, y = 0, z = 0, ry = 0) {
       text(c, value, w * cx, h * (cy + 0.11), h * s, { colour: ink, weight: 700 });
     };
     cell("Name", "HARLOW / ELLIS MR", 0.02, 0.25, 0.1);
-    cell("From", "AVERLY INTL", 0.02, 0.48, 0.09);
+    cell("From", "HALVEN INTL", 0.02, 0.48, 0.09);
     cell("To", "KESTREL BAY", 0.24, 0.48, 0.09);
     cell("Gate", "12", 0.46, 0.48, 0.17);
     cell("Boarding", "14:05", 0.55, 0.48, 0.13);

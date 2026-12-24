@@ -1,7 +1,7 @@
 import { type Draw, text } from "./signs";
 
-/** The invented network of Averly International. No real airline, airport or city code. */
-export const AIRPORT = "Averly International";
+/** The invented network of Halven International. No real airline, airport or city code. */
+export const AIRPORT = "Halven International";
 export const AIRLINE = { name: "NORTHWAY", code: "NW", navy: "#16304f", gold: "#e8a81c" } as const;
 
 export interface Flight {

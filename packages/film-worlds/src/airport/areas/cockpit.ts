@@ -11,7 +11,7 @@ export const COCKPIT_SPEC: AreaSpec = {
   room: { min: [-1.5, 0, 1.75], max: [1.5, 2.1, DECK.wall] },
   eye: [0, 1.2, 2.75],
   spacing: 0.4,
-  exposure: { day: 0.75, sunset: 1, night: 3 },
+  exposure: { day: 1.45, sunset: 1.5, night: 3 },
   live: { centre: [0, 1, 2.6], radius: 2.2 },
   outside: CRUISE,
 };

@@ -2,7 +2,7 @@ import type { WorldPart } from "../types";
 import { Stage } from "./area";
 import { type AreaName, AREAS } from "./areas";
 import type { Kit } from "./kit";
-import { car, type CarKind, model, truckChassis } from "./models";
+import { car, type CarKind, model, scannedBag, truckChassis } from "./models";
 import { airliner } from "./things/aircraft";
 import { baggageCart, chock, cone, uldContainer, uldDolly } from "./things/carts";
 import { boardingPass, customsBench, eGate, eGateCabinet, passport, passportBooth } from "./things/border";
@@ -11,7 +11,7 @@ import { groundStation, siteTrailer } from "./things/dish";
 import { fireExtinguisher, serviceDoor } from "./things/building";
 import { headset, pilotSeat } from "./things/flightdeck";
 import { cartonStack, goldBar, loadedPallet, pallet, racking, valuablesCrate, woodCrate } from "./things/goods";
-import { trolleyFront } from "./things/galley";
+import { bottle, trolleyFront } from "./things/galley";
 import { cargoNet } from "./things/hold";
 import { house } from "./things/house";
 import { BAGS, bag, openCase, padlock } from "./things/luggage";
@@ -25,6 +25,7 @@ import { bagSizer, beamSeats, checkinDesk, kiosk, trolley } from "./things/termi
 import { truckBody } from "./things/truck";
 import { edgeLamp, taxiSign, windsock } from "./things/airfield";
 import { binoculars } from "./areas/tower";
+import { makePerson, ROLES, type RoleName } from "./people";
 import * as V from "./things/vehicles";
 import { workingDog } from "./things/dog";
 import { platform, toolChest } from "./things/workshop";
@@ -54,14 +55,17 @@ const loaded = (id: string, area: string, label: string, file: string, height: n
 for (const [i, spec] of BAGS.entries())
   drawn(`bag-${i + 1}`, "luggage", `Bag ${i + 1}: ${spec.kind}, ${Math.round(spec.size[1] * 100)} cm tall`, (k) => bag(k, { ...spec, seed: i + 1 }));
 staged("suitcase-open", "luggage", "Packed suitcase lying open; turn its child \"Case lid\" about x, 0 is shut", (stage) => void openCase(stage, BAGS[0]!, [0, 0, 0]));
-for (const [id, label, height] of [
-  ["bag-hard", "Hard-shell suitcase, scanned detail", 0.68],
-  ["bag-soft-large", "Large soft suitcase", 0.72],
-  ["bag-soft-small", "Small soft suitcase", 0.55],
-  ["bag-soft-cabin", "Soft cabin case", 0.5],
-  ["bag-shoulder", "Shoulder bag", 0.3],
-  ["bag-hand", "Leather handbag", 0.3],
-] as const) loaded(`${id}-close`, "luggage", `${label}, closed, for close-ups`, id, height);
+for (const [kind, label] of [
+  ["hard", "Hard-shell suitcase"],
+  ["soft-large", "Large soft suitcase"],
+  ["soft-cabin", "Soft cabin case"],
+  ["soft-small", "Small soft bag"],
+  ["shoulder", "Shoulder bag"],
+  ["hand", "Leather tote"],
+] as const)
+  staged(`bag-${kind}-close`, "luggage", `${label}, scanned, shut, for close-ups`, async (stage) => void stage.add(await scannedBag(kind)));
+drawn("water-bottle", "hand props", "Plastic water bottle, 24 cm", (k) => bottle(k, 0, 0, 0, 0.24));
+drawn("newspaper", "hand props", "Folded broadsheet, invented masthead", P.newspaper);
 drawn("padlock", "luggage", "Small luggage padlock", (k) => padlock(k));
 drawn("padlock-open", "luggage", "Small luggage padlock, shackle up", (k) => padlock(k, undefined, true));
 
@@ -162,8 +166,8 @@ staged("deicer", "vehicles", "De-icing truck with its boom raised", async (stage
 staged("lavatory-truck", "vehicles", "Aircraft lavatory service truck", async (stage) => void (await V.serviceTruck(stage, true)));
 staged("water-truck", "vehicles", "Aircraft drinking-water truck", async (stage) => void (await V.serviceTruck(stage, false)));
 staged("taxi", "vehicles", "Yellow cab with a lit roof sign", async (stage) => void (await V.taxi(stage)));
-staged("police-car", "vehicles", "Police car, blank star on the doors", async (stage) => void (await V.emergency(stage, "police-suv")));
-staged("ambulance", "vehicles", "Ambulance van", async (stage) => void (await V.emergency(stage, "ambulance")));
+staged("police-car", "vehicles", "Black and white police car with light bar", async (stage) => void (await V.policeCar(stage)));
+staged("ambulance", "vehicles", "Ambulance van", async (stage) => void (await V.ambulance(stage)));
 staged("city-bus", "vehicles", "City bus", async (stage) => void (await V.cityBus(stage)));
 for (const [kind, colour] of Object.entries({ compact: "#a9b4ba", coupe: "#2a2c30", hatchback: "#8f1c1c", minivan: "#c9ccce", offroad: "#4b5a3c", pickup: "#e2e3e0", sedan: "#23364d", sport: "#b3271c", suv: "#c9ccce", wagon: "#5c6266" } satisfies Record<CarKind, string>) as [CarKind, string][])
   staged(`car-${kind}`, "vehicles", `Plain car: ${kind}; \`car(kind, colour)\` in models.ts gives any paint`, async (stage) => void stage.add(await car(kind, colour)));
@@ -207,4 +211,5 @@ staged("flight-simulator", "off-airport", "Full-motion flight simulator on six l
 /** Every area whole, without its baked light. */
 for (const name of Object.keys(AREAS) as AreaName[])
   PARTS[`area-${name}`] = { label: `The whole ${name} area; use buildAirport for its real light`, area: "areas", load: async (renderer) => (await AREAS[name].build(renderer, { baked: false })).group };
-
+for (const role of Object.keys(ROLES) as RoleName[])
+  PARTS[`person-${role.replace(/[A-Z0-9]+/g, (s) => `-${s.toLowerCase()}`)}`] = { label: `${ROLES[role].label}, rigged person; \`makePeople\` in people.ts gives acts and walks`, area: "people", load: () => makePerson(role, 2048) };

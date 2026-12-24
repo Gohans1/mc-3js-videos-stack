@@ -29,8 +29,7 @@ export async function workingDog(): Promise<Dog> {
   const object = await model("dog", 0.8);
   const k = new Kit();
   // Harness: a dark band round the chest behind the elbows and a pale strap across the breast.
-  const band = Array.from({ length: 33 }, (_, i) => (i / 32) * Math.PI * 2);
-  k.strap("fabric#15181b", band.map((a) => [Math.sin(a) * 0.118, 0.485 + Math.cos(a) * 0.138, 0.17]), 0.05, [0, 0, 1], 0.006);
+  k.geo("fabric#15181b", new THREE.CylinderGeometry(1, 1, 0.05, 40, 1, true).rotateX(Math.PI / 2), new THREE.Matrix4().makeScale(0.118, 0.138, 1).setPosition(0, 0.485, 0.17));
   k.box("fabric#15181b", 0.15, 0.014, 0.17, 0, 0.617, 0.13, { bevel: 0.006 });
   k.pipe("chrome", [[-0.018, 0.632, 0.09], [0, 0.65, 0.09], [0.018, 0.632, 0.09]], 0.003, { bend: 0.01, sides: 8 });
   const set = await loadMaterials(k.keys);

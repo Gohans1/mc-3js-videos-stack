@@ -18,7 +18,7 @@ const FILES: Record<string, string> = {
 };
 
 /** Downloaded models whose front does not face +z in the file, in radians. */
-const TURN: Record<string, number> = { dog: -Math.PI / 2, ...Object.fromEntries(["compact", "hatchback", "minivan", "offroad", "pickup", "sedan"].map((kind) => [`car-${kind}`, Math.PI])) };
+const TURN: Record<string, number> = { dog: -Math.PI / 2, ...Object.fromEntries(["compact", "hatchback", "minivan", "offroad", "pickup", "sedan", "sport", "suv", "wagon"].map((kind) => [`car-${kind}`, Math.PI])) };
 
 /** A downloaded model at a real height in metres, standing on y = 0 at its middle, front to +z. */
 export async function model(name: string, height: number): Promise<THREE.Object3D> {
@@ -49,6 +49,12 @@ export async function car(kind: CarKind, colour: string): Promise<THREE.Object3D
   });
   return out;
 }
+
+/** Real heights of the scanned bags, handles up. They stay shut; bags that open are drawn in things/luggage.ts. */
+const BAG_HEIGHT = { hard: 0.55, "soft-large": 0.82, "soft-cabin": 0.56, "soft-small": 0.39, shoulder: 0.51, hand: 0.66 } as const;
+export type ScannedBag = keyof typeof BAG_HEIGHT;
+export const SCANNED_BAGS = Object.keys(BAG_HEIGHT) as ScannedBag[];
+export const scannedBag = (kind: ScannedBag) => model(`bag-${kind}`, BAG_HEIGHT[kind]);
 
 /** The box truck without the closed body it came with, front to +z: cargo's `truckBody` sits on it. */
 export async function truckChassis(): Promise<THREE.Object3D> {

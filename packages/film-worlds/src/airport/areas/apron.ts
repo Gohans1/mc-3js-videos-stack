@@ -225,16 +225,24 @@ function far(k: Kit) {
 
 async function equipment(stage: Stage) {
   const k = stage.kit;
-  const front = DOORS.holdFront;
-  const at = parked(1.83, front.y0, (front.s0 + front.s1) / 2);
-  // Belt loader at the forward hold, pointing +x, its end just clear of the skin.
+  // Belt loaders at both holds, pointing +x, their ends just clear of the skin.
   const reach = LOADER.length / 2 - 0.2;
-  stage.piece("Belt loader", (b) => beltLoader(b, front.y0 + 0.16), [at[0] - reach - 0.18, 0, at[2]], Math.PI / 2);
-  stage.piece("Bags on the loader", (b) => {
-    const rise = (front.y0 + 0.16 - LOADER.low) / 7.75;
-    for (const [i, d] of [1.2, 3.1, 5.4].entries())
-      b.with(new THREE.Matrix4().makeRotationZ(Math.atan(rise)).setPosition(at[0] - 7.9 + d, LOADER.low + rise * d + 0.01, at[2] - 0.12), () => lyingBag(b, { ...BAGS[[7, 3, 11][i]!]!, seed: 401 + i }));
-  });
+  const loaderAt = (door: typeof DOORS.holdFront | typeof DOORS.holdAft, name: string, number: number, load: readonly number[]) => {
+    const at = parked(1.83, door.y0, (door.s0 + door.s1) / 2);
+    stage.piece(name, (b) => beltLoader(b, door.y0 + 0.16, number), [at[0] - reach - 0.18, 0, at[2]], Math.PI / 2);
+    stage.piece(`Bags on the ${name.toLowerCase()}`, (b) => {
+      const rise = (door.y0 + 0.16 - LOADER.low) / 7.75;
+      for (const [i, d] of load.entries())
+        b.with(new THREE.Matrix4().makeRotationZ(Math.atan(rise)).setPosition(at[0] - 7.9 + d, LOADER.low + rise * d + 0.01, at[2] - 0.12), () => lyingBag(b, { ...BAGS[(number + i * 5) % 14]!, seed: 401 + number * 7 + i }));
+    });
+    return at;
+  };
+  const at = loaderAt(DOORS.holdFront, "Belt loader", 7, [1.2, 3.1, 5.4]);
+  const aft = loaderAt(DOORS.holdAft, "Rear belt loader", 12, [2.2, 6.1]);
+  stage.piece("Cart at the rear hold", (b) => {
+    baggageCart(b, { covered: false, number: 352 });
+    for (let n = 0; n < 4; n++) b.at(-0.95 + (n % 3) * 0.95, 0.52 + (n > 2 ? 0.29 : 0), (n % 2 ? 0.1 : -0.1), Math.PI / 2 + n * 0.06, () => lyingBag(b, { ...BAGS[(n * 5 + 2) % 14]!, seed: n + 680 }));
+  }, [aft[0] - 9.9, 0, aft[2] - 1.2], Math.PI / 2 + 0.12);
   // Cart train beside its low end, with a tug.
   const tug = await model("baggage-tractor", 2);
   const carts = [0, 3.7, 7.4];

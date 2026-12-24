@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { type AreaSpec, type Daylight, OUTSIDE, Stage } from "../area";
 import { AIRLINE, airlineMark, DEPARTURES, flightTable } from "../flights";
 import type { Kit } from "../kit";
+import { scannedBag } from "../models";
 import { drawnKey, plateKey } from "../prints";
 import { panel, pictogram, screen, text } from "../signs";
 import { binStation, domeCamera, downlight, fireExtinguisher, serviceDoor, skirting } from "../things/building";
@@ -35,7 +36,7 @@ export async function checkin(renderer: THREE.WebGLRenderer, opts: { baked?: boo
   roof(k);
   outside(k);
   desks(stage);
-  hall(stage);
+  await hall(stage);
   return stage.finish(renderer, CHECKIN_SPEC, opts);
 }
 
@@ -201,7 +202,7 @@ function desks(stage: Stage) {
   k.box("paint#16304f", 6.06, 1.26, 0.08, W / 2, 4.87, 0.045, { bevel: 0.01 });
 }
 
-function hall(stage: Stage) {
+async function hall(stage: Stage) {
   const k = stage.kit;
   // Two serpentine queues in front of the open desks.
   for (const [x0, x1] of [[8, 20], [28, 40]] as const) {
@@ -249,6 +250,10 @@ function hall(stage: Stage) {
     t.at(24.8, 0, 9.3, 2.4, () => trolley(t));
     t.at(3.6, 0, 12.4, 0.6, () => trolley(t));
   });
+  // Beside the passengers in the queue and at the desks.
+  stage.put(await scannedBag("soft-large"), [23.85, 0, 7.45], -0.4, "Large soft case");
+  stage.put(await scannedBag("shoulder"), [23.45, 0, 8.05], 1.9, "Backpack");
+  stage.put(await scannedBag("hard"), [22.5, 0, 8.7], 0.7, "Hard case");
   stage.piece("Bags on a trolley", (t) => {
     t.at(24.8, 0, 9.3, 2.4, () => {
       t.at(0, 0.21, -0.08, 0, () => bag(t, { ...BAGS[1]!, seed: 201, tag: false }));

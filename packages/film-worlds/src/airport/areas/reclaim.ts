@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { type AreaSpec, type Daylight, Stage } from "../area";
 import { AIRLINE, type Flight, flightTable } from "../flights";
 import type { Kit } from "../kit";
+import { scannedBag } from "../models";
 import { plateKey } from "../prints";
 import { panel, pictogram, screen, text } from "../signs";
 import { binStation, domeCamera, downlight, fireExtinguisher, glassScreen, linearLamp, serviceDoor, skirting, sprinkler } from "../things/building";
@@ -41,7 +42,7 @@ export async function reclaim(renderer: THREE.WebGLRenderer, opts: { baked?: boo
   const stage = new Stage();
   shell(stage.kit);
   for (const [i, loop] of CAROUSELS.entries()) await carousel(stage, loop, i + 1);
-  furnish(stage);
+  await furnish(stage);
   return stage.finish(renderer, RECLAIM_SPEC, opts);
 }
 
@@ -143,7 +144,7 @@ async function carousel(stage: Stage, loop: Loop, number: number) {
   }
 }
 
-function furnish(stage: Stage) {
+async function furnish(stage: Stage) {
   const k = stage.kit;
   // Baggage service desk on the left wall.
   k.at(1.9, 0, 4.4, Math.PI / 2, () => {
@@ -183,5 +184,7 @@ function furnish(stage: Stage) {
   beltLine(k, [[22.8, 25.4], [22.8, 27.4]]);
   k.box("plastic#141517", 3.1, 1.76, 0.07, 26.6, 1.3, 0.05, { bevel: 0.008 });
   stage.add(panel(3, 1.66, flightTable(ARRIVALS, "Arrivals", { arrivals: true }), { x: 26.6, y: 2.18, z: 0.088 }, { lit: 1, pxPerM: 560 }), "Arrivals board");
+  stage.put(await scannedBag("soft-cabin"), [15.75, 0, 9.95], 2.8, "Cabin case");
+  stage.put(await scannedBag("hand"), [11.15, 0, 10.0], 0.3, "Tote");
   stage.piece("Bag left by the seats", (b) => bag(b, { ...BAGS[5]!, seed: 311 }), [30.4, 0, 6.6], -0.7);
 }

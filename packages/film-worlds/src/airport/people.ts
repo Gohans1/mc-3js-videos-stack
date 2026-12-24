@@ -7,7 +7,7 @@ import { puppet, type Puppet } from "../office-tower/body";
 import { AIRLINE } from "./flights";
 import { Kit } from "./kit";
 import { loadMaterials } from "./materials";
-import { badge, earDefenders } from "./things/props";
+import { badge, earDefenders, type Holder } from "./things/props";
 import { worldUrl } from "./url";
 
 const lum = ([r, g, b]: RgbColor) => 0.3 * r + 0.59 * g + 0.11 * b;
@@ -29,7 +29,7 @@ function brightVest(person: THREE.Object3D, colour: RgbColor) {
   paintClothes(person, (p, rgb) => {
     const [r, , b] = rgb;
     if (p.y < 0.85 || p.y > 1.58 || Math.abs(p.x) > 0.3 || r - b < r * 0.17) return null;
-    const shade = Math.min(1.15, Math.max(0.4, lum(rgb) / 170));
+    const shade = Math.min(1.12, Math.max(0.62, 0.35 + lum(rgb) / 230));
     return colour.map((v) => Math.min(245, v * shade)) as RgbColor;
   });
 }
@@ -40,14 +40,19 @@ const boots = (person: THREE.Object3D) =>
 
 /** Every cloth and hat pixel darkened: a light blue foreign uniform becomes a midnight blue one. */
 const dark = (person: THREE.Object3D, by: RgbColor) => void paintClothes(person, (_, rgb) => rgb.map((v, i) => v * by[i]!) as RgbColor, { materialMatch: /_(body|helmet|equipment)$/ });
-/** The word on the chest patch goes. */
-const plainPatch = (person: THREE.Object3D) => void paintClothes(person, (p, rgb) => (p.y > 1.12 && Math.abs(p.x) < 0.22 && p.z > 0 && lum(rgb) > 95 ? [24, 25, 28] : null));
+/** The cap is painted on the head's picture: its light blue cloth goes dark too. */
+const darkCap = (person: THREE.Object3D) => void paintClothes(person, (p, rgb) => (p.y > 1.66 && rgb[2] > rgb[0] * 1.06 ? (rgb.map((v, i) => v * [0.3, 0.32, 0.4][i]!) as RgbColor) : null), { materialMatch: /_head$/ });
+/** The words on the chest and the cap go. */
+const plainPatch = (person: THREE.Object3D) => {
+  paintClothes(person, (p, rgb) => (p.y > 1.12 && Math.abs(p.x) < 0.22 && p.z > 0 && lum(rgb) > 95 ? [24, 25, 28] : null));
+  paintClothes(person, (p, rgb) => (p.z > 0.05 && Math.abs(p.x) < 0.07 && lum(rgb) > 60 ? [24, 25, 28] : null), { materialMatch: /_hat$/ });
+};
 
 function navySkirt(person: THREE.Object3D) {
   dyeTop(person, { top: AIRLINE.navy, contrast: 0.7 });
   const navy = new THREE.Color(AIRLINE.navy).convertLinearToSRGB();
   paintClothes(person, (p, rgb) => {
-    if (p.y < 0.47 || p.y > 1.02 || Math.abs(p.x) > 0.24 || lum(rgb) > 140) return null;
+    if (p.y < 0.4 || p.y > 1.02 || Math.abs(p.x) > 0.24 || lum(rgb) > 140) return null;
     const shade = 0.75 + Math.min(0.5, lum(rgb) / 200);
     return [navy.r, navy.g, navy.b].map((v) => v * 255 * shade) as RgbColor;
   });
@@ -59,7 +64,11 @@ interface Role {
   /** Someone else's head. */
   head?: string;
   wear?: (person: THREE.Object3D) => void;
-  hang?: "ears" | "pass";
+  /** Left at home: pieces of the body's own file, by the end of their material's name. */
+  without?: "glasses" | "hat" | "pistol" | "helmet";
+  hang?: "ears";
+  /** Wears a staff pass with this name on it. */
+  pass?: string;
 }
 
 const YELLOW: RgbColor = [214, 226, 42];
@@ -71,20 +80,20 @@ export const ROLES = {
   sorter: { label: "Baggage handler", body: "Construction_Female_01", head: "Female_Adult_13", wear: (p) => (brightVest(p, YELLOW), boots(p)), hang: "ears" },
   driver: { label: "Tug driver", body: "Construction_Male_02", head: "Male_Adult_07", wear: (p) => hiVis(p, ORANGE), hang: "ears" },
   officer: { label: "Security officer", body: "Security_Male_01" },
-  screener: { label: "Security officer", body: "Security_Female_01" },
+  screener: { label: "Security officer", body: "Security_Female_01", without: "pistol" },
   captain: { label: "Captain", body: "Pilot_Male_01" },
-  copilot: { label: "First officer", body: "Pilot_Female_01" },
+  copilot: { label: "First officer", body: "Pilot_Female_01", without: "hat" },
   steward: { label: "Cabin crew", body: "Business_Male_02" },
   stewardess: { label: "Cabin crew", body: "Business_Female_03", wear: navySkirt },
-  checkinAgent: { label: "Check-in agent", body: "Business_Female_02", wear: (p) => void dyeTop(p, { top: AIRLINE.navy, contrast: 0.7 }), hang: "pass" },
-  gateAgent: { label: "Gate agent", body: "Business_Male_06", hang: "pass" },
+  checkinAgent: { label: "Check-in agent", body: "Business_Female_02", without: "glasses", wear: (p) => void dyeTop(p, { top: AIRLINE.navy, contrast: 0.7 }), pass: "M. SOLBERG" },
+  gateAgent: { label: "Gate agent", body: "Business_Male_06", pass: "J. ABARA" },
   agent: { label: "Federal agent", body: "Business_Male_05" },
   agentTwo: { label: "Federal agent", body: "Business_Female_04" },
   agentThree: { label: "Federal agent", body: "Business_Male_04" },
   controller: { label: "Control room operator", body: "Business_Male_03" },
-  clerk: { label: "Cargo clerk", body: "Business_Male_06", wear: (p) => hiVis(p, YELLOW, 1.0), hang: "pass" },
+  clerk: { label: "Cargo clerk", body: "Business_Male_06", wear: (p) => hiVis(p, YELLOW, 1.0), pass: "T. KOVAC" },
   collector: { label: "Driver at the cargo counter", body: "Delivery_Male_01" },
-  police: { label: "Airport police officer", body: "Police_Male_01", wear: (p) => dark(p, [0.4, 0.42, 0.5]) },
+  police: { label: "Airport police officer", body: "Police_Male_01", wear: (p) => (dark(p, [0.4, 0.42, 0.5]), darkCap(p)) },
   policeTwo: { label: "Airport police sergeant", body: "Police_Male_03" },
   policewoman: { label: "Airport police officer", body: "Security_Female_01", head: "Female_Adult_12", wear: plainPatch },
   tactical: { label: "Armed response officer", body: "Police_Female_01" },
@@ -95,12 +104,12 @@ export const ROLES = {
   firefighterTwo: { label: "Airport firefighter", body: "Fire_Male_03" },
   marshaller: { label: "Aircraft marshaller", body: "Construction_Male_02", head: "Male_Adult_08", wear: (p) => hiVis(p, YELLOW), hang: "ears" },
   border: { label: "Passport officer", body: "Security_Male_01", head: "Male_Adult_14" },
-  borderTwo: { label: "Passport officer", body: "Security_Female_01", head: "Female_Adult_06" },
+  borderTwo: { label: "Passport officer", body: "Security_Female_01", head: "Female_Adult_08", without: "pistol", wear: plainPatch },
   customs: { label: "Customs officer", body: "Security_Male_01", head: "Male_Adult_17" },
-  towerController: { label: "Tower controller", body: "Business_Male_06", head: "Male_Adult_12", hang: "pass" },
-  towerControllerTwo: { label: "Tower controller", body: "Business_Female_04", hang: "pass" },
-  mechanic: { label: "Aircraft mechanic", body: "Construction_Male_08", head: "Male_Adult_04", wear: (p) => (brightVest(p, ORANGE), boots(p)) },
-  cleaner: { label: "Cleaner", body: "Construction_Female_01", head: "Female_Adult_09", wear: (p) => (brightVest(p, YELLOW), boots(p)) },
+  towerController: { label: "Tower controller", body: "Business_Male_06", head: "Male_Adult_12", pass: "S. LINDQVIST" },
+  towerControllerTwo: { label: "Tower controller", body: "Business_Female_04", pass: "E. MARSH" },
+  mechanic: { label: "Aircraft mechanic", body: "Construction_Male_08", without: "helmet", head: "Male_Adult_04", wear: (p) => (brightVest(p, ORANGE), boots(p)) },
+  cleaner: { label: "Cleaner", body: "Construction_Female_01", without: "helmet", head: "Female_Adult_09", wear: (p) => (brightVest(p, YELLOW), boots(p)) },
   hijacker: { label: "The hijacker", body: "Male_Adult_11" },
   passenger1: { label: "Passenger", body: "Male_Adult_02" },
   passenger2: { label: "Passenger", body: "Male_Adult_03" },
@@ -149,7 +158,8 @@ async function acts(names: readonly Act[]): Promise<Record<string, ActSpec>> {
   return Object.fromEntries(await Promise.all(entries));
 }
 
-async function built(draw: (k: Kit) => void) {
+/** Kit pieces as one movable group, for something a person carries. */
+export async function built(draw: (k: Kit) => void) {
   const k = new Kit();
   draw(k);
   const set = await loadMaterials(k.keys);
@@ -168,7 +178,7 @@ function hang(person: THREE.Object3D, boneName: string, thing: THREE.Object3D, a
 }
 
 /** Staff pass on a ribbon round the neck, laid on the chest wherever this body's cloth is. */
-async function wearPass(person: THREE.Object3D) {
+async function wearPass(person: THREE.Object3D, holder: Holder) {
   person.updateMatrixWorld(true);
   const [neck, spine] = ["Neck", "Spine2"].map((name) => person.getObjectByName(`mixamorig${name}`)!);
   const cloth = person.getObjectsByProperty("isSkinnedMesh", true).filter((o) => /_body$/.test((o as unknown as THREE.SkinnedMesh<THREE.BufferGeometry, THREE.Material>).material.name));
@@ -178,7 +188,8 @@ async function wearPass(person: THREE.Object3D) {
   const chest = (x: number, y: number) => {
     ray.set(new THREE.Vector3(x, y, 1), new THREE.Vector3(0, 0, -1));
     z = ray.intersectObjects(cloth, false)[0]?.point.z ?? z;
-    return new THREE.Vector3(x, y, z + 0.005);
+    // The belly comes forward once the body leaves its bind pose, so the ribbon hangs further out the lower it gets.
+    return new THREE.Vector3(x, y, z + 0.005 + Math.max(0, y0 - y - 0.1) * 0.12);
   };
   const DROP = 0.36;
   const half = (s: number) => Array.from({ length: 13 }, (_, i) => chest(s * (0.006 + 0.066 * (1 - i / 12) ** 0.8), y0 + 0.01 - (i / 12) * DROP));
@@ -186,7 +197,7 @@ async function wearPass(person: THREE.Object3D) {
   const card = chest(0, y0 - DROP - 0.085);
   const thing = await built((k) => {
     k.strap(`fabric${AIRLINE.navy}`, ribbon.map((p) => p.toArray()), 0.014, [0, 0, 1], 0.0012);
-    k.with(new THREE.Matrix4().makeRotationX(Math.PI / 2).setPosition(card.x, card.y, card.z), () => badge(k));
+    k.with(new THREE.Matrix4().makeRotationX(Math.PI / 2).setPosition(card.x, card.y, card.z), () => badge(k, holder));
   });
   person.updateMatrixWorld(true);
   spine!.attach(thing);
@@ -202,11 +213,12 @@ export async function makePerson(name: RoleName, size = 1024): Promise<Performer
     matchSkinTone(person);
   }
   // Ground staff wear ear defenders, not the hard hats Rocketbox gives its workers.
-  if (role.head) for (const hat of person.getObjectsByProperty("isSkinnedMesh", true)) if (/_helmet$/.test((hat as unknown as THREE.SkinnedMesh<THREE.BufferGeometry, THREE.Material>).material.name)) hat.removeFromParent();
+  const without = role.without ?? (role.hang === "ears" ? "helmet" : undefined);
+  if (without) for (const o of person.getObjectsByProperty("isSkinnedMesh", true)) if ((o as unknown as THREE.SkinnedMesh<THREE.BufferGeometry, THREE.Material>).material.name.endsWith(`_${without}`)) o.removeFromParent();
   role.wear?.(person);
   person.name = role.label;
   if (role.hang === "ears") hang(person, "Head", await built((k) => earDefenders(k)), [0, 0.075, 0.015]);
-  if (role.hang === "pass") await wearPass(person);
+  if (role.pass) await wearPass(person, { face: name, name: role.pass, job: role.label });
   person.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;
     o.castShadow = o.receiveShadow = true;

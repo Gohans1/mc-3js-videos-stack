@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { type AreaSpec, type Daylight, OUTSIDE, Stage } from "../area";
 import { AIRLINE, flightTable } from "../flights";
 import type { Kit } from "../kit";
-import { model } from "../models";
+import { model, scannedBag } from "../models";
 import { drawnKey, plateKey } from "../prints";
 import { panel, pictogram, text } from "../signs";
 import { customsBench, customsChannel } from "../things/border";
@@ -285,7 +285,7 @@ async function furnish(stage: Stage) {
     g.addColorStop(1, "#0f3a4a");
     c.fillStyle = g;
     c.fillRect(0, 0, w, h);
-    text(c, "Welcome to Averly", w * 0.08, h * 0.12, h * 0.066, { weight: 700, max: w * 0.84 });
+    text(c, "Welcome to Halven", w * 0.08, h * 0.12, h * 0.066, { weight: 700, max: w * 0.84 });
     text(c, "The harbour is 20 minutes away", w * 0.08, h * 0.185, h * 0.03, { weight: 400, max: w * 0.84 });
   } })));
   k.at(12.9, 0, M + 2.4, Math.PI, () => signPost(k, ["Please keep the", "exit clear"]));
@@ -296,6 +296,8 @@ async function furnish(stage: Stage) {
     trolley(t);
     t.at(0, 0.21, 0.04, 0, () => bag(t, { ...BAGS[4]!, seed: 71 }));
   }, [20.8, 0, 24.6], 2.1);
+  stage.put(await scannedBag("hard"), [16.95, 0, 19.75], 0.4, "Hard case");
+  stage.put(await scannedBag("soft-small"), [22.05, 0, 19.95], -0.5, "Small bag");
   stage.piece("Bags by the seats", (b) => {
     b.at(12.2, 0, 25.9, 0.4, () => bag(b, { ...BAGS[3]!, seed: 72, handle: 0.35 }));
     b.at(18.9, 0, 28.7, -0.5, () => bag(b, { ...BAGS[8]!, seed: 73 }));

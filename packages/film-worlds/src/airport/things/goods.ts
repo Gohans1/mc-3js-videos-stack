@@ -27,7 +27,7 @@ const cargoLabel = (n: number) =>
     barcode(c, w * 0.08, h * 0.18, w * 0.84, h * 0.22, 40 + n);
     text(c, `417-20${91 + n} 88${40 + n}`, w / 2, h * 0.46, h * 0.075, { align: "center", colour: "#15181b" });
     text(c, "Dest", w * 0.08, h * 0.56, h * 0.045, { colour: "#15181b", weight: 400 });
-    text(c, ["KSV", "HVN", "BRC", "OSL"][n % 4]!, w * 0.08, h * 0.68, h * 0.17, { colour: "#15181b", weight: 800 });
+    text(c, ["KSV", "HXV", "CLD", "ORM"][n % 4]!, w * 0.08, h * 0.68, h * 0.17, { colour: "#15181b", weight: 800 });
     text(c, "Pcs", w * 0.62, h * 0.56, h * 0.045, { colour: "#15181b", weight: 400 });
     text(c, String(4 + ((n * 7) % 23)), w * 0.62, h * 0.68, h * 0.17, { colour: "#15181b", weight: 700 });
     text(c, `Total wt  ${(112 + n * 37.5).toFixed(1)} kg`, w * 0.08, h * 0.88, h * 0.065, { colour: "#15181b", weight: 500 });

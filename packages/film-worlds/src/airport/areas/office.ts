@@ -4,6 +4,7 @@ import { type Area, type AreaSpec, type Daylight, OUTSIDE, Stage } from "../area
 import type { Kit } from "../kit";
 import { plateKey } from "../prints";
 import { caseBoard } from "../things/board";
+import { newspaper } from "../things/props";
 import { panelLamp, serviceDoor, skirting } from "../things/building";
 import { document } from "../things/feeds";
 import { binders, blind, deskLamp, deskPhone, filingCabinet, keyboard, MONITOR, monitor, mug, PAGE, papers, tileCeiling, workDesk } from "../things/office";
@@ -115,10 +116,7 @@ function desk(stage: Stage) {
   });
   const s = screen(MONITOR.w, MONITOR.h, (c, w, h) => document(c, w, h), { x: x - 0.52 - Math.sin(0.25) * -MONITOR.z, y: 0.74 + MONITOR.y, z: z + 0.18 - Math.cos(0.25) * MONITOR.z, ry: Math.PI - 0.25 }, { lit: 0.9, pxPerM: 1700 });
   stage.add(s.mesh, "Office screen");
-  stage.piece("Newspaper", (p) => {
-    p.box("wall#dcd8cb", 0.38, 0.006, 0.28, 0, 0, 0, { bevel: 0.002 });
-    p.print("print_newspaper", 0.38, 0.56, 0, 0.0075, -0.14, { rx: -Math.PI / 2 });
-  }, [x + 0.62, 0.745, z - 0.02], Math.PI + 0.2);
+  stage.piece("Newspaper", newspaper, [x + 0.62, 0.742, z - 0.02], Math.PI + 0.2);
 }
 
 function furniture(k: Kit) {

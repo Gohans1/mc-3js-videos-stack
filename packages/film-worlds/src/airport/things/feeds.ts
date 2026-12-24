@@ -77,7 +77,7 @@ export function airMap(c: Pen, w: number, h: number, t: number, watch = true) {
     c.arc(w * 0.47, h * 0.37, r * h, 0, 7);
     c.stroke();
   }
-  for (const [x, y, name] of [[0.47, 0.37, "HVN"], [0.79, 0.25, "KSV"], [0.21, 0.6, "CLD"], [0.64, 0.12, "ORM"]] as const) {
+  for (const [x, y, name] of [[0.47, 0.37, "HXV"], [0.79, 0.25, "KSV"], [0.21, 0.6, "CLD"], [0.64, 0.12, "ORM"]] as const) {
     c.strokeStyle = "#7fc4cc";
     c.lineWidth = h * 0.003;
     c.strokeRect(x * w - h * 0.008, y * h - h * 0.008, h * 0.016, h * 0.016);
@@ -126,7 +126,7 @@ export const watchList: Draw = (c, w, h) => {
   c.fillRect(0, 0, w, h * 0.11);
   text(c, "OPEN CASES", w * 0.03, h * 0.058, h * 0.055);
   text(c, "14 active", w * 0.97, h * 0.058, h * 0.042, { align: "right", weight: 400 });
-  const rows = [["24/117", "Missing bags, hall 2", "HVN", "High"], ["24/112", "Cargo cage access", "HVN", "High"], ["24/109", "Badge used twice", "KSV", "Medium"], ["24/104", "Unattended case", "CLD", "Closed"], ["24/098", "Seal number mismatch", "HVN", "Medium"], ["24/091", "Lost radio", "ORM", "Low"], ["24/088", "Fence alarm, gate 4", "KSV", "Closed"], ["24/083", "Staff door left open", "HVN", "Low"], ["24/080", "Late load sheet", "CLD", "Closed"]];
+  const rows = [["24/117", "Missing bags, hall 2", "HXV", "High"], ["24/112", "Cargo cage access", "HXV", "High"], ["24/109", "Badge used twice", "KSV", "Medium"], ["24/104", "Unattended case", "CLD", "Closed"], ["24/098", "Seal number mismatch", "HXV", "Medium"], ["24/091", "Lost radio", "ORM", "Low"], ["24/088", "Fence alarm, gate 4", "KSV", "Closed"], ["24/083", "Staff door left open", "HXV", "Low"], ["24/080", "Late load sheet", "CLD", "Closed"]];
   for (const [i, r] of rows.entries()) {
     const y = h * (0.13 + i * 0.095);
     c.fillStyle = i === 0 ? "#26445f" : i % 2 ? "#0f1b24" : "#0b141b";

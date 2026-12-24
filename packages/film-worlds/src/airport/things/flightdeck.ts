@@ -22,7 +22,7 @@ export const DECK = {
   eye: [1.16, 2.72],
 } as const;
 
-const LINING = "laminate#a5a59d";
+const LINING = "laminate#b7bab7";
 const TRIM = "plastic#5b5f60";
 const DARK = "paint#3a3f42";
 const DEG = Math.PI / 180;
@@ -76,11 +76,8 @@ function shell(k: Kit) {
     k.pipe(DARK, post.map(([x, y, z]) => [x, y - 0.035, z] as const), 0.026, { sides: 12, bend: 0.1 });
   });
   k.floor("mat#33373a", -1.5, 1.2, 1.5, DECK.wall, 0);
-  // Lip along the wall at window height, and the ceiling's joints.
-  for (const s of [-1, 1]) {
-    k.pipe(TRIM, [2.05, 2.3, 2.6, 2.9, 3.2, 3.54].map((z) => [s * (deckWidth(z, 0.98) - 0.012), 0.98, z] as const), 0.017, { bend: 0.2 });
-    for (const z of [2.62, 3.12]) k.pipe("rubber#5a5b57", Array.from({ length: 12 }, (_, i) => 1.76 + 0.045 * i).map((y) => [s * Math.max(0.36, deckWidth(z, Math.min(y, 1.99)) - 0.001), y, z] as const).slice(0, 5), 0.0025, { bend: 0.1, sides: 6 });
-  }
+  // Lip along the wall at window height.
+  for (const s of [-1, 1]) k.pipe(TRIM, [2.05, 2.3, 2.6, 2.9, 3.2, 3.54].map((z) => [s * (deckWidth(z, 0.98) - 0.012), 0.98, z] as const), 0.017, { bend: 0.2 });
 }
 
 /** Coaming between the glareshield and the windscreen, and plates from the main panel out to the walls. */
@@ -117,8 +114,8 @@ function consoles(k: Kit) {
     const inner = 0.92;
     const z = [2.02, 2.25, 2.5, 2.75, 3.0, 3.16];
     const top = polygon([...z.map((v) => [s * (deckWidth(v, 0.62) + 0.04), -v] as const), ...z.map((v) => [s * (inner + Math.max(0, 2.3 - v) * 0.1), -v] as const).reverse()]);
-    k.extrude("paint#6a6f70", top, 0.03, { bevel: 0.004, matrix: new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition(0, 0.615, 0) });
-    k.box("paint#585d5f", 0.02, 0.6, 1.14, s * (inner + 0.012), 0, 2.59, { bevel: 0.004 });
+    k.extrude("paint#848a8c", top, 0.03, { bevel: 0.004, matrix: new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition(0, 0.615, 0) });
+    k.box("paint#767d80", 0.02, 0.6, 1.14, s * (inner + 0.012), 0, 2.59, { bevel: 0.004 });
     k.box("paint#44494b", 0.012, 0.22, 0.34, s * (inner - 0.002), 0.3, 2.85, { bevel: 0.006 });
     // Mask stowage: twin doors and red grips.
     k.at(s * 1.09, 0.63, 2.74, 0, () => {
@@ -282,7 +279,7 @@ function clutter(k: Kit) {
     c.fillStyle = "#efeee6";
     c.fillRect(0, 0, w, h);
     const random = mulberry32(4);
-    text(c, "NW 218   HVN - KSV", w * 0.06, h * 0.05, h * 0.03, { colour: "#15181a", font: "Consolas, monospace" });
+    text(c, "NW 218   HXV - KSV", w * 0.06, h * 0.05, h * 0.03, { colour: "#15181a", font: "Consolas, monospace" });
     for (let i = 0; i < 26; i++) text(c, Array.from({ length: 5 }, () => String(Math.floor(random() * 9000) + 1000)).join("  "), w * 0.06, h * (0.12 + i * 0.032), h * 0.021, { colour: "#24282b", weight: 400, font: "Consolas, monospace", max: w * 0.88 });
   } });
   k.print(sheet, 0.148, 0.21, 0.02, 0.4155, 2.98, { rx: -Math.PI / 2, rz: 0.22 });

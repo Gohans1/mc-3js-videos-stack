@@ -4,7 +4,8 @@ import * as THREE from "three";
 import type { Stage } from "../area";
 import { type Kit, roundRect, type V3 } from "../kit";
 import { model } from "../models";
-import { drawnKey } from "../prints";
+import { AIRLINE } from "../flights";
+import { barcode, drawnKey, idPhoto } from "../prints";
 import { screen, text } from "../signs";
 import { shellGeometry } from "./luggage";
 
@@ -173,10 +174,70 @@ export function cashBundle(k: Kit, seed = 1, ink = false) {
   if (ink) k.geo("paint#a11d6a", new THREE.CircleGeometry(0.017, 18), new THREE.Matrix4().makeRotationX(-Math.PI / 2).scale(new THREE.Vector3(1, 0.6, 1)).setPosition(0.045, 0.0135, 0.008));
 }
 
-/** ID card in a holder with a clip; print side up, or worn when stood upright. */
-export function badge(k: Kit) {
+/** Broadsheet newspaper folded in half, 380 x 285 mm, front page up, its masthead towards -z. */
+export function newspaper(k: Kit) {
+  for (let i = 0; i < 7; i++) k.box("paint#d6d2c4", 0.38 - (i % 3) * 0.0015, 0.0012, 0.285 - ((i * 2) % 3) * 0.002, (i % 2) * 0.0008, i * 0.0013, 0, { bevel: 0 });
+  k.pipe("paint#d6d2c4", [[-0.19, 0.0048, 0.1425], [0.19, 0.0048, 0.1425]], 0.0046, { sides: 10 });
+  k.print(drawnKey("newspaper", { w: 0.38, h: 0.285, pxPerM: 4200, roughness: 0.92, pictures: ["cctv/baggage.jpg"], draw: (c, w, h, [photo]) => {
+    const ink = "#1f1e1b";
+    const serif = "Georgia, serif";
+    c.fillStyle = "#dcd8cb";
+    c.fillRect(0, 0, w, h);
+    text(c, "The Harbour Courier", w / 2, h * 0.095, h * 0.115, { align: "center", colour: ink, font: serif, weight: 700 });
+    c.fillStyle = ink;
+    c.fillRect(w * 0.035, h * 0.17, w * 0.93, 3);
+    text(c, "Friday 24 May          City edition          No. 21,408", w / 2, h * 0.192, h * 0.022, { align: "center", colour: ink, font: serif, weight: 400 });
+    c.fillRect(w * 0.035, h * 0.212, w * 0.93, 1);
+    text(c, "Airport opens its bag rooms to cameras", w / 2, h * 0.275, h * 0.082, { align: "center", colour: ink, font: serif, weight: 700, max: w * 0.93 });
+    c.filter = "grayscale(1) contrast(0.85) sepia(0.12)";
+    c.drawImage(photo!, w * 0.035, h * 0.34, w * 0.6, h * 0.52);
+    c.filter = "none";
+    text(c, "The make-up hall at Halven International, where 9,000 bags pass on a working day.", w * 0.035, h * 0.885, h * 0.021, { colour: ink, font: serif, weight: 400, max: w * 0.6 });
+    const random = mulberry32(4);
+    const column = (x: number, y0: number, y1: number, cw: number) => {
+      for (let y = y0; y < y1; y += 0.0215) {
+        c.fillStyle = `rgba(31,30,27,${0.62 + random() * 0.2})`;
+        const last = random() < 0.12;
+        for (let at = 0; at < (last ? 0.4 + random() * 0.4 : 1); ) {
+          const word = 0.05 + random() * 0.13;
+          c.fillRect(w * (x + at * cw), h * y, w * cw * Math.min(word, 1 - at), h * 0.0095);
+          at += word + 0.022;
+        }
+      }
+    };
+    text(c, "Port strike enters second week", w * 0.66, h * 0.365, h * 0.034, { colour: ink, font: serif, weight: 700, max: w * 0.305 });
+    column(0.66, 0.41, 0.98, 0.145);
+    column(0.822, 0.41, 0.98, 0.145);
+    for (let i = 0; i < 4; i++) column(0.035 + i * 0.153, 0.915, 0.98, 0.142);
+  } }), 0.38, 0.285, 0, 0.0096, 0, { rx: -Math.PI / 2 });
+}
+
+/** Whose staff pass it is: `face` is a role of the cast. */
+export interface Holder {
+  face: string;
+  name: string;
+  job: string;
+}
+
+const passKey = ({ face, name, job }: Holder) =>
+  drawnKey(`pass_${face}`, { w: 0.054, h: 0.086, pxPerM: 6000, roughness: 0.3, pictures: [`faces/${face}.jpg`], draw: (c, w, h, [photo]) => {
+    c.fillStyle = "#f5f6f6";
+    c.fillRect(0, 0, w, h);
+    c.fillStyle = AIRLINE.navy;
+    c.fillRect(0, 0, w, h * 0.2);
+    text(c, "HALVEN INTL", w / 2, h * 0.07, h * 0.06, { align: "center" });
+    text(c, "AIRSIDE", w / 2, h * 0.145, h * 0.05, { align: "center", weight: 500 });
+    idPhoto(c, photo!, w * 0.25, h * 0.225, w * 0.5, h * 0.375);
+    text(c, name, w / 2, h * 0.65, h * 0.06, { align: "center", colour: "#15181b", max: w * 0.9 });
+    text(c, job, w / 2, h * 0.715, h * 0.042, { align: "center", colour: "#15181b", weight: 400, max: w * 0.9 });
+    barcode(c, w * 0.15, h * 0.77, w * 0.7, h * 0.1, 3);
+    text(c, "EXP 03/28", w / 2, h * 0.93, h * 0.045, { align: "center", colour: "#a01b1b" });
+  } });
+
+/** Staff pass in a holder with a clip; print side up, or worn when stood upright. */
+export function badge(k: Kit, holder: Holder = { face: "handler", name: "R. DORAN", job: "Ramp services" }) {
   k.box("plastic#dfe2e4", 0.06, 0.003, 0.094, 0, 0, 0, { bevel: 0.001 });
-  k.print("print_badge", 0.054, 0.086, 0, 0.00325, 0.001, { rx: -Math.PI / 2 });
+  k.print(passKey(holder), 0.054, 0.086, 0, 0.00325, 0.001, { rx: -Math.PI / 2 });
   k.box("rubber#d7dadb", 0.012, 0.0015, 0.04, 0, 0.002, -0.062, { bevel: 0.0005 });
   k.box("chrome", 0.013, 0.007, 0.022, 0, 0.001, -0.084, { bevel: 0.0025 });
 }
@@ -186,19 +247,13 @@ export function agentBadge(k: Kit) {
   k.box("leather#17181a", 0.076, 0.104, 0.007, 0, 0.106, 0, { bevel: 0.003 });
   k.box("leather#17181a", 0.076, 0.104, 0.007, 0, 0, 0, { bevel: 0.003 });
   k.box("leather#17181a", 0.07, 0.006, 0.004, 0, 0.102, -0.001, { bevel: 0.001 });
-  k.print(drawnKey("agent_card", { w: 0.066, h: 0.09, pxPerM: 6000, roughness: 0.35, draw: (c, w, h) => {
+  k.print(drawnKey("agent_card", { w: 0.066, h: 0.09, pxPerM: 6000, roughness: 0.35, pictures: ["faces/agent.jpg"], draw: (c, w, h, [photo]) => {
     c.fillStyle = "#eef0ea";
     c.fillRect(0, 0, w, h);
     c.fillStyle = "#1d3a5c";
     c.fillRect(0, 0, w, h * 0.17);
     text(c, "FEDERAL AVIATION CRIMES UNIT", w / 2, h * 0.09, h * 0.055, { align: "center", max: w * 0.92 });
-    c.fillStyle = "#c3ccd2";
-    c.fillRect(w * 0.08, h * 0.23, w * 0.36, h * 0.38);
-    c.fillStyle = "#4d565e";
-    c.beginPath();
-    c.arc(w * 0.26, h * 0.37, w * 0.075, 0, 7);
-    c.ellipse(w * 0.26, h * 0.61, w * 0.15, h * 0.13, 0, Math.PI, 0);
-    c.fill();
+    idPhoto(c, photo!, w * 0.08, h * 0.22, w * 0.38, h * 0.4);
     for (const [i, line] of ["SPECIAL AGENT", "D. HOLLAND", "No. 4471"].entries()) text(c, line, w * 0.5, h * (0.28 + i * 0.12), h * 0.06, { colour: "#15181b", max: w * 0.44, weight: i === 1 ? 700 : 500 });
     text(c, "is an officer of this unit and is to be", w / 2, h * 0.72, h * 0.042, { align: "center", colour: "#33383d", weight: 400, max: w * 0.88 });
     text(c, "given every assistance in that duty", w / 2, h * 0.79, h * 0.042, { align: "center", colour: "#33383d", weight: 400, max: w * 0.88 });
