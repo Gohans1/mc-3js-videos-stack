@@ -15,7 +15,7 @@ Review: two separate reviewers per category, three for blood-studio. Each seat l
 | blood-core | running | - | - |
 | blood-studio | running | needs 3 reviewers, one as an ordinary user | - |
 | live-studio-spec | running | - | - |
-| issue-writer | preparation done, branch t3/blood-windows-port-prep: index, guide, 21 drafts | seat A round 1: 7 blockers (missing manifests, two wrong facts, two duplicates, version claims); seat B round 1 running | - |
+| issue-writer | preparation done, branch t3/blood-windows-port-prep: index, guide, 21 drafts | round 1: seat A 7 blockers, seat B 7; worker fixing, then two fresh reviewers | - |
 | shader-skill | running | - | - |
 | films-survey | stopped: almost all Minecraft. Branch t3/survey-film-port-needs kept, not merged | - | - |
 
