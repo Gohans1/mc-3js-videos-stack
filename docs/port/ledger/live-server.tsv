@@ -19,7 +19,7 @@ packages/live-studio/demo/voice_map.py	blood	todo
 packages/live-studio/film.mjs	blood	todo	
 packages/live-studio/help.mjs	blood	todo	leave out the Minecraft commands
 packages/live-studio/history.mjs	blood	todo	
-packages/live-studio/init.mjs	blood	todo	
+packages/live-studio/init.mjs	blood	todo	leave out setup:mc-sound
 packages/live-studio/note.mjs	blood	todo	
 packages/live-studio/notes.mjs	blood	todo	
 packages/live-studio/package.json	data	done	leave out mc-actor and mc-assets
@@ -38,7 +38,7 @@ packages/live-studio/src/api.mjs	blood	todo
 packages/live-studio/src/asset-recipes.d.mts	delete	todo	types of a .mjs module that moves to Blood
 packages/live-studio/src/asset-recipes.mjs	blood	todo	
 packages/live-studio/src/asset-timelines.mjs	blood	todo	
-packages/live-studio/src/assets.mjs	blood	todo	
+packages/live-studio/src/assets.mjs	blood	todo	only copying Global props into a film stays; placed objects and picks are Minecraft
 packages/live-studio/src/audio-assets.mjs	blood	todo	
 packages/live-studio/src/audio-process.mjs	blood	todo	
 packages/live-studio/src/bake-store.mjs	blood	todo	
@@ -63,7 +63,7 @@ packages/live-studio/src/compact-json.mjs	blood	todo
 packages/live-studio/src/compare-video-meta.ts	blood	todo	
 packages/live-studio/src/compare-videos.d.mts	delete	todo	types of a .mjs module that moves to Blood
 packages/live-studio/src/compare-videos.mjs	blood	todo	
-packages/live-studio/src/contract-keys.ts	blood	todo	
+packages/live-studio/src/contract-keys.ts	blood	todo	leave out placed objects and toon-face keys (placed.json, picks.json, face tracks)
 packages/live-studio/src/contract.ts	blood	todo	leave out FaceTimeline (toon faces) and Minecraft pack names
 packages/live-studio/src/crop.d.mts	delete	todo	types of a .mjs module that moves to Blood
 packages/live-studio/src/crop.mjs	ts-host	todo	imported by film or picture-page code in the browser; the Blood half gets its own port, held equal by a cross test
@@ -88,7 +88,7 @@ packages/live-studio/src/film-engine/r2-graphics-text.mjs	blood	todo
 packages/live-studio/src/film-engine/r2-markers-project.mjs	blood	todo	
 packages/live-studio/src/film-engine/r2-voice-script.mjs	blood	todo	
 packages/live-studio/src/film-engine/registry.mjs	blood	todo	
-packages/live-studio/src/film-engine/scene-lanes.mjs	blood	todo	
+packages/live-studio/src/film-engine/scene-lanes.mjs	blood	todo	its examples name Steve and placed objects: use a realistic actor
 packages/live-studio/src/film-engine/scopes.mjs	blood	todo	
 packages/live-studio/src/film-engine/timing-algebra.mjs	blood	todo	
 packages/live-studio/src/film-version.mjs	blood	todo	
@@ -148,7 +148,7 @@ packages/live-studio/src/openfilm-assets.mjs	blood	todo
 packages/live-studio/src/openfilm.mjs	blood	todo	
 packages/live-studio/src/own-tools.mjs	blood	todo	
 packages/live-studio/src/owner-watch.mjs	blood	todo	
-packages/live-studio/src/placed-lane.mjs	blood	todo	keep prop: objects; leave out block:, item: and mob:
+packages/live-studio/src/placed-lane.mjs	blood	todo	only copying Global props into a film stays; placed objects and picks are Minecraft
 packages/live-studio/src/ports.d.mts	delete	todo	types of a .mjs module that moves to Blood
 packages/live-studio/src/ports.mjs	blood	todo	
 packages/live-studio/src/project-clock.d.mts	delete	todo	types of a .mjs module that moves to Blood
@@ -258,7 +258,7 @@ packages/live-studio/test/camera-bake.test.ts	blood	todo
 packages/live-studio/test/camera-clock.test.mjs	blood	todo	
 packages/live-studio/test/camera-speed.test.mjs	ts-host	todo	tests browser-side film code by importing it; shared modules are tested in Blood as well
 packages/live-studio/test/captions.test.mjs	blood	todo	
-packages/live-studio/test/check.test.mjs	blood	todo	
+packages/live-studio/test/check.test.mjs	blood	todo	runs in templates/film: use templates/real-film, and leave out face tracks
 packages/live-studio/test/chunks.test.mjs	ts-host	todo	tests browser-side film code by importing it; shared modules are tested in Blood as well
 packages/live-studio/test/cli-catalog.test.mjs	blood	todo	leave out rows of Minecraft-only commands
 packages/live-studio/test/cli-runtime.test.mjs	blood	todo	
@@ -267,18 +267,18 @@ packages/live-studio/test/collab-guard.test.mjs	blood	todo
 packages/live-studio/test/collaboration.test.mjs	blood	todo	
 packages/live-studio/test/compare-video-probe-cache.test.mjs	blood	todo	
 packages/live-studio/test/compare-videos.test.mjs	blood	todo	
-packages/live-studio/test/contract-cam-text.test.mjs	blood	todo	use a prop: object in place of the block
+packages/live-studio/test/contract-cam-text.test.mjs	blood	todo	leave out the placed object cases
 packages/live-studio/test/contract-keys-nested.test.mjs	blood	todo	
 packages/live-studio/test/contract.test.mjs	blood	todo	
 packages/live-studio/test/crop.test.mjs	ts-host	todo	tests browser-side film code by importing it; shared modules are tested in Blood as well
 packages/live-studio/test/favorites.test.mjs	blood	todo	
-packages/live-studio/test/film-cli-e2e.test.mjs	blood	todo	
+packages/live-studio/test/film-cli-e2e.test.mjs	blood	todo	runs in templates/film: use templates/real-film, and leave out face tracks
 packages/live-studio/test/film-console.test.mjs	blood	todo	
 packages/live-studio/test/film-engine-args.test.mjs	blood	todo	
 packages/live-studio/test/film-engine-audio.test.mjs	blood	todo	
 packages/live-studio/test/film-engine-batch.test.mjs	blood	todo	
 packages/live-studio/test/film-engine-cam-shots.test.mjs	blood	todo	
-packages/live-studio/test/film-engine-lanes-presets.test.mjs	blood	todo	use a prop: object in place of the block
+packages/live-studio/test/film-engine-lanes-presets.test.mjs	blood	todo	leave out the placed object cases
 packages/live-studio/test/film-engine-timing-edit.test.mjs	blood	todo	
 packages/live-studio/test/film-files.test.mjs	blood	todo	
 packages/live-studio/test/film.test.mjs	blood	todo	
@@ -308,7 +308,7 @@ packages/live-studio/test/helpers/tailscale-down.mjs	blood	todo
 packages/live-studio/test/helpers/tiny-mp4.mjs	blood	todo	
 packages/live-studio/test/helpers/webview.mjs	blood	todo	
 packages/live-studio/test/history.test.mjs	blood	todo	
-packages/live-studio/test/keys.test.mjs	blood	todo	
+packages/live-studio/test/keys.test.mjs	blood	todo	runs in templates/film: use templates/real-film, and leave out face tracks
 packages/live-studio/test/layer-timing.test.mjs	ts-host	todo	tests browser-side film code by importing it; shared modules are tested in Blood as well
 packages/live-studio/test/lesson-files.test.mjs	blood	todo	
 packages/live-studio/test/lesson-inspector.test.mjs	blood	todo	
@@ -380,7 +380,7 @@ packages/live-studio/test/spatial-reverb-span.test.ts	blood	todo
 packages/live-studio/test/speed-curve-dom.test.mjs	blood	todo	
 packages/live-studio/test/speed-curve.test.mjs	ts-host	todo	tests browser-side film code by importing it; shared modules are tested in Blood as well
 packages/live-studio/test/studio-notes-ux.test.mjs	blood	todo	
-packages/live-studio/test/studio-ui-ux.test.mjs	blood	todo	use a prop: object in place of the block
+packages/live-studio/test/studio-ui-ux.test.mjs	blood	todo	leave out the placed object cases
 packages/live-studio/test/studio-ws4-fixes.test.ts	blood	todo	
 packages/live-studio/test/tailscale-route.test.mjs	blood	todo	
 packages/live-studio/test/timed-film.test.mjs	blood	todo	
@@ -420,7 +420,7 @@ packages/live-studio/test/voice-playground-region.test.mjs	blood	todo
 packages/live-studio/test/voice-playground-scopes.test.mjs	blood	todo	
 packages/live-studio/test/voice-playground-transcripts.test.mjs	blood	todo	
 packages/live-studio/test/voice-view.test.mjs	blood	todo	
-packages/live-studio/test/wrong-place.test.mjs	blood	todo	
+packages/live-studio/test/wrong-place.test.mjs	blood	todo	runs in templates/film: use templates/real-film, and leave out face tracks
 packages/live-studio/tsconfig.json	data	done	
 packages/live-studio/vite.config.ts	delete	todo	configures the React app that Blood replaces
 packages/live-studio/voice-mobile/app.js	blood	todo	

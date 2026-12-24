@@ -23,7 +23,7 @@ templates/real-film/lab/relight.ts	ts-host	done	called every frame by three.js f
 templates/real-film/lab/scout.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
 templates/real-film/lab/vram.ts	webgpu	todo	
 templates/real-film/lessons/.gitkeep	data	done	
-templates/real-film/package.json	data	done	
+templates/real-film/package.json	data	done	leave out setup:mc-sound
 templates/real-film/sound.py	blood	todo	
 templates/real-film/sound/sfx/SOURCES.json	data	done	
 templates/real-film/sound/sfx_list.json	data	done	

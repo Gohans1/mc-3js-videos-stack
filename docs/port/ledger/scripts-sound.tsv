@@ -39,11 +39,11 @@ scripts/sound/get_sfx.py	blood	todo
 scripts/sound/ir.py	blood	todo	
 scripts/sound/listen.py	blood	todo	
 scripts/sound/match_ref.py	blood	todo	
-scripts/sound/mix.py	blood	todo	
+scripts/sound/mix.py	blood	todo	leave out placed objects and toon-face keys (placed.json, picks.json, face tracks)
 scripts/sound/mix_cache.py	blood	todo	
 scripts/sound/process.py	blood	todo	
 scripts/sound/requirements.txt	blood	todo	shrinks to the packages the kept model scripts need
-scripts/sound/spatial.py	blood	todo	
+scripts/sound/spatial.py	blood	todo	leave out placed objects and toon-face keys (placed.json, picks.json, face tracks)
 scripts/sound_zip.mjs	blood	todo	
 scripts/test/beats-fit.test.ts	blood	todo	
 scripts/test/beats-fixes.test.ts	blood	todo	
@@ -87,12 +87,12 @@ scripts/test/sound-kit-cli.test.ts	blood	todo
 scripts/test/sound-raw.test.mjs	blood	todo	
 scripts/test/sound-zip.test.mjs	blood	todo	
 scripts/test/stream5-audio-review.test.ts	blood	todo	
-scripts/test/test_spatial_audio.py	blood	todo	
+scripts/test/test_spatial_audio.py	blood	todo	leave out placed objects and toon-face keys (placed.json, picks.json, face tracks)
 scripts/test/timeline-fmt.test.mjs	blood	todo	
 scripts/test/voice-assemble-cues.test.mjs	blood	todo	
 scripts/test/voice-fixes.test.ts	blood	todo	
 scripts/test/voice.test.mjs	blood	todo	
-scripts/timeline_fmt.py	blood	todo	
+scripts/timeline_fmt.py	blood	todo	its examples name Steve and placed objects: use a realistic actor
 scripts/timeline_fmt.ts	blood	todo	
 scripts/voice/align.ts	blood	todo	
 scripts/voice/assemble.ts	blood	todo	

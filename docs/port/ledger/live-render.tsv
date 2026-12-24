@@ -60,7 +60,7 @@ packages/live-studio/src/page-film.mjs	blood	todo
 packages/live-studio/src/page.mjs	blood	todo	leave out the mc-actor and mc-assets chunks
 packages/live-studio/src/patch-draft.mjs	blood	todo	
 packages/live-studio/src/render-assets.mjs	blood	todo	
-packages/live-studio/src/render-cache.mjs	blood	todo	
+packages/live-studio/src/render-cache.mjs	blood	todo	leave out placed objects and toon-face keys (placed.json, picks.json, face tracks)
 packages/live-studio/src/render-cost.mjs	ts-host	todo	imported by film or picture-page code in the browser; the Blood half gets its own port, held equal by a cross test
 packages/live-studio/src/render-health.mjs	ts-host	todo	imported by film or picture-page code in the browser; the Blood half gets its own port, held equal by a cross test
 packages/live-studio/src/render-retry.mjs	blood	todo	

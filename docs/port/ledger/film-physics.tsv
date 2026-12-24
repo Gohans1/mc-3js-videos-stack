@@ -3,7 +3,7 @@ docs/port/ledger/film-physics.tsv	data	done
 packages/film-kit/.gitignore	data	done	
 packages/film-kit/data/shakify.LICENSE.txt	data	done	
 packages/film-kit/data/shakify.json	data	done	
-packages/film-kit/package.json	data	done	
+packages/film-kit/package.json	data	done	leave out mcmotion
 packages/film-kit/src/arc.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
 packages/film-kit/src/attention.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
 packages/film-kit/src/balance.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
@@ -36,8 +36,8 @@ packages/film-kit/src/spring.ts	ts-host	done	called every frame by three.js film
 packages/film-kit/src/startle.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
 packages/film-kit/src/steady.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
 packages/film-kit/src/steer.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
-packages/film-kit/src/steps.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
-packages/film-kit/src/touch.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-kit/src/steps.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host; leave out block sounds and pixel units
+packages/film-kit/src/touch.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host; leave out block sounds and pixel units
 packages/film-kit/src/transition.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
 packages/film-kit/src/tremor.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
 packages/film-kit/src/yawn.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
@@ -47,10 +47,9 @@ packages/film-kit/test/alive3.test.ts	ts-host	done	tests three.js film code by i
 packages/film-kit/test/alive4.test.ts	ts-host	done	tests three.js film code by importing it, so it runs in the same JavaScript host
 packages/film-kit/test/alive5.test.ts	ts-host	done	tests three.js film code by importing it, so it runs in the same JavaScript host
 packages/film-kit/test/alive6.test.ts	ts-host	done	tests three.js film code by importing it, so it runs in the same JavaScript host
-packages/film-kit/test/alive7.test.ts	ts-host	done	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-kit/test/alive7.test.ts	ts-host	done	leave out mcmotion
 packages/film-kit/test/film.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
 packages/film-kit/test/kit.test.ts	ts-host	done	tests three.js film code by importing it, so it runs in the same JavaScript host
-packages/film-kit/test/mcmotion.test.ts	ts-host	done	tests three.js film code by importing it, so it runs in the same JavaScript host
 packages/film-kit/test/ws2-safety.test.ts	ts-host	done	tests three.js film code by importing it, so it runs in the same JavaScript host
 packages/film-physics/package.json	data	done	
 packages/film-physics/src/analytical.test.ts	ts-host	done	tests three.js film code by importing it, so it runs in the same JavaScript host

@@ -1,7 +1,7 @@
 path	disposition	state	note
 docs/port/ledger/scripts-find.tsv	data	done	
 favorites/default.json	data	done	
-scripts/asset-search.ts	blood	todo	
+scripts/asset-search.ts	blood	todo	leave out the block, item and mob kinds
 scripts/asset.mjs	blood	todo	leave out pick, blocks, items and mobs
 scripts/at.ts	blood	todo	
 scripts/evals/find/cases/dev.tsv	data	done	
@@ -39,8 +39,8 @@ scripts/evals/load/fixture/package.json	data	done
 scripts/evals/load/fixture/src/edit.json	data	done	
 scripts/evals/load/fixture/src/edit.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
 scripts/evals/load/fixture/src/scene.ts	webgpu	todo	
-scripts/evals/load/frame-page.ts	webgpu	todo	runs in the film page; --objects places Minecraft blocks; use prop: objects
-scripts/evals/load/frame.mjs	blood	todo	--objects places Minecraft blocks; use prop: objects
+scripts/evals/load/frame-page.ts	webgpu	todo	leave out --objects, which places Minecraft blocks
+scripts/evals/load/frame.mjs	blood	todo	leave out --objects, which places Minecraft blocks
 scripts/evals/load/grade.mjs	blood	todo	
 scripts/evals/load/profile.ts	blood	todo	
 scripts/evals/load/run.ts	blood	todo	
@@ -77,6 +77,7 @@ scripts/test/find-dual.test.ts	blood	todo	leave out the Minecraft source
 scripts/test/find.test.ts	blood	todo	leave out the Minecraft sources
 scripts/test/jev-keys.test.ts	blood	todo	
 scripts/test/jev-rank.test.ts	blood	todo	
+scripts/test/mc-asset-placed.test.mjs	blood	todo	keep the cases that copy a Global prop; the rest is Minecraft
 scripts/test/openfilm-native.test.mjs	blood	todo	
 scripts/test/openfilm-search.test.ts	blood	todo	leave out the Minecraft source
 scripts/test/openfilm-verify.test.mjs	blood	todo	

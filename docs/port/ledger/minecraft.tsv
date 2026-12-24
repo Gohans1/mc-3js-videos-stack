@@ -4,11 +4,15 @@ docs/port/ledger/minecraft.tsv	data	done
 packages/blood-studio/tools/pictures/stage/minecraft.ts	minecraft	done	
 packages/blood-studio/tools/pictures/stage/mob.ts	minecraft	done	
 packages/blood-studio/tools/pictures/stage/toon-face.ts	minecraft	done	
+packages/clip-catalog/batch.py	minecraft	done	catalog.py uses its read_rows: move that function there
 packages/clip-catalog/catalog.sh	minecraft	done	
 packages/clip-catalog/catalog.ts	minecraft	done	
+packages/clip-catalog/catalog_check.py	minecraft	done	
+packages/clip-catalog/catalog_review.py	minecraft	done	
 packages/clip-catalog/catalog_review.sh	minecraft	done	
 packages/clip-catalog/catalog_sheet.ts	minecraft	done	
 packages/clip-catalog/mocap.ts	minecraft	done	
+packages/clip-catalog/sheet_clip.py	minecraft	done	
 packages/clip-catalog/sweep.sh	minecraft	done	
 packages/clip-catalog/sweep_report.py	minecraft	done	
 packages/film-kit-demo/.gitignore	minecraft	done	
@@ -23,9 +27,13 @@ packages/film-kit-demo/package.json	minecraft	done
 packages/film-kit-demo/setup.ts	minecraft	done	
 packages/film-kit-demo/vite.config.ts	minecraft	done	
 packages/film-kit/src/mcmotion.ts	minecraft	done	
+packages/film-kit/test/mcmotion.test.ts	minecraft	done	
 packages/live-studio/app/objects/ExpressionLibrary.tsx	minecraft	done	
 packages/live-studio/app/objects/ExpressionPreview.tsx	minecraft	done	
 packages/live-studio/app/objects/expression-library.ts	minecraft	done	
+packages/live-studio/app/objects/path.ts	minecraft	done	
+packages/live-studio/app/objects/placed-data.ts	minecraft	done	
+packages/live-studio/checks/template-contract.ts	minecraft	done	checks templates/film only; nothing starts it
 packages/live-studio/render/asset-preview.ts	minecraft	done	
 packages/live-studio/src/asset-preview-overlay.mjs	minecraft	done	
 packages/live-studio/src/asset-preview-pure.mjs	minecraft	done	
@@ -189,7 +197,6 @@ scripts/test/film-template-live-mocap.test.ts	minecraft	done
 scripts/test/film-template-zack.test.ts	minecraft	done	
 scripts/test/find-face.test.ts	minecraft	done	
 scripts/test/find-vanilla.test.ts	minecraft	done	
-scripts/test/mc-asset-placed.test.mjs	minecraft	done	
 scripts/test/mc-catalog.test.ts	minecraft	done	
 scripts/test/mc-check.test.mjs	minecraft	done	
 scripts/test/mc-find.test.ts	minecraft	done	
