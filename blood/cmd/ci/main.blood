@@ -1,0 +1,27 @@
+/// `mc ci`.
+namespace ci
+
+const HELP: str = """
+    Run repository checks concurrently from the repo root.
+      bun run ci
+    Runs lint, typecheck and test:parallel, including Studio build tests.
+    Reports all checks and exits nonzero if any fail. Requires the prepared test tools and vault.
+    Use bun run test:parallel --help for native timing and shard options.
+    """
+
+/// Runs the checks the `package.json` in `cwd` names; `None` for `env` passes this program's own on.
+/// Bun prints the three side by side and stops what they started when it ends.
+priv fn run(argv: Vec<str>, cwd: str, env: Option<Vec<str>>) -> u8 needs { std.sys.Fs, std.sys.Process } fails { args.Halt, std.sys.IoError } {
+    let _ = args.read(args.Rules { help: HELP, options: [], words: .Some(0) }, argv)?
+    let cmd = proc.inherit("bun", ["run", "--parallel", "--no-exit-on-error", "--no-orphans", "lint", "typecheck", "test:parallel"])
+    cmd.cwd = cwd.clone()
+    cmd.env = env.clone()
+    proc.exit_code(std.sys.Process.run_status(cmd)?.status)
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    try { run(std.os.args(), "", .None)? } catch {
+        args.Halt { code, out, err } => args.Halt { code, out: out.clone(), err: err.clone() }.report(),
+        std.sys.IoError { .. } => 1,
+    }
+}

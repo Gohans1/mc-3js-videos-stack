@@ -13,6 +13,7 @@ pub struct Route {
 /// Sorted by name.
 pub fn routes() -> Vec<Route> {
     [
+        Route { name: "ci", program: "ci" },
         Route { name: "skills", program: "skills" },
     ]
 }

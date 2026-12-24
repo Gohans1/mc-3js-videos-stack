@@ -1,0 +1,9 @@
+/// `mc ci`: every repository check at once.
+Package {
+    name: "ci"
+    entry: "ci.main"
+    deps: [
+        Dep { name: "args", source: .Path { path: "../../lib/args" } },
+        Dep { name: "proc", source: .Path { path: "../../lib/proc" }, allow_ffi: true },
+    ]
+}

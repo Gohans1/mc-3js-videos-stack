@@ -1,0 +1,58 @@
+namespace ci
+
+const JOBS: [str; 3] = ["lint", "typecheck", "test:parallel"]
+
+/// Each job waits for the other two to start, so jobs run one by one would time out.
+const JOB: str = """
+    import { existsSync, writeFileSync } from "node:fs";
+    const job = process.argv[2].replace(":", "-");
+    writeFileSync(job + ".started", "");
+    const deadline = Date.now() + 5000;
+    while (!["lint", "typecheck", "test-parallel"].every(name => existsSync(name + ".started"))) {
+      if (Date.now() > deadline) throw new Error("Checks did not start concurrently");
+      await Bun.sleep(20);
+    }
+    if (process.env.CI_TEST_FAIL && job !== process.env.CI_TEST_FAIL) await Bun.sleep(50);
+    writeFileSync(job + ".finished", "");
+    process.exit(job === process.env.CI_TEST_FAIL ? 7 : 0);
+    """
+
+priv fn fill(dir: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let scripts: Vec<str> = ["\"$job\":\"bun job.mjs $job\"" for job in JOBS]
+    std.sys.write_text("$dir/package.json", "{\"scripts\":{${std.text.join(scripts, ",")}}}")?
+    std.sys.write_text("$dir/job.mjs", JOB)?
+}
+
+priv fn marks(dir: str, kind: str) -> u64 needs { std.sys.Fs } fails { std.sys.IoError } {
+    let n: u64 = 0
+    for entry in std.sys.Fs.list(dir)? { if entry.name.ends_with(kind) { n += 1 } }
+    n
+}
+
+test "help and usage errors never start checks" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("mc-films-ci-")?
+        defer dir.close_quiet()
+        fill(dir.path())?
+        let cases: Vec<(str, u8)> = [("--help", 0), ("--bogus", 2)]
+        for c in cases {
+            let code = try { run([c.0.clone()], dir.path(), .None)? } catch { args.Halt { code, .. } => code, _ => ? }
+            assert code == c.1
+            assert marks(dir.path(), ".started")? == 0
+        }
+    }
+}
+
+test "checks start together, all finish, and one failure fails the run" {
+    provide { std.sys.Host } {
+        for failed in ["", "typecheck"] {
+            let dir = std.r#test.TempDir.with_prefix("mc-films-ci-")?
+        defer dir.close_quiet()
+        fill(dir.path())?
+            let env = proc.env_with(std.sys.EnvPatch.new().set("CI_TEST_FAIL", failed)?)?
+            let code = run([], dir.path(), .Some(env))?
+            assert (code == 0) == failed.is_empty()
+            assert marks(dir.path(), ".finished")? == 3
+            }
+    }
+}

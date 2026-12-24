@@ -87,7 +87,7 @@
     "new-film": "bun scripts/new_film.ts",
     "test": "bun test --isolate --timeout 30000 ./packages/film-stage ./packages/film-kit ./packages/film-physics ./packages/film-props ./packages/mc-actor ./packages/real-actor ./packages/mc-assets ./packages/live-studio ./packages/script-desk ./packages/camera-lab ./scripts/test",
     "test:parallel": "bun run test --parallel=2",
-    "ci": "bun scripts/ci.mjs",
+    "ci": "dist/bin/mc.exe ci",
     "comments": "bun scripts/comments.mjs",
     "test:guard": "bun scripts/test-guard.mjs",
     "doctor": "react-doctor packages/live-studio --no-telemetry --no-supply-chain --no-parallel --blocking none --max-duration 120 --yes",
