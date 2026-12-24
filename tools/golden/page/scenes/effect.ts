@@ -1,7 +1,7 @@
 import { createPathRibbon, createPulsePin, createTimedInstances } from "film-stage/annotations";
 import { createDecalPool, createImpactVfxBridge, shatterMesh } from "film-stage/decals";
 import { createFlipbook, loadFlipbook } from "film-stage/flipbook";
-import { createCasings, createTracers } from "film-stage/gunfire";
+import { createCasings, createTracers } from "repo/packages/film-stage/src/gunfire";
 import { createHighlight, createOutlineHighlight } from "film-stage/highlight";
 import { createPhysicalSkyEnvironment } from "film-stage/lights";
 import { TROPICAL_WATER_PRESETS } from "film-stage/nature";

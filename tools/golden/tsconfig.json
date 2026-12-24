@@ -13,6 +13,8 @@
       "real-actor/*": ["../../packages/real-actor/src/*"],
       "mc-actor/*": ["../../packages/mc-actor/src/*"],
       "mc-assets/*": ["../../packages/mc-assets/src/*"],
+      "live-studio/targets": ["../../packages/live-studio/render/target.ts"],
+      "live-studio/lab": ["../../packages/live-studio/render/lab.ts"],
       "live-studio/*": ["../../packages/live-studio/src/*"],
       "block-model-renderer": ["../../packages/mc-assets/node_modules/block-model-renderer/types/web.d.ts"],
       "fflate": ["../../packages/mc-assets/node_modules/fflate"],

@@ -3,7 +3,7 @@
  * Scenes import `film-stage/sky` and the like, and `repo/<path>` for files no package exports; both come from
  * `--root`, so the same scene draws with either checkout. Writes `scenes.json` beside the page.
  */
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
@@ -24,49 +24,74 @@ function withExtension(base: string): string {
   return found;
 }
 
-const EXPORTS = new Map<string, Record<string, string>>();
-function exported(spec: string): string | null {
-  const [name = "", ...rest] = spec.split("/");
-  const folder = join(root, "packages", name);
-  if (!existsSync(join(folder, "package.json"))) return null;
-  if (!EXPORTS.has(name)) EXPORTS.set(name, JSON.parse(readFileSync(join(folder, "package.json"), "utf8")).exports ?? {});
-  const table = EXPORTS.get(name)!;
-  const key = `./${rest.join("/")}`;
-  if (table[key]) return join(folder, table[key]);
+type Target = string | { [condition: string]: Target };
+const CONDITIONS = ["browser", "import", "module", "default"];
+function fileFor(target: Target): string | undefined {
+  if (typeof target === "string") return target;
+  for (const [condition, inner] of Object.entries(target)) {
+    const file = CONDITIONS.includes(condition) ? fileFor(inner) : undefined;
+    if (file) return file;
+  }
+}
+
+/** What a browser gets for `<package>/<rest>`; Bun.resolveSync would pick the Node build. */
+function entryOf(folder: string, rest: string): string | null {
+  const { exports: table, module, main } = JSON.parse(readFileSync(join(folder, "package.json"), "utf8")) as { exports?: Target; module?: string; main?: string };
+  const key = rest ? `./${rest}` : ".";
+  if (!table) return rest ? null : join(folder, module ?? main ?? "index.js");
+  if (typeof table === "string" || !Object.keys(table).some((name) => name.startsWith("."))) return rest ? null : join(folder, fileFor(table)!);
+  if (table[key]) return join(folder, fileFor(table[key])!);
   for (const [pattern, target] of Object.entries(table)) {
     const [before = "", after] = pattern.split("*");
-    if (after !== undefined && key.startsWith(before)) return withExtension(join(folder, target.replace("*", key.slice(before.length)).replace(/\.ts$/, "")));
+    if (after !== undefined && key.startsWith(before)) return withExtension(join(folder, fileFor(target)!.replace("*", key.slice(before.length)).replace(/\.ts$/, "")));
   }
   return null;
 }
 
+function split(spec: string): [name: string, rest: string] {
+  const parts = spec.split("/");
+  const name = parts.splice(0, spec.startsWith("@") ? 2 : 1).join("/");
+  return [name, parts.join("/")];
+}
+
+function exported(spec: string): string | null {
+  const [name, rest] = split(spec);
+  const folder = join(root, "packages", name);
+  return existsSync(join(folder, "package.json")) ? entryOf(folder, rest) : null;
+}
+
 /** Scenes use what the packages they draw have installed. */
 function installed(spec: string): string {
-  const looked = ["film-stage", "mc-assets", "mc-actor", "camera-lab"].map((name) => join(root, "packages", name));
-  for (const folder of looked)
-    try {
-      return Bun.resolveSync(spec, folder);
-    } catch {}
-  throw new Error(`${spec} is not installed for any of ${looked.join(", ")}`);
+  const [name, rest] = split(spec);
+  const looked = ["film-stage", "mc-assets", "mc-actor", "camera-lab"].map((owner) => join(root, "packages", owner, "node_modules", name));
+  for (const folder of looked) {
+    const file = existsSync(folder) && entryOf(realpathSync(folder), rest);
+    if (file) return file;
+  }
+  throw new Error(`${spec} is not installed in any of ${looked.join(", ")}`);
 }
 
 const fromRoot: BunPlugin = {
   name: "golden-root",
   setup(build) {
     build.onResolve({ filter: /^golden\/side$/ }, () => ({ path: join(here, "side", `${values.side}.ts`) }));
+    build.onResolve({ filter: /\?raw$/ }, ({ path, importer }) => {
+      const file = path.slice(0, -4);
+      return { path: file.startsWith("repo/") ? resolve(root, file.slice(5)) : resolve(importer, "..", file), namespace: "raw" };
+    });
     build.onResolve({ filter: /^repo\// }, ({ path }) => ({ path: resolve(withExtension(join(root, path.slice(5)))) }));
     build.onResolve({ filter: /^film\// }, ({ path, importer }) => {
       const template = /\/templates\/([\w-]+)\//.exec(slashed(importer))?.[1];
       if (!template) throw new Error(`${importer} is not in a template and imports ${path}`);
       return { path: resolve(withExtension(join(root, "templates", template, "src", path.slice(5)))) };
     });
-    build.onResolve({ filter: /\?raw$/ }, ({ path, importer }) => ({ path: resolve(importer, "..", path.slice(0, -4)), namespace: "raw" }));
     build.onLoad({ filter: /.*/, namespace: "raw" }, ({ path }) => ({ contents: readFileSync(path, "utf8"), loader: "text" }));
     build.onResolve({ filter: /^[a-z@][\w@.-]*(\/|$)/ }, ({ path, importer }) => {
       const ours = exported(path);
       if (ours) return { path: resolve(ours) };
       const from = slashed(importer);
-      if (!from.startsWith(slashed(here)) && !from.includes("/templates/")) return undefined;
+      // Films own the node_modules that templates and live-studio's render pages import from.
+      if (!from.startsWith(slashed(here)) && !/\/templates\/|\/live-studio\/render\//.test(from)) return undefined;
       return { path: installed(path) };
     });
     // Vite's import.meta.glob, as far as the templates use it: one literal pattern.
@@ -99,7 +124,7 @@ if (!values.list) {
   writeFileSync(join(out, "index.html"), '<!doctype html><meta charset="utf-8"><link rel="icon" href="data:,"><script type="module" src="/main.js"></script>\n');
 }
 
-await bundle({ entrypoints: [join(here, "scenes/index.ts")], outdir: join(out, "list"), target: "bun" });
+await bundle({ entrypoints: [join(here, "scenes/index.ts")], outdir: join(out, "list"), target: "browser" });
 const { GROUPS } = (await import(join(out, "list/index.js"))) as typeof import("./scenes");
 const rows: { id: string; group: string; covers: string[]; shots: number }[] = [];
 for (const [group, load] of Object.entries(GROUPS))
