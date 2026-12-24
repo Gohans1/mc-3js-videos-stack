@@ -14,6 +14,8 @@ Limits: 15 agents at once, all Opus 5.6 medium. RAM is the real limit; started a
 | blood-studio | running | needs 3 reviewers, one as an ordinary user | - |
 | live-studio-spec | running | - | - |
 | issue-writer | preparing | - | - |
+| shader-skill | running | - | - |
+| films-survey | running | - | - |
 
 ## Waiting on wave 0
 
@@ -26,3 +28,4 @@ Limits: 15 agents at once, all Opus 5.6 medium. RAM is the real limit; started a
 
 - `jeff/main` has one commit not in `origin/master` (f927e2e7, cartoon face kit and the Alex film).
 - About 60 local films in the owner's `donkey-film` checkout are untracked and built on an older package layout.
+- The owner is asleep from 2026-12-25 and asked for work to continue without rushing. Public review links (scpclasses, ptsx, scp2086, studio on 4377) stay up until the owner says who still uses them.
