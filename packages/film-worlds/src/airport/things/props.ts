@@ -181,6 +181,47 @@ export function badge(k: Kit) {
   k.box("chrome", 0.013, 0.007, 0.022, 0, 0.001, -0.084, { bevel: 0.0025 });
 }
 
+/** Open leather wallet standing on its lower edge: a gold shield with an invented seal in the upper half, the agent's card below. */
+export function agentBadge(k: Kit) {
+  k.box("leather#17181a", 0.076, 0.104, 0.007, 0, 0.106, 0, { bevel: 0.003 });
+  k.box("leather#17181a", 0.076, 0.104, 0.007, 0, 0, 0, { bevel: 0.003 });
+  k.box("leather#17181a", 0.07, 0.006, 0.004, 0, 0.102, -0.001, { bevel: 0.001 });
+  k.print(drawnKey("agent_card", { w: 0.066, h: 0.09, pxPerM: 6000, roughness: 0.35, draw: (c, w, h) => {
+    c.fillStyle = "#eef0ea";
+    c.fillRect(0, 0, w, h);
+    c.fillStyle = "#1d3a5c";
+    c.fillRect(0, 0, w, h * 0.17);
+    text(c, "FEDERAL AVIATION CRIMES UNIT", w / 2, h * 0.09, h * 0.055, { align: "center", max: w * 0.92 });
+    c.fillStyle = "#c3ccd2";
+    c.fillRect(w * 0.08, h * 0.23, w * 0.36, h * 0.38);
+    c.fillStyle = "#4d565e";
+    c.beginPath();
+    c.arc(w * 0.26, h * 0.37, w * 0.075, 0, 7);
+    c.ellipse(w * 0.26, h * 0.61, w * 0.15, h * 0.13, 0, Math.PI, 0);
+    c.fill();
+    for (const [i, line] of ["SPECIAL AGENT", "D. HOLLAND", "No. 4471"].entries()) text(c, line, w * 0.5, h * (0.28 + i * 0.12), h * 0.06, { colour: "#15181b", max: w * 0.44, weight: i === 1 ? 700 : 500 });
+    text(c, "is an officer of this unit and is to be", w / 2, h * 0.72, h * 0.042, { align: "center", colour: "#33383d", weight: 400, max: w * 0.88 });
+    text(c, "given every assistance in that duty", w / 2, h * 0.79, h * 0.042, { align: "center", colour: "#33383d", weight: 400, max: w * 0.88 });
+    c.strokeStyle = "#20304a";
+    c.lineWidth = h * 0.008;
+    c.beginPath();
+    for (let i = 0; i <= 40; i++) c.lineTo(w * (0.3 + i * 0.01), h * (0.91 - Math.sin(i * 0.9) * 0.022 * (1 - i / 50)));
+    c.stroke();
+  } }), 0.066, 0.09, 0, 0.051, 0.0045);
+  const shield = new THREE.Shape();
+  shield.moveTo(0, 0.034);
+  shield.bezierCurveTo(0.008, 0.028, 0.018, 0.027, 0.025, 0.031);
+  shield.bezierCurveTo(0.03, 0.012, 0.03, -0.018, 0, -0.034);
+  shield.bezierCurveTo(-0.03, -0.018, -0.03, 0.012, -0.025, 0.031);
+  shield.bezierCurveTo(-0.018, 0.027, -0.008, 0.028, 0, 0.034);
+  k.extrude("chrome#d6a23c", shield, 0.0025, { bevel: 0.0015, matrix: new THREE.Matrix4().makeTranslation(0, 0.158, 0.0055), curveSegments: 20 });
+  k.cyl("chrome#d6a23c", 0.0155, 0.0015, 0, 0.158, 0.0085, { axis: "z", sides: 40, bevel: 0.0008 });
+  k.cyl("gloss#1d3a5c", 0.0135, 0.0006, 0, 0.158, 0.0096, { axis: "z", sides: 40, bevel: 0.0002 });
+  const star = new THREE.Shape(Array.from({ length: 10 }, (_, i) => new THREE.Vector2(Math.sin((i * Math.PI) / 5), Math.cos((i * Math.PI) / 5)).multiplyScalar(i % 2 ? 0.0046 : 0.0112)));
+  k.extrude("chrome#e6c06a", star, 0.0006, { bevel: 0.0003, matrix: new THREE.Matrix4().makeTranslation(0, 0.158, 0.0104) });
+  for (const [y, w] of [[0.1805, 0.03], [0.1355, 0.022]] as const) k.box("gloss#1d3a5c", w, 0.0042, 0.0012, 0, y, 0.0085, { bevel: 0.0005 });
+}
+
 /** Lanyard ribbon for a badge lying on a desk, in a loose loop. */
 export function lanyard(k: Kit, colour = "#1d4b7c") {
   const loop = new THREE.CatmullRomCurve3([[0, 0.004, -0.095], [0.04, 0.003, -0.16], [0.11, 0.003, -0.19], [0.17, 0.003, -0.15], [0.16, 0.003, -0.05], [0.1, 0.003, 0], [0.05, 0.004, -0.04], [0.012, 0.0055, -0.095]].map((p) => new THREE.Vector3(...(p as [number, number, number]))));

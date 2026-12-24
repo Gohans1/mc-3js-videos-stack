@@ -18,7 +18,7 @@ const FILES: Record<string, string> = {
 };
 
 /** Downloaded models whose front does not face +z in the file, in radians. */
-const TURN: Record<string, number> = {};
+const TURN: Record<string, number> = { dog: -Math.PI / 2, ...Object.fromEntries(["compact", "hatchback", "minivan", "offroad", "pickup", "sedan"].map((kind) => [`car-${kind}`, Math.PI])) };
 
 /** A downloaded model at a real height in metres, standing on y = 0 at its middle, front to +z. */
 export async function model(name: string, height: number): Promise<THREE.Object3D> {

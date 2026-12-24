@@ -234,7 +234,7 @@ async function equipment(stage: Stage) {
       b.with(new THREE.Matrix4().makeRotationZ(Math.atan(rise)).setPosition(at[0] - 7.9 + d, LOADER.low + rise * d + 0.01, at[2] - 0.12), () => lyingBag(b, { ...BAGS[[7, 3, 11][i]!]!, seed: 401 + i }));
   });
   // Cart train beside its low end, with a tug.
-  const tug = await model("baggage-tractor", 1.95);
+  const tug = await model("baggage-tractor", 2);
   const carts = [0, 3.7, 7.4];
   for (const [i, dz] of carts.entries()) {
     stage.piece(`Baggage cart ${i + 1}`, (b) => {

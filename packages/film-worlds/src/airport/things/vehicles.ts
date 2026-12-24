@@ -259,6 +259,8 @@ export async function emergency(stage: Stage, kind: "police-suv" | "ambulance") 
  */
 export function crashTender(k: Kit, number = 2) {
   const LIME = "gloss#b9c927";
+  // The cab is solid, so its windows are dark mirrors, not glass.
+  const PANE = "gloss#0d1215";
   const [L, W] = [11.7, 3];
   const front = L / 2;
   for (const z of [3.5, -1.6, -3.25]) axle(k, z, W / 2 - 0.27, 0.68, 0.5);
@@ -266,9 +268,9 @@ export function crashTender(k: Kit, number = 2) {
   // Cab: raked screen, doors with big windows.
   const cab: [number, number][] = [[1.9, 1.35], [2.75, 1.35], [2.75, 1.5], [4.3, 1.5], [4.3, 0.75], [front - 0.25, 0.75], [front, 0.95], [front - 0.05, 1.7], [front - 0.75, 3.1], [front - 1, 3.25], [1.9, 3.25]];
   side(k, LIME, cab, W, 0, 0.05);
-  k.with(new THREE.Matrix4().makeRotationX(-0.46).setPosition(0, 1.78, front - 0.045), () => k.box(GLASS, W - 0.22, 1.42, 0.06, 0, 0, 0, { bevel: 0.03 }));
+  k.with(new THREE.Matrix4().makeRotationX(-0.46).setPosition(0, 1.78, front - 0.045), () => k.box(PANE, W - 0.22, 1.42, 0.06, 0, 0, 0, { bevel: 0.03 }));
   for (const s of [-1, 1]) {
-    side(k, GLASS, [[2.15, 1.95], [front - 0.62, 1.95], [front - 1.05, 3.02], [2.15, 3.02]], 0.02, s * (W / 2 + 0.004), 0.004);
+    side(k, PANE, [[2.15, 1.95], [front - 0.62, 1.95], [front - 1.05, 3.02], [2.15, 3.02]], 0.02, s * (W / 2 + 0.004), 0.004);
     k.box(DARK, 0.03, 1.1, 0.07, s * (W / 2 + 0.012), 1.93, 3.6, { bevel: 0.004 });
     k.box(DARK, 0.06, 0.16, 0.22, s * (W / 2 + 0.01), 1.72, 2.4, { bevel: 0.02 });
     for (const y of [0.55, 0.95]) k.box("tread", 0.34, 0.05, 0.7, s * (W / 2 - 0.16), y, 2.35, { bevel: 0.01 });

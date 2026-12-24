@@ -3,6 +3,7 @@ import * as THREE from "three";
 
 import type { Puppet } from "../office-tower/body";
 import type { AreaName } from "./areas";
+import { STAND } from "./areas/apron";
 import { HERO_SEAT, rowZ } from "./areas/cabin";
 import { CHECKIN } from "./areas/checkin";
 import { DEN } from "./areas/den";
@@ -14,6 +15,8 @@ import { INTERVIEW } from "./areas/interview";
 import { CAB } from "./areas/tower";
 import { BOOTH } from "./things/border";
 import { OFFICE } from "./things/cargo-office";
+import { HOLD } from "./things/hold";
+import { workingDog } from "./things/dog";
 import { DECK } from "./things/flightdeck";
 import { DESK } from "./things/terminal";
 
@@ -36,6 +39,9 @@ function walks(role: RoleName, from: readonly [number, number], to: readonly [nu
   return { role, cues };
 }
 
+/** At the wheel of the bag tractor, in its own metres: seat top 0.86 m, floor 0.4 m. */
+const tugDriver = (role: RoleName, rides: string): Extra => ({ role, rides, at: [0, 0.39, -0.25], yaw: 0, act: "drive" });
+
 /** Both hands flat on something: points in the area's metres, fingers pointing `along`, palms facing `palm`. */
 const handsOn =
   (left: readonly [number, number, number], right: readonly [number, number, number], along: readonly [number, number, number], palm: readonly [number, number, number] = [0, -1, 0], curl = 0.25) =>
@@ -45,6 +51,38 @@ const handsOn =
       b.hands[side].curl(curl);
     }
   };
+
+/** Leads a working dog on a slack leash, a step ahead on the person's left. Its paws follow the ground the person covers. */
+const leads = (x: Extra, sniff = 0.55): Extra => ({
+  ...x,
+  async bring(person, parent) {
+    const dog = await workingDog();
+    parent.add(dog.object);
+    const SEGMENTS = 20;
+    const leash = new THREE.Mesh(new THREE.TubeGeometry(new THREE.LineCurve3(new THREE.Vector3(), new THREE.Vector3(0, 1, 0)), SEGMENTS, 0.006, 6), new THREE.MeshStandardMaterial({ color: "#1c1c1e", roughness: 0.8 }));
+    leash.frustumCulled = false;
+    leash.castShadow = true;
+    parent.add(leash);
+    const hand = person.getObjectByName("mixamorigLeftHand")!;
+    const [at, ahead] = [new THREE.Vector3(), new THREE.Vector3()];
+    return (_, t) => {
+      person.getWorldPosition(at);
+      ahead.set(0, 0, 1).applyQuaternion(person.getWorldQuaternion(new THREE.Quaternion())).setY(0).normalize();
+      const yaw = Math.atan2(ahead.x, ahead.z);
+      dog.object.position.copy(at).addScaledVector(ahead, 0.75).add(new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw)).multiplyScalar(0.42));
+      dog.object.rotation.y = yaw;
+      dog.object.updateMatrixWorld(true);
+      dog.pose(t, x.cues ? at.dot(ahead) : null, sniff);
+      const from = hand.getWorldPosition(new THREE.Vector3());
+      const to = dog.object.localToWorld(dog.collar.clone());
+      const sag = from.clone().lerp(to, 0.5);
+      sag.y -= 0.22;
+      const rope = new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(from, sag, to), SEGMENTS, 0.006, 6);
+      leash.geometry.copy(rope);
+      rope.dispose();
+    };
+  },
+});
 
 const LANE = SECURITY.lanes[1];
 const DESK_X = (i: number) => CHECKIN.width / 2 + (i - (CHECKIN.desks - 1) / 2) * DESK.pitch;
@@ -104,6 +142,7 @@ export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
     stands("passenger6", 18.3, 9.55, AWAY, "phone"),
     stands("passenger10", 11.6, 9.7, AWAY),
     walks("passenger5", [24, 14], [16, 26]),
+    leads(walks("customs", [30, 11.2], [9, 11.4], { speed: 1.05 })),
   ],
   cabin: [
     ...([[8, 2, -1, "passenger2"], [9, 0, 1, "passenger11"], [11, 0, -1, "passenger12"], [11, 2, 1, "passenger4"], [13, 1, 1, "passenger8"], [14, 2, -1, "passenger6"], [16, 0, 1, "passenger7"]] as const).map(([row, seat, side, role]) =>
@@ -134,6 +173,8 @@ export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
     stands("loader", -10.2, -30.4, LEFT, "lift"),
     stands("sorter", -9.2, -32.7, 0),
     stands("captain", 11.4, -23.4, AWAY),
+    tugDriver("driver", "Passing tug"),
+    tugDriver("handler", "Baggage tug"),
   ],
   passport: [
     sits("border", boothX(1), PASSPORT.line - 1.15, 0, TASK + BOOTH.step, "chat"),
@@ -176,6 +217,7 @@ export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
     stands("passenger3", 25.4, 43.4, 0, "phone"),
     stands("policewoman", 8.2, 30, 0, "arms"),
   ],
+  hold: [{ role: "handler", at: [STAND.x + 0.15, HOLD.floor, STAND.noseZ - 8.7], yaw: 0, act: "kneel", size: 2048 }],
   hangar: [
     stands("mechanic", 6.8, 24.6, LEFT, "arms"),
     stands("driver", -21.9, 30.6, LEFT, "stand"),

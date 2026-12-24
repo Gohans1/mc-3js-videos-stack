@@ -279,7 +279,7 @@ function glassOffice(k: Kit) {
 }
 
 async function loose(stage: Stage) {
-  const tug = await model("baggage-tractor", 1.95);
+  const tug = await model("baggage-tractor", 2);
   tug.position.set(11, 0, 6);
   tug.rotation.y = 2.4;
   stage.add(tug, "Tow tractor");

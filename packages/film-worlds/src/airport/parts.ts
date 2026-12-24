@@ -26,6 +26,7 @@ import { truckBody } from "./things/truck";
 import { edgeLamp, taxiSign, windsock } from "./things/airfield";
 import { binoculars } from "./areas/tower";
 import * as V from "./things/vehicles";
+import { workingDog } from "./things/dog";
 import { platform, toolChest } from "./things/workshop";
 import { wetFloor } from "./areas/restroom";
 
@@ -69,9 +70,10 @@ drawn("tracker", "hand props", "Coin-sized luggage tracker", P.tracker);
 staged("phone", "hand props", "Phone lying flat, a live map on its screen", (stage) => void P.phone(stage, [0, 0, 0]));
 drawn("cash-bundle", "hand props", "Banded bundle of banknotes, invented design", (k) => P.cashBundle(k));
 drawn("cash-bundle-ink", "hand props", "The same bundle stained by security ink", (k) => P.cashBundle(k, 1, true));
-drawn("gold-bar", "hand props", "Gold bar, 400 troy ounces, 12.4 kg", goldBar);
-drawn("badge", "hand props", "Federal agent's badge in its wallet, invented seal", P.badge);
-drawn("lanyard", "hand props", "Staff pass on a lanyard", (k) => P.lanyard(k));
+drawn("gold-bar", "hand props", "Kilogram gold bar, 117 x 51 x 9 mm", goldBar);
+drawn("badge", "hand props", "Staff ID card in its holder with a clip, lying flat", P.badge);
+drawn("agent-badge", "hand props", "Federal agent's shield and card in an open wallet, invented seal", P.agentBadge);
+drawn("lanyard", "hand props", "Lanyard ribbon lying in a loose loop", (k) => P.lanyard(k));
 drawn("pilot-hat", "hand props", "Pilot's peaked cap", P.pilotHat);
 drawn("screwdriver", "hand props", "Screwdriver", P.screwdriver);
 staged("gyroscope", "hand props", "Desk gyroscope with a spinning wheel", (stage) => void P.gyroscope(stage, [0, 0, 0]));
@@ -116,6 +118,15 @@ loaded("wheelchair", "terminal", "Folding wheelchair", "wheelchair", 0.92);
 drawn("bag-sizer", "terminal", "Cabin-bag sizer frame with its sign", bagSizer);
 drawn("marshalling-wands", "apron", "Pair of lit marshalling wands", marshallingWands);
 drawn("binoculars", "hand props", "Rubber-armoured binoculars", binoculars);
+PARTS["working-dog"] = {
+  label: "Detection dog in its harness, German shepherd; userData.pose(t, metres walked or null, sniff 0..1)",
+  area: "border",
+  async load() {
+    const dog = await workingDog();
+    dog.object.userData.pose = dog.pose;
+    return dog.object;
+  },
+};
 drawn("tool-chest", "hangar", "Mechanic's tool chest, one drawer open", (k) => toolChest(k));
 drawn("work-platform", "hangar", "Rolling work platform, 1.7 m high", (k) => platform(k, 3.4, 1.2, 1.7, -1));
 drawn("wet-floor-sign", "terminal", "Folding wet-floor board", wetFloor);
@@ -128,7 +139,7 @@ drawn("baggage-cart", "baggage", "Covered baggage cart", (k) => baggageCart(k, {
 drawn("baggage-cart-open", "baggage", "Open baggage cart", (k) => baggageCart(k));
 drawn("uld-container", "baggage", "LD3 container", (k) => uldContainer(k));
 drawn("uld-dolly", "baggage", "Container dolly", uldDolly);
-loaded("baggage-tractor", "baggage", "Electric baggage tractor", "baggage-tractor", 1.9);
+loaded("baggage-tractor", "baggage", "Electric baggage tractor", "baggage-tractor", 2);
 
 drawn("airliner", "apron", "Boeing 737-800 size airliner, invented livery, nose at z 0, tail to +z", (k) => airliner(k));
 drawn("airliner-open", "apron", "The airliner with its front door and forward hold open", (k) => airliner(k, { open: ["holdFront", "l1"] }));

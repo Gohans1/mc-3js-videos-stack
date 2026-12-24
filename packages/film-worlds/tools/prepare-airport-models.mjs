@@ -1,5 +1,5 @@
 // Turns the downloaded sets into the single models the airport loads: one file per bag and per car, standing on y = 0 at
-// their middle with the front to +z, brand marks painted out and car paint made white so a colour can be multiplied on.
+// their middle along z (cars that then face -z are turned in models.ts), brand marks painted out and car paint made white so a colour can be multiplied on.
 //   bun prepare-airport-models.mjs <shelf folder with <sketchfab id>.glb> <models folder>
 import { NodeIO, getBounds } from "@gltf-transform/core";
 import { ALL_EXTENSIONS, KHRMaterialsClearcoat } from "@gltf-transform/extensions";
@@ -57,8 +57,6 @@ for (const [name, mat] of Object.entries({ "bag-hard": "Hardshell", "bag-soft-sm
       });
   });
 
-/** Cars whose first wheel in the file is a front one. */
-const BACKWARDS = new Set([]);
 const cars = await open("20f9af9b8a404d5cb022ac6fe87f21f5");
 const nodes = cars.getRoot().listNodes();
 const middle = (n) => { const { min, max } = getBounds(n); return [(min[0] + max[0]) / 2, (min[2] + max[2]) / 2]; };
@@ -73,7 +71,7 @@ for (const body of bodies) {
   const [a, ...rest] = four.map(middle);
   const along = rest.map((p) => [p[0] - a[0], p[1] - a[1]]).sort((p, q) => Math.hypot(...q) - Math.hypot(...p))[1];
   const name = `car-${body.getName().split(" ")[0].toLowerCase()}`;
-  await write(name, cars, (n) => own.has(n.getName() + n.getWorldMatrix()), -Math.atan2(along[0], along[1]) + (BACKWARDS.has(name) ? Math.PI : 0), async (doc) => {
+  await write(name, cars, (n) => own.has(n.getName() + n.getWorldMatrix()), -Math.atan2(along[0], along[1]), async (doc) => {
     const clear = doc.createExtension(KHRMaterialsClearcoat);
     for (const mat of doc.getRoot().listMaterials()) {
       if (/^Glass/.test(mat.getName())) mat.setRoughnessFactor(0.03).setMetallicFactor(0);
@@ -111,3 +109,5 @@ await write("bus", await open("d1b260bf1af646d5a1f81921c7eae6f3"), (n) => !/shad
   for (const m of doc.getRoot().listMaterials()) if (m.getName() === "BusPaint") m.setBaseColorFactor([0.03, 0.12, 0.2, 1]);
 });
 await write("wheelchair", await open("54911b7d81a44991804c87c6fc58c4df"), () => true);
+// The set also holds a covered cart, a cone and a chock; the airport draws its own.
+await write("baggage-tractor", await open("fe59d72c444c4812a48df894803185ec"), (n) => { const { min, max } = getBounds(n); return min[2] > -2 && max[0] < 0.9; });
