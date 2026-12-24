@@ -13,7 +13,7 @@ type Diff = { worst: number; count: number };
 
 test("every stage that returns what it was given leaves the picture as it was", async () => {
   const diffs = await page.run<Record<string, Diff>>("identity()");
-  expect(Object.keys(diffs)).toHaveLength(18);
+  expect(Object.keys(diffs)).toHaveLength(21);
   for (const [stage, { worst }] of Object.entries(diffs))
     expect({ stage, worst: worst <= 1 }).toEqual({ stage, worst: true });
 }, 120_000);
@@ -76,4 +76,26 @@ test("texture and array uniforms bind per material and can be swapped", async ()
     second: [0, 255, 0],
     third: [0, 0, 255],
   });
+}, 60_000);
+
+test("a uv hook moves every map it is asked about, the normal map too", async () => {
+  type Moved = Record<string, { moved: number; off: Diff }>;
+  const maps = await page.run<Moved>("movedMaps()");
+  expect(Object.keys(maps)).toHaveLength(5);
+  for (const [name, { moved, off }] of Object.entries(maps))
+    expect({ name, moved: moved > 100, count: off.count < 30 }).toEqual({
+      name,
+      moved: true,
+      count: true,
+    });
+}, 60_000);
+
+test("a direct-light hook can ask for the light as it was before shadows", async () => {
+  const r = await page.run<{ shadow: number; off: Diff }>("unshadowed()");
+  expect(r.shadow).toBeGreaterThan(300);
+  expect(r.off.worst).toBeLessThanOrEqual(1);
+}, 60_000);
+
+test("a hook reads the matrix of the instance it paints", async () => {
+  expect(await page.run<unknown>("instanceMatrix()")).toEqual(["0,0,0", "0,255,0", "255,255,0"]);
 }, 60_000);

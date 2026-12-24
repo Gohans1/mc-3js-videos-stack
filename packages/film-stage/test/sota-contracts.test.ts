@@ -5,12 +5,6 @@ import { MeshBVH } from "three-mesh-bvh";
 import { createDecalGeometry } from "../src/decals";
 import { createForest } from "../src/grass";
 import { ShaperLutEffect } from "../src/lut";
-import {
-  addMaterialHook,
-  getMaterialHookUniforms,
-  hasMaterialHook,
-  removeMaterialHook,
-} from "../src/material-hooks";
 import { createPostPipeline } from "../src/post";
 import {
   AnamorphicStreakEffect,
@@ -20,7 +14,6 @@ import {
   SkinSSSPass,
   VolumetricFogPass,
 } from "../src/post-optics";
-import { applyBoxProjectedIBL } from "../src/shaders";
 import { configureShadowLight, createCascadedSun, snapShadowCamera } from "../src/shadows";
 import { createVolumetricExplosion, createVolumetricFire } from "../src/volumetric-fx";
 
@@ -136,28 +129,6 @@ describe("SOTA shadow, material hook, LUT shaper, and forest contracts", () => {
     plainMat.dispose();
   });
 
-  test("removeMaterialHook detaches box-projected-ibl without disposing the host material", () => {
-    const mat = new THREE.MeshStandardMaterial({ color: 0xffffff });
-    let disposedCount = 0;
-    mat.addEventListener("dispose", () => {
-      disposedCount++;
-    });
-
-    const returned = applyBoxProjectedIBL(mat, {
-      boxMin: new THREE.Vector3(-4, 0, -4),
-      boxMax: new THREE.Vector3(4, 3, 4),
-      probePos: new THREE.Vector3(0, 1.5, 0),
-    });
-    expect(returned).toBe(mat);
-    expect(hasMaterialHook(mat, "box-projected-ibl")).toBe(true);
-    expect(removeMaterialHook(mat, "box-projected-ibl")).toBe(true);
-    expect(hasMaterialHook(mat, "box-projected-ibl")).toBe(false);
-    expect(removeMaterialHook(mat, "box-projected-ibl")).toBe(false);
-    expect(disposedCount).toBe(0);
-
-    mat.dispose();
-    expect(disposedCount).toBe(1);
-  });
 
   test("ShaperLutEffect.shaper setter syncs default sRGB encode/decode flags while preserving explicit overrides", () => {
     const data = new Uint8Array(2 * 2 * 2 * 4).fill(128);
@@ -295,42 +266,6 @@ describe("SOTA shadow, material hook, LUT shaper, and forest contracts", () => {
     expect(() => createForest({ tree: emptyTree, count: 2 })).toThrow(/no Mesh children/i);
   });
 
-  test("addMaterialHook keeps shared uniform references aliased across stacked hooks and sibling detach", () => {
-    const mat = new THREE.MeshStandardMaterial({ color: 0xffffff });
-    const uA = { value: 1 };
-    const uB = { value: 2 };
-    const hA = addMaterialHook(mat, {
-      id: "hook-a",
-      key: "hook-a",
-      uniforms: { uTime: uA },
-      onBeforeCompile: () => {},
-    });
-    const hB = addMaterialHook(mat, {
-      id: "hook-b",
-      key: "hook-b",
-      uniforms: { uTime: uB },
-      onBeforeCompile: () => {},
-    });
-
-    const shader1 = { uniforms: {} as Record<string, THREE.IUniform>, vertexShader: "", fragmentShader: "" };
-    mat.onBeforeCompile(shader1 as unknown as THREE.WebGLProgramParametersWithUniforms, makeStubRenderer());
-    expect(shader1.uniforms.uTime).toBe(uA);
-    expect(hA.uniforms.uTime).toBe(uA);
-    expect(hB.uniforms.uTime).toBe(uA);
-    expect(getMaterialHookUniforms(mat).uTime).toBe(uA);
-
-    hB.uniforms.uTime.value = 77;
-    expect(shader1.uniforms.uTime.value).toBe(77);
-
-    expect(removeMaterialHook(mat, "hook-a")).toBe(true);
-    const shader2 = { uniforms: {} as Record<string, THREE.IUniform>, vertexShader: "", fragmentShader: "" };
-    mat.onBeforeCompile(shader2 as unknown as THREE.WebGLProgramParametersWithUniforms, makeStubRenderer());
-    expect(shader2.uniforms.uTime).toBe(hB.uniforms.uTime);
-    expect(shader2.uniforms.uTime.value).toBe(77);
-
-    hB.detach();
-    mat.dispose();
-  });
 
   test("volumetric fire/explosion use premultipliedAlpha and highlight optics honor high exposure-scaled thresholds", () => {
     const fire = createVolumetricFire();

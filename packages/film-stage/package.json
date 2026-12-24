@@ -68,6 +68,8 @@
     "./eyelids": "./src/eyelids.ts",
     "./eye-dive": "./src/eye-dive.ts",
     "./shaders": "./src/shaders.ts",
+    "./shader-functions": "./src/shader-functions.ts",
+    "./wgsl-library": "./src/wgsl-library.ts",
     "./material-hooks": "./src/material-hooks.ts",
     "./pbr-presets": "./src/pbr-presets.ts",
     "./procedural-pbr": "./src/procedural-pbr.ts",

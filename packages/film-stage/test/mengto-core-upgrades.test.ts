@@ -3,9 +3,6 @@ import * as THREE from "three";
 
 import {
   acquireProceduralNoiseField,
-  applySpecularAA,
-  applySurfaceDotGrid,
-  applyWireframeScanReveal,
   applyWorldUV,
   createCelestialDisc,
   createMetalStudioCards,
@@ -17,7 +14,6 @@ import {
   createStarfield,
   disposeProceduralPbrCaches,
   fisheyeCaptureTan,
-  GLSL_CHUNKS,
   LensEffect,
   loadImageBitmap,
   loadTexture,
@@ -287,73 +283,7 @@ describe("MengTo assets, sky & bounce upgrades", () => {
 });
 
 describe("MengTo shaders, transitions & procedural PBR upgrades", () => {
-  test("mikkelsenBump includes 0.38 gradient clamp, and SpecularAA + DotGrid preserve cache keys", () => {
-    expect(GLSL_CHUNKS.mikkelsenBump).toContain("0.38");
 
-    const specA = applySpecularAA(new THREE.MeshStandardMaterial({ roughness: 0.2 }), {
-      strength: 0.5,
-    });
-    const specB = applySpecularAA(new THREE.MeshStandardMaterial({ roughness: 0.2 }), {
-      strength: 0.9,
-      minRoughness: 0.12,
-    });
-    expect(specA.customProgramCacheKey()).toBe(specB.customProgramCacheKey());
-    const specShader = compileHookShader(specA, "standard");
-    expect(specShader.fragmentShader).toContain("fwidth(normal)");
-
-    const clonedSpec = specA.clone();
-    expect(hasMaterialHook(clonedSpec, "specular-aa")).toBe(true);
-
-    const dotMat = applySurfaceDotGrid(new THREE.MeshStandardMaterial({ roughness: 0.6 }), {
-      cellCount: [16, 16],
-      radius: 0.085,
-    });
-    expect(dotMat.depthWrite).toBe(true);
-    const dotShader = compileHookShader(dotMat, "standard");
-    expect(dotShader.fragmentShader).toContain("3.14159265 * uDotRadius * uDotRadius");
-
-    specA.dispose();
-    specB.dispose();
-    clonedSpec.dispose();
-    dotMat.dispose();
-  });
-
-  test("applyWireframeScanReveal syncs solid + cage, cleans up cages at 1.0, and seeks deterministically", () => {
-    const group = new THREE.Group();
-    const boxMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(2, 2, 2),
-      new THREE.MeshStandardMaterial(),
-    );
-    group.add(boxMesh);
-
-    const handle = applyWireframeScanReveal(group, { color: "#00ffff" });
-    expect(handle.cages.length).toBe(1);
-    const cageMat = handle.cages[0]!.material as THREE.ShaderMaterial;
-
-    handle.update(0.4);
-    expect((cageMat.uniforms.uScanEnabled as { value: number }).value).toBe(1);
-    expect((cageMat.uniforms.uScanRadius as { value: number }).value).toBeGreaterThan(0);
-    expect((cageMat.uniforms.uScanWireOpacity as { value: number }).value).toBeGreaterThan(0);
-
-    let geoDisposed = false;
-    handle.cages[0]!.geometry.addEventListener("dispose", () => {
-      geoDisposed = true;
-    });
-
-    handle.update(1);
-    expect(geoDisposed).toBe(true);
-    expect(handle.cages.length).toBe(0);
-
-    handle.update(0.5);
-    expect(handle.cages.length).toBe(1);
-    handle.dispose();
-    expect(handle.cages.length).toBe(0);
-    expect(hasMaterialHook(boxMesh.material as THREE.Material, "wireframe-scan-reveal")).toBe(false);
-    expect(boxMesh.customDepthMaterial).toBeUndefined();
-
-    boxMesh.geometry.dispose();
-    (boxMesh.material as THREE.Material).dispose();
-  });
 
   test("TRANSITIONS includes paperBurn and transitionAt resolves burnPaper alias", () => {
     const paperBurn = TRANSITIONS.find((t) => t.id === "paperBurn");

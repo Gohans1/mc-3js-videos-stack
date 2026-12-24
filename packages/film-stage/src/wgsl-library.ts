@@ -1,0 +1,57 @@
+import { wgsl, wgslFn } from "three/tsl";
+import type * as THREE from "three/webgpu";
+
+interface NodeTypes {
+  f32: "float";
+  i32: "int";
+  u32: "uint";
+  bool: "bool";
+  vec2f: "vec2";
+  vec3f: "vec3";
+  vec4f: "vec4";
+  vec2i: "ivec2";
+  vec3i: "ivec3";
+  vec4i: "ivec4";
+  vec2u: "uvec2";
+  vec3u: "uvec3";
+  vec4u: "uvec4";
+  mat2x2f: "mat2";
+  mat3x3f: "mat3";
+  mat4x4f: "mat4";
+}
+
+type ResultOf<W extends string> = W extends keyof NodeTypes ? THREE.Node<NodeTypes[W]> : THREE.Node;
+
+type Input = THREE.Node | number;
+type FunctionsIn<S extends string> =
+  S extends `${string}fn ${infer Name}(${string}) -> ${infer Result} {${infer Rest}`
+    ? { [K in Name]: (...inputs: Input[]) => ResultOf<Result> } & FunctionsIn<Rest>
+    : unknown;
+
+export type WgslLibrary<S extends string = string> = FunctionsIn<S>;
+
+type Part = ReturnType<typeof wgsl> | ReturnType<typeof wgslFn>;
+const PARTS = new WeakMap<object, Map<string, Part>>();
+const WORD = /\w+/g;
+
+export function wgslLibrary<const S extends string>(source: S, ...uses: object[]): WgslLibrary<S> {
+  const known = new Map<string, Part>(uses.flatMap((library) => [...PARTS.get(library)!]));
+  const parts = new Map<string, Part>();
+  const functions: Record<string, Part> = {};
+  const text = source.replace(/\r/g, "").trim();
+  for (const block of text.split(/\n(?=(?:fn|struct|const) )/)) {
+    const name = /^(?:fn|struct|const) (\w+)/.exec(block)?.[1];
+    if (!name) throw new Error(`Not a WGSL declaration: ${block.slice(0, 60)}`);
+    const needs = new Set<Part>();
+    for (const [word] of block.matchAll(WORD)) {
+      const part = parts.get(word) ?? known.get(word);
+      if (part && word !== name) needs.add(part);
+    }
+    const isFunction = block.startsWith("fn ");
+    const part = (isFunction ? wgslFn : wgsl)(block, [...needs] as never) as Part;
+    parts.set(name, part);
+    if (isFunction) functions[name] = part;
+  }
+  PARTS.set(functions, parts);
+  return functions as WgslLibrary<S>;
+}

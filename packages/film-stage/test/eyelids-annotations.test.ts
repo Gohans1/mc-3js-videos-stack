@@ -4,66 +4,7 @@ import * as THREE from "three";
 
 import { createPathRibbon, createPulsePin, createTimedInstances } from "../src/annotations";
 import { createEyelidsEffect, EyelidsEffect } from "../src/eyelids";
-import {
-  applyPatchyAntiTiling,
-  applyUnderFurnitureAO,
-  applyWaterAbsorption,
-} from "../src/shaders";
 
-function compileShaderFor(material: THREE.Material) {
-  const shader = {
-    uniforms: {} as Record<string, THREE.IUniform>,
-    vertexShader: `
-      #include <common>
-      #include <project_vertex>
-    `,
-    fragmentShader: `
-      #include <common>
-      #include <map_fragment>
-      #include <roughnessmap_fragment>
-      #include <normal_fragment_begin>
-      #include <normal_fragment_maps>
-      #include <aomap_fragment>
-      #include <opaque_fragment>
-    `,
-  } as unknown as THREE.WebGLProgramParametersWithUniforms;
-  material.onBeforeCompile(shader, {} as THREE.WebGLRenderer);
-  return shader;
-}
-
-describe("shaders hooks", () => {
-  it("composes with prior hooks, injects r187-safe GLSL without redundant tonemapping/colorspace, and is idempotent", () => {
-    const mat = new THREE.MeshStandardMaterial({ color: "#889977" });
-    let priorCalls = 0;
-    mat.customProgramCacheKey = () => "base-key";
-    mat.onBeforeCompile = (s) => {
-      priorCalls++;
-      s.uniforms.uCustom = { value: 1 };
-    };
-
-    applyWaterAbsorption(mat, { surfaceY: 1.2, fogDensity: 0.12, absorptionRgb: [0.08, 0.04, 0.02] });
-    applyWaterAbsorption(mat, { surfaceY: 99 });
-    applyUnderFurnitureAO(mat, { minX: -1, maxX: 1, minZ: -2, maxZ: 2, height: 0.4, strength: 0.85 });
-    applyPatchyAntiTiling(mat, { scale: 0.05, tintStrength: 0.3, roughnessSpread: 0.15, normalDampen: 0.4 });
-
-    const shader = compileShaderFor(mat);
-    expect(priorCalls).toBe(1);
-    expect(shader.uniforms.uCustom.value).toBe(1);
-    expect(shader.uniforms.uWaterSurfaceY.value).toBe(1.2);
-    expect((shader.uniforms.uUnderFurnBounds.value as THREE.Vector4).toArray()).toEqual([-1, 1, -2, 2]);
-    expect(shader.uniforms.uPatchScale.value).toBe(0.05);
-
-    expect(mat.customProgramCacheKey()).toBe(
-      "base-key:water-absorption:under-furniture-ao:patchy-anti-tiling",
-    );
-    expect(shader.fragmentShader).toContain("waterDepthFog");
-    expect(shader.fragmentShader).toContain("underFurnitureSkyView(vUnderFurnWorld)");
-    expect(shader.fragmentShader).toContain("nonPerturbedNormal");
-    expect(shader.fragmentShader).not.toContain("#include <tonemapping_fragment>");
-    expect(shader.fragmentShader).not.toContain("#include <colorspace_fragment>");
-    expect(shader.vertexShader.match(/vWaterWorldPos/g)?.length).toBe(2);
-  });
-});
 
 describe("eyelids post effect", () => {
   it("builds convolution SRC effect with clamped state updates and idempotent disposal", () => {

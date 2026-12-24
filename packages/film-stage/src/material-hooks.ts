@@ -12,9 +12,12 @@ import {
   materialOpacity,
   materialReference,
   materialRoughness,
+  mat4,
   normalLocal,
   normalMap,
+  normalWorld,
   positionLocal,
+  referenceAttribute,
   texture,
   texture3D,
   textureMatrix,
@@ -44,6 +47,7 @@ export interface HookContext {
   readonly renderer: THREE.WebGPURenderer;
   readonly builder: THREE.NodeBuilder;
   readonly depthOnly: boolean;
+  readonly instanceMatrix: NodeOf<"mat4">;
 }
 
 export interface ReflectedLight {
@@ -95,6 +99,9 @@ export interface MaterialStages {
   normal?(normal: Vec3): Vec3;
   emissive?(emissive: Vec3): Vec3;
   ao?(ao: Float): Float;
+  surface?(): void;
+  environment?(direction: Vec3): Vec3;
+  lighting?(model: THREE.LightingModel): void;
   direct?(light: DirectLight, next: (light?: Partial<DirectLight>) => void): void;
   indirect?(light: IndirectLight, next: () => void): void;
   lights?(light: ReflectedLight): void;
@@ -172,6 +179,7 @@ interface NodeSurface extends THREE.Material {
   setupVertex(builder: Builder): THREE.Node;
   setupDiffuseColor(builder: Builder): void;
   setupVariants(builder: Builder): void;
+  setupEnvironment(builder: Builder): THREE.Node | null;
   setupNormal(builder: Builder): THREE.Node;
   setupAmbientOcclusion(builder: Builder): void;
   setupLighting(builder: Builder): THREE.Node;
@@ -250,6 +258,71 @@ class HookUniformNode extends THREE.Node {
   }
 }
 
+const VERTEX_BUFFERS = 8;
+
+function instanceMatrixOf({ object, geometry }: Builder): NodeOf<"mat4"> {
+  if (!(object instanceof THREE.InstancedMesh)) return mat4(new THREE.Matrix4());
+  const buffers = Object.keys(geometry.attributes).length + (object.instanceColor ? 2 : 1);
+  if (buffers > VERTEX_BUFFERS)
+    throw new Error(
+      `A hook reads the instance matrix of "${object.name}", but its geometry leaves no vertex buffer for it (${buffers} of ${VERTEX_BUFFERS}): drop unused attributes`,
+    );
+  return referenceAttribute("instanceMatrix", "mat4") as unknown as NodeOf<"mat4">;
+}
+
+export function unshadowedLightColor(light: DirectLight, context: HookContext): Vec3 {
+  const node = light.lightNode as unknown as {
+    colorNode: THREE.Node;
+    baseColorNode: THREE.Node | null;
+    setupDirect(builder: THREE.NodeBuilder): { lightColor: Vec3 };
+  };
+  if (!node.baseColorNode) return light.lightColor;
+  const shadowed = node.colorNode;
+  node.colorNode = node.baseColorNode;
+  try {
+    return node.setupDirect(context.builder).lightColor;
+  } finally {
+    node.colorNode = shadowed;
+  }
+}
+
+class HookedEnvironment extends THREE.PMREMNode {
+  static override get type() {
+    return "HookedEnvironment";
+  }
+  constructor(
+    texture: THREE.Texture,
+    private readonly stages: MaterialStages[],
+  ) {
+    super(texture);
+    this.updateBeforeType = THREE.NodeUpdateType.OBJECT;
+  }
+  override setup(builder: THREE.NodeBuilder): THREE.Node {
+    const context = (builder as unknown as { context: { getUV: (...args: unknown[]) => Vec3 } })
+      .context;
+    const { getUV } = context;
+    context.getUV = (...args) => {
+      const direction = getUV(...args);
+      if ((direction as unknown) === normalWorld) return direction;
+      return this.stages.reduce((d, s) => s.environment?.(d) ?? d, direction);
+    };
+    try {
+      return super.setup(builder) as unknown as THREE.Node;
+    } finally {
+      context.getUV = getUV;
+    }
+  }
+  override updateBefore(frame: THREE.NodeFrame): undefined {
+    const { material, scene } = frame as unknown as {
+      material: THREE.MeshStandardMaterial;
+      scene: THREE.Scene;
+    };
+    const current = material.envMap ?? scene.environment;
+    if (current) (this as unknown as HookUniform).value = current;
+    super.updateBefore(frame);
+  }
+}
+
 function hookNodes(uniforms: HookUniforms): HookNodes {
   const nodes: HookNodes = {};
   for (const [name, entry] of Object.entries(uniforms))
@@ -270,6 +343,9 @@ function stagesFor(layer: HookLayer, builder: Builder, depthOnly: boolean): Mate
     renderer: builder.renderer,
     builder,
     depthOnly,
+    get instanceMatrix() {
+      return instanceMatrixOf(builder);
+    },
   };
   const uniforms = hookNodes(layer.uniforms);
   const stages = sorted(layer.entries).map((entry) => entry.nodes(uniforms, context));
@@ -349,18 +425,27 @@ function mapNodes(
     materialColour("emissive").mul(materialFloat("emissiveIntensity")).mul(c.rgb),
   );
   use("aoNode", "aoMap", (c) => c.r.sub(1).mul(materialFloat("aoMapIntensity")).add(1));
-  use("normalNode", "normalMap", (c) => {
-    const { normalMapType, normalMap: map } = source as THREE.MeshStandardMaterial;
-    const packed = (
-      [THREE.RGFormat, THREE.RED_GREEN_RGTC2_Format, THREE.RG11_EAC_Format] as unknown[]
-    ).includes(map!.format);
-    return Object.assign(
-      normalMap(c as never, materialReference("normalScale", "vec2") as never),
-      { normalMapType },
-      packed && { unpackNormalMode: THREE.NormalRGPacking },
-    ) as never;
-  });
   return nodes;
+}
+
+function mappedNormal(
+  surface: NodeSurface,
+  stages: MaterialStages[],
+  source: THREE.Material,
+): Partial<Record<Swappable, THREE.Node>> {
+  if (surface.normalNode || !has(stages, "uv", "sample")) return {};
+  const sampled = sampleMap(stages, source, "normalMap");
+  if (!sampled) return {};
+  const { normalMapType, normalMap: map } = source as THREE.MeshStandardMaterial;
+  const packed = (
+    [THREE.RGFormat, THREE.RED_GREEN_RGTC2_Format, THREE.RG11_EAC_Format] as unknown[]
+  ).includes(map!.format);
+  const normalNode = Object.assign(
+    normalMap(sampled as never, materialReference("normalScale", "vec2") as never),
+    { normalMapType },
+    packed && { unpackNormalMode: THREE.NormalRGPacking },
+  );
+  return { normalNode: normalNode as never };
 }
 
 type Swappable =
@@ -453,6 +538,7 @@ function wrapLighting(model: LightingModel, stages: MaterialStages[]): LightingM
       };
       run(stages.length - 1);
     };
+  for (const s of stages) s.lighting?.(model as unknown as THREE.LightingModel);
   if (has(stages, "lights"))
     model.start = (builder) => {
       start.call(model, builder);
@@ -507,10 +593,14 @@ function surfaceOverrides(layer: HookLayer): Overrides {
           float((this.roughnessNode ?? materialRoughness) as never) as Float,
         ).toVar();
       swapped(this, nodes, () => proto(this).setupVariants.call(this, builder));
+      for (const s of all) s.surface?.();
     },
     setupNormal(builder: Builder) {
-      const normal = proto(this).setupNormal.call(this, builder);
-      return chain(stages(builder), "normal", vec3(normal as never) as Vec3);
+      const all = stages(builder);
+      const normal = swapped(this, mappedNormal(this, all, sourceMaterial(builder)), () =>
+        proto(this).setupNormal.call(this, builder),
+      );
+      return chain(all, "normal", vec3(normal as never) as Vec3);
     },
     setupLighting(builder: Builder) {
       const all = stages(builder);
@@ -521,6 +611,17 @@ function surfaceOverrides(layer: HookLayer): Overrides {
         ((builder.material as THREE.MeshStandardMaterial).emissive ? materialEmissive : vec3(0));
       const emissiveNode = chain(all, "emissive", vec3(own as never) as Vec3);
       return swapped(this, { emissiveNode }, () => base.call(this, builder));
+    },
+    setupEnvironment(builder: Builder) {
+      const plain = proto(this).setupEnvironment.call(this, builder);
+      const all = stages(builder);
+      if (!plain || !has(all, "environment")) return plain;
+      const map =
+        (builder.material as THREE.MeshStandardMaterial).envMap ??
+        (builder as unknown as { scene: THREE.Scene }).scene.environment;
+      if (!map)
+        throw new Error("An environment hook bends lookups into an envMap or scene.environment");
+      return new THREE.EnvironmentNode(new HookedEnvironment(map, all) as never) as never;
     },
     setupLightingModel(builder: Builder) {
       const model = proto(this).setupLightingModel.call(this, builder);

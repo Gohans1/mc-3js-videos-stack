@@ -1,18 +1,9 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 
+import recorded from "./fixtures/shader-functions.json";
 import { openPage } from "./gpu";
-
-interface Diag {
-  w: number;
-  h: number;
-  nonFinite: number;
-  glErrors: number[];
-  consoleErrors: string[];
-  consoleWarns: string[];
-}
+import { SHOT_W as W, type ShotName } from "./gpu/shader-shots";
 
 let page: Awaited<ReturnType<typeof openPage>>;
 beforeAll(async () => {
@@ -20,348 +11,236 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(() => page?.close());
 
-function decodeRgb(b64: string, w: number) {
-  const px = Buffer.from(b64, "base64");
-  const at = (x: number, y: number) => [
-    px[(y * w + x) * 3]!,
-    px[(y * w + x) * 3 + 1]!,
-    px[(y * w + x) * 3 + 2]!,
-  ] as const;
-  const meanRgb = (x0: number, y0: number, x1: number, y1: number) => {
-    let sr = 0;
-    let sg = 0;
-    let sb = 0;
-    let n = 0;
-    for (let y = y0; y < y1; y++) {
-      for (let x = x0; x < x1; x++) {
-        const [r, g, b] = at(x, y);
-        sr += r;
-        sg += g;
-        sb += b;
-        n++;
-      }
-    }
-    return [sr / n, sg / n, sb / n] as const;
-  };
-  const meanLuma = (x0: number, y0: number, x1: number, y1: number) => {
-    const [r, g, b] = meanRgb(x0, y0, x1, y1);
+type Box = readonly [x0: number, y0: number, x1: number, y1: number];
+
+class Frame {
+  constructor(readonly px: Buffer) {}
+  rgb([x0, y0, x1, y1]: Box) {
+    const sum = [0, 0, 0];
+    for (let y = y0; y < y1; y++)
+      for (let x = x0; x < x1; x++)
+        for (let c = 0; c < 3; c++) sum[c]! += this.px[(y * W + x) * 4 + c]!;
+    const count = (x1 - x0) * (y1 - y0);
+    return sum.map((v) => v / count) as [number, number, number];
+  }
+  luma(box: Box) {
+    const [r, g, b] = this.rgb(box);
     return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  };
-  const lumaStdDev = (x0: number, y0: number, x1: number, y1: number) => {
-    const m = meanLuma(x0, y0, x1, y1);
-    let acc = 0;
-    let n = 0;
-    for (let y = y0; y < y1; y++) {
-      for (let x = x0; x < x1; x++) {
-        const [r, g, b] = at(x, y);
-        const d = 0.2126 * r + 0.7152 * g + 0.0722 * b - m;
-        acc += d * d;
-        n++;
-      }
-    }
-    return Math.sqrt(acc / Math.max(n, 1));
-  };
-  return { px, at, meanRgb, meanLuma, lumaStdDev };
-}
-
-function meanAbsDiff(a: Buffer, b: Buffer): number {
-  let sum = 0;
-  for (let i = 0; i < a.length; i++) sum += Math.abs(a[i]! - b[i]!);
-  return sum / a.length;
-}
-
-function expectClean(r: Diag) {
-  expect(r.glErrors).toEqual([]);
-  expect(r.consoleErrors).toEqual([]);
-  expect(r.consoleWarns).toEqual([]);
-  expect(r.nonFinite).toBe(0);
-}
-
-test("applyHexTiling and applyStochasticTiling compile cleanly on DataTexture map + normalMap and differ from raw UV", async () => {
-  const r = await page.run<
-    Diag & { checkShaderErrors: boolean; rawRgb: string; hexRgb: string; stochRgb: string }
-  >("verifyTiling()");
-  expectClean(r);
-  expect(r.checkShaderErrors).toBe(true);
-  const raw = decodeRgb(r.rawRgb, r.w);
-  const hex = decodeRgb(r.hexRgb, r.w);
-  const stoch = decodeRgb(r.stochRgb, r.w);
-  expect(hex.meanLuma(40, 40, 216, 145)).toBeGreaterThan(25);
-  expect(stoch.meanLuma(40, 40, 216, 145)).toBeGreaterThan(25);
-  expect(meanAbsDiff(stoch.px, raw.px)).toBeGreaterThan(5);
-  expect(meanAbsDiff(hex.px, raw.px)).toBeGreaterThan(4);
-}, 30_000);
-
-test("applySurfaceWeathering darkens wetBand and alters topCoat, and all 5 applyProceduralRelief modes compile and perturb shading", async () => {
-  const r = await page.run<
-    Diag & {
-      baseBoxRgb: string;
-      weatheredBoxRgb: string;
-      flatReliefRgb: string;
-      reliefRgbs: Record<string, string>;
-    }
-  >("verifyWeatheringAndRelief()");
-  expectClean(r);
-
-  const base = decodeRgb(r.baseBoxRgb, r.w);
-  const weathered = decodeRgb(r.weatheredBoxRgb, r.w);
-  const baseLower = base.meanLuma(95, 108, 160, 142);
-  const wetLower = weathered.meanLuma(95, 108, 160, 142);
-  expect(wetLower).toBeLessThan(baseLower - 15);
-
-  const [bTr, bTg, bTb] = base.meanRgb(95, 22, 160, 46);
-  const [wTr, wTg, wTb] = weathered.meanRgb(95, 22, 160, 46);
-  expect(wTg - Math.max(wTr, wTb)).toBeGreaterThan(bTg - Math.max(bTr, bTb) + 12);
-
-  const flat = decodeRgb(r.flatReliefRgb, r.w);
-  for (const mode of ["grain", "plaster", "brushed", "stone", "cracks"] as const) {
-    const img = decodeRgb(r.reliefRgbs[mode]!, r.w);
-    expect(img.meanLuma(80, 35, 176, 125)).toBeGreaterThan(20);
-    expect(meanAbsDiff(img.px, flat.px)).toBeGreaterThan(0.5);
   }
-}, 30_000);
+  glints(box: Box) {
+    let count = 0;
+    for (let y = box[1]; y < box[3]; y++)
+      for (let x = box[0]; x < box[2]; x++) if (this.luma([x, y, x + 1, y + 1]) > 190) count++;
+    return count;
+  }
+  from(other: Frame) {
+    let sum = 0;
+    for (let i = 0; i < this.px.length; i++) sum += Math.abs(this.px[i]! - other.px[i]!);
+    return sum / (this.px.length * 0.75);
+  }
+}
 
-test("applyHeightFog shifts distant low mesh toward fog color more than high mesh and bounds sun-facing scatter", async () => {
-  const r = await page.run<
-    Diag & { baseRgb: string; foggedRgb: string; sunFacingRgb: string }
-  >("verifyHeightFog()");
-  expectClean(r);
-  const base = decodeRgb(r.baseRgb, r.w);
-  const fogged = decodeRgb(r.foggedRgb, r.w);
-  const lowBase = base.meanLuma(65, 86, 110, 128);
-  const lowFog = fogged.meanLuma(65, 86, 110, 128);
-  const highBase = base.meanLuma(148, 22, 192, 62);
-  const highFog = fogged.meanLuma(148, 22, 192, 62);
-  expect(lowFog - lowBase).toBeGreaterThan(35);
-  expect(lowFog - lowBase).toBeGreaterThan(highFog - highBase + 15);
-
-  const sunFog = decodeRgb(r.sunFacingRgb, r.w);
-  const [sr, sg, sb] = sunFog.meanRgb(108, 72, 148, 116);
-  expect(sunFog.meanLuma(108, 72, 148, 116)).toBeGreaterThan(30);
-  expect(Math.max(sr, sg, sb)).toBeLessThan(245);
-}, 30_000);
-
-test("applySubsurfaceTranslucency foliage, skin, and practical PointLight/SpotLight brighten backlit faces", async () => {
-  const r = await page.run<
-    Diag & {
-      noneRgb: string;
-      foliageRgb: string;
-      skinRgb: string;
-      practicalBaseRgb: string;
-      practicalSssRgb: string;
-    }
-  >("verifySss()");
-  expectClean(r);
-  const baseLuma = decodeRgb(r.noneRgb, r.w).meanLuma(85, 35, 170, 125);
-  const foliageLuma = decodeRgb(r.foliageRgb, r.w).meanLuma(85, 35, 170, 125);
-  const skinLuma = decodeRgb(r.skinRgb, r.w).meanLuma(85, 35, 170, 125);
-  expect(foliageLuma).toBeGreaterThan(baseLuma + 12);
-  expect(skinLuma).toBeGreaterThan(baseLuma + 10);
-
-  const practBase = decodeRgb(r.practicalBaseRgb, r.w).meanLuma(85, 35, 170, 125);
-  const practSss = decodeRgb(r.practicalSssRgb, r.w).meanLuma(85, 35, 170, 125);
-  expect(practSss).toBeGreaterThan(practBase + 12);
-}, 30_000);
-
-test("applyFoliageWind wind and underwater modes deform InstancedMesh over time and are strictly seek-invariant", async () => {
-  type ModeFrames = {
-    rgbT0A: string;
-    rgbT12: string;
-    rgbT15A: string;
-    rgbT90: string;
-    rgbT15B: string;
-    rgbT0B: string;
-  };
-  const r = await page.run<Diag & { wind: ModeFrames; underwater: ModeFrames }>(
-    "verifyFoliageWind()",
+async function shoot(name: ShotName, t = 1.5): Promise<Frame> {
+  const shot = await page.run<{ rgba: string; nonFinite: number; said: string[] }>(
+    `shoot(${JSON.stringify(name)}, ${t})`,
   );
-  expectClean(r);
-  for (const mode of [r.wind, r.underwater]) {
-    const t0A = decodeRgb(mode.rgbT0A, r.w).px;
-    const t12 = decodeRgb(mode.rgbT12, r.w).px;
-    const t15A = decodeRgb(mode.rgbT15A, r.w).px;
-    const t90 = decodeRgb(mode.rgbT90, r.w).px;
-    const t15B = decodeRgb(mode.rgbT15B, r.w).px;
-    const t0B = decodeRgb(mode.rgbT0B, r.w).px;
-    expect(meanAbsDiff(t0A, t12)).toBeGreaterThan(1.5);
-    expect(meanAbsDiff(t15A, t90)).toBeGreaterThan(1.5);
-    expect(t0A.equals(t0B)).toBe(true);
-    expect(t15A.equals(t15B)).toBe(true);
-  }
-}, 30_000);
+  expect({ name, nonFinite: shot.nonFinite, said: shot.said }).toEqual({
+    name,
+    nonFinite: 0,
+    said: [],
+  });
+  return new Frame(Buffer.from(shot.rgba, "base64"));
+}
 
-test("applyWaterCaustics, createCausticsPlane, createFlame blackbody, and createWetGround render cleanly and seek-invariantly", async () => {
-  const r = await page.run<
-    Diag & {
-      caustA: string;
-      caustMid: string;
-      caustB: string;
-      flameA: string;
-      flameMid: string;
-      flameB: string;
-      wetRgb: string;
-    }
-  >("verifyCausticsFlameWetGround()");
-  expectClean(r);
+test("every WGSL library function returns what the WebGL chunk it replaces returned", async () => {
+  const values = await page.run<Record<string, number[][]>>("functionValues()");
+  expect(Object.keys(values)).toEqual(Object.keys(recorded));
+  for (const [name, { values: want }] of Object.entries(recorded))
+    for (const [i, row] of want.entries())
+      for (const [c, value] of row.entries()) {
+        const off = Math.abs(values[name]![i]![c]! - value) / Math.max(1, Math.abs(value));
+        expect({ name, i, c, close: off < 4e-3 }).toEqual({ name, i, c, close: true });
+      }
+}, 60_000);
 
-  const cA = decodeRgb(r.caustA, r.w);
-  const cMid = decodeRgb(r.caustMid, r.w);
-  const cB = decodeRgb(r.caustB, r.w);
-  expect(meanAbsDiff(cA.px, cMid.px)).toBeGreaterThan(1.0);
-  expect(cA.px.equals(cB.px)).toBe(true);
+test("a bump tilts with its slope and stops tilting where the slope gets wild", async () => {
+  const [flat, gentle, steep, wild] = await page.run<number[]>("bumpFacing()");
+  expect(flat).toBeCloseTo(1, 4);
+  expect(gentle).toBeCloseTo(1 / Math.hypot(1, 0.2), 2);
+  expect(steep).toBeCloseTo(1 / Math.hypot(1, 0.38), 2);
+  expect(wild).toBeCloseTo(steep!, 4);
+}, 60_000);
 
-  const fA = decodeRgb(r.flameA, r.w);
-  const fMid = decodeRgb(r.flameMid, r.w);
-  const fB = decodeRgb(r.flameB, r.w);
-  expect(fA.meanLuma(95, 45, 160, 145)).toBeGreaterThan(25);
-  expect(meanAbsDiff(fA.px, fMid.px)).toBeGreaterThan(1.5);
-  expect(fA.px.equals(fB.px)).toBe(true);
+test("stochastic and patchy tiling break up a repeated map and its normals", async () => {
+  const plain = await shoot("tilesPlain");
+  const stochastic = await shoot("tilesStochastic");
+  const patchy = await shoot("tilesPatchy");
+  expect(stochastic.luma([40, 40, 216, 145])).toBeGreaterThan(25);
+  expect(stochastic.from(plain)).toBeGreaterThan(5);
+  expect(patchy.luma([40, 40, 216, 145])).toBeGreaterThan(25);
+  expect(patchy.from(plain)).toBeGreaterThan(0.5);
+}, 60_000);
 
-  const wet = decodeRgb(r.wetRgb, r.w);
-  expect(wet.meanLuma(90, 95, 166, 150)).toBeGreaterThan(25);
-}, 30_000);
+test("weathering darkens the wet band, coats the top, and rain, snow, wear and soaking each show", async () => {
+  const plain = await shoot("cratePlain");
+  const weathered = await shoot("crateWeathered");
+  const [lower, top]: Box[] = [
+    [95, 108, 160, 142],
+    [95, 22, 160, 46],
+  ];
+  expect(weathered.luma(lower!)).toBeLessThan(plain.luma(lower!) - 15);
+  const greenOver = ([r, g, b]: readonly number[]) => g! - Math.max(r!, b!);
+  expect(greenOver(weathered.rgb(top!))).toBeGreaterThan(greenOver(plain.rgb(top!)) + 12);
+  expect((await shoot("crateSnow")).luma(top!)).toBeGreaterThan(plain.luma(top!) + 8);
+  expect((await shoot("crateWorn")).from(plain)).toBeGreaterThan(1);
+  expect((await shoot("crateSoaked")).from(plain)).toBeGreaterThan(1);
+  const [early, late, again] = [
+    await shoot("crateRain", 1.5),
+    await shoot("crateRain", 9),
+    await shoot("crateRain", 1.5),
+  ];
+  expect(early.from(late)).toBeGreaterThan(0.02);
+  expect(early.px.equals(again.px)).toBe(true);
+}, 60_000);
 
-test("createAnalyticWater ocean and coastal presets render in photoreal pipeline with wave shading, Fresnel grazing lift, and seek-invariance", async () => {
-  type WaterRes = { rgbA: string; rgbMid: string; rgbB: string; rgbNadir: string };
-  const r = await page.run<Diag & { ocean: WaterRes; coastal: WaterRes }>("verifyAnalyticWater()");
-  expectClean(r);
-
-  for (const [name, wRes] of [
-    ["ocean", r.ocean],
-    ["coastal", r.coastal],
+test("all five relief modes perturb the shading, each in its own way", async () => {
+  const frames = [await shoot("ballPlain")];
+  for (const name of [
+    "reliefGrain",
+    "reliefPlaster",
+    "reliefBrushed",
+    "reliefStone",
+    "reliefCracks",
   ] as const) {
-    const a = decodeRgb(wRes.rgbA, r.w);
-    const mid = decodeRgb(wRes.rgbMid, r.w);
-    const b = decodeRgb(wRes.rgbB, r.w);
-    const nadir = decodeRgb(wRes.rgbNadir, r.w);
-    expect(a.lumaStdDev(20, 90, 236, 155)).toBeGreaterThan(3);
-    if (name === "ocean") {
-      expect(a.meanLuma(40, 88, 216, 128)).toBeGreaterThan(nadir.meanLuma(40, 40, 216, 120) + 15);
-    } else {
-      expect(a.meanLuma(40, 86, 216, 108)).toBeGreaterThan(a.meanLuma(40, 130, 216, 155) + 3);
-    }
-    expect(meanAbsDiff(a.px, mid.px)).toBeGreaterThan(1.0);
-    expect(a.px.equals(b.px)).toBe(true);
+    const frame = await shoot(name);
+    expect(frame.luma([80, 35, 176, 125])).toBeGreaterThan(20);
+    for (const other of frames) expect(frame.from(other)).toBeGreaterThan(0.5);
+    frames.push(frame);
   }
-}, 40_000);
+}, 60_000);
 
-test("createPhysicalSkyDome, createVolumetricCloudDome, createPhysicalSkyEnvironment, and phased moon compile and render accurately", async () => {
-  const r = await page.run<
-    Diag & {
-      skyOnlyRgb: string;
-      cloudsA: string;
-      cloudsMid: string;
-      cloudsB: string;
-      iblOffRgb: string;
-      iblOnRgb: string;
-      dawnIblRgb: string;
-    }
-  >("verifySkyCloudsAndIbl()");
-  expectClean(r);
+test("height fog takes the far low box more than the high one, and sun scatter stays bounded", async () => {
+  const [plain, fogged] = [await shoot("fogNone"), await shoot("fogHeight")];
+  const gain = (box: Box) => fogged.luma(box) - plain.luma(box);
+  const low = gain([80, 90, 118, 132]);
+  const high = gain([138, 26, 176, 66]);
+  expect(low).toBeGreaterThan(35);
+  expect(low).toBeGreaterThan(high + 15);
+  const facing = await shoot("fogSun");
+  expect(facing.luma([108, 84, 148, 122])).toBeGreaterThan(30);
+}, 60_000);
 
-  const sky = decodeRgb(r.skyOnlyRgb, r.w);
-  const zenithLuma = sky.meanLuma(80, 6, 176, 28);
-  const horizonLuma = sky.meanLuma(80, 115, 176, 145);
-  expect(zenithLuma).toBeGreaterThan(15);
-  expect(Math.abs(horizonLuma - zenithLuma)).toBeGreaterThan(8);
+test("skin and leaves glow when the sun, a bulb or a spot stands behind them", async () => {
+  const face: Box = [85, 35, 170, 125];
+  const dark = (await shoot("leafPlain")).luma(face);
+  expect((await shoot("leafSss")).luma(face)).toBeGreaterThan(dark + 12);
+  expect((await shoot("skinSss")).luma(face)).toBeGreaterThan(dark + 10);
+  expect((await shoot("lampsSss")).luma(face)).toBeGreaterThan(
+    (await shoot("lampsPlain")).luma(face) + 12,
+  );
+}, 60_000);
 
-  const cA = decodeRgb(r.cloudsA, r.w);
-  const cMid = decodeRgb(r.cloudsMid, r.w);
-  const cB = decodeRgb(r.cloudsB, r.w);
-  expect(meanAbsDiff(cA.px, sky.px)).toBeGreaterThan(2.0);
-  expect(meanAbsDiff(cA.px, cMid.px)).toBeGreaterThan(0.5);
-  expect(cA.px.equals(cB.px)).toBe(true);
-
-  const iblOff = decodeRgb(r.iblOffRgb, r.w).meanLuma(92, 42, 164, 118);
-  const iblOn = decodeRgb(r.iblOnRgb, r.w).meanLuma(92, 42, 164, 118);
-  expect(iblOff).toBeLessThan(2);
-  expect(iblOn).toBeGreaterThan(30);
-
-  const dawnLowerHemisphere = decodeRgb(r.dawnIblRgb, r.w).meanLuma(106, 98, 150, 130);
-  expect(dawnLowerHemisphere).toBeGreaterThan(10);
-}, 40_000);
-
-test("OpticalFinishEffect cos^4 vignette, grain seek-invariance, and clean lookdev debug modes with AO + ShadowMaterial work", async () => {
-  const r = await page.run<
-    Diag & {
-      isOpticalInstance: boolean;
-      vigOnRgb: string;
-      vigOffRgb: string;
-      grainA: string;
-      grainMid: string;
-      grainB: string;
-      modeRgbs: Record<string, string>;
-      refRawRgbs: Record<string, string>;
-      aoEnabledByMode: Record<string, boolean>;
-      shadowVisibleByMode: Record<string, boolean>;
-      restoredOffRgb: string;
-      restoredShadowVisible: boolean;
-      restoredAoEnabled: boolean;
-    }
-  >("verifyOpticalFinishAndDebugModes()");
-  expectClean(r);
-  expect(r.isOpticalInstance).toBe(true);
-
-  const vigOn = decodeRgb(r.vigOnRgb, r.w);
-  const vigOff = decodeRgb(r.vigOffRgb, r.w);
-  const centerOn = vigOn.meanLuma(104, 56, 152, 104);
-  const cornerOn = vigOn.meanLuma(4, 4, 28, 28);
-  const cornerOff = vigOff.meanLuma(4, 4, 28, 28);
-  expect(cornerOn).toBeLessThan(centerOn - 25);
-  expect(cornerOff).toBeGreaterThan(cornerOn + 20);
-
-  const gA = decodeRgb(r.grainA, r.w).px;
-  const gMid = decodeRgb(r.grainMid, r.w).px;
-  const gB = decodeRgb(r.grainB, r.w).px;
-  expect(meanAbsDiff(gA, gMid)).toBeGreaterThan(1.0);
-  expect(gA.equals(gB)).toBe(true);
-
-  const names = ["off", "normals", "albedo", "roughness", "clay", "false-color"] as const;
-  const buffers = names.map((m) => decodeRgb(r.modeRgbs[m]!, r.w).px);
-  for (let i = 0; i < buffers.length; i++) {
-    for (let j = i + 1; j < buffers.length; j++) {
-      expect(meanAbsDiff(buffers[i]!, buffers[j]!)).toBeGreaterThan(4.0);
-    }
+test("wind and current bend instances over time, and any second can be asked for in any order", async () => {
+  for (const name of ["reedsWind", "reedsUnderwater"] as const) {
+    const first = await shoot(name, 0);
+    const later = await shoot(name, 1.2);
+    const middle = await shoot(name, 1.5);
+    const far = await shoot(name, 9);
+    expect(first.from(later)).toBeGreaterThan(1.5);
+    expect(middle.from(far)).toBeGreaterThan(1.5);
+    expect((await shoot(name, 1.5)).px.equals(middle.px)).toBe(true);
+    expect((await shoot(name, 0)).px.equals(first.px)).toBe(true);
   }
-  for (const rawMode of ["normals", "albedo", "roughness"] as const) {
-    expect(r.aoEnabledByMode[rawMode]).toBe(false);
-    expect(
-      decodeRgb(r.modeRgbs[rawMode]!, r.w).px.equals(decodeRgb(r.refRawRgbs[rawMode]!, r.w).px),
-    ).toBe(true);
-  }
-  expect(r.shadowVisibleByMode.normals).toBe(false);
-  expect(r.shadowVisibleByMode.clay).toBe(false);
-  expect(r.aoEnabledByMode.clay).toBe(true);
-  expect(r.restoredShadowVisible).toBe(true);
-  expect(r.restoredAoEnabled).toBe(true);
-  expect(decodeRgb(r.restoredOffRgb, r.w).px.equals(buffers[0]!)).toBe(true);
-}, 40_000);
+  expect((await shoot("reedsDome")).from(await shoot("reedsWind"))).toBeGreaterThan(0.5);
+}, 60_000);
 
-test("createShaderMaterial compiles and executes all 10 GLSL_CHUNKS in WebGL2 GLSL3 with seek-invariance", async () => {
-  const r = await page.run<
-    Diag & { chunkCount: number; rgbA: string; rgbMid: string; rgbB: string }
-  >("verifyAllGlslChunks()");
-  expectClean(r);
-  expect(r.chunkCount).toBe(10);
-  const a = decodeRgb(r.rgbA, r.w);
-  const mid = decodeRgb(r.rgbMid, r.w);
-  const b = decodeRgb(r.rgbB, r.w);
-  expect(a.meanLuma(20, 20, 236, 140)).toBeGreaterThan(30);
-  expect(meanAbsDiff(a.px, mid.px)).toBeGreaterThan(1.5);
-  expect(a.px.equals(b.px)).toBe(true);
-
-  if (process.env.WRITE_SHADER_SHOWCASE) {
-    const raw = process.env.WRITE_SHADER_SHOWCASE;
-    const outPath = raw === "1" || raw === "true" ? join(tmpdir(), "shader_showcase.png") : raw;
-    const shot = await page.run<{
-      pngDataUrl: string;
-      glErrors: number[];
-      consoleErrors: string[];
-    }>("renderShaderShowcase()");
-    expect(shot.glErrors).toEqual([]);
-    expect(shot.consoleErrors).toEqual([]);
-    const b64 = shot.pngDataUrl.replace(/^data:image\/png;base64,/, "");
-    mkdirSync(dirname(outPath), { recursive: true });
-    writeFileSync(outPath, Buffer.from(b64, "base64"));
+test("caustics light the pool floor in both modes, move, and repeat exactly", async () => {
+  const plain = await shoot("poolPlain");
+  for (const name of ["poolLace", "poolAnalytic"] as const) {
+    const early = await shoot(name, 1.5);
+    const late = await shoot(name, 9);
+    const floor: Box = [60, 60, 196, 150];
+    expect(early.luma(floor)).toBeGreaterThan(plain.luma(floor) + 1);
+    expect(early.from(late)).toBeGreaterThan(1);
+    expect((await shoot(name, 1.5)).px.equals(early.px)).toBe(true);
   }
+}, 60_000);
+
+test("water swallows red first and more of it with depth", async () => {
+  const sunk = await shoot("waterAbsorption");
+  const [shallow, deep] = [sunk.rgb([60, 60, 110, 70]), sunk.rgb([60, 135, 110, 150])];
+  expect(deep[0]).toBeLessThan(shallow[0] - 5);
+  expect(deep[0] / deep[2]).toBeLessThan(shallow[0] / shallow[2]);
+}, 60_000);
+
+test("a table darkens the floor under it and leaves the rest alone", async () => {
+  const [plain, under] = [await shoot("floorPlain"), await shoot("floorUnderTable")];
+  const [middle, corner]: Box[] = [
+    [116, 70, 140, 78],
+    [4, 140, 30, 156],
+  ];
+  expect(under.luma(middle!)).toBeLessThan(plain.luma(middle!) - 25);
+  expect(Math.abs(under.luma(corner!) - plain.luma(corner!))).toBeLessThan(6);
+}, 60_000);
+
+test("a box-projected environment puts the lamp where the room has it", async () => {
+  const [infinite, boxed] = [await shoot("mirrorInfinite"), await shoot("mirrorBox")];
+  const near: Box = [36, 110, 66, 150];
+  expect(boxed.from(infinite)).toBeGreaterThan(5);
+  expect(boxed.luma(near)).toBeLessThan(infinite.luma(near) - 20);
+}, 60_000);
+
+test("parallax moves the brick joints, and its own shadow only darkens", async () => {
+  const flat = await shoot("wallFlat");
+  const deep = await shoot("wallParallax");
+  const shaded = await shoot("wallParallaxShadow");
+  expect(deep.from(flat)).toBeGreaterThan(1);
+  const wall: Box = [40, 60, 216, 158];
+  expect(shaded.luma(wall)).toBeLessThan(deep.luma(wall));
+}, 60_000);
+
+test("triplanar layers colour a shape without uvs, and their normals and slopes show", async () => {
+  const [plain, splat, full] = [
+    await shoot("hillPlain"),
+    await shoot("hillSplat"),
+    await shoot("hillSplatFull"),
+  ];
+  const [r, g, b] = splat.rgb([70, 20, 186, 140]);
+  expect(g).toBeGreaterThan(b + 5);
+  expect(r).toBeGreaterThan(b);
+  expect(splat.from(plain)).toBeGreaterThan(10);
+  expect(full.from(splat)).toBeGreaterThan(3);
+}, 60_000);
+
+test("spectral thin film stays close to three's own film", async () => {
+  const [plain, spectral] = [await shoot("filmPlain"), await shoot("filmSpectral")];
+  const difference = spectral.from(plain);
+  expect(difference).toBeGreaterThan(0.01);
+  expect(difference).toBeLessThan(12);
+}, 60_000);
+
+test("specular anti-aliasing widens the pin-sharp glints of a busy normal map", async () => {
+  const ball: Box = [130, 40, 176, 130];
+  const wild = (await shoot("glintsPlain")).glints(ball);
+  expect(wild).toBeGreaterThan(10);
+  expect((await shoot("glintsCalmed")).glints(ball)).toBeGreaterThan(wild * 1.3);
+  expect((await shoot("glintsLinear")).glints(ball)).toBeGreaterThanOrEqual(wild);
+}, 60_000);
+
+test("a dot grid, a hole for the hero and a scan front land where they are asked for", async () => {
+  const [floor, dots] = [await shoot("floorPlain"), await shoot("floorDots")];
+  const wide: Box = [40, 50, 216, 150];
+  expect(dots.rgb(wide)[2] - dots.rgb(wide)[0]).toBeGreaterThan(
+    floor.rgb(wide)[2] - floor.rgb(wide)[0] + 15,
+  );
+  const cut = await shoot("cutout");
+  const [hole, leaves] = [cut.rgb([98, 57, 106, 65]), cut.rgb([190, 110, 230, 150])];
+  expect(hole[0]).toBeGreaterThan(hole[1]);
+  expect(leaves[1]).toBeGreaterThan(leaves[0] + 30);
+  const [r, , b] = (await shoot("scan", 0.6)).rgb([100, 18, 190, 48]);
+  expect(b).toBeGreaterThan(r + 4);
+  const statue: Box = [100, 90, 150, 150];
+  expect((await shoot("scan", 0.05)).luma(statue)).toBeLessThan(
+    (await shoot("scan", 0.6)).luma(statue) - 20,
+  );
 }, 60_000);

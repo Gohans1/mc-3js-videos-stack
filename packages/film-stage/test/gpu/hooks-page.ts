@@ -20,6 +20,7 @@ import {
   listMaterialHookIds,
   type MaterialHook,
   type MaterialStages,
+  unshadowedLightColor,
 } from "../../src/material-hooks.ts";
 import { createFilmRenderer } from "../../src/renderer.ts";
 
@@ -115,6 +116,9 @@ const identity: MaterialStages = {
   normal: (n) => n,
   emissive: (e) => e,
   ao: (a) => a,
+  surface: () => {},
+  environment: (d) => d,
+  lighting: () => {},
   direct: (_light, next) => next(),
   indirect: (_light, next) => next(),
   lights: () => {},
@@ -140,17 +144,86 @@ const rich = () => {
   });
 };
 
+const sky = () => {
+  const map = checker();
+  map.mapping = THREE.EquirectangularReflectionMapping;
+  return map;
+};
+
 const tests = {
   async identity() {
-    const plain = await shot(stage(new THREE.Mesh(box(), rich())));
+    const environment = sky();
+    const lit = (material: THREE.Material) =>
+      Object.assign(stage(new THREE.Mesh(box(), material)), { environment });
+    const plain = await shot(lit(rich()));
     const out: Record<string, unknown> = {};
     for (const name of [...Object.keys(identity), "all"]) {
       const material = rich();
       const stages = name === "all" ? identity : { [name]: identity[name as keyof MaterialStages] };
       addMaterialHook(material, { id: name, key: name, nodes: () => stages });
-      out[name] = differ(plain, await shot(stage(new THREE.Mesh(box(), material))));
+      out[name] = differ(plain, await shot(lit(material)));
     }
     return out;
+  },
+  async movedMaps() {
+    const names = ["map", "roughnessMap", "metalnessMap", "normalMap", "emissiveMap"] as const;
+    const out: Record<string, unknown> = {};
+    for (const name of names) {
+      const surface = () => {
+        const material = new THREE.MeshStandardMaterial({ metalness: 0.5, [name]: checker() });
+        if (name === "emissiveMap") material.emissive.set(0x808080);
+        return material;
+      };
+      const still = await shot(stage(new THREE.Mesh(box(), surface())));
+      const offset = surface();
+      offset[name]!.offset.set(0.3, 0.1);
+      const wanted = await shot(stage(new THREE.Mesh(box(), offset)));
+      const hooked = surface();
+      addMaterialHook(hooked, {
+        key: "slide",
+        nodes: () => ({ uv: (at) => at.add(vec2(0.3, 0.1)) }),
+      });
+      const got = await shot(stage(new THREE.Mesh(box(), hooked)));
+      out[name] = { moved: differ(still, wanted).count, off: differ(wanted, got) };
+    }
+    return out;
+  },
+  async unshadowed() {
+    const scene = () => stage(new THREE.Mesh(box(), new THREE.MeshStandardMaterial()));
+    const floorOf = (made: THREE.Scene) =>
+      made.children.find(
+        (o): o is THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> =>
+          o instanceof THREE.Mesh && o.receiveShadow,
+      )!;
+    const shaded = await shot(scene());
+    const open = scene();
+    floorOf(open).receiveShadow = false;
+    const wanted = await shot(open);
+    const hooked = scene();
+    addMaterialHook(floorOf(hooked).material, {
+      key: "ignore shadows",
+      nodes: (_u, context) => ({
+        direct: (light, next) => next({ lightColor: unshadowedLightColor(light, context) }),
+      }),
+    });
+    return { shadow: differ(shaded, wanted).count, off: differ(wanted, await shot(hooked)) };
+  },
+  async instanceMatrix() {
+    const material = new THREE.MeshBasicMaterial();
+    addMaterialHook(material, {
+      key: "paint by place",
+      nodes: (_u, { instanceMatrix }) => ({
+        color: () =>
+          vec4(vec3(instanceMatrix.element(3).x.greaterThan(0).select(1, 0), 1, 0).toVarying(), 1),
+      }),
+    });
+    const pair = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.6, 0.6), material, 2);
+    pair.setMatrixAt(0, new THREE.Matrix4().makeTranslation(-0.6, 0.6, 1));
+    pair.setMatrixAt(1, new THREE.Matrix4().makeTranslation(0.6, 0.6, 1));
+    const px = await shot(new THREE.Scene().add(pair));
+    const seen = new Set<string>();
+    for (let i = 0; i < px.length; i += 4) seen.add([px[i], px[i + 1], px[i + 2]].join());
+    return [...seen].sort();
   },
   async stacking() {
     const material = new THREE.MeshBasicMaterial({ color: 0xffffff });
