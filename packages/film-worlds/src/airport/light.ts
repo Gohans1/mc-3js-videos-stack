@@ -33,7 +33,7 @@ function liveLights(area: Area): THREE.Object3D[] {
   const setShadow = (light: THREE.DirectionalLight | THREE.SpotLight, size: number, bias: number) => {
     light.castShadow = true;
     light.shadow.mapSize.set(size, size);
-    light.shadow.bias = -0.0002;
+    light.shadow.bias = -0.00003; // about 1 cm of the sun's 300 m range
     light.shadow.normalBias = bias;
   };
   if (sun) {

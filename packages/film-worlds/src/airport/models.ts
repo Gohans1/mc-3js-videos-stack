@@ -1,5 +1,7 @@
+import { standModel } from "film-stage/assets";
 import { loadRealModel } from "film-stage/lookdev";
 import * as THREE from "three";
+import { clone } from "three/addons/utils/SkeletonUtils.js";
 
 import { worldUrl } from "./url";
 
@@ -21,16 +23,35 @@ export async function model(name: string, height: number): Promise<THREE.Object3
     source = loadRealModel(worldUrl(`models/${FILES[name] ?? `${name}.glb`}`), name);
     loaded.set(name, source);
   }
-  const copy = (await source).clone();
-  const box = new THREE.Box3().setFromObject(copy);
-  const s = height / (box.max.y - box.min.y);
-  copy.scale.multiplyScalar(s);
-  copy.position.multiplyScalar(s).sub(new THREE.Vector3(((box.min.x + box.max.x) / 2) * s, box.min.y * s, ((box.min.z + box.max.z) / 2) * s));
-  const holder = new THREE.Group();
-  holder.add(copy);
+  // Measured as posed: a rigged model's own bounds say nothing about its size.
+  const holder = standModel(clone(await source), height);
   holder.rotation.y = TURN[name] ?? 0;
   const out = new THREE.Group();
   out.name = name;
   out.add(holder);
   return out;
+}
+
+/** The box truck without the closed body it came with, front to +z: cargo's `truckBody` sits on it. */
+export async function truckChassis(): Promise<THREE.Object3D> {
+  const truck = await model("box-truck", 3.5);
+  truck.updateMatrixWorld(true);
+  const v = new THREE.Vector3();
+  truck.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    const p = g.getAttribute("position");
+    const kept: number[] = [];
+    for (let i = 0; i < p.count; i += 3) {
+      let inBody = true;
+      for (let j = i; j < i + 3; j++) {
+        v.fromBufferAttribute(p, j).applyMatrix4(o.matrixWorld);
+        inBody &&= v.z < 1.93 && v.y > 0.98 && Math.abs(v.x) < 1.3;
+      }
+      if (!inBody) kept.push(i, i + 1, i + 2);
+    }
+    g.setIndex(kept);
+    o.geometry = g;
+  });
+  return truck;
 }

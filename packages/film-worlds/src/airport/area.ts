@@ -14,6 +14,8 @@ export interface SkyLight {
   spots?: { at: [number, number, number]; to: [number, number, number]; candela: number; colour: [number, number, number]; angle: number }[];
   /** Haze over distance: colour and density per metre. */
   haze?: { colour: string; density: number };
+  /** Dimmer and tint of the lamps drawn with "mood<n>" keys, such as cabin lighting. */
+  mood?: [number, number, number];
 }
 
 /** Sun and sky shared by every area with windows. x and z follow the site plan: airside is -z. */
@@ -88,12 +90,13 @@ export class Stage {
     const group = new THREE.Group();
     group.name = spec.name;
     const looseKeys = new Set(this.movable.flatMap((m) => m.kit.keys));
-    const [fixedSet, looseSet] = await Promise.all([loadMaterials(this.kit.keys), loadMaterials(looseKeys)]);
+    const daylight = opts.daylight ?? "day";
+    const mood = spec.outside[daylight]?.mood;
+    const [fixedSet, looseSet] = await Promise.all([loadMaterials(this.kit.keys, mood), loadMaterials(looseKeys, mood)]);
     const fixed = this.kit.build(fixedSet.get);
     for (const { kit, group: g } of this.movable) for (const mesh of kit.build(looseSet.get)) g.add(mesh);
     for (const mesh of fixed) group.add(mesh);
     group.add(this.loose);
-    const daylight = opts.daylight ?? "day";
     const light = opts.baked === false ? null : await attachBakedLight(renderer, spec.name, fixed, daylight === "day" ? "" : `-${daylight}`);
     for (const mesh of fixed) if (mesh.name.startsWith("glass")) mesh.renderOrder = 5;
     return {
@@ -127,10 +130,10 @@ export function lampsAtFullPower(root: THREE.Object3D): () => void {
   root.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;
     const m = o.material as THREE.MeshBasicMaterial;
-    const radiance = m.userData?.radiance as number | undefined;
+    const radiance = m.userData?.radiance as THREE.Color | undefined;
     if (!radiance) return;
     const drawn = m.color.clone();
-    m.color.setScalar(radiance);
+    m.color.copy(radiance);
     undo.push(() => m.color.copy(drawn));
   });
   return () => {

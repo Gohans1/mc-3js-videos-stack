@@ -35,6 +35,8 @@ for m in meshes:
     i = take(np.uint32, m["triangles"] * 3).astype(np.int64)
     if m["role"] == "lamp":
         c = c * m["radiance"]
+        if m["name"].startswith("mood"):
+            c = c * np.array(job.get("mood", (1, 1, 1)), np.float32)
     groups[m["role"]].append((p, n, c, i))
 
 
@@ -142,7 +144,7 @@ nodes.active = slot
 for o in bpy.data.objects:
     o.select_set(o is target)
 bpy.context.view_layer.objects.active = target
-scene.render.bake.margin = 3
+scene.render.bake.margin = 2
 scene.render.bake.margin_type = "EXTEND"
 started = time.time()
 if job.get("live"):
@@ -164,6 +166,42 @@ if job.get("live"):
     image.update()
 else:
     bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, use_clear=True)
+
+# Guides for the denoiser: without them it smears light from one chart into its neighbours in the map.
+charts = np.fromfile(job["corners"] + ".owner", np.uint32)
+mark = target.data.color_attributes.new("chart", "FLOAT_COLOR", "CORNER")
+code = np.stack([(charts >> 12 & 63) / 63, (charts >> 6 & 63) / 63, (charts & 63) / 63, np.ones(len(charts))], 1).astype(np.float32)
+mark.data.foreach_set("color", np.repeat(code, 3, 0).ravel())
+
+
+def guide(name):
+    im = bpy.data.images.new(name, size, size, float_buffer=True, alpha=False)
+    im.colorspace_settings.name = "Non-Color"
+    slot.image = im
+    return im
+
+
+scene.cycles.samples = 4
+tree = target.data.materials[0].node_tree
+lit = tree.nodes.new("ShaderNodeEmission")
+which = tree.nodes.new("ShaderNodeAttribute")
+which.attribute_name = "chart"
+tree.links.new(which.outputs["Color"], lit.inputs["Color"])
+normal = guide("normal")
+bpy.ops.object.bake(type="NORMAL", normal_space="OBJECT", use_clear=True)
+tree.links.new(lit.outputs[0], next(n for n in tree.nodes if n.type == "OUTPUT_MATERIAL").inputs["Surface"])
+albedo = guide("albedo")
+bpy.ops.object.bake(type="EMIT", use_clear=True)
+raw, code = np.empty(size * size * 4, np.float32), np.empty(size * size * 4, np.float32)
+image.pixels.foreach_get(raw)
+albedo.pixels.foreach_get(code)
+raw = raw.reshape(-1, 4)[:, :3]
+code = np.rint(code.reshape(-1, 4)[:, :3] * 63).astype(np.int32)
+owner = (code[:, 0] << 12) | (code[:, 1] << 6) | code[:, 2]
+paint = np.random.default_rng(1).uniform(0.15, 1, (1 << 18, 4)).astype(np.float32)
+paint[:, 3] = 1
+albedo.pixels.foreach_set(paint[owner].ravel())
+albedo.update()
 print(f"baked in {time.time() - started:.0f} s", flush=True)
 
 for o in list(bpy.data.objects):
@@ -175,8 +213,13 @@ picture = n.nodes.new("CompositorNodeImage")
 picture.image = image
 clean = n.nodes.new("CompositorNodeDenoise")
 clean.use_hdr = True
+clean.prefilter = "NONE"
 out = n.nodes.new("CompositorNodeComposite")
 n.links.new(picture.outputs["Image"], clean.inputs["Image"])
+for im, socket in ((albedo, "Albedo"), (normal, "Normal")):
+    from_image = n.nodes.new("CompositorNodeImage")
+    from_image.image = im
+    n.links.new(from_image.outputs["Image"], clean.inputs[socket])
 n.links.new(clean.outputs["Image"], out.inputs["Image"])
 camera = bpy.data.objects.new("camera", bpy.data.cameras.new("camera"))
 bpy.context.collection.objects.link(camera)
@@ -189,11 +232,30 @@ scene.view_settings.view_transform = "Raw"
 r.image_settings.file_format = "OPEN_EXR"
 r.image_settings.color_mode = "RGB"
 r.image_settings.color_depth = "16"
-r.image_settings.exr_codec = "DWAA"
-r.filepath = job["out"]
+r.image_settings.exr_codec = "ZIP"
+r.filepath = job["report"] + ".exr"
 bpy.ops.render.render(write_still=True)
-pixels = np.empty(size * size * 4, np.float32)
-image.pixels.foreach_get(pixels)
-light = pixels.reshape(-1, 4)[:, :3] @ np.array([0.2126, 0.7152, 0.0722], np.float32)
+
+# The denoiser still fades charts a few texels across (labels, tapes) into what surrounds them. Those take the raw bake, averaged within the chart.
+SMALL = 600
+loaded = bpy.data.images.load(r.filepath)
+loaded.colorspace_settings.name = "Non-Color"
+light = np.empty(size * size * loaded.channels, np.float32)
+loaded.pixels.foreach_get(light)
+light = light.reshape(size * size, -1)[:, :3].copy()
+small = np.flatnonzero((np.bincount(owner, minlength=1 << 18) < SMALL)[owner])
+beside = [d for d in (-size - 1, -size, -size + 1, -1, 1, size - 1, size, size + 1)]
+near = np.stack([np.clip(small + d, 0, size * size - 1) for d in beside], 1)
+near = np.where(owner[near] == owner[small][:, None], near, small[:, None])
+for _ in range(24):
+    raw[small] = (raw[small] + sum(raw[near[:, i]] for i in range(8))) / 9
+light[small] = raw[small]
+final = bpy.data.images.new("final", size, size, float_buffer=True, alpha=False)
+final.colorspace_settings.name = "Non-Color"
+final.pixels.foreach_set(np.concatenate([light, np.ones((len(light), 1), np.float32)], 1).ravel())
+r.image_settings.exr_codec = "DWAA"
+final.save_render(job["out"], scene=scene)
+print(f"{len(small) / (size * size):.0%} of the map in small charts, done after {time.time() - started:.0f} s", flush=True)
+light = light @ np.array([0.2126, 0.7152, 0.0722], np.float32)
 used = light[light > 1e-4]
 json.dump({"mean": float(used.mean()) if len(used) else 1.0, "p95": float(np.percentile(used, 95)) if len(used) else 1.0}, open(job["report"], "w"))

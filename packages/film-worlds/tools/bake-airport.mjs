@@ -44,6 +44,7 @@ const light = join(film, "assets/public/worlds/airport/light");
 mkdirSync(light, { recursive: true });
 const corners = join(work, `${area}.corners`);
 writeFileSync(corners, laid.corners);
+writeFileSync(`${corners}.owner`, laid.owner);
 
 let mean = 1;
 for (const [index, state] of setup.states.entries()) {

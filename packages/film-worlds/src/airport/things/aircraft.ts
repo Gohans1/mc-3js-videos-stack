@@ -59,18 +59,18 @@ function track(column: 1 | 2 | 3) {
 const [topAt, bottomAt, widthAt] = [track(1), track(2), track(3)];
 
 /** Angle from the crown (0) down the side to the keel (pi) of height y at station s. */
-const angleOf = (s: number, y: number) => {
+export const angleOf = (s: number, y: number) => {
   const [t, b] = [topAt(s), bottomAt(s)];
   return Math.acos(Math.min(1, Math.max(-1, (y - (t + b) / 2) / ((t - b) / 2))));
 };
 
 /** Point on the skin; positive angles are on the +x (starboard) side. */
-function skin(s: number, angle: number, out = new THREE.Vector3()) {
+export function skin(s: number, angle: number, out = new THREE.Vector3()) {
   const [t, b] = [topAt(s), bottomAt(s)];
   return out.set(widthAt(s) * Math.sin(angle), (t + b) / 2 + ((t - b) / 2) * Math.cos(angle), s);
 }
 
-function skinNormal(s: number, angle: number, out = new THREE.Vector3()) {
+export function skinNormal(s: number, angle: number, out = new THREE.Vector3()) {
   const e = 0.01;
   const a = skin(s + e, angle).sub(skin(Math.max(0, s - e), angle));
   const b = skin(s, angle + e).sub(skin(s, angle - e));
@@ -90,11 +90,19 @@ function mesh(position: number[], opts: { normal?: number[]; uv?: number[]; inde
   return g;
 }
 
-/** Bends a flat outline onto the skin. Outline points are [station, angle] when `polar`, else [station, height]. */
-function onSkin(k: Kit, mat: Mat, outline: readonly (readonly [number, number])[], side: number, lift = 0.003, opts: { polar?: boolean; cells?: number } = {}) {
+type Outline = readonly (readonly [number, number])[];
+
+/** Bends a flat outline onto the skin. Outline points are [station, angle] when `polar`, else [station, height]; `inside` faces it to the cabin. */
+export function onSkin(k: Kit, mat: Mat, outline: Outline, side: number, lift = 0.003, opts: { polar?: boolean; cells?: number; holes?: readonly Outline[]; inside?: boolean } = {}) {
   const cells = opts.cells ?? 0.14;
-  const pts = outline.map(([a, b]) => new THREE.Vector2(a, b));
-  let tris = THREE.ShapeUtils.triangulateShape(pts, []).map((t) => t.map((i) => pts[i]!) as [THREE.Vector2, THREE.Vector2, THREE.Vector2]);
+  // triangulateShape wants the holes to run the other way round than the outline.
+  const holes = (opts.holes ?? []).map((h) => {
+    const p = h.map(([a, b]) => new THREE.Vector2(a, b));
+    return THREE.ShapeUtils.isClockWise(p) === THREE.ShapeUtils.isClockWise(outline.map(([a, b]) => new THREE.Vector2(a, b))) ? p.reverse() : p;
+  });
+  const rim = outline.map(([a, b]) => new THREE.Vector2(a, b));
+  const pts = [rim, ...holes].flat();
+  let tris = THREE.ShapeUtils.triangulateShape(rim, holes).map((t) => t.map((i) => pts[i]!) as [THREE.Vector2, THREE.Vector2, THREE.Vector2]);
   const scale = (a: THREE.Vector2, b: THREE.Vector2) => Math.hypot(a.x - b.x, (a.y - b.y) * (opts.polar ? 1.8 : 1));
   for (let pass = 0; pass < 14; pass++) {
     const next: typeof tris = [];
@@ -124,10 +132,10 @@ function onSkin(k: Kit, mat: Mat, outline: readonly (readonly [number, number])[
       return { p, at: skin(p.x, angle).addScaledVector(n, lift), n };
     });
     flat.crossVectors(corners[1]!.at.clone().sub(corners[0]!.at), corners[2]!.at.clone().sub(corners[0]!.at));
-    if (flat.dot(corners[0]!.n) < 0) [corners[1], corners[2]] = [corners[2]!, corners[1]!];
+    if (flat.dot(corners[0]!.n) < 0 !== Boolean(opts.inside)) [corners[1], corners[2]] = [corners[2]!, corners[1]!];
     for (const c of corners) {
       position.push(...c.at.toArray());
-      normal.push(...c.n.toArray());
+      normal.push(...(opts.inside ? c.n.negate() : c.n).toArray());
       uv.push(c.p.x, c.p.y * (opts.polar ? 1.9 : 1));
     }
   }
@@ -481,7 +489,7 @@ function finBar(k: Kit, side: number, j: number) {
 
 const DEG = Math.PI / 180;
 /** Cockpit glass of one side as [station, degrees from the crown]: front, sliding and rear pane. */
-const PANES: readonly (readonly (readonly [number, number])[])[] = [
+export const PANES: readonly (readonly (readonly [number, number])[])[] = [
   [[1.84, 1.6], [2.03, 36], [2.4, 31.5], [2.3, 1.6]],
   ([[2.09, 3.6], [2.86, 3.76], [2.86, 4.36], [2.6, 4.3], [2.46, 4.1]] as const).map(([st, y]) => [st, angleOf(st, y) / DEG] as const),
   ([[2.93, 3.78], [3.32, 3.95], [3.26, 4.3], [2.93, 4.37]] as const).map(([st, y]) => [st, angleOf(st, y) / DEG] as const),

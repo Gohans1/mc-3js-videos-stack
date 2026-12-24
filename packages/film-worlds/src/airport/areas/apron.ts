@@ -45,12 +45,12 @@ export async function apron(renderer: THREE.WebGLRenderer, opts: { baked?: boole
   return stage.finish(renderer, APRON_SPEC, opts);
 }
 
-/** Everything outside the terminal; the gate lounge looks out on it. */
-export async function airside(stage: Stage) {
+/** Everything outside the terminal; the gate lounge looks out on it. `forwardHold: false` leaves the forward hold to its own area. */
+export async function airside(stage: Stage, { forwardHold = true } = {}) {
   const k = stage.kit;
   ground(k);
   k.at(STAND.x, 0, STAND.noseZ, Math.PI, () => airliner(k, { open: ["l1", "holdFront", "holdAft"] }));
-  insides(k);
+  insides(k, forwardHold);
   const door = DOORS.l1;
   jetBridge(k, [27, 5.2, -12.4], [27, 4.45, -19.5], parked(-1.72, door.y0, (door.s0 + door.s1) / 2) as [number, number, number]);
   neighbours(k);
@@ -151,7 +151,7 @@ export function terminalFront(k: Kit, lounge: boolean) {
 }
 
 /** Seen through the open doors: the entry with its galley side, and both lined holds with bags. */
-function insides(k: Kit) {
+function insides(k: Kit, forwardHold: boolean) {
   k.at(STAND.x, 0, STAND.noseZ, Math.PI, () => {
     const d = DOORS.l1;
     const mid = (d.s0 + d.s1) / 2;
@@ -161,6 +161,7 @@ function insides(k: Kit) {
     for (const s of [-1.05, 1.05]) k.box("paint#dcd9d0", 2.3, 2, 0.04, -0.5, d.y0, mid + s, { bevel: 0 });
     k.box("glow9#fff3df", 0.7, 0.01, 0.12, -0.7, d.y0 + 2.005, mid, { bevel: 0 });
     for (const [h, y1] of [[DOORS.holdFront, 2.56], [DOORS.holdAft, 2.64]] as const) {
+      if (h === DOORS.holdFront && !forwardHold) continue;
       const c = (h.s0 + h.s1) / 2;
       const y0 = h.y0 - 0.02;
       k.box("tread#a5a8aa", 2.7, 0.02, 4.4, 0.25, y0 - 0.02, c, { bevel: 0 });

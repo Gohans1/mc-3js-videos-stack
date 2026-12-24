@@ -101,6 +101,28 @@ export class Kit {
     return this;
   }
 
+  /** Copies what another kit holds, in the current frame: build a thing once, place it many times. */
+  stamp(other: Kit) {
+    const m = this.top;
+    const nm = new THREE.Matrix3().getNormalMatrix(m);
+    const v = new THREE.Vector3();
+    for (const [key, from] of other.buckets) {
+      const b = this.bucket(key);
+      const base = b.position.length / 3;
+      for (let i = 0; i < from.position.length; i += 3) {
+        v.fromArray(from.position, i).applyMatrix4(m);
+        b.position.push(v.x, v.y, v.z);
+        v.fromArray(from.normal, i).applyMatrix3(nm).normalize();
+        b.normal.push(v.x, v.y, v.z);
+      }
+      for (const x of from.uv) b.uv.push(x);
+      for (const x of from.color) b.color.push(x);
+      const flip = m.determinant() < 0;
+      for (let i = 0; i < from.index.length; i += 3) b.index.push(base + from.index[i]!, base + from.index[i + (flip ? 2 : 1)]!, base + from.index[i + (flip ? 1 : 2)]!);
+    }
+    return this;
+  }
+
   private bucket(key: string) {
     let b = this.buckets.get(key);
     if (!b) {
@@ -108,6 +130,39 @@ export class Kit {
       this.buckets.set(key, b);
     }
     return b;
+  }
+
+  /** A flat strap through points; `up` is the direction its flat side faces. */
+  strap(mat: Mat, points: readonly V3[], width: number, up: V3 = [0, 1, 0], thick = 0.003) {
+    const face = new THREE.Vector3(...up);
+    const position: number[] = [];
+    const uv: number[] = [];
+    const index: number[] = [];
+    const pts = points.map((p) => new THREE.Vector3(...p));
+    let run = 0;
+    for (const [i, p] of pts.entries()) {
+      const along = pts[Math.min(i + 1, pts.length - 1)]!.clone().sub(pts[Math.max(i - 1, 0)]!).normalize();
+      const side = along.clone().cross(face).normalize();
+      const n = side.clone().cross(along).multiplyScalar(thick / 2);
+      side.multiplyScalar(width / 2);
+      if (i) run += p.distanceTo(pts[i - 1]!);
+      for (const [a, b] of [[-1, 1], [1, 1], [1, -1], [-1, -1]] as const) {
+        const q = p.clone().addScaledVector(side, a).addScaledVector(n, b);
+        position.push(q.x, q.y, q.z);
+        uv.push(run, a * width * 0.5 + b * thick);
+      }
+      if (i) for (let j = 0; j < 4; j++) {
+        const [a, b] = [(i - 1) * 4 + j, (i - 1) * 4 + ((j + 1) % 4)];
+        index.push(a, b, a + 4, b, b + 4, a + 4);
+      }
+    }
+    const e = (pts.length - 1) * 4;
+    index.push(0, 2, 1, 0, 3, 2, e, e + 1, e + 2, e, e + 2, e + 3);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
+    g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(index);
+    return this.geo(mat, creaseNormals(g, 0.7));
   }
 
   /** Adds raw geometry (indexed or not) in the current frame. */

@@ -40,7 +40,7 @@ export const BAGS: readonly BagSpec[] = [
 ];
 
 /** A closed rounded box as a fine grid, so ribs and dents are real relief. `push` moves a surface point outwards in metres. */
-function shellGeometry(w: number, h: number, d: number, r: number, push: (x: number, y: number, face: number) => number, cells: readonly [number, number, number], from = -1) {
+export function shellGeometry(w: number, h: number, d: number, r: number, push: (x: number, y: number, face: number) => number, cells: readonly [number, number, number], from = -1) {
   const g = new THREE.BoxGeometry(2, 2, 2, ...cells);
   const p = g.getAttribute("position");
   const uv = g.getAttribute("uv") as THREE.BufferAttribute;

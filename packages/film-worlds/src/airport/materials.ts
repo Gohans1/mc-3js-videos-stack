@@ -50,6 +50,7 @@ const SURFACES: Record<string, Surface> = {
   mat: { normal: "Rubber004/Rubber004_NormalGL.jpg", rough: "Rubber004/Rubber004_Roughness.jpg", meanRough: 151 / 255, tile: 0.75, roughness: 0.75, wear: 0.8 },
   tread: { normal: "DiamondPlate008C/DiamondPlate008C_NormalGL.jpg", rough: "DiamondPlate008C/DiamondPlate008C_Roughness.jpg", meanRough: 119 / 255, tile: 0.6, roughness: 0.45, metalness: 0.9, normalScale: 1.4, wear: 0.8 },
   wood: { colour: "oak_veneer_01/oak_veneer_01_diff_2k.jpg", normal: "oak_veneer_01/oak_veneer_01_nor_gl_2k.jpg", mean: srgb(126 / 255), tile: 1.83, roughness: 0.42, wear: 0.25, grey: 0.45, contrast: 0.9 },
+  timber: { colour: "oak_veneer_01/oak_veneer_01_diff_2k.jpg", normal: "oak_veneer_01/oak_veneer_01_nor_gl_2k.jpg", mean: srgb(126 / 255), tile: 1.2, roughness: 0.85, wear: 0.9, grey: 1, contrast: 1.5 },
   concrete: { colour: "concrete_floor_worn_001/concrete_floor_worn_001_diff_2k.jpg", normal: "concrete_floor_worn_001/concrete_floor_worn_001_nor_gl_2k.jpg", rough: "concrete_floor_worn_001/concrete_floor_worn_001_arm_2k.jpg", mean: srgb(86 / 255), meanRough: 138 / 255, tile: 3, roughness: 0.55, wear: 1, hex: true, grey: 0.6 },
   slab: { colour: "hangar_concrete_floor/hangar_concrete_floor_diff_2k.jpg", normal: "hangar_concrete_floor/hangar_concrete_floor_nor_gl_2k.jpg", rough: "hangar_concrete_floor/hangar_concrete_floor_arm_2k.jpg", mean: srgb(48 / 255), meanRough: 197 / 255, tile: 2.6, roughness: 0.8, wear: 1, hex: true, grey: 0.7 },
   block: { colour: "concrete_wall_008/concrete_wall_008_diff_2k.jpg", normal: "concrete_wall_008/concrete_wall_008_nor_gl_2k.jpg", rough: "concrete_wall_008/concrete_wall_008_arm_2k.jpg", mean: srgb(131 / 255), meanRough: 188 / 255, tile: 2.71, roughness: 0.85, wear: 0.8, grey: 0.7 },
@@ -117,12 +118,12 @@ export type MaterialSet = {
   dispose: () => void;
 };
 
-/** Loads the surfaces named in `keys`; "glow<n>" keys are lamps of radiance n and need no files. */
-export async function loadMaterials(keys: Iterable<string>): Promise<MaterialSet> {
+/** Loads the surfaces named in `keys`; "glow<n>" and "mood<n>" keys are lamps of radiance n, the second kind turned by `mood` (red, green, blue). */
+export async function loadMaterials(keys: Iterable<string>, mood: readonly [number, number, number] = WHITE): Promise<MaterialSet> {
   const made = new Map<string, THREE.Material>();
   await Promise.all(
     [...new Set(keys)].map(async (key) => {
-      made.set(key, await makeMaterial(key));
+      made.set(key, await makeMaterial(key, mood));
     }),
   );
   return {
@@ -191,12 +192,52 @@ function makeStain(key: string): THREE.Material {
   return new THREE.MeshBasicMaterial({ name: key, color: 0x0b0a09, alphaMap, opacity, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 }
 
-async function makeMaterial(key: string): Promise<THREE.Material> {
-  const glow = /^glow([\d.]+)$/.exec(key);
-  if (glow) {
+/** Stretch film round a pallet: many clear layers, creased and shiny. */
+function makeWrap() {
+  const random = mulberry32(12);
+  const map = createCanvasTexture(1, 1, (c, w, h) => {
+    const pen = c as unknown as CanvasRenderingContext2D;
+    pen.fillStyle = "#303030";
+    pen.fillRect(0, 0, w, h);
+    for (let i = 0; i < 420; i++) {
+      const [x, y, l] = [random() * w, random() * h, w * (0.05 + random() * 0.3)];
+      pen.strokeStyle = `rgba(255,255,255,${0.05 + random() * 0.3})`;
+      pen.lineWidth = 0.6 + random() * 2.4;
+      pen.beginPath();
+      pen.moveTo(x, y);
+      pen.quadraticCurveTo(x + l * 0.5, y + (random() - 0.5) * 30, x + l, y + (random() - 0.5) * 60);
+      pen.stroke();
+    }
+  }, { pxPerM: 1024, maxPx: 1024, repeat: [1, 1] });
+  return new THREE.MeshStandardMaterial({ name: "wrap", vertexColors: true, alphaMap: map, transparent: true, depthWrite: false, roughness: 0.18, bumpMap: map, bumpScale: 3 });
+}
+
+/** Welded wire mesh, 50 mm squares of 4 mm wire; UVs in metres. */
+function makeMesh() {
+  const alphaMap = createCanvasTexture(0.05, 0.05, (c, w, h) => {
+    c.fillStyle = "#000";
+    c.fillRect(0, 0, w, h);
+    c.fillStyle = "#fff";
+    c.fillRect(0, h * 0.46, w, h * 0.08);
+    c.fillRect(w * 0.46, 0, w * 0.08, h);
+  }, { pxPerM: 2560, maxPx: 128, repeat: [20, 20] });
+  return new THREE.MeshStandardMaterial({ name: "mesh", vertexColors: true, alphaMap, transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.5, metalness: 0.6 });
+}
+
+const WHITE = [1, 1, 1] as const;
+
+/** Sets what a lamp gives off; it is drawn capped at LAMP_DRAWN. */
+function lightLamp(m: THREE.MeshBasicMaterial, radiance: THREE.Color) {
+  m.userData.radiance = radiance;
+  const peak = Math.max(radiance.r, radiance.g, radiance.b);
+  m.color.copy(radiance).multiplyScalar(Math.min(1, LAMP_DRAWN / Math.max(peak, 1e-6)));
+}
+
+async function makeMaterial(key: string, mood: readonly [number, number, number]): Promise<THREE.Material> {
+  const lamp = /^(glow|mood)([\d.]+)$/.exec(key);
+  if (lamp) {
     const m = new THREE.MeshBasicMaterial({ vertexColors: true, name: key });
-    m.userData.radiance = Number(glow[1]);
-    m.color.setScalar(Math.min(LAMP_DRAWN, m.userData.radiance));
+    lightLamp(m, new THREE.Color(...(lamp[1] === "mood" ? mood : WHITE)).multiplyScalar(Number(lamp[2])));
     return m;
   }
   if (key === "glass" || key === "glassDark")
@@ -211,10 +252,11 @@ async function makeMaterial(key: string): Promise<THREE.Material> {
       specularIntensity: 1,
       depthWrite: false,
     });
+  if (key === "wrap" || key === "mesh") return key === "wrap" ? makeWrap() : makeMesh();
   if (key in STAINS) return makeStain(key);
   if (key.startsWith("print_")) return makePrint(key);
   const s = SURFACES[key];
-  if (!s) throw new Error(`airport: no material "${key}" (${Object.keys(SURFACES).join(", ")}, glass, glassDark, glow<n>)`);
+  if (!s) throw new Error(`airport: no material "${key}" (${Object.keys(SURFACES).join(", ")}, glass, glassDark, wrap, mesh, glow<n>, mood<n>)`);
   const [map, normalMap, roughnessMap] = await Promise.all([
     s.colour ? texture(s.colour, s.tile, true) : null,
     s.normal ? texture(s.normal, s.tile) : null,

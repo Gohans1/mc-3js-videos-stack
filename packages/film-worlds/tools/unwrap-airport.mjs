@@ -1,6 +1,9 @@
 /** Gives every triangle of a packed area its own place in one light map. Charts grow from the largest faces and are packed on shelves. */
 
-const PAD = 2;
+/** Texels kept free round a chart, for bilinear reading over its edge. */
+const PAD = 1;
+/** A chart thinner than one texel gets this many: it is stretched over them for the bake and read back along their middle. */
+const THIN = 2;
 
 function read(bytes) {
   const view = new DataView(bytes);
@@ -148,25 +151,45 @@ function shareOf(chart, { min, max }) {
 
 const densityOf = (c, size, density) => Math.min(density * c.share, (size - 6) / Math.max(c.w, 1e-6));
 
+const cells = (length) => (length < 1 ? THIN : Math.ceil(length) + PAD * 2);
+
+/** Shelves of falling height; short charts are stacked in columns within a shelf. */
 function pack(charts, size, density) {
+  const order = charts
+    .map((c) => {
+      const own = densityOf(c, size, density);
+      return { c, w: cells(c.w * own), h: cells(c.h * own) };
+    })
+    .sort((a, b) => b.h - a.h || b.w - a.w);
   let [x, y, shelf] = [0, 0, 0];
-  const order = charts.map((c) => [c, densityOf(c, size, density)]).sort((a, b) => b[0].h * b[1] - a[0].h * a[1]);
-  for (const [c, own] of order) {
-    const w = Math.ceil(c.w * own) + 1 + PAD * 2;
-    const h = Math.ceil(c.h * own) + 1 + PAD * 2;
+  let column = { x: 0, w: 0, used: 0 };
+  for (const { c, w, h } of order) {
+    if (w <= column.w && column.used + h <= shelf) {
+      c.x = column.x;
+      c.y = y + column.used;
+      column.used += h;
+      continue;
+    }
     if (x + w > size) {
       x = 0;
       y += shelf;
       shelf = 0;
     }
     if (y + h > size) return false;
-    c.x = x + PAD + 0.5;
-    c.y = y + PAD + 0.5;
+    shelf ||= h;
+    column = { x, w, used: h };
+    c.x = x;
+    c.y = y;
     x += w;
-    shelf = Math.max(shelf, h);
   }
   return true;
 }
+
+/**
+ * Where a point of a chart lies along one side of its cells, in texels: [for the bake, for reading].
+ * Chart edges fall between texels, so that no sample is taken in the very corner where two surfaces touch.
+ */
+const place = (at, length) => (length < 1 ? [(at / Math.max(length, 1e-9)) * THIN, THIN / 2] : [at + PAD, at + PAD]);
 
 export function unwrap(bytes, size, room) {
   const meshes = read(bytes);
@@ -180,20 +203,24 @@ export function unwrap(bytes, size, room) {
     else high = mid;
   }
   if (!pack(charts, size, low)) throw new Error(`light map of ${size} px cannot hold ${charts.length} charts`);
-  const corner = new Map(targets.map((m) => [m, new Float32Array(m.triangles * 6)]));
+  const sheets = new Map(targets.map((m) => [m, { bake: new Float32Array(m.triangles * 6), read: new Float32Array(m.triangles * 6) }]));
   for (const c of charts) {
-    const uv = corner.get(c.mesh);
+    const { bake, read } = sheets.get(c.mesh);
     const own = densityOf(c, size, low);
     for (const [i, t] of c.tris.entries())
       for (let k = 0; k < 3; k++) {
-        uv[t * 6 + k * 2] = (c.x + c.pts[i * 6 + k * 2] * own) / size;
-        uv[t * 6 + k * 2 + 1] = (c.y + c.pts[i * 6 + k * 2 + 1] * own) / size;
+        const u = place(c.pts[i * 6 + k * 2] * own, c.w * own);
+        const v = place(c.pts[i * 6 + k * 2 + 1] * own, c.h * own);
+        for (const [j, sheet] of [bake, read].entries()) {
+          sheet[t * 6 + k * 2] = (c.x + u[j]) / size;
+          sheet[t * 6 + k * 2 + 1] = (c.y + v[j]) / size;
+        }
       }
   }
   const records = [];
   const parts = [];
   for (const m of targets) {
-    const uv = corner.get(m);
+    const uv = sheets.get(m).read;
     const seen = new Map();
     const remap = [];
     const uv1 = [];
@@ -215,10 +242,13 @@ export function unwrap(bytes, size, room) {
     parts.push(Uint32Array.from(remap), Uint16Array.from(uv1), index);
   }
   const corners = new Float32Array(targets.reduce((n, m) => n + m.triangles * 6, 0));
+  const owner = new Uint32Array(corners.length / 6);
   let at = 0;
   for (const m of targets) {
-    corners.set(corner.get(m), at);
+    corners.set(sheets.get(m).bake, at);
+    m.first = at / 6;
     at += m.triangles * 6;
   }
-  return { records, parts, corners, density: low, charts: charts.length };
+  for (const [i, c] of charts.entries()) for (const t of c.tris) owner[c.mesh.first + t] = i;
+  return { records, parts, corners, owner, density: low, charts: charts.length };
 }
