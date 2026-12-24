@@ -1,4 +1,13 @@
-import { attribute, length, smoothstep, uniform, uv, vec3, vec4 } from "three/tsl";
+import {
+  attribute,
+  depth as fragmentDepth,
+  length,
+  smoothstep,
+  uniform,
+  uv,
+  vec3,
+  vec4,
+} from "three/tsl";
 import * as THREE from "three/webgpu";
 
 import { createCanvasTexture } from "./canvas";

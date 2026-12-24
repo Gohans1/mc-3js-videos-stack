@@ -1,13 +1,8 @@
-import * as THREE from "three";
+import * as THREE from "three/webgpu";
 
 import { createFlipbook } from "../../src/flipbook";
-import { createFilmRenderer, createPostPipeline } from "../../src/post";
-
-const W = 320;
-const H = 180;
-const canvas = document.body.appendChild(document.createElement("canvas"));
-const renderer = createFilmRenderer(canvas, W, H, { pixelRatio: 1 });
-const gl = renderer.getContext();
+import { createPostPipeline } from "../../src/post";
+import { bed, empty, perspective, W } from "./bed";
 
 interface Stage {
   ao?: { transparencyAware: boolean };
@@ -19,7 +14,8 @@ interface Stage {
 const clear = (color: number, opacity: number) =>
   new THREE.MeshBasicMaterial({ color, opacity, transparent: true, depthWrite: false });
 
-function luma(passes: boolean, stage: Stage): number[] {
+async function luma(passes: boolean, stage: Stage): Promise<number[]> {
+  const renderer = await bed;
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x8899aa);
   const grey = new THREE.MeshStandardMaterial({ color: 0xbbbbbb, roughness: 0.9 });
@@ -53,29 +49,32 @@ function luma(passes: boolean, stage: Stage): number[] {
     fx.seek(stage.fx === "shown" ? 0.5 : 2);
     scene.add(fx.sprite);
   }
-  const cam = new THREE.PerspectiveCamera(40, W / H, 0.1, 50);
-  cam.position.set(0.8, 1.7, 3.4);
-  cam.lookAt(0, 0.35, 0);
-  cam.updateMatrixWorld();
-  const pipe = createPostPipeline(renderer, scene, cam, {
+  const camera = perspective(40, [0.8, 1.7, 3.4], [0, 0.35, 0]);
+  const pipeline = await createPostPipeline(renderer, scene, camera, {
     profile: "photoreal",
     ao: { ...stage.ao },
   });
-  pipe.setContactShadowSun(sun);
+  pipeline.setContactShadowSun(sun);
   if (!passes) {
-    pipe.ao!.enabled = false;
-    pipe.contactShadow!.intensity = 0;
+    pipeline.ao!.enabled = false;
+    pipeline.contactShadow!.intensity = 0;
   }
-  pipe.render(cam);
-  const rgba = new Uint8Array(W * H * 4);
-  gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
-  pipe.dispose();
-  return Array.from({ length: W * H }, (_, i) => (rgba[i * 4]! + rgba[i * 4 + 1]! + rgba[i * 4 + 2]!) / 3);
+  renderer.beginFrame(0);
+  pipeline.render(camera);
+  const rgba = await renderer.picture.read();
+  await renderer.settled();
+  pipeline.dispose();
+  empty(scene);
+  return Array.from(
+    { length: rgba.length / 4 },
+    (_, i) => (rgba[i * 4]! + rgba[i * 4 + 1]! + rgba[i * 4 + 2]!) / 3,
+  );
 }
 
 Object.assign(window, {
-  darkened(stage: Stage, fromColumn = 0): number {
-    const clean = luma(false, stage);
-    return luma(true, stage).filter((v, i) => i % W >= fromColumn && clean[i]! - v > 8).length;
+  async darkened(stage: Stage, fromColumn = 0): Promise<number> {
+    const clean = await luma(false, stage);
+    const shaded = await luma(true, stage);
+    return shaded.filter((v, i) => i % W >= fromColumn && clean[i]! - v > 8).length;
   },
 });
