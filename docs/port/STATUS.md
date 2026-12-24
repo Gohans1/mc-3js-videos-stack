@@ -17,7 +17,7 @@ Review: two separate reviewers per category, three for blood-studio. Each seat l
 | live-studio-spec | running | - | - |
 | issue-writer | preparing | - | - |
 | shader-skill | running | - | - |
-| films-survey | done, branch t3/survey-film-port-needs | 2 seats, round 1 running | - |
+| films-survey | done, branch t3/survey-film-port-needs | seat A round 1: 3 blockers (film statuses, stock postprocessing effects, lion_edit scripts); seat B round 1 running | - |
 
 ## Waiting on wave 0
 
@@ -32,3 +32,4 @@ Review: two separate reviewers per category, three for blood-studio. Each seat l
 - About 60 local films in the owner's `donkey-film` checkout are untracked and built on an older package layout.
 - The owner is asleep from 2026-12-25 and asked for work to continue without rushing. Public review links (scpclasses, ptsx, scp2086, studio on 4377) stay up until the owner says who still uses them.
 - Backup made 2026-12-25 in `E:\mc-webgpu\films-legacy`: `source` is a local-only git repository with the text source of all 63 film folders, airport-world, and the uncommitted packages, scripts and templates of the film checkout. `unpushed-branches.bundle` holds donkey-film and airport-world. Assets, renders and media are not in it. scp4885, scp3199, fourhours and airport-world were still changing: copy again later.
+- `films-legacy/lion_edit` also holds the scripts and text of lion_edit's projects, scripts and pipelines (that folder is not in git). Voice takes, sound and video are not copied; files named like secrets were left out.
