@@ -26,6 +26,8 @@ import { truckBody } from "./things/truck";
 import { edgeLamp, taxiSign, windsock } from "./things/airfield";
 import { binoculars } from "./areas/tower";
 import * as V from "./things/vehicles";
+import { platform, toolChest } from "./things/workshop";
+import { wetFloor } from "./areas/restroom";
 
 export const PARTS: Record<string, WorldPart> = {};
 
@@ -114,6 +116,9 @@ loaded("wheelchair", "terminal", "Folding wheelchair", "wheelchair", 0.92);
 drawn("bag-sizer", "terminal", "Cabin-bag sizer frame with its sign", bagSizer);
 drawn("marshalling-wands", "apron", "Pair of lit marshalling wands", marshallingWands);
 drawn("binoculars", "hand props", "Rubber-armoured binoculars", binoculars);
+drawn("tool-chest", "hangar", "Mechanic's tool chest, one drawer open", (k) => toolChest(k));
+drawn("work-platform", "hangar", "Rolling work platform, 1.7 m high", (k) => platform(k, 3.4, 1.2, 1.7, -1));
+drawn("wet-floor-sign", "terminal", "Folding wet-floor board", wetFloor);
 drawn("windsock", "airfield", "Windsock on its mast inside a ring of markers", windsock);
 drawn("taxiway-sign", "airfield", "Lit holding-point sign, taxiway A1 and runway 9-27", (k) => taxiSign(k, [{ words: "A1", kind: "location" }, { words: "9-27", kind: "mandatory" }]));
 drawn("runway-edge-lamp", "airfield", "Elevated runway edge lamp", (k) => edgeLamp(k, 0, 0, "#e9e4d4"));

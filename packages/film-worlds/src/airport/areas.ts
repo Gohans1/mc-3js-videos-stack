@@ -13,6 +13,7 @@ import { COAST_SPEC, coastline } from "./areas/coast";
 import { cockpit, COCKPIT_SPEC } from "./areas/cockpit";
 import { control, CONTROL_SPEC } from "./areas/control";
 import { den, DEN_SPEC } from "./areas/den";
+import { hangar, HANGAR_SPEC } from "./areas/hangar";
 import { hilltop, HILLTOP_SPEC } from "./areas/hilltop";
 import { hold, HOLD_SPEC } from "./areas/hold";
 import { HOUSE_SPEC, houseFront } from "./areas/house";
@@ -23,6 +24,7 @@ import { lounge, LOUNGE_SPEC } from "./areas/lounge";
 import { office, OFFICE_SPEC } from "./areas/office";
 import { PASSPORT_SPEC, passportControl } from "./areas/passport";
 import { reclaim, RECLAIM_SPEC } from "./areas/reclaim";
+import { restroom, RESTROOM_SPEC } from "./areas/restroom";
 import { runway, RUNWAY_SPEC } from "./areas/runway";
 import { security, SECURITY_SPEC } from "./areas/security";
 import { simulatorHall, SIMULATOR_SPEC } from "./areas/simulator";
@@ -43,6 +45,7 @@ export const AREAS = {
   cockpit: { spec: COCKPIT_SPEC, build: cockpit },
   control: { spec: CONTROL_SPEC, build: control },
   den: { spec: DEN_SPEC, build: den },
+  hangar: { spec: HANGAR_SPEC, build: hangar },
   hilltop: { spec: HILLTOP_SPEC, build: hilltop },
   hold: { spec: HOLD_SPEC, build: hold },
   house: { spec: HOUSE_SPEC, build: houseFront },
@@ -53,6 +56,7 @@ export const AREAS = {
   office: { spec: OFFICE_SPEC, build: office },
   passport: { spec: PASSPORT_SPEC, build: passportControl },
   reclaim: { spec: RECLAIM_SPEC, build: reclaim },
+  restroom: { spec: RESTROOM_SPEC, build: restroom },
   runway: { spec: RUNWAY_SPEC, build: runway },
   security: { spec: SECURITY_SPEC, build: security },
   simulator: { spec: SIMULATOR_SPEC, build: simulatorHall },

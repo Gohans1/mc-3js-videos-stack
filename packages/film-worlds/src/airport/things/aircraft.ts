@@ -374,7 +374,7 @@ function flaps(k: Kit, side: number, degrees: number) {
 }
 
 /** CFM56 style nacelle: flat-bottomed inlet, fan, exhaust, pylon. */
-function engine(k: Kit, side: number) {
+export function engine(k: Kit, side: number) {
   const { x, y, inlet } = AIRCRAFT.engine;
   const n = 64;
   const squash = (a: number) => 1 - 0.13 * Math.max(0, -Math.cos(a)) ** 1.6 + 0.02 * Math.abs(Math.sin(a));

@@ -176,6 +176,12 @@ export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
     stands("passenger3", 25.4, 43.4, 0, "phone"),
     stands("policewoman", 8.2, 30, 0, "arms"),
   ],
+  hangar: [
+    stands("mechanic", 6.8, 24.6, LEFT, "arms"),
+    stands("driver", -21.9, 30.6, LEFT, "stand"),
+    walks("loader", [-15, 46], [-15, 8]),
+  ],
+  restroom: [walks("cleaner", [1, 7], [4.6, 3.9], { speed: 0.9 })],
   runway: [stands("mechanic", 60, -52.5, RIGHT, "arms")],
   tower: [
     ...(["towerController", "towerControllerTwo"] as const).map((role, i): Extra => {
