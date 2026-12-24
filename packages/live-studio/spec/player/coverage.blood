@@ -1,0 +1,219 @@
+/// Compares the inventory (everything the original shows to the outside) with what the scenarios and recordings
+/// really exercise. An item nobody exercises must be named in `inventory/not-covered.txt`, so a gap is never silent.
+namespace player
+
+@derive(std.Json)
+pub struct Item { pub id: str, pub where: str }
+
+priv struct Call { server: str, method: str, path: str }
+
+/// Everything recorded, gathered once: requests, commands and all texts.
+priv struct Evidence {
+    asked: Vec<Call>,
+    /// Each command run, as ` word word `.
+    ran: Vec<str>,
+    /// Environment names a step sets.
+    env: Vec<str>,
+    /// Texts of the golden files, one string per file.
+    texts: Vec<str>,
+    /// Texts of the browser recordings, with ` full ` or ` lite ` first.
+    screens: Vec<str>,
+}
+
+priv fn gather(value: std.json.Value, mut out: str) {
+    match value {
+        .Str { value: s } => {
+            out.push(s)
+            out.push("\n")
+        }
+        .List { items } => { for i in 0..items.len() { gather(items.get(i), mut out) } }
+        .Object { keys, values } => {
+            for i in 0..keys.len() {
+                out.push(keys.get(i))
+                out.push("\n")
+                gather(values.get(i), mut out)
+            }
+        }
+        _ => {}
+    }
+}
+
+priv fn json_files(dir: str) -> Vec<str> needs { std.sys.Fs } {
+    let out: Vec<str> = []
+    let entries = std.sys.Fs.list(dir) catch { _ => return out }
+    for i in 0..entries.len() { if entries[i].name.ends_with(".json") { out.push("$dir/${entries[i].name}") } }
+    out
+}
+
+priv fn collect(spec: str) -> Evidence needs { std.sys.Fs } fails { Failed } {
+    let e = Evidence { asked: [], ran: [], env: [], texts: [], screens: [] }
+    let all = scenarios(spec, [])?
+    for i in 0..all.len() {
+        let server = if all[i].server == "lite" { "lite" } else { "full" }
+        for k in 0..all[i].steps.len() {
+            let raw = std.json.encode(all[i].steps[k])
+            let step = std.json.decode<Step>(raw) catch { _ => continue }
+            if step.request is .Some(r) {
+                e.asked.push(Call { server: server.clone(), method: r.method.clone(), path: r.path.split("?")[0].clone() })
+            }
+            if step.listen is .Some(path) {
+                e.asked.push(Call { server: server.clone(), method: "GET", path: path.split("?")[0].clone() })
+            }
+            if step.run is .Some(words) { e.ran.push(" ${std.text.join(words, " ")} ") }
+            for n in 0..step.env.len() { e.env.push(step.env[n].split("=")[0].clone()) }
+        }
+    }
+    for (dir, screens) in [("golden", false), ("ui/golden", true)] {
+        let files = json_files("$spec/$dir")
+        for i in 0..files.len() {
+            let words = ""
+            gather(read_json<std.json.Value>(files[i])?, mut words)
+            if screens {
+                let face = if files[i].contains("/lite") { "lite" } else { "full" }
+                e.screens.push("$face\n$words")
+            } else {
+                e.texts.push(words)
+            }
+        }
+    }
+    e
+}
+
+/// `:name{regex}` parts accept any one part; `*` accepts the rest.
+priv fn route_accepts(pattern: str, path: str) -> bool {
+    let want: Vec<str> = []
+    // A regex may hold `/`, so braces are dropped before splitting.
+    let plain = ""
+    let depth: u64 = 0
+    for i in 0..pattern.len() {
+        let c = pattern.byte(i)
+        if c == '{' { depth += 1 }
+        if depth == 0 { plain.push_byte(c) }
+        if c == '}' && depth > 0 { depth -= 1 }
+    }
+    let parts = plain.split("/")
+    for i in 0..parts.len() { want.push(if parts[i].starts_with(":") { "*" } else if parts[i] == "*" { "**" } else { parts[i].clone() }) }
+    let many = pattern.contains("{.+}")
+    path_matches(want, 0, path.split("/"), 0) || (many && path.starts_with(plain.split(":")[0]))
+}
+
+/// Whether the fixed parts of a message, split at `{}`, come in order in `text`.
+priv fn says(text: str, message: str) -> bool {
+    let from: u64 = 0
+    let parts = message.split("{}")
+    for i in 0..parts.len() {
+        if parts[i].trim().is_empty() { continue }
+        let hit = text.find_from(parts[i].trim().clone(), from) catch { _ => return false }
+        from = hit + parts[i].trim().len()
+    }
+    true
+}
+
+priv fn covered(e: Evidence, id: str) -> bool {
+    let colon = id.find(":") catch { _ => return false }
+    let kind = id[0..colon].clone()
+    let name = id[colon + 1..id.len()].clone()
+    match kind {
+        "route" => {
+            let words = name.split(" ")
+            for i in 0..e.asked.len() {
+                if e.asked[i].server == words[0] && e.asked[i].method == words[1] && route_accepts(words[2], e.asked[i].path) { return true }
+            }
+            false
+        }
+        "command" => {
+            for i in 0..e.ran.len() { if e.ran[i].starts_with(" ${name.replace("studio:lite", "lite").replace("studio", "full")} ") { return true } }
+            false
+        }
+        "flag" => {
+            let words = name.split(" ")
+            let command = words[0].replace("studio:lite", "lite").replace("studio", "full").replace("live", "full")
+            for i in 0..e.ran.len() {
+                if !e.ran[i].starts_with(" $command ") { continue }
+                for k in 1..words.len() { if words[k].starts_with("--") && e.ran[i].contains(" ${words[k]} ") { return true } }
+            }
+            false
+        }
+        "argument" => {
+            let value = name.split("=")
+            let command = name.split(" ")[0]
+            for i in 0..e.ran.len() { if e.ran[i].starts_with(" $command ") && e.ran[i].contains(" ${value[value.len() - 1]} ") { return true } }
+            false
+        }
+        "env" => e.env.contains(name)
+        "event" => {
+            let word = name.split(" ")[1]
+            for i in 0..e.texts.len() { if e.texts[i].contains("event\n$word\n") { return true } }
+            false
+        }
+        "header" => {
+            for i in 0..e.texts.len() { if e.texts[i].contains("\n$name\n") { return true } }
+            false
+        }
+        "message" => {
+            for i in 0..e.texts.len() { if says(e.texts[i], name) { return true } }
+            false
+        }
+        _ => {
+            let space = name.find(" ") catch { _ => return false }
+            let face = name[0..space].clone()
+            let words = name[space + 1..name.len()].clone()
+            for i in 0..e.screens.len() { if e.screens[i].starts_with("$face\n") && says(e.screens[i], words) { return true } }
+            false
+        }
+    }
+}
+
+/// Prints the coverage by kind and returns how many items are unaccounted for. `write` renews the list of gaps.
+pub fn coverage(spec: str, write: bool) -> u64 needs { std.sys.Fs, std.sys.Stdio } fails { Failed } {
+    let e = collect(spec)?
+    let raw = std.sys.Fs.read_text("$spec/inventory/items.jsonl") catch { _ => fail Failed { message: "cannot read inventory/items.jsonl" } }
+    let known = (std.sys.Fs.read_text("$spec/inventory/not-covered.txt") catch { _ => "" }).split("\n")
+    let listed: Map<str, bool> = Map.new()
+    for i in 0..known.len() { if !known[i].is_empty() { listed.insert(known[i].clone(), false) } }
+    let gaps = ""
+    let kinds: Vec<str> = []
+    let have: Vec<u64> = []
+    let total: Vec<u64> = []
+    let bad: u64 = 0
+    let lines = raw.split("\n")
+    for i in 0..lines.len() {
+        if lines[i].is_empty() { continue }
+        let item = std.json.decode<Item>(lines[i]) catch { _ => fail Failed { message: "inventory/items.jsonl line ${i + 1} is not an item" } }
+        let kind = item.id.split(":")[0].clone()
+        if kinds.is_empty() || kinds[kinds.len() - 1] != kind {
+            kinds.push(kind)
+            have.push(0)
+            total.push(0)
+        }
+        let at = kinds.len() - 1
+        total[at] += 1
+        let ok = covered(e, item.id)
+        if ok { have[at] += 1 } else { gaps.push("${item.id}\n") }
+        if write { continue }
+        let is_listed = listed.lookup(item.id).is_some()
+        if !ok && !is_listed {
+            say("MISSING  ${item.id}  (${item.where})")
+            bad += 1
+        }
+        if ok && is_listed {
+            say("STALE    ${item.id} is covered now: take it out of inventory/not-covered.txt")
+            bad += 1
+        }
+        if is_listed { listed.insert(item.id.clone(), true) }
+    }
+    for i in 0..kinds.len() { say("${kinds[i]}  ${have[i]} of ${total[i]}") }
+    if write {
+        try { std.sys.write_text("$spec/inventory/not-covered.txt", gaps)? } catch {
+            std.sys.IoError { kind, .. } => fail Failed { message: "cannot write inventory/not-covered.txt: $kind" },
+        }
+        return 0
+    }
+    for i in 0..known.len() {
+        if !known[i].is_empty() && !(listed.lookup(known[i]) ?? true) {
+            say("STALE    ${known[i]} is not in the inventory")
+            bad += 1
+        }
+    }
+    bad
+}

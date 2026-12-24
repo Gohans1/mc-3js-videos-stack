@@ -1,0 +1,169 @@
+/// Records what a Live Studio does from outside, and plays the same steps against another one.
+namespace player
+
+priv const USAGE: str = "usage: player <command> [scenario...] [--subject FILE] [--spec DIR] [--via PORT] [--out DIR]
+
+  list      print every scenario and what it covers
+  prepare   put the subject's film, home, stores and vault back to the fixtures
+  record    play the scenarios and store what came back as golden files
+  replay    play them again and compare; exit 1 on any difference
+  coverage  compare the inventory with what the recordings exercise; exit 1 on an unlisted gap
+  gaps      write that comparison's gaps to inventory/not-covered.txt
+
+A scenario is named by its file under scenarios/, without `.json`; a trailing `*` matches the rest. None means all.
+--subject defaults to subjects/original.json. --via sends HTTP to another port, such as a proxy in front of the server.
+--out also writes what came back, normalised, to DIR.
+"
+
+priv fn say(line: str) needs { std.sys.Stdio } {
+    std.sys.Stdio.write_out(std.bytes.of_str("$line\n")) catch { _ => {} }
+}
+
+priv struct Asked {
+    command: str,
+    names: Vec<str>,
+    subject: str = "subjects/original.json",
+    spec: str = ".",
+    via: Option<u16>,
+    out: str = "",
+}
+
+priv fn parse(argv: Vec<str>) -> Asked fails { Failed } {
+    let a = Asked { command: "", names: [], via: .None }
+    let i: u64 = 0
+    while i < argv.len() {
+        let word = argv[i].clone()
+        if word.starts_with("--") {
+            if i + 1 >= argv.len() { fail Failed { message: "$word needs a value" } }
+            let value = argv[i + 1].clone()
+            match word {
+                "--subject" => a.subject = value,
+                "--spec" => a.spec = value,
+                "--out" => a.out = value,
+                "--via" => a.via = .Some(std.num.parse_u16(value) catch { _ => fail Failed { message: "--via wants a port, got $value" } }),
+                _ => fail Failed { message: "unknown option $word" },
+            }
+            i += 2
+            continue
+        }
+        if a.command.is_empty() { a.command = word } else { a.names.push(word) }
+        i += 1
+    }
+    a
+}
+
+priv fn read_json<T: std.Json>(file: str) -> T needs { std.sys.Fs } fails { Failed } {
+    let raw = std.sys.Fs.read_text(file) catch { _ => fail Failed { message: "cannot read $file" } }
+    std.json.decode<T>(raw) catch {
+        std.json.Bad { at, field, expected, .. } => fail Failed { message: "$file: byte $at, ${field ?? "top"}: wants $expected" },
+    }
+}
+
+priv fn wanted(name: str, names: Vec<str>) -> bool {
+    if names.is_empty() { return true }
+    for i in 0..names.len() { if path_matches([names[i].clone()], 0, [name.clone()], 0) { return true } }
+    false
+}
+
+priv fn scenarios(spec: str, names: Vec<str>) -> Vec<Scenario> needs { std.sys.Fs } fails { Failed } {
+    let entries = std.sys.Fs.list("$spec/scenarios") catch { _ => fail Failed { message: "no folder $spec/scenarios" } }
+    let files: Vec<str> = []
+    for i in 0..entries.len() { if entries[i].name.ends_with(".json") { files.push(entries[i].name.clone()) } }
+    files.sort_by({ (a: str, b: str) -> Ordering => a.cmp(b) })
+    let out: Vec<Scenario> = []
+    for i in 0..files.len() {
+        let name = files[i][0..files[i].len() - 5].clone()
+        if !wanted(name, names) { continue }
+        let sc = read_json<Scenario>("$spec/scenarios/${files[i]}")?
+        if sc.name != name { fail Failed { message: "scenarios/${files[i]} calls itself ${sc.name}" } }
+        out.push(sc)
+    }
+    if out.is_empty() { fail Failed { message: "no scenario matches" } }
+    out
+}
+
+priv fn store(file: str, value: std.json.Value) needs { std.sys.Fs } fails { Failed } {
+    let pretty = std.json.format_pretty(std.json.encode(value)) catch { _ => fail Failed { message: "cannot format $file" } }
+    try { std.sys.write_text(file, "$pretty\n")? } catch {
+        std.sys.IoError { kind, .. } => fail Failed { message: "cannot write $file: $kind" },
+    }
+}
+
+priv fn run(a: Asked) -> u8 needs { std.sys.Host } fails { Failed } {
+    if a.command == "coverage" || a.command == "gaps" {
+        return if coverage(a.spec, a.command == "gaps")? > 0 { 1 } else { 0 }
+    }
+    let subject = read_json<Subject>("${a.spec}/${a.subject}")?
+    let rules = read_json<Rules>("${a.spec}/normalise.json")?
+    let known: Vec<str> = ["list", "prepare", "record", "replay"]
+    if !known.contains(a.command) { fail Failed { message: "unknown command `${a.command}`" } }
+    let spec_dir = subject.spec.clone()
+    let stage = Stage { subject, spec: spec_dir, rules: rules.clone(), via: a.via }
+    if a.command == "prepare" {
+        try { prepare(stage)? } catch {
+            std.sys.IoError { kind, path, .. } => fail Failed { message: "cannot prepare: $kind $path" },
+        }
+        return 0
+    }
+    let all = scenarios(a.spec, a.names)?
+    if a.command == "list" {
+        for i in 0..all.len() { say("${all[i].name}  ${all[i].steps.len()} steps  ${all[i].about}") }
+        return 0
+    }
+    if !a.out.is_empty() { std.sys.Fs.make_dir_all(a.out) catch { _ => fail Failed { message: "cannot make ${a.out}" } } }
+    let n = Normaliser.new(rules)
+    let broken: u64 = 0
+    for i in 0..all.len() {
+        let sc: view Scenario = all[i]
+        let timer = std.time.Timer.start()
+        let raw = try { play(stage, sc)? } catch {
+            std.sys.IoError { kind, path, .. } => fail Failed { message: "${sc.name}: $kind $path" },
+        }
+        if at_path(raw, "(start)/exit") is .Some(_) {
+            broken += 1
+            say("FAILED   ${sc.name}  the server did not start: ${std.json.encode(raw)}")
+            continue
+        }
+        let got = normalised(mut n, stage, sc.name, raw)
+        if !a.out.is_empty() { store("${a.out}/${sc.name}.json", got)? }
+        let golden = "${a.spec}/golden/${sc.name}.json"
+        if a.command == "record" {
+            store(golden, got)?
+            say("recorded ${sc.name}  ${sc.steps.len()} steps  ${timer.elapsed_ms()} ms")
+            continue
+        }
+        let want = read_json<std.json.Value>(golden)?
+        let found: Vec<str> = []
+        diff(want, got, "", 40, mut found)
+        if found.is_empty() {
+            say("same     ${sc.name}  ${sc.steps.len()} steps  ${timer.elapsed_ms()} ms")
+        } else {
+            broken += 1
+            say("DIFFERS  ${sc.name}  ${found.len()} differences")
+            for k in 0..found.len() { say("  ${found[k]}") }
+        }
+    }
+    if a.names.is_empty() {
+        for r in 0..n.hits.len() {
+            if n.hits[r] == 0 { say("rule ${n.rules.rules[r].id} matched nothing: remove it or fix its path") }
+        }
+    }
+    if a.command == "replay" { say("${all.len() - broken} of ${all.len()} scenarios the same") }
+    if broken > 0 { 1 } else { 0 }
+}
+
+pub fn main() -> u8 needs { std.sys.Host } {
+    let argv = std.os.args()
+    if argv.is_empty() || argv[0] == "help" || argv[0] == "--help" {
+        say(USAGE)
+        return 0
+    }
+    try {
+        run(parse(argv)?)?
+    } catch {
+        Failed { message } => {
+            std.sys.Stdio.eprintln("player: $message")
+            2
+        },
+    }
+}

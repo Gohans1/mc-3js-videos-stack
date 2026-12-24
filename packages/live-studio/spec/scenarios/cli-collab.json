@@ -1,0 +1,13 @@
+{
+  "name": "cli-collab",
+  "server": "none",
+  "about": "Protected documents from the command line, without a studio.",
+  "steps": [
+    {"id": "status", "run": ["collab", "status"]},
+    {"id": "read", "run": ["collab", "read", "cam", "--offline"]},
+    {"id": "read-none", "run": ["collab", "read", "nope", "--offline"]},
+    {"id": "read-online", "run": ["collab", "read", "cam"]},
+    {"id": "events", "run": ["collab", "events"]},
+    {"id": "bare", "run": ["collab"]}
+  ]
+}

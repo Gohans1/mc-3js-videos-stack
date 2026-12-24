@@ -1,0 +1,25 @@
+{
+  "name": "full-cli-runs",
+  "server": "full",
+  "about": "Commands run from the studio: the catalog, starting, streaming, refusing and stopping.",
+  "steps": [
+    {"id": "catalog-one", "request": {"path": "/api/cli/catalog?id=check"}},
+    {"id": "catalog-none", "request": {"path": "/api/cli/catalog?id=nope"}},
+    {"id": "catalog", "request": {"path": "/api/cli/catalog"}, "pick": ["status", "headers/content-type", "headers/cache-control", "body/categories", "body/commands"]},
+    {"id": "summary", "request": {"path": "/api/cli/catalog?summary=1"}, "pick": ["status", "headers/cache-control", "body/commands/0"]},
+    {"id": "context", "request": {"path": "/api/cli/catalog?contextOnly=1"}},
+    {"id": "run", "request": {"method": "POST", "path": "/api/cli/run", "json": {"commandId": "check"}}, "effects": false},
+    {"id": "run-stream", "request": {"path": "/api/cli/runs/{{run:body/runId}}/stream"}, "pick": ["status", "headers/content-type", "headers/cache-control"]},
+    {"id": "runs", "request": {"path": "/api/cli/runs"}, "until_body": "\"exitCode\":0", "timeout_ms": 20000},
+    {"id": "run-help", "request": {"method": "POST", "path": "/api/cli/run", "json": {"commandId": "check", "mode": "help"}}, "effects": false},
+    {"id": "run-unknown", "request": {"method": "POST", "path": "/api/cli/run", "json": {"commandId": "nope"}}},
+    {"id": "run-extra", "request": {"method": "POST", "path": "/api/cli/run", "json": {"commandId": "check", "x": 1}}},
+    {"id": "run-not-json", "request": {"method": "POST", "path": "/api/cli/run", "text": "x"}},
+    {"id": "run-flag-unknown", "request": {"method": "POST", "path": "/api/cli/run", "json": {"commandId": "check", "flags": {"--nope": true}}}},
+    {"id": "run-unconfirmed", "request": {"method": "POST", "path": "/api/cli/run", "json": {"commandId": "render", "args": {"target": "final"}}}},
+    {"id": "stream-none", "request": {"path": "/api/cli/runs/nope/stream"}},
+    {"id": "stop-none", "request": {"method": "POST", "path": "/api/cli/runs/nope/stop"}},
+    {"id": "stop-ended", "request": {"method": "POST", "path": "/api/cli/runs/{{run:body/runId}}/stop"}},
+    {"id": "activity", "request": {"path": "/api/activity"}}
+  ]
+}

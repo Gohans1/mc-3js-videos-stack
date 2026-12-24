@@ -1,0 +1,23 @@
+{
+  "name": "full-note-pictures",
+  "server": "full",
+  "about": "Pictures of a note: how they are stored, named and served.",
+  "steps": [
+    {"id": "add", "request": {"method": "POST", "path": "/api/notes", "json": {"note": {"id": "pic1", "t": 2.5, "text": "Look here", "x": 0.4, "y": 0.5}, "img": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/yQALCAABAAEBAREA/8wABgAQEAX/2gAIAQEAAD8A0s8g/9k=", "crop": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/yQALCAABAAEBAREA/8wABgAQEAX/2gAIAQEAAD8A0s8g/9k=", "strip": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/yQALCAABAAEBAREA/8wABgAQEAX/2gAIAQEAAD8A0s8g/9k=", "frames": [{"t": 2.4, "img": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/yQALCAABAAEBAREA/8wABgAQEAX/2gAIAQEAAD8A0s8g/9k="}, {"t": 2.6, "img": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/yQALCAABAAEBAREA/8wABgAQEAX/2gAIAQEAAD8A0s8g/9k="}], "refs": ["data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/yQALCAABAAEBAREA/8wABgAQEAX/2gAIAQEAAD8A0s8g/9k="]}}},
+    {"id": "one", "request": {"path": "/api/notes/pic1"}},
+    {"id": "img", "request": {"path": "/api/note-img/pic1.jpg"}},
+    {"id": "crop", "request": {"path": "/api/note-img/pic1_crop.jpg"}},
+    {"id": "strip", "request": {"path": "/api/note-img/pic1_strip.jpg"}},
+    {"id": "frame", "request": {"path": "/api/note-img/pic1_f0.jpg"}},
+    {"id": "ref", "request": {"path": "/api/note-img/pic1_r0.jpg"}},
+    {"id": "thumb", "request": {"path": "/api/note-img/n1abc.jpg?w=96"}},
+    {"id": "old", "request": {"path": "/api/note-img/n1abc.jpg"}},
+    {"id": "missing", "request": {"path": "/api/note-img/nope.jpg"}},
+    {"id": "bad-name", "request": {"path": "/api/note-img/..%2fnotes.jsonl"}},
+    {"id": "add-png", "request": {"method": "POST", "path": "/api/notes", "json": {"note": {"id": "pic2", "t": 1, "text": "x"}, "img": "data:image/png;base64,iVBORw0KGgo="}}},
+    {"id": "fix-after", "request": {"method": "POST", "path": "/api/notes/pic1", "json": {"fix": {"what": "done", "rating": 8, "afterData": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/yQALCAABAAEBAREA/8wABgAQEAX/2gAIAQEAAD8A0s8g/9k="}}}},
+    {"id": "fixed", "request": {"path": "/api/notes/pic1"}},
+    {"id": "remove", "request": {"method": "POST", "path": "/api/notes/pic1", "json": {"remove": true}}},
+    {"id": "removed-img", "request": {"path": "/api/note-img/pic1.jpg"}}
+  ]
+}

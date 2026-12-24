@@ -1,0 +1,13 @@
+{
+  "name": "full-openfilm",
+  "server": "full",
+  "about": "Bundled effects: their files, putting one in the film, and their colour tables.",
+  "steps": [
+    {"id": "list", "request": {"path": "/api/openfilm"}},
+    {"id": "resource-none", "request": {"path": "/_openfilm/none.js"}},
+    {"id": "use-none", "request": {"method": "POST", "path": "/api/openfilm/use", "json": {"id": "nope"}}},
+    {"id": "use-empty", "request": {"method": "POST", "path": "/api/openfilm/use", "json": {}}},
+    {"id": "lut-none", "request": {"method": "POST", "path": "/api/openfilm/lut", "json": {"asset": "nope"}}},
+    {"id": "lut-empty", "request": {"method": "POST", "path": "/api/openfilm/lut", "json": {}}}
+  ]
+}

@@ -1,0 +1,9 @@
+{
+ "end": 6,
+ "voice": {"edits": {}, "warp": [], "lines": [[0.2, 1.2], [2, 3]]},
+ "takes": [
+  {"id": "01", "text": "The barrel sits in the sun.", "t": 0.2, "voice": "spec-voice"},
+  {"id": "02", "text": "Then it falls over.", "t": 2}
+ ],
+ "beats": {}
+}

@@ -1,0 +1,15 @@
+{
+  "name": "cli-check",
+  "server": "none",
+  "about": "`check` on a good film and on broken ones.",
+  "steps": [
+    {"id": "ok", "run": ["check"]},
+    {"id": "ok-json", "run": ["check", "--json"]},
+    {"id": "ok-quiet", "run": ["check", "--quiet"]},
+    {"id": "broken", "run": ["check"], "write": [{"path": "src/timeline/cam.json", "text": "[{"}]},
+    {"id": "broken-json", "run": ["check", "--json"]},
+    {"id": "shape", "run": ["check"], "write": [{"path": "src/timeline/cam.json", "json": [{"t": "zero", "p": [1, 2], "l": [0, 0, 0]}]}]},
+    {"id": "sound-name", "run": ["check"], "write": [{"path": "src/timeline/cam.json", "json": []}, {"path": "src/timeline/audio.json", "json": {"narration": "narration", "voice": true, "beds": [], "sfx": [{"name": "tikc", "at": 1, "gain": 0}]}}]},
+    {"id": "missing", "run": ["check"], "write": [{"path": "src/timeline/shots.json", "remove": true}]}
+  ]
+}

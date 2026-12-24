@@ -1,0 +1,105 @@
+/// The folders a studio may write to, seen from outside: what each step created, changed or removed.
+namespace player
+
+pub struct Root { label: str, dir: str }
+
+pub struct Seen { path: str, file: str, size: u64, modified: i64 }
+
+priv const TEXT_LIMIT: u64 = 20000
+
+priv fn walk(dir: str, prefix: str, ignore: Vec<IgnoredFile>, mut out: Vec<Seen>) needs { std.sys.Fs } {
+    let entries = try { std.sys.Fs.list(dir)? } catch { _ => return }
+    for i in 0..entries.len() {
+        let path = "$prefix/${entries[i].name}"
+        let file = "$dir/${entries[i].name}"
+        let skip = false
+        for k in 0..ignore.len() { if glob(ignore[k].path, path) { skip = true } }
+        if skip { continue }
+        let stat = try { std.sys.Fs.lstat(file)? } catch { _ => continue }
+        match stat.kind {
+            .Dir => walk(file, path, ignore, mut out),
+            .File => out.push(Seen { path, file, size: stat.len, modified: stat.modified.ns }),
+            _ => {}
+        }
+    }
+}
+
+pub fn look(roots: Vec<Root>, ignore: Vec<IgnoredFile>) -> Vec<Seen> needs { std.sys.Fs } {
+    let out: Vec<Seen> = []
+    for i in 0..roots.len() { walk(roots[i].dir, roots[i].label, ignore, mut out) }
+    out.sort_by({ (a: Seen, b: Seen) -> Ordering => a.path.cmp(b.path) })
+    out
+}
+
+/// A text file line by line, another file as its size and digest.
+pub fn content(file: str) -> std.json.Value needs { std.sys.Fs } {
+    let bytes = try { std.sys.Fs.read(file)? } catch { _ => return text("<unreadable>") }
+    let zero = false
+    for i in 0..std.num.min(bytes.len(), 4096) { if bytes[i] == 0 { zero = true } }
+    if !zero && bytes.len() <= TEXT_LIMIT {
+        let read: Option<str> = try { .Some(std.text.from_utf8_slice(bytes.view_of())?) } catch { _ => .None }
+        if read is .Some(s) { return lines_value(s) }
+    }
+    let o = std.json.object()
+    o.push("bytes", number(bytes.len()))
+    o.push("sha256", text(digest(bytes.view_of())))
+    o.finish()
+}
+
+priv fn change(path: str, what: str, body: Option<std.json.Value>) -> std.json.Value {
+    let o = std.json.object()
+    o.push("path", text(path))
+    o.push("change", text(what))
+    if body is .Some(b) { o.push("content", b) }
+    o.finish()
+}
+
+pub fn changes(before: Vec<Seen>, after: Vec<Seen>) -> std.json.Value needs { std.sys.Fs } {
+    let out: Vec<std.json.Value> = []
+    let i: u64 = 0
+    let j: u64 = 0
+    while i < before.len() || j < after.len() {
+        if j == after.len() || (i < before.len() && before[i].path < after[j].path) {
+            out.push(change(before[i].path, "removed", .None))
+            i += 1
+        } else if i == before.len() || after[j].path < before[i].path {
+            out.push(change(after[j].path, "created", .Some(content(after[j].file))))
+            j += 1
+        } else {
+            if before[i].size != after[j].size || before[i].modified != after[j].modified {
+                out.push(change(after[j].path, "changed", .Some(content(after[j].file))))
+            }
+            i += 1
+            j += 1
+        }
+    }
+    list(move out)
+}
+
+/// Copies a folder, giving every file the same old time so size-and-time tags don't vary.
+pub fn copy_tree(from: str, to: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(to)?
+    let entries = std.sys.Fs.list(from)?
+    for i in 0..entries.len() {
+        let a = "$from/${entries[i].name}"
+        let b = "$to/${entries[i].name}"
+        if std.sys.Fs.lstat(a)?.kind is .Dir {
+            copy_tree(a, b)?
+        } else {
+            let _ = std.sys.Fs.copy_file(a, b)?
+            let old = std.sys.FileTime.At { value: std.time.Timestamp { ns: 1764547200000000000 } }
+            std.sys.Fs.set_times(b, old, old)?
+        }
+    }
+}
+
+/// Empties a folder, leaving `keep` (the film's linked packages) and never following a link.
+pub fn empty(dir: str, keep: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    if !std.sys.Fs.exists(dir)? { return }
+    let entries = std.sys.Fs.list(dir)?
+    for i in 0..entries.len() {
+        if entries[i].name == keep { continue }
+        let file = "$dir/${entries[i].name}"
+        if std.sys.Fs.lstat(file)?.kind is .Dir { std.sys.Fs.remove_tree(file)? } else { std.sys.Fs.remove(file)? }
+    }
+}

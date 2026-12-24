@@ -1,0 +1,30 @@
+{
+  "name": "cli-film",
+  "server": "none",
+  "about": "The timeline engine from the command line.",
+  "steps": [
+    {"id": "commands", "run": ["film", "commands"]},
+    {"id": "describe", "run": ["film", "describe"]},
+    {"id": "inspect", "run": ["film", "inspect"]},
+    {"id": "project", "run": ["film", "project"]},
+    {"id": "metadata", "run": ["film", "metadata"]},
+    {"id": "timeline", "run": ["film", "timeline"]},
+    {"id": "cam", "run": ["film", "cam"]},
+    {"id": "shots", "run": ["film", "shots"]},
+    {"id": "text", "run": ["film", "text"]},
+    {"id": "audio", "run": ["film", "audio"]},
+    {"id": "markers", "run": ["film", "markers"]},
+    {"id": "lights", "run": ["film", "lights"]},
+    {"id": "timing", "run": ["film", "timing"]},
+    {"id": "keys", "run": ["film", "keys"]},
+    {"id": "voice", "run": ["film", "voice"]},
+    {"id": "script", "run": ["film", "script"]},
+    {"id": "jobs", "run": ["film", "jobs"]},
+    {"id": "presets", "run": ["film", "presets"]},
+    {"id": "perf", "run": ["film", "perf"]},
+    {"id": "diff", "run": ["film", "diff"]},
+    {"id": "events", "run": ["film", "events"]},
+    {"id": "recover", "run": ["film", "recover"]},
+    {"id": "unknown", "run": ["film", "dance"]}
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "name": "server-life",
+  "server": "none",
+  "about": "Starting, finding, refusing to start twice, and stopping both studios.",
+  "steps": [
+    {"id": "status-none", "run": ["full", "--status"]},
+    {"id": "stop-none", "run": ["full", "--stop"]},
+    {"id": "lite-status-none", "run": ["lite", "--status"]},
+    {"id": "lite-stop-none", "run": ["lite", "--stop"]},
+    {"id": "port-bad", "run": ["full", "abc"]},
+    {"id": "start", "run": ["full", "--detach"], "timeout_ms": 120000, "effects": false},
+    {"id": "status", "run": ["full", "--status"]},
+    {"id": "start-again", "run": ["full", "--detach"], "effects": false},
+    {"id": "state", "files": ["film/renders/live/studio.json", "tailscale/*"]},
+    {"id": "lite-start", "run": ["lite", "--detach"], "timeout_ms": 120000, "effects": false},
+    {"id": "lite-status", "run": ["lite", "--status"]},
+    {"id": "lite-start-again", "run": ["lite", "--detach"], "effects": false},
+    {"id": "lite-state", "files": ["film/renders/live/studio-lite.json"]},
+    {"id": "answers", "request": {"path": "/api/film.json"}},
+    {"id": "lite-stop", "run": ["lite", "--stop"], "effects": false},
+    {"id": "stop", "run": ["full", "--stop"], "effects": false},
+    {"id": "status-end", "run": ["full", "--status"]},
+    {"id": "state-end", "files": ["film/renders/live/*.json", "tailscale/*"]}
+  ]
+}

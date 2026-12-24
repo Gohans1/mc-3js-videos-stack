@@ -1,0 +1,21 @@
+{
+  "name": "full-history",
+  "server": "full",
+  "about": "Saved versions of the film: naming one, changing a file, going back.",
+  "steps": [
+    {"id": "empty", "request": {"path": "/api/history"}},
+    {"id": "name", "request": {"method": "POST", "path": "/api/history", "json": {"name": "Before the change"}}},
+    {"id": "name-blank", "request": {"method": "POST", "path": "/api/history", "json": {"name": " "}}},
+    {"id": "cam", "request": {"path": "/api/cam"}},
+    {"id": "change", "request": {"method": "POST", "path": "/api/cam", "json": {"base": "{{cam:body/version}}", "data": [{"t": 0, "p": [4, 2, 5], "l": [0, 0, 0], "fov": 45, "id": "cam-a"}, {"t": 2.5, "p": [1, 2, 6], "l": [0, 0.2, 0], "fov": 35, "id": "cam-b", "cut": true}]}}},
+    {"id": "list", "request": {"path": "/api/history"}, "wait_ms": 1500},
+    {"id": "list-later", "request": {"path": "/api/history"}},
+    {"id": "cursor-bad", "request": {"path": "/api/history?before=x"}},
+    {"id": "cursor", "request": {"path": "/api/history?before=1"}},
+    {"id": "restore-bad", "request": {"method": "POST", "path": "/api/history/restore", "json": {"id": "x", "base": "y"}}},
+    {"id": "restore-unknown", "request": {"method": "POST", "path": "/api/history/restore", "json": {"id": "00000000-0000-4000-8000-000000000000", "base": "0000000000000000000000000000000000000000000000000000000000000000"}}},
+    {"id": "restore", "request": {"method": "POST", "path": "/api/history/restore", "json": {"id": "{{name:body/id}}", "base": "{{list-later:body/current/hash}}"}}, "settle_ms": 800},
+    {"id": "cam-after", "request": {"path": "/api/cam"}},
+    {"id": "list-after", "request": {"path": "/api/history"}}
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "name": "lite-videos",
+  "server": "lite",
+  "about": "Review videos: the list, what is in each, and playing them by byte range.",
+  "steps": [
+    {"id": "list", "request": {"path": "/api/compare-videos"}},
+    {"id": "probe", "request": {"path": "/api/compare-videos/probe?path=renders/draft_video.mp4"}},
+    {"id": "probe-none", "request": {"path": "/api/compare-videos/probe?path=renders/none.mp4"}},
+    {"id": "probe-up", "request": {"path": "/api/compare-videos/probe?path=../x.mp4"}},
+    {"id": "probe-empty", "request": {"path": "/api/compare-videos/probe"}},
+    {"id": "file", "request": {"path": "/api/compare-videos/file?path=renders/draft_video.mp4"}},
+    {"id": "file-range", "request": {"path": "/api/compare-videos/file?path=renders/draft_video.mp4", "headers": ["Range: bytes=0-15"]}},
+    {"id": "file-tail", "request": {"path": "/api/compare-videos/file?path=renders/draft_video.mp4", "headers": ["Range: bytes=-16"]}},
+    {"id": "file-304", "request": {"path": "/api/compare-videos/file?path=renders/draft_video.mp4", "headers": ["If-None-Match: {{file:headers/etag}}"]}},
+    {"id": "file-head", "request": {"method": "HEAD", "path": "/api/compare-videos/file?path=renders/draft_video.mp4"}},
+    {"id": "file-kind", "request": {"path": "/api/compare-videos/file?path=package.json"}},
+    {"id": "file-none", "request": {"path": "/api/compare-videos/file?path=renders/none.mp4"}},
+    {"id": "download", "request": {"path": "/api/compare-videos/file?path=renders/draft_video.mp4&download=1"}},
+    {"id": "preview-stale", "request": {"path": "/api/compare-videos/preview?path=renders/draft_video.mp4&v=old"}},
+    {"id": "preview", "request": {"path": "/api/compare-videos/preview?path=renders/draft_video.mp4&v={{list:body/videos/0/version}}"}},
+    {"id": "preview-file-stale", "request": {"path": "/api/compare-videos/file?path=renders/draft_video.mp4&preview=1&v=old"}}
+  ]
+}

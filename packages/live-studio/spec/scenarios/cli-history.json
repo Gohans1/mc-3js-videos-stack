@@ -1,0 +1,12 @@
+{
+  "name": "cli-history",
+  "server": "none",
+  "about": "Saved versions from the command line.",
+  "steps": [
+    {"id": "list", "run": ["history", "list"]},
+    {"id": "save", "run": ["history", "save", "First"]},
+    {"id": "list-after", "run": ["history", "list"]},
+    {"id": "restore-none", "run": ["history", "restore", "nope"]},
+    {"id": "bare", "run": ["history"]}
+  ]
+}

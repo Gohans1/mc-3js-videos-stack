@@ -1,0 +1,5 @@
+Package {
+    name: "player"
+    entry: "player.main"
+    deps: [Dep { name: "brotli", source: .Blood }]
+}

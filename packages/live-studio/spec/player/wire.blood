@@ -1,0 +1,228 @@
+/// HTTP/1.1 over a plain socket: the bytes a server sent, with nothing hidden by a client library.
+namespace player
+
+pub struct Header { name: str, value: str }
+
+pub struct Reply {
+    status: u64,
+    headers: Vec<Header>,
+    body: std.bytes.Bytes,
+    /// How the body's end was marked: `length`, `chunked`, `close` or `none`.
+    framing: str,
+}
+
+/// A long-lived response still being received, such as an event stream.
+pub linear struct Tap {
+    fd: std.os.Fd,
+    raw: std.bytes.Bytes,
+    /// How many bytes of the decoded body `take` has already handed out.
+    taken: u64,
+}
+
+pub struct Failed { message: str }
+
+priv const CRLF2: str = "\r\n\r\n"
+
+pub fn Reply.header(r: Reply, name: str) -> Option<str> {
+    for i in 0..r.headers.len() {
+        if r.headers[i].name == name { return .Some(r.headers[i].value.clone()) }
+    }
+    .None
+}
+
+pub fn lower(s: str) -> str {
+    let out = std.bytes.Bytes.new()
+    for i in 0..s.len() {
+        let c: u8 = s.byte(i)
+        out.push_byte(if c >= 'A' && c <= 'Z' { c + 32 } else { c })
+    }
+    std.bytes.Bytes.into_str_lossy(move out)
+}
+
+priv fn find_bytes(hay: [u8], needle: str, from: u64) -> Option<u64> {
+    let i: u64 = from
+    while i + needle.len() <= hay.len {
+        let k: u64 = 0
+        while k < needle.len() && hay[i + k] == needle.byte(k) { k += 1 }
+        if k == needle.len() { return .Some(i) }
+        i += 1
+    }
+    .None
+}
+
+priv fn hex_of(text: str) -> u64 {
+    let n: u64 = 0
+    for i in 0..text.len() {
+        let digit = std.enc.hex_nibble(text.byte(i)) ?? { return n }
+        n = n * 16 + digit.to_u64()
+    }
+    n
+}
+
+/// The part of a chunked body received so far, and whether its last chunk arrived.
+priv fn dechunk(raw: [u8]) -> (std.bytes.Bytes, bool) {
+    let out = std.bytes.Bytes.new()
+    let at: u64 = 0
+    while true {
+        let end = find_bytes(raw, "\r\n", at) ?? { return (out, false) }
+        let head = std.bytes.Bytes.new()
+        head.push_bytes(raw[at..end])
+        let size = hex_of(std.bytes.Bytes.into_str_lossy(move head))
+        let start = end + 2
+        if size == 0 { return (out, true) }
+        if start + size + 2 > raw.len {
+            return (out, false)
+        }
+        out.push_bytes(raw[start..start + size])
+        at = start + size + 2
+    }
+    (out, false)
+}
+
+priv fn parse_head(raw: [u8], end: u64) -> (u64, Vec<Header>) {
+    let head = std.bytes.Bytes.new()
+    head.push_bytes(raw[0..end])
+    let text = std.bytes.Bytes.into_str_lossy(move head)
+    let lines = text.split("\r\n")
+    let status: u64 = 0
+    let headers: Vec<Header> = []
+    for i in 0..lines.len() {
+        if i == 0 {
+            let parts = lines[0].split(" ")
+            if parts.len() > 1 { status = std.num.parse_u64(parts[1]) ?? 0 }
+            continue
+        }
+        let colon = lines[i].find(":") catch { _ => continue }
+        headers.push(Header { name: lower(lines[i][0..colon]), value: lines[i][colon + 1..lines[i].len()].trim().clone() })
+    }
+    (status, headers)
+}
+
+/// The reply in `raw`, or `None` while more bytes are needed. `closed` says the peer has finished.
+priv fn parse_reply(raw: [u8], head_only: bool, closed: bool) -> Option<Reply> {
+    let end = find_bytes(raw, CRLF2, 0) ?? { return .None }
+    let (status, headers) = parse_head(raw, end)
+    let body_at = end + 4
+    let length: Option<u64> = .None
+    let chunked = false
+    for i in 0..headers.len() {
+        if headers[i].name == "content-length" { length = .Some(std.num.parse_u64(headers[i].value) ?? 0) }
+        if headers[i].name == "transfer-encoding" { chunked = headers[i].value == "chunked" }
+    }
+    let body = std.bytes.Bytes.new()
+    if head_only || status == 204 || status == 304 {
+        return .Some(Reply { status, headers, body, framing: if chunked { "chunked" } else { "none" } })
+    }
+    if chunked {
+        let (got, done) = dechunk(raw[body_at..raw.len])
+        if !done && !closed { return .None }
+        return .Some(Reply { status, headers, body: got, framing: if done { "chunked" } else { "cut short" } })
+    }
+    if length is .Some(n) {
+        if raw.len - body_at < n && !closed { return .None }
+        body.push_bytes(raw[body_at..raw.len])
+        return .Some(Reply { status, headers, body, framing: "length" })
+    }
+    if !closed { return .None }
+    body.push_bytes(raw[body_at..raw.len])
+    .Some(Reply { status, headers, body, framing: "close" })
+}
+
+priv fn dial(port: u16, v6: bool) -> std.os.Fd from {} needs { std.sys.Net } fails { Failed } {
+    let addr = if v6 { std.sys.SocketAddr.localhost_v6(port) } else { std.sys.SocketAddr.localhost(port) }
+    try { std.sys.Net.connect(addr, .None)? } catch {
+        std.sys.IoError { kind, .. } => fail Failed { message: "cannot connect to port $port: $kind" },
+    }
+}
+
+priv fn send_all(fd: std.os.Fd, bytes: [u8]) needs { std.sys.Net } fails { Failed } {
+    try { std.sys.Net.send(fd, bytes)? } catch {
+        std.sys.IoError { kind, .. } => fail Failed { message: "cannot send: $kind" },
+    }
+}
+
+/// Appends what the socket holds now. `true` once the peer has closed.
+priv fn pump(fd: std.os.Fd, mut raw: std.bytes.Bytes) -> bool needs { std.sys.Net } fails { Failed } {
+    while true {
+        let n = try { std.sys.Net.recv_upto(fd, mut raw, 1048576)? } catch {
+            std.sys.IoError { kind, .. } => {
+                if kind is .WouldBlock { return false }
+                return true
+            }
+        }
+        if n == 0 { return true }
+    }
+    false
+}
+
+pub fn nonblocking(fd: std.os.Fd) needs { std.sys.Net } fails { Failed } {
+    try { std.sys.Net.set_nonblocking(fd, true)? } catch {
+        std.sys.IoError { kind, .. } => fail Failed { message: "cannot switch the socket: $kind" },
+    }
+}
+
+/// Sends `request` and waits for the whole reply.
+pub fn exchange(port: u16, v6: bool, request: [u8], head_only: bool, timeout_ms: u64) -> Reply
+    needs { std.sys.Net, std.sys.Clock } fails { Failed }
+{
+    let fd = dial(port, v6)?
+    defer std.sys.Net.close_quiet(move fd)
+    send_all(fd, request)?
+    nonblocking(fd)?
+    let raw = std.bytes.Bytes.new()
+    let timer = std.time.Timer.start()
+    while timer.elapsed_ms() < timeout_ms {
+        let closed = pump(fd, mut raw)?
+        if parse_reply(raw.view_of(), head_only, closed) is .Some(reply) { return reply }
+        if closed { fail Failed { message: "the server closed the connection after ${raw.len()} bytes with no reply" } }
+        std.time.sleep(std.time.millis(1))
+    }
+    fail Failed { message: "no complete reply within $timeout_ms ms (${raw.len()} bytes so far)" }
+}
+
+pub fn Tap.open(port: u16, request: [u8]) -> Tap from {} needs { std.sys.Net } fails { Failed } {
+    let fd = dial(port, false)?
+    errdefer std.sys.Net.close_quiet(move fd)
+    send_all(fd, request)?
+    nonblocking(fd)?
+    Tap { fd: move fd, raw: std.bytes.Bytes.new(), taken: 0 }
+}
+
+pub fn Tap.close(move t: Tap) needs { std.sys.Net } {
+    let Tap { fd, .. } = move t
+    std.sys.Net.close_quiet(move fd)
+}
+
+pub fn Tap.pump(mut t: Tap) -> bool needs { std.sys.Net } fails { Failed } {
+    pump(t.fd, mut t.raw)?
+}
+
+/// Status and headers once they arrived.
+pub fn Tap.head(t: Tap) -> Option<Reply> {
+    let end = find_bytes(t.raw.view_of(), CRLF2, 0) ?? { return .None }
+    let (status, headers) = parse_head(t.raw.view_of(), end)
+    .Some(Reply { status, headers, body: std.bytes.Bytes.new(), framing: "stream" })
+}
+
+/// The body text not yet taken, up to its last complete event.
+pub fn Tap.peek(t: Tap) -> str {
+    let raw = t.raw.view_of()
+    let end = find_bytes(raw, CRLF2, 0) ?? { return "" }
+    let (body, _) = dechunk(raw[end + 4..raw.len])
+    let text = std.bytes.Bytes.into_str_lossy(move body)
+    let last: u64 = 0
+    let at: u64 = 0
+    while true {
+        at = text.find_from("\n\n", at) catch { _ => break }
+        at += 2
+        last = at
+    }
+    if last <= t.taken { return "" }
+    text[t.taken..last].clone()
+}
+
+pub fn Tap.take(mut t: Tap) -> str {
+    let text = Tap.peek(t)
+    t.taken += text.len()
+    text
+}

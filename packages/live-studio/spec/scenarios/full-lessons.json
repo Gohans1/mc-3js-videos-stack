@@ -1,0 +1,21 @@
+{
+  "name": "full-lessons",
+  "server": "full",
+  "about": "Lesson files of this film and of every film, and the lesson inspector without its paid search.",
+  "steps": [
+    {"id": "list", "request": {"path": "/api/lessons"}},
+    {"id": "write-film", "request": {"method": "POST", "path": "/api/lessons", "json": {"scope": "film", "path": "deep/one.md", "text": "# One\n", "base": null}}},
+    {"id": "write-exists", "request": {"method": "POST", "path": "/api/lessons", "json": {"scope": "film", "path": "deep/one.md", "text": "x", "base": null}}},
+    {"id": "write-all", "request": {"method": "POST", "path": "/api/lessons", "json": {"path": "shared.md", "text": "# Shared\n", "base": null}}},
+    {"id": "write-up", "request": {"method": "POST", "path": "/api/lessons", "json": {"scope": "film", "path": "../x.md", "text": "x", "base": null}}},
+    {"id": "write-kind", "request": {"method": "POST", "path": "/api/lessons", "json": {"scope": "film", "path": "x.txt", "text": "x", "base": null}}},
+    {"id": "list-after", "request": {"path": "/api/lessons"}},
+    {"id": "delete-stale", "request": {"method": "DELETE", "path": "/api/lessons", "json": {"scope": "film", "path": "deep/one.md", "base": "old"}}},
+    {"id": "delete-none", "request": {"method": "DELETE", "path": "/api/lessons", "json": {"scope": "film", "path": "none.md", "base": null}}},
+    {"id": "delete-bad", "request": {"method": "DELETE", "path": "/api/lessons", "json": {"path": 3}}},
+    {"id": "inspect", "request": {"path": "/api/lessons/inspect"}},
+    {"id": "inspect-bad", "request": {"method": "POST", "path": "/api/lessons/inspect", "json": {"x": 1}}},
+    {"id": "config-bad", "request": {"method": "PUT", "path": "/api/lessons/inspect", "json": {"x": 1}}},
+    {"id": "cache-clear", "request": {"method": "DELETE", "path": "/api/lessons/inspect-cache"}}
+  ]
+}

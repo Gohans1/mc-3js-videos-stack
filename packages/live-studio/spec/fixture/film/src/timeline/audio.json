@@ -1,0 +1,14 @@
+{
+ "narration": "narration",
+ "voice": true,
+ "voiceGain": 0,
+ "beds": [
+  {"name": "hum", "from": 0, "to": 6, "gain": -18, "id": "bed-hum"}
+ ],
+ "sfx": [
+  {"name": "tick", "at": 1, "gain": -6, "id": "sfx-tick"},
+  {"name": "thud", "at": 3, "gain": -3, "id": "sfx-thud"}
+ ],
+ "lufs": -14,
+ "drive": 3
+}

@@ -1,0 +1,246 @@
+/// Replaces the values that truly vary between two runs of one server. Every rule is data in `normalise.json`, says
+/// why, and names the one place it applies to; a value that does not have the rule's shape is left as it is, so it
+/// still fails the comparison.
+namespace player
+
+@derive(std.Json)
+pub struct Rule {
+    pub id: str,
+    pub why: str,
+    /// Where: `/`-separated, `*` for one part and `**` for any number, from the scenario's name down.
+    pub at: str,
+    pub kind: str,
+    /// With `after`, only the text between `after` and `before` (or the end) is checked and replaced.
+    pub after: str = "",
+    pub before: str = "",
+    /// Replace every match inside a longer text.
+    pub inside: bool = false,
+}
+
+@derive(std.Json)
+pub struct IgnoredFile { pub path: str, pub why: str }
+
+@derive(std.Json)
+pub struct Rules { pub rules: Vec<Rule>, pub ignore_files: Vec<IgnoredFile> }
+
+pub struct Literal { from: str, to: str }
+
+pub struct Normaliser {
+    pub rules: Rules,
+    pub hits: Vec<u64>,
+    pub literals: Vec<Literal>,
+    /// Each distinct id gets one number, so "the same id again" stays checked.
+    pub ids: Map<str, u64>,
+}
+
+pub fn Normaliser.new(move rules: Rules) -> Normaliser {
+    let hits = Vec.filled<u64>(rules.rules.len(), 0)
+    Normaliser { rules, hits, literals: [], ids: Map.new() }
+}
+
+/// Matches `*` within one part and `**` across parts.
+pub fn path_matches(pattern: Vec<str>, p: u64, path: Vec<str>, i: u64) -> bool {
+    if p == pattern.len() { return i == path.len() }
+    if pattern[p] == "**" {
+        for k in i..=path.len() { if path_matches(pattern, p + 1, path, k) { return true } }
+        return false
+    }
+    i < path.len() && part_matches(pattern[p], path[i]) && path_matches(pattern, p + 1, path, i + 1)
+}
+
+priv fn part_matches(pattern: str, part: str) -> bool {
+    if pattern == "*" { return true }
+    if !pattern.contains("*") { return pattern == part }
+    let star = pattern.find("*") catch { _ => return false }
+    let head = pattern[0..star].clone()
+    let tail = pattern[star + 1..pattern.len()].clone()
+    part.len() >= head.len() + tail.len() && part.starts_with(head) && part.ends_with(tail)
+}
+
+pub fn glob(pattern: str, path: str) -> bool { path_matches(pattern.split("/"), 0, path.split("/"), 0) }
+
+priv fn is_digit(b: u8) -> bool { b >= '0' && b <= '9' }
+
+priv fn digits_only(s: str) -> bool {
+    if s.is_empty() { return false }
+    for i in 0..s.len() { if !is_digit(s.byte(i)) { return false } }
+    true
+}
+
+/// `#` stands for a digit, `h` for a lower-case hex digit, anything else for itself.
+priv fn fits(s: str, at: u64, shape: str) -> bool {
+    if at + shape.len() > s.len() { return false }
+    for i in 0..shape.len() {
+        let c = s.byte(at + i)
+        let w = shape.byte(i)
+        let ok = if w == '#' { is_digit(c) }
+            else if w == 'h' { is_digit(c) || (c >= 'a' && c <= 'f') }
+            else { c == w }
+        if !ok { return false }
+    }
+    true
+}
+
+priv const ISO: str = "####-##-##T##:##:##.###Z"
+priv const ISO_DASHED: str = "####-##-##T##-##-##-###Z"
+priv const UUID: str = "hhhhhhhh-hhhh-hhhh-hhhh-hhhhhhhhhhhh"
+priv const EPOCH: str = "1############"
+
+/// The length of a value of `kind` that starts at `at`, or 0.
+priv fn length_at(kind: str, s: str, at: u64) -> u64 {
+    if kind == "iso-time" { return if fits(s, at, ISO) { ISO.len() } else { 0 } }
+    if kind == "iso-time-dashed" { return if fits(s, at, ISO_DASHED) { ISO_DASHED.len() } else { 0 } }
+    if kind == "uuid" { return if fits(s, at, UUID) { UUID.len() } else { 0 } }
+    if kind == "uuid8" { return if fits(s, at, "hhhhhhhh") { 8 } else { 0 } }
+    if kind == "epoch-ms" {
+        if !fits(s, at, EPOCH) || (at > 0 && is_digit(s.byte(at - 1))) { return 0 }
+        let end = at + EPOCH.len()
+        if end < s.len() && s.byte(end) == '.' {
+            end += 1
+            while end < s.len() && is_digit(s.byte(end)) { end += 1 }
+        }
+        return if end < s.len() && is_digit(s.byte(end)) { 0 } else { end - at }
+    }
+    0
+}
+
+priv fn whole(kind: str, s: str) -> bool {
+    if kind == "opaque" { return true }
+    if kind == "token" { return !s.is_empty() && !s.contains(" ") }
+    if kind == "int" { return digits_only(s) }
+    if kind == "number" { return try { let _: f64 = std.num.parse_f64(s)?; true } catch { _ => false } }
+    if kind == "http-date" { return s.len() == 29 && s.ends_with(" GMT") }
+    let n = length_at(kind, s, 0)
+    n > 0 && n == s.len()
+}
+
+priv fn is_id(kind: str) -> bool { kind == "uuid" || kind == "uuid8" || kind == "token" }
+
+priv fn stand_in(mut n: Normaliser, kind: str, found: str) -> str {
+    if !is_id(kind) { return "<$kind>" }
+    let next = n.ids.len() + 1
+    let known = n.ids.lookup(found)
+    let k = known ?? next
+    if known.is_none() { n.ids.insert(found.clone(), next) }
+    "<$kind $k>"
+}
+
+priv fn replace_inside(mut n: Normaliser, kind: str, s: str) -> Option<str> {
+    let out = ""
+    let from: u64 = 0
+    let at: u64 = 0
+    while at < s.len() {
+        let len = length_at(kind, s, at)
+        if len == 0 {
+            at += 1
+            continue
+        }
+        out.push(s[from..at])
+        out.push(stand_in(mut n, kind, s[at..at + len].clone()))
+        at += len
+        from = at
+    }
+    if from == 0 { return .None }
+    out.push(s[from..s.len()])
+    .Some(out)
+}
+
+priv fn replace_text(mut n: Normaliser, rule: u64, s: str) -> Option<str> {
+    let kind = n.rules.rules[rule].kind.clone()
+    let after = n.rules.rules[rule].after.clone()
+    let before = n.rules.rules[rule].before.clone()
+    if n.rules.rules[rule].inside { return replace_inside(mut n, kind, s) }
+    if after.is_empty() && before.is_empty() {
+        return if whole(kind, s) { .Some(stand_in(mut n, kind, s)) } else { .None }
+    }
+    let start = if after.is_empty() { 0 } else {
+        (s.find(after) catch { _ => return .None }) + after.len()
+    }
+    let end = if before.is_empty() { s.len() } else { s.find_from(before, start) catch { _ => return .None } }
+    let middle = s[start..end].clone()
+    if !whole(kind, middle) { return .None }
+    let with = stand_in(mut n, kind, middle)
+    .Some("${s[0..start]}$with${s[end..s.len()]}")
+}
+
+priv fn literal_text(n: Normaliser, s: str) -> str {
+    let out = s.clone()
+    for i in 0..n.literals.len() {
+        if out.contains(n.literals[i].from) { out = out.replace(n.literals[i].from, n.literals[i].to) }
+    }
+    out
+}
+
+/// `value` with every rule and literal applied. `path` is where it sits in the recording.
+pub fn Normaliser.apply(mut n: Normaliser, value: std.json.Value, mut path: Vec<str>) -> std.json.Value {
+    for r in 0..n.rules.rules.len() {
+        let pattern = n.rules.rules[r].at.split("/")
+        if !path_matches(pattern, 0, path, 0) { continue }
+        if n.rules.rules[r].kind == "opaque" && n.rules.rules[r].after.is_empty() {
+            n.hits[r] += 1
+            return text("<opaque>")
+        }
+        match value {
+            .Str { value: s } => {
+                if replace_text(mut n, r, s) is .Some(done) {
+                    n.hits[r] += 1
+                    if n.rules.rules[r].inside || !n.rules.rules[r].after.is_empty() {
+                        let again = std.json.Value.Str { value: done }
+                        return apply_rest(mut n, again, path, r + 1)
+                    }
+                    return text(done)
+                }
+            }
+            .Number { value: num } => {
+                if whole(n.rules.rules[r].kind, num.text) {
+                    n.hits[r] += 1
+                    return text("<${n.rules.rules[r].kind}>")
+                }
+            }
+            _ => {}
+        }
+    }
+    match value {
+        .Str { value: s } => text(literal_text(n, s)),
+        .Number { value: num } => {
+            for i in 0..n.literals.len() {
+                if n.literals[i].from == ":${num.text}" { return text(n.literals[i].to) }
+            }
+            value.clone()
+        }
+        .List { items } => {
+            let out: Vec<std.json.Value> = []
+            for i in 0..items.len() {
+                path.push("$i")
+                out.push(Normaliser.apply(mut n, items.get(i), mut path))
+                let _ = path.pop() ?? ""
+            }
+            list(move out)
+        }
+        .Object { keys, values } => {
+            let out = std.json.object()
+            for i in 0..keys.len() {
+                path.push(keys.get(i).clone())
+                let v = Normaliser.apply(mut n, values.get(i), mut path)
+                out.push(literal_text(n, keys.get(i)), v)
+                let _ = path.pop() ?? ""
+            }
+            out.finish()
+        }
+        _ => value.clone(),
+    }
+}
+
+/// The rules after `from`, for a text that one rule changed in part.
+priv fn apply_rest(mut n: Normaliser, value: std.json.Value, path: Vec<str>, from: u64) -> std.json.Value {
+    let .Str { value: start } = value else { return value.clone() }
+    let s = start.clone()
+    for r in from..n.rules.rules.len() {
+        if !path_matches(n.rules.rules[r].at.split("/"), 0, path, 0) { continue }
+        if replace_text(mut n, r, s) is .Some(done) {
+            n.hits[r] += 1
+            s = done
+        }
+    }
+    text(literal_text(n, s))
+}

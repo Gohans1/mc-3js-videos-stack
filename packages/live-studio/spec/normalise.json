@@ -1,0 +1,8 @@
+{
+  "rules": [
+    { "id": "http-date", "why": "the clock at the time of the reply", "at": "*/*/headers/date", "kind": "http-date" }
+  ],
+  "ignore_files": [
+    { "path": "film/node_modules/**", "why": "linked packages, not written by a studio" }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "name": "full-together",
+  "server": "full",
+  "about": "Several timelines written at once, all or nothing.",
+  "steps": [
+    {"id": "cam", "request": {"path": "/api/cam"}},
+    {"id": "shots", "request": {"path": "/api/shots"}},
+    {"id": "ok", "request": {"method": "POST", "path": "/api/together", "json": {"files": [{"name": "cam", "base": "{{cam:body/version}}", "data": [{"t": 0, "p": [4, 2, 5], "l": [0, 0, 0], "fov": 45, "id": "cam-a"}, {"t": 2.5, "p": [1, 2, 6], "l": [0, 0.2, 0], "fov": 35, "id": "cam-b", "cut": true}]}, {"name": "shots", "base": "{{shots:body/version}}", "data": [{"t": 0, "name": "One", "id": "shot-a"}]}]}}},
+    {"id": "stale", "request": {"method": "POST", "path": "/api/together", "json": {"files": [{"name": "cam", "base": "old", "data": [{"t": 0, "p": [4, 2, 5], "l": [0, 0, 0], "fov": 45, "id": "cam-a"}, {"t": 2.5, "p": [1, 2, 6], "l": [0, 0.2, 0], "fov": 35, "id": "cam-b", "cut": true}]}]}}},
+    {"id": "stale-agent", "request": {"method": "POST", "path": "/api/together", "json": {"actor": "agent", "files": [{"name": "cam", "base": "old", "data": [{"t": 0, "p": [4, 2, 5], "l": [0, 0, 0], "fov": 45, "id": "cam-a"}, {"t": 2.5, "p": [1, 2, 6], "l": [0, 0.2, 0], "fov": 35, "id": "cam-b", "cut": true}]}]}}},
+    {"id": "half-bad", "request": {"method": "POST", "path": "/api/together", "json": {"files": [{"name": "cam", "base": "{{ok:body/versions/cam}}", "data": [{"t": 0, "p": [4, 2, 5], "l": [0, 0, 0], "fov": 45, "id": "cam-a"}, {"t": 2.5, "p": [1, 2, 6], "l": [0, 0.2, 0], "fov": 35, "id": "cam-b", "cut": true}]}, {"name": "shots", "base": "{{ok:body/versions/shots}}", "data": [{"t": "x"}]}]}}},
+    {"id": "twice", "request": {"method": "POST", "path": "/api/together", "json": {"files": [{"name": "cam", "base": "a", "data": [{"t": 0, "p": [4, 2, 5], "l": [0, 0, 0], "fov": 45, "id": "cam-a"}, {"t": 2.5, "p": [1, 2, 6], "l": [0, 0.2, 0], "fov": 35, "id": "cam-b", "cut": true}]}, {"name": "cam", "base": "a", "data": [{"t": 0, "p": [4, 2, 5], "l": [0, 0, 0], "fov": 45, "id": "cam-a"}, {"t": 2.5, "p": [1, 2, 6], "l": [0, 0.2, 0], "fov": 35, "id": "cam-b", "cut": true}]}]}}},
+    {"id": "same-file", "request": {"method": "POST", "path": "/api/together", "json": {"files": [{"name": "keys/0", "base": "a", "data": []}, {"name": "fx", "base": "a", "data": []}]}}},
+    {"id": "unknown", "request": {"method": "POST", "path": "/api/together", "json": {"files": [{"name": "nope", "base": "a", "data": []}]}}},
+    {"id": "none", "request": {"method": "POST", "path": "/api/together", "json": {"files": []}}},
+    {"id": "cam-after", "request": {"path": "/api/cam"}},
+    {"id": "shots-after", "request": {"path": "/api/shots"}},
+    {"id": "journal", "request": {"path": "/api/collaboration/events"}}
+  ]
+}

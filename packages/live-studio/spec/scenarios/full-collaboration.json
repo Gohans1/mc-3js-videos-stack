@@ -1,0 +1,29 @@
+{
+  "name": "full-collaboration",
+  "server": "full",
+  "about": "An agent and a person on one timeline: protected edits, drafts, the journal and the bridge.",
+  "steps": [
+    {"id": "drafts", "request": {"path": "/api/collaboration/drafts"}},
+    {"id": "draft", "request": {"method": "POST", "path": "/api/collaboration/drafts", "json": {"clientId": "spec", "docs": ["cam", "fx"]}}},
+    {"id": "draft-bad", "request": {"method": "POST", "path": "/api/collaboration/drafts", "json": {"docs": "cam"}}},
+    {"id": "bridge-draft", "request": {"path": "/api/bridge/status"}},
+    {"id": "draft-clear", "request": {"method": "DELETE", "path": "/api/collaboration/drafts/spec"}},
+    {"id": "cam", "request": {"path": "/api/collaboration/cam"}},
+    {"id": "cam-lean", "request": {"path": "/api/collaboration/cam?lean=1"}},
+    {"id": "unknown", "request": {"path": "/api/collaboration/nope"}},
+    {"id": "markers", "request": {"path": "/api/collaboration/markers"}},
+    {"id": "person", "request": {"method": "POST", "path": "/api/cam", "json": {"base": "{{cam:body/version}}", "data": [{"t": 0, "p": [9, 9, 9], "l": [0, 0, 0], "fov": 45, "id": "cam-a"}, {"t": 3, "p": [-4, 2, 5], "l": [0, 0, 0], "fov": 45, "id": "cam-b"}]}}},
+    {"id": "cam-person", "request": {"path": "/api/collaboration/cam"}},
+    {"id": "agent", "request": {"method": "POST", "path": "/api/collaboration/cam", "json": {"base": "{{cam-person:body/version}}", "data": [{"t": 0, "p": [1, 1, 1], "l": [0, 0, 0], "fov": 50, "id": "cam-a"}, {"t": 3, "p": [-4, 3, 5], "l": [0, 0, 0], "fov": 45, "id": "cam-b"}]}}},
+    {"id": "cam-agent", "request": {"path": "/api/collaboration/cam"}},
+    {"id": "agent-stale", "request": {"method": "POST", "path": "/api/collaboration/cam", "json": {"base": "old", "data": []}}},
+    {"id": "agent-bad", "request": {"method": "POST", "path": "/api/collaboration/cam", "json": {"base": "{{cam-agent:body/version}}", "data": [{"t": "x"}]}}},
+    {"id": "agent-unknown", "request": {"method": "POST", "path": "/api/collaboration/nope", "json": {"base": "a", "data": []}}},
+    {"id": "journal", "request": {"path": "/api/collaboration/events"}},
+    {"id": "journal-since", "request": {"path": "/api/collaboration/events?since=1"}},
+    {"id": "journal-add", "request": {"method": "POST", "path": "/api/collaboration/events", "json": {"type": "note", "doc": "cam", "actor": "person", "summary": "By hand"}}},
+    {"id": "journal-bad", "request": {"method": "POST", "path": "/api/collaboration/events", "json": {"type": 3}}},
+    {"id": "journal-clear", "request": {"method": "DELETE", "path": "/api/collaboration/events"}},
+    {"id": "bridge", "request": {"path": "/api/bridge/status"}}
+  ]
+}

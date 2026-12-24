@@ -1,0 +1,113 @@
+/// What a scenario file may say. `docs` for authors: ../README.md.
+namespace player
+
+@derive(std.Json)
+pub struct Scenario {
+    pub name: str,
+    /// `full`, `lite`, or `none` when the steps start what they need.
+    pub server: str = "none",
+    pub about: str = "",
+    /// Inventory ids this scenario exercises.
+    pub covers: Vec<str> = [],
+    /// Files put into the film before the server starts.
+    pub seed: Vec<WriteFile> = [],
+    pub steps: Vec<std.json.Value>,
+}
+
+@derive(std.Json)
+pub struct WriteFile {
+    pub path: str,
+    pub text: Option<str>,
+    pub json: Option<std.json.Value>,
+    /// Copy this file of the film instead.
+    pub from: Option<str>,
+    pub remove: bool = false,
+}
+
+@derive(std.Json)
+pub struct Request {
+    pub method: str = "GET",
+    pub path: str,
+    /// `name: value` lines, sent as written after the usual ones.
+    pub headers: Vec<str> = [],
+    pub json: Option<std.json.Value>,
+    pub text: Option<str>,
+    /// Send the bytes of this film file.
+    pub file: Option<str>,
+    /// `multipart/form-data` fields.
+    pub form: Vec<FormField> = [],
+    pub host: Option<str>,
+    pub v6: bool = false,
+}
+
+@derive(std.Json)
+pub struct FormField { pub name: str, pub value: str = "", pub file: Option<str>, pub mime: str = "application/octet-stream" }
+
+@derive(std.Json)
+pub struct Wait {
+    /// Wait until an event of this name arrives, or until nothing new comes for `quiet_ms`.
+    pub until: str = "",
+    pub within_ms: u64 = 8000,
+    pub quiet_ms: u64 = 400,
+    /// Sort the events: they come from independent work that may finish in either order.
+    pub any_order: bool = false,
+    /// Leave these events out; the scenario's `about` says why.
+    pub skip: Vec<str> = [],
+}
+
+@derive(std.Json)
+pub struct Step {
+    pub id: str,
+    pub request: Option<Request>,
+    /// Open an event stream at this path; `events` steps read it.
+    pub listen: Option<str>,
+    pub hang_up: bool = false,
+    pub events: Option<Wait>,
+    /// Run a command of the subject: its name, then its arguments.
+    pub run: Option<Vec<str>>,
+    /// The folder `run` starts in: `film` or `root`.
+    pub cwd: str = "film",
+    pub env: Vec<str> = [],
+    pub write: Vec<WriteFile> = [],
+    /// Contents of film files matching these patterns, after the step.
+    pub files: Vec<str> = [],
+    /// Record what changed on disk. By default for `run` and every request but GET and HEAD.
+    pub effects: Option<bool>,
+    pub settle_ms: u64 = 0,
+    pub wait_ms: u64 = 0,
+    /// Keep only these paths of the result (`body/currentPort`), when the rest is about the computer, not the studio.
+    pub pick: Vec<str> = [],
+    /// Ask again until the body holds this text.
+    pub until_body: str = "",
+    pub timeout_ms: u64 = 60000,
+}
+
+@derive(std.Json)
+pub struct Ports { pub full: u16, pub lite: u16 }
+
+@derive(std.Json)
+pub struct Folder {
+    pub label: str,
+    pub dir: str,
+    /// Copied in before every scenario, after the folder is emptied of all but `keep`.
+    pub fixture: str = "",
+    pub keep: str = "",
+}
+
+@derive(std.Json)
+pub struct Command { pub name: str, pub argv: Vec<str> }
+
+/// One implementation under test: where it lives and how to start its programs. The only file that knows it.
+@derive(std.Json)
+pub struct Subject {
+    pub name: str,
+    pub root: str,
+    pub film: str,
+    /// This spec folder as an absolute path, for the fixtures.
+    pub spec: str,
+    pub ports: Ports,
+    pub folders: Vec<Folder>,
+    pub commands: Vec<Command>,
+    pub env: Vec<str> = [],
+    pub unset: Vec<str> = [],
+}

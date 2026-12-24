@@ -1,0 +1,3 @@
+{"id":"n1abc","t":1.2,"time":"0:01","shot":0,"shotName":"Create freely","text":"The cube is too dark","at":"2026-12-01T10:00:00.000Z","img":"notes/img/n1abc.jpg","state":"open","done":false}
+{"id":"n2abc","t":3.4,"time":"0:03","shot":1,"shotName":"Adjust by hand","text":"Slow this move down","at":"2026-12-01T10:05:00.000Z","state":"check","done":true,"fixes":[{"what":"Eased the move over one second","at":"2026-12-01T11:00:00.000Z","rating":7,"noAfterReason":"motion only"}]}
+{"id":"n3abc","t":5,"time":"0:05","shot":1,"shotName":"Adjust by hand","text":"Good ending","at":"2026-12-01T10:09:00.000Z","state":"done","done":true,"approved":"2026-12-02T09:00:00.000Z"}

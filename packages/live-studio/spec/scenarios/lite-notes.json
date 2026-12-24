@@ -1,0 +1,28 @@
+{
+  "name": "lite-notes",
+  "server": "lite",
+  "about": "Writing and answering notes from lite.",
+  "steps": [
+    {"id": "hello", "listen": "/api/events", "events": {"quiet_ms": 500}},
+    {"id": "add-broken", "request": {"method": "POST", "path": "/api/notes", "text": "{"}},
+    {"id": "add-empty", "request": {"method": "POST", "path": "/api/notes", "json": {}}},
+    {"id": "add", "request": {"method": "POST", "path": "/api/notes", "json": {"note": {"id": "lite1", "t": 2, "text": "Hold this longer", "compareVideo": {"path": "renders/draft_video.mp4", "category": "render", "layout": "single"}}, "img": "data:image/jpeg;base64,/9j/4AAQSkZJRg=="}}},
+    {"id": "add-heard", "events": {"until": "notes"}},
+    {"id": "one", "request": {"path": "/api/notes/lite1"}},
+    {"id": "text", "request": {"method": "POST", "path": "/api/notes/lite1", "json": {"text": "Hold this much longer"}}},
+    {"id": "done", "request": {"method": "POST", "path": "/api/notes/lite1", "json": {"done": true}}},
+    {"id": "undone", "request": {"method": "POST", "path": "/api/notes/lite1", "json": {"done": false}}},
+    {"id": "review", "request": {"method": "POST", "path": "/api/notes/n2abc", "json": {"review": {"fixAt": "2026-12-01T11:00:00.000Z", "rating": 10}}}},
+    {"id": "change-broken", "request": {"method": "POST", "path": "/api/notes/lite1", "text": "{"}},
+    {"id": "change-none", "request": {"method": "POST", "path": "/api/notes/zzz", "json": {"text": "x"}}},
+    {"id": "operation-bad", "request": {"method": "POST", "path": "/api/notes/lite1", "json": {"text": "x"}, "headers": ["Idempotency-Key: x"]}},
+    {"id": "remove", "request": {"method": "POST", "path": "/api/notes/lite1", "json": {"remove": true}}},
+    {"id": "restore", "request": {"method": "POST", "path": "/api/notes/lite1", "json": {"restore": true}}},
+    {"id": "old-address", "request": {"method": "POST", "path": "/notes/lite1", "json": {"text": "Old address"}}},
+    {"id": "heard", "events": {"quiet_ms": 600}},
+    {"id": "list", "request": {"path": "/api/notes"}},
+    {"id": "outside", "write": [{"path": "notes/notes.jsonl", "text": "{\"id\":\"n9abc\",\"t\":1,\"text\":\"From another program\",\"at\":\"2026-12-01T10:00:00.000Z\"}\n"}], "events": {"until": "notes", "quiet_ms": 500}},
+    {"id": "video-file", "write": [{"path": "renders/span_1-2.mp4", "from": "renders/draft_video.mp4"}], "events": {"quiet_ms": 1500}},
+    {"id": "videos-after", "request": {"path": "/api/compare-videos"}}
+  ]
+}

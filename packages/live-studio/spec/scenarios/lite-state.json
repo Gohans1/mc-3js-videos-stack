@@ -1,0 +1,22 @@
+{
+  "name": "lite-state",
+  "server": "lite",
+  "about": "What Live Studio lite says, and what it refuses.",
+  "steps": [
+    {"id": "film", "request": {"path": "/api/film.json"}},
+    {"id": "notes", "request": {"path": "/api/notes"}},
+    {"id": "note", "request": {"path": "/api/notes/n1abc"}},
+    {"id": "note-none", "request": {"path": "/api/notes/zzz"}},
+    {"id": "img", "request": {"path": "/api/note-img/n1abc.jpg"}},
+    {"id": "img-none", "request": {"path": "/api/note-img/none.jpg"}},
+    {"id": "page", "request": {"path": "/"}, "pick": ["status", "headers/content-type", "headers/cache-control", "headers/content-security-policy", "headers/x-content-type-options"]},
+    {"id": "no-such", "request": {"path": "/api/nope"}},
+    {"id": "no-file", "request": {"path": "/nope.png"}},
+    {"id": "host-evil", "request": {"path": "/api/film.json", "host": "evil.example"}},
+    {"id": "host-tailnet", "request": {"path": "/api/film.json", "host": "spec-pc.tail0000.ts.net:8444"}},
+    {"id": "origin-evil", "request": {"method": "POST", "path": "/api/notes", "json": {"note": {"id": "x", "t": 1, "text": "x"}}, "headers": ["Origin: https://evil.example"]}},
+    {"id": "uri-bad", "request": {"path": "/%E0%A4%A"}},
+    {"id": "film-304", "request": {"path": "/api/film.json", "headers": ["If-None-Match: {{film:headers/etag}}"]}},
+    {"id": "film-br", "request": {"path": "/api/film.json", "headers": ["Accept-Encoding: br"]}}
+  ]
+}

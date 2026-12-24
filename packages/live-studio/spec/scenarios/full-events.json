@@ -1,0 +1,22 @@
+{
+  "name": "full-events",
+  "server": "full",
+  "about": "What the event stream says when files change under the studio.",
+  "steps": [
+    {"id": "hello", "listen": "/api/events", "events": {"quiet_ms": 2000}},
+    {"id": "cam-file", "write": [{"path": "src/timeline/cam.json", "json": [{"t": 0, "p": [4, 2, 5], "l": [0, 0, 0], "fov": 45, "id": "cam-a"}, {"t": 2.5, "p": [1, 2, 6], "l": [0, 0.2, 0], "fov": 35, "id": "cam-b", "cut": true}]}], "events": {"until": "lanes", "quiet_ms": 1000, "any_order": true}},
+    {"id": "broken-json", "write": [{"path": "src/timeline/cam.json", "text": "[{"}], "events": {"quiet_ms": 1500, "any_order": true}},
+    {"id": "cam-broken", "request": {"path": "/api/cam"}},
+    {"id": "contract-broken", "request": {"path": "/api/contract.json"}},
+    {"id": "cam-fixed", "write": [{"path": "src/timeline/cam.json", "json": [{"t": 0, "p": [4, 2, 5], "l": [0, 0, 0], "fov": 45, "id": "cam-a"}, {"t": 2.5, "p": [1, 2, 6], "l": [0, 0.2, 0], "fov": 35, "id": "cam-b", "cut": true}]}], "events": {"quiet_ms": 1500, "any_order": true}},
+    {"id": "notes-file", "write": [{"path": "notes/notes.jsonl", "text": "{\"id\":\"n9abc\",\"t\":1,\"text\":\"From another program\",\"at\":\"2026-12-01T10:00:00.000Z\"}\n"}], "events": {"until": "notes", "quiet_ms": 800, "any_order": true}},
+    {"id": "lesson-file", "write": [{"path": "lessons/new-lesson.md", "text": "# New\n\nKeep it short.\n"}], "events": {"until": "lessons", "quiet_ms": 800, "any_order": true}},
+    {"id": "edit-file", "write": [{"path": "src/edit.json", "json": {"end": 7, "voice": {"edits": {}, "warp": [], "lines": [[0.2, 1.2]]}, "takes": [], "beats": {}}}], "events": {"quiet_ms": 2000, "any_order": true}},
+    {"id": "film-after", "request": {"path": "/api/film.json"}},
+    {"id": "code-error", "write": [{"path": "src/extra.ts", "text": "export const x: number = 1;\n"}, {"path": "src/edit.ts", "text": "export const = ;\n"}], "events": {"until": "build-error", "within_ms": 20000, "quiet_ms": 1500, "any_order": true}},
+    {"id": "page-broken", "request": {"path": "/"}},
+    {"id": "activity-post", "request": {"method": "POST", "path": "/api/activity", "json": {"say": "Working on the lights", "surface": "light", "at": 1, "to": 2, "level": "ok"}}, "events": {"until": "activity", "quiet_ms": 500}},
+    {"id": "activity", "request": {"path": "/api/activity"}},
+    {"id": "closed", "hang_up": true}
+  ]
+}

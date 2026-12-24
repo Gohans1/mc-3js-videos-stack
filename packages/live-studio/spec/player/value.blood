@@ -1,0 +1,97 @@
+/// Small helpers over `std.json.Value`, the one shape every result, rule path and golden file uses.
+namespace player
+
+pub fn text(s: str) -> std.json.Value { std.json.Value.Str { value: s.clone() } }
+
+pub fn number(n: u64) -> std.json.Value {
+    std.json.Value.Number { value: std.json.Number { text: "$n" } }
+}
+
+pub fn list(move items: Vec<std.json.Value>) -> std.json.Value {
+    let out = std.buf.new<std.json.Value>()
+    for x in move items { out.push(move x) }
+    std.json.Value.List { items: move out }
+}
+
+/// `value` at a `/`-separated path: object keys and list positions.
+pub fn at_path(value: std.json.Value, path: str) -> Option<std.json.Value> {
+    let here = value.clone()
+    if path.is_empty() { return .Some(here) }
+    for part in path.split("/") {
+        let next: Option<std.json.Value> = match here {
+            .Object { .. } => try { .Some(here.get(part)?) } catch { _ => .None },
+            .List { .. } => try { .Some(here.at(std.num.parse_u64(part)?)?) } catch { _ => .None },
+            _ => .None,
+        }
+        let .Some(found) = next else { return .None }
+        here = found
+    }
+    .Some(here)
+}
+
+/// Text split into lines, so a golden file shows a change line by line. A last line without a newline is marked.
+pub fn lines_value(s: str) -> std.json.Value {
+    let out: Vec<std.json.Value> = []
+    let parts = s.split("\n")
+    for i in 0..parts.len() {
+        if i + 1 == parts.len() {
+            if !parts[i].is_empty() {
+                out.push(text(parts[i]))
+                out.push(text("<no newline at the end>"))
+            }
+        } else {
+            out.push(text(parts[i]))
+        }
+    }
+    list(move out)
+}
+
+pub fn hex(bytes: [u8]) -> str {
+    let out = ""
+    for b in bytes {
+        out.push_byte(std.enc.hex_digit_lower((b >> 4).to_u64()))
+        out.push_byte(std.enc.hex_digit_lower((b & 15).to_u64()))
+    }
+    out
+}
+
+pub fn digest(bytes: [u8]) -> str {
+    let sum = std.crypto.sha256(bytes)
+    hex(sum[0..16])
+}
+
+/// Every difference between two values, each with its path. `out` stops growing at `limit`.
+pub fn diff(want: std.json.Value, got: std.json.Value, path: str, limit: u64, mut out: Vec<str>) {
+    if out.len() >= limit || want == got { return }
+    match (want, got) {
+        (.Object { keys: wk, values: wv }, .Object { keys: gk, values: gv }) => {
+            for i in 0..wk.len() {
+                let hit: Option<u64> = .None
+                for j in 0..gk.len() { if gk.get(j) == wk.get(i) { hit = .Some(j) } }
+                match hit {
+                    .Some(j) => diff(wv.get(i), gv.get(j), "$path/${wk.get(i)}", limit, mut out),
+                    .None => out.push("$path/${wk.get(i)}: missing, expected ${short(wv.get(i))}"),
+                }
+            }
+            for j in 0..gk.len() {
+                let known = false
+                for i in 0..wk.len() { if wk.get(i) == gk.get(j) { known = true } }
+                if !known { out.push("$path/${gk.get(j)}: unexpected ${short(gv.get(j))}") }
+            }
+            let same_keys = wk.len() == gk.len()
+            for i in 0..std.num.min(wk.len(), gk.len()) { if wk.get(i) != gk.get(i) { same_keys = false } }
+            if !same_keys && wk.len() == gk.len() && out.is_empty() { out.push("$path: the keys come in another order") }
+        }
+        (.List { items: wi }, .List { items: gi }) => {
+            if wi.len() != gi.len() { out.push("$path: ${gi.len()} items, expected ${wi.len()}") }
+            for i in 0..std.num.min(wi.len(), gi.len()) { diff(wi.get(i), gi.get(i), "$path/$i", limit, mut out) }
+        }
+        _ => out.push("$path: ${short(got)}, expected ${short(want)}"),
+    }
+}
+
+priv fn short(v: std.json.Value) -> str {
+    let s = std.json.encode(v)
+    if s.len() <= 200 { return s }
+    "${s[0..s.floor_char_boundary(200)]}… (${s.len()} bytes)"
+}
