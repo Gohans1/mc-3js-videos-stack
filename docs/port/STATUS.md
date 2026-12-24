@@ -28,7 +28,7 @@ Review: two separate reviewers per category, three for blood-studio. Each seat l
 
 ## Scope change 2026-12-25: no Minecraft
 
-The owner dropped Minecraft; see the charter. 61 of the 68 surveyed film entries import a Minecraft package, so films-survey was stopped. The only live realistic film is `airport-world`, which another session is still building: port it and `film-worlds` after that branch settles. `goats` is realistic but abandoned. f927e2e7 on `jeff/main` is a Minecraft face kit and is not brought in.
+The owner dropped Minecraft; see the charter. 61 of the 68 surveyed film entries import a Minecraft package, so films-survey was stopped. The only live realistic film is `airport-world`, which another session is still building: port it and `film-worlds` after that branch settles. `goats` is realistic but abandoned. The owner also dropped Jeff's film project: nothing from `jeff/main` or its films is ported or merged. Its branch and files stay untouched.
 
 ## Open points
 
