@@ -1,0 +1,93 @@
+/// Replacing a file whole, so a reader sees the old text or the new one and never half of each.
+namespace files
+
+const TRIES: u64 = 13
+
+priv fn is_busy(kind: std.sys.IoKind) -> bool {
+    match kind { .Denied => true, .Other { code } => code == std.os.EBUSY, _ => false }
+}
+
+priv fn hex(bytes: u64) -> str needs { std.sys.Random } fails { std.os.Errno } {
+    let raw = std.Uuid.v4()?.text()
+    let out = ""
+    for part in raw.split("-") { out.push(part) }
+    out[..bytes * 2].clone()
+}
+
+/// Renames over `to`, waiting up to about a second while another program (an editor, a virus
+/// scanner) holds it open.
+pub fn rename(from: str, to: str) needs { std.sys.Clock, std.sys.Fs } fails { std.sys.IoError } {
+    for attempt in 1..=TRIES {
+        try { std.sys.Fs.rename(from, to)?; return } catch {
+            std.sys.IoError { kind, path } => { if attempt == TRIES || !is_busy(kind) { fail std.sys.io(kind, path) } },
+        }
+        std.sys.Clock.sleep(std.time.millis(std.num.min(100, 15 * attempt).to_i64()))
+    }
+}
+
+/// Writes `text` beside `path`, flushes it and renames it into place; makes missing folders. The
+/// staging name is the one running Studios know to ignore (`isLockOrTempFile` in `safe-fs.mjs`),
+/// which is why this is not `std.sys.Fs.write_durable`.
+pub fn write(path: str, text: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError } {
+    let target = std.sys.Fs.resolve(path) ?? path.clone()
+    let dir = js.path.parent(target)
+    std.sys.Fs.make_dir_all(dir)?
+    let salt = try { hex(4)? } catch { std.os.Errno { code } => fail std.sys.io_of(code, path) }
+    let staged = js.path.join(dir, ".${js.path.name(target)}.tmp.${std.sys.Process.pid()}.1.$salt")
+    errdefer remove_quiet(staged)
+    create(staged, text)?
+    rename(staged, target)?
+}
+
+/// Writes a file that must not exist yet; `Exists` when it does.
+pub fn create(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fd = std.sys.Fs.open(path, .CreateNew)?
+    let failed: Option<std.sys.IoError> = try {
+        std.sys.Fs.write_all(fd, text)?
+        std.sys.Fs.sync(fd, .Stable)?
+        .None
+    } catch { e => .Some(e) }
+    std.sys.Fs.close_quiet(move fd)
+    if failed is .Some(e) {
+        remove_quiet(path)
+        fail std.sys.io(e.kind, path)
+    }
+}
+
+pub fn remove_quiet(path: str) needs { std.sys.Fs } { std.sys.Fs.remove(path) ?? () }
+
+/// A text file without the byte order mark Windows editors put first.
+pub fn read(path: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let raw = std.sys.Fs.read_text(path)?
+    if raw.starts_with("\u{feff}") { raw["\u{feff}".len()..].clone() } else { raw }
+}
+
+/// `~/.cache/mc-films`: the downloads, indexes and locks every checkout on this machine shares.
+pub fn cache_dir() -> str needs { std.sys.Env } {
+    js.path.join(std.sys.home_dir() ?? ".", ".cache/mc-films")
+}
+
+test "a write replaces the whole file, makes its folder and leaves nothing beside it" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("files-")?
+        defer dir.close_quiet()
+        let path = "${dir.path()}/nested/cam.json"
+        write(path, "one")?
+        write(path, "\u{feff}two")?
+        assert read(path)? == "two"
+        assert std.sys.Fs.list("${dir.path()}/nested")?.len() == 1
+        let again = try create(path, "x")
+        if again is .Err(e) { assert e.kind == .Exists } else { assert false }
+    }
+}
+
+test "a rename that cannot work leaves the old file and no staging file" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("files-")?
+        defer dir.close_quiet()
+        let path = "${dir.path()}/taken"
+        std.sys.Fs.make_dir_all("$path/inside")?
+        assert (try write(path, "text")) is .Err(_)
+        assert std.sys.Fs.list(dir.path())?.len() == 1
+    }
+}

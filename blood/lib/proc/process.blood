@@ -41,7 +41,11 @@ pub fn usage(pid: u64) -> Option<Usage> needs { Kernel } {
     })
 }
 
-pub fn alive(pid: u64) -> bool needs { Kernel } { usage(pid).is_some() }
+/// Whether `pid` runs, also when it belongs to someone whose processes we may not ask about.
+pub fn alive(pid: u64) -> bool needs { std.sys.Process } {
+    if pid == 0 || pid > 4294967295 { return false }
+    try { std.sys.Process.kill(pid, 0)?; true } catch { std.os.Errno { code } => code == std.os.EPERM || code == std.os.EACCES }
+}
 
 test "this process runs, and no process has pid 0" {
     provide { Kernel, std.sys.SystemProcess, std.sys.Clock.Live } {
