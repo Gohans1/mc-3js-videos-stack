@@ -1,0 +1,20 @@
+/// What the preview page asks of Blood, compiled to WebAssembly: data that shaders read.
+namespace geometry
+
+/// Lays out a marsh and fills the textures of its ground and its cells. Returns the length of a line
+/// about the result, written to `text`.
+@export("solve_marsh")
+pub fn solve_marsh(seed: u32, mut field: [f32], mut cells: [f32], mut text: [u8]) -> u32 {
+    let rules = marsh.Rules.new()
+    let m = marsh.solve(rules, seed)
+    let checked = marsh.check(rules, m)
+    m.write_field(rules, mut field)
+    m.write_cells(rules, checked, mut cells)
+    say(m.summary(rules, checked), mut text)
+}
+
+priv fn say(line: str, mut out: [u8]) -> u32 {
+    let length = std.num.min(line.len(), out.len())
+    for i in 0..length { out[i] = line.byte(i) }
+    length.to_u32()
+}

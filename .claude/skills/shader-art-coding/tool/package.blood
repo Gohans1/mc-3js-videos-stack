@@ -1,5 +1,7 @@
-/// Tools for the WGSL shader library: port, search, bundle, check, draw and bake.
+/// Tools for the WGSL shader library: port, search, bundle, check and draw. `geometry` is a second
+/// entry, built to WebAssembly for the preview page.
 Package {
     name: "shaderkit"
     entry: "shaderkit.main"
+    ffi: Ffi { symbols: ["solve_marsh", "terrain_*", "forest_*"] }
 }

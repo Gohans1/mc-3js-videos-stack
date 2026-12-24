@@ -1,0 +1,1122 @@
+/// A tidal marsh laid out by wave function collapse: hexagonal cells whose edges must agree on kind
+/// and water level, and whose creeks must all drain to the sea. Solved seeds and failed ones both
+/// become two textures, one of the ground and one of the cells.
+///
+/// Inspired by Felix Turner's hex-map-wfc (rotated states indexed by edge, WavesMask) and Bruno
+/// Simon's wave-function-collapse-2d-tiles (seeded choice of the cell with least entropy).
+namespace marsh
+
+pub const COLS: u64 = 9
+pub const ROWS: u64 = 7
+pub const CELLS: u64 = 63
+pub const FIELD: u64 = 384
+/// A seed whose estuary mouth sits between two levees, so that no state fits the cell above it.
+pub const FAILING_SEED: u32 = 664
+
+const SQRT3: f64 = 1.7320508075688772
+const SPACING: f64 = 12.0
+const APOTHEM: f64 = 6.0
+const ORIGIN_X: f64 = 51.0
+const ORIGIN_Z: f64 = 31.17691453623979
+const MIN_X: f64 = -60.0
+const WIDTH: f64 = 120.0
+const MIN_Z: f64 = -42.0
+const DEPTH: f64 = 84.0
+
+// Heights in metres above mean tide.
+const BED: [f64; 2] = [-0.86, -0.68]
+const OPEN_BED: f64 = -0.62
+const BANK: f64 = 0.86
+const CREST: f64 = 1.48
+const WATER_LIFT: [f64; 2] = [0.0, 0.14]
+pub const TEST_TIDE: f64 = 0.18
+const FLOOR_WIDTH: [f64; 2] = [0.55, 0.42]
+const HALF_WIDTH: [f64; 2] = [2.85, 2.35]
+const CROWN_WIDTH: f64 = 0.65
+const LEVEE_WIDTH: f64 = 2.85
+
+@derive(Copy, Eq)
+pub enum Kind { Mud, Inlet, Outlet, Levee, Water }
+
+@derive(Copy, Eq)
+pub struct Edge {
+    pub kind: Kind
+    /// Step of the water: 0 at the sea, 1 in the upper marsh, 2 on a levee.
+    pub level: u64
+}
+
+pub fn Edge.fits(a: Edge, b: Edge) -> bool {
+    a.opposite() == b
+}
+
+pub fn Edge.show(e: Edge) -> str {
+    let kind = match e.kind {
+        .Mud => "mudbank:none",
+        .Inlet => "inlet:in",
+        .Outlet => "outlet:out",
+        .Levee => "levee:none",
+        .Water => "open-water:none",
+    }
+    "$kind:L${e.level}"
+}
+
+/// What the cell on the other side of this edge must show.
+pub fn Edge.opposite(e: Edge) -> Edge {
+    match e.kind {
+        .Inlet => Edge { kind: .Outlet, level: e.level },
+        .Outlet => Edge { kind: .Inlet, level: e.level },
+        _ => e,
+    }
+}
+
+priv fn read_edge(letter: str) -> Edge {
+    match letter {
+        "M" => Edge { kind: .Mud, level: 1 },
+        "i" => Edge { kind: .Inlet, level: 0 },
+        "o" => Edge { kind: .Outlet, level: 0 },
+        "I" => Edge { kind: .Inlet, level: 1 },
+        "O" => Edge { kind: .Outlet, level: 1 },
+        "V" => Edge { kind: .Levee, level: 2 },
+        _ => Edge { kind: .Water, level: 0 },
+    }
+}
+
+@derive(Copy, Eq)
+pub enum Category { Sea, Shore, Mouth, Channel, Head, Plain, Levee, Flank }
+
+struct Prototype {
+    name: str
+    /// Edges counter-clockwise from the east. `M` mudbank, `W` open water, `V` levee; `i` and `o` let
+    /// a creek in and out at sea level, `I` and `O` in the upper marsh.
+    edges: str
+    weight: f64
+    category: Category
+}
+
+priv fn cell_kind(name: str, edges: str, weight: f64, category: Category) -> Prototype {
+    Prototype { name: name.clone(), edges: edges.clone(), weight, category }
+}
+
+priv fn prototypes() -> Vec<Prototype> {
+    [
+        cell_kind("open_water", "WWWWWW", 1.6, .Sea),
+        cell_kind("shore_straight", "WMMMWW", 2.2, .Shore),
+        cell_kind("shore_cove", "MMMMWW", 2.0, .Shore),
+        cell_kind("shore_point", "WMMWWW", 1.8, .Shore),
+        cell_kind("shore_bay", "WMWWWW", 1.2, .Shore),
+        cell_kind("estuary_mouth_wide", "WMiMWW", 3.4, .Mouth),
+        cell_kind("estuary_mouth_cove", "MMiMWW", 3.0, .Mouth),
+        cell_kind("estuary_mouth_side", "WiMMWW", 2.8, .Mouth),
+        cell_kind("estuary_mouth_fork", "WiMiWW", 2.2, .Mouth),
+        cell_kind("estuary_mouth_ptL", "WMiWWW", 2.0, .Mouth),
+        cell_kind("estuary_mouth_ptR", "WiMWWW", 2.0, .Mouth),
+        cell_kind("estuary_mouth_open", "WWiWWW", 1.5, .Mouth),
+        cell_kind("creek_straight_L0", "MMiMMo", 3.2, .Channel),
+        cell_kind("creek_bend120_L0_L", "MiMMMo", 3.0, .Channel),
+        cell_kind("creek_bend120_L0_R", "MMMiMo", 3.0, .Channel),
+        cell_kind("creek_bend60_L0_L", "iMMMMo", 1.5, .Channel),
+        cell_kind("creek_bend60_L0_R", "MMMMio", 1.5, .Channel),
+        cell_kind("creek_fork_L0", "MiMiMo", 2.4, .Channel),
+        cell_kind("creek_fork_adjL_L0", "MiiMMo", 1.8, .Channel),
+        cell_kind("creek_fork_adjR_L0", "MMiiMo", 1.8, .Channel),
+        cell_kind("creek_head_L0", "MMMMMo", 0.4, .Head),
+        cell_kind("creek_step_straight", "MMIMMo", 3.4, .Channel),
+        cell_kind("creek_step_bendL", "MIMMMo", 3.2, .Channel),
+        cell_kind("creek_step_bendR", "MMMIMo", 3.2, .Channel),
+        cell_kind("creek_step_fork", "MIMIMo", 2.6, .Channel),
+        cell_kind("creek_step_mixL", "MIMiMo", 2.4, .Channel),
+        cell_kind("creek_step_mixR", "MiMIMo", 2.4, .Channel),
+        cell_kind("creek_straight_L1", "MMIMMO", 2.8, .Channel),
+        cell_kind("creek_bend120_L1_L", "MIMMMO", 2.6, .Channel),
+        cell_kind("creek_bend120_L1_R", "MMMIMO", 2.6, .Channel),
+        cell_kind("creek_bend60_L1_L", "IMMMMO", 1.2, .Channel),
+        cell_kind("creek_bend60_L1_R", "MMMMIO", 1.2, .Channel),
+        cell_kind("creek_fork_L1", "MIMIMO", 2.0, .Channel),
+        cell_kind("creek_head_L1", "MMMMMO", 0.7, .Head),
+        cell_kind("mudbank_plain", "MMMMMM", 15.0, .Plain),
+        cell_kind("levee_straight", "VMMVMM", 1.6, .Levee),
+        cell_kind("levee_bend120", "VMVMMM", 1.4, .Levee),
+        cell_kind("levee_end", "VMMMMM", 2.6, .Levee),
+        cell_kind("levee_flank_L0", "VMiMMo", 1.8, .Flank),
+        cell_kind("levee_flank_L1", "VMIMMO", 1.6, .Flank),
+        cell_kind("levee_flank_step", "VMIMMo", 1.6, .Flank),
+    ]
+}
+
+/// One prototype at one rotation: what a cell can be.
+pub struct State {
+    pub name: str
+    pub category: Category
+    pub weight: f64
+    pub edges: Vec<Edge>
+    pub inlets: Vec<u64>
+    pub outlet: Option<u64>
+    pub levees: Vec<u64>
+    pub waters: Vec<u64>
+}
+
+pub fn State.is_sink(s: State) -> bool { s.category == .Sea || s.category == .Mouth }
+pub fn State.has_channel(s: State) -> bool { !s.inlets.is_empty() || (s.outlet is .Some(_)) }
+
+pub struct Rules {
+    pub states: Vec<State>
+    /// Machine words in a set of states.
+    words: u64
+    /// For each state and side, the states that may stand on that side.
+    neighbors: Vec<u64>
+}
+
+priv fn sides(edges: Vec<Edge>, kind: Kind) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for d in 0..6 { if edges[d].kind == kind { out.push(d) } }
+    out
+}
+
+pub fn Rules.new() -> Rules {
+    let states: Vec<State> = []
+    let seen: Set<str> = Set.new()
+    for p in prototypes() {
+        for turn in 0..6 {
+            let from = (6 - turn) % 6
+            let turned = "${p.edges[from..6]}${p.edges[0..from]}"
+            if seen.contains(turned) { continue }
+            seen.insert(turned.clone())
+            let edges: Vec<Edge> = []
+            for d in 0..6 { edges.push(read_edge(turned[d..d + 1])) }
+            let outlets = sides(edges, .Outlet)
+            let outlet: Option<u64> = if outlets.is_empty() { .None } else { .Some(outlets[0]) }
+            // Creeks never leave to the north, so the marsh drains to the sea in the south.
+            if outlet is .Some(1 | 2) { continue }
+            states.push(State {
+                name: p.name.clone(), category: p.category, weight: p.weight,
+                inlets: sides(edges, .Inlet), outlet, levees: sides(edges, .Levee), waters: sides(edges, .Water), edges,
+            })
+        }
+    }
+    let count = states.len()
+    let words = (count + 63) / 64
+    let neighbors: Vec<u64> = Vec.filled(count * 6 * words, 0)
+    for s in 0..count {
+        for d in 0..6 {
+            for n in 0..count {
+                if states[s].edges[d].fits(states[n].edges[(d + 3) % 6]) {
+                    let at = (s * 6 + d) * words + n / 64
+                    neighbors[at] = neighbors[at] | (1u64 << (n % 64))
+                }
+            }
+        }
+    }
+    Rules { states, words, neighbors }
+}
+
+/// Mulberry32.
+pub struct Random { state: u32 }
+
+pub fn Random.new(seed: u32) -> Random { Random { state: if seed == 0 { 1 } else { seed } } }
+
+pub fn Random.next(mut r: Random) -> f64 {
+    r.state = r.state.wrapping_add(0x6d2b79f5)
+    let t = (r.state ^ (r.state >> 15)).wrapping_mul(1 | r.state)
+    t = t.wrapping_add((t ^ (t >> 7)).wrapping_mul(61 | t)) ^ t
+    (t ^ (t >> 14)).to_f64() / 4294967296.0
+}
+
+priv fn Random.between(mut r: Random, low: u64, high: u64) -> u64 {
+    low + (r.next() * (high - low + 1).to_f64()).to_u64()
+}
+
+/// The cell on side `d`, unless that is outside the marsh.
+pub fn neighbor(cell: u64, d: u64) -> Option<u64> {
+    let odd = (cell / COLS) % 2
+    // One more column and row on each side keeps the sums positive.
+    let col = cell % COLS + 1
+    let row = cell / COLS + 1
+    if d == 0 { col += 1 }
+    if d == 3 { col -= 1 }
+    if d == 1 || d == 5 { col += odd }
+    if d == 2 || d == 4 { col = col + odd - 1 }
+    if d == 1 || d == 2 { row += 1 }
+    if d >= 4 { row -= 1 }
+    if col < 1 || col > COLS || row < 1 || row > ROWS { return .None }
+    .Some((row - 1) * COLS + col - 1)
+}
+
+priv fn toward(d: u64) -> (f64, f64) {
+    let angle = d.to_f64() * 3.141592653589793 / 3.0
+    (std.f64.cos(angle), std.f64.sin(angle))
+}
+
+/// The middle of side `d`, measured from the centre of the cell.
+priv fn middle_of(d: u64) -> (f64, f64) {
+    let (x, z) = toward(d)
+    (x * APOTHEM, z * APOTHEM)
+}
+
+// ---------------------------------------------------------------- what each cell can still be
+
+struct Domains {
+    words: u64
+    bits: Vec<u64>
+}
+
+priv fn copy_of(d: Domains) -> Domains { Domains { words: d.words, bits: d.bits.clone() } }
+
+priv fn Domains.list(d: Domains, cell: u64) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for w in 0..d.words {
+        let bits = d.bits[cell * d.words + w]
+        let at = w * 64
+        while bits != 0 {
+            if bits & 1 == 1 { out.push(at) }
+            bits = bits >> 1
+            at += 1
+        }
+    }
+    out
+}
+
+/// The state of a settled cell.
+priv fn Domains.settled(d: Domains, cell: u64) -> Option<u64> {
+    let list = d.list(cell)
+    if list.len() == 1 { .Some(list[0]) } else { .None }
+}
+
+priv fn Domains.remove(mut d: Domains, cell: u64, state: u64) {
+    let at = cell * d.words + state / 64
+    d.bits[at] = d.bits[at] & (std.u64.MAX ^ (1u64 << (state % 64)))
+}
+
+priv fn Domains.settle(mut d: Domains, cell: u64, state: u64) {
+    for w in 0..d.words { d.bits[cell * d.words + w] = 0 }
+    d.bits[cell * d.words + state / 64] = 1u64 << (state % 64)
+}
+
+priv fn Domains.is_empty(d: Domains, cell: u64) -> bool {
+    for w in 0..d.words { if d.bits[cell * d.words + w] != 0 { return false } }
+    true
+}
+
+/// A demand on a cell before solving starts.
+enum Only {
+    Side { side: u64, kind: Kind },
+    Mouth,
+    /// A creek that starts in the upper marsh.
+    Head,
+    NoWater,
+    NoLevee,
+    Named { name: str, side: u64, edge: Edge },
+}
+
+priv fn Only.allows(o: Only, s: State) -> bool {
+    match o {
+        .Side { side, kind } => s.edges[side].kind == kind,
+        .Mouth => s.category == .Mouth,
+        .Head => s.name == "creek_head_L1",
+        .NoWater => s.waters.is_empty(),
+        .NoLevee => s.levees.is_empty(),
+        .Named { name, side, edge } => s.name == name && s.edges[side] == edge,
+    }
+}
+
+/// Keeps the states `only` allows; `true` when some went.
+priv fn restrict(mut d: Domains, rules: Rules, cell: u64, only: Only) -> bool {
+    let changed = false
+    for s in d.list(cell) {
+        if !only.allows(rules.states[s]) {
+            d.remove(cell, s)
+            changed = true
+        }
+    }
+    changed
+}
+
+/// A cell that nothing fits; `stranded` when its creek or water could not reach the sea.
+struct Conflict { cell: u64, stranded: bool }
+
+struct Waiting {
+    cells: Vec<u64>
+    at: u64
+    inside: Vec<bool>
+}
+
+priv fn Waiting.add(mut w: Waiting, cell: u64) {
+    if w.inside[cell] { return }
+    w.cells.push(cell)
+    w.inside[cell] = true
+}
+
+priv fn agree(mut d: Domains, rules: Rules, mut waiting: Waiting) fails { Conflict } {
+    let words = d.words
+    while waiting.at < waiting.cells.len() {
+        let cell = waiting.cells[waiting.at]
+        waiting.at += 1
+        waiting.inside[cell] = false
+        for side in 0..6 {
+            let .Some(other) = neighbor(cell, side) else { continue }
+            let allowed: Vec<u64> = Vec.filled(words, 0)
+            for s in d.list(cell) {
+                for w in 0..words { allowed[w] = allowed[w] | rules.neighbors[(s * 6 + side) * words + w] }
+            }
+            let changed = false
+            for w in 0..words {
+                let at = other * words + w
+                let next = d.bits[at] & allowed[w]
+                if next != d.bits[at] {
+                    d.bits[at] = next
+                    changed = true
+                }
+            }
+            if d.is_empty(other) { fail Conflict { cell: other, stranded: false } }
+            if changed { waiting.add(other) }
+        }
+    }
+}
+
+/// Marks `key` and puts it in the queue, once.
+priv fn reach(mut reached: Vec<bool>, mut queue: Vec<u64>, key: u64) {
+    if reached[key] { return }
+    reached[key] = true
+    queue.push(key)
+}
+
+/// Which outlets, as `(cell * 6 + side) * 2 + level`, could still drain into an estuary mouth.
+priv fn draining(d: Domains, rules: Rules) -> Vec<bool> {
+    let outlets: Vec<bool> = Vec.filled(CELLS * 12, false)
+    let inlets: Vec<bool> = Vec.filled(CELLS * 12, false)
+    let queue: Vec<u64> = []
+    for cell in 0..CELLS {
+        for s in d.list(cell) {
+            let state: view State = rules.states[s]
+            if !state.is_sink() { continue }
+            for side in state.inlets { reach(mut inlets, mut queue, (cell * 6 + side) * 2 + state.edges[side].level) }
+        }
+    }
+    let at: u64 = 0
+    while at < queue.len() {
+        let key = queue[at]
+        at += 1
+        let level = key % 2
+        let side = key / 2 % 6
+        let .Some(above) = neighbor(key / 12, side) else { continue }
+        let out = (side + 3) % 6
+        let port = (above * 6 + out) * 2 + level
+        if outlets[port] { continue }
+        outlets[port] = true
+        for s in d.list(above) {
+            let state: view State = rules.states[s]
+            if !leaves(state, out, level) { continue }
+            for next in state.inlets { reach(mut inlets, mut queue, (above * 6 + next) * 2 + state.edges[next].level) }
+        }
+    }
+    outlets
+}
+
+priv fn leaves(state: State, side: u64, level: u64) -> bool {
+    match state.outlet {
+        .Some(out) => out == side && state.edges[out].level == level,
+        .None => false,
+    }
+}
+
+/// Which open-water sides, as `cell * 6 + side`, could still join the sea along the south.
+priv fn joined(d: Domains, rules: Rules) -> Vec<bool> {
+    let reached: Vec<bool> = Vec.filled(CELLS * 6, false)
+    let queue: Vec<u64> = []
+    for cell in 0..COLS {
+        for s in d.list(cell) {
+            for side in rules.states[s].waters { if side >= 4 { reach(mut reached, mut queue, cell * 6 + side) } }
+        }
+    }
+    let at: u64 = 0
+    while at < queue.len() {
+        let cell = queue[at] / 6
+        let side = queue[at] % 6
+        at += 1
+        for s in d.list(cell) {
+            let state: view State = rules.states[s]
+            if state.edges[side].kind != .Water { continue }
+            for out in state.waters {
+                reach(mut reached, mut queue, cell * 6 + out)
+                if neighbor(cell, out) is .Some(other) { reach(mut reached, mut queue, other * 6 + (out + 3) % 6) }
+            }
+        }
+    }
+    reached
+}
+
+/// Whether a creek's outlet, or some of the water, has lost its way to the sea.
+priv fn stranded(state: State, cell: u64, reached: Vec<bool>, water: bool) -> bool {
+    if water {
+        for side in state.waters { if !reached[cell * 6 + side] { return true } }
+        return false
+    }
+    match state.outlet {
+        .Some(out) => !reached[(cell * 6 + out) * 2 + state.edges[out].level],
+        .None => false,
+    }
+}
+
+/// Removes what no longer fits: first by edges, then by the way to the sea, until nothing changes.
+priv fn propagate(mut d: Domains, rules: Rules, start: Vec<u64>) fails { Conflict } {
+    let waiting = Waiting { cells: start.clone(), at: 0, inside: Vec.filled(CELLS, false) }
+    for cell in start { waiting.inside[cell] = true }
+    for round in 0..8 {
+        agree(mut d, rules, mut waiting)?
+        let pruned = false
+        for water in [false, true] {
+            let reached = if water { joined(d, rules) } else { draining(d, rules) }
+            for cell in 0..CELLS {
+                let changed = false
+                for s in d.list(cell) {
+                    if stranded(rules.states[s], cell, reached, water) {
+                        d.remove(cell, s)
+                        changed = true
+                    }
+                }
+                if d.is_empty(cell) { fail Conflict { cell, stranded: true } }
+                if changed {
+                    pruned = true
+                    waiting.add(cell)
+                }
+            }
+        }
+        if !pruned { break }
+    }
+}
+
+// ---------------------------------------------------------------- solving
+
+/// A neighbour of a failing cell, and the edge it asks for.
+pub struct Demand {
+    pub cell: u64
+    /// Side of the failing cell.
+    pub side: u64
+    pub edge: Edge
+}
+
+pub struct Failure {
+    pub cell: u64
+    pub stranded: bool
+    pub demands: Vec<Demand>
+    pub reason: str
+}
+
+pub struct Check {
+    pub edges: u64
+    pub socket_errors: u64
+    pub channels: u64
+    pub levees: u64
+    /// Cells between each creek cell and the sea.
+    pub distance: Vec<Option<u64>>
+    pub stranded: Vec<u64>
+    pub puddles: Vec<u64>
+    pub ok: bool
+}
+
+pub struct Marsh {
+    pub seed: u32
+    /// A state for each cell; a failed marsh leaves some open.
+    pub cells: Vec<Option<u64>>
+    pub heads: Vec<u64>
+    pub backtracks: u64
+    pub steps: u64
+    pub failure: Option<Failure>
+}
+
+priv fn explain(rules: Rules, d: Domains, c: Conflict) -> Failure {
+    let demands: Vec<Demand> = []
+    let levels: Vec<u64> = []
+    let sea = false
+    for side in 0..6 {
+        let .Some(cell) = neighbor(c.cell, side) else { continue }
+        let list = d.list(cell)
+        if list.is_empty() { continue }
+        let facing = (side + 3) % 6
+        let edge = rules.states[list[0]].edges[facing]
+        let one = true
+        for s in list { one = one && rules.states[s].edges[facing] == edge }
+        if !one { continue }
+        if !levels.contains(edge.level) { levels.push(edge.level) }
+        sea = sea || edge.kind == .Levee || edge.kind == .Water
+        if edge.kind != .Mud { demands.push(Demand { cell, side, edge: edge.opposite() }) }
+    }
+    let wants: Vec<str> = []
+    for w in demands { wants.push("side ${w.side} needs ${w.edge.show()}") }
+    let all = std.text.join(wants, "; ")
+    let at = "cell (${c.cell % COLS},${c.cell / COLS})"
+    let reason = if c.stranded { "$at has no creek state that can drain to the sea." }
+        else if levels.len() > 1 && sea { "$at faces neighbours of different kinds and water levels: $all." }
+        else if levels.len() > 1 { "$at would need two water levels at once: $all." }
+        else { "$at has neighbours of different kinds: $all." }
+    Failure { cell: c.cell, stranded: c.stranded, demands, reason }
+}
+
+priv fn cells_of(d: Domains) -> Vec<Option<u64>> {
+    let cells: Vec<Option<u64>> = []
+    for cell in 0..CELLS { cells.push(d.settled(cell)) }
+    cells
+}
+
+/// The border of the marsh: sea in the south, mudbank elsewhere, no levee or sea where they do not belong.
+priv fn fence(mut d: Domains, rules: Rules) -> Vec<u64> {
+    let touched: Vec<u64> = []
+    for cell in 0..CELLS {
+        let col = cell % COLS
+        let row = cell / COLS
+        let changed = false
+        for side in 0..6 {
+            if neighbor(cell, side) is .Some(_) { continue }
+            let sea = row == 0 && (side >= 4 || (col == 0 && side == 3) || (col == COLS - 1 && side == 0))
+            let want: Kind = if sea { .Water } else { .Mud }
+            if restrict(mut d, rules, cell, .Side { side, kind: want }) { changed = true }
+        }
+        if row >= 3 && restrict(mut d, rules, cell, .NoWater) { changed = true }
+        let border = row == 0 || row == ROWS - 1 || col == 0 || col == COLS - 1
+        if border && restrict(mut d, rules, cell, .NoLevee) { changed = true }
+        if changed { touched.push(cell) }
+    }
+    touched
+}
+
+/// What the seed fixes before solving: an estuary mouth, two creek heads and a levee of two cells.
+priv fn pin(mut d: Domains, rules: Rules, mut random: Random, mut queue: Vec<u64>) -> Vec<u64> {
+    let mouth_col = random.between(2, COLS - 3)
+    let first = 5 * COLS + random.between(1, 3)
+    let second = 5 * COLS + random.between(5, COLS - 2)
+    let levee_col = random.between(2, COLS - 4)
+    let levee = random.between(3, 4) * COLS + levee_col
+    let mouth = COLS + mouth_col
+    let heads: Vec<u64> = [first, second]
+    restrict(mut d, rules, mouth, .Mouth)
+    queue.push(mouth)
+    for head in heads {
+        restrict(mut d, rules, head, .Head)
+        queue.push(head)
+    }
+    restrict(mut d, rules, levee, .Side { side: 0, kind: .Levee })
+    restrict(mut d, rules, levee + 1, .Side { side: 3, kind: .Levee })
+    queue.push(levee)
+    queue.push(levee + 1)
+    // About one seed in a hundred: levees on both sides of the estuary's neck and an upper creek above it.
+    if random.next() < 0.012 {
+        let neck = 2 * COLS + mouth_col
+        let pins: Vec<(u64, Only)> = [
+            (5, .Named { name: "estuary_mouth_wide", side: 2, edge: read_edge("i") }),
+            (3, .Named { name: "levee_end", side: 0, edge: read_edge("V") }),
+            (0, .Named { name: "levee_end", side: 3, edge: read_edge("V") }),
+            (2, .Named { name: "creek_head_L1", side: 5, edge: read_edge("O") }),
+        ]
+        for (side, only) in pins {
+            let .Some(cell) = neighbor(neck, side) else { continue }
+            restrict(mut d, rules, cell, only)
+            queue.push(cell)
+        }
+        queue.push(neck)
+    }
+    heads
+}
+
+/// The open cell with least entropy.
+priv fn next_cell(d: Domains, rules: Rules, mut random: Random) -> Option<u64> {
+    let best: Option<u64> = .None
+    let least = 1e9
+    for cell in 0..CELLS {
+        let list = d.list(cell)
+        if list.len() < 2 { continue }
+        let sum = 0.0
+        let sum_log = 0.0
+        for s in list {
+            let w = rules.states[s].weight
+            sum += w
+            sum_log += w * std.f64.ln(w)
+        }
+        let entropy = std.f64.ln(sum) - sum_log / sum + random.next() * 1e-4
+        if entropy < least {
+            least = entropy
+            best = .Some(cell)
+        }
+    }
+    best
+}
+
+priv fn choose(list: Vec<u64>, rules: Rules, mut random: Random) -> u64 {
+    let total = 0.0
+    for s in list { total += rules.states[s].weight }
+    let pick = random.next() * total
+    for s in list {
+        pick -= rules.states[s].weight
+        if pick <= 0.0 { return s }
+    }
+    list[list.len() - 1]
+}
+
+struct Saved { domains: Domains, cell: u64 }
+
+pub fn solve(rules: Rules, seed: u32) -> Marsh {
+    let ATTEMPTS: u64 = 4
+    let RETRIES: u64 = 24
+    let random = Random.new(seed.wrapping_mul(2654435761).wrapping_add(0x9e3779b9))
+    let base = Domains { words: rules.words, bits: Vec.filled(CELLS * rules.words, 0) }
+    for cell in 0..CELLS {
+        for s in 0..rules.states.len() {
+            let at = cell * rules.words + s / 64
+            base.bits[at] = base.bits[at] | (1u64 << (s % 64))
+        }
+    }
+    let queue = fence(mut base, rules)
+    let heads = pin(mut base, rules, mut random, mut queue)
+    let conflict: Option<Conflict> = try { propagate(mut base, rules, queue)?; .None } catch {
+        Conflict { cell, stranded } => .Some(Conflict { cell, stranded }),
+    }
+    if conflict is .Some(c) {
+        return Marsh { seed, cells: cells_of(base), heads, backtracks: 0, steps: 0, failure: .Some(explain(rules, base, c)) }
+    }
+
+    let backtracks: u64 = 0
+    let steps: u64 = 0
+    let failure: Option<Failure> = .None
+    let cells: Vec<Option<u64>> = []
+    for attempt in 0..ATTEMPTS {
+        let now = copy_of(base)
+        let saved: Vec<Saved> = []
+        let retries: u64 = 0
+        loop {
+            let .Some(cell) = next_cell(now, rules, mut random) else {
+                return Marsh { seed, cells: cells_of(now), heads, backtracks, steps, failure: .None }
+            }
+            let chosen = choose(now.list(cell), rules, mut random)
+            if retries < RETRIES {
+                let other = copy_of(now)
+                other.remove(cell, chosen)
+                saved.push(Saved { domains: move other, cell })
+            }
+            now.settle(cell, chosen)
+            steps += 1
+            let from = cell
+            let recovered = false
+            loop {
+                let conflict: Option<Conflict> = try { propagate(mut now, rules, [from])?; .None } catch {
+                    Conflict { cell, stranded } => .Some(Conflict { cell, stranded }),
+                }
+                if conflict is .Some(c) {
+                    failure = .Some(explain(rules, now, c))
+                    cells = cells_of(now)
+                } else {
+                    recovered = true
+                    break
+                }
+                if retries >= RETRIES { break }
+                let before = saved.pop() catch { _ => break }
+                retries += 1
+                backtracks += 1
+                from = before.cell
+                now = copy_of(before.domains)
+            }
+            if !recovered { break }
+        }
+    }
+    Marsh { seed, cells, heads, backtracks, steps, failure }
+}
+
+/// Proves a solved marsh without the solver's own bookkeeping.
+pub fn check(rules: Rules, m: Marsh) -> Check {
+    let distance: Vec<Option<u64>> = []
+    for cell in 0..CELLS { distance.push(.None) }
+    let out = Check { edges: 0, socket_errors: 0, channels: 0, levees: 0, distance, stranded: [], puddles: [], ok: false }
+    let states: Vec<u64> = []
+    for cell in m.cells {
+        match cell {
+            .Some(s) => states.push(s),
+            .None => return out,
+        }
+    }
+    let creeks: Vec<u64> = []
+    let sea: Vec<u64> = []
+    let wet: Vec<bool> = Vec.filled(CELLS, false)
+    for cell in 0..CELLS {
+        let state: view State = rules.states[states[cell]]
+        for side in 0..3 {
+            let .Some(other) = neighbor(cell, side) else { continue }
+            out.edges += 1
+            if !state.edges[side].fits(rules.states[states[other]].edges[side + 3]) { out.socket_errors += 1 }
+        }
+        if !state.levees.is_empty() { out.levees += 1 }
+        if state.has_channel() { out.channels += 1 }
+        if state.has_channel() && state.is_sink() {
+            out.distance[cell] = .Some(0)
+            creeks.push(cell)
+        }
+        if cell < COLS && !state.waters.is_empty() { reach(mut wet, mut sea, cell) }
+    }
+    let at: u64 = 0
+    while at < creeks.len() {
+        let cell = creeks[at]
+        at += 1
+        let state: view State = rules.states[states[cell]]
+        for side in state.inlets {
+            let .Some(above) = neighbor(cell, side) else { continue }
+            if (out.distance[above] is .None) && leaves(rules.states[states[above]], (side + 3) % 6, state.edges[side].level) {
+                out.distance[above] = .Some((out.distance[cell] ?? 0) + 1)
+                creeks.push(above)
+            }
+        }
+    }
+    at = 0
+    while at < sea.len() {
+        let cell = sea[at]
+        at += 1
+        for side in rules.states[states[cell]].waters {
+            let .Some(other) = neighbor(cell, side) else { continue }
+            if !rules.states[states[other]].waters.is_empty() { reach(mut wet, mut sea, other) }
+        }
+    }
+    for cell in 0..CELLS {
+        let state: view State = rules.states[states[cell]]
+        if state.has_channel() && (out.distance[cell] is .None) { out.stranded.push(cell) }
+        if !state.waters.is_empty() && !wet[cell] { out.puddles.push(cell) }
+    }
+    let drained = true
+    for head in m.heads { drained = drained && (out.distance[head] is .Some(_)) }
+    out.ok = drained && out.socket_errors == 0 && out.stranded.is_empty() && out.puddles.is_empty() && out.levees > 0 && out.channels > 0
+    out
+}
+
+// ---------------------------------------------------------------- the ground
+
+priv fn quintic(a: f64, b: f64, x: f64) -> f64 {
+    let t = std.f64.clamp((x - a) / (b - a), 0.0, 1.0)
+    t * t * t * (t * (t * 6.0 - 15.0) + 10.0)
+}
+
+priv fn blend(a: f64, b: f64, t: f64) -> f64 { a * (1.0 - t) + b * t }
+
+@derive(Copy)
+struct Curve { ax: f64, az: f64, cx: f64, cz: f64, bx: f64, bz: f64 }
+
+/// Distance to the curve in ten straight pieces, and how far along it the nearest point is.
+priv fn Curve.near(c: Curve, x: f64, z: f64) -> (f64, f64) {
+    let best = 1e18
+    let along = 0.0
+    let px = c.ax
+    let pz = c.az
+    for i in 1u64..11u64 {
+        let t = i.to_f64() / 10.0
+        let o = 1.0 - t
+        let qx = o * o * c.ax + 2.0 * o * t * c.cx + t * t * c.bx
+        let qz = o * o * c.az + 2.0 * o * t * c.cz + t * t * c.bz
+        let dx = qx - px
+        let dz = qz - pz
+        let length = dx * dx + dz * dz
+        let u = if length > 1e-12 { std.f64.clamp(((x - px) * dx + (z - pz) * dz) / length, 0.0, 1.0) } else { 0.0 }
+        let ex = px + u * dx - x
+        let ez = pz + u * dz - z
+        let d = ex * ex + ez * ez
+        if d < best {
+            best = d
+            along = (i.to_f64() - 1.0 + u) / 10.0
+        }
+        px = qx
+        pz = qz
+    }
+    (std.f64.sqrt(best), along)
+}
+
+/// The ground at one point: its height, how far the water stands above the tide, and how much levee
+/// and how much creek or sea it is.
+@derive(Copy)
+pub struct Ground { pub height: f64, pub lift: f64, pub levee: f64, pub wet: f64 }
+
+const SEA_FLOOR: Ground = Ground { height: -0.62, lift: 0.0, levee: 0.0, wet: 1.0 }
+const PLAIN: Ground = Ground { height: 0.86, lift: 0.14, levee: 0.0, wet: 0.0 }
+
+/// Cuts a creek along `c` into the ground, from water level `from` to `to`.
+priv fn Ground.cut(mut g: Ground, c: Curve, from: u64, to: u64, end_bed: f64, x: f64, z: f64) {
+    let (far, t) = c.near(x, z)
+    let level = blend(from.to_f64(), to.to_f64(), t)
+    let bank = quintic(blend(FLOOR_WIDTH[0], FLOOR_WIDTH[1], level), blend(HALF_WIDTH[0], HALF_WIDTH[1], level), far)
+    let bed = blend(BED[from], end_bed, t)
+    g.height = std.f64.min(g.height, bed + (BANK - bed) * bank)
+    g.wet = std.f64.max(g.wet, 1.0 - bank)
+}
+
+/// The ground of one cell at `x`, `z` from its centre. The shares of the six sides grow without
+/// bound towards their own edge, so cells meet without a step.
+pub fn State.ground(s: State, x: f64, z: f64) -> Ground {
+    if s.category == .Plain { return PLAIN }
+    if s.category == .Sea { return SEA_FLOOR }
+    let all = 0.0
+    let open = 0.0
+    let lift = 0.0
+    for d in 0..6 {
+        let (dx, dz) = toward(d)
+        let gap = std.f64.max(APOTHEM - (x * dx + z * dz), 0.0)
+        let w = 1.0 / (gap * gap + 1e-8)
+        all += w
+        lift += w * (if s.edges[d].level == 0 { WATER_LIFT[0] } else { WATER_LIFT[1] })
+        if s.edges[d].kind == .Water { open += w }
+    }
+    let out = Ground { height: BANK, lift: lift / all, levee: 0.0, wet: 0.0 }
+    if !s.waters.is_empty() {
+        let basin = quintic(0.18, 0.82, open / all)
+        out.height = blend(BANK, OPEN_BED, basin) - 0.12 * (4.0 * basin * (1.0 - basin))
+        out.wet = basin
+    }
+    if s.outlet is .Some(d) {
+        let (bx, bz) = middle_of(d)
+        let level = s.edges[d].level
+        for i in s.inlets {
+            let (ax, az) = middle_of(i)
+            out.cut(Curve { ax, az, cx: 0.0, cz: 0.0, bx, bz }, s.edges[i].level, level, BED[level], x, z)
+        }
+        if s.inlets.is_empty() {
+            let t = std.f64.clamp((x * bx + z * bz) / (bx * bx + bz * bz), 0.0, 1.0)
+            let far = std.f64.sqrt((t * bx - x) * (t * bx - x) + (t * bz - z) * (t * bz - z))
+            let taper = 0.45 + 0.55 * quintic(0.0, 0.65, t)
+            let bed = BED[level] * (0.55 + 0.45 * taper)
+            let bank = quintic(FLOOR_WIDTH[level] * taper, HALF_WIDTH[level] * taper, far)
+            out.height = std.f64.min(out.height, bed + (BANK - bed) * bank)
+            out.wet = std.f64.max(out.wet, 1.0 - bank)
+        }
+    } else if !s.inlets.is_empty() {
+        let wx = 0.0
+        let wz = 0.0
+        for d in s.waters {
+            let (dx, dz) = toward(d)
+            wx += dx
+            wz += dz
+        }
+        let length = std.f64.sqrt(wx * wx + wz * wz)
+        if length == 0.0 { length = 1.0 }
+        for i in s.inlets {
+            let (ax, az) = middle_of(i)
+            let mouth = Curve { ax, az, cx: 0.0, cz: 0.0, bx: wx / length * APOTHEM, bz: wz / length * APOTHEM }
+            out.cut(mouth, s.edges[i].level, 0, OPEN_BED, x, z)
+        }
+    }
+    if !s.levees.is_empty() {
+        let (ex, ez) = middle_of(s.levees[0])
+        let through = s.levees.len() > 1
+        let curve = if through {
+            let (bx, bz) = middle_of(s.levees[1])
+            Curve { ax: ex, az: ez, cx: 0.0, cz: 0.0, bx, bz }
+        } else if s.has_channel() {
+            Curve { ax: ex, az: ez, cx: ex * 0.62, cz: ez * 0.62, bx: ex * 0.35, bz: ez * 0.35 }
+        } else {
+            Curve { ax: ex, az: ez, cx: ex * 0.30, cz: ez * 0.30, bx: -ex * 0.25, bz: -ez * 0.25 }
+        }
+        let (far, t) = curve.near(x, z)
+        let crown = 1.0 - quintic(CROWN_WIDTH, LEVEE_WIDTH, far)
+        if !through { crown *= quintic(0.0, 0.45, 1.0 - t) }
+        if crown > 1e-6 { out.height = std.f64.max(out.height, BANK + (CREST - BANK) * crown) }
+        out.levee = crown
+    }
+    out
+}
+
+/// The cell nearest to a point, and the point measured from its centre.
+priv fn cell_at(x: f64, z: f64) -> (u64, f64, f64) {
+    let near = std.f64.floor((z + ORIGIN_Z) / (SPACING * (SQRT3 * 0.5)) + 0.5)
+    let best: u64 = 0
+    let least = 1e18
+    let bx = 0.0
+    let bz = 0.0
+    for row in 0..ROWS {
+        let r = row.to_f64()
+        if std.f64.abs(r - near) > 1.0 { continue }
+        let shift = 0.5 * (row % 2).to_f64()
+        let middle = std.f64.floor((x + ORIGIN_X) / SPACING - shift + 0.5)
+        for col in 0..COLS {
+            let c = col.to_f64()
+            if std.f64.abs(c - middle) > 1.0 { continue }
+            let dx = x - ((c + shift) * SPACING - ORIGIN_X)
+            let dz = z - (r * SPACING * (SQRT3 * 0.5) - ORIGIN_Z)
+            let d = dx * dx + dz * dz
+            if d < least {
+                least = d
+                best = row * COLS + col
+                bx = dx
+                bz = dz
+            }
+        }
+    }
+    (best, bx, bz)
+}
+
+/// The ground anywhere: past the marsh, sea in the south and plain elsewhere.
+pub fn Marsh.ground(m: Marsh, rules: Rules, x: f64, z: f64) -> Ground {
+    let (cell, lx, lz) = cell_at(x, z)
+    if std.f64.sqrt(lx * lx + lz * lz) <= SPACING / SQRT3 * 1.03 {
+        if m.cells[cell] is .Some(s) { return rules.states[s].ground(lx, lz) }
+    }
+    if z < -ORIGIN_Z - APOTHEM * 0.4 { SEA_FLOOR } else { PLAIN }
+}
+
+/// `FIELD` by `FIELD` texels of four numbers: height, water above the tide, signed distance to the
+/// shore in metres (positive on water), and levee (positive) or water (negative) share.
+pub fn Marsh.write_field(m: Marsh, rules: Rules, mut out: [f32]) {
+    let count = FIELD * FIELD
+    let size = FIELD.to_f64()
+    let dry: Vec<bool> = Vec.filled(count, false)
+    let above: Vec<f64> = Vec.filled(count, 0.0)
+    for i in 0..count {
+        let x = MIN_X + ((i % FIELD).to_f64() + 0.5) / size * WIDTH
+        let z = MIN_Z + ((i / FIELD).to_f64() + 0.5) / size * DEPTH
+        let g = m.ground(rules, x, z)
+        out[i * 4] = g.height.to_f32()
+        out[i * 4 + 1] = g.lift.to_f32()
+        out[i * 4 + 3] = (if g.levee > 0.01 { g.levee } else { -g.wet }).to_f32()
+        dry[i] = g.height > TEST_TIDE + g.lift
+        above[i] = out[i * 4].to_f64() - (TEST_TIDE + out[i * 4 + 1].to_f64())
+    }
+    let far = shore_distance(dry, above)
+    let metres = WIDTH / size
+    for i in 0..count {
+        let d = std.f64.min(far[i].to_f64() * metres, 12.0).to_f32()
+        far[i] = if dry[i] { -d } else { d }
+    }
+    // Smooth the steps that whole texels leave in the shoreline.
+    let share: [f64; 3] = [1.0, 2.0, 1.0]
+    for i in 0..count {
+        let sum = 0.0
+        for k in 0u64..9u64 {
+            let nx = std.num.min(std.num.max(i % FIELD + k % 3, 1) - 1, FIELD - 1)
+            let ny = std.num.min(std.num.max(i / FIELD + k / 3, 1) - 1, FIELD - 1)
+            sum += share[k % 3] * share[k / 3] * far[ny * FIELD + nx].to_f64()
+        }
+        out[i * 4 + 2] = (sum * 0.0625).to_f32()
+    }
+}
+
+/// Texels from each texel to the nearest shore: a chamfer transform that starts inside the texel.
+priv fn shore_distance(dry: Vec<bool>, above: Vec<f64>) -> Vec<f32> {
+    let DIAGONAL: f64 = 1.41421356
+    let count = FIELD * FIELD
+    let far: Vec<f32> = Vec.filled(count, 1000000.0)
+    for i in 0..count {
+        let beside: Vec<u64> = []
+        if i % FIELD > 0 { beside.push(i - 1) }
+        if i % FIELD + 1 < FIELD { beside.push(i + 1) }
+        if i >= FIELD { beside.push(i - FIELD) }
+        if i + FIELD < count { beside.push(i + FIELD) }
+        for n in beside {
+            if dry[n] == dry[i] { continue }
+            let drop = std.f64.abs(above[i] - above[n])
+            let part = if drop > 1e-5 { std.f64.abs(above[i]) / drop } else { 0.5 }
+            far[i] = std.f32.min(far[i], part.to_f32())
+        }
+    }
+    for back in [false, true] {
+        // The second pass walks the same texels from the last to the first.
+        for step in 0..count {
+            let x = step % FIELD
+            let here = if back { count - 1 - step } else { step }
+            let next = far[here].to_f64()
+            if x > 0 { next = std.f64.min(next, value(far, step - 1, back) + 1.0) }
+            if step >= FIELD {
+                next = std.f64.min(next, value(far, step - FIELD, back) + 1.0)
+                if x > 0 { next = std.f64.min(next, value(far, step - FIELD - 1, back) + DIAGONAL) }
+                if x + 1 < FIELD { next = std.f64.min(next, value(far, step - FIELD + 1, back) + DIAGONAL) }
+            }
+            far[here] = next.to_f32()
+        }
+    }
+    far
+}
+
+priv fn value(far: Vec<f32>, step: u64, back: bool) -> f64 {
+    far[if back { far.len() - 1 - step } else { step }].to_f64()
+}
+
+/// `COLS` by `ROWS` texels of four numbers: edge kinds (3 bits a side), edge levels (2 bits a side),
+/// what the cell is, and its distance to the sea or, for a failed marsh, the sides in conflict.
+pub fn Marsh.write_cells(m: Marsh, rules: Rules, checked: Check, mut out: [f32]) {
+    for cell in 0..CELLS {
+        let kinds: u64 = 0
+        let levels: u64 = 0
+        let what: f32 = -3.0
+        let far: u64 = 0
+        if m.cells[cell] is .Some(s) {
+            let state: view State = rules.states[s]
+            for d in 0..6 {
+                let kind: u64 = match state.edges[d].kind { .Mud => 0, .Inlet => 1, .Outlet => 2, .Levee => 3, .Water => 4 }
+                kinds += kind << (d * 3)
+                levels += state.edges[d].level << (d * 2)
+            }
+            what = if state.is_sink() { 2.0 } else if state.has_channel() { 1.0 } else if !state.levees.is_empty() { 3.0 } else { 0.0 }
+            far = checked.distance[cell] ?? 0
+        }
+        if m.failure is .Some(f) {
+            if cell == f.cell {
+                what = -1.0
+                far = 0
+            }
+            for w in f.demands {
+                if cell == f.cell { far += 1u64 << w.side }
+                if cell == w.cell {
+                    what = -2.0
+                    far = 1u64 << ((w.side + 3) % 6)
+                }
+            }
+        }
+        out[cell * 4] = kinds.to_f32()
+        out[cell * 4 + 1] = levels.to_f32()
+        out[cell * 4 + 2] = what
+        out[cell * 4 + 3] = far.to_f32()
+    }
+}
+
+/// The lowest point of the levees' crowns, a quarter of the way in from their edges.
+pub fn Marsh.lowest_crest(m: Marsh, rules: Rules) -> f64 {
+    let least = CREST
+    for cell in m.cells {
+        let .Some(s) = cell else { continue }
+        for d in rules.states[s].levees {
+            let (x, z) = middle_of(d)
+            least = std.f64.min(least, rules.states[s].ground(x * 0.75, z * 0.75).height)
+        }
+    }
+    least
+}
+
+priv fn two_places(value: f64) -> str {
+    let hundredths = std.f64.round(value * 100.0).to_u64()
+    "${hundredths / 100}.${hundredths / 10 % 10}${hundredths % 10}"
+}
+
+/// One line about the result.
+pub fn Marsh.summary(m: Marsh, rules: Rules, checked: Check) -> str {
+    if m.failure is .Some(f) { return "Seed ${m.seed} fails: ${f.reason}" }
+    "Seed ${m.seed} solved: ${checked.channels} creek cells all reach the sea, and ${checked.levees} levee cells stay dry (lowest crest ${two_places(m.lowest_crest(rules))} m, test tide ${two_places(TEST_TIDE)} m)."
+}
+
+test "solved marshes hold together" {
+    let rules = Rules.new()
+    let solved: u64 = 0
+    for seed in 1u32..61u32 {
+        let m = solve(rules, seed)
+        if m.failure is .Some(_) { continue }
+        solved += 1
+        let c = check(rules, m)
+        assert c.ok
+        assert c.edges == 158
+        assert m.lowest_crest(rules) > TEST_TIDE + WATER_LIFT[1]
+    }
+    assert solved >= 58
+}
+
+test "a seed gives one marsh" {
+    let rules = Rules.new()
+    assert solve(rules, 40).cells == solve(rules, 40).cells
+    assert solve(rules, 40).cells != solve(rules, 41).cells
+}
+
+test "the published failing seed names its cell" {
+    let rules = Rules.new()
+    let m = solve(rules, FAILING_SEED)
+    if m.failure is .Some(f) {
+        assert f.cell == 2 * COLS + 4
+        assert f.demands.len() >= 2
+    } else {
+        assert false
+    }
+}
