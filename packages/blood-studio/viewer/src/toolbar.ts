@@ -11,7 +11,10 @@ const STYLE = `
 .bv-group{display:flex;gap:2px;border-radius:7px;background:#0f1012b8}
 .bv-right{margin-left:auto}
 .bv-sheet{position:absolute;top:36px;right:0;width:min(280px,100%);max-height:var(--bv-room);overflow:auto;box-sizing:border-box;padding:12px 14px;border-radius:10px;background:#1c1d21f2;box-shadow:0 8px 28px #0008}
-.bv-sheet[hidden]{display:none}
+.bv-sheet{transform-origin:top right;transition:opacity .2s ease-out,scale .2s ease-out,display .2s allow-discrete}
+.bv-sheet[hidden]{display:none;opacity:0;scale:.97;pointer-events:none;transition-duration:.15s}
+@starting-style{.bv-sheet:not([hidden]){opacity:0;scale:.97}}
+@media (prefers-reduced-motion:reduce){.bv-sheet{scale:1!important}}
 .bv-sheet label{display:grid;grid-template-columns:1fr auto;gap:6px 10px;align-items:center;min-height:28px;margin:4px 0;color:#c9cbd4}
 .bv-sheet output{color:#858995;font-variant-numeric:tabular-nums}
 .bv-sheet input[type=range]{grid-column:1/-1;width:100%;height:20px;margin:0;accent-color:#7b87f0;cursor:pointer}
