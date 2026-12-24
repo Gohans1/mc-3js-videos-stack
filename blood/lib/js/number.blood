@@ -1,0 +1,62 @@
+/// `String(x)` for a JavaScript number.
+namespace js
+
+/// The shortest digits of a finite, positive `x` and the power of ten of the first one:
+/// 1250.0 is `("125", 4)`, meaning 0.125 * 10^4.
+priv fn digits_of(x: f64) -> (str, i64) {
+    let shown = ""
+    shown.push_f64_shortest(x)
+    let digits = ""
+    let point: i64 = 0
+    let exponent: i64 = 0
+    let before_point = true
+    let sb: [u8] = shown
+    for i in 0..sb.len {
+        let c = sb[i]
+        if c == '.' { before_point = false; continue }
+        if c == 'e' {
+            let power = shown[i + 1..].clone()
+            exponent = std.num.parse_i64(power) ?? 0
+            break
+        }
+        if digits.is_empty() && c == '0' {
+            if !before_point { point -= 1 }
+            continue
+        }
+        digits.push_u64((c - '0').to_u64())
+        if before_point { point += 1 }
+    }
+    let used = digits.len()
+    while used > 1 && digits.byte(used - 1) == '0' { used -= 1 }
+    (digits[..used].clone(), point + exponent)
+}
+
+/// `String(x)`: `1`, `0.1`, `1e+21`, `1.5e-7`, `NaN`.
+pub fn number(x: f64) -> str {
+    if x.is_nan() { return "NaN" }
+    if x == 0.0 { return "0" }
+    if x < 0.0 { return "-${number(-x)}" }
+    if x > 1.7976931348623157e308 { return "Infinity" }
+    let (digits, point) = digits_of(x)
+    let count = digits.len().to_i64()
+    if point > 21 || point < -5 {
+        let e = point - 1
+        let tail = if count > 1 { ".${digits[1..]}" } else { "" }
+        return "${digits[..1]}${tail}e${if e < 0 { "-" } else { "+" }}${if e < 0 { -e } else { e }}"
+    }
+    if point <= 0 { return "0.${"0".repeat((-point).to_u64())}$digits" }
+    if point >= count { return "$digits${"0".repeat((point - count).to_u64())}" }
+    let at = point.to_u64()
+    "${digits[..at]}.${digits[at..]}"
+}
+
+test "numbers read as JavaScript prints them" {
+    let cases: Vec<(f64, str)> = [
+        (0.0, "0"), (-0.0, "0"), (1.0, "1"), (-1.5, "-1.5"), (100.0, "100"), (1250.0, "1250"), (0.1, "0.1"),
+        (4.35, "4.35"), (0.30000000000000004, "0.30000000000000004"), (1e20, "100000000000000000000"),
+        (123456789012345680000.0, "123456789012345680000"), (1e21, "1e+21"), (1.5e21, "1.5e+21"),
+        (0.000001, "0.000001"), (0.000001234, "0.000001234"), (1e-7, "1e-7"), (1.5e-9, "1.5e-9"),
+        (5e-324, "5e-324"), (1.7976931348623157e308, "1.7976931348623157e+308"), (1700000000000.0, "1700000000000"),
+    ]
+    for c in cases { assert number(c.0) == c.1 }
+}

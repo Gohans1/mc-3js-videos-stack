@@ -1,0 +1,121 @@
+/// The command against the guides of this checkout.
+namespace skills
+
+priv bundle Disk = { std.sys.SystemFs, std.sys.SystemProcess }
+
+priv fn home() -> str needs { std.sys.Fs, std.sys.Process } { js.path.join(repo.root() ?? "", ".") }
+
+priv fn film() -> str needs { std.sys.Fs, std.sys.Process } { js.path.join(home(), "templates/film") }
+
+/// What a refused command printed to stderr; a command that worked fails the test.
+priv fn check_refused(line: [str], here: str) -> str needs { std.sys.Fs, std.sys.Process } {
+    let argv: Vec<str> = [word.clone() for word in line]
+    let given = try answer(argv, here)
+    if given is .Err(h) {
+        assert h.code == 2
+        assert h.out == ""
+        return h.err.clone()
+    }
+    assert false
+    ""
+}
+
+/// The `data` of a `--json` answer.
+priv fn data<T: std.Json>(text: str) -> T fails { std.json.Bad } {
+    let doc = std.json.Cursor.new(std.bytes.of_str(text))
+    assert doc.field("success")?.as_bool()?
+    doc.field("data")?.decode()?
+}
+
+priv fn agent_skills() -> Vec<str> needs { std.sys.Fs, std.sys.Process } { skill_folders(js.path.join(home(), ".claude/skills")) }
+
+test "JSON supports discovery, selected content and resource paths without text wrappers" {
+    provide { Disk } {
+        let listed: Vec<Listed> = data(answer(["list", "--json"], home())?)?
+        assert !listed.is_empty()
+        assert listed.any { row => row.name == "core" && row.kind == "guide" && !row.description.is_empty() && row.path is .None }
+        let names = agent_skills()
+        assert !names.is_empty()
+        for name in names {
+            let folder = js.path.join(home(), ".claude/skills/$name")
+            assert listed.any { row => row.name == name && row.kind == "skill" && !row.description.is_empty() && (row.path ?? "") == folder }
+        }
+        let guide: Guide = data(answer(["get", "core", "--ref", "notes", "--ref", "notes.md", "--json"], home())?)?
+        assert guide.files.len() == 1
+        assert guide.files[0].path == "references/notes.md"
+        assert guide.files[0].content == std.sys.Fs.read_text(js.path.join(home(), "skill-data/core/references/notes.md"))?
+        assert guide.references.contains("references/sound.md")
+        let place: Place = data(answer(["path", "earshot", "--json"], film())?)?
+        assert place.path == js.path.join(home(), ".claude/skills/earshot")
+    }
+}
+
+test "requests whose extra words or conflicting modes would be ignored are refused" {
+    provide { Disk } {
+        for line in ["list core", "list -1", "-1", "get core --ref sound --full", "path core --ref sound", "path core --full"] {
+            let why = check_refused(line.split(" "), home())
+            assert why.contains("list") || why.contains("--ref") || why.contains("--full")
+        }
+    }
+}
+
+test "path locates guides and agent skills whatever the working directory" {
+    provide { Disk } {
+        for here in [home(), film()] {
+            assert answer(["path"], here)? == "${js.path.join(home(), "skill-data")}\n"
+            let places: Vec<(str, str)> = [("core", "skill-data/core"), ("earshot", ".claude/skills/earshot"), ("real-sound", ".claude/skills/real-sound")]
+            for place in places {
+                let folder = js.path.join(home(), place.1)
+                assert answer(["path", place.0.clone()], here)? == "$folder\n"
+                assert !std.sys.Fs.read_text(js.path.join(folder, "SKILL.md"))?.is_empty()
+            }
+        }
+        assert check_refused(["path", "nope"], home()) == "no guide or agent skill nope; bun run skills lists guides and repo skills\n"
+    }
+}
+
+test "recovery points to existing repo files from the caller's directory, hidden directories too" {
+    provide { Disk } {
+        assert check_refused(["get", "core", "--ref", "INSTALL.md"], film()).contains("open ../../INSTALL.md")
+        assert check_refused(["get", "core", "--ref", "SKILL"], film()).contains("open ../../.claude/skills/gohans-3js-videos-skills/SKILL.md")
+        assert check_refused(["get", "core", "--ref", "install"], home()).contains("a repo file, not a reference: open INSTALL.md")
+        assert check_refused(["get", "cinetic"], film()).contains("open ../../.claude/skills/cinetic/SKILL.md")
+    }
+}
+
+test "get prints exactly the guide, and unique references in the caller's order" {
+    provide { Disk } {
+        let core = js.path.join(home(), "skill-data/core")
+        assert answer(["get", "core"], home())?.trim() == std.sys.Fs.read_text(js.path.join(core, "SKILL.md"))?.trim()
+        let refs = answer(["get", "core", "--ref", "notes.md", "--ref", "references/sound.md", "--ref", "notes"], home())?
+        assert refs.split("--- references/notes.md ---").len() == 2
+        assert refs.find("--- references/notes.md ---")? < refs.find("--- references/sound.md ---")?
+        let full = answer(["get", "core", "--full"], home())?
+        let all = references(js.path.join(home(), "skill-data"), "core")
+        assert all.len() > 5
+        for path in all { assert full.contains(std.sys.Fs.read_text(js.path.join(core, path))?.trim()) }
+        assert answer(["get", "core", "--ref", "film"], film())?.trim() == std.sys.Fs.read_text(js.path.join(core, "references/film.md"))?.trim()
+    }
+}
+
+test "list names every skill, and a wrong name is answered with the right ones" {
+    provide { Disk } {
+        let list = answer([], home())?
+        assert list.starts_with("core        ")
+        assert list.contains("\nRepo agent skills")
+        for name in agent_skills() { assert list.contains("\n  $name ") }
+        assert check_refused(["get", "core", "--ref", "nope"], home()).contains("references/film.md")
+        assert check_refused(["get", "nope"], home()).contains("core")
+        assert check_refused(["get", ""], home()).contains("which guide?")
+    }
+}
+
+test "a long description ends at a word" {
+    assert one_line("Short one. And more.") == "Short one."
+    assert one_line("No end") == "No end"
+    assert one_line("v1.2 is out. Yes") == "v1.2 is out."
+    assert one_line("Một.é hai. ba") == "Một.é hai."
+    let line = one_line("${"word ".repeat(40)}end")
+    assert line.ends_with("word...")
+    assert js.text.length(line) <= LINE
+}

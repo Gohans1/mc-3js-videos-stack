@@ -1,0 +1,66 @@
+/// Finding the one reference a `--ref` names.
+namespace skills
+
+priv fn stem(path: str) -> str { if path.ends_with(".md") { path[..path.len() - 3].clone() } else { path.clone() } }
+
+priv fn leaf(path: str) -> str {
+    let parts = path.split("/")
+    parts[parts.len() - 1].clone()
+}
+
+priv fn matching(all: Vec<str>, target: str) -> Vec<str> {
+    let want = stem(target)
+    all.filter { path => path == target || stem(path) == want || stem(leaf(path)) == want }
+}
+
+priv fn is_word(c: u8) -> bool { (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' }
+
+/// Every `path/to/file.md` a guide mentions.
+priv fn mentioned_docs(text: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let sb: [u8] = text
+    let from: u64 = 0
+    while from < sb.len {
+        let to = from
+        while to < sb.len && (is_word(sb[to]) || sb[to] == '.' || sb[to] == '/' || sb[to] == '-') { to += 1 }
+        if to == from { from += 1; continue }
+        let end = to
+        while end >= from + 4 {
+            let boundary = end == sb.len || !is_word(sb[end])
+            if boundary && text[end - 3..end] == ".md" { break }
+            end -= 1
+        }
+        if end >= from + 4 { out.push(text[from..end].clone()); from = end } else { from = to }
+    }
+    out
+}
+
+/// The file in `all` that `want` names: its path, its path without `.md`, or its bare name.
+priv fn pick(shelf: Shelf, name: str, all: Vec<str>, want: str, here: str) -> str needs { std.sys.Fs } fails { args.Halt } {
+    let hits = matching(all, want)
+    let lower = std.text.lower(stem(want))
+    if hits.is_empty() && lower == "audio" { hits = matching(all, "sound") }
+    if hits.len() == 1 { return hits[0].clone() }
+    for doc in mentioned_docs(about(shelf.data, name)?.text) {
+        if doc.starts_with("references/") || std.text.lower(stem(leaf(doc))) != lower { continue }
+        let path = js.path.join(shelf.root, doc)
+        if is_there(path) { fail wrong("$want is a repo file, not a reference: open ${seen_from(here, path)}") }
+    }
+    let problem = if hits.is_empty() { "$name has no $want" } else { "$want could be ${std.text.join(hits, " or ")}: give the path" }
+    let known = if all.is_empty() { "$name has no references" } else { "Its references: ${std.text.join(all, ", ")}" }
+    fail wrong("$problem. $known")
+}
+
+test "a reference is found by path, by stem and by bare name" {
+    let all: Vec<str> = ["references/film.md", "references/a/sound.md", "references/b/sound.md", "notes.txt"]
+    assert matching(all, "film") == ["references/film.md"]
+    assert matching(all, "references/film") == ["references/film.md"]
+    assert matching(all, "film.md") == ["references/film.md"]
+    assert matching(all, "sound").len() == 2
+    assert matching(all, "references/a/sound") == ["references/a/sound.md"]
+    assert matching(all, "notes.txt") == ["notes.txt"]
+}
+
+test "docs a guide mentions are paths ending in .md" {
+    assert mentioned_docs("see `../INSTALL.md`, a.md.b.md/x and .md; x.mdx y.md.") == ["../INSTALL.md", "a.md.b.md", "y.md"]
+}

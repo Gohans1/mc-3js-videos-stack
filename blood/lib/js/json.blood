@@ -1,0 +1,126 @@
+/// `JSON.stringify`. `std.json` differs in three ways that change files: it writes `1.0` for a
+/// whole `f64`, keeps a number's written form, and keeps `"10"` after `"z"` where JavaScript puts
+/// whole-number keys first.
+namespace js
+
+/// `JSON.stringify(x, null, indent)`; `indent` 0 is one line. A field JavaScript would leave out
+/// as `undefined` needs `@std.Json(omit_empty: true)` on its `Option`.
+pub fn stringify<T: std.Json>(x: T, indent: u64) -> str {
+    let out = ""
+    let value = std.json.Value.parse(std.json.encode(x)) ?? std.json.Value.Null
+    write(value, indent, 0, mut out)
+    out
+}
+
+priv fn line(mut out: str, spaces: u64) {
+    out.push("\n")
+    out.push(" ".repeat(spaces))
+}
+
+priv fn write(v: std.json.Value, indent: u64, depth: u64, mut out: str) {
+    match v {
+        .Null => out.push("null"),
+        .Bool(on) => out.push(if on { "true" } else { "false" }),
+        .Str(text) => out.push(std.json.encode(text)),
+        .Number(n) => {
+            let x = std.num.parse_f64(n.text) ?? 0.0
+            let shown = number(x)
+            out.push(if shown == "Infinity" || shown == "-Infinity" { "null" } else { shown })
+        },
+        .List(items) => {
+            if items.len() == 0 { out.push("[]"); return }
+            out.push("[")
+            for i in 0..items.len() {
+                if i > 0 { out.push(",") }
+                if indent > 0 { line(mut out, indent * (depth + 1)) }
+                write(items.get(i), indent, depth + 1, mut out)
+            }
+            if indent > 0 { line(mut out, indent * depth) }
+            out.push("]")
+        },
+        .Object { keys, values } => {
+            let order = key_order(keys)
+            if order.is_empty() { out.push("{}"); return }
+            out.push("{")
+            for i in 0..order.len() {
+                if i > 0 { out.push(",") }
+                if indent > 0 { line(mut out, indent * (depth + 1)) }
+                out.push(std.json.encode(keys.get(order[i])))
+                out.push(if indent > 0 { ": " } else { ":" })
+                write(values.get(order[i]), indent, depth + 1, mut out)
+            }
+            if indent > 0 { line(mut out, indent * depth) }
+            out.push("}")
+        },
+    }
+}
+
+/// The number an object key counts as: `"0"` to `"4294967294"` without leading zeros.
+priv fn index_key(key: str) -> Option<u64> {
+    if key.is_empty() || key.len() > 10 || (key.len() > 1 && key.byte(0) == '0') { return .None }
+    for i in 0..key.len() { if key.byte(i) < '0' || key.byte(i) > '9' { return .None } }
+    let n = std.num.parse_u64(key) ?? 4294967295
+    if n < 4294967295 { .Some(n) } else { .None }
+}
+
+/// Where each member is, in the order JavaScript walks them: whole-number keys rising, then the
+/// rest as written. A key written twice keeps its first place and its last value.
+priv fn key_order(keys: buf<str>) -> Vec<u64> {
+    let numbered: Vec<(u64, u64)> = []
+    let named: Vec<u64> = []
+    let seen: Map<str, u64> = Map.new()
+    for i in 0..keys.len() {
+        let key = keys.get(i)
+        let before = seen.lookup(key)
+        seen.insert(key.clone(), i)
+        if before is .Some(old) {
+            for k in 0..numbered.len() { if numbered[k].1 == old { numbered[k].1 = i } }
+            for k in 0..named.len() { if named[k] == old { named[k] = i } }
+            continue
+        }
+        if index_key(key) is .Some(n) { numbered.push((n, i)) } else { named.push(i) }
+    }
+    numbered.sort_by { a, b => a.0.cmp(b.0) }
+    let out: Vec<u64> = [pair.1 for pair in numbered]
+    for i in named { out.push(i) }
+    out
+}
+
+test "a document prints as JSON.stringify prints it" {
+    let raw = """
+        {"z":1.50,"a":[],"o":{},"n":[1,{"x":null}],"e":1E3,"10":true,"2":2,"z":3,"u":"\\u00e9\\/","t":"a\\u0001\\u007f"}
+        """
+    let value = std.json.Value.parse(raw)?
+    assert stringify(value, 0) == "{\"2\":2,\"10\":true,\"z\":3,\"a\":[],\"o\":{},\"n\":[1,{\"x\":null}],\"e\":1000,\"u\":\"é/\",\"t\":\"a\\u0001\u{7f}\"}"
+    assert stringify(value, 2) == """
+        {
+          "2": 2,
+          "10": true,
+          "z": 3,
+          "a": [],
+          "o": {},
+          "n": [
+            1,
+            {
+              "x": null
+            }
+          ],
+          "e": 1000,
+          "u": "é/",
+          "t": "a\\u0001\u{7f}"
+        }
+        """.trim_end()
+}
+
+@derive(std.Json)
+priv struct Row {
+    name: str
+    size: f64
+    @std.Json(omit_empty: true) note: Option<str>
+}
+
+test "a struct keeps its field order and leaves out what is not there" {
+    assert stringify(Row { name: "a", size: 2.0, note: .None }, 0) == "{\"name\":\"a\",\"size\":2}"
+    let rows: Vec<Row> = [Row { name: "a", size: 0.5, note: .Some("b") }]
+    assert stringify(rows, 1) == "[\n {\n  \"name\": \"a\",\n  \"size\": 0.5,\n  \"note\": \"b\"\n }\n]"
+}

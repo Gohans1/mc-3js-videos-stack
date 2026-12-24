@@ -1,0 +1,72 @@
+/// Values that are numbers or seconds of a film.
+namespace args
+
+const NO_LOW: f64 = -1.7976931348623157e308
+const NO_HIGH: f64 = 1.7976931348623157e308
+
+@derive(Copy)
+pub struct Range {
+    min: f64 = -1.7976931348623157e308
+    max: f64 = 1.7976931348623157e308
+    whole: bool = false
+}
+
+priv fn stop(message: str) -> Halt { Halt { code: 2, err: "$message\n" } }
+
+priv fn bounds(min: f64, max: f64, no_low: f64) -> str {
+    let from = if min > no_low { " from ${js.number(min)}" } else { "" }
+    let to = if max < NO_HIGH { " to ${js.number(max)}" } else { "" }
+    "$from$to"
+}
+
+/// A finite number inside `range`, or a halt that says what `name` takes.
+pub fn number(name: str, text: str, range: Range) -> f64 fails { Halt } {
+    let n = std.num.parse_f64(text.trim()) ?? std.f64.NAN
+    let whole = !range.whole || n == n.to_i64().to_f64()
+    if !n.is_nan() && n >= range.min && n <= range.max && whole { return n }
+    let kind = if range.whole { "a whole number" } else { "a number" }
+    fail stop("$name takes $kind${bounds(range.min, range.max, NO_LOW)}, got ${std.json.encode(text)}")
+}
+
+/// A run of digits, or `None`.
+priv fn digits(text: str) -> Option<f64> {
+    if text.is_empty() { return .None }
+    for i in 0..text.len() { if text.byte(i) < '0' || text.byte(i) > '9' { return .None } }
+    (try std.num.parse_f64(text)).ok()
+}
+
+/// Digits with at most one point: `5`, `.5`, `1.25`. `lead` asks for a digit before the point.
+priv fn decimal(text: str, lead: bool) -> Option<f64> {
+    let parts = text.split(".")
+    if parts.len() > 2 || (parts.len() == 2 && parts[1].is_empty()) { return .None }
+    if parts[0].is_empty() && (lead || parts.len() == 1) { return .None }
+    for i in 0..parts.len() { if !parts[i].is_empty() && digits(parts[i]) is .None { return .None } }
+    let whole = if parts[0].is_empty() { "0" } else { parts[0].clone() }
+    (try std.num.parse_f64(if parts.len() == 2 { "$whole.${parts[1]}" } else { whole })).ok()
+}
+
+/// A second of a film: `65`, `65s`, `1:05` or `01:05.250`. `clock` names which one: heard or seen.
+pub fn second(name: str, text: str, clock: str, min: f64, max: f64) -> f64 fails { Halt } {
+    let s = text.trim()
+    let meant = ""
+    let t = std.f64.NAN
+    if s.contains(":") {
+        let parts = s.split(":")
+        let minutes = digits(parts[0])
+        let seconds = if parts.len() == 2 { decimal(parts[1], true) } else { Option<f64>.None }
+        if minutes is .Some(m) && seconds is .Some(sec) {
+            let total = m * 60.0 + sec
+            if sec >= 60.0 {
+                let left = total - (total / 60.0).floor() * 60.0
+                let shown = js.number((left * 1000.0).round() / 1000.0)
+                let padded = if shown.len() < 2 { "0$shown" } else { shown }
+                meant = ": a minute holds 0-59 s, did you mean ${js.number((total / 60.0).floor())}:$padded?"
+            } else if (parts[1].split(".")[0]).len() <= 2 { t = total }
+        }
+    } else {
+        let bare = if s.ends_with("s") { s[..s.len() - 1].clone() } else { s.clone() }
+        t = decimal(bare, false) ?? std.f64.NAN
+    }
+    if !t.is_nan() && t >= min && t <= max { return t }
+    fail stop("$name takes a $clock second (65, 1:05 or 01:05.250)${bounds(min, max, 0.0)}, got ${std.json.encode(text)}$meant")
+}

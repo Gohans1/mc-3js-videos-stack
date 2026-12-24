@@ -104,9 +104,11 @@ priv fn build(t: Toolchain, names: Vec<str>, dev: bool)
     }
 }
 
-priv fn with_names(verb: str, found: Vec<Package>) -> Vec<str> {
+/// Folders, not names: `blood test args` finds no tests when `args` is also a word std uses, and
+/// leaves them out without a word when another package is named beside it.
+priv fn with_folders(verb: str, found: Vec<Package>) -> Vec<str> {
     let args: Vec<str> = [verb.clone()]
-    for p in found { args.push(p.name.clone()) }
+    for p in found { args.push(p.dir.clone()) }
     args
 }
 
@@ -117,8 +119,8 @@ priv fn verify(t: Toolchain)
     let all = packages(t.root)
     let failed: Vec<str> = []
     note(try t.run(["check"]), mut failed)
-    note(try t.run(with_names("lint", all)), mut failed)
-    note(try t.run(with_names("test", all)), mut failed)
+    note(try t.run(with_folders("lint", all)), mut failed)
+    note(try t.run(with_folders("test", all)), mut failed)
     note(try build(t, [], false), mut failed)
     note(try build_studio(t), mut failed)
     if parts(t.root)[3].found { note(try build_desktop(t, false), mut failed) } else {
@@ -168,9 +170,9 @@ pub fn tool(root: str, args: Vec<str>) -> u8 needs {
     match parsed.verb {
         .Build { names, dev } => build(t, names, dev)?,
         .Check => t.run(["check"])?,
-        .Lint(names) => t.run(with_names("lint", chosen(root, names)?))?,
+        .Lint(names) => t.run(with_folders("lint", chosen(root, names)?))?,
         .Test { names, filter } => {
-            let line = with_names("test", chosen(root, names)?)
+            let line = with_folders("test", chosen(root, names)?)
             if !filter.is_empty() { line.push("-k"); line.push(filter.clone()) }
             t.run(line)?
         },

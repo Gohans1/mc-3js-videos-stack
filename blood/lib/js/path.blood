@@ -1,0 +1,48 @@
+/// `node:path` as it answers on Windows. `std.path.join`, `normalize` and `relative` treat every
+/// path as POSIX, on Windows too, so `C:\a` has no parent there; use these for paths of this machine.
+namespace js.path
+
+const HERE: std.path.PathFlavor = std.path.PathFlavor.Windows
+
+/// `resolve(base, child)`: absolute when `base` is, with `\` and without `.`, `..` or a last `\`.
+pub fn join(base: str, child: str) -> str { std.path.normalize_in(HERE, std.path.join_in(HERE, base, child)) }
+
+/// `dirname`; a root is its own parent.
+pub fn parent(path: str) -> str { std.path.parent_in(HERE, path) ?? path.clone() }
+
+/// `basename`.
+pub fn name(path: str) -> str { std.path.file_name_in(HERE, path) ?? "" }
+
+/// Forward slashes, as commands print repository paths.
+pub fn posix(path: str) -> str { path.replace("\\", "/") }
+
+/// `relative(from, to)`; two drives have no relative path, so `to` comes back whole.
+pub fn relative(from: str, to: str) -> str {
+    let a = std.path.normalize_in(HERE, from).split("\\")
+    let target = std.path.normalize_in(HERE, to)
+    let b = target.split("\\")
+    let same: u64 = 0
+    while same < a.len() && same < b.len() && std.text.lower(a[same]) == std.text.lower(b[same]) { same += 1 }
+    if same == 0 { return target }
+    let out: Vec<str> = [".." for _i in same..a.len()]
+    for i in same..b.len() { out.push(b[i].clone()) }
+    std.text.join(out, "\\")
+}
+
+test "paths resolve as node:path resolves them on Windows" {
+    assert join("C:\\a\\b", "..\\x/y") == "C:\\a\\x\\y"
+    assert join("C:/a/b", "../../../x/y") == "C:\\x\\y"
+    assert join("C:/a", "D:/b") == "D:\\b"
+    assert join("C:/a", "/b") == "C:\\b"
+    assert parent("C:\\a\\b.txt") == "C:\\a"
+    assert parent("C:\\") == "C:\\"
+    assert name("C:\\a\\b.txt") == "b.txt"
+    assert posix("a\\b") == "a/b"
+}
+
+test "relative ignores case, as the file system does" {
+    assert relative("C:/a/b/c", "C:/a/x/y") == "..\\..\\x\\y"
+    assert relative("c:/a/b", "C:/A/b/d") == "d"
+    assert relative("c:/a/b", "C:/A/b") == ""
+    assert relative("c:/a/b", "D:/A/b") == "D:\\A\\b"
+}

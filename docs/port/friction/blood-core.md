@@ -59,3 +59,39 @@ Blood 0.0.22 (#bf91a928), Windows 11, 20 threads, `BLOOD_JOBS=4`. Newest last.
 
 - `@cli.Command(positional: true, default: "") names: Vec<str>` gives `[""]`, not `[]`, when nothing is typed.
 - Did instead: filter empty words out in every command that takes an optional list.
+
+## 8. `blood test <package>` silently leaves a package out
+
+- A package named `args` with nine tests, in a workspace with `film` and `js`:
+
+  ```
+  $ blood test args --list
+  refused : no matching tests
+  $ blood test args film
+  ok listed=0 picked=7 executed=7 passed=7 failed=0 skipped=0 refused=0
+  $ blood test blood/lib/args --list
+  ok listed=9 picked=9 ...
+  ```
+- The second run looks green, but it picked seven tests that reach `film` and ran two fewer of `args` than exist. The first at least says so.
+- Expected: an exact package name wins, or every name that selects nothing is refused.
+- Did instead: `mc blood test` always passes folders.
+
+## 9. `std.path.join`, `normalize`, `relative`, `parent` and `file_name` are POSIX on Windows
+
+- `std.path.file_name("C:\\a\\b.txt")` answers `C:\a\b.txt`, `std.path.parent("C:\\a")` answers nothing, `std.path.join("C:/a", "D:/b")` answers `C:/a/D:/b`. No warning, and the guide recommends them ("Prefer `std.path.join(dir, name)`").
+- The `_in(.Windows, ..)` versions are right, except that `relative_in(.Windows, "c:/a/b", "C:/A/b/d")` answers `..\..\A\b\d` where Windows (and Node) see `d`.
+- Did instead: `js.path` in `blood/lib/js`, which wraps the `_in` functions and compares without case.
+
+## 10. A method call on a slice cannot be passed on
+
+- `std.num.parse_i64(shown[i + 1..].replace("+", ""))` is refused although `replace` returns an owned `str`:
+
+  ```
+  [access] rejected view_escapes: borrowed view (borrowed at expr 46) (js:js.digits_of) at blood/lib/js/number.blood:17:52
+  ```
+- Did instead: `let power = shown[i + 1..].clone()` first.
+
+## 11. `is` binds no bare name
+
+- `if word.find("=") ?? word.len() is eq && eq < word.len()` is refused with `unbound_name: eq is not bound; did you mean std.bytes.eq or std.slice.eq?`. The message points away from the cause: a pattern that is only a name.
+- Did instead: a `let` before the `if`.

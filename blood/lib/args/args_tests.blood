@@ -1,0 +1,110 @@
+namespace args
+
+priv fn rules() -> Rules { Rules { help: "HELP TEXT", options: ["--shot N", "--done", "--at [S]"], words: .Some(1) } }
+
+priv fn read_line(line: str) -> Given needs { std.sys.Fs, std.sys.Process } fails { Halt } { read(rules(), line.split_whitespace())? }
+
+priv fn check_refused(line: str, message: str) needs { std.sys.Fs, std.sys.Process } {
+    let answer = try read_line(line)
+    if answer is .Err(h) {
+        assert h.code == 2
+        assert h.err.contains(message)
+        assert h.err.ends_with(" (--help for everything)\n")
+    } else { assert false }
+}
+
+test "a word too many stops the command, saying how many it takes" {
+    provide { std.sys.MemFs, std.sys.SystemProcess } {
+        check_refused("clip junkarg", "one word too many: junkarg (it takes 1 word; options: --shot N, --done, --at [S])")
+    }
+}
+
+test "an option's value is not one of the words, and an option missing its value stops it" {
+    provide { std.sys.MemFs, std.sys.SystemProcess } {
+        let given = read_line("--shot 3 clip")?
+        assert given.list == ["--shot", "3", "clip"]
+        assert given.value("--shot") == Option.Some("3")
+        assert given.words(["--done"], ["--shot"]) == ["clip"]
+        check_refused("--shot --done", "--shot needs a value: --shot N")
+        check_refused("--shot=", "--shot needs a value: --shot N")
+        check_refused("--done=1", "--done takes no value")
+        assert read_line("--shot=a=b")?.list == ["--shot", "a=b"]
+        assert read_line("--at --done")?.list == ["--at", "--done"]
+        assert read_line("--at 5")?.list == ["--at", "5"]
+        assert read_line("-- --done")?.list == ["--done"]
+        assert read_line("-1")?.list == ["-1"]
+    }
+}
+
+test "--ref on a command that takes none points at the guide, where --ref lives" {
+    provide { std.sys.MemFs, std.sys.SystemProcess } {
+        check_refused("--ref sound", "unknown option --ref: this command takes --shot N, --done, --at [S]; the guide's topics: bun run skills get core --ref sound")
+    }
+}
+
+test "help wins over wrong words, but not after --" {
+    provide { std.sys.MemFs, std.sys.SystemProcess } {
+        for line in ["--nope -h", "help", "a b c --help"] {
+            let answer = try read_line(line)
+            if answer is .Err(h) { assert h.code == 0 && h.out == "HELP TEXT\n" } else { assert false }
+        }
+        assert read_line("-- help")?.list == ["help"]
+    }
+}
+
+test "take_film strips --film and leaves the rest alone" {
+    provide { std.sys.MemFs, std.sys.SystemProcess } {
+        std.sys.Fs.make_dir_all("C:\\f\\src")?
+        std.sys.write_text("C:\\f\\src\\scene.ts", "")?
+        let given = take_film("H", ["claim", "--film", "C:/f", "1", "--", "--film"])?
+        assert given.list == ["claim", "1", "--", "--film"]
+        assert given.film == Option.Some("C:\\f")
+        assert read(Rules { help: "H", options: [] }, ["--film=C:/f"])?.film == Option.Some("C:\\f")
+        let missing = try take_film("H", ["--film", "nowhere"])
+        if missing is .Err(h) { assert h.err.contains("film not found for --film nowhere (no src/scene.ts in nowhere or films/nowhere)") } else { assert false }
+    }
+}
+
+test "a number that is no number stops with what it takes" {
+    assert number("--at", " 5 ", Range {})? == 5.0
+    assert number("--at", "-1.5e1", Range {})? == -15.0
+    assert number("--at", ".5", Range {})? == 0.5
+    let cases: Vec<(str, Range, str)> = [
+        ("abc", Range { min: 0.0 }, "--at takes a number from 0, got \"abc\"\n"),
+        ("", Range {}, "--at takes a number, got \"\"\n"),
+        ("1.5", Range { min: 1.0, max: 3.0, whole: true }, "--at takes a whole number from 1 to 3, got \"1.5\"\n"),
+        ("Infinity", Range {}, "--at takes a number, got \"Infinity\"\n"),
+    ]
+    for c in cases {
+        let answer = try number("--at", c.0, c.1)
+        if answer is .Err(h) { assert h.code == 2 && h.err == c.2 } else { assert false }
+    }
+}
+
+test "a heard second is read as notes print it, and a minute past 59 s is refused" {
+    let read: Vec<(str, f64)> = [("65", 65.0), ("1:05", 65.0), ("01:05.250", 65.25), ("65s", 65.0), (".5", 0.5), ("1:5", 65.0)]
+    for c in read { assert second("--at", c.0, "heard", 0.0, 1.7976931348623157e308)? == c.1 }
+    let refused: Vec<(str, str)> = [
+        ("1:75", "--at takes a heard second (65, 1:05 or 01:05.250), got \"1:75\": a minute holds 0-59 s, did you mean 2:15?\n"),
+        ("1:60", "--at takes a heard second (65, 1:05 or 01:05.250), got \"1:60\": a minute holds 0-59 s, did you mean 2:00?\n"),
+        ("soon", "--at takes a heard second (65, 1:05 or 01:05.250), got \"soon\"\n"),
+        ("5.", "--at takes a heard second (65, 1:05 or 01:05.250), got \"5.\"\n"),
+        ("", "--at takes a heard second (65, 1:05 or 01:05.250), got \"\"\n"),
+    ]
+    for c in refused {
+        let answer = try second("--at", c.0, "heard", 0.0, 1.7976931348623157e308)
+        if answer is .Err(h) { assert h.err == c.1 } else { assert false }
+    }
+}
+
+test "a machine setting one letter off is named with the one meant" {
+    let found = env_typos(["LIVE_PROJECT", "RHUBARB"], ["LIVE_PROJCT", "RHUBARBB", "RHUBARB", "PATH"])
+    assert found.stop
+    assert found.warnings == "LIVE_PROJCT is set in the environment, one letter off LIVE_PROJECT that this command reads: did you mean LIVE_PROJECT?\nRHUBARBB is set in the environment, one letter off RHUBARB that this command reads: did you mean RHUBARB?\n"
+}
+
+test "a variable one letter off only in its first letter is the machine's own" {
+    let found = env_typos(["RHUBARB"], ["SHUBARB"])
+    assert !found.stop
+    assert found.warnings.contains("did you mean RHUBARB?")
+}

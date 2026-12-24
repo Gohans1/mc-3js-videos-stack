@@ -1,0 +1,66 @@
+/// The guides under `skill-data` and the agent skills under `.claude/skills`.
+namespace skills
+
+priv struct Skill {
+    name: str
+    text: str
+    description: str
+    hidden: bool
+}
+
+priv struct Shelf {
+    root: str
+    data: str
+    agent: str
+    /// Names in order, each a folder with a SKILL.md.
+    guides: Vec<str>
+    agent_skills: Vec<str>
+}
+
+priv fn read(path: str) -> str needs { std.sys.Fs } fails { args.Halt } {
+    let bytes = try { std.sys.Fs.read(path)? } catch { std.sys.IoError { kind, .. } => fail wrong("cannot read $path: $kind") }
+    std.text.from_utf8_lossy(bytes)
+}
+
+priv fn is_there(path: str) -> bool needs { std.sys.Fs } {
+    try { std.sys.Fs.exists(path)? } catch { std.sys.IoError { .. } => false }
+}
+
+priv fn skill_folders(dir: str) -> Vec<str> needs { std.sys.Fs } {
+    let entries = try { std.sys.Fs.list(dir)? } catch { std.sys.IoError { .. } => return [] }
+    let out: Vec<str> = []
+    for entry in entries { if is_there(js.path.join(dir, "${entry.name}/SKILL.md")) { out.push(entry.name.clone()) } }
+    out.sort()
+    out
+}
+
+priv fn shelf(root: str) -> Shelf needs { std.sys.Fs } {
+    let data = js.path.join(root, "skill-data")
+    let agent = js.path.join(root, ".claude/skills")
+    let guides = skill_folders(data)
+    let agent_skills = skill_folders(agent)
+    Shelf { root: root.clone(), data, agent, guides, agent_skills }
+}
+
+priv fn about(dir: str, name: str) -> Skill needs { std.sys.Fs } fails { args.Halt } {
+    let text = read(js.path.join(dir, "$name/SKILL.md"))?
+    let front = front_matter(text)
+    Skill { name: name.clone(), text, description: yaml_value(front, "description"), hidden: yaml_value(front, "hidden") == "true" }
+}
+
+priv fn collect(dir: str, prefix: str, mut out: Vec<str>) needs { std.sys.Fs } {
+    let entries = try { std.sys.Fs.list(js.path.join(dir, prefix))? } catch { std.sys.IoError { .. } => return }
+    for entry in entries {
+        let path = if prefix.is_empty() { entry.name.clone() } else { "$prefix/${entry.name}" }
+        if entry.kind is .Dir { collect(dir, path, mut out) }
+        if entry.kind is .File && entry.name != "SKILL.md" { out.push(path) }
+    }
+}
+
+/// Every file of a guide beside its SKILL.md, as `references/sound.md`.
+priv fn references(data: str, name: str) -> Vec<str> needs { std.sys.Fs } {
+    let out: Vec<str> = []
+    collect(js.path.join(data, name), "", mut out)
+    out.sort()
+    out
+}
