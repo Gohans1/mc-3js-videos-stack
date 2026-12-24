@@ -47,7 +47,10 @@ import {
   unshadowedLightColor,
 } from "./material-hooks";
 import { atmosphere, common, hash, noise, shading, water } from "./shader-functions";
-import { wgslLibrary } from "./wgsl-library";
+import { samplerOf, wgslLibrary } from "./wgsl-library";
+
+const elementOf = <T extends string>(node: THREE.Node, i: number) =>
+  (node as unknown as { element(i: number): NodeOf<T> }).element(i);
 
 const viewDirectionOf = (world: THREE.Node) =>
   cameraViewMatrix.mul(vec4(world as NodeOf<"vec3">, 0)).xyz;
@@ -242,7 +245,7 @@ export function applyPatchyAntiTiling<T extends THREE.Material>(
             patchy
               .fsPatchDry(positionWorld.xz, u.uPatchScale)
               .sub(0.5)
-              .mul(u.uPatchRoughnessSpread),
+              .mul(u.uPatchRoughnessSpread as NodeOf<"float">),
           )
           .clamp(0.04, 1),
       normal: (n) =>
@@ -328,7 +331,7 @@ export function applyStochasticTiling<T extends THREE.Material>(
         const [dx, dy] = [dFdx(at).toVar(), dFdy(at).toVar()];
         const total = vec4(0).toVar();
         for (let i = 0; i < 3; i++) {
-          const seed = hash.fsHash32(lattice.element(i).xy).toVar();
+          const seed = hash.fsHash32(elementOf<"vec3">(lattice, i).xy).toVar();
           const turn = stochastic.fsStochTurn(seed.x, u.uStochRotation).toVar();
           const texel = map
             .sample(turn.mul(at).add(seed.yz))
@@ -337,7 +340,7 @@ export function applyStochasticTiling<T extends THREE.Material>(
             name === "normalMap"
               ? vec4(texel.xy.mul(2).sub(1).mul(turn).mul(0.5).add(0.5), texel.zw)
               : texel;
-          total.addAssign(value.mul(weights.element(i)));
+          total.addAssign(value.mul(elementOf<"float">(weights, i)));
         }
         return total;
       },
@@ -542,7 +545,7 @@ export function updateSurfaceWeatheringTime(material: THREE.Material, t: number)
   const safeT = Number.isFinite(t) ? t : 0;
   const u = WEATHERING_TIME_UNIFORMS.get(material);
   if (u) u.value = safeT;
-  const shared = getMaterialHookUniforms(material).uWeatherTime;
+  const shared = getMaterialHookUniforms(material).uWeatherTime as HookUniform | undefined;
   if (shared) shared.value = safeT;
 }
 
@@ -1047,7 +1050,7 @@ export function applyProceduralRelief<T extends THREE.Material>(
     nodes(u) {
       const field = RELIEF_FIELDS[mode](positionWorld.mul(u.uReliefScale)).toVar();
       return {
-        roughness: (r) => r.add(field.x.mul(u.uReliefRoughJitter)).clamp(0.04, 1),
+        roughness: (r) => r.add(field.x.mul(u.uReliefRoughJitter as NodeOf<"float">)).clamp(0.04, 1),
         normal(n) {
           const slope = viewDirectionOf(field.yzw).toVar();
           return n.sub(slope.sub(n.mul(slope.dot(n))).mul(u.uReliefStrength)).normalize();
@@ -1783,7 +1786,7 @@ export function applyParallaxOcclusion<T extends THREE.Material>(
       const march = parallax
         .fsPomMarch(
           height,
-          height,
+          samplerOf(height),
           base,
           flat ? vec3(0, 0, 1) : positionViewDirection,
           normalViewGeometry,
@@ -1924,7 +1927,7 @@ export function applyTriplanarSplat<T extends THREE.Material>(
       const sides = triplanar.fsTriWeights(wn, u.uTriSharpness).toVar();
       const layers = [0, 1, 2, 3];
       const sample = (map: THREE.Node, layer: number) =>
-        triplanar.fsTriSample(map, map, int(layer), at, wn, sides).toVar();
+        triplanar.fsTriSample(map, samplerOf(map), int(layer), at, wn, sides).toVar();
       const albedo = layers.map((layer) => sample(u.uTriAlbedoArray, layer));
       const blend = triplanar
         .fsTriHeightBlend(
@@ -1939,7 +1942,7 @@ export function applyTriplanarSplat<T extends THREE.Material>(
         )
         .toVar();
       const mixed = (parts: NodeOf<"vec4">[]) =>
-        parts.map((part, i) => part.mul(blend.element(i))).reduce((sum, part) => sum.add(part));
+        parts.map((part, i) => part.mul(elementOf<"float">(blend, i))).reduce((sum, part) => sum.add(part));
       const stages: MaterialStages = {
         color: (c) => vec4(c.rgb.mul(mixed(albedo).rgb), c.a),
       };
@@ -1952,7 +1955,7 @@ export function applyTriplanarSplat<T extends THREE.Material>(
             vec4(
               triplanar.fsTriSampleNormal(
                 u.uTriNormalArray,
-                u.uTriNormalArray,
+                samplerOf(u.uTriNormalArray),
                 int(layer),
                 at,
                 wn,
@@ -2373,7 +2376,7 @@ export function applyFoliageCutout(
           },
   });
 
-  const live = getMaterialHookUniforms(material);
+  const live = getMaterialHookUniforms(material) as Record<string, HookUniform | undefined>;
   let disposed = false;
   return {
     update(heroScreenUv, heroViewDepth, feetY, resW, resH) {
@@ -2564,9 +2567,8 @@ function wireMaterial(shared: WireUniforms): THREE.NodeMaterial {
     blending: THREE.AdditiveBlending,
     toneMapped: false,
   });
-  material.vertexNode = modelViewProjection.sub(
-    vec4(0, 0, modelViewProjection.w.mul(DEPTH_NUDGE), 0),
-  );
+  const clip = modelViewProjection as NodeOf<"vec4">;
+  material.vertexNode = clip.sub(vec4(0, 0, clip.w.mul(DEPTH_NUDGE), 0));
   material.fragmentNode = Fn(() => {
     glow.lessThan(0.01).discard();
     return vec4(live("uScanColor", "color").mul(glow), glow);

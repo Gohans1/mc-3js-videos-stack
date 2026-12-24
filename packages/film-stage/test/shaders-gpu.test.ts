@@ -212,6 +212,19 @@ test("triplanar layers colour a shape without uvs, and their normals and slopes 
   expect(full.from(splat)).toBeGreaterThan(3);
 }, 60_000);
 
+test("maps without a filter work wherever filtered ones do", async () => {
+  const [flat, deep, splat] = [
+    await shoot("wallFlat"),
+    await shoot("wallParallax"),
+    await shoot("hillSplat"),
+  ];
+  for (const name of ["wallUnfiltered", "wallUnfilteredAo"] as const) {
+    const hard = await shoot(name);
+    expect(hard.from(deep)).toBeLessThan(hard.from(flat));
+  }
+  expect((await shoot("hillUnfiltered")).from(splat)).toBeLessThan(3);
+}, 60_000);
+
 test("spectral thin film stays close to three's own film", async () => {
   const [plain, spectral] = [await shoot("filmPlain"), await shoot("filmSpectral")];
   const difference = spectral.from(plain);

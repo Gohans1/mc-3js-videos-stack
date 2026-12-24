@@ -1,5 +1,5 @@
 import { wgsl, wgslFn } from "three/tsl";
-import type * as THREE from "three/webgpu";
+import * as THREE from "three/webgpu";
 
 interface NodeTypes {
   f32: "float";
@@ -62,3 +62,24 @@ export const wgslParts = (text: string, ...libraries: object[]): Part[] => {
     [...PARTS.get(library)!].filter(([name]) => words.has(name)).map(([, part]) => part),
   );
 };
+
+export const isTextureNode = (node: THREE.Node): node is THREE.TextureNode =>
+  (node as THREE.TextureNode).isTextureNode === true;
+
+class SamplerNode extends THREE.Node {
+  constructor(readonly map: THREE.Node) {
+    super("sampler");
+  }
+
+  override setup(builder: THREE.NodeBuilder): THREE.Node {
+    let { map } = this;
+    while (!isTextureNode(map)) {
+      map.updateReference(builder);
+      map = map.setup(builder) as THREE.Node;
+    }
+    builder.addSamplerNode(map);
+    return map.convert("sampler");
+  }
+}
+
+export const samplerOf = (map: THREE.Node): THREE.Node => new SamplerNode(map);

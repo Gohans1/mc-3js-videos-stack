@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { attachChildToKillOnExit, killProcessTree } from "../../live-studio/src/kill-process.mjs";
 import {
   CHROME_HYGIENE_ARGV,
   createWebViewProfile,
@@ -32,11 +33,22 @@ function resolveChromePath(): string {
   return found;
 }
 
+function readPort(file: string): string[] {
+  try {
+    return readFileSync(file, "utf8").split("\n");
+  } catch (error) {
+    const { code } = error as NodeJS.ErrnoException;
+    if (code === "ENOENT" || code === "EBUSY") return [];
+    throw error;
+  }
+}
+
 async function launchChrome(): Promise<string> {
   const profileDir = createWebViewProfile("film-stage-chrome-");
   const chrome = Bun.spawn([resolveChromePath(), `--user-data-dir=${profileDir}`, ...CHROME_ARGV], {
     stdio: ["ignore", "ignore", "ignore"],
   });
+  attachChildToKillOnExit(chrome.pid);
   chrome.unref();
   let released = false;
   const release = () => {
@@ -47,14 +59,14 @@ async function launchChrome(): Promise<string> {
     } catch {
       void 0;
     }
-    chrome.kill();
+    killProcessTree(chrome.pid, () => chrome.kill());
     removeProfileDir(profileDir);
   };
   process.once("beforeExit", release);
   process.once("exit", release);
   const portFile = join(profileDir, "DevToolsActivePort");
   for (let waited = 0; waited < 30_000; waited += 25) {
-    const [port, path] = existsSync(portFile) ? readFileSync(portFile, "utf8").split("\n") : [];
+    const [port, path] = readPort(portFile);
     if (port && path) return `ws://127.0.0.1:${port}${path.trim()}`;
     if (chrome.exitCode !== null) throw new Error(`Chrome exited with ${chrome.exitCode}`);
     await Bun.sleep(25);

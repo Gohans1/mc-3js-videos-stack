@@ -294,24 +294,37 @@ export function shaderShots(THREE: typeof Three, fx: typeof Shaders) {
     scene.environment = room();
     return { scene, camera: lens(50, [0, 1.6, 3.4], [0, 0, -0.5]) };
   };
-  const bumpyWall = (options?: Shaders.ParallaxOcclusionOptions): Shot => {
+  const unfiltered = <T extends Three.Texture>(map: T): T => {
+    map.generateMipmaps = false;
+    map.minFilter = map.magFilter = THREE.NearestFilter;
+    return map;
+  };
+  const bumpyWall = (
+    options?: Shaders.ParallaxOcclusionOptions,
+    treat: (map: Three.Texture) => Three.Texture = (map) => map,
+  ): Shot => {
     const { map } = bricks(3);
     const height = drawn(
       64,
       (_u, _v, x, y) => {
         const h = isMortar(x, y) ? 0.1 : 0.9;
-        return [h, h, h, 1];
+        return options?.heightChannel ? [1, 1, 1, h] : [h, h, h, 1];
       },
       { repeat: 3 },
     );
-    const material = paint({ map, roughness: 0.8 });
-    if (options) fx.applyParallaxOcclusion(material, height, options);
+    treat(height);
+    const aoMap = options?.heightChannel ? height : null;
+    const material = paint({ map, aoMap, roughness: 0.8 });
+    if (options) fx.applyParallaxOcclusion(material, aoMap ? null : height, options);
     return {
       scene: stage(0x101318, ...lights(), mesh(lying(5), material)),
       camera: lens(40, [0, 1.7, 3.6], [0, 0, 0]),
     };
   };
-  const hill = (options?: Partial<Shaders.TriplanarSplatOptions>): Shot => {
+  const hill = (
+    options?: Partial<Shaders.TriplanarSplatOptions>,
+    treat: (map: Three.DataArrayTexture) => Three.DataArrayTexture = (map) => map,
+  ): Shot => {
     const colours: V3[] = [
       [0.35, 0.5, 0.2],
       [0.5, 0.46, 0.42],
@@ -321,10 +334,12 @@ export function shaderShots(THREE: typeof Three, fx: typeof Shaders) {
     const material = paint({ color: 0xffffff, roughness: 0.9 });
     if (options)
       fx.applyTriplanarSplat(material, {
-        albedoArray: layers((layer, u, v) => {
-          const wave = 0.5 + 0.5 * Math.sin((u + layer * 0.2) * 12.566) * Math.cos(v * 12.566);
-          return [...colours[layer]!.map((c) => c * (0.6 + 0.4 * wave)), wave];
-        }),
+        albedoArray: treat(
+          layers((layer, u, v) => {
+            const wave = 0.5 + 0.5 * Math.sin((u + layer * 0.2) * 12.566) * Math.cos(v * 12.566);
+            return [...colours[layer]!.map((c) => c * (0.6 + 0.4 * wave)), wave];
+          }),
+        ),
         splatWeights: [0.6, 0.2, 0.5, 0.1],
         worldScale: 0.9,
         ...options,
@@ -470,8 +485,12 @@ export function shaderShots(THREE: typeof Three, fx: typeof Shaders) {
     wallParallax: () => bumpyWall({ scale: 0.05, selfShadow: false }),
     wallParallaxShadow: () =>
       bumpyWall({ scale: 0.05, selfShadow: true, lightDir: [0.6, 0.45, 0.2] }),
+    wallUnfiltered: () => bumpyWall({ scale: 0.05, selfShadow: false }, unfiltered),
+    wallUnfilteredAo: () =>
+      bumpyWall({ scale: 0.05, selfShadow: false, heightChannel: "aoMap.a" }, unfiltered),
     hillPlain: () => hill(),
     hillSplat: () => hill({}),
+    hillUnfiltered: () => hill({}, unfiltered),
     hillSplatFull: () =>
       hill({
         slopeThreshold: 0.6,

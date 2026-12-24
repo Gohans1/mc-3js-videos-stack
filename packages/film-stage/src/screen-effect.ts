@@ -1,5 +1,4 @@
 import {
-  mix,
   screenCoordinate,
   screenSize,
   select,
@@ -12,7 +11,7 @@ import {
 import * as THREE from "three/webgpu";
 
 import type { Picture } from "./picture";
-import { wgslLibrary, wgslParts } from "./wgsl-library";
+import { isTextureNode, samplerOf, wgslLibrary, wgslParts } from "./wgsl-library";
 
 export type Color = THREE.Node<"vec4">;
 export type Inputs = Record<string, THREE.Node>;
@@ -114,8 +113,6 @@ const WGSL_TYPE: Record<string, string> = {
   mat4: "mat4x4f",
 };
 
-const isTexture = (node: THREE.Node): node is THREE.TextureNode =>
-  (node as THREE.TextureNode).isTextureNode === true;
 const textureType = (node: THREE.TextureNode): string => {
   const { isTexture3DNode, isCubeTextureNode, value } = node as THREE.TextureNode & {
     isTexture3DNode?: boolean;
@@ -140,7 +137,7 @@ export function screenShader(name: string, body: string, ...uses: object[]): Scr
     const values: Inputs = { color, uv, pixel, texel, aspect, source, ...inputs };
     if (!shader) {
       const params = Object.entries(values).flatMap(([key, node]) => {
-        if (isTexture(node)) {
+        if (isTextureNode(node)) {
           const declared = `${key}: ${textureType(node)}`;
           return filtered.has(key) ? [declared, `${key}Sampler: sampler`] : [declared];
         }
@@ -154,7 +151,7 @@ export function screenShader(name: string, body: string, ...uses: object[]): Scr
       shader = wgslFn(text, wgslParts(text, screen, ...uses) as never) as never;
     }
     for (const [key, node] of Object.entries(values))
-      if (filtered.has(key)) values[`${key}Sampler`] = node;
+      if (filtered.has(key)) values[`${key}Sampler`] = samplerOf(node);
     return shader!(values).toVar() as Color;
   };
 }
@@ -385,6 +382,13 @@ export interface ScreenStep {
   dispose(): void;
 }
 
+const blend = wgslLibrary(`
+fn blendOver(before: vec4f, after: vec4f, strength: f32) -> vec4f {
+  if (strength >= 1.0) { return after; }
+  return mix(before, after, strength);
+}
+`);
+
 export class EffectStep implements ScreenStep {
   readonly name: string;
   readonly #strengths: { value: number }[] = [];
@@ -403,7 +407,7 @@ export class EffectStep implements ScreenStep {
         const drawn = effect.color({ ...pixel, color });
         color = select(
           strength.greaterThan(0),
-          mix(color, drawn, strength),
+          blend.blendOver(color, drawn, strength),
           color,
         ).toVar() as Color;
       }

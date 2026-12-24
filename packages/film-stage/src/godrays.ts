@@ -16,7 +16,6 @@ import {
 export type GodraysLight = THREE.DirectionalLight | THREE.PointLight;
 
 export interface GodraysOptions {
-  enabled?: boolean;
   resolutionScale?: number;
 }
 

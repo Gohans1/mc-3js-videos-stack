@@ -290,7 +290,7 @@ export function unshadowedLightColor(light: DirectLight, context: HookContext): 
 }
 
 class HookedEnvironment extends THREE.PMREMNode {
-  static override get type() {
+  static get type() {
     return "HookedEnvironment";
   }
   constructor(
