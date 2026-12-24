@@ -1,0 +1,54 @@
+# maxliebscher/FireyJS
+
+1. **Verdict:** `take parts`. The best fire in this survey for everything from a match to a campfire, and for embers, lava and hot metal.
+2. **What it is:** a three.js library of fire made from the time value alone: flames cut into slices and integrated in a shader, glowing charcoal, lava, hot metal, sparks and jet exhaust.
+
+## What we take
+
+| Part | Upstream paths | Goes to | Why |
+| --- | --- | --- | --- |
+| Flames: match, lighter, candle, lamp, torch, campfire, stove, gas ring, wall | `src/fire.js` `createFire`; `src/flame-field.js` `flameBody`; `src/volume.js` `makeVolume`; `src/combustion.js` `createFuelField`, `splitAt`; `src/presets.js`, `src/field.js`, `src/wicks.js` | new `packages/film-stage/src/fire/` | Attached flame base, tongues that split and die, blue root, correct brightness from any side. Ours are cards or a noise box. |
+| Embers, burning logs, ash bed | `src/charcoal.js` `prepareCarbon`, `hearth`; `src/hearths.js`; `src/charcoal.webp` | `packages/film-stage/src/fire/embers.ts`; used by `createCampfire` in `packages/film-props/src/outdoor-kit.ts` | Holds up in a full-frame close shot. |
+| Lava flow and magma pool | `src/lava.js` `createLava`; `src/lava-field.js`; `src/channel.js` | `packages/film-stage/src/fire/lava.ts` | We have no lava. |
+| Hot metal: heating, cooling, temper colours, poured metal | `src/thermal.js` `createThermalBody`, `sampleThermalColor`; `src/hot-metal.js` `billet`, `pouringMetal` | `packages/film-stage/src/fire/hot-metal.ts` | We have a blackbody colour helper but no cooling metal. |
+| Jet and rocket exhaust with shock diamonds | `src/exhaust.js`; `src/combustion.js` `jetSupply` | `packages/film-stage/src/fire/exhaust.ts` | We have no engine plume. |
+| Sparks and light smoke belonging to these fires | `src/particles.js` `createParticles`, `makeCloud` | same folder | They share the fire's draft, so they rise with it. |
+
+It **replaces** `createFlame` and `FLAME_PRESETS` (`film-stage/src/surfaces.ts`), `createVolumetricFire` (`film-stage/src/volumetric-fx.ts`), and the flame meshes inside `createCampfire` and `createFlickeringCandles`. Delete those; do not keep both.
+
+## What we leave out
+
+- **The WebGL half.** `src/shader.js` writes each effect in a small common language and turns it into GLSL or WGSL. Keep only the finished WGSL.
+- **Sound** (`src/sound.js`, `src/acoustics.js`): synthesised. This repository uses recorded sound.
+- **Forest fire, city fire and pyroclastic flow** (`src/area.js`, `src/ash-flow.js`, `src/spread.js`): fine flames, but in the live demo the forest, the town and the ash cloud read as computer graphics. Large smoke belongs to the solver from `kevintngo__vfx-forge.md`.
+- **Fixtures, anvil, crucible, stands, rocket engines** (`src/fixtures.js`, `src/metalwork.js`, `src/propulsion.js`): plain CG props. Use scanned or our own props around the fire.
+- `src/host.js` and the demo UI.
+
+## Weight
+
+- Clone 65 MB without history, mostly demo media. Source 11,800 lines.
+- Measured with `bun build --minify`, three.js left out: whole library 293 kB (121 kB gzip); `fire.js` alone 85 kB (35 kB); `volcanic.js` 134 kB (55 kB); `thermal.js` 8 kB (3 kB). `charcoal.webp` 406 kB, `steel.webp` 136 kB.
+- CPU, measured here: the fuel field at 30 × 42 × 30 cells takes 0.92 ms per frame.
+- GPU cost on the RTX 3060 was **not** measured. Upstream claims a steady 30 fps at 1080p on an RTX 3080 laptop; that is a claim. Our films render offline, so this matters for the preview only.
+- No dependency except three.js (declared range `>=0.185.1 <0.188`).
+
+## Fit
+
+- **Licence:** MIT, © 2026 maxliebscher. The six source pictures were generated with an image model and are given under MIT, as `docs/design.md` says. Before landing `charcoal.webp`, consider a CC0 scan in its place, so that no generated picture enters the repository.
+- **WebGPU:** native path with WGSL; the live demo ran on it here.
+- **Pure function of time:** yes. `update(seconds)` takes absolute seconds. Seeking in any order gave the same fuel field as playing forward (tested). One exception: *changing* the wind during a shot is recorded as history. Our version must take the wind as a function of time, or a baked curve.
+- **Seeds:** `seed` option; no `Math.random`, `Date.now` or `performance.now` in `src`.
+- **Windows:** yes. **Alive:** very; first published this month and still 0.x, so expect API changes. That is a reason to adapt the parts and not to depend on the package.
+
+## Evidence
+
+Read `src/`, `docs/design.md`, `docs/rendering.md`. Ran `cpu.mjs` (fuel field seek test). Opened 15 scenes of the hosted demo with the WebGPU path on the RTX 3060, Chrome 158, 1600 × 900: `E:\mc-webgpu\scratch\refs\refs-nature-vfx\sheets\live-f1.jpg` and `shots\f-*.png`.
+
+Judged by eye: ember bed, gas ring, lava, magma, match flame and engine plumes are near photoreal. The campfire is good at medium distance. The torch is good but a little stringy. The candle flame is good, its wax is not.
+
+## Following upstream
+
+- Repository https://github.com/maxliebscher/FireyJS, branch `main`, commit `96dcbcbe48241fcd2c877cfee1449dab2148247b`, 2026-12-24T19:36:08+01:00, package version 0.2.0.
+- All parts above would be **adapted**: WGSL only, wind as a function of time, no sound, TypeScript handles in our style.
+- Read updates: `git diff 96dcbcbe48241fcd2c877cfee1449dab2148247b..HEAD -- src/fire.js src/flame-field.js src/volume.js src/combustion.js src/presets.js src/field.js src/wicks.js src/hearths.js src/shader.js src/charcoal.js src/lava.js src/lava-field.js src/channel.js src/thermal.js src/hot-metal.js src/exhaust.js src/particles.js`
+- Check for our version: render one frame at t = 5 directly and again after playing 0 to 5; both files must be identical. Then compare against upstream's `?scene=embers&t=16&gpu` and `?scene=match&t=2&gpu` views.
