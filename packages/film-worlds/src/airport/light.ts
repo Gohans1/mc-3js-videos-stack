@@ -23,6 +23,38 @@ export async function loadOutside(area: Area): Promise<THREE.DataTexture | null>
   return texture;
 }
 
+/** The sun and floodlights of an outdoor area as real lights with shadows. */
+function liveLights(area: Area): THREE.Object3D[] {
+  if (!area.live) return [];
+  const { sun, spots = [] } = area.outside[area.daylight] ?? {};
+  const { centre, radius } = area.live;
+  const middle = new THREE.Vector3(...centre).add(area.group.position);
+  const out: THREE.Object3D[] = [];
+  const setShadow = (light: THREE.DirectionalLight | THREE.SpotLight, size: number, bias: number) => {
+    light.castShadow = true;
+    light.shadow.mapSize.set(size, size);
+    light.shadow.bias = -0.0002;
+    light.shadow.normalBias = bias;
+  };
+  if (sun) {
+    const light = new THREE.DirectionalLight(new THREE.Color(...sun.colour), sun.irradiance);
+    light.target.position.copy(middle);
+    light.position.copy(new THREE.Vector3(...sun.to).normalize().multiplyScalar(160).add(middle));
+    Object.assign(light.shadow.camera, { left: -radius, right: radius, top: radius, bottom: -radius, near: 20, far: 320 });
+    setShadow(light, 8192, 0.02);
+    out.push(light, light.target);
+  }
+  for (const s of spots) {
+    const light = new THREE.SpotLight(new THREE.Color(...s.colour), s.candela, 0, s.angle, 0.6, 2);
+    light.position.set(...s.at).add(area.group.position);
+    light.target.position.set(...s.to).add(area.group.position);
+    Object.assign(light.shadow.camera, { near: 1, far: 140 });
+    setShadow(light, 2048, 0.03);
+    out.push(light, light.target);
+  }
+  return out;
+}
+
 /** Takes the light of a baked room for everything that is not in its light map: reflections and a grid of light probes. */
 export function lightArea(renderer: THREE.WebGLRenderer, scene: THREE.Scene, area: Area, outside: THREE.Texture | null, hide: readonly THREE.Object3D[] = []): AreaLight {
   const { min, max } = area.room;
@@ -38,10 +70,13 @@ export function lightArea(renderer: THREE.WebGLRenderer, scene: THREE.Scene, are
   const restore = lampsAtFullPower(area.group);
   const hidden = hide.filter((o) => o.visible);
   for (const o of hidden) o.visible = false;
-  const strength = area.outside[area.daylight]?.sky?.strength ?? 1;
+  const { sky, haze } = area.outside[area.daylight] ?? {};
+  const lights = liveLights(area);
   const showSky = (target: THREE.Scene) => {
     target.background = outside;
-    target.backgroundIntensity = strength;
+    target.backgroundIntensity = sky?.strength ?? 1;
+    target.fog = haze ? new THREE.FogExp2(haze.colour, haze.density) : null;
+    if (lights.length) target.add(...lights);
   };
   showSky(scene);
   scene.environment = null;
@@ -73,9 +108,11 @@ export function lightArea(renderer: THREE.WebGLRenderer, scene: THREE.Scene, are
         target.add(grid.grid);
       },
       deactivate(target) {
-        target.remove(grid.grid);
+        target.remove(grid.grid, ...lights);
+        target.fog = null;
       },
       dispose() {
+        for (const l of lights) if (l instanceof THREE.Light) l.dispose();
         grid.dispose();
         env.dispose();
       },

@@ -11,6 +11,9 @@ export interface SkyLight {
   sky?: { file: string; strength: number };
   sun?: { irradiance: number; colour: [number, number, number]; to: [number, number, number] };
   ambient?: [number, number, number];
+  spots?: { at: [number, number, number]; to: [number, number, number]; candela: number; colour: [number, number, number]; angle: number }[];
+  /** Haze over distance: colour and density per metre. */
+  haze?: { colour: string; density: number };
 }
 
 /** Sun and sky shared by every area with windows. x and z follow the site plan: airside is -z. */
@@ -30,6 +33,8 @@ export interface AreaSpec {
   spacing?: number;
   /** Brings the picture to a normal level; the baked light keeps real ratios between lamps, windows and shade. */
   exposure: number;
+  /** Outdoor areas: sun and spots are drawn live, with sharp shadows inside this circle; the bake holds only what they bounce. */
+  live?: { centre: [number, number, number]; radius: number };
   /** Light from outside per time of day; a room without windows needs only "day". */
   outside: Partial<Record<Daylight, SkyLight>>;
 }

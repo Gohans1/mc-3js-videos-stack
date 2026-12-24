@@ -46,6 +46,7 @@ const PLAIN: Record<string, string> = {
   fabric: "#33415a",
   leather: "#26282b",
   corrugated: "#a9adaf",
+  grass: "#4d5a33",
 };
 
 const tints = new Map<string, readonly [number, number, number]>();
@@ -243,6 +244,11 @@ export class Kit {
       new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(opts.rx ?? 0, opts.ry ?? 0, opts.rz ?? 0, "YXZ")).setPosition(x, y, z),
       true,
     );
+  }
+
+  /** Dirt from materials.ts (stain_oil, stain_tyre) lying on the ground. */
+  stain(key: string, w: number, d: number, x: number, z: number, y = 0.003, ry = 0) {
+    return this.geo(key, new THREE.PlaneGeometry(w, d), new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(-Math.PI / 2, ry, 0, "YXZ")).setPosition(x, y, z), true);
   }
 
   /** A floor (or, with `down`, a ceiling) between two corners. */

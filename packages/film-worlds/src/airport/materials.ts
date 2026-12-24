@@ -1,6 +1,7 @@
 import { applyHexTiling, loadTexture } from "film-stage/assets";
 import { createCanvasTexture } from "film-stage/canvas";
 import { addMaterialHook } from "film-stage/material-hooks";
+import { mulberry32 } from "film-stage/random";
 import * as THREE from "three";
 
 import { findPrint } from "./prints";
@@ -53,6 +54,7 @@ const SURFACES: Record<string, Surface> = {
   slab: { colour: "hangar_concrete_floor/hangar_concrete_floor_diff_2k.jpg", normal: "hangar_concrete_floor/hangar_concrete_floor_nor_gl_2k.jpg", rough: "hangar_concrete_floor/hangar_concrete_floor_arm_2k.jpg", mean: srgb(48 / 255), meanRough: 197 / 255, tile: 2.6, roughness: 0.8, wear: 1, hex: true, grey: 0.7 },
   block: { colour: "concrete_wall_008/concrete_wall_008_diff_2k.jpg", normal: "concrete_wall_008/concrete_wall_008_nor_gl_2k.jpg", rough: "concrete_wall_008/concrete_wall_008_arm_2k.jpg", mean: srgb(131 / 255), meanRough: 188 / 255, tile: 2.71, roughness: 0.85, wear: 0.8, grey: 0.7 },
   asphalt: { colour: "asphalt_02/asphalt_02_diff_2k.jpg", normal: "asphalt_02/asphalt_02_nor_gl_2k.jpg", rough: "asphalt_02/asphalt_02_arm_2k.jpg", mean: srgb(90 / 255), meanRough: 196 / 255, tile: 3, roughness: 0.88, wear: 0.9, hex: true, grey: 0.5 },
+  grass: { colour: "Grass004/Grass004_Color.jpg", normal: "Grass004/Grass004_NormalGL.jpg", mean: 0.1, tile: 1.4, roughness: 0.95, wear: 1, hex: true, grey: 0.4, contrast: 0.7 },
   terrazzo: { colour: "Terrazzo013/Terrazzo013_Color.jpg", rough: "Terrazzo013/Terrazzo013_Roughness.jpg", mean: srgb(204 / 255), meanRough: 57 / 255, tile: 0.45, roughness: 0.13, wear: 0.5, hex: true, grey: 0.7, contrast: 0.4 },
   carpet: { colour: "Carpet016/Carpet016_Color.jpg", normal: "Carpet016/Carpet016_NormalGL.jpg", mean: srgb(174 / 255), tile: 1.1, roughness: 0.95, normalScale: 1.2, wear: 0.7, hex: true, grey: 1, contrast: 1.6 },
   fabric: { colour: "Fabric026/Fabric026_Color.jpg", normal: "Fabric026/Fabric026_NormalGL.jpg", mean: srgb(74 / 255), tile: 0.16, roughness: 0.9, wear: 0.3, grey: 1, contrast: 0.7 },
@@ -150,6 +152,45 @@ function makePrint(key: string): THREE.Material {
   return new THREE.MeshStandardMaterial({ name: key, map, vertexColors: true, roughness: p.roughness ?? 0.5, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
 }
 
+/** Dirt that only darkens what it lies on, so it needs no light of its own. UVs run 0..1. */
+const STAINS: Record<string, { opacity: number; draw: (c: CanvasRenderingContext2D, s: number, random: () => number) => void }> = {
+  stain_oil: {
+    opacity: 0.75,
+    draw(c, s, random) {
+      for (let i = 0; i < 26; i++) {
+        const [x, y, r] = [s * (0.5 + (random() - 0.5) * 0.45), s * (0.5 + (random() - 0.5) * 0.45), s * (0.03 + random() * 0.16)];
+        const g = c.createRadialGradient(x, y, 0, x, y, r);
+        g.addColorStop(0, `rgba(255,255,255,${0.12 + random() * 0.2})`);
+        g.addColorStop(0.7, "rgba(255,255,255,0.08)");
+        g.addColorStop(1, "rgba(255,255,255,0)");
+        c.fillStyle = g;
+        c.fillRect(0, 0, s, s);
+      }
+    },
+  },
+  stain_tyre: {
+    opacity: 0.5,
+    draw(c, s, random) {
+      for (let i = 0; i < 60; i++) {
+        c.fillStyle = `rgba(255,255,255,${0.03 + random() * 0.06})`;
+        const a = random() * 0.5;
+        c.fillRect(s * a, s * (0.15 + random() * 0.6), s * (0.3 + random() * 0.4), s * (0.02 + random() * 0.12));
+      }
+    },
+  },
+};
+
+function makeStain(key: string): THREE.Material {
+  const { opacity, draw } = STAINS[key]!;
+  const alphaMap = createCanvasTexture(1, 1, (c, w) => {
+    const pen = c as unknown as CanvasRenderingContext2D;
+    pen.fillStyle = "#000";
+    pen.fillRect(0, 0, w, w);
+    draw(pen, w, mulberry32(key.length * 13));
+  }, { pxPerM: 512, maxPx: 512 });
+  return new THREE.MeshBasicMaterial({ name: key, color: 0x0b0a09, alphaMap, opacity, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+}
+
 async function makeMaterial(key: string): Promise<THREE.Material> {
   const glow = /^glow([\d.]+)$/.exec(key);
   if (glow) {
@@ -170,6 +211,7 @@ async function makeMaterial(key: string): Promise<THREE.Material> {
       specularIntensity: 1,
       depthWrite: false,
     });
+  if (key in STAINS) return makeStain(key);
   if (key.startsWith("print_")) return makePrint(key);
   const s = SURFACES[key];
   if (!s) throw new Error(`airport: no material "${key}" (${Object.keys(SURFACES).join(", ")}, glass, glassDark, glow<n>)`);

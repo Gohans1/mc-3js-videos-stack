@@ -4,6 +4,7 @@ import json, struct, sys, time
 
 import bpy
 import numpy as np
+from mathutils import Vector
 
 job = json.load(open(sys.argv[sys.argv.index("--") + 1], encoding="utf-8"))
 raw = open(job["scene"], "rb").read()
@@ -80,7 +81,7 @@ def make(role):
 
 
 target = make("target")
-make("lamp")
+lamps = make("lamp")
 make("occluder")
 
 scene = bpy.context.scene
@@ -108,15 +109,28 @@ if job.get("sky"):
     t.nodes["Background"].inputs["Strength"].default_value = job["sky"].get("strength", 1)
 else:
     t.nodes["Background"].inputs["Color"].default_value = (*job.get("ambient", (0, 0, 0)), 1)
+suns = []
+
+
+def shine(lamp, towards, at=(0, 0, 0)):
+    """Adds a light looking along -towards (three.js axes)."""
+    o = bpy.data.objects.new(lamp.name, lamp)
+    x, y, z = towards
+    o.rotation_euler = Vector((x, -z, y)).to_track_quat("Z", "Y").to_euler()
+    o.location = (at[0], -at[2], at[1])
+    bpy.context.collection.objects.link(o)
+    suns.append(o)
+
+
 if job.get("sun"):
     s = job["sun"]
     lamp = bpy.data.lights.new("sun", "SUN")
     lamp.energy, lamp.color, lamp.angle = s["irradiance"], s["colour"], 0.0093
-    o = bpy.data.objects.new("sun", lamp)
-    from mathutils import Vector
-    x, y, z = s["to"]
-    o.rotation_euler = Vector((x, -z, y)).to_track_quat("Z", "Y").to_euler()
-    bpy.context.collection.objects.link(o)
+    shine(lamp, s["to"])
+for s in job.get("spots", []):
+    lamp = bpy.data.lights.new("spot", "SPOT")
+    lamp.energy, lamp.color, lamp.spot_size, lamp.spot_blend, lamp.shadow_soft_size = 4 * np.pi * s["candela"], s["colour"], 2 * s["angle"], 0.6, 0.2
+    shine(lamp, [a - b for a, b in zip(s["at"], s["to"])], s["at"])
 
 size = job["size"]
 image = bpy.data.images.new("light", size, size, float_buffer=True, alpha=False)
@@ -131,7 +145,25 @@ bpy.context.view_layer.objects.active = target
 scene.render.bake.margin = 3
 scene.render.bake.margin_type = "EXTEND"
 started = time.time()
-bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, use_clear=True)
+if job.get("live"):
+    # Sun and spots are drawn live by three.js: the map takes everything else, plus what they bounce.
+    for o in suns:
+        o.hide_render = True
+    bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, use_clear=True)
+    still = np.empty(size * size * 4, np.float32)
+    image.pixels.foreach_get(still)
+    for o in suns:
+        o.hide_render = False
+    if lamps:
+        lamps.hide_render = True
+    t.nodes["Background"].inputs["Strength"].default_value = 0
+    bpy.ops.object.bake(type="DIFFUSE", pass_filter={"INDIRECT"}, use_clear=True)
+    bounce = np.empty(size * size * 4, np.float32)
+    image.pixels.foreach_get(bounce)
+    image.pixels.foreach_set(still + bounce)
+    image.update()
+else:
+    bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, use_clear=True)
 print(f"baked in {time.time() - started:.0f} s", flush=True)
 
 for o in list(bpy.data.objects):

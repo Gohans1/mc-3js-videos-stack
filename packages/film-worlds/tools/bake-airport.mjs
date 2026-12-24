@@ -52,6 +52,7 @@ for (const [index, state] of setup.states.entries()) {
     JSON.stringify({
       ...state,
       sky: state.sky && { ...state.sky, file: resolve(film, "assets/public/worlds/airport", state.sky.file) },
+      live: setup.live,
       scene,
       corners,
       size,
