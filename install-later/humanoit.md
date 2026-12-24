@@ -8,7 +8,7 @@
 
 | | |
 | --- | --- |
-| Size | 61 MB of source, npm packages (not measured), 83 MB of character data |
+| Size | 35 MB of source, npm packages (not measured), 83 MB of character data |
 | Running cost | Free. Optional features call paid services with your own key |
 | Licence | Program MIT. **Characters: Epic's Unreal Engine licence** |
 
@@ -16,7 +16,15 @@ None of the steps below were run on Jeff's computer.
 
 ## About Epic's licence
 
-Setup shows the terms and downloads nothing until you agree. If an AI agrees for you, it is still you who is bound, so read them yourself: https://www.unrealengine.com/eula/unrealengine. As I read them on 25 December 2026, use is free for people and companies under 1 million US dollars a year, finished videos owe no royalties, and MetaHumans may be used outside Unreal. This is not legal advice.
+Setup shows the terms and downloads nothing until you agree. If an AI agrees for you, it is still you who is bound, so read them yourself: https://www.unrealengine.com/eula/unrealengine.
+
+I read the copy that comes with Humanoit, last updated **10 December 2026**:
+
+- Finished video files owe no royalty, whatever they earn (section 17a).
+- You need no paid seat if you earned under **10 million** US dollars in the last 12 months, or as long as you only make finished videos with it (section 19b).
+- The 1 million dollar limit people quote is about royalties on products such as games. It does not concern videos.
+
+Whether a MetaHuman may be used **outside Unreal** is decided on another page: https://www.metahuman.com/license. Humanoit says Epic permits it. I could not read that page, because it asks for an Epic sign-in. **Read it yourself before you use a character in a film.** This is not legal advice.
 
 Keep exported characters out of a public repository.
 
@@ -45,6 +53,10 @@ Stop the server. Delete the cloned folder and `%USERPROFILE%\Humanoit`. **Your p
 ## What it changes
 
 Its own folders above. Its guide says nothing is installed globally.
+
+## Privacy
+
+The website humanoit.dev counts visitors with a random number kept in the browser. Its guide says an editor on your own computer is not counted. You can switch it off in **About Humanoit**.
 
 ## Risks
 

@@ -56,6 +56,38 @@
   {
     "repository": "https://github.com/gokayfem/glsl-studies",
     "branch": "main",
+    "commit": "c740fe3fe53a4b3d12ccdbfa1c15ad8a6470ada6",
+    "commitDate": "2026-12-13",
+    "release": null,
+    "upstreamPaths": [
+      "skin/lib/01_skin_microrelief_and_pores.glsl"
+    ],
+    "ourPaths": [
+      "packages/real-actor/src/skin.ts"
+    ],
+    "kind": "adapted",
+    "status": "in-repo",
+    "note": "Taken at or before this pin; the exact commit was not recorded."
+  },
+  {
+    "repository": "https://github.com/gokayfem/glsl-studies",
+    "branch": "main",
+    "commit": "c740fe3fe53a4b3d12ccdbfa1c15ad8a6470ada6",
+    "commitDate": "2026-12-13",
+    "release": null,
+    "upstreamPaths": [
+      "skin/lib/08_wet_sweat_beads_on_skin.glsl"
+    ],
+    "ourPaths": [
+      "packages/real-actor/src/actor-fx.ts"
+    ],
+    "kind": "adapted",
+    "status": "in-repo",
+    "note": "Taken at or before this pin; the exact commit was not recorded."
+  },
+  {
+    "repository": "https://github.com/gokayfem/glsl-studies",
+    "branch": "main",
     "commit": "fbd8580b87b6b29578f3a4a0f9249128a7de64c9",
     "commitDate": "2026-12-14",
     "release": null,
@@ -68,7 +100,21 @@
     ],
     "kind": "copied",
     "status": "proposed",
-    "note": "New pin. Leave showcases/ out of the index."
+    "note": "New pin. Repair the updater first: it ignores a new pin when the vault exists."
+  },
+  {
+    "repository": "https://github.com/gokayfem/shader-skills",
+    "branch": "main",
+    "commit": "6b5b79a60355a65126fede68501b22306bfc43be",
+    "commitDate": "2026-12-14",
+    "release": null,
+    "upstreamPaths": [
+      "worlds/"
+    ],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "Not judged here. Belongs to the survey refs-water-sky."
   },
   {
     "repository": "https://github.com/azakhary/humanoit",
@@ -79,10 +125,14 @@
     "upstreamPaths": [
       "src/hair-studio/locks/optics.js",
       "src/hair-studio/strand-light.js",
-      "src/hair-studio/strand-shadow.js"
+      "src/hair-studio/strand-detail.js",
+      "src/hair-studio/strand-shadow.js",
+      "src/hair-studio/curves.js"
     ],
     "ourPaths": [
-      "packages/real-actor/src/hair-light.ts"
+      "packages/real-actor/src/hair-light.ts",
+      "packages/real-actor/src/fur.ts",
+      "packages/real-actor/src/skin.ts"
     ],
     "kind": "adapted",
     "status": "proposed"
@@ -94,10 +144,28 @@
     "commitDate": "2026-12-24",
     "release": "1.2.0",
     "upstreamPaths": [
-      "src/hair-studio/short-cuts.js"
+      "src/hair-studio/short-cuts.js",
+      "src/portrait/scalp.js",
+      "src/portrait/surface.js",
+      "src/portrait/fiber-contact.js"
     ],
     "ourPaths": [
       "packages/real-actor/src/strand-hair.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed"
+  },
+  {
+    "repository": "https://github.com/azakhary/humanoit",
+    "branch": "main",
+    "commit": "31ebd492d41543327421d4ff33850549b15a675b",
+    "commitDate": "2026-12-24",
+    "release": "1.2.0",
+    "upstreamPaths": [
+      "src/clothing/shader-wool.js"
+    ],
+    "ourPaths": [
+      "packages/real-actor/src/actor-fx.ts"
     ],
     "kind": "adapted",
     "status": "proposed"
@@ -112,10 +180,57 @@
       "nano-code2video/harness/kit/camlike.py"
     ],
     "ourPaths": [
-      "packages/film-stage/src/small-camera.ts"
+      "packages/film-stage/src/small-camera.ts",
+      "packages/film-stage/src/post.ts",
+      "packages/film-stage/src/post-meta.ts"
     ],
     "kind": "adapted",
     "status": "proposed"
+  },
+  {
+    "repository": "https://github.com/NVlabs/nanolize",
+    "branch": "main",
+    "commit": "1eabee609a29f047d9212e2050ff4a72708984c3",
+    "commitDate": "2026-12-24",
+    "release": "0.1.0",
+    "upstreamPaths": [
+      "nano-code2video/harness/kit/cards/real.md",
+      "nano-code2video/harness/kit/cards/density.md",
+      "nano-code2video/harness/kit/cards/frame.md",
+      "nano-code2video/harness/kit/cards/light.md",
+      "nano-code2video/harness/kit/cards/lens.md",
+      "nano-code2video/harness/kit/cards/motion.md",
+      "nano-code2video/harness/kit/cards/food.md",
+      "nano-code2video/harness/kit/cards/paving.md",
+      "nano-code2video/harness/kit/cards/fitout.md",
+      "nano-code2video/harness/kit/cards/assets.md",
+      "nano-code2video/harness/kit/cards/nature.md",
+      "nano-code2video/harness/kit/cards/wet.md"
+    ],
+    "ourPaths": [
+      "skill-data/core/references/film.md",
+      "skill-data/core/references/review.md",
+      "skill-data/core/references/camera.md"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Verdict for every card: docs/port/refs/refs-tools-nanolize-cards.md"
+  },
+  {
+    "repository": "https://github.com/NVlabs/nanolize",
+    "branch": "main",
+    "commit": "1eabee609a29f047d9212e2050ff4a72708984c3",
+    "commitDate": "2026-12-24",
+    "release": "0.1.0",
+    "upstreamPaths": [
+      "nano-code2video/harness/kit/tremble.py"
+    ],
+    "ourPaths": [
+      "packages/film-kit/"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "A test for camera shake that repeats like a machine."
   },
   {
     "repository": "https://github.com/NVlabs/nanolize",
@@ -218,13 +333,82 @@
     "commitDate": "2026-12-21",
     "release": null,
     "upstreamPaths": [
-      "agent-skills/game-development/aaa-realism-persistence/"
+      "agent-skills/game-development/aaa-realism-persistence/",
+      "agent-skills/3d/3d-wood-lighting-scorecard/",
+      "agent-skills/mac-development/3d-realism-with-dream-loop/",
+      "agent-skills/workflow/workflow-score-to-target/"
     ],
     "ourPaths": [
       ".claude/skills/compare-video/references/qa-workflow.md"
     ],
     "kind": "idea",
     "status": "proposed"
+  },
+  {
+    "repository": "https://github.com/MengTo/Skills",
+    "branch": "main",
+    "commit": "e822e1e038c94172ed35ecf986c81249795bb7a8",
+    "commitDate": "2026-12-21",
+    "release": null,
+    "upstreamPaths": [
+      "agent-skills/3d/3d-kasumidera-ultra-realism/",
+      "agent-skills/game-development/build-ultra-realistic-game-interiors/",
+      "agent-skills/video-editing/review-video-scenes/"
+    ],
+    "ourPaths": [
+      "skill-data/core/references/review.md"
+    ],
+    "kind": "idea",
+    "status": "proposed"
+  },
+  {
+    "repository": "https://github.com/MengTo/Skills",
+    "branch": "main",
+    "commit": "e822e1e038c94172ed35ecf986c81249795bb7a8",
+    "commitDate": "2026-12-21",
+    "release": null,
+    "upstreamPaths": [
+      "agent-skills/game-combat/ice-frost-skill-vfx/assets/frost-growth.mjs"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/surfaces.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Only when a film asks for frost."
+  },
+  {
+    "repository": "https://github.com/MengTo/Skills",
+    "branch": "main",
+    "commit": "e822e1e038c94172ed35ecf986c81249795bb7a8",
+    "commitDate": "2026-12-21",
+    "release": null,
+    "upstreamPaths": [
+      "agent-skills/game-combat/fire-smoke-skill-vfx/",
+      "agent-skills/game-combat/lightning-energy-skill-vfx/"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/volumetric-fx.ts",
+      "packages/film-stage/src/day-night.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed"
+  },
+  {
+    "repository": "https://github.com/MengTo/Skills",
+    "branch": "main",
+    "commit": "e822e1e038c94172ed35ecf986c81249795bb7a8",
+    "commitDate": "2026-12-21",
+    "release": null,
+    "upstreamPaths": [
+      "agent-skills/game-development/build-japanese-driving-towns/"
+    ],
+    "ourPaths": [
+      "packages/film-props/src/urban.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "One-line ideas from other skills: docs/port/refs/refs-tools-mengto.md"
   },
   {
     "repository": "https://github.com/Jakubantalik/transitions.dev",

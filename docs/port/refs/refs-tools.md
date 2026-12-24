@@ -1,118 +1,191 @@
 # Survey: tools and skills
 
-Nine repositories, read on 2026-12-25. Details, licences and commits are in `reference-repos/`; programs for the owner's computer are in `install-later/`. No product code was changed.
+Nine repositories, read on 2026-12-25 and corrected after review round 1. Details, licences and commits are in `reference-repos/`; programs for the owner's computer are in `install-later/`. No product code was changed. Source sizes in those files are the files at the judged commit, without Git history.
+
+Two long tables stand on their own: [every nanolize card](refs-tools-nanolize-cards.md) and [every MengTo skill](refs-tools-mengto.md).
 
 ## Where each one belongs
 
 | Repository | Verdict in one line | In the repository | Owner's computer |
 | --- | --- | --- | --- |
-| azakhary/humanoit | Take its hair light and short cuts; its people carry Epic's licence | parts | yes, owner and AI |
-| gokayfem/glsl-studies | Already used; move the pin from 547 to 653 studies | yes | no |
-| NVlabs/nanolize | Take the small real camera and the test against photographs; the system cannot run here | parts | no |
-| anomalyco/baku | Our skill equals the newest release; the next one breaks our recipes | skill, already here | yes, AI |
+| NVlabs/nanolize | Take its findings on why pictures look rendered, and the small real camera; the system cannot run here | parts | no |
+| azakhary/humanoit | Take its hair light, short cuts, knit pattern and skin relief; its MetaHuman people carry Epic's licence | parts | yes, owner and AI |
+| gokayfem/glsl-studies | Already used; move the pin from 547 to 653 studies, and repair the updater first | yes | no |
+| anomalyco/baku | Our skill equals the newest release; a coming release breaks our recipes | skill, already here | yes, AI |
+| MengTo/Skills | Most is already here; take lessons on judging, hands, rooms, fire and lightning, and the frost growth code | parts | no |
 | gokayfem/shader-skills | Our skill is this; add one guide and three text changes | parts | no |
-| MengTo/Skills | Most is already here; adapt four texts, add no new skill | ideas | no |
 | Jakubantalik/transitions.dev | A few timing rules for Blood Studio; none of the code | numbers | no |
-| Bndrwe/bob | Baku covers its jobs | no | optional, AI |
+| Bndrwe/bob | A capable small modeller, but Baku covers its jobs | no | optional, AI |
 | DeepanshuMishraa/sheet | Designs web pages, which we do not make | no | skip |
 
-**bob, Baku or Blender?** Baku alone is enough. bob is better at exact hard parts such as gears, threads and clean cuts. Baku is better at everything with textures, sculpting, baking, simulation or repair. Plain Blender stays only for building MPFB and Rocketbox people. The full table is in `reference-repos/Bndrwe__bob.md`.
+**bob, Baku or Blender?** Baku alone is enough. bob is better at exact hard parts such as gears, threads and clean cuts. Baku is better at sculpting, baking light, simulation and repair. Plain Blender stays only for building MPFB and Rocketbox people. The full table is in `reference-repos/Bndrwe__bob.md`.
 
 ## Categories to build, best first
 
-### 1. hair-light: hair that shades itself and the face
+### 1. craft-notes: know why a picture looks rendered
 
-- **Gain:** believable people in close shots. Hair gets a dark inside and a soft shadow on forehead, neck and collar. Now every root is equally dark, whatever lies above it.
-- **Source:** humanoit `31ebd492`, `src/hair-studio/locks/optics.js` (`densityGrid`), `strand-light.js`, `strand-shadow.js`, `short-cuts.js`.
-- **Target:** new `packages/real-actor/src/hair-light.ts`; changes in `fur.ts`, `skin.ts`, `strand-hair.ts`; tests beside the existing fur tests.
-- **Replaces:** the constant `uRootShade` darkening for scalp hair. Animal fur may keep it until compared.
-- **New weight:** no dependency. One 3D texture per hairstyle, rebuilt when hair moves. Not measured.
-- **Licence:** MIT notice of "Avetis Zakharyan and Humanoit contributors".
-- **Compare:** one `growStrandHair` person, same pose and camera, in three lights: sun from above, side, behind. Add a five-second head turn. Look for the shadow under the fringe, a dark parting, and no flicker. Draw the turn forwards and in shuffled order: frames must be identical. Record frame time and memory.
-- **Needs:** `real-actor` ported to TSL, with the shared lights and shadows.
-- **First step:** the light at rest on one haircut. Then movement. Then the four new cuts. Sorted transparent strands only if edges still look wiry.
+- **Gain:** the AI builds with the right faults from the start, finds what gives a picture away, and stops repairing the wrong thing. It needs nothing from the port, so it can be done today.
+- **First part, the most useful:** the list "Why a frame looks rendered" in [the nanolize table](refs-tools-nanolize-cards.md). It covers order, sameness, edges, gloss, contact, colour, size and history, with the votes that limit it. The same table says which numbers were measured by the authors and which are opinions. Keep that difference in the guide.
+- **Second part:** rules for hands and poses, the walk test for rooms, frame composition, movements large enough to be seen, food, and roads.
+- **Third part, judging:** a judge must first tell known photographs from known renders. Two judges who know nothing score, and the lower score counts. One picture against one picture proves little. Change one part per round and go back if it is worse. If a flaw survives two similar changes, change the experiment.
+- **Source:** nanolize `1eabee60`, `nano-code2video/harness/kit/cards/{real,density,frame,light,lens,motion,food,paving,fitout,assets,nature,wet}.md` and `docs/{PHOTO,LIMITATIONS}.md`; MengTo `e822e1e0`, the skills marked "take" in [its table](refs-tools-mengto.md); shader-skills `6b5b79a6`, four files.
+- **Target:** `skill-data/core/references/film.md` (building), `review.md` (looking) and `camera.md`; `.claude/skills/compare-video/references/qa-workflow.md` (judging); `.claude/skills/analyze-ref-video/SKILL.md` (movement sheet); four files in `.claude/skills/shader-art-coding/`.
+- **New weight:** a few pages of text. No new skill. The realism list should fit on one screen, or nobody will use it.
+- **Licence:** ideas in our own words. The MIT notice for the shader texts is already here.
+- **Compare:** two fresh agents dress the same empty kitchen table, one with the notes and one without; judge the pictures without knowing which is which. Repeat it with a broken hand grip.
+- **Needs:** nothing, except that the four shader files wait for the shader-skill merge.
 
-### 2. small-camera: pictures that look filmed by a real device
-
-- **Gain:** phone, dash camera, action camera, security camera and news footage. Viewers know this look at once, and small faults hide in it.
-- **Source:** nanolize `1eabee60`, `nano-code2video/harness/kit/camlike.py`, `kit/cards/camlike.md`.
-- **Target:** new `packages/film-stage/src/small-camera.ts`; `post-meta.ts`; a panel entry in Blood Studio if effects are listed there.
-- **Replaces:** the `cctv` screen effect.
-- **New weight:** no dependency, one post pass. Not measured.
-- **Licence:** Apache-2.0: keep the notice and say what was changed.
-- **Compare:** the same shot walking from a room into sunlight, with the present look and with `phone`, beside a real phone clip the owner may use. The picture should be too bright for a moment and then settle.
-- **Needs:** the ported post chain. The exposure curve is measured once per shot and stored, so a frame stays a function of time. Decide where it is stored together with whoever ports rendering.
-- **Doubt:** the preset numbers are the author's estimates. Leave rolling shutter for later; it needs several poses per frame.
-
-### 3. studies-refresh: 106 more studies, readable as WGSL
+### 2. studies-refresh: 106 more studies, readable as WGSL
 
 - **Gain:** the AI finds fogged glass, carpet footprints, wet streets and more, and can use them in the new renderer.
 - **Source:** glsl-studies `fbd8580b`.
-- **Target:** `scripts/real-asset/stock/optics.json` (pin), `scripts/setup_optics.ts` (index without `showcases/`), `packages/blood-studio/tools/pictures/plan.ts:32` (pinned previews), every text that says 547, and the header reader in `.claude/skills/shader-art-coding/tool/src/`.
+- **Repair the updater first.** `scripts/setup_optics.ts` checks the pinned commit only when it has just cloned. If `vault/glsl-studies` exists, a new pin changes nothing, and `--check` counts files without comparing the commit. It has to compare the vault's commit with the pin, fetch and check out when they differ, and report a difference in `--check`. Until then a person must delete `vault/glsl-studies` before running setup.
+- **Target:** `scripts/setup_optics.ts` as above; `scripts/real-asset/stock/optics.json` (pin); `packages/blood-studio/tools/pictures/plan.ts:32` (pinned previews); every text that says 547; the header reader in `.claude/skills/shader-art-coding/tool/src/`. Leaving out `showcases/` needs no change: the indexer already returns 653.
 - **New weight:** a larger optional download; nothing in a film.
-- **Licence:** MIT, and the notices in `THIRD_PARTY_NOTICES.md`.
+- **Licence:** MIT, and the notices in `THIRD_PARTY_NOTICES.md`. Which notice goes with which study is in `reference-repos/gokayfem__glsl-studies.md`.
 - **Compare:** port all 653. Report how many compile, and draw at least 20 beside the upstream preview at 1.2 seconds. My trial on the 106 new ones: 0 were rewritten as they are, 105 after a header rewrite, and 96 of those compiled. None were drawn.
 - **Needs:** `t3/port-shader-skill-wgsl` merged. This adds to that category and does not repeat it.
 
-### 4. baku-ready: safe now, Blood later
+### 3. hair-light: hair that shades itself and the face
 
-- **Gain:** model work does not break on the next Baku update, and setup stops changing global folders.
+- **Gain:** believable people in close shots. Hair gets a dark inside and a soft shadow on forehead, neck and collar. Now every root is equally dark, whatever lies above it.
+- **Who gains:** only people whose hair is made of strands (`growStrandHair`, `hairCardsToStrands`). Hair made of cards, which most Rocketbox and MPFB people have, stays as it is unless it is turned into strands first.
+- **Source:** humanoit `31ebd492`. Light: `src/hair-studio/locks/optics.js` (`densityGrid`), `strand-light.js`, `strand-detail.js`, `strand-shadow.js`, `curves.js` (only the strand layout). Cuts: `short-cuts.js`, `src/portrait/scalp.js` (`hairline`), `src/portrait/surface.js` (`smooth`, `random`).
+- **Target:** new `packages/real-actor/src/hair-light.ts`; changes in `fur.ts`, `skin.ts`, `strand-hair.ts`; tests beside the fur tests.
+- **How it stays a function of time:** see "The hair grid" below.
+- **Replaces:** the constant `uRootShade` for scalp hair. Animal fur may keep it until compared.
+- **New weight:** no dependency. One small 3D texture per hairstyle, made once when the person loads. Not measured.
+- **Licence:** MIT notice of "Avetis Zakharyan and Humanoit contributors".
+- **Compare:** one `growStrandHair` person, same pose and camera, in three lights: sun from above, side, behind. Add a five-second head turn. Look for the shadow under the fringe, a dark parting, and no flicker. Draw the turn forwards and in shuffled order: frames must be identical. Record frame time and memory.
+- **Needs:** `real-actor` ported to TSL, with the shared lights and shadows.
+- **First step:** the light on one haircut at rest. Then the head turn. Then the four new cuts. Sorted transparent strands only if edges still look wiry.
+- **Two small parts for the same worker,** both compared by looking: the knit pattern (`src/clothing/shader-wool.js`) to replace the chevrons that `actor-fx.ts` draws for `knit`, and dots where beard and brow hairs leave the skin (`src/portrait/fiber-contact.js`).
+
+**The hair grid.** Our strands are curves that the graphics card bends, but their points also exist in ordinary memory: `Groom.data` in `fur.ts` holds the root and three control points of every strand in the head's rest pose. So:
+
+1. When the person loads, walk along each curve on the processor, add its length to a small 3D grid around the head, and store hair density and open sky per cell. No time goes in.
+2. When drawing, each point of a strand already knows its rest position: root plus curve, before turning and wind. Look the grid up there. Turn the light into the head's rest pose with the inverse of the head bone. Upstream does the same, so a new light needs no new grid.
+3. The skin of the head uses its own rest position. Neck, collar and shoulders belong to other bones, so their world position is turned into the head's rest pose.
+4. A frame then depends only on the pose and light at that time, which depend only on time.
+
+**Limit:** a strand blown far from its rest place keeps the shading of its rest place. For short hair this should not show. For long loose hair there is a second step: for the frame's time, repeat the same wind formula on the processor for a fixed choice of at most 768 strands and fill the grid again. Upstream does this for its shadow and never feeds one result into the next. Do it only if the comparison shows a fault.
+
+**Not to copy:** upstream assumes a head centred at (0, 1.61, 0.01) metres in its cuts, and that light 0 is the key and light 1 the fill in its skin shadow. Ours must use the person's own head and any of our lights.
+
+### 4. small-camera: pictures that look filmed by a real device
+
+- **Gain:** phone, news, dash camera, action camera and security footage. Viewers know this look at once.
+- **Source:** nanolize `1eabee60`, `nano-code2video/harness/kit/camlike.py`, `kit/cards/camlike.md`. All its numbers are the author's estimates.
+- **Not one pass, but four parts:** lens, shutter and focus, exposure, finish.
+- **Straight kinds first: `phone` and `broadcast`.** Their lines are straight, so our normal camera is the right lens. They need these hooks:
+
+| Part | Hook in the renderer | New or there |
+| --- | --- | --- |
+| Shutter | `Shutter.angle` in `packages/live-studio/src/shutter.ts` = 360 × frames per second × exposure time. At 24 fps, 1/2000 s is 4.3° and 1/50 s is 173° | there |
+| Focus | Everything sharp: `dof: false` in the post options | there |
+| Exposure | Read the picture small, in linear light, before tone mapping, a few times per second. Compute the late reaction once, store the curve with the film, read it by time | **new** |
+| Finish | Grain, vignette, sharpening, glow and colour fringes of `film-stage/post.ts`, set by the preset | there |
+| Finish | Noise that grows in shadows and with gain, lifted shadows, softer corners | **new, small** |
+
+- **Bent kinds second: `action`, `dash` and `security`.** The author warns that the lens is "a real bent projection, not a distortion of a straight picture". A normal camera cannot draw it. The film would be drawn wider and larger with a straight lens, then bent. To keep the centre as sharp as 4K:
+
+| Kind | Width of view | Picture to draw first | Pixels, against 4K |
+| --- | --- | --- | --- |
+| `action` | 110° | 5175 × 2911 | 1.8 times |
+| `dash` | 113° | 6067 × 3413 | 2.5 times |
+| `security` | 127° | 7697 × 4330 | 4.0 times |
+
+  I calculated these from its lens formula; they are not measured times. One layer of the last one takes about 267 MB in half-float colour, and four times that with 4× smoothing. A security picture is soft anyway, so a smaller source is worth trying first. The hooks: a drawing camera separate from the film camera, a remap step after scene light, focus and motion blur but before noise and sharpening, and one function that says where a 3D point lands, because labels, titles and clicks in Studio would otherwise miss.
+- **Leave for later:** rolling shutter. It needs several poses inside one frame.
+- **Target:** new `packages/film-stage/src/small-camera.ts` (presets and exposure curve); `post.ts` and `post-meta.ts`; the exposure data beside the film's other baked data; a panel entry in Blood Studio if effects are listed there.
+- **Replaces:** the `cctv` screen effect, once `security` exists. Not before.
+- **New weight:** no dependency. For the straight kinds, one small reading per metered moment, once per shot. Not measured.
+- **Licence:** Apache-2.0: keep the notice and say what was changed.
+- **Compare:** the same shot walking from a room into sunlight, with the present look and with `phone`, beside a real phone clip the owner may use. The picture should be too bright for a moment and then settle. Drawing frames in shuffled order must give identical pictures.
+- **Needs:** the ported post chain and render pipeline. Decide where the curve is stored together with whoever ports rendering.
+
+### 5. baku-ready: safe now, Blood later
+
+- **Gain:** model work does not break on the next Baku update, and setup stops changing the owner's computer without asking.
 - **Source:** Baku v0.7.5 and development commit `6c7a8b8b`.
-- **Target:** `scripts/baku.ts`, `scripts/setup_check_probes.ts`, `.claude/skills/baku-handoff/SKILL.md`, `skill-data/core/references/baku.md`.
-- **Now:** pin 0.7.5, remove the global skill copies and warnings, read the card's real memory instead of assuming 6 GB.
+- **Every path that installs or copies outside the repository today:**
+
+| Command | What runs | What it changes outside |
+| --- | --- | --- |
+| `bun run setup --profile real-film` (`README.md:11`, `INSTALL.md`, `skill-data/core/references/setup.md`) | `scripts/setup.mjs`, `attemptBakuSetup` | everything in the next row |
+| `bun run setup --profile full` | same | same |
+| `bun run setup:baku`, `bun run baku setup` | `scripts/baku.ts`, `runBakuSetup` | installs the **newest** stable Baku if `ba` is missing (line 696) and adds it to `Path`; sets the user variable `BAKU_RUNTIME_DIR`; writes `%APPDATA%\baku\config.json`; copies the skill to `~/.claude/skills/baku` and `~/.gemini/config/skills/baku` |
+| `bun run baku init-config` | `runBakuInitConfig` | writes `%APPDATA%\baku\config.json` |
+
+- **Target:** `scripts/baku.ts`, `scripts/setup.mjs`, `scripts/setup_check_probes.ts`, `INSTALL.md`, `README.md`, `.claude/skills/baku-handoff/SKILL.md`, `skill-data/core/references/{baku,setup}.md`.
+- **Now:** ordinary setup no longer installs Baku; it only says whether `ba` is there. `setup:baku` installs exactly 0.7.5. Remove the global skill copies and the two warnings about them. Read the card's real memory instead of assuming 6 GB.
 - **Later:** the four recipes as `.blood` files, once a Windows release supports them.
 - **New weight and licence:** none. Run `ba` as a program; never link it.
-- **Compare:** same recipe, same model, before and after. This needs a computer with `ba`, so not this one.
+- **Compare:** same recipe, same model, before and after. This needs a computer with `ba`, so not this one. A dry run must list no path outside the repository except the program itself and its own settings.
 - **Needs:** the port of `scripts`. It should not port the JavaScript recipes to something else first.
 
-### 5. craft-notes: fewer wrong repairs
+### 6. effects-lessons: frost, and better fire and lightning
 
-- **Gain:** the AI finds why a hand, foot or shadow looks wrong before changing numbers, and compares pictures more fairly.
-- **Source:** MengTo `e822e1e0` (four skills), nanolize `docs/PHOTO.md` and `LIMITATIONS.md`, shader-skills `6b5b79a6` (four files).
-- **Target:** `skill-data/core/references/film.md`, `.claude/skills/analyze-ref-video/SKILL.md`, `.claude/skills/compare-video/references/qa-workflow.md`, and the four files in `.claude/skills/shader-art-coding/`.
-- **New weight:** a few pages of text. No new skill.
-- **Licence:** the MIT notice for the shader texts is already here. The rest is written in our own words.
-- **Compare:** give two fresh agents the same broken hand grip, one with the notes and one without.
-- **Needs:** nothing except the shader files, which wait for the shader-skill merge. Could be done today.
+- **Gain:** frost that grows over a window, which we do not have, and known faults to check in our fire and lightning.
+- **Source:** MengTo `e822e1e0`, `agent-skills/game-combat/`: `ice-frost-skill-vfx/assets/frost-growth.mjs` (213 lines), and the texts of `fire-smoke-skill-vfx` and `lightning-energy-skill-vfx`.
+- **Target:** a new frost function beside `createInteriorWindowMaterial` in `film-stage/src/surfaces.ts`; changes to `createVolumetricFire`, `createElectricalArc` and `createStormLightning` only where a comparison shows a gain.
+- **Frost fits our time rule:** every branch has an arrival time, worked out once from a seed. A frame asks which branches have arrived.
+- **New weight:** no dependency. **Licence:** MIT notice for the frost code; the lessons are in our own words.
+- **Compare:** our fire and lightning now against the list in [the MengTo table](refs-tools-mengto.md), one change at a time.
+- **Needs:** the ported materials. **Doubt:** frost serves few films. Do the fire and lightning checks during their port and frost when somebody asks.
 
-### 6. studio-motion: a checklist, not a build
+### 7. studio-motion: a checklist, not a build
 
 Give the six timing rules in `reference-repos/Jakubantalik__transitions.dev.md` to the agent polishing Blood Studio. Use Blood's own springs. No separate category is needed.
+
+## Belongs to refs-water-sky
+
+- The two WebGPU worlds in shader-skills, `worlds/landscape-engine` and `worlds/dive`. I did not judge them.
+- MengTo's creek (`3d/3d-ultra-realistic-water`), harbour (`3d/3d-harbour-water`) and splash (`game-combat/water-crystal-skill-vfx`).
+- nanolize's `sky.md`.
 
 ## Doubtful
 
 | Idea | Source | Doubt |
 | --- | --- | --- |
-| Numbers that tell a render from photographs | nanolize `kit/photostats.py` | Its own notes say most render frames get no remark, and it needs about 20 fitting photographs per film. Try it on finished frames before building |
-| Ice and crystal ray tracer | MengTo `tide-crystal.mjs`, `frost-energy.mjs` | Pretty, but only a few films need ice. Build it when a film asks |
-| Transparent, sorted hair strands | humanoit `strand-spans.js` | Much code. Do it only if category 1 is not enough |
-| Humanoit people imported by command | humanoit exports | Licence keeps the files out of the repository, and its hair and skin look plainer after export. Try one by hand first |
+| Skin relief map | humanoit Soft Porcelain `normal.png` | It has the fine crossing lines of real skin; our pores are round pits. But it is one person's torso, 7.4 MB, with a faint seam. Try it on a close hand or neck before adding |
+| Veins on hands | humanoit `src/extremities/hand-veins.js` | We have none. It needs a map of the hand drawn for each body. Only for very close hands |
+| Faces copied from a filmed performance | humanoit `src/motion/face-performance.js` | We have nothing like it. It turns face landmarks from a video into movement, and needs MediaPipe and a model. Only if a film wants it |
+| Numbers that tell a render from photographs | nanolize `kit/photostats.py` | Its own notes say most render frames get no remark, and it needs about 20 fitting photographs per film |
+| Ice with light traced through it | MengTo `frost-energy.mjs`, `tide-crystal.mjs` | Few films need ice. Build it when a film asks |
+| Transparent, sorted hair strands | humanoit `strand-spans.js` | Much code. Only if category 3 is not enough |
+| Humanoit people imported by command | humanoit exports | Licence keeps the files out of the repository, and hair and skin look plainer after export. Try one by hand first |
 | bob as a second modeller | bob | Two ways to do one thing |
 
 ## Skills
 
-No complete new skill is worth adding. Worth adapting, by name: `character-rig`, `animate-human-and-robot-hands`, `video-to-animations` and one rule from `aaa-realism-persistence` (MengTo), and the newer `shader-art-coding` texts (gokayfem). Not worth it: `nano-coding` and `nano-code2video` (nanolize), the four `transitions-*` skills, `sheet-design-guide`, `bob`, and the twelve `humanoit-*` skills, which need their program.
+No complete new skill is worth adding. Every skill has its verdict in the MengTo table. Not worth it elsewhere: `nano-coding` and `nano-code2video` (nanolize), the four `transitions-*` skills, `sheet-design-guide`, `bob`, and the twelve `humanoit-*` skills, which need their program.
 
 ## Report
 
-**What now works:** nothing in the product changed. The survey, nine repository files, four install notes and `upstream.json` are written.
+**What now works:** nothing in the product changed. The survey, two tables, nine repository files, four install notes and `upstream.json` are written.
 
 **Evidence**
 
 - All nine repositories were cloned to `E:\mc-webgpu\ref\repos` and read at the commits in `upstream.json`.
+- All 24 nanolize cards and the 140 MengTo skills in the six named groups were read. The lists in both tables were checked against the folders by script: none is missing.
 - `diff` shows our Baku skill equals v0.7.5, and our shader skill equals upstream `b57fd2695` plus our edits.
 - The WGSL porter was built in a scratch folder and run on 106 studies: 105 rewritten after a header change, 96 compiled in Chrome's WebGPU.
-- Pictures and output: `E:\mc-webgpu\scratch\refs\tools`.
+- Humanoit's three free skin maps, Meta's body picture, Rocketbox's and MPFB's sample pictures, and both knit patterns were looked at: `E:\mc-webgpu\scratch\refs\tools\look`.
+- nanolize's shake test was run on our nine recorded camera shakes: eight pass.
 
 **What does not work or was not done**
 
 - No downloaded program was run: Baku, bob, Sheet and Humanoit are judged from source, documents and their own pictures.
-- The ported studies were not drawn. The job waited in the graphics card queue behind other agents.
+- The ported studies were compiled but not drawn. The job waited in the graphics card queue behind other agents.
+- Our people were compared through the libraries' sample pictures, not through a new render.
 - No speed or memory of any proposed part was measured.
-- The two WebGPU worlds in shader-skills and the hosted transitions.dev demos were not looked at.
+- The seven film branches of nanolize, the two worlds in shader-skills and the hosted transitions.dev demos were not read.
+- Epic's page about using MetaHumans outside Unreal asks for a sign-in, so its terms were not read.
+- The Baku steps were checked against its installer and our scripts, not carried out.
 
 **Ledger rows changed:** none.
 
 **Friction logged:** none. The scratch build with Blood 0.0.22 worked on the first try.
 
-**Commits:** see `git log -- docs/port/refs/refs-tools.md`.
+**Commits:** see `git log -- docs/port/refs/`.

@@ -27,6 +27,8 @@ Our index should therefore go from 547 to 653 studies, not to 1,000.
 
 These are finished pictures of one view, not materials for a mesh. A film uses one as a full-screen insert, or takes a pattern function out of it. Do not port them all in advance.
 
+**The updater ignores a new pin.** `scripts/setup_optics.ts` compares the commit only just after it has cloned. On a computer that already has `vault/glsl-studies`, changing the pin does nothing, and `--check` counts files without looking at the commit. This has to be repaired together with the pin. Until then, delete `vault/glsl-studies` first and run setup again.
+
 **What needs WGSL.** I tried it with the porter from `t3/port-shader-skill-wgsl`, built in a scratch folder:
 
 | Step | Result on the 106 new studies |
@@ -39,15 +41,26 @@ So one small addition to the porter, reading this header, opens most of the new 
 
 ## What we leave out
 
-`tools/` (its own Python viewer), `review/`, `showcases/` and the galleries.
+`tools/` (its own Python viewer), `review/`, `showcases/` and the galleries. Our indexer already skips `showcases/`: it returns 653 studies without a change.
 
 ## Weight
 
-The clone is 233 MB without history, most of it previews. Our catalogue records the present sparse copy, without previews, as 11.78 MB; the new one was not measured. Nothing enters a film unless a study is used. Speed was not measured.
+The source is 239 MB, most of it previews. Our catalogue records the present sparse copy, without previews, as 11.78 MB; the new one was not measured. Nothing enters a film unless a study is used. Speed was not measured.
 
 ## Fit
 
-MIT, plus `THIRD_PARTY_NOTICES.md`: some studies contain David Hoskins' hash, whose notice must travel with the code. The studies are procedural pictures driven by a time value. At least three new ones use a `sin` hash that differs between graphics cards; our checker reports it. Active: last change 14 December.
+MIT, plus `THIRD_PARTY_NOTICES.md`, which I read in full. When a study's code is used, these notices travel with it:
+
+| Author | What | Licence |
+| --- | --- | --- |
+| David Hoskins | "Hash without sine", in more than 136 studies | MIT, notice required |
+| Stephen Hill, through MJP's Baking Lab | ACES tone curve, terrain studies | MIT, notice required |
+| Inigo Quilez | Shape functions, smooth joins, Voronoi edges | MIT, notice required |
+| Krzysztof Narkowicz | Short ACES curve, 143 studies and more | CC0 |
+| Austin Appleby | MurmurHash3 finish | public domain |
+| Jorge Jimenez; Mark Jarzynski and Marc Olano | Noise formula; `pcg3d` hash | published papers, cited |
+
+`credit.md` says which study uses what. The studies are procedural pictures driven by a time value. At least three new ones use a `sin` hash that differs between graphics cards; our checker reports it. Active: last change 14 December.
 
 One problem on our side: `packages/blood-studio/tools/pictures/plan.ts:32` loads previews from the moving `main` branch. It should use the pinned commit.
 
@@ -65,8 +78,8 @@ Read commit `fbd8580b`. Listed the changes against our pin with `git diff --name
 | --- | --- | --- |
 | `<group>/lib/*.glsl`, `<group>/animated/*.glsl` | `vault/glsl-studies/`, not tracked | copied by `bun run setup:optics` |
 | `skin/lib/01`, `skin/lib/08` | `packages/real-actor/src/skin.ts`, `actor-fx.ts` | adapted, in the repository |
-| others named in `sota-webgl2-ecosystem-catalog.md` | files named there | adapted, in the repository |
+| others named in `sota-webgl2-ecosystem-catalog.md`, under car paint, thin film and weathering | the files that catalogue names; it does not give the study numbers | adapted, in the repository |
 
 **Keep:** our index leaves out `showcases/`.
 
-**Update:** `git diff --name-status fbd8580b..HEAD -- '*.glsl' ':!showcases'`, change the pin, run `bun run setup:optics --only glsl-studies`, then `shader port` and `shader check` over the changed files.
+**Update:** `git diff --name-status fbd8580b..HEAD -- '*.glsl' ':!showcases'`, change the pin, delete `vault/glsl-studies` until the updater is repaired, run `bun run setup:optics --only glsl-studies`, then `shader port` and `shader check` over the changed files.

@@ -4,7 +4,7 @@
 
 **What it does:** turns a short text script into a solid 3D model and a picture. **Who uses it:** the AI.
 
-**Why it could help:** gears, threads, brackets and other exact hard parts, with a check that nothing is hollow, loose or floating. It cannot sculpt, bake light or simulate cloth. The full comparison is in `../reference-repos/Bndrwe__bob.md`.
+**Why it could help:** gears, threads, brackets and other exact hard parts, with a check that nothing is hollow, loose or floating. It also does photo textures, fur, weather and simple moving characters. It cannot sculpt or simulate cloth, and I found no way to bake light. Its built-in wood and marble leave it only as a flat colour, unless Blender bakes them. The full comparison is in `../reference-repos/Bndrwe__bob.md`.
 
 | | |
 | --- | --- |

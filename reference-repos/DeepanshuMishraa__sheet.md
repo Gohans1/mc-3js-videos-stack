@@ -12,13 +12,13 @@ Nothing. The nearest use would be sketching a Studio screen before building it. 
 
 ## What we leave out
 
-- The program and its 72 AI tools.
+- The program and its AI tools. There are 56 in `sheet-server/src/tools.json`; its README still says 72.
 - `skills/sheet-design-guide`: only works with the program.
 - Its 30 image shaders (Paper): design backgrounds, not realistic film. Not studied closely.
 
 ## Weight
 
-87 MB Windows download. The clone is 93 MB.
+87 MB Windows download. The source is 52 MB.
 
 ## Fit
 

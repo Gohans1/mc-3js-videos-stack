@@ -20,13 +20,13 @@ Our copy equals upstream commit `b57fd2695` plus our own edits. That was checked
 ## What we leave out
 
 - `showcases/`: 347 before and after GLSL pairs with a catalogue and viewer. They compare library functions that the running `shader-skill` category already ports and draws. The same shaders are in glsl-studies under `showcases/`.
-- `worlds/`: two complete WebGPU worlds, 31 MB. They are applications with their own engine. **Not examined**; the world and sky surveys are the better place to judge them.
+- `worlds/`: two complete WebGPU worlds. **They belong to the survey refs-water-sky**, which decides about them. For that survey: `worlds/landscape-engine` is MIT, copyright SamG-Coder, written in Rust with about 12,400 lines of WGSL, and explains its wet ground in `docs/wetness.md`; `worlds/dive` is MIT, copyright Maksymilian Dendura. I did not judge them.
 - The upstream `scripts/glsl_tools.py`. Ours adds two things, and the port replaces it with a Blood tool.
 - `adapters/`, `prompts/`, `evals/`, `gallery/`: for other agents and for the website.
 
 ## Weight
 
-A few short texts in the skill, nothing in a film. The clone is 59 MB without history.
+A few short texts in the skill, nothing in a film. The source is 57 MB.
 
 ## Fit
 

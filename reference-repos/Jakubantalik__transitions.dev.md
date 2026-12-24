@@ -32,7 +32,7 @@ These belong in the polish running on `t3/blood-studio-visual-overhaul`, as a li
 
 ## Weight
 
-A few numbers. No dependency, nothing in a film. The clone is 74 MB.
+A few numbers. No dependency, nothing in a film. The source is 44 MB.
 
 ## Fit
 

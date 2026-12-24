@@ -1,10 +1,12 @@
 # MengTo/Skills
 
-**Verdict: already have most, take parts.** The good rendering ideas came in on 13 and 17 December. What is new since then is mostly about games and the author's own videos. Four texts are worth adapting.
+**Verdict: already have most, take parts.** The good rendering ideas came in on 13 and 17 December. Still worth taking: lessons on judging, hands, rooms, fire and lightning, and code that grows frost.
 
 ## What it is
 
-About 290 skills for AI agents: web design, 3D, games, video editing and the author's own publishing routine.
+310 skills for AI agents in 12 groups: web design, 3D, games, video editing and the author's own publishing routine.
+
+**Every skill's verdict is in [the skill table](../docs/port/refs/refs-tools-mengto.md).**
 
 ## Already here
 
@@ -12,43 +14,37 @@ Commits `82fc37f3`, `b58122d1`, `38fb5a73`, `e9dea895`, `19d2d70d` and `6914c7ec
 
 ## What we take
 
-| Skill | Reason | Goes to |
+Paths are under `agent-skills/`.
+
+| Skill | Gives | Goes to |
 | --- | --- | --- |
-| `game-development/character-rig` (new, 19 December) | A table from what you see, to the first test, to the repair; and one fixed order for solving a pose: hips, feet, torso, leading hand, second hand, then cloth. A search found no such table for people here | `skill-data/core/references/film.md`, the part on performance |
-| `procedural-film/animate-human-and-robot-hands` (missed before) | Pose the object first, then the thumb and an opposing finger. Hand over an object without a jump. Let empty fingers open before they close | same |
-| `game-development/video-to-animations` (new, 20 December) | A movement sheet with separate columns for what was seen and what was guessed, and two clocks that tie the reference to the film at each contact | `.claude/skills/analyze-ref-video`, as a movement section |
-| `game-development/aaa-realism-persistence` (new, 19 December), one rule | If a flaw survives two similar changes, change the experiment, not the number | `.claude/skills/compare-video/references/qa-workflow.md` |
+| `mac-development/3d-realism-with-dream-loop`, `3d/3d-wood-lighting-scorecard`, `game-development/aaa-realism-persistence`, `workflow/workflow-score-to-target` | How to judge: two judges who know nothing, one change per round, go back if worse, and change the experiment when a flaw survives twice | `.claude/skills/compare-video/references/qa-workflow.md` |
+| `3d/3d-kasumidera-ultra-realism`, `game-development/build-ultra-realistic-game-interiors`, `video-editing/review-video-scenes` | What to change first when a scene looks false; the walk test for rooms; keeping facts, taste and open questions apart | `skill-data/core/references/review.md` |
+| `game-development/character-rig`, `procedural-film/animate-human-and-robot-hands` | From what you see to the test to the repair; one order for solving a pose; hands that hold and hand over | `skill-data/core/references/film.md` |
+| `game-development/video-to-animations` | A movement sheet that keeps seen and guessed apart | `.claude/skills/analyze-ref-video/SKILL.md` |
+| `game-development/build-japanese-driving-towns` | How a shop front gets depth and how early a road sign stands | `createStreetFrontage` |
+| `game-combat/ice-frost-skill-vfx/assets/frost-growth.mjs` | Frost that grows on a surface. We have none | `packages/film-stage/src/surfaces.ts` |
+| `game-combat/fire-smoke-skill-vfx`, `lightning-energy-skill-vfx` | Faults to look for in our fire and lightning | `packages/film-stage/src/volumetric-fx.ts`, `day-night.ts` |
 
-Write these ideas into our own files. Do not add them as separate skills: each would overlap a skill we already have.
+About ten more skills give one line each; the table names them. Write the ideas into our own files. Do not add them as separate skills: each would overlap a skill we already have.
 
-## Looked at and left out
+**Water** (`3d-ultra-realistic-water`, `3d-harbour-water`, `water-crystal-skill-vfx`) belongs to the survey refs-water-sky.
 
-| Skill | Reason |
-| --- | --- |
-| `video-editing/review-video-scenes` (new) | Approval rules for one person's channel. `compare-video` covers the general part |
-| `3d/simulate-character-cloth` | A good recipe, but tied to one armoured character and to physics that steps forward. `actor-fx.ts` already bakes wind on clothes |
-| `procedural-film/light-photorealistic-threejs-sets` | `skill-data/lighting` goes further |
-| `procedural-film/block-first-person-camera-motion` | One small curve; camera moves are in `film-stage` and `camera-lab` |
-| `3d/stage-3d-portraits` | Lids, focus and portraits are already in `real-actor` |
-| `procedural-film/direct-procedural-short-films`, `design-motion-for-shot-transitions` | Overlap `cinetic` |
-| `game-vfx`, `game-bosses`, `procedural-dungeons` (new) | Games |
-| `create-project-history`, `plan-youtube-tutorial` (new) | The author's own routine |
-| Web design, publishing, HeyGen, RunPod and similar | Not films, or paid services |
-| Ice and crystal ray tracer (`tide-crystal.mjs`, `frost-energy.mjs`), put off in the first import | Still doubtful, see the survey |
+## What we leave out
 
-The other skills were judged from their names and descriptions only.
+Page design, game rules, publishing, tools for the Codex program, paid services for models and avatars, and the author's own routines. The ice and crystal ray tracer (`frost-energy.mjs`, `tide-crystal.mjs`) stays doubtful: few films need ice.
 
 ## Weight
 
-A few hundred lines of text. No dependency, nothing in a film. The clone is 352 MB.
+A few pages of text and one frost function (213 lines upstream). No dependency. The source is 229 MB.
 
 ## Fit
 
-MIT; the notice is needed if text is copied. Active: 13,900 stars, last change 21 December.
+MIT; the notice is needed where code or text is copied, so for the frost code. Frost fits our time rule, because each branch has an arrival time. The combat code is GLSL for three.js r170 and would be rewritten in TSL. Active: 13,900 stars, last change 21 December.
 
 ## Evidence
 
-Read commit `e822e1e0`: the list of all skills, the commits since our import, and the main texts named above. Most linked reference files were not read. No script was run.
+Read commit `e822e1e0`: the main text of all 140 skills in the groups 3D, procedural film, game development, game combat, media and video editing; the descriptions of the other 170; and the commits since our import. A script checked that the table misses none of the 140. Not every linked reference file was read. No upstream script was run.
 
 ## Following upstream
 
@@ -58,9 +54,9 @@ Read commit `e822e1e0`: the list of all skills, the commits since our import, an
 | Upstream path | Our path | Kind |
 | --- | --- | --- |
 | skills behind the `mengto-*` tests | `packages/film-stage`, `film-props`, `real-actor`, `live-studio` | adapted, in the repository |
-| `agent-skills/game-development/character-rig` | `skill-data/core/references/film.md` | idea only, proposed |
-| `agent-skills/procedural-film/animate-human-and-robot-hands` | `skill-data/core/references/film.md` | idea only, proposed |
-| `agent-skills/game-development/video-to-animations` | `.claude/skills/analyze-ref-video/SKILL.md` | idea only, proposed |
-| `agent-skills/game-development/aaa-realism-persistence` | `.claude/skills/compare-video/references/qa-workflow.md` | idea only, proposed |
+| `agent-skills/game-combat/ice-frost-skill-vfx/assets/frost-growth.mjs` | `packages/film-stage/src/surfaces.ts` | to be adapted, proposed |
+| the other skills under "What we take" | the files named there | idea only, proposed |
 
-**Update:** `git log --oneline e822e1e0..HEAD -- agent-skills`, then read new folders under `3d`, `procedural-film` and `game-development`. The `mengto-*` tests prove that the code parts still work.
+**Keep:** our own words and names; frost read from arrival times.
+
+**Update:** `git diff --stat e822e1e0..HEAD -- agent-skills/3d agent-skills/procedural-film agent-skills/game-development agent-skills/game-combat agent-skills/video-editing agent-skills/mac-development/3d-realism-with-dream-loop agent-skills/workflow/workflow-score-to-target`, then read what is new. The `mengto-*` tests prove that the code parts still work.

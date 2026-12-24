@@ -12,46 +12,76 @@
 | Running cost | Free. Uses the graphics card and memory while it works, so it must not run beside a render |
 | Licence | GPL-3.0-or-later. Films made with it are yours |
 
-None of the steps below were run on Jeff's computer.
+None of these steps were run on Jeff's computer. They were checked by reading Baku's installer and our `scripts/baku.ts`.
+
+## Before you start
+
+**Install Baku yourself, before you run this repository's setup.** `bun run setup --profile real-film` (the command in `README.md` and `INSTALL.md`) and `bun run setup:baku` install the *newest* Baku if they find none. They also copy its skill into `~/.claude` and `~/.gemini`, set a user variable and write a settings file. If Baku is already there they do not install it again, but they still do the rest. Until category 5 of the survey is done, there is no switch to stop that.
+
+You need Windows 10 (1809) or newer on a 64-bit computer, and Git for Windows, which holds the program that checks the download.
 
 ## Install (Windows, PowerShell)
 
-Baku's own command installs the newest stable version:
+1. Install exactly 0.7.5:
 
-```powershell
-irm https://anoma.ly/release/baku/cli/stable/install-ps1 | iex
-```
+   ```powershell
+   & ([scriptblock]::Create((irm https://anoma.ly/release/baku/cli/stable/install-ps1))) -Version 0.7.5
+   ```
 
-To stay on 0.7.5, the same script has a `-Version` option:
+   Do not add `-NoPath`: `bun run baku` also finds Baku without `Path`, but the AI types `ba` directly.
 
-```powershell
-& ([scriptblock]::Create((irm https://anoma.ly/release/baku/cli/stable/install-ps1))) -Version 0.7.5
-```
+2. Give Baku a short working folder. Windows cuts off one kind of path that is too long:
 
-The script checks the download's signature, for which it needs OpenSSH or OpenSSL 3. Git for Windows has both. Add `-NoPath` if `Path` should stay as it is.
+   ```powershell
+   [Environment]::SetEnvironmentVariable('BAKU_RUNTIME_DIR', 'C:\baku', 'User')
+   ```
 
-**Do not copy its skill into a global skill folder.** This repository already has it in `.claude/skills/baku`. For the same reason do not run `bun run setup:baku` yet: today it copies skills into `~/.claude` and `~/.gemini`.
+3. **Close PowerShell and open a new one**, so that it sees both changes.
 
-Windows limits the length of one kind of path that Baku uses. If it reports a problem there, set the user variable `BAKU_RUNTIME_DIR` to `C:\baku`.
+4. In this repository, after `bun install`, write Baku's settings:
+
+   ```powershell
+   bun run baku init-config
+   ```
+
+   This creates `%APPDATA%\baku\config.json`. Without it the check below says Baku is not ready.
+
+At the end the installer suggests copying its skill to a global folder. **Do not.** This repository already has it in `.claude/skills/baku`.
 
 ## Check
 
-`ba --version`, then `bun run baku doctor` in this repository.
+```powershell
+ba --version
+bun run baku doctor
+```
+
+The first should name 0.7.5. The second should call the settings `safe`. It will also warn that the Claude and the Antigravity skill are missing. **Ignore those two warnings**: they mean the global copies we do not want.
 
 ## Remove
 
-```powershell
-& ([scriptblock]::Create((irm https://anoma.ly/release/baku/cli/stable/install-ps1))) -Uninstall
-```
+1. Run the uninstaller:
 
-Then delete what it leaves in `%LOCALAPPDATA%\baku`, `%APPDATA%\baku` and `C:\baku`, and the variable `BAKU_RUNTIME_DIR` if you set it.
+   ```powershell
+   & ([scriptblock]::Create((irm https://anoma.ly/release/baku/cli/stable/install-ps1))) -Uninstall
+   ```
+
+2. It leaves some things. Delete these folders if they exist: `%LOCALAPPDATA%\baku`, `%APPDATA%\baku`, `%USERPROFILE%\.baku` and `C:\baku`.
+3. In Windows, open **Edit environment variables for your account**. Remove `BAKU_RUNTIME_DIR`, and remove `%LOCALAPPDATA%\baku\bin` from `Path`. The uninstaller does not do this.
+4. If this repository's setup was ever run, also delete `%USERPROFILE%\.claude\skills\baku` and `%USERPROFILE%\.gemini\config\skills\baku`.
 
 ## What it changes
 
-Files in `%LOCALAPPDATA%\baku`, and the user `Path` unless `-NoPath` is given.
+| Place | By |
+| --- | --- |
+| `%LOCALAPPDATA%\baku`: program and working state | installer |
+| `%LOCALAPPDATA%\baku\bin` in your `Path` | installer |
+| `BAKU_RUNTIME_DIR` | step 2 |
+| `%APPDATA%\baku\config.json` | step 4 |
+| `C:\baku`, with its cache in `C:\baku\shader-cache` | Baku while it runs; `%USERPROFILE%\.baku` instead if step 2 is skipped |
 
 ## Risks
 
-- The next release removes the script language our recipes use.
+- A coming release removes the script language our recipes use, and an update would break them. **Do not run `ba update`.** I found no update that starts by itself.
 - Its makers certify only processor rendering on Windows, not graphics drivers.
-- I found no mention of telemetry in its README or docs folder. The source was not searched for it.
+- Our settings are written for a card with 6 GB. They are safe on a larger one, only cautious.
+- Telemetry: its README and docs do not mention any. In the source the word appears mainly in the code for its cloud render service, which we do not use. I did not trace that code.
