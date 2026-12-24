@@ -61,7 +61,7 @@ fn mainImage(fragCoord: vec2f) -> vec4f {
             }
             let caustic = pow(0.5+0.5*sin(9.0*p.x+2.3*sin(5.0*p.z+frame.time*0.4)),8.0);
             col = base*(0.25+1.25*max(dot(n,light),0.0))*(1.0+0.35*caustic);
-            col += vec3f(0.025,0.13,0.15)*pow(1.0-max(dot(-rd,n),0.0),3.0);
+            col += vec3f(0.025,0.13,0.15)*pow(1.0-saturate(dot(-rd,n)),3.0);
             col = mix(water,col,beerTransmittance(vec3f(0.19,0.13,0.11),t));
             break;
         }

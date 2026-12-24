@@ -27,6 +27,7 @@ pub struct Library {
     pub modules: Vec<str>
     /// The `//!` header of each module.
     pub headers: Vec<str>
+    pub root: str
     priv at: Map<str, u64>
 }
 
@@ -140,7 +141,7 @@ pub fn Item.signature(it: Item) -> str {
 }
 
 pub fn Library.load(folder: str) -> Library needs { std.sys.Fs } fails { Error } {
-    let lib = Library { items: [], modules: [], headers: [], at: Map.new() }
+    let lib = Library { items: [], modules: [], headers: [], root: folder.clone(), at: Map.new() }
     for m in MODULES {
         let source = read("$folder/wgsl/$m.wgsl")?
         let header: Vec<str> = []
@@ -154,7 +155,10 @@ pub fn Library.load(folder: str) -> Library needs { std.sys.Fs } fails { Error }
                 if lib.at.contains(it.name) { fail Error { message: "wgsl/$m.wgsl:${it.line}: `${it.name}` is defined twice" } }
                 lib.at.insert(it.name.clone(), lib.items.len())
             }
-            lib.items.push(it.clone())
+            let own = it.clone()
+            // `fn a2d(…)` and `fn a3d(…)` on neighbouring lines share the comment above the first.
+            if (it.kind is .Fn) && it.lead == "\n" && !lib.items.is_empty() { own.lead = lib.items[lib.items.len() - 1].lead.clone() }
+            lib.items.push(own)
         }
     }
     lib
@@ -226,8 +230,8 @@ pub fn Library.bundle(lib: Library, source: str, items: Vec<Item>, docs: bool) -
 }
 
 /// Several files as one shader. A later file's declaration replaces an earlier one of the same name,
-/// and what `mainImage` does not reach is left out.
-pub fn compose(sources: Vec<str>, names: Vec<str>) -> str fails { Error } {
+/// and what `mainImage` does not reach, also through library code, is left out.
+pub fn Library.compose(lib: Library, sources: Vec<str>, names: Vec<str>) -> str fails { Error } {
     let all: Vec<Item> = []
     let last: Map<str, u64> = Map.new()
     for i in 0..sources.len() {
@@ -244,9 +248,12 @@ pub fn compose(sources: Vec<str>, names: Vec<str>) -> str fails { Error } {
         let name = queue[at].clone()
         at += 1
         if picked.contains(name) { continue }
-        let .Some(i) = last.get_cloned(name) else { continue }
-        picked.insert(name)
-        for u in all[i].uses { queue.push(u.clone()) }
+        picked.insert(name.clone())
+        if last.get_cloned(name) is .Some(i) {
+            for u in all[i].uses { queue.push(u.clone()) }
+        } else if lib.at.get_cloned(name) is .Some(i) {
+            for u in lib.items[i].uses { queue.push(u.clone()) }
+        }
     }
     let out = ""
     for i in 0..all.len() {
@@ -270,7 +277,8 @@ test "a declaration keeps its comments and knows what it uses" {
 }
 
 test "the last file wins and unused code goes" {
+    let lib = Library { items: [], modules: [], headers: [], root: "", at: Map.new() }
     let a = "fn h() -> f32 { return 1.0; }\nfn dead() {}\nfn mainImage(c: vec2f) -> vec4f { return vec4f(h()); }"
-    let out = compose([a, "fn h() -> f32 { return 2.0; }"], ["a", "b"])?
+    let out = lib.compose([a, "fn h() -> f32 { return 2.0; }"], ["a", "b"])?
     assert out.contains("2.0") && !out.contains("return 1.0") && !out.contains("dead")
 }

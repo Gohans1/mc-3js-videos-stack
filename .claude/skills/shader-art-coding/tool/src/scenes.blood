@@ -1,0 +1,327 @@
+/// What the preview page draws: every template and multipass scene as WGSL with its controls.
+/// Controls come from comments in the shaders: `// @render time=2.0`, `// @variant QUALITY=1`,
+/// `// @mode 2 Relief normals` and `// @knob WIND 0 1.8 0.05 Wind strength`.
+namespace scenes
+
+/// A shader file, or the folder name of a multipass scene.
+pub struct Scene {
+    pub name: str
+    pub json: std.json.Value
+    /// The complete image shader, then every pass.
+    pub shaders: Vec<(str, str)>
+}
+
+/// Template names, then multipass scene names, each in order.
+pub fn names(root: str) -> Vec<str> needs { std.sys.Fs } fails { library.Error } {
+    let out: Vec<str> = []
+    for file in list(root, "templates")? {
+        if file.ends_with(".wgsl") { out.push(file[..file.len() - 5].clone()) }
+    }
+    for folder in list(root, "multipass")? {
+        if has(root, "multipass/$folder/scene.json") { out.push(folder.clone()) }
+    }
+    out.sort()
+    out
+}
+
+pub fn list(root: str, folder: str) -> Vec<str> needs { std.sys.Fs } fails { library.Error } {
+    let out: Vec<str> = []
+    let entries = try { std.sys.Fs.list("$root/$folder")? } catch {
+        std.sys.IoError { kind, .. } => fail library.Error { message: "cannot list $root/$folder: $kind" },
+    }
+    for e in entries { out.push(e.name.clone()) }
+    out
+}
+
+pub fn has(root: str, path: str) -> bool needs { std.sys.Fs } {
+    try { std.sys.Fs.exists("$root/$path")? } catch { _ => false }
+}
+
+priv fn text(s: str) -> std.json.Value { .Str { value: s.clone() } }
+priv fn number(s: str) -> std.json.Value { .Number { value: std.json.Number { text: s.clone() } } }
+
+priv struct Source { path: str, code: str }
+
+/// `name` is a scene of the skill, or the path of a WGSL file.
+pub fn load(lib: library.Library, root: str, name: str) -> Scene needs { std.sys.Fs } fails { library.Error } {
+    if name.ends_with(".wgsl") {
+        let slashed = name.replace("\\", "/")
+        let parts = slashed.split("/")
+        let file = parts[parts.len() - 1].clone()
+        return single(lib, file[..file.len() - 5].clone(), slashed.clone(), library.read(name)?)?
+    }
+    if has(root, "templates/$name.wgsl") {
+        return single(lib, name.clone(), "templates/$name.wgsl", library.read("$root/templates/$name.wgsl")?)?
+    }
+    multipass(lib, root, name)?
+}
+
+priv fn single(lib: library.Library, name: str, path: str, code: str) -> Scene fails { library.Error } {
+    let image = lib.bundle(code, library.parse(code, path)?, false)?
+    let out = std.json.object()
+    out.push("image", text(image))
+    controls(mut out, [Source { path: path.clone(), code: code.clone() }], [image.clone()], .None)
+    Scene { name: name.clone(), json: out.finish(), shaders: [("image", image)] }
+}
+
+priv fn multipass(lib: library.Library, root: str, name: str) -> Scene needs { std.sys.Fs } fails { library.Error } {
+    let folder = "multipass/$name"
+    let file = "$folder/scene.json"
+    if !has(root, file) { fail library.Error { message: "no scene `$name` in templates/ or multipass/" } }
+    let source = library.read("$root/$file")?
+    let scene = try { std.json.Value.parse(source)? } catch {
+        std.json.Bad { at, .. } => fail library.Error { message: "$file: bad JSON at byte $at" },
+    }
+    let sources: Vec<Source> = []
+    let shaders: Vec<(str, str)> = []
+    let out = std.json.object()
+    let image = shader(lib, root, folder, scene.get_view("image"), mut sources)?
+    out.push("image", text(image))
+    shaders.push(("image", image))
+    let passes = std.json.object()
+    if scene.get_view("passes") is .Some(.Object { keys, values }) {
+        for i in 0..keys.len() {
+            let code = shader(lib, root, folder, .Some(values.get(i)), mut sources)?
+            passes.push(keys.get(i), text(code))
+            shaders.push((keys.get(i).clone(), code))
+        }
+    }
+    out.push("passes", passes.finish())
+    if scene is .Object { keys, values } {
+        for i in 0..keys.len() {
+            if keys.get(i) != "image" && keys.get(i) != "passes" && keys.get(i) != "labels" { out.push(keys.get(i), values.get(i)) }
+        }
+    }
+    let codes: Vec<str> = []
+    for s in shaders { codes.push(s.1.clone()) }
+    controls(mut out, sources, codes, scene.get_view("labels"))
+    Scene { name: name.clone(), json: out.finish(), shaders }
+}
+
+/// One pass: its files composed, its constants set, its library code added.
+priv fn shader(lib: library.Library, root: str, folder: str, spec: Option<view std.json.Value>, mut sources: Vec<Source>) -> str needs { std.sys.Fs } fails { library.Error } {
+    let codes: Vec<str> = []
+    let paths: Vec<str> = []
+    let .Some(it) = spec else { fail library.Error { message: "$folder/scene.json: `image` is missing" } }
+    if it.get_view("files") is .Some(.List { items }) {
+        for i in 0..items.len() {
+            if items.get(i).as_str() is .Some(file) {
+                let path = if file.starts_with("templates/") { file.clone() } else { "$folder/$file" }
+                let code = library.read("$root/$path")?
+                let known = false
+                for s in sources { if s.path == path { known = true } }
+                if !known { sources.push(Source { path: path.clone(), code: code.clone() }) }
+                codes.push(code)
+                paths.push(path)
+            }
+        }
+    }
+    let joined = lib.compose(codes, paths)?
+    if it.get_view("set") is .Some(.Object { keys, values }) {
+        for i in 0..keys.len() { joined = set_const(joined, keys.get(i), values.get(i).encode())? }
+    }
+    lib.bundle(joined, library.parse(joined, folder)?, false)?
+}
+
+priv fn position(s: str, needle: str) -> Option<u64> { try { .Some(s.find(needle)?) } catch { NotFound {} => .None } }
+
+/// `const NAME: T = value; // note` in three parts: up to the value, the value, the rest.
+priv fn declared(line: str) -> Option<(str, str, str)> {
+    let Some(at) = position(line, "= ") else { return .None }
+    let Some(end) = position(line, ";") else { return .None }
+    .Some((line[..at + 2].clone(), line[at + 2..end].trim().clone(), line[end..].clone()))
+}
+
+/// `const NAME: T = old;` with a new value.
+pub fn set_const(code: str, name: str, value: str) -> str fails { library.Error } {
+    let lines: Vec<str> = []
+    let found = false
+    for line in code.split("\n") {
+        if !found && line.starts_with("const $name:") {
+            if declared(line) is .Some((start, _, rest)) {
+                lines.push("$start$value$rest")
+                found = true
+            }
+        } else { lines.push(line.clone()) }
+    }
+    if !found { fail library.Error { message: "no `const $name: … = …;` to set" } }
+    std.text.join(lines, "\n")
+}
+
+priv fn const_value(code: str, name: str) -> Option<str> {
+    for line in code.split("\n") {
+        if line.starts_with("const $name:") {
+            if declared(line) is .Some((_, old, _)) { return .Some(old) }
+        }
+    }
+    .None
+}
+
+/// Whether `code` compares DEBUG_MODE with `mode`.
+priv fn uses_mode(codes: Vec<str>, mode: u64) -> bool { codes[0].contains("DEBUG_MODE == $mode") }
+
+/// The text after `mode` in the comment on DEBUG_MODE: `0 final | 2 normals`.
+priv fn legend(comment: str, mode: u64) -> Option<str> {
+    let parts = if comment.contains("|") { comment.split("|") } else { comment.split(", ") }
+    for part in parts {
+        let piece = part.trim()
+        if piece.starts_with("$mode ") || piece.starts_with("$mode=") { return .Some(capital(piece["$mode".len() + 1..].trim())) }
+    }
+    .None
+}
+
+priv fn capital(s: str) -> str { 
+    if s.is_empty() { return "" }
+    let first = std.text.ascii_upper_str(s[..1].clone())
+    let rest = s[1..].clone()
+    "$first$rest"
+ }
+
+/// `// @tag rest` lines.
+priv fn tagged(sources: Vec<Source>, tag: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for s in sources {
+        for line in s.code.split("\n") {
+            if line.starts_with("// @$tag ") { out.push(line["// @$tag ".len()..].trim().clone()) }
+        }
+    }
+    out
+}
+
+/// `NAME=value` settings that the shader names as worth a check of their own.
+pub fn variants(code: str) -> Vec<str> { tagged([Source { path: "", code: code.clone() }], "variant") }
+
+priv fn controls(mut out: std.json.ObjectBuilder, sources: Vec<Source>, codes: Vec<str>, labels: Option<view std.json.Value>) {
+    for line in tagged(sources, "render") {
+        if line.starts_with("time=") && codes.len() == 1 { out.push("time", number(line[5..].clone())) }
+    }
+
+    let comment = ""
+    for s in sources {
+        for line in s.code.split("\n") {
+            if line.starts_with("const DEBUG_MODE:") {
+                if position(line, "//") is .Some(at) { comment = line[at + 2..].trim().clone() }
+            }
+        }
+    }
+    let modes: Vec<std.json.Value> = []
+    for mode in 0u64..10u64 {
+        if mode != 0 && !uses_mode(codes, mode) { continue }
+        let label = if mode == 0 { "Final" } else { legend(comment, mode) ?? "Debug $mode" }
+        for line in tagged(sources, "mode") {
+            if mode != 0 && line.starts_with("$mode ") { label = line["$mode ".len()..].clone() }
+        }
+        if labels is .Some(own) {
+            if own.get_view("$mode") is .Some(.Str { value }) { label = value.clone() }
+        }
+        let one = std.json.object()
+        one.push("value", number("$mode"))
+        one.push("label", text(label))
+        modes.push(one.finish())
+    }
+    out.push("modes", array(modes))
+
+    let qualities: Vec<str> = []
+    let normal = const_value(codes[0], "QUALITY")
+    for line in tagged(sources, "variant") {
+        if line.starts_with("QUALITY=") { qualities.push(line[8..].clone()) }
+    }
+    if normal is .Some(level) {
+        out.push("quality", number(level))
+        if !qualities.contains(level) { qualities.push(level.clone()) }
+    }
+    qualities.sort()
+    let levels: Vec<std.json.Value> = []
+    for q in qualities { levels.push(number(q)) }
+    out.push("qualities", array(levels))
+
+    let knobs: Vec<std.json.Value> = []
+    let seen: Set<str> = Set.new()
+    for line in tagged(sources, "knob") {
+        let words = line.split(" ")
+        if words.len() < 5 { continue }
+        let name = words[0].clone()
+        if seen.contains(name) { continue }
+        let value: Option<str> = .None
+        for code in codes {
+            if value is .None { value = const_value(code, name) }
+        }
+        let .Some(start) = value else { continue }
+        seen.insert(name.clone())
+        let one = std.json.object()
+        let rest = line[words[0].len() + words[1].len() + words[2].len() + words[3].len() + 4..].clone()
+        one.push("name", text(name))
+        one.push("value", number(start))
+        one.push("min", number(words[1]))
+        one.push("max", number(words[2]))
+        one.push("step", number(words[3]))
+        one.push("label", text(rest))
+        knobs.push(one.finish())
+    }
+    out.push("knobs", array(knobs))
+}
+
+priv fn array(items: Vec<std.json.Value>) -> std.json.Value {
+    let out = std.buf.new<std.json.Value>()
+    for it in items { out.push(it.clone()) }
+    .List { items: out }
+}
+
+/// Every WGSL file of the templates and the multipass scenes, from the skill folder.
+pub fn sources(root: str) -> Vec<str> needs { std.sys.Fs } fails { library.Error } {
+    let out: Vec<str> = []
+    for file in list(root, "templates")? { if file.ends_with(".wgsl") { out.push("templates/$file") } }
+    for folder in list(root, "multipass")? {
+        for file in list(root, "multipass/$folder")? { if file.ends_with(".wgsl") { out.push("multipass/$folder/$file") } }
+    }
+    out.sort()
+    out
+}
+
+priv fn scripts(root: str, files: Vec<str>) -> str needs { std.sys.Fs } fails { library.Error } {
+    let out: Vec<str> = []
+    for file in files { out.push(library.read("$root/$file")?) }
+    std.text.join(out, "\n")
+}
+
+/// JSON that can stand inside a `<script>` element.
+priv fn embedded(data: str) -> str { data.replace("</", "<\\/") }
+
+/// The preview page as one file that needs nothing else. With `job` it also carries the harness.
+pub fn page(root: str, all: Vec<Scene>, job: Option<str>) -> str needs { std.sys.Fs } fails { library.Error } {
+    let scenes = std.json.object()
+    let files: Vec<str> = ["viewer/gpu.js", "viewer/source.js", "viewer/camera.js"]
+    for s in all {
+        scenes.push(s.name, s.json)
+        if s.json.get_view("renderer") is .Some(.Str { value }) { files.push("multipass/${s.name}/$value") }
+    }
+    files.push("viewer/viewer.js")
+    if job is .Some(_) { files.push("viewer/harness.js") }
+    let catalog = std.json.object()
+    catalog.push("host", text(library.read("$root/viewer/host.wgsl")?))
+    catalog.push("scenes", scenes.finish())
+    let html = library.read("$root/viewer/viewer.html")?
+        .replace("/*CATALOG*/", embedded(catalog.finish().encode()))
+        .replace("/*SCRIPTS*/", scripts(root, files)?)
+    if job is .Some(data) {
+        return html.replace("<script type=\"module\">", "<script type=\"application/json\" id=\"job\">${embedded(data)}</script>\n<script type=\"module\">")
+    }
+    html
+}
+
+/// A page that only compiles.
+pub fn harness(root: str, job: str) -> str needs { std.sys.Fs } fails { library.Error } {
+    let code = scripts(root, ["viewer/gpu.js", "viewer/source.js", "viewer/harness.js"])?
+    "<!doctype html><meta charset=\"utf-8\"><script type=\"application/json\" id=\"job\">${embedded(job)}</script>\n<script type=\"module\">\n$code\n</script>"
+}
+
+test "a legend names its modes" {
+    assert legend("0 final | 2 normals | 3 foam mask", 3) == .Some("Foam mask")
+    assert legend("3 quartz, chalcedony and rind masks", 3) == .Some("Quartz")
+    assert legend("0=accumulated, 1=raw", 1) == .Some("Raw")
+    assert legend("0 final", 4) == .None
+}
+
+test "a constant is set in place" {
+    assert set_const("const A: i32 = 0; // legend\nconst B: f32 = 1.0;", "A", "2")? == "const A: i32 = 2; // legend\nconst B: f32 = 1.0;"
+}

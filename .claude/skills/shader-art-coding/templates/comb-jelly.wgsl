@@ -71,7 +71,7 @@ fn mainImage(fragCoord: vec2f) -> vec4f {
         let back = (ro+rd*hit.y)/RADII;
         let n = normalize(front/RADII);
         let path = hit.y-hit.x;
-        let rim = pow(1.0-max(dot(n,-rd),0.0),2.2);
+        let rim = pow(1.0-saturate(dot(n,-rd)),2.2);
         let nearRows = combSurface(front,px);
         let farRows = combSurface(back,px);
         let transmission = exp(-path*vec3f(0.16,0.10,0.085));

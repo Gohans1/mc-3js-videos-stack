@@ -1,0 +1,104 @@
+/// `shader check`: static rules, then every shader through the browser's own WGSL compiler.
+namespace check
+
+@derive(std.Json)
+priv struct Unit { at: str, code: str, modes: Vec<i64>, qualities: Vec<i64>, knobs: Vec<std.json.Value> }
+
+@derive(std.Json)
+priv struct Job { host: str, units: Vec<Unit> }
+
+const MAP: str = "\nfn map(p: vec3f) -> vec2f { return vec2f(length(p) - 1.0, 0.0); }\n"
+const MAIN: str = "\nfn mainImage(fragCoord: vec2f) -> vec4f { return vec4f(0.0); }\n"
+
+/// Helper code on its own, with stand-ins for what a whole shader has.
+priv fn helpers(lib: library.Library, code: str, at: str) -> Unit fails { library.Error } {
+    let whole = code.clone()
+    let has_map = false
+    let has_main = false
+    for it in library.parse(code, at)? {
+        if it.name == "map" { has_map = true }
+        if it.name == "mainImage" { has_main = true }
+    }
+    if !has_map { whole.push(MAP) }
+    if !has_main { whole.push(MAIN) }
+    Unit { at: at.clone(), code: lib.bundle(whole, library.parse(whole, at)?, false)?, modes: [0], qualities: [], knobs: [] }
+}
+
+priv fn scene_units(scene: scenes.Scene, at: str, mut units: Vec<Unit>) {
+    let modes: Vec<i64> = []
+    let qualities: Vec<i64> = []
+    let knobs: Vec<std.json.Value> = []
+    if scene.json.get_view("modes") is .Some(.List { items }) {
+        for i in 0..items.len() { if items.get(i).get_view("value") is .Some(v) { modes.push(v.as_i64() ?? 0) } }
+    }
+    if scene.json.get_view("qualities") is .Some(.List { items }) {
+        for i in 0..items.len() { qualities.push(items.get(i).as_i64() ?? 0) }
+    }
+    if scene.json.get_view("knobs") is .Some(.List { items }) {
+        for i in 0..items.len() { knobs.push(items.get(i).clone()) }
+    }
+    for (stage, code) in scene.shaders {
+        let image = stage == "image"
+        units.push(Unit {
+            at: if image { at.clone() } else { "$at/$stage" }
+            code: code.clone()
+            modes: if image { modes.clone() } else { [0] }
+            qualities: if image { qualities.clone() } else { [] }
+            knobs: knobs.clone()
+        })
+    }
+}
+
+/// Compiles in Chrome; the page prints each error itself. Nothing is drawn, so it needs no turn on
+/// the graphics card.
+priv fn compile(root: str, units: Vec<Unit>) -> bool needs { std.sys.Host } fails { library.Error } {
+    let job = std.json.encode(Job { host: library.read("$root/viewer/host.wgsl")?, units: units.clone() })
+    let page = scenes.harness(root, job)?
+    try {
+        browser.run(browser.Job { page, folder: ".", what: "check ${units.len()} shaders", lock: "", quiet_s: 120 })?
+    } catch { browser.Error { message } => fail library.Error { message } }
+}
+
+pub fn files(lib: library.Library, paths: Vec<str>, defs: bool, standalone: bool) -> bool needs { std.sys.Host } fails { library.Error } {
+    let units: Vec<Unit> = []
+    let errors: u64 = 0
+    for path in paths {
+        let code = library.read(path)?
+        errors += report(lint.shader(code, path, !defs)?)
+        if standalone { units.push(Unit { at: path.clone(), code, modes: [0], qualities: [], knobs: [] }) }
+        else if defs { units.push(helpers(lib, code, path)?) }
+        else { scene_units(scenes.load(lib, lib.root, path)?, path, mut units) }
+    }
+    compile(lib.root, units)? && errors == 0
+}
+
+/// Everything the skill ships.
+pub fn all(lib: library.Library) -> bool needs { std.sys.Host } fails { library.Error } {
+    let units: Vec<Unit> = []
+    let errors = report(lint.library_rules(lib)?) + report(skill.rules(lib.root)?)
+    if library.read("${lib.root}/references/library-index.md")? != guide.index(lib) {
+        errors += report([lint.Finding { level: .Error, at: "references/library-index.md", message: "stale; run `shader index`" }])
+    }
+    for m in lib.modules { units.push(helpers(lib, library.read("${lib.root}/wgsl/$m.wgsl")?, "wgsl/$m.wgsl")?) }
+    for path in scenes.sources(lib.root)? {
+        errors += report(lint.shader(library.read("${lib.root}/$path")?, path, path.starts_with("templates/"))?)
+    }
+    for name in scenes.names(lib.root)? { scene_units(scenes.load(lib, lib.root, name)?, name, mut units) }
+    for s in skill.snippets(lib.root)? {
+        errors += report(skill.drift(lib, s)?)
+        if s.kind is .Fragment { continue }
+        errors += report(lint.shader(s.code, s.at, s.kind is .Complete)?)
+        units.push(helpers(lib, "${s.code}\n${s.earlier}", s.at)?)
+    }
+    compile(lib.root, units)? && errors == 0
+}
+
+/// Prints findings; how many are errors.
+priv fn report(found: Vec<lint.Finding>) -> u64 needs { std.sys.Stdio } {
+    let errors: u64 = 0
+    for f in found {
+        std.sys.Stdio.eprintln(f.line())
+        if f.level is .Error { errors += 1 }
+    }
+    errors
+}

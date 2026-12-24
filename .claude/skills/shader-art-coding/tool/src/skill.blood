@@ -1,0 +1,155 @@
+/// Rules for the skill's own documents: the Agent Skills format, and WGSL blocks that compile.
+namespace skill
+
+@derive(Copy, Eq, Show)
+pub enum Kind { Complete, Helpers, Fragment }
+
+/// A `wgsl` code block of a document.
+pub struct Snippet {
+    pub at: str
+    pub code: str
+    pub kind: skill.Kind
+    /// Declarations of earlier blocks in the same document that this one does not replace.
+    pub earlier: str
+}
+
+priv fn documents(root: str) -> Vec<str> needs { std.sys.Fs } fails { library.Error } {
+    let out: Vec<str> = []
+    for name in scenes.list(root, "references")? { if name.ends_with(".md") { out.push("references/$name") } }
+    out.sort()
+    out.push("SKILL.md")
+    out
+}
+
+priv fn kind_of(code: str, items: Option<Vec<library.Item>>) -> Kind {
+    if code.contains("fn mainImage(") { return .Complete }
+    let Some(all) = items else { return .Fragment }
+    for it in all { if it.kind is .Other { return .Fragment } }
+    if all.is_empty() { .Fragment } else { .Helpers }
+}
+
+pub fn snippets(root: str) -> Vec<Snippet> needs { std.sys.Fs } fails { library.Error } {
+    let out: Vec<Snippet> = []
+    for path in documents(root)? { blocks(path, library.read("$root/$path")?, mut out) }
+    out
+}
+
+priv fn blocks(path: str, page: str, mut out: Vec<Snippet>) {
+    let known: Vec<library.Item> = []
+    let lines = page.split("\n")
+    let i: u64 = 0
+    while i < lines.len() {
+        i += 1
+        if !lines[i - 1].starts_with("```wgsl") { continue }
+        let at = "$path:${i + 1}"
+        let body: Vec<str> = []
+        while i < lines.len() && !lines[i].starts_with("```") {
+            body.push(lines[i].clone())
+            i += 1
+        }
+        let code = std.text.join(body, "\n")
+        let items: Option<Vec<library.Item>> = try { .Some(library.parse(code, at)?) } catch { library.Error { .. } => .None }
+        let kind = kind_of(code, items)
+        let own: Set<str> = Set.new()
+        if items is .Some(all) { for it in all { own.insert(it.name.clone()) } }
+        let kept: Vec<library.Item> = []
+        let earlier = ""
+        for it in known {
+            if own.contains(it.name) { continue }
+            earlier.push("${it.text}\n")
+            kept.push(it.clone())
+        }
+        if kind is .Helpers {
+            if items is .Some(all) { for it in all { kept.push(it.clone()) } }
+            known = kept
+        }
+        out.push(Snippet { at, code, kind, earlier })
+    }
+}
+
+/// A block may reuse a library name only for the library's own code.
+pub fn drift(lib: library.Library, s: Snippet) -> Vec<lint.Finding> fails { library.Error } {
+    let out: Vec<lint.Finding> = []
+    if s.kind is .Fragment { return out }
+    for it in library.parse(s.code, s.at)? {
+        if !(it.kind is .Fn) { continue }
+        if lib.get(it.name) is .Some(own) {
+            if squeezed(own.text) != squeezed(it.text) {
+                out.push(lint.Finding { level: .Error, at: s.at.clone(), message: "`${it.name}` differs from ${own.module}: use that version or another name" })
+            }
+        }
+    }
+    out
+}
+
+/// Without comments and spaces.
+priv fn squeezed(code: str) -> str {
+    let all = try { port.tokens(code)? } catch { port.Error { .. } => return code.clone() }
+    let out = ""
+    for t in all { out.push("${t.text} ") }
+    out
+}
+
+priv fn bad(at: str, message: str) -> lint.Finding { lint.Finding { level: .Error, at: at.clone(), message: message.clone() } }
+
+/// Front matter rules, from the text between the `---` lines.
+priv fn front_matter(front: str) -> Vec<lint.Finding> {
+    let out: Vec<lint.Finding> = []
+    let description = ""
+    let inside = false
+    for line in front.split("\n") {
+        if line.starts_with("name: ") && line[6..].trim() != "shader-art-coding" {
+            out.push(bad("SKILL.md", "the name must equal the folder name `shader-art-coding`"))
+        }
+        if line.starts_with("description:") {
+            inside = true
+            let rest = line[12..].trim()
+            if rest != ">-" && rest != ">" { description.push(rest) }
+        } else if inside && line.starts_with(" ") { description.push(" ${line.trim()}") }
+        else { inside = false }
+        if line.contains("[") && line.contains(",") && line.ends_with("]") {
+            out.push(bad("SKILL.md", "use block-style YAML lists in the frontmatter"))
+        }
+    }
+    if description.is_empty() { out.push(bad("SKILL.md", "missing description")) }
+    if description.len() > 1024 { out.push(bad("SKILL.md", "the description has ${description.len()} bytes; 1024 is the most")) }
+    out
+}
+
+pub fn rules(root: str) -> Vec<lint.Finding> needs { std.sys.Fs } fails { library.Error } {
+    let text = library.read("$root/SKILL.md")?
+    let parts = text.split("\n---\n")
+    if !text.starts_with("---\n") || parts.len() < 2 { return [bad("SKILL.md", "missing YAML frontmatter")] }
+    let out = front_matter(parts[0])
+    let body = text[parts[0].len() + 5..].clone()
+    if body.count("\n") > 500 { out.push(bad("SKILL.md", "the body is over 500 lines: move detail into references/")) }
+    for path in documents(root)? {
+        if path == "SKILL.md" { continue }
+        if !body.contains(path) { out.push(bad("SKILL.md", "$path is not linked")) }
+        let page = library.read("$root/$path")?
+        if page.count("\n") > 100 && !page.contains("## Contents") { out.push(bad(path, "over 100 lines without a `## Contents` section")) }
+    }
+    let quoted = body.split("`")
+    for i in 0..quoted.len() {
+        let path: view str = quoted[i]
+        if i % 2 == 0 || path.contains(" ") || path.contains("*") || path.contains("<") { continue }
+        for folder in ["references/", "templates/", "multipass/", "wgsl/", "viewer/", "tool/"] {
+            if path.starts_with(folder) && !scenes.has(root, path) { out.push(bad("SKILL.md", "links the missing file $path")) }
+        }
+    }
+    out
+}
+
+test "blocks of a document build on earlier ones" {
+    let out: Vec<Snippet> = []
+    blocks("a.md", "```wgsl\nfn a() -> f32 { return 1.0; }\n```\ntext\n```wgsl\nfn b() -> f32 { return a(); }\n```\n```wgsl\nlet x = 1.0;\n```", mut out)
+    assert out.len() == 3
+    assert out[1].at == "a.md:6"
+    assert out[1].earlier == "fn a() -> f32 { return 1.0; }\n"
+    assert out[2].kind == .Fragment
+}
+
+test "front matter rules" {
+    assert front_matter("name: shader-art-coding\ndescription: >-\n  Draws.\n").is_empty()
+    assert front_matter("name: other\nallowed: [a, b]").len() == 3
+}

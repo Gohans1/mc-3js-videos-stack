@@ -208,6 +208,8 @@ fn lightOpticalDepth(p: vec3f, lightDir: vec3f) -> f32 {
 
 fn shadeBackdropAndBench(ro: vec3f, rd: vec3f, lightDir: vec3f, lightCol: vec3f, tFloor: ptr<function, f32>) -> vec3f {
     *tFloor = iPlane(ro, rd, vec3f(0.0, 1.0, 0.0), 1.035);
+    // Before the early return: WGSL allows derivatives only where every pixel arrives.
+    let gridWidth = fwidth((ro.xz + rd.xz * (*tFloor)) * 2.0);
     let env = studioEnv(rd, lightDir);
     if ((*tFloor) <= 0.0 || (*tFloor) > 34.0) {
         *tFloor = 34.0;
@@ -215,7 +217,7 @@ fn shadeBackdropAndBench(ro: vec3f, rd: vec3f, lightDir: vec3f, lightCol: vec3f,
     }
     let pf = ro + rd * (*tFloor);
     // Brushed slate lab bench with subtle metric grid
-    let g = abs(fract(pf.xz * 2.0 - 0.5) - 0.5) / max(fwidth(pf.xz * 2.0), vec2f(0.002));
+    let g = abs(fract(pf.xz * 2.0 - 0.5) - 0.5) / max(gridWidth, vec2f(0.002));
     let gridLine = 1.0 - min(min(g.x, g.y), 1.0);
     let albedo = mix(vec3f(0.042, 0.048, 0.058), vec3f(0.075, 0.088, 0.105), 0.35 * gridLine);
 

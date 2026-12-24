@@ -10,11 +10,58 @@ priv enum Verb {
         @cli.Command(default: "", help: "a file of `fbm(vec2,int) = fbm2d` lines that names overloads") names: str,
         @cli.Command(short: "o", default: "", help: "write here instead of printing") out: str,
     },
+    @cli.Command(help: "list the library's modules")
+    Modules { @cli.Command(help: "print JSON") json: bool },
+    @cli.Command(help: "find library functions by word")
+    Search { @cli.Command(positional: true, help: "words from a name, a use or a description") words: Vec<str> },
+    @cli.Command(help: "show where the shipped shaders call a function")
+    Examples { @cli.Command(positional: true, help: "exact function name") name: str },
+    @cli.Command(help: "print library functions with everything they use")
+    Snippet {
+        @cli.Command(positional: true, help: "exact function names") names: Vec<str>,
+        @cli.Command(help: "print a three.js module of TSL nodes") tsl: bool,
+        @cli.Command(help: "leave out the one-line descriptions") no_docs: bool,
+        @cli.Command(help: "print JSON") json: bool,
+    },
+    @cli.Command(help: "add the library code a shader uses to it")
+    Bundle {
+        @cli.Command(positional: true, help: "the WGSL file") file: str,
+        @cli.Command(help: "leave out the one-line descriptions") no_docs: bool,
+        @cli.Command(help: "add uniforms and entry points, for a host of your own") host: bool,
+        @cli.Command(short: "o", default: "", help: "write here instead of printing") out: str,
+    },
+    @cli.Command(help: "check WGSL files, or the whole skill, with static rules and Chrome's WebGPU")
+    Check {
+        @cli.Command(positional: true, help: "WGSL files; none means the whole skill") files: Vec<str>,
+        @cli.Command(help: "the files hold helper functions, not a whole shader") defs: bool,
+        @cli.Command(help: "compile the files as they are, without library code") standalone: bool,
+    },
+    @cli.Command(help: "write references/library-index.md")
+    Index { @cli.Command(help: "only say whether it is current") check: bool },
+    @cli.Command(help: "draw scenes into PNG files with Chrome's WebGPU")
+    Shoot {
+        @cli.Command(positional: true, help: "scene names or WGSL files; none means every scene") scenes: Vec<str>,
+        @cli.Command(default: "1280x720", help: "picture size") size: str,
+        @cli.Command(default: "", help: "debug view, or `all`") mode: str,
+        @cli.Command(default: "", help: "quality level") quality: str,
+        @cli.Command(default: "", help: "seconds") time: str,
+        @cli.Command(default: "0", help: "simulation steps after the first") steps: u64,
+        @cli.Command(default: "", help: "camera path, for scenes that have them") path: str,
+        @cli.Command(value_name: "NAME=VALUE", help: "a control's value; repeat for more") set: Vec<str>,
+        @cli.Command(default: "0", help: "also time this many frames") bench: u64,
+        @cli.Command(short: "o", default: ".", help: "folder for the pictures") out: str,
+    },
+    @cli.Command(help: "build the preview page: one HTML file with live scenes and controls")
+    View {
+        @cli.Command(positional: true, help: "scene names or WGSL files; none means every scene") scenes: Vec<str>,
+        @cli.Command(short: "o", default: "shaders.html", help: "the page") out: str,
+    },
 }
 
 @derive(cli.Command)
 @cli.Command(name: "shader", about: "The WGSL shader library's tools.")
 priv struct Args {
+    @cli.Command(default: "", value_name: "DIR", help: "the skill folder, when it is not found from here") root: str,
     verb: shaderkit.Verb,
 }
 
@@ -60,9 +107,146 @@ priv fn port_file(file: str, with: Vec<str>, names: str, out: str) needs { std.s
     if out.is_empty() { print(done)? } else { write(out, done)? }
 }
 
-priv fn run(args: Args) needs { std.sys.Host } fails { Stop } {
-    match args.verb {
-        .Port { file, with, names, out } => port_file(file, with, names, out)?,
+/// The skill folder: above this program, or above or below the current folder.
+priv fn find_root(asked: str) -> str needs { std.sys.Fs, std.sys.Env } fails { Stop } {
+    if !asked.is_empty() { return asked.clone() }
+    let program = if std.sys.Env.arg0_bytes() is .Some(raw) { std.text.from_utf8_lossy(raw.view_of()) } else { "" }
+    let here = try { std.sys.Fs.resolve(".")? } catch { std.sys.IoError { .. } => "." }
+    for start in [program, here] {
+        let folder = start.replace("\\", "/")
+        loop {
+            for below in ["", "/.claude/skills/shader-art-coding"] {
+                if scenes.has("$folder$below", "wgsl/common.wgsl") { return "$folder$below" }
+            }
+            let slash = folder.rfind("/") catch { NotFound {} => break }
+            folder = folder[..slash].clone()
+        }
+    }
+    fail Stop { message: "cannot find the shader-art-coding folder; pass --root" }
+}
+
+priv fn open(asked: str) -> library.Library needs { std.sys.Fs, std.sys.Env } fails { Stop } {
+    let root = find_root(asked)?
+    try { library.Library.load(root)? } catch { library.Error { message } => fail Stop { message } }
+}
+
+/// The film repo's graphics card lock, when the skill stands in that repo.
+priv fn lock(root: str) -> str needs { std.sys.Fs } {
+    let up = "../../../packages/live-studio/src/gpu-lock.mjs"
+    if scenes.has(root, up) { "$root/$up" } else { "" }
+}
+
+priv fn load(lib: library.Library, asked: Vec<str>) -> Vec<scenes.Scene> needs { std.sys.Fs } fails { library.Error } {
+    let names = if asked.is_empty() { scenes.names(lib.root)? } else { asked.clone() }
+    let out: Vec<scenes.Scene> = []
+    for name in names { out.push(scenes.load(lib, lib.root, name)?) }
+    out
+}
+
+@derive(std.Json)
+priv struct Shooting {
+    scenes: Vec<str>, width: u64, height: u64, mode: std.json.Value, quality: std.json.Value, time: std.json.Value,
+    steps: u64, path: str, set: std.json.Value, bench: u64,
+}
+
+/// A number, or null for no text.
+priv fn number(name: str, s: str) -> std.json.Value fails { Stop } {
+    if s.is_empty() { return .Null }
+    let value = try { std.json.Value.parse(s)? } catch { _ => fail Stop { message: "--$name needs a number, not `$s`" } }
+    if !value.is_number() { fail Stop { message: "--$name needs a number, not `$s`" } }
+    value
+}
+
+priv fn settings(set: Vec<str>) -> std.json.Value fails { Stop } {
+    let values = std.json.object()
+    for one in set {
+        let pair = one.split("=")
+        if pair.len() != 2 { fail Stop { message: "--set needs NAME=VALUE, not `$one`" } }
+        values.push(pair[0], number("set", pair[1])?)
+    }
+    values.finish()
+}
+
+/// Bundles `file` and, for a host outside this skill, adds the uniforms and entry points.
+priv fn bundled(lib: library.Library, file: str, docs: bool, host: bool) -> str needs { std.sys.Fs } fails { library.Error } {
+    let code = library.read(file)?
+    let made = lib.bundle(code, library.parse(code, file)?, docs)?
+    if host {
+        let around = library.read("${lib.root}/viewer/host.wgsl")?
+        made.push("\n$around")
+    }
+    made
+}
+
+priv fn run(args: Args) -> bool needs { std.sys.Host } fails { Stop } {
+    if args.verb is .Port { file, with, names, out } {
+        port_file(file, with, names, out)?
+        return true
+    }
+    let lib = open(args.root)?
+    try {
+        match args.verb {
+            .Port { .. } => {},
+            .Modules { json } => print(guide.modules(lib, json))?,
+            .Search { words } => print(guide.search(lib, words))?,
+            .Examples { name } => print(guide.examples(lib, name)?)?,
+            .Snippet { names, tsl, no_docs, json } => {
+                let made = guide.snippet(lib, names, !no_docs, tsl)?
+                for w in made.warnings { std.sys.Stdio.eprintln("note: $w") }
+                print(if json { "${std.json.encode(made)}\n" } else { made.code.clone() })?
+            },
+            .Bundle { file, no_docs, host, out } => {
+                let made = bundled(lib, file, !no_docs, host)?
+                if out.is_empty() { print(made)? } else { write(out, made)? }
+            },
+            .Check { files, defs, standalone } => {
+                return if files.is_empty() { check.all(lib)? } else { check.files(lib, files, defs, standalone)? }
+            },
+            .Index { check } => {
+                let path = "${lib.root}/references/library-index.md"
+                let text = guide.index(lib)
+                if !check { write(path, text)? }
+                else if library.read(path)? != text { fail Stop { message: "references/library-index.md is stale; run `shader index`" } }
+            },
+            .Shoot { scenes: asked, size, mode, quality, time, steps, path, set, bench, out } => {
+                let sides = size.split("x")
+                if sides.len() != 2 { fail Stop { message: "--size needs WIDTHxHEIGHT, not `$size`" } }
+                let all = load(lib, asked)?
+                let names: Vec<str> = []
+                for s in all { names.push(s.name.clone()) }
+                let job = Shooting {
+                    scenes: names
+                    width: number("size", sides[0])?.as_u64() ?? 0
+                    height: number("size", sides[1])?.as_u64() ?? 0
+                    mode: if mode == "all" { std.json.Value.Str { value: mode.clone() } } else { number("mode", mode)? }
+                    quality: number("quality", quality)?
+                    time: number("time", time)?
+                    steps
+                    path: path.clone()
+                    set: settings(set)?
+                    bench
+                }
+                std.sys.Fs.make_dir_all(out)?
+                return browser.run(browser.Job {
+                    page: scenes.page(lib.root, all, .Some(std.json.encode(job)))?
+                    folder: out.clone()
+                    what: "draw ${all.len()} scenes"
+                    lock: lock(lib.root)
+                    quiet_s: 300
+                })?
+            },
+            .View { scenes: asked, out } => {
+                let all = load(lib, asked)?
+                write(out, scenes.page(lib.root, all, .None)?)?
+                std.sys.Stdio.eprintln("$out: ${all.len()} scenes")
+            },
+        }
+        true
+    } catch {
+        library.Error { message } => fail Stop { message },
+        browser.Error { message } => fail Stop { message },
+        std.sys.IoError { kind, path } => fail Stop { message: "$path: ${kind.message()}" },
+        Stop { message } => fail Stop { message },
     }
 }
 
@@ -71,8 +255,7 @@ pub fn main() -> u8 needs { std.sys.Host } {
         usage => return cli.report(usage)
     }
     try {
-        run(args)?
-        0
+        if run(args)? { 0 } else { 1 }
     } catch {
         Stop { message } => {
             std.sys.Stdio.eprintln("shader: $message")

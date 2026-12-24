@@ -1,0 +1,201 @@
+/// Faults that a WGSL compiler accepts, or explains badly.
+namespace lint
+
+@derive(Copy, Eq, Show)
+pub enum Level { Error, Warning }
+
+pub struct Finding {
+    pub level: Level
+    pub at: str
+    pub message: str
+}
+
+pub fn Finding.line(f: Finding) -> str {
+    let level = if f.level is .Error { "error" } else { "warning" }
+    "$level: ${f.at}: ${f.message}"
+}
+
+/// Names that only GLSL has, and what stands for them here.
+const GLSL_NAMES: [(str, str); 14] = [
+    ("gl_FragColor", "return the color from mainImage"),
+    ("gl_FragCoord", "use mainImage's fragCoord"),
+    ("texture2D", "use textureSampleLevel(iChannel0, iChannel0Sampler, uv, 0.0)"),
+    ("texelFetch", "use textureLoad"),
+    ("iResolution", "use frame.resolution"),
+    ("iTime", "use frame.time"),
+    ("iGlobalTime", "use frame.time"),
+    ("iTimeDelta", "use frame.delta"),
+    ("iFrame", "use frame.index"),
+    ("iMouse", "use frame.mouse"),
+    ("iDebugMode", "use const DEBUG_MODE: i32 = 0;"),
+    ("inout", "take ptr<function, T>"),
+    ("mod", "use floorMod, or % for signed remainders"),
+    ("inversesqrt", "use inverseSqrt"),
+]
+
+priv struct Code {
+    tokens: Vec<port.Token>
+    file: str
+}
+
+priv fn Code.text(c: Code, i: u64) -> str { if i < c.tokens.len() { c.tokens[i].text.clone() } else { "" } }
+priv fn Code.place(c: Code, i: u64) -> str { "${c.file}:${c.tokens[i].line}" }
+priv fn Code.is_call(c: Code, i: u64, name: str) -> bool { c.text(i) == name && c.text(i + 1) == "(" && (i == 0 || c.text(i - 1) != "fn") }
+
+/// The arguments of the call whose `(` is at `open`, as spans of tokens.
+priv fn Code.arguments(c: Code, open: u64) -> Vec<(u64, u64)> {
+    let out: Vec<(u64, u64)> = []
+    let depth: u64 = 0
+    let from = open + 1
+    for i in open..c.tokens.len() {
+        match c.text(i) {
+            "(" | "[" => depth += 1,
+            ")" | "]" => {
+                if depth == 1 { out.push((from, i)); return out }
+                depth -= 1
+            },
+            "," => if depth == 1 { out.push((from, i)); from = i + 1 },
+            _ => {},
+        }
+    }
+    out
+}
+
+/// The value of a literal argument, with its sign.
+priv fn Code.literal(c: Code, span: (u64, u64)) -> Option<f64> {
+    let words = ""
+    for i in span.0..span.1 { words.push(c.text(i)) }
+    let plain = if words.ends_with("f") { words[..words.len() - 1].clone() } else { words }
+    try { .Some(std.num.parse_f64(plain)?) } catch { _ => .None }
+}
+
+/// `1 - dot(…)` without a clamp: a cosine a little over 1 makes the base negative.
+priv fn Code.open_cosine(c: Code, span: (u64, u64)) -> bool {
+    let i = span.0
+    if c.text(i + 1) != "-" || !(c.text(i) == "1.0" || c.text(i) == "1" || c.text(i) == "1.") { return false }
+    if c.text(i + 2) == "dot" { return true }
+    if c.text(i + 2) != "max" { return false }
+    c.text(i + 4) == "dot" || c.text(i + 6) == "dot"
+}
+
+/// `complete` shaders need a mainImage; helper files do not.
+pub fn shader(source: str, file: str, complete: bool) -> Vec<Finding> fails { library.Error } {
+    let c = Code { file: file.clone(), tokens: try { port.tokens(source)? } catch {
+        port.Error { line, message } => fail library.Error { message: "$file:$line: $message" },
+    } }
+    let out: Vec<Finding> = []
+    let main = false
+    for i in 0..c.tokens.len() {
+        let word = c.text(i)
+        if !(c.tokens[i].kind is .Name) {
+            if word == "43758.5453" || word.starts_with("43758.545") { out.push(sine_hash(c.place(i))) }
+            continue
+        }
+        for (name, instead) in GLSL_NAMES {
+            if word == name && (i == 0 || c.text(i - 1) != ".") {
+                out.push(Finding { level: .Error, at: c.place(i), message: "`$name` is GLSL: $instead (`shader port` rewrites whole files)" })
+            }
+        }
+        if word == "fn" && c.text(i + 1) == "mainImage" { main = true }
+        if c.is_call(i, "fract") {
+            let j = i + 2
+            if c.text(j) == "-" { j += 1 }
+            if c.text(j + 1) == "*" { j += 2 }
+            if c.is_call(j, "sin") { out.push(sine_hash(c.place(i))) }
+        }
+        if c.is_call(i, "smoothstep") {
+            let spans = c.arguments(i + 1)
+            if spans.len() == 3 && c.literal(spans[0]) is .Some(low) && c.literal(spans[1]) is .Some(high) && low >= high {
+                out.push(Finding { level: .Error, at: c.place(i), message: "smoothstep edges $low, $high must increase" })
+            }
+        }
+        if c.is_call(i, "pow") {
+            let spans = c.arguments(i + 1)
+            if spans.len() == 2 && c.open_cosine(spans[0]) {
+                out.push(Finding { level: .Warning, at: c.place(i), message: "use pow(1.0 - saturate(dot(…)), exponent): a cosine over 1 gives a negative base" })
+            }
+        }
+        if c.is_call(i, "textureSample") {
+            out.push(Finding { level: .Warning, at: c.place(i), message: "textureSample works only where every pixel arrives; use textureSampleLevel or textureSampleGrad in branches and loops" })
+        }
+        if c.is_call(i, "for") && !bounded(c, i + 1) {
+            out.push(Finding { level: .Warning, at: c.place(i), message: "this loop has no bound: give it a counter and a limit" })
+        }
+    }
+    if complete && !main { out.push(Finding { level: .Error, at: file.clone(), message: "missing `fn mainImage(fragCoord: vec2f) -> vec4f`" }) }
+    out
+}
+
+priv fn sine_hash(at: str) -> Finding {
+    Finding { level: .Error, at: at.clone(), message: "sine hash: its pattern differs between GPUs and fails at large inputs; use hash12, hash22 or hash33 from wgsl/hash.wgsl" }
+}
+
+/// Whether the condition of the `for` header at `open` compares something.
+priv fn bounded(c: Code, open: u64) -> bool {
+    let part: u64 = 0
+    let depth: u64 = 0
+    for i in open..c.tokens.len() {
+        match c.text(i) {
+            "(" => depth += 1,
+            ")" => { depth -= 1; if depth == 0 { return false } },
+            ";" => part += 1,
+            "<" | ">" | "<=" | ">=" => if part == 1 { return true },
+            _ => {},
+        }
+    }
+    false
+}
+
+/// Every library function is documented, tagged where it is a distance, and stands after what it uses.
+pub fn library_rules(lib: library.Library) -> Vec<Finding> needs { std.sys.Fs } fails { library.Error } {
+    let out: Vec<Finding> = []
+    let order: Map<str, u64> = Map.new()
+    for i in 0..lib.modules.len() { order.insert("wgsl/${lib.modules[i]}.wgsl", i) }
+    for it in lib.items {
+        let at = "${it.module}:${it.line}"
+        if it.kind is .Fn {
+            if it.summary().is_empty() { out.push(Finding { level: .Error, at: at.clone(), message: "`${it.name}` has no /// comment" }) }
+            else if it.tag("use") is .None && !it.name.starts_with("uintToUnit") && !it.name.starts_with("quintic") && !it.name.starts_with("latticeG") {
+                out.push(Finding { level: .Warning, at: at.clone(), message: "`${it.name}` has no @use line" })
+            }
+            let tagged = false
+            for tag in ["exact", "bound", "approx"] { if it.tag(tag) is .Some(_) { tagged = true } }
+            if is_distance(it.name) && !tagged {
+                out.push(Finding { level: .Error, at: at.clone(), message: "`${it.name}` needs an @exact, @bound or @approx tag" })
+            }
+        }
+        for u in it.uses {
+            if lib.get(u) is .Some(other) && order.get_cloned(other.module) > order.get_cloned(it.module) {
+                out.push(Finding { level: .Error, at: at.clone(), message: "`${it.name}` uses `$u` from the later ${other.module}" })
+            }
+        }
+    }
+    for i in 0..lib.modules.len() {
+        out.append_move(shader(library.read("${lib.root}/wgsl/${lib.modules[i]}.wgsl")?, "wgsl/${lib.modules[i]}.wgsl", false)?)
+    }
+    out
+}
+
+priv fn is_distance(name: str) -> bool {
+    name.len() > 2 && name.starts_with("sd") && std.text.is_ascii_upper(name.byte(2))
+}
+
+test "GLSL names, sine hashes and bad edges are found" {
+    let found = shader("fn mainImage(fragCoord: vec2f) -> vec4f {\n    let a = fract(sin(fragCoord.x) * 43758.5453);\n    return vec4f(smoothstep(1.0, 0.0, iTime));\n}", "a.wgsl", true)?
+    let lines: Vec<str> = []
+    for f in found { lines.push(f.line()) }
+    let all = std.text.join(lines, "\n")
+    assert all.contains("a.wgsl:2: sine hash")
+    assert all.contains("a.wgsl:3: smoothstep edges")
+    assert all.contains("`iTime` is GLSL")
+}
+
+test "a clean shader has no findings" {
+    let found = shader("fn mainImage(fragCoord: vec2f) -> vec4f {\n    var a = 0.0;\n    for (var i = 0; i < 4; i++) { a += pow(1.0 - saturate(dot(fragCoord, fragCoord)), 5.0); }\n    return vec4f(a);\n}", "a.wgsl", true)?
+    assert found.is_empty()
+}
+
+test "open loops and open cosines warn" {
+    let found = shader("fn f(n: vec3f) -> f32 {\n    for (;;) { break; }\n    return pow(1.0 - max(dot(n, n), 0.0), 5.0);\n}", "a.wgsl", false)?
+    assert found.len() == 2
+}

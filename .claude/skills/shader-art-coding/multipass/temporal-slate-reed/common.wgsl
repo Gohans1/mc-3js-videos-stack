@@ -318,7 +318,7 @@ fn shadeSolid(hit: HitInfo, V: vec3f, animT: f32) -> vec3f {
         let plumeCol = mix(vec3f(0.11, 0.062, 0.032), vec3f(0.18, 0.125, 0.065), smoothstep(0.56, 0.94, hit.reedS));
         let albedo = select(stemCol, plumeCol, plume);
         let ndl = max(dot(hit.normal, sunDir), 0.0);
-        let rim = pow(1.0 - max(dot(hit.normal, V), 0.0), 2.5);
+        let rim = pow(1.0 - saturate(dot(hit.normal, V)), 2.5);
         let back = pow(max(dot(-V, sunDir), 0.0), 2.8);
         let amb = albedo * vec3f(0.16, 0.22, 0.28);
         let diff = albedo * vec3f(1.35, 1.12, 0.82) * (0.24 + 0.76 * ndl);

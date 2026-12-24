@@ -1,4 +1,5 @@
 // Image: the leaf lit from the baked atlas.
+// @knob SH_WINDOW 0.5 1 0.02 SH window
 fn leafShade(h: LeafHit) -> vec3f {
     var directRefl = vec3f(0.0);
     var indirectAndTrans = vec3f(0.0);
