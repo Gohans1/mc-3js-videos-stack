@@ -18,9 +18,18 @@ The owner asked for completeness over speed: time and tokens are not a reason to
 The owner decided on 2026-12-25 not to port Minecraft. This outranks every other line here, including full coverage and "no behaviour change".
 
 - Out: `packages/mc-actor`, `packages/mc-assets`, `packages/film-kit-demo`, `templates/film`, `scripts/mc`, Minecraft films, the cartoon face kit, and any command, test, panel, preview or search source that exists only for Minecraft.
-- Leave that code as it is: do not port, fix, test, optimise or delete it. Its ledger disposition is `minecraft`.
+- Leave that code as it is: do not port, fix, test or optimise it. Its ledger disposition is `minecraft`.
+- The owner wants it deleted from this repository when the port is done. One agent, `minecraft-removal`, does that. Nobody else deletes it.
 - Code that serves both keeps its realistic half and is ported without the Minecraft half. List what was left out in your report.
 - Do not use Minecraft scenes as comparison pictures. Use realistic ones.
+
+## Out of scope: film projects
+
+The port covers only files this repository tracks. No film project is ported, and nothing of Jeff's is read, changed or moved.
+
+## This is Jeff's computer
+
+Install nothing outside this repository: no programs, global packages, drivers, services, editor or browser add-ons, and no changes to user settings, `Path` or global skill folders. Repository dependencies and files inside a worktree or `E:\mc-webgpu` are fine. Write machine-wide tools up in `install-later/`. The Blood toolchain was installed before this rule and is listed there.
 
 ## Owner requirements
 
