@@ -1,0 +1,229 @@
+path	disposition	state	note
+docs/port/ledger/real-actor.tsv	data	done	
+packages/real-actor/package.json	data	done	
+packages/real-actor/scripts/lion-skin.py	blood	todo	
+packages/real-actor/scripts/pack-fortnite-dance.ts	ts-host	todo	reads FBX, BVH and GLB dances through the three.js loaders and the TypeScript dance solvers it feeds
+packages/real-actor/scripts/render-preview-dance.ts	blood	todo	
+packages/real-actor/scripts/rig-canine.py	keep	todo	runs inside Blender's own Python (bpy); the command that starts it goes to Blood
+packages/real-actor/scripts/save-preview-catalog.ts	blood	todo	
+packages/real-actor/scripts/use-preview-dance.ts	ts-host	todo	imports each TypeScript dance module to read its definition
+packages/real-actor/src/actor-fx.ts	webgpu	todo	
+packages/real-actor/src/beats/feet-on-desk-phone-call.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/beats/index.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/real-actor/src/beats/police-crossed-arms-head-shake.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/beats/registry.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/real-actor/src/beats/shared.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/beats/types.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/beats/woman-crying-to-angry-desk-slam.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/blend.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/body-weight.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/canine.ts	webgpu	todo	
+packages/real-actor/src/characters.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/classic-pace.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/climb.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/clip-facts.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/clips.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/crocodile-fall.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/crocodile.ts	webgpu	todo	
+packages/real-actor/src/crowd.ts	webgpu	todo	
+packages/real-actor/src/dance-outro.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/expressions.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/eyes.ts	webgpu	todo	
+packages/real-actor/src/face.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/flight.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/foot-leg.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/foot-plan.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/foot-plant.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/foot-shadow.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/fortnite-dance-data.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/real-actor/src/fortnite-dance.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/fortnite-dances/dances/best-mates-data.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/real-actor/src/fortnite-dances/dances/best-mates.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/fortnite-dances/dances/billy-bounce-data.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/real-actor/src/fortnite-dances/dances/billy-bounce.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/fortnite-dances/dances/boogie-down-data.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/real-actor/src/fortnite-dances/dances/boogie-down.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/fortnite-dances/dances/default.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/fortnite-dances/dances/electro-shuffle-data.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/real-actor/src/fortnite-dances/dances/electro-shuffle.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/fortnite-dances/dances/floss-data.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/real-actor/src/fortnite-dances/dances/floss.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/fortnite-dances/dances/fresh-data.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/real-actor/src/fortnite-dances/dances/fresh.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/fortnite-dances/dances/gangnam-style-data.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/real-actor/src/fortnite-dances/dances/gangnam-style.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/fortnite-dances/dances/get-griddy-data.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/real-actor/src/fortnite-dances/dances/get-griddy.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/fortnite-dances/dances/hype-data.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/real-actor/src/fortnite-dances/dances/hype.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/fortnite-dances/dances/laugh-it-up-data.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/real-actor/src/fortnite-dances/dances/laugh-it-up.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/fortnite-dances/dances/orange-justice-data.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/real-actor/src/fortnite-dances/dances/orange-justice.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/fortnite-dances/dances/renegade-data.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/real-actor/src/fortnite-dances/dances/renegade.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/fortnite-dances/dances/scenario-data.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/real-actor/src/fortnite-dances/dances/scenario.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/fortnite-dances/dances/smooth-moves-data.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/real-actor/src/fortnite-dances/dances/smooth-moves.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/fortnite-dances/dances/take-the-l-data.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/real-actor/src/fortnite-dances/dances/take-the-l.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/fortnite-dances/engine.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/fortnite-dances/hands.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/fortnite-dances/index.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/real-actor/src/fortnite-dances/registry.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/fortnite-dances/solvers.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/fortnite-dances/types.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/fur.ts	webgpu	todo	
+packages/real-actor/src/garment.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/ground-rest.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/hair.ts	webgpu	todo	
+packages/real-actor/src/ik.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/jump.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/kudu.ts	webgpu	todo	
+packages/real-actor/src/lion.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/momentum.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/natural-acting.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/natural-bind.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/natural-blink.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/natural-body.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/natural-gaze.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/natural-hands.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/natural-mood.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/natural-phase.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/natural-shapes.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/natural-stance.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/natural-turn.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/natural-walk.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/real-actor/src/noise.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/perform.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/person.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/planned-stop.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/portraits.ts	webgpu	todo	
+packages/real-actor/src/pose-strip.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/puppet.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/quadruped.ts	webgpu	todo	
+packages/real-actor/src/rest-limbs.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/rest-surface.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/retarget.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/skin-proxy.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/skin.ts	webgpu	todo	
+packages/real-actor/src/stand-mix.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/strand-hair.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/travel/bodies.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/travel/feet.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/travel/index.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/travel/joints.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/travel/life.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/travel/motion.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/travel/path.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/turn-lead.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/walk-chains.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/real-actor/src/wardrobe.ts	webgpu	todo	
+packages/real-actor/test/acting-systems.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/animal-stand-ins.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/beats/feet-on-desk-phone-call.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/beats/police-crossed-arms-head-shake.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/beats/registry.test.ts	ts-host	done	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/beats/shared.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/beats/woman-crying-to-angry-desk-slam.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/blend.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/body-rig.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/canine-kudu.test.ts	webgpu	todo	
+packages/real-actor/test/characters.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/clip-facts.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/clips.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/crocodile.test.ts	webgpu	todo	
+packages/real-actor/test/dance-outro.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/dye-top.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/expressions.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/face.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/fixtures/cast/Female_Adult_08.glb	data	done	
+packages/real-actor/test/fixtures/cast/LICENSE-rocketbox.txt	data	done	
+packages/real-actor/test/fixtures/cast/SOURCES.json	data	done	
+packages/real-actor/test/fixtures/cast/man_young.glb	data	done	
+packages/real-actor/test/fixtures/cast/woman_asian.glb	data	done	
+packages/real-actor/test/foot-braking.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/foot-plant.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/foot-rig.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/fortnite-dance.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/fortnite-dances/_harness.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/fortnite-dances/best-mates.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/fortnite-dances/billy-bounce-torso.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/fortnite-dances/billy-bounce.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/fortnite-dances/boogie-down.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/fortnite-dances/catalog.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/fortnite-dances/default.test.ts	ts-host	done	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/fortnite-dances/electro-shuffle.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/fortnite-dances/floss.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/fortnite-dances/fresh.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/fortnite-dances/gangnam-style.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/fortnite-dances/get-griddy.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/fortnite-dances/hype.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/fortnite-dances/laugh-it-up.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/fortnite-dances/orange-justice.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/fortnite-dances/renegade.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/fortnite-dances/scenario.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/fortnite-dances/smooth-moves.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/fortnite-dances/take-the-l.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/fur-crowd-portraits-quadruped.test.ts	webgpu	todo	
+packages/real-actor/test/fur-empty-groom.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/garment.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/ground-rest.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/hung-limbs.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/ik-clips-upgrades.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/ik.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/leg-rig.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/lion-fur.test.ts	webgpu	todo	
+packages/real-actor/test/load-retry.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/mengto-actor-upgrades.test.ts	webgpu	todo	
+packages/real-actor/test/momentum.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/natural-acting.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/natural-eyes.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/natural-idle.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/natural-rig.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/natural.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/paint-clothes.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/perform-cuts.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/perform-inplace-trim.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/perform-once.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/perform-reuse.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/perform-transitions.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/perform.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/person.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/pose-strip.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/puppet-hands.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/realism.test.ts	webgpu	todo	
+packages/real-actor/test/retarget.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/rocketbox-upgrades.test.ts	webgpu	todo	
+packages/real-actor/test/skin-hair-wardrobe-upgrades.test.ts	webgpu	todo	
+packages/real-actor/test/swapped-eyes.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/travel.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/vram-export-shaders.test.ts	webgpu	todo	
+packages/real-actor/test/vram-morphs-textures.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/vram-sharing-shaders.test.ts	webgpu	todo	
+packages/real-actor/test/vram-wave10-actors.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/vram-wave11-actors.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/vram-wave12-actors.test.ts	webgpu	todo	
+packages/real-actor/test/vram-wave13-actors.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/vram-wave14-actors.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host; leave out the mc-actor cases
+packages/real-actor/test/vram-wave15-actors.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/vram-wave16-actors.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/vram-wave17-actors.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/vram-wave18-actors.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host; leave out the mc-actor cases
+packages/real-actor/test/vram-wave19-actors.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/vram-wave2-actors.test.ts	webgpu	todo	
+packages/real-actor/test/vram-wave2-split-parity.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/vram-wave3-actors.test.ts	webgpu	todo	
+packages/real-actor/test/vram-wave4-actors.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/vram-wave5-actors.test.ts	webgpu	todo	
+packages/real-actor/test/vram-wave6-actors.test.ts	webgpu	todo	
+packages/real-actor/test/vram-wave7-actors.test.ts	webgpu	todo	
+packages/real-actor/test/vram-wave8-actors.test.ts	webgpu	todo	
+packages/real-actor/test/vram-wave8-helpers.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/vram-wave8-inflight-eviction.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/vram-wave8-wardrobe-cleanup.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/vram-wave9-actors.test.ts	webgpu	todo	
+packages/real-actor/test/walking-speed.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/wardrobe.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/real-actor/test/ws2-fixes.test.ts	webgpu	todo	

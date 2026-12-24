@@ -1,0 +1,75 @@
+path	disposition	state	note
+docs/port/ledger/film-physics.tsv	data	done	
+packages/film-kit/.gitignore	data	done	
+packages/film-kit/data/shakify.LICENSE.txt	data	done	
+packages/film-kit/data/shakify.json	data	done	
+packages/film-kit/package.json	data	done	
+packages/film-kit/src/arc.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-kit/src/attention.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-kit/src/balance.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-kit/src/blinks.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-kit/src/cartoon.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-kit/src/curve.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-kit/src/drowsy.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-kit/src/effort.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-kit/src/explore.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-kit/src/express.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-kit/src/freeze.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-kit/src/gaze.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-kit/src/handeye.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-kit/src/handheld.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-kit/src/hash.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-kit/src/hesitate.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-kit/src/idle.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-kit/src/lean.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-kit/src/lens.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-kit/src/micro.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-kit/src/notice.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-kit/src/overlap.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-kit/src/pose.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-kit/src/posture.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-kit/src/reach.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-kit/src/safe.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-kit/src/shake.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-kit/src/sigh.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-kit/src/spring.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-kit/src/startle.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-kit/src/steady.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-kit/src/steer.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-kit/src/steps.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-kit/src/touch.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-kit/src/transition.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-kit/src/tremor.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-kit/src/yawn.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-kit/test/alive.test.ts	ts-host	done	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-kit/test/alive2.test.ts	ts-host	done	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-kit/test/alive3.test.ts	ts-host	done	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-kit/test/alive4.test.ts	ts-host	done	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-kit/test/alive5.test.ts	ts-host	done	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-kit/test/alive6.test.ts	ts-host	done	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-kit/test/alive7.test.ts	ts-host	done	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-kit/test/film.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-kit/test/kit.test.ts	ts-host	done	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-kit/test/mcmotion.test.ts	ts-host	done	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-kit/test/ws2-safety.test.ts	ts-host	done	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-physics/package.json	data	done	
+packages/film-physics/src/analytical.test.ts	ts-host	done	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-physics/src/analytical.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-physics/src/audio.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-physics/src/bake.test.ts	ts-host	todo	Rapier is a Rust crate shipped as a WebAssembly module: Blood 0.0.22 links only C libraries and has no WebAssembly runtime
+packages/film-physics/src/bake.ts	ts-host	todo	Rapier is a Rust crate shipped as a WebAssembly module: Blood 0.0.22 links only C libraries and has no WebAssembly runtime
+packages/film-physics/src/crocodile-drop.test.ts	ts-host	todo	Rapier is a Rust crate shipped as a WebAssembly module: Blood 0.0.22 links only C libraries and has no WebAssembly runtime
+packages/film-physics/src/crocodile-drop.ts	ts-host	todo	Rapier is a Rust crate shipped as a WebAssembly module: Blood 0.0.22 links only C libraries and has no WebAssembly runtime
+packages/film-physics/src/direct.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-physics/src/materials.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-physics/src/play.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-physics/src/play.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-physics/src/recipes.test.ts	ts-host	todo	Rapier is a Rust crate shipped as a WebAssembly module: Blood 0.0.22 links only C libraries and has no WebAssembly runtime
+packages/film-physics/src/recipes.ts	ts-host	todo	Rapier is a Rust crate shipped as a WebAssembly module: Blood 0.0.22 links only C libraries and has no WebAssembly runtime
+packages/film-physics/src/recipes/door.ts	ts-host	todo	Rapier is a Rust crate shipped as a WebAssembly module: Blood 0.0.22 links only C libraries and has no WebAssembly runtime
+packages/film-physics/src/recipes/props.ts	ts-host	todo	Rapier is a Rust crate shipped as a WebAssembly module: Blood 0.0.22 links only C libraries and has no WebAssembly runtime
+packages/film-physics/src/recipes/scatter.ts	ts-host	todo	Rapier is a Rust crate shipped as a WebAssembly module: Blood 0.0.22 links only C libraries and has no WebAssembly runtime
+packages/film-physics/src/recipes/vehicle.ts	ts-host	todo	Rapier is a Rust crate shipped as a WebAssembly module: Blood 0.0.22 links only C libraries and has no WebAssembly runtime
+packages/film-physics/src/types.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-physics/test/analytical-extras.test.ts	ts-host	done	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-physics/test/ws2-fixes.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host

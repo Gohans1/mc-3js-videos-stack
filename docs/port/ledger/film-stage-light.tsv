@@ -1,0 +1,48 @@
+path	disposition	state	note
+docs/port/ledger/film-stage-light.tsv	data	done	
+packages/film-stage/src/bake-digest.ts	webgpu	todo	
+packages/film-stage/src/bounce.ts	webgpu	todo	
+packages/film-stage/src/contact.ts	webgpu	todo	
+packages/film-stage/src/day-night.ts	webgpu	todo	
+packages/film-stage/src/flicker.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-stage/src/flight.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-stage/src/gobo.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-stage/src/hdri-sun.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-stage/src/highlight.ts	webgpu	todo	
+packages/film-stage/src/lighting-craft.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-stage/src/lights-meta.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-stage/src/lights.ts	webgpu	todo	
+packages/film-stage/src/lookdev.ts	webgpu	todo	
+packages/film-stage/src/shadow-frame.ts	webgpu	todo	
+packages/film-stage/src/shadows.ts	webgpu	todo	
+packages/film-stage/src/sky.ts	webgpu	todo	
+packages/film-stage/src/vdb.ts	webgpu	todo	
+packages/film-stage/src/volumetric-fx.ts	webgpu	todo	
+packages/film-stage/test/astra-sota-pbr-gi.test.ts	webgpu	todo	
+packages/film-stage/test/baku-lightmap.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-stage/test/bounce.test.ts	webgpu	todo	
+packages/film-stage/test/contact-shadow-mask.test.ts	ts-host	done	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-stage/test/creative-flight.test.ts	ts-host	done	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-stage/test/flight.test.mjs	ts-host	done	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-stage/test/gpu/baku-lightmap-page.ts	webgpu	todo	opens pages in Chrome and reads the pixels
+packages/film-stage/test/gpu/contact-shadow-mask-page.ts	webgpu	todo	opens pages in Chrome and reads the pixels
+packages/film-stage/test/gpu/sky-page.ts	webgpu	todo	opens pages in Chrome and reads the pixels
+packages/film-stage/test/gpu/sota-optics-lighting-page.ts	webgpu	todo	opens pages in Chrome and reads the pixels
+packages/film-stage/test/highlight.test.ts	webgpu	todo	
+packages/film-stage/test/lighting-craft.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-stage/test/lights-bg.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-stage/test/lights-photoreal.test.ts	webgpu	todo	
+packages/film-stage/test/lights.test.ts	webgpu	todo	
+packages/film-stage/test/shadow-follow.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-stage/test/sky-light-gpu.test.ts	webgpu	todo	opens pages in Chrome and reads the pixels
+packages/film-stage/test/sky-water-sota.test.ts	webgpu	todo	
+packages/film-stage/test/sky.test.ts	webgpu	todo	
+packages/film-stage/test/sota-optics-lighting-gpu.test.ts	webgpu	todo	opens pages in Chrome and reads the pixels
+packages/film-stage/test/sun-soft.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-stage/test/vram-assets-lights.test.ts	webgpu	todo	
+packages/film-stage/test/vram-wave10-post-lights.test.ts	webgpu	todo	
+packages/film-stage/test/vram-wave3-post-lights.test.ts	webgpu	todo	
+packages/film-stage/test/vram-wave4-post-lights.test.ts	webgpu	todo	
+packages/film-stage/test/vram-wave7-post-lights.test.ts	webgpu	todo	
+packages/film-stage/test/vram-wave8-post-lights.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-stage/test/ws1-lights-post-camera.test.ts	webgpu	todo	

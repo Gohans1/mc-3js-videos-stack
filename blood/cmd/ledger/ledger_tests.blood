@@ -1,0 +1,90 @@
+namespace ledger
+
+priv fn row(path: str, how: str, state: str) -> Row {
+    Row { path: path.clone(), category: "one", disposition: how.clone(), state: state.clone() }
+}
+
+priv fn set_of(paths: Vec<str>) -> Set<str> {
+    let out: Set<str> = Set.new()
+    for path in paths { out.insert(path.clone()) }
+    out
+}
+
+test "a full ledger has no faults and minecraft is not left to do" {
+    let rows: Vec<Row> = [row("a.ts", "blood", "todo"), row("b.blood", "blood", "done"), row("mc.ts", "minecraft", "done")]
+    assert faults(rows, set_of(["a.ts", "b.blood", "mc.ts"])).is_empty()
+    let sums = totals(rows)
+    assert sums.len() == 2
+    assert sums[1].files == 3 && sums[1].todo == 1 && sums[1].done == 1
+    assert sums[1].by == [2, 0, 0, 0, 0, 0, 0, 1]
+}
+
+test "each kind of fault is named" {
+    let rows: Vec<Row> = [
+        row("gone.ts", "blood", "todo"), row("twice.ts", "webgpu", "todo"), row("twice.ts", "webgpu", "todo"),
+        row("why.ts", "keep", "todo"), row("odd.ts", "maybe", "soon"), row("left.ts", "blood", "done"), row("x.blood", "data", "done"),
+    ]
+    let found = std.text.join(faults(rows, set_of(["twice.ts", "why.ts", "odd.ts", "left.ts", "x.blood", "new.ts"])), "\n")
+    for part in [
+        "gone.ts: no such file", "twice.ts: also in one.tsv", "why.ts: keep needs a reason", "odd.ts: unknown disposition maybe",
+        "odd.ts: unknown state soon", "left.ts: done, but still there", "x.blood: a .blood file is data", "new.ts: not in the ledger",
+    ] { assert found.contains(part) }
+    assert found.split("\n").len() == 8
+}
+
+test "rows survive a round trip and broken files are refused" {
+    let text = "$HEADER\na.ts\tkeep\ttodo\truns in Blender\nb.ts\tblood\ttodo\t\n"
+    assert text_of(parse("one", text)?) == text
+    for bad in ["a.ts\tblood\ttodo\t\n", "$HEADER\na.ts\tblood\n"] {
+        assert (try parse("one", bad)).is_err()
+    }
+}
+
+test "a new file joins the category of its nearest neighbours" {
+    let rows: Vec<Row> = [
+        Row { path: "packages/a/x.ts", category: "a", disposition: "blood", state: "todo" },
+        Row { path: "packages/b/x.ts", category: "b", disposition: "blood", state: "todo" },
+        Row { path: "packages/b/y.ts", category: "b", disposition: "blood", state: "todo" },
+    ]
+    assert nearest(rows, "packages/a/blood/new.blood")? == "a"
+    assert nearest(rows, "packages/c/new.blood")? == "b"
+    assert nearest(rows, "new.blood")? == "b"
+}
+
+priv fn git_in(dir: str, words: Vec<str>) needs { std.sys.Process } fails { std.sys.IoError } {
+    let cmd = proc.inherit("git", words)
+    cmd.cwd = dir.clone()
+    assert std.sys.Process.run_status(cmd)?.status is .Code { code: 0 }
+}
+
+priv fn words(line: str) -> Vec<str> { [word.clone() for word in line.split(" ")] }
+
+test "the command follows a file from new to ported" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("mc-films-ledger-")?
+        defer box.close_quiet()
+        let root = js.path.posix(box.path())
+        git_in(root, ["init", "-q"])?
+        std.sys.Fs.make_dir_all("$root/docs/port/ledger")?
+        std.sys.write_text("$root/docs/port/ledger/one.tsv", "$HEADER\n")?
+        std.sys.write_text("$root/tool.ts", "")?
+        git_in(root, ["add", "."])?
+        let missing = answer([], root)?
+        assert missing.code == 1
+        assert missing.out.contains("tool.ts: not in the ledger")
+        assert answer(words("set tool.ts --as blood --category one"), root)?.code == 0
+        assert answer(words("list --state todo"), root)?.out == "tool.ts\tblood\ttodo\tone\t\n"
+        std.sys.Fs.remove("$root/tool.ts")?
+        std.sys.write_text("$root/tool.blood", "")?
+        assert answer([], root)?.code == 1
+        assert answer(["sync"], root)?.code == 0
+        assert answer(words("list --as blood"), root)?.out == "tool.blood\tblood\tdone\tone\t\n"
+        for bad in ["set nowhere.ts --as blood", "set tool.blood", "set tool.blood --as maybe", "fetch", "list tool.blood"] {
+            let code = try { answer(words(bad), root)?.code } catch { args.Halt { code, .. } => code, _ => ? }
+            assert code == 2
+        }
+        assert answer(words("set tool.blood --category two"), root)?.code == 0
+        assert !std.sys.Fs.exists("$root/docs/port/ledger/one.tsv")?
+        assert answer(words("list --category two"), root)?.out.contains("docs/port/ledger/two.tsv\tdata\tdone\ttwo\t\n")
+    }
+}

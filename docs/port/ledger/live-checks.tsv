@@ -1,0 +1,62 @@
+path	disposition	state	note
+docs/port/ledger/live-checks.tsv	data	done	
+packages/live-studio/check.mjs	blood	todo	leave out picks, blocks and mobs
+packages/live-studio/checks/appear.ts	ts-host	todo	imported by film or picture-page code in the browser; the Blood half gets its own port, held equal by a cross test
+packages/live-studio/checks/contact.d.mts	delete	todo	types of a .mjs module that moves to Blood
+packages/live-studio/checks/contact.mjs	ts-host	todo	imported by film or picture-page code in the browser; the Blood half gets its own port, held equal by a cross test
+packages/live-studio/checks/drag-follow.mjs	blood	todo	
+packages/live-studio/checks/frames.mjs	blood	todo	
+packages/live-studio/checks/lens.ts	ts-host	todo	imported by film or picture-page code in the browser; the Blood half gets its own port, held equal by a cross test
+packages/live-studio/checks/lighting-budget.ts	ts-host	todo	imported by film or picture-page code in the browser; the Blood half gets its own port, held equal by a cross test
+packages/live-studio/checks/lighting-clearance.ts	ts-host	todo	imported by film or picture-page code in the browser; the Blood half gets its own port, held equal by a cross test
+packages/live-studio/checks/lighting-qc.ts	ts-host	todo	imported by film or picture-page code in the browser; the Blood half gets its own port, held equal by a cross test
+packages/live-studio/checks/lighting.ts	blood	todo	
+packages/live-studio/checks/mesh-clearance.ts	ts-host	todo	imported by film or picture-page code in the browser; the Blood half gets its own port, held equal by a cross test
+packages/live-studio/checks/motion.mjs	ts-host	todo	imported by film or picture-page code in the browser; the Blood half gets its own port, held equal by a cross test
+packages/live-studio/checks/order.d.mts	delete	todo	types of a .mjs module that moves to Blood
+packages/live-studio/checks/order.mjs	ts-host	todo	imported by film or picture-page code in the browser; the Blood half gets its own port, held equal by a cross test
+packages/live-studio/checks/photometric-diff.ts	blood	todo	
+packages/live-studio/checks/pops.d.mts	delete	todo	types of a .mjs module that moves to Blood
+packages/live-studio/checks/pops.mjs	ts-host	todo	imported by film or picture-page code in the browser; the Blood half gets its own port, held equal by a cross test
+packages/live-studio/checks/seen.mjs	ts-host	todo	imported by film or picture-page code in the browser; the Blood half gets its own port, held equal by a cross test
+packages/live-studio/checks/template-contract.ts	blood	todo	
+packages/live-studio/checks/text.mjs	ts-host	todo	imported by film or picture-page code in the browser; the Blood half gets its own port, held equal by a cross test
+packages/live-studio/checks/threshold-seam.ts	ts-host	todo	imported by film or picture-page code in the browser; the Blood half gets its own port, held equal by a cross test
+packages/live-studio/checks/touch.mjs	ts-host	todo	imported by film or picture-page code in the browser; the Blood half gets its own port, held equal by a cross test
+packages/live-studio/framecheck.mjs	blood	todo	
+packages/live-studio/qc.mjs	blood	todo	
+packages/live-studio/src/bisect.mjs	ts-host	todo	imported by film or picture-page code in the browser; the Blood half gets its own port, held equal by a cross test
+packages/live-studio/src/lookdev-guard.mjs	blood	todo	
+packages/live-studio/src/ref-coverage.mjs	blood	todo	
+packages/live-studio/src/ref-cuts.mjs	blood	todo	
+packages/live-studio/src/repeated-warnings.mjs	blood	todo	
+packages/live-studio/src/sweep.mjs	blood	todo	
+packages/live-studio/sweep.mjs	blood	todo	
+packages/live-studio/test/astra-studio-qc.test.ts	webgpu	todo	tests picture code
+packages/live-studio/test/baku-studio-qa.test.ts	blood	todo	
+packages/live-studio/test/check-gain.test.mjs	blood	todo	
+packages/live-studio/test/check-narration.test.mjs	blood	todo	
+packages/live-studio/test/check-nested-keys.test.mjs	blood	todo	
+packages/live-studio/test/check-s4.test.mjs	blood	todo	
+packages/live-studio/test/contact.test.mjs	ts-host	todo	tests browser-side film code by importing it; shared modules are tested in Blood as well
+packages/live-studio/test/framecheck.test.mjs	blood	todo	
+packages/live-studio/test/frames.test.mjs	blood	todo	
+packages/live-studio/test/gain-keys-cue.test.mjs	blood	todo	
+packages/live-studio/test/lens.test.ts	webgpu	todo	tests picture code
+packages/live-studio/test/lighting-budget.test.ts	ts-host	todo	tests browser-side film code by importing it; shared modules are tested in Blood as well
+packages/live-studio/test/lighting-check-dp.test.ts	blood	todo	
+packages/live-studio/test/lighting-check.test.ts	blood	todo	
+packages/live-studio/test/lighting-clearance.test.ts	ts-host	todo	tests browser-side film code by importing it; shared modules are tested in Blood as well
+packages/live-studio/test/lighting-qc.test.ts	ts-host	todo	tests browser-side film code by importing it; shared modules are tested in Blood as well
+packages/live-studio/test/lookdev-guard.test.mjs	blood	todo	
+packages/live-studio/test/mengto-studio-upgrades.test.mjs	blood	todo	
+packages/live-studio/test/motion.test.mjs	ts-host	todo	tests browser-side film code by importing it; shared modules are tested in Blood as well
+packages/live-studio/test/order.test.mjs	ts-host	todo	tests browser-side film code by importing it; shared modules are tested in Blood as well
+packages/live-studio/test/pops-filter.test.ts	ts-host	todo	tests browser-side film code by importing it; shared modules are tested in Blood as well
+packages/live-studio/test/pops.test.mjs	ts-host	todo	tests browser-side film code by importing it; shared modules are tested in Blood as well
+packages/live-studio/test/ref-coverage.test.mjs	blood	todo	
+packages/live-studio/test/repeated-warnings.test.mjs	blood	todo	
+packages/live-studio/test/seen.test.mjs	ts-host	todo	tests browser-side film code by importing it; shared modules are tested in Blood as well
+packages/live-studio/test/sweep.test.mjs	blood	todo	
+packages/live-studio/test/text-check.test.mjs	blood	todo	
+packages/live-studio/test/touch.test.mjs	ts-host	todo	tests browser-side film code by importing it; shared modules are tested in Blood as well; leave out the makePlayer cases

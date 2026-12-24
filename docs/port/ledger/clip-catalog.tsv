@@ -1,0 +1,14 @@
+path	disposition	state	note
+docs/port/ledger/clip-catalog.tsv	data	done	
+packages/clip-catalog/batch.py	blood	todo	its three jobs measure and draw clips on the Minecraft player; keep only read_rows, which the search uses
+packages/clip-catalog/catalog.py	blood	todo	
+packages/clip-catalog/catalog_check.py	blood	todo	
+packages/clip-catalog/catalog_eval.py	blood	todo	
+packages/clip-catalog/catalog_eval.txt	data	done	
+packages/clip-catalog/catalog_review.py	blood	todo	captions sheets of the Minecraft player; keep the word lists and review.json, which the search uses
+packages/clip-catalog/jev.py	blood	todo	
+packages/clip-catalog/jev.ts	blood	todo	
+packages/clip-catalog/package.json	data	done	leave out mc-actor
+packages/clip-catalog/screen.json	data	done	
+packages/clip-catalog/sheet_clip.py	blood	todo	
+packages/clip-catalog/test_tools.py	blood	todo	leave out the tests of the measuring jobs

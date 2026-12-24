@@ -1,0 +1,125 @@
+path	disposition	state	note
+docs/port/ledger/film-worlds.tsv	data	done	
+packages/film-worlds/package.json	data	done	
+packages/film-worlds/src/bake-progress.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/grand-buffet/assets.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-worlds/src/grand-buffet/cast/acts.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/grand-buffet/cast/body.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/grand-buffet/cast/fatten.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/grand-buffet/cast/hands.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/grand-buffet/cast/index.ts	webgpu	todo	
+packages/film-worlds/src/grand-buffet/cast/roster.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/grand-buffet/cast/shirts.json	data	done	
+packages/film-worlds/src/grand-buffet/cast/subdivide.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/grand-buffet/cast/wardrobe.ts	webgpu	todo	
+packages/film-worlds/src/grand-buffet/contact.ts	webgpu	todo	
+packages/film-worlds/src/grand-buffet/food.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/grand-buffet/gpu-models.json	data	done	
+packages/film-worlds/src/grand-buffet/gpu.ts	webgpu	todo	
+packages/film-worlds/src/grand-buffet/index.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-worlds/src/grand-buffet/kit.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/grand-buffet/layout.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-worlds/src/grand-buffet/lights.json	data	done	
+packages/film-worlds/src/grand-buffet/look.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-worlds/src/grand-buffet/lookdev.ts	webgpu	todo	
+packages/film-worlds/src/grand-buffet/materials.ts	webgpu	todo	
+packages/film-worlds/src/grand-buffet/morsels.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/grand-buffet/parts.json	data	done	
+packages/film-worlds/src/grand-buffet/parts.ts	webgpu	todo	
+packages/film-worlds/src/grand-buffet/recipes.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/grand-buffet/sets/back-kitchen.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/grand-buffet/sets/counter.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/grand-buffet/sets/drinks.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/grand-buffet/sets/entrance.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/grand-buffet/sets/fountain.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/grand-buffet/sets/furniture.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/grand-buffet/sets/kitchen-dressing.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/grand-buffet/sets/kitchen.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/grand-buffet/sets/shell.ts	webgpu	todo	
+packages/film-worlds/src/grand-buffet/sets/signs.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/grand-buffet/sets/stations.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/grand-buffet/sets/street.ts	webgpu	todo	
+packages/film-worlds/src/grand-buffet/staging.json	data	done	
+packages/film-worlds/src/grand-buffet/staging.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/grand-buffet/tableware.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/grand-buffet/words.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-worlds/src/grand-buffet/world.ts	webgpu	todo	
+packages/film-worlds/src/office-tower/actors.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/office-tower/body.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/office-tower/bubbles.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/office-tower/cast.ts	webgpu	todo	
+packages/film-worlds/src/office-tower/curtain.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/office-tower/data/hook-physics.json	data	done	
+packages/film-worlds/src/office-tower/data/lights.json	data	done	
+packages/film-worlds/src/office-tower/data/shots.json	data	done	
+packages/film-worlds/src/office-tower/data/slam-physics.json	data	done	
+packages/film-worlds/src/office-tower/desks.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/office-tower/floor-shade.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/office-tower/foliage.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/office-tower/glass.ts	webgpu	todo	
+packages/film-worlds/src/office-tower/hook-plan.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-worlds/src/office-tower/hook.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/office-tower/index.ts	webgpu	todo	
+packages/film-worlds/src/office-tower/kit.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/office-tower/layout.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-worlds/src/office-tower/load.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/office-tower/lookdev.ts	webgpu	todo	
+packages/film-worlds/src/office-tower/materials.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/office-tower/papers.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/office-tower/parts.json	data	done	
+packages/film-worlds/src/office-tower/parts.ts	webgpu	todo	
+packages/film-worlds/src/office-tower/portraits.ts	webgpu	todo	
+packages/film-worlds/src/office-tower/props.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/office-tower/screens.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-worlds/src/office-tower/sets/building.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/office-tower/sets/dressing.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/office-tower/sets/elevator.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/office-tower/sets/finishes.ts	webgpu	todo	
+packages/film-worlds/src/office-tower/sets/furniture.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/office-tower/sets/joinery.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/office-tower/sets/prison.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/office-tower/sets/shelves.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/office-tower/sets/tower.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/office-tower/slam.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/office-tower/stage.ts	webgpu	todo	
+packages/film-worlds/src/office-tower/story-plan.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-worlds/src/office-tower/texture-budget.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/office-tower/url.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-worlds/src/office-tower/world.ts	webgpu	todo	
+packages/film-worlds/src/savanna-highway/assets.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-worlds/src/savanna-highway/builder.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/savanna-highway/cast.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/savanna-highway/crash.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/savanna-highway/grass.ts	webgpu	todo	
+packages/film-worlds/src/savanna-highway/index.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-worlds/src/savanna-highway/land.ts	webgpu	todo	
+packages/film-worlds/src/savanna-highway/layout.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/savanna-highway/lens.json	data	done	
+packages/film-worlds/src/savanna-highway/motion.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/savanna-highway/parts.json	data	done	
+packages/film-worlds/src/savanna-highway/parts.ts	webgpu	todo	
+packages/film-worlds/src/savanna-highway/road.ts	webgpu	todo	
+packages/film-worlds/src/savanna-highway/roof.ts	webgpu	todo	
+packages/film-worlds/src/savanna-highway/sky.ts	webgpu	todo	
+packages/film-worlds/src/savanna-highway/story.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/savanna-highway/traffic.ts	webgpu	todo	
+packages/film-worlds/src/savanna-highway/world.ts	webgpu	todo	
+packages/film-worlds/src/types.ts	webgpu	todo	
+packages/film-worlds/starters/grand-buffet/src/edit.json	data	done	
+packages/film-worlds/starters/grand-buffet/src/lookdev.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-worlds/starters/grand-buffet/src/timeline/cam.json	data	done	
+packages/film-worlds/starters/grand-buffet/src/timeline/lights.json	data	done	
+packages/film-worlds/starters/grand-buffet/src/timeline/shots.json	data	done	
+packages/film-worlds/starters/grand-buffet/src/world.ts	webgpu	todo	
+packages/film-worlds/starters/office-tower/src/edit.json	data	done	
+packages/film-worlds/starters/office-tower/src/lookdev.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-worlds/starters/office-tower/src/timeline/cam.json	data	done	
+packages/film-worlds/starters/office-tower/src/timeline/lights.json	data	done	
+packages/film-worlds/starters/office-tower/src/timeline/shots.json	data	done	
+packages/film-worlds/starters/office-tower/src/world.ts	webgpu	todo	
+packages/film-worlds/starters/savanna-highway/src/edit.json	data	done	
+packages/film-worlds/starters/savanna-highway/src/timeline/cam.json	data	done	
+packages/film-worlds/starters/savanna-highway/src/timeline/lights.json	data	done	
+packages/film-worlds/starters/savanna-highway/src/timeline/shots.json	data	done	
+packages/film-worlds/starters/savanna-highway/src/world.ts	webgpu	todo	
+packages/film-worlds/test/savanna-grass.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host

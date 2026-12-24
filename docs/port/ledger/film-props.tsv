@@ -1,0 +1,125 @@
+path	disposition	state	note
+docs/port/ledger/film-props.tsv	data	done	
+packages/film-props/assets/textures/SOURCES.json	data	done	
+packages/film-props/assets/textures/art_painting.jpg	data	done	
+packages/film-props/assets/textures/asphalt_arm.jpg	data	done	
+packages/film-props/assets/textures/asphalt_diff.jpg	data	done	
+packages/film-props/assets/textures/asphalt_nor.jpg	data	done	
+packages/film-props/assets/textures/brushed_steel_diff.jpg	data	done	
+packages/film-props/assets/textures/brushed_steel_nor.jpg	data	done	
+packages/film-props/assets/textures/cardboard_kraft_diff.jpg	data	done	
+packages/film-props/assets/textures/cardboard_kraft_nor.jpg	data	done	
+packages/film-props/assets/textures/carpet_grey.jpg	data	done	
+packages/film-props/assets/textures/concrete_arm.jpg	data	done	
+packages/film-props/assets/textures/concrete_diff.jpg	data	done	
+packages/film-props/assets/textures/concrete_nor.jpg	data	done	
+packages/film-props/assets/textures/dark_wood_arm.jpg	data	done	
+packages/film-props/assets/textures/dark_wood_diff.jpg	data	done	
+packages/film-props/assets/textures/dark_wood_nor.jpg	data	done	
+packages/film-props/assets/textures/facade_a.jpg	data	done	
+packages/film-props/assets/textures/facade_b.jpg	data	done	
+packages/film-props/assets/textures/facade_c.jpg	data	done	
+packages/film-props/assets/textures/facade_d.jpg	data	done	
+packages/film-props/assets/textures/leather_grain_diff.jpg	data	done	
+packages/film-props/assets/textures/leather_grain_nor.jpg	data	done	
+packages/film-props/assets/textures/marble_floor.jpg	data	done	
+packages/film-props/assets/textures/monitor_ui_screen.jpg	data	done	
+packages/film-props/assets/textures/oak_wood_arm.jpg	data	done	
+packages/film-props/assets/textures/oak_wood_diff.jpg	data	done	
+packages/film-props/assets/textures/oak_wood_nor.jpg	data	done	
+packages/film-props/assets/textures/plaster_arm.jpg	data	done	
+packages/film-props/assets/textures/plaster_diff.jpg	data	done	
+packages/film-props/assets/textures/plaster_nor.jpg	data	done	
+packages/film-props/assets/textures/rug_herringbone.jpg	data	done	
+packages/film-props/assets/textures/sidewalk_pavers.jpg	data	done	
+packages/film-props/assets/textures/skyline_day.jpg	data	done	
+packages/film-props/assets/textures/skyline_night.jpg	data	done	
+packages/film-props/assets/textures/tv_news_screen.jpg	data	done	
+packages/film-props/assets/textures/walnut_wall.jpg	data	done	
+packages/film-props/assets/textures/woven_fabric_diff.jpg	data	done	
+packages/film-props/assets/textures/woven_fabric_nor.jpg	data	done	
+packages/film-props/package.json	data	done	
+packages/film-props/src/assets.d.ts	ts-host	todo	types for film code
+packages/film-props/src/cloth.ts	webgpu	todo	
+packages/film-props/src/coastal-kit.ts	webgpu	todo	
+packages/film-props/src/construction.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-props/src/documents.ts	webgpu	todo	
+packages/film-props/src/electronics.ts	webgpu	todo	
+packages/film-props/src/farm/barn.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-props/src/farm/crops.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-props/src/farm/feeder.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-props/src/farm/fence.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-props/src/farm/geometry.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-props/src/farm/index.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-props/src/farm/materials.ts	webgpu	todo	
+packages/film-props/src/farm/sheep.ts	webgpu	todo	
+packages/film-props/src/farm/trees.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-props/src/food.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-props/src/hardware.ts	webgpu	todo	
+packages/film-props/src/home.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-props/src/lab-glassware.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-props/src/materials.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-props/src/office.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-props/src/outdoor-kit.ts	webgpu	todo	
+packages/film-props/src/sets/apartment-room.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-props/src/sets/construction-site.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-props/src/sets/executive-office.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-props/src/sets/farm.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-props/src/sets/forest-clearing.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-props/src/sets/index.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-props/src/sets/living-room-home.ts	webgpu	todo	
+packages/film-props/src/sets/mangrove-river.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-props/src/sets/park.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-props/src/sets/police-station.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-props/src/sets/savanna-enclosure.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-props/src/sets/savanna-plains.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-props/src/sets/science-lab.ts	webgpu	todo	
+packages/film-props/src/sets/tenement-corridor.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-props/src/sets/tropical-beach.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-props/src/sets/types.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-props/src/shared.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-props/src/street.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-props/src/swamp.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-props/src/swarm.ts	webgpu	todo	
+packages/film-props/src/urban.ts	webgpu	todo	
+packages/film-props/src/wildlife.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-props/test/cloth-street.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-props/test/construction-park.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-props/test/electronics-office.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-props/test/farm.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-props/test/food-urban.test.ts	webgpu	todo	
+packages/film-props/test/gpu-smoke.test.ts	webgpu	todo	opens pages in Chrome and reads the pixels
+packages/film-props/test/gpu/smoke-page.ts	webgpu	todo	opens pages in Chrome and reads the pixels
+packages/film-props/test/hardware-swarm.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-props/test/home-documents.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-props/test/home-props.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-props/test/lion-stare-props.test.ts	webgpu	todo	
+packages/film-props/test/lion-stare-sets.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-props/test/materials.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-props/test/mengto-props-upgrades.test.ts	webgpu	todo	
+packages/film-props/test/office-props.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-props/test/outdoor-kit-and-fixes.test.ts	webgpu	todo	
+packages/film-props/test/sets-doya-home.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-props/test/sets-executive-office.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-props/test/sets-mangrove-river.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-props/test/sets-police-station.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-props/test/sets-science-lab.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-props/test/sets-tropical-beach.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-props/test/shared-cache.test.ts	webgpu	todo	
+packages/film-props/test/upgrades-behavioral.test.ts	webgpu	todo	
+packages/film-props/test/urban-facades-street.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-props/test/vram-wave10-props.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-props/test/vram-wave11-props.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-props/test/vram-wave12-props.test.ts	webgpu	todo	
+packages/film-props/test/vram-wave13-props-clones.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-props/test/vram-wave13-props-sets.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-props/test/vram-wave14-props.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-props/test/vram-wave15-props.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host; leave out test 4, which is about mc-assets
+packages/film-props/test/vram-wave16-props.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-props/test/vram-wave17-props.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-props/test/vram-wave18-props.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-props/test/vram-wave19-props.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-props/test/vram-wave7-props.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-props/test/vram-wave8-props.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-props/test/vram-wave9-props.test.ts	webgpu	todo	
+packages/film-props/test/ws2-materials.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host

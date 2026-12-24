@@ -1,0 +1,53 @@
+path	disposition	state	note
+docs/port/ledger/film-stage-surfaces.tsv	data	done	
+packages/film-stage/src/birds.ts	webgpu	todo	
+packages/film-stage/src/coastal-fx.ts	webgpu	todo	
+packages/film-stage/src/decals.ts	webgpu	todo	
+packages/film-stage/src/eyelids.ts	webgpu	todo	
+packages/film-stage/src/foliage-mips.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-stage/src/forest.ts	webgpu	todo	
+packages/film-stage/src/grass.ts	webgpu	todo	
+packages/film-stage/src/gunfire.ts	webgpu	todo	
+packages/film-stage/src/material-hooks.ts	webgpu	todo	
+packages/film-stage/src/nature.ts	webgpu	todo	
+packages/film-stage/src/particles.ts	webgpu	todo	
+packages/film-stage/src/pbr-presets.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-stage/src/procedural-pbr.ts	webgpu	todo	
+packages/film-stage/src/set-kit.ts	webgpu	todo	
+packages/film-stage/src/shaders.ts	webgpu	todo	
+packages/film-stage/src/surfaces.ts	webgpu	todo	
+packages/film-stage/src/vehicle-rig.ts	webgpu	todo	
+packages/film-stage/src/water-fft.ts	webgpu	todo	
+packages/film-stage/test/astra-sota-surfaces-water.test.ts	webgpu	todo	
+packages/film-stage/test/gpu/link-ahead-page.ts	webgpu	todo	opens pages in Chrome and reads the pixels
+packages/film-stage/test/gpu/shaders-page.ts	webgpu	todo	opens pages in Chrome and reads the pixels
+packages/film-stage/test/gpu/sota-world-humans-page.ts	webgpu	todo	opens pages in Chrome and reads the pixels
+packages/film-stage/test/gunfire.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-stage/test/hex-tiling-hooks.test.ts	webgpu	todo	
+packages/film-stage/test/leaf-atlas.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-stage/test/nature-savanna.test.ts	webgpu	todo	
+packages/film-stage/test/nature-tropical.test.ts	webgpu	todo	
+packages/film-stage/test/noise.test.ts	ts-host	done	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-stage/test/particles.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-stage/test/s1-lifts.test.ts	webgpu	todo	
+packages/film-stage/test/s1-r2-regressions.test.ts	webgpu	todo	
+packages/film-stage/test/s1-world-fx-lifts.test.ts	webgpu	todo	
+packages/film-stage/test/samg-foliage-water.test.ts	webgpu	todo	
+packages/film-stage/test/set-kit.test.ts	webgpu	todo	
+packages/film-stage/test/shaders-extended.test.ts	webgpu	todo	
+packages/film-stage/test/shaders-fixes.test.ts	webgpu	todo	
+packages/film-stage/test/shaders-gpu.test.ts	webgpu	todo	opens pages in Chrome and reads the pixels
+packages/film-stage/test/sota-contracts.test.ts	webgpu	todo	
+packages/film-stage/test/sota-world-humans-gpu.test.ts	webgpu	todo	opens pages in Chrome and reads the pixels
+packages/film-stage/test/surfaces.test.ts	webgpu	todo	
+packages/film-stage/test/t3-lifts.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-stage/test/vehicle-rig.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-stage/test/vram-wave10-ownership.test.ts	webgpu	todo	
+packages/film-stage/test/vram-wave12-stage.test.ts	webgpu	todo	
+packages/film-stage/test/vram-wave13-stage.test.ts	webgpu	todo	
+packages/film-stage/test/vram-wave14-stage.test.ts	webgpu	todo	
+packages/film-stage/test/vram-wave15-stage.test.ts	webgpu	todo	
+packages/film-stage/test/vram-wave16-stage.test.ts	webgpu	todo	
+packages/film-stage/test/vram-wave17-stage.test.ts	webgpu	todo	
+packages/film-stage/test/vram-wave18-stage.test.ts	webgpu	todo	
+packages/film-stage/test/vram-wave19-stage.test.ts	webgpu	todo	

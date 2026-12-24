@@ -1,0 +1,43 @@
+path	disposition	state	note
+docs/port/ledger/real-film.tsv	data	done	
+templates/real-film/.gitignore	data	done	
+templates/real-film/assets/public/cast/LICENSE-rocketbox.txt	data	done	
+templates/real-film/assets/public/cast/Male_Adult_08.glb	data	done	
+templates/real-film/assets/public/cast/SOURCES.json	data	done	
+templates/real-film/assets/public/demo/SOURCES.json	data	done	
+templates/real-film/assets/public/demo/barrel.glb	data	done	
+templates/real-film/assets/public/demo/rocks.glb	data	done	
+templates/real-film/assets/public/demo/sky.hdr	data	done	
+templates/real-film/assets/public/motion/ual1/AnimationLibrary_Godot_Standard.bin	data	done	
+templates/real-film/assets/public/motion/ual1/AnimationLibrary_Godot_Standard.gltf	data	done	
+templates/real-film/assets/public/motion/ual1/LICENSE	data	done	
+templates/real-film/assets/public/motion/ual1/SOURCES.json	data	done	
+templates/real-film/lab/bake-physics.ts	ts-host	todo	Rapier is a Rust crate shipped as a WebAssembly module: Blood 0.0.22 links only C libraries and has no WebAssembly runtime
+templates/real-film/lab/clips.ts	webgpu	todo	
+templates/real-film/lab/parts.ts	webgpu	todo	
+templates/real-film/lab/photoreal-loop.ts	webgpu	todo	
+templates/real-film/lab/physics-track.json	data	done	
+templates/real-film/lab/physics.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+templates/real-film/lab/piece.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+templates/real-film/lab/relight.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+templates/real-film/lab/scout.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+templates/real-film/lab/vram.ts	webgpu	todo	
+templates/real-film/lessons/.gitkeep	data	done	
+templates/real-film/package.json	data	done	
+templates/real-film/sound.py	blood	todo	
+templates/real-film/sound/sfx/SOURCES.json	data	done	
+templates/real-film/sound/sfx_list.json	data	done	
+templates/real-film/src/edit.json	data	done	
+templates/real-film/src/edit.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+templates/real-film/src/lookdev.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+templates/real-film/src/scene.ts	webgpu	todo	
+templates/real-film/src/timeline/adjust.json	data	done	
+templates/real-film/src/timeline/audio.json	data	done	
+templates/real-film/src/timeline/cam.json	data	done	
+templates/real-film/src/timeline/fx.json	data	done	
+templates/real-film/src/timeline/lights.json	data	done	
+templates/real-film/src/timeline/shots.json	data	done	
+templates/real-film/src/timeline/text.json	data	done	
+templates/real-film/src/timeline/timing.json	data	done	
+templates/real-film/src/world.ts	webgpu	todo	
+templates/real-film/tsconfig.json	data	done	

@@ -1,0 +1,164 @@
+/// `mc ledger [check | list | set | sync]`.
+namespace ledger
+
+const HELP: str = """
+    What the WebGPU and Blood port does with every file of the repository.
+    The rows are in docs/port/ledger/<category>.tsv: path, disposition, state, note.
+
+    Usage: mc ledger [check | list | set <path...> | sync] [options]
+
+    Commands:
+      check               Fail when a file has no row or a row has no file; print totals per category (also the default)
+      list                Print the rows, one per line: path, disposition, state, category, note
+      set <path...>       Change rows, or add one for a new file. A folder means every row in it
+      sync                Drop the rows of deleted files and add new .blood and .md files
+
+    Options:
+      --category <name>   list: only this category. set: move the rows there
+      --as <disposition>  list: only these. set: blood, webgpu, ts-host, data, docs, delete, keep or minecraft
+      --state <state>     list: only these. set: todo or done
+      --note <text>       set: the note. keep and ts-host need one that names the blocker
+      --json              check and list: structured output
+
+    A file that moved to Blood is deleted, and sync drops its row. Files not committed yet count too.
+    minecraft rows are not part of the port and never count as todo.
+    """
+
+@derive(std.Json)
+priv struct Report { ok: bool, faults: Vec<str>, dispositions: Vec<str>, totals: Vec<Total> }
+
+priv struct Answer { out: str, code: u8 = 0 }
+
+pub fn wrong(why: str) -> args.Halt { args.Halt { code: 2, err: "$why\n" } }
+
+/// Every file git knows or would add, without those deleted from the folder.
+priv fn tracked(root: str) -> Set<str> needs { std.sys.Process } fails { args.Halt } {
+    let gone = git(root, ["--deleted"])?
+    let out: Set<str> = Set.new()
+    for path in git(root, ["--cached", "--others", "--exclude-standard"])? {
+        if !gone.contains(path) { out.insert(path.clone()) }
+    }
+    out
+}
+
+priv fn git(root: str, flags: Vec<str>) -> Vec<str> needs { std.sys.Process } fails { args.Halt } {
+    let words: Vec<str> = ["ls-files", "-z"]
+    words.append_cloned(flags)
+    let cmd = proc.inherit("git", words)
+    cmd.cwd = root.clone()
+    cmd.stdout = .Capture
+    let done = try { std.sys.Process.run_status(cmd)? } catch { std.sys.IoError { kind, .. } => fail wrong("cannot run git: $kind") }
+    if !(done.status is .Code { code: 0 }) { fail wrong("git ls-files failed in $root") }
+    [path.clone() for path in done.stdout.split("\0") if !path.is_empty()]
+}
+
+priv fn known(word: str, list: Vec<str>, what: str) fails { args.Halt } {
+    if !list.contains(word) { fail wrong("no $what $word: ${std.text.join(list, ", ")}") }
+}
+
+priv fn check(rows: Vec<Row>, there: Set<str>, json: bool) -> Answer {
+    let found = faults(rows, there)
+    let sums = totals(rows)
+    let code: u8 = if found.is_empty() { 0 } else { 1 }
+    if json {
+        return Answer { out: "${std.json.encode(Report { ok: found.is_empty(), faults: found, dispositions: dispositions(), totals: sums })}\n", code }
+    }
+    let out = table(sums)
+    for fault in found { out.push("$fault\n") }
+    let all = sums[sums.len() - 1]
+    out.push(if found.is_empty() { "ok: every file has a row; ${all.todo} still to do\n" } else { "${found.len()} problems\n" })
+    Answer { out, code }
+}
+
+/// Changes the rows `given` names; a path without a row gets a new one.
+priv fn change(rows: Vec<Row>, there: Set<str>, paths: Vec<str>, given: args.Given) -> Vec<Row> fails { args.Halt } {
+    if paths.is_empty() { fail wrong("which file? mc ledger set <path...> --as <disposition>") }
+    let how = given.value("--as")
+    let state = given.value("--state")
+    let note = given.value("--note")
+    let category = given.value("--category")
+    if how.is_none() && state.is_none() && note.is_none() && category.is_none() {
+        fail wrong("nothing to change: give --as, --state, --note or --category")
+    }
+    let out = rows.clone()
+    for asked in paths {
+        let path = js.path.posix(asked.strip_suffix("/") ?? asked.clone())
+        let hits: u64 = 0
+        for i in 0..out.len() {
+            if out[i].path != path && !out[i].path.starts_with("$path/") { continue }
+            hits += 1
+            if how is .Some(x) { out[i].disposition = x.clone() }
+            if state is .Some(x) { out[i].state = x.clone() }
+            if note is .Some(x) { out[i].note = x.clone() }
+            if category is .Some(x) { out[i].category = x.clone() }
+        }
+        if hits > 0 { continue }
+        if !there.contains(path) { fail wrong("no file or folder $path (paths start at the repository root)") }
+        let .Some(as_what) = how else { fail wrong("$path is new: give --as too") }
+        let fresh: str = if path.ends_with(".blood") || as_what == "data" || as_what == "docs" || as_what == "minecraft" { "done" } else { "todo" }
+        let home = if category is .Some(x) { x.clone() } else { nearest(out, path)? }
+        out.push(Row { path, category: home, disposition: as_what.clone(), state: state.clone() ?? fresh, note: note.clone() ?? "" })
+    }
+    out
+}
+
+priv fn synced(rows: Vec<Row>, there: Set<str>) -> Vec<Row> fails { args.Halt } {
+    let out: Vec<Row> = [row.clone() for row in rows if there.contains(row.path)]
+    let seen: Set<str> = Set.new()
+    for row in rows { seen.insert(row.path.clone()) }
+    for path in there.items_view() {
+        let how = if path.ends_with(".blood") { "blood" } else if path.ends_with(".md") { "docs" } else { continue }
+        if seen.contains(path) { continue }
+        out.push(Row { path: path.clone(), category: nearest(rows, path)?, disposition: how, state: "done" })
+    }
+    out
+}
+
+priv fn answer(argv: Vec<str>, root: str) -> Answer
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random }
+    fails { args.Halt, std.sys.IoError }
+{
+    let options: Vec<str> = ["--category NAME", "--as DISPOSITION", "--state STATE", "--note TEXT", "--json"]
+    let given = args.read(args.Rules { help: HELP, options }, argv)?
+    let words = given.words(["--json"], ["--category", "--as", "--state", "--note"])
+    let verb = words.get_cloned(0) ?? "check"
+    let json = given.has("--json")
+    if given.value("--as") is .Some(word) { known(word, dispositions(), "disposition")? }
+    if given.value("--state") is .Some(word) { known(word, states(), "state")? }
+    if verb != "set" && words.len() > 1 { fail wrong("$verb takes no path") }
+    if verb == "list" {
+        let picked: Vec<Row> = []
+        for row in load(root)? {
+            if (given.value("--category") ?? row.category.clone()) != row.category { continue }
+            if (given.value("--as") ?? row.disposition.clone()) != row.disposition { continue }
+            if (given.value("--state") ?? row.state.clone()) != row.state { continue }
+            picked.push(row.clone())
+        }
+        if json { return Answer { out: "${std.json.encode(picked)}\n" } }
+        let out = ""
+        for row in picked { out.push("${row.path}\t${row.disposition}\t${row.state}\t${row.category}\t${row.note}\n") }
+        return Answer { out }
+    }
+    let there = tracked(root)?
+    let rows = load(root)?
+    if verb == "check" { return check(rows, there, json) }
+    if verb != "set" && verb != "sync" { fail wrong("no $verb: mc ledger check, list, set or sync") }
+    let next = if verb == "sync" { synced(rows, there)? } else {
+        change(rows, there, [words[i].clone() for i in 1..words.len()], given)?
+    }
+    save(root, with_own_files(next))?
+    let after = tracked(root)?
+    check(load(root)?, after, json)
+}
+
+pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } {
+    try {
+        let root = try { repo.root()? } catch { repo.Missing { tried } => fail wrong(repo.Missing { tried: tried.clone() }.text()) }
+        let done = answer(std.os.args(), root)?
+        std.sys.Stdio.write_out(done.out)?
+        done.code
+    } catch {
+        args.Halt { code, out, err } => args.Halt { code, out: out.clone(), err: err.clone() }.report(),
+        std.sys.IoError { kind, path } => wrong("$path: $kind").report(),
+    }
+}
