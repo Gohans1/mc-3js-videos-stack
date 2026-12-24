@@ -6,8 +6,6 @@ import {
   createCanvasTexture,
   createPaperSheet,
   createPhotoPrint,
-  createPhotoSnapshot,
-  createSoftSnapshot,
   drawPaperGrain,
   drawStamp,
   drawTextLines,
@@ -159,58 +157,6 @@ describe("canvas helpers & textures", () => {
     mat.map!.dispose();
     mat.dispose();
     sheet.geometry.dispose();
-  });
-
-  it("renders photo snapshots while restoring renderer target and shadow state", async () => {
-    const initialTarget = new THREE.WebGLRenderTarget(16, 16);
-    let currentTarget: THREE.WebGLRenderTarget | null = initialTarget;
-    let renderedSize = [0, 0];
-    const fakeRenderer = {
-      capabilities: { getMaxAnisotropy: () => 8 },
-      shadowMap: { enabled: true },
-      getRenderTarget: () => currentTarget,
-      setRenderTarget(t: THREE.WebGLRenderTarget | null) {
-        currentTarget = t;
-      },
-      clear() {},
-      render(_scene: THREE.Scene, cam: THREE.PerspectiveCamera) {
-        if (currentTarget) renderedSize = [currentTarget.width, currentTarget.height];
-        expect(cam.position.z).toBeGreaterThan(0);
-      },
-      readRenderTargetPixels(
-        _rt: THREE.WebGLRenderTarget,
-        _x: number,
-        _y: number,
-        w: number,
-        h: number,
-        dst: Uint8Array,
-      ) {
-        dst.fill(180);
-        expect(dst.length).toBe(w * h * 4);
-      },
-    } as unknown as THREE.WebGLRenderer;
-
-    const snap = await createPhotoSnapshot(fakeRenderer, 120, 80, () => {
-      const cam = new THREE.PerspectiveCamera(40, 1.5, 0.1, 20);
-      cam.position.set(0, 1, 2);
-      return cam;
-    });
-    expect(renderedSize).toEqual([120, 80]);
-    expect(currentTarget).toBe(initialTarget);
-    expect(fakeRenderer.shadowMap.enabled).toBe(true);
-    expect(snap.texture.colorSpace).toBe(THREE.SRGBColorSpace);
-    snap.dispose();
-
-    const soft = await createSoftSnapshot(fakeRenderer, 100, 60, 4, () => {
-      const cam = new THREE.PerspectiveCamera(40, 100 / 60, 0.1, 20);
-      cam.position.set(0, 1, 2);
-      return cam;
-    });
-    expect(renderedSize).toEqual([124, 84]);
-    expect(currentTarget).toBe(initialTarget);
-    expect(fakeRenderer.shadowMap.enabled).toBe(true);
-    soft.dispose();
-    initialTarget.dispose();
   });
 });
 

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import * as THREE from "three";
+import { NodeMaterial } from "three/webgpu";
 
 import { bakeTreeImpostorAtlas, type ImpostorSubject } from "../src/forest";
 import { hasMaterialHook } from "../src/material-hooks";
@@ -75,7 +76,7 @@ function makeTwoPartSubject(failSecondPartAttribute = false): {
 }
 
 describe("Wave-16 film-stage VRAM fixes", () => {
-  test("applyWireframeScanReveal allocates zero ShaderMaterials on empty or non-mesh groups across init and repeated updates", () => {
+  test("applyWireframeScanReveal allocates no material on empty or non-mesh groups across init and repeated updates", () => {
     const origMatDispose = THREE.Material.prototype.dispose;
     const disposedMats: THREE.Material[] = [];
     THREE.Material.prototype.dispose = function (this: THREE.Material) {
@@ -145,8 +146,8 @@ describe("Wave-16 film-stage VRAM fixes", () => {
       const afterInit = new THREE.MeshBasicMaterial();
 
       const allocatedInitMats = afterInit.id - beforeInit.id - 1;
-      const disposedInitShaderMats = disposedMats.filter((m) => m instanceof THREE.ShaderMaterial);
-      expect(disposedInitShaderMats.length).toBe(1);
+      const disposedCages = disposedMats.filter((m) => m instanceof NodeMaterial);
+      expect(disposedCages.length).toBe(1);
       expect(disposedMats.length).toBe(allocatedInitMats);
       expect(disposedGeos.length).toBe(1);
       expect(disposedGeos[0]).toBeInstanceOf(THREE.EdgesGeometry);
@@ -154,8 +155,6 @@ describe("Wave-16 film-stage VRAM fixes", () => {
       expect(mesh2.children.length).toBe(0);
       expect(hasMaterialHook(m1, "wireframe-scan-reveal")).toBe(false);
       expect(hasMaterialHook(m2, "wireframe-scan-reveal")).toBe(false);
-      expect(mesh1.customDepthMaterial).toBeUndefined();
-      expect(mesh2.customDepthMaterial).toBeUndefined();
 
       beforeInit.dispose();
       afterInit.dispose();
@@ -181,7 +180,7 @@ describe("Wave-16 film-stage VRAM fixes", () => {
 
       expect(afterRebuild.id - beforeRebuild.id - 1).toBe(1);
       expect(disposedMats.length).toBe(1);
-      expect(disposedMats[0]).toBeInstanceOf(THREE.ShaderMaterial);
+      expect(disposedMats[0]).toBeInstanceOf(NodeMaterial);
       expect(disposedGeos.length).toBe(1);
       expect(disposedGeos[0]).toBeInstanceOf(THREE.EdgesGeometry);
       expect(reveal.cages.length).toBe(0);

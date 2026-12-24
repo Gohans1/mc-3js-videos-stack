@@ -97,10 +97,7 @@ describe("MengTo camera, optics & grade upgrades", () => {
     expect(fisheyeCaptureTan(tan0, curve)).toBeCloseTo(tan0 * (1 + curve), 8);
     expect(fisheyeCaptureTan(0, curve)).toBe(0);
     const lens = new LensEffect({ fisheye: curve, center: [0.35, 0.65] });
-    expect((lens.uniforms.get("lensCenter")!.value as THREE.Vector2).toArray()).toEqual([
-      expect.closeTo(0.35, 5),
-      expect.closeTo(0.65, 5),
-    ]);
+    expect(lens.center.toArray()).toEqual([0.35, 0.65]);
     lens.dispose();
   });
 });

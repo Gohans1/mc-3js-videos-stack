@@ -4,12 +4,12 @@ import { join } from "node:path";
 
 import * as THREE from "three";
 
+import { canCastGodrays, Godrays } from "../src/godrays";
 import {
   applyLightingRig,
   applySetLight,
   createAreaLight,
   createEnvironment,
-  createGodraysPass,
   createLightingRig,
   DEFAULT_LIGHTS,
   kelvinToHex,
@@ -21,6 +21,7 @@ import {
   practicalIntensityAt,
   resolveLightKeys,
 } from "../src/lights";
+import { ScreenView } from "../src/screen-effect";
 
 const hexToRgb = (hex: string): [number, number, number] => {
   const c = hex.replace("#", "");
@@ -404,18 +405,14 @@ describe("Three.js rig, pooling, persistent fog, setLight, area light, and godra
     expect(new THREE.Vector3(0, 0, -1).applyQuaternion(a.quaternion).y).toBeCloseTo(-1, 5);
 
     const cam = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 100);
-    expect(
-      createGodraysPass(new THREE.SpotLight() as unknown as THREE.DirectionalLight, cam).supported,
-    ).toBe(false);
+    expect(canCastGodrays(new THREE.SpotLight())).toBe(false);
     const scene = new THREE.Scene();
     const rig = createLightingRig(scene, { shadowExtent: 10 });
     cleanups.push(() => rig.dispose());
-    expect(
-      createGodraysPass(rig.key, new THREE.OrthographicCamera(-5, 5, 5, -5, 0.1, 100)).supported,
-    ).toBe(false);
-
-    const godrays = createGodraysPass(rig.key, cam);
-    expect(godrays.supported).toBe(true);
+    expect(canCastGodrays(rig.key)).toBe(true);
+    const view = new ScreenView();
+    view.look(cam);
+    const godrays = new Godrays(view, rig.key);
     const kState = { ...DEFAULT_LIGHTS.key, enabled: true, intensity: 2.5, castShadow: false };
     applyLightingRig(rig, { ...DEFAULT_LIGHTS, key: kState }, 0);
     godrays.update({ ...DEFAULT_LIGHTS.godrays, enabled: true, density: 0.02, weight: 1 });
@@ -423,7 +420,7 @@ describe("Three.js rig, pooling, persistent fog, setLight, area light, and godra
       rig.key.castShadow,
       rig.key.shadow.intensity,
       rig.key.shadow.autoUpdate,
-      godrays.pass?.enabled,
+      godrays.active,
     ]).toEqual([true, 0, false, false]);
 
     const setRay = (key: Record<string, unknown>) =>
@@ -435,30 +432,23 @@ describe("Three.js rig, pooling, persistent fog, setLight, area light, and godra
         { godrays },
       );
     setRay({ from: [-10, 15, -10], shadowExtent: 8, castShadow: true });
-    type GodraysUniforms = {
-      illumPass: { material: { uniforms: Record<string, { value: number }> } };
-    };
-    const uniforms = (godrays.pass as unknown as GodraysUniforms).illumPass.material.uniforms;
-    const farBefore = uniforms.lightCameraFar.value;
-    expect(godrays.pass?.enabled).toBe(true);
-    expect(farBefore).toBeCloseTo(rig.key.shadow.camera.far, 4);
+    const farBefore = rig.key.shadow.camera.far;
+    expect(godrays.active).toBe(true);
+    view.look(new THREE.OrthographicCamera(-5, 5, 5, -5, 0.1, 100));
+    expect(godrays.active).toBe(false);
+    view.look(cam);
 
     setRay({ from: [-40, 80, -30], shadowExtent: 25, shadowNear: 1.5, castShadow: true });
-    expect([godrays.pass?.enabled, rig.key.castShadow, rig.key.shadow.intensity]).toEqual([
-      true,
-      true,
-      1,
-    ]);
-    expect(uniforms.lightCameraNear.value).toBeCloseTo(1.5, 4);
-    expect(uniforms.lightCameraFar.value).toBeGreaterThan(farBefore);
+    expect([godrays.active, rig.key.castShadow, rig.key.shadow.intensity]).toEqual([true, true, 1]);
+    expect(rig.key.shadow.camera.near).toBeCloseTo(1.5, 4);
+    expect(rig.key.shadow.camera.far).toBeGreaterThan(farBefore);
     setRay({ from: [-40, 80, -30], castShadow: false });
-    expect([godrays.pass?.enabled, rig.key.castShadow, rig.key.shadow.intensity]).toEqual([
+    expect([godrays.active, rig.key.castShadow, rig.key.shadow.intensity]).toEqual([
       false,
       true,
       0,
     ]);
     godrays.dispose();
-    expect(godrays.pass).toBeNull();
 
     let raw = 0,
       pmrem = 0,

@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { EffectComposer, EffectPass, RenderPass } from "postprocessing";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
@@ -9,7 +8,6 @@ import { releaseModelCache } from "../src/assets";
 import { createEgrets, createFlyingCrow, createStandingCrows } from "../src/birds";
 import { bakeSkyFadeProbe, furnishRoomField } from "../src/bounce";
 import { disposeGoboCache, getCachedGoboTexture } from "../src/gobo";
-import { makeAdjustments, makeLayerAdjustments } from "../src/grade";
 import { createPhysicalSkyEnvironment } from "../src/lights";
 import { hasMaterialHook } from "../src/material-hooks";
 import { bleedLeaves, createAcaciaTree, createSpruceTree, growSpruceSpecies, loadMangroves } from "../src/nature";
@@ -162,63 +160,7 @@ describe("Wave-19 film-stage & film-physics VRAM fixes", () => {
     expect(leafSpriteC()).toBe(1);
   });
 
-  test("makeAdjustments.dispose detaches and single-disposes grade passes and restores tail screen/dither", () => {
-    const renderer = makeStubRenderer();
-    const scene = new THREE.Scene();
-    const cam = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 100);
-    const composer = new EffectComposer(renderer);
-    const renderPass = new RenderPass(scene, cam);
-    const tail = new EffectPass(cam);
-    tail.dithering = true;
-    composer.addPass(renderPass);
-    composer.addPass(tail);
-
-    const adjust = makeAdjustments(composer, cam);
-    adjust(0, { basic: { exposure: 14, sharpen: 10, vignette: 20 } }, 0.5);
-    expect([composer.passes.length, tail.renderToScreen, tail.dithering]).toEqual([7, false, false]);
-
-    const gradePasses = composer.passes.slice(2);
-    const passDisposes = gradePasses.map((pass) => {
-      let n = 0;
-      const orig = pass.dispose.bind(pass);
-      pass.dispose = () => { n++; orig(); };
-      return () => n;
-    });
-    adjust.dispose();
-    expect([composer.passes, gradePasses.every((p) => p.enabled === false), passDisposes.map((f) => f())]).toEqual([[renderPass, tail], true, [1, 1, 1, 1, 1]]);
-    expect([tail.renderToScreen, tail.dithering]).toEqual([true, true]);
-    adjust.dispose();
-    expect(passDisposes.map((f) => f())).toEqual([1, 1, 1, 1, 1]);
-    composer.dispose();
-
-    const composer2 = new EffectComposer(renderer);
-    composer2.addPass(new RenderPass(scene, cam));
-    const tail2 = new EffectPass(cam);
-    composer2.addPass(tail2);
-    const adjust2 = makeAdjustments(composer2, cam, { tailDithered: true });
-    adjust2(0, { basic: { exposure: 10 } }, 0.25);
-    adjust2.dispose();
-    expect([tail2.renderToScreen, tail2.dithering]).toEqual([true, false]);
-    composer2.dispose();
-
-    const origMatDispose = THREE.Material.prototype.dispose;
-    const matDisposeCounts = new Map<THREE.Material, number>();
-    THREE.Material.prototype.dispose = function (this: THREE.Material) {
-      matDisposeCounts.set(this, (matDisposeCounts.get(this) ?? 0) + 1);
-      return origMatDispose.call(this);
-    };
-    try {
-      const layerAdjust = makeLayerAdjustments(renderer);
-      layerAdjust([{ grade: { basic: { exposure: 8, vignette: 15 } } }], 0.1);
-      layerAdjust.release();
-      layerAdjust.dispose();
-      expect(Math.max(0, ...matDisposeCounts.values())).toBe(1);
-    } finally {
-      THREE.Material.prototype.dispose = origMatDispose;
-    }
-  });
-
-  test("birds, loadMangroves, and loadVehicleRig dispose evicted resources and roll back on throw", async () => {
+    test("birds, loadMangroves, and loadVehicleRig dispose evicted resources and roll back on throw", async () => {
     releaseModelCache();
     const origLoadAsync = GLTFLoader.prototype.loadAsync;
     const [origGeoDispose, origMatDispose, origTexDispose] = [

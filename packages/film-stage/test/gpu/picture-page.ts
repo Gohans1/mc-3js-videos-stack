@@ -82,8 +82,13 @@ Object.assign(window, {
     const beat = (effect: string, over: Partial<VelocityFrame> = {}) =>
       ({ effect, amount: 0.7, phase: 0.25, ...over }) as VelocityFrame;
     const plain = await draw(() => {});
+    const { memory } = renderer.info;
+    const held = [memory.textures];
     const idle = await draw(() => velocity(null, STILL));
+    held.push(memory.textures);
     const smear = await draw(() => velocity(null, { ...STILL, smearX: 0.75, smearY: -0.25 }));
+    await draw(() => velocity(beat("blurShake"), null));
+    const working = memory.textures;
     const beats: Record<string, { rgb: string; again: string }> = {};
     for (const effect of VELOCITY_EFFECTS) {
       const { rgb } = await draw(() => velocity(beat(effect), null));
@@ -91,6 +96,7 @@ Object.assign(window, {
     }
     const unknown = await draw(() => velocity(beat("customStrobe"), null));
     velocity.release();
+    held.push(memory.textures);
     const afterRelease = await draw(() => velocity(beat(VELOCITY_EFFECTS[0]!), null));
     const wanted = await draw(() => velocity(null, { ...STILL, exposure: 0.4, fringe: 0.2 }));
     velocity.disposeVelocity();
@@ -103,7 +109,7 @@ Object.assign(window, {
     const strobe = beat("customStrobe", { amount: 0.5, phase: 0.2, beatIndex: 2 });
     const patched = await draw(() => custom(strobe, null));
     custom.disposeVelocity();
-    return { plain, idle, smear, beats, unknown, afterRelease, wanted, patched };
+    return { held, working, plain, idle, smear, beats, unknown, afterRelease, wanted, patched };
   },
 
   async contactShade() {
@@ -168,8 +174,15 @@ Object.assign(window, {
     };
     const photo = await createPhotoSnapshot(renderer, 120, 80, build);
     const soft = await createSoftSnapshot(renderer, 120, 80, 4, build);
+    const { memory } = renderer.info;
+    const before = memory.textures;
+    const again = await createPhotoSnapshot(renderer, 120, 80, build);
+    const held = [memory.textures - before];
+    again.dispose();
+    held.push(memory.textures - before);
     const kept = {
       seen,
+      held,
       target: renderer.getRenderTarget() === target,
       shadows: renderer.shadowMap.enabled,
       srgb: photo.texture.colorSpace === THREE.SRGBColorSpace,

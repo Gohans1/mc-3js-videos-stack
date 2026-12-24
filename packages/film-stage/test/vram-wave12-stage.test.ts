@@ -1,13 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { EffectComposer, EffectPass, type LookupTexture, Pass, RenderPass } from "postprocessing";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
 import { loadModel } from "../src/assets";
-import { makeAdjustments, makeLayerAdjustments } from "../src/grade";
 import { createForest } from "../src/grass";
 import { setupLookdev } from "../src/lookdev";
-import { createPostPipeline } from "../src/post";
 import {
   acquireProceduralNoiseField,
   createProceduralCloth,
@@ -20,8 +17,6 @@ import {
   unregisterTransitionExtension,
 } from "../src/transition-extension";
 import { makeTransitions } from "../src/transitions";
-
-const VALID_CUBE_LUT = "LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n";
 
 function makeDeferred<T>() {
   let resolve!: (value: T) => void;
@@ -336,62 +331,7 @@ describe("Wave-12 film-stage VRAM fixes", () => {
     });
   });
 
-  test("makeAdjustments and makeLayerAdjustments guard in-flight LUT fetches and release preserves Pass.fullscreenGeometry", async () => {
-    const prevFetch = globalThis.fetch;
-    const stub = makeMockRenderer();
-    const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 100);
-    let fullscreenGeoDisposes = 0;
-    const onFullscreenDispose = () => fullscreenGeoDisposes++;
-    Pass.fullscreenGeometry.addEventListener("dispose", onFullscreenDispose);
-
-    try {
-      const d1 = makeDeferred<Response>();
-      globalThis.fetch = (() => d1.promise) as unknown as typeof fetch;
-      const sharedCache = new Map<string, LookupTexture>();
-      const composer = new EffectComposer(stub.renderer);
-      composer.addPass(new RenderPass(scene, camera));
-      composer.addPass(new EffectPass(camera));
-      const adjust = makeAdjustments(composer, camera, { sharedImported: sharedCache });
-      const pending = adjust.prepare([{ lut: { url: "https://wave12.test/a.cube" } }]);
-      adjust.dispose();
-      adjust.dispose();
-      d1.resolve(new Response(VALID_CUBE_LUT, { status: 200 }));
-      await pending;
-      expect(sharedCache.size).toBe(0);
-
-      const d2 = makeDeferred<Response>();
-      globalThis.fetch = (() => d2.promise) as unknown as typeof fetch;
-      const layerAdjust = makeLayerAdjustments(stub.renderer, { sharedImported: sharedCache });
-      const layerPending = layerAdjust.prepare([{ lut: { url: "https://wave12.test/b.cube" } }]);
-      layerAdjust.release();
-      d2.resolve(new Response(VALID_CUBE_LUT, { status: 200 }));
-      await layerPending;
-      expect(sharedCache.size).toBe(0);
-      layerAdjust([{ grade: { basic: { exposure: 10 } } }], 0);
-      layerAdjust.release();
-      layerAdjust.dispose();
-      expect(fullscreenGeoDisposes).toBe(0);
-
-      const d3 = makeDeferred<Response>();
-      globalThis.fetch = (() => d3.promise) as unknown as typeof fetch;
-      const post = createPostPipeline(stub.renderer, scene, camera, { width: 320, height: 180, draft: true });
-      const postPending = post.layerAdjust.prepare([{ lut: { url: "https://wave12.test/c.cube" } }]);
-      post.layerAdjust([{ grade: { basic: { exposure: 12 } } }], 0);
-      post.layerAdjust([], 0);
-      expect(fullscreenGeoDisposes).toBe(0);
-      post.dispose();
-      d3.resolve(new Response(VALID_CUBE_LUT, { status: 200 }));
-      await postPending;
-      post.layerAdjust([{ grade: { basic: { exposure: 12 } } }], 0);
-      composer.dispose();
-    } finally {
-      Pass.fullscreenGeometry.removeEventListener("dispose", onFullscreenDispose);
-      globalThis.fetch = prevFetch;
-    }
-  });
-
-  test("makeTransitions clears external/prepared maps on disposeTransitions and bails cleanly mid-prepareFrame", async () => {
+    test("makeTransitions clears external/prepared maps on disposeTransitions and bails cleanly mid-prepareFrame", async () => {
     const fxId = "wave12-ext-transition";
     const prepDeferred = makeDeferred<void>();
     let disposeCount = 0;

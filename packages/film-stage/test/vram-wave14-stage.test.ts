@@ -8,7 +8,6 @@ import {
   createRoundShade,
   disposeContactCaches,
 } from "../src/contact";
-import { SkinSSSPass, VolumetricFogPass } from "../src/post-optics";
 import {
   createProceduralPlaster,
   createProceduralPoolTile,
@@ -23,20 +22,6 @@ function countDisposes(target: THREE.EventDispatcher): () => number {
     count++;
   });
   return () => count;
-}
-
-function makeMockRenderer() {
-  const boundTargets: (THREE.WebGLRenderTarget | null)[] = [];
-  let current: THREE.WebGLRenderTarget | null = null;
-  const renderer = {
-    setRenderTarget(t: THREE.WebGLRenderTarget | null) {
-      current = t;
-      boundTargets.push(t);
-    },
-    getRenderTarget: () => current,
-    render() {},
-  } as unknown as THREE.WebGLRenderer;
-  return { renderer, boundTargets };
 }
 
 function makeMockBitmap(width = 8, height = 8) {
@@ -92,106 +77,6 @@ function makeCharacterBones(includeRight: boolean): THREE.Group {
 }
 
 describe("Wave-14 film-stage VRAM fixes", () => {
-  test("SkinSSSPass and VolumetricFogPass implement getDepthTexture and dispose without destroying shared depthTexture or borrowed maps", () => {
-    const cam = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 100);
-    const depthTex = new THREE.DepthTexture(64, 64);
-    const maskTex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
-    const solarTex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
-    const inputRt = new THREE.WebGLRenderTarget(64, 64);
-    const outputRt = new THREE.WebGLRenderTarget(64, 64);
-
-    const depthDisposed = countDisposes(depthTex);
-    const maskDisposed = countDisposes(maskTex);
-    const solarDisposed = countDisposes(solarTex);
-    const inputTexDisposed = countDisposes(inputRt.texture);
-
-    const sssStub = makeMockRenderer();
-    const sss = new SkinSSSPass(cam, { strength: 0.6, maskTexture: maskTex });
-    expect(sss.getDepthTexture()).toBeNull();
-    sss.setDepthTexture(depthTex);
-    expect(sss.getDepthTexture()).toBe(depthTex);
-    sss.setSize(64, 64);
-    sss.render(sssStub.renderer, inputRt, outputRt);
-    const sssTemp = sssStub.boundTargets.find((t) => t !== null && t !== outputRt) ?? null;
-    expect(sssTemp).not.toBeNull();
-    const sssTempDisposed = countDisposes(sssTemp!);
-
-    sss.setDepthTexture(null as unknown as THREE.Texture);
-    expect(sss.getDepthTexture()).toBeNull();
-    sss.setDepthTexture(depthTex);
-    expect(sss.getDepthTexture()).toBe(depthTex);
-
-    const disposedMats = new Set<THREE.Material>();
-    const disposedTexs = new Set<THREE.Texture>();
-    const origMatDispose = THREE.Material.prototype.dispose;
-    const origTexDispose = THREE.Texture.prototype.dispose;
-    THREE.Material.prototype.dispose = function (this: THREE.Material) {
-      disposedMats.add(this);
-      return origMatDispose.call(this);
-    };
-    THREE.Texture.prototype.dispose = function (this: THREE.Texture) {
-      disposedTexs.add(this);
-      return origTexDispose.call(this);
-    };
-    try {
-      sss.dispose();
-      expect(sss.getDepthTexture()).toBeNull();
-      expect(sssTempDisposed()).toBe(1);
-      expect(depthDisposed()).toBe(0);
-      expect(maskDisposed()).toBe(0);
-      expect(inputTexDisposed()).toBe(0);
-      expect(disposedTexs.has(depthTex)).toBe(false);
-      expect(disposedTexs.has(maskTex)).toBe(false);
-      expect(disposedMats.size).toBeGreaterThanOrEqual(2);
-
-      disposedMats.clear();
-      disposedTexs.clear();
-
-      const fogStub = makeMockRenderer();
-      const fog = new VolumetricFogPass(cam, {
-        intensity: 0.5,
-        density: 0.4,
-        solarDepthTexture: solarTex,
-      });
-      expect(fog.getDepthTexture()).toBeNull();
-      fog.setDepthTexture(depthTex);
-      expect(fog.getDepthTexture()).toBe(depthTex);
-      fog.setSize(64, 64);
-      fog.renderToScreen = true;
-      fog.intensity = 0;
-      fog.render(fogStub.renderer, inputRt, outputRt);
-      fog.renderToScreen = false;
-      fog.intensity = 0.5;
-      fog.render(fogStub.renderer, inputRt, outputRt);
-      const fogTarget = fogStub.boundTargets.find((t) => t !== null && t !== outputRt) ?? null;
-      expect(fogTarget).not.toBeNull();
-      const fogTargetDisposed = countDisposes(fogTarget!);
-
-      fog.setDepthTexture(null as unknown as THREE.Texture);
-      expect(fog.getDepthTexture()).toBeNull();
-      fog.setDepthTexture(depthTex);
-
-      fog.dispose();
-      expect(fog.getDepthTexture()).toBeNull();
-      expect(fogTargetDisposed()).toBe(1);
-      expect(depthDisposed()).toBe(0);
-      expect(solarDisposed()).toBe(0);
-      expect(inputTexDisposed()).toBe(0);
-      expect(disposedTexs.has(depthTex)).toBe(false);
-      expect(disposedTexs.has(solarTex)).toBe(false);
-      expect(disposedTexs.size).toBeGreaterThanOrEqual(1);
-      expect(disposedMats.size).toBeGreaterThanOrEqual(3);
-    } finally {
-      THREE.Material.prototype.dispose = origMatDispose;
-      THREE.Texture.prototype.dispose = origTexDispose;
-      depthTex.dispose();
-      maskTex.dispose();
-      solarTex.dispose();
-      inputRt.dispose();
-      outputRt.dispose();
-    }
-  });
-
   test("procedural stone, pool tile, and plaster clone repeat wrappers without clobbering shared cached DataTextures", () => {
     disposeProceduralPbrCaches();
     const factories = [

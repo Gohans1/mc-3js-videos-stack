@@ -11,7 +11,6 @@ import {
   setSurfaceTextureLoader,
 } from "../src/assets";
 import { createPolishedProbe, prewarmShaders } from "../src/bounce";
-import { bakeToStaticTexture, createPhotoSnapshot } from "../src/canvas";
 import { bakeTreeImpostorAtlas, type ImpostorSubject } from "../src/forest";
 import { createTreeImpostorAtlas } from "../src/grass";
 import { applyLightingRig, createLightingRig, lightsAt } from "../src/lights";
@@ -113,44 +112,8 @@ describe("VRAM lossless fixes: Shadows, Static Bakes, Sky, Assets, Residency & S
     rigDefault.dispose();
   });
 
-  test("bakeToStaticTexture resolves MSAA into a non-MSAA depthless static RT and disposes temp RT", async () => {
+  test("tree impostor atlases keep one non-MSAA depthless target per map", async () => {
     const { renderer, boundTargets } = makeStubRenderer(512, 512);
-    let tempRt: THREE.WebGLRenderTarget | null = null;
-    let tempDisposed = false;
-    const baked = bakeToStaticTexture(
-      renderer,
-      256,
-      128,
-      (rt) => {
-        tempRt = rt;
-        rt.addEventListener("dispose", () => {
-          tempDisposed = true;
-        });
-        expect(rt.samples).toBe(4);
-        expect(rt.depthBuffer).toBe(true);
-      },
-      { samples: 4 },
-    );
-
-    expect(tempRt).not.toBeNull();
-    expect(tempDisposed).toBe(true);
-    const finalRt = boundTargets.find((t) => t && t !== tempRt) as THREE.WebGLRenderTarget;
-    expect(finalRt.samples).toBe(0);
-    expect(finalRt.depthBuffer).toBe(false);
-    expect(baked.texture).toBe(finalRt.texture);
-    baked.dispose();
-
-    boundTargets.length = 0;
-    const snap = await createPhotoSnapshot(renderer, 128, 64, () => {
-      const c = new THREE.PerspectiveCamera(45, 2, 0.1, 10);
-      c.position.set(0, 0, 2);
-      return c;
-    });
-    const snapRt = boundTargets.find((t) => t && t.texture === snap.texture)!;
-    expect(snapRt.samples).toBe(0);
-    expect(snapRt.depthBuffer).toBe(false);
-    snap.dispose();
-
     const subject: ImpostorSubject = {
       name: "tree",
       parts: [{ geometry: new THREE.BoxGeometry(1, 2, 1), material: new THREE.MeshStandardMaterial() }],

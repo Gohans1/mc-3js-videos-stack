@@ -1,15 +1,8 @@
 import { expect, test } from "bun:test";
 
-import { EffectComposer, EffectPass } from "postprocessing";
-import { Color, PerspectiveCamera, type Vector2, type WebGLRenderer } from "three";
+import { Color } from "three/webgpu";
 
-import {
-  DitherEffect,
-  finishStrength,
-  type Grade,
-  makeAdjustments,
-  makeLayerAdjustments,
-} from "../src/grade";
+import { finishStrength, type Grade, GradeStack } from "../src/grade";
 import { colorGrade } from "../src/grade-color";
 import { hasSecondary, NEUTRAL_CURVE } from "../src/grade-secondary";
 import { hasWheels } from "../src/grade-wheels";
@@ -22,6 +15,7 @@ import {
   resetLookWheels,
   resolveGrade,
 } from "../src/looks";
+import { ScreenView } from "../src/screen-effect";
 
 test("neutral adjustment preserves display RGB, including black and white", () => {
   const grade = colorGrade({});
@@ -184,33 +178,21 @@ test("resolveGrade merges look defaults beneath shot overrides and handles unkno
   expect(unknown.basic?.contrast).toBe(15);
 });
 
-test("makeAdjustments keeps tail.dithering false when tailDithered is true and preserves legacy true when omitted", () => {
-  const cam = new PerspectiveCamera(50, 16 / 9, 0.1, 100);
-  const makeFakeComposer = () => {
-    const tail = new EffectPass(cam, new DitherEffect(50));
-    const passes = [tail];
-    const composer = {
-      passes,
-      addPass(pass: EffectPass) {
-        passes.push(pass);
-      },
-    } as unknown as EffectComposer;
-    return { composer, tail };
-  };
+test("a bypassed or neutral grade adds no pass and leaves the picture's own dither", () => {
+  const stack = new GradeStack(new ScreenView());
+  stack.set(0, {}, 0.5, true);
+  expect([stack.active, stack.steps.length, stack.dither(50)]).toEqual([false, 0, 50]);
+  stack.set(0, { basic: { exposure: 0 } }, 0.5);
+  expect([stack.active, stack.steps.length, stack.dither(50)]).toEqual([false, 0, 50]);
 
-  const legacy = makeFakeComposer();
-  const legacyAdjust = makeAdjustments(legacy.composer, cam);
-  legacyAdjust(0, {}, 0.5, true);
-  expect(legacyAdjust.isActive()).toBe(false);
-  expect(legacy.tail.dithering).toBe(true);
-  legacyAdjust.dispose();
-
-  const preDithered = makeFakeComposer();
-  const postAdjust = makeAdjustments(preDithered.composer, cam, { tailDithered: true });
-  postAdjust(0, {}, 0.5, true);
-  expect(postAdjust.isActive()).toBe(false);
-  expect(preDithered.tail.dithering).toBe(false);
-  postAdjust.dispose();
+  stack.set(0, { basic: { contrast: 12, dither: 80 } }, 0.5);
+  expect(stack.active).toBe(true);
+  expect(stack.steps.length).toBeGreaterThan(0);
+  expect(stack.dither(50)).toBe(80);
+  stack.set(0, { basic: { contrast: 12, dither: 80 } }, 0.5, true);
+  expect([stack.active, stack.steps.length, stack.dither(50)]).toEqual([false, 0, 50]);
+  stack.dispose();
+  stack.dispose();
 });
 
 test("partial reset helpers neutralize look-supplied curves, wheels, and HSL while keeping g.look intact", () => {
@@ -265,31 +247,42 @@ test("partial reset helpers neutralize look-supplied curves, wheels, and HSL whi
   expect(resolveGrade(customWithHsl).hsl).toBeUndefined();
 });
 
-test("makeLayerAdjustments.prepare pre-initializes composer for active non-LUT grades and stays lazy for neutral grades", async () => {
-  let bufferReads = 0;
-  const fakeRenderer = {
-    capabilities: { isWebGL2: true, maxSamples: 0 },
-    getContext: () => ({ getContextAttributes: () => ({ alpha: true }) }),
-    getDrawingBufferSize: (target: Vector2) => {
-      bufferReads++;
-      return target.set(640, 360);
+test("prepare fetches each table once and holds it, and a stack disposed meanwhile keeps nothing", async () => {
+  const cube = ["LUT_3D_SIZE 2"];
+  for (let i = 0; i < 8; i++) cube.push(`${i & 1} ${(i >> 1) & 1} ${i >> 2}`);
+  let fetches = 0;
+  let open = Promise.withResolvers<void>();
+  const server = Bun.serve({
+    port: 0,
+    async fetch() {
+      fetches++;
+      await open.promise;
+      return new Response(cube.join("\n"));
     },
-    getSize: (target: Vector2) => target.set(640, 360),
-    getPixelRatio: () => 1,
-    setRenderTarget: () => {},
-    copyFramebufferToTexture: () => {},
-  } as unknown as WebGLRenderer;
+  });
+  try {
+    const grade: Grade = { lut: { url: `${server.url}a.cube`, amount: 60 } };
+    const stack = new GradeStack(new ScreenView());
+    await stack.prepare([undefined, {}, { basic: { exposure: 0 } }]);
+    expect(fetches).toBe(0);
+    const both = Promise.all([stack.prepare([grade, grade]), stack.prepare([grade])]);
+    open.resolve();
+    await both;
+    expect(fetches).toBe(1);
+    expect(stack.shelf.size).toBe(1);
+    stack.set(0, grade, 0);
+    expect(stack.active).toBe(true);
+    stack.dispose();
+    expect(stack.shelf.size).toBe(0);
 
-  const layers = makeLayerAdjustments(fakeRenderer);
-  await layers.prepare([undefined, {}, { basic: { exposure: 0 } }, { look: "teal-amber", enabled: false }]);
-  expect(bufferReads).toBe(0);
-
-  await layers.prepare([{ basic: { contrast: 18 } }]);
-  expect(bufferReads).toBeGreaterThan(0);
-
-  const afterFirst = bufferReads;
-  await layers.prepare([{ look: "warm-film" }]);
-  expect(bufferReads).toBe(afterFirst);
-
-  layers.dispose();
+    open = Promise.withResolvers();
+    const late = new GradeStack(new ScreenView());
+    const loading = late.prepare([grade]);
+    late.dispose();
+    open.resolve();
+    await loading;
+    expect(late.shelf.size).toBe(0);
+  } finally {
+    await server.stop(true);
+  }
 });

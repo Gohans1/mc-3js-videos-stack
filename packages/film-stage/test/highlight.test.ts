@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import * as THREE from "three";
+import * as THREE from "three/webgpu";
 
 import { createHighlight, createOutlineHighlight, pulseEnvelope } from "../src/highlight";
 
@@ -71,18 +71,22 @@ test("createOutlineHighlight manages BackSide outline, additive rim, instanced s
   });
   expect(skipped.children).toHaveLength(0);
   const overlay = mesh.children[0] as THREE.Mesh;
-  const overlayMat = overlay.material as THREE.ShaderMaterial;
+  const overlayMat = overlay.material as THREE.MeshBasicNodeMaterial;
   expect(overlayMat.side).toBe(THREE.BackSide);
-  expect(overlayMat.fragmentShader).not.toContain("#include <tonemapping_fragment>");
 
   const spans = [{ start: 1, end: 2, rampIn: 0.1, rampOut: 0.1, color: "#ff3366", intensity: 2.4 }];
   expect(outline.apply(1.5, spans)).toBe(1);
   expect(overlay.visible).toBe(true);
-  expect((overlayMat.uniforms.uColor as { value: THREE.Color }).value.getHexString()).toBe(
-    "ff3366",
-  );
+  const shown = (color: string, gain: number) => {
+    const wanted = new THREE.Color(color).multiplyScalar(gain);
+    for (const channel of ["r", "g", "b"] as const)
+      expect(overlayMat.color[channel]).toBeCloseTo(wanted[channel], 6);
+  };
+  shown("#ff3366", 2.4);
+  expect(overlayMat.opacity).toBe(1);
   outline.set(0.5, "#112233", 3.2);
-  expect((overlayMat.uniforms.uIntensity as { value: number }).value).toBeCloseTo(3.2, 6);
+  shown("#112233", 3.2);
+  expect(overlayMat.opacity).toBe(0.5);
   outline.set(0);
   expect(overlay.visible).toBe(false);
   outline.dispose();
@@ -90,7 +94,7 @@ test("createOutlineHighlight manages BackSide outline, additive rim, instanced s
   expect(mesh.children).toHaveLength(0);
 
   const rim = createOutlineHighlight(root, { mode: "rim" });
-  expect(((mesh.children[0] as THREE.Mesh).material as THREE.ShaderMaterial).blending).toBe(
+  expect(((mesh.children[0] as THREE.Mesh).material as THREE.MeshBasicNodeMaterial).blending).toBe(
     THREE.AdditiveBlending,
   );
   rim.dispose();
@@ -125,9 +129,7 @@ test("createOutlineHighlight manages BackSide outline, additive rim, instanced s
     (c) => c instanceof THREE.SkinnedMesh,
   ) as THREE.SkinnedMesh;
   expect(skinOverlay.skeleton).toBe(skeleton);
-  expect((skinOverlay.material as THREE.ShaderMaterial).vertexShader).toContain(
-    "#include <skinning_vertex>",
-  );
+  expect(skinOverlay.bindMatrix.equals(skinned.bindMatrix)).toBe(true);
   skinHl.dispose();
   expect(skinned.children.some((c) => c instanceof THREE.SkinnedMesh)).toBe(false);
 

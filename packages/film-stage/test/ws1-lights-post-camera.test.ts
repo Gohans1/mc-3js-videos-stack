@@ -4,7 +4,6 @@ import * as THREE from "three";
 
 import { cameraAt, EASES, onScreenRanges } from "../src/camera";
 import { paceSample, spatialJoinSlopes } from "../src/camera-pace";
-import { makeDof } from "../src/dof";
 import { sunStateAt } from "../src/lighting-craft";
 import {
   applyLightingRig,
@@ -18,42 +17,18 @@ import {
 } from "../src/lights";
 import * as lookdev from "../src/lookdev";
 import { createCarPaintMaterial, createMacroMaterial } from "../src/pbr-presets";
-import {
-  ContactShadowEffect,
-  LensFlareEffect,
-  PhysicalHalationEffect,
-  VolumetricFogPass,
-} from "../src/post-optics";
 import { fbm, noise2, smoothMin } from "../src/random";
 import { configureShadowLight, createCascadedSun, installStablePCF } from "../src/shadows";
 import { transitionViewTimes, viewTime } from "../src/transitions";
 
 describe("WS-1 FIX-15..19 lights, shadows, optics & lookdev fixes", () => {
-  test("ContactShadowEffect has normal/grazing guards and updates stale sun light matrices", () => {
-    const cs = new ContactShadowEffect({ intensity: 0.5 });
-    expect(cs.fragmentShader).toContain("cross(dFdx(origin), dFdy(origin))");
-    expect(cs.fragmentShader).toContain("facingAtten");
-    expect(cs.fragmentShader).toContain("scaledBias");
-
+  test("the lighting rig turns its key to the azimuth it is given", () => {
     const rig = createLightingRig(new THREE.Scene());
     applyLightingRig(rig, lightsAt([{ t: 0, key: { enabled: true, azimuth: 90, elevation: 45 } }], 0), 0);
     const posBefore = new THREE.Vector3();
     rig.key.getWorldPosition(posBefore);
     expect(posBefore.x).toBeGreaterThan(5);
 
-    const moved = new THREE.DirectionalLight();
-    moved.position.set(0, 10, 0);
-    moved.updateMatrixWorld();
-    moved.position.set(10, 0, 0);
-    cs.setSunDirection(moved);
-    const cam = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 100);
-    const fog = new VolumetricFogPass(cam, { intensity: 0.4, density: 0.02 });
-    fog.setSunDirection(moved);
-    const fogDir = fog.marchMat.uniforms.uSunDir.value as THREE.Vector3;
-    expect(fogDir.x).toBeCloseTo(1, 4);
-
-    cs.dispose();
-    fog.dispose();
     rig.dispose();
   });
 
@@ -222,7 +197,7 @@ describe("WS-1 FIX-15..19 lights, shadows, optics & lookdev fixes", () => {
   });
 });
 
-describe("WS-1 FIX-25 & FIX-27 camera pace, eases, transitions, blur sizing, dof, pbr refcount & random", () => {
+describe("WS-1 FIX-25 & FIX-27 camera pace, eases, transitions, pbr refcount & random", () => {
   test("FIX-25 keeps speed through gentle 15 deg bends, stops at 90 deg, and zeroes rest slopes on eases", () => {
     const step = 10 * paceSample;
     const gentle = spatialJoinSlopes(
@@ -292,46 +267,7 @@ describe("WS-1 FIX-25 & FIX-27 camera pace, eases, transitions, blur sizing, dof
     expect(cameraAt(1, mutableKeys).base.p.x).toBeCloseTo(3, 5);
   });
 
-  test("FIX-27 blur sizing, makeDof idle release guard, pbr-presets refcount, and random helpers", () => {
-    const halation = new PhysicalHalationEffect({ intensity: 0.5 });
-    halation.setSize(800, 400);
-    const halInternal = halation as unknown as {
-      ensureResources: () => void;
-      tightBlurMat: { uniforms: { texelSize: { value: THREE.Vector2 } } } | null;
-      wideBlurMat: { uniforms: { texelSize: { value: THREE.Vector2 } } } | null;
-    };
-    halInternal.ensureResources();
-    const tightTexel = halInternal.tightBlurMat!.uniforms.texelSize.value;
-    const wideTexel = halInternal.wideBlurMat!.uniforms.texelSize.value;
-    expect(tightTexel.x).toBeCloseTo(1 / 400, 5);
-    expect(tightTexel.y).toBeCloseTo(1 / 200, 5);
-    expect(wideTexel.x).toBeCloseTo(1 / 200, 5);
-    expect(wideTexel.y).toBeCloseTo(1 / 100, 5);
-    halation.dispose();
-
-    const flare = new LensFlareEffect({ intensity: 0.5 });
-    flare.setSize(800, 400);
-    const flareInternal = flare as unknown as {
-      ensureResources: () => void;
-      blurMat: { uniforms: { texelSize: { value: THREE.Vector2 } } } | null;
-    };
-    flareInternal.ensureResources();
-    const flareTexel = flareInternal.blurMat!.uniforms.texelSize.value;
-    expect(flareTexel.x).toBeCloseTo(1 / 200, 5);
-    expect(flareTexel.y).toBeCloseTo(1 / 100, 5);
-    flare.dispose();
-
-    const fakeComposer = { addPass() {} } as unknown as Parameters<typeof makeDof>[0];
-    const cam = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 100);
-    const dof = makeDof(fakeComposer, cam);
-    const dofInternal = dof.effect as unknown as { renderTarget: THREE.WebGLRenderTarget };
-    let disposes = 0;
-    dofInternal.renderTarget.addEventListener("dispose", () => disposes++);
-    dof.update({ fstop: 0 });
-    dof.update({ fstop: 0 });
-    expect(disposes).toBe(0);
-    dof.effect.dispose();
-
+  test("FIX-27 pbr-presets refcount, and random helpers", () => {
     const carA = createCarPaintMaterial({ flakeTextureSize: 32, seed: 41 });
     const carB = createCarPaintMaterial({ flakeTextureSize: 32, seed: 41 });
     let texDisposes = 0;

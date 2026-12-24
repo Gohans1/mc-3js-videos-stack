@@ -1,30 +1,22 @@
 import { describe, expect, it } from "bun:test";
 
-import {
-  BloomEffect,
-  EffectAttribute,
-  EffectComposer,
-  EffectPass,
-  HueSaturationEffect,
-  ToneMappingEffect,
-  ToneMappingMode,
-  VignetteEffect,
-} from "postprocessing";
-import * as THREE from "three";
+import * as THREE from "three/webgpu";
 
-import { makeDof } from "../src/dof";
-import { DitherEffect } from "../src/grade";
-import { createGodraysPass } from "../src/lights";
+import { DepthOfField } from "../src/dof";
 import { resolveGrade, SPECTRAL_FILM_LOOK_IDS, spectralFilmLookWithLut } from "../src/looks";
-import { createCarPaintMaterial, createMacroMaterial, getJerlovWaterData } from "../src/pbr-presets";
-import { JERLOV_WATER_PROFILES } from "../src/water-fft";
 import {
-  batchAfterToneMapEffects,
-  buildMainPassEffects,
+  createCarPaintMaterial,
+  createMacroMaterial,
+  getJerlovWaterData,
+} from "../src/pbr-presets";
+import {
+  AnamorphicStreakEffect,
   createScreenEffect,
+  LensFlareEffect,
   OpticalFinishEffect,
-  syncDofCamera,
-  syncGodraysCamera,
+  PhysicalHalationEffect,
+  PostPipeline,
+  type PostPipelineOptions,
 } from "../src/post";
 import {
   LOOKDEV_PROFILES,
@@ -35,7 +27,16 @@ import {
   SCREEN_EFFECT_PRESETS,
   type ScreenEffectPresetId,
 } from "../src/post-meta";
-import { toneMappingMode } from "../src/tone";
+import { fuse, ScreenView } from "../src/screen-effect";
+import { toneMapName } from "../src/tone";
+import { JERLOV_WATER_PROFILES } from "../src/water-fft";
+import { stillRenderer } from "./still-renderer";
+
+const pipelineOf = (options: PostPipelineOptions) =>
+  new PostPipeline(stillRenderer(), new THREE.Scene(), new THREE.PerspectiveCamera(), {
+    smaa: false,
+    ...options,
+  });
 
 describe("resolvePostConfig & createScreenEffect", () => {
   it("merges partial overrides without mutating presets, handles undefined/false/0, and validates inputs", () => {
@@ -75,11 +76,11 @@ describe("resolvePostConfig & createScreenEffect", () => {
       resolvePostConfig({ profile: "cinematic", vignette: { darkness: 0.45 } }).vignette,
     ).toEqual({ offset: 0.3, darkness: 0.45 });
 
-    expect(toneMappingMode(undefined)).toBe(ToneMappingMode.AGX);
-    expect(toneMappingMode("neutral")).toBe(ToneMappingMode.NEUTRAL);
-    expect(toneMappingMode("aces")).toBe(ToneMappingMode.ACES_FILMIC);
-    expect(() => toneMappingMode("Neutral ")).toThrow(/look\.toneMapping/);
-    expect(() => toneMappingMode(3)).toThrow(/look\.toneMapping/);
+    expect(toneMapName(undefined)).toBe("agx");
+    expect(toneMapName("neutral")).toBe("neutral");
+    expect(toneMapName("aces")).toBe("aces");
+    expect(() => toneMapName("Neutral ")).toThrow(/look\.toneMapping/);
+    expect(() => toneMapName(3)).toThrow(/look\.toneMapping/);
 
     expect(() => resolvePostConfig({ profile: "sci-fi" as LookdevProfileId })).toThrow(
       /Unknown lookdev profile/,
@@ -104,7 +105,7 @@ describe("resolvePostConfig & createScreenEffect", () => {
     expect(() => resolvePostConfig({ agxLook: "vivid" as "base" })).toThrow(/agxLook/i);
   });
 
-  it("constructs seek-independent screen effects across presets with clamping, CONVOLUTION gating, and disposal", () => {
+  it("builds every screen effect preset with clamped strength, and a pass of its own only where it reads its neighbours", () => {
     const cfg = resolveScreenEffectConfig("cctv", { intensity: 0.65 });
     expect(cfg.intensity).toBe(0.65);
     expect(SCREEN_EFFECT_PRESETS.cctv.intensity).not.toBe(0.65);
@@ -115,155 +116,121 @@ describe("resolvePostConfig & createScreenEffect", () => {
     expect(() => resolveScreenEffectConfig("sepia" as ScreenEffectPresetId)).toThrow(/cctv/);
 
     for (const preset of SCREEN_EFFECT_PRESET_IDS) {
-      const fx = createScreenEffect(preset);
-      fx.update(3.25);
-      fx.update(9.0);
-      fx.update(3.25);
-      expect(fx.effect.uniforms.get("uTime")?.value).toBe(3.25);
-      fx.update(Number.NaN);
-      expect(fx.effect.uniforms.get("uTime")?.value).toBe(0);
-      fx.setIntensity(2);
-      expect(fx.effect.uniforms.get("uIntensity")?.value).toBe(1);
-      fx.dispose();
-      fx.dispose();
+      const effect = createScreenEffect(preset);
+      effect.intensity = 2;
+      expect(effect.intensity).toBe(1);
+      expect(effect.active).toBe(true);
+      effect.intensity = 0;
+      expect(effect.active).toBe(false);
+      effect.dispose();
+      effect.dispose();
     }
 
-    const plain = createScreenEffect("cctv");
-    expect(plain.effect.getAttributes() & EffectAttribute.CONVOLUTION).toBe(0);
-    plain.dispose();
+    expect(createScreenEffect("cctv").neighbours).toBe(false);
     const glitched = createScreenEffect("cctv", { chromaticAberration: 0.5, tracking: 0.2 });
-    expect(glitched.effect.getAttributes() & EffectAttribute.CONVOLUTION).toBe(
-      EffectAttribute.CONVOLUTION,
-    );
-    glitched.dispose();
+    expect(glitched.neighbours).toBe(true);
   });
 });
 
-describe("post pipeline ordering, camera sync, and DitherEffect", () => {
-  it("batchAfterToneMapEffects splits conflicting CONVOLUTION effects in order and appends dither at the tail", () => {
-    const cam = new THREE.PerspectiveCamera(45, 16 / 9, 0.1, 100);
+describe("post pipeline order, focus, and per-camera settings", () => {
+  it("fuse starts a new pass only at an effect that reads its neighbours, and keeps the order", () => {
     const vhsA = createScreenEffect("vhs-crt");
-    const vhsB = createScreenEffect("vhs-crt");
     const cctv = createScreenEffect("cctv");
-    const dither = new DitherEffect(40);
-
-    const batches = batchAfterToneMapEffects([vhsA.effect, cctv.effect, vhsB.effect], dither);
-    expect(batches).toEqual([
-      [vhsA.effect, cctv.effect],
-      [vhsB.effect, dither],
-    ]);
-
-    const passes = batches.map((batch) => new EffectPass(cam, ...batch));
-    passes.forEach((p) => p.dispose());
-    vhsA.dispose();
-    vhsB.dispose();
-    cctv.dispose();
-    dither.dispose();
+    const vhsB = createScreenEffect("vhs-crt");
+    const steps = fuse([vhsA, cctv, vhsB], new ScreenView());
+    expect(steps.map((step) => step.effects)).toEqual([[vhsA, cctv], [vhsB]]);
+    for (const step of steps) step.dispose();
   });
 
-  it("syncDofCamera updates perspective near/far and keeps cocMaterial.version constant in ortho mode", () => {
-    const perspA = new THREE.PerspectiveCamera(45, 16 / 9, 0.1, 100);
-    const perspB = new THREE.PerspectiveCamera(50, 16 / 9, 0.4, 320);
-    perspB.updateProjectionMatrix();
-    const passes: EffectPass[] = [];
-    const composer = {
-      passes,
-      addPass: (p: EffectPass) => passes.push(p),
-    } as unknown as EffectComposer;
-
-    const dof = makeDof(composer, perspA, { draft: true });
-    dof.update({ fstop: 1.8, focusDistance: 4, mm: 50, widthPx: 640 });
-    syncDofCamera(dof.effect, perspB);
-    expect(dof.effect.cocMaterial.uniforms.cameraNear.value).toBeCloseTo(0.4, 6);
-    expect(dof.effect.cocMaterial.uniforms.cameraFar.value).toBeCloseTo(320, 6);
-
-    const ortho = new THREE.OrthographicCamera(-4, 4, 2.25, -2.25, 0.2, 80);
-    ortho.updateProjectionMatrix();
-    syncDofCamera(dof.effect, ortho);
-    const v = dof.effect.cocMaterial.version;
-    for (let i = 0; i < 4; i++)
-      dof.update({ fstop: 2.0, focusDistance: 5 + i * 0.2, mm: 50, widthPx: 640 });
-    expect(dof.effect.cocMaterial.version).toBe(v);
-    expect(dof.effect.cocMaterial.defines.PERSPECTIVE_CAMERA).toBeUndefined();
+  it("depth of field rests at f/0, and refocusing never changes its set of passes", () => {
+    const dof = new DepthOfField(new ScreenView(), { draft: true });
+    expect(dof.active).toBe(false);
+    expect(dof.update({ fstop: 1.8, focusDistance: 4, mm: 50, widthPx: 640 })).toBe(true);
+    expect(dof.focusDistance).toBeCloseTo(4, 6);
+    const near = dof.bokehScale;
+    dof.update({ fstop: 2.8, focusDistance: 4, mm: 50, widthPx: 640 });
+    expect(dof.bokehScale).toBeLessThan(near);
+    expect(dof.update({ fstop: 0 })).toBe(false);
+    expect(dof.active).toBe(false);
     dof.dispose();
   });
 
-  it("syncGodraysCamera updates camera uniforms and rejects OrthographicCamera", () => {
-    const light = new THREE.DirectionalLight(0xffffff, 2);
-    light.castShadow = true;
-    const perspA = new THREE.PerspectiveCamera(45, 16 / 9, 0.1, 100);
-    const perspB = new THREE.PerspectiveCamera(35, 16 / 9, 0.5, 450);
-    perspB.position.set(3, 4, 5);
-    perspB.updateMatrixWorld();
-    perspB.updateProjectionMatrix();
-
-    const handle = createGodraysPass(light, perspA, { enabled: false });
-    syncGodraysCamera(handle.pass!, perspB);
-    const internal = handle.pass as unknown as {
-      props: { camera: THREE.PerspectiveCamera };
-      compositorPass: {
-        sceneCamera: THREE.PerspectiveCamera;
-        fullscreenMaterial: { uniforms: Record<string, { value: unknown }> };
-      };
-      illumPass: { material: { uniforms: Record<string, { value: unknown }> } };
-    };
-    expect(internal.props.camera).toBe(perspB);
-    expect(internal.compositorPass.sceneCamera).toBe(perspB);
-    expect(internal.compositorPass.fullscreenMaterial.uniforms.far.value).toBe(450);
-    expect(internal.illumPass.material.uniforms.cameraPos.value).toBe(perspB.position);
-    handle.dispose();
-
-    const orthoHandle = createGodraysPass(
-      light,
-      new THREE.OrthographicCamera(-4, 4, 2.25, -2.25, 0.1, 100),
-      { enabled: false },
-    );
-    expect(orthoHandle.supported).toBe(false);
-    orthoHandle.dispose();
+  it("one view serves perspective and orthographic cameras in turn", () => {
+    const view = new ScreenView();
+    const persp = new THREE.PerspectiveCamera(35, 16 / 9, 0.5, 450);
+    persp.position.set(3, 4, 5);
+    persp.updateMatrixWorld();
+    view.look(persp);
+    expect([view.near.value, view.far.value, view.orthographic.value]).toEqual([0.5, 450, 0]);
+    expect(view.cameraPosition.value.toArray()).toEqual([3, 4, 5]);
+    view.look(new THREE.OrthographicCamera(-4, 4, 2.25, -2.25, 0.2, 80));
+    expect([view.near.value, view.far.value, view.orthographic.value]).toEqual([0.2, 80, 1]);
   });
 
-  it("buildMainPassEffects places tone after ToneMappingEffect and DitherEffect scales 8-bit amplitude", () => {
-    const bloom = new BloomEffect({ intensity: 0.4, luminanceThreshold: 1.2, mipmapBlur: true });
-    const vignette = new VignetteEffect({ offset: 0.32, darkness: 0.4 });
-    const toneMapping = new ToneMappingEffect();
-    const tone = new HueSaturationEffect({ saturation: 0 });
-    const dither = new DitherEffect(40);
-
-    const effects = buildMainPassEffects({
-      bloom,
-      vignette,
-      toneMapping,
-      tone,
-      dither,
-      hasAfterToneMap: false,
+  it("runs optics on scene light, tone mapping after them, the saturation trim next, and custom effects last", () => {
+    const key = new THREE.DirectionalLight();
+    key.castShadow = true;
+    const custom = createScreenEffect("cctv");
+    const pipeline = pipelineOf({
+      profile: "photoreal",
+      godraysLight: key,
+      contactShadow: { intensity: 0.45 },
+      skinSSS: { strength: 0.5 },
+      volumetricFog: { density: 0.04 },
+      dof: true,
+      vignette: { darkness: 0.4 },
+      afterToneMap: [custom],
     });
-    expect(effects).toEqual([bloom, vignette, toneMapping, tone, dither]);
-    expect(
-      buildMainPassEffects({
-        bloom,
-        vignette: null,
-        toneMapping,
-        tone,
-        dither,
-        hasAfterToneMap: true,
-      }),
-    ).toEqual([bloom, toneMapping, tone]);
-
-    dither.amount = 50;
-    expect(dither.uniforms.get("ditherAmp")?.value).toBeCloseTo(1 / 255, 8);
-    dither.amount = -5;
-    expect(dither.uniforms.get("ditherAmp")?.value).toBe(0);
-
-    bloom.dispose();
-    vignette.dispose();
-    toneMapping.dispose();
-    tone.dispose();
-    dither.dispose();
+    const order = pipeline.steps.flatMap(({ name }) => name.split(" + "));
+    const wanted = [
+      "ambient occlusion",
+      "NaN scrub",
+      "contact shadow",
+      "skin scatter",
+      "volumetric fog",
+      "depth of field",
+      "god rays",
+      "bloom",
+      "halation",
+      "vignette",
+      "optical finish",
+      "tone mapping agx",
+      "saturation",
+      "CAS sharpen",
+      "screen preset cctv",
+    ];
+    expect(order).toEqual(wanted);
+    pipeline.dispose();
+    pipeline.dispose();
   });
 
-  it("keeps contactShadow profile-scoped in draft, guards gateWeave convolution, avoids 404 LUT URLs in spectral looks, and supports non-POT PBR maps", () => {
+  it("skin scatter follows the shot's lens unless the film pins one", () => {
+    const wide = new THREE.PerspectiveCamera(70, 16 / 9, 0.1, 100);
+    const ortho = new THREE.OrthographicCamera(-5, 5, 5, -5, 0.1, 100);
+    const fov = (skinSSS: PostPipelineOptions["skinSSS"]) => {
+      const pipeline = pipelineOf({ ao: false, skinSSS });
+      const seen = [wide, ortho].map((camera) => pipeline.skinSSS!.fovFor(camera));
+      pipeline.dispose();
+      return seen;
+    };
+    expect(fov({ strength: 0.5 })).toEqual([70, 45]);
+    expect(fov({ strength: 0.5, fovDeg: 30 })).toEqual([30, 30]);
+  });
+
+  it("glow thresholds take the very high values a dark exposure asks for", () => {
+    for (const Kind of [PhysicalHalationEffect, LensFlareEffect, AnamorphicStreakEffect]) {
+      const effect = new Kind();
+      effect.threshold = 1e6;
+      expect(effect.threshold).toBe(1e6);
+      effect.dispose();
+    }
+  });
+
+  it("keeps contactShadow profile-scoped in draft, guards gateWeave without a pass of its own, avoids 404 LUT URLs in spectral looks, and supports non-POT PBR maps", () => {
     expect(resolvePostConfig({ profile: "cinematic", draft: true }).contactShadow).toBe(false);
-    expect(resolvePostConfig({ profile: "explainer-clean", draft: true }).contactShadow).toBe(false);
+    expect(resolvePostConfig({ profile: "explainer-clean", draft: true }).contactShadow).toBe(
+      false,
+    );
     expect(resolvePostConfig({ profile: "photoreal", draft: true }).contactShadow).not.toBe(false);
     expect(resolvePostConfig({ profile: "photoreal", draft: false }).contactShadow).not.toBe(false);
 

@@ -3,7 +3,6 @@ import * as THREE from "three";
 
 import { applyCameraFeelFromPath } from "../src/camera";
 import { listMaterialHookIds } from "../src/material-hooks";
-import { MAX_FOG_ROOMS, RainGlassEffect, VolumetricFogPass } from "../src/post-optics";
 import {
   applyJointedGrout,
   applyWeatherStreaks,
@@ -262,56 +261,6 @@ describe("Astra Phase 2B SOTA surfaces, water, optics, and camera feel", () => {
 
     waterLace.dispose();
     waterAnalytic.dispose();
-  });
-
-  test("VolumetricFogPass supports multi-room setRooms clamping/NaN guards and single-room compatibility", () => {
-    const cam = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 100);
-    const fog = new VolumetricFogPass(cam, { intensity: 0.7, density: 0.05 });
-    const uniforms = (fog as unknown as { marchMat: THREE.ShaderMaterial }).marchMat.uniforms;
-
-    expect(MAX_FOG_ROOMS).toBe(8);
-    expect(uniforms.uRoomCount.value).toBe(0);
-
-    fog.setRoomBounds({ min: [-2, 0, -2], max: [2, 3, 2] });
-    expect(uniforms.uRoomBoundsEnabled.value).toBe(1);
-    expect((uniforms.uRoomBoxMax.value as THREE.Vector3).toArray()).toEqual([2, 3, 2]);
-    fog.setRoomBounds(null);
-    expect(uniforms.uRoomBoundsEnabled.value).toBe(0);
-
-    const manyRooms = Array.from({ length: 12 }, (_, i) => ({
-      min: [i + 2, 3, 4] as const,
-      max: [i, 0, -4] as const,
-      densityScale: i === 0 ? 0.8 : 1.5,
-    }));
-    fog.setRooms(manyRooms);
-    expect(uniforms.uRoomCount.value).toBe(8);
-    expect((uniforms.uRoomMins.value as THREE.Vector3[])[0]!.toArray()).toEqual([0, 0, -4]);
-    expect((uniforms.uRoomMaxs.value as THREE.Vector3[])[0]!.toArray()).toEqual([2, 3, 4]);
-    expect((uniforms.uRoomDensityScales.value as number[])[1]).toBeCloseTo(1.5, 5);
-
-    fog.setRooms([{ min: [Number.NaN, 0, -1], max: [3, Number.NaN, 2], densityScale: Number.NaN }]);
-    expect(uniforms.uRoomCount.value).toBe(1);
-    expect((uniforms.uRoomMins.value as THREE.Vector3[])[0]!.toArray()).toEqual([0, 0, -1]);
-    expect((uniforms.uRoomMaxs.value as THREE.Vector3[])[0]!.toArray()).toEqual([3, 0, 2]);
-    expect((uniforms.uRoomDensityScales.value as number[])[0]).toBe(1);
-
-    fog.setRooms([]);
-    expect(uniforms.uRoomCount.value).toBe(0);
-    fog.dispose();
-  });
-
-  test("RainGlassEffect defaults snellDroplets=0 and clamps snellDroplets updates", () => {
-    const rainDefault = new RainGlassEffect();
-    expect(rainDefault.snellDroplets).toBe(0);
-    rainDefault.snellDroplets = 5;
-    expect(rainDefault.snellDroplets).toBe(2);
-    rainDefault.snellDroplets = -1;
-    expect(rainDefault.snellDroplets).toBe(0);
-    rainDefault.dispose();
-
-    const rainSnell = new RainGlassEffect({ intensity: 0.7, snellDroplets: 0.85 });
-    expect(rainSnell.snellDroplets).toBeCloseTo(0.85, 5);
-    rainSnell.dispose();
   });
 
   test("applyCameraFeelFromPath integrates seek-independent arc-length, stops on wall freeze, and handles sample variants", () => {

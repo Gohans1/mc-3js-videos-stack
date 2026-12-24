@@ -12,16 +12,6 @@ import {
   guardAgxRedEmissive,
 } from "../src/particles";
 import {
-  BLOOM_PREFILTER_CAP_GLSL,
-  BLOOM_PREFILTER_DEFAULT_CAP,
-  bloomPrefilterCap,
-  computeBlindProjectedHalfY,
-  RainGlassEffect,
-  SELECTIVE_ALPHA_FXAA_GLSL,
-  selectiveAlphaFxaa,
-  VolumetricFogPass,
-} from "../src/post-optics";
-import {
   createUnderwaterGodRays,
   createVolumetricFire,
   createVolumetricNoise3DTarget,
@@ -143,7 +133,9 @@ describe("MengTo SOTA FX upgrades in film-stage", () => {
       resolution: [1440, 900],
       emissive: 0x8c1410,
       emissiveIntensity: 0.72,
-      roofBoxes: [new THREE.Box3(new THREE.Vector3(-100, -100, -100), new THREE.Vector3(100, 100, 100))],
+      roofBoxes: [
+        new THREE.Box3(new THREE.Vector3(-100, -100, -100), new THREE.Vector3(100, 100, 100)),
+      ],
     });
     expect(leaves.material.alphaTest).toBeCloseTo(0.42, 4);
     expect(leaves.material.transparent).toBe(false);
@@ -318,7 +310,9 @@ describe("MengTo SOTA FX upgrades in film-stage", () => {
     expect(hookIds[0]).not.toBe(hookIds[1]);
     dissolve.dispose();
     dissolve.dispose();
-    expect(listMaterialHookIds(mat).filter((id) => id.startsWith("surface-dissolve-")).length).toBe(1);
+    expect(listMaterialHookIds(mat).filter((id) => id.startsWith("surface-dissolve-")).length).toBe(
+      1,
+    );
     dissolve2.update(0.75, [1, 2, 3], 1.0);
     const sharedAfterD1 = {
       uniforms: THREE.UniformsUtils.clone(THREE.ShaderLib.standard.uniforms),
@@ -327,10 +321,14 @@ describe("MengTo SOTA FX upgrades in film-stage", () => {
     };
     mat.onBeforeCompile(sharedAfterD1, fakeRenderer);
     expect(sharedAfterD1.uniforms.uDissolveAmount.value).toBeCloseTo(0.75, 5);
-    expect((sharedAfterD1.uniforms.uDissolveBrush.value as THREE.Vector3).toArray()).toEqual([1, 2, 3]);
+    expect((sharedAfterD1.uniforms.uDissolveBrush.value as THREE.Vector3).toArray()).toEqual([
+      1, 2, 3,
+    ]);
 
     const clonedMat = mat.clone();
-    expect(listMaterialHookIds(clonedMat).some((id) => id.startsWith("surface-dissolve-"))).toBe(true);
+    expect(listMaterialHookIds(clonedMat).some((id) => id.startsWith("surface-dissolve-"))).toBe(
+      true,
+    );
     clonedMat.dispose();
 
     dissolve2.update(0.45, [0.2, 0.3, 0.4], 1.5);
@@ -347,96 +345,6 @@ describe("MengTo SOTA FX upgrades in film-stage", () => {
     expect(mesh2.customDistanceMaterial).toBeUndefined();
     geo.dispose();
     mat.dispose();
-  });
-
-  test("post-optics: VolumetricFogPass albedo/shadow/blinds/spotlight, RainGlassEffect optics, bloom/FXAA helpers", () => {
-    const cam = new THREE.PerspectiveCamera(45, 16 / 9, 0.1, 100);
-    const fog = new VolumetricFogPass(cam, {
-      intensity: 0.6,
-      density: 0.04,
-      scatteringAlbedo: 0.72,
-      spotlight: { position: [1, 4, 2], direction: [0, -1, 0], radius: 14, intensity: 2.0 },
-    });
-    expect(fog.scatteringAlbedo).toBeCloseTo(0.72, 5);
-    fog.scatteringAlbedo = 0.55;
-    expect(fog.scatteringAlbedo).toBeCloseTo(0.55, 5);
-
-    const depthTex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
-    depthTex.needsUpdate = true;
-    fog.setShadowMap(depthTex, new THREE.Matrix4(), 0.002);
-    fog.setVenetianBlinds({
-      windowOrigin: [-3.3, 2.4, -0.9],
-      windowNormal: [1, 0, 0],
-      windowSize: [4.4, 2.75],
-      pitch: 0.08,
-      slatDepth: 0.025,
-      slatThickness: 0.0008,
-      tiltRad: 0.55,
-      slatCount: 20,
-      roomBounds: { min: [-3.3, 0, -3.8], max: [4, 4.45, 2.8] },
-    });
-    const halfProjFlat = computeBlindProjectedHalfY(0.025, 0.0008, 0, [-1, 0.47, -0.27], [1, 0, 0]);
-    const halfProjClosed = computeBlindProjectedHalfY(0.025, 0.0008, -0.55, [-1, 0.47, -0.27], [1, 0, 0]);
-    expect(halfProjFlat).toBeGreaterThan(0.005);
-    expect(halfProjClosed).toBeGreaterThan(halfProjFlat);
-
-    const wallPX = computeBlindProjectedHalfY(0.025, 0.0008, 0.4, [-0.866, 0.5, 0], [1, 0, 0]);
-    const wallNX = computeBlindProjectedHalfY(0.025, 0.0008, 0.4, [0.866, 0.5, 0], [-1, 0, 0]);
-    const wallPZ = computeBlindProjectedHalfY(0.025, 0.0008, 0.4, [0, 0.5, -0.866], [0, 0, 1]);
-    const wallNZ = computeBlindProjectedHalfY(0.025, 0.0008, 0.4, [0, 0.5, 0.866], [0, 0, -1]);
-    const wallDiag = computeBlindProjectedHalfY(0.025, 0.0008, 0.4, [-0.866, 0.5, 0.015], [0.99985, 0, -0.017]);
-    expect(wallNX).toBeCloseTo(wallPX, 5);
-    expect(wallPZ).toBeCloseTo(wallPX, 5);
-    expect(wallNZ).toBeCloseTo(wallPX, 5);
-    expect(Math.abs(wallDiag - wallPX)).toBeLessThan(1e-3);
-
-    const marchMat = (fog as unknown as { marchMat: THREE.ShaderMaterial }).marchMat;
-    const beforeSunHalfProj = marchMat.uniforms.uBlindHalfProjY.value as number;
-    fog.setSunDirection([0.1, 0.96, 0.25]);
-    const afterSunHalfProj = marchMat.uniforms.uBlindHalfProjY.value as number;
-    expect(afterSunHalfProj).not.toBeCloseTo(beforeSunHalfProj, 4);
-
-    expect(marchMat.uniforms.uHasSolarDepth.value).toBe(1);
-    expect(marchMat.uniforms.uBlindEnabled.value).toBe(1);
-    expect(marchMat.uniforms.uSpotEnabled.value).toBe(1);
-    expect(marchMat.fragmentShader).toContain("openingIntegral");
-    expect(marchMat.fragmentShader).toContain("solarVisibility");
-    expect(marchMat.fragmentShader).toContain("uScatteringAlbedo");
-    depthTex.dispose();
-    fog.dispose();
-
-    const rain = new RainGlassEffect({
-      intensity: 0.5,
-      bevelDispersion: 0.85,
-      rimSplash: 0.9,
-      sprayExposureSec: 0.011,
-    });
-    expect(rain.bevelDispersion).toBeCloseTo(0.85, 5);
-    expect(rain.rimSplash).toBeCloseTo(0.9, 5);
-    expect(rain.sprayExposureSec).toBeCloseTo(0.011, 5);
-    const rainFrag = rain.fragmentShader;
-    expect(rainFrag).toContain("1.0 / 1.46");
-    expect(rainFrag).toContain("0.045 * uBevelDispersion");
-    expect(rainFrag).toContain("rainCrownSplash");
-    rain.dispose();
-
-    const defaultRain = new RainGlassEffect();
-    expect(defaultRain.bevelDispersion).toBe(0);
-    expect(defaultRain.rimSplash).toBe(0);
-    expect(defaultRain.sprayExposureSec).toBeCloseTo(0.011, 5);
-    defaultRain.dispose();
-
-    expect(BLOOM_PREFILTER_DEFAULT_CAP).toBe(0.55);
-    const capped = bloomPrefilterCap([10, 10, 10], 1.3, 0.6, 0.55);
-    expect(capped[0]).toBeCloseTo(0.55, 5);
-    expect(capped[1]).toBeCloseTo(0.55, 5);
-    expect(capped[2]).toBeCloseTo(0.55, 5);
-    const dark = bloomPrefilterCap([0.2, 0.2, 0.2], 1.3, 0.6, 0.55);
-    expect(dark[0]).toBeCloseTo(0, 5);
-    expect(BLOOM_PREFILTER_CAP_GLSL).toContain("0.55");
-    expect(SELECTIVE_ALPHA_FXAA_GLSL).toContain("selectiveAlphaFxaa");
-    expect(selectiveAlphaFxaa({ alphaThreshold: 0.5 })).toContain("0.500");
-    expect(selectiveAlphaFxaa({ glsl3: false })).toContain("texture2D(");
   });
 
   test("grass & nature: synchronized snowPack uSnow cover and uncapped point-highlight river water", () => {

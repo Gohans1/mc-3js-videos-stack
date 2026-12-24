@@ -15,10 +15,11 @@ type Shot = { passed: boolean; rgb: string };
 
 test("makeVelocity costs nothing when idle, smears along the camera's move, and treats every beat the same way twice", async () => {
   const r = await page.run<
-    Record<
-      "plain" | "idle" | "smear" | "unknown" | "afterRelease" | "wanted" | "patched",
-      Shot
-    > & { beats: Record<string, { rgb: string; again: string }> }
+    Record<"plain" | "idle" | "smear" | "unknown" | "afterRelease" | "wanted" | "patched", Shot> & {
+      beats: Record<string, { rgb: string; again: string }>;
+      held: number[];
+      working: number;
+    }
   >("velocity()");
   expect(r.idle).toEqual(r.plain);
   expect(r.idle.passed).toBe(false);
@@ -33,6 +34,9 @@ test("makeVelocity costs nothing when idle, smears along the camera's move, and 
     expect(again).toBe(rgb);
     expect(decodeRgb(rgb).meanLuma(0, 0, 320, 180)).toBeGreaterThan(5);
   }
+  const [start, resting, released] = r.held;
+  expect(resting).toBe(start!);
+  expect(r.working).toBeGreaterThan(released!);
   expect(r.unknown).toEqual(r.plain);
   expect(r.afterRelease.rgb).toBe(r.beats[VELOCITY_EFFECTS[0]!]!.rgb);
   expect(r.patched.rgb).toBe(r.wanted.rgb);
@@ -65,6 +69,7 @@ test("photo and soft snapshots come out upright, unmirrored and in their own siz
   );
   expect(r.kept).toEqual({
     seen: true,
+    held: [1, 0],
     target: true,
     shadows: true,
     srgb: true,
