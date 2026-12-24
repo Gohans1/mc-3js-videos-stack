@@ -9,6 +9,11 @@ const STEP: u64 = 30
 pub const PASS_SCORE: f64 = 93.0
 /// Every single region must reach this score.
 pub const PASS_REGION: f64 = 75.0
+/// The picture may be this many times as bright or as dark. FLIP sees little in a dark picture, where a wrong
+/// exposure is still wrong.
+pub const PASS_LIGHT: f64 = 1.15
+/// Below this mean change, in 8-bit steps, the light ratio of a nearly black picture is only rounding.
+const LIGHT_NOISE: f64 = 0.5
 
 @derive(std.Json, std.Eq, std.Show, Copy)
 pub struct Region {
@@ -28,6 +33,8 @@ pub struct Verdict {
     /// Mean of actual minus expected per channel, in 8-bit steps: a constant shift means exposure or
     /// colour space, not a missing object.
     pub shift: Vec<f64>
+    /// Mean linear light of actual over expected; 1 is the same exposure.
+    pub light: f64
     pub pass: bool
 }
 
@@ -60,6 +67,26 @@ priv fn channel_shift(expected: image.Image, actual: image.Image, channel: u64) 
     sum / count.to_f64()
 }
 
+/// Mean linear light, 0 to 1.
+priv fn mean_light(source: image.Image) -> f64 {
+    let table: Vec<f64> = Vec.with_capacity(256)
+    for v in 0u64..256 { table.push(decoded(v.to_u8()).to_f64()) }
+    let sum: f64 = 0.0
+    let count = source.pixels.len() / 4
+    for i in 0..count {
+        sum += 0.2126 * table[source.pixels[i * 4].to_u64()] + 0.7152 * table[source.pixels[i * 4 + 1].to_u64()] + 0.0722 * table[source.pixels[i * 4 + 2].to_u64()]
+    }
+    sum / count.to_f64()
+}
+
+priv fn exposure_holds(light: f64, shift: Vec<f64>) -> bool {
+    if light <= PASS_LIGHT && light * PASS_LIGHT >= 1.0 { return true }
+    for channel in 0..shift.len() {
+        if std.f64.abs(shift[channel]) >= LIGHT_NOISE { return false }
+    }
+    true
+}
+
 pub fn judge(expected: image.Image, actual: image.Image, map: ErrorMap) -> Verdict {
     let worst = Region { x: 0, y: 0, width: std.num.min(REGION, map.width), height: std.num.min(REGION, map.height) }
     let worst_mean = region_mean(map, worst)
@@ -75,12 +102,16 @@ pub fn judge(expected: image.Image, actual: image.Image, map: ErrorMap) -> Verdi
     }
     let score = score_of(map.mean())
     let worst_score = score_of(worst_mean)
+    let shift: Vec<f64> = [channel_shift(expected, actual, 0), channel_shift(expected, actual, 1), channel_shift(expected, actual, 2)]
+    let light = (mean_light(actual) + 0.000001) / (mean_light(expected) + 0.000001)
+    let pass = score >= PASS_SCORE && worst_score >= PASS_REGION && exposure_holds(light, shift)
     Verdict {
         score
         worst_score
         worst
-        shift: [channel_shift(expected, actual, 0), channel_shift(expected, actual, 1), channel_shift(expected, actual, 2)]
-        pass: score >= PASS_SCORE && worst_score >= PASS_REGION
+        shift: move shift
+        light
+        pass
     }
 }
 

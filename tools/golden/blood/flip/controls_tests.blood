@@ -27,6 +27,21 @@ test "every control is judged as it must be" {
     }
 }
 
+/// A dark picture hides an exposure change from FLIP; the light ratio finds it.
+test "a wrong exposure of a dark picture fails" {
+    let lit = room()
+    let pixels = lit.pixels.clone()
+    for i in 0..pixels.len() {
+        if i % 4 != 3 { pixels[i] = pixels[i] / 12 }
+    }
+    let night = image.Image { w: lit.w, h: lit.h, pixels: move pixels }
+    let broken = damaged(night, .Exposed, object_in(night, 90))
+    let verdict = judge(night, broken, compare(night, broken))
+    assert verdict.score > PASS_SCORE
+    assert verdict.worst_score > PASS_REGION
+    assert !verdict.pass
+}
+
 test "a missing object hides in the average but not in its region" {
     let picture = room()
     let broken = damaged(picture, .Missing, object_in(picture, 90))

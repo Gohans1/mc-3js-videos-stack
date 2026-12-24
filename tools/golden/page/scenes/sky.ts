@@ -16,7 +16,7 @@ const sky = area("film-stage", "sky");
 const day = area("film-stage", "day-night");
 const OVERCAST_GAIN = 2.6;
 /** Night skies are too dark for a difference to show at their own exposure. */
-const NIGHT_GAIN: Record<string, number> = { dusk: 5, night: 40, twilight: 5, studio: 12 };
+const NIGHT_GAIN: Record<string, number> = { dusk: 5, night: 40, twilight: 5 };
 
 const horizon = ({ camera }: Stage, tilt = 0.16) => look(camera, [0, 2, 0], [0, 2 + tilt, -1]);
 
@@ -70,7 +70,8 @@ export const scenes: Scene[] = [
       look(camera, [0, 0, 6], [0, 0, 0]);
     }),
   ),
-  ...(Object.keys(LAB_SKIES) as (keyof typeof LAB_SKIES)[]).map((id): Scene => ({
+  // The studio preset has no sky: its dome is black, and camera-lab hides it.
+  ...(Object.keys(LAB_SKIES) as (keyof typeof LAB_SKIES)[]).filter((id) => !LAB_SKIES[id].isStudio).map((id): Scene => ({
     id: `camera-lab/sky/${id}`,
     covers: ["camera-lab/engine/skyRig#SKY_PRESETS", "camera-lab/engine/skyRig#sunDirectionFromAngles"],
     build({ scene, camera, renderer }) {

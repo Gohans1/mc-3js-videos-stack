@@ -53,7 +53,7 @@ pub fn save_picture(path: str, picture: image.Image) needs { std.sys.Fs } fails 
 }
 
 priv fn same() -> flip.Verdict {
-    flip.Verdict { score: 100.0, worst_score: 100.0, worst: flip.Region { x: 0, y: 0, width: 0, height: 0 }, shift: [0.0, 0.0, 0.0], pass: true }
+    flip.Verdict { score: 100.0, worst_score: 100.0, worst: flip.Region { x: 0, y: 0, width: 0, height: 0 }, shift: [0.0, 0.0, 0.0], light: 1.0, pass: true }
 }
 
 priv fn refused(id: str, error: str) -> SceneResult {
@@ -95,7 +95,12 @@ pub fn short(value: f64) -> str {
     "${if value < 0.0 { "-" } else { "" }}${tenths / 10}.${tenths % 10}"
 }
 
+priv fn hundredths(value: f64) -> str {
+    let all = (value * 100.0 + 0.5).to_u64()
+    "${all / 100}.${all / 10 % 10}${all % 10}"
+}
+
 pub fn verdict_line(verdict: flip.Verdict) -> str {
     let at = verdict.worst
-    "${if verdict.pass { "pass" } else { "FAIL" }}  score ${short(verdict.score)}  worst region ${short(verdict.worst_score)} at ${at.x},${at.y}  shift ${short(verdict.shift[0])} ${short(verdict.shift[1])} ${short(verdict.shift[2])}"
+    "${if verdict.pass { "pass" } else { "FAIL" }}  score ${short(verdict.score)}  worst region ${short(verdict.worst_score)} at ${at.x},${at.y}  light x${hundredths(verdict.light)}  shift ${short(verdict.shift[0])} ${short(verdict.shift[1])} ${short(verdict.shift[2])}"
 }
