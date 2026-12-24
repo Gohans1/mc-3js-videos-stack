@@ -84,7 +84,7 @@ test "clicking a card opens that card's item" {
     assert model.outbox == [.Open { uid: "item-3" }, .Address { path: "item/item-3" }]
     assert model.selected is .Some(open) && open.row.title == "Item 3"
     model.outbox.clear()
-    app.update(mut model, .Neighbor(true))
+    app.update(mut model, .Go { way: .Right })
     assert model.outbox == [.Open { uid: "item-4" }, .Address { path: "item/item-4" }]
 }
 
@@ -184,21 +184,87 @@ test "down and up open the card in the next and the previous row" {
     let model = loaded(500)
     app.update(mut model, .Open(1))
     let cols = app.grid_in(model, WIDTH, HEIGHT).cols
-    app.update(mut model, .Row(true))
+    app.update(mut model, .Go { way: .Down })
     assert model.selected is .Some(below) && below.at == .Some(1 + cols)
-    app.update(mut model, .Row(false))
-    app.update(mut model, .Row(false))
+    app.update(mut model, .Go { way: .Up })
+    app.update(mut model, .Go { way: .Up })
     assert model.selected is .Some(first) && first.at == .Some(1)
 }
 
-test "the copy button confirms a copy until the newest one has been shown long enough" {
+test "a button confirms its own copy until the newest one has been shown long enough" {
     let model = app.Model {}
-    app.update(mut model, .Copy("first"))
+    app.update(mut model, .Copy { of: "all", text: "first" })
     assert !model.copied
     app.receive(mut model, .Copied)
-    app.update(mut model, .Copy("second"))
+    app.update(mut model, .Copy { of: "Command", text: "second" })
+    assert !model.copied && model.copy_of == "Command"
+    app.receive(mut model, .Copied)
     app.update(mut model, .CopyShown(1))
     assert model.copied
     app.update(mut model, .CopyShown(2))
     assert !model.copied
+}
+
+test "typing a search keeps the cards on screen until the answer is here" {
+    let model = loaded(300)
+    model.outbox.clear()
+    app.update(mut model, .Query("door"))
+    assert model.rows.at(0).is_some()
+    app.plan(mut model, WIDTH, HEIGHT)
+    serve(mut model, 1)
+    assert model.rows.total == 1 && model.rows.at(1).is_none()
+}
+
+test "the arrow keys start at the first card in view and stop at the edges" {
+    let model = loaded(500)
+    app.update(mut model, .Go { way: .Down })
+    assert model.cursor == 0
+    app.update(mut model, .Go { way: .Left, from: .Some(0) })
+    assert model.cursor == 0
+    let cols = app.grid_in(model, WIDTH, HEIGHT).cols
+    app.update(mut model, .Go { way: .Down, from: .Some(0) })
+    assert model.cursor == cols && model.selected.is_none()
+}
+
+test "a search in a folder can be taken to every folder" {
+    let model = loaded(500)
+    app.update(mut model, .Pick(.Folder { path: "Sound" }))
+    app.update(mut model, .Query("door"))
+    app.update(mut model, .SearchEverywhere)
+    assert model.scope == .All && model.query == "door"
+}
+
+test "the panel never leaves the results too narrow, and a phone shows one thing" {
+    let model = loaded(500)
+    for width in [2560.0f32, 1920.0, 1280.0, 900.0] {
+        app.plan(mut model, width, HEIGHT)
+        app.update(mut model, .Open(0))
+        let frame = app.frame_of(model, width)
+        assert !frame.alone && frame.main_w >= 440.0
+        app.update(mut model, .CloseDetail)
+        assert app.frame_of(model, width).side
+    }
+    app.update(mut model, .Open(0))
+    assert app.frame_of(model, 412.0).alone
+}
+
+test "folder chips fit their row, and the rest are a click away" {
+    let model = loaded(500)
+    let children: Vec<protocol.Node> = []
+    for i in 0..40u64 { children.push(protocol.Node { path: "Sound/Folder $i", title: "Folder $i", count: i }) }
+    app.receive(mut model, .Folders { tree: [protocol.Node { path: "Sound", title: "Sound", count: 780, children }], favorites: 0, noted: 0 })
+    app.update(mut model, .Pick(.Folder { path: "Sound" }))
+    let frame = app.frame_of(model, WIDTH)
+    let shown: u64 = 0
+    for row in frame.chips.rows {
+        let w: f32 = 0.0
+        for chip in row { w += chip.w + app.CHIP_GAP }
+        assert w - app.CHIP_GAP <= frame.main_w
+        shown += row.len()
+    }
+    assert frame.chips.rows.len() == 2 && shown + frame.chips.hidden == 41
+    app.update(mut model, .MoreChips)
+    assert app.frame_of(model, WIDTH).chips.hidden == 0
+    app.update(mut model, .Pick(.Folder { path: "Sound/Folder 3" }))
+    assert app.frame_of(model, WIDTH).chips.rows[0][4].on
 }

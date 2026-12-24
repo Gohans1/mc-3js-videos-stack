@@ -1,0 +1,114 @@
+/// How the window is shared out, as a pure function of the model and the window's size: drawing,
+/// scrolling and the native host's picture uploads all read the same numbers.
+namespace app
+
+pub const SIDEBAR_W: f32 = 256.0
+/// Inside the results' right margin.
+pub const SCROLLBAR_W: f32 = 14.0
+/// The title bar over the results and the head of the panel beside it.
+pub const BAR_H: f32 = 64.0
+pub const CHIP_H: f32 = 28.0
+pub const CHIP_GAP: f32 = 6.0
+/// Under the last row of folder chips.
+const CHIPS_END: f32 = 12.0
+const CHIP_PAD: f32 = 12.0
+/// The button that shows the rest of the chips.
+pub const MORE_W: f32 = 84.0
+const CHIP_ROWS: u64 = 2
+/// A window this narrow shows one thing at a time.
+const NARROW_W: f32 = 720.0
+/// The results never get less than this while the sidebar is shown beside an open item.
+const RESULTS_MIN_W: f32 = 460.0
+
+pub struct Frame {
+    /// The sidebar is beside the results, not a drawer over them.
+    pub side: bool
+    /// Only the open item is shown.
+    pub alone: bool
+    pub panel_w: f32
+    pub main_w: f32
+    pub head_h: f32
+    pub chips: app.Chips
+}
+
+/// One folder over the results, a click away.
+pub struct Chip {
+    pub label: str
+    pub count: str
+    pub w: f32
+    pub on: bool
+    pub path: str
+}
+
+pub struct Chips {
+    pub rows: Vec<Vec<app.Chip>> = []
+    /// Folders there was no room for.
+    pub hidden: u64 = 0
+}
+
+/// `1234567` as `1,234,567`.
+pub fn counted(n: u64) -> str {
+    let digits = "$n"
+    let out = ""
+    for i in 0..digits.len() {
+        if i > 0 && (digits.len() - i) % 3 == 0 { out.push(",") }
+        out.push(digits[i..i + 1])
+    }
+    out
+}
+
+/// The folders inside the open one; at the end of a branch, the ones beside it, so that going from
+/// one to the next moves nothing.
+priv fn chips_of(s: app.Model, width: f32) -> app.Chips {
+    let chips = app.Chips {}
+    let .Folder { path } = s.scope else { return chips }
+    let .Some(here) = app.folder_at(s.folders, path) else { return chips }
+    let top = if s.folders[here].parent { here } else if s.folders[here].inside is .Some(up) { up } else { return chips }
+    let places: Vec<u64> = [top]
+    for i in app.inside_of(s.folders, top) { places.push(i) }
+    let used: f32 = 0.0
+    let row: Vec<app.Chip> = []
+    for k in 0..places.len() {
+        let folder: view app.Folder = s.folders[places[k]]
+        let label = if k == 0 { "All" } else { folder.title.clone() }
+        let count = app.counted(folder.count)
+        let w = CHIP_PAD * 2.0 + s.fonts.width(label, app.BODY) + 6.0 + s.fonts.width(count, app.SMALL)
+        let last_row = !s.more_chips && chips.rows.len() + 1 == CHIP_ROWS
+        let room = if last_row && k + 1 < places.len() { width - MORE_W - CHIP_GAP } else { width }
+        if used > 0.0 && used + w > room {
+            if last_row {
+                chips.hidden = places.len() - k
+                break
+            }
+            chips.rows.push(std.mem.replace(mut row, []))
+            used = 0.0
+        }
+        used += w + CHIP_GAP
+        row.push(app.Chip { label, count, w, on: places[k] == here, path: folder.path.clone() })
+    }
+    chips.rows.push(move row)
+    chips
+}
+
+pub fn frame_of(s: app.Model, width: f32) -> app.Frame {
+    let narrow = width < NARROW_W
+    let open = s.selected.is_some()
+    let panel_w: f32 = if !open { 0.0 } else if narrow { width } else { std.num.clamp(std.f32.round(width * 0.3), 380.0, 600.0) }
+    let side = !narrow && (!open || width - panel_w - SIDEBAR_W >= RESULTS_MIN_W)
+    let main_w = std.num.max(width - panel_w - if side { SIDEBAR_W } else { 0.0 }, 0.0)
+    let chips = app.chips_of(s, main_w - GRID_PAD * 2.0)
+    let rows = chips.rows.len().to_f32()
+    let head_h = BAR_H + if rows > 0.0 { rows * (CHIP_H + CHIP_GAP) - CHIP_GAP + CHIPS_END } else { 0.0 }
+    app.Frame { side, alone: open && narrow, panel_w, main_w, head_h, chips }
+}
+
+/// Empty cards standing in for a folder whose first page is on its way.
+const PLACEHOLDERS: u64 = 48
+
+pub fn grid_of(s: app.Model, frame: app.Frame, height: f32) -> app.Grid {
+    let count = if s.rows.known { s.rows.total } else { PLACEHOLDERS }
+    app.Grid.of(count, frame.main_w, height - frame.head_h, s.scroll)
+}
+
+/// The card grid `draw` declares in a `width` by `height` window.
+pub fn grid_in(s: app.Model, width: f32, height: f32) -> app.Grid { grid_of(s, app.frame_of(s, width), height) }

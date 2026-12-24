@@ -66,11 +66,21 @@ export function bindTouchScroll(surface, send) {
 const KEY_CODES = { ArrowLeft: 63234, ArrowRight: 63235, ArrowUp: 63232, ArrowDown: 63233, PageUp: 63276, PageDown: 63277, Home: 63273, End: 63275 }
 const MOD_CMD = 1
 
-export function bindShortcuts(send) {
+const isSearch = field => field.getAttribute('aria-label')?.startsWith('Search') ?? false
+
+/** The surface must hold the focus for the host to pass it on to the card Blood chooses. */
+export function bindShortcuts(surface, send) {
   addEventListener('keydown', event => {
     if (event.isComposing) return
-    const typing = event.target.matches?.('input, textarea')
+    const typing = event.target.matches?.('input, textarea, select')
     const command = event.ctrlKey || event.metaKey
+    if (typing && !command && event.target.closest('#access, #access-overlay') && (event.key === 'Enter' || event.key === 'ArrowDown')) {
+      if (event.key === 'ArrowDown' && !isSearch(event.target)) return
+      event.preventDefault()
+      surface.focus({ preventScroll: true })
+      if (isSearch(event.target)) send(EV.key, 0, KEY_CODES.ArrowDown)
+      return
+    }
     const searching = command ? event.key.toLowerCase() === 'k' : event.key === '/' && !typing
     const code = searching ? 'k'.codePointAt(0)
       : !command && !event.altKey && !typing ? KEY_CODES[event.key]
@@ -78,6 +88,7 @@ export function bindShortcuts(send) {
     if (code === undefined) return
     event.preventDefault()
     event.stopPropagation()
+    if (document.activeElement === document.body) surface.focus({ preventScroll: true })
     send(EV.key, searching ? MOD_CMD : 0, code)
   }, { capture: true })
 }

@@ -40,3 +40,16 @@ index 3ae1e00..0f561f6 100644
      get dead() { return dead },
      edit(now, id, command, anchor, caret, data = '', basis = undefined) {
        const payload = encoder.encode(data)
+diff --git a/render.js b/render.js
+index 65fe0b3..f7010be 100644
+--- a/render.js
++++ b/render.js
+@@ -805,7 +805,7 @@ function paintRun(ink, r, scale) {
+     ink.font = (FACES[face] ?? FACES[0]).replace('{s}', String(size))
+     ink.textAlign = ['left', 'center', 'right'][align] ?? 'left'
+     ink.fillStyle = fill
+-    ink.fillText(text, x + (align & 3) * w / 2, Math.round((y + h / 2) * scale) / scale, w)
++    ink.fillText(text, x + (align & 3) * w / 2, Math.round((y + h / 2) * scale) / scale)
+   } finally {
+     ink.restore()
+   }

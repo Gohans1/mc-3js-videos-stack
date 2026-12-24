@@ -1,0 +1,124 @@
+/// The results: a grid of pictures that holds only the rows in view.
+namespace app
+
+/// The card of item `at`, in the tree `draw` declares.
+pub fn card_id(s: app.Model, at: u64) -> ui.Id {
+    let cols = app.grid_in(s, s.width, s.height).cols
+    ui.key("root").child("shell").child("main").child("results").child("viewport").index(s.visits).child("cards").index(at / cols).index(at)
+}
+
+pub fn kind_name(kind: str) -> str {
+    let words = kind.replace("-", " ")
+    if words.is_empty() { return words }
+    let first = std.text.upper(words[0..1])
+    "$first${words[1..]}"
+}
+
+/// What a card says under its name: a person's note, or the rest of a long name, or what sets the
+/// item apart, or else the folder it is in.
+priv fn second_line(row: protocol.Row, rest: str) -> str {
+    if !row.note.is_empty() { return "✎ ${row.note}" }
+    if !rest.is_empty() { return rest.clone() }
+    if !row.about.is_empty() { return row.about.clone() }
+    app.scope_title(.Folder { path: row.path.clone() })
+}
+
+priv fn card(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, grid: app.Grid, at: u64) {
+    let selected = s.selected is .Some(open) && open.at == .Some(at)
+    let box = ui.Box { w: .Fixed(grid.card_w), h: .Fixed(grid.row_h - app.GRID_GAP), pad: ui.Insets.all(app.CARD_PAD), style: if selected { look.card_on } else { look.card } }
+    v.col_ix(at, box, |mut v| {
+        let .Some(row) = s.rows.at(at) else {
+            v.rect("picture", ui.Box { w: .Fill, h: .Fixed(grid.picture_h), style: look.picture })
+            return
+        }
+        v.on_click(.Open(at))
+        v.describe(ui.SELECTABLE | if selected { ui.SELECTED } else { 0u8 }, row.title)
+        v.on_key(.Left, ui.Mods {}, .Go { way: .Left, from: .Some(at) })
+        v.on_key(.Right, ui.Mods {}, .Go { way: .Right, from: .Some(at) })
+        v.on_key(.Up, ui.Mods {}, .Go { way: .Up, from: .Some(at) })
+        v.on_key(.Down, ui.Mods {}, .Go { way: .Down, from: .Some(at) })
+        match s.images.lookup(row.picture.clone()) {
+            .Some(id) => v.image("picture", ui.Size { w: grid.picture_w, h: grid.picture_h }, id)
+            .None => v.stack("frame", ui.Box { w: .Fill, h: .Fixed(grid.picture_h) }, |mut v| {
+                v.surface_styled("picture", at.to_u32(), .Fill, .Fill, look.picture)
+                if row.picture.is_empty() {
+                    v.col("missing", ui.Box { h: .Fill, justify: .Center }, |mut v| {
+                        v.text_box("kind", app.kind_name(row.kind), .Fill, .Fixed(16.0), look.small_center)
+                    })
+                }
+            })
+        }
+        v.col("words", ui.Box { h: .Fill, gap: 1.0, justify: .Center, pad: ui.Insets.xy(4.0, 0.0) }, |mut v| {
+            let star_w: f32 = if row.favorite { 18.0 } else { 0.0 }
+            let lines = s.fonts.wrapped(row.title, grid.picture_w - 8.0 - star_w, app.BODY, 2)
+            v.row("top", ui.Box { h: .Fixed(18.0) }, |mut v| {
+                v.text_box("title", if lines.is_empty() { "" } else { lines[0].clone() }, .Fill, .Fixed(18.0), look.body)
+                if row.favorite { v.text_box("star", "★", .Fixed(star_w), .Fixed(18.0), look.star) }
+            })
+            let line = second_line(row, if lines.len() > 1 { lines[1].clone() } else { "" })
+            v.text_box("line", s.fonts.fitted(line, grid.picture_w - 8.0, app.SMALL), .Fill, .Fixed(16.0), if selected { look.on_accent } else { look.small })
+        })
+    })
+}
+
+pub fn scrollbar(mut v: ui.View<app.Msg>, look: app.Palette, grid: app.Grid) {
+    if grid.max_scroll <= 0.0 { return }
+    v.row("bar place", ui.Box { w: .Fill, h: .Fill, justify: .End }, |mut v| {
+        v.col("bar", ui.Box { w: .Fixed(app.SCROLLBAR_W), h: .Fill, pad: ui.Insets.xy(4.0, 0.0) }, |mut v| {
+            v.describe(0u8, "Scroll bar")
+            let grip = std.num.max(grid.view_h * grid.view_h / (grid.view_h + grid.max_scroll), 32.0)
+            v.spacer("above", .Fill, .Fixed((grid.view_h - grip) * grid.scroll / grid.max_scroll))
+            v.rect("grip", ui.Box { w: .Fill, h: .Fixed(grip), style: look.grip })
+        })
+        v.on_drag(|ev| .Some(.ScrollTo((ev.y - ev.rect.y) / std.num.max(ev.rect.h, 1.0))))
+    })
+}
+
+priv fn nothing(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, width: f32) {
+    let searched = !s.query.is_empty()
+    let (what, why) = if searched {
+        ("Nothing found", "Nothing in ${app.scope_title(s.scope)} matches “${s.query}”.")
+    } else if s.scope == .Noted {
+        ("No notes yet", "Open an item and write a note. It is listed here.")
+    } else if s.scope == .Favorites {
+        ("No favourites yet", "Open an item and press Favourite. It is listed here.")
+    } else {
+        ("This folder is empty", "It may have moved. Choose another one from the list of folders.")
+    }
+    v.col("none", ui.Box { h: .Fill, gap: 8.0, align: .Center, justify: .Center, pad: ui.Insets { left: 24.0, top: 0.0, right: 24.0, bottom: 80.0, specified: true } }, |mut v| {
+        v.text_box("what", what, .Fixed(s.fonts.width(what, app.HEAD)), .Fixed(24.0), look.head)
+        let line = s.fonts.fitted(why, width - 48.0, app.BODY)
+        v.text_box("why", line, .Fixed(s.fonts.width(line, app.BODY)), .Fixed(18.0), look.soft)
+        v.row("ways out", ui.Box { w: .Hug, h: .Fixed(46.0), gap: 8.0, align: .End }, |mut v| {
+            if searched && s.scope != .All { v.button_box("everywhere", "Search everything", .Fixed(148.0), .Fixed(app.INPUT_H), look.accent, .SearchEverywhere) }
+            if searched { v.button_box("clear", "Clear search", .Fixed(112.0), .Fixed(app.INPUT_H), look.button, .Query("")) }
+            if !searched && s.scope != .All { v.button_box("all", "Show everything", .Fixed(136.0), .Fixed(app.INPUT_H), look.button, .Pick(.All)) }
+        })
+    })
+}
+
+pub fn cards(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, frame: app.Frame, grid: app.Grid) {
+    v.col("viewport", ui.Box { w: .Fill, h: .Fill }, |mut v| {
+        v.describe(0u8, "Results")
+        if s.rows.known && s.rows.total == 0 {
+            nothing(s, mut v, look, frame.main_w)
+            return
+        }
+        let count = if s.rows.known { s.rows.total } else { grid.rows * grid.cols }
+        let at = ui.ListAt { first: grid.first, end: grid.end, anchor: grid.anchor, top: grid.top, sticky: .None, count: grid.rows }
+        v.col_ix(s.visits, ui.Box { w: .Fill, h: .Fill, style: look.arriving }, |mut v| {
+            v.list("cards", ui.Box.fill(), at, |mut v| {
+                for row in grid.first..grid.end {
+                    v.row_ix(row, ui.Box { h: .Fixed(grid.row_h), gap: app.GRID_GAP, pad: ui.Insets.xy(app.GRID_PAD, 0.0) }, |mut v| {
+                        let start = row * grid.cols
+                        for i in start..std.num.min(start + grid.cols, count) { card(s, mut v, look, grid, i) }
+                    })
+                }
+            })
+        })
+    })
+    v.on_input(|move ev| match ev.kind {
+        .Wheel { dy, .. } => .Send(.Scrolled(dy))
+        _ => .Pass
+    })
+}

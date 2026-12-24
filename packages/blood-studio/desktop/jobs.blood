@@ -89,10 +89,10 @@ pub fn work(base: str, jobs: std.sync.Channel<desktop.Job>, replies: std.sync.Ch
                 try {
                     let response = http.Client.execute(http.ClientRequest.get("$base/api/index"))?.filter_status_ok()?
                     let index = response.json<protocol.Index>()?
-                    tell(replies, .Folders { tree: index.tree.clone() })
+                    tell(replies, .Folders { tree: index.tree.clone(), favorites: index.favorites, noted: index.noted })
                     tell(replies, .Changed)
                 } catch {
-                    _ => tell(replies, .Status { text: "the sidebar did not load" })
+                    _ => tell(replies, .Trouble { text: "The list of folders did not load." })
                 }
             }
             .Load { generation, path, q, fav, noted, offset, limit } => {
@@ -118,7 +118,7 @@ pub fn work(base: str, jobs: std.sync.Channel<desktop.Job>, replies: std.sync.Ch
                     tell(replies, .Item { detail })
                     post(replies, .Show { uid: uid.clone(), command })
                 } catch {
-                    _ => tell(replies, .Status { text: "no such item" })
+                    _ => tell(replies, .Trouble { text: "This item is no longer in the catalog." })
                 }
             }
             .Mark { change } => {
@@ -128,7 +128,7 @@ pub fn work(base: str, jobs: std.sync.Channel<desktop.Job>, replies: std.sync.Ch
                     let detail = response.json<protocol.Detail>()?
                     tell(replies, .Item { detail })
                 } catch {
-                    _ => tell(replies, .Status { text: "not saved" })
+                    _ => tell(replies, .Trouble { text: "The change was not saved." })
                 }
             }
             .Picture { name, w, h } => post(replies, picture(base, name, w, h))
@@ -144,7 +144,7 @@ priv fn read_events(base: str, jobs: std.sync.Channel<desktop.Job>, replies: std
     let config = http.StreamConfig { allow_http: true, allow_private_ips: true }
     let stream = http.HttpStream.open(request, config)?
     defer http.HttpStream.close(move stream)
-    tell(replies, .Status { text: "live" })
+    tell(replies, .Trouble { text: "" })
     let parser = http.SseParser.new()
     loop {
         let .Some(event) = stream.next_sse(mut parser)? else { break }
@@ -164,7 +164,7 @@ priv fn read_events(base: str, jobs: std.sync.Channel<desktop.Job>, replies: std
                 _ => {}
             }
         } catch {
-            std.json.Bad { .. } => tell(replies, .Status { text: "bad event" })
+            std.json.Bad { .. } => tell(replies, .Trouble { text: "The studio server sent something this version does not read." })
         }
     }
 }
@@ -175,7 +175,7 @@ pub fn listen(base: str, jobs: std.sync.Channel<desktop.Job>, replies: std.sync.
 {
     let version = 0u64
     while !std.tasks.scope_cancelled() {
-        try { read_events(base, jobs, replies, mut version)? } catch { _ => tell(replies, .Status { text: "offline" }) }
+        try { read_events(base, jobs, replies, mut version)? } catch { _ => tell(replies, .Trouble { text: "The studio server does not answer. Trying again…" }) }
         std.sys.Clock.sleep(std.time.seconds(1))
     }
 }

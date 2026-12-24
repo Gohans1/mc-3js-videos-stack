@@ -73,7 +73,7 @@ priv fn drain_page(mut model: app.Model, mut viewer: Viewer, timing: bool) -> bo
         let tab = line.find("\t") ?? 0
         let body = line[tab + 1..line.len()].clone()
         if line.starts_with("failed") {
-            app.receive(mut model, .Status { text: "viewer: $body" })
+            app.receive(mut model, .Trouble { text: "The viewer did not start: $body" })
             changed = true
             continue
         }
@@ -87,9 +87,8 @@ priv fn drain_page(mut model: app.Model, mut viewer: Viewer, timing: bool) -> bo
             if timing { std.sys.Stdio.eprintln("viewer ready at ${desktop.Glue.uptime_us() / 1000} ms") }
         } else if kind == "error" || kind == "warning" {
             let reason = try { event.opt_str("reason")? ?? "" } catch { std.json.Bad { .. } => "" }
-            app.receive(mut model, .Status { text: "viewer: $reason" })
+            // The page itself says so where the item would be.
             std.sys.Stdio.eprintln("viewer $kind: $reason")
-            changed = true
         }
     }
     changed
@@ -157,7 +156,7 @@ priv fn request_pictures(
     model: app.Model, mut gallery: Gallery, info: ui.WindowInfo, jobs: std.sync.Channel<desktop.Job>,
 ) {
     let grid = app.grid_in(model, info.w, info.h)
-    let w = std.f32.round(grid.card_w * info.scale).to_u64().to_u32()
+    let w = std.f32.round(grid.picture_w * info.scale).to_u64().to_u32()
     let h = std.f32.round(grid.picture_h * info.scale).to_u64().to_u32()
     for at in grid.first * grid.cols..std.num.min(grid.end * grid.cols, model.rows.total) {
         let .Some(row) = model.rows.at(at) else { continue }
@@ -173,7 +172,9 @@ priv fn request_pictures(
 }
 
 /// Hands the app's effects to the workers and the page; returns the text to put on the clipboard.
-priv fn perform(mut model: app.Model, mut viewer: Viewer, jobs: std.sync.Channel<desktop.Job>) -> Option<str> {
+priv fn perform(mut model: app.Model, mut viewer: Viewer, jobs: std.sync.Channel<desktop.Job>) -> Option<str>
+    needs { desktop.Glue }
+{
     let copied: Option<str> = .None
     for effect in model.outbox {
         match effect {
@@ -192,6 +193,10 @@ priv fn perform(mut model: app.Model, mut viewer: Viewer, jobs: std.sync.Channel
                 let _ = jobs.try_send(.Mark { change: protocol.MarkChange { uid: uid.clone(), note: .Some(note.clone()) } })
             }
             .Copy { text } => { copied = .Some(text.clone()) }
+            .Visit { url } => {
+                let address = std.bytes.of_str(url)
+                desktop.Glue.visit(address.view_of())
+            }
             // There is no address bar to keep in step.
             .Address { .. } => {}
         }

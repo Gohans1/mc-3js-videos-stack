@@ -17,6 +17,8 @@ pub struct Rows {
     priv asked: Set<u64> = Set.new()
     /// Pages still shown but read before the catalog last changed.
     priv stale: Set<u64> = Set.new()
+    /// The rows shown answer the query before; the first answer to this one takes their place.
+    priv outdated: bool = false
 }
 
 pub fn Rows.at(r: app.Rows, index: u64) -> Option<view protocol.Row> from { r } {
@@ -31,7 +33,14 @@ pub fn Rows.restart(mut r: app.Rows) {
     r.asked.clear()
     r.stale.clear()
     r.known = false
+    r.outdated = false
     r.total = 0
+}
+
+/// A new query over the same place: what is shown stays until its answer is here.
+pub fn Rows.replace(mut r: app.Rows) {
+    r.expire()
+    r.outdated = r.known
 }
 
 /// Keeps showing what is there and reads it again: the same query, a newer catalog.
@@ -45,6 +54,11 @@ pub fn Rows.expire(mut r: app.Rows) {
 pub fn Rows.take(mut r: app.Rows, generation: u64, offset: u64, total: u64, move items: Vec<protocol.Row>) -> bool {
     if generation != r.generation { return false }
     let page = offset / PAGE
+    if r.outdated {
+        r.outdated = false
+        r.pages.clear()
+        r.stale.clear()
+    }
     let _ = r.asked.remove(page)
     let _ = r.stale.remove(page)
     r.known = true

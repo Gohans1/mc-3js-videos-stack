@@ -8,6 +8,7 @@
 #include <windows.h>
 #include <objbase.h>
 #include <commctrl.h>
+#include <shellapi.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -399,4 +400,13 @@ uint64_t bsd_web_next(uint8_t *out, uint64_t cap) {
         if (len <= cap) return len;
     }
     return 0;
+}
+
+// Opens a web page in the person's browser; anything but http and https is left alone.
+void bsd_visit(const uint8_t *url, uint64_t len) {
+    if (len < 8 || (_strnicmp((const char *)url, "http://", 7) && _strnicmp((const char *)url, "https://", 8))) return;
+    wchar_t wide[2048];
+    if (len >= sizeof(wide) / sizeof(*wide)) return;
+    utf8_to_wide(url, len, wide, sizeof(wide) / sizeof(*wide));
+    ShellExecuteW(g_hwnd, L"open", wide, NULL, NULL, SW_SHOWNORMAL);
 }

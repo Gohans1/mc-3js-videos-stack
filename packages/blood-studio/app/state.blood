@@ -18,6 +18,17 @@ pub struct Selected {
     /// The note as typed; saved a moment after the last key.
     pub draft: str = ""
     pub dirty: bool = false
+    /// The draft went to the server after it was last changed.
+    pub saved: bool = false
+}
+
+/// Which way an arrow key goes in the grid.
+@derive(Copy, Eq)
+pub enum Way {
+    Left
+    Right
+    Up
+    Down
 }
 
 /// What someone attached to the item, here or elsewhere. A note being typed is not overwritten.
@@ -35,10 +46,20 @@ pub struct Model {
     pub rows: app.Rows = app.Rows {}
     pub scroll: f32 = 0.0
     pub selected: Option<app.Selected> = .None
+    pub favorites: u64 = 0
+    pub noted: u64 = 0
+    /// Every folder chip is shown, not only the first rows of them.
+    pub more_chips: bool = false
     pub drawer: bool = false
-    pub status: str = "offline"
-    /// The clipboard took the text a moment ago.
+    /// What went wrong, while it is; empty when all is well.
+    pub trouble: str = ""
+    /// The clipboard took the text named by `copy_of` a moment ago.
     pub copied: bool = false
+    pub copy_of: str = ""
+    /// The card the arrow keys left from last.
+    pub cursor: u64 = 0
+    /// How wide the host's letters are.
+    pub fonts: app.Fonts = app.Fonts.segoe()
     /// Scopes visited: a new one is a new list, which fades in.
     pub visits: u64 = 0
     /// The window, as `plan` last saw it.
@@ -66,18 +87,26 @@ pub enum Msg {
     /// Viewport heights to move by.
     Pages(f32)
     Pick(app.Scope)
+    /// Shows or hides what is inside a folder of the sidebar.
+    Fold(str)
+    MoreChips
     Query(str)
+    /// The same words, in every folder.
+    SearchEverywhere
     Open(u64)
     CloseDetail
-    Neighbor(bool)
-    /// One row of cards down or up: the open item moves, or else the grid.
-    Row(bool)
+    /// The next card that way: the open item changes, or the keyboard moves on from the card given.
+    Go { way: app.Way, from: Option<u64> = .None }
     FocusSearch
+    /// Puts the keyboard on the card at the cursor.
+    FocusCard
     ToggleFavorite
     Note(str)
     /// Sent a moment after a `Note`; only the newest one saves.
     SaveNote(u64)
-    Copy(str)
+    /// Puts `text` on the clipboard; `of` names the button that says so.
+    Copy { of: str, text: str }
+    Visit(str)
     /// Sent a moment after a `Copy`; only the newest one puts the button back.
     CopyShown(u64)
     ToggleDrawer
@@ -89,7 +118,7 @@ pub enum Msg {
 /// Variants have named fields: a positional payload would be `{"Route":{"0":..}}` in JSON.
 @derive(std.Json)
 pub enum Inbound {
-    Folders { tree: Vec<protocol.Node> }
+    Folders { tree: Vec<protocol.Node>, favorites: u64, noted: u64 }
     Rows { generation: u64, offset: u64, total: u64, items: Vec<protocol.Row> }
     RowsFailed { generation: u64, offset: u64 }
     Item { detail: protocol.Detail }
@@ -97,8 +126,12 @@ pub enum Inbound {
     /// The catalog on the server is newer than what is shown.
     Changed
     Route { path: str }
-    Status { text: str }
+    /// What went wrong, or an empty text once it is over.
+    Trouble { text: str }
     Copied
+    /// The advances of the host's interface font at one point, from the space to the tilde, in its
+    /// regular and its semibold weight.
+    Fonts { regular: Vec<f32>, semibold: Vec<f32> }
 }
 
 /// Work only the host can do: the app itself does no I/O.
@@ -112,6 +145,8 @@ pub enum Effect {
     SetFavorite { uid: str, favorite: bool }
     SetNote { uid: str, note: str }
     Copy { text: str }
+    /// Open a web page outside the app.
+    Visit { url: str }
     Address { path: str }
 }
 
@@ -169,9 +204,8 @@ priv fn hold(mut model: app.Model, at: u64, before: app.Grid) {
 priv fn reveal(mut model: app.Model, at: u64) {
     let grid = grid_now(model)
     let top = (at / grid.cols).to_f32() * grid.row_h
-    let view_h = model.height - app.HEADER_H
     if top < model.scroll { model.scroll = top }
-    if top + grid.row_h > model.scroll + view_h { model.scroll = top + grid.row_h - view_h }
+    if top + grid.row_h > model.scroll + grid.view_h { model.scroll = top + grid.row_h - grid.view_h }
 }
 
 /// Edits the open item, if there is one.
@@ -187,6 +221,7 @@ priv fn save_note(mut model: app.Model) {
     if !(model.selected is .Some(open) && open.dirty) { return }
     change(mut model, |mut selected| {
         selected.dirty = false
+        selected.saved = true
         selected.row.note = selected.draft.clone()
     })
     let .Some(open) = model.selected else { return }
@@ -204,6 +239,7 @@ priv fn select(mut model: app.Model, at: u64) {
     model.outbox.push(.Open { uid: row.uid.clone() })
     model.outbox.push(.Address { path: "item/${row.uid}" })
     let draft = row.note.clone()
+    model.cursor = at
     model.selected = .Some(app.Selected { row, at: .Some(at), draft })
     hold(mut model, at, before)
 }
@@ -218,15 +254,37 @@ priv fn close(mut model: app.Model) {
     model.outbox.push(.Closed)
 }
 
-priv fn select_neighbor(mut model: app.Model, forward: bool, by: u64) {
-    let .Some(selected) = model.selected else { return }
-    let next = match selected.at {
-        .Some(at) => if forward { at + by } else if at >= by { at - by } else { at }
-        .None => 0
+/// The card one step `way` from `at`, when there is one.
+priv fn beside(model: app.Model, at: u64, way: app.Way) -> Option<u64> {
+    let cols = grid_now(model).cols
+    let next = match way {
+        .Right => at + 1
+        .Down => at + cols
+        .Left => if at >= 1 { at - 1 } else { return .None }
+        .Up => if at >= cols { at - cols } else { return .None }
     }
-    if next >= model.rows.total || selected.at == .Some(next) { return }
-    select(mut model, next)
-    reveal(mut model, next)
+    if next < model.rows.total { .Some(next) } else { .None }
+}
+
+/// The first card whose top is in view.
+priv fn first_seen(model: app.Model) -> u64 {
+    let grid = grid_now(model)
+    let row = if grid.top < 0.0 { grid.anchor + 1 } else { grid.anchor }
+    std.num.min(row * grid.cols, std.num.max(model.rows.total, 1) - 1)
+}
+
+priv fn go(mut model: app.Model, way: app.Way, from: Option<u64>) {
+    if model.rows.total == 0 { return }
+    if model.selected is .Some(selected) {
+        let next = if selected.at is .Some(at) { app.beside(model, at, way) } else { Option<u64>.Some(0) }
+        if next is .Some(at) {
+            select(mut model, at)
+            reveal(mut model, at)
+        }
+        return
+    }
+    model.cursor = if from is .Some(at) { app.beside(model, at, way) ?? at } else { app.first_seen(model) }
+    reveal(mut model, model.cursor)
 }
 
 priv fn pick(mut model: app.Model, move scope: app.Scope) {
@@ -240,6 +298,8 @@ priv fn pick(mut model: app.Model, move scope: app.Scope) {
     model.query = ""
     model.visits += 1
     model.drawer = false
+    model.more_chips = false
+    model.cursor = 0
     restart(mut model)
 }
 
@@ -251,7 +311,7 @@ pub fn update(mut model: app.Model, move msg: app.Msg) {
         }
         .ScrollTo(ratio) => { model.scroll = grid_now(model).max_scroll * std.num.clamp(ratio, 0.0, 1.0) }
         .Pages(count) => {
-            model.scroll += count * (model.height - app.HEADER_H) * 0.9
+            model.scroll += count * grid_now(model).view_h * 0.9
             model.scroll = grid_now(model).scroll
         }
         .Pick(scope) => {
@@ -261,24 +321,24 @@ pub fn update(mut model: app.Model, move msg: app.Msg) {
         }
         .Query(query) => {
             model.query = move query
-            restart(mut model)
+            model.scroll = 0.0
+            model.cursor = 0
+            model.rows.replace()
         }
+        .SearchEverywhere => {
+            let words = model.query.clone()
+            app.update(mut model, .Pick(.All))
+            app.update(mut model, .Query(words))
+        }
+        .Fold(path) => if !model.open.remove(path) { let _ = model.open.insert(path) }
+        .MoreChips => { model.more_chips = true }
         .Open(at) => select(mut model, at)
         .CloseDetail => {
             close(mut model)
             model.outbox.push(.Address { path: app.address(model.scope) })
         }
-        .Neighbor(forward) => select_neighbor(mut model, forward, 1)
-        .Row(forward) => {
-            let grid = grid_now(model)
-            if model.selected.is_some() {
-                select_neighbor(mut model, forward, grid.cols)
-            } else {
-                model.scroll += if forward { grid.row_h } else { -grid.row_h }
-                model.scroll = grid_now(model).scroll
-            }
-        }
-        .FocusSearch => {}
+        .Go { way, from } => app.go(mut model, way, from)
+        .FocusSearch | .FocusCard => {}
         .ToggleFavorite => {
             change(mut model, |mut selected| { selected.row.favorite = !selected.row.favorite })
             let .Some(open) = model.selected else { return }
@@ -289,14 +349,18 @@ pub fn update(mut model: app.Model, move msg: app.Msg) {
             change(mut model, |mut selected| {
                 selected.draft = text.clone()
                 selected.dirty = true
+                selected.saved = false
             })
             model.edits += 1
         }
         .SaveNote(edit) => if edit == model.edits { save_note(mut model) }
-        .Copy(text) => {
+        .Copy { of, text } => {
             model.copies += 1
+            model.copied = false
+            model.copy_of = move of
             model.outbox.push(.Copy { text })
         }
+        .Visit(url) => { if url.starts_with("http") { model.outbox.push(.Visit { url }) } }
         .CopyShown(copy) => if copy == model.copies { model.copied = false }
         .ToggleDrawer => { model.drawer = !model.drawer }
         .Dismiss => {
@@ -317,11 +381,18 @@ const COPIED_FOR_MS: i64 = 1600
 /// `update` with the timers it needs: what a host passes to its window.
 pub fn step(mut model: app.Model, move msg: app.Msg, mut cmds: ui.Cmds<app.Msg>) {
     let typing = msg is .Note(_)
-    let copying = msg is .Copy(_)
+    let copying = msg is .Copy { .. }
     let searching = msg is .FocusSearch
+    let landing = msg is .FocusCard
+    let going = msg is .Go { from: .Some(_), .. } || msg is .Go { .. } && model.selected.is_none()
+    let was_open = model.selected.is_some()
     app.update(mut model, move msg)
     if typing { cmds.after(std.time.millis(SAVE_AFTER_MS), .SaveNote(model.edits)) }
     if searching { cmds.focus(app.search_field()) }
+    if landing { cmds.focus(app.card_id(model, model.cursor)) }
+    // The keyboard goes to the card it moved to, and stays on a card that the panel moves to another
+    // row by coming or going. That card has to be drawn first.
+    if model.rows.total > 0 && (going || was_open != model.selected.is_some()) { cmds.after(std.time.millis(1), .FocusCard) }
     if copying { cmds.after(std.time.millis(COPIED_FOR_MS), .CopyShown(model.copies)) }
 }
 
@@ -349,7 +420,11 @@ priv fn open_address(mut model: app.Model, path: str) {
 
 pub fn receive(mut model: app.Model, move inbound: app.Inbound) {
     match move inbound {
-        .Folders { tree } => { model.folders = app.folders_of(tree) }
+        .Folders { tree, favorites, noted } => {
+            model.folders = app.folders_of(tree)
+            model.favorites = favorites
+            model.noted = noted
+        }
         .Rows { generation, offset, total, items } => { let _ = model.rows.take(generation, offset, total, items) }
         .RowsFailed { generation, offset } => model.rows.failed(generation, offset)
         .Item { detail } => change(mut model, |mut selected| {
@@ -367,7 +442,11 @@ pub fn receive(mut model: app.Model, move inbound: app.Inbound) {
         }
         .Changed => model.rows.expire()
         .Route { path } => open_address(mut model, path)
-        .Status { text } => { model.status = move text }
+        .Trouble { text } => { model.trouble = move text }
         .Copied => { model.copied = true }
+        .Fonts { regular, semibold } => {
+            if regular.len() == 95 { model.fonts.regular.ascii = move regular }
+            if semibold.len() == 95 { model.fonts.semibold.ascii = move semibold }
+        }
     }
 }

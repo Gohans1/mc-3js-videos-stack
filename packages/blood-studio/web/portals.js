@@ -121,7 +121,7 @@ function place(element, { rect: [x, y, w, h], clip: [cx, cy, cw, ch], radii }) {
   }
 }
 
-export function createPortals(layer, { pictureAt, onViewerEvent }) {
+export function createPortals(layer, { pictureAt, uidAt, onViewerEvent }) {
   const pictures = createPictures(layer)
   let viewer = null
   let box = null
@@ -145,11 +145,12 @@ export function createPortals(layer, { pictureAt, onViewerEvent }) {
     present()
   }
 
-  function fly(slot) {
+  function fly(uid) {
     land()
-    const from = earlier.find(surface => surface.slotId === slot && surface.visible)
+    const from = earlier.find(surface => surface.visible && surface.slotId !== VIEWER_SLOT && uidAt(surface.slotId) === uid)
     const to = latest.find(surface => surface.slotId === VIEWER_SLOT)
-    if (!from || !to || !pictureAt(slot)) return
+    const name = from && pictureAt(from.slotId)
+    if (!to || !name) return
     embed()
     if (stillness.matches) {
       box.animate({ opacity: [0, 1] }, { duration: FADE_MS, easing: 'ease' })
@@ -160,7 +161,7 @@ export function createPortals(layer, { pictureAt, onViewerEvent }) {
     const scale = Math.min(width / w, height / h)
     const picture = new Image(w, h)
     picture.alt = ''
-    picture.src = `pic/${pictureAt(slot)}.webp`
+    picture.src = `pic/${name}.webp`
     picture.style.transformOrigin = '0 0'
     picture.style.borderRadius = from.radii.map(radius => `${radius}px`).join(' ')
     layer.append(picture)
@@ -195,12 +196,12 @@ export function createPortals(layer, { pictureAt, onViewerEvent }) {
 
   return {
     renew: pictures.renew,
-    expect(uid, slot) {
+    expect(uid, byPointer) {
       expected = uid
       shown = null
       viewer?.send({ type: 'clear' })
-      if (slot < 0) land()
-      else fly(slot)
+      if (byPointer) fly(uid)
+      else land()
     },
     show(detail) {
       if (detail.record.uid !== expected) return

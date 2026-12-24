@@ -3,18 +3,24 @@ import { createPortals } from './portals.js'
 import { bindTouchScroll, bindShortcuts } from './input.js'
 
 const RETRY_MS = 2000
+const TROUBLE_MS = 6000
+const COUNT_AGAIN_MS = 300
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
 const surface = document.getElementById('surface')
 let app = null
-let results = { generation: -1, pictures: [], uids: [], abort: new AbortController() }
+// What is at each place of the results; a place out of date is one no card shows.
+const pictures = []
+const uids = []
+let asked = { generation: -1, answered: false, abort: new AbortController() }
 let byPointer = false
 let opening = new AbortController()
 
 const portals = createPortals(document.getElementById('portals'), {
-  pictureAt: index => results.pictures[index] ?? '',
+  pictureAt: index => pictures[index] ?? '',
+  uidAt: index => uids[index],
   onViewerEvent: event => {
-    if (event.type === 'warning') queueMicrotask(() => status(`viewer: ${event.reason}`))
+    if (event.type === 'warning') console.warn(`viewer: ${event.reason}`)
   },
 })
 
@@ -39,8 +45,25 @@ function push(inbound) {
   app.send()
 }
 
-function status(text) {
-  push({ Status: { text } })
+let trouble = 0
+
+function tell(text) {
+  clearTimeout(trouble)
+  push({ Trouble: { text } })
+}
+
+function report(error) {
+  tell(error.message)
+  trouble = setTimeout(tell, TROUBLE_MS, '')
+}
+
+function measureFonts() {
+  const ink = document.createElement('canvas').getContext('2d')
+  const advances = weight => {
+    ink.font = `${weight} 100px system-ui,sans-serif`
+    return Array.from({ length: 95 }, (_, i) => ink.measureText(String.fromCharCode(32 + i)).width / 100)
+  }
+  push({ Fonts: { regular: advances(400), semibold: advances(600) } })
 }
 
 function drain(capacity = 4096) {
@@ -59,7 +82,7 @@ function drain(capacity = 4096) {
 
 async function readJson(path, signal) {
   const response = await fetch(path, { signal })
-  if (!response.ok) throw Error(`${path} answered ${response.status}`)
+  if (!response.ok) throw Error(`The studio server refused this (${response.status})`)
   return response.json()
 }
 
@@ -74,26 +97,27 @@ async function mark(change) {
 }
 
 async function load({ generation, offset, limit, path, q, fav, noted }) {
-  if (generation !== results.generation) {
-    results.abort.abort()
-    results = { generation, pictures: [], uids: [], abort: new AbortController() }
-    portals.renew()
+  if (generation !== asked.generation) {
+    asked.abort.abort()
+    asked = { generation, answered: false, abort: new AbortController() }
   }
-  const { signal } = results.abort
+  const { signal } = asked.abort
   const query = new URLSearchParams({ path, q, offset, limit })
   if (fav) query.set('fav', '1')
   if (noted) query.set('noted', '1')
   try {
     const page = await readJson(`api/items?${query}`, signal)
-    if (generation !== results.generation) return
+    if (generation !== asked.generation) return
+    if (!asked.answered) portals.renew()
+    asked.answered = true
     page.items.forEach((row, i) => {
-      results.pictures[offset + i] = row.picture
-      results.uids[offset + i] = row.uid
+      pictures[offset + i] = row.picture
+      uids[offset + i] = row.uid
     })
     push({ Rows: { generation, offset, total: page.total, items: page.items } })
   } catch (error) {
     if (signal.aborted) return
-    status(error.message)
+    report(error)
     setTimeout(() => push({ RowsFailed: { generation, offset } }), RETRY_MS)
   }
 }
@@ -102,18 +126,17 @@ async function open({ uid }) {
   opening.abort()
   opening = new AbortController()
   const { signal } = opening
-  portals.expect(uid, byPointer ? results.uids.indexOf(uid) : -1)
+  portals.expect(uid, byPointer)
   try {
     const detail = await readJson(`api/item?${new URLSearchParams({ uid })}`, signal)
     push({ Item: { detail } })
     portals.show(detail)
   } catch (error) {
-    if (!signal.aborted) status(error.message)
+    if (!signal.aborted) report(error)
   }
 }
 
 const hashOf = path => `#/${encodeURIComponent(path).replaceAll('%2F', '/').replaceAll('%3A', ':')}`
-const report = error => status(error.message)
 
 const PERFORM = {
   Load: load,
@@ -125,6 +148,7 @@ const PERFORM = {
   SetFavorite: change => mark(change).catch(report),
   SetNote: change => mark(change).catch(report),
   Copy: ({ text }) => navigator.clipboard.writeText(text).then(() => push('Copied'), report),
+  Visit: ({ url }) => { window.open(url, '_blank', 'noopener') },
   Address({ path }) {
     if (location.hash !== hashOf(path)) history.pushState(null, '', hashOf(path))
   },
@@ -142,30 +166,38 @@ addEventListener('pointerdown', () => { byPointer = true }, { capture: true })
 addEventListener('keydown', () => { byPointer = false }, { capture: true })
 if (document.activeElement === document.body) surface.focus({ preventScroll: true })
 bindTouchScroll(surface, app.send)
-bindShortcuts(app.send)
+bindShortcuts(surface, app.send)
 const route = () => push({ Route: { path: decodeURIComponent(location.hash.replace(/^#\/?/, '')) } })
 addEventListener('popstate', route)
 
-let version = 0
 async function readFolders() {
-  const index = await readJson('api/index')
-  version = index.version
-  push({ Folders: { tree: index.tree } })
+  const { version, tree, favorites, noted } = await readJson('api/index')
+  push({ Folders: { tree, favorites, noted } })
+  return version
 }
+
+measureFonts()
+if (location.hash) route()
+let version = await readFolders()
 
 async function catalogChanged(next) {
   if (next === version) return
-  await readFolders()
+  version = await readFolders()
   push('Changed')
 }
 
-if (location.hash) route()
-await readFolders()
+let counting = 0
+function marked(event) {
+  push({ Marked: JSON.parse(event.data) })
+  clearTimeout(counting)
+  counting = setTimeout(() => readFolders().catch(report), COUNT_AGAIN_MS)
+}
+
 document.documentElement.dataset.ready = 'true'
 
 const events = new EventSource('api/events')
-events.addEventListener('mark', event => push({ Marked: JSON.parse(event.data) }))
+events.addEventListener('mark', marked)
 events.addEventListener('hello', event => catalogChanged(JSON.parse(event.data).version).catch(report))
 events.addEventListener('catalog', event => catalogChanged(JSON.parse(event.data).version).catch(report))
-events.onopen = () => status('live')
-events.onerror = () => status('offline')
+events.onopen = () => tell('')
+events.onerror = () => tell('The studio server does not answer. Trying again…')
