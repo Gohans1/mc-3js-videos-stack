@@ -60,13 +60,16 @@ class Gpu {
     }
 
     async module(label, code) {
+        this.device.pushErrorScope('validation');
         const module = this.device.createShaderModule({ label, code });
+        const refused = await this.device.popErrorScope();
         const { messages } = await module.getCompilationInfo();
         const errors = messages.filter(m => m.type === 'error');
         if (errors.length) {
             const lines = code.split('\n');
             throw Error(errors.map(m => `${label}:${m.lineNum}:${m.linePos}: ${m.message}\n    ${lines[m.lineNum - 1] ?? ''}`).join('\n'));
         }
+        if (refused) throw refused;
         return module;
     }
 

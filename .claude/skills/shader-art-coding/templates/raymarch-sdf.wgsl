@@ -1,7 +1,7 @@
 // Studio still life: a smooth-blended sculpture on a plinth, with a gold ring.
 // Shows: SDF modeling (smooth union whose blend weight also blends color), PBR key light with soft shadows,
 // sky fill + bounce with AO, sky reflections, ray-footprint filtering, fog, AgX, supersampling, DEBUG_MODE.
-// Paste-ready version: python3 scripts/glsl_tools.py bundle templates/raymarch-sdf.glsl -o scene.glsl
+// Self-contained version: shader bundle templates/raymarch-sdf.wgsl -o scene.wgsl
 // @render time=1.2
 
 const DEBUG_MODE: i32 = 0;   // 0 final | 1 distance slice | 2 normals | 3 material ids | 4 steps | 5 shadow/AO/blend | 6 light terms

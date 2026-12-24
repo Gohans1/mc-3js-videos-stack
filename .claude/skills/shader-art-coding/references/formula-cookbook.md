@@ -18,7 +18,7 @@ These recipes describe visually verified shader-building patterns: define a simp
 - [Composition Math](#composition-math)
 - [Formula Selection Heuristics](#formula-selection-heuristics)
 
-Names here describe geometry, not subjects, so the formulas stay reusable. `subject-routing.md` maps them to subjects (for example, "bilobed carrier" is a head or torso). Helpers such as `sdEllipsoid`, `smin`, `hash12` and `fbm` come from `glsl/` and are verified there.
+Names here describe geometry, not subjects, so the formulas stay reusable. `subject-routing.md` maps them to subjects (for example, "bilobed carrier" is a head or torso). Helpers such as `sdEllipsoid`, `smin`, `hash12` and `fbm2d` / `fbm3d` come from `wgsl/` and are verified there.
 
 ## Visual Formula Audit
 
@@ -64,18 +64,18 @@ Use this for radial cell lattices, tiled columns, pipes, shingles, woven bands, 
 
 ### Generic Formula Sketch
 
-```glsl
-vec3 radialCellSpace(vec3 p, float sectors, float rowHeight, out vec2 id) {
-    float a = atan(p.z, p.x);
-    float r = length(p.xz);
-    float row = floor(p.y / rowHeight);
-    float stagger = mod(row, 2.0) * 0.5;
-    float u = a / 6.2831853 * sectors + stagger;
-    float sector = floor(u);
-    id = vec2(sector, row);
-    float lu = fract(u) - 0.5;
-    float lv = fract(p.y / rowHeight) - 0.5;
-    return vec3(lu, lv, r);
+```wgsl
+fn radialCellSpace(p: vec3f, sectors: f32, rowHeight: f32, id: ptr<function, vec2f>) -> vec3f {
+    let a = atan2(p.z, p.x);
+    let r = length(p.xz);
+    let row = floor(p.y / rowHeight);
+    let stagger = floorMod(row, 2.0) * 0.5;
+    let u = a / 6.2831853 * sectors + stagger;
+    let sector = floor(u);
+    *id = vec2f(sector, row);
+    let lu = fract(u) - 0.5;
+    let lv = fract(p.y / rowHeight) - 0.5;
+    return vec3f(lu, lv, r);
 }
 ```
 
@@ -100,13 +100,13 @@ For cylindrical modular-cell systems, use this order:
 
 Use IDs for coarse variation and local coordinates for fine variation:
 
-```glsl
-float cellRand = hash12(id);
-float faceGrain = fbm(local.xy*18.0 + 7.0*cellRand, 4);
-float interstitialMask = smoothstep(0.02, 0.08, distanceFromInterstitial);
-vec3 cellColor = mix(vec3(0.45, 0.12, 0.07), vec3(0.9, 0.32, 0.18), cellRand);
+```wgsl
+let cellRand = hash12(id);
+let faceGrain = fbm2d(local.xy*18.0 + 7.0*cellRand, 4);
+let interstitialMask = smoothstep(0.02, 0.08, distanceFromInterstitial);
+var cellColor = mix(vec3f(0.45, 0.12, 0.07), vec3f(0.9, 0.32, 0.18), cellRand);
 cellColor *= 0.82 + 0.28*faceGrain;
-vec3 color = mix(vec3(0.42, 0.39, 0.34), cellColor, interstitialMask);
+let color = mix(vec3f(0.42, 0.39, 0.34), cellColor, interstitialMask);
 ```
 
 Do not use the same noise for cell ID, cell grain, interstitial stain, and displacement. Those are different art controls.
@@ -134,15 +134,15 @@ Use this for heightfields, rolling scalar surfaces, basin/ridge systems, and hei
 
 For tiled procedural heightfield, avoid visible cell seams by forcing continuity at cell boundaries. A useful pattern is: choose corner heights or coefficients per cell, interpolate with a cubic/quintic curve, then layer octaves. A single high-degree polynomial over the whole scene is too global; small patches give local control.
 
-```glsl
-float smoothCellHeight(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    vec2 u = f*f*f*(f*(f*6.0 - 15.0) + 10.0);
-    float a = hash12(i + vec2(0.0, 0.0));
-    float b = hash12(i + vec2(1.0, 0.0));
-    float c = hash12(i + vec2(0.0, 1.0));
-    float d = hash12(i + vec2(1.0, 1.0));
+```wgsl
+fn smoothCellHeight(p: vec2f) -> f32 {
+    let i = floor(p);
+    let f = fract(p);
+    let u = f*f*f*(f*(f*6.0 - 15.0) + 10.0);
+    let a = hash12(i + vec2f(0.0, 0.0));
+    let b = hash12(i + vec2f(1.0, 0.0));
+    let c = hash12(i + vec2f(0.0, 1.0));
+    let d = hash12(i + vec2f(1.0, 1.0));
     return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
 }
 ```
@@ -151,15 +151,15 @@ float smoothCellHeight(vec2 p) {
 
 For a cell `(i, j)`, treat the local coordinate `(x, z)` as living in `[0,1]^2`. Build the height from values at the four corners plus smooth interpolation:
 
-```glsl
-float patchHeight(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    vec2 s = f*f*(3.0 - 2.0*f);
-    float h00 = hash12(i + vec2(0.0, 0.0));
-    float h10 = hash12(i + vec2(1.0, 0.0));
-    float h01 = hash12(i + vec2(0.0, 1.0));
-    float h11 = hash12(i + vec2(1.0, 1.0));
+```wgsl
+fn patchHeight(p: vec2f) -> f32 {
+    let i = floor(p);
+    let f = fract(p);
+    let s = f*f*(3.0 - 2.0*f);
+    let h00 = hash12(i + vec2f(0.0, 0.0));
+    let h10 = hash12(i + vec2f(1.0, 0.0));
+    let h01 = hash12(i + vec2f(0.0, 1.0));
+    let h11 = hash12(i + vec2f(1.0, 1.0));
     return mix(mix(h00, h10, s.x), mix(h01, h11, s.x), s.y);
 }
 ```
@@ -170,12 +170,13 @@ Use quintic interpolation when normal smoothness matters. Use derivative-aware o
 
 Rotate and scale each octave to avoid grid-aligned mountains:
 
-```glsl
-float heightfieldBase(vec2 p) {
-    mat2 m = mat2(0.8, -0.6, 0.6, 0.8) * 2.0;
-    float h = 0.0;
-    float a = 1.0;
-    for (int i = 0; i < 7; i++) {
+```wgsl
+fn heightfieldBase(p_in: vec2f) -> f32 {
+    var p = p_in;
+    let m = mat2x2f(0.8, -0.6, 0.6, 0.8) * 2.0;
+    var h = 0.0;
+    var a = 1.0;
+    for (var i = 0; i < 7; i++) {
         h += a * patchHeight(p);
         p = m * p + 13.7;
         a *= 0.5;
@@ -188,15 +189,16 @@ Keep a separate low-frequency base shape so the composition does not become an e
 
 ### Terrain Normal
 
-```glsl
-float terrainHeight(vec2 xz);   // provided by your scene, e.g. 2.0 * erodedFbm(xz * 0.3, 9)
+```wgsl
+// Your scene's own.
+fn terrainHeight(xz: vec2f) -> f32 { return 2.0 * erodedFbm(xz * 0.3, 9); }
 
-vec3 heightfieldNormal(vec2 xz) {
-    float e = 0.02;
-    float h = terrainHeight(xz);
-    float hx = terrainHeight(xz + vec2(e, 0.0)) - h;
-    float hz = terrainHeight(xz + vec2(0.0, e)) - h;
-    return normalize(vec3(-hx, e, -hz));
+fn heightfieldNormal(xz: vec2f) -> vec3f {
+    let e = 0.02;
+    let h = terrainHeight(xz);
+    let hx = terrainHeight(xz + vec2f(e, 0.0)) - h;
+    let hz = terrainHeight(xz + vec2f(0.0, e)) - h;
+    return normalize(vec3f(-hx, e, -hz));
 }
 ```
 
@@ -211,19 +213,19 @@ vec3 heightfieldNormal(vec2 xz) {
 
 Terrain shadows can be approximated by marching along the light direction in the heightfield. The visual idea is to compare the heightfield height under the ray with the ray's expected height.
 
-```glsl
-float heightfieldShadow(vec2 xz, float h, vec3 ldir) {
-    float shadow = 1.0;
-    float t = 0.05;
-    for (int i = 0; i < 48; i++) {
-        vec2 q = xz + ldir.xz * t;
-        float rayH = h + ldir.y * t;
-        float heightfieldH = terrainHeight(q);
-        float clearance = rayH - heightfieldH;
+```wgsl
+fn heightfieldShadow(xz: vec2f, h: f32, ldir: vec3f) -> f32 {
+    var shadow = 1.0;
+    var t = 0.05;
+    for (var i = 0; i < 48; i++) {
+        let q = xz + ldir.xz * t;
+        let rayH = h + ldir.y * t;
+        let heightfieldH = terrainHeight(q);
+        let clearance = rayH - heightfieldH;
         shadow = min(shadow, smoothstep(0.0, 0.25*t, clearance));
         t += 0.12 + 0.08*t;
     }
-    return clamp(shadow, 0.0, 1.0);
+    return saturate(shadow);
 }
 ```
 
@@ -247,20 +249,20 @@ Use this for bilateral organic carriers, articulated forms, stylized ovoids, app
 
 Use smooth minimum to turn primitive intersections into anatomy. The polynomial smooth-min radius should be smaller than the feature being blended:
 
-```glsl
-float smin(float a, float b, float k) {
-    float h = clamp(0.5 + 0.5*(b - a)/k, 0.0, 1.0);
+```wgsl
+fn smin(a: f32, b: f32, k: f32) -> f32 {
+    let h = saturate(0.5 + 0.5*(b - a)/k);
     return mix(b, a, h) - k*h*(1.0 - h);
 }
 ```
 
 Use contour-band debug to inspect whether the field remains smooth:
 
-```glsl
-vec3 contourDebug(float d) {
-    float bands = 0.5 + 0.5*cos(80.0*d);
-    float surface = (1.0 - smoothstep(0.0, 0.02, abs(d)));
-    return mix(vec3(bands), vec3(1.0, 0.35, 0.1), surface);
+```wgsl
+fn contourDebug(d: f32) -> vec3f {
+    let bands = 0.5 + 0.5*cos(80.0*d);
+    let surface = 1.0 - smoothstep(0.0, 0.02, abs(d));
+    return mix(vec3f(bands), vec3f(1.0, 0.35, 0.1), surface);
 }
 ```
 
@@ -268,11 +270,11 @@ Contours that kink or bunch reveal bad blends, wrong scale, or accidental non-SD
 
 ### Ellipsoid Approximation
 
-```glsl
-float sdEllipsoid(vec3 p, vec3 r) {
-    float k0 = length(p / r);
-    float k1 = length(p / (r * r));
-    if (k1 < 1e-8) return -min(r.x, min(r.y, r.z));
+```wgsl
+fn sdEllipsoid(p: vec3f, r: vec3f) -> f32 {
+    let k0 = length(p / r);
+    let k1 = length(p / (r * r));
+    if (k1 < 1e-8) { return -min(r.x, min(r.y, r.z)); }
     return k0 * (k0 - 1.0) / k1;
 }
 ```
@@ -294,10 +296,10 @@ Visual controls:
 
 Eyeaperture bands can be controlled by a curve radius along local x:
 
-```glsl
-float lidCurve(float x, float open) {
-    float base = 1.0 - x*x;
-    float expression = x*x*(2.0*x - 3.0) + 1.0;
+```wgsl
+fn lidCurve(x: f32, open: f32) -> f32 {
+    let base = 1.0 - x*x;
+    let expression = x*x*(2.0*x - 3.0) + 1.0;
     return open * base * expression;
 }
 ```
@@ -316,17 +318,17 @@ For subsurface-like or waxy materials, use:
 
 Use geometric fields to place color:
 
-```glsl
-float freckleField(vec2 uv) {
-    vec2 cell = floor(uv*25.0);
-    vec2 q = fract(uv*25.0) - 0.5;
-    float r = 0.08 + 0.12*hash12(cell);
-    float spot = exp(-24.0*dot(q, q) / r);
+```wgsl
+fn freckleField(uv: vec2f) -> f32 {
+    let cell = floor(uv*25.0);
+    let q = fract(uv*25.0) - 0.5;
+    let r = 0.08 + 0.12*hash12(cell);
+    let spot = exp(-24.0*dot(q, q) / r);
     return spot * step(0.78, hash12(cell + 19.1));
 }
 
-float softBlush(vec3 n, vec3 viewDir, float cheekMask) {
-    float facing = pow(clamp(dot(n, -viewDir), 0.0, 1.0), 2.0);
+fn softBlush(n: vec3f, viewDir: vec3f, cheekMask: f32) -> f32 {
+    let facing = pow(saturate(dot(n, -viewDir)), 2.0);
     return cheekMask * facing;
 }
 ```
@@ -337,12 +339,14 @@ Subsurface detail should be sparse and masked. Uniform procedural stochastic spo
 
 Use a curve or tube coordinate `q`, a strand ID, and sinusoidal offsets:
 
-```glsl
-vec3 braidOffset(vec3 q, float id) {
-    float phase = 6.28318*hash12(vec2(id, 4.0));
+```wgsl
+fn braidOffset(q_in: vec3f, id: f32) -> vec3f {
+    var q = q_in;
+    let phase = 6.28318*hash12(vec2f(id, 4.0));
     q.x += 0.025*cos(23.0*q.y + phase);
     q.z += 0.020*sin(23.0*q.y + phase);
-    q.xz += 0.008*vec2(cos(91.0*q.y), sin(87.0*q.y));
+    let lanes1 = q.xz + 0.008*vec2f(cos(91.0*q.y), sin(87.0*q.y));
+    q = vec3f(lanes1.x, q.y, lanes1.y);
     return q;
 }
 ```
@@ -361,11 +365,11 @@ Use this for instanced clump fields, low vegetation density fields, moss-like co
 
 Do not start with individual leaves. Start with a density envelope:
 
-```glsl
-float foliageDensity(vec3 p, vec2 cellId) {
-    float crown = 1.0 - smoothstep(0.6, 1.0, length(p.xz));
-    float vertical = smoothstep(-0.4, 0.2, p.y) * (1.0 - smoothstep(0.5, 1.2, p.y));
-    float breakup = 0.65 + 0.35*fbm(p.xz*4.0 + cellId, 4);
+```wgsl
+fn foliageDensity(p: vec3f, cellId: vec2f) -> f32 {
+    let crown = 1.0 - smoothstep(0.6, 1.0, length(p.xz));
+    let vertical = smoothstep(-0.4, 0.2, p.y) * (1.0 - smoothstep(0.5, 1.2, p.y));
+    let breakup = 0.65 + 0.35*fbm2d(p.xz*4.0 + cellId, 4);
     return crown * vertical * breakup;
 }
 ```
@@ -374,11 +378,11 @@ Then shade the clump with directional light, fake self-shadowing, and distance f
 
 For heightfield forests, place clumps using a grid over heightfield, but derive density from slope, altitude, light, and distance:
 
-```glsl
-float treeSuitability(float height, float slope, float moisture, float dist) {
-    float altitude = smoothstep(0.05, 0.35, height) * (1.0 - smoothstep(0.65, 1.0, height));
-    float flatness = (1.0 - smoothstep(0.35, 0.85, slope));
-    float distanceFade = (1.0 - smoothstep(20.0, 140.0, dist));
+```wgsl
+fn treeSuitability(height: f32, slope: f32, moisture: f32, dist: f32) -> f32 {
+    let altitude = smoothstep(0.05, 0.35, height) * (1.0 - smoothstep(0.65, 1.0, height));
+    let flatness = 1.0 - smoothstep(0.35, 0.85, slope);
+    let distanceFade = 1.0 - smoothstep(20.0, 140.0, dist);
     return altitude * flatness * moisture * distanceFade;
 }
 ```
@@ -397,10 +401,10 @@ Atmospheric coverage recipe:
 4. Light one side with the sun direction.
 5. Fade with distance/horizon.
 
-```glsl
-float cloudMask(vec2 p, float coverage) {
-    vec2 warp = vec2(fbm(p*0.45 + 4.1, 4), fbm(p*0.45 - 2.8, 4));
-    float d = fbm(p + 0.55*warp, 4);
+```wgsl
+fn cloudMask(p: vec2f, coverage: f32) -> f32 {
+    let warp = vec2f(fbm2d(p*0.45 + 4.1, 4), fbm2d(p*0.45 - 2.8, 4));
+    let d = fbm2d(p + 0.55*warp, 4);
     return smoothstep(coverage, coverage + 0.18, d);
 }
 ```
@@ -423,15 +427,15 @@ Common formulas:
 - Height masks and upward normals for upward-facing accumulation.
 - Low-frequency fbm for uneven ground and wind-drifted accumulation.
 
-```glsl
-float snowAccumulation(vec3 n, float height, float noiseValue) {
-    float upward = smoothstep(0.35, 0.9, n.y);
-    float altitude = smoothstep(-0.2, 0.6, height);
-    return clamp(upward * altitude + 0.18*noiseValue, 0.0, 1.0);
+```wgsl
+fn snowAccumulation(n: vec3f, height: f32, noiseValue: f32) -> f32 {
+    let upward = smoothstep(0.35, 0.9, n.y);
+    let altitude = smoothstep(-0.2, 0.6, height);
+    return saturate(upward * altitude + 0.18*noiseValue);
 }
 
-float layeredBranch(vec2 p) {
-    float wave = 0.10*sin(11.0*p.y) + 0.05*sin(23.0*p.y + 1.7);
+fn layeredBranch(p: vec2f) -> f32 {
+    let wave = 0.10*sin(11.0*p.y) + 0.05*sin(23.0*p.y + 1.7);
     return abs(p.x - wave) - (0.08 - 0.03*p.y);
 }
 ```
@@ -448,13 +452,13 @@ Use tiny motion fields at the end:
 - branch sway,
 - coverage-field drift.
 
-```glsl
-float slowNoise(float t, float seed) {
-    return fbm(vec2(0.13*t, seed), 4);
+```wgsl
+fn slowNoise(t: f32, seed: f32) -> f32 {
+    return fbm2d(vec2f(0.13*t, seed), 4);
 }
 
-vec3 subtleCameraOffset(float t) {
-    return 0.01*vec3(
+fn subtleCameraOffset(t: f32) -> vec3f {
+    return 0.01*vec3f(
         slowNoise(t, 1.0) - 0.5,
         slowNoise(t, 2.0) - 0.5,
         slowNoise(t, 3.0) - 0.5
@@ -477,9 +481,10 @@ Use material breakup in named layers:
 
 Noise should be masked by material logic:
 
-```glsl
-float cellInteriorMask = smoothstep(0.08, 0.14, distanceFromInterstitial);
-float grain = fbm(localFaceUv*18.0, 4);
+```wgsl
+var albedo = albedo_in;
+let cellInteriorMask = smoothstep(0.08, 0.14, distanceFromInterstitial);
+let grain = fbm2d(localFaceUv*18.0, 4);
 albedo *= mix(1.0, 0.75 + 0.35*grain, cellInteriorMask);
 ```
 
@@ -497,15 +502,15 @@ Mathematical images still need composition math:
 
 Composition overlays can be temporary debug views:
 
-```glsl
-float ruleLine(vec2 uv, float x) {
-    return (1.0 - smoothstep(0.0, 0.006, abs(uv.x - x)));
+```wgsl
+fn ruleLine(uv: vec2f, x: f32) -> f32 {
+    return 1.0 - smoothstep(0.0, 0.006, abs(uv.x - x));
 }
-vec3 compositionOverlay(vec2 uv, vec3 col) {
-    float g = 0.618;
-    float lines = max(ruleLine(uv, -g), ruleLine(uv, g));
+fn compositionOverlay(uv: vec2f, col: vec3f) -> vec3f {
+    let g = 0.618;
+    var lines = max(ruleLine(uv, -g), ruleLine(uv, g));
     lines = max(lines, max(ruleLine(uv.yx, -g), ruleLine(uv.yx, g)));
-    return mix(col, vec3(1.0, 0.85, 0.15), 0.45*lines);
+    return mix(col, vec3f(1.0, 0.85, 0.15), 0.45*lines);
 }
 ```
 

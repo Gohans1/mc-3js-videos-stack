@@ -27,11 +27,11 @@ for each AA sample:
 average samples -> linearToSrgb (exactly once) -> ditherTPDF -> fragColor
 ```
 
-```glsl
-vec3 finishPixel(vec3 hdrSum, float samples, float exposure, vec2 fragCoord) {
+```wgsl
+fn finishPixel(hdrSum: vec3f, samples: f32, exposure: f32, fragCoord: vec2f) -> vec3f {
     // hdrSum must already be tonemapped per sample; this averages, encodes once, then dithers.
-    vec3 c = hdrSum / samples;
-    return linearToSrgb(c) + ditherTPDF(fragCoord, iFrame);
+    let c = hdrSum / samples;
+    return linearToSrgb(c) + ditherTPDF(fragCoord, frame.index);
 }
 ```
 
@@ -40,7 +40,7 @@ stay aliased.
 
 ## Raymarching
 
-- `raymarch(ro, rd, tmin, tmax, stepScale)` returns `vec3(t, materialId, steps)`, with `t = -1` on a miss.
+- `raymarch(ro, rd, tmin, tmax, stepScale)` returns `vec3f(t, materialId, steps)`, with `t = -1` on a miss.
 - Clip `[tmin, tmax]` analytically before marching: `iBox` / `iSphere` around the scene, `iPlane` for the floor.
   Steps spent in empty space are the most common cost.
 - The hit threshold grows with t (pixel footprint), so far geometry does not burn steps or shimmer.
@@ -56,16 +56,16 @@ already include `NoL`, and π is folded in, so lights multiply directly.
 
 Outdoor rig (the default for landscapes and objects in daylight):
 
-```glsl
-vec3 outdoorLight(vec3 p, vec3 n, vec3 v, vec3 albedo, float rough, float metal,
-                  vec3 sunDir, vec3 sunCol, float shadow, float ao) {
-    vec3 key = shadePBR(n, v, sunDir, albedo, rough, metal) * sunCol * shadow;
-    vec3 sky = albedo * (1.0 - metal) * hemisphereLight(n, vec3(0.30, 0.40, 0.55), vec3(0.15, 0.12, 0.10)) * ao;
-    vec3 bounceDir = normalize(vec3(-sunDir.x, 0.0, -sunDir.z));
-    vec3 bounce = albedo * (1.0 - metal) * sunCol * 0.08 * clamp(dot(n, bounceDir), 0.0, 1.0) * ao;
-    vec3 f0 = mix(vec3(0.04), albedo, metal);
-    vec3 refl = reflect(-v, n);
-    vec3 spec = envBRDFApprox(f0, max(dot(n, v), 0.0), rough) * simpleSky(refl, sunDir) * ao
+```wgsl
+fn outdoorLight(p: vec3f, n: vec3f, v: vec3f, albedo: vec3f, rough: f32, metal: f32,
+                sunDir: vec3f, sunCol: vec3f, shadow: f32, ao: f32) -> vec3f {
+    let key = shadePBR(n, v, sunDir, albedo, rough, metal) * sunCol * shadow;
+    let sky = albedo * (1.0 - metal) * hemisphereLight(n, vec3f(0.30, 0.40, 0.55), vec3f(0.15, 0.12, 0.10)) * ao;
+    let bounceDir = normalize(vec3f(-sunDir.x, 0.0, -sunDir.z));
+    let bounce = albedo * (1.0 - metal) * sunCol * 0.08 * saturate(dot(n, bounceDir)) * ao;
+    let f0 = mix(vec3f(0.04), albedo, metal);
+    let refl = reflect(-v, n);
+    let spec = envBRDFApprox(f0, max(dot(n, v), 0.0), rough) * simpleSky(refl, sunDir) * ao
               * smoothstep(-0.1, 0.3, refl.y);
     return key + sky + bounce + spec;
 }
@@ -91,10 +91,10 @@ Rules that keep it believable:
 - Light in linear. Colors you pick (hex codes, `cosinePalette` presets) are sRGB-encoded: decode with
   `srgbToLinear` before using them as albedo or light color.
 - Mix colors in Oklab (`mixOklab`) for gradients without muddy mid-tones; generate hue families with
-  `oklchToLinearSrgb(vec3(L, C, h))`, keeping L and C fixed so the swatches have equal weight.
+  `oklchToLinearSrgb(vec3f(L, C, h))`, keeping L and C fixed so the swatches have equal weight.
 - `blackbody(kelvin)` gives physically plausible light colors: 1800 K candle, 3200 K tungsten, 5500 K sun, 6500 K
   overcast, 10000 K blue sky.
-- Metals have no diffuse: `metal = 1` with `albedo` as the specular color (gold `vec3(1.0, 0.78, 0.34)`).
+- Metals have no diffuse: `metal = 1` with `albedo` as the specular color (gold `vec3f(1.0, 0.78, 0.34)`).
 
 ## Sky, fog and aerial perspective
 
@@ -103,7 +103,7 @@ Rules that keep it believable:
 - Fog must use the sky color, or distant objects turn grey against a blue sky:
   `col = mix(col, sky, distanceFog(t, density))`, or the analytic `heightFog` for valley mist.
 - Aerial perspective with a physical sky: attenuate by `exp(-t * atmosphereExtinction(...))` and fill with the sky
-  color in a horizon-clamped direction: `normalize(vec3(rd.x, max(rd.y, 0.02), rd.z))`. Below the planet's horizon
+  color in a horizon-clamped direction: `normalize(vec3f(rd.x, max(rd.y, 0.02), rd.z))`. Below the planet's horizon
   the sky integral jumps (the ray starts hitting the ground), which prints a hard horizontal seam across terrain.
 - Sun: `sunDisk(rd, sunDir, angularRadius, pixelAngle)` times a bright color (10-50). It is antialiased and
   limb-darkened.
@@ -117,7 +117,7 @@ Rules that keep it believable:
   Accurate integration within a step still requires enough samples to resolve the field.
 - Phase in artist units: multiply `phaseHG` / `phaseDualHG` by 4π so isotropic scattering is 1 and the sun term is
   on the same scale as an ambient color. Without that, the ambient term dominates and clouds look flat.
-- In `templates/volumetric-clouds.glsl`, compare 30/2, 52/3 and 96/6 view/light step budgets. Mode 4 shows
+- In `templates/volumetric-clouds.wgsl`, compare 30/2, 52/3 and 96/6 view/light step budgets. Mode 4 shows
   early termination, mode 5 maps opacity to red and midpoint density to green, and mode 6 separates direct
   and ambient light. With zero coverage or extinction, mode 5 should go black and the final view should show clear sky.
 - A fixed per-pixel jitter avoids shimmer when no history is available. With temporal accumulation, vary
@@ -128,7 +128,7 @@ Rules that keep it believable:
   quadrature (`quadratureStep`). Pack discrete 3D grids into 2D atlases (`atlasCoord3D`, `sampleTrilinearAtlas`)
   with a `+1`-padded `(BRICK_SIZE + 1)^3` brick majorant table (`brickMajorantFetch`) and skip empty bricks via 3D
   DDA (`brickDdaInit`, `brickDdaStep`) with finite loop caps and bound-violation counters. See
-  `templates/sparse-fog-transport.glsl` and `multipass/sparse-volume-grid/`.
+  `templates/sparse-fog-transport.wgsl` and `multipass/sparse-volume-grid/`.
 
 ## Exposure and tonemapping
 
@@ -146,10 +146,10 @@ tonemap or encode twice: a washed-out, low-contrast image usually means double e
 ## Antialiasing and filtering
 
 - Supersampling: loop `i < AA` with `aaOffset(i)` (R2 sequence), tonemap per sample, average, then encode.
-- 2D shapes: `fillAA(d, px)` and `strokeAA(d, halfWidth, px)` with `px = 2.0 / iResolution.y` work everywhere.
+- 2D shapes: `fillAAPx(d, px)` and `strokeAA(d, halfWidth, px)` with `px = 2.0 / frame.resolution.y` work everywhere.
   `fillAA(d)` uses derivatives and is only valid outside branches and loops.
 - Patterns on surfaces: filter instead of supersampling. `filteredChecker`, `filteredGrid` and `filteredStripes`
-  integrate over the pixel footprint. In a raymarcher the footprint is `t * 2.0 / (iResolution.y * focal)`, which
+  integrate over the pixel footprint. In a raymarcher the footprint is `t * 2.0 / (frame.resolution.y * focal)`, which
   needs no derivatives.
 - Noise: fade octaves whose period approaches 2 pixels instead of letting them alias.
 
@@ -159,4 +159,4 @@ tonemap or encode twice: a washed-out, low-contrast image usually means double e
 - Put expensive sub-scenes behind a cheap bounding test: `float b = sdBox(p - c, size); if (b > res.x) return res;`.
 - Evaluate detail noise only where the base field says it matters (clouds: skip when coverage is 0).
 - Use fewer octaves for shadow, AO and light-march samples than for the primary hit.
-- Prefer analytic derivatives (`gradientNoiseD`) over 4-6 extra noise evaluations for normals.
+- Prefer analytic derivatives (`gradientNoiseD2d` / `gradientNoiseD3d`) over 4-6 extra noise evaluations for normals.

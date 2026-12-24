@@ -64,7 +64,7 @@ Add cheap debug modes while developing:
 - Height/noise octave contribution.
 - Masks for foreground, midground, atmosphere, and highlights.
 
-Gate them behind `#define DEBUG_MODE 0` using the pack's numbering (0 final, 1 distance, 2 normals, 3 ids,
+Gate them behind `const DEBUG_MODE: i32 = 0;` using the pack's numbering (0 final, 1 distance, 2 normals, 3 ids,
 4 steps, 5 masks, 6 lighting terms); see `composition-and-debugging.md`.
 
 ## 5. Refinement Strategy
@@ -92,6 +92,6 @@ Before finalizing:
 - The shader has antialiasing for sharp masks or edges.
 - Lighting happens in linear color; picked colors are decoded with `srgbToLinear`.
 - The final color is exposed, tonemapped (per AA sample), then encoded once with `linearToSrgb` and dithered.
-- No sine hashes, no `?:` on structs, no `#version`, no custom uniforms.
-- The bundled shader passes `python3 scripts/glsl_tools.py check` (it compiles with glslangValidator when installed).
+- No sine hashes, no implicit derivatives behind a branch, an explicit level for every texture sample.
+- The shader passes `shader check`, which compiles it with Chrome's WebGPU.
 - The response explains the knobs a user can tune.

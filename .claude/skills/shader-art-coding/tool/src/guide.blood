@@ -144,6 +144,19 @@ const DISPLAY: [str; 7] = ["tonemapAgX", "tonemapAgXPunchy", "tonemapNeutral", "
 @derive(std.Json)
 pub struct Snippet { pub requested: Vec<str>, pub warnings: Vec<str>, pub code: str }
 
+/// A TSL function that calls the library function with `signature`. Every node includes the whole
+/// `library`, so a function that two nodes use is declared once.
+priv fn node(signature: str, name: str) -> str {
+    let open = signature.find("(") ?? 0
+    let close = signature.find(") ->") ?? open
+    let args: Vec<str> = []
+    let inside = signature[open + 1..close].clone()
+    for part in inside.split(", ") {
+        if part.contains(":") { args.push(part.split(":")[0].clone()) }
+    }
+    "\nexport const $name = wgslFn(/* wgsl */ `\nfn ${name}Node${signature[open..]} { return $name(${std.text.join(args, ", ")}); }\n`, [library]);\n"
+}
+
 /// The library functions `names` with everything they use: WGSL, or a module of three.js TSL nodes.
 pub fn snippet(lib: library.Library, names: Vec<str>, docs: bool, tsl: bool) -> Snippet fails { library.Error } {
     let warnings: Vec<str> = []
@@ -160,15 +173,18 @@ pub fn snippet(lib: library.Library, names: Vec<str>, docs: bool, tsl: bool) -> 
         if it.uses.contains("map") { warnings.push("`${it.name}` marches your scene: define `fn map(p: vec3f) -> vec2f` (distance, material)") }
         let summary = it.summary()
         if tsl && names.contains(it.name) && (it.kind is .Fn) {
-            nodes.push("\nexport const ${it.name} = wgslFn(/* wgsl */ `\n${it.text}\n`, [shared]);\n")
-        } else if docs && !summary.is_empty() { shared.push("// $summary\n${it.text}\n\n") }
+            if it.signature().contains("ptr<") {
+                warnings.push("`${it.name}` writes through a pointer, which a node cannot pass: call it from a `wgslFn` of your own that includes `library`")
+            } else { nodes.push(node(it.signature(), it.name)) }
+        }
+        if docs && !summary.is_empty() { shared.push("// $summary\n${it.text}\n\n") }
         else { shared.push("${it.text}\n\n") }
     }
     if !display.is_empty() {
         warnings.push("${std.text.join(display, ", ")} belongs to the finished picture. In a film, film-stage/post does it: leave it out of materials.")
     }
     let code = if tsl {
-        "import { wgsl, wgslFn } from \"three/tsl\";\n\n// From shader-skills (MIT): https://github.com/gokayfem/shader-skills\nconst shared = wgsl(/* wgsl */ `\n$shared`);\n$nodes"
+        "import { wgsl, wgslFn } from \"three/tsl\";\n\n// From shader-skills (MIT): https://github.com/gokayfem/shader-skills\nexport const library = wgsl(/* wgsl */ `\n$shared`);\n$nodes"
     } else { "${shared.trim_end()}\n" }
     Snippet { requested: names.clone(), warnings, code }
 }

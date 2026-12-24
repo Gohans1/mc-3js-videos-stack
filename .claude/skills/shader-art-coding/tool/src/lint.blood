@@ -69,6 +69,15 @@ priv fn Code.literal(c: Code, span: (u64, u64)) -> Option<f64> {
     try { .Some(std.num.parse_f64(plain)?) } catch { _ => .None }
 }
 
+/// Whether one of the next words up to the end of the statement starts with `start`.
+priv fn Code.tail_has(c: Code, i: u64, start: str) -> bool {
+    for k in i..c.tokens.len() {
+        if c.text(k) == ";" { return false }
+        if c.text(k).starts_with(start) { return true }
+    }
+    false
+}
+
 /// `1 - dot(…)` without a clamp: a cosine a little over 1 makes the base negative.
 priv fn Code.open_cosine(c: Code, span: (u64, u64)) -> bool {
     let i = span.0
@@ -101,7 +110,8 @@ pub fn shader(source: str, file: str, complete: bool) -> Vec<Finding> fails { li
             let j = i + 2
             if c.text(j) == "-" { j += 1 }
             if c.text(j + 1) == "*" { j += 2 }
-            if c.is_call(j, "sin") { out.push(sine_hash(c.place(i))) }
+            // The usual multiplier is a finding of its own.
+            if c.is_call(j, "sin") && !c.tail_has(i, "43758.545") { out.push(sine_hash(c.place(i))) }
         }
         if c.is_call(i, "smoothstep") {
             let spans = c.arguments(i + 1)
@@ -185,6 +195,7 @@ test "GLSL names, sine hashes and bad edges are found" {
     let lines: Vec<str> = []
     for f in found { lines.push(f.line()) }
     let all = std.text.join(lines, "\n")
+    assert all.count("sine hash:") == 1
     assert all.contains("a.wgsl:2: sine hash")
     assert all.contains("a.wgsl:3: smoothstep edges")
     assert all.contains("`iTime` is GLSL")

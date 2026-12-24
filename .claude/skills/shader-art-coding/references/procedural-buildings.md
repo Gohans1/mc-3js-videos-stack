@@ -1,7 +1,7 @@
 # Procedural buildings and cities
 
 Use this route for architectural massing, towers, streets, windows, roof details and stable per-parcel variation.
-The complete starting point is `templates/procedural-city.glsl`. Library helpers are in `glsl/architecture.glsl`.
+The complete starting point is `templates/procedural-city.wgsl`. Library helpers are in `wgsl/architecture.wgsl`.
 This shader renders implicit geometry; it does not export editable meshes or implement a full CGA rule engine.
 
 ## Contents
@@ -32,10 +32,10 @@ fixed procedural recipe rather than an implementation of the full rule language 
 roof-style ID. Half-widths are not full facade widths. Keep the footprint plus podium margin below half the parcel
 spacing; changing the seed inputs changes the city, while camera movement does not.
 
-```glsl
-vec4 architecturalParcelProfile(vec2 worldXZ) {
-    vec2 parcel = domRepeatId(worldXZ, vec2(3.6));
-    return buildingProfile(parcel, vec2(2.8, 13.0), vec2(0.75, 1.13));
+```wgsl
+fn architecturalParcelProfile(worldXZ: vec2f) -> vec4f {
+    let parcel = domRepeatId2d(worldXZ, vec2f(3.6));
+    return buildingProfile(parcel, vec2f(2.8, 13.0), vec2f(0.75, 1.13));
 }
 ```
 
@@ -49,10 +49,10 @@ Choose coordinates on the dominant facade plane: X-facing walls use Z/Y, Z-facin
 spacing before calling the filter. `footprint` must also be expressed in these cell units. Supply an explicit
 footprint in branches; do not call derivatives after a raymarch or inside material branches.
 
-```glsl
-float architecturalWindows(vec2 facadeMeters, vec2 footprintMeters) {
-    vec2 spacing = vec2(0.30, 0.43);
-    return facadeWindowMask(facadeMeters / spacing, vec2(0.62, 0.65), footprintMeters / spacing);
+```wgsl
+fn architecturalWindows(facadeMeters: vec2f, footprintMeters: vec2f) -> f32 {
+    let spacing = vec2f(0.30, 0.43);
+    return facadeWindowMask(facadeMeters / spacing, vec2f(0.62, 0.65), footprintMeters / spacing);
 }
 ```
 

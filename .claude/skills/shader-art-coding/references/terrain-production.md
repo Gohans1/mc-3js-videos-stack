@@ -1,8 +1,8 @@
 # Procedural terrain: silhouette to production
 
-Use `templates/alpine-valley.glsl` for a designed valley with ridged/eroded detail, altitude/slope snow, rock strata,
-grass and aerial depth. Use `terrain.glsl` for the existing physically based sky example; use
-`noise-terrain-map.glsl` for a top-down height/river map. These are heightfields, not arbitrary 3D geology.
+Use `templates/alpine-valley.wgsl` for a designed valley with ridged/eroded detail, altitude/slope snow, rock strata,
+grass and aerial depth. Use `terrain.wgsl` for the existing physically based sky example; use
+`noise-terrain-map.wgsl` for a top-down height/river map. These are heightfields, not arbitrary 3D geology.
 
 ## Contents
 
@@ -33,12 +33,12 @@ river, road and settlement masks before adding high-frequency surface noise. Kee
 from aesthetic detail. A template's coordinate scale and altitude are artistic scene units unless explicitly
 declared in meters/kilometers.
 
-```glsl
-vec2 terrainPlanningFields(vec2 world) {
-    float corridor = 1.0 - exp(-0.085 * world.x * world.x);
-    float relief = 0.8 + 1.4 * erodedFbm(world * 0.3, 6);
-    float elevation = 0.18 + max(relief, 0.1) * corridor;
-    return vec2(elevation, 1.0 - corridor);
+```wgsl
+fn terrainPlanningFields(world: vec2f) -> vec2f {
+    let corridor = 1.0 - exp(-0.085 * world.x * world.x);
+    let relief = 0.8 + 1.4 * erodedFbm(world * 0.3, 6);
+    let elevation = 0.18 + max(relief, 0.1) * corridor;
+    return vec2f(elevation, 1.0 - corridor);
 }
 ```
 
@@ -68,7 +68,7 @@ For strict intersection guarantees, derive bounds for every composition or use a
 tracer with a sampling resolution matched to the smallest feature. For coarse-to-fine traversal, use min/max
 height pyramids or hierarchical bounds. Do not increase displacement amplitude without updating traversal.
 
-Normals should come from the same field and filtering as geometry. Analytic `gradientNoiseD` derivatives are
+Normals should come from the same field and filtering as geometry. Analytic `gradientNoiseD2d` / `gradientNoiseD3d` derivatives are
 useful when every transform's chain rule is included. Otherwise use a finite-difference epsilon proportional to
 the world-space pixel footprint; a fixed tiny epsilon makes distant snow/rock shimmer.
 
@@ -83,7 +83,7 @@ the world-space pixel footprint; a fixed tiny epsilon makes distant snow/rock sh
 | Planned corridor | Grass valley, river or road reservation | Carve/flatten geometry separately from painting a mask |
 | Distance / height fog | Atmospheric depth between ridges | Match fog to the sky; avoid a separate grey horizon strip |
 
-The alpine template uses analytic sky color and height fog for a compact reference. `terrain.glsl` demonstrates
+The alpine template uses analytic sky color and height fog for a compact reference. `terrain.wgsl` demonstrates
 the more expensive physical atmosphere. Snow is a material mask in both; neither simulates accumulation, melting
 or wind transport. Rock strata affect color, not geological layers of separate geometry.
 
@@ -95,7 +95,7 @@ or wind transport. Rock strata affect color, not geological layers of separate g
   height samples agree. Shared edge samples, transition meshes or geomorphing are needed for correct LOD seams.
 - Evaluate geometric displacement at the mesh's resolvable scale. Put smaller detail into filtered normal or
   roughness fields. Generate colliders at a suitable gameplay resolution, not necessarily render resolution.
-- **Opt-in WebGL2 mesh LOD study (`terrain-lod`):** Open `gallery/studies.html?scene=terrain-lod` (implemented in `viewer/terrain-lod.js` and `multipass/terrain-lod/`). It demonstrates both a flat heightfield and a 6-face cube-sphere from orbit to ground using a 2:1 balanced quadtree, explicit 2-slot edge neighbor tracking, 16-variant macro-quad edge stitching, neighbor-LOD normal repair, and canonical 3D world-direction sampling with bit-exact dyadic boundary coordinates. Use `Freeze LOD` (`?freezeLOD=1`) and `window.__terrainDebug` to verify zero cracks and zero lighting seams across all 12 cube edges and 8 cube corners during static camera sweeps.
+- **Mesh LOD study (`terrain-lod`):** draw it with `shader shoot terrain-lod`, or open the preview page. The geometry is `tool/src/terrain.blood`, the drawing `multipass/terrain-lod/`. It demonstrates both a flat heightfield and a 6-face cube-sphere from orbit to ground using a 2:1 balanced quadtree, explicit 2-slot edge neighbor tracking, 16-variant macro-quad edge stitching, neighbor-LOD normal repair, and canonical 3D world-direction sampling with bit-exact dyadic boundary coordinates. Set `levels` to `freeze` or `every-seam` to look for cracks and lighting seams; the tests in `terrain.blood` measure them over all 12 cube edges.
 - Bake static expensive masks when appropriate. Update terrain, biome, water, foliage and collision data together
   when the base field changes. A rendered fragment shader is not an exported terrain asset.
 - Heights alone do not guarantee navigability. Slope limits, road connectivity, playable areas and water outlets
@@ -103,7 +103,7 @@ or wind transport. Rock strata affect color, not geological layers of separate g
 
 ## Quality checks
 
-The harness compiles and renders beauty plus elevation, normal, material and step-cost views. Inspect foreground,
+`shader shoot alpine-valley --mode all` draws the picture plus elevation, normal, material and step-cost views. Inspect foreground,
 silhouette, grazing views and multiple camera positions. No-NaN/nonblack rendering is a smoke test; it does not
 prove intersection correctness or aesthetic quality. Inspect images after each field/lighting change.
 

@@ -217,7 +217,7 @@ fn render(fragCoord: vec2f) -> vec3f {
             return stageCol * lit5;
         }
         let worldErr = abs(mapAnalytic(p5).x);
-        // Fixed world-space error scale (0.015 units) matching templates/mesh-sdf-baker.glsl.
+        // Fixed world-space error scale (0.015 units) matching templates/mesh-sdf-baker.wgsl.
         let errNorm = saturate(worldErr / 0.015);
         let thinWarn = select(0.0, 1.0 - smoothstep(0.6, 1.5, WALL_THICKNESS / h), hit.y == MAT_CAPSULE);
         let base5 = vec3f(0.16, 0.18, 0.22) * lit5;

@@ -5,7 +5,7 @@ Use this file when the task needs equation-to-code translation for heightfield s
 Each couple has:
 
 - Equation: the compact mathematical idea.
-- GLSL: an original Shadertoy-friendly implementation.
+- WGSL: an original implementation.
 - Visual result: what should appear when the formula is correct.
 - Debug view: the simplest way to inspect it.
 
@@ -38,7 +38,7 @@ Each couple has:
 - [25. Distance-Based Detail Reduction](#25-distance-based-detail-reduction)
 - [26. Complete Terrain Shade Skeleton](#26-complete-terrain-shade-skeleton)
 
-Names here describe geometry, not subjects, so the formulas stay reusable. `subject-routing.md` maps them to subjects (for example, "bilobed carrier" is a head or torso). Helpers such as `sdEllipsoid`, `smin`, `hash12` and `fbm` come from `glsl/` and are verified there.
+Names here describe geometry, not subjects, so the formulas stay reusable. `subject-routing.md` maps them to subjects (for example, "bilobed carrier" is a head or torso). Helpers such as `sdEllipsoid`, `smin`, `hash12` and `fbm2d` / `fbm3d` come from `wgsl/` and are verified there.
 
 ## 1. Smooth Cell Interpolation
 
@@ -51,19 +51,19 @@ s(f) = f^2(3 - 2f) or f^3(6f^2 - 15f + 10)
 h = bilerp(h00, h10, h01, h11, s)
 ```
 
-GLSL:
+WGSL:
 
-`hash12` is the integer PCG hash from `glsl/hash.glsl` (bit-exact on every GPU; no sine).
+`hash12` is the integer PCG hash from `wgsl/hash.wgsl` (bit-exact on every GPU; no sine).
 
-```glsl
-float smoothCell(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    vec2 s = f*f*(3.0 - 2.0*f);
-    float h00 = hash12(i + vec2(0.0, 0.0));
-    float h10 = hash12(i + vec2(1.0, 0.0));
-    float h01 = hash12(i + vec2(0.0, 1.0));
-    float h11 = hash12(i + vec2(1.0, 1.0));
+```wgsl
+fn smoothCell(p: vec2f) -> f32 {
+    let i = floor(p);
+    let f = fract(p);
+    let s = f*f*(3.0 - 2.0*f);
+    let h00 = hash12(i + vec2f(0.0, 0.0));
+    let h10 = hash12(i + vec2f(1.0, 0.0));
+    let h01 = hash12(i + vec2f(0.0, 1.0));
+    let h11 = hash12(i + vec2f(1.0, 1.0));
     return mix(mix(h00, h10, s.x), mix(h01, h11, s.x), s.y);
 }
 ```
@@ -74,9 +74,9 @@ A smooth quilt of hills. No hard cell borders, but the cell structure may still 
 
 Debug view:
 
-```glsl
-vec3 debugSmoothCell(vec2 p) {
-    return vec3(smoothCell(p));
+```wgsl
+fn debugSmoothCell(p: vec2f) -> vec3f {
+    return vec3f(smoothCell(p));
 }
 ```
 
@@ -88,21 +88,21 @@ Equation:
 s(f) = f^3( f(6f - 15) + 10 )
 ```
 
-GLSL:
+WGSL:
 
-```glsl
-vec2 quintic(vec2 f) {
+```wgsl
+fn quintic(f: vec2f) -> vec2f {
     return f*f*f*(f*(f*6.0 - 15.0) + 10.0);
 }
 
-float smoothCellQuintic(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    vec2 s = quintic(f);
-    float h00 = hash12(i + vec2(0.0, 0.0));
-    float h10 = hash12(i + vec2(1.0, 0.0));
-    float h01 = hash12(i + vec2(0.0, 1.0));
-    float h11 = hash12(i + vec2(1.0, 1.0));
+fn smoothCellQuintic(p: vec2f) -> f32 {
+    let i = floor(p);
+    let f = fract(p);
+    let s = quintic(f);
+    let h00 = hash12(i + vec2f(0.0, 0.0));
+    let h10 = hash12(i + vec2f(1.0, 0.0));
+    let h01 = hash12(i + vec2f(0.0, 1.0));
+    let h11 = hash12(i + vec2f(1.0, 1.0));
     return mix(mix(h00, h10, s.x), mix(h01, h11, s.x), s.y);
 }
 ```
@@ -123,12 +123,12 @@ Equation:
 f_ij(x,z) = a + bx + cz + d xz + e x^2 + f z^2 + ...
 ```
 
-GLSL:
+WGSL:
 
-```glsl
-float patchPoly(vec2 f, vec4 coeffA, vec4 coeffB) {
-    float x = f.x;
-    float z = f.y;
+```wgsl
+fn patchPoly(f: vec2f, coeffA: vec4f, coeffB: vec4f) -> f32 {
+    let x = f.x;
+    let z = f.y;
     return coeffA.x
          + coeffA.y*x
          + coeffA.z*z
@@ -157,14 +157,15 @@ F(p) = sum_n a_n N(M^n p)
 a_n = 2^-n
 ```
 
-GLSL:
+WGSL:
 
-```glsl
-float fbmTerrain(vec2 p) {
-    mat2 m = mat2(0.8, -0.6, 0.6, 0.8) * 2.03;
-    float h = 0.0;
-    float a = 0.55;
-    for (int i = 0; i < 7; i++) {
+```wgsl
+fn fbmTerrain(p_in: vec2f) -> f32 {
+    var p = p_in;
+    let m = mat2x2f(0.8, -0.6, 0.6, 0.8) * 2.03;
+    var h = 0.0;
+    var a = 0.55;
+    for (var i = 0; i < 7; i++) {
         h += a * smoothCellQuintic(p);
         p = m * p + 17.3;
         a *= 0.5;
@@ -179,9 +180,9 @@ Fractal mountain detail with fewer grid-aligned artifacts. Large forms remain if
 
 Debug view:
 
-```glsl
-vec3 debugOctaves(vec2 p) {
-    return vec3(fbmTerrain(p));
+```wgsl
+fn debugOctaves(p: vec2f) -> vec3f {
+    return vec3f(fbmTerrain(p));
 }
 ```
 
@@ -193,13 +194,13 @@ Equation:
 h(p) = H_base(p) + A_detail F(p)
 ```
 
-GLSL:
+WGSL:
 
-```glsl
-float terrainHeight(vec2 p) {
-    float ridge = 0.9*exp(-0.18*abs(p.x + 0.35*p.y));
-    float basin = -0.55*exp(-0.08*dot(p - vec2(1.5, -2.0), p - vec2(1.5, -2.0)));
-    float detail = fbmTerrain(p*0.45);
+```wgsl
+fn terrainHeight(p: vec2f) -> f32 {
+    let ridge = 0.9*exp(-0.18*abs(p.x + 0.35*p.y));
+    let basin = -0.55*exp(-0.08*dot(p - vec2f(1.5, -2.0), p - vec2f(1.5, -2.0)));
+    let detail = fbmTerrain(p*0.45);
     return ridge + basin + 0.38*detail;
 }
 ```
@@ -220,15 +221,15 @@ Equation:
 n = normalize( (-dh/dx, eps, -dh/dz) )
 ```
 
-GLSL:
+WGSL:
 
-```glsl
-vec3 terrainNormal(vec2 p) {
-    float e = 0.02;
-    float h = terrainHeight(p);
-    float hx = terrainHeight(p + vec2(e, 0.0)) - h;
-    float hz = terrainHeight(p + vec2(0.0, e)) - h;
-    return normalize(vec3(-hx, e, -hz));
+```wgsl
+fn terrainNormal(p: vec2f) -> vec3f {
+    let e = 0.02;
+    let h = terrainHeight(p);
+    let hx = terrainHeight(p + vec2f(e, 0.0)) - h;
+    let hz = terrainHeight(p + vec2f(0.0, e)) - h;
+    return normalize(vec3f(-hx, e, -hz));
 }
 ```
 
@@ -238,8 +239,8 @@ The heightfield responds to light as a continuous surface. Steep ridges and basi
 
 Debug view:
 
-```glsl
-vec3 debugTerrainNormal(vec2 p) {
+```wgsl
+fn debugTerrainNormal(p: vec2f) -> vec3f {
     return 0.5 + 0.5*terrainNormal(p);
 }
 ```
@@ -252,28 +253,28 @@ Equation:
 find t where ro_y + t rd_y = h(ro_xz + t rd_xz)
 ```
 
-GLSL:
+WGSL:
 
-```glsl
-float marchTerrain(vec3 ro, vec3 rd) {
-    float t = 0.0;
-    float lastDiff = 0.0;
-    for (int i = 0; i < 180; i++) {
-        vec3 p = ro + rd*t;
-        float diff = p.y - terrainHeight(p.xz);
+```wgsl
+fn marchTerrain(ro: vec3f, rd: vec3f) -> f32 {
+    var t = 0.0;
+    var lastDiff = 0.0;
+    for (var i = 0; i < 180; i++) {
+        let p = ro + rd*t;
+        let diff = p.y - terrainHeight(p.xz);
         if (diff < 0.0) {
-            float lo = t - max(0.02, 0.5*lastDiff);
-            float hi = t;
-            for (int j = 0; j < 5; j++) {
-                float mid = 0.5*(lo + hi);
-                vec3 mp = ro + rd*mid;
-                if (mp.y > terrainHeight(mp.xz)) lo = mid; else hi = mid;
+            var lo = t - max(0.02, 0.5*lastDiff);
+            var hi = t;
+            for (var j = 0; j < 5; j++) {
+                let mid = 0.5*(lo + hi);
+                let mp = ro + rd*mid;
+                if (mp.y > terrainHeight(mp.xz)) { lo = mid; } else { hi = mid; }
             }
             return hi;
         }
         lastDiff = diff;
         t += max(0.03, 0.35*diff);
-        if (t > 220.0) break;
+        if (t > 220.0) { break; }
     }
     return -1.0;
 }
@@ -295,12 +296,12 @@ Equation:
 L_diff = max(dot(n, l), 0)
 ```
 
-GLSL:
+WGSL:
 
-```glsl
-vec3 terrainDiffuse(vec3 p, vec3 n, vec3 lightDir) {
-    float ndl = max(dot(n, lightDir), 0.0);
-    vec3 base = mix(vec3(0.22, 0.18, 0.14), vec3(0.52, 0.48, 0.38), smoothstep(0.0, 1.2, p.y));
+```wgsl
+fn terrainDiffuse(p: vec3f, n: vec3f, lightDir: vec3f) -> vec3f {
+    let ndl = max(dot(n, lightDir), 0.0);
+    let base = mix(vec3f(0.22, 0.18, 0.14), vec3f(0.52, 0.48, 0.38), smoothstep(0.0, 1.2, p.y));
     return base * (0.18 + 1.35*ndl);
 }
 ```
@@ -311,7 +312,7 @@ Surfaces facing the dominant light are bright; back-facing slopes fall into cool
 
 Debug view:
 
-Show `vec3(ndl)` before mixing material colors.
+Show `vec3f(ndl)` before mixing material colors.
 
 ## 9. Heightfield Self Shadow
 
@@ -321,20 +322,20 @@ Equation:
 shadow = min_t smoothstep(0, k t, rayHeight(t) - terrainHeight(xz + t l_xz))
 ```
 
-GLSL:
+WGSL:
 
-```glsl
-float terrainShadow(vec2 xz, float h, vec3 lightDir) {
-    float sh = 1.0;
-    float t = 0.08;
-    for (int i = 0; i < 48; i++) {
-        vec2 q = xz + lightDir.xz*t;
-        float rayH = h + lightDir.y*t;
-        float clearance = rayH - terrainHeight(q);
+```wgsl
+fn terrainShadow(xz: vec2f, h: f32, lightDir: vec3f) -> f32 {
+    var sh = 1.0;
+    var t = 0.08;
+    for (var i = 0; i < 48; i++) {
+        let q = xz + lightDir.xz*t;
+        let rayH = h + lightDir.y*t;
+        let clearance = rayH - terrainHeight(q);
         sh = min(sh, smoothstep(0.0, 0.18*t, clearance));
         t += 0.15 + 0.08*t;
     }
-    return clamp(sh, 0.0, 1.0);
+    return saturate(sh);
 }
 ```
 
@@ -344,7 +345,7 @@ Elevated heightfield regions cast broad readable shadows over lower regions. The
 
 Debug view:
 
-Show `vec3(shadow)` only. Harsh flicker means too few steps or thresholds too tight.
+Show `vec3f(shadow)` only. Harsh flicker means too few steps or thresholds too tight.
 
 ## 10. Slope Mask
 
@@ -355,11 +356,11 @@ slope = 1 - n_y
 mask = smoothstep(a, b, slope)
 ```
 
-GLSL:
+WGSL:
 
-```glsl
-float slopeMask(vec3 n) {
-    float slope = 1.0 - n.y;
+```wgsl
+fn slopeMask(n: vec3f) -> f32 {
+    let slope = 1.0 - n.y;
     return smoothstep(0.18, 0.65, slope);
 }
 ```
@@ -380,10 +381,10 @@ Equation:
 mask = smoothstep(low, high, h)
 ```
 
-GLSL:
+WGSL:
 
-```glsl
-float altitudeMask(float h) {
+```wgsl
+fn altitudeMask(h: f32) -> f32 {
     return smoothstep(0.65, 1.6, h);
 }
 ```
@@ -407,18 +408,18 @@ channelA = (1-channelB)(1-channelC)
 color = channelA Ca + channelB Cb + channelC Cc
 ```
 
-GLSL:
+WGSL:
 
-```glsl
-vec3 terrainMaterial(vec3 p, vec3 n) {
-    float slope = slopeMask(n);
-    float high = altitudeMask(p.y);
-    float channelC = high * smoothstep(0.45, 0.9, n.y);
-    float channelA = (1.0 - slope) * (1.0 - channelC);
-    vec3 channelACol = vec3(0.18, 0.34, 0.12);
-    vec3 channelBCol = vec3(0.38, 0.34, 0.30);
-    vec3 channelCCol = vec3(0.86, 0.90, 0.94);
-    vec3 col = channelACol*channelA + channelBCol*slope*(1.0 - channelC) + channelCCol*channelC;
+```wgsl
+fn terrainMaterial(p: vec3f, n: vec3f) -> vec3f {
+    let slope = slopeMask(n);
+    let high = altitudeMask(p.y);
+    let channelC = high * smoothstep(0.45, 0.9, n.y);
+    let channelA = (1.0 - slope) * (1.0 - channelC);
+    let channelACol = vec3f(0.18, 0.34, 0.12);
+    let channelBCol = vec3f(0.38, 0.34, 0.30);
+    let channelCCol = vec3f(0.86, 0.90, 0.94);
+    let col = channelACol*channelA + channelBCol*slope*(1.0 - channelC) + channelCCol*channelC;
     return col / max(0.001, channelA + slope*(1.0 - channelC) + channelC);
 }
 ```
@@ -440,12 +441,12 @@ f = 1 - exp(-density * distance)
 color = mix(surface, fogColor, f)
 ```
 
-GLSL:
+WGSL:
 
-```glsl
-vec3 applyFog(vec3 col, vec3 fogCol, float dist) {
-    float f = 1.0 - exp(-0.022*dist);
-    return mix(col, fogCol, clamp(f, 0.0, 1.0));
+```wgsl
+fn applyFog(col: vec3f, fogCol: vec3f, dist: f32) -> vec3f {
+    let f = 1.0 - exp(-0.022*dist);
+    return mix(col, fogCol, saturate(f));
 }
 ```
 
@@ -455,7 +456,7 @@ Distant surfaces fade into atmospheric color, giving depth and scale.
 
 Debug view:
 
-Show `vec3(f)` to verify the fog curve before coloring.
+Show `vec3f(f)` to verify the fog curve before coloring.
 
 ## 14. Height Fog
 
@@ -465,13 +466,13 @@ Equation:
 fog *= exp(-falloff * y)
 ```
 
-GLSL (a cheap per-point version; the exact integral along the ray is `heightFog(ro, rd, t, a, b)` in `glsl/volume.glsl`):
+WGSL (a cheap per-point version; the exact integral along the ray is `heightFog(ro, rd, t, a, b)` in `wgsl/volume.wgsl`):
 
-```glsl
-float altitudeHaze(float dist, float y) {
-    float base = 1.0 - exp(-0.018*dist);
-    float low = exp(-0.65*max(y, 0.0));
-    return clamp(base * low, 0.0, 1.0);
+```wgsl
+fn altitudeHaze(dist: f32, y: f32) -> f32 {
+    let base = 1.0 - exp(-0.018*dist);
+    let low = exp(-0.65*max(y, 0.0));
+    return saturate(base * low);
 }
 ```
 
@@ -492,15 +493,15 @@ t = smoothstep(y0, y1, rd_y)
 sky = mix(horizon, zenith, t)
 ```
 
-GLSL:
+WGSL:
 
-```glsl
-vec3 skyColor(vec3 rd, vec3 sunDir) {
-    float t = smoothstep(-0.15, 0.65, rd.y);
-    vec3 horizon = vec3(0.78, 0.86, 0.94);
-    vec3 zenith = vec3(0.20, 0.45, 0.78);
-    float sun = pow(max(dot(rd, sunDir), 0.0), 450.0);
-    return mix(horizon, zenith, t) + sun*vec3(1.0, 0.75, 0.42);
+```wgsl
+fn skyColor(rd: vec3f, sunDir: vec3f) -> vec3f {
+    let t = smoothstep(-0.15, 0.65, rd.y);
+    let horizon = vec3f(0.78, 0.86, 0.94);
+    let zenith = vec3f(0.20, 0.45, 0.78);
+    let sun = pow(max(dot(rd, sunDir), 0.0), 450.0);
+    return mix(horizon, zenith, t) + sun*vec3f(1.0, 0.75, 0.42);
 }
 ```
 
@@ -520,12 +521,12 @@ Equation:
 coverage = smoothstep(c, c+w, fbm(p + warp(p)))
 ```
 
-GLSL:
+WGSL:
 
-```glsl
-float coverageMask(vec2 p, float coverage) {
-    vec2 warp = vec2(fbmTerrain(p*0.18 + 4.1), fbmTerrain(p*0.18 - 2.8));
-    float d = fbmTerrain(p + 0.55*warp);
+```wgsl
+fn coverageMask(p: vec2f, coverage: f32) -> f32 {
+    let warp = vec2f(fbmTerrain(p*0.18 + 4.1), fbmTerrain(p*0.18 - 2.8));
+    let d = fbmTerrain(p + 0.55*warp);
     return smoothstep(coverage, coverage + 0.18, d);
 }
 ```
@@ -546,10 +547,10 @@ Equation:
 coverage *= smoothstep(horizonLow, horizonHigh, y)
 ```
 
-GLSL:
+WGSL:
 
-```glsl
-float coverageHorizonFade(vec2 uv) {
+```wgsl
+fn coverageHorizonFade(uv: vec2f) -> f32 {
     return smoothstep(-0.08, 0.22, uv.y);
 }
 ```
@@ -570,13 +571,13 @@ Equation:
 lit = coverage * (ambient + sunTint * phase)
 ```
 
-GLSL:
+WGSL:
 
-```glsl
-vec3 shadeCloud(float mask, vec2 p, vec2 sunDir) {
-    float edge = coverageMask(p + 0.05*sunDir, 0.52) - mask;
-    float rim = smoothstep(0.0, 0.18, edge);
-    return mask * mix(vec3(0.78, 0.82, 0.88), vec3(1.0, 0.86, 0.62), rim);
+```wgsl
+fn shadeCloud(mask: f32, p: vec2f, sunDir: vec2f) -> vec3f {
+    let edge = coverageMask(p + 0.05*sunDir, 0.52) - mask;
+    let rim = smoothstep(0.0, 0.18, edge);
+    return mask * mix(vec3f(0.78, 0.82, 0.88), vec3f(1.0, 0.86, 0.62), rim);
 }
 ```
 
@@ -598,12 +599,12 @@ local = fract(xz / spacing) - 1/2
 rand = hash(cell)
 ```
 
-GLSL:
+WGSL:
 
-```glsl
-vec2 instanceCell(vec2 xz, float spacing, out vec2 id) {
-    vec2 g = xz / spacing;
-    id = floor(g);
+```wgsl
+fn instanceCell(xz: vec2f, spacing: f32, id: ptr<function, vec2f>) -> vec2f {
+    let g = xz / spacing;
+    *id = floor(g);
     return fract(g) - 0.5;
 }
 ```
@@ -624,13 +625,13 @@ Equation:
 density = altitude * flatness * moisture * distanceFade
 ```
 
-GLSL:
+WGSL:
 
-```glsl
-float instanceSuitability(float height, float slope, float moisture, float dist) {
-    float altitude = smoothstep(0.05, 0.35, height) * (1.0 - smoothstep(0.65, 1.0, height));
-    float flatness = (1.0 - smoothstep(0.35, 0.85, slope));
-    float distanceFade = (1.0 - smoothstep(20.0, 160.0, dist));
+```wgsl
+fn instanceSuitability(height: f32, slope: f32, moisture: f32, dist: f32) -> f32 {
+    let altitude = smoothstep(0.05, 0.35, height) * (1.0 - smoothstep(0.65, 1.0, height));
+    let flatness = 1.0 - smoothstep(0.35, 0.85, slope);
+    let distanceFade = 1.0 - smoothstep(20.0, 160.0, dist);
     return altitude * flatness * moisture * distanceFade;
 }
 ```
@@ -651,13 +652,13 @@ Equation:
 density = crown(xz) * vertical(y) * breakup(xz)
 ```
 
-GLSL:
+WGSL:
 
-```glsl
-float clumpDensity(vec3 p, vec2 cellId) {
-    float crown = 1.0 - smoothstep(0.35, 0.95, length(p.xz));
-    float vertical = smoothstep(-0.3, 0.15, p.y) * (1.0 - smoothstep(0.45, 1.1, p.y));
-    float breakup = 0.65 + 0.35*fbmTerrain(p.xz*3.5 + cellId);
+```wgsl
+fn clumpDensity(p: vec3f, cellId: vec2f) -> f32 {
+    let crown = 1.0 - smoothstep(0.35, 0.95, length(p.xz));
+    let vertical = smoothstep(-0.3, 0.15, p.y) * (1.0 - smoothstep(0.45, 1.1, p.y));
+    let breakup = 0.65 + 0.35*fbmTerrain(p.xz*3.5 + cellId);
     return crown * vertical * breakup;
 }
 ```
@@ -678,13 +679,13 @@ Equation:
 accumulation = upwardNormal * altitude + noise
 ```
 
-GLSL:
+WGSL:
 
-```glsl
-float upwardAccumulation(vec3 n, float height, float noiseValue) {
-    float upward = smoothstep(0.35, 0.9, n.y);
-    float altitude = smoothstep(-0.2, 0.6, height);
-    return clamp(upward * altitude + 0.18*noiseValue, 0.0, 1.0);
+```wgsl
+fn upwardAccumulation(n: vec3f, height: f32, noiseValue: f32) -> f32 {
+    let upward = smoothstep(0.35, 0.9, n.y);
+    let altitude = smoothstep(-0.2, 0.6, height);
+    return saturate(upward * altitude + 0.18*noiseValue);
 }
 ```
 
@@ -704,12 +705,12 @@ Equation:
 d = |x - sum_i A_i sin(w_i y + phi_i)| - radius(y)
 ```
 
-GLSL:
+WGSL:
 
-```glsl
-float layeredRidge(vec2 p) {
-    float wave = 0.10*sin(11.0*p.y) + 0.05*sin(23.0*p.y + 1.7);
-    float radius = max(0.015, 0.08 - 0.03*p.y);
+```wgsl
+fn layeredRidge(p: vec2f) -> f32 {
+    let wave = 0.10*sin(11.0*p.y) + 0.05*sin(23.0*p.y + 1.7);
+    let radius = max(0.015, 0.08 - 0.03*p.y);
     return abs(p.x - wave) - radius;
 }
 ```
@@ -730,12 +731,12 @@ Equation:
 lineMask = exp(-k * distanceToCurve^2)
 ```
 
-GLSL:
+WGSL:
 
-```glsl
-float curvilinearPathMask(vec2 p) {
-    float center = 0.35*sin(0.35*p.y) + 0.18*sin(0.9*p.y + 1.2);
-    float d = abs(p.x - center);
+```wgsl
+fn curvilinearPathMask(p: vec2f) -> f32 {
+    let center = 0.35*sin(0.35*p.y) + 0.18*sin(0.9*p.y + 1.2);
+    let d = abs(p.x - center);
     return exp(-8.0*d*d);
 }
 ```
@@ -756,11 +757,11 @@ Equation:
 detailAmount = smoothstep(far, near, distance)
 ```
 
-GLSL:
+WGSL:
 
-```glsl
-float detailFade(float dist) {
-    return (1.0 - smoothstep(35.0, 180.0, dist));
+```wgsl
+fn detailFade(dist: f32) -> f32 {
+    return 1.0 - smoothstep(35.0, 180.0, dist);
 }
 ```
 
@@ -780,21 +781,21 @@ Equation:
 color = fog( material(p,n) * light(n,l) * shadow(p,l), distance )
 ```
 
-GLSL:
+WGSL:
 
-```glsl
-vec3 shadeTerrain(vec3 ro, vec3 rd, vec3 sunDir) {
-    float t = marchTerrain(ro, rd);
-    vec3 sky = skyColor(rd, sunDir);
-    if (t < 0.0) return sky;
+```wgsl
+fn shadeTerrain(ro: vec3f, rd: vec3f, sunDir: vec3f) -> vec3f {
+    let t = marchTerrain(ro, rd);
+    let sky = skyColor(rd, sunDir);
+    if (t < 0.0) { return sky; }
 
-    vec3 p = ro + rd*t;
-    vec3 n = terrainNormal(p.xz);
-    float ndl = max(dot(n, sunDir), 0.0);
-    float sh = terrainShadow(p.xz, p.y, sunDir);
-    vec3 mat = terrainMaterial(p, n);
-    vec3 col = mat * (0.18 + 1.35*ndl*sh);
-    float fog = altitudeHaze(t, p.y);
+    let p = ro + rd*t;
+    let n = terrainNormal(p.xz);
+    let ndl = max(dot(n, sunDir), 0.0);
+    let sh = terrainShadow(p.xz, p.y, sunDir);
+    let mat = terrainMaterial(p, n);
+    let col = mat * (0.18 + 1.35*ndl*sh);
+    let fog = altitudeHaze(t, p.y);
     return mix(col, sky, fog);
 }
 ```
@@ -805,4 +806,4 @@ A coherent heightfield rendering pipeline: scalar shape, material zones, light, 
 
 Debug view:
 
-Replace the final return with individual terms: `mat`, `vec3(ndl)`, `vec3(sh)`, `vec3(fog)`.
+Replace the final return with individual terms: `mat`, `vec3f(ndl)`, `vec3f(sh)`, `vec3f(fog)`.

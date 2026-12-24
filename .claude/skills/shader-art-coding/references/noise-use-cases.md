@@ -16,20 +16,20 @@ are different layers. Start with a scalar field, inspect it, then compose it for
 
 ## Find the code
 
-All local implementations are in [`../glsl/noise.glsl`](../glsl/noise.glsl). Hashes come from
-[`../glsl/hash.glsl`](../glsl/hash.glsl). The snippets below call the tested library; bundle them before use.
+All local implementations are in [`../wgsl/noise.wgsl`](../wgsl/noise.wgsl). Hashes come from
+[`../wgsl/hash.wgsl`](../wgsl/hash.wgsl). The snippets below call the tested library; bundle them before use.
 
-| Image entry | Local GLSL | Dimensions shipped | Practical use cases |
+| Image entry | Local WGSL | Dimensions shipped | Practical use cases |
 |---|---|---|---|
-| Perlin noise | `gradientNoise`, `gradientNoiseD` | 2D, 3D | Broad hills, wind/weather masks, roughness breakup; analytic derivatives for normals |
+| Perlin noise | `gradientNoise2d` / `gradientNoise3d`, `gradientNoiseD2d` / `gradientNoiseD3d` | 2D, 3D | Broad hills, wind/weather masks, roughness breakup; analytic derivatives for normals |
 | Voronoi noise | `voronoi`, `voronoiBorder`, `smoothVoronoi` | 2D | Rock plates, cracks, cell walls, stained glass, regions |
 | Simplex noise | `simplexNoise`, `simplexNoiseD` | 2D | Ripples, flowing lava, animated surface detail; rotating gradients for churning flow |
-| Fractal noise / fBm | `fbm`, `erodedFbm` | 2D, 3D fBm; 2D eroded | Multiscale terrain, cloud/dirt masks, rocky detail; slope-damped landscape detail |
+| Fractal noise / fBm | `fbm2d` / `fbm3d`, `erodedFbm` | 2D, 3D fBm; 2D eroded | Multiscale terrain, cloud/dirt masks, rocky detail; slope-damped landscape detail |
 | Domain warping | `warpedFbm` | 2D | Marble, agate, distorted cloud bands, alien terrain; use returned `q`/`r` for color |
-| Value noise | `valueNoise`, `valueNoiseD` | 2D, 3D values; 2D derivatives | Cheap smooth masks, soft blotches; quantized coordinates for retro blocks |
+| Value noise | `valueNoise2d` / `valueNoise3d`, `valueNoiseD` | 2D, 3D values; 2D derivatives | Cheap smooth masks, soft blotches; quantized coordinates for retro blocks |
 | Cellular / Worley | `voronoi` F1/F2 and cell ID | 2D | Foam/cells, biome regions, scales, per-stone variation |
 | Ridged noise | `ridgedFbm` | 2D | Mountain crests, canyons, veins, rocky heightfields |
-| Billow noise | `billowFbm` | 2D, 3D | Puffy smoke, cumulus-like lobes, foam clumps, rounded terrain |
+| Billow noise | `billowFbm2d` / `billowFbm3d` | 2D, 3D | Puffy smoke, cumulus-like lobes, foam clumps, rounded terrain |
 | Hybrid noise | `hybridTerrainHeight` | 2D | Bounded game heightmaps mixing broad hills, warped ridges and cellular detail |
 
 Need a missing dimension, tiling, or different cellular metrics? See the external code table below. A 2D-only
@@ -63,11 +63,11 @@ and material values can then use their own units. These examples are compile-che
 ### 1. Perlin-style: broad hills
 
 Start with one octave so scale is easy to understand. A low frequency controls large landforms. Multiply the
-returned value by the desired world-space height. Use `gradientNoiseD` when analytical slope is needed.
+returned value by the desired world-space height. Use `gradientNoiseD2d` / `gradientNoiseD3d` when analytical slope is needed.
 
-```glsl
-float studyBroadHills(vec2 world) {
-    return clamp(0.5 + 0.7 * gradientNoise(world * 0.35), 0.0, 1.0);
+```wgsl
+fn studyBroadHills(world: vec2f) -> f32 {
+    return saturate(0.5 + 0.7 * gradientNoise2d(world * 0.35));
 }
 ```
 
@@ -76,10 +76,10 @@ float studyBroadHills(vec2 world) {
 Use distance to the cell border, not just F2−F1, when a crack must keep a consistent width. `pixelWidth` and
 `crackWidth` below are in cell-coordinate units. For a sample at `world * 3.0`, scale its footprint by 3 too.
 
-```glsl
-float studyCracks(vec2 world, float crackWidth, float pixelWidth) {
-    float border = voronoiBorder(world * 3.0, 0.85).x;
-    float aa = max(pixelWidth * 3.0, 0.0001);
+```wgsl
+fn studyCracks(world: vec2f, crackWidth: f32, pixelWidth: f32) -> f32 {
+    let border = voronoiBorder(world * 3.0, 0.85).x;
+    let aa = max(pixelWidth * 3.0, 0.0001);
     return 1.0 - smoothstep(crackWidth - aa, crackWidth + aa, border);
 }
 ```
@@ -92,9 +92,9 @@ the noise alone is only a scalar texture.
 Rotate the lattice gradients to change the pattern in place. The `.yz` derivatives can perturb a normal. This is
 flow-like animation; it does not solve fluid dynamics or conserve transported material.
 
-```glsl
-vec3 studyChurningSurface(vec2 world, float time) {
-    return simplexNoiseD(world * 2.0, time * 0.3);
+```wgsl
+fn studyChurningSurface(world: vec2f, time: f32) -> vec3f {
+    return simplexNoiseDRotated(world * 2.0, time * 0.3);
 }
 ```
 
@@ -104,11 +104,11 @@ The returned gradient is with respect to the scaled input. Multiply `.yz` by 2.0
 ### 4. fBm: cloud coverage
 
 Combine several frequency bands, then threshold the result into a coverage mask. For a volume, sample the 3D
-`fbm` overload and multiply it by a height profile before integrating density and light.
+`fbm2d` / `fbm3d` overload and multiply it by a height profile before integrating density and light.
 
-```glsl
-float studyCloudCoverage(vec2 world, float time) {
-    float n = 0.5 + 0.5 * fbm(world * 0.8 + vec2(time * 0.03, 0.0), 5);
+```wgsl
+fn studyCloudCoverage(world: vec2f, time: f32) -> f32 {
+    let n = 0.5 + 0.5 * fbm2d(world * 0.8 + vec2f(time * 0.03, 0.0), 5);
     return smoothstep(0.43, 0.65, n);
 }
 ```
@@ -121,26 +121,27 @@ simulation of rainfall, sediment transport or drainage.
 Warp the field, then feed it into a band pattern. This gives controllable veins rather than assuming the warped
 scalar itself looks like marble. Stronger warp and extra octaves cost more and can alias.
 
-```glsl
-float studyMarbleVeins(vec2 world) {
-    vec2 q, r;
-    float field = warpedFbm(world * 1.2, 3.0, 5, q, r);
-    float bands = 0.5 + 0.5 * sin(world.x * 4.0 + 8.0 * field);
+```wgsl
+fn studyMarbleVeins(world: vec2f) -> f32 {
+    var q: vec2f;
+    var r: vec2f;
+    let field = warpedFbm(world * 1.2, 3.0, 5, &q, &r);
+    let bands = 0.5 + 0.5 * sin(world.x * 4.0 + 8.0 * field);
     return smoothstep(0.25, 0.8, bands);
 }
 ```
 
 Blend cream/charcoal materials with this mask. Use `q` and `r` separately for mineral color variation. The complete
-`pattern-swatches.glsl` template demonstrates a colored warped material.
+`pattern-swatches.wgsl` template demonstrates a colored warped material.
 
 ### 6. Value: smooth masks and retro blocks
 
 Compare the interpolated field against deliberately blocky cells. `hash12` takes integer cell IDs. The blocky
 version is intentionally discontinuous and unsuitable for smooth geometric displacement.
 
-```glsl
-vec2 studyValueVariants(vec2 world) {
-    return vec2(valueNoise(world * 4.0), hash12(floor(world * 4.0)));
+```wgsl
+fn studyValueVariants(world: vec2f) -> vec2f {
+    return vec2f(valueNoise2d(world * 4.0), hash12(floor(world * 4.0)));
 }
 ```
 
@@ -152,12 +153,12 @@ or quick region prototypes. A hash and interpolated value noise have different s
 The same point distribution can drive several effects. `voronoi(...).zw` is a cell ID for stable region choices;
 `.x` is F1, `.y` is F2. F2−F1 is useful for stylized boundaries but is not exact border distance.
 
-```glsl
-vec3 studyCellularChannels(vec2 world) {
-    vec4 cell = voronoi(world * 3.0, 0.85);
-    float region = hash12(cell.zw);
-    float foam = 1.0 - smoothstep(0.03, 0.16, cell.y - cell.x);
-    return vec3(clamp(cell.x, 0.0, 1.0), foam, region);
+```wgsl
+fn studyCellularChannels(world: vec2f) -> vec3f {
+    let cell = voronoi(world * 3.0, 0.85);
+    let region = hash12(cell.zw);
+    let foam = 1.0 - smoothstep(0.03, 0.16, cell.y - cell.x);
+    return vec3f(saturate(cell.x), foam, region);
 }
 ```
 
@@ -170,8 +171,8 @@ The fast 3×3 search is a neighborhood approximation; F2 can miss a candidate at
 Use `ridgedFbm` as a terrain detail layer or as a thresholded vein mask. The inverted absolute-value construction
 creates crests; octave weighting gathers fine detail along them.
 
-```glsl
-float studyMountainCrests(vec2 world) {
+```wgsl
+fn studyMountainCrests(world: vec2f) -> f32 {
     return ridgedFbm(world * 1.6, 6);
 }
 ```
@@ -184,14 +185,14 @@ bounded march steps and distance-dependent detail filtering.
 Use the 3D overload for a solid density field. Combine it with a vertical envelope and a threshold. The envelope
 below is zero outside a chosen cloud layer; the result still needs volume integration to look like a cloud.
 
-```glsl
-float studyPuffyDensity(vec3 world) {
-    float layer = smoothstep(0.0, 0.4, world.y) * (1.0 - smoothstep(1.4, 2.0, world.y));
-    return layer * smoothstep(0.08, 0.4, billowFbm(world * 0.9, 5));
+```wgsl
+fn studyPuffyDensity(world: vec3f) -> f32 {
+    let layer = smoothstep(0.0, 0.4, world.y) * (1.0 - smoothstep(1.4, 2.0, world.y));
+    return layer * smoothstep(0.08, 0.4, billowFbm3d(world * 0.9, 5));
 }
 ```
 
-See `volumetric-clouds.glsl` for a complete lighting/integration pipeline; this recipe supplies an alternative
+See `volumetric-clouds.wgsl` for a complete lighting/integration pipeline; this recipe supplies an alternative
 density shape, not a replacement for that pipeline.
 
 ### 10. Hybrid: a reusable terrain height
@@ -199,8 +200,8 @@ density shape, not a replacement for that pipeline.
 The new library helper warps coordinates, combines broad fBm, ridged detail and cellular breakup, then clamps
 the artistic height into [0,1]. It clamps octave count to [1,12] so zero octaves cannot divide by zero.
 
-```glsl
-float studyHybridHeight(vec2 world) {
+```wgsl
+fn studyHybridHeight(world: vec2f) -> f32 {
     return hybridTerrainHeight(world * 0.8, 5);
 }
 ```
@@ -214,14 +215,14 @@ Build fields with separate jobs: broad hills for silhouette, ridges for mountain
 warping for less regular placement, and a shaped contour for a river. Adding every field with equal weight tends
 to make a busy surface with no visual hierarchy.
 
-```glsl
-vec2 studyTerrainAndRiver(vec2 world) {
-    float height = hybridTerrainHeight(world, 5);
-    float bend = 0.9 * fbm(vec2(world.y * 0.36, 2.7), 4);
-    float riverDistance = abs(world.x - bend);
-    float water = 1.0 - smoothstep(0.10, 0.175, riverDistance);
+```wgsl
+fn studyTerrainAndRiver(world: vec2f) -> vec2f {
+    var height = hybridTerrainHeight(world, 5);
+    let bend = 0.9 * fbm2d(vec2f(world.y * 0.36, 2.7), 4);
+    let riverDistance = abs(world.x - bend);
+    let water = 1.0 - smoothstep(0.10, 0.175, riverDistance);
     height = mix(height, 0.19, water);
-    return vec2(height, water);
+    return vec2f(height, water);
 }
 ```
 
@@ -230,25 +231,22 @@ game level, connected cave system or physically valid river network without addi
 
 ## Complete shaders and previews
 
-- [`../templates/noise-progression.glsl`](../templates/noise-progression.glsl): ten grayscale tiles, matching
+- [`../templates/noise-progression.wgsl`](../templates/noise-progression.wgsl): ten grayscale tiles, matching
   the table's order. Top row: gradient, Voronoi borders, simplex, fBm, marble warp. Bottom: smooth value, F2−F1
   cellular, ridged, billow, hybrid height. White ticks identify columns 1–5. These are representative studies, not
   reconstructions of the image's exact random seeds or artistic treatment.
-- [`../templates/noise-terrain-map.glsl`](../templates/noise-terrain-map.glsl): a colored relief map with rocky
+- [`../templates/noise-terrain-map.wgsl`](../templates/noise-terrain-map.wgsl): a colored relief map with rocky
   elevations, slope-dependent material, a sandy bank and a carved turquoise river. Debug modes expose height,
   normals and the water mask.
-- Existing templates `terrain.glsl`, `volumetric-clouds.glsl`, `pattern-swatches.glsl` show full terrain, cloud and
-  material pipelines. Generated standalone code and PNG previews live in the repository's `gallery/` directory.
+- Existing templates `terrain.wgsl`, `volumetric-clouds.wgsl`, `pattern-swatches.wgsl` show full terrain, cloud and
+  material pipelines. Draw any of them with `shader shoot`.
 
-From the repository root, bundle a complete shader:
+Bundle a complete shader, with its uniforms and entry points, for a WebGPU host of your own:
 
 ```sh
-python3 skills/shader-art-coding/scripts/glsl_tools.py bundle skills/shader-art-coding/templates/noise-progression.glsl -o noise-progression.glsl
-python3 skills/shader-art-coding/scripts/glsl_tools.py check noise-progression.glsl
+shader bundle templates/noise-progression.wgsl --host -o noise-progression.wgsl
+shader check noise-progression.wgsl --standalone
 ```
-
-Paste the bundled output into Shadertoy. For WebGL 2, use the uniform/main wrapper in the test harness; the
-templates deliberately follow the repo's Shadertoy interface, without custom uniforms or a `#version` directive.
 
 ## Tuning and production use
 
@@ -264,7 +262,7 @@ templates deliberately follow the repo's Shadertoy interface, without custom uni
 | World-space scale | Geometric height or density | Keep normalized noise distinct from meters or extinction coefficients |
 
 For grain on a receding surface, pass `fbmLod` the pixel width in **noise lattice cells**. In uniform fragment
-control flow, use the larger of `length(dFdx(q))` and `length(dFdy(q))` for noise coordinates `q`. Inside a
+control flow, use the larger of `length(dpdx(q))` and `length(dpdy(q))` for noise coordinates `q`. Inside a
 ray-hit branch, estimate surface width from pixel angle × hit distance divided by the absolute view-normal
 cosine, then multiply by the material frequency. The terrain template applies this separately to snow and grain.
 With eight requested octaves and a footprint of 0.125 cells, only two noise evaluations survive. At 0.5 cells
@@ -272,7 +270,7 @@ the result is the mean. Use this for material detail. Changing the field used fo
 
 For a volume, use `fbmVolumeLod(q, octaves, footprint)` with all distances in the lattice space of `q`.
 For isotropic scale `s`, start with `s * max(t * pixelAngle, ds)` for distance `t` and ray step `ds`.
-A footprint of 0.5 removes all bands. At zero footprint the result matches `fbm(q, octaves, 2.02, 0.5)`.
+A footprint of 0.5 removes all bands. At zero footprint the result matches `fbm3dWith(q, octaves, 2.02, 0.5)`.
 The cloud study deliberately filters less along grazing rays to retain distant form. Verify that choice in
 motion and against the Still preset. The light march has its own step length and footprint.
 

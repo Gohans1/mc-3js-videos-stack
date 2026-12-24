@@ -1,8 +1,8 @@
 # High-quality water: surface, optics and integration
 
-Use `templates/coastal-water.glsl` for shallow water with a visible seabed and shoreline. Use the existing
-`ocean.glsl` for open-water swell, filtered microdetail, curvature foam and atmospheric sun glitter. Reusable
-wave/optics functions are in `glsl/water.glsl`. Quality depends on the target scene, resolution and rendering budget;
+Use `templates/coastal-water.wgsl` for shallow water with a visible seabed and shoreline. Use the existing
+`ocean.wgsl` for open-water swell, filtered microdetail, curvature foam and atmospheric sun glitter. Reusable
+wave/optics functions are in `wgsl/water.wgsl`. Quality depends on the target scene, resolution and rendering budget;
 there is no single shader that is highest quality in every setting.
 
 ## Contents
@@ -20,8 +20,8 @@ there is no single shader that is highest quality in every setting.
 
 | Target | Start from | Features that matter most |
 |---|---|---|
-| Clear coast / lagoon | `coastal-water.glsl` | Correct seabed intersections, refraction, depth absorption, shore contact |
-| Open ocean | `ocean.glsl` | Wave spectrum, distance filtering, wide glints, whitecaps, atmosphere |
+| Clear coast / lagoon | `coastal-water.wgsl` | Correct seabed intersections, refraction, depth absorption, shore contact |
+| Open ocean | `ocean.wgsl` | Wave spectrum, distance filtering, wide glints, whitecaps, atmosphere |
 | Calm reflective lake | Coastal optics + low wave amplitudes | Reflected surroundings, low-frequency ripples, depth tint |
 | River | Terrain corridor + flow-oriented waves | Surface slope, varying velocity, bank interaction, foam advection |
 | Underwater view | Separate inside-medium camera path | Correct IOR direction, TIR, fog/scattering, shafts and surface underside |
@@ -55,18 +55,18 @@ geometry and shore contact, not to claim a photoreal island asset or a coupled c
 ## Wave geometry and normals
 
 `waterDispersion(k, depth, g)` evaluates `sqrt(g*k*tanh(k*depth))`. `waterWaveD` returns
-`vec4(height, dh/dx, dh/dz, Laplacian)` for one wave. Wavelength/amplitude/depth are meters, time is seconds,
+`vec4f(height, dh/dx, dh/dz, Laplacian)` for one wave. Wavelength/amplitude/depth are meters, time is seconds,
 gravity is m/s², and input direction is normalized internally. A zero direction uses +X.
 
-```glsl
-vec4 coastalWaveSample(vec2 worldXZ, float time, float pixelFootprintMeters) {
-    vec4 swell = waterWaveD(worldXZ, time, vec2(0.8,0.6), 4.5, 0.075, 3.0, pixelFootprintMeters);
-    vec4 chop = waterWaveD(worldXZ, time, vec2(-0.3,0.9), 1.2, 0.018, 3.0, pixelFootprintMeters);
+```wgsl
+fn coastalWaveSample(worldXZ: vec2f, time: f32, pixelFootprintMeters: f32) -> vec4f {
+    let swell = waterWaveD(worldXZ, time, vec2f(0.8,0.6), 4.5, 0.075, 3.0, pixelFootprintMeters);
+    let chop = waterWaveD(worldXZ, time, vec2f(-0.3,0.9), 1.2, 0.018, 3.0, pixelFootprintMeters);
     return swell + chop;
 }
 ```
 
-Convert the summed slope to `normalize(vec3(-dh_dx, 1, -dh_dz))`. The analytic derivatives treat footprint as
+Convert the summed slope to `normalize(vec3f(-dh_dx, 1, -dh_dz))`. The analytic derivatives treat footprint as
 constant locally. If amplitude, depth or direction varies with position, include the derivatives of that envelope
 or phase, or use finite differences on the complete field. Applying spatial shoaling to height while ignoring it
 in normals produces inconsistent glints.
@@ -81,12 +81,12 @@ Use the refracted path to the bottom, not vertical water depth, for absorption. 
 per meter. Red attenuating faster than green/blue can give clear water its depth-dependent hue. The values in the
 demo are artistic coefficients, not measured ocean-water data.
 
-```glsl
-vec3 coastalOpticalMix(vec3 reflectedLight, vec3 bottomLight, vec3 scatterColor,
-                     vec3 extinctionPerMeter, float refractedPath, float cosIncident) {
-    float F = fresnelDielectric(cosIncident, 1.0, 1.333);
-    vec3 T = beerTransmittance(extinctionPerMeter, refractedPath);
-    vec3 transmittedLight = bottomLight * T + scatterColor * (1.0 - T);
+```wgsl
+fn coastalOpticalMix(reflectedLight: vec3f, bottomLight: vec3f, scatterColor: vec3f,
+                     extinctionPerMeter: vec3f, refractedPath: f32, cosIncident: f32) -> vec3f {
+    let F = fresnelDielectric(cosIncident, 1.0, 1.333);
+    let T = beerTransmittance(extinctionPerMeter, refractedPath);
+    let transmittedLight = bottomLight * T + scatterColor * (1.0 - T);
     return reflectedLight * F + transmittedLight * (1.0 - F);
 }
 ```
@@ -159,4 +159,4 @@ inspected for shore leaks, missing horizon samples, aliasing and reflected-land 
 - [GPU Gems 2 chapter 19](https://developer.nvidia.com/gpugems/gpugems2/part-ii-shading-lighting-and-shadows/chapter-19-generic-refraction-simulation):
   scene-buffer refraction as an engine-side alternative; not the actual ray-to-heightfield method used here.
 
-All shipped implementations are original MIT GLSL, with technique credits in `CREDITS.md`.
+All shipped implementations are original MIT code, with technique credits in `CREDITS.md`.

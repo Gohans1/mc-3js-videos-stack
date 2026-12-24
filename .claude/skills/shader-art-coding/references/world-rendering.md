@@ -1,6 +1,6 @@
 # Building a world around a shot
 
-Start at the camera and choose what needs to survive movement. Each of the following studies has a working template or pair of passes, an offline viewer control and a diagnostic view.
+Start at the camera and choose what needs to survive movement. Each of the following studies has a working template or pair of passes, a control in the preview page and a diagnostic view.
 
 | Shot | Representation and controls | A concrete review |
 |---|---|---|
@@ -11,7 +11,7 @@ Start at the camera and choose what needs to survive movement. Each of the follo
 | Cross a forest detail boundary | `cloudline-forest` layers seven ridges. A projected branch error blends six explicit boughs into a crown proxy. | Lower Branch error to reveal more boughs. In the detail view, inspect adjacent trees across the transition, then resize and compare coverage at the same camera position. |
 | Examine color bleeding | `pigment-chamber` evaluates an area light and a one-bounce approximation on two colored walls. Move the lamp with Wall bounce at zero, then restore bounce. | Compare the channels in Direct / left / right bounce. The sphere can occlude a lighting segment even where both endpoints face each other. |
 | Retain diffuse transport | `room-radiosity` stores 80 wall patches in a 20 × 4 floating-point texture. Frame zero seeds direct light. Three further Jacobi passes gather from the previous texture. | Move the lamp while paused. Wall colors should update immediately. Set Indirect contribution to zero to isolate direct illumination. Keep ping-pong textures separate and sample only the previous iteration. |
-| Relight a curled leaf | `curled-leaf-transfer` bakes front and back real SH (L=0..3) irradiance into a 512 × 64 RGBA16F atlas once on load, then multiplies by exact procedural lamina albedo and Beer-Lambert transmittance at full pixel resolution. | Sweep Lamp angle across the fold while comparing Transfer reconstruction, Direct-only, Indirect-only, Reference, Coarse proxy (8×8), and Order-3 SH. Raise Lamp intensity at grazing incidence to expose SH negative lobes, then lower SH window to inspect the ringing/softness trade-off. |
+| Relight a curled leaf | `curled-leaf-transfer` bakes front and back real SH (L=0..3) irradiance into a 512 × 64 `rgba16float` atlas once on load, then multiplies by exact procedural lamina albedo and Beer-Lambert transmittance at full pixel resolution. | Sweep Lamp angle across the fold while comparing Transfer reconstruction, Direct-only, Indirect-only, Reference, Coarse proxy (8×8), and Order-3 SH. Raise Lamp intensity at grazing incidence to expose SH negative lobes, then lower SH window to inspect the ringing/softness trade-off. |
 
 ## Representation and cost
 
@@ -25,4 +25,4 @@ Start at the camera and choose what needs to survive movement. Each of the follo
 
 ## Working at engine scale
 
-In a full shader-skills checkout, open `worlds/README.md` for a subsystem map and `worlds/catalog.md` for the complete file index. The dive includes world construction, WebGPU materials, camera collision, quality levels and procedural audio. The landscape includes clustered geometry, streaming, weather, GI, water, a bake pipeline and a browser editor. Installed skill users can use all seven studies directly from this package.
+In the upstream [shader-skills](https://github.com/gokayfem/shader-skills) repository, open `worlds/README.md` for a subsystem map and `worlds/catalog.md` for the complete file index. The dive includes world construction, WebGPU materials, camera collision, quality levels and procedural audio. The landscape includes clustered geometry, streaming, weather, GI, water, a bake pipeline and a browser editor.

@@ -3,7 +3,7 @@
 // analytic SDFs, alongside an exact closed oriented triangle-mesh calibration octahedron (udTriangle +
 // triangleSolidAngle generalized winding number). Supports conservative stepping with zero-crossing bisection
 // refinement vs naive sphere tracing, cutaway inspection, and world-space error / missed-wall diagnostics.
-// Paste-ready version: python3 scripts/glsl_tools.py bundle templates/mesh-sdf-baker.glsl -o scene.glsl
+// Self-contained version: shader bundle templates/mesh-sdf-baker.wgsl -o scene.wgsl
 // @render time=0.0
 // @variant DEBUG_MODE=1
 // @variant DEBUG_MODE=5

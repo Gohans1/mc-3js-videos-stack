@@ -1,6 +1,6 @@
 # Stochastic material sampling and local masks
 
-Use the [patinated brass template](../templates/patinated-brass.glsl) for surfaces that combine repeating stock material with placed details. Timber, plaster and glazed ceramic can use the same separation. The example uses an analytic tile so the standalone shader needs no textures.
+Use the [patinated brass template](../templates/patinated-brass.wgsl) for surfaces that combine repeating stock material with placed details. Timber, plaster and glazed ceramic can use the same separation. The example uses an analytic tile so the standalone shader needs no textures.
 
 ## Inspect the panel
 
@@ -12,7 +12,7 @@ Select **Relief normals** to see how the same grain shapes the lit surface. The 
 
 ## Using image textures
 
-For a texture-backed version, reuse each vertex's UV transform for the color, normal and roughness samples. Transform the pixel gradients along with the UVs and supply them to `textureGrad` to select the mip from the continuous footprint. Hash offsets and chart changes can corrupt an implicit footprint at boundaries. Rotate sampled tangent-space normal offsets back into the common surface frame before blending and normalizing. Filter color in linear light and treat masks as linear scalar data.
+For a texture-backed version, reuse each vertex's UV transform for the color, normal and roughness samples. Transform the pixel gradients along with the UVs and supply them to `textureSampleGrad` to select the mip from the continuous footprint. Hash offsets and chart changes can corrupt an implicit footprint at boundaries. Rotate sampled tangent-space normal offsets back into the common surface frame before blending and normalizing. Filter color in linear light and treat masks as linear scalar data.
 
 Keep lettering, joints and trim in their own authored coordinates. If baking a repeating primary-UV mask into a secondary atlas, use the mesh triangles to map corresponding points. Two faces can share the same secondary UV while requiring different primary-mask values. Give those faces distinct output charts before baking and pad their borders for filtering.
 

@@ -43,7 +43,7 @@ For constructed objects (buildings, machines, tiled and modular props):
 ## Debugging Ritual
 
 When a shader fails visually, inspect fields instead of guessing. Every shader in this pack declares
-`#define DEBUG_MODE 0` (Shadertoy has no custom uniforms) and uses one numbering:
+`const DEBUG_MODE: i32 = 0;` (the tools set it, and an unused view costs nothing) and uses one numbering:
 
 | Mode | Shows | Library helper | Look for |
 |---|---|---|---|
@@ -81,7 +81,7 @@ This prevents the common mistake of remembering the final image but missing the 
 
 ## Common Failure Modes
 
-- Aspect distortion: coordinates divide by `iResolution.x` and `iResolution.y` inconsistently.
+- Aspect distortion: coordinates divide by `frame.resolution.x` and `frame.resolution.y` inconsistently.
 - Dead noise: high-frequency noise is added before the large form works.
 - Mushy SDFs: smooth unions use a radius larger than the feature scale.
 - Lost material IDs: geometry distance and material assignment are separated incorrectly.
@@ -111,4 +111,4 @@ When presenting a shader, include:
 - Debug controls or intermediate fields.
 - Tuning knobs.
 - Performance notes if raymarching, fbm, shadows, or volumetrics are involved.
-- Whether it was compile-checked (`scripts/glsl_tools.py check`), and how.
+- Whether `shader check` compiled it, and where it was drawn.

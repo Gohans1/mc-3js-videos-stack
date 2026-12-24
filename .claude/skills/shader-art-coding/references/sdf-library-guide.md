@@ -1,7 +1,7 @@
-# Modeling With the GLSL Library
+# Modeling With the WGSL Library
 
-How to build shapes and patterns with `glsl/`: the scene contract, which distances can be trusted for what,
-blending, repetition, deformation, noise, and the WebGL pitfalls that break shaders on Shadertoy.
+How to build shapes and patterns with `wgsl/`: the scene contract, which distances can be trusted for what,
+blending, repetition, deformation, noise, and the WGSL pitfalls that break shaders.
 
 ## Contents
 
@@ -14,43 +14,42 @@ blending, repetition, deformation, noise, and the WebGL pitfalls that break shad
 - [From 2D to 3D](#from-2d-to-3d)
 - [Noise and hashing](#noise-and-hashing)
 - [Shaping functions](#shaping-functions)
-- [WebGL and Shadertoy pitfalls](#webgl-and-shadertoy-pitfalls)
+- [WGSL pitfalls](#wgsl-pitfalls)
 - [Debugging fields](#debugging-fields)
 
 ## Workflow
 
-1. Find building blocks: `python3 scripts/glsl_tools.py search petal leaf` or read `references/library-index.md`.
-2. Write the shader against library names (`sdRoundCone`, `smin`, `fbm`, `softShadow`, ...) without pasting them.
-3. Bundle: `python3 scripts/glsl_tools.py bundle shader.glsl -o out.glsl` inlines the referenced helper families, in
-   declaration order, so `out.glsl` pastes straight into Shadertoy.
-4. Check: `python3 scripts/glsl_tools.py check out.glsl --standalone` lints for WebGL1 leftovers, sine hashes, missing `mainImage`,
-   and compiles with `glslangValidator` when installed.
+1. Find building blocks: `shader search petal leaf` or read `references/library-index.md`.
+2. Write the shader against library names (`sdRoundCone`, `smin`, `fbm2d` / `fbm3d`, `softShadow`, ...) without pasting them.
+3. Check: `shader check shader.wgsl` looks for sine hashes, reversed `smoothstep` edges and a missing `mainImage`, then
+   compiles with Chrome's WebGPU.
+4. Bundle: `shader bundle shader.wgsl -o out.wgsl` inlines the helpers it uses, in declaration order.
 
-Scene contract for raymarching: define `vec2 map(vec3 p)` returning `vec2(distance, materialId)`. `raymarch`,
+Scene contract for raymarching: define `fn map(p: vec3f) -> vec2f` returning `vec2f(distance, materialId)`. `raymarch`,
 `calcNormal`, `softShadow`, `calcAO` and `sdfThickness` all call it. Combine objects with plain comparisons:
 
-```glsl
-vec2 map(vec3 p) {
-    vec2 res = vec2(p.y, 1.0);                                  // ground, material 1
-    float body = sdRoundCone(p - vec3(0.0, 0.3, 0.0), 0.35, 0.18, 0.6);
-    if (body < res.x) res = vec2(body, 2.0);                     // material 2
+```wgsl
+fn map(p: vec3f) -> vec2f {
+    var res = vec2f(p.y, 1.0);                                  // ground, material 1
+    let body = sdRoundCone(p - vec3f(0.0, 0.3, 0.0), 0.35, 0.18, 0.6);
+    if (body < res.x) { res = vec2f(body, 2.0); }                     // material 2
     return res;
 }
 ```
 
 ## Coordinates and local spaces
 
-- Screen: `vec2 uv = (2.0 * fragCoord - iResolution.xy) / iResolution.y;` (y in [-1, 1], aspect preserved).
-  One pixel is `2.0 / iResolution.y` in these units.
-- Move or rotate the point, never the shape: `sdBox(p - center, size)`, `q.xz = rot2(angle) * q.xz`.
-  `rot2(a) * v` rotates v counter-clockwise by a. A hand-written `mat2(c, -s, s, c)` rotates the other way.
+- Screen: `let uv = (2.0 * fragCoord - frame.resolution.xy) / frame.resolution.y;` (y in [-1, 1], aspect preserved).
+  One pixel is `2.0 / frame.resolution.y` in these units.
+- Move or rotate the point, never the shape: `sdBox(p - center, size)`, `let t = rot2(angle) * q.xz; q = vec3f(t.x, q.y, t.y);`.
+  `rot2(a) * v` rotates v counter-clockwise by a. A hand-written `mat2x2f(c, -s, s, c)` rotates the other way.
 - Uniform scale keeps distances exact if you scale the result back: `sdShape(p / s) * s`.
   Non-uniform scale is only a bound: multiply by the smallest scale factor.
-- Mirror for symmetry, then break it: `p.x = abs(p.x)` makes two eyes from one; add asymmetry after.
+- Mirror for symmetry, then break it: `q.x = abs(q.x)` makes two eyes from one; add asymmetry after.
 
 ## Exact, bound, approx
 
-Every SDF in the library is tagged and tested on the GPU (`tests/properties.py`):
+Every SDF in the library is tagged:
 
 | Tag | Meaning | Safe for |
 |---|---|---|
@@ -71,7 +70,7 @@ the distance by L or pass `stepScale = 1/L` to `raymarch`.
 - `smin(a, b, k)`: k is the blend width in distance units; shapes start blending when `|a - b| < k`, and the
   maximum bulge is `k/4`. Use `sminCubic` for close-up glossy surfaces (C2, no seam in highlights).
 - `sminBlend` also returns a weight: use it to blend material colors across the join (skin into cloth, glaze into
-  glaze). See `templates/raymarch-sdf.glsl`.
+  glaze). See `templates/raymarch-sdf.wgsl`.
 - Smooth unions are not associative. Blend in a fixed order (torso, then limbs, then details), and keep k smaller
   than the smallest feature being blended.
 - `opChamferUnion`, `opStairsUnion`, `opEngrave` assume the surfaces meet at about 90 degrees. Keep r much smaller
@@ -79,21 +78,22 @@ the distance by L or pass `stepScale = 1/L` to `raymarch`.
 
 ## Repetition
 
-`domRepeat(p, s)` evaluates a single cell. That is exact only when every instance is identical and stays inside its
+`domRepeat3d(p, s)` evaluates a single cell. That is exact only when every instance is identical and stays inside its
 own cell. If instances vary (random height, radius, rotation, jitter), the nearest surface may belong to a neighbor
 cell. Then you must check the neighbors on the side the point leans toward:
 
-```glsl
-float sdPillarField(vec3 p, float spacing) {
-    vec2 id = domRepeatId(p.xz, vec2(spacing));
-    vec2 side = sign(p.xz - spacing * id);
-    float d = 1e10;
-    for (int j = 0; j < 2; j++)
-    for (int i = 0; i < 2; i++) {
-        vec2 cell = id + vec2(float(i), float(j)) * side;
-        float h = mix(0.5, 2.0, hash12(cell));
-        vec3 q = vec3(p.x - spacing * cell.x, p.y - h, p.z - spacing * cell.y);
-        d = min(d, sdRoundBox(q, vec3(0.2, h, 0.2), 0.03));
+```wgsl
+fn sdPillarField(p: vec3f, spacing: f32) -> f32 {
+    let id = domRepeatId2d(p.xz, vec2f(spacing));
+    let side = sign(p.xz - spacing * id);
+    var d = 1e10;
+    for (var j = 0; j < 2; j++) {
+    for (var i = 0; i < 2; i++) {
+        let cell = id + vec2f(f32(i), f32(j)) * side;
+        let h = mix(0.5, 2.0, hash12(cell));
+        let q = vec3f(p.x - spacing * cell.x, p.y - h, p.z - spacing * cell.y);
+        d = min(d, sdRoundBox(q, vec3f(0.2, h, 0.2), 0.03));
+    }
     }
     return d;
 }
@@ -103,21 +103,21 @@ Polar repetition has the same rule. `domPolar` is exact for shapes symmetric abo
 asymmetric or varying petals, evaluate the sector and the neighbor p leans toward. `domPolarPair` returns both ids
 and `domPolarSector` rotates into either one:
 
-```glsl
-float sdPetalRing(vec2 p, float n) {
-    vec2 ids = domPolarPair(p, n);
-    float d = 1e10;
-    for (int i = 0; i < 2; i++) {
-        float k = (i == 0) ? ids.x : ids.y;
-        vec2 q = domPolarSector(p, k, n);                  // this sector's center line on +X
-        float len = 0.5 + 0.2 * hash11(k);                 // per-petal length
-        d = min(d, sdUnevenCapsule(vec2(q.y, q.x - 0.15), 0.08, 0.02, len));
+```wgsl
+fn sdPetalRing(p: vec2f, n: f32) -> f32 {
+    let ids = domPolarPair(p, n);
+    var d = 1e10;
+    for (var i = 0; i < 2; i++) {
+        let k = select(ids.y, ids.x, i == 0);
+        let q = domPolarSector(p, k, n);                  // this sector's center line on +X
+        let len = 0.5 + 0.2 * hash11(k);                 // per-petal length
+        d = min(d, sdUnevenCapsule(vec2f(q.y, q.x - 0.15), 0.08, 0.02, len));
     }
     return d;
 }
 ```
 
-Other repetition tools: `domRepeatLimited` (finite grids of windows, keys, posts), `domRepeatMirror` (neighbors
+Other repetition tools: `domRepeatLimited2d` / `domRepeatLimited3d` (finite grids of windows, keys, posts), `domRepeatMirror` (neighbors
 flipped so border-touching shapes join seamlessly), `domFold` (kaleidoscopes, KIFS fractals).
 
 ## Deformation, displacement and warps
@@ -146,40 +146,40 @@ Get as close as possible with exact operations first, then add the smallest disp
   between machines and degrades at large coordinates.
 - Use noise in tiers: low frequency for silhouette and mass, mid for material breakup, high for grain. Do not use
   the same noise for shape, color and roughness. Offset or rotate the inputs so the controls stay independent.
-- Picking a noise: `gradientNoise` / `fbm` for general use, `simplexNoiseD` for isotropic noise with a gradient (animate
-  its rotation for flow noise that churns in place), `valueNoiseD` / `gradientNoiseD` (2D and 3D) when you need
-  analytic normals, `erodedFbm` for mountains, `ridgedFbm` for crests and veins, `turbulence` for creased fire and
-  marble veins, `billowFbm` for puffy lobes, `warpedFbm` for marble and smoke, `voronoi` for cells and stones,
-  `voronoiBorder` for constant-width cracks and leading, `smoothVoronoi` for soft organic cells, `curlNoise` (2D or
+- Picking a noise: `gradientNoise2d` / `gradientNoise3d` / `fbm2d` / `fbm3d` for general use, `simplexNoiseD` for isotropic noise with a gradient (animate
+  its rotation for flow noise that churns in place), `valueNoiseD` / `gradientNoiseD2d` / `gradientNoiseD3d` (2D and 3D) when you need
+  analytic normals, `erodedFbm` for mountains, `ridgedFbm` for crests and veins, `turbulence2d` / `turbulence3d` for creased fire and
+  marble veins, `billowFbm2d` / `billowFbm3d` for puffy lobes, `warpedFbm` for marble and smoke, `voronoi` for cells and stones,
+  `voronoiBorder` for constant-width cracks and leading, `smoothVoronoi` for soft organic cells, `curlNoise2d` / `curlNoise3d` (2D or
   3D) for divergence-free swirling flow.
-- Keep coordinates bounded: float precision is about 0.001 at 1e4 and 0.008 at 1e5. Wrap long animations with `mod`.
+- Keep coordinates bounded: float precision is about 0.001 at 1e4 and 0.008 at 1e5. Wrap long animations with `modf1`.
 
 ## Shaping functions
 
-`common.glsl` has the classic art-control curves: `linearstep`, `cubicPulse` (bands and rings), `expImpulse`
+`common.wgsl` has the classic art-control curves: `linearstep`, `cubicPulse` (bands and rings), `expImpulse`
 (impacts, heartbeats), `gain` (contrast around 0.5), `parabola` (petal and leaf width along length),
 `almostIdentity` (soft floors). Name masks by their visual role (`snowMask`, `rimMask`) and show each as grayscale
 before it drives color.
 
-## WebGL and Shadertoy pitfalls
+## WGSL pitfalls
 
-- No `?:` on structs (WebGL rejects it). Pack results into `vec2`/`vec4`, or use `if`.
-- No implicit int to float: `2 * PI`, `clamp(x, 0, 1)` and `sqrt(2)` fail. Write `2.0`, `0.0`, `1.0`.
-- `mod(x, y)` is floor-based (always >= 0 for y > 0); `int()` truncates toward zero, so floor before converting.
-- `round()` at .5 is implementation-defined. Use `floor(x + 0.5)`.
-- `atan(y, x)` is undefined at (0, 0); `pow(negative, y)`, `sqrt(negative)`, `acos(|x| > 1)`, `log2(0)` and
-  `normalize(vec3(0))` produce NaN. Clamp or guard; one NaN poisons an AA average.
-- `smoothstep(e0, e1, x)` with `e0 >= e1` is undefined in GLSL ES 3.00. Use `1.0 - smoothstep(e1, e0, x)`.
-- `dFdx`/`dFdy`/`fwidth` are undefined inside non-uniform branches and loops. Compute them before branching, or use
-  an explicit pixel size (`fillAA(d, px)`).
-- Large `map()` functions inlined into several loops can crash WebGL compilers. The library's loops start at
-  `ZERO` (`min(iFrame, 0)`) to prevent that; copy the trick into your own loops that call `map`.
-- Shadertoy provides `#version`, precision and uniforms; never add your own `#version`. There are no custom
-  uniforms (no `iDebugMode`), so use `#define DEBUG_MODE 0`.
+- Numbers do not mix: `f32(i) * 0.5`, never `i * 0.5` with an integer variable. A bare literal such as `2` adapts to its
+  neighbour, a variable does not.
+- `%` keeps the sign of the left side. The library's `floorMod` to `floorMod4d` are always >= 0 for a positive divisor, as GLSL's `mod` is.
+- `select(no, yes, condition)` works out both sides. Use `if` when one side is slow or divides by zero.
+- Function arguments are read-only: copy them into a `var` to change them. Only one component of a vector can be assigned at a time.
+- `textureSample`, `dpdx`, `dpdy` and `fwidth` need uniform control flow. Behind a branch that depends on the pixel, use
+  `textureSampleLevel(t, s, uv, 0.0)` and an explicit pixel size (`fillAAPx(d, px)`).
+- `smoothstep(e0, e1, x)` needs `e0 < e1`. Use `1.0 - smoothstep(lo, hi, x)` for a falling ramp; the checker refuses the reverse.
+- `atan2(0, 0)`, `pow` of a negative, `sqrt` of a negative, `acos(|x| > 1)`, `log2(0)` and `normalize(vec3f(0))` are
+  undefined. Clamp or guard; one NaN poisons an AA average. A constant expression that overflows is a compile error.
+- `u32(x)` of a negative float clamps to zero. Go through `i32` first: `vec2u(vec2i(floor(p)))`.
+- `round` goes to the even neighbour at .5. Use `floor(x + 0.5)`.
+- `array[i]` with a variable `i` needs the array in a `var`, or in a `const`.
 
 ## Debugging fields
 
-Use the pack's `DEBUG_MODE` convention (see `glsl/debug.glsl` and `composition-and-debugging.md`):
+Use the pack's `DEBUG_MODE` convention (see `wgsl/debug.wgsl` and `composition-and-debugging.md`):
 `0` final, `1` distance field, `2` normals, `3` material ids, `4` step count, `5` masks, `6` lighting terms.
 
 - `debugDistance(d)` on a 2D slice through the scene reveals wrong signs, bad scale and kinked blends.

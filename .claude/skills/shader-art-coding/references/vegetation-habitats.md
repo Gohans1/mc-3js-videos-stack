@@ -1,6 +1,6 @@
 # Vegetation habitats
 
-The [woodland edge shader](../templates/woodland-edge.glsl) draws an overhead vegetation study. Start with the fixed camera so changes in placement are easy to see. The stream animates while plants stay rooted.
+The [woodland edge shader](../templates/woodland-edge.wgsl) draws an overhead vegetation study. Start with the fixed camera so changes in placement are easy to see. The stream animates while plants stay rooted.
 
 **Follow a grove from water to meadow.** Each world-space cell supplies a stable founder and two smaller candidates nearby. Moisture favors alder on the banks. A slower site field admits oak groves on dry ground. Water excludes roots. The crown radius and position of each surviving tree contribute to canopy cover at the ground plant's root. Ground plants use that cover and the same moisture field to select damp shade for ferns, partial cover for shrubs, and open dry ground for flowers. These are illustrative habitat preferences. This small, stateless model generates one cohort of neighbors; it does not simulate years of competition or growth.
 

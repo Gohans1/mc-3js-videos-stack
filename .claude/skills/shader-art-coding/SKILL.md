@@ -1,17 +1,18 @@
 ---
 name: shader-art-coding
 description: >-
-  Create, debug, optimize, port and explain procedural GLSL fragment shaders for Shadertoy
-  (mainImage) and WebGL2 (GLSL ES 3.00). Use for .frag or .glsl code, SDF raymarching,
-  procedural textures, terrain, water, volumetric clouds, generative graphics, lighting and
-  multipass feedback. Includes a tested shader library, bundler, checker and offline preview.
+  Create, debug, optimize, port and explain procedural WGSL fragment shaders for WebGPU and three.js
+  (TSL, wgslFn). Use for .wgsl code, SDF raymarching, procedural textures, terrain, water, volumetric
+  clouds, generative graphics, lighting and multipass feedback, and to bring in a Shadertoy or GLSL
+  (.frag, .glsl) shader. Includes a tested shader library, porter, bundler, checker and offline preview.
   Excludes HLSL, Unity ShaderLab, CSS-only graphics and non-graphics compute tasks.
 license: MIT
 metadata:
   hermes:
     tags:
       - shader
-      - glsl
+      - wgsl
+      - webgpu
       - shadertoy
       - procedural-art
       - raymarching
@@ -25,14 +26,37 @@ Start from the intended image and the target host. For a repair, reproduce the f
 camera and inputs. For an explanation, trace the relevant function and caller. Preserve the user's interface,
 including existing uniforms and texture bindings, unless a port requires changing them.
 
+## The tool
+
+Every command below is `tool/dist/shader.exe`, written `shader` in these documents. Build it once, from this folder:
+
+```sh
+powershell -File tool/build.ps1        # -Test runs the tests first
+tool/dist/shader.exe --help
+```
+
+It finds this folder from its own place, from the current folder or from `--root`. It is written in Blood (`tool/src/`) and needs an installed Chrome.
+
+| Command | Does |
+|---|---|
+| `search`, `examples`, `modules` | find library functions and the shaders that call them |
+| `snippet <names>`, `snippet --tsl` | print functions with everything they use, as WGSL or as a three.js module |
+| `port` | rewrite a GLSL or Shadertoy shader as WGSL |
+| `check` | static rules, then a compile by Chrome's WebGPU. Without files: the whole skill |
+| `bundle`, `bundle --host` | add the library code a shader uses, and uniforms and entry points for another host |
+| `shoot` | draw scenes into PNG files: `--mode all`, `--time`, `--steps`, `--set NAME=VALUE`, `--bench 60` |
+| `view` | build one HTML file with live scenes and controls |
+| `sdf` | bake a closed mesh into a distance field |
+
+`shoot` waits for the film repository's graphics card lock; `check` does not draw and takes no lock.
+
 ## Workflow
 
 1. **Choose a representation.** For a new visual, identify its subject, framing, material, lighting and motion.
-   Look for ready-to-use examples first in [GLSL Studies](https://github.com/gokayfem/glsl-studies). Match a
-   preview by subject, then check the source, license, uniforms and dependencies. For offline work, diagnostics
-   or a missing match, use [the bundled examples](references/example-selection.md).
-2. **Find the working code.** Run `python scripts/glsl_tools.py search <words>` and
-   `python scripts/glsl_tools.py examples <exactName>` from this skill's directory. Read the closest
+   Match it with [the bundled examples](references/example-selection.md). For more, look in
+   [GLSL Studies](https://github.com/gokayfem/glsl-studies), check the source, licence and dependencies, and
+   port what you take.
+2. **Find the working code.** Run `shader search <words>` and `shader examples <exactName>`. Read the closest
    implementation and its actual debug branches. Call the library helpers by name.
 3. **Render early.** Establish aspect ratio, silhouette and lighting first. Inspect a diagnostic for the
    changed feature, then check the final image at the target resolution. Compare multiple frames for motion,
@@ -41,35 +65,47 @@ including existing uniforms and texture bindings, unless a port requires changin
    compare median and p95 frame time, and check the same views for lost detail or shimmer. Identify the GPU,
    pass and timing method. Report any check you could not run.
 
-## Validate and preview
+## A shader, checked and drawn
 
-For a single Shadertoy image pass, run these commands from the installed skill folder with paths to your working files.
-Keep the editable source separate from the output.
+```wgsl
+// @render time=1.5
+const DEBUG_MODE: i32 = 0;
+// @knob GLOW 0 2 0.05 Glow
+const GLOW: f32 = 0.8;
 
-```sh
-python scripts/glsl_tools.py bundle shader.glsl -o out.glsl
-python scripts/glsl_tools.py check out.glsl --standalone
-python scripts/build_viewer.py preview.html --shader out.glsl
+fn mainImage(fragCoord: vec2f) -> vec4f {
+    let uv = (2.0 * fragCoord - frame.resolution) / frame.resolution.y;
+    let d = sdStar(uv, 0.6, 5, 3.0);
+    if (DEBUG_MODE == 1) { return vec4f(debugDistance(d), 1.0); }
+    var col = mix(vec3f(0.02, 0.03, 0.06), srgbToLinear(vec3f(1.0, 0.75, 0.3)), fillAAPx(d, 2.0 / frame.resolution.y));
+    col += GLOW * vec3f(0.9, 0.4, 0.1) * exp(-6.0 * max(d, 0.0)) * (0.8 + 0.2 * sin(frame.time));
+    return vec4f(linearToSrgb(tonemapAgX(col)) + ditherTPDF(fragCoord, frame.index), 1.0);
+}
 ```
 
-The scripts use Python 3's standard library. The checker injects the Shadertoy host wrapper. `--standalone`
-prevents it from silently adding missing library functions. Without glslangValidator it only lints.
-Add `--require-compiler` when compilation is required. Use `--variants` to compile all combinations of
-the annotated presets and defaults. Fix errors before delivery.
+```sh
+shader check star.wgsl
+shader shoot star.wgsl --size 1280x720 --mode all -o out
+shader view star.wgsl -o star.html
+```
 
-Open the HTML in a WebGL2 browser. Try `preview.html?paused=1&mode=2` for the normal view if defined.
-Use `// @render time=4.0` to choose the initial time. Pair `#define QUALITY 2 // 1 fast | 2 balanced | 3 detailed` with separate
-`// @variant QUALITY=1` and `// @variant QUALITY=3` lines to enable a preset selector.
-The single-file preview has no external textures or feedback. For the bundled multipass studies run
-`python scripts/build_viewer.py studies.html` and trace the writer, sampler and first frame after reset.
+Library functions need no import: `check`, `shoot`, `view` and `bundle` add what the shader calls. Then look at the
+pictures. For a scene of several passes, add a folder to `multipass/` with a `scene.json`
+([how](references/shadertoy-to-wgsl.md#several-passes)).
+
+Comments the tools read: `// @render time=4.0` sets the first time, `// @mode 2 Normals` names a debug view,
+`// @knob NAME min max step label` above a `const` makes a control, and `// @variant QUALITY=1` declares another
+quality level.
 
 ## Conventions
 
-- **Coordinates:** `vec2 uv = (2.0 * fragCoord - iResolution.xy) / iResolution.y;`, so one pixel is
-  `2.0 / iResolution.y`.
-- **Scene contract:** `vec2 map(vec3 p)` returns `vec2(distance, materialId)`. `raymarch`, `calcNormal`,
+- **Uniforms:** `frame.resolution`, `frame.time`, `frame.delta`, `frame.index`, `frame.mouse`, `frame.date`. Textures are
+  `iChannel0` to `iChannel3`, each with a sampler `iChannel0Sampler`.
+- **Coordinates:** `fragCoord` is in pixels with y up, and texture row 0 is the bottom.
+  `let uv = (2.0 * fragCoord - frame.resolution) / frame.resolution.y;`, so one pixel is `2.0 / frame.resolution.y`.
+- **Scene contract:** `fn map(p: vec3f) -> vec2f` returns `vec2f(distance, materialId)`. `raymarch`, `calcNormal`,
   `softShadow`, `calcAO` and `sdfThickness` all use it.
-- **Debug:** `#define DEBUG_MODE 0` with 0 final, 1 distance field, 2 normals, 3 ids, 4 steps, 5 masks,
+- **Debug:** `const DEBUG_MODE: i32 = 0;` with 0 final, 1 distance field, 2 normals, 3 ids, 4 steps, 5 masks,
   6 lighting terms.
 - **Color pipeline:** light in linear and decode picked colors with `srgbToLinear`. Then exposure, then the
   tonemap (`tonemapAgX` by default, per AA sample), then the average, then `linearToSrgb` once, then
@@ -77,17 +113,35 @@ The single-file preview has no external textures or feedback. For the bundled mu
 - **Distances:** respect the `@exact` / `@bound` / `@approx` tags. If a deformation pushes Lipschitz above 1,
   divide the distance or lower the `stepScale` of `raymarch`.
 
-## Shadertoy and portability checks
+## WGSL rules that break shaders
 
-- For Shadertoy, omit `#version`, custom uniforms, `gl_FragColor`, `texture2D` and `iGlobalTime`.
-  A standalone WebGL2 fragment shader needs its own version, precision, uniforms, output and `main` wrapper.
-- No `?:` on structs. Use `vec2(distance, id)` or `if`.
-- Write float literals: `2.0 * PI`, `clamp(x, 0.0, 1.0)`.
-- Prefer `hash12`, `hash22` or `hash33` on integer cell IDs. The checker rejects sine hashes.
-  When porting, compare density and contrast because changing the hash changes individual features.
+- Sample with `textureSampleLevel(t, s, uv, 0.0)` in loops and branches. `textureSample`, `dpdx`, `dpdy` and `fwidth` need
+  every pixel to arrive, or the shader does not compile.
+- `rgba32float` cannot be filtered: load whole texels with `textureLoad`, or use `rgba16float`.
 - Keep `smoothstep` edges increasing. Use `1.0 - smoothstep(lo, hi, x)` for a falling ramp.
-- Guard NaN sources: `atan(0, 0)`, `pow` of negatives, `sqrt` of negatives, `normalize(vec3(0))`.
-- Keep `dFdx` / `fwidth` out of non-uniform branches and loops, or use an explicit pixel size.
+- Hash whole-number cell ids with `hash12`, `hash22` or `hash33`. The checker rejects sine hashes.
+- `%` keeps the sign of the left side. Use `floorMod` for repetition.
+- `select(no, yes, condition)`: the false value comes first, and both sides run.
+- Guard NaN sources: `atan2(0, 0)`, `pow` of negatives, `sqrt` of negatives, `normalize(vec3f(0))`.
+
+More in [the modeling guide](references/sdf-library-guide.md#wgsl-pitfalls).
+
+## A Shadertoy or GLSL shader
+
+This skill writes no GLSL, but the web is full of it. Port it, then fix what `check` reports:
+
+```sh
+shader port image.glsl -o scene.wgsl && shader check scene.wgsl
+```
+
+Read [references/shadertoy-to-wgsl.md](references/shadertoy-to-wgsl.md) for licences, Common tabs, buffers, and what the
+tool leaves to you.
+
+## three.js and mc-films
+
+Read `references/mc-films-threejs-bridge.md` before writing a material. In short: prefer a `film-stage` builder, take
+library functions with `shader snippet <names> --tsl`, return scene-linear light without tone mapping, drive time from
+the film's `t`, and stop when the backend is not WebGPU.
 
 ## Reference routing
 
@@ -97,7 +151,9 @@ Read only what the task needs:
 |---|---|
 | `references/subject-routing.md` | starting from a subject ("a jellyfish", "mountains"); maps formal names to subjects |
 | `references/library-index.md` | choosing functions: every library function with signature, exactness and uses |
-| `references/sdf-library-guide.md` | modeling: exactness tiers, blends, neighbor-checked repetition, deformation limits, WebGL pitfalls |
+| `references/shadertoy-to-wgsl.md` | the source is GLSL, or the scene has several passes |
+| `references/mc-films-threejs-bridge.md` | the shader goes into three.js or a film |
+| `references/sdf-library-guide.md` | modeling: exactness tiers, blends, neighbor-checked repetition, deformation limits, WGSL pitfalls |
 | `references/rendering-pipeline.md` | lighting rigs, shadows/AO, sky and fog, volumes, tonemapping, AA, performance |
 | `references/noise-use-cases.md` | choosing Perlin/value/simplex/cellular noise, fBm/ridged/billow/warp/hybrid recipes, game use cases and primary-source code links |
 | `references/procedural-buildings.md` | parcel IDs, building massing, setbacks/roofs, facade filtering, city repetition and game integration |
@@ -115,22 +171,13 @@ Read only what the task needs:
 | `references/formula-code-couples-sdf.md` | equation-to-code for organic and modular SDF features |
 | `references/formula-code-couples-terrain.md` | heightfields, density fields, accumulation, atmosphere |
 | `references/formula-code-couples-materials.md` | masks, palettes, lighting terms, polish, motion |
-| `references/mc-films-threejs-bridge.md` | **using this skill in mc-films / Three.js r187**: `bun run shader` CLI, built-in `film-stage` APIs, and linear-HDR / AgX rules |
-| `references/sota-webgl2-ecosystem-catalog.md` | **complete SOTA WebGL2/Three.js ecosystem ledger**: RTX 2060 weight tiers, all installed/ported modules, `gokayfem` 93-repo audit, gurus, deferred/rejected repos, and r187 pitfalls |
-
-## mc-films / Three.js r187
-
-When working inside `mc-films`, run `bun run shader` from the repo root or any `films/<name>/` directory (`modules`, `search`, `examples`, `snippet`, `bundle`, `check`), and read `references/mc-films-threejs-bridge.md` before writing custom GLSL:
-
-- **Prefer built-ins first:** `film-stage/shaders` (`GLSL_CHUNKS`, `applyStochasticTiling`, `applySurfaceWeathering`, `applyHeightFog`, `applyProceduralRelief`, `applyRealismDefaults`, `createShaderMaterial`), `film-stage/surfaces` (`createAnalyticWater`), and `film-stage/sky` (`createPhysicalSkyDome`, `createVolumetricCloudDome`).
-- **Extract snippets for custom GLSL:** `bun run shader snippet <fn1> [fn2...]` emits dependency-ordered GLSL helpers ready for `ShaderMaterial` or `onBeforeCompile`.
-- **Hard rules:** never double-tonemap (`film-stage/post` owns AgX + sRGB + TPDF dither; omit `#include <tonemapping_fragment>`, `#include <colorspace_fragment>`, `tonemapAgX`, `linearToSrgb`, `ditherTPDF`), never use `sin()` hashes, stay within the 16-sampler WebGL2 limit, drive time purely from `t` (`draw(t)`), and compose `onBeforeCompile` + `customProgramCacheKey`.
+| `references/ecosystem-catalog.md` | a library or shader pack was audited before: licences, ratings, and what was rejected |
 
 ## Delivery
 
-- For Shadertoy, deliver bundled `mainImage(out vec4 fragColor, in vec2 fragCoord)` source. For multipass
-  work include each pass, channel bindings, iteration order, filtering, precision and reset behavior.
+- Deliver bundled `fn mainImage(fragCoord: vec2f) -> vec4f` source, or the three.js module. For multipass work include
+  each pass with its `scene.json`: textures, order, filtering, precision and reset behavior.
 - Keep art controls near the top. Explain which settings change the look or cost and which features are
   approximations. Identify the source you adapted and any changed coordinates, material IDs or loop limits.
-- Report what you inspected, compile status, visual differences and measured tradeoffs. For a repository
-  template, annotate important quality and debug variants so the harness compiles and renders them.
+- Report what you inspected, compile status, visual differences and measured tradeoffs. For a template here,
+  annotate important quality and debug variants so the tools compile and draw them.

@@ -30,7 +30,7 @@ const SM_ORIGIN = vec2f(51.0, 31.1769145);
 const SM_WORLD_MIN = vec2f(-60.0, -42.0);
 const SM_WORLD_SPAN = vec2f(120.0, 84.0);
 
-// Shared vertical datum (m, +Y up), aligned with salt_marsh_solver and glsl-studies fixtures
+// Shared vertical datum (m, +Y up), aligned with tool/src/marsh.blood and glsl-studies fixtures
 const SM_BED_L0: f32 = -0.86;
 const SM_BED_L1: f32 = -0.68;
 const SM_OPEN: f32 = -0.62;

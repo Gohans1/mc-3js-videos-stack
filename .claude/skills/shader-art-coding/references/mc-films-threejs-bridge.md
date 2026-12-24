@@ -1,36 +1,64 @@
-# mc-films / Three.js r187 Bridge
+# Library WGSL in Three.js r187
 
 ## Contents
 
-- [CLI workflow](#cli-workflow)
-- [Built-in film-stage APIs vs custom GLSL](#built-in-film-stage-apis-vs-custom-glsl)
-- [Three.js r187 WebGL2 gotchas](#threejs-r187-webgl2-gotchas)
+- [From library to material](#from-library-to-material)
+- [A working example](#a-working-example)
+- [Nodes or WGSL](#nodes-or-wgsl)
+- [Built-in film-stage APIs first](#built-in-film-stage-apis-first)
 - [Hard mc-films rules](#hard-mc-films-rules)
 
-## CLI workflow
+Films draw with `WebGPURenderer`. `ShaderMaterial` and `onBeforeCompile` do not run there: write node materials with TSL, and bring library functions in as WGSL.
 
-Run `bun run shader` from the repo root or any `films/<name>/` folder (never `cd` into the skill folder):
+## From library to material
 
 ```sh
-bun run shader modules [--json]                 # list all 25 GLSL modules + function counts
-bun run shader search <words...>                # search by name, summary, or @use tags
-bun run shader examples <exactName>             # locate template/multipass call sites
-bun run shader snippet <fn1> [fn2...] [--json]  # extract transitive GLSL helpers for Three.js
-bun run shader bundle <file.glsl> [-o out.glsl] # inline dependencies into standalone GLSL
-bun run shader check [file.glsl...] [--standalone] [--variants] [--defs] [--require-compiler]
-bun run shader studies list [category] [--json] # browse 547 MIT GLSL studies in vault/glsl-studies/
-bun run shader studies search <words...> [--json]
-bun run shader studies show <id> [--json]
-bun run shader studies source <id> [--live] [--json]
+shader search marble vein                        # find exact names
+shader snippet warpedFbm ridgedFbm --tsl > library.js
 ```
 
-`bun run shader snippet` resolves transitive dependencies in declaration order, strips the Shadertoy wrapper, and warns if any display/tonemap function (`tonemapAgX`, `linearToSrgb`, `ditherTPDF`, etc.) is requested. `bun run shader check --require-compiler` runs `glslangValidator` / `glslang` (auto-resolving Scoop `glslang.exe` on Windows) and enforces the `shader_unbounded_cosine_pow` lint rule (`pow(max(dot(N, L), 0.0), exp)` so negative dot products never emit `NaN`).
+`library.js` exports `library`, a `wgsl()` node with every function and constant the requested ones need, and one `wgslFn` for each requested function. Call it with an object of its WGSL parameter names:
 
-## Built-in film-stage APIs vs custom GLSL
+```js
+import { positionWorld } from 'three/tsl';
+import { ridgedFbm } from './library.js';
+material.roughnessNode = ridgedFbm({ p_in: positionWorld.xz, octaves: 5 });
+```
 
-Prefer built-in `film-stage`, `real-actor`, and `live-studio` builders before authoring raw GLSL (full hardware-tiered inventory in [sota-webgl2-ecosystem-catalog.md](sota-webgl2-ecosystem-catalog.md)):
+For a function with a `ptr<function, T>` parameter, the tool says so and exports no node. Call it from a `wgslFn` of your own that includes `library`:
 
-| Need | Use built-in API | When to write custom GLSL (`bun run shader snippet` + `createShaderMaterial`) |
+```js
+const marble = wgslFn(`
+fn marble(p: vec2f, strength: f32) -> vec3f {
+    var q: vec2f;
+    var r: vec2f;
+    let height = warpedFbm(p, strength, 5, &q, &r);
+    return vec3f(height, length(q), r.y);
+}`, [library]);
+```
+
+`raymarch`, `calcNormal`, `softShadow` and `calcAO` call your scene: put `fn map(p: vec3f) -> vec2f` in a `wgsl()` node and include it beside `library`.
+
+A whole library shader is not a material. Take the functions that make the surface, and let three.js light it.
+
+## A working example
+
+[examples/three-tsl](../examples/three-tsl/material.js) is a lit, clear-coated marble whose colour, roughness and metalness come from library noise. Serve the repository root and open `/.claude/skills/shader-art-coding/examples/three-tsl/`.
+
+## Nodes or WGSL
+
+- Write TSL nodes for what three.js already has: `positionWorld`, `normalView`, `uv()`, `texture()`, `mix`, `mx_noise_float`, `triplanarTexture`. They join the material's lighting, fog and shadows.
+- Write `wgslFn` for loops, integer hashes and library functions.
+- `.toVar()` a node that several others read, or its code is written out for each of them.
+- Sample textures in TSL and pass the colour in. In `wgslFn`, use `textureSampleLevel` inside loops and branches.
+- Displace in `positionNode`: the shadow pass runs it too.
+- Drive uniforms from the film's `t`: `const time = uniform(0)`, then `time.value = t`. Never add up `dt`, and never use TSL's own `time` node in a film.
+
+## Built-in film-stage APIs first
+
+A tested builder is better than a new shader. [ecosystem-catalog.md](ecosystem-catalog.md) lists where each came from; `CAPABILITIES.md` has the current exports.
+
+| Need | Use built-in API | When to write your own nodes or WGSL |
 |---|---|---|
 | Sky dome, sun, moon & day-night | `film-stage/sky` (`createPhysicalSkyDome`, `PHYSICAL_SKY_PRESETS`, `createCelestialDisc`), `film-stage/day-night` (`createDayNightCycle`, `createSkyProbeCache`, `createStormLightning`) | Non-Earth/stylized sky or custom astronomical phenomena |
 | Volumetric clouds & OpenVDB | `film-stage/sky` (`createVolumetricCloudDome`), `film-stage/vdb` (`createVdbVolume` via `three-vdb-loader`) | Custom localized fog/smoke/aurora raymarching |
@@ -49,27 +77,12 @@ Prefer built-in `film-stage`, `real-actor`, and `live-studio` builders before au
 | Digital humans (skin, eyes, hair, weave) | `real-actor/skin` (`applyRealisticSkin`), `real-actor/eyes` (`applyRealisticEyes`), `real-actor/hair` (`applyRealisticHair`, `configureHairTransparency`), `real-actor/actor-fx` (`applyFabricWeave`, `applyWetSkinAndRain`, `createColdBreath`) | Custom creature shading |
 | Cinema post optics, bokeh, LUTs & cuts | `film-stage/post` + `film-stage/post-optics` (`NanScrubEffect`, `ContactShadowEffect`, `PhysicalHalationEffect`, `AgxCdlToneMappingEffect`, `SharpenEffect`, `OpticalFinishEffect`, `LensFlareEffect`, `AnamorphicStreakEffect`, `HeatHazeEffect`, `RainGlassEffect`, `SkinSSSPass`, `VolumetricFogPass`), `film-stage/dof` (`CinemaBokehEffect`), `film-stage/grade` (`LensEffect`), `film-stage/looks` (`SPECTRAL_FILM_LOOK_IDS`), `film-stage/lut` (`ShaperLutEffect`), `film-stage/transition-extension` (`CINEMA_TRANSITION_IDS`), `live-studio/shutter` (`subPixelJitter`, `cinemaApertureSamples`) | Custom postprocessing `Effect` after tone mapping |
 | Whole-scene realism pass | `film-stage/shaders` (`applyRealismDefaults`) | Per-material custom lookdev beyond defaults |
-| Reusable GLSL chunks / custom shader | `film-stage/shaders` (`GLSL_CHUNKS`, `ALL_GLSL_CHUNK_IDS`, `createShaderMaterial`) | Compose all 15 `ALL_GLSL_CHUNK_IDS` (`common`, `pcgHash`, `noise`, `water`, `sdf`, `atmosphere`, `color`, `shading`, `pattern`, `debug`, `psrdnoise`, `periodicNoise`, `wangHashWind`, `mikkelsenBump`, `astraNormalTransform`) or paste `bun run shader snippet <fn...>` output |
-
-```ts
-import { createShaderMaterial, GLSL_CHUNKS, ALL_GLSL_CHUNK_IDS } from "film-stage/shaders";
-```
-
-## Three.js r187 WebGL2 gotchas
-
-- **`ENVMAP_TYPE_PMREM` anchor**: `envmap_physical_pars_fragment` samples PMREM via `vec4 envMapColor = textureLod( envMap, envMapRotation * reflectVec, roughnessToMip( roughness ) );` — patch before this line for `applyBoxProjectedIBL`.
-- **Iridescence & view-space transforms**: `lights_physical_fragment` uses `iridescenceThicknessMinimum` / `iridescenceThicknessMaximum` (not `Range`); `common.glsl.js` replaces deprecated `inverseTransformDirection` with `transformNormalByInverseViewMatrix` / `transformDirectionByInverseViewMatrix`.
-- **`RGBA32F` vs `EXT_float_blend`**: WebGL2 `RGBA32F`/`R32F` targets cannot blend without `EXT_float_blend` — prefer `RGBA16F` (`THREE.HalfFloatType`) for blendable HDR render targets.
-- **`BasicShadowMap` for PCSS**: `enablePCSS` reads raw `.r` depth (`THREE.BasicShadowMap`), not `sampler2DShadow` (`THREE.PCFShadowMap`). Validate with `validatePCSSRenderer(renderer)` and keep `createFilmRenderer`'s `PCFShadowMap` when PCSS is off.
-- **Static shadow freeze**: Set `light.shadow.autoUpdate = false` (via `configureShadowLight(..., { staticShadow: true })`) and trigger `needsUpdate = true` only when geometry/lights move.
-- **Pre-bloom `NanScrubEffect`**: Keep `NanScrubEffect` before `BloomEffect` so negative/NaN/Inf radiance never smears black or white 8x8 mipmap squares across the frame.
-- **`prune({ keepLeaves: true })`**: Always pass `{ keepLeaves: true }` to `@gltf-transform/functions` `prune()` (wired in `scripts/real-asset/glb.ts`) so named part hierarchy (`pickPart`) is preserved.
 
 ## Hard mc-films rules
 
-1. **NEVER double-tonemap.** `film-stage/post` owns `AgxCdlToneMappingEffect`, `HueSaturationEffect`, and `DitherEffect` (TPDF). Output scene-linear HDR from every Three.js material and **omit** `#include <tonemapping_fragment>`, `#include <colorspace_fragment>`, `tonemapAgX`, `tonemapACES`, `tonemapNeutral`, `linearToSrgb`, and `ditherTPDF` inside scene materials.
-2. **NEVER use `sin()` hashes.** `fract(sin(...))` varies across GPUs and breaks at large world coordinates. Use integer PCG hashes (`fsPcg2d`/`fsHash12`/`fsHash22`/`fsHash33` via `GLSL_CHUNKS.pcgHash` or `bun run shader snippet hash12 hash22`).
-3. **NEVER exceed the WebGL2 16-sampler budget.** Prefer zero-sampler procedural GLSL helpers (`applySurfaceWeathering`, `applyHeightFog`, `applyProceduralRelief`, `createAnalyticWater`, `createPhysicalSkyDome`, `createVolumetricCloudDome`).
-4. **ALWAYS guard `pow(x, y)` bases.** Keep `pow(max(x, 0.0), y)` (`shader_unbounded_cosine_pow` lint rule) so negative dot products never produce `NaN`.
-5. **ALWAYS drive time from film `t`.** Every shader uniform update (`update(t)` / `uTime.value = t`) must be 100% pure and seek-independent inside `draw(t)` — never accumulate `+= dt` across frames.
-6. **ALWAYS compose `onBeforeCompile` + `customProgramCacheKey`.** Use `addMaterialHook` (`film-stage/material-hooks`) or `attachMaterialShaderHook` (`real-actor/skin`) instead of overwriting `mat.onBeforeCompile` directly.
+1. **Stop when the backend is not WebGPU.** After `await renderer.init()`, throw if `renderer.backend.isWebGPUBackend` is false: three.js falls back to WebGL without an error.
+2. **Never tone-map twice.** `film-stage/post` owns AgX, colour encoding and dither. Materials return scene-linear light: leave out `tonemapAgX`, `tonemapACES`, `tonemapNeutral`, `linearToSrgb` and `ditherTPDF`. `shader snippet` warns when you ask for one.
+3. **Never use sine hashes.** `fract(sin(...))` differs between GPUs and breaks far from the origin. Use `hash12`, `hash22` or `hash33`.
+4. **Guard `pow`.** Write `pow(max(x, 0.0), y)` and `pow(1.0 - saturate(dot(n, v)), 5.0)`. One NaN pixel turns into a black or white square in bloom.
+5. **Every frame depends on `t` alone.** No feedback from the frame before, or seeking and parallel rendering give another picture.
+6. **Freeze still shadows by hand.** `light.shadow.autoUpdate = false` needs `light.shadow.needsUpdate = true` whenever something moves.

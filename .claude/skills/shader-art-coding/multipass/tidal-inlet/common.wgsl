@@ -109,7 +109,7 @@ fn tidalElevation(time: f32) -> f32 {
     return TIDE_LEVEL + 0.06 * sin(0.55 * time);
 }
 
-// Shared deterministic West tidal boundary inflow (m^3/s), evaluated identically in state.glsl and diag.glsl.
+// Shared deterministic West tidal boundary inflow (m^3/s), evaluated identically in state.wgsl and diag.wgsl.
 fn westInletInflow(bedSelf: f32, hSelf: f32, time: f32, dt: f32, cellSize: vec2f) -> f32 {
     let bMode = i32(floor(BOUNDARY_MODE + 0.5));
     if (bMode != 2) { return 0.0; }

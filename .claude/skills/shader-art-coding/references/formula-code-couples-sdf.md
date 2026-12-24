@@ -5,7 +5,7 @@ Use this file when the task needs equation-to-code translation for implicit prim
 Each couple has:
 
 - Equation: the compact mathematical idea.
-- GLSL: an original Shadertoy-friendly implementation.
+- WGSL: an original implementation.
 - Visual result: what should appear when the formula is correct.
 - Debug view: the simplest way to inspect it.
 
@@ -38,7 +38,7 @@ Each couple has:
 - [25. Repeated Conical Field (Neighbor-Checked)](#25-repeated-conical-field-neighbor-checked)
 - [26. SDF Scene Return With Material ID](#26-sdf-scene-return-with-material-id)
 
-Names here describe geometry, not subjects, so the formulas stay reusable. `subject-routing.md` maps them to subjects (for example, "bilobed carrier" is a head or torso). Helpers such as `sdEllipsoid`, `smin`, `hash12` and `fbm` come from `glsl/` and are verified there.
+Names here describe geometry, not subjects, so the formulas stay reusable. `subject-routing.md` maps them to subjects (for example, "bilobed carrier" is a head or torso). Helpers such as `sdEllipsoid`, `smin`, `hash12` and `fbm2d` / `fbm3d` come from `wgsl/` and are verified there.
 
 ## 1. Sphere SDF
 
@@ -48,10 +48,10 @@ Equation:
 d(p) = ||p|| - r        (translate first: d(p - c) for a sphere centered at c)
 ```
 
-GLSL:
+WGSL:
 
-```glsl
-float sdSphere(vec3 p, float r) { return length(p) - r; }
+```wgsl
+fn sdSphere(p: vec3f, r: f32) -> f32 { return length(p) - r; }
 ```
 
 Visual result:
@@ -60,10 +60,10 @@ A perfectly round volume. Normal debug should show a smooth radial rainbow with 
 
 Debug view:
 
-```glsl
-vec3 debugSphere(vec3 p) {
-    float d = sdSphere(p, 1.0);
-    return vec3(0.5 + 0.5*cos(80.0*d));
+```wgsl
+fn debugSphere(p: vec3f) -> vec3f {
+    let d = sdSphere(p, 1.0);
+    return vec3f(0.5 + 0.5*cos(80.0*d));
 }
 ```
 
@@ -77,13 +77,13 @@ k1 = ||p / r^2||
 d(p) = k0(k0 - 1) / k1
 ```
 
-GLSL:
+WGSL:
 
-```glsl
-float sdEllipsoid(vec3 p, vec3 r) {
-    float k0 = length(p / r);
-    float k1 = length(p / (r * r));
-    if (k1 < 1e-8) return -min(r.x, min(r.y, r.z));
+```wgsl
+fn sdEllipsoid(p: vec3f, r: vec3f) -> f32 {
+    let k0 = length(p / r);
+    let k1 = length(p / (r * r));
+    if (k1 < 1e-8) { return -min(r.x, min(r.y, r.z)); }
     return k0 * (k0 - 1.0) / k1;
 }
 ```
@@ -94,10 +94,10 @@ A soft stretched sphere suitable for any anisotropic lobe, capsule-like mass, so
 
 Debug view:
 
-```glsl
-vec3 debugEllipsoid(vec3 p) {
-    float d = sdEllipsoid(p, vec3(0.7, 1.0, 0.55));
-    return mix(vec3(fract(16.0*d)), vec3(1.0, 0.25, 0.1), (1.0 - smoothstep(0.0, 0.02, abs(d))));
+```wgsl
+fn debugEllipsoid(p: vec3f) -> vec3f {
+    let d = sdEllipsoid(p, vec3f(0.7, 1.0, 0.55));
+    return mix(vec3f(fract(16.0*d)), vec3f(1.0, 0.25, 0.1), 1.0 - smoothstep(0.0, 0.02, abs(d)));
 }
 ```
 
@@ -110,12 +110,12 @@ q = abs(p) - b
 d(p) = ||max(q, 0)|| + min(max(qx, qy, qz), 0)
 ```
 
-GLSL:
+WGSL:
 
-```glsl
-float sdBox(vec3 p, vec3 b) {
-    vec3 q = abs(p) - b;
-    return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0);
+```wgsl
+fn sdBox(p: vec3f, b: vec3f) -> f32 {
+    let q = abs(p) - b;
+    return length(max(q, vec3f(0.0))) + min(max(q.x, max(q.y, q.z)), 0.0);
 }
 ```
 
@@ -125,10 +125,10 @@ A rectangular implicit solid with correct exterior edge distances and negative i
 
 Debug view:
 
-```glsl
-vec3 debugBox(vec3 p) {
-    float d = sdBox(p, vec3(0.8, 0.25, 0.35));
-    return vec3((1.0 - smoothstep(-0.02, 0.08, d)));
+```wgsl
+fn debugBox(p: vec3f) -> vec3f {
+    let d = sdBox(p, vec3f(0.8, 0.25, 0.35));
+    return vec3f(1.0 - smoothstep(-0.02, 0.08, d));
 }
 ```
 
@@ -140,12 +140,12 @@ Equation:
 d_round(p) = d_box(p, b - r) - r
 ```
 
-GLSL:
+WGSL:
 
-```glsl
-float sdRoundBox(vec3 p, vec3 b, float r) {
-    vec3 q = abs(p) - b + r;
-    return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0) - r;
+```wgsl
+fn sdRoundBox(p: vec3f, b: vec3f, r: f32) -> f32 {
+    let q = abs(p) - b + r;
+    return length(max(q, vec3f(0.0))) + min(max(q.x, max(q.y, q.z)), 0.0) - r;
 }
 ```
 
@@ -155,10 +155,10 @@ A rectangular implicit solid with bevel-like soft edges. Use when a hard-edged e
 
 Debug view:
 
-```glsl
-vec3 debugRoundBox(vec3 p) {
-    float d = sdRoundBox(p, vec3(0.8, 0.25, 0.35), 0.05);
-    return vec3(0.5 + 0.5*cos(70.0*d));
+```wgsl
+fn debugRoundBox(p: vec3f) -> vec3f {
+    let d = sdRoundBox(p, vec3f(0.8, 0.25, 0.35), 0.05);
+    return vec3f(0.5 + 0.5*cos(70.0*d));
 }
 ```
 
@@ -171,12 +171,13 @@ h = clamp(dot(p-a, b-a) / dot(b-a, b-a), 0, 1)
 d(p) = ||p - a - h(b-a)|| - r
 ```
 
-GLSL:
+WGSL:
 
-```glsl
-float sdCapsule(vec3 p, vec3 a, vec3 b, float r) {
-    vec3 pa = p - a, ba = b - a;
-    float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+```wgsl
+fn sdCapsule(p: vec3f, a: vec3f, b: vec3f, r: f32) -> f32 {
+    let pa = p - a;
+    let ba = b - a;
+    let h = saturate(dot(pa, ba) / dot(ba, ba));
     return length(pa - ba * h) - r;
 }
 ```
@@ -187,10 +188,10 @@ A swept segment with rounded endpoints. Use for any path-aligned tube, connector
 
 Debug view:
 
-```glsl
-vec3 debugCapsule(vec3 p) {
-    float d = sdCapsule(p, vec3(-0.6, 0.0, 0.0), vec3(0.6, 0.3, 0.0), 0.12);
-    return mix(vec3(0.1), vec3(0.9), (1.0 - smoothstep(-0.03, 0.03, d)));
+```wgsl
+fn debugCapsule(p: vec3f) -> vec3f {
+    let d = sdCapsule(p, vec3f(-0.6, 0.0, 0.0), vec3f(0.6, 0.3, 0.0), 0.12);
+    return mix(vec3f(0.1), vec3f(0.9), 1.0 - smoothstep(-0.03, 0.03, d));
 }
 ```
 
@@ -203,11 +204,11 @@ q = ( ||p_xz|| - R, p_y )
 d(p) = ||q|| - r
 ```
 
-GLSL:
+WGSL:
 
-```glsl
-float sdTorus(vec3 p, vec2 t) {
-    vec2 q = vec2(length(p.xz) - t.x, p.y);
+```wgsl
+fn sdTorus(p: vec3f, t: vec2f) -> f32 {
+    let q = vec2f(length(p.xz) - t.x, p.y);
     return length(q) - t.y;
 }
 ```
@@ -218,10 +219,10 @@ A ring or continuous circular tube. Useful for any annular rim, orbital band, ci
 
 Debug view:
 
-```glsl
-vec3 debugTorus(vec3 p) {
-    float d = sdTorus(p, vec2(0.8, 0.08));
-    return vec3((1.0 - smoothstep(-0.02, 0.04, d)));
+```wgsl
+fn debugTorus(p: vec3f) -> vec3f {
+    let d = sdTorus(p, vec2f(0.8, 0.08));
+    return vec3f(1.0 - smoothstep(-0.02, 0.04, d));
 }
 ```
 
@@ -235,12 +236,12 @@ intersection: max(a, b)
 subtraction:  max(a, -b)
 ```
 
-GLSL:
+WGSL:
 
-```glsl
-float opUnion(float a, float b) { return min(a, b); }
-float opIntersect(float a, float b) { return max(a, b); }
-float opSubtract(float a, float b) { return max(a, -b); }
+```wgsl
+fn opUnion(a: f32, b: f32) -> f32 { return min(a, b); }
+fn opIntersect(a: f32, b: f32) -> f32 { return max(a, b); }
+fn opSubtract(a: f32, b: f32) -> f32 { return max(a, -b); }
 ```
 
 Visual result:
@@ -249,10 +250,10 @@ Hard manufactured seams, crisp cuts, sockets, holes, and intersections.
 
 Debug view:
 
-```glsl
-vec3 debugBoolean(float a, float b) {
-    float d = opSubtract(a, b);
-    return vec3(0.5 + 0.5*cos(90.0*d));
+```wgsl
+fn debugBoolean(a: f32, b: f32) -> vec3f {
+    let d = opSubtract(a, b);
+    return vec3f(0.5 + 0.5*cos(90.0*d));
 }
 ```
 
@@ -265,11 +266,11 @@ h = clamp(1/2 + (b-a)/(2k), 0, 1)
 smin(a,b,k) = mix(b,a,h) - k h(1-h)
 ```
 
-GLSL:
+WGSL:
 
-```glsl
-float smin(float a, float b, float k) {
-    float h = clamp(0.5 + 0.5*(b - a)/k, 0.0, 1.0);
+```wgsl
+fn smin(a: f32, b: f32, k: f32) -> f32 {
+    let h = saturate(0.5 + 0.5*(b - a)/k);
     return mix(b, a, h) - k*h*(1.0 - h);
 }
 ```
@@ -280,12 +281,12 @@ Two implicit primitives merge into one continuous differentiable-looking surface
 
 Debug view:
 
-```glsl
-vec3 debugSmin(vec3 p) {
-    float a = sdSphere(p - vec3(-0.35, 0.0, 0.0), 0.55);
-    float b = sdSphere(p - vec3( 0.35, 0.0, 0.0), 0.55);
-    float d = smin(a, b, 0.35);
-    return vec3(0.5 + 0.5*cos(70.0*d));
+```wgsl
+fn debugSmin(p: vec3f) -> vec3f {
+    let a = sdSphere(p - vec3f(-0.35, 0.0, 0.0), 0.55);
+    let b = sdSphere(p - vec3f( 0.35, 0.0, 0.0), 0.55);
+    let d = smin(a, b, 0.35);
+    return vec3f(0.5 + 0.5*cos(70.0*d));
 }
 ```
 
@@ -298,11 +299,11 @@ smax(a, b, k)           = -smin(-a, -b, k)
 smoothSubtract(a, b, k) = smax(a, -b, k)        (a with b carved out)
 ```
 
-GLSL:
+WGSL:
 
-```glsl
-float smax(float a, float b, float k) { return -smin(-a, -b, k); }
-float smoothSubtract(float a, float b, float k) { return smax(a, -b, k); }
+```wgsl
+fn smax(a: f32, b: f32, k: f32) -> f32 { return -smin(-a, -b, k); }
+fn smoothSubtract(a: f32, b: f32, k: f32) -> f32 { return smax(a, -b, k); }
 ```
 
 Visual result:
@@ -311,12 +312,12 @@ A soft subtractive depression, groove, socket, seam, indentation, or eroded cut.
 
 Debug view:
 
-```glsl
-vec3 debugSmoothSub(vec3 p) {
-    float carrier = sdEllipsoid(p, vec3(0.7, 0.95, 0.55));
-    float socket = sdSphere(p - vec3(0.25, 0.2, -0.45), 0.28);
-    float d = smoothSubtract(carrier, socket, 0.12);
-    return vec3(0.5 + 0.5*cos(85.0*d));
+```wgsl
+fn debugSmoothSub(p: vec3f) -> vec3f {
+    let carrier = sdEllipsoid(p, vec3f(0.7, 0.95, 0.55));
+    let socket = sdSphere(p - vec3f(0.25, 0.2, -0.45), 0.28);
+    let d = smoothSubtract(carrier, socket, 0.12);
+    return vec3f(0.5 + 0.5*cos(85.0*d));
 }
 ```
 
@@ -329,17 +330,18 @@ q = R^-1 (p - c) / s
 d_world(p) = s d_local(q)
 ```
 
-GLSL:
+WGSL:
 
-```glsl
-mat2 rot2(float a) {
-    vec2 cs = normalize(vec2(cos(a), sin(a)));
-    return mat2(cs.x, cs.y, -cs.y, cs.x);
+```wgsl
+fn rot2(a: f32) -> mat2x2f {
+    let cs = normalize(vec2f(cos(a), sin(a)));
+    return mat2x2f(cs.x, cs.y, -cs.y, cs.x);
 }
 
-float posedEllipsoid(vec3 p, vec3 c, vec3 r, float yaw) {
-    vec3 q = p - c;
-    q.xz = rot2(yaw) * q.xz;   // rot2(a) * v rotates v counter-clockwise by a
+fn posedEllipsoid(p: vec3f, c: vec3f, r: vec3f, yaw: f32) -> f32 {
+    var q = p - c;
+    let lanes1 = rot2(yaw) * q.xz;
+    q = vec3f(lanes1.x, q.y, lanes1.y);   // rot2(a) * v rotates v counter-clockwise by a
     return sdEllipsoid(q, r);
 }
 ```
@@ -350,10 +352,10 @@ The object moves, rotates, or poses without complicating the primitive formula. 
 
 Debug view:
 
-```glsl
-vec3 debugLocalTransform(vec3 p) {
-    float d = posedEllipsoid(p, vec3(0.0), vec3(0.45, 0.8, 0.35), 0.45);
-    return vec3((1.0 - smoothstep(-0.02, 0.05, d)));
+```wgsl
+fn debugLocalTransform(p: vec3f) -> vec3f {
+    let d = posedEllipsoid(p, vec3f(0.0), vec3f(0.45, 0.8, 0.35), 0.45);
+    return vec3f(1.0 - smoothstep(-0.02, 0.05, d));
 }
 ```
 
@@ -365,10 +367,11 @@ Equation:
 q_x = |p_x|
 ```
 
-GLSL:
+WGSL:
 
-```glsl
-vec3 mirrorX(vec3 p) {
+```wgsl
+fn mirrorX(p_in: vec3f) -> vec3f {
+    var p = p_in;
     p.x = abs(p.x);
     return p;
 }
@@ -380,11 +383,11 @@ Symmetric paired features or bilateral ornamentation. Add small ID-based offsets
 
 Debug view:
 
-```glsl
-vec3 debugMirror(vec3 p) {
-    vec3 q = mirrorX(p);
-    float d = sdSphere(q - vec3(0.32, 0.15, 0.0), 0.15);
-    return vec3((1.0 - smoothstep(-0.01, 0.03, d)));
+```wgsl
+fn debugMirror(p: vec3f) -> vec3f {
+    let q = mirrorX(p);
+    let d = sdSphere(q - vec3f(0.32, 0.15, 0.0), 0.15);
+    return vec3f(1.0 - smoothstep(-0.01, 0.03, d));
 }
 ```
 
@@ -397,13 +400,13 @@ bands(d) = 1/2 + 1/2 cos(w d)
 surface(d) = smoothstep(e, 0, |d|)
 ```
 
-GLSL:
+WGSL:
 
-```glsl
-vec3 contourDebug(float d) {
-    float bands = 0.5 + 0.5*cos(80.0*d);
-    float surface = (1.0 - smoothstep(0.0, 0.02, abs(d)));
-    return mix(vec3(bands), vec3(1.0, 0.35, 0.1), surface);
+```wgsl
+fn contourDebug(d: f32) -> vec3f {
+    let bands = 0.5 + 0.5*cos(80.0*d);
+    let surface = 1.0 - smoothstep(0.0, 0.02, abs(d));
+    return mix(vec3f(bands), vec3f(1.0, 0.35, 0.1), surface);
 }
 ```
 
@@ -427,16 +430,16 @@ id = floor(u)
 local = fract(u) - 1/2
 ```
 
-GLSL:
+WGSL:
 
-```glsl
-vec3 cylindricalSector(vec3 p, float sectors, out float sectorId) {
-    float a = atan(p.z, p.x);
-    float r = length(p.xz);
-    float u = a / 6.2831853 * sectors;
-    sectorId = floor(u);
-    float localAngle = fract(u) - 0.5;
-    return vec3(localAngle, p.y, r);
+```wgsl
+fn cylindricalSector(p: vec3f, sectors: f32, sectorId: ptr<function, f32>) -> vec3f {
+    let a = atan2(p.z, p.x);
+    let r = length(p.xz);
+    let u = a / 6.2831853 * sectors;
+    *sectorId = floor(u);
+    let localAngle = fract(u) - 0.5;
+    return vec3f(localAngle, p.y, r);
 }
 ```
 
@@ -446,11 +449,11 @@ The scene splits into repeated radial slices. Each slice has a stable ID for col
 
 Debug view:
 
-```glsl
-vec3 debugSector(vec3 p) {
-    float id;
-    vec3 q = cylindricalSector(p, 12.0, id);
-    return vec3(fract(id*0.17), fract(id*0.37), fract(id*0.61)) * (1.0 - smoothstep(0.0, 0.48, abs(q.x)));
+```wgsl
+fn debugSector(p: vec3f) -> vec3f {
+    var id: f32;
+    let q = cylindricalSector(p, 12.0, &id);
+    return vec3f(fract(id*0.17), fract(id*0.37), fract(id*0.61)) * (1.0 - smoothstep(0.0, 0.48, abs(q.x)));
 }
 ```
 
@@ -465,20 +468,20 @@ sector = floor(u)
 local = (fract(u)-1/2, fract(y/H)-1/2, r-R)
 ```
 
-GLSL:
+WGSL:
 
-```glsl
-vec3 radialRowCellSpace(vec3 p, float sectors, float rowHeight, float radius, out vec2 id) {
-    float row = floor(p.y / rowHeight);
-    float stagger = 0.5 * mod(row, 2.0);
-    float a = atan(p.z, p.x);
-    float u = a / 6.2831853 * sectors + stagger;
-    float sector = floor(u);
-    id = vec2(sector, row);
-    float lu = fract(u) - 0.5;
-    float lv = fract(p.y / rowHeight) - 0.5;
-    float lr = length(p.xz) - radius;
-    return vec3(lu, lv, lr);
+```wgsl
+fn radialRowCellSpace(p: vec3f, sectors: f32, rowHeight: f32, radius: f32, id: ptr<function, vec2f>) -> vec3f {
+    let row = floor(p.y / rowHeight);
+    let stagger = 0.5 * floorMod(row, 2.0);
+    let a = atan2(p.z, p.x);
+    let u = a / 6.2831853 * sectors + stagger;
+    let sector = floor(u);
+    *id = vec2f(sector, row);
+    let lu = fract(u) - 0.5;
+    let lv = fract(p.y / rowHeight) - 0.5;
+    let lr = length(p.xz) - radius;
+    return vec3f(lu, lv, lr);
 }
 ```
 
@@ -488,12 +491,12 @@ Staggered modular cells wrapping around a cylinder. If the equation is correct, 
 
 Debug view:
 
-```glsl
-vec3 debugBrickIds(vec3 p) {
-    vec2 id;
-    vec3 q = radialRowCellSpace(p, 16.0, 0.22, 1.0, id);
-    float mask = step(abs(q.x), 0.45) * step(abs(q.y), 0.42);
-    return mask * vec3(fract(id.x*0.13), fract(id.y*0.19), fract(dot(id, vec2(0.07, 0.11))));
+```wgsl
+fn debugBrickIds(p: vec3f) -> vec3f {
+    var id: vec2f;
+    let q = radialRowCellSpace(p, 16.0, 0.22, 1.0, &id);
+    let mask = step(abs(q.x), 0.45) * step(abs(q.y), 0.42);
+    return mask * vec3f(fract(id.x*0.13), fract(id.y*0.19), fract(dot(id, vec2f(0.07, 0.11))));
 }
 ```
 
@@ -505,13 +508,13 @@ Equation:
 d_cell = sdBox((lu, lv, lr), (W, H, D))
 ```
 
-GLSL:
+WGSL:
 
-```glsl
-float sdRadialCell(vec3 p, out vec2 id) {
-    vec3 q = radialRowCellSpace(p, 16.0, 0.22, 1.0, id);
+```wgsl
+fn sdRadialCell(p: vec3f, id: ptr<function, vec2f>) -> f32 {
+    var q = radialRowCellSpace(p, 16.0, 0.22, 1.0, id);
     q.x *= 0.75; // angular width correction
-    return sdRoundBox(q, vec3(0.32, 0.085, 0.08), 0.018);
+    return sdRoundBox(q, vec3f(0.32, 0.085, 0.08), 0.018);
 }
 ```
 
@@ -521,10 +524,10 @@ Individual rectangular modules on a cylindrical lattice. Without material variat
 
 Debug view:
 
-```glsl
-vec3 debugBrickSdf(vec3 p) {
-    vec2 id;
-    float d = sdRadialCell(p, id);
+```wgsl
+fn debugBrickSdf(p: vec3f) -> vec3f {
+    var id: vec2f;
+    let d = sdRadialCell(p, &id);
     return contourDebug(d);
 }
 ```
@@ -538,12 +541,12 @@ d_shell = | ||p_xz|| - R | - thickness
 d_interstitial = max(d_shell, vertical/radial trim)
 ```
 
-GLSL:
+WGSL:
 
-```glsl
-float sdInterstitialShell(vec3 p, float radius, float thickness) {
-    float shell = abs(length(p.xz) - radius) - thickness;
-    float heightTrim = abs(p.y - 0.8) - 1.1;
+```wgsl
+fn sdInterstitialShell(p: vec3f, radius: f32, thickness: f32) -> f32 {
+    let shell = abs(length(p.xz) - radius) - thickness;
+    let heightTrim = abs(p.y - 0.8) - 1.1;
     return max(shell, heightTrim);
 }
 ```
@@ -554,10 +557,10 @@ The interstitial shell reads as one continuous binding/support field behind and 
 
 Debug view:
 
-```glsl
-vec3 debugMortar(vec3 p) {
-    float d = sdInterstitialShell(p, 1.0, 0.025);
-    return vec3(0.35, 0.34, 0.31) * (1.0 - smoothstep(-0.01, 0.03, d));
+```wgsl
+fn debugMortar(p: vec3f) -> vec3f {
+    let d = sdInterstitialShell(p, 1.0, 0.025);
+    return vec3f(0.35, 0.34, 0.31) * (1.0 - smoothstep(-0.01, 0.03, d));
 }
 ```
 
@@ -569,12 +572,12 @@ Equation:
 d = smin( ellipsoid_lobe_a, ellipsoid_lobe_b, k )
 ```
 
-GLSL:
+WGSL:
 
-```glsl
-float sdBilobedCarrier(vec3 p) {
-    float upperLobe = sdEllipsoid(p - vec3(0.0, 0.18, 0.0), vec3(0.54, 0.68, 0.46));
-    float lowerLobe = sdEllipsoid(p - vec3(0.0, -0.28, 0.02), vec3(0.42, 0.36, 0.38));
+```wgsl
+fn sdBilobedCarrier(p: vec3f) -> f32 {
+    let upperLobe = sdEllipsoid(p - vec3f(0.0, 0.18, 0.0), vec3f(0.54, 0.68, 0.46));
+    let lowerLobe = sdEllipsoid(p - vec3f(0.0, -0.28, 0.02), vec3f(0.42, 0.36, 0.38));
     return smin(upperLobe, lowerLobe, 0.22);
 }
 ```
@@ -585,8 +588,8 @@ A two-lobe organic carrier: one dominant lobe and one secondary lobe blended int
 
 Debug view:
 
-```glsl
-vec3 debugHeadBase(vec3 p) {
+```wgsl
+fn debugHeadBase(p: vec3f) -> vec3f {
     return contourDebug(sdBilobedCarrier(p));
 }
 ```
@@ -599,13 +602,13 @@ Equation:
 d = smoothSubtract(carrier, ellipsoid_concavity, k)
 ```
 
-GLSL:
+WGSL:
 
-```glsl
-float carvePairedConcavity(float carrierD, vec3 p, float side) {
-    vec3 q = p - vec3(0.22*side, 0.12, -0.36);
+```wgsl
+fn carvePairedConcavity(carrierD: f32, p: vec3f, side: f32) -> f32 {
+    var q = p - vec3f(0.22*side, 0.12, -0.36);
     q.x *= 1.25;
-    float concavity = sdEllipsoid(q, vec3(0.18, 0.11, 0.12));
+    let concavity = sdEllipsoid(q, vec3f(0.18, 0.11, 0.12));
     return smoothSubtract(carrierD, concavity, 0.08);
 }
 ```
@@ -626,18 +629,18 @@ Equation:
 r(x) = open (1 - x^2) (4x^3 - 9x^2 + 6x - 1)
 ```
 
-GLSL:
+WGSL:
 
-```glsl
-float apertureCurve(float x, float open) {
-    float base = max(0.0, 1.0 - x*x);
-    float expression = 4.0*x*x*x - 9.0*x*x + 6.0*x - 1.0;
+```wgsl
+fn apertureCurve(x: f32, open: f32) -> f32 {
+    let base = max(0.0, 1.0 - x*x);
+    let expression = 4.0*x*x*x - 9.0*x*x + 6.0*x - 1.0;
     return open * base * expression;
 }
 
-float apertureMask(vec2 uv, float open) {
-    float y = apertureCurve(uv.x, open);
-    return (1.0 - smoothstep(0.0, 0.025, abs(uv.y - y)));
+fn apertureMask(uv: vec2f, open: f32) -> f32 {
+    let y = apertureCurve(uv.x, open);
+    return 1.0 - smoothstep(0.0, 0.025, abs(uv.y - y));
 }
 ```
 
@@ -647,9 +650,9 @@ Curved aperture bands with controllable openness and asymmetry. This is better t
 
 Debug view:
 
-```glsl
-vec3 debugEyelid(vec2 uv) {
-    return vec3(apertureMask(uv, 0.18));
+```wgsl
+fn debugEyelid(uv: vec2f) -> vec3f {
+    return vec3f(apertureMask(uv, 0.18));
 }
 ```
 
@@ -662,18 +665,18 @@ d_line = |y - f(x)| - width(x)
 mask = smoothstep(e, 0, d_line)
 ```
 
-GLSL:
+WGSL:
 
-```glsl
-float softGrooveCurve(vec2 uv) {
-    float center = -0.04 + 0.06*uv.x*uv.x;
-    float width = 0.018 * (1.0 - smoothstep(0.05, 0.55, abs(uv.x)));
+```wgsl
+fn softGrooveCurve(uv: vec2f) -> f32 {
+    let center = -0.04 + 0.06*uv.x*uv.x;
+    let width = 0.018 * (1.0 - smoothstep(0.05, 0.55, abs(uv.x)));
     return abs(uv.y - center) - width;
 }
 
-float softGrooveMask(vec2 uv) {
-    float d = softGrooveCurve(uv);
-    return (1.0 - smoothstep(-0.005, 0.02, d));
+fn softGrooveMask(uv: vec2f) -> f32 {
+    let d = softGrooveCurve(uv);
+    return 1.0 - smoothstep(-0.005, 0.02, d);
 }
 ```
 
@@ -693,19 +696,21 @@ Equation:
 q' = q + A1 cos(w1 y + phi_id) + A2 sin(w2 y + psi_id)
 ```
 
-GLSL:
+WGSL:
 
-```glsl
-vec3 strandPerturbationSpace(vec3 q, float id) {
-    float phase = 6.2831853 * hash12(vec2(id, 4.0));
+```wgsl
+fn strandPerturbationSpace(q_in: vec3f, id: f32) -> vec3f {
+    var q = q_in;
+    let phase = 6.2831853 * hash12(vec2f(id, 4.0));
     q.x += 0.025*cos(23.0*q.y + phase);
     q.z += 0.020*sin(23.0*q.y + phase);
-    q.xz += 0.008*vec2(cos(91.0*q.y), sin(87.0*q.y));
+    let lanes1 = q.xz + 0.008*vec2f(cos(91.0*q.y), sin(87.0*q.y));
+    q = vec3f(lanes1.x, q.y, lanes1.y);
     return q;
 }
 
-float sdPerturbedStrandSegment(vec3 p, vec3 a, vec3 b, float r, float id) {
-    vec3 q = strandPerturbationSpace(p, id);
+fn sdPerturbedStrandSegment(p: vec3f, a: vec3f, b: vec3f, r: f32, id: f32) -> f32 {
+    let q = strandPerturbationSpace(p, id);
     return sdCapsule(q, a, b, r);
 }
 ```
@@ -726,14 +731,14 @@ Equation:
 d = max(sdEllipsoid(p, r), sdPlane(p, n, h))
 ```
 
-GLSL:
+WGSL:
 
-```glsl
-float sdPlane(vec3 p, vec3 n, float h) { return dot(p, n) + h; }   // n must be unit length
+```wgsl
+fn sdPlane(p: vec3f, n: vec3f, h: f32) -> f32 { return dot(p, n) + h; }   // n must be unit length
 
-float sdClippedEllipsoidShell(vec3 p) {
-    float shell = abs(sdEllipsoid(p, vec3(0.72, 0.86, 0.55))) - 0.045;
-    float halfSpaceCut = sdPlane(p, vec3(0.0, 0.0, -1.0), -0.42);
+fn sdClippedEllipsoidShell(p: vec3f) -> f32 {
+    let shell = abs(sdEllipsoid(p, vec3f(0.72, 0.86, 0.55))) - 0.045;
+    let halfSpaceCut = sdPlane(p, vec3f(0.0, 0.0, -1.0), -0.42);
     return max(shell, -halfSpaceCut);
 }
 ```
@@ -754,12 +759,12 @@ Equation:
 d' = d + A sin(wx x) sin(wy y)
 ```
 
-GLSL:
+WGSL:
 
-```glsl
-float fabricDisplace(float d, vec3 p) {
-    float weave = sin(91.0*p.x) * sin(87.0*p.y);
-    float broad = 0.5 + 0.5*sin(7.0*p.y + 2.0*sin(3.0*p.x));
+```wgsl
+fn fabricDisplace(d: f32, p: vec3f) -> f32 {
+    let weave = sin(91.0*p.x) * sin(87.0*p.y);
+    let broad = 0.5 + 0.5*sin(7.0*p.y + 2.0*sin(3.0*p.x));
     return d + 0.0035*weave + 0.01*broad;
 }
 ```
@@ -783,15 +788,15 @@ trapezoid in (radius, height):  base disk radius r at y = 0, apex at y = h
 d = min(distance to the slanted side segment, distance to the base cap), negative only when inside both
 ```
 
-GLSL: use `sdCone(p, h, r)` (and `sdCappedCone` for frustums) from `glsl/sdf3d.glsl`. They are exact, including the
+WGSL: use `sdCone(p, h, r)` (and `sdCappedCone` for frustums) from `wgsl/sdf3d.wgsl`. They are exact, including the
 base cap. Older shortcuts that clamp y and measure horizontally report every point under the base as "inside" and the
 whole interior as 0, which breaks shadows, AO and smooth blends.
 
-```glsl
-float sdEvergreen(vec3 p) {
-    float tiers = sdCone(p - vec3(0.0, 0.35, 0.0), 0.9, 0.42);
-    tiers = smin(tiers, sdCone(p - vec3(0.0, 0.75, 0.0), 0.75, 0.32), 0.05);
-    float trunk = sdCylinder(p - vec3(0.0, 0.2, 0.0), 0.2, 0.06);
+```wgsl
+fn sdEvergreen(p: vec3f) -> f32 {
+    var tiers = sdCone(p - vec3f(0.0, 0.35, 0.0), 0.9, 0.42);
+    tiers = smin(tiers, sdCone(p - vec3f(0.0, 0.75, 0.0), 0.75, 0.32), 0.05);
+    let trunk = sdCylinder(p - vec3f(0.0, 0.2, 0.0), 0.2, 0.06);
     return min(tiers, trunk);
 }
 ```
@@ -817,20 +822,21 @@ When every cell holds a different instance (random height, radius or offset), th
 neighbor cell, so evaluating only the current cell overestimates the distance and the march punches holes. Check
 the current cell and the neighbors on the side p leans toward (4 evaluations in 2D).
 
-GLSL:
+WGSL:
 
-```glsl
-float sdConeForest(vec3 p, float spacing) {
-    vec2 id = floor(p.xz / spacing + 0.5);
-    vec2 side = sign(p.xz - spacing * id);
-    float d = 1e10;
-    for (int j = 0; j < 2; j++)
-    for (int i = 0; i < 2; i++) {
-        vec2 cell = id + vec2(float(i), float(j)) * side;
-        vec2 center = spacing * cell;
-        float h = mix(0.8, 1.6, hash12(cell));
-        float r = mix(0.22, 0.38, hash12(cell + vec2(17.0, 5.0)));
-        d = min(d, sdCone(vec3(p.x - center.x, p.y, p.z - center.y), h, r));
+```wgsl
+fn sdConeForest(p: vec3f, spacing: f32) -> f32 {
+    let id = floor(p.xz / spacing + 0.5);
+    let side = sign(p.xz - spacing * id);
+    var d = 1e10;
+    for (var j = 0; j < 2; j++) {
+    for (var i = 0; i < 2; i++) {
+        let cell = id + vec2f(f32(i), f32(j)) * side;
+        let center = spacing * cell;
+        let h = mix(0.8, 1.6, hash12(cell));
+        let r = mix(0.22, 0.38, hash12(cell + vec2f(17.0, 5.0)));
+        d = min(d, sdCone(vec3f(p.x - center.x, p.y, p.z - center.y), h, r));
+    }
     }
     return d;
 }
@@ -854,18 +860,17 @@ Equation:
 scene(p) = (min_i d_i(p), id of the argmin)
 ```
 
-GLSL: pack (distance, material id) into a `vec2`. This is the library's scene contract (`vec2 map(vec3 p)`), and it
-avoids structs. WebGL rejects `?:` on structs, so a struct-based `pick(a, b)` with a ternary does not compile on
-Shadertoy.
+WGSL: pack (distance, material id) into a `vec2f`. This is the library's scene contract (`fn map(p: vec3f) -> vec2f`).
+`select` takes the false value first and works on vectors, not on structs.
 
-```glsl
-vec2 opUnionId(vec2 a, vec2 b) { return (b.x < a.x) ? b : a; }   // ternary on vec2 is fine
+```wgsl
+fn opUnionId(a: vec2f, b: vec2f) -> vec2f { return select(a, b, b.x < a.x); }
 
-vec2 map(vec3 p) {
-    vec2 res = vec2(p.y + 1.0, 0.0);                                       // ground
-    res = opUnionId(res, vec2(sdBilobedCarrier(p), 1.0));
-    res = opUnionId(res, vec2(sdClippedEllipsoidShell(p - vec3(0.0, 0.02, 0.0)), 2.0));
-    res = opUnionId(res, vec2(sdConeForest(p - vec3(0.0, -1.0, 4.0), 1.1), 3.0));
+fn map(p: vec3f) -> vec2f {
+    var res = vec2f(p.y + 1.0, 0.0);                                       // ground
+    res = opUnionId(res, vec2f(sdBilobedCarrier(p), 1.0));
+    res = opUnionId(res, vec2f(sdClippedEllipsoidShell(p - vec3f(0.0, 0.02, 0.0)), 2.0));
+    res = opUnionId(res, vec2f(sdConeForest(p - vec3f(0.0, -1.0, 4.0), 1.1), 3.0));
     return res;
 }
 ```
@@ -873,8 +878,8 @@ vec2 map(vec3 p) {
 Visual result:
 
 The closest surface wins and carries a material ID. This is the backbone for readable raymarched scenes and plugs
-directly into `raymarch`, `calcNormal`, `softShadow` and `calcAO` from `glsl/raymarch.glsl`.
+directly into `raymarch`, `calcNormal`, `softShadow` and `calcAO` from `wgsl/raymarch.wgsl`.
 
 Debug view:
 
-`debugIdColor(res.y)` from `glsl/debug.glsl`.
+`debugIdColor(res.y)` from `wgsl/debug.wgsl`.
