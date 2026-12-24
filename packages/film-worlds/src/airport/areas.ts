@@ -3,12 +3,17 @@ import type * as THREE from "three";
 import type { Area, AreaSpec, Daylight } from "./area";
 import { apron, APRON_SPEC } from "./areas/apron";
 import { baggage, BAGGAGE_SPEC } from "./areas/baggage";
+import { bunk, BUNK_SPEC } from "./areas/bunk";
 import { cabin, CABIN_SPEC } from "./areas/cabin";
 import { cargo, CARGO_SPEC } from "./areas/cargo";
 import { checkin, CHECKIN_SPEC } from "./areas/checkin";
+import { COAST_SPEC, coastline } from "./areas/coast";
 import { cockpit, COCKPIT_SPEC } from "./areas/cockpit";
 import { control, CONTROL_SPEC } from "./areas/control";
+import { den, DEN_SPEC } from "./areas/den";
+import { hilltop, HILLTOP_SPEC } from "./areas/hilltop";
 import { hold, HOLD_SPEC } from "./areas/hold";
+import { HOUSE_SPEC, houseFront } from "./areas/house";
 import { lounge, LOUNGE_SPEC } from "./areas/lounge";
 import { office, OFFICE_SPEC } from "./areas/office";
 import { reclaim, RECLAIM_SPEC } from "./areas/reclaim";
@@ -20,12 +25,17 @@ export type AreaBuilder = (renderer: THREE.WebGLRenderer, opts?: { baked?: boole
 export const AREAS = {
   apron: { spec: APRON_SPEC, build: apron },
   baggage: { spec: BAGGAGE_SPEC, build: baggage },
+  bunk: { spec: BUNK_SPEC, build: bunk },
   cabin: { spec: CABIN_SPEC, build: cabin },
   cargo: { spec: CARGO_SPEC, build: cargo },
   checkin: { spec: CHECKIN_SPEC, build: checkin },
+  coast: { spec: COAST_SPEC, build: coastline },
   cockpit: { spec: COCKPIT_SPEC, build: cockpit },
   control: { spec: CONTROL_SPEC, build: control },
+  den: { spec: DEN_SPEC, build: den },
+  hilltop: { spec: HILLTOP_SPEC, build: hilltop },
   hold: { spec: HOLD_SPEC, build: hold },
+  house: { spec: HOUSE_SPEC, build: houseFront },
   lounge: { spec: LOUNGE_SPEC, build: lounge },
   office: { spec: OFFICE_SPEC, build: office },
   reclaim: { spec: RECLAIM_SPEC, build: reclaim },

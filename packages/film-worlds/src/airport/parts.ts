@@ -1,0 +1,150 @@
+import type { WorldPart } from "../types";
+import { Stage } from "./area";
+import { type AreaName, AREAS } from "./areas";
+import type { Kit } from "./kit";
+import { model, truckChassis } from "./models";
+import { airliner } from "./things/aircraft";
+import { baggageCart, chock, cone, uldContainer, uldDolly } from "./things/carts";
+import { belt, holdScanner } from "./things/conveyor";
+import { groundStation, siteTrailer } from "./things/dish";
+import { fireExtinguisher, serviceDoor } from "./things/building";
+import { headset, pilotSeat } from "./things/flightdeck";
+import { cartonStack, goldBar, loadedPallet, pallet, racking, valuablesCrate, woodCrate } from "./things/goods";
+import { trolleyFront } from "./things/galley";
+import { cargoNet } from "./things/hold";
+import { house } from "./things/house";
+import { BAGS, bag, openCase, padlock } from "./things/luggage";
+import { binders, deskLamp, deskPhone, filingCabinet, keyboard, monitor, mug, workDesk } from "./things/office";
+import * as P from "./things/props";
+import { beltLoader, containerLoader, controlTower, groundPower, lightMast, pushbackTug, towbar } from "./things/ramp";
+import { screenBay, screenBezel, triple } from "./things/seat";
+import { bodyScanner, bottleBin, metalDetector, operatorDesk, rollerBed, stanchion, steelTable, taskChair, tray, trayStack, xray } from "./things/security";
+import { simulator } from "./things/simulator";
+import { beamSeats, checkinDesk, kiosk, trolley } from "./things/terminal";
+import { truckBody } from "./things/truck";
+
+export const PARTS: Record<string, WorldPart> = {};
+
+/** Anything a stage can hold. `object.userData.update(t)` moves the parts that move. */
+const staged = (id: string, area: string, label: string, set: (stage: Stage) => void | Promise<void>) => {
+  PARTS[id] = {
+    label,
+    area,
+    async load(renderer) {
+      const stage = new Stage();
+      await set(stage);
+      const { group, update } = await stage.finish(renderer, { name: id, room: { min: [0, 0, 0], max: [1, 1, 1] }, eye: [0, 0, 0], exposure: 1, outside: {} }, { baked: false });
+      update(0);
+      group.userData.update = update;
+      return group;
+    },
+  };
+};
+const drawn = (id: string, area: string, label: string, draw: (k: Kit) => void) => staged(id, area, label, (stage) => draw(stage.kit));
+const loaded = (id: string, area: string, label: string, file: string, height: number) =>
+  staged(id, area, label, async (stage) => void stage.add(await model(file, height)));
+
+for (const [i, spec] of BAGS.entries())
+  drawn(`bag-${i + 1}`, "luggage", `Bag ${i + 1}: ${spec.kind}, ${Math.round(spec.size[1] * 100)} cm tall`, (k) => bag(k, { ...spec, seed: i + 1 }));
+staged("suitcase-open", "luggage", "Packed suitcase lying open; turn its child \"Case lid\" about x, 0 is shut", (stage) => void openCase(stage, BAGS[0]!, [0, 0, 0]));
+drawn("padlock", "luggage", "Small luggage padlock", (k) => padlock(k));
+drawn("padlock-open", "luggage", "Small luggage padlock, shackle up", (k) => padlock(k, undefined, true));
+
+drawn("key-ring", "hand props", "Ring of seven keys with a tag", (k) => P.keyRing(k));
+drawn("tracker", "hand props", "Coin-sized luggage tracker", P.tracker);
+staged("phone", "hand props", "Phone lying flat, a live map on its screen", (stage) => void P.phone(stage, [0, 0, 0]));
+drawn("cash-bundle", "hand props", "Banded bundle of banknotes, invented design", (k) => P.cashBundle(k));
+drawn("cash-bundle-ink", "hand props", "The same bundle stained by security ink", (k) => P.cashBundle(k, 1, true));
+drawn("gold-bar", "hand props", "Gold bar, 400 troy ounces, 12.4 kg", goldBar);
+drawn("badge", "hand props", "Federal agent's badge in its wallet, invented seal", P.badge);
+drawn("lanyard", "hand props", "Staff pass on a lanyard", (k) => P.lanyard(k));
+drawn("pilot-hat", "hand props", "Pilot's peaked cap", P.pilotHat);
+drawn("screwdriver", "hand props", "Screwdriver", P.screwdriver);
+staged("gyroscope", "hand props", "Desk gyroscope with a spinning wheel", (stage) => void P.gyroscope(stage, [0, 0, 0]));
+drawn("blueprint", "hand props", "Unrolled drawing, unreadable on purpose", P.blueprint);
+drawn("sealed-card", "hand props", "Sealed plastic code card", P.sealedCard);
+drawn("meal-tray", "hand props", "Economy meal on its tray", P.mealTray);
+drawn("ear-defenders", "hand props", "Ear defenders, 0 at the ear line", (k) => P.earDefenders(k));
+drawn("headset", "hand props", "Pilot headset", headset);
+staged("printer-3d", "hand props", "Desktop 3D printer at work", (stage) => void P.printer3d(stage, [0, 0, 0]));
+
+drawn("tray", "security", "Checkpoint tray, 60 x 42 cm", (k) => tray(k));
+drawn("tray-stack", "security", "Stack of twelve trays", (k) => trayStack(k, 12));
+drawn("roller-bed", "security", "Two metres of roller table", (k) => rollerBed(k, 0, 2));
+drawn("search-table", "security", "Steel search table", (k) => steelTable(k, 1.8, 0.8, 0.85));
+drawn("xray", "security", "Cabin-bag X-ray with lead curtains", (k) => xray(k));
+drawn("xray-desk", "security", "X-ray operator's desk with two screens", operatorDesk);
+drawn("task-chair", "security", "Swivel chair", (k) => taskChair(k));
+drawn("metal-detector", "security", "Walk-through metal detector", metalDetector);
+drawn("body-scanner", "security", "Body scanner", bodyScanner);
+drawn("bottle-bin", "security", "Clear bin of surrendered bottles", bottleBin);
+drawn("stanchion", "security", "Queue post", stanchion);
+loaded("hand-wand", "security", "Hand-held metal detector", "wand", 0.42);
+
+drawn("checkin-desk", "terminal", "Check-in desk with scale and belt", (k) => checkinDesk(k, 12));
+drawn("kiosk", "terminal", "Self-service check-in kiosk", kiosk);
+drawn("trolley", "terminal", "Baggage trolley", (k) => trolley(k));
+drawn("beam-seats", "terminal", "Four lounge seats on a beam", (k) => beamSeats(k, 4));
+drawn("fire-extinguisher", "terminal", "Wall fire extinguisher", fireExtinguisher);
+drawn("service-door", "terminal", "Grey service door in its frame", (k) => serviceDoor(k, 0, 0));
+
+drawn("conveyor", "baggage", "Four metres of belt conveyor", (k) => belt(k, [0, 0.7, 0], [4, 0.7, 0]));
+drawn("hold-scanner", "baggage", "Hold-baggage scanner", (k) => holdScanner(k, 0.8));
+drawn("baggage-cart", "baggage", "Covered baggage cart", (k) => baggageCart(k, { covered: true }));
+drawn("baggage-cart-open", "baggage", "Open baggage cart", (k) => baggageCart(k));
+drawn("uld-container", "baggage", "LD3 container", (k) => uldContainer(k));
+drawn("uld-dolly", "baggage", "Container dolly", uldDolly);
+loaded("baggage-tractor", "baggage", "Electric baggage tractor", "baggage-tractor", 1.9);
+
+drawn("airliner", "apron", "Boeing 737-800 size airliner, invented livery, nose at z 0, tail to +z", (k) => airliner(k));
+drawn("airliner-open", "apron", "The airliner with its front door and forward hold open", (k) => airliner(k, { open: ["holdFront", "l1"] }));
+drawn("belt-loader", "apron", "Belt loader", (k) => beltLoader(k));
+drawn("container-loader", "apron", "Container loader", containerLoader);
+drawn("pushback-tug", "apron", "Pushback tug", (k) => pushbackTug(k));
+drawn("towbar", "apron", "Aircraft towbar", (k) => towbar(k));
+drawn("ground-power", "apron", "Ground power unit", groundPower);
+drawn("light-mast", "apron", "Apron light mast, 18 m", (k) => lightMast(k));
+drawn("control-tower", "apron", "Airport control tower", controlTower);
+drawn("chock", "apron", "Pair of wheel chocks on a rope", chock);
+drawn("cone", "apron", "Traffic cone", cone);
+loaded("fuel-truck", "apron", "Aircraft fuel truck", "fuel-truck", 3.2);
+
+drawn("cargo-net", "aircraft", "Hold divider net", (k) => cargoNet(k, 0));
+drawn("seat-triple", "aircraft", "Row of three economy seats", (k) => triple(k));
+drawn("seat-screen-bezel", "aircraft", "Seatback screen frame", (k) => screenBezel(k));
+drawn("seat-screen-bay", "aircraft", "What lies behind a seatback screen", screenBay);
+drawn("galley-trolley", "aircraft", "Front of a galley trolley", (k) => trolleyFront(k, 0, 0));
+drawn("pilot-seat", "aircraft", "Pilot seat", pilotSeat);
+
+drawn("pallet", "cargo", "Wooden pallet, 120 x 80 cm", (k) => pallet(k));
+drawn("loaded-pallet", "cargo", "Pallet of cartons in stretch film", (k) => loadedPallet(k, 1.4, 3));
+drawn("carton-stack", "cargo", "Loose stack of cartons", (k) => void cartonStack(k, 1.1, 5));
+drawn("wood-crate", "cargo", "Wooden crate", (k) => woodCrate(k, 1.1, 0.8, 0.8));
+drawn("valuables-crate", "cargo", "Sealed valuables crate", (k) => valuablesCrate(k));
+drawn("valuables-crate-open", "cargo", "Valuables crate open", (k) => valuablesCrate(k, 1, true));
+drawn("racking", "cargo", "Two bays of pallet racking", (k) => racking(k, 2, [1.6, 3.2], 4.8));
+loaded("forklift", "cargo", "Forklift", "forklift", 2.1);
+loaded("pallet-truck", "cargo", "Hand pallet truck", "pallet-truck", 1.2);
+staged("box-truck", "cargo", "Box truck, plain white body", async (stage) => {
+  stage.add(await truckChassis());
+  truckBody(stage.kit);
+});
+
+drawn("work-desk", "office", "Office desk", (k) => workDesk(k, 1.6));
+drawn("monitor", "office", "Desktop monitor", (k) => monitor(k));
+drawn("keyboard", "office", "Keyboard", (k) => keyboard(k));
+drawn("mug", "office", "Mug", (k) => mug(k));
+drawn("desk-phone", "office", "Desk phone", deskPhone);
+drawn("filing-cabinet", "office", "Four-drawer filing cabinet", (k) => filingCabinet(k));
+drawn("binders", "office", "Row of binders", (k) => binders(k, 6, 2));
+drawn("desk-lamp", "office", "Desk lamp", (k) => deskLamp(k));
+
+drawn("house", "off-airport", "Two-storey suburban house, front to -z", (k) => house(k));
+drawn("satellite-dish", "off-airport", "Nine-metre ground station dish", (k) => groundStation(k, [0.6, 0.7]));
+drawn("site-trailer", "off-airport", "Site office trailer", siteTrailer);
+staged("flight-simulator", "off-airport", "Full-motion flight simulator on six legs", (stage) => void simulator(stage, [0, 0, 0], "737-800   SIM 2", () => ({ turn: [0, 0, 0], move: [0, 0, 0] })));
+
+/** Every area whole, without its baked light. */
+for (const name of Object.keys(AREAS) as AreaName[])
+  PARTS[`area-${name}`] = { label: `The whole ${name} area; use buildAirport for its real light`, area: "areas", load: async (renderer) => (await AREAS[name].build(renderer, { baked: false })).group };
+

@@ -21,7 +21,7 @@ export interface SkyLight {
 /** Sun and sky shared by every area with windows. x and z follow the site plan: airside is -z. */
 export const OUTSIDE: Record<Daylight, SkyLight> = {
   day: { sky: { file: "sky/day.hdr", strength: 1 }, sun: { irradiance: 4.6, colour: [1, 0.97, 0.92], to: [-0.497, 0.743, -0.448] } },
-  sunset: { sky: { file: "sky/sunset.hdr", strength: 0.55 }, sun: { irradiance: 2.1, colour: [1, 0.56, 0.27], to: [-0.372, 0.105, -0.922] } },
+  sunset: { sky: { file: "sky/sunset.hdr", strength: 0.42 }, sun: { irradiance: 3.4, colour: [1, 0.6, 0.3], to: [-0.372, 0.105, -0.922] } },
   night: { sky: { file: "sky/night.hdr", strength: 0.012 } },
 };
 
@@ -31,6 +31,9 @@ export interface AreaSpec {
   room: { min: [number, number, number]; max: [number, number, number] };
   /** Where the reflection picture is taken, at about eye height in the open. */
   eye: [number, number, number];
+  /** Nearest and farthest metres a camera must draw here; 0.05 and 600 when left out. */
+  near?: number;
+  far?: number;
   /** Metres between light probes for people and loose things. */
   spacing?: number;
   /** Brings the picture to a normal level; the baked light keeps real ratios between lamps, windows and shade. */

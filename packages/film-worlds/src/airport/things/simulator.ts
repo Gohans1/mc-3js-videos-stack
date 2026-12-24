@@ -46,8 +46,7 @@ function dome(k: Kit) {
 export function simulatorCab(k: Kit, name = "737-800   SIM 2") {
   const white = "gloss#e3e5e4";
   // Frame under the floor with a faceted skirt.
-  const outline = new THREE.Shape();
-  for (const [x, z] of [[-1.5, -2.5], [1.5, -2.5], [2.35, -1.3], [2.35, 2.6], [-2.35, 2.6], [-2.35, -1.3]] as const) outline.lineTo(x, z);
+  const outline = new THREE.Shape(([[-1.5, -2.5], [1.5, -2.5], [2.35, -1.3], [2.35, 2.6], [-2.35, 2.6], [-2.35, -1.3]] as const).map(([x, z]) => new THREE.Vector2(x, z)));
   k.extrude(white, outline, 0.36, { bevel: 0.05, matrix: new THREE.Matrix4().makeRotationX(Math.PI / 2).setPosition(0, -0.2, 0) });
   k.extrude("paint#2a2d30", outline, 0.2, { bevel: 0.02, matrix: new THREE.Matrix4().makeScale(0.9, 0.9, 0.9).multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2)).setPosition(0, -0.47, 0) });
   for (const h of HEADS) k.box("paint#24272a", 0.34, 0.16, 0.34, h[0], -0.62, h[2], { bevel: 0.02 });

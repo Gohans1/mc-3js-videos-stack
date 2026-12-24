@@ -1,6 +1,7 @@
 import { mulberry32 } from "film-stage/random";
 import * as THREE from "three";
 
+import type { Stage } from "../area";
 import { creaseNormals, type Kit, type Mat, roundRect } from "../kit";
 
 export interface BagSpec {
@@ -273,31 +274,48 @@ function shoe(k: Kit, colour: string) {
 }
 
 /**
- * A hard case lying open on its back: the packed half at the origin, the lid turned up by `angle` about the hinge at +z.
- * The lid is its own kit, so a film can move it.
+ * A hard case lying open on its back, packed, the hinge along its -z side. Its lid is the group "Case lid" inside it:
+ * rotation.x 0 is shut, -1.9 leans back open, -Math.PI lies flat beside it.
  */
-export function openCase(base: Kit, lid: Kit, spec: BagSpec, contents = true) {
+export function openCase(stage: Stage, spec: BagSpec, at: readonly [number, number, number], ry = 0, open = 1.9, contents = true) {
   const [w, full, d] = spec.size;
   const h = full - 0.05;
+  const flat = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(Math.PI / 2, 0, Math.PI / 2, "YXZ")).setPosition(0, d / 2, 0);
   const half = (k: Kit) => {
-    const g = shellGeometry(w, h, d, 0.045, ribs(spec.ribs ?? "vertical", w, h, 0.045), [spec.ribs === "vertical" ? 56 : 18, spec.ribs === "horizontal" ? 72 : 18, 6], 0);
-    const kept = withoutFace(g);
-    k.with(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(Math.PI / 2, 0, Math.PI / 2, "YXZ")).setPosition(0, d / 2, 0), () => {
-      k.geo(`gloss${spec.colour}`, kept);
-      const lining = shellGeometry(w - 0.012, h - 0.012, d - 0.012, 0.04, () => 0, [10, 12, 6], 0);
-      k.geo("fabric#6f6a62", inward(withoutFace(lining)));
-      const rim = roundRect(w - 0.004, h - 0.004, 0.045).getPoints(6).map((p) => [p.x, p.y, 0] as const);
-      k.pipe("rubber#1c1d1f", rim, 0.006, { closed: true, bend: 0.004, sides: 8 });
+    k.with(flat, () => {
+      k.geo(`gloss${spec.colour}`, withoutFace(shellGeometry(w, h, d, 0.045, ribs(spec.ribs ?? "vertical", w, h, 0.045), [spec.ribs === "horizontal" ? 18 : 56, spec.ribs === "horizontal" ? 72 : 18, 6], 0)));
+      k.geo("fabric#6f6a62", inward(withoutFace(shellGeometry(w - 0.012, h - 0.012, d - 0.012, 0.04, () => 0, [10, 12, 6], 0))));
+      const rim = (o: number) => roundRect(w - o, h - o, 0.045 - o / 2).getPoints(8);
+      k.pipe("rubber#1c1d1f", rim(0.004).map((p) => [p.x, p.y, -0.002] as const), 0.0055, { closed: true, bend: 0.004, sides: 8 });
+      k.pipe("steel#8d9295", rim(0.016).map((p) => [p.x, p.y, -0.0065] as const), 0.0018, { closed: true, bend: 0.004, sides: 6 });
+      for (const s of [-1, 1]) k.at(0, -h / 2 - 0.05, d * 0.3, 0, () => spinner(k, s * (w / 2 - 0.055), 0, s * 0.5));
     });
   };
-  half(base);
-  lid.with(new THREE.Matrix4().makeRotationX(Math.PI).setPosition(0, 0, -w / 2), () => lid.at(0, -d / 2, 0, 0, () => half(lid)));
-  lid.with(new THREE.Matrix4().setPosition(0, 0, -w / 2), () => {
-    lid.box("fabric#5c5850", h - 0.1, 0.004, w - 0.09, 0, 0.006, 0, { bevel: 0.001 });
-    lid.box("rubber#1c1d1f", h - 0.14, 0.006, 0.008, 0, 0.0, 0.1, { bevel: 0.002 });
+  const y = 0.012;
+  const base = stage.piece("Open case", (k) => {
+    half(k);
+    k.box("plastic#1c1d1f", 0.09, 0.034, 0.012, 0, d / 2 - 0.034, w / 2 + 0.002, { bevel: 0.004 });
+    for (let i = 0; i < 3; i++) k.cyl("steel#b4b7ba", 0.007, 0.006, -0.014 + i * 0.014, d / 2 - 0.017, w / 2 + 0.006, { axis: "x", sides: 16 });
+    if (contents) pack(k, w, h, y);
+  }, at, ry);
+  const lid = stage.piece("Case lid", (k) => {
+    k.with(new THREE.Matrix4().makeRotationX(Math.PI).setPosition(0, d / 2, w / 2), () => {
+      half(k);
+      // Zipped divider over the lid's own packing, a little slack.
+      const cover = shellGeometry(h - 0.05, w - 0.05, 0.03, 0.012, (px, py) => 0.004 * Math.sin(px * 16) * Math.sin(py * 13), [30, 24, 3]);
+      k.geo("fabric#4e4b45", cover, new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition(0, d / 2 - 0.036, 0));
+      k.pipe("steel#8d9295", roundRect(h - 0.075, w - 0.075, 0.04).getPoints(8).map((p) => [p.x, d / 2 - 0.02, p.y] as const), 0.0022, { closed: true, bend: 0.004, sides: 6 });
+      k.box("steel#b4b7ba", 0.03, 0.002, 0.008, h * 0.3, d / 2 - 0.018, w / 2 - 0.045, { bevel: 0.0008, ry: 0.4 });
+    });
   });
-  if (!contents) return;
-  const y = 0.02;
+  lid.position.set(0, d / 2, -w / 2);
+  lid.rotation.x = -open;
+  base.add(lid);
+  return base;
+}
+
+/** What a traveller packs: folded shirts, trousers, shoes, a wash bag, a book, straps over the lot. */
+function pack(base: Kit, w: number, h: number, y: number) {
   base.at(-h * 0.27, y, -w * 0.19, 0.03, () => {
     for (const [i, c] of ["#31465f", "#c9c4b6", "#7c2f2b", "#2c2e31"].entries()) base.at(0.004 * i, i * 0.034, 0, i * 0.03, () => folded(base, c, 0.25, 0.034, w * 0.42, i));
   });
@@ -315,7 +333,8 @@ export function openCase(base: Kit, lid: Kit, spec: BagSpec, contents = true) {
     base.box("paint#f1efe8", 0.13, 0.03, 0.19, 0, 0, 0, { bevel: 0.002 });
     base.box("gloss#1f5d6b", 0.134, 0.003, 0.194, 0, 0.03, 0, { bevel: 0.001 });
   });
-  for (const s of [-1, 1]) base.pipe("fabric#17181a", [[-h * 0.36, 0.1, s * w * 0.4], [0, 0.172, 0], [h * 0.36, 0.1, -s * w * 0.4]], 0.006, { bend: 0.2, sides: 6 });
+  for (const s of [-1, 1]) base.strap("fabric#17181a", Array.from({ length: 13 }, (_, i) => [((i - 6) / 6) * h * 0.42, 0.15 - 0.07 * Math.abs((i - 6) / 6) ** 3, s * w * 0.4 * (-(i - 6) / 6)] as const), 0.024, [0, 1, 0], 0.0018);
+  base.box("plastic#17181a", 0.045, 0.012, 0.045, 0, 0.148, 0, { bevel: 0.006 });
 }
 
 /** Drops the flat back (z = 0) of a half shell so the case is hollow. */

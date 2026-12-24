@@ -47,6 +47,10 @@ const PLAIN: Record<string, string> = {
   leather: "#26282b",
   corrugated: "#a9adaf",
   grass: "#4d5a33",
+  turf: "#6a6f45",
+  gravel: "#8d877a",
+  roof: "#4d4a47",
+  brick: "#7d5a4d",
 };
 
 const tints = new Map<string, readonly [number, number, number]>();

@@ -11,6 +11,8 @@ const loaded = new Map<string, Promise<THREE.Object3D>>();
 const FILES: Record<string, string> = {
   "potted-plant-01": "potted-plant-01/potted_plant_01_1k.gltf",
   "potted-plant-02": "potted-plant-02/potted_plant_02_1k.gltf",
+  tree: "jacaranda_tree/jacaranda_tree_1k.gltf",
+  shrub: "shrub_04/shrub_04_1k.gltf",
 };
 
 /** Downloaded models whose front does not face +z in the file, in radians. */
