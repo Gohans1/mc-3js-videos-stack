@@ -93,11 +93,19 @@ type Slot =
 
 const THROTTLE_MS = 100;
 
+/** The file a loader did not find: three throws a message for a fetch and a bare event for a picture. */
+function missingFile(error: unknown, message: string): string | null {
+  const address = message.match(/fetch for "([^"]+)" responded with 404/)?.[1] ?? (error instanceof Event && error.target instanceof HTMLImageElement ? error.target.src : null);
+  return address && decodeURIComponent(new URL(address, "http://localhost").pathname.slice(1));
+}
+
 function reasonOf(error: unknown): string {
   if (error instanceof ViewerError) return error.message;
   const message = error instanceof Error ? error.message : String(error);
   // The page outlived the build it came from, or the server is gone.
   if (/dynamically imported module|module script failed/i.test(message)) return "Blood Studio was updated while this page was open.\nReload the page to see this item.";
+  const missing = missingFile(error, message);
+  if (missing) return `A file this item needs is not on this computer.\n${missing}`;
   return `This item could not be shown.\n${message}`;
 }
 

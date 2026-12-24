@@ -5,6 +5,7 @@ import { bindTouchScroll, bindShortcuts } from './input.js'
 const RETRY_MS = 2000
 const TROUBLE_MS = 6000
 const COUNT_AGAIN_MS = 300
+const NO_ANSWER = 'The studio server does not answer. Trying again…'
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
 const surface = document.getElementById('surface')
@@ -53,7 +54,8 @@ function tell(text) {
 }
 
 function report(error) {
-  tell(error.message)
+  // The browser words it "Failed to fetch".
+  tell(/failed to fetch/i.test(error.message) ? NO_ANSWER : error.message)
   trouble = setTimeout(tell, TROUBLE_MS, '')
 }
 
@@ -162,8 +164,13 @@ app = await start({
   },
 })
 
-addEventListener('pointerdown', () => { byPointer = true }, { capture: true })
-addEventListener('keydown', () => { byPointer = false }, { capture: true })
+// The browser keeps showing where the keyboard is after a click that follows typing.
+const usesPointer = yes => {
+  byPointer = yes
+  surface.toggleAttribute('data-pointer', yes)
+}
+addEventListener('pointerdown', () => usesPointer(true), { capture: true })
+addEventListener('keydown', () => usesPointer(false), { capture: true })
 if (document.activeElement === document.body) surface.focus({ preventScroll: true })
 bindTouchScroll(surface, app.send)
 bindShortcuts(surface, app.send)
@@ -200,4 +207,4 @@ events.addEventListener('mark', marked)
 events.addEventListener('hello', event => catalogChanged(JSON.parse(event.data).version).catch(report))
 events.addEventListener('catalog', event => catalogChanged(JSON.parse(event.data).version).catch(report))
 events.onopen = () => tell('')
-events.onerror = () => tell('The studio server does not answer. Trying again…')
+events.onerror = () => tell(NO_ANSWER)

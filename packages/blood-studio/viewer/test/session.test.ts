@@ -94,6 +94,21 @@ describe("viewer session", () => {
     expect(events).toContainEqual({ type: "error", uid: "a", reason: "the server has no file for this item" });
   });
 
+  test("a missing file and a page older than its server are named, not quoted", async () => {
+    const { send, gates, events } = start();
+    const said = async (message: string) => {
+      send({ type: "show", record: record("a") });
+      await settle();
+      gates.get("a")!.fail(new Error(message));
+      await settle();
+      const last = events.at(-1);
+      send({ type: "clear" });
+      return last?.type === "error" ? last.reason : "";
+    };
+    expect(await said('fetch for "http://127.0.0.1:1/worlds/a%20b.glb" responded with 404: Not Found')).toBe("A file this item needs is not on this computer.\nworlds/a b.glb");
+    expect(await said("Failed to fetch dynamically imported module: http://127.0.0.1:1/x.js")).toContain("Reload the page");
+  });
+
   test("an item no viewer can show is an error that names the command to see it", async () => {
     const { send, events } = start();
     send({ type: "show", record: { uid: "p:1", kind: "prop", title: "Part", cli: "bun run find --show p:1" } });

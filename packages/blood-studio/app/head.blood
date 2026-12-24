@@ -16,7 +16,7 @@ pub fn search_field() -> ui.Id {
 pub fn input(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, key: str, w: ui.Sizing, sign: str, hint: str, value: str, room: f32, send: |move str| -> app.Msg) {
     let lead: f32 = 34.0
     v.stack(key, ui.Box { w, h: .Fixed(INPUT_H), style: look.box }, |mut v| {
-        v.row("inner", ui.Box { w: .Fill, h: .Fill, align: .Center, pad: ui.Insets { left: 10.0, top: 0.0, right: 0.0, bottom: 0.0, specified: true } }, |mut v| {
+        v.row("inner", ui.Box { w: .Fill, h: .Fill, align: .Center, pad: ui.Insets { left: 10.0, top: 0.0, right: 10.0, bottom: 0.0, specified: true } }, |mut v| {
             // The field's own text starts 10 points in.
             v.text_box("sign", sign, .Fixed(lead - 20.0), .Fixed(24.0), look.sign_large)
             v.field("field", hint, value, ui.FieldSpec { w: .Fill, h: .Fixed(INPUT_H), style: look.field }, send)
@@ -105,7 +105,12 @@ pub fn head(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, frame: app
                 v.spacer("space", .Fill, .Fixed(1.0))
             }
             if clear_w > 0.0 { v.button_box("clear", "Clear", .Fixed(clear_w), .Fixed(INPUT_H), look.quiet, .Query("")) }
-            let hint = if s.scope == .All { "Search everything" } else { "Search in ${app.scope_title(s.scope)}" }
+            let hint = match s.scope {
+                .All => "Search everything"
+                .Favorites => "Search favourites"
+                .Noted => "Search my notes"
+                .Folder { .. } => "Search in ${app.scope_title(s.scope)}"
+            }
             app.input(s, mut v, look, "search", .Fixed(search_w), "⌕", hint, s.query, search_w, |move text| .Query(move text))
         })
         for r in 0..frame.chips.rows.len() {
