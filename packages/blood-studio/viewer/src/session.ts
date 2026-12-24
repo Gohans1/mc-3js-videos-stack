@@ -96,13 +96,12 @@ const THROTTLE_MS = 100;
 function reasonOf(error: unknown): string {
   if (error instanceof ViewerError) return error.message;
   const message = error instanceof Error ? error.message : String(error);
-  return `this item could not be shown: ${message}`;
+  return `This item could not be shown.\n${message}`;
 }
 
 function noViewerReason(record: ViewerRecord): string {
   const how = record.cli || record.import_path;
-  const what = `the viewer cannot show a ${record.kind} like "${record.title}"`;
-  return how ? `${what}; use: ${how}` : what;
+  return how ? `Nothing to look at here yet.\n${how}` : "Nothing to look at here yet.";
 }
 
 export function createSession({ kinds, surfaces, apiBase, emit }: SessionOptions): Session {

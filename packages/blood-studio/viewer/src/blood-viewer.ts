@@ -3,6 +3,7 @@ import { parseCommand, type ViewerCommand, type Theme, type ViewerEvent, type Vi
 import { KINDS } from "./registry";
 import { createSession, type Surfaces, ViewerError } from "./session";
 import type { Stage } from "./stage";
+import { createToolbar } from "./toolbar";
 import { createTransport } from "./transport";
 
 export type * from "./messages";
@@ -10,6 +11,8 @@ export type * from "./messages";
 export interface ViewerOptions {
   apiBase?: string;
   transport?: boolean;
+  /** Offer to fill the screen; not inside a WebView2, whose window would not follow. */
+  canFill?: boolean;
   onEvent(event: ViewerEvent): void;
 }
 
@@ -33,12 +36,18 @@ function surfacesIn(root: HTMLElement, onEvent: (event: ViewerEvent) => void): S
   const notice = document.createElement("div");
   notice.setAttribute("role", "status");
   notice.style.cssText =
-    "position:absolute;inset:0;display:none;place-items:center;padding:24px;text-align:center;font:14px/1.5 system-ui,sans-serif;pointer-events:none;overflow:auto";
-  const poster = document.createElement("img");
-  poster.alt = "";
-  poster.decoding = "async";
-  poster.style.cssText = "position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:none;pointer-events:none";
-  root.append(host, poster, notice);
+    "position:absolute;inset:0;display:none;place-items:center;padding:24px;text-align:center;font:13px/1.6 system-ui,sans-serif;white-space:pre-line;overflow-wrap:anywhere;pointer-events:none;overflow:auto";
+  const still = (css: string) => {
+    const image = document.createElement("img");
+    image.alt = "";
+    image.decoding = "async";
+    image.style.cssText = `position:absolute;inset:0;width:100%;height:100%;display:none;pointer-events:none;${css}`;
+    return image;
+  };
+  // The same picture, blurred, fills what the picture's own shape leaves empty.
+  const surround = still("object-fit:cover;filter:blur(28px) brightness(.7);transform:scale(1.2)");
+  const poster = still("object-fit:contain");
+  root.append(host, surround, poster, notice);
   let stage: Stage | null = null;
   let own = false;
   let visible = true;
@@ -103,9 +112,11 @@ function surfacesIn(root: HTMLElement, onEvent: (event: ViewerEvent) => void): S
       host.style.visibility = text ? "hidden" : "visible";
     },
     poster(url) {
-      if (url) poster.src = url;
-      else poster.removeAttribute("src");
-      poster.style.display = url ? "block" : "none";
+      for (const image of [surround, poster]) {
+        if (url) image.src = url;
+        else image.removeAttribute("src");
+        image.style.display = url ? "block" : "none";
+      }
       notice.style.placeItems = url ? "end center" : "center";
       notice.style.textShadow = url ? "0 1px 3px #000,0 0 8px #000" : "none";
     },
@@ -113,6 +124,7 @@ function surfacesIn(root: HTMLElement, onEvent: (event: ViewerEvent) => void): S
     dispose() {
       releaseStage();
       host.remove();
+      surround.remove();
       poster.remove();
       notice.remove();
     },
@@ -126,10 +138,13 @@ export function createViewer(element: HTMLElement, options: ViewerOptions): View
   element.style.overflow = "hidden";
   const emit = (event: ViewerEvent) => {
     transport?.hear(event);
+    toolbar?.hear(event);
     options.onEvent(event);
   };
   const session = createSession({ kinds: KINDS, surfaces: surfacesIn(element, emit), apiBase: options.apiBase ?? "", emit });
   const transport = options.transport === false ? null : createTransport(element, (command) => session.send(command));
+
+  const toolbar = options.transport === false ? null : createToolbar(element, (command) => session.send(command), options.canFill ?? true);
 
   const keep = (event: Event) => event.stopPropagation();
   const owned = ["pointerdown", "wheel"];
@@ -160,7 +175,10 @@ export function createViewer(element: HTMLElement, options: ViewerOptions): View
         update();
         return;
       }
-      if (command.type === "show") transport?.hide();
+      if (command.type === "show") {
+        transport?.hide();
+        toolbar?.hide();
+      }
       session.send(command);
     },
     dispose() {
@@ -168,6 +186,7 @@ export function createViewer(element: HTMLElement, options: ViewerOptions): View
       document.removeEventListener("visibilitychange", update);
       for (const type of owned) element.removeEventListener(type, keep);
       transport?.dispose();
+      toolbar?.dispose();
       session.dispose();
     },
   };
@@ -182,7 +201,7 @@ export function connectWebView(element: HTMLElement, apiBase = ""): Viewer {
   const bridge = (window as unknown as { chrome?: { webview?: WebViewBridge } }).chrome?.webview;
   if (!bridge) throw new Error("this page is not inside a WebView2");
   const post = (event: ViewerEvent) => bridge.postMessage(JSON.stringify(event));
-  const viewer = createViewer(element, { apiBase, onEvent: post });
+  const viewer = createViewer(element, { apiBase, canFill: false, onEvent: post });
   bridge.addEventListener("message", ({ data }) => {
     let command: ViewerCommand;
     try {
