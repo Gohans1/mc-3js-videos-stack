@@ -75,7 +75,7 @@ export async function runSession({ browser, target, profile, loadOnly, attached 
   let lastNetworkAt = Date.now();
   const offs = [
     cdp.on("Network.requestWillBeSent", (p, from) => {
-      if (!ours(from) || p.request.url.startsWith("data:") || p.request.url.startsWith("blob:")) return;
+      if (!ours(from) || p.type === "EventSource" || p.request.url.startsWith("data:") || p.request.url.startsWith("blob:")) return;
       requests.set(p.requestId, { mime: "", url: p.request.url, wire: 0, body: 0, done: false });
       inflight.add(p.requestId);
       lastNetworkAt = Date.now();
