@@ -208,7 +208,7 @@ Repository `gokayfem/shader-skills`, branch `main`, `6b5b79a60355a65126fede68501
 
 ## How sure this is
 
-- Run on our RTX 3060: swash, cloud-atlas, AllWeatherJS, WateryJS. cloud-lab, anywater's two pages, `dive` and Solstice too. Speeds marked "on our card" come from the pages' own counters. All other speeds are the authors' claims.
+- Run on our RTX 3060: swash, cloud-atlas, AllWeatherJS, WateryJS, cloud-lab, anywater's two pages, `dive` and Solstice. Speeds marked "on our card" come from the pages' own counters. All other speeds are the authors' claims.
 - Tests run with our three r187: 30 of AllWeatherJS and 17 of WateryJS, all pass.
 - Not run: anywater's beach, ocean-live, cloud-atlas's export.
 - Not proven: that swash repeats exactly from a seed. Category 2 depends on it, so prove it first.
