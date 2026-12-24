@@ -269,9 +269,7 @@ export interface SoftSpotsHandle {
 
 export function createSoftSpots(count: number, name = "soft-spots"): SoftSpotsHandle {
   const safeCount = Math.max(1, Math.round(count));
-  const strengthAttr = new THREE.InstancedBufferAttribute(new Float32Array(safeCount), 1).setUsage(
-    THREE.DynamicDrawUsage,
-  );
+  const strengthAttr = new THREE.InstancedBufferAttribute(new Float32Array(safeCount), 1);
   const geometry = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI * 0.5);
   geometry.setAttribute("strength", strengthAttr);
   const material = new THREE.MeshBasicNodeMaterial({

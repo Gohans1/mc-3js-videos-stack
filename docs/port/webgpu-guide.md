@@ -154,6 +154,9 @@ TSL traps:
 - Reading back is asynchronous: `await renderer.readRenderTargetPixelsAsync(target, x, y, w, h)`. Rows come top first and without padding. Call it before the next draw into that target.
 - Depth is 0 at the near plane and 1 at the far one, and clip space z runs 0 to 1. Drop every `* 2.0 - 1.0` on depth. Light shadow matrices already return 0 to 1.
 - `MeshDepthMaterial` does not work as an override. Use a `MeshBasicNodeMaterial` that writes `depth`, with `NoBlending` when the target has one or two channels.
+- The first `render` with a camera sets `camera.coordinateSystem` and calls `updateProjectionMatrix()`, which wipes edits made to `projectionMatrix` by hand (the oblique near plane of a mirror camera). Set `camera.coordinateSystem = renderer.coordinateSystem` when you create the camera, and derive the edit for depth 0 to 1. `setViewOffset` survives.
+- Give `Frustum.setFromProjectionMatrix` the camera's `coordinateSystem` as its second argument; the default is WebGL's near plane.
+- `scene.overrideMaterial` and shadow passes take `positionNode` from the mesh's own material, never `vertexNode`. Move vertices with the `position` or `positionPlaced` hook stage.
 - Clipping planes are read only from a `THREE.ClippingGroup` above the mesh. `material.clippingPlanes` and `renderer.localClippingEnabled` do nothing.
 - `PCFSoftShadowMap` is gone; `createFilmRenderer` uses `PCFShadowMap`. There is no `renderer.shadowMap.autoUpdate`: set it on each `light.shadow`.
 
@@ -212,7 +215,7 @@ Shadow maps are drawn once per `beginFrame`. `post.render` also shares them with
 
 ## Instancing
 
-`InstancedMesh`, `setMatrixAt` and `setColorAt` are unchanged. Own per-instance data is an `InstancedBufferAttribute` read with `attribute("name", "vec4")`, or a storage buffer for more than a few. Limits: 8 vertex buffers (the instance matrix takes one, the colour one) and 30 attributes. Pack values into one interleaved buffer when you pass that.
+`InstancedMesh`, `setMatrixAt` and `setColorAt` are unchanged. Own per-instance data is an `InstancedBufferAttribute` read with `attribute("name", "vec4")`, or a storage buffer for more than a few. Limits: 8 vertex buffers (the instance matrix takes one, the colour one) and 30 attributes. Pack values into one interleaved buffer when you pass that. Leave `DynamicDrawUsage` off and set `needsUpdate`: a dynamic attribute is uploaded again in every pass that draws it.
 
 ## Compute
 
