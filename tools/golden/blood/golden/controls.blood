@@ -1,0 +1,26 @@
+/// Damages real baselines in known ways and asks the metric about each.
+namespace golden
+
+const OBJECT_SIDE: u64 = 90
+
+@derive(std.Json)
+pub struct ControlResult {
+    pub id: str
+    pub control: str
+    pub verdict: flip.Verdict
+    /// Whether the verdict is the one this damage deserves.
+    pub right: bool
+}
+
+pub fn control_scene(places: Places, id: str) -> Vec<ControlResult> needs { std.sys.Fs } fails { Stop } {
+    let source = load_picture(shot_path(places, "original", id, 0))?
+    let object = flip.busiest(source, OBJECT_SIDE)
+    let out: Vec<ControlResult> = []
+    for control in flip.controls() {
+        let found = difference(source, flip.damaged(source, control.damage, object))?
+        save_picture("${places.out}/controls/$id.${control.name}.png", found.picture)?
+        let right = found.verdict.pass == control.pass
+        out.push(ControlResult { id: id.clone(), control: control.name.clone(), verdict: found.verdict, right })
+    }
+    out
+}

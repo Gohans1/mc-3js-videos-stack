@@ -2,6 +2,7 @@ import { configure } from "block-model-renderer";
 import { loadViewArms, loadWornArmor } from "mc-actor/equipment";
 import { loadMob } from "mc-actor/mob";
 import { FACES, GESTURES, idlePose, loadRig, makePlayer, MOODS, walkPose } from "mc-actor/player";
+import { arms, belt, jacket, legs, tie, torso } from "mc-actor/skin-paint";
 import { drawToonFace, drawToonMarks, EXPRESSIONS, feel, FEELINGS, REF_ALEX, resolveFace, talk, TOON, wearToonFace } from "mc-actor/toon-face";
 import { createExperienceOrb, createLightning } from "mc-assets/entity-effects";
 import { createMinecraftClouds, createMinecraftLava, createMinecraftWater } from "mc-assets/environment";
@@ -102,7 +103,7 @@ const MOBS = [
 ];
 const BLOCKS = ["grass_block", "oak_log", "oak_leaves", "stone", "glass", "chest", "furnace", "torch", "lantern", "oak_stairs", "oak_door", "campfire", "redstone_wire", "bookshelf", "tnt"];
 const ITEMS = ["diamond_sword", "bow", "apple", "bucket", "compass", "shield", "oak_planks", "potion"];
-const PACK = Object.keys(props as Record<string, unknown>).flatMap((path) => /^assets\/gohans\/blockstates\/(\w+)\.json$/.exec(path)?.[1] ?? []);
+const PACK = (props.list("assets/gohans/blockstates") as string[]).map((file) => file.replace(".json", ""));
 const SKY_TIMES = { noon: 6000, sunset: 12_600, midnight: 18_000 } as const;
 
 const alone = (make: () => Promise<THREE.Object3D>, from: V3 = [0.7, 0.5, 0.9]): Scene["build"] => async (stage) => {
@@ -159,6 +160,20 @@ export const scenes: Scene[] = [
       hands.render(stage.renderer as never, stage.width / stage.height);
     };
   }, [0, 0.4]),
+  actor("skin-paint")("suit", ["paint", "torso", "arms", "legs", "jacket", "tie", "belt", "shade", "facesOf"], async (stage) => {
+    const sheet = document.createElement("canvas");
+    sheet.width = sheet.height = 64;
+    const g = sheet.getContext("2d")!;
+    const skin = { g, k: 1, tone: { skin: "#d9a27c" } };
+    torso(skin, "#e8e8e4", belt(tie("#8f2d2d", "#d8b04a")) as never);
+    arms(skin, "#e8e8e4", 9, "#d9a27c");
+    legs(skin, { pants: "#2c3444", sole: "#111111", shoe: "#3a2618", knee: "#394359" });
+    jacket(skin, { color: "#2c3444", badge: "#d8b04a" });
+    const map = new THREE.CanvasTexture(sheet);
+    map.magFilter = THREE.NearestFilter;
+    map.colorSpace = THREE.SRGBColorSpace;
+    pinned(stage, map);
+  }),
   ...each(MOBS, (name) =>
     actor("mob")(name, ["loadMob"], async (stage) => {
       meadow(stage);

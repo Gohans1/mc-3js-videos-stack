@@ -1,0 +1,36 @@
+namespace flip
+
+/// A lit wall with a soft shadow, a floor line and one red box: smooth areas, edges and an object.
+priv fn room() -> image.Image {
+    let pixels: Vec<u8> = Vec.with_capacity(360 * 240 * 4)
+    for y in 0u64..240 {
+        for x in 0u64..360 {
+            let light = 70 + x / 4 + y / 5
+            let floor = if y >= 170 { light / 2 } else { light }
+            let boxed = x >= 210 && x < 260 && y >= 130 && y < 190
+            pixels.push(if boxed { 190 } else { floor.to_u8() })
+            pixels.push(if boxed { 40 } else { (floor * 9 / 10).to_u8() })
+            pixels.push(if boxed { 35 } else { (floor * 4 / 5).to_u8() })
+            pixels.push(255)
+        }
+    }
+    image.Image { w: 360, h: 240, pixels: move pixels }
+}
+
+test "every control is judged as it must be" {
+    let picture = room()
+    let object = busiest(picture, 90)
+    for control in controls() {
+        let broken = damaged(picture, control.damage, object)
+        let verdict = judge(picture, broken, compare(picture, broken))
+        assert "${control.name} ${verdict.pass}" == "${control.name} ${control.pass}"
+    }
+}
+
+test "a missing object hides in the average but not in its region" {
+    let picture = room()
+    let broken = damaged(picture, .Missing, busiest(picture, 90))
+    let verdict = judge(picture, broken, compare(picture, broken))
+    assert verdict.score > PASS_SCORE
+    assert verdict.worst_score < PASS_REGION
+}

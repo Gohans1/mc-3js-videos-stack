@@ -1,0 +1,95 @@
+/// Proves that nothing which draws was forgotten. `page/exports.ts` reads the packages, because they are
+/// TypeScript; `exempt.json` holds the exports that need no scene, each with its reason.
+namespace golden
+
+@derive(std.Json)
+pub struct Export {
+    pub id: str
+    pub kind: str
+    /// How many scenes cover it.
+    pub scenes: u64
+}
+
+@derive(std.Json)
+pub struct Stray {
+    pub cover: str
+    pub scene: str
+}
+
+@derive(std.Json)
+pub struct Exports {
+    pub exports: Vec<Export>
+    /// Constants of plain data, which draw nothing.
+    pub data: u64
+    /// `covers` entries that name no export.
+    pub unknown: Vec<Stray>
+}
+
+@derive(std.Json)
+pub struct ExemptFile {
+    pub file: str
+    pub names: Vec<str>
+}
+
+@derive(std.Json)
+pub struct Exemption {
+    pub reason: str
+    /// The scenes that draw these exports as a part, by the start of their id; empty when none do.
+    pub seen_in: str
+    pub exports: Vec<ExemptFile>
+}
+
+@derive(std.Json)
+pub struct Coverage {
+    pub drawn: u64
+    pub exempt: u64
+    pub data: u64
+    /// One line for each thing to fix.
+    pub gaps: Vec<str>
+}
+
+pub fn read_exports(places: Places) -> Exports needs { std.sys.Process } fails { Stop } {
+    let cmd = std.sys.command("bun")
+    for arg in ["page/exports.ts", "--root", places.repo.clone(), "--scenes", "${places.out}/list/scenes.json"] { cmd.args.push(arg.clone()) }
+    std.sys.in_dir(mut cmd, places.golden())
+    let output = std.sys.Process.run(cmd) catch {
+        std.sys.Nonzero { output } => fail Stop { message: "cannot read the exports:\n${output.stderr}" },
+        std.sys.IoError { kind, .. } => fail Stop { message: "cannot run bun: $kind" },
+    }
+    std.json.decode<Exports>(output.stdout) catch { std.json.Bad { .. } => fail Stop { message: "page/exports.ts printed no export list" } }
+}
+
+pub fn read_exemptions(places: Places) -> Vec<Exemption> needs { std.sys.Fs } fails { Stop } {
+    let path = "${places.golden()}/exempt.json"
+    let text = read_text(path)?
+    std.json.decode<Vec<Exemption>>(text) catch { std.json.Bad { .. } => fail Stop { message: "$path is not a list of exemptions" } }
+}
+
+pub fn coverage(found: Exports, exemptions: Vec<Exemption>, scene_ids: Vec<str>) -> Coverage {
+    let gaps: Vec<str> = []
+    let excused: Map<str, bool> = Map.new()
+    for group in exemptions {
+        if group.reason.trim().is_empty() { gaps.push("exempt.json: a group has no reason") }
+        if !group.seen_in.is_empty() && !scene_ids.any({ id => id.starts_with(group.seen_in) }) {
+            gaps.push("exempt.json: no scene starts with ${group.seen_in}")
+        }
+        for entry in group.exports {
+            for name in entry.names { excused.insert("${entry.file}#$name", false) }
+        }
+    }
+    let drawn: u64 = 0
+    let exempt: u64 = 0
+    for one in found.exports {
+        let has_excuse = excused.contains(one.id)
+        if has_excuse { excused.insert(one.id.clone(), true) }
+        if one.scenes > 0 {
+            drawn += 1
+            if has_excuse { gaps.push("exempt.json: ${one.id} has a scene, so remove it here") }
+        } else if has_excuse { exempt += 1 } else { gaps.push("${one.id}: no scene and no exemption") }
+    }
+    excused.for_each({ id, used =>
+        if !used { gaps.push("exempt.json: $id is not exported") }
+    })
+    for stray in found.unknown { gaps.push("${stray.scene}: covers ${stray.cover}, which is not exported") }
+    Coverage { drawn, exempt, data: found.data, gaps: move gaps }
+}

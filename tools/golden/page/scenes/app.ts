@@ -182,7 +182,7 @@ export const scenes: Scene[] = [
   ...(["split", "director"] as const).map((viewMode) => lab(`view/${viewMode}`, ["CameraLabEngine"], inLab({ presetId: "dolly-zoom", viewMode }, () => {}, (t) => t), [0.45])),
   lab("compare", ["CameraLabEngine"], inLab({ presetId: "dolly-zoom" }, (engine) => engine.setCompare(true, "crane"), (t) => t), [0.45]),
   ...DANCE_CATALOG.map(({ id }) =>
-    lab(`dance/${id}`, ["CameraLabEngine", "camera-lab/dances/DanceMannequin#DanceMannequin", "camera-lab/dances/DancesStageController#createDancesStageController"], inLab({}, async (engine) => {
+    lab(`dance/${id}`, ["CameraLabEngine", "camera-lab/dances/DanceMannequin#DanceMannequin", "camera-lab/dances/DancesStageController#DancesStageController"], inLab({}, async (engine) => {
       await engine.setDomain("dances");
       engine.setSkyPreset("golden");
       engine.setPlaying(false);
@@ -191,7 +191,7 @@ export const scenes: Scene[] = [
     }, (t) => t), [0.35, 0.7]),
   ),
   ...ASSETS_CATALOG.map(({ id }) =>
-    lab(`asset/${id}`, ["CameraLabEngine", "camera-lab/assets/AssetsStageController#createAssetsStageController"], inLab({}, async (engine) => {
+    lab(`asset/${id}`, ["CameraLabEngine", "camera-lab/assets/AssetsStageController#AssetsStageController", "camera-lab/assets/AssetsStageController#createAssetsStageController"], inLab({}, async (engine) => {
       await engine.setDomain("assets");
       engine.setAssetAngle("three-quarter");
       engine.setAssetCutaway(true);

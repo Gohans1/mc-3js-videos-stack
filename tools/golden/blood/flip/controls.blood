@@ -1,0 +1,122 @@
+/// Damage with a known answer. A metric that misjudges one of these proves nothing about a port.
+namespace flip
+
+pub enum Damage {
+    /// Nothing changed.
+    None
+    /// Everything one pixel to the right: a rounding difference, not a fault.
+    Shifted
+    /// A third of a stop brighter.
+    Exposed
+    /// A small part of the picture lost, its surroundings in its place.
+    Missing
+    /// sRGB encoded twice.
+    WrongSpace
+}
+
+pub struct Control {
+    name: str
+    damage: Damage
+    /// What the verdict must be.
+    pass: bool
+}
+
+pub fn controls() -> Vec<Control> {
+    [
+        Control { name: "same", damage: .None, pass: true },
+        Control { name: "one-pixel-shift", damage: .Shifted, pass: true },
+        Control { name: "exposure", damage: .Exposed, pass: false },
+        Control { name: "missing-object", damage: .Missing, pass: false },
+        Control { name: "wrong-colour-space", damage: .WrongSpace, pass: false },
+    ]
+}
+
+priv fn decoded(v: u8) -> f32 {
+    let c = v.to_f32() / 255.0
+    if c <= 0.04045 { c / 12.92 } else { std.f32.pow((c + 0.055) / 1.055, 2.4) }
+}
+
+priv fn encoded(c: f32) -> u8 {
+    let light = std.f32.clamp(c, 0.0, 1.0)
+    let v = if light <= 0.0031308 { light * 12.92 } else { 1.055 * std.f32.pow(light, 1.0 / 2.4) - 0.055 }
+    (v * 255.0 + 0.5).to_u8()
+}
+
+priv fn each_channel(source: image.Image, change: (u8) -> u8) -> image.Image {
+    let table: Vec<u8> = Vec.with_capacity(256)
+    for v in 0u64..256 { table.push(change(v.to_u8())) }
+    let pixels = source.pixels.clone()
+    for i in 0..pixels.len() {
+        if i % 4 != 3 { pixels[i] = table[pixels[i].to_u64()] }
+    }
+    image.Image { w: source.w, h: source.h, pixels: move pixels }
+}
+
+/// The picture with `at` replaced by the colour around it.
+pub fn without(source: image.Image, at: Region) -> image.Image {
+    let wide = source.w.to_u64()
+    let pixels = source.pixels.clone()
+    for y in at.y..at.y + at.height {
+        let left = (y * wide + at.x - 1) * 4
+        let right = (y * wide + at.x + at.width) * 4
+        for x in 0..at.width {
+            let to = (y * wide + at.x + x) * 4
+            for c in 0u64..3 {
+                let sum = pixels[left + c].to_u64() * (at.width - x) + pixels[right + c].to_u64() * x
+                pixels[to + c] = (sum / at.width).to_u8()
+            }
+        }
+    }
+    image.Image { w: source.w, h: source.h, pixels: move pixels }
+}
+
+pub fn damaged(source: image.Image, damage: Damage, object: Region) -> image.Image {
+    match damage {
+        .None => source.clone()
+        .Shifted => {
+            let wide = source.w.to_u64()
+            let pixels: Vec<u8> = Vec.with_capacity(source.pixels.len())
+            for i in 0..source.pixels.len() / 4 {
+                let from = if i % wide == 0 { i } else { i - 1 }
+                for c in 0u64..4 { pixels.push(source.pixels[from * 4 + c]) }
+            }
+            image.Image { w: source.w, h: source.h, pixels: move pixels }
+        }
+        .Exposed => each_channel(source, { v => encoded(decoded(v) * 1.26) })
+        .Missing => without(source, object)
+        .WrongSpace => each_channel(source, { v => encoded(v.to_f32() / 255.0) })
+    }
+}
+
+/// The square of `side` pixels with the most contrast: where a picture has something to lose.
+pub fn busiest(source: image.Image, side: u64) -> Region
+    requires source.w.to_u64() > side + 2 && source.h.to_u64() > side
+{
+    let wide = source.w.to_u64()
+    let best = Region { x: 1, y: 0, width: side, height: side }
+    let most: f64 = -1.0
+    let y: u64 = 0
+    while y + side <= source.h.to_u64() {
+        let x: u64 = 1
+        while x + side < wide {
+            let sum: f64 = 0.0
+            let squares: f64 = 0.0
+            for row in y..y + side {
+                for column in x..x + side {
+                    let green = source.pixels[(row * wide + column) * 4 + 1].to_f64()
+                    sum += green
+                    squares += green * green
+                }
+            }
+            let count = (side * side).to_f64()
+            let spread = squares / count - (sum / count) * (sum / count)
+            if spread > most {
+                most = spread
+                best = Region { x, y, width: side, height: side }
+            }
+            x += side / 2
+        }
+        y += side / 2
+    }
+    best
+}

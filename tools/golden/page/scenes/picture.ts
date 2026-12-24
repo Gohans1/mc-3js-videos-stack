@@ -184,7 +184,7 @@ export const scenes: Scene[] = [
 
   ...each(Object.keys(EASES), (id) => area("film-stage", "camera-meta")(`ease/${id}`, ["EASES", "expOut", "expIn", "expInOut"], (stage) => plotted(stage, [{ at: EASES[id as keyof typeof EASES] as Line, color: "#6ea8ff" }]))),
   ...each(SHAKES, (id) =>
-    area("film-stage", "camera")(`shake/${id}`, ["SHAKES", "shakeAt"], (stage) => {
+    area("film-stage", "camera")(`shake/${id}`, ["shakeAt"], (stage) => {
       const move = handheld(id as never);
       const turn = (t: number) => [...move(t).quat];
       return plotted(stage, AXES.map((color, axis) => ({ color, at: (u) => turn(u * 4)[axis]! })));

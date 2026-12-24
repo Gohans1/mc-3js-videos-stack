@@ -1,0 +1,57 @@
+/// `manifest.json`: what every baseline must hash to, committed so that nobody compares against a changed one.
+namespace golden
+
+@derive(std.Json)
+pub struct Baseline {
+    pub id: str
+    /// BLAKE3 of each PNG, in time order; empty when the scene has no baseline.
+    pub shots: Vec<str>
+    /// Files the scene asked for that are on no shelf. With pictures: drawn without them. Without: why there are none.
+    pub missing: Vec<str>
+    /// The first line of the failure; empty when there are pictures.
+    pub error: str
+}
+
+pub fn manifest_path(places: Places) -> str { "${places.golden()}/manifest.json" }
+
+pub fn baselines(places: Places, scenes: Vec<Scene>) -> (Vec<Baseline>, Vec<str>) needs { std.sys.Fs } {
+    let out: Vec<Baseline> = []
+    let absent: Vec<str> = []
+    for scene in scenes {
+        match load_record(places, "original", scene.id) {
+            .Some(record) => out.push(Baseline {
+                id: record.id.clone()
+                shots: if record.error.is_empty() { record.shots.clone() } else { [] }
+                missing: record.missing.clone()
+                error: record.error.lines().get_cloned(0) ?? ""
+            })
+            .None => absent.push(scene.id.clone())
+        }
+    }
+    (move out, move absent)
+}
+
+/// One scene per line, so a changed baseline is a one-line diff.
+pub fn save_manifest(places: Places, all: Vec<Baseline>) needs { std.sys.Fs } fails { Stop } {
+    let lines = all.map({ one => std.json.encode(one) })
+    write_whole(manifest_path(places), std.bytes.of_str("[\n${std.text.join(lines, ",\n")}\n]\n"))?
+}
+
+pub fn load_manifest(places: Places) -> Vec<Baseline> needs { std.sys.Fs } fails { Stop } {
+    let path = manifest_path(places)
+    let text = read_text(path)?
+    std.json.decode<Vec<Baseline>>(text) catch { std.json.Bad { .. } => fail Stop { message: "$path is not a manifest" } }
+}
+
+/// The pictures on disk that are not the ones the manifest names.
+pub fn altered(places: Places, all: Vec<Baseline>) -> Vec<str> needs { std.sys.Fs } {
+    let out: Vec<str> = []
+    for one in all {
+        for i in 0..one.shots.len() {
+            let path = shot_path(places, "original", one.id, i)
+            let hash = try { std.enc.hex_32(std.hash.blake3(std.sys.Fs.read(path)?)) } catch { _ => "" }
+            if hash != one.shots[i] { out.push(path) }
+        }
+    }
+    out
+}

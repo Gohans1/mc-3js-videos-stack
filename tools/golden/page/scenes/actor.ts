@@ -264,6 +264,7 @@ export const scenes: Scene[] = [
   at("wardrobe")("dyed-top", ["dyeTop", "dyeClothTexel"], man("whole", (person) => void wardrobe.dyeTop(person, { top: 0xa83a2e, bottom: 0x2e4a7a }))),
   at("wardrobe")("painted-clothes", ["paintClothes"], man("whole", (person) => void wardrobe.paintClothes(person, ({ y }, [r, g, b]) => (Math.floor(y * 12) % 2 ? [r * 0.5, g * 0.6, b] : [r, g * 0.7, b * 0.4])))),
   at("wardrobe")("skinned-shell", ["createSkinnedShell"], man("whole", (person) => void person.add(wardrobe.createSkinnedShell(person, { name: "skirt", bones: /Hips|UpLeg/, from: 1.02, to: 0.6, rows: 14, out: (down) => 0.02 + down * 0.08, material: new THREE.MeshStandardMaterial({ color: 0x4a6fa5, side: THREE.DoubleSide }) })))),
+  at("wardrobe")("undressed", ["undress"], man("whole", (person) => wardrobe.undress(person))),
   at("wardrobe")("tapered-legs", ["taperLegs"], man("whole", (person) => void wardrobe.taperLegs(person))),
   at("wardrobe")("dropped-hems", ["dropHems"], man("feet", (person) => void wardrobe.dropHems(person, 0.12))),
   at("wardrobe")("stitching", ["drawStitching"], (stage) => pinned(stage, stitched())),
