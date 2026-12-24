@@ -17,7 +17,7 @@ Review: two separate reviewers per category, three for blood-studio. Each seat l
 | live-studio-spec | running | - | - |
 | issue-writer | preparing | - | - |
 | shader-skill | running | - | - |
-| films-survey | running | - | - |
+| films-survey | done, branch t3/survey-film-port-needs | 2 seats, round 1 running | - |
 
 ## Waiting on wave 0
 
@@ -31,3 +31,4 @@ Review: two separate reviewers per category, three for blood-studio. Each seat l
 - `jeff/main` has one commit not in `origin/master` (f927e2e7, cartoon face kit and the Alex film).
 - About 60 local films in the owner's `donkey-film` checkout are untracked and built on an older package layout.
 - The owner is asleep from 2026-12-25 and asked for work to continue without rushing. Public review links (scpclasses, ptsx, scp2086, studio on 4377) stay up until the owner says who still uses them.
+- Backup made 2026-12-25 in `E:\mc-webgpu\films-legacy`: `source` is a local-only git repository with the text source of all 63 film folders, airport-world, and the uncommitted packages, scripts and templates of the film checkout. `unpushed-branches.bundle` holds donkey-film and airport-world. Assets, renders and media are not in it. scp4885, scp3199, fourhours and airport-world were still changing: copy again later.
