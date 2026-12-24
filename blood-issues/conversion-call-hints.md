@@ -1,10 +1,10 @@
-# [compiler] No hint for `f32(n)`, `str(n)`, `Math.sin(x)`, `parseFloat(s)` and `JSON.stringify(x)`
+# `f32(n)`, `i32(x)`, `u64(x)` and `str(n)` as conversions
 
-- **Labels:** bug, compiler
-- **Template:** compiler_bug.md
-- **Reproduced:** 3 of 3 from a clean folder, 25 December 2026
-- **On dev:** the wrong suggestions look fixed (#4118, `compiler/resolve/near_bound.blood:195-204`), but these names still have no entry in `foreign_name`, `compiler/syntax/parse_foreign.blood:555`, at `efa5782b` (read, not run)
-- **Existing issues checked:** #3845 (unrelated `std` names suggested for short ones; this asks for the right answer), #4118 (its fix); searches: `is not bound`, `did you mean`, `parseFloat`, `Math\.`, `f32\(`
+- **Comment:** `comment-on: #2414`
+- **Template:** none (a comment)
+- **Reproduced:** 3 of 3 with `check.blood`, from the text below, 25 December 2026
+- **On dev:** the wrong "did you mean" looks fixed by #4118 (`compiler/resolve/near_bound.blood:198-204`), and `foreign_name` (`compiler/syntax/parse_foreign.blood:555`) has no answer for these names, at `6ac2b7e6` (read, not run)
+- **Existing issues checked:** #2414 (a comment there shows `f64("12")`, names `parse_f64` and `.to_f64()`, and suggests a conversion hint), #3845 and #4118 (unrelated suggestions); searches: `is not bound`, `did you mean`, `f32\(`
 
 ---
 
@@ -17,18 +17,23 @@
 **Platform**
 Windows 11 Pro 10.0.26300, x86_64; clang 23.1.7
 
-**Minimal reproduction**
+More names for the conversion hint suggested above. On 0.0.22 the other number types and `str` behave like `f64("12")`:
 
-Each function is in its own file, after `namespace repro`:
+`package.blood`:
 
 ```blood
+Package { name: "repro", version: "0.1.0" }
+```
+
+`main.blood`:
+
+```blood
+namespace repro
+
 fn ratio(n: u64) -> f32 { f32(n) }
 fn signed(x: f32) -> i32 { i32(x) }
 fn count(x: f32) -> u64 { u64(x) }
 fn label(n: u64) -> str { str(n) }
-fn wave(x: f32) -> f32 { Math.sin(x) }
-fn read(s: str) -> f64 { parseFloat(s) }
-fn save(n: u64) -> str { JSON.stringify(n) }
 ```
 
 **Command**
@@ -37,69 +42,36 @@ fn save(n: u64) -> str { JSON.stringify(n) }
 blood check
 ```
 
-**Expected vs actual**
-
-- Expected: the Blood spelling, as `len(x)`, `append(xs, x)` and `console.log` get from `foreign_name`.
-- Actual: a wrong suggestion or none.
-
-| You write | 0.0.22 says | Blood spelling |
-|---|---|---|
-| `f32(n)` | did you mean std.json.Writer.f32? | `n.to_f32()` |
-| `i32(x)` | did you mean std.json.Writer.f32? | `x.to_i32()` |
-| `u64(x)` | did you mean std.json.Writer.u64? | `x.to_u64()` |
-| `str(n)` | did you mean std.json.Writer.str? | `"$n"` |
-| `Math.sin(x)` | did you mean std.fs_ops.TempFile.path or … | `x.sin()` |
-| `parseFloat(s)` | (no suggestion) | `std.num.parse_f64(s)?` |
-| `JSON.stringify(n)` | (no suggestion) | `std.json.encode(n)` |
-
-<details><summary>Full output</summary>
-
 ```text
 $ blood check
-[load] rejected unbound_name: f32 is not bound; did you mean std.json.Writer.f32? (a_f32.blood) at a_f32.blood:3:27
- --> a_f32.blood:3:27
+[load] rejected unbound_name: f32 is not bound; did you mean std.json.Writer.f32? (main.blood) at main.blood:3:27
+ --> main.blood:3:27
   |
 3 | fn ratio(n: u64) -> f32 { f32(n) }
-[load] rejected unbound_name: i32 is not bound; did you mean std.json.Writer.f32? (b_i32.blood) at b_i32.blood:3:28
- --> b_i32.blood:3:28
+[load] rejected unbound_name: i32 is not bound; did you mean std.json.Writer.f32? (main.blood) at main.blood:4:28
+ --> main.blood:4:28
   |
-3 | fn signed(x: f32) -> i32 { i32(x) }
-[load] rejected unbound_name: u64 is not bound; did you mean std.json.Writer.u64? (c_u64.blood) at c_u64.blood:3:27
- --> c_u64.blood:3:27
+4 | fn signed(x: f32) -> i32 { i32(x) }
+[load] rejected unbound_name: u64 is not bound; did you mean std.json.Writer.u64? (main.blood) at main.blood:5:27
+ --> main.blood:5:27
   |
-3 | fn count(x: f32) -> u64 { u64(x) }
-[load] rejected unbound_name: str is not bound; did you mean std.json.Writer.str? (d_str.blood) at d_str.blood:3:27
- --> d_str.blood:3:27
+5 | fn count(x: f32) -> u64 { u64(x) }
+[load] rejected unbound_name: str is not bound; did you mean std.json.Writer.str? (main.blood) at main.blood:6:27
+ --> main.blood:6:27
   |
-3 | fn label(n: u64) -> str { str(n) }
-[load] rejected unbound_name: Math is not bound; did you mean std.fs_ops.TempFile.path or std.json.Bad.path or std.test.TempDir.path? (e_math.blood) at e_math.blood:3:26
- --> e_math.blood:3:26
-  |
-3 | fn wave(x: f32) -> f32 { Math.sin(x) }
-[load] rejected unbound_name: parseFloat (f_parse.blood) at f_parse.blood:3:26
- --> f_parse.blood:3:26
-  |
-3 | fn read(s: str) -> f64 { parseFloat(s) }
-[load] rejected unbound_name: JSON (g_json.blood) at g_json.blood:3:26
- --> g_json.blood:3:26
-  |
-3 | fn save(n: u64) -> str { JSON.stringify(n) }
+6 | fn label(n: u64) -> str { str(n) }
 [exit 1]
 ```
 
-</details>
+From reading `dev`, #4118 removes these wrong suggestions, but then nothing says how to convert. These work:
 
-**Why it matters**
-Converting a number is one of the first things numeric code needs, and `f32(n)` is how WGSL and Swift-like languages write it. On `dev` the wrong suggestions are gone, which is better, but the reader still has to search for `.to_f32()`.
+| You write | Blood spelling |
+|---|---|
+| `f32(n)` | `n.to_f32()` |
+| `i32(x)` | `x.to_i32()` |
+| `u64(x)` | `x.to_u64()` |
+| `str(n)` | `"$n"` |
 
-**Workaround**
-The spellings in the last column. I ran all of them.
+`f32(n)` and `i32(x)` are also how WGSL converts, so people who write shaders will try them.
 
-**Kind**
-
-- Rejected code that should be accepted, or a misleading diagnostic
-
-**Related**
-#3845, #4118
-
-Found while porting mc-3js-videos-stack, reported by Gohans1, drafted with Claude Code (claude-opus-5-6).
+Reported by Gohans1, drafted with Claude Code (claude-opus-5-6).

@@ -2,9 +2,9 @@
 
 - **Labels:** bug, compiler
 - **Template:** compiler_bug.md
-- **Reproduced:** 3 of 3 from a clean folder, 25 December 2026
-- **On dev:** still there in `compiler/drive_core/toolchain/link_toolchain.blood:777,779` at `efa5782b` (read, not run). The end of the hint changed there; the command did not
-- **Existing issues checked:** #1442 (asks for no Build Tools at all); searches: `winget`, `BuildTools`, `VCTools`, `Windows SDK or MSVC`
+- **Reproduced:** 3 of 3 with `check.blood`, from the text below, 25 December 2026
+- **On dev:** still there in `compiler/drive_core/toolchain/link_toolchain.blood:777,779` at `6ac2b7e6` (read, not run). The end of the hint changed there; the command did not
+- **Existing issues checked:** #1442 (asks for an archive that needs no Build Tools); searches: `winget`, `BuildTools`, `VCTools`, `Windows SDK or MSVC`
 
 ---
 
@@ -19,9 +19,10 @@ Windows 11 Pro 10.0.26300, x86_64; clang 23.1.7
 
 **Minimal reproduction**
 
-On a machine without Visual Studio, with `LIB` and `INCLUDE` not set:
+On Windows without Visual Studio:
 
 ```sh
+unset LIB INCLUDE
 blood new demo
 cd demo
 ```
@@ -73,4 +74,4 @@ Use the installer's command.
 **Related**
 #1442
 
-Found while porting mc-3js-videos-stack, reported by Gohans1, drafted with Claude Code (claude-opus-5-6).
+Reported by Gohans1, drafted with Claude Code (claude-opus-5-6).

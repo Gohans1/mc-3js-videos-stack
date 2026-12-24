@@ -2,9 +2,9 @@
 
 - **Labels:** bug, compiler
 - **Template:** compiler_bug.md
-- **Reproduced:** 3 of 3 from a clean folder, 25 December 2026
-- **On dev:** the refusal of `.bat` and `.cmd` is deliberate and still there: `std/sys/win_process.blood:13-14`, `std/sys/win_process/argv_env.blood:334,433`. The public docs of `std.sys.SystemProcess` do not mention it (`std/sys/process.blood:483`), at `efa5782b` (read, not run)
-- **Existing issues checked:** none about batch files; searches: `npm`, `\.cmd`, `\.bat`, `PATHEXT`, `batch file`, `win_shell`
+- **Reproduced:** 3 of 3 with `check.blood`, from the text below, 25 December 2026
+- **On dev:** the refusal of `.bat` and `.cmd` is deliberate and still there: `std/sys/win_process.blood:13-14`, `std/sys/win_process/argv_env.blood:334`. The docs of `SystemProcess` (`std/sys/process.blood:483-484`) do not mention it, at `6ac2b7e6` (read, not run)
+- **Existing issues checked:** none about batch files; searches: `npm`, `\.cmd`, `\.bat`, `PATHEXT`, `batch file`, `win_shell`, `WhichMode`
 
 ---
 
@@ -18,6 +18,16 @@
 Windows 11 Pro 10.0.26300, x86_64; clang 23.1.7; npm 11.6.2
 
 **Minimal reproduction**
+
+On Windows with Node.js installed:
+
+`package.blood`:
+
+```blood
+Package { name: "repro", version: "0.1.0", entry: "repro.main" }
+```
+
+`main.blood`:
 
 ```blood
 namespace repro
@@ -45,8 +55,8 @@ blood run
 
 **Expected vs actual**
 
-- Expected: the refusal stays, because it prevents argument injection (CVE-2024-24576). The error, or the docs of `std.sys.Process`, say that Windows starts only `.exe` and `.com` files directly, and that a batch file goes through `std.sys.Command.win_shell`.
-- Actual: `npm` is installed and on `PATH` as `npm.cmd`.
+- Expected: the refusal stays, because it prevents argument injection (CVE-2024-24576). The error or the docs of `std.sys.Process` say that Blood starts only `.exe` and `.com` files itself, and that a batch file goes through `std.sys.Command.win_shell`.
+- Actual: `npm` is on `PATH` as `npm.cmd`.
 
 ```text
 $ blood run
@@ -57,7 +67,7 @@ cmd.exe: 11.6.2 code(0)
 ```
 
 **Why it matters**
-`npm`, `npx` and many other tools are `.cmd` files on Windows. "No such file" is confusing when the shell finds the program, and "Invalid argument" does not say why. The reason is written down, but only in an internal comment.
+`npm`, `npx` and many other tools are `.cmd` files on Windows. "No such file" is confusing when the shell finds the program, and "Invalid argument" does not say why. The rule is public, but in another place: the docs of `std.sys.WhichMode.BinaryOnly` list `.bat` and `.cmd` as rejected, and `std.sys.which_for` says `run_status` follows it. The docs of `Process`, `SystemProcess` and `Command` do not lead there.
 
 **Workaround**
 `std.sys.Command.win_shell("cmd.exe", "npm --version")` with a fixed string, as in the third call.
@@ -69,4 +79,4 @@ cmd.exe: 11.6.2 code(0)
 **Related**
 None.
 
-Found while porting mc-3js-videos-stack, reported by Gohans1, drafted with Claude Code (claude-opus-5-6).
+Reported by Gohans1, drafted with Claude Code (claude-opus-5-6).

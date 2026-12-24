@@ -2,9 +2,9 @@
 
 - **Labels:** bug, compiler
 - **Template:** compiler_bug.md
-- **Reproduced:** 3 of 3 from a clean folder, 25 December 2026
-- **On dev:** still there in `compiler/ir/diag.blood:452-464` at `efa5782b` (read, not run)
-- **Existing issues checked:** #2437 (a missing method reported as an arity error), #2443 (refused defaults), #2533 (closures counted wrongly); searches: `match the signature`, `argument_arity_mismatch`, `expected \d arguments`
+- **Reproduced:** 3 of 3 with `check.blood`, from the text below, 25 December 2026
+- **On dev:** still there in `compiler/ir/diag.blood:452-463` at `6ac2b7e6` (read, not run)
+- **Existing issues checked:** #2437 (a missing method reported as an arity error), #858 (the same for a method the call can't see), #2443 (refused defaults), #2533 (closures counted wrongly), #2625 (labelled arguments); searches: `match the signature`, `argument_arity_mismatch`, `expected \d arguments`
 
 ---
 
@@ -19,6 +19,14 @@ Windows 11 Pro 10.0.26300, x86_64; clang 23.1.7
 
 **Minimal reproduction**
 
+`package.blood`:
+
+```blood
+Package { name: "repro", version: "0.1.0" }
+```
+
+`main.blood`:
+
 ```blood
 namespace repro
 
@@ -27,10 +35,6 @@ fn area(width: u64, height: u64) -> u64 { width * height }
 fn plain() -> u64 { area(3) }
 
 fn method(v: Vec<u64>) -> Vec<u64> { v.slice(1) }
-
-fn padded(s: str) -> str { s.repeat() }
-
-fn service() needs { std.sys.Fs } fails { std.sys.IoError } { std.sys.Fs.rename("a")? }
 ```
 
 **Command**
@@ -54,15 +58,7 @@ $ blood check
  --> main.blood:7:38
   |
 7 | fn method(v: Vec<u64>) -> Vec<u64> { v.slice(1) }
-[check] rejected argument_arity_mismatch: expected 2 arguments, got 1: match the signature — a parameter's default (`= value`) counts only if `blood check` accepts it (repro.padded) at main.blood:9:28 (expr 0)
- --> main.blood:9:28
-  |
-9 | fn padded(s: str) -> str { s.repeat() }
-[check] rejected argument_arity_mismatch: expected 2 arguments, got 1: match the signature — a parameter's default (`= value`) counts only if `blood check` accepts it (repro.service) at main.blood:11:63 (expr 1)
-  --> main.blood:11:63
-   |
-11 | fn service() needs { std.sys.Fs } fails { std.sys.IoError } { std.sys.Fs.rename("a")? }
-error: 4 definition(s) refused
+error: 2 definition(s) refused
 [exit 1]
 ```
 
@@ -77,6 +73,6 @@ error: 4 definition(s) refused
 - Rejected code that should be accepted, or a misleading diagnostic
 
 **Related**
-#2437, #2443, #2533
+#2437, #858, #2443, #2533
 
-Found while porting mc-3js-videos-stack, reported by Gohans1, drafted with Claude Code (claude-opus-5-6).
+Reported by Gohans1, drafted with Claude Code (claude-opus-5-6).

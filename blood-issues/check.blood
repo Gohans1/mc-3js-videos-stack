@@ -1,0 +1,169 @@
+/// Runs each draft the way a stranger would: only from its Markdown, in a new empty folder, three
+/// times. It compares the output and exit codes with the draft. `_guide.md` explains the format.
+///
+///     blood run blood-issues/check.blood -- blood-issues/arity-message.md
+///     blood run blood-issues/check.blood -- --write blood-issues/arity-message.md
+///
+/// `--write` puts the real output into the draft.
+namespace check
+
+const RUNS: u64 = 3
+const TIMEOUT_NS: u64 = 600000000000
+
+struct Draft {
+    /// Each file's name and its text.
+    files: Vec<(str, str)> = [],
+    setup: str = "",
+    command: str = "",
+    transcript: str = "",
+}
+
+/// The name in a line such as "`main.blood`:", or "".
+fn file_name(line: str) -> str {
+    if !line.starts_with("`") || !line.ends_with(":") { return "" }
+    let end = line.find_from("`", 1) ?? return ""
+    line[1..end].clone()
+}
+
+/// The part below the first `---`: what the owner would post.
+fn posted(text: str) -> str {
+    let at = text.find("\n---\n") ?? return text.clone()
+    text[(at + 5)..text.len()].clone()
+}
+
+fn read_draft(text: str) -> Draft {
+    let draft = Draft {}
+    let before = ""
+    let block: Vec<str> = []
+    let lang = ""
+    let inside = false
+    let command_next = false
+    for line in posted(text).lines() {
+        if !inside {
+            if line.starts_with("```") {
+                inside = true
+                lang = line[3..line.len()].clone()
+                block = []
+            } else if line.trim() != "" {
+                before = line.trim()
+                if before == "**Command**" { command_next = true }
+            }
+            continue
+        }
+        if line != "```" { block.push(line.clone()); continue }
+        inside = false
+        let body = std.text.join(block, "\n")
+        let name = file_name(before)
+        if name != "" && lang != "text" {
+            draft.files.push((name, "$body\n"))
+        } else if lang == "sh" && command_next {
+            draft.command = body
+            command_next = false
+        } else if lang == "sh" && draft.command == "" {
+            draft.setup.push("$body\n")
+        } else if body.starts_with("$$ ") && draft.transcript == "" {
+            draft.transcript = body
+        }
+        before = ""
+    }
+    draft
+}
+
+/// The draft's commands as one Bash script that prints a transcript.
+fn script(draft: Draft) -> str {
+    let out = "{ :\n${draft.setup}} > /dev/null 2>&1\nexec 2>&1\n"
+    for line in draft.command.lines() {
+        if line.trim() == "" { continue }
+        let shown = line.replace("'", "'\\''")
+        out.push("printf '%s\\n' '$$ $shown'\n$line\necho \"[exit $$?]\"\n")
+    }
+    out
+}
+
+fn tidy(text: str) -> Vec<str> {
+    [line.trim_end() for line in text.trim().lines()]
+}
+
+/// Whether `got` is `want`, where a line `...` in `want` stands for any number of lines.
+fn same(want: Vec<str>, got: Vec<str>) -> bool {
+    let w: u64 = 0
+    let g: u64 = 0
+    let gap: Option<(u64, u64)> = .None
+    while g < got.len() {
+        if w < want.len() && want[w] == "..." {
+            w += 1
+            gap = .Some((w, g))
+        } else if w < want.len() && want[w] == got[g] {
+            w += 1
+            g += 1
+        } else if gap is .Some((back, from)) {
+            w = back
+            g = from + 1
+            gap = .Some((back, g))
+        } else {
+            return false
+        }
+    }
+    while w < want.len() && want[w] == "..." { w += 1 }
+    w == want.len()
+}
+
+fn run_once(draft: Draft) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    let dir = std.test.TempDir.with_prefix("blood-draft-")?
+    defer std.test.TempDir.close_quiet(move dir)
+    let root = dir.path()
+    for (name, body) in draft.files {
+        let path = std.path.join(root, name)
+        if std.path.parent(path) is .Some(up) { std.sys.Fs.make_dir_all(up)? }
+        std.sys.write_text(path, body)?
+    }
+    let cmd = std.sys.Command { args: ["-c", script(draft)], cwd: root, timeout_ns: TIMEOUT_NS, ..std.sys.command("bash") }
+    let out = std.sys.Process.run_status(cmd)?
+    std.text.join(tidy(out.stdout), "\n")
+}
+
+fn check_file(path: str, write: bool) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    let text = std.sys.Fs.read_text(path)?.replace("\r\n", "\n")
+    let draft = read_draft(text)
+    if draft.command == "" || draft.transcript == "" {
+        std.sys.Stdio.write_out("FAIL $path: needs a **Command** block and a transcript that starts with `$$ `\n")?
+        return false
+    }
+    for n in 0..RUNS {
+        let got = run_once(draft)?
+        if write && n == 0 {
+            std.sys.write_text(path, text.replace(draft.transcript, got))?
+            draft.transcript = got
+        } else if !same(tidy(draft.transcript), tidy(got)) {
+            std.sys.Stdio.write_out("FAIL $path, run ${n + 1}. The real output:\n$got\n")?
+            return false
+        }
+    }
+    std.sys.Stdio.write_out("ok   $path ($RUNS of $RUNS)\n")?
+    true
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    let write = false
+    let failed: u8 = 0
+    for arg in std.os.args() {
+        if arg == "--write" { write = true; continue }
+        if !check_file(arg, write)? { failed = 1 }
+    }
+    failed
+}
+
+test "a draft gives its files, setup, commands and transcript" {
+    let text = "# Title\n```sh\nnot posted\n```\n\n---\n\n`main.blood`:\n\n```blood\nnamespace a\n```\n\n```sh\nmkdir x\n```\n\n**Command**\n\n```sh\nblood check\n```\n\n```text\n$$ blood check\nok\n```\n"
+    let d = read_draft(text)
+    assert d.files.len() == 1 && d.files[0] == ("main.blood", "namespace a\n")
+    assert d.setup == "mkdir x\n" && d.command == "blood check" && d.transcript == "$$ blood check\nok"
+}
+
+test "three dots stand for any lines, and nothing else does" {
+    assert same(["a", "...", "d"], ["a", "b", "c", "d"])
+    assert same(["a", "...", "d", "e"], ["a", "d", "b", "d", "e"])
+    assert same(["a", "..."], ["a"])
+    assert !same(["a", "...", "d"], ["a", "b"])
+    assert !same(["a"], ["a", "b"])
+}
