@@ -136,6 +136,20 @@ function disposeArea(group: THREE.Group, light: (() => void) | undefined, sets: 
   group.removeFromParent();
 }
 
+/** Takes an area's pictures and shapes off the graphics card; three.js sends them again when the area is next drawn. */
+export function leaveGpu(root: THREE.Object3D) {
+  // The plain versions: the asset cache puts its own dispose on a copy, which would also throw the picture away.
+  const { dispose: unload } = THREE.Texture.prototype;
+  const { dispose: drop } = THREE.BufferGeometry.prototype;
+  const pictures = new Set<THREE.Texture>();
+  root.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    drop.call(o.geometry);
+    for (const m of [o.material].flat()) for (const v of Object.values(m)) if (v instanceof THREE.Texture && !v.isRenderTargetTexture) pictures.add(v);
+  });
+  for (const p of pictures) unload.call(p);
+}
+
 /** Lamps are drawn dimmed; probes must see them at full strength. Returns the undo. */
 export function lampsAtFullPower(root: THREE.Object3D): () => void {
   const undo: (() => void)[] = [];

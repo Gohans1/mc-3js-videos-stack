@@ -9,6 +9,8 @@ import { boardingPass, customsBench, eGate, eGateCabinet, passport, passportBoot
 import { belt, holdScanner } from "./things/conveyor";
 import { groundStation, siteTrailer } from "./things/dish";
 import { fireExtinguisher, serviceDoor } from "./things/building";
+import * as C from "./things/clutter";
+import * as E from "./things/emergency";
 import { headset, pilotSeat } from "./things/flightdeck";
 import { cartonStack, goldBar, loadedPallet, pallet, racking, valuablesCrate, woodCrate } from "./things/goods";
 import { bottle, trolleyFront } from "./things/galley";
@@ -87,6 +89,23 @@ staged("meal-tray", "hand props", "Economy meal on its tray", async (stage) => v
 drawn("ear-defenders", "hand props", "Ear defenders, 0 at the ear line", (k) => P.earDefenders(k));
 drawn("headset", "hand props", "Pilot headset", headset);
 staged("printer-3d", "hand props", "Desktop 3D printer at work", (stage) => void P.printer3d(stage, [0, 0, 0]));
+
+drawn("two-way-radio", "hand props", "Hand-held two-way radio lying on its back", C.radio);
+drawn("laptop", "hand props", "Closed laptop", (k) => C.laptop(k));
+drawn("paper-cup", "hand props", "Paper coffee cup", (k) => C.paperCup(k));
+drawn("clipboard", "hand props", "Clipboard with a filled-in form", (k) => C.clipboard(k));
+drawn("shoes", "hand props", "Pair of leather shoes", (k) => C.shoes(k));
+drawn("rolled-belt", "hand props", "Leather belt rolled up", (k) => C.rolledBelt(k));
+drawn("liquids-bag", "hand props", "Clear bag of small bottles", C.liquidsBag);
+drawn("coat", "hand props", "Coat dropped in a heap", (k) => C.heapedCoat(k));
+drawn("glove-box", "hand props", "Box of disposable gloves", (k) => C.gloveBox(k));
+drawn("handcuffs", "hand props", "Chain handcuffs, shut", E.handcuffs);
+drawn("evidence-bag", "hand props", "Sealed evidence bag with a filled-in label", E.evidenceBag);
+drawn("life-vest", "aircraft", "Life vest in its sealed pouch", E.lifeVest);
+drawn("life-vest-inflated", "aircraft", "Life vest inflated, lying on its back", E.lifeVestInflated);
+drawn("oxygen-masks", "aircraft", "Four oxygen masks hanging from their open flap, y 0 at the panel above", (k) => E.oxygenMasks(k));
+drawn("flight-recorder", "aircraft", "Orange flight recorder with its underwater beacon", E.flightRecorder);
+drawn("escape-slide", "aircraft", "Inflated escape slide, top at a 737's door sill, running down to +z", (k) => E.escapeSlide(k));
 
 drawn("tray", "security", "Checkpoint tray, 60 x 42 cm", (k) => tray(k));
 drawn("tray-stack", "security", "Stack of twelve trays", (k) => trayStack(k, 12));

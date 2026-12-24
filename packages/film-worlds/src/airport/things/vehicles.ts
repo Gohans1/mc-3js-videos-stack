@@ -93,7 +93,8 @@ export function passengerStairs(k: Kit, sill = 2.69) {
   const slope = Math.atan2(sill, z1 - z0);
   for (const s of [-1, 1]) {
     const x = s * (w / 2 + 0.05);
-    k.box(WHITE, 0.06, 0.28, Math.hypot(sill, z1 - z0), x, sill / 2 - 0.2, (z0 + z1) / 2, { rx: -slope, bevel: 0.01 });
+    // The side beam stops short of the ground.
+    k.box(WHITE, 0.06, 0.28, Math.hypot(sill, z1 - z0) * 0.91, x, sill * 0.545 - 0.2, z0 + (z1 - z0) * 0.545, { rx: -slope, bevel: 0.01 });
     // Side panels with a steel handrail; clear sheets at the platform.
     side(k, WHITE, [[z0, 0.25], [z1, sill + 0.1], [top, sill + 0.1], [top, sill + 0.9], [z1, sill + 0.9], [z0, 1.05]], 0.03, x, 0.004);
     k.pipe("steel", [[x - s * 0.07, 0.95, z0 - 0.25], [x - s * 0.07, sill + 1.02, z1], [x - s * 0.07, sill + 1.02, top]], 0.022, { bend: 0.2 });
@@ -111,20 +112,31 @@ export function passengerStairs(k: Kit, sill = 2.69) {
   lamps(k, 0.6, 0.62, 2.42, -3.24);
 }
 
+/** How far a bowed bus front has curved back at x metres from its middle. */
+const bow = (x: number, half: number) => 0.13 * (x / half) ** 2 + 0.16 * Math.max(0, (Math.abs(x) / half - 0.86) / 0.14) ** 2.4;
+
+/** A wall between two heights following that curve, its outer face at z in the middle; without `thick` a slab reaching back 0.6 m. */
+function bowed(k: Kit, mat: string, half: number, y0: number, y1: number, z: number, thick?: number) {
+  const xs = Array.from({ length: 41 }, (_, i) => half * Math.sin((-1 + i / 20) * (Math.PI / 2)));
+  const edge = (inset: number) => xs.map((x) => new THREE.Vector2(x * (1 - inset / half), z - inset - bow(x, half)));
+  const upright = new THREE.Matrix4().makeBasis(new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0)).setPosition(0, (y0 + y1) / 2, 0);
+  k.extrude(mat, new THREE.Shape([...edge(0), ...(thick ? edge(thick).reverse() : [new THREE.Vector2(half, z - 0.6), new THREE.Vector2(-half, z - 0.6)])]), y1 - y0, { matrix: upright });
+}
+
 /** Low-floor apron bus after the Cobus 3000: 13.8 x 3 x 2.98 m, three double doors a side, front to +z. */
 export function apronBus(k: Kit, open = false) {
   const [L, W, H, floor] = [13.8, 3, 2.98, 0.34];
   const doors = [-4.1, 0.3, 4.4];
   const dw = 1.6;
   const spans: [number, number][] = [];
-  let from = -L / 2 + 0.12;
+  let from = -L / 2 + 0.36;
   for (const d of doors) {
     spans.push([from, d - dw / 2]);
     from = d + dw / 2;
   }
-  spans.push([from, L / 2 - 0.5]);
-  k.box(DARK, W - 0.1, 0.12, L - 0.2, 0, floor - 0.12, 0, { bevel: 0.02 });
-  k.box("mat#3f4447", W - 0.16, 0.012, L - 0.3, 0, floor, 0, { bevel: 0 });
+  spans.push([from, L / 2 - 0.36]);
+  k.box(DARK, W - 0.1, 0.12, L - 0.7, 0, floor - 0.12, 0, { bevel: 0.02 });
+  k.box("mat#3f4447", W - 0.16, 0.012, L - 0.7, 0, floor, 0, { bevel: 0 });
   for (const s of [-1, 1]) {
     const x = s * (W / 2 - 0.03);
     for (const [a, b] of spans) {
@@ -133,8 +145,8 @@ export function apronBus(k: Kit, open = false) {
       k.box(GLASS, 0.03, 1.5, l - 0.08, x, 0.9, z, { bevel: 0.004 });
       for (const e of [a + 0.03, b - 0.03]) k.box(DARK, 0.05, 1.52, 0.07, x, 0.88, e, { bevel: 0.006 });
     }
-    k.box(WHITE, 0.06, 0.5, L - 0.2, x, 2.38, 0, { bevel: 0.02 });
-    k.box("paint#16304f", 0.064, 0.1, L - 0.2, x, 2.42, 0, { bevel: 0.004 });
+    k.box(WHITE, 0.06, 0.5, L - 0.62, x, 2.38, 0, { bevel: 0.02 });
+    k.box("paint#16304f", 0.064, 0.1, L - 0.62, x, 2.42, 0, { bevel: 0.004 });
     k.print(drawnKey("bus_mark", { w: 3, h: 0.34, draw: airlineMark("", "#e4e6e4", "#16304f"), roughness: 0.35 }), 3, 0.34, x + s * 0.0325, 2.68, 1.6, { ry: (s * Math.PI) / 2 });
     for (const d of doors) for (const leaf of [-1, 1]) {
       const slide = open && s > 0 ? leaf * (dw / 2 - 0.05) : 0;
@@ -147,21 +159,49 @@ export function apronBus(k: Kit, open = false) {
       k.box(DARK, 0.08, 0.72, 1.24, x, 0.3, z, { bevel: 0.05 });
     }
   }
-  k.box(WHITE, W, 0.12, L, 0, H - 0.12, 0, { bevel: 0.05 });
+  k.box(WHITE, W, 0.12, L - 1.2, 0, H - 0.12, 0, { bevel: 0.006 });
   k.box("paint#d9dbd8", 2, 0.18, 3, 0, H, -2.6, { bevel: 0.04 });
   for (const e of [1, -1]) {
-    const z = e * (L / 2);
-    k.box(WHITE, W - 0.02, 0.74, 0.2, 0, 0.26, z - e * 0.1, { bevel: 0.06 });
-    k.box(GLASS, W - 0.16, 1.5, 0.05, 0, 0.98, z - e * 0.07, { rx: -e * 0.04, bevel: 0.01 });
-    k.box(WHITE, W - 0.02, 0.46, 0.16, 0, 2.44, z - e * 0.1, { bevel: 0.05 });
-    k.box("plastic#101214", 1.8, 0.26, 0.02, 0, 2.54, z - e * 0.015, { bevel: 0.004 });
-    for (const s of [-1, 1]) k.box(e > 0 ? "glow1.5#fff6e6" : "gloss#8d1512", 0.34, 0.14, 0.02, s * 1.16, 0.56, z + e * 0.004, { bevel: 0.006 });
+    const z = L / 2;
+    k.at(0, 0, 0, e > 0 ? 0 : Math.PI, () => {
+      bowed(k, WHITE, W / 2, H - 0.12, H, z);
+      bowed(k, WHITE, W / 2, 0.24, 1.0, z, 0.06);
+      bowed(k, DARK, W / 2 - 0.01, 0.16, 0.25, z - 0.03, 0.06);
+      bowed(k, "paint#1d2023", W / 2 + 0.002, 0.605, 0.62, z + 0.003, 0.02);
+      bowed(k, "paint#1d2023", W / 2 + 0.002, 0.985, 1.07, z + 0.003, 0.05);
+      bowed(k, GLASS, W / 2 - 0.02, 1.07, 2.44, z - 0.02, 0.012);
+      bowed(k, "paint#1d2023", W / 2 + 0.002, 2.42, H - 0.03, z + 0.003, 0.06);
+      for (const s of [-1, 1]) {
+        k.box(WHITE, 0.07, H - 0.5, 0.32, s * (W / 2 - 0.035), 0.3, z - 0.42, { bevel: 0.015 });
+        for (const [y, r] of [[0.86, 0.075], [0.7, 0.075], [0.4, 0.05]] as const) {
+          const [x, face] = [s * (y < 0.5 ? 1.12 : 1.27), z - bow(y < 0.5 ? 1.12 : 1.27, W / 2)];
+          k.cyl("chrome", r + 0.012, 0.03, x, y, face - 0.004, { axis: "z", sides: 28 });
+          k.cyl(e > 0 ? (y === 0.7 ? "glow1.6#fff6e6" : "gloss#dfe5e8") : y === 0.86 ? "gloss#c26a10" : "glow0.6#b3100c", r, 0.034, x, y, face, { axis: "z", sides: 28 });
+        }
+        if (e < 0) continue;
+        // Mirror pod hanging from its arm, and the wiper lying across the glass.
+        k.pipe("paint#1d2023", [[s * 1.4, 2.62, z - 0.3], [s * 1.72, 2.62, z + 0.06], [s * 1.72, 2.4, z + 0.06]], 0.022, { bend: 0.08 });
+        k.box(WHITE, 0.24, 0.42, 0.12, s * 1.72, 1.98, z + 0.06, { bevel: 0.05 });
+        k.box("chrome", 0.19, 0.34, 0.006, s * 1.72, 2.02, z - 0.002, { bevel: 0.002 });
+        k.pipe("rubber#17181a", [[s * 1.05, 1.08, z - 0.12], [s * 0.72, 1.12, z - 0.035], [s * 0.12, 1.2, z + 0.012]], 0.011, { bend: 0.05 });
+      }
+      if (e > 0) {
+        k.box("plastic#1b1d1f", W - 0.3, 0.14, 0.5, 0, 1.0, z - 0.6, { bevel: 0.05 });
+        k.box("plastic#25282a", W - 0.3, 0.7, 0.3, 0, 0.36, z - 0.55, { bevel: 0.02 });
+      } else {
+        k.box("mat#3a3e41", 1.7, 0.012, 0.012, 0, 0.8, z + 0.002, { bevel: 0 });
+        k.print(plateKey(["HXV", "A 27"], 0.52, 0.11, "#f1efe6", "#15181b"), 0.52, 0.11, 0, 0.46, z + 0.005);
+      }
+    });
   }
+  // Boxes over the wheels, which stand inside the low floor.
+  for (const s of [-1, 1]) for (const z of [L / 2 - 1.9, -L / 2 + 2.1]) k.box("plastic#8b9093", 0.5, 0.66, 1.2, s * (W / 2 - 0.3), floor, z, { bevel: 0.04 });
+  for (const s of [-1, 1]) beacon(k, s * 1.1, H, L / 2 - 0.9);
   k.print(drawnKey("bus_front", { w: 1.7, h: 0.2, lit: 1.4, pxPerM: 500, draw: (c, pw, ph) => {
     c.fillStyle = "#0a0b0c";
     c.fillRect(0, 0, pw, ph);
     text(c, "GATE 10 - 14", pw / 2, ph * 0.55, ph * 0.76, { align: "center", colour: "#ffb03a", weight: 700 });
-  } }), 1.7, 0.2, 0, 2.67, L / 2 + 0.0055);
+  } }), 1.7, 0.2, 0, 2.7, L / 2 + 0.006);
   // Standing room: posts, straps and a few seats at the back.
   for (const x of [-0.75, 0.75]) {
     k.pipe("paint#d8a512", [[x, 2.15, -L / 2 + 0.4], [x, 2.15, L / 2 - 1.8]], 0.017);

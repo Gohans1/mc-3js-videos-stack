@@ -1,6 +1,6 @@
 # Airport
 
-An invented airport, Halven International, with its airline Northway, one Boeing 737-800 and the places around the story. Every area is a room of its own at its own origin, in metres, y up. One area is on screen at a time and each takes graphics memory, so a film names only those its shots show.
+An invented airport, Halven International, with its airline Northway, one Boeing 737-800 and the places around the story. Every area is a room of its own at its own origin, in metres, y up. One area is on screen at a time and each takes loading time, so a film names only those its shots show. The last three shown stay on the graphics card.
 
 ## Open a film in it
 

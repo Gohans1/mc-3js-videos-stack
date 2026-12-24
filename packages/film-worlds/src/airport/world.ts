@@ -1,7 +1,7 @@
 import * as THREE from "three";
 
 import type { WorldHandle } from "../types";
-import type { Area, Daylight } from "./area";
+import { type Area, type Daylight, leaveGpu } from "./area";
 import { type AreaName, AREAS } from "./areas";
 import { EXTRAS } from "./extras";
 import { type AreaLight, lightArea, loadOutside } from "./light";
@@ -9,8 +9,11 @@ import type { LookdevHandle } from "./lookdev";
 import { makePeople, type People } from "./people";
 import { reword } from "./signs";
 
+/** How many areas stay on the graphics card: cutting between them is instant, going back to an older one takes a moment. */
+const ON_GPU = 3;
+
 export interface AirportOptions {
-  /** The areas this film uses. Each takes GPU memory of its own, so name only those a shot shows. */
+  /** The areas this film uses. Each takes loading time and memory of its own, so name only those a shot shows. */
   areas: readonly AreaName[];
   /** Time of day for all of them, or area by area. */
   daylight?: Daylight | Partial<Record<AreaName, Daylight>>;
@@ -60,6 +63,7 @@ export async function buildAirport(renderer: THREE.WebGLRenderer, { areas: names
   const objects = [...built.values()].flatMap(({ area, people: crowd }) => [[area.group, area.name] as [THREE.Object3D, string], ...area.objects, ...(crowd?.objects ?? [])]);
   let stage: THREE.Scene | undefined;
   let shown: AreaName | undefined;
+  let recent: AreaName[] = [];
 
   const show = (name: AreaName) => {
     if (name === shown) return;
@@ -73,6 +77,8 @@ export async function buildAirport(renderer: THREE.WebGLRenderer, { areas: names
     next.area.group.visible = true;
     next.light.activate(stage);
     shown = name;
+    recent = [name, ...recent.filter((n) => n !== name)];
+    for (const old of recent.splice(ON_GPU)) leaveGpu(find(old).area.group);
   };
 
   return {
@@ -95,6 +101,7 @@ export async function buildAirport(renderer: THREE.WebGLRenderer, { areas: names
         entry.light = lightArea(gl, scene, entry.area, entry.sky, entry.people ? [...hide, entry.people.group] : hide);
         entry.light.deactivate(scene);
         entry.area.group.visible = false;
+        leaveGpu(entry.area.group);
       }
       show(names[0]!);
     },
