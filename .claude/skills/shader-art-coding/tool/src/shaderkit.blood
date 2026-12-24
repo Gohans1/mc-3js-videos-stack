@@ -1,0 +1,82 @@
+/// The `shader` command.
+namespace shaderkit
+
+@derive(cli.Command)
+priv enum Verb {
+    @cli.Command(help: "rewrite a GLSL or Shadertoy shader as WGSL for this library")
+    Port {
+        @cli.Command(positional: true, help: "the GLSL file") file: str,
+        @cli.Command(help: "a GLSL file whose names the shader uses, e.g. its Common tab; repeat in order") with: Vec<str>,
+        @cli.Command(default: "", help: "a file of `fbm(vec2,int) = fbm2d` lines that names overloads") names: str,
+        @cli.Command(short: "o", default: "", help: "write here instead of printing") out: str,
+    },
+}
+
+@derive(cli.Command)
+@cli.Command(name: "shader", about: "The WGSL shader library's tools.")
+priv struct Args {
+    verb: shaderkit.Verb,
+}
+
+pub struct Stop { pub message: str }
+
+priv fn read(path: str) -> str needs { std.sys.Fs } fails { Stop } {
+    try { std.sys.Fs.read_text(path)? } catch {
+        std.sys.IoError { kind, .. } => fail Stop { message: "cannot read $path: $kind" },
+        _ => fail Stop { message: "cannot read $path: not UTF-8" },
+    }
+}
+
+priv fn write(path: str, text: str) needs { std.sys.Fs } fails { Stop } {
+    try { std.sys.Fs.write_atomic(path, std.bytes.of_str(text))? } catch {
+        std.sys.IoError { kind, .. } => fail Stop { message: "cannot write $path: $kind" },
+    }
+}
+
+priv fn print(text: str) needs { std.sys.Stdio } fails { Stop } {
+    try { std.sys.Stdio.write_out(std.bytes.of_str(text))? } catch {
+        std.sys.IoError { kind, .. } => fail Stop { message: "cannot write output: $kind" },
+    }
+}
+
+/// `fbm(vec2,int) = fbm2d` lines; `#` starts a comment.
+priv fn read_names(text: str) -> Map<str, str> {
+    let out: Map<str, str> = Map.new()
+    for line in text.split("\n") {
+        let parts = line.split(" = ")
+        if parts.len() == 2 { out.insert(parts[0].trim(), parts[1].trim()) }
+    }
+    out
+}
+
+priv fn port_file(file: str, with: Vec<str>, names: str, out: str) needs { std.sys.Fs, std.sys.Stdio } fails { Stop } {
+    let context: Vec<str> = []
+    for f in with { context.push(read(f)?.replace("\r\n", "\n")) }
+    let table: Map<str, str> = if names.is_empty() { Map.new() } else { read_names(read(names)?) }
+    let source = read(file)?.replace("\r\n", "\n")
+    let done = try { port.translate(source, context, table)? } catch {
+        port.Error { line, message } => fail Stop { message: "$file:$line: $message" },
+    }
+    if out.is_empty() { print(done)? } else { write(out, done)? }
+}
+
+priv fn run(args: Args) needs { std.sys.Host } fails { Stop } {
+    match args.verb {
+        .Port { file, with, names, out } => port_file(file, with, names, out)?,
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Host } {
+    let args: shaderkit.Args = try { cli.try_parse_env_as<shaderkit.Args>("shader", "")? } catch {
+        usage => return cli.report(usage)
+    }
+    try {
+        run(args)?
+        0
+    } catch {
+        Stop { message } => {
+            std.sys.Stdio.eprintln("shader: $message")
+            1
+        },
+    }
+}

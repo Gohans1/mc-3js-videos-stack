@@ -1,0 +1,190 @@
+/// What a port knows while it reads: names, signatures, and the statement being written.
+namespace port
+
+pub struct Param {
+    pub name: str
+    pub ty: Type
+    /// GLSL `out` or `inout`, a pointer in WGSL.
+    pub out: bool
+}
+
+pub struct Signature {
+    /// The name in WGSL.
+    pub shown: str
+    pub params: Vec<Param>
+    pub result: Type
+    /// Its texture parameters come with a sampler.
+    pub samples: bool
+}
+
+pub struct Field {
+    pub name: str
+    pub shown: str
+    pub ty: Type
+}
+
+pub struct Variable {
+    pub name: str
+    pub shown: str
+    pub ty: Type
+    pub pointer: bool
+}
+
+pub struct Port {
+    priv tokens: Vec<Token>
+    priv at: u64
+    /// Struct names and array lengths that `Type` refers to by index.
+    priv words: Vec<str>
+    priv structs: Map<str, Vec<Field>>
+    priv functions: Map<str, Vec<Signature>>
+    priv globals: Map<str, Variable>
+    priv scopes: Vec<Vec<Variable>>
+    /// Names the current function writes to.
+    priv written: Set<str>
+    /// Statements to put before and after the current one.
+    priv before: Vec<str>
+    priv after: Vec<str>
+    priv may_hoist: bool
+    priv temporaries: u64
+    /// `mainImage`'s colour: its name, and whether each write is a `return`.
+    priv color: str
+    priv color_returns: bool
+    priv in_image: bool
+    /// Declarations a kept `#if` moves in front of itself.
+    priv outside: Vec<str>
+    /// Fields of `Uniforms`, for a raw GLSL ES shader.
+    priv uniforms: Vec<str>
+    /// `name(vec2,int)` to the WGSL name a caller asked for.
+    priv names: Map<str, str>
+}
+
+pub fn Port.new() -> Port {
+    Port {
+        tokens: [], at: 0, words: [], structs: Map.new(), functions: Map.new(), globals: Map.new(), scopes: [],
+        written: Set.new(), before: [], after: [], may_hoist: true, temporaries: 0, color: "", color_returns: false,
+        in_image: false, outside: [], uniforms: [], names: Map.new(),
+    }
+}
+
+// ---------------------------------------------------------------- cursor
+
+priv fn text_at(p: Port, ahead: u64) -> str {
+    let i = p.at + ahead
+    if i < p.tokens.len() { p.tokens[i].text.clone() } else { "" }
+}
+priv fn kind_at(p: Port, ahead: u64) -> Kind {
+    let i = p.at + ahead
+    if i < p.tokens.len() { p.tokens[i].kind } else { .End }
+}
+priv fn lead_here(p: Port) -> str { p.tokens[p.at].lead.clone() }
+priv fn line_here(p: Port) -> u64 { p.tokens[p.at].line }
+priv fn sees(p: Port, text: str) -> bool { p.tokens[p.at].text == text && !(p.tokens[p.at].kind is .Directive) }
+
+priv fn take(mut p: Port) -> Token {
+    let token = p.tokens[p.at].clone()
+    if p.at + 1 < p.tokens.len() { p.at += 1 }
+    token
+}
+
+priv fn accept(mut p: Port, text: str) -> bool {
+    if !sees(p, text) { return false }
+    let _ = take(mut p)
+    true
+}
+
+priv fn expect(mut p: Port, text: str) -> Token fails { Error } {
+    if !sees(p, text) {
+        let found: str = if p.tokens[p.at].kind is .End { "the end of the file" } else { "`${text_at(p, 0)}`" }
+        fail error_at(line_here(p), "expected `$text`, found $found")
+    }
+    take(mut p)
+}
+
+// ---------------------------------------------------------------- names
+
+priv fn word_index(mut p: Port, word: str) -> u64 {
+    for i in 0..p.words.len() {
+        if p.words[i] == word { return i }
+    }
+    p.words.push(word.clone())
+    p.words.len() - 1
+}
+
+/// The WGSL spelling of a type.
+priv fn type_name(p: Port, t: Type) -> str {
+    if t.array {
+        let item = type_name(p, Type { array: false, length: 0, ..t })
+        return "array<$item, ${p.words[t.length]}>"
+    }
+    if t.base is .Struct { return safe_name(p.words[t.name]) }
+    plain_name(t)
+}
+
+priv fn declare(mut p: Port, name: str, shown: str, ty: Type, pointer: bool) {
+    let one = Variable { name: name.clone(), shown: shown.clone(), ty, pointer }
+    if p.scopes.is_empty() {
+        p.globals.insert(name.clone(), one)
+        return
+    }
+    let last = p.scopes.len() - 1
+    p.scopes[last].push(one)
+}
+
+priv fn lookup(p: Port, name: str) -> Option<Variable> {
+    let i = p.scopes.len()
+    while i > 0 {
+        i -= 1
+        let j = p.scopes[i].len()
+        while j > 0 {
+            j -= 1
+            if p.scopes[i][j].name == name { return .Some(p.scopes[i][j].clone()) }
+        }
+    }
+    p.globals.get_cloned(name)
+}
+
+/// WGSL functions a port writes; a shader's own function of that name needs another one.
+const WRITTEN: [str; 14] = [
+    "select", "atan2", "saturate", "dpdx", "dpdy", "inverseSqrt", "bitcast", "array", "textureLoad",
+    "textureSampleLevel", "textureDimensions", "floorMod", "all", "any",
+]
+
+priv fn function_name(name: str) -> str {
+    for w in WRITTEN {
+        if w == name { return "${name}_" }
+    }
+    safe_name(name)
+}
+
+/// The next free name for a value the port has to store.
+priv fn fresh(mut p: Port, stem: str) -> str {
+    p.temporaries += 1
+    "$stem${p.temporaries}"
+}
+
+// ---------------------------------------------------------------- layout
+
+/// What separates two statements that stand where one stood: a new line with its indent, or a space.
+priv fn separator(lead: str) -> str {
+    let i = lead.len()
+    while i > 0 {
+        i -= 1
+        if lead.byte(i) == '\n' { return lead[i..].clone() }
+    }
+    " "
+}
+
+/// The statement with everything hoisted around it.
+priv fn finish(mut p: Port, lead: str, body: str) -> str {
+    let between = separator(lead)
+    let out = lead.clone()
+    for s in p.before { out.push("$s$between") }
+    out.push(body)
+    for s in p.after { out.push("$between$s") }
+    p.before = []
+    p.after = []
+    out
+}
+
+/// `text` with each of its lines moved right by four spaces.
+priv fn indented(text: str) -> str { text.replace("\n", "\n    ").replace("\n    \n", "\n\n") }

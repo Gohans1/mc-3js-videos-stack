@@ -1,0 +1,346 @@
+/// The outside of a shader: structs, constants, globals and functions.
+namespace port
+
+/// Ports GLSL ES 3.00 to WGSL, keeping comments and layout. `context` holds sources whose names the
+/// shader may use (a library module, a Common tab). `names` gives `fbm(vec2,int)` its WGSL name.
+pub fn translate(source: str, context: Vec<str>, names: Map<str, str>) -> str fails { Error } {
+    let p = Port.new()
+    p.names = names.clone()
+    let known: Map<str, Macro> = Map.new()
+    for c in context { let _ = module(mut p, c, mut known)? }
+    let out = module(mut p, source, mut known)?
+    if p.uniforms.is_empty() { return out }
+    "struct Uniforms {\n${std.text.join(p.uniforms, "\n")}\n}\n\n$out"
+}
+
+priv fn module(mut p: Port, source: str, mut known: Map<str, Macro>) -> str fails { Error } {
+    p.tokens = preprocess(source, mut known)?
+    p.at = 0
+    p.uniforms = []
+    let out = ""
+    while !(kind_at(p, 0) is .End) { out.push(item(mut p)?) }
+    out.push(lead_here(p))
+    out
+}
+
+/// The comments in `lead` when the item after it goes away, without that item's line.
+priv fn left_over(lead: str) -> str {
+    if lead.contains("/") { return lead.clone() }
+    let i = lead.len()
+    while i > 0 && lead.byte(i - 1) != '\n' { i -= 1 }
+    if i > 0 { lead[..i - 1].clone() } else { "" }
+}
+
+priv fn item(mut p: Port) -> str fails { Error } {
+    let lead = lead_here(p)
+    if kind_at(p, 0) is .Directive {
+        let token = take(mut p)
+        return "$lead${number_constant(mut p, token)?}"
+    }
+    let word = text_at(p, 0)
+    match word {
+        ";" => {
+            let _ = take(mut p)
+            return left_over(lead)
+        }
+        "precision" => {
+            while !sees(p, ";") && !(kind_at(p, 0) is .End) { let _ = take(mut p) }
+            let _ = expect(mut p, ";")?
+            return left_over(lead)
+        }
+        "struct" => return "$lead${struct_item(mut p)?}",
+        "layout" => {
+            let _ = take(mut p)
+            p.at = after_bracket(p, p.at)
+            return "$lead${pipeline_item(mut p)?}"
+        }
+        "uniform" | "in" | "out" | "flat" => return "$lead${pipeline_item(mut p)?}",
+        _ => {}
+    }
+    if !at_declaration(p, 0) { fail error_at(line_here(p), "expected a function or a declaration, found `$word`") }
+    let start = p.at
+    if !sees(p, "const") {
+        let ty = read_type(mut p)?
+        if text_at(p, 1) == "(" { return function_item(mut p, ty, lead)? }
+        p.at = start
+    }
+    let constant = sees(p, "const")
+    p.may_hoist = false
+    p.scopes = []
+    p.written = Set.new()
+    let all = declarations(mut p, .None)?
+    let _ = expect(mut p, ";")?
+    p.may_hoist = true
+    let texts: Vec<str> = []
+    for s in all {
+        if constant {
+            texts.push(s.clone())
+        } else {
+            let i = s.find(" ") ?? 0
+            texts.push("var<private>${s[i..]}")
+        }
+    }
+    "$lead${std.text.join(texts, "\n")}"
+}
+
+/// `#define N 4` as a constant.
+priv fn number_constant(mut p: Port, token: Token) -> str fails { Error } {
+    let (word, rest) = directive_parts(token.text)
+    let parts = tokens(rest)?
+    if word != "define" || parts.len() < 3 { fail error_at(token.line, "`${token.text}` outside a function") }
+    let negative = parts[1].text == "-"
+    let number = parts[if negative { 2 } else { 1 }].clone()
+    let ty = match number.kind {
+        .Float => F32,
+        .Uint => U32,
+        _ => I32,
+    }
+    let sign: str = if negative { "-" } else { "" }
+    let name = parts[0].text.clone()
+    let shown = safe_name(name)
+    declare_global(mut p, name, shown, ty)
+    // A comment after the number stays after it.
+    "const $shown: ${plain_name(ty)} = $sign${number.text};${parts[parts.len() - 1].lead}"
+}
+
+priv fn declare_global(mut p: Port, name: str, shown: str, ty: Type) {
+    p.scopes = []
+    declare(mut p, name, shown, ty, false)
+}
+
+priv fn struct_item(mut p: Port) -> str fails { Error } {
+    let _ = expect(mut p, "struct")?
+    let name = take(mut p)
+    let gap = lead_here(p)
+    let space: str = if gap.is_empty() { " " } else { gap }
+    let out = "struct ${safe_name(name.text)}$space{"
+    let _ = expect(mut p, "{")?
+    let fields: Vec<Field> = []
+    while !sees(p, "}") {
+        let lead = lead_here(p)
+        let base = read_type(mut p)?
+        loop {
+            let field = take(mut p)
+            let ty = read_length(mut p, base)?
+            let shown = safe_name(field.text)
+            out.push("$lead$shown: ${type_name(p, ty)},")
+            fields.push(Field { name: field.text, shown, ty })
+            lead = separator(lead)
+            if !accept(mut p, ",") { break }
+        }
+        let _ = expect(mut p, ";")?
+    }
+    out.push("${take(mut p).lead}}")
+    let _ = expect(mut p, ";")?
+    p.structs.insert(name.text, fields)
+    out
+}
+
+/// A raw GLSL ES input, output or uniform. Uniforms gather in `Uniforms`; the rest become private
+/// variables for an entry point to fill and read.
+priv fn pipeline_item(mut p: Port) -> str fails { Error } {
+    let _ = accept(mut p, "flat")
+    let kind = take(mut p)
+    let base = read_type(mut p)?
+    let name = take(mut p)
+    let ty = read_length(mut p, base)?
+    let _ = expect(mut p, ";")?
+    let shown = safe_name(name.text)
+    let shape = type_name(p, ty)
+    if kind.text == "uniform" && !ty.is_texture() {
+        declare_global(mut p, name.text, "uniforms.$shown", ty)
+        p.uniforms.push("    $shown: $shape,")
+        return ""
+    }
+    declare_global(mut p, name.text, shown, ty)
+    if ty.is_texture() { "@group(0) @binding(0) var $shown: $shape;" } else { "var<private> $shown: $shape;" }
+}
+
+// ---------------------------------------------------------------- functions
+
+/// Whether the body from `from` to `to` samples a texture, so its texture parameters need samplers.
+priv fn samples_texture(p: Port, from: u64, to: u64) -> bool {
+    for i in from..to {
+        let text: view str = p.tokens[i].text
+        if text == "texture" || text == "textureLod" || text == "texture2D" { return true }
+        let all: Vec<Signature> = p.functions.get_cloned(text) ?? []
+        for s in all {
+            if s.samples { return true }
+        }
+    }
+    false
+}
+
+/// The WGSL name for one overload: the one asked for, the plain one, or the plain one and its types.
+priv fn overload_name(p: Port, name: str, words: Vec<str>, all: Vec<Signature>) -> str {
+    let key = "$name(${std.text.join(words, ",")})"
+    if p.names.get_cloned(key) is .Some(asked) { return asked }
+    let out = function_name(name)
+    if all.is_empty() { return out }
+    for w in words { out.push("_${w.replace("[", "").replace("]", "")}") }
+    out
+}
+
+priv fn function_item(mut p: Port, result: Type, lead: str) -> str fails { Error } {
+    let name = take(mut p)
+    let _ = expect(mut p, "(")?
+    let params: Vec<Param> = []
+    let words: Vec<str> = []
+    let leads: Vec<str> = []
+    if text_at(p, 0) == "void" { let _ = take(mut p) }
+    while !sees(p, ")") {
+        if !params.is_empty() { let _ = expect(mut p, ",")? }
+        leads.push(lead_here(p))
+        let _ = accept(mut p, "const")
+        let out = sees(p, "out") || sees(p, "inout")
+        if out || sees(p, "in") { let _ = take(mut p) }
+        while is_qualifier(text_at(p, 0)) { let _ = take(mut p) }
+        let word = text_at(p, 0)
+        let base = read_type(mut p)?
+        // A prototype may leave names out.
+        let own: str = if kind_at(p, 0) is .Name { take(mut p).text } else { "" }
+        let ty = read_length(mut p, base)?
+        if ty.array { word = "$word[${p.words[ty.length]}]" }
+        words.push(word)
+        params.push(Param { name: own, ty, out })
+    }
+    let close = take(mut p).lead
+    let prototype = sees(p, ";")
+    let from = p.at
+    let to = if prototype { from } else { after_bracket(p, from) }
+    let samples = samples_texture(p, from, to)
+
+    let all: Vec<Signature> = p.functions.get_cloned(name.text) ?? []
+    let index = all.len()
+    for i in 0..all.len() {
+        let same = all[i].params.len() == params.len()
+        if same {
+            for j in 0..params.len() {
+                if all[i].params[j].ty != params[j].ty { same = false }
+            }
+        }
+        if same { index = i }
+    }
+    if index == all.len() {
+        let shown = overload_name(p, name.text, words, all)
+        all.push(Signature { shown, params: params.clone(), result, samples })
+    }
+    if !prototype { all[index].samples = samples }
+    let shown = all[index].shown.clone()
+    p.functions.insert(name.text.clone(), all)
+    if prototype {
+        let _ = take(mut p)
+        return left_over(lead)
+    }
+    if !sees(p, "{") { fail error_at(line_here(p), "expected the body of `${name.text}`") }
+
+    find_written(mut p, from + 1, to - 1)
+    p.temporaries = 0
+    p.scopes = [[]]
+    p.color = ""
+    p.color_returns = false
+    p.in_image = name.text == "mainImage"
+    let header = "("
+    let copies: Vec<str> = []
+    for i in 0..params.len() {
+        let one = params[i].clone()
+        let own = safe_name(one.name)
+        if p.in_image && one.out {
+            p.color = one.name.clone()
+            p.color_returns = color_only_returned(p, one.name, from + 1, to - 1)
+            if !p.color_returns {
+                copies.push("var $own: vec4f;")
+                declare(mut p, one.name, own, one.ty, false)
+            }
+            continue
+        }
+        if header.len() > 1 { header.push(",${under(leads[i], shown.len() + 4)}") }
+        let kind = type_name(p, one.ty)
+        if one.out {
+            header.push("$own: ptr<function, $kind>")
+        } else if p.written.contains(one.name) {
+            header.push("${own}_in: $kind")
+            copies.push("var $own = ${own}_in;")
+        } else {
+            header.push("$own: $kind")
+        }
+        if one.ty.is_texture() && samples { header.push(", ${own}Sampler: sampler") }
+        declare(mut p, one.name, own, one.ty, one.out)
+    }
+    header.push("$close)")
+    let answer: str = if p.in_image {
+        " -> vec4f"
+    } else if result.base is .Void {
+        ""
+    } else {
+        " -> ${type_name(p, result)}"
+    }
+    let gap = lead_here(p)
+    let space: str = if gap.is_empty() { " " } else { gap }
+    let body = block(mut p)?
+    if p.in_image && !p.color_returns {
+        let ends = p.tokens[to - 2].text == ";" && p.tokens[to - 3].text == "return"
+        if !ends { body = "${body[..body.len() - 1].trim_end()}\n    return ${safe_name(p.color)};\n}" }
+    }
+    p.scopes = []
+    p.in_image = false
+    p.color = ""
+    p.color_returns = false
+    if !copies.is_empty() {
+        let between = first_break(body)
+        body = "{$between${std.text.join(copies, between)}${body[1..]}"
+    }
+    "${lead}fn $shown$header$answer$space$body"
+}
+
+/// The space before a parameter; a new line lines up `column` characters in.
+priv fn under(lead: str, column: u64) -> str {
+    if !lead.contains("\n") || lead.contains("/") { return lead.clone() }
+    let out = "\n"
+    for _ in 0..column { out.push(" ") }
+    out
+}
+
+/// The new line and indent of the first statement of a block, or a space for a block on one line.
+priv fn first_break(body: str) -> str {
+    if !body.contains("\n") { return " " }
+    let i: u64 = 1
+    while i < body.len() && (body.byte(i) == ' ' || body.byte(i) == '\r') { i += 1 }
+    if body.byte(i) != '\n' { return "\n    " }
+    let to = i + 1
+    while to < body.len() && body.byte(to) == ' ' { to += 1 }
+    if body.byte(to) == '\n' { return "\n    " }
+    body[i..to].clone()
+}
+
+/// Whether `mainImage` only writes its colour as `color = ...;` right before it returns or ends.
+priv fn color_only_returned(p: Port, name: str, from: u64, to: u64) -> bool {
+    let i = from
+    let ended = false
+    while i < to {
+        let text: view str = p.tokens[i].text
+        if text == "return" { return false }
+        if text != name {
+            i += 1
+            continue
+        }
+        let before: view str = p.tokens[i - 1].text
+        let starts = before == ";" || before == "{" || before == "}"
+        if !starts || p.tokens[i + 1].text != "=" { return false }
+        i += 2
+        while i < to && p.tokens[i].text != ";" {
+            if p.tokens[i].text == name { return false }
+            i += 1
+        }
+        i += 1
+        if i >= to {
+            ended = true
+        } else if p.tokens[i].text == "return" && p.tokens[i + 1].text == ";" && p.tokens[i + 2].text == "}" {
+            i += 2
+            ended = i >= to
+        } else {
+            return false
+        }
+    }
+    ended
+}

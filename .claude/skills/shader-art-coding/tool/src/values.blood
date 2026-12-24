@@ -1,0 +1,680 @@
+/// Expressions. A `Value` is WGSL text with what its surroundings must know about it.
+namespace port
+
+// How tightly a WGSL expression binds. Bitwise and logical operators do not mix without parentheses.
+const OR: u8 = 0
+const AND: u8 = 1
+const BIT_OR: u8 = 2
+const BIT_XOR: u8 = 3
+const BIT_AND: u8 = 4
+const COMPARE: u8 = 5
+const SHIFT: u8 = 6
+const ADD: u8 = 7
+const MULTIPLY: u8 = 8
+const UNARY: u8 = 9
+const PRIMARY: u8 = 10
+
+/// One arm of `cond ? value : ...`.
+pub struct Arm {
+    cond: str
+    value: str
+}
+
+pub struct Value {
+    text: str
+    ty: Type
+    level: u8 = 10
+    /// Made of literals only, so WGSL gives it whatever number type its place asks for.
+    literal: bool = false
+    /// Calls a function or reads a texture: not worth running for a branch that is not taken.
+    heavy: bool = false
+    /// Earlier arms of a `?:`; `text` is the last one.
+    arms: Vec<Arm> = []
+    /// Set for a place that is lanes of a vector: the vector, its type and the lanes.
+    base: str = ""
+    base_type: Type = VOID
+    lanes: str = ""
+}
+
+priv fn value(move text: str, ty: Type) -> Value { Value { text, ty } }
+
+/// `v` as an operand that must bind at least as tightly as `need`.
+priv fn fitted(v: Value, need: u8) -> str { if v.level >= need { v.text.clone() } else { "(${v.text})" } }
+
+/// `text` without parentheses around the whole of it, for a place that has its own.
+priv fn unwrapped(text: str) -> str {
+    if !text.starts_with("(") || text.contains("//") { return text.clone() }
+    let depth: u64 = 0
+    for i in 0..text.len() {
+        if text.byte(i) == '(' { depth += 1 }
+        if text.byte(i) == ')' {
+            depth -= 1
+            if depth == 0 && i + 1 < text.len() { return text.clone() }
+        }
+    }
+    if text.starts_with("(*") { return text.clone() }
+    text[1..text.len() - 1].clone()
+}
+
+/// Turns a pending `?:` into one expression: `select` when both sides are cheap, else a variable
+/// set by an `if` before the statement.
+priv fn settled(mut p: Port, move v: Value) -> Value fails { Error } {
+    if v.arms.is_empty() { return v }
+    let selectable = v.ty.is_scalar() || v.ty.is_vector()
+    if selectable && (!v.heavy || !p.may_hoist) {
+        let text = v.text.clone()
+        let i = v.arms.len()
+        while i > 0 {
+            i -= 1
+            text = "select(${unwrapped(text)}, ${unwrapped(v.arms[i].value)}, ${unwrapped(v.arms[i].cond)})"
+        }
+        return Value { text, ty: v.ty, heavy: v.heavy }
+    }
+    if !p.may_hoist { fail error_at(line_here(p), "a `?:` on ${type_name(p, v.ty)} in a loop header; use a variable") }
+    let name = fresh(mut p, "pick")
+    p.before.push("var $name: ${type_name(p, v.ty)};")
+    p.before.push(branches(v, "$name = "))
+    value(move name, v.ty)
+}
+
+/// `if (cond) { <start>value; } else ...` over the arms of `v`.
+priv fn branches(v: Value, start: str) -> str {
+    let out = ""
+    for a in v.arms { out.push("if (${unwrapped(a.cond)}) { $start${unwrapped(a.value)}; } else ") }
+    out.push("{ $start${unwrapped(v.text)}; }")
+    out
+}
+
+priv fn needs_branches(p: Port, v: Value) -> bool {
+    !v.arms.is_empty() && p.may_hoist && (v.heavy || !(v.ty.is_scalar() || v.ty.is_vector()))
+}
+
+/// An expression with no `?:` left open.
+priv fn expression(mut p: Port) -> Value fails { Error } {
+    let v = open_expression(mut p)?
+    settled(mut p, move v)?
+}
+
+/// An expression whose outermost `?:` is still open.
+priv fn open_expression(mut p: Port) -> Value fails { Error } {
+    let cond = binary(mut p, 0)?
+    if !accept(mut p, "?") { return cond }
+    let when = settled(mut p, move cond)?
+    let yes = expression(mut p)?
+    let _ = expect(mut p, ":")?
+    let no = open_expression(mut p)?
+    let heavy = yes.heavy || no.heavy
+    let arms: Vec<Arm> = [Arm { cond: when.text, value: yes.text }]
+    for a in no.arms { arms.push(a.clone()) }
+    Value { text: no.text, ty: yes.ty, level: OR, heavy, arms }
+}
+
+priv fn strength_of(op: str) -> u64 {
+    match op {
+        "||" => 1,
+        "^^" => 2,
+        "&&" => 3,
+        "|" => 4,
+        "^" => 5,
+        "&" => 6,
+        "==" | "!=" => 7,
+        "<" | ">" | "<=" | ">=" => 8,
+        "<<" | ">>" => 9,
+        "+" | "-" => 10,
+        "*" | "/" | "%" => 11,
+        _ => 0,
+    }
+}
+
+priv fn binary(mut p: Port, floor: u64) -> Value fails { Error } {
+    let left = unary(mut p)?
+    loop {
+        if !(kind_at(p, 0) is .Punct) { return left }
+        let own = strength_of(text_at(p, 0))
+        if own == 0 || own <= floor { return left }
+        let op = take(mut p)
+        let gap = lead_here(p)
+        let right = binary(mut p, own)?
+        left = combined(mut p, move left, op, gap, move right)?
+    }
+}
+
+/// The type two operands meet in: the vector's when one is a scalar.
+priv fn meeting(a: Value, b: Value) -> Type {
+    if a.ty.is_scalar() && (b.ty.is_vector() || b.ty.is_matrix()) { return b.ty }
+    a.ty
+}
+
+priv fn combined(mut p: Port, move left_open: Value, op: Token, gap: str, move right_open: Value) -> Value fails { Error } {
+    let left = settled(mut p, move left_open)?
+    let right = settled(mut p, move right_open)?
+    let heavy = left.heavy || right.heavy
+    let literal = left.literal && right.literal
+    let middle = "${op.lead}${op.text}$gap"
+    match op.text {
+        "+" | "-" => {
+            let ty = meeting(left, right)
+            if left.ty.is_matrix() != right.ty.is_matrix() {
+                fail error_at(op.line, "matrix ${op.text} scalar has no WGSL form; add to each column")
+            }
+            Value { text: "${fitted(left, ADD)}$middle${fitted(right, MULTIPLY)}", ty, level: ADD, heavy, literal }
+        }
+        "*" => {
+            let ty = product(left.ty, right.ty)
+            Value { text: "${fitted(left, MULTIPLY)}$middle${fitted(right, UNARY)}", ty, level: MULTIPLY, heavy, literal }
+        }
+        "/" | "%" => {
+            if left.ty.is_matrix() {
+                return Value {
+                    text: "${fitted(left, MULTIPLY)}${op.lead}*$gap(1.0 / ${fitted(right, UNARY)})", ty: left.ty,
+                    level: MULTIPLY, heavy,
+                }
+            }
+            Value {
+                text: "${fitted(left, MULTIPLY)}$middle${fitted(right, UNARY)}", ty: meeting(left, right),
+                level: MULTIPLY, heavy, literal,
+            }
+        }
+        "<<" | ">>" => {
+            Value {
+                text: "${fitted(left, UNARY)}$middle${shift_count(right, left.ty)}", ty: left.ty, level: SHIFT, heavy,
+                literal,
+            }
+        }
+        "&" | "|" | "^" => {
+            let own = if op.text == "&" { BIT_AND } else if op.text == "|" { BIT_OR } else { BIT_XOR }
+            let ty = meeting(left, right)
+            let a = if left.level == own { left.text.clone() } else { fitted(widened(left, ty), UNARY) }
+            Value { text: "$a$middle${fitted(widened(right, ty), UNARY)}", ty, level: own, heavy, literal }
+        }
+        "&&" | "||" => {
+            let own = if op.text == "&&" { AND } else { OR }
+            let a = if left.level == own { left.text.clone() } else { fitted(left, COMPARE) }
+            Value { text: "$a$middle${fitted(right, COMPARE)}", ty: BOOL, level: own, heavy }
+        }
+        "^^" => {
+            Value {
+                text: "${fitted(left, SHIFT)}${op.lead}!=$gap${fitted(right, SHIFT)}", ty: BOOL, level: COMPARE, heavy,
+            }
+        }
+        _ => {
+            let text = "${fitted(left, SHIFT)}$middle${fitted(right, SHIFT)}"
+            if left.ty.is_vector() {
+                let fold: str = if op.text == "==" { "all" } else { "any" }
+                return Value { text: "$fold($text)", ty: BOOL, heavy }
+            }
+            Value { text, ty: BOOL, level: COMPARE, heavy }
+        }
+    }
+}
+
+priv fn product(a: Type, b: Type) -> Type {
+    if a.is_matrix() && b.is_matrix() { return Type { base: .Float, rows: a.rows, cols: b.cols } }
+    if a.is_matrix() && b.is_vector() { return vector(.Float, a.rows) }
+    if a.is_vector() && b.is_matrix() { return vector(.Float, b.cols) }
+    if a.is_scalar() { b } else { a }
+}
+
+/// A shift count, which WGSL wants unsigned and as wide as the value it shifts.
+priv fn shift_count(count: Value, shifted: Type) -> str {
+    if shifted.is_vector() && count.ty.is_scalar() {
+        return "vec${shifted.rows}u(${count.text})"
+    }
+    if count.literal || (count.ty.base is .Uint) { return fitted(count, UNARY) }
+    "${plain_name(Type { base: .Uint, ..count.ty })}(${count.text})"
+}
+
+/// `v` as `ty`: a scalar spread over a vector's lanes.
+priv fn widened(v: Value, ty: Type) -> Value {
+    if v.ty.is_scalar() && ty.is_vector() {
+        return Value { text: "${plain_name(ty)}(${v.text})", ty, heavy: v.heavy }
+    }
+    v.clone()
+}
+
+priv fn spread(v: Value, ty: Type) -> str {
+    let wide = widened(v, ty)
+    wide.text
+}
+
+priv fn unary(mut p: Port) -> Value fails { Error } {
+    let op = text_at(p, 0)
+    if !(kind_at(p, 0) is .Punct) || !(op == "-" || op == "+" || op == "!" || op == "~" || op == "++" || op == "--") {
+        return postfix(mut p)?
+    }
+    let line = line_here(p)
+    let _ = take(mut p)
+    if op == "++" || op == "--" { fail error_at(line, "`$op` inside an expression; give it its own statement") }
+    let inner_open = unary(mut p)?
+    let inner = settled(mut p, move inner_open)?
+    if op == "+" { return inner }
+    let gap: str = if inner.text.starts_with(op) { " " } else { "" }
+    Value {
+        text: "$op$gap${fitted(inner, UNARY)}", ty: inner.ty, level: UNARY, literal: inner.literal, heavy: inner.heavy,
+    }
+}
+
+priv fn postfix(mut p: Port) -> Value fails { Error } {
+    let v = primary(mut p)?
+    loop {
+        if sees(p, "[") {
+            v = settled(mut p, move v)?
+            let _ = take(mut p)
+            let index = expression(mut p)?
+            let _ = expect(mut p, "]")?
+            let of = v.ty
+            let ty = if of.array {
+                Type { array: false, length: 0, ..of }
+            } else if of.is_matrix() {
+                vector(.Float, of.rows)
+            } else {
+                of.lane()
+            }
+            let next = Value { text: "${fitted(v, PRIMARY)}[${index.text}]", ty, heavy: v.heavy || index.heavy }
+            if of.is_vector() {
+                next.base = v.text.clone()
+                next.base_type = of
+            }
+            v = next
+            continue
+        }
+        if !sees(p, ".") { return v }
+        v = settled(mut p, move v)?
+        let _ = take(mut p)
+        let member = take(mut p)
+        v = member_of(mut p, v, member)?
+    }
+}
+
+priv fn member_of(mut p: Port, v: Value, member: Token) -> Value fails { Error } {
+    if v.ty.array {
+        if member.text != "length" { fail error_at(member.line, "an array has no `${member.text}`") }
+        let _ = expect(mut p, "(")?
+        let _ = expect(mut p, ")")?
+        return Value { text: p.words[v.ty.length].clone(), ty: I32, literal: true }
+    }
+    if v.ty.base is .Struct {
+        let owner = p.words[v.ty.name].clone()
+        let .Some(fields) = p.structs.get_cloned(owner) else { fail error_at(member.line, "unknown struct `$owner`") }
+        for f in fields {
+            if f.name == member.text {
+                return Value { text: "${fitted(v, PRIMARY)}.${f.shown}", ty: f.ty, heavy: v.heavy }
+            }
+        }
+        fail error_at(member.line, "`$owner` has no `${member.text}`")
+    }
+    if !v.ty.is_vector() { fail error_at(member.line, "`.${member.text}` on ${type_name(p, v.ty)}") }
+    let lanes = ""
+    let plain = true
+    for i in 0..member.text.len() {
+        let c = member.text.byte(i)
+        if c == 's' || c == 't' || c == 'p' || c == 'q' { plain = false }
+        let lane: str = match c {
+            'x' | 'r' | 's' => "x",
+            'y' | 'g' | 't' => "y",
+            'z' | 'b' | 'p' => "z",
+            'w' | 'a' | 'q' => "w",
+            _ => fail error_at(member.line, "`.${member.text}` is not a swizzle"),
+        }
+        lanes.push(lane)
+    }
+    let ty = Type { base: v.ty.base, rows: lanes.len().to_u8() }
+    let shown = if plain { member.text.clone() } else { lanes.clone() }
+    Value { text: "${fitted(v, PRIMARY)}.$shown", ty, heavy: v.heavy, base: v.text.clone(), base_type: v.ty, lanes }
+}
+
+priv fn primary(mut p: Port) -> Value fails { Error } {
+    let token = take(mut p)
+    match token.kind {
+        .Float => {
+            let text = token.text.replace("F", "f")
+            return Value { text, ty: F32, literal: true }
+        }
+        .Int => return Value { text: token.text.clone(), ty: I32, literal: true }
+        .Uint => return Value { text: token.text.replace("U", "u"), ty: U32 }
+        .Name => {}
+        _ => {
+            if token.text != "(" {
+                let found: str = if token.kind is .End { "the end of the file" } else { "`${token.text}`" }
+                fail error_at(token.line, "expected a value, found $found")
+            }
+            let gap = lead_here(p)
+            let inner = open_expression(mut p)?
+            let close = expect(mut p, ")")?
+            // A `?:` stays open through its parentheses, so `x = (a ? b : c);` needs no temporary.
+            if !inner.arms.is_empty() { return inner }
+            return Value {
+                text: "($gap${inner.text}${close.lead})", ty: inner.ty, literal: inner.literal, heavy: inner.heavy,
+            }
+        }
+    }
+    let name = token.text.clone()
+    if name == "true" || name == "false" { return value(move name, BOOL) }
+    if keyword_type(name) is .Some(ty) {
+        if sees(p, "[") { return array_value(mut p, ty, token.line)? }
+        return constructed(mut p, ty, token.line)?
+    }
+    if p.structs.contains(name) {
+        let ty = Type { base: .Struct, name: word_index(mut p, name) }
+        if sees(p, "[") { return array_value(mut p, ty, token.line)? }
+        let args = arguments(mut p)?
+        return Value { text: "${safe_name(name)}${args.list()}", ty, heavy: args.heavy() }
+    }
+    if sees(p, "(") { return called(mut p, name, token.line)? }
+    if lookup(p, name) is .Some(found) {
+        let text = if found.pointer { "(*${found.shown})" } else { found.shown.clone() }
+        return value(move text, found.ty)
+    }
+    uniform(mut p, name, token.line)?
+}
+
+/// Shadertoy's inputs, which the host gives in `frame`.
+priv fn uniform(mut p: Port, name: str, line: u64) -> Value fails { Error } {
+    match name {
+        "iResolution" => {
+            if text_at(p, 0) == "." {
+                let lanes = text_at(p, 1)
+                if lanes == "xy" || lanes == "x" || lanes == "y" {
+                    let _ = take(mut p)
+                    let _ = take(mut p)
+                    let rest: str = if lanes == "xy" { "" } else { ".$lanes" }
+                    return value("frame.resolution$rest", vector(.Float, lanes.len().to_u8()))
+                }
+            }
+            value("vec3f(frame.resolution, 1.0)", vector(.Float, 3))
+        }
+        "iTime" => value("frame.time", F32),
+        "iTimeDelta" => value("frame.delta", F32),
+        "iFrameRate" => value("frame.rate", F32),
+        "iFrame" => value("frame.index", I32),
+        "iMouse" => value("frame.mouse", vector(.Float, 4)),
+        "iDate" => value("frame.date", vector(.Float, 4)),
+        "iChannel0" | "iChannel1" | "iChannel2" | "iChannel3" => value(name.clone(), Type { base: .Texture2d }),
+        "iChannelResolution" => {
+            let _ = expect(mut p, "[")?
+            let index = take(mut p)
+            let _ = expect(mut p, "]")?
+            if !(index.kind is .Int) { fail error_at(line, "iChannelResolution needs a number between its brackets") }
+            let size = "vec2f(textureDimensions(iChannel${index.text}))"
+            if text_at(p, 0) == "." && !text_at(p, 1).contains("z") {
+                if text_at(p, 1) == "xy" {
+                    let _ = take(mut p)
+                    let _ = take(mut p)
+                }
+                return value(move size, vector(.Float, 2))
+            }
+            value("vec3f($size, 1.0)", vector(.Float, 3))
+        }
+        _ => fail error_at(line, "unknown name `$name`"),
+    }
+}
+
+// ---------------------------------------------------------------- calls
+
+pub struct Arguments {
+    values: Vec<Value>
+    leads: Vec<str>
+    close: str
+}
+
+/// `(a, b)` with the author's line breaks.
+pub fn Arguments.list(a: Arguments) -> str {
+    let texts: Vec<str> = []
+    for v in a.values { texts.push(v.text.clone()) }
+    a.with(texts)
+}
+
+pub fn Arguments.with(a: Arguments, texts: Vec<str>) -> str {
+    let out = "("
+    for i in 0..texts.len() {
+        if i > 0 { out.push(",") }
+        if i < a.leads.len() { out.push(a.leads[i]) } else { out.push(" ") }
+        out.push(texts[i])
+    }
+    out.push("${a.close})")
+    out
+}
+
+pub fn Arguments.heavy(a: Arguments) -> bool {
+    for v in a.values {
+        if v.heavy { return true }
+    }
+    false
+}
+
+priv fn arguments(mut p: Port) -> Arguments fails { Error } {
+    let _ = expect(mut p, "(")?
+    let out = Arguments { values: [], leads: [], close: "" }
+    if text_at(p, 0) == "void" { let _ = take(mut p) }
+    while !sees(p, ")") {
+        if !out.values.is_empty() { let _ = expect(mut p, ",")? }
+        out.leads.push(lead_here(p))
+        let v = expression(mut p)?
+        if v.text.starts_with("(") && !v.text.starts_with("(*") {
+            v.text = unwrapped(v.text)
+            v.level = OR
+        }
+        out.values.push(v)
+    }
+    out.close = take(mut p).lead
+    out
+}
+
+/// The overload of `all` that takes `args`, or `all.len()`.
+priv fn overload(p: Port, all: Vec<Signature>, args: Arguments) -> u64 {
+    for i in 0..all.len() {
+        if all[i].params.len() != args.values.len() { continue }
+        let same = true
+        for j in 0..all[i].params.len() {
+            if !same_type(p, all[i].params[j].ty, args.values[j]) { same = false }
+        }
+        if same { return i }
+    }
+    all.len()
+}
+
+priv fn called(mut p: Port, name: str, line: u64) -> Value fails { Error } {
+    let args = arguments(mut p)?
+    let all: Vec<Signature> = p.functions.get_cloned(name) ?? []
+    let choice = overload(p, all, args)
+    if choice == all.len() {
+        // A shader may add an overload to a built-in function.
+        let found = builtin(mut p, name, args, line)?
+        if !(found.ty.base is .Void) { return found }
+        if all.is_empty() { fail error_at(line, "unknown function `$name`") }
+        let given: Vec<str> = []
+        for v in args.values { given.push(type_name(p, v.ty)) }
+        fail error_at(line, "no `$name` takes (${std.text.join(given, ", ")})")
+    }
+    let used = all[choice].clone()
+    let texts: Vec<str> = []
+    for i in 0..used.params.len() {
+        let v: view Value = args.values[i]
+        if used.params[i].out {
+            texts.push(pointer_to(mut p, v))
+        } else if v.ty.is_texture() && used.samples {
+            texts.push("${v.text}, ${v.text}Sampler")
+        } else {
+            texts.push(v.text.clone())
+        }
+    }
+    Value { text: "${used.shown}${args.with(texts)}", ty: used.result, heavy: true }
+}
+
+priv fn same_type(p: Port, want: Type, v: Value) -> bool {
+    if v.ty == want { return true }
+    want.array && v.ty.array && want.base == v.ty.base && want.rows == v.ty.rows && want.cols == v.ty.cols
+        && p.words[want.length] == p.words[v.ty.length]
+}
+
+/// `&place`. WGSL has no pointer to a vector's lane, so that goes through a variable.
+priv fn pointer_to(mut p: Port, v: Value) -> str {
+    if !v.base.is_empty() {
+        let name = fresh(mut p, "lane")
+        p.before.push("var $name = ${v.text};")
+        let back = written_lanes(mut p, v, name)
+        p.after.push(back)
+        return "&$name"
+    }
+    if v.text.starts_with("(*") && v.text.ends_with(")") && !v.text.contains(".") && !v.text.contains("[") {
+        return v.text[2..v.text.len() - 1].clone()
+    }
+    "&${v.text}"
+}
+
+/// A statement that writes `text` to the lanes `place` names.
+priv fn written_lanes(mut p: Port, place: Value, text: str) -> str {
+    let count = place.lanes.len()
+    if count <= 1 { return "${place.text} = $text;" }
+    let all: str = "xyzw"
+    let rows = place.base_type.rows.to_u64()
+    let target = bare(place.base)
+    let first: u64 = 0
+    while all.byte(first) != place.lanes.byte(0) { first += 1 }
+    let run: str = if first + count <= rows { all[first..first + count].clone() } else { "" }
+    if place.lanes == run {
+        if count == rows { return "$target = $text;" }
+        let parts: Vec<str> = []
+        if first > 0 { parts.push("${place.base}.${all[..first]}") }
+        parts.push(text.clone())
+        if first + count < rows { parts.push("${place.base}.${all[first + count..rows]}") }
+        return "$target = ${plain_name(place.base_type)}(${std.text.join(parts, ", ")});"
+    }
+    let name = fresh(mut p, "lanes")
+    p.before.push("let $name = $text;")
+    let parts: Vec<str> = []
+    for i in 0..rows {
+        let from = count
+        for j in 0..count {
+            if place.lanes.byte(j) == all.byte(i) { from = j }
+        }
+        parts.push(if from == count { "${place.base}.${all[i..i + 1]}" } else { "$name.${all[from..from + 1]}" })
+    }
+    "$target = ${plain_name(place.base_type)}(${std.text.join(parts, ", ")});"
+}
+
+/// `*p` for a whole `(*p)`: parentheses a statement does not need.
+priv fn bare(place: str) -> str {
+    if place.starts_with("(*") && place.ends_with(")") { place[1..place.len() - 1].clone() } else { place.clone() }
+}
+
+// ---------------------------------------------------------------- constructors
+
+/// `v` as a number of kind `base`, for a constructor that mixes kinds.
+priv fn converted(v: Value, base: Base) -> str {
+    if v.ty.base == base || v.literal { return v.text.clone() }
+    "${plain_name(Type { base, ..v.ty })}(${v.text})"
+}
+
+priv fn first_lanes(count: u8) -> str { "xyzw"[..count.to_u64()].clone() }
+
+priv fn constructed(mut p: Port, ty: Type, line: u64) -> Value fails { Error } {
+    let args = arguments(mut p)?
+    let name = plain_name(ty)
+    if args.values.is_empty() { fail error_at(line, "$name needs a value") }
+    let heavy = args.heavy()
+    if ty.is_matrix() { return matrix_value(mut p, ty, args, line)? }
+    let first: view Value = args.values[0]
+    if args.values.len() == 1 {
+        if first.ty.is_scalar() {
+            if ty.is_scalar() && first.ty == ty { return first.to_owned() }
+            let inner = if ty.is_scalar() { first.text.clone() } else { converted(first, ty.base) }
+            return Value { text: "$name($inner)", ty, heavy }
+        }
+        if first.ty.is_matrix() { fail error_at(line, "$name from a matrix") }
+        if first.ty.rows < ty.rows { fail error_at(line, "$name needs ${ty.rows} numbers") }
+        let same = first.ty.rows == ty.rows
+        if same && first.ty.base == ty.base { return first.to_owned() }
+        let cut = if same { first.text.clone() } else { "${fitted(first, PRIMARY)}.${first_lanes(ty.rows)}" }
+        if first.ty.base == ty.base { return Value { text: cut, ty, heavy } }
+        // A texture's size needs no stop at `i32`.
+        if cut.starts_with("vec2i(textureDimensions(") { cut = cut[6..cut.len() - 1].clone() }
+        return Value { text: "$name($cut)", ty, heavy }
+    }
+    let texts: Vec<str> = []
+    let have: u8 = 0
+    for v in args.values {
+        if have >= ty.rows { fail error_at(line, "$name has more values than lanes") }
+        let left = ty.rows - have
+        if v.ty.rows > left {
+            let cut = Value {
+                text: "${fitted(v, PRIMARY)}.${first_lanes(left)}", ty: Type { base: v.ty.base, rows: left },
+            }
+            texts.push(converted(cut, ty.base))
+            have = ty.rows
+        } else {
+            texts.push(converted(v, ty.base))
+            have += v.ty.rows
+        }
+    }
+    if have != ty.rows { fail error_at(line, "$name needs ${ty.rows} numbers, got $have") }
+    Value { text: "$name${args.with(texts)}", ty, heavy }
+}
+
+/// A name for `v` that can be written several times.
+priv fn named(mut p: Port, v: Value) -> str fails { Error } {
+    let simple = true
+    for i in 0..v.text.len() {
+        let c = v.text.byte(i)
+        if !(std.text.is_ascii_alpha(c) || std.text.is_ascii_digit(c) || c == '_' || c == '.') { simple = false }
+    }
+    if simple { return v.text.clone() }
+    if !p.may_hoist { fail error_at(line_here(p), "give `${v.text}` a name before the loop") }
+    let name = fresh(mut p, "whole")
+    p.before.push("let $name = ${v.text};")
+    name
+}
+
+/// The number at column `c`, row `r` of the unit matrix.
+priv fn unit(c: u8, r: u8) -> str { if c == r { "1.0" } else { "0.0" } }
+
+priv fn matrix_value(mut p: Port, ty: Type, args: Arguments, line: u64) -> Value fails { Error } {
+    let name = plain_name(ty)
+    let heavy = args.heavy()
+    if args.values.len() > 1 {
+        let texts: Vec<str> = []
+        for v in args.values { texts.push(converted(v, .Float)) }
+        return Value { text: "$name${args.with(texts)}", ty, heavy }
+    }
+    let first: view Value = args.values[0]
+    let from = named(mut p, first)?
+    let parts: Vec<str> = []
+    if first.ty.is_vector() {
+        if ty.rows != 2 || ty.cols != 2 { fail error_at(line, "$name from one vector") }
+        parts.push("$from.xy")
+        parts.push("$from.zw")
+        return Value { text: "$name(${std.text.join(parts, ", ")})", ty, heavy }
+    }
+    for c in 0u8..ty.cols {
+        let column: Vec<str> = []
+        if first.ty.is_scalar() {
+            for r in 0u8..ty.rows { column.push(if c == r { from.clone() } else { "0.0" }) }
+        } else if c >= first.ty.cols {
+            for r in 0u8..ty.rows { column.push(unit(c, r)) }
+        } else if first.ty.rows == ty.rows {
+            parts.push("$from[$c]")
+            continue
+        } else if first.ty.rows > ty.rows {
+            parts.push("$from[$c].${first_lanes(ty.rows)}")
+            continue
+        } else {
+            column.push("$from[$c]")
+            for r in first.ty.rows..ty.rows { column.push(unit(c, r)) }
+        }
+        parts.push("vec${ty.rows}f(${std.text.join(column, ", ")})")
+    }
+    Value { text: "$name(${std.text.join(parts, ", ")})", ty, heavy }
+}
+
+/// `vec2[3](a, b, c)` or `float[](a, b)`.
+priv fn array_value(mut p: Port, item: Type, line: u64) -> Value fails { Error } {
+    let _ = expect(mut p, "[")?
+    let size = ""
+    if !sees(p, "]") { size = expression(mut p)?.text }
+    let _ = expect(mut p, "]")?
+    if !sees(p, "(") { fail error_at(line, "an array type needs its values") }
+    let args = arguments(mut p)?
+    if size.is_empty() { size = "${args.values.len()}" }
+    let ty = Type { array: true, length: word_index(mut p, size), ..item }
+    Value { text: "${type_name(p, ty)}${args.list()}", ty, heavy: args.heavy() }
+}

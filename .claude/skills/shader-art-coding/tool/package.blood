@@ -1,0 +1,5 @@
+/// Tools for the WGSL shader library: port, search, bundle, check, draw and bake.
+Package {
+    name: "shaderkit"
+    entry: "shaderkit.main"
+}

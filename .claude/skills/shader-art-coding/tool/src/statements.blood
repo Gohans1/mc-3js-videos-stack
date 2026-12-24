@@ -1,0 +1,597 @@
+/// Statements: declarations, assignments and control flow.
+namespace port
+
+priv fn is_type_word(p: Port, word: str) -> bool { (keyword_type(word) is .Some(_)) || p.structs.contains(word) }
+
+priv fn is_qualifier(word: str) -> bool { word == "highp" || word == "mediump" || word == "lowp" }
+
+/// Whether a declaration starts `ahead` tokens on, rather than a constructor or another expression.
+priv fn at_declaration(p: Port, ahead: u64) -> bool {
+    let word = text_at(p, ahead)
+    if word == "const" || is_qualifier(word) { return true }
+    is_type_word(p, word) && ((kind_at(p, ahead + 1) is .Name) || text_at(p, ahead + 1) == "[")
+}
+
+/// Reads a type and any array brackets that belong to it.
+priv fn read_type(mut p: Port) -> Type fails { Error } {
+    while is_qualifier(text_at(p, 0)) { let _ = take(mut p) }
+    let word = take(mut p)
+    let ty = match keyword_type(word.text) {
+        .Some(known) => known,
+        .None => {
+            if !p.structs.contains(word.text) { fail error_at(word.line, "unknown type `${word.text}`") }
+            Type { base: .Struct, name: word_index(mut p, word.text) }
+        }
+    }
+    read_length(mut p, ty)?
+}
+
+/// `ty`, or an array of it when brackets follow. `[]` leaves the length to the initializer.
+priv fn read_length(mut p: Port, ty: Type) -> Type fails { Error } {
+    if !accept(mut p, "[") { return ty }
+    let length = ""
+    if !sees(p, "]") { length = expression(mut p)?.text }
+    let _ = expect(mut p, "]")?
+    Type { array: true, length: word_index(mut p, length), ..ty }
+}
+
+// ---------------------------------------------------------------- what gets written
+
+priv fn is_assignment(op: str) -> bool {
+    match op {
+        "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "<<=" | ">>=" | "&=" | "|=" | "^=" | "++" | "--" => true,
+        _ => false,
+    }
+}
+
+/// The index after the bracket that closes the one at `open`.
+priv fn after_bracket(p: Port, open: u64) -> u64 {
+    let depth: u64 = 0
+    let i = open
+    while i < p.tokens.len() {
+        let text: view str = p.tokens[i].text
+        if text == "(" || text == "[" || text == "{" { depth += 1 }
+        if text == ")" || text == "]" || text == "}" {
+            depth -= 1
+            if depth == 0 { return i + 1 }
+        }
+        i += 1
+    }
+    i
+}
+
+/// Finds every name the function body from `from` to `to` writes, so the rest can be `let`.
+priv fn find_written(mut p: Port, from: u64, to: u64) {
+    p.written = Set.new()
+    let declaring = false
+    let depth: u64 = 0
+    let starts = true
+    let i = from
+    while i < to {
+        let text = p.tokens[i].text.clone()
+        if starts {
+            declaring = at_declaration(p, i - p.at)
+            depth = 0
+            starts = false
+        }
+        if text == "(" || text == "[" { depth += 1 }
+        if (text == ")" || text == "]") && depth > 0 { depth -= 1 }
+        if text == ";" || text == "{" || text == "}" || (p.tokens[i].kind is .Directive) { starts = true }
+        if text == "(" && p.tokens[i - 1].text == "for" { starts = true }
+        if (p.tokens[i].kind is .Name) && p.tokens[i - 1].text != "." {
+            let j = i + 1
+            while j < to && (p.tokens[j].text == "." || p.tokens[j].text == "[") {
+                j = if p.tokens[j].text == "." { j + 2 } else { after_bracket(p, j) }
+            }
+            let before: str = p.tokens[i - 1].text.clone()
+            let declared = declaring && depth == 0 && p.tokens[j].text == "="
+            if (is_assignment(p.tokens[j].text) && !declared) || before == "++" || before == "--" {
+                p.written.insert(text.clone())
+            }
+            if p.tokens[i + 1].text == "(" { find_written_arguments(mut p, text, i + 1) }
+        }
+        i += 1
+    }
+}
+
+/// Marks the arguments of a call that go to `out` parameters.
+priv fn find_written_arguments(mut p: Port, name: str, open: u64) {
+    let all: Vec<Signature> = p.functions.get_cloned(name) ?? []
+    if all.is_empty() { return }
+    let end = after_bracket(p, open) - 1
+    let index: u64 = 0
+    let i = open + 1
+    let begins = true
+    while i < end {
+        if begins && (p.tokens[i].kind is .Name) {
+            for s in all {
+                if index < s.params.len() && s.params[index].out {
+                    let word = p.tokens[i].text.clone()
+                    p.written.insert(word)
+                }
+            }
+        }
+        begins = false
+        let text = p.tokens[i].text.clone()
+        if text == "(" || text == "[" {
+            i = after_bracket(p, i)
+            continue
+        }
+        if text == "," {
+            index += 1
+            begins = true
+        }
+        i += 1
+    }
+}
+
+// ---------------------------------------------------------------- statements
+
+/// Set directly inside a kept `#if`: a name declared there and used between `after` (the end of the
+/// `#if`) and `until` (the end of the block around it) needs its declaration in front of the `if`.
+@derive(Copy)
+pub struct Shared {
+    after: u64
+    until: u64
+}
+
+/// One statement with the space in front of it.
+priv fn statement(mut p: Port, shared: Option<Shared>) -> str fails { Error } {
+    let lead = lead_here(p)
+    let body = statement_body(mut p, shared)?
+    finish(mut p, lead, body)
+}
+
+priv fn statement_body(mut p: Port, shared: Option<Shared>) -> str fails { Error } {
+    if kind_at(p, 0) is .Directive { return conditional_block(mut p)? }
+    let word = text_at(p, 0)
+    let line = line_here(p)
+    match word {
+        "{" => return block(mut p)?,
+        ";" => {
+            let _ = take(mut p)
+            return ""
+        }
+        "if" => return if_statement(mut p)?,
+        "for" => return for_statement(mut p)?,
+        "while" => {
+            let close = closing(p)
+            let _ = take(mut p)
+            let _ = expect(mut p, "(")?
+            let cond = header_expression(mut p)?
+            let _ = expect(mut p, ")")?
+            return "while (${cond.text})${braced(mut p, close)?}"
+        }
+        "do" => {
+            let close = closing(p)
+            let _ = take(mut p)
+            let body = braced(mut p, close)?
+            let _ = expect(mut p, "while")?
+            let _ = expect(mut p, "(")?
+            let cond = header_expression(mut p)?
+            let _ = expect(mut p, ")")?
+            let _ = expect(mut p, ";")?
+            return "loop${body[..body.len() - 1]} continuing { break if !(${cond.text}); } }"
+        }
+        "switch" => fail error_at(line, "write this `switch` as an `if` chain before porting"),
+        "return" => {
+            let _ = take(mut p)
+            return return_statement(mut p)?
+        }
+        "break" | "continue" | "discard" => {
+            let _ = take(mut p)
+            let _ = expect(mut p, ";")?
+            return "$word;"
+        }
+        _ => {}
+    }
+    let out = if at_declaration(p, 0) { declaration(mut p, shared)? } else { assignments(mut p)? }
+    let _ = expect(mut p, ";")?
+    if p.color_returns && word == p.color && sees(p, "return") {
+        let _ = take(mut p)
+        let _ = take(mut p)
+    }
+    out
+}
+
+/// A loop's condition, which has no room for statements in front.
+priv fn header_expression(mut p: Port) -> Value fails { Error } {
+    let hoisted = p.before.len()
+    p.may_hoist = false
+    let v = expression(mut p)?
+    p.may_hoist = true
+    if p.before.len() != hoisted || !p.after.is_empty() {
+        fail error_at(line_here(p), "an `out` argument on a vector's lane in a loop header; move it into the loop")
+    }
+    v
+}
+
+/// `{ ... }` with the author's layout.
+priv fn block(mut p: Port) -> str fails { Error } {
+    let _ = expect(mut p, "{")?
+    let before = p.before.clone()
+    let after = p.after.clone()
+    p.before = []
+    p.after = []
+    p.scopes.push([])
+    let out = "{"
+    while !sees(p, "}") {
+        if kind_at(p, 0) is .End { fail error_at(line_here(p), "a block is not closed") }
+        out.push(statement(mut p, .None)?)
+    }
+    let last = p.scopes.len() - 1
+    p.scopes.truncate(last)
+    out.push("${take(mut p).lead}}")
+    p.before = before
+    p.after = after
+    out
+}
+
+/// The body of a loop or branch in braces, with the space in front. `close` stands before the closing
+/// brace of a body that had none and stood on its own line.
+priv fn braced(mut p: Port, close: str) -> str fails { Error } {
+    let lead = lead_here(p)
+    if sees(p, "{") {
+        let space: str = if lead.is_empty() { " " } else { lead }
+        return "$space${block(mut p)?}"
+    }
+    let before = p.before.clone()
+    let after = p.after.clone()
+    p.before = []
+    p.after = []
+    p.scopes.push([])
+    let inner = statement(mut p, .None)?
+    let last = p.scopes.len() - 1
+    p.scopes.truncate(last)
+    p.before = before
+    p.after = after
+    if lead.contains("\n") { return " {$inner$close}" }
+    let gap: str = if lead.is_empty() { " " } else { "" }
+    " {$gap$inner }"
+}
+
+/// The new line and indent under the statement that starts at the cursor.
+priv fn closing(p: Port) -> str {
+    let i = p.at
+    loop {
+        let between = separator(p.tokens[i].lead)
+        if between != " " || i == 0 { return between }
+        i -= 1
+    }
+}
+
+priv fn if_statement(mut p: Port) -> str fails { Error } {
+    let close = closing(p)
+    let _ = expect(mut p, "if")?
+    let _ = expect(mut p, "(")?
+    let cond = expression(mut p)?
+    let _ = expect(mut p, ")")?
+    if !p.after.is_empty() {
+        // The lanes go back into their vector before either branch reads it.
+        let name = fresh(mut p, "test")
+        p.before.push("let $name = ${cond.text};")
+        for s in p.after.clone() { p.before.push(s.clone()) }
+        p.after = []
+        cond.text = name
+    }
+    let out = "if (${cond.text})${braced(mut p, close)?}"
+    if !sees(p, "else") { return out }
+    let gap = take(mut p).lead
+    out.push(if gap.contains("/") { gap } else { " " })
+    out.push("else")
+    if !sees(p, "if") {
+        out.push(braced(mut p, close)?)
+        return out
+    }
+    let before = p.before.clone()
+    p.before = []
+    let nested = if_statement(mut p)?
+    if p.before.is_empty() {
+        out.push(" $nested")
+    } else {
+        let inner = finish(mut p, "$close    ", indented(nested))
+        out.push(" {$inner$close}")
+    }
+    p.before = before
+    out
+}
+
+priv fn for_statement(mut p: Port) -> str fails { Error } {
+    let close = closing(p)
+    let _ = expect(mut p, "for")?
+    let _ = expect(mut p, "(")?
+    p.scopes.push([])
+    let first = ";"
+    let simple = true
+    if !sees(p, ";") {
+        if at_declaration(p, 0) {
+            let all = declarations(mut p, .None)?
+            simple = all.len() == 1
+            first = std.text.join(all, " ")
+        } else {
+            first = assignments(mut p)?
+        }
+    }
+    let _ = expect(mut p, ";")?
+    let cond = ""
+    if !sees(p, ";") { cond = header_expression(mut p)?.text }
+    let _ = expect(mut p, ";")?
+
+    let before = p.before.clone()
+    let after = p.after.clone()
+    p.before = []
+    p.after = []
+    let updates: Vec<str> = []
+    while !sees(p, ")") {
+        let one = one_assignment(mut p)?
+        if !p.before.is_empty() || !p.after.is_empty() { simple = false }
+        updates.push(finish(mut p, "", one))
+        if !sees(p, ")") { let _ = expect(mut p, ",")? }
+    }
+    if updates.len() > 1 { simple = false }
+    p.before = before
+    p.after = after
+    let _ = expect(mut p, ")")?
+    let body = braced(mut p, close)?
+    let last = p.scopes.len() - 1
+    p.scopes.truncate(last)
+
+    if simple {
+        let check: str = if cond.is_empty() { "" } else { " $cond" }
+        let update: str = if updates.is_empty() { "" } else { " ${updates[0][..updates[0].len() - 1]}" }
+        return "for ($first$check;$update)$body"
+    }
+    // WGSL's `for` holds one declaration and one update.
+    let inside = body.trim()
+    let stop: str = if cond.is_empty() { "" } else { "$close        if !($cond) { break; }" }
+    let start: str = if first == ";" { "" } else { "$close    $first" }
+    let steps = std.text.join(updates, " ")
+    "{$start$close    loop {$stop${indented(inside[1..inside.len() - 1].trim_end())}$close        continuing { $steps }$close    }$close}"
+}
+
+priv fn return_statement(mut p: Port) -> str fails { Error } {
+    if accept(mut p, ";") { return if p.in_image { "return ${safe_name(p.color)};" } else { "return;" } }
+    let v = open_expression(mut p)?
+    if needs_branches(p, v) && p.after.is_empty() {
+        let _ = expect(mut p, ";")?
+        return branches(v, "return ")
+    }
+    let done = settled(mut p, move v)?
+    let _ = expect(mut p, ";")?
+    if p.after.is_empty() { return "return ${done.text};" }
+    let name = fresh(mut p, "result")
+    p.before.push("let $name = ${done.text};")
+    for s in p.after.clone() { p.before.push(s.clone()) }
+    p.after = []
+    "return $name;"
+}
+
+// ---------------------------------------------------------------- declarations
+
+priv fn declaration(mut p: Port, shared: Option<Shared>) -> str fails { Error } {
+    let between = closing(p)
+    std.text.join(declarations(mut p, shared)?, between)
+}
+
+priv fn used_after(p: Port, name: str, shared: Option<Shared>) -> bool {
+    let .Some(range) = shared else { return false }
+    for i in range.after..range.until {
+        if p.tokens[i].text == name && (p.tokens[i].kind is .Name) { return true }
+    }
+    false
+}
+
+/// A declaration as one statement for each name.
+priv fn declarations(mut p: Port, shared: Option<Shared>) -> Vec<str> fails { Error } {
+    let constant = accept(mut p, "const")
+    let base = read_type(mut p)?
+    let out: Vec<str> = []
+    loop {
+        let name = take(mut p)
+        if !(name.kind is .Name) { fail error_at(name.line, "expected a name, found `${name.text}`") }
+        let ty = read_length(mut p, base)?
+        let shown = safe_name(name.text)
+        let outside = used_after(p, name.text, shared)
+        if accept(mut p, "=") {
+            let gap = lead_here(p)
+            let v = open_expression(mut p)?
+            if ty.array { ty = v.ty }
+            if outside {
+                declare_outside(mut p, name.text, shown, ty)
+                let done = settled(mut p, move v)?
+                out.push("$shown =$gap${done.text};")
+            } else if !constant && needs_branches(p, v) {
+                out.push("var $shown: ${type_name(p, ty)};")
+                out.push(branches(v, "$shown = "))
+            } else {
+                let done = settled(mut p, move v)?
+                let word: str = if constant { "const" } else if p.written.contains(name.text) { "var" } else { "let" }
+                let shape: str = if constant && ty.is_scalar() { ": ${type_name(p, ty)}" } else { "" }
+                out.push("$word $shown$shape =$gap${done.text};")
+            }
+        } else if outside {
+            declare_outside(mut p, name.text, shown, ty)
+        } else {
+            out.push("var $shown: ${type_name(p, ty)};")
+        }
+        if !outside { declare(mut p, name.text, shown, ty, false) }
+        if !accept(mut p, ",") { return out }
+    }
+}
+
+/// Declares a name of a kept `#if` branch in the scope around it.
+priv fn declare_outside(mut p: Port, name: str, shown: str, ty: Type) {
+    let level = p.scopes.len() - 2
+    for v in p.scopes[level] {
+        if v.name == name { return }
+    }
+    p.scopes[level].push(Variable { name: name.clone(), shown: shown.clone(), ty, pointer: false })
+    let kind = type_name(p, ty)
+    p.outside.push("var $shown: $kind;")
+}
+
+// ---------------------------------------------------------------- assignments
+
+priv fn assignments(mut p: Port) -> str fails { Error } {
+    let between = closing(p)
+    let out = one_assignment(mut p)?
+    while accept(mut p, ",") {
+        // What the first part hoisted must run before the next part.
+        out = finish(mut p, "", out)
+        out.push(between)
+        let next = one_assignment(mut p)?
+        out.push(finish(mut p, "", next))
+    }
+    out
+}
+
+/// `a = b`, `a += b`, `a++` or a call, as a WGSL statement.
+priv fn one_assignment(mut p: Port) -> str fails { Error } {
+    let start = text_at(p, 0)
+    if start == "++" || start == "--" {
+        let op = take(mut p)
+        let place = postfix(mut p)?
+        return stepped(place, op.text)
+    }
+    let place = if start == p.color && p.color_returns {
+        let _ = take(mut p)
+        value("", vector(.Float, 4))
+    } else {
+        postfix(mut p)?
+    }
+    if !(kind_at(p, 0) is .Punct) || !is_assignment(text_at(p, 0)) { return "${place.text};" }
+    let op = take(mut p)
+    if op.text == "++" || op.text == "--" { return stepped(place, op.text) }
+    let gap = lead_here(p)
+    let v = assigned(mut p)?
+    if op.text == "=" {
+        if place.text.is_empty() {
+            if needs_branches(p, v) && p.after.is_empty() { return branches(v, "return ") }
+            let done = settled(mut p, move v)?
+            return "return$gap${done.text};"
+        }
+        if place.lanes.len() <= 1 && needs_branches(p, v) { return branches(v, "${bare(place.text)} = ") }
+        let done = settled(mut p, move v)?
+        if place.lanes.len() > 1 { return written_lanes(mut p, place, done.text) }
+        return "${bare(place.text)} =$gap${done.text};"
+    }
+    let done = settled(mut p, move v)?
+    let short = op.text[..op.text.len() - 1].clone()
+    let whole = place.ty.is_matrix() && short != "*"
+    if place.lanes.len() > 1 || whole {
+        let one = Token { kind: .Punct, text: short, lead: " ", line: op.line }
+        let full = combined(mut p, place.clone(), one, " ", move done)?
+        if whole { return "${bare(place.text)} = ${full.text};" }
+        return written_lanes(mut p, place, full.text)
+    }
+    let right = if short == "<<" || short == ">>" {
+        shift_count(done, place.ty)
+    } else if short == "&" || short == "|" || short == "^" {
+        widened(done, place.ty).text
+    } else {
+        done.text.clone()
+    }
+    "${bare(place.text)} ${op.text}$gap$right;"
+}
+
+/// The right side of an assignment. In `a = b = c` the inner one becomes its own statement first.
+priv fn assigned(mut p: Port) -> Value fails { Error } {
+    let v = open_expression(mut p)?
+    if !(kind_at(p, 0) is .Punct) || !is_assignment(text_at(p, 0)) { return v }
+    let op = take(mut p)
+    if op.text != "=" { fail error_at(op.line, "`${op.text}` inside an expression; give it its own statement") }
+    let inner_open = assigned(mut p)?
+    let inner = settled(mut p, move inner_open)?
+    let text = if v.lanes.len() > 1 { written_lanes(mut p, v, inner.text) } else { "${bare(v.text)} = ${inner.text};" }
+    p.before.push(text)
+    v
+}
+
+priv fn stepped(place: Value, op: str) -> str {
+    if place.ty.base is .Float { return "${bare(place.text)} ${op[..1]}= 1.0;" }
+    "${bare(place.text)}$op;"
+}
+
+// ---------------------------------------------------------------- kept #if
+
+/// Where the `#if` at the cursor ends and where the block around it ends.
+priv fn shared_range(p: Port) -> Shared {
+    let nested: u64 = 0
+    let i = p.at
+    let after: u64 = 0
+    let depth: u64 = 0
+    while i < p.tokens.len() {
+        let token: view Token = p.tokens[i]
+        if token.kind is .Directive {
+            let (word, _) = directive_parts(token.text)
+            if word == "if" { nested += 1 }
+            if word == "endif" && nested > 0 {
+                nested -= 1
+                if nested == 0 && after == 0 { after = i + 1 }
+            }
+        } else if after != 0 {
+            if token.text == "{" { depth += 1 }
+            if token.text == "}" {
+                if depth == 0 { return Shared { after, until: i } }
+                depth -= 1
+            }
+        }
+        i += 1
+    }
+    Shared { after, until: i }
+}
+
+/// `#if ... #endif` around statements, as an `if` on constants. The compiler drops the dead branches.
+priv fn conditional_block(mut p: Port) -> str fails { Error } {
+    let range = shared_range(p)
+    let close = closing(p)
+    let outer = p.outside.clone()
+    p.outside = []
+    let first = take(mut p)
+    let (_, rest) = directive_parts(first.text)
+    let out = "if (${condition(mut p, rest, first.line)?}) {"
+    loop {
+        p.scopes.push([])
+        loop {
+            if kind_at(p, 0) is .End { fail error_at(first.line, "#if is not closed") }
+            if kind_at(p, 0) is .Directive {
+                let (inner, _) = directive_parts(text_at(p, 0))
+                if inner != "if" { break }
+            }
+            out.push(indented(statement(mut p, .Some(range))?))
+        }
+        let last = p.scopes.len() - 1
+        p.scopes.truncate(last)
+        let token = take(mut p)
+        let (word, tail) = directive_parts(token.text)
+        if token.lead.contains("/") { out.push(indented(token.lead)) }
+        out.push(close)
+        if word == "elif" {
+            out.push("} else if (${condition(mut p, tail, token.line)?}) {")
+        } else if word == "else" {
+            out.push("} else {")
+        } else {
+            out.push("}")
+            break
+        }
+    }
+    let before = ""
+    for s in p.outside { before.push("$s$close") }
+    p.outside = outer
+    "$before$out"
+}
+
+/// A `#if` condition as a WGSL expression of the constants it reads.
+priv fn condition(mut p: Port, text: str, line: u64) -> str fails { Error } {
+    let inside = tokens(text)?
+    let kept = p.tokens.clone()
+    let at = p.at
+    p.tokens = inside
+    p.at = 0
+    let v = expression(mut p)?
+    let ended = kind_at(p, 0) is .End
+    p.tokens = kept
+    p.at = at
+    if !ended { fail error_at(line, "cannot read `#if $text`") }
+    if v.ty.base is .Bool { v.text } else { "${fitted(v, SHIFT)} != 0" }
+}

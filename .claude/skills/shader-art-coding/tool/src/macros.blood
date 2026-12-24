@@ -1,0 +1,417 @@
+/// The preprocessor half of a port. WGSL has none, so macros are expanded, a number macro becomes a
+/// `const`, and a `#if` stays only where WGSL can say it: around whole statements in a function.
+namespace port
+
+pub struct Macro {
+    name: str
+    params: Option<Vec<str>>
+    body: Vec<Token>
+}
+
+/// `keyword` and the text after it: `#define A 1` is `define` and `A 1`.
+pub fn directive_parts(text: str) -> (str, str) {
+    let i: u64 = 1
+    while i < text.len() && (text.byte(i) == ' ' || text.byte(i) == '\t') { i += 1 }
+    let from = i
+    while i < text.len() && std.text.is_ascii_alpha(text.byte(i)) { i += 1 }
+    let word = text[from..i].clone()
+    let rest = text[i..].clone().replace("\\\r\n", " ").replace("\\\n", " ")
+    (word, rest.trim())
+}
+
+priv fn parse_macro(rest: str, line: u64) -> Macro fails { Error } {
+    let parts = tokens(rest)?
+    if parts.len() < 2 { fail error_at(line, "#define needs a name") }
+    let name = parts[0].text.clone()
+    let from: u64 = 1
+    let params: Option<Vec<str>> = .None
+    if parts[1].text == "(" && parts[1].lead.is_empty() {
+        let names: Vec<str> = []
+        from = 2
+        while from < parts.len() && parts[from].text != ")" {
+            if parts[from].text != "," { names.push(parts[from].text.clone()) }
+            from += 1
+        }
+        from += 1
+        params = .Some(names)
+    }
+    let body: Vec<Token> = []
+    for i in from..parts.len() - 1 { body.push(parts[i].clone()) }
+    Macro { name, params, body }
+}
+
+/// Whether a macro is a plain number, which WGSL writes as a `const`.
+priv fn is_number_macro(m: Macro) -> bool {
+    if m.params is .Some(_) { return false }
+    let at: u64 = if m.body.len() == 2 && m.body[0].text == "-" { 1 } else { 0 }
+    m.body.len() == at + 1 && (m.body[at].kind is .Int | .Uint | .Float)
+}
+
+priv struct Group {
+    /// Kept as an `if` in the port.
+    keep: bool
+    /// A branch of a group that is not kept has been taken.
+    taken: bool
+    /// The present branch is in the output.
+    live: bool
+}
+
+priv struct Macros {
+    known: Map<str, Macro>
+    groups: Vec<Group>
+    out: Vec<Token>
+    /// Comments of dropped tokens, moved to the next kept one.
+    carried: str
+}
+
+priv fn Macros.is_live(m: Macros) -> bool {
+    for g in m.groups {
+        if !g.live { return false }
+    }
+    true
+}
+
+/// Expands macros in `source` and settles the conditions WGSL cannot keep. `known` holds the macros of
+/// earlier sources and gains this one's.
+pub fn preprocess(source: str, mut known: Map<str, Macro>) -> Vec<Token> fails { Error } {
+    let input = tokens(source)?
+    let m = Macros { known: known.clone(), groups: [], out: [], carried: "" }
+    let depth: u64 = 0
+    let i: u64 = 0
+    while i < input.len() {
+        let token: view Token = input[i]
+        if token.kind is .Directive {
+            directive(mut m, input, i, depth)?
+            i += 1
+            continue
+        }
+        if !m.is_live() {
+            i += 1
+            continue
+        }
+        if token.text == "{" { depth += 1 }
+        if token.text == "}" && depth > 0 { depth -= 1 }
+        i = expand(mut m, input, i, 0)?
+    }
+    known = m.known.clone()
+    m.out
+}
+
+priv fn Macros.push(mut m: Macros, move token: Token) {
+    if !m.carried.is_empty() {
+        let lead = m.carried.clone()
+        lead.push(token.lead)
+        token.lead = lead
+        m.carried = ""
+    }
+    m.out.push(move token)
+}
+
+/// Keeps the comments in front of a dropped token and removes the line it stood on.
+priv fn Macros.carry(mut m: Macros, lead: str) {
+    let end = lead.len()
+    while end > 0 && lead.byte(end - 1) != '\n' { end -= 1 }
+    if lead[end..].trim().is_empty() && end > 0 {
+        let kept = lead[..end - 1].clone()
+        m.carried.push(kept)
+    } else {
+        m.carried.push(lead)
+    }
+}
+
+priv fn directive(mut m: Macros, input: Vec<Token>, at: u64, depth: u64) fails { Error } {
+    let token: view Token = input[at]
+    let line = token.line
+    let (word, rest) = directive_parts(token.text)
+    let live = m.is_live()
+    match word {
+        "if" | "ifdef" | "ifndef" => {
+            if !live {
+                m.groups.push(Group { keep: false, taken: true, live: false })
+                return
+            }
+            if word == "if" && depth > 0 && can_keep(m, input, at)? {
+                m.groups.push(Group { keep: true, taken: false, live: true })
+                m.push(token.to_owned())
+                return
+            }
+            let yes = match word {
+                "ifdef" => m.known.contains(rest),
+                "ifndef" => !m.known.contains(rest),
+                _ => evaluate(m, rest, line)? != 0,
+            }
+            m.groups.push(Group { keep: false, taken: yes, live: yes })
+            m.carry(token.lead)
+        }
+        "elif" | "else" | "endif" => {
+            if m.groups.is_empty() { fail error_at(line, "#$word without #if") }
+            let last = m.groups.len() - 1
+            if m.groups[last].keep {
+                m.push(token.to_owned())
+                if word == "endif" { m.groups.truncate(last) }
+                return
+            }
+            if m.groups[last].live { m.carry(token.lead) }
+            if word == "endif" {
+                m.groups.truncate(last)
+                return
+            }
+            let yes = !m.groups[last].taken && (word == "else" || evaluate(m, rest, line)? != 0)
+            m.groups[last].live = yes
+            if yes { m.groups[last].taken = true }
+        }
+        "define" => {
+            if !live { return }
+            let found = parse_macro(rest, line)?
+            if is_number_macro(found) && depth == 0 {
+                m.push(token.to_owned())
+            } else {
+                m.carry(token.lead)
+            }
+            m.known.insert(found.name.clone(), found)
+        }
+        "undef" => {
+            if live { let _ = m.known.remove(rest) }
+        }
+        "version" | "extension" | "pragma" | "line" => {
+            if live { m.carry(token.lead) }
+        }
+        "" => {}
+        _ => fail error_at(line, "#$word has no WGSL form")
+    }
+}
+
+/// A `#if` can stay when its condition only reads number macros and every branch holds whole statements.
+priv fn can_keep(m: Macros, input: Vec<Token>, at: u64) -> bool fails { Error } {
+    let depth: i64 = 0
+    let nested: u64 = 0
+    let reads = false
+    let i = at
+    while i < input.len() {
+        let token: view Token = input[i]
+        if token.kind is .Directive {
+            let (word, rest) = directive_parts(token.text)
+            if word == "if" || word == "ifdef" || word == "ifndef" { nested += 1 }
+            let own = nested == 1
+            if own && (word == "if" || word == "elif") {
+                for t in tokens(rest)? {
+                    if t.kind is .Name {
+                        let .Some(found) = m.known.get_view(t.text) else { return false }
+                        if !is_number_macro(found) { return false }
+                        reads = true
+                    }
+                }
+            }
+            if own && word == "define" { return false }
+            if own && word != "if" && word != "define" {
+                if depth != 0 || !ends_statement(input, i) { return false }
+            }
+            if word == "endif" {
+                nested -= 1
+                if nested == 0 { return reads }
+            }
+        } else {
+            if token.text == "{" || token.text == "(" || token.text == "[" { depth += 1 }
+            if token.text == "}" || token.text == ")" || token.text == "]" { depth -= 1 }
+            if depth < 0 { return false }
+        }
+        i += 1
+    }
+    false
+}
+
+priv fn ends_statement(input: Vec<Token>, at: u64) -> bool {
+    let before: view Token = input[at - 1]
+    (before.kind is .Directive) || before.text == ";" || before.text == "}" || before.text == "{"
+}
+
+/// Appends the token at `at`, expanded, and answers where to go on.
+priv fn expand(mut m: Macros, input: Vec<Token>, at: u64, level: u64) -> u64 fails { Error } {
+    let token = input[at].clone()
+    let found: Option<Macro> = if token.kind is .Name { m.known.get_cloned(token.text) } else { .None }
+    let .Some(used) = found else {
+        m.push(token)
+        return at + 1
+    }
+    if is_number_macro(used) {
+        m.push(token)
+        return at + 1
+    }
+    if level > 32 { fail error_at(token.line, "macro ${token.text} expands without end") }
+    let next = at + 1
+    let args: Vec<Vec<Token>> = []
+    if used.params is .Some(params) {
+        if next >= input.len() || input[next].text != "(" {
+            m.push(token)
+            return next
+        }
+        next = macro_arguments(input, next, mut args)?
+        if args.len() != params.len() && !(params.is_empty() && args.len() == 1) {
+            fail error_at(token.line, "macro ${token.text} takes ${params.len()} arguments, got ${args.len()}")
+        }
+    }
+    let body: Vec<Token> = []
+    for i in 0..used.body.len() {
+        let part: view Token = used.body[i]
+        let index = parameter_index(used, part.text)
+        if index < args.len() && (part.kind is .Name) {
+            for j in 0..args[index].len() {
+                let piece = args[index][j].clone()
+                if j == 0 { piece.lead = part.lead.clone() }
+                body.push(piece)
+            }
+        } else {
+            body.push(part.to_owned())
+        }
+    }
+    for i in 0..body.len() { body[i].line = token.line }
+    if body.is_empty() {
+        m.carry(token.lead)
+        return next
+    }
+    body[0].lead = token.lead.clone()
+    let i: u64 = 0
+    while i < body.len() { i = expand(mut m, body, i, level + 1)? }
+    next
+}
+
+priv fn parameter_index(m: Macro, word: str) -> u64 {
+    if m.params is .Some(params) {
+        for i in 0..params.len() {
+            if params[i] == word { return i }
+        }
+    }
+    std.u64.MAX
+}
+
+/// Reads `(a, b)` at `open`; answers the index after the closing parenthesis.
+priv fn macro_arguments(input: Vec<Token>, open: u64, mut args: Vec<Vec<Token>>) -> u64 fails { Error } {
+    let depth: u64 = 0
+    let one: Vec<Token> = []
+    for i in open..input.len() {
+        let token: view Token = input[i]
+        if token.text == "(" || token.text == "[" {
+            depth += 1
+            if i == open { continue }
+        }
+        if token.text == ")" || token.text == "]" {
+            depth -= 1
+            if depth == 0 {
+                args.push(std.mem.take(mut one))
+                return i + 1
+            }
+        }
+        if token.text == "," && depth == 1 {
+            args.push(std.mem.take(mut one))
+            continue
+        }
+        one.push(token.to_owned())
+    }
+    fail error_at(input[open].line, "a macro call is not closed")
+}
+
+// ---------------------------------------------------------------- `#if` arithmetic
+
+priv struct Sum {
+    parts: Vec<Token>
+    at: u64
+}
+
+/// The value of a `#if` condition from the macros known so far; an unknown name is 0.
+priv fn evaluate(m: Macros, text: str, line: u64) -> i64 fails { Error } {
+    let sum = Sum { parts: tokens(text)?, at: 0 }
+    let value = level(m, mut sum, 0, line)?
+    if !(sum.parts[sum.at].kind is .End) { fail error_at(line, "cannot read the condition `$text`") }
+    value
+}
+
+priv fn strength(op: str) -> u64 {
+    match op {
+        "||" => 1,
+        "&&" => 2,
+        "==" | "!=" => 3,
+        "<" | ">" | "<=" | ">=" => 4,
+        "+" | "-" => 5,
+        "*" | "/" | "%" => 6,
+        _ => 0,
+    }
+}
+
+priv fn truth(b: bool) -> i64 { if b { 1 } else { 0 } }
+
+priv fn level(m: Macros, mut sum: Sum, floor: u64, line: u64) -> i64 fails { Error } {
+    let left = operand(m, mut sum, line)?
+    loop {
+        let op = sum.parts[sum.at].text.clone()
+        let own = strength(op)
+        if own == 0 || own <= floor { return left }
+        sum.at += 1
+        let right = level(m, mut sum, own, line)?
+        left = match op {
+            "||" => truth(left != 0 || right != 0),
+            "&&" => truth(left != 0 && right != 0),
+            "==" => truth(left == right),
+            "!=" => truth(left != right),
+            "<" => truth(left < right),
+            ">" => truth(left > right),
+            "<=" => truth(left <= right),
+            ">=" => truth(left >= right),
+            "+" => left + right,
+            "-" => left - right,
+            "*" => left * right,
+            _ => if right == 0 { 0 } else if op == "/" { left / right } else { left % right },
+        }
+    }
+}
+
+priv fn operand(m: Macros, mut sum: Sum, line: u64) -> i64 fails { Error } {
+    let token = sum.parts[sum.at].clone()
+    if token.kind is .End { fail error_at(line, "a condition ends early") }
+    sum.at += 1
+    if token.text == "!" { return truth(operand(m, mut sum, line)? == 0) }
+    if token.text == "-" { return 0 - operand(m, mut sum, line)? }
+    if token.text == "(" {
+        let value = level(m, mut sum, 0, line)?
+        sum.at += 1
+        return value
+    }
+    if token.text == "defined" {
+        let wrapped = sum.parts[sum.at].text == "("
+        if wrapped { sum.at += 1 }
+        let name = sum.parts[sum.at].text.clone()
+        sum.at += if wrapped { 2 } else { 1 }
+        return truth(m.known.contains(name))
+    }
+    if token.kind is .Name {
+        let .Some(found) = m.known.get_cloned(token.text) else { return 0 }
+        let inner = Sum { parts: found.body, at: 0 }
+        if inner.parts.is_empty() { return 0 }
+        inner.parts.push(Token { kind: .End, text: "", lead: "", line })
+        return level(m, mut inner, 0, line)?
+    }
+    std.num.parse_i64(token.text) catch { _ => fail error_at(line, "`${token.text}` in a condition") }
+}
+
+priv fn joined(parts: Vec<Token>) -> str {
+    let out = ""
+    for t in parts {
+        out.push(t.lead)
+        out.push(t.text)
+    }
+    out
+}
+
+test "macros expand and number macros stay" {
+    let source = "#define N 3\n#define SQ(x) ((x)*(x))\n#define ZERO (min(iFrame, 0))\nfloat a = SQ(b + 1.) + float(N) + ZERO;\n"
+    assert joined(preprocess(source, mut Map.new())?) == "#define N 3\nfloat a = ((b + 1.)*(b + 1.)) + float(N) + (min(iFrame, 0));\n"
+}
+
+test "a condition around statements stays, one around declarations is settled" {
+    let source = "#define MODE 1\n#if MODE == 1\nint a;\n#else\nint b;\n#endif\nvoid f() {\n#if MODE == 1\nx = 1.;\n#endif\n}"
+    assert joined(preprocess(source, mut Map.new())?) == "#define MODE 1\nint a;\nvoid f() {\n#if MODE == 1\nx = 1.;\n#endif\n}"
+}
+
+test "conditions compute" {
+    let source = "#define A 2\n#if defined(A) && A * 2 + 1 == 5 && !defined(B)\nint a;\n#endif"
+    assert joined(preprocess(source, mut Map.new())?).contains("int a;")
+}

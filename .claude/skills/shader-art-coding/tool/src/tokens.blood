@@ -1,0 +1,171 @@
+/// GLSL tokens. Every token keeps the space and comments in front of it, so a port can keep the
+/// author's layout.
+namespace port
+
+/// A refusal, with the 1-based source line (0 when there is none).
+@derive(Eq, Show)
+pub struct Error { pub line: u64, pub message: str }
+
+pub fn error_at(line: u64, move message: str) -> Error { Error { line, message } }
+
+@derive(Copy, Eq, Show)
+pub enum Kind { Name, Int, Uint, Float, Punct, Directive, End }
+
+pub struct Token {
+    pub kind: port.Kind
+    pub text: str
+    /// Space and comments before the token.
+    pub lead: str
+    pub line: u64
+}
+
+priv fn is_name_start(c: u8) -> bool { std.text.is_ascii_alpha(c) || c == '_' }
+priv fn is_digit(c: u8) -> bool { std.text.is_ascii_digit(c) }
+
+const PUNCTUATORS: [str; 24] = [
+    "<<=", ">>=", "++", "--", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "&&", "||", "^^",
+    "==", "!=", "<=", ">=", "<<", ">>", "->", "::", "##",
+]
+
+priv fn punctuator_length(source: str, at: u64) -> u64 {
+    for p in PUNCTUATORS {
+        let n = p.len()
+        if at + n <= source.len() && same_bytes(source, at, p) { return n }
+    }
+    1
+}
+
+priv fn same_bytes(source: str, at: u64, word: str) -> bool {
+    for i in 0..word.len() {
+        if source.byte(at + i) != word.byte(i) { return false }
+    }
+    true
+}
+
+/// The end of the comment starting at `at`, or `at` when none does.
+priv fn comment_end(source: str, at: u64) -> u64 {
+    let n = source.len()
+    if at + 1 >= n || source.byte(at) != '/' { return at }
+    let i = at + 2
+    if source.byte(at + 1) == '/' {
+        while i < n && source.byte(i) != '\n' { i += 1 }
+        return i
+    }
+    if source.byte(at + 1) == '*' {
+        while i + 1 < n && !(source.byte(i) == '*' && source.byte(i + 1) == '/') { i += 1 }
+        return std.num.min(i + 2, n)
+    }
+    at
+}
+
+priv fn lines_in(source: str, from: u64, to: u64) -> u64 {
+    let count: u64 = 0
+    for i in from..to {
+        if source.byte(i) == '\n' { count += 1 }
+    }
+    count
+}
+
+/// Splits `source` into tokens. A preprocessor line, with its continuations, is one `Directive`;
+/// a comment that follows it stays in the next token's lead.
+pub fn tokens(source: str) -> Vec<Token> fails { Error } {
+    let out: Vec<Token> = []
+    let n = source.len()
+    let i: u64 = 0
+    let line: u64 = 1
+    let line_start = true
+    loop {
+        let lead_from = i
+        while i < n {
+            let c = source.byte(i)
+            if c == ' ' || c == '\t' || c == '\r' || c == '\n' {
+                if c == '\n' { line_start = true }
+                i += 1
+                continue
+            }
+            if c == '\\' && i + 1 < n && (source.byte(i + 1) == '\n' || source.byte(i + 1) == '\r') {
+                i += 1
+                continue
+            }
+            let end = comment_end(source, i)
+            if end == i { break }
+            i = end
+        }
+        line += lines_in(source, lead_from, i)
+        let lead: str = source[lead_from..i].clone()
+        if i >= n {
+            out.push(Token { kind: .End, text: "", lead, line })
+            return out
+        }
+        let from = i
+        let c = source.byte(i)
+        let kind: Kind = .Punct
+        if c == '#' && line_start {
+            while i < n && source.byte(i) != '\n' {
+                if source.byte(i) == '\\' && i + 1 < n {
+                    if source.byte(i + 1) == '\r' { i += 1 }
+                    i += 2
+                    continue
+                }
+                if comment_end(source, i) != i { break }
+                i += 1
+            }
+            while i > from && (source.byte(i - 1) == ' ' || source.byte(i - 1) == '\t' || source.byte(i - 1) == '\r') { i -= 1 }
+            kind = .Directive
+        } else if is_name_start(c) {
+            while i < n && (is_name_start(source.byte(i)) || is_digit(source.byte(i))) { i += 1 }
+            kind = .Name
+        } else if is_digit(c) || (c == '.' && i + 1 < n && is_digit(source.byte(i + 1))) {
+            kind = number(source, mut i)
+        } else {
+            i += punctuator_length(source, i)
+        }
+        line_start = false
+        let text: str = source[from..i].clone()
+        out.push(Token { kind, text, lead, line })
+        line += lines_in(source, from, i)
+    }
+}
+
+/// Moves `at` past the number that starts there.
+priv fn number(source: str, mut at: u64) -> Kind {
+    let n = source.len()
+    if source.byte(at) == '0' && at + 1 < n && (source.byte(at + 1) == 'x' || source.byte(at + 1) == 'X') {
+        at += 2
+        while at < n && (std.enc.hex_nibble(source.byte(at)) is .Some(_)) { at += 1 }
+        if at < n && (source.byte(at) == 'u' || source.byte(at) == 'U') {
+            at += 1
+            return .Uint
+        }
+        return .Int
+    }
+    let float = false
+    while at < n && is_digit(source.byte(at)) { at += 1 }
+    if at < n && source.byte(at) == '.' {
+        float = true
+        at += 1
+        while at < n && is_digit(source.byte(at)) { at += 1 }
+    }
+    if at < n && (source.byte(at) == 'e' || source.byte(at) == 'E') {
+        float = true
+        at += 1
+        if at < n && (source.byte(at) == '+' || source.byte(at) == '-') { at += 1 }
+        while at < n && is_digit(source.byte(at)) { at += 1 }
+    }
+    if at < n && (source.byte(at) == 'f' || source.byte(at) == 'F') {
+        at += 1
+        return .Float
+    }
+    if !float && at < n && (source.byte(at) == 'u' || source.byte(at) == 'U') {
+        at += 1
+        return .Uint
+    }
+    if float { .Float } else { .Int }
+}
+
+test "tokens keep the text in front of them" {
+    let found = tokens("float a = 1.; // one\n#define N 3 // count\nint b=0x1Fu;")?
+    assert found[0].text == "float" && found[3].kind == .Float && found[3].text == "1."
+    assert found[5].kind == .Directive && found[5].text == "#define N 3" && found[5].line == 2
+    assert found[6].lead == " // count\n" && found[9].kind == .Uint
+}

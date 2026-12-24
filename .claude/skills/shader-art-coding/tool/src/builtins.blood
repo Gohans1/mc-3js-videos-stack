@@ -1,0 +1,153 @@
+/// GLSL's built-in functions in WGSL.
+namespace port
+
+/// The WGSL name of a function that keeps its shape, or empty when it needs more than a new name.
+priv fn renamed(name: str) -> str {
+    match name {
+        "radians" | "degrees" | "sin" | "cos" | "tan" | "asin" | "acos" | "sinh" | "cosh" | "tanh" | "asinh" | "acosh"
+        | "atanh" | "exp" | "log" | "exp2" | "log2" | "sqrt" | "abs" | "sign" | "floor" | "ceil" | "trunc" | "round"
+        | "fract" | "normalize" | "reflect" | "refract" | "min" | "max" | "step" | "pow" | "smoothstep" | "cross"
+        | "fwidth" => name.clone(),
+        "inversesqrt" => "inverseSqrt",
+        "roundEven" => "round",
+        "faceforward" => "faceForward",
+        "dFdx" => "dpdx",
+        "dFdy" => "dpdy",
+        _ => "",
+    }
+}
+
+priv fn widest(args: Arguments) -> Type {
+    let ty = args.values[0].ty
+    for v in args.values {
+        if v.ty.rows > ty.rows { ty = v.ty }
+    }
+    ty
+}
+
+priv fn is_zero(v: Value) -> bool { v.text == "0.0" || v.text == "0." }
+priv fn is_one(v: Value) -> bool { v.text == "1.0" || v.text == "1." }
+
+priv fn call(name: str, texts: Vec<str>, ty: Type, heavy: bool) -> Value {
+    Value { text: "$name(${std.text.join(texts, ", ")})", ty, heavy }
+}
+
+/// A call of the built-in function `name`; its type is `void` when there is none.
+priv fn builtin(mut p: Port, name: str, args: Arguments, line: u64) -> Value fails { Error } {
+    let none = value("", VOID)
+    let count = args.values.len()
+    if count == 0 { return none }
+    let first: view Value = args.values[0]
+    let heavy = args.heavy()
+    let shown = renamed(name)
+    if !shown.is_empty() {
+        let ty = widest(args)
+        let texts: Vec<str> = []
+        for i in 0..count {
+            // `refract` keeps its ratio a scalar.
+            let keep = name == "refract" && i == 2
+            texts.push(spread(args.values[i], if keep { F32 } else { ty }))
+        }
+        return Value { text: "$shown${args.with(texts)}", ty, heavy }
+    }
+    match name {
+        "length" | "distance" | "dot" | "determinant" => {
+            Value { text: "$name${args.list()}", ty: first.ty.lane(), heavy }
+        }
+        "transpose" => {
+            Value { text: "transpose${args.list()}", ty: Type { base: .Float, rows: first.ty.cols, cols: first.ty.rows }, heavy }
+        }
+        "atan" => {
+            let shape: str = if count == 1 { "atan" } else { "atan2" }
+            Value { text: "$shape${args.list()}", ty: first.ty, heavy }
+        }
+        "clamp" => {
+            if is_zero(args.values[1]) && is_one(args.values[2]) {
+                return Value { text: "saturate(${first.text})", ty: first.ty, heavy }
+            }
+            let texts: Vec<str> = []
+            for v in args.values { texts.push(spread(v, first.ty)) }
+            Value { text: "clamp${args.with(texts)}", ty: first.ty, heavy }
+        }
+        "saturate" => Value { text: "saturate${args.list()}", ty: first.ty, heavy },
+        "mix" => {
+            let ty = widest(args)
+            if args.values[2].ty.base is .Bool {
+                return Value { text: "select${args.list()}", ty, heavy }
+            }
+            let texts: Vec<str> = [
+                spread(first, ty), spread(args.values[1], ty), args.values[2].text.clone(),
+            ]
+            Value { text: "mix${args.with(texts)}", ty, heavy }
+        }
+        "mod" => {
+            if first.ty.is_scalar() { return Value { text: "floorMod${args.list()}", ty: first.ty, heavy } }
+            let texts: Vec<str> = [first.text.clone(), spread(args.values[1], first.ty)]
+            Value { text: "floorMod${first.ty.rows}d${args.with(texts)}", ty: first.ty, heavy }
+        }
+        "lessThan" => compared(args, "<"),
+        "lessThanEqual" => compared(args, "<="),
+        "greaterThan" => compared(args, ">"),
+        "greaterThanEqual" => compared(args, ">="),
+        "equal" => compared(args, "=="),
+        "notEqual" => compared(args, "!="),
+        "any" | "all" => Value { text: "$name${args.list()}", ty: BOOL, heavy },
+        "not" => Value { text: "!${fitted(first, UNARY)}", ty: first.ty, level: UNARY, heavy },
+        "isnan" | "isinf" => {
+            if !first.ty.is_scalar() { fail error_at(line, "$name of a vector; test each lane") }
+            let op: str = if name == "isnan" { ">" } else { "==" }
+            Value { text: "((bitcast<u32>(${first.text}) & 0x7fffffffu) $op 0x7f800000u)", ty: BOOL, heavy }
+        }
+        "floatBitsToInt" => bits(first, .Int),
+        "floatBitsToUint" => bits(first, .Uint),
+        "intBitsToFloat" | "uintBitsToFloat" => bits(first, .Float),
+        "packHalf2x16" => call("pack2x16float", [first.text.clone()], U32, heavy),
+        "unpackHalf2x16" => call("unpack2x16float", [first.text.clone()], vector(.Float, 2), heavy),
+        "packUnorm2x16" => call("pack2x16unorm", [first.text.clone()], U32, heavy),
+        "unpackUnorm2x16" => call("unpack2x16unorm", [first.text.clone()], vector(.Float, 2), heavy),
+        "matrixCompMult" => {
+            let a = named(mut p, first)?
+            let b = named(mut p, args.values[1])?
+            let texts: Vec<str> = []
+            for c in 0u8..first.ty.cols { texts.push("$a[$c] * $b[$c]") }
+            call(plain_name(first.ty), texts, first.ty, heavy)
+        }
+        "outerProduct" => {
+            let a = named(mut p, first)?
+            let b = named(mut p, args.values[1])?
+            let ty = Type { base: .Float, rows: first.ty.rows, cols: args.values[1].ty.rows }
+            let texts: Vec<str> = []
+            for c in 0..ty.cols.to_u64() {
+                let lane: str = "xyzw"[c..c + 1].clone()
+                texts.push("$a * $b.$lane")
+            }
+            call(plain_name(ty), texts, ty, heavy)
+        }
+        "inverse" => call("inverse${first.ty.rows}x${first.ty.cols}", [first.text.clone()], first.ty, true),
+        "texture" | "texture2D" | "textureLod" => {
+            let level: str = if name == "textureLod" { args.values[2].text.clone() } else { "0.0" }
+            let texts: Vec<str> = [first.text.clone(), "${first.text}Sampler", args.values[1].text.clone(), level]
+            call("textureSampleLevel", texts, vector(.Float, 4), true)
+        }
+        "texelFetch" => Value { text: "textureLoad${args.list()}", ty: vector(.Float, 4), heavy: true },
+        "textureSize" => {
+            let lanes: u8 = if first.ty.base is .Texture3d { 3 } else { 2 }
+            call("vec${lanes}i", ["textureDimensions${args.list()}"], vector(.Int, lanes), heavy)
+        }
+        _ => none,
+    }
+}
+
+priv fn compared(args: Arguments, op: str) -> Value {
+    let a: view Value = args.values[0]
+    let b: view Value = args.values[1]
+    Value {
+        text: "(${fitted(a, SHIFT)} $op ${fitted(b, SHIFT)})", ty: Type { base: .Bool, rows: a.ty.rows },
+        heavy: args.heavy(),
+    }
+}
+
+priv fn bits(v: Value, base: Base) -> Value {
+    let ty = Type { base, ..v.ty }
+    Value { text: "bitcast<${plain_name(ty)}>(${v.text})", ty, heavy: v.heavy }
+}
