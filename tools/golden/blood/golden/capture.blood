@@ -16,6 +16,7 @@ pub struct Plan {
     port: u16
 }
 
+@derive(Copy)
 pub struct Tally {
     saved: u64 = 0
     failed: u64 = 0
@@ -35,7 +36,7 @@ priv fn take_lock(places: Places, what: str) -> std.sys.IoChild needs { std.sys.
         std.sys.IoError { kind, .. } => fail Stop { message: "cannot run bun: $kind" },
     }
     let said = std.bytes.Bytes.new()
-    let count = helper.read_stdout_some(mut said) catch { _ => 0 }
+    let count = helper.read_stdout_some(mut said) catch { std.sys.IoError { .. } => 0 }
     if count == 0 {
         helper.abort()
         fail Stop { message: "the GPU lock helper ended without the lock" }
@@ -49,7 +50,7 @@ priv fn give_back(move helper: std.sys.IoChild) needs { std.sys.Process } {
     helper.abort()
 }
 
-priv fn open_chrome(places: Places, port: u16) -> std.sys.IoChild needs { std.sys.Process, std.sys.Fs } fails { Stop } {
+priv fn open_chrome(places: Places, port: u16) -> std.sys.IoChild needs { std.sys.Process } fails { Stop } {
     let cmd = std.sys.command(CHROME)
     let flags = [
         "--headless=new", "--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist", "--force-color-profile=srgb",
@@ -123,11 +124,7 @@ priv fn shelves_of(places: Places, plan: Plan, page: str) -> Vec<(str, str)> {
     [
         ("", page.clone()),
         ("", "$root/templates/real-film/assets/public"),
-        ("mcasset/", "E:/mc_vault/mcasset"),
-        ("vendor/", "E:/mc_vault/mcprep"),
-        ("vendor/", "E:/mc_vault/mcasset/1.21.11/assets/minecraft/textures/entity/player/wide"),
         ("dances/", "$root/packages/camera-lab/public/dances"),
-        ("mc/", "E:/mc_vault/jar"),
         ("vault/", "E:/mc_vault"),
         ("vault/", "C:/Users/PC/Desktop/mc-3js-gohans/vault"),
         ("vault-real/", "E:/mc_vault_gohans/real"),

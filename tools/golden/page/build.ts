@@ -63,7 +63,7 @@ function exported(spec: string): string | null {
 /** Scenes use what the packages they draw have installed. */
 function installed(spec: string): string {
   const [name, rest] = split(spec);
-  const looked = ["film-stage", "mc-assets", "mc-actor", "camera-lab"].map((owner) => join(root, "packages", owner, "node_modules", name));
+  const looked = ["film-stage", "camera-lab"].map((owner) => join(root, "packages", owner, "node_modules", name));
   for (const folder of looked) {
     const file = existsSync(folder) && entryOf(realpathSync(folder), rest);
     if (file) return file;
@@ -77,7 +77,7 @@ const fromRoot: BunPlugin = {
     build.onResolve({ filter: /^golden\/side$/ }, () => ({ path: join(here, "side", `${values.side}.ts`) }));
     build.onResolve({ filter: /\?raw$/ }, ({ path, importer }) => {
       const file = path.slice(0, -4);
-      return { path: file.startsWith("repo/") ? resolve(root, file.slice(5)) : resolve(importer, "..", file), namespace: "raw" };
+      return { path: resolve(importer, "..", file), namespace: "raw" };
     });
     build.onResolve({ filter: /^repo\// }, ({ path }) => ({ path: resolve(withExtension(join(root, path.slice(5)))) }));
     build.onResolve({ filter: /^film\// }, ({ path, importer }) => {
@@ -117,10 +117,6 @@ if (!values.list) {
   const three = join(Bun.resolveSync("three/package.json", join(root, "packages/film-stage")), "..");
   mkdirSync(join(out, "__basis"));
   for (const file of DECODERS) for (const folder of ["", "__basis"]) cpSync(join(three, "examples/jsm/libs", file), join(out, folder, basename(file)));
-  const blocks = join(root, "packages/mc-assets/node_modules/block-model-renderer");
-  mkdirSync(join(out, "vendor"));
-  cpSync(join(blocks, "assets.zip"), join(out, "vendor/bmr_assets.zip"));
-  cpSync(join(blocks, "dist/block_model_renderer_bg.wasm"), join(out, "block_model_renderer_bg.wasm"));
   writeFileSync(join(out, "index.html"), '<!doctype html><meta charset="utf-8"><link rel="icon" href="data:,"><script type="module" src="/main.js"></script>\n');
 }
 

@@ -4,8 +4,6 @@ import { DANCE_CATALOG } from "repo/packages/camera-lab/src/dances/catalog.gener
 import { CameraLabEngine } from "repo/packages/camera-lab/src/engine/CameraLabEngine";
 import { PRESETS } from "repo/packages/camera-lab/src/presets";
 import type { CameraLabState } from "repo/packages/camera-lab/src/types";
-import facesPage from "repo/packages/film-kit-demo/faces.html?raw";
-import demoPage from "repo/packages/film-kit-demo/index.html?raw";
 import { makeAccumulator } from "repo/packages/live-studio/render/accum";
 
 import { area, daySky, demo, frameOn, yard } from "../kit";
@@ -49,33 +47,6 @@ const inLab = (state: Partial<CameraLabState>, prepare: (engine: CameraLabEngine
 };
 
 const DARK_THINGS = new Set(["street-neon-sign", "outdoor-campfire", "outdoor-candles", "home-table-lamp", "home-floor-lamp", "construction-work-lamp", "street-traffic-signal"]);
-
-/** Shows a page's own markup, then runs its script with the address it expects. */
-async function wholePage(html: string, query: string, run: () => Promise<unknown>): Promise<void> {
-  const page = new DOMParser().parseFromString(html, "text/html");
-  document.head.append(...page.querySelectorAll("style"));
-  document.body.innerHTML = page.body.innerHTML;
-  const address = location.href;
-  history.replaceState(null, "", `/?${query}`);
-  try {
-    await run();
-  } finally {
-    history.replaceState(null, "", address);
-  }
-}
-
-const kitDemo = (query: string, times: number[], extra = ""): [Scene["build"], number[]] => [
-  async () => {
-    await wholePage(demoPage, `scene=${query}&t=${times[0]}${extra}`, () => import("repo/packages/film-kit-demo/main"));
-    const { draw } = (window as unknown as { demo: { draw(t: number): void } }).demo;
-    return (t) => {
-      draw(t);
-      return document.querySelector<HTMLCanvasElement>("body > canvas")!;
-    };
-  },
-  times,
-];
-const kit = area("film-kit-demo", "main");
 
 type Files = Record<string, string>;
 const VIEWER = area("blood-studio", "viewer/blood-viewer");
@@ -137,35 +108,6 @@ const STUDY = "vault/glsl-studies";
 const cast: ViewerRecord = { uid: "rocketbox:Male_Adult_08", kind: "avatar", title: "Male Adult 08", preview: { loader: "gltf", model: "cast/Male_Adult_08.glb" } };
 const barrel = { uid: "polyhaven:barrel", kind: "model", preview: { loader: "gltf", model: "demo/barrel.glb" } };
 
-/** The asset sheet is a page script that asks `/config` and posts its picture. */
-const assetSheet = (items: string[]): Scene["build"] => async () => {
-  const real = window.fetch;
-  let sheet: HTMLCanvasElement | undefined;
-  const said: string[] = [];
-  let finish = () => {};
-  const finished = new Promise<void>((resolve) => (finish = resolve));
-  window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = String(input);
-    if (url === "/config") return Response.json({ lab: { preview_spec: JSON.stringify({ items, out: "sheet.png", skipPicked: true }) } });
-    if (url.startsWith("/still/")) {
-      const picture = await createImageBitmap(init!.body as Blob);
-      sheet = document.createElement("canvas");
-      [sheet.width, sheet.height] = [picture.width, picture.height];
-      sheet.getContext("2d")!.drawImage(picture, 0, 0);
-    } else if (url === "/log") {
-      said.push(String(init?.body));
-      if (/^ERROR/.test(said.at(-1)!)) finish();
-    } else if (url === "/done") finish();
-    else return real(input, init);
-    return new Response("");
-  }) as typeof fetch;
-  await import("repo/packages/live-studio/render/asset-preview");
-  await finished;
-  if (!sheet) throw new Error(said.join("\n"));
-  const drawn = sheet;
-  return () => drawn;
-};
-
 type Template = { buildScene(canvas: HTMLCanvasElement, w: number, h: number): Promise<{ renderFrame(t: number): Promise<void> }> };
 const film = (load: () => Promise<unknown>): Scene["build"] => async ({ width, height }): Promise<Draw> => {
   const canvas = document.createElement("canvas");
@@ -202,28 +144,6 @@ export const scenes: Scene[] = [
     }, () => 0)),
   ),
 
-  kit("dig", ["main"], ...kitDemo("dig", [82, 86, 90])),
-  kit("idle", ["main"], ...kitDemo("idle", [1, 4])),
-  kit("walk", ["main"], ...kitDemo("walk", [1, 3])),
-  kit("reach", ["main"], ...kitDemo("reach", [1, 3])),
-  kit("scare", ["main"], ...kitDemo("scare", [1, 3])),
-  kit("wake", ["main"], ...kitDemo("wake", [1, 5])),
-  kit("life", ["main"], ...kitDemo("life", [2, 6])),
-  kit("minecraft", ["main"], ...kitDemo("mc", [1, 3])),
-  kit("face", ["main"], ...kitDemo("dig", [85], "&view=face")),
-  kit("tense-bust", ["main"], ...kitDemo("dig", [85], "&view=bust&mood=tense")),
-  kit("keys-and-clips", ["main"], ...kitDemo("mocap", [1])),
-  kit("life-keys-and-clips", ["main"], ...kitDemo("lifeMocap", [1])),
-  ...(["ref", "close", "medium"] as const).map((shot) =>
-    area("film-kit-demo", "faces")(shot, ["faces"], async () => {
-      await wholePage(facesPage, `still&face=smile&shot=${shot}`, () => import("repo/packages/film-kit-demo/faces"));
-      return async () => {
-        await frames(2);
-        return document.querySelector<HTMLCanvasElement>("#stage canvas")!;
-      };
-    }),
-  ),
-
   VIEWER("part/material", ["createViewer"], inViewer({ uid: "part:wood", kind: "part", import_path: "film-props/home createTableLamp", preview: { loader: "prop" } })),
   VIEWER("part/sample", ["createViewer"], inViewer({ uid: "part:lights", kind: "part", import_path: "film-props/outdoor-kit createStringLights", preview: { loader: "prop" } })),
   VIEWER("part/light-theme", ["createViewer"], inViewer({ uid: "part:lamp", kind: "part", import_path: "film-props/home createTableLamp", preview: { loader: "prop" } }, { commands: [{ type: "theme", theme: "light" }] })),
@@ -231,7 +151,7 @@ export const scenes: Scene[] = [
   ...(["front", "side", "back", "top"] as const).map((angle) => VIEWER(`model/${angle}`, ["createViewer"], inViewer(barrel, { angle }))),
   VIEWER("hdri", ["createViewer"], inViewer({ uid: "polyhaven:sky", kind: "hdri", preview: { loader: "hdri", model: "demo/sky.hdr" } })),
   ...(["sphere", "cube", "flat"] as const).map((shape) =>
-    VIEWER(`texture/${shape}`, ["createViewer"], inViewer({ uid: "mc:bricks", kind: "texture", file: "mcasset/1.21.11/assets/minecraft/textures/block/bricks.png" }, { commands: [{ type: "set", id: "shape", value: shape }] })),
+    VIEWER(`texture/${shape}`, ["createViewer"], inViewer({ uid: "film-props:asphalt", kind: "texture", file: "repo/packages/film-props/assets/textures/asphalt_diff.jpg" }, { commands: [{ type: "set", id: "shape", value: shape }] })),
   ),
   VIEWER("avatar", ["createViewer"], inViewer(cast)),
   VIEWER("mannequin/clip", ["createViewer"], inViewer({ uid: "mocap:ual1/Idle_Loop", kind: "mocap", preview: { loader: "ual-clip", model: `${UAL}.gltf` } }, { siblings: UAL_FILES, at: 0.4 })),
@@ -259,8 +179,6 @@ export const scenes: Scene[] = [
       return sums.resolve();
     };
   }, [0, 0.4]),
-  area("live-studio", "render/asset-preview")("sheet", ["asset-preview"], assetSheet(["block:oak_log", "block:chest", "item:diamond_sword", "item:apple"])),
 
   area("templates", "real-film/scene")("shots", ["buildScene", "templates/real-film/world#buildWorld"], film(() => import("repo/templates/real-film/src/scene")), [0.5, 2.5, 4.5, 7, 9]),
-  area("templates", "film/scene")("shots", ["buildScene", "templates/film/world#buildWorld", "templates/film/float-valve#makeFloatValve", "templates/film/lookdev#setupLookdev"], film(() => import("repo/templates/film/src/scene")), [0.5, 5, 10, 15, 17]),
 ];

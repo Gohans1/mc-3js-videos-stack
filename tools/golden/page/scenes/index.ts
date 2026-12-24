@@ -9,7 +9,6 @@ export const GROUPS: Record<string, () => Promise<{ scenes: Scene[] }>> = {
   effect: () => import("./effect"),
   light: () => import("./light"),
   material: () => import("./material"),
-  minecraft: () => import("./minecraft"),
   nature: () => import("./nature"),
   picture: () => import("./picture"),
   place: () => import("./place"),

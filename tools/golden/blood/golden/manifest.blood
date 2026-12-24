@@ -49,7 +49,7 @@ pub fn altered(places: Places, all: Vec<Baseline>) -> Vec<str> needs { std.sys.F
     for one in all {
         for i in 0..one.shots.len() {
             let path = shot_path(places, "original", one.id, i)
-            let hash = try { std.enc.hex_32(std.hash.blake3(std.sys.Fs.read(path)?)) } catch { _ => "" }
+            let hash = try { std.enc.hex_32(std.hash.blake3(std.sys.Fs.read(path)?)) } catch { std.sys.IoError { .. } => "unreadable" }
             if hash != one.shots[i] { out.push(path) }
         }
     }

@@ -257,36 +257,6 @@
   },
   {
     "reason": "A part of the scenes named in seen_in, which draw it in place.",
-    "seen_in": "mc-actor/toon-face/",
-    "exports": [
-      {
-        "file": "mc-actor/src/toon-geom.ts",
-        "names": ["ribbon"]
-      }
-    ]
-  },
-  {
-    "reason": "A part of the scenes named in seen_in, which draw it in place.",
-    "seen_in": "mc-assets/particles/",
-    "exports": [
-      {
-        "file": "mc-assets/src/particles.ts",
-        "names": ["Particle", "animateTickChance"]
-      }
-    ]
-  },
-  {
-    "reason": "A part of the scenes named in seen_in, which draw it in place.",
-    "seen_in": "mc-assets/weather/",
-    "exports": [
-      {
-        "file": "mc-assets/src/weather.ts",
-        "names": ["rainSplashes"]
-      }
-    ]
-  },
-  {
-    "reason": "A part of the scenes named in seen_in, which draw it in place.",
     "seen_in": "real-actor/beats/",
     "exports": [
       {
@@ -392,32 +362,6 @@
       {
         "file": "real-actor/src/strand-hair.ts",
         "names": ["beardShade", "browlineShade", "earShade", "napeShade"]
-      }
-    ]
-  },
-  {
-    "reason": "A part of the scenes named in seen_in, which draw it in place.",
-    "seen_in": "templates/film/scene/",
-    "exports": [
-      {
-        "file": "mc-actor/src/carry.ts",
-        "names": ["makeCarry"]
-      },
-      {
-        "file": "mc-actor/src/clips.ts",
-        "names": ["clipNames", "keptBakes", "loadClip", "loadClips", "loadSource", "prefetchClips", "releaseSources", "withClipSources"]
-      },
-      {
-        "file": "mc-actor/src/feet.ts",
-        "names": ["makeFeet"]
-      },
-      {
-        "file": "mc-actor/src/mocap.ts",
-        "names": ["bakeClip", "bodyBoxes", "framesAt", "retargeter", "skeletonSource", "slerpPose"]
-      },
-      {
-        "file": "mc-actor/src/perform.ts",
-        "names": ["makePerformance"]
       }
     ]
   },
@@ -536,14 +480,6 @@
       {
         "file": "film-stage/src/transition-extension.ts",
         "names": ["cinemaTransitions", "extendedTransitions", "hasTransitionExtension", "registerTransitionExtension", "transitionExtension", "unregisterTransitionExtension"]
-      },
-      {
-        "file": "mc-assets/src/model.ts",
-        "names": ["assetJson", "blockParticleTexture", "blockStateKey", "disposeModelGroup", "disposeModelGroups"]
-      },
-      {
-        "file": "mc-assets/src/scene-assets.ts",
-        "names": ["readMinecraftArchives"]
       },
       {
         "file": "real-actor/src/eyes.ts",
@@ -790,58 +726,6 @@
         "names": ["validateVehicleTrips"]
       },
       {
-        "file": "mc-actor/src/checks.ts",
-        "names": ["footChecks"]
-      },
-      {
-        "file": "mc-actor/src/ease.ts",
-        "names": ["clamp01", "smooth", "walkEase"]
-      },
-      {
-        "file": "mc-actor/src/player.ts",
-        "names": ["addPose", "mouthAt"]
-      },
-      {
-        "file": "mc-actor/src/toon-catalog.ts",
-        "names": ["listToonExpressions"]
-      },
-      {
-        "file": "mc-actor/src/toon-expressions.ts",
-        "names": ["isToonFaceName"]
-      },
-      {
-        "file": "mc-actor/src/toon-face.ts",
-        "names": ["ERASE", "cuteFace", "fromGame", "toonLandmarks"]
-      },
-      {
-        "file": "mc-actor/src/toon-timeline.ts",
-        "names": ["FaceTimeline", "isTimelineFaceName", "toonFaceAt"]
-      },
-      {
-        "file": "mc-assets/src/mining.ts",
-        "names": ["blockHardness", "breakPlan", "crackStage", "destroyProgress", "miningTags"]
-      },
-      {
-        "file": "mc-assets/src/model-bounds.ts",
-        "names": ["modelBounds"]
-      },
-      {
-        "file": "mc-assets/src/particle-motion.ts",
-        "names": ["frameIndex"]
-      },
-      {
-        "file": "mc-assets/src/particles.ts",
-        "names": ["particleSet", "seededRandom"]
-      },
-      {
-        "file": "mc-assets/src/screen-effects.ts",
-        "names": ["lightBrightness", "viewAngles", "viewBlockingProbes"]
-      },
-      {
-        "file": "mc-assets/src/sky.ts",
-        "names": ["javaRandom", "waterVision"]
-      },
-      {
         "file": "real-actor/src/actor-fx.ts",
         "names": ["bakeModalWindTrack"]
       },
@@ -864,10 +748,6 @@
       {
         "file": "real-actor/src/puppet.ts",
         "names": ["between", "clamp01", "during", "findMouth", "held", "heldFace", "heldV", "patrol", "puppet", "solidRod"]
-      },
-      {
-        "file": "templates/film/src/scene.ts",
-        "names": ["applyEdit"]
       },
       {
         "file": "templates/real-film/src/scene.ts",

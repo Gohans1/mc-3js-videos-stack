@@ -65,7 +65,7 @@ priv fn sensitivity_kernel(b: f32) -> Vec<f32> {
         out.push(g)
         sum += g
     }
-    for i in 0..out.len() { out[i] = out[i] / sum }
+    for weight in mut out { weight = weight / sum }
     out
 }
 

@@ -1,6 +1,7 @@
 /// Damage with a known answer. A metric that misjudges one of these proves nothing about a port.
 namespace flip
 
+@derive(Copy)
 pub enum Damage {
     /// Nothing changed.
     None

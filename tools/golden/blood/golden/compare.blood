@@ -10,7 +10,7 @@ pub struct ShotResult {
     pub picture: str
 }
 
-@derive(std.Json)
+@derive(std.Json, Copy)
 pub struct Speed {
     pub original_ms: f64
     pub port_ms: f64
@@ -48,7 +48,7 @@ pub fn difference(expected: image.Image, actual: image.Image) -> Difference fail
 }
 
 pub fn save_picture(path: str, picture: image.Image) needs { std.sys.Fs } fails { Stop } {
-    let bytes = image.png_encode(picture.clone()) catch { _ => fail Stop { message: "cannot encode $path" } }
+    let bytes = image.png_encode(picture) catch { _ => fail Stop { message: "cannot encode $path" } }
     write_whole(path, bytes)?
 }
 
@@ -58,7 +58,7 @@ priv fn same() -> flip.Verdict {
 
 priv fn refused(id: str, error: str) -> SceneResult {
     let none = Speed { original_ms: 0.0, port_ms: 0.0 }
-    SceneResult { id: id.clone(), error: error.clone(), shots: [], first: none.clone(), steady: none.clone(), pass: false }
+    SceneResult { id: id.clone(), error: error.clone(), shots: [], first: none, steady: none, pass: false }
 }
 
 pub fn compare_scene(places: Places, id: str) -> SceneResult needs { std.sys.Fs } fails { Stop } {

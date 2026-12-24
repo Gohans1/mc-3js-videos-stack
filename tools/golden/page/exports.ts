@@ -13,7 +13,7 @@ if (!values.root || !values.scenes) throw new Error("usage: exports.ts --root <c
 const root = resolve(values.root);
 
 /** Packages with an exports table are read from it. The others are apps: these are the files that draw. */
-const PACKAGES = ["film-stage", "film-props", "film-worlds", "real-actor", "mc-actor", "mc-assets"];
+const PACKAGES = ["film-stage", "film-props", "film-worlds", "real-actor"];
 const ENTRIES: Record<string, string> = {
   "film-kit/lens": "packages/film-kit/src/lens.ts",
   "film-kit/shake": "packages/film-kit/src/shake.ts",
@@ -28,15 +28,9 @@ const ENTRIES: Record<string, string> = {
   "camera-lab/assets/AssetsStageController": "packages/camera-lab/src/assets/AssetsStageController.ts",
   "blood-studio/viewer/blood-viewer": "packages/blood-studio/viewer/src/blood-viewer.ts",
   "live-studio/render/accum": "packages/live-studio/render/accum.ts",
-  "templates/film/scene": "templates/film/src/scene.ts",
-  "templates/film/world": "templates/film/src/world.ts",
-  "templates/film/float-valve": "templates/film/src/float-valve.ts",
-  "templates/film/lookdev": "templates/film/src/lookdev.ts",
   "templates/real-film/scene": "templates/real-film/src/scene.ts",
   "templates/real-film/world": "templates/real-film/src/world.ts",
 };
-/** Page scripts export nothing; their scene covers the file itself. */
-const PAGES = ["film-kit-demo/main#main", "film-kit-demo/faces#faces", "live-studio/render/asset-preview#asset-preview"];
 
 const slashed = (path: string) => path.replaceAll("\\", "/");
 const nameOf = (file: string) => slashed(relative(root, file)).replace(/^packages\//, "");
@@ -130,7 +124,6 @@ const drawn = new Map<string, string[]>();
 const unknown = new Map<string, string>();
 for (const { id, covers } of scenes)
   for (const cover of covers) {
-    if (PAGES.includes(cover)) continue;
     const there = exported.get(cover);
     if (!there) unknown.set(cover, id);
     else drawn.set(there.id, [...(drawn.get(there.id) ?? []), id]);

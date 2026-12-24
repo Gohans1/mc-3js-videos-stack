@@ -25,8 +25,8 @@ pub fn record_path(places: Places, side: str, id: str) -> str { "${places.out}/$
 pub fn shot_path(places: Places, side: str, id: str, shot: u64) -> str { "${places.out}/$side/$id.$shot.png" }
 
 pub fn load_record(places: Places, side: str, id: str) -> Option<Record> needs { std.sys.Fs } {
-    let text = std.sys.Fs.read_text(record_path(places, side, id)) catch { _ => return .None }
-    let record = std.json.decode<Record>(text) catch { _ => return .None }
+    let text = std.sys.Fs.read_text(record_path(places, side, id)) catch { std.sys.IoError { .. } | std.Malformed { .. } => return .None }
+    let record = std.json.decode<Record>(text) catch { std.json.Bad { .. } => return .None }
     .Some(record)
 }
 
