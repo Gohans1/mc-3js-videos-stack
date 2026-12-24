@@ -17,7 +17,7 @@ Review: two separate reviewers per category, three for blood-studio. Each seat l
 | live-studio-spec | running | - | - |
 | issue-writer | preparing | - | - |
 | shader-skill | running | - | - |
-| films-survey | done, branch t3/survey-film-port-needs | seat A round 1: 3 blockers (film statuses, stock postprocessing effects, lion_edit scripts); seat B round 1 running | - |
+| films-survey | done, branch t3/survey-film-port-needs | seat A round 1: 3 blockers (film statuses, stock postprocessing effects, lion_edit scripts); seat B round 1: 8 blockers (mc-actor feature gaps, changed camera and walk curves, cartoon kit in 21 films, render jitter, legacy stages, GPU lock, film destination, sound and tools); worker fixing, then fresh reviewers for both seats | - |
 
 ## Waiting on wave 0
 
@@ -25,6 +25,13 @@ Review: two separate reviewers per category, three for blood-studio. Each seat l
 - Needs blood-core: scripts (find, search, semantic, evals / real-asset, real-cast / sound, voice, media / review / setup, vault, ci, lint), film-physics + film-kit, clip-catalog, script-desk, blood-studio tools and perf.
 - Needs live-studio-spec and blood-core: Live Studio render pipeline, server and CLI, full UI, lite UI, checks.
 - Last: skills and docs, third-party, films, sync with origin/master, `AGENTS.md` proposals.
+
+## Decisions for the films category
+
+- `mc-actor` regains the features films use (feet `ground`, performance `fly`/`phase`/`cruise`/`clipTime`, player `jointsNow`/`armReach`) before any film is ported.
+- Shared functions keep master's curves. A film whose motion depended on an old curve passes it in or owns it. Camera, pose and feet are compared as numbers before pixels.
+- One shared cartoon face module covers all six vendored variants. Finished faces do not change.
+- Ported film source lives in `films/`, tracked by its own local-only git repository. Assets are copied to `E:\mc-webgpu\films-assets` and linked. Only the owner deletes legacy copies.
 
 ## Open points
 
