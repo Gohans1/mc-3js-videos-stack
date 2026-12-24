@@ -26,10 +26,10 @@ The owner listed 25 entries to study. Each gets a file in `reference-repos/`; ma
 
 | Survey | Repositories | State |
 | --- | --- | --- |
-| refs-water-sky | Zicore/swash, karanganesan/ocean-live, apekshik/anywater, lovisdotio/cloud-lab, Michalogene/cloud-atlas, maxliebscher WateryJS and AllWeatherJS | survey done on t3/survey-water-sky-references (491b86e7), eight categories proposed, 31 upstream.json entries; keep both sides of upstream.json when merging with refs-tools; review round 1 when RAM allows |
+| refs-water-sky | Zicore/swash, karanganesan/ocean-live, apekshik/anywater, lovisdotio/cloud-lab, Michalogene/cloud-atlas, maxliebscher WateryJS and AllWeatherJS | survey done on t3/survey-water-sky-references (491b86e7), eight categories proposed, 31 upstream.json entries; keep both sides of upstream.json when merging with refs-tools; review round 1 running |
 | refs-nature-vfx | SamG-Coder/ProcThreeTree, the other maxliebscher repositories, 00vchannel/00GameDevs-VFX-Library, kevintngo/vfx-forge, sdf-worlds | running |
 | refs-engines | dimforge/rapier, voyager-so/physika, ycwdjb599-hub/ThreadFit, IanCadle/Gelatin, Simon8425/Bacuch-1565, meshy-dev/ThreeRT | running |
-| refs-tools | MengTo/Skills, Jakubantalik/transitions.dev, DeepanshuMishraa/sheet, azakhary/humanoit, Bndrwe/bob, NVlabs/nanolize, Baku, gokayfem/shader-skills, gokayfem/glsl-studies | survey done on t3/research-3d-ai-tools (5f520d6e), six categories proposed; round 1: 6 and 6 blockers, fixed in e5d8741d; round 2 waits for free RAM |
+| refs-tools | MengTo/Skills, Jakubantalik/transitions.dev, DeepanshuMishraa/sheet, azakhary/humanoit, Bndrwe/bob, NVlabs/nanolize, Baku, gokayfem/shader-skills, gokayfem/glsl-studies | survey done on t3/research-3d-ai-tools (5f520d6e), six categories proposed; round 1: 6 and 6 blockers, fixed in e5d8741d; round 2 running |
 
 jasonkneen/sdf-worlds returns 404. The top of the list is confirmed; the bottom of the screenshots shows "Load more", so there may be a few more.
 
