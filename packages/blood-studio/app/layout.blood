@@ -98,7 +98,7 @@ pub fn frame_of(s: app.Model, width: f32) -> app.Frame {
     let panel_w: f32 = if !open { 0.0 } else if narrow { width } else { std.num.clamp(std.f32.round(width * 0.3), 380.0, 600.0) }
     let side = !narrow && (!open || width - panel_w - SIDEBAR_W >= RESULTS_MIN_W)
     let main_w = std.num.max(width - panel_w - if side { SIDEBAR_W } else { 0.0 }, 0.0)
-    let chips = app.chips_of(s, main_w - GRID_PAD * 2.0)
+    let chips = app.chips_of(s, main_w - EDGE * 2.0)
     let rows = chips.rows.len().to_f32()
     let head_h = BAR_H + if rows > 0.0 { rows * (CHIP_H + CHIP_GAP) - CHIP_GAP + CHIPS_END } else { 0.0 }
     app.Frame { side, alone: open && narrow, panel_w, main_w, head_h, chips }

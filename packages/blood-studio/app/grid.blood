@@ -8,6 +8,8 @@ const CARD_TOUCH_W: f32 = 160.0
 pub const CARD_LABEL_H: f32 = 48.0
 /// Around the picture, so that a card shows its state on every side of it.
 pub const CARD_PAD: f32 = 6.0
+/// From the edge to the pictures: what stands over the cards lines up with these.
+pub const EDGE: f32 = GRID_PAD + CARD_PAD
 /// Below the last row.
 const GRID_END: f32 = 12.0
 const OVERSCAN_ROWS: u64 = 1

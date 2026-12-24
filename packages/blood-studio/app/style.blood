@@ -57,6 +57,7 @@ pub struct Palette {
     pub small_center: ui.StyleId
     /// A letter that stands for a picture.
     pub sign: ui.StyleId
+    pub sign_large: ui.StyleId
     /// What a row does, shown while the pointer is on the row.
     pub hint: ui.StyleId
     pub label: ui.StyleId
@@ -119,6 +120,7 @@ pub fn palette(mut v: ui.View<app.Msg>) -> app.Palette {
         small_right: v.style(ui.Style { text_align: .Some(.Right), ..letters(app.SMALL, FAINT) })
         small_center: v.style(ui.Style { text_align: .Some(.Center), ..letters(app.SMALL, FAINT) })
         sign: v.style(ui.Style { text_align: .Some(.Center), ..letters(app.SIGN, FAINT) })
+        sign_large: v.style(ui.Style { text_align: .Some(.Center), ..letters(app.SIGN_LARGE, FAINT) })
         hint: v.style(ui.Style { opacity: 0.0, hover_opacity: .Some(1.0), inherit_hover: true, text_align: .Some(.Right), ..letters(app.SMALL, SOFT) })
         label: v.style(letters(app.LABEL, FAINT))
         star: v.style(letters(app.BODY, AMBER))
