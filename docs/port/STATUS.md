@@ -2,7 +2,7 @@
 
 The orchestrator updates this after every change. Child threads branch from `webgpu-blood` and are merged after review.
 
-Limits: 15 agents at once, all Opus 5.6 medium. RAM is the real limit; started at 6 with 3.8 GB free. Start nothing new below 3 GB free.
+Limits: 15 agents at once, all Opus 5.6 medium. RAM is the real limit: it fell to 1 GB on 2026-12-25 with 15 agents and the airport bake. Read free RAM in one step and start agents in the next, only above 4 GB. Workers run tests one package at a time.
 
 Review: two separate reviewers per category, three for blood-studio. Each seat loops, with a fresh reviewer every round, until a round reports two blockers or fewer.
 
