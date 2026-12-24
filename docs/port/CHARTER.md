@@ -22,6 +22,10 @@ The owner decided on 2026-12-25 not to port Minecraft. This outranks every other
 - Code that serves both keeps its realistic half and is ported without the Minecraft half. List what was left out in your report.
 - Do not use Minecraft scenes as comparison pictures. Use realistic ones.
 
+## Out of scope: film projects
+
+The port covers only files this repository tracks. No film project is ported, and nothing of Jeff's is read, changed or moved.
+
 ## Owner requirements
 
 - 100% coverage. No file is forgotten.

@@ -24,11 +24,11 @@ Review: two separate reviewers per category, three for blood-studio. Each seat l
 - Needs gpu-core and golden: film-stage (materials, nature, water / lights, shadows, sky, volumetrics / transitions, titles, grade), film-props, film-worlds, real-actor, camera-lab, templates/real-film, blood-studio viewer.
 - Needs blood-core: scripts (find, search, semantic, evals / real-asset, real-cast / sound, voice, media / review / setup, vault, ci, lint), film-physics + film-kit, clip-catalog, script-desk, blood-studio tools and perf.
 - Needs live-studio-spec and blood-core: Live Studio render pipeline, server and CLI, full UI, lite UI, checks.
-- Last: skills and docs, third-party, airport-world, sync with origin/master, `AGENTS.md` proposals.
+- Last: skills and docs, third-party, sync with origin/master, `AGENTS.md` proposals.
 
 ## Scope change 2026-12-25: no Minecraft
 
-The owner dropped Minecraft; see the charter. 61 of the 68 surveyed film entries import a Minecraft package, so films-survey was stopped. The only live realistic film is `airport-world`, which another session is still building: port it and `film-worlds` after that branch settles. `goats` is realistic but abandoned. The owner also dropped Jeff's film project: nothing from `jeff/main` or its films is ported or merged. Its branch and files stay untouched.
+The owner dropped Minecraft; see the charter. 61 of the 68 surveyed film entries import a Minecraft package, so films-survey was stopped. No film project is ported, `airport-world` included: the port covers what this repository tracks and nothing else. Package work from other branches arrives only through `origin/master`. The owner also dropped Jeff's film project: nothing from `jeff/main` or its films is ported or merged. Its branch and files stay untouched.
 
 ## Open points
 
