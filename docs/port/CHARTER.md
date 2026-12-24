@@ -13,6 +13,15 @@ three.js stays. Film code and the three.js picture layer stay TypeScript, becaus
 
 The owner asked for completeness over speed: time and tokens are not a reason to skip, stub, shrink or postpone work. If something truly cannot be ported, prove it (see Ledger).
 
+## Out of scope: Minecraft
+
+The owner decided on 2026-12-25 not to port Minecraft. This outranks every other line here, including full coverage and "no behaviour change".
+
+- Out: `packages/mc-actor`, `packages/mc-assets`, `packages/film-kit-demo`, `templates/film`, `scripts/mc`, Minecraft films, the cartoon face kit, and any command, test, panel, preview or search source that exists only for Minecraft.
+- Leave that code as it is: do not port, fix, test, optimise or delete it. Its ledger disposition is `minecraft`.
+- Code that serves both keeps its realistic half and is ported without the Minecraft half. List what was left out in your report.
+- Do not use Minecraft scenes as comparison pictures. Use realistic ones.
+
 ## Owner requirements
 
 - 100% coverage. No file is forgotten.
@@ -44,7 +53,7 @@ The owner asked for completeness over speed: time and tokens are not a reason to
 
 ## Ledger
 
-`docs/port/ledger` accounts for every tracked file with one disposition: `blood`, `webgpu`, `ts-host`, `data`, `docs`, `delete` or `keep`.
+`docs/port/ledger` accounts for every tracked file with one disposition: `blood`, `webgpu`, `ts-host`, `data`, `docs`, `delete`, `keep` or `minecraft`.
 
 - `keep` and `ts-host` need a written reason naming the concrete blocker. "Hard", "large" and "works already" are not reasons.
 - Code that needs Blender's `bpy` or a machine-learning runtime with no native library may stay, as the thinnest possible script behind a Blood command.
