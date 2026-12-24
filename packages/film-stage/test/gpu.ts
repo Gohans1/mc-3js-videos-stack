@@ -1,47 +1,65 @@
-import { existsSync } from "node:fs";
-import { resolve } from "node:path";
-
-import { resolveChrome } from "../../live-studio/src/chrome-path.mjs";
-import { CHROME_HYGIENE_ARGV, createWebViewProfile, removeProfileDir } from "../../../scripts/webview-profile.ts";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import {
+  CHROME_HYGIENE_ARGV,
+  createWebViewProfile,
+  removeProfileDir,
+} from "../../../scripts/webview-profile.ts";
 
 const CHROME_ARGV = [
-  "--enable-unsafe-swiftshader",
-  "--use-angle=swiftshader",
+  "--headless",
+  "--enable-unsafe-webgpu",
+  "--use-webgpu-adapter=swiftshader",
+  "--remote-debugging-port=0",
+  "--disable-background-timer-throttling",
+  "--disable-renderer-backgrounding",
   ...CHROME_HYGIENE_ARGV,
+  "about:blank",
 ];
 
-let sharedProfileDir: string | null = null;
-let exitHooksRegistered = false;
+let sharedChrome: Promise<string> | null = null;
 
-function resolveChromePath(): string | undefined {
-  const candidate = resolveChrome(resolve(import.meta.dir, ".."), undefined);
-  return existsSync(candidate) ? candidate : undefined;
+function resolveChromePath(): string {
+  const found = [
+    process.env.CHROME,
+    "C:/Program Files/Google/Chrome/Application/chrome.exe",
+    "C:/Program Files (x86)/Google/Chrome/Application/chrome.exe",
+    process.env.LOCALAPPDATA && `${process.env.LOCALAPPDATA}/Google/Chrome/Application/chrome.exe`,
+    Bun.which("google-chrome"),
+    Bun.which("chromium"),
+  ].find((path): path is string => !!path && existsSync(path));
+  if (!found) throw new Error("GPU tests need full Chrome: install it or set CHROME to its path");
+  return found;
 }
 
-function releaseSharedChrome() {
-  const dir = sharedProfileDir;
-  sharedProfileDir = null;
-  try {
-    Bun.WebView.closeAll();
-  } catch {
-    void 0;
+async function launchChrome(): Promise<string> {
+  const profileDir = createWebViewProfile("film-stage-chrome-");
+  const chrome = Bun.spawn([resolveChromePath(), `--user-data-dir=${profileDir}`, ...CHROME_ARGV], {
+    stdio: ["ignore", "ignore", "ignore"],
+  });
+  chrome.unref();
+  let released = false;
+  const release = () => {
+    if (released) return;
+    released = true;
+    try {
+      Bun.WebView.closeAll();
+    } catch {
+      void 0;
+    }
+    chrome.kill();
+    removeProfileDir(profileDir);
+  };
+  process.once("beforeExit", release);
+  process.once("exit", release);
+  const portFile = join(profileDir, "DevToolsActivePort");
+  for (let waited = 0; waited < 30_000; waited += 25) {
+    const [port, path] = existsSync(portFile) ? readFileSync(portFile, "utf8").split("\n") : [];
+    if (port && path) return `ws://127.0.0.1:${port}${path.trim()}`;
+    if (chrome.exitCode !== null) throw new Error(`Chrome exited with ${chrome.exitCode}`);
+    await Bun.sleep(25);
   }
-  if (dir) removeProfileDir(dir);
-}
-
-function registerExitHooks() {
-  if (exitHooksRegistered) return;
-  exitHooksRegistered = true;
-  process.once("beforeExit", releaseSharedChrome);
-  process.once("exit", releaseSharedChrome);
-}
-
-function ensureSharedProfileDir(): string {
-  if (!sharedProfileDir) {
-    sharedProfileDir = createWebViewProfile("film-stage-chrome-");
-    registerExitHooks();
-  }
-  return sharedProfileDir;
+  throw new Error("Chrome opened no debugging port in 30s");
 }
 
 export async function openPage(
@@ -68,7 +86,7 @@ export async function openPage(
       const file = files.get(new URL(req.url).pathname);
       if (file) return new Response(file);
       return new Response(
-        `<!doctype html>${links.join("")}<script type="module" src="${entryJs}"></script>`,
+        `<!doctype html>${links.join("")}<script>const pageErrors = [];addEventListener("error", (e) => pageErrors.push(String(e.error?.stack ?? e.message)));addEventListener("unhandledrejection", (e) => pageErrors.push(String(e.reason?.stack ?? e.reason)));</script><script type="module" src="${entryJs}"></script>`,
         {
           headers: { "content-type": "text/html" },
         },
@@ -87,17 +105,12 @@ export async function openPage(
     }
   };
   try {
-    const profileDir = ensureSharedProfileDir();
-    const chromePath = resolveChromePath();
-    const backend: { type: "chrome"; argv: string[]; path?: string } = chromePath
-      ? { type: "chrome", path: chromePath, argv: CHROME_ARGV }
-      : { type: "chrome", argv: CHROME_ARGV };
-    const view = new Bun.WebView({
-      backend,
-      dataStore: { directory: profileDir },
-    });
+    sharedChrome ??= launchChrome();
+    const view = new Bun.WebView({ backend: { type: "chrome", url: await sharedChrome } });
     closeView = () => view.close();
     await view.navigate(server.url.href);
+    const errors = (await view.evaluate("pageErrors")) as string[];
+    if (errors.length > 0) throw new Error(`${entry} failed to load:\n${errors.join("\n")}`);
     return {
       run: <T>(expr: string) => view.evaluate(expr) as Promise<T>,
       close,

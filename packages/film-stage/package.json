@@ -33,6 +33,8 @@
     "./vdb": "./src/vdb.ts",
     "./particles": "./src/particles.ts",
     "./flipbook": "./src/flipbook.ts",
+    "./renderer": "./src/renderer.ts",
+    "./picture": "./src/picture.ts",
     "./post": "./src/post.ts",
     "./programs": "./src/programs.ts",
     "./post-meta": "./src/post-meta.ts",

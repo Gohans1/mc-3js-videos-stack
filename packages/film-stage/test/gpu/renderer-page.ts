@@ -1,0 +1,175 @@
+import { sRGBTransferOETF, texture as sampleOf, uniform, vec4 } from "three/tsl";
+import * as THREE from "three/webgpu";
+
+import { Picture } from "../../src/picture.ts";
+import { createFilmRenderer, type FilmRenderer } from "../../src/renderer.ts";
+
+const W = 320;
+const H = 180;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x203040);
+const camera = new THREE.PerspectiveCamera(40, W / H, 0.1, 50);
+camera.position.set(0, 1.5, 6);
+camera.lookAt(0, 0.5, 0);
+const sun = new THREE.DirectionalLight(0xffffff, 3);
+sun.position.set(3, 5, 4);
+sun.castShadow = true;
+scene.add(sun, new THREE.HemisphereLight(0xffffff, 0x332211, 0.8));
+const floor = new THREE.Mesh(
+  new THREE.PlaneGeometry(12, 12).rotateX(-Math.PI / 2),
+  new THREE.MeshStandardMaterial({ color: 0x888888, roughness: 0.8 }),
+);
+floor.receiveShadow = true;
+const ball = new THREE.Mesh(
+  new THREE.SphereGeometry(0.7, 48, 32),
+  new THREE.MeshPhysicalMaterial({ color: 0xc04020, roughness: 0.3, clearcoat: 1 }),
+);
+ball.castShadow = true;
+scene.add(floor, ball);
+
+const linear = new THREE.RenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4 });
+const exposure = uniform(1);
+const develop = new THREE.NodeMaterial();
+develop.fragmentNode = vec4(
+  sRGBTransferOETF(sampleOf(linear.texture).rgb.mul(exposure).clamp(0, 1)),
+  1,
+);
+const developQuad = new THREE.QuadMesh(develop);
+
+const overlay = new THREE.Scene();
+const overlayCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+const veil = new THREE.Mesh(
+  new THREE.PlaneGeometry(1, 2).translate(-0.5, 0, 0),
+  new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.5 }),
+);
+veil.visible = false;
+overlay.add(veil);
+
+function draw(renderer: FilmRenderer, t: number) {
+  renderer.beginFrame(t);
+  ball.position.set(Math.sin(t * 2), 0.7 + Math.abs(Math.sin(t * 3)), Math.cos(t));
+  renderer.setRenderTarget(linear);
+  renderer.render(scene, camera);
+  renderer.setRenderTarget(null);
+  renderer.picture.pass(developQuad);
+  renderer.picture.over(overlay, overlayCamera);
+  renderer.picture.present();
+}
+
+const canvas = document.createElement("canvas");
+document.body.append(canvas);
+const ready = createFilmRenderer(canvas, W, H);
+
+const hash = async (bytes: Uint8Array) =>
+  Array.from(
+    new Uint8Array(await crypto.subtle.digest("SHA-256", bytes as BufferSource)).slice(0, 8),
+  )
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+
+const canvasBytes = () => {
+  const copy = new OffscreenCanvas(W, H);
+  const ink = copy.getContext("2d")!;
+  ink.drawImage(canvas, 0, 0);
+  return new Uint8Array(ink.getImageData(0, 0, W, H).data.buffer);
+};
+
+const tests = {
+  async describe() {
+    const renderer = await ready;
+    return {
+      webgpu: (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend,
+      shadow: renderer.shadowMap.enabled && renderer.shadowMap.type === THREE.PCFShadowMap,
+      toneMapping: renderer.toneMapping === THREE.NoToneMapping,
+      size: [canvas.width, canvas.height],
+      picture: [renderer.picture.width, renderer.picture.height],
+    };
+  },
+  async jump() {
+    const renderer = await ready;
+    const at: Record<string, string[]> = {};
+    for (const t of [1, 7.25, 1, 0, 7.25, 1]) {
+      draw(renderer, t);
+      const shown = canvasBytes();
+      const read = await renderer.picture.read();
+      await renderer.settled();
+      const differ = shown.reduce((n, v, i) => n + Number(v !== read[i]), 0);
+      (at[t] ??= []).push(`${await hash(read)} canvas differs by ${differ}`);
+    }
+    return at;
+  },
+  async veil() {
+    const renderer = await ready;
+    const middle = async () => {
+      draw(renderer, 1);
+      const px = await renderer.picture.read();
+      const at = (x: number, y: number) => [...px.subarray((y * W + x) * 4, (y * W + x) * 4 + 3)];
+      return { left: at(20, 20), right: at(300, 20), leftFloor: at(20, 170) };
+    };
+    veil.visible = false;
+    const before = await middle();
+    veil.visible = true;
+    const after = await middle();
+    veil.visible = false;
+    await renderer.settled();
+    return { before, after };
+  },
+  async drawInto() {
+    const renderer = await ready;
+    const other = new Picture(renderer, W, H);
+    draw(renderer, 1);
+    const main = await hash(await renderer.picture.read());
+    renderer.drawInto(other, () => draw(renderer, 7.25));
+    const result = {
+      kept: main === (await hash(await renderer.picture.read())),
+      differs: main !== (await hash(await other.read())),
+    };
+    other.dispose();
+    return result;
+  },
+  async badShader() {
+    const renderer = await ready;
+    renderer.device.createShaderModule({ code: "not wgsl" });
+    return renderer.settled().then(
+      () => "no error",
+      (e: Error) => `${e.name}: ${e.message}`,
+    );
+  },
+  async lost() {
+    const renderer = await createFilmRenderer(document.createElement("canvas"), 8, 8);
+    renderer.onDeviceLost({
+      api: "WebGPU",
+      message: "test",
+      reason: null,
+      originalEvent: null,
+    } as never);
+    try {
+      draw(renderer, 0);
+      return "no error";
+    } catch (e) {
+      return String(e);
+    }
+  },
+  async noGpu() {
+    const real = navigator.gpu;
+    const results: string[] = [];
+    for (const gpu of [undefined, { requestAdapter: async () => null }]) {
+      Object.defineProperty(navigator, "gpu", { value: gpu, configurable: true });
+      results.push(
+        await createFilmRenderer(document.createElement("canvas"), 8, 8).then(
+          () => "no error",
+          (e: Error) => `${e.name}: ${e.message}`,
+        ),
+      );
+    }
+    Object.defineProperty(navigator, "gpu", { value: real, configurable: true });
+    return results;
+  },
+  async png() {
+    const renderer = await ready;
+    draw(renderer, 1);
+    return canvas.toDataURL("image/png");
+  },
+};
+Object.assign(globalThis, tests);
