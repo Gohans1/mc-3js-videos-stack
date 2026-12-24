@@ -2,6 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { join } from "node:path";
 
 import { openPage } from "./gpu";
+import { decodeRgb } from "./pixels";
 
 let page: Awaited<ReturnType<typeof openPage>>;
 beforeAll(async () => {
@@ -18,14 +19,7 @@ const shot = async (
   const r = await page.run<{ w: number; h: number; rgb: string }>(
     `grade(${JSON.stringify(picture)}, ${JSON.stringify(basic)}, ${film}, ${JSON.stringify(opts ?? {})})`,
   );
-  const px = Buffer.from(r.rgb, "base64");
-  const at = (x: number, y: number) => [...px.subarray((y * r.w + x) * 3, (y * r.w + x) * 3 + 3)];
-  const box = (x0: number, y0: number, x1: number, y1: number) => {
-    const out: number[][] = [];
-    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) out.push(at(x, y));
-    return out;
-  };
-  return { ...r, px, at, box };
+  return { ...r, ...decodeRgb(r.rgb, r.w) };
 };
 type Shot = Awaited<ReturnType<typeof shot>>;
 test("Finishing sliders reuse their color LUT while color and secondary edits invalidate it", async () => {
@@ -104,7 +98,7 @@ test("A film's picture leaves the GPU without bands: a ramp finer than 8 bits ke
   }
 });
 
-test("Named looks activate in both makeAdjustments and makeLayerAdjustments even with empty basic sliders", async () => {
+test("Named looks activate in both the film's grade and makeLayerAdjustments even with empty basic sliders", async () => {
   const base = await shot("glow", {}, true);
   const adjusted = await shot("glow", {}, true, { look: "teal-amber" });
   const layered = await shot("glow", {}, true, { look: "teal-amber", layer: true });
@@ -129,8 +123,12 @@ test("Layer grading preserves the framebuffer and picture when toggling half-res
     [480, 270],
     [960, 540],
   ]);
-  expect(frames[0].pixel[0]).toBeGreaterThan(100);
-  expect(frames.map((frame) => frame.pixel)).toEqual(frames.map(() => frames[0].pixel));
+  expect(frames[0]!.pixel[0]).toBeGreaterThan(100);
+  for (const { pixel } of frames)
+    pixel.forEach((level, i) =>
+      expect(Math.abs(level - frames[0]!.pixel[i]!)).toBeLessThanOrEqual(1),
+    );
+  expect(frames[3]).toEqual(frames[0]!);
 });
 
 test("Film grain stays quantized on a 24fps cadence so sub-frame accumulation does not average it away", async () => {

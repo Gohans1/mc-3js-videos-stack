@@ -204,10 +204,13 @@ const sourceMaterial = (state: { material: THREE.Material; renderer: THREE.WebGP
 
 function uniformNodeFor(name: string, value: unknown): THREE.Node {
   if (value instanceof THREE.Texture) {
-    if (value instanceof THREE.Data3DTexture) return texture3D(value) as unknown as THREE.Node;
-    if ((value as THREE.CubeTexture).isCubeTexture)
-      return cubeTexture(value as THREE.CubeTexture) as unknown as THREE.Node;
-    const node = texture(value);
+    const node = (
+      value instanceof THREE.Data3DTexture
+        ? texture3D(value)
+        : (value as THREE.CubeTexture).isCubeTexture
+          ? cubeTexture(value as THREE.CubeTexture)
+          : texture(value)
+    ) as unknown as THREE.TextureNode;
     node.mergeable = false;
     return node as unknown as THREE.Node;
   }

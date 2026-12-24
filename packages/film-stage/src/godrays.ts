@@ -3,7 +3,6 @@ import * as THREE from "three/webgpu";
 
 import type { GodraysState } from "./lights-meta";
 import {
-  emptyTexture,
   type Inputs,
   type ScreenFrame,
   ScreenPass,
@@ -11,6 +10,7 @@ import {
   screenShader,
   type ScreenStep,
   type ScreenView,
+  textureSlot,
 } from "./screen-effect";
 
 export type GodraysLight = THREE.DirectionalLight | THREE.PointLight;
@@ -147,7 +147,7 @@ export class Godrays implements ScreenStep {
   readonly #spread = uniform(200);
   readonly #variance = uniform(0.1);
   readonly #tint = uniform(new THREE.Vector3(1, 1, 1));
-  readonly #rays = texture(emptyTexture()) as THREE.TextureNode;
+  readonly #rays = textureSlot();
   readonly #smooth: ScreenPass;
   readonly #blend: ScreenPass;
   readonly #resolutionScale: number;

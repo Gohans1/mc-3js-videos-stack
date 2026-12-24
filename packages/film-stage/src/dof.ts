@@ -1,5 +1,5 @@
 import { blurPx, dofParams } from "film-kit/lens";
-import { texture, uniform } from "three/tsl";
+import { uniform } from "three/tsl";
 import * as THREE from "three/webgpu";
 
 import {
@@ -14,6 +14,7 @@ import {
   screenShader,
   type ScreenStep,
   type ScreenView,
+  textureSlot,
 } from "./screen-effect";
 import { common } from "./shader-functions";
 import { wgslLibrary } from "./wgsl-library";
@@ -260,7 +261,7 @@ export type DofUpdate = {
 };
 
 const BYTES = { type: THREE.UnsignedByteType, format: THREE.RGFormat } as const;
-const node = () => texture(emptyTexture()) as THREE.TextureNode;
+const node = () => textureSlot();
 
 export class DepthOfField implements ScreenStep {
   readonly name = "depth of field";

@@ -1,4 +1,4 @@
-import { texture, uniform } from "three/tsl";
+import { uniform } from "three/tsl";
 import * as THREE from "three/webgpu";
 
 import {
@@ -23,11 +23,12 @@ import {
   type ScreenShader,
   screenShader,
   type ScreenView,
+  textureSlot,
 } from "./screen-effect";
 import { wgslLibrary } from "./wgsl-library";
 
 type Buffer = THREE.TextureNode;
-const buffer = (from?: THREE.Texture | null) => texture(from ?? emptyTexture()) as Buffer;
+const buffer = (from?: THREE.Texture | null) => textureSlot(from ?? undefined) as Buffer;
 
 const binomial = (n: number): number[] => {
   let row = [1];

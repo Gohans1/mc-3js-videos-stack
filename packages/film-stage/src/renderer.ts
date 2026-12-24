@@ -1,3 +1,4 @@
+import { RectAreaLightTexturesLib } from "three/addons/lights/RectAreaLightTexturesLib.js";
 import * as THREE from "three/webgpu";
 
 import { withDepthHooks } from "./material-hooks.ts";
@@ -20,6 +21,8 @@ interface NodeClock {
 }
 
 const live = new Set<FilmRenderer>();
+
+THREE.RectAreaLightNode.setLTC(RectAreaLightTexturesLib.init());
 
 THREE.setConsoleFunction((type, message, ...params) => {
   console[type](message, ...params);

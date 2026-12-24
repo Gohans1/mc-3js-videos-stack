@@ -1,4 +1,4 @@
-import { texture, uniform } from "three/tsl";
+import { uniform } from "three/tsl";
 import * as THREE from "three/webgpu";
 
 import type { CameraOptics } from "./animate-meta";
@@ -11,6 +11,7 @@ import {
   screenShader,
   ScreenView,
   TargetPool,
+  textureSlot,
 } from "./screen-effect";
 import { type CustomVelocityHandler, VELOCITY_EFFECTS, type VelocityFrame } from "./velocity-meta";
 import { wgslLibrary } from "./wgsl-library";
@@ -195,7 +196,7 @@ export function makeVelocity(
 ) {
   const view = new ScreenView();
   const pool = new TargetPool();
-  const blurred = texture(emptyTexture()) as THREE.TextureNode;
+  const blurred = textureSlot();
   const reach = uniform(new THREE.Vector2());
   const lens = {
     uBlur: uniform(0),

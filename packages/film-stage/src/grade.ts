@@ -1,4 +1,4 @@
-import { texture, uniform } from "three/tsl";
+import { uniform } from "three/tsl";
 import * as THREE from "three/webgpu";
 
 import { ADJUSTMENTS, type BasicGrade, colorGrade } from "./grade-color";
@@ -10,7 +10,6 @@ import { VignetteEffect } from "./post-lens";
 import type { FilmRenderer } from "./renderer";
 import {
   type Color,
-  emptyTexture,
   fuse,
   OutputPass,
   runSteps,
@@ -23,6 +22,7 @@ import {
   type ScreenStep,
   ScreenView,
   TargetPool,
+  textureSlot,
 } from "./screen-effect";
 import { wgslLibrary } from "./wgsl-library";
 
@@ -215,8 +215,8 @@ class DetailEffect extends ScreenEffect {
   declare clarity: number;
   declare halation: number;
   declare soften: number;
-  readonly #fine = texture(emptyTexture()) as THREE.TextureNode;
-  readonly #broad = texture(emptyTexture()) as THREE.TextureNode;
+  readonly #fine = textureSlot();
+  readonly #broad = textureSlot();
   readonly #blurs: [GaussianBlur, GaussianBlur];
 
   constructor(view: ScreenView) {

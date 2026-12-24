@@ -2,7 +2,7 @@ import {
   context,
   premultiplyAlpha,
   sRGBTransferOETF,
-  texture,
+  uniformTexture,
   unpremultiplyAlpha,
   vec4,
 } from "three/tsl";
@@ -46,7 +46,7 @@ export class Picture {
   ) {
     this.#front = target(width, height);
     this.#back = target(width, height);
-    this.node = texture(this.#front.texture) as THREE.TextureNode;
+    this.node = uniformTexture(this.#front.texture) as THREE.TextureNode;
     const material = new THREE.NodeMaterial();
     material.name = "picture to canvas";
     material.depthTest = material.depthWrite = false;

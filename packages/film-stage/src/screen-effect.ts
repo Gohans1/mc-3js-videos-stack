@@ -3,8 +3,8 @@ import {
   screenCoordinate,
   screenSize,
   select,
-  texture,
   uniform,
+  uniformTexture,
   vec2,
   vec4,
   wgslFn,
@@ -66,6 +66,9 @@ EMPTY.needsUpdate = true;
 
 export const emptyTexture = (): THREE.Texture => EMPTY;
 
+export const textureSlot = (value: THREE.Texture = EMPTY): THREE.TextureNode =>
+  uniformTexture(value) as THREE.TextureNode;
+
 export class ScreenView {
   readonly time = uniform(0);
   readonly near = uniform(0.1);
@@ -75,7 +78,7 @@ export class ScreenView {
   readonly inverseProjection = uniform(new THREE.Matrix4());
   readonly cameraWorld = uniform(new THREE.Matrix4());
   readonly cameraPosition = uniform(new THREE.Vector3());
-  readonly depth = texture(EMPTY) as THREE.TextureNode;
+  readonly depth = textureSlot();
 
   look(camera: THREE.Camera): void {
     const { near = 0.1, far = 100 } = camera as THREE.PerspectiveCamera;
@@ -157,7 +160,7 @@ export function screenShader(name: string, body: string, ...uses: object[]): Scr
 }
 
 export class ScreenPass {
-  readonly source = texture(EMPTY) as THREE.TextureNode;
+  readonly source = textureSlot();
   readonly #material = new THREE.NodeMaterial();
   readonly #quad: THREE.QuadMesh;
 

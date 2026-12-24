@@ -13,6 +13,7 @@ import {
   screenShader,
   type ScreenStep,
   type ScreenView,
+  textureSlot,
 } from "./screen-effect";
 import { wgslLibrary } from "./wgsl-library";
 
@@ -250,7 +251,7 @@ const occlusionFor = cached(occlusion);
 const denoiseFor = cached(denoise);
 const compositeFor = cached((_, half) => composite(half));
 
-const node = () => texture(emptyTexture()) as THREE.TextureNode;
+const node = () => textureSlot();
 
 export interface AmbientOcclusionOptions extends AOConfig {
   qualityMode: AOQualityMode;

@@ -1,7 +1,7 @@
-import { screenCoordinate, texture, vec4 } from "three/tsl";
+import { screenCoordinate, vec4 } from "three/tsl";
 import * as THREE from "three/webgpu";
 
-import { emptyTexture, type ScreenView } from "./screen-effect";
+import { emptyTexture, type ScreenView, textureSlot } from "./screen-effect";
 
 export type MaskScope = "marked" | "transparent";
 
@@ -20,7 +20,7 @@ const collect = (node: THREE.Object3D, scope: MaskScope, found: THREE.Object3D[]
 };
 
 export class EffectMask {
-  readonly node = texture(emptyTexture()) as THREE.TextureNode;
+  readonly node = textureSlot();
   readonly #depth = new THREE.NodeMaterial();
   readonly #quad: THREE.QuadMesh;
   #target: THREE.RenderTarget | null = null;

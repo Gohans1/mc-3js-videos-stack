@@ -1,20 +1,10 @@
-import {
-  attribute,
-  depth as fragmentDepth,
-  length,
-  smoothstep,
-  texture,
-  uniform,
-  uv,
-  vec3,
-  vec4,
-} from "three/tsl";
+import { attribute, length, smoothstep, uniform, uv, vec3, vec4 } from "three/tsl";
 import * as THREE from "three/webgpu";
 
 import { createCanvasTexture } from "./canvas";
 import type { Vec3 } from "./lights-meta";
 import type { FilmRenderer } from "./renderer";
-import { emptyTexture, ScreenPass, screenShader, ScreenView } from "./screen-effect";
+import { ScreenPass, screenShader, ScreenView, textureSlot } from "./screen-effect";
 
 export interface ContactGroundSpec {
   name: string;
@@ -92,8 +82,8 @@ export function bakeContactShade(
 ): ContactShadeHandle {
   const depth = closenessMaterial(THREE.DoubleSide);
   const face = closenessMaterial(THREE.FrontSide);
-  const below = texture(emptyTexture()) as THREE.TextureNode;
-  const above = texture(emptyTexture()) as THREE.TextureNode;
+  const below = textureSlot();
+  const above = textureSlot();
   const size = uniform(new THREE.Vector2());
   const reach = uniform(1);
   const strength = uniform(1);

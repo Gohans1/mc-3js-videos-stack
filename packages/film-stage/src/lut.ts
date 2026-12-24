@@ -200,6 +200,7 @@ export class LutEffect extends ScreenEffect {
       uDomainMax: this.#domainMax,
       uKeepOutside: uniform(options.keepOutside ? 1 : 0),
     });
+    this.#lut.mergeable = false;
     this.lut = lut;
     if (options.shaper) this.shaper = options.shaper;
     if (options.minEv !== undefined || options.maxEv !== undefined)

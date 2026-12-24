@@ -1,7 +1,17 @@
-import { EffectComposer, EffectPass, LUT3DEffect, RenderPass } from "postprocessing";
-import * as THREE from "three";
+import * as THREE from "three/webgpu";
 
-import { makeAdjustments, makeLayerAdjustments } from "../../src/grade";
+import { type Grade, GradeStack, makeLayerAdjustments } from "../../src/grade";
+import { LutEffect } from "../../src/lut";
+import { createFilmRenderer } from "../../src/renderer";
+import {
+  EffectStep,
+  OutputPass,
+  runSteps,
+  ScreenFrame,
+  ScreenView,
+  TargetPool,
+} from "../../src/screen-effect";
+import { makeCanvas, readRgb } from "./bed";
 
 const W = 960,
   H = 540;
@@ -18,21 +28,18 @@ const PICTURES: Record<string, (x: number, y: number) => Pixel> = {
   checker: (x, y) => ((Math.floor(x / 2) + Math.floor(y / 2)) % 2 ? [230, 230, 230] : [25, 25, 25]),
 };
 
-const renderer = new THREE.WebGLRenderer({ preserveDrawingBuffer: true, antialias: false });
-renderer.setPixelRatio(1);
-renderer.setSize(W, H, false);
+const FILM_DITHER = 50;
+const ready = createFilmRenderer(makeCanvas(W, H), W, H, { pixelRatio: 1 });
+const layers = ready.then((renderer) => makeLayerAdjustments(renderer));
 const camera = new THREE.OrthographicCamera(-0.5, 0.5, 0.5, -0.5, 0, 1);
 const material = new THREE.MeshBasicMaterial();
-const scene = new THREE.Scene().add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), material));
-const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType });
-composer.addPass(new RenderPass(scene, camera));
-const adjust = makeAdjustments(composer, camera);
+const scene = new THREE.Scene();
+scene.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), material));
 
-const films = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType });
-films.addPass(new RenderPass(scene, camera));
-films.addPass(new EffectPass(camera));
-const filmAdjust = makeAdjustments(films, camera);
-const layerAdjust = makeLayerAdjustments(renderer);
+const view = new ScreenView();
+const stack = new GradeStack(view);
+const pool = new TargetPool();
+const output = new OutputPass(view);
 
 const ramp = () => {
   const data = new Float32Array(W * H * 4),
@@ -67,106 +74,78 @@ const texture = (name: string) => {
 };
 
 Object.assign(window, {
-  layerResizeTrial() {
-    const gl = renderer.getContext();
-    const pixel = new Uint8Array(4);
+  async layerResizeTrial() {
+    const renderer = await ready;
+    const adjust = await layers;
     const frames = [];
-    renderer.setClearColor(0x925437);
-    try {
-      for (const ratio of [1, 0.5, 0.5, 1]) {
-        renderer.setPixelRatio(ratio);
-        renderer.clear();
-        layerAdjust([{ grade: { basic: { contrast: 25 } } }], 0);
-        const { drawingBufferWidth: w, drawingBufferHeight: h } = gl;
-        pixel.fill(0);
-        gl.readPixels(w >> 1, h >> 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
-        frames.push({ size: [w, h], pixel: [...pixel] });
-      }
-      return frames;
-    } finally {
-      renderer.setSize(W, H, false);
-      renderer.setClearColor(0);
+    for (const ratio of [1, 0.5, 0.5, 1]) {
+      renderer.setPixelRatio(ratio);
+      renderer.beginFrame(0);
+      const { picture } = renderer;
+      picture.clear(0x925437);
+      adjust([{ grade: { basic: { contrast: 25 } } }], 0);
+      const bytes = await picture.read();
+      const { width, height } = picture;
+      const middle = ((height >> 1) * width + (width >> 1)) * 4;
+      frames.push({ size: [width, height], pixel: [...bytes.subarray(middle, middle + 4)] });
     }
+    await renderer.settled();
+    return frames;
   },
+
   finishLutTrial(repeats = 2) {
-    const colorLut = () =>
-      films.passes
-        .flatMap((pass) => (pass instanceof EffectPass ? pass.effects : []))
-        .find((effect) => effect instanceof LUT3DEffect)!.lut;
-    const start = performance.now();
-    filmAdjust(0, { basic: { contrast: 25 } }, 0);
-    const textures = new Set([colorLut()]);
-    for (const key of [
-      "sharpen",
-      "clarity",
-      "soften",
-      "halation",
-      "fringe",
-      "fisheye",
-      "vignette",
-      "particles",
-      "dither",
-    ])
-      for (let i = 0; i < repeats; i++) {
-        filmAdjust(0, { basic: { contrast: 25, [key]: 20 + (i % 60) } }, 0);
-        textures.add(colorLut());
-      }
-    const ms = performance.now() - start;
-    const invalidates = [];
-    for (const settings of [
+    const adjust = (settings: Grade) => {
+      stack.set(0, settings, 0);
+      const effects = stack.steps.flatMap((step) => (step as EffectStep).effects);
+      return effects.find((effect) => effect instanceof LutEffect)!.lut;
+    };
+    const basic = { contrast: 25 };
+    const finishing = "sharpen clarity soften halation fringe fisheye vignette particles dither";
+    const seen = new Set([adjust({ basic })]);
+    for (const key of finishing.split(" "))
+      for (let i = 0; i < repeats; i++) seen.add(adjust({ basic: { ...basic, [key]: 20 + i } }));
+    const red: [number, number][] = [
+      [0, 0],
+      [0.5, 0.6],
+      [1, 1],
+    ];
+    const edits: Grade[] = [
       { basic: { contrast: 26 } },
       { basic: { contrast: 25, fade: 20 } },
-      { basic: { contrast: 25 }, hsl: { red: { saturation: 30 } } },
-      {
-        basic: { contrast: 25 },
-        curves: {
-          red: [
-            [0, 0],
-            [0.5, 0.6],
-            [1, 1],
-          ],
-        },
-      },
-      { basic: { contrast: 25 }, wheels: { offset: { rgb: [0.1, 0, 0] } } },
-    ] as Parameters<typeof filmAdjust>[1][]) {
-      filmAdjust(0, { basic: { contrast: 25 } }, 0);
-      const previous = colorLut();
-      filmAdjust(0, settings, 0);
-      invalidates.push(previous !== colorLut());
-    }
-    return { ms, finishLuts: textures.size, invalidates };
+      { basic, hsl: { red: { saturation: 30 } } },
+      { basic, curves: { red } },
+      { basic, wheels: { offset: { rgb: [0.1, 0, 0] } } },
+    ];
+    const invalidates = edits.map((edit) => adjust({ basic }) !== adjust(edit));
+    return { finishLuts: seen.size, invalidates };
   },
-  grade(
+
+  async grade(
     picture: string,
     basic: Record<string, number>,
     film = false,
-    opts?: { t?: number; look?: string; layer?: boolean },
+    opts: { t?: number; look?: string; layer?: boolean } = {},
   ) {
+    const renderer = await ready;
+    const { t = 0, look, layer } = opts;
     material.map?.dispose();
     material.map = texture(picture);
     material.needsUpdate = true;
-    const t = opts?.t ?? 0;
-    const g = { ...(opts?.look ? { look: opts.look } : {}), basic };
-    if (opts?.layer) {
-      filmAdjust(0, {}, t);
-      films.render(0);
-      layerAdjust([{ grade: g }], t);
-    } else {
-      (film ? filmAdjust : adjust)(0, g, t);
-      (film ? films : composer).render(0);
-    }
-    const gl = renderer.getContext(),
-      rgba = new Uint8Array(W * H * 4),
-      rgb = new Uint8Array(W * H * 3);
-    gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
-    for (let y = 0; y < H; y++)
-      for (let x = 0; x < W; x++) {
-        const from = ((H - 1 - y) * W + x) * 4;
-        rgb.set(rgba.subarray(from, from + 3), (y * W + x) * 3);
-      }
-    let s = "";
-    for (let i = 0; i < rgb.length; i += 0x8000)
-      s += String.fromCharCode(...rgb.subarray(i, i + 0x8000));
-    return { w: W, h: H, rgb: btoa(s) };
+    const settings = { ...(look ? { look } : {}), basic } as Grade;
+    stack.set(0, layer ? {} : settings, t);
+
+    renderer.beginFrame(t);
+    const light = pool.take(W, H);
+    renderer.setRenderTarget(light);
+    renderer.render(scene, camera);
+    const frame = new ScreenFrame(renderer, pool, view, scene, camera, W, H);
+    const graded = runSteps(frame, stack.steps, light);
+    renderer.setRenderTarget(null);
+    output.draw(renderer.picture, graded.texture, stack.dither(film ? FILM_DITHER : 0));
+    if (graded !== light) pool.give(graded);
+    pool.give(light);
+    pool.endFrame();
+    if (layer) (await layers)([{ grade: settings }], t);
+    return { w: W, h: H, rgb: await readRgb(renderer) };
   },
 });

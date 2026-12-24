@@ -2,6 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { join } from "node:path";
 
 import { openPage } from "./gpu";
+import { decodeRgb } from "./pixels";
 
 let page: Awaited<ReturnType<typeof openPage>>;
 beforeAll(async () => {
@@ -13,7 +14,7 @@ const renderShot = async (opts: {
   fstop?: number;
   focusDistance?: number;
   mm?: number;
-  fadeLevel?: number;
+  covered?: boolean;
   particles?: number;
   t?: number;
   clip?: [number, number];
@@ -21,14 +22,7 @@ const renderShot = async (opts: {
   const r = await page.run<{ enabled: boolean; w: number; h: number; rgb: string }>(
     `renderShot(${JSON.stringify(opts)})`,
   );
-  const px = Buffer.from(r.rgb, "base64");
-  const at = (x: number, y: number) => [...px.subarray((y * r.w + x) * 3, (y * r.w + x) * 3 + 3)];
-  const box = (x0: number, y0: number, x1: number, y1: number) => {
-    const out: number[][] = [];
-    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) out.push(at(x, y));
-    return out;
-  };
-  return { ...r, px, at, box };
+  return { ...r, ...decodeRgb(r.rgb, r.w) };
 };
 
 const edgeContrast = (
@@ -78,13 +72,13 @@ test("DOF keeps the focused plane sharp when the camera's near and far change af
   expect(near).toBeGreaterThan(far * 1.4);
 });
 
-test("makeFade(1) renders pure black (0,0,0) even with active DOF, Bloom, grain, and HalfFloatType", async () => {
+test("a black sheet over the picture is pure black (0,0,0) even with active DOF, Bloom, grain, and HalfFloatType", async () => {
   const faded = await renderShot({
     fstop: 1.4,
     focusDistance: 4.0,
     mm: 85,
     particles: 60,
-    fadeLevel: 1,
+    covered: true,
     t: 1.0,
   });
   let maxVal = 0;

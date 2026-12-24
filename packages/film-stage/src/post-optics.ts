@@ -1,4 +1,4 @@
-import { texture, uniform } from "three/tsl";
+import { uniform } from "three/tsl";
 import * as THREE from "three/webgpu";
 
 import {
@@ -24,6 +24,7 @@ import {
   screenShader,
   type ScreenStep,
   type ScreenView,
+  textureSlot,
   withKnobs,
 } from "./screen-effect";
 import { common, hash } from "./shader-functions";
@@ -275,7 +276,7 @@ export class SkinSSSPass implements ScreenStep {
   declare depthFalloff: number;
   readonly fovDeg: number | null;
   readonly #inputs: Inputs = {};
-  readonly #mask = texture(emptyTexture()) as THREE.TextureNode;
+  readonly #mask = textureSlot();
   readonly #hasMask = uniform(0);
   readonly #direction = uniform(new THREE.Vector2());
   readonly #fovScale = uniform(1);
@@ -703,8 +704,8 @@ export class VolumetricFogPass implements ScreenStep {
   declare noiseScale: number;
   declare solarShadowBias: number;
   readonly #inputs: Inputs = {};
-  readonly #solar = texture(emptyTexture()) as THREE.TextureNode;
-  readonly #fog = texture(emptyTexture()) as THREE.TextureNode;
+  readonly #solar = textureSlot();
+  readonly #fog = textureSlot();
   readonly #march: ScreenPass;
   readonly #composite: ScreenPass;
   readonly settings = {
