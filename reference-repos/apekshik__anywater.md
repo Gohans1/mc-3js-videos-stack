@@ -16,7 +16,7 @@ The same ocean and beach made for three programs: Blender, Unreal and three.js, 
 
 ## What we leave out
 
-- The ocean surface (`web/crests.js`, `web/vendor/sea.js`): WebGL and three r180, and greyer than swash. Part of it derives from Ultra Water (MIT).
+- The ocean surface (`web/crests.js`, `web/vendor/sea.js`): WebGL and three r180, and it has no shore or drifting foam. Part of it derives from Ultra Water (MIT).
 - `interactions/physics.mjs`: the same idea as WateryJS `hull.js`, which is more complete and tested.
 - `dive/`: the orca film. The mesh is CC0, 3.3 MB, if a film ever needs an orca; it is in the release, not the repository.
 - Blender and Unreal scenes: see `../install-later/anywater-scenes.md`.
@@ -39,7 +39,7 @@ The same ocean and beach made for three programs: Blender, Unreal and three.js, 
 
 - Read commit `071bc067`: README, `NOTICES.md`, the files above.
 - Watched the author's films: `sheets\anywater-film.jpg`, `anywater-v2.jpg`, `mixed.jpg` in `E:\mc-webgpu\scratch\refs\refs-water-sky`. The dark open sea and the orca under water convince. The three.js version is flatter.
-- The local three.js pages: pictures pending.
+- Ran its two three.js pages on the RTX 3060: `any-index.png`, `any-dive.png`. The dark sea against the light is convincing. From below, the surface looks like flat blue cut-outs.
 - The beach was not run: it needs its Python build.
 
 ## Following upstream

@@ -43,7 +43,7 @@ A sky maker in the browser: physical air, sky-wide clouds seen from below, insid
 
 - Read commit `e0efbc89`: the files above, exporter, command line and MCP server.
 - Ran the hosted page on the RTX 3060: `ca-fair.png` and `ca-above.png` in `E:\mc-webgpu\scratch\refs\refs-water-sky\shots`. The view above the clouds is excellent. Small torn pieces look a little like cotton.
-- Author's sheet: `sheets\cloudatlas.jpg`. The storm sky is good. Side by side with ours: pending.
+- Author's sheet: `sheets\cloudatlas.jpg`. The storm sky is good. Our own domes, drawn the same day in `sheets\ours-run.jpg`, are far behind: near-black clouds with a white rim, and a sunset that burns out to flat yellow.
 - Not run: the command line export.
 
 ## Following upstream

@@ -49,8 +49,10 @@ Our paths are proposals. The film side does not exist yet.
 ## Evidence
 
 - Read commit `339d120f`. Source read for all parts above.
-- Ran the author's hosted page on the RTX 3060. Pictures in `E:\mc-webgpu\scratch\refs\refs-water-sky\shots`: `swash-start.png`, `swash-start2.png`, `swash-low.png`. Close foam, under water and waterline: pictures pending.
+- Ran the author's hosted page on the RTX 3060. Pictures in `E:\mc-webgpu\scratch\refs\refs-water-sky\shots`: `swash-start.png`, `swash-start2.png`, `swash-low.png`, `swash-under.png`, `swash-line.png`, `swash-foam.png`, `swash-lagoon.png`; together in `sheets\swash-run2.jpg`.
 - By eye: rolling foam, the wet band and wet stones look real at a glance. Small blocks show on the edge of the foam and roller at 720p. This is the most natural water in the survey.
+- Under water it is just as good: light patterns on the sand, their reflection on the underside of the waves, foam seen from below.
+- `swash-foam.png` missed the foam. The camera landed at water level, so it shows a clean half-in, half-out view, but also a bright green band at the horizon and grass that seems to hang in the air. Check that view early when porting.
 - Not checked: that the same seed gives the same shore twice. The first worker must prove it.
 - The author's own timings are from an RTX 5090.
 

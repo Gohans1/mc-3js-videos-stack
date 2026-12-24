@@ -29,16 +29,16 @@ Full hashes are in each repository's file, and for the two worlds at the end of 
 | --- | --- | --- |
 | Shore break and wet sand | swash | Weak: a line moved by a sine |
 | Foam that stays and drifts | swash | None: foam has no past |
-| Open sea | swash | Fair: good shape, slopes not matched to real seas |
+| Open sea | swash | Weak at noon, fair at sunset; slopes not matched to real seas |
 | Floating things, camera on a boat | WateryJS; anywater for the camera idea | Weak: one point |
 | Underwater light | swash; shafts cut by objects from `dive` | Fair: good shafts, but objects do not block them |
 | Waterline and wet lens | swash | None |
 | River, puddle, pool | **ours** | `createRiverWater`, `createWetGround`, `createAnalyticWater` |
 | Water colour | **ours** | `jerlov-water.json`, measured data |
-| Cloud shape and light | cloud-atlas | Weak: only from the ground, colours not from the sky |
+| Cloud shape and light | cloud-atlas | Poor: dark blobs, only from the ground, colours not from the sky |
 | Close single cloud or smoke | **ours** (`createVdbVolume`), plus cloud-lab's stored light | Good |
 | Cloud shadows on the ground | Solstice | Fake: a moving pattern that ignores the clouds |
-| Sun, sky and haze | cloud-atlas | Fair: one bounce, no haze on far hills |
+| Sun, sky and haze | cloud-atlas | Weak: sunset burns out, one bounce, no haze on far hills |
 | Real photographed sky | **ours** | `createDualHdriSky`. Still first choice for a normal outdoor shot with a still sun |
 | Sun position, dusk, stars | **ours** | `day-night.ts` follows real astronomy |
 | Sky saved as light | cloud-atlas | None |
@@ -69,7 +69,7 @@ One rule holds for all: **a frame may not depend on the frames drawn before it.*
 - **Compare:** noon, sunset, overcast and above the clouds, beside today's domes and beside a Poly Haven photograph with the same sun height. Then a landscape with a cloud crossing the sun: ground, trees and haze must darken together. Shuffled frames must match.
 - **Needs:** `gpu-core`, and lights and shadows ported. Agree the brightness scale with whoever ports exposure, because cloud-atlas has no physical units.
 - **First step:** air alone, with haze and the HDR export. It is useful by itself. Then clouds, then shadows.
-- **Doubt:** small cloud pieces look like cotton in places. If a film shot is static, a photographed sky still wins.
+- **Doubt:** small cloud pieces look like cotton in places. cloud-lab draws finer edges; use its pictures as the target. If a film shot is static, a photographed sky still wins.
 
 ### 2. shore: waves that break, wet the sand and leave foam
 
@@ -181,7 +181,7 @@ Repository `gokayfem/shader-skills`, branch `main`, `6b5b79a60355a65126fede68501
 - **Take:** `W_RAYS` in `source/src/shaders.js`. At each step along the view it asks the sun's shadow map, so kelp, ship and rocks cut the beams. Ours never asks. Half size, 34 steps, then a blur that respects depth.
 - **Sky and terrain:** none. The sea floor is made for this one place.
 - **Function of time:** yes for the picture; bubbles and drifting specks come from time and seed.
-- **Weight:** one page of 97 KB, no libraries. Judged from the author's pictures; run pending.
+- **Weight:** one page of 97 KB, no libraries. Ran on our card at 1280 × 720, high detail: 8.5 to 9.9 ms a frame by its own counter. My pictures caught only the menu, so the look is judged from the author's.
 
 ### landscape-engine (Solstice): a whole renderer in Rust and WGSL
 
@@ -195,7 +195,7 @@ Repository `gokayfem/shader-skills`, branch `main`, `6b5b79a60355a65126fede68501
 - **Leave:** the engine itself (we have three.js), clouds, ocean, near rain, lightning drawing, terrain, editor, vehicles. Its bounced light and geometry belong to the rendering survey.
 - **Function of time:** wind, rings, cloud shadows yes. Wetness, exposure and temporal passes remember earlier frames.
 - **Weight:** needs Rust to build. We take WGSL text only, about 20 KB.
-- **Assets:** its photographed rocks are not in the repository; we take none. Judged from the author's pictures; run pending.
+- **Assets:** its photographed rocks are not in the repository; we take none. Ran on our card: 56 to 60 pictures a second at 720p, 77 MB downloaded, no errors. `sol-clouds.png` and `sol-storm.png` show convincing wet sand that mirrors the sky, and good soft cumulus.
 
 **Follow upstream:** `git diff 7f12a9e7..HEAD -- crates/solstice-render/shaders crates/solstice-render/src/wind.rs` in Solstice, and `git diff a596354e..HEAD -- source/src/shaders.js` in abyssal-garden. Proposed paths here: `packages/film-stage/src/wind.ts`, `clouds.ts`, `ocean.ts`, `underwater.ts`; all to be adapted.
 
@@ -208,9 +208,10 @@ Repository `gokayfem/shader-skills`, branch `main`, `6b5b79a60355a65126fede68501
 
 ## How sure this is
 
-- Run on our RTX 3060: swash, cloud-atlas, AllWeatherJS, WateryJS. Only swash's and cloud-atlas's own timers were read. All other speeds are the authors' claims.
+- Run on our RTX 3060: swash, cloud-atlas, AllWeatherJS, WateryJS. cloud-lab, anywater's two pages, `dive` and Solstice too. Speeds marked "on our card" come from the pages' own counters. All other speeds are the authors' claims.
 - Tests run with our three r187: 30 of AllWeatherJS and 17 of WateryJS, all pass.
 - Not run: anywater's beach, ocean-live, cloud-atlas's export.
 - Not proven: that swash repeats exactly from a seed. Category 2 depends on it, so prove it first.
 - Pictures are in `E:\mc-webgpu\scratch\refs\refs-water-sky`, folders `shots` and `sheets`.
-- Pending: our own sky, clouds and sea drawn beside the sources. The words about ours above come from reading the code.
+- Our own sky, clouds and sea were drawn on the same card with their standard settings and plain AgX: `sheets\ours-run.jpg`. The clouds are black blobs with white rims, the sunset burns out to yellow, and the noon sea looks like wet rock. The sunset sea is better. A tuned film can look better than this.
+- Our lightning was not drawn: my test page called it wrongly. It is judged from its code only.
