@@ -172,7 +172,7 @@ Repository `gokayfem/shader-skills`, branch `main`, `6b5b79a60355a65126fede68501
 | World | Original | Commit, date | Licence |
 | --- | --- | --- | --- |
 | `worlds/dive` | https://github.com/Noniv/abyssal-garden | `a596354eff400d458bc2aeb9bdf5e0a9734b2bcf`, 2026-11-14 | MIT, Maksymilian Dendura |
-| `worlds/landscape-engine` | https://github.com/SamG-Coder/solstice | `7f12a9e7e22088c67099092ba39b46b3bca509d1`, 2026-11-16 | MIT, SamG-Coder |
+| `worlds/landscape-engine` | https://github.com/SamG-Coder/solstice | `7f12a9e7e22088c67099092ba39b46b3bca509d1`, 2026-11-16, 0.2.0 | MIT, SamG-Coder |
 
 ### dive: a kelp forest to swim through
 
