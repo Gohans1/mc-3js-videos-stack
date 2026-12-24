@@ -1,0 +1,206 @@
+/** Gives every triangle of a packed area its own place in one light map. Charts grow from the largest faces and are packed on shelves. */
+
+const PAD = 2;
+
+function read(bytes) {
+  const view = new DataView(bytes);
+  const length = view.getUint32(0, true);
+  const { meshes } = JSON.parse(new TextDecoder().decode(new Uint8Array(bytes, 4, length)));
+  let at = 4 + length;
+  for (const m of meshes) {
+    m.position = new Float32Array(bytes, at, m.vertices * 3);
+    at += m.vertices * 24;
+    m.colour = new Float32Array(bytes, at, m.vertices * 3);
+    at += m.vertices * 12;
+    m.index = new Uint32Array(bytes, at, m.triangles * 3);
+    at += m.triangles * 12;
+  }
+  return meshes;
+}
+
+function chartsOf(mesh) {
+  const { position: p, index, triangles } = mesh;
+  const weld = new Map();
+  const id = new Uint32Array(mesh.vertices);
+  for (let i = 0; i < mesh.vertices; i++) {
+    const key = `${Math.round(p[i * 3] * 2e4)},${Math.round(p[i * 3 + 1] * 2e4)},${Math.round(p[i * 3 + 2] * 2e4)}`;
+    let v = weld.get(key);
+    if (v === undefined) weld.set(key, (v = weld.size));
+    id[i] = v;
+  }
+  const normal = new Float32Array(triangles * 3);
+  const area = new Float32Array(triangles);
+  const edges = new Map();
+  for (let t = 0; t < triangles; t++) {
+    const [a, b, c] = [index[t * 3] * 3, index[t * 3 + 1] * 3, index[t * 3 + 2] * 3];
+    const [ux, uy, uz] = [p[b] - p[a], p[b + 1] - p[a + 1], p[b + 2] - p[a + 2]];
+    const [vx, vy, vz] = [p[c] - p[a], p[c + 1] - p[a + 1], p[c + 2] - p[a + 2]];
+    const n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+    const l = Math.hypot(...n);
+    area[t] = l / 2;
+    for (let k = 0; k < 3; k++) normal[t * 3 + k] = l > 0 ? n[k] / l : 0;
+    for (let k = 0; k < 3; k++) {
+      const [e, f] = [id[index[t * 3 + k]], id[index[t * 3 + ((k + 1) % 3)]]];
+      if (e === f) continue;
+      const key = e < f ? e * 67108864 + f : f * 67108864 + e;
+      const list = edges.get(key);
+      if (list) list.push(t);
+      else edges.set(key, [t]);
+    }
+  }
+  const order = Uint32Array.from({ length: triangles }, (_, t) => t).sort((a, b) => area[b] - area[a] || a - b);
+  const chart = new Int32Array(triangles).fill(-1);
+  const charts = [];
+  for (const seed of order) {
+    if (chart[seed] >= 0) continue;
+    const c = charts.length;
+    const n = [normal[seed * 3], normal[seed * 3 + 1], normal[seed * 3 + 2]];
+    const tris = [seed];
+    chart[seed] = c;
+    for (let q = 0; q < tris.length; q++) {
+      const t = tris[q];
+      for (let k = 0; k < 3; k++) {
+        const [e, f] = [id[index[t * 3 + k]], id[index[t * 3 + ((k + 1) % 3)]]];
+        for (const o of edges.get(e < f ? e * 67108864 + f : f * 67108864 + e) ?? []) {
+          if (chart[o] >= 0 || (area[o] > 0 && normal[o * 3] * n[0] + normal[o * 3 + 1] * n[1] + normal[o * 3 + 2] * n[2] < 0.55)) continue;
+          chart[o] = c;
+          tris.push(o);
+        }
+      }
+    }
+    charts.push({ mesh, tris, n });
+  }
+  for (const c of charts) lay(c);
+  return charts;
+}
+
+/** Projects a chart along its seed's normal and turns it to its smallest upright box. */
+function lay(chart) {
+  const { mesh, tris, n } = chart;
+  const { position: p, index } = mesh;
+  const flat = Math.hypot(...n) || 1;
+  const w = n.map((v) => v / flat);
+  const helper = Math.abs(w[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const unit = (a) => {
+    const l = Math.hypot(...a) || 1;
+    return a.map((v) => v / l);
+  };
+  const u0 = unit(cross(helper, w));
+  const v0 = cross(w, u0);
+  const pts = new Float32Array(tris.length * 6);
+  for (const [i, t] of tris.entries())
+    for (let k = 0; k < 3; k++) {
+      const a = index[t * 3 + k] * 3;
+      pts[i * 6 + k * 2] = p[a] * u0[0] + p[a + 1] * u0[1] + p[a + 2] * u0[2];
+      pts[i * 6 + k * 2 + 1] = p[a] * v0[0] + p[a + 1] * v0[1] + p[a + 2] * v0[2];
+    }
+  let best;
+  for (let k = -1; k < 3; k++) {
+    let [cx, cy] = [1, 0];
+    if (k >= 0) {
+      const j = ((k + 1) % 3) * 2;
+      cx = pts[j] - pts[k * 2];
+      cy = pts[j + 1] - pts[k * 2 + 1];
+      const l = Math.hypot(cx, cy);
+      if (l < 1e-6) continue;
+      cx /= l;
+      cy /= l;
+    }
+    let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity];
+    for (let i = 0; i < pts.length; i += 2) {
+      const x = pts[i] * cx + pts[i + 1] * cy;
+      const y = -pts[i] * cy + pts[i + 1] * cx;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+    }
+    const size = (x1 - x0) * (y1 - y0);
+    if (!best || size < best.size * 0.999) best = { size, cx, cy, x0, y0, w: x1 - x0, h: y1 - y0 };
+  }
+  const out = new Float32Array(pts.length);
+  const tall = best.h > best.w;
+  for (let i = 0; i < pts.length; i += 2) {
+    const x = pts[i] * best.cx + pts[i + 1] * best.cy - best.x0;
+    const y = -pts[i] * best.cy + pts[i + 1] * best.cx - best.y0;
+    out[i] = tall ? y : x;
+    out[i + 1] = tall ? best.w - x : y;
+  }
+  chart.pts = out;
+  chart.w = tall ? best.h : best.w;
+  chart.h = tall ? best.w : best.h;
+}
+
+function pack(charts, size, density) {
+  let [x, y, shelf] = [0, 0, 0];
+  for (const c of charts) {
+    const w = Math.min(size, Math.ceil(c.w * density) + 1 + PAD * 2);
+    const h = Math.ceil(c.h * density) + 1 + PAD * 2;
+    if (x + w > size) {
+      x = 0;
+      y += shelf;
+      shelf = 0;
+    }
+    if (y + h > size) return false;
+    c.x = x + PAD + 0.5;
+    c.y = y + PAD + 0.5;
+    x += w;
+    shelf = Math.max(shelf, h);
+  }
+  return true;
+}
+
+export function unwrap(bytes, size) {
+  const meshes = read(bytes);
+  const targets = meshes.filter((m) => m.role === "target");
+  const charts = targets.flatMap(chartsOf).sort((a, b) => b.h - a.h);
+  let [low, high] = [0.5, 1000];
+  high = Math.min(high, ...charts.map((c) => (size - 6) / Math.max(c.w, 1e-6)));
+  for (let i = 0; i < 24; i++) {
+    const mid = Math.sqrt(low * high);
+    if (pack(charts, size, mid)) low = mid;
+    else high = mid;
+  }
+  if (!pack(charts, size, low)) throw new Error(`light map of ${size} px cannot hold ${charts.length} charts`);
+  const corner = new Map(targets.map((m) => [m, new Float32Array(m.triangles * 6)]));
+  for (const c of charts) {
+    const uv = corner.get(c.mesh);
+    for (const [i, t] of c.tris.entries())
+      for (let k = 0; k < 3; k++) {
+        uv[t * 6 + k * 2] = (c.x + c.pts[i * 6 + k * 2] * low) / size;
+        uv[t * 6 + k * 2 + 1] = (c.y + c.pts[i * 6 + k * 2 + 1] * low) / size;
+      }
+  }
+  const records = [];
+  const parts = [];
+  for (const m of targets) {
+    const uv = corner.get(m);
+    const seen = new Map();
+    const remap = [];
+    const uv1 = [];
+    const index = new Uint32Array(m.triangles * 3);
+    for (let i = 0; i < index.length; i++) {
+      const v = m.index[i];
+      const [a, b] = [Math.round(uv[i * 2] * 65535), Math.round(uv[i * 2 + 1] * 65535)];
+      const key = `${v},${a},${b}`;
+      let j = seen.get(key);
+      if (j === undefined) {
+        j = remap.length;
+        seen.set(key, j);
+        remap.push(v);
+        uv1.push(a, b);
+      }
+      index[i] = j;
+    }
+    records.push({ name: m.name, source: m.vertices, checksum: m.checksum, vertices: remap.length, triangles: m.triangles });
+    parts.push(Uint32Array.from(remap), Uint16Array.from(uv1), index);
+  }
+  const corners = new Float32Array(targets.reduce((n, m) => n + m.triangles * 6, 0));
+  let at = 0;
+  for (const m of targets) {
+    corners.set(corner.get(m), at);
+    at += m.triangles * 6;
+  }
+  return { records, parts, corners, density: low, charts: charts.length };
+}

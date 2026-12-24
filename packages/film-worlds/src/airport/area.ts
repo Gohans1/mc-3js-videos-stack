@@ -1,0 +1,129 @@
+import { applyIblDiffuseScale } from "film-stage/bounce";
+import * as THREE from "three";
+
+import { attachBakedLight } from "./baked-light";
+import { Kit } from "./kit";
+import { loadMaterials, type MaterialSet } from "./materials";
+
+export type Daylight = "day" | "sunset" | "night";
+
+export interface SkyLight {
+  sky?: { file: string; strength: number; turn: number };
+  sun?: { irradiance: number; colour: [number, number, number]; to: [number, number, number] };
+  ambient?: [number, number, number];
+}
+
+export interface AreaSpec {
+  name: string;
+  /** Inside size of the room in its own metres, used to place light probes and fit reflections. */
+  room: { min: [number, number, number]; max: [number, number, number] };
+  /** Where the reflection picture is taken, at about eye height in the open. */
+  eye: [number, number, number];
+  /** Metres between light probes for people and loose things. */
+  spacing?: number;
+  /** Light from outside per time of day; a room without windows needs only "day". */
+  outside: Partial<Record<Daylight, SkyLight>>;
+}
+
+export interface Area extends AreaSpec {
+  group: THREE.Group;
+  /** Everything in the light map, one mesh per material. */
+  fixed: THREE.Mesh[];
+  /** Everything lit by probes: signs, screens, trays, bags, people. */
+  loose: THREE.Group;
+  objects: [THREE.Object3D, string][];
+  update: (t: number) => void;
+  dispose: () => void;
+}
+
+/** What an area draws with: `kit` goes into the light map, `loose` stays movable. */
+export class Stage {
+  readonly kit = new Kit();
+  readonly loose = new THREE.Group();
+  readonly objects: [THREE.Object3D, string][] = [];
+  private readonly movable: { kit: Kit; group: THREE.Group }[] = [];
+  private readonly ticks: ((t: number) => void)[] = [];
+
+  /** A movable thing made of kit pieces, named in the studio when `name` is given. */
+  piece(name: string, draw: (kit: Kit) => void, at: readonly [number, number, number] = [0, 0, 0], ry = 0) {
+    const kit = new Kit();
+    draw(kit);
+    const group = new THREE.Group();
+    group.name = name;
+    group.position.set(...at);
+    group.rotation.y = ry;
+    this.movable.push({ kit, group });
+    this.loose.add(group);
+    this.objects.push([group, name]);
+    return group;
+  }
+
+  add(object: THREE.Object3D, name?: string) {
+    this.loose.add(object);
+    if (name) this.objects.push([object, name]);
+    return object;
+  }
+
+  tick(update: (t: number) => void) {
+    this.ticks.push(update);
+  }
+
+  async finish(renderer: THREE.WebGLRenderer, spec: AreaSpec, opts: { baked?: boolean; daylight?: Daylight } = {}): Promise<Area> {
+    const group = new THREE.Group();
+    group.name = spec.name;
+    const looseKeys = new Set(this.movable.flatMap((m) => m.kit.keys));
+    const [fixedSet, looseSet] = await Promise.all([loadMaterials(this.kit.keys), loadMaterials(looseKeys)]);
+    const fixed = this.kit.build(fixedSet.get);
+    for (const { kit, group: g } of this.movable) for (const mesh of kit.build(looseSet.get)) g.add(mesh);
+    for (const mesh of fixed) group.add(mesh);
+    group.add(this.loose);
+    const daylight = opts.daylight ?? "day";
+    const light = opts.baked === false ? null : await attachBakedLight(renderer, spec.name, fixed, daylight === "day" ? "" : `-${daylight}`);
+    for (const mesh of fixed) if (mesh.name.startsWith("glass")) mesh.renderOrder = 5;
+    return {
+      ...spec,
+      group,
+      fixed,
+      loose: this.loose,
+      objects: this.objects,
+      update: (t) => {
+        for (const tick of this.ticks) tick(t);
+      },
+      dispose: () => disposeArea(group, light?.dispose, [fixedSet, looseSet]),
+    };
+  }
+}
+
+function disposeArea(group: THREE.Group, light: (() => void) | undefined, sets: MaterialSet[]) {
+  light?.();
+  group.traverse((o) => {
+    if (o instanceof THREE.Mesh) o.geometry.dispose();
+  });
+  for (const s of sets) s.dispose();
+  group.removeFromParent();
+}
+
+/** Lamps are drawn dimmed; probes must see them at full strength. Returns the undo. */
+export function lampsAtFullPower(root: THREE.Object3D): () => void {
+  const undo: (() => void)[] = [];
+  root.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    const m = o.material as THREE.MeshBasicMaterial;
+    const radiance = m.userData?.radiance as number | undefined;
+    if (!radiance) return;
+    const drawn = m.color.clone();
+    m.color.setScalar(radiance);
+    undo.push(() => m.color.copy(drawn));
+  });
+  return () => {
+    for (const u of undo) u();
+  };
+}
+
+/** Loose things take diffuse light from the probe grid, so the reflection picture must not add its own. */
+export function lightByProbes(root: THREE.Object3D) {
+  root.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    for (const m of [o.material].flat()) if (m instanceof THREE.MeshStandardMaterial && !m.lightMap) applyIblDiffuseScale(m, 0).value = 0;
+  });
+}

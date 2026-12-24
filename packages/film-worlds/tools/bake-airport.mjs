@@ -1,0 +1,73 @@
+/**
+ * Bakes the light of one airport area (Blender Cycles on the GPU).
+ * Run inside a film that has the airport pack installed:
+ *   bun ../../packages/film-worlds/tools/bake-airport.mjs security [--size 4096] [--samples 256]
+ */
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+
+import { unwrap } from "./unwrap-airport.mjs";
+
+const { values, positionals } = parseArgs({
+  allowPositionals: true,
+  options: { size: { type: "string", default: "4096" }, samples: { type: "string", default: "256" } },
+});
+const [area] = positionals;
+if (!area) throw new Error("usage: bun bake-airport.mjs <area> [--size 4096] [--samples 256]");
+const film = process.cwd();
+const here = dirname(fileURLToPath(import.meta.url));
+const env = readFileSync(resolve(here, "../../../.env.local"), "utf8");
+const blender = process.env.BLENDER ?? /^BLENDER=(.*)$/m.exec(env)?.[1]?.trim().replace(/^["']|["']$/g, "");
+if (!blender) throw new Error("BLENDER is not set in .env.local");
+const run = (command, limit) => {
+  const r = Bun.spawnSync(command, { cwd: film, stdout: "pipe", stderr: "pipe", timeout: limit * 1000 });
+  const text = `${r.stdout}${r.stderr}`;
+  if (r.exitCode !== 0) throw new Error(`${command.slice(0, 4).join(" ")} failed (${r.exitCode}):\n${text.slice(-3000)}`);
+  return text;
+};
+
+const work = join(film, "renders", "bake");
+mkdirSync(work, { recursive: true });
+console.log(`packing ${area}`);
+run(["bun", "run", "render", "stills", "--entry", "lab/airport-bake.ts", "--lab", `area=${area}`, "--keep"], 600);
+const scene = join(film, "renders", `bake_${area}.bin`);
+const setup = JSON.parse(readFileSync(join(film, "renders", `bake_${area}.json`), "utf8"));
+const size = Number(values.size);
+const bytes = readFileSync(scene);
+const laid = unwrap(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), size);
+console.log(`${laid.charts} charts, ${laid.density.toFixed(0)} texels per metre`);
+const light = join(film, "assets/public/worlds/airport/light");
+mkdirSync(light, { recursive: true });
+const corners = join(work, `${area}.corners`);
+writeFileSync(corners, laid.corners);
+
+let mean = 1;
+for (const [index, state] of setup.states.entries()) {
+  const job = join(work, `${area}${state.suffix}.json`);
+  const report = join(work, `${area}${state.suffix}.report.json`);
+  writeFileSync(
+    job,
+    JSON.stringify({
+      ...state,
+      sky: state.sky && { ...state.sky, file: resolve(film, "assets/public/worlds/airport", state.sky.file) },
+      scene,
+      corners,
+      size,
+      samples: Number(values.samples),
+      out: join(light, `${area}${state.suffix}.exr`),
+      report,
+    }),
+  );
+  const text = run([blender, "-b", "--factory-startup", "-P", join(here, "bake-airport.py"), "--", job], 3600);
+  if (!existsSync(report)) throw new Error(text.slice(-3000));
+  const r = JSON.parse(readFileSync(report, "utf8"));
+  console.log(`${area}${state.suffix}: ${/baked in .*/.exec(text)?.[0]}, mean ${r.mean.toFixed(3)}, p95 ${r.p95.toFixed(3)}`);
+  if (index === 0) mean = r.mean;
+}
+const text = new TextEncoder().encode(JSON.stringify({ meshes: laid.records, mean }));
+const header = new Uint8Array(Math.ceil((text.length + 4) / 4) * 4).fill(32);
+new DataView(header.buffer).setUint32(0, header.length - 4, true);
+header.set(text, 4);
+writeFileSync(join(light, `${area}.uv`), Buffer.concat([header, ...laid.parts.map((p) => Buffer.from(p.buffer, p.byteOffset, p.byteLength))]));

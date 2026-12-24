@@ -1,0 +1,170 @@
+"""Bakes one packed airport area in Cycles. Called by bake-airport.mjs:
+blender -b --factory-startup -P bake-airport.py -- job.json"""
+import json, struct, sys, time
+
+import bpy
+import numpy as np
+
+job = json.load(open(sys.argv[sys.argv.index("--") + 1], encoding="utf-8"))
+raw = open(job["scene"], "rb").read()
+length = struct.unpack_from("<I", raw, 0)[0]
+meshes = json.loads(raw[4:4 + length])["meshes"]
+corners = np.fromfile(job["corners"], np.float32).reshape(-1, 2)
+at = 4 + length
+for o in list(bpy.data.objects):
+    bpy.data.objects.remove(o)
+
+
+def take(kind, count):
+    global at
+    a = np.frombuffer(raw, kind, count, at)
+    at += count * 4
+    return a
+
+
+# three.js is y up, Blender z up: (x, y, z) -> (x, -z, y)
+def turn(a):
+    a = a.reshape(-1, 3)
+    return np.stack([a[:, 0], -a[:, 2], a[:, 1]], 1).astype(np.float32)
+
+
+groups = {"target": [], "lamp": [], "occluder": []}
+for m in meshes:
+    p, n, c = turn(take(np.float32, m["vertices"] * 3)), turn(take(np.float32, m["vertices"] * 3)), take(np.float32, m["vertices"] * 3).reshape(-1, 3)
+    i = take(np.uint32, m["triangles"] * 3).astype(np.int64)
+    if m["role"] == "lamp":
+        c = c * m["radiance"]
+    groups[m["role"]].append((p, n, c, i))
+
+
+def material(name, lamp):
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    t = mat.node_tree
+    t.nodes.clear()
+    out = t.nodes.new("ShaderNodeOutputMaterial")
+    colour = t.nodes.new("ShaderNodeAttribute")
+    colour.attribute_name = "tint"
+    shader = t.nodes.new("ShaderNodeEmission" if lamp else "ShaderNodeBsdfDiffuse")
+    t.links.new(colour.outputs["Color"], shader.inputs["Color"])
+    t.links.new(shader.outputs[0], out.inputs["Surface"])
+    return mat
+
+
+def make(role):
+    if not groups[role]:
+        return None
+    base = np.cumsum([0] + [len(g[0]) for g in groups[role]])
+    p, n, c = (np.concatenate([g[k] for g in groups[role]]) for k in range(3))
+    i = np.concatenate([g[3] + b for g, b in zip(groups[role], base)])
+    mesh = bpy.data.meshes.new(role)
+    tris = len(i) // 3
+    mesh.vertices.add(len(p))
+    mesh.vertices.foreach_set("co", p.ravel())
+    mesh.loops.add(len(i))
+    mesh.loops.foreach_set("vertex_index", i.astype(np.int32))
+    mesh.polygons.add(tris)
+    mesh.polygons.foreach_set("loop_start", np.arange(0, len(i), 3, dtype=np.int32))
+    mesh.polygons.foreach_set("use_smooth", np.ones(tris, bool))
+    mesh.update(calc_edges=True)
+    if role == "target":
+        mesh.normals_split_custom_set(n[i])
+        uv = mesh.uv_layers.new(name="light")
+        uv.data.foreach_set("uv", corners.ravel())
+    tint = mesh.attributes.new("tint", "FLOAT_COLOR", "POINT")
+    tint.data.foreach_set("color", np.concatenate([np.minimum(c, 0.85) if role != "lamp" else c, np.ones((len(c), 1), np.float32)], 1).ravel())
+    o = bpy.data.objects.new(role, mesh)
+    bpy.context.collection.objects.link(o)
+    mesh.materials.append(material(role, role == "lamp"))
+    return o
+
+
+target = make("target")
+make("lamp")
+make("occluder")
+
+scene = bpy.context.scene
+scene.render.engine = "CYCLES"
+prefs = bpy.context.preferences.addons["cycles"].preferences
+prefs.compute_device_type = "OPTIX"
+prefs.get_devices()
+for d in prefs.devices:
+    d.use = d.type == "OPTIX"
+scene.cycles.device = "GPU"
+scene.cycles.samples = job["samples"]
+scene.cycles.max_bounces = scene.cycles.diffuse_bounces = 6
+scene.cycles.sample_clamp_indirect = 8
+
+world = bpy.data.worlds.new("sky")
+scene.world = world
+world.use_nodes = True
+t = world.node_tree
+if job.get("sky"):
+    env = t.nodes.new("ShaderNodeTexEnvironment")
+    env.image = bpy.data.images.load(job["sky"]["file"])
+    turned = t.nodes.new("ShaderNodeMapping")
+    turned.inputs["Rotation"].default_value[2] = job["sky"].get("turn", 0)
+    where = t.nodes.new("ShaderNodeTexCoord")
+    t.links.new(where.outputs["Generated"], turned.inputs["Vector"])
+    t.links.new(turned.outputs["Vector"], env.inputs["Vector"])
+    t.links.new(env.outputs["Color"], t.nodes["Background"].inputs["Color"])
+    t.nodes["Background"].inputs["Strength"].default_value = job["sky"].get("strength", 1)
+else:
+    t.nodes["Background"].inputs["Color"].default_value = (*job.get("ambient", (0, 0, 0)), 1)
+if job.get("sun"):
+    s = job["sun"]
+    lamp = bpy.data.lights.new("sun", "SUN")
+    lamp.energy, lamp.color, lamp.angle = s["irradiance"], s["colour"], 0.0093
+    o = bpy.data.objects.new("sun", lamp)
+    from mathutils import Vector
+    x, y, z = s["to"]
+    o.rotation_euler = Vector((x, -z, y)).to_track_quat("Z", "Y").to_euler()
+    bpy.context.collection.objects.link(o)
+
+size = job["size"]
+image = bpy.data.images.new("light", size, size, float_buffer=True, alpha=False)
+image.colorspace_settings.name = "Non-Color"
+nodes = target.data.materials[0].node_tree.nodes
+slot = nodes.new("ShaderNodeTexImage")
+slot.image = image
+nodes.active = slot
+for o in bpy.data.objects:
+    o.select_set(o is target)
+bpy.context.view_layer.objects.active = target
+scene.render.bake.margin = 3
+scene.render.bake.margin_type = "EXTEND"
+started = time.time()
+bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, use_clear=True)
+print(f"baked in {time.time() - started:.0f} s", flush=True)
+
+for o in list(bpy.data.objects):
+    bpy.data.objects.remove(o)
+scene.use_nodes = True
+n = scene.node_tree
+n.nodes.clear()
+picture = n.nodes.new("CompositorNodeImage")
+picture.image = image
+clean = n.nodes.new("CompositorNodeDenoise")
+clean.use_hdr = True
+out = n.nodes.new("CompositorNodeComposite")
+n.links.new(picture.outputs["Image"], clean.inputs["Image"])
+n.links.new(clean.outputs["Image"], out.inputs["Image"])
+camera = bpy.data.objects.new("camera", bpy.data.cameras.new("camera"))
+bpy.context.collection.objects.link(camera)
+scene.camera = camera
+scene.cycles.samples = 1
+r = scene.render
+r.resolution_x = r.resolution_y = size
+r.resolution_percentage = 100
+scene.view_settings.view_transform = "Raw"
+r.image_settings.file_format = "OPEN_EXR"
+r.image_settings.color_mode = "RGB"
+r.image_settings.color_depth = "16"
+r.image_settings.exr_codec = "DWAA"
+r.filepath = job["out"]
+bpy.ops.render.render(write_still=True)
+pixels = np.empty(size * size * 4, np.float32)
+image.pixels.foreach_get(pixels)
+light = pixels.reshape(-1, 4)[:, :3] @ np.array([0.2126, 0.7152, 0.0722], np.float32)
+used = light[light > 1e-4]
+json.dump({"mean": float(used.mean()) if len(used) else 1.0, "p95": float(np.percentile(used, 95)) if len(used) else 1.0}, open(job["report"], "w"))

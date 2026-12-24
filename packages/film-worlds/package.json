@@ -7,6 +7,8 @@
   "type": "module",
   "exports": {
     "./types": "./src/types.ts",
+    "./airport": "./src/airport/index.ts",
+    "./airport/*": "./src/airport/*.ts",
     "./grand-buffet": "./src/grand-buffet/index.ts",
     "./grand-buffet/*": "./src/grand-buffet/*.ts",
     "./office-tower": "./src/office-tower/index.ts",
