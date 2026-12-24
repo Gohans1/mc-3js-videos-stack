@@ -22,16 +22,16 @@ Review: two separate reviewers per category, three for blood-studio. Each seat l
 
 ## Reference repositories, asked for on 2026-12-25
 
-The owner listed 23 entries to study. Each gets a file in `reference-repos/`; machine-wide tools go to `install-later/`. Four surveys run first. Their categories then get a worker and two reviewers each, like the rest of the port.
+The owner listed 25 entries to study. Each gets a file in `reference-repos/`; machine-wide tools go to `install-later/`. Four surveys run first. Their categories then get a worker and two reviewers each, like the rest of the port.
 
 | Survey | Repositories | State |
 | --- | --- | --- |
 | refs-water-sky | Zicore/swash, karanganesan/ocean-live, apekshik/anywater, lovisdotio/cloud-lab, Michalogene/cloud-atlas, maxliebscher WateryJS and AllWeatherJS | running |
 | refs-nature-vfx | SamG-Coder/ProcThreeTree, the other maxliebscher repositories, 00vchannel/00GameDevs-VFX-Library, kevintngo/vfx-forge, sdf-worlds | running |
 | refs-engines | dimforge/rapier, voyager-so/physika, ycwdjb599-hub/ThreadFit, IanCadle/Gelatin, Simon8425/Bacuch-1565, meshy-dev/ThreeRT | running |
-| refs-tools | MengTo/Skills, Jakubantalik/transitions.dev, DeepanshuMishraa/sheet, azakhary/humanoit, Bndrwe/bob, NVlabs/nanolize, Baku | running |
+| refs-tools | MengTo/Skills, Jakubantalik/transitions.dev, DeepanshuMishraa/sheet, azakhary/humanoit, Bndrwe/bob, NVlabs/nanolize, Baku, gokayfem/shader-skills, gokayfem/glsl-studies | running |
 
-jasonkneen/sdf-worlds returns 404. The screenshots show "Load more", so the owner's list may be longer.
+jasonkneen/sdf-worlds returns 404. The top of the list is confirmed; the bottom of the screenshots shows "Load more", so there may be a few more.
 
 ## Waiting on wave 0
 
