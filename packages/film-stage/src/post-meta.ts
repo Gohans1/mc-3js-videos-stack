@@ -1,21 +1,12 @@
 export type ToneMapName = "agx" | "neutral" | "aces";
 export type AgxLook = "base" | "punchy" | "golden" | "needle";
 
-export type AOQualityMode =
-  | "Performance"
-  | "Low"
-  | "Medium"
-  | "High"
-  | "Ultra"
-  | "Neural-Low"
-  | "Neural-Medium"
-  | "Neural-High";
+export type AOQualityMode = "Performance" | "Low" | "Medium" | "High" | "Ultra";
 
 export interface BloomConfig {
   intensity: number;
   luminanceThreshold: number;
   luminanceSmoothing: number;
-  mipmapBlur: boolean;
   radius?: number;
 }
 
@@ -159,7 +150,6 @@ export const LOOKDEV_PROFILES = {
       intensity: 0.25,
       luminanceThreshold: 4.0,
       luminanceSmoothing: 0.2,
-      mipmapBlur: true,
     },
     vignette: false,
     ao: { aoRadius: 0.8, distanceFalloff: 1.0, intensity: 1.8 },
@@ -173,7 +163,6 @@ export const LOOKDEV_PROFILES = {
       intensity: 0.22,
       luminanceThreshold: 2.8,
       luminanceSmoothing: 0.25,
-      mipmapBlur: true,
       radius: 0.65,
     },
     vignette: false,
@@ -204,7 +193,6 @@ export const LOOKDEV_PROFILES = {
       intensity: 0.24,
       luminanceThreshold: 2.5,
       luminanceSmoothing: 0.25,
-      mipmapBlur: true,
     },
     vignette: false,
     ao: { aoRadius: 0.5, distanceFalloff: 0.8, intensity: 2.0 },
@@ -217,7 +205,6 @@ export const LOOKDEV_PROFILES = {
       intensity: 0.35,
       luminanceThreshold: 3.8,
       luminanceSmoothing: 0.25,
-      mipmapBlur: true,
     },
     vignette: false,
     ao: { aoRadius: 0.8, distanceFalloff: 1.0, intensity: 2.0 },
@@ -230,7 +217,6 @@ export const LOOKDEV_PROFILES = {
       intensity: 0.7,
       luminanceThreshold: 0.85,
       luminanceSmoothing: 0.25,
-      mipmapBlur: true,
       radius: 0.7,
     },
     vignette: { offset: 0.32, darkness: 0.4 },
@@ -244,7 +230,6 @@ export const LOOKDEV_PROFILES = {
       intensity: 0.3,
       luminanceThreshold: 3.5,
       luminanceSmoothing: 0.25,
-      mipmapBlur: true,
     },
     vignette: false,
     ao: { aoRadius: 0.7, distanceFalloff: 1.0, intensity: 1.8 },
@@ -257,7 +242,6 @@ export const LOOKDEV_PROFILES = {
       intensity: 0.18,
       luminanceThreshold: 4.5,
       luminanceSmoothing: 0.2,
-      mipmapBlur: true,
     },
     vignette: false,
     ao: { aoRadius: 0.5, distanceFalloff: 0.8, intensity: 1.6 },
@@ -270,7 +254,6 @@ export const LOOKDEV_PROFILES = {
       intensity: 0.55,
       luminanceThreshold: 1.0,
       luminanceSmoothing: 0.25,
-      mipmapBlur: true,
       radius: 0.75,
     },
     vignette: { offset: 0.35, darkness: 0.35 },
@@ -284,7 +267,6 @@ export const LOOKDEV_PROFILES = {
       intensity: 0.5,
       luminanceThreshold: 1.0,
       luminanceSmoothing: 0.3,
-      mipmapBlur: true,
     },
     vignette: { offset: 0.26, darkness: 0.58 },
     ao: { aoRadius: 0.9, distanceFalloff: 0.9, intensity: 2.6 },
@@ -297,7 +279,6 @@ export const LOOKDEV_PROFILES = {
       intensity: 0.28,
       luminanceThreshold: 2.2,
       luminanceSmoothing: 0.25,
-      mipmapBlur: true,
     },
     vignette: { offset: 0.34, darkness: 0.32 },
     ao: { aoRadius: 0.7, distanceFalloff: 0.9, intensity: 2.2 },
@@ -310,7 +291,6 @@ export const LOOKDEV_PROFILES = {
       intensity: 0.5,
       luminanceThreshold: 1.4,
       luminanceSmoothing: 0.3,
-      mipmapBlur: true,
       radius: 0.85,
     },
     vignette: { offset: 0.3, darkness: 0.38 },
@@ -324,7 +304,6 @@ export const LOOKDEV_PROFILES = {
       intensity: 0.45,
       luminanceThreshold: 1.5,
       luminanceSmoothing: 0.3,
-      mipmapBlur: true,
     },
     vignette: { offset: 0.28, darkness: 0.45 },
     ao: { aoRadius: 1.0, distanceFalloff: 1.0, intensity: 2.2 },
@@ -337,7 +316,6 @@ export const LOOKDEV_PROFILES = {
       intensity: 0.6,
       luminanceThreshold: 1.3,
       luminanceSmoothing: 0.2,
-      mipmapBlur: true,
       radius: 0.65,
     },
     vignette: false,
@@ -636,9 +614,7 @@ export function resolvePostConfig(opts: PostConfigOptions = {}): ResolvedPostCon
     DEFAULT_ANAMORPHIC_STREAK,
   );
   const profileCas =
-    typeof base.casSharpen === "number"
-      ? { sharpness: base.casSharpen }
-      : base.casSharpen;
+    typeof base.casSharpen === "number" ? { sharpness: base.casSharpen } : base.casSharpen;
   const optCas =
     typeof opts.casSharpen === "number"
       ? opts.casSharpen <= 0

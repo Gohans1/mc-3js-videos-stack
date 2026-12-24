@@ -1,8 +1,20 @@
-import * as THREE from "three";
-import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
+import {
+  attribute,
+  depth as fragmentDepth,
+  length,
+  smoothstep,
+  texture,
+  uniform,
+  uv,
+  vec3,
+  vec4,
+} from "three/tsl";
+import * as THREE from "three/webgpu";
 
 import { createCanvasTexture } from "./canvas";
 import type { Vec3 } from "./lights-meta";
+import type { FilmRenderer } from "./renderer";
+import { emptyTexture, ScreenPass, screenShader, ScreenView } from "./screen-effect";
 
 export interface ContactGroundSpec {
   name: string;
@@ -33,82 +45,82 @@ const SOFT_CONTACT_MATERIAL_PROPS = {
   polygonOffsetUnits: -2,
 } as const;
 
-function createAoBakeMaterial(): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({
-    uniforms: {
-      near: { value: null },
-      top: { value: null },
-      size: { value: new THREE.Vector2() },
-      reach: { value: 1 },
-      strength: { value: 1 },
-    },
-    vertexShader:
-      "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
-    fragmentShader: `
-      varying vec2 vUv;
-      uniform sampler2D near;
-      uniform sampler2D top;
-      uniform vec2 size;
-      uniform float reach;
-      uniform float strength;
-      const int TURNS = 20;
-      const int TILTS = 5;
-      const int STEPS = 9;
-      void main() {
-        float shut = 0.0;
-        for (int i = 0; i < TURNS; i++) {
-          float a = (float(i) + 0.5) * 6.2831853 / float(TURNS);
-          vec2 way = vec2(cos(a), sin(a));
-          for (int j = 0; j < TILTS; j++) {
-            float u = (float(j) + 0.5) / float(TILTS);
-            float slope = sqrt(u / (1.0 - u));
-            for (int k = 0; k < STEPS; k++) {
-              float s = (float(k) + 0.5) / float(STEPS);
-              float y = reach * s * s;
-              vec2 p = vUv + way * slope * y / size;
-              if (p.x < 0.0 || p.y < 0.0 || p.x > 1.0 || p.y > 1.0) break;
-              float closeness = texture2D(near, vec2(p.x, 1.0 - p.y)).r;
-              if (closeness > 0.0 && (1.0 - closeness) * reach <= y) {
-                shut += 1.0;
-                break;
-              }
-            }
-          }
+const shadeUnder = screenShader(
+  "shadeUnder",
+  `
+  let at = vec2f(uv.x, 1.0 - uv.y);
+  if (tap(uTop, uTopSampler, at).r < 0.001) { return vec4f(0.0, 0.0, 0.0, 1.0); }
+  var shut = 0.0;
+  for (var i = 0; i < 20; i++) {
+    let turn = (f32(i) + 0.5) * 6.2831853 / 20.0;
+    let way = vec2f(cos(turn), sin(turn));
+    for (var j = 0; j < 5; j++) {
+      let u = (f32(j) + 0.5) / 5.0;
+      let slope = sqrt(u / (1.0 - u));
+      for (var k = 0; k < 9; k++) {
+        let s = (f32(k) + 0.5) / 9.0;
+        let y = uReach * s * s;
+        let p = at + way * slope * y / uSize;
+        if (any(p < vec2f(0.0)) || any(p > vec2f(1.0))) { break; }
+        let closeness = tap(uNear, uNearSampler, vec2f(p.x, 1.0 - p.y)).r;
+        if (closeness > 0.0 && (1.0 - closeness) * uReach <= y) {
+          shut += 1.0;
+          break;
         }
-        shut /= float(TURNS * TILTS);
-        gl_FragColor = vec4(vec3(step(0.001, texture2D(top, vUv).r) * shut * strength), 1.0);
-      }`,
-    depthTest: false,
-    depthWrite: false,
+      }
+    }
+  }
+  return vec4f(vec3f(shut / 100.0 * uStrength), 1.0);
+`,
+);
+
+const closenessMaterial = (side: THREE.Side) => {
+  const material = new THREE.MeshBasicNodeMaterial({
+    name: "closeness",
+    side,
+    fog: false,
+    blending: THREE.NoBlending,
   });
-}
+  material.colorNode = vec4(vec3(fragmentDepth.oneMinus()), 1);
+  return material;
+};
 
 export function bakeContactShade(
-  renderer: THREE.WebGLRenderer,
+  renderer: FilmRenderer,
   scene: THREE.Scene,
   grounds: readonly ContactGroundSpec[],
 ): ContactShadeHandle {
-  const depth = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });
-  const face = new THREE.MeshDepthMaterial();
-  const ao = createAoBakeMaterial();
-  const quad = new FullScreenQuad(ao);
+  const depth = closenessMaterial(THREE.DoubleSide);
+  const face = closenessMaterial(THREE.FrontSide);
+  const below = texture(emptyTexture()) as THREE.TextureNode;
+  const above = texture(emptyTexture()) as THREE.TextureNode;
+  const size = uniform(new THREE.Vector2());
+  const reach = uniform(1);
+  const strength = uniform(1);
+  const shade = new ScreenPass("contact shade", new ScreenView(), (pixel) =>
+    shadeUnder(pixel, {
+      uNear: below,
+      uTop: above,
+      uSize: size,
+      uReach: reach,
+      uStrength: strength,
+    }),
+  );
   const camera = new THREE.OrthographicCamera();
   const prevTarget = renderer.getRenderTarget();
   const prevBg = scene.background;
-  const prevShadowAuto = renderer.shadowMap.autoUpdate;
   const prevClearColor = renderer.getClearColor(new THREE.Color());
   const prevClearAlpha = renderer.getClearAlpha();
   const prevAutoClear = renderer.autoClear;
   const prevOverride = scene.overrideMaterial;
 
   const films: THREE.Mesh[] = [];
-  const ownedTargets: THREE.WebGLRenderTarget[] = [];
+  const ownedTargets: THREE.RenderTarget[] = [];
   const ownedGeometries: THREE.BufferGeometry[] = [];
   const ownedMaterials: THREE.Material[] = [];
 
   try {
     scene.background = null;
-    renderer.shadowMap.autoUpdate = false;
     renderer.autoClear = true;
     renderer.setClearColor(0x000000, 1);
     scene.updateMatrixWorld(true);
@@ -119,13 +131,13 @@ export function bakeContactShade(
       const pw = Math.max(8, Math.round(g.w * scale));
       const ph = Math.max(8, Math.round(g.d * scale));
       const makeShot = () =>
-        new THREE.WebGLRenderTarget(pw, ph, {
+        new THREE.RenderTarget(pw, ph, {
           type: THREE.HalfFloatType,
           format: THREE.RedFormat,
         });
       const near = makeShot();
       const top = makeShot();
-      let painted: THREE.WebGLRenderTarget | null = null;
+      let painted: THREE.RenderTarget | null = null;
       let planeGeo: THREE.BufferGeometry | null = null;
       let planeMat: THREE.MeshBasicMaterial | null = null;
       let committed = false;
@@ -137,7 +149,11 @@ export function bakeContactShade(
             o instanceof THREE.Mesh && !Array.isArray(o.material) && /glass/i.test(o.material.name);
           if (
             o.visible &&
-            (isGlass || o.userData.film || o.userData.shadeless || o.name === "Steam" || g.hide?.(o))
+            (isGlass ||
+              o.userData.film ||
+              o.userData.shadeless ||
+              o.name === "Steam" ||
+              g.hide?.(o))
           ) {
             hidden.push(o);
           }
@@ -145,7 +161,7 @@ export function bakeContactShade(
         for (const o of hidden) o.visible = false;
 
         try {
-          const look = (up: boolean, target: THREE.WebGLRenderTarget) => {
+          const look = (up: boolean, target: THREE.RenderTarget) => {
             camera.left = -g.w * 0.5;
             camera.right = g.w * 0.5;
             camera.top = g.d * 0.5;
@@ -156,7 +172,9 @@ export function bakeContactShade(
             const here = new THREE.Matrix4()
               .makeRotationX(up ? Math.PI * 0.5 : -Math.PI * 0.5)
               .setPosition(g.at[0], g.at[1] + (up ? CONTACT_LIFT : 0.014), g.at[2]);
-            here.premultiply(g.parent.matrixWorld).decompose(camera.position, camera.quaternion, camera.scale);
+            here
+              .premultiply(g.parent.matrixWorld)
+              .decompose(camera.position, camera.quaternion, camera.scale);
             camera.updateMatrixWorld(true);
             scene.overrideMaterial = up ? depth : face;
             renderer.setRenderTarget(target);
@@ -171,7 +189,7 @@ export function bakeContactShade(
           for (const o of hidden) o.visible = true;
         }
 
-        painted = new THREE.WebGLRenderTarget(pw, ph, {
+        painted = new THREE.RenderTarget(pw, ph, {
           format: THREE.RGFormat,
           generateMipmaps: true,
           minFilter: THREE.LinearMipmapLinearFilter,
@@ -179,13 +197,12 @@ export function bakeContactShade(
           anisotropy: 8,
           depthBuffer: false,
         });
-        ao.uniforms.near!.value = near.texture;
-        ao.uniforms.top!.value = top.texture;
-        (ao.uniforms.size!.value as THREE.Vector2).set(g.w, g.d);
-        ao.uniforms.reach!.value = g.reach;
-        ao.uniforms.strength!.value = g.strength ?? 0.85;
-        renderer.setRenderTarget(painted);
-        quad.render(renderer);
+        above.value = top.texture;
+        size.value.set(g.w, g.d);
+        reach.value = g.reach;
+        strength.value = g.strength ?? 0.85;
+        below.value = near.texture;
+        shade.draw(renderer, near.texture, painted);
 
         planeGeo = new THREE.PlaneGeometry(g.w, g.d).rotateX(-Math.PI * 0.5);
         planeMat = new THREE.MeshBasicMaterial({
@@ -224,13 +241,11 @@ export function bakeContactShade(
     scene.overrideMaterial = prevOverride;
     scene.background = prevBg;
     renderer.setRenderTarget(prevTarget);
-    renderer.shadowMap.autoUpdate = prevShadowAuto;
     renderer.autoClear = prevAutoClear;
     renderer.setClearColor(prevClearColor, prevClearAlpha);
     depth.dispose();
     face.dispose();
-    ao.dispose();
-    quad.dispose();
+    shade.dispose();
   }
 
   let disposed = false;
@@ -260,14 +275,14 @@ export function createSoftSpots(count: number, name = "soft-spots"): SoftSpotsHa
   );
   const geometry = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI * 0.5);
   geometry.setAttribute("strength", strengthAttr);
-  const material = new THREE.ShaderMaterial({
+  const material = new THREE.MeshBasicNodeMaterial({
     name: `${name}-material`,
+    color: 0x000000,
     ...SOFT_CONTACT_MATERIAL_PROPS,
-    vertexShader:
-      "attribute float strength; varying vec2 vAt; varying float vStrength; void main() { vAt = uv * 2.0 - 1.0; vStrength = strength; gl_Position = projectionMatrix * viewMatrix * modelMatrix * instanceMatrix * vec4(position, 1.0); }",
-    fragmentShader:
-      "varying vec2 vAt; varying float vStrength; void main() { float k = 1.0 - smoothstep(0.3, 1.0, length(vAt)); gl_FragColor = vec4(0.0, 0.0, 0.0, k * vStrength); }",
   });
+  material.opacityNode = smoothstep(0.3, 1, length(uv().mul(2).sub(1)))
+    .oneMinus()
+    .mul(attribute<"float">("strength", "float"));
   const mesh = new THREE.InstancedMesh(geometry, material, safeCount);
   mesh.name = name;
   mesh.frustumCulled = false;
@@ -286,7 +301,11 @@ export function createSoftSpots(count: number, name = "soft-spots"): SoftSpotsHa
       if (disposed || i < 0 || i >= safeCount) return;
       mesh.setMatrixAt(
         i,
-        mat.compose(pos.set(at[0], at[1], at[2]), turn.setFromAxisAngle(up, yaw), size.set(w, 1, d)),
+        mat.compose(
+          pos.set(at[0], at[1], at[2]),
+          turn.setFromAxisAngle(up, yaw),
+          size.set(w, 1, d),
+        ),
       );
       strengthAttr.setX(i, Math.max(0, Number.isFinite(strength) ? strength : 0));
       mesh.instanceMatrix.needsUpdate = true;
@@ -652,7 +671,9 @@ export function createFloorShade<T extends THREE.Object3D>(
     }
   });
   if (!cells.size) {
-    throw new Error(`createFloorShade: ${thing.name || "object"} has no vertices near y <= ${maxY}`);
+    throw new Error(
+      `createFloorShade: ${thing.name || "object"} has no vertices near y <= ${maxY}`,
+    );
   }
   while (cells.size) {
     const [first, foot] = cells.entries().next().value!;
@@ -770,7 +791,9 @@ export function createFootShadows(
     const foot = person.getObjectByName(`mixamorig${side}Foot`);
     const toe = person.getObjectByName(`mixamorig${side}ToeBase`);
     if (!foot || !toe) {
-      throw new Error(`createFootShadows: ${person.name || "character"} missing ${side} foot/toe bones`);
+      throw new Error(
+        `createFootShadows: ${person.name || "character"} missing ${side} foot/toe bones`,
+      );
     }
     return { side, foot, toe };
   });
@@ -811,11 +834,7 @@ export function createFootShadows(
         const lift = Math.max(0, (a.y - groundY - 0.1 + (b.y - groundY - 0.005)) * 0.5);
         mat.opacity = 1 - THREE.MathUtils.smoothstep(lift, 0.004, FOOT_LIFT_GONE);
         patch.visible = mat.opacity > 0.01;
-        patch.position.set(
-          a.x * 0.42 + b.x * 0.58,
-          groundY + 0.008,
-          a.z * 0.42 + b.z * 0.58,
-        );
+        patch.position.set(a.x * 0.42 + b.x * 0.58, groundY + 0.008, a.z * 0.42 + b.z * 0.58);
         patch.rotation.y = Math.atan2(b.x - a.x, b.z - a.z);
       }
     },

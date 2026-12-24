@@ -1,11 +1,14 @@
-import * as THREE from "three";
+import { renderOutput, texture as textureNode } from "three/tsl";
+import * as THREE from "three/webgpu";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { FBXLoader } from "three/addons/loaders/FBXLoader.js";
 import { KTX2Loader } from "three/addons/loaders/KTX2Loader.js";
 
 import { clearModelTextureLoader, loadModel, setModelTextureLoader } from "./assets";
+import { Picture } from "./picture";
+import { createFilmRenderer, type FilmRenderer } from "./renderer";
 
-export function bindCheckModelKtx2Loader(renderer: THREE.WebGLRenderer): () => void {
+export function bindCheckModelKtx2Loader(renderer: FilmRenderer): () => void {
   const ktx2 = new KTX2Loader().setTranscoderPath("/__basis/").detectSupport(renderer);
   setModelTextureLoader(ktx2);
   let released = false;
@@ -36,7 +39,22 @@ export interface DrawnMap {
   pngBase64: string | null;
 }
 
-function drawMap(renderer: THREE.WebGLRenderer, texture: THREE.Texture, edge: number) {
+async function encode(picture: Picture, type: string, quality?: number): Promise<string> {
+  const { width, height } = picture;
+  const canvas = new OffscreenCanvas(width, height);
+  const pixels = new Uint8ClampedArray(await picture.read());
+  canvas.getContext("2d")!.putImageData(new ImageData(pixels, width, height), 0, 0);
+  const blob = await canvas.convertToBlob({ type, quality });
+  const url = await new Promise<string>((done, fail) => {
+    const reader = new FileReader();
+    reader.onload = () => done(reader.result as string);
+    reader.onerror = () => fail(reader.error);
+    reader.readAsDataURL(blob);
+  });
+  return url.slice(url.indexOf(",") + 1);
+}
+
+async function drawMap(renderer: FilmRenderer, texture: THREE.Texture, edge: number) {
   const image = texture.image as { width?: number; height?: number } | null | undefined;
   const width = image?.width ?? 0;
   const height = image?.height ?? 0;
@@ -52,19 +70,28 @@ function drawMap(renderer: THREE.WebGLRenderer, texture: THREE.Texture, edge: nu
   if (!texture.flipY) for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i));
   const material = new THREE.MeshBasicMaterial({ map: flat, transparent: true, toneMapped: false });
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x808080);
   scene.add(new THREE.Mesh(geometry, material));
   const scale = Math.min(1, edge / Math.max(width, height));
-  renderer.setSize(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)), false);
-  renderer.render(scene, new THREE.OrthographicCamera(-1, 1, 1, -1, -1, 1));
-  const dataUrl = renderer.domElement.toDataURL("image/png");
+  const picture = new Picture(
+    renderer,
+    Math.max(1, Math.round(width * scale)),
+    Math.max(1, Math.round(height * scale)),
+  );
+  picture.clear(0x808080);
+  picture.over(scene, new THREE.OrthographicCamera(-1, 1, 1, -1, -1, 1));
+  const pngBase64 = await encode(picture, "image/png");
+  picture.dispose();
   geometry.dispose();
   material.dispose();
   flat.dispose();
-  return { width, height, pngBase64: dataUrl.slice(dataUrl.indexOf(",") + 1) };
+  return { width, height, pngBase64 };
 }
 
-function modelColourMaps(renderer: THREE.WebGLRenderer, model: THREE.Object3D, edge: number): DrawnMap[] {
+async function modelColourMaps(
+  renderer: FilmRenderer,
+  model: THREE.Object3D,
+  edge: number,
+): Promise<DrawnMap[]> {
   const found = new Map<THREE.Texture["source"], { texture: THREE.Texture; names: Set<string> }>();
   model.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;
@@ -77,11 +104,14 @@ function modelColourMaps(renderer: THREE.WebGLRenderer, model: THREE.Object3D, e
       }
     }
   });
-  return [...found.values()].map(({ texture, names }) => ({
-    source: texture.name,
-    materials: [...names],
-    ...drawMap(renderer, texture, edge),
-  }));
+  const maps: DrawnMap[] = [];
+  for (const { texture, names } of found.values())
+    maps.push({
+      source: texture.name,
+      materials: [...names],
+      ...(await drawMap(renderer, texture, edge)),
+    });
+  return maps;
 }
 
 const r3 = (x: number) => Math.round(x * 1000) / 1000;
@@ -161,11 +191,6 @@ function disposeObjectTree(roots: readonly THREE.Object3D[]): void {
           for (const val of Object.values(mat)) {
             if (val instanceof THREE.Texture) textures.add(val);
           }
-          if (mat instanceof THREE.ShaderMaterial) {
-            for (const uniform of Object.values(mat.uniforms)) {
-              if (uniform?.value instanceof THREE.Texture) textures.add(uniform.value);
-            }
-          }
         }
       }
     });
@@ -179,8 +204,6 @@ function disposeObjectTree(roots: readonly THREE.Object3D[]): void {
 }
 
 export interface CheckViewsOptions {
-  createRenderer?: () => THREE.WebGLRenderer;
-  createPmrem?: (renderer: THREE.WebGLRenderer) => THREE.PMREMGenerator;
   ktx2Urls?: string[];
   mapEdge?: number;
 }
@@ -198,35 +221,25 @@ export async function renderCheckViews(
   const onErr = (ev: ErrorEvent) => runtimeErrors.push(ev.message);
   window.addEventListener("error", onErr);
 
-  let renderer: THREE.WebGLRenderer | null = null;
+  let renderer: FilmRenderer | null = null;
   let releaseKtx2: (() => void) | null = null;
   let pmrem: THREE.PMREMGenerator | null = null;
-  let envTarget: THREE.WebGLRenderTarget | null = null;
+  let envTarget: THREE.RenderTarget | null = null;
   let key: THREE.DirectionalLight | null = null;
   let fill: THREE.DirectionalLight | null = null;
+  let lit: THREE.RenderTarget | null = null;
+  const tone = new THREE.NodeMaterial();
+  tone.depthTest = tone.depthWrite = false;
   const disposables: THREE.Object3D[] = [];
 
   try {
-    renderer =
-      options.createRenderer?.() ??
-      new THREE.WebGLRenderer({
-        preserveDrawingBuffer: true,
-        antialias: true,
-      });
-    renderer.setPixelRatio(1);
-    renderer.setSize(TILE, TILE, false);
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.0;
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFShadowMap;
-
+    renderer = await createFilmRenderer(document.createElement("canvas"), TILE, TILE);
     releaseKtx2 = bindCheckModelKtx2Loader(renderer);
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x2a2f38);
 
-    pmrem = options.createPmrem?.(renderer) ?? new THREE.PMREMGenerator(renderer);
+    pmrem = new THREE.PMREMGenerator(renderer);
     const room = new RoomEnvironment();
     try {
       envTarget = pmrem.fromScene(room, 0.04);
@@ -329,10 +342,20 @@ export async function renderCheckViews(
 
     const camera = new THREE.PerspectiveCamera(36, 1, 0.01, 200);
     const activeRenderer = renderer;
-    const capture = (label: string) => {
+    lit = new THREE.RenderTarget(TILE, TILE, { samples: 4, type: THREE.HalfFloatType });
+    tone.fragmentNode = renderOutput(
+      textureNode(lit.texture),
+      THREE.ACESFilmicToneMapping,
+      THREE.SRGBColorSpace,
+    );
+    const show = new THREE.QuadMesh(tone);
+    const capture = async (label: string) => {
+      activeRenderer.beginFrame(0);
+      activeRenderer.setRenderTarget(lit);
       activeRenderer.render(scene, camera);
-      const dataUrl = activeRenderer.domElement.toDataURL("image/jpeg", 0.9);
-      return { label, jpegBase64: dataUrl.slice(dataUrl.indexOf(",") + 1) };
+      activeRenderer.setRenderTarget(null);
+      activeRenderer.picture.pass(show);
+      return { label, jpegBase64: await encode(activeRenderer.picture, "image/jpeg", 0.9) };
     };
 
     const viewBox = hasGeo
@@ -345,10 +368,11 @@ export async function renderCheckViews(
       ["LEFT", 270, 12],
       ["TOP 3/4", 38, 42],
     ];
-    const views = specs.map(([label, az, el]) => {
+    const views: RenderResult["views"] = [];
+    for (const [label, az, el] of specs) {
       frameBox(camera, viewBox, az, el);
-      return capture(label);
-    });
+      views.push(await capture(label));
+    }
 
     if (fineGrid) fineGrid.visible = false;
     const human = makeHumanRef();
@@ -372,16 +396,16 @@ export async function renderCheckViews(
       scene.add(bigGrid);
     }
     frameBox(camera, scaleBox, 18, 12, 1.2);
-    views.push(capture("SCALE vs 1.8m"));
+    views.push(await capture("SCALE vs 1.8m"));
 
     const mapEdge = options.mapEdge ?? 1024;
-    const maps = /\.fbx(?:$|\?)/i.test(url) ? modelColourMaps(renderer, model, mapEdge) : [];
+    const maps = /\.fbx(?:$|\?)/i.test(url) ? await modelColourMaps(renderer, model, mapEdge) : [];
     if (options.ktx2Urls?.length) {
       const loader = new KTX2Loader().setTranscoderPath("/__basis/").detectSupport(renderer);
       for (const source of options.ktx2Urls) {
         const texture = await loader.loadAsync(source).catch(() => null);
         const drawn = texture
-          ? drawMap(renderer, texture, mapEdge)
+          ? await drawMap(renderer, texture, mapEdge)
           : { width: 0, height: 0, pngBase64: null };
         maps.push({ source, materials: [], ...drawn });
         texture?.dispose();
@@ -389,6 +413,7 @@ export async function renderCheckViews(
       loader.dispose();
     }
 
+    await renderer.settled();
     return {
       maps,
       views,
@@ -406,10 +431,9 @@ export async function renderCheckViews(
     fill?.dispose();
     pmrem?.dispose();
     envTarget?.dispose();
-    if (renderer) {
-      renderer.dispose();
-      renderer.forceContextLoss();
-    }
+    lit?.dispose();
+    tone.dispose();
+    await renderer?.dispose();
   }
 }
 

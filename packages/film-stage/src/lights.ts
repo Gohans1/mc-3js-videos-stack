@@ -1,6 +1,4 @@
-import { KernelSize } from "postprocessing";
 import * as THREE from "three";
-import { GodraysPass, type GodraysPassParams, GodraysUpsampleQuality } from "three-good-godrays";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { RectAreaLightUniformsLib } from "three/addons/lights/RectAreaLightUniformsLib.js";
 import { EXRLoader } from "three/addons/loaders/EXRLoader.js";
@@ -9,6 +7,7 @@ import { KTX2Loader } from "three/addons/loaders/KTX2Loader.js";
 import { UltraHDRLoader } from "three/addons/loaders/UltraHDRLoader.js";
 
 import { getCachedGoboTexture } from "./gobo";
+import type { Godrays } from "./godrays";
 import { linkedTogether } from "./programs";
 import { withSharedShadows } from "./shadow-frame";
 import {
@@ -200,7 +199,10 @@ export function computeDirectionalShadowBias(
 ): { bias: number; normalBias: number } {
   const safeExtent = Math.max(0.25, Number.isFinite(extent) ? extent : 12);
   const safeMapSize = Math.max(64, Number.isFinite(mapSize) ? mapSize : 2048);
-  const depthRange = Math.max(1, (Number.isFinite(far) ? far : 54) - (Number.isFinite(near) ? near : 0.5));
+  const depthRange = Math.max(
+    1,
+    (Number.isFinite(far) ? far : 54) - (Number.isFinite(near) ? near : 0.5),
+  );
   const texel = (2 * safeExtent) / safeMapSize;
   const macro = safeExtent <= 2;
   return {
@@ -327,7 +329,9 @@ export function createLightingRig(scene: THREE.Scene, opts: LightingRigOptions =
         if (!targetSetter && !targetRenderer) return;
         const next = clamp(nonNegFinite(value, DEFAULT_LIGHTS.exposure), 0, 16);
         if (ownedExposure === null) {
-          savedExposure = targetRenderer ? targetRenderer.toneMappingExposure : DEFAULT_LIGHTS.exposure;
+          savedExposure = targetRenderer
+            ? targetRenderer.toneMappingExposure
+            : DEFAULT_LIGHTS.exposure;
         } else if (targetRenderer && targetRenderer.toneMappingExposure !== ownedExposure) {
           savedExposure = targetRenderer.toneMappingExposure;
         }
@@ -456,7 +460,8 @@ export function createLightingRig(scene: THREE.Scene, opts: LightingRigOptions =
       }
       if (ownedExposure !== null) {
         const restore = savedExposure ?? DEFAULT_LIGHTS.exposure;
-        const untouched = !exposureRenderer || exposureRenderer.toneMappingExposure === ownedExposure;
+        const untouched =
+          !exposureRenderer || exposureRenderer.toneMappingExposure === ownedExposure;
         if (untouched) {
           if (exposureSetter) exposureSetter(restore);
           else if (exposureRenderer) exposureRenderer.toneMappingExposure = restore;
@@ -837,7 +842,7 @@ export interface SetLightSpec {
 
 export interface ApplySetLightOptions {
   t?: number;
-  godrays?: GodraysHandle;
+  godrays?: Pick<Godrays, "update">;
   renderer?: THREE.WebGLRenderer;
   setExposure?: (exposure: number) => void;
 }
@@ -975,343 +980,6 @@ export function applySetLight(
   const godraysState: GodraysState = { ...DEFAULT_LIGHTS.godrays, ...spec.godrays };
   opts.godrays?.update(godraysState, `#${rig.key.color.getHexString()}`);
   return godraysState;
-}
-
-export interface GodraysHandle {
-  supported: boolean;
-  pass: GodraysPass | null;
-  update: (state: GodraysState, fallbackColor?: string) => void;
-  dispose: () => void;
-}
-
-export interface GodraysOptions {
-  gammaCorrection?: boolean;
-  resolutionScale?: number;
-  upsampleQuality?: GodraysUpsampleQuality;
-}
-
-function blurKernelFromRadius(edgeRadius: number): KernelSize {
-  if (edgeRadius <= 0.75) return KernelSize.VERY_SMALL;
-  if (edgeRadius <= 1.5) return KernelSize.SMALL;
-  if (edgeRadius <= 2.5) return KernelSize.MEDIUM;
-  if (edgeRadius <= 4) return KernelSize.LARGE;
-  return KernelSize.VERY_LARGE;
-}
-
-function computeGodraysValues(state: GodraysState, fallbackColor: string) {
-  const weight = Math.max(0, state.weight);
-  const density = Math.max(0, state.density * weight);
-  const maxDensity = clamp(state.maxDensity * weight, 0, 0.999);
-  const distanceAttenuation = Math.max(0, state.edgeStrength);
-  const raymarchSteps = clamp(Math.round(state.raymarchSteps), 4, 240);
-  const colorHex = state.color ?? fallbackColor;
-  const kernel: KernelSize | false = state.blur ? blurKernelFromRadius(state.edgeRadius) : false;
-  const variance = kernel !== false ? clamp(state.edgeRadius * 0.05, 0.02, 0.5) : 0;
-  const key = `${density}|${maxDensity}|${distanceAttenuation}|${raymarchSteps}|${colorHex}|${kernel}|${variance}`;
-  return {
-    key,
-    kernel,
-    density,
-    maxDensity,
-    distanceAttenuation,
-    raymarchSteps,
-    colorHex,
-    variance,
-  };
-}
-
-export function createGodraysPass(
-  light: THREE.Light | null | undefined,
-  camera: THREE.Camera | null | undefined,
-  opts: GodraysOptions & { enabled?: boolean } = {},
-): GodraysHandle {
-  const supportedLight =
-    !!light &&
-    ((light as THREE.DirectionalLight).isDirectionalLight ||
-      (light as THREE.PointLight).isPointLight) &&
-    !!(light as THREE.DirectionalLight).shadow;
-  const supportedCam = !!camera && (camera as THREE.PerspectiveCamera).isPerspectiveCamera;
-
-  if (!supportedLight || !supportedCam) {
-    return { supported: false, pass: null, update() {}, dispose() {} };
-  }
-
-  const typedLight = light as THREE.DirectionalLight | THREE.PointLight;
-  const gammaCorrection = opts.gammaCorrection ?? false;
-  const resolutionScale = opts.resolutionScale ?? 0.5;
-  const upsampleQuality = opts.upsampleQuality ?? GodraysUpsampleQuality.LOW;
-
-  let pass: GodraysPass | null = null;
-  type GodraysInternals = {
-    lastWidth?: number;
-    lastHeight?: number;
-    godraysRenderTarget?: THREE.WebGLRenderTarget | null;
-    blurRenderTarget?: THREE.WebGLRenderTarget | null;
-    maybeInitBlur?: (input: THREE.Texture) => void;
-    blurPass?: { dispose?: () => void } | null;
-    illumPass?: {
-      shadowMapSet?: boolean;
-      needsDepthCopy?: boolean;
-      originalShadowMap?: THREE.Texture | null;
-      depthCopyTarget?: {
-        depthTexture?: { dispose?: () => void } | null;
-        dispose?: () => void;
-      } | null;
-    } | null;
-    compositorPass?: {
-      fullscreenMaterial?: {
-        uniforms?: {
-          godrays?: { value: THREE.Texture | null };
-        };
-      };
-      depthCopyTarget?: {
-        width?: number;
-        height?: number;
-        depthTexture?: { dispose?: () => void } | null;
-        dispose?: () => void;
-      } | null;
-      maybeInitDepthCopyTarget?: (width: number, height: number) => void;
-    } | null;
-  };
-  const stripDepthFromRt = (rt: THREE.WebGLRenderTarget | null | undefined) => {
-    if (!rt) return;
-    if (rt.depthBuffer || rt.stencilBuffer) {
-      rt.depthBuffer = false;
-      rt.stencilBuffer = false;
-      rt.dispose();
-    }
-  };
-  const releaseDepthCopy = (internal: GodraysInternals) => {
-    if (!internal.illumPass) return;
-    const rt = internal.illumPass.depthCopyTarget;
-    if (rt) {
-      rt.depthTexture?.dispose?.();
-      rt.dispose?.();
-      internal.illumPass.depthCopyTarget = null;
-    }
-    internal.illumPass.shadowMapSet = false;
-    internal.illumPass.needsDepthCopy = false;
-    internal.illumPass.originalShadowMap = null;
-  };
-  let lastWidth = 1;
-  let lastHeight = 1;
-  let targetsReleased = opts.enabled === false;
-  let origSetSize: ((width: number, height: number) => void) | null = null;
-  const restoreTargets = () => {
-    if (!targetsReleased || !origSetSize) return;
-    targetsReleased = false;
-    origSetSize(lastWidth, lastHeight);
-  };
-  const releaseTargets = (internal: GodraysInternals) => {
-    targetsReleased = true;
-    releaseDepthCopy(internal);
-    if (internal.compositorPass?.depthCopyTarget) {
-      internal.compositorPass.depthCopyTarget.depthTexture?.dispose?.();
-      internal.compositorPass.depthCopyTarget.dispose?.();
-      internal.compositorPass.depthCopyTarget = null;
-    }
-    if (internal.blurRenderTarget) {
-      internal.blurRenderTarget.depthTexture?.dispose?.();
-      internal.blurRenderTarget.dispose();
-      internal.blurRenderTarget = null;
-    }
-    if (internal.godraysRenderTarget) {
-      const compGodrays = internal.compositorPass?.fullscreenMaterial?.uniforms?.godrays;
-      if (compGodrays) compGodrays.value = internal.godraysRenderTarget.texture;
-      if (
-        internal.godraysRenderTarget.width !== 1 ||
-        internal.godraysRenderTarget.height !== 1
-      ) {
-        internal.godraysRenderTarget.setSize(1, 1);
-      } else {
-        internal.godraysRenderTarget.dispose();
-      }
-    }
-  };
-
-  try {
-    pass = new GodraysPass(typedLight, camera as THREE.PerspectiveCamera, {
-      gammaCorrection,
-      resolutionScale,
-      upsampleQuality,
-      raymarchSteps: 60,
-    });
-    const internal = pass as unknown as GodraysInternals;
-    stripDepthFromRt(internal.godraysRenderTarget);
-    if (typeof internal.maybeInitBlur === "function") {
-      const origInitBlur = internal.maybeInitBlur.bind(pass);
-      internal.maybeInitBlur = (input: THREE.Texture) => {
-        origInitBlur(input);
-        stripDepthFromRt(internal.blurRenderTarget);
-      };
-    }
-    if (typeof internal.compositorPass?.maybeInitDepthCopyTarget === "function") {
-      const origInitDepthCopy = internal.compositorPass.maybeInitDepthCopyTarget.bind(
-        internal.compositorPass,
-      );
-      internal.compositorPass.maybeInitDepthCopyTarget = (width: number, height: number) => {
-        const existing = internal.compositorPass?.depthCopyTarget;
-        if (existing && (existing.width !== width || existing.height !== height)) {
-          existing.depthTexture?.dispose?.();
-        }
-        origInitDepthCopy(width, height);
-      };
-    }
-    origSetSize = pass.setSize.bind(pass);
-    pass.setSize = (width: number, height: number) => {
-      lastWidth = Math.max(1, Math.floor(width));
-      lastHeight = Math.max(1, Math.floor(height));
-      const compDepthCopy = internal.compositorPass?.depthCopyTarget;
-      if (
-        compDepthCopy &&
-        (compDepthCopy.width !== lastWidth || compDepthCopy.height !== lastHeight)
-      ) {
-        compDepthCopy.depthTexture?.dispose?.();
-        compDepthCopy.dispose?.();
-        internal.compositorPass!.depthCopyTarget = null;
-      }
-      if (targetsReleased) {
-        internal.lastWidth = lastWidth;
-        internal.lastHeight = lastHeight;
-        return;
-      }
-      origSetSize!(lastWidth, lastHeight);
-    };
-    const origRender = pass.render.bind(pass);
-    pass.render = (renderer, inputBuffer, outputBuffer, deltaTime, stencilTest) => {
-      if (targetsReleased) restoreTargets();
-      origRender(renderer, inputBuffer, outputBuffer, deltaTime, stencilTest);
-    };
-    if (opts.enabled === false) pass.enabled = false;
-  } catch {
-    return { supported: false, pass: null, update() {}, dispose() {} };
-  }
-
-  let lastKey = "";
-  let lastKernel: KernelSize | false | undefined = undefined;
-
-  return {
-    supported: true,
-    get pass() {
-      return pass;
-    },
-    update(state: GodraysState, fallbackColor = "#ffffff") {
-      if (!pass) return;
-      const active = Boolean(
-        state.enabled &&
-        typedLight.visible &&
-        typedLight.castShadow &&
-        typedLight.shadow.intensity > 0 &&
-        typedLight.intensity > 0 &&
-        state.weight > 0 &&
-        state.density > 0,
-      );
-      pass.enabled = active;
-      if (!active) {
-        releaseTargets(pass as unknown as GodraysInternals);
-        return;
-      }
-      restoreTargets();
-      const illumUniforms = (
-        pass as unknown as {
-          illumPass?: {
-            material?: {
-              uniforms?: {
-                lightCameraNear?: { value: number };
-                lightCameraFar?: { value: number };
-              };
-            };
-          };
-        }
-      ).illumPass?.material?.uniforms;
-      const shadowCam = typedLight.shadow?.camera as { near?: number; far?: number } | undefined;
-      if (illumUniforms && shadowCam) {
-        if (illumUniforms.lightCameraNear && typeof shadowCam.near === "number") {
-          illumUniforms.lightCameraNear.value = shadowCam.near;
-        }
-        if (illumUniforms.lightCameraFar && typeof shadowCam.far === "number") {
-          illumUniforms.lightCameraFar.value = shadowCam.far;
-        }
-      }
-      const next = computeGodraysValues(state, fallbackColor);
-      if (next.key === lastKey) return;
-      const params: Partial<GodraysPassParams> = {
-        density: next.density,
-        maxDensity: next.maxDensity,
-        distanceAttenuation: next.distanceAttenuation,
-        raymarchSteps: next.raymarchSteps,
-        color: new THREE.Color(next.colorHex),
-        blur: next.kernel !== false ? { kernelSize: next.kernel, variance: next.variance } : false,
-        gammaCorrection,
-        resolutionScale,
-        upsampleQuality,
-      };
-      try {
-        // three-good-godrays@0.12.2 disposes blurPass on setParams without clearing the field.
-        if (lastKernel !== next.kernel) {
-          const internal = pass as unknown as {
-            blurPass?: { dispose?: () => void } | null;
-          };
-          internal.blurPass?.dispose?.();
-          internal.blurPass = null;
-        }
-        pass.setParams(params);
-        lastKey = next.key;
-        lastKernel = next.kernel;
-      } catch {
-        pass.enabled = false;
-        releaseTargets(pass as unknown as GodraysInternals);
-      }
-    },
-    dispose() {
-      if (!pass) return;
-      const internal = pass as unknown as {
-        blurRenderTarget?: {
-          depthTexture?: { dispose?: () => void } | null;
-          dispose?: () => void;
-        } | null;
-        illumPass?: {
-          depthCopyTarget?: {
-            depthTexture?: { dispose?: () => void } | null;
-            dispose?: () => void;
-          } | null;
-        } | null;
-        compositorPass?: {
-          depthCopyTarget?: {
-            depthTexture?: { dispose?: () => void } | null;
-            dispose?: () => void;
-          } | null;
-        } | null;
-      };
-      const disposeRt = (
-        rt:
-          | { depthTexture?: { dispose?: () => void } | null; dispose?: () => void }
-          | null
-          | undefined,
-      ) => {
-        if (!rt) return;
-        rt.depthTexture?.dispose?.();
-        rt.dispose?.();
-      };
-      try {
-        disposeRt(internal.blurRenderTarget);
-        internal.blurRenderTarget = null;
-        if (internal.illumPass) {
-          disposeRt(internal.illumPass.depthCopyTarget);
-          internal.illumPass.depthCopyTarget = null;
-        }
-        if (internal.compositorPass) {
-          disposeRt(internal.compositorPass.depthCopyTarget);
-          internal.compositorPass.depthCopyTarget = null;
-        }
-        pass.dispose();
-      } finally {
-        pass = null;
-        lastKey = "";
-        lastKernel = undefined;
-      }
-    },
-  };
 }
 
 export type ProceduralEnvironmentPreset =
@@ -1626,8 +1294,7 @@ export function createSkyEnvironment(
 }
 
 export interface PhysicalSkyEnvironmentOptions
-  extends PhysicalSkyDomeOptions,
-    SkyEnvironmentOptions {}
+  extends PhysicalSkyDomeOptions, SkyEnvironmentOptions {}
 
 export interface PhysicalSkyCloudOptions extends VolumetricCloudDomeOptions {
   time?: number;
@@ -1732,7 +1399,9 @@ export function bakeSceneProbe(
   let target: THREE.WebGLRenderTarget | null = null;
   try {
     target = withSharedShadows(renderer, () =>
-      linkedTogether(renderer, scene, () => pmrem.fromScene(scene, sigma, near, far, { size, position })),
+      linkedTogether(renderer, scene, () =>
+        pmrem.fromScene(scene, sigma, near, far, { size, position }),
+      ),
     );
   } finally {
     pmrem.dispose();
@@ -1779,8 +1448,12 @@ export function bakeBoxProbe(
     boxMin.set(minX, minY, minZ);
     boxMax.set(maxX, maxY, maxZ);
   } else {
-    const center = opts.center ? writeVec3(new THREE.Vector3(), opts.center) : new THREE.Vector3(0, 2, 0);
-    const sizeVec = opts.size ? writeVec3(new THREE.Vector3(), opts.size) : new THREE.Vector3(10, 4, 10);
+    const center = opts.center
+      ? writeVec3(new THREE.Vector3(), opts.center)
+      : new THREE.Vector3(0, 2, 0);
+    const sizeVec = opts.size
+      ? writeVec3(new THREE.Vector3(), opts.size)
+      : new THREE.Vector3(10, 4, 10);
     const hx = Math.max(0.05, Math.abs(sizeVec.x) * 0.5);
     const hy = Math.max(0.05, Math.abs(sizeVec.y) * 0.5);
     const hz = Math.max(0.05, Math.abs(sizeVec.z) * 0.5);
@@ -2056,17 +1729,11 @@ export interface DualCascadeSunOptions {
 
 export interface DualCascadeSunHandle {
   light: THREE.DirectionalLight;
-  follow: (
-    key: THREE.DirectionalLight,
-    center: Vec3Like,
-    reach: number,
-  ) => void;
+  follow: (key: THREE.DirectionalLight, center: Vec3Like, reach: number) => void;
   dispose: () => void;
 }
 
-export function createDualCascadeSun(
-  opts: DualCascadeSunOptions = {},
-): DualCascadeSunHandle {
+export function createDualCascadeSun(opts: DualCascadeSunOptions = {}): DualCascadeSunHandle {
   const installPatch = opts.installShaderPatch ?? true;
   if (installPatch) shareSkyLight();
   const mapSize = Math.max(64, Math.round(finiteOr(opts.mapSize, 4096)));

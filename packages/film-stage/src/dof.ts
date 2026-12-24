@@ -1,16 +1,109 @@
 import { blurPx, dofParams } from "film-kit/lens";
+import { texture, uniform } from "three/tsl";
+import * as THREE from "three/webgpu";
+
 import {
-  BlendFunction,
-  DepthOfFieldEffect,
-  Effect,
-  EffectAttribute,
-  type EffectComposer,
-  EffectPass,
-  KernelSize,
-} from "postprocessing";
-import { type Camera, Uniform } from "three";
+  type Color,
+  emptyTexture,
+  type Inputs,
+  ScreenEffect,
+  type ScreenFrame,
+  ScreenPass,
+  type ScreenPixel,
+  type ScreenShader,
+  screenShader,
+  type ScreenStep,
+  type ScreenView,
+} from "./screen-effect";
+import { common } from "./shader-functions";
+import { wgslLibrary } from "./wgsl-library";
 
 export { blurPx };
+
+const bokehFunctions = wgslLibrary(
+  `
+struct BokehLens {
+  focus: f32,
+  focal: f32,
+  stop: f32,
+  sensor: f32,
+  most: f32,
+}
+
+fn cinemaCoc(viewDist: f32, lens: BokehLens) -> f32 {
+  if (lens.stop <= 0.0) { return 0.0; }
+  let f = lens.focal * 0.001;
+  let s = max(lens.focus, f + 0.05);
+  let aperture = f / max(lens.stop, 0.5);
+  let cocMeters = abs(aperture * (f * (s - viewDist)) / max(viewDist * (s - f), 1e-4));
+  let cocNorm = cocMeters / max(lens.sensor * 0.001, 0.001);
+  return clamp(cocNorm, 0.0, lens.most);
+}
+
+fn polygonRadius(angle: f32, blades: f32) -> f32 {
+  if (blades < 3.0) { return 1.0; }
+  let seg = 6.2831853 / blades;
+  let local = fsMod(angle + seg * 0.5, seg) - seg * 0.5;
+  return cos(3.14159265 / blades) / max(cos(local), 0.15);
+}
+`,
+  common,
+);
+
+const cinemaBokeh = screenShader(
+  "cinemaBokeh",
+  `
+  let lens = BokehLens(uFocusDistance, uFocalLength, uFStop, uSensorHeight, uMaxBlur);
+
+  let rawDepth = depthAt(uDepth, uv);
+  let centerDist = viewDistance(rawDepth, uNear, uFar, uOrthographic);
+  let centerCoc = cinemaCoc(centerDist, lens);
+  if (centerCoc < 0.0004) {
+    return color;
+  }
+
+  let vigVec = (uv - 0.5) * 2.0;
+  let vigR = length(vigVec);
+  let vigDir = select(vec2f(0.0), vigVec / vigR, vigR > 1e-4);
+
+  let rings = i32(clamp(uSampleRings, 2.0, 5.0));
+  var accum = max(color.rgb, vec3f(0.0));
+  var weightSum = 1.0;
+
+  for (var r: i32 = 1; r <= 5; r++) {
+    if (r > rings) { break; }
+    let frac = f32(r) / f32(rings);
+    let samples = r * 6;
+    for (var j: i32 = 0; j < 30; j++) {
+      if (j >= samples) { break; }
+      let theta = (f32(j) + 0.5 * f32(r)) * (6.2831853 / f32(samples));
+      let poly = polygonRadius(theta, uBlades);
+      let disk = vec2f(cos(theta), sin(theta)) * (frac * poly);
+
+      if (uCatsEye > 0.0 && vigR > 0.05) {
+        let shifted = disk - vigDir * (vigR * uCatsEye * 0.75);
+        if (length(shifted) > 1.05) { continue; }
+      }
+
+      let offset = vec2f(disk.x / max(aspect, 0.1), disk.y * max(uAnamorphicRatio, 0.25)) * centerCoc;
+      let sUv = clamp(uv + offset, vec2f(0.001), vec2f(0.999));
+      let sDepth = depthAt(uDepth, sUv);
+      let sDist = viewDistance(sDepth, uNear, uFar, uOrthographic);
+      let sCoc = cinemaCoc(sDist, lens);
+      let bleedGate = select(saturate(sCoc / max(centerCoc, 1e-4)), 1.0, sDist >= centerDist - 0.15);
+      let sCol = max(tap(source, sourceSampler, sUv).rgb, vec3f(0.0));
+      let lum = dot(sCol, vec3f(0.2126, 0.7152, 0.0722));
+      let hiWeight = 1.0 + smoothstep(uHighlightThreshold, uHighlightThreshold + 1.5, lum) * uBokehGain;
+      let w = bleedGate * hiWeight;
+      accum += sCol * w;
+      weightSum += w;
+    }
+  }
+
+  return vec4f(accum / max(weightSum, 1e-4), color.a);
+`,
+  bokehFunctions,
+);
 
 export interface CinemaBokehOptions {
   focusDistance?: number;
@@ -24,198 +117,139 @@ export interface CinemaBokehOptions {
   bokehGain?: number;
   highlightThreshold?: number;
   sampleRings?: number;
-  blendFunction?: BlendFunction;
 }
 
-const clampBokeh = (v: number | undefined, lo: number, hi: number, fallback: number): number =>
-  typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : fallback;
+export class CinemaBokehEffect extends ScreenEffect {
+  declare focusDistance: number;
+  declare focalLength: number;
+  declare fStop: number;
+  declare sensorHeight: number;
+  declare blades: number;
+  declare anamorphicRatio: number;
+  declare catsEye: number;
+  declare maxBlur: number;
+  declare bokehGain: number;
+  declare highlightThreshold: number;
+  declare sampleRings: number;
 
-const CINEMA_BOKEH_FRAG = `
-uniform float uFocusDistance;
-uniform float uFocalLengthMm;
-uniform float uFStop;
-uniform float uSensorHeightMm;
-uniform float uBlades;
-uniform float uAnamorphicRatio;
-uniform float uCatsEye;
-uniform float uMaxBlur;
-uniform float uBokehGain;
-uniform float uHighlightThreshold;
-uniform float uSampleRings;
-
-float cinemaCoc(float viewDist) {
-  if (uFStop <= 0.0) return 0.0;
-  float f = uFocalLengthMm * 0.001;
-  float s = max(uFocusDistance, f + 0.05);
-  float aperture = f / max(uFStop, 0.5);
-  float cocMeters = abs(aperture * (f * (s - viewDist)) / max(viewDist * (s - f), 1e-4));
-  float cocNorm = cocMeters / max(uSensorHeightMm * 0.001, 0.001);
-  return clamp(cocNorm, 0.0, uMaxBlur);
-}
-
-float polygonRadius(float angle, float blades) {
-  if (blades < 3.0) return 1.0;
-  float seg = 6.2831853 / blades;
-  float local = mod(angle + seg * 0.5, seg) - seg * 0.5;
-  return cos(3.14159265 / blades) / max(cos(local), 0.15);
-}
-
-void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
-  if (uFStop <= 0.0 || uMaxBlur <= 0.0) {
-    outputColor = inputColor;
-    return;
-  }
-
-  float rawDepth = readDepth(uv);
-  float centerDist = abs(getViewZ(rawDepth));
-  float centerCoc = cinemaCoc(centerDist);
-  if (centerCoc < 0.0004) {
-    outputColor = inputColor;
-    return;
-  }
-
-  vec2 vigVec = (uv - 0.5) * 2.0;
-  float vigR = length(vigVec);
-  vec2 vigDir = vigR > 1e-4 ? vigVec / vigR : vec2(0.0);
-
-  int rings = int(clamp(uSampleRings, 2.0, 5.0));
-  vec3 accum = max(inputColor.rgb, vec3(0.0));
-  float weightSum = 1.0;
-
-  for (int r = 1; r <= 5; r++) {
-    if (r > rings) break;
-    float frac = float(r) / float(rings);
-    int samples = r * 6;
-    for (int j = 0; j < 30; j++) {
-      if (j >= samples) break;
-      float theta = (float(j) + 0.5 * float(r)) * (6.2831853 / float(samples));
-      float poly = polygonRadius(theta, uBlades);
-      vec2 disk = vec2(cos(theta), sin(theta)) * (frac * poly);
-
-      if (uCatsEye > 0.0 && vigR > 0.05) {
-        vec2 shifted = disk - vigDir * (vigR * uCatsEye * 0.75);
-        if (length(shifted) > 1.05) continue;
-      }
-
-      vec2 offset = vec2(disk.x / max(aspect, 0.1), disk.y * max(uAnamorphicRatio, 0.25)) * centerCoc;
-      vec2 sUv = clamp(uv + offset, vec2(0.001), vec2(0.999));
-      float sDepth = readDepth(sUv);
-      float sDist = abs(getViewZ(sDepth));
-      float sCoc = cinemaCoc(sDist);
-      float bleedGate = sDist >= centerDist - 0.15 ? 1.0 : clamp(sCoc / max(centerCoc, 1e-4), 0.0, 1.0);
-      vec3 sCol = max(texture2D(inputBuffer, sUv).rgb, vec3(0.0));
-      float lum = dot(sCol, vec3(0.2126, 0.7152, 0.0722));
-      float hiWeight = 1.0 + smoothstep(uHighlightThreshold, uHighlightThreshold + 1.5, lum) * uBokehGain;
-      float w = bleedGate * hiWeight;
-      accum += sCol * w;
-      weightSum += w;
-    }
-  }
-
-  outputColor = vec4(accum / max(weightSum, 1e-4), inputColor.a);
-}
-`;
-
-export class CinemaBokehEffect extends Effect {
-  constructor(opts: CinemaBokehOptions = {}) {
-    super("CinemaBokehEffect", CINEMA_BOKEH_FRAG, {
-      blendFunction: opts.blendFunction ?? BlendFunction.SRC,
-      attributes: EffectAttribute.DEPTH | EffectAttribute.CONVOLUTION,
-      uniforms: new Map<string, Uniform<number>>([
-        ["uFocusDistance", new Uniform(clampBokeh(opts.focusDistance, 0.1, 1000, 4))],
-        ["uFocalLengthMm", new Uniform(clampBokeh(opts.focalLength, 8, 600, 50))],
-        ["uFStop", new Uniform(clampBokeh(opts.fStop, 0, 32, 2.0))],
-        ["uSensorHeightMm", new Uniform(clampBokeh(opts.sensorHeight, 4, 70, 24))],
-        ["uBlades", new Uniform(Math.round(clampBokeh(opts.blades, 0, 12, 7)))],
-        ["uAnamorphicRatio", new Uniform(clampBokeh(opts.anamorphicRatio, 0.5, 3, 1))],
-        ["uCatsEye", new Uniform(clampBokeh(opts.catsEye, 0, 1, 0.35))],
-        ["uMaxBlur", new Uniform(clampBokeh(opts.maxBlur, 0, 0.08, 0.028))],
-        ["uBokehGain", new Uniform(clampBokeh(opts.bokehGain, 0, 8, 1.8))],
-        ["uHighlightThreshold", new Uniform(clampBokeh(opts.highlightThreshold, 0, 16, 1.2))],
-        ["uSampleRings", new Uniform(Math.round(clampBokeh(opts.sampleRings, 2, 5, 3)))],
-      ]),
+  constructor(options: CinemaBokehOptions = {}) {
+    super("cinema bokeh", true);
+    this.knobs({
+      focusDistance: [options.focusDistance, 4, 0.1, 1000],
+      focalLength: [options.focalLength, 50, 8, 600],
+      fStop: [options.fStop, 2, 0, 32],
+      sensorHeight: [options.sensorHeight, 24, 4, 70],
+      blades: [options.blades, 7, 0, 12, "whole"],
+      anamorphicRatio: [options.anamorphicRatio, 1, 0.5, 3],
+      catsEye: [options.catsEye, 0.35, 0, 1],
+      maxBlur: [options.maxBlur, 0.028, 0, 0.08],
+      bokehGain: [options.bokehGain, 1.8, 0, 8],
+      highlightThreshold: [options.highlightThreshold, 1.2, 0, 16],
+      sampleRings: [options.sampleRings, 3, 2, 5, "whole"],
     });
   }
 
-  get focusDistance(): number {
-    return this.uniforms.get("uFocusDistance")!.value as number;
+  override get active(): boolean {
+    return super.active && this.fStop > 0 && this.maxBlur > 0;
   }
 
-  set focusDistance(v: number) {
-    this.uniforms.get("uFocusDistance")!.value = clampBokeh(v, 0.1, 1000, this.focusDistance);
+  updateParams(options: CinemaBokehOptions): void {
+    for (const [name, value] of Object.entries(options))
+      if (value !== undefined) this[name as keyof CinemaBokehOptions] = value as number;
   }
 
-  get focalLength(): number {
-    return this.uniforms.get("uFocalLengthMm")!.value as number;
-  }
-
-  set focalLength(v: number) {
-    this.uniforms.get("uFocalLengthMm")!.value = clampBokeh(v, 8, 600, this.focalLength);
-  }
-
-  get fStop(): number {
-    return this.uniforms.get("uFStop")!.value as number;
-  }
-
-  set fStop(v: number) {
-    this.uniforms.get("uFStop")!.value = clampBokeh(v, 0, 32, this.fStop);
-  }
-
-  get blades(): number {
-    return this.uniforms.get("uBlades")!.value as number;
-  }
-
-  set blades(v: number) {
-    this.uniforms.get("uBlades")!.value = Math.round(clampBokeh(v, 0, 12, this.blades));
-  }
-
-  get anamorphicRatio(): number {
-    return this.uniforms.get("uAnamorphicRatio")!.value as number;
-  }
-
-  set anamorphicRatio(v: number) {
-    this.uniforms.get("uAnamorphicRatio")!.value = clampBokeh(v, 0.5, 3, this.anamorphicRatio);
-  }
-
-  get catsEye(): number {
-    return this.uniforms.get("uCatsEye")!.value as number;
-  }
-
-  set catsEye(v: number) {
-    this.uniforms.get("uCatsEye")!.value = clampBokeh(v, 0, 1, this.catsEye);
-  }
-
-  updateParams(opts: CinemaBokehOptions): void {
-    if (opts.focusDistance !== undefined) this.focusDistance = opts.focusDistance;
-    if (opts.focalLength !== undefined) this.focalLength = opts.focalLength;
-    if (opts.fStop !== undefined) this.fStop = opts.fStop;
-    if (opts.sensorHeight !== undefined) {
-      this.uniforms.get("uSensorHeightMm")!.value = clampBokeh(opts.sensorHeight, 4, 70, 24);
-    }
-    if (opts.blades !== undefined) this.blades = opts.blades;
-    if (opts.anamorphicRatio !== undefined) this.anamorphicRatio = opts.anamorphicRatio;
-    if (opts.catsEye !== undefined) this.catsEye = opts.catsEye;
-    if (opts.maxBlur !== undefined) {
-      this.uniforms.get("uMaxBlur")!.value = clampBokeh(opts.maxBlur, 0, 0.08, 0.028);
-    }
-    if (opts.bokehGain !== undefined) {
-      this.uniforms.get("uBokehGain")!.value = clampBokeh(opts.bokehGain, 0, 8, 1.8);
-    }
-    if (opts.highlightThreshold !== undefined) {
-      this.uniforms.get("uHighlightThreshold")!.value = clampBokeh(
-        opts.highlightThreshold,
-        0,
-        16,
-        1.2,
-      );
-    }
-    if (opts.sampleRings !== undefined) {
-      this.uniforms.get("uSampleRings")!.value = Math.round(
-        clampBokeh(opts.sampleRings, 2, 5, 3),
-      );
-    }
+  color(pixel: ScreenPixel): Color {
+    const { depth, near, far, orthographic } = pixel.view;
+    return cinemaBokeh(pixel, {
+      ...this.inputs,
+      uDepth: depth,
+      uNear: near,
+      uFar: far,
+      uOrthographic: orthographic,
+    });
   }
 }
+
+const GOLDEN_ANGLE = 2.39996323;
+const disc = Array.from({ length: 80 }, (_, i) => {
+  const radius = Math.sqrt(i / 80);
+  return [radius * Math.cos(i * GOLDEN_ANGLE), radius * Math.sin(i * GOLDEN_ANGLE)] as const;
+});
+const points = (keep: (i: number) => boolean) => {
+  const kept = disc.filter((_, i) => keep(i));
+  const list = kept.map(([x, y]) => `vec2f(${x.toFixed(8)}, ${y.toFixed(8)})`).join(", ");
+  return `array<vec2f, ${kept.length}>(${list})`;
+};
+
+const discs = wgslLibrary(`
+fn discPoint(i: i32) -> vec2f {
+  var all = ${points((i) => i % 5 !== 0)};
+  return all[i];
+}
+
+fn fillPoint(i: i32) -> vec2f {
+  var all = ${points((i) => i % 5 === 0)};
+  return all[i];
+}
+`);
+
+const confusion = screenShader(
+  "circleOfConfusion",
+  `
+  let away = length(viewPosition(uv, depthAt(uDepth, uv), uInverseProjection)) - uFocus;
+  let size = smoothstep(0.0, uRange, abs(away));
+  return vec4f(size * step(away, 0.0), size * step(0.0, away), 0.0, 1.0);
+`,
+);
+
+const soften = screenShader(
+  "softenConfusion",
+  `
+  let d = 0.5 / vec2f(textureDimensions(uFull));
+  return 0.25 * (
+    tap(source, sourceSampler, uv + vec2f(-d.x, d.y)) + tap(source, sourceSampler, uv + d) +
+    tap(source, sourceSampler, uv + vec2f(d.x, -d.y)) + tap(source, sourceSampler, uv - d)
+  );
+`,
+);
+
+const behind = screenShader(
+  "behindFocus",
+  `
+  return vec4f(color.rgb * saturate(tap(uConfusion, uConfusionSampler, uv).g * uScale), color.a);
+`,
+);
+
+const discBody = (near: boolean, loop: string) => `
+  let sizes = tap(uConfusion, uConfusionSampler, uv).rg * uScale;
+  if (sizes.${near ? "x" : "y"} == 0.0) { return color; }
+  let reach = ${near ? "max(sizes.x, sizes.y)" : "sizes.y"} / vec2f(textureDimensions(uFull));
+${loop}
+`;
+const BASE = `
+  var sum = vec4f(0.0);
+  for (var i = 0; i < 64; i++) { sum += tap(source, sourceSampler, uv + reach * discPoint(i)); }
+  return sum / 64.0;`;
+const FILL = `
+  var most = color;
+  for (var i = 0; i < 16; i++) { most = max(most, tap(source, sourceSampler, uv + reach * fillPoint(i))); }
+  return most;`;
+const nearBase = screenShader("nearDisc", discBody(true, BASE), discs);
+const nearFill = screenShader("nearFill", discBody(true, FILL), discs);
+const farBase = screenShader("farDisc", discBody(false, BASE), discs);
+const farFill = screenShader("farFill", discBody(false, FILL), discs);
+
+const join = screenShader(
+  "joinFocus",
+  `
+  let near = tap(uNearColor, uNearColorSampler, uv);
+  var far = tap(uFarColor, uFarColorSampler, uv);
+  let nearSize = min(tap(uNearSize, uNearSizeSampler, uv).r * uScale, 1.0);
+  let farSize = min(tap(uFarSize, uFarSizeSampler, uv).g * uScale, 1.0);
+  far.a *= farSize;
+  return mix(color * (1.0 - farSize) + far, near, nearSize);
+`,
+);
 
 export type DofUpdate = {
   fstop?: number;
@@ -225,135 +259,116 @@ export type DofUpdate = {
   heightPx?: number;
 };
 
-export function makeDof(
-  composer: EffectComposer,
-  camera: Camera,
-  { draft = false }: { draft?: boolean } = {},
-) {
-  const effect = new DepthOfFieldEffect(camera, {
-    focusDistance: 3,
-    focusRange: 2,
-    bokehScale: 0,
-    resolutionScale: draft ? 0.35 : 0.5,
-  });
-  effect.target = null;
-  // the near CoC is blurred so a soft foreground's edge spreads over what is behind it, then scaled by the blur's radius
-  // (bokehScale, up to 48 px): a wider kernel let a table's edge swallow the subject standing on it
-  effect.blurPass.kernelSize = KernelSize.VERY_SMALL;
-  const pass = new EffectPass(camera, effect);
-  composer.addPass(pass);
-  pass.enabled = false;
+const BYTES = { type: THREE.UnsignedByteType, format: THREE.RGFormat } as const;
+const node = () => texture(emptyTexture()) as THREE.TextureNode;
 
-  let lastW = 1;
-  let lastH = 1;
-  let targetsAllocated = true;
+export class DepthOfField implements ScreenStep {
+  readonly name = "depth of field";
+  enabled = false;
+  readonly resolutionScale: number;
+  readonly #focus = uniform(3);
+  readonly #range = uniform(2);
+  readonly #scale = uniform(0);
+  readonly #full = node();
+  readonly #farSize = node();
+  readonly #nearSize = node();
+  readonly #farColor = node();
+  readonly #nearColor = node();
+  readonly #passes: Record<
+    "sizes" | "soften" | "behind" | "farBase" | "farFill" | "nearBase" | "nearFill" | "join",
+    ScreenPass
+  >;
 
-  type DofInternals = {
-    renderTarget: { setSize: (w: number, h: number) => void; dispose: () => void };
-    renderTargetMasked: { setSize: (w: number, h: number) => void; dispose: () => void };
-    renderTargetNear: { setSize: (w: number, h: number) => void; dispose: () => void };
-    renderTargetFar: { setSize: (w: number, h: number) => void; dispose: () => void };
-    renderTargetCoC: { setSize: (w: number, h: number) => void; dispose: () => void };
-    renderTargetCoCBlurred: { setSize: (w: number, h: number) => void; dispose: () => void };
-    blurPass: {
-      renderTargetA?: { setSize: (w: number, h: number) => void; dispose: () => void };
-      renderTargetB?: { setSize: (w: number, h: number) => void; dispose: () => void };
-      setSize: (w: number, h: number) => void;
+  constructor(view: ScreenView, { draft = false }: { draft?: boolean } = {}) {
+    this.resolutionScale = draft ? 0.35 : 0.5;
+    const pass = (name: string, shader: ScreenShader, inputs: Inputs) =>
+      new ScreenPass(`depth of field: ${name}`, view, (pixel) => shader(pixel, inputs));
+    const uScale = this.#scale;
+    const uFull = this.#full;
+    const far = { uConfusion: this.#farSize, uFull, uScale };
+    const near = { uConfusion: this.#nearSize, uFull, uScale };
+    this.#passes = {
+      sizes: pass("sizes", confusion, {
+        uDepth: view.depth,
+        uInverseProjection: view.inverseProjection,
+        uFocus: this.#focus,
+        uRange: this.#range,
+      }),
+      soften: pass("soften", soften, { uFull }),
+      behind: pass("behind", behind, { uConfusion: this.#farSize, uScale }),
+      farBase: pass("far disc", farBase, far),
+      farFill: pass("far fill", farFill, far),
+      nearBase: pass("near disc", nearBase, near),
+      nearFill: pass("near fill", nearFill, near),
+      join: pass("join", join, {
+        uNearColor: this.#nearColor,
+        uFarColor: this.#farColor,
+        uNearSize: this.#nearSize,
+        uFarSize: this.#farSize,
+        uScale,
+      }),
     };
-    bokehNearBasePass?: { fullscreenMaterial?: { setSize?: (w: number, h: number) => void } };
-    bokehNearFillPass?: { fullscreenMaterial?: { setSize?: (w: number, h: number) => void } };
-    bokehFarBasePass?: { fullscreenMaterial?: { setSize?: (w: number, h: number) => void } };
-    bokehFarFillPass?: { fullscreenMaterial?: { setSize?: (w: number, h: number) => void } };
-  };
-  const internals = effect as unknown as DofInternals;
-  const baseSetSize = effect.setSize.bind(effect);
-
-  const releaseTargets = () => {
-    if (!targetsAllocated) return;
-    targetsAllocated = false;
-    const rts = [
-      internals.renderTarget,
-      internals.renderTargetMasked,
-      internals.renderTargetNear,
-      internals.renderTargetFar,
-      internals.renderTargetCoC,
-      internals.renderTargetCoCBlurred,
-      internals.blurPass?.renderTargetA,
-      internals.blurPass?.renderTargetB,
-    ];
-    for (const rt of rts) {
-      if (!rt) continue;
-      rt.setSize(1, 1);
-      rt.dispose();
-    }
-  };
-
-  const initialRes = effect.resolution;
-  if (initialRes.baseWidth > 1 || initialRes.baseHeight > 1) {
-    lastW = Math.max(1, Math.floor(initialRes.baseWidth));
-    lastH = Math.max(1, Math.floor(initialRes.baseHeight));
   }
-  releaseTargets();
 
-  effect.setSize = (width: number, height: number) => {
-    lastW = Math.max(1, Math.floor(width));
-    lastH = Math.max(1, Math.floor(height));
-    if (pass.enabled) {
-      baseSetSize(lastW, lastH);
-      targetsAllocated = true;
-    } else {
-      internals.bokehNearBasePass?.fullscreenMaterial?.setSize?.(lastW, lastH);
-      internals.bokehNearFillPass?.fullscreenMaterial?.setSize?.(lastW, lastH);
-      internals.bokehFarBasePass?.fullscreenMaterial?.setSize?.(lastW, lastH);
-      internals.bokehFarFillPass?.fullscreenMaterial?.setSize?.(lastW, lastH);
-    }
-  };
+  get active(): boolean {
+    return this.enabled;
+  }
 
-  let lastCamera: Camera | null = camera;
-  let lastNear = (camera as { near?: number }).near;
-  let lastFar = (camera as { far?: number }).far;
+  get focusDistance(): number {
+    return this.#focus.value;
+  }
 
-  const update = ({ fstop = 0, focusDistance = 3, mm = 50, widthPx, heightPx }: DofUpdate = {}) => {
-    if (!(fstop > 0) || !Number.isFinite(fstop)) {
-      effect.bokehScale = 0;
-      pass.enabled = false;
-      releaseTargets();
-      return false;
-    }
-    const p = dofParams({ mm, fstop, focus: focusDistance, widthPx, heightPx });
-    // the CoC shader shares the camera's matrices but copied its near and far once, at construction; a rig that sets them
-    // per frame (projectCamera) would otherwise have every depth read back at the wrong distance and blur the focus plane
-    const activeCamera = (effect as unknown as { camera?: Camera }).camera ?? camera;
-    const camNear = (activeCamera as { near?: number }).near;
-    const camFar = (activeCamera as { far?: number }).far;
-    if (activeCamera !== lastCamera || camNear !== lastNear || camFar !== lastFar) {
-      effect.cocMaterial.adoptCameraSettings(activeCamera);
-      lastCamera = activeCamera;
-      lastNear = camNear;
-      lastFar = camFar;
-    }
-    effect.cocMaterial.focusDistance = p.focusDistance;
-    effect.cocMaterial.focusRange = p.focusRange;
-    effect.bokehScale = p.bokehScale;
-    const enabled = p.bokehScale > 1e-4;
-    pass.enabled = enabled;
-    if (enabled) {
-      if (!targetsAllocated) {
-        baseSetSize(lastW, lastH);
-        targetsAllocated = true;
-      }
-    } else {
-      releaseTargets();
-    }
-    return enabled;
-  };
+  get focusRange(): number {
+    return this.#range.value;
+  }
 
-  const dispose = () => {
-    releaseTargets();
-    effect.setSize = baseSetSize;
-    effect.dispose();
-    pass.dispose();
-  };
+  get bokehScale(): number {
+    return this.#scale.value;
+  }
 
-  return { pass, effect, update, dispose };
+  update({ fstop = 0, focusDistance = 3, mm = 50, widthPx, heightPx }: DofUpdate = {}): boolean {
+    const lens = dofParams({ mm, fstop, focus: focusDistance, widthPx, heightPx });
+    this.#focus.value = lens.focusDistance;
+    this.#range.value = lens.focusRange;
+    this.#scale.value = lens.bokehScale;
+    this.enabled = lens.bokehScale > 1e-4;
+    return this.enabled;
+  }
+
+  draw(frame: ScreenFrame, source: THREE.Texture, target: THREE.RenderTarget): void {
+    const { renderer, width, height } = frame;
+    const w = Math.round(width * this.resolutionScale);
+    const h = Math.round(height * this.resolutionScale);
+    const { sizes, soften, behind, farBase, farFill, nearBase, nearFill, join } = this.#passes;
+
+    const confused = frame.take(width, height, BYTES);
+    this.#full.value = source;
+    this.#farSize.value = confused.texture;
+    sizes.draw(renderer, emptyTexture(), confused);
+
+    const half = frame.take(w, h, BYTES);
+    const softened = frame.take(w, h, BYTES);
+    soften.draw(renderer, confused.texture, half);
+    soften.draw(renderer, half.texture, softened);
+    this.#nearSize.value = softened.texture;
+
+    const masked = frame.take(width, height);
+    const disc = frame.take(w, h);
+    const far = frame.take(width, height);
+    behind.draw(renderer, source, masked);
+    farBase.draw(renderer, masked.texture, disc);
+    farFill.draw(renderer, disc.texture, far);
+    this.#farColor.value = far.texture;
+
+    const near = frame.take(w, h);
+    nearBase.draw(renderer, source, disc);
+    nearFill.draw(renderer, disc.texture, near);
+    this.#nearColor.value = near.texture;
+
+    join.draw(renderer, source, target);
+  }
+
+  dispose(): void {
+    for (const pass of Object.values(this.#passes)) pass.dispose();
+  }
 }

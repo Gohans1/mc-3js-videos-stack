@@ -1,6 +1,9 @@
-import * as THREE from "three";
+import { texture as textureNode, uv, vec2 } from "three/tsl";
+import * as THREE from "three/webgpu";
 
 import { mulberry32 } from "./random";
+import type { FilmRenderer } from "./renderer";
+import { emptyTexture } from "./screen-effect";
 
 export interface CanvasLike {
   width: number;
@@ -298,7 +301,10 @@ export function drawFittedText(
   lines: readonly TextLine[],
   opts: FittedTextOptions = {},
 ): void {
-  const rows = lines.map((line) => ({ size: 1, ...(typeof line === "string" ? { text: line } : line) }));
+  const rows = lines.map((line) => ({
+    size: 1,
+    ...(typeof line === "string" ? { text: line } : line),
+  }));
   const total = rows.reduce((sum, row) => sum + row.size, 0);
   const family = opts.font ?? "Arial, sans-serif";
   const set = (px: number) => (ctx.font = `${opts.weight ?? "bold"} ${px}px ${family}`);
@@ -384,7 +390,8 @@ export function drawStamp(
   } else {
     ctx.strokeRect(-width * 0.5, -height * 0.5, width, height);
   }
-  ctx.font = opts.font ?? `bold ${Math.round((shape === "circle" ? radius : height) * 0.55)}px sans-serif`;
+  ctx.font =
+    opts.font ?? `bold ${Math.round((shape === "circle" ? radius : height) * 0.55)}px sans-serif`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(text, 0, 0, shape === "circle" ? radius * 1.7 : width * 0.88);
@@ -403,11 +410,18 @@ export interface BakeStaticTextureOptions {
   anisotropy?: number;
 }
 
+const flipped = textureNode(emptyTexture(), vec2(uv().x, uv().y.oneMinus())) as THREE.TextureNode;
+const flippedCopy = new THREE.NodeMaterial();
+flippedCopy.name = "static texture";
+flippedCopy.depthTest = flippedCopy.depthWrite = false;
+flippedCopy.fragmentNode = flipped;
+const flippedQuad = new THREE.QuadMesh(flippedCopy);
+
 export function bakeToStaticTexture(
-  renderer: THREE.WebGLRenderer,
+  renderer: FilmRenderer,
   width: number,
   height: number,
-  renderFn: (target: THREE.WebGLRenderTarget) => void,
+  renderFn: (target: THREE.RenderTarget) => void,
   opts: BakeStaticTextureOptions = {},
 ): { texture: THREE.Texture; dispose: () => void } {
   const w = Math.max(1, Math.round(width));
@@ -420,7 +434,7 @@ export function bakeToStaticTexture(
     opts.minFilter ?? (generateMipmaps ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter);
   const magFilter = opts.magFilter ?? THREE.LinearFilter;
 
-  const bakeRt = new THREE.WebGLRenderTarget(w, h, {
+  const bakeRt = new THREE.RenderTarget(w, h, {
     samples,
     depthBuffer: opts.depthBuffer ?? true,
     stencilBuffer: false,
@@ -430,7 +444,7 @@ export function bakeToStaticTexture(
     magFilter: THREE.LinearFilter,
     generateMipmaps: false,
   });
-  const staticRt = new THREE.WebGLRenderTarget(w, h, {
+  const staticRt = new THREE.RenderTarget(w, h, {
     samples: 0,
     depthBuffer: false,
     stencilBuffer: false,
@@ -444,57 +458,18 @@ export function bakeToStaticTexture(
   if (opts.anisotropy !== undefined) staticRt.texture.anisotropy = opts.anisotropy;
 
   const prevTarget = renderer.getRenderTarget();
-  const prevAutoClear = renderer.autoClear;
-  const prevToneMapping = renderer.toneMapping;
-  const hasViewport =
-    typeof renderer.getViewport === "function" && typeof renderer.setViewport === "function";
-  const hasScissor =
-    typeof renderer.getScissor === "function" &&
-    typeof renderer.setScissor === "function" &&
-    typeof renderer.getScissorTest === "function" &&
-    typeof renderer.setScissorTest === "function";
-  const prevViewport = hasViewport ? renderer.getViewport(new THREE.Vector4()) : null;
-  const prevScissor = hasScissor ? renderer.getScissor(new THREE.Vector4()) : null;
-  const prevScissorTest = hasScissor ? renderer.getScissorTest() : false;
-
-  const blitGeo = new THREE.PlaneGeometry(2, 2);
-  const blitMat = new THREE.ShaderMaterial({
-    uniforms: { tSource: { value: bakeRt.texture } },
-    vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
-    fragmentShader: `uniform sampler2D tSource; varying vec2 vUv; void main() { gl_FragColor = texture2D(tSource, vUv); }`,
-    depthTest: false,
-    depthWrite: false,
-    toneMapped: false,
-    blending: THREE.NoBlending,
-  });
-  const blitScene = new THREE.Scene();
-  blitScene.add(new THREE.Mesh(blitGeo, blitMat));
-  const blitCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 2);
-  blitCam.position.set(0, 0, 1);
-
   try {
     renderFn(bakeRt);
-    renderer.toneMapping = THREE.NoToneMapping;
-    renderer.autoClear = false;
-    if (hasScissor) renderer.setScissorTest(false);
-    if (hasViewport) renderer.setViewport(0, 0, w, h);
+    flipped.value = bakeRt.texture;
     renderer.setRenderTarget(staticRt);
-    renderer.render(blitScene, blitCam);
+    flippedQuad.render(renderer);
   } catch (err) {
     staticRt.dispose();
     throw err;
   } finally {
     renderer.setRenderTarget(prevTarget);
-    renderer.autoClear = prevAutoClear;
-    renderer.toneMapping = prevToneMapping;
-    if (hasViewport && prevViewport) renderer.setViewport(prevViewport);
-    if (hasScissor && prevScissor) {
-      renderer.setScissor(prevScissor);
-      renderer.setScissorTest(prevScissorTest);
-    }
+    flipped.value = emptyTexture();
     bakeRt.dispose();
-    blitMat.dispose();
-    blitGeo.dispose();
   }
 
   let disposed = false;
@@ -509,7 +484,7 @@ export function bakeToStaticTexture(
 }
 
 export async function createPhotoSnapshot(
-  renderer: THREE.WebGLRenderer,
+  renderer: FilmRenderer,
   width: number,
   height: number,
   build: (scene: THREE.Scene) => Promise<THREE.Camera> | THREE.Camera,
@@ -521,7 +496,6 @@ export async function createPhotoSnapshot(
   const camera = await build(scene);
   scene.updateMatrixWorld(true);
 
-  const maxAniso = renderer.capabilities?.getMaxAnisotropy?.() ?? 8;
   const prevShadows = renderer.shadowMap.enabled;
   renderer.shadowMap.enabled = opts.shadows ?? false;
   try {
@@ -539,7 +513,7 @@ export async function createPhotoSnapshot(
         generateMipmaps: true,
         minFilter: THREE.LinearMipmapLinearFilter,
         colorSpace: opts.srgb === false ? THREE.NoColorSpace : THREE.SRGBColorSpace,
-        anisotropy: Math.min(8, maxAniso),
+        anisotropy: 8,
       },
     );
   } finally {
@@ -548,7 +522,7 @@ export async function createPhotoSnapshot(
 }
 
 export async function createSoftSnapshot(
-  renderer: THREE.WebGLRenderer,
+  renderer: FilmRenderer,
   width: number,
   height: number,
   blurPx: number,
@@ -568,12 +542,12 @@ export async function createSoftSnapshot(
   }
   scene.updateMatrixWorld(true);
 
-  const rt = new THREE.WebGLRenderTarget(fullW, fullH, {
+  const rt = new THREE.RenderTarget(fullW, fullH, {
     samples: 4,
     generateMipmaps: true,
     minFilter: THREE.LinearMipmapLinearFilter,
   });
-  const px = new Uint8Array(fullW * fullH * 4);
+  let px: ArrayLike<number>;
   const prevTarget = renderer.getRenderTarget();
   const prevShadows = renderer.shadowMap.enabled;
   renderer.shadowMap.enabled = false;
@@ -581,10 +555,13 @@ export async function createSoftSnapshot(
     renderer.setRenderTarget(rt);
     renderer.clear();
     renderer.render(scene, camera);
-    renderer.readRenderTargetPixels(rt, 0, 0, fullW, fullH, px);
   } finally {
     renderer.setRenderTarget(prevTarget);
     renderer.shadowMap.enabled = prevShadows;
+  }
+  try {
+    px = await renderer.readRenderTargetPixelsAsync(rt, 0, 0, fullW, fullH);
+  } finally {
     rt.dispose();
   }
 
@@ -592,9 +569,7 @@ export async function createSoftSnapshot(
   const sharpCtx = sharp.getContext("2d");
   if (sharpCtx) {
     const img = sharpCtx.createImageData(fullW, fullH);
-    for (let y = 0; y < fullH; y++) {
-      img.data.set(px.subarray((fullH - 1 - y) * fullW * 4, (fullH - y) * fullW * 4), y * fullW * 4);
-    }
+    img.data.set(px);
     sharpCtx.putImageData(img, 0, 0);
   }
 

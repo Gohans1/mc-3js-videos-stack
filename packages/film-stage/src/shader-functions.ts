@@ -2,6 +2,10 @@ import { wgslLibrary } from "./wgsl-library";
 
 export const common = wgslLibrary(
   `
+fn fsMod(x: f32, y: f32) -> f32 {
+  return x - y * floor(x / y);
+}
+
 fn fsRot2(a: f32) -> mat2x2f {
   let cs = normalize(vec2f(cos(a), sin(a)));
   return mat2x2f(cs.x, cs.y, -cs.y, cs.x);

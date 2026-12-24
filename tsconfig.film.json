@@ -34,7 +34,6 @@
     }
   },
   "files": [
-    "./packages/film-stage/src/n8ao.d.ts",
     "./packages/film-stage/src/raw.d.ts",
     "./packages/film-props/src/assets.d.ts"
   ]

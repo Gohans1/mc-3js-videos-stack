@@ -1,7 +1,10 @@
-import { BlendFunction, Effect, LookupTexture } from "postprocessing";
-import { type Data3DTexture, FloatType, Uniform, Vector3 } from "three";
 import { LUT3dlLoader } from "three/addons/loaders/LUT3dlLoader.js";
 import { LUTCubeLoader } from "three/addons/loaders/LUTCubeLoader.js";
+import { texture3D, uniform } from "three/tsl";
+import * as THREE from "three/webgpu";
+
+import { type Color, ScreenEffect, type ScreenPixel, screenShader } from "./screen-effect";
+import { wgslLibrary } from "./wgsl-library";
 
 export type LutShaperMode = "none" | "log2";
 
@@ -11,7 +14,13 @@ export interface LutShaperConfig {
   maxEv?: number;
 }
 
-export interface ReadLutOptions extends LutShaperConfig {}
+export interface LutFacts {
+  shaper: LutShaperMode;
+  minEv: number;
+  maxEv: number;
+  domainMin: THREE.Vector3;
+  domainMax: THREE.Vector3;
+}
 
 export const DEFAULT_LOG2_MIN_EV = -10.0;
 export const DEFAULT_LOG2_MAX_EV = 6.5;
@@ -46,8 +55,8 @@ export function decodeLog2Shaper(
 export function readLUT(
   source: string,
   format: "cube" | "3dl" = "cube",
-  opts: ReadLutOptions = {},
-) {
+  opts: LutShaperConfig = {},
+): THREE.Data3DTexture {
   const input = source
     .split(/\r?\n/)
     .map((line) => line.trim().replace(/[\t ]+/g, " "))
@@ -66,180 +75,174 @@ export function readLUT(
     points.some((p) => p.slice(1).some((v) => !Number.isFinite(Number(v))))
   )
     throw new Error(`The LUT needs ${size ** 3} complete RGB entries`);
-  const cube = format === "cube" ? new LUTCubeLoader().setType(FloatType).parse(input) : null;
-  const parsed = cube ?? new LUT3dlLoader().setType(FloatType).parse(input);
-  const texture = new LookupTexture(parsed.texture3D.image.data as Float32Array, size);
-  if (cube) {
-    if (
-      cube.domainMin
-        .toArray()
-        .some((v, i) => !Number.isFinite(v) || v >= cube.domainMax.toArray()[i])
-    )
-      throw new Error("The LUT input domain must increase on every channel");
-    texture.domainMin.copy(cube.domainMin);
-    texture.domainMax.copy(cube.domainMax);
-  }
-  texture.name = cube?.title ?? "";
-  const shaper: LutShaperMode = opts.shaper === "log2" ? "log2" : "none";
+  const cube = format === "cube" ? new LUTCubeLoader().setType(THREE.FloatType).parse(input) : null;
+  const parsed = cube ?? new LUT3dlLoader().setType(THREE.FloatType).parse(input);
+  if (
+    cube?.domainMin
+      .toArray()
+      .some((v, i) => !Number.isFinite(v) || v >= cube.domainMax.toArray()[i]!)
+  )
+    throw new Error("The LUT input domain must increase on every channel");
+  const lut = lutTexture(parsed.texture3D.image.data as Float32Array<ArrayBuffer>, size);
+  lut.name = cube?.title ?? "";
   const [minEv, maxEv] = clampEvRange(opts.minEv, opts.maxEv);
-  texture.userData = {
-    ...texture.userData,
-    shaper,
+  lut.userData = {
+    shaper: opts.shaper === "log2" ? "log2" : "none",
     minEv,
     maxEv,
+    ...(cube ? { domainMin: cube.domainMin.clone(), domainMax: cube.domainMax.clone() } : {}),
+  } satisfies Partial<LutFacts>;
+  return lut;
+}
+
+export function lutTexture(data: Float32Array<ArrayBuffer>, size: number): THREE.Data3DTexture {
+  const lut = new THREE.Data3DTexture(data, size, size, size);
+  lut.type = THREE.FloatType;
+  lut.format = THREE.RGBAFormat;
+  lut.needsUpdate = true;
+  return lut;
+}
+
+export function neutralLut(size: number): THREE.Data3DTexture {
+  const data = new Float32Array(size ** 3 * 4);
+  for (let i = 0; i < size ** 3; i++) {
+    const cell = [i % size, Math.floor(i / size) % size, Math.floor(i / size ** 2)];
+    data.set([...cell.map((v) => v / (size - 1)), 1], i * 4);
+  }
+  return lutTexture(data, size);
+}
+
+const factsOf = (lut: THREE.Data3DTexture): LutFacts => {
+  const facts = lut.userData as Partial<LutFacts>;
+  const [minEv, maxEv] = clampEvRange(facts.minEv, facts.maxEv);
+  return {
+    shaper: facts.shaper ?? "none",
+    minEv,
+    maxEv,
+    domainMin: facts.domainMin ?? new THREE.Vector3(0, 0, 0),
+    domainMax: facts.domainMax ?? new THREE.Vector3(1, 1, 1),
   };
-  return texture;
-}
+};
 
-const SHAPER_LUT_FRAG = `
-uniform highp sampler3D uLut3d;
-uniform float uLutSize;
-uniform float uLutIntensity;
-uniform float uUseLog2Shaper;
-uniform float uMinEv;
-uniform float uMaxEv;
-uniform vec3 uDomainMin;
-uniform vec3 uDomainMax;
-uniform float uEncodeSrgbInput;
-uniform float uDecodeSrgbOutput;
-
-vec3 lutToSrgb(vec3 c) {
-  return mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
-}
-
-vec3 lutToLinear(vec3 c) {
-  return mix(c / 12.92, pow(max((c + 0.055) / 1.055, vec3(0.0)), vec3(2.4)), step(0.04045, c));
-}
-
-void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
-  if (uLutIntensity <= 0.0) {
-    outputColor = inputColor;
-    return;
-  }
-  vec3 c = max(inputColor.rgb, vec3(0.0));
-  vec3 coord;
-  if (uUseLog2Shaper > 0.5) {
-    vec3 lg = log2(max(c, vec3(1e-6)));
-    coord = clamp((lg - uMinEv) / max(uMaxEv - uMinEv, 0.001), 0.0, 1.0);
+const lookup = wgslLibrary(`
+fn lutColor(t: texture_3d<f32>, c: vec3f) -> vec3f {
+  let last = f32(textureDimensions(t).x) - 1.0;
+  let at = c * last;
+  let low = min(floor(at), vec3f(last - 1.0));
+  let f = at - low;
+  let cell = vec3i(low);
+  var second: vec3i;
+  var third: vec3i;
+  var w: vec3f;
+  if (f.r >= f.g) {
+    if (f.g > f.b) { second = vec3i(1, 0, 0); third = vec3i(1, 1, 0); w = f.rgb; }
+    else if (f.r >= f.b) { second = vec3i(1, 0, 0); third = vec3i(1, 0, 1); w = f.rbg; }
+    else { second = vec3i(0, 0, 1); third = vec3i(1, 0, 1); w = f.brg; }
   } else {
-    vec3 src = uEncodeSrgbInput > 0.5 ? lutToSrgb(clamp(c, 0.0, 1.0)) : c;
-    coord = clamp((src - uDomainMin) / max(uDomainMax - uDomainMin, vec3(1e-5)), 0.0, 1.0);
+    if (f.b > f.g) { second = vec3i(0, 0, 1); third = vec3i(0, 1, 1); w = f.bgr; }
+    else if (f.r >= f.b) { second = vec3i(0, 1, 0); third = vec3i(1, 1, 0); w = f.grb; }
+    else { second = vec3i(0, 1, 0); third = vec3i(0, 1, 1); w = f.gbr; }
   }
-  float scale = (uLutSize - 1.0) / max(uLutSize, 2.0);
-  float offset = 0.5 / max(uLutSize, 2.0);
-  vec3 sampled = texture(uLut3d, coord * scale + offset).rgb;
-  vec3 outLin = uDecodeSrgbOutput > 0.5 ? lutToLinear(clamp(sampled, 0.0, 1.0)) : max(sampled, vec3(0.0));
-  outputColor = vec4(mix(c, outLin, clamp(uLutIntensity, 0.0, 1.0)), inputColor.a);
+  return textureLoad(t, cell, 0).rgb * (1.0 - w.x)
+    + textureLoad(t, cell + second, 0).rgb * (w.x - w.y)
+    + textureLoad(t, cell + third, 0).rgb * (w.y - w.z)
+    + textureLoad(t, cell + 1, 0).rgb * w.z;
 }
-`;
+`);
 
-export interface ShaperLutEffectOptions extends LutShaperConfig {
-  intensity?: number;
+const applyLut = screenShader(
+  "applyLut",
+  `
+  let c = max(color.rgb, vec3f(0.0));
+  let wide = uDomainMax - uDomainMin;
+  let shown = select(c, encodeSrgb(saturate(c)), uEncodeInput > 0.5);
+  let shaped = (log2(max(c, vec3f(1e-6))) - uMinEv) / (uMaxEv - uMinEv);
+  let at = select((shown - uDomainMin) / max(wide, vec3f(1e-5)), shaped, uLog2 > 0.5);
+  if (uKeepOutside > 0.5 && uLog2 < 0.5 && any(at != saturate(at))) { return color; }
+  let found = lutColor(uLut, saturate(at));
+  let light = select(max(found, vec3f(0.0)), decodeSrgb(saturate(found)), uDecodeOutput > 0.5);
+  return vec4f(light, color.a);
+`,
+  lookup,
+);
+
+export interface LutEffectOptions extends LutShaperConfig {
+  opacity?: number;
   encodeSrgbInput?: boolean;
   decodeSrgbOutput?: boolean;
-  blendFunction?: BlendFunction;
+  keepOutside?: boolean;
 }
 
-export class ShaperLutEffect extends Effect {
-  private readonly explicitEncodeSrgb: boolean;
-  private readonly explicitDecodeSrgb: boolean;
+export class LutEffect extends ScreenEffect {
+  readonly #lut: THREE.TextureNode;
+  readonly #options: LutEffectOptions;
+  readonly #log2 = uniform(0);
+  readonly #encode = uniform(1);
+  readonly #decode = uniform(1);
+  readonly #minEv = uniform(DEFAULT_LOG2_MIN_EV);
+  readonly #maxEv = uniform(DEFAULT_LOG2_MAX_EV);
+  readonly #domainMin = uniform(new THREE.Vector3());
+  readonly #domainMax = uniform(new THREE.Vector3(1, 1, 1));
 
-  constructor(lut: LookupTexture | Data3DTexture, opts: ShaperLutEffectOptions = {}) {
-    const meta = (lut.userData ?? {}) as { shaper?: LutShaperMode; minEv?: number; maxEv?: number };
-    const shaper: LutShaperMode = opts.shaper ?? meta.shaper ?? "none";
-    const [minEv, maxEv] = clampEvRange(opts.minEv ?? meta.minEv, opts.maxEv ?? meta.maxEv);
-    const size = (lut.image as { width?: number })?.width ?? 17;
-    const domainMin =
-      (lut as LookupTexture).domainMin instanceof Vector3
-        ? (lut as LookupTexture).domainMin.clone()
-        : new Vector3(0, 0, 0);
-    const domainMax =
-      (lut as LookupTexture).domainMax instanceof Vector3
-        ? (lut as LookupTexture).domainMax.clone()
-        : new Vector3(1, 1, 1);
-    const intensity =
-      typeof opts.intensity === "number" && Number.isFinite(opts.intensity)
-        ? Math.min(1, Math.max(0, opts.intensity))
-        : 1;
-    const encodeSrgb = opts.encodeSrgbInput ?? shaper !== "log2";
-    const decodeSrgb = opts.decodeSrgbOutput ?? shaper !== "log2";
-
-    super("ShaperLutEffect", SHAPER_LUT_FRAG, {
-      blendFunction: opts.blendFunction ?? BlendFunction.SRC,
-      uniforms: new Map<string, Uniform>([
-        ["uLut3d", new Uniform(lut)],
-        ["uLutSize", new Uniform(size)],
-        ["uLutIntensity", new Uniform(intensity)],
-        ["uUseLog2Shaper", new Uniform(shaper === "log2" ? 1 : 0)],
-        ["uMinEv", new Uniform(minEv)],
-        ["uMaxEv", new Uniform(maxEv)],
-        ["uDomainMin", new Uniform(domainMin)],
-        ["uDomainMax", new Uniform(domainMax)],
-        ["uEncodeSrgbInput", new Uniform(encodeSrgb ? 1 : 0)],
-        ["uDecodeSrgbOutput", new Uniform(decodeSrgb ? 1 : 0)],
-      ]),
+  constructor(lut: THREE.Data3DTexture, options: LutEffectOptions = {}) {
+    super("lookup table");
+    this.#options = options;
+    this.opacity = Math.min(1, Math.max(0, options.opacity ?? 1));
+    this.#lut = texture3D(lut) as unknown as THREE.TextureNode;
+    Object.assign(this.inputs, {
+      uLut: this.#lut,
+      uLog2: this.#log2,
+      uEncodeInput: this.#encode,
+      uDecodeOutput: this.#decode,
+      uMinEv: this.#minEv,
+      uMaxEv: this.#maxEv,
+      uDomainMin: this.#domainMin,
+      uDomainMax: this.#domainMax,
+      uKeepOutside: uniform(options.keepOutside ? 1 : 0),
     });
-    this.explicitEncodeSrgb = opts.encodeSrgbInput !== undefined;
-    this.explicitDecodeSrgb = opts.decodeSrgbOutput !== undefined;
+    this.lut = lut;
+    if (options.shaper) this.shaper = options.shaper;
+    if (options.minEv !== undefined || options.maxEv !== undefined)
+      this.setShaperRange(options.minEv ?? this.#minEv.value, options.maxEv ?? this.#maxEv.value);
   }
 
-  get intensity(): number {
-    return this.uniforms.get("uLutIntensity")!.value as number;
+  get lut(): THREE.Data3DTexture {
+    return this.#lut.value as THREE.Data3DTexture;
   }
 
-  set intensity(v: number) {
-    if (!Number.isFinite(v)) return;
-    this.uniforms.get("uLutIntensity")!.value = Math.min(1, Math.max(0, v));
+  set lut(lut: THREE.Data3DTexture) {
+    const facts = factsOf(lut);
+    this.#lut.value = lut;
+    this.#domainMin.value.copy(facts.domainMin);
+    this.#domainMax.value.copy(facts.domainMax);
+    this.shaper = facts.shaper;
+    this.setShaperRange(facts.minEv, facts.maxEv);
   }
 
   get shaper(): LutShaperMode {
-    return (this.uniforms.get("uUseLog2Shaper")!.value as number) >= 0.5 ? "log2" : "none";
+    return this.#log2.value > 0.5 ? "log2" : "none";
   }
 
   set shaper(mode: LutShaperMode) {
-    const useLog2 = mode === "log2";
-    this.uniforms.get("uUseLog2Shaper")!.value = useLog2 ? 1 : 0;
-    if (!this.explicitEncodeSrgb) {
-      this.uniforms.get("uEncodeSrgbInput")!.value = useLog2 ? 0 : 1;
-    }
-    if (!this.explicitDecodeSrgb) {
-      this.uniforms.get("uDecodeSrgbOutput")!.value = useLog2 ? 0 : 1;
-    }
+    const shown = mode !== "log2";
+    this.#log2.value = shown ? 0 : 1;
+    this.#encode.value = (this.#options.encodeSrgbInput ?? shown) ? 1 : 0;
+    this.#decode.value = (this.#options.decodeSrgbOutput ?? shown) ? 1 : 0;
+  }
+
+  get encodesSrgbInput(): boolean {
+    return this.#encode.value > 0.5;
+  }
+
+  get decodesSrgbOutput(): boolean {
+    return this.#decode.value > 0.5;
   }
 
   setShaperRange(minEv: number, maxEv: number): void {
-    const [lo, hi] = clampEvRange(minEv, maxEv);
-    this.uniforms.get("uMinEv")!.value = lo;
-    this.uniforms.get("uMaxEv")!.value = hi;
+    [this.#minEv.value, this.#maxEv.value] = clampEvRange(minEv, maxEv);
   }
 
-  setLut(lut: LookupTexture | Data3DTexture): void {
-    this.uniforms.get("uLut3d")!.value = lut;
-    const size = (lut.image as { width?: number })?.width ?? 17;
-    this.uniforms.get("uLutSize")!.value = size;
-    const minTarget = this.uniforms.get("uDomainMin")!.value as Vector3;
-    const maxTarget = this.uniforms.get("uDomainMax")!.value as Vector3;
-    if ((lut as LookupTexture).domainMin instanceof Vector3) {
-      minTarget.copy((lut as LookupTexture).domainMin);
-    } else {
-      minTarget.set(0, 0, 0);
-    }
-    if ((lut as LookupTexture).domainMax instanceof Vector3) {
-      maxTarget.copy((lut as LookupTexture).domainMax);
-    } else {
-      maxTarget.set(1, 1, 1);
-    }
-    const meta = (lut.userData ?? {}) as { shaper?: LutShaperMode; minEv?: number; maxEv?: number };
-    if (meta.shaper === "log2" || meta.shaper === "none") {
-      this.shaper = meta.shaper;
-    }
-    if (meta.minEv !== undefined || meta.maxEv !== undefined) {
-      const [lo, hi] = clampEvRange(
-        meta.minEv ?? (this.uniforms.get("uMinEv")!.value as number),
-        meta.maxEv ?? (this.uniforms.get("uMaxEv")!.value as number),
-      );
-      this.uniforms.get("uMinEv")!.value = lo;
-      this.uniforms.get("uMaxEv")!.value = hi;
-    }
+  color(pixel: ScreenPixel): Color {
+    return applyLut(pixel, this.inputs);
   }
 }

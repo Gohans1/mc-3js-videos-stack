@@ -55,3 +55,10 @@ export function wgslLibrary<const S extends string>(source: S, ...uses: object[]
   PARTS.set(functions, parts);
   return functions as WgslLibrary<S>;
 }
+
+export const wgslParts = (text: string, ...libraries: object[]): Part[] => {
+  const words = new Set(text.match(WORD));
+  return libraries.flatMap((library) =>
+    [...PARTS.get(library)!].filter(([name]) => words.has(name)).map(([, part]) => part),
+  );
+};

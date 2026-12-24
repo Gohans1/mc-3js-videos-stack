@@ -20,7 +20,6 @@
         "sharp": "catalog:",
         "three": "catalog:",
         "three-good-godrays": "catalog:",
-        "webgl-lint": "catalog:",
         "yauzl": "catalog:",
         "yazl": "catalog:",
       },
@@ -884,16 +883,13 @@
         "film-kit": "workspace:*",
         "gl-transitions": "3.1.0",
         "html-to-image": "1.11.13",
-        "n8ao": "catalog:",
         "postprocessing": "catalog:",
         "three-fenestra": "catalog:",
-        "three-good-godrays": "catalog:",
         "three-mesh-bvh": "catalog:",
         "three-vdb-loader": "catalog:",
       },
       "devDependencies": {
         "@types/three": "catalog:",
-        "webgl-lint": "catalog:",
       },
       "peerDependencies": {
         "three": "catalog:",
@@ -1069,7 +1065,6 @@
     "three-mesh-bvh": "0.10.1",
     "three-vdb-loader": "0.7.0",
     "vite": "8.4.4",
-    "webgl-lint": "1.11.4",
     "yauzl": "3.4.0",
     "yazl": "3.3.1",
     "zod": "4.6.7",
@@ -2667,7 +2662,6 @@
 
     "wavesurfer.js": ["wavesurfer.js@8.1.1", "", {}, "sha512-Bcs4PqL9FKO6UfKBYW2VdDA0uK14TIYMZ2qEouyGKJNRQq4f0Xk9gMHZVyvCTRFtm0lDa16s54C21sAHmZTk+g=="],
 
-    "webgl-lint": ["webgl-lint@1.11.4", "", {}, "sha512-fj9fTs+HxkweFlK3uVFB1dlLCaGAJIwiDUlMfwjx0nXz8GsdhcOH850Jjee4p6wbI3VXsv/jJPU5xkQzucv8dw=="],
 
     "when-exit": ["when-exit@2.1.5", "", {}, "sha512-VGkKJ564kzt6Ms1dbgPP/yuIoQCrsFAnRbptpC5wOEsDaNsbCB2bnfnaA8i/vRs5tjUSEOtIuvl9/MyVsvQZCg=="],
 
