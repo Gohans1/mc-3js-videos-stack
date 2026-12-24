@@ -40,6 +40,16 @@ function exported(spec: string): string | null {
   return null;
 }
 
+/** Scenes use what the packages they draw have installed. */
+function installed(spec: string): string {
+  const looked = ["film-stage", "mc-assets", "mc-actor", "camera-lab"].map((name) => join(root, "packages", name));
+  for (const folder of looked)
+    try {
+      return Bun.resolveSync(spec, folder);
+    } catch {}
+  throw new Error(`${spec} is not installed for any of ${looked.join(", ")}`);
+}
+
 const fromRoot: BunPlugin = {
   name: "golden-root",
   setup(build) {
@@ -57,7 +67,7 @@ const fromRoot: BunPlugin = {
       if (ours) return { path: resolve(ours) };
       const from = slashed(importer);
       if (!from.startsWith(slashed(here)) && !from.includes("/templates/")) return undefined;
-      return { path: Bun.resolveSync(path, join(root, "packages/film-stage")) };
+      return { path: installed(path) };
     });
     // Vite's import.meta.glob, as far as the templates use it: one literal pattern.
     build.onLoad({ filter: /[\\/]templates[\\/].*\.ts$/ }, ({ path }) => {
@@ -82,6 +92,10 @@ if (!values.list) {
   const three = join(Bun.resolveSync("three/package.json", join(root, "packages/film-stage")), "..");
   mkdirSync(join(out, "__basis"));
   for (const file of DECODERS) for (const folder of ["", "__basis"]) cpSync(join(three, "examples/jsm/libs", file), join(out, folder, basename(file)));
+  const blocks = join(root, "packages/mc-assets/node_modules/block-model-renderer");
+  mkdirSync(join(out, "vendor"));
+  cpSync(join(blocks, "assets.zip"), join(out, "vendor/bmr_assets.zip"));
+  cpSync(join(blocks, "dist/block_model_renderer_bg.wasm"), join(out, "block_model_renderer_bg.wasm"));
   writeFileSync(join(out, "index.html"), '<!doctype html><meta charset="utf-8"><link rel="icon" href="data:,"><script type="module" src="/main.js"></script>\n');
 }
 

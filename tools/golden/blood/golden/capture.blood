@@ -124,6 +124,7 @@ priv fn shelves_of(places: Places, plan: Plan, page: str) -> Vec<(str, str)> {
         ("", page.clone()),
         ("", "$root/templates/real-film/assets/public"),
         ("mcasset/", "E:/mc_vault/mcasset"),
+        ("mc/", "E:/mc_vault/jar"),
         ("vault/", "E:/mc_vault"),
         ("vault/", "C:/Users/PC/Desktop/mc-3js-gohans/vault"),
         ("vault-real/", "E:/mc_vault_gohans/real"),

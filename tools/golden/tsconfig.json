@@ -14,6 +14,8 @@
       "mc-actor/*": ["../../packages/mc-actor/src/*"],
       "mc-assets/*": ["../../packages/mc-assets/src/*"],
       "live-studio/*": ["../../packages/live-studio/src/*"],
+      "block-model-renderer": ["../../packages/mc-assets/node_modules/block-model-renderer/types/web.d.ts"],
+      "fflate": ["../../packages/mc-assets/node_modules/fflate"],
       "three": ["../../packages/film-stage/node_modules/@types/three"],
       "three/addons": ["../../packages/film-stage/node_modules/@types/three/examples/jsm/Addons.d.ts"],
       "three/addons/*": ["../../packages/film-stage/node_modules/@types/three/examples/jsm/*"],
