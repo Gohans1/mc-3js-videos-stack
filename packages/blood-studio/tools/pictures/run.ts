@@ -4,12 +4,15 @@ import { constants, setPriority } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
+import { acquireGpuRenderLock } from "../../perf/report";
 import { type Job, type Lane, Planner } from "./plan";
 import { PictureStage } from "./stage/stage";
 import { PictureStore, picturesDir, readItems } from "./store";
 import { takeTurn } from "./turn";
 
 const SLOW_MS = 8_000;
+const GPU_TURN_MS = 60_000;
+const GPU_WAIT_MS = 24 * 60 * 60_000;
 const OUT_OF_TIME = /timed out|did not start|did not load/;
 
 const HELP = `Give every catalog item a picture. Stops and resumes at any point; an item is drawn again only when its source changes.
@@ -103,8 +106,10 @@ async function keep(job: Job): Promise<void> {
   await store.put(job.item.uid, job.key, await job.draw(), job);
 }
 
-async function worker(queue: Job[]): Promise<void> {
-  for (let job = queue.shift(); job; job = queue.shift()) {
+async function worker(queue: Job[], until = Number.POSITIVE_INFINITY): Promise<void> {
+  while (performance.now() < until) {
+    const job = queue.shift();
+    if (!job) return;
     const began = performance.now();
     try {
       await keep(job);
@@ -123,8 +128,19 @@ async function worker(queue: Job[]): Promise<void> {
   }
 }
 
+async function stageWorker(queue: Job[]): Promise<void> {
+  while (queue.length > 0) {
+    const lock = await acquireGpuRenderLock({ film: "blood-studio", what: "card pictures", timeoutMs: GPU_WAIT_MS });
+    try {
+      await worker(queue, performance.now() + GPU_TURN_MS);
+    } finally {
+      lock.release();
+    }
+  }
+}
+
 const workers = (count: number, queue: Job[]) => Array.from({ length: count }, () => worker(queue));
-await Promise.all([...workers(3, lanes.disk), ...workers(12, lanes.network), ...workers(1, lanes.stage)]);
+await Promise.all([...workers(3, lanes.disk), ...workers(12, lanes.network), stageWorker(lanes.stage)]);
 await stage.close();
 clearInterval(publishing);
 if (kinds) store.flush();
