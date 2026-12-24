@@ -19,6 +19,15 @@ interface NodeClock {
   _nodes: { nodeFrame: { time: number; frameId: number } };
 }
 
+const live = new Set<FilmRenderer>();
+
+THREE.setConsoleFunction((type, message, ...params) => {
+  console[type](message, ...params);
+  if (type === "error")
+    for (const renderer of live)
+      renderer.gpuErrors.push([message, ...params].map(String).join(" "));
+});
+
 const limitNames = (limits: GPUSupportedLimits) =>
   Object.keys(Object.getPrototypeOf(limits) as object).filter(
     (name) => typeof (limits as unknown as Record<string, unknown>)[name] === "number",
@@ -59,6 +68,7 @@ export class FilmRenderer extends THREE.WebGPURenderer {
   constructor(canvas: HTMLCanvasElement | OffscreenCanvas, device: GPUDevice, alpha: boolean) {
     super({ canvas: canvas as HTMLCanvasElement, device, alpha, antialias: false });
     this.device = device;
+    live.add(this);
     this.frameAutoUpdate = false;
     this.onDeviceLost = ({ message, reason }) => {
       this.#lost = `WebGPU device lost${reason ? ` (${String(reason)})` : ""}: ${message}`;
@@ -123,6 +133,7 @@ export class FilmRenderer extends THREE.WebGPURenderer {
   }
 
   override async dispose(): Promise<void> {
+    live.delete(this);
     this.#ownPicture?.dispose();
     await super.dispose();
     this.device.destroy();

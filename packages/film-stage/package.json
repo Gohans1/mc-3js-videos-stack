@@ -36,7 +36,7 @@
     "./renderer": "./src/renderer.ts",
     "./picture": "./src/picture.ts",
     "./post": "./src/post.ts",
-    "./programs": "./src/programs.ts",
+    "./warm-up": "./src/warm-up.ts",
     "./post-meta": "./src/post-meta.ts",
     "./post-optics": "./src/post-optics.ts",
     "./highlight": "./src/highlight.ts",
