@@ -115,7 +115,7 @@ export const scenes: Scene[] = [
   at("person")("mannequin", ["loadPerson", "dressPerson"], man("whole", () => {}, { mannequin: true, mannequinColor: 0xd8d2c6 })),
   at("person")("realism", ["loadPerson", "dressPerson"], man("head", () => {}, { realism: true, faceGloss: true })),
   at("person")("small-textures", ["loadPerson", "capPersonTextures", "leanFace"], man("head", () => {}, { maxTextureSize: 256, leanFace: true })),
-  at("person")("dyed", ["loadPerson", "dressPerson"], man("whole", () => {}, { hair: 0x8a3b1c, dye: { body: 0x4a6fa5 } })),
+  at("person")("dyed", ["loadPerson", "dressPerson"], man("whole", () => {}, { dye: { body: 0x4a6fa5 } })),
 
   ...CLIPS.map(([clip, id]) =>
     at("perform")(`clip/${id}`, ["perform", "castPerson", "motionLibrary", "real-actor/person#motionFor", "real-actor/retarget#retargetClip"], async (stage) => {

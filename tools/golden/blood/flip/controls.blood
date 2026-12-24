@@ -89,35 +89,42 @@ pub fn damaged(source: image.Image, damage: Damage, object: Region) -> image.Ima
     }
 }
 
-/// The square of `side` pixels with the most contrast: where a picture has something to lose.
-pub fn busiest(source: image.Image, side: u64) -> Region
+/// The square of `side` pixels whose loss changes the most: where a picture has an object to lose. Contrast
+/// alone would pick a floor line, which `without` draws again.
+pub fn object_in(source: image.Image, side: u64) -> Region
     requires source.w.to_u64() > side + 2 && source.h.to_u64() > side
 {
     let wide = source.w.to_u64()
     let best = Region { x: 1, y: 0, width: side, height: side }
-    let most: f64 = -1.0
+    let most: u64 = 0
     let y: u64 = 0
     while y + side <= source.h.to_u64() {
         let x: u64 = 1
         while x + side < wide {
-            let sum: f64 = 0.0
-            let squares: f64 = 0.0
-            for row in y..y + side {
-                for column in x..x + side {
-                    let green = source.pixels[(row * wide + column) * 4 + 1].to_f64()
-                    sum += green
-                    squares += green * green
-                }
-            }
-            let count = (side * side).to_f64()
-            let spread = squares / count - (sum / count) * (sum / count)
-            if spread > most {
-                most = spread
-                best = Region { x, y, width: side, height: side }
+            let at = Region { x, y, width: side, height: side }
+            let change = loss(source, at)
+            if change > most {
+                most = change
+                best = at
             }
             x += side / 2
         }
         y += side / 2
     }
     best
+}
+
+priv fn loss(source: image.Image, at: Region) -> u64 {
+    let wide = source.w.to_u64()
+    let sum: u64 = 0
+    for y in at.y..at.y + at.height {
+        let left = source.pixels[(y * wide + at.x - 1) * 4 + 1].to_u64()
+        let right = source.pixels[(y * wide + at.x + at.width) * 4 + 1].to_u64()
+        for x in 0..at.width {
+            let around = (left * (at.width - x) + right * x) / at.width
+            let here = source.pixels[(y * wide + at.x + x) * 4 + 1].to_u64()
+            sum += if here > around { here - around } else { around - here }
+        }
+    }
+    sum
 }

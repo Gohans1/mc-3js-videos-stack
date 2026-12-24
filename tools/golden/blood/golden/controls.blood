@@ -14,7 +14,7 @@ pub struct ControlResult {
 
 pub fn control_scene(places: Places, id: str) -> Vec<ControlResult> needs { std.sys.Fs } fails { Stop } {
     let source = load_picture(shot_path(places, "original", id, 0))?
-    let object = flip.busiest(source, OBJECT_SIDE)
+    let object = flip.object_in(source, OBJECT_SIDE)
     let out: Vec<ControlResult> = []
     for control in flip.controls() {
         let found = difference(source, flip.damaged(source, control.damage, object))?

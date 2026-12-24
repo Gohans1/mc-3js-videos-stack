@@ -104,7 +104,6 @@ const inViewer = (record: Omit<ViewerRecord, "title">, { siblings, at, commands 
 };
 const UAL = "motion/ual1/AnimationLibrary_Godot_Standard";
 const UAL_FILES = { "AnimationLibrary_Godot_Standard.bin": `${UAL}.bin` };
-const STUDY = "vault/glsl-studies";
 const cast: ViewerRecord = { uid: "rocketbox:Male_Adult_08", kind: "avatar", title: "Male Adult 08", preview: { loader: "gltf", model: "cast/Male_Adult_08.glb" } };
 const barrel = { uid: "polyhaven:barrel", kind: "model", preview: { loader: "gltf", model: "demo/barrel.glb" } };
 
@@ -160,7 +159,7 @@ export const scenes: Scene[] = [
   VIEWER("prop", ["createViewer"], inViewer({ uid: "film-props:office-executive-desk", kind: "prop", preview: { loader: "film-prop" } })),
   VIEWER("prop/set", ["createViewer"], inViewer({ uid: "film-props:set-executive-office", kind: "prop", preview: { loader: "film-prop" } })),
   VIEWER("camera", ["createViewer"], inViewer({ uid: "camera:dolly-in", kind: "camera", preview: { loader: "camera" } }, { at: 0.5 })),
-  VIEWER("shader", ["createViewer"], inViewer({ uid: "shader:animal/01", kind: "shader", preview: { loader: "shader", model: `${STUDY}/animal/lib/01_human_iris_fibres_responding_to_pupil_dilation.glsl` } })),
+  VIEWER("shader", ["createViewer"], inViewer({ uid: "shader:golden/study", kind: "shader", preview: { loader: "shader", model: "golden/study.glsl" } })),
 
   area("live-studio", "render/accum")("motion-blur", ["makeAccumulator"], async (stage) => {
     const { barrel: thrown } = await demo();

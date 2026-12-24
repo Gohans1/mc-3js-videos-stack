@@ -19,7 +19,7 @@ priv fn room() -> image.Image {
 
 test "every control is judged as it must be" {
     let picture = room()
-    let object = busiest(picture, 90)
+    let object = object_in(picture, 90)
     for control in controls() {
         let broken = damaged(picture, control.damage, object)
         let verdict = judge(picture, broken, compare(picture, broken))
@@ -29,7 +29,7 @@ test "every control is judged as it must be" {
 
 test "a missing object hides in the average but not in its region" {
     let picture = room()
-    let broken = damaged(picture, .Missing, busiest(picture, 90))
+    let broken = damaged(picture, .Missing, object_in(picture, 90))
     let verdict = judge(picture, broken, compare(picture, broken))
     assert verdict.score > PASS_SCORE
     assert verdict.worst_score < PASS_REGION

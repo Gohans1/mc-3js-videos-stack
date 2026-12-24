@@ -126,7 +126,6 @@ priv fn shelves_of(places: Places, plan: Plan, page: str) -> Vec<(str, str)> {
         ("", "$root/templates/real-film/assets/public"),
         ("dances/", "$root/packages/camera-lab/public/dances"),
         ("vault/", "E:/mc_vault"),
-        ("vault/", "C:/Users/PC/Desktop/mc-3js-gohans/vault"),
         ("vault-real/", "E:/mc_vault_gohans/real"),
         ("golden/", "${places.golden()}/assets"),
         ("repo/", root),

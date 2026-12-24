@@ -5,4 +5,4 @@ cd "$(dirname "$0")"
 . ./env.sh
 mkdir -p dist
 [ "$1" = "--test" ] && blood test
-blood build blood/golden -o dist/golden.exe
+blood build blood/golden --release -o dist/golden.exe
