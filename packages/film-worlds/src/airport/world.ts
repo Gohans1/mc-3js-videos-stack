@@ -3,14 +3,18 @@ import * as THREE from "three";
 import type { WorldHandle } from "../types";
 import type { Area, Daylight } from "./area";
 import { type AreaName, AREAS } from "./areas";
+import { EXTRAS } from "./extras";
 import { type AreaLight, lightArea, loadOutside } from "./light";
 import type { LookdevHandle } from "./lookdev";
+import { makePeople, type People } from "./people";
 
 export interface AirportOptions {
   /** The areas this film uses. Each takes GPU memory of its own, so name only those a shot shows. */
   areas: readonly AreaName[];
   /** Time of day for all of them, or area by area. */
   daylight?: Daylight | Partial<Record<AreaName, Daylight>>;
+  /** The staff and passengers who belong in each area; true for all, or the areas that get them. */
+  people?: boolean | readonly AreaName[];
 }
 
 export interface Airport extends WorldHandle {
@@ -30,23 +34,26 @@ export interface Airport extends WorldHandle {
 }
 
 /** The airport as a set of rooms standing at the same origin, one visible at a time. */
-export async function buildAirport(renderer: THREE.WebGLRenderer, { areas: names, daylight = "day" }: AirportOptions): Promise<Airport> {
+export async function buildAirport(renderer: THREE.WebGLRenderer, { areas: names, daylight = "day", people = false }: AirportOptions): Promise<Airport> {
   const group = new THREE.Group();
   group.name = "Airport";
-  const built = new Map<AreaName, { area: Area; sky: THREE.DataTexture | null; light?: AreaLight }>();
+  const built = new Map<AreaName, { area: Area; sky: THREE.DataTexture | null; people?: People; light?: AreaLight }>();
   // One after another: loading them together would hold every unpacked picture in memory at once.
   for (const name of new Set(names)) {
     const area = await AREAS[name].build(renderer, { daylight: typeof daylight === "string" ? daylight : daylight[name] });
     area.group.visible = false;
     group.add(area.group);
-    built.set(name, { area, sky: await loadOutside(area) });
+    const extras = (people === true || (Array.isArray(people) && people.includes(name))) && EXTRAS[name];
+    const crowd = extras ? await makePeople(extras) : undefined;
+    if (crowd) area.loose.add(crowd.group);
+    built.set(name, { area, sky: await loadOutside(area), people: crowd });
   }
   const find = (name: AreaName) => {
     const entry = built.get(name);
     if (!entry) throw new Error(`airport: "${name}" was not built; add it to areas`);
     return entry;
   };
-  const objects = [...built.values()].flatMap(({ area }) => [[area.group, area.name] as [THREE.Object3D, string], ...area.objects]);
+  const objects = [...built.values()].flatMap(({ area, people: crowd }) => [[area.group, area.name] as [THREE.Object3D, string], ...area.objects, ...(crowd?.objects ?? [])]);
   let stage: THREE.Scene | undefined;
   let shown: AreaName | undefined;
 
@@ -67,7 +74,7 @@ export async function buildAirport(renderer: THREE.WebGLRenderer, { areas: names
   return {
     group,
     objects,
-    warnings: [],
+    warnings: [...built.values()].flatMap((b) => b.people?.warnings ?? []),
     near: 0.05,
     far: 600,
     area: (name) => find(name).area,
@@ -80,7 +87,8 @@ export async function buildAirport(renderer: THREE.WebGLRenderer, { areas: names
       for (const entry of built.values()) {
         entry.area.group.visible = true;
         entry.area.update(0);
-        entry.light = lightArea(gl, scene, entry.area, entry.sky, hide);
+        entry.people?.update(0);
+        entry.light = lightArea(gl, scene, entry.area, entry.sky, entry.people ? [...hide, entry.people.group] : hide);
         entry.light.deactivate(scene);
         entry.area.group.visible = false;
       }
@@ -88,7 +96,10 @@ export async function buildAirport(renderer: THREE.WebGLRenderer, { areas: names
     },
     show,
     update(t) {
-      if (shown) find(shown).area.update(t);
+      if (!shown) return;
+      const { area, people: crowd } = find(shown);
+      area.update(t);
+      crowd?.update(t);
     },
     light(lookdev, scene) {
       if (!shown) return;
@@ -104,7 +115,8 @@ export async function buildAirport(renderer: THREE.WebGLRenderer, { areas: names
       camera.updateProjectionMatrix();
     },
     dispose() {
-      for (const { area, light, sky } of built.values()) {
+      for (const { area, light, sky, people: crowd } of built.values()) {
+        crowd?.dispose();
         light?.dispose();
         sky?.dispose();
         area.dispose();

@@ -11,7 +11,7 @@ const DAYLIGHT: Daylight = "day";
 const SHOTS = EDIT.shots as unknown as { area: AreaName }[];
 
 export async function buildWorld(renderer: THREE.WebGLRenderer) {
-  const airport = await buildAirport(renderer, { areas: SHOTS.map((s) => s.area), daylight: DAYLIGHT });
+  const airport = await buildAirport(renderer, { areas: SHOTS.map((s) => s.area), daylight: DAYLIGHT, people: true });
   return {
     ...airport,
     ready: (scene: THREE.Scene) => airport.ready(scene, renderer),

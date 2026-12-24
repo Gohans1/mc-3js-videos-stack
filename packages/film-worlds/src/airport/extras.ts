@@ -1,0 +1,135 @@
+import type { HandSide } from "real-actor/ik";
+import * as THREE from "three";
+
+import type { Puppet } from "../office-tower/body";
+import type { AreaName } from "./areas";
+import { HERO_SEAT, rowZ } from "./areas/cabin";
+import { CHECKIN } from "./areas/checkin";
+import { DEN } from "./areas/den";
+import { SECURITY } from "./areas/security";
+import type { Act, Extra, RoleName } from "./people";
+import { OFFICE } from "./things/cargo-office";
+import { DECK } from "./things/flightdeck";
+import { DESK } from "./things/terminal";
+
+type Yaw = number;
+const [AWAY, LEFT, RIGHT] = [Math.PI, Math.PI / 2, -Math.PI / 2];
+
+/** The UAL sitting clips are made for a seat this high; a person on another seat is lifted or lowered by the difference. */
+const CLIP_SEAT = 0.47;
+const sits = (role: RoleName, x: number, z: number, yaw: Yaw, seat: number, act: Act = "sit"): Extra => ({ role, at: [x, seat - CLIP_SEAT, z], yaw, act });
+const stands = (role: RoleName, x: number, z: number, yaw: Yaw, act: Act = "stand", more: Partial<Extra> = {}): Extra => ({ role, at: [x, z], yaw, act, ...more });
+/** Walks a line over and over: out of the far end, back in at the near end. */
+function walks(role: RoleName, from: readonly [number, number], to: readonly [number, number], opts: { act?: Act; speed?: number; delay?: number } = {}): Extra {
+  const far = Math.hypot(to[0] - from[0], to[1] - from[1]);
+  const lasts = far / (opts.speed ?? 1.25);
+  const act = opts.act ?? "walk";
+  const cues: Extra["cues"] = [];
+  for (let t = -(opts.delay ?? 0); t < 90; t += lasts) {
+    cues.push({ t, at: [...from], act, jump: true }, { t: t + lasts - 0.05, at: [...to], act });
+  }
+  return { role, cues };
+}
+
+/** Both hands flat on something: points in the area's metres, fingers pointing `along`, palms facing `palm`. */
+const handsOn =
+  (left: readonly [number, number, number], right: readonly [number, number, number], along: readonly [number, number, number], palm: readonly [number, number, number] = [0, -1, 0], curl = 0.25) =>
+  (b: Puppet) => {
+    for (const [side, at] of [["Left", left], ["Right", right]] as const satisfies readonly (readonly [HandSide, readonly [number, number, number]])[]) {
+      b.hands[side].to(new THREE.Vector3(...at), new THREE.Vector3(...along), new THREE.Vector3(...palm));
+      b.hands[side].curl(curl);
+    }
+  };
+
+const LANE = SECURITY.lanes[1];
+const DESK_X = (i: number) => CHECKIN.width / 2 + (i - (CHECKIN.desks - 1) / 2) * DESK.pitch;
+const TASK = 0.53;
+
+/** The people who belong in each area. A film may leave them out with `people: false` and cast its own with `makePeople`. */
+export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
+  security: [
+    sits("screener", LANE + 1.68, SECURITY.xrayZ - 0.05, RIGHT, TASK),
+    stands("officer", LANE - 1.95, SECURITY.xrayZ - 2.1, 0),
+    stands("passenger8", LANE - 0.78, SECURITY.xrayZ + 6.75, LEFT, "stand", { pose: handsOn([LANE - 0.22, 0.86, 21.12], [LANE - 0.22, 0.86, 21.42], [1, -0.25, 0]) }),
+    stands("passenger2", LANE - 0.8, SECURITY.xrayZ - 5.4, LEFT, "stand"),
+    walks("passenger5", [14.8 - 1.62, 20.4], [14.8 - 1.62, 9.6], { speed: 1.1 }),
+    stands("passenger1", LANE - 1.62, SECURITY.xrayZ + 2.5, AWAY),
+    stands("passenger10", 7.1, 24, LEFT),
+    stands("passenger3", 8.6, 24.05, LEFT, "phone"),
+    stands("passenger12", 10.2, 23.95, LEFT, "talk"),
+    stands("passenger7", 11.1, 24.1, RIGHT, "arms"),
+    stands("child1", 12.3, 24.15, LEFT),
+    stands("passenger9", 12.9, 23.9, LEFT),
+  ],
+  baggage: [
+    stands("handler", 6.9, 6.5, 0, "stand", { size: 2048, pose: handsOn([7.22, 0.93, 7.1], [6.58, 0.93, 7.1], [-0.05, -0.4, 1], [0, -1, 0.2], 0.5) }),
+    stands("sorter", 11.4, 7.85, 0),
+    stands("loader", 28.1, 4.45, 0, "lift"),
+    walks("driver", [14, 12], [40, 12]),
+    stands("agent", 5.8, 26.6, RIGHT, "arms"),
+    sits("officer", 1.1, 30, AWAY - 0.1, TASK),
+  ],
+  checkin: [
+    sits("checkinAgent", DESK_X(7) + DESK.counterX, CHECKIN.deskZ - 1.35, 0, TASK, "chat"),
+    sits("gateAgent", DESK_X(5) + DESK.counterX, CHECKIN.deskZ - 1.35, 0, TASK),
+    stands("passenger13", DESK_X(7) + DESK.counterX, CHECKIN.deskZ + 0.95, AWAY, "talk"),
+    stands("passenger6", DESK_X(5) + DESK.counterX, CHECKIN.deskZ + 0.95, AWAY),
+    stands("passenger10", 24.6, 7.2, AWAY),
+    stands("child2", 25.3, 7.35, AWAY + 0.4),
+    stands("passenger4", 23.1, 8.4, LEFT, "phone"),
+    walks("passenger11", [38, 18.6], [10, 18.2]),
+    walks("passenger2", [8, 13.6], [34, 13.4], { act: "stroll", delay: 6 }),
+    stands("passenger3", 6.95, 17.35, AWAY, "reach"),
+    walks("captain", [40, 21.4], [12, 21.2], { delay: 9 }),
+    walks("stewardess", [40.9, 22], [12.9, 21.8], { delay: 9 }),
+  ],
+  lounge: [
+    stands("gateAgent", 24.35, -7.95, 0, "talk"),
+    stands("stewardess", 25.5, -7.95, 0),
+    ...([[-12.8, -8, 0, "passenger1"], [-1.6, -3.6, 0, "passenger8"], [2.4, -3.6, 0, "passenger6"], [3, -8, 0, "passenger12"], [10.7, -3.6, 0, "passenger9"], [11.9, -3.6, 0, "passenger7"], [16.4, -8, 0, "passenger13"]] as const).map(([x, z, yaw, role], i) =>
+      sits(role, x + 1 + (i % 2) * 0.6 - 0.3, z + 0.02, yaw, 0.455, i % 3 === 2 ? "chat" : "sit")),
+    stands("passenger4", 6.4, -11.2, AWAY, "phone"),
+    walks("passenger11", [-4, -0.6], [22, -0.9]),
+    walks("copilot", [30, 0.4], [4, 0.2], { delay: 5 }),
+  ],
+  reclaim: [
+    stands("passenger3", 14.6, 9.6, AWAY, "arms"),
+    stands("passenger8", 16.2, 9.7, AWAY),
+    stands("child1", 16.9, 9.8, AWAY),
+    stands("passenger6", 18.3, 9.55, AWAY, "phone"),
+    stands("passenger10", 11.6, 9.7, AWAY),
+    walks("passenger5", [24, 14], [16, 26]),
+  ],
+  cabin: [
+    ...([[8, 2, -1, "passenger2"], [9, 0, 1, "passenger11"], [11, 0, -1, "passenger12"], [11, 2, 1, "passenger4"], [13, 1, 1, "passenger8"], [14, 2, -1, "passenger6"], [16, 0, 1, "passenger7"]] as const).map(([row, seat, side, role]) =>
+      sits(role, side * 1.015 + (seat - 1) * 0.48, rowZ(row) + 0.02, AWAY, 0.45)),
+    { ...sits("passenger13", HERO_SEAT.x + (HERO_SEAT.seat - 1) * 0.48, rowZ(HERO_SEAT.row + 1) + 0.02, AWAY, 0.45), size: 2048 },
+    walks("stewardess", [0, 9], [0, 20], { act: "stroll", speed: 0.8 }),
+  ],
+  cockpit: ([["captain", -1], ["copilot", 1]] as const).map(([role, s]) => ({
+    ...sits(role, s * DECK.seatX, DECK.hip[1], AWAY, 0.42, "drive"),
+    size: 2048,
+  })),
+  cargo: [
+    stands("clerk", 2.2, OFFICE.counter - 0.62, 0, "talk", { size: 2048 }),
+    stands("collector", 2.3, OFFICE.counter + 0.72, AWAY, "stand", { size: 2048, pose: handsOn([2.05, 1.07, 25.5], [2.55, 1.07, 25.5], [0, -0.15, -1]) }),
+    sits("loader", 19.1, 23.2, 0, 1.02, "drive"),
+    walks("driver", [30, 17], [10, 17.4]),
+  ],
+  control: [
+    ...([[0, "controller"], [1, "agentThree"], [2, "agentTwo"]] as const).map(([i, role]) => sits(role, [-3.2, 0, 3.2][i]!, 4.3, AWAY, TASK)),
+    stands("agent", 1.2, 6.4, AWAY, "arms", { size: 2048 }),
+  ],
+  office: [
+    stands("agent", 1.35, 2.2, RIGHT, "arms", { size: 2048 }),
+    stands("agentTwo", 1.5, 3.2, RIGHT + 0.3, "talk", { size: 2048 }),
+  ],
+  den: [{ ...sits("handler", DEN.bench + 0.74, 1.95, RIGHT, TASK), size: 2048 }],
+  apron: [
+    stands("loader", -10.2, -30.4, LEFT, "lift"),
+    stands("sorter", -9.2, -32.7, 0),
+    stands("captain", 11.4, -23.4, AWAY),
+  ],
+  hilltop: [stands("agentThree", 5.4, 4.6, AWAY + 0.7, "phone")],
+  house: [walks("handler", [0.9, -10.6], [0.9, -4.9], { speed: 1.1 })],
+};
