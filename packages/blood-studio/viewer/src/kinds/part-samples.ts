@@ -23,7 +23,45 @@ const TREES = Array.from({ length: 9 }, (_, i) => ({ x: i * 2.4, z: (i % 3) * 1.
 
 const LOOSE_CORD = [at(-0.3, 0.01, 0.1), at(-0.12, 0.01, -0.08), at(0.02, 0.06, 0.04), at(0.14, 0.01, 0.1), at(0.3, 0.01, -0.06)];
 
+function painting(): THREE.Texture {
+  const canvas = document.createElement("canvas");
+  canvas.width = 640;
+  canvas.height = 400;
+  const paint = canvas.getContext("2d")!;
+  const band = (top: string, bottom: string, from: number, to: number) => {
+    const fill = paint.createLinearGradient(0, from, 0, to);
+    fill.addColorStop(0, top);
+    fill.addColorStop(1, bottom);
+    paint.fillStyle = fill;
+  };
+  band("#6f93b5", "#f0d9b0", 0, 250);
+  paint.fillRect(0, 0, 640, 250);
+  for (const [height, top, bottom] of [[210, "#7d8fa0", "#93a0a2"], [260, "#5d7a5a", "#7d8f56"], [320, "#3f5a34", "#2a3d24"]] as const) {
+    band(top, bottom, height, height + 110);
+    paint.beginPath();
+    paint.moveTo(0, 400);
+    for (let x = 0; x <= 640; x += 8) paint.lineTo(x, height + Math.sin(x / 90 + height) * 22 + Math.sin(x / 37 + height * 2) * 8);
+    paint.lineTo(640, 400);
+    paint.fill();
+  }
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  return map;
+}
+
+/** Parts whose only finished side looks down: they are stood up to face the viewer. */
+export const FACES_DOWN: ReadonlySet<string> = new Set(["createTiledCeiling"]);
+
+/** Arguments for the factories that cannot build without any. */
 export const PART_SAMPLES: Record<string, (renderer: THREE.WebGLRenderer) => unknown[] | Promise<unknown[]>> = {
+  createFlagCloth: () => [1.5, 1, { color: "#a8322c" }],
+  createConformalTape: () => [0.6, 0.05],
+  createPictureFrame: () => [painting(), 0.8, 0.5],
+  createVenetianBlinds: () => [1.2, 1.4],
+  createTiledCeiling: () => [3.6, 2.4],
+  createCorkBoard: () => [1.2, 0.8],
+  createNameplate: () => ["DIRECTOR"],
+  createGuardRail: () => [6],
   createWallFlag: () => [at(0, 2, 0), at(0, 0, 1)],
   createProceduralPalmSpecies: () => [[]],
   createProceduralMangroveSpecies: () => [[]],

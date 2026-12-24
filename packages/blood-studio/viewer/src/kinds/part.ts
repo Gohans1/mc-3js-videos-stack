@@ -4,7 +4,7 @@ import { disposeTree } from "../dispose";
 import type { ViewerRecord } from "../messages";
 import { type Opener, type ViewCommand, ViewerError } from "../session";
 import { angleDirection } from "../stage";
-import { PART_SAMPLES } from "./part-samples";
+import { FACES_DOWN, PART_SAMPLES } from "./part-samples";
 import { angleChoices, applyAngle, castShadows, meshFacts, preciseBox, range, requireStage, sizeFact, still, unknownControl } from "./common";
 
 type Module = Record<string, unknown>;
@@ -72,7 +72,9 @@ async function build(record: ViewerRecord, renderer: THREE.WebGLRenderer): Promi
   }
   const create = module[call] as ((...sample: unknown[]) => unknown) | undefined;
   if (typeof create !== "function") throw new ViewerError(`${path} exports no ${call}`);
-  return whole(await create(...((await PART_SAMPLES[call]?.(renderer)) ?? [])), record.title);
+  const made = whole(await create(...((await PART_SAMPLES[call]?.(renderer)) ?? [])), record.title);
+  if (FACES_DOWN.has(call)) made.rotation.x = -Math.PI / 2;
+  return made;
 }
 
 export const open: Opener = async (context) => {

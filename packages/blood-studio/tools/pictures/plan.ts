@@ -10,6 +10,7 @@ import type { PictureRequest } from "./stage/request";
 import type { PictureStage } from "./stage/stage";
 import { collagePicture, remotePicture, stillPicture } from "./still";
 import type { ViewerRecord } from "../../viewer/src/messages";
+import { PART_SAMPLES } from "../../viewer/src/kinds/part-samples";
 import { KINDS } from "../../viewer/src/registry";
 import { type Item, stampOf } from "./store";
 import { tilePicture } from "./tile";
@@ -122,7 +123,8 @@ export class Planner {
   #staged(item: Item, request: PictureRequest): Drawn | null {
     const model = item.preview?.model;
     if (model && !existsSync(model)) return null;
-    const key = keyOf(`${request.recipe}-${VERSION[request.recipe]}`, model ? stampOf(model) : item.uid);
+    const sample = PART_SAMPLES[item.import_path?.split(" ")[1] ?? ""];
+    const key = keyOf(`${request.recipe}-${VERSION[request.recipe]}`, model ? stampOf(model) : sample ? `${item.uid} ${sample}` : item.uid);
     return { item, key, lane: "stage", lossless: false, draw: () => this.#stage.draw(request) };
   }
 

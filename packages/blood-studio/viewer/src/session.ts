@@ -96,6 +96,8 @@ const THROTTLE_MS = 100;
 function reasonOf(error: unknown): string {
   if (error instanceof ViewerError) return error.message;
   const message = error instanceof Error ? error.message : String(error);
+  // The page outlived the build it came from, or the server is gone.
+  if (/dynamically imported module|module script failed/i.test(message)) return "Blood Studio was updated while this page was open.\nReload the page to see this item.";
   return `This item could not be shown.\n${message}`;
 }
 
