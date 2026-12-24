@@ -45,7 +45,7 @@ function surfacesIn(root: HTMLElement, onEvent: (event: ViewerEvent) => void): S
     return image;
   };
   // The same picture, blurred, fills what the picture's own shape leaves empty.
-  const surround = still("object-fit:cover;filter:blur(28px) brightness(.7);transform:scale(1.2)");
+  const surround = still("object-fit:cover;filter:blur(28px);transform:scale(1.2)");
   const poster = still("object-fit:contain");
   root.append(host, surround, poster, notice);
   let stage: Stage | null = null;
