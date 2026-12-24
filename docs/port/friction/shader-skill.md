@@ -55,9 +55,25 @@ let place = fn(w: f64) -> u32 { ... }
 
 The same message appears for `sort_by(fn(a, b) { ... })`. Closures are `|a: T| -> U { ... }`; the message could say so. Instead: found the form in `std/draw.blood`.
 
-### 6. Capturing closures cannot be passed to a function parameter
+### 6. A capturing closure cannot be a function argument, and the message asks for what was written
 
-A pass over a grid that takes "what to do at each cell" as a closure that reads local state was refused. Instead: a struct with the state and one loop per use.
+```blood
+priv fn each(n: u64, f: fn(u64) -> u64) -> u64 {
+    let s = 0u64
+    for i in 0..n { s += f(i) }
+    s
+}
+pub fn main() -> u8 {
+    let k = 3u64
+    if each(4, |i: u64| -> u64 { i * k }) > 100 { 1 } else { 0 }
+}
+```
+
+```
+[check] unsupported closure: a closure is second-class: pass a closure literal directly as a call argument (such as `{ x => my_fn(x) }` or `{ (a) -> u64 => a + 1 }`) rather than storing a closure or passing a generic/effectful/fallible named `fn` directly; ...
+```
+
+It is a closure literal, passed directly as a call argument. The message never says "it captures `k`". Instead: a struct with the state, and one loop per use.
 
 ### 7. No `Env.args()` and no current folder
 
@@ -165,13 +181,18 @@ for line in text.split("\n") { number += 1 }
 
 The second message is for `let side = 1.0`, assigned again in a loop; `?1` means nothing to a reader. Instead: `0u64`, `let side: f64 = 1.0`.
 
-### 16. `priv` methods look missing from another namespace
+### 16. A `priv` method looks missing from another namespace
+
+```blood
+// b.blood: priv fn T.twice(t: T) -> u64 { t.x * 2 }
+if t.twice() > 100 { 1 } else { 0 }        // in a.blood
+```
 
 ```
-[check] rejected dot_call: no method `.page` on `std.Vec<str>`
+[check] rejected dot_call: no method `.twice` on `b.T` (a.main) at src/a.blood:11:8 (expr 15)
 ```
 
-and, for a `priv fn` on a struct of another namespace in the same package, "no method", not "this method is private". Instead: `pub`.
+A plain function gets the right message: "`b.hidden` is `priv` in `src/b.blood`: ... make it `pub`". Methods should too. Instead: `pub`.
 
 ### 17. `test` is a keyword
 
