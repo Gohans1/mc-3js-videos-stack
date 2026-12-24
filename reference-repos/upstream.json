@@ -1,1 +1,267 @@
-[]
+[
+  {
+    "repository": "https://github.com/gokayfem/shader-skills",
+    "branch": "main",
+    "commit": "b57fd269565ac76c9a53acea7cf9fced1c74ba43",
+    "commitDate": "2026-12-11",
+    "release": null,
+    "upstreamPaths": [
+      "skills/shader-art-coding/"
+    ],
+    "ourPaths": [
+      ".claude/skills/shader-art-coding/"
+    ],
+    "kind": "copied",
+    "status": "in-repo",
+    "note": "Keep the local additions listed in gokayfem__shader-skills.md."
+  },
+  {
+    "repository": "https://github.com/gokayfem/shader-skills",
+    "branch": "main",
+    "commit": "6b5b79a60355a65126fede68501b22306bfc43be",
+    "commitDate": "2026-12-14",
+    "release": null,
+    "upstreamPaths": [
+      "skills/shader-art-coding/SKILL.md",
+      "skills/shader-art-coding/references/cinematic-shots.md",
+      "skills/shader-art-coding/references/frame-budgets.md",
+      "skills/shader-art-coding/references/shader-workflow.md"
+    ],
+    "ourPaths": [
+      ".claude/skills/shader-art-coding/SKILL.md",
+      ".claude/skills/shader-art-coding/references/cinematic-shots.md",
+      ".claude/skills/shader-art-coding/references/frame-budgets.md",
+      ".claude/skills/shader-art-coding/references/shader-workflow.md"
+    ],
+    "kind": "adapted",
+    "status": "proposed"
+  },
+  {
+    "repository": "https://github.com/gokayfem/glsl-studies",
+    "branch": "main",
+    "commit": "c740fe3fe53a4b3d12ccdbfa1c15ad8a6470ada6",
+    "commitDate": "2026-12-13",
+    "release": null,
+    "upstreamPaths": [
+      "*/lib/*.glsl",
+      "*/animated/*.glsl"
+    ],
+    "ourPaths": [
+      "vault/glsl-studies/"
+    ],
+    "kind": "copied",
+    "status": "in-repo",
+    "note": "Pinned in scripts/real-asset/stock/optics.json. The vault is not tracked."
+  },
+  {
+    "repository": "https://github.com/gokayfem/glsl-studies",
+    "branch": "main",
+    "commit": "fbd8580b87b6b29578f3a4a0f9249128a7de64c9",
+    "commitDate": "2026-12-14",
+    "release": null,
+    "upstreamPaths": [
+      "*/lib/*.glsl",
+      "*/animated/*.glsl"
+    ],
+    "ourPaths": [
+      "vault/glsl-studies/"
+    ],
+    "kind": "copied",
+    "status": "proposed",
+    "note": "New pin. Leave showcases/ out of the index."
+  },
+  {
+    "repository": "https://github.com/azakhary/humanoit",
+    "branch": "main",
+    "commit": "31ebd492d41543327421d4ff33850549b15a675b",
+    "commitDate": "2026-12-24",
+    "release": "1.2.0",
+    "upstreamPaths": [
+      "src/hair-studio/locks/optics.js",
+      "src/hair-studio/strand-light.js",
+      "src/hair-studio/strand-shadow.js"
+    ],
+    "ourPaths": [
+      "packages/real-actor/src/hair-light.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed"
+  },
+  {
+    "repository": "https://github.com/azakhary/humanoit",
+    "branch": "main",
+    "commit": "31ebd492d41543327421d4ff33850549b15a675b",
+    "commitDate": "2026-12-24",
+    "release": "1.2.0",
+    "upstreamPaths": [
+      "src/hair-studio/short-cuts.js"
+    ],
+    "ourPaths": [
+      "packages/real-actor/src/strand-hair.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed"
+  },
+  {
+    "repository": "https://github.com/NVlabs/nanolize",
+    "branch": "main",
+    "commit": "1eabee609a29f047d9212e2050ff4a72708984c3",
+    "commitDate": "2026-12-24",
+    "release": "0.1.0",
+    "upstreamPaths": [
+      "nano-code2video/harness/kit/camlike.py"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/small-camera.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed"
+  },
+  {
+    "repository": "https://github.com/NVlabs/nanolize",
+    "branch": "main",
+    "commit": "1eabee609a29f047d9212e2050ff4a72708984c3",
+    "commitDate": "2026-12-24",
+    "release": "0.1.0",
+    "upstreamPaths": [
+      "nano-code2video/harness/docs/PHOTO.md",
+      "nano-code2video/harness/docs/LIMITATIONS.md"
+    ],
+    "ourPaths": [
+      ".claude/skills/compare-video/references/qa-workflow.md"
+    ],
+    "kind": "idea",
+    "status": "proposed"
+  },
+  {
+    "repository": "https://github.com/anomalyco/baku",
+    "branch": "dev",
+    "commit": "96647733b5438ff77f45c22152ed730d3c9187bf",
+    "commitDate": "2026-12-18",
+    "release": "v0.7.5",
+    "upstreamPaths": [
+      ".opencode/skills/baku/"
+    ],
+    "ourPaths": [
+      ".claude/skills/baku/"
+    ],
+    "kind": "copied",
+    "status": "in-repo",
+    "note": "Keep our LICENSE file."
+  },
+  {
+    "repository": "https://github.com/anomalyco/baku",
+    "branch": "dev",
+    "commit": "6c7a8b8bf0b6e102cd29333f5a379749fd79bdbc",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "Development after v0.7.5 removes JavaScript scripting. Not taken yet."
+  },
+  {
+    "repository": "https://github.com/MengTo/Skills",
+    "branch": "main",
+    "commit": null,
+    "commitDate": null,
+    "release": null,
+    "upstreamPaths": [
+      "agent-skills/"
+    ],
+    "ourPaths": [
+      "packages/film-stage/",
+      "packages/film-props/",
+      "packages/real-actor/",
+      "packages/live-studio/"
+    ],
+    "kind": "adapted",
+    "status": "in-repo",
+    "note": "Imported 2026-12-13 and 2026-12-17. The upstream commit was not recorded."
+  },
+  {
+    "repository": "https://github.com/MengTo/Skills",
+    "branch": "main",
+    "commit": "e822e1e038c94172ed35ecf986c81249795bb7a8",
+    "commitDate": "2026-12-21",
+    "release": null,
+    "upstreamPaths": [
+      "agent-skills/game-development/character-rig/",
+      "agent-skills/procedural-film/animate-human-and-robot-hands/"
+    ],
+    "ourPaths": [
+      "skill-data/core/references/film.md"
+    ],
+    "kind": "idea",
+    "status": "proposed"
+  },
+  {
+    "repository": "https://github.com/MengTo/Skills",
+    "branch": "main",
+    "commit": "e822e1e038c94172ed35ecf986c81249795bb7a8",
+    "commitDate": "2026-12-21",
+    "release": null,
+    "upstreamPaths": [
+      "agent-skills/game-development/video-to-animations/"
+    ],
+    "ourPaths": [
+      ".claude/skills/analyze-ref-video/SKILL.md"
+    ],
+    "kind": "idea",
+    "status": "proposed"
+  },
+  {
+    "repository": "https://github.com/MengTo/Skills",
+    "branch": "main",
+    "commit": "e822e1e038c94172ed35ecf986c81249795bb7a8",
+    "commitDate": "2026-12-21",
+    "release": null,
+    "upstreamPaths": [
+      "agent-skills/game-development/aaa-realism-persistence/"
+    ],
+    "ourPaths": [
+      ".claude/skills/compare-video/references/qa-workflow.md"
+    ],
+    "kind": "idea",
+    "status": "proposed"
+  },
+  {
+    "repository": "https://github.com/Jakubantalik/transitions.dev",
+    "branch": "main",
+    "commit": "fbd2aee22cc504cd8e33a604e1d05efa34719b1b",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "skills/transitions-dev/",
+      "skills/transitions-polish/"
+    ],
+    "ourPaths": [
+      "packages/blood-studio/app/view.blood"
+    ],
+    "kind": "idea",
+    "status": "proposed"
+  },
+  {
+    "repository": "https://github.com/Bndrwe/bob",
+    "branch": "main",
+    "commit": "f899abce6d7add180bce23f9413791fc6e7f9896",
+    "commitDate": "2026-12-24",
+    "release": "v1.3",
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged"
+  },
+  {
+    "repository": "https://github.com/DeepanshuMishraa/sheet",
+    "branch": "main",
+    "commit": "545069a89f76be70c16f50e02365e579f9be86bb",
+    "commitDate": "2026-12-24",
+    "release": "v1.0.5",
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged"
+  }
+]
