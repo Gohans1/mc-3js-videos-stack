@@ -45,6 +45,15 @@ test("drawInto sends a whole draw to another picture and restores the first", as
   expect(await page.run<unknown>("drawInto()")).toEqual({ kept: true, differs: true });
 }, 60_000);
 
+test("a compute pass fills a storage buffer from the second alone, and it reads back", async () => {
+  const [half, two, again] = await page.run<number[][]>("compute()");
+  const xy = (values: number[]) =>
+    Array.from({ length: 6 }, (_, i) => [values[i * 4], values[i * 4 + 1]]);
+  expect(xy(half!)).toEqual([0, 1, 2, 3, 4, 5].map((i) => [i - 2.5, i * 0.5]));
+  expect(xy(two!)).toEqual([0, 1, 2, 3, 4, 5].map((i) => [i - 2.5, i * 2]));
+  expect(again).toEqual(half!);
+}, 60_000);
+
 test("a GPU error, a lost device and a missing GPU all throw instead of drawing nothing", async () => {
   expect(await page.run<string>("badShader()")).toMatch(/^WebGpuError: GPUValidationError: /);
   expect(await page.run<string>("lost()")).toContain("WebGPU device lost: test");

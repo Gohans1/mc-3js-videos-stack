@@ -1,4 +1,14 @@
-import { sRGBTransferOETF, texture as sampleOf, uniform, vec4 } from "three/tsl";
+import {
+  float,
+  Fn,
+  instancedArray,
+  instanceIndex,
+  sRGBTransferOETF,
+  texture as sampleOf,
+  uniform,
+  vec3,
+  vec4,
+} from "three/tsl";
 import * as THREE from "three/webgpu";
 
 import { Picture } from "../../src/picture.ts";
@@ -127,6 +137,26 @@ const tests = {
     };
     other.dispose();
     return result;
+  },
+  async compute() {
+    const renderer = await ready;
+    const count = 6;
+    const seconds = uniform(0);
+    const spots = instancedArray(count, "vec3");
+    const place = Fn(() => {
+      const row = float(instanceIndex);
+      spots.element(instanceIndex).assign(vec3(row.sub(2.5), seconds.mul(row), 0));
+    })().compute(count);
+    const read = async (t: number) => {
+      seconds.value = t;
+      renderer.beginFrame(t);
+      renderer.compute(place);
+      const bytes = await renderer.getArrayBufferAsync(spots.value as never);
+      return [...new Float32Array(bytes)];
+    };
+    const at = [await read(0.5), await read(2), await read(0.5)];
+    await renderer.settled();
+    return at;
   },
   async badShader() {
     const renderer = await ready;
