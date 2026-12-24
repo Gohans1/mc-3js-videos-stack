@@ -1,0 +1,5 @@
+/// Facts about processes and memory that `std.sys` does not answer.
+Package {
+    name: "proc"
+    ffi: Ffi { symbols: ["GlobalMemoryStatusEx", "OpenProcess", "CloseHandle", "GetProcessTimes", "GetExitCodeProcess", "QueryProcessCycleTime", "GetCurrentProcess"] }
+}

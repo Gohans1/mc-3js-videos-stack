@@ -1,0 +1,50 @@
+/// Putting a new program where an old one may still be running.
+namespace mc
+
+const RETIRED: str = "dist/bin/.old"
+
+/// Windows refuses to delete a running program; the next build tries it again.
+priv fn remove_unless_running(path: str) -> bool needs { std.sys.Fs } {
+    try { std.sys.Fs.remove(path)?; true } catch { std.sys.IoError { .. } => false }
+}
+
+/// Deletes replaced programs nobody runs any more.
+pub fn sweep_retired(root: str) needs { std.sys.Fs } {
+    let dir = std.path.join(root, RETIRED)
+    let entries = try { std.sys.Fs.list(dir)? } catch { std.sys.IoError { .. } => return }
+    for entry in entries {
+        let _ = remove_unless_running(std.path.join(dir, entry.name))
+    }
+}
+
+/// Moves `built` to `target`. Windows refuses to overwrite a running program but allows renaming
+/// it, so a busy one steps aside first.
+pub fn publish(root: str, built: str, target: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { Stop } {
+    try {
+        std.sys.Fs.make_dir_all(std.path.join(root, RETIRED))?
+        std.sys.Fs.make_dir_all(std.path.parent(target)?)?
+        if std.sys.Fs.exists(target)? {
+            let leaf = leaf_of(target)
+            let aside = std.path.join(root, "$RETIRED/${std.sys.Process.pid()}-${std.sys.Clock.now()}-$leaf")
+            std.sys.Fs.rename(target, aside)?
+            let _ = remove_unless_running(aside)
+        }
+        std.sys.Fs.rename(built, target)?
+    } catch {
+        std.sys.IoError { kind, path } => fail stop("cannot put $built at $target: $kind ($path)"),
+        NotFound { .. } => fail stop("$target has no folder"),
+    }
+}
+
+test "publishing replaces the old program" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.SystemProcess } {
+        std.sys.Fs.make_dir_all("/r/dist/tmp")?
+        std.sys.write_text("/r/dist/tmp/a.exe", "new")?
+        std.sys.Fs.make_dir_all("/r/dist/bin")?
+        std.sys.write_text("/r/dist/bin/a.exe", "old")?
+        publish("/r", "/r/dist/tmp/a.exe", "/r/dist/bin/a.exe")?
+        assert std.sys.Fs.read_text("/r/dist/bin/a.exe")? == "new"
+        assert !std.sys.Fs.exists("/r/dist/tmp/a.exe")?
+        assert std.sys.Fs.list("/r/dist/bin/.old")?.is_empty()
+    }
+}

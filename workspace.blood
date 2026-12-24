@@ -1,5 +1,37 @@
 Workspace {
-    members: ["blood/**", "packages/**", ".claude/skills/**"]
+    /// A missing folder is fine. `packages/**` is refused: it walks into linked `node_modules`.
+    members: [
+        "blood/**"
+        "packages/blood-studio/*"
+        "packages/camera-lab/blood/**"
+        "packages/clip-catalog/blood/**"
+        "packages/film-kit/blood/**"
+        "packages/film-physics/blood/**"
+        "packages/film-props/blood/**"
+        "packages/film-stage/blood/**"
+        "packages/film-worlds/blood/**"
+        "packages/live-studio/blood/**"
+        "packages/mc-actor/blood/**"
+        "packages/mc-assets/blood/**"
+        "packages/real-actor/blood/**"
+        "packages/script-desk/blood/**"
+        ".claude/skills/aistudio/blood/**"
+        ".claude/skills/aistudio-tts/blood/**"
+        ".claude/skills/analyze-ref-video/blood/**"
+        ".claude/skills/baku/blood/**"
+        ".claude/skills/channel-dna/blood/**"
+        ".claude/skills/cinetic/blood/**"
+        ".claude/skills/compare-video/blood/**"
+        ".claude/skills/delete-comment/blood/**"
+        ".claude/skills/earshot/blood/**"
+        ".claude/skills/gohans-3js-videos-skills/blood/**"
+        ".claude/skills/mc-films/blood/**"
+        ".claude/skills/real-sound/blood/**"
+        ".claude/skills/rewrite-script/blood/**"
+        ".claude/skills/shader-art-coding/blood/**"
+        ".claude/skills/threejs-cinematic-scenes/blood/**"
+        ".claude/skills/zack-d-films/blood/**"
+    ]
     grants: [
         Grant { via: ["http", "schedule"], caps: [.Clock] }
         Grant { via: ["http", "tls"], caps: [.Fs] }

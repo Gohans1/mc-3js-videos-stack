@@ -1,0 +1,9 @@
+/// The one way in: `mc <command>` runs any command of this repository.
+Package {
+    name: "mc"
+    entry: "mc.main"
+    deps: [
+        Dep { name: "repo", source: .Path { path: "../../lib/repo" } },
+        Dep { name: "proc", source: .Path { path: "../../lib/proc" }, allow_ffi: true },
+    ]
+}

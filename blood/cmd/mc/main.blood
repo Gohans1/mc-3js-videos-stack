@@ -1,0 +1,85 @@
+/// `mc <command> [args]`: finds the command's program and becomes it: same folder, same console,
+/// same exit code. `mc blood ..` is the build tool.
+namespace mc
+
+const USAGE: str = """
+    usage: mc <command> [args]
+           mc blood <build|check|lint|test|verify|studio|setup|list> [args]   (mc blood --help)
+
+    Runs one command of this repository. `mc help` lists them all.
+
+    """
+
+pub struct Stop {
+    message: str
+    code: u8 = 1
+}
+
+priv fn stop(message: str) -> Stop { Stop { message: message.clone() } }
+
+/// `package.json` of the repository, which still names the commands Blood does not answer yet.
+priv fn script(root: str, name: str) -> Option<str> needs { std.sys.Fs } fails { Stop } {
+    let path = std.path.join(root, "package.json")
+    try {
+        let doc = std.json.Cursor.new(std.bytes.of_str(std.sys.Fs.read_text(path)?))
+        doc.field("scripts")?.opt_str(name)?
+    } catch {
+        std.sys.IoError { kind, .. } => fail stop("cannot read $path: $kind"),
+        std.Malformed { .. } => fail stop("$path is not UTF-8"),
+        std.json.Bad { .. } => fail stop("$path is not the JSON this needs"),
+    }
+}
+
+/// Waits for `cmd` with Ctrl-C going to the child alone, so the child decides how to end.
+priv fn become(cmd: std.sys.Command) -> u8 needs { std.sys.Process, std.sys.Signals } fails { std.sys.IoError } {
+    let interrupts = std.sys.Signals.open([std.sys.Signal.Int])?
+    defer { std.sys.Signals.close(move interrupts) ?? () }
+    proc.exit_code(std.sys.Process.run_status(cmd)?.status)
+}
+
+priv fn dispatch(root: str, name: str, rest: Vec<str>) -> u8
+    needs { std.sys.Fs, std.sys.Process, std.sys.Signals } fails { Stop }
+{
+    if route(name) is .Some(row) {
+        let exe = std.path.join(root, "dist/bin/${row.program}.exe")
+        let built = try { std.sys.Fs.exists(exe)? } catch { std.sys.IoError { .. } => false }
+        if !built { fail stop("$name is not built yet; run: mc blood build ${row.program}") }
+        let args = row.lead.clone()
+        for word in rest { args.push(word.clone()) }
+        return try { become(proc.inherit(exe, args))? } catch {
+            std.sys.IoError { kind, .. } => fail stop("cannot run $exe: $kind"),
+        }
+    }
+    let .Some(line) = script(root, name)? else { fail Stop { message: "unknown command: $name (`mc help` lists them)", code: 2 } }
+    if line.contains("dist/bin/mc.exe") {
+        fail stop("package.json sends $name to Blood, but this mc has no route for it; run: mc blood build mc")
+    }
+    let args: Vec<str> = ["run", name.clone()]
+    for word in rest { args.push(word.clone()) }
+    let cmd = proc.inherit("bun", args)
+    cmd.cwd = root.clone()
+    try { become(cmd)? } catch { std.sys.IoError { kind, .. } => fail stop("cannot run bun: $kind") }
+}
+
+pub fn main() -> u8 needs {
+    std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Stdio
+} {
+    let args = std.os.args()
+    if args.is_empty() || args[0] == "--help" || args[0] == "-h" {
+        return try { std.sys.Stdio.write_out(USAGE)?; 0 } catch { std.sys.IoError { .. } => 1 }
+    }
+    let name = args.remove(0) ?? ""
+    try {
+        let root = repo.root()?
+        if name == "blood" { provide { proc.Kernel } { tool(root, args)? } } else { dispatch(root, name, args)? }
+    } catch {
+        repo.Missing { tried } => {
+            std.sys.Stdio.eprintln("mc: ${repo.Missing { tried: tried.clone() }.text()}")
+            1
+        },
+        Stop { message, code } => {
+            std.sys.Stdio.eprintln("mc: $message")
+            code
+        },
+    }
+}

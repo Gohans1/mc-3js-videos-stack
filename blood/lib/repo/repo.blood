@@ -1,0 +1,53 @@
+/// The repository a program belongs to: the nearest folder with a `workspace.blood`.
+namespace repo
+
+const MARKER: str = "workspace.blood"
+
+pub struct Missing {
+    /// Every folder the search started from.
+    tried: Vec<str>
+}
+
+pub fn Missing.text(m: Missing) -> str {
+    "no $MARKER above ${std.text.join(m.tried, " or ")}"
+}
+
+/// The nearest folder at or above `start` that holds `workspace.blood`.
+pub fn above(start: str) -> Option<str> needs { std.sys.Fs } {
+    let dir = std.path.normalize(start.replace("\\", "/"))
+    loop {
+        let found = try { std.sys.Fs.exists(std.path.join(dir, MARKER))? } catch { std.sys.IoError { .. } => false }
+        if found { return .Some(dir) }
+        let up = try { std.path.parent(dir)? } catch { NotFound { .. } => return .None }
+        if up == dir || up.is_empty() { return .None }
+        dir = up
+    }
+}
+
+/// The repository of the running program, found from its own path (`<root>/dist/bin/x.exe`), so it
+/// does not depend on the folder it was started in. Under `blood test` it falls back to that folder.
+pub fn root() -> str needs { std.sys.Fs, std.sys.Process } fails { Missing } {
+    let tried: Vec<str> = []
+    try {
+        let own = std.sys.Process.self_path()?
+        if above(own) is .Some(found) { return found }
+        tried.push(own)
+    } catch { std.sys.IoError { path, .. } => tried.push(path) }
+    try {
+        let here = std.sys.Fs.resolve(".")?
+        if above(here) is .Some(found) { return found }
+        tried.push(here)
+    } catch { std.sys.IoError { path, .. } => tried.push(path) }
+    fail Missing { tried }
+}
+
+test "above finds the nearest marked folder" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/work/films/one")?
+        assert above("/work/films/one") is .None
+        std.sys.write_text("/work/workspace.blood", "")?
+        assert above("/work/films/one") == Option.Some("/work")
+        assert above("\\work\\films\\one\\src") == Option.Some("/work")
+        assert above("/work") == Option.Some("/work")
+    }
+}

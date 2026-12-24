@@ -1,0 +1,34 @@
+/// The Windows calls this package makes. A program provides it beside its host:
+/// `provide { std.sys.Host, proc.Kernel } { .. }`, with `allow_ffi: true` on its `proc` dependency.
+namespace proc
+
+@repr(C) @derive(Copy)
+priv struct MemoryStatus {
+    length: u32
+    load: u32
+    total_phys: u64 = 0
+    avail_phys: u64 = 0
+    total_page: u64 = 0
+    avail_page: u64 = 0
+    total_virtual: u64 = 0
+    avail_virtual: u64 = 0
+    avail_extended: u64 = 0
+}
+
+/// 100 ns ticks since 1601, as Windows stores them.
+@repr(C) @derive(Copy)
+priv struct FileTime {
+    low: u32 = 0
+    high: u32 = 0
+}
+
+pub extern service Kernel {
+    priv fn memory_status(mut s: MemoryStatus) -> i32 = "GlobalMemoryStatusEx";
+    priv fn open_process(access: u32, inherit: i32, pid: u32) -> u64 = "OpenProcess";
+    priv fn close_handle(handle: u64) -> i32 = "CloseHandle";
+    priv fn exit_code(handle: u64, mut code: u32) -> i32 = "GetExitCodeProcess";
+    priv fn process_times(
+        handle: u64, mut created: FileTime, mut exited: FileTime, mut kernel: FileTime, mut user: FileTime
+    ) -> i32 = "GetProcessTimes";
+    priv fn cycle_time(handle: u64, mut cycles: u64) -> i32 = "QueryProcessCycleTime";
+}

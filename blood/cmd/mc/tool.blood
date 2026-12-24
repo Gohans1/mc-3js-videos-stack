@@ -1,0 +1,189 @@
+/// `mc blood`: builds, checks, lints and tests the Blood code of this repository.
+namespace mc
+
+@derive(cli.Command)
+priv enum Verb {
+    @cli.Command(help: "build programs into dist/bin (all of them without a name)")
+    Build {
+        @cli.Command(positional: true, default: "", help: "packages to build, e.g. ledger") names: Vec<str>,
+        @cli.Command(help: "faster to build, slower to run") dev: bool,
+    },
+    @cli.Command(help: "check types and ownership of the whole workspace")
+    Check {},
+    @cli.Command(help: "report style, dead code and unsafe patterns")
+    Lint {
+        @cli.Command(positional: true, default: "", help: "packages (all of ours without a name)") names: Vec<str>,
+    },
+    @cli.Command(help: "run tests")
+    Test {
+        @cli.Command(positional: true, default: "", help: "packages (all of ours without a name)") names: Vec<str>,
+        @cli.Command(default: "", help: "only tests whose title has this text") filter: str,
+    },
+    @cli.Command(help: "check, lint, test and build everything")
+    Verify {},
+    @cli.Command(help: "build Blood Studio into packages/blood-studio/dist")
+    Studio {
+        @cli.Command(help: "build the native Windows program instead of the web one") desktop: bool,
+        @cli.Command(help: "with --desktop: faster to build, slower to run") dev: bool,
+        @cli.Command(help: "start the server after the build") serve: bool,
+        @cli.Command(default: "8787", help: "the server's port") port: u64,
+    },
+    @cli.Command(help: "print the toolchain and what is missing")
+    Setup {
+        @cli.Command(help: "download the WebView2 SDK the desktop program needs") webview2: bool,
+    },
+    @cli.Command(help: "print every package: name, folder, entry")
+    List {
+        @cli.Command(help: "print JSON") json: bool,
+    },
+}
+
+@derive(cli.Command)
+@cli.Command(
+    name: "mc blood",
+    about: "Builds, checks, lints and tests the Blood code of this repository.",
+    after_help: "Work is incremental: a repeated run without changes takes about a second.\nBLOOD_JOBS (default 4) limits compiler threads; each step waits for 3 GB of free memory.",
+)
+priv struct ToolArgs {
+    @cli.Command(default: "1500", help: "seconds one compiler run may take; finished work stays cached") timeout: u64,
+    verb: Verb,
+}
+
+@derive(std.Json)
+priv struct PackageRow {
+    name: str
+    dir: str
+    entry: str
+    program: str
+}
+
+/// Compiles beside the target first, so a failed build leaves the old program in place.
+pub fn build_program(t: Toolchain, entry: str, target: str, dev: bool)
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio, proc.Kernel } fails { Stop }
+{
+    let started = std.sys.Clock.now()
+    let built = "dist/tmp/${leaf_of(target)}"
+    try { std.sys.Fs.make_dir_all(std.path.join(t.root, "dist/tmp"))? } catch {
+        std.sys.IoError { kind, .. } => fail stop("cannot make dist/tmp: $kind"),
+    }
+    t.run(["build", entry.clone(), if dev { "--dev" } else { "--release" }, "-o", built.clone()])?
+    let out = std.path.join(t.root, target)
+    publish(t.root, std.path.join(t.root, built), out)?
+    let size = try { std.sys.Fs.stat(out)?.len } catch { std.sys.IoError { .. } => 0 }
+    std.sys.Stdio.eprintln("built $target (${size / 1024} KB, ${(std.sys.Clock.now() - started) / 1000000000} s)")
+}
+
+/// The packages `names` asks for, or all of them; an unknown name is refused.
+priv fn chosen(root: str, asked: Vec<str>) -> Vec<Package> needs { std.sys.Fs } fails { Stop } {
+    let all = packages(root)
+    // An omitted list arrives as its default, one empty word.
+    let names = asked.filter { name => !name.is_empty() }
+    if names.is_empty() { return all }
+    let out: Vec<Package> = []
+    for name in names {
+        let at = all.find_index { p => p.name == name }
+        let .Some(i) = at else {
+            fail Stop { message: "no Blood package named $name; there are: ${std.text.join([p.name.clone() for p in all], ", ")}", code: 2 }
+        }
+        out.push(all[i].clone())
+    }
+    out
+}
+
+priv fn build(t: Toolchain, names: Vec<str>, dev: bool)
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio, proc.Kernel } fails { Stop }
+{
+    sweep_retired(t.root)
+    for p in chosen(t.root, names)? {
+        if p.is_program() {
+            build_program(t, p.entry, "dist/bin/${p.name}.exe", dev)?
+        } else if !names.contains("") {
+            let why = if p.dir.starts_with(STUDIO) { "part of Blood Studio; run: mc blood studio" } else { "a library; it is built into the programs that use it" }
+            fail Stop { message: "${p.name} is $why", code: 2 }
+        }
+    }
+}
+
+priv fn with_names(verb: str, found: Vec<Package>) -> Vec<str> {
+    let args: Vec<str> = [verb.clone()]
+    for p in found { args.push(p.name.clone()) }
+    args
+}
+
+/// Every step runs even after one fails, so one report shows all that is wrong.
+priv fn verify(t: Toolchain)
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, proc.Kernel } fails { Stop }
+{
+    let all = packages(t.root)
+    let failed: Vec<str> = []
+    note(try t.run(["check"]), mut failed)
+    note(try t.run(with_names("lint", all)), mut failed)
+    note(try t.run(with_names("test", all)), mut failed)
+    note(try build(t, [], false), mut failed)
+    note(try build_studio(t), mut failed)
+    if parts(t.root)[3].found { note(try build_desktop(t, false), mut failed) } else {
+        std.sys.Stdio.eprintln("not built: Blood Studio's desktop program (WebView2 SDK missing; run: mc blood setup --webview2)")
+    }
+    if !failed.is_empty() { fail stop("${failed.len()} steps failed:\n  ${std.text.join(failed, "\n  ")}") }
+}
+
+priv fn note(result: Result<(), Stop>, mut failed: Vec<str>) {
+    if result is .Err(e) { failed.push(e.message.clone()) }
+}
+
+priv fn setup(root: str, webview2: bool) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stop } {
+    if webview2 { install_webview2(root)? }
+    let missing: Vec<str> = []
+    for i in 0..4 {
+        let part = parts(root)[i]
+        std.sys.Stdio.eprintln("${if part.found { "ok     " } else { "missing" }} ${part.name}: ${part.path}")
+        if part.found { continue }
+        std.sys.Stdio.eprintln("        install: ${part.install}")
+        if i < 3 { missing.push(part.name.clone()) }
+    }
+    if !missing.is_empty() { fail stop("missing: ${std.text.join(missing, "; ")}") }
+}
+
+priv fn list(root: str, json: bool) needs { std.sys.Fs, std.sys.Stdio } fails { Stop } {
+    let rows: Vec<PackageRow> = [PackageRow {
+        name: p.name.clone(), dir: p.dir.clone(), entry: p.entry.clone()
+        program: if p.is_program() { "dist/bin/${p.name}.exe" } else { "" }
+    } for p in packages(root)]
+    let text = if json { "${std.json.encode_pretty(rows)}\n" } else {
+        std.text.join(["${row.name}  ${row.dir}  ${row.entry}\n" for row in rows], "")
+    }
+    try { std.sys.Stdio.write_out(text)? } catch { std.sys.IoError { kind, .. } => fail stop("cannot write: $kind") }
+}
+
+pub fn tool(root: str, args: Vec<str>) -> u8 needs {
+    std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Stdio, proc.Kernel
+} fails { Stop } {
+    let parsed: ToolArgs = try { cli.parse_versioned("mc blood", "", args)? } catch { usage => return cli.report(usage) }
+    match parsed.verb {
+        .Setup(webview2) => { setup(root, webview2)?; return 0 },
+        .List(json) => { list(root, json)?; return 0 },
+        _ => (),
+    }
+    let t = toolchain(root, parsed.timeout)?
+    match parsed.verb {
+        .Build { names, dev } => build(t, names, dev)?,
+        .Check => t.run(["check"])?,
+        .Lint(names) => t.run(with_names("lint", chosen(root, names)?))?,
+        .Test { names, filter } => {
+            let line = with_names("test", chosen(root, names)?)
+            if !filter.is_empty() { line.push("-k"); line.push(filter.clone()) }
+            t.run(line)?
+        },
+        .Verify => verify(t)?,
+        .Studio { desktop, dev, serve, port } => {
+            if desktop { build_desktop(t, dev)? } else { build_studio(t)? }
+            if serve {
+                let dist = std.path.join(root, "$STUDIO/dist")
+                let server = proc.inherit("$dist/server.exe", ["--port", "$port", "--dir", dist.clone()])
+                return try { become(server)? } catch { std.sys.IoError { kind, .. } => fail stop("cannot start the server: $kind") }
+            }
+        },
+        .Setup(_) | .List(_) => (),
+    }
+    0
+}

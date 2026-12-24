@@ -1,0 +1,26 @@
+/// Which program answers each command that has moved to Blood. Moving a command adds its row here
+/// and points its `package.json` script at `dist/bin/mc.exe <name>`.
+namespace mc
+
+pub struct Route {
+    name: str
+    /// The package under `blood/cmd` or a `blood` folder; its program is `dist/bin/<program>.exe`.
+    program: str
+    /// Words passed before the user's own, for a program that answers several commands.
+    lead: Vec<str> = []
+}
+
+/// Sorted by name.
+pub fn routes() -> Vec<Route> {
+    []
+}
+
+pub fn route(name: str) -> Option<Route> {
+    for row in routes() { if row.name == name { return .Some(row.clone()) } }
+    .None
+}
+
+test "routes are sorted and unique" {
+    let rows = routes()
+    for i in 1..rows.len() { assert rows[i - 1].name < rows[i].name }
+}
