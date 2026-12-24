@@ -1,0 +1,192 @@
+/// Where items sit in the sidebar and how they are named there. A source says where its items come
+/// from; this file alone decides what a person sees, so a regrouping touches one table.
+namespace catalog
+
+/// Items whose source path is `from` or below it, and whose kind is `kind` when that is given, move
+/// below `to`. The first match wins.
+pub struct Move {
+    from: str
+    to: str
+    kind: str = ""
+}
+
+pub fn moves() -> Vec<catalog.Move> {
+    [
+        Move { from: "Animals", to: "Animals", kind: "animal" },
+        Move { from: "Camera/Presets", to: "Camera" },
+        Move { from: "Camera/Sky", to: "Light & sky/Camera Lab skies" },
+        Move { from: "Assets/Props/Film props/Sets", to: "Sets" },
+        Move { from: "Assets/Props/Film props/Docs", to: "Props/Documents" },
+        Move { from: "Assets/Props/Film props/Tech", to: "Props/Electronics" },
+        Move { from: "Assets/Props/Film props/Outdoor kit", to: "Props/Outdoor" },
+        Move { from: "Assets/Props/Film props/Coastal kit", to: "Props/Coast" },
+        Move { from: "Assets/Props/Film props", to: "Props" },
+        Move { from: "Assets/Props/Film worlds", to: "World parts" },
+        Move { from: "Assets/Shelf/Models", to: "Models & textures/Models", kind: "model" },
+        Move { from: "Assets/Shelf/Textures", to: "Models & textures/Textures", kind: "texture" },
+        Move { from: "Assets/Shelf/HDRI", to: "Models & textures/HDRI skies", kind: "hdri" },
+        Move { from: "Assets/Shelf", to: "Models & textures" },
+        Move { from: "Assets/Used in films/HDRI", to: "Used in films/HDRI skies" },
+        Move { from: "Assets/Used in films/Audio", to: "Used in films/Sounds" },
+        Move { from: "Assets/Used in films", to: "Used in films" },
+        Move { from: "Assets/Packs", to: "Asset packs" },
+        Move { from: "Sound/Core Kit", to: "Sound/Core kit" },
+        Move { from: "Sound/SFX", to: "Sound/Effects" },
+        Move { from: "Look & FX/Transitions", to: "Transitions/Pacing", kind: "transition-ease" },
+        Move { from: "Look & FX/Transitions", to: "Transitions/Between shots", kind: "transition" },
+        Move { from: "Look & FX/Animations", to: "Animations/In", kind: "anim-in" },
+        Move { from: "Look & FX/Animations", to: "Animations/Out", kind: "anim-out" },
+        Move { from: "Look & FX/Animations", to: "Animations/Whole shot", kind: "anim-combo" },
+        Move { from: "Look & FX/Animations", to: "Animations/Curves", kind: "anim-curve" },
+        Move { from: "Look & FX/Text", to: "Text & shapes/Text in", kind: "text-in" },
+        Move { from: "Look & FX/Text", to: "Text & shapes/Text out", kind: "text-out" },
+        Move { from: "Look & FX/Text", to: "Text & shapes/Text presets", kind: "text-preset" },
+        Move { from: "Look & FX/Fonts", to: "Text & shapes/Fonts" },
+        Move { from: "Look & FX/Shapes", to: "Text & shapes/Shapes in", kind: "shape-in" },
+        Move { from: "Look & FX/Shapes", to: "Text & shapes/Shapes out", kind: "shape-out" },
+        Move { from: "Look & FX/Shapes", to: "Text & shapes/Shapes" },
+        Move { from: "Look & FX/Eases", to: "Timing/Eases" },
+        Move { from: "Look & FX/Velocity", to: "Timing/Beat effects" },
+        Move { from: "Look & FX/Lenses", to: "Camera/Lenses" },
+        Move { from: "Look & FX/Camera shake", to: "Camera/Shake" },
+        Move { from: "Look & FX/Adjustments", to: "Colour/Adjustments" },
+        Move { from: "Look & FX/Looks", to: "Colour/Looks" },
+        Move { from: "Look & FX/AgX looks", to: "Colour/AgX looks" },
+        Move { from: "Look & FX/Lookdev", to: "Colour/Look presets" },
+        Move { from: "Look & FX/Screen effects", to: "Colour/Screen effects" },
+        Move { from: "Look & FX/Kelvin chips", to: "Light & sky/Colour temperature" },
+        Move { from: "Look & FX/Kelvin pairs", to: "Light & sky/Colour temperature pairs" },
+        Move { from: "Look & FX/Lights", to: "Light & sky/Light setups" },
+        Move { from: "Look & FX/World lighting", to: "Light & sky/World lighting" },
+        Move { from: "Look & FX/Gobos", to: "Light & sky/Gobos" },
+        Move { from: "Look & FX/Environment", to: "Light & sky/Environments" },
+        Move { from: "Look & FX/Sky", to: "Light & sky/Skies" },
+        Move { from: "Look & FX/Physical sky", to: "Light & sky/Physical skies" },
+        Move { from: "Look & FX/Clouds", to: "Light & sky/Clouds" },
+        Move { from: "Look & FX/Backdrops", to: "Light & sky/Backdrops" },
+        Move { from: "Look & FX/Materials", to: "Materials/Surfaces" },
+        Move { from: "Look & FX/Skin scattering", to: "Materials/Skin & wax" },
+        Move { from: "Look & FX/X-ray", to: "Materials/X-ray" },
+        Move { from: "Look & FX/Water", to: "Effects/Water", kind: "water" },
+        Move { from: "Look & FX/Water", to: "Effects/Wave formulas", kind: "analytic-water" },
+        Move { from: "Look & FX/Water", to: "Effects/Water clarity (Jerlov)", kind: "jerlov" },
+        Move { from: "Look & FX/Tropical water", to: "Effects/Tropical water" },
+        Move { from: "Look & FX/Tropical ground", to: "Effects/Tropical ground" },
+        Move { from: "Look & FX/Forest tree", to: "Effects/Forest trees" },
+        Move { from: "Look & FX/Vfx", to: "Effects/Gunfire" },
+        Move { from: "Look & FX/Shaders/Fungi marine", to: "Shaders/Fungi & marine" },
+        Move { from: "Look & FX/Shaders/Vfx animated", to: "Shaders/Effects, animated" },
+        Move { from: "Look & FX/Shaders/Vfx palette", to: "Shaders/Effects, palettes" },
+        Move { from: "Look & FX/Shaders/Vfx realistic", to: "Shaders/Effects, realistic" },
+        Move { from: "Look & FX/Shaders/Vfx stylized", to: "Shaders/Effects, stylised" },
+        Move { from: "Look & FX/Shaders", to: "Shaders" },
+        Move { from: "Look & FX/openfilm", to: "Used in films/Openfilm library" },
+        Move { from: "Look & FX", to: "Effects" },
+        Move { from: "Films/No video", to: "Films/No video yet" },
+        Move { from: "Minecraft legacy/Films/No video", to: "Minecraft legacy/Films/No video yet" },
+        Move { from: "Tools and settings/Tools", to: "Tools/Reports" },
+        Move { from: "Tools and settings/Env keys", to: "Tools/Environment keys" },
+        Move { from: "Tools and settings", to: "Tools" },
+    ]
+}
+
+/// The top folders in sidebar order, each under the heading it is listed below. Items are listed in
+/// the same order, and Minecraft, which is maintenance only, comes last.
+pub fn shelves() -> Vec<(str, str)> {
+    [
+        ("People", "Cast"),
+        ("Motion", "Cast"),
+        ("Animals", "Cast"),
+        ("Sets", "World"),
+        ("Props", "World"),
+        ("World parts", "World"),
+        ("Models & textures", "World"),
+        ("Asset packs", "World"),
+        ("Used in films", "World"),
+        ("Camera", "Picture"),
+        ("Light & sky", "Picture"),
+        ("Colour", "Picture"),
+        ("Materials", "Picture"),
+        ("Effects", "Picture"),
+        ("Shaders", "Picture"),
+        ("Transitions", "Edit"),
+        ("Animations", "Edit"),
+        ("Text & shapes", "Edit"),
+        ("Timing", "Edit"),
+        ("Sound", "Edit"),
+        ("Films", "Project"),
+        ("Tools", "Project"),
+        ("Minecraft legacy", "Project"),
+    ]
+}
+
+priv fn top_of(path: str) -> view str { path[0..(path.find("/") ?? path.len())] }
+
+/// Where the shelf of `path` stands; one this file does not name comes before Minecraft.
+pub fn shelf_rank(shelves: Vec<(str, str)>, path: str) -> u64 {
+    let top = catalog.top_of(path)
+    for i in 0..shelves.len() { if shelves[i].0 == top { return i * 2 } }
+    shelves.len() * 2 - 3
+}
+
+pub fn section_of(shelves: Vec<(str, str)>, top: str) -> str {
+    for i in 0..shelves.len() { if shelves[i].0 == top { return shelves[i].1.clone() } }
+    "Project"
+}
+
+pub fn placed(moves: Vec<catalog.Move>, path: str, kind: str) -> str {
+    for i in 0..moves.len() {
+        let rule: view catalog.Move = moves[i]
+        if !rule.kind.is_empty() && rule.kind != kind || !catalog.below_node(path, rule.from) { continue }
+        // A rule for one kind says where exactly its items go: what the source had below is dropped.
+        return if rule.kind.is_empty() { "${rule.to}${path[rule.from.len()..]}" } else { rule.to.clone() }
+    }
+    path.clone()
+}
+
+/// Kinds titled by their maker's id, which reads as code: commands and environment keys keep it.
+priv fn is_literal(kind: str) -> bool { kind == "tool" || kind == "setting" }
+
+priv fn capitalized(text: str) -> str {
+    if text.is_empty() { return "" }
+    let first = text.byte(0)
+    if first < 'a' || first > 'z' { return text.clone() }
+    let head = std.text.upper(text[0..1])
+    "$head${text[1..]}"
+}
+
+/// `12.483` as `12.5`, `4.0` as `4`.
+priv fn rounded(number: f64) -> str {
+    let tenths = std.f64.round(number * 10.0).to_i64()
+    if tenths % 10 == 0 { "${tenths / 10}" } else { "${tenths / 10}.${tenths % 10}" }
+}
+
+/// A fact in a person's words: what it measures, with its unit.
+priv fn spoken(fact: protocol.Fact) -> protocol.Fact {
+    let amount: Option<f64> = try { .Some(std.num.parse_f64(fact.value)?) } catch { _ => .None }
+    match fact.key {
+        "MB" => protocol.Fact { key: "Size on disk", value: if amount is .Some(n) { "${rounded(n)} MB" } else { fact.value.clone() } }
+        "seconds" => protocol.Fact { key: "Length", value: if amount is .Some(n) { "${rounded(n)} s" } else { fact.value.clone() } }
+        "rating" => protocol.Fact { key: "Rating", value: if amount is .Some(n) && n > 0.0 { rounded(n) } else { "" } }
+        "res" => protocol.Fact { key: "Resolution", value: fact.value.clone() }
+        _ => protocol.Fact { key: catalog.capitalized(fact.key), value: fact.value.clone() }
+    }
+}
+
+/// Files every record of a source where it belongs, in words a person reads.
+pub fn shelve(mut records: Vec<protocol.Record>) {
+    let moves = catalog.moves()
+    for record in mut records {
+        record.path = catalog.placed(moves, record.path, record.kind)
+        record.redistribute = catalog.redistribute(record.license)
+        let facts: Vec<protocol.Fact> = []
+        for i in 0..record.facts.len() {
+            let fact = catalog.spoken(record.facts[i])
+            if !fact.value.is_empty() { facts.push(move fact) }
+        }
+        record.facts = move facts
+        if catalog.is_literal(record.kind) { continue }
+        record.title = catalog.capitalized(record.title)
+        record.about = catalog.capitalized(record.about)
+    }
+}

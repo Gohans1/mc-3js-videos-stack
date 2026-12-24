@@ -79,7 +79,7 @@ test "a sound two films fetched is listed once, with its recording and both film
         let pass = catalog.Pass { mode: .Fresh }
         catalog.step<catalog.FilmAssets>(mut c, mut pass)?
         reindex(mut c)
-        let found = c.query(protocol.Query { path: "Assets/Used in films/Audio" })
+        let found = c.query(protocol.Query { path: "Used in films/Sounds" })
         assert found.total == 1
         assert c.get(found.items[0].uid) is .Some(sound) && sound.record.preview.audio == "repo/films/a/sound/sfx/roar.wav"
             && sound.record.author == "Bidone" && sound.record.films == ["a", "b"]
@@ -109,8 +109,8 @@ test "a ledger entry naming a folder opens the asset inside it, and a deleted fi
         let pass = catalog.Pass { mode: .Fresh }
         catalog.step<catalog.FilmAssets>(mut c, mut pass)?
         reindex(mut c)
-        let models = c.query(protocol.Query { path: "Assets/Used in films/Models" })
-        let textures = c.query(protocol.Query { path: "Assets/Used in films/Textures" })
+        let models = c.query(protocol.Query { path: "Used in films/Models" })
+        let textures = c.query(protocol.Query { path: "Used in films/Textures" })
         assert textures.total == 1
         assert c.get(textures.items[0].uid) is .Some(brick) && brick.record.preview.thumb == "$public/brick/brick_diff.jpg"
         let openable: Vec<str> = []
@@ -139,7 +139,7 @@ test "the people of a world sit with the avatars, its other parts with the props
         reindex(mut c)
         let people = c.query(protocol.Query { path: "People/World casts" })
         assert people.total == 1 && people.items[0].uid == "film-worlds:buffet:chef"
-        assert c.query(protocol.Query { path: "Assets/Props/Film worlds" }).total == 1
+        assert c.query(protocol.Query { path: "World parts" }).total == 1
     }
 }
 
@@ -160,7 +160,7 @@ test "a tool is listed from the manifest that declares it" {
         reindex(mut c)
         assert c.get("tool:vault") is .Some(vault) && vault.record.cli == "bun run setup:check"
         assert c.get("tool:desk") is .Some(desk) && desk.record.file == "repo/packages/desk/notes.md"
-        assert c.query(protocol.Query { path: "Tools and settings/Tools" }).total == 2
+        assert c.query(protocol.Query { path: "Tools/Reports" }).total == 2
     }
 }
 
@@ -252,4 +252,67 @@ test "a sound vault's ledger is not listed as a sound" {
         reindex(mut c)
         assert c.len() == 1 && c.get("hit").is_some()
     }
+}
+
+test "every place an item can be moved to is on a shelf, and moving twice changes nothing" {
+    let moves = catalog.moves()
+    let shelves = catalog.shelves()
+    for i in 0..moves.len() {
+        let known = false
+        for k in 0..shelves.len() { if catalog.below_node(moves[i].to, shelves[k].0) { known = true } }
+        assert known
+        let once = catalog.placed(moves, "${moves[i].from}/Below", moves[i].kind)
+        assert catalog.placed(moves, once, moves[i].kind) == once
+    }
+}
+
+test "the sidebar's order is the listing's order, under its headings" {
+    let c = catalog.Catalog {
+        config: catalog.Config { repo: "repo", cache: "cache" }
+        roots: catalog.Roots { repo: "repo", local: "repo/vault", external: "external" }
+    }
+    let records: Vec<protocol.Record> = [
+        protocol.Record { uid: "s", kind: "sfx", path: "Sound/SFX", title: "Hit" },
+        protocol.Record { uid: "n", kind: "x", path: "Something new", title: "New" },
+        protocol.Record { uid: "p", kind: "prop", path: "Assets/Props/Film props/Docs", title: "paper" },
+    ]
+    catalog.shelve(mut records)
+    c.sets.push(catalog.Snapshot { schema: 1, name: "all", records: move records })
+    reindex(mut c)
+    let tree = c.tree()
+    assert tree.len() == 3
+    assert tree[0].title == "Props" && tree[0].section == "World" && tree[0].children[0].title == "Documents"
+    assert tree[1].title == "Sound" && tree[1].section == "Edit"
+    assert tree[2].title == "Something new" && tree[2].section == "Project"
+    let page = c.query(protocol.Query {})
+    assert page.items[0].uid == "p" && page.items[0].title == "Paper"
+}
+
+test "a search puts the item named that way before one that only mentions it" {
+    let c = catalog.Catalog {
+        config: catalog.Config { repo: "repo", cache: "cache" }
+        roots: catalog.Roots { repo: "repo", local: "repo/vault", external: "external" }
+    }
+    let records: Vec<protocol.Record> = [
+        protocol.Record { uid: "call", kind: "beat", path: "Motion", title: "Phone call", about: "in an office chair" },
+        protocol.Record { uid: "arm", kind: "prop", path: "Props/Office", title: "Lounge Armchair" },
+        protocol.Record { uid: "old", kind: "prop", path: "Props/Office", title: "Old office chair" },
+        protocol.Record { uid: "one", kind: "prop", path: "Props/Office", title: "Office chair" },
+        protocol.Record { uid: "chair", kind: "prop", path: "Props/Office", title: "Executive Chair" },
+    ]
+    c.sets.push(catalog.Snapshot { schema: 1, name: "all", records: move records })
+    reindex(mut c)
+    let page = c.query(protocol.Query { q: "office chair" })
+    let order: Vec<str> = []
+    for i in 0..page.items.len() { order.push(page.items[i].uid.clone()) }
+    assert order == ["one", "old", "chair", "call", "arm"]
+}
+
+test "facts read as a person writes them" {
+    let records: Vec<protocol.Record> = [protocol.Record { uid: "a", kind: "dance", path: "Motion/Dances", title: "a", facts: [
+        catalog.fact("seconds", "6.83333"), catalog.fact("MB", "4.0"), catalog.fact("rating", "0.0"), catalog.fact("mood", "calm"),
+    ] }]
+    catalog.shelve(mut records)
+    let facts = records[0].facts.clone()
+    assert facts == [catalog.fact("Length", "6.8 s"), catalog.fact("Size on disk", "4 MB"), catalog.fact("Mood", "calm")]
 }

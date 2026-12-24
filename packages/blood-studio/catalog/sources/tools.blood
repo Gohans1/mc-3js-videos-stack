@@ -111,7 +111,7 @@ impl catalog.Source for catalog.EnvKeys {
                 kind: "setting"
                 path: "Tools and settings/Env keys"
                 title: key.to_owned()
-                about: "$state in .env.local"
+                about: if state == "set" { "Set in .env.local" } else { "Not set in .env.local" }
                 tags: [state.clone()]
                 facts: [catalog.fact("status", state)]
                 preview: protocol.Preview { loader: "setting" }

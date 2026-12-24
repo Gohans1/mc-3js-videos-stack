@@ -43,7 +43,7 @@ priv fn list_index(c: catalog.Catalog, name: str) -> Option<u64> {
     .None
 }
 
-priv fn below_node(path: str, node: str) -> bool {
+pub fn below_node(path: str, node: str) -> bool {
     node.is_empty() || path == node || path.len() > node.len() && path.starts_with(node) && path.byte(node.len()) == '/'
 }
 
@@ -54,7 +54,34 @@ priv fn words_in(words: Vec<str>, haystack: str, note: str) -> bool {
     true
 }
 
-/// One page of the items every filter keeps, in registry order with Minecraft legacy last.
+/// Whether a word of `text` starts with `word`.
+priv fn starts_word(text: str, word: str) -> bool {
+    for i in 0..text.len() {
+        let first = i == 0 || !std.text.is_ascii_alnum(text.byte(i - 1)) && text.byte(i) < 0x80
+        if first && text[i..].starts_with(word) { return true }
+    }
+    false
+}
+
+/// How far an answer is from what was typed, 0 the closest: the title itself, its beginning, every
+/// word in the title, every word in the title or folder, or only somewhere in the description.
+priv fn distance(q: str, words: Vec<str>, r: protocol.Record) -> u64 {
+    let title = std.text.lower(r.title)
+    if title == q || r.uid == q { return 0 }
+    if title.starts_with(q) { return 1 }
+    let named = true
+    let near = true
+    let path = std.text.lower(r.path)
+    for i in 0..words.len() {
+        let whole = catalog.starts_word(title, words[i])
+        if !whole { named = false }
+        if !whole && !catalog.starts_word(path, words[i]) { near = false }
+    }
+    if named { 2 } else if near { 3 } else { 4 }
+}
+
+/// One page of the items every filter keeps, in the sidebar's order; what is searched for comes
+/// closest first.
 pub fn Catalog.query(c: catalog.Catalog, q: protocol.Query) -> protocol.Page {
     let words: Vec<str> = []
     for word in std.text.lower(q.q).split(" ") {
@@ -62,48 +89,61 @@ pub fn Catalog.query(c: catalog.Catalog, q: protocol.Query) -> protocol.Page {
     }
     let list = catalog.list_index(c, q.list)
     let groups = if list is .Some(i) { catalog.starred_groups(c, c.marks.lists[i]) } else { Set.new() }
+    let phrase = std.text.join(words, " ")
     let page = protocol.Page { version: c.revision, total: 0 }
+    let tiers: Vec<Vec<u64>> = [[], [], [], [], []]
     for k in 0..c.items.len() {
         let r: view protocol.Record = record_of(c, k)
         if !q.kind.is_empty() && r.kind != q.kind { continue }
         if !catalog.below_node(r.path, q.path) { continue }
-        let favorite = if list is .Some(i) {
-            catalog.starred(c.marks.lists[i], r) || !r.group.is_empty() && groups.contains(r.group)
-        } else {
-            false
+        if q.fav && !catalog.is_favorite(c, list, groups, r) { continue }
+        let note = c.marks.notes.get_view(r.uid.clone())
+        if q.noted && note.is_none() { continue }
+        if !q.role.is_empty() && !(note is .Some(found) && found.role == q.role) { continue }
+        if words.is_empty() {
+            tiers[0].push(k)
+            continue
         }
-        if q.fav && !favorite { continue }
-        let note = ""
-        let role = ""
-        let noted = false
-        if c.marks.notes.get_view(r.uid.clone()) is .Some(found) {
-            noted = true
-            note = found.text.clone()
-            role = found.role.clone()
+        let written = if note is .Some(found) { std.text.lower(found.text) } else { "" }
+        if !catalog.words_in(words, c.items[k].haystack, written) { continue }
+        tiers[catalog.distance(phrase, words, r)].push(k)
+    }
+    for t in 0..tiers.len() {
+        for i in 0..tiers[t].len() {
+            if page.total >= q.offset && page.items.len() < q.limit {
+                page.items.push(catalog.row_of(c, tiers[t][i], list, groups))
+            }
+            page.total += 1
         }
-        if q.noted && !noted { continue }
-        if !q.role.is_empty() && role != q.role { continue }
-        if !words.is_empty() && !catalog.words_in(words, c.items[k].haystack, std.text.lower(note)) { continue }
-        if page.total >= q.offset && page.items.len() < q.limit {
-            page.items.push(protocol.Row {
-                uid: r.uid.clone()
-                kind: r.kind.clone()
-                path: r.path.clone()
-                title: r.title.clone()
-                about: catalog.shortened(r.about, 160)
-                origin: r.origin.clone()
-                license: r.license.clone()
-                picture: c.pictures.lookup(r.uid.clone()) ?? ""
-                audio: !r.preview.audio.is_empty()
-                video: !r.preview.video.is_empty()
-                favorite
-                note: move note
-                role: move role
-            })
-        }
-        page.total += 1
     }
     page
+}
+
+priv fn is_favorite(c: catalog.Catalog, list: Option<u64>, groups: Set<str>, r: protocol.Record) -> bool {
+    let .Some(i) = list else { return false }
+    catalog.starred(c.marks.lists[i], r) || !r.group.is_empty() && groups.contains(r.group)
+}
+
+priv fn row_of(c: catalog.Catalog, k: u64, list: Option<u64>, groups: Set<str>) -> protocol.Row {
+    let r: view protocol.Record = record_of(c, k)
+    let row = protocol.Row {
+        uid: r.uid.clone()
+        kind: r.kind.clone()
+        path: r.path.clone()
+        title: r.title.clone()
+        about: catalog.shortened(r.about, 160)
+        origin: r.origin.clone()
+        license: r.license.clone()
+        picture: c.pictures.lookup(r.uid.clone()) ?? ""
+        audio: !r.preview.audio.is_empty()
+        video: !r.preview.video.is_empty()
+        favorite: catalog.is_favorite(c, list, groups, r)
+    }
+    if c.marks.notes.get_view(r.uid.clone()) is .Some(found) {
+        row.note = found.text.clone()
+        row.role = found.role.clone()
+    }
+    row
 }
 
 pub fn shortened(text: str, max: u64) -> str {
@@ -149,6 +189,13 @@ priv fn node_of(branches: Vec<catalog.Branch>, at: u64) -> protocol.Node {
     node
 }
 
+/// Items on the default favourites list, and items with a note.
+pub fn Catalog.marked(c: catalog.Catalog) -> (u64, u64) {
+    let one = protocol.Query { fav: true, limit: 0 }
+    let notes = protocol.Query { noted: true, limit: 0 }
+    (c.query(one).total, c.query(notes).total)
+}
+
 /// The sidebar, built from the items' paths in the order they first appear.
 pub fn Catalog.tree(c: catalog.Catalog) -> Vec<protocol.Node> {
     let branches: Vec<catalog.Branch> = []
@@ -176,7 +223,12 @@ pub fn Catalog.tree(c: catalog.Catalog) -> Vec<protocol.Node> {
         }
     }
     let out: Vec<protocol.Node> = []
-    for i in 0..roots.len() { out.push(catalog.node_of(branches, roots[i])) }
+    let shelves = catalog.shelves()
+    for i in 0..roots.len() {
+        let node = catalog.node_of(branches, roots[i])
+        node.section = catalog.section_of(shelves, node.title)
+        out.push(move node)
+    }
     out
 }
 

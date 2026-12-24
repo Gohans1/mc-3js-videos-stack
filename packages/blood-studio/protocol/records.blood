@@ -112,6 +112,8 @@ pub struct Node {
     pub title: str
     pub count: u64 = 0
     pub children: Vec<protocol.Node> = []
+    /// The heading a top folder is listed under.
+    pub section: str = ""
 }
 
 /// Something a source could not read, or an item lacking what a card or copy needs.
@@ -128,6 +130,9 @@ pub struct Problem {
 @derive(std.Json)
 pub struct Index {
     pub version: u64
+    /// Items on the default favourites list, and items with a note.
+    pub favorites: u64 = 0
+    pub noted: u64 = 0
     pub tree: Vec<protocol.Node> = []
     pub problems: Vec<protocol.Problem> = []
 }

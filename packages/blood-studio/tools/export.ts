@@ -200,7 +200,7 @@ async function filmProps(out: Out) {
       kind: "prop",
       path: `Assets/Props/Film props/${words(entry.cat)}`,
       title: entry.title,
-      about: entry.about,
+      about: entry.about.match(/^[\w-]+ \(([^)]+)\) via /)?.[1] ?? "",
       origin: "home-made",
       license: "MIT",
       cli: `bun run find --show ${entry.id}`,

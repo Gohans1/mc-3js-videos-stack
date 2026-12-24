@@ -257,9 +257,7 @@ pub fn step<S: catalog.Source>(mut c: catalog.Catalog, mut pass: catalog.Pass)
     set.stamps = std.mem.take(mut scanned.stamps)
     set.records = std.mem.take(mut out.records)
     set.problems = std.mem.take(mut out.problems)
-    for record in mut set.records {
-        record.redistribute = catalog.redistribute(record.license)
-    }
+    catalog.shelve(mut set.records)
     catalog.save_set(c.config.cache, set)?
     catalog.place(mut c, move set)
     pass.changed.push(name)
@@ -274,9 +272,7 @@ pub fn export(mut c: catalog.Catalog, mut pass: catalog.Pass, registry: str)
     if catalog.reuse(mut c, name, pass.mode) { return }
     let exported = catalog.run_export(c.config.repo, c.config.bun, c.config.cache, registry)
     let set = exported.set.clone()
-    for record in mut set.records {
-        record.redistribute = catalog.redistribute(record.license)
-    }
+    catalog.shelve(mut set.records)
     catalog.save_set(c.config.cache, set)?
     catalog.place(mut c, move set)
     pass.changed.push(name)
@@ -440,6 +436,7 @@ priv fn haystack(r: protocol.Record) -> str {
     catalog.push_line(mut out, r.path)
     catalog.push_line(mut out, r.kind)
     catalog.push_line(mut out, r.about)
+    catalog.push_line(mut out, r.import_path)
     for i in 0..r.tags.len() { catalog.push_line(mut out, r.tags[i]) }
     for i in 0..r.aliases.len() { catalog.push_line(mut out, r.aliases[i]) }
     let text = out.to_str() catch { std.Malformed { .. } => r.title.clone() }
@@ -527,14 +524,18 @@ priv fn reindex(mut c: catalog.Catalog) {
         }
     }
     if !items.is_empty() { catalog.lacks(mut checks, c.sets[source].name, lack) }
-    // Minecraft is maintenance only: it lists, ranks and sits in the sidebar after everything else.
-    let ordered: Vec<catalog.Item> = []
-    let legacy: Vec<catalog.Item> = []
+    // In the sidebar's order; items of one shelf keep the registry's.
+    let shelves = catalog.shelves()
+    let ranked: Vec<Vec<catalog.Item>> = []
+    for _ in 0..=shelves.len() * 2 { ranked.push([]) }
     for item in move items {
-        let old = c.sets[item.at.set].records[item.at.record].path.starts_with("Minecraft legacy")
-        if old { legacy.push(move item) } else { ordered.push(move item) }
+        let rank = catalog.shelf_rank(shelves, c.sets[item.at.set].records[item.at.record].path)
+        ranked[rank].push(move item)
     }
-    for item in move legacy { ordered.push(move item) }
+    let ordered: Vec<catalog.Item> = []
+    for shelf in move ranked {
+        for item in move shelf { ordered.push(move item) }
+    }
     for k in 0..ordered.len() {
         let at = ordered[k].at
         by_uid.insert(c.sets[at.set].records[at.record].uid.clone(), k)
