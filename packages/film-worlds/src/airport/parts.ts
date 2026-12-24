@@ -63,7 +63,7 @@ drawn("screwdriver", "hand props", "Screwdriver", P.screwdriver);
 staged("gyroscope", "hand props", "Desk gyroscope with a spinning wheel", (stage) => void P.gyroscope(stage, [0, 0, 0]));
 drawn("blueprint", "hand props", "Unrolled drawing, unreadable on purpose", P.blueprint);
 drawn("sealed-card", "hand props", "Sealed plastic code card", P.sealedCard);
-drawn("meal-tray", "hand props", "Economy meal on its tray", P.mealTray);
+staged("meal-tray", "hand props", "Economy meal on its tray", async (stage) => void (await P.mealTray(stage)));
 drawn("ear-defenders", "hand props", "Ear defenders, 0 at the ear line", (k) => P.earDefenders(k));
 drawn("headset", "hand props", "Pilot headset", headset);
 staged("printer-3d", "hand props", "Desktop 3D printer at work", (stage) => void P.printer3d(stage, [0, 0, 0]));
@@ -110,7 +110,7 @@ drawn("cone", "apron", "Traffic cone", cone);
 loaded("fuel-truck", "apron", "Aircraft fuel truck", "fuel-truck", 3.2);
 
 drawn("cargo-net", "aircraft", "Hold divider net", (k) => cargoNet(k, 0));
-drawn("seat-triple", "aircraft", "Row of three economy seats", (k) => triple(k));
+drawn("seat-triple", "aircraft", "Row of three economy seats", (k) => triple(k, 6));
 drawn("seat-screen-bezel", "aircraft", "Seatback screen frame", (k) => screenBezel(k));
 drawn("seat-screen-bay", "aircraft", "What lies behind a seatback screen", screenBay);
 drawn("galley-trolley", "aircraft", "Front of a galley trolley", (k) => trolleyFront(k, 0, 0));

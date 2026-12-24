@@ -177,8 +177,8 @@ function insides(k: Kit, forwardHold: boolean) {
 function neighbours(k: Kit) {
   k.at(-36, 0, STAND.noseZ, Math.PI, () => airliner(k));
   k.at(52, 0, STAND.noseZ, Math.PI, () => airliner(k));
-  jetBridge(k, [-17, 5.2, -12.4], [-17, 4.45, -19.5], [-34.28, 2.66, -28.7]);
-  jetBridge(k, [71, 5.2, -12.4], [71, 4.45, -19.5], [53.72, 2.66, -28.7]);
+  jetBridge(k, [-17, 5.2, -12.4], [-17, 4.45, -19.5], [-34.28, 2.95, -28.7]);
+  jetBridge(k, [71, 5.2, -12.4], [71, 4.45, -19.5], [53.72, 2.95, -28.7]);
 }
 
 function masts(k: Kit) {

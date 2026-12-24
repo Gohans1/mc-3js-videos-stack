@@ -6,6 +6,7 @@ import { model, truckChassis } from "../models";
 import { drawnKey, plateKey } from "../prints";
 import { domeCamera, fireExtinguisher, linearLamp, serviceDoor, sprinkler } from "../things/building";
 import { cone, uldContainer, uldDolly } from "../things/carts";
+import { clipboard, gloveBox, heapedCoat, notice, paperCup, radio, wasteBin, wornFloor } from "../things/clutter";
 import { carton, cartonStack, loadedPallet, pallet, racking, valuablesCrate, woodCrate } from "../things/goods";
 import { cargoOffice } from "../things/cargo-office";
 import { truckBody } from "../things/truck";
@@ -36,6 +37,7 @@ export async function cargo(renderer: THREE.WebGLRenderer, opts: { baked?: boole
   docks(k);
   yard(k);
   storage(k);
+  inUse(k);
   cage(stage);
   cargoOffice(stage, D);
   airside(k);
@@ -49,15 +51,16 @@ type Hole = { u0: number; u1: number; v0: number; v1: number };
 function shell(k: Kit) {
   k.floor("concrete#8b8a86", 0, 0, W, D, 0);
   const panelWall = (x0: number, z0: number, x1: number, z1: number, holes: Hole[] = []) => {
-    k.wall("block#a9a7a0", x0, z0, x1, z1, 0, 2.4, 0.22, holes.map((o) => ({ ...o, v1: Math.min(2.4, o.v1) })));
-    k.wall("corrugated#c9ccca", x0, z0, x1, z1, 2.4, H - 2.4, 0.19, holes.filter((o) => o.v1 > 2.4).map((o) => ({ ...o, v0: 0, v1: o.v1 - 2.4 })));
+    k.wall("block#cfcec6", x0, z0, x1, z1, 0, 2.4, 0.22, holes.map((o) => ({ ...o, v1: Math.min(2.4, o.v1) })));
+    k.wall("corrugated#dcdedb", x0, z0, x1, z1, 2.4, H - 2.4, 0.19, holes.filter((o) => o.v1 > 2.4).map((o) => ({ ...o, v0: 0, v1: o.v1 - 2.4 })));
   };
   panelWall(0, 0, W, 0, [{ u0: 4, u1: 9, v0: 0, v1: 4.6 }, { u0: 14, u1: 19, v0: 0, v1: 4.6 }]);
   panelWall(0, D, W, D, [{ u0: 1.2, u1: 2.2, v0: 0, v1: 2.1 }, ...CARGO.docks.map((x) => ({ u0: x - DOCK.w / 2, u1: x + DOCK.w / 2, v0: 0, v1: DOCK.h }))]);
   panelWall(0, 0, 0, D);
   panelWall(W, 0, W, D);
   const steel = "paint#3b5068";
-  for (let x = 0.3; x < W + 0.1; x += 7.88) {
+  // The bays leave every apron door and dock clear of a column.
+  for (const x of [0.3, 3.25, 12.25, 21.25, 30.25, 39.7]) {
     k.at(x, H - 0.62, D / 2, Math.PI / 2, () => {
       for (const y of [0, 0.486]) k.box(steel, D, 0.014, 0.22, 0, y, 0, { bevel: 0.002 });
       k.box(steel, D, 0.472, 0.01, 0, 0.014, 0, { bevel: 0 });
@@ -106,7 +109,7 @@ function roof(k: Kit) {
     for (const z of [3.2, 9.6, 14.4, 20.4, 26.6]) {
       k.box("alu#c9cccd", 1.24, 0.05, 0.42, x, H - 1.35, z, { bevel: 0.008 });
       for (const s of [-1, 1]) {
-        k.box("glow62#fff8ee", 0.54, 0.006, 0.34, x + s * 0.3, H - 1.354, z, { bevel: 0 });
+        k.box("glow95#fff8ee", 0.54, 0.006, 0.34, x + s * 0.3, H - 1.354, z, { bevel: 0 });
         k.cyl("steel", 0.004, 0.78, x + s * 0.5, H - 1.3, z, { sides: 6 });
       }
     }
@@ -202,6 +205,32 @@ function storage(k: Kit) {
     text(c, "112.0 kg", w * 0.94, h * 0.54, h * 0.72, { align: "right", colour: "#ff5a2a", font: "Consolas, monospace" });
   } }), 0.2, 0.07, 11.4, 1.29, 25.8455);
   for (const [x, z] of [[7.6, 20.4], [26.6, 20.2], [8, 26.6]] as const) k.at(x, 0, z, 0, () => cone(k));
+}
+
+/** What a shift leaves behind. */
+function inUse(k: Kit) {
+  wornFloor(k, 7, 15, 31, 29, 21, 1.4);
+  wornFloor(k, 1, 0.5, 21, 15, 22, 1);
+  for (const [x, z, l, ry] of [[12, 19.2, 7, 0.05], [22, 18.4, 8, -0.04], [19, 24.5, 5, 1.5], [6.4, 3.4, 5, 1.6], [16.2, 3, 4.6, 1.5], [10.4, 24.6, 4.4, 1.4]] as const) k.stain("stain_tyre", l, 0.22, x, z, 0.0036, ry);
+  for (const [x, z, s] of [[20.6, 21, 0.9], [13, 18, 0.6], [26, 17.6, 1.1], [8.6, 11.6, 0.8]] as const) k.stain("stain_oil", s, s * 0.8, x, z, 0.0034, z);
+  // Wrapping bench by dock 1.
+  k.at(7.5, 0, 24.2, Math.PI / 2, () => {
+    k.box("wood#a3906f", 1.8, 0.04, 0.7, 0, 0.86, 0, { bevel: 0.005 });
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.box("steel#7b8184", 0.045, 0.86, 0.045, sx * 0.84, 0, sz * 0.3, { bevel: 0.003 });
+    k.box("steel#8d9295", 1.7, 0.02, 0.6, 0, 0.28, 0, { bevel: 0.003 });
+    for (const [i, x] of [-0.6, -0.42, 0.35].entries()) k.cyl("gloss#dfe6e6", 0.07, 0.5, x, 0.3, 0.05 * i, { sides: 32 });
+    k.at(-0.62, 0.9, 0, 0.2, () => clipboard(k, 8));
+    k.at(-0.2, 0.9, 0.12, 0, () => paperCup(k));
+    k.at(0.1, 0.9, -0.05, 1.1, () => radio(k));
+    k.at(0.42, 0.9, 0.05, 0.1, () => gloveBox(k, "#c0561e"));
+    k.cyl("plastic#b59a6c", 0.05, 0.048, 0.72, 0.9, 0.1, { sides: 32 });
+    k.at(0.72, 0.3, 0, 0.2, () => heapedCoat(k, "#c65a18", 6));
+  });
+  for (const [x, z] of [[7.3, 25.6], [30.8, 20.2], [21.3, 28.8]] as const) k.at(x, 0, z, 0, () => wasteBin(k));
+  notice(k, "lift", 7.6, 1.62, D - 0.111, { ry: Math.PI });
+  notice(k, "keys", 12.25 - 0.62, 1.6, D - 0.111, { ry: Math.PI, tilt: -0.03 });
+  notice(k, "shift", 12.25 - 0.36, 1.63, D - 0.111, { ry: Math.PI, tilt: 0.03 });
+  notice(k, "keys", 16.9, 1.6, D - 0.111, { ry: Math.PI, tilt: 0.02 });
 }
 
 /** Mesh cage for valuables with its gate, shelves, table and the bullion cases on a pallet. */

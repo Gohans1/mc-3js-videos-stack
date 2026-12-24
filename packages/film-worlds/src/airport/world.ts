@@ -44,7 +44,7 @@ export async function buildAirport(renderer: THREE.WebGLRenderer, { areas: names
     area.group.visible = false;
     group.add(area.group);
     const extras = (people === true || (Array.isArray(people) && people.includes(name))) && EXTRAS[name];
-    const crowd = extras ? await makePeople(extras) : undefined;
+    const crowd = extras ? await makePeople(extras, area.objects) : undefined;
     if (crowd) area.loose.add(crowd.group);
     built.set(name, { area, sky: await loadOutside(area), people: crowd });
   }

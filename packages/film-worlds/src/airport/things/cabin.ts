@@ -15,7 +15,7 @@ export const CABIN = {
   pitch: 0.79,
   aft: 28.6,
   back: 31.4,
-  window: { first: 6.55, pitch: 0.508, y: 1.06 },
+  window: { first: 6.55, pitch: 0.508, y: 0.98 },
 } as const;
 
 /** Half width of the lining from floor to ceiling. */
@@ -30,7 +30,7 @@ export const wallX = (y: number) => {
   return a[0] * (2 * t ** 3 - 3 * t * t + 1) + ma * (t ** 3 - 2 * t * t + t) + b[0] * (3 * t * t - 2 * t ** 3) + mb * (t ** 3 - t * t);
 };
 
-const PANEL = "laminate#dcdad3";
+const PANEL = "laminate#e4e2dc";
 const GREY = "laminate#b9bcbd";
 
 function grid(k: Kit, mat: Mat, rows: readonly (readonly V3[])[], flip: boolean) {
@@ -163,9 +163,9 @@ function bins(k: Kit, z0: number, z1: number) {
     loft(k, PANEL, [[1.545, 1.575], [1.5, 1.566], [1.4, 1.578], [1.18, 1.59], [1.14, 1.594]], z0, z1, side, 0.508);
     loft(k, "rubber#2a2c2e", [[1.61, 1.625], [1.545, 1.61]], z0, z1, side, 4);
     // Light down the side wall from behind the rail, light over the ceiling from behind the bins.
-    k.box("mood15#fff1de", 0.03, 0.006, z1 - z0 - 0.1, side * 1.572, 1.6, (z0 + z1) / 2, { bevel: 0, rz: side * 0.9 });
+    k.box("mood34#fff1de", 0.03, 0.006, z1 - z0 - 0.1, side * 1.572, 1.6, (z0 + z1) / 2, { bevel: 0, rz: side * 0.9 });
     k.box("alu#d5d6d4", 0.012, 0.045, z1 - z0, side * 0.905, 2.062, (z0 + z1) / 2, { bevel: 0.003 });
-    k.box("mood15#fff4e6", 0.03, 0.006, z1 - z0 - 0.1, side * 0.945, 2.075, (z0 + z1) / 2, { bevel: 0, rz: side * -0.5 });
+    k.box("mood34#fff4e6", 0.03, 0.006, z1 - z0 - 0.1, side * 0.945, 2.075, (z0 + z1) / 2, { bevel: 0, rz: side * -0.5 });
     for (let i = 0; i < n; i++) {
       const [a, b] = [z0 + i * l + 0.004, z0 + (i + 1) * l - 0.004];
       const mid = (a + b) / 2;
@@ -388,7 +388,7 @@ export function vestibule(k: Kit, z0: number, z1: number, doors: readonly number
   k.floor("mat#565b60", -1.7, z0, 1.7, z1, 0);
   for (const x of [-0.7, 0, 0.7]) {
     k.lathe("plastic#d9d7cf", [[0.034, 0.012], [0.04, 0], [0.052, 0], [0.052, 0.006], [0.04, 0.012]], x, 2.094, (z0 + z1) / 2, { sides: 24 });
-    k.cyl("mood70#fff2df", 0.034, 0.003, x, 2.0965, (z0 + z1) / 2, { sides: 20 });
+    k.cyl("mood155#fff2df", 0.034, 0.003, x, 2.0965, (z0 + z1) / 2, { sides: 20 });
   }
 }
 

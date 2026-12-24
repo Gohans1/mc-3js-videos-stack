@@ -33,9 +33,9 @@ const cargoLabel = (n: number) =>
     text(c, `Total wt  ${(112 + n * 37.5).toFixed(1)} kg`, w * 0.08, h * 0.88, h * 0.065, { colour: "#15181b", weight: 500 });
   } });
 
-const care = () =>
-  drawnKey("carton_marks", { w: 0.16, h: 0.07, pxPerM: 1500, roughness: 0.85, draw: (c, w, h) => {
-    c.fillStyle = "#a98457";
+const care = (board: string) =>
+  drawnKey(`carton_marks${board.replace("#", "_")}`, { w: 0.16, h: 0.07, pxPerM: 1500, roughness: 0.85, draw: (c, w, h) => {
+    c.fillStyle = board;
     c.fillRect(0, 0, w, h);
     for (const [i, x] of [0.2, 0.5].entries()) {
       c.strokeStyle = "#2a2018";
@@ -47,16 +47,31 @@ const care = () =>
     text(c, "FRAGILE", w * 0.84, h * 0.5, h * 0.24, { align: "center", colour: "#2a2018" });
   } });
 
-const BOARD = ["#a98457", "#b38d5e", "#9c7a50", "#a88a62", "#b79468"];
+const BOARD = ["#a98457", "#b38d5e", "#dcdad2", "#9c7a50", "#a98457", "#b4ac9d", "#b79468", "#d3cdbd", "#8f6c44"];
+
+/** Shippers' own printing on one long side; all invented. */
+const SHIPPERS = [["KORVA", "PRECISION PUMPS", "#1d4f8c"], ["MARROW & FINCH", "FINE STATIONERY", "#23282c"], ["heliopt", "optical instruments", "#b3341f"], ["TESSEL", "CERAMIC TILE 60 x 60", "#2b6b4a"], ["ORNA FARMS", "KEEP DRY", "#5a3a22"]] as const;
+const shipper = (n: number, board: string) =>
+  drawnKey(`shipper_${n}${board.replace("#", "_")}`, { w: 0.3, h: 0.12, pxPerM: 900, roughness: 0.85, draw: (c, w, h) => {
+    const [name, line, ink] = SHIPPERS[n]!;
+    c.fillStyle = board;
+    c.fillRect(0, 0, w, h);
+    text(c, name, w / 2, h * 0.38, h * 0.46, { align: "center", colour: ink, weight: 800, max: w * 0.94 });
+    text(c, line, w / 2, h * 0.8, h * 0.17, { align: "center", colour: ink, weight: 500, max: w * 0.9 });
+  } });
 
 /** One taped carton standing on y = 0; `label` puts the air-cargo label on the +z face. */
-export function carton(k: Kit, w: number, h: number, d: number, colour: string, label = -1, marks = false) {
+export function carton(k: Kit, w: number, h: number, d: number, colour: string, label = -1, marks = false, brand = -1) {
   k.box(`wall${colour}`, w, h, d, 0, 0, 0, { bevel: 0.004 });
   k.box("plastic#b59a6c", w + 0.0012, 0.0008, 0.048, 0, h - 0.0002, 0, { bevel: 0 });
   for (const s of [-1, 1]) k.box("plastic#b59a6c", 0.0008, 0.07, 0.048, s * (w / 2 + 0.0003), h - 0.07, 0, { bevel: 0 });
   k.box("wall#5e4728", w - 0.01, 0.0006, 0.002, 0, h + 0.0006, 0, { bevel: 0 });
   if (label >= 0) k.print(cargoLabel(label), 0.1, 0.15, w * 0.22, h * 0.52, d / 2 + 0.001, { rz: 0.03 });
-  if (marks) k.print(care(), 0.16, 0.07, -w * 0.2, h * 0.7, d / 2 + 0.001);
+  if (marks) k.print(care(colour), 0.16, 0.07, -w * 0.2, h * 0.78, d / 2 + 0.001);
+  if (brand >= 0) {
+    const s = Math.min(1, (w * 0.62) / 0.3, (h * 0.5) / 0.12);
+    k.print(shipper(brand, colour), 0.3 * s, 0.12 * s, -w * 0.14, h * 0.36, d / 2 + 0.0008);
+  }
 }
 
 /** Cartons stacked on the 1.2 x 0.8 of a pallet up to about `height`, starting at y = 0. Returns the height reached. */
@@ -66,6 +81,7 @@ export function cartonStack(k: Kit, height: number, seed: number): number {
   const h = [0.22, 0.28, 0.34, 0.42][Math.floor(random() * 4)]!;
   const layers = Math.max(1, Math.round(height / h));
   const colour = BOARD[Math.floor(random() * BOARD.length)]!;
+  const brand = random() < 0.6 ? Math.floor(random() * SHIPPERS.length) : -1;
   const [w, d] = [1.18 / nx, 0.78 / nz];
   for (let l = 0; l < layers; l++)
     for (let i = 0; i < nx; i++)
@@ -74,7 +90,7 @@ export function cartonStack(k: Kit, height: number, seed: number): number {
         // Labels to the outside on both long faces.
         const outer = j === 0 ? Math.PI : 0;
         k.at((i - (nx - 1) / 2) * w + (random() - 0.5) * 0.012, l * h, (j - (nz - 1) / 2) * d + (random() - 0.5) * 0.012, outer + (random() - 0.5) * 0.02, () =>
-          carton(k, w - 0.008, h - 0.002, d - 0.008, colour, random() < 0.3 ? Math.floor(random() * 8) : -1, random() < 0.35));
+          carton(k, w - 0.008, h - 0.002, d - 0.008, colour, random() < 0.3 ? Math.floor(random() * 8) : -1, random() < 0.35, brand));
       }
   return layers * h;
 }
@@ -111,8 +127,8 @@ function drum(k: Kit, x: number, z: number, colour: string) {
 /** Nailed pine case with corner battens and steel bands. */
 export function woodCrate(k: Kit, w: number, h: number, d: number, seed = 1) {
   const random = mulberry32(seed + 90);
-  const pine = () => `timber#${["b08e5c", "a88452", "ba9866", "a17d4c"][Math.floor(random() * 4)]}`;
-  const rows = Math.max(1, Math.round((h - 0.04) / 0.13));
+  const pine = () => `timber#${["c3a679", "bd9f71", "c9ae83", "b8986a"][Math.floor(random() * 4)]}`;
+  const rows = Math.max(1, Math.round((h - 0.04) / 0.17));
   const b = (h - 0.02) / rows;
   for (let i = 0; i < rows; i++) {
     for (const s of [-1, 1]) {

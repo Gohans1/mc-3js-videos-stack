@@ -1,7 +1,9 @@
 import * as THREE from "three";
 
 import { type Kit, polygon, roundRect } from "../kit";
-import { plateKey } from "../prints";
+import { airlineMark } from "../flights";
+import { drawnKey, plateKey } from "../prints";
+import { text } from "../signs";
 
 /** A road wheel standing on the ground, its axle along x. */
 export function wheel(k: Kit, r: number, w: number, x: number, z: number, hub = "#c9cbcc") {
@@ -84,6 +86,17 @@ export function baggageCart(k: Kit, opts: { covered?: boolean; colour?: string; 
 /** LD3 / AKE container, IATA outline: base 1.562 x 1.534, full width 2.007, height 1.626. The slanted wing is on +x. */
 export const LD3 = { base: 1.562, full: 2.007, height: 1.626, depth: 1.534, notch: 0.51 } as const;
 
+const ULD_BADGE = () => drawnKey("uld_badge", { w: 0.5, h: 0.3, pxPerM: 1000, roughness: 0.45, draw: airlineMark("Cargo") });
+const ULD_PLATE = () =>
+  drawnKey("uld_plate", { w: 0.16, h: 0.1, pxPerM: 2000, roughness: 0.4, draw: (c, w, h) => {
+    c.fillStyle = "#e9e8e2";
+    c.fillRect(0, 0, w, h);
+    c.fillStyle = "#b3221c";
+    c.fillRect(0, 0, w, h * 0.22);
+    text(c, "MAX GROSS  1588 KG", w / 2, h * 0.12, h * 0.13, { align: "center" });
+    for (const [i, l] of ["TARE  82 KG", "VOL  4.3 M3", "CLOSE DOOR BEFORE MOVING"].entries()) text(c, l, w * 0.06, h * (0.38 + i * 0.21), h * 0.13, { colour: "#1b1f22", max: w * 0.88 });
+  } });
+
 export function uldContainer(k: Kit, opts: { code?: string; open?: boolean } = {}) {
   const { base, full, height: H, depth: D, notch } = LD3;
   const [x0, x1, x2] = [-base / 2, base / 2, -base / 2 + full];
@@ -113,6 +126,13 @@ export function uldContainer(k: Kit, opts: { code?: string; open?: boolean } = {
     if (opts.open && s > 0) continue;
     for (const x of [-0.26, 0.3]) k.box(edge, 0.05, H - 0.14, 0.02, x, 0.12, z + s * 0.008, { bevel: 0.004 });
     k.print(code, 0.9, 0.12, 0.02, 1.36, z + s * 0.024, { ry: s > 0 ? 0 : Math.PI });
+    k.print(ULD_BADGE(), 0.5, 0.3, 0.02, 0.98, z + s * 0.024, { ry: s > 0 ? 0 : Math.PI });
+    k.print(ULD_PLATE(), 0.16, 0.1, s * -0.5, 0.62, z + s * 0.0026, { ry: s > 0 ? 0 : Math.PI });
+    // Patches riveted over old forklift holes, and the scrapes round them.
+    for (const [px, py, pw, ph] of [[-0.52, 0.3, 0.2, 0.16], [0.62, 1.02, 0.16, 0.22]] as const) {
+      k.box("alu#d0d3d4", pw, ph, 0.0025, px * s, py, z + s * 0.003, { rz: 0.03 * s, bevel: 0.0008 });
+      for (const cx of [-1, 1]) for (const cy of [-1, 0, 1]) k.cyl("alu#8f9294", 0.004, 0.003, px * s + cx * (pw / 2 - 0.014), py + ph / 2 + cy * (ph / 2 - 0.014), z + s * 0.005, { axis: "z", sides: 8 });
+    }
   }
   if (opts.open) {
     // Fabric door rolled up under the top edge, with its straps.

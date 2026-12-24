@@ -151,6 +151,8 @@ export interface Extra {
   cues?: (Cue & { act: Act })[];
   seed?: number;
   size?: number;
+  /** Label of the vehicle this person moves with; `at` and `yaw` are then in its own metres. */
+  rides?: string;
   /** Runs after the motion clip: hands onto things, eyes onto someone, things into hands. */
   pose?: (body: Puppet, t: number, person: Performer) => void;
   /** Built once with the person, for `pose` to move. */
@@ -165,13 +167,18 @@ export interface People {
   dispose: () => void;
 }
 
-export async function makePeople(extras: readonly Extra[]): Promise<People> {
+/** `vehicles` are the objects an extra may ride, by label. */
+export async function makePeople(extras: readonly Extra[], vehicles: readonly (readonly [THREE.Object3D, string])[] = []): Promise<People> {
   const group = new THREE.Group();
   group.name = "People";
   const everyone = await Promise.all(
     extras.map(async (x, i) => {
       const person = await makePerson(x.role, x.size);
-      group.add(person);
+      const vehicle = x.rides ? vehicles.find(([, label]) => label === x.rides)?.[0] : undefined;
+      if (x.rides && !vehicle) throw new Error(`airport: ${person.name} rides "${x.rides}", which is not in this area`);
+      const seat = new THREE.Group();
+      seat.matrixAutoUpdate = false;
+      group.add(seat.add(person));
       const cues = x.cues ?? [{ t: 0, at: x.at ?? [0, 0], yaw: x.yaw ?? 0, act: x.act ?? "stand" }];
       const playing = perform(person, await acts([...new Set(cues.map((c) => c.act as Act))]), cues, { seed: x.seed ?? i + 1 });
       const body = puppet(person);
@@ -180,6 +187,11 @@ export async function makePeople(extras: readonly Extra[]): Promise<People> {
         person,
         warnings: playing.warnings.map((w) => `${person.name}: ${w}`),
         play(t: number) {
+          if (vehicle) {
+            vehicle.updateWorldMatrix(true, false);
+            seat.matrix.copy(vehicle.matrixWorld);
+            seat.matrixWorldNeedsUpdate = true;
+          }
           playing.at(t);
           body.begin();
           x.pose?.(body, t, person);

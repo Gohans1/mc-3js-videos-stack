@@ -1,7 +1,7 @@
 import * as THREE from "three";
 
 import { type Area, type AreaSpec, type Daylight, type SkyLight, Stage } from "../area";
-import { Kit } from "../kit";
+import type { Kit } from "../kit";
 import { plateKey } from "../prints";
 import { type Draw, screen, text } from "../signs";
 import { CABIN, curtain, DECK_DOOR, flightDeckFrame, flightDeckLeaf, mainCabin, partition, vestibule } from "../things/cabin";
@@ -11,8 +11,8 @@ import { SCREEN, screenBay, screenBezel, screenPose, SEAT_ROW, triple } from "..
 /** Sky at cruise height, drawn by tools/cruise-sky.py; the sun directions are the ones used there. */
 export const CRUISE: Record<Daylight, SkyLight> = {
   day: { sky: { file: "sky/cruise-day.hdr", strength: 1 }, sun: { irradiance: 5, colour: [1, 0.97, 0.93], to: [-0.62, 0.56, 0.55] } },
-  sunset: { sky: { file: "sky/cruise-sunset.hdr", strength: 1 }, sun: { irradiance: 3.4, colour: [1, 0.52, 0.22], to: [-0.93, 0.07, -0.36] }, mood: [0.7, 0.55, 0.45] },
-  night: { sky: { file: "sky/cruise-night.hdr", strength: 1 }, mood: [0.05, 0.07, 0.14] },
+  sunset: { sky: { file: "sky/cruise-sunset.hdr", strength: 1 }, sun: { irradiance: 3.4, colour: [1, 0.52, 0.22], to: [-0.93, 0.07, -0.36] }, mood: [0.32, 0.25, 0.2] },
+  night: { sky: { file: "sky/cruise-night.hdr", strength: 1 }, mood: [0.022, 0.031, 0.062] },
 };
 
 export const CABIN_SPEC: AreaSpec = {
@@ -41,16 +41,8 @@ export async function cabin(renderer: THREE.WebGLRenderer, opts: { baked?: boole
 }
 
 function seats(k: Kit) {
-  const kinds = [0, 1, 2, 3].map((i) => {
-    const one = new Kit();
-    triple(one, { belts: i, tray: i === 3 ? 1 : undefined });
-    return one;
-  });
-  const hero = new Kit();
-  triple(hero, { bare: [HERO_SEAT.seat], belts: 1 });
   for (let r = 1; r <= CABIN.rows; r++)
-    for (const s of [-1, 1])
-      k.at(s * 1.015, 0, rowZ(r), 0, () => k.stamp(r === HERO_SEAT.row && s < 0 ? hero : kinds[(r * 5 + (s > 0 ? 3 : 0)) % 7 === 3 ? 3 : (r * 2 + (s > 0 ? 1 : 0)) % 3]!));
+    for (const s of [-1, 1]) k.at(s * 1.015, 0, rowZ(r), 0, () => triple(k, r * 2 + (s > 0 ? 1 : 0), r === HERO_SEAT.row && s < 0 ? HERO_SEAT.seat : undefined));
 }
 
 /** The one live screen: a flight map whose aircraft creeps along its track. */

@@ -5,8 +5,10 @@ import type { Kit } from "../kit";
 import { plateKey } from "../prints";
 import { panel, text } from "../signs";
 import { domeCamera, fireExtinguisher, linearLamp, serviceDoor, skirting, sprinkler } from "../things/building";
-import { baggageCart, uldContainer, uldDolly } from "../things/carts";
+import { baggageCart, cone, uldContainer, uldDolly } from "../things/carts";
+import { clipboard, gloveBox, heapedCoat, notice, paperCup, radio, standMat, wasteBin, wornFloor } from "../things/clutter";
 import { belt, beltCurve, chute, copies, holdScanner, Loop, loopRing, type P3, plates, polyline, ridingBags } from "../things/conveyor";
+import { carton } from "../things/goods";
 import { bag, BAGS, lyingBag } from "../things/luggage";
 import { steelTable, taskChair } from "../things/security";
 
@@ -37,17 +39,18 @@ export async function baggage(renderer: THREE.WebGLRenderer, opts: { baked?: boo
   inspection(stage.kit);
   unclaimed(stage);
   signs(stage);
+  inUse(stage);
   return stage.finish(renderer, BAGGAGE_SPEC, opts);
 }
 
 function building(k: Kit) {
   k.floor("concrete", 0, 0, W, D, 0);
   k.floor("asphalt", -4, -14, W + 4, 0, -0.012);
-  k.wall("block#b9b7b0", 0, D, W, D, 0, H, 0.25);
-  k.wall("block#b9b7b0", 0, 0, 0, D, 0, H, 0.25);
-  k.wall("block#b9b7b0", W, 0, W, D, 0, H, 0.25);
+  k.wall("block#d6d5cd", 0, D, W, D, 0, H, 0.25);
+  k.wall("block#d6d5cd", 0, 0, 0, D, 0, H, 0.25);
+  k.wall("block#d6d5cd", W, 0, W, D, 0, H, 0.25);
   const doors = [4, 18, 32].map((u) => ({ u0: u, u1: u + 6, v0: 0, v1: 4 }));
-  k.wall("block#b9b7b0", 0, 0, W, 0, 0, H, 0.25, doors);
+  k.wall("block#d6d5cd", 0, 0, W, 0, 0, H, 0.25, doors);
   for (const d of doors) {
     const x = (d.u0 + d.u1) / 2;
     k.cyl("paint#8f9498", 0.24, 6.3, x, 4.3, 0.36, { axis: "x", sides: 24 });
@@ -76,11 +79,11 @@ function building(k: Kit) {
 
 /** Concrete columns and downstand beams, with bump protection and grid numbers. */
 function frame(k: Kit) {
-  k.floor("block#a9a69e", 0, 0, W, D, H, true);
+  k.floor("block#cfcdc4", 0, 0, W, D, H, true);
   for (let x = 8; x < W; x += 8) {
-    k.box("block#a9a69e", 0.5, 0.55, D, x, H - 0.55, D / 2, { bevel: 0.01 });
+    k.box("block#cfcdc4", 0.5, 0.55, D, x, H - 0.55, D / 2, { bevel: 0.01 });
     for (const z of [10.8, 24.6]) {
-      k.box("block#a9a69e", 0.55, H - 0.5, 0.55, x, 0, z, { bevel: 0.015 });
+      k.box("block#cfcdc4", 0.55, H - 0.5, 0.55, x, 0, z, { bevel: 0.015 });
       for (let side = 0; side < 4; side++)
         k.at(x, 0, z, (side * Math.PI) / 2, () => {
           k.print("print_hazard", 0.55, 0.12, 0, 1.15, 0.2765, { repeat: 0.7 });
@@ -90,7 +93,7 @@ function frame(k: Kit) {
         });
     }
   }
-  for (const z of [5.4, 16, 26.6]) k.box("block#a9a69e", W, 0.4, 0.35, W / 2, H - 0.4, z, { bevel: 0.01 });
+  for (const z of [5.4, 16, 26.6]) k.box("block#cfcdc4", W, 0.4, 0.35, W / 2, H - 0.4, z, { bevel: 0.01 });
 }
 
 /** Cable ladders, duct, sprinkler mains and hung lamps. */
@@ -110,7 +113,7 @@ function services(k: Kit) {
     k.pipe("paint#a32020", [[0.3, H - 0.75, z], [W - 0.3, H - 0.75, z]], 0.055);
     for (let x = 4; x < W; x += 4) sprinkler(k, x, H - 0.8, z);
   }
-  for (let x = 3; x < W; x += 5) for (const z of [2.2, 6.6, 12, 21.6, 25.4, 31]) linearLamp(k, 2.4, x, H - 1.25, z, "x", 24, 0.12);
+  for (let x = 3; x < W; x += 5) for (const z of [2.2, 6.6, 12, 21.6, 25.4, 31]) linearLamp(k, 2.4, x, H - 1.25, z, "x", 34, 0.12);
 }
 
 /** Down from check-in, along the back wall, through the scanner and up to the sorter. */
@@ -336,6 +339,42 @@ function unclaimed(stage: Stage) {
   fence(40.4, 14.2, 47.8, 14.2);
   fence(40.4, 14.2, 40.4, 19);
   fence(40.4, 20.4, 40.4, 23);
+}
+
+/** What a shift leaves behind: worn floor, notices, mats, bins and things put down for a moment. */
+function inUse(stage: Stage) {
+  const k = stage.kit;
+  wornFloor(k, 1, 0.5, W - 1, 13, 5, 1.3);
+  wornFloor(k, 11, 13, 40, 31, 6, 0.6);
+  for (const [x, z, s] of [[6, 3, 1.1], [9.4, 4.6, 0.7], [27.4, 3.8, 0.9], [32, 2.2, 1.3], [42.8, 8.6, 0.8]] as const) k.stain("stain_oil", s, s * 0.8, x, z, 0.0034, x);
+  for (const [x, z, l, ry] of [[7, 1.8, 5, 1.45], [21, 2, 4.6, 1.7], [22.2, 12, 6, 0.04], [35.6, 2.4, 5, 1.5], [14, 11.8, 5.5, -0.05]] as const) k.stain("stain_tyre", l, 0.24, x, z, 0.0036, ry);
+  k.at(31, 0, 4.55, 0, () => standMat(k, 9, 0.9));
+  k.at(7.2, 0, 9.6, 0, () => {
+    k.box("steel#8d9295", 1.5, 0.03, 0.6, 0, 0.88, 0, { bevel: 0.004 });
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.box("paint#5d7f9c", 0.04, 0.88, 0.04, sx * 0.7, 0, sz * 0.26, { bevel: 0.003 });
+    k.box("paint#5d7f9c", 1.4, 0.02, 0.52, 0, 0.3, 0, { bevel: 0.003 });
+    k.at(-0.55, 0.91, 0.05, 0.3, () => clipboard(k, 3));
+    k.at(-0.2, 0.91, -0.08, 0.9, () => radio(k));
+    k.at(0.08, 0.91, 0.12, 0, () => paperCup(k));
+    k.at(0.2, 0.91, 0.02, 0.4, () => paperCup(k, true));
+    k.at(0.5, 0.91, 0, -0.2, () => gloveBox(k));
+    k.at(-0.3, 0.32, 0, 0.2, () => heapedCoat(k, "#b8c21e", 4));
+    k.at(0.4, 0.32, 0.02, 0, () => carton(k, 0.4, 0.26, 0.32, "#a98457", 3));
+  });
+  for (const [x, z] of [[9.6, 9.8], [24.6, 24], [36.9, 5.2]] as const) k.at(x, 0, z, 0, () => wasteBin(k));
+  const face = 0.279;
+  notice(k, "lift", 8.0, 1.62, 10.8 - face, { ry: Math.PI, tilt: -0.03 });
+  notice(k, "hands", 8.14, 1.94, 10.8 - face, { ry: Math.PI, tilt: 0.04 });
+  notice(k, "shift", 24 - 0.12, 1.62, 10.8 - face, { ry: Math.PI, tilt: 0.02 });
+  notice(k, "keys", 24 + 0.13, 1.6, 10.8 - face, { ry: Math.PI, tilt: -0.02 });
+  for (const d of [11, 25, 39]) notice(k, "keys", d + 0.3, 1.6, 0.129, { scale: 1.4 });
+  notice(k, "hands", 32 + face, 1.7, 10.7, { ry: Math.PI / 2 });
+  // Straps, a torn tag and paper on the floor by the rollers.
+  for (const [i, [x, z]] of ([[5.2, 5.6], [10.4, 5.2], [28.8, 4], [34.6, 11.2], [17.2, 8.2]] as const).entries()) {
+    k.box("paint#eceae2", 0.05, 0.0006, 0.24 - i * 0.02, x, 0.003, z, { ry: i * 1.3, bevel: 0 });
+    k.box("paint#d9d6cc", 0.09, 0.0006, 0.06, x + 0.4, 0.003, z - 0.3, { ry: i * 0.7, bevel: 0 });
+  }
+  for (const x of [38.4, 39.3]) k.at(x, 0, 2.1, 0.1, () => cone(k));
 }
 
 function signs(stage: Stage) {

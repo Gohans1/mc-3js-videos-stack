@@ -35,7 +35,7 @@ export const deckWidth = (z: number, y: number) => halfWidthAt(z, y + AIRCRAFT.f
 
 /** Lining, window frames and glass. */
 function shell(k: Kit) {
-  const [s0, s1] = [1.55, DECK.wall + 0.03];
+  const [s0, s1] = [1.5, DECK.wall + 0.03];
   const panes = PANES.map((p) => p.map(([s, a]) => [s, a * DEG] as const));
   const grow = (p: (typeof panes)[number], f: number) => {
     const c = [0, 1].map((i) => p.reduce((sum, q) => sum + q[i]! / p.length, 0));
@@ -72,7 +72,7 @@ function shell(k: Kit) {
       }
     }
     // Post between the two front panes, thick enough to be structure.
-    const post = [1.7, 2.0, 2.2, 2.4].map((s) => skin(s, 0).toArray() as [number, number, number]);
+    const post = [1.57, 1.7, 1.85, 1.97].map((s) => skin(s, 0).toArray() as [number, number, number]);
     k.pipe(DARK, post.map(([x, y, z]) => [x, y - 0.035, z] as const), 0.026, { sides: 12, bend: 0.1 });
   });
   k.floor("mat#33373a", -1.5, 1.2, 1.5, DECK.wall, 0);
@@ -86,8 +86,8 @@ function shell(k: Kit) {
 /** Coaming between the glareshield and the windscreen, and plates from the main panel out to the walls. */
 function nose(k: Kit) {
   const width = (z: number, y: number) => Math.max(0.2, halfWidthAt(z, y + AIRCRAFT.floor) - 0.03);
-  const outline = [1.62, 1.72, 1.82, 1.9, 1.965].map((z) => [width(z, 0.95), z] as const);
-  k.extrude("fabric#1f2224", polygon([...outline.map(([x, z]) => [x, -z] as const), ...outline.reverse().map(([x, z]) => [-x, -z] as const)]), 0.03, { bevel: 0.006, matrix: new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition(0, 0.95, 0) });
+  const outline = [1.52, 1.64, 1.76, 1.88, 1.965].map((z) => [width(z, 0.88), z] as const);
+  k.extrude("fabric#1f2224", polygon([...outline.map(([x, z]) => [x, -z] as const), ...outline.reverse().map(([x, z]) => [-x, -z] as const)]), 0.03, { bevel: 0.006, matrix: new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition(0, 0.88, 0) });
   const front = Array.from({ length: 14 }, (_, i) => (i / 13) * 0.95).map((y) => [halfWidthAt(1.78, y + AIRCRAFT.floor) - 0.02, y] as const);
   k.extrude("rubber#1d1f20", polygon([...front, ...front.map(([x, y]) => [-x, y] as const).reverse()]), 0.02, { bevel: 0, matrix: new THREE.Matrix4().setPosition(0, 0, 1.72) });
   for (const s of [-1, 1]) {

@@ -36,7 +36,7 @@ export function cargoOffice(stage: Stage, depth: number) {
   for (const x of [1.7, 4.7])
     for (const z of [21.3, 23.7, 27.6]) {
       k.box("paint#e8e8e4", 1.2, 0.012, 0.3, x, h - 0.012, z, { bevel: 0.002 });
-      k.box("glow16#fff8ee", 1.16, 0.006, 0.26, x, h - 0.016, z, { bevel: 0 });
+      k.box("glow26#fff8ee", 1.16, 0.006, 0.26, x, h - 0.016, z, { bevel: 0 });
     }
   // Counter with a glass screen and a pass-through.
   const cw = x1 - 0.9;

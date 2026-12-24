@@ -40,6 +40,7 @@ const SMUDGE = { rough: "Fingerprints008/Fingerprints008_Roughness.jpg", meanRou
 const SURFACES: Record<string, Surface> = {
   paint: { normal: `${PLASTIC}_NormalGL.jpg`, ...SMUDGE, tile: 0.55, roughness: 0.42, normalScale: 0.25, wear: 0.45 },
   gloss: { ...SMUDGE, tile: 0.9, roughness: 0.2, wear: 0.3 },
+  airframe: { ...SMUDGE, tile: 0.9, roughness: 0.24, wear: 0.3 },
   plastic: { normal: `${PLASTIC}_NormalGL.jpg`, ...SMUDGE, tile: 0.3, roughness: 0.5, normalScale: 0.5, wear: 0.35 },
   laminate: { normal: `${PLASTIC}_NormalGL.jpg`, ...SMUDGE, tile: 0.7, roughness: 0.38, normalScale: 0.15, wear: 0.3 },
   wall: { normal: `${PLASTIC}_NormalGL.jpg`, tile: 0.6, roughness: 0.82, normalScale: 0.6, wear: 0.5 },
@@ -183,6 +184,34 @@ const STAINS: Record<string, { opacity: number; draw: (c: CanvasRenderingContext
       }
     },
   },
+  stain_scuff: {
+    opacity: 0.42,
+    draw(c, s, random) {
+      for (let i = 0; i < 46; i++) {
+        const [x, y, a] = [s * (0.15 + random() * 0.7), s * (0.15 + random() * 0.7), random() * 1.1 - 0.2];
+        const l = s * (0.03 + random() ** 2 * 0.26);
+        c.strokeStyle = `rgba(255,255,255,${0.12 + random() * 0.45})`;
+        c.lineWidth = 0.5 + random() * 2.2;
+        c.beginPath();
+        c.moveTo(x, y);
+        c.quadraticCurveTo(x + (Math.cos(a) * l) / 2, y + (Math.sin(a) * l) / 2 + l * 0.12, x + Math.cos(a) * l, y + Math.sin(a) * l);
+        c.stroke();
+      }
+    },
+  },
+  stain_grime: {
+    opacity: 0.3,
+    draw(c, s, random) {
+      for (let i = 0; i < 70; i++) {
+        const [x, y, r] = [s * (0.5 + (random() - 0.5) * 0.6), s * (0.5 + (random() - 0.5) * 0.6), s * (0.02 + random() * 0.17)];
+        const g = c.createRadialGradient(x, y, 0, x, y, r);
+        g.addColorStop(0, `rgba(255,255,255,${0.05 + random() * 0.12})`);
+        g.addColorStop(1, "rgba(255,255,255,0)");
+        c.fillStyle = g;
+        c.fillRect(0, 0, s, s);
+      }
+    },
+  },
 };
 
 function makeStain(key: string): THREE.Material {
@@ -191,7 +220,7 @@ function makeStain(key: string): THREE.Material {
     const pen = c as unknown as CanvasRenderingContext2D;
     pen.fillStyle = "#000";
     pen.fillRect(0, 0, w, w);
-    draw(pen, w, mulberry32(key.length * 13));
+    draw(pen, w, mulberry32(key.length * 13 + key.charCodeAt(8)));
   }, { pxPerM: 512, maxPx: 512 });
   return new THREE.MeshBasicMaterial({ name: key, color: 0x0b0a09, alphaMap, opacity, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 }
@@ -201,7 +230,7 @@ function makeWrap() {
   const random = mulberry32(12);
   const map = createCanvasTexture(1, 1, (c, w, h) => {
     const pen = c as unknown as CanvasRenderingContext2D;
-    pen.fillStyle = "#303030";
+    pen.fillStyle = "#4c4c4c";
     pen.fillRect(0, 0, w, h);
     for (let i = 0; i < 420; i++) {
       const [x, y, l] = [random() * w, random() * h, w * (0.05 + random() * 0.3)];
@@ -211,6 +240,17 @@ function makeWrap() {
       pen.moveTo(x, y);
       pen.quadraticCurveTo(x + l * 0.5, y + (random() - 0.5) * 30, x + l, y + (random() - 0.5) * 60);
       pen.stroke();
+    }
+    // Edges of the overlapping turns, climbing a little as the wrapper goes round.
+    for (let y = 0; y < 4; y++) {
+      pen.strokeStyle = "rgba(255,255,255,0.55)";
+      pen.lineWidth = 5;
+      pen.beginPath();
+      pen.moveTo(0, (h * (y + 0.1)) / 4);
+      pen.lineTo(w, (h * (y + 0.1)) / 4);
+      pen.stroke();
+      pen.fillStyle = "rgba(255,255,255,0.12)";
+      pen.fillRect(0, (h * (y + 0.1)) / 4, w, h * 0.08);
     }
   }, { pxPerM: 1024, maxPx: 1024, repeat: [1, 1] });
   return new THREE.MeshStandardMaterial({ name: "wrap", vertexColors: true, alphaMap: map, transparent: true, depthWrite: false, roughness: 0.18, bumpMap: map, bumpScale: 3 });
@@ -226,6 +266,75 @@ function makeMesh() {
     c.fillRect(w * 0.46, 0, w * 0.08, h);
   }, { pxPerM: 2560, maxPx: 128, repeat: [20, 20] });
   return new THREE.MeshStandardMaterial({ name: "mesh", vertexColors: true, alphaMap, transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.5, metalness: 0.6 });
+}
+
+/** Metres of skin per radian round a fuselage, the second coordinate of "airframe" UVs; the first is the station. */
+export const SKIN_ROUND = 1.9;
+const AIRFRAME = { s: 1.016, v: 0.95 } as const;
+
+/**
+ * Aircraft skin: flush rivets an inch apart along frames and stringers, and sheets that bulge a few tenths of a millimetre
+ * between them, which is what makes reflections in a real fuselage wobble. Half floats, because those slopes vanish in 8 bits.
+ */
+function airframeNormals() {
+  const n = 1024;
+  const [du, dv] = [AIRFRAME.s / n, AIRFRAME.v / n];
+  const height = new Float32Array(n * n);
+  const near = (x: number, pitch: number) => Math.abs(x - Math.round(x / pitch) * pitch);
+  const [frame, stringer, inch] = [AIRFRAME.s / 2, AIRFRAME.v / 4, 0.0254];
+  const rivet = (d: number) => (d < 0.004 ? -0.00009 * Math.exp(-(((d - 0.0022) / 0.0008) ** 2)) : 0);
+  for (let j = 0; j < n; j++)
+    for (let i = 0; i < n; i++) {
+      const [s, v] = [i * du, j * dv];
+      const bay = Math.floor(s / frame) + 2 * Math.floor(v / stringer);
+      let h = 0.00028 * Math.sin((s / frame) * Math.PI) ** 2 * Math.sin((v / stringer) * Math.PI) ** 2 * (0.5 + ((bay * 37) % 11) / 11) * (bay % 3 ? 1 : -1);
+      h += rivet(Math.hypot(near(s, inch), near(v, stringer)));
+      h += rivet(Math.hypot(near(s, frame), near(v, inch * (AIRFRAME.v / 0.9652))));
+      height[j * n + i] = h;
+    }
+  const data = new Uint16Array(n * n * 4);
+  const half = THREE.DataUtils.toHalfFloat;
+  const one = half(1);
+  for (let j = 0; j < n; j++)
+    for (let i = 0; i < n; i++) {
+      const at = (x: number, y: number) => height[((y + n) % n) * n + ((x + n) % n)]!;
+      const [x, y] = [-(at(i + 1, j) - at(i - 1, j)) / (2 * du), -(at(i, j + 1) - at(i, j - 1)) / (2 * dv)];
+      const l = Math.hypot(x, y, 1);
+      data.set([half(x / l / 2 + 0.5), half(y / l / 2 + 0.5), half(1 / l / 2 + 0.5), one], (j * n + i) * 4);
+    }
+  const t = new THREE.DataTexture(data, n, n, THREE.RGBAFormat, THREE.HalfFloatType);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(1 / AIRFRAME.s, 1 / AIRFRAME.v);
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.magFilter = THREE.LinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 8;
+  t.needsUpdate = true;
+  return t;
+}
+
+/** Each sheet a shade off its neighbour; oil and dust drawn back along the belly. */
+function applySkinDirt(material: THREE.MeshStandardMaterial) {
+  addMaterialHook(material, {
+    id: "airport-skin",
+    key: "airport-skin",
+    uniforms: {},
+    onBeforeCompile(shader) {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        "#include <normal_fragment_maps>",
+        `#include <normal_fragment_maps>
+{ vec2 sk = vNormalMapUv * vec2(${AIRFRAME.s}, ${(AIRFRAME.v / SKIN_ROUND).toFixed(4)});
+  float sheet = wearHash(vec3(floor(sk.x / 2.032), floor(sk.y / 0.5), 7.0)) - 0.5;
+  float under = smoothstep(1.7, 2.8, abs(sk.y));
+  float streak = wearNoise(vec3(sk.x * 0.5, sk.y * 30.0, 2.0)) * 0.6 + wearNoise(vec3(sk.x * 1.7, sk.y * 80.0, 5.0)) * 0.4;
+  float aft = smoothstep(5.0, 20.0, sk.x);
+  diffuseColor.rgb *= 1.0 + sheet * 0.035;
+  diffuseColor.rgb *= mix(vec3(1.0), vec3(0.80, 0.77, 0.72), under * (0.25 + 0.75 * aft) * smoothstep(0.25, 0.8, streak));
+  diffuseColor.rgb *= 1.0 - 0.05 * smoothstep(0.55, 0.9, streak);
+  roughnessFactor = clamp(roughnessFactor + sheet * 0.05 + under * streak * 0.25, 0.05, 1.0); }`,
+      );
+    },
+  });
 }
 
 const WHITE = [1, 1, 1] as const;
@@ -277,10 +386,12 @@ async function makeMaterial(key: string, mood: readonly [number, number, number]
     side: s.side ?? THREE.FrontSide,
   });
   if (s.colour) m.color.setScalar(1 / s.mean!);
+  if (key === "airframe") m.normalMap = airframeNormals();
   if (normalMap) m.normalScale.setScalar(s.normalScale ?? 1);
   if (s.hex) applyHexTiling(m);
   if (s.grey !== undefined || s.contrast !== undefined) applyGrey(m, s.grey ?? 0, s.contrast ?? 1);
   m.userData.plainRoughness = s.roughness;
   applyWear(m, s.wear ?? 0, s.smudge ?? 1);
+  if (key === "airframe") applySkinDirt(m);
   return m;
 }

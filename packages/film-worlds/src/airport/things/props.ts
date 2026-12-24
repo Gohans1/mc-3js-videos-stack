@@ -2,7 +2,8 @@ import { mulberry32 } from "film-stage/random";
 import * as THREE from "three";
 
 import type { Stage } from "../area";
-import type { Kit, V3 } from "../kit";
+import { type Kit, roundRect, type V3 } from "../kit";
+import { model } from "../models";
 import { drawnKey } from "../prints";
 import { screen, text } from "../signs";
 import { shellGeometry } from "./luggage";
@@ -342,32 +343,73 @@ export function sealedCard(k: Kit) {
   }), 0.067, 0.105, 0, 0.0032, 0, { rx: -Math.PI / 2 });
 }
 
-/** Crew meal on its tray: foil dish with a lid turned back, roll, salad, cutlery, cup. */
-export function mealTray(k: Kit) {
-  const [w, d] = [0.34, 0.235];
-  k.box("plastic#c4c8c8", w, 0.004, d, 0, 0, 0, { bevel: 0.0015 });
-  for (const s of [-1, 1]) {
-    k.box("plastic#c4c8c8", w, 0.014, 0.006, 0, 0, s * (d / 2), { bevel: 0.002 });
-    k.box("plastic#c4c8c8", 0.006, 0.014, d, s * (w / 2), 0, 0, { bevel: 0.002 });
+const label = (name: string, w: number, h: number, back: string, lines: readonly (readonly [string, number, number, string])[]) =>
+  drawnKey(`meal_${name}`, { w, h, pxPerM: 4000, roughness: 0.45, draw: (c, pw, ph) => {
+    c.fillStyle = back;
+    c.fillRect(0, 0, pw, ph);
+    for (const [words, y, size, colour] of lines) text(c, words, pw / 2, ph * y, ph * size, { align: "center", colour, max: pw * 0.9 });
+  } });
+
+/** Foil pressed over a dish: ridges that wander, sharper towards the crimped edge. Its rim lies at y = 0. */
+function foilLid(w: number, d: number, seed: number) {
+  const g = new THREE.PlaneGeometry(w, d, 60, 38).rotateX(-Math.PI / 2);
+  const p = g.getAttribute("position");
+  const fold = (a: number, b: number) => 1 - Math.abs(Math.sin(a + 1.7 * Math.sin(b * 0.7 + seed)));
+  for (let i = 0; i < p.count; i++) {
+    const [x, z] = [p.getX(i), p.getZ(i)];
+    const rim = Math.max(Math.abs(x) / (w / 2), Math.abs(z) / (d / 2));
+    const inner = THREE.MathUtils.smoothstep(1 - rim, 0.05, 0.22);
+    const crease = 0.0016 * fold(x * 95 + z * 40, z * 120) ** 3 + 0.0012 * fold(z * 110 - x * 60, x * 100 + 2) ** 3;
+    const crimp = 0.0011 * Math.sin((Math.abs(x) / w > Math.abs(z) / d ? z : x) * 900 + seed);
+    p.setXYZ(i, x, 0.004 * inner + crease * (0.25 + 0.75 * inner) + crimp * (1 - inner), z);
   }
-  k.box("alu#c9ccce", 0.165, 0.034, 0.1, 0.055, 0.004, 0.045, { bevel: 0.008 });
-  k.box("paint#7a4a28", 0.075, 0.008, 0.085, 0.022, 0.033, 0.045, { bevel: 0.003 });
-  k.box("paint#d9b45c", 0.038, 0.009, 0.085, 0.083, 0.033, 0.045, { bevel: 0.003 });
-  k.box("paint#5f8a3a", 0.03, 0.01, 0.085, 0.119, 0.033, 0.045, { bevel: 0.003 });
-  const random = mulberry32(6);
-  for (let i = 0; i < 26; i++) k.geo(i % 3 ? "gloss#6b3a1c" : "paint#8a5a30", new THREE.IcosahedronGeometry(0.0065 + random() * 0.004, 1), new THREE.Matrix4().makeScale(1.4, 0.7, 1).setPosition(-0.01 + random() * 0.065, 0.041, 0.008 + random() * 0.074));
-  for (let i = 0; i < 40; i++) k.geo(i % 2 ? "gloss#4f8a34" : "paint#e0bf6a", new THREE.SphereGeometry(0.0038, 8, 6), new THREE.Matrix4().setPosition((i % 2 ? 0.108 : 0.07) + random() * 0.026, 0.043 + random() * 0.002, 0.008 + random() * 0.074));
-  k.with(new THREE.Matrix4().makeRotationX(-2.2).setPosition(0.055, 0.04, -0.004), () => k.box("alu#d3d6d8", 0.165, 0.0008, 0.09, 0, 0, 0.045, { bevel: 0 }));
-  k.lathe("gloss#eceeee", [[0, 0.004], [0.03, 0.004], [0.047, 0.026], [0.045, 0.026], [0.028, 0.008]], -0.1, 0, 0.055, { sides: 32 });
-  for (let i = 0; i < 18; i++) k.box(`gloss${["#5d9a3c", "#86b04e", "#c23a26"][i % 3]}`, 0.02, 0.002, 0.013, -0.1 + (random() - 0.5) * 0.05, 0.016 + random() * 0.012, 0.055 + (random() - 0.5) * 0.05, { rx: random(), ry: random() * 6, rz: random(), bevel: 0 });
-  k.geo("paint#b9793a", new THREE.SphereGeometry(0.03, 24, 14), new THREE.Matrix4().makeScale(1.35, 0.78, 1).setPosition(-0.115, 0.025, -0.055));
-  k.box("paint#f1efe6", 0.1, 0.004, 0.05, -0.005, 0.004, -0.085, { bevel: 0.001 });
-  for (const [i, z] of [-0.098, -0.086, -0.074].entries()) {
-    k.box("chrome", 0.075, 0.0015, i === 1 ? 0.006 : 0.004, -0.018, 0.0085, z, { bevel: 0.0005 });
-    k.box("chrome", 0.028, 0.0015, i === 1 ? 0.012 : 0.013, 0.033, 0.0085, z, { bevel: 0.0006 });
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Economy tray as it is handed over, 33 x 23 cm: hot dish under foil, ring cake, croissant, sealed water, wrapped cutlery, cup. */
+export async function mealTray(stage: Stage, at: V3 = [0, 0, 0], ry = 0) {
+  const tray = stage.piece("Meal tray", (k) => {
+    const [w, d] = [0.33, 0.23];
+    k.extrude("plastic#8f979c", roundRect(w, d, 0.02), 0.0025, { bevel: 0.0006, matrix: new THREE.Matrix4().makeRotationX(-Math.PI / 2) });
+    const rim = roundRect(w, d, 0.02);
+    rim.holes.push(roundRect(w - 0.007, d - 0.007, 0.0165));
+    k.extrude("plastic#8f979c", rim, 0.014, { bevel: 0.0012, matrix: new THREE.Matrix4().makeRotationX(-Math.PI / 2) });
+    k.print(label("liner", 0.31, 0.21, "#e9e7df", [["northway", 0.5, 0.09, "#c9cdcc"]]), 0.31, 0.21, 0, 0.0034, 0, { rx: -Math.PI / 2 });
+    // Hot dish: a pressed foil tub under its crimped lid, with the kitchen's sticker.
+    const tub = roundRect(0.168, 0.108, 0.016);
+    k.extrude("alu#c4c7c9", tub, 0.028, { bevel: 0.0015, matrix: new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition(0.062, 0.005, 0.05) });
+    k.geo("alu#d9dcdd", foilLid(0.178, 0.118, 3), new THREE.Matrix4().makeRotationY(0.015).setPosition(0.062, 0.0355, 0.05));
+    k.print(label("dish", 0.05, 0.032, "#f4f3ee", [["CHICKEN & RICE", 0.36, 0.22, "#1d2a35"], ["contains milk, celery", 0.7, 0.15, "#5a646c"]]), 0.05, 0.032, 0.085, 0.0428, 0.062, { rx: -Math.PI / 2, rz: 0.12 });
+    // Square dish for the cake, napkin under the croissant.
+    const dish = roundRect(0.092, 0.092, 0.012);
+    k.extrude("gloss#f0f1ef", dish, 0.0035, { bevel: 0.001, matrix: new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition(-0.098, 0.004, 0.052) });
+    const wall = roundRect(0.096, 0.096, 0.014);
+    wall.holes.push(roundRect(0.09, 0.09, 0.011));
+    k.extrude("gloss#f0f1ef", wall, 0.02, { bevel: 0.0008, matrix: new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition(-0.098, 0.004, 0.052) });
+    k.box("fabric#e4e5e2", 0.13, 0.0016, 0.085, -0.092, 0.004, -0.052, { ry: 0.05, bevel: 0.0006 });
+    // Sealed water with a peel tab.
+    k.lathe("glass#dfeaf0", [[0, 0.005], [0.028, 0.005], [0.033, 0.04], [0.036, 0.041]], 0.128, 0, -0.06, { sides: 36 });
+    k.geo("alu#dfe1e1", new THREE.CylinderGeometry(0.0375, 0.0375, 0.0006, 40), new THREE.Matrix4().setPosition(0.128, 0.0415, -0.06));
+    k.print(label("water", 0.044, 0.03, "#2f6ea3", [["Still water", 0.4, 0.26, "#ffffff"], ["100 ml", 0.74, 0.18, "#d6e6f2"]]), 0.044, 0.03, 0.128, 0.0422, -0.06, { rx: -Math.PI / 2, rz: -0.2 });
+    k.box("alu#dfe1e1", 0.014, 0.0005, 0.016, 0.128, 0.0412, -0.0235, { rx: 0.25, bevel: 0 });
+    // Cutlery and napkin rolled in a paper sleeve, butter, creamer.
+    k.with(new THREE.Matrix4().makeRotationY(-0.04).setPosition(0.036, 0.004, -0.07), () => {
+      k.box("paint#f1efe7", 0.028, 0.009, 0.074, 0, 0, 0, { bevel: 0.004 });
+      k.box("paint#1d3a5c", 0.0286, 0.0094, 0.022, 0, -0.0002, 0.005, { bevel: 0.004 });
+      for (const [x, wide] of [[-0.007, 0.006], [0.001, 0.0075], [0.008, 0.005]] as const) k.box("chrome", wide, 0.0015, 0.022, x, 0.004, -0.043, { bevel: 0.0006 });
+    });
+    k.box("alu#c9a545", 0.026, 0.008, 0.019, 0.078, 0.004, -0.094, { ry: 0.3, bevel: 0.0022 });
+    k.lathe("gloss#eceeed", [[0, 0.004], [0.011, 0.004], [0.015, 0.018], [0.0175, 0.0185]], 0.077, 0, -0.055, { sides: 26 });
+    k.geo("alu#dfe1e1", new THREE.CylinderGeometry(0.0178, 0.0178, 0.0004, 28), new THREE.Matrix4().setPosition(0.077, 0.0188, -0.055));
+  }, at, ry);
+  for (const [name, height, x, y, z, turn] of [["croissant", 0.042, -0.092, 0.006, -0.052, 0.3], ["carrot_cake", 0.032, -0.098, 0.0075, 0.052, 1.1]] as const) {
+    const food = await model(name, height);
+    food.position.set(x, y, z);
+    food.rotation.y = turn;
+    tray.add(food);
   }
-  k.lathe("gloss#eceeee", [[0, 0.004], [0.026, 0.004], [0.036, 0.07], [0.035, 0.07], [0.0245, 0.007]], 0.125, 0, -0.065, { sides: 32 });
-  k.cyl("paint#2c1a10", 0.034, 0.001, 0.125, 0.06, -0.065, { sides: 28, bevel: 0 });
+  return tray;
 }
 
 /** Ear defenders standing on a table on their cups; the band is an arch over a head 0.155 wide. Origin between the cups. */
