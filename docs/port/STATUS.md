@@ -1,0 +1,28 @@
+# Port status
+
+The orchestrator updates this after every change. Child threads branch from `webgpu-blood` and are merged after review.
+
+Limits: 15 agents at once, all Opus 5.6 medium. RAM is the real limit; started at 6 with 3.8 GB free.
+
+## Wave 0, started 2026-12-25
+
+| Category | Worker | Review | Merged |
+| --- | --- | --- | --- |
+| golden | running | - | - |
+| gpu-core | running | - | - |
+| blood-core | running | - | - |
+| blood-studio | running | needs 3 reviewers, one as an ordinary user | - |
+| live-studio-spec | running | - | - |
+| issue-writer | preparing | - | - |
+
+## Waiting on wave 0
+
+- Needs gpu-core and golden: film-stage (materials, nature, water / lights, shadows, sky, volumetrics / transitions, titles, grade), film-props, film-worlds, real-actor, mc-actor + mc-assets + film-kit-demo, camera-lab, templates, blood-studio viewer.
+- Needs blood-core: scripts (find, search, semantic, evals / real-asset, real-cast / sound, voice, media / review / setup, vault, ci, lint), film-physics + film-kit, clip-catalog, script-desk, blood-studio tools and perf.
+- Needs live-studio-spec and blood-core: Live Studio render pipeline, server and CLI, full UI, lite UI, checks.
+- Last: skills and docs, third-party, films, sync with origin/master, `AGENTS.md` proposals.
+
+## Open points
+
+- `jeff/main` has one commit not in `origin/master` (f927e2e7, cartoon face kit and the Alex film).
+- About 60 local films in the owner's `donkey-film` checkout are untracked and built on an older package layout.
