@@ -1,0 +1,140 @@
+/// Turns an error map into the numbers a port is judged by, and into a picture a person can judge.
+namespace flip
+
+/// A region is this many pixels square; regions overlap by half, so no fault sits on a border.
+pub const REGION: u64 = 60
+const STEP: u64 = 30
+
+/// The whole picture must reach this score.
+pub const PASS_SCORE: f64 = 93.0
+/// Every single region must reach this score.
+pub const PASS_REGION: f64 = 75.0
+
+@derive(std.Json, std.Eq, std.Show, Copy)
+pub struct Region {
+    pub x: u64
+    pub y: u64
+    pub width: u64
+    pub height: u64
+}
+
+@derive(std.Json, std.Show)
+pub struct Verdict {
+    /// 100 minus the mean FLIP error in percent; 100 is identical to the eye.
+    pub score: f64
+    /// The score of the worst region alone, and where it is.
+    pub worst_score: f64
+    pub worst: Region
+    /// Mean of actual minus expected per channel, in 8-bit steps: a constant shift means exposure or
+    /// colour space, not a missing object.
+    pub shift: Vec<f64>
+    pub pass: bool
+}
+
+priv fn score_of(mean: f64) -> f64 { 100.0 * (1.0 - mean) }
+
+priv fn region_mean(map: ErrorMap, at: Region) -> f64 {
+    let sum: f64 = 0.0
+    for y in at.y..at.y + at.height {
+        for x in at.x..at.x + at.width { sum += map.errors[y * map.width + x].to_f64() }
+    }
+    sum / (at.width * at.height).to_f64()
+}
+
+/// Where regions start along one side, the last one flush with the end.
+priv fn starts(length: u64) -> Vec<u64> {
+    let out: Vec<u64> = [0]
+    let at = STEP
+    while at + REGION <= length {
+        out.push(at)
+        at += STEP
+    }
+    if length > REGION && out[out.len() - 1] + REGION < length { out.push(length - REGION) }
+    out
+}
+
+priv fn channel_shift(expected: image.Image, actual: image.Image, channel: u64) -> f64 {
+    let sum: f64 = 0.0
+    let count = expected.pixels.len() / 4
+    for i in 0..count { sum += actual.pixels[i * 4 + channel].to_f64() - expected.pixels[i * 4 + channel].to_f64() }
+    sum / count.to_f64()
+}
+
+pub fn judge(expected: image.Image, actual: image.Image, map: ErrorMap) -> Verdict {
+    let worst = Region { x: 0, y: 0, width: std.num.min(REGION, map.width), height: std.num.min(REGION, map.height) }
+    let worst_mean = region_mean(map, worst)
+    for y in starts(map.height) {
+        for x in starts(map.width) {
+            let at = Region { x, y, width: worst.width, height: worst.height }
+            let mean = region_mean(map, at)
+            if mean > worst_mean {
+                worst_mean = mean
+                worst = at
+            }
+        }
+    }
+    let score = score_of(map.mean())
+    let worst_score = score_of(worst_mean)
+    Verdict {
+        score
+        worst_score
+        worst
+        shift: [channel_shift(expected, actual, 0), channel_shift(expected, actual, 1), channel_shift(expected, actual, 2)]
+        pass: score >= PASS_SCORE && worst_score >= PASS_REGION
+    }
+}
+
+/// Black, purple, orange, pale yellow: brighter is a larger error.
+priv fn heat(error: f32) -> (u8, u8, u8) {
+    let stops: [(f32, f32, f32); 5] = [(0.0, 0.0, 4.0), (81.0, 18.0, 124.0), (183.0, 55.0, 121.0), (252.0, 137.0, 97.0), (252.0, 253.0, 191.0)]
+    let at = std.f32.clamp(error, 0.0, 1.0) * 4.0
+    let low = std.num.min(at.to_u64(), 3)
+    let part = at - low.to_f32()
+    let (r0, g0, b0) = stops[low]
+    let (r1, g1, b1) = stops[low + 1]
+    ((r0 + (r1 - r0) * part).to_u8(), (g0 + (g1 - g0) * part).to_u8(), (b0 + (b1 - b0) * part).to_u8())
+}
+
+/// Expected, actual and heat map side by side, the worst region framed in each.
+pub fn picture(expected: image.Image, actual: image.Image, map: ErrorMap, worst: Region) -> image.Image {
+    let gap: u64 = 6
+    let wide = map.width * 3 + gap * 2
+    let pixels: Vec<u8> = Vec.with_capacity(wide * map.height * 4)
+    for y in 0..map.height {
+        for x in 0..wide {
+            let panel = x / (map.width + gap)
+            let inner = x % (map.width + gap)
+            if inner >= map.width {
+                push_pixel(mut pixels, 255, 255, 255)
+                continue
+            }
+            if on_frame(worst, inner, y) {
+                push_pixel(mut pixels, 0, 255, 120)
+                continue
+            }
+            let at = y * map.width + inner
+            if panel == 2 {
+                let (r, g, b) = heat(map.errors[at])
+                push_pixel(mut pixels, r, g, b)
+            } else {
+                let i = at * 4
+                if panel == 0 { push_pixel(mut pixels, expected.pixels[i], expected.pixels[i + 1], expected.pixels[i + 2]) } else {
+                    push_pixel(mut pixels, actual.pixels[i], actual.pixels[i + 1], actual.pixels[i + 2])
+                }
+            }
+        }
+    }
+    image.Image { w: wide.to_u32(), h: map.height.to_u32(), pixels: move pixels }
+}
+
+priv fn push_pixel(mut pixels: Vec<u8>, r: u8, g: u8, b: u8) {
+    pixels.push(r)
+    pixels.push(g)
+    pixels.push(b)
+    pixels.push(255)
+}
+
+priv fn on_frame(at: Region, x: u64, y: u64) -> bool {
+    let inside = x >= at.x && x < at.x + at.width && y >= at.y && y < at.y + at.height
+    inside && (x == at.x || x + 1 == at.x + at.width || y == at.y || y + 1 == at.y + at.height)
+}

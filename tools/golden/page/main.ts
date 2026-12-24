@@ -7,6 +7,7 @@ import { type Draw, HEIGHT, type Stage, WIDTH } from "./stage";
 
 const STEADY_FRAMES = 12;
 const FIELD_OF_VIEW = 34;
+const BLANK_RANGE = 16;
 
 type Job = { id: string; group: string } | { id: "" };
 
@@ -29,12 +30,25 @@ async function newStage(): Promise<Stage> {
   return { renderer, scene: new THREE.Scene(), camera, width: WIDTH, height: HEIGHT };
 }
 
+/** A picture of one colour proves nothing: a broken port could match it. */
+function refuseBlank(pixels: Uint8ClampedArray) {
+  const [low, high] = [[255, 255, 255], [0, 0, 0]];
+  for (let i = 0; i < pixels.length; i++) {
+    const channel = i % 4;
+    if (channel === 3) continue;
+    low[channel] = Math.min(low[channel]!, pixels[i]!);
+    high[channel] = Math.max(high[channel]!, pixels[i]!);
+  }
+  if (Math.max(...high.map((most, i) => most - low[i]!)) < BLANK_RANGE) throw new Error(`the picture is blank: every pixel is about rgb(${high})`);
+}
+
 async function png(picture: ImageBitmap): Promise<Blob> {
   const sheet = new OffscreenCanvas(picture.width, picture.height);
   const pen = sheet.getContext("2d")!;
   pen.fillStyle = "#000";
   pen.fillRect(0, 0, picture.width, picture.height);
   pen.drawImage(picture, 0, 0);
+  refuseBlank(pen.getImageData(0, 0, picture.width, picture.height).data);
   return sheet.convertToBlob({ type: "image/png" });
 }
 
@@ -90,8 +104,8 @@ const { id, ...rest } = (await (await fetch("/next")).json()) as Job;
 if (id) {
   let outcome: Record<string, unknown>;
   const failed = new Promise<never>((_, reject) => {
-    addEventListener("error", (event) => reject(event.error ?? new Error(event.message)));
-    addEventListener("unhandledrejection", (event) => reject(event.reason));
+    window.addEventListener("error", (event: ErrorEvent) => reject(event.error ?? new Error(event.message)));
+    window.addEventListener("unhandledrejection", (event: PromiseRejectionEvent) => reject(event.reason));
   });
   try {
     outcome = { error: "", ...(await Promise.race([run(id, (rest as { group: string }).group), failed])) };

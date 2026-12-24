@@ -87,7 +87,7 @@ if (!values.list) {
 
 await bundle({ entrypoints: [join(here, "scenes/index.ts")], outdir: join(out, "list"), target: "bun" });
 const { GROUPS } = (await import(join(out, "list/index.js"))) as typeof import("./scenes");
-const rows = [];
+const rows: { id: string; group: string; covers: string[]; shots: number }[] = [];
 for (const [group, load] of Object.entries(GROUPS))
   for (const { id, covers, times } of (await load()).scenes) {
     if (!/^[\w./-]+$/.test(id)) throw new Error(`the scene id ${id} cannot name a file`);

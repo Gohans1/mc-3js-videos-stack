@@ -17,6 +17,16 @@ priv enum Verb {
         @cli.Command(default: "120", help: "seconds before a scene counts as hung") timeout: u64,
         @cli.Command(default: "8917", help: "port on 127.0.0.1") port: u16,
     },
+    @cli.Command(help: "score the port against the original, scene by scene; exit 1 when one fails")
+    Compare {
+        @cli.Command(positional: true, help: "only ids that start with this") only: Vec<str>,
+    },
+    @cli.Command(help: "score any two PNG files; exit 1 when they differ too much")
+    Diff {
+        @cli.Command(positional: true, help: "the picture to match") expected: str,
+        @cli.Command(positional: true, help: "the picture to judge") actual: str,
+        @cli.Command(default: "", help: "save expected, actual and heat map here") picture: str,
+    },
 }
 
 @derive(cli.Command)
@@ -64,6 +74,32 @@ priv fn run(args: Args) -> u8 needs { std.sys.Host, std.tasks.Tasks } fails { St
             let tally = capture(places, Plan { side: side.clone(), scenes: move todo, batch: std.num.max(batch, 1), timeout_s: timeout, port })?
             say("saved ${tally.saved}, failed ${tally.failed}, in ${places.out}/$side")?
             if tally.failed == 0 { 0 } else { 1 }
+        }
+        .Compare { only } => {
+            let results: Vec<SceneResult> = []
+            let failed: u64 = 0
+            for scene in listed(places, only)? {
+                let result = compare_scene(places, scene.id)?
+                if !result.pass { failed += 1 }
+                if !args.json {
+                    if !result.error.is_empty() { say("FAIL  ${result.id}: ${result.error.lines().get_cloned(0) ?? ""}")? }
+                    for shot in result.shots {
+                        say("${verdict_line(shot.verdict)}  ${short(result.steady.original_ms)} -> ${short(result.steady.port_ms)} ms  ${shot.id} ${shot.shot}")?
+                    }
+                }
+                results.push(move result)
+            }
+            let report = "${places.out}/compare/report.json"
+            let text = std.json.encode(results)
+            write_whole(report, std.bytes.of_str(text))?
+            if args.json { say(text)? } else { say("${results.len() - failed} of ${results.len()} scenes pass; report: $report")? }
+            if failed == 0 { 0 } else { 1 }
+        }
+        .Diff { expected, actual, picture } => {
+            let found = difference(load_picture(expected)?, load_picture(actual)?)?
+            if !picture.is_empty() { save_picture(picture, found.picture)? }
+            say(if args.json { std.json.encode(found.verdict) } else { verdict_line(found.verdict) })?
+            if found.verdict.pass { 0 } else { 1 }
         }
     }
 }

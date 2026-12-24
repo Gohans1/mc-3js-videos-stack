@@ -1,0 +1,101 @@
+/// Compares the two sides scene by scene and leaves a picture and a report for each difference.
+namespace golden
+
+@derive(std.Json)
+pub struct ShotResult {
+    pub id: str
+    pub shot: u64
+    pub verdict: flip.Verdict
+    /// Expected, actual and heat map in one PNG; empty when both files are the same bytes.
+    pub picture: str
+}
+
+@derive(std.Json)
+pub struct Speed {
+    pub original_ms: f64
+    pub port_ms: f64
+}
+
+@derive(std.Json)
+pub struct SceneResult {
+    pub id: str
+    /// Why the scene could not be compared; empty when it was.
+    pub error: str
+    pub shots: Vec<ShotResult>
+    pub first: Speed
+    pub steady: Speed
+    pub pass: bool
+}
+
+pub struct Difference {
+    pub verdict: flip.Verdict
+    pub picture: image.Image
+}
+
+pub fn load_picture(path: str) -> image.Image needs { std.sys.Fs } fails { Stop } {
+    let bytes = std.sys.Fs.read(path) catch { std.sys.IoError { kind, .. } => fail Stop { message: "cannot read $path: $kind" } }
+    image.decode(bytes, image.Caps.default()) catch { _ => fail Stop { message: "$path is not a picture" } }
+}
+
+pub fn difference(expected: image.Image, actual: image.Image) -> Difference fails { Stop } {
+    if expected.w != actual.w || expected.h != actual.h {
+        fail Stop { message: "the sizes differ: expected ${expected.w}x${expected.h}, actual ${actual.w}x${actual.h}" }
+    }
+    let map = flip.compare(expected, actual)
+    let verdict = flip.judge(expected, actual, map)
+    let picture = flip.picture(expected, actual, map, verdict.worst)
+    Difference { verdict: move verdict, picture: move picture }
+}
+
+pub fn save_picture(path: str, picture: image.Image) needs { std.sys.Fs } fails { Stop } {
+    let bytes = image.png_encode(picture.clone()) catch { _ => fail Stop { message: "cannot encode $path" } }
+    write_whole(path, bytes)?
+}
+
+priv fn same() -> flip.Verdict {
+    flip.Verdict { score: 100.0, worst_score: 100.0, worst: flip.Region { x: 0, y: 0, width: 0, height: 0 }, shift: [0.0, 0.0, 0.0], pass: true }
+}
+
+priv fn refused(id: str, error: str) -> SceneResult {
+    let none = Speed { original_ms: 0.0, port_ms: 0.0 }
+    SceneResult { id: id.clone(), error: error.clone(), shots: [], first: none.clone(), steady: none.clone(), pass: false }
+}
+
+pub fn compare_scene(places: Places, id: str) -> SceneResult needs { std.sys.Fs } fails { Stop } {
+    let .Some(original) = load_record(places, "original", id) else { return refused(id, "no baseline: golden capture --side original $id") }
+    let .Some(port) = load_record(places, "port", id) else { return refused(id, "not captured: golden capture --side port $id") }
+    if !original.error.is_empty() { return refused(id, "the original failed: ${original.error}") }
+    if !port.error.is_empty() { return refused(id, "the port failed: ${port.error}") }
+    if original.shots.len() != port.shots.len() { return refused(id, "the original has ${original.shots.len()} shots and the port ${port.shots.len()}") }
+    let shots: Vec<ShotResult> = []
+    let pass = true
+    for i in 0..original.shots.len() {
+        let result = if original.shots[i] == port.shots[i] { ShotResult { id: id.clone(), shot: i, verdict: same(), picture: "" } } else {
+            let found = difference(load_picture(shot_path(places, "original", id, i))?, load_picture(shot_path(places, "port", id, i))?)?
+            let picture = shot_path(places, "compare", id, i)
+            save_picture(picture, found.picture)?
+            ShotResult { id: id.clone(), shot: i, verdict: found.verdict, picture }
+        }
+        pass = pass && result.verdict.pass
+        shots.push(move result)
+    }
+    SceneResult {
+        id: id.clone()
+        error: ""
+        shots: move shots
+        first: Speed { original_ms: original.first_ms, port_ms: port.first_ms }
+        steady: Speed { original_ms: original.steady_ms, port_ms: port.steady_ms }
+        pass
+    }
+}
+
+/// One decimal, for people; JSON keeps every digit.
+pub fn short(value: f64) -> str {
+    let tenths = (std.f64.abs(value) * 10.0 + 0.5).to_u64()
+    "${if value < 0.0 { "-" } else { "" }}${tenths / 10}.${tenths % 10}"
+}
+
+pub fn verdict_line(verdict: flip.Verdict) -> str {
+    let at = verdict.worst
+    "${if verdict.pass { "pass" } else { "FAIL" }}  score ${short(verdict.score)}  worst region ${short(verdict.worst_score)} at ${at.x},${at.y}  shift ${short(verdict.shift[0])} ${short(verdict.shift[1])} ${short(verdict.shift[2])}"
+}
