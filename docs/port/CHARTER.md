@@ -27,6 +27,10 @@ The owner decided on 2026-12-25 not to port Minecraft. This outranks every other
 
 The port covers only files this repository tracks. No film project is ported, and nothing of Jeff's is read, changed or moved.
 
+## This is Jeff's computer
+
+Install nothing outside this repository: no programs, global packages, drivers, services, editor or browser add-ons, and no changes to user settings, `Path` or global skill folders. Repository dependencies and files inside a worktree or `E:\mc-webgpu` are fine. Write machine-wide tools up in `install-later/`. The Blood toolchain was installed before this rule and is listed there.
+
 ## Owner requirements
 
 - 100% coverage. No file is forgotten.

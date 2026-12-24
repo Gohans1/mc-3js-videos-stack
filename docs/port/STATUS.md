@@ -20,6 +20,19 @@ Review: two separate reviewers per category, three for blood-studio. Each seat l
 | films-survey | stopped: almost all Minecraft. Branch t3/survey-film-port-needs kept, not merged | - | - |
 | minecraft-removal | listing what to delete; deletes after the port is done | - | - |
 
+## Reference repositories, asked for on 2026-12-25
+
+The owner listed 23 entries to study. Each gets a file in `reference-repos/`; machine-wide tools go to `install-later/`. Four surveys run first. Their categories then get a worker and two reviewers each, like the rest of the port.
+
+| Survey | Repositories | State |
+| --- | --- | --- |
+| refs-water-sky | Zicore/swash, karanganesan/ocean-live, apekshik/anywater, lovisdotio/cloud-lab, Michalogene/cloud-atlas, maxliebscher WateryJS and AllWeatherJS | running |
+| refs-nature-vfx | SamG-Coder/ProcThreeTree, the other maxliebscher repositories, 00vchannel/00GameDevs-VFX-Library, kevintngo/vfx-forge, sdf-worlds | running |
+| refs-engines | dimforge/rapier, voyager-so/physika, ycwdjb599-hub/ThreadFit, IanCadle/Gelatin, Simon8425/Bacuch-1565, meshy-dev/ThreeRT | running |
+| refs-tools | MengTo/Skills, Jakubantalik/transitions.dev, DeepanshuMishraa/sheet, azakhary/humanoit, Bndrwe/bob, NVlabs/nanolize, Baku | running |
+
+jasonkneen/sdf-worlds returns 404. The screenshots show "Load more", so the owner's list may be longer.
+
 ## Waiting on wave 0
 
 - Needs gpu-core and golden: film-stage (materials, nature, water / lights, shadows, sky, volumetrics / transitions, titles, grade), film-props, film-worlds, real-actor, camera-lab, templates/real-film, blood-studio viewer.
