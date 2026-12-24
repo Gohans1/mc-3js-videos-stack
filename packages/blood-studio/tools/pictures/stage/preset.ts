@@ -58,7 +58,7 @@ function demoAssets() {
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
     const [barrel, person, sky] = await Promise.all([
       loader.loadAsync("demo/barrel.glb"),
-      loader.loadAsync("cast/Female_Adult_08.glb"),
+      loader.loadAsync("cast/Male_Adult_08.glb"),
       new HDRLoader().loadAsync("demo/sky.hdr"),
     ]);
     sky.mapping = THREE.EquirectangularReflectionMapping;
@@ -67,11 +67,11 @@ function demoAssets() {
     keg.position.set(-0.68, 0, -0.15);
     const ball = new THREE.Mesh(new THREE.SphereGeometry(0.17, 64, 48), createPhysicalMaterial("polished-steel"));
     ball.position.set(-0.68, 1.12, -0.15);
-    const lady = new THREE.Group().add(person.scene);
-    lady.position.set(0.22, 0, 0.1);
-    lady.rotation.y = -0.18;
-    for (const part of [ball, lady]) part.traverse((child) => void (child.castShadow = child.receiveShadow = true));
-    return { barrel: keg, person: lady, ball, sky };
+    const actor = new THREE.Group().add(person.scene);
+    actor.position.set(0.22, 0, 0.1);
+    actor.rotation.y = -0.18;
+    for (const part of [ball, actor]) part.traverse((child) => void (child.castShadow = child.receiveShadow = true));
+    return { barrel: keg, person: actor, ball, sky };
   })();
   return demo;
 }

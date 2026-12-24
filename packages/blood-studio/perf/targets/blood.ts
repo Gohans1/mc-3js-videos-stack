@@ -8,7 +8,7 @@ const images = `$visibleImagesDone('#portals > img')`;
 const field = `$q('#access input')`;
 const go = (path: string, ready: string) => ({ eval: `location.hash = '#/${path}'`, done: { ready } });
 
-const FOLDERS = ["People", "Motion", "Animals", "Sound", "Camera"];
+const FOLDERS = ["Camera", "People", "Motion", "Animals", "Everything"];
 const DANCES = ["The Floss", "Take the L", "Fresh", "Hype", "Scenario"];
 
 const blood: Target = {
