@@ -15,7 +15,7 @@ Review: two separate reviewers per category, three for blood-studio. Each seat l
 | blood-core | running | - | - |
 | blood-studio | running | needs 3 reviewers, one as an ordinary user | - |
 | live-studio-spec | running | - | - |
-| issue-writer | preparing | - | - |
+| issue-writer | preparation done, branch t3/blood-windows-port-prep: index, guide, 21 drafts | round 1 waits for free RAM (two seats) | - |
 | shader-skill | running | - | - |
 | films-survey | done, branch t3/survey-film-port-needs | seat A round 1: 3 blockers (film statuses, stock postprocessing effects, lion_edit scripts); seat B round 1: 8 blockers (mc-actor feature gaps, changed camera and walk curves, cartoon kit in 21 films, render jitter, legacy stages, GPU lock, film destination, sound and tools); worker fixing, then fresh reviewers for both seats | - |
 
