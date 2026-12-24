@@ -178,7 +178,7 @@ $ (cd globals && blood check)
 </details>
 
 **Why it matters**
-Most of these are JavaScript names; `.size()`, `.first()` and `.last()` come from other languages. I tried them on purpose and did not count how often they come up, so please weigh them against your own evals. Some need only an alias, as `to_upper` has for the `to_uppercase` row: `toUpperCase` could share that row, and `toString` the `to_string` row.
+Most of these are JavaScript names; `.size()`, `.first()` and `.last()` come from other languages. I tried them on purpose and did not count how often they come up, so please weigh them against your own evals. On `dev`, `dot_call_hint` lets `to_upper` share the `to_uppercase` row (read, not run). `toUpperCase` could do the same, and `toString` could share the `to_string` row.
 
 **Workaround**
 The table. I ran every spelling in it.
