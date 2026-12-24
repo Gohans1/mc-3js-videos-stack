@@ -56,6 +56,8 @@ blood/lib/repo/package.blood	blood	done
 blood/lib/repo/repo.blood	blood	done	
 docs/port/CHARTER.md	docs	done	
 docs/port/STATUS.md	docs	done	
+docs/port/agents-md-proposals.md	docs	done	
+docs/port/blood-guide.md	docs	done	
 docs/port/friction/blood-core.md	docs	done	
 docs/port/ledger/blood-core.tsv	data	done	
 mc.cmd	keep	done	starts the toolchain before any Blood program exists
