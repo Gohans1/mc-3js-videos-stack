@@ -1,0 +1,357 @@
+import * as THREE from "three";
+
+import { type Area, type AreaSpec, type Daylight, type SkyLight, Stage } from "../area";
+import type { Kit } from "../kit";
+import { drawnKey } from "../prints";
+import { screen, text } from "../signs";
+import { fireExtinguisher } from "../things/building";
+import { clock } from "../things/feeds";
+import { deskPhone, keyboard, MONITOR, monitor, mug, papers } from "../things/office";
+import { taskChair } from "../things/security";
+import { airfield, RUNWAY_SPEC, TOWER } from "./runway";
+
+/**
+ * The glass cab on top of the control tower: twelve sides, 31.6 m above the airfield, whose runway lies 372 m off at -x.
+ * Local, ground and clearance controllers sit in that order from +z to -z behind a desk that follows the windows.
+ */
+export const CAB = { sides: 12, foot: 5.2, sill: 1, glass: 2.75, lean: 0.24, ceiling: 3.55, desk: 3.95, height: 31.6, seats: [0.62, 0, -0.62] } as const;
+
+/** Lamps over the desks are turned low so that the glass stays clear; at night only these are lit. */
+const MOOD: Record<Daylight, [number, number, number]> = { day: [0.7, 0.7, 0.7], sunset: [0.5, 0.46, 0.4], night: [0.045, 0.04, 0.034] };
+
+export const TOWER_SPEC: AreaSpec = {
+  name: "tower",
+  room: { min: [-7, 0, -7], max: [7, CAB.ceiling, 7] },
+  eye: [-1, 1.6, 0],
+  spacing: 1.6,
+  near: 0.05,
+  far: 6000,
+  exposure: { day: 0.95, sunset: 1.3, night: 3 },
+  live: { centre: [-160, -20, 0], radius: 250 },
+  outside: Object.fromEntries(Object.entries(RUNWAY_SPEC.outside).map(([d, sky]) => [d, { ...sky, mood: MOOD[d as Daylight] }])) as Record<Daylight, SkyLight>,
+};
+
+const step = (Math.PI * 2) / CAB.sides;
+/** Draws in the frame of the wall at turn `a` (0 is +z, a quarter turn +x): +z points out, the origin is the cab's middle. */
+const toward = (k: Kit, a: number, draw: () => void) => k.at(0, 0, 0, a, draw);
+const RUNWAY_SIDE = -Math.PI / 2;
+
+export async function towerCab(renderer: THREE.WebGLRenderer, opts: { baked?: boolean; daylight?: Daylight } = {}): Promise<Area> {
+  const stage = new Stage();
+  airfield(stage, opts.daylight).position.set(-TOWER.x, -CAB.height, -TOWER.z);
+  const k = stage.kit;
+  shell(k);
+  desks(stage, opts.daylight === "night");
+  middle(k);
+  gallery(k);
+  return stage.finish(renderer, TOWER_SPEC, opts);
+}
+
+function shell(k: Kit) {
+  k.cyl("carpet#3a4046", 5.3, 0.02, 0, -0.02, 0, { sides: CAB.sides, bevel: 0, ry: step / 2 });
+  k.cyl("fabric#2c3034", 6.35, 0.06, 0, CAB.ceiling, 0, { sides: 48, bevel: 0 });
+  k.cyl("paint#e6e6e1", 6.6, 0.4, 0, CAB.ceiling + 0.08, 0, { sides: 48, bevel: 0.08 });
+  for (let i = 0; i < CAB.sides; i++)
+    toward(k, (i + 0.5) * step, () => {
+      const w = 2 * CAB.foot * Math.tan(Math.PI / CAB.sides);
+      k.box("fabric#4a5259", w - 0.02, CAB.sill - 0.04, 0.1, 0, 0, CAB.foot - 0.05, { bevel: 0.006 });
+      k.box("paint#d9dad5", w + 0.1, CAB.sill, 0.1, 0, 0, CAB.foot + 0.06, { bevel: 0.01 });
+      k.box("laminate#33393e", w + 0.02, 0.03, 0.28, 0, CAB.sill - 0.03, CAB.foot - 0.06, { bevel: 0.006 });
+      k.with(new THREE.Matrix4().makeTranslation(0, CAB.sill, CAB.foot).multiply(new THREE.Matrix4().makeRotationX(CAB.lean)), () => {
+        k.sheet("glass#dcebe6", w + 0.62, CAB.glass, 0, CAB.glass / 2, 0, { ry: Math.PI });
+        k.box("paint#24282b", w + 0.1, 0.05, 0.07, 0, 0, 0, { bevel: 0.006 });
+        k.box("paint#24282b", w + 0.66, 0.05, 0.07, 0, CAB.glass - 0.05, 0, { bevel: 0.006 });
+      });
+      // Mullion on the corner, leaning out with the glass.
+      const c = CAB.foot / Math.cos(Math.PI / CAB.sides);
+      const top = c + (CAB.glass * Math.sin(CAB.lean)) / Math.cos(Math.PI / CAB.sides);
+      k.at(0, 0, 0, step / 2, () => {
+        k.pipe("paint#24282b", [[0, CAB.sill, c], [0, CAB.sill + CAB.glass * Math.cos(CAB.lean), top]], 0.036, { sides: 10 });
+      });
+      // Tinted sun films on rollers, pulled down by different amounts on the runway side.
+      const down = [0, 0, 0, 0.5, 0, 0.35, 0.9, 0.62, 0.62, 1.15, 0.3, 0][i]!;
+      k.with(new THREE.Matrix4().makeTranslation(0, CAB.sill + 2.6, CAB.foot + 0.5), () => {
+        k.cyl("alu#8f9497", 0.028, w + 0.36, 0, 0, 0, { axis: "x", sides: 14 });
+        if (!down) return;
+        k.with(new THREE.Matrix4().makeRotationX(CAB.lean), () => {
+          k.sheet("glass#4a5a4c", w + 0.3 - down * 0.2, down, 0, -down / 2, 0, { ry: Math.PI });
+          k.box("alu#8f9497", w + 0.3 - down * 0.2, 0.02, 0.012, 0, -down, 0, { bevel: 0.003 });
+        });
+      });
+      if (i % 2) k.box("rubber#17191b", 0.6, 0.012, 0.1, 0, CAB.sill + 0.001, CAB.foot - 0.1, { bevel: 0.002 });
+    });
+  // Ceiling: ring of dimmed spots over the desks, air outlets, smoke heads.
+  for (let i = 0; i < 12; i++) toward(k, i * step, () => {
+    k.cyl("paint#111315", 0.05, 0.12, 0, CAB.ceiling - 0.12, 3.5, { sides: 20 });
+    k.cyl("mood95#ffe2b8", 0.034, 0.004, 0, CAB.ceiling - 0.123, 3.5, { sides: 20 });
+    if (i % 3 === 0) {
+      k.box("alu#5b5f62", 0.6, 0.02, 0.14, 0, CAB.ceiling - 0.02, 4.7, { bevel: 0.003 });
+      k.cyl("plastic#d9d9d4", 0.05, 0.04, 0.4, CAB.ceiling - 0.04, 2.4, { sides: 20 });
+    }
+  });
+}
+
+const strip = (n: number) => {
+  const flights = [["NW412", "B738", "KBAY", "27"], ["KS2207", "A320", "HLVN", "27"], ["HV118", "B738", "CLDR", "27"], ["CG55", "AT76", "ELSN", "27"], ["NW933", "B738", "HLVN", "27"]] as const;
+  const f = flights[n % flights.length]!;
+  return drawnKey(`strip_${n}`, { w: 0.2, h: 0.025, pxPerM: 2400, roughness: 0.8, draw: (c, w, h) => {
+    c.fillStyle = n % 2 ? "#f3efdf" : "#e6eef2";
+    c.fillRect(0, 0, w, h);
+    c.strokeStyle = "#6d7072";
+    c.lineWidth = 1;
+    for (const u of [0.26, 0.42, 0.6, 0.72, 0.84]) c.strokeRect(w * u, 0, 1, h);
+    c.strokeRect(w * 0.6, h * 0.5, w * 0.4, 1);
+    text(c, f[0], w * 0.02, h * 0.52, h * 0.62, { colour: "#15181b", weight: 700, font: "Consolas, monospace" });
+    text(c, f[1], w * 0.28, h * 0.3, h * 0.38, { colour: "#15181b", font: "Consolas, monospace" });
+    text(c, String(4100 + n * 137), w * 0.28, h * 0.76, h * 0.38, { colour: "#15181b", font: "Consolas, monospace" });
+    text(c, f[2], w * 0.44, h * 0.52, h * 0.5, { colour: "#15181b", font: "Consolas, monospace" });
+    text(c, f[3], w * 0.62, h * 0.28, h * 0.42, { colour: "#15181b", font: "Consolas, monospace" });
+    c.strokeStyle = "#23408a";
+    c.lineWidth = h * 0.07;
+    c.beginPath();
+    c.moveTo(w * (0.74 + (n % 3) * 0.02), h * 0.8);
+    c.lineTo(w * 0.78, h * 0.25);
+    c.lineTo(w * 0.82, h * 0.7);
+    if (n % 2) c.arc(w * 0.92, h * 0.3, h * 0.16, 0, 6);
+    c.stroke();
+  } });
+};
+
+/** Radar picture of the traffic round the field, turning with t. */
+function radar(c: CanvasRenderingContext2D, w: number, h: number, t: number) {
+  c.fillStyle = "#050a0c";
+  c.fillRect(0, 0, w, h);
+  const [cx, cy, r] = [w / 2, h / 2, h * 0.46];
+  c.strokeStyle = "#1f3b40";
+  c.lineWidth = h * 0.003;
+  for (let i = 1; i < 5; i++) {
+    c.beginPath();
+    c.arc(cx, cy, (r * i) / 4, 0, 7);
+    c.stroke();
+  }
+  c.strokeStyle = "#dfe6e2";
+  c.lineWidth = h * 0.008;
+  c.beginPath();
+  c.moveTo(cx - h * 0.035, cy);
+  c.lineTo(cx + h * 0.035, cy);
+  c.stroke();
+  c.setLineDash([h * 0.012, h * 0.012]);
+  c.lineWidth = h * 0.003;
+  c.beginPath();
+  c.moveTo(cx + h * 0.04, cy);
+  c.lineTo(cx + r, cy);
+  c.stroke();
+  c.setLineDash([]);
+  const seen = Math.floor(t / 4.8) * 4.8; // one turn of the aerial
+  for (const [i, [id, x, y, dx, dy, level, kt]] of ([["NW412", 0.62, 0.02, -0.004, 0, "021", 15], ["KS2207", 0.85, -0.36, -0.003, 0.0025, "046", 21], ["HV118", -0.4, 0.05, -0.0045, 0, "038", 23], ["CG55", 0.2, 0.7, 0.003, -0.002, "060", 19], ["N37VA", -0.3, -0.55, 0.0015, 0.001, "012", 9]] as const).entries()) {
+    const [px, py] = [cx + (x + dx * (seen % 90)) * r, cy + (y + dy * (seen % 90)) * r];
+    c.fillStyle = "#62f08c";
+    c.fillRect(px - h * 0.006, py - h * 0.006, h * 0.012, h * 0.012);
+    c.fillStyle = "#2a6d42";
+    for (let j = 1; j < 5; j++) c.fillRect(px - dx * 14 * j * r - h * 0.003, py - dy * 14 * j * r - h * 0.003, h * 0.006, h * 0.006);
+    text(c, id, px + h * 0.03, py - h * 0.035, h * 0.03, { colour: "#62f08c", weight: 500, font: "Consolas, monospace" });
+    text(c, `${level} ${kt}`, px + h * 0.03, py - h * 0.004, h * 0.03, { colour: "#62f08c", weight: 500, font: "Consolas, monospace" });
+    c.strokeStyle = "#2f7d4c";
+    c.beginPath();
+    c.moveTo(px, py);
+    c.lineTo(px + h * 0.028, py - h * 0.02);
+    c.stroke();
+    if (i === 0) text(c, "ILS 27", w * 0.03, h * 0.05, h * 0.035, { colour: "#c9d2cf", weight: 500, font: "Consolas, monospace" });
+  }
+  text(c, `${clock(t)} Z`, w * 0.97, h * 0.05, h * 0.035, { colour: "#c9d2cf", weight: 500, align: "right", font: "Consolas, monospace" });
+}
+
+/** Wind, pressure and the runway in use: the figures read out with every clearance. */
+function weather(c: CanvasRenderingContext2D, w: number, h: number, t: number) {
+  c.fillStyle = "#06090b";
+  c.fillRect(0, 0, w, h);
+  const gust = (n: number) => Math.round(8 + 2 * Math.sin(Math.floor(t / 2) * 1.7 + n));
+  const [cx, cy, r] = [w * 0.27, h * 0.5, h * 0.38];
+  c.strokeStyle = "#8fa3a8";
+  c.lineWidth = h * 0.012;
+  c.beginPath();
+  c.arc(cx, cy, r, 0, 7);
+  c.stroke();
+  const a = ((262 + 6 * Math.sin(Math.floor(t / 2))) * Math.PI) / 180;
+  c.strokeStyle = "#ffd23e";
+  c.lineWidth = h * 0.03;
+  c.beginPath();
+  c.moveTo(cx + Math.sin(a) * r, cy - Math.cos(a) * r);
+  c.lineTo(cx + Math.sin(a) * r * 0.35, cy - Math.cos(a) * r * 0.35);
+  c.stroke();
+  text(c, `${gust(0)}`, cx, cy, h * 0.24, { align: "center", colour: "#ffffff" });
+  for (const [i, [label, value]] of ([["RWY", "27"], ["QNH", "30.02"], ["VIS", "10 SM"], ["TEMP", "17/9"]] as const).entries()) {
+    text(c, label, w * 0.56, h * (0.16 + i * 0.23), h * 0.1, { colour: "#8fa3a8", weight: 500 });
+    text(c, value, w * 0.97, h * (0.16 + i * 0.23), h * 0.16, { colour: i ? "#ffffff" : "#62f08c", align: "right" });
+  }
+}
+
+/** Radio panel: rows of lit keys with frequencies. */
+const RADIO = drawnKey("tower_radio", { w: 0.3, h: 0.2, pxPerM: 2000, lit: 0.8, draw: (c, w, h) => {
+  c.fillStyle = "#1b1e21";
+  c.fillRect(0, 0, w, h);
+  const keys = ["TWR 118.700", "GND 121.900", "CLR 119.250", "APP 124.350", "GUARD 121.5", "ATIS 127.85", "FIRE 1", "OPS", "MET", "TWR 2", "RAMP N", "RAMP S"];
+  for (const [i, words] of keys.entries()) {
+    const [x, y] = [w * (0.03 + (i % 3) * 0.325), h * (0.05 + Math.floor(i / 3) * 0.24)];
+    c.fillStyle = i === 0 ? "#2f9b54" : i === 6 ? "#9b2a22" : i === 4 ? "#a67a18" : "#3c4a57";
+    c.beginPath();
+    c.roundRect(x, y, w * 0.295, h * 0.2, h * 0.02);
+    c.fill();
+    text(c, words, x + w * 0.147, y + h * 0.1, h * 0.062, { align: "center", weight: 600, max: w * 0.27 });
+  }
+} });
+
+function desks(stage: Stage, night: boolean) {
+  const k = stage.kit;
+  const { desk } = CAB;
+  const lit = night ? 0.3 : 1.3;
+  // Eleven short tops make the curve, from +z round the runway side to -z.
+  for (let i = -5; i <= 5; i++) {
+    const a = RUNWAY_SIDE + i * 0.21;
+    toward(k, a, () => {
+      k.box("laminate#8b8577", 0.94, 0.03, 0.86, 0, 0.7, desk, { bevel: 0.005 });
+      k.box("wood#6f5336", 0.94, 0.034, 0.03, 0, 0.698, desk - 0.43, { bevel: 0.01 });
+      k.box("paint#2f353a", 0.9, 0.6, 0.02, 0, 0.09, desk + 0.3, { bevel: 0.002 });
+      if (Math.abs(i) % 2) k.box("paint#2f353a", 0.03, 0.7, 0.78, 0, 0, desk + 0.02, { bevel: 0.004 });
+      // Raked face under the sill with the radio panels and phones let into it.
+      k.box("paint#24292d", 0.92, 0.26, 0.03, 0, 0.73, desk + 0.42, { rx: 0.35, bevel: 0.004 });
+    });
+  }
+  const put = (a: number, x: number, z: number, turn: number, w: number, h: number, y: number, draw: Parameters<typeof screen>[2], every: number) => {
+    const holder = new THREE.Group();
+    holder.rotation.y = a;
+    const s = screen(w, h, draw, { x, y, z, ry: Math.PI + turn, rx: 0 }, { lit, pxPerM: 1500, key: (t) => Math.floor(t / every) });
+    holder.add(s.mesh);
+    stage.add(holder);
+    stage.tick(s.update);
+  };
+  for (const [i, off] of CAB.seats.entries()) {
+    const a = RUNWAY_SIDE - off;
+    toward(k, a, () => {
+      // Screens stand low so that nothing hides the runway.
+      for (const [x, turn] of [[-0.36, 0.22], [0.3, -0.18]] as const) k.at(x, 0.6, desk + 0.2, Math.PI + turn, () => k.with(new THREE.Matrix4().makeScale(0.92, 0.92, 0.92), () => monitor(k)));
+      k.with(new THREE.Matrix4().makeTranslation(0.62, 0.79, desk + 0.36).multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(-0.4, Math.PI, 0, "YXZ"))), () => {
+        k.box("plastic#17191b", 0.32, 0.22, 0.03, 0, -0.03, -0.016, { bevel: 0.004 });
+        k.print(RADIO, 0.3, 0.2, 0, 0.08, 0.001);
+      });
+      k.at(-0.02, 0.73, desk - 0.16, Math.PI + 0.05, () => keyboard(k));
+      // Strip board: a raked metal tray with rails of paper strips.
+      k.with(new THREE.Matrix4().makeTranslation(-0.62, 0.745, desk - 0.12).multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(-0.16, Math.PI, 0, "YXZ"))), () => {
+        k.box("paint#3a4045", 0.24, 0.02, 0.42, 0, 0, 0, { bevel: 0.004 });
+        for (const s of [-1, 1]) k.box("alu", 0.008, 0.012, 0.4, s * 0.112, 0.02, 0, { bevel: 0.002 });
+        for (let n = 0; n < 6 + i; n++) {
+          const z = 0.17 - n * 0.031 - (n > 3 ? 0.05 : 0);
+          k.box(n % 2 ? "plastic#b3a23a" : "plastic#3a6ea3", 0.21, 0.007, 0.028, 0, 0.02, z, { bevel: 0.002 });
+          k.print(strip(n + i * 3), 0.2, 0.025, 0, 0.0278, z, { rx: -Math.PI / 2 });
+        }
+      });
+      k.at(0.42, 0.73, desk - 0.24, Math.PI - 0.3, () => papers(k, 2 + i, i + 4));
+      if (i !== 1) k.at(0.68, 0.73, desk - 0.1, 0, () => mug(k, i ? "#8c2f2a" : "#e6e3da"));
+      headset(k, -0.92, 0.73, desk - 0.05);
+      k.pipe("rubber#141516", [[0.62, 0.76, desk + 0.2], [0.66, 0.78, desk + 0.02], [0.74, 0.735, desk - 0.12], [0.6, 0.735, desk - 0.3]], 0.004, { bend: 0.05, sides: 6 });
+    });
+    stage.piece(["Local controller's chair", "Ground controller's chair", "Clearance controller's chair"][i]!, (p) => taskChair(p, "#2a2f38"), [Math.sin(a) * 3.05, 0, Math.cos(a) * 3.05], a + Math.PI / 2 + Math.PI + (i - 1) * 0.12);
+    put(a, -0.36 - Math.sin(0.22) * MONITOR.z * 0.92, desk + 0.2 - Math.cos(0.22) * (MONITOR.z * 0.92 + 0.001), 0.22, MONITOR.w * 0.92, MONITOR.h * 0.92, 0.6 + MONITOR.y * 0.92, radar, 4.8);
+    put(a, 0.3 + Math.sin(0.18) * MONITOR.z * 0.92, desk + 0.2 - Math.cos(0.18) * (MONITOR.z * 0.92 + 0.001), -0.18, MONITOR.w * 0.92, MONITOR.h * 0.92, 0.6 + MONITOR.y * 0.92, weather, 2);
+  }
+  // Weather and clock hang over the glass, read with the head up.
+  for (const [a, draw, every] of [[RUNWAY_SIDE + 0.31, weather, 2], [RUNWAY_SIDE - 0.31, (c: CanvasRenderingContext2D, w: number, h: number, t: number) => {
+    c.fillStyle = "#050505";
+    c.fillRect(0, 0, w, h);
+    text(c, clock(t), w / 2, h * 0.42, h * 0.42, { align: "center", colour: "#ff4a36", font: "Consolas, monospace" });
+    text(c, "UTC", w / 2, h * 0.82, h * 0.16, { align: "center", colour: "#c9a29a" });
+  }, 1]] as const) {
+    toward(k, a, () => {
+      k.box("plastic#17191b", 0.66, 0.3, 0.05, 0, 3.1, 4.95, { bevel: 0.006 });
+      for (const s of [-0.2, 0.2]) k.cyl("steel#6f7375", 0.008, 0.2, s, 3.38, 4.95, { sides: 8 });
+    });
+    put(a, 0, 4.924, 0, 0.62, 0.26, 3.25, draw, every);
+  }
+  // Signal lamp on its cord, for aircraft whose radio has failed, and two pairs of binoculars on the sill.
+  toward(k, RUNWAY_SIDE + 0.8, () => {
+    k.pipe("rubber#141516", [[0, CAB.ceiling, 4.2], [0, 2.32, 4.2]], 0.004, { sides: 6 });
+    k.cyl("paint#2f3a34", 0.085, 0.2, 0, 2.2, 4.25, { axis: "z", sides: 28 });
+    k.cyl("glassDark", 0.076, 0.006, 0, 2.2, 4.354, { axis: "z", sides: 28 });
+    k.box("plastic#17191b", 0.035, 0.13, 0.05, 0, 2, 4.2, { rx: 0.15, bevel: 0.008 });
+    k.box("paint#2f3a34", 0.02, 0.04, 0.12, 0, 2.285, 4.25, { bevel: 0.004 });
+  });
+  for (const [a, turn] of [[RUNWAY_SIDE - 0.3, 0.4], [RUNWAY_SIDE + 0.95, -0.7]] as const) toward(k, a, () => k.at(0, CAB.sill, 5.03, turn, () => binoculars(k)));
+}
+
+/** Binoculars standing on their eyepieces' side, 17 cm long. */
+export function binoculars(k: Kit) {
+  for (const s of [-1, 1]) {
+    k.cyl("rubber#16181a", 0.033, 0.075, s * 0.045, 0.034, 0.05, { axis: "z", sides: 24, bevel: 0.004 });
+    k.cyl("glassDark", 0.027, 0.002, s * 0.045, 0.034, 0.0875, { axis: "z", sides: 24 });
+    k.cyl("rubber#1d2023", 0.027, 0.07, s * 0.036, 0.034, -0.02, { axis: "z", sides: 24, bevel: 0.008 });
+    k.cyl("rubber#101112", 0.021, 0.035, s * 0.032, 0.034, -0.07, { axis: "z", sides: 20, bevel: 0.004 });
+  }
+  k.cyl("plastic#24272a", 0.012, 0.07, 0, 0.044, -0.01, { axis: "z", sides: 16 });
+}
+
+function headset(k: Kit, x: number, y: number, z: number) {
+  k.geo("plastic#17191b", new THREE.TorusGeometry(0.075, 0.006, 8, 24, Math.PI).rotateX(-1.35), new THREE.Matrix4().setPosition(x, y + 0.018, z));
+  for (const s of [-1, 1]) k.cyl("rubber#141516", 0.034, 0.024, x + s * 0.075, y, z + 0.01, { sides: 22, bevel: 0.008 });
+  k.pipe("plastic#17191b", [[x - 0.075, y + 0.015, z + 0.03], [x - 0.06, y + 0.012, z + 0.11], [x - 0.02, y + 0.012, z + 0.14]], 0.003, { bend: 0.03, sides: 6 });
+}
+
+/** Behind the controllers: the supervisor's island, the stair well with its rail, kettle corner. */
+function middle(k: Kit) {
+  k.at(-0.1, 0, 0, RUNWAY_SIDE, () => {
+    k.box("laminate#8b8577", 2.2, 0.03, 0.8, 0, 0.74, 0, { bevel: 0.005 });
+    k.box("paint#2f353a", 2.1, 0.7, 0.03, 0, 0.03, 0.3, { bevel: 0.004 });
+    for (const s of [-1, 1]) k.box("paint#2f353a", 0.04, 0.74, 0.76, s * 1.06, 0, 0, { bevel: 0.004 });
+    k.at(-0.45, 0.77, 0.12, Math.PI + 0.1, () => monitor(k, RADIO_LOG));
+    k.at(-0.4, 0.77, -0.2, Math.PI, () => keyboard(k));
+    k.at(0.75, 0.77, 0.1, Math.PI - 0.2, () => deskPhone(k));
+    k.box("plastic#a81b1b", 0.2, 0.05, 0.2, 0.48, 0.77, 0.12, { bevel: 0.012, rx: 0.12 });
+    k.box("plastic#8c1616", 0.055, 0.034, 0.2, 0.42, 0.82, 0.12, { bevel: 0.012, rx: 0.12 });
+    k.at(0.2, 0.77, -0.16, Math.PI + 0.3, () => papers(k, 4, 9));
+    k.at(0.95, 0.77, -0.24, 0, () => mug(k, "#28506e"));
+    for (const [i, c] of ["#22364f", "#7b2320", "#25282b"].entries()) k.box(`plastic${c}`, 0.24, 0.045, 0.31, -0.95, 0.77 + i * 0.047, 0.1, { ry: i * 0.09 - 0.1, bevel: 0.004 });
+  });
+  k.at(0.95, 0, 0.1, 0, () => taskChair(k, "#2a2f38"));
+  // Stairs down, railed on three sides.
+  k.box("rubber#0b0c0d", 1.1, 0.012, 2.6, 3.1, 0.001, 1.4, { bevel: 0 });
+  for (let i = 0; i < 7; i++) k.box("tread#6f7375", 1.0, 0.03, 0.27, 3.1, 0.012 - i * 0.0004, 0.3 + i * 0.28, { bevel: 0.003 });
+  for (const y of [0.5, 1.02]) k.pipe("steel#9a9ea1", [[2.55, y, 0.05], [2.55, y, 2.72], [3.65, y, 2.72], [3.65, y, 0.05]], y > 1 ? 0.021 : 0.012, { bend: 0.06, sides: 14 });
+  for (const [x, z] of [[2.55, 0.05], [2.55, 1.4], [2.55, 2.72], [3.65, 2.72], [3.65, 1.4], [3.65, 0.05]] as const) k.cyl("steel#9a9ea1", 0.019, 1.02, x, 0, z, { sides: 16 });
+  // Low cupboards round the back, with a kettle, cups and a printer.
+  for (let i = 0; i < 4; i++) toward(k, Math.PI / 2 + 0.62 + i * 0.25, () => {
+    k.box("laminate#565e65", 1.02, 0.82, 0.46, 0, 0, 4.72, { bevel: 0.005 });
+    k.box("laminate#8b8577", 1.06, 0.03, 0.5, 0, 0.82, 4.71, { bevel: 0.005 });
+    for (const s of [-1, 1]) {
+      k.box("laminate#5d656c", 0.49, 0.72, 0.016, s * 0.255, 0.06, 4.485, { bevel: 0.003 });
+      k.box("steel", 0.1, 0.01, 0.014, s * 0.1, 0.7, 4.47, { bevel: 0.002 });
+    }
+    if (i === 1) {
+      k.lathe("steel", [[0.07, 0], [0.078, 0.02], [0.07, 0.19], [0.05, 0.215], [0, 0.22]], 0.2, 0.85, 4.7, { sides: 30 });
+      k.pipe("plastic#17191b", [[0.26, 0.88, 4.7], [0.31, 0.92, 4.7], [0.31, 1.03, 4.7], [0.25, 1.05, 4.7]], 0.009, { bend: 0.03, sides: 8 });
+      for (const [n, x] of [-0.3, -0.19, -0.1].entries()) k.at(x, 0.85, 4.62 + n * 0.05, n, () => mug(k, ["#e6e3da", "#6f8a4a", "#d9a441"][n]));
+    }
+    if (i === 2) {
+      k.box("plastic#c9cac6", 0.44, 0.24, 0.36, 0, 0.85, 4.7, { bevel: 0.015 });
+      k.box("plastic#3b3f43", 0.4, 0.02, 0.2, 0, 1.09, 4.72, { bevel: 0.006 });
+    }
+  });
+  toward(k, Math.PI / 2 - 0.62, () => k.at(0, 0.15, CAB.foot - 0.12, Math.PI, () => fireExtinguisher(k)));
+}
+
+const RADIO_LOG = drawnKey("tower_log", { w: MONITOR.w, h: MONITOR.h, lit: 0.9, pxPerM: 1500, draw: (c, w, h) => {
+  c.fillStyle = "#e9ecec";
+  c.fillRect(0, 0, w, h);
+  c.fillStyle = "#23364d";
+  c.fillRect(0, 0, w, h * 0.09);
+  text(c, "TOWER LOG   RUNWAY 27 IN USE", w * 0.02, h * 0.048, h * 0.05);
+  const rows = ["1405  WATCH TAKEN OVER, ALL SYSTEMS NORMAL", "1412  RUNWAY INSPECTION COMPLETE, SURFACE DRY", "1418  BIRD PATROL ON TAXIWAY A", "1426  FIRE CATEGORY 7 CONFIRMED", "1433  EDGE LAMP 14 OUT, REPORTED", "1440  WIND 260 / 8 KT"];
+  for (const [i, r] of rows.entries()) text(c, r, w * 0.03, h * (0.17 + i * 0.1), h * 0.045, { colour: "#1d2226", weight: 500, font: "Consolas, monospace" });
+} });
+
+/** Narrow walkway and rail outside the glass, and the edge of the roof. */
+function gallery(k: Kit) {
+  k.cyl("concrete#b0ada5", 6.6, 0.3, 0, -0.62, 0, { sides: 24, bevel: 0.02 });
+  for (let i = 0; i < 24; i++) toward(k, (i / 24) * Math.PI * 2, () => {
+    k.cyl("steel#8d9190", 0.02, 1.05, 0, -0.32, 6.45, { sides: 10 });
+    for (const y of [0.2, 0.72]) k.box("steel#8d9190", 1.7, 0.03, 0.03, 0, y, 6.45, { bevel: 0.01 });
+  });
+}

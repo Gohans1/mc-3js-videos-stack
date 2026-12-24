@@ -24,6 +24,7 @@ export const AIRCRAFT = {
   floor: 2.69,
   nose: 4.09,
   main: 19.69,
+  track: 2.86,
   seatWindows: { first: 6.48, last: 29.6, pitch: 0.508, y: 3.65 },
   engine: { x: 4.83, y: 1.5, inlet: 13.36 },
 } as const;
@@ -348,6 +349,30 @@ function wing(k: Kit, side: number) {
   k.box(side < 0 ? "glow2#ff3a2a" : "glow2#35ff6a", 0.05, 0.05, 0.2, side * 16.42, 3.87, 23.02, { bevel: 0.015 });
 }
 
+/** Flaps run out behind the trailing edge and slats out ahead of the leading edge, both turned nose down by the setting. */
+function flaps(k: Kit, side: number, degrees: number) {
+  const out = Math.min(1, degrees / 30);
+  const swing = (degrees * Math.PI) / 180;
+  const hinged = (mat: Mat, x0: number, x1: number, at: (x: number) => readonly [number, number], chord: number, angle: number, thick: number) => {
+    const [a, b] = [at(x0), at(x1)];
+    const from = new THREE.Vector3(side * x0, a[0], a[1]);
+    const axis = new THREE.Vector3(side * x1, b[0], b[1]).sub(from).multiplyScalar(side).normalize();
+    const turn = new THREE.Matrix4().makeTranslation(from.x, from.y, from.z).multiply(new THREE.Matrix4().makeRotationAxis(axis, angle)).multiply(new THREE.Matrix4().makeTranslation(-from.x, -from.y, -from.z));
+    k.with(turn, () => surface(k, mat, [{ x: x0, y: a[0], le: a[1], te: a[1] + chord, t: thick }, { x: x1, y: b[0], le: b[1], te: b[1] + chord * 0.86, t: thick }], side));
+  };
+  const behind = (x: number, share: number, drop: number): readonly [number, number] => {
+    const w = wingAt(x);
+    return [w.y - drop, w.te - (w.te - w.le) * share];
+  };
+  // Double-slotted: a main panel and a smaller one behind it.
+  for (const [x0, x1, chord] of [[2.2, 5.58, 1.25], [5.74, 11.55, 1.05]] as const) {
+    hinged("paint#b4b8ba", x0, x1, (x) => { const [y, z] = behind(x, 0.2 - 0.12 * out, 0.1 + 0.08 * out); return [y, z]; }, chord, swing * 0.7, 0.16);
+    hinged("paint#b4b8ba", x0, x1, (x) => { const [y, z] = behind(x, 0.2 - 0.12 * out, 0.12 + 0.12 * out + chord * 0.92 * Math.sin(swing * 0.7)); return [y, z + chord * 0.96 * Math.cos(swing * 0.7)]; }, chord * 0.42, swing * 1.25, 0.14);
+  }
+  for (const [x0, x1] of [[5.8, 8.2], [8.26, 10.7], [10.76, 13.2], [13.26, 15.9]] as const)
+    hinged("steel#c4c8ca", x0, x1, (x) => { const w = wingAt(x); return [w.y - 0.06 - 0.1 * out, w.le - 0.3 * out - 0.08]; }, 0.52, -0.42 * out, 0.22);
+}
+
 /** CFM56 style nacelle: flat-bottomed inlet, fan, exhaust, pylon. */
 function engine(k: Kit, side: number) {
   const { x, y, inlet } = AIRCRAFT.engine;
@@ -417,9 +442,12 @@ function fanBlade() {
   return mesh(position);
 }
 
-function gear(k: Kit) {
-  const strut = "paint#c9ccce";
-  k.at(0, 0, AIRCRAFT.nose, 0, () => {
+const STRUT = "paint#c9ccce";
+
+/** Nose gear with the ground under its wheels at the origin. */
+export function noseGear(k: Kit) {
+  const strut = STRUT;
+  {
     for (const s of [-1, 1]) k.with(new THREE.Matrix4().makeTranslation(s * 0.2, 0.345, 0), () => tyre(k, 0.345, 0.2));
     k.cyl("chrome", 0.045, 0.45, 0, 0.36, 0, { sides: 20 });
     k.cyl(strut, 0.085, 1, 0, 0.78, 0, { sides: 22 });
@@ -434,9 +462,13 @@ function gear(k: Kit) {
         k.box("paint#a81b1b", 0.027, 0.42, 0.025, 0, -0.2, 0.62, { bevel: 0 });
         k.print(plateKey("WB", 0.36, 0.2, "#e8eaea", "#1d3a5c"), 0.36, 0.2, s * 0.0135, 0, -0.1, { ry: (s * Math.PI) / 2 });
       });
-  });
-  for (const s of [-1, 1])
-    k.at(s * 2.86, 0, AIRCRAFT.main, 0, () => {
+  }
+}
+
+/** Main gear of side s (1 is starboard) with the ground under its wheels at the origin. */
+export function mainGear(k: Kit, s: number) {
+  const strut = STRUT;
+  {
       for (const d of [-1, 1]) k.with(new THREE.Matrix4().makeTranslation(d * 0.43, 0.565, 0), () => tyre(k, 0.565, 0.4));
       k.cyl(strut, 0.06, 1, 0, 0.565, 0, { axis: "x", sides: 18 });
       k.cyl("chrome", 0.075, 0.5, 0, 0.58, 0, { sides: 22 });
@@ -445,7 +477,7 @@ function gear(k: Kit) {
       k.pipe("steel", [[0, 1.05, 0.14], [0, 0.82, 0.34], [0, 0.6, 0.1]], 0.03);
       k.pipe("rubber", [[0.1, 0.7, 0.05], [0.14, 1.2, 0.12], [0.1, 1.9, 0.1]], 0.012, { bend: 0.1 });
       k.box("gloss#e8eaea", 0.03, 0.85, 0.7, s * 0.2, 1.1, 0, { rz: -s * 0.05, bevel: 0.008 });
-    });
+  }
 }
 
 /** Aircraft tyre with rain grooves and a bolted hub, axle along x, centred on the origin. */
@@ -643,6 +675,8 @@ export interface AirlinerOptions {
   /** Openings that are cut out; what is seen inside is up to the area. */
   open?: readonly (keyof typeof DOORS)[];
   gear?: boolean;
+  /** Trailing-edge flap angle in degrees: 0 parked and cruising, 5 for take-off, 30 for landing. The leading-edge slats go out with them. */
+  flaps?: number;
 }
 
 export function airliner(k: Kit, opts: AirlinerOptions = {}) {
@@ -655,6 +689,10 @@ export function airliner(k: Kit, opts: AirlinerOptions = {}) {
     engine(k, s);
   }
   tail(k);
-  if (opts.gear !== false) gear(k);
+  if (opts.gear !== false) {
+    k.at(0, 0, AIRCRAFT.nose, 0, () => noseGear(k));
+    for (const s of [-1, 1]) k.at(s * AIRCRAFT.track, 0, AIRCRAFT.main, 0, () => mainGear(k, s));
+  }
+  if (opts.flaps) for (const s of [-1, 1]) flaps(k, s, opts.flaps);
   details(k, openings);
 }

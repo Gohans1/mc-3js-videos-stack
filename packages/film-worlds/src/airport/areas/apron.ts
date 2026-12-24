@@ -6,6 +6,7 @@ import type { Kit } from "../kit";
 import { model } from "../models";
 import { plateKey } from "../prints";
 import { airliner, DOORS } from "../things/aircraft";
+import { ridge, treeLine } from "../things/airfield";
 import { serviceDoor } from "../things/building";
 import { baggageCart, chock, cone, uldContainer, uldDolly } from "../things/carts";
 import { BAGS, lyingBag } from "../things/luggage";
@@ -215,35 +216,9 @@ function far(k: Kit) {
     k.box("paint#7d878d", w * 0.8, h * 0.78, 0.4, x, 0, z - d / 2 - 0.2);
     k.box("paint#8e979c", w + 1, 0.8, d + 1, x, h, z);
   }
-  // Trees along the fence: ragged clumps, dark against the hills.
-  const random = mulberry32(77);
-  for (let i = 0; i < 300; i++) {
-    const x = -880 + (i / 300) * 1760 + random() * 6;
-    const h = 7 + random() * 8;
-    k.geo(`grass${["#2f3b22", "#384628", "#29351f"][i % 3]}`, crown(h * 0.55, h, i), new THREE.Matrix4().setPosition(x, 0, -470 - random() * 60));
-  }
-  for (const [z, h, colour, seed] of [[-1000, 60, "#4c5a4b", 3], [-1250, 120, "#5d6d72", 9]] as const) {
-    const shape = new THREE.Shape([new THREE.Vector2(-1300, -4)]);
-    for (let i = 0; i <= 80; i++) {
-      const u = i / 80;
-      shape.lineTo(-1300 + u * 2600, h * (0.35 + 0.3 * Math.sin(u * 7 + seed) + 0.2 * Math.sin(u * 17 + seed * 2) + 0.08 * Math.sin(u * 43 + seed)));
-    }
-    shape.lineTo(1300, -4);
-    k.extrude(`grass${colour}`, shape, 1, { bevel: 0, matrix: new THREE.Matrix4().setPosition(0, 0, z) });
-  }
-}
-
-function crown(r: number, h: number, seed: number) {
-  const g = new THREE.IcosahedronGeometry(1, 2);
-  const p = g.getAttribute("position");
-  const v = new THREE.Vector3();
-  for (let i = 0; i < p.count; i++) {
-    v.fromBufferAttribute(p, i);
-    const n = 1 + 0.22 * Math.sin(v.x * 5 + seed) * Math.sin(v.y * 6 + seed * 1.7) + 0.16 * Math.sin(v.z * 9 + seed * 2.3);
-    p.setXYZ(i, v.x * r * n, h * 0.5 + v.y * h * 0.52 * n, v.z * r * n);
-  }
-  g.computeVertexNormals();
-  return g;
+  treeLine(k, -880, 880, -470, 300, 77);
+  ridge(k, -1000, 60, "#4c5a4b", 3);
+  ridge(k, -1250, 120, "#5d6d72", 9);
 }
 
 async function equipment(stage: Stage) {

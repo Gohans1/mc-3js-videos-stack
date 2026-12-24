@@ -17,13 +17,16 @@ import { hilltop, HILLTOP_SPEC } from "./areas/hilltop";
 import { hold, HOLD_SPEC } from "./areas/hold";
 import { HOUSE_SPEC, houseFront } from "./areas/house";
 import { INTERVIEW_SPEC, interviewRoom } from "./areas/interview";
+import { KERB_SPEC, kerbside } from "./areas/kerb";
 import { lavatory, LAVATORY_SPEC } from "./areas/lavatory";
 import { lounge, LOUNGE_SPEC } from "./areas/lounge";
 import { office, OFFICE_SPEC } from "./areas/office";
 import { PASSPORT_SPEC, passportControl } from "./areas/passport";
 import { reclaim, RECLAIM_SPEC } from "./areas/reclaim";
+import { runway, RUNWAY_SPEC } from "./areas/runway";
 import { security, SECURITY_SPEC } from "./areas/security";
 import { simulatorHall, SIMULATOR_SPEC } from "./areas/simulator";
+import { towerCab, TOWER_SPEC } from "./areas/tower";
 
 export type AreaBuilder = (renderer: THREE.WebGLRenderer, opts?: { baked?: boolean; daylight?: Daylight }) => Promise<Area>;
 
@@ -44,13 +47,16 @@ export const AREAS = {
   hold: { spec: HOLD_SPEC, build: hold },
   house: { spec: HOUSE_SPEC, build: houseFront },
   interview: { spec: INTERVIEW_SPEC, build: interviewRoom },
+  kerb: { spec: KERB_SPEC, build: kerbside },
   lavatory: { spec: LAVATORY_SPEC, build: lavatory },
   lounge: { spec: LOUNGE_SPEC, build: lounge },
   office: { spec: OFFICE_SPEC, build: office },
   passport: { spec: PASSPORT_SPEC, build: passportControl },
   reclaim: { spec: RECLAIM_SPEC, build: reclaim },
+  runway: { spec: RUNWAY_SPEC, build: runway },
   security: { spec: SECURITY_SPEC, build: security },
   simulator: { spec: SIMULATOR_SPEC, build: simulatorHall },
+  tower: { spec: TOWER_SPEC, build: towerCab },
 } as const satisfies Record<string, { spec: AreaSpec; build: AreaBuilder }>;
 
 export type AreaName = keyof typeof AREAS;
