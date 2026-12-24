@@ -3,8 +3,8 @@
 - **Labels:** bug, compiler
 - **Template:** compiler_bug.md
 - **Reproduced:** 3 of 3 with `check.blood`, from the text below, 25 December 2026
-- **On dev:** `compiler/diag/render/hints.blood:554` (`DOT_CALL_HINTS`) and `:356` (the field hint covers `len`, `is_empty` and `cap`) do not list the methods, and `foreign_name` (`compiler/syntax/parse_foreign.blood:555`) does not list the globals, at `f5d52e8a` (read, not run). The unrelated suggestion for `Math` looks fixed there by #4118
-- **Existing issues checked:** #4166 and #4287 (merged PRs that extended these tables), #4360 (merged; by reading, it drops the wrong guess for `Math` on `dev`), #2437 and #2449 (other wrong or empty messages for unknown methods); searches: `startsWith`, `includes`, `toFixed`, `no method`, `parseFloat`, `Math\.`, `JSON\.`
+- **On dev:** `compiler/diag/render/hints.blood:554` (`DOT_CALL_HINTS`) and `:356` (the field hint covers `len`, `is_empty` and `cap`) do not list the methods, and `foreign_name` (`compiler/syntax/parse_foreign.blood:555`) does not list the globals, at `f5d52e8a` (read, not run). The unrelated suggestion for `Math` looks fixed there by #4360
+- **Existing issues checked:** #4166 and #4287 (merged PRs that extended these tables), #4360 (merged; by reading, it drops the wrong guess for `Math` on `dev`), #697 and #4453 (open PRs that edit the same table or function, for `to_owned` and for `Vec` methods on arrays; neither covers these names), #2437 and #2449 (other wrong or empty messages for unknown methods); searches: `startsWith`, `includes`, `toFixed`, `no method`, `parseFloat`, `Math\.`, `JSON\.`
 
 ---
 

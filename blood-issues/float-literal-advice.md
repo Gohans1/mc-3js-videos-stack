@@ -84,6 +84,6 @@ Write `2.0`, `0.0` and so on.
 - Rejected code that should be accepted, or a misleading diagnostic
 
 **Related**
-#123, #2444
+#123, #2444, #3895 (open, with a patch for literals that nothing types, close to the second error here)
 
 Reported by Gohans1, drafted with Claude Code (claude-opus-5-6).

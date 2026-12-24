@@ -18,7 +18,7 @@
 Windows 11 Pro 10.0.26300, x86_64; clang 23.1.7
 
 **Problem**
-A refusal from the compiler carries a code, such as `type_mismatch` or `argument_arity_mismatch`. Blood ships a good table of 92 codes, each with its meaning and fix: `share/blood/skill/references/errors.md` in the 0.0.22 Windows install. I found no command that shows it, and neither `blood --help-all` nor any `blood guide` topic says that it is there. `blood guide effects` names 12 of the 92 codes, and `blood guide traps` names 10.
+A refusal from the compiler carries a code, such as `type_mismatch` or `argument_arity_mismatch`. Blood ships a good table of 92 codes, each with its meaning and fix: `share/blood/skill/references/errors.md` in the 0.0.22 Windows install. I found no command that shows it, and neither `blood --help-all` nor any `blood guide` topic says that it is there. All `blood guide` topics together name 32 of the 92 codes.
 
 **Command**
 

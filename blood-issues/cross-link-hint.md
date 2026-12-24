@@ -4,7 +4,7 @@
 - **Template:** none (a comment)
 - **Reproduced:** 3 of 3 with `check.blood`, from the text below, 25 December 2026
 - **On dev:** no hint in `compiler/drive_core/toolchain/link_toolchain.blood` covers a missing macOS SDK on another system, and `docs/targets.md:11-12` does not say that the macOS targets need one, while its iOS rows (`:21`) do say "on macOS (Xcode SDK)", at `f5d52e8a` (read, not run)
-- **Existing issues checked:** #2296 (its suggested fix is for ELF targets only, and its patch only for a Mac without `ld.lld`), #1973 (Fedora with a sysroot installed), #3033 (`blood run --target` on Windows; already shows the Linux half of this), #2551 (native Linux without GCC's files); searches: `lSystem`, `ld64.lld`, `macos-arm64`. None has a macOS target on another system
+- **Existing issues checked:** #2296 (its suggested fix is for ELF targets only, and its patch only for a Mac without `ld.lld`), #1973 (Fedora with a sysroot installed), #3033 (`blood run --target` on Windows; already shows the Linux half of this), #2551 (native Linux without GCC's files), #1442 (a comment there has an experimental `BLOOD_CC` wrapper that links macOS builds from Linux without an Apple SDK); searches: `lSystem`, `ld64.lld`, `macos-arm64`. None has this error for a macOS target on another system
 
 ---
 
@@ -45,6 +45,6 @@ clang: error: linker command failed with exit code 1 (use -v to see invocation)
 [exit 1]
 ```
 
-`docs/targets.md` says "Cross-compile on macOS (Xcode SDK)" for iOS, but nothing like it for `macos-arm64` and `macos-x64`. If those two can't be linked on another system, the same words there and one line in the error would answer it. (`linux-x64` on Windows fails too, as #3033 shows.)
+`docs/targets.md` says "Cross-compile on macOS (Xcode SDK)" for iOS, but nothing like it for `macos-arm64` and `macos-x64`. What do those two need on another system? A few words there and one line in the error would answer it. A comment in #1442 has an experimental `BLOOD_CC` wrapper that links macOS builds from Linux without an Apple SDK; I have not tried it. (`linux-x64` on Windows fails too, as #3033 shows.)
 
 Reported by Gohans1, drafted with Claude Code (claude-opus-5-6).

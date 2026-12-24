@@ -60,15 +60,23 @@ fn read_draft(text: str) -> Draft {
     let inside = false
     let commands_seen = 0u64
     let wants_command = false
+    // The label of the section that has nothing in it yet.
+    let empty = ""
     for line in text[at + 5..text.len()].lines() {
         if inside && line != "```" { block.push(line.clone()); continue }
         if !inside {
+            let words = line.trim()
+            let label = words.len() > 4 && words.starts_with("**") && words.ends_with("**")
+            if empty != "" && (label || words.starts_with("Reported by ")) { draft.problems.push("$empty has nothing in it") }
+            if label { empty = words.clone() } else if words != "" { empty = "" }
             if line.starts_with("```") && !line.starts_with("````") {
                 inside = true
                 lang = line[3..line.len()].clone()
                 block = []
             } else if line.trim().starts_with("```") || line.trim().starts_with("~~~") {
                 draft.problems.push("a block must start with three backticks at the start of its line: $line")
+            } else if line.contains("<!--") || line.contains("<pre") || line.starts_with("    ") || line.starts_with("\t") {
+                draft.problems.push("an HTML comment, `<pre>` or indented code can't be compared: $line")
             } else if line.trim() != "" {
                 before = line.trim()
                 if before == "**Command**" { commands_seen += 1; wants_command = true }
@@ -101,6 +109,7 @@ fn read_draft(text: str) -> Draft {
         }
         before = ""
     }
+    if empty != "" { draft.problems.push("$empty has nothing in it") }
     if inside { draft.problems.push("the last block has no end") }
     if commands_seen != 1 || draft.commands.len() == 0 { draft.problems.push("it needs one **Command** line, with an `sh` block after it") }
     if draft.transcript == "" { draft.problems.push("it needs a transcript, a block that starts with `$$ `") }
@@ -349,6 +358,15 @@ test "a later sh block or a second transcript is refused" provide { std.sys.Host
     other.append_move(["Bytes:", "```text", "00 01", "```"])
     assert refusal(other).contains("blocks are not run")
     assert refusal(good) == ""
+}
+
+test "hidden or indented text and an empty section are refused" provide { std.sys.Host } {
+    let good: Vec<str> = ["**Command**", "```sh", "echo one", "```", "", "```text", "$$ echo one", "one", "[exit 0]", "```", ""]
+    for (extra, reason) in [("    $$ echo two", "can't be compared"), ("<pre>$$ echo two</pre>", "can't be compared"), ("<!-- `b`: -->", "can't be compared"), ("**Workaround**", "nothing in it"), ("**Workaround**\n\nReported by A.", "nothing in it")] {
+        let lines = good.clone()
+        lines.push(extra.clone())
+        assert refusal(lines).contains(reason)
+    }
 }
 
 test "another version of Blood is refused" provide { std.sys.Host } {

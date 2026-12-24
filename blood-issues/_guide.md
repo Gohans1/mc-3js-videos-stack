@@ -1,6 +1,6 @@
 # How to write an issue for Blood
 
-Rules for drafts in this folder. `README.md` says how the folder is organised, and `_index.md` maps what is already filed.
+Rules for drafts in this folder. `README.md` says how the folder is organised, and `_index.md` maps what is already filed. Most drafts start from a friction note in `docs/port/friction/<category>.md`.
 
 ## What a good one looks like
 
@@ -52,7 +52,7 @@ Maintainers add the `area/...` labels.
    ```
 
    If you only read the source and did not run it, say so.
-6. **Check it is not deliberate.** Read `docs/guide/traps.md`, `docs/lexicon.md`, `skills/blood/references/`, and the planned and refused lists in `_index.md`. Then search the tests of that package on `dev` for the behaviour itself. If a test asserts it, cite the test and ask for a change of the rule with the feature template: two WAV drafts were first written as bugs, and tests asserted both refusals.
+6. **Check it is not deliberate.** Read `docs/guide/traps.md`, `docs/lexicon.md` (open pull request #4765 would move it and `docs/blood-style.md` into `docs/style.md`), `skills/blood/references/`, and the planned and refused lists in `_index.md`. Then search the tests of that package on `dev` for the behaviour itself. If a test asserts it, cite the test and ask for a change of the rule with the feature template: two WAV drafts were first written as bugs, and tests asserted both refusals.
 
 If an open issue already covers it but you have something new, such as a smaller case or another platform, write the draft as a comment. Put `comment-on: #1234` where the labels go.
 
@@ -90,7 +90,7 @@ Blood's `AGENTS.md` asks for formatting, diagnostic and syntax changes to be tes
 
 ## Prove the reproduction
 
-A stranger must be able to paste the draft into an empty folder and see the same thing. `check.blood` takes the files and commands out of the finished Markdown, runs them in three new folders, and compares the output and the exit codes. Run it from the root of this repository, with `blood` and `clang` on `PATH` and `LIB` and `INCLUDE` set. A plain shell on this computer has none of these, so load them first:
+A stranger must be able to paste the draft into an empty folder and see the same thing. `check.blood` takes the files and commands out of the finished Markdown, runs them in three new folders, and compares the output and the exit codes. Run it from the root of this repository, with `blood` and `clang` on `PATH` and `LIB` and `INCLUDE` set. A plain shell on this computer has none of these, so load them first. `env.sh` always sets `BLOOD_JOBS=4`; set a lower value after it if you need one.
 
 ```sh
 . /e/mc-webgpu/scratch/issue-writer/tools/env.sh                         # Git Bash
@@ -107,6 +107,8 @@ It first builds and runs a new program, and stops if that fails. In a draft it r
 - A line with only `...` stands for any number of output lines of one command, never for a command or an exit code. Say in the draft what you cut.
 - The Blood and clang versions have to be the ones that ran.
 - Any other block is refused, unless `- **Not run:** N (what, and how you made it)` above the `---` counts it. The checker lists those blocks, so check them by hand.
+- HTML comments, `<pre>` and indented code are refused, and so is a section with nothing in it.
+- The operating system under **Platform** is not compared.
 
 Then read the output yourself: a match proves that the text is what Blood prints, not that the text around it is right.
 

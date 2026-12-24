@@ -85,7 +85,7 @@ formatting is not implemented yet
 **Proposed behavior**
 - One line before the usage when a known name is close: "did you mean `blood check`?", "did you mean `--release`?". Programs that use `std.cli` already get "a similar argument exists".
 - For `--output`: "the output path is `-o`".
-- Rows next to `add` and `fmt`:
+- Rows next to `add` and `fmt`. This is the small part, and it can be done alone:
 
 | Command | Hint |
 |---|---|

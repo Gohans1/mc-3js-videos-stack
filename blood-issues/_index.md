@@ -19,7 +19,7 @@ Of the completed ones, half were closed within 2.9 hours. A closed issue usually
 
 ## Planned: do not file
 
-Sources: `docs/lexicon.md`, `docs/blood-style.md`, `docs/guide/traps.md`, `docs/guide/naming.md`, and the threads named.
+Sources: `docs/lexicon.md`, `docs/blood-style.md`, `docs/guide/traps.md`, `docs/guide/naming.md`, and the threads named. Open pull request #4765 would merge the first two into `docs/style.md`.
 
 - **Renames and API shape:** `get`, `find` and `pop` returning `Option`; retiring `get_view`, `get_cloned`, `lookup`, `_opt` and `_view` names; `cap()` to `capacity()`; copying `as_str` and `as_str_view`; `std.json.Bad` to `Error`; `trimmed`, `sorted`, `reversed`; removal of `Vec.*_linear`; derive attribute names; one shared vocabulary for `ui` and `tui`.
 - **Language:** items private by default and child-namespace privacy; compiler-enforced `<pkg>.internal`; `@thread_pinned`; `Duration` in the prelude; `std.ops` traits; non-null `std.ffi.Ptr`; stored closures that capture; static `Vec` constants.

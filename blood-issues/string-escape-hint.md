@@ -3,7 +3,7 @@
 - **Labels:** bug, compiler
 - **Template:** compiler_bug.md
 - **Reproduced:** 3 of 3 with `check.blood`, from the text below, 25 December 2026
-- **On dev:** still there in `compiler/syntax/parse/string/scan.blood:71,90` at `f5d52e8a` (read, not run)
+- **On dev:** still there in `compiler/syntax/parse/string/scan.blood:71,90`; `compiler/syntax/parse_string_tests.blood:214` asserts "unknown literal escape", at `f5d52e8a` (read, not run)
 - **Existing issues checked:** none about this message; searches: `unknown literal escape`, `braced Unicode`, `raw string`, `backslash`
 
 ---

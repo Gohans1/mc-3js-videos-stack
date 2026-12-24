@@ -100,7 +100,7 @@ $ blood check
 These forms come from TypeScript, JavaScript, Python and Rust. The hints for `await`, `if let`, `? :` and `++` already answer that kind of mistake very well. I tried these forms on purpose and did not count how often they come up, so please weigh them against your own evals.
 
 **Workaround**
-Look the form up in `blood guide language`.
+The forms in the last column of the table; `typeof` has none. No `blood guide` topic mentions `async`, `typeof` or `.pow`.
 
 **Kind**
 

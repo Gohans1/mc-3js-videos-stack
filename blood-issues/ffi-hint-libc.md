@@ -29,6 +29,8 @@ pub fn main() needs { std.sys.Stdio, std.os.Libc } fails { std.sys.IoError } {
 }
 ```
 
+This is the smallest case. A real program can need `std.os.Libc` through a library, as with `tui.run` in #2927.
+
 **Command**
 
 ```sh
