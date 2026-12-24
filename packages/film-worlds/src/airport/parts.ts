@@ -2,9 +2,10 @@ import type { WorldPart } from "../types";
 import { Stage } from "./area";
 import { type AreaName, AREAS } from "./areas";
 import type { Kit } from "./kit";
-import { model, truckChassis } from "./models";
+import { car, type CarKind, model, truckChassis } from "./models";
 import { airliner } from "./things/aircraft";
 import { baggageCart, chock, cone, uldContainer, uldDolly } from "./things/carts";
+import { boardingPass, customsBench, eGate, eGateCabinet, passport, passportBooth } from "./things/border";
 import { belt, holdScanner } from "./things/conveyor";
 import { groundStation, siteTrailer } from "./things/dish";
 import { fireExtinguisher, serviceDoor } from "./things/building";
@@ -22,6 +23,7 @@ import { bodyScanner, bottleBin, metalDetector, operatorDesk, rollerBed, stanchi
 import { simulator } from "./things/simulator";
 import { beamSeats, checkinDesk, kiosk, trolley } from "./things/terminal";
 import { truckBody } from "./things/truck";
+import * as V from "./things/vehicles";
 
 export const PARTS: Record<string, WorldPart> = {};
 
@@ -88,6 +90,16 @@ drawn("beam-seats", "terminal", "Four lounge seats on a beam", (k) => beamSeats(
 drawn("fire-extinguisher", "terminal", "Wall fire extinguisher", fireExtinguisher);
 drawn("service-door", "terminal", "Grey service door in its frame", (k) => serviceDoor(k, 0, 0));
 
+drawn("passport-booth", "border", "Passport officer's booth, open, counter to +z", (k) => passportBooth(k, 2));
+drawn("e-gate", "border", "Automatic passport gate, walked through towards -z", (k) => {
+  eGateCabinet(k, -0.475);
+  eGate(k, 1);
+});
+drawn("customs-bench", "border", "Customs search bench", customsBench);
+drawn("passport", "hand props", "Passport lying open at the photo page, invented country", (k) => passport(k));
+drawn("passport-closed", "hand props", "Closed passport", (k) => passport(k, true));
+drawn("boarding-pass", "hand props", "Boarding pass with its stub", (k) => boardingPass(k));
+
 drawn("conveyor", "baggage", "Four metres of belt conveyor", (k) => belt(k, [0, 0.7, 0], [4, 0.7, 0]));
 drawn("hold-scanner", "baggage", "Hold-baggage scanner", (k) => holdScanner(k, 0.8));
 drawn("baggage-cart", "baggage", "Covered baggage cart", (k) => baggageCart(k, { covered: true }));
@@ -107,6 +119,21 @@ drawn("light-mast", "apron", "Apron light mast, 18 m", (k) => lightMast(k));
 drawn("control-tower", "apron", "Airport control tower", controlTower);
 drawn("chock", "apron", "Pair of wheel chocks on a rope", chock);
 drawn("cone", "apron", "Traffic cone", cone);
+staged("catering-truck", "vehicles", "High-lift catering truck, box raised to a 737's door", async (stage) => void (await V.cateringTruck(stage)));
+drawn("passenger-stairs", "vehicles", "Passenger stairs on wheels, top step at a 737's door", (k) => V.passengerStairs(k));
+drawn("apron-bus", "vehicles", "Low-floor apron bus, doors shut", (k) => V.apronBus(k));
+drawn("apron-bus-open", "vehicles", "Low-floor apron bus, doors open on its left", (k) => V.apronBus(k, true));
+drawn("crash-tender", "vehicles", "Airport fire engine, 6x6", (k) => V.crashTender(k));
+staged("follow-me", "vehicles", "Yellow follow-me car with its lit board", async (stage) => void (await V.followMe(stage)));
+staged("deicer", "vehicles", "De-icing truck with its boom raised", async (stage) => void (await V.deicer(stage)));
+staged("lavatory-truck", "vehicles", "Aircraft lavatory service truck", async (stage) => void (await V.serviceTruck(stage, true)));
+staged("water-truck", "vehicles", "Aircraft drinking-water truck", async (stage) => void (await V.serviceTruck(stage, false)));
+staged("taxi", "vehicles", "Yellow cab with a lit roof sign", async (stage) => void (await V.taxi(stage)));
+staged("police-car", "vehicles", "Police car, blank star on the doors", async (stage) => void (await V.emergency(stage, "police-suv")));
+staged("ambulance", "vehicles", "Ambulance van", async (stage) => void (await V.emergency(stage, "ambulance")));
+staged("city-bus", "vehicles", "City bus", async (stage) => void (await V.cityBus(stage)));
+for (const [kind, colour] of Object.entries({ compact: "#a9b4ba", coupe: "#2a2c30", hatchback: "#8f1c1c", minivan: "#c9ccce", offroad: "#4b5a3c", pickup: "#e2e3e0", sedan: "#23364d", sport: "#b3271c", suv: "#c9ccce", wagon: "#5c6266" } satisfies Record<CarKind, string>) as [CarKind, string][])
+  staged(`car-${kind}`, "vehicles", `Plain car: ${kind}; \`car(kind, colour)\` in models.ts gives any paint`, async (stage) => void stage.add(await car(kind, colour)));
 loaded("fuel-truck", "apron", "Aircraft fuel truck", "fuel-truck", 3.2);
 
 drawn("cargo-net", "aircraft", "Hold divider net", (k) => cargoNet(k, 0));

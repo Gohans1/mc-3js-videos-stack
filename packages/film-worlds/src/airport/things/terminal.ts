@@ -43,7 +43,7 @@ export function curtainWall(k: Kit, length: number, h: number, opts: { module?: 
 }
 
 /** Glazed sliding doors in a portal, leaves half open by `gap`. */
-export function slidingDoors(k: Kit, w: number, h: number, gap = 1.2) {
+export function slidingDoors(k: Kit, w: number, h: number, gap = 1.2, pane: Mat = "glass#cfe2dd") {
   for (const s of [-1, 1]) k.box("alu", 0.09, h, 0.24, s * (w / 2 - 0.045), 0, 0.05, { bevel: 0.006 });
   k.box("alu", w, 0.26, 0.28, 0, h - 0.26, 0.05, { bevel: 0.008 });
   k.box("plastic#17181a", 0.24, 0.06, 0.05, 0, h - 0.2, 0.21, { bevel: 0.012 });
@@ -51,7 +51,7 @@ export function slidingDoors(k: Kit, w: number, h: number, gap = 1.2) {
   const leaf = w / 4;
   const panes: [number, number][] = [[-w / 2 + leaf / 2, 0], [w / 2 - leaf / 2, 0], [-gap / 2 - leaf / 2, 0.08], [gap / 2 + leaf / 2, 0.08]];
   for (const [x, z] of panes) {
-    k.box("glass#cfe2dd", leaf - 0.06, h - 0.4, 0.012, x, 0.09, z, { bevel: 0 });
+    k.box(pane, leaf - 0.06, h - 0.4, 0.012, x, 0.09, z, { bevel: 0 });
     for (const s of [-1, 1]) k.box("alu", 0.045, h - 0.27, 0.045, x + s * (leaf / 2 - 0.022), 0.01, z, { bevel: 0.004 });
     for (const y of [0.01, h - 0.32]) k.box("alu", leaf, 0.08, 0.045, x, y, z, { bevel: 0.004 });
     k.print(drawnKey("door_dots", { w: 0.9, h: 0.07, roughness: 0.6, draw: (c, pw, ph) => { c.fillStyle = "#eceeed"; c.fillRect(0, 0, pw, ph); c.fillStyle = "#1d3a5c"; for (let i = 0; i < 6; i++) c.fillRect((i + 0.25) * (pw / 6), ph * 0.2, pw / 12, ph * 0.6); } }), leaf - 0.1, 0.05, x, 1.45, z + 0.008);

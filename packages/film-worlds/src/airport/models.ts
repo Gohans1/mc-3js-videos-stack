@@ -36,6 +36,20 @@ export async function model(name: string, height: number): Promise<THREE.Object3
   return out;
 }
 
+export type CarKind = "compact" | "coupe" | "hatchback" | "minivan" | "offroad" | "pickup" | "sedan" | "sport" | "suv" | "wagon";
+const CAR_HEIGHT: Record<CarKind, number> = { compact: 1.32, coupe: 1.28, hatchback: 1.35, minivan: 1.76, offroad: 1.57, pickup: 1.7, sedan: 1.34, sport: 1.04, suv: 1.73, wagon: 1.38 };
+
+/** A plain, unbranded car in any paint, front to +z. */
+export async function car(kind: CarKind, colour: string): Promise<THREE.Object3D> {
+  const out = await model(`car-${kind}`, CAR_HEIGHT[kind]);
+  out.traverse((o) => {
+    if (!(o instanceof THREE.Mesh) || !(o.material instanceof THREE.MeshStandardMaterial) || !o.material.name.startsWith("Body")) return;
+    o.material = o.material.clone();
+    o.material.color.set(colour);
+  });
+  return out;
+}
+
 /** The box truck without the closed body it came with, front to +z: cargo's `truckBody` sits on it. */
 export async function truckChassis(): Promise<THREE.Object3D> {
   const truck = await model("box-truck", 3.5);

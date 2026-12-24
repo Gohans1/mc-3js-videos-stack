@@ -34,20 +34,20 @@ interface Surface {
 }
 
 const srgb = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
-const PLASTIC = "Plastic013A/Plastic013A";
+const PLASTIC = "Plastic013A/Plastic013A_NormalGL.jpg";
 const SMUDGE = { rough: "Fingerprints008/Fingerprints008_Roughness.jpg", meanRough: 71 / 255, smudge: 0.3 };
 
 const SURFACES: Record<string, Surface> = {
-  paint: { normal: `${PLASTIC}_NormalGL.jpg`, ...SMUDGE, tile: 0.55, roughness: 0.42, normalScale: 0.25, wear: 0.45 },
+  paint: { normal: PLASTIC, ...SMUDGE, tile: 0.55, roughness: 0.42, normalScale: 0.25, wear: 0.45 },
   gloss: { ...SMUDGE, tile: 0.9, roughness: 0.2, wear: 0.3 },
   airframe: { ...SMUDGE, tile: 0.9, roughness: 0.24, wear: 0.3 },
-  plastic: { normal: `${PLASTIC}_NormalGL.jpg`, ...SMUDGE, tile: 0.3, roughness: 0.5, normalScale: 0.5, wear: 0.35 },
-  laminate: { normal: `${PLASTIC}_NormalGL.jpg`, ...SMUDGE, tile: 0.7, roughness: 0.38, normalScale: 0.15, wear: 0.3 },
-  wall: { normal: `${PLASTIC}_NormalGL.jpg`, tile: 0.6, roughness: 0.82, normalScale: 0.6, wear: 0.5 },
+  plastic: { normal: PLASTIC, ...SMUDGE, tile: 0.3, roughness: 0.5, normalScale: 0.5, wear: 0.35 },
+  laminate: { normal: PLASTIC, ...SMUDGE, tile: 0.7, roughness: 0.38, normalScale: 0.15, wear: 0.3 },
+  wall: { normal: PLASTIC, tile: 0.6, roughness: 0.82, normalScale: 0.6, wear: 0.5 },
   steel: { normal: "Metal009/Metal009_NormalGL.jpg", rough: "Metal009/Metal009_Roughness.jpg", meanRough: 120 / 255, tile: 0.6, roughness: 0.34, metalness: 1, normalScale: 0.7, wear: 0.6 },
   alu: { rough: "Metal012/Metal012_Roughness.jpg", meanRough: 22 / 255, tile: 0.8, roughness: 0.36, metalness: 1, wear: 0.3, smudge: 0.25 },
   chrome: { ...SMUDGE, tile: 0.6, roughness: 0.1, metalness: 1, wear: 0.2 },
-  rubber: { normal: `${PLASTIC}_NormalGL.jpg`, ...SMUDGE, tile: 0.4, roughness: 0.72, normalScale: 0.6, wear: 0.7 },
+  rubber: { normal: PLASTIC, ...SMUDGE, tile: 0.4, roughness: 0.72, normalScale: 0.6, wear: 0.7 },
   mat: { normal: "Rubber004/Rubber004_NormalGL.jpg", rough: "Rubber004/Rubber004_Roughness.jpg", meanRough: 151 / 255, tile: 0.75, roughness: 0.75, wear: 0.8 },
   tread: { normal: "DiamondPlate008C/DiamondPlate008C_NormalGL.jpg", rough: "DiamondPlate008C/DiamondPlate008C_Roughness.jpg", meanRough: 119 / 255, tile: 0.6, roughness: 0.45, metalness: 0.9, normalScale: 1.4, wear: 0.8 },
   wood: { colour: "oak_veneer_01/oak_veneer_01_diff_2k.jpg", normal: "oak_veneer_01/oak_veneer_01_nor_gl_2k.jpg", mean: srgb(126 / 255), tile: 1.83, roughness: 0.42, wear: 0.25, grey: 0.45, contrast: 0.9 },

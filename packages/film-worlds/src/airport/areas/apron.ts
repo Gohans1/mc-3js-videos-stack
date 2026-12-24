@@ -150,16 +150,21 @@ export function terminalFront(k: Kit, lounge: boolean) {
   }
 }
 
+/** The entry with its galley side, seen through the open front door; in aircraft metres. */
+export function entrySeen(k: Kit) {
+  const d = DOORS.l1;
+  const mid = (d.s0 + d.s1) / 2;
+  k.box("paint#dcd9d0", 0.04, 2, 2.2, 0.75, d.y0, mid, { bevel: 0 });
+  k.box("carpet#2c3a4c", 2.3, 0.03, 2.2, -0.5, d.y0 - 0.03, mid, { bevel: 0 });
+  k.box("paint#e3e1da", 2.3, 0.03, 2.2, -0.5, d.y0 + 2.02, mid, { bevel: 0 });
+  for (const s of [-1.05, 1.05]) k.box("paint#dcd9d0", 2.3, 2, 0.04, -0.5, d.y0, mid + s, { bevel: 0 });
+  k.box("glow9#fff3df", 0.7, 0.01, 0.12, -0.7, d.y0 + 2.005, mid, { bevel: 0 });
+}
+
 /** Seen through the open doors: the entry with its galley side, and both lined holds with bags. */
 function insides(k: Kit, forwardHold: boolean) {
   k.at(STAND.x, 0, STAND.noseZ, Math.PI, () => {
-    const d = DOORS.l1;
-    const mid = (d.s0 + d.s1) / 2;
-    k.box("paint#dcd9d0", 0.04, 2, 2.2, 0.75, d.y0, mid, { bevel: 0 });
-    k.box("carpet#2c3a4c", 2.3, 0.03, 2.2, -0.5, d.y0 - 0.03, mid, { bevel: 0 });
-    k.box("paint#e3e1da", 2.3, 0.03, 2.2, -0.5, d.y0 + 2.02, mid, { bevel: 0 });
-    for (const s of [-1.05, 1.05]) k.box("paint#dcd9d0", 2.3, 2, 0.04, -0.5, d.y0, mid + s, { bevel: 0 });
-    k.box("glow9#fff3df", 0.7, 0.01, 0.12, -0.7, d.y0 + 2.005, mid, { bevel: 0 });
+    entrySeen(k);
     for (const [h, y1] of [[DOORS.holdFront, 2.42], [DOORS.holdAft, 2.42]] as const) {
       if (h === DOORS.holdFront && !forwardHold) continue;
       const c = (h.s0 + h.s1) / 2;

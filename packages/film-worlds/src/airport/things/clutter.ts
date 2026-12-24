@@ -18,6 +18,8 @@ const NOTICES: Record<string, readonly [string, string, readonly string[]]> = {
   hands: ["#c98a1a", "MIND YOUR HANDS", ["Moving belt. Keep hair, straps", "and sleeves clear of the rollers."]],
   shift: ["#3a4650", "SHIFT ROTA WK 51", ["A  04:30 - 12:30   lanes 2, 3", "B  12:15 - 20:15   lanes 2 - 5", "C  20:00 - 04:45   lane 4"]],
   lift: ["#2f7a4f", "LIFT WITH YOUR KNEES", ["Over 23 kg: two people.", "Over 32 kg: refuse the bag."]],
+  face: ["#22344a", "SHOW YOUR FACE", ["Take off hats and sunglasses.", "Take your passport out of its cover."]],
+  animals: ["#2f7a4f", "FOOD AND ANIMALS", ["Meat, plants, seeds and live animals", "must be shown to a customs officer."]],
   keys: ["#b3221c", "KEYS OUT, ENGINE OFF", ["Chock both sides.", "Horn at every doorway."]],
 };
 export function notice(k: Kit, name: keyof typeof NOTICES & string, x: number, y: number, z: number, opts: { ry?: number; tilt?: number; scale?: number } = {}) {

@@ -9,22 +9,22 @@ const WHITE = "gloss#dfe1df";
 const DARK = "paint#2b2f33";
 
 /** Tyre and hub on both sides of an axle at height r. */
-function axle(k: Kit, z: number, half: number, r: number, w = 0.24) {
+export function axle(k: Kit, z: number, half: number, r: number, w = 0.24) {
   for (const s of [-1, 1]) k.at(0, 0, 0, 0, () => wheel(k, r, w, s * half, z));
   k.cyl(DARK, 0.06, half * 2, 0, r, z, { axis: "x", sides: 14 });
 }
 
 /** Side outline (z forward to the right, y up) given depth across x. */
-function side(k: Kit, mat: Mat, points: readonly (readonly [number, number])[], width: number, x = 0, bevel = 0.02) {
+export function side(k: Kit, mat: Mat, points: readonly (readonly [number, number])[], width: number, x = 0, bevel = 0.02) {
   k.extrude(mat, polygon(points), width, { bevel, matrix: new THREE.Matrix4().makeRotationY(-Math.PI / 2).setPosition(x, 0, 0) });
 }
 
-function beacon(k: Kit, x: number, y: number, z: number) {
+export function beacon(k: Kit, x: number, y: number, z: number) {
   k.cyl(DARK, 0.06, 0.03, x, y, z, { sides: 20 });
   k.cyl("glow3#ff9a2e", 0.05, 0.1, x, y + 0.03, z, { sides: 20, bevel: 0.012 });
 }
 
-function lamps(k: Kit, half: number, y: number, front: number, back: number) {
+export function lamps(k: Kit, half: number, y: number, front: number, back: number) {
   for (const s of [-1, 1]) {
     k.cyl("glow1.5#fff6e6", 0.07, 0.03, s * half, y, front, { axis: "z", sides: 20 });
     k.cyl("chrome", 0.085, 0.02, s * half, y, front - 0.008, { axis: "z", sides: 20 });
@@ -33,7 +33,7 @@ function lamps(k: Kit, half: number, y: number, front: number, back: number) {
 }
 
 /** Driver's place: seat, wheel and dash; the driver looks to +z. */
-function driverSeat(k: Kit, x: number, y: number, z: number) {
+export function driverSeat(k: Kit, x: number, y: number, z: number) {
   k.box("leather#1b1c1e", 0.48, 0.12, 0.48, x, y, z, { bevel: 0.03 });
   k.box("leather#1b1c1e", 0.46, 0.5, 0.11, x, y + 0.1, z - 0.26, { rx: -0.15, bevel: 0.03 });
   k.with(new THREE.Matrix4().makeRotationX(-0.5).setPosition(x, y + 0.38, z + 0.52), () => {

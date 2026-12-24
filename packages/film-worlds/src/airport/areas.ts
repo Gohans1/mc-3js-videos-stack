@@ -2,7 +2,9 @@ import type * as THREE from "three";
 
 import type { Area, AreaSpec, Daylight } from "./area";
 import { apron, APRON_SPEC } from "./areas/apron";
+import { ARRIVALS_SPEC, arrivalsHall } from "./areas/arrivals";
 import { baggage, BAGGAGE_SPEC } from "./areas/baggage";
+import { BRIDGE_SPEC, jetway } from "./areas/bridge";
 import { bunk, BUNK_SPEC } from "./areas/bunk";
 import { cabin, CABIN_SPEC } from "./areas/cabin";
 import { cargo, CARGO_SPEC } from "./areas/cargo";
@@ -14,8 +16,11 @@ import { den, DEN_SPEC } from "./areas/den";
 import { hilltop, HILLTOP_SPEC } from "./areas/hilltop";
 import { hold, HOLD_SPEC } from "./areas/hold";
 import { HOUSE_SPEC, houseFront } from "./areas/house";
+import { INTERVIEW_SPEC, interviewRoom } from "./areas/interview";
+import { lavatory, LAVATORY_SPEC } from "./areas/lavatory";
 import { lounge, LOUNGE_SPEC } from "./areas/lounge";
 import { office, OFFICE_SPEC } from "./areas/office";
+import { PASSPORT_SPEC, passportControl } from "./areas/passport";
 import { reclaim, RECLAIM_SPEC } from "./areas/reclaim";
 import { security, SECURITY_SPEC } from "./areas/security";
 import { simulatorHall, SIMULATOR_SPEC } from "./areas/simulator";
@@ -24,7 +29,9 @@ export type AreaBuilder = (renderer: THREE.WebGLRenderer, opts?: { baked?: boole
 
 export const AREAS = {
   apron: { spec: APRON_SPEC, build: apron },
+  arrivals: { spec: ARRIVALS_SPEC, build: arrivalsHall },
   baggage: { spec: BAGGAGE_SPEC, build: baggage },
+  bridge: { spec: BRIDGE_SPEC, build: jetway },
   bunk: { spec: BUNK_SPEC, build: bunk },
   cabin: { spec: CABIN_SPEC, build: cabin },
   cargo: { spec: CARGO_SPEC, build: cargo },
@@ -36,8 +43,11 @@ export const AREAS = {
   hilltop: { spec: HILLTOP_SPEC, build: hilltop },
   hold: { spec: HOLD_SPEC, build: hold },
   house: { spec: HOUSE_SPEC, build: houseFront },
+  interview: { spec: INTERVIEW_SPEC, build: interviewRoom },
+  lavatory: { spec: LAVATORY_SPEC, build: lavatory },
   lounge: { spec: LOUNGE_SPEC, build: lounge },
   office: { spec: OFFICE_SPEC, build: office },
+  passport: { spec: PASSPORT_SPEC, build: passportControl },
   reclaim: { spec: RECLAIM_SPEC, build: reclaim },
   security: { spec: SECURITY_SPEC, build: security },
   simulator: { spec: SIMULATOR_SPEC, build: simulatorHall },
