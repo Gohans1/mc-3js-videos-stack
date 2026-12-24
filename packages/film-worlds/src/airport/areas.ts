@@ -2,12 +2,14 @@ import type * as THREE from "three";
 
 import type { Area, AreaSpec, Daylight } from "./area";
 import { baggage, BAGGAGE_SPEC } from "./areas/baggage";
+import { checkin, CHECKIN_SPEC } from "./areas/checkin";
 import { security, SECURITY_SPEC } from "./areas/security";
 
 export type AreaBuilder = (renderer: THREE.WebGLRenderer, opts?: { baked?: boolean; daylight?: Daylight }) => Promise<Area>;
 
 export const AREAS = {
   baggage: { spec: BAGGAGE_SPEC, build: baggage },
+  checkin: { spec: CHECKIN_SPEC, build: checkin },
   security: { spec: SECURITY_SPEC, build: security },
 } as const satisfies Record<string, { spec: AreaSpec; build: AreaBuilder }>;
 

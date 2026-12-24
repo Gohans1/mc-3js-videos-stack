@@ -102,11 +102,8 @@ t = world.node_tree
 if job.get("sky"):
     env = t.nodes.new("ShaderNodeTexEnvironment")
     env.image = bpy.data.images.load(job["sky"]["file"])
-    turned = t.nodes.new("ShaderNodeMapping")
-    turned.inputs["Rotation"].default_value[2] = job["sky"].get("turn", 0)
     where = t.nodes.new("ShaderNodeTexCoord")
-    t.links.new(where.outputs["Generated"], turned.inputs["Vector"])
-    t.links.new(turned.outputs["Vector"], env.inputs["Vector"])
+    t.links.new(where.outputs["Generated"], env.inputs["Vector"])
     t.links.new(env.outputs["Color"], t.nodes["Background"].inputs["Color"])
     t.nodes["Background"].inputs["Strength"].default_value = job["sky"].get("strength", 1)
 else:

@@ -2,8 +2,10 @@ import { bakeBounceLight } from "film-stage/bounce";
 import { bakeSceneProbe } from "film-stage/lights";
 import { applyBoxProjectedIBL } from "film-stage/shaders";
 import * as THREE from "three";
+import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 
 import { type Area, lampsAtFullPower, lightByProbes } from "./area";
+import { worldUrl } from "./url";
 
 export interface AreaLight {
   /** Makes this area's probes and reflections the ones the scene uses. */
@@ -12,8 +14,17 @@ export interface AreaLight {
   dispose: () => void;
 }
 
+/** The sky seen through windows and over the apron, or null for a closed room. */
+export async function loadOutside(area: Area): Promise<THREE.DataTexture | null> {
+  const sky = area.outside[area.daylight]?.sky;
+  if (!sky) return null;
+  const texture = await new HDRLoader().loadAsync(worldUrl(sky.file));
+  texture.mapping = THREE.EquirectangularReflectionMapping;
+  return texture;
+}
+
 /** Takes the light of a baked room for everything that is not in its light map: reflections and a grid of light probes. */
-export function lightArea(renderer: THREE.WebGLRenderer, scene: THREE.Scene, area: Area, hide: readonly THREE.Object3D[] = []): AreaLight {
+export function lightArea(renderer: THREE.WebGLRenderer, scene: THREE.Scene, area: Area, outside: THREE.Texture | null, hide: readonly THREE.Object3D[] = []): AreaLight {
   const { min, max } = area.room;
   const at = (p: readonly number[]) => new THREE.Vector3(...(p as [number, number, number])).add(area.group.position);
   const boxMin = at(min);
@@ -27,6 +38,12 @@ export function lightArea(renderer: THREE.WebGLRenderer, scene: THREE.Scene, are
   const restore = lampsAtFullPower(area.group);
   const hidden = hide.filter((o) => o.visible);
   for (const o of hidden) o.visible = false;
+  const strength = area.outside[area.daylight]?.sky?.strength ?? 1;
+  const showSky = (target: THREE.Scene) => {
+    target.background = outside;
+    target.backgroundIntensity = strength;
+  };
+  showSky(scene);
   scene.environment = null;
   scene.updateMatrixWorld(true);
   try {
@@ -49,6 +66,7 @@ export function lightArea(renderer: THREE.WebGLRenderer, scene: THREE.Scene, are
     scene.remove(grid.grid);
     return {
       activate(target) {
+        showSky(target);
         target.environment = env.texture;
         target.environmentIntensity = 1;
         target.environmentRotation.set(0, 0, 0);

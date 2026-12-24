@@ -132,11 +132,28 @@ function lay(chart) {
   chart.h = tall ? best.w : best.h;
 }
 
+/** Places outside the room are seen from afar: their share of the map falls with distance. */
+function shareOf(chart, { min, max }) {
+  const { position: p, index } = chart.mesh;
+  let near = Infinity;
+  for (const t of chart.tris)
+    for (let k = 0; k < 3; k++) {
+      const a = index[t * 3 + k] * 3;
+      let d = 0;
+      for (let i = 0; i < 3; i++) d += Math.max(min[i] - p[a + i], 0, p[a + i] - max[i]) ** 2;
+      near = Math.min(near, d);
+    }
+  return 1 / (1 + Math.max(0, Math.sqrt(near) - 0.4) / 5);
+}
+
+const densityOf = (c, size, density) => Math.min(density * c.share, (size - 6) / Math.max(c.w, 1e-6));
+
 function pack(charts, size, density) {
   let [x, y, shelf] = [0, 0, 0];
-  for (const c of charts) {
-    const w = Math.min(size, Math.ceil(c.w * density) + 1 + PAD * 2);
-    const h = Math.ceil(c.h * density) + 1 + PAD * 2;
+  const order = charts.map((c) => [c, densityOf(c, size, density)]).sort((a, b) => b[0].h * b[1] - a[0].h * a[1]);
+  for (const [c, own] of order) {
+    const w = Math.ceil(c.w * own) + 1 + PAD * 2;
+    const h = Math.ceil(c.h * own) + 1 + PAD * 2;
     if (x + w > size) {
       x = 0;
       y += shelf;
@@ -151,12 +168,12 @@ function pack(charts, size, density) {
   return true;
 }
 
-export function unwrap(bytes, size) {
+export function unwrap(bytes, size, room) {
   const meshes = read(bytes);
   const targets = meshes.filter((m) => m.role === "target");
-  const charts = targets.flatMap(chartsOf).sort((a, b) => b.h - a.h);
+  const charts = targets.flatMap(chartsOf);
+  for (const c of charts) c.share = shareOf(c, room);
   let [low, high] = [0.5, 1000];
-  high = Math.min(high, ...charts.map((c) => (size - 6) / Math.max(c.w, 1e-6)));
   for (let i = 0; i < 24; i++) {
     const mid = Math.sqrt(low * high);
     if (pack(charts, size, mid)) low = mid;
@@ -166,10 +183,11 @@ export function unwrap(bytes, size) {
   const corner = new Map(targets.map((m) => [m, new Float32Array(m.triangles * 6)]));
   for (const c of charts) {
     const uv = corner.get(c.mesh);
+    const own = densityOf(c, size, low);
     for (const [i, t] of c.tris.entries())
       for (let k = 0; k < 3; k++) {
-        uv[t * 6 + k * 2] = (c.x + c.pts[i * 6 + k * 2] * low) / size;
-        uv[t * 6 + k * 2 + 1] = (c.y + c.pts[i * 6 + k * 2 + 1] * low) / size;
+        uv[t * 6 + k * 2] = (c.x + c.pts[i * 6 + k * 2] * own) / size;
+        uv[t * 6 + k * 2 + 1] = (c.y + c.pts[i * 6 + k * 2 + 1] * own) / size;
       }
   }
   const records = [];

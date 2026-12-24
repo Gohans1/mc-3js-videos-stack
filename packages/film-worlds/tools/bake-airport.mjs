@@ -36,7 +36,7 @@ const scene = join(film, "renders", `bake_${area}.bin`);
 const setup = JSON.parse(readFileSync(join(film, "renders", `bake_${area}.json`), "utf8"));
 const size = Number(values.size);
 const bytes = readFileSync(scene);
-const laid = unwrap(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), size);
+const laid = unwrap(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), size, setup.room);
 console.log(`${laid.charts} charts, ${laid.density.toFixed(0)} texels per metre`);
 const light = join(film, "assets/public/worlds/airport/light");
 mkdirSync(light, { recursive: true });

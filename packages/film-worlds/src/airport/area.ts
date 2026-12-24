@@ -8,10 +8,17 @@ import { loadMaterials, type MaterialSet } from "./materials";
 export type Daylight = "day" | "sunset" | "night";
 
 export interface SkyLight {
-  sky?: { file: string; strength: number; turn: number };
+  sky?: { file: string; strength: number };
   sun?: { irradiance: number; colour: [number, number, number]; to: [number, number, number] };
   ambient?: [number, number, number];
 }
+
+/** Sun and sky shared by every area with windows. x and z follow the site plan: airside is -z. */
+export const OUTSIDE: Record<Daylight, SkyLight> = {
+  day: { sky: { file: "sky/day.hdr", strength: 1 }, sun: { irradiance: 4.6, colour: [1, 0.97, 0.92], to: [-0.497, 0.743, -0.448] } },
+  sunset: { sky: { file: "sky/sunset.hdr", strength: 0.55 }, sun: { irradiance: 2.1, colour: [1, 0.56, 0.27], to: [-0.372, 0.105, -0.922] } },
+  night: { sky: { file: "sky/night.hdr", strength: 0.012 } },
+};
 
 export interface AreaSpec {
   name: string;
@@ -21,11 +28,14 @@ export interface AreaSpec {
   eye: [number, number, number];
   /** Metres between light probes for people and loose things. */
   spacing?: number;
+  /** Brings the picture to a normal level; the baked light keeps real ratios between lamps, windows and shade. */
+  exposure: number;
   /** Light from outside per time of day; a room without windows needs only "day". */
   outside: Partial<Record<Daylight, SkyLight>>;
 }
 
 export interface Area extends AreaSpec {
+  daylight: Daylight;
   group: THREE.Group;
   /** Everything in the light map, one mesh per material. */
   fixed: THREE.Mesh[];
@@ -82,6 +92,7 @@ export class Stage {
     for (const mesh of fixed) if (mesh.name.startsWith("glass")) mesh.renderOrder = 5;
     return {
       ...spec,
+      daylight,
       group,
       fixed,
       loose: this.loose,
