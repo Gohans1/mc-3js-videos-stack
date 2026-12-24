@@ -51,6 +51,13 @@ priv enum Verb {
         @cli.Command(default: "0", help: "also time this many frames") bench: u64,
         @cli.Command(short: "o", default: ".", help: "folder for the pictures") out: str,
     },
+    @cli.Command(help: "bake a closed triangle mesh into a signed distance field")
+    Sdf {
+        @cli.Command(positional: true, help: "an OBJ file, or `torus` or `cup`") mesh: str,
+        @cli.Command(default: "64", help: "samples along each side of the cube around the mesh") cells: u64,
+        @cli.Command(default: "0.2", help: "space around the mesh, in its units") padding: str,
+        @cli.Command(short: "o", default: "field.f32", help: "the distances: little-endian f32 texels of the slice atlas") out: str,
+    },
     @cli.Command(help: "build the preview page: one HTML file with live scenes and controls")
     View {
         @cli.Command(positional: true, help: "scene names or WGSL files; none means every scene") scenes: Vec<str>,
@@ -105,6 +112,28 @@ priv fn port_file(file: str, with: Vec<str>, names: str, out: str) needs { std.s
         port.Error { line, message } => fail Stop { message: "$file:$line: $message" },
     }
     if out.is_empty() { print(done)? } else { write(out, done)? }
+}
+
+/// Bakes and prints the WGSL constants a shader needs to read the file back.
+priv fn bake(name: str, cells: u64, padding: str, out: str) needs { std.sys.Fs, std.sys.Stdio } fails { Stop } {
+    let room = try { std.num.parse_f64(padding)? } catch { _ => fail Stop { message: "--padding needs a number, not `$padding`" } }
+    try {
+        let mesh = if name == "torus" { mesh_sdf.torus(0.58, 0.22, 72, 36) }
+            else if name == "cup" { mesh_sdf.cup(mesh_sdf.CUP)? }
+            else { mesh_sdf.from_obj(read(name)?)? }
+        let (low, high) = mesh.around(room)
+        let field = mesh_sdf.bake(mesh, [cells, cells, cells], low, high)?
+        let (texels, width, row) = field.atlas()
+        let bytes: Vec<u8> = []
+        for t in texels { bytes.push_u32_le(std.f32.to_bits(t)) }
+        std.sys.Fs.write_atomic(out, bytes)?
+        print("// $out: an r32float atlas (filter it with the float32-filterable feature), $width x ${texels.len() / width}, ${mesh.triangles.len()} triangles\nconst SDF_GRID = vec3f($cells.0);\nconst SDF_TILES = $row.0;\nconst SDF_MIN = vec3f(${low.x}, ${low.y}, ${low.z});\nconst SDF_MAX = vec3f(${high.x}, ${high.y}, ${high.z});\n")?
+        std.sys.Stdio.eprintln("signs: ${field.unsure} settled by winding number, ${field.wrong} of ${field.audited} audited wrong")
+    } catch {
+        mesh_sdf.Error { message } => fail Stop { message: "$name: $message" },
+        std.sys.IoError { kind, .. } => fail Stop { message: "cannot write $out: $kind" },
+        Stop { message } => fail Stop { message },
+    }
 }
 
 /// The skill folder: above this program, or above or below the current folder.
@@ -184,10 +213,15 @@ priv fn run(args: Args) -> bool needs { std.sys.Host } fails { Stop } {
         port_file(file, with, names, out)?
         return true
     }
+    if args.verb is .Sdf { mesh, cells, padding, out } {
+        bake(mesh, cells, padding, out)?
+        return true
+    }
     let lib = open(args.root)?
     try {
         match args.verb {
             .Port { .. } => {},
+            .Sdf { .. } => {},
             .Modules { json } => print(guide.modules(lib, json))?,
             .Search { words } => print(guide.search(lib, words))?,
             .Examples { name } => print(guide.examples(lib, name)?)?,

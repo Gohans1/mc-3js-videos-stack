@@ -1,0 +1,553 @@
+/// Signed distance fields from closed triangle meshes. The nearest triangle comes from a box tree, the
+/// sign from angle-weighted normals (Bærentzen & Aanæs 2005), and two other ways to tell inside from
+/// outside check every sign: rays along three axes, and the winding number (van Oosterom & Strackee 1983).
+/// Techniques after Garrett Johnson's three-mesh-bvh and Ericson's closest point on a triangle (2004).
+namespace mesh_sdf
+
+const PI: f64 = 3.141592653589793
+const LEAF: u64 = 8
+
+pub struct Error { pub message: str }
+
+pub struct Mesh { pub points: Vec<space.Vec3>, pub triangles: Vec<[u64; 3]> }
+
+/// What a mesh must be before it has an inside.
+@derive(Copy)
+pub struct Shape { pub closed: bool, pub volume: f64, pub euler: i64 }
+
+/// Distances with x fastest, then y, then z; `low` and `high` are the outer samples.
+pub struct Field {
+    pub cells: [u64; 3], pub low: space.Vec3, pub high: space.Vec3, pub values: Vec<f64>,
+    /// Samples where the normals and the rays disagreed, which the winding number then settled.
+    pub unsure: u64,
+    /// Samples checked against the winding number, and how many of them were wrong.
+    pub audited: u64, pub wrong: u64,
+}
+
+priv fn along(p: space.Vec3, axis: u64) -> f64 { if axis == 0 { p.x } else if axis == 1 { p.y } else { p.z } }
+priv fn lower(a: space.Vec3, b: space.Vec3) -> space.Vec3 { space.at(std.f64.min(a.x, b.x), std.f64.min(a.y, b.y), std.f64.min(a.z, b.z)) }
+priv fn upper(a: space.Vec3, b: space.Vec3) -> space.Vec3 { space.at(std.f64.max(a.x, b.x), std.f64.max(a.y, b.y), std.f64.max(a.z, b.z)) }
+priv fn hypot(x: f64, y: f64) -> f64 { std.f64.sqrt(x * x + y * y) }
+
+// ---------------------------------------------------------------- meshes
+
+/// Every edge must have its reverse exactly once.
+pub fn Mesh.shape(m: Mesh) -> Shape {
+    let edges: Map<u64, bool> = Map.new()
+    let n = m.points.len()
+    let closed = true
+    let volume = 0.0
+    for t in m.triangles {
+        for i in 0..3 {
+            let key = t[i] * n + t[(i + 1) % 3]
+            if edges.contains(key) { closed = false }
+            edges.insert(key, true)
+        }
+        volume += m.points[t[0]].dot(m.points[t[1]].cross(m.points[t[2]])) / 6.0
+    }
+    for t in m.triangles {
+        for i in 0..3 { if !edges.contains(t[(i + 1) % 3] * n + t[i]) { closed = false } }
+    }
+    let faces = m.triangles.len().to_i64()
+    Shape { closed, volume, euler: n.to_i64() - faces * 3 / 2 + faces }
+}
+
+/// Lies in the xz plane, as `sdTorus(p, vec2f(major, minor))`.
+pub fn torus(major: f64, minor: f64, around: u64, across: u64) -> Mesh {
+    let m = Mesh { points: [], triangles: [] }
+    for i in 0..around {
+        let u = 2.0 * PI * i.to_f64() / around.to_f64()
+        for j in 0..across {
+            let v = 2.0 * PI * j.to_f64() / across.to_f64()
+            let r = major + minor * std.f64.cos(v)
+            m.points.push(space.at(r * std.f64.cos(u), minor * std.f64.sin(v), r * std.f64.sin(u)))
+            let next = ((i + 1) % around) * across
+            let side = (j + 1) % across
+            m.triangles.push([i * across + j, i * across + side, next + side])
+            m.triangles.push([i * across + j, next + side, next + j])
+        }
+    }
+    m
+}
+
+/// An open cup: half a ball under a tube, with a round lip. The wall is `wall` thick everywhere.
+@derive(Copy)
+pub struct Cup { pub foot: f64, pub radius: f64, pub lip: f64, pub wall: f64 }
+
+pub const CUP: Cup = Cup { foot: 0.24, radius: 0.40, lip: 0.20, wall: 0.072 }
+
+pub fn cup(c: Cup) -> Mesh fails { Error } {
+    let t = 0.5 * c.wall
+    if t <= 0.0 || t >= c.radius { fail Error { message: "the wall must be thinner than the cup is wide" } }
+    if c.lip <= -c.foot { fail Error { message: "the lip must stand above the foot" } }
+    let round = 72u64
+    let arc = 16u64
+    let side = 12u64
+    let rings: Vec<(f64, f64)> = []
+    for k in 1..arc + 1 {
+        let a = 0.5 * PI * k.to_f64() / arc.to_f64()
+        rings.push(((c.radius + t) * std.f64.sin(a), -c.foot - (c.radius + t) * std.f64.cos(a)))
+    }
+    for k in 1..side + 1 { rings.push((c.radius + t, -c.foot + (c.lip + c.foot) * k.to_f64() / side.to_f64())) }
+    for k in 1..side + 1 {
+        let a = PI * k.to_f64() / side.to_f64()
+        rings.push((c.radius + t * std.f64.cos(a), c.lip + t * std.f64.sin(a)))
+    }
+    for k in 1..side + 1 { rings.push((c.radius - t, c.lip - (c.lip + c.foot) * k.to_f64() / side.to_f64())) }
+    for k in 1..arc {
+        let a = 0.5 * PI * (1.0 - k.to_f64() / arc.to_f64())
+        rings.push(((c.radius - t) * std.f64.sin(a), -c.foot - (c.radius - t) * std.f64.cos(a)))
+    }
+    let m = Mesh { points: [space.at(0.0, -c.foot - c.radius - t, 0.0)], triangles: [] }
+    for (r, y) in rings {
+        for j in 0..round {
+            let a = 2.0 * PI * j.to_f64() / round.to_f64()
+            m.points.push(space.at(r * std.f64.cos(a), y, r * std.f64.sin(a)))
+        }
+    }
+    let inner = m.points.len()
+    m.points.push(space.at(0.0, -c.foot - c.radius + t, 0.0))
+    let last = inner - round
+    for j in 0..round {
+        let next = (j + 1) % round
+        m.triangles.push([0, 1 + j, 1 + next])
+        for k in 0..rings.len() - 1 {
+            let a = 1 + k * round
+            let b = a + round
+            m.triangles.push([a + j, b + j, b + next])
+            m.triangles.push([a + j, b + next, a + next])
+        }
+        m.triangles.push([last + j, inner, last + next])
+    }
+    m
+}
+
+/// The exact distance to `torus`.
+pub fn torus_distance(p: space.Vec3, major: f64, minor: f64) -> f64 { hypot(hypot(p.x, p.z) - major, p.y) - minor }
+
+/// The exact distance to `cup`.
+pub fn cup_distance(p: space.Vec3, c: Cup) -> f64 {
+    let r = hypot(p.x, p.z)
+    let middle = if p.y >= c.lip { hypot(r - c.radius, p.y - c.lip) }
+        else if p.y >= -c.foot { std.f64.abs(r - c.radius) }
+        else { std.f64.abs(hypot(r, p.y + c.foot) - c.radius) }
+    middle - 0.5 * c.wall
+}
+
+/// The points and faces of a Wavefront OBJ; a face with more than three corners becomes a fan.
+pub fn from_obj(text: str) -> Mesh fails { Error } {
+    let m = Mesh { points: [], triangles: [] }
+    let number = 0u64
+    for line in text.split("\n") {
+        number += 1
+        let words: Vec<str> = []
+        for w in line.replace("\r", "").replace("\t", " ").split(" ") { if !w.is_empty() { words.push(w.clone()) } }
+        if words.is_empty() { continue }
+        if words[0] == "v" {
+            if words.len() < 4 { fail Error { message: "line $number: a point needs three numbers" } }
+            let at: [f64; 3] = [0.0, 0.0, 0.0]
+            for i in 0..3 {
+                at[i] = try { std.num.parse_f64(words[i + 1])? } catch { _ => fail Error { message: "line $number: `${words[i + 1]}` is not a number" } }
+            }
+            m.points.push(space.at(at[0], at[1], at[2]))
+        } else if words[0] == "f" {
+            let corners: Vec<u64> = []
+            for i in 1..words.len() {
+                let first = words[i].split("/")[0].clone()
+                let index = try { std.num.parse_i64(first)? } catch { _ => fail Error { message: "line $number: `$first` is not a point" } }
+                let place = if index < 0 { m.points.len().to_i64() + index } else { index - 1 }
+                if place < 0 || place >= m.points.len().to_i64() { fail Error { message: "line $number: there is no point $index" } }
+                corners.push(place.to_u64())
+            }
+            if corners.len() < 3 { fail Error { message: "line $number: a face needs three corners" } }
+            for i in 1..corners.len() - 1 { m.triangles.push([corners[0], corners[i], corners[i + 1]]) }
+        }
+    }
+    if m.triangles.is_empty() { fail Error { message: "there are no faces" } }
+    m
+}
+
+// ---------------------------------------------------------------- nearest triangle
+
+/// The nearest point of a triangle, and which part it lies on: corner 0-2, edge 3-5 (ab, bc, ca) or face 6.
+priv fn closest(p: space.Vec3, a: space.Vec3, b: space.Vec3, c: space.Vec3) -> (space.Vec3, u64) {
+    let ab = b.minus(a)
+    let ac = c.minus(a)
+    let ap = p.minus(a)
+    let d1 = ab.dot(ap)
+    let d2 = ac.dot(ap)
+    if d1 <= 0.0 && d2 <= 0.0 { return (a, 0) }
+    let bp = p.minus(b)
+    let d3 = ab.dot(bp)
+    let d4 = ac.dot(bp)
+    if d3 >= 0.0 && d4 <= d3 { return (b, 1) }
+    let cp = p.minus(c)
+    let d5 = ab.dot(cp)
+    let d6 = ac.dot(cp)
+    if d6 >= 0.0 && d5 <= d6 { return (c, 2) }
+    let vc = d1 * d4 - d3 * d2
+    if vc <= 0.0 && d1 >= 0.0 && d3 <= 0.0 { return (a.plus(ab.times(d1 / (d1 - d3))), 3) }
+    let vb = d5 * d2 - d1 * d6
+    if vb <= 0.0 && d2 >= 0.0 && d6 <= 0.0 { return (a.plus(ac.times(d2 / (d2 - d6))), 5) }
+    let va = d3 * d6 - d5 * d4
+    if va <= 0.0 && d4 >= d3 && d5 >= d6 { return (b.plus(c.minus(b).times((d4 - d3) / ((d4 - d3) + (d5 - d6)))), 4) }
+    let whole = va + vb + vc
+    (a.plus(ab.times(vb / whole)).plus(ac.times(vc / whole)), 6)
+}
+
+/// A box with either triangles `first..first + count` or, when `count` is 0, two boxes inside:
+/// the next node and `other`.
+@derive(Copy)
+struct Box { low: space.Vec3, high: space.Vec3, first: u64, count: u64, other: u64 }
+
+struct Tree {
+    boxes: Vec<Box>,
+    corners: Vec<[space.Vec3; 3]>,
+    /// For each triangle, the normals of its corners, edges and face, as `closest` numbers them.
+    normals: Vec<[space.Vec3; 7]>,
+}
+
+priv fn angle(a: space.Vec3, b: space.Vec3) -> f64 { std.f64.acos(std.f64.clamp(a.unit().dot(b.unit()), -1.0, 1.0)) }
+
+priv fn normals(m: Mesh) -> Vec<[space.Vec3; 7]> {
+    let none = space.at(0.0, 0.0, 0.0)
+    let faces: Vec<space.Vec3> = []
+    let corners: Vec<space.Vec3> = []
+    for _ in m.points { corners.push(none) }
+    let edges: Map<u64, u64> = Map.new()
+    let n = m.points.len()
+    for f in 0..m.triangles.len() {
+        let t = m.triangles[f]
+        let normal = m.points[t[1]].minus(m.points[t[0]]).cross(m.points[t[2]].minus(m.points[t[0]])).unit()
+        faces.push(normal)
+        for i in 0..3 {
+            let here = m.points[t[i]]
+            let wide = angle(m.points[t[(i + 1) % 3]].minus(here), m.points[t[(i + 2) % 3]].minus(here))
+            corners[t[i]] = corners[t[i]].plus(normal.times(wide))
+            edges.insert(t[i] * n + t[(i + 1) % 3], f)
+        }
+    }
+    let out: Vec<[space.Vec3; 7]> = []
+    for f in 0..m.triangles.len() {
+        let t = m.triangles[f]
+        let seven = [none, none, none, none, none, none, faces[f]]
+        for i in 0..3 {
+            seven[i] = corners[t[i]].unit()
+            let beside = edges.get(t[(i + 1) % 3] * n + t[i]) ?? f
+            seven[3 + i] = faces[f].plus(faces[beside]).unit()
+        }
+        out.push(seven)
+    }
+    out
+}
+
+priv fn middle(m: Mesh, f: u64, axis: u64) -> f64 {
+    let t = m.triangles[f]
+    along(m.points[t[0]], axis) + along(m.points[t[1]], axis) + along(m.points[t[2]], axis)
+}
+
+priv fn split(m: Mesh, mut order: Vec<u64>, mut boxes: Vec<Box>, first: u64, count: u64) {
+    let low = space.at(1e30, 1e30, 1e30)
+    let high = space.at(-1e30, -1e30, -1e30)
+    let least: [f64; 3] = [1e30, 1e30, 1e30]
+    let most: [f64; 3] = [-1e30, -1e30, -1e30]
+    for i in first..first + count {
+        for v in m.triangles[order[i]] {
+            low = lower(low, m.points[v])
+            high = upper(high, m.points[v])
+        }
+        for axis in 0u64..3u64 {
+            let x = middle(m, order[i], axis)
+            least[axis] = std.f64.min(least[axis], x)
+            most[axis] = std.f64.max(most[axis], x)
+        }
+    }
+    let here = boxes.len()
+    boxes.push(Box { low, high, first, count, other: 0 })
+    if count <= LEAF { return }
+    let axis = 0u64
+    for a in 1u64..3u64 { if most[a] - least[a] > most[axis] - least[axis] { axis = a } }
+    let part: Vec<(f64, u64)> = []
+    for i in first..first + count { part.push((middle(m, order[i], axis), order[i])) }
+    part.sort_by(|a: (f64, u64), b: (f64, u64)| -> std.Ordering { if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater } else { .Equal } })
+    for i in 0..count { order[first + i] = part[i].1 }
+    let half = count / 2
+    split(m, mut order, mut boxes, first, half)
+    boxes[here].count = 0
+    boxes[here].other = boxes.len()
+    split(m, mut order, mut boxes, first + half, count - half)
+}
+
+priv fn Tree.of(m: Mesh) -> Tree {
+    let order: Vec<u64> = []
+    for f in 0..m.triangles.len() { order.push(f) }
+    let boxes: Vec<Box> = []
+    split(m, mut order, mut boxes, 0, order.len())
+    let all = normals(m)
+    let corners: Vec<[space.Vec3; 3]> = []
+    let sorted: Vec<[space.Vec3; 7]> = []
+    for f in order {
+        let t = m.triangles[f]
+        corners.push([m.points[t[0]], m.points[t[1]], m.points[t[2]]])
+        sorted.push(all[f])
+    }
+    Tree { boxes, corners, normals: sorted }
+}
+
+/// Squared distance from `p` to a box.
+priv fn Box.away(b: Box, p: space.Vec3) -> f64 {
+    let gap = upper(upper(b.low.minus(p), p.minus(b.high)), space.at(0.0, 0.0, 0.0))
+    gap.dot(gap)
+}
+
+/// The signed distance, which must be at most `reach` from the surface.
+priv fn Tree.distance(t: Tree, p: space.Vec3, reach: f64) -> f64 {
+    let best = reach * reach
+    let side: f64 = 1.0
+    let waiting: Vec<u64> = [0]
+    while !waiting.is_empty() {
+        let i = waiting[waiting.len() - 1]
+        waiting.truncate(waiting.len() - 1)
+        let b = t.boxes[i]
+        if b.away(p) > best { continue }
+        if b.count == 0 {
+            let near = i + 1
+            if t.boxes[near].away(p) <= t.boxes[b.other].away(p) {
+                waiting.push(b.other)
+                waiting.push(near)
+            } else {
+                waiting.push(near)
+                waiting.push(b.other)
+            }
+            continue
+        }
+        for f in b.first..b.first + b.count {
+            let c = t.corners[f]
+            let (q, part) = closest(p, c[0], c[1], c[2])
+            let off = p.minus(q)
+            let d = off.dot(off)
+            if d <= best {
+                best = d
+                side = if off.dot(t.normals[f][part]) >= 0.0 { 1.0 } else { -1.0 }
+            }
+        }
+    }
+    side * std.f64.sqrt(best)
+}
+
+// ---------------------------------------------------------------- inside or outside, two other ways
+
+/// The place of sample `i` along an axis.
+priv fn Field.place(f: Field, axis: u64, i: u64) -> f64 {
+    let low = along(f.low, axis)
+    low + (along(f.high, axis) - low) * i.to_f64() / (f.cells[axis] - 1).to_f64()
+}
+
+/// The samples of an axis between two places: the first, and one past the last.
+priv fn Field.span(f: Field, axis: u64, shift: f64, from: f64, to: f64) -> (u64, u64) {
+    let low = along(f.low, axis) + shift
+    let step = (along(f.high, axis) - along(f.low, axis)) / (f.cells[axis] - 1).to_f64()
+    let most = f.cells[axis].to_f64()
+    let first = std.f64.clamp(std.f64.ceil((from - low) / step), 0.0, most)
+    let end = std.f64.clamp(std.f64.floor((to - low) / step) + 1.0, first, most)
+    (first.to_u64(), end.to_u64())
+}
+
+/// Adds a vote for "inside" wherever a ray along `w` crosses the mesh an odd number of times. The rays
+/// stand a hair off the samples, so none passes through an edge.
+priv fn vote(f: Field, m: Mesh, w: u64, mut votes: Vec<u8>) {
+    let u = (w + 1) % 3
+    let v = (w + 2) % 3
+    let step: [u64; 3] = [1, f.cells[0], f.cells[0] * f.cells[1]]
+    let du = 1.37291e-7 * std.f64.max(1.0, along(f.high, u) - along(f.low, u))
+    let dv = 2.71828e-7 * std.f64.max(1.0, along(f.high, v) - along(f.low, v))
+    let flips: Vec<bool> = []
+    for _ in votes { flips.push(false) }
+    for t in m.triangles {
+        let a = m.points[t[0]]
+        let e = m.points[t[1]].minus(a)
+        let g = m.points[t[2]].minus(a)
+        let det = along(e, u) * along(g, v) - along(e, v) * along(g, u)
+        if std.f64.abs(det) < 1e-15 { continue }
+        let low = lower(a, lower(m.points[t[1]], m.points[t[2]]))
+        let high = upper(a, upper(m.points[t[1]], m.points[t[2]]))
+        let (i0, i1) = f.span(u, du, along(low, u), along(high, u))
+        let (j0, j1) = f.span(v, dv, along(low, v), along(high, v))
+        for i in i0..i1 {
+            let pu = f.place(u, i) + du - along(a, u)
+            for j in j0..j1 {
+                let pv = f.place(v, j) + dv - along(a, v)
+                let b1 = (pu * along(g, v) - pv * along(g, u)) / det
+                let b2 = (along(e, u) * pv - along(e, v) * pu) / det
+                if b1 < 0.0 || b2 < 0.0 || b1 + b2 > 1.0 { continue }
+                let hit = along(a, w) + b1 * along(e, w) + b2 * along(g, w)
+                let (_, below) = f.span(w, 0.0, along(f.low, w), hit)
+                if below > 0 {
+                    let at = i * step[u] + j * step[v] + (below - 1) * step[w]
+                    flips[at] = !flips[at]
+                }
+            }
+        }
+    }
+    for i in 0..f.cells[u] {
+        for j in 0..f.cells[v] {
+            let odd = false
+            for back in 1..f.cells[w] + 1 {
+                let at = i * step[u] + j * step[v] + (f.cells[w] - back) * step[w]
+                if flips[at] { odd = !odd }
+                if odd { votes[at] += 1 }
+            }
+        }
+    }
+}
+
+/// How often the mesh wraps around `p`: 1 inside, 0 outside.
+pub fn Mesh.winding(m: Mesh, p: space.Vec3) -> f64 {
+    let sum = 0.0
+    for t in m.triangles {
+        let a = m.points[t[0]].minus(p)
+        let b = m.points[t[1]].minus(p)
+        let c = m.points[t[2]].minus(p)
+        let la = a.length()
+        let lb = b.length()
+        let lc = c.length()
+        sum += std.f64.atan2(a.dot(b.cross(c)), la * lb * lc + a.dot(b) * lc + b.dot(c) * la + c.dot(a) * lb)
+    }
+    sum / (2.0 * PI)
+}
+
+// ---------------------------------------------------------------- the field
+
+/// The cube around the mesh with `padding` on every side.
+pub fn Mesh.around(m: Mesh, padding: f64) -> (space.Vec3, space.Vec3) {
+    let low = m.points[0]
+    let high = m.points[0]
+    for p in m.points {
+        low = lower(low, p)
+        high = upper(high, p)
+    }
+    let size = high.minus(low)
+    let half = 0.5 * std.f64.max(size.x, std.f64.max(size.y, size.z)) + padding
+    let center = low.plus(high).times(0.5)
+    let reach = space.at(half, half, half)
+    (center.minus(reach), center.plus(reach))
+}
+
+pub fn Field.point(f: Field, i: u64) -> space.Vec3 {
+    space.at(f.place(0, i % f.cells[0]), f.place(1, i / f.cells[0] % f.cells[1]), f.place(2, i / (f.cells[0] * f.cells[1])))
+}
+
+pub fn bake(m: Mesh, cells: [u64; 3], low: space.Vec3, high: space.Vec3) -> Field fails { Error } {
+    for n in cells { if n < 2 || n > 1024 { fail Error { message: "a side needs 2 to 1024 samples, not $n" } } }
+    let shape = m.shape()
+    if !shape.closed { fail Error { message: "the mesh is not closed: some edge does not join exactly two triangles that turn the same way" } }
+    if shape.volume <= 0.0 { fail Error { message: "the mesh is inside out: its volume is ${shape.volume}" } }
+    let tree = Tree.of(m)
+    let f = Field { cells, low, high, values: [], unsure: 0, audited: 0, wrong: 0 }
+    let count = cells[0] * cells[1] * cells[2]
+    let step = (high.x - low.x) / (cells[0] - 1).to_f64()
+    let last = 1e15
+    for i in 0..count {
+        let reach = if i % cells[0] == 0 { 1e15 } else { (std.f64.abs(last) + step) * 1.000001 }
+        last = tree.distance(f.point(i), reach)
+        f.values.push(last)
+    }
+    let votes: Vec<u8> = []
+    for _ in 0..count { votes.push(0) }
+    for axis in 0u64..3u64 { vote(f, m, axis, mut votes) }
+    for i in 0..count {
+        if (f.values[i] < 0.0) == (votes[i] >= 2) { continue }
+        f.unsure += 1
+        let size = std.f64.abs(f.values[i])
+        f.values[i] = if m.winding(f.point(i)) >= 0.5 { -size } else { size }
+    }
+    let draw = 42u32
+    for _ in 0..512 {
+        draw = draw.wrapping_mul(1664525).wrapping_add(1013904223)
+        let i = (draw >> 4).to_u64() % count
+        if std.f64.abs(f.values[i]) <= 0.25 * step { continue }
+        f.audited += 1
+        if (m.winding(f.point(i)) >= 0.5) != (f.values[i] < 0.0) { f.wrong += 1 }
+    }
+    f
+}
+
+/// The slices of z side by side in one picture, as `sampleSdfAtlas` reads them, and the slices in a row.
+pub fn Field.atlas(f: Field) -> (Vec<f32>, u64, u64) {
+    let nx = f.cells[0]
+    let ny = f.cells[1]
+    let nz = f.cells[2]
+    let row = 1u64
+    while row * row < nz { row += 1 }
+    let rows = (nz + row - 1) / row
+    let out: Vec<f32> = []
+    for y in 0..rows * ny {
+        for x in 0..row * nx {
+            let z = y / ny * row + x / nx
+            out.push(if z < nz { f.values[(z * ny + y % ny) * nx + x % nx].to_f32() } else { 0.0f32 })
+        }
+    }
+    (out, row * nx, row)
+}
+
+// ---------------------------------------------------------------- tests
+
+/// The largest and the root mean square error against the exact distance.
+priv fn torus_errors(cells: u64) -> (f64, f64) fails { Error } {
+    let m = torus(0.58, 0.22, 72, 36)
+    let (low, high) = m.around(0.2)
+    let f = bake(m, [cells, cells, cells], low, high)?
+    assert f.unsure == 0
+    assert f.wrong == 0
+    assert f.audited > 400
+    let most = 0.0
+    let sum = 0.0
+    for i in 0..f.values.len() {
+        let e = std.f64.abs(f.values[i] - torus_distance(f.point(i), 0.58, 0.22))
+        most = std.f64.max(most, e)
+        sum += e * e
+    }
+    (most, std.f64.sqrt(sum / f.values.len().to_f64()))
+}
+
+test "the made meshes are closed and face out" {
+    let ring = torus(0.58, 0.22, 72, 36).shape()
+    assert ring.closed && ring.volume > 0.0 && ring.euler == 0
+    let bowl = (cup(CUP)?).shape()
+    assert bowl.closed && bowl.volume > 0.0 && bowl.euler == 2
+}
+
+test "a baked torus is as exact as its triangles" {
+    let (most, spread) = torus_errors(32)?
+    assert most < 0.0025
+    assert spread < 0.0015
+}
+
+test "a baked cup keeps its thin wall" {
+    let m = cup(CUP)?
+    let (low, high) = m.around(0.2)
+    let f = bake(m, [40, 40, 40], low, high)?
+    assert f.wrong == 0
+    for i in 0..f.values.len() { assert std.f64.abs(f.values[i] - cup_distance(f.point(i), CUP)) < 0.003 }
+}
+
+test "an open mesh and one inside out are refused" {
+    let open = torus(0.58, 0.22, 12, 8)
+    open.triangles.truncate(open.triangles.len() - 1)
+    assert !open.shape().closed
+    let turned = torus(0.58, 0.22, 12, 8)
+    for i in 0..turned.triangles.len() {
+        let t = turned.triangles[i]
+        turned.triangles[i] = [t[0], t[2], t[1]]
+    }
+    let (low, high) = turned.around(0.2)
+    let refused = try { bake(turned, [8, 8, 8], low, high)?; false } catch { Error { message } => message.contains("inside out") }
+    assert refused
+}
+
+test "an obj file gives the same mesh" {
+    let m = from_obj("v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\nf 1 3 2\nf 1/1 2/2 4/3\nf 1 4 3\nf -3 -2 -1\n")?
+    let s = m.shape()
+    assert s.closed && s.euler == 2
+    assert std.f64.abs(s.volume - 1.0 / 6.0) < 1e-12
+}
