@@ -7,7 +7,7 @@ import { parseArgs } from "node:util";
 import { acquireGpuRenderLock } from "../../perf/report";
 import { type Job, type Lane, Planner } from "./plan";
 import { PictureStage } from "./stage/stage";
-import { PictureStore, picturesDir, readItems } from "./store";
+import { type Item, PictureStore, picturesDir, readItems } from "./store";
 import { takeTurn } from "./turn";
 
 const SLOW_MS = 8_000;
@@ -67,7 +67,8 @@ function newestCatalog(): string {
   return found[0];
 }
 
-const items = readItems(values.catalog ?? newestCatalog());
+const isLegacy = (item: Item) => item.path.startsWith("Minecraft legacy");
+const items = readItems(values.catalog ?? newestCatalog()).sort((a, b) => Number(isLegacy(a)) - Number(isLegacy(b)));
 const store = new PictureStore(picturesDir());
 const stage = new PictureStage(items);
 const planner = new Planner(items, resolve(import.meta.dir, "../../../.."), stage);

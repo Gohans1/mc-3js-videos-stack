@@ -77,7 +77,7 @@ export class Planner {
 
   tile(item: Item): Job {
     const { path, about, cli, import_path } = item;
-    const key = keyOf("tile-3", JSON.stringify([path, about, cli, import_path]));
+    const key = keyOf("tile-4", JSON.stringify([path, about, cli, import_path]));
     return { item, key, lane: "disk", lossless: true, large: true, draw: () => tilePicture(item) };
   }
 

@@ -42,6 +42,21 @@ test "pages keep Minecraft legacy last even when its source is read first" {
     assert second.items.len() == 1 && second.items[0].uid == "old"
 }
 
+test "search puts Minecraft after weaker matches, except for an item asked for by its id" {
+    let c = catalog.Catalog {
+        config: catalog.Config { repo: "repo", cache: "cache" }
+        roots: catalog.Roots { repo: "repo", local: "repo/vault", external: "external" }
+    }
+    let records: Vec<protocol.Record> = [
+        protocol.Record { uid: "block:barrel", kind: "block", path: "Minecraft legacy/Blocks", title: "Barrel" },
+        protocol.Record { uid: "prop:rust", kind: "prop", path: "Props/Outdoor", title: "Rusty drum", about: "An oil barrel" },
+    ]
+    c.sets.push(catalog.Snapshot { schema: 1, name: "props", records: move records })
+    reindex(mut c)
+    assert c.query(protocol.Query { q: "barrel", limit: 1 }).items[0].uid == "prop:rust"
+    assert c.query(protocol.Query { q: "block:barrel", limit: 1 }).items[0].uid == "block:barrel"
+}
+
 test "unstarring one take of a sound removes every starred take, as find does" {
     provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.SystemEnv } {
         std.sys.Fs.make_dir_all("repo/favorites")?
@@ -315,4 +330,15 @@ test "facts read as a person writes them" {
     catalog.shelve(mut records)
     let facts = records[0].facts.clone()
     assert facts == [catalog.fact("Length", "6.8 s"), catalog.fact("Size on disk", "4 MB"), catalog.fact("Mood", "calm")]
+}
+
+test "a sound of the kit is named without its store, its shelf and its hash" {
+    assert catalog.kit_name("of-bgm-accelerating-toms-alarm-e1adae") == "Accelerating toms alarm"
+    assert catalog.kit_name("bgm-amalgam") == "Amalgam"
+    assert catalog.kit_name("mixkit-1473") == "Mixkit 1473"
+}
+
+test "an id keeps its letters where a sentence gets a capital" {
+    assert catalog.capitalized("rapid clip-ons: near, then far") == "Rapid clip-ons: near, then far"
+    assert catalog.capitalized("block:oak_log") == "block:oak_log"
 }

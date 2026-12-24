@@ -120,6 +120,9 @@ pub fn shelves() -> Vec<(str, str)> {
     ]
 }
 
+/// Whether an item only serves old Minecraft films.
+pub fn is_legacy(path: str) -> bool { catalog.below_node(path, "Minecraft legacy") }
+
 priv fn top_of(path: str) -> view str { path[0..(path.find("/") ?? path.len())] }
 
 /// Where the shelf of `path` stands; one this file does not name comes before Minecraft.
@@ -147,8 +150,14 @@ pub fn placed(moves: Vec<catalog.Move>, path: str, kind: str) -> str {
 /// Kinds titled by their maker's id, which reads as code: commands and environment keys keep it.
 priv fn is_literal(kind: str) -> bool { kind == "tool" || kind == "setting" }
 
-priv fn capitalized(text: str) -> str {
+/// An id or a path at the start, such as `block:oak_log`, keeps its letters.
+pub fn capitalized(text: str) -> str {
     if text.is_empty() { return "" }
+    for i in 0..text.len() {
+        let c = text.byte(i)
+        if c == ' ' { break }
+        if c == ':' && i + 1 < text.len() && text.byte(i + 1) != ' ' || c == '_' || c == '/' { return text.clone() }
+    }
     let first = text.byte(0)
     if first < 'a' || first > 'z' { return text.clone() }
     let head = std.text.upper(text[0..1])

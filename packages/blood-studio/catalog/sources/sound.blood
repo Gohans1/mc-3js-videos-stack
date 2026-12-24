@@ -102,6 +102,19 @@ priv fn kit_folder(category: str) -> str {
     }
 }
 
+/// `of-bgm-accelerating-toms-alarm-e1adae` as `Accelerating toms alarm`: without its store, its
+/// shelf and the hash that keeps ids apart.
+pub fn kit_name(id: str) -> str {
+    let from: u64 = 0
+    let end = id.len()
+    if id.starts_with("of-") && end > 10 && id.byte(end - 7) == '-' {
+        from = 3
+        end -= 7
+    }
+    if id[from..end].starts_with("bgm-") { from += 4 }
+    catalog.words(id[from..end])
+}
+
 /// The Core Sound Kit: a triaged view over the same sounds, so it stars the sound itself.
 pub struct SoundKit {}
 
@@ -126,7 +139,7 @@ impl catalog.Source for catalog.SoundKit {
                         uid: "kit:$id"
                         kind: "kit"
                         path: "Sound/Core Kit/${kit_folder(catalog.text(values[i], "category"))}"
-                        title: catalog.words(id)
+                        title: catalog.kit_name(id)
                         about: catalog.text(values[i], "note")
                         tags: catalog.strings(values[i], "tags")
                         aliases: [id.to_owned()]

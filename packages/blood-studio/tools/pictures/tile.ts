@@ -9,10 +9,10 @@ const INKS: [RegExp, string][] = [
   [/^Tools|^Scripts/, "#b5dfa6"],
   [/^Minecraft/, "#a9cf92"],
 ];
-const SIZE = 19;
-const LEADING = 29;
+const SIZE = 24;
+const LEADING = 34;
 /** Letters of a fixed-width font of that size between the margins. */
-const COLUMNS = 28;
+const COLUMNS = 23;
 const MOST = 5;
 
 const escape = (text: string) => text.replace(/[&<>"]/g, (sign) => `&#${sign.charCodeAt(0)};`);
@@ -38,8 +38,8 @@ function lines(text: string): string[] {
 export async function tilePicture(item: Item): Promise<sharp.Sharp> {
   const ink = INKS.find(([where]) => where.test(item.path))?.[1] ?? "#c9ccd6";
   const text = lines(item.cli || item.import_path || item.about || item.path);
-  const top = (HEIGHT - text.length * LEADING) / 2 + 21;
-  const drawn = text.map((line, i) => `<text x="28" y="${top + i * LEADING}" fill="${ink}">${escape(line)}</text>`).join("");
+  const top = (HEIGHT - text.length * LEADING) / 2 + 25;
+  const drawn = text.map((line, i) => `<text x="24" y="${top + i * LEADING}" fill="${ink}">${escape(line)}</text>`).join("");
   return sharp(
     Buffer.from(
       `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH * 2}" height="${HEIGHT * 2}" viewBox="0 0 ${WIDTH} ${HEIGHT}" font-family="Cascadia Mono, Consolas, monospace" font-size="${SIZE}"><rect width="100%" height="100%" fill="${BACKGROUND}"/>${drawn}</svg>`,
