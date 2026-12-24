@@ -19,6 +19,8 @@ The owner's request: go through every repository, choose carefully, miss no cate
 - `install-later/<tool>.md` for everything useful that lives outside a repository.
 - `docs/port/refs/<survey>.md`: the categories to build, best first. For each: what the owner or an AI gains, source files and commit, target files here, new dependencies and weight, licence notice needed, how to compare before and after, what it depends on in the port, and whether it duplicates or replaces something. Merge the same idea from several repositories into one category and name the best source. Do not propose Minecraft, film projects or two ways to do the same thing.
 
+Give every repository its full commit hash, commit date and release version, and every part its exact upstream paths, as `reference-repos/README.md` asks under "Following upstream". Workers fill `reference-repos/upstream.json` when a part lands; reviewers check it against the code.
+
 A category must earn its place: it makes films look, move or sound better, or makes the work clearly faster. Being clever is not enough. Do not hide a doubtful one either; list it with your doubt.
 
 End with the charter's report format and a one-line verdict per repository. Two reviewers will check this survey. Commit on your branch; no pushing, posting, starring or forking. No subagents.
