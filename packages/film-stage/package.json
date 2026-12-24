@@ -120,7 +120,7 @@
     "three-vdb-loader": "catalog:"
   },
   "devDependencies": {
-    "@types/three": "catalog:",
+    "@types/three": "catalog:"
   },
   "peerDependencies": {
     "three": "catalog:"

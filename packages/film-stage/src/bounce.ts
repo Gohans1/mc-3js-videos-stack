@@ -8,7 +8,6 @@ import { getSurfaceTextureLoader, loadTexture } from "./assets";
 import { createCanvasTexture } from "./canvas";
 import { bakeDigest, readAtlas } from "./bake-digest";
 import { bakeBoxProbe, bakeSceneProbe, type EnvironmentHandle } from "./lights";
-import { linkedTogether } from "./programs";
 import { withSharedShadows } from "./shadow-frame";
 import type { Vec3 } from "./lights-meta";
 import {
@@ -301,15 +300,13 @@ export function bakeBounceLight(
         writeAtlas(renderer, grid, kept);
         bounceBake.onReused?.(label);
       } else {
-        linkedTogether(renderer, scene, () => {
-          for (let pass = 0; pass < passes; pass++)
-            for (let start = 0; start < total; start += PROBES_PER_SLICE) {
-              const count = Math.min(PROBES_PER_SLICE, total - start);
-              grid.bake(renderer, scene, { cubemapSize, near, far, pass, start, count });
-              gl?.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, texel);
-              bounceBake.onSlice?.(`${label} pass ${pass + 1}/${passes}, probe ${start + count}/${total}`);
-            }
-        });
+        for (let pass = 0; pass < passes; pass++)
+          for (let start = 0; start < total; start += PROBES_PER_SLICE) {
+            const count = Math.min(PROBES_PER_SLICE, total - start);
+            grid.bake(renderer, scene, { cubemapSize, near, far, pass, start, count });
+            gl?.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, texel);
+            bounceBake.onSlice?.(`${label} pass ${pass + 1}/${passes}, probe ${start + count}/${total}`);
+          }
         bounceBake.onBaked?.(label, (performance.now() - started) / 1000);
         if (id) keepAtlas(renderer, grid, id, label);
       }
@@ -355,7 +352,7 @@ export function bakeTwoBounceRoomEnv(
     if (typeof opts.environmentIntensity === "number" && Number.isFinite(opts.environmentIntensity)) {
       scene.environmentIntensity = Math.max(0, opts.environmentIntensity);
     }
-    const baked = withSharedShadows(renderer, () => {
+    const baked = withSharedShadows(scene, () => {
       for (let i = 0; i < bounces; i++) {
         scene.environment = current ? current.texture : null;
         const next = bakeSceneProbe(renderer, scene, {
@@ -1220,7 +1217,7 @@ vSpotRsmWorldPos = stageRsmW.xyz;`,
         renderer.clear();
       }
       if (typeof renderer.render === "function") {
-        withSharedShadows(renderer, () => {
+        withSharedShadows(scene, () => {
           renderer.render(scene, rsmCamera);
         });
       }

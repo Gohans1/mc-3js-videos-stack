@@ -8,7 +8,6 @@ import { UltraHDRLoader } from "three/addons/loaders/UltraHDRLoader.js";
 
 import { getCachedGoboTexture } from "./gobo";
 import type { Godrays } from "./godrays";
-import { linkedTogether } from "./programs";
 import { withSharedShadows } from "./shadow-frame";
 import {
   DEFAULT_LIGHTS,
@@ -1398,10 +1397,8 @@ export function bakeSceneProbe(
   const pmrem = new THREE.PMREMGenerator(renderer);
   let target: THREE.WebGLRenderTarget | null = null;
   try {
-    target = withSharedShadows(renderer, () =>
-      linkedTogether(renderer, scene, () =>
-        pmrem.fromScene(scene, sigma, near, far, { size, position }),
-      ),
+    target = withSharedShadows(scene, () =>
+      pmrem.fromScene(scene, sigma, near, far, { size, position }),
     );
   } finally {
     pmrem.dispose();
@@ -1481,10 +1478,8 @@ export function bakeBoxProbe(
   let target: THREE.WebGLRenderTarget | null = null;
   try {
     for (const o of hidden) o.visible = false;
-    target = withSharedShadows(renderer, () =>
-      linkedTogether(renderer, scene, () =>
-        pmrem.fromScene(scene, sigma, near, far, { size: resolution, position: probePos }),
-      ),
+    target = withSharedShadows(scene, () =>
+      pmrem.fromScene(scene, sigma, near, far, { size: resolution, position: probePos }),
     );
   } finally {
     for (const o of hidden) o.visible = true;
