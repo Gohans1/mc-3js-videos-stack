@@ -29,7 +29,7 @@ The owner listed 25 entries to study. Each gets a file in `reference-repos/`; ma
 | refs-water-sky | Zicore/swash, karanganesan/ocean-live, apekshik/anywater, lovisdotio/cloud-lab, Michalogene/cloud-atlas, maxliebscher WateryJS and AllWeatherJS | running |
 | refs-nature-vfx | SamG-Coder/ProcThreeTree, the other maxliebscher repositories, 00vchannel/00GameDevs-VFX-Library, kevintngo/vfx-forge, sdf-worlds | running |
 | refs-engines | dimforge/rapier, voyager-so/physika, ycwdjb599-hub/ThreadFit, IanCadle/Gelatin, Simon8425/Bacuch-1565, meshy-dev/ThreeRT | running |
-| refs-tools | MengTo/Skills, Jakubantalik/transitions.dev, DeepanshuMishraa/sheet, azakhary/humanoit, Bndrwe/bob, NVlabs/nanolize, Baku, gokayfem/shader-skills, gokayfem/glsl-studies | survey done on t3/research-3d-ai-tools (5f520d6e), six categories proposed; review round 1 running |
+| refs-tools | MengTo/Skills, Jakubantalik/transitions.dev, DeepanshuMishraa/sheet, azakhary/humanoit, Bndrwe/bob, NVlabs/nanolize, Baku, gokayfem/shader-skills, gokayfem/glsl-studies | survey done on t3/research-3d-ai-tools (5f520d6e), six categories proposed; round 1: seat A 6 blockers (nanolize cards and MengTo skills judged unread, small-camera cost, hair-light sources, humanoit licences, WebGPU worlds now with refs-water-sky), seat B running |
 
 jasonkneen/sdf-worlds returns 404. The top of the list is confirmed; the bottom of the screenshots shows "Load more", so there may be a few more.
 
