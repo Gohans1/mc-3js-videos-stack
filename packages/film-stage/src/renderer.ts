@@ -1,5 +1,6 @@
 import * as THREE from "three/webgpu";
 
+import { withDepthHooks } from "./material-hooks.ts";
 import { Picture } from "./picture.ts";
 
 export interface FilmRendererOptions {
@@ -106,6 +107,14 @@ export class FilmRenderer extends THREE.WebGPURenderer {
   override render(scene: THREE.Object3D, camera: THREE.Camera): void {
     this.assertAlive();
     super.render(scene, camera);
+  }
+
+  override renderObject(...args: Parameters<THREE.WebGPURenderer["renderObject"]>): void {
+    const [, scene, , , material] = args;
+    const override = scene.overrideMaterial;
+    if (override && material.allowOverride)
+      withDepthHooks(override, material, () => super.renderObject(...args));
+    else super.renderObject(...args);
   }
 
   override compute(...args: Parameters<THREE.WebGPURenderer["compute"]>) {
