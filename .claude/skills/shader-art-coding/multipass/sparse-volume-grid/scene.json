@@ -1,0 +1,14 @@
+{
+  "hint": "64 × 32 × 32 density lattice and padded 16 × 8 × 8 brick majorants, baked once into a 512 × 256 atlas.",
+  "image": { "files": ["templates/sparse-fog-transport.wgsl", "domain.wgsl", "lookup.wgsl"] },
+  "reads": ["atlas"],
+  "passes": {
+    "bake": { "files": ["templates/sparse-fog-transport.wgsl", "domain.wgsl", "bake.wgsl"] }
+  },
+  "targets": {
+    "atlas": { "size": [512, 256], "format": "rgba32float" }
+  },
+  "setup": [
+    { "pass": "bake", "to": "atlas" }
+  ]
+}

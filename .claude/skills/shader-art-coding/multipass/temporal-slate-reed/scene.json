@@ -1,0 +1,36 @@
+{
+  "hint": "Select a camera path and a diagnostic view to inspect reprojection and disocclusion.",
+  "image": { "files": ["common.wgsl", "host.wgsl", "image.wgsl"] },
+  "reads": ["accum", "raw", "meta", "raw.prev"],
+  "passes": {
+    "raw": { "files": ["common.wgsl", "host.wgsl", "raw.wgsl"] },
+    "meta": { "files": ["common.wgsl", "host.wgsl", "motion.wgsl"] },
+    "accum": { "files": ["common.wgsl", "host.wgsl", "accumulate.wgsl"] }
+  },
+  "targets": {
+    "raw": { "size": "screen", "format": "rgba32float", "pair": true },
+    "meta": { "size": "screen", "format": "rgba32float", "pair": true },
+    "accum": { "size": "screen", "format": "rgba32float", "pair": true }
+  },
+  "step": [
+    { "pass": "raw", "to": "raw", "reads": ["raw"] },
+    { "pass": "meta", "to": "meta", "reads": ["raw", "raw.prev"] },
+    { "pass": "accum", "to": "accum", "reads": ["raw", "accum", "meta", "raw.prev"] }
+  ],
+  "paths": ["still", "strafe", "wind-only", "disocclusion", "cut"],
+  "cameraRig": {
+    "heroRo": [0.0, 0.72, 3.4],
+    "heroTa": [0.0, 0.24, -0.4],
+    "fov": 44.0,
+    "roll": 0.0,
+    "strafeAmp": [0.75, 0.04, 0.12],
+    "strafeFreq": 1.2,
+    "disoccludeStart": [-0.48, 0.68, 3.3],
+    "disoccludeEnd": [0.48, 0.68, 3.12],
+    "disoccludePeriod": 3.2,
+    "cutB": { "ro": [1.55, 1.05, 2.1], "ta": [-0.15, 0.25, -0.3], "fov": 48.0, "roll": 0.0 },
+    "cutPeriod": 0.5,
+    "near": 0.05,
+    "far": 200.0
+  }
+}

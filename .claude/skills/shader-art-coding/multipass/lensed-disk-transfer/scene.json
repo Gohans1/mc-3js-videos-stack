@@ -1,0 +1,21 @@
+{
+  "hint": "The bent rays are traced once per camera and shaded every frame.",
+  "image": {
+    "files": ["templates/lensed-disk.wgsl"],
+    "set": { "DISK_PASS": 2 }
+  },
+  "reads": ["rays"],
+  "passes": {
+    "rays": {
+      "files": ["templates/lensed-disk.wgsl"],
+      "set": { "DISK_PASS": 1 }
+    }
+  },
+  "targets": {
+    "rays": { "size": "screen", "format": "rgba32float", "pair": false }
+  },
+  "setup": [
+    { "pass": "rays", "to": "rays" }
+  ],
+  "setupOn": ["INCLINATION"]
+}

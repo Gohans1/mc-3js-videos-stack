@@ -1,0 +1,15 @@
+{
+  "hint": "Drag across the image to seed the reaction.",
+  "image": { "files": ["image.wgsl"] },
+  "reads": ["field"],
+  "passes": {
+    "react": { "files": ["react.wgsl"] }
+  },
+  "targets": {
+    "field": { "size": [320, 180], "format": "rgba16float", "pair": true }
+  },
+  "step": [
+    { "pass": "react", "to": "field", "reads": ["field"] }
+  ],
+  "clock": { "stepsPerFrame": 5 }
+}

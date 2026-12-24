@@ -309,7 +309,7 @@ priv fn first_break(body: str) -> str {
     if body.byte(i) != '\n' { return "\n    " }
     let to = i + 1
     while to < body.len() && body.byte(to) == ' ' { to += 1 }
-    if body.byte(to) == '\n' { return "\n    " }
+    if body.byte(to) == '\n' || to == i + 1 { return "\n    " }
     body[i..to].clone()
 }
 

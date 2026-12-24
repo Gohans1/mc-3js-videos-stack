@@ -1,0 +1,15 @@
+{
+  "hint": "World-anchored toroidal contact field (128 × 128, fixed 60 Hz steps). Use the controls to move or teleport the probe.",
+  "image": { "files": ["common.wgsl", "image.wgsl"] },
+  "reads": ["field"],
+  "passes": {
+    "contact": { "files": ["common.wgsl", "contact.wgsl"] }
+  },
+  "targets": {
+    "field": { "size": [128, 129], "format": "rgba32float", "pair": true }
+  },
+  "step": [
+    { "pass": "contact", "to": "field", "reads": ["field"] }
+  ],
+  "clock": { "dt": 0.016666666666666666 }
+}

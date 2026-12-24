@@ -1,0 +1,5 @@
+{
+  "hint": "",
+  "image": { "files": ["templates/salt-marsh.wgsl"] },
+  "renderer": "renderer.js"
+}

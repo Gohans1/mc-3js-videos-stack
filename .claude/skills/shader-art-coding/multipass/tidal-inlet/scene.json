@@ -1,0 +1,21 @@
+{
+  "hint": "256 × 144 shallow-water tidal inlet with a sluice gate. Adjust the controls and press Reset for the initial modes.",
+  "image": { "files": ["common.wgsl", "image.wgsl"] },
+  "reads": ["state", "diag"],
+  "passes": {
+    "flux": { "files": ["common.wgsl", "flux.wgsl"] },
+    "state": { "files": ["common.wgsl", "state.wgsl"] },
+    "diag": { "files": ["common.wgsl", "diag.wgsl"] }
+  },
+  "targets": {
+    "state": { "size": [256, 144], "format": "rgba32float", "pair": true },
+    "flux": { "size": [256, 144], "format": "rgba32float", "pair": true },
+    "diag": { "size": [256, 144], "format": "rgba32float", "pair": true }
+  },
+  "step": [
+    { "pass": "flux", "to": "flux", "reads": ["state", "flux", "diag"] },
+    { "pass": "state", "to": "state", "reads": ["state", "flux", "diag"] },
+    { "pass": "diag", "to": "diag", "reads": ["state.prev", "state", "flux", "diag"] }
+  ],
+  "clock": { "dt": 0.008, "stepsPerFrame": 4, "maxFrame": 0.05 }
+}

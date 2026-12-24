@@ -138,6 +138,12 @@ pub struct Shared {
 /// One statement with the space in front of it.
 priv fn statement(mut p: Port, shared: Option<Shared>) -> str fails { Error } {
     let lead = lead_here(p)
+    if kind_at(p, 0) is .Directive {
+        // Directives often stand at the left edge; the `if` stands with the code around it.
+        let i = lead.len()
+        while i > 0 && lead.byte(i - 1) != '\n' { i -= 1 }
+        lead = if i == 0 { block_break(p) } else { "${lead[..i - 1]}${block_break(p)}" }
+    }
     let body = statement_body(mut p, shared)?
     finish(mut p, lead, body)
 }
@@ -249,6 +255,9 @@ priv fn braced(mut p: Port, close: str) -> str fails { Error } {
     let gap: str = if lead.is_empty() { " " } else { "" }
     " {$gap$inner }"
 }
+
+/// The space after `=`: at least one.
+priv fn spaced(lead: str) -> str { if lead.is_empty() { " " } else { lead.clone() } }
 
 /// The new line and indent under the statement that starts at the cursor.
 priv fn closing(p: Port) -> str {
@@ -393,7 +402,7 @@ priv fn declarations(mut p: Port, shared: Option<Shared>) -> Vec<str> fails { Er
         let shown = safe_name(name.text)
         let outside = used_after(p, name.text, shared)
         if accept(mut p, "=") {
-            let gap = lead_here(p)
+            let gap = spaced(lead_here(p))
             let v = open_expression(mut p)?
             if ty.array { ty = v.ty }
             if outside {
@@ -462,7 +471,7 @@ priv fn one_assignment(mut p: Port) -> str fails { Error } {
     if !(kind_at(p, 0) is .Punct) || !is_assignment(text_at(p, 0)) { return "${place.text};" }
     let op = take(mut p)
     if op.text == "++" || op.text == "--" { return stepped(place, op.text) }
-    let gap = lead_here(p)
+    let gap = spaced(lead_here(p))
     let v = assigned(mut p)?
     if op.text == "=" {
         if place.text.is_empty() {
@@ -541,10 +550,17 @@ priv fn shared_range(p: Port) -> Shared {
     Shared { after, until: i }
 }
 
+/// The new line and indent of the first statement inside the `#if` at the cursor.
+priv fn block_break(p: Port) -> str {
+    let i = p.at
+    while p.tokens[i].kind is .Directive { i += 1 }
+    separator(p.tokens[i].lead)
+}
+
 /// `#if ... #endif` around statements, as an `if` on constants. The compiler drops the dead branches.
 priv fn conditional_block(mut p: Port) -> str fails { Error } {
     let range = shared_range(p)
-    let close = closing(p)
+    let close = block_break(p)
     let outer = p.outside.clone()
     p.outside = []
     let first = take(mut p)

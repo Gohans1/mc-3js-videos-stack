@@ -1,0 +1,16 @@
+{
+  "hint": "80 wall patches exchange light for four bounces, then light the room.",
+  "image": { "files": ["templates/pigment-chamber.wgsl", "transport.wgsl", "lookup.wgsl"] },
+  "reads": ["patches"],
+  "passes": {
+    "solve": { "files": ["templates/pigment-chamber.wgsl", "transport.wgsl", "solve.wgsl"] }
+  },
+  "targets": {
+    "patches": { "size": [20, 4], "format": "rgba16float", "pair": true }
+  },
+  "setup": [
+    { "pass": "solve", "to": "patches", "reads": ["patches"], "times": 4 }
+  ],
+  "setupOn": ["PANEL_X"],
+  "labels": { "6": "Indirect radiance" }
+}

@@ -1,0 +1,18 @@
+{
+  "hint": "Staggered-grid fluid solved with a multigrid V-cycle, shown inside a glass duct.",
+  "image": { "files": ["common.wgsl", "image.wgsl"] },
+  "passes": {
+    "advect-vel": { "files": ["common.wgsl", "advect-vel.wgsl"] },
+    "advect-dye": { "files": ["common.wgsl", "advect-dye.wgsl"] },
+    "mask": { "files": ["common.wgsl", "mask.wgsl"] },
+    "mg-coarsen": { "files": ["common.wgsl", "mg-coarsen.wgsl"] },
+    "divergence": { "files": ["common.wgsl", "divergence.wgsl"] },
+    "smooth": { "files": ["common.wgsl", "smooth.wgsl"] },
+    "residual": { "files": ["common.wgsl", "residual.wgsl"] },
+    "restrict": { "files": ["common.wgsl", "restrict.wgsl"] },
+    "prolongate": { "files": ["common.wgsl", "prolongate.wgsl"] },
+    "project": { "files": ["common.wgsl", "project.wgsl"] }
+  },
+  "renderer": "renderer.js",
+  "clock": { "stepsPerFrame": 1 }
+}

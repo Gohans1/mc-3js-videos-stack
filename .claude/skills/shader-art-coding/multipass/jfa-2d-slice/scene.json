@@ -1,0 +1,15 @@
+{
+  "hint": "Jump flooding runs 10 nearest-seed passes on a 256 × 256 slice. Left is flooding, right is exact.",
+  "image": { "files": ["common.wgsl", "image.wgsl"] },
+  "reads": ["seeds"],
+  "passes": {
+    "flood": { "files": ["common.wgsl", "flood.wgsl"] }
+  },
+  "targets": {
+    "seeds": { "size": [256, 256], "format": "rgba32float", "pair": true }
+  },
+  "setup": [
+    { "pass": "flood", "to": "seeds", "reads": ["seeds"], "times": 10 }
+  ],
+  "setupOn": ["SLICE_Z", "WALL_THICKNESS", "CUTAWAY"]
+}

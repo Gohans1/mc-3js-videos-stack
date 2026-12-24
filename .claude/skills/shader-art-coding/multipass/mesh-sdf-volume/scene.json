@@ -1,0 +1,15 @@
+{
+  "hint": "A 128 × 64 × 64 mesh SDF is baked into a 1024 × 512 slice atlas. Adjust the wall or the stepping to inspect thin-wall errors.",
+  "image": { "files": ["common.wgsl", "image.wgsl"] },
+  "reads": ["atlas"],
+  "passes": {
+    "bake": { "files": ["common.wgsl", "bake.wgsl"] }
+  },
+  "targets": {
+    "atlas": { "size": [1024, 512], "format": "rgba16float" }
+  },
+  "setup": [
+    { "pass": "bake", "to": "atlas" }
+  ],
+  "setupOn": ["WALL_THICKNESS", "CUTAWAY"]
+}

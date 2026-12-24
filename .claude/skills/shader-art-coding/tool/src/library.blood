@@ -1,0 +1,276 @@
+/// The WGSL library: its declarations, and shaders joined with exactly the declarations they use.
+/// WGSL declarations stand in any order, so a shader stays as written and its library code follows it.
+namespace library
+
+pub struct Error { pub message: str }
+
+@derive(Copy, Eq, Show)
+pub enum Kind { Fn, Const, Var, Struct, Other }
+
+/// One declaration at the outside of a file.
+pub struct Item {
+    pub kind: library.Kind
+    pub name: str
+    /// From the first attribute to the closing brace or semicolon.
+    pub text: str
+    /// Space and comments in front of it.
+    pub lead: str
+    /// Names it mentions, which may be other declarations.
+    pub uses: Vec<str>
+    pub module: str
+    pub line: u64
+}
+
+pub struct Library {
+    pub items: Vec<library.Item>
+    /// Module names in the order of the index.
+    pub modules: Vec<str>
+    /// The `//!` header of each module.
+    pub headers: Vec<str>
+    priv at: Map<str, u64>
+}
+
+/// Modules in the order a reader meets them.
+pub const MODULES: [str; 25] = [
+    "common", "hash", "noise", "pattern", "sdf3d", "sdf2d", "operators", "domain", "architecture", "raymarch",
+    "intersect", "relativity", "camera", "splat", "shading", "transfer", "water", "foliage", "color", "tonemap",
+    "volume", "atmosphere", "post", "temporal", "debug",
+]
+
+priv fn kind_of(word: str) -> Kind {
+    match word {
+        "fn" => .Fn,
+        "const" | "override" => .Const,
+        "var" => .Var,
+        "struct" => .Struct,
+        _ => .Other,
+    }
+}
+
+/// Splits WGSL source into its declarations.
+pub fn parse(source: str, module: str) -> Vec<Item> fails { Error } {
+    let all = try { port.tokens(source)? } catch {
+        port.Error { line, message } => fail Error { message: "$module:$line: $message" },
+    }
+    let out: Vec<Item> = []
+    let i: u64 = 0
+    while i + 1 < all.len() {
+        let from = i
+        let text = ""
+        let uses: Vec<str> = []
+        let kind: Kind = .Other
+        let name = ""
+        let depth: u64 = 0
+        loop {
+            if i + 1 >= all.len() { fail Error { message: "$module:${all[from].line}: this declaration does not end" } }
+            let token: view port.Token = all[i]
+            if i > from { text.push(token.lead) }
+            text.push(token.text)
+            if (token.kind is .Name) && (i == from || all[i - 1].text != ".") {
+                if (kind is .Other) && depth == 0 && name.is_empty() {
+                    kind = kind_of(token.text)
+                    if !(kind is .Other) {
+                        // `var<private> name`
+                        let j = i + 1
+                        if all[j].text == "<" {
+                            while all[j].text != ">" { j += 1 }
+                            j += 1
+                        }
+                        name = all[j].text.clone()
+                    }
+                } else {
+                    uses.push(token.text.clone())
+                }
+            }
+            let mark = token.text.clone()
+            i += 1
+            if mark == "(" || mark == "[" || mark == "{" { depth += 1 }
+            if mark == ")" || mark == "]" || mark == "}" {
+                if depth == 0 { fail Error { message: "$module:${all[i - 1].line}: unmatched `$mark`" } }
+                depth -= 1
+            }
+            if depth == 0 && (mark == ";" || (mark == "}" && (kind is .Fn | .Struct))) { break }
+        }
+        let first: view port.Token = all[from]
+        if text != ";" {
+            out.push(Item { kind, name, text, lead: first.lead.clone(), uses, module: module.clone(), line: first.line })
+        }
+    }
+    out
+}
+
+/// The `///` lines in front of a declaration.
+pub fn Item.doc(it: Item) -> Vec<str> {
+    let out: Vec<str> = []
+    for line in it.lead.split("\n") {
+        let text = line.trim()
+        if text.starts_with("///") { out.push(text[3..].trim().clone()) }
+    }
+    out
+}
+
+/// The doc lines that are not tags, joined.
+pub fn Item.summary(it: Item) -> str {
+    let kept: Vec<str> = []
+    for line in it.doc() {
+        if !line.starts_with("@") { kept.push(line.clone()) }
+    }
+    std.text.join(kept, " ")
+}
+
+/// The text after `@tag`, or `.None`.
+pub fn Item.tag(it: Item, name: str) -> Option<str> {
+    let start = "@$name"
+    for line in it.doc() {
+        if line == start { return .Some("") }
+        if line.starts_with("$start ") { return .Some(line[start.len()..].trim().clone()) }
+    }
+    .None
+}
+
+/// `fn name(args) -> type` on one line, or the start of any other declaration.
+pub fn Item.signature(it: Item) -> str {
+    let end = it.text.len()
+    if it.kind is .Fn { end = it.text.find("{") ?? it.text.len() }
+    let words: Vec<str> = []
+    for w in it.text[..end].split_whitespace() { words.push(w.clone()) }
+    let line = std.text.join(words, " ").trim()
+    if it.kind is .Fn { return line[3..].clone() }
+    if line.len() > 70 { "${line[..67]}..." } else { line }
+}
+
+pub fn Library.load(folder: str) -> Library needs { std.sys.Fs } fails { Error } {
+    let lib = Library { items: [], modules: [], headers: [], at: Map.new() }
+    for m in MODULES {
+        let source = read("$folder/wgsl/$m.wgsl")?
+        let header: Vec<str> = []
+        for line in source.split("\n") {
+            if line.starts_with("//!") { header.push(line[3..].trim().clone()) }
+        }
+        lib.modules.push(m.clone())
+        lib.headers.push(std.text.join(header, " "))
+        for it in parse(source, "wgsl/$m.wgsl")? {
+            if !it.name.is_empty() {
+                if lib.at.contains(it.name) { fail Error { message: "wgsl/$m.wgsl:${it.line}: `${it.name}` is defined twice" } }
+                lib.at.insert(it.name.clone(), lib.items.len())
+            }
+            lib.items.push(it.clone())
+        }
+    }
+    lib
+}
+
+pub fn read(path: str) -> str needs { std.sys.Fs } fails { Error } {
+    try { std.sys.Fs.read_text(path)?.replace("\r\n", "\n") } catch {
+        std.sys.IoError { kind, .. } => fail Error { message: "cannot read $path: $kind" },
+        _ => fail Error { message: "cannot read $path: not UTF-8" },
+    }
+}
+
+pub fn Library.get(lib: Library, name: str) -> Option<Item> {
+    match lib.at.get_cloned(name) {
+        .Some(i) => .Some(lib.items[i].clone()),
+        .None => .None,
+    }
+}
+
+/// The library declarations `items` need, directly or through each other, in library order. A name
+/// `items` declare themselves is theirs, also for the library code that uses it.
+pub fn Library.needed(lib: Library, items: Vec<Item>) -> Vec<Item> fails { Error } {
+    let own: Set<str> = Set.new()
+    for it in items { own.insert(it.name.clone()) }
+    let picked: Set<str> = Set.new()
+    let queue: Vec<str> = []
+    for it in items {
+        for u in it.uses { queue.push(u.clone()) }
+    }
+    let at: u64 = 0
+    while at < queue.len() {
+        let name = queue[at].clone()
+        at += 1
+        if own.contains(name) || picked.contains(name) { continue }
+        let .Some(i) = lib.at.get_cloned(name) else { continue }
+        picked.insert(name)
+        for u in lib.items[i].uses {
+            if u == "map" && !own.contains("map") {
+                fail Error { message: "`${lib.items[i].name}` marches the scene: define `fn map(p: vec3f) -> vec2f` (distance, material)" }
+            }
+            queue.push(u.clone())
+        }
+    }
+    let out: Vec<Item> = []
+    for it in lib.items {
+        if picked.contains(it.name) { out.push(it.clone()) }
+    }
+    out
+}
+
+/// `source` followed by the library code it uses.
+pub fn Library.bundle(lib: Library, source: str, items: Vec<Item>, docs: bool) -> str fails { Error } {
+    let needed = lib.needed(items)?
+    if needed.is_empty() { return source.clone() }
+    let out = "${source.trim_end()}\n\n// Library code below is from shader-skills (MIT): https://github.com/gokayfem/shader-skills\n"
+    let module = ""
+    for it in needed {
+        if it.module != module {
+            module = it.module.clone()
+            out.push("\n// ---- ${module[5..module.len() - 5]} ----\n")
+        }
+        if docs && (it.kind is .Fn) {
+            let summary = it.summary()
+            if !summary.is_empty() { out.push("// $summary\n") }
+        }
+        out.push("${it.text}\n")
+    }
+    out
+}
+
+/// Several files as one shader. A later file's declaration replaces an earlier one of the same name,
+/// and what `mainImage` does not reach is left out.
+pub fn compose(sources: Vec<str>, names: Vec<str>) -> str fails { Error } {
+    let all: Vec<Item> = []
+    let last: Map<str, u64> = Map.new()
+    for i in 0..sources.len() {
+        for it in parse(sources[i], names[i])? {
+            if !it.name.is_empty() { last.insert(it.name.clone(), all.len()) }
+            all.push(it.clone())
+        }
+    }
+    if !last.contains("mainImage") { fail Error { message: "${std.text.join(names, " + ")}: no `fn mainImage`" } }
+    let picked: Set<str> = Set.new()
+    let queue: Vec<str> = ["mainImage"]
+    let at: u64 = 0
+    while at < queue.len() {
+        let name = queue[at].clone()
+        at += 1
+        if picked.contains(name) { continue }
+        let .Some(i) = last.get_cloned(name) else { continue }
+        picked.insert(name)
+        for u in all[i].uses { queue.push(u.clone()) }
+    }
+    let out = ""
+    for i in 0..all.len() {
+        let one: view Item = all[i]
+        let keep = if one.name.is_empty() { true } else {
+            picked.contains(one.name) && last.get_cloned(one.name) == .Some(i)
+        }
+        if keep { out.push("${one.lead}${one.text}") }
+    }
+    "${out.trim_start()}\n"
+}
+
+test "a declaration keeps its comments and knows what it uses" {
+    let items = parse("//! head\n\n/// Doc.\n/// @use x\nfn a(p: vec2f) -> f32 { return b(p).x; }\nconst K: i32 = 2;\n", "m")?
+    assert items.len() == 2
+    assert items[0].name == "a"
+    assert items[0].summary() == "Doc."
+    assert items[0].signature() == "a(p: vec2f) -> f32"
+    assert items[0].uses.contains("b") && !items[0].uses.contains("x")
+    assert items[1].text == "const K: i32 = 2;"
+}
+
+test "the last file wins and unused code goes" {
+    let a = "fn h() -> f32 { return 1.0; }\nfn dead() {}\nfn mainImage(c: vec2f) -> vec4f { return vec4f(h()); }"
+    let out = compose([a, "fn h() -> f32 { return 2.0; }"], ["a", "b"])?
+    assert out.contains("2.0") && !out.contains("return 1.0") && !out.contains("dead")
+}

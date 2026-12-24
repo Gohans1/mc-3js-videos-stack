@@ -1,0 +1,22 @@
+{
+  "hint": "Front and back SH (L=0..3) irradiance transfer is baked once into a 512 × 64 atlas. Drag to orbit the camera.",
+  "image": { "files": ["templates/curled-leaf.wgsl", "transport.wgsl", "lookup.wgsl"] },
+  "reads": ["atlas"],
+  "passes": {
+    "bake": { "files": ["templates/curled-leaf.wgsl", "bake.wgsl"] }
+  },
+  "targets": {
+    "atlas": { "size": [512, 64], "format": "rgba16float" }
+  },
+  "setup": [
+    { "pass": "bake", "to": "atlas" }
+  ],
+  "labels": {
+    "1": "Direct-only",
+    "2": "Indirect-only (bounce + trans)",
+    "3": "Reference (multi-ray)",
+    "4": "Coarse proxy (8×8)",
+    "5": "Order-3 SH transfer",
+    "6": "SH vs Reference error × 6"
+  }
+}

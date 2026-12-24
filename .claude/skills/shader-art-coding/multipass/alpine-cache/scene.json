@@ -1,0 +1,14 @@
+{
+  "hint": "Terrain height is baked once into a 1536 × 1536 texture.",
+  "image": { "files": ["templates/alpine-valley.wgsl", "domain.wgsl", "lookup.wgsl"] },
+  "reads": ["height"],
+  "passes": {
+    "bake": { "files": ["templates/alpine-valley.wgsl", "domain.wgsl", "bake.wgsl"] }
+  },
+  "targets": {
+    "height": { "size": [1536, 1536], "format": "rgba16float" }
+  },
+  "setup": [
+    { "pass": "bake", "to": "height" }
+  ]
+}
