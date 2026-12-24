@@ -7,6 +7,7 @@ import { EXTRAS } from "./extras";
 import { type AreaLight, lightArea, loadOutside } from "./light";
 import type { LookdevHandle } from "./lookdev";
 import { makePeople, type People } from "./people";
+import { reword } from "./signs";
 
 export interface AirportOptions {
   /** The areas this film uses. Each takes GPU memory of its own, so name only those a shot shows. */
@@ -15,6 +16,8 @@ export interface AirportOptions {
   daylight?: Daylight | Partial<Record<AreaName, Daylight>>;
   /** The staff and passengers who belong in each area; true for all, or the areas that get them. */
   people?: boolean | readonly AreaName[];
+  /** Other words on signs, screens and labels, by the exact line drawn now: `{ "Coral Heath": "Boston" }`. */
+  words?: Readonly<Record<string, string>>;
 }
 
 export interface Airport extends WorldHandle {
@@ -34,7 +37,8 @@ export interface Airport extends WorldHandle {
 }
 
 /** The airport as a set of rooms standing at the same origin, one visible at a time. */
-export async function buildAirport(renderer: THREE.WebGLRenderer, { areas: names, daylight = "day", people = false }: AirportOptions): Promise<Airport> {
+export async function buildAirport(renderer: THREE.WebGLRenderer, { areas: names, daylight = "day", people = false, words = {} }: AirportOptions): Promise<Airport> {
+  reword(words);
   const group = new THREE.Group();
   group.name = "Airport";
   const built = new Map<AreaName, { area: Area; sky: THREE.DataTexture | null; people?: People; light?: AreaLight }>();

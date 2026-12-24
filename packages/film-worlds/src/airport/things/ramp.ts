@@ -319,3 +319,13 @@ export function controlTower(k: Kit) {
 export function barrier(k: Kit, white = false) {
   side(k, white ? "plastic#d9d9d4" : "plastic#b3271c", [[-0.22, 0], [0.22, 0], [0.2, 0.3], [0.08, 0.45], [0.07, 0.85], [-0.07, 0.85], [-0.08, 0.45], [-0.2, 0.3]], 1.48, 0, 0.02);
 }
+
+/** Two lit orange wands as the marshaller holds them, side by side, 45 cm long, tips to -z. */
+export function marshallingWands(k: Kit) {
+  for (const x of [-0.06, 0.06]) {
+    k.cyl("plastic#17191b", 0.019, 0.17, x, 0.02, 0.14, { axis: "z", sides: 20, bevel: 0.004 });
+    k.cyl("rubber#0f1011", 0.021, 0.02, x, 0.02, 0.05, { axis: "z", sides: 20, bevel: 0.004 });
+    k.cyl("glow4#ff5a14", 0.017, 0.27, x, 0.02, -0.095, { axis: "z", sides: 20, bevel: 0.006 });
+    k.box("plastic#c9421c", 0.012, 0.008, 0.025, x, 0.037, 0.1, { bevel: 0.003 });
+  }
+}

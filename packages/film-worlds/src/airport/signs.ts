@@ -39,7 +39,14 @@ export function screen(w: number, h: number, draw: (c: Pen, w: number, h: number
   return { mesh, update };
 }
 
-export function text(c: Pen, words: string, x: number, y: number, size: number, opts: { colour?: string; weight?: number; align?: CanvasTextAlign; max?: number; font?: string } = {}) {
+let rewording: Readonly<Record<string, string>> = {};
+/** From now on every sign, screen and label whose whole line is a key here is drawn with the words given for it. */
+export function reword(words: Readonly<Record<string, string>>) {
+  rewording = words;
+}
+
+export function text(c: Pen, line: string, x: number, y: number, size: number, opts: { colour?: string; weight?: number; align?: CanvasTextAlign; max?: number; font?: string } = {}) {
+  const words = rewording[line] ?? line;
   c.font = `${opts.weight ?? 600} ${size}px ${opts.font ?? FONT}`;
   c.fillStyle = opts.colour ?? "#ffffff";
   c.textAlign = opts.align ?? "left";

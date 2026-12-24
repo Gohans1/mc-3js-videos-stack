@@ -293,3 +293,23 @@ export function planter(k: Kit, w: number, d: number, h = 0.5) {
   k.extrude("laminate#e2e1dc", roundRect(w, d, 0.06), h, { bevel: 0.01, matrix: new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition(0, h / 2, 0) });
   k.box("asphalt#3a2c20", w - 0.1, 0.02, d - 0.1, 0, h - 0.004, 0, { bevel: 0.005 });
 }
+
+/** Steel frame that shows the largest cabin bag, 56 x 45 x 25 cm, open at the top. */
+export function bagSizer(k: Kit) {
+  const [w, h, d] = [0.45, 0.56, 0.25];
+  for (const x of [-w / 2, w / 2]) for (const z of [-d / 2, d / 2]) k.box("steel", 0.025, h + 0.28, 0.025, x * 1.06, 0, z * 1.1, { bevel: 0.004 });
+  for (const y of [0.28, 0.56, 0.82]) {
+    for (const z of [-d / 2, d / 2]) k.box("steel", w * 1.06, 0.02, 0.012, 0, y, z * 1.1, { bevel: 0.003 });
+    for (const x of [-w / 2, w / 2]) k.box("steel", 0.012, 0.02, d * 1.1, x * 1.06, y, 0, { bevel: 0.003 });
+  }
+  k.box("laminate#1d3a5c", w * 1.06, 0.03, d * 1.1, 0, 0.25, 0, { bevel: 0.004 });
+  k.box("steel", 0.56, 0.02, 0.36, 0, 0, 0, { bevel: 0.006 });
+  k.box("paint#1d3a5c", 0.5, 0.6, 0.02, 0, 0.84, -d * 0.55, { bevel: 0.006 });
+  k.print(drawnKey("bag_sizer", { w: 0.48, h: 0.56, pxPerM: 900, draw: (c, pw, ph) => {
+    c.fillStyle = "#1d3a5c";
+    c.fillRect(0, 0, pw, ph);
+    pictogram.bag!(c, pw / 2, ph * 0.33, ph * 0.42, "#ffffff");
+    text(c, "Does your bag fit?", pw / 2, ph * 0.68, ph * 0.085, { align: "center", weight: 700 });
+    text(c, "56 x 45 x 25 cm", pw / 2, ph * 0.81, ph * 0.065, { align: "center", colour: AIRLINE.gold });
+  } }), 0.48, 0.56, 0, 1.14, -d * 0.55 + 0.0115);
+}

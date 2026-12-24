@@ -8,6 +8,11 @@ import { CHECKIN } from "./areas/checkin";
 import { DEN } from "./areas/den";
 import { SECURITY } from "./areas/security";
 import type { Act, Extra, RoleName } from "./people";
+import { boothX, gateX, PASSPORT } from "./areas/passport";
+import { ARRIVE } from "./areas/arrivals";
+import { INTERVIEW } from "./areas/interview";
+import { CAB } from "./areas/tower";
+import { BOOTH } from "./things/border";
 import { OFFICE } from "./things/cargo-office";
 import { DECK } from "./things/flightdeck";
 import { DESK } from "./things/terminal";
@@ -129,6 +134,55 @@ export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
     stands("loader", -10.2, -30.4, LEFT, "lift"),
     stands("sorter", -9.2, -32.7, 0),
     stands("captain", 11.4, -23.4, AWAY),
+  ],
+  passport: [
+    sits("border", boothX(1), PASSPORT.line - 1.15, 0, TASK + BOOTH.step, "chat"),
+    sits("borderTwo", boothX(2), PASSPORT.line - 1.15, 0, TASK + BOOTH.step),
+    stands("passenger4", boothX(1), PASSPORT.line + 0.62, AWAY),
+    stands("passenger10", boothX(2) - 0.1, PASSPORT.line + 0.62, AWAY),
+    stands("passenger13", boothX(2) + 0.45, PASSPORT.line + 1.95, AWAY, "arms"),
+    stands("passenger7", gateX(1), PASSPORT.line + 0.5, AWAY),
+    walks("passenger2", [gateX(4), 18], [gateX(4), 2], { act: "stroll" }),
+    stands("officer", 17.2, 11.2, 0, "arms"),
+    ...([[3, 13, "passenger3"], [6.4, 13.05, "passenger8"], [9.6, 12.95, "passenger12"], [12.4, 14.6, "passenger1"], [8, 14.55, "passenger9"]] as const).map(([x, z, role], i) => stands(role, x, z, i < 3 ? RIGHT : LEFT, i === 2 ? "phone" : "stand")),
+  ],
+  arrivals: [
+    stands("customs", ARRIVE.red - 2.1, 7.4, LEFT),
+    walks("passenger5", [ARRIVE.green, 1], [ARRIVE.green, 19], { act: "stroll" }),
+    walks("captain", [ARRIVE.green + 1, 0], [ARRIVE.green + 1, 20], { delay: 7 }),
+    stands("passenger8", 16.4, 19.4, AWAY),
+    stands("child1", 17, 19.3, AWAY),
+    stands("passenger11", 21.6, 19.6, AWAY, "phone"),
+    stands("steward", 14.8, 21.2, 0, "talk"),
+    walks("passenger1", [6, 29.5], [24, 29.9], { delay: 3 }),
+  ],
+  bridge: [
+    walks("passenger6", [0.35, -1], [0.3, -23.2]),
+    walks("passenger9", [-0.35, -1], [-0.35, -23.2], { delay: 2.6 }),
+    stands("stewardess", -2.45, -24.55, RIGHT, "stand", { size: 2048 }),
+  ],
+  interview: [
+    { ...sits("handler", INTERVIEW.table[0] - 0.1, INTERVIEW.table[1] - 0.93, 0, 0.46), size: 2048 },
+    { ...sits("agent", INTERVIEW.table[0] - 0.25, INTERVIEW.table[1] + 0.93, AWAY, 0.46, "chat"), size: 2048 },
+    { ...sits("agentTwo", INTERVIEW.table[0] + 0.45, INTERVIEW.table[1] + 1.03, AWAY + 0.2, 0.46), size: 2048 },
+  ],
+  kerb: [
+    stands("passenger2", 21.6, 30.2, 0.4, "talk"),
+    stands("passenger10", 20.2, 29.5, RIGHT + 0.6),
+    walks("passenger5", [30, 29.2], [12, 25.4], { act: "stroll" }),
+    walks("passenger12", [44, 27.4], [12, 26.6], { delay: 8 }),
+    stands("handler", 28, 28.45, 0),
+    stands("passenger7", 28.5, 30.2, AWAY),
+    stands("passenger3", 25.4, 43.4, 0, "phone"),
+    stands("policewoman", 8.2, 30, 0, "arms"),
+  ],
+  runway: [stands("mechanic", 60, -52.5, RIGHT, "arms")],
+  tower: [
+    ...(["towerController", "towerControllerTwo"] as const).map((role, i): Extra => {
+      const a = -Math.PI / 2 - CAB.seats[i]!;
+      return sits(role, Math.sin(a) * 3.1, Math.cos(a) * 3.1, a, TASK, i ? "sit" : "chat");
+    }),
+    stands("controller", 0.7, -0.9, RIGHT, "arms"),
   ],
   hilltop: [stands("agentThree", 5.4, 4.6, AWAY + 0.7, "phone")],
   house: [walks("handler", [0.9, -10.6], [0.9, -4.9], { speed: 1.1 })],

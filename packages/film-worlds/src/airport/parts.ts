@@ -17,12 +17,14 @@ import { house } from "./things/house";
 import { BAGS, bag, openCase, padlock } from "./things/luggage";
 import { binders, deskLamp, deskPhone, filingCabinet, keyboard, monitor, mug, workDesk } from "./things/office";
 import * as P from "./things/props";
-import { beltLoader, containerLoader, controlTower, groundPower, lightMast, pushbackTug, towbar } from "./things/ramp";
+import { beltLoader, containerLoader, controlTower, groundPower, lightMast, marshallingWands, pushbackTug, towbar } from "./things/ramp";
 import { screenBay, screenBezel, triple } from "./things/seat";
 import { bodyScanner, bottleBin, metalDetector, operatorDesk, rollerBed, stanchion, steelTable, taskChair, tray, trayStack, xray } from "./things/security";
 import { simulator } from "./things/simulator";
-import { beamSeats, checkinDesk, kiosk, trolley } from "./things/terminal";
+import { bagSizer, beamSeats, checkinDesk, kiosk, trolley } from "./things/terminal";
 import { truckBody } from "./things/truck";
+import { edgeLamp, taxiSign, windsock } from "./things/airfield";
+import { binoculars } from "./areas/tower";
 import * as V from "./things/vehicles";
 
 export const PARTS: Record<string, WorldPart> = {};
@@ -49,6 +51,14 @@ const loaded = (id: string, area: string, label: string, file: string, height: n
 for (const [i, spec] of BAGS.entries())
   drawn(`bag-${i + 1}`, "luggage", `Bag ${i + 1}: ${spec.kind}, ${Math.round(spec.size[1] * 100)} cm tall`, (k) => bag(k, { ...spec, seed: i + 1 }));
 staged("suitcase-open", "luggage", "Packed suitcase lying open; turn its child \"Case lid\" about x, 0 is shut", (stage) => void openCase(stage, BAGS[0]!, [0, 0, 0]));
+for (const [id, label, height] of [
+  ["bag-hard", "Hard-shell suitcase, scanned detail", 0.68],
+  ["bag-soft-large", "Large soft suitcase", 0.72],
+  ["bag-soft-small", "Small soft suitcase", 0.55],
+  ["bag-soft-cabin", "Soft cabin case", 0.5],
+  ["bag-shoulder", "Shoulder bag", 0.3],
+  ["bag-hand", "Leather handbag", 0.3],
+] as const) loaded(`${id}-close`, "luggage", `${label}, closed, for close-ups`, id, height);
 drawn("padlock", "luggage", "Small luggage padlock", (k) => padlock(k));
 drawn("padlock-open", "luggage", "Small luggage padlock, shackle up", (k) => padlock(k, undefined, true));
 
@@ -100,6 +110,13 @@ drawn("passport", "hand props", "Passport lying open at the photo page, invented
 drawn("passport-closed", "hand props", "Closed passport", (k) => passport(k, true));
 drawn("boarding-pass", "hand props", "Boarding pass with its stub", (k) => boardingPass(k));
 
+loaded("wheelchair", "terminal", "Folding wheelchair", "wheelchair", 0.92);
+drawn("bag-sizer", "terminal", "Cabin-bag sizer frame with its sign", bagSizer);
+drawn("marshalling-wands", "apron", "Pair of lit marshalling wands", marshallingWands);
+drawn("binoculars", "hand props", "Rubber-armoured binoculars", binoculars);
+drawn("windsock", "airfield", "Windsock on its mast inside a ring of markers", windsock);
+drawn("taxiway-sign", "airfield", "Lit holding-point sign, taxiway A1 and runway 9-27", (k) => taxiSign(k, [{ words: "A1", kind: "location" }, { words: "9-27", kind: "mandatory" }]));
+drawn("runway-edge-lamp", "airfield", "Elevated runway edge lamp", (k) => edgeLamp(k, 0, 0, "#e9e4d4"));
 drawn("conveyor", "baggage", "Four metres of belt conveyor", (k) => belt(k, [0, 0.7, 0], [4, 0.7, 0]));
 drawn("hold-scanner", "baggage", "Hold-baggage scanner", (k) => holdScanner(k, 0.8));
 drawn("baggage-cart", "baggage", "Covered baggage cart", (k) => baggageCart(k, { covered: true }));
