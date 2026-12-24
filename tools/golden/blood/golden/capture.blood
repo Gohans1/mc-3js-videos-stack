@@ -126,6 +126,7 @@ priv fn shelves_of(places: Places, plan: Plan, page: str) -> Vec<(str, str)> {
         ("mcasset/", "E:/mc_vault/mcasset"),
         ("vault/", "E:/mc_vault"),
         ("vault-real/", "E:/mc_vault_gohans/real"),
+        ("golden/", "${places.golden()}/assets"),
         ("repo/", root),
     ]
 }

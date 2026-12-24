@@ -1,0 +1,7 @@
+{
+  "tile": [2, 2],
+  "map": "../../vault/textures/brown_mud_03/brown_mud_03_diff_2k.jpg",
+  "normalMap": "../../vault/textures/brown_mud_03/brown_mud_03_nor_gl_2k.jpg",
+  "roughnessMap": "../../vault/textures/brown_mud_03/brown_mud_03_rough_2k.jpg",
+  "displacementMap": "../../vault/textures/brown_mud_03/brown_mud_03_disp_2k.png"
+}

@@ -216,3 +216,42 @@ export function pinned({ scene, camera }: Stage, texture: THREE.Texture, wide = 
   scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2 * wide, 2), new THREE.MeshBasicMaterial({ map: texture, toneMapped: false })));
   look(camera, [0, 0, 3.6], [0, 0, 0]);
 }
+
+/** A white room, red on the left and green on the right, open towards the camera: shows any indirect light. */
+export function cornell({ scene, camera }: Stage) {
+  const [wide, tall, deep] = [4, 3, 4];
+  const side = (color: number, at: V3, turn: V3, size: [number, number]) => {
+    const made = mesh(new THREE.PlaneGeometry(...size), plain(color, 0.9), at);
+    made.rotation.set(...turn);
+    return made;
+  };
+  const half = Math.PI / 2;
+  const walls = [
+    side(0xd9d6cf, [0, 0, 0], [-half, 0, 0], [wide, deep]),
+    side(0xd9d6cf, [0, tall, 0], [half, 0, 0], [wide, deep]),
+    side(0xd9d6cf, [0, tall / 2, -deep / 2], [0, 0, 0], [wide, tall]),
+    side(0xc23a2a, [-wide / 2, tall / 2, 0], [0, half, 0], [deep, tall]),
+    side(0x3b9a48, [wide / 2, tall / 2, 0], [0, -half, 0], [deep, tall]),
+  ];
+  const block = mesh(new THREE.BoxGeometry(0.9, 1.6, 0.9), plain(0xe6e3dc), [-0.7, 0.8, -0.6]);
+  block.rotation.y = 0.35;
+  const ball = mesh(new THREE.SphereGeometry(0.5, 64, 48), plain(0xe6e3dc, 0.35), [0.8, 0.5, 0.3]);
+  const lamp = new THREE.SpotLight(0xfff0d8, 60, 0, 0.9, 0.5);
+  lamp.position.set(0, 2.9, 0.6);
+  lamp.target.position.set(0, 0, 0);
+  lamp.castShadow = true;
+  scene.add(...walls, block, ball, lamp, lamp.target);
+  look(camera, [0, 1.5, 6.6], [0, 1.45, 0]);
+  return { walls, block, ball, lamp, bounds: { min: [-wide / 2, 0, -deep / 2] as V3, max: [wide / 2, tall, deep / 2] as V3, probe: [0, 1.5, 0.4] as V3 } };
+}
+
+export const materialOf = (object: THREE.Mesh) => object.material as THREE.MeshStandardMaterial;
+
+/** Draws the stage after `act(t)` has moved it. */
+export const eachTime = ({ renderer, scene, camera }: Stage, act: (t: number) => void) => (t: number) => {
+  act(t);
+  renderer.render(scene, camera);
+};
+
+/** One scene per id. */
+export const each = <T extends string>(ids: readonly T[], make: (id: T) => Scene) => ids.map(make);
