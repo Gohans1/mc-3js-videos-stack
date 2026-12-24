@@ -14,6 +14,8 @@ export const HOLD_SPEC: AreaSpec = {
   room: { min: [a[0], HOLD.floor, b[2]], max: [b[0], HOLD.ceiling, a[2]] },
   eye: at(0, 1.95, 8.6),
   spacing: 0.7,
+  near: 0.03,
+  far: 2000,
   exposure: { day: 1.5, sunset: 1.7, night: 1.9 },
   live: { centre: [6, 0, -42], radius: 46 },
   outside: APRON_SPEC.outside,

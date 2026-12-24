@@ -347,7 +347,8 @@ function inUse(stage: Stage) {
   wornFloor(k, 1, 0.5, W - 1, 13, 5, 1.3);
   wornFloor(k, 11, 13, 40, 31, 6, 0.6);
   for (const [x, z, s] of [[6, 3, 1.1], [9.4, 4.6, 0.7], [27.4, 3.8, 0.9], [32, 2.2, 1.3], [42.8, 8.6, 0.8]] as const) k.stain("stain_oil", s, s * 0.8, x, z, 0.0034, x);
-  for (const [x, z, l, ry] of [[7, 1.8, 5, 1.45], [21, 2, 4.6, 1.7], [22.2, 12, 6, 0.04], [35.6, 2.4, 5, 1.5], [14, 11.8, 5.5, -0.05]] as const) k.stain("stain_tyre", l, 0.24, x, z, 0.0036, ry);
+  for (const [x, z, l, ry] of [[7, 1.8, 7, 1.45], [21, 2, 8, 1.6], [33, 2.2, 8, 1.55], [22.2, 12, 9, 1.6], [35.6, 12.2, 7, 1.5], [14, 11.8, 8, 1.52]] as const)
+    for (const s of [-0.55, 0.55]) k.stain("stain_tyre", 0.26, l, x + Math.cos(ry) * s, z - Math.sin(ry) * s, 0.0036, ry);
   k.at(31, 0, 4.55, 0, () => standMat(k, 9, 0.9));
   k.at(7.2, 0, 9.6, 0, () => {
     k.box("steel#8d9295", 1.5, 0.03, 0.6, 0, 0.88, 0, { bevel: 0.004 });

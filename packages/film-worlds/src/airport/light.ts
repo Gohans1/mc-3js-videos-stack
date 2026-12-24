@@ -123,10 +123,11 @@ export function lightArea(renderer: THREE.WebGLRenderer, scene: THREE.Scene, are
     const env = bakeSceneProbe(renderer, scene, { position: eye, near: 0.05, far, size: 512, sigma: 0 });
     scene.environment = env.texture;
     first.dispose();
-    const size = boxMax.clone().sub(boxMin);
+    const gridMin = at((area.probes ?? area.room).min);
+    const gridMax = at((area.probes ?? area.room).max);
     const grid = bakeBounceLight(renderer, scene, {
-      center: boxMin.clone().add(boxMax).multiplyScalar(0.5).toArray(),
-      size: size.toArray(),
+      center: gridMin.clone().add(gridMax).multiplyScalar(0.5).toArray(),
+      size: gridMax.sub(gridMin).toArray(),
       spacing: area.spacing ?? 1.6,
       bounces: 0,
       cubemapSize: 16,

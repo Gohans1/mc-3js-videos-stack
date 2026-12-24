@@ -6,7 +6,7 @@ import { model } from "../models";
 import { drawnKey, plateKey } from "../prints";
 import { text } from "../signs";
 import { AIRCRAFT, airliner, DOORS, engine } from "../things/aircraft";
-import { ridge, treeLine } from "../things/airfield";
+import { openField } from "../things/airfield";
 import { fireExtinguisher, serviceDoor } from "../things/building";
 import { cone } from "../things/carts";
 import { clipboard, radio, wasteBin, wornFloor } from "../things/clutter";
@@ -26,6 +26,8 @@ export const HANGAR_SPEC: AreaSpec = {
   room: { min: [-24, 0, 0], max: [24, HANGAR.height, 56] },
   eye: [-9, 1.8, 12],
   spacing: 4,
+  near: 0.1,
+  far: 1500,
   exposure: { day: 1.25, sunset: 1.35, night: 1.4 },
   outside: {
     day: { ...OUTSIDE.day, haze: { colour: "#b9c6d2", density: 0.0009 } },
@@ -140,17 +142,8 @@ function roof(k: Kit) {
 }
 
 function outside(k: Kit) {
-  k.floor("slab#9b9991", -90, -70, 90, -0.6, -0.01);
-  for (let x = -90; x < 90; x += 7.5) k.box("rubber#4c4b48", 0.022, 0.002, 70, x, -0.0108, -35, { bevel: 0 });
-  for (let z = -67.5; z < -1; z += 7.5) k.box("rubber#4c4b48", 180, 0.002, 0.022, 0, -0.0108, z, { bevel: 0 });
+  openField(k);
   k.box("paint#d8a512", 0.18, 0.003, 70, PX, -0.0095, -35.5, { bevel: 0 });
-  k.floor("asphalt#504f4b", -500, -100, 500, -70, -0.012);
-  k.box("paint#d8a512", 1000, 0.003, 0.2, 0, -0.0115, -85, { bevel: 0 });
-  k.floor("grass#56613a", -500, -700, 500, -100, -0.03);
-  k.floor("grass#56613a", -500, -70, -90, 60, -0.03);
-  k.floor("grass#56613a", 90, -70, 500, 60, -0.03);
-  treeLine(k, -420, 420, -360, 150, 31);
-  ridge(k, -640, 60, "#5d6d72", 5, 700);
 }
 
 /** Lined hold behind the open cargo door, so that the skin does not look hollow. */

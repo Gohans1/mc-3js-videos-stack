@@ -14,6 +14,7 @@ import { ARRIVE } from "./areas/arrivals";
 import { INTERVIEW } from "./areas/interview";
 import { CAB } from "./areas/tower";
 import { BOOTH } from "./things/border";
+import { STAFF } from "./areas/staffroom";
 import { OFFICE } from "./things/cargo-office";
 import { HOLD } from "./things/hold";
 import { workingDog } from "./things/dog";
@@ -222,6 +223,11 @@ export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
     stands("mechanic", 6.8, 24.6, LEFT, "arms"),
     stands("driver", -21.9, 30.6, LEFT, "stand"),
     walks("loader", [-15, 46], [-15, 8]),
+  ],
+  staffroom: [
+    { ...sits("handler", STAFF.table[0] - 0.7, STAFF.table[1] + 1, AWAY, 0.46, "chat"), size: 2048 },
+    sits("sorter", STAFF.table[0] + 0.55, STAFF.table[1] - 0.58, 0.15, 0.46),
+    stands("loader", 1.05, 2.7, RIGHT, "stand"),
   ],
   restroom: [walks("cleaner", [1, 7], [4.6, 3.9], { speed: 0.9 })],
   runway: [stands("mechanic", 60, -52.5, RIGHT, "arms")],

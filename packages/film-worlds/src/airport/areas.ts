@@ -28,6 +28,7 @@ import { restroom, RESTROOM_SPEC } from "./areas/restroom";
 import { runway, RUNWAY_SPEC } from "./areas/runway";
 import { security, SECURITY_SPEC } from "./areas/security";
 import { simulatorHall, SIMULATOR_SPEC } from "./areas/simulator";
+import { STAFF_SPEC, staffroom } from "./areas/staffroom";
 import { towerCab, TOWER_SPEC } from "./areas/tower";
 
 export type AreaBuilder = (renderer: THREE.WebGLRenderer, opts?: { baked?: boolean; daylight?: Daylight }) => Promise<Area>;
@@ -60,6 +61,7 @@ export const AREAS = {
   runway: { spec: RUNWAY_SPEC, build: runway },
   security: { spec: SECURITY_SPEC, build: security },
   simulator: { spec: SIMULATOR_SPEC, build: simulatorHall },
+  staffroom: { spec: STAFF_SPEC, build: staffroom },
   tower: { spec: TOWER_SPEC, build: towerCab },
 } as const satisfies Record<string, { spec: AreaSpec; build: AreaBuilder }>;
 

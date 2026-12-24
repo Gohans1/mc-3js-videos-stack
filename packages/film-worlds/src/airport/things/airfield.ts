@@ -274,6 +274,20 @@ export function treeLine(k: Kit, x0: number, x1: number, z: number, n: number, s
   }
 }
 
+/** The open field as a building beside it sees it: apron slabs, one taxiway, grass, trees and a hill, all towards -z from z = 0. */
+export function openField(k: Kit, y = -0.01, half = 90) {
+  k.floor("slab#8f8d86", -half, -70, half, 0, y);
+  for (let x = -half; x < half; x += 7.5) k.box("rubber#4c4b48", 0.022, 0.002, 70, x, y - 0.0008, -35, { bevel: 0 });
+  for (let z = -67.5; z < -1; z += 7.5) k.box("rubber#4c4b48", half * 2, 0.002, 0.022, 0, y - 0.0008, z, { bevel: 0 });
+  k.floor("asphalt#504f4b", -500, -100, 500, -70, y - 0.002);
+  k.box("paint#d8a512", 1000, 0.003, 0.2, 0, y - 0.0015, -85, { bevel: 0 });
+  k.floor("grass#56613a", -500, -700, 500, -100, y - 0.02);
+  k.floor("grass#56613a", -500, -70, -half, 60, y - 0.02);
+  k.floor("grass#56613a", half, -70, 500, 60, y - 0.02);
+  treeLine(k, -420, 420, -360, 150, 31);
+  ridge(k, -640, 60, "#5d6d72", 5, 700);
+}
+
 /** A flat outline of hills along x, `h` metres high. */
 export function ridge(k: Kit, z: number, h: number, colour: string, seed: number, half = 1300) {
   const shape = new THREE.Shape([new THREE.Vector2(-half, -4)]);

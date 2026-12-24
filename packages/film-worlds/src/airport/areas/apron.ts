@@ -29,6 +29,8 @@ export const APRON_SPEC: AreaSpec = {
   name: "apron",
   room: { min: [-24, 0, -66], max: [34, 9, -12] },
   eye: [-6, 2.4, -30],
+  near: 0.1,
+  far: 2000,
   spacing: 5,
   exposure: { day: 0.72, sunset: 1, night: 0.8 },
   live: { centre: [6, 0, -42], radius: 46 },

@@ -51,7 +51,7 @@ const SURFACES: Record<string, Surface> = {
   mat: { normal: "Rubber004/Rubber004_NormalGL.jpg", rough: "Rubber004/Rubber004_Roughness.jpg", meanRough: 151 / 255, tile: 0.75, roughness: 0.75, wear: 0.8 },
   tread: { normal: "DiamondPlate008C/DiamondPlate008C_NormalGL.jpg", rough: "DiamondPlate008C/DiamondPlate008C_Roughness.jpg", meanRough: 119 / 255, tile: 0.6, roughness: 0.45, metalness: 0.9, normalScale: 1.4, wear: 0.8 },
   wood: { colour: "oak_veneer_01/oak_veneer_01_diff_2k.jpg", normal: "oak_veneer_01/oak_veneer_01_nor_gl_2k.jpg", mean: srgb(126 / 255), tile: 1.83, roughness: 0.42, wear: 0.25, grey: 0.45, contrast: 0.9 },
-  timber: { colour: "oak_veneer_01/oak_veneer_01_diff_2k.jpg", normal: "oak_veneer_01/oak_veneer_01_nor_gl_2k.jpg", mean: srgb(126 / 255), tile: 1.2, roughness: 0.85, wear: 0.9, grey: 1, contrast: 1.5 },
+  timber: { colour: "oak_veneer_01/oak_veneer_01_diff_2k.jpg", normal: "oak_veneer_01/oak_veneer_01_nor_gl_2k.jpg", mean: srgb(126 / 255), tile: 1.2, roughness: 0.85, wear: 0.9, grey: 1, contrast: 0.8 },
   concrete: { colour: "concrete_floor_worn_001/concrete_floor_worn_001_diff_2k.jpg", normal: "concrete_floor_worn_001/concrete_floor_worn_001_nor_gl_2k.jpg", rough: "concrete_floor_worn_001/concrete_floor_worn_001_arm_2k.jpg", mean: srgb(86 / 255), meanRough: 138 / 255, tile: 3, roughness: 0.55, wear: 1, hex: true, grey: 0.6 },
   slab: { colour: "hangar_concrete_floor/hangar_concrete_floor_diff_2k.jpg", normal: "hangar_concrete_floor/hangar_concrete_floor_nor_gl_2k.jpg", rough: "hangar_concrete_floor/hangar_concrete_floor_arm_2k.jpg", mean: srgb(48 / 255), meanRough: 197 / 255, tile: 2.6, roughness: 0.8, wear: 1, hex: true, grey: 0.7 },
   block: { colour: "concrete_wall_008/concrete_wall_008_diff_2k.jpg", normal: "concrete_wall_008/concrete_wall_008_nor_gl_2k.jpg", rough: "concrete_wall_008/concrete_wall_008_arm_2k.jpg", mean: srgb(131 / 255), meanRough: 188 / 255, tile: 2.71, roughness: 0.85, wear: 0.8, grey: 0.7 },
@@ -174,13 +174,18 @@ const STAINS: Record<string, { opacity: number; draw: (c: CanvasRenderingContext
       }
     },
   },
+  /** Rubber laid down along the piece's depth: `stain(key, width, length, ...)`. */
   stain_tyre: {
-    opacity: 0.5,
+    opacity: 0.6,
     draw(c, s, random) {
-      for (let i = 0; i < 60; i++) {
-        c.fillStyle = `rgba(255,255,255,${0.03 + random() * 0.06})`;
-        const a = random() * 0.5;
-        c.fillRect(s * a, s * (0.15 + random() * 0.6), s * (0.3 + random() * 0.4), s * (0.02 + random() * 0.12));
+      for (let i = 0; i < 46; i++) {
+        const [x, w] = [s * (0.1 + random() * 0.74), s * (0.02 + random() * 0.1)];
+        const [y, h] = [s * random() * 0.35, s * (0.35 + random() * 0.3)];
+        const a = 0.05 + random() ** 2 * 0.22;
+        const g = c.createLinearGradient(0, y, 0, y + h);
+        for (const [at, v] of [[0, 0], [0.3, a], [0.75, a * 0.8], [1, 0]] as const) g.addColorStop(at, `rgba(255,255,255,${v})`);
+        c.fillStyle = g;
+        c.fillRect(x, y, w, h);
       }
     },
   },

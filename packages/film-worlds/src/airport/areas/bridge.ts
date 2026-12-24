@@ -21,6 +21,7 @@ export const BRIDGE_SPEC: AreaSpec = {
   room: { min: [-2, 0, -25.8], max: [2, 3.4, 0] },
   eye: [0, 1.65, -23.6],
   spacing: 1.2,
+  far: 2000,
   exposure: 1.7,
   outside: OUTSIDE,
 };

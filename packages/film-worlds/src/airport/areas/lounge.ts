@@ -22,6 +22,7 @@ export const LOUNGE_SPEC: AreaSpec = {
   room: { min: [X0, Y, Z0], max: [X1, Y + C, Z1] },
   eye: [10, Y + 1.8, -3],
   spacing: 2.4,
+  far: 2000,
   exposure: { day: 1.45, sunset: 1.5, night: 1.5 },
   live: { centre: [10, 3, -28], radius: 44 },
   outside: APRON_SPEC.outside,

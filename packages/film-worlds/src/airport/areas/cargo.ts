@@ -5,6 +5,7 @@ import type { Kit } from "../kit";
 import { model, truckChassis } from "../models";
 import { drawnKey, plateKey } from "../prints";
 import { domeCamera, fireExtinguisher, linearLamp, serviceDoor, sprinkler } from "../things/building";
+import { openField, ridge, treeLine } from "../things/airfield";
 import { cone, uldContainer, uldDolly } from "../things/carts";
 import { clipboard, gloveBox, heapedCoat, notice, paperCup, radio, wasteBin, wornFloor } from "../things/clutter";
 import { carton, cartonStack, loadedPallet, pallet, racking, valuablesCrate, woodCrate } from "../things/goods";
@@ -20,6 +21,8 @@ export const CARGO_SPEC: AreaSpec = {
   room: { min: [0, 0, 0], max: [CARGO.width, CARGO.height, CARGO.depth] },
   eye: [18, 1.8, 19],
   spacing: 2,
+  probes: { min: [0, -1, 0], max: [40, 8, 44] },
+  far: 1500,
   exposure: { day: 1, sunset: 1.1, night: 1.25 },
   outside: OUTSIDE,
 };
@@ -152,7 +155,6 @@ function docks(k: Kit) {
 
 function yard(k: Kit) {
   k.floor("asphalt", -6, D, W + 6, D + 34, YARD);
-  k.floor("slab#8d8b85", -60, -160, W + 60, 0, -0.012);
   k.wall("concrete#8f8d87", 0, D + 0.1, W, D + 0.1, YARD, -YARD, 0.24);
   for (const x of CARGO.docks) {
     for (const s of [-1, 1]) {
@@ -167,7 +169,15 @@ function yard(k: Kit) {
   // The other side of the yard: wall and fence, grass bank, lamp posts.
   k.box("block#a5a299", W + 12, 0.5, 0.25, W / 2, YARD, D + 30, { bevel: 0.01 });
   for (let x = -5; x < W + 6; x += 2.6) k.cyl("steel#8d9295", 0.03, 2.2, x, YARD + 0.4, D + 30, { sides: 10 });
-  k.floor("grass#4f6b34", -30, D + 30.2, W + 30, D + 70, YARD + 0.1);
+  k.floor("grass#4f6b34", -160, D + 30.2, W + 160, D + 260, YARD + 0.1);
+  for (const [x0, x1] of [[-160, -6], [W + 6, W + 160]] as const) k.floor("grass#4f6b34", x0, D - 20, x1, D + 30.2, YARD - 0.02);
+  k.at(W / 2, YARD, D, Math.PI, () => {
+    treeLine(k, -150, 150, -44, 46, 9);
+    ridge(k, -250, 34, "#5d6d72", 8, 330);
+  });
+  // The neighbour across the road: another shed with its own docks.
+  k.box("corrugated#a9b1b5", 46, 8.5, 20, -46, YARD, D + 48, { bevel: 0.04 });
+  for (let i = 0; i < 6; i++) k.box("paint#d9dbd8", 3, 3.4, 0.12, -64 + i * 7, YARD + 1, D + 37.9, { bevel: 0.01 });
   for (let x = -2; x < W + 4; x += 11) {
     k.cyl("steel#8d9295", 0.08, 7, x, YARD, D + 29, { r2: 0.05, sides: 14 });
     k.box("paint#5b6063", 0.3, 0.1, 0.7, x, YARD + 7, D + 28.8, { bevel: 0.02 });
@@ -211,7 +221,9 @@ function storage(k: Kit) {
 function inUse(k: Kit) {
   wornFloor(k, 7, 15, 31, 29, 21, 1.4);
   wornFloor(k, 1, 0.5, 21, 15, 22, 1);
-  for (const [x, z, l, ry] of [[12, 19.2, 7, 0.05], [22, 18.4, 8, -0.04], [19, 24.5, 5, 1.5], [6.4, 3.4, 5, 1.6], [16.2, 3, 4.6, 1.5], [10.4, 24.6, 4.4, 1.4]] as const) k.stain("stain_tyre", l, 0.22, x, z, 0.0036, ry);
+  // Forklift tracks, both wheels 0.95 m apart: along the lane, into each dock, out of the apron doors, turning.
+  for (const [x, z, l, ry] of [[12, 19.1, 9, 1.52], [20, 18.6, 11, 1.6], [27, 18.9, 8, 1.55], [18.8, 25, 8, 0.03], [19.3, 23.6, 7, -0.12], [10.2, 25.4, 6, 0.1], [14.7, 25.4, 6, -0.08], [23.6, 25.2, 6, 0.05], [6.4, 3, 8, 0.05], [16.4, 3.2, 8, -0.06], [17.6, 21.4, 5, 0.7], [21.2, 21, 5, -0.8], [11, 16, 7, 0.25]] as const)
+    for (const s of [-0.475, 0.475]) k.stain("stain_tyre", 0.3, l, x + Math.cos(ry) * s, z - Math.sin(ry) * s, 0.0036, ry);
   for (const [x, z, s] of [[20.6, 21, 0.9], [13, 18, 0.6], [26, 17.6, 1.1], [8.6, 11.6, 0.8]] as const) k.stain("stain_oil", s, s * 0.8, x, z, 0.0034, z);
   // Wrapping bench by dock 1.
   k.at(7.5, 0, 24.2, Math.PI / 2, () => {
@@ -299,8 +311,14 @@ function shelf(k: Kit, b: number) {
   }
 }
 
-/** Container build-up on ball decks by the apron doors. */
+/** Container build-up on ball decks by the apron doors, and the apron outside them. */
 function airside(k: Kit) {
+  k.at(W / 2, 0, 0, 0, () => openField(k, -0.012));
+  // Containers and dollies parked along the edge of the apron.
+  for (let i = 0; i < 7; i++) k.at(-4 + i * 3.9, 0, -19 - (i % 2) * 0.3, i % 3 === 1 ? Math.PI : 0, () => {
+    uldDolly(k);
+    if (i !== 3) k.at(-0.22, 0.49, 0, 0, () => uldContainer(k, { code: `AKE ${40310 + i * 87} NW` }));
+  });
   for (const x of [6.5, 16.5]) {
     k.cyl("paint#8f9498", 0.24, 5.3, x, 4.95, 0.42, { axis: "x", sides: 24 });
     k.box("corrugated#b4b8ba", 5, 0.5, 0.03, x, 4.15, 0.16, { bevel: 0.002 });

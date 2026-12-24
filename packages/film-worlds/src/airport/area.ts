@@ -29,6 +29,8 @@ export interface AreaSpec {
   name: string;
   /** Inside size of the room in its own metres, used to place light probes and fit reflections. */
   room: { min: [number, number, number]; max: [number, number, number] };
+  /** Where people and loose things get their light, when that reaches past the room: a yard or pavement before its doors. */
+  probes?: { min: [number, number, number]; max: [number, number, number] };
   /** Where the reflection picture is taken, at about eye height in the open. */
   eye: [number, number, number];
   /** Nearest and farthest metres a camera must draw here; 0.05 and 600 when left out. */
