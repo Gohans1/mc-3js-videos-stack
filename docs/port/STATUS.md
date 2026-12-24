@@ -15,7 +15,7 @@ Review: two separate reviewers per category, three for blood-studio. Each seat l
 | blood-core | done, branch t3/blood-core-workspace (d04c1123) | round 1: seat B 12 blockers (ledger can be fooled, wrong done rows, args parsing, ported tests not in ci, stale programs, guide errors); seat A running | - |
 | blood-studio | running | needs 3 reviewers, one as an ordinary user | - |
 | live-studio-spec | running | - | - |
-| issue-writer | round 2 fixed, branch t3/blood-windows-port-prep at e34020d2: index, guide, checker, 19 drafts | round 1: 7 and 7; round 2: 4 and 3; round 3: seat A finished with 1 blocker (still to fix), seat B running | - |
+| issue-writer | branch t3/blood-windows-port-prep: index, guide, checker, 19 drafts; last small fixes, then merge | passed in round 3 (seat A 1 blocker, seat B 0) | - |
 | shader-skill | running | - | - |
 | films-survey | stopped: almost all Minecraft. Branch t3/survey-film-port-needs kept, not merged | - | - |
 | minecraft-removal | listing what to delete; deletes after the port is done | - | - |
