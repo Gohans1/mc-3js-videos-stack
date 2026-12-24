@@ -1,0 +1,80 @@
+# WebGPU + Blood port: charter
+
+Every worker and reviewer reads this whole file first. The owner's words outrank it.
+
+## Goal
+
+The whole monorepo runs on two technologies:
+
+1. **WebGPU** draws every picture. No WebGL renderer, GLSL, `onBeforeCompile`, `EffectComposer`, or WebGL fallback remains.
+2. **Blood** (anomalyco/blood) runs everything else: CLIs, servers, build tools, media and audio code, search, bakes, checks, tests and studio UIs.
+
+three.js stays. Film code and the three.js picture layer stay TypeScript, because three.js needs a JavaScript host. Compute-heavy parts of that layer may move to Blood WebAssembly when a measurement shows a gain.
+
+The owner asked for completeness over speed: time and tokens are not a reason to skip, stub, shrink or postpone work. If something truly cannot be ported, prove it (see Ledger).
+
+## Owner requirements
+
+- 100% coverage. No file is forgotten.
+- Ported pictures match the WebGL original by 93-98%, or look better. "Better" needs a side-by-side image and a reviewer who agrees.
+- Faster than before. Record before and after numbers from the same machine and scene.
+- **Live Studio and Live Studio lite become all Blood with no behaviour change at all**: same commands, flags, output, routes, payloads, files on disk, shortcuts, gestures, layout and timing. The embedded picture stage is the only JavaScript left in them.
+- **Blood Studio** gets a full polish: looks, speed, animation, clarity, grouping, sizing, no visual defects. It needs three reviewers, one of whom uses the app as an ordinary person would.
+- AI first: small modules, plain names, one way to do each thing, machine-readable output, exact error text.
+- No backward compatibility. Delete the old path in the commit that replaces it.
+
+## Fixed references
+
+| What | Where |
+| --- | --- |
+| Frozen WebGL original (read only, commit 656263ad) | `E:\mc-webgpu\repo` |
+| Blood source, docs and packages (read only) | `E:\mc-webgpu\ref\blood` |
+| Blood 0.0.22 | `%LOCALAPPDATA%\Programs\Blood\bin\blood.exe` |
+| clang, lld-link, wasm-ld | `%USERPROFILE%\scoop\apps\llvm\current\bin` |
+| Windows libraries | `%LOCALAPPDATA%\xwin\winsysroot` (set `LIB` and `INCLUDE` as `packages/blood-studio/build.ps1` does) |
+| Large scratch output | `E:\mc-webgpu\scratch\<category>` |
+| Blood skill | `.claude/skills/blood/SKILL.md` |
+
+## Facts measured on this machine
+
+- Installed Chrome 158 with `--headless` exposes the RTX 3060 through WebGPU. The same three.js r187 scene drawn, moved away and drawn again hashes identically.
+- `chrome-headless-shell` 159 returns no WebGPU adapter by default, so the current render path cannot stay on it unchanged.
+- `WebGPURenderer` silently falls back to WebGL 2. Code must fail loudly when the backend is not WebGPU.
+- Blood 0.0.22 tests, builds and runs a native Windows program here.
+
+## Ledger
+
+`docs/port/ledger` accounts for every tracked file with one disposition: `blood`, `webgpu`, `ts-host`, `data`, `docs`, `delete` or `keep`.
+
+- `keep` and `ts-host` need a written reason naming the concrete blocker. "Hard", "large" and "works already" are not reasons.
+- Code that needs Blender's `bpy` or a machine-learning runtime with no native library may stay, as the thinnest possible script behind a Blood command.
+- Vendored third-party code keeps its licence notice, whatever happens to it.
+
+## Working rules
+
+- Work only in your own checkout and the paths your brief names. Need a change elsewhere? Report it.
+- The frozen original, the other checkouts under `Desktop`, and the vaults belong to other work. Never write there.
+- Other agents and the owner use this computer now. Never kill a process you did not start. Never close the owner's browser.
+- GPU work takes the shared lock in `packages/live-studio/src/gpu-lock.mjs` (or its Blood successor). Never bypass it.
+- Before a heavy command, check that 3 GB of RAM is free, else wait. Set `BLOOD_JOBS=4`. Give every long command a timeout and make it resumable.
+- Use a named `agent-browser` session of your own and close it when done.
+- Port tests with the code. Never weaken, skip or delete an assertion to get a pass. If an old test guards WebGL internals, replace it with one that guards the same visible behaviour.
+- Verify by looking: open the rendered image or drive the real UI. A green test alone is not proof.
+- Look things up in primary sources (three.js source and docs, Blood docs, WebGPU and WGSL specs). Do not trust memory for APIs.
+- Comments only when they save the next agent several tool calls.
+- Commit small steps on your branch. Never push, publish, or post anywhere.
+- Do not edit any `AGENTS.md`. Put proposed wording in `docs/port/agents-md-proposals.md`.
+
+## Blood friction
+
+Write each problem, missing feature or confusing message you hit to `docs/port/friction/<category>.md` when it happens: the command, minimal code, full output and what you did instead. The issue writer turns these into files in `blood-issues/`. Nobody posts to the Blood repository.
+
+## Review
+
+Each category has its own reviewer, who did not write the code. Findings use `Critical`, `Required`, `Optional`, `Nit` or `FYI`. `Critical` and `Required` are blockers. A category passes with two blockers or fewer; those left are still fixed before the merge or recorded with an owner.
+
+A reviewer runs the code, compares against the frozen original, and checks coverage against the ledger. Reading the diff is not enough.
+
+## Report format
+
+End with: what now works, evidence (commands and results, image paths, before and after numbers), what does not work, ledger rows changed, friction logged, commits.
