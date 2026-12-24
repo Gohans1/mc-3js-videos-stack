@@ -43,10 +43,10 @@ function driverSeat(k: Kit, x: number, y: number, z: number) {
 }
 
 /**
- * Belt loader, 8 m long, boom rising towards +z. `top` is the belt height at the aircraft end.
+ * Belt loader after the TUG 660 data sheet: 7.6 m long, belt 0.61 wide running 0.23-0.46 m/s, boom rising towards +z. `top` is the belt height at the aircraft end.
  * The cab stands on the left (-x); the driver looks to +z.
  */
-export const LOADER = { length: 8, low: 0.72, width: 0.62 } as const;
+export const LOADER = { length: 7.6, low: 0.72, width: 0.61 } as const;
 
 export function beltLoader(k: Kit, top = 1.95, number = 7) {
   const { length: L, low, width } = LOADER;

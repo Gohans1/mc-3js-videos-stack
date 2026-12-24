@@ -7,11 +7,12 @@ import { text } from "../signs";
 import { DOORS, halfWidthAt } from "./aircraft";
 import { BAGS, lyingBag } from "./luggage";
 
-/** Forward hold of a 737: about 7 m long and 0.9 m high at the door, so a handler works on his knees. Aircraft coordinates. */
-export const HOLD = { s0: 6.3, s1: 13.4, floor: 1.7, ceiling: 2.6, net: 10.95 } as const;
+/** Forward hold of a 737: about 7 m long and 1.02 m high, so a handler works on his knees. Aircraft coordinates; section from Boeing D6-58325-7, sheet 2-30. */
+export const HOLD = { s0: 6.3, s1: 13.4, floor: 1.42, ceiling: 2.44, net: 10.35 } as const;
+const { floor: F, ceiling: C } = HOLD;
 
 /** Half of the lined cross-section, floor to ceiling: [half width, height]. */
-const WALL: readonly (readonly [number, number])[] = [[0.98, 1.7], [1.05, 1.74], [1.18, 1.87], [1.36, 2.07], [1.5, 2.27], [1.57, 2.42], [1.62, 2.6]];
+const WALL: readonly (readonly [number, number])[] = [[0.84, F], [0.92, F + 0.05], [1.07, F + 0.18], [1.26, F + 0.38], [1.4, F + 0.56], [1.46, F + 0.78], [1.51, C]];
 const LINING = "paint#cdcac0";
 const TAPE = "plastic#bab7ad";
 
@@ -69,7 +70,7 @@ function tape(k: Kit, side: number, s: number) {
     const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
     k.with(onWall(side, (a[1] + b[1]) / 2, s), () => k.box(TAPE, 0.05, l + 0.002, 0.004, 0, -l / 2, 0.001, { bevel: 0.0008 }));
   }
-  for (const y of [1.8, 1.95, 2.15, 2.35, 2.5]) for (const d of [-0.014, 0.014]) k.with(onWall(side, y, s + d), () => k.cyl("steel#8b8d8d", 0.004, 0.002, 0, 0, 0.003, { axis: "z", sides: 8, bevel: 0 }));
+  for (const y of [0.1, 0.27, 0.48, 0.71, 0.9].map((v) => F + v)) for (const d of [-0.014, 0.014]) k.with(onWall(side, y, s + d), () => k.cyl("steel#8b8d8d", 0.004, 0.002, 0, 0, 0.003, { axis: "z", sides: 8, bevel: 0 }));
 }
 
 const stencil = (words: string, w: number, h: number, colour = "#1c1e20") =>
@@ -97,26 +98,26 @@ const loadLine = drawnKey("hold_load_line", { w: 1.2, h: 0.05, pxPerM: 700, roug
 /** Cargo net from wall to wall: webbing with hooks at ceiling and floor. `lean` pushes it along the hold where bags press on it. */
 export function cargoNet(k: Kit, s: number, lean = 0.05) {
   const web = "fabric#26303f";
-  const bulge = (x: number, y: number) => s - lean * Math.cos((x / 1.6) * Math.PI * 0.5) * Math.sin(((y - HOLD.floor) / 0.9) * Math.PI) - 0.008 * Math.sin(x * 9 + y * 7);
+  const bulge = (x: number, y: number) => s - lean * Math.cos((x / 1.5) * Math.PI * 0.5) * Math.sin(((y - F) / (C - F)) * Math.PI) - 0.008 * Math.sin(x * 9 + y * 7);
   for (let i = -6; i <= 6; i++) {
-    const top = i * 0.235;
-    const foot = top * 0.66;
+    const top = i * 0.222;
+    const foot = top * 0.6;
     const line: V3[] = Array.from({ length: 9 }, (_, j) => {
       const u = j / 8;
-      const y = HOLD.floor + 0.04 + u * 0.8;
+      const y = F + 0.04 + u * 0.92;
       const x = foot + (top - foot) * Math.sqrt(u);
       return [x, y, bulge(x, y)];
     });
     k.strap(web, line, 0.034, [0, 0, 1], 0.0035);
     if (i % 2 === 0) {
-      k.pipe("steel", [[top, HOLD.floor + 0.83, bulge(top, 2.54)], [top + 0.012, HOLD.floor + 0.86, bulge(top, 2.54)], [top, HOLD.ceiling - 0.012, bulge(top, 2.54)]], 0.0045, { sides: 8 });
-      k.box("steel#7d8082", 0.05, 0.014, 0.05, top, HOLD.ceiling - 0.014, bulge(top, 2.54), { bevel: 0.003 });
-      k.cyl("steel", 0.022, 0.008, foot, HOLD.floor + 0.004, s, { sides: 16 });
-      k.box("steel", 0.032, 0.05, 0.008, foot, HOLD.floor + 0.016, bulge(foot, HOLD.floor + 0.03), { bevel: 0.002 });
+      k.pipe("steel", [[top, C - 0.07, bulge(top, C - 0.06)], [top + 0.012, C - 0.04, bulge(top, C - 0.06)], [top, C - 0.012, bulge(top, C - 0.06)]], 0.0045, { sides: 8 });
+      k.box("steel#7d8082", 0.05, 0.014, 0.05, top, C - 0.014, bulge(top, C - 0.06), { bevel: 0.003 });
+      k.cyl("steel", 0.022, 0.008, foot, F + 0.004, s, { sides: 16 });
+      k.box("steel", 0.032, 0.05, 0.008, foot, F + 0.016, bulge(foot, F + 0.03), { bevel: 0.002 });
     }
   }
-  for (let j = 0; j < 5; j++) {
-    const y = HOLD.floor + 0.09 + j * 0.175;
+  for (let j = 0; j < 6; j++) {
+    const y = F + 0.09 + j * 0.175;
     const half = wallAt(y).x - 0.07;
     k.strap(web, Array.from({ length: 17 }, (_, i) => {
       const x = -half + (i / 16) * half * 2;
@@ -130,12 +131,12 @@ export function cargoNet(k: Kit, s: number, lean = 0.05) {
     c.fillRect(0, 0, w, h * 0.22);
     text(c, "CLOSE NET BEFORE DEPARTURE", w / 2, h * 0.12, h * 0.1, { align: "center", max: w * 0.92 });
     for (const [i, l] of ["All hooks must be latched.", "Do not stand or climb on net.", "Max load 1 497 kg between nets."].entries()) text(c, l, w * 0.05, h * (0.38 + i * 0.2), h * 0.1, { colour: "#1c1e20", weight: 500, max: w * 0.9 });
-  } }), 0.15, 0.11, 0.35, 2.33, bulge(0.35, 2.33) - 0.012, { ry: Math.PI });
+  } }), 0.15, 0.11, 0.35, F + 0.68, bulge(0.35, F + 0.68) - 0.012, { ry: Math.PI });
 }
 
 /** The lined hold itself, with its door folded up under the ceiling. */
 export function forwardHold(k: Kit) {
-  const { s0, s1, floor: F, ceiling: C } = HOLD;
+  const { s0, s1 } = HOLD;
   const d = DOORS.holdFront;
   const joints: number[] = [];
   for (let s = s0; s < s1 - 0.2; s += 1.015) joints.push(s);
@@ -148,7 +149,7 @@ export function forwardHold(k: Kit) {
       if (side < 0 || a < d.s0 - 0.03 || a > d.s1 + 0.03) tape(k, side, a);
     }
   // Floor: worn metal sheets with screw heads and tie-down pans.
-  const width = 0.98 * 2;
+  const width = 0.84 * 2;
   for (let i = 0; i + 1 < joints.length; i++) {
     const [a, b] = [joints[i]!, joints[i + 1]!];
     for (let c = 0; c < 3; c++) {
@@ -157,16 +158,16 @@ export function forwardHold(k: Kit) {
       for (const sx of [-1, 1]) for (let j = 0; j < 5; j++) k.cyl("steel#6b6e6f", 0.006, 0.0015, x + sx * (w / 2 - 0.025), F, a + 0.06 + ((b - a - 0.12) * j) / 4, { sides: 8, bevel: 0 });
     }
     for (const side of [-1, 1]) {
-      k.cyl("steel#55595b", 0.034, 0.003, side * 0.86, F, (a + b) / 2, { sides: 20 });
-      k.pipe("steel", [[side * 0.86 - 0.014, F + 0.002, (a + b) / 2], [side * 0.86 - 0.014, F + 0.02, (a + b) / 2], [side * 0.86 + 0.014, F + 0.02, (a + b) / 2], [side * 0.86 + 0.014, F + 0.002, (a + b) / 2]], 0.003, { sides: 6 });
+      k.cyl("steel#55595b", 0.034, 0.003, side * 0.72, F, (a + b) / 2, { sides: 20 });
+      k.pipe("steel", [[side * 0.72 - 0.014, F + 0.002, (a + b) / 2], [side * 0.72 - 0.014, F + 0.02, (a + b) / 2], [side * 0.72 + 0.014, F + 0.02, (a + b) / 2], [side * 0.72 + 0.014, F + 0.002, (a + b) / 2]], 0.003, { sides: 6 });
     }
   }
   k.box("rubber#2a2b2c", width + 0.2, 0.02, s1 - s0, 0, F - 0.034, (s0 + s1) / 2, { bevel: 0 });
   // Ceiling panels, taped, with caged lamps and a smoke detector.
   for (let i = 0; i + 1 < joints.length; i++) {
     const [a, b] = [joints[i]!, joints[i + 1]!];
-    for (const x of [-0.855, 0.855]) k.box(LINING, 1.7, 0.01, b - a - 0.004, x, C, (a + b) / 2, { bevel: 0.002 });
-    k.box(TAPE, 3.24, 0.003, 0.05, 0, C - 0.003, a, { bevel: 0.0008 });
+    for (const x of [-0.8, 0.8]) k.box(LINING, 1.59, 0.01, b - a - 0.004, x, C, (a + b) / 2, { bevel: 0.002 });
+    k.box(TAPE, 3.02, 0.003, 0.05, 0, C - 0.003, a, { bevel: 0.0008 });
     const lamp = (x: number, s: number) => {
       k.cyl("paint#d9d7cd", 0.085, 0.012, x, C - 0.012, s, { sides: 28 });
       k.geo("glow130#fff0da", new THREE.SphereGeometry(0.055, 20, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2).scale(1, 0.5, 1), new THREE.Matrix4().setPosition(x, C - 0.012, s));
@@ -178,7 +179,7 @@ export function forwardHold(k: Kit) {
     if (i % 2 === 0) lamp(i % 4 ? 0.7 : -0.7, (a + b) / 2);
   }
   k.box(TAPE, 0.05, 0.003, s1 - s0, 0, C - 0.004, (s0 + s1) / 2, { bevel: 0.0008 });
-  for (const side of [-1, 1]) k.box("alu#b7b8b3", 0.035, 0.035, s1 - s0, side * 1.607, C - 0.033, (s0 + s1) / 2, { bevel: 0.004 });
+  for (const side of [-1, 1]) k.box("alu#b7b8b3", 0.035, 0.035, s1 - s0, side * 1.492, C - 0.033, (s0 + s1) / 2, { bevel: 0.004 });
   k.cyl("paint#e2e0d8", 0.06, 0.035, 0.25, C - 0.035, 8.1, { sides: 28, bevel: 0.006 });
   k.box("rubber#17181a", 0.07, 0.008, 0.02, 0.25, C - 0.042, 8.1);
   // Bulkheads with decompression panels.
@@ -186,23 +187,23 @@ export function forwardHold(k: Kit) {
   for (const [s, face, words] of [[s0, 1, "11"], [s1, -1, "12"]] as const) {
     k.extrude(LINING, shape, 0.02, { bevel: 0, matrix: new THREE.Matrix4().setPosition(0, 0, s - face * 0.01) });
     for (const x of [-0.62, 0.62]) {
-      k.box("paint#bdb8a8", 0.5, 0.42, 0.012, x, 2, s + face * 0.004, { bevel: 0.003 });
-      k.box(LINING, 0.42, 0.34, 0.012, x, 2.04, s + face * 0.008, { bevel: 0.003 });
-      for (const cx of [-0.23, 0.23]) for (const cy of [0.02, 0.4]) k.cyl("steel", 0.007, 0.004, x + cx, 2 + cy, s + face * 0.012, { axis: "z", sides: 10 });
+      k.box("paint#bdb8a8", 0.5, 0.42, 0.012, x, F + 0.3, s + face * 0.004, { bevel: 0.003 });
+      k.box(LINING, 0.42, 0.34, 0.012, x, F + 0.34, s + face * 0.008, { bevel: 0.003 });
+      for (const cx of [-0.23, 0.23]) for (const cy of [0.02, 0.4]) k.cyl("steel", 0.007, 0.004, x + cx, F + 0.3 + cy, s + face * 0.012, { axis: "z", sides: 10 });
     }
-    k.print(stencil(words, 0.22, 0.16), 0.22, 0.16, 0, 2.28, s + face * 0.002, { ry: face > 0 ? 0 : Math.PI });
+    k.print(stencil(words, 0.22, 0.16), 0.22, 0.16, 0, F + 0.78, s + face * 0.002, { ry: face > 0 ? 0 : Math.PI });
   }
   // Stencils and scuffs.
   for (const side of [-1, 1])
     for (let i = 0; i + 1 < joints.length; i++) {
       const [a, b] = [joints[i]! + 0.03, joints[i + 1]! - 0.03];
       if (side > 0 && b > d.s0 && a < d.s1) continue;
-      k.with(onWall(side, 2.39, (a + b) / 2), () => k.print(loadLine, b - a, 0.04, 0, 0, 0.006));
-      if (i % 2) k.with(onWall(side, 2.33, (a + b) / 2), () => k.print(stencil("MAX LOADING HEIGHT", 0.42, 0.035), 0.42, 0.035, 0, 0, 0.006));
-      if (i === 1 || i === 5) k.with(onWall(side, 2.16, (a + b) / 2), () => k.print(stencil(i === 1 ? "11" : "12", 0.2, 0.15), 0.2, 0.15, 0, 0, 0.006));
+      k.with(onWall(side, F + 0.79, (a + b) / 2), () => k.print(loadLine, b - a, 0.04, 0, 0, 0.006));
+      if (i % 2) k.with(onWall(side, F + 0.72, (a + b) / 2), () => k.print(stencil("MAX LOADING HEIGHT", 0.42, 0.035), 0.42, 0.035, 0, 0, 0.006));
+      if (i === 1 || i === 5) k.with(onWall(side, F + 0.47, (a + b) / 2), () => k.print(stencil(i === 1 ? "11" : "12", 0.2, 0.15), 0.2, 0.15, 0, 0, 0.006));
       const random = mulberry32(i * 7 + side + 3);
-      for (let j = 0; j < 5; j++) k.with(onWall(side, 1.82 + random() * 0.45, a + random() * (b - a)), () => k.box(random() < 0.4 ? "paint#d8d4c6" : "paint#8f8b7f", 0.02 + random() * 0.12, 0.004 + random() * 0.01, 0.001, 0, 0, 0.003, { bevel: 0, rz: (random() - 0.5) * 0.7 }));
-      if (i % 3 === 0) k.with(onWall(side, 2.08, a + 0.4), () => k.box("paint#dedbd0", 0.13, 0.1, 0.002, 0, 0, 0.004, { bevel: 0.0005 }));
+      for (let j = 0; j < 5; j++) k.with(onWall(side, F + 0.12 + random() * 0.55, a + random() * (b - a)), () => k.box(random() < 0.4 ? "paint#d8d4c6" : "paint#8f8b7f", 0.02 + random() * 0.12, 0.004 + random() * 0.01, 0.001, 0, 0, 0.003, { bevel: 0, rz: (random() - 0.5) * 0.7 }));
+      if (i % 3 === 0) k.with(onWall(side, F + 0.38, a + 0.4), () => k.box("paint#dedbd0", 0.13, 0.1, 0.002, 0, 0, 0.004, { bevel: 0.0005 }));
     }
   doorway(k);
 }
@@ -210,16 +211,15 @@ export function forwardHold(k: Kit) {
 /** Cut edge of the door opening from lining to skin, sill with rollers, and the door swung up inside. */
 function doorway(k: Kit) {
   const d = DOORS.holdFront;
-  const C = HOLD.ceiling;
   const frame = "paint#c2bf9d";
   const skinOf = (y: number) => halfWidthAt((d.s0 + d.s1) / 2, y) - 0.015;
-  const jamb = new THREE.Shape([...WALL.map(([x, y]) => new THREE.Vector2(x, y)), ...[2.6, 2.4, 2.2, 2, 1.85, 1.7].map((y) => new THREE.Vector2(skinOf(y), y))]);
+  const jamb = new THREE.Shape([...WALL.map(([x, y]) => new THREE.Vector2(x, y)), ...[1.02, 0.8, 0.6, 0.4, 0.2, 0].map((v) => F + v).map((y) => new THREE.Vector2(skinOf(y), y))]);
   for (const s of [d.s0 - 0.012, d.s1 + 0.012]) k.extrude(frame, jamb, 0.024, { bevel: 0.002, matrix: new THREE.Matrix4().setPosition(0, 0, s) });
-  k.box("steel#a5a8a6", 0.14, 0.03, d.s1 - d.s0, 1.02, HOLD.floor - 0.028, (d.s0 + d.s1) / 2, { bevel: 0.004 });
+  k.box("steel#a5a8a6", 0.14, 0.03, d.s1 - d.s0, 0.88, F - 0.028, (d.s0 + d.s1) / 2, { bevel: 0.004 });
   for (let i = 0; i < 6; i++) {
     const s = d.s0 + 0.11 + i * 0.2;
-    k.cyl("steel", 0.013, 0.08, 1.02, HOLD.floor + 0.004, s, { axis: "z", sides: 14 });
-    for (const e of [-0.05, 0.05]) k.box("steel#8e9190", 0.03, 0.022, 0.01, 1.02, HOLD.floor, s + e, { bevel: 0.002 });
+    k.cyl("steel", 0.013, 0.08, 0.88, F + 0.004, s, { axis: "z", sides: 14 });
+    for (const e of [-0.05, 0.05]) k.box("steel#8e9190", 0.03, 0.022, 0.01, 0.88, F, s + e, { bevel: 0.002 });
   }
   // The leaf, hinged at the top and folded in under the ceiling.
   const mid = (d.s0 + d.s1) / 2;
@@ -232,15 +232,15 @@ function doorway(k: Kit) {
     k.pipe("steel", [[-0.28, -0.04, -0.06], [-0.28, -0.075, -0.06], [-0.28, -0.075, 0.06], [-0.28, -0.04, 0.06]], 0.007, { bend: 0.015 });
   });
   for (const z of [-0.46, 0.46]) {
-    k.pipe("steel#c5c8ca", [[1.52, C - 0.02, mid + z * 1.14], [0.86, C - 0.075, mid + z * 1.14]], 0.011, { sides: 12 });
-    k.pipe("steel#5d6164", [[1.52, C - 0.02, mid + z * 1.14], [1.2, C - 0.047, mid + z * 1.14]], 0.018, { sides: 14 });
+    k.pipe("steel#c5c8ca", [[1.42, C - 0.02, mid + z * 1.14], [0.86, C - 0.075, mid + z * 1.14]], 0.011, { sides: 12 });
+    k.pipe("steel#5d6164", [[1.42, C - 0.02, mid + z * 1.14], [1.2, C - 0.047, mid + z * 1.14]], 0.018, { sides: 14 });
   }
   // Door net, unhooked and tied back at the forward jamb.
   for (let i = 0; i < 6; i++) {
     const s = d.s0 - 0.05 + i * 0.016;
-    k.strap("fabric#26303f", [[1.52 - i * 0.012, 2.52, s], [1.38 - i * 0.02, 2.24, s + 0.03], [1.27 - i * 0.008, 2.1, s + 0.02], [1.16 - i * 0.024, 1.9, s + 0.05], [1.02 - i * 0.02, 1.76 + i * 0.012, s + 0.03]], 0.034, [i % 2 ? 0.6 : -1, 0.4, 0.7]);
+    k.strap("fabric#26303f", [[1.44 - i * 0.012, C - 0.08, s], [1.36 - i * 0.02, F + 0.62, s + 0.03], [1.22 - i * 0.008, F + 0.4, s + 0.02], [1.05 - i * 0.024, F + 0.2, s + 0.05], [0.88 - i * 0.02, F + 0.06 + i * 0.012, s + 0.03]], 0.034, [i % 2 ? 0.6 : -1, 0.4, 0.7]);
   }
-  k.print(plateKey(["CARGO DOOR", "KEEP SILL CLEAR"], 0.2, 0.05, "#d8cf9c"), 0.2, 0.05, 1.02, HOLD.floor + 0.0035, d.s1 + 0.09, { rx: -Math.PI / 2, ry: -Math.PI / 2 });
+  k.print(plateKey(["CARGO DOOR", "KEEP SILL CLEAR"], 0.2, 0.05, "#d8cf9c"), 0.2, 0.05, 0.74, F + 0.0035, d.s1 + 0.09, { rx: -Math.PI / 2, ry: -Math.PI / 2 });
 }
 
 /** Bags stacked on their backs behind the net, three high. */
@@ -249,13 +249,13 @@ export function stowedBags(k: Kit) {
   let n = 0;
   for (let s = HOLD.net + 0.34; s < HOLD.s1 - 0.2; s += 0.5)
     for (const side of [-1, 1]) {
-      let y: number = HOLD.floor;
+      let y: number = F;
       for (let layer = 0; layer < 3; layer++) {
         const spec = { ...BAGS[(n * 5 + 2) % BAGS.length]!, seed: 700 + n };
         n++;
         const tall = spec.kind === "duffel" || spec.kind === "box" ? spec.size[1] : spec.size[2];
-        if (y + tall > HOLD.ceiling - 0.06) break;
-        const x = side * (0.42 + layer * 0.07) + (random() - 0.5) * 0.06;
+        if (y + tall > C - 0.06) break;
+        const x = side * (0.4 + layer * 0.07) + (random() - 0.5) * 0.06;
         const at = y;
         k.at(x, at, s + (random() - 0.5) * 0.05, (random() - 0.5) * 0.16 + (random() < 0.4 ? Math.PI : 0), () => lyingBag(k, spec));
         y += tall + 0.012;

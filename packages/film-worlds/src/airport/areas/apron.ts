@@ -160,7 +160,7 @@ function insides(k: Kit, forwardHold: boolean) {
     k.box("paint#e3e1da", 2.3, 0.03, 2.2, -0.5, d.y0 + 2.02, mid, { bevel: 0 });
     for (const s of [-1.05, 1.05]) k.box("paint#dcd9d0", 2.3, 2, 0.04, -0.5, d.y0, mid + s, { bevel: 0 });
     k.box("glow9#fff3df", 0.7, 0.01, 0.12, -0.7, d.y0 + 2.005, mid, { bevel: 0 });
-    for (const [h, y1] of [[DOORS.holdFront, 2.56], [DOORS.holdAft, 2.64]] as const) {
+    for (const [h, y1] of [[DOORS.holdFront, 2.42], [DOORS.holdAft, 2.42]] as const) {
       if (h === DOORS.holdFront && !forwardHold) continue;
       const c = (h.s0 + h.s1) / 2;
       const y0 = h.y0 - 0.02;
@@ -177,8 +177,8 @@ function insides(k: Kit, forwardHold: boolean) {
 function neighbours(k: Kit) {
   k.at(-36, 0, STAND.noseZ, Math.PI, () => airliner(k));
   k.at(52, 0, STAND.noseZ, Math.PI, () => airliner(k));
-  jetBridge(k, [-17, 5.2, -12.4], [-17, 4.45, -19.5], [-34.28, 2.95, -28.7]);
-  jetBridge(k, [71, 5.2, -12.4], [71, 4.45, -19.5], [53.72, 2.95, -28.7]);
+  jetBridge(k, [-17, 5.2, -12.4], [-17, 4.45, -19.5], [-34.28, 2.69, -28.68]);
+  jetBridge(k, [71, 5.2, -12.4], [71, 4.45, -19.5], [53.72, 2.69, -28.68]);
 }
 
 function masts(k: Kit) {
@@ -286,10 +286,11 @@ async function equipment(stage: Stage) {
   const fuel = await model("fuel-truck", 3.1);
   const truck = new THREE.Group();
   truck.add(fuel);
-  truck.position.set(-3.4, 0, -46.5);
-  truck.rotation.y = 0.12;
+  // Ahead of the right wing, its hose to the coupling under the leading edge 7.6 m out (Boeing D6-58325-7, sheets 5-3 and 5-22).
+  truck.position.set(-7.2, 0, -41);
+  truck.rotation.y = 0.45;
   stage.add(truck, "Fuel truck");
-  k.pipe("rubber#1b1c1e", [[-1.9, 0.8, -44.8], [-1.2, 0.06, -44.4], [0.2, 0.06, -43.8], [0.9, 0.5, -43.6], [0.95, 2.4, -43.5]], 0.05, { bend: 0.6 });
+  k.pipe("rubber#1b1c1e", [[-5.6, 0.8, -42], [-4.9, 0.06, -42.2], [-1.4, 0.06, -43.4], [0.3, 0.5, -43.2], [0.42, 2.5, -43.1]], 0.05, { bend: 0.6 });
   // Wide-body gear waiting in the hatched boxes.
   stage.piece("Container loader", (b) => containerLoader(b), [-19, 0, -44.5], Math.PI);
   for (let i = 0; i < 3; i++)

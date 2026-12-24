@@ -16,30 +16,31 @@ export interface Opening {
 
 /**
  * A 737-800 sized airliner in metres: nose tip at the origin, z towards the tail, wheels on y = 0, port side at -x.
- * Published figures: length 39.5, span 35.8, height 12.5, fuselage 3.76 x 4.01, wheelbase 15.6, track 5.7.
+ * Published figures: length 39.47, span 35.79 with winglets, height 12.37-12.62, fuselage 3.76 x 4.01, wheelbase 15.60, track 5.72,
+ * sills: door 1 2.59-2.74, forward hold 1.30-1.45, aft hold 1.65-1.80 (a real one sits 0.8 degrees nose down; this one is level).
  */
 export const AIRCRAFT = {
   length: 39.47,
-  floor: 2.95,
-  nose: 4.0,
-  main: 19.6,
-  seatWindows: { first: 6.55, last: 31.4, pitch: 0.508, y: 3.93 },
-  engine: { x: 4.83, y: 1.62, inlet: 12.35 },
+  floor: 2.69,
+  nose: 4.09,
+  main: 19.69,
+  seatWindows: { first: 6.48, last: 29.6, pitch: 0.508, y: 3.65 },
+  engine: { x: 4.83, y: 1.5, inlet: 13.36 },
 } as const;
 
 /** Openings: station range and height range of the skin that is cut away. */
 export const DOORS = {
-  l1: { s0: 4.25, s1: 5.12, y0: 2.95, y1: 4.78, side: -1 },
-  holdFront: { s0: 8.9, s1: 10.12, y0: 1.72, y1: 2.6, side: 1 },
-  holdAft: { s0: 26.1, s1: 27.32, y0: 1.86, y1: 2.68, side: 1 },
+  l1: { s0: 4.25, s1: 5.11, y0: 2.69, y1: 4.52, side: -1 },
+  holdFront: { s0: 7.94, s1: 9.16, y0: 1.4, y1: 2.29, side: 1 },
+  holdAft: { s0: 27.36, s1: 28.58, y0: 1.5, y1: 2.34, side: 1 },
 } as const satisfies Record<string, Opening>;
 
-/** Station, top, bottom, half width. The nose was measured off a side view of a 737-800. */
+/** Station, top, bottom, half width: Boeing D6-58325-7 (planning manual) sheets 2-13 and 2-18, the nose and tail profile off square-on photographs. */
 const SECTIONS: readonly (readonly [number, number, number, number])[] = [
-  [0, 2.8, 2.78, 0.006], [0.02, 2.93, 2.66, 0.13], [0.08, 3.06, 2.55, 0.25], [0.2, 3.21, 2.45, 0.4], [0.32, 3.31, 2.38, 0.5], [0.57, 3.45, 2.27, 0.66], [1.09, 3.66, 2.085, 0.94], [1.36, 3.77, 1.99, 1.07],
-  [1.56, 3.865, 1.925, 1.16], [1.75, 4.05, 1.865, 1.25], [1.97, 4.265, 1.8, 1.345], [2.33, 4.51, 1.715, 1.46], [2.64, 4.65, 1.655, 1.54], [3.16, 4.84, 1.585, 1.64], [3.88, 5.05, 1.515, 1.745], [4.71, 5.2, 1.44, 1.82],
-  [5.75, 5.32, 1.375, 1.865], [6.6, 5.36, 1.35, 1.88], [16, 5.36, 1.35, 1.88], [24.6, 5.36, 1.35, 1.88], [26.5, 5.36, 1.5, 1.87], [28.5, 5.35, 1.88, 1.79],
-  [30.5, 5.33, 2.4, 1.6], [32.5, 5.28, 2.98, 1.31], [34.5, 5.18, 3.55, 0.97], [36.2, 5.05, 4.02, 0.66], [37.4, 4.93, 4.33, 0.42], [38.02, 4.84, 4.5, 0.27],
+  [0, 2.63, 2.61, 0.006], [0.02, 2.76, 2.49, 0.11], [0.08, 2.89, 2.38, 0.2], [0.2, 3.04, 2.28, 0.32], [0.32, 3.14, 2.21, 0.41], [0.57, 3.28, 2.1, 0.56], [1.09, 3.49, 1.915, 0.8], [1.36, 3.6, 1.82, 0.92],
+  [1.56, 3.695, 1.755, 1], [1.75, 3.88, 1.695, 1.08], [1.97, 4.095, 1.63, 1.16], [2.33, 4.34, 1.545, 1.28], [2.64, 4.48, 1.485, 1.37], [3.16, 4.67, 1.415, 1.49], [3.88, 4.88, 1.345, 1.63], [4.71, 5.03, 1.27, 1.75],
+  [5.75, 5.15, 1.205, 1.84], [6.6, 5.19, 1.18, 1.87], [8, 5.19, 1.18, 1.88], [16, 5.19, 1.18, 1.88], [24.2, 5.19, 1.18, 1.88], [26.5, 5.19, 1.27, 1.88], [28.5, 5.19, 1.41, 1.85], [30.5, 5.19, 1.75, 1.75],
+  [32.5, 5.18, 2.13, 1.5], [34.5, 5.16, 2.61, 1.04], [36.2, 5.07, 3.15, 0.57], [37.4, 4.78, 3.61, 0.26], [38.02, 4.43, 3.89, 0.2],
 ];
 
 /** Smooth curve through one column of the table that never overshoots (Fritsch-Carlson). */
@@ -204,7 +205,7 @@ function fuselage(k: Kit, openings: readonly Opening[]) {
     }
   }
   k.geo("airframe#e8eaea", mesh(position, { normal, uv, index }));
-  k.cyl("steel#6d6f70", 0.2, 0.12, 0, 4.67, 38, { axis: "z", sides: 24 });
+  k.cyl("steel#6d6f70", 0.17, 0.12, 0, 4.16, 38, { axis: "z", sides: 24 });
 }
 
 /** The cut edge of an opening, going `depth` metres into the aircraft. */
@@ -271,11 +272,11 @@ function surface(k: Kit, mat: Mat, ribs: readonly Rib[], side: number, upright =
 }
 
 const WING: readonly Rib[] = [
-  { x: 1.5, y: 1.95, le: 13.1, te: 21.0, t: 0.15 },
-  { x: 2.6, y: 2.07, le: 13.95, te: 21.0, t: 0.14 },
-  { x: 5.7, y: 2.4, le: 15.75, te: 21.05, t: 0.12 },
-  { x: 11, y: 2.98, le: 18.55, te: 22.15, t: 0.11 },
-  { x: 16.4, y: 3.58, le: 21.4, te: 23.27, t: 0.1 },
+  { x: 1.5, y: 1.92, le: 14.6, te: 21.36, t: 0.15 },
+  { x: 2.6, y: 2.06, le: 15.45, te: 21.36, t: 0.14 },
+  { x: 5.6, y: 2.43, le: 17.42, te: 21.36, t: 0.12 },
+  { x: 11, y: 3.12, le: 20.31, te: 23.03, t: 0.11 },
+  { x: 16.4, y: 3.85, le: 23.07, te: 24.69, t: 0.1 },
 ];
 
 const wingAt = (x: number) => {
@@ -297,9 +298,9 @@ function wing(k: Kit, side: number) {
     const past = Math.max(0, u - 0.45) / 0.55;
     lip.push({
       x: 16.4 + Math.sin(bend) * r + past * 0.45,
-      y: 3.58 + (1 - Math.cos(bend)) * r + past * 1.7,
-      le: 21.4 + u * 2.05 + u * u * 0.35,
-      te: 23.27 + u * 1.02 + u * u * 0.35,
+      y: 3.85 + (1 - Math.cos(bend)) * r + past * 2.05,
+      le: 23.07 + u * 1.95 + u * u * 0.35,
+      te: 24.69 + u * 1 + u * u * 0.35,
       t: 0.095,
       lean: bend,
     });
@@ -344,7 +345,7 @@ function wing(k: Kit, side: number) {
     k.geo(grey, new THREE.SphereGeometry(1, 20, 14), new THREE.Matrix4().compose(new THREE.Vector3(side * x, y - 0.12, start + long / 2), new THREE.Quaternion(), new THREE.Vector3(0.14, 0.21, long / 2)));
   }
   for (let i = 0; i < 4; i++) k.cyl("rubber", 0.005, 0.12, side * (12.4 + i), wingAt(12.4 + i).y, wingAt(12.4 + i).te + 0.05, { axis: "z", sides: 6 });
-  k.box(side < 0 ? "glow2#ff3a2a" : "glow2#35ff6a", 0.05, 0.05, 0.2, side * 16.42, 3.6, 21.35, { bevel: 0.015 });
+  k.box(side < 0 ? "glow2#ff3a2a" : "glow2#35ff6a", 0.05, 0.05, 0.2, side * 16.42, 3.87, 23.02, { bevel: 0.015 });
 }
 
 /** CFM56 style nacelle: flat-bottomed inlet, fan, exhaust, pylon. */
@@ -423,12 +424,12 @@ function gear(k: Kit) {
     k.cyl("chrome", 0.045, 0.45, 0, 0.36, 0, { sides: 20 });
     k.cyl(strut, 0.085, 1, 0, 0.78, 0, { sides: 22 });
     k.cyl(strut, 0.035, 0.5, 0, 0.345, 0, { axis: "x", sides: 14 });
-    k.pipe(strut, [[0, 1.1, -0.06], [0, 1.65, -0.8]], 0.035);
+    k.pipe(strut, [[0, 1.02, -0.06], [0, 1.45, -0.8]], 0.035);
     k.pipe("steel", [[0, 0.8, 0.1], [0, 0.62, 0.26], [0, 0.42, 0.06]], 0.022);
     k.cyl("steel", 0.07, 0.05, 0, 1.12, -0.12, { axis: "z", sides: 20 });
     k.cyl("glow1.5#eef4ff", 0.06, 0.006, 0, 1.12, -0.146, { axis: "z", sides: 20 });
     for (const s of [-1, 1])
-      k.with(new THREE.Matrix4().makeTranslation(s * 0.3, 1.27, -0.86).multiply(new THREE.Matrix4().makeRotationZ(s * 0.1)).multiply(new THREE.Matrix4().makeRotationX(0.1)), () => {
+      k.with(new THREE.Matrix4().makeTranslation(s * 0.3, 1.08, -0.86).multiply(new THREE.Matrix4().makeRotationZ(s * 0.1)).multiply(new THREE.Matrix4().makeRotationX(0.1)), () => {
         k.box("gloss#e8eaea", 0.025, 0.42, 1.72, 0, -0.2, 0, { bevel: 0.008 });
         k.box("paint#a81b1b", 0.027, 0.42, 0.025, 0, -0.2, 0.62, { bevel: 0 });
         k.print(plateKey("WB", 0.36, 0.2, "#e8eaea", "#1d3a5c"), 0.36, 0.2, s * 0.0135, 0, -0.1, { ry: (s * Math.PI) / 2 });
@@ -465,23 +466,23 @@ function tyre(k: Kit, r: number, w: number) {
 
 function tail(k: Kit) {
   const navy = "gloss#1d3a5c";
-  surface(k, navy, [{ x: 0, y: 5.1, le: 30.4, te: 37.0, t: 0.1 }, { x: 0, y: 6.3, le: 31.65, te: 37.35, t: 0.1 }, { x: 0, y: 12.35, le: 36.35, te: 38.95, t: 0.09 }, { x: 0, y: 12.5, le: 36.75, te: 38.95, t: 0.07 }], 1, true);
-  surface(k, navy, [{ x: 0, y: 5.25, le: 26.9, te: 33.5, t: 0.045 }, { x: 0, y: 5.75, le: 29.2, te: 33.5, t: 0.045 }, { x: 0, y: 6.7, le: 31.7, te: 33.8, t: 0.05 }], 1, true);
+  surface(k, navy, [{ x: 0, y: 4.93, le: 31.6, te: 36.9, t: 0.1 }, { x: 0, y: 6.28, le: 32.55, te: 37.1, t: 0.1 }, { x: 0, y: 12.03, le: 36.65, te: 38.4, t: 0.09 }, { x: 0, y: 12.33, le: 37, te: 38.45, t: 0.08 }, { x: 0, y: 12.49, le: 37.4, te: 38.47, t: 0.06 }], 1, true);
+  surface(k, navy, [{ x: 0, y: 5.08, le: 28.7, te: 33.5, t: 0.045 }, { x: 0, y: 5.58, le: 29.95, te: 33.5, t: 0.045 }, { x: 0, y: 6.78, le: 32.9, te: 33.9, t: 0.05 }], 1, true);
   for (const s of [-1, 1]) {
-    surface(k, "paint#c9ccce", [{ x: 0.4, y: 4.55, le: 33.9, te: 37.4, t: 0.1 }, { x: 1.2, y: 4.65, le: 34.45, te: 37.55, t: 0.1 }, { x: 7.05, y: 5.36, le: 37.95, te: 39.4, t: 0.09 }, { x: 7.18, y: 5.38, le: 38.2, te: 39.4, t: 0.06 }], s);
+    surface(k, "paint#c9ccce", [{ x: 0.15, y: 4.36, le: 33.1, te: 37.25, t: 0.1 }, { x: 1.2, y: 4.5, le: 33.75, te: 37.55, t: 0.1 }, { x: 6.6, y: 5.2, le: 37.65, te: 39.25, t: 0.09 }, { x: 7.05, y: 5.26, le: 38.05, te: 39.4, t: 0.08 }, { x: 7.18, y: 5.28, le: 38.4, te: 39.42, t: 0.06 }], s);
     for (const j of [0, 1]) finBar(k, s, j);
-    k.pipe("paint#0f2036", [[s * 0.205, 5.6, 35.35], [s * 0.12, 12.2, 38.18]], 0.008, { sides: 6 });
+    k.pipe("paint#0f2036", [[s * 0.158, 5.43, 35.45], [s * 0.054, 12.03, 37.87]], 0.008, { sides: 6 });
   }
 }
 
 /** One of the two rising bars of the airline's mark, laid on the fin. */
 function finBar(k: Kit, side: number, j: number) {
-  const [z0, z1, z2, z3] = [33.9 + j * 0.95, 34.45 + j * 0.95, 36.05 + j * 0.75, 35.55 + j * 0.75];
+  const [z0, z1, z2, z3] = [34.25 + j * 0.95, 34.8 + j * 0.95, 36.4 + j * 0.75, 35.9 + j * 0.75];
   const point = (a: number, b: number) => {
     const z = (z0 * (1 - a) + z1 * a) * (1 - b) + (z3 * (1 - a) + z2 * a) * b;
-    const y = 6.9 + 3 * b;
-    const u = (y - 6.3) / 6.05;
-    const [le, te] = [31.65 + u * 4.7, 37.35 + u * 1.6];
+    const y = 6.73 + 3 * b;
+    const u = (y - 6.28) / 5.75;
+    const [le, te] = [32.55 + u * 4.1, 37.1 + u * 1.3];
     return [side * (foil(Math.min(0.99, (z - le) / (te - le)), 0.1 - u * 0.01) * (te - le) + 0.012), y, z] as const;
   };
   const position: number[] = [];
@@ -496,9 +497,9 @@ function finBar(k: Kit, side: number, j: number) {
 const DEG = Math.PI / 180;
 /** Cockpit glass of one side as [station, degrees from the crown]: front, sliding and rear pane. */
 export const PANES: readonly (readonly (readonly [number, number])[])[] = [
-  [[1.6, 1.6], ...([[1.88, 3.87], [2.1, 4.2]] as const).map(([st, y]) => [st, angleOf(st, y) / DEG] as const), [1.95, 1.6]],
-  ([[1.94, 3.85], [2.33, 3.73], [2.55, 4.19], [2.15, 4.205]] as const).map(([st, y]) => [st, angleOf(st, y) / DEG] as const),
-  ([[2.44, 3.765], [2.99, 3.98], [3.02, 4.17], [2.62, 4.19]] as const).map(([st, y]) => [st, angleOf(st, y) / DEG] as const),
+  [[1.6, 1.6], ...([[1.88, 3.7], [2.1, 4.03]] as const).map(([st, y]) => [st, angleOf(st, y) / DEG] as const), [1.95, 1.6]],
+  ([[1.94, 3.68], [2.33, 3.56], [2.55, 4.02], [2.15, 4.035]] as const).map(([st, y]) => [st, angleOf(st, y) / DEG] as const),
+  ([[2.44, 3.595], [2.99, 3.81], [3.02, 4], [2.62, 4.02]] as const).map(([st, y]) => [st, angleOf(st, y) / DEG] as const),
 ];
 
 function details(k: Kit, openings: readonly Opening[]) {
@@ -526,16 +527,16 @@ function details(k: Kit, openings: readonly Opening[]) {
       const c = angleOf(s, y);
       onSkin(k, mat, Array.from({ length: 16 }, (_, i) => [s + Math.cos((i / 16) * Math.PI * 2) * r, c + (Math.sin((i / 16) * Math.PI * 2) * r) / 1.9] as const), side, lift, { polar: true, cells: 0.1 });
     };
-    plate(1.45, 2.76, 0.05, "steel#8f9496");
-    for (const [s, y] of [[6.05, 2.5], [6.35, 2.5]] as const) {
+    plate(1.57, 2.54, 0.05, "steel#8f9496");
+    for (const [s, y] of [[6.05, 2.33], [6.35, 2.33]] as const) {
       plate(s, y, 0.07, "alu#b9bcbe", 0.003);
       for (const d of [-0.02, 0.02]) plate(s + d, y, 0.006, "rubber#101112", 0.0045);
     }
-    onSkin(k, "paint#a81b1b", [[5.42, 2.02], [5.45, 2.02], [5.52, 2.62], [5.49, 2.62]], side, 0.003, { polar: true });
-    for (const [s, y, sw, sh, colour] of [[3.95, 3.5, 0.2, 0.03, "#8d2020"], [3.95, 3.95, 0.16, 0.025, "#40474c"], [7.3, 1.9, 0.18, 0.05, "#40474c"], [8.55, 2.3, 0.14, 0.1, "#40474c"], [10.5, 2.1, 0.16, 0.04, "#8d2020"], [24.4, 2.2, 0.2, 0.05, "#40474c"], [25.6, 2.35, 0.14, 0.1, "#40474c"], [30.9, 3.7, 0.18, 0.03, "#8d2020"]] as const)
+    onSkin(k, "paint#a81b1b", [[5.42, 1.62], [5.45, 1.62], [5.52, 2.25], [5.49, 2.25]], side, 0.003, { polar: true });
+    for (const [s, y, sw, sh, colour] of [[3.95, 3.33, 0.2, 0.03, "#8d2020"], [3.95, 3.78, 0.16, 0.025, "#40474c"], [7.3, 1.73, 0.18, 0.05, "#40474c"], [9.4, 2.13, 0.14, 0.1, "#40474c"], [10.5, 1.93, 0.16, 0.04, "#8d2020"], [24.4, 2.03, 0.2, 0.05, "#40474c"], [25.6, 2.18, 0.14, 0.1, "#40474c"], [30.9, 3.53, 0.18, 0.03, "#8d2020"]] as const)
       if (!cutAt(side, s)) for (let i = 0; i < 3; i++) onSkin(k, `paint${colour}`, outlineOf(s, y + i * sh * 0.4, s + sw * (i === 1 ? 0.7 : 1), y + (i + 0.55) * sh * 0.4, 0.002), side, 0.003);
     // Access panels low on the body, drain mast streaks.
-    for (const [s, y, sw, sh] of [[5.9, 1.75, 0.5, 0.34], [7.2, 2.2, 0.42, 0.3], [11.6, 2.0, 0.5, 0.36], [24.1, 1.9, 0.44, 0.32], [28.8, 2.6, 0.5, 0.36], [30.2, 3.2, 0.32, 0.32]] as const) if (!cutAt(side, s)) seam(k, outlineOf(s, y, s + sw, y + sh, 0.05), side, 0.005, "paint#9da1a2");
+    for (const [s, y, sw, sh] of [[5.9, 1.58, 0.5, 0.34], [9.9, 1.9, 0.42, 0.3], [11.6, 1.83, 0.5, 0.36], [24.1, 1.73, 0.44, 0.32], [29.2, 2.2, 0.5, 0.36], [31, 2.6, 0.32, 0.32]] as const) if (!cutAt(side, s)) seam(k, outlineOf(s, y, s + sw, y + sh, 0.05), side, 0.005, "paint#9da1a2");
     for (let s: number = w.first; s < w.last; s += w.pitch) {
       onSkin(k, "alu#c6c9cb", outlineOf(s - 0.15, w.y - 0.2, s + 0.15, w.y + 0.2, 0.12), side, 0.002);
       onSkin(k, "paint#e8eaea", outlineOf(s - 0.135, w.y - 0.185, s + 0.135, w.y + 0.185, 0.11), side, 0.003);
@@ -551,7 +552,8 @@ function details(k: Kit, openings: readonly Opening[]) {
     }
     const wiper = [[1.6, 5], [1.72, 14], [1.86, 21]].map(([st, a]) => skin(st!, side * a! * DEG).addScaledVector(skinNormal(st!, side * a! * DEG), 0.02).toArray() as [number, number, number]);
     k.pipe("rubber#17181a", wiper, 0.01, { sides: 6 });
-    for (const [s0, y0, dw, dh] of [[4.25, AIRCRAFT.floor, 0.86, 1.83], [31.75, AIRCRAFT.floor, 0.76, 1.72]] as const) {
+    // Entry doors to port, lower service doors to starboard.
+    for (const [s0, y0, dw, dh] of side < 0 ? ([[4.25, AIRCRAFT.floor, 0.86, 1.83], [31.5, AIRCRAFT.floor, 0.76, 1.83]] as const) : ([[4.38, AIRCRAFT.floor, 0.76, 1.65], [31.5, AIRCRAFT.floor, 0.76, 1.65]] as const)) {
       seam(k, outlineOf(s0 - 0.05, y0 - 0.05, s0 + dw + 0.05, y0 + dh + 0.05, 0.16), side, 0.02, "paint#1d3a5c");
       if (cutAt(side, s0 + 0.4)) continue;
       seam(k, outlineOf(s0, y0, s0 + dw, y0 + dh, 0.13), side);
@@ -559,13 +561,13 @@ function details(k: Kit, openings: readonly Opening[]) {
       onSkin(k, "steel", outlineOf(s0 + dw * 0.62, y0 + 0.86, s0 + dw * 0.92, y0 + 0.95, 0.03), side, 0.012);
       onSkin(k, "paint#a81b1b", outlineOf(s0 + 0.12, y0 + 0.62, s0 + 0.34, y0 + 0.66, 0.005), side, 0.003);
     }
-    for (const s0 of [15.75, 16.76]) seam(k, outlineOf(s0, 3.5, s0 + 0.52, 4.42, 0.09), side, 0.009, "paint#7b7f82");
+    for (const s0 of [16.46, 17.55]) seam(k, outlineOf(s0, 3.05, s0 + 0.51, 4.02, 0.09), side, 0.009, "paint#7b7f82");
     // Navy sweep up into the fin, and the gold line along the body.
-    const sweep = ([[25.6, 5.4], [27.2, 4.75], [28.4, 4.27], [29.6, 3.75], [30.8, 3.2], [31.8, 2.95]] as const).map(([st, y]) => [st, angleOf(st, y)] as const);
-    onSkin(k, "gloss#1d3a5c", [...sweep, [32.6, Math.PI * 0.8], [33.2, Math.PI * 0.999], [37.7, Math.PI * 0.999], [37.7, 0.001]], side, 0.007, { cells: 0.16, polar: true });
-    onSkin(k, "gloss#e8a81c", [[5.3, 3.12], [31, 3.12], [31, 3.17], [5.3, 3.17]], side, 0.0026, { cells: 0.3 });
-    lettering(k, "aircraft_name", 5.6, 0.8, 11.4, 4.72, side, airlineMark("", "#e8eaea", "#16304f"));
-    lettering(k, "aircraft_reg", 1.2, 0.28, 32.9, 4.2, side, (c, pw, ph) => {
+    const sweep = ([[27.4, 5.23], [28.8, 4.6], [30, 4.1], [31.2, 3.55], [32.3, 3], [33.2, 2.62]] as const).map(([st, y]) => [st, angleOf(st, y)] as const);
+    onSkin(k, "gloss#1d3a5c", [...sweep, [34, Math.PI * 0.86], [34.6, Math.PI * 0.999], [37.7, Math.PI * 0.999], [37.7, 0.001]], side, 0.007, { cells: 0.16, polar: true });
+    onSkin(k, "gloss#e8a81c", [[5.3, 2.95], [31.4, 2.95], [31.4, 3], [5.3, 3]], side, 0.0026, { cells: 0.3 });
+    lettering(k, "aircraft_name", 5.6, 0.8, 10.6, 4.5, side, airlineMark("", "#e8eaea", "#16304f"));
+    lettering(k, "aircraft_reg", 1.2, 0.28, 33.6, 3.9, side, (c, pw, ph) => {
       c.fillStyle = "#1d3a5c";
       c.fillRect(0, 0, pw, ph);
       c.fillStyle = "#ffffff";
@@ -574,7 +576,7 @@ function details(k: Kit, openings: readonly Opening[]) {
       c.textBaseline = "middle";
       c.fillText("VX-NWB", pw / 2, ph * 0.55);
     });
-    for (const [s, y] of [[1.45, 3.27], [1.47, 2.95]] as const) {
+    for (const [s, y] of [[1.57, 3.07], [1.57, 2.77]] as const) {
       const p = skin(s, side * angleOf(s, y));
       k.pipe("steel", [[p.x, p.y, p.z], [p.x + side * 0.09, p.y, p.z - 0.02], [p.x + side * 0.1, p.y, p.z - 0.22]], 0.011, { sides: 8 });
     }
@@ -585,7 +587,7 @@ function details(k: Kit, openings: readonly Opening[]) {
   }
   for (const [s, h, up] of [[8.2, 0.3, true], [14.4, 0.32, true], [9.4, 0.28, false], [23.8, 0.3, false]] as const)
     k.box("gloss#e8eaea", 0.025, h, 0.24, 0, up ? topAt(s) - 0.02 : bottomAt(s) - h + 0.02, s, { rx: up ? 0.3 : -0.3, bevel: 0.01 });
-  k.cyl("glow1.5#ff2a1c", 0.05, 0.08, 0, 5.35, 17, { sides: 18 });
+  k.cyl("glow1.5#ff2a1c", 0.05, 0.08, 0, 5.18, 17, { sides: 18 });
 }
 
 /** Printed words laid on the skin around station `s` and height `y`, readable on both sides. */
@@ -621,11 +623,11 @@ function belly(k: Kit) {
   const index: number[] = [];
   const [rows, n] = [40, 28];
   for (let j = 0; j <= rows; j++) {
-    const s = 12.2 + (j / rows) * 11;
+    const s = 13.4 + (j / rows) * 10.2;
     const e = Math.sin(Math.min(1, Math.min(j, rows - j) / 13) * (Math.PI / 2));
     for (let i = 0; i <= n; i++) {
       const a = (i / n) * Math.PI;
-      position.push(-Math.cos(a) * (1.6 + 0.36 * e), 2.14 - Math.sin(a) ** 0.72 * (e + 0.12), s);
+      position.push(-Math.cos(a) * (1.6 + 0.36 * e), 1.97 - Math.sin(a) ** 0.72 * (e + 0.12), s);
       uv.push((i / n) * 5, s);
     }
   }

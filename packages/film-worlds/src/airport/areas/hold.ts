@@ -6,13 +6,13 @@ import { cargoNet, forwardHold, HOLD, stowedBags } from "../things/hold";
 import { airside, APRON_SPEC, parked, STAND, terminalFront } from "./apron";
 
 const at = (x: number, y: number, s: number) => parked(x, y, s);
-const [a, b] = [at(1.7, HOLD.floor, HOLD.s0), at(-1.7, HOLD.ceiling, HOLD.s1)];
+const [a, b] = [at(1.6, HOLD.floor, HOLD.s0), at(-1.6, HOLD.ceiling, HOLD.s1)];
 
 /** The forward hold of the aircraft on stand 12, its door open on the apron. The group is lowered so that the hold floor is y = 0. */
 export const HOLD_SPEC: AreaSpec = {
   name: "hold",
   room: { min: [a[0], HOLD.floor, b[2]], max: [b[0], HOLD.ceiling, a[2]] },
-  eye: at(0, 2.2, 9.4),
+  eye: at(0, 1.95, 8.6),
   spacing: 0.7,
   exposure: { day: 1.5, sunset: 1.7, night: 1.9 },
   live: { centre: [6, 0, -42], radius: 46 },
@@ -21,8 +21,8 @@ export const HOLD_SPEC: AreaSpec = {
 
 /** The security camera over the forward bulkhead, in the area's own coordinates: position, target, vertical field of view. */
 export const HOLD_CAMERA = {
-  position: ((p) => [p[0], p[1] - HOLD.floor, p[2]])(at(-1.3, 2.53, 6.5)) as [number, number, number],
-  target: ((p) => [p[0], p[1] - HOLD.floor, p[2]])(at(0.45, 1.75, 10.2)) as [number, number, number],
+  position: ((p) => [p[0], p[1] - HOLD.floor, p[2]])(at(-1.2, 2.36, 6.5)) as [number, number, number],
+  target: ((p) => [p[0], p[1] - HOLD.floor, p[2]])(at(0.45, 1.5, 9.6)) as [number, number, number],
   fov: 68,
 };
 
