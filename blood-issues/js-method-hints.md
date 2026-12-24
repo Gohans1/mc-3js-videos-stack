@@ -3,8 +3,8 @@
 - **Labels:** bug, compiler
 - **Template:** compiler_bug.md
 - **Reproduced:** 3 of 3 with `check.blood`, from the text below, 25 December 2026
-- **On dev:** `compiler/diag/render/hints.blood:554` (`DOT_CALL_HINTS`) and `:356` (the field hint covers `len`, `is_empty` and `cap`) do not list the methods, and `foreign_name` (`compiler/syntax/parse_foreign.blood:555`) does not list the globals, at `6ac2b7e6` (read, not run). The unrelated suggestion for `Math` looks fixed there by #4118
-- **Existing issues checked:** #4166 and #4287 (merged PRs that extended these tables), #4118 (merged, wrong suggestions), #2437 and #2449 (other wrong or empty messages for unknown methods); searches: `startsWith`, `includes`, `toFixed`, `no method`, `parseFloat`, `Math\.`, `JSON\.`
+- **On dev:** `compiler/diag/render/hints.blood:554` (`DOT_CALL_HINTS`) and `:356` (the field hint covers `len`, `is_empty` and `cap`) do not list the methods, and `foreign_name` (`compiler/syntax/parse_foreign.blood:555`) does not list the globals, at `f5d52e8a` (read, not run). The unrelated suggestion for `Math` looks fixed there by #4118
+- **Existing issues checked:** #4166 and #4287 (merged PRs that extended these tables), #4360 (merged; by reading, it drops the wrong guess for `Math` on `dev`), #2437 and #2449 (other wrong or empty messages for unknown methods); searches: `startsWith`, `includes`, `toFixed`, `no method`, `parseFloat`, `Math\.`, `JSON\.`
 
 ---
 
@@ -178,7 +178,7 @@ $ (cd globals && blood check)
 </details>
 
 **Why it matters**
-These are everyday names for anyone who comes from TypeScript or JavaScript. I tried them on purpose and did not count how often they come up, so please weigh them against your own evals. Some need only an alias: `toUpperCase` could share the `to_uppercase` row, and `toString` the `to_string` row.
+Most of these are JavaScript names; `.size()`, `.first()` and `.last()` come from other languages. I tried them on purpose and did not count how often they come up, so please weigh them against your own evals. Some need only an alias, as `to_upper` has for the `to_uppercase` row: `toUpperCase` could share that row, and `toString` the `to_string` row.
 
 **Workaround**
 The table. I ran every spelling in it.
@@ -188,6 +188,6 @@ The table. I ran every spelling in it.
 - Rejected code that should be accepted, or a misleading diagnostic
 
 **Related**
-#4166, #4287, #4118, #2437, #2449
+#4166, #4287, #2437, #2449. #4360 looks like it already removes the wrong guess for `Math` on `dev` (read, not run).
 
 Reported by Gohans1, drafted with Claude Code (claude-opus-5-6).

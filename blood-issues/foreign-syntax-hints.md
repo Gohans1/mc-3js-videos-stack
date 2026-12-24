@@ -3,7 +3,7 @@
 - **Labels:** bug, compiler
 - **Template:** compiler_bug.md
 - **Reproduced:** 3 of 3 with `check.blood`, from the text below, 25 December 2026
-- **On dev:** still there in `compiler/syntax/parse/words.blood:139,151` and `compiler/syntax/parse/item.blood:83,342`; `compiler/syntax/parse_foreign.blood` has no entry for these at `6ac2b7e6` (read, not run)
+- **On dev:** still there in `compiler/syntax/parse/words.blood:139,151` and `compiler/syntax/parse/item.blood:83,342`; `compiler/syntax/parse_foreign.blood` has no entry for these at `f5d52e8a` (read, not run)
 - **Existing issues checked:** #4287, #4166, #3257 and #642 (merged PRs that added similar hints); searches: `===`, `typeof`, `async fn`, `return type`, `\*\*`
 
 ---
@@ -97,7 +97,7 @@ $ blood check
 </details>
 
 **Why it matters**
-People who come from TypeScript, JavaScript or Python write these from habit. The hints for `await`, `if let`, `? :` and `++` answer the same reader very well. I tried these forms on purpose and did not count how often they come up, so please weigh them against your own evals.
+These forms come from TypeScript, JavaScript, Python and Rust. The hints for `await`, `if let`, `? :` and `++` already answer that kind of mistake very well. I tried these forms on purpose and did not count how often they come up, so please weigh them against your own evals.
 
 **Workaround**
 Look the form up in `blood guide language`.

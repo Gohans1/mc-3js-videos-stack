@@ -1,10 +1,10 @@
-# [compiler] A test that fails with an error names only the error type, not its value
+# The value of the error is still missing in 0.0.22
 
-- **Labels:** bug, compiler
-- **Template:** compiler_bug.md
+- **Comment:** `comment-on: #2192`
+- **Template:** none (a comment)
 - **Reproduced:** 3 of 3 with `check.blood`, from the text below, 25 December 2026
-- **On dev:** still there in `compiler/llvm/llvm_rt_prelude.blood:57` (`CHK_PROP_ERR_FMT`) and `compiler/llvm/llvm_unit_entry.blood:560,562` at `6ac2b7e6` (read, not run)
-- **Existing issues checked:** #2192 (the name was "unknown"; a comment there says 0.0.22 prints the name. It also suggests `Show`, which is the part left), #1921 (the VM prints only `assertion_failed`), #2652 (`main` prints fields where `Show` exists); searches: `returned error`, `propagated by`, `tag 1`
+- **On dev:** still there in `compiler/llvm/llvm_rt_prelude.blood:57` (`CHK_PROP_ERR_FMT` has a place for the type name and the tag only), printed by `compiler/llvm/llvm_unit_entry.blood:560,562`, at `f5d52e8a` (read, not run)
+- **Existing issues checked:** #2192 (open; it asks for the type's name "or renders it through `Show`". A comment there shows that 0.0.22 prints the name, so the value is the part left, and a new issue would repeat it), #1921 (the VM prints only `assertion_failed`), #2652 (`main` prints fields where `Show` exists); searches: `returned error`, `propagated by`, `tag 1`
 
 ---
 
@@ -17,7 +17,7 @@
 **Platform**
 Windows 11 Pro 10.0.26300, x86_64; clang 23.1.7
 
-**Minimal reproduction**
+As the comment above says, 0.0.22 names the error type. The value is still missing, so two different failures of one enum look the same. `blood run` does print it, without a `std.Show` on the type:
 
 `package.blood`:
 
@@ -54,11 +54,6 @@ blood run
 blood test
 ```
 
-**Expected vs actual**
-
-- Expected: `blood test` shows the value, as `blood run` does: `Empty` for one test and `Odd` with 7 for the other.
-- Actual: both tests say `returned error repro.Bad (tag 1)`, without the variant or the 7.
-
 ```text
 $ blood run
 blood failure: Odd { 0: 7 }
@@ -77,17 +72,8 @@ listed=0 picked=2 executed=2 passed=0 failed=2 skipped=0 refused=0
 [exit 1]
 ```
 
-**Why it matters**
-The reason a test failed is often in the value. In `audio.Error { detail: str }`, for example, the sentence that explains the problem is in `detail`, and the test prints only `audio.Error (tag 1)`.
+A test could print the same line as `main`: `Empty` for one, and `Odd { 0: 7 }` for the other. It matters for errors that carry their reason, such as `audio.Error { detail: str }`, where the sentence is in `detail`.
 
-**Workaround**
-Run the same code from `main`, or catch the error in the test and print it.
-
-**Kind**
-
-- Rejected code that should be accepted, or a misleading diagnostic
-
-**Related**
-#2192: its missing type name is fixed in 0.0.22, and this is about the value. Also #1921 and #2652.
+To see the value today, run the same code from `main`, or add `@derive(std.Show)` to the type, then catch the error in the test and print it.
 
 Reported by Gohans1, drafted with Claude Code (claude-opus-5-6).

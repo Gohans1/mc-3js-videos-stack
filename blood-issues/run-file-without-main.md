@@ -3,7 +3,7 @@
 - **Comment:** `comment-on: #2412`
 - **Template:** none (a comment)
 - **Reproduced:** 3 of 3 with `check.blood`, from the text below, 25 December 2026
-- **On dev:** still there in `compiler/drive/qv2/artifacts.blood:419` at `6ac2b7e6` (read, not run)
+- **On dev:** still there in `compiler/drive/qv2/artifacts.blood:419` at `f5d52e8a` (read, not run)
 - **Existing issues checked:** #2412 (the message for a manifest entry that matches nothing), #4509 (another hint for a package without `entry:`); searches: `expected exactly one build entry`
 
 ---
@@ -39,6 +39,6 @@ error: expected exactly one build entry: sum.main
 [exit 1]
 ```
 
-The zero-match text suggested above would fix this case too, if it also fits a file: for example "`sum.blood` has no `fn main`". Running one file is among the first things a new user tries, and "exactly one" reads as if there were too many.
+The zero-match text suggested above would fix this case too, if it also fits a file: for example "`sum.blood` has no `fn main`". "Exactly one" reads as if there were too many.
 
 Reported by Gohans1, drafted with Claude Code (claude-opus-5-6).

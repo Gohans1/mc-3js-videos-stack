@@ -1,9 +1,9 @@
-# [cli] Suggest the nearest command or flag after a typing mistake, and answer `install`, `remove`, `format`, `clean` and `docs`
+# [cli] Suggest the nearest command or flag after a typing mistake, and answer `install`, `remove`, `format` and `docs`
 
 - **Labels:** enhancement
 - **Template:** feature_request.md
 - **Reproduced:** 3 of 3 with `check.blood`, from the text below, 25 December 2026
-- **On dev:** `compiler/drive/cli_parse.blood:1331-1370` (`unknown_verb_hint` and the two error texts) has neither, at `6ac2b7e6` (read, not run)
+- **On dev:** `compiler/drive/cli_parse.blood:1331-1370` (`unknown_verb_hint` and the two error texts) has neither, at `f5d52e8a` (read, not run)
 - **Existing issues checked:** #321 (open: run `blood-<verb>` programs for unknown commands, keeping today's hints when there is none), #1166 (open: add `blood fmt`), #4508 (open: `blood build` errors that name a flag the user did not type), #2480 (fixed: a wrong suggestion from `std.cli`, so the matching exists there); searches: `unknown command`, `unknown flag`, `did you mean`, `typo`
 
 ---
@@ -30,7 +30,6 @@ blood install
 blood remove
 blood uninstall
 blood format
-blood clean
 blood docs
 blood add
 blood fmt
@@ -67,10 +66,6 @@ $ blood format
 unknown command 'format'
 ...
 [exit 2]
-$ blood clean
-unknown command 'clean'
-...
-[exit 2]
 $ blood docs
 unknown command 'docs'
 ...
@@ -94,10 +89,9 @@ formatting is not implemented yet
 
 | Command | Hint |
 |---|---|
-| `install` | did you mean `blood pkg add` (a dependency) or `blood toolchain install` (a compiler)? |
+| `install` | did you mean `blood pkg add` (a dependency) or `blood toolchain install` (a compiler; not on Windows yet)? |
 | `remove`, `uninstall` | did you mean `blood pkg remove`? |
 | `format` | the same answer as `fmt` |
-| `clean` | did you mean `blood cache prune`? |
 | `docs` | did you mean `blood guide` or `blood show --docs`? |
 
 **Alternatives**

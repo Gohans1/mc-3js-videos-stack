@@ -3,8 +3,8 @@
 - **Labels:** enhancement
 - **Template:** feature_request.md
 - **Reproduced:** 3 of 3 with `check.blood`, from the text below, 25 December 2026
-- **On dev:** `docs/guide/topics.tsv` at `6ac2b7e6` has no such topic; the full table is in `skills/blood/references/errors.md` (read, not run)
-- **Existing issues checked:** none; searches: `blood explain`, `explain`, `error code`, `diagnostic code`, `errors\.md`, `guide.*topic`
+- **On dev:** `docs/guide/topics.tsv` at `f5d52e8a` has no such topic; the full table is in `skills/blood/references/errors.md` (read, not run)
+- **Existing issues checked:** #3980 (the setup prompt should point to the installed skill, which matches the compiler), #3048 (Windows: an older skill folder can stay after an upgrade or downgrade); searches: `blood explain`, `explain`, `error code`, `diagnostic code`, `errors\.md`, `guide.*topic`
 
 ---
 
@@ -18,7 +18,7 @@
 Windows 11 Pro 10.0.26300, x86_64; clang 23.1.7
 
 **Problem**
-Every refusal carries a code, such as `type_mismatch` or `argument_arity_mismatch`. The repository has a good table of about 90 codes, each with its meaning and fix: `skills/blood/references/errors.md`, generated from `compiler/ir/codes.blood` and `apps/bdev/skill/errors.blood`. An installed `blood` can't show it. `blood guide effects` and `blood guide traps` explain only some of the codes.
+A refusal from the compiler carries a code, such as `type_mismatch` or `argument_arity_mismatch`. Blood ships a good table of 92 codes, each with its meaning and fix: `share/blood/skill/references/errors.md` in the 0.0.22 Windows install. I found no command that shows it, and neither `blood --help-all` nor any `blood guide` topic says that it is there. `blood guide effects` names 12 of the 92 codes, and `blood guide traps` names 10.
 
 **Command**
 
@@ -41,12 +41,12 @@ guide wants topic 'overview', 'std', 'list', or a topic from 'blood guide list' 
 ```
 
 **Proposed behavior**
-A `blood guide errors` topic, generated from the same rows as `errors.md`, so there is one source and it always matches the installed compiler. If the table is too long for a guide card, `blood guide type_mismatch` could print one row.
+A `blood guide errors` topic, generated from the same rows as `errors.md`. The guide is part of the program, so it matches the compiler even when the skill folder does not (#3048). If the table is too long for a guide card, `blood guide type_mismatch` could print one row.
 
 **Alternatives**
-Installing the skill, or reading the file on GitHub. Either can be from another version than the compiler. A new `blood explain` command would work too, but a topic fits what exists.
+The installed file, for someone who knows that it is there. A line in `blood guide list` that names its path would already help. A new `blood explain` command would work too, but a topic fits what exists.
 
 **Related**
-None.
+#3980, #3048
 
 Reported by Gohans1, drafted with Claude Code (claude-opus-5-6).

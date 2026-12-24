@@ -3,7 +3,7 @@
 - **Labels:** bug, compiler
 - **Template:** compiler_bug.md
 - **Reproduced:** 3 of 3 with `check.blood`, from the text below, 25 December 2026
-- **On dev:** still there in `compiler/drive_core/why_summary.blood:591-592` (`number_fix`) at `6ac2b7e6` (read, not run)
+- **On dev:** still there in `compiler/drive_core/why_summary.blood:591-592` (`number_fix`) at `f5d52e8a` (read, not run)
 - **Existing issues checked:** #123 (merged PR that added the conversion advice), #2444 (another hint about literals); searches: `convert it with`, `to_f32`, `integer literal`, `untyped_literal`
 
 ---
@@ -74,7 +74,7 @@ error: 4 definition(s) refused
 ```
 
 **Why it matters**
-Graphics and audio code has many small whole numbers next to an `f32`. The advice is right for a variable. For a literal it costs another round and leads away from the simple answer.
+The advice is right for a variable. For a literal it costs another round and leads away from the simple answer.
 
 **Workaround**
 Write `2.0`, `0.0` and so on.

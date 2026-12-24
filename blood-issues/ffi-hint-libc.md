@@ -3,7 +3,7 @@
 - **Labels:** bug, compiler
 - **Template:** compiler_bug.md
 - **Reproduced:** 3 of 3 with `check.blood`, from the text below, 25 December 2026
-- **On dev:** still there in `compiler/ir/diag.blood:945,947`; line 943, for `.Unsafe`, already says `ffi: Ffi {}` at `6ac2b7e6` (read, not run)
+- **On dev:** still there in `compiler/ir/diag.blood:945,947`; line 943, for `.Unsafe`, already says `ffi: Ffi {}` at `f5d52e8a` (read, not run)
 - **Existing issues checked:** #2927 (about `tui.run`; its last line notes in passing that the hint prints `.Some { value: .. }`), #2493 (fixed; it calls this message clear, and asks for `Ffi {}` in the docs of an example), #2923 (fixed, another part of the hint), #1612 and #2623 (quote the hint for other problems); searches: `does not declare capability`, `ffi: Ffi`, `symbols: \[`
 
 ---

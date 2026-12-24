@@ -3,7 +3,8 @@
 - **Labels:** bug, compiler
 - **Template:** compiler_bug.md
 - **Reproduced:** 3 of 3 with `check.blood`, from the text below, 25 December 2026
-- **On dev:** still there in `compiler/drive_core/toolchain/link_toolchain.blood:777,779` at `6ac2b7e6` (read, not run). The end of the hint changed there; the command did not
+- **Not run:** 1 (the `winget` command, copied from the installer: nothing was installed)
+- **On dev:** still there in `compiler/drive_core/toolchain/link_toolchain.blood:777,779` at `f5d52e8a` (read, not run). The end of the hint changed there; the command did not
 - **Existing issues checked:** #1442 (asks for an archive that needs no Build Tools); searches: `winget`, `BuildTools`, `VCTools`, `Windows SDK or MSVC`
 
 ---

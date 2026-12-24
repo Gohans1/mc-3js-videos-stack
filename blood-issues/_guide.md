@@ -52,7 +52,7 @@ Maintainers add the `area/...` labels.
    ```
 
    If you only read the source and did not run it, say so.
-6. **Check it is not deliberate.** Read `docs/guide/traps.md`, `docs/lexicon.md`, `skills/blood/references/`, and the planned and refused lists in `_index.md`.
+6. **Check it is not deliberate.** Read `docs/guide/traps.md`, `docs/lexicon.md`, `skills/blood/references/`, and the planned and refused lists in `_index.md`. Then search the tests of that package on `dev` for the behaviour itself. If a test asserts it, cite the test and ask for a change of the rule with the feature template: two WAV drafts were first written as bugs, and tests asserted both refusals.
 
 If an open issue already covers it but you have something new, such as a smaller case or another platform, write the draft as a comment. Put `comment-on: #1234` where the labels go.
 
@@ -81,6 +81,7 @@ Blood's `AGENTS.md` asks for formatting, diagnostic and syntax changes to be tes
 - Keep it under about 40 lines, not counting output. Put long output in `<details>`.
 - Give the exact command, the full output and the exit code.
 - Include every file the reader needs. That nearly always means a `package.blood`: without one, `blood check` stops at "no Blood workspace or package found".
+- For every sentence that says why something happens or what `dev` does, keep the file and line or the run that proves it. Delete the sentence if there is none.
 - Never guess a cause. Name the source line if you found it. Otherwise write "Hypothesis:" and say what would confirm it.
 - For speed or size, give numbers, the machine, the compiler version and the commands.
 - Describe the behaviour you want, and leave the design to them. Offer a patch only if it was built and tested.
@@ -89,20 +90,23 @@ Blood's `AGENTS.md` asks for formatting, diagnostic and syntax changes to be tes
 
 ## Prove the reproduction
 
-A stranger must be able to paste the draft into an empty folder and see the same thing. `check.blood` takes the files and commands out of the finished Markdown, runs them in three new folders, and compares the output and the exit codes. Run it from the root of this repository:
+A stranger must be able to paste the draft into an empty folder and see the same thing. `check.blood` takes the files and commands out of the finished Markdown, runs them in three new folders, and compares the output and the exit codes. Run it from the root of this repository, with `blood` and `clang` on `PATH` and `LIB` and `INCLUDE` set. A plain shell on this computer has none of these, so load them first:
 
 ```sh
+. /e/mc-webgpu/scratch/issue-writer/tools/env.sh                         # Git Bash
 blood run blood-issues/check.blood -- --write blood-issues/my-draft.md   # put the real output in the draft
 blood run blood-issues/check.blood -- blood-issues/[a-z]*.md              # compare all drafts
 ```
 
-It reads only the part below the first `---`:
+It first builds and runs a new program, and stops if that fails. In a draft it reads only the part below the first `---`:
 
 - A line such as `` `main.blood`: `` just before a fenced block makes that block a file.
-- `sh` blocks before `**Command**` are setup, and their output is not compared.
+- `sh` blocks before `**Command**` are setup. Their output is not compared, but every line has to succeed.
 - The `sh` block after `**Command**` runs line by line in one Bash shell.
-- The first block that starts with `$ ` is the output. Each command is repeated as `$ command`, and `[exit N]` follows its output.
-- A line with only `...` stands for any number of lines. Say in the draft what you cut.
+- One block starts with `$ ` and is the output. Each command is repeated as `$ command`, and `[exit N]` follows its output.
+- A line with only `...` stands for any number of output lines of one command, never for a command or an exit code. Say in the draft what you cut.
+- The Blood and clang versions have to be the ones that ran.
+- Any other block is refused, unless `- **Not run:** N (what, and how you made it)` above the `---` counts it. The checker lists those blocks, so check them by hand.
 
 Then read the output yourself: a match proves that the text is what Blood prints, not that the text around it is right.
 
@@ -116,7 +120,7 @@ Name the file with a short slug, such as `run-file-without-main.md`. The part ab
 - **Labels:** bug, compiler
 - **Template:** compiler_bug.md
 - **Reproduced:** 3 of 3 with `check.blood`, from the text below, 25 December 2026
-- **On dev:** still there in `path/file.blood:123` at `6ac2b7e6` (read, not run)
+- **On dev:** still there in `path/file.blood:123` at `f5d52e8a` (read, not run)
 - **Existing issues checked:** #1234 (why it differs), #2345 (why it differs); searches: `words`, `words`
 
 ---

@@ -3,7 +3,7 @@
 - **Labels:** bug, compiler
 - **Template:** compiler_bug.md
 - **Reproduced:** 3 of 3 with `check.blood`, from the text below, 25 December 2026
-- **On dev:** still there in `compiler/syntax/parse/string/scan.blood:71,90` at `6ac2b7e6` (read, not run)
+- **On dev:** still there in `compiler/syntax/parse/string/scan.blood:71,90` at `f5d52e8a` (read, not run)
 - **Existing issues checked:** none about this message; searches: `unknown literal escape`, `braced Unicode`, `raw string`, `backslash`
 
 ---
@@ -68,7 +68,7 @@ $ blood check
 ```
 
 **Why it matters**
-Windows paths and regular expressions are where many people first type a backslash. Raw strings solve both, but the message does not say that Blood has them. The `\$` message comes from the same function and shows how helpful it can be.
+Windows paths and regular expressions need backslashes. Raw strings solve both, but the message does not say that Blood has them. The `\$` message comes from the same function and shows how helpful it can be.
 
 **Workaround**
 `r"C:\Projects\demo"` or `"C:\\Projects\\demo"`.

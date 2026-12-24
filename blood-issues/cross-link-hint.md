@@ -1,10 +1,10 @@
-# A Windows host with `ld.lld` but no sysroot, for Linux and macOS targets
+# The same gap for a macOS target, on a Windows host
 
 - **Comment:** `comment-on: #2296`
 - **Template:** none (a comment)
 - **Reproduced:** 3 of 3 with `check.blood`, from the text below, 25 December 2026
-- **On dev:** `compiler/drive_core/toolchain/link_toolchain.blood` has no hint for this, and `docs/targets.md:11-14` does not say what these targets need, at `6ac2b7e6` (read, not run)
-- **Existing issues checked:** #2296 (asks for this error, a glibc sysroot variable and a list of what each target needs; its patch is only for a Mac without `ld.lld`), #1973 (Fedora with a sysroot installed; a maintainer is looking at the error and the docs, and it has a `BLOOD_CC` wrapper), #3033 (`blood run --target` on Windows; shows the same Linux output), #2551 (native Linux without GCC's files), #1442 and #1476; searches: `cross`, `Scrt1`, `sysroot`, `--target linux`
+- **On dev:** no hint in `compiler/drive_core/toolchain/link_toolchain.blood` covers a missing macOS SDK on another system, and `docs/targets.md:11-12` does not say that the macOS targets need one, while its iOS rows (`:21`) do say "on macOS (Xcode SDK)", at `f5d52e8a` (read, not run)
+- **Existing issues checked:** #2296 (its suggested fix is for ELF targets only, and its patch only for a Mac without `ld.lld`), #1973 (Fedora with a sysroot installed), #3033 (`blood run --target` on Windows; already shows the Linux half of this), #2551 (native Linux without GCC's files); searches: `lSystem`, `ld64.lld`, `macos-arm64`. None has a macOS target on another system
 
 ---
 
@@ -17,7 +17,7 @@
 **Platform**
 Windows 11 Pro 10.0.26300, x86_64; clang 23.1.7
 
-The same gap on a Windows host, for part 2 of the fix above: here `ld.lld` is found, and only the target's files are missing. The Linux half matches what #3033 shows. The macOS half may be new.
+The same gap exists for a macOS target. The fix above is for ELF targets, so it would not cover this. On Windows, with `ld64.lld` found and no macOS SDK:
 
 ```sh
 blood new demo
@@ -27,33 +27,12 @@ cd demo
 **Command**
 
 ```sh
-blood build --target linux-x64 -o a
 blood build --target macos-arm64 -o a
 ```
 
 `...` stands for more undefined symbols.
 
-<details><summary>Output</summary>
-
 ```text
-$ blood build --target linux-x64 -o a
-error: native link failed for demo.main -> a
-link a: exited 1
-ld.lld: error: cannot open Scrt1.o: no such file or directory
-ld.lld: error: cannot open crti.o: no such file or directory
-ld.lld: error: cannot open crtbeginS.o: no such file or directory
-ld.lld: error: unable to find library -lm
-ld.lld: error: unable to find library -ldl
-ld.lld: error: unable to find library -lpthread
-ld.lld: error: unable to find library -lgcc
-ld.lld: error: unable to find library -lgcc_s
-ld.lld: error: unable to find library -lc
-ld.lld: error: unable to find library -lgcc
-ld.lld: error: unable to find library -lgcc_s
-ld.lld: error: cannot open crtendS.o: no such file or directory
-ld.lld: error: cannot open crtn.o: no such file or directory
-clang: error: linker command failed with exit code 1 (use -v to see invocation)
-[exit 1]
 $ blood build --target macos-arm64 -o a
 error: native link failed for demo.main -> a
 link a: exited 1
@@ -66,8 +45,6 @@ clang: error: linker command failed with exit code 1 (use -v to see invocation)
 [exit 1]
 ```
 
-</details>
-
-The patch above would not change this, because it checks only a macOS host without `ld.lld`. A line that names the missing sysroot would help for both targets, and so would the list of what each target needs in `docs/targets.md`. #1973 has a `BLOOD_CC` wrapper that works on Fedora; I have not tried one on Windows.
+`docs/targets.md` says "Cross-compile on macOS (Xcode SDK)" for iOS, but nothing like it for `macos-arm64` and `macos-x64`. If those two can't be linked on another system, the same words there and one line in the error would answer it. (`linux-x64` on Windows fails too, as #3033 shows.)
 
 Reported by Gohans1, drafted with Claude Code (claude-opus-5-6).

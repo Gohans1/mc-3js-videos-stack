@@ -1,9 +1,10 @@
-# [audio] `decode_wav` refuses WAV that was written to a pipe, such as `ffmpeg -f wav -`
+# [audio] Let `decode_wav` read WAV from a pipe, where `ffmpeg` writes the sizes as `0xFFFFFFFF`
 
-- **Labels:** bug, compiler
-- **Template:** compiler_bug.md
+- **Labels:** enhancement
+- **Template:** feature_request.md
 - **Reproduced:** 3 of 3 with `check.blood`, from the text below, 25 December 2026
-- **On dev:** still there in `pkg/audio/core/buffer.blood:198-201` at `6ac2b7e6` (read, not run)
+- **Not run:** 1 (the first bytes of the `ffmpeg` file, made and decoded by hand)
+- **On dev:** still there in `pkg/audio/core/buffer.blood:198-201`, and asserted by `pkg/audio/tests/wav_tests.blood:301-308`, at `f5d52e8a` (read, not run)
 - **Existing issues checked:** #2068 (channel layout, a different problem); searches: `wav`, `RIFF`, `0xFFFFFFFF`, `decode_wav`
 
 ---
@@ -17,7 +18,8 @@
 **Platform**
 Windows 11 Pro 10.0.26300, x86_64; clang 23.1.7
 
-**Minimal reproduction**
+**Problem**
+`ffmpeg -f wav -` writes to a pipe. It can't go back to fill in the two sizes, so both stay `0xFFFFFFFF`, and `decode_wav` refuses the file. The refusal is deliberate: "WAV decode stops at the declared RIFF size and rejects chunks past it" (`pkg/audio/tests/wav_tests.blood:301-308`) asserts it, "including u32::MAX". I'd like to ask for an exception for this one value, because real files have it.
 
 `package.blood`:
 
@@ -56,11 +58,6 @@ blood pkg lock
 blood run
 ```
 
-**Expected vs actual**
-
-- Expected: `samples: 4`. A size of `0xFFFFFFFF` means "until the end of the data".
-- Actual: the size is taken literally.
-
 ```text
 $ blood pkg lock
 pkg: 1 verified dependencies
@@ -70,7 +67,7 @@ audio.Error: invalid RIFF/WAVE size
 [exit 0]
 ```
 
-A real file has the same bytes. This is the start of `ffmpeg -f lavfi -i sine=duration=0.1:sample_rate=48000 -c:a pcm_s16le -f wav - > piped.wav`, run in Git Bash (PowerShell 5.1 would change the bytes). `ffprobe` reads it as 0.1 seconds, and `decode_wav_mono` gives the same error:
+The program above sets the sizes by hand. A real file starts the same way. This is `ffmpeg -f lavfi -i sine=duration=0.1:sample_rate=48000 -c:a pcm_s16le -f wav - > piped.wav`, run in Git Bash (PowerShell 5.1 would change the bytes). `ffprobe` reads it as 0.1 seconds, and `decode_wav_mono` gives the same error:
 
 ```text
 00000000: 5249 4646 ffff ffff 5741 5645 666d 7420  RIFF....WAVEfmt
@@ -80,15 +77,13 @@ A real file has the same bytes. This is the start of `ffmpeg -f lavfi -i sine=du
 00000040: 322e 3130 3300 6461 7461 ffff ffff 0000  2.103.data......
 ```
 
-**Why it matters**
-Decoding through an `ffmpeg` pipe is a common way to load MP3, AAC or the sound of a video. `ffmpeg` can't fill in the sizes there, so that output always looks like this.
+The same command with a file name in place of `-` writes the real sizes.
 
-**Workaround**
-Let `ffmpeg` write to a file, or correct the two sizes before decoding.
+**Proposed behavior**
+Read a RIFF or `data` size of `0xFFFFFFFF` as "until the end of the data", which is how `ffprobe` treats it. The program above would print `samples: 4`. Any other size past the end would still be refused, as the test wants.
 
-**Kind**
-
-- `std/` or `pkg/` bug
+**Alternatives**
+Let `ffmpeg` write to a file, or correct the two sizes before decoding. Both work, but the first needs a temporary file and the second needs a small WAV parser in the program.
 
 **Related**
 #2068

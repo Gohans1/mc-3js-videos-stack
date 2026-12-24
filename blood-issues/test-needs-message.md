@@ -3,7 +3,7 @@
 - **Labels:** bug, compiler
 - **Template:** compiler_bug.md
 - **Reproduced:** 3 of 3 with `check.blood`, from the text below, 25 December 2026
-- **On dev:** still there in `compiler/syntax/parse/item.blood:83`; `compiler/syntax/parse_item_tests.blood:385` asserts this text at `6ac2b7e6` (read, not run)
+- **On dev:** still there in `compiler/syntax/parse/item.blood:83`; `compiler/syntax/parse_item_tests.blood:385` asserts this text at `f5d52e8a` (read, not run)
 - **Existing issues checked:** #334 and #2573 (the same message in two other places, both fixed, by #642 and #3257); searches: `expected braced item body`, `test.*needs`, `provide.*test`
 
 ---
@@ -59,7 +59,7 @@ $ blood check
 ```
 
 **Why it matters**
-Every function that reads a file says `needs { std.sys.Fs }`, so writing it on a test is a natural guess. The answer is one word away, and nothing in the message leads there.
+A function that uses `std.sys.Fs` says `needs { std.sys.Fs }`, so I tried the same on a test. The answer is one word away, and nothing in the message leads there.
 
 **Workaround**
 `provide` in place of `needs`, as in the third test, and no `fails`.
