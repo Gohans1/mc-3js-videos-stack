@@ -1,0 +1,58 @@
+# Port status
+
+The orchestrator updates this after every change. Child threads branch from `webgpu-blood` and are merged after review.
+
+Limits: 15 agents at once, all Opus 5.6 medium. RAM is the real limit: it fell to 1 GB on 2026-12-25 with 15 agents and the airport bake. Read free RAM in one step and start agents in the next, only above 4 GB. Workers run tests one package at a time.
+
+Review: two separate reviewers per category, three for blood-studio. Each seat loops, with a fresh reviewer every round, until a round reports two blockers or fewer.
+
+## Wave 0, started 2026-12-25
+
+| Category | Worker | Review | Merged |
+| --- | --- | --- | --- |
+| golden | running | - | - |
+| gpu-core | running | - | - |
+| blood-core | done, branch t3/blood-core-workspace (d04c1123) | round 1: seat B 12 blockers (ledger can be fooled, wrong done rows, args parsing, ported tests not in ci, stale programs, guide errors); seat A running | - |
+| blood-studio | running | needs 3 reviewers, one as an ordinary user | - |
+| live-studio-spec | running | - | - |
+| issue-writer | branch t3/blood-windows-port-prep: index, guide, checker, 19 drafts; last small fixes, then merge | passed in round 3 (seat A 1 blocker, seat B 0) | - |
+| shader-skill | running | - | - |
+| films-survey | stopped: almost all Minecraft. Branch t3/survey-film-port-needs kept, not merged | - | - |
+| minecraft-removal | listing what to delete; deletes after the port is done | - | - |
+
+## Reference repositories, asked for on 2026-12-25
+
+The owner listed 25 entries to study. Each gets a file in `reference-repos/`; machine-wide tools go to `install-later/`. Four surveys run first. Their categories then get a worker and two reviewers each, like the rest of the port.
+
+| Survey | Repositories | State |
+| --- | --- | --- |
+| refs-water-sky | Zicore/swash, karanganesan/ocean-live, apekshik/anywater, lovisdotio/cloud-lab, Michalogene/cloud-atlas, maxliebscher WateryJS and AllWeatherJS | running |
+| refs-nature-vfx | SamG-Coder/ProcThreeTree, the other maxliebscher repositories, 00vchannel/00GameDevs-VFX-Library, kevintngo/vfx-forge, sdf-worlds | running |
+| refs-engines | dimforge/rapier, voyager-so/physika, ycwdjb599-hub/ThreadFit, IanCadle/Gelatin, Simon8425/Bacuch-1565, meshy-dev/ThreeRT | running |
+| refs-tools | MengTo/Skills, Jakubantalik/transitions.dev, DeepanshuMishraa/sheet, azakhary/humanoit, Bndrwe/bob, NVlabs/nanolize, Baku, gokayfem/shader-skills, gokayfem/glsl-studies | survey done on t3/research-3d-ai-tools (5f520d6e), six categories proposed; round 1: 6 and 6 blockers; worker fixing, then two fresh reviewers |
+
+jasonkneen/sdf-worlds returns 404. The top of the list is confirmed; the bottom of the screenshots shows "Load more", so there may be a few more.
+
+## Waiting on wave 0
+
+- Needs gpu-core and golden: film-stage (materials, nature, water / lights, shadows, sky, volumetrics / transitions, titles, grade), film-props, film-worlds, real-actor, camera-lab, templates/real-film, blood-studio viewer.
+- Needs blood-core: scripts (find, search, semantic, evals / real-asset, real-cast / sound, voice, media / review / setup, vault, ci, lint), film-physics + film-kit, clip-catalog, script-desk, blood-studio tools and perf.
+- Needs live-studio-spec and blood-core: Live Studio render pipeline, server and CLI, full UI, lite UI, checks.
+- Last: skills and docs, third-party, sync with origin/master, minecraft-removal, `AGENTS.md` proposals.
+
+## Scope change 2026-12-25: no Minecraft
+
+The owner dropped Minecraft; see the charter. 61 of the 68 surveyed film entries import a Minecraft package, so films-survey was stopped. No film project is ported, `airport-world` included: the port covers what this repository tracks and nothing else. Package work from other branches arrives only through `origin/master`. The owner also dropped Jeff's film project: nothing from `jeff/main` or its films is ported or merged. Its branch and files stay untouched.
+
+## Decisions after blood-core
+
+- Clip catalogue: scripts that measure clips on the Minecraft player go with Minecraft. The `clip-catalog` category must still be able to measure new clips, on a realistic body from `real-actor`.
+- Blood Studio's packages (`app`, `server`, `cli`, `desktop`, `catalog`, `protocol`) get a `studio_` prefix once the polish is merged, because names are unique across the workspace.
+- `mc blood verify` stays red until Blood Studio's 76 lint findings are fixed by its own category.
+
+## Open points
+
+- About 60 local films in the owner's `donkey-film` checkout are untracked and built on an older package layout.
+- The owner is asleep from 2026-12-25 and asked for work to continue without rushing. The running review links and Live Studio on 4377 are not ours: leave them.
+- Backup made 2026-12-25 in `E:\mc-webgpu\films-legacy`: `source` is a local-only git repository with the text source of all 63 film folders, airport-world, and the uncommitted packages, scripts and templates of the film checkout. `unpushed-branches.bundle` holds donkey-film and airport-world. Assets, renders and media are not in it. No more copies: the owner said to leave unrelated projects alone.
+- `films-legacy/lion_edit` also holds the scripts and text of lion_edit's projects, scripts and pipelines (that folder is not in git). Voice takes, sound and video are not copied; files named like secrets were left out.
