@@ -1,0 +1,193 @@
+/// Captures scenes in batches. Each batch takes the shared GPU lock, opens one Chrome of its own and
+/// gives both back before the next, so other renders get their turn.
+namespace golden
+
+const CHROME: str = "C:/Program Files/Google/Chrome/Application/chrome.exe"
+const POLL_MS: i64 = 100
+/// The page has this long to ask for its first scene.
+const START_NS: u64 = 60_000_000_000
+
+pub struct Plan {
+    side: str
+    scenes: Vec<Scene>
+    batch: u64
+    /// A scene still unfinished after this is recorded as failed.
+    timeout_s: u64
+    port: u16
+}
+
+pub struct Tally {
+    saved: u64 = 0
+    failed: u64 = 0
+}
+
+priv fn pipes(stdin: std.sys.StdinMode, move stdout: std.sys.Stream, move stderr: std.sys.Stream) -> std.sys.SpawnOptions {
+    std.sys.SpawnOptions { stdin, stdout, stderr, own_group: true, reset_sigpipe: true }
+}
+
+/// Waits for the machine's GPU lock. The helper holds it until its stdin closes.
+priv fn take_lock(places: Places, what: str) -> std.sys.IoChild needs { std.sys.Process } fails { Stop } {
+    let cmd = std.sys.command("bun")
+    cmd.args.push("page/lock.ts")
+    cmd.args.push(what.clone())
+    std.sys.in_dir(mut cmd, places.golden())
+    let helper = std.sys.spawn_io(cmd, pipes(.Pipe, move .Capture, move .Inherit)) catch {
+        std.sys.IoError { kind, .. } => fail Stop { message: "cannot run bun: $kind" },
+    }
+    let said = std.bytes.Bytes.new()
+    let count = helper.read_stdout_some(mut said) catch { _ => 0 }
+    if count == 0 {
+        helper.abort()
+        fail Stop { message: "the GPU lock helper ended without the lock" }
+    }
+    helper
+}
+
+priv fn give_back(move helper: std.sys.IoChild) needs { std.sys.Process } {
+    helper.close_stdin()
+    let _ = helper.wait_within(20_000_000_000) ?? .None
+    helper.abort()
+}
+
+priv fn open_chrome(places: Places, port: u16) -> std.sys.IoChild needs { std.sys.Process, std.sys.Fs } fails { Stop } {
+    let cmd = std.sys.command(CHROME)
+    let flags = [
+        "--headless=new", "--use-angle=d3d11", "--enable-gpu", "--ignore-gpu-blocklist", "--force-color-profile=srgb",
+        "--force-device-scale-factor=1", "--no-first-run", "--no-default-browser-check", "--disable-background-networking",
+        "--disable-component-update", "--disable-extensions", "--disable-sync", "--disable-background-timer-throttling",
+        "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--mute-audio",
+        "--autoplay-policy=no-user-gesture-required",
+    ]
+    for flag in flags { cmd.args.push(flag.clone()) }
+    cmd.args.push("--user-data-dir=${places.out}/chrome")
+    cmd.args.push("http://127.0.0.1:$port/")
+    std.sys.spawn_io(cmd, pipes(.Null, move .Null, move .Null)) catch {
+        std.sys.IoError { kind, .. } => fail Stop { message: "cannot start $CHROME: $kind" },
+    }
+}
+
+priv enum Watch {
+    Busy
+    Finished
+    /// The browser must be replaced; the scene it hung on has its record.
+    Stuck
+    Broken { message: str }
+}
+
+priv fn look_at(state: std.sync.Shared<std.sync.Mutex<Batch>>, opened: u64, timeout_s: u64, chrome_ended: bool) -> Watch
+    needs { std.sys.Fs, std.sys.Clock, std.sys.Stdio }
+{
+    let now = std.sys.Clock.now()
+    std.sync.Shared.with_mutex(state, { mut batch =>
+        if !batch.broken.is_empty() { return Watch.Broken { message: batch.broken.clone() } }
+        let .Some(scene) = batch.now.clone() else {
+            if batch.waiting.is_empty() { return Watch.Finished }
+            let idle_from = std.num.max(opened, batch.since)
+            if chrome_ended || now - idle_from > timeout_s * 1_000_000_000 + START_NS {
+                return Watch.Broken { message: "Chrome opened no page; is $CHROME installed and is the GPU there?" }
+            }
+            return Watch.Busy
+        }
+        let late = now - batch.since > timeout_s * 1_000_000_000
+        if !late && !chrome_ended { return Watch.Busy }
+        let error = if chrome_ended { "Chrome ended while drawing this scene" } else { "no picture after $timeout_s s" }
+        batch.finish(Outcome { id: scene.id.clone(), error, problems: [], ready_ms: 0.0, first_ms: 0.0, steady_ms: 0.0 })
+        Watch.Stuck
+    })
+}
+
+/// Draws everything waiting in `state`, replacing the browser when a scene hangs it.
+priv fn draw_batch(places: Places, plan: Plan, state: std.sync.Shared<std.sync.Mutex<Batch>>)
+    needs { std.sys.Process, std.sys.Fs, std.sys.Clock, std.sys.Stdio } fails { Stop }
+{
+    loop {
+        let chrome = open_chrome(places, plan.port)?
+        let opened = std.sys.Clock.now()
+        let seen = Watch.Busy
+        while seen is .Busy {
+            std.time.sleep(std.time.millis(POLL_MS))
+            let ended = (chrome.try_wait() ?? .None).is_some()
+            seen = look_at(state, opened, plan.timeout_s, ended)
+        }
+        chrome.abort()
+        match seen {
+            .Finished => return
+            .Broken { message } => fail Stop { message: message.clone() }
+            _ => {}
+        }
+    }
+}
+
+priv fn shelves_of(places: Places, plan: Plan, page: str) -> Vec<(str, str)> {
+    let root = places.root_of(plan.side)
+    [
+        ("", page.clone()),
+        ("", "$root/templates/real-film/assets/public"),
+        ("mcasset/", "E:/mc_vault/mcasset"),
+        ("vault/", "E:/mc_vault"),
+        ("vault-real/", "E:/mc_vault_gohans/real"),
+        ("repo/", root),
+    ]
+}
+
+pub fn capture(places: Places, plan: Plan) -> Tally needs { std.sys.Host, std.tasks.Tasks } fails { Stop } {
+    let page = build_page(places, plan.side, false)?
+    let listener = http.listen(plan.port) catch {
+        std.sys.IoError { kind, .. } => fail Stop { message: "cannot listen on 127.0.0.1:${plan.port} ($kind): is another capture running? Pass --port" },
+    }
+    let state = std.sync.Shared.new_mutex<Batch>(Batch { places: places.clone(), side: plan.side.clone(), shelves: shelves_of(places, plan, page) })
+    defer std.sync.Shared.release_mutex(move state)
+    let stopping = std.sync.Shared.new_atomic<u64>(0)
+    defer std.sync.Shared.release_atomic(move stopping)
+    let outcome: std.Result<(), str> = scope {
+        let server = fork {
+            provide { CapturePage(state) } {
+                let options = http.ServeOptions {
+                    config: http.Config { max_body: MAX_PICTURE, idle_ms: 600_000, read_progress_ms: 60_000 }
+                    tick_ms: .Some(100)
+                    drain_ms: 200
+                }
+                let served: std.Result<(), str> = try {
+                    http.serve_on(listener, options, { _ =>
+                        if std.sync.Shared.with(stopping, { flag => flag.load(.Relaxed) }) == 1 { http.TickAction.Stop } else { http.TickAction.Continue }
+                    })?
+                    .Ok(())
+                } catch {
+                    std.sys.IoError { kind, .. } => .Err("the page server stopped: $kind"),
+                    _ => .Err("the page server has two handlers for one route"),
+                }
+                served
+            }
+        }
+        let drawn: std.Result<(), str> = try {
+            run_batches(places, plan, state)?
+            .Ok(())
+        } catch { Stop { message } => .Err(message.clone()) }
+        std.sync.Shared.with(stopping, { flag => flag.store(1, .Relaxed) })
+        let served = server.join_ok()
+        if drawn.is_err() { drawn } else { served }
+    }
+    std.sys.Net.close(move listener) ?? ()
+    if outcome is .Err(message) { fail Stop { message: message.clone() } }
+    std.sync.Shared.with_mutex(state, { mut batch => Tally { saved: batch.saved, failed: batch.failed } })
+}
+
+priv fn run_batches(places: Places, plan: Plan, state: std.sync.Shared<std.sync.Mutex<Batch>>)
+    needs { std.sys.Process, std.sys.Fs, std.sys.Clock, std.sys.Stdio } fails { Stop }
+{
+    let at: u64 = 0
+    while at < plan.scenes.len() {
+        let end = std.num.min(at + plan.batch, plan.scenes.len())
+        std.sys.Stdio.eprintln("scenes ${at + 1}-$end of ${plan.scenes.len()}: waiting for the GPU lock")
+        let helper = take_lock(places, "${plan.side} pictures ${at + 1}-$end")?
+        let waiting = plan.scenes.slice(at, end)
+        std.sync.Shared.with_mutex(state, { mut batch => batch.waiting = waiting.clone() })
+        let drawn: std.Result<(), str> = try {
+            draw_batch(places, plan, state)?
+            .Ok(())
+        } catch { Stop { message } => .Err(message.clone()) }
+        give_back(move helper)
+        if drawn is .Err(message) { fail Stop { message: message.clone() } }
+        at = end
+    }
+}

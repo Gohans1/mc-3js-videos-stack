@@ -1,0 +1,75 @@
+/// Colour spaces as NVIDIA's FLIP.h defines them (github.com/NVlabs/flip, src/cpp/FLIP.h): sRGB
+/// input, D65, YCxCz for filtering and CIELab for the colour distance.
+namespace flip
+
+const WHITE_X: f32 = 0.950428545
+const WHITE_Y: f32 = 1.0
+const WHITE_Z: f32 = 1.088900371
+
+@derive(Copy)
+priv struct Triple {
+    x: f32
+    y: f32
+    z: f32
+}
+
+priv fn linear_of(code: u8) -> f32 {
+    let c = code.to_f32() / 255.0
+    if c <= 0.04045 { c / 12.92 } else { std.f32.pow((c + 0.055) / 1.055, 2.4) }
+}
+
+/// The 256 linear values an 8-bit channel can hold.
+priv fn linear_table() -> Vec<f32> {
+    let table: Vec<f32> = Vec.with_capacity(256)
+    for code in 0..256 { table.push(linear_of(code.to_u8())) }
+    table
+}
+
+priv fn xyz_of(c: Triple) -> Triple {
+    Triple {
+        x: (10135552.0 * c.x + 8788810.0 * c.y + 4435075.0 * c.z) / 24577794.0
+        y: (2613072.0 * c.x + 8788810.0 * c.y + 887015.0 * c.z) / 12288897.0
+        z: (1425312.0 * c.x + 8788810.0 * c.y + 70074185.0 * c.z) / 73733382.0
+    }
+}
+
+priv fn ycxcz_of(linear: Triple) -> Triple {
+    let xyz = xyz_of(linear)
+    let (x, y, z) = (xyz.x / WHITE_X, xyz.y / WHITE_Y, xyz.z / WHITE_Z)
+    Triple { x: 116.0 * y - 16.0, y: 500.0 * (x - y), z: 200.0 * (y - z) }
+}
+
+priv fn unit(v: f32) -> f32 { std.f32.clamp(v, 0.0, 1.0) }
+
+/// Linear RGB of a filtered YCxCz value, held inside the display's range.
+priv fn clamped_rgb_of(c: Triple) -> Triple {
+    let y = (c.x + 16.0) / 116.0
+    let x = (y + c.y / 500.0) * WHITE_X
+    let z = (y - c.z / 200.0) * WHITE_Z
+    Triple {
+        x: unit(3.241003275 * x - 1.537398934 * y - 0.498615861 * z)
+        y: unit(-0.969224334 * x + 1.875930071 * y + 0.041554224 * z)
+        z: unit(0.055639423 * x - 0.204011202 * y + 1.057148933 * z)
+    }
+}
+
+priv fn lab_curve(v: f32) -> f32 {
+    let delta: f32 = 6.0 / 29.0
+    if v > delta * delta * delta { std.f32.cbrt(v) } else { v / (3.0 * delta * delta) + 4.0 / 29.0 }
+}
+
+/// CIELab with chroma scaled by lightness, for the Hunt effect.
+priv fn hunt_lab_of(linear: Triple) -> Triple {
+    let xyz = xyz_of(linear)
+    let fx = lab_curve(xyz.x / WHITE_X)
+    let fy = lab_curve(xyz.y / WHITE_Y)
+    let fz = lab_curve(xyz.z / WHITE_Z)
+    let l = 116.0 * fy - 16.0
+    Triple { x: l, y: 0.01 * l * 500.0 * (fx - fy), z: 0.01 * l * 200.0 * (fy - fz) }
+}
+
+priv fn hyab(a: Triple, b: Triple) -> f32 {
+    let da = a.y - b.y
+    let db = a.z - b.z
+    std.f32.abs(a.x - b.x) + std.f32.sqrt(da * da + db * db)
+}

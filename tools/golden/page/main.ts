@@ -1,0 +1,103 @@
+import { createStageRenderer, finished } from "golden/side";
+import * as THREE from "three";
+
+import { GROUPS } from "./scenes";
+import { settled } from "./settle";
+import { type Draw, HEIGHT, type Stage, WIDTH } from "./stage";
+
+const STEADY_FRAMES = 12;
+const FIELD_OF_VIEW = 34;
+
+type Job = { id: string; group: string } | { id: "" };
+
+/** The same numbers on every run and on both sides. */
+function seedRandom(seed: number) {
+  let state = seed;
+  Math.random = () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
+    mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
+    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+async function newStage(): Promise<Stage> {
+  const renderer = await createStageRenderer(document.createElement("canvas"), WIDTH, HEIGHT);
+  renderer.setClearColor(0x1d1e22, 1);
+  renderer.toneMapping = THREE.NeutralToneMapping;
+  const camera = new THREE.PerspectiveCamera(FIELD_OF_VIEW, WIDTH / HEIGHT, 0.05, 1000);
+  return { renderer, scene: new THREE.Scene(), camera, width: WIDTH, height: HEIGHT };
+}
+
+async function png(picture: ImageBitmap): Promise<Blob> {
+  const sheet = new OffscreenCanvas(picture.width, picture.height);
+  const pen = sheet.getContext("2d")!;
+  pen.fillStyle = "#000";
+  pen.fillRect(0, 0, picture.width, picture.height);
+  pen.drawImage(picture, 0, 0);
+  return sheet.convertToBlob({ type: "image/png" });
+}
+
+const median = (values: number[]) => values.sort((a, b) => a - b)[values.length >> 1]!;
+
+async function run(id: string, group: string) {
+  const scene = (await GROUPS[group]!()).scenes.find((one) => one.id === id);
+  if (!scene) throw new Error(`the group ${group} has no scene ${id}`);
+  const from = performance.now();
+  const stage = await newStage();
+  seedRandom(1);
+  const made = await scene.build(stage);
+  stage.camera.updateProjectionMatrix();
+  stage.camera.updateMatrixWorld();
+  await settled();
+  const draw: Draw = made ?? (() => stage.renderer.render(stage.scene, stage.camera));
+  const ready = performance.now() - from;
+
+  const times = scene.times ?? [0];
+  let first = 0;
+  for (const [i, t] of times.entries()) {
+    const start = performance.now();
+    const drawn = draw(t);
+    const sheet = drawn instanceof Promise ? await drawn : drawn;
+    // Started before any await: a WebGPU canvas loses its picture when the task ends.
+    const picture = createImageBitmap(sheet ?? stage.renderer.domElement);
+    await finished(stage.renderer);
+    if (i === 0) first = performance.now() - start;
+    const sent = await fetch(`/shot/${i}/${id}`, { method: "POST", body: await png(await picture) });
+    if (!sent.ok) throw new Error(`the server refused shot ${i}: ${await sent.text()}`);
+  }
+
+  const steady: number[] = [];
+  for (let i = 0; i < STEADY_FRAMES; i++) {
+    const start = performance.now();
+    await draw(times.at(-1)!);
+    await finished(stage.renderer);
+    steady.push(performance.now() - start);
+  }
+  return { ready_ms: ready, first_ms: first, steady_ms: median(steady) };
+}
+
+const problems: string[] = [];
+const { error, warn } = console;
+const noted = (say: typeof error) => (...parts: unknown[]) => {
+  problems.push(parts.map((part) => (part instanceof Error ? (part.stack ?? part.message) : String(part))).join(" ").slice(0, 2000));
+  say(...parts);
+};
+console.error = noted(error);
+console.warn = noted(warn);
+
+const { id, ...rest } = (await (await fetch("/next")).json()) as Job;
+if (id) {
+  let outcome: Record<string, unknown>;
+  const failed = new Promise<never>((_, reject) => {
+    addEventListener("error", (event) => reject(event.error ?? new Error(event.message)));
+    addEventListener("unhandledrejection", (event) => reject(event.reason));
+  });
+  try {
+    outcome = { error: "", ...(await Promise.race([run(id, (rest as { group: string }).group), failed])) };
+  } catch (cause) {
+    outcome = { error: cause instanceof Error ? (cause.stack ?? cause.message) : String(cause), ready_ms: 0, first_ms: 0, steady_ms: 0 };
+  }
+  await fetch("/done", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, ...outcome, problems: problems.slice(0, 20) }) });
+  location.reload();
+}

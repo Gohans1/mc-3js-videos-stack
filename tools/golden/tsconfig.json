@@ -1,0 +1,31 @@
+{
+  "extends": "../../tsconfig.film.json",
+  "compilerOptions": {
+    "paths": {
+      "golden/side": ["./page/side/original.ts"],
+      "repo/*": ["../../*"],
+      "film/*": ["../../templates/film/src/*"],
+      "film-kit/*": ["../../packages/film-kit/src/*"],
+      "film-physics/*": ["../../packages/film-physics/src/*"],
+      "film-props/*": ["../../packages/film-props/src/*"],
+      "film-stage/*": ["../../packages/film-stage/src/*"],
+      "film-worlds/*": ["../../packages/film-worlds/src/*"],
+      "real-actor/*": ["../../packages/real-actor/src/*"],
+      "mc-actor/*": ["../../packages/mc-actor/src/*"],
+      "mc-assets/*": ["../../packages/mc-assets/src/*"],
+      "live-studio/*": ["../../packages/live-studio/src/*"],
+      "three": ["../../packages/film-stage/node_modules/@types/three"],
+      "three/addons": ["../../packages/film-stage/node_modules/@types/three/examples/jsm/Addons.d.ts"],
+      "three/addons/*": ["../../packages/film-stage/node_modules/@types/three/examples/jsm/*"],
+      "three/webgpu": ["../../packages/film-stage/node_modules/@types/three/build/three.webgpu.d.ts"],
+      "three/tsl": ["../../packages/film-stage/node_modules/@types/three/build/three.tsl.d.ts"],
+      "three/*": ["../../packages/film-stage/node_modules/@types/three/*"]
+    }
+  },
+  "files": [
+    "../../packages/film-stage/src/n8ao.d.ts",
+    "../../packages/film-stage/src/raw.d.ts",
+    "../../packages/film-props/src/assets.d.ts"
+  ],
+  "include": ["page"]
+}

@@ -1,0 +1,35 @@
+/// What one capture of one scene left behind, saved beside its images.
+namespace golden
+
+@derive(std.Json)
+pub struct Record {
+    pub id: str
+    /// Empty when every shot was saved.
+    pub error: str
+    /// Files the page asked for and nobody has.
+    pub missing: Vec<str>
+    /// Console errors and warnings.
+    pub problems: Vec<str>
+    /// BLAKE3 of each PNG file, in time order.
+    pub shots: Vec<str>
+    /// From page start until the scene could draw.
+    pub ready_ms: f64
+    /// The first frame, shader compilation included, until the GPU was done.
+    pub first_ms: f64
+    /// The median of 12 later frames, each until the GPU was done.
+    pub steady_ms: f64
+}
+
+pub fn record_path(places: Places, side: str, id: str) -> str { "${places.out}/$side/$id.json" }
+
+pub fn shot_path(places: Places, side: str, id: str, shot: u64) -> str { "${places.out}/$side/$id.$shot.png" }
+
+pub fn load_record(places: Places, side: str, id: str) -> Option<Record> needs { std.sys.Fs } {
+    let text = std.sys.Fs.read_text(record_path(places, side, id)) catch { _ => return .None }
+    let record = std.json.decode<Record>(text) catch { _ => return .None }
+    .Some(record)
+}
+
+pub fn save_record(places: Places, side: str, record: Record) needs { std.sys.Fs } fails { Stop } {
+    write_whole(record_path(places, side, record.id), std.bytes.of_str("${std.json.encode(record)}\n"))?
+}

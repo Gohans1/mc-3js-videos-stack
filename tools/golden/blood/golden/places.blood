@@ -1,0 +1,46 @@
+/// Where things are. Everything large lives under `out`, outside every checkout.
+namespace golden
+
+pub struct Places {
+    /// This checkout.
+    repo: str
+    /// The checkout `--side original` draws with.
+    original: str
+    out: str
+}
+
+/// Any failure this program reports: one line that says what to do.
+pub struct Stop {
+    message: str
+}
+
+pub fn Places.golden(p: Places) -> str { std.path.join(p.repo, "tools/golden") }
+
+pub fn Places.root_of(p: Places, side: str) -> str { if side == "original" { p.original.clone() } else { p.repo.clone() } }
+
+/// The nearest folder above the current one that holds `tools/golden`.
+pub fn find_repo() -> str needs { std.sys.Fs } fails { Stop } {
+    let here = std.sys.Fs.resolve(".") catch { _ => fail Stop { message: "cannot read the current folder" } }
+    let at = here.replace("\\", "/").replace("//?/", "")
+    loop {
+        if (std.sys.Fs.exists(std.path.join(at, "tools/golden/workspace.blood")) ?? false) { return at }
+        at = std.path.parent(at) catch { _ => fail Stop { message: "run golden inside the repo, or pass --repo" } }
+    }
+}
+
+pub fn read_text(path: str) -> str needs { std.sys.Fs } fails { Stop } {
+    std.sys.Fs.read_text(path) catch { e => fail Stop { message: "cannot read $path" } }
+}
+
+/// Writes whole files only, so a stopped run never leaves half of one.
+pub fn write_whole(path: str, bytes: Vec<u8>) needs { std.sys.Fs } fails { Stop } {
+    let half = "$path.part"
+    try {
+        std.sys.Fs.make_dir_all(std.path.parent(path)?)?
+        std.sys.Fs.write(half, bytes)?
+        std.sys.Fs.rename(half, path)?
+    } catch {
+        std.sys.IoError { kind, .. } => fail Stop { message: "cannot write $path: $kind" },
+        std.NotFound {} => fail Stop { message: "$path has no folder" },
+    }
+}

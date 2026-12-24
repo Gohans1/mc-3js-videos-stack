@@ -1,0 +1,227 @@
+/// NVIDIA's FLIP error for two sRGB pictures of one size: 0 where a viewer flipping between them sees
+/// no change, 1 where the change is as large as it can be. Constants and separable filters follow
+/// FLIP.h, so the mean of its reference pair must stay 0.1597 at 67 pixels per degree.
+namespace flip
+
+/// Pixels per degree: a 0.7 m wide 4K screen seen from 0.7 m, FLIP's default.
+pub const PIXELS_PER_DEGREE: f32 = 67.0206432765
+
+const COLOR_POWER: f32 = 0.7
+const COLOR_KNEE: f32 = 0.4
+const COLOR_KNEE_ERROR: f32 = 0.95
+const FEATURE_WIDTH: f32 = 0.082
+const PI: f32 = 3.14159265358979
+
+/// One error in 0..1 for each pixel, row by row.
+pub struct ErrorMap {
+    pub width: u64
+    pub height: u64
+    pub errors: Vec<f32>
+}
+
+pub fn ErrorMap.mean(map: ErrorMap) -> f64 {
+    let sum: f64 = 0.0
+    for i in 0..map.errors.len() { sum += map.errors[i].to_f64() }
+    sum / map.errors.len().to_f64()
+}
+
+/// The three opponent channels of a picture, each as one plane.
+priv struct Planes {
+    y: Vec<f32>
+    cx: Vec<f32>
+    cz: Vec<f32>
+}
+
+priv struct FeatureKernel {
+    smooth: Vec<f32>
+    edge: Vec<f32>
+    point: Vec<f32>
+}
+
+priv fn planes_of(picture: image.Image, linear: Vec<f32>) -> Planes {
+    let count = picture.w.to_u64() * picture.h.to_u64()
+    let out = Planes { y: Vec.with_capacity(count), cx: Vec.with_capacity(count), cz: Vec.with_capacity(count) }
+    for i in 0..count {
+        let at = i * 4
+        let c = ycxcz_of(Triple {
+            x: linear[picture.pixels[at].to_u64()]
+            y: linear[picture.pixels[at + 1].to_u64()]
+            z: linear[picture.pixels[at + 2].to_u64()]
+        })
+        out.y.push(c.x)
+        out.cx.push(c.y)
+        out.cz.push(c.z)
+    }
+    out
+}
+
+/// A Gaussian of the contrast sensitivity function, normalised to a sum of 1.
+priv fn sensitivity_kernel(b: f32) -> Vec<f32> {
+    let out: Vec<f32> = Vec.with_capacity(21)
+    let sum: f32 = 0.0
+    for i in 0u64..21 {
+        let x = (i.to_f32() - 10.0) / PIXELS_PER_DEGREE
+        let g = std.f32.exp(-PI * PI * x * x / b)
+        out.push(g)
+        sum += g
+    }
+    for i in 0..out.len() { out[i] = out[i] / sum }
+    out
+}
+
+priv fn feature_kernel() -> FeatureKernel {
+    let deviation = 0.5 * FEATURE_WIDTH * PIXELS_PER_DEGREE
+    let radius: u64 = 9
+    let out = FeatureKernel { smooth: [], edge: [], point: [] }
+    let sum: f32 = 0.0
+    let edge_side: f32 = 0.0
+    let point_up: f32 = 0.0
+    let point_down: f32 = 0.0
+    for i in 0..2 * radius + 1 {
+        let x = i.to_f32() - radius.to_f32()
+        let g = std.f32.exp(-(x * x) / (2.0 * deviation * deviation))
+        let edge = -x * g
+        let point = (x * x / (deviation * deviation) - 1.0) * g
+        sum += g
+        if edge > 0.0 { edge_side += edge }
+        if point > 0.0 { point_up += point } else { point_down -= point }
+        out.smooth.push(g)
+        out.edge.push(edge)
+        out.point.push(point)
+    }
+    for i in 0..out.smooth.len() {
+        out.smooth[i] = out.smooth[i] / sum
+        out.edge[i] = out.edge[i] / edge_side
+        out.point[i] = out.point[i] / (if out.point[i] > 0.0 { point_up } else { point_down })
+    }
+    out
+}
+
+/// `plane` filtered along rows, edges repeated.
+priv fn along_x(plane: Vec<f32>, width: u64, height: u64, kernel: Vec<f32>) -> Vec<f32> {
+    let radius = kernel.len() / 2
+    let out: Vec<f32> = Vec.with_capacity(plane.len())
+    let row: Vec<f32> = Vec.filled(width + 2 * radius, 0.0)
+    for y in 0..height {
+        let start = y * width
+        for i in 0..radius {
+            row[i] = plane[start]
+            row[radius + width + i] = plane[start + width - 1]
+        }
+        for x in 0..width { row[radius + x] = plane[start + x] }
+        for x in 0..width {
+            let sum: f32 = 0.0
+            for k in 0..kernel.len() { sum += kernel[k] * row[x + k] }
+            out.push(sum)
+        }
+    }
+    out
+}
+
+/// `plane` filtered along columns, edges repeated.
+priv fn along_y(plane: Vec<f32>, width: u64, height: u64, kernel: Vec<f32>) -> Vec<f32> {
+    let radius = kernel.len() / 2
+    let out: Vec<f32> = Vec.filled(plane.len(), 0.0)
+    for y in 0..height {
+        for k in 0..kernel.len() {
+            let from = if y + k < radius { 0 } else { std.num.min(y + k - radius, height - 1) }
+            let weight = kernel[k]
+            for x in 0..width { out[y * width + x] += weight * plane[from * width + x] }
+        }
+    }
+    out
+}
+
+priv fn blurred(plane: Vec<f32>, width: u64, height: u64, kernel: Vec<f32>) -> Vec<f32> {
+    along_y(along_x(plane, width, height, kernel), width, height, kernel)
+}
+
+/// What the eye keeps of the picture at this distance, as Hunt-adjusted Lab.
+priv fn seen(planes: Planes, width: u64, height: u64) -> Vec<Triple> {
+    let y = blurred(planes.y, width, height, sensitivity_kernel(0.0047))
+    let cx = blurred(planes.cx, width, height, sensitivity_kernel(0.0053))
+    // The blue-yellow response is a sum of two Gaussians: weight times area of each.
+    let narrow = 34.1 * gaussian_area(0.04)
+    let wide = 13.5 * gaussian_area(0.025)
+    let first = blurred(planes.cz, width, height, sensitivity_kernel(0.04))
+    let second = blurred(planes.cz, width, height, sensitivity_kernel(0.025))
+    let out: Vec<Triple> = Vec.with_capacity(y.len())
+    for i in 0..y.len() {
+        let cz = (first[i] * narrow + second[i] * wide) / (narrow + wide)
+        out.push(hunt_lab_of(clamped_rgb_of(Triple { x: y[i], y: cx[i], z: cz })))
+    }
+    out
+}
+
+/// The sampled 2D sum of `sqrt(pi / b) * exp(-pi^2 r^2 / b)`.
+priv fn gaussian_area(b: f32) -> f32 {
+    let sum: f32 = 0.0
+    for i in 0u64..21 {
+        let x = (i.to_f32() - 10.0) / PIXELS_PER_DEGREE
+        sum += std.f32.exp(-PI * PI * x * x / b)
+    }
+    std.f32.sqrt(PI / b) * sum * sum
+}
+
+priv fn largest_distance() -> f32 {
+    let green = hunt_lab_of(Triple { x: 0.0, y: 1.0, z: 0.0 })
+    let blue = hunt_lab_of(Triple { x: 0.0, y: 0.0, z: 1.0 })
+    std.f32.pow(hyab(green, blue), COLOR_POWER)
+}
+
+priv fn color_error(a: Triple, b: Triple, largest: f32) -> f32 {
+    let distance = std.f32.pow(hyab(a, b), COLOR_POWER)
+    let knee = COLOR_KNEE * largest
+    if distance < knee { return distance * COLOR_KNEE_ERROR / knee }
+    COLOR_KNEE_ERROR + (distance - knee) / (largest - knee) * (1.0 - COLOR_KNEE_ERROR)
+}
+
+/// How strong an edge and a point stand at each pixel.
+priv struct Features {
+    edge: Vec<f32>
+    point: Vec<f32>
+}
+
+priv fn lengths(a: Vec<f32>, b: Vec<f32>) -> Vec<f32> {
+    let out: Vec<f32> = Vec.with_capacity(a.len())
+    for i in 0..a.len() { out.push(std.f32.sqrt(a[i] * a[i] + b[i] * b[i])) }
+    out
+}
+
+priv fn features_of(planes: Planes, width: u64, height: u64, kernel: FeatureKernel) -> Features {
+    let grey: Vec<f32> = Vec.with_capacity(planes.y.len())
+    for i in 0..planes.y.len() { grey.push((planes.y[i] + 16.0) / 116.0) }
+    let smooth = along_x(grey, width, height, kernel.smooth)
+    let edge_x = along_y(along_x(grey, width, height, kernel.edge), width, height, kernel.smooth)
+    let point_x = along_y(along_x(grey, width, height, kernel.point), width, height, kernel.smooth)
+    Features {
+        edge: lengths(edge_x, along_y(smooth, width, height, kernel.edge))
+        point: lengths(point_x, along_y(smooth, width, height, kernel.point))
+    }
+}
+
+/// The error of `actual` against `expected`, which must have the same size.
+pub fn compare(expected: image.Image, actual: image.Image) -> ErrorMap
+    requires expected.w == actual.w && expected.h == actual.h && expected.w > 0 && expected.h > 0
+{
+    let width = expected.w.to_u64()
+    let height = expected.h.to_u64()
+    let linear = linear_table()
+    let a = planes_of(expected, linear)
+    let b = planes_of(actual, linear)
+    let seen_a = seen(a, width, height)
+    let seen_b = seen(b, width, height)
+    let kernel = feature_kernel()
+    let features_a = features_of(a, width, height, kernel)
+    let features_b = features_of(b, width, height, kernel)
+    let largest = largest_distance()
+    let errors: Vec<f32> = Vec.with_capacity(width * height)
+    for i in 0..width * height {
+        let edge = std.f32.abs(features_a.edge[i] - features_b.edge[i])
+        let point = std.f32.abs(features_a.point[i] - features_b.point[i])
+        let feature = std.f32.sqrt(std.f32.max(edge, point) / std.f32.sqrt(2.0))
+        let color = color_error(seen_a[i], seen_b[i], largest)
+        errors.push(if color <= 0.0 { 0.0 } else { std.f32.min(1.0, std.f32.pow(color, 1.0 - feature)) })
+    }
+    ErrorMap { width, height, errors: move errors }
+}

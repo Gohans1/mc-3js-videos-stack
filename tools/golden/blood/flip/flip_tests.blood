@@ -1,0 +1,22 @@
+namespace flip
+
+priv fn plain(w: u32, h: u32, r: u8, g: u8, b: u8) -> image.Image {
+    let pixels: Vec<u8> = Vec.with_capacity(w.to_u64() * h.to_u64() * 4)
+    for _ in 0..w.to_u64() * h.to_u64() {
+        pixels.push(r)
+        pixels.push(g)
+        pixels.push(b)
+        pixels.push(255)
+    }
+    image.Image { w, h, pixels: move pixels }
+}
+
+test "the same picture has no error" {
+    let a = plain(40, 30, 90, 140, 30)
+    assert compare(a, a).mean() == 0.0
+}
+
+test "green against blue is the largest error there is" {
+    let map = compare(plain(40, 30, 0, 255, 0), plain(40, 30, 0, 0, 255))
+    assert map.mean() > 0.999
+}

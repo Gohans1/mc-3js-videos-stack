@@ -1,0 +1,81 @@
+/// `golden`: proves that a ported picture matches the WebGL original.
+namespace golden
+
+@derive(cli.Command)
+priv enum Verb {
+    @cli.Command(help: "print the scenes and what each one proves")
+    List {
+        @cli.Command(positional: true, help: "only ids that start with this") only: Vec<str>,
+    },
+    @cli.Command(help: "draw scenes and save lossless images with timings; skips scenes that already have a record")
+    Capture {
+        @cli.Command(positional: true, help: "only ids that start with this") only: Vec<str>,
+        @cli.Command(help: "original (frozen WebGL checkout) or port (this checkout)") side: str,
+        @cli.Command(help: "draw scenes again that have a record") again: bool,
+        @cli.Command(help: "draw scenes again whose last capture failed") retry: bool,
+        @cli.Command(default: "40", help: "scenes per turn with the GPU lock") batch: u64,
+        @cli.Command(default: "120", help: "seconds before a scene counts as hung") timeout: u64,
+        @cli.Command(default: "8917", help: "port on 127.0.0.1") port: u16,
+    },
+}
+
+@derive(cli.Command)
+@cli.Command(name: "golden", about: "Proves that a ported picture matches the WebGL original.")
+priv struct Args {
+    @cli.Command(help: "print JSON") json: bool,
+    @cli.Command(default: "", help: "this checkout; found from the current folder when empty") repo: str,
+    @cli.Command(default: "E:/mc-webgpu/repo", help: "the checkout `--side original` draws with") original: str,
+    @cli.Command(default: "E:/mc-webgpu/scratch/golden", help: "where images and reports go") out: str,
+    verb: Verb,
+}
+
+priv fn say(text: str) needs { std.sys.Stdio } fails { Stop } {
+    std.sys.Stdio.write_out(std.bytes.of_str("$text\n")) catch { std.sys.IoError { kind, .. } => fail Stop { message: "cannot write output: $kind" } }
+}
+
+priv fn listed(places: Places, only: Vec<str>) -> Vec<Scene> needs { std.sys.Host } fails { Stop } {
+    chosen(read_scenes(build_page(places, "port", true)?)?, only)?
+}
+
+priv fn run(args: Args) -> u8 needs { std.sys.Host, std.tasks.Tasks } fails { Stop } {
+    let places = Places { repo: if args.repo.is_empty() { find_repo()? } else { args.repo.clone() }, original: args.original.clone(), out: args.out.clone() }
+    match args.verb {
+        .List { only } => {
+            let scenes = listed(places, only)?
+            if args.json {
+                say(std.json.encode(scenes))?
+                return 0
+            }
+            for scene in scenes { say("${scene.id}  x${scene.shots}  ${std.text.join(scene.covers, " ")}")? }
+            0
+        }
+        .Capture { only, side, again, retry, batch, timeout, port } => {
+            if side != "original" && side != "port" { fail Stop { message: "--side is original or port" } }
+            let todo: Vec<Scene> = []
+            for scene in listed(places, only)? {
+                let old = load_record(places, side, scene.id)
+                let done = if old is .Some(record) { record.error.is_empty() || !retry } else { false }
+                if again || !done { todo.push(scene.clone()) }
+            }
+            if todo.is_empty() {
+                say("every scene has a record; --again draws them again, --retry the failed ones")?
+                return 0
+            }
+            let tally = capture(places, Plan { side: side.clone(), scenes: move todo, batch: std.num.max(batch, 1), timeout_s: timeout, port })?
+            say("saved ${tally.saved}, failed ${tally.failed}, in ${places.out}/$side")?
+            if tally.failed == 0 { 0 } else { 1 }
+        }
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Host } {
+    provide { std.tasks.PoolTasks } {
+        let args: Args = try { cli.try_parse_env_as<Args>("golden", "")? } catch { u => return cli.report(u) }
+        run(args) catch {
+            Stop { message } => {
+                std.sys.Stdio.eprintln("golden: $message")
+                2
+            },
+        }
+    }
+}

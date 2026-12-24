@@ -1,0 +1,48 @@
+/// The scene list. `page/build.ts` writes it, because the scenes are TypeScript.
+namespace golden
+
+@derive(std.Json)
+pub struct Scene {
+    pub id: str
+    pub group: str
+    pub covers: Vec<str>
+    pub shots: u64
+}
+
+/// Runs `page/build.ts`. `list` skips the page and only writes `scenes.json`.
+pub fn build_page(places: Places, side: str, list: bool) -> str needs { std.sys.Process } fails { Stop } {
+    let out = "${places.out}/${if list { "list" } else { "page/$side" }}"
+    let cmd = std.sys.command("bun")
+    cmd.args.push("page/build.ts")
+    cmd.args.push("--root")
+    cmd.args.push(places.root_of(side))
+    cmd.args.push("--side")
+    cmd.args.push(side.clone())
+    cmd.args.push("--out")
+    cmd.args.push(out.clone())
+    if list { cmd.args.push("--list") }
+    std.sys.in_dir(mut cmd, places.golden())
+    try {
+        let _ = std.sys.Process.run(cmd)?
+    } catch {
+        std.sys.Nonzero { output } => fail Stop { message: "the $side page does not build:\n${output.stderr}" },
+        std.sys.IoError { kind, .. } => fail Stop { message: "cannot run bun: $kind" },
+    }
+    out
+}
+
+pub fn read_scenes(folder: str) -> Vec<Scene> needs { std.sys.Fs } fails { Stop } {
+    let path = "$folder/scenes.json"
+    let text = read_text(path)?
+    std.json.decode<Vec<Scene>>(text) catch { std.json.Bad { .. } => fail Stop { message: "$path is not a scene list" } }
+}
+
+/// The scenes whose id starts with one of `only`; all of them when `only` is empty.
+pub fn chosen(scenes: Vec<Scene>, only: Vec<str>) -> Vec<Scene> fails { Stop } {
+    let out: Vec<Scene> = []
+    for scene in scenes {
+        if only.is_empty() || only.any({ start => scene.id.starts_with(start) }) { out.push(scene.clone()) }
+    }
+    if out.is_empty() { fail Stop { message: "no scene starts with ${std.text.join(only, " or ")}" } }
+    out
+}

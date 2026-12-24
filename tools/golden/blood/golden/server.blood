@@ -1,0 +1,136 @@
+/// What the capture page talks to: it takes a job, sends pictures back and reloads for the next.
+/// Files come from the page's bundle first, then from the asset folders.
+namespace golden
+
+const NEXT: u32 = 0
+const SHOT: u32 = 1
+const DONE: u32 = 2
+const FILE: u32 = 3
+const MAX_PICTURE: u64 = 33_554_432
+
+@derive(std.Json)
+priv struct Job {
+    id: str
+    group: str
+}
+
+/// What the page says when a scene is over.
+@derive(std.Json)
+pub struct Outcome {
+    pub id: str
+    pub error: str
+    pub problems: Vec<str>
+    pub ready_ms: f64
+    pub first_ms: f64
+    pub steady_ms: f64
+}
+
+/// The state of one batch.
+pub struct Batch {
+    places: Places
+    side: str
+    /// Folders a file is looked for in, as (URL prefix, folder).
+    shelves: Vec<(str, str)>
+    waiting: Vec<Scene> = []
+    now: Option<Scene> = .None
+    /// When `now` was handed out, in monotonic nanoseconds.
+    since: u64 = 0
+    missing: Vec<str> = []
+    hashes: Vec<str> = []
+    saved: u64 = 0
+    failed: u64 = 0
+    /// The first thing that made the run itself pointless, such as a full disk.
+    broken: str = ""
+}
+
+/// Ends the current job and writes its record.
+pub fn Batch.finish(mut batch: Batch, outcome: Outcome) needs { std.sys.Fs, std.sys.Stdio } {
+    let .Some(scene) = batch.now.clone() else { return }
+    if scene.id != outcome.id { return }
+    let record = Record {
+        id: scene.id.clone()
+        error: outcome.error.clone()
+        missing: std.mem.take(mut batch.missing)
+        problems: outcome.problems.clone()
+        shots: std.mem.take(mut batch.hashes)
+        ready_ms: outcome.ready_ms
+        first_ms: outcome.first_ms
+        steady_ms: outcome.steady_ms
+    }
+    batch.now = .None
+    if record.error.is_empty() { batch.saved += 1 } else { batch.failed += 1 }
+    let first_line = record.error.lines().get_cloned(0) ?? ""
+    let tail = if record.missing.is_empty() { "" } else { "  [missing ${std.text.join(record.missing, ", ")}]" }
+    std.sys.Stdio.eprintln(if record.error.is_empty() { "ok      ${record.id}$tail" } else { "failed  ${record.id}: $first_line$tail" })
+    save_record(batch.places, batch.side, record) catch { Stop { message } => { batch.broken = message.clone() } }
+}
+
+priv fn save_shot(mut batch: Batch, req: http.Request) -> http.Response needs { std.sys.Fs } {
+    let .Some(scene) = batch.now.clone() else { return http.Response.text(409, "no scene is being captured") }
+    let index = std.num.parse_u64(req.param(0) ?? "") catch { _ => return http.Response.text(400, "a shot is a number") }
+    if (req.param(1) ?? "") != scene.id || index != batch.hashes.len() { return http.Response.text(409, "expected shot ${batch.hashes.len()} of ${scene.id}") }
+    let bytes: Vec<u8> = Vec.with_capacity(req.body_bytes().len())
+    for b in req.body_bytes() { bytes.push(b) }
+    let hash = std.enc.hex_32(std.hash.blake3(bytes))
+    write_whole(shot_path(batch.places, batch.side, scene.id, index), bytes) catch {
+        Stop { message } => {
+            batch.broken = message.clone()
+            return http.Response.text(500, message)
+        }
+    }
+    batch.hashes.push(hash)
+    http.Response.no_content()
+}
+
+/// The folder and the rest of `path` when one of the shelves holds it.
+priv fn found_on(shelves: Vec<(str, str)>, path: str) -> Option<(str, str)> needs { std.sys.Fs } {
+    for (prefix, folder) in shelves {
+        if !path.starts_with(prefix) { continue }
+        let rest = path[prefix.len()..].clone()
+        if rest.split("/").contains("..") { continue }
+        if (std.sys.Fs.exists("$folder/$rest") ?? false) { return .Some((folder.clone(), rest)) }
+    }
+    .None
+}
+
+pub layer CapturePage(state: std.sync.Shared<std.sync.Mutex<Batch>>): http.App needs { std.sys.Fs, std.sys.Clock, std.sys.Stdio } {
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        b.add(.Get, "/next", NEXT)?
+        b.add_with_plan(.Post, "/shot/{index}/*scene", SHOT, http.BodyPlan.Buffer { max_bytes: .Some(MAX_PICTURE) })?
+        b.add(.Post, "/done", DONE)?
+        b.add(.Get, "/*path", FILE)?
+    }
+
+    fn handle(mut req: http.Request) -> http.Response {
+        std.sync.Shared.with_mutex(state, { mut batch =>
+            match req.route_id {
+                NEXT => {
+                    if batch.now.is_some() { return http.Response.text(409, "the last scene never reported") }
+                    let scene = batch.waiting.remove(0) catch { std.NotFound {} => return http.Response.json(200, Job { id: "", group: "" }) }
+                    let job = Job { id: scene.id.clone(), group: scene.group.clone() }
+                    batch.now = .Some(move scene)
+                    batch.since = std.sys.Clock.now()
+                    batch.missing = []
+                    batch.hashes = []
+                    http.Response.json(200, job)
+                }
+                SHOT => save_shot(mut batch, req)
+                DONE => {
+                    let outcome = req.json<Outcome>() catch { _ => return http.Response.text(400, "not an outcome") }
+                    batch.finish(outcome)
+                    http.Response.no_content()
+                }
+                _ => {
+                    let asked = req.param(0) ?? ""
+                    let path = if asked.is_empty() { "index.html" } else { asked }
+                    if found_on(batch.shelves, path) is .Some((folder, rest)) {
+                        let options = http.FileOptions { max_buffered_bytes: 536_870_912, symlinks: .WithinRoot, cache_control: .Some("no-cache") }
+                        return http.serve_file(std.path.OsPath.from_str(folder), "/$rest", req, options)
+                    }
+                    if batch.now.is_some() && !batch.missing.contains(path) { batch.missing.push(path) }
+                    http.Response.status(404)
+                }
+            }
+        })
+    }
+}
