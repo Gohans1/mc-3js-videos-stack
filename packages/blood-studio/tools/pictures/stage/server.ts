@@ -53,7 +53,7 @@ function minecraftArchives(): Map<string, string> {
   const mods = readdirSync(packs).filter((name) => /\.(jar|zip)$/.test(name) && !RESOURCE_PACKS.includes(name));
   return new Map([
     ["vanilla", join(LOCAL, "jar/client_assets.zip")],
-    ...[...mods, ...RESOURCE_PACKS].map((name) => [name, join(packs, name)] as [string, string]),
+    ...[...mods, ...RESOURCE_PACKS.filter((name) => existsSync(join(packs, name)))].map((name) => [name, join(packs, name)] as [string, string]),
   ]);
 }
 

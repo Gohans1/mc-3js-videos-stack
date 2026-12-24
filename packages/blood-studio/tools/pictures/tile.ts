@@ -1,44 +1,48 @@
 import sharp from "sharp";
 
-import { HEIGHT, type Item, WIDTH } from "./store";
+import { BACKGROUND, HEIGHT, type Item, WIDTH } from "./store";
 
 const INKS: [RegExp, string][] = [
-  [/^Sound/, "#7fd1c0"],
-  [/^Motion|^People/, "#f0a45d"],
-  [/^Look/, "#a9b8ff"],
-  [/^Tools|^Scripts/, "#9fe08a"],
-  [/^Minecraft/, "#8fc46a"],
+  [/^Sound/, "#9ad8cb"],
+  [/^Motion|^People|^Animals/, "#efb889"],
+  [/^Camera|^Light|^Colour|^Materials|^Effects|^Shaders/, "#b9c4ff"],
+  [/^Tools|^Scripts/, "#b5dfa6"],
+  [/^Minecraft/, "#a9cf92"],
 ];
+const SIZE = 19;
+const LEADING = 29;
+/** Letters of a fixed-width font of that size between the margins. */
+const COLUMNS = 28;
+const MOST = 5;
 
 const escape = (text: string) => text.replace(/[&<>"]/g, (sign) => `&#${sign.charCodeAt(0)};`);
 
-function lines(text: string, width: number, most: number): string[] {
-  const out: string[] = [""];
-  for (const word of text.replace(/\s+/g, " ").trim().split(" ")) {
-    const line = out[out.length - 1]!;
-    if (line && line.length + word.length + 1 > width) {
-      if (out.length === most) {
-        out[most - 1] = `${line.slice(0, width - 1)}…`;
-        break;
-      }
-      out.push(word);
-    } else out[out.length - 1] = line ? `${line} ${word}` : word;
+function lines(text: string): string[] {
+  const out: string[] = [];
+  let line = "";
+  for (const piece of text.trim().match(/\s+|[^\s/_.:-]*[/_.:-]?/g) ?? []) {
+    for (let at = 0; at < piece.length; at += COLUMNS) {
+      const part = piece.slice(at, at + COLUMNS);
+      if (line && line.length + part.trimEnd().length > COLUMNS) {
+        out.push(line.trimEnd());
+        line = part.trimStart();
+      } else line += /^\s+$/.test(part) ? (line ? " " : "") : part;
+    }
   }
-  return out.map((line) => (line.length > width ? `${line.slice(0, width - 1)}…` : line));
+  if (line.trim()) out.push(line.trimEnd());
+  if (out.length > MOST) out.splice(MOST - 1, out.length, `${out[MOST - 1]!.slice(0, COLUMNS - 1)}…`);
+  return out;
 }
 
+/** An item nothing can be seen of shows how it is used: its name stands under the picture already. */
 export async function tilePicture(item: Item): Promise<sharp.Sharp> {
   const ink = INKS.find(([where]) => where.test(item.path))?.[1] ?? "#c9ccd6";
-  const title = lines(item.title, 20, 2);
-  const about = lines(item.about || item.cli || item.path, 44, 3);
-  const top = 96 - (title.length - 1) * 16;
-  const text = [
-    ...title.map((line, i) => `<text x="28" y="${top + i * 34}" font-size="28" font-weight="600" fill="#f2f3f7">${escape(line)}</text>`),
-    ...about.map((line, i) => `<text x="28" y="${top + title.length * 34 + 2 + i * 20}" font-size="14" fill="#a6aab8">${escape(line)}</text>`),
-  ];
+  const text = lines(item.cli || item.import_path || item.about || item.path);
+  const top = (HEIGHT - text.length * LEADING) / 2 + 21;
+  const drawn = text.map((line, i) => `<text x="28" y="${top + i * LEADING}" fill="${ink}">${escape(line)}</text>`).join("");
   return sharp(
     Buffer.from(
-      `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH * 2}" height="${HEIGHT * 2}" viewBox="0 0 ${WIDTH} ${HEIGHT}" font-family="Segoe UI, sans-serif"><rect width="100%" height="100%" fill="#1d1e22"/><rect width="6" height="100%" fill="${ink}"/><text x="28" y="44" font-size="13" letter-spacing="1" fill="${ink}">${escape(item.kind.replaceAll("-", " ").toUpperCase())}</text>${text.join("")}</svg>`,
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH * 2}" height="${HEIGHT * 2}" viewBox="0 0 ${WIDTH} ${HEIGHT}" font-family="Cascadia Mono, Consolas, monospace" font-size="${SIZE}"><rect width="100%" height="100%" fill="${BACKGROUND}"/>${drawn}</svg>`,
     ),
   );
 }

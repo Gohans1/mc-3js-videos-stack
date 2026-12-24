@@ -53,12 +53,14 @@ export class Planner {
   readonly #byFilm = new Map<string, Item[]>();
   readonly #peaks: Peaks;
   readonly #stage: PictureStage;
+  readonly #repo: string;
 
   constructor(items: readonly Item[], repo: string, stage: PictureStage) {
     this.#byUid = new Map(items.map((item) => [item.uid, item]));
     for (const item of items)
       for (const film of item.films ?? []) this.#byFilm.set(film, [...(this.#byFilm.get(film) ?? []), item]);
     this.#stage = stage;
+    this.#repo = repo;
     this.#peaks = Object.assign(
       {},
       ...["vault/sound/PEAKS.json", "vault/mc-sound/PEAKS.json"]
@@ -74,8 +76,8 @@ export class Planner {
   }
 
   tile(item: Item): Job {
-    const { title, kind, path, about, cli } = item;
-    const key = keyOf("tile-2", JSON.stringify([title, kind, path, about, cli]));
+    const { path, about, cli, import_path } = item;
+    const key = keyOf("tile-3", JSON.stringify([path, about, cli, import_path]));
     return { item, key, lane: "disk", lossless: true, large: true, draw: () => tilePicture(item) };
   }
 
@@ -110,7 +112,10 @@ export class Planner {
 
   #study(item: Item, source: string): Drawn {
     const group = item.uid.slice("shader:".length).split("/")[0];
-    const url = `${STUDY_PREVIEWS}/${group}/${basename(source, ".glsl")}.jpg`;
+    const picture = `${group}/${basename(source, ".glsl")}.jpg`;
+    const kept = this.#still(item, join(this.#repo, "vault/glsl-studies/previews", picture));
+    if (kept) return kept;
+    const url = `${STUDY_PREVIEWS}/${picture}`;
     return { item, key: keyOf("still-1", url), lane: "network", lossless: false, draw: () => remotePicture(url) };
   }
 
