@@ -66,6 +66,8 @@ priv fn chips_of(s: app.Model, width: f32) -> app.Chips {
     let top = if s.folders[here].parent { here } else if s.folders[here].inside is .Some(up) { up } else { return chips }
     let places: Vec<u64> = [top]
     for i in app.inside_of(s.folders, top) { places.push(i) }
+    // An only folder holds what is shown already.
+    if places.len() == 2 { return chips }
     let used: f32 = 0.0
     let row: Vec<app.Chip> = []
     for k in 0..places.len() {

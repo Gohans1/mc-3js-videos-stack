@@ -7,7 +7,20 @@ pub fn card_id(s: app.Model, at: u64) -> ui.Id {
     ui.key("root").child("shell").child("main").child("results").child("viewport").index(s.visits).child("cards").index(at / cols).index(at)
 }
 
+/// A kind in a person's words.
 pub fn kind_name(kind: str) -> str {
+    let known = match kind {
+        "sss" => "Skin and wax"
+        "vfx" => "Effect"
+        "sfx" => "Sound effect"
+        "bgm" => "Music"
+        "kit" => "Sound"
+        "adjust" => "Adjustment"
+        "lut" => "Colour table"
+        "hdri" => "HDRI sky"
+        _ => ""
+    }
+    if !known.is_empty() { return known }
     let words = kind.replace("-", " ")
     if words.is_empty() { return words }
     let first = std.text.upper(words[0..1])
@@ -40,6 +53,8 @@ priv fn card(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, grid: app
         match s.images.lookup(row.picture.clone()) {
             .Some(id) => v.image("picture", ui.Size { w: grid.picture_w, h: grid.picture_h }, id)
             .None => v.stack("frame", ui.Box { w: .Fill, h: .Fixed(grid.picture_h) }, |mut v| {
+                // The host draws the picture over this; a surface has no colour of its own.
+                v.rect("back", ui.Box { w: .Fill, h: .Fill, style: look.picture })
                 v.surface_styled("picture", at.to_u32(), .Fill, .Fill, look.picture)
                 if row.picture.is_empty() {
                     v.col("missing", ui.Box { h: .Fill, justify: .Center }, |mut v| {

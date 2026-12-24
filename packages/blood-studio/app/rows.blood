@@ -26,6 +26,15 @@ pub fn Rows.at(r: app.Rows, index: u64) -> Option<view protocol.Row> from { r } 
     .None
 }
 
+/// Where an item is, when its row is loaded.
+pub fn Rows.find(r: app.Rows, uid: str) -> Option<u64> {
+    for page in r.pages.keys_view() {
+        let .Some(items) = r.pages.get_view(page) else { continue }
+        for i in 0..items.len() { if items[i].uid == uid { return .Some(page * PAGE + i) } }
+    }
+    .None
+}
+
 /// Forgets everything: the query changed.
 pub fn Rows.restart(mut r: app.Rows) {
     r.generation += 1

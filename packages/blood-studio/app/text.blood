@@ -60,13 +60,18 @@ priv fn face_of(advances: [f32]) -> app.Face {
 
 pub fn Fonts.segoe() -> app.Fonts { app.Fonts { regular: face_of(REGULAR), semibold: face_of(SEMIBOLD) } }
 
-/// What the letter at a lead byte `b` takes; a byte inside a letter takes nothing.
-priv fn Face.advance(face: app.Face, b: u8) -> f32 {
+/// What the letter that starts at byte `i` takes; a byte inside a letter takes nothing.
+priv fn Face.advance(face: app.Face, text: str, i: u64) -> f32 {
+    let b = text.byte(i)
     if b < ' ' { return 0.0 }
     if b < 0x7F { return face.ascii[(b - ' ').to_u64()] }
     if b < 0xC0 { return 0.0 }
-    // Below E2 are the accented letters; above, arrows, stars and dots, which are nearly square.
-    if b < 0xE2 { face.letter } else { 0.86 }
+    // Below E2 are the accented letters.
+    if b < 0xE2 { return face.letter }
+    // E2 80 is punctuation: quotes and small arrows, narrow but for the dash and the ellipsis.
+    if b == 0xE2 && i + 2 < text.len() && text.byte(i + 1) == 0x80 && text.byte(i + 2) > 0x94 && text.byte(i + 2) != 0xA6 { return 0.4 }
+    // Arrows, stars and the rest are nearly square.
+    0.86
 }
 
 priv fn Fonts.face(fonts: app.Fonts, type_: app.Type) -> view app.Face from { fonts } {
@@ -77,7 +82,7 @@ priv fn Fonts.face(fonts: app.Fonts, type_: app.Type) -> view app.Face from { fo
 pub fn Fonts.width(fonts: app.Fonts, text: str, type_: app.Type) -> f32 {
     let face = fonts.face(type_)
     let ems: f32 = 0.0
-    for i in 0..text.len() { ems += face.advance(text.byte(i)) }
+    for i in 0..text.len() { ems += face.advance(text, i) }
     std.f32.ceil(ems * type_.size + 0.5)
 }
 
@@ -90,7 +95,7 @@ pub fn Fonts.fitted(fonts: app.Fonts, text: str, width: f32, type_: app.Type) ->
     for i in 0..text.len() {
         let b = text.byte(i)
         if used <= room && (b < 0x80 || b >= 0xC0) { cut = i }
-        used += face.advance(b) * type_.size
+        used += face.advance(text, i) * type_.size
         if used > width { return "${text[0..cut].trim()}…" }
     }
     text.clone()
@@ -129,14 +134,14 @@ pub fn Fonts.wrapped(fonts: app.Fonts, text: str, width: f32, type_: app.Type, m
             used = 0.0
             continue
         }
-        used += face.advance(b) * type_.size
+        used += face.advance(text, i) * type_.size
         if used > width && i > start && b != ' ' {
             let end = if good > start { good } else { text.floor_char_boundary(i) }
             out.push(text[start..end].trim().clone())
             start = end
             good = end
             used = 0.0
-            for k in start..i + 1 { used += face.advance(text.byte(k)) * type_.size }
+            for k in start..i + 1 { used += face.advance(text, k) * type_.size }
         }
         if b == ' ' || b == '/' || b == '-' { good = i + 1 }
     }

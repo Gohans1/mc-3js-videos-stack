@@ -400,6 +400,11 @@ priv fn open_address(mut model: app.Model, path: str) {
     if path.starts_with("item/") {
         let uid = path[5..].clone()
         if model.selected is .Some(selected) && selected.row.uid == uid { return }
+        if model.rows.find(uid) is .Some(at) {
+            select(mut model, at)
+            reveal(mut model, at)
+            return
+        }
         save_note(mut model)
         model.outbox.push(.Open { uid: uid.clone() })
         model.selected = .Some(app.Selected { row: protocol.Row { uid, kind: "", path: "", title: "" } })

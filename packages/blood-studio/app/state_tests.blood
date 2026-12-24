@@ -155,6 +155,12 @@ test "an address opens its folder or its item" {
     assert model.scope == .All && model.selected.is_none()
 }
 
+test "going back to an item on screen selects its card" {
+    let model = loaded(300)
+    app.receive(mut model, .Route { path: "item/item-5" })
+    assert model.selected is .Some(open) && open.at == .Some(5)
+}
+
 test "messages have the shapes boot.js sends and reads" {
     let model = app.Model {}
     app.plan(mut model, WIDTH, HEIGHT)
