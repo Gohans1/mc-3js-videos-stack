@@ -9484,7 +9484,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         flag: "--world",
         label: "Finished Place",
         type: "enum",
-        options: ["grand-buffet", "office-tower", "savanna-highway"],
+        options: ["airport", "grand-buffet", "office-tower", "savanna-highway"],
         tier: "common",
         hint: "Open a real-film inside a finished place of packages/film-worlds, with its light, look and files.",
       },
