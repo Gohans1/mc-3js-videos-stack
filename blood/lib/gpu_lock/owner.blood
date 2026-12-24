@@ -1,0 +1,126 @@
+/// The lock file, the tickets beside it, and judging whether who wrote them is still there.
+namespace gpu_lock
+
+/// Clocks and rounding may put a process's start this much after it wrote its own file.
+const REUSE_DRIFT_MS: f64 = 5000.0f64
+const REAP_STALE_MS: i64 = 15000
+
+/// The holder's file and a waiting ticket are the same shape; a ticket leaves out the asking time
+/// and the heartbeat. Names and order are the JavaScript ones.
+@derive(std.Json)
+priv struct Note {
+    pid: u64
+    @std.Json(rename: "pidStartedAt", omit_empty: true) pid_started_at: Option<u64>
+    film: str
+    what: str
+    @std.Json(omit_empty: true) command: Option<str>
+    @std.Json(omit_empty: true) session: Option<str>
+    @std.Json(rename: "askedAt", omit_empty: true) asked_at: Option<i64>
+    @std.Json(rename: "startedAt") started_at: i64
+    @std.Json(rename: "heartbeatAt", omit_empty: true) heartbeat_at: Option<i64>
+    token: str
+}
+
+/// Someone's note as read back: any member may be missing, since older code writes fewer.
+priv struct Owner {
+    pid: u64
+    pid_started: Option<f64>
+    film: str
+    what: str
+    started: Option<f64>
+    beat: Option<f64>
+    token: str
+}
+
+priv enum Found {
+    Missing,
+    /// Being written, or not readable now.
+    Pending,
+    Stale { who: Option<Owner> },
+    Live { who: Owner },
+}
+
+priv fn now_ms() -> i64 needs { std.sys.Clock } { std.sys.Clock.wall().ns / 1000000 }
+
+priv fn read_owner(raw: str) -> Option<Owner> {
+    let v = std.json.Value.parse(raw) ?? std.json.Value.Null
+    let .Some(pid) = js.json.whole(v, "pid") else { return .None }
+    .Some(Owner {
+        pid
+        pid_started: js.json.number(v, "pidStartedAt")
+        film: js.json.str(v, "film") ?? ""
+        what: js.json.str(v, "what") ?? ""
+        started: js.json.number(v, "startedAt")
+        beat: js.json.number(v, "heartbeatAt")
+        token: js.json.str(v, "token") ?? ""
+    })
+}
+
+/// The text of `path`: `Missing` when there is none, `Pending` when it cannot be read now.
+priv fn read_note(path: str) -> Result<str, Found> needs { std.sys.Fs } {
+    try { .Ok(std.sys.Fs.read_text(path)?) } catch {
+        std.sys.IoError { kind, .. } => .Err(if kind == .NotFound { .Missing } else { .Pending }),
+        std.Malformed { .. } => .Ok(""),
+    }
+}
+
+/// A file that names nobody: still being written while young, left behind after `grace_ms`.
+priv fn unnamed(path: str, grace_ms: i64) -> Found needs { std.sys.Clock, std.sys.Fs } {
+    let stat = try { std.sys.Fs.stat(path)? } catch { std.sys.IoError { kind, .. } => return if kind == .NotFound { .Missing } else { .Pending } }
+    if now_ms() - stat.modified.ns / 1000000 > grace_ms { .Stale { who: .None } } else { .Pending }
+}
+
+/// Whether the process now under this pid started after the note was written.
+priv fn is_reused(started_ms: Option<u64>, written: Option<f64>) -> bool {
+    let .Some(started) = started_ms else { return false }
+    let .Some(at) = written else { return false }
+    started.to_f64() - at > REUSE_DRIFT_MS
+}
+
+priv fn look_at_lock(path: str, ask: Ask, mut silence: StillWatch) -> Found needs { Machine, std.sys.Clock, std.sys.Fs } {
+    let raw = match read_note(path) { .Ok(text) => text, .Err(found) => return found }
+    let .Some(who) = read_owner(raw) else { return unnamed(path, ask.unreadable_ms) }
+    let .Runs { started_ms, .. } = Machine.process(who.pid) else { return .Stale { who: .Some(who) } }
+    if is_reused(started_ms, who.pid_started) { return .Stale { who: .Some(who) } }
+    if who.beat is .Some(beat) {
+        let late = now_ms().to_f64() - beat > ask.stale_ms.to_f64()
+        if late && silence.is_still(who.token, beat.to_bits()) { return .Stale { who: .Some(who) } }
+    }
+    .Live { who }
+}
+
+/// A ticket whose process stands still is passed over: it could not take the lock on its turn.
+priv fn look_at_ticket(path: str, ask: Ask, mut frozen: StillWatch) -> Found needs { Caller, Machine, std.sys.Clock, std.sys.Fs } {
+    let raw = match read_note(path) { .Ok(text) => text, .Err(found) => return found }
+    let .Some(who) = read_owner(raw) else { return unnamed(path, ask.unreadable_ms) }
+    let .Runs { started_ms, cycles } = Machine.process(who.pid) else { return .Stale { who: .Some(who) } }
+    if is_reused(started_ms, if who.pid_started.is_some() { who.pid_started } else { who.started }) { return .Stale { who: .Some(who) } }
+    if !frozen.is_still(path, cycles) { return .Live { who } }
+    let _ = frozen.marks.remove(path)
+    let film = if who.film.is_empty() { "unknown" } else { who.film.clone() }
+    Caller.say("GPU queue: pid ${who.pid} (film $film ${who.what}) has not run for ${(ask.frozen_ms + 500) / 1000}s, so its place is skipped until it wakes; end that process if it is yours")
+    .Stale { who: .Some(who) }
+}
+
+priv fn is_reaper_gone(path: str) -> bool needs { Machine, std.sys.Clock, std.sys.Fs } {
+    if read_owner(std.sys.Fs.read_text(path) ?? "") is .Some(who) {
+        if Machine.process(who.pid) is .Gone { return true }
+        if who.started is .Some(at) { return now_ms().to_f64() - at > REAP_STALE_MS.to_f64() }
+    }
+    unnamed(path, REAP_STALE_MS) is .Stale { .. }
+}
+
+/// Removes the lock when it is still stale, one remover at a time: two waiters that saw the same
+/// stale file must not have the second delete the first one's new lock.
+priv fn remove_stale(path: str, ask: Ask, mut silence: StillWatch) -> bool needs { Machine, std.sys.Clock, std.sys.Fs, std.sys.Process } {
+    let reap = "$path.reap"
+    try { files.create(reap, "{\"pid\":${std.sys.Process.pid()},\"startedAt\":${now_ms()}}")? } catch {
+        std.sys.IoError { kind, .. } => {
+            if kind == .Exists && is_reaper_gone(reap) { files.remove_quiet(reap) }
+            return false
+        },
+    }
+    defer files.remove_quiet(reap)
+    if !(look_at_lock(path, ask, mut silence) is .Stale { .. }) { return false }
+    try { std.sys.Fs.remove(path)?; true } catch { std.sys.IoError { .. } => false }
+}

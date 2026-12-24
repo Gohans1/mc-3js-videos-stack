@@ -3,7 +3,8 @@ namespace files
 
 const TRIES: u64 = 13
 
-priv fn is_busy(kind: std.sys.IoKind) -> bool {
+/// Another program has the file open or is removing it: worth trying again.
+pub fn is_busy(kind: std.sys.IoKind) -> bool {
     match kind { .Denied => true, .Other { code } => code == std.os.EBUSY, _ => false }
 }
 

@@ -25,7 +25,7 @@ test "a lock's name is the JavaScript one, long and strange names included" {
 }
 
 test "the lock is there while the body runs and gone after, also when it fails" {
-    provide { std.sys.Host, proc.Kernel } {
+    provide { std.sys.Host } {
         let dir = std.r#test.TempDir.with_prefix("files-lock-")?
         defer dir.close_quiet()
         let target = "${dir.path()}/cam.json"
@@ -39,7 +39,7 @@ test "the lock is there while the body runs and gone after, also when it fails" 
 }
 
 test "a dead program's lock is taken over, a living one's is waited for" {
-    provide { std.sys.Host, proc.Kernel } {
+    provide { std.sys.Host } {
         let dir = std.r#test.TempDir.with_prefix("files-lock-")?
         defer dir.close_quiet()
         let target = "${dir.path()}/cam.json"
@@ -57,7 +57,7 @@ test "a dead program's lock is taken over, a living one's is waited for" {
 }
 
 test "a lock another program took meanwhile is not removed" {
-    provide { std.sys.Host, proc.Kernel } {
+    provide { std.sys.Host } {
         let dir = std.r#test.TempDir.with_prefix("files-lock-")?
         defer dir.close_quiet()
         let target = "${dir.path()}/cam.json"
@@ -71,7 +71,7 @@ test "a lock another program took meanwhile is not removed" {
 }
 
 test "JavaScript waits for our lock and names its holder" {
-    provide { std.sys.Host, proc.Kernel } {
+    provide { std.sys.Host } {
         let dir = std.r#test.TempDir.with_prefix("files-lock-")?
         defer dir.close_quiet()
         let target = "${dir.path()}/cam.json"
@@ -83,7 +83,7 @@ test "JavaScript waits for our lock and names its holder" {
 }
 
 test "adding to one file from Blood and JavaScript together loses nothing" {
-    provide { std.sys.Host, proc.Kernel } {
+    provide { std.sys.Host } {
         let dir = std.r#test.TempDir.with_prefix("files-lock-")?
         defer dir.close_quiet()
         let target = "${dir.path()}/count.txt"
