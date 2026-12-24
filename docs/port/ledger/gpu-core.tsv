@@ -1,0 +1,88 @@
+path	disposition	state	note
+docs/adr/0016-webgpu-renderer-and-picture.md	docs	done	
+docs/port/glsl-to-wgsl.ts	delete	todo	porting helper; goes when the last GLSL is gone
+docs/port/ledger/gpu-core.tsv	data	done	
+docs/port/webgpu-guide.md	docs	done	
+packages/film-stage/THIRD_PARTY_NOTICES.txt	data	done	
+packages/film-stage/src/ao.ts	webgpu	done	
+packages/film-stage/src/blue-noise.ts	webgpu	done	
+packages/film-stage/src/canvas.ts	webgpu	done	
+packages/film-stage/src/check-page.ts	webgpu	done	
+packages/film-stage/src/contact.ts	webgpu	done	
+packages/film-stage/src/debug-view.ts	webgpu	done	
+packages/film-stage/src/dof.ts	webgpu	done	
+packages/film-stage/src/effect-mask.ts	webgpu	done	
+packages/film-stage/src/godrays.ts	webgpu	done	
+packages/film-stage/src/grade-color.ts	ts-host	done	called by three.js film code in the page, so it runs in the JavaScript host
+packages/film-stage/src/grade-layers.ts	ts-host	done	called by three.js film code in the page, so it runs in the JavaScript host
+packages/film-stage/src/grade-meta.ts	ts-host	done	called by three.js film code in the page, so it runs in the JavaScript host
+packages/film-stage/src/grade-secondary.ts	ts-host	done	called by three.js film code in the page, so it runs in the JavaScript host
+packages/film-stage/src/grade-wheels.ts	ts-host	done	called by three.js film code in the page, so it runs in the JavaScript host
+packages/film-stage/src/grade.ts	webgpu	done	
+packages/film-stage/src/highlight.ts	webgpu	done	
+packages/film-stage/src/lookdev.ts	webgpu	todo	ported; runs only after sky, bounce, surfaces and shadows are ported
+packages/film-stage/src/looks.ts	ts-host	done	called by three.js film code in the page, so it runs in the JavaScript host
+packages/film-stage/src/lut.ts	webgpu	done	
+packages/film-stage/src/material-hooks.ts	webgpu	done	
+packages/film-stage/src/picture.ts	webgpu	done	
+packages/film-stage/src/post-glow.ts	webgpu	done	
+packages/film-stage/src/post-lens.ts	webgpu	done	
+packages/film-stage/src/post-meta.ts	ts-host	done	called by three.js film code in the page, so it runs in the JavaScript host
+packages/film-stage/src/post-optics.ts	webgpu	done	
+packages/film-stage/src/post.ts	webgpu	done	
+packages/film-stage/src/renderer.ts	webgpu	done	
+packages/film-stage/src/screen-effect.ts	webgpu	done	
+packages/film-stage/src/shader-functions.ts	webgpu	done	
+packages/film-stage/src/shaders.ts	webgpu	done	
+packages/film-stage/src/shadow-frame.ts	webgpu	done	
+packages/film-stage/src/smaa.ts	webgpu	done	
+packages/film-stage/src/tone.ts	webgpu	done	
+packages/film-stage/src/velocity-meta.ts	ts-host	done	called by three.js film code in the page, so it runs in the JavaScript host
+packages/film-stage/src/velocity.ts	webgpu	done	
+packages/film-stage/src/warm-up.ts	webgpu	done	
+packages/film-stage/src/wgsl-library.ts	webgpu	done	
+packages/film-stage/test/canvas-orbit.test.ts	webgpu	done	
+packages/film-stage/test/check-page-ktx2.test.ts	webgpu	done	
+packages/film-stage/test/contact-shadow-mask.test.ts	webgpu	done	
+packages/film-stage/test/dof-gpu.test.ts	webgpu	done	
+packages/film-stage/test/eyelids-annotations.test.ts	webgpu	todo	
+packages/film-stage/test/fixtures/shader-functions.json	data	done	
+packages/film-stage/test/gpu.ts	webgpu	done	
+packages/film-stage/test/gpu/bed.ts	webgpu	done	
+packages/film-stage/test/gpu/contact-shadow-mask-page.ts	webgpu	done	
+packages/film-stage/test/gpu/dof-page.ts	webgpu	done	
+packages/film-stage/test/gpu/grade-page.ts	webgpu	done	
+packages/film-stage/test/gpu/hooks-page.ts	webgpu	done	
+packages/film-stage/test/gpu/lookdev-stack-page.ts	webgpu	todo	written; cannot bundle until lights, sky and surfaces are ported
+packages/film-stage/test/gpu/optics-page.ts	webgpu	done	
+packages/film-stage/test/gpu/picture-page.ts	webgpu	done	
+packages/film-stage/test/gpu/post-memory-page.ts	webgpu	done	
+packages/film-stage/test/gpu/post-page.ts	webgpu	done	
+packages/film-stage/test/gpu/renderer-page.ts	webgpu	done	
+packages/film-stage/test/gpu/shader-shots.ts	webgpu	done	
+packages/film-stage/test/gpu/shaders-page.ts	webgpu	done	
+packages/film-stage/test/gpu/sky-surfaces-page.ts	webgpu	todo	
+packages/film-stage/test/gpu/warm-up-page.ts	webgpu	done	
+packages/film-stage/test/grade-gpu.test.ts	webgpu	done	
+packages/film-stage/test/grade.test.ts	webgpu	done	
+packages/film-stage/test/highlight.test.ts	webgpu	done	
+packages/film-stage/test/lookdev-stack-gpu.test.ts	webgpu	todo	written; cannot bundle until lights, sky and surfaces are ported
+packages/film-stage/test/lut.test.ts	webgpu	done	
+packages/film-stage/test/material-hooks-gpu.test.ts	webgpu	done	
+packages/film-stage/test/optics-gpu.test.ts	webgpu	done	
+packages/film-stage/test/physical-sky.test.ts	webgpu	done	
+packages/film-stage/test/picture-gpu.test.ts	webgpu	done	
+packages/film-stage/test/pixels.ts	webgpu	done	
+packages/film-stage/test/post-gpu.test.ts	webgpu	done	
+packages/film-stage/test/post-memory-gpu.test.ts	webgpu	done	
+packages/film-stage/test/post-optical.test.ts	webgpu	done	
+packages/film-stage/test/post-optics.test.ts	webgpu	done	
+packages/film-stage/test/post.test.ts	webgpu	done	
+packages/film-stage/test/renderer-gpu.test.ts	webgpu	done	
+packages/film-stage/test/shaders-gpu.test.ts	webgpu	done	
+packages/film-stage/test/shaders.test.ts	webgpu	done	
+packages/film-stage/test/sky-surfaces-gpu.test.ts	webgpu	todo	
+packages/film-stage/test/still-renderer.ts	webgpu	done	
+packages/film-stage/test/vram-transitions.test.ts	webgpu	done	
+packages/film-stage/test/warm-up-gpu.test.ts	webgpu	done	
+patches/n8ao@2.0.1.patch	delete	todo	film-stage no longer uses n8ao; templates/film and templates/real-film still list it
