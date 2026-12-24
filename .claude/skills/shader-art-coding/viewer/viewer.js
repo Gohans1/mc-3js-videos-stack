@@ -30,7 +30,7 @@ class Runner {
 
     async build() {
         const format = ref => scene.targets[ref.split('.')[0]].format;
-        const custom = scene.renderer && await renderers[scene.name]({ gpu, compile: (...a) => this.compile(...a) });
+        const custom = scene.renderer && await renderers[scene.name]({ gpu, compile: (...a) => this.compile(...a), module: name => gpu.module(name, scene.modules[name]) });
         this.custom = custom || {};
         for (const use of [...scene.setup, ...scene.step]) {
             this.programs[use.pass] ??= await this.compile(use.pass, format(use.to), (use.reads ?? []).map(format));
@@ -139,27 +139,39 @@ async function show() {
     element('clock').value = scene.step.length || runner.custom.step ? `Step ${runner.index} · ${runner.time.toFixed(2)} s` : `${runner.time.toFixed(1)} s`;
 }
 
+// A labelled control. The address of the page and scripts set it by its name; `changed` gets the new value.
+function control(input, { name, label, value }, read, changed, ...beside) {
+    const holder = document.createElement('label');
+    input.dataset.param = name;
+    input.value = params.get(name) ?? value;
+    input.oninput = () => run(async () => { await changed(read()); await show(); });
+    holder.append(label, input, ...beside);
+    if (params.has(name)) changed(read());
+    return holder;
+}
+function slider(knob, changed) {
+    const input = document.createElement('input'), output = document.createElement('output');
+    Object.assign(input, { type: 'range', min: knob.min, max: knob.max, step: knob.step });
+    output.value = params.get(knob.name) ?? knob.value;
+    return control(input, knob, () => Number(output.value = input.value), changed, output);
+}
+function choice(knob, changed) {
+    const input = document.createElement('select');
+    input.append(...knob.options.map(o => new Option(title(o), o)));
+    return control(input, knob, () => input.value, changed);
+}
+function addControls(...made) { element('controls').append(...made); element('controls').hidden = false; }
+
 function buildControls() {
-    knobs = {};
-    element('controls').replaceChildren(...scene.knobs.map(({ name, label, min, max, step, value }) => {
-        const holder = document.createElement('label'), slider = document.createElement('input'), output = document.createElement('output');
-        const asked = params.has(name) ? Number(params.get(name)) : NaN;
-        Object.assign(slider, { type: 'range', min, max, step });
-        slider.value = Number.isFinite(asked) ? asked : value;
-        slider.dataset.param = name;
-        knobs[name] = Number.isFinite(asked) ? Number(slider.value) : value;
-        output.value = knobs[name];
-        slider.oninput = () => run(async () => {
-            knobs[name] = Number(slider.value); output.value = slider.value;
-            sendKnobs();
-            await runner.custom.changed?.(name);
-            if (scene.setupOn.includes(name)) runner.setup();
-            await show();
-        });
-        holder.append(label, slider, output);
-        return holder;
-    }));
-    element('controls').hidden = !scene.knobs.length;
+    knobs = Object.fromEntries(scene.knobs.map(k => [k.name, k.value]));
+    element('controls').replaceChildren();
+    element('controls').hidden = true;
+    if (scene.knobs.length) addControls(...scene.knobs.map(knob => slider(knob, async value => {
+        knobs[knob.name] = value;
+        sendKnobs();
+        await runner?.custom.changed?.(knob.name);
+        if (runner && scene.setupOn.includes(knob.name)) runner.setup();
+    })));
     sendKnobs();
 }
 function sendKnobs() { if (scene.knobs.length) gpu.setKnobs(scene.knobs.map(k => knobs[k.name])); }
@@ -179,7 +191,6 @@ async function load() {
     quality.value = scene.qualities.includes(Number(params.get('quality'))) ? params.get('quality') : scene.quality;
     paths.replaceChildren(...(scene.paths ?? []).map(p => new Option(title(p), p)));
     element('pathLabel').hidden = !scene.paths;
-    element('bar').replaceChildren(); element('bar').hidden = true;
     element('source').hidden = Boolean(scene.reads.length || scene.renderer);
     element('step').hidden = playing;
     element('play').textContent = playing ? 'Pause' : 'Play';
@@ -293,9 +304,8 @@ window.VIEWER_API = {
     setPath: path => { paths.value = path; return paths.onchange(); },
     setMode: mode => { modes.value = String(mode); return modes.onchange(); },
     setQuality: level => { quality.value = String(level); return quality.onchange(); },
-    setKnob: (name, value) => { const slider = document.querySelector(`#controls input[data-param="${name}"]`); slider.value = value; return slider.oninput(); },
+    setKnob: (name, value) => { const input = document.querySelector(`#controls [data-param="${name}"]`); input.value = value; return input.oninput(); },
     setResolution: (width, height) => run(async () => { await resize(Number(width), height && Number(height)); await show(); }),
-    setOption: (name, value) => run(async () => { await runner.custom.setOption(name, value); await show(); }),
     reset: () => run(() => { runner.reset(); return show(); }),
     step: (delta = 1 / 60) => run(() => { runner.step(delta); return show(); }),
     draw: () => run(show),

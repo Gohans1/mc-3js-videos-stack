@@ -1,0 +1,15 @@
+{
+  "modules": {
+    "sky": { "files": ["common.wgsl", "sky.wgsl"] },
+    "terrain": { "files": ["common.wgsl", "terrain.wgsl"] }
+  },
+  "labels": {
+    "0": "Final",
+    "1": "Neutral grayscale",
+    "2": "Surface normals",
+    "3": "Seam / LOD wireframe",
+    "4": "Patch LOD heatmap"
+  },
+  "renderer": "renderer.js",
+  "geometry": true
+}

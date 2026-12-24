@@ -1,0 +1,29 @@
+{
+  "modules": {
+    "sky": { "files": ["common.wgsl", "sky.wgsl"] },
+    "terrain": { "files": ["common.wgsl", "terrain.wgsl"] },
+    "mesh": { "files": ["common.wgsl", "mesh.wgsl"] },
+    "card": { "files": ["common.wgsl", "card.wgsl"] },
+    "impostor": { "files": ["common.wgsl", "impostor.wgsl"] },
+    "bake": { "files": ["common.wgsl", "bake.wgsl"] },
+    "metric": { "files": ["common.wgsl", "metric.wgsl"] },
+    "display": { "files": ["common.wgsl", "display.wgsl"] }
+  },
+  "labels": {
+    "0": "Final beauty",
+    "1": "Silhouette / coverage mask",
+    "2": "World normals",
+    "3": "LOD band / rep ID",
+    "4": "Luminance shimmer error",
+    "5": "Disocclusion mask"
+  },
+  "paths": ["still", "strafe", "wind-only", "disocclusion", "cut"],
+  "cameraRig": {
+    "heroRo": [0, 2.8, -22], "heroTa": [0, 4.9, 12], "fov": 45, "near": 0.2, "far": 260,
+    "strafeAmp": [3.4, 0.25, 0], "strafeFreq": 1.15,
+    "disoccludeStart": [-2.8, 2.5, -20.5], "disoccludeEnd": [4.6, 3.2, -18],
+    "cutB": { "ro": [7.2, 5.1, -14], "ta": [-2.2, 4.8, 16], "fov": 48 }
+  },
+  "renderer": "renderer.js",
+  "geometry": true
+}

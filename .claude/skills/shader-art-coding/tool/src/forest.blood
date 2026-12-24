@@ -1,0 +1,340 @@
+/// The forest scene's geometry: one conifer from a seed, the slope it stands on, and where every tree
+/// of the forest goes.
+namespace forest
+
+const TAU: f64 = 6.283185307179586
+const PI: f64 = 3.141592653589793
+
+/// Numbers a vertex: position, normal, colour, then material (0 wood, 1 needles), wind, occlusion
+/// and thickness.
+pub const STRIDE: u64 = 13
+
+/// Which way a twig points, and two directions across it.
+@derive(Copy)
+struct Frame { right: space.Vec3, up: space.Vec3, along: space.Vec3 }
+
+priv fn frame_of(direction: space.Vec3) -> Frame {
+    let along = direction.unit()
+    let reference = if std.f64.abs(along.y) < 0.92 { space.at(0.0, 1.0, 0.0) } else { space.at(1.0, 0.0, 0.0) }
+    let right = reference.cross(along).unit()
+    Frame { right, up: along.cross(right), along }
+}
+
+/// A tree with its root at the origin and its top near one metre.
+pub struct Tree {
+    pub vertices: Vec<f64>
+    pub indices: Vec<u32>
+    pub low: space.Vec3
+    pub high: space.Vec3
+    random: marsh.Random
+}
+
+/// What the vertices of one part share.
+@derive(Copy)
+struct Look { color: space.Vec3, material: f64, wind: f64, occlusion: f64, thickness: f64 }
+
+const BARK: space.Vec3 = space.Vec3 { x: 0.088, y: 0.056, z: 0.034 }
+
+/// How far the wind bends a point at height `y`.
+priv fn sway(y: f64) -> f64 { std.f64.pow(std.f64.max(0.0, y), 1.45) }
+
+priv fn Tree.vertex(mut t: Tree, p: space.Vec3, normal: space.Vec3, look: Look) -> u32 {
+    let index = (t.vertices.len() / STRIDE).to_u32()
+    let n = normal.unit()
+    for v in [p.x, p.y, p.z, n.x, n.y, n.z, look.color.x, look.color.y, look.color.z, look.material, look.wind, look.occlusion, look.thickness] {
+        t.vertices.push(v)
+    }
+    t.low = space.at(std.f64.min(t.low.x, p.x), std.f64.min(t.low.y, p.y), std.f64.min(t.low.z, p.z))
+    t.high = space.at(std.f64.max(t.high.x, p.x), std.f64.max(t.high.y, p.y), std.f64.max(t.high.z, p.z))
+    index
+}
+
+priv fn Tree.triangle(mut t: Tree, a: u32, b: u32, c: u32) {
+    t.indices.push(a)
+    t.indices.push(b)
+    t.indices.push(c)
+}
+
+/// Bark around a line of points. The wind takes hold more towards the end by `wind_gain`.
+priv fn Tree.tube(mut t: Tree, line: Vec<space.Vec3>, radii: Vec<f64>, sides: u32, occlusion: f64, wind: f64, wind_gain: f64) {
+    let last = line.len() - 1
+    let first = (t.vertices.len() / STRIDE).to_u32()
+    for i in 0..line.len() {
+        let before = line[if i == 0 { 0 } else { i - 1 }]
+        let f = frame_of(line[std.num.min(last, i + 1)].minus(before))
+        let part = i.to_f64() / last.to_f64()
+        for s in 0..sides {
+            let angle = s.to_f64() / sides.to_f64() * TAU
+            let out = f.right.times(std.f64.cos(angle)).plus(f.up.times(std.f64.sin(angle)))
+            let p = line[i].plus(out.times(radii[i]))
+            let color = BARK.times(0.88 + 0.24 * t.random.next())
+            t.vertex(p, out, Look {
+                color, material: 0.0, wind: sway(p.y) * (wind + wind_gain * part)
+                occlusion: std.f64.min(1.0, occlusion + 0.38 * part), thickness: 0.92
+            })
+        }
+    }
+    for i in 0..last.to_u32() {
+        let a = first + i * sides
+        let b = a + sides
+        for s in 0..sides {
+            let next = (s + 1) % sides
+            t.triangle(a + s, b + s, b + next)
+            t.triangle(a + s, b + next, a + next)
+        }
+    }
+    let end = line[last]
+    let tip = t.vertex(end, end.minus(line[last - 1]), Look {
+        color: BARK, material: 0.0, wind: sway(end.y) * (wind + wind_gain)
+        occlusion: std.f64.min(1.0, occlusion + 0.38), thickness: 0.9
+    })
+    let ring = first + last.to_u32() * sides
+    for s in 0..sides { t.triangle(ring + s, tip, ring + (s + 1) % sides) }
+}
+
+/// Five tapered shoots of needles, fanned around `direction`. `crown` is the height in the crown and
+/// `reach` the distance along the bough, both from 0 to 1.
+priv fn Tree.needles(mut t: Tree, anchor: space.Vec3, direction: space.Vec3, length: f64, width: f64, crown: f64, reach: f64) {
+    let yaws: [f64; 5] = [-0.72, -0.34, 0.02, 0.38, 0.75]
+    let lifts: [f64; 5] = [0.10, 0.32, 0.18, -0.05, 0.14]
+    let rolls: [f64; 5] = [-0.48, 0.22, -0.10, 0.28, -0.44]
+    let f = frame_of(direction)
+    let outward = space.at(anchor.x, (crown - 0.30) * 0.55 + 0.35, anchor.z).unit()
+    let occlusion = std.f64.min(1.0, 0.24 + 0.58 * reach + 0.22 * crown)
+    let thickness = 0.16 + 0.22 * (1.0 - reach)
+    let hue = (t.random.next() - 0.5) * 0.014
+    let glow = 0.60 + 0.65 * reach
+    let color = space.at(
+        std.f64.max(0.016, (0.036 + hue) * glow),
+        std.f64.max(0.032, (0.095 + 0.026 * crown) * glow),
+        std.f64.max(0.012, (0.022 - hue * 0.5) * glow))
+    let wind = std.f64.min(1.35, sway(anchor.y) * (0.88 + 0.25 * reach))
+    for k in 0..5 {
+        let inner = k >= 1 && k <= 3
+        let along = f.along.times(std.f64.cos(yaws[k])).plus(f.right.times(std.f64.sin(yaws[k]))).plus(f.up.times(lifts[k])).unit()
+        let own = frame_of(along)
+        let c = std.f64.cos(rolls[k])
+        let s = std.f64.sin(rolls[k])
+        let right = own.right.times(c).plus(own.up.times(s))
+        let up = own.up.times(c).minus(own.right.times(s))
+        let start = anchor.plus(up.times(0.008)).plus(along.times(0.007))
+        let long = length * (if inner { 1.18 } else { 0.96 })
+        let half = width * (if inner { 1.18 } else { 1.02 })
+        let middle = start.plus(along.times(long * 0.42)).plus(up.times(0.004))
+        let look = Look { color: color.times(1.04), material: 1.0, wind, occlusion: occlusion * 0.98, thickness }
+
+        let base = t.vertex(start, outward.times(0.80).plus(up.times(0.30)),
+            Look { color: color.times(0.78), material: 1.0, wind, occlusion: occlusion * 0.82, thickness })
+        let a = t.vertex(middle.plus(right.times(half)), outward.plus(right.times(0.35)).plus(up.times(0.35)), look)
+        let tip = t.vertex(start.plus(along.times(long)).plus(up.times(0.009)), outward.plus(along.times(0.45)),
+            Look { color: color.times(1.26), material: 1.0, wind, occlusion: std.f64.min(1.0, occlusion * 1.12), thickness: thickness * 0.85 })
+        let b = t.vertex(middle.minus(right.times(half)), outward.minus(right.times(0.35)).plus(up.times(0.35)), look)
+        t.triangle(base, a, tip)
+        t.triangle(base, tip, b)
+    }
+}
+
+/// The point a share `f` along a line of evenly spaced points, the step it is on, and the way on.
+priv fn along(line: Vec<space.Vec3>, f: f64) -> (space.Vec3, u64) {
+    let steps = line.len() - 1
+    let at = f * steps.to_f64()
+    let i = std.num.min(steps - 1, at.to_u64())
+    (line[i].toward(line[i + 1], at - i.to_f64()), i)
+}
+
+pub fn grow(seed: u32) -> Tree {
+    let far = 1e18
+    let t = Tree {
+        vertices: [], indices: [], low: space.at(far, far, far), high: space.at(-far, -far, -far)
+        random: marsh.Random.new(seed)
+    }
+    let phase = seed.to_f64()
+    let crook_x = (t.random.next() - 0.5) * 0.032
+    let crook_z = (t.random.next() - 0.5) * 0.032
+    let trunk: Vec<space.Vec3> = []
+    let thick: Vec<f64> = []
+    for i in 0u64..13u64 {
+        let f = i.to_f64() / 12.0
+        let bow = std.f64.sin(f * PI * 1.15)
+        trunk.push(space.at(
+            crook_x * bow + 0.007 * std.f64.sin(f * 7.0 + phase), f * 0.97,
+            crook_z * bow + 0.007 * std.f64.cos(f * 6.0 + phase)))
+        let flare = if i == 0 { 1.55 } else if i == 1 { 1.16 } else { 1.0 }
+        thick.push((0.042 * std.f64.pow(1.0 - 0.85 * f, 0.85) + 0.0045) * flare)
+    }
+    t.tube(trunk, thick, 8, 0.50, 1.0, 0.0)
+
+    let turn = t.random.next() * TAU
+    for tier in 0u64..7u64 {
+        let crown = tier.to_f64() / 6.0
+        let (origin, _) = along(trunk, (0.22 + 0.66 * crown) / 0.97)
+        let boughs: u64 = if tier >= 2 && tier < 5 { 5 } else { 4 }
+        let longest = (0.37 - 0.24 * std.f64.pow(crown, 1.15)) * (0.9 + 0.2 * t.random.next())
+        turn += 0.72 + 0.38 * t.random.next()
+        for b in 0..boughs { t.bough(origin, crown, longest, turn + b.to_f64() / boughs.to_f64() * TAU) }
+    }
+
+    for s in 0u64..6u64 {
+        let f = s.to_f64() / 5.0
+        let y = 0.86 + 0.12 * f
+        let (p, _) = along(trunk, std.f64.min(0.96, y) / 0.97)
+        let angle = s.to_f64() * 2.39996 + t.random.next() * 0.4
+        let c = std.f64.cos(angle)
+        let z = std.f64.sin(angle)
+        let off = 0.032 * (1.0 - 0.72 * f)
+        let length = 0.060 * (1.0 - 0.42 * f)
+        t.needles(space.at(p.x + c * off, y, p.z + z * off), space.at(c * 0.38, 0.92, z * 0.38), length, length * 0.34, 1.0, 0.94)
+    }
+    let pad = space.at(0.015, 0.015, 0.015)
+    t.low = t.low.minus(pad)
+    t.high = t.high.plus(pad)
+    t
+}
+
+/// A bough with its needles and forked side twigs.
+priv fn Tree.bough(mut t: Tree, origin: space.Vec3, crown: f64, longest: f64, heading: f64) {
+    let turn = heading + (t.random.next() - 0.5) * 0.35
+    let c = std.f64.cos(turn)
+    let s = std.f64.sin(turn)
+    let length = longest * (0.82 + 0.32 * t.random.next())
+    let droop = -0.055 * (1.0 - crown) + 0.032 * crown
+    let line: Vec<space.Vec3> = []
+    let radii: Vec<f64> = []
+    for i in 0u64..5u64 {
+        let f = i.to_f64() / 4.0
+        let swirl = (t.random.next() - 0.5) * 0.012 * f
+        line.push(origin.plus(space.at(
+            c * length * f - s * swirl,
+            droop * std.f64.sin(f * PI) + 0.044 * std.f64.pow(f, 2.2),
+            s * length * f + c * swirl)))
+        radii.push(0.0125 * (1.0 - 0.65 * crown) * (1.0 - 0.78 * f) + 0.0018)
+    }
+    t.tube(line, radii, 5, 0.42 + 0.2 * crown, 0.9, 0.2)
+
+    for k in 1u64..4u64 {
+        let reach = 0.38 + 0.62 * (k.to_f64() / 3.0)
+        let (p, step) = along(line, reach)
+        let on = line[step + 1].minus(line[step]).unit()
+        let long = (0.082 - 0.022 * crown) * (1.06 - 0.18 * reach)
+        let wide = long * 0.38
+        t.needles(p, on, long, wide, crown, reach)
+        if k == 3 { continue }
+        let side = if k == 1 { 0.68 } else { -0.68 }
+        let off = space.at(on.x - s * side, on.y + 0.16, on.z + c * side).unit()
+        let twig = length * (0.34 - 0.08 * crown)
+        let middle = p.plus(off.times(twig * 0.5))
+        let end = p.plus(off.times(twig))
+        t.tube([p, middle, end], [radii[step] * 0.72, radii[step] * 0.48, 0.0015], 4, 0.46 + 0.2 * crown, 1.0, 0.0)
+        t.needles(middle, off, long * 0.72, wide * 0.78, crown, reach)
+        t.needles(end, off, long * 0.90, wide * 0.92, crown, std.f64.min(1.0, reach + 0.15))
+    }
+}
+
+/// The middle of the tree's box, and a radius around it that holds every vertex.
+pub fn Tree.ball(t: Tree) -> (space.Vec3, f64) {
+    let middle = t.low.plus(t.high).times(0.5)
+    let most = 0.0
+    for i in 0..t.vertices.len() / STRIDE {
+        let p = space.at(t.vertices[i * STRIDE], t.vertices[i * STRIDE + 1], t.vertices[i * STRIDE + 2])
+        most = std.f64.max(most, p.minus(middle).length())
+    }
+    (middle, most * 1.04)
+}
+
+/// The height of the slope; common.wgsl has the same.
+pub fn height(x: f64, z: f64) -> f64 {
+    0.115 * z + 1.15 * std.f64.sin(0.085 * x + 0.035 * z) + 0.65 * std.f64.cos(0.145 * z - 0.065 * x) + 0.28 * std.f64.sin(0.28 * x + 0.21 * z)
+}
+
+/// Squares along each side of the ground.
+pub const GROUND: u64 = 128
+
+pub fn write_ground(mut vertices: [f32], mut indices: [u32]) {
+    let row = GROUND + 1
+    for i in 0..row * row {
+        let x = -110.0 + 220.0 * ((i % row).to_f64() / GROUND.to_f64())
+        let z = -45.0 + 180.0 * ((i / row).to_f64() / GROUND.to_f64())
+        vertices[i * 3] = x.to_f32()
+        vertices[i * 3 + 1] = height(x, z).to_f32()
+        vertices[i * 3 + 2] = z.to_f32()
+    }
+    for i in 0..GROUND * GROUND {
+        let a = i / GROUND * row + i % GROUND
+        let corners: [u64; 6] = [a, a + row, a + 1, a + 1, a + row, a + row + 1]
+        for k in 0..6 { indices[i * 6 + k] = corners[k].to_u32() }
+    }
+}
+
+@derive(Copy)
+pub struct Placed { pub base: space.Vec3, pub scale: f64, pub yaw: f64, pub seed: f64, pub tint: f64 }
+
+/// Plants a tree unless it would stand in the camera's way or nearer than `apart` to another.
+priv fn plant(mut trees: Vec<Placed>, mut random: marsh.Random, x: f64, z: f64, small: f64, big: f64, apart: f64) -> bool {
+    if z < -16.5 && std.f64.abs(x) < 12.0 { return false }
+    if space.at(x, 0.0, z + 22.0).length() < 7.2 { return false }
+    for t in trees {
+        let dx = t.base.x - x
+        let dz = t.base.z - z
+        if dx * dx + dz * dz < apart * apart { return false }
+    }
+    let scale = small + (big - small) * random.next()
+    let yaw = random.next() * TAU
+    let seed = random.next()
+    trees.push(Placed { base: space.at(x, height(x, z) - 0.12, z), scale, yaw, seed, tint: 0.84 + 0.34 * random.next() })
+    true
+}
+
+struct Zone { count: u64, half: f64, from: f64, to: f64, small: f64, big: f64, apart: f64 }
+
+/// At most this many trees.
+pub const MOST_TREES: u64 = 124
+
+pub fn scatter(seed: u32) -> Vec<Placed> {
+    let random = marsh.Random.new((if seed == 0 { 1337 } else { seed }) ^ 0x51f07e57)
+    let trees: Vec<Placed> = []
+    // The trees in front are placed by hand, with sky between them.
+    plant(mut trees, mut random, -4.6, -10.5, 6.2, 6.9, 2.5)
+    plant(mut trees, mut random, 4.9, -10.0, 5.8, 6.5, 2.5)
+    plant(mut trees, mut random, -1.4, -12.6, 5.2, 5.8, 2.2)
+    plant(mut trees, mut random, -8.5, -4.5, 6.6, 7.6, 3.0)
+    plant(mut trees, mut random, 8.2, -3.5, 6.4, 7.4, 3.0)
+    plant(mut trees, mut random, 0.8, 1.5, 7.0, 7.8, 3.0)
+    for zone in [
+        Zone { count: 22, half: 24.0, from: -13.0, to: 10.0, small: 5.0, big: 7.5, apart: 4.4 },
+        Zone { count: 44, half: 38.0, from: 10.0, to: 38.0, small: 5.5, big: 8.6, apart: 4.8 },
+        Zone { count: 52, half: 56.0, from: 38.0, to: 78.0, small: 6.2, big: 9.8, apart: 5.2 },
+    ] {
+        let placed: u64 = 0
+        for _ in 0..zone.count * 12 {
+            if placed == zone.count { break }
+            let x = (random.next() * 2.0 - 1.0) * zone.half
+            let z = zone.from + random.next() * (zone.to - zone.from)
+            // A winding gap lets the light through from behind.
+            let gap = std.f64.abs(x + 2.2 - 3.5 * std.f64.sin(z * 0.08))
+            if gap < 2.2 && z > 6.0 && z < 36.0 { continue }
+            if plant(mut trees, mut random, x, z, zone.small, zone.big, zone.apart) { placed += 1 }
+        }
+    }
+    trees
+}
+
+test "every tree has the counts that renderer.js allocates" {
+    for seed in [1u32, 7, 1337, 90210] {
+        let t = grow(seed)
+        assert t.vertices.len() == 6177 * STRIDE
+        assert t.indices.len() == 15195
+        for i in t.indices { assert i.to_u64() < t.vertices.len() / STRIDE }
+        assert t.high.y > 0.95 && t.high.y < 1.1
+    }
+}
+
+test "trees keep their distance" {
+    let trees = scatter(1337)
+    assert trees.len() > 100 && trees.len() <= MOST_TREES
+    for i in 0..trees.len() {
+        for j in 0..i {
+            let gap = trees[i].base.minus(trees[j].base)
+            assert gap.x * gap.x + gap.z * gap.z >= 2.2 * 2.2
+        }
+    }
+}

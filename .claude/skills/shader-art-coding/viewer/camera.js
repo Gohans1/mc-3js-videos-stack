@@ -18,15 +18,17 @@ function multiply(a, b) {
     return out;
 }
 
-// WebGPU clip space: depth from 0 at `near` to 1 at `far`.
-function cameraPose(ro, ta, roll, fov, aspect, near, far) {
-    const w = norm3(sub3(ta, ro)), u = norm3(cross3(w, [Math.sin(roll), Math.cos(roll), 0])), v = cross3(u, w);
+// WebGPU clip space: depth from 0 at `near` to 1 at `far`. `rays` is a mat3x3f from (clip x, clip y, 1)
+// to a direction in the world.
+function cameraPose(ro, ta, up, fov, aspect, near, far) {
+    const w = norm3(sub3(ta, ro)), u = norm3(cross3(w, up)), v = cross3(u, w);
     const focal = 1 / Math.tan(fov * Math.PI / 360);
     const view = new Float32Array([
         u[0], v[0], -w[0], 0, u[1], v[1], -w[1], 0, u[2], v[2], -w[2], 0, -dot3(u, ro), -dot3(v, ro), dot3(w, ro), 1]);
     const proj = new Float32Array([
         focal / aspect, 0, 0, 0, 0, focal, 0, 0, 0, 0, far / (near - far), -1, 0, 0, near * far / (near - far), 0]);
-    return { ro, ta, roll, fov, focal, near, far, aspect, cam: [...u, ...v, ...w], view, proj, viewProj: multiply(proj, view) };
+    const rays = [...u.map(x => x * aspect / focal), 0, ...v.map(x => x / focal), 0, ...w, 0];
+    return { ro, ta, fov, focal, near, far, cam: [...u, ...v, ...w], rays, viewProj: multiply(proj, view) };
 }
 
 function cameraOnPath(path, rig, t, aspect) {
@@ -45,7 +47,7 @@ function cameraOnPath(path, rig, t, aspect) {
         if (shotId === 1) ({ ro, ta, fov, roll } = { ...r, ...r.cutB });
         windActive = 1; animTime = t;
     }
-    return { camera: cameraPose(ro, ta, roll, fov, aspect, r.near, r.far), windActive, animTime, shotId };
+    return { camera: cameraPose(ro, ta, [Math.sin(roll), Math.cos(roll), 0], fov, aspect, r.near, r.far), windActive, animTime, shotId };
 }
 
 const frameSeed = (seed, index) => (seed ^ Math.imul(index + 1, 0x9E3779B9)) >>> 0;

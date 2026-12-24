@@ -162,7 +162,8 @@ priv fn settings(set: Vec<str>) -> std.json.Value fails { Stop } {
     for one in set {
         let pair = one.split("=")
         if pair.len() != 2 { fail Stop { message: "--set needs NAME=VALUE, not `$one`" } }
-        values.push(pair[0], number("set", pair[1])?)
+        let value = try { number("set", pair[1])? } catch { Stop { .. } => std.json.Value.Str { value: pair[1].clone() } }
+        values.push(pair[0], value)
     }
     values.finish()
 }

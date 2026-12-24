@@ -230,19 +230,20 @@ pub fn Library.bundle(lib: Library, source: str, items: Vec<Item>, docs: bool) -
 }
 
 /// Several files as one shader. A later file's declaration replaces an earlier one of the same name,
-/// and what `mainImage` does not reach, also through library code, is left out.
+/// and what neither `mainImage` nor a stage of its own reaches, also through library code, is left out.
 pub fn Library.compose(lib: Library, sources: Vec<str>, names: Vec<str>) -> str fails { Error } {
     let all: Vec<Item> = []
     let last: Map<str, u64> = Map.new()
+    let queue: Vec<str> = []
     for i in 0..sources.len() {
         for it in parse(sources[i], names[i])? {
             if !it.name.is_empty() { last.insert(it.name.clone(), all.len()) }
+            if it.name == "mainImage" || it.text.starts_with("@vertex") || it.text.starts_with("@fragment") { queue.push(it.name.clone()) }
             all.push(it.clone())
         }
     }
-    if !last.contains("mainImage") { fail Error { message: "${std.text.join(names, " + ")}: no `fn mainImage`" } }
+    if queue.is_empty() { fail Error { message: "${std.text.join(names, " + ")}: no `fn mainImage`" } }
     let picked: Set<str> = Set.new()
-    let queue: Vec<str> = ["mainImage"]
     let at: u64 = 0
     while at < queue.len() {
         let name = queue[at].clone()

@@ -1,0 +1,681 @@
+/// The terrain scene's geometry: a quadtree on a flat map or on the six faces of a cube-sphere, finest
+/// near the camera, whose neighbours never differ by more than one level and meet without a crack.
+/// After kenjinp/hello-terrain (balancing, seams) and SimonDev's ProceduralTerrain_Part10 (edge normals).
+namespace terrain
+
+pub const RADIUS: f64 = 200.0
+const HALF: f64 = 256.0
+/// Squares along a side of a patch. A power of two, so shared edges have the same coordinates to the bit.
+pub const GRID: u64 = 32
+const ROW: u64 = 33
+const MOST_PATCHES: u64 = 240
+const SPLIT: f64 = 2.05
+
+/// A right-handed face of the cube: `across` × `up` = `out`.
+@derive(Copy)
+struct Face { out: space.Vec3, across: space.Vec3, up: space.Vec3 }
+
+priv fn face(i: u32) -> Face {
+    let (out, across, up) = match i {
+        0 => (space.at(1.0, 0.0, 0.0), space.at(0.0, 0.0, -1.0), space.at(0.0, 1.0, 0.0)),
+        1 => (space.at(-1.0, 0.0, 0.0), space.at(0.0, 0.0, 1.0), space.at(0.0, 1.0, 0.0)),
+        2 => (space.at(0.0, 1.0, 0.0), space.at(1.0, 0.0, 0.0), space.at(0.0, 0.0, -1.0)),
+        3 => (space.at(0.0, -1.0, 0.0), space.at(1.0, 0.0, 0.0), space.at(0.0, 0.0, 1.0)),
+        4 => (space.at(0.0, 0.0, 1.0), space.at(1.0, 0.0, 0.0), space.at(0.0, 1.0, 0.0)),
+        _ => (space.at(0.0, 0.0, -1.0), space.at(-1.0, 0.0, 0.0), space.at(0.0, 1.0, 0.0)),
+    }
+    Face { out, across, up }
+}
+
+/// The point `u`, `v` (-1 to 1) of a face of the cube.
+priv fn Face.point(f: Face, u: f64, v: f64) -> space.Vec3 { f.out.plus(f.across.times(u)).plus(f.up.times(v)) }
+
+/// A point of the cube as a direction. Symmetric in the axes, so faces agree to the bit along their edges.
+priv fn direction(p: space.Vec3) -> space.Vec3 {
+    let x2 = p.x * p.x
+    let y2 = p.y * p.y
+    let z2 = p.z * p.z
+    space.at(
+        p.x * std.f64.sqrt(std.f64.max(0.0, 1.0 - 0.5 * (y2 + z2) + y2 * z2 / 3.0)),
+        p.y * std.f64.sqrt(std.f64.max(0.0, 1.0 - 0.5 * (z2 + x2) + z2 * x2 / 3.0)),
+        p.z * std.f64.sqrt(std.f64.max(0.0, 1.0 - 0.5 * (x2 + y2) + x2 * y2 / 3.0))).unit()
+}
+
+// ---------------------------------------------------------------- height
+
+/// The bits of a whole number as WGSL's `u32(i32(x))` has them.
+priv fn bits(x: f64) -> u32 { (if x < 0.0 { x + 4294967296.0 } else { x }).to_u32() }
+
+/// `pcg3d` of wgsl/hash.wgsl as a gradient, dotted with the way from its corner.
+priv fn gradient(ix: f64, iy: f64, iz: f64, fx: f64, fy: f64, fz: f64) -> f64 {
+    let x = bits(ix).wrapping_mul(1664525).wrapping_add(1013904223)
+    let y = bits(iy).wrapping_mul(1664525).wrapping_add(1013904223)
+    let z = bits(iz).wrapping_mul(1664525).wrapping_add(1013904223)
+    x = x.wrapping_add(y.wrapping_mul(z))
+    y = y.wrapping_add(z.wrapping_mul(x))
+    z = z.wrapping_add(x.wrapping_mul(y))
+    x = x ^ (x >> 16)
+    y = y ^ (y >> 16)
+    z = z ^ (z >> 16)
+    x = x.wrapping_add(y.wrapping_mul(z))
+    y = y.wrapping_add(z.wrapping_mul(x))
+    z = z.wrapping_add(x.wrapping_mul(y))
+    let scale = 2.0 / 16777216.0
+    ((x >> 8).to_f64() * scale - 1.0) * fx + ((y >> 8).to_f64() * scale - 1.0) * fy + ((z >> 8).to_f64() * scale - 1.0) * fz
+}
+
+priv fn fade(t: f64) -> f64 { t * t * t * (t * (t * 6.0 - 15.0) + 10.0) }
+priv fn mix(a: f64, b: f64, t: f64) -> f64 { a + (b - a) * t }
+
+pub fn noise(p: space.Vec3) -> f64 {
+    let x = std.f64.floor(p.x)
+    let y = std.f64.floor(p.y)
+    let z = std.f64.floor(p.z)
+    let fx = p.x - x
+    let fy = p.y - y
+    let fz = p.z - z
+    let u = fade(fx)
+    let v = fade(fy)
+    let low = mix(
+        mix(gradient(x, y, z, fx, fy, fz), gradient(x + 1.0, y, z, fx - 1.0, fy, fz), u),
+        mix(gradient(x, y + 1.0, z, fx, fy - 1.0, fz), gradient(x + 1.0, y + 1.0, z, fx - 1.0, fy - 1.0, fz), u), v)
+    let high = mix(
+        mix(gradient(x, y, z + 1.0, fx, fy, fz - 1.0), gradient(x + 1.0, y, z + 1.0, fx - 1.0, fy, fz - 1.0), u),
+        mix(gradient(x, y + 1.0, z + 1.0, fx, fy - 1.0, fz - 1.0), gradient(x + 1.0, y + 1.0, z + 1.0, fx - 1.0, fy - 1.0, fz - 1.0), u), v)
+    mix(low, high, fade(fz))
+}
+
+/// Turns and scales a point between octaves.
+priv fn octave(p: space.Vec3, scale: f64) -> space.Vec3 {
+    space.at(0.80 * p.y + 0.60 * p.z, -0.80 * p.x + 0.36 * p.y - 0.48 * p.z, -0.60 * p.x - 0.48 * p.y + 0.64 * p.z).times(scale)
+}
+
+priv fn fbm(start: space.Vec3, octaves: u64) -> f64 {
+    let p = start
+    let sum = 0.0
+    let part = 0.5
+    let all = 0.0
+    for _ in 0..octaves {
+        sum += part * noise(p)
+        all += part
+        part *= 0.5
+        p = octave(p, 2.03).plus(space.at(17.13, -3.71, 5.29))
+    }
+    sum / all
+}
+
+/// Sharp crests; each octave shows only where the one before it is high.
+priv fn ridged(start: space.Vec3, octaves: u64) -> f64 {
+    let p = start
+    let sum = 0.0
+    let part = 0.5
+    let all = 0.0
+    let weight = 1.0
+    for _ in 0..octaves {
+        let g = noise(p) * 1.32
+        let n = std.f64.max(0.0, 1.0 - std.f64.sqrt(g * g + 0.0055))
+        n *= n
+        sum += part * n * weight
+        all += part
+        weight = std.f64.clamp(n * 1.95, 0.0, 1.0)
+        part *= 0.5
+        p = octave(p, 2.07).plus(space.at(11.31, 7.19, -15.93))
+    }
+    sum / all
+}
+
+priv fn smoothstep(a: f64, b: f64, x: f64) -> f64 {
+    let t = std.f64.clamp((x - a) / (b - a), 0.0, 1.0)
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// Height over the ball in direction `d`, with one tall range across the edge and corner of the cube
+/// where the cameras look.
+priv fn ball_height(d: space.Vec3) -> f64 {
+    let q = d.times(2.8)
+    let w = d.times(2.4).plus(space.at(
+        fbm(q.plus(space.at(3.1, -1.7, 5.4)), 3),
+        fbm(q.plus(space.at(-4.2, 6.3, -2.8)), 3),
+        fbm(q.plus(space.at(7.5, 2.1, -6.1)), 3)).times(0.45))
+    let continent = fbm(w.times(0.85), 4)
+    let uplift = smoothstep(-0.18, 0.44, continent)
+    let ridges = ridged(w.times(2.15), 5)
+    let ribs = ridged(d.times(10.5).plus(space.at(1.2, -2.4, 0.8)), 4)
+    let crags = ridged(d.times(22.0).plus(space.at(-3.1, 1.9, -0.7)), 3)
+    let divide = (d.x - d.y) * 0.70710678 + 0.16 * fbm(d.times(5.8), 3)
+    let near = smoothstep(0.20, 0.78, d.z * 0.6 + 0.55 * (d.x + d.y) * 0.7071)
+    let crest = std.f64.exp(-(divide * divide) / 0.0065) * near * (5.6 + 4.4 * ridged(d.times(8.2), 4))
+    -2.6 + 2.5 * continent + uplift * (0.7 + 11.2 * std.f64.pow(ridges, 1.45)) + (0.28 + 0.72 * uplift) * (2.6 * ribs + 0.95 * crags) + crest
+}
+
+/// Height over the flat map, with a winding range across the seams at x = 0 and z = 0.
+priv fn flat_height(x: f64, z: f64) -> f64 {
+    let sx = x * 0.022
+    let sz = z * 0.022
+    let d = x - (14.0 * std.f64.sin(z * 0.032) + 5.5 * std.f64.sin(z * 0.079))
+    let flank = std.f64.exp(-(std.f64.sqrt(d * d + 2.2) - 1.48324) / (34.0 - 11.0 * smoothstep(-4.0, 4.0, d)))
+    let crest = 10.2 + 2.8 * std.f64.sin(z * 0.025) + 2.2 * noise(space.at(z * 0.048, 1.3, 4.7))
+    let warp = 0.58 * fbm(space.at(sx + 2.1, 0.37, sz - 1.4), 3)
+    let ridges = ridged(space.at(sx * 1.75 + warp, 0.71, sz * 1.75 - warp), 5)
+    let ribs = ridged(space.at(x * 0.058, 1.15, z * 0.058), 4)
+    let buttress = ridged(space.at(x * 0.13 - 2.3, 0.42, z * 0.13 + 1.7), 3)
+    let valley = smoothstep(20.0, 105.0, std.f64.abs(d)) * (2.2 + 10.5 * std.f64.pow(ridges, 1.45))
+    -1.9 + crest * flank + valley + (0.65 + 2.2 * flank) * ribs + (0.35 + 0.9 * flank) * buttress + 1.6 * fbm(space.at(sx, 0.25, sz), 3)
+}
+
+/// The ground in direction `d` from the middle of the ball.
+priv fn on_ball(d: space.Vec3, above: f64) -> space.Vec3 {
+    let u = d.unit()
+    u.times(RADIUS + ball_height(u) + above)
+}
+
+priv fn on_map(x: f64, z: f64) -> space.Vec3 { space.at(x, flat_height(x, z), z) }
+
+/// The ground at `u`, `v` of a face; the flat map has one face.
+priv fn ground(ball: bool, f: u32, u: f64, v: f64) -> space.Vec3 {
+    if ball { on_ball(direction(face(f).point(u, v)), 0.0) } else { on_map(u * HALF, -v * HALF) }
+}
+
+// ---------------------------------------------------------------- the quadtree
+
+/// Square `x`, `y` of the `2^level` along a face.
+@derive(Copy, std.Eq)
+pub struct Cell { pub face: u32, pub level: u32, pub x: u32, pub y: u32 }
+
+priv fn Cell.side(c: Cell) -> u32 { 1u32 << c.level }
+
+/// Where the grid line `i` of a cell runs, from -1 to 1. Exact.
+priv fn line(cell: u32, side: u32, i: f64) -> f64 { (cell.to_f64() + i / GRID.to_f64()) * (2.0 / side.to_f64()) - 1.0 }
+
+struct Node { cell: Cell, first_child: Option<u64> }
+
+pub struct Tree { ball: bool, nodes: Vec<Node> }
+
+priv fn Tree.new(ball: bool) -> Tree {
+    let nodes: Vec<Node> = []
+    for f in 0u32..(if ball { 6u32 } else { 1u32 }) { nodes.push(Node { cell: Cell { face: f, level: 0, x: 0, y: 0 }, first_child: .None }) }
+    Tree { ball, nodes }
+}
+
+/// Splits a node into its south-west, south-east, north-west and north-east quarters.
+priv fn Tree.split(mut t: Tree, node: u64) -> u64 {
+    if t.nodes[node].first_child is .Some(first) { return first }
+    let first = t.nodes.len()
+    let c = t.nodes[node].cell
+    t.nodes[node].first_child = .Some(first)
+    for k in 0u32..4u32 {
+        t.nodes.push(Node { cell: Cell { face: c.face, level: c.level + 1, x: c.x * 2 + k % 2, y: c.y * 2 + k / 2 }, first_child: .None })
+    }
+    first
+}
+
+/// The node of `cell`, or the larger leaf that covers it.
+priv fn Tree.find(t: Tree, cell: Cell) -> u64 {
+    let at = cell.face.to_u64()
+    for step in 0..cell.level {
+        let .Some(first) = t.nodes[at].first_child else { return at }
+        let bit = cell.level - 1 - step
+        at = first + ((cell.x >> bit) & 1).to_u64() + 2 * ((cell.y >> bit) & 1).to_u64()
+    }
+    at
+}
+
+/// Which of `cells` along a face holds `w`.
+priv fn cell_at(w: f64, cells: f64) -> u32 { std.f64.clamp(std.f64.floor((w + 1.0) * 0.5 * cells), 0.0, cells - 1.0).to_u32() }
+
+const STEPS: [(i64, i64); 4] = [(-1, 0), (1, 0), (0, -1), (0, 1)]
+
+/// The cell of the same size `dx`, `dy` further, also over an edge of the cube. None past the flat
+/// map, and none diagonally over a corner of the cube, where only three faces meet.
+priv fn Tree.beside(t: Tree, c: Cell, dx: i64, dy: i64) -> Option<Cell> {
+    let n = c.side().to_i64()
+    let x = c.x.to_i64() + dx
+    let y = c.y.to_i64() + dy
+    let out_x = x < 0 || x >= n
+    let out_y = y < 0 || y >= n
+    if !out_x && !out_y { return .Some(Cell { face: c.face, level: c.level, x: x.to_u32(), y: y.to_u32() }) }
+    if !t.ball || (out_x && out_y) { return .None }
+    let f = face(c.face)
+    let cells = n.to_f64()
+    let u = std.f64.clamp((x.to_f64() + 0.5) * 2.0 / cells - 1.0, -1.0, 1.0)
+    let v = std.f64.clamp((y.to_f64() + 0.5) * 2.0 / cells - 1.0, -1.0, 1.0)
+    // The middle of the shared edge, half a cell down the face on the other side.
+    let p = f.point(u, v).minus(f.out.times(1.0 / cells))
+    let side = if out_x { f.across.times(u) } else { f.up.times(v) }
+    let other: u32 = 0
+    for i in 0u32..6u32 { if face(i).out.dot(side) > 0.5 { other = i } }
+    let o = face(other)
+    .Some(Cell { face: other, level: c.level, x: cell_at(p.dot(o.across), cells), y: cell_at(p.dot(o.up), cells) })
+}
+
+priv fn Tree.leaves(t: Tree) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for i in 0..t.nodes.len() { if t.nodes[i].first_child is .None { out.push(i) } }
+    out
+}
+
+/// Splits leaves until none has a neighbour more than one level finer.
+priv fn Tree.balance(mut t: Tree) {
+    let queue = t.leaves()
+    let at: u64 = 0
+    while at < queue.len() {
+        let node = queue[at]
+        at += 1
+        if t.nodes[node].first_child is .Some(_) { continue }
+        let c = t.nodes[node].cell
+        for d in 0..4 {
+            let .Some(next) = t.beside(c, STEPS[d].0, STEPS[d].1) else { continue }
+            loop {
+                let other = t.find(next)
+                if t.nodes[other].cell.level + 1 >= c.level { break }
+                let first = t.split(other)
+                for k in 0u64..4u64 { queue.push(first + k) }
+            }
+        }
+    }
+}
+
+/// A sphere around the ground of a cell, and how large the cell is.
+priv fn bounds(ball: bool, c: Cell) -> (space.Vec3, f64, f64) {
+    let n = c.side()
+    let u0 = line(c.x, n, 0.0)
+    let v0 = line(c.y, n, 0.0)
+    let step = 2.0 / n.to_f64()
+    let middle = ground(ball, c.face, u0 + 0.5 * step, v0 + 0.5 * step)
+    if !ball { return (middle, step * 0.5 * HALF * 1.45 + 6.0, step * HALF) }
+    let f = face(c.face)
+    let chord = direction(f.point(u0 + step, v0 + step)).minus(direction(f.point(u0, v0))).length() * RADIUS
+    (middle, chord * 0.55 + 8.0, chord * 0.75)
+}
+
+/// How much a cell needs splitting for a camera at `eye`; nothing below the limit.
+priv fn need(ball: bool, c: Cell, eye: space.Vec3) -> f64 {
+    if c.level >= (if ball { 8 } else { 7 }) { return 0.0 }
+    let (middle, radius, size) = bounds(ball, c)
+    let facing = middle.unit().dot(eye.unit())
+    // From space the ball's outline needs level 3 everywhere that shows.
+    let outline = ball && c.level == 2 && eye.length() - RADIUS > 120.0 && facing > -0.25
+    if c.level < 2 || outline { return 1000.0 + size }
+    let score = size / std.f64.max(eye.minus(middle).length() - radius, 1.5)
+    if score > SPLIT { score } else { 0.0 }
+}
+
+/// Splits the neediest cell first until every cell is fine enough or the patches run out.
+pub fn around(ball: bool, eye: space.Vec3) -> Tree {
+    let t = Tree.new(ball)
+    let waiting: Vec<(u64, f64)> = []
+    for i in 0..t.nodes.len() { waiting.push((i, need(ball, t.nodes[i].cell, eye))) }
+    let patches = waiting.len()
+    while patches < MOST_PATCHES {
+        let best: u64 = 0
+        let most = 0.0
+        for i in 0..waiting.len() {
+            if waiting[i].1 > most {
+                most = waiting[i].1
+                best = i
+            }
+        }
+        if most == 0.0 { break }
+        let first = t.split(waiting[best].0)
+        waiting[best].1 = 0.0
+        for k in 0u64..4u64 { waiting.push((first + k, need(ball, t.nodes[first + k].cell, eye))) }
+        patches += 3
+    }
+    t.balance()
+    t
+}
+
+/// Levels that differ across all twelve edges and all eight corners of the cube: 3 on ±x, 2 on ±y, and
+/// a chequerboard of both on ±z.
+pub fn chequered(ball: bool) -> Tree {
+    let t = Tree.new(ball)
+    let at: u64 = 0
+    while at < t.nodes.len() {
+        let c = t.nodes[at].cell
+        let deeper = c.face < 2 || (c.face > 3 && (c.x + c.y) % 2 == 0)
+        if c.level < 2 || (c.level == 2 && deeper) { t.split(at) }
+        at += 1
+    }
+    t.balance()
+    t
+}
+
+/// A leaf and what its mesh must know about its surroundings. Sides are W, E, S, N and corners SW,
+/// SE, NW, NE; side `i` is bit `i` of a mask.
+pub struct Patch {
+    pub cell: Cell
+    /// Sides with a coarser neighbour.
+    pub stitch: u32
+    /// Sides on an edge of the cube.
+    pub cube: u32
+    /// The coarsest level that touches each side and each corner, this patch included.
+    pub sides: [u32; 4]
+    pub corners: [u32; 4]
+}
+
+pub fn Tree.patches(t: Tree) -> Vec<Patch> {
+    let out: Vec<Patch> = []
+    for node in t.leaves() {
+        let c = t.nodes[node].cell
+        let last = c.side() - 1
+        let p = Patch { cell: c, stitch: 0, cube: 0, sides: [c.level; 4], corners: [c.level; 4] }
+        let border: [bool; 4] = [c.x == 0, c.x == last, c.y == 0, c.y == last]
+        for d in 0..4 {
+            if t.ball && border[d] { p.cube += 1u32 << d.to_u32() }
+            if t.beside(c, STEPS[d].0, STEPS[d].1) is .Some(next) {
+                let level = t.nodes[t.find(next)].cell.level
+                p.sides[d] = level
+                if level < c.level { p.stitch += 1u32 << d.to_u32() }
+            }
+        }
+        for k in 0..4 {
+            let least = std.num.min(p.sides[k % 2], p.sides[2 + k / 2])
+            if t.beside(c, if k % 2 == 0 { -1 } else { 1 }, if k < 2 { -1 } else { 1 }) is .Some(next) {
+                least = std.num.min(least, t.nodes[t.find(next)].cell.level)
+            }
+            p.corners[k] = least
+        }
+        out.push(p)
+    }
+    out
+}
+
+pub fn Patch.bounds(p: Patch, ball: bool) -> (space.Vec3, f64) {
+    let (middle, radius, _) = bounds(ball, p.cell)
+    (middle, radius)
+}
+
+// ---------------------------------------------------------------- the mesh of a patch
+
+/// Places and normals of `ROW` by `ROW` points, from the south-west, row by row.
+pub struct Mesh { pub origin: space.Vec3, pub places: Vec<space.Vec3>, pub normals: Vec<space.Vec3> }
+
+/// A normal that depends only on the place and `level`, so every patch that shares the place agrees.
+priv fn edge_normal(ball: bool, p: space.Vec3, level: u32) -> space.Vec3 {
+    let cells = (1u32 << level).to_f64() * GRID.to_f64()
+    if !ball {
+        let step = 2.0 * HALF / cells
+        return space.at(
+            flat_height(p.x - step, p.z) - flat_height(p.x + step, p.z), 2.0 * step,
+            flat_height(p.x, p.z - step) - flat_height(p.x, p.z + step)).unit()
+    }
+    let step = 1.55 / cells
+    let d = p.unit()
+    let reference = if std.f64.abs(d.y) > 0.9 { space.at(1.0, 0.0, 0.0) } else { space.at(0.0, 1.0, 0.0) }
+    let east = reference.cross(d).unit()
+    let north = d.cross(east)
+    slope(d, east.times(step)).cross(slope(d, north.times(step))).unit()
+}
+
+/// The way over the ground from one side of `d` to the other.
+priv fn slope(d: space.Vec3, way: space.Vec3) -> space.Vec3 { on_ball(d.plus(way), 0.0).minus(on_ball(d.minus(way), 0.0)) }
+
+pub fn Patch.mesh(p: Patch, ball: bool) -> Mesh {
+    let c = p.cell
+    let n = c.side()
+    // One more point on each side gives the points inside their normals.
+    let wide = ROW + 2
+    let around: Vec<space.Vec3> = []
+    for i in 0..wide * wide {
+        around.push(ground(ball, c.face, line(c.x, n, (i % wide).to_f64() - 1.0), line(c.y, n, (i / wide).to_f64() - 1.0)))
+    }
+    let places: Vec<space.Vec3> = []
+    let normals: Vec<space.Vec3> = []
+    for j in 0..ROW {
+        for i in 0..ROW {
+            let at = (j + 1) * wide + i + 1
+            places.push(around[at])
+            let side_x: Option<u64> = if i == 0 { .Some(0) } else if i == GRID { .Some(1) } else { .None }
+            let side_y: Option<u64> = if j == 0 { .Some(0) } else if j == GRID { .Some(1) } else { .None }
+            let level = if side_x is .Some(x) {
+                if side_y is .Some(y) { p.corners[y * 2 + x] } else { p.sides[x] }
+            } else if side_y is .Some(y) { p.sides[2 + y] } else {
+                normals.push(around[at + 1].minus(around[at - 1]).cross(around[at + wide].minus(around[at - wide])).unit())
+                continue
+            }
+            normals.push(edge_normal(ball, around[at], level))
+        }
+    }
+    // Along a coarser neighbour every second point lies on the neighbour's straight edge.
+    for d in 0u64..4u64 {
+        if (p.stitch >> d.to_u32()) & 1 == 0 { continue }
+        for k in 0..GRID / 2 {
+            let at = edge_point(d, 2 * k + 1)
+            let a = edge_point(d, 2 * k)
+            let b = edge_point(d, 2 * k + 2)
+            places[at] = places[a].plus(places[b]).times(0.5)
+            normals[at] = normals[a].plus(normals[b]).unit()
+        }
+    }
+    let middle = ground(ball, c.face, line(c.x, n, 0.5 * GRID.to_f64()), line(c.y, n, 0.5 * GRID.to_f64()))
+    Mesh { origin: middle, places, normals }
+}
+
+/// The index of point `k` along side `d`.
+priv fn edge_point(d: u64, k: u64) -> u64 {
+    match d {
+        0 => k * ROW,
+        1 => k * ROW + GRID,
+        2 => k,
+        _ => GRID * ROW + k,
+    }
+}
+
+/// Triangles of a patch. Along the sides in `stitch`, blocks of two by two squares become a fan that
+/// skips the points the coarser neighbour does not have.
+pub fn triangles(stitch: u32) -> Vec<u16> {
+    let out: Vec<u16> = []
+    let blocks = GRID / 2
+    for block in 0..blocks * blocks {
+        let mx = block % blocks
+        let my = block / blocks
+        let corner = 2 * my * ROW + 2 * mx
+        let west = mx == 0 && stitch & 1 != 0
+        let east = mx + 1 == blocks && stitch & 2 != 0
+        let south = my == 0 && stitch & 4 != 0
+        let north = my + 1 == blocks && stitch & 8 != 0
+        if !(west || east || south || north) {
+            for a in [corner, corner + 1, corner + ROW, corner + ROW + 1] {
+                for i in [a, a + 1, a + ROW + 1, a, a + ROW + 1, a + ROW] { out.push(i.to_u16()) }
+            }
+            continue
+        }
+        let ring: Vec<u64> = [corner]
+        if !south { ring.push(corner + 1) }
+        ring.push(corner + 2)
+        if !east { ring.push(corner + ROW + 2) }
+        ring.push(corner + 2 * ROW + 2)
+        if !north { ring.push(corner + 2 * ROW + 1) }
+        ring.push(corner + 2 * ROW)
+        if !west { ring.push(corner + ROW) }
+        for k in 0..ring.len() {
+            for i in [corner + ROW + 1, ring[k], ring[(k + 1) % ring.len()]] { out.push(i.to_u16()) }
+        }
+    }
+    out
+}
+
+// ---------------------------------------------------------------- cameras
+
+pub struct Camera { pub eye: space.Vec3, pub target: space.Vec3, pub up: space.Vec3 }
+
+@derive(Copy)
+pub enum Shot { Orbit, CubeEdge, CubeCorner, MidAltitude, Sweep, GroundRidge }
+
+/// What the user's hand adds to a shot: a turn, a tilt and a factor on the distance.
+@derive(Copy)
+pub struct Hand { pub yaw: f64, pub pitch: f64, pub away: f64 }
+
+const UP: space.Vec3 = space.Vec3 { x: 0.0, y: 1.0, z: 0.0 }
+
+pub fn flat_camera(shot: Shot, time: f64, h: Hand) -> Camera {
+    let (eye, target) = match shot {
+        .Orbit => {
+            let angle = 0.46 + h.yaw
+            let far = 112.0 * h.away
+            (space.at(std.f64.sin(angle) * far, 36.0 + h.pitch * 20.0, -std.f64.cos(angle) * far), space.at(-4.0, 5.5, 24.0))
+        },
+        .CubeEdge => (space.at(2.5 + h.yaw * 25.0, 26.0 + h.pitch * 10.0, -58.0 * h.away), space.at(0.0, 8.0, 10.0)),
+        .CubeCorner => (space.at(24.0 + h.yaw * 20.0, 32.0 + h.pitch * 10.0, -34.0 * h.away), space.at(0.0, 6.0, 0.0)),
+        .MidAltitude => (space.at(42.0 + h.yaw * 25.0, 34.0 + h.pitch * 10.0, -76.0 * h.away), space.at(0.0, 7.0, 12.0)),
+        .Sweep => {
+            let rest = 0.5 + 0.5 * std.f64.cos(time * 0.45)
+            let x = 15.0 + rest * 75.0 + h.yaw * 18.0
+            let z = -28.0 - rest * 110.0
+            (space.at(x, std.f64.max(16.0 + rest * 70.0 + h.pitch * 10.0, flat_height(x, z) + 4.5), z), space.at(0.0, 8.5, 16.0))
+        },
+        .GroundRidge => {
+            let x = 15.0 + h.yaw * 14.0
+            let z = -27.0 * h.away
+            (space.at(x, std.f64.max(flat_height(x, z) + 6.5, 16.5 + h.pitch * 8.0), z), space.at(-2.0, flat_height(0.0, 12.0) + 1.5, 14.0))
+        },
+    }
+    Camera { eye, target, up: UP }
+}
+
+/// Stands and looks in two directions from the middle of the ball, each with a height over the ground.
+priv fn stand(from: space.Vec3, above: f64, to: space.Vec3, over: f64) -> Camera {
+    Camera { eye: on_ball(from, above), target: on_ball(to, over), up: from.unit() }
+}
+
+pub fn ball_camera(shot: Shot, time: f64, h: Hand) -> Camera {
+    match shot {
+        .Orbit => {
+            let angle = 0.62 + h.yaw
+            let rise = 0.48 + h.pitch * 0.5
+            let c = std.f64.cos(rise)
+            let eye = space.at(c * std.f64.cos(angle), std.f64.sin(rise), c * std.f64.sin(angle)).times(560.0 * h.away)
+            Camera { eye, target: space.at(0.0, 0.0, 0.0), up: UP }
+        },
+        .CubeEdge => stand(space.at(1.06 + h.yaw * 0.3, 0.86 + h.pitch * 0.25, -0.08), 24.0 * h.away, space.at(1.0, 1.0, 0.34), 1.5),
+        .CubeCorner => stand(space.at(1.22 + h.yaw * 0.25, 0.78 + h.pitch * 0.25, 0.62), 17.5 * h.away, space.at(0.62, 0.72, 0.88), 2.0),
+        .MidAltitude => stand(space.at(0.82 + h.yaw * 0.3, 0.72 + h.pitch * 0.25, 0.18), 46.0 * h.away, space.at(0.66, 0.68, 0.52), 0.0),
+        .Sweep => {
+            // From orbit over the edge and the corner of the cube down to the ridge.
+            let s = 0.5 - 0.5 * std.f64.cos(time * 0.42)
+            let from = space.at(0.78 + 0.14 * s + h.yaw * 0.2, 0.62 + 0.18 * s + h.pitch * 0.2, 0.28 + 0.34 * s)
+            let low = stand(from, 340.0 * std.f64.pow(1.0 - s, 2.4) + 7.5, space.at(0.65, 0.65, 0.56), 0.5)
+            if s < 0.35 { Camera { eye: low.eye, target: space.at(0.0, 0.0, 0.0), up: UP } } else { low }
+        },
+        .GroundRidge => stand(space.at(0.78 + h.yaw * 0.12, 0.72 + h.pitch * 0.12, 0.42), 6.5 * h.away, space.at(0.62, 0.62, 0.54), 1.8),
+    }
+}
+
+// ---------------------------------------------------------------- tests
+
+/// What one patch has at a point that others may share.
+@derive(Copy)
+struct Shared { place: space.Vec3, normal: space.Vec3, face: u32, level: u32 }
+
+/// Every point on the border of every patch, by its exact place on the cube before the ground lifts it.
+priv fn shared_points(t: Tree) -> Map<(i64, i64, i64), Vec<Shared>> {
+    let out: Map<(i64, i64, i64), Vec<Shared>> = Map.new()
+    let whole = 32768.0
+    for p in t.patches() {
+        let m = p.mesh(t.ball)
+        let n = p.cell.side()
+        for d in 0u64..4u64 {
+            for k in 0..ROW {
+                if (p.stitch >> d.to_u32()) & 1 == 1 && k % 2 == 1 { continue }
+                let at = edge_point(d, k)
+                let on = face(p.cell.face).point(line(p.cell.x, n, (at % ROW).to_f64()), line(p.cell.y, n, (at / ROW).to_f64())).times(whole)
+                let key = (on.x.to_i64(), on.y.to_i64(), on.z.to_i64())
+                let list = out.get_cloned(key) ?? []
+                list.push(Shared { place: m.places[at], normal: m.normals[at], face: p.cell.face, level: p.cell.level })
+                out.insert(key, list)
+            }
+        }
+    }
+    out
+}
+
+/// The widest gap in metres and the sharpest crease in degrees between patches that share a point, and
+/// how many points on edges of the cube have patches of two levels.
+priv fn seams(t: Tree) -> (f64, f64, u64) {
+    let gap = 0.0
+    let crease = 0.0
+    let mixed: u64 = 0
+    let points = shared_points(t)
+    for all in points.values() {
+        let differs = false
+        for s in all {
+            gap = std.f64.max(gap, s.place.minus(all[0].place).length())
+            crease = std.f64.max(crease, std.f64.acos(std.f64.clamp(s.normal.dot(all[0].normal), -1.0, 1.0)) * 57.29577951308232)
+            if s.face != all[0].face && s.level != all[0].level { differs = true }
+        }
+        if differs { mixed += 1 }
+    }
+    (gap, crease, mixed)
+}
+
+priv fn balanced(t: Tree) -> bool {
+    for p in t.patches() {
+        for d in 0..4 {
+            if t.beside(p.cell, STEPS[d].0, STEPS[d].1) is .Some(next) {
+                if t.nodes[t.find(next)].cell.level + 1 < p.cell.level { return false }
+            }
+        }
+    }
+    true
+}
+
+test "neighbours over the cube's edges see each other" {
+    let t = Tree.new(true)
+    for f in 0u32..6u32 {
+        for i in 0u32..64u32 {
+            let c = Cell { face: f, level: 3, x: i % 8, y: i / 8 }
+            for d in 0..4 {
+                let back = false
+                if t.beside(c, STEPS[d].0, STEPS[d].1) is .Some(next) {
+                    for e in 0..4 { if t.beside(next, STEPS[e].0, STEPS[e].1) == .Some(c) { back = true } }
+                }
+                assert back
+            }
+        }
+    }
+}
+
+test "levels that differ over every cube edge leave no crack and no crease" {
+    let t = chequered(true)
+    assert balanced(t)
+    let (gap, crease, mixed) = seams(t)
+    assert gap < 1e-9
+    assert crease < 1e-4
+    assert mixed > 100
+}
+
+test "patches around a camera are balanced and closed" {
+    let still = Hand { yaw: 0.0, pitch: 0.0, away: 1.0 }
+    for (ball, camera) in [
+        (true, ball_camera(.CubeCorner, 0.0, still)), (true, ball_camera(.GroundRidge, 0.0, still)),
+        (false, flat_camera(.Orbit, 0.0, still)), (false, flat_camera(.GroundRidge, 0.0, still)),
+    ] {
+        let t = around(ball, camera.eye)
+        assert balanced(t)
+        let (gap, crease, _) = seams(t)
+        assert gap < 1e-9
+        assert crease < 1e-4
+    }
+}
+
+priv fn square(point: u16) -> (i64, i64) { ((point.to_u64() % ROW).to_i64(), (point.to_u64() / ROW).to_i64()) }
+
+test "the triangles of every stitch cover the patch once" {
+    for stitch in 0u32..16u32 {
+        let all = triangles(stitch)
+        let twice: i64 = 0
+        for i in 0..all.len() / 3 {
+            let (ax, ay) = square(all[i * 3])
+            let (bx, by) = square(all[i * 3 + 1])
+            let (cx, cy) = square(all[i * 3 + 2])
+            let area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
+            assert area > 0
+            twice += area
+        }
+        assert twice == 2 * 32 * 32
+        for d in 0u64..4u64 {
+            if (stitch >> d.to_u32()) & 1 == 0 { continue }
+            for k in 0..GRID / 2 { assert !all.contains(edge_point(d, 2 * k + 1).to_u16()) }
+        }
+    }
+}

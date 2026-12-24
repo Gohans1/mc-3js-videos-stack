@@ -1,0 +1,21 @@
+/// Three numbers as a place, a direction or a colour.
+namespace space
+
+@derive(Copy)
+pub struct Vec3 { pub x: f64, pub y: f64, pub z: f64 }
+
+pub fn at(x: f64, y: f64, z: f64) -> Vec3 { Vec3 { x, y, z } }
+
+pub fn Vec3.plus(a: Vec3, b: Vec3) -> Vec3 { at(a.x + b.x, a.y + b.y, a.z + b.z) }
+pub fn Vec3.minus(a: Vec3, b: Vec3) -> Vec3 { at(a.x - b.x, a.y - b.y, a.z - b.z) }
+pub fn Vec3.times(a: Vec3, k: f64) -> Vec3 { at(a.x * k, a.y * k, a.z * k) }
+pub fn Vec3.dot(a: Vec3, b: Vec3) -> f64 { a.x * b.x + a.y * b.y + a.z * b.z }
+pub fn Vec3.cross(a: Vec3, b: Vec3) -> Vec3 { at(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x) }
+pub fn Vec3.length(a: Vec3) -> f64 { std.f64.sqrt(a.dot(a)) }
+pub fn Vec3.toward(a: Vec3, b: Vec3, t: f64) -> Vec3 { a.plus(b.minus(a).times(t)) }
+
+/// Length one; up for no direction at all.
+pub fn Vec3.unit(a: Vec3) -> Vec3 {
+    let length = a.length()
+    if length > 1e-8 { a.times(1.0 / length) } else { at(0.0, 1.0, 0.0) }
+}

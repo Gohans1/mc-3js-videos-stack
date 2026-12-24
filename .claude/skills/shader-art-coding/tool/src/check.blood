@@ -2,7 +2,7 @@
 namespace check
 
 @derive(std.Json)
-priv struct Unit { at: str, code: str, modes: Vec<i64>, qualities: Vec<i64>, knobs: Vec<std.json.Value> }
+priv struct Unit { at: str, code: str, whole: bool, modes: Vec<i64>, qualities: Vec<i64>, knobs: Vec<std.json.Value> }
 
 @derive(std.Json)
 priv struct Job { host: str, units: Vec<Unit> }
@@ -21,7 +21,7 @@ priv fn helpers(lib: library.Library, code: str, at: str) -> Unit fails { librar
     }
     if !has_map { whole.push(MAP) }
     if !has_main { whole.push(MAIN) }
-    Unit { at: at.clone(), code: lib.bundle(whole, library.parse(whole, at)?, false)?, modes: [0], qualities: [], knobs: [] }
+    Unit { at: at.clone(), code: lib.bundle(whole, library.parse(whole, at)?, false)?, whole: false, modes: [0], qualities: [], knobs: [] }
 }
 
 priv fn scene_units(scene: scenes.Scene, at: str, mut units: Vec<Unit>) {
@@ -42,10 +42,14 @@ priv fn scene_units(scene: scenes.Scene, at: str, mut units: Vec<Unit>) {
         units.push(Unit {
             at: if image { at.clone() } else { "$at/$stage" }
             code: code.clone()
+            whole: false
             modes: if image { modes.clone() } else { [0] }
             qualities: if image { qualities.clone() } else { [] }
             knobs: knobs.clone()
         })
+    }
+    for (name, code) in scene.modules {
+        units.push(Unit { at: "$at/$name", code: code.clone(), whole: true, modes: [0], qualities: [], knobs: [] })
     }
 }
 
@@ -65,7 +69,7 @@ pub fn files(lib: library.Library, paths: Vec<str>, defs: bool, standalone: bool
     for path in paths {
         let code = library.read(path)?
         errors += report(lint.shader(code, path, !defs)?)
-        if standalone { units.push(Unit { at: path.clone(), code, modes: [0], qualities: [], knobs: [] }) }
+        if standalone { units.push(Unit { at: path.clone(), code, whole: false, modes: [0], qualities: [], knobs: [] }) }
         else if defs { units.push(helpers(lib, code, path)?) }
         else { scene_units(scenes.load(lib, lib.root, path)?, path, mut units) }
     }

@@ -7,7 +7,7 @@ addEventListener('error', event => tell(`error: ${event.message} (${event.lineno
 async function check({ units, host }) {
     const card = await Gpu.open(new OffscreenCanvas(1, 1), message => tell('error: ' + message));
     let built = 0, bad = 0;
-    for (const { at, code, modes, qualities, knobs } of units) {
+    for (const { at, code, whole, modes, qualities, knobs } of units) {
         const failures = new Map();
         for (const mode of modes) for (const level of qualities.length ? qualities : [null]) for (const live of knobs.length ? [false, true] : [false]) {
             let made = setConst(code, 'DEBUG_MODE', mode);
@@ -15,7 +15,7 @@ async function check({ units, host }) {
             if (live) made = withKnobs(made, knobs);
             built++;
             const settings = [mode && `DEBUG_MODE=${mode}`, level !== null && `QUALITY=${level}`, live && 'live knobs'].filter(Boolean).join(', ');
-            await card.module(at, `${made}\n${host}`).catch(error => failures.has(error.message) || failures.set(error.message, settings));
+            await card.module(at, whole ? made : `${made}\n${host}`).catch(error => failures.has(error.message) || failures.set(error.message, settings));
         }
         for (const [message, settings] of failures) { bad++; await tell(`error: ${message}${settings ? ` (${settings})` : ''}`); }
     }

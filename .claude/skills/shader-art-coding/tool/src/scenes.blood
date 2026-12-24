@@ -7,8 +7,10 @@ namespace scenes
 pub struct Scene {
     pub name: str
     pub json: std.json.Value
-    /// The complete image shader, then every pass.
+    /// The image shader, then every pass, without the host's part.
     pub shaders: Vec<(str, str)>
+    /// Modules that bring their own entry points and bindings, for a scene that draws meshes.
+    pub modules: Vec<(str, str)>
 }
 
 /// Template names, then multipass scene names, each in order.
@@ -61,7 +63,7 @@ priv fn single(lib: library.Library, name: str, path: str, code: str) -> Scene f
     let out = std.json.object()
     out.push("image", text(image))
     controls(mut out, [Source { path: path.clone(), code: code.clone() }], [image.clone()], .None)
-    Scene { name: name.clone(), json: out.finish(), shaders: [("image", image)] }
+    Scene { name: name.clone(), json: out.finish(), shaders: [("image", image)], modules: [] }
 }
 
 priv fn multipass(lib: library.Library, root: str, name: str) -> Scene needs { std.sys.Fs } fails { library.Error } {
@@ -75,34 +77,47 @@ priv fn multipass(lib: library.Library, root: str, name: str) -> Scene needs { s
     let sources: Vec<Source> = []
     let shaders: Vec<(str, str)> = []
     let out = std.json.object()
-    let image = shader(lib, root, folder, scene.get_view("image"), mut sources)?
-    out.push("image", text(image))
-    shaders.push(("image", image))
-    let passes = std.json.object()
-    if scene.get_view("passes") is .Some(.Object { keys, values }) {
-        for i in 0..keys.len() {
-            let code = shader(lib, root, folder, .Some(values.get(i)), mut sources)?
-            passes.push(keys.get(i), text(code))
-            shaders.push((keys.get(i).clone(), code))
-        }
-    }
-    out.push("passes", passes.finish())
+    let modules = pieces(lib, root, folder, scene.get_view("modules"), mut sources)?
+    if scene.get_view("image") is .Some(spec) {
+        let image = shader(lib, root, folder, spec, mut sources)?
+        out.push("image", text(image))
+        shaders.push(("image", image))
+    } else if modules.is_empty() { fail library.Error { message: "$file: `image` is missing" } }
+    let passes = pieces(lib, root, folder, scene.get_view("passes"), mut sources)?
+    out.push("passes", codes_by_name(passes))
+    out.push("modules", codes_by_name(modules))
+    for p in passes { shaders.push(p.clone()) }
     if scene is .Object { keys, values } {
         for i in 0..keys.len() {
-            if keys.get(i) != "image" && keys.get(i) != "passes" && keys.get(i) != "labels" { out.push(keys.get(i), values.get(i)) }
+            let drawn: Vec<str> = ["image", "passes", "modules", "labels"]
+            if !drawn.contains(keys.get(i)) { out.push(keys.get(i), values.get(i)) }
         }
     }
     let codes: Vec<str> = []
     for s in shaders { codes.push(s.1.clone()) }
     controls(mut out, sources, codes, scene.get_view("labels"))
-    Scene { name: name.clone(), json: out.finish(), shaders }
+    Scene { name: name.clone(), json: out.finish(), shaders, modules }
 }
 
-/// One pass: its files composed, its constants set, its library code added.
-priv fn shader(lib: library.Library, root: str, folder: str, spec: Option<view std.json.Value>, mut sources: Vec<Source>) -> str needs { std.sys.Fs } fails { library.Error } {
+/// The shaders of `passes` or `modules`, by name.
+priv fn pieces(lib: library.Library, root: str, folder: str, specs: Option<view std.json.Value>, mut sources: Vec<Source>) -> Vec<(str, str)> needs { std.sys.Fs } fails { library.Error } {
+    let out: Vec<(str, str)> = []
+    if specs is .Some(.Object { keys, values }) {
+        for i in 0..keys.len() { out.push((keys.get(i).clone(), shader(lib, root, folder, values.get(i), mut sources)?)) }
+    }
+    out
+}
+
+priv fn codes_by_name(all: Vec<(str, str)>) -> std.json.Value {
+    let out = std.json.object()
+    for (name, code) in all { out.push(name, text(code)) }
+    out.finish()
+}
+
+/// One shader: its files composed, its constants set, its library code added.
+priv fn shader(lib: library.Library, root: str, folder: str, it: view std.json.Value, mut sources: Vec<Source>) -> str needs { std.sys.Fs } fails { library.Error } {
     let codes: Vec<str> = []
     let paths: Vec<str> = []
-    let .Some(it) = spec else { fail library.Error { message: "$folder/scene.json: `image` is missing" } }
     if it.get_view("files") is .Some(.List { items }) {
         for i in 0..items.len() {
             if items.get(i).as_str() is .Some(file) {
@@ -157,8 +172,11 @@ priv fn const_value(code: str, name: str) -> Option<str> {
     .None
 }
 
-/// Whether `code` compares DEBUG_MODE with `mode`.
-priv fn uses_mode(codes: Vec<str>, mode: u64) -> bool { codes[0].contains("DEBUG_MODE == $mode") }
+/// Whether the image shader compares DEBUG_MODE with `mode`. A scene of modules names its modes itself.
+priv fn has_mode(codes: Vec<str>, labels: Option<view std.json.Value>, mode: u64) -> bool {
+    if !codes.is_empty() { return codes[0].contains("DEBUG_MODE == $mode") }
+    if labels is .Some(own) { own.get_view("$mode") is .Some(_) } else { false }
+}
 
 /// The text after `mode` in the comment on DEBUG_MODE: `0 final | 2 normals`.
 priv fn legend(comment: str, mode: u64) -> Option<str> {
@@ -206,7 +224,7 @@ priv fn controls(mut out: std.json.ObjectBuilder, sources: Vec<Source>, codes: V
     }
     let modes: Vec<std.json.Value> = []
     for mode in 0u64..10u64 {
-        if mode != 0 && !uses_mode(codes, mode) { continue }
+        if mode != 0 && !has_mode(codes, labels, mode) { continue }
         let label = if mode == 0 { "Final" } else { legend(comment, mode) ?? "Debug $mode" }
         for line in tagged(sources, "mode") {
             if mode != 0 && line.starts_with("$mode ") { label = line["$mode ".len()..].clone() }
@@ -222,7 +240,7 @@ priv fn controls(mut out: std.json.ObjectBuilder, sources: Vec<Source>, codes: V
     out.push("modes", array(modes))
 
     let qualities: Vec<str> = []
-    let normal = const_value(codes[0], "QUALITY")
+    let normal: Option<str> = if codes.is_empty() { .None } else { const_value(codes[0], "QUALITY") }
     for line in tagged(sources, "variant") {
         if line.starts_with("QUALITY=") { qualities.push(line[8..].clone()) }
     }
@@ -284,6 +302,15 @@ priv fn scripts(root: str, files: Vec<str>) -> str needs { std.sys.Fs } fails { 
     std.text.join(out, "\n")
 }
 
+/// The geometry program as base64.
+priv fn wasm(root: str) -> str needs { std.sys.Fs } fails { library.Error } {
+    let path = "$root/tool/dist/geometry.wasm"
+    let bytes = try { std.sys.Fs.read(path)? } catch {
+        std.sys.IoError { kind, .. } => fail library.Error { message: "cannot read $path: $kind; build it with tool/build.ps1" },
+    }
+    std.enc.base64_str(bytes, .Standard)
+}
+
 /// JSON that can stand inside a `<script>` element.
 priv fn embedded(data: str) -> str { data.replace("</", "<\\/") }
 
@@ -291,9 +318,14 @@ priv fn embedded(data: str) -> str { data.replace("</", "<\\/") }
 pub fn page(root: str, all: Vec<Scene>, job: Option<str>) -> str needs { std.sys.Fs } fails { library.Error } {
     let scenes = std.json.object()
     let files: Vec<str> = ["viewer/gpu.js", "viewer/source.js", "viewer/camera.js"]
+    let extra = ""
     for s in all {
         scenes.push(s.name, s.json)
         if s.json.get_view("renderer") is .Some(.Str { value }) { files.push("multipass/${s.name}/$value") }
+        if s.json.get_view("geometry") is .Some(_) && extra.is_empty() {
+            files.push("viewer/geometry.js")
+            extra = "<script type=\"text/plain\" id=\"geometry\">${wasm(root)?}</script>\n"
+        }
     }
     files.push("viewer/viewer.js")
     if job is .Some(_) { files.push("viewer/harness.js") }
@@ -303,10 +335,8 @@ pub fn page(root: str, all: Vec<Scene>, job: Option<str>) -> str needs { std.sys
     let html = library.read("$root/viewer/viewer.html")?
         .replace("/*CATALOG*/", embedded(catalog.finish().encode()))
         .replace("/*SCRIPTS*/", scripts(root, files)?)
-    if job is .Some(data) {
-        return html.replace("<script type=\"module\">", "<script type=\"application/json\" id=\"job\">${embedded(data)}</script>\n<script type=\"module\">")
-    }
-    html
+    if job is .Some(data) { extra.push("<script type=\"application/json\" id=\"job\">${embedded(data)}</script>\n") }
+    html.replace("<script type=\"module\">", "$extra<script type=\"module\">")
 }
 
 /// A page that only compiles.
