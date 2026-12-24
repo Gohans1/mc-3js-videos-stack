@@ -6,10 +6,10 @@ Package {
     deps: [
         Dep { name: "protocol", source: .Path { path: "../protocol" } },
         Dep { name: "app", source: .Path { path: "../app" } },
-        Dep { name: "ui", source: .Git { url: "https://github.com/anomalyco/blood", rev: "e586e2d8076a789720155edb95ad0f23c80dc050", path: "pkg/ui" }, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] },
-        Dep { name: "ui.app", source: .Git { url: "https://github.com/anomalyco/blood", rev: "e586e2d8076a789720155edb95ad0f23c80dc050", path: "pkg/ui/app" }, allow_ffi: true },
-        Dep { name: "http", source: .Git { url: "https://github.com/anomalyco/blood", rev: "e586e2d8076a789720155edb95ad0f23c80dc050", path: "pkg/http" }, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] },
-        Dep { name: "image", source: .Git { url: "https://github.com/anomalyco/blood", rev: "e586e2d8076a789720155edb95ad0f23c80dc050", path: "pkg/image" } },
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] },
+        Dep { name: "ui.app", source: .Blood, allow_ffi: true },
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] },
+        Dep { name: "image", source: .Blood },
     ]
     ffi: Ffi {
         symbols: ["bsd_*"]

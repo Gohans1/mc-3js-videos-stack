@@ -1,0 +1,2 @@
+*.blood text eol=lf
+/package.lock text eol=lf
