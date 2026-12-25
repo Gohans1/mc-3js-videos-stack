@@ -1,0 +1,75 @@
+/// Turning text into the words that are compared.
+namespace bm25
+
+/// Lower-case runs of letters and digits; `boxOpen` is two words.
+pub fn plain(text: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let word = ""
+    let after_small = false
+    for i in 0..text.len() {
+        let c = text.byte(i)
+        let small = c >= 'a' && c <= 'z'
+        let big = c >= 'A' && c <= 'Z'
+        let counts = small || big || (c >= '0' && c <= '9')
+        if (!counts || (big && after_small)) && !word.is_empty() {
+            out.push(word)
+            word = ""
+        }
+        if counts { word.push_byte(std.text.ascii_lower(c)) }
+        after_small = small
+    }
+    if !word.is_empty() { out.push(word) }
+    out
+}
+
+priv fn cut(word: str, ends: u64) -> str { word[..word.len() - ends].clone() }
+
+/// Whether the last two letters are one consonant twice, which `-ing` and `-ed` cause.
+priv fn is_doubled(w: str) -> bool {
+    let last = w.byte(w.len() - 1)
+    last == w.byte(w.len() - 2) && !"aeioulsz".contains(w[w.len() - 1..])
+}
+
+/// `running`, `runs` and `run` are one word. `word` is lower case.
+pub fn stem(word: str) -> str {
+    let w = word.clone()
+    if (w.len() == 4 && w.ends_with("ies")) || (w.len() == 5 && w.ends_with("ying")) { w = "${w[..1]}ie" } else if w.ends_with("ies") { w = "${cut(w, 3)}y" }
+    if w.len() > 4 {
+        if w.ends_with("ing") { w = cut(w, 3) } else if w.ends_with("ed") || w.ends_with("es") { w = cut(w, 2) }
+    }
+    if w.len() > 3 && is_doubled(w) { w = cut(w, 1) }
+    if w.len() > 3 && w.ends_with("s") && !w.ends_with("ss") { w = cut(w, 1) }
+    if w.len() > 3 {
+        if w.ends_with("ie") { w = cut(w, 2) } else if w.ends_with("y") || w.ends_with("e") { w = cut(w, 1) }
+    }
+    w
+}
+
+pub fn words(text: str) -> Vec<str> { [stem(word) for word in plain(text)] }
+
+/// Whether `text` has a letter English does not: the words here are English only.
+pub fn is_foreign(text: str) -> bool {
+    for c in text.chars() { if c > 127 && std.text.is_alphabetic(std.text.Char(c)) { return true } }
+    false
+}
+
+test "only letters make a text foreign" {
+    assert is_foreign("cửa") && is_foreign("дверь")
+    assert !is_foreign("door – 2 × “slam” 🩸")
+}
+
+test "text splits at anything but letters and digits, and inside boxOpen" {
+    assert plain("boxOpen_02.wav: Door-Slam!") == ["box", "open", "02", "wav", "door", "slam"]
+    assert plain("cửa HDRI") == ["c", "a", "hdri"]
+    assert plain("") == Vec<str>.new()
+}
+
+/// What the original's `stem` answers.
+test "stems" {
+    let cases: Vec<(str, str)> = [
+        ("dies", "die"), ("dying", "die"), ("ties", "tie"), ("stories", "stor"), ("running", "run"), ("falling", "fall"), ("stopped", "stop")
+        ("boxes", "box"), ("runs", "run"), ("glass", "glass"), ("movie", "mov"), ("move", "mov"), ("ring", "ring"), ("bed", "bed"), ("red", "red")
+        ("bye", "bye"), ("sky", "sky"), ("easy", "eas"), ("series", "ser"), ("ss", "ss"), ("a", "a")
+    ]
+    for c in cases { assert stem(c.0) == c.1 }
+}
