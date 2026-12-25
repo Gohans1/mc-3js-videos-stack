@@ -88,31 +88,31 @@ Painted-looking grass hills and a toy island. Pretty, not realistic; our grass i
 
 ## Not about films
 
-**These 21 were judged by name, description, licence and README alone;** not cloned, no code opened. Two more were cloned but judged mostly by their README: dcc-mcp-speedtree, and forge3d (also `pyproject.toml`, the licence check and the start of `src/smoke/`). For the others above, source was opened. The commit is the default branch on 2026-12-25.
+**These 21 were judged by name, description, licence and README alone;** not cloned, no code opened. Two more were cloned but judged mostly by their README: dcc-mcp-speedtree, and forge3d (also `pyproject.toml`, the licence check and the start of `src/smoke/`). For the others above, source was opened. The commit is the default branch on 2026-12-25. Licence and size are what GitHub reports; the size includes history.
 
-| Repository | What it is | Verdict | Commit, date |
-| --- | --- | --- | --- |
-| AnyPS5 (fork) | Runs PS5 programs on a PC. GPL-2.0 | `skip` | `2021fa6c025a5546895a15fc425c4f841b07718f`, 2026-09-29 |
-| AppZuegel | Android app against phone overuse | `skip` | `ddc1c6ee18444e259bf0997d20c2fcc0bfd81fca`, 2025-08-17 |
-| blender-auto-select-parent | Blender add-on: a click selects the whole object. MIT. We use Blender without its window | `skip` | `48146f785997e8dd10908272ba059522cca4df10`, 2026-12-03 |
-| blender-readable-n-panel | Experimental Blender build with readable side tabs; warns of data loss. GPL-2.0 | `skip` | `7604c0caa6b8a045f6196a61e5354c59a844742c`, 2026-08-18 |
-| ConceptsAppiOSFileViewer | Opens drawings of an iPad sketch app | `skip` | `4f5fa43e5169fbc23ceeaaf7470b991d06bf86c5`, 2026-12-18 |
-| DocumentContextExtractor | Finds text passages in local documents | `skip` | `903c5b33b9361de5dd50c29db1f9bd4a44090882`, 2026-05-14 |
-| FassadenSchmied-PromtMaster | Writes prompts for pictures of house fronts | `skip` | `183d8bd78aee1e56aedb5133367746e05c202f21`, 2026-05-01 |
-| lilygo-tdongle-s3-remote-wake | Firmware that wakes a PC | `skip` | `cf9275635cea97c64053fc4a43de37b972571b8c`, 2026-12-18 |
-| lilygo-tdongle-s3-stats-display | Firmware for a small status screen | `skip` | `4cde986dbb51ee076e7ad6be25472934ab83b0d4`, 2026-12-18 |
-| msi-fan-boost-controller | Fan control for MSI laptops | `skip` | `b8b5e7ea7c86ba9fdf129538c3db93faa2f37df0`, 2026-12-18 |
-| OpenMMO (fork) | Online game with AI players; 1.25 GB; assets partly "sourced from the internet", so rights are unclear | `skip` | `8314b2dc64f1f1b9afbe0a01df3541caba580a29`, 2026-08-19 |
-| pdf-autoplayer | Shows PDF pages as a slide show | `skip` | `92c93b71f2cdc3cd5f9967808cee6d381ac10fd2`, 2026-03-04 |
-| pilgrimage (fork) | Medieval building game; its licence forbids commercial use | `skip` | `d83ef4a0feb6026cd41c7e187c96552ee90b3c7e`, 2026-09-24 |
-| PlotMapperTool | Draws story plots as a map. Script Desk covers writing; no clear licence | `skip` | `a6c961c3ead357c12c5cc0f60e5d697fbf9a50fd`, 2026-11-22 |
-| scroll-review-tooling | Review forms for the Vesuvius scroll project | `skip` | `c80739f3f1665dceb59a5f3d0f5ea52ae942190e`, 2026-12-18 |
-| SimpleWebShare | Small file sharing server | `skip` | `a2fdfe5d210d7c493748d333322fe825ca785dca`, 2026-12-18 |
-| SnipSaverWin10 | Saves screenshots; no licence | `skip` | `40357d334227679cadf3472549fbfdfc4899e1a9`, 2026-12-18 |
-| TraySymbolsWin | Inserts special characters | `skip` | `d36eaf2e04dec12b1c747cbcc10fbf9a23e51b98`, 2026-05-14 |
-| villa (fork) | Tools for reading the Vesuvius scrolls | `skip` | `97cbfe22e70a591bd1f51fb680be702d1e100603`, 2026-04-28 |
-| Windows-GPU-UNLOCK (fork) | Changes graphics card firmware; can damage hardware. GPL-2.0 | `skip` | `c6bc2b31eedeedd6c36e8dbaed50359a757335d3`, 2026-11-10 |
-| WinSaveOpenFolders | Reopens Explorer windows | `skip` | `b21646e25f8a03c377764ea7bf86fab99dbabaf6`, 2026-12-18 |
+| Repository | What it is | Licence | Size | Verdict | Commit, date |
+| --- | --- | --- | --- | --- | --- |
+| AnyPS5 (fork) | Runs PS5 programs on a PC | GPL-2.0 | 2.3 MB | `skip` | `2021fa6c025a5546895a15fc425c4f841b07718f`, 2026-09-29 |
+| AppZuegel | Android app against phone overuse | MIT | 0.1 MB | `skip` | `ddc1c6ee18444e259bf0997d20c2fcc0bfd81fca`, 2025-08-17 |
+| blender-auto-select-parent | Blender add-on: a click selects the whole object. We use Blender without its window | MIT | 0.2 MB | `skip` | `48146f785997e8dd10908272ba059522cca4df10`, 2026-12-03 |
+| blender-readable-n-panel | Experimental Blender build with readable side tabs; warns of data loss | GPL-2.0 | 3.9 MB | `skip` | `7604c0caa6b8a045f6196a61e5354c59a844742c`, 2026-08-18 |
+| ConceptsAppiOSFileViewer | Opens drawings of an iPad sketch app | MIT | 10 MB | `skip` | `4f5fa43e5169fbc23ceeaaf7470b991d06bf86c5`, 2026-12-18 |
+| DocumentContextExtractor | Finds text passages in local documents | MIT | under 0.1 MB | `skip` | `903c5b33b9361de5dd50c29db1f9bd4a44090882`, 2026-05-14 |
+| FassadenSchmied-PromtMaster | Writes prompts for pictures of house fronts | MIT | 1.0 MB | `skip` | `183d8bd78aee1e56aedb5133367746e05c202f21`, 2026-05-01 |
+| lilygo-tdongle-s3-remote-wake | Firmware that wakes a PC | MIT | 0.1 MB | `skip` | `cf9275635cea97c64053fc4a43de37b972571b8c`, 2026-12-18 |
+| lilygo-tdongle-s3-stats-display | Firmware for a small status screen | MIT | 0.1 MB | `skip` | `4cde986dbb51ee076e7ad6be25472934ab83b0d4`, 2026-12-18 |
+| msi-fan-boost-controller | Fan control for MSI laptops | MIT | 0.1 MB | `skip` | `b8b5e7ea7c86ba9fdf129538c3db93faa2f37df0`, 2026-12-18 |
+| OpenMMO (fork) | Online game with AI players; assets partly "sourced from the internet", so rights are unclear | own terms | 1,250 MB | `skip` | `8314b2dc64f1f1b9afbe0a01df3541caba580a29`, 2026-08-19 |
+| pdf-autoplayer | Shows PDF pages as a slide show | MIT | 0.1 MB | `skip` | `92c93b71f2cdc3cd5f9967808cee6d381ac10fd2`, 2026-03-04 |
+| pilgrimage (fork) | Medieval building game | own terms, no commercial use | 790 MB | `skip` | `d83ef4a0feb6026cd41c7e187c96552ee90b3c7e`, 2026-09-24 |
+| PlotMapperTool | Draws story plots as a map. Script Desk covers writing | own terms | 37 MB | `skip` | `a6c961c3ead357c12c5cc0f60e5d697fbf9a50fd`, 2026-11-22 |
+| scroll-review-tooling | Review forms for the Vesuvius scroll project | MIT | 1.5 MB | `skip` | `c80739f3f1665dceb59a5f3d0f5ea52ae942190e`, 2026-12-18 |
+| SimpleWebShare | Small file sharing server | MIT | under 0.1 MB | `skip` | `a2fdfe5d210d7c493748d333322fe825ca785dca`, 2026-12-18 |
+| SnipSaverWin10 | Saves screenshots | none | 0.3 MB | `skip` | `40357d334227679cadf3472549fbfdfc4899e1a9`, 2026-12-18 |
+| TraySymbolsWin | Inserts special characters | MIT | 1.2 MB | `skip` | `d36eaf2e04dec12b1c747cbcc10fbf9a23e51b98`, 2026-05-14 |
+| villa (fork) | Tools for reading the Vesuvius scrolls | MIT | 753 MB | `skip` | `97cbfe22e70a591bd1f51fb680be702d1e100603`, 2026-04-28 |
+| Windows-GPU-UNLOCK (fork) | Changes graphics card firmware; can damage hardware | GPL-2.0 | 3.0 MB | `skip` | `c6bc2b31eedeedd6c36e8dbaed50359a757335d3`, 2026-11-10 |
+| WinSaveOpenFolders | Reopens Explorer windows | MIT | under 0.1 MB | `skip` | `b21646e25f8a03c377764ea7bf86fab99dbabaf6`, 2026-12-18 |
 
 ## Following upstream
 

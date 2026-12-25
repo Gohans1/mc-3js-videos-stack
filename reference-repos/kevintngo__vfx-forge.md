@@ -7,8 +7,8 @@
 
 | Part | Upstream paths | Goes to | Why |
 | --- | --- | --- | --- |
-| Blast details: light on the ground, shock ring, sparks with motion blur, flying fragments | `effects/explosion.js` `SPARK_UPDATE`, `EMBER_UPDATE`, `GRIT_UPDATE`; `effects/meteor.js`; `engine/07_geometry.js` `Particles` | `createVolumetricExplosion` in `volumetric-fx.ts` | What makes a blast feel heavy. Ours has a noise ball, a ring and embers, but no light on the ground and no debris. |
-| Water column from an underwater blast | `effects/water.js` `WATER_UPDATE`, `SPRAY_UPDATE` | `createWaterSplashes` in `particles.ts` | Ours has 300 drops and one solid column; this has many thin jets. |
+| Blast details: light on the ground, shock ring, sparks with motion blur, flying fragments | `effects/explosion.js` `SPARK_UPDATE`, `EMBER_UPDATE`, `GRIT_UPDATE`; `effects/meteor.js`; `engine/07_geometry.js` `Particles` | `createVolumetricExplosion` in `volumetric-fx.ts` | What makes a blast feel heavy. `createVolumetricExplosion` has a noise ball, a ring and embers, but no light on the ground and no debris. Debris, sparks and dust exist apart from it, as presets of `createParticleEmitter`; use those first. |
+| Water column from an underwater blast | `effects/water.js` `WATER_UPDATE`, `SPRAY_UPDATE` | a blast mode beside the small splash of `createWaterSplashes` in `particles.ts` | Ours is a stone dropped in water: 2.8 m/s, drops of 3 to 9 mm, one solid jet. A blast needs a column metres high, of many thin jets. The small splash stays. |
 | **Reserve:** gas simulation, smoke drawing and recipes | `engine/05_fluid.js`, `engine/06_volume.js`, `effects/smoke.js`, `effects/fire.js` | `packages/film-stage/src/gas/` | Only if Baku's smoke files cannot be used. |
 
 Both ideas extend our functions. Nothing is replaced until a side-by-side picture says so. Small flames come from `maxliebscher__FireyJS.md`.
@@ -29,6 +29,7 @@ Both ideas extend our functions. Nothing is replaced until a side-by-side pictur
 
 - **Sky, terrain, rocks, plants and sea** (`engine/11` to `17`): thousands of lines tied to its renderer. The water and sky survey, GeoloJS and ProcThreeTree are better matches.
 - **Portal, shield, teleport, warp, frost, beam, black hole, dancing swords:** fantasy scenes, 4,400 to 6,800 lines each, one-off. Ideas for a film that needs one, not parts. `shader-art-coding` already has a black hole.
+- **Autocannon** (`effects/autocannon.js`): `already have`. A firing loop with muzzle flash, brass and chipped plates, tied to its own scene. `gunfire.ts` (`createTracers`, `createCasings`) and `createMuzzleFlash` give the same parts for any shot. Compared by reading, not by picture.
 - Its renderer, camera, post-processing, page and `tools/render.mjs`.
 
 ## Weight

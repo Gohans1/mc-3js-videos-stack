@@ -7,7 +7,7 @@
 
 | Part | Upstream paths | Goes to | Why |
 | --- | --- | --- | --- |
-| Wheelbarrow, watering can, secateurs and similar tools | `src/garden/wheelbarrow.js`, `can.js`, `tools.js`, `src/garden/plans.js`, `src/geometry.js`, `src/skin.js` | `packages/film-props/src/garden-tools.ts` | Joints with limits and grip points, so an actor can really use them. We have neither tool. |
+| Wheelbarrow, watering can, secateurs and similar tools | `src/garden/wheelbarrow.js`, `can.js`, `tools.js`, `src/garden/plans.js`, `src/geometry.js`, `src/skin.js` | `packages/film-props/src/garden-tools.ts` | Joints with limits and grip points, so an actor can really use them. The shelf has a scanned watering can (`watering_can_metal_01`) without joints or grips; we have no wheelbarrow and no secateurs. |
 | The idea of one description per object: size, grips, contacts, joint range | `src/plan.js` `describeObject`, `src/use.js` | idea for `packages/film-props/src/shared.ts` | An AI can ask where the hand goes instead of guessing. |
 
 ## What we leave out

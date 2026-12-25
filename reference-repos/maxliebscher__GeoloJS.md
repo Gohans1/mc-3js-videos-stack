@@ -7,19 +7,19 @@
 
 | Part | Upstream paths | Goes to | Why |
 | --- | --- | --- | --- |
-| Outcrops and cliffs in sandstone, Elbe sandstone, limestone, granite | `src/index.js` `compile`, `src/geology.js`, `src/banks.js`, `src/gohrisch.js`, `src/landscaping-*.js` | new `packages/film-props/src/rocks/` | Layers, overhangs and joints that a displaced sphere cannot give. |
-| Basalt columns, hoodoos, tsingy, concretions | `src/formations/` | same | Recognisable places we cannot build today. |
+| Outcrops and cliffs in sandstone, Elbe sandstone, limestone, granite | `src/index.js` `compile`, `src/geology.js`, `src/banks.js`, `src/gohrisch.js`, `src/landscaping-field.js` | new `packages/film-props/src/rocks/` | Layers, overhangs and joints that a displaced sphere cannot give. The shelf has three scanned cliffs of fixed shape (`namaqualand_cliff_01`, `_02`, `coastal_cliff_01`). |
+| Basalt columns, hoodoos, tsingy, concretions | `src/formations/` | same | Recognisable places. Nothing of ours, in code or among the scans, has these shapes. |
 | Loose blocks that match the scar they fell from | `src/detach.js`, `src/fragment.js` | same | A rockfall whose pieces fit; feeds `film-physics`. |
 | Cobbles, gravel map, burying stones in the ground | `src/gravel.js`, `src/contact.js` `settle`, `src/buried.js` | same | Rocks sit in the soil, not on it. |
 | Rock material | `src/webgpu.js` (TSL), `src/weather.js`, `src/laminae.js`, `src/sandstone-pores.js` | `packages/film-stage/src/rock-material.ts` | Triplanar detail with random tiling, layer colours, pores, moss on top faces. |
 
-`compile` needs 33 files, 7,100 lines; `upstream.json` lists them all.
+`compile` needs 31 files. With the material (`webgpu.js`, `weather.js`) it is 33 files, 7,100 lines; `upstream.json` lists them all.
 
 **After a side-by-side picture** it replaces the stone shape made by the private `createProceduralStone` in `film-props/src/outdoor-kit.ts`, a dented ball, and the fallback `makeProceduralBoulder` in two sets. (`film-stage/src/procedural-pbr.ts` has a material with the same name; that one stays, for walls and slabs.) It does not replace scanned rocks from Poly Haven or Megascans: a scan is still the first choice for one boulder in close-up. This is for shapes no scan has: a cliff of a chosen size, a broken layer, a formation that must fall apart.
 
 ## What we leave out
 
-- `src/client.js` (background worker): a film can build its rocks during load.
+- `src/client.js`, `worker.js`, `refinement-worker.js` (background workers): a film can build its rocks during load. `landscaping-compiler.js`, `-planner`, `-terrain`, `-transfer` and `-materials` serve only those and the WebGL version.
 - `src/three.js`: vertex colour version for WebGL.
 - **The nine sandstone, limestone and granite WebP maps:** made with an image model. Use CC0 scans from the asset script. The demo's two scans, Rock Face and Rock Pitted Mossy, are Poly Haven CC0 and can be fetched from there.
 - The demo's scenery, UI and 25 MB launch film.

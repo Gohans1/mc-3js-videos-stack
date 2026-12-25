@@ -29,7 +29,7 @@ Then run the "Render Mount Rainier" example from its README and open `rainier.pn
 
 ## Remove
 
-Delete `C:\tools\forge3d`. Downloaded elevation data may sit in a cache folder in the user profile; the location was not checked.
+Delete `C:\tools\forge3d`, and the downloaded elevation data in `%USERPROFILE%\.forge3d` (the folder is set in `python/forge3d/datasets.py`).
 
 ## Changes and risks
 

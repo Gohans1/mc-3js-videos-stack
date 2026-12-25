@@ -7,12 +7,12 @@
 
 | Part | Upstream paths | Goes to | Why |
 | --- | --- | --- | --- |
-| Rope bridge, stone arch bridge, timber bridge, stepping logs | `src/crossings/` (`bridges.js`, `ropes.js`, `masonry.js`, `timber-bridge.js`, `logs.js`, `geometry.js`), `src/stone/path.js`, `src/paths/strip.js`, `src/terrain/site.js`, `src/outlet.js` | new `packages/film-props/src/structures/` | We have no bridge at all. |
+| Rope bridge, stone arch bridge, timber bridge, stepping logs | `src/crossings/` (`bridges.js`, `ropes.js`, `masonry.js`, `timber-bridge.js`, `logs.js`, `geometry.js`), `src/stone/path.js`, `src/paths/strip.js`, `src/terrain/site.js`, `src/outlet.js` | new `packages/film-props/src/structures/` | We have one concrete wildlife overpass with deck, columns and abutments (`film-worlds/src/savanna-highway/parts.ts`), and `createRope`. No rope, stone or timber bridge. |
 | Dry stone and dressed walls, arches, steps | `src/stonecraft/`, `src/stone/`, `src/apertures.js`, `src/terrain/mesh.js` | same | Every stone is its own part, so `film-physics` can knock the wall down. |
-| Castle towers, curtain walls, broken walls, rubble heaps | `src/castle/` (`stonework.js`, `parts.js`, `facing.js`), without `materials.js` and `textures.js` | same | We have no castle or ruin. Any wall can be cut along a broken edge, and close walls can be laid in real stones. |
+| Castle towers, curtain walls, broken walls, rubble heaps | `src/castle/` (`stonework.js`, `parts.js`, `facing.js`), without `materials.js` and `textures.js` | same | We have no castle or ruin in code, only flat scans such as `castle_wall_slates`, which can be its material. Any wall can be cut along a broken edge, and close walls can be laid in real stones. |
 | Assembly rig: parts fly in and lock, by time, forward or back | `src/assemblyRig.js`, `src/assemblyOrder.js`, `src/rigGroup.js`, `src/rigid.js` | `packages/film-props/src/structures/assembly.ts` | "How it was built" shots, on our own models too. |
 
-`src/structure.js` is replaced by ours: it imports 130 files, the whole library. Call the builders directly.
+`src/structure.js` is replaced by ours: it imports 121 files, nearly the whole library. Call the builders directly.
 
 Our own scanned wood and stone materials replace `src/finishes.js`. That is the difference between these shapes looking real and looking like a catalogue.
 

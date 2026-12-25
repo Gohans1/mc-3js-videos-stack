@@ -7,10 +7,10 @@
 
 | Part | Upstream paths | Goes to | Why |
 | --- | --- | --- | --- |
-| Moss and lichen growing on any mesh | `src/surface-cover.js` `createSurfaceCover`; `src/surface-field.js`, `surface-geometry.js`, `surface-net.js`, `surface-map.js`, `surface-tuft.js`, `surface-proxy.js`, `taxonomy.js`, `seed.js` (9 files, 1,700 lines, complete) | new `packages/film-stage/src/surface-cover.ts` | Real tufts with height, on scanned rocks, roots and walls. We only have moss as a ground colour (`mossy`) and one scanned log. The best part of this repository. |
-| Meadow flowers and their mixed stands | `src/meadow-flowers.js`, `src/botany.js` | `packages/film-props/src/meadow.ts` | Breaks up our plain grass field. |
+| Moss and lichen growing on any mesh | `src/surface-cover.js` `createSurfaceCover`; `src/surface-field.js`, `surface-geometry.js`, `surface-net.js`, `surface-map.js`, `surface-tuft.js`, `surface-proxy.js`, `taxonomy.js`, `seed.js` (9 files, 1,700 lines, complete) | new `packages/film-stage/src/surface-cover.ts` | Real tufts with height, on scanned rocks, roots and walls. In code we have moss only as a colour (`mossy`, `createKageStoneTextures`); the shelf has two scanned moss rocks and a mossy log. The best part of this repository. |
+| Meadow flowers and their mixed stands | `src/meadow-flowers.js`, `src/botany.js` | `packages/film-props/src/meadow.ts` | Breaks up our plain grass field. The shelf has seven scanned flowers (dandelion, celandine, gazania and others): compare with those first. |
 | Wheat, barley and other grain | `src/heritage-grains.js` `grainShape` | `packages/film-props/src/farm/crops.ts` | Extends `createCropRows`, which has maize only. |
-| Ivy and other wall climbers that follow a wall | `src/climber-plan.js` `trainClimber`, `src/climbing.js`, `src/climbing-rose.js`, `src/climber-support.js`, `src/climber-detail.js`, `src/wall.js`, `src/species.js` | `packages/film-props/src/climbers.ts` | We have none. |
+| Ivy and other wall climbers that follow a wall | `src/climber-plan.js` `trainClimber`, `src/climbing.js`, `src/climbing-rose.js`, `src/climber-support.js`, `src/climber-detail.js`, `src/wall.js`, `src/species.js` | `packages/film-props/src/climbers.ts` | We have none (searched for ivy, climber, vine, creeper). |
 | Trampled and mown paths in a field | `src/tracks.js`, `src/contacts.js`, `src/contact-node.js` | idea only, for `createTroddenGrass` in `film-stage/src/nature.ts` | Compare when that file is ported; keep one version. |
 
 **Do not follow every import.** `src/plants.js` pulls in about 50 plant files, and flowers, grain and climbers need only its `plantBuilder` and `helpers`. Sowing and drawing (`biome.js`, `community.js`, `habitat.js`, `arable.js`, `crops.js`) and the leaf material (`foliage.js`, `geometry.js`, `tissue.js`) are replaced by ours. Nothing of ours is replaced.
@@ -19,7 +19,7 @@
 
 - **Grass:** ours (`createGrassField`, `createGrassFieldLOD`, `sowGrassField`) already covers it, with scanned options. Keep ours.
 - **Trees, conifers, shrubs, vines:** the orchard view looks flat and artificial. Trees come from `SamG-Coder__ProcThreeTree.md`.
-- **Maize, sunflowers, kitchen garden, ferns, reef:** clear shapes but an illustrated look; the corn cob fails in close-up. Use scans.
+- **Maize, sunflowers, kitchen garden, ferns, reef:** clear shapes but an illustrated look; the corn cob fails in close-up. Use scans. For ferns see also `SamG-Coder__ProcThreeTree.md`.
 - Editor, labs and WebGL path.
 
 ## Weight

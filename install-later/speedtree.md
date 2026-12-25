@@ -12,13 +12,19 @@
 ## Install (steps not run)
 
 1. Buy and install SpeedTree Modeler from Unity.
-2. Put the adapter in its own Python environment: `python -m pip install dcc-mcp-speedtree`.
+2. Put the adapter in its own Python environment, so that the Python of the computer stays as it is. Needs Python 3.9 or newer:
+
+   ```powershell
+   python -m venv C:\tools\speedtree-mcp
+   C:\tools\speedtree-mcp\Scripts\python -m pip install dcc-mcp-speedtree
+   ```
+
 3. Install the `dccmcp` command from the official release of `dcc-mcp/dcc-mcp-cli`. Its installer script changes the user `Path`. Read it first.
-4. Set `DCC_MCP_SPEEDTREE_EXECUTABLE` to `SpeedTree_Modeler.exe`, start `dcc-mcp-speedtree`, then run `dccmcp --gateway local list`.
+4. Set `DCC_MCP_SPEEDTREE_EXECUTABLE` to `SpeedTree_Modeler.exe`, start `C:\tools\speedtree-mcp\Scripts\dcc-mcp-speedtree`, then run `dccmcp --gateway local list`.
 
 ## Check and remove
 
-`dcc-mcp-speedtree-doctor` reports whether the Modeler is found. To remove: `pip uninstall dcc-mcp-speedtree`, delete `dccmcp` and its `Path` entry, uninstall SpeedTree, cancel the subscription.
+`C:\tools\speedtree-mcp\Scripts\dcc-mcp-speedtree-doctor` reports whether the Modeler is found. To remove: delete the folder `C:\tools\speedtree-mcp`, which also holds the adapter's own dependency `dcc-mcp-core`, delete `dccmcp` and its `Path` entry, uninstall SpeedTree, cancel the subscription.
 
 ## Risks
 

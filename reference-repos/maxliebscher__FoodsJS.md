@@ -7,9 +7,9 @@
 
 | Part | Upstream paths | Goes to | Why |
 | --- | --- | --- | --- |
-| The food material with cook, char, mould, wilt and crumb | `src/grain.js`, `src/skins.js`, `src/pantry.js` `createPantry`, `src/kitchen.js` `cook`, `age`, `src/math.js` | new `packages/film-stage/src/food-material.ts` | A steak can brown and bread can mould over a shot. We cannot do this today. |
+| The food material with cook, char, mould, wilt and crumb | `src/grain.js`, `src/skins.js`, `src/pantry.js` `createPantry`, `src/kitchen.js` `cook`, `age`, `src/math.js` | new `packages/film-stage/src/food-material.ts` | A steak can brown and bread can mould over a shot. No food of ours changes with time (searched for cook, brown, toast, mould). |
 | Shape builder and dish parts | `src/mesher.js`, `src/parts.js`, `src/index.js` `buildFood`, `src/plan.js`, `src/ware.js` | `packages/film-props/src/food/` | A bitten or sliced piece has a proper inside. |
-| About 30 dishes that pass a close look | entries of `src/dishes.js`: sourdough, kaiser roll, pretzel, loaves, nigiri, cheese, pies, ribs, fruit; `src/world/{bakery,larder,kit}.js` | `packages/film-props/src/food/dishes.ts` | Better than our egg sandwich and raw steak. |
+| About 30 dishes that pass a close look | entries of `src/dishes.js`: sourdough, kaiser roll, pretzel, loaves, nigiri, cheese, pies, ribs, fruit; `src/world/{bakery,larder,kit}.js` | `packages/film-props/src/food/dishes.ts` | Better than our egg sandwich and raw steak. The buffet has scans of croissant, bread basket, cheese and sushi; those stay. |
 
 **After a side-by-side picture** it replaces the shapes of `createEggSandwich` and `createEatenSandwich` (`film-props/src/food.ts`) and the made-up steak of `createRawSteak` (`film-props/src/outdoor-kit.ts`). Keep the bite states and the option to use a scanned steak. The buffet pieces in `film-worlds/src/grand-buffet`, which use scans, stay.
 
@@ -29,7 +29,7 @@
 
 ## Fit
 
-- **Licence:** MIT, © 2026 maxliebscher.
+- **Licence:** MIT, "Copyright (c) 2026 Max Liebscher and FoodsJS contributors".
 - **WebGPU:** native, TSL. **One frame alone:** yes. `cook` takes minutes and `age` takes days; both answer for any moment. **Seeds:** yes; the same dish hashed the same twice; no `Math.random`.
 - **Windows:** yes. **Alive:** a few days old, very active, API will move.
 

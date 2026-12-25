@@ -869,44 +869,16 @@
     "commitDate": "2026-12-25",
     "release": null,
     "upstreamPaths": [
-      "src/grow.js",
-      "src/rules.js",
-      "src/random.js",
-      "src/growth.js",
-      "src/branch-growth.js",
-      "src/shoot-layout.js",
-      "src/branchlet.js",
-      "src/leaf-design.js",
-      "src/leaf-transforms.js",
-      "src/canopy.js",
-      "src/junction.js",
-      "src/trunk-base.js",
-      "src/surface-roots.js",
-      "src/root-growth.js",
-      "src/root-site.js",
-      "src/height.js",
-      "src/conditions.js",
-      "src/pruning.js",
-      "src/noise.js",
-      "src/conifer.js",
-      "src/pine.js",
-      "src/spruce.js",
-      "src/bark.js",
-      "src/bark-patterns.js",
-      "src/peeling.js",
-      "src/foliage.js",
-      "src/maps.js",
-      "src/lod.js",
-      "src/phenology.js",
-      "src/autumn.js",
-      "src/plants/"
+      "src/",
+      "docs/phenology/"
     ],
     "ourPaths": [
-      "scripts/grow-tree.ts"
+      "scripts/tools/grow-tree.ts",
+      "packages/film-props/src/outdoor-kit.ts"
     ],
-    "kind": "idea",
+    "kind": "tool",
     "status": "proposed",
-    "note": "1 commit after v2.24.0. Not ported. A script runs the pinned generator once and saves models and maps on the asset shelf. grow.js imports 284 files (89,530 lines); the ones listed hold the shape of a tree, the rest is data for other plants."
+    "note": "1 commit after v2.24.0. Run as a tool at this commit; its output, models and maps, goes on the asset shelf. Calls rules, grow, leafWind, createMeshLOD, generateMaps; cutHeight in rules gives stumps and logs. The whole folder is tracked, because grow.js reaches 262 files and any of them can change a tree. The saved file must keep wind, color, joint and youngSkin. Never copy src/studies/ and src/plants/brazil-domains.js (CC BY 4.0) or src/plants/country-ranges.js (CC BY 3.0)."
   },
   {
     "repository": "https://github.com/SamG-Coder/ProcThreeTree",
@@ -915,7 +887,6 @@
     "commitDate": "2026-12-25",
     "release": null,
     "upstreamPaths": [
-      "src/leaf-wind.js",
       "src/webgpu.js"
     ],
     "ourPaths": [
@@ -923,26 +894,7 @@
     ],
     "kind": "adapted",
     "status": "proposed",
-    "note": "1 commit after v2.24.0. Only the per-leaf wind data, createTreeWindNode, createWebGPUTreeMaterial and makeDoubleFacedGeometry. Wind itself comes from the shared wind.ts. forest/, impostor.js and bc3.js are replaced by ours."
-  },
-  {
-    "repository": "https://github.com/SamG-Coder/ProcThreeTree",
-    "branch": "main",
-    "commit": "88284c2655d9c1bbea7af0dd06e4b0f7d23d9922",
-    "commitDate": "2026-12-25",
-    "release": null,
-    "upstreamPaths": [
-      "src/saw.js",
-      "src/cut-wood.js",
-      "src/wood-parts.js"
-    ],
-    "ourPaths": [
-      "scripts/grow-tree.ts",
-      "packages/film-props/src/outdoor-kit.ts"
-    ],
-    "kind": "adapted",
-    "status": "proposed",
-    "note": "1 commit after v2.24.0. Sawn trunks and stumps of the grown trees. Extends createFelledLog and createEndGrainMaterial."
+    "note": "1 commit after v2.24.0. The shader half only: createTreeWindNode, createWebGPUTreeMaterial and makeDoubleFacedGeometry. It reads the wind values that the tool saved in the file. Wind itself comes from the shared wind.ts. forest/, impostor.js and bc3.js are replaced by ours."
   },
   {
     "repository": "https://github.com/SamG-Coder/ProcThreeTree",
@@ -977,7 +929,7 @@
     ],
     "kind": "idea",
     "status": "proposed",
-    "note": "No release. Light on the ground, shock ring, sparks, embers and grit around a blast. Upstream steps them; ours are functions of age."
+    "note": "No release. Light on the ground, shock ring, sparks, embers and grit around a blast. Upstream steps them; ours are functions of age, first with the presets of createParticleEmitter."
   },
   {
     "repository": "https://github.com/kevintngo/vfx-forge",
@@ -994,7 +946,7 @@
     ],
     "kind": "idea",
     "status": "proposed",
-    "note": "No release. Shape and timing of the water column. WATER_UPDATE and SPRAY_UPDATE step forward; ours is a function of age."
+    "note": "No release. Shape and timing of the water column, as a mode of its own; the small splash stays. WATER_UPDATE and SPRAY_UPDATE step forward; ours is a function of age."
   },
   {
     "repository": "https://github.com/kevintngo/vfx-forge",
@@ -1155,11 +1107,7 @@
       "src/reduction.js",
       "src/water.js",
       "src/slate.js",
-      "src/landscaping-compiler.js",
       "src/landscaping-field.js",
-      "src/landscaping-planner.js",
-      "src/landscaping-terrain.js",
-      "src/landscaping-transfer.js",
       "src/felden-kernels.js",
       "src/formations/"
     ],
@@ -1215,8 +1163,7 @@
       "src/webgpu.js",
       "src/weather.js",
       "src/laminae.js",
-      "src/sandstone-pores.js",
-      "src/landscaping-materials.js"
+      "src/sandstone-pores.js"
     ],
     "ourPaths": [
       "packages/film-stage/src/rock-material.ts"
@@ -1382,7 +1329,6 @@
       "src/equine-strides.js",
       "src/canine-strides.js",
       "src/bear-strides.js",
-      "src/bison-strides.js",
       "src/stock-strides.js",
       "src/footfall.js",
       "src/frame.js",
@@ -1394,7 +1340,7 @@
     ],
     "kind": "copied",
     "status": "proposed",
-    "note": "13 commits after v0.7.1. Extends DOG_GAITS and adds horse, bear and cattle. Tables from CC BY-SA clips stay out."
+    "note": "13 commits after v0.7.1. Extends DOG_GAITS and adds horse, bear, cattle, goat, sheep, pig, camel and deer. Named exports only: readTrack, step, trot, dogRun, catRun, catAngles, catHindStep; trotRoll, horseBack, horseFore, horseHind, horseStepF, horseStepH, cattleCannon, cattleStepF, cattleStepH, roeBack, roeFore, roeHind, fallowWalk, caprineRun, lambJump; horseTrot, horseGallop, horseJump; canineStride, hurdle (Apache-2.0); bearSwing, bearLift, bearStride, bearRoll, makeBearFore; cattleTrot, pigTrot, goatTrot, sheepTrot, cattleJump, camelRun. LEAVE, no clean licence: catTrot, ovineRun, deerJump, roeGather, stotProfile, fallowTrot, kidReach, horseCanter, bison-strides.js, kidBound, calfRun, cattleRun, pigJump, pigRun, camelJump. Sources and credits: reference-repos/maxliebscher__animaJS.md."
   },
   {
     "repository": "https://github.com/maxliebscher/animaJS",
@@ -1415,7 +1361,7 @@
     ],
     "kind": "adapted",
     "status": "proposed",
-    "note": "13 commits after v0.7.1. Wing strokes with elbow and wrist."
+    "note": "13 commits after v0.7.1. Wing strokes with elbow and wrist. Only these tables: level (without launch and brake) in pigeonStroke, climb in pigeonClimb, launchSurplus, chukar in galliformStroke, compact, martin, swift and swallow in flightGuide. LEAVE, CC BY-SA or Pexels: launch, brake, falcon, broad, buzzardGlide, owlWing, mallard, swan, gull, and the rates of kestrel, buzzard, grey-heron and great-egret."
   },
   {
     "repository": "https://github.com/maxliebscher/animaJS",
@@ -1439,7 +1385,7 @@
     ],
     "kind": "adapted",
     "status": "proposed",
-    "note": "13 commits after v0.7.1. Close-up insects. createInsectSwarm stays for distant ones. From motion.js only makeBumblebee and makeDragonfly; field.js is replaced by ours."
+    "note": "13 commits after v0.7.1. Close-up insects. createInsectSwarm stays for distant ones. From motion.js only makeBumblebee and makeDragonfly; field.js is replaced by ours. LEAVE, no clean licence: desertAnt, white, darter, beeLift and beePitch; the take-off of bees and the beat of butterfly and dragonfly are written by us."
   },
   {
     "repository": "https://github.com/maxliebscher/animaJS",
@@ -1478,7 +1424,7 @@
     ],
     "kind": "copied",
     "status": "proposed",
-    "note": "No release, package 0.12.1. Bridges. structure.js is replaced by ours: it imports 130 files, the whole library."
+    "note": "No release, package 0.12.1. Bridges. structure.js is replaced by ours: it imports 121 files, nearly the whole library."
   },
   {
     "repository": "https://github.com/maxliebscher/KonstruktJS",

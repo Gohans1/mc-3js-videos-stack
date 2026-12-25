@@ -34,20 +34,20 @@ Commit `88284c26`, 49 folders. Details: [SamG-Coder__ProcThreeTree.md](../../../
 
 | Folder | Verdict | Judged | Why |
 | --- | --- | --- | --- |
-| `src` | **take parts** | opened | `grow`, `rules`, `generateMaps`, `saw` run as a tool; wind and leaf material ported |
+| `src` | **take parts** | opened | `rules`, `grow`, `leafWind`, `createMeshLOD`, `generateMaps` run as a tool; the wind shader and leaf material ported |
 | `src/hanging` | **take** | opened | Vines that hang; 5 files |
 | `src/plants` | **take parts** | opened | Data of 2,137 plants. Used by the tool, never copied |
 | `src/forest` | **replaced by ours** | opened | Places trees, distant slices, meshlets. Ours: `forest.ts`, impostors. Meshlets only if a WebGPU forest is too slow |
-| `src/nature` | **leave** | opened | Ground plants, ferns, coral. WeedsJS or scans are better |
+| `src/nature` | **leave** | opened | Ground plants, ferns, coral. Scans are better for most. Ferns are open: compare one close-up fern with our scan `fern_02` first |
 | `src/rocks` | **leave** | opened | Rounded stones from six charts. GeoloJS is better |
 | `src/shader` | **leave** | opened | A node editor for leaf and bark looks. Our materials do this |
-| `src/studies` | **leave** | opened | Compares trees with field data; the tables are CC BY |
+| `src/studies` | **leave** | opened | Compares trees with field data; the tables are CC BY 4.0. The tool may read them |
 | `editor` with `branches`, `engines`, `forest`, `paint`, `shader`, `sprites`, `trace` | **leave** | opened | Editor windows: drawing branches, export to game engines, a small path tracer in WebGL, sprite sheets. We call `src/` directly |
 | `editor/images`, `editor/locales`, `editor/tree-prompt` | **leave** | by name | Pictures, translations, and a language model for "describe a tree" |
 | `experiments` with `canopy-opacity` | **leave** | opened | Test of the drawing order of see-through leaves |
 | `plugins` with `godot`, `unity` | **leave** | opened | The same wind formula in other shader languages |
 | `plugins/blender`, `plugins/giants`, `plugins/spawn`, `plugins/unreal` | **leave** | by name | Exports for other programs |
-| `docs` with `beds`, `engines`, `files`, `guides`, `images`, `library`, `phenology`, `reference`, `scenes`, `site`, `tutorials` | **leave** | by name | Guides and pictures; only the start of `docs/engines/formats.md` was read. `phenology` holds the dates the tool reads |
+| `docs` with `beds`, `engines`, `files`, `guides`, `images`, `library`, `phenology`, `reference`, `scenes`, `site`, `tutorials` | **leave** | by name | Guides and pictures; only the start of `docs/engines/formats.md` was read. `phenology` holds the dates the tool reads and is tracked with it |
 | `scripts` with `studies`, `tree-prompt`; `test` with `engines`; `examples` with `sprites`; `.github` with `workflows` | **leave** | by name | Build, tests, examples |
 
 ## kevintngo/vfx-forge
@@ -57,7 +57,7 @@ Commit `52b2b79f`, 7 folders. Details: [kevintngo__vfx-forge.md](../../../refere
 | Folder | Verdict | Judged | Why |
 | --- | --- | --- | --- |
 | `engine` | **take parts** | opened | `07_geometry.js` for ideas; `05_fluid.js` and `06_volume.js` as a reserve. Sky, terrain, rocks, plants, sea and its renderer stay out |
-| `effects` | **take parts** | opened | Ideas from explosion, meteor and water. Smoke and fire belong to the reserve. Lightning goes to refs-water-sky. Autocannon, beam, black hole, blades, frost, portal, shield, teleport and warp stay out; of these only the use of the gas solver and of particles was looked up |
+| `effects` | **take parts** | opened | Ideas from explosion, meteor and water. Smoke and fire belong to the reserve. Lightning goes to refs-water-sky. Autocannon was compared with our `gunfire.ts` and `createMuzzleFlash`: already have. Beam, black hole, blades, frost, portal, shield, teleport and warp stay out; of these only the use of the gas solver and of particles was looked up |
 | `renders` with `stills` | **take parts** | looked at | Pictures to compare with |
 | `tools` | **leave** | opened | `render.mjs`, its own renderer; no picture here in seven tries |
 | `docs` with `images` | **leave** | by name | `ENGINE.md` and `WORLD.md` were read |
@@ -108,7 +108,7 @@ Commit `89d491bc`, 12 folders. Details: [maxliebscher__GeoloJS.md](../../../refe
 
 | Folder | Verdict | Judged | Why |
 | --- | --- | --- | --- |
-| `src` | **take parts** | opened | `compile`, breaking, cobbles, material. Browser worker and WebGL version stay out |
+| `src` | **take parts** | opened | `compile`, breaking, cobbles, material. Browser workers, WebGL version and the five `landscaping-*` files that only those use stay out |
 | `src/formations` | **take** | opened | Basalt, hoodoo, tsingy, concretions |
 | `public` with `assets` | **leave** | by name | Rock pictures from an image model; two are Poly Haven scans, fetch them there |
 | `demo` | **leave** | looked at | Four views opened live |
@@ -141,7 +141,7 @@ Commit `c388cbdb`, 12 folders. Details: [maxliebscher__animaJS.md](../../../refe
 
 | Folder | Verdict | Judged | Why |
 | --- | --- | --- | --- |
-| `src` | **take parts** | opened | Gait tables, wing strokes, insect movement. Herding, hunting and ecology stay out |
+| `src` | **take parts** | opened | Only movement tables with a clean licence, by name; insect movement. `bison-strides.js`, herding, hunting and ecology stay out |
 | `assets` | **take parts** | looked at | Single insect files only |
 | `assets/credits` | **take** | by name | The notice that must travel with the insects |
 | `extras` with `sculpts` | **leave** | looked at | From an AI model service, rights unclear |
@@ -155,7 +155,7 @@ Commit `5565a78c`, 27 folders. Details: [maxliebscher__KonstruktJS.md](../../../
 | Folder | Verdict | Judged | Why |
 | --- | --- | --- | --- |
 | `src` | **take parts** | opened | Assembly rig and small helpers. `structure.js` is replaced by ours |
-| `src/crossings`, `src/stone`, `src/stonecraft` | **take** | opened | Bridges and walls |
+| `src/crossings`, `src/stone`, `src/stonecraft` | **take** | opened | Rope, stone and timber bridges, walls |
 | `src/castle` | **take parts** | opened | Without its materials |
 | `src/paths` | **take parts** | opened | Only `strip.js`, a helper of the bridges. Roads: ours |
 | `src/terrain` | **take parts** | opened | Only `site.js` and `mesh.js`. `wetness.js` darkens walls near water; `createWetGround` and refs-water-sky cover wetness |
