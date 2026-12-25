@@ -16,6 +16,7 @@ templates/real-film/lab/bake-physics.ts	blood	todo	the film command is Blood; on
 templates/real-film/lab/clips.ts	webgpu	todo	
 templates/real-film/lab/parts.ts	webgpu	todo	
 templates/real-film/lab/photoreal-loop.ts	webgpu	todo	
+templates/real-film/lab/physics-cues.json	data	done	
 templates/real-film/lab/physics-track.json	data	done	
 templates/real-film/lab/physics.ts	ts-host	todo	the page builds three.js Scene, Color, PerspectiveCamera and 5 more
 templates/real-film/lab/piece.ts	ts-host	todo	the page builds three.js Scene, PerspectiveCamera, Box3 and 4 more

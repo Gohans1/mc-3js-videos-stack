@@ -3,6 +3,7 @@ packages/blood-studio/build.ps1	blood	blood/cmd/mc/studio.blood	`mc blood studio
 packages/blood-studio/desktop/build.ps1	blood	blood/cmd/mc/studio.blood	`mc blood studio --desktop`
 packages/blood-studio/package.lock	data	package.lock	one lock for the whole repository
 packages/blood-studio/workspace.blood	blood	workspace.blood	Blood Studio is a member of the one workspace
+packages/film-physics/src/audio.ts	blood	packages/film-physics/blood/physics_cues	
 packages/live-studio/skills.mjs	blood	blood/cmd/skills/main.blood	`mc skills`
 packages/live-studio/test/skills.test.mjs	blood	blood/cmd/skills/skills_tests.blood	
 scripts/ci.mjs	blood	blood/cmd/ci/main.blood	`mc ci`

@@ -1,6 +1,11 @@
 path	disposition	state	note
+docs/port/friction/film-physics.md	docs	done	
 docs/port/ledger/film-physics.tsv	data	done	
 packages/film-kit/.gitignore	data	done	
+packages/film-kit/blood/film_kit/camera.blood	blood	done	
+packages/film-kit/blood/film_kit/curve.blood	blood	done	
+packages/film-kit/blood/film_kit/film_kit_tests.blood	blood	done	
+packages/film-kit/blood/film_kit/package.blood	blood	done	
 packages/film-kit/data/shakify.LICENSE.txt	data	done	
 packages/film-kit/data/shakify.json	data	done	
 packages/film-kit/package.json	data	todo	still exports mcmotion
@@ -50,13 +55,25 @@ packages/film-kit/test/alive6.test.ts	ts-host	done	tests BLINKS, blinks of film-
 packages/film-kit/test/alive7.test.ts	ts-host	todo	tests idle, posture, sigh, steps, touch and yawn of film-kit, which run in the film page; leave out mcmotion
 packages/film-kit/test/film.test.ts	ts-host	todo	tests handheld, SHAKES of film-kit/src/handheld.ts; blurPx, dofParams, dollyZoom and 6 more of film-kit/src/lens.ts; inSafe of film-kit/src/safe.ts, by import
 packages/film-kit/test/kit.test.ts	ts-host	done	tests curve of film-kit/src/curve.ts; shake of film-kit/src/shake.ts; follow, followTarget, springTrack of film-kit/src/spring.ts and 1 more modules, by import
+packages/film-kit/test/out.test.ts	ts-host	todo	tests that 25 per-frame helpers of film-kit, which run in the film page, write the same into a reused object as into a fresh one
 packages/film-kit/test/ws2-safety.test.ts	ts-host	done	tests attention of film-kit/src/attention.ts; balance of film-kit/src/balance.ts; cartoon of film-kit/src/cartoon.ts and 7 more modules, by import
+packages/film-physics/blood/physics_cues/cues.blood	blood	done	
+packages/film-physics/blood/physics_cues/cues_tests.blood	blood	done	
+packages/film-physics/blood/physics_cues/main.blood	blood	done	
+packages/film-physics/blood/physics_cues/package.blood	blood	done	
 packages/film-physics/package.json	data	done	
 packages/film-physics/src/analytical.test.ts	ts-host	done	tests bakeDoorFall, sampleBallisticArc, sampleImpactShake of analytical.ts, by import
 packages/film-physics/src/analytical.ts	ts-host	done	bakeDoorFall, sampleImpactShake, sampleBallisticArc and 3 more: called in the page by film-props/src/sets/police-station.ts, film-props/src/sets/executive-office.ts and 1 more
-packages/film-physics/src/audio.ts	blood	todo	plain logic without three.js, used only by templates/real-film/lab/bake-physics.ts
 packages/film-physics/src/bake.test.ts	ts-host	todo	tests bakeSim, createSim, readTrack and 1 more of bake.ts; createPhysicsTrack of play.ts, by import
 packages/film-physics/src/bake.ts	ts-host	todo	initRapier, createSim, bakeSim and 10 more loads @dimforge/rapier3d-compat
+packages/film-physics/src/bake/body.ts	ts-host	todo	makes, holds and spawns the RigidBody objects of @dimforge/rapier3d-compat, in the page's or Bun's WebAssembly memory
+packages/film-physics/src/bake/contacts.ts	ts-host	todo	walks world.narrowPhase of @dimforge/rapier3d-compat after each step for hits, landings and pushes
+packages/film-physics/src/bake/joint.ts	ts-host	todo	turns a joint spec into JointData of @dimforge/rapier3d-compat and finds its anchor from the live bodies
+packages/film-physics/src/bake/record.ts	ts-host	todo	pushes the poses bakeSim reads from Rapier each frame into the track's arrays and trims the resting tail, in the same loop
+packages/film-physics/src/bake/shapes.ts	ts-host	todo	turns a shape spec into ColliderDesc objects of @dimforge/rapier3d-compat
+packages/film-physics/src/bake/sim.ts	ts-host	todo	createSim collects what a film adds: bodies, joints, vehicles and the callbacks its script passes, which bakeSim calls inside the loop
+packages/film-physics/src/bake/vec.ts	ts-host	todo	converts between the tuples of a sim spec and the vector objects @dimforge/rapier3d-compat takes, on every call into it
+packages/film-physics/src/bake/vehicle.ts	ts-host	todo	drives DynamicRayCastVehicleController of @dimforge/rapier3d-compat, with engineForce and steering functions a film passes
 packages/film-physics/src/crocodile-drop.test.ts	ts-host	todo	tests CROCODILE_RIG_SEGMENTS, bakeCrocodileDrop, crocodileHookSpot of crocodile-drop.ts, by import
 packages/film-physics/src/crocodile-drop.ts	ts-host	todo	CROCODILE_NATIVE_TO_METRES, CROCODILE_RIG_SEGMENTS, crocodileHookSpot and 1 more build three.js Vector3, GLTFLoader, Group and 5 more
 packages/film-physics/src/direct.ts	ts-host	done	shiftTrack, landOn, scoreRestTarget and 1 more: called in the page by bake.ts

@@ -49,6 +49,17 @@ import { blinkAt, DIG, FACES, IDLE, moodAt, POSES } from "./film/dig";
 import { CLIP_A, CLIP_B, CLIP_C, mocapScene, REACH, SCARE, WAKE, WALK } from "./film/extra";
 import { CLIP_SIGH, CLIP_THINK, CLIP_YAWN, LIFE, lifeMocapScene, MCS } from "./film/life";
 
+const TOUCHED: Record<string, [number, number, number]> = {
+  chin: [0, 0.6, 4.4],
+  mouth: [0, 1.9, 4.5],
+  nose: [0, 3, 4.6],
+  cheek: [2.8, 2.4, 4.2],
+  eye: [2, 3.4, 4.5],
+  forehead: [0.5, 6.3, 4.4],
+  temple: [4.3, 4.5, 2.5],
+  hair: [3, 8.3, 1],
+};
+
 const q = new URLSearchParams(location.search);
 const LAYERS = [
   "through",
@@ -867,8 +878,9 @@ const perform = (c, t) => {
   c.touchNow = A.layered ? A.touch(t) : null;
   if (c.touchNow && c.touchNow.w > 0) {
     c.s.bones.head.getWorldQuaternion(Q).multiply(c.restHead);
+    const spot = TOUCHED[c.touchNow.spot] ?? TOUCHED.chin;
     const target = c.s.bones.head.getWorldPosition(new THREE.Vector3()).add(
-      V.set(...c.touchNow.at)
+      V.set(c.touchNow.side === "L" ? spot[0] : -spot[0], spot[1], spot[2])
         .multiplyScalar(PX)
         .applyQuaternion(Q),
     );
