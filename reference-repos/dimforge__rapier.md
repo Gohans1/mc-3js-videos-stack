@@ -37,7 +37,8 @@
 
 ## Following upstream
 
-- `https://github.com/dimforge/rapier`, branch `master`, commit `475caa3ff4646fd9a796b67d14116256f4962bc7`, 2026-10-10. Rapier 0.36.1 (2026-10-04). JavaScript bindings 0.21.0 (npm 2026-09-25), built from commit `b716d375efc0201003f0cd9ef7168eee0b62c177` and Rapier 0.36.0.
-- Taken as an npm package, nothing copied. Our path: `packages/film-physics/src/bake.ts`.
+- `https://github.com/dimforge/rapier`, branch `master`, commit `475caa3ff4646fd9a796b67d14116256f4962bc7`, 2026-10-10. This is what was read: 2 commits after v0.36.1.
+- What we use is npm `@dimforge/rapier3d-compat` 0.21.0, built from commit `b716d375efc0201003f0cd9ef7168eee0b62c177`, 2026-09-25, which is release v0.36.0.
+- Taken as an npm package, nothing copied. Our paths: `packages/film-physics/src/bake.ts` and `play.ts`. The behaviour sits in `src/dynamics/soft_body/` upstream.
 - Nothing changed on purpose.
-- To update: read `git diff 475caa3f..HEAD -- CHANGELOG.md bindings/typescript/CHANGELOG.md bindings/typescript/src.ts/dynamics/soft_body.ts`, raise the catalog version, then run `bun test` in `packages/film-physics`. A new version may move every baked track, so films keep the tracks they were made with.
+- To update: read `git diff b716d375..HEAD -- CHANGELOG.md bindings/typescript/CHANGELOG.md bindings/typescript/src.ts/dynamics bindings/typescript/src.ts/pipeline src/dynamics/soft_body`, raise the catalog version, then run `bun test` in `packages/film-physics`. A new version may move every baked track, so films keep the tracks they were made with.

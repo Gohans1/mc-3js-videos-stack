@@ -20,12 +20,12 @@
 
 5. **Weight.** Clone 232 MB: about 34,000 lines of Rust and 35,000 of TypeScript. The build tools were not measured.
 
-6. **Fit.** MIT, with other licences listed in its third-party notices. Very active: 991 stars, created on 2026-11-10. Its own speed numbers are all from an Apple M5: the Bistro street at 720p takes 15.5 ms live, or 278 s for 4,096 samples. They say nothing about this computer.
+6. **Fit.** Code MIT, with other licences listed in its third-party notices. `tools/city` is MIT by Yong Su; its map data is CC BY 4.0 and ODbL. Nothing is taken. Very active: 991 stars, created on 2026-11-10. Its own speed numbers are all from an Apple M5: the Bistro street at 720p takes 15.5 ms live, or 278 s for 4,096 samples. They say nothing about this computer.
 
-7. **Evidence.** Read at the commit below: `README.md`, `docs/RENDERING-METHODS.md`, `docs/COMPARE.md`, `packages/three/README.md`, `webgpu/HYBRID.md`, `packages/three/src/hybrid*.ts` and `tools/windows-jsc.ts`. Looked at its comparison pictures. **It was not run.** The only ready-made Windows download is an unsigned binary that writes to `%LOCALAPPDATA%` and does not render films, so running it would not answer the question.
+7. **Evidence.** Read at the commit below: `README.md`, `docs/RENDERING-METHODS.md`, `docs/COMPARE.md`, `packages/three/README.md`, `webgpu/HYBRID.md`, `packages/three/src/hybrid*.ts` and `tools/windows-jsc.ts`. The other folders were read by their opening notes only. Looked at its comparison pictures. **It was not run.** The only ready-made Windows download is an unsigned binary that writes to `%LOCALAPPDATA%` and does not render films, so running it would not answer the question.
 
 ## Following upstream
 
-- `https://github.com/meshy-dev/ThreeRT`, branch `main`, commit `de6141d664c7e45f95bad572c1a9f9fd4c02d53f`, 2026-12-24. Package 0.2.1; `@threert/three` 0.2.0 on npm; no GitHub release.
+- `https://github.com/meshy-dev/ThreeRT`, branch `main`, commit `de6141d664c7e45f95bad572c1a9f9fd4c02d53f`, 2026-12-24. No release or tag; package version 0.2.1, `@threert/three` 0.2.0 on npm.
 - Nothing copied.
 - Look again when there is a Windows release that writes image files. Read `git diff de6141d6..HEAD -- README.md docs/RENDERING-METHODS.md packages/three/README.md webgpu/HYBRID.md`.

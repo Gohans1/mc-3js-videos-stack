@@ -12,7 +12,7 @@
    | --- | --- | --- |
    | Breaking solids | `src/geom/hull.mjs`, `voronoiFracture` | It promises closed pieces. We measured 21 of 129 pieces with holes on a ring and 4.45% wrong volume. `@dgreenheck/three-pinata` had none on the same cuts |
    | Path tracer | `src/gpu/pathtrace.mjs`, `scene-buffers.mjs` | No glass, and no lamps other than glowing surfaces and the sky. Needs its own scene format. `three-gpu-pathtracer` reads three.js scenes and does both |
-   | Soft occlusion, bounced light, clustered lamps, reflections | `src/gpu/xegtao.mjs`, `ddgi-cascade.mjs`, `gi-probes.mjs`, `shadow-light-grid.mjs` | three.js r187 ships its own versions. See category 5 in `docs/port/refs/refs-engines.md` |
+   | Soft occlusion, bounced light, clustered lamps, reflections | `src/gpu/xegtao.mjs`, `ddgi-cascade.mjs`, `gi-probes.mjs`, `shadow-light-grid.mjs` | three.js r187 ships its own versions. See category 6 in `docs/port/refs/refs-engines.md` |
    | Lamp profiles from IES files | `src/gpu/light-cookies.mjs` | `packages/film-stage/src/gobo.ts` has `iesToSpotMap` |
    | Skin blur, hair strands | `src/gpu/ssss.mjs`, `strands.mjs` | `packages/real-actor` has skin, hair and fur. No side-by-side was made |
    | Cloth | `src/sim/xpbd.mjs` | Rapier does it, and works with our other physics |
@@ -22,12 +22,12 @@
 
 5. **Weight.** Clone 20 MB. Using it would add a second renderer and scene format.
 
-6. **Fit.** MIT with a `NOTICE` for borrowed parts. WebGPU. It has seeds and tests. Created on 2026-12-13, 82 stars: too young to depend on.
+6. **Fit.** Code MIT with a `NOTICE` for borrowed parts (MIT and Apache-2.0). Nothing is taken. WebGPU. It has seeds and tests. Created on 2026-12-13, 82 stars: too young to depend on.
 
-7. **Evidence.** Read at the commit below: the files above. `voronoiFracture` was run in Node and Bun on a wall, a ring and a hollow vase; every count and volume is in `docs/port/refs/refs-engines.md`, category 3. Its path tracer was read, not run. @@GEL@@
+7. **Evidence.** Read at the commit below: the files above. `voronoiFracture` was run in Node and Bun on a wall, a ring and a hollow vase; every count and volume is in `docs/port/refs/refs-engines.md`, category 3. Its path tracer was read, not run. Its demo "Beacon Cove" was run in our browser session: the counter showed 56 frames a second with 990,000 triangles, and the picture looks like a toy world, not like film. The other folders were read by their opening notes only.
 
 ## Following upstream
 
-- `https://github.com/IanCadle/Gelatin`, branch `main`, commit `afe7b618dd68ed2f199fd55ac905035bc4973d23`, 2026-12-24. Release 1.9.0, npm `@gelatin/engine` 1.9.0.
+- `https://github.com/IanCadle/Gelatin`, branch `main`, commit `afe7b618dd68ed2f199fd55ac905035bc4973d23`, 2026-12-24. This commit is release v1.9.0, npm `@gelatin/engine` 1.9.0.
 - Nothing taken.
 - Look again if we need lit fog or hair strands: `git diff afe7b618..HEAD -- src/gpu/froxel-fog.mjs src/gpu/strands.mjs src/geom/hull.mjs`.

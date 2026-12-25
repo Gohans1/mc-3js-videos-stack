@@ -43,4 +43,4 @@ Delete the clone. Uninstall Rust and Visual Studio Build Tools if nothing else u
 
 ## Following upstream
 
-`https://github.com/meshy-dev/ThreeRT`, branch `main`, judged at `de6141d664c7e45f95bad572c1a9f9fd4c02d53f` (2026-12-24), package 0.2.1, `@threert/three` 0.2.0 on npm. Read `git diff de6141d6..HEAD -- README.md docs/RENDERING-METHODS.md packages/three/README.md webgpu/HYBRID.md` and look for a Windows release and a newer list of supported nodes.
+`https://github.com/meshy-dev/ThreeRT`, branch `main`, judged at `de6141d664c7e45f95bad572c1a9f9fd4c02d53f` (2026-12-24), no release or tag, package version 0.2.1, `@threert/three` 0.2.0 on npm. Read `git diff de6141d6..HEAD -- README.md docs/RENDERING-METHODS.md packages/three/README.md webgpu/HYBRID.md` and look for a Windows release and a newer list of supported nodes.

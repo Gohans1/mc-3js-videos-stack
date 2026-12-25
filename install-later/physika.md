@@ -47,4 +47,4 @@ Delete `D:\tools\physika` and `%LOCALAPPDATA%\physika`. In Blender, remove the e
 
 ## Following upstream
 
-`https://github.com/voyager-so/physika`, branch `main`, judged at `fd5196690951ca2f7f37dbda4e9d7b92daf68116` (2026-12-19), release 0.3.0. Read `git diff fd519669..HEAD -- README.md docs/standalone.md docs/game-engines.md`, then bake the wall again.
+`https://github.com/voyager-so/physika`, branch `main`, judged at `fd5196690951ca2f7f37dbda4e9d7b92daf68116` (2026-12-19), which is release v0.3.0. Read `git diff fd519669..HEAD -- README.md docs/standalone.md docs/game-engines.md`, then bake the wall again.
