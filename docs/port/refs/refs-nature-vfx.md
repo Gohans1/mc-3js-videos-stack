@@ -32,7 +32,7 @@ In order of value for our films.
 
 ## One owner for each subject
 
-Three surveys touch the same subjects. Each has one owner, and the others only hand over notes. `refs-water-sky` is merged; `refs-engines` is on its own branch until it is merged.
+Four surveys touch the same subjects. Each has one owner, and the others only hand over notes. All of them are merged.
 
 | Subject | Owner | What this survey does |
 | --- | --- | --- |
@@ -244,7 +244,9 @@ refs-engines compares two routes for shadows between distant trees. Our tree fil
 | Also needed | Faults in lines 422, 473 and 474 of `forest.ts` | Its own wind setting gives way to the shared `wind` |
 | In both | `createForest` must be switched over to it; picture and shadow pass written in TSL; crown light from refs-engines; no jump in brightness or shadow at 55 m | same |
 
-**Proposal: route B, and remove the other two kinds.** It needs the least new code for these trees. Fork blend and young bark are not in the pictures; at 55 m that should not show, but the change at 55 m must be looked at.
+**Decision: route B, and remove the other two kinds.** refs-engines recommends the same. It counted two kinds; the third, in `createForest`, goes with them. Our trees fit B without a change to the capture. B still needs what refs-engines lists: several kinds of tree in one forest, one mesh for each kind in each 260 m piece of land, and a fade for each tree in the picture and in its shadow. Fork blend and young bark are not in the pictures; at 55 m that should not show, but the change at 55 m must be looked at.
+
+**The crown, for `forest-light`.** The tool measures it from the leaves before saving and writes it into `extras` of the file: middle and size of the egg shape in metres, mean leaf colour, and the leaf area. Leaf area divided by the volume of the egg gives the leaf density, which refs-engines otherwise sets by a rule. The leaf area must be counted with the cut-out edge of the leaf picture, not the whole card. Not tried yet.
 
 `createForest` also has to keep the new materials. Today `upgradeToStandardMaterial` rebuilds them and would drop `wind`, bark and leaf light.
 
@@ -389,7 +391,7 @@ We have the scans `fern_02` and four shrubs, and WeedsJS's own ferns look drawn.
 | 1 | Fire, embers, lava, hot metal | `gpu-core`; `wind`; scene depth and bloom of film-stage |
 | 2a | Trees: the script and one oak file | the scripts port (asset shelf). No graphics card |
 | 2b | Trees: bark, leaves, wind, then the sets | 2a; `gpu-core`; `wind`; `createFoliageMaterial` and shadows of film-stage |
-| 2c | Trees: distant pictures | 2b; decided and built together with `forest-light` of refs-engines |
+| 2c | Trees: distant pictures | 2b; built together with `forest-light` of refs-engines, which waits for it |
 | 3 | Rock formations | `gpu-core`; the asset script for scans |
 | 4 | Moss first; then meadow, grain, climbers | `gpu-core`. All but moss also `wind` and the ported grass |
 | 5 | Food that cooks and spoils | `gpu-core` with 3D noise textures; film-props |

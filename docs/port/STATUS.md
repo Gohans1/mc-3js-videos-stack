@@ -34,7 +34,7 @@ The owner listed 25 entries to study. Each gets a file in `reference-repos/`; ma
 | --- | --- | --- |
 | refs-water-sky | Zicore/swash, karanganesan/ocean-live, apekshik/anywater, lovisdotio/cloud-lab, Michalogene/cloud-atlas, maxliebscher WateryJS and AllWeatherJS | **passed and merged** (987185bd; seat A 5, 3, 4, 1 blockers, seat B 5, 0). Categories in the table below. Nothing in it has been drawn yet: heights, swell and cloud rules are calculated |
 | refs-nature-vfx | SamG-Coder/ProcThreeTree, the other maxliebscher repositories, 00vchannel/00GameDevs-VFX-Library, kevintngo/vfx-forge, sdf-worlds | survey done on t3/survey-threejs-vfx-repos (b4a342bf), nine categories: fire, trees, rock, moss, food, explosions, lightning, gaits, bridges and walls. vfx-forge never drew a picture here. Version records and coverage added; round 1: seat A 2 blockers (seat finished), seat B 3 (data licences, false "none" claims, version list); all fixed in b4a342bf; round 2 seat B: 2 (bark shader left out, deer gait mislabelled), both seats finished; Pexels-measured data stays out; last fix running, then merge |
-| refs-engines | dimforge/rapier, voyager-so/physika, ycwdjb599-hub/ThreadFit, IanCadle/Gelatin, Simon8425/Bacuch-1565, meshy-dev/ThreeRT | survey done on t3/survey-physics-render-engines (66f51f43), six categories: path-traced shots, baked cloth, breaking solids, forest light, waterfall, parts three.js ships; round 1: seat A 5, seat B 2 (seat B finished); all fixed in 66f51f43; round 2 seat A: 2 (bonded solids method, distant crown light), both seats finished; last fix running, then merge |
+| refs-engines | dimforge/rapier, voyager-so/physika, ycwdjb599-hub/ThreadFit, IanCadle/Gelatin, Simon8425/Bacuch-1565, meshy-dev/ThreeRT | **passed and merged** (97e73473; seat A 5, 2 blockers, seat B 2). Categories in the table below. Path tracing is for reference stills only |
 | refs-tools | MengTo/Skills, Jakubantalik/transitions.dev, DeepanshuMishraa/sheet, azakhary/humanoit, Bndrwe/bob, NVlabs/nanolize, Baku, gokayfem/shader-skills, gokayfem/glsl-studies | **passed and merged** (d29c2d89; seat A 6, 3, 2 blockers, seat B 6, 1). Categories, best first: craft-notes, studies-refresh, skin, hair-light, small-camera, baku-ready, baku-sims, effects-lessons; studio-motion belongs to blood-studio |
 
 jasonkneen/sdf-worlds returns 404. The top of the list is confirmed; the bottom of the screenshots shows "Load more", so there may be a few more.
@@ -62,6 +62,12 @@ jasonkneen/sdf-worlds returns 404. The top of the list is confirmed; the bottom 
 | float | refs-water-sky 8 | sea, blood-core, film-physics | - | - | - |
 | river | refs-water-sky 9 | film-stage water (`createRiverWater`) | - | - | - |
 | cloud-light-cache | refs-water-sky 10 | film-stage volumetrics, and only if found slow | - | - | - |
+| path-trace | refs-engines 1 | film materials moved to standard, physical or node materials; reference stills only | - | - | - |
+| baked-cloth | refs-engines 2 | film-physics, `cloth.ts` | - | - | - |
+| forest-light | refs-engines 3 | one kind of tree picture (octahedral or turntable) agreed with refs-nature-vfx, then film-stage nature and shadows | - | - | - |
+| break-solids | refs-engines 4 | film-physics | - | - | - |
+| waterfall | refs-engines 5 | one picture of the upstream fall (GPU), river | - | - | - |
+| three-parts | refs-engines 6 | comes with the port of `bounce.ts` and `post.ts` (for example `GTAONode` for `n8ao`) | - | - | - |
 
 ## Waiting on wave 0
 
