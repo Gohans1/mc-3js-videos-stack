@@ -155,7 +155,7 @@ packages/blood-studio/viewer/src/motion.ts	ts-host	todo	loadMotion works on live
 packages/blood-studio/viewer/src/registry.ts	ts-host	todo	KINDS: called in the page by blood-viewer.ts; Blood half for blood-studio/tools/pictures/plan.ts
 packages/blood-studio/viewer/src/session.ts	ts-host	todo	ViewerError, createSession: called in the page by blood-studio/viewer/src/kinds/texture.ts, blood-viewer.ts and 11 more; Blood half for files.ts and 1 more
 packages/blood-studio/viewer/src/stage.ts	webgpu	todo	
-packages/blood-studio/viewer/src/toolbar.ts	ts-host	todo	
+packages/blood-studio/viewer/src/toolbar.ts	ts-host	todo	createToolbar: called in the page by blood-viewer.ts, on its document
 packages/blood-studio/viewer/src/transport.ts	ts-host	todo	createTransport: called in the page by blood-viewer.ts, on its document
 packages/blood-studio/viewer/test/follower.test.ts	ts-host	todo	tests Follower of blood-studio/viewer/src/follower.ts, by import
 packages/blood-studio/viewer/test/logic.test.ts	ts-host	todo	tests Clock of blood-studio/viewer/src/clock.ts; fetchBytes, fileUrl of blood-studio/viewer/src/files.ts; fitDistance of blood-studio/viewer/src/framing.ts and 2 more modules, by import; leave out the Minecraft case
