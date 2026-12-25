@@ -17,7 +17,7 @@ Review: two separate reviewers per category, three for blood-studio. Each seat l
 | Category | Worker | Review | Merged |
 | --- | --- | --- | --- |
 | golden | ab668c2a: tool ready, 14 tests, catches the oval glow and faded edge; about 2,470 of 2,668 baselines still to capture; port side needs gpu-core | round 1: seat A 3 (local blur and lost lines pass, no way to accept an improvement, verdict not tied to baseline or code), seat B 5 (breaks when gpu-core merges, stale pictures, silent errors, 954 scenes lack files, two empty scenes); worker writing fixes, then two fresh reviewers | - |
-| gpu-core | findings of both seats written, not run; the warm-up is being rebuilt without patched browser methods; heavy frames 23 % slower than WebGL | round 1: seat A 3 (halation oval, AO at frame edges, god-ray presets), seat B 4 (warm-up loses one-time work, broken shader gives a black frame, hooks share uniforms, guide gaps); worker writing fixes, runs wait; then two fresh reviewers | - |
+| gpu-core | 060fb51d: findings of both seats and the new warm-up (public three.js interface only) written, nothing run, not even types; heavy frames 23 % slower than WebGL | round 1: seat A 3 (halation oval, AO at frame edges, god-ray presets), seat B 4 (warm-up loses one-time work, broken shader gives a black frame, hooks share uniforms, guide gaps); worker writing fixes, runs wait; then two fresh reviewers | - |
 | blood-core | 15f1bb52: round 2 findings fixed, not compiled; before that 165 of 165 tests and 96 of 97 skills cases passed at f65352b0 | round 1: 7 and 12; round 2: seat A 2 (finished), seat B 4; then a fresh seat B | - |
 | blood-studio | 9d77f3cc: 65 lint findings edited, not compiled; 85 of 85 tests before that; left: compile, test, lint desktop, 337 pictures, speed, report | needs 3 seats, one an ordinary user | - |
 | live-studio-spec | bb86b96d: specification and player written, compared against the original with the Minecraft removal patch; recordings, replays, proof and timings wait for a free computer | - | - |
@@ -84,6 +84,8 @@ jasonkneen/sdf-worlds returns 404. The top of the list is confirmed; the bottom 
 
 ## Waiting on wave 0
 
+- gpu-core decision: our own SMAA (`060fb51d`) stays, because three.js `SMAANode` does not say when its lookup tables are loaded and the first frame could miss its smoothing. Condition: a test shows it equals `SMAANode` once those tables are loaded; without that proof the commit is reverted.
+- For the film-stage and film-worlds workers, still reaching into three.js or shared globals: `nature.ts` (`_listeners`, `__gohansKtx2Loader`), `grass.ts` (`_renderer`), `bc3.ts` (backend), `assets.ts`, `bounce.ts`, `lookdev.ts` (`__gohansKtx2Loader`), and the checks for replaced methods in `shadows.ts`, `assets.ts`, `set-kit.ts`. Replace them with public interfaces; ADR 0016 lists what gpu-core keeps and why.
 - Needs gpu-core and golden: film-stage (materials, nature, water / lights, shadows, sky, volumetrics / transitions, titles, grade), film-props, film-worlds, real-actor, camera-lab, templates/real-film, blood-studio viewer.
 - Needs blood-core: scripts (find, search, semantic, evals / real-asset, real-cast / sound, voice, media / review / setup, vault, ci, lint), film-physics + film-kit, clip-catalog, script-desk, blood-studio tools and perf.
 - Needs live-studio-spec and blood-core: Live Studio render pipeline, server and CLI, full UI, lite UI, checks.
