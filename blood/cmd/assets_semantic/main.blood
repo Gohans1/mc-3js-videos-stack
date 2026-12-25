@@ -169,16 +169,20 @@ priv fn planned(a: Asked, d: Desk, given: Vec<semantic.Asset>) -> Answer
     limits.deadline = std.sys.Clock.now() + (a.seconds * 1000000000.0).to_u64()
     let quota = d.own.quota_db.clone()
     let daily = d.own.daily_limit
-    let built = build(assets, d.file, a.dimensions, limits, { parts, ms => {
-        semantic.reserve(quota, daily) catch {
-            store.Broken { why } => fail semantic.Refused { why },
-            semantic.Spent { why } => fail semantic.Refused { why, scope: OUR_BUDGET },
-        }
-        semantic.embed(p, a.dimensions, parts, ms)?
-    } })?
+    let built = build(assets, d.file, a.dimensions, limits, { parts, ms => try paid_for(p, quota, daily, a.dimensions, parts, ms) })?
     built.budget = .Some(money(d)?)
     let code: u8 = if built.stopped == "error" { 1 } else { 0 }
     Answer { json: json(built), code }
+}
+
+/// One request, counted against the day's budget before it leaves.
+priv fn paid_for(p: semantic.Provider, quota: str, daily: u64, dimensions: u64, parts: Vec<semantic.Part>, ms: u64) -> semantic.Embedding
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { semantic.Refused } {
+    semantic.reserve(quota, daily) catch {
+        store.Broken { why } => fail semantic.Refused { why },
+        semantic.Spent { why } => fail semantic.Refused { why, scope: OUR_BUDGET },
+    }
+    semantic.embed(p, dimensions, parts, ms)?
 }
 
 priv fn measured(a: Asked, d: Desk) -> Answer needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { semantic.Broken } {

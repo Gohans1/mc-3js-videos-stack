@@ -142,10 +142,10 @@ pub fn keep(d: Desk, mut s: Scope, asked: Vec<str>) needs { std.sys.Fs } fails {
     let chosen: Option<entries.Kinds> = if asked.is_empty() { .None } else { .Some(entries.kinds(asked, s.pool)) }
     s.sourced = from_sources(s.pool, s.sources)
     s.group = entries.lower(s.asked.value("--group") ?? "")
-    let missing = [source.clone() for source in s.sources if !s.pool.any { x => x.is_from(source) }]
+    let missing = [source.clone() for source in s.sources if !s.pool.any({ x => x.is_from(source) })]
     if !missing.is_empty() { fail wrong(no_source(d, missing, s.pool)) }
     let scope = if chosen is .Some(k) { if k.bad.is_empty() { k.keep(s.sourced) } else { s.sourced.clone() } } else { s.sourced.clone() }
-    if !s.group.is_empty() && !scope.any { x => s.in_group(x) } { fail wrong("Unknown --group ${s.group}. ${values_said(d, "--group", scope)}") }
+    if !s.group.is_empty() && !scope.any({ x => s.in_group(x) }) { fail wrong("Unknown --group ${s.group}. ${values_said(d, "--group", scope)}") }
     s.origin = read_value(mut s.asked, "--origin")
     s.edition = read_value(mut s.asked, "--edition")
     s.licence = read_value(mut s.asked, "--license")
@@ -154,7 +154,7 @@ pub fn keep(d: Desk, mut s: Scope, asked: Vec<str>) needs { std.sys.Fs } fails {
     if !s.origin.is_empty() && !s.edition.is_empty() {
         fail wrong("--origin sorts sfx and bgm, --edition sorts mc: together they keep nothing. Give one: --origin ${s.origin} for sfx/bgm, --edition ${s.edition} for mc")
     }
-    if !s.licence.is_empty() && !is_value("--license", s.licence) && !s.sourced.any { x => s.has_licence(x) } {
+    if !s.licence.is_empty() && !is_value("--license", s.licence) && !s.sourced.any({ x => s.has_licence(x) }) {
         let names = std.text.join([row.0.clone() for row in values_of("--license")], ", ")
         fail wrong("--license is $names (sounds): ${buckets("--license", s.sourced, .All)}. Or a word of a licence's own name: ${licence_names(s.sourced)}")
     }
@@ -216,7 +216,7 @@ pub fn Scope.nothing_left(s: Scope) -> str {
     let edition = if s.edition.is_empty() { "" } else { " --edition sorts mc." }
     let licence = if s.licence.is_empty() { "" } else { " --license sorts sounds." }
     let dur = if s.dur.is_none() { "" } else { " --dur keeps only what has a length (sounds, mocap clips)." }
-    let music = if s.sources.contains("minecraft") && s.kinds.any { name => name.starts_with("bgm") } { "\n$MC_MUSIC_NOTE" } else { "" }
+    let music = if s.sources.contains("minecraft") && s.kinds.any({ name => name.starts_with("bgm") }) { "\n$MC_MUSIC_NOTE" } else { "" }
     "${s.filter()} keeps ${s.counted()}, none of it --kind $kinds.$origin$edition$licence$dur Drop it, or see what --kind $kinds holds: bun run find --kind $kinds$music"
 }
 

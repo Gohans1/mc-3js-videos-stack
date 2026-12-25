@@ -56,7 +56,7 @@ pub fn ask_catalog(d: Desk, a: Asked, n: u64, words: Vec<str>, clips: Vec<entrie
     all.push("$n")
     let said = catalog(d, all)?
     let by_meaning = words.contains("--jev")
-    if said.split("\n").any { row => row.starts_with("0 matches") } {
+    if said.split("\n").any({ row => row.starts_with("0 matches") }) {
         let meaning = if by_meaning { "" } else { "\n      $BY_MEANING" }
         return "$said\nnext: no clip passes every word and filter together (${std.text.join(words, " ")}). Drop one filter or widen a range (--energy, --dur), then add it back; words match from a word start in the clip's name and description.$meaning\n      ${clip_filters(clips, true, a)}\n      none fits: ${entries.MAKE_MOVE}"
     }
@@ -71,7 +71,7 @@ pub fn ask_catalog(d: Desk, a: Asked, n: u64, words: Vec<str>, clips: Vec<entrie
         }
         if (row.starts_with(" ") || row.starts_with("\t")) && row.trim().starts_with("FLAW:") { flawed += 1 }
     }
-    let next = if by_meaning && !fits.is_empty() && fits.all { fit => fit < FIT_NO } {
+    let next = if by_meaning && !fits.is_empty() && fits.all({ fit => fit < FIT_NO }) {
         "the checked clips do not fit. Rephrase the action, or make it: ${entries.MAKE_MOVE}"
     } else {
         let meaning = if by_meaning { "" } else { ", or $BY_MEANING" }

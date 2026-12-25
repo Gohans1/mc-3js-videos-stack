@@ -80,7 +80,7 @@ priv fn saved(file: str, keys: Vec<str>) -> Vec<Option<str>> needs { std.sys.Clo
 
 priv fn saved_in(mut db: bsqlite.Database, keys: Vec<str>) -> Vec<Option<str>> needs { std.sys.Clock, std.sys.Fs } fails { store.Broken } {
     let tables = store.tables(mut db)?
-    if tables.any { name => name != "search_cache" } { fail store.Broken { why: "choose a separate OpenFilm search cache database" } }
+    if tables.any({ name => name != "search_cache" }) { fail store.Broken { why: "choose a separate OpenFilm search cache database" } }
     let now = std.sys.Clock.wall().ns / 1000000
     let out: Vec<Option<str>> = []
     for key in keys {

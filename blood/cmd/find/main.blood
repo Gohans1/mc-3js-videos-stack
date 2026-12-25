@@ -69,7 +69,7 @@ priv fn check(a: Asked) -> (u64, u64) fails { args.Halt } {
     let odd = jev || a.query.is_empty() || body
     if a.has("--json") && odd { fail wrong("--json needs search words; use --jev or mocap body filters in a separate call") }
     if by_meaning && odd { fail wrong("--semantic needs scene words and keeps catalog filters; use --jev or mocap body filters in a separate call") }
-    if !by_meaning && ["--yes", "--db", "--dimensions", "--provider"].any { option => a.has(option) } {
+    if !by_meaning && ["--yes", "--db", "--dimensions", "--provider"].any({ option => a.has(option) }) {
         fail wrong("--yes, --db, --dimensions and --provider apply only to --semantic")
     }
     if by_meaning {
@@ -126,7 +126,7 @@ priv fn shown(s: Stock, a: Asked, ids: Vec<str>, asked: Vec<str>, sources: Vec<s
     let all = s.pool(wants, true)?
     let missed = ids.any({ id => !all.any { x => x.is_named(entries.lower(id)) } }) || sources.any { source => !all.any { x => x.is_from(source) } }
     if !wants.props && missed { all.append_move(s.marked(s.props()?, true)) }
-    if sources.any { source => !all.any { x => x.is_from(source) } } { fail wrong("Unknown --source; ${values_said(s.d, "--source", all)}") }
+    if sources.any({ source => !all.any { x => x.is_from(source) } }) { fail wrong("Unknown --source; ${values_said(s.d, "--source", all)}") }
     let pool = from_sources(all, sources)
     if asked.is_empty() { return noted(a.notes, show(s.d, ids, pool)?) }
     let k = entries.kinds(asked, pool)
@@ -140,7 +140,7 @@ priv fn starred(s: Stock, a: Asked, option: str, asked: Vec<str>, wants: Wants, 
     if !extra.is_empty() { fail wrong("$option takes ids, --kind and --fav <list> only (a comma list for several: $option boom,dissolve); drop $extra") }
     let typed = a.value(option) ?? ""
     let all = s.marked(s.base.clone(), true)
-    if wants.props || comma_list(typed).any { id => !all.any { x => entries.lower(x.id) == entries.lower(id) } } { all.append_move(s.marked(s.props()?, true)) }
+    if wants.props || comma_list(typed).any({ id => !all.any { x => entries.lower(x.id) == entries.lower(id) } }) { all.append_move(s.marked(s.props()?, true)) }
     let kinds: Option<Vec<str>> = if asked.is_empty() { .None } else { .Some(asked.clone()) }
     noted(a.notes, star(s.d, typed, option == "--star", kinds, all, list)?)
 }
@@ -160,7 +160,7 @@ priv fn clips_by_body(s: Stock, a: Asked, asked: Vec<str>, sources: Vec<str>, n:
     let read: Vec<str> = []
     if k is .Some(chosen) {
         read = chosen.read.clone()
-        if chosen.names.any { name => name != "mocap" && !name.starts_with("mocap/") } {
+        if chosen.names.any({ name => name != "mocap" && !name.starts_with("mocap/") }) {
             if body.is_empty() { fail wrong("--jev over ${std.text.join(in_category, ",")} filters mocap clips by the body; ask the other kinds in a call of their own") }
             let sounds = chosen.names.any { name => { let kind = name.split("/")[0].clone(); entries.is_sound(kind) || kind == "sound" } }
             fail wrong("$all ${if body.len() > 1 { "filter" } else { "filters" }} mocap clips by the body; use --kind mocap or no --kind${if sounds && a.has("--mood") { ". For music: $BGM_MOOD" } else { "" }}")
@@ -203,12 +203,12 @@ priv fn clips_by_body(s: Stock, a: Asked, asked: Vec<str>, sources: Vec<str>, n:
 /// Why `--kit` or `--fav` has nothing to search at all.
 priv fn no_marks(d: Desk, s: Scope) -> Option<str> {
     let again = "      without ${if s.fav() { "--fav" } else { "--kit" }}, find searches everything: bun run find ${if s.query.is_empty() { "<words>" } else { quoted(s.query) }}"
-    if !s.kit.is_empty() && !s.pool.any { x => s.in_kit(x) } {
+    if !s.kit.is_empty() && !s.pool.any({ x => s.in_kit(x) }) {
         let file = js.path.posix(js.path.relative(d.p.root, entries.kit_file(d.p)))
         let which = if s.kit == "all" { "" } else { " in category \"${s.kit}\"" }
         return .Some("no approved Core Sound Kit sounds yet$which ($file).\nnext: curate in Studio's Audio Kit tab, or stage candidates with: bun run sound:kit seed\n${again.replace("without --fav", "without --kit")}")
     }
-    if s.fav() && !s.pool.any { x => x.fav } {
+    if s.fav() && !s.pool.any({ x => x.fav }) {
         let file = js.path.posix(js.path.relative(d.p.root, entries.star_file(d.p, s.list)))
         let lists = s.lists_line()
         return .Some("nothing is starred yet in the ${s.list} favourites ($file).\n${if lists.is_empty() { "" } else { "$lists\n" }}next: the creator stars in the studio (the star on a sound card or an effect tile), or asks you to: bun run find --star <id>${if s.list == "default" { "" } else { " --fav ${s.list}" }}\n$again")
@@ -323,7 +323,7 @@ priv fn answer(argv: Vec<str>) -> str
         let better = entries.slug(list)
         fail wrong("\"$list\" cannot name a favourites list: a-z, 0-9 and - only (e.g. --fav ${if better.is_empty() { "horror" } else { better }})")
     }
-    if starring.is_empty() && !lists.any { own => own.name == list } {
+    if starring.is_empty() && !lists.any({ own => own.name == list }) {
         a.notes.push("no favourites list \"$list\", the default list used")
         list = "default"
     }
@@ -345,7 +345,7 @@ priv fn answer(argv: Vec<str>) -> str
     }
     let s = stock(p, list) catch { e => fail broken(e) }
     let banned_too = a.has("--include-banned")
-    if a.has("--fav") && asked.is_empty() && s.stars.effects.any { id => entries.lower(id).starts_with("prop:") } { wants = Wants { props: true, others: true } }
+    if a.has("--fav") && asked.is_empty() && s.stars.effects.any({ id => entries.lower(id).starts_with("prop:") }) { wants = Wants { props: true, others: true } }
     if !a.bare.is_empty() { fail needs_value(s.d, a, asked, sources, s.pool(wants, banned_too)?) }
     if a.has("--kind") && asked.is_empty() { fail wrong("--kind needs a value, e.g. ${example_of("--kind") ?? ""}.") }
     if a.has("--source") && sources.is_empty() { fail wrong("--source needs a value, e.g. ${example_of("--source") ?? ""}.") }
@@ -371,7 +371,7 @@ priv fn answer(argv: Vec<str>) -> str
         }
         if body || !in_category.is_empty() { return clips_by_body(s, a, asked, sources, n, list, dur, k, in_category)? }
     }
-    if a.query.is_empty() && !["--kind", "--source", "--origin", "--edition", "--license", "--dur", "--fav", "--kit", "--min-rating", "--group"].any { option => a.has(option) } {
+    if a.query.is_empty() && !["--kind", "--source", "--origin", "--edition", "--license", "--dur", "--fav", "--kit", "--min-rating", "--group"].any({ option => a.has(option) }) {
         if argv.is_empty() { return HELP.clone() }
         fail wrong("find needs words, e.g. bun run find door slam, or --jev --kind sfx \"a heavy door slams\" (bun run find --help)")
     }

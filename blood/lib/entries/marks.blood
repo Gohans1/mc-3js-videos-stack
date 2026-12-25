@@ -92,7 +92,7 @@ pub fn Stars.has(s: Stars, star: Star) -> bool { if star.is_sound { s.sounds.con
 /// Marks what is starred; one starred take stars its whole family.
 pub fn mark_starred(mut xs: Vec<Entry>, s: Stars) {
     let families: Set<str> = Set.new()
-    for x in xs { if is_sound(x.kind) && x.takes.any { take => s.sounds.contains(take) } { families.insert(x.sound_key() ?? "") } }
+    for x in xs { if is_sound(x.kind) && x.takes.any({ take => s.sounds.contains(take) }) { families.insert(x.sound_key() ?? "") } }
     for i in 0..xs.len() {
         xs[i].fav = if xs[i].sound_key() is .Some(key) { families.contains(key) } else { s.has(xs[i].star()) }
     }

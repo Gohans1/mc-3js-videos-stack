@@ -26,7 +26,7 @@ pub fn make(d: Desk, kinds: Option<Vec<str>>, pool: Vec<entries.Entry>) -> Vec<s
             out.push(if kind == "text" { TITLE.clone() } else { own })
             continue
         }
-        let src = if pool.find { x => entries.kind_matches(x.kind, kind) } is .Some(x) { x.src.clone() } else { "" }
+        let src = if pool.find({ x => entries.kind_matches(x.kind, kind) }) is .Some(x) { x.src.clone() } else { "" }
         let like = folder_of(d, src)
         out.push("${a_kind(kind)}: the film's own, in $HOOKS${if like.is_empty() { "" } else { ", shaped like those in $like" }}")
     }

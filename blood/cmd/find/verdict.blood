@@ -101,7 +101,7 @@ priv fn take_votes(mut h: Hunt, d: Desk, s: Scope, votes: Vec<Vote>, asked_of: u
     if best.is_some() { told.push(", then \"fits\" = its own yes/no that the entry is what you asked for (0-1)") }
     if votes.len() < s.n.min(asked_of) { told.push("; the other ${asked_of - votes.len()} got none") }
     if count > kept.len() { told.push("; ${count - kept.len()} it says are not it are left out") }
-    if kept.any { i => voted[i].fit.is_none() } { told.push("; rows without fits are unchecked") }
+    if kept.any({ i => voted[i].fit.is_none() }) { told.push("; rows without fits are unchecked") }
     h.out.push("$told.")
     h.judged = true
     for i in kept {

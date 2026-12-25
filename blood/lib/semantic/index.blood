@@ -69,7 +69,7 @@ priv fn check(mut db: bsqlite.Database, dimensions: u64) -> bool needs { std.sys
     if !tables.contains("meta") { fail not_ours() }
     let rows = db.query("SELECT space FROM meta LIMIT 1") catch { _ => fail not_ours() }
     if rows.is_empty() {
-        if tables.any { name => !TABLES.any { own => own == name } } { fail not_ours() }
+        if tables.any({ name => !TABLES.any { own => own == name } }) { fail not_ours() }
         return false
     }
     if store.text(rows, 0, 0) != space(dimensions) { fail Broken { why: "Embedding space differs; use a separate --db for another model, dimension or recipe" } }

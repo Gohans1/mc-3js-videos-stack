@@ -61,7 +61,7 @@ priv fn body(d: Desk, x: entries.Entry, takes: Vec<str>) -> Vec<str>
         out.append_move(prop(x))
         return out
     } else { out.append_move(lane(d, x)) }
-    if !entries.is_sound(x.kind) && !out.any { row => row.starts_with("see it:") } {
+    if !entries.is_sound(x.kind) && !out.any({ row => row.starts_with("see it:") }) {
         out.push("see it: ${stills("<a second it is on screen>")}$SEEN_IN_FILM, or the Studio at that second")
     }
     out
@@ -306,14 +306,14 @@ pub fn show(d: Desk, ids: Vec<str>, pool: Vec<entries.Entry>) -> str needs { std
         let name = parts[parts.len() - 1].clone()
         let bare = [x.id.clone() for x in pool if entries.lower(x.id).ends_with("/$name") || (x.kind == "prop" && entries.lower(x.id).ends_with(":$low"))]
         let read_as = ""
-        if bare.len() == 1 && !pool.any { x => x.is_named(low) } {
+        if bare.len() == 1 && !pool.any({ x => x.is_named(low) }) {
             let cut = (id.find("/") ?? id.len()).min(id.find(":") ?? id.len())
             if cut < id.len() { read_as = "($id read as ${bare[0]}: no entry has that id under ${id[..cut]})\n" }
             low = entries.lower(bare[0])
         }
         let hits = [x.clone() for x in pool if x.is_named(low)]
         if hits.is_empty() {
-            if pool.any { x => entries.kind_matches(x.kind, low) } {
+            if pool.any({ x => entries.kind_matches(x.kind, low) }) {
                 blocks.push("$id is a kind: bun run find --kind $low lists it, bun run find <words> --kind $low searches it")
                 continue
             }
@@ -352,7 +352,7 @@ priv fn alone(x: entries.Entry) -> entries.Entry {
 
 priv fn shared(hits: Vec<entries.Entry>) -> str {
     let id = hits[0].id.clone()
-    if hits.any { x => x.kind != hits[0].kind } {
+    if hits.any({ x => x.kind != hits[0].kind }) {
         return "${hits.len()} kinds share the id $id: each goes where its use line says (one of them: --show $id --kind ${hits[0].kind})"
     }
     "${hits.len()} sources share the id $id: add --source <name> to pick one (e.g. --show $id --source ${quoted(hits[0].src)})"
@@ -360,7 +360,7 @@ priv fn shared(hits: Vec<entries.Entry>) -> str {
 
 priv fn no_such_id(id: str, low: str, bare: Vec<str>, pool: Vec<entries.Entry>) -> str {
     if bare.len() > 1 {
-        let kind = if pool.find { x => x.id == bare[0] } is .Some(x) { x.kind.clone() } else { "" }
+        let kind = if pool.find({ x => x.id == bare[0] }) is .Some(x) { x.kind.clone() } else { "" }
         let some = std.text.join([bare[i].clone() for i in 0..bare.len().min(6)], ", ")
         return "\"$id\" matches ${bare.len()} entries: $some${if bare.len() > 6 { "…" } else { "" }}. Pass the full id or add --kind $kind"
     }

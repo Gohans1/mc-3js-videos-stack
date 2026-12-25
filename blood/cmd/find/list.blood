@@ -30,7 +30,7 @@ priv fn page_of(d: Desk, s: Scope, all: Vec<entries.Entry>, narrowed: bool) -> s
         let others = s.lists_line()
         out.push("${all.len()} starred by the creator in the ${s.list} favourites${if others.is_empty() { "" } else { "; $others" }}:")
     }
-    if !narrowed && kinds.any { kind => entries.category_list([x.clone() for x in s.candidates if entries.top(x.kind) == kind]).contains(",") } {
+    if !narrowed && kinds.any({ kind => entries.category_list([x.clone() for x in s.candidates if entries.top(x.kind) == kind]).contains(",") }) {
         out.push("categories (--kind <kind>/<category>): ${entries.category_list(s.candidates)}")
     }
     if cut { out.push(if s.offset > 0 { "entries ${s.offset + 1}-$end of ${all.len()}:" } else { "first ${some.len()} of ${all.len()}:" }) }
@@ -38,7 +38,7 @@ priv fn page_of(d: Desk, s: Scope, all: Vec<entries.Entry>, narrowed: bool) -> s
     out.append_move(where_they_go(d, some))
     for filter in filters_for(s.asked, s.candidates, all.len(), false) { out.push("filter: $filter") }
     if cut { out.push("named by: ${named_by(all)}") }
-    if some.any { x => x.kind == "bgm" } {
+    if some.any({ x => x.kind == "bgm" }) {
         out.push(BGM_MOOD.clone())
         out.push(MC_MUSIC_NOTE.clone())
     }
@@ -50,7 +50,7 @@ priv fn page_of(d: Desk, s: Scope, all: Vec<entries.Entry>, narrowed: bool) -> s
     out.push("next: $next; one in full: bun run find --show <id>")
     let of = if s.kinds.is_empty() { std.text.join(kinds, ",") } else { s.kind_list() }
     out.push("      by meaning (Jev, paid; reads every entry of the kind or category): bun run find --jev --kind ${quoted(of)}${s.narrowing()} \"<the scene or feeling>\"")
-    if some.any { x => x.kind == "mocap" } { out.push("      ${clip_filters(clips_of(s.pool), false, s.asked)}") }
+    if some.any({ x => x.kind == "mocap" }) { out.push("      ${clip_filters(clips_of(s.pool), false, s.asked)}") }
     let files = d.sound_paths(some)
     if files.len() > 1 && files.len() <= 20 { out.push("      ${hear_them("<what it should sound or feel like>", files)}") }
     if !s.favs_line().is_empty() { out.push("      ${s.favs_line()}") }
@@ -91,12 +91,12 @@ priv fn by_category(s: Scope, all: Vec<entries.Entry>) -> str {
         out.push("  and ${rows.len() - CATEGORIES} smaller: ${std.text.join(["${rows[i].0} ${rows[i].1.len()}" for i in CATEGORIES..rows.len()], ", ")}")
     }
     for filter in filters_for(s.asked, s.candidates, all.len(), false) { out.push("filter: $filter") }
-    let example = if rows.find { row => row.0.contains("/") } is .Some(row) { row.0.clone() } else { "<kind>/<category>" }
+    let example = if rows.find({ row => row.0.contains("/") }) is .Some(row) { row.0.clone() } else { "<kind>/<category>" }
     let narrowing = s.narrowing()
     out.push("next: one category: bun run find --kind $example$narrowing")
     out.push("      search inside it: bun run find <english words> --kind $example$narrowing; one in full: bun run find --show <id>")
     out.push("      by meaning inside one (Jev, paid): bun run find --jev --kind $example$narrowing \"<the scene or feeling>\"")
-    if all.any { x => x.kind == "mocap" } { out.push("      ${clip_filters(clips_of(s.pool), false, s.asked)}") }
+    if all.any({ x => x.kind == "mocap" }) { out.push("      ${clip_filters(clips_of(s.pool), false, s.asked)}") }
     if !s.favs_line().is_empty() { out.push("      ${s.favs_line()}") }
     std.text.join(out, "\n")
 }

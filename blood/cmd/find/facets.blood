@@ -139,7 +139,7 @@ pub fn filters_for(asked: Asked, xs: Vec<entries.Entry>, shown: u64, terse: bool
     for option in ["--origin", "--edition", "--license"] {
         let ys = [x.clone() for x in xs if is_sorted_by(option, x)]
         if asked.has(option) || ys.is_empty() { continue }
-        if terse && ys.all { x => value_under(option, x) == value_under(option, ys[0]) } { continue }
+        if terse && ys.all({ x => value_under(option, x) == value_under(option, ys[0]) }) { continue }
         out.push("$option ${buckets(option, ys, if terse { .Terse } else { .Held })}")
     }
     let few: u64 = if terse { 1 } else { 0 }

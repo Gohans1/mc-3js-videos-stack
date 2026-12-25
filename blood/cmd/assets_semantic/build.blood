@@ -51,7 +51,7 @@ priv struct Work {
 }
 
 /// Works through `assets`. `embed` gets the parts and the milliseconds left.
-pub fn build(assets: Vec<semantic.Asset>, file: str, dimensions: u64, limits: Limits, embed: |Vec<semantic.Part>, u64| -> semantic.Embedding fails semantic.Refused) -> Built
+pub fn build(assets: Vec<semantic.Asset>, file: str, dimensions: u64, limits: Limits, embed: |Vec<semantic.Part>, u64| -> Result<semantic.Embedding, semantic.Refused>) -> Built
     needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { semantic.Broken } {
     let w = Work { file: file.clone(), dimensions, limits: Limits { requests: limits.requests, deadline: limits.deadline, retries: limits.retries, rpm: limits.rpm, tpm: limits.tpm } }
     let end = Stop { stopped: "complete" }
@@ -93,7 +93,7 @@ priv fn staged(w: Work, a: semantic.Asset) -> Vec<Job> needs { std.sys.Clock, st
 }
 
 /// Does what is left of one asset; `None` when all of it is done.
-priv fn one_asset(mut w: Work, a: semantic.Asset, embed: |Vec<semantic.Part>, u64| -> semantic.Embedding fails semantic.Refused) -> Option<Stop>
+priv fn one_asset(mut w: Work, a: semantic.Asset, embed: |Vec<semantic.Part>, u64| -> Result<semantic.Embedding, semantic.Refused>) -> Option<Stop>
     needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { semantic.Broken } {
     for job in staged(w, a)? {
         let input: Vec<semantic.Part> = []
@@ -141,7 +141,7 @@ priv fn sleep_ns(wait: u64) needs { std.sys.Clock } { if wait > 0 { std.sys.Cloc
 priv fn in_part(e: semantic.Broken) -> semantic.Refused { semantic.Refused { why: e.why } }
 
 /// Sends one part and keeps its vector; `false` when no time is left to send it.
-priv fn one_try(mut w: Work, a: semantic.Asset, job: Job, mut input: Vec<semantic.Part>, embed: |Vec<semantic.Part>, u64| -> semantic.Embedding fails semantic.Refused) -> bool
+priv fn one_try(mut w: Work, a: semantic.Asset, job: Job, mut input: Vec<semantic.Part>, embed: |Vec<semantic.Part>, u64| -> Result<semantic.Embedding, semantic.Refused>) -> bool
     needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { semantic.Refused } {
     if input.is_empty() { input = input_of(a, job.spec, w.limits.deadline) catch { e => fail in_part(e) } }
     if w.limits.rpm > 0.0 {
@@ -183,21 +183,18 @@ test "a build goes on where a failed one stopped" {
         let file = "C:\\q\\v.sqlite"
         let assets: Vec<semantic.Asset> = [semantic.Asset { key: "a", title: "Rain", text: "rain" }, semantic.Asset { key: "b", title: "Door", text: "door" }]
         let limits = Limits { requests: 10, deadline: std.sys.Clock.now() + 5000 * MS }
-        let first = build(assets, file, 768, limits, { parts, _ => {
-            if is_about(parts, "Door") { fail semantic.Refused { why: "offline failure" } }
-            along(0)
-        } })?
+        let first = build(assets, file, 768, limits, { parts, _ => if is_about(parts, "Door") { .Err(semantic.Refused { why: "offline failure" }) } else { .Ok(along(0)) } })?
         assert first.stopped == "error" && first.requests == 2 && first.error == Option.Some("offline failure")
         assert first.status.failures[0].asset == "b"
-        let second = build(assets, file, 768, limits, { parts, _ => along(if is_about(parts, "Door") { 1 } else { 0 }) })?
+        let second = build(assets, file, 768, limits, { parts, _ => .Ok(along(if is_about(parts, "Door") { 1 } else { 0 })) })?
         assert second.stopped == "complete" && second.requests == 1
 
         let changed: Vec<semantic.Asset> = [semantic.Asset { key: "a", title: "New", text: "door" }]
-        let one = build(changed, file, 768, Limits { requests: 1, deadline: limits.deadline }, { _, _ => fail semantic.Refused { why: "used up", scope: OUR_BUDGET } })?
+        let one = build(changed, file, 768, Limits { requests: 1, deadline: limits.deadline }, { _, _ => .Err(semantic.Refused { why: "used up", scope: OUR_BUDGET }) })?
         assert one.stopped == "daily-limit" && one.requests == 0 && one.refused.is_none()
 
         let absent: Vec<semantic.Asset> = [semantic.Asset { key: "a", title: "New", text: "door", media: .Some(semantic.Media { kind: "audio", file: "C:\\q\\absent.ogg" }) }]
-        let bad = build(absent, file, 768, limits, { _, _ => along(0) })?
+        let bad = build(absent, file, 768, limits, { _, _ => .Ok(along(0)) })?
         assert bad.stopped == "error" && bad.status.asset_errors.len() == 1
         let db = semantic.open_index(file, 768, false)?
         assert semantic.ready(mut db)? == ["b"]
@@ -210,11 +207,11 @@ test "a busy provider is asked again, one that refuses for the day is not" {
         std.sys.Fs.make_dir_all("C:\\q")?
         let assets: Vec<semantic.Asset> = [semantic.Asset { key: "a", title: "Rain", text: "rain" }]
         let limits = Limits { requests: 10, deadline: std.sys.Clock.now() + 60000 * MS, retries: 2 }
-        let busy = build(assets, "C:\\q\\v.sqlite", 768, limits, { _, _ => fail semantic.Refused { why: "busy", status: 503, scope: "unknown" } })?
+        let busy = build(assets, "C:\\q\\v.sqlite", 768, limits, { _, _ => .Err(semantic.Refused { why: "busy", status: 503, scope: "unknown" }) })?
         assert busy.requests == 3 && busy.stopped == "error"
-        let day = build(assets, "C:\\q\\w.sqlite", 768, limits, { _, _ => fail semantic.Refused { why: "day", status: 429, scope: "day" } })?
+        let day = build(assets, "C:\\q\\w.sqlite", 768, limits, { _, _ => .Err(semantic.Refused { why: "day", status: 429, scope: "day" }) })?
         assert day.requests == 1
-        let long = build(assets, "C:\\q\\x.sqlite", 768, limits, { _, _ => fail semantic.Refused { why: "minute", status: 429, scope: "minute", retry_ms: .Some(90000.0) } })?
+        let long = build(assets, "C:\\q\\x.sqlite", 768, limits, { _, _ => .Err(semantic.Refused { why: "minute", status: 429, scope: "minute", retry_ms: .Some(90000.0) }) })?
         assert long.stopped == "time-limit" && long.refused.is_some()
     }
 }

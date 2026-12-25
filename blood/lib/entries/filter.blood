@@ -25,7 +25,7 @@ pub fn Entry.category(x: Entry) -> str { "${top(x.kind)}/${slug(x.cat)}" }
 /// The one kind all of `xs` have; its categories are then written with the whole kind.
 pub fn only_kind(xs: Vec<Entry>) -> Option<str> {
     let .Some(first) = xs.get_view(0) else { return .None }
-    if xs.all { x => x.kind == first.kind } { .Some(first.kind.clone()) } else { .None }
+    if xs.all({ x => x.kind == first.kind }) { .Some(first.kind.clone()) } else { .None }
 }
 
 pub fn Entry.category_in(x: Entry, one: Option<str>) -> str {
@@ -119,7 +119,7 @@ pub fn Kinds.has(k: Kinds, x: Entry) -> bool {
 pub fn Kinds.keep(k: Kinds, xs: Vec<Entry>) -> Vec<Entry> { [x.clone() for x in xs if k.has(x)] }
 
 priv fn kind_of(said: str, pool: Vec<Entry>) -> str {
-    if pool.any { x => x.is_kind(said) } { return said.clone() }
+    if pool.any({ x => x.is_kind(said) }) { return said.clone() }
     let want = bm25.stem(said)
     let names: Vec<str> = []
     for x in pool {
@@ -129,7 +129,7 @@ priv fn kind_of(said: str, pool: Vec<Entry>) -> str {
     names.push("sound")
     for name in unique(names) { if bm25.stem(name) == want { return name.clone() } }
     let own = slug(said)
-    if pool.any { x => !x.cat.is_empty() && slug(x.cat) == own } { return said.clone() }
+    if pool.any({ x => !x.cat.is_empty() && slug(x.cat) == own }) { return said.clone() }
     kind_alias(want) ?? said.clone()
 }
 
@@ -208,7 +208,7 @@ priv fn categories(kind: str, said: str, members: Vec<Entry>) -> (Vec<str>, bool
         if !named.is_empty() { return (named, false) }
     }
     if own.len() >= 3 {
-        let begun = [row.0.clone() for row in rows if slug(row.0).starts_with(own) || bm25.plain("${row.0} ${row.1.heading()}").any { word => word.starts_with(own) }]
+        let begun = [row.0.clone() for row in rows if slug(row.0).starts_with(own) || bm25.plain("${row.0} ${row.1.heading()}").any({ word => word.starts_with(own) })]
         if !begun.is_empty() { return (begun, false) }
     }
     if want.is_empty() { return ([], false) }
@@ -243,7 +243,7 @@ pub fn kinds(asked: Vec<str>, pool: Vec<Entry>) -> Kinds {
             out.bad.push("--kind takes <kind>/<category>, one level: $a has more. e.g. --kind $k/$c; then words to narrow: bun run find ${std.text.join(extra, " ")} --kind $k/$c")
             continue
         }
-        if !c.is_empty() && members.all { x => x.cat.is_empty() } {
+        if !c.is_empty() && members.all({ x => x.cat.is_empty() }) {
             out.bad.push("$k has no categories: bun run find --kind $k lists all ${members.len()}; to narrow, add words: bun run find $c --kind $k")
             continue
         }
@@ -257,7 +257,7 @@ pub fn kinds(asked: Vec<str>, pool: Vec<Entry>) -> Kinds {
         if c.is_empty() { out.tests.push(KindTest { kind: k }); continue }
         let (cats, exact) = categories(k, c, members)
         if cats.is_empty() {
-            let example = if members.find { x => !x.cat.is_empty() } is .Some(first) { first.category() } else { k.clone() }
+            let example = if members.find({ x => !x.cat.is_empty() }) is .Some(first) { first.category() } else { k.clone() }
             out.bad.push("$k has no category $c. Its categories: ${category_list(members)}. e.g. --kind $example; or search the word in all of $k: bun run find $c --kind $k")
             continue
         }

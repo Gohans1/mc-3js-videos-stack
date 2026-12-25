@@ -65,7 +65,7 @@ pub fn search(v: vault.Vault, ask: Ask, eligible: Set<str>) -> Vec<Hit>
 /// The hits when the query's vector is saved, `None` when it is not.
 pub fn saved_search(mut db: bsqlite.Database, query: str, eligible: Set<str>, dimensions: u64) -> Option<Vec<Hit>> needs { std.sys.Fs } fails { Broken } {
     let own = hash(asks(query)?)
-    if !ready(mut db)?.any { key => eligible.contains(key) } {
+    if !ready(mut db)?.any({ key => eligible.contains(key) }) {
         fail Broken { why: "No completed eligible embeddings; prepare selected assets with assets:semantic first" }
     }
     let .Some(q) = cached(mut db, "?query", own, dimensions)? else { return .None }

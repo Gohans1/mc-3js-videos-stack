@@ -86,7 +86,7 @@ pub fn is_fight(name: str, fights: Vec<str>) -> bool {
         if !std.text.is_ascii_alpha(c) { continue }
         let before = if i == 0 { '_' } else { last.byte(i - 1) }
         let starts = !std.text.is_ascii_alpha(before) || (std.text.is_ascii_lower(before) && !std.text.is_ascii_lower(c))
-        if starts && fights.any { word => small[i..].starts_with(word) } { return true }
+        if starts && fights.any({ word => small[i..].starts_with(word) }) { return true }
     }
     false
 }
@@ -316,7 +316,7 @@ priv struct PropFiles { source: str = "", model: str = "", image: str = "" }
 priv fn own_props(scope: str, dir: str) -> Vec<Entry> needs { std.sys.Fs } fails { Broken } {
     let found: Map<str, PropFiles> = Map.new()
     for path in below(dir) {
-        if path.split("/").any { part => part.starts_with(".") || part.contains(":") } { continue }
+        if path.split("/").any({ part => part.starts_with(".") || part.contains(":") }) { continue }
         let low = lower(path)
         let .Some(dot) = (try path.rfind(".")).ok() else { continue }
         let ext = low[dot..].clone()
