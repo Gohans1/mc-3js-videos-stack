@@ -74,11 +74,11 @@ function shell(k: Kit) {
 
 function backWall(k: Kit) {
   for (const [name, x] of [["harbour", 5], ["beach", 14.4], ["meadow", 33.6], ["sunrise", 43]] as const) k.at(x, 4.82, 0.035, 0, () => wallAdvert(k, name, 6, 2.2));
-  k.box("alu#b9bcbd", W - 4, 0.11, 0.05, W / 2, 1.62, 0.055, { bevel: 0.004 });
+  k.box("paint#b4b8ba", W - 4, 0.11, 0.05, W / 2, 1.62, 0.055, { bevel: 0.004 });
+  k.box("paint#8d9294", W, 0.05, 0.012, W / 2, 2.465, 0.036, { bevel: 0.002 });
   for (let i = 0; i < CHECKIN.desks; i++) {
     const x = deskX(i) + DESK.counterX;
     for (const dx of [-0.16, -0.06, 0.2]) k.box("plastic#eceae3", 0.08, 0.08, 0.012, x + dx, 1.635, 0.082, { bevel: 0.003 });
-    k.pipe("rubber#1b1c1d", [[x - 0.16, 1.63, 0.09], [x - 0.17, 1.2, 0.1], [x - 0.12, 0.7, 0.1]], 0.006, { bend: 0.1, sides: 8 });
     k.stain("stain_scuff", 1.6 + (i % 3) * 0.5, 0.35, 0, 0, 0, 0, new THREE.Matrix4().setPosition(x + (i % 2) * 0.6, 0.86, 0.0325));
     if (i % 4 === 1) k.box("paint#8f9496", 0.5, 0.32, 0.02, x + 0.7, 2.1, 0.035, { bevel: 0.003 });
     if (i % 4 === 1) for (let j = 0; j < 9; j++) k.box("rubber#2c2f30", 0.44, 0.012, 0.012, x + 0.7, 2.125 + j * 0.031, 0.046, { bevel: 0.002 });

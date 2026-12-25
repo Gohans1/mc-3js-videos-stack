@@ -266,7 +266,7 @@ export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
     stands("passenger10", 24.6, 7.2, AWAY),
     stands("child2", 25.3, 7.35, AWAY + 0.4),
     stands("passenger4", 23.1, 8.4, LEFT, "phone"),
-    ...([[17.9, 8.15, LEFT, "passenger1"], [16.2, 8.1, LEFT + 0.25, "passenger8"], [14.6, 8.2, LEFT, "passenger7"], [13, 8.1, LEFT - 0.2, "passenger12"], [11.4, 8.2, LEFT, "passenger9"]] as const).map(([x, z, yaw, role], i) => stands(role, x, z, yaw, i === 2 ? "arms" : "stand")),
+    ...([[17.9, 8.15, LEFT, "passenger1"], [16.95, 8.1, LEFT + 0.1, "passenger8"], [14.6, 8.2, LEFT, "passenger7"], [13, 8.1, LEFT - 0.2, "passenger12"], [11.4, 8.2, LEFT, "passenger9"]] as const).map(([x, z, yaw, role], i) => stands(role, x, z, yaw, i === 2 ? "arms" : "stand")),
     tows(walks("passenger11", [38, 18.6], [10, 18.2]), BAGS[8]!),
     walks("passenger2", [8, 13.6], [34, 13.4], { act: "stroll", delay: 6 }),
     stands("passenger3", 6.95, 17.35, AWAY, "reach"),
