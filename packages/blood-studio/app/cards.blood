@@ -14,6 +14,7 @@ pub fn kind_name(kind: str) -> str {
         "vfx" => "Effect"
         "sfx" => "Sound effect"
         "bgm" => "Music"
+        "mc" => "Minecraft sound"
         "kit" => "Sound"
         "adjust" => "Adjustment"
         "lut" => "Colour table"

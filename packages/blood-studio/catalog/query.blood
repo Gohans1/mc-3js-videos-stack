@@ -81,7 +81,7 @@ priv fn distance(q: str, words: Vec<str>, r: protocol.Record) -> u64 {
 }
 
 /// One page of the items every filter keeps, in the sidebar's order; what is searched for comes
-/// closest first, and Minecraft after everything else unless its id is typed.
+/// closest first, and Minecraft after everything else unless it is a sound or its id is typed.
 pub fn Catalog.query(c: catalog.Catalog, q: protocol.Query) -> protocol.Page {
     let words: Vec<str> = []
     for word in std.text.lower(q.q).split(" ") {
@@ -106,7 +106,7 @@ pub fn Catalog.query(c: catalog.Catalog, q: protocol.Query) -> protocol.Page {
         }
         let written = if note is .Some(found) { std.text.lower(found.text) } else { "" }
         if !catalog.words_in(words, c.items[k].haystack, written) { continue }
-        let behind = if catalog.is_legacy(r.path) && r.uid != phrase { 5 } else { 0 }
+        let behind = if catalog.is_legacy(r.path) && !r.sound && r.uid != phrase { 5 } else { 0 }
         tiers[catalog.distance(phrase, words, r) + behind].push(k)
     }
     for t in 0..tiers.len() {
@@ -249,7 +249,8 @@ pub fn Catalog.mark(mut c: catalog.Catalog, change: protocol.MarkChange) -> prot
                 if other.group == record.group && other.uid != record.uid { uids.push(catalog.star_id(other).to_owned()) }
             }
         }
-        catalog.set_favorite(c.config.repo, change.list, if record.sound { .Sounds } else { .Effects }, uids, on)?
+        let half: catalog.Half = if record.sound { .Sounds } else { .Effects }
+        catalog.set_favorite(c.config.repo, change.list, half, uids, on)?
     }
     if change.note.is_some() || change.role.is_some() || change.tags.is_some() {
         catalog.set_note(c.config.repo, change)?

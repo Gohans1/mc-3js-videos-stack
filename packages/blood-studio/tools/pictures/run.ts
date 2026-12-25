@@ -21,6 +21,7 @@ Usage: bun packages/blood-studio/tools/pictures/run.ts [options]
 
   --kind <a,b>    Only these kinds
   --limit <n>     Stop after n pictures
+  --minutes <n>   Start no picture after n minutes
   --catalog <dir> The catalog cache to read (default: the newest one)
   --missing       Only count what has no picture
   --detach        Draw in the background, behind all other work, and come back at once
@@ -31,6 +32,7 @@ const { values } = parseArgs({
   options: {
     kind: { type: "string" },
     limit: { type: "string" },
+    minutes: { type: "string" },
     catalog: { type: "string" },
     missing: { type: "boolean" },
     detach: { type: "boolean" },
@@ -67,7 +69,7 @@ function newestCatalog(): string {
   return found[0];
 }
 
-const isLegacy = (item: Item) => item.path.startsWith("Minecraft legacy");
+const isLegacy = (item: Item) => item.kind !== "mc" && item.path.startsWith("Minecraft legacy");
 const items = readItems(values.catalog ?? newestCatalog()).sort((a, b) => Number(isLegacy(a)) - Number(isLegacy(b)));
 const store = new PictureStore(picturesDir());
 const stage = new PictureStage(items);
@@ -102,12 +104,13 @@ let drawn = 0;
 let failed = 0;
 let late = 0;
 const started = performance.now();
+const deadline = started + (values.minutes ? Number(values.minutes) * 60_000 : GPU_WAIT_MS);
 
 async function keep(job: Job): Promise<void> {
   await store.put(job.item.uid, job.key, await job.draw(), job);
 }
 
-async function worker(queue: Job[], until = Number.POSITIVE_INFINITY): Promise<void> {
+async function worker(queue: Job[], until = deadline): Promise<void> {
   while (performance.now() < until) {
     const job = queue.shift();
     if (!job) return;
@@ -130,10 +133,13 @@ async function worker(queue: Job[], until = Number.POSITIVE_INFINITY): Promise<v
 }
 
 async function stageWorker(queue: Job[]): Promise<void> {
-  while (queue.length > 0) {
-    const lock = await acquireGpuRenderLock({ film: "blood-studio", what: "card pictures", timeoutMs: GPU_WAIT_MS });
+  while (queue.length > 0 && performance.now() < deadline) {
+    const lock = await acquireGpuRenderLock({ film: "blood-studio", what: "card pictures", timeoutMs: deadline - performance.now() }).catch(
+      (error: Error) => console.log(error.message),
+    );
+    if (!lock) return;
     try {
-      await worker(queue, performance.now() + GPU_TURN_MS);
+      await worker(queue, Math.min(performance.now() + GPU_TURN_MS, deadline));
     } finally {
       lock.release();
     }
@@ -148,5 +154,7 @@ if (kinds) store.flush();
 else store.compact(seen);
 store.publish();
 console.log(`${drawn} drawn, ${failed} of them as a plain card because their own picture failed (${store.failures})`);
+const left = Object.values(lanes).reduce((sum, queue) => sum + queue.length, 0);
+if (left) console.log(`${left} left for the next run`);
 if (late) console.log(`${late} ran out of time on a busy machine; the next run draws them`);
 process.exit(0);

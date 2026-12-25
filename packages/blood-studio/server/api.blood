@@ -63,7 +63,8 @@ priv fn json_response(req: http.Request, body: str) -> http.Response {
 
 priv fn query_pairs_of(req: http.Request) -> Option<Vec<(str, str)>> {
     let raw = std.bytes.to_str(req.query()) catch { std.Malformed { .. } => return .None }
-    (try http.parse_query_pairs(raw)).ok()
+    let pairs: Option<Vec<(str, str)>> = try http.parse_query_pairs(raw)
+    pairs
 }
 
 priv fn param_of(pairs: [(str, str)], key: str) -> str {

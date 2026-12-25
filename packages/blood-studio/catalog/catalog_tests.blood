@@ -57,6 +57,21 @@ test "search puts Minecraft after weaker matches, except for an item asked for b
     assert c.query(protocol.Query { q: "block:barrel", limit: 1 }).items[0].uid == "block:barrel"
 }
 
+test "a Minecraft sound is found by how well it matches, with its licence" {
+    let c = catalog.Catalog {
+        config: catalog.Config { repo: "repo", cache: "cache" }
+        roots: catalog.Roots { repo: "repo", local: "repo/vault", external: "external" }
+    }
+    let records: Vec<protocol.Record> = [
+        protocol.Record { uid: "creak", kind: "sfx", path: "Sound/SFX", title: "Old wood", about: "A chest opens", sound: true },
+        protocol.Record { uid: "chest-open", kind: "mc", path: "Minecraft legacy/Sounds/Block", title: "Chest open", license: "Minecraft 1.21.4 Assets", sound: true },
+    ]
+    c.sets.push(catalog.Snapshot { schema: 1, name: "sounds", records: move records })
+    reindex(mut c)
+    let page = c.query(protocol.Query { q: "chest" })
+    assert page.total == 2 && page.items[0].uid == "chest-open" && page.items[0].license == "Minecraft 1.21.4 Assets"
+}
+
 test "unstarring one take of a sound removes every starred take, as find does" {
     provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.SystemEnv } {
         std.sys.Fs.make_dir_all("repo/favorites")?

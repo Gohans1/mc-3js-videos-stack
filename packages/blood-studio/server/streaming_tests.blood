@@ -49,9 +49,9 @@ test "a file longer than the server's send queue arrives whole" {
                 let client = fork {
                     provide { std.sys.Env.Snapshot, http.DnsLookup, http.ClientFetch(loopback) } { download(url, handle) }
                 }
-                let served = try listener.run()
+                let served: Option<()> = try listener.run()
                 let length = client.join_ok()
-                assert served.is_ok()
+                assert served.is_some()
                 length
             }
         }
