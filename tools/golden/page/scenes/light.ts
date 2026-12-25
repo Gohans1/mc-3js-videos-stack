@@ -7,10 +7,11 @@ import {
   bakeContactShade, bakeLightWash, bakePoolGlow, bakeToeGlow, createDeskShade, createFloorShade, createFootShadows, createRoundShade, createSoftSpots,
   createTableShade,
 } from "film-stage/contact";
+import { halfFloats, hdriSun, splitSun, unclippedHdr } from "film-stage/hdri-sun";
 import { ANIMATED_GOBO_PRESET_IDS, createAnimatedGobo, createGoboTexture, createStainedGlassLight, getCachedGoboTexture, loadIesSpotMap } from "film-stage/gobo";
 import { computeUpstageRig, createMotivatedPractical, KELVIN_PAIRS, sunStateAt, warmEdgeLight } from "film-stage/lighting-craft";
 import {
-  applyLightingRig, applySetLight, bakeBoxProbe, bakeSceneProbe, buildEnvironmentScene, createAreaLight, createDualCascadeSun, createEnvironment, createGodraysPass, createLightingRig,
+  applyLightingRig, applySetLight, bakeBoxProbe, bakeSceneProbe, buildEnvironmentScene, createAreaLight, createDualCascadeSun, createEnvironment, createLightingRig,
   createLookdevBalls, createPhysicalSkyEnvironment, createSkyEnvironment, ENVIRONMENT_PRESETS, loadCinemaEnvironment, loadHDREnvironment, resizeShadowWindow,
   shareSkyLight, softenSunShadow, unshareSkyLight,
 } from "film-stage/lights";
@@ -27,6 +28,7 @@ import { area, checker, cornell, daySky, demo, eachTime, floor, look, materialOf
 import type { Scene, Stage } from "../stage";
 
 const light = area("film-stage", "lights");
+const hdri = area("film-stage", "hdri-sun");
 const meta = area("film-stage", "lights-meta");
 const craft = area("film-stage", "lighting-craft");
 const gobo = area("film-stage", "gobo");
@@ -159,13 +161,6 @@ export const scenes: Scene[] = [
     resizeShadowWindow(rig, 3, 20);
     return eachTime(stage, (degrees) => softenSunShadow(rig, { index: 3, count: 8 } as never, degrees));
   }, [0, 6]),
-  light("godrays", ["createGodraysPass"], (stage) => {
-    // The pass itself is drawn by the post pipeline; see film-stage/post/godrays for the finished beams.
-    const { sun } = yard(stage);
-    const rays = createGodraysPass(sun, stage.camera, { enabled: true });
-    rays.update({ enabled: true, density: 0.02, maxDensity: 0.6, edgeStrength: 2, edgeRadius: 2, raymarchSteps: 60, blur: true, weight: 1 });
-    if (!rays.supported) throw new Error("this renderer does not support the godrays pass");
-  }),
   ...(Object.keys(ENVIRONMENT_PRESETS) as (keyof typeof ENVIRONMENT_PRESETS)[]).map((id) =>
     environment(`preset/${id}`, ["createEnvironment", "ENVIRONMENT_PRESETS"], (renderer) => createEnvironment(renderer, { preset: id })),
   ),
@@ -190,6 +185,31 @@ export const scenes: Scene[] = [
     const probe = bakeBoxProbe(stage.renderer, stage.scene, { boxMin: bounds.min, boxMax: bounds.max, probePos: bounds.probe, hide: [ball] });
     ball.material = new THREE.MeshStandardMaterial({ metalness: 1, roughness: 0.05, envMap: probe.texture });
   }),
+  ...(["sky", "sun"] as const).map((kept) =>
+    hdri(`split/${kept}`, ["splitSun", "hdriSun", "unclippedHdr", "halfFloats"], async (stage) => {
+      const { sun: lamp, sky: fill } = yard(stage);
+      const picture = (await unclippedHdr().loadAsync("demo/sky.hdr")) as THREE.DataTexture;
+      const image = picture.image as unknown as { data: Float32Array; width: number; height: number };
+      const { sky, sun } = splitSun(image);
+      picture.image = { ...image, data: halfFloats(sky) } as never;
+      picture.type = THREE.HalfFloatType;
+      picture.mapping = THREE.EquirectangularReflectionMapping;
+      picture.needsUpdate = true;
+      fill.visible = false;
+      stage.scene.background = picture;
+      if (kept === "sky") {
+        lamp.visible = false;
+        stage.scene.environment = picture;
+        return;
+      }
+      const { azimuth, elevation, color, intensity } = hdriSun({ ...image, data: image.data.slice() });
+      const [turn, rise] = [azimuth, elevation].map((angle) => THREE.MathUtils.degToRad(angle)) as [number, number];
+      lamp.position.set(Math.sin(turn) * Math.cos(rise), Math.sin(rise), Math.cos(turn) * Math.cos(rise)).multiplyScalar(8);
+      lamp.color.set(color);
+      lamp.intensity = Math.min(4, Math.max(1.5, intensity));
+      if (Math.abs(sun.azimuth - azimuth) > 1e-3) throw new Error("splitSun and hdriSun find different suns");
+    }),
+  ),
   light("area-light", ["createAreaLight"], ({ scene, camera }) => {
     scene.add(floor(plain(0x8a8680, 0.25)), mesh(new THREE.SphereGeometry(0.6, 64, 48), plain(0xc8c4bc, 0.3), [0, 0.6, 0]));
     scene.add(createAreaLight({ color: "#ffd9a0", intensity: 9, width: 1.2, height: 1.8, at: [-1.8, 1.4, -0.6], lookAt: [0, 0.4, 0] }));
@@ -207,18 +227,18 @@ export const scenes: Scene[] = [
     wide.follow(sun, [0, 0, 0], 14);
     stage.scene.add(sun, sun.target, wide.light, wide.light.target);
   }),
-  light("share-sky-light", ["shareSkyLight", "unshareSkyLight"], async (stage) => {
-    shareSkyLight();
-    const { sun } = yard(stage);
-    stage.scene.environment = await daySky();
-    sun.intensity = 1.5;
-    return (shared) => {
-      if (shared) shareSkyLight();
-      else unshareSkyLight();
-      stage.scene.traverse((child) => void ((child as THREE.Mesh).isMesh && (materialOf(child as THREE.Mesh).needsUpdate = true)));
-      drawScene(stage.renderer, stage.scene, stage.camera);
-    };
-  }, [1, 0]),
+  // Two suns light the same ground; the shared patch hands over from one to the other, without it they add up.
+  ...(["on", "off"] as const).map((patch) =>
+    light(`share-sky-light/${patch}`, ["shareSkyLight", "unshareSkyLight"], (stage) => {
+      shareSkyLight();
+      if (patch === "off") unshareSkyLight();
+      posts(stage);
+      const sun = sunlight(0xfff1dc, 1.5, [6, 7, 5], 3);
+      const wide = createDualCascadeSun({ mapSize: 2048, installShaderPatch: false });
+      wide.follow(sun, [0, 0, 0], 14);
+      stage.scene.add(sun, sun.target, wide.light, wide.light.target);
+    }),
+  ),
 
   ...GOBO_PRESET_IDS.map((id) => gobo(`still/${id}`, ["createGoboTexture", "film-stage/lights-meta#GOBO_PRESET_IDS"], (stage) => throughGobo(stage, createGoboTexture(id)))),
   gobo("cached", ["getCachedGoboTexture"], (stage) => throughGobo(stage, getCachedGoboTexture("window"))),
@@ -247,26 +267,22 @@ export const scenes: Scene[] = [
     sun.updateFrustums();
     sun.update();
   }),
-  shadow("stable-pcf", ["installStablePCF", "uninstallStablePCF"], (stage) => {
-    installStablePCF({ samples: 16, radiusScale: 1 });
-    posts(stage);
-    const sun = sunlight(0xfff1dc, 3, [6, 7, 5], 8);
-    sun.shadow.radius = 4;
-    stage.scene.add(sun);
-    return () => {
-      drawScene(stage.renderer, stage.scene, stage.camera);
-      void uninstallStablePCF;
-    };
-  }),
-  shadow("pcss", ["enablePCSS", "disablePCSS"], (stage) => {
-    enablePCSS({ renderer: stage.renderer, autoSwitchShadowMapType: true, lightSize: 0.02 });
-    posts(stage);
-    stage.scene.add(sunlight(0xfff1dc, 3, [6, 7, 5], 8));
-    return () => {
-      drawScene(stage.renderer, stage.scene, stage.camera);
-      void disablePCSS;
-    };
-  }),
+  ...(["on", "removed"] as const).flatMap((state) => [
+    shadow(`stable-pcf/${state}`, ["installStablePCF", "uninstallStablePCF"], (stage) => {
+      installStablePCF({ samples: 16, radiusScale: 1 });
+      if (state === "removed") uninstallStablePCF();
+      posts(stage);
+      const sun = sunlight(0xfff1dc, 3, [6, 7, 5], 8);
+      sun.shadow.radius = 4;
+      stage.scene.add(sun);
+    }),
+    shadow(`pcss/${state}`, ["enablePCSS", "disablePCSS"], (stage) => {
+      enablePCSS({ renderer: stage.renderer, autoSwitchShadowMapType: true, lightSize: 0.02 });
+      if (state === "removed") disablePCSS();
+      posts(stage);
+      stage.scene.add(sunlight(0xfff1dc, 3, [6, 7, 5], 8));
+    }),
+  ]),
   shadow("configured", ["configureShadowLight", "snapShadowCamera", "applyShadowCastHierarchy"], (stage) => {
     posts(stage);
     applyShadowCastHierarchy(stage.scene, { minCastRadius: 0.3 });

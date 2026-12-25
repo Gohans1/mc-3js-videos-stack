@@ -14,9 +14,10 @@ import { handheld } from "film-kit/handheld";
 import { fovOf, PRIME_LENSES } from "film-kit/lens";
 import { shake } from "film-kit/shake";
 import { drawScene } from "golden/side";
+import { showDebug } from "golden/side/post";
 import * as THREE from "three";
 
-import { area, daylightRoom, each, look, mesh, plain, sunlight } from "../kit";
+import { area, daylightRoom, each, type Line, look, mesh, plain, plotted, sunlight } from "../kit";
 import type { Scene, Stage } from "../stage";
 
 const post = area("film-stage", "post");
@@ -42,6 +43,42 @@ const through = (options: PostPipelineOptions | ((stage: Stage) => PostPipelineO
 
 const graded = (made: Grade): Scene["build"] => through({}, (pipeline) => pipeline.adjust(0, made, 1), [made]);
 
+/**
+ * What the sun sees, as the fog reads it: how far each ray gets, 0 at the near plane and 1 at the far one.
+ * Found with rays and not by a renderer, because WebGL and WebGPU store depth differently.
+ */
+function sunDepth(things: THREE.Object3D[], sun: THREE.OrthographicCamera, side: number): THREE.DataTexture {
+  sun.updateProjectionMatrix();
+  sun.updateMatrixWorld();
+  const ray = new THREE.Raycaster();
+  const deep = new Float32Array(side * side);
+  const reach = sun.far - sun.near;
+  for (let y = 0; y < side; y++)
+    for (let x = 0; x < side; x++) {
+      const from = new THREE.Vector3(((x + 0.5) / side) * 2 - 1, ((y + 0.5) / side) * 2 - 1, -1).unproject(sun);
+      ray.set(from, sun.getWorldDirection(new THREE.Vector3()));
+      deep[y * side + x] = Math.min(1, (ray.intersectObjects(things, false)[0]?.distance ?? reach) / reach);
+    }
+  const texture = new THREE.DataTexture(deep, side, side, THREE.RedFormat, THREE.FloatType);
+  texture.needsUpdate = true;
+  return texture;
+}
+
+/** Six posts between the camera and a low sun: light that reaches past them shows as beams. */
+function colonnade({ scene, camera, renderer }: Stage) {
+  renderer.toneMapping = THREE.NoToneMapping;
+  scene.background = new THREE.Color(0x222831);
+  const sun = sunlight(0xffe2b0, 5, [-3, 4, -4], 6);
+  const things = [mesh(new THREE.BoxGeometry(9, 0.1, 9), plain(0x6d665c), [0, -0.05, 0]), ...Array.from({ length: 6 }, (_, i) => mesh(new THREE.BoxGeometry(0.4, 3, 0.4), plain(0x857a6a), [i * 0.9 - 2.25, 1.5, -1]))];
+  scene.add(sun, new THREE.HemisphereLight(0x8fa8c8, 0x443322, 0.3), ...things);
+  look(camera, [0, 1.3, 5], [0, 1.2, 0], 50);
+  camera.far = 40;
+  camera.updateProjectionMatrix();
+  scene.updateMatrixWorld(true);
+  camera.updateMatrixWorld();
+  return { sun, things };
+}
+
 /** A bright lamp in the room, for effects that only act on highlights. */
 const withLamp = (options: PostPipelineOptions): Scene["build"] => async (stage) => {
   const draw = await through(options)(stage);
@@ -50,31 +87,6 @@ const withLamp = (options: PostPipelineOptions): Scene["build"] => async (stage)
   stage.scene.environmentIntensity = 0.2;
   return draw;
 };
-
-type Line = (u: number) => number;
-
-/** Curves drawn as a chart: the picture of anything that is only a number over time. */
-export function plotted({ width, height }: Stage, lines: { at: Line; color: string }[]): () => HTMLCanvasElement {
-  const sheet = document.createElement("canvas");
-  [sheet.width, sheet.height] = [width, height];
-  const pen = sheet.getContext("2d")!;
-  pen.fillStyle = "#1d1e22";
-  pen.fillRect(0, 0, width, height);
-  const samples = Array.from({ length: 401 }, (_, i) => i / 400);
-  const values = lines.flatMap(({ at }) => samples.map(at));
-  const low = Math.min(0, ...values);
-  const high = Math.max(...values, low + 1e-6);
-  const x = (u: number) => width * (0.1 + 0.8 * u);
-  const y = (value: number) => height * (0.9 - (0.8 * (value - low)) / (high - low));
-  pen.lineWidth = 4;
-  for (const { at, color } of lines) {
-    pen.strokeStyle = color;
-    pen.beginPath();
-    for (const u of samples) pen.lineTo(x(u), y(at(u)));
-    pen.stroke();
-  }
-  return () => sheet;
-}
 
 const AXES = ["#ff7a6b", "#7fd38a", "#6ea8ff"];
 const spectral = new Set<string>(SPECTRAL_FILM_LOOK_IDS);
@@ -93,22 +105,14 @@ export const scenes: Scene[] = [
       return through({ afterToneMap: [screen.effect] }, (_pipeline, _stage, t) => screen.update(t))(stage);
     }, [0.2, 1]),
   ),
-  ...each(["false-color", "normals"] as const, (mode) => post(`debug/${mode}`, ["FalseColorEffect", "createPostPipeline"], through({}, (pipeline) => pipeline.setDebugMode(mode)))),
+  ...each(["false-color", "normals"] as const, (mode) => post(`debug/${mode}`, ["FalseColorEffect", "createPostPipeline"], through({}, (pipeline) => showDebug(pipeline, mode)))),
   post("optical-finish", ["OpticalFinishEffect"], through({ opticalFinish: { vignette: 0.8, grain: 0.12, rgbGrain: true, gateWeave: 0.5 } }), [0, 1]),
   post("ambient-occlusion", ["createPostPipeline"], through({ ao: { aoRadius: 0.8, intensity: 5 } })),
   post("smaa-draft", ["createPostPipeline"], through({ draft: true, smaa: true })),
   post("depth-of-field", ["syncDofCamera", "film-stage/dof#makeDof"], through({ dof: true }, (pipeline, { width, height }, fstop) => void pipeline.dof!.update({ fstop, focusDistance: 2.6, mm: 85, widthPx: width, heightPx: height })), [1.4, 5.6]),
   post("godrays", ["syncGodraysCamera", "film-stage/lights#createGodraysPass"], async (stage) => {
     const { scene, camera, renderer, width, height } = stage;
-    renderer.toneMapping = THREE.NoToneMapping;
-    scene.background = new THREE.Color(0x222831);
-    const sun = sunlight(0xffe2b0, 5, [-3, 4, -4], 6);
-    scene.add(sun, new THREE.HemisphereLight(0x8fa8c8, 0x443322, 0.3), mesh(new THREE.BoxGeometry(9, 0.1, 9), plain(0x6d665c), [0, -0.05, 0]));
-    for (let i = 0; i < 6; i++) scene.add(mesh(new THREE.BoxGeometry(0.4, 3, 0.4), plain(0x857a6a), [i * 0.9 - 2.25, 1.5, -1]));
-    look(camera, [0, 1.3, 5], [0, 1.2, 0], 50);
-    camera.far = 40;
-    camera.updateProjectionMatrix();
-    camera.updateMatrixWorld();
+    const { sun } = colonnade(stage);
     const pipeline = await createPostPipeline(renderer, scene, camera, { width, height, profile: "photoreal", godraysLight: sun, godraysOptions: { enabled: true } });
     pipeline.godrays?.update({ enabled: true, density: 0.03, maxDensity: 0.7, edgeStrength: 2, edgeRadius: 2, raymarchSteps: 60, blur: true, weight: 1 });
     return () => pipeline.render(camera);
@@ -124,6 +128,17 @@ export const scenes: Scene[] = [
   optics("rain-glass", ["RainGlassEffect"], through({ rainGlass: { intensity: 1 } }), [0.5, 2]),
   optics("skin-sss", ["SkinSSSPass"], through({ skinSSS: { strength: 1, width: 0.03 } })),
   optics("volumetric-fog", ["VolumetricFogPass"], through({ volumetricFog: { intensity: 1, density: 0.25, sunDir: [-0.5, 0.55, 0.65] } }), [0, 2]),
+  optics("volumetric-fog/shadow-map", ["VolumetricFogPass"], async (stage) => {
+    const { scene, camera, renderer, width, height } = stage;
+    const { sun, things } = colonnade(stage);
+    const eye = new THREE.OrthographicCamera(-6, 6, 6, -6, 1, 16);
+    eye.position.copy(sun.position).multiplyScalar(1.3);
+    eye.lookAt(0, 0, 0);
+    const solarDepthTexture = sunDepth(things, eye, 160);
+    const solarMatrix = new THREE.Matrix4().multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse);
+    const pipeline = await createPostPipeline(renderer, scene, camera, { width, height, profile: "photoreal", volumetricFog: { intensity: 1.4, density: 0.3, noiseStrength: 0, steps: 48, maxDistance: 14, sunDir: sun.position.clone().normalize().toArray(), solarDepthTexture, solarMatrix } });
+    return () => pipeline.render(camera);
+  }),
   area("film-stage", "dof")("cinema-bokeh", ["CinemaBokehEffect"], async (stage) => {
     return withLamp({ afterToneMap: [new CinemaBokehEffect({ focusDistance: 2.4, focalLength: 85, fStop: 1.4, anamorphicRatio: 1.6 })] })(stage);
   }),

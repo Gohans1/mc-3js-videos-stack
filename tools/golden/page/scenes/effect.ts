@@ -266,7 +266,7 @@ export const scenes: Scene[] = [
   }, [0.2, 0.6]),
   particle("depth-snow", ["createDepthSnowField"], (stage) => {
     night(stage, [0, 1.6, 6], [0, 1.4, 0]);
-    const snow = createDepthSnowField({ count: 6000, seed: 3, wind: 0.4, focusDistance: 5, resolution: [stage.width / 3, stage.height / 3], amount: 1 });
+    const snow = createDepthSnowField({ count: 20_000, seed: 3, wind: 0.4, focusDistance: 5, zoom: 0, bounds: [9, 6, 10], resolution: [stage.width / 4, stage.height / 4], radianceScale: 1, amount: 1 });
     stage.scene.add(snow.mesh);
     return eachTime(stage, (t) => snow.update(t, stage.camera));
   }, [0, 1.4]),

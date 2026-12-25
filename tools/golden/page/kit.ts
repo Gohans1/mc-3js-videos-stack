@@ -13,11 +13,12 @@ export const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z)
 /** `scene("sky/moon", ["createCelestialDisc"], build)` inside `area("film-stage", "sky")` covers `film-stage/sky#createCelestialDisc`. */
 export const area =
   (pkg: string, module: string) =>
-  (id: string, names: string[], build: Scene["build"], times?: number[]): Scene => ({
+  (id: string, names: string[], build: Scene["build"], times?: number[], still?: string): Scene => ({
     id: `${pkg}/${module}/${id}`.replace(/[^\w./-]/g, "-"),
     covers: names.map((name) => (name.includes("#") ? name : `${pkg}/${module}#${name}`)),
     build,
     times,
+    still,
   });
 
 export function look(camera: THREE.PerspectiveCamera, from: V3, at: V3, fov?: number) {
@@ -27,9 +28,10 @@ export function look(camera: THREE.PerspectiveCamera, from: V3, at: V3, fov?: nu
 }
 
 /** Puts the camera where the whole object fills the picture. */
-export function frameOn(camera: THREE.PerspectiveCamera, object: THREE.Object3D, room = 1.15, from: V3 = [0.62, 0.35, 0.75]) {
-  object.updateMatrixWorld(true);
-  const ball = boundsOf(object).getBoundingSphere(new THREE.Sphere());
+export const frameOn = (camera: THREE.PerspectiveCamera, object: THREE.Object3D, room?: number, from?: V3) => frameBox(camera, boundsOf(object), room, from);
+
+export function frameBox(camera: THREE.PerspectiveCamera, box: THREE.Box3, room = 1.15, from: V3 = [0.62, 0.35, 0.75]) {
+  const ball = box.getBoundingSphere(new THREE.Sphere());
   if (!(ball.radius > 0) || !Number.isFinite(ball.radius)) throw new Error("the object has nothing visible to frame");
   const away = (ball.radius / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2))) * room;
   camera.near = away / 200;
@@ -248,6 +250,31 @@ export function cornell({ scene, camera }: Stage) {
 }
 
 export const materialOf = (object: THREE.Mesh) => object.material as THREE.MeshStandardMaterial;
+
+export type Line = (u: number) => number;
+
+/** Curves drawn as a chart: the picture of anything that is only a number over time. */
+export function plotted({ width, height }: Stage, lines: { at: Line; color: string }[]): () => HTMLCanvasElement {
+  const sheet = document.createElement("canvas");
+  [sheet.width, sheet.height] = [width, height];
+  const pen = sheet.getContext("2d")!;
+  pen.fillStyle = "#1d1e22";
+  pen.fillRect(0, 0, width, height);
+  const samples = Array.from({ length: 401 }, (_, i) => i / 400);
+  const values = lines.flatMap(({ at }) => samples.map(at));
+  const low = Math.min(0, ...values);
+  const high = Math.max(...values, low + 1e-6);
+  const x = (u: number) => width * (0.1 + 0.8 * u);
+  const y = (value: number) => height * (0.9 - (0.8 * (value - low)) / (high - low));
+  pen.lineWidth = 4;
+  for (const { at, color } of lines) {
+    pen.strokeStyle = color;
+    pen.beginPath();
+    for (const u of samples) pen.lineTo(x(u), y(at(u)));
+    pen.stroke();
+  }
+  return () => sheet;
+}
 
 /** Draws the stage after `act(t)` has moved it. */
 export const eachTime = ({ renderer, scene, camera }: Stage, act: (t: number) => void) => (t: number) => {

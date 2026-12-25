@@ -1,16 +1,16 @@
 /**
- * Lists what the drawing packages export: `bun page/exports.ts --root <checkout> --scenes <scenes.json>`.
- * Prints JSON: every exported function, class and computed constant by the file that defines it, with the
- * scenes that cover it, and every `covers` entry that names nothing. Constants written as plain data
- * (numbers, strings, tables) draw nothing by themselves and are only counted.
+ * Lists what the original's drawing packages export, and what of it the port lacks:
+ * `bun page/exports.ts --root <original> --port <checkout> --scenes <scenes.json>`. Prints JSON:
+ * `exports`, every function, class and computed constant by the file that defines it, with the scenes that cover it;
+ * `data`, constants written as plain data (numbers, strings, tables), which draw nothing by themselves;
+ * `unknown`, the `covers` entries that name nothing; `gone`, the `<package>/<subpath>#<name>` the port does not export.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
-const { values } = parseArgs({ options: { root: { type: "string" }, scenes: { type: "string" } } });
-if (!values.root || !values.scenes) throw new Error("usage: exports.ts --root <checkout> --scenes <scenes.json>");
-const root = resolve(values.root);
+const { values } = parseArgs({ options: { root: { type: "string" }, port: { type: "string" }, scenes: { type: "string" } } });
+if (!values.root || !values.port || !values.scenes) throw new Error("usage: exports.ts --root <original> --port <checkout> --scenes <scenes.json>");
 
 /** Packages with an exports table are read from it. The others are apps: these are the files that draw. */
 const PACKAGES = ["film-stage", "film-props", "film-worlds", "real-actor"];
@@ -27,13 +27,20 @@ const ENTRIES: Record<string, string> = {
   "camera-lab/dances/DancesStageController": "packages/camera-lab/src/dances/DancesStageController.ts",
   "camera-lab/assets/AssetsStageController": "packages/camera-lab/src/assets/AssetsStageController.ts",
   "blood-studio/viewer/blood-viewer": "packages/blood-studio/viewer/src/blood-viewer.ts",
+  "film-physics/analytical": "packages/film-physics/src/analytical.ts",
+  "film-physics/play": "packages/film-physics/src/play.ts",
+  "live-studio/app/picture/nightvision": "packages/live-studio/app/picture/nightvision.ts",
+  "live-studio/app/picture/preview-monitor": "packages/live-studio/app/picture/preview-monitor.ts",
   "live-studio/render/accum": "packages/live-studio/render/accum.ts",
+  "live-studio/render/pops-picture": "packages/live-studio/render/pops-picture.ts",
+  "live-studio/render/seen": "packages/live-studio/render/seen.ts",
+  "live-studio/render/target": "packages/live-studio/render/target.ts",
   "templates/real-film/scene": "templates/real-film/src/scene.ts",
   "templates/real-film/world": "templates/real-film/src/world.ts",
 };
 
 const slashed = (path: string) => path.replaceAll("\\", "/");
-const nameOf = (file: string) => slashed(relative(root, file)).replace(/^packages\//, "");
+const nameOf = (root: string, file: string) => slashed(relative(root, file)).replace(/^packages\//, "");
 const source = (base: string) => [base, `${base}.ts`, `${base}.tsx`, `${base}/index.ts`].find((path) => /\.tsx?$/.test(path) && existsSync(path));
 
 type Kind = "function" | "class" | "data" | "computed";
@@ -82,40 +89,51 @@ function pairs(names: string): [name: string, as: string][] {
 }
 
 type Definition = { id: string; kind: Kind };
-function definitions(file: string, seen = new Set<string>()): Map<string, Definition> {
+function definitions(root: string, file: string, seen = new Set<string>()): Map<string, Definition> {
   const found = new Map<string, Definition>();
   if (seen.has(file)) return found;
   seen.add(file);
   const module = read(file);
-  for (const [name, kind] of module.own) found.set(name, { id: `${nameOf(file)}#${name}`, kind });
+  for (const [name, kind] of module.own) found.set(name, { id: `${nameOf(root, file)}#${name}`, kind });
   for (const [as, [target, name]] of module.from) {
-    const there = definitions(target, new Set(seen)).get(name);
+    const there = definitions(root, target, new Set(seen)).get(name);
     if (there) found.set(as, there);
   }
-  for (const target of module.all) for (const [name, there] of definitions(target, seen)) if (!found.has(name)) found.set(name, there);
+  for (const target of module.all) for (const [name, there] of definitions(root, target, seen)) if (!found.has(name)) found.set(name, there);
   return found;
 }
 
-const entries = new Map(Object.entries(ENTRIES).map(([name, file]) => [name, join(root, file)]));
-for (const name of PACKAGES) {
-  const folder = join(root, "packages", name);
-  const { exports: table } = JSON.parse(readFileSync(join(folder, "package.json"), "utf8")) as { exports: Record<string, string> };
-  for (const [key, target] of Object.entries(table)) {
-    if (!key.includes("*")) entries.set(`${name}/${key.slice(2)}`, join(folder, target));
-    else
-      for (const file of readdirSync(join(folder, dirname(target))))
-        if (/\.ts$/.test(file) && !/\.(test|d)\.ts$/.test(file)) entries.set(`${name}/${key.slice(2).replace("*", file.slice(0, -3))}`, join(folder, dirname(target), file));
+/** Every file of a checkout that others may import, by `<package>/<subpath>`. */
+function entriesOf(root: string): Map<string, string> {
+  const entries = new Map(Object.entries(ENTRIES).map(([name, file]) => [name, join(root, file)]));
+  for (const name of PACKAGES) {
+    const folder = join(root, "packages", name);
+    const { exports: table } = JSON.parse(readFileSync(join(folder, "package.json"), "utf8")) as { exports: Record<string, string> };
+    for (const [key, target] of Object.entries(table)) {
+      if (!key.includes("*")) entries.set(`${name}/${key.slice(2)}`, join(folder, target));
+      else
+        for (const file of readdirSync(join(folder, dirname(target))))
+          if (/\.ts$/.test(file) && !/\.(test|d)\.ts$/.test(file)) entries.set(`${name}/${key.slice(2).replace("*", file.slice(0, -3))}`, join(folder, dirname(target), file));
+    }
   }
+  return new Map([...entries].filter(([, file]) => /\.tsx?$/.test(file)));
 }
+
+const original = resolve(values.root);
+const port = resolve(values.port);
+const ported = entriesOf(port);
 
 const exported = new Map<string, Definition>();
 const wanted = new Map<string, Definition>();
-for (const [entry, file] of entries) {
-  if (!/\.tsx?$/.test(file)) continue;
+const gone: string[] = [];
+for (const [entry, file] of entriesOf(original)) {
   if (!existsSync(file)) throw new Error(`${entry} names ${file}, which does not exist`);
-  for (const [name, there] of definitions(file)) {
-    exported.set(`${entry}#${name}`, there);
-    wanted.set(there.id, there);
+  const there = ported.get(entry);
+  const kept = there && existsSync(there) ? definitions(port, there) : new Map<string, Definition>();
+  for (const [name, definition] of definitions(original, file)) {
+    exported.set(`${entry}#${name}`, definition);
+    wanted.set(definition.id, definition);
+    if (!kept.has(name)) gone.push(`${entry}#${name}`);
   }
 }
 
@@ -128,5 +146,12 @@ for (const { id, covers } of scenes)
     if (!there) unknown.set(cover, id);
     else drawn.set(there.id, [...(drawn.get(there.id) ?? []), id]);
   }
-const rows = [...wanted.values()].filter(({ kind }) => kind !== "data").map(({ id, kind }) => ({ id, kind, scenes: drawn.get(id)?.length ?? 0 }));
-console.log(JSON.stringify({ exports: rows, data: wanted.size - rows.length, unknown: [...unknown].map(([cover, scene]) => ({ cover, scene })) }));
+const all = [...wanted.values()];
+console.log(
+  JSON.stringify({
+    exports: all.filter(({ kind }) => kind !== "data").map(({ id, kind }) => ({ id, kind, scenes: drawn.get(id) ?? [] })),
+    data: all.filter(({ kind }) => kind === "data").map(({ id }) => id),
+    unknown: [...unknown].map(([cover, scene]) => ({ cover, scene })),
+    gone,
+  }),
+);

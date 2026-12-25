@@ -1,10 +1,12 @@
 import type { SetHandle } from "film-props/sets";
 import { preloadPropTextures } from "film-props/materials";
+import { createAreaLight } from "film-stage/lights";
 import { createSkyDome } from "film-stage/sky";
 import { drawScene } from "golden/side";
 import * as THREE from "three";
 
 import { area, daySky, look, onBall, shadowed, sunlight, type V3, v } from "../kit";
+import { refuseUnmoved } from "../shelf";
 import type { Scene, Stage } from "../stage";
 
 type Sets = typeof import("film-props/sets");
@@ -12,17 +14,23 @@ type Maker = { [K in keyof Sets]: K extends `create${string}Set` ? K : never }[k
 type Eye = { from: V3; at: V3; fov?: number };
 type Kind = "indoors" | "outdoors";
 
-/** The lamps a set asks for. Area lamps become wide spots so both renderers need no lookup tables. */
-function lampsOf(set: SetHandle): THREE.Object3D[] {
+/** The lamps a set asks for. */
+function lampsOf(set: SetHandle, night: boolean): THREE.Object3D[] {
   return (set.recommendedLights ?? []).flatMap((hint): THREE.Object3D[] => {
+    const target = hint.target ?? v(hint.pos.x, 0, hint.pos.z);
+    const intensity = night ? (hint.nightIntensity ?? hint.intensity) : hint.intensity;
+    if (hint.kind === "area") {
+      const [width, height] = hint.size ?? [1, 1];
+      return [createAreaLight({ color: hint.color, intensity, width, height, at: hint.pos.toArray(), lookAt: target.toArray() })];
+    }
     if (hint.kind === "point") {
-      const lamp = new THREE.PointLight(hint.color, hint.intensity);
+      const lamp = new THREE.PointLight(hint.color, intensity);
       lamp.position.copy(hint.pos);
       return [lamp];
     }
-    const lamp = new THREE.SpotLight(hint.color, hint.intensity * (hint.kind === "area" ? 4 : 1), 0, hint.kind === "area" ? 1.2 : (hint.angle ?? 0.7), 0.8);
+    const lamp = new THREE.SpotLight(hint.color, intensity, 0, hint.angle ?? 0.7, 0.8);
     lamp.position.copy(hint.pos);
-    lamp.target.position.copy(hint.target ?? v(hint.pos.x, 0, hint.pos.z));
+    lamp.target.position.copy(target);
     lamp.castShadow = hint.castShadow ?? false;
     return [lamp, lamp.target];
   });
@@ -43,11 +51,14 @@ type Showing<K extends Maker> = {
   options?: Parameters<Sets[K]>[0];
   eye?: Eye;
   times?: number[];
+  /** Moves the set to second `t`; its own `update` when absent. */
+  act?: (set: SetHandle, t: number) => void;
+  night?: boolean;
   also?: string[];
 };
 
 /** A whole set seen from inside, lit by its own lamps or by a day sky. */
-const whole = <K extends Maker>(name: K, kind: Kind, { as, options, eye, times, also = [] }: Showing<K> = {}): Scene =>
+const whole = <K extends Maker>(name: K, kind: Kind, { as, options, eye, times, act = (set, t) => set.update?.(t), night = false, also = [] }: Showing<K> = {}): Scene =>
   place(
     `${name}${as ? `/${as}` : ""}`,
     [name, ...also],
@@ -56,27 +67,29 @@ const whole = <K extends Maker>(name: K, kind: Kind, { as, options, eye, times, 
       await preloadPropTextures();
       const make = (await import("film-props/sets"))[name] as (options?: unknown) => SetHandle | Promise<SetHandle>;
       const set = await make(options);
+      refuseUnmoved(name, set, Boolean(times));
+      if (night) set.setDaylight!(0);
       const { from, at, fov } = eye ?? eyeOf(set, kind);
       look(camera, from, at, fov);
       camera.near = 0.05;
       camera.far = 1500;
       scene.environment = await daySky();
-      scene.environmentIntensity = kind === "indoors" ? 0.35 : 0.7;
+      scene.environmentIntensity = night ? 0.03 : kind === "indoors" ? 0.35 : 0.7;
       scene.add(shadowed(set.group));
       if (kind === "outdoors") {
         const sun = sunlight(0xfff1dc, 3, [18, 26, 14], 22);
         sun.shadow.camera.far = 90;
         scene.add(createSkyDome({ preset: "golden-hour", radius: 700 }).mesh, sun, new THREE.HemisphereLight(0xb8d4f5, 0x4a4233, 0.6));
       } else {
-        const lamps = lampsOf(set);
+        const lamps = lampsOf(set, night);
         const middle = set.bounds.getCenter(v(0, 0, 0));
         const lamp = new THREE.PointLight(0xffe8c8, 24);
         lamp.position.set(middle.x, Math.min(2.2, set.bounds.max.y - 0.3), middle.z);
-        scene.background = new THREE.Color(0x9fb4c8);
-        scene.add(new THREE.HemisphereLight(0xdfe8f2, 0x6b5a48, 0.7), ...(lamps.length ? lamps : [lamp]));
+        scene.background = new THREE.Color(night ? 0x0b1020 : 0x9fb4c8);
+        scene.add(new THREE.HemisphereLight(0xdfe8f2, 0x6b5a48, night ? 0.08 : 0.7), ...(lamps.length ? lamps : [lamp]));
       }
       return (t) => {
-        set.update?.(t);
+        act(set, t);
         drawScene(renderer, scene, camera);
       };
     },
@@ -84,19 +97,23 @@ const whole = <K extends Maker>(name: K, kind: Kind, { as, options, eye, times, 
   );
 
 export const scenes: Scene[] = [
-  ...(["tatami", "modern"] as const).map((style) => whole("createApartmentRoomSet", "indoors", { as: style, options: { style } })),
-  whole("createConstructionSiteSet", "outdoors"),
-  whole("createExecutiveOfficeSet", "indoors"),
+  ...(["tatami", "modern"] as const).map((style) => whole("createApartmentRoomSet", "indoors", { as: style, options: { style }, times: [0, 1.4] })),
+  whole("createApartmentRoomSet", "indoors", { as: "paper-burst", options: { paperBurst: true }, times: [0.4, 0.9] }),
+  whole("createConstructionSiteSet", "outdoors", { times: [0, 3] }),
+  whole("createExecutiveOfficeSet", "indoors", { times: [0, 20] }),
+  whole("createExecutiveOfficeSet", "indoors", { as: "jolt", times: [0.1, 0.5], act: (set, t) => set.jolt!(t) }),
   whole("createFarmSet", "outdoors", { times: [0, 1.5] }),
   whole("createForestClearingSet", "outdoors", { times: [0.5, 1.5], also: ["clearingGroundHeight"] }),
-  whole("createLivingRoomHomeSet", "indoors"),
+  whole("createLivingRoomHomeSet", "indoors", { times: [0.8, 1.6] }),
   whole("createMangroveRiverSet", "outdoors", { times: [0.5, 2], also: ["mangroveRiverX", "mangroveShoreDistance", "mangroveRiverShare", "mangroveRiverHeight", "mangroveForestDepth"] }),
-  whole("createParkSet", "outdoors"),
-  whole("createPoliceStationSet", "indoors"),
+  whole("createParkSet", "outdoors", { times: [0.5, 2] }),
+  whole("createPoliceStationSet", "indoors", { times: [0, 20] }),
+  whole("createPoliceStationSet", "indoors", { as: "jolt", times: [0.1, 0.5], act: (set, t) => set.jolt!(t) }),
   whole("createSavannaEnclosureSet", "outdoors", { times: [0.5, 2], also: ["enclosureGroundHeight", "enclosureGrassAt"] }),
   whole("createSavannaPlainsSet", "outdoors", { times: [0.5, 2], also: ["savannaGroundHeight"] }),
-  whole("createScienceLabSet", "indoors"),
-  whole("createTenementCorridorSet", "indoors"),
+  whole("createScienceLabSet", "indoors", { times: [0, 1.5] }),
+  whole("createTenementCorridorSet", "indoors", { times: [0, 1.2] }),
+  ...(["createApartmentRoomSet", "createExecutiveOfficeSet", "createPoliceStationSet", "createTenementCorridorSet"] as const).map((name) => whole(name, "indoors", { as: "night", night: true, times: [0] })),
   whole("createTropicalBeachSet", "outdoors", { times: [0.5, 2], also: ["tropicalBeachShoreZ", "tropicalBeachInland", "tropicalBeachHeight"] }),
   place("fixLeafCutout", ["fixLeafCutout"], onBall(async () => {
     const { fixLeafCutout } = await import("film-props/sets");

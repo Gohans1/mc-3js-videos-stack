@@ -85,6 +85,8 @@ export const scenes: Scene[] = [
   coast("createFlotsamPatch"),
   ...(["islet", "wreck", "raft"] as const).map((stage) => coast("createVoyageSetpieces", { as: stage, args: () => [{ initialStage: stage }] })),
 
+  coast("createVoyageSetpieces", { as: "fading", args: () => [{ initialStage: "islet" }], act: (voyage, t) => voyage.setVoyageTime(t), times: [2, 1.575] }),
+
   site("createSiteOffice"),
   site("createRebarBundle"),
   ...(["plywood", "timber"] as const).map((kind) => site("createMaterialStack", { as: kind, args: () => [{ kind }] })),
@@ -129,7 +131,7 @@ export const scenes: Scene[] = [
   farm("createWaterBucket"),
   farm("createPaddockFence", { args: () => [{ path: [[-4, -3], [4, -3], [4, 3], [-4, 3]], closed: true, gates: [{ at: [0, 3], width: 2 }] }] }),
   farm("createSheepFlock", { args: () => [{ spots: FLOCK }], act: (flock, t) => flock.update(t), times: [0, 1.5] }),
-  farm("createSheepFlock", { as: "scattered", args: async () => [{ spots: (await import("film-props/farm")).scatterFlock({ area: FIELD, count: 14, seed: 3 }) }], also: ["scatterFlock"] }),
+  farm("createSheepFlock", { as: "scattered", args: async () => [{ spots: (await import("film-props/farm")).scatterFlock({ area: FIELD, count: 14, seed: 3 }) }], also: ["scatterFlock"], act: (flock, t) => flock.update(t), times: [0, 1.5] }),
   farm("createTreeBelt", {
     also: ["growTreeVariants", "treeSpotsIn"],
     args: async () => {
@@ -258,7 +260,7 @@ export const scenes: Scene[] = [
   outdoor("createCampTent"),
   outdoor("createWoodenPier"),
   outdoor("createWaterJet", { act: (jet, t) => jet.update(t), times: [0.6, 1.4], ground: false }),
-  outdoor("createGardenHose", { act: (hose) => hose.set([[0, 0.02, 0], [0.6, 0.02, 0.4], [1.2, 0.02, -0.2], [1.8, 0.5, 0], [2, 1, 0]], [3, 1.2, 0]) }),
+  outdoor("createGardenHose", { act: (hose, t) => hose.set([[0, 0.02, 0], [0.6, 0.02, 0.4 - t], [1.2, 0.02, t - 0.2], [1.8, 0.5, 0], [2, 1, 0]], [3, 1.2, t]), times: [0, 0.6] }),
   outdoor("createHideHut"),
   outdoor("createWebbingMaterial"),
   outdoor("createWebbing", { from: [0.3, 0.6, 0.8] }),

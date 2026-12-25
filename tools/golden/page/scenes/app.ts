@@ -1,4 +1,8 @@
+import { createPostPipeline } from "film-stage/post";
 import { drawScene, present } from "golden/side";
+import * as THREE from "three";
+import { bakeDoorFall, bakePaperBurst, sampleBallisticArc, sampleImpactShake, sampleSurfaceJolt } from "film-physics/analytical";
+import { bindInstancedMesh, bindMeshes, createPhysicsTrack } from "film-physics/play";
 import { createViewer, type ShowOptions, type ViewerCommand, type ViewerEvent, type ViewerRecord } from "repo/packages/blood-studio/viewer/src/blood-viewer";
 import { ASSETS_CATALOG } from "repo/packages/camera-lab/src/assets/catalog";
 import { DANCE_CATALOG } from "repo/packages/camera-lab/src/dances/catalog.generated";
@@ -6,8 +10,9 @@ import { CameraLabEngine } from "repo/packages/camera-lab/src/engine/CameraLabEn
 import { PRESETS } from "repo/packages/camera-lab/src/presets";
 import type { CameraLabState } from "repo/packages/camera-lab/src/types";
 import { makeAccumulator } from "repo/packages/live-studio/render/accum";
+import { chart, hue, mark } from "repo/packages/live-studio/render/target";
 
-import { area, daySky, demo, frameOn, yard } from "../kit";
+import { area, daySky, demo, eachTime, frameOn, mesh, plotted, yard } from "../kit";
 import { settled } from "../settle";
 import type { Draw, Scene, Stage } from "../stage";
 
@@ -179,6 +184,90 @@ export const scenes: Scene[] = [
       return sums.resolve();
     };
   }, [0, 0.4]),
+  // The same blur over a whole film picture: glow, focus and grain are summed sample by sample.
+  area("live-studio", "render/accum")("motion-blur-with-post", ["makeAccumulator"], async (stage) => {
+    const { renderer, scene, camera, width, height } = stage;
+    renderer.toneMapping = THREE.NoToneMapping;
+    const { barrel: thrown } = await demo();
+    const { box } = yard(stage);
+    box.visible = false;
+    const lamp = mesh(new THREE.SphereGeometry(0.07, 24, 16), new THREE.MeshBasicMaterial({ color: new THREE.Color(60, 48, 30) }), [0, 1.15, 0.2]);
+    thrown.add(lamp);
+    scene.add(thrown);
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    const pipeline = await createPostPipeline(renderer, scene, camera, { width, height, profile: "photoreal", dof: true, bloom: { intensity: 1.2, luminanceThreshold: 1 }, opticalFinish: { vignette: 0.6, grain: 0.08 } });
+    pipeline.dof!.update({ fstop: 2, focusDistance: 5, mm: 85, widthPx: width, heightPx: height });
+    const sums = makeAccumulator(width, height);
+    return (t) => {
+      sums.reset();
+      for (let i = 0; i < 16; i++) {
+        thrown.position.x = t + (i / 16) * 0.35;
+        pipeline.setTime(t + i / 16 / 30);
+        pipeline.render(camera);
+        sums.add(present(renderer));
+      }
+      return sums.resolve();
+    };
+  }, [0, 0.4]),
+
+  area("live-studio", "render/target")("chart", ["chart", "mark", "label", "hue"], (stage) => {
+    const { width, height } = stage;
+    const made = chart(width, height, { from: 0, to: 6, top: 1, title: "seen", unit: "" });
+    const { canvas, g, X, Y } = made;
+    for (let i = 0; i < 60; i++) {
+      const level = 0.5 + 0.45 * Math.sin(i / 7);
+      g.fillStyle = hue(level);
+      g.fillRect(X(i / 10), Y(level), X(0.08) - X(0), Y(0) - Y(level));
+    }
+    mark(made, 2, "#ffcc33", "cut", 0);
+    mark(made, 4.2, "#66ddff", "hit", 1, [6, 4]);
+    return () => canvas;
+  }),
+
+  area("film-physics", "play")("scatter", ["createPhysicsTrack", "bindMeshes", "bindInstancedMesh", "film-physics/analytical#sampleBallisticArc"], (stage) => {
+    const { box, ball } = yard(stage);
+    ball.visible = false;
+    const [hz, seconds] = [60, 2];
+    const poses = (velocity: [number, number, number], spin: number) =>
+      Array.from({ length: hz * seconds + 1 }, (_, i) => {
+        const { position, spinRad } = sampleBallisticArc({ start: 0, origin: [-1.6, 0.2, 0], velocity, groundY: 0.12, restitution: 0.5, friction: 0.2, spinSpeed: spin }, i / hz);
+        return [...position, 0, 0, Math.sin(spinRad / 2), Math.cos(spinRad / 2)];
+      }).flat();
+    const shards = Array.from({ length: 24 }, (_, i) => [`shard_${i}`, { group: "shards", scale: [0.6 + (i % 5) * 0.2, 1, 0.8], poses: poses([1.2 + (i % 6) * 0.35, 2 + (i % 4) * 0.7, ((i * 7) % 9) / 4 - 1], 6 + i), restAt: null }] as const);
+    const track = createPhysicsTrack({ version: 1, hz, duration: seconds, frames: hz * seconds + 1, seed: 1, events: [], bodies: { crate: { poses: poses([1.6, 3.4, 0.4], 4), restAt: null }, ...Object.fromEntries(shards) } } as never);
+    box.scale.setScalar(0.35);
+    const pile = new THREE.InstancedMesh(new THREE.BoxGeometry(0.14, 0.14, 0.14), new THREE.MeshStandardMaterial({ color: 0xd9b25c, roughness: 0.6 }), shards.length);
+    pile.castShadow = pile.receiveShadow = true;
+    stage.scene.add(pile);
+    const [moveCrate, moveShards] = [bindMeshes(track, { crate: box }), bindInstancedMesh(track, "shards", pile)];
+    return eachTime(stage, (t) => {
+      moveCrate(t);
+      moveShards(t);
+    });
+  }, [0.4, 0.9, 1.8]),
+  area("film-physics", "analytical")("door-fall", ["bakeDoorFall", "sampleImpactShake", "sampleSurfaceJolt"], (stage) => {
+    const door = bakeDoorFall({ height: 2 });
+    const { slamTime, duration } = door;
+    return plotted(stage, [
+      { at: (u) => door.angleAt(u * duration), color: "#ff7a6b" },
+      { at: (u) => sampleImpactShake({ start: slamTime, rockAngle: 1 }, u * duration).rockRad, color: "#7fd38a" },
+      { at: (u) => sampleSurfaceJolt({ index: 1, seed: 1, hopHeight: 1 }, u * duration - slamTime).offset[1], color: "#6ea8ff" },
+    ]);
+  }),
+  area("film-physics", "analytical")("paper-burst", ["bakePaperBurst", "samplePaperFlutter"], (stage) => {
+    const { box, ball } = yard(stage);
+    box.visible = ball.visible = false;
+    const burst = bakePaperBurst({ count: 10, seed: 2, origin: [0, 0.9, 0], distanceRange: [0.6, 1.8], spreadRad: 5 });
+    const sheets = burst.specs.map(() => mesh(new THREE.PlaneGeometry(0.42, 0.6).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xf2eee2, side: THREE.DoubleSide })));
+    stage.scene.add(...sheets);
+    return eachTime(stage, (t) =>
+      burst.sampleAll(t).forEach(({ position, rotationOffset }, i) => {
+        sheets[i]!.position.set(...position);
+        sheets[i]!.rotation.set(...rotationOffset);
+      }),
+    );
+  }, [0.3, 0.8, 2]),
 
   area("templates", "real-film/scene")("shots", ["buildScene", "templates/real-film/world#buildWorld"], film(() => import("repo/templates/real-film/src/scene")), [0.5, 2.5, 4.5, 7, 9]),
 ];

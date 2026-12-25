@@ -1,7 +1,7 @@
 import { drawScene } from "golden/side";
 import * as THREE from "three";
 
-import { boundsOf, daySky, frameOn, mesh, plain, shadowed, type V3, v } from "./kit";
+import { boundsOf, daySky, frameBox, mesh, plain, shadowed, type V3, v } from "./kit";
 import type { Scene, Stage } from "./stage";
 
 type Loose = Record<string, unknown>;
@@ -35,14 +35,13 @@ export function visible(value: unknown): THREE.Object3D {
 }
 
 /** Sun, sky and a floor sized to the object, so a coin and a house are lit alike. */
-export async function display({ scene, camera }: Stage, object: THREE.Object3D, { from, room = 1, ground = true }: { from?: V3; room?: number; ground?: boolean } = {}) {
+export async function display({ scene, camera }: Stage, object: THREE.Object3D, { from, room = 1, ground = true, box = boundsOf(object) }: { from?: V3; room?: number; ground?: boolean; box?: THREE.Box3 } = {}) {
   scene.background = new THREE.Color(0x8fa3b5);
   scene.environment = await daySky();
   scene.environmentIntensity = 0.65;
   scene.add(object);
-  const box = boundsOf(object);
   const { center, radius } = box.getBoundingSphere(new THREE.Sphere());
-  frameOn(camera, object, room, from);
+  frameBox(camera, box, room, from);
   const sun = new THREE.DirectionalLight(0xfff2dc, 2.6);
   sun.position.copy(center).addScaledVector(v(-3, 5, 4).normalize(), radius * 4);
   sun.target.position.copy(center);
@@ -68,6 +67,8 @@ export type Showing<F> = {
   /** Moves the thing to second `t` before each picture. */
   act?: (made: Made<F>, t: number) => void;
   times?: number[];
+  /** Why one moment is enough for a thing with an `update`. */
+  still?: string;
   from?: V3;
   room?: number;
   ground?: boolean;
@@ -75,17 +76,25 @@ export type Showing<F> = {
   also?: string[];
 };
 
+/** Things that move by themselves have an `update(t)`; drawn only as they start, they could be broken from the first step on. */
+export function refuseUnmoved(name: string, made: unknown, moved: boolean) {
+  if (moved || typeof (made as { update?: unknown } | null)?.update !== "function") return;
+  throw new Error(`${name} moves (it has an update), but the scene draws it only as it starts; give it times, or say in "still" why one moment is enough`);
+}
+
 /** `shelf("film-props/home", () => import("film-props/home"))("createKotatsu")` is a scene of that factory alone, framed whole. */
 export const shelf =
   <M extends object>(path: string, load: () => Promise<M>, before: () => Promise<unknown> = async () => {}) =>
-  <K extends keyof M & string>(name: K, { as, args, act, times, also = [], ...view }: Showing<M[K]> = {}): Scene => ({
+  <K extends keyof M & string>(name: K, { as, args, act, times, still, also = [], ...view }: Showing<M[K]> = {}): Scene => ({
     id: `${path}/${name}${as ? `/${as}` : ""}`,
     covers: [name, ...also].map((one) => (one.includes("#") ? one : `${path}#${one}`)),
     times,
+    still,
     async build(stage) {
       await before();
       const make = (await load())[name] as (...args: unknown[]) => unknown;
       const made = (await make(...((await args?.(stage)) ?? []))) as Made<M[K]>;
+      refuseUnmoved(name, made, Boolean(still || (act && times)));
       const object = shadowed(visible(made));
       act?.(made, times?.[0] ?? 0);
       await display(stage, object, view);

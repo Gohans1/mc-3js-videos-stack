@@ -2,18 +2,19 @@ import { animate } from "film-stage/animate";
 import { ANIM_CURVES, ANIMS } from "film-stage/animate-meta";
 import { createSkyDome } from "film-stage/sky";
 import { createWaterSurface } from "film-stage/surfaces";
+import { makeFade } from "film-stage/fade";
 import { FONTS, SHAPE_IN, SHAPE_OUT, SHAPES, TEXT_IN, TEXT_OUT, TEXT_PRESET_IDS } from "film-stage/titles-catalog";
 import { makeTitles } from "film-stage/titles";
 import { registerCinemaTransitions } from "film-stage/transition-extension";
 import { makeTransitions, transitionProgress } from "film-stage/transitions";
 import { TRANSITION_EASES, TRANSITIONS } from "film-stage/transitions-meta";
+import { VELOCITY_EFFECTS } from "film-stage/velocity-meta";
 import { makeVelocity } from "film-stage/velocity";
 import { drawScene, present } from "golden/side";
 import * as THREE from "three";
 
-import { area, daylightRoom, each, look, yard } from "../kit";
-import type { Scene } from "../stage";
-import { plotted } from "./picture";
+import { area, daylightRoom, each, look, plotted, yard } from "../kit";
+import type { Scene, Stage } from "../stage";
 
 const transition = area("film-stage", "transitions");
 const anim = area("film-stage", "animate");
@@ -51,6 +52,42 @@ const animated = (slot: "in" | "out" | "combo", fx: string, length: number): Sce
   };
 };
 
+/** A cut at second 2 from the demo room to the sea. */
+async function roomToSea(stage: Stage, fx: string) {
+  await daylightRoom(stage);
+  registerCinemaTransitions();
+  const { renderer, scene, camera } = stage;
+  camera.updateProjectionMatrix();
+  const second = new THREE.Scene();
+  const water = createWaterSurface({ preset: "tropical", size: 120 });
+  water.update(2);
+  second.add(createSkyDome({ preset: "golden-hour", radius: 300 }).mesh, water.mesh, new THREE.DirectionalLight(0xffd9a8, 3));
+  const seaside = camera.clone();
+  look(seaside, [0, 1.7, 7], [0, 1.2, -4]);
+  return makeTransitions(
+    renderer,
+    (_t, shot = 0) => {
+      drawScene(renderer, shot === 0 ? scene : second, shot === 0 ? camera : seaside);
+    },
+    () => [{ t: 0 }, { t: 2, transition: { fx: fx as never, len: 1 } }],
+    () => 4,
+    { on: false },
+  );
+}
+
+const TITLE = { id: "sample", from: 0, to: 4, x: 0.5, y: 0.5, text: "Make it move", size: 170 };
+
+/** A title drawn last, on a picture that `draw` has already changed after the scene. */
+const titled = (prepare: (stage: Stage) => Promise<(t: number) => void | Promise<void>>): Scene["build"] => async (stage) => {
+  const draw = await prepare(stage);
+  const titles = makeTitles(stage.renderer, stage.width, stage.height, { items: [TITLE] } as never);
+  await titles.ready;
+  return async (t) => {
+    await draw(t);
+    titles([TITLE] as never, t, stage.camera, undefined, undefined);
+  };
+};
+
 const written = (item: Record<string, unknown>): Scene["build"] => async (stage) => {
   const { renderer, scene, camera, width, height } = stage;
   yard(stage);
@@ -68,25 +105,7 @@ const lengthOf = ({ len }: { len?: number }) => len ?? 0.6;
 export const scenes: Scene[] = [
   ...each(TRANSITIONS.map(({ id }) => id), (id) =>
     transition(id, ["makeTransitions", "transitionAt", "transitionViewTimes", "film-stage/transitions-meta#TRANSITIONS", "film-stage/transition-extension#registerCinemaTransitions"], async (stage) => {
-      await daylightRoom(stage);
-      registerCinemaTransitions();
-      const { renderer, scene, camera } = stage;
-      camera.updateProjectionMatrix();
-      const second = new THREE.Scene();
-      const water = createWaterSurface({ preset: "tropical", size: 120 });
-      water.update(2);
-      second.add(createSkyDome({ preset: "golden-hour", radius: 300 }).mesh, water.mesh, new THREE.DirectionalLight(0xffd9a8, 3));
-      const seaside = camera.clone();
-      look(seaside, [0, 1.7, 7], [0, 1.2, -4]);
-      const player = makeTransitions(
-        renderer,
-        (_t, shot = 0) => {
-          drawScene(renderer, shot === 0 ? scene : second, shot === 0 ? camera : seaside);
-        },
-        () => [{ t: 0 }, { t: 2, transition: { fx: id, len: 1 } }],
-        () => 4,
-        { on: false },
-      );
+      const player = await roomToSea(stage, id);
       return async (t) => {
         await player.prepareFrame(t);
         player(t);
@@ -121,5 +140,30 @@ export const scenes: Scene[] = [
   ...SHAPE_IN.map((voice) => title(`shape-in/${voice.id}`, ["makeTitles", "film-stage/titles-catalog#SHAPE_IN"], written({ kind: "circle", size: 640, width: 24, in: { fx: voice.id, len: 0.6 } }), [0.24])),
   ...SHAPE_OUT.map((voice) => title(`shape-out/${voice.id}`, ["makeTitles", "film-stage/titles-catalog#SHAPE_OUT"], written({ kind: "circle", size: 640, width: 24, out: { fx: voice.id, len: 0.6 } }), [2.7])),
   title("highlighted-words", ["applyWordHighlight", "makeTitles"], written({ text: "one two three", size: 170, highlight: [[0, 0], [0.5, 1], [1, 2]] }), [0.7]),
+  ...each(["dissolve", "black", "wipe"] as const, (id) =>
+    title(`over-transition/${id}`, ["makeTitles", "film-stage/transitions#makeTransitions"], titled(async (stage) => {
+      const player = await roomToSea(stage, id);
+      return async (t) => {
+        await player.prepareFrame(t);
+        player(t);
+      };
+    }), [1.75, 2.15]),
+  ),
+  title("over-fade", ["makeTitles", "film-stage/fade#makeFade"], titled(async (stage) => {
+    await daylightRoom(stage);
+    const fade = makeFade(stage.renderer);
+    return (t) => {
+      drawScene(stage.renderer, stage.scene, stage.camera);
+      fade(t);
+    };
+  }), [0.5, 0.85]),
+  title("over-speed-effect", ["makeTitles", "film-stage/velocity#makeVelocity"], titled(async (stage) => {
+    await daylightRoom(stage);
+    const beat = makeVelocity(stage.renderer);
+    return () => {
+      drawScene(stage.renderer, stage.scene, stage.camera);
+      beat({ effect: VELOCITY_EFFECTS[0], amount: 0.85, phase: 0.3, beatIndex: 1 } as never);
+    };
+  }), [1]),
   title("anchored", ["anchorOf", "makeTitles"], async (stage) => written({ text: "box", size: 90, at: [-1.05, 1.4, 0] })(stage), [1]),
 ];
