@@ -397,7 +397,7 @@ export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
       const a = -Math.PI / 2 - CAB.seats[i]!;
       return sits(role, Math.sin(a) * 3.1, Math.cos(a) * 3.1, a, TASK, i ? "sit" : "chat");
     }),
-    stands("controller", 0.7, -0.9, RIGHT, "arms"),
+    stands("towerSupervisor", 0.7, -0.9, RIGHT, "arms"),
   ],
   hilltop: [stands("agentThree", 5.4, 4.6, AWAY + 0.7, "phone")],
   house: [walks("handlerOff", [0.9, -10.6], [0.9, -4.9], { speed: 1.1 })],
