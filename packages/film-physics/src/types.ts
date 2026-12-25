@@ -186,3 +186,35 @@ export interface EventFilter {
   minSpeed?: number;
   minImpulse?: number;
 }
+
+export interface AudioCueRule {
+  name: string;
+  kind?: PhysicsEventKind | PhysicsEventKind[];
+  body?: string | string[];
+  other?: string | string[];
+  group?: string | string[];
+  tag?: string | string[];
+  minSpeed?: number;
+  maxSpeed?: number;
+  minImpulse?: number;
+  minGap?: number;
+  maxCount?: number;
+  minGain?: number;
+  maxGain?: number;
+  rateJitter?: number;
+  track?: string;
+  spatial?: boolean;
+}
+
+export interface AudioJsonSfxRow {
+  at: number;
+  name: string;
+  gain: number;
+  rate?: number;
+  track?: string;
+  spatial?: { at: Vec3Tuple };
+}
+
+export interface AudioCue extends AudioJsonSfxRow {
+  event: PhysicsEvent;
+}

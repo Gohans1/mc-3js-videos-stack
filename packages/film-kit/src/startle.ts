@@ -1,4 +1,4 @@
-import { jointOf, type Pose, rootOf } from "./pose";
+import type { Pose } from "./pose";
 
 export type Startle = { t: number; k?: number };
 export const STARTLE = {
@@ -24,21 +24,13 @@ export const JOLT = {
 const pulse = (u: number, rise: number, decay: number) => {
   if (u <= 0) return 0;
   const tp = (Math.log(decay / rise) * rise * decay) / (decay - rise);
-  return (
-    (Math.exp(-u / decay) - Math.exp(-u / rise)) / (Math.exp(-tp / decay) - Math.exp(-tp / rise))
-  );
+  const f = (x: number) => Math.exp(-x / decay) - Math.exp(-x / rise);
+  return f(u) / f(tp);
 };
 const lerp = ([a, b]: number[], k: number) => a + (b - a) * k;
 const smooth = (x: number) => {
   const u = Math.min(1, Math.max(0, x));
   return u * u * (3 - 2 * u);
-};
-
-const ARMS = ["uaL", "uaR", "laL", "laR"] as const;
-const add = (pose: Pose, j: keyof typeof JOLT, w: number) => {
-  const jolt = JOLT[j] as number[],
-    joint = jointOf(pose, j);
-  for (let c = 0; c < 3; c++) joint[c] += jolt[c] * w;
 };
 
 export const orientAt = (e: Startle) => e.t + STARTLE.orient;
@@ -52,24 +44,24 @@ export function startle(events: Startle[]) {
       return { t: e.t, k, body: k * STARTLE.fade ** n, head: k * Math.max(0.5, 0.8 ** n) };
     });
   const S = STARTLE.onset;
-  const at = (t: number, out: { pose: Pose; blink: number } = { pose: {}, blink: 0 }) => {
-    const { pose } = out,
-      root = rootOf(pose);
-    for (const j in pose) if (j !== "root") (pose[j] as number[]).fill(0);
-    root.y = 0;
+  const at = (t: number) => {
+    const pose: Pose = { root: { y: 0 } };
+    const add = (j: keyof typeof JOLT, w: number) => {
+      const v = JOLT[j] as number[],
+        p = (pose[j] as number[]) ?? [0, 0, 0];
+      pose[j] = p.map((x, c) => x + v[c] * w);
+    };
     let blink = 0;
-    for (let i = 0; i < ev.length; i++) {
-      const e = ev[i],
-        u = t - e.t;
+    for (const e of ev) {
+      const u = t - e.t;
       if (u < 0 || u > 3) continue;
-      const decay = lerp(STARTLE.decay, e.k);
-      const arms = e.body * pulse(u - S.arms, STARTLE.rise, decay),
-        trunk = e.body * pulse(u - S.trunk, STARTLE.rise, decay);
-      add(pose, "head", e.head * pulse(u - S.head, STARTLE.rise, decay));
-      for (let a = 0; a < ARMS.length; a++) add(pose, ARMS[a], arms);
-      add(pose, "chest", trunk);
-      add(pose, "body", trunk);
-      root.y -= JOLT.sink * e.body * pulse(u - S.legs, STARTLE.rise, decay);
+      const decay = lerp(STARTLE.decay, e.k),
+        part = (on: number) => pulse(u - on, STARTLE.rise, decay);
+      add("head", e.head * part(S.head));
+      for (const j of ["uaL", "uaR", "laL", "laR"] as const) add(j, e.body * part(S.arms));
+      add("chest", e.body * part(S.trunk));
+      add("body", e.body * part(S.trunk));
+      pose.root!.y! -= JOLT.sink * e.body * part(S.legs);
       const shut = lerp(STARTLE.blink, e.k),
         b = u - S.blink;
       blink = Math.max(
@@ -83,8 +75,7 @@ export function startle(events: Startle[]) {
               : 1 - smooth((b - 0.04 - shut) / 0.12),
       );
     }
-    out.blink = blink;
-    return out;
+    return { pose, blink };
   };
   return Object.assign(at, { events: ev });
 }

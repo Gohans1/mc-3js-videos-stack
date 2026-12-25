@@ -15,7 +15,6 @@ export type Event = {
   k?: number;
   kind?: keyof typeof PULL;
 };
-export type Glance = { at: [number, number, number]; w: number };
 
 const EYES_FIRST = 0.06;
 const smooth = (x: number) => {
@@ -36,13 +35,13 @@ export function notice(events: Event[], { seed = 5 } = {}) {
     return { ...e, pull, looks: hash(i, seed) < pull, go, off: go + NOTICE.turn + hold };
   });
   const glances = all.filter((g) => g.looks);
-  const at = (t: number, out: Glance = { at: [0, 0, 0], w: 0 }): Glance | null => {
-    for (let i = 0; i < glances.length; i++) {
-      const g = glances[i];
+  const at = (t: number): { at: [number, number, number]; w: number } | null => {
+    for (const g of glances) {
       if (t < g.go || t > g.off + NOTICE.back) continue;
-      out.at = g.at;
-      out.w = smooth((t - g.go) / NOTICE.turn) * (1 - smooth((t - g.off) / NOTICE.back));
-      return out;
+      return {
+        at: g.at,
+        w: smooth((t - g.go) / NOTICE.turn) * (1 - smooth((t - g.off) / NOTICE.back)),
+      };
     }
     return null;
   };

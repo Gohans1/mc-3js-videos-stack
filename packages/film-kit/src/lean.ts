@@ -1,4 +1,4 @@
-import { jointOf, type Pose } from "./pose";
+import type { Pose } from "./pose";
 
 const HZ = 60,
   G = 9.81,
@@ -46,17 +46,11 @@ export function lean(
       i = Math.floor(x);
     return tilt[i * 2 + k] + (tilt[(i + 1) * 2 + k] - tilt[i * 2 + k]) * (x - i);
   };
-  const parts = Object.entries(share);
-  const out = (t: number, pose: Pose = {}): Pose => {
+  const out = (t: number): Pose => {
     const f = at(t, 0),
-      l = at(t, 1);
-    for (let i = 0; i < parts.length; i++) {
-      const joint = jointOf(pose, parts[i][0]),
-        k = parts[i][1];
-      joint[0] = k * f;
-      joint[1] = 0;
-      joint[2] = -k * l;
-    }
+      l = at(t, 1),
+      pose: Pose = {};
+    for (const [j, k] of Object.entries(share)) pose[j] = [k * f, 0, -k * l];
     return pose;
   };
   return Object.assign(out, { forward: (t: number) => at(t, 0), left: (t: number) => at(t, 1) });

@@ -1,4 +1,4 @@
-import { canonical, jointOf, type Pose, unwrap } from "./pose";
+import { canonical, type Pose, unwrap } from "./pose";
 
 const HZ = 60,
   SUB = 4;
@@ -14,9 +14,8 @@ export function overlap(
   const n = Math.ceil(safeEnd * HZ) + 2,
     joints = Object.keys(lag);
   const raw = joints.map(() => new Float32Array(n * 3));
-  const p: Pose = {};
   for (let i = 0; i < n; i++) {
-    canonical(poseAt(i / HZ), p);
+    const p = canonical(poseAt(i / HZ));
     joints.forEach((j, k) => {
       const a = (p[j] as number[] | undefined) ?? [0, 0, 0];
       for (let c = 0; c < 3; c++)
@@ -46,16 +45,17 @@ export function overlap(
     }
     return o;
   });
-  return (t: number, out: Pose = {}): Pose => {
+  return (t: number): Pose => {
     const x = Math.min(Math.max(t * HZ, 0), n - 1.001),
       i = Math.floor(x),
-      f = x - i;
-    for (let k = 0; k < joints.length; k++) {
-      const o = off[k],
-        joint = jointOf(out, joints[k]);
-      for (let c = 0; c < 3; c++)
-        joint[c] = amount * (o[i * 3 + c] + (o[(i + 1) * 3 + c] - o[i * 3 + c]) * f);
-    }
+      f = x - i,
+      out: Pose = {};
+    joints.forEach((j, k) => {
+      const o = off[k];
+      out[j] = [0, 1, 2].map(
+        (c) => amount * (o[i * 3 + c] + (o[(i + 1) * 3 + c] - o[i * 3 + c]) * f),
+      );
+    });
     return out;
   };
 }

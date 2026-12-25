@@ -1,3 +1,4 @@
+import { extractAudioCues, formatCueSummary, toAudioJsonSfx } from "film-physics/audio";
 import { writeTrack } from "film-physics/bake";
 import { bakeDoorKick } from "film-physics/recipes";
 
@@ -39,10 +40,62 @@ const track = await bakeDoorKick({
   ],
 });
 
+const cues = extractAudioCues(track, [
+  {
+    name: "latch-snap",
+    kind: "break",
+    tag: "latch",
+    minGap: 0.05,
+    minGain: -4,
+    maxGain: 0,
+  },
+  {
+    name: "door-wall-slam",
+    kind: "stop",
+    tag: "wall_stop",
+    minGap: 0.05,
+    minSpeed: 1,
+    maxSpeed: 12,
+    minGain: -10,
+    maxGain: -1,
+  },
+  {
+    name: "wood-splinters",
+    kind: "contact",
+    group: "splinters",
+    minSpeed: 0.6,
+    maxSpeed: 8,
+    minGap: 0.06,
+    maxCount: 4,
+    minGain: -22,
+    maxGain: -8,
+    rateJitter: 0.12,
+  },
+  {
+    name: "box-impact",
+    kind: "contact",
+    group: "clutter",
+    minSpeed: 0.4,
+    maxSpeed: 6,
+    minGap: 0.08,
+    maxCount: 4,
+    minGain: -18,
+    maxGain: -4,
+    rateJitter: 0.08,
+  },
+]);
+
+const sfxRows = toAudioJsonSfx(cues);
+track.meta = {
+  ...track.meta,
+  sfxRows,
+};
+
 const outFile = new URL("./physics-track.json", import.meta.url);
 await writeTrack(outFile, track);
 
 console.log(
   `Baked ${Object.keys(track.bodies).length} bodies, ${track.frames} frames @ ${track.hz} Hz, ${track.events.length} events`,
 );
-console.log("Sounds: bun run physics:cues lab/physics-track.json --rules lab/physics-cues.json");
+console.log(formatCueSummary(cues));
+console.log("audio.json sfx rows:", JSON.stringify(sfxRows));

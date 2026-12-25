@@ -25,11 +25,11 @@ export function shake(
     while (i + 1 < hits.length && hits[i + 1].t <= t) i++;
     return i < 0 ? 0 : Math.max(0, after[i] - decay * (t - hits[i].t));
   };
-  const shk = (t: number, out: [number, number, number] = [0, 0, 0]): [number, number, number] => {
+  const shk = (t: number): [number, number, number] => {
     const k = trauma(t) ** power;
-    for (let c = 0; c < 3; c++)
-      out[c] = k ? max[c] * k * simplex2d.sample(noise, t * freq, c * 37.1 + 0.5) : 0;
-    return out;
+    return [0, 1, 2].map((c) =>
+      k ? max[c] * k * simplex2d.sample(noise, t * freq, c * 37.1 + 0.5) : 0,
+    ) as [number, number, number];
   };
   return Object.assign(shk, { trauma });
 }

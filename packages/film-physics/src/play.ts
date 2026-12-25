@@ -29,13 +29,15 @@ export interface InstancedBindOptions {
 }
 
 interface ParsedBody {
+  name: string;
   poses: Float32Array;
   storedFrames: number;
   startFrame: number;
   endFrame?: number;
+  scale?: Vec3Tuple;
+  group?: string;
+  restAt: number | null;
 }
-
-export type BodySampler = (t: number, out?: BodyPose) => BodyPose;
 
 export interface PhysicsPlayer {
   readonly track: PhysicsTrack;
@@ -43,8 +45,7 @@ export interface PhysicsPlayer {
   readonly groups: Readonly<Record<string, readonly string[]>>;
   sample(name: string, t: number, out?: BodyPose): BodyPose;
   apply(name: string, t: number, target: THREE.Object3D, opts?: ApplyOptions): boolean;
-  body(name: string): BodySampler;
-  eventsIn(from: number, to: number, filter?: EventFilter, out?: PhysicsEvent[]): PhysicsEvent[];
+  eventsIn(from: number, to: number, filter?: EventFilter): PhysicsEvent[];
   firstEvent(filter?: EventFilter): PhysicsEvent | null;
 }
 
@@ -64,24 +65,6 @@ export function matchesEventFilter(ev: PhysicsEvent, filter?: EventFilter): bool
   if (filter.minSpeed !== undefined && ev.speed < filter.minSpeed) return false;
   if (filter.minImpulse !== undefined && ev.impulse < filter.minImpulse) return false;
   return true;
-}
-
-const freshPose = (): BodyPose => ({ pos: [0, 0, 0], quat: [0, 0, 0, 1], visible: true });
-
-function place(pose: BodyPose, target: THREE.Object3D, opts?: ApplyOptions): boolean {
-  if (opts?.visibility !== false) target.visible = pose.visible;
-  const mode = opts?.mode ?? "full";
-  const { pos, quat } = pose;
-  if (mode !== "rotationOnly") {
-    const off = opts?.offset;
-    target.position.set(
-      pos[0] + (off ? off[0] : 0),
-      pos[1] + (off ? off[1] : 0),
-      pos[2] + (off ? off[2] : 0),
-    );
-  }
-  if (mode !== "positionOnly") target.quaternion.set(quat[0], quat[1], quat[2], quat[3]);
-  return pose.visible;
 }
 
 export function createPhysicsTrack(raw: PhysicsTrack): PhysicsPlayer {
@@ -104,7 +87,7 @@ export function createPhysicsTrack(raw: PhysicsTrack): PhysicsPlayer {
     throw new Error("Invalid PhysicsTrack: missing events array");
   }
 
-  const samplers = new Map<string, BodySampler>();
+  const parsedBodies = new Map<string, ParsedBody>();
   const groupsMut: Record<string, string[]> = {};
   const bodyNames: string[] = [];
 
@@ -114,12 +97,16 @@ export function createPhysicsTrack(raw: PhysicsTrack): PhysicsPlayer {
     }
     const poses = new Float32Array(b.poses);
     const parsed: ParsedBody = {
+      name,
       poses,
       storedFrames: poses.length / 7,
       startFrame: b.startFrame ?? 0,
       endFrame: b.endFrame,
+      scale: b.scale,
+      group: b.group,
+      restAt: b.restAt,
     };
-    samplers.set(name, (t, out = freshPose()) => sampleInto(parsed, t, out));
+    parsedBodies.set(name, parsed);
     bodyNames.push(name);
     if (b.group) {
       const list = groupsMut[b.group] ?? (groupsMut[b.group] = []);
@@ -132,14 +119,18 @@ export function createPhysicsTrack(raw: PhysicsTrack): PhysicsPlayer {
   const qa = new THREE.Quaternion();
   const qb = new THREE.Quaternion();
   const qr = new THREE.Quaternion();
-  const scratch = freshPose();
+  const scratchPose: BodyPose = {
+    pos: [0, 0, 0],
+    quat: [0, 0, 0, 1],
+    visible: true,
+  };
 
-  function body(name: string): BodySampler {
-    const found = samplers.get(name);
-    if (!found) {
+  function getBody(name: string): ParsedBody {
+    const body = parsedBodies.get(name);
+    if (!body) {
       throw new Error(`Unknown physics body "${name}". Available: ${availableList || "(none)"}`);
     }
-    return found;
+    return body;
   }
 
   function sampleInto(body: ParsedBody, t: number, out: BodyPose): BodyPose {
@@ -181,13 +172,41 @@ export function createPhysicsTrack(raw: PhysicsTrack): PhysicsPlayer {
     return out;
   }
 
-  function eventsIn(
-    from: number,
-    to: number,
-    filter?: EventFilter,
-    out: PhysicsEvent[] = [],
-  ): PhysicsEvent[] {
-    out.length = 0;
+  function sample(name: string, t: number, out?: BodyPose): BodyPose {
+    const body = getBody(name);
+    if (out) return sampleInto(body, t, out);
+    const allocated: BodyPose = { pos: [0, 0, 0], quat: [0, 0, 0, 1], visible: true };
+    return sampleInto(body, t, allocated);
+  }
+
+  function apply(name: string, t: number, target: THREE.Object3D, opts?: ApplyOptions): boolean {
+    const body = getBody(name);
+    sampleInto(body, t, scratchPose);
+    if (opts?.visibility !== false) {
+      target.visible = scratchPose.visible;
+    }
+    const mode = opts?.mode ?? "full";
+    if (mode !== "rotationOnly") {
+      const off = opts?.offset;
+      target.position.set(
+        scratchPose.pos[0] + (off ? off[0] : 0),
+        scratchPose.pos[1] + (off ? off[1] : 0),
+        scratchPose.pos[2] + (off ? off[2] : 0),
+      );
+    }
+    if (mode !== "positionOnly") {
+      target.quaternion.set(
+        scratchPose.quat[0],
+        scratchPose.quat[1],
+        scratchPose.quat[2],
+        scratchPose.quat[3],
+      );
+    }
+    return scratchPose.visible;
+  }
+
+  function eventsIn(from: number, to: number, filter?: EventFilter): PhysicsEvent[] {
+    const out: PhysicsEvent[] = [];
     for (const ev of raw.events) {
       if (ev.t < from || ev.t > to) continue;
       if (matchesEventFilter(ev, filter)) out.push(ev);
@@ -206,9 +225,8 @@ export function createPhysicsTrack(raw: PhysicsTrack): PhysicsPlayer {
     track: raw,
     bodyNames,
     groups: groupsMut,
-    body,
-    sample: (name, t, out) => body(name)(t, out),
-    apply: (name, t, target, opts) => place(body(name)(t, scratch), target, opts),
+    sample,
+    apply,
     eventsIn,
     firstEvent,
   };
@@ -218,19 +236,19 @@ export function bindMeshes(
   player: PhysicsPlayer,
   map: Record<string, THREE.Object3D | MeshBindSpec>,
 ): (t: number) => void {
-  const entries: Array<{ sample: BodySampler; spec: MeshBindSpec }> = [];
-  const pose = freshPose();
+  const entries: Array<{ name: string; spec: MeshBindSpec }> = [];
   for (const [name, entry] of Object.entries(map)) {
+    player.sample(name, 0);
     const spec: MeshBindSpec =
       "isObject3D" in entry && entry.isObject3D
         ? { target: entry }
         : (entry as MeshBindSpec);
-    entries.push({ sample: player.body(name), spec });
+    entries.push({ name, spec });
   }
   return (t: number) => {
     for (let i = 0; i < entries.length; i++) {
-      const { sample, spec } = entries[i]!;
-      place(sample(t, pose), spec.target, spec);
+      const { name, spec } = entries[i]!;
+      player.apply(name, t, spec.target, spec);
     }
   };
 }
@@ -252,10 +270,11 @@ export function bindInstancedMesh(
     }
     names = groupList;
   } else {
+    for (const n of groupOrNames) {
+      player.sample(n, 0);
+    }
     names = groupOrNames;
   }
-
-  const samplers = names.map((name) => player.body(name));
 
   mesh.frustumCulled = false;
   const count = Math.min(names.length, mesh.count);
@@ -274,7 +293,7 @@ export function bindInstancedMesh(
   const quat = new THREE.Quaternion();
   const scale = new THREE.Vector3();
   const mat = new THREE.Matrix4();
-  const scratch = freshPose();
+  const scratch: BodyPose = { pos: [0, 0, 0], quat: [0, 0, 0, 1], visible: true };
   const off = opts?.offset;
   const ox = off ? off[0] : 0;
   const oy = off ? off[1] : 0;
@@ -282,7 +301,7 @@ export function bindInstancedMesh(
 
   return (t: number) => {
     for (let i = 0; i < count; i++) {
-      samplers[i]!(t, scratch);
+      player.sample(names[i]!, t, scratch);
       if (!scratch.visible) {
         pos.set(0, -1e5, 0);
         quat.set(0, 0, 0, 1);

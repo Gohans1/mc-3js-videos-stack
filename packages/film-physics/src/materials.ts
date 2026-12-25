@@ -14,17 +14,14 @@ export const MATERIALS: Record<MaterialName, MaterialSpec> = {
   paper: { density: 750, friction: 0.6, restitution: 0.05 },
 };
 
-export function mulberryAt(seed: number, n: number): number {
-  const state = (seed + Math.imul(n, 0x6d2b79f5)) >>> 0;
-  let t = Math.imul(state ^ (state >>> 15), 1 | state);
-  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-}
-
 export function mulberry32(seed: number): () => number {
-  const start = seed >>> 0;
-  let n = 0;
-  return () => mulberryAt(start, ++n);
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
 }
 
 export function roundNum(value: number, digits = 5): number {

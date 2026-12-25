@@ -54,10 +54,7 @@ export function blinks(
     }))
     .filter((d) => d.go)
     .sort((a, b) => a.t - b.t);
-  const sleeping = (t: number) => {
-    for (let i = 0; i < asleep.length; i++) if (t >= asleep[i][0] && t < asleep[i][1]) return true;
-    return false;
-  };
+  const sleeping = (t: number) => asleep.some(([a, b]) => t >= a && t < b);
   const sinking = (t: number) => asleep.some(([a]) => a > 0 && t < a && t >= a - 1);
   const times: number[] = [],
     shapes: BlinkShape[] = [];
@@ -110,18 +107,13 @@ export function blinks(
       else hi = m - 1;
     }
     if (hi >= 0) v = lidShut(t - times[hi], shapes[hi]);
-    for (let i = 0; i < asleep.length; i++) {
-      const a = asleep[i][0],
-        b = asleep[i][1];
+    for (const [a, b] of asleep) {
       if (t >= b && t < b + wakeUp(b)) v = Math.max(v, 1 - smooth((t - b) / wakeUp(b)));
       if (a > 0 && t < a && t >= a - sink(a)) v = Math.max(v, smooth((t - a + sink(a)) / sink(a)));
     }
     return v;
   };
-  const near = (t: number, within = 0.5) => {
-    for (let i = 0; i < times.length; i++) if (times[i] <= t && t - times[i] < within) return true;
-    return false;
-  };
+  const near = (t: number, within = 0.5) => times.some((b) => b <= t && t - b < within);
   const droop = (t: number) => DROWSY.droop * Math.min(1, Math.max(0, drowsy(t)));
   return Object.assign(lids, { times, shapes, near, droop });
 }

@@ -30,52 +30,38 @@ const loadTrack = (kind: ShakeName): CachedTrack => {
   return track;
 };
 
-const sample = (v: number[] | null, f: number, n: number) => {
-  if (!v) return 0;
-  const i = Math.floor(f),
-    u = f - i;
-  const p0 = v[(((i - 1) % n) + n) % n],
-    p1 = v[((i % n) + n) % n],
-    p2 = v[(((i + 1) % n) + n) % n],
-    p3 = v[(((i + 2) % n) + n) % n];
-  return (
-    p1 + 0.5 * u * (p2 - p0 + u * (2 * p0 - 5 * p1 + 4 * p2 - p3 + u * (3 * (p1 - p2) + p3 - p0)))
-  );
-};
-
-export type HandheldPose = {
-  pos: [number, number, number];
-  rot: [number, number, number];
-  quat: [number, number, number, number];
-};
 export function handheld(
   kind: ShakeName = "THE_CLOSEUP",
   { amount = 1, move = 1, speed = 1, offset = 0 } = {},
 ) {
   const { fps, n, loc, rot } = loadTrack(kind);
-  return (
-    t: number,
-    out: HandheldPose = { pos: [0, 0, 0], rot: [0, 0, 0], quat: [0, 0, 0, 1] },
-  ): HandheldPose => {
+  const sample = (v: number[] | null, f: number) => {
+    if (!v) return 0;
+    const i = Math.floor(f),
+      u = f - i;
+    const at = (k: number) => v[((k % n) + n) % n];
+    const p0 = at(i - 1),
+      p1 = at(i),
+      p2 = at(i + 1),
+      p3 = at(i + 2);
+    return (
+      p1 + 0.5 * u * (p2 - p0 + u * (2 * p0 - 5 * p1 + 4 * p2 - p3 + u * (3 * (p1 - p2) + p3 - p0)))
+    );
+  };
+  return (t: number) => {
     const f = (t * speed + offset) * fps;
-    const x = sample(rot[0], f, n) * amount,
-      y = sample(rot[1], f, n) * amount,
-      z = sample(rot[2], f, n) * amount;
-    for (let i = 0; i < 3; i++) out.pos[i] = sample(loc[i], f, n) * amount * move;
-    out.rot[0] = (x * 180) / Math.PI;
-    out.rot[1] = (y * 180) / Math.PI;
-    out.rot[2] = (z * 180) / Math.PI;
+    const r = rot.map((v) => sample(v, f) * amount);
+    const pos = loc.map((v) => sample(v, f) * amount * move) as [number, number, number];
     // Blender XYZ euler: x first, then y, then z, about fixed axes = qz * qy * qx
-    const cx = Math.cos(x / 2),
-      cy = Math.cos(y / 2),
-      cz = Math.cos(z / 2),
-      sx = Math.sin(x / 2),
-      sy = Math.sin(y / 2),
-      sz = Math.sin(z / 2);
-    out.quat[0] = sx * cy * cz - cx * sy * sz;
-    out.quat[1] = cx * sy * cz + sx * cy * sz;
-    out.quat[2] = cx * cy * sz - sx * sy * cz;
-    out.quat[3] = cx * cy * cz + sx * sy * sz;
-    return out;
+    const h = r.map((a) => a / 2),
+      c = h.map(Math.cos),
+      sn = h.map(Math.sin);
+    const quat: [number, number, number, number] = [
+      sn[0] * c[1] * c[2] - c[0] * sn[1] * sn[2],
+      c[0] * sn[1] * c[2] + sn[0] * c[1] * sn[2],
+      c[0] * c[1] * sn[2] - sn[0] * sn[1] * c[2],
+      c[0] * c[1] * c[2] + sn[0] * sn[1] * sn[2],
+    ];
+    return { pos, rot: r.map((a) => (a * 180) / Math.PI) as [number, number, number], quat };
   };
 }

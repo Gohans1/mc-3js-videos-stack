@@ -20,10 +20,10 @@ const avertOf = (i: number): [number, number] => {
 export const EYE = { yaw: 40, pitch: 30 };
 export const REST_PITCH = -4.5;
 
-const offsetOf = (i: number): [number, number] | null =>
+const offsetOf = (i: number, k = 1): [number, number] =>
   hash(i, 1) < 0.35
-    ? null
-    : [(hash(i, 2) < 0.5 ? -1 : 1) * (3 + 9 * hash(i, 3)), -5 + 8 * hash(i, 4)];
+    ? [0, 0]
+    : [k * (hash(i, 2) < 0.5 ? -1 : 1) * (3 + 9 * hash(i, 3)), k * (-5 + 8 * hash(i, 4))];
 const smooth = (x: number) => {
   const u = Math.min(1, Math.max(0, x));
   return u * u * (3 - 2 * u);
@@ -31,10 +31,8 @@ const smooth = (x: number) => {
 const clamp1 = (x: number) => Math.max(-1, Math.min(1, x));
 
 type Span = [number, number];
-const inSpan = (spans: Span[], t: number, pad = 0) => {
-  for (let i = 0; i < spans.length; i++) if (t >= spans[i][0] && t <= spans[i][1] + pad) return true;
-  return false;
-};
+const inSpan = (spans: Span[], t: number, pad = 0) =>
+  spans.some(([a, b]) => t >= a && t <= b + pad);
 type Num = number | ((t: number) => number);
 const at = (x: Num, t: number) => (typeof x === "function" ? x(t) : x);
 export function fixations(
@@ -108,13 +106,6 @@ type GazeOpts = {
   think?: (t: number) => number;
   freeze?: (t: number) => number;
 };
-export type GazeState = {
-  look: [number, number];
-  blink: number;
-  lid: number;
-  pursuing: boolean;
-  thinking: boolean;
-};
 export type Aim = (
   f: number,
   off: [number, number],
@@ -134,51 +125,32 @@ export function gaze(shifts: number[], end: number, opts: GazeOpts = {}) {
       inSpan(pursuit, f - PURSUIT.start + 1e-6, PURSUIT.lag) &&
       pursuit.some(([a]) => f >= a + PURSUIT.start - 1e-6),
   );
-  const averts = times.map((_, i) => avertOf(i)),
-    strays: [number, number][] = [],
-    STILL: [number, number] = [0, 0];
-  const strayOf = (i: number): [number, number] => {
-    const off = offsetOf(i);
-    if (!off) return STILL;
-    const k = at(wander, times[i]) * (1 - FREEZE.wander * frozen(times[i]));
-    return [k * off[0], k * off[1]];
-  };
-  const now: [number, number] = [0, 0],
-    was: [number, number] = [0, 0],
-    turned: [number, number] = [0, 0],
-    before: [number, number] = [0, 0];
-  const eyeOf = (aim: Aim, i: number, t: number, body: boolean, out: [number, number]) => {
+  const eyeOf = (aim: Aim, i: number, t: number, body = false): [number, number] => {
     i = Math.max(0, i);
     const f = times[i];
-    if (chase[i] && !body) {
-      const L = PURSUIT.lag;
-      const base = aim(f - L, STILL, "pursue"),
-        bx = base[0],
-        by = base[1];
-      const cur = aim(t - L, STILL, "pursue"),
-        cx = cur[0],
-        cy = cur[1];
-      const back = aim(t - L - 0.05, STILL, "pursue");
-      const g = gainOf(Math.hypot(cx - back[0], cy - back[1]) / 0.05);
-      out[0] = bx + g * (cx - bx);
-      out[1] = by + g * (cy - by);
-      return out;
-    }
-    let seen: [number, number];
-    if (chase[i]) seen = aim(f, STILL, "pursue", true);
-    else if (think(f) > 0.5) seen = aim(f, averts[i], "avert", body);
-    else seen = aim(f, (strays[i] ??= strayOf(i)), undefined, body);
-    out[0] = seen[0];
-    out[1] = seen[1];
-    return out;
+    if (!chase[i])
+      return think(f) > 0.5
+        ? aim(f, avertOf(i), "avert", body)
+        : aim(f, offsetOf(i, at(wander, f) * (1 - FREEZE.wander * frozen(f))), undefined, body);
+    if (body) return aim(f, [0, 0], "pursue", true);
+    const L = PURSUIT.lag,
+      z: [number, number] = [0, 0],
+      base = aim(f - L, z, "pursue"),
+      cur = aim(t - L, z, "pursue"),
+      back = aim(t - L - 0.05, z, "pursue");
+    const g = gainOf(Math.hypot(cur[0] - back[0], cur[1] - back[1]) / 0.05);
+    return [base[0] + g * (cur[0] - base[0]), base[1] + g * (cur[1] - base[1])];
   };
-  const height = (aim: Aim, i: number, lo: number, t: number) =>
-    clamp1((i === lo ? now[1] : eyeOf(aim, i, t, false, turned)[1]) / EYE.pitch);
   return (
     t: number,
     aim: Aim,
-    out: GazeState = { look: [0, 0], blink: 0, lid: 0, pursuing: false, thinking: false },
-  ): GazeState => {
+  ): {
+    look: [number, number];
+    blink: number;
+    lid: number;
+    pursuing: boolean;
+    thinking: boolean;
+  } => {
     let lo = 0,
       hi = times.length - 1;
     while (lo < hi) {
@@ -187,40 +159,40 @@ export function gaze(shifts: number[], end: number, opts: GazeOpts = {}) {
       else hi = m - 1;
     }
     const u = t - times[lo],
-      k = smooth(u / Math.max(1e-4, SACCADE * slow(times[lo])));
-    eyeOf(aim, lo, t, false, now);
-    if (u < SACCADE * 3) eyeOf(aim, lo - 1, t, false, was);
-    else {
-      was[0] = now[0];
-      was[1] = now[1];
-    }
+      k = smooth(u / Math.max(1e-4, SACCADE * slow(times[lo]))),
+      now = eyeOf(aim, lo, t);
+    const was = u < SACCADE * 3 ? eyeOf(aim, lo - 1, t) : now;
     let blink = 0;
     for (let i = lo; i > 0 && t - times[i] < BLINK; i--) {
       if (quiet(times[i])) continue;
-      const a = eyeOf(aim, i, t, true, turned),
-        b = eyeOf(aim, i - 1, t, true, before);
+      const a = eyeOf(aim, i, t, true),
+        b = eyeOf(aim, i - 1, t, true);
       const depth = Math.min(
         1,
         Math.max(0, 2 * blinkChance(Math.hypot(a[0] - b[0], a[1] - b[1])) - hash(i, 9)),
       );
       blink = Math.max(blink, depth * lidShut(t - times[i]));
     }
+    const y = (i: number) => (i === lo ? now[1] : eyeOf(aim, i, t)[1]) / EYE.pitch;
     let j = lo;
     while (j > 0 && times[j] > t - LID.up) j--;
-    let lid = height(aim, j, lo, t),
+    let lid = clamp1(y(j)),
       prev = lid;
     for (let i = j + 1; i <= lo; i++) {
-      const yi = height(aim, i, lo, t);
+      const yi = clamp1(y(i));
       lid += (yi - prev) * lidStep(t - times[i], yi < prev);
       prev = yi;
     }
-    out.look[0] = clamp1((was[0] + (now[0] - was[0]) * k) / EYE.yaw);
-    out.look[1] = clamp1((was[1] + (now[1] - was[1]) * k) / EYE.pitch);
-    out.blink = blink;
-    out.lid = lid;
-    out.pursuing = chase[lo];
-    out.thinking = !chase[lo] && think(times[lo]) > 0.5;
-    return out;
+    return {
+      look: [
+        clamp1((was[0] + (now[0] - was[0]) * k) / EYE.yaw),
+        clamp1((was[1] + (now[1] - was[1]) * k) / EYE.pitch),
+      ],
+      blink,
+      lid,
+      pursuing: chase[lo],
+      thinking: !chase[lo] && think(times[lo]) > 0.5,
+    };
   };
 }
 

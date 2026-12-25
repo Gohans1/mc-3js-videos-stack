@@ -28,23 +28,20 @@ export function chain(input: Part[], dur = 0.3) {
   if (!parts.length) throw new Error("chain: no parts");
   const offsets: ({ x: number[]; v: number[] } | undefined)[] = [];
   const arr = (v: Value) => (Array.isArray(v) ? v : [v]);
+  const scalar = !Array.isArray(parts[0].f(parts[0].t));
 
-  const outK = (k: number, t: number, out?: number[]): Value => {
-    const base = parts[k].f(t);
-    if (k === 0 && !out) return base;
-    const o = k > 0 ? offsetOf(k) : null,
+  const outK = (k: number, t: number): number[] => {
+    const base = arr(parts[Math.max(0, k)].f(t));
+    if (k <= 0) return base;
+    const o = offsetOf(k),
       s = t - parts[k].t;
-    if (!Array.isArray(base)) return o ? base + quintic(o.x[0], o.v[0], dur, s) : base;
-    const to = out ?? [];
-    for (let d = 0; d < base.length; d++)
-      to[d] = o ? base[d] + quintic(o.x[d], o.v[d], dur, s) : base[d];
-    return to;
+    return base.map((b, d) => b + quintic(o.x[d], o.v[d], dur, s));
   };
   const offsetOf = (k: number) => {
     if (!offsets[k]) {
       const ts = parts[k].t;
-      const before = arr(outK(k - 1, ts)),
-        beforeH = arr(outK(k - 1, ts - H));
+      const before = outK(k - 1, ts),
+        beforeH = outK(k - 1, ts - H);
       const now = arr(parts[k].f(ts)),
         next = arr(parts[k].f(ts + H));
       offsets[k] = {
@@ -59,5 +56,8 @@ export function chain(input: Part[], dur = 0.3) {
     while (k + 1 < parts.length && parts[k + 1].t <= t) k++;
     return k;
   };
-  return (t: number, out?: number[]): Value => outK(indexAt(t), t, out);
+  return (t: number): Value => {
+    const v = outK(indexAt(t), t);
+    return scalar ? v[0] : v;
+  };
 }

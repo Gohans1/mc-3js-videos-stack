@@ -4,16 +4,8 @@ export type SpringKey = { t: number; to?: number; kick?: number };
 export type SpringOpts = { from?: number; smooth?: number; ratio?: number };
 type State = { value: number; velocity: number };
 
-const step = (
-  s: State,
-  target: number,
-  smooth: number,
-  ratio: number,
-  dt: number,
-  next: State = { value: 0, velocity: 0 },
-) => {
-  next.value = s.value;
-  next.velocity = s.velocity;
+const step = (s: State, target: number, smooth: number, ratio: number, dt: number) => {
+  const next = { value: s.value, velocity: s.velocity };
   if (dt > 0) spring.update(next, target, smooth, ratio, dt);
   return next;
 };
@@ -36,13 +28,8 @@ export function springTrack(
     at.push({ t: k.t, s, target });
     t0 = k.t;
   }
-  const now: State = { value: 0, velocity: 0 };
   const state = (t: number): State => {
-    if (t < at[0].t) {
-      now.value = start;
-      now.velocity = 0;
-      return now;
-    }
+    if (t < at[0].t) return { value: start, velocity: 0 };
     let lo = 0,
       hi = at.length - 1;
     while (lo < hi) {
@@ -50,7 +37,7 @@ export function springTrack(
       if (at[mid].t <= t) lo = mid;
       else hi = mid - 1;
     }
-    return step(at[lo].s, at[lo].target, smooth, ratio, t - at[lo].t, now);
+    return step(at[lo].s, at[lo].target, smooth, ratio, t - at[lo].t);
   };
   return Object.assign((t: number) => state(t).value, { vel: (t: number) => state(t).velocity });
 }
@@ -72,9 +59,9 @@ export function follow(
     dt = 1 / hz;
   const x = new Float64Array(n),
     v = new Float64Array(n);
-  const s: State = { value: target(from), velocity: 0 };
+  let s: State = { value: target(from), velocity: 0 };
   for (let i = 0; i < n; i++) {
-    if (i) step(s, target(from + (i - 1) * dt), smooth, ratio, dt, s);
+    if (i) s = step(s, target(from + (i - 1) * dt), smooth, ratio, dt);
     x[i] = s.value;
     v[i] = s.velocity;
   }
@@ -110,7 +97,7 @@ export function followTarget(
     offset?: Vec3;
     lead?: number;
   },
-): (t: number, out?: [number, number, number]) => [number, number, number] {
+): (t: number) => [number, number, number] {
   const H = 1 / 120;
   const aim = (axis: 0 | 1 | 2) => (t: number) => {
     const p = target(t)[axis] + offset[axis];
@@ -121,10 +108,5 @@ export function followTarget(
   const fx = follow(aim(0), { from, to, hz, smooth, ratio }),
     fy = follow(aim(1), { from, to, hz, smooth, ratio }),
     fz = follow(aim(2), { from, to, hz, smooth, ratio });
-  return (t, out = [0, 0, 0]) => {
-    out[0] = fx(t);
-    out[1] = fy(t);
-    out[2] = fz(t);
-    return out;
-  };
+  return (t: number) => [fx(t), fy(t), fz(t)];
 }

@@ -1,5 +1,5 @@
 import { hash } from "./hash";
-import { jointOf, type Pose } from "./pose";
+import type { Pose } from "./pose";
 
 export const MICRO: Record<string, [number, number, number]> = {
   head: [0.7, 0.9, 0.4],
@@ -19,19 +19,16 @@ export const noise1 = (x: number, seed: number) => {
 };
 
 export function micro({ seed = 3, amount = 1, period = 2.5, joints = MICRO } = {}) {
-  const parts = Object.entries(joints);
-  return (t: number, out: Pose = {}): Pose => {
-    for (let k = 0; k < parts.length; k++) {
-      const joint = jointOf(out, parts[k][0]),
-        amp = parts[k][1];
-      for (let c = 0; c < 3; c++) {
+  return (t: number): Pose => {
+    const out: Pose = {};
+    Object.entries(joints).forEach(([j, amp], k) => {
+      out[j] = amp.map((a, c) => {
         const s = seed * 101 + k * 7 + c;
-        joint[c] =
-          amount *
-          amp[c] *
-          (0.8 * noise1(t / period, s) + 0.4 * noise1((2.1 * t) / period, s + 50));
-      }
-    }
+        return (
+          amount * a * (0.8 * noise1(t / period, s) + 0.4 * noise1((2.1 * t) / period, s + 50))
+        );
+      });
+    });
     return out;
   };
 }

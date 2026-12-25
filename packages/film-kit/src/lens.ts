@@ -144,12 +144,6 @@ export type FrameOpts = {
   thirdX?: number;
 };
 
-export type Framing = {
-  p: [number, number, number];
-  l: [number, number, number];
-  fov: number;
-  mm: number;
-};
 export function frameSubject(
   target: readonly [number, number, number],
   {
@@ -162,8 +156,7 @@ export function frameSubject(
     headroom = 0,
     thirdX = 0,
   }: FrameOpts = {},
-  out: Framing = { p: [0, 0, 0], l: [0, 0, 0], fov: 0, mm: 0 },
-): Framing {
+): { p: [number, number, number]; l: [number, number, number]; fov: number; mm: number } {
   const fov = fovOf(mm, aspect);
   const d = shotSize(size, { height, fov, aspect });
   const ry = yaw * rad,
@@ -171,10 +164,11 @@ export function frameSubject(
   const dirX = Math.sin(ry) * Math.cos(rp),
     dirY = Math.sin(rp),
     dirZ = Math.cos(ry) * Math.cos(rp);
-  const { p, l } = out;
-  p[0] = target[0] + dirX * d;
-  p[1] = target[1] + dirY * d;
-  p[2] = target[2] + dirZ * d;
+  const p: [number, number, number] = [
+    target[0] + dirX * d,
+    target[1] + dirY * d,
+    target[2] + dirZ * d,
+  ];
   const tanV = Math.tan((fov * rad) / 2),
     tanH = tanV * aspect;
   const wantX = thirdX * tanH,
@@ -213,12 +207,8 @@ export function frameSubject(
     ly += uy * errY;
     lz += rz * errX + uz * errY;
   }
-  l[0] = lx;
-  l[1] = ly;
-  l[2] = lz;
-  out.fov = fov;
-  out.mm = mm;
-  return out;
+  const l: [number, number, number] = [lx, ly, lz];
+  return { p, l, fov, mm };
 }
 
 export function dofParams({
