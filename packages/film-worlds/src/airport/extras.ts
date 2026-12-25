@@ -242,7 +242,7 @@ export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
     stands("agent", 1.35, 2.2, RIGHT, "arms", { size: 2048 }),
     stands("agentTwo", 1.5, 3.2, RIGHT + 0.3, "talk", { size: 2048 }),
   ],
-  den: [{ ...sits("handler", DEN.bench + 0.74, 1.95, RIGHT, TASK), size: 2048 }],
+  den: [{ ...sits("handlerOff", DEN.bench + 0.74, 1.95, RIGHT, TASK), size: 2048 }],
   apron: [
     stands("loader", -10.2, -30.4, LEFT, "lift"),
     stands("mechanic", 3.6, -44.6, 2.4, "arms"),
@@ -314,5 +314,5 @@ export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
     stands("controller", 0.7, -0.9, RIGHT, "arms"),
   ],
   hilltop: [stands("agentThree", 5.4, 4.6, AWAY + 0.7, "phone")],
-  house: [walks("handler", [0.9, -10.6], [0.9, -4.9], { speed: 1.1 })],
+  house: [walks("handlerOff", [0.9, -10.6], [0.9, -4.9], { speed: 1.1 })],
 };

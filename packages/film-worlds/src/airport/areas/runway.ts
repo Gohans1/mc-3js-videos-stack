@@ -1,4 +1,3 @@
-import { createGrassField } from "film-stage/grass";
 import { fbm } from "film-stage/random";
 import * as THREE from "three";
 
@@ -8,7 +7,7 @@ import { airliner } from "../things/aircraft";
 import * as F from "../things/airfield";
 import { controlTower } from "../things/ramp";
 import { crashTender } from "../things/vehicles";
-import { plant, type Spot, treeLine } from "../things/woods";
+import { lawn, plant, type Spot, treeLine } from "../things/woods";
 import { terminalFront } from "./apron";
 
 export const RUNWAY_SPEC: AreaSpec = {
@@ -178,7 +177,7 @@ function verge(k: Kit) {
 }
 
 function grass(stage: Stage, daylight: Daylight) {
-  const field = createGrassField({
+  lawn(stage, {
     center: [53, -76],
     nearCount: 120000,
     farCount: 90000,
@@ -198,6 +197,4 @@ function grass(stage: Stage, daylight: Daylight) {
     },
     seed: 21,
   });
-  stage.add(field.group);
-  stage.tick((t) => field.update(t));
 }

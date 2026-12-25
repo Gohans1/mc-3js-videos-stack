@@ -376,8 +376,10 @@ function lightLamp(m: THREE.MeshBasicMaterial, radiance: THREE.Color) {
 async function makeMaterial(key: string, mood: readonly [number, number, number]): Promise<THREE.Material> {
   const lamp = /^(glow|mood)([\d.]+)$/.exec(key);
   if (lamp) {
+    const power = (lamp[1] === "mood" ? mood : WHITE).map((v) => v * Number(lamp[2])) as [number, number, number];
+    if (!Math.max(...power)) return new THREE.MeshStandardMaterial({ vertexColors: true, name: key, color: "#d9d9d6", roughness: 0.45 });
     const m = new THREE.MeshBasicMaterial({ vertexColors: true, name: key });
-    lightLamp(m, new THREE.Color(...(lamp[1] === "mood" ? mood : WHITE)).multiplyScalar(Number(lamp[2])));
+    lightLamp(m, new THREE.Color(...power));
     return m;
   }
   if (key === "glass" || key === "glassDark")

@@ -7,20 +7,25 @@ export function packForBake(targets: readonly THREE.Mesh[], occluders: readonly 
   const header: Record<string, unknown>[] = [];
   const parts: BlobPart[] = [];
   const add = (name: string, role: "target" | "lamp" | "occluder", g: THREE.BufferGeometry, matrix: THREE.Matrix4 | null, tint: THREE.Color, radiance: number) => {
-    const geometry = matrix ? g.clone().applyMatrix4(matrix) : g;
-    const p = geometry.getAttribute("position");
-    const n = geometry.getAttribute("normal") ?? geometry.computeVertexNormals() ?? geometry.getAttribute("normal");
-    const c = geometry.getAttribute("color");
+    const p = g.getAttribute("position");
+    const n = g.getAttribute("normal") ?? g.computeVertexNormals() ?? g.getAttribute("normal");
+    const c = g.getAttribute("color");
+    const turn = matrix && new THREE.Matrix3().getNormalMatrix(matrix);
+    const v = new THREE.Vector3();
     const position = new Float32Array(p.count * 3);
     const normal = new Float32Array(p.count * 3);
     const colour = new Float32Array(p.count * 3);
     for (let i = 0; i < p.count; i++) {
-      position.set([p.getX(i), p.getY(i), p.getZ(i)], i * 3);
-      normal.set([n.getX(i), n.getY(i), n.getZ(i)], i * 3);
+      v.fromBufferAttribute(p, i);
+      if (matrix) v.applyMatrix4(matrix);
+      v.toArray(position, i * 3);
+      v.fromBufferAttribute(n, i);
+      if (turn) v.applyNormalMatrix(turn);
+      v.toArray(normal, i * 3);
       if (c) colour.set([c.getX(i) * tint.r, c.getY(i) * tint.g, c.getZ(i) * tint.b], i * 3);
       else colour.set([tint.r, tint.g, tint.b], i * 3);
     }
-    const index = geometry.index ? Uint32Array.from(geometry.index.array) : Uint32Array.from({ length: p.count }, (_, i) => i);
+    const index = g.index ? Uint32Array.from(g.index.array) : Uint32Array.from({ length: p.count }, (_, i) => i);
     header.push({ name, role, vertices: p.count, triangles: index.length / 3, radiance, checksum: geometryChecksum(position) });
     parts.push(position, normal, colour, index);
   };

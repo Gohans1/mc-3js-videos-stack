@@ -2,25 +2,33 @@ import * as THREE from "three";
 
 import { type Area, type AreaSpec, type Daylight, OUTSIDE, type SkyLight, Stage } from "../area";
 import type { Kit } from "../kit";
+import { model } from "../models";
 import { drawnKey } from "../prints";
 import { screen, text } from "../signs";
 import { serviceDoor } from "../things/building";
 import { openCase, padlock, shellGeometry } from "../things/luggage";
+import { house } from "../things/house";
 import { deskLamp, mug, PAGE, papers, workDesk } from "../things/office";
 import { cashBundle, keyRing, phone, printer3d, screwdriver, tracker } from "../things/props";
 import { taskChair } from "../things/security";
 
 export const DEN = { width: 4.4, depth: 3.8, height: 2.45, bench: 0.42, bed: [3.3, 0.54, 1.75] } as const;
 
-const LAMPS: Record<Daylight, [number, number, number]> = { day: [0, 0, 0], sunset: [0.6, 0.55, 0.5], night: [1, 0.95, 0.9] };
-const outside = Object.fromEntries(Object.entries(OUTSIDE).map(([d, sky]) => [d, { ...sky, mood: LAMPS[d as Daylight] }])) as Record<Daylight, SkyLight>;
+const LAMPS: Record<Daylight, [number, number, number]> = { day: [0, 0, 0], sunset: [0.7, 0.62, 0.55], night: [1, 0.95, 0.9] };
+const IN: Record<Daylight, number> = { day: 9, sunset: 4, night: 1.5 };
+const outside = Object.fromEntries(
+  Object.entries(OUTSIDE).map(([d, { sky, sun }]) => {
+    const more = IN[d as Daylight];
+    return [d, { mood: LAMPS[d as Daylight], sky: { ...sky!, strength: sky!.strength * more }, ...(sun ? { sun: { ...sun, irradiance: sun.irradiance * more * 0.7 } } : {}) }];
+  }),
+) as Record<Daylight, SkyLight>;
 
 export const DEN_SPEC: AreaSpec = {
   name: "den",
   room: { min: [0, 0, 0], max: [DEN.width, DEN.height, DEN.depth] },
   eye: [2, 1.4, 2.4],
   spacing: 0.75,
-  exposure: { day: 1.6, sunset: 2.4, night: 3 },
+  exposure: { day: 1.9, sunset: 2.1, night: 2.4 },
   outside,
 };
 
@@ -29,6 +37,13 @@ const { width: W, depth: D, height: H } = DEN;
 export async function den(renderer: THREE.WebGLRenderer, opts: { baked?: boolean; daylight?: Daylight } = {}): Promise<Area> {
   const stage = new Stage();
   shell(stage.kit);
+  street(stage.kit);
+  for (const [x, h, z, ry] of [[-6.5, 11, -12, 0.4], [12.5, 9.5, -19, 2.2], [-2.4, 13, -52, 1.1], [17, 12, -46, 4]] as const) {
+    const tree = await model("tree", h);
+    tree.position.set(x, -2.9, z);
+    tree.rotation.y = ry;
+    stage.add(tree);
+  }
   bench(stage);
   bed(stage);
   furniture(stage.kit);
@@ -48,7 +63,7 @@ function shell(k: Kit) {
     }
   }
   k.floor("paint#1a1510", 0, 0, W, D, -0.015);
-  const wall = "wall#93a097";
+  const wall = "wall#b9c0b6";
   k.wall(wall, -0.1, -0.06, W + 0.1, -0.06, 0, H, 0.12, [{ u0: WINDOW.a + 0.1, u1: WINDOW.b + 0.1, v0: WINDOW.sill, v1: WINDOW.top }]);
   k.wall(wall, -0.1, D + 0.06, W + 0.1, D + 0.06, 0, H, 0.12, [{ u0: 0.55, u1: 1.4, v0: 0, v1: 2.05 }]);
   k.wall(wall, -0.06, 0, -0.06, D, 0, H, 0.12);
@@ -81,16 +96,17 @@ function shell(k: Kit) {
       drape(k, s * (w / 2 + 0.03), h + 0.16, 0.13, 0.42, 1.72, s);
     }
   });
-  k.floor("grass#4a5a30", -20, -26, 24, -0.2, -2.9);
-  k.box("wall#c8c2b2", 9, 6, 7, 6.5, -2.9, -14, { bevel: 0.02 });
-  const gable = new THREE.Shape(([[-5, 0], [5, 0], [0, 3.4]] as const).map(([x, y]) => new THREE.Vector2(x, y)));
-  k.extrude("paint#4b4744", gable, 7.6, { bevel: 0, matrix: new THREE.Matrix4().setPosition(6.5, 3.1, -14) });
-  for (const x of [4.6, 8.4]) for (const y of [-1.6, 1.2]) {
-    k.box("gloss#e4e1d8", 1.2, 1.4, 0.05, x, y, -10.48, { bevel: 0.004 });
-    k.box(y > 0 && x < 5 ? "mood2.5#ffd9a0" : "glassDark#2b3840", 1.02, 1.22, 0.02, x, y + 0.09, -10.45, { bevel: 0 });
-    k.box("gloss#e4e1d8", 1.02, 0.04, 0.02, x, y + 0.68, -10.435, { bevel: 0 });
-  }
-  for (let x = -14; x < 20; x += 0.16) k.box("timber#8d7a5f", 0.15, 1.75 + Math.sin(x * 9) * 0.012, 0.018, x, -2.9, -7, { bevel: 0.002 });
+}
+
+function street(k: Kit) {
+  k.at(0, -2.9, 0, 0, () => {
+    k.floor("grass#465228", -60, -90, 60, -0.2, 0);
+    for (const [x, z, siding, door, lit] of [[-13, -32, "#c4b28d", "#2f4f3f", [1, 3]], [4.5, -31, "#a9b7bd", "#7b2320", [0, 4]], [22, -32, "#b7a894", "#28506e", [2]]] as const) k.at(x, 0, z, Math.PI, () => house(k, { siding, door, lit }));
+    k.floor("asphalt", -60, -62, 60, -55, 0.01);
+    for (let x = -14; x < 20; x += 0.16) k.box("timber#8d7a5f", 0.15, 1.75 + Math.sin(x * 9) * 0.012, 0.018, x, 0, -7, { bevel: 0.002 });
+    for (let x = -14; x < 20; x += 2.4) k.box("timber#7d6b52", 0.09, 1.86, 0.09, x, 0, -6.94, { bevel: 0.004 });
+    for (const y of [0.4, 1.35]) k.box("timber#7d6b52", 34, 0.09, 0.04, 3, y, -6.96, { bevel: 0.003 });
+  });
 }
 
 function drape(k: Kit, x: number, y: number, z: number, width: number, drop: number, side: number) {
@@ -115,7 +131,7 @@ function drape(k: Kit, x: number, y: number, z: number, width: number, drop: num
   g.setAttribute("uv", new THREE.Float32BufferAttribute([...uv, ...uv], 2));
   g.setIndex(index);
   g.computeVertexNormals();
-  k.geo("fabric#6a4a38", g);
+  k.geo("fabric#a99a82", g);
 }
 
 const NOTES = drawnKey("den_rota", {

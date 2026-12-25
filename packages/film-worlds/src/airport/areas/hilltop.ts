@@ -1,4 +1,3 @@
-import { createGrassField } from "film-stage/grass";
 import { fbm, mulberry32 } from "film-stage/random";
 import * as THREE from "three";
 
@@ -6,6 +5,7 @@ import { type Area, type AreaSpec, type Daylight, OUTSIDE, type SkyLight, Stage 
 import type { Kit } from "../kit";
 import { model } from "../models";
 import { groundStation, siteTrailer } from "../things/dish";
+import { lawn } from "../things/woods";
 
 export const HILL = { trailer: [8.6, 3.2, -0.5], generator: [5.4, 7.4], fence: 13 } as const;
 
@@ -251,7 +251,7 @@ async function planting(stage: Stage) {
     bush.rotation.y = random() * 6;
     stage.add(bush);
   }
-  const grass = createGrassField({
+  lawn(stage, {
     nearCount: 90000,
     farCount: 60000,
     nearRadius: 13,
@@ -271,6 +271,4 @@ async function planting(stage: Stage) {
     },
     seed: 9,
   });
-  stage.add(grass.group);
-  stage.tick((t) => grass.update(t));
 }

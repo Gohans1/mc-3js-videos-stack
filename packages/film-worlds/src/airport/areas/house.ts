@@ -1,11 +1,11 @@
-import { createGrassField } from "film-stage/grass";
 import type * as THREE from "three";
 
 import { type Area, type AreaSpec, type Daylight, OUTSIDE, type SkyLight, Stage } from "../area";
 import type { Kit } from "../kit";
-import { model } from "../models";
+import { car, model } from "../models";
 import { plateKey } from "../prints";
 import { house, HOUSE } from "../things/house";
+import { lawn } from "../things/woods";
 
 export const STREET = { kerb: -9.2, far: -16.4, lamp: [7.6, 6.4, -8.6], drive: [-4.95, -1.55] } as const;
 
@@ -52,8 +52,18 @@ export async function houseFront(renderer: THREE.WebGLRenderer, opts: { baked?: 
   yard(k);
   lampPost(k);
   await planting(stage);
+  for (const [kind, colour, x, z, ry] of PARKED) stage.put(await car(kind, colour), [x, z > STREET.kerb || z < STREET.far ? 0.02 : -0.12, z], ry, "Parked car");
   return stage.finish(renderer, HOUSE_SPEC, opts);
 }
+
+const PARKED = [
+  ["wagon", "#5c6266", -3.2, -5.2, Math.PI],
+  ["pickup", "#7b2320", 14.4, -5.6, 0],
+  ["sedan", "#c9ccce", 19.5, -10.4, -Math.PI / 2],
+  ["suv", "#23364d", -21, -10.5, -Math.PI / 2],
+  ["compact", "#4b5a3c", -8.5, -15.3, Math.PI / 2],
+  ["hatchback", "#a9b4ba", 27, -15.2, Math.PI / 2],
+] as const;
 
 function ground(k: Kit) {
   const { kerb, far, drive } = STREET;
@@ -62,11 +72,11 @@ function ground(k: Kit) {
   k.box("concrete#a19d93", 140, 0.13, 0.16, 0, -0.12, far - 0.08, { bevel: 0.012 });
   for (const [z0, z1] of [[kerb + 1.5, kerb + 3.0], [far - 3, far - 1.5]] as const)
     for (let x = -48; x < 48; x += 1.5) k.box(`concrete${["#a8a49a", "#a29e94", "#aba79d"][Math.abs(Math.round(x * 2)) % 3]}`, 1.488, 0.06, z1 - z0, x + 0.75, -0.055, (z0 + z1) / 2, { bevel: 0.004 });
-  const lawn = "grass#4c5a2c";
-  k.floor(lawn, -70, kerb + 3, 70, 60, -0.012);
-  k.floor(lawn, -70, kerb + 0.16, 70, kerb + 1.5, -0.012);
-  k.floor(lawn, -70, -60, 70, far - 3, -0.012);
-  k.floor(lawn, -70, far - 1.5, 70, far - 0.16, -0.012);
+  const turf = "grass#434e27";
+  k.floor(turf, -70, kerb + 3, 70, 60, -0.012);
+  k.floor(turf, -70, kerb + 0.16, 70, kerb + 1.5, -0.012);
+  k.floor(turf, -70, -60, 70, far - 3, -0.012);
+  k.floor(turf, -70, far - 1.5, 70, far - 0.16, -0.012);
   for (let z = kerb + 0.1; z < HOUSE.wing.z0 - 0.05; z += 1.84) for (const s of [0, 1]) {
     const w = (drive[1] - drive[0]) / 2;
     k.box("concrete#9c988d", w - 0.008, 0.09, 1.83, drive[0] + w * (s + 0.5), -0.07, z + 0.915, { bevel: 0.004 });
@@ -141,7 +151,7 @@ async function planting(stage: Stage) {
     stage.add(bush);
   }
   const { kerb, drive } = STREET;
-  const grass = createGrassField({
+  lawn(stage, {
     nearCount: 70000,
     farCount: 50000,
     nearRadius: 7,
@@ -163,6 +173,4 @@ async function planting(stage: Stage) {
     castShadow: false,
     seed: 5,
   });
-  stage.add(grass.group);
-  stage.tick((t) => grass.update(t));
 }

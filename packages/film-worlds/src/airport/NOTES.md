@@ -203,7 +203,8 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - Skirting and picture-rail moulding, mitred in the corners by overlap.
 - Sash window: box frame, two sashes with one bar, sill, outside reveal.
 - Curtains drawn half back, hung in folds from a pole.
-- Outside: the neighbour's gable and fence, a lawn.
+- **IN** More daylight than outdoors, so that one exposure holds the room and its lamps; the window goes bright, as on film.
+- **street** Outside: the garden fence, trees and the houses behind.
 - **drape** One curtain hung from y down to `drop`, gathered into `width`, falling in deep folds.
 - Workbench along x = 0; its user sits at x + and faces the wall.
 - Tool holder, pliers, spool of filament, small parts boxes.
@@ -257,6 +258,7 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - **run** Board fences between the back gardens, set back from the front.
 - Letter box, wheelie bins by the garage, a hose on its reel, a doormat's worth of clutter.
 - Overhead lines on timber poles across the road.
+- **PARKED** Cars at the kerb and on the drives.
 
 ## `areas/interview.ts`
 
@@ -465,7 +467,7 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 
 ## `bake-export.ts`
 
-- **packForBake** Packs an area for tools/bake-airport.py: a JSON header, then per mesh its positions, normals, colours and indices. `target` meshes receive light in the map; the rest only block, bounce or give it.
+- **packForBake** Packs an area for tools/bake-airport.py: a JSON header, then per mesh its positions, normals, colours and indices. `target` meshes receive light in the map; the rest only block, bounce or give it. Vertices are moved one by one into plain floats: `applyMatrix4` on the packed coordinates of a downloaded model would crush it into a 2 m box at the origin.
 - **radiance** Mood lamps are packed at full strength; the bake turns them down per time of day.
 
 ## `baked-light.ts`
@@ -533,6 +535,7 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 ## `lookdev.ts`
 
 - **AIRPORT_CDL** AgX alone leaves sunlit white paint at mid grey. This lifts it to paper white with a camera's contrast; every area's exposure is set under it.
+- **setupLookdev** The red film halo round lamps is cut to a third: these halls have dozens of bare lamps, and digital cameras show no such halo.
 
 ## `materials.ts`
 
@@ -1007,7 +1010,7 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 
 ## `things/mirror.ts`
 
-- **mirror** A real mirror: it draws the room a second time from the other side of the glass, people included. Centred, facing +z. Put a `chrome` box of the same size 2 mm behind it: the light bake sees that one.
+- **mirror** A real mirror: it draws the room a second time from the other side of the glass, people included. Centred, facing +z. Put a `chrome` box of the same size 2 mm behind it: the light bake sees that one. No `clipBias`: it lets that box into the reflection when the camera is more than about 6 m away, as a black field.
 
 ## `things/office.ts`
 
@@ -1212,6 +1215,7 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - **Spot** Where one tree stands and how tall it is, in metres.
 - **treeLine** Ragged belt of trees along x, up to `deep` metres behind z.
 - **kinds** Oak, ash and aspen from ez-tree, grown once a page.
+- **lawn** Blades of grass that move. Kept out of the light bake: the shader puts the blades in place, the bake would see them all at the origin.
 - **plant** Trees as cards that always show the right side of a real one: for woods 40 m away and farther. Spots are in the area's own metres.
 
 ## `things/workshop.ts`

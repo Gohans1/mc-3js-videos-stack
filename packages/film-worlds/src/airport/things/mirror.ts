@@ -20,7 +20,7 @@ const GLASS = {
 
 export function mirror(w: number, h: number, tint = "#e6ebe9") {
   const tall = Math.min(1024, Math.round(h * 1100));
-  const glass = new Reflector(new THREE.PlaneGeometry(w, h), { color: tint, textureWidth: Math.min(2048, Math.round((tall * w) / h)), textureHeight: tall, clipBias: 0.002, shader: GLASS });
+  const glass = new Reflector(new THREE.PlaneGeometry(w, h), { color: tint, textureWidth: Math.min(2048, Math.round((tall * w) / h)), textureHeight: tall, shader: GLASS });
   glass.userData.noBake = true;
   return glass;
 }

@@ -129,7 +129,7 @@ function berth(k: Kit, s: number, z0: number, n: number) {
   g.setAttribute("uv", new THREE.Float32BufferAttribute([...uv, ...uv], 2));
   g.setIndex(index);
   g.computeVertexNormals();
-  k.geo("fabric#2c3a4a", g);
+  k.geo("fabric#46586d", g);
   k.print(plateKey(`${n + 1}`, 0.05, 0.05, "#d3d0c5", "#33383c"), 0.05, 0.05, s * 0.72, H - 0.2, z0 - 0.0185);
 }
 

@@ -67,6 +67,7 @@ const ORANGE: RgbColor = [238, 104, 34];
 
 export const ROLES = {
   handler: { label: "The dishonest baggage handler", body: "Construction_Male_08", head: "Male_Adult_09", wear: (p) => (brightVest(p, YELLOW), boots(p)), hang: "ears" },
+  handlerOff: { label: "The dishonest baggage handler, off duty", body: "Male_Adult_09" },
   loader: { label: "Baggage handler", body: "Construction_Male_07", head: "Male_Adult_16", wear: (p) => (brightVest(p, YELLOW), boots(p)), hang: "ears" },
   sorter: { label: "Baggage handler", body: "Construction_Female_01", head: "Female_Adult_13", wear: (p) => (brightVest(p, YELLOW), boots(p)), hang: "ears" },
   driver: { label: "Tug driver", body: "Construction_Male_02", head: "Male_Adult_07", wear: (p) => hiVis(p, ORANGE), hang: "ears" },

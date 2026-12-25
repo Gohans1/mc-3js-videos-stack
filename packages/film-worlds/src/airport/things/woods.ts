@@ -1,5 +1,5 @@
 import { buildImpostorForest, type ImpostorSubject } from "film-stage/forest";
-import { createProceduralTree } from "film-stage/grass";
+import { createGrassField, createProceduralTree } from "film-stage/grass";
 import { mulberry32 } from "film-stage/random";
 import * as THREE from "three";
 
@@ -40,4 +40,11 @@ export async function plant(stage: Stage, renderer: THREE.WebGLRenderer, spots: 
   forest.material.envMapIntensity = 1.4;
   stage.add(forest.group);
   stage.tick(forest.update);
+}
+
+export function lawn(stage: Stage, options: NonNullable<Parameters<typeof createGrassField>[0]>) {
+  const field = createGrassField(options);
+  field.group.traverse((o) => (o.userData.noBake = true));
+  stage.add(field.group);
+  stage.tick((t) => field.update(t));
 }
