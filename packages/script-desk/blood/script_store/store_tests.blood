@@ -78,8 +78,8 @@ test "an edit can save review colors with the new text in one revision" {
         assert edited.revision == script.revision + 1
         assert edited.beats[0].text == "New words" && edited.beats[0].original == .Some("Old words")
         assert edited.beats[0].highlights == .Some([mark(4, 9, "yellow")])
-        let refused = try did(s, script.id, "{\"type\":\"edit\",\"beatId\":\"$beat\",\"text\":\"Unchanged on error\",\"highlights\":[{\"start\":0,\"end\":300,\"color\":\"red\"}]}")
-        assert refused.is_err()
+        let refused: Option<Seen> = try did(s, script.id, "{\"type\":\"edit\",\"beatId\":\"$beat\",\"text\":\"Unchanged on error\",\"highlights\":[{\"start\":0,\"end\":300,\"color\":\"red\"}]}")
+        assert refused.is_none()
         assert seen(s.get(script.id)?)? == edited
         let cleared = did(s, script.id, "{\"type\":\"edit\",\"beatId\":\"$beat\",\"text\":\"New words\",\"highlights\":[]}")?
         assert cleared.beats[0].highlights.is_none()
@@ -110,8 +110,8 @@ test "beat colors replace overlaps, follow unchanged text through edits and clea
         let _ = did(s, script.id, "{\"type\":\"highlight\",\"beatId\":\"$beat\",\"start\":0,\"end\":17,\"color\":\"green\"}")?
         let painted = did(s, script.id, "{\"type\":\"highlight\",\"beatId\":\"$beat\",\"start\":6,\"end\":12,\"color\":\"yellow\"}")?
         assert painted.beats[0].highlights == .Some([mark(0, 6, "green"), mark(6, 12, "yellow"), mark(12, 17, "green")])
-        let outside = try did(s, script.id, "{\"type\":\"highlight\",\"beatId\":\"$beat\",\"start\":0,\"end\":18,\"color\":\"red\"}")
-        assert outside.is_err()
+        let outside: Option<Seen> = try did(s, script.id, "{\"type\":\"highlight\",\"beatId\":\"$beat\",\"start\":0,\"end\":18,\"color\":\"red\"}")
+        assert outside.is_none()
         let _ = did(s, script.id, "{\"type\":\"highlight\",\"beatId\":\"$other\",\"start\":0,\"end\":6,\"color\":\"red\"}")?
         let saved = did(s, script.id, "{\"type\":\"snapshot\",\"name\":\"Before edits\"}")?
 
@@ -157,8 +157,8 @@ test "an agent proposal awaits review and cannot overwrite a newer edit" {
         let first = did(s, script.id, "{\"type\":\"propose\",\"beatId\":\"$beat\",\"baseText\":\"Original\",\"text\":\"Proposed\"}")?
         assert first.beats[0].text == "Original"
         let _ = did(s, script.id, "{\"type\":\"edit\",\"beatId\":\"$beat\",\"text\":\"Human edit\"}")?
-        let late = try did(s, script.id, "{\"type\":\"review\",\"proposalId\":\"${first.proposals[0].id}\",\"accept\":true}")
-        assert late.is_err()
+        let late: Option<Seen> = try did(s, script.id, "{\"type\":\"review\",\"proposalId\":\"${first.proposals[0].id}\",\"accept\":true}")
+        assert late.is_none()
         let second = did(s, script.id, "{\"type\":\"propose\",\"beatId\":\"$beat\",\"baseText\":\"Human edit\",\"text\":\"Shorter\"}")?
         let taken = did(s, script.id, "{\"type\":\"review\",\"proposalId\":\"${second.proposals[1].id}\",\"accept\":true}")?
         assert taken.beats[0].text == "Shorter" && taken.beats[0].edited == .Some("agent")

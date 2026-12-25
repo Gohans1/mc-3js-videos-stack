@@ -3,7 +3,7 @@ namespace script_page
 
 const BROKEN: str = "Không đọc được dữ liệu từ Script Desk."
 
-priv fn Page.start(mut p: Page, e: dom.Event) {
+pub fn Page.start(mut p: Page, e: dom.Event) {
     p.last = e.field(LAST_SCRIPT)
     p.ask("", .None, .Listed(.Start))
     if e.field("agents") != "yes" { return }
@@ -20,7 +20,7 @@ priv fn Page.start(mut p: Page, e: dom.Event) {
         about: "Queue wording for human review in the active script. It does not replace the current text."
         schema: object([
             ("type", quoted("object"))
-            ("properties", object([("beatId", text), ("baseText", text), ("text", text), ("reason", text)]))
+            ("properties", object([("beatId", text.clone()), ("baseText", text.clone()), ("text", text.clone()), ("reason", text)]))
             ("required", "[\"beatId\",\"baseText\",\"text\"]")
             ("additionalProperties", "false")
         ])
@@ -29,7 +29,7 @@ priv fn Page.start(mut p: Page, e: dom.Event) {
     })
 }
 
-priv fn Page.listed(mut p: Page, why: Why, e: dom.Event) {
+pub fn Page.listed(mut p: Page, why: Why, e: dom.Event) {
     if !is_fine(e) { p.fail_with(problem(e)); return }
     let .Ok(list) = try std.json.decode<Vec<Summary>>(e.body) else { p.fail_with(BROKEN); return }
     p.scripts = list.clone()
@@ -55,7 +55,7 @@ priv fn Page.listed(mut p: Page, why: Why, e: dom.Event) {
     }
 }
 
-priv fn Page.loaded(mut p: Page, why: Why, e: dom.Event) {
+pub fn Page.loaded(mut p: Page, why: Why, e: dom.Event) {
     if !is_fine(e) { p.fail_with(problem(e)); return }
     let .Ok(script) = try std.json.decode<Script>(e.body) else { p.fail_with(BROKEN); return }
     match why {
@@ -74,7 +74,7 @@ priv fn Page.loaded(mut p: Page, why: Why, e: dom.Event) {
     }
 }
 
-priv fn Page.changed(mut p: Page, then: Then, e: dom.Event) {
+pub fn Page.changed(mut p: Page, then: Then, e: dom.Event) {
     if !is_fine(e) { p.fail_with(problem(e)); return }
     let .Ok(script) = try std.json.decode<Script>(e.body) else { p.fail_with(BROKEN); return }
     let place = if p.script is .Some(old) && then is .Removed(.Beat(id)) { old.place(id) ?? 0 } else { 0 }
@@ -108,23 +108,23 @@ priv fn Page.changed(mut p: Page, then: Then, e: dom.Event) {
     p.done(if then is .Removed(_) { "Đã xóa" } else { "Đã lưu" })
 }
 
-priv fn Page.refuse(mut p: Page, call: u64, why: str) { p.effects.push(dom.Effect.Refuse { call, why: why.clone() }) }
+pub fn Page.refuse(mut p: Page, call: u64, why: str) { p.effects.push(dom.Effect.Refuse { call, why: why.clone() }) }
 
 /// An agent works on the script as the server has it now, not as this page shows it.
-priv fn Page.agent_loads(mut p: Page, call: u64, proposal: Option<str>) {
+pub fn Page.agent_loads(mut p: Page, call: u64, proposal: Option<str>) {
     let .Some(script) = p.script.clone() else { p.refuse(call, "Open a script first."); return }
-    p.ask("/${script.id}", .None, .AgentLoaded { call, proposal })
+    p.ask("/${script.id}", .None, .AgentLoaded { call, proposal: proposal.clone() })
 }
 
 @derive(std.Json)
-priv struct Proposed {
+pub struct Proposed {
     @std.Json(rename: "beatId") beat: str
     @std.Json(rename: "baseText") base: str
     text: str
     reason: Option<str> = .None
 }
 
-priv fn Page.agent_loaded(mut p: Page, call: u64, proposal: Option<str>, e: dom.Event) {
+pub fn Page.agent_loaded(mut p: Page, call: u64, proposal: Option<str>, e: dom.Event) {
     if !is_fine(e) { p.refuse(call, problem(e)); return }
     let .Some(input) = proposal else { p.effects.push(dom.Effect.Answer { call, json: e.body.clone() }); return }
     let .Ok(script) = try std.json.decode<Script>(e.body) else { p.refuse(call, BROKEN); return }
@@ -134,7 +134,7 @@ priv fn Page.agent_loaded(mut p: Page, call: u64, proposal: Option<str>, e: dom.
     p.ask("/${script.id}/change", .Some(change_json(script.revision, change)), .AgentProposed(call))
 }
 
-priv fn Page.agent_proposed(mut p: Page, call: u64, e: dom.Event) {
+pub fn Page.agent_proposed(mut p: Page, call: u64, e: dom.Event) {
     if !is_fine(e) { p.refuse(call, problem(e)); return }
     let .Ok(script) = try std.json.decode<Script>(e.body) else { p.refuse(call, BROKEN); return }
     p.receive(script)

@@ -82,11 +82,13 @@ pub fn serve(log: str, origin: Option<str>)
     defer store.close()
     let desk = std.sync.Shared.new_mutex<Desk>(Desk { store, files, tailnet, log: log.clone() })
     defer std.sync.Shared.release_mutex(move desk)
-    listen(port.to_u16(), log, desk)?
+    provide { http.SseHub.None, http.Ticker.None, http.WorkerLane.None, http.PipeLane.None } {
+        listen(port.to_u16(), log, desk)?
+    }
 }
 
 priv fn listen(port: u16, log: str, desk: std.sync.Shared<std.sync.Mutex<Desk>>)
-    needs { std.sys.Host, std.os.Libc, std.tasks.Tasks, sqlite.Engine } fails { Stop }
+    needs { std.sys.Host, std.os.Libc, std.tasks.Tasks, sqlite.Engine, http.SseHub, http.Ticker, http.WorkerLane, http.PipeLane } fails { Stop }
 {
     let (listener, handle) = try {
         http.BoundServer.bind(http.ServerConfig { port, config: http.Config { max_body: LONGEST_BODY } })?
@@ -102,9 +104,9 @@ priv fn listen(port: u16, log: str, desk: std.sync.Shared<std.sync.Mutex<Desk>>)
     }
     defer { std.sys.Signals.close(move signals) ?? () }
     let line = "Script Desk · http://127.0.0.1:${listener.port()}/"
-    if log.is_empty() { std.sys.Stdio.println(line) } else { say(log, line) }
+    if log.is_empty() { std.sys.Stdio.write_out("$line\n") ?? () } else { say(log, line) }
     try {
-        provide { Routes(desk), http.SseHub.Memory(http.SseHubConfig {}), http.Ticker.None, http.WorkerLane.None, http.PipeLane.None } {
+        provide { Routes(desk) } {
             listener.run_on_signals(signals)?
         }
     } catch {

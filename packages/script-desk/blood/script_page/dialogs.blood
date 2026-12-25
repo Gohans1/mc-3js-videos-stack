@@ -8,13 +8,13 @@ priv fn dialog_box(key: str, class: str, title: str, move inside: Vec<dom.Node>)
         .with_all(inside)
 }
 
-priv fn Page.dialog(p: Page) -> Option<dom.Node> {
+pub fn Page.dialog(p: Page) -> Option<dom.Node> {
     let window = p.window.clone()?
     let busy = p.is_busy()
     let error = p.error()
     if window is .Agent { return .Some(p.agent_dialog()) }
     if window is .New {
-        let fields = [
+        let fields: Vec<dom.Node> = [
             text_field(Input { label: "Tên kịch bản", name: "title" })
             text_field(Input { label: "Nội dung bản gốc", name: "text", rows: 8, hint: "Dán bản gốc. Ngăn các đoạn bằng một dòng trống." })
         ]
@@ -23,7 +23,7 @@ priv fn Page.dialog(p: Page) -> Option<dom.Node> {
     let script = p.script.clone()?
     .Some(match window {
         .Draft => {
-            let fields = [
+            let fields: Vec<dom.Node> = [
                 text_field(Input { label: "Tên bản nháp", name: "name", hint: "Ví dụ Bản 4 · ngắn hơn" })
                 dom.el("p", "muted").text("Điền phương án vào đúng đoạn. Có thể bỏ trống những đoạn bản này không có.")
             ]
@@ -42,7 +42,7 @@ priv fn Page.dialog(p: Page) -> Option<dom.Node> {
     })
 }
 
-priv fn Page.remove_dialog(p: Page, label: str, detail: str) -> dom.Node {
+pub fn Page.remove_dialog(p: Page, label: str, detail: str) -> dom.Node {
     let busy = p.is_busy()
     let footer = dom.el("footer", "form-footer")
     if !p.error().is_empty() { footer.kids.push(alert("span", "error", p.error())) }
@@ -53,7 +53,7 @@ priv fn Page.remove_dialog(p: Page, label: str, detail: str) -> dom.Node {
     ])
 }
 
-priv fn Page.compare_dialog(p: Page, script: Script) -> dom.Node {
+pub fn Page.compare_dialog(p: Page, script: Script) -> dom.Node {
     let busy = p.is_busy()
     let names = dom.el("tr", "").with(dom.el("th", "").attr("scope", "col").text("Đang viết"))
     for draft in script.drafts {
@@ -90,7 +90,7 @@ priv fn variant_cell(number: u64, beat: Beat, draft: Draft, busy: bool) -> dom.N
     ))
 }
 
-priv fn Page.agent_dialog(p: Page) -> dom.Node {
+pub fn Page.agent_dialog(p: Page) -> dom.Node {
     let help = dom.el("div", "agent-help")
         .with(dom.el("p", "").text("Gửi lệnh này cho agent trong terminal để nó đọc bản đang viết, ghi chú và bản nháp. Bấm Tải lại dữ liệu sau khi agent gửi đề xuất."))
         .with(dom.el("pre", "").text(agent_command(p)))

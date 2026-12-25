@@ -16,8 +16,8 @@ pub enum Step {
 const ROOT: u64 = 1
 
 pub struct Shown {
-    priv kids: Vec<Node> = []
-    priv last: u64 = 1
+    kids: Vec<Node> = []
+    last: u64 = 1
 }
 
 /// The steps that make the document show `next`.
@@ -93,7 +93,6 @@ priv fn match_kids(old: Vec<Node>, mut new: Vec<Node>, parent: u64, mut last: u6
 /// The document as `dom.js` would leave it, as markup.
 priv struct Paper { rows: Vec<Row> = [] }
 
-@derive(std.Json)
 priv struct Row {
     id: u64
     parent: u64

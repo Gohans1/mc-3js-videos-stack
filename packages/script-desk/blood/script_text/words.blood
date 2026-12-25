@@ -13,7 +13,8 @@ priv fn is_word(c: u32) -> bool {
 
 /// A line end, a word, spaces within a line, or one other character.
 priv fn words(text: str) -> Vec<str> {
-    let chars: Vec<u32> = [c for c in text.chars()]
+    let chars: Vec<u32> = []
+    for c: u32 in text.chars() { chars.push(c) }
     let out: Vec<str> = []
     let i: u64 = 0
     while i < chars.len() {
@@ -26,7 +27,7 @@ priv fn words(text: str) -> Vec<str> {
             while i < chars.len() && is_blank(chars[i]) { i += 1 }
         }
         let word = ""
-        for k in from..i { word.push_scalar(chars[k]) }
+        for k in from..i { word.push_char(std.text.Char(chars[k])) }
         out.push(word)
     }
     out

@@ -33,7 +33,7 @@ pub fn page_files(dir: str) -> Map<str, PageFile> needs { std.sys.Fs } fails { s
 }
 
 /// `known` and `accepts` are the request's `If-None-Match` and `Accept-Encoding`.
-priv fn PageFile.respond(f: PageFile, known: str, accepts: str) -> http.Response {
+pub fn PageFile.respond(f: PageFile, known: str, accepts: str) -> http.Response {
     let response = if known == f.tag {
         http.Response.empty(304)
     } else if accepts.contains("gzip") {

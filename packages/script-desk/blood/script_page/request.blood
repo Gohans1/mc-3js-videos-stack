@@ -9,7 +9,7 @@ priv fn object(members: Vec<(str, str)>) -> str {
 priv fn quoted(text: str) -> str { std.json.encode(text) }
 
 @derive(std.Json)
-priv struct Problem { error: str = "" }
+pub struct Problem { error: str = "" }
 
 /// The message for an answer that is no success.
 priv fn problem(e: dom.Event) -> str {
@@ -20,12 +20,12 @@ priv fn problem(e: dom.Event) -> str {
 
 priv fn is_fine(e: dom.Event) -> bool { e.status >= 200 && e.status < 300 }
 
-priv fn Page.ask(mut p: Page, path: str, json: Option<str>, on: Message) {
-    p.effects.push(dom.Effect.Fetch { path: "/api/scripts$path", json, on: send(on) })
+pub fn Page.ask(mut p: Page, path: str, json: Option<str>, on: Message) {
+    p.effects.push(dom.Effect.Fetch { path: "/api/scripts$path", json: json.clone(), on: send(on) })
 }
 
 /// Starts work unless some is running already; the answer comes as `on`.
-priv fn Page.work(mut p: Page, path: str, json: Option<str>, on: Message) {
+pub fn Page.work(mut p: Page, path: str, json: Option<str>, on: Message) {
     if p.is_busy() { return }
     p.doing = .Working
     p.ask(path, json, on)
@@ -34,20 +34,21 @@ priv fn Page.work(mut p: Page, path: str, json: Option<str>, on: Message) {
 priv fn change_json(revision: u64, change: Vec<(str, str)>) -> str { object([("revision", "$revision"), ("change", object(change))]) }
 
 /// Sends a change of the open script.
-priv fn Page.change(mut p: Page, change: Vec<(str, str)>, then: Then) {
+pub fn Page.change(mut p: Page, change: Vec<(str, str)>, then: Then) {
     let .Some(script) = p.script.clone() else { return }
-    p.work("/${script.id}/change", .Some(change_json(script.revision, change)), .Changed(then))
+    p.work("/${script.id}/change", .Some(change_json(script.revision, change)), .Changed(then.clone()))
 }
 
+priv fn kind_and_id(kind: str, id: str) -> str { object([("kind", quoted(kind)), ("id", quoted(id))]) }
+
 priv fn target_json(target: Target) -> str {
-    let plain = { kind: str, id: str => object([("kind", quoted(kind)), ("id", quoted(id))]) }
     match target {
         .Script => "null"
-        .Beat(id) => plain("beat", id)
-        .Draft(id) => plain("draft", id)
-        .Note(id) => plain("note", id)
-        .Proposal(id) => plain("proposal", id)
-        .Snapshot(id) => plain("snapshot", id)
+        .Beat(id) => kind_and_id("beat", id)
+        .Draft(id) => kind_and_id("draft", id)
+        .Note(id) => kind_and_id("note", id)
+        .Proposal(id) => kind_and_id("proposal", id)
+        .Snapshot(id) => kind_and_id("snapshot", id)
         .Variant { beat, draft } => object([("kind", quoted("variant")), ("beatId", quoted(beat)), ("draftId", quoted(draft))])
     }
 }

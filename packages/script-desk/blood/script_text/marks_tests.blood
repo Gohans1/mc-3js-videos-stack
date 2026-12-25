@@ -45,7 +45,7 @@ test "uppercasing a selection keeps review colors on the same text when characte
 }
 
 test "a rewrite too large to compare loses its colours" {
-    let marks = [mark(0, 3, "red")]
+    let marks: Vec<Mark> = [mark(0, 3, "red")]
     assert follow_within(marks, "một hai ba bốn", "một năm sáu bảy", 2) == []
     assert follow(marks, "một hai ba bốn", "một năm sáu bảy") == marks
 }

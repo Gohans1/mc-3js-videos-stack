@@ -4,13 +4,13 @@ namespace script_page
 const ORIGINAL_DRAFT: str = "Bản gốc"
 
 @derive(std.Json, std.Eq, std.Show)
-priv struct Summary {
+pub struct Summary {
     id: str
     title: str
 }
 
 @derive(std.Json, std.Eq, std.Show)
-priv struct Beat {
+pub struct Beat {
     id: str
     text: str
     @std.Json(rename: "originalText") original: Option<str> = .None
@@ -20,14 +20,14 @@ priv struct Beat {
 }
 
 @derive(std.Json, std.Eq, std.Show)
-priv struct Draft {
+pub struct Draft {
     id: str
     name: str
     segments: Map<str, str>
 }
 
 @derive(std.Json, std.Eq, std.Show)
-priv struct Note {
+pub struct Note {
     id: str
     @std.Json(rename: "beatId") beat: str
     excerpt: Option<str> = .None
@@ -36,7 +36,7 @@ priv struct Note {
 }
 
 @derive(std.Json, std.Eq, std.Show)
-priv struct Proposal {
+pub struct Proposal {
     id: str
     @std.Json(rename: "beatId") beat: str
     @std.Json(rename: "baseText") base: str
@@ -46,7 +46,7 @@ priv struct Proposal {
 }
 
 @derive(std.Json, std.Eq, std.Show)
-priv struct Snapshot {
+pub struct Snapshot {
     id: str
     name: str
     @std.Json(rename: "createdAt") created_at: str
@@ -54,7 +54,7 @@ priv struct Snapshot {
 }
 
 @derive(std.Json, std.Eq, std.Show)
-priv struct Script {
+pub struct Script {
     id: str
     title: str
     revision: u64
@@ -65,25 +65,27 @@ priv struct Script {
     snapshots: Vec<Snapshot>
 }
 
-priv fn Script.place(s: Script, beat: str) -> Option<u64> { s.beats.find_index({ b => b.id == beat }) }
+pub fn Script.place(s: Script, beat: str) -> Option<u64> { s.beats.find_index({ b => b.id == beat }) }
 
-priv fn Script.beat(s: Script, id: str) -> Option<Beat> {
+pub fn Script.beat(s: Script, id: str) -> Option<Beat> {
     let at = s.place(id)?
     .Some(s.beats[at].clone())
 }
 
-priv fn Script.draft(s: Script, id: str) -> Option<Draft> {
+pub fn Script.draft(s: Script, id: str) -> Option<Draft> {
     let at = s.drafts.find_index({ d => d.id == id })?
     .Some(s.drafts[at].clone())
 }
 
-priv fn Script.snapshot(s: Script, id: str) -> Option<Snapshot> {
+pub fn Script.draft_name(s: Script, id: str) -> str { if s.draft(id) is .Some(draft) { draft.name.clone() } else { "" } }
+
+pub fn Script.snapshot(s: Script, id: str) -> Option<Snapshot> {
     let at = s.snapshots.find_index({ item => item.id == id })?
     .Some(s.snapshots[at].clone())
 }
 
 /// The text a draft has for a beat, or empty.
-priv fn Draft.words(d: Draft, beat: str) -> str { d.segments.get_cloned(beat) ?? "" }
+pub fn Draft.words(d: Draft, beat: str) -> str { d.segments.get_cloned(beat) ?? "" }
 
 /// Beats as they are spoken: a blank line between two.
 priv fn spoken(beats: Vec<Beat>) -> str { std.text.join([beat.text.clone() for beat in beats], "\n\n") }
@@ -92,7 +94,7 @@ priv fn word_count(text: str) -> u64 {
     let count: u64 = 0
     let inside = false
     for c in text.chars() {
-        let space = js.text.is_space(c.0)
+        let space = js.text.is_space(c)
         if !space && !inside { count += 1 }
         inside = !space
     }

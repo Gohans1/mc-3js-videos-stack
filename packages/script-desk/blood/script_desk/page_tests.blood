@@ -24,12 +24,11 @@ const WITH_AGENTS: str = """
 
 priv struct Desk {
     b: browser.Browser
-    server: std.sys.IoChild
     store: script_store.Store
     url: str
 }
 
-priv fn port() -> u64 needs { std.sys.Process } { 20000 + std.sys.Process.pid() % 20000 }
+priv fn port() -> u64 needs { std.sys.Process } { 20000 + (std.sys.Process.pid() % 20000).to_u64() }
 
 priv fn js_text(text: str) -> str { std.json.encode(text) }
 
@@ -51,12 +50,10 @@ priv struct Shown {
     revision: Option<u64>
 }
 
-priv fn desk(root: str, dir: str) -> Desk
-    needs { sqlite.Engine, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { std.sys.IoError, std.Malformed, script_store.Refused, browser.Trouble }
+priv fn serve(root: str, file: str) -> std.sys.IoChild
+    needs { std.sys.Clock, std.sys.Env, std.sys.Process } fails { std.sys.IoError, std.Malformed, browser.Trouble }
 {
     built(root)?
-    let file = js.path.join(dir, "scripts.sqlite")
-    let store = script_store.open(file)?
     let changes = std.sys.EnvPatch.new().set("SCRIPT_DESK_DB", file)?.set("SCRIPT_DESK_PORT", "${port()}")?.set("SCRIPT_DESK_TAILNET_ORIGIN", "")?
     let own = std.sys.EnvMap.from_entries_in(std.sys.EnvCase.host(), std.sys.Env.vars_bytes())?
     let env: Vec<str> = []
@@ -64,12 +61,11 @@ priv fn desk(root: str, dir: str) -> Desk
     let cmd = std.sys.Command { program: js.path.join(root, "dist/bin/script_desk.exe"), args: [], cwd: root.clone(), stdout: .Null, stderr: .Null, timeout_ns: 0, env: .Some(env) }
     let server = std.sys.spawn_io(cmd, std.sys.SpawnOptions { stdin: .Null, stdout: .Null, stderr: .Null, own_group: false, reset_sigpipe: false })?
     std.sys.Clock.sleep(std.time.Duration { ns: 500_000_000 })
-    Desk { b: browser.named("script-desk-test-${std.sys.Process.pid()}"), server, store, url: "http://127.0.0.1:${port()}" }
+    server
 }
 
-priv fn Desk.stop(mut d: Desk) needs { sqlite.Engine, std.sys.Process } {
+priv fn Desk.stop(d: Desk) needs { sqlite.Engine, std.sys.Process } {
     d.b.close()
-    d.server.abort()
     d.store.close()
 }
 
@@ -141,7 +137,10 @@ test "the page in a browser" {
     provide { std.sys.Host, sqlite.Engine } {
         let box = std.r#test.TempDir.with_prefix("script-desk-page-")?
         defer box.close_quiet()
-        let d = desk(repo.root()?, js.path.posix(box.path()))?
+        let file = js.path.join(js.path.posix(box.path()), "scripts.sqlite")
+        let server = serve(repo.root()?, file)?
+        defer std.sys.IoChild.abort(move server)
+        let d = Desk { b: browser.named("script-desk-test-${std.sys.Process.pid()}"), store: script_store.open(file)?, url: "http://127.0.0.1:${port()}" }
         defer d.stop()
 
         // The phone keyboard adds a line to a script draft, and only the save button saves it.

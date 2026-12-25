@@ -2,11 +2,11 @@
 namespace script_page
 
 @derive(std.Json, std.Eq, std.Show, Copy)
-priv enum View { Drafts, Notes, Snapshots }
+pub enum View { Drafts, Notes, Snapshots }
 
 /// What a person may delete.
 @derive(std.Json, std.Eq, std.Show)
-priv enum Target {
+pub enum Target {
     Script
     Beat { id: str }
     Draft { id: str }
@@ -18,7 +18,7 @@ priv enum Target {
 
 /// What a copy button copies.
 @derive(std.Json, std.Eq, std.Show)
-priv enum Source {
+pub enum Source {
     Script
     Beat { id: str }
     /// The text in the beat form.
@@ -36,11 +36,11 @@ priv enum Source {
 
 /// Why a list or a script was asked for.
 @derive(std.Json, std.Eq, std.Show, Copy)
-priv enum Why { Start, Pick, Reload, Removed, Create, Restore }
+pub enum Why { Start, Pick, Reload, Removed, Create, Restore }
 
 /// What else a saved change does to the page.
 @derive(std.Json, std.Eq, std.Show)
-priv enum Then {
+pub enum Then {
     Nothing
     Added
     Edited
@@ -51,7 +51,7 @@ priv enum Then {
 }
 
 @derive(std.Json, std.Eq, std.Show)
-priv enum Message {
+pub enum Message {
     /// Only keeps the browser from doing its part, as a press that would take the selection away.
     Hold
     Pick { id: str }
@@ -111,7 +111,7 @@ priv enum Message {
 priv fn send(m: Message) -> str { std.json.encode(m) }
 
 @derive(std.Eq, std.Show)
-priv enum Doing {
+pub enum Doing {
     Loading
     Working
     Idle
@@ -121,7 +121,7 @@ priv enum Doing {
 
 /// A note being written for a beat; it is kept until it is sent, also when its beat goes.
 @derive(std.Json, std.Eq, std.Show)
-priv struct Unsent {
+pub struct Unsent {
     script: str
     beat: str
     text: str = ""
@@ -129,14 +129,14 @@ priv struct Unsent {
 }
 
 @derive(std.Eq, std.Show)
-priv struct Marked {
+pub struct Marked {
     text: str
     marks: Vec<script_text.Mark>
 }
 
 /// The open beat form.
 @derive(std.Eq, std.Show)
-priv struct Form {
+pub struct Form {
     /// The beat as it was when the form opened; none for a new one.
     original: Option<Beat>
     text: str
@@ -146,14 +146,14 @@ priv struct Form {
 
 /// The buttons over selected text.
 @derive(std.Eq, std.Show)
-priv struct Palette {
+pub struct Palette {
     /// The beat whose text is selected; none in the form.
     beat: Option<str>
     picked: dom.Picked
 }
 
 @derive(std.Eq, std.Show)
-priv enum Window {
+pub enum Window {
     New
     Draft
     Snapshot
@@ -162,7 +162,7 @@ priv enum Window {
     Remove { target: Target, label: str, detail: str, revision: u64, from_compare: bool }
 }
 
-priv struct Page {
+pub struct Page {
     scripts: Vec<Summary> = []
     script: Option<Script> = .None
     /// The selected beat; the first one when there is none with this id.
@@ -182,47 +182,47 @@ priv struct Page {
     effects: Vec<dom.Effect> = []
 }
 
-priv fn Page.is_busy(p: Page) -> bool { p.doing is .Loading | .Working }
+pub fn Page.is_busy(p: Page) -> bool { p.doing is .Loading | .Working }
 
-priv fn Page.error(p: Page) -> str { if p.doing is .Failed(message) { message.clone() } else { "" } }
+pub fn Page.error(p: Page) -> str { if p.doing is .Failed(message) { message.clone() } else { "" } }
 
-priv fn Page.selected(p: Page) -> Option<Beat> {
+pub fn Page.selected(p: Page) -> Option<Beat> {
     let script = p.script.clone()?
-    script.beat(p.beat) ?? script.beats.get_cloned(0)
+    if script.beat(p.beat) is .Some(beat) { .Some(beat.clone()) } else { script.beats.get_cloned(0) }
 }
 
-priv fn Form.id(f: Form) -> str { if f.original is .Some(beat) { beat.id.clone() } else { "" } }
+pub fn Form.id(f: Form) -> str { if f.original is .Some(beat) { beat.id.clone() } else { "" } }
 
-priv fn Form.marks(f: Form) -> Vec<script_text.Mark> {
+pub fn Form.marks(f: Form) -> Vec<script_text.Mark> {
     if f.review is .Some(set) { return script_text.follow(set.marks, set.text, f.text) }
     if f.original is .Some(beat) { return script_text.follow(beat.marks, beat.text, f.text) }
     []
 }
 
-priv fn Form.is_changed(f: Form) -> bool { f.review.is_some() || f.text != (if f.original is .Some(beat) { beat.text.clone() } else { "" }) }
+pub fn Form.is_changed(f: Form) -> bool { f.review.is_some() || f.text != (if f.original is .Some(beat) { beat.text.clone() } else { "" }) }
 
-priv fn Page.is_dirty(p: Page) -> bool { if p.form is .Some(form) { form.is_changed() } else { false } }
+pub fn Page.is_dirty(p: Page) -> bool { if p.form is .Some(form) { form.is_changed() } else { false } }
 
 /// The beat with this id is in the open script.
-priv fn Page.has_beat(p: Page, id: str) -> bool { if p.script is .Some(script) { script.place(id).is_some() } else { false } }
+pub fn Page.has_beat(p: Page, id: str) -> bool { if p.script is .Some(script) { script.place(id).is_some() } else { false } }
 
 /// The changed form's beat is gone from the script.
-priv fn Page.is_orphan(p: Page) -> bool {
+pub fn Page.is_orphan(p: Page) -> bool {
     let .Some(form) = p.form.clone() else { return false }
     form.is_changed() && form.original.is_some() && !p.has_beat(form.id())
 }
 
-priv fn Page.is_adding(p: Page) -> bool { if p.form is .Some(form) { form.original.is_none() } else { false } }
+pub fn Page.is_adding(p: Page) -> bool { if p.form is .Some(form) { form.original.is_none() } else { false } }
 
 /// The note being written for the selected beat.
-priv fn Page.unsent_here(p: Page) -> Unsent {
+pub fn Page.unsent_here(p: Page) -> Unsent {
     let empty = Unsent { script: if p.script is .Some(script) { script.id.clone() } else { "" }, beat: if p.selected() is .Some(beat) { beat.id.clone() } else { "" } }
     let .Some(at) = p.unsent.find_index({ u => u.script == empty.script && u.beat == empty.beat }) else { return empty }
     p.unsent[at].clone()
 }
 
 /// An unsent note whose beat or script is gone.
-priv fn Page.is_stranded(p: Page, note: Unsent) -> bool {
+pub fn Page.is_stranded(p: Page, note: Unsent) -> bool {
     if js.text.trim(note.text).is_empty() { return false }
     if p.script is .Some(script) && script.id == note.script { return !p.has_beat(note.beat) }
     !p.scripts.any({ s => s.id == note.script })

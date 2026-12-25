@@ -20,14 +20,14 @@ priv fn alert(tag: str, class: str, text: str) -> dom.Node { dom.el(tag, class).
 /// The copy and delete buttons of one thing.
 priv fn item_actions(label: str, busy: bool, copy: Option<Source>, remove: Option<Target>) -> dom.Node {
     let out = dom.el("div", "item-actions")
-    if copy is .Some(source) { out.kids.push(press(icon_button("icon-button", "Sao chép $label", icon_copy()).flag("disabled", busy), .Copy(source))) }
+    if copy is .Some(source) { out.kids.push(press(icon_button("icon-button", "Sao chép $label", icon_copy()).flag("disabled", busy), .Copy(source.clone()))) }
     if remove is .Some(target) {
-        out.kids.push(press(person(icon_button("icon-button remove-button", "Xóa $label", icon_trash_2()), "Xóa $label").flag("disabled", busy), .Remove(target)))
+        out.kids.push(press(person(icon_button("icon-button remove-button", "Xóa $label", icon_trash_2()), "Xóa $label").flag("disabled", busy), .Remove(target.clone())))
     }
     out
 }
 
-priv struct Input {
+pub struct Input {
     label: str
     name: str
     rows: u64 = 0
@@ -43,7 +43,7 @@ priv fn text_field(f: Input) -> dom.Node {
     dom.el("div", "field").with(dom.el("label", "").attr("for", id).text(f.label)).with(if f.hint.is_empty() { named } else { named.attr("placeholder", f.hint) })
 }
 
-priv struct Submit {
+pub struct Submit {
     label: str
     /// What a person confirms by pressing it; empty when an agent may.
     does: str = ""
@@ -71,11 +71,11 @@ priv fn coloured(text: str, marks: Vec<script_text.Mark>) -> Vec<dom.Node> {
     for mark in marks {
         let start = js.text.byte_at(text, mark.start)
         let end = js.text.byte_at(text, mark.end)
-        if start > at { out.push(dom.words(text[at..start])) }
+        if start > at { out.push(dom.words(text[at..start].clone())) }
         out.push(dom.el("mark", "").attr("data-beat-color", mark.color).attr("title", mark_label(mark.color)).text(text[start..end]))
         at = end
     }
-    if at < text.len() || text.is_empty() { out.push(dom.words(text[at..])) }
+    if at < text.len() || text.is_empty() { out.push(dom.words(text[at..].clone())) }
     out
 }
 
@@ -100,8 +100,9 @@ priv fn palette_menu(palette: Palette, busy: bool) -> dom.Node {
     menu
 }
 
+priv fn mark(start: u64, end: u64, color: str) -> script_text.Mark { script_text.Mark { start, end, color: color.clone() } }
+
 test "colours split a text and lose nothing" {
-    let mark = { start: u64, end: u64, color: str => script_text.Mark { start, end, color: color.clone() } }
     let nodes = coloured("Một 😀 hai", [mark(0, 3, "green"), mark(4, 6, "red")])
     assert [n.all_words() for n in nodes] == ["Một", " ", "😀", " hai"]
     assert nodes[2].value_of("title") == .Some("Chưa đạt / chưa kiểm")

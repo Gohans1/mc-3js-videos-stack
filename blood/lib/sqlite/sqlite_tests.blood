@@ -23,11 +23,11 @@ test "a failed change leaves nothing behind" {
         defer db.close()
         db.run("CREATE TABLE t (id TEXT)", [])?
         db.writing() { db.run("INSERT INTO t VALUES ('kept')", [])? }?
-        let refused = try db.writing() {
+        let refused: Option<()> = try db.writing() {
             db.run("INSERT INTO t VALUES ('lost')", [])?
             fail Refused { why: "no" }
         }
-        assert refused is .Err(_)
+        assert refused.is_none()
         assert db.rows("SELECT id FROM t", [])? == [["kept"]]
     }
 }

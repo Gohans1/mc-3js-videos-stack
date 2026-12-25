@@ -49,7 +49,7 @@ pub fn Browser.phone(b: Browser) needs { std.sys.Process } fails { Trouble } { l
 /// The value of an expression; a promise is waited for.
 pub fn Browser.eval(b: Browser, script: str) -> std.json.Value needs { std.sys.Process } fails { Trouble } {
     let data = b.ask(["eval", "-b", std.enc.base64_str(std.bytes.of_str(script), .Standard)])?
-    if data.get_view("result") is .Some(value) { value.clone() } else { data }
+    if data.get_view("result") is .Some(value) { value.to_owned() } else { data }
 }
 
 pub fn Browser.holds(b: Browser, condition: str) -> bool needs { std.sys.Process } fails { Trouble } {

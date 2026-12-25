@@ -1,7 +1,7 @@
 /// The right column: the selected beat's original, its variants and notes, and the saved snapshots.
 namespace script_page
 
-priv fn Page.details(p: Page) -> dom.Node {
+pub fn Page.details(p: Page) -> dom.Node {
     let .Some(script) = p.script.clone() else { return dom.words("") }
     let selected = p.selected()
     let title = if selected is .Some(beat) { "Đoạn ${(script.place(beat.id) ?? 0) + 1}" } else { "Chi tiết kịch bản" }
@@ -26,7 +26,7 @@ priv fn Page.details(p: Page) -> dom.Node {
 
 priv fn tab_name(view: View) -> str { match view { .Drafts => "drafts", .Notes => "notes", .Snapshots => "snapshots" } }
 
-priv fn Page.tab_button(p: Page, view: View, label: str, disabled: bool) -> dom.Node {
+pub fn Page.tab_button(p: Page, view: View, label: str, disabled: bool) -> dom.Node {
     let open = p.tab() == view
     let name = tab_name(view)
     let tab = button("", label).attr("role", "tab").attr("id", "tab-$name").attr("aria-selected", yes_no(open)).attr("tabindex", if open { "0" } else { "-1" }).flag("disabled", disabled)
@@ -40,7 +40,7 @@ priv fn original_draft(script: Script, beat: Beat) -> Option<Draft> {
     .Some(script.drafts[at].clone())
 }
 
-priv fn Page.original_card(p: Page, script: Script, beat: Beat) -> dom.Node {
+pub fn Page.original_card(p: Page, script: Script, beat: Beat) -> dom.Node {
     let busy = p.is_busy()
     let original = beat.original.clone() ?? beat.text
     let card = dom.el("section", "option-card original-beat").attr("aria-label", "Bản gốc của đoạn")
@@ -52,7 +52,7 @@ priv fn Page.original_card(p: Page, script: Script, beat: Beat) -> dom.Node {
     card.with(press(person(button("button quiet small", "Dùng bản gốc"), "Thay chữ của đoạn đang chọn").flag("disabled", busy), .Use { beat: beat.id.clone(), draft: draft.id.clone() }))
 }
 
-priv fn Page.variants(p: Page, script: Script, beat: Beat) -> Vec<dom.Node> {
+pub fn Page.variants(p: Page, script: Script, beat: Beat) -> Vec<dom.Node> {
     let busy = p.is_busy()
     let shown = if original_draft(script, beat) is .Some(draft) { draft.id.clone() } else { "" }
     let out: Vec<dom.Node> = []
@@ -76,7 +76,7 @@ priv fn Page.variants(p: Page, script: Script, beat: Beat) -> Vec<dom.Node> {
     out
 }
 
-priv fn Page.notes(p: Page, script: Script, beat: Beat) -> Vec<dom.Node> {
+pub fn Page.notes(p: Page, script: Script, beat: Beat) -> Vec<dom.Node> {
     let busy = p.is_busy()
     let mine = p.unsent_here()
     let out: Vec<dom.Node> = []
@@ -108,7 +108,7 @@ priv fn Page.notes(p: Page, script: Script, beat: Beat) -> Vec<dom.Node> {
     out
 }
 
-priv fn Page.proposal_card(p: Page, script: Script, item: Proposal) -> dom.Node {
+pub fn Page.proposal_card(p: Page, script: Script, item: Proposal) -> dom.Node {
     let busy = p.is_busy()
     let beat = script.beat(item.beat)
     let number = if script.place(item.beat) is .Some(at) { at + 1 } else { 0 }
@@ -125,7 +125,7 @@ priv fn Page.proposal_card(p: Page, script: Script, item: Proposal) -> dom.Node 
         .with(press(person(button("button quiet small", "Bỏ qua"), "Bỏ đề xuất của AI").flag("disabled", busy), .Review { proposal: item.id.clone(), accept: false })))
 }
 
-priv fn Page.saved(p: Page, script: Script) -> Vec<dom.Node> {
+pub fn Page.saved(p: Page, script: Script) -> Vec<dom.Node> {
     let busy = p.is_busy()
     if script.snapshots.is_empty() { return [dom.el("p", "muted").text("Chưa có mốc. Bấm Lưu mốc để giữ bản đang viết.")] }
     let out: Vec<dom.Node> = []

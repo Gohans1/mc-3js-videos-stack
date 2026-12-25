@@ -2,14 +2,14 @@
 namespace script_page
 
 /// One open page with the answer `page_reply` fetches.
-priv struct Stage {
+pub struct Stage {
     page: Page = Page {}
     shown: dom.Shown = dom.Shown {}
     reply: str = ""
 }
 
 /// Applies one event and answers all that follows from it.
-priv fn Stage.take(mut s: Stage, e: dom.Event) -> dom.Reply {
+pub fn Stage.take(mut s: Stage, e: dom.Event) -> dom.Reply {
     let prevent = s.page.event(e)
     let effects = s.page.effects.clone()
     s.page.effects.clear()

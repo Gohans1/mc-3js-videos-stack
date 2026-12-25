@@ -36,7 +36,8 @@ priv fn no(status: u16, message: str) -> No { No { status, message: message.clon
 priv fn parts_of(path: str) -> Option<(str, str)> {
     if path == "/api/scripts" { return .Some(("", "")) }
     if !path.starts_with("/api/scripts/") { return .None }
-    let rest = path["/api/scripts/".len()..].split("/")
+    let tail = path["/api/scripts/".len()..].clone()
+    let rest = tail.split("/")
     let id = rest[0].clone()
     if id.is_empty() || rest.len() > 2 { return .None }
     for i in 0..id.len() {
