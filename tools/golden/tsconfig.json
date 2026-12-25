@@ -27,5 +27,5 @@
     "../../packages/film-stage/src/raw.d.ts",
     "../../packages/film-props/src/assets.d.ts"
   ],
-  "include": ["page"]
+  "include": ["page", "world-files.ts"]
 }

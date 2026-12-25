@@ -105,7 +105,7 @@ pub fn removal_of(id: str, removals: Vec<Removal>) -> str {
 pub fn seen_of(places: Places, all: Listing) -> Seen needs { std.sys.Fs } {
     let out = Seen { failed: Map.new(), drew: Map.new() }
     for scene in all.scenes {
-        if held(places, "original", scene, all.group_of(scene).code) is .Fresh { record } {
+        if held(places, "original", scene, all.group_of(scene).code) is .Fresh(record) {
             if record.error.is_empty() { out.drew.insert(scene.id.clone(), true) } else { out.failed.insert(scene.id.clone(), true) }
         }
     }
@@ -116,7 +116,8 @@ priv fn removal_gaps(gone: Vec<str>, removals: Vec<Removal>) -> (u64, Vec<str>) 
     let gaps: Vec<str> = []
     let excused: u64 = 0
     for name in gone {
-        let whole = "${name.split("#")[0]}#*"
+        let parts = name.split("#")
+        let whole = "${parts[0]}#*"
         if removals.any({ one => one.exports.contains(name) || one.exports.contains(whole) }) { excused += 1 } else {
             gaps.push("$name: the original exports it and the port does not; removed.json has no reason")
         }

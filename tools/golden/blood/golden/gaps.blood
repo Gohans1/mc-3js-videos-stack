@@ -1,0 +1,32 @@
+/// `gaps.json`: files that no shelf holds and nobody may fetch. A scene of the original that fails for want of them
+/// alone is a listed gap: it proves nothing, and it is no fault of the port.
+namespace golden
+
+@derive(std.Json)
+pub struct Gap {
+    pub reason: str
+    /// Starts of the paths that the page asks for.
+    pub files: Vec<str>
+}
+
+pub fn read_gaps(places: Places) -> Vec<Gap> needs { std.sys.Fs } fails { Stop } {
+    let path = "${places.golden()}/gaps.json"
+    let text = read_text(path)?
+    std.json.decode<Vec<Gap>>(text) catch { std.json.Bad { .. } => fail Stop { message: "$path is not a list of gaps" } }
+}
+
+/// The reason for the first missing file when all of them are listed; empty when nothing is missing or one is not listed.
+pub fn gap_of(missing: Vec<str>, gaps: Vec<Gap>) -> str {
+    let why = ""
+    for path in missing {
+        let .Some(gap) = gaps.find({ one => one.files.any({ start => path.starts_with(start) }) }) else { return "" }
+        if why.is_empty() { why = gap.reason.clone() }
+    }
+    why
+}
+
+/// Why the original has no picture of this scene, when that is a listed gap.
+pub fn gap_in(places: Places, all: Listing, scene: Scene, gaps: Vec<Gap>) -> str needs { std.sys.Fs } {
+    let .Fresh(record) = held(places, "original", scene, all.group_of(scene).code) else { return "" }
+    if record.error.is_empty() { "" } else { gap_of(record.missing, gaps) }
+}

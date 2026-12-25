@@ -11,7 +11,7 @@ cd tools/golden && . ./env.sh && sh build.sh        # writes dist/golden.exe
 
 Every command takes id prefixes; none means all. `--json` prints JSON, `--help` lists the rest.
 
-Capture asks `may-run.ps1` (CHARTER.md) before and during every turn. When the owner comes back it stops with exit code 3 and keeps what is done. It holds the GPU lock for 3 minutes a turn (`--minutes`) and pauses for 60 seconds (`--pause`). Run the same command again to go on: it draws only pictures whose code or files changed, and `--retry` also those that failed. Run one capture at a time.
+Capture asks `may-run.ps1` (CHARTER.md) before and during every turn. When the owner comes back it stops with exit code 3 and keeps what is done. It holds the GPU lock for 3 minutes a turn (`--minutes`) and pauses for 60 seconds (`--pause`); `--turns 1` stops after one turn. Run the same command again to go on: it draws only pictures whose code or files changed, and `--retry` also those that failed. Run one capture at a time.
 
 ## Reading a result
 
@@ -31,6 +31,8 @@ Each number has a place in the picture, and the line ends with the limits it bro
 
 Open the picture before you call a scene fixed: `E:/mc-webgpu/scratch/golden/work/<your checkout>/compare/<scene id>.<n>.png` shows original, port, heat map and signed change (grey: none). `report.json` beside them holds every number. The two times are the median steady frame, original and port. The first frame in a record includes shader compilation.
 
+`gap` means the original cannot draw the scene either: its files are not free to fetch, and `gaps.json` says why. Such a scene is not proven, and `check` still wants every export to have a working one.
+
 A shader error fails a scene. So does a file that only the port misses. Console messages of both sides are printed; read them.
 
 ## When the port is meant to differ
@@ -42,6 +44,8 @@ A shader error fails a scene. So does a file that only the port misses. Console 
 ## Baselines
 
 They are in `E:/mc-webgpu/scratch/golden/original`. `golden manifest` checks them against `manifest.json`, and `compare` refuses one that differs. After a scene changed, capture it with `--side original`, run `golden manifest --write` and commit.
+
+`E:/mc-webgpu/scratch/golden/run/baseline.ps1` captures all of them, resumable, once the coordinator says so. `run/cc0.ps1` lists the sizes of the CC0 files that `film-worlds` lacks; with `-Download` it fetches them (`world-files.ts`) into `cc0/shelf`, where scenes find them.
 
 `golden controls` damages baselines in 13 ways and says whether each is judged right. Run it after changing a limit. `golden diff A.png B.png --picture OUT.png` scores any two pictures.
 

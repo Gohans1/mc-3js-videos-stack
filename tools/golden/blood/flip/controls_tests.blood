@@ -131,8 +131,6 @@ test "horizontal lines count as detail" {
 test "a highlight that moves elsewhere is a fault of motion" {
     let still = room()
     let here = damaged(still, .Strayed)
-    let moves = (still.clone(), here.expected.clone())
-    let strays = (still.clone(), here.actual.clone())
-    assert motion(moves, moves).times == 1.0
-    assert motion(moves, strays).times > PASS_MOTION
+    assert motion(still, here.expected, still, here.expected).times == 1.0
+    assert motion(still, here.expected, still, here.actual).times > PASS_MOTION
 }

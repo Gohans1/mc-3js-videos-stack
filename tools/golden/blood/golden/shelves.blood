@@ -13,11 +13,13 @@ pub struct Asset {
     pub hash: str
 }
 
-/// (URL prefix, folder), in the order they are searched.
+/// (URL prefix, folder), in the order they are searched. `world-files.ts` fills the second one.
 pub fn shelves_of(places: Places, side: str) -> Vec<(str, str)> {
     let root = places.root_of(side)
     [
         ("", "$root/templates/real-film/assets/public"),
+        ("", "E:/mc-webgpu/scratch/golden/cc0/shelf"),
+        ("worlds/savanna-highway/motion/ual1/", "$root/templates/real-film/assets/public/motion/ual1"),
         ("cast/", "$root/packages/real-actor/test/fixtures/cast"),
         ("dances/", "$root/packages/camera-lab/public/dances"),
         ("vault/", "E:/mc_vault"),

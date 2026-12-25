@@ -14,6 +14,7 @@ priv enum Verb {
         @cli.Command(help: "draw scenes again whose last capture failed") retry: bool,
         @cli.Command(default: "3", help: "minutes per turn with the GPU lock; the scene being drawn is finished") minutes: u64,
         @cli.Command(default: "60", help: "seconds between turns, for whoever else uses the computer") pause: u64,
+        @cli.Command(default: "0", help: "stop after this many turns; 0 goes on until every scene is drawn") turns: u64,
         @cli.Command(default: "120", help: "seconds before a scene counts as hung") timeout: u64,
     },
     @cli.Command(help: "score the port against the original, scene by scene; exit 1 when one fails")
@@ -77,12 +78,12 @@ priv fn bench_of(places: Places) -> Bench needs { std.sys.Host } fails { Stop } 
     Bench { places: places.clone(), original: listing(places, "original")?, port: listing(places, "port")?, manifest, accepted: load_accepted(places)? }
 }
 
-priv fn capture_scenes(places: Places, only: Vec<str>, side: str, retry: bool, plan: Plan) -> u8 needs { std.sys.Host, std.tasks.Tasks } fails { Stop } {
+priv fn capture_scenes(places: Places, only: Vec<str>, side: str, retry: bool, asked: Plan) -> u8 needs { std.sys.Host, std.tasks.Tasks } fails { Stop } {
     let original = listing(places, "original")?
     let broken = warn_broken(original)
     let groups = if side == "original" { original.clone() } else { listing(places, side)? }
     let unbuilt_count: u64 = 0
-    let plan = plan.clone()
+    let plan = asked.clone()
     for scene in chosen(original.scenes, only)? {
         let group = groups.group_of(scene)
         let done = match held(places, side, scene, group.code) {
@@ -103,16 +104,19 @@ priv fn capture_scenes(places: Places, only: Vec<str>, side: str, retry: bool, p
         return if bad { 1 } else { 0 }
     }
     let tally = capture(places, plan)?
-    say("saved ${tally.saved}, failed ${tally.failed}, in ${places.side(side)}")?
+    let left = plan.scenes.len() - tally.saved - tally.failed
+    say("saved ${tally.saved}, failed ${tally.failed}, $left left, in ${places.side(side)}")?
     if tally.failed == 0 && !bad { 0 } else { 1 }
 }
 
 priv fn compare_all(places: Places, only: Vec<str>, json: bool) -> u8 needs { std.sys.Host } fails { Stop } {
     let bench = bench_of(places)?
     let removals = read_removals(places)?
+    let gaps = read_gaps(places)?
     let results: Vec<SceneResult> = []
     for line in bench.original.broken() { results.push(refused("page/scenes", line)) }
     let removed: u64 = 0
+    let without: u64 = 0
     let accepted: u64 = 0
     let watch = Watchman {}
     let listed = chosen(bench.original.scenes, only)?
@@ -122,6 +126,12 @@ priv fn compare_all(places: Places, only: Vec<str>, json: bool) -> u8 needs { st
         if !reason.is_empty() {
             removed += 1
             if !json { say("removed  ${scene.id}: $reason")? }
+            continue
+        }
+        let gap = gap_in(places, bench.original, scene, gaps)
+        if !gap.is_empty() {
+            without += 1
+            if !json { say("gap  ${scene.id}: $gap")? }
             continue
         }
         watch.look()?
@@ -143,7 +153,7 @@ priv fn compare_all(places: Places, only: Vec<str>, json: bool) -> u8 needs { st
     let text = std.json.encode(results)
     write_whole(report, std.bytes.of_str(text))?
     if json { say(text)? } else {
-        say("${results.len() - failed - accepted} of ${results.len()} scenes pass, $accepted accepted by a reviewer, $failed fail, $removed removed; report: $report")?
+        say("${results.len() - failed - accepted} of ${results.len()} scenes pass, $accepted accepted by a reviewer, $failed fail, $removed removed, $without without files; report: $report")?
     }
     if failed == 0 { 0 } else { 1 }
 }
@@ -170,7 +180,7 @@ priv fn controls_all(places: Places, only: Vec<str>, json: bool) -> u8 needs { s
     for result in all { if !json { say_control(result)? } }
     let examples = all.len()
     for scene in chosen(original.scenes, only)? {
-        let .Fresh { record } = held(places, "original", scene, original.group_of(scene).code) else { continue }
+        let .Fresh(record) = held(places, "original", scene, original.group_of(scene).code) else { continue }
         if !record.error.is_empty() { continue }
         watch.look()?
         for result in control_scene(places, scene.id, known)? {
@@ -200,16 +210,22 @@ priv fn manifest_all(places: Places, write: bool) -> u8 needs { std.sys.Host } f
     let wrong = altered(places, all)
     for line in absent { say("no baseline: $line")? }
     for path in wrong { say("differs from manifest.json: $path")? }
+    let gaps = read_gaps(places)?
     let failed: u64 = 0
+    let without: u64 = 0
     for one in all {
-        if one.shots.is_empty() {
+        let gap = if one.shots.is_empty() { gap_of(one.missing, gaps) } else { "" }
+        if !gap.is_empty() {
+            without += 1
+            say("gap: ${one.id}: $gap")?
+        } else if one.shots.is_empty() {
             failed += 1
             say("failed: ${one.id}: ${one.error}")?
         }
         if !one.missing.is_empty() { say("drawn without files: ${one.id}: ${std.text.join(one.missing, ", ")}")? }
         for problem in one.problems { say("console: ${one.id}: $problem")? }
     }
-    say("${all.len() - failed} scenes have baselines, $failed failed, ${absent.len()} are missing or out of date; ${wrong.len()} pictures differ from manifest.json")?
+    say("${all.len() - failed - without} scenes have baselines, $failed failed, $without without files, ${absent.len()} are missing or out of date; ${wrong.len()} pictures differ from manifest.json")?
     if wrong.is_empty() && absent.is_empty() && failed == 0 { 0 } else { 1 }
 }
 
@@ -225,10 +241,10 @@ priv fn run(args: Args) -> u8 needs { std.sys.Host, std.tasks.Tasks } fails { St
             }
             if broken == 0 { 0 } else { 1 }
         }
-        .Capture { only, side, retry, minutes, pause, timeout } => {
+        .Capture { only, side, retry, minutes, pause, turns, timeout } => {
             if side != "original" && side != "port" { fail Stop { message: "--side is original or port" } }
             let none = Listing { side: side.clone(), scenes: [], groups: [] }
-            let plan = Plan { side: side.clone(), scenes: [], groups: none, turn_s: std.num.max(minutes, 1) * 60, pause_s: pause, timeout_s: timeout }
+            let plan = Plan { side: side.clone(), scenes: [], groups: none, turn_s: std.num.max(minutes, 1) * 60, pause_s: pause, timeout_s: timeout, turns }
             capture_scenes(places, only, side, retry, plan)?
         }
         .Compare { only } => compare_all(places, only, args.json)?

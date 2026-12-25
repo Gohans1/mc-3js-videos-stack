@@ -1,0 +1,78 @@
+[
+  {
+    "reason": "Rocketbox people are not fetched: scripts/real-cast.ts builds them from the Rocketbox sources.",
+    "files": [
+      "worlds/grand-buffet/cast/",
+      "worlds/grand-buffet/gpu/cast/",
+      "worlds/grand-buffet/textures/portraits/",
+      "worlds/office-tower/cast/",
+      "worlds/savanna-highway/cast/"
+    ]
+  },
+  {
+    "reason": "Sketchfab models are not fetched: each has its own licence and needs a login.",
+    "files": [
+      "worlds/grand-buffet/gpu/models/cars/",
+      "worlds/grand-buffet/gpu/models/city/",
+      "worlds/grand-buffet/gpu/models/drink/",
+      "worlds/grand-buffet/gpu/models/food/",
+      "worlds/grand-buffet/gpu/models/furniture/",
+      "worlds/grand-buffet/gpu/models/kitchen/",
+      "worlds/grand-buffet/gpu/models/plants/",
+      "worlds/grand-buffet/models/",
+      "worlds/office-tower/models/android-phone.glb",
+      "worlds/office-tower/models/casio-classwiz-calculator.glb",
+      "worlds/office-tower/models/coffee-cup.glb",
+      "worlds/office-tower/models/executive-office-chair.glb",
+      "worlds/office-tower/models/modern-slim-laptop.glb",
+      "worlds/office-tower/models/office-chair.glb",
+      "worlds/office-tower/models/office-mug.glb",
+      "worlds/office-tower/models/office-phone.glb",
+      "worlds/office-tower/models/prison/",
+      "worlds/office-tower/models/prop-globe.glb",
+      "worlds/office-tower/models/ring-binders.glb",
+      "worlds/savanna-highway/models/doe.glb",
+      "worlds/savanna-highway/models/elk.glb",
+      "worlds/savanna-highway/models/lion.glb",
+      "worlds/savanna-highway/nature/",
+      "worlds/savanna-highway/textures/cougar/",
+      "worlds/savanna-highway/vehicles/"
+    ]
+  },
+  {
+    "reason": "Made for the film; no public source.",
+    "files": [
+      "worlds/grand-buffet/textures/agy/",
+      "worlds/office-tower/textures/agy/"
+    ]
+  },
+  {
+    "reason": "Fab scans are not fetched: they need a login.",
+    "files": [
+      "worlds/grand-buffet/textures/travertine",
+      "worlds/office-tower/textures/carpet-tiles-b",
+      "worlds/office-tower/textures/fabric-generic-jute-plain-weave",
+      "worlds/savanna-highway/props/industrial-construction-tool-shovel-metal-square"
+    ]
+  },
+  {
+    "reason": "Mixamo motion clips are not fetched: they need a login.",
+    "files": [
+      "worlds/grand-buffet/motion/mixamo/",
+      "worlds/office-tower/motion/mixamo/",
+      "worlds/savanna-highway/motion/mixamo/"
+    ]
+  },
+  {
+    "reason": "A font from Google Fonts, not fetched.",
+    "files": [
+      "worlds/office-tower/fonts/"
+    ]
+  },
+  {
+    "reason": "A model from mint.gg, not fetched.",
+    "files": [
+      "worlds/savanna-highway/models/wolf.glb"
+    ]
+  }
+]

@@ -19,6 +19,8 @@ pub struct Plan {
     pause_s: u64
     /// A scene still unfinished after this is recorded as failed.
     timeout_s: u64
+    /// Stops after this many turns; 0 goes on until every scene is drawn.
+    turns: u64
 }
 
 @derive(Copy)
@@ -119,10 +121,16 @@ priv fn draw_turn(places: Places, plan: Plan, port: u16, state: std.sync.Shared<
             seen = look_at(state, opened, plan.timeout_s, ended)
             if seen is .Busy && std.sys.Clock.now() - asked > ASK_NS {
                 asked = std.sys.Clock.now()
-                match leave() catch { Stop { message, .. } => { std.sys.Stdio.eprintln(message); Leave.Owner } } {
+                let said = leave() catch { Stop { message, .. } => {
+                    std.sys.Stdio.eprintln(message)
+                    Leave.Owner
+                } }
+                match said {
                     .Go => {}
                     .Owner => { seen = Watch.Unwelcome }
-                    .Memory => std.sync.Shared.with_mutex(state, { mut batch => batch.turn_ns = 0 })
+                    .Memory => std.sync.Shared.with_mutex(state, { mut batch =>
+                        batch.turn_ns = 0
+                    })
                 }
             }
         }
@@ -186,13 +194,11 @@ pub fn capture(places: Places, plan: Plan) -> Tally needs { std.sys.Host, std.ta
         } catch { stop => .Err(stop) }
         std.sync.Shared.with(stopping, { flag => flag.store(1, .Relaxed) })
         let served = server.join_ok()
-        if drawn.is_err() { drawn } else { match served {
-            .Ok(_) => .Ok(())
-            .Err(message) => .Err(Stop { message })
-        } }
+        if drawn.is_ok() && served is .Err(message) { drawn = .Err(Stop { message: message.clone() }) }
+        drawn
     }
     std.sys.Net.close(move listener) ?? ()
-    if outcome is .Err(stop) { fail stop }
+    if outcome is .Err(stop) { fail Stop { message: stop.message.clone(), code: stop.code } }
     std.sync.Shared.with_mutex(state, { mut batch => Tally { saved: batch.saved, failed: batch.failed } })
 }
 
@@ -200,6 +206,7 @@ priv fn run_turns(places: Places, plan: Plan, port: u16, state: std.sync.Shared<
     needs { std.sys.Process, std.sys.Fs, std.sys.Clock, std.sys.Stdio } fails { Stop }
 {
     let left = plan.scenes.len()
+    let turn: u64 = 0
     while left > 0 {
         std.sys.Stdio.eprintln("$left of ${plan.scenes.len()} scenes left: waiting for the GPU lock")
         ask_leave()?
@@ -215,8 +222,10 @@ priv fn run_turns(places: Places, plan: Plan, port: u16, state: std.sync.Shared<
             .Ok(())
         } catch { stop => .Err(stop) }
         give_back(move helper)
-        if drawn is .Err(stop) { fail stop }
+        if drawn is .Err(stop) { fail Stop { message: stop.message.clone(), code: stop.code } }
         left = std.sync.Shared.with_mutex(state, { mut batch => batch.waiting.len() })
+        turn += 1
+        if plan.turns > 0 && turn >= plan.turns { return }
         if left > 0 { std.time.sleep(std.time.millis(plan.pause_s.to_i64() * 1000)) }
     }
 }

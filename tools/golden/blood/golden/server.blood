@@ -68,7 +68,7 @@ pub fn Batch.finish(mut batch: Batch, outcome: Outcome) needs { std.sys.Fs, std.
     let record = Record {
         id: scene.id.clone()
         error: outcome.error.clone()
-        code: batch.groups.group_of(scene).code
+        code: batch.groups.group_of(scene).code.clone()
         assets: std.mem.take(mut batch.assets)
         missing: std.mem.take(mut batch.missing)
         problems: outcome.problems.clone()
@@ -146,7 +146,7 @@ pub layer CapturePage(state: std.sync.Shared<std.sync.Mutex<Batch>>): http.App n
                     let asked = req.param(0) ?? ""
                     let path = if asked.is_empty() { "index.html" } else { asked }
                     let bundled = found_on([("", batch.page.clone())], path)
-                    let shelved = if bundled.is_some() { .None } else { found_on(batch.shelves, path) }
+                    let shelved: Option<(str, str)> = if bundled.is_some() { .None } else { found_on(batch.shelves, path) }
                     if shelved is .Some((folder, rest)) { note(mut batch, path, "$folder/$rest") }
                     let there = if bundled.is_some() { bundled } else { shelved }
                     if there is .Some((folder, rest)) {

@@ -37,7 +37,8 @@ pub fn control_examples(places: Places) -> Vec<ControlResult> needs { std.sys.Fs
 
 pub fn load_known(places: Places) -> Vec<KnownMiss> needs { std.sys.Fs } fails { Stop } {
     let path = "${places.golden()}/known-controls.json"
-    std.json.decode<Vec<KnownMiss>>(read_text(path)?) catch { std.json.Bad { .. } => fail Stop { message: "$path is not a list of known misses" } }
+    let text = read_text(path)?
+    std.json.decode<Vec<KnownMiss>>(text) catch { std.json.Bad { .. } => fail Stop { message: "$path is not a list of known misses" } }
 }
 
 pub fn ControlResult.expected(one: ControlResult) -> bool { one.right == one.known.is_empty() }

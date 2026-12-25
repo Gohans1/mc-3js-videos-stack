@@ -22,7 +22,8 @@ priv fn list_path(places: Places) -> str { "${places.golden()}/accepted.json" }
 
 pub fn load_accepted(places: Places) -> Vec<Accepted> needs { std.sys.Fs } fails { Stop } {
     let path = list_path(places)
-    std.json.decode<Vec<Accepted>>(read_text(path)?) catch { std.json.Bad { .. } => fail Stop { message: "$path is not a list of accepted pictures" } }
+    let text = read_text(path)?
+    std.json.decode<Vec<Accepted>>(text) catch { std.json.Bad { .. } => fail Stop { message: "$path is not a list of accepted pictures" } }
 }
 
 pub fn accepted_for(all: Vec<Accepted>, id: str, shot: u64) -> Option<Accepted> { all.find({ one => one.id == id && one.shot == shot }) }

@@ -28,7 +28,7 @@ priv fn times_off(expected: Sums, actual: Sums, at: Region, noise: f64) -> f64 {
         let (least, most) = near(expected, at, c)
         low += least / 3.0
         high += most / 3.0
-        mean += actual.mean(at, 0, 0, c) / 3.0
+        mean += mean_in(actual, at, 0, 0, c) / 3.0
     }
     let floor = noise * noise
     let ratio = std.num.max((low + floor) / (mean + floor), (mean + floor) / (high + floor))
@@ -54,9 +54,7 @@ pub fn texture(expected: image.Image, actual: image.Image) -> Contrast {
     if across.times > down.times { across } else { down }
 }
 
-/// The block that moves most unlike the original from one picture to the next.
-pub fn motion(expected: (image.Image, image.Image), actual: (image.Image, image.Image)) -> Contrast {
-    let (from, to) = expected
-    let (then, now) = actual
-    worst_contrast(changes_of(from, to), changes_of(then, now), MOTION_NOISE)
+/// The block that moves most unlike the original between two times of a scene.
+pub fn motion(expected_before: image.Image, expected: image.Image, actual_before: image.Image, actual: image.Image) -> Contrast {
+    worst_contrast(changes_of(expected_before, expected), changes_of(actual_before, actual), MOTION_NOISE)
 }

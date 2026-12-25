@@ -36,7 +36,7 @@ pub struct Drifts {
 priv fn off_by(expected: Sums, actual: Sums, at: Region) -> f64 {
     let worst: f64 = 0.0
     for c in 0u64..3 {
-        let mean = actual.mean(at, 0, 0, c)
+        let mean = mean_in(actual, at, 0, 0, c)
         let (low, high) = near(expected, at, c)
         worst = std.num.max(worst, std.num.max(low - mean, mean - high))
     }

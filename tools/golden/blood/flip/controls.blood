@@ -181,7 +181,7 @@ pub fn busiest(source: image.Image) -> Region {
     for y in steps_along(tall, height, BLOCK) {
         for x in steps_along(wide, width, BLOCK) {
             let at = Region { x, y, width, height }
-            let steps = across.mean(at, 0, 0, 1) + down.mean(at, 0, 0, 1)
+            let steps = mean_in(across, at, 0, 0, 1) + mean_in(down, at, 0, 0, 1)
             if steps > most {
                 most = steps
                 best = at

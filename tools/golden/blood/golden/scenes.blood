@@ -60,10 +60,12 @@ pub fn build_page(places: Places, side: str, list: bool) -> str
 }
 
 pub fn read_listing(folder: str, side: str) -> Listing needs { std.sys.Fs } fails { Stop } {
-    let scenes = std.json.decode<Vec<Scene>>(read_text("$folder/scenes.json")?) catch {
+    let scene_text = read_text("$folder/scenes.json")?
+    let scenes = std.json.decode<Vec<Scene>>(scene_text) catch {
         std.json.Bad { .. } => fail Stop { message: "$folder/scenes.json is not a scene list" }
     }
-    let groups = std.json.decode<Vec<Group>>(read_text("$folder/groups.json")?) catch {
+    let group_text = read_text("$folder/groups.json")?
+    let groups = std.json.decode<Vec<Group>>(group_text) catch {
         std.json.Bad { .. } => fail Stop { message: "$folder/groups.json is not a list of groups" }
     }
     Listing { side: side.clone(), scenes, groups }

@@ -44,7 +44,7 @@ pub fn ask_leave() needs { std.sys.Process, std.sys.Clock, std.sys.Stdio } fails
             .Go => return
             .Owner => fail owner_is_here()
             .Memory => {
-                if tried == 0 { std.sys.Stdio.eprintln("waiting for 4 GB of free memory") }
+                if tried == 0 { std.sys.Stdio.eprintln("waiting for free memory") }
                 std.time.sleep(std.time.millis(MEMORY_WAIT_MS))
             }
         }

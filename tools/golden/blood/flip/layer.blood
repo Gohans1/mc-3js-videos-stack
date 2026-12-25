@@ -98,7 +98,8 @@ priv fn sums_of(source: Layer, border: u64) -> Sums {
     Sums { across, sums: move sums }
 }
 
-priv fn Sums.mean(s: Sums, at: Region, right: u64, down: u64, c: u64) -> f64 {
+/// A plain function: `priv fn Sums.mean` would be seen by this file only.
+priv fn mean_in(s: Sums, at: Region, right: u64, down: u64, c: u64) -> f64 {
     let left = at.x + right
     let top = (at.y + down) * s.across
     let bottom = (at.y + down + at.height) * s.across
@@ -109,11 +110,11 @@ priv fn Sums.mean(s: Sums, at: Region, right: u64, down: u64, c: u64) -> f64 {
 
 /// The lowest and highest mean that the block has within one pixel of its place. `expected` has a border of 1.
 priv fn near(expected: Sums, at: Region, c: u64) -> (f64, f64) {
-    let low = expected.mean(at, 1, 1, c)
+    let low = mean_in(expected, at, 1, 1, c)
     let high = low
     for down in 0u64..3 {
         for right in 0u64..3 {
-            let mean = expected.mean(at, right, down, c)
+            let mean = mean_in(expected, at, right, down, c)
             low = std.num.min(low, mean)
             high = std.num.max(high, mean)
         }

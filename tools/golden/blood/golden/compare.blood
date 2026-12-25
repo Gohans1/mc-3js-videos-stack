@@ -152,10 +152,9 @@ priv struct Judged {
     result: ShotResult
 }
 
-priv fn judge_shot(bench: Bench, scene: Scene, shot: u64, original: image.Image, port: image.Image, hashes: (str, str)) -> Judged
+priv fn judge_shot(bench: Bench, scene: Scene, shot: u64, original: image.Image, port: image.Image, before: str, after: str) -> Judged
     needs { std.sys.Fs } fails { Stop }
 {
-    let (before, after) = hashes
     let still = flip.Contrast { times: 1.0, at: NOWHERE }
     let id = scene.id.clone()
     if before == after {
@@ -163,7 +162,7 @@ priv fn judge_shot(bench: Bench, scene: Scene, shot: u64, original: image.Image,
     }
     let picture = shot_path(bench.places, "compare", scene.id, shot)
     let against_original = difference(original, port)?
-    let entry = if against_original.verdict.pass { .None } else { accepted_for(bench.accepted, scene.id, shot) }
+    let entry: Option<Accepted> = if against_original.verdict.pass { .None } else { accepted_for(bench.accepted, scene.id, shot) }
     let .Some(agreed) = entry else {
         save_picture(picture, against_original.picture)?
         let pass = against_original.verdict.pass
@@ -188,10 +187,10 @@ priv fn compare_captured(bench: Bench, scene: Scene) -> SceneResult needs { std.
     for i in 0..original.shots.len() {
         let expected = load_checked(shot_path(bench.places, "original", scene.id, i), original.shots[i])?
         let actual = load_checked(shot_path(bench.places, "port", scene.id, i), port.shots[i])?
-        let judged = judge_shot(bench, scene, i, expected, actual, (original.shots[i].clone(), port.shots[i].clone()))?
+        let judged = judge_shot(bench, scene, i, expected, actual, original.shots[i], port.shots[i])?
         let result = judged.result.clone()
         if last is .Some((expected_before, actual_before)) {
-            result.motion = flip.motion((expected_before.clone(), judged.expected.clone()), (actual_before.clone(), actual.clone()))
+            result.motion = flip.motion(expected_before, judged.expected, actual_before, actual)
             result.pass = result.pass && result.motion.times <= flip.PASS_MOTION
         }
         last = .Some((judged.expected.clone(), actual))
@@ -229,7 +228,7 @@ priv fn hundredths(value: f64) -> str {
 priv fn place_of(at: flip.Region) -> str { "at ${at.x},${at.y}" }
 
 pub fn verdict_line(verdict: flip.Verdict, word: str) -> str {
-    let numbers = [
+    let numbers: Vec<str> = [
         "score ${short(verdict.score)}",
         "region ${short(verdict.worst_score)} ${place_of(verdict.worst)}",
         "texture x${hundredths(verdict.texture.times)} ${place_of(verdict.texture.at)}",
@@ -259,11 +258,12 @@ pub fn result_lines(result: SceneResult) -> Vec<str> {
         if !shot.pass { out.push("      ${shot.picture}") }
         if !shot.accepted.is_empty() { out.push("      accepted: ${shot.accepted}") }
     }
-    for (side, said) in [("original", result.missing.original.clone()), ("port", result.missing.port.clone())] {
-        if !said.is_empty() { out.push("      $side drew without ${std.text.join(said, ", ")}") }
-    }
-    for (side, said) in [("original", result.problems.original.clone()), ("port", result.problems.port.clone())] {
-        for one in said { out.push("      $side console: ${one.lines().get_cloned(0) ?? ""}") }
-    }
+    push_said(mut out, "original", result.missing.original, result.problems.original)
+    push_said(mut out, "port", result.missing.port, result.problems.port)
     out
+}
+
+priv fn push_said(mut out: Vec<str>, side: str, missing: Vec<str>, problems: Vec<str>) {
+    if !missing.is_empty() { out.push("      $side drew without ${std.text.join(missing, ", ")}") }
+    for one in problems { out.push("      $side console: ${one.lines().get_cloned(0) ?? ""}") }
 }
