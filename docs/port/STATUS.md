@@ -8,7 +8,7 @@ Limits: 15 agents at once, all Opus 5.6 medium, at most four in the quiet hours.
 
 **Heavy work:** one job at a time on the whole computer, through the queue in `E:/mc-webgpu/scratch/owner/`; the rules are in the charter. Blood jobs go before WebGPU jobs.
 
-**Order of heavy jobs:** 1 Blood 0.0.23; 2 film-physics, scripts-find, script-desk as they finish; 3 blood-studio; 4 live-studio-spec (5 to 9 hours, resumable); 5 the later categories; WebGPU jobs only when no Blood job waits.
+**Order of heavy jobs:** 1 Blood 0.0.23; 2 film-physics, scripts-find, script-desk as they finish; 3 blood-studio; 4 live-studio-spec (5 to 9 hours, resumable); 5 the later categories; WebGPU jobs fill every gap in which no Blood job is ready.
 
 ## Categories
 
