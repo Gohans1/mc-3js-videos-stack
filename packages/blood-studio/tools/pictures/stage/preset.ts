@@ -295,7 +295,16 @@ const gunfire: Draw = async ({ scene, camera }, id) => {
 const lightPreset: Draw = async ({ scene, camera }, id) => {
   await room(scene);
   const rig = createLightingRig(scene, { target: [0, 1.1, 0], shadowExtent: 4 });
-  applyLightingRig(rig, LIGHT_PRESETS[id as keyof typeof LIGHT_PRESETS].state);
+  const { state } = LIGHT_PRESETS[id as keyof typeof LIGHT_PRESETS];
+  applyLightingRig(rig, state);
+  if (![state.key, state.fill, state.rim].some((light) => light.enabled) && !state.practicals.length) {
+    // Made to be lit by a lamp of the film's own: shown with one.
+    const lamp = new THREE.SpotLight(0xffb070, 40, 0, 0.7, 0.8);
+    lamp.position.set(-2.6, 2.4, 1.6);
+    lamp.target.position.set(0.1, 1.1, 0);
+    lamp.castShadow = true;
+    scene.add(lamp, lamp.target);
+  }
   roomView(camera);
 };
 
@@ -467,15 +476,44 @@ const transition: Draw = async (shot, id) => {
     () => 4,
     { on: false },
   );
-  await player.prepareFrame(AT);
+  const small = document.createElement("canvas");
+  small.width = 48;
+  small.height = 27;
+  const pen = small.getContext("2d", { willReadFrequently: true })!;
+  const frameAt = async (time: number) => {
+    await player.prepareFrame(time);
+    player(time);
+    pen.drawImage(renderer.domElement, 0, 0, small.width, small.height);
+    return pen.getImageData(0, 0, small.width, small.height).data;
+  };
+  const [before, after] = [await frameAt(0.5), await frameAt(3.5)];
+  let best = { time: MOMENTS[0]!, told: -1 };
+  for (const time of MOMENTS) {
+    const frame = await frameAt(time);
+    const told = Math.min(apart(frame, before), apart(frame, after), spread(frame));
+    if (told > best.told) best = { time, told };
+    if (told >= TELLS) break;
+  }
+  await player.prepareFrame(best.time);
   return () => {
-    player(AT);
+    player(best.time);
     player.disposeTransitions();
   };
 };
 
+/** When a transition is drawn: the first moment that shows neither one shot alone nor a flat colour. */
+const MOMENTS = [1.95, 1.8, 1.65, 2.15, 2.3];
+const TELLS = 14;
+
+const apart = (a: Uint8ClampedArray, b: Uint8ClampedArray) => a.reduce((sum, value, i) => sum + Math.abs(value - b[i]!), 0) / (a.length * 0.75);
+
+function spread(frame: Uint8ClampedArray): number {
+  const greens = frame.filter((_, i) => i % 4 === 1);
+  const mean = greens.reduce((sum, value) => sum + value, 0) / greens.length;
+  return Math.sqrt(greens.reduce((sum, value) => sum + (value - mean) ** 2, 0) / greens.length);
+}
+
 const TILES = 3;
-const AT = 1.95;
 
 const animation: (slot: "in" | "out" | "combo") => Draw = (slot) => async (shot, id) => {
   await daylightRoom(shot);

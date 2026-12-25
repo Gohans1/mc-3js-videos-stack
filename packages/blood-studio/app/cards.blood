@@ -73,7 +73,8 @@ priv fn card(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, grid: app
                 if row.favorite { v.text_box("star", "★", .Fixed(star_w), .Fixed(18.0), look.star) }
             })
             let line = second_line(row, if lines.len() > 1 { lines[1].clone() } else { "" })
-            v.text_box("line", s.fonts.fitted(line, grid.picture_w - 8.0, app.SMALL), .Fill, .Fixed(16.0), if selected { look.on_accent } else { look.small })
+            let warned = row.content_id && row.note.is_empty()
+            v.text_box("line", s.fonts.fitted(line, grid.picture_w - 8.0, app.SMALL), .Fill, .Fixed(16.0), if selected { look.on_accent } else if warned { look.warning } else { look.small })
         })
     })
 }

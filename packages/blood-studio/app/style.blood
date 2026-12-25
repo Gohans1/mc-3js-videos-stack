@@ -53,6 +53,7 @@ pub struct Palette {
     pub soft: ui.StyleId
     pub small: ui.StyleId
     pub small_right: ui.StyleId
+    pub warning: ui.StyleId
     pub small_center: ui.StyleId
     /// A letter that stands for a picture.
     pub sign: ui.StyleId
@@ -116,6 +117,7 @@ pub fn palette(mut v: ui.View<app.Msg>) -> app.Palette {
         body: v.style(letters(app.BODY, INK))
         soft: v.style(letters(app.BODY, SOFT))
         small: v.style(letters(app.SMALL, FAINT))
+        warning: v.style(letters(app.SMALL, AMBER))
         small_right: v.style(ui.Style { text_align: .Some(.Right), ..letters(app.SMALL, FAINT) })
         small_center: v.style(ui.Style { text_align: .Some(.Center), ..letters(app.SMALL, FAINT) })
         sign: v.style(ui.Style { text_align: .Some(.Center), ..letters(app.SIGN, FAINT) })

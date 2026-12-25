@@ -79,14 +79,19 @@ priv fn drain_page(mut model: app.Model, mut viewer: Viewer, timing: bool) -> bo
         }
         let source = std.bytes.of_str(body)
         let event = std.json.Cursor.new(source.view_of())
-        let kind = try { event.opt_str("type")? ?? "" } catch { std.json.Bad { .. } => "" }
+        let kind = try { event.opt_str("type")? ?? "" } catch {
+            std.json.Bad { .. } => {
+                std.sys.Stdio.eprintln("viewer: a message this version does not read")
+                continue
+            }
+        }
         if kind == "ready" {
             let _ = model.live.insert(app.VIEWER_SLOT)
             viewer.ready = true
             changed = true
             if timing { std.sys.Stdio.eprintln("viewer ready at ${desktop.Glue.uptime_us() / 1000} ms") }
         } else if kind == "error" || kind == "warning" {
-            let reason = try { event.opt_str("reason")? ?? "" } catch { std.json.Bad { .. } => "" }
+            let reason = try { event.opt_str("reason")? ?? "" } catch { std.json.Bad { .. } => "no reason given" }
             // The page itself says so where the item would be.
             std.sys.Stdio.eprintln("viewer $kind: $reason")
         }
@@ -253,12 +258,12 @@ priv fn window_loop(args: Args, jobs: std.sync.Channel<desktop.Job>, replies: st
             let leased = r.take_slot(ix)
             if move leased is .Some(lw) {
                 defer r.restore_slot(ix, move lw)
-                if copied is .Some(text) && lw.sh.clipboard_write(text.clone()) {
+                if copied is .Some(text) && lw.sh.clipboard_write(text) {
                     app.receive(mut model, .Copied)
                     changed = true
                 }
                 loop {
-                    let reply = try { replies.try_recv()? } catch { _ => break }
+                    let .Ok(reply) = replies.try_recv() else { break }
                     changed = true
                     match move reply {
                         .Inbound { data } => app.receive(mut model, move data)

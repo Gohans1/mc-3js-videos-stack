@@ -47,7 +47,7 @@ pub fn moves() -> Vec<catalog.Move> {
         Move { from: "Look & FX/Shapes", to: "Text & shapes/Shapes" },
         Move { from: "Look & FX/Eases", to: "Timing/Eases" },
         Move { from: "Look & FX/Velocity", to: "Timing/Beat effects" },
-        Move { from: "Look & FX/Lenses", to: "Camera/Lenses" },
+        Move { from: "Look & FX/Lenses", to: "Camera/Focal lengths" },
         Move { from: "Look & FX/Camera shake", to: "Camera/Shake" },
         Move { from: "Look & FX/Adjustments", to: "Colour/Adjustments" },
         Move { from: "Look & FX/Looks", to: "Colour/Looks" },

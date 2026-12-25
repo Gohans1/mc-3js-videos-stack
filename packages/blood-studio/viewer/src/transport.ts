@@ -9,7 +9,8 @@ const STYLE = `
 .bv-transport input{flex:1;min-width:0;height:44px;margin:0;accent-color:#7b87f0;cursor:pointer}
 .bv-transport span{min-width:74px;text-align:right}`;
 
-const clock = (seconds: number) => {
+const clock = (seconds: number, tenths: boolean) => {
+  if (tenths) return `${(Math.floor(seconds * 10) / 10).toFixed(1)} s`;
   const whole = Math.floor(seconds);
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
 };
@@ -36,7 +37,7 @@ export function createTransport(root: HTMLElement, send: (command: ViewerCommand
 
   const show = (time: number, isPlaying: boolean) => {
     if (!held) slider.value = String(time);
-    const text = `${clock(time)} / ${clock(duration)}`;
+    const text = `${clock(time, duration < 10)} / ${clock(duration, duration < 10)}`;
     if (label.textContent !== text) label.textContent = text;
     if (playing === isPlaying) return;
     playing = isPlaying;

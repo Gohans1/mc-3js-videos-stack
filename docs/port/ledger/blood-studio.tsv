@@ -1,14 +1,21 @@
 path	disposition	state	note
+docs/port/friction/blood-studio.md	docs	done	
 docs/port/ledger/blood-studio.tsv	data	done	
 packages/blood-studio/.gitignore	data	done	
 packages/blood-studio/app/app.blood	blood	done	
+packages/blood-studio/app/cards.blood	blood	done	
 packages/blood-studio/app/grid.blood	blood	done	
 packages/blood-studio/app/grid_tests.blood	blood	done	
+packages/blood-studio/app/head.blood	blood	done	
 packages/blood-studio/app/host.blood	blood	done	
+packages/blood-studio/app/layout.blood	blood	done	
 packages/blood-studio/app/package.blood	blood	done	
+packages/blood-studio/app/panel.blood	blood	done	
 packages/blood-studio/app/rows.blood	blood	done	
+packages/blood-studio/app/sidebar.blood	blood	done	
 packages/blood-studio/app/state.blood	blood	done	
 packages/blood-studio/app/state_tests.blood	blood	done	
+packages/blood-studio/app/style.blood	blood	done	
 packages/blood-studio/app/text.blood	blood	done	
 packages/blood-studio/app/text_tests.blood	blood	done	
 packages/blood-studio/app/tree.blood	blood	done	
@@ -19,6 +26,7 @@ packages/blood-studio/catalog/catalog_tests.blood	blood	done	its Minecraft sourc
 packages/blood-studio/catalog/marks.blood	blood	done	
 packages/blood-studio/catalog/marks_tests.blood	blood	done	
 packages/blood-studio/catalog/package.blood	blood	done	
+packages/blood-studio/catalog/places.blood	blood	done	
 packages/blood-studio/catalog/query.blood	blood	done	its Minecraft sources go with minecraft-removal
 packages/blood-studio/catalog/registry.blood	blood	done	its Minecraft sources go with minecraft-removal
 packages/blood-studio/catalog/scan.blood	blood	done	
@@ -63,6 +71,7 @@ packages/blood-studio/perf/screen/targets/react-chrome.ts	blood	todo
 packages/blood-studio/perf/screen/types.ts	blood	todo	
 packages/blood-studio/perf/session.ts	blood	todo	
 packages/blood-studio/perf/stats.ts	blood	todo	
+packages/blood-studio/perf/targets/blood.ts	blood	todo	
 packages/blood-studio/perf/targets/react-slowed.ts	blood	todo	
 packages/blood-studio/perf/targets/react.ts	blood	todo	
 packages/blood-studio/perf/targets/types.ts	blood	todo	
@@ -146,6 +155,7 @@ packages/blood-studio/viewer/src/motion.ts	ts-host	todo	loadMotion works on live
 packages/blood-studio/viewer/src/registry.ts	ts-host	todo	KINDS: called in the page by blood-viewer.ts; Blood half for blood-studio/tools/pictures/plan.ts
 packages/blood-studio/viewer/src/session.ts	ts-host	todo	ViewerError, createSession: called in the page by blood-studio/viewer/src/kinds/texture.ts, blood-viewer.ts and 11 more; Blood half for files.ts and 1 more
 packages/blood-studio/viewer/src/stage.ts	webgpu	todo	
+packages/blood-studio/viewer/src/toolbar.ts	ts-host	todo	
 packages/blood-studio/viewer/src/transport.ts	ts-host	todo	createTransport: called in the page by blood-viewer.ts, on its document
 packages/blood-studio/viewer/test/follower.test.ts	ts-host	todo	tests Follower of blood-studio/viewer/src/follower.ts, by import
 packages/blood-studio/viewer/test/logic.test.ts	ts-host	todo	tests Clock of blood-studio/viewer/src/clock.ts; fetchBytes, fileUrl of blood-studio/viewer/src/files.ts; fitDistance of blood-studio/viewer/src/framing.ts and 2 more modules, by import; leave out the Minecraft case

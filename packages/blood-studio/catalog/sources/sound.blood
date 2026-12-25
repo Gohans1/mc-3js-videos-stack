@@ -69,7 +69,7 @@ impl catalog.Source for catalog.Sounds {
                 content_id = catalog.flag(m, "contentId")
             }
             let top = if kind == "bgm" { "Sound/Music" } else if kind == "mc" { "Minecraft legacy/Sounds" } else { "Sound/SFX" }
-            if !group.is_empty() { top = "$top/$group" }
+            if !group.is_empty() { top = "$top/${catalog.words(group)}" }
             let facts: Vec<protocol.Fact> = []
             if !origin.is_empty() { facts.push(catalog.fact("recording", origin)) }
             out.add(protocol.Record {

@@ -21,6 +21,7 @@ pub enum Reply {
 }
 
 const RETRY_S: i64 = 2
+const UNREACHED: str = "The studio server does not answer. Trying again…"
 
 /// The data of the `mark` event.
 @derive(std.Json)
@@ -30,7 +31,7 @@ priv struct Marked {
 }
 
 /// The data of the `hello` and `catalog` events.
-@derive(std.Json)
+@derive(std.Json, Copy)
 priv struct Version {
     version: u64
 }
@@ -55,11 +56,11 @@ priv fn picture(base: str, name: str, w: u32, h: u32) -> desktop.Reply
     try {
         let response = http.Client.execute(http.ClientRequest.get("$base/pic/$name.webp"))?.filter_status_ok()?
         let start = std.sys.Clock.now()
-        let out = scaled(response.body.view_of(), w, h)?
+        let .Ok(out) = try scaled(response.body.view_of(), w, h) else { return .PictureFailed { name: name.clone() } }
         let decode_us = (std.sys.Clock.now() - start) / 1000
         .Picture { name: name.clone(), w: out.w, h: out.h, rgba: out.pixels.clone(), decode_us }
     } catch {
-        _ => .PictureFailed { name: name.clone() }
+        http.ClientError.Request { .. } | http.ClientError.Response { .. } => .PictureFailed { name: name.clone() }
     }
 }
 
@@ -92,7 +93,7 @@ pub fn work(base: str, jobs: std.sync.Channel<desktop.Job>, replies: std.sync.Ch
                     tell(replies, .Folders { tree: index.tree.clone(), favorites: index.favorites, noted: index.noted })
                     tell(replies, .Changed)
                 } catch {
-                    _ => tell(replies, .Trouble { text: "The list of folders did not load." })
+                    http.ClientError.Request { .. } | http.ClientError.Response { .. } => tell(replies, .Trouble { text: "The list of folders did not load." })
                 }
             }
             .Load { generation, path, q, fav, noted, offset, limit } => {
@@ -102,7 +103,7 @@ pub fn work(base: str, jobs: std.sync.Channel<desktop.Job>, replies: std.sync.Ch
                     let page = response.json<protocol.Page>()?
                     tell(replies, .Rows { generation, offset, total: page.total, items: page.items.clone() })
                 } catch {
-                    _ => {
+                    http.ClientError.Request { .. } | http.ClientError.Response { .. } => {
                         std.sys.Clock.sleep(std.time.seconds(RETRY_S))
                         tell(replies, .RowsFailed { generation, offset })
                     }
@@ -118,7 +119,8 @@ pub fn work(base: str, jobs: std.sync.Channel<desktop.Job>, replies: std.sync.Ch
                     tell(replies, .Item { detail })
                     post(replies, .Show { uid: uid.clone(), command })
                 } catch {
-                    _ => tell(replies, .Trouble { text: "This item is no longer in the catalog." })
+                    http.ClientError.Response { .. } => tell(replies, .Trouble { text: "This item is no longer in the catalog." })
+                    http.ClientError.Request { .. } => tell(replies, .Trouble { text: UNREACHED })
                 }
             }
             .Mark { change } => {
@@ -128,7 +130,7 @@ pub fn work(base: str, jobs: std.sync.Channel<desktop.Job>, replies: std.sync.Ch
                     let detail = response.json<protocol.Detail>()?
                     tell(replies, .Item { detail })
                 } catch {
-                    _ => tell(replies, .Trouble { text: "The change was not saved." })
+                    http.ClientError.Request { .. } | http.ClientError.Response { .. } => tell(replies, .Trouble { text: "The change was not saved." })
                 }
             }
             .Picture { name, w, h } => post(replies, picture(base, name, w, h))
@@ -171,11 +173,13 @@ priv fn read_events(base: str, jobs: std.sync.Channel<desktop.Job>, replies: std
 
 /// Holds the server's event stream open, reconnecting until the scope is cancelled.
 pub fn listen(base: str, jobs: std.sync.Channel<desktop.Job>, replies: std.sync.Channel<desktop.Reply>)
-    needs { http.Tls, std.sys.Net, std.sys.Poll, std.sys.Clock, http.HostLookup, std.tasks.Tasks, desktop.Waker }
+    needs { http.Tls, std.sys.Net, std.sys.Poll, std.sys.Clock, http.HostLookup, desktop.Waker }
 {
     let version = 0u64
     while !std.tasks.scope_cancelled() {
-        try { read_events(base, jobs, replies, mut version)? } catch { _ => tell(replies, .Trouble { text: "The studio server does not answer. Trying again…" }) }
+        try { read_events(base, jobs, replies, mut version)? } catch {
+            http.ClientError.Request { .. } | http.ClientError.Response { .. } => tell(replies, .Trouble { text: UNREACHED })
+        }
         std.sys.Clock.sleep(std.time.seconds(1))
     }
 }
