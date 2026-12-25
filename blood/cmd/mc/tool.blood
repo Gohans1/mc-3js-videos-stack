@@ -42,7 +42,7 @@ priv enum Verb {
 @cli.Command(
     name: "mc blood",
     about: "Builds, checks, lints and tests the Blood code of this repository.",
-    after_help: "Work is incremental: a repeated run without changes takes about a second.\nBLOOD_JOBS (default 4) limits compiler threads; each step waits for 3 GB of free memory.",
+    after_help: "Work is incremental: a repeated run without changes takes about a second.\nCompilers run below normal priority. BLOOD_JOBS (default 4) limits their threads, and each step waits for 3 GB of free memory.",
 )
 priv struct ToolArgs {
     @cli.Command(default: "1500", help: "seconds one compiler run may take; finished work stays cached") timeout: u64,
@@ -200,6 +200,7 @@ pub fn tool(root: str, args: Vec<str>) -> u8 needs {
         .List(json) => { list(root, json)?; return 0 },
         _ => (),
     }
+    let priority = proc.step_back()
     let t = toolchain(root, parsed.timeout)?
     match parsed.verb {
         .Build { names, dev } => build(t, names, dev)?,
@@ -214,6 +215,7 @@ pub fn tool(root: str, args: Vec<str>) -> u8 needs {
         .Studio { desktop, dev, serve, port } => {
             if desktop { build_desktop(t, dev)? } else { build_studio(t)? }
             if serve {
+                proc.set_priority(priority)
                 let dist = std.path.join(root, "$STUDIO/dist")
                 let server = proc.inherit("$dist/server.exe", ["--port", "$port", "--dir", dist.clone()])
                 return try { proc.run(server)? } catch { std.sys.IoError { kind, .. } => fail stop("cannot start the server: $kind") }

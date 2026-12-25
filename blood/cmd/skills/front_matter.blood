@@ -1,16 +1,18 @@
-/// The one or two values a skill's YAML header is read for.
+/// The one or two values a skill's YAML header is read for. The headers are written for Claude's
+/// loose reader, and not all are YAML: `channel-dna/SKILL.md` has a value with a bare `: ` in it, which
+/// `pkg/yaml` refuses.
 namespace skills
 
 /// The header between the `---` lines, or the whole text without one.
 priv fn front_matter(text: str) -> str {
     let norm = text.replace("\r\n", "\n").replace("\r", "\n")
     if !norm.starts_with("---\n") { return norm }
-    let at: u64 = 3
+    let at: u64 = 4
     loop {
         let end = norm.find_from("\n---", at) ?? norm.len()
         if end >= norm.len() { return norm }
         let after = end + 4
-        if after == norm.len() || norm.byte(after) == '\n' { return if end < 4 { norm } else { norm[4..end].clone() } }
+        if after == norm.len() || norm.byte(after) == '\n' { return norm[4..end].clone() }
         at = end + 1
     }
 }
@@ -73,6 +75,12 @@ priv fn yaml_value(front: str, key: str) -> str {
     if style.folded { return fold(stripped) }
     let text = std.text.join(stripped, "\n")
     if style.keep { "$text\n" } else { text }
+}
+
+test "an empty header is not one: the search goes on to the next line of dashes" {
+    assert front_matter("---\n---\nname: a\n---\nbody") == "---\nname: a"
+    assert front_matter("---\n---\nname: a\n") == "---\n---\nname: a\n"
+    assert front_matter("---\n\n---\nbody") == ""
 }
 
 test "a header value is read on its line, folded and literal" {

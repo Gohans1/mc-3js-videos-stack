@@ -5,13 +5,20 @@ For a worker moving TypeScript, `.mjs` or Python of this repository to Blood 0.0
 ## One command to move, step by step
 
 1. `mc ledger list --category <yours> --state todo` prints your files.
-2. Run the old command from `E:\mc-webgpu\repo` and keep its output for `--help`, a wrong flag, a wrong word, `--json`, an empty result and a real result.
+2. Write a cases file: one line per case with the words after the command. Cover `--help`, a wrong flag, a wrong word, `--json`, an empty result and a real result. A line is plain words, or a JSON list when a word holds a space.
 3. Make `blood/cmd/<area>/` with `package.blood` (`entry: "<area>.main"`). It becomes `dist/bin/<area>.exe`. One program per area, not per command.
-4. Add a row to `routes()` in `blood/cmd/mc/routes.blood`: `Route { name: "voice:gen", program: "voice", lead: ["gen"] }`. Point the `package.json` script at `dist/bin/mc.exe voice:gen`.
-5. Compare stdout, stderr and exit code byte by byte with the old command.
-6. In the same commit delete the old file, its `.d.mts` and its ported test, and run `mc ledger sync`. If something else still imports the old file, leave it, and note who in the ledger row.
+4. Add a row to `routes()` in `blood/cmd/mc/routes.blood`: `Route { name: "voice:gen", program: "voice", lead: ["gen"] }`.
+5. Point every `package.json` script of the command at `dist/bin/mc.exe <name>`: the root one, and for a film command `templates/real-film/package.json` (`../../dist/bin/mc.exe <name>`). `git grep <old file>` finds the rest: `packages/live-studio/init.mjs` and test fixtures write film scripts too.
+6. Run `mc blood build <area> mc`. Without `mc` in it, `mc` does not know the new route and says so.
+7. Run `mc parity --cases <file> <command>`: it runs the old command in the original and the new one here and prints the first line that differs in output, error output or exit code. Use it for guarded commands (`find`, `check`, `at` and the rest) too: the guard refuses to pipe or save their output, and `parity` needs neither. The original is read only, so compare a command that writes files in two throwaway films instead.
+8. In the same commit delete the old file, its `.d.mts` and its ported test, then run `mc ledger removed <old files> --by <new file>` and `mc ledger sync --category <yours>`. If something else still imports the old file, leave it, and note who in the ledger row.
+9. Update what describes the command: `packages/live-studio/help.mjs`, `packages/live-studio/src/cli-catalog.ts` (its `target` and flags), the skills and `lessons/`. A new command needs a row in both.
 
 A command that is not in `routes()` yet still runs through `bun run`. There is no fallback from `mc` to an old script.
+
+**Which folder it runs in.** `mc` runs a command in the film around the caller when that film's `package.json` has a script of that name, and at the repository root otherwise. So a film command keeps its script in the film's `package.json`, and the root keeps its `wrong-place.mjs` line, which tells people to go into a film. Repository commands work from anywhere. Take the film with `film.need`, which also reads `--film`; take the root with `repo.root`, never from the current folder.
+
+**The guard.** `.claude/hooks/cli-guard.ts` refuses to cut the output of the film commands, whether `bun run` or `mc` starts them. It goes by the name, so a moved command stays guarded.
 
 ## Where code lives
 
@@ -26,7 +33,9 @@ Package names are unique in the whole workspace, so a general word (`app`, `serv
 
 ## Build and test
 
-On a fresh checkout run `mc.cmd blood setup`, then `mc.cmd blood build`. After that `dist\bin\mc.exe` is enough. It sets `LIB`, `INCLUDE` and `PATH` by itself.
+On a fresh checkout run `.\mc.cmd blood setup`, then `.\mc.cmd blood build` (`./mc.cmd` in Bash; without the dot most shells do not find it). After that `dist\bin\mc.exe` is enough. It sets `LIB`, `INCLUDE` and `PATH` by itself, and runs the compiler below normal priority.
+
+`mc` refuses a program whose source, or a library it uses, changed after the build: "built before the source changed", with the command to run.
 
 | Command | Time here |
 | --- | --- |
@@ -36,10 +45,13 @@ On a fresh checkout run `mc.cmd blood setup`, then `mc.cmd blood build`. After t
 | `mc blood build <program>` | 6-20 s; 2-4 times that with less than 3 GB of free memory |
 | `mc blood build <program> --dev` | 17 s the first time, 2 s after an edit; the program runs slower |
 | first `check` of a new checkout | 30 s to 6 min |
-| `mc blood studio` | 65 s |
+| `mc blood studio` | 65 s when most of it is cached; 12 min for the web part and 12 min for the rest on a new checkout of a busy computer |
 
 - `--timeout <seconds>` goes before the verb: `mc blood --timeout 3000 build`. Finished work stays cached, so run it again after a timeout.
 - `check` always covers the whole workspace. A broken package stops everyone, so commit only what checks.
+- This computer is shared. Set `BLOOD_JOBS=2`, run one heavy command at a time, and test one package at a time. `mc blood` itself waits until 3 GB of memory is free.
+- `mc blood lint` names the package of each finding. Fix those in yours; leave the others to their owner.
+- `mc ci` builds, checks and tests the Blood code and checks the ledger before lint, typecheck and the JavaScript tests, so a ported test still runs there.
 - The store in `.blood` grows to several hundred MB. It can be deleted at any time.
 - Pass folders to a bare `blood test`: a name can silently select nothing. `mc blood test` does that for you.
 - `mc.exe` may be rebuilt while it runs.
@@ -49,19 +61,22 @@ On a fresh checkout run `mc.cmd blood setup`, then `mc.cmd blood build`. After t
 
 | Need | Use |
 | --- | --- |
-| Options, words, `--film`, the exact messages of `cliArgs` | `args.read`, `args.take_film`, `args.number`, `args.second`, `Halt.report` |
+| Options, words, `--film`, the exact messages of `cliArgs` | `args.read` once, then only `given.words`, `.has`, `.value`, `.values`; `args.number`, `args.second` |
+| A command that reads its own words | `args.take_film`: answers `--help`, takes `--film` out and leaves the rest as typed |
+| End a program: help, a wrong word, a file error, a closed pipe | `args.halted`, `args.io_failed` (see Main program) |
 | The film folder a command works on | `film.need` |
 | The repository root | `repo.root` |
 | Write a file that others read or watch | `files.write` (whole or not at all, retries while Windows holds the target) |
 | Take turns on a file with JavaScript tools | `files.with_lock` (same lock files as `safe-fs.mjs`) |
-| Use the GPU | `gpu_lock.with_gpu` (same queue as `gpu-lock.mjs`) |
-| Start a program with this program's input and output | `proc.inherit`, `proc.exit_code` |
+| Use the GPU | `gpu_lock.with_gpu` (same queue as `gpu-lock.mjs`). It reads `LIVE_GPU_LOCK_TIMEOUT_MS` and `LIVE_GPU_MIN_FREE_VRAM_MB` itself; a value in `Ask` wins over them |
+| Start a program with this program's input and output | `proc.run(proc.inherit(program, args))`: Ctrl-C reaches it, it ends when this program does, and what it detached on purpose lives on |
 | Read a program's output | `proc.inherit`, then `cmd.stdout = .Capture` and `std.sys.Process.run_status(cmd)` |
 | Free memory, CPU use, whether a process lives | `proc.free_mb`, `proc.usage`, `proc.alive` |
+| Heavy work that must not slow the computer | `proc.step_back` before starting it |
 | JSON files that must stay byte-equal | `js.stringify(x, 2)`, `js.compact` (timeline files) |
 | Read loose JSON | `js.json.get`, `.str`, `.number`, `.whole` |
 | Numbers, dates and text as JavaScript prints them | `js.number`, `js.iso`, `js.text.length`, `.take`, `.pad_end` |
-| Windows paths | `js.path.join`, `.parent`, `.name`, `.relative`, `.posix` |
+| Windows paths, as `node:path` has them | `js.path.absolute`, `.resolve`, `.join`, `.parent`, `.name`, `.relative`; `.posix` for printing |
 
 Signatures: `blood map --sig --all args` (any namespace, `std.Vec` and `std.sys.Fs` too). Look there and in the first-party packages (`image`, `audio`, `flac`, `zip`, `bsqlite`, `http`, `svg`, `xml`, `yaml`, `watch`, `ui` and more, in `E:\mc-webgpu\ref\blood\pkg`) before writing your own.
 
@@ -81,8 +96,8 @@ Add a library when a second package needs it, not before.
 | `` `${x}` `` with a float | `"${js.number(x)}"`: plain `$x` prints `1.0` |
 | `Array.sort()` | `.sort()` sorts by bytes. Same order for ASCII; differs from JavaScript above U+FFFF |
 | `localeCompare` | Nothing equal. Check what the list holds; ASCII lower case sorts the same |
-| `path.resolve(x)` | `js.path.join(cwd, x)` |
-| `spawn` with `stdio: "inherit"` | `proc.inherit`. A program that gets a time limit (`cmd.timeout_ns`) also dies with this one |
+| `path.resolve(x)`, `path.resolve(dir, x)` | `js.path.absolute(x)`, `js.path.resolve(dir, x)`. `js.path.join` is `path.join`: an absolute `x` does not start over |
+| `spawn` with `stdio: "inherit"` | `proc.run`, not `std.sys.Process.run_status`: killing this program would leave the child running |
 | `Promise.all` | `std.tasks` in a function; `provide { std.tasks.PoolTasks }` in `main` |
 | `setInterval` watching something | a loop with `std.sys.Clock`, so a test can use `std.sys.Clock.Test` |
 | module state (`let cache`) | a value passed in, or a service layer with `std.sync.Shared` |
@@ -110,22 +125,23 @@ const HELP: str = """
 
 priv fn run(argv: Vec<str>) -> str needs { std.sys.Fs, std.sys.Process } fails { args.Halt } {
     let given = args.read(args.Rules { help: HELP, options: ["--loud"], words: .Some(1) }, argv)?
-    let .Some(name) = given.words(["--loud"], []).get_cloned(0) else { fail args.wrong("who?") }
+    let .Some(name) = given.words.get_cloned(0) else { fail args.wrong("who?") }
     "Hello $name${if given.has("--loud") { "!" } else { "" }}\n"
 }
 
-pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+pub fn main() -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } {
     try {
         std.sys.Stdio.write_out(run(std.os.args())?)?
         0
     } catch {
-        args.Halt { code, out, err } => args.Halt { code, out: out.clone(), err: err.clone() }.report(),
-        std.sys.IoError { .. } => 1,
+        args.Halt { code, out, err } => args.halted(code, out, err),
+        std.sys.IoError { kind, path } => args.io_failed(kind, path),
     }
 }
 ```
 
 - `run` returns its text, so tests call it without a process.
+- Keep the two `catch` lines as they are. They print every error, and a reader that went away (`mc hello x | head -1`) is no failure.
 - A long job writes as it goes. Give it `std.sys.Stdio` and test with `std.sys.Stdio.Null`.
 - A program that calls Windows itself (`proc.free_mb`, `gpu_lock`) wraps the body of `main` in `provide { proc.Kernel } { .. }`: `main` may not name it in `needs`.
 
@@ -140,9 +156,9 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.St
 ## Traps
 
 - `main` in `package.blood` is `"<name>.main"`, not `"<name>"`: the short form fails after minutes.
-- `std.path` is POSIX even on Windows. Use `js.path`.
+- `std.path` is POSIX even on Windows. Use `js.path` for paths of this machine.
 - `std.sys.Fs.resolve(".")` is the current folder. `std.sys.cwd()` needs a foreign-code permission.
-- `$` in any string starts a value; write `$$`. A `"""` string keeps its last line end.
+- `$` in any string starts a value; write `$$`. A `"""` string has no line end after its last line: add `\n` where the old output had one (`args.read` does that for `--help`).
 - A slice of a string that is returned or stored needs `.clone()`.
 - `x ?? y` lends from `x`: write `x.clone() ?? y` when the result is kept.
 - A `const` list is an array without `contains`. Use a function that returns `Vec<str>`.
@@ -154,11 +170,23 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.St
 
 ## Ledger
 
-`mc ledger` fails when a file has no row or a row has no file, and prints what is left. Each category has its own file in `docs/port/ledger`, so workers do not collide.
+`mc ledger` proves that the port is complete, so it refuses what it can show to be untrue:
 
-- `mc ledger set <path> --as ts-host --note "<what blocks it>"` changes or adds a row. A folder changes every row in it.
-- `mc ledger set <path> --state done` when a file that stays (`webgpu`, `ts-host`, `keep`, `docs`) is finished and checked. A `blood` row never becomes `done` on an old file: delete the file and run `mc ledger sync`.
-- The first dispositions were made by reading imports and content in bulk, not every line. If a file says otherwise, change its row.
+- a file without a row, and a row without a file;
+- a file of the original that is gone without a word in `docs/port/ledger-removed.tsv`, or whose replacement does not exist;
+- `ts-host` or `keep` without a reason, or with the same reason as another file: write what is true of that one file (`createDesk builds three.js Mesh; ..`), not "three.js code" or "hard";
+- `minecraft`, and code marked `data`, `docs` or `delete`, without a reason;
+- `done` while the note says "leave out", the file still uses WebGL, or a document names a removed file.
+
+Each category has its own file in `docs/port/ledger`, so workers do not collide. New files go to the category that owns them, not to `blood-core`.
+
+- `mc ledger set <path> --as ts-host --note "<what blocks it>"` changes a row and prints it. A folder changes every row in it, except to `done`, which is said of one file at a time. A new file needs `--as` and `--category`.
+- `mc ledger set <path> --state done` when a file that stays (`webgpu`, `ts-host`, `keep`, `docs`) is finished and checked. A `blood` row never becomes `done` on an old file: delete the file.
+- `mc ledger removed <path> --by <new path>`, or `--note "<why nothing replaces it>"`, after you delete an original file.
+- `mc ledger sync --category <yours>` adds your new `.blood` and `.md` files and drops the rows of deleted `.blood` files.
+- A command is `blood` even when it needs a module only JavaScript has: keep that one call in a script, `ts-host`, and write the rest in Blood.
+- A module that both the film page and Blood code need stays `ts-host` and `todo` until its Blood half exists and a test holds the two equal. Its note names who needs it.
+- The reasons were written from each file's exports, imports and importers, not by reading every line. If a file says otherwise, change its row.
 
 ## Measured on the two commands moved first
 

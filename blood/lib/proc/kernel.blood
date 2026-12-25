@@ -33,6 +33,9 @@ priv struct JobLimits {
 pub extern service Kernel {
     priv fn memory_status(mut s: MemoryStatus) -> i32 = "GlobalMemoryStatusEx";
     priv fn open_process(access: u32, inherit: i32, pid: u32) -> u64 = "OpenProcess";
+    priv fn this_process() -> u64 = "GetCurrentProcess";
+    priv fn priority(handle: u64) -> u32 = "GetPriorityClass";
+    priv fn set_priority(handle: u64, class: u32) -> i32 = "SetPriorityClass";
     priv fn close_handle(handle: u64) -> i32 = "CloseHandle";
     priv fn exit_code(handle: u64, mut code: u32) -> i32 = "GetExitCodeProcess";
     priv fn process_times(

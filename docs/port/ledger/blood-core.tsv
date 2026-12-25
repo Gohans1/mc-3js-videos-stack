@@ -45,6 +45,8 @@ blood/cmd/mc/studio.blood	blood	done
 blood/cmd/mc/tool.blood	blood	done	
 blood/cmd/mc/toolchain.blood	blood	done	
 blood/cmd/mc/webview2.blood	blood	done	
+blood/cmd/parity/main.blood	blood	done	
+blood/cmd/parity/package.blood	blood	done	
 blood/cmd/skills/front_matter.blood	blood	done	
 blood/cmd/skills/guides.blood	blood	done	
 blood/cmd/skills/main.blood	blood	done	
@@ -83,6 +85,7 @@ blood/lib/proc/child.blood	blood	done
 blood/lib/proc/kernel.blood	blood	done	
 blood/lib/proc/memory.blood	blood	done	
 blood/lib/proc/package.blood	blood	done	
+blood/lib/proc/priority.blood	blood	done	
 blood/lib/proc/process.blood	blood	done	
 blood/lib/proc/run.blood	blood	done	
 blood/lib/repo/package.blood	blood	done	

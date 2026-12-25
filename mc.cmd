@@ -24,7 +24,7 @@ if %TRIES% geq 180 echo mc: less than 3000 MB of memory was free for 15 minutes>
 ping -n 6 127.0.0.1 >nul
 goto memory
 :build
-blood build mc.main --release -o dist\bin\mc.exe >&2
+start "" /belownormal /b /wait blood build mc.main --release -o dist\bin\mc.exe >&2
 if errorlevel 1 popd & exit /b 1
 rem The second build is a cached one: it notes which source the program came from.
 dist\bin\mc.exe blood build mc >&2
