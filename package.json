@@ -80,6 +80,7 @@
     "tools:trees": "bun packages/live-studio/wrong-place.mjs tools:trees",
     "tools:map": "bun packages/live-studio/wrong-place.mjs tools:map",
     "tools:physics": "bun packages/live-studio/wrong-place.mjs tools:physics",
+    "physics:cues": "dist/bin/mc.exe physics:cues",
     "eval:find": "bun scripts/evals/find/run.ts",
     "eval:lessons": "bun scripts/evals/lessons/run.ts",
     "eval:load": "bun scripts/evals/load/run.ts",

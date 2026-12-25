@@ -1,0 +1,214 @@
+/// Which hits of a physics track sound, when and how loud.
+namespace physics_cues
+
+/// The part of `PhysicsTrack` (`film-physics/src/types.ts`) that sounds need.
+@derive(std.Json)
+pub struct Track {
+    seed: Option<f64>
+    bodies: Map<str, Body>
+    events: Vec<Hit>
+}
+
+@derive(std.Json)
+pub struct Body { group: Option<str> }
+
+@derive(std.Json)
+pub struct Hit {
+    t: f64
+    kind: str
+    body: str
+    other: Option<str>
+    speed: f64
+    impulse: f64
+    pos: Vec<f64>
+    tag: Option<str>
+}
+
+/// A filter left out takes everything; `kind` to `tag` hold one name or a list of them.
+@derive(std.Json)
+@std.Json(rename_all: "camelCase", deny_unknown_fields: true)
+pub struct Rule {
+    name: str
+    kind: Option<std.json.Value>
+    body: Option<std.json.Value>
+    other: Option<std.json.Value>
+    /// The group of the body that hit.
+    group: Option<std.json.Value>
+    tag: Option<std.json.Value>
+    min_speed: Option<f64>
+    max_speed: Option<f64>
+    min_impulse: f64 = 0.0
+    /// Of two hits closer than this many seconds only the harder one sounds.
+    min_gap: f64 = 0.08
+    max_count: Option<u64>
+    min_gain: f64 = -24.0
+    max_gain: f64 = -2.0
+    rate_jitter: f64 = 0.0
+    track: Option<str>
+    spatial: bool = true
+}
+
+@derive(std.Json)
+pub struct Spot { at: Vec<f64> }
+
+/// One `sfx` row of `audio.json`.
+@derive(std.Json)
+pub struct Row {
+    at: f64
+    name: str
+    gain: f64
+    @std.Json(omit_empty: true)
+    rate: Option<f64>
+    @std.Json(omit_empty: true)
+    track: Option<str>
+    @std.Json(omit_empty: true)
+    spatial: Option<Spot>
+}
+
+pub struct Cue { row: Row, hit: Hit }
+
+/// `Math.round(x * 10^places) / 10^places`, without a negative zero.
+pub fn round(x: f64, places: u64) -> f64 {
+    let scale: f64 = 1.0
+    for _ in 0..places { scale *= 10.0 }
+    let whole = (x * scale).floor()
+    if x * scale - whole >= 0.5 { whole += 1.0 }
+    if whole == 0.0 { 0.0 } else { whole / scale }
+}
+
+/// Draw `n`, counted from 1, of `mulberry32(seed)`; `mulberryAt` in `film-physics/src/materials.ts`.
+pub fn mulberry_at(seed: u64, n: u64) -> f64 {
+    let low: u64 = 0xffff_ffff
+    let state = ((seed & low) + (n & low) * 0x6d2b_79f5) & low
+    let t = ((state ^ (state >> 15)) * (state | 1)) & low
+    t = ((t + (((t ^ (t >> 7)) * (t | 61)) & low)) & low) ^ t
+    (t ^ (t >> 14)).to_f64() / 4294967296.0
+}
+
+priv fn takes(wanted: Option<std.json.Value>, given: Option<str>) -> bool {
+    let .Some(want) = wanted else { return true }
+    let .Some(name) = given else { return false }
+    match want {
+        .Str(one) => one == name,
+        .List(items) => {
+            for i in 0..items.len() { if items.get(i) is .Str(one) && one == name { return true } }
+            false
+        },
+        _ => false,
+    }
+}
+
+priv fn is_names(wanted: Option<std.json.Value>) -> bool {
+    match wanted {
+        .None | .Some(.Str(_)) => true,
+        .Some(.List(items)) => {
+            for i in 0..items.len() { if !(items.get(i) is .Str(_)) { return false } }
+            true
+        },
+        _ => false,
+    }
+}
+
+/// The filter that is neither a name nor a list of names.
+pub fn Rule.bad_filter(r: Rule) -> Option<str> {
+    if !is_names(r.kind) { return .Some("kind") }
+    if !is_names(r.body) { return .Some("body") }
+    if !is_names(r.other) { return .Some("other") }
+    if !is_names(r.group) { return .Some("group") }
+    if !is_names(r.tag) { return .Some("tag") }
+    .None
+}
+
+priv fn Rule.hears(r: Rule, hit: Hit, group: Option<str>) -> bool {
+    takes(r.kind, .Some(hit.kind.clone())) && takes(r.body, .Some(hit.body.clone())) && takes(r.other, hit.other)
+        && takes(r.group, group) && takes(r.tag, hit.tag)
+        && hit.speed >= (r.min_speed ?? 0.0) && hit.impulse >= r.min_impulse
+}
+
+priv fn force(hit: Hit) -> f64 { if hit.impulse > 0.0 { hit.impulse } else { hit.speed } }
+
+/// Louder with the square root of the speed, from `min_gain` at `min_speed` to `max_gain` at `max_speed`.
+priv fn Rule.gain(r: Rule, hit: Hit) -> f64 {
+    let slow = r.min_speed ?? 0.4
+    let fast = std.f64.max(slow + 0.0001, r.max_speed ?? 10.0)
+    let part = std.f64.max(0.0, std.f64.min(1.0, (hit.speed - slow) / (fast - slow)))
+    round(r.min_gain + (r.max_gain - r.min_gain) * part.sqrt(), 2)
+}
+
+priv fn group_of(track: Track, body: str) -> Option<str> {
+    match track.bodies.get_view(body) { .Some(b) => b.group.clone(), .None => .None }
+}
+
+/// The hits that sound under one rule, in order of time; `hits` is in that order already.
+priv fn Rule.pick(r: Rule, track: Track, hits: Vec<Hit>) -> Vec<Hit> {
+    let kept: Vec<Hit> = []
+    for hit in hits {
+        if !r.hears(hit, group_of(track, hit.body)) { continue }
+        let last = kept.len()
+        if last > 0 && r.min_gap > 0.0 && hit.t - kept[last - 1].t < r.min_gap {
+            if force(hit) > force(kept[last - 1]) { kept[last - 1] = hit.clone() }
+            continue
+        }
+        kept.push(hit.clone())
+    }
+    if r.max_count is .Some(most) && kept.len() > most {
+        kept.sort_by { a, b => force(b).cmp(force(a)) }
+        kept = kept[..most].to_vec()
+        kept.sort_by { a, b => a.t.cmp(b.t) }
+    }
+    kept
+}
+
+pub fn cues(track: Track, rules: Vec<Rule>, seed: u64) -> Vec<Cue> {
+    let hits = track.events.clone()
+    hits.sort_by { a, b => a.t.cmp(b.t) }
+    let out: Vec<Cue> = []
+    let draws: u64 = 0
+    for rule in rules {
+        for hit in rule.pick(track, hits) {
+            let rate: Option<f64> = .None
+            if rule.rate_jitter > 0.0 {
+                draws += 1
+                let swing = (mulberry_at(seed, draws) * 2.0 - 1.0) * rule.rate_jitter
+                rate = .Some(round(std.f64.max(0.1, std.f64.min(10.0, 1.0 + swing)), 3))
+            }
+            let spatial: Option<Spot> = .None
+            if rule.spatial { spatial = .Some(Spot { at: [round(x, 3) for x in hit.pos] }) }
+            let row = Row {
+                at: std.f64.max(0.0, round(hit.t, 4)),
+                name: rule.name.clone(),
+                gain: rule.gain(hit),
+                rate,
+                track: rule.track.clone(),
+                spatial,
+            }
+            out.push(Cue { row, hit: hit.clone() })
+        }
+    }
+    out.sort_by { a, b => a.row.at.cmp(b.row.at) }
+    out
+}
+
+/// `x.toFixed(places)`, for up to 3 places.
+pub fn fixed(x: f64, places: u64) -> str {
+    let text = js.number(js.rounded(x, places))
+    if x < 0.0 && !text.starts_with("-") { text = "-$text" }
+    if places > 0 && !text.contains(".") { text = "$text." }
+    let have = text.len() - 1 - (text.find(".") ?? text.len() - 1)
+    "$text${"0".repeat(places - have)}"
+}
+
+pub fn Cue.line(c: Cue) -> str {
+    let hit = c.hit
+    let rate = if c.row.rate is .Some(rate) { " rate=${fixed(rate, 3)}" } else { "" }
+    let other = if hit.other is .Some(other) && !other.is_empty() { " -> $other" } else { "" }
+    let sound = "t=${fixed(c.row.at, 3)}s ${c.row.name} gain=${fixed(c.row.gain, 1)}dB$rate"
+    "  $sound (${hit.kind} ${hit.body}$other v=${fixed(hit.speed, 2)}m/s)"
+}
+
+pub fn summary(cues: Vec<Cue>) -> str {
+    if cues.is_empty() { return "0 audio cues" }
+    let lines: Vec<str> = ["${cues.len()} audio cue${if cues.len() == 1 { "" } else { "s" }}:"]
+    for cue in cues { lines.push(cue.line()) }
+    std.text.join(lines, "\n")
+}

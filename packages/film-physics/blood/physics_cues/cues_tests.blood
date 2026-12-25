@@ -1,0 +1,115 @@
+namespace physics_cues
+
+priv fn hit(t: f64, kind: str, body: str, speed: f64, impulse: f64) -> Hit {
+    Hit { t, kind: kind.clone(), body: body.clone(), other: .None, speed, impulse, pos: [0.4, 1.0, -0.0001], tag: .None }
+}
+
+/// The hits of `makeSampleTrack` in `film-physics/src/play.test.ts`.
+priv fn sample() -> Track {
+    let bodies: Map<str, Body> = Map.new()
+    bodies.insert("boxA", Body { group: .None })
+    bodies.insert("splinter_0", Body { group: .Some("splinters") })
+    bodies.insert("splinter_1", Body { group: .Some("splinters") })
+    Track {
+        seed: .Some(42.0),
+        bodies,
+        events: [
+            hit(0.25, "break", "door", 3.1, 14.0),
+            hit(0.6, "contact", "boxA", 5.5, 22.0),
+            hit(0.61, "contact", "splinter_0", 1.2, 0.8),
+            hit(0.62, "contact", "splinter_1", 7.4, 2.1),
+            hit(0.63, "contact", "splinter_0", 4.0, 1.4),
+        ],
+    }
+}
+
+priv fn rules(text: str) -> Vec<Rule> fails { std.json.Bad } { std.json.decode<Vec<Rule>>(text)? }
+
+const BREAK_AND_DEBRIS: str = "[{\"name\":\"wood-break\",\"kind\":\"break\",\"minGap\":0.05,\"minGain\":-10,\"maxGain\":-1,\"rateJitter\":0.08,\"track\":\"sfx-main\"},{\"name\":\"debris-hit\",\"kind\":\"contact\",\"group\":\"splinters\",\"minGap\":0.005,\"maxCount\":1,\"minSpeed\":1,\"maxSpeed\":8,\"minGain\":-20,\"maxGain\":-4,\"track\":\"sfx-main\"}]"
+
+test "cues are debounced and capped keeping the loudest hits, and audio.json takes the rows" {
+    let found = cues(sample(), rules(BREAK_AND_DEBRIS)?, 42)
+    assert found.len() == 2
+    assert found[0].row.name == "wood-break"
+    let .Some(spot) = found[0].row.spatial else { assert false; return }
+    assert spot.at == [0.4, 1.0, 0.0]
+    assert found[1].row.name == "debris-hit"
+    assert found[1].hit.body == "splinter_1"
+    assert summary(found).contains("wood-break")
+    let rows: Vec<Row> = [cue.row.clone() for cue in found]
+    let text = js.stringify(rows, 0)?
+    provide { std.sys.Host } {
+        let code = "const { SoundTimeline } = await import('./packages/live-studio/src/contract.ts'); const parsed = SoundTimeline.parse({ beds: [], sfx: $text, tracks: [{ id: 'sfx-main', name: 'SFX', role: 'impact' }] }); process.stdout.write(String(parsed.sfx.length))"
+        let cmd = proc.inherit("bun", ["-e", code])
+        cmd.stdout = .Capture
+        assert std.sys.Process.run_status(cmd)?.stdout == "2"
+    }
+}
+
+test "of two close hits the harder one stays, and the gap counts from it" {
+    let track = sample()
+    track.events = [
+        hit(0.30, "contact", "door", 1.0, 2.0),
+        hit(0.10, "contact", "door", 9.0, 1.0),
+        hit(0.15, "contact", "door", 1.0, 3.0),
+        hit(0.22, "contact", "door", 1.0, 3.0),
+    ]
+    let found = cues(track, rules("[{\"name\":\"a\"}]")?, 1)
+    assert [cue.row.at for cue in found] == [0.15, 0.3]
+    assert cues(track, rules("[{\"name\":\"a\",\"minGap\":0}]")?, 1).len() == 4
+    assert cues(track, rules("[{\"name\":\"a\",\"maxCount\":0}]")?, 1).is_empty()
+}
+
+test "a filter takes one name or a list, and a hit without that field never matches it" {
+    let track = sample()
+    track.events[0].tag = .Some("latch")
+    assert cues(track, rules("[{\"name\":\"a\",\"kind\":[\"break\",\"stop\"]}]")?, 1).len() == 1
+    assert cues(track, rules("[{\"name\":\"a\",\"tag\":\"latch\"}]")?, 1).len() == 1
+    assert cues(track, rules("[{\"name\":\"a\",\"other\":\"floor\"}]")?, 1).is_empty()
+    assert cues(track, rules("[{\"name\":\"a\",\"group\":[]}]")?, 1).is_empty()
+    assert rules("[{\"name\":\"a\",\"tag\":[1]}]")?[0].bad_filter() == Option.Some("tag")
+}
+
+test "a rule's misspelled key is refused" {
+    let answer = try rules("[{\"name\":\"a\",\"mingap\":0.1}]")
+    assert answer is .Err(_)
+}
+
+test "the draws, the rounding and the fixed digits are the JavaScript ones" {
+    provide { std.sys.Host } {
+        let code = "import { mulberryAt, roundNum } from './packages/film-physics/src/materials.ts'; const out = []; for (const seed of [0, 1, 42, 4294967295, 123456789]) for (const n of [1, 2, 3, 1000, 70000]) out.push(mulberryAt(seed, n)); for (const x of [0, 0.00005, -0.00005, 1.00005, -2.34565, 12.5, -0.5, 1e-9]) out.push(roundNum(x, 4), roundNum(x, 0)); process.stdout.write(JSON.stringify([out, [0, -0.04, 1, -1.49, 2.345, 12.95, 0.0005].flatMap((x) => [1, 2, 3].map((d) => x.toFixed(d)))]))"
+        let cmd = proc.inherit("bun", ["-e", code])
+        cmd.stdout = .Capture
+        let theirs = std.sys.Process.run_status(cmd)?.stdout
+        let numbers: Vec<f64> = []
+        for seed in [0u64, 1, 42, 4294967295, 123456789] { for n in [1u64, 2, 3, 1000, 70000] { numbers.push(mulberry_at(seed, n)) } }
+        for x in [0.0f64, 0.00005, -0.00005, 1.00005, -2.34565, 12.5, -0.5, 0.000000001] {
+            numbers.push(round(x, 4))
+            numbers.push(round(x, 0))
+        }
+        let texts: Vec<str> = []
+        for x in [0.0f64, -0.04, 1.0, -1.49, 2.345, 12.95, 0.0005] { for places in 1..4 { texts.push(fixed(x, places)) } }
+        assert theirs == "[${js.stringify(numbers, 0)?},${js.stringify(texts, 0)?}]"
+    }
+}
+
+test "the command prints the cues and the rows, and says what is wrong with its files" {
+    provide { std.sys.MemFs, std.sys.SystemProcess } {
+        std.sys.write_text("track.json", "{\"version\":1,\"seed\":42,\"bodies\":{\"door\":{\"poses\":[]}},\"events\":[{\"t\":0.25,\"kind\":\"break\",\"body\":\"door\",\"other\":\"post\",\"speed\":4.1818,\"impulse\":92,\"pos\":[0.45,1.033,0]}]}")?
+        std.sys.write_text("rules.json", "[{\"name\":\"snap\",\"minGain\":-4,\"maxGain\":0}]")?
+        std.sys.write_text("wrong.json", "[{\"name\":\"snap\",\"kind\":3}]")?
+        let rows = "[{\"at\":0.25,\"name\":\"snap\",\"gain\":-1.49,\"spatial\":{\"at\":[0.45,1.033,0]}}]\n"
+        assert answer(["track.json", "--rules", "rules.json", "--json"])? == rows
+        assert answer(["track.json", "--rules", "rules.json"])?
+            == "1 audio cue:\n  t=0.250s snap gain=-1.5dB (break door -> post v=4.18m/s)\naudio.json sfx rows: $rows"
+        for (line, why) in [
+            ("track.json", "--rules FILE is needed"),
+            ("track.json --rules wrong.json", "kind of snap is a name or a list of names"),
+            ("rules.json --rules rules.json", "rules.json: expected"),
+            ("none.json --rules rules.json", "cannot read none.json"),
+        ] {
+            let refused = try answer(line.split_whitespace())
+            if refused is .Err(h) { assert h.err.contains(why) } else { assert false }
+        }
+    }
+}

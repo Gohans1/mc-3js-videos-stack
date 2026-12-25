@@ -22,6 +22,7 @@
     "tools:trees": "bun ../../scripts/tools/bake-trees.ts",
     "tools:map": "python ../../scripts/tools/bake-map.py",
     "tools:physics": "bun ../../scripts/tools/bake-physics.ts",
+    "physics:cues": "../../dist/bin/mc.exe physics:cues",
     "studio": "bun node_modules/live-studio/src/live.mjs __PORT__",
     "studio:lite": "bun node_modules/live-studio/src/lite.mjs",
     "notes": "bun node_modules/live-studio/notes.mjs",

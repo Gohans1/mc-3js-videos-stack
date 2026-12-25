@@ -1,12 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import * as THREE from "three";
 
-import { extractAudioCues, formatCueSummary, toAudioJsonSfx } from "./audio.ts";
 import { landOn, scoreRestTarget, shiftTrack, sweep } from "./direct.ts";
-import { MATERIALS, mulberry32, roundNum, toQuat } from "./materials.ts";
+import { MATERIALS, mulberry32, mulberryAt, roundNum, toQuat } from "./materials.ts";
 import { bindInstancedMesh, bindMeshes, createPhysicsTrack, verifyRewind } from "./play.ts";
 import type { BodyPose, PhysicsTrack } from "./types.ts";
-import { SoundTimeline } from "../../live-studio/src/contract.ts";
 
 function makeSampleTrack(): PhysicsTrack {
   const frames = 61;
@@ -64,6 +62,11 @@ describe("materials and math helpers", () => {
     const seqB = [b(), b(), b(), b(), b()];
     expect(seqA).toEqual(seqB);
     expect(seqA.every((v) => v >= 0 && v < 1)).toBe(true);
+  });
+
+  test("mulberryAt names any draw without making the generator", () => {
+    const draw = mulberry32(1337);
+    for (let n = 1; n <= 20; n++) expect(mulberryAt(1337, n)).toBe(draw());
   });
 
   test("roundNum normalizes negative zero and respects precision", () => {
@@ -244,47 +247,25 @@ describe("direct art-direction helpers and audio extraction", () => {
     expect(res.best.score).toBe(0);
   });
 
-  test("extractAudioCues debounces, caps keeping loudest hits, and passes SoundTimeline schema", () => {
+  test("body() samples like sample(), and a reused pose or event list holds nothing old", () => {
+    const player = createPhysicsTrack(makeSampleTrack());
+    const pose: BodyPose = { pos: [9, 9, 9], quat: [9, 9, 9, 9], visible: false };
+    for (const name of player.bodyNames) {
+      const at = player.body(name);
+      for (const t of [0.8, 0, 0.3, -1, 2, 0.51]) {
+        expect(at(t, pose)).toBe(pose);
+        expect(pose).toEqual(player.sample(name, t));
+      }
+    }
+    expect(() => player.body("ghost")).toThrow(/Unknown physics body "ghost"/);
+    const events = player.eventsIn(0, 1);
+    expect(events.length).toBe(5);
+    expect(player.eventsIn(0.2, 0.3, undefined, events)).toBe(events);
+    expect(events.map((e) => e.kind)).toEqual(["break"]);
+  });
+
+  test("eventsIn and firstEvent find events by time, kind and speed", () => {
     const track = makeSampleTrack();
-    const cues = extractAudioCues(track, [
-      {
-        name: "wood-break",
-        kind: "break",
-        minGap: 0.05,
-        minGain: -10,
-        maxGain: -1,
-        rateJitter: 0.08,
-        track: "sfx-main",
-      },
-      {
-        name: "debris-hit",
-        kind: "contact",
-        group: "splinters",
-        minGap: 0.005,
-        maxCount: 1,
-        minSpeed: 1,
-        maxSpeed: 8,
-        minGain: -20,
-        maxGain: -4,
-        track: "sfx-main",
-      },
-    ]);
-
-    expect(cues.length).toBe(2);
-    expect(cues[0]!.name).toBe("wood-break");
-    expect(cues[0]!.spatial?.at).toEqual([0.4, 1, 0]);
-    expect(cues[1]!.name).toBe("debris-hit");
-    expect(cues[1]!.event.body).toBe("splinter_1");
-
-    const sfxRows = toAudioJsonSfx(cues);
-    const parsed = SoundTimeline.parse({
-      beds: [],
-      sfx: sfxRows,
-      tracks: [{ id: "sfx-main", name: "SFX", role: "impact" }],
-    });
-    expect(parsed.sfx.length).toBe(2);
-    expect(formatCueSummary(cues)).toContain("wood-break");
-
     const player = createPhysicsTrack(track);
     expect(player.eventsIn(0.6, 0.62, { kind: "contact" }).length).toBe(3);
     expect(player.firstEvent({ kind: "break" })?.tag).toBeUndefined();

@@ -1,0 +1,44 @@
+[
+  {
+    "name": "latch-snap",
+    "kind": "break",
+    "tag": "latch",
+    "minGap": 0.05,
+    "minGain": -4,
+    "maxGain": 0
+  },
+  {
+    "name": "door-wall-slam",
+    "kind": "stop",
+    "tag": "wall_stop",
+    "minGap": 0.05,
+    "minSpeed": 1,
+    "maxSpeed": 12,
+    "minGain": -10,
+    "maxGain": -1
+  },
+  {
+    "name": "wood-splinters",
+    "kind": "contact",
+    "group": "splinters",
+    "minSpeed": 0.6,
+    "maxSpeed": 8,
+    "minGap": 0.06,
+    "maxCount": 4,
+    "minGain": -22,
+    "maxGain": -8,
+    "rateJitter": 0.12
+  },
+  {
+    "name": "box-impact",
+    "kind": "contact",
+    "group": "clutter",
+    "minSpeed": 0.4,
+    "maxSpeed": 6,
+    "minGap": 0.08,
+    "maxCount": 4,
+    "minGain": -18,
+    "maxGain": -4,
+    "rateJitter": 0.08
+  }
+]

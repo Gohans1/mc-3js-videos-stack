@@ -11739,6 +11739,57 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     },
   },
   {
+    id: "physics:cues",
+    label: "physics:cues",
+    category: "pipeline",
+    summary:
+      "Turn the hits of a baked physics track into sfx rows for audio.json, by a list of rules.",
+    runner: "bun-script",
+    target: "physics:cues",
+    cwdModes: ["film", "root"],
+    args: [
+      {
+        key: "track",
+        label: "Physics Track JSON",
+        type: "string",
+        required: true,
+        placeholder: "lab/physics-track.json",
+      },
+    ],
+    flags: [
+      {
+        key: "--rules",
+        flag: "--rules",
+        label: "Rules JSON",
+        type: "string",
+        required: true,
+        placeholder: "lab/physics-cues.json",
+        tier: "common",
+      },
+      {
+        key: "--seed",
+        flag: "--seed",
+        label: "Pitch Jitter Seed",
+        type: "number",
+        tier: "advanced",
+      },
+      {
+        key: "--json",
+        flag: "--json",
+        label: "Only the Rows",
+        type: "boolean",
+        tier: "common",
+      },
+    ],
+    meta: {
+      effect: "read",
+      cost: "free",
+      speed: "instant",
+      cancellable: false,
+      helpMode: "flag",
+    },
+  },
+  {
     id: "tools:pose-hand",
     label: "tools:pose-hand",
     category: "pipeline",

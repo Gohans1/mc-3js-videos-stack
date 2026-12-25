@@ -1,0 +1,66 @@
+namespace physics_cues
+
+const HELP: str = """
+    bun run physics:cues <track.json> --rules <rules.json> [--seed N] [--json]
+
+    Turns the hits of a baked physics track into sfx rows for audio.json: filtered by rule, close hits
+    joined, louder when faster, with spatial.at where it hit. Prints the cues and the rows.
+
+      --rules FILE   a list of rules; lab/physics-cues.json is one to copy
+      --seed N       seed of the pitch jitter; without it the track's own
+      --json         only the rows
+
+    A rule takes the hits that match all its filters and names their sound:
+      name                             the sound (required)
+      kind, body, other, group, tag    a name or a list of names, as the track's events have them
+      minSpeed, maxSpeed               m/s: slower hits stay silent; gain rises between the two
+      minImpulse                       weaker hits stay silent
+      minGap (0.08)                    of two hits closer than this many seconds the harder one sounds
+      maxCount                         only the hardest hits
+      minGain (-24), maxGain (-2)      dB
+      rateJitter                       0.1 plays each hit up to 10% faster or slower
+      track                            the audio.json track
+      spatial (true)                   false leaves the position out
+    """
+
+priv fn load<T: std.Json>(path: str) -> T needs { std.sys.Fs } fails { args.Halt } {
+    let text = try { files.read(path)? } catch {
+        std.sys.IoError { kind, .. } => fail args.wrong("cannot read $path: $kind"),
+        std.Malformed { .. } => fail args.wrong("$path is not UTF-8 text"),
+    }
+    try { std.json.decode<T>(text)? } catch {
+        std.json.Bad { at, field, expected, found } =>
+            fail args.wrong("$path: ${std.json.Bad { at, field: field.clone(), expected: expected.clone(), found }.format_in(text)}"),
+    }
+}
+
+/// `seed >>> 0`.
+priv fn seed_bits(seed: f64) -> u64 { (seed.to_i64() & 0xffff_ffff).to_u64() }
+
+/// What the command prints.
+pub fn answer(argv: Vec<str>) -> str needs { std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    let given = args.read(args.Rules { help: HELP, options: ["--rules FILE", "--seed N", "--json"], words: .Some(1) }, argv)?
+    let .Some(track_file) = given.words.get_cloned(0) else { fail args.wrong("which track? bun run physics:cues <track.json> --rules <rules.json>") }
+    let .Some(rules_file) = given.value("--rules") else { fail args.wrong("--rules FILE is needed: the list of rules that name the sounds") }
+    let track: Track = load(track_file)?
+    let rules: Vec<Rule> = load(rules_file)?
+    for rule in rules {
+        if rule.bad_filter() is .Some(key) { fail args.wrong("$rules_file: $key of ${rule.name} is a name or a list of names") }
+    }
+    let seed = track.seed ?? 1.0
+    if given.value("--seed") is .Some(text) { seed = args.number("--seed", text, args.Range { whole: true, min: -2147483648.0, max: 4294967295.0 })? }
+    let found = cues(track, rules, seed_bits(seed))
+    let rows: Vec<Row> = [cue.row.clone() for cue in found]
+    let text = try { js.stringify(rows, 0)? } catch { std.json.Bad { .. } => fail args.wrong("$track_file holds a number JSON cannot write") }
+    if given.has("--json") { "$text\n" } else { "${summary(found)}\naudio.json sfx rows: $text\n" }
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    try {
+        std.sys.Stdio.write_out(answer(std.os.args())?)?
+        0
+    } catch {
+        args.Halt { code, out, err } => args.halted(code, out, err),
+        std.sys.IoError { kind, path } => args.io_failed(kind, path),
+    }
+}

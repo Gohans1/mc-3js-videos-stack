@@ -53,6 +53,8 @@ const GROUPS = [
         "bake AWS Terrarium elevation tiles into heightmap PNG, metadata JSON, and terrain GLB (scripts/tools/bake-map.py)",
       "tools:physics":
         "bake a Rapier 3D physics config JSON into a keyframed PhysicsTrack JSON (scripts/tools/bake-physics.ts)",
+      "physics:cues":
+        "audio.json sfx rows from a physics track's hits: filtered by rule, louder when faster, with spatial.at (--help lists the rule keys)",
       shader:
         "query, extract, bundle and validate GLSL helpers + 547 MIT studies in vault/glsl-studies (modules, search, examples, snippet, bundle, check, studies); prefer film-stage/{shaders,sky,surfaces,water-fft,volumetric-fx,grass,pbr-presets} built-ins first",
     },
