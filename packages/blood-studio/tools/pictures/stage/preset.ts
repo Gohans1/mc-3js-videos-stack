@@ -486,7 +486,8 @@ const transition: Draw = async (shot, id) => {
     pen.drawImage(renderer.domElement, 0, 0, small.width, small.height);
     return pen.getImageData(0, 0, small.width, small.height).data;
   };
-  const [before, after] = [await frameAt(0.5), await frameAt(3.5)];
+  // Both ends inside the transition: outside it a shot is drawn without the player's colour passes.
+  const [before, after] = [await frameAt(1.501), await frameAt(2.499)];
   let best = { time: MOMENTS[0]!, told: -1 };
   for (const time of MOMENTS) {
     const frame = await frameAt(time);

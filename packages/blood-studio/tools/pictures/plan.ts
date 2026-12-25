@@ -31,7 +31,7 @@ type Peaks = Record<string, { peaks: number[] }>;
 const PICTURE = /\.(png|jpe?g|webp|gif|avif|svg)$/i;
 const MAP_NAME = /[_-](nor|normal|nor_gl|normalgl|normaldx|rough|roughness|arm|orm|ao|disp|height|metal|metalness|opacity|alpha)([_.-]|$)/i;
 const STUDY_PREVIEWS = "https://raw.githubusercontent.com/gokayfem/glsl-studies/main/previews";
-const VERSION: Record<PictureRequest["recipe"], number> = { view: 1, minecraft: 1, mob: 1, "toon-face": 1, code: 1, preset: 2 };
+const VERSION: Record<PictureRequest["recipe"], number> = { view: 1, minecraft: 1, mob: 1, "toon-face": 1, code: 1, preset: 3 };
 
 const keyOf = (recipe: string, input: string) => createHash("sha1").update(`${recipe}\n${input}`).digest("hex").slice(0, 16);
 
