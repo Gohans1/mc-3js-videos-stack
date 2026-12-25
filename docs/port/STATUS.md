@@ -6,7 +6,11 @@ Limits: 15 agents at once, all Opus 5.6 medium. RAM is the real limit: it fell t
 
 Review: two separate reviewers per category, three for blood-studio. Each seat loops, with a fresh reviewer every round, until a round reports two blockers or fewer.
 
-**Account limit, 2026-12-25:** every agent was cut off between 08:20 and 09:40. Resumed at 09:42: blood-core, gpu-core, golden, live-studio-spec, both craft-notes reviewers, water-sky round 2 seat B. Still to resume when more than 4 GB is free, in this order: shader-skill, blood-studio, refs-engines, minecraft-removal. Water-sky round 2 seat A: 3 blockers (wave bands counted twice, boats on another sea, river sources incomplete); seat B: 0, seat finished; worker fixing, then a fresh seat A.
+**Account limit, 2026-12-25:** every agent was cut off between 08:20 and 09:40; all were resumed by 09:57. It can happen again after about five hours of full load: resume the same threads after the reset.
+
+**Heavy work paused, 2026-12-25 10:05:** the owner is at the computer and reported bad lag. GPU captures, builds, tests and browsers are stopped in golden, gpu-core, blood-studio, blood-core, shader-skill, live-studio-spec, minecraft-removal and refs-engines; reading and writing continue. Resume heavy work a few workers at a time, priority Idle, when the owner agrees or the computer has had no keyboard or mouse input for 20 minutes.
+
+**Heavy jobs waiting, in this order:** gpu-core (a few minutes: compare and time the fixed shader), shader-skill (rebuild, three scenes, speed, redraw), golden (capture in short turns), blood-core (builds and tests), blood-studio (tests, 337 pictures, benchmark), minecraft-removal (tests), live-studio-spec (recordings, two replays of two hours). Benchmarks need a quiet computer.
 
 ## Wave 0, started 2026-12-25
 
@@ -18,9 +22,9 @@ Review: two separate reviewers per category, three for blood-studio. Each seat l
 | blood-studio | running | needs 3 reviewers, one as an ordinary user | - |
 | live-studio-spec | running | - | - |
 | issue-writer | done: 19 drafts in blood-issues/, waiting for the owner; next job: mine blood-core after its merge | passed in round 3 (seat A 1 blocker, seat B 0) | yes |
-| shader-skill | running | - | - |
+| shader-skill | paused before its last checks: 208 of 221 pairs at 98% or better; fixes for salt-marsh, volumetric-clouds, forest-lod uncommitted | - | - |
 | films-survey | stopped: almost all Minecraft. Branch t3/survey-film-port-needs kept, not merged | - | - |
-| minecraft-removal | listing what to delete; deletes after the port is done | - | - |
+| minecraft-removal | plan on t3/plan-minecraft-removal (085c85ea): 257 delete, 170 edit, 3 move. Proof unfinished: rerun scripts, film-stage, Live Studio tests, create a film. Clip measuring returns on a realistic body (clip-catalog category), not "gone for good". 19 Minecraft films in the owner's `films/` break `bun install` after the removal: ask before moving or deleting them | plan review before stage 2 | - |
 
 ## Reference repositories, asked for on 2026-12-25
 
@@ -28,8 +32,8 @@ The owner listed 25 entries to study. Each gets a file in `reference-repos/`; ma
 
 | Survey | Repositories | State |
 | --- | --- | --- |
-| refs-water-sky | Zicore/swash, karanganesan/ocean-live, apekshik/anywater, lovisdotio/cloud-lab, Michalogene/cloud-atlas, maxliebscher WateryJS and AllWeatherJS | survey done on t3/survey-water-sky-references (f470f92f), nine categories proposed, 40 upstream.json entries; keep both sides of upstream.json when merging with refs-tools; round 1: 5 and 5 blockers, fixed in f470f92f; round 2: seat A 3, seat B 0 (seat finished); worker fixing, then a fresh seat A |
-| refs-nature-vfx | SamG-Coder/ProcThreeTree, the other maxliebscher repositories, 00vchannel/00GameDevs-VFX-Library, kevintngo/vfx-forge, sdf-worlds | running |
+| refs-water-sky | Zicore/swash, karanganesan/ocean-live, apekshik/anywater, lovisdotio/cloud-lab, Michalogene/cloud-atlas, maxliebscher WateryJS and AllWeatherJS | survey done on t3/survey-water-sky-references (f470f92f), nine categories proposed, 40 upstream.json entries; keep both sides of upstream.json when merging with refs-tools; round 1: 5 and 5 blockers, fixed in f470f92f; round 2: seat A 3, seat B 0 (seat finished); fixed in e71e5eb7; fresh seat A next |
+| refs-nature-vfx | SamG-Coder/ProcThreeTree, the other maxliebscher repositories, 00vchannel/00GameDevs-VFX-Library, kevintngo/vfx-forge, sdf-worlds | survey done on t3/survey-threejs-vfx-repos (2769aabb), nine categories: fire, trees, rock, moss, food, explosions, lightning, gaits, bridges and walls. vfx-forge never drew a picture here. Adding version records and coverage, then two reviewers |
 | refs-engines | dimforge/rapier, voyager-so/physika, ycwdjb599-hub/ThreadFit, IanCadle/Gelatin, Simon8425/Bacuch-1565, meshy-dev/ThreeRT | running |
 | refs-tools | MengTo/Skills, Jakubantalik/transitions.dev, DeepanshuMishraa/sheet, azakhary/humanoit, Bndrwe/bob, NVlabs/nanolize, Baku, gokayfem/shader-skills, gokayfem/glsl-studies | **passed and merged** (d29c2d89; seat A 6, 3, 2 blockers, seat B 6, 1). Categories, best first: craft-notes, studies-refresh, skin, hair-light, small-camera, baku-ready, baku-sims, effects-lessons; studio-motion belongs to blood-studio |
 
@@ -39,7 +43,7 @@ jasonkneen/sdf-worlds returns 404. The top of the list is confirmed; the bottom 
 
 | Category | From | Waits for | Worker | Review | Merged |
 | --- | --- | --- | --- | --- | --- |
-| craft-notes | refs-tools 1 | nothing; its four shader files wait for shader-skill | done, t3/craft-notes-realism-guides (c98db74d) | round 1: seat A 4 blockers, seat B 5; worker fixing, then two fresh reviewers. The blind table test waits until the text has passed review, because its brief quotes the text; then 6 builders two at a time and 3 judges, see E:/mc-webgpu/scratch/craft-notes/COORDINATOR.md (do not read the briefs) | - |
+| craft-notes | refs-tools 1 | nothing; its four shader files wait for shader-skill | done, t3/craft-notes-realism-guides (c98db74d) | round 1: seat A 4 blockers, seat B 5, fixed in 2eb6ba42; round 2: 2 and 2 blockers (the same two), both seats finished; last fixes, then merge and blind test. The blind table test waits until the text has passed review, because its brief quotes the text; then 6 builders two at a time and 3 judges, see E:/mc-webgpu/scratch/craft-notes/COORDINATOR.md (do not read the briefs) | - |
 | studies-refresh | refs-tools 2 | shader-skill | - | - | - |
 | skin | refs-tools 3 | real-actor port; step 0, the bare-skin mask, can start with it | - | - | - |
 | hair-light | refs-tools 4 | real-actor port | - | - | - |
