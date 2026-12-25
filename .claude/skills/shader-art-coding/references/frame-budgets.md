@@ -42,4 +42,10 @@ A 60 Hz display has 16.67 ms between refreshes. A 30 Hz target has 33.33 ms. Mea
 
 **Keep startup out of automatic quality decisions.** The landscape browser viewer ignores loading and four initial non-loading reports. It steps down after three reports below 28 fps, or two below 14. Its last high-DPI step caps pixels per CSS pixel at one. This controller intentionally holds the chosen lower tier. The underwater controller instead probes for recovery. Choose between these behaviors based on whether settings transitions or sustained loss of detail are more visible in your scene. [Browser preset controller](https://github.com/gokayfem/shader-skills/blob/707e7cd/worlds/landscape-engine/apps/viewer/web/auto-quality.js)
 
-@@BENCH@@
+## Measure a scene of this skill
+
+`shader shoot ocean --bench 60` draws the picture and prints the median time of a frame. That time includes waiting for the GPU to finish, so it can be compared between two versions of a scene and not with a frame interval on screen. Compare at the same size, time, mode and quality, on a machine that is otherwise idle, and draw both versions in one sitting.
+
+When two hosts differ, as with a WebGL original and its port, time one frame with a read back and eight frames with a read back, and divide the difference by seven. The cost of reading back and of the page then cancels out.
+
+The preview page can also choose its own size. `Resolution` → `Adaptive · target 60 fps` or `30 fps` looks at the median of 45 frame intervals and moves one step up or down between 320 and 1280 pixels wide. Set a fixed size before comparing pictures or times.
