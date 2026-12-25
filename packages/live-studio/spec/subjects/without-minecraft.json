@@ -1,0 +1,53 @@
+{
+  "name": "original-without-minecraft",
+  "root": "E:/mc-webgpu/scratch/live-studio-spec/without-mc",
+  "film": "E:/mc-webgpu/scratch/live-studio-spec/without-mc/films/spec-film",
+  "spec": "C:/Users/PC/.t3/worktrees/mc-3js-videos-stack/t3-68ba190a-59359b094849a88d/packages/live-studio/spec",
+  "ports": { "full": 4811, "lite": 5811 },
+  "folders": [
+    { "label": "film", "dir": "{film}", "fixture": "fixture/film", "keep": "node_modules" },
+    { "label": "home", "dir": "E:/mc-webgpu/scratch/live-studio-spec/run/home", "keep": ".cache" },
+    { "label": "vault", "dir": "E:/mc-webgpu/scratch/live-studio-spec/run/vault", "fixture": "fixture/vault" },
+    { "label": "tailscale", "dir": "E:/mc-webgpu/scratch/live-studio-spec/run/tailscale" },
+    { "label": "root-favorites", "dir": "{root}/favorites", "fixture": "fixture/root/favorites" },
+    { "label": "root-sound-kit", "dir": "{root}/sound-kit", "fixture": "fixture/root/sound-kit" },
+    { "label": "root-lessons", "dir": "{root}/lessons", "fixture": "fixture/root/lessons" }
+  ],
+  "goldens": ["golden-without-minecraft"],
+  "watched": ["{film}", "{root}/packages"],
+  "commands": [
+    { "name": "full", "argv": ["bun", "{film}/node_modules/live-studio/src/live.mjs", "{full}"] },
+    { "name": "lite", "argv": ["bun", "{film}/node_modules/live-studio/src/lite.mjs"] },
+    { "name": "check", "argv": ["bun", "{root}/packages/live-studio/check.mjs"] },
+    { "name": "collab", "argv": ["bun", "{root}/packages/live-studio/collab.mjs"] },
+    { "name": "film", "argv": ["bun", "{root}/packages/live-studio/film.mjs"] },
+    { "name": "framecheck", "argv": ["bun", "{root}/packages/live-studio/framecheck.mjs"] },
+    { "name": "help", "argv": ["bun", "{root}/packages/live-studio/help.mjs"] },
+    { "name": "history", "argv": ["bun", "{root}/packages/live-studio/history.mjs"] },
+    { "name": "init", "argv": ["bun", "{root}/packages/live-studio/init.mjs"] },
+    { "name": "note", "argv": ["bun", "{root}/packages/live-studio/note.mjs"] },
+    { "name": "notes", "argv": ["bun", "{root}/packages/live-studio/notes.mjs"] },
+    { "name": "qc", "argv": ["bun", "{root}/packages/live-studio/qc.mjs"] },
+    { "name": "render", "argv": ["bun", "{root}/packages/live-studio/render.mjs"] },
+    { "name": "skills", "argv": ["bun", "{root}/packages/live-studio/skills.mjs"] },
+    { "name": "sweep", "argv": ["bun", "{root}/packages/live-studio/sweep.mjs"] },
+    { "name": "wrong-place", "argv": ["bun", "{root}/packages/live-studio/wrong-place.mjs"] },
+    { "name": "browser", "argv": ["C:/Users/PC/AppData/Roaming/npm/node_modules/agent-browser/bin/agent-browser-win32-x64.exe", "--session", "ls-spec-1", "--args", "--use-gl=angle,--use-angle=swiftshader,--enable-unsafe-swiftshader"], "plain": true }
+  ],
+  "env": [
+    "PATH={spec}/fixture/bin;{PATH}",
+    "SPEC_PORTS={full},{lite}",
+    "HOME=E:/mc-webgpu/scratch/live-studio-spec/run/home",
+    "USERPROFILE=E:\\mc-webgpu\\scratch\\live-studio-spec\\run\\home",
+    "APPDATA=E:\\mc-webgpu\\scratch\\live-studio-spec\\run\\home\\AppData\\Roaming",
+    "LOCALAPPDATA=E:\\mc-webgpu\\scratch\\live-studio-spec\\run\\home\\AppData\\Local",
+    "MC_VAULT_ROOT=E:/mc-webgpu/scratch/live-studio-spec/run/vault",
+    "LIVE_CHROME_SWIFTSHADER=1",
+    "MC_MAIN_REPO={root}",
+    "SPEC_TAILSCALE_DIR=E:/mc-webgpu/scratch/live-studio-spec/run/tailscale",
+    "LIVE_TAILSCALE_BIN={spec}/fixture/tailscale.mjs",
+    "GENVOICE_API_BASE=http://127.0.0.1:9",
+    "ELEVENLABS_API_BASE=http://127.0.0.1:9"
+  ],
+  "unset": ["ELEVENLABS_API_KEY", "GENVOICE_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "OPENROUTER_API_KEY", "CLAUDE_CODE_SESSION_ID", "CHROME", "PYTHON", "VIRTUAL_ENV", "NO_COLOR", "FORCE_COLOR"]
+}

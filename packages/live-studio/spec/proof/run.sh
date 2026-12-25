@@ -5,8 +5,10 @@ cd "$(dirname "$0")/.." || exit 2
 # Windows children inherit the Idle class, so everything started from here gives way to the person at the computer.
 me=$BASHPID; powershell -NoProfile -c "(Get-Process -Id $(cat /proc/$me/winpid)).PriorityClass = 'Idle'"
 via=4813; bad=0; tmp="$(mktemp -d)"
+may_run() { [ -z "${SPEC_MAY_RUN:-}" ] || powershell -NoProfile -ExecutionPolicy Bypass -File "$SPEC_MAY_RUN" >/dev/null; }
 judge() { # kind, alteration, scenario, extra player options
   local kind="$1" name="$2" scenario="$3"; shift 3
+  until may_run; do sleep 10; done
   timeout 600 ./player/player.exe replay "$scenario" "$@" > "$tmp/out" 2>&1; local code=$?
   local want=1; [ "$name" = none ] && want=0
   local verdict=noticed; [ "$name" = none ] && verdict="clean pass"

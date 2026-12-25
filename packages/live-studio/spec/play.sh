@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Plays scenarios one at a time and waits for 3 GB of free memory before each, so it can share the computer.
+# Plays scenarios one at a time and waits for free memory before each, so it can share the computer.
+# SPEC_MAY_RUN: a powershell file that exits 0 when a heavy command may start; without it, 3 GB must be free.
 # usage: play.sh record|replay [scenario...] [-- player options]
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"; cd "$here"
@@ -12,12 +13,16 @@ while [ $# -gt 0 ]; do
   names+=("$1"); shift
 done
 [ ${#names[@]} -eq 0 ] && for f in scenarios/*.json; do names+=("$(basename "$f" .json)"); done
+may_run() {
+  if [ -n "${SPEC_MAY_RUN:-}" ]; then powershell -NoProfile -ExecutionPolicy Bypass -File "$SPEC_MAY_RUN" >/dev/null; return; fi
+  [ "$(free_mb)" -ge "${SPEC_MIN_FREE_MB:-3072}" ]
+}
 free_mb() { powershell -NoProfile -c "[int]((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory/1KB)" | tr -d '\r'; }
 bad=0
 for name in "${names[@]}"; do
   waited=0
-  while [ "$(free_mb)" -lt "${SPEC_MIN_FREE_MB:-3072}" ]; do
-    [ $waited -ge 1800 ] && { echo "SKIPPED  $name  less than 3 GB free for 30 minutes"; bad=$((bad+1)); continue 2; }
+  until may_run; do
+    [ $waited -ge 1800 ] && { echo "SKIPPED  $name  the computer was too busy for 30 minutes"; bad=$((bad+1)); continue 2; }
     sleep 10; waited=$((waited+10))
   done
   timeout 1800 ./player/player.exe "$command" "$name" "${options[@]}" | grep -v ' scenarios the same$'

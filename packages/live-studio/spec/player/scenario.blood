@@ -126,6 +126,8 @@ pub struct Subject {
     pub unset: Vec<str> = [],
     /// Source folders its servers watch.
     pub watched: Vec<str> = [],
-    /// The list of what this subject may lack, such as `out-of-scope.json`.
-    pub leaves_out: str = "",
+    /// Folders with recordings that replace those in `golden`, such as `golden-without-minecraft`.
+    pub goldens: Vec<str> = [],
+    /// Paths, from the scenario's name down, that this subject may answer otherwise.
+    pub not_compared: Vec<str> = [],
 }

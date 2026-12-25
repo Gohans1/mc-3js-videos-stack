@@ -1,30 +1,34 @@
 # What Live Studio leaves out: Minecraft
 
-The owner decided on 2026-12-25 not to port Minecraft (charter, "Out of scope"). This is the whole list for Live Studio and Live Studio lite. Each entry was checked against `templates/real-film`, `film-stage`, `film-props` and `real-actor`: if one of them uses a thing, it stays.
+The owner decided on 2026-12-25 not to port Minecraft (charter, "Out of scope"). What goes, file by file, is decided in `docs/port/minecraft-removal.json` on branch `t3/plan-minecraft-removal`. This page says what that means for someone who uses Live Studio or Live Studio lite, and how the specification checks it.
 
-Paths are in `packages/live-studio` of the original unless they start elsewhere.
+## What a user no longer sees
 
-| Left out | Where | What a user no longer sees |
-| --- | --- | --- |
-| Cartoon expressions | `app/objects/ExpressionLibrary.tsx`, `ExpressionPreview.tsx`, `expression-library.ts` | Objects panel: the "Expressions" view, so the "Objects view" switch goes too |
-| Cartoon face keys | `app/keys/KeyPanel.tsx`, `app/keys/keys.ts` (`putFaceKey`, `faceRows`), `FaceTimeline` in `src/contract.ts`, `tools.toonFaces` | Key panel: the "Face preset or family" field with its Intensity and Blend rules. A `face` text in any key file is edited as plain text |
-| Placed blocks and mobs | `app/objects/placed-data.ts`, `path.ts`, the carry and drop half of `placed.ts`, `Placed` in `app/film.d.ts`, `PlacedTimeline` in `src/contract.ts`, `src/placed-lane.mjs` except `prop:global:` | Objects panel: "Blocks", "Mobs" and "Custom" kinds, "In this film", the object inspector, dragging from the list onto the picture. Speed panel: the "objects" group. Key lanes with the `placed` role. Sound: a placed block as a spatial sound's target |
-| Block and item previews | `src/asset-preview-overlay.mjs`, `asset-preview-pure.mjs`, `asset-preview-spec.mjs`, `render/asset-preview.ts` | `asset preview` |
-| Block and item picks | `PicksFile` in `src/contract.ts`; the picks, placed and entity-model parts of `check.mjs` | `asset pick`, `asset unpick`, `asset use block:` or `mob:`, `asset timeline --lane placed` or `--lane picks`, `asset edit placed:`; `check` no longer reads `pack/picks.json` and `placed.json` |
-| Minecraft commands | `src/cli-catalog.ts`, `help.mjs` | `mc:pick`, `mc:pick-py`, `mc:mobs`, `mc:slim-jar`, `mc-actor:test`, `setup:mc-sound`; the choices `--profile minecraft`, `--template film`, and the object kinds `block`, `item`, `mob` in `find` |
-| Minecraft sounds | the `mc` kind in `src/sound.mjs` (vault folder `mc-sound`), `app/sound/library-view.ts`, `SoundKitWorkbench.tsx` ("Include Minecraft (.ogg)") | Sound library: the "Minecraft" group with "Vanilla" and "Modded" |
-| Bundling of Minecraft packages | `src/vite_film.mjs` and `src/page.mjs` rules for `mc-actor`, `mc-assets`, `block-model-renderer` | nothing |
-
-Words only: the "drop a block, prop or mob on the picture" shortcut line, "Flies like Minecraft" and "as Minecraft's night vision" in Settings, and "on their Minecraft film" in the default inspector prompt. The free camera and night vision themselves stay.
+| Left out | Where it was |
+| --- | --- |
+| "Expressions" and the "Objects view" switch | Objects panel |
+| "Blocks", "Mobs", "Custom", "In this film", the object inspector, dragging a block or mob onto the picture | Objects panel |
+| The keys W, E and R, and Delete for a placed object, with their shortcut lines. In the original the three keys do nothing while no placed object is picked | Picture, Settings |
+| The snap switch of the camera path handles: they always snap to 1/16 m and 15 degrees | Camera |
+| "Face preset or family" with Intensity and Blend; the face menu of a key | Key panel, timeline |
+| The "objects" group | Speed panel |
+| The Minecraft tab ("MC"), the edition filter, mod-pack music, "Include Minecraft (.ogg)", and Minecraft sounds in every search, count, suggestion, JEV search and swap list | Sound library, Core Kit |
+| `asset pick`, `unpick`, `preview`, `use block:` and `use mob:`; `--lane placed` and `--lane picks` | Commands |
+| `mc:*`, `mc-actor:test`, `setup:mc-sound`, `sound:mc-peaks`, `link`, `film-kit:demo`, `film-kit-demo:demo`, `catalog:batch`, `sweep-report`, `check` and the `-sh` ones | Commands and the CLI panel |
+| `setup --profile`, `new-film --template`, `find --edition`, `--variants`, `--broken`, `--license minecraft`, and the block, item, mob, face, particle, biome and recipe kinds of `find` | Commands and the CLI panel |
+| The checks of `placed.json`, `pack/picks.json` and `picked.zip` | `check` |
 
 ## Looks like Minecraft, stays
 
-- Objects panel: "Global" and "Film" props with their model previews (`/api/props`, `PropLibrary.tsx`, `PropModelPreview.tsx`), and `asset use prop:global:<id>`.
-- Targets a film declares itself (`tools.targets`, `app/objects/targets.ts`, `TargetTransformTools.tsx`): picking, highlighting, and the W, E, R gizmo. They live beside the placed code in `placed.ts`.
-- Key files with any other role (`keyFiles`), including their lanes, panels, `/api/keys/<n>` and `/api/collaboration/keys/<n>`.
-- `render --check touch` with and without a target. `real-actor/src/perform.ts` marks its people with `soleNow` too, so the every-actor scan finds them. Its error names `makePlayer from mc-actor`; keep the text.
-- `asset plan`, `use`, `edit`, `remove`, `timeline` and `validate` for 2D effects, text, cuts, grades and audio.
+- "Global" and "Film" props with their model previews (`/api/props`), and `asset use prop:global:<id>`.
+- Targets a film declares itself (`tools.targets`): picking, highlighting, and moving, turning and scaling them with the buttons.
+- Key files with any role, with their lanes, panels and routes.
+- `render --check touch`, with and without a target.
+- The free camera and night vision.
+- A clip that already uses a Minecraft sound: it keeps its name, file and waveform, plays, and "show in library" opens it under "On timeline". Favourites and Core Kit keep what the owner picked.
 
-## Needs a decision
+## How it is checked
 
-- A realistic film can hold a clip whose file lies in `vault/mc-sound`. With the source gone, that clip no longer resolves. `check` in the original names a missing sound; keep that message. Nobody has counted such clips.
+- The plan's patch was applied to a copy of the original outside the repository, and the same scenarios were recorded there. `spec/golden-without-minecraft/` holds the answers that differ. The port is compared with those first, and with `spec/golden/` for the rest. The difference between the two folders is the exact list of what changes.
+- `spec/inventory/left-out.txt` holds the items the extractor finds in the original but not in that copy. They count as Minecraft, not as gaps.
+- If the plan's patch changes, record again: `bash play.sh record -- --subject subjects/without-minecraft.json`.

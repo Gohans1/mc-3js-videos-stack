@@ -10,10 +10,9 @@ priv const USAGE: str = "usage: player <command> [scenario...] [--subject FILE] 
   time      measure what timing.json lists and print it as JSON; --out also stores it as DIR/timing.json
   coverage  compare the inventory with what the recordings exercise; exit 1 on an unlisted gap
   gaps      write that comparison's gaps to inventory/not-covered.txt
-  left-out  print what each entry of out-of-scope.json changes in the recordings; exit 1 when one changes nothing
 
 A scenario is named by its file under scenarios/, without `.json`; a trailing `*` matches the rest. None means all.
---subject defaults to subjects/original.json. --via sends HTTP to another port, such as a proxy in front of the server.
+--subject defaults to subjects/original.json. A subject with its own `goldens` is recorded only where it answers otherwise. --via sends HTTP to another port, such as a proxy in front of the server.
 --out also writes what came back, normalised, to DIR.
 "
 
@@ -91,26 +90,28 @@ priv fn store(file: str, value: std.json.Value) needs { std.sys.Fs } fails { Fai
     }
 }
 
-/// Prints what each entry of `out-of-scope.json` changes in the recordings, and returns how many change nothing.
-priv fn left_out_effects(spec: str) -> u64 needs { std.sys.Fs, std.sys.Stdio } fails { Failed } {
-    let all = scenarios(spec, [])?
-    let scope = read_json<Scope>("$spec/out-of-scope.json")?
-    let idle: u64 = 0
-    for e in 0..scope.edits.len() {
-        let one = Scope { edits: [scope.edits[e].clone()] }
-        let found: Vec<str> = []
-        for i in 0..all.len() {
-            if !part_matches(scope.edits[e].at.split("/")[0], all[i].name) { continue }
-            let want = read_json<std.json.Value>("$spec/golden/${all[i].name}.json")?
-            let here: Vec<str> = []
-            diff(want, in_scope(want, one, true, mut [all[i].name.clone()]), "", 1000, mut here)
-            for k in 0..here.len() { found.push("${all[i].name}${here[k]}") }
+/// `value` with everything at `paths` blanked.
+priv fn blanked(value: std.json.Value, paths: Vec<str>, mut path: Vec<str>) -> std.json.Value {
+    for i in 0..paths.len() { if path_matches(paths[i].split("/"), 0, path, 0) { return text("<not compared>") } }
+    if value is .Object { keys, values } {
+        let out = std.json.object()
+        for i in 0..keys.len() {
+            path.push(keys.get(i).clone())
+            out.push(keys.get(i).clone(), blanked(values.get(i), paths, mut path))
+            let _ = path.pop() ?? ""
         }
-        say("${scope.edits[e].id}  ${found.len()} differences")
-        if !found.is_empty() { say("  ${found[0]}") }
-        if found.is_empty() { idle += 1 }
+        return out.finish()
     }
-    idle
+    value.clone()
+}
+
+/// The recording a scenario is compared with: the first of the subject's own folders that has one, else `golden`.
+priv fn golden_of(spec: str, folders: Vec<str>, name: str) -> str needs { std.sys.Fs } {
+    for i in 0..folders.len() {
+        let file = "$spec/${folders[i]}/$name.json"
+        if std.sys.Fs.exists(file) catch { _ => false } { return file }
+    }
+    "$spec/golden/$name.json"
 }
 
 /// Where a recording says that the player itself could not do something, such as find a control.
@@ -127,14 +128,14 @@ priv fn run(a: Asked) -> u8 needs { std.sys.Host } fails { Failed } {
     if a.command == "coverage" || a.command == "gaps" {
         return if coverage(a.spec, a.command == "gaps")? > 0 { 1 } else { 0 }
     }
-    if a.command == "left-out" { return if left_out_effects(a.spec)? > 0 { 1 } else { 0 } }
     let subject = read_json<Subject>("${a.spec}/${a.subject}")?
     let rules = read_json<Rules>("${a.spec}/normalise.json")?
     let known: Vec<str> = ["list", "prepare", "record", "replay", "time"]
     if !known.contains(a.command) { fail Failed { message: "unknown command `${a.command}`" } }
     let spec_dir = subject.spec.clone()
-    let scope: Scope = if subject.leaves_out.is_empty() { Scope { edits: [] } } else { read_json<Scope>("${a.spec}/${subject.leaves_out}")? }
-    let shots = if a.command == "record" { "$spec_dir/ui/shots" } else if a.out.is_empty() { "$spec_dir/ui/replayed" } else { "${a.out}/shots" }
+    let own = subject.goldens.clone()
+    let not_compared = subject.not_compared.clone()
+    let shots = if a.command == "record" && own.is_empty() { "$spec_dir/ui/shots" } else if a.out.is_empty() { "$spec_dir/ui/replayed" } else { "${a.out}/shots" }
     let stage = Stage { subject, spec: spec_dir, rules: rules.clone(), via: a.via, shots }
     if a.command == "prepare" {
         try { prepare(stage)? } catch {
@@ -169,8 +170,17 @@ priv fn run(a: Asked) -> u8 needs { std.sys.Host } fails { Failed } {
         }
         let got = normalised(mut n, stage, sc.name, raw)
         if !a.out.is_empty() { store("${a.out}/${sc.name}.json", got)? }
-        let golden = "${a.spec}/golden/${sc.name}.json"
         if a.command == "record" {
+            let golden = "${a.spec}/${if own.is_empty() { "golden" } else { own[0] }}/${sc.name}.json"
+            if !own.is_empty() {
+                let found: Vec<str> = []
+                diff(read_json<std.json.Value>("${a.spec}/golden/${sc.name}.json")?, got, "", 1, mut found)
+                if found.is_empty() {
+                    std.sys.Fs.remove(golden) catch { _ => {} }
+                    say("like golden  ${sc.name}  ${timer.elapsed_ms()} ms")
+                    continue
+                }
+            }
             store(golden, got)?
             say("recorded ${sc.name}  ${sc.steps.len()} steps  ${timer.elapsed_ms()} ms")
             let trouble: Vec<str> = []
@@ -178,11 +188,8 @@ priv fn run(a: Asked) -> u8 needs { std.sys.Host } fails { Failed } {
             for k in 0..trouble.len() { say("  not done: ${trouble[k]}") }
             continue
         }
-        let want = read_json<std.json.Value>(golden)?
-        if !scope.edits.is_empty() {
-            want = in_scope(want, scope, true, mut [sc.name.clone()])
-            got = in_scope(got, scope, false, mut [sc.name.clone()])
-        }
+        let want = blanked(read_json<std.json.Value>(golden_of(a.spec, own, sc.name))?, not_compared, mut [sc.name.clone()])
+        got = blanked(got, not_compared, mut [sc.name.clone()])
         let found: Vec<str> = []
         diff(want, got, "", 40, mut found)
         if found.is_empty() {
