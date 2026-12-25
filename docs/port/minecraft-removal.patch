@@ -973,6 +973,19 @@ index 433b3037e8eaa4e86b7cb0ad75635015c43248ea..7dd0f42af46db8e20eb547de5270e865
                      let status = catalog.text(values[i], "status")
                      out.add(protocol.Record {
                          uid: "kit:$id"
+diff --git a/packages/blood-studio/tools/animals.ts b/packages/blood-studio/tools/animals.ts
+index 790f641a9927b2188e9c08cfd1bdf7f91a2a0269..a0fb80458cb7b7afb4e1adbccaf6ac5d2d9cf951 100644
+--- a/packages/blood-studio/tools/animals.ts
++++ b/packages/blood-studio/tools/animals.ts
+@@ -189,7 +189,7 @@ export async function collectAnimals(root: string) {
+           });
+         }
+ 
+-        if (!isTable && !/\bloadMob\b/.test(code)) {
++        if (!isTable) {
+           for (const found of code.matchAll(/^\s*(?:export\s+)?(?:async\s+)?(?:function\*?|const|class)\s+((?:build|make|create|spawn)[A-Z]\w*)/gm)) {
+             const factory = found[1]!;
+             if (declared.has(factory) || !makesAnimal(factory)) continue;
 diff --git a/packages/blood-studio/tools/export.test.ts b/packages/blood-studio/tools/export.test.ts
 index 3d5ed6c5d25a3d778540bc278059ab04ed2deb68..088f850651c7db5b0e7c548114fab4c26439c318 100644
 --- a/packages/blood-studio/tools/export.test.ts
@@ -1274,7 +1287,7 @@ index a4256131f5364f45b2e64d6ba955bac3f684b842..648fb38d830f71494073698f5ea862f9
    });
  });
 diff --git a/packages/clip-catalog/catalog.py b/packages/clip-catalog/catalog.py
-index 807dab36ab365f7ea2028b3a3b1835666e9dec82..8384f83a0a7d053d512a9bede599cc73c16bcbff 100644
+index 807dab36ab365f7ea2028b3a3b1835666e9dec82..c5ad8e5ea07715b7bf6241e1aac371258e6c674d 100644
 --- a/packages/clip-catalog/catalog.py
 +++ b/packages/clip-catalog/catalog.py
 @@ -1,4 +1,4 @@
@@ -1384,9 +1397,9 @@ index 807dab36ab365f7ea2028b3a3b1835666e9dec82..8384f83a0a7d053d512a9bede599cc73
 -    ap.add_argument("--mood", help="checked clips only: one of clip-catalog/catalog_review.py MOODS (scared, tired, curious...)")
 -    ap.add_argument("--prop", help="checked clips only: one of clip-catalog/catalog_review.py PROPS (floor, door, table...)")
 -    ap.add_argument("--style", help="checked clips only: one of clip-catalog/catalog_review.py STYLES (natural, cartoonish...)")
-+    ap.add_argument("--mood", help="checked clips only: such as (scared, tired, curious...)")
-+    ap.add_argument("--prop", help="checked clips only: such as (floor, door, table...)")
-+    ap.add_argument("--style", help="checked clips only: such as (natural, cartoonish...)")
++    ap.add_argument("--mood", help="checked clips only: scared, tired, curious...")
++    ap.add_argument("--prop", help="checked clips only: floor, door, table...")
++    ap.add_argument("--style", help="checked clips only: natural, cartoonish...")
      ap.add_argument("--fights", action="store_true", help="keep weapons and fights")
      ap.add_argument("--jev", metavar="SCENE", help="rank what the filters leave by how well it acts out SCENE (rerank)")
      ap.add_argument("--timeline", action="store_true", help="Jev also reads the measured facts and timeline (~5x the quota)")
@@ -2319,6 +2332,19 @@ index f2e58a43c30da655bd23a98cb88539a7e86b573d..c8a2228c6b5aa346e623c3319b113d05
    test("3: createPaddockFence handles skipInside excluding all stations without throwing or leaking material and disposes normal fences", () => {
      withThreeSpies(({ allocatedGeos, disposedGeos, allocatedMats, disposedMats }) => {
        const empty = createPaddockFence({
+diff --git a/packages/film-stage/src/looks.ts b/packages/film-stage/src/looks.ts
+index 73092cfd4f1e67779be3110f6da97ef547470f33..d8c85e49a6cb90c072498baba0d31d4561c21914 100644
+--- a/packages/film-stage/src/looks.ts
++++ b/packages/film-stage/src/looks.ts
+@@ -129,7 +129,7 @@ export const LOOKS: Record<string, LookSpec> = {
+   },
+   "neon-pop": {
+     title: "Neon Pop",
+-    tip: "Punchy saturated contrast tuned for emissive blocks, redstone, and night scenes",
++    tip: "Punchy saturated contrast tuned for neon signs, glowing screens, and night scenes",
+     grade: {
+       basic: { saturation: 22, brilliance: 8, halation: 14, dither: 20 },
+       curves: {
 diff --git a/packages/live-studio/app/camera/OpticsWidgets.tsx b/packages/live-studio/app/camera/OpticsWidgets.tsx
 index 377995c457ffac512b99e0f237f75006a7cebce7..415984655abb32ac8b1980d85a1ad23c96520aa0 100644
 --- a/packages/live-studio/app/camera/OpticsWidgets.tsx
@@ -4741,53 +4767,559 @@ index d1bc145ccdf60dfe28e648b8f4b88b9bc02b6d83..9e25870b7a352c8b62eb6369da9ae768
      {
        hotkey: "Escape",
 diff --git a/packages/live-studio/app/sound/SoundKitWorkbench.tsx b/packages/live-studio/app/sound/SoundKitWorkbench.tsx
-index e8d2aa99b0ed979286e338d34d6697fe3742fc35..0b46e2cec09e73bc7e253ff59df899141eccff3d 100644
+index e8d2aa99b0ed979286e338d34d6697fe3742fc35..7a84722af65d65eab8865d2fd3041089ff44dea7 100644
 --- a/packages/live-studio/app/sound/SoundKitWorkbench.tsx
 +++ b/packages/live-studio/app/sound/SoundKitWorkbench.tsx
-@@ -1284,7 +1284,7 @@ export const SoundKitWorkbench = memo(function SoundKitWorkbench({
+@@ -189,7 +189,6 @@ interface KitSessionView {
+   activeTag: string;
+   poolScope: PopularPoolScope;
+   includeSynth: boolean;
+-  includeMc: boolean;
+   sortBy: KitSortBy;
+   groupMode: KitGroupMode;
+   focusTags: string[];
+@@ -206,7 +205,6 @@ let sessionView: KitSessionView = {
+   activeTag: "",
+   poolScope: "curated",
+   includeSynth: false,
+-  includeMc: false,
+   sortBy: "stars-desc",
+   groupMode: "none",
+   focusTags: [],
+@@ -349,7 +347,6 @@ export const SoundKitWorkbench = memo(function SoundKitWorkbench({
+   const [activeTag, setActiveTag] = useState(sessionView.activeTag);
+   const [poolScope, setPoolScope] = useState<PopularPoolScope>(sessionView.poolScope);
+   const [includeSynth, setIncludeSynth] = useState(sessionView.includeSynth);
+-  const [includeMc, setIncludeMc] = useState(sessionView.includeMc);
+   const [sortBy, setSortBy] = useState<KitSortBy>(sessionView.sortBy);
+   const [groupMode, setGroupMode] = useState<KitGroupMode>(sessionView.groupMode);
+   const [focusTags, setFocusTags] = useState<string[]>(sessionView.focusTags);
+@@ -443,7 +440,6 @@ export const SoundKitWorkbench = memo(function SoundKitWorkbench({
+       activeTag,
+       poolScope,
+       includeSynth,
+-      includeMc,
+       sortBy,
+       groupMode,
+       focusTags,
+@@ -459,7 +455,6 @@ export const SoundKitWorkbench = memo(function SoundKitWorkbench({
+     activeTag,
+     poolScope,
+     includeSynth,
+-    includeMc,
+     sortBy,
+     groupMode,
+     focusTags,
+@@ -482,8 +477,8 @@ export const SoundKitWorkbench = memo(function SoundKitWorkbench({
+ 
+   const kitItems = kit.state.items;
+   const poolOpts = useMemo(
+-    () => ({ scope: poolScope, includeSynth, includeMc, narrationName }),
+-    [poolScope, includeSynth, includeMc, narrationName],
++    () => ({ scope: poolScope, includeSynth, narrationName }),
++    [poolScope, includeSynth, narrationName],
    );
-   const isPoolFiltered = poolScope === "all" || includeSynth || includeMc;
+   const popularPool = useMemo(
+     () =>
+@@ -541,7 +536,6 @@ export const SoundKitWorkbench = memo(function SoundKitWorkbench({
+         tag: activeCustomView ? "" : activeTag,
+         poolScope,
+         includeSynth,
+-        includeMc,
+         narrationName,
+         popularPool,
+         favoriteIds,
+@@ -557,7 +551,6 @@ export const SoundKitWorkbench = memo(function SoundKitWorkbench({
+       activeTag,
+       poolScope,
+       includeSynth,
+-      includeMc,
+       narrationName,
+       popularPool,
+       favoriteIds,
+@@ -842,7 +835,7 @@ export const SoundKitWorkbench = memo(function SoundKitWorkbench({
+       const libItem = itemOf(id) ?? null;
+       const inferredCategory =
+         tracked?.category ?? (libItem ? classifyPopularSound(libItem) : null);
+-      if (!tracked && (!libItem || !inferredCategory)) {
++      if (!tracked && (!libItem || libItem.minecraft || !inferredCategory)) {
+         say("Not in Core Kit's 8 popular categories — opened in All Library");
+         onFallbackToLibrary?.([id]);
+         return;
+@@ -858,7 +851,6 @@ export const SoundKitWorkbench = memo(function SoundKitWorkbench({
+         if (libItem) {
+           if (isBulkPopularSource(libItem)) setPoolScope("all");
+           if (originOf(libItem) === "synth") setIncludeSynth(true);
+-          if (libItem.kind === "mc") setIncludeMc(true);
+         }
+       }
+       setFocusedId(id);
+@@ -1080,7 +1072,6 @@ export const SoundKitWorkbench = memo(function SoundKitWorkbench({
+       tag: activeTag,
+       poolScope,
+       includeSynth,
+-      includeMc,
+       narrationName,
+       popularPool,
+       favoriteIds,
+@@ -1111,7 +1102,6 @@ export const SoundKitWorkbench = memo(function SoundKitWorkbench({
+     activeTag,
+     poolScope,
+     includeSynth,
+-    includeMc,
+     narrationName,
+     popularPool,
+     favoriteIds,
+@@ -1282,9 +1272,9 @@ export const SoundKitWorkbench = memo(function SoundKitWorkbench({
+   const hasActiveFilter = Boolean(
+     query.trim() || activeTag || category !== "all" || revealFilterIds || activeCustomView,
+   );
+-  const isPoolFiltered = poolScope === "all" || includeSynth || includeMc;
++  const isPoolFiltered = poolScope === "all" || includeSynth;
    const filterTitle = isPoolFiltered
 -    ? `Filter: ${[poolScope === "all" && "All packs", includeSynth && "Synth", includeMc && "MC"]
-+    ? `Filter: ${[poolScope === "all" && "All packs", includeSynth && "Synth", includeMc && "Minecraft (Minecraft videos only)"]
++    ? `Filter: ${[poolScope === "all" && "All packs", includeSynth && "Synth"]
          .filter(Boolean)
          .join(" · ")}`
      : "Pool & source filters";
-@@ -1483,7 +1483,7 @@ export const SoundKitWorkbench = memo(function SoundKitWorkbench({
-                           setIncludeMc(Boolean(v));
-                         }}
+@@ -1476,15 +1466,6 @@ export const SoundKitWorkbench = memo(function SoundKitWorkbench({
                        >
--                        Include Minecraft (.ogg)
-+                        Include Minecraft (Minecraft videos only)
+                         Include code / synth sounds
                        </DropdownMenuCheckboxItem>
+-                      <DropdownMenuCheckboxItem
+-                        checked={includeMc}
+-                        onCheckedChange={(v) => {
+-                          pinTab();
+-                          setIncludeMc(Boolean(v));
+-                        }}
+-                      >
+-                        Include Minecraft (.ogg)
+-                      </DropdownMenuCheckboxItem>
                      </DropdownMenuGroup>
                    </DropdownMenuContent>
+                 </DropdownMenu>
+@@ -2024,7 +2005,7 @@ export const SoundKitWorkbench = memo(function SoundKitWorkbench({
+                 className="scroll-fade px-3 py-3"
+                 stickyKeys={stickyKitKeys}
+                 scrollToRef={kitScrollToRef}
+-                resetKey={`${tab}\0${category}\0${deferredQuery}\0${activeTag}\0${poolScope}\0${includeSynth}\0${includeMc}\0${effectiveSortBy}\0${effectiveGroupMode}\0${activeCustomView?.id ?? ""}\0${focusCategories.join(",")}\0${focusTags.join(",")}\0${shuffleSeed ?? ""}\0${revealFilterIds?.join(",") ?? ""}`}
++                resetKey={`${tab}\0${category}\0${deferredQuery}\0${activeTag}\0${poolScope}\0${includeSynth}\0${effectiveSortBy}\0${effectiveGroupMode}\0${activeCustomView?.id ?? ""}\0${focusCategories.join(",")}\0${focusTags.join(",")}\0${shuffleSeed ?? ""}\0${revealFilterIds?.join(",") ?? ""}`}
+                 renderItem={(entry) => {
+                   if (entry.kind === "section") {
+                     return (
 diff --git a/packages/live-studio/app/sound/SoundPanel.tsx b/packages/live-studio/app/sound/SoundPanel.tsx
-index 58ad9436261714b7658c9abb7ceb1a91dea91e45..97e83019d9da69c2ca0931954208cd4423afb0d7 100644
+index 58ad9436261714b7658c9abb7ceb1a91dea91e45..c072db5b865e5ab27315115321947f90edaf49f0 100644
 --- a/packages/live-studio/app/sound/SoundPanel.tsx
 +++ b/packages/live-studio/app/sound/SoundPanel.tsx
-@@ -4138,7 +4138,7 @@ const Library = memo(function Library({ side }: { side: boolean }) {
+@@ -1,7 +1,6 @@
+ import {
+   ArrowLeftRight,
+   AudioWaveform,
+-  Box,
+   ChevronDown,
+   Film,
+   FolderHeart,
+@@ -154,9 +153,6 @@ import {
+   categoryHeading,
+   cleanAudioTitle,
+   CONTENT_ID_NOTE,
+-  type EditionFilter,
+-  editionOf,
+-  editionTitle,
+   formatSoundDuration,
+   groupLibraryFamilies,
+   indexTimelineSounds,
+@@ -1358,7 +1354,6 @@ const NAV_GROUP_ICON: Record<NavGroupId, LucideIcon> = {
+   yours: FolderHeart,
+   bgm: Music,
+   sfx: AudioWaveform,
+-  mc: Box,
+   voices: Mic,
+ };
+ 
+@@ -2740,7 +2735,7 @@ const Library = memo(function Library({ side }: { side: boolean }) {
+       computeCategoryCounts(
+         kitLibraryItems,
+         { version: 1, items: soundKit.state.items, abSlots: [], decisions: [], customViews: [] },
+-        { scope: "all", includeSynth: false, includeMc: false, narrationName },
++        { scope: "all", includeSynth: false, narrationName },
+         kitCountsNeeded ? undefined : EMPTY_POPULAR_POOL,
+       ),
+     [kitCountsNeeded, kitLibraryItems, soundKit.state.items, narrationName],
+@@ -2756,7 +2751,7 @@ const Library = memo(function Library({ side }: { side: boolean }) {
+     if (!needMetaLists) return EMPTY_STRINGS;
+     const seen = new Set<string>();
+     for (const item of libraryItems) {
+-      if (item.name === narrationName) continue;
++      if (item.name === narrationName || item.minecraft) continue;
+       const s = sourceOf(item);
+       if (s && s !== ALL) seen.add(s);
+     }
+@@ -2785,7 +2780,6 @@ const Library = memo(function Library({ side }: { side: boolean }) {
+   const [nav, setNav] = useState<NavPick>(INITIAL_NAV);
+   const [open, setOpen] = useState<OpenGroups>(INITIAL_OPEN_GROUPS);
+   const [origin, setOrigin] = useState<OriginFilter>(ALL);
+-  const [edition, setEdition] = useState<EditionFilter>(ALL);
+   const [src, setSrc] = useState(ALL);
+   const [voiceFilters, setVoiceFilters] = useState<VoiceFilters>(DEFAULT_VOICE_FILTERS);
+   const typed = deferredQ.trim() !== "";
+@@ -3128,7 +3122,6 @@ const Library = memo(function Library({ side }: { side: boolean }) {
+         kitItems: soundKit.state.items,
+         navGroup: effectiveSourceGroup,
+         origin,
+-        edition,
+         source: src,
+         query: audioQuery,
+         kindOf,
+@@ -3144,7 +3137,6 @@ const Library = memo(function Library({ side }: { side: boolean }) {
+       soundKit.state.items,
+       effectiveSourceGroup,
+       origin,
+-      edition,
+       src,
+       audioQuery,
+       narrationName,
+@@ -3158,8 +3150,6 @@ const Library = memo(function Library({ side }: { side: boolean }) {
+     activeNav,
+     origins,
+     activeOrigin,
+-    editions,
+-    activeEdition,
+     sources,
+     activeSource,
+     shown: catalogItems,
+@@ -3168,11 +3158,10 @@ const Library = memo(function Library({ side }: { side: boolean }) {
+       selectLibraryView(preparedNav, {
+         nav,
+         origin,
+-        edition,
+         source: src,
+         skipFilterCounts: !filterMenuOpen,
+       }),
+-    [preparedNav, nav, origin, edition, src, filterMenuOpen],
++    [preparedNav, nav, origin, src, filterMenuOpen],
+   );
+   const isVoiceLeaf = activeNav.group === "yours" && activeNav.leaf === "voice";
+   const isVoicesGroup = activeNav.group === "voices";
+@@ -3335,7 +3324,6 @@ const Library = memo(function Library({ side }: { side: boolean }) {
+       setExpandedKey(null);
+       resetSearchBox();
+       setOrigin(ALL);
+-      setEdition(ALL);
+       setSrc(ALL);
+       if (plan.mode === "voiceover") {
+         setShowRawNarrationOnTimeline(false);
+@@ -3506,19 +3494,16 @@ const Library = memo(function Library({ side }: { side: boolean }) {
+     !isVoiceLeaf &&
+     !isVoicesGroup &&
+     (origins.length > 0 ||
+-      editions.length > 0 ||
+       sources.length > 0 ||
+       activeOrigin !== ALL ||
+-      activeEdition !== ALL ||
+       activeSource !== ALL);
+   const isFiltered =
+     !isVoiceLeaf &&
+     !isVoicesGroup &&
+-    (activeOrigin !== ALL || activeEdition !== ALL || activeSource !== ALL);
++    (activeOrigin !== ALL || activeSource !== ALL);
+   const filterTitle = isFiltered
+     ? `Filter: ${[
+         activeOrigin !== ALL && originTitle(activeOrigin),
+-        activeEdition !== ALL && editionTitle(activeEdition),
+         activeSource !== ALL && sourceTitle(activeSource),
+       ]
+         .filter(Boolean)
+@@ -3545,23 +3530,6 @@ const Library = memo(function Library({ side }: { side: boolean }) {
+     }
+   };
+ 
+-  const changeEdition = (next: EditionFilter) => {
+-    setEdition(next);
+-    if (
+-      next !== ALL &&
+-      src !== ALL &&
+-      !library.some(
+-        (x) =>
+-          x.name !== lanes?.narration &&
+-          kindOf(x) === "mc" &&
+-          editionOf(x) === next &&
+-          sourceOf(x) === src,
+-      )
+-    ) {
+-      setSrc(ALL);
+-    }
+-  };
+-
+   const resetSourceIfAbsentInGroup = (nextGroup: NavGroupId, nextLeaf: string) => {
+     if (nextGroup === "yours" && nextLeaf === "timeline") return;
+     if (nextGroup === "yours" && (nextLeaf === "film" || nextLeaf === "voice")) {
+@@ -3857,7 +3825,6 @@ const Library = memo(function Library({ side }: { side: boolean }) {
+       const groupTitle = activeSection.title;
+       const leafTitle = activeSection.leaves.find((l) => l.id === activeNav.leaf)?.title ?? "All";
+       const filterParts = [
+-        activeEdition !== ALL ? editionTitle(activeEdition) : null,
+         activeOrigin !== ALL ? originTitle(activeOrigin) : null,
+         activeSource !== ALL ? sourceTitle(activeSource) : null,
+       ].filter(Boolean);
+@@ -3868,7 +3835,6 @@ const Library = memo(function Library({ side }: { side: boolean }) {
+         group: activeNav.group,
+         leaf: activeNav.leaf,
+         origin: activeOrigin,
+-        edition: activeEdition,
+         source: activeSource,
+         label,
+       };
+@@ -3884,7 +3850,6 @@ const Library = memo(function Library({ side }: { side: boolean }) {
+           coreKitIds,
+           navGroup: effectiveSourceGroup,
+           origin,
+-          edition,
+           source: src,
+           query: "",
+           kindOf,
+@@ -3895,7 +3860,6 @@ const Library = memo(function Library({ side }: { side: boolean }) {
+         const unscoredView = selectLibraryView(unscoredPrepared, {
+           nav: activeNav,
+           origin: activeOrigin,
+-          edition: activeEdition,
+           source: activeSource,
+         });
+         candidateIds = unscoredView.shown.map((x) => x.name);
+@@ -3909,7 +3873,6 @@ const Library = memo(function Library({ side }: { side: boolean }) {
+     [
+       activeSection,
+       activeNav,
+-      activeEdition,
+       activeOrigin,
+       activeSource,
+       isTimelineLeaf,
+@@ -3921,7 +3884,6 @@ const Library = memo(function Library({ side }: { side: boolean }) {
+       coreKitIds,
+       effectiveSourceGroup,
+       origin,
+-      edition,
+       src,
+       q,
+     ],
+@@ -3929,8 +3891,9 @@ const Library = memo(function Library({ side }: { side: boolean }) {
+ 
+   const handleOpenJevFromView = useCallback(
+     (prefill?: { query: string; scope: JevSearchScope }) => {
+-      if (!prefill) {
+-        const req = buildCurrentLibraryJevRequest("");
++      const savedGroup = prefill?.scope.group;
++      if (!prefill || (savedGroup && !(savedGroup in NAV_GROUP_ICON))) {
++        const req = buildCurrentLibraryJevRequest(prefill?.query ?? "");
+         setJevModal({ open: true, ...req });
+         return;
+       }
+@@ -3946,7 +3909,6 @@ const Library = memo(function Library({ side }: { side: boolean }) {
+           tag: "",
+           poolScope: "curated",
+           includeSynth: false,
+-          includeMc: false,
+           narrationName,
+           favoriteIds: favSet,
+         });
+@@ -3958,10 +3920,9 @@ const Library = memo(function Library({ side }: { side: boolean }) {
+         });
+         return;
+       }
+-      const grp = (prefill.scope.group as NavGroupId | undefined) ?? "sfx";
++      const grp = (savedGroup as NavGroupId | undefined) ?? "sfx";
+       const leaf = prefill.scope.leaf ?? ALL;
+       const orig = (prefill.scope.origin as OriginFilter | undefined) ?? ALL;
+-      const ed = (prefill.scope.edition as EditionFilter | undefined) ?? ALL;
+       const sourceVal = prefill.scope.source ?? ALL;
+       const pick: NavPick =
+         grp === "yours" ? { group: "yours", leaf: leaf as YoursLeaf } : { group: grp, leaf };
+@@ -3982,7 +3943,6 @@ const Library = memo(function Library({ side }: { side: boolean }) {
+         coreKitIds,
+         navGroup: sourceVal !== ALL ? grp : ALL,
+         origin: orig,
+-        edition: ed,
+         source: sourceVal,
+         query: "",
+         kindOf,
+@@ -3993,7 +3953,6 @@ const Library = memo(function Library({ side }: { side: boolean }) {
+       const unscoredView = selectLibraryView(unscoredPrepared, {
+         nav: pick,
+         origin: orig,
+-        edition: ed,
+         source: sourceVal,
+       });
+       setJevModal({
+@@ -4138,7 +4097,6 @@ const Library = memo(function Library({ side }: { side: boolean }) {
                { id: "yours", label: "Yours" },
                { id: "bgm", label: "Music" },
                { id: "sfx", label: "SFX" },
 -              { id: "mc", label: "MC" },
-+              { id: "mc", label: "Minecraft" },
                { id: "voices", label: "Voices" },
              ] as const
            ).map(({ id, label }) => {
-@@ -4149,6 +4149,7 @@ const Library = memo(function Library({ side }: { side: boolean }) {
-               title: (
-                 <>
-                   <span
-+                    title={id === "mc" ? "Mojang's sounds: Minecraft videos only" : undefined}
-                     className={cn(
-                       "truncate",
-                       selected ? "text-primary-text font-medium" : "text-foreground/75",
+@@ -4406,30 +4364,6 @@ const Library = memo(function Library({ side }: { side: boolean }) {
+                 className="w-56 max-w-(--available-width) overflow-hidden"
+               >
+                 <div className="bg-backdrop -m-1 max-h-[min(20rem,calc(var(--available-height)-0.5rem))] overflow-y-auto overscroll-contain rounded-lg p-1">
+-                  {editions.length > 0 && (
+-                    <DropdownMenuGroup>
+-                      <DropdownMenuLabel>
+-                        <span className="text-foreground/70">Edition</span>
+-                      </DropdownMenuLabel>
+-                      <DropdownMenuRadioGroup
+-                        value={activeEdition}
+-                        onValueChange={(v) => changeEdition(v as EditionFilter)}
+-                      >
+-                        {editions.map((ed) => (
+-                          <DropdownMenuRadioItem
+-                            key={ed.id}
+-                            value={ed.id}
+-                            disabled={ed.count === 0 && activeEdition !== ed.id}
+-                          >
+-                            <span className="min-w-0 flex-1 truncate">{ed.title}</span>
+-                            <span className="text-foreground/70 text-xs tabular-nums">
+-                              {ed.count.toLocaleString()}
+-                            </span>
+-                          </DropdownMenuRadioItem>
+-                        ))}
+-                      </DropdownMenuRadioGroup>
+-                    </DropdownMenuGroup>
+-                  )}
+                   {origins.length > 0 && (
+                     <DropdownMenuGroup>
+                       <DropdownMenuLabel>
+@@ -4454,9 +4388,7 @@ const Library = memo(function Library({ side }: { side: boolean }) {
+                       </DropdownMenuRadioGroup>
+                     </DropdownMenuGroup>
+                   )}
+-                  {(origins.length > 0 || editions.length > 0) && sources.length > 0 && (
+-                    <DropdownMenuSeparator />
+-                  )}
++                  {origins.length > 0 && sources.length > 0 && <DropdownMenuSeparator />}
+                   {sources.length > 0 && (
+                     <DropdownMenuGroup>
+                       <DropdownMenuLabel>
+@@ -4506,12 +4438,6 @@ const Library = memo(function Library({ side }: { side: boolean }) {
+               <VoiceFilterChips filters={voiceFilters} onChange={setVoiceFilters} />
+             </Suspense>
+           )}
+-          {!isVoiceLeaf && !isVoicesGroup && activeEdition !== ALL && (
+-            <AudioFilterChip
+-              label={editionTitle(activeEdition)}
+-              onClear={() => changeEdition(ALL)}
+-            />
+-          )}
+           {!isVoiceLeaf && !isVoicesGroup && activeOrigin !== ALL && (
+             <AudioFilterChip label={originTitle(activeOrigin)} onClear={() => changeOrigin(ALL)} />
+           )}
+@@ -4733,30 +4659,25 @@ const Library = memo(function Library({ side }: { side: boolean }) {
+                           ? "Add audio files to this film or set up its sound library."
+                           : typed
+                             ? `No results for "${deferredQ.trim()}". Try another keyword or switch categories.`
+-                            : activeEdition !== ALL && activeSource !== ALL
+-                              ? `No ${editionTitle(activeEdition)} ${activeSection.one}s from ${sourceTitle(activeSource)} here.`
+-                              : activeEdition !== ALL
+-                                ? `No ${editionTitle(activeEdition)} ${activeSection.one}s here.`
+-                                : activeOrigin !== ALL && activeSource !== ALL
+-                                  ? `No ${activeOrigin === "synth" ? "code-generated" : "real / studio"} ${activeSection.one}s from ${sourceTitle(activeSource)} here.`
+-                                  : activeOrigin !== ALL
+-                                    ? `No ${activeOrigin === "synth" ? "code-generated" : "real / studio"} ${activeSection.one}s here.`
+-                                    : activeSource !== ALL
+-                                      ? `No ${activeSection.one}s from ${sourceTitle(activeSource)} here.`
+-                                      : activeNav.group === "yours" && activeNav.leaf === "fav"
+-                                        ? "Star a sound to save it here."
+-                                        : activeNav.group === "yours" && activeNav.leaf === "kit"
+-                                          ? "Keep sounds in Vote mode or Core Kit to see them here."
+-                                          : isTimelineLeaf
+-                                          ? "Add music or a sound effect to the timeline to see it here."
+-                                          : activeNav.group === "yours" && activeNav.leaf === "film"
+-                                            ? "Add audio files to this film to find them here."
+-                                            : `No ${activeSection.one}s in this category.`}
++                            : activeOrigin !== ALL && activeSource !== ALL
++                              ? `No ${activeOrigin === "synth" ? "code-generated" : "real / studio"} ${activeSection.one}s from ${sourceTitle(activeSource)} here.`
++                              : activeOrigin !== ALL
++                                ? `No ${activeOrigin === "synth" ? "code-generated" : "real / studio"} ${activeSection.one}s here.`
++                                : activeSource !== ALL
++                                  ? `No ${activeSection.one}s from ${sourceTitle(activeSource)} here.`
++                                  : activeNav.group === "yours" && activeNav.leaf === "fav"
++                                    ? "Star a sound to save it here."
++                                    : activeNav.group === "yours" && activeNav.leaf === "kit"
++                                      ? "Keep sounds in Vote mode or Core Kit to see them here."
++                                      : isTimelineLeaf
++                                      ? "Add music or a sound effect to the timeline to see it here."
++                                      : activeNav.group === "yours" && activeNav.leaf === "film"
++                                        ? "Add audio files to this film to find them here."
++                                        : `No ${activeSection.one}s in this category.`}
+                       </span>
+                     </EmptyDescription>
+                   </EmptyHeader>
+                   {(typed ||
+-                    activeEdition !== ALL ||
+                     activeOrigin !== ALL ||
+                     activeSource !== ALL ||
+                     elsewhere.length > 0) && (
+@@ -4771,11 +4692,6 @@ const Library = memo(function Library({ side }: { side: boolean }) {
+                             Clear search
+                           </Button>
+                         )}
+-                        {activeEdition !== ALL && (
+-                          <Button variant="secondary" size="sm" onClick={() => changeEdition(ALL)}>
+-                            Show all editions
+-                          </Button>
+-                        )}
+                         {activeOrigin !== ALL && (
+                           <Button variant="secondary" size="sm" onClick={() => changeOrigin(ALL)}>
+                             Show all types
+@@ -4819,7 +4735,7 @@ const Library = memo(function Library({ side }: { side: boolean }) {
+                   favoriteIds={favSet}
+                   variantCursor={variantCursor}
+                   side={side}
+-                  resetKey={`${activeNav.group}\0${activeNav.leaf}\0${activeOrigin}\0${activeEdition}\0${activeSource}\0${deferredQ}\0${shuffleSeed ?? ""}\0${revealFilterNames?.join(",") ?? ""}`}
++                  resetKey={`${activeNav.group}\0${activeNav.leaf}\0${activeOrigin}\0${activeSource}\0${deferredQ}\0${shuffleSeed ?? ""}\0${revealFilterNames?.join(",") ?? ""}`}
+                 />
+               </Suspense>
+             ) : (
+@@ -4844,7 +4760,7 @@ const Library = memo(function Library({ side }: { side: boolean }) {
+                   pendingRevealIdx={pendingRevealIdx}
+                   side={side}
+                   scrollToRef={libraryScrollToRef}
+-                  resetKey={`${activeNav.group}\0${activeNav.leaf}\0${activeOrigin}\0${activeEdition}\0${activeSource}\0${deferredQ}\0${shuffleSeed ?? ""}\0${revealFilterNames?.join(",") ?? ""}`}
++                  resetKey={`${activeNav.group}\0${activeNav.leaf}\0${activeOrigin}\0${activeSource}\0${deferredQ}\0${shuffleSeed ?? ""}\0${revealFilterNames?.join(",") ?? ""}`}
+                   renderItem={renderSoundRow}
+                 />
+               </div>
 diff --git a/packages/live-studio/app/sound/SoundSwapPicker.tsx b/packages/live-studio/app/sound/SoundSwapPicker.tsx
-index 753c693c0cd770590c0c54f3e4a4285cae9acc9d..f2972c115453c3ee42d18cdcd87c58ef919f551d 100644
+index 753c693c0cd770590c0c54f3e4a4285cae9acc9d..199ae2f4417540329bb04148884463dacc9b2c1a 100644
 --- a/packages/live-studio/app/sound/SoundSwapPicker.tsx
 +++ b/packages/live-studio/app/sound/SoundSwapPicker.tsx
-@@ -117,14 +117,6 @@ function SoundSwapList({
+@@ -20,7 +20,6 @@ import {
+   itemVariantTitle,
+   originOf,
+   sortLibraryItems,
+-  type SoundKind,
+   sourceOf,
+   sourceTitle,
+ } from "./library-view";
+@@ -36,7 +35,7 @@ import {
+ } from "./sound";
+ 
+ const MAX_SWAP_RESULTS = 60;
+-type SwapScope = typeof ALL | SoundKind;
++type SwapScope = typeof ALL | "bgm" | "sfx";
+ 
+ function SoundSwapList({
+   items,
+@@ -63,7 +62,7 @@ function SoundSwapList({
+       sortLibraryItems(
+         items.filter(
+           (x) =>
+-            (x.name !== narrationName || x.name === value) &&
++            (x.name === value || (x.name !== narrationName && !x.minecraft)) &&
+             (scope === ALL || kindOf(x) === scope),
+         ),
+       ),
+@@ -117,14 +116,6 @@ function SoundSwapList({
                  </span>
                ),
              },
@@ -4802,26 +5334,167 @@ index 753c693c0cd770590c0c54f3e4a4285cae9acc9d..f2972c115453c3ee42d18cdcd87c58ef
              {
                id: "bgm",
                title: (
+@@ -242,7 +233,8 @@ export function SoundSwapPicker({
+   const triggerLabel = currentItem
+     ? cleanAudioTitle(itemVariantTitle(currentItem), { mc: kindOf(currentItem) === "mc" })
+     : value;
+-  const initialScope: SwapScope = currentItem ? kindOf(currentItem) : ALL;
++  const kind = currentItem && !currentItem.minecraft ? kindOf(currentItem) : ALL;
++  const initialScope: SwapScope = kind === "mc" ? ALL : kind;
+ 
+   return (
+     <Popover open={open} onOpenChange={setOpen}>
 diff --git a/packages/live-studio/app/sound/groups.ts b/packages/live-studio/app/sound/groups.ts
-index 4e3797276a6345507ca146d0b87168c4290d6fb6..4e98356316f77a3a0566a18f4e1158f938d8a6e5 100644
+index 4e3797276a6345507ca146d0b87168c4290d6fb6..c36671972913f644e8826adc7f832c8f6080eac2 100644
 --- a/packages/live-studio/app/sound/groups.ts
 +++ b/packages/live-studio/app/sound/groups.ts
-@@ -32,8 +32,8 @@ export const ORIGIN_TITLES: Record<SoundOrigin, string> = {
-   unknown: "Unverified origin",
- };
- export const EDITION_TITLES: Record<EditionKind, string> = {
--  vanilla: "Vanilla 26.3",
--  modded: "Modded packs",
-+  vanilla: "Minecraft 26.3 (Mojang, Minecraft videos only)",
-+  modded: "Minecraft mod packs (each its own licence)",
+@@ -1,5 +1,4 @@
+ export type SoundOrigin = "real" | "synth" | "unknown";
+-export type EditionKind = "vanilla" | "modded";
+ 
+ const CATEGORY_TITLES: Record<string, string> = {
+   film: "This film",
+@@ -13,28 +12,11 @@ const CATEGORY_TITLES: Record<string, string> = {
+   comedy: "Comedy & memes",
  };
  
+-export const MC_HEADINGS: Record<string, string> = {
+-  ambience: "Ambience & weather",
+-  blocks: "Blocks & mechanisms",
+-  combat: "Combat & explosions",
+-  footsteps: "Footsteps",
+-  horror: "Horror & caves",
+-  items: "Items & gear",
+-  machines: "Machines & alarms",
+-  magic: "Magic, UI & notes",
+-  mobs: "Mobs & creatures",
+-  vehicles: "Vehicles & boats",
+-};
+-
+ export const ORIGIN_TITLES: Record<SoundOrigin, string> = {
+   real: "Real / Studio",
+   synth: "Code-gen",
+   unknown: "Unverified origin",
+ };
+-export const EDITION_TITLES: Record<EditionKind, string> = {
+-  vanilla: "Vanilla 26.3",
+-  modded: "Modded packs",
+-};
+ 
  export const sentenceSlug = (slug: string) =>
+   slug
+@@ -55,6 +37,3 @@ export const originOf = (item: { name: string; source?: string; origin?: string
+   if (/^(?:ear|syn|synth)[-_]/i.test(item.name)) return "synth";
+   return "real";
+ };
+-
+-export const editionOf = (item: { source?: string }): EditionKind =>
+-  sourceOf(item) === "minecraft" ? "vanilla" : "modded";
 diff --git a/packages/live-studio/app/sound/library-view.ts b/packages/live-studio/app/sound/library-view.ts
-index ae8087453869cfebd7cdc82ff92ad49d05da646f..f52466b1b6639cd8af845b7e0d15aa3f9882644c 100644
+index ae8087453869cfebd7cdc82ff92ad49d05da646f..540a1636e448346fd61c29c1cdcb005998b98180 100644
 --- a/packages/live-studio/app/sound/library-view.ts
 +++ b/packages/live-studio/app/sound/library-view.ts
-@@ -179,7 +179,7 @@ const SOURCE_NAMES: Record<string, string> = {
+@@ -8,10 +8,6 @@ import {
+ } from "./audio-search";
+ import {
+   catTitle,
+-  EDITION_TITLES,
+-  type EditionKind,
+-  editionOf,
+-  MC_HEADINGS,
+   ORIGIN_TITLES,
+   originOf,
+   sentenceSlug,
+@@ -36,10 +32,6 @@ const originOptionsCache = new WeakMap<
+   readonly LibraryItem[],
+   { length: number; value: OriginOption[] }
+ >();
+-const editionOptionsCache = new WeakMap<
+-  readonly LibraryItem[],
+-  { length: number; value: EditionOption[] }
+->();
+ const sourceOptionsCache = new WeakMap<
+   readonly LibraryItem[],
+   { length: number; byActive: Map<string, SourceOption[]> }
+@@ -55,12 +47,11 @@ const narrationFilteredCache = new WeakMap<
+ interface CachedCatalogViewSlice {
+   origins: OriginOption[];
+   activeOrigin: OriginFilter;
+-  editions: EditionOption[];
+-  activeEdition: EditionFilter;
+   sources: SourceOption[];
+   activeSource: string;
+   shown: readonly LibraryItem[];
+ }
++type CatalogKind = "bgm" | "sfx";
+ const sortedCatalogCache = new WeakMap<
+   readonly LibraryItem[],
+   {
+@@ -70,10 +61,10 @@ const sortedCatalogCache = new WeakMap<
+     itemFid: Map<LibraryItem, number>;
+     famCount: number;
+     filmAll: LibraryItem[];
+-    byKindRaw: Record<SoundKind, LibraryItem[]>;
+-    catIdsByKind: Record<SoundKind, string[]>;
+-    defaultKindSections: Partial<Record<SoundKind, NavSection>>;
+-    byKindSorted: Partial<Record<SoundKind, LibraryItem[]>>;
++    byKindRaw: Record<CatalogKind, LibraryItem[]>;
++    catIdsByKind: Record<CatalogKind, string[]>;
++    defaultKindSections: Partial<Record<CatalogKind, NavSection>>;
++    byKindSorted: Partial<Record<CatalogKind, LibraryItem[]>>;
+     emptyViews: Map<string, CachedCatalogViewSlice>;
+   }
+ >();
+@@ -94,15 +85,14 @@ const kitOverlaySubsetCache = new WeakMap<
+ >();
+ 
+ export type SoundKind = "bgm" | "sfx" | "mc";
+-export type { EditionKind, SoundOrigin };
+-export { catTitle, editionOf, originOf, sourceOf };
++export type { SoundOrigin };
++export { catTitle, originOf, sourceOf };
+ export type OriginFilter = typeof ALL | SoundOrigin;
+-export type EditionFilter = typeof ALL | EditionKind;
+-export type NavGroupId = "yours" | "bgm" | "sfx" | "mc" | "voices";
++export type NavGroupId = "yours" | CatalogKind | "voices";
+ export type YoursLeaf = "fav" | "kit" | "voice" | "film" | "timeline";
+ export type NavPick =
+   | { group: "yours"; leaf: YoursLeaf }
+-  | { group: "bgm" | "sfx" | "mc" | "voices"; leaf: string };
++  | { group: CatalogKind | "voices"; leaf: string };
+ export type OpenGroups = Record<NavGroupId, boolean>;
+ 
+ export interface NavLeaf {
+@@ -125,12 +115,6 @@ export interface OriginOption {
+   count: number;
+ }
+ 
+-export interface EditionOption {
+-  id: EditionFilter;
+-  title: string;
+-  count: number;
+-}
+-
+ export interface SourceOption {
+   id: string;
+   title: string;
+@@ -150,7 +134,6 @@ export const INITIAL_OPEN_GROUPS: OpenGroups = {
+   yours: false,
+   bgm: false,
+   sfx: true,
+-  mc: false,
+   voices: false,
+ };
+ 
+@@ -164,7 +147,6 @@ const SOURCE_ORDER = [
+   "scott-buckley",
+   "punch-deck",
+   "free-music-archive",
+-  "minecraft",
+   "vault",
+   "earshot",
+ ];
+@@ -179,7 +161,7 @@ const SOURCE_NAMES: Record<string, string> = {
    "scott-buckley": "Scott Buckley",
    "punch-deck": "Punch Deck",
    "free-music-archive": "Free Music Archive",
@@ -4830,7 +5503,17 @@ index ae8087453869cfebd7cdc82ff92ad49d05da646f..f52466b1b6639cd8af845b7e0d15aa3f
    "presence-footsteps": "Presence Footsteps",
    immersivethunder: "ImmersiveThunder",
    "wither-storm": "Wither Storm",
-@@ -393,7 +393,6 @@ export const itemVariantTitle = (item: Pick<LibraryItem, "name" | "title" | "var
+@@ -227,9 +209,6 @@ export const sourceTitle = (id: string): string => SOURCE_NAMES[id] ?? titleSlug
+ export const originTitle = (id: OriginFilter): string =>
+   id === ALL ? "All types" : ORIGIN_TITLES[id];
+ 
+-export const editionTitle = (id: EditionFilter): string =>
+-  id === ALL ? "All editions" : EDITION_TITLES[id];
+-
+ export const catOf = (item: Pick<LibraryItem, "category" | "source">): string =>
+   item.category ?? (item.source ? "other" : "film");
+ 
+@@ -393,7 +372,6 @@ export const itemVariantTitle = (item: Pick<LibraryItem, "name" | "title" | "var
    return item.variant !== undefined ? `${base} #${item.variant}` : base;
  };
  
@@ -4838,7 +5521,7 @@ index ae8087453869cfebd7cdc82ff92ad49d05da646f..f52466b1b6639cd8af845b7e0d15aa3f
  
  export const soundCardText = (
    item: Pick<LibraryItem, "name" | "seconds" | "title" | "category" | "source" | "variant">,
-@@ -410,7 +409,7 @@ export const soundCardText = (
+@@ -410,7 +388,7 @@ export const soundCardText = (
      if (opts.showCategory && item.category) subParts.push(catTitle(item.category));
    } else {
      if (opts.showCategory && item.category) subParts.push(catTitle(item.category));
@@ -4847,33 +5530,437 @@ index ae8087453869cfebd7cdc82ff92ad49d05da646f..f52466b1b6639cd8af845b7e0d15aa3f
    }
    const subtitle = subParts.join(" · ");
    const meta = subtitle ? `${subtitle} · ${duration}` : duration;
-@@ -835,7 +834,7 @@ const buildNavTreeInternal = (
+@@ -713,7 +691,15 @@ export const indexTimelineSounds = (
+   return sounds;
+ };
+ 
+-type CatalogBucket = SoundKind | "fav" | "kit" | "film";
++const catalogKindOf = (
++  item: LibraryItem,
++  kindOf: (item: LibraryItem) => SoundKind,
++): CatalogKind | null => {
++  if (item.minecraft) return null;
++  return kindOf(item) === "bgm" ? "bgm" : "sfx";
++};
++
++type CatalogBucket = CatalogKind | "fav" | "kit" | "film";
+ 
+ const buildNavTreeInternal = (
+   partition: ReturnType<typeof getCatalogPartition>,
+@@ -732,19 +718,16 @@ const buildNavTreeInternal = (
+   let filmItems: LibraryItem[];
+   let bgm: LibraryItem[];
+   let sfx: LibraryItem[];
+-  let mc: LibraryItem[];
+   if (matchedSubset) {
+     filmItems = [];
+     bgm = [];
+     sfx = [];
+-    mc = [];
+     for (let i = 0; i < matchedSubset.length; i++) {
+       const x = matchedSubset[i]!;
+       if (sourceOf(x) === "film" && matches(x, "film")) filmItems.push(x);
+-      const k = kindOf(x);
++      const k = catalogKindOf(x, kindOf);
+       if (k === "bgm") bgm.push(x);
+-      else if (k === "mc") mc.push(x);
+-      else sfx.push(x);
++      else if (k === "sfx") sfx.push(x);
+     }
+   } else {
+     filmItems = [];
+@@ -754,7 +737,6 @@ const buildNavTreeInternal = (
+     }
+     bgm = byKindRaw.bgm;
+     sfx = byKindRaw.sfx;
+-    mc = byKindRaw.mc;
+   }
+   const validFavs: string[] = [];
+   for (let i = 0; i < favs.length; i++) {
+@@ -789,7 +771,7 @@ const buildNavTreeInternal = (
+     uniqueYoursSounds = yoursSet.size;
+   }
+   const catalog = (
+-    id: SoundKind,
++    id: CatalogKind,
+     title: string,
+     one: string,
+     entries: LibraryItem[],
+@@ -835,7 +817,6 @@ const buildNavTreeInternal = (
      },
      catalog("bgm", "Music", "music track", bgm),
      catalog("sfx", "Sound effects", "sound effect", sfx),
 -    catalog("mc", "Minecraft", "Minecraft sound", mc),
-+    catalog("mc", "Minecraft (Minecraft videos only)", "Minecraft sound", mc),
      {
        id: "voices",
        title: "Voices",
-@@ -1118,7 +1117,7 @@ export const sourceOptions = (
+@@ -883,7 +864,6 @@ export const stepNavHeader = (
+     yours: false,
+     bgm: false,
+     sfx: false,
+-    mc: false,
+     voices: false,
+     [clicked]: true,
+   };
+@@ -970,58 +950,6 @@ export const originOptions = (
+   return value;
+ };
+ 
+-export const editionOptions = (
+-  items: readonly LibraryItem[],
+-  itemFid?: Map<LibraryItem, number>,
+-  famCount?: number,
+-): EditionOption[] => {
+-  if (!items.length) return [];
+-  const cached = editionOptionsCache.get(items);
+-  if (cached && cached.length === items.length) return cached.value;
+-  let allCount = 0;
+-  let vanillaCount = 0;
+-  let moddedCount = 0;
+-  if (itemFid && famCount !== undefined) {
+-    allocFamBitBuf(famCount);
+-    for (let i = 0; i < items.length; i++) {
+-      const x = items[i]!;
+-      const fid = itemFid.get(x);
+-      if (fid === undefined) continue;
+-      if ((famStampBuf[fid]! & 1) === 0) {
+-        famStampBuf[fid] = (famStampBuf[fid]! | 1) >>> 0;
+-        allCount += 1;
+-      }
+-      const bit = editionOf(x) === "vanilla" ? 2 : 4;
+-      if ((famStampBuf[fid]! & bit) === 0) {
+-        famStampBuf[fid] = (famStampBuf[fid]! | bit) >>> 0;
+-        if (bit === 2) vanillaCount += 1;
+-        else moddedCount += 1;
+-      }
+-    }
+-  } else {
+-    const all = new Set<string>();
+-    const vanilla = new Set<string>();
+-    const modded = new Set<string>();
+-    for (let i = 0; i < items.length; i++) {
+-      const x = items[i]!;
+-      const key = familyKeyOf(x);
+-      all.add(key);
+-      if (editionOf(x) === "vanilla") vanilla.add(key);
+-      else modded.add(key);
+-    }
+-    allCount = all.size;
+-    vanillaCount = vanilla.size;
+-    moddedCount = modded.size;
+-  }
+-  const value: EditionOption[] = [
+-    { id: ALL, title: editionTitle(ALL), count: allCount },
+-    { id: "vanilla", title: editionTitle("vanilla"), count: vanillaCount },
+-    { id: "modded", title: editionTitle("modded"), count: moddedCount },
+-  ];
+-  editionOptionsCache.set(items, { length: items.length, value });
+-  return value;
+-};
+-
+ export const sourceOptions = (
+   items: readonly LibraryItem[],
+   activeSource = ALL,
+@@ -1118,7 +1046,6 @@ export const sourceOptions = (
  export const searchPlaceholder = (nav: NavPick): string => {
    if (nav.group === "bgm") return "Search music";
    if (nav.group === "sfx") return "Search sound effects";
 -  if (nav.group === "mc") return "Search Minecraft";
-+  if (nav.group === "mc") return "Search Minecraft sounds (Minecraft videos only)";
    if (nav.group === "voices") {
      return nav.leaf === "fav" ? "Search favorite voices" : "Search English voices";
    }
-@@ -1140,7 +1139,7 @@ export const categoryHeading = (nav: NavPick): string => {
+@@ -1139,9 +1066,6 @@ export const categoryHeading = (nav: NavPick): string => {
+     if (nav.leaf === "fav") return "Favorite voices";
      return voiceLeafTitle(nav.leaf);
    }
-   if (nav.group === "mc") {
+-  if (nav.group === "mc") {
 -    return nav.leaf === ALL ? "All Minecraft" : (MC_HEADINGS[nav.leaf] ?? catTitle(nav.leaf));
-+    return nav.leaf === ALL ? "All Minecraft (Minecraft videos only)" : (MC_HEADINGS[nav.leaf] ?? catTitle(nav.leaf));
-   }
+-  }
    if (nav.leaf === ALL) return nav.group === "bgm" ? "All music" : "All sound effects";
    return catTitle(nav.leaf);
+ };
+@@ -1280,10 +1204,8 @@ const getCatalogPartition = (
+   const filmAll: LibraryItem[] = [];
+   const bgm: LibraryItem[] = [];
+   const sfx: LibraryItem[] = [];
+-  const mc: LibraryItem[] = [];
+   const bgmCats = new Set<string>();
+   const sfxCats = new Set<string>();
+-  const mcCats = new Set<string>();
+   for (let i = 0; i < items.length; i++) {
+     const x = items[i]!;
+     const prevByName = byName.get(x.name);
+@@ -1311,14 +1233,11 @@ const getCatalogPartition = (
+     }
+     itemFid.set(x, fid);
+     if (sourceOf(x) === "film") filmAll.push(x);
+-    const k = kindOf(x);
++    const k = catalogKindOf(x, kindOf);
+     if (k === "bgm") {
+       bgm.push(x);
+       if (x.category) bgmCats.add(x.category);
+-    } else if (k === "mc") {
+-      mc.push(x);
+-      if (x.category) mcCats.add(x.category);
+-    } else {
++    } else if (k === "sfx") {
+       sfx.push(x);
+       if (x.category) sfxCats.add(x.category);
+     }
+@@ -1330,14 +1249,13 @@ const getCatalogPartition = (
+     itemFid,
+     famCount: nextFamId,
+     filmAll,
+-    byKindRaw: { bgm, sfx, mc },
++    byKindRaw: { bgm, sfx },
+     catIdsByKind: {
+       bgm: [...bgmCats],
+       sfx: [...sfxCats],
+-      mc: [...mcCats],
+     },
+-    defaultKindSections: {} as Partial<Record<SoundKind, NavSection>>,
+-    byKindSorted: {} as Partial<Record<SoundKind, LibraryItem[]>>,
++    defaultKindSections: {} as Partial<Record<CatalogKind, NavSection>>,
++    byKindSorted: {} as Partial<Record<CatalogKind, LibraryItem[]>>,
+     emptyViews: new Map<string, CachedCatalogViewSlice>(),
+   };
+   sortedCatalogCache.set(items, entry);
+@@ -1346,7 +1264,7 @@ const getCatalogPartition = (
+ 
+ const getSortedKindItems = (
+   catalog: ReturnType<typeof getCatalogPartition>,
+-  kind: SoundKind,
++  kind: CatalogKind,
+ ): readonly LibraryItem[] => {
+   const cached = catalog.byKindSorted[kind];
+   if (cached) return cached;
+@@ -1371,21 +1289,14 @@ export const sourceForLibraryGroup = (
+       sourceOf(item) === source &&
+       (group === "yours"
+         ? favs.has(item.name) || Boolean(coreKitIds?.has(item.name))
+-        : kindOf(item) === group),
++        : catalogKindOf(item, kindOf) === group),
+   )
+     ? source
+     : ALL;
+ };
+ 
+-const matchesType = (
+-  item: LibraryItem,
+-  group: NavGroupId,
+-  origin: OriginFilter,
+-  edition: EditionFilter,
+-) =>
+-  group === "mc"
+-    ? edition === ALL || editionOf(item) === edition
+-    : origin === ALL || originOf(item) === origin;
++const matchesOrigin = (item: LibraryItem, origin: OriginFilter) =>
++  origin === ALL || originOf(item) === origin;
+ 
+ export interface PreparedLibraryNavState {
+   items: readonly LibraryItem[];
+@@ -1414,7 +1325,6 @@ export const prepareLibraryNavState = ({
+   kitItems,
+   navGroup = ALL,
+   origin = ALL,
+-  edition = ALL,
+   source,
+   query,
+   kindOf,
+@@ -1429,7 +1339,6 @@ export const prepareLibraryNavState = ({
+   kitItems?: Readonly<Record<string, LibraryKitOverlay>>;
+   navGroup?: NavGroupId | typeof ALL;
+   origin?: OriginFilter;
+-  edition?: EditionFilter;
+   source: string;
+   query: string;
+   kindOf: (item: LibraryItem) => SoundKind;
+@@ -1473,15 +1382,12 @@ export const prepareLibraryNavState = ({
+     yours: sourceFor("yours"),
+     bgm: sourceFor("bgm"),
+     sfx: sourceFor("sfx"),
+-    mc: sourceFor("mc"),
+   };
+   const useDefaultCache =
+     matchedSet === null &&
+     origin === ALL &&
+-    edition === ALL &&
+     groupSources.bgm === ALL &&
+-    groupSources.sfx === ALL &&
+-    groupSources.mc === ALL;
++    groupSources.sfx === ALL;
+   const tree = buildNavTreeInternal(
+     partition,
+     matchedSet ? matched : null,
+@@ -1495,7 +1401,7 @@ export const prepareLibraryNavState = ({
+       const group = bucket === "fav" || bucket === "kit" || bucket === "film" ? "yours" : bucket;
+       const groupSource = bucket === "film" ? ALL : groupSources[group];
+       return (
+-        matchesType(item, group, origin, edition) &&
++        matchesOrigin(item, origin) &&
+         (groupSource === ALL || sourceOf(item) === groupSource)
+       );
+     },
+@@ -1521,13 +1427,11 @@ export const selectLibraryView = (
+   {
+     nav,
+     origin = ALL,
+-    edition = ALL,
+     source,
+     skipFilterCounts = false,
+   }: {
+     nav: NavPick;
+     origin?: OriginFilter;
+-    edition?: EditionFilter;
+     source: string;
+     skipFilterCounts?: boolean;
+   },
+@@ -1551,14 +1455,13 @@ export const selectLibraryView = (
+   const activeNav: NavPick = keepLeaf ? nav : { group: nav.group, leaf: validLeaf };
+ 
+   const isTimeline = activeNav.group === "yours" && activeNav.leaf === "timeline";
+-  const isCatalogGroup =
+-    activeNav.group === "bgm" || activeNav.group === "sfx" || activeNav.group === "mc";
++  const isCatalogGroup = activeNav.group === "bgm" || activeNav.group === "sfx";
+   let emptyCache: Map<string, CachedCatalogViewSlice> | null = null;
+   let emptyCacheKey = "";
+   if (isCatalogGroup && !matchedSet) {
+     const catalog = getCatalogPartition(items, kindOf);
+     emptyCache = catalog.emptyViews;
+-    emptyCacheKey = `${narrationName ?? ""}\0${activeNav.group}\0${activeNav.leaf}\0${origin}\0${edition}\0${source}`;
++    emptyCacheKey = `${narrationName ?? ""}\0${activeNav.group}\0${activeNav.leaf}\0${origin}\0${source}`;
+     const hit = emptyCache.get(emptyCacheKey);
+     if (hit) {
+       const elsewhere = tree.filter((s) => s.id !== activeNav.group && s.count > 0);
+@@ -1603,7 +1506,7 @@ export const selectLibraryView = (
+       for (let i = 0; i < matched.length; i++) {
+         const x = matched[i]!;
+         if (narrationName && x.name === narrationName) continue;
+-        if (kindOf(x) !== activeNav.group) continue;
++        if (catalogKindOf(x, kindOf) !== activeNav.group) continue;
+         if (leafFilter && x.category !== leafFilter) continue;
+         out.push(x);
+       }
+@@ -1627,9 +1530,8 @@ export const selectLibraryView = (
+     preSorted = true;
+   }
+ 
+-  const isMc = activeNav.group === "mc";
+   const activeOrigin: OriginFilter =
+-    !isTimeline && !isMc && (origin === "real" || origin === "synth" || origin === "unknown")
++    !isTimeline && (origin === "real" || origin === "synth" || origin === "unknown")
+       ? origin
+       : ALL;
+   const catalogRef = getCatalogPartition(getNonNarrationItems(items, narrationName), kindOf);
+@@ -1637,10 +1539,9 @@ export const selectLibraryView = (
+     skipFilterCounts &&
+     !emptyCache &&
+     activeOrigin === ALL &&
+-    edition === ALL &&
+     (!source || source === ALL);
+   const origins: OriginOption[] =
+-    isMc || isTimeline
++    isTimeline
+       ? []
+       : scoped.length
+         ? canSkipFilterCounts
+@@ -1656,26 +1557,9 @@ export const selectLibraryView = (
+                 : []),
+             ]
+           : [];
+-  const activeEdition: EditionFilter =
+-    isMc && (edition === "vanilla" || edition === "modded") ? edition : ALL;
+-  const editions: EditionOption[] = !isMc
+-    ? []
+-    : scoped.length
+-      ? canSkipFilterCounts
+-        ? [{ id: ALL, title: editionTitle(ALL), count: scoped.length }]
+-        : editionOptions(scoped, catalogRef.itemFid, catalogRef.famCount)
+-      : activeEdition !== ALL
+-        ? [
+-            { id: ALL, title: editionTitle(ALL), count: 0 },
+-            { id: "vanilla", title: editionTitle("vanilla"), count: 0 },
+-            { id: "modded", title: editionTitle("modded"), count: 0 },
+-          ]
+-        : [];
+ 
+   const byFirstFilter =
+-    activeOrigin === ALL && activeEdition === ALL
+-      ? scoped
+-      : scoped.filter((x) => matchesType(x, activeNav.group, activeOrigin, activeEdition));
++    activeOrigin === ALL ? scoped : scoped.filter((x) => matchesOrigin(x, activeOrigin));
+   const noSourceFilter =
+     isTimeline ||
+     (activeNav.group === "yours" && (activeNav.leaf === "film" || activeNav.leaf === "voice"));
+@@ -1703,8 +1587,6 @@ export const selectLibraryView = (
+     emptyCache.set(emptyCacheKey, {
+       origins,
+       activeOrigin,
+-      editions,
+-      activeEdition,
+       sources,
+       activeSource,
+       shown,
+@@ -1717,8 +1599,6 @@ export const selectLibraryView = (
+     activeNav,
+     origins,
+     activeOrigin,
+-    editions,
+-    activeEdition,
+     sources,
+     activeSource,
+     shown,
+@@ -1733,7 +1613,6 @@ export const filterAndSortLibrary = ({
+   kitItems,
+   nav,
+   origin = ALL,
+-  edition = ALL,
+   source,
+   query,
+   kindOf,
+@@ -1747,7 +1626,6 @@ export const filterAndSortLibrary = ({
+   kitItems?: Readonly<Record<string, LibraryKitOverlay>>;
+   nav: NavPick;
+   origin?: OriginFilter;
+-  edition?: EditionFilter;
+   source: string;
+   query: string;
+   kindOf: (item: LibraryItem) => SoundKind;
+@@ -1763,7 +1641,6 @@ export const filterAndSortLibrary = ({
+       kitItems,
+       navGroup: nav.group,
+       origin,
+-      edition,
+       source,
+       query,
+       kindOf,
+@@ -1771,7 +1648,7 @@ export const filterAndSortLibrary = ({
+       voiceCount,
+       voiceSection,
+     }),
+-    { nav, origin, edition, source },
++    { nav, origin, source },
+   );
+ 
+ export const timelineLibraryView = (
+@@ -2002,7 +1879,7 @@ export const resolveLibraryRevealPlan = ({
+   if (nonNarration.length === 1) {
+     const name = nonNarration[0]!;
+     const item = itemOf(name);
+-    if (!item) {
++    if (!item || item.minecraft) {
+       return {
+         mode: "single",
+         nav: { group: "yours", leaf: "timeline" },
+@@ -2010,7 +1887,7 @@ export const resolveLibraryRevealPlan = ({
+         pendingName: name,
+       };
+     }
+-    const grp = kindOf(item);
++    const grp = kindOf(item) === "bgm" ? "bgm" : "sfx";
+     return {
+       mode: "single",
+       nav: { group: grp, leaf: item.category || ALL },
 diff --git a/packages/live-studio/app/sound/scene-spatial.ts b/packages/live-studio/app/sound/scene-spatial.ts
 index e2084121e96bc1e2512aa6be1498e07c866412e7..92944f84834911d646cd3137a76b49bcc5982579 100644
 --- a/packages/live-studio/app/sound/scene-spatial.ts
@@ -5010,6 +6097,101 @@ index e2084121e96bc1e2512aa6be1498e07c866412e7..92944f84834911d646cd3137a76b49bc
 -  ]),
 -];
 +export const availableSpatialTargets = (): string[] => [...new Set(sceneSpatialNames(S.tools))];
+diff --git a/packages/live-studio/app/sound/sound-jev-client.ts b/packages/live-studio/app/sound/sound-jev-client.ts
+index 7b0d08da6209c8a2c892d60382fce50d00412c7b..0e681ed715e807781bc2e96c8bcac8f88be471ec 100644
+--- a/packages/live-studio/app/sound/sound-jev-client.ts
++++ b/packages/live-studio/app/sound/sound-jev-client.ts
+@@ -9,7 +9,6 @@ export interface JevSearchScope {
+   group?: string;
+   leaf?: string;
+   origin?: string;
+-  edition?: string;
+   source?: string;
+   kitTab?: string;
+   kitCategory?: string;
+diff --git a/packages/live-studio/app/sound/sound-kit-view.ts b/packages/live-studio/app/sound/sound-kit-view.ts
+index 8e98aa3fd9357b4160b5cd8a7a129d84bc3a2d82..d9ba1672de420dbdbc7fa6b1dd974c24c58e36a1 100644
+--- a/packages/live-studio/app/sound/sound-kit-view.ts
++++ b/packages/live-studio/app/sound/sound-kit-view.ts
+@@ -61,7 +61,6 @@ type SoundKitStateWithViews = SoundKitState & { customViews?: readonly KitCustom
+ export interface PopularPoolOptions {
+   scope?: PopularPoolScope;
+   includeSynth?: boolean;
+-  includeMc?: boolean;
+   narrationName?: string | null;
+ }
+ 
+@@ -302,7 +301,6 @@ export const buildPopularPool = (
+ ): PopularPoolEntry[] => {
+   const scope: PopularPoolScope = opts.scope ?? "curated";
+   const includeSynth = opts.includeSynth ?? false;
+-  const includeMc = opts.includeMc ?? false;
+   const narrationName = opts.narrationName ?? null;
+   const byFamily = new Map<string, { items: LibraryItem[]; category: KitCategoryId }>();
+   const order: string[] = [];
+@@ -310,7 +308,7 @@ export const buildPopularPool = (
+     if (item.name === narrationName) continue;
+     const kit = ownItem(kitState.items, item.name);
+     if (kit?.status === "ban") continue;
+-    if (!includeMc && item.kind === "mc" && !kit) continue;
++    if (item.minecraft && !kit) continue;
+     if (!includeSynth && originOf(item) === "synth" && !kit) continue;
+     if (scope === "curated" && isBulkPopularSource(item) && !kit) continue;
+     const category = kit?.category ?? classifyPopularSound(item);
+@@ -404,7 +402,6 @@ export const buildKitRows = ({
+   customView,
+   poolScope = "curated",
+   includeSynth = false,
+-  includeMc,
+   narrationName,
+   popularPool,
+   favoriteIds,
+@@ -422,7 +419,6 @@ export const buildKitRows = ({
+   customView?: KitCustomView | null;
+   poolScope?: PopularPoolScope;
+   includeSynth?: boolean;
+-  includeMc: boolean;
+   narrationName: string | null;
+   popularPool?: readonly PopularPoolEntry[];
+   favoriteIds?: ReadonlySet<string>;
+@@ -464,7 +460,6 @@ export const buildKitRows = ({
+       buildPopularPool(library, kitState, {
+         scope: effScope === "all" ? "all" : poolScope,
+         includeSynth: effScope === "all" ? true : includeSynth,
+-        includeMc: effScope === "all" ? true : includeMc,
+         narrationName,
+       });
+     const candidates: KitRow[] = [];
+@@ -742,7 +737,6 @@ export const countCustomViewRows = (
+       buildPopularPool(library, kitState, {
+         scope: view.scope === "all" ? "all" : "curated",
+         includeSynth: view.scope === "all",
+-        includeMc: true,
+         narrationName,
+       });
+     let count = 0;
+diff --git a/packages/live-studio/app/sound/sound.ts b/packages/live-studio/app/sound/sound.ts
+index 8330e196f01d6139707b3ee30f4488ff7f65817f..42fca00066ae88c5a053dbbde9329d59dc14976c 100644
+--- a/packages/live-studio/app/sound/sound.ts
++++ b/packages/live-studio/app/sound/sound.ts
+@@ -126,6 +126,7 @@ export interface LibraryItem {
+   family?: string;
+   variant?: number;
+   contentId?: boolean;
++  minecraft?: boolean;
+ }
+ export interface Peaks {
+   step: number;
+@@ -475,7 +476,8 @@ const anyItemChanged = (prev: readonly LibraryItem[], next: readonly LibraryItem
+       a.audioAssetKind !== b.audioAssetKind ||
+       a.family !== b.family ||
+       a.variant !== b.variant ||
+-      a.contentId !== b.contentId
++      a.contentId !== b.contentId ||
++      a.minecraft !== b.minecraft
+     );
+   });
+ };
 diff --git a/packages/live-studio/app/start.ts b/packages/live-studio/app/start.ts
 index 56d6ab6d1b2cce218f0ed62982278abb73228882..bf561ef0beef90177ac33082686ea985b2b6f9c1 100644
 --- a/packages/live-studio/app/start.ts
@@ -6216,7 +7398,7 @@ index a54ab212882821e00a0277a8e5a16b066ac30e74..675d6e3a4c40bb2f0252c4746212b1d5
        if (recipe.render !== "group")
          throw new Error("plan requires a template; bun run find --kind template");
 diff --git a/packages/live-studio/src/cli-catalog.ts b/packages/live-studio/src/cli-catalog.ts
-index 3ee23cd08e2f0531b4e50e9563c89a4331339c53..aa347c18f1678e87b2357650d8b47375e927b50a 100644
+index 3ee23cd08e2f0531b4e50e9563c89a4331339c53..9ceef483dae8b90e03516541d14995f2ae7b88f4 100644
 --- a/packages/live-studio/src/cli-catalog.ts
 +++ b/packages/live-studio/src/cli-catalog.ts
 @@ -19,7 +19,6 @@ export type CliRunnerKind =
@@ -6281,7 +7463,7 @@ index 3ee23cd08e2f0531b4e50e9563c89a4331339c53..aa347c18f1678e87b2357650d8b47375
        },
        {
          key: "--source",
-@@ -1373,42 +1372,6 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
+@@ -1373,114 +1372,16 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
          tier: "advanced",
          hint: "Real / Studio is a grouping, not verified recording provenance. Inspect --show for explicit unknown origins.",
        },
@@ -6324,7 +7506,11 @@ index 3ee23cd08e2f0531b4e50e9563c89a4331339c53..aa347c18f1678e87b2357650d8b47375
        {
          key: "--license",
          flag: "--license",
-@@ -1419,68 +1382,6 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
+         label: "License",
+         type: "string",
+-        options: ["free", "credit", "claim", "minecraft", "mod", "mit", "lgpl"],
++        options: ["free", "credit", "claim", "mod", "mit", "lgpl"],
+         optionalValue: true,
          ...bareListCopy("license values"),
          tier: "advanced",
        },
@@ -7990,38 +9176,180 @@ index 484a20b5382e609ba63a85a814503391b06fcd93..fa337e27286e2a0675bcaf75d1651d10
    "app/openfilm/render.ts",
    "src/edit.ts",
 diff --git a/packages/live-studio/src/sound-jev-search.mjs b/packages/live-studio/src/sound-jev-search.mjs
-index d1c8f07a7c1a595f495d4eecb29397091c1f6116..da393d7c8990b672ad910de3bce45bfcffc3fc67 100644
+index d1c8f07a7c1a595f495d4eecb29397091c1f6116..b40f194969e0150614dbcf02de99b492e7f19d4f 100644
 --- a/packages/live-studio/src/sound-jev-search.mjs
 +++ b/packages/live-studio/src/sound-jev-search.mjs
-@@ -449,6 +449,7 @@ export const resolveScopedLibraryItems = ({
+@@ -42,7 +42,6 @@ export const JevSearchScopeSchema = z.object({
+   group: z.string().trim().max(64).optional(),
+   leaf: z.string().trim().max(64).optional(),
+   origin: z.string().trim().max(32).optional(),
+-  edition: z.string().trim().max(32).optional(),
+   source: z.string().trim().max(120).optional(),
+   kitTab: z.string().trim().max(32).optional(),
+   kitCategory: z.string().trim().max(64).optional(),
+@@ -208,8 +207,6 @@ const originOf = (item) => {
+   return "real";
+ };
+ 
+-const editionOf = (item) => (sourceOf(item) === "minecraft" ? "vanilla" : "modded");
+-
+ const catOf = (item) => item.category ?? (item.source ? "other" : "film");
+ 
+ export const soundJevText = (entry) => {
+@@ -426,10 +423,10 @@ export const resolveScopedLibraryItems = ({
+         if (!rec || rec.status !== tab) return false;
+       } else if (tab === "popular") {
+         if (rec?.status === "ban") return false;
+-        if (!rec && !inferredCat) return false;
++        if (!rec && (item.minecraft || !inferredCat)) return false;
+       } else {
+         if (rec?.status === "ban") return false;
+-        if (!rec && !inferredCat) return false;
++        if (!rec && (item.minecraft || !inferredCat)) return false;
+       }
+       if (cat && inferredCat !== cat) return false;
+       return true;
+@@ -445,11 +442,11 @@ export const resolveScopedLibraryItems = ({
+   const group = scope.group && scope.group !== "all" ? scope.group : null;
+   const leaf = scope.leaf && scope.leaf !== "all" ? scope.leaf : null;
+   const origin = scope.origin && scope.origin !== "all" ? scope.origin : null;
+-  const edition = scope.edition && scope.edition !== "all" ? scope.edition : null;
    const source = scope.source && scope.source !== "all" ? scope.source : null;
  
    return nonNarration.filter((item) => {
-+    if (group !== "mc" && itemKindOf(item) === "mc") return false;
-     if (group === "bgm" || group === "sfx" || group === "mc") {
+-    if (group === "bgm" || group === "sfx" || group === "mc") {
++    if (item.minecraft) return false;
++    if (group === "bgm" || group === "sfx") {
        if (itemKindOf(item) !== group) return false;
        if (leaf && catOf(item) !== leaf) return false;
+     } else if (group === "yours") {
+@@ -466,12 +463,7 @@ export const resolveScopedLibraryItems = ({
+       return false;
+     }
+ 
+-    if (group === "mc") {
+-      if (edition && editionOf(item) !== edition) return false;
+-    } else if (origin && originOf(item) !== origin) {
+-      return false;
+-    }
+-
++    if (origin && originOf(item) !== origin) return false;
+     if (source && sourceOf(item) !== source) return false;
+     return true;
+   });
+@@ -551,7 +543,6 @@ const normalizeScopeKey = (scope) =>
+     group: scope.group ?? "",
+     leaf: scope.leaf ?? "",
+     origin: scope.origin ?? "",
+-    edition: scope.edition ?? "",
+     source: scope.source ?? "",
+     kitTab: scope.kitTab ?? "",
+     kitCategory: scope.kitCategory ?? "",
+diff --git a/packages/live-studio/src/sound-kit-classify.d.mts b/packages/live-studio/src/sound-kit-classify.d.mts
+index 2bc87a89fb574e20866fccfa93c1fe03319fbabf..e414d2f7d71004dcfc30ac5f5b10b58aff8ebdf2 100644
+--- a/packages/live-studio/src/sound-kit-classify.d.mts
++++ b/packages/live-studio/src/sound-kit-classify.d.mts
+@@ -19,6 +19,7 @@ export interface ClassifiableSound {
+   seconds?: number;
+   source?: string;
+   family?: string;
++  minecraft?: boolean;
+ }
+ 
+ export declare const KIT_CATEGORIES: readonly KitCategoryMeta[];
+diff --git a/packages/live-studio/src/sound-kit-similar.d.mts b/packages/live-studio/src/sound-kit-similar.d.mts
+index 4d453b52d4a7ce893079f64036525d610c691a83..0d69a670a06253525ef9e459d2a401e18cff460b 100644
+--- a/packages/live-studio/src/sound-kit-similar.d.mts
++++ b/packages/live-studio/src/sound-kit-similar.d.mts
+@@ -10,6 +10,7 @@ export interface ClassifiableSound {
+   seconds?: number;
+   source?: string;
+   family?: string;
++  minecraft?: boolean;
+ }
+ 
+ export interface SimilarSoundHit {
 diff --git a/packages/live-studio/src/sound-kit-similar.mjs b/packages/live-studio/src/sound-kit-similar.mjs
-index d9a46156911f5cedd2e632f33782121d0b0493d5..e45f1ff303a936ec9dc14e671b99f5fdf2ee9d75 100644
+index d9a46156911f5cedd2e632f33782121d0b0493d5..f7cefe2abe092c4279c70dcd2e722775605be4d3 100644
 --- a/packages/live-studio/src/sound-kit-similar.mjs
 +++ b/packages/live-studio/src/sound-kit-similar.mjs
-@@ -205,6 +205,8 @@ export const findSimilarSounds = (targetName, library, options = {}) => {
+@@ -205,6 +205,7 @@ export const findSimilarSounds = (targetName, library, options = {}) => {
  
    const eligible = (item) => {
      if (item.name === targetName) return false;
-+    // Mojang allows its sounds in Minecraft videos only: they play, but are never suggested.
-+    if (item.kind === "mc") return false;
++    if (item.minecraft) return false;
      if (banned.has(item.name) || excluded.has(item.name)) return false;
      if (target.family && item.family && item.family === target.family) return false;
      if (targetKind === "bgm" && String(item.kind ?? "").toLowerCase() !== "bgm") return false;
-@@ -372,6 +374,7 @@ export const recommendCoreSounds = (kitState, library, options = {}) => {
+@@ -372,6 +373,7 @@ export const recommendCoreSounds = (kitState, library, options = {}) => {
      const entryRating = Number.isFinite(entry.rating) ? Math.max(0, Math.min(5, entry.rating)) : 0;
      if (minRating !== null && entryRating < minRating) continue;
      const lib = byName.get(entry.id);
-+    if (lib?.kind === "mc") continue;
++    if (lib?.minecraft) continue;
      const hasDur = Number.isFinite(lib?.seconds) && lib.seconds > 0;
      const secs = hasDur ? Number(lib.seconds) : 0;
      if ((durMin !== null || durMax !== null) && !hasDur) continue;
+diff --git a/packages/live-studio/src/sound.d.mts b/packages/live-studio/src/sound.d.mts
+index 9d3dd842745a3c1213b86610085e676fb88d4253..b49412b668a8394566f20f0b761a8ebb19f318e2 100644
+--- a/packages/live-studio/src/sound.d.mts
++++ b/packages/live-studio/src/sound.d.mts
+@@ -18,6 +18,7 @@ export interface SoundLibraryEntry {
+   family?: string;
+   variant?: number;
+   contentId?: true;
++  minecraft?: true;
+   audioAssetKind?: "voice" | "sfx" | "bgm";
+ }
+ 
+diff --git a/packages/live-studio/src/sound.mjs b/packages/live-studio/src/sound.mjs
+index e2a3080607e02ef535d9c64d21ede27820d29dcc..1cd0b640a0b2484a37516e1450b3b9a85a2af354 100644
+--- a/packages/live-studio/src/sound.mjs
++++ b/packages/live-studio/src/sound.mjs
+@@ -18,7 +18,7 @@ import {
+   writeFileSync,
+ } from "node:fs";
+ import { mkdir, open, rename, unlink, writeFile } from "node:fs/promises";
+-import { dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
++import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
+ 
+ import { ROOT } from "../../../scripts/vault.mjs";
+ import { SoundTimeline } from "./contract.ts";
+@@ -961,6 +961,9 @@ const withVaultDb = (project, vaultDir, opts, syncedMemo, fn) => {
+   return { ok: false, value: null };
+ };
+ 
++// Mojang's and the mod packs' sounds. Old cues still play them; no list, search or suggestion offers them.
++const MINECRAFT_VAULT = "mc-sound";
++
+ const walkVaultFast = (root, vaultDir, realBound, out = new Map(), dirMtimes = null) => {
+   if (!root || !realBound || !existsSync(root)) return out;
+   const visited = new Set([realBound]);
+@@ -1114,7 +1117,7 @@ export const findVaults = (project, conf) => {
+         d,
+         (relative(ROOT, d) === "" ? process.env.MC_VAULT_ROOT : undefined) ?? vcfg.root ?? "vault",
+       );
+-      const mcLocal = join(vroot, "mc-sound");
++      const mcLocal = join(vroot, MINECRAFT_VAULT);
+       const mcDir = existsSync(mcLocal) ? mcLocal : null;
+       const sndDir = existsSync(join(vroot, "sound")) ? join(vroot, "sound") : null;
+       return [mcDir, sndDir].filter(Boolean);
+@@ -1718,6 +1721,8 @@ export const openSound = (project, conf = {}) => {
+     const family = typeof s.family === "string" && s.family ? s.family : undefined;
+     const variant = Number.isInteger(s.variant) && s.variant > 0 ? s.variant : undefined;
+     const url = typeof s.url === "string" && /^https?:\/\//i.test(s.url) ? s.url : undefined;
++    const minecraft =
++      kind === "mc" || (!!entry?.vaultDir && basename(entry.vaultDir) === MINECRAFT_VAULT);
+     return {
+       name,
+       seconds: +seconds.toFixed(3),
+@@ -1733,6 +1738,7 @@ export const openSound = (project, conf = {}) => {
+       ...(family && { family }),
+       ...(variant !== undefined && { variant }),
+       ...(s.contentId === true && { contentId: true }),
++      ...(minecraft && { minecraft: true }),
+       ...(entry?.audioAssetKind && { audioAssetKind: entry.audioAssetKind }),
+       ...(importedAt !== undefined && { importedAt }),
+     };
 diff --git a/packages/live-studio/src/vite_film.mjs b/packages/live-studio/src/vite_film.mjs
 index a8bb4cda69d79ab54849bf7299463a940ee95084..fa44c348e402cf63fc8c5828bd20c23769482594 100644
 --- a/packages/live-studio/src/vite_film.mjs
@@ -8069,6 +9397,34 @@ index a8bb4cda69d79ab54849bf7299463a940ee95084..fa44c348e402cf63fc8c5828bd20c237
          if (!/^three(\/|$)/.test(source) || options?.custom?.oneThree) return null;
          return this.resolve(source, join(film.threeFrom, "package.json"), {
            ...options,
+diff --git a/packages/live-studio/test/audio-search.test.mjs b/packages/live-studio/test/audio-search.test.mjs
+index 102fc24dbf8a2677312b9fa42f649afe4fe5fa74..577bf90ee55ff29385875ec4df2cfbefdfafdfdc 100644
+--- a/packages/live-studio/test/audio-search.test.mjs
++++ b/packages/live-studio/test/audio-search.test.mjs
+@@ -414,7 +414,6 @@ describe("integrated audio search surfaces", () => {
+       category: "all",
+       query: "",
+       tag: "",
+-      includeMc: false,
+       narrationName: null,
+     });
+     expect(coreDefault.map((r) => r.id)).toEqual(["sfx-note-whoosh", "sfx-title-whoosh"]);
+@@ -426,7 +425,6 @@ describe("integrated audio search surfaces", () => {
+       category: "all",
+       query: "whoosh",
+       tag: "",
+-      includeMc: false,
+       narrationName: null,
+     });
+     expect(coreSearch.map((r) => r.id)).toEqual(["sfx-title-whoosh", "sfx-note-whoosh"]);
+@@ -438,7 +436,6 @@ describe("integrated audio search surfaces", () => {
+       category: "all",
+       query: "whosh",
+       tag: "",
+-      includeMc: false,
+       narrationName: null,
+     });
+     expect(popularTypoSearch.map((r) => r.id)).toEqual([
 diff --git a/packages/live-studio/test/camera-speed.test.mjs b/packages/live-studio/test/camera-speed.test.mjs
 index ad9e5543f975e0629e859102a5756bcd6429ff70..d2815cf9638a587159de5e61be0e53f81aa38eca 100644
 --- a/packages/live-studio/test/camera-speed.test.mjs
@@ -8529,31 +9885,38 @@ index 8971bc06fe111ffc41d7f1f48957a8d72f535e82..ba5a90003428cb7c3dee53584575575c
      lookdevWarnings(TEMPLATE_DIR, { lightsTimeline: "src/timeline/lights.json" }),
      [],
 diff --git a/packages/live-studio/test/page.test.mjs b/packages/live-studio/test/page.test.mjs
-index 5c14f7bf81cf844c521315b7e79a2b3f08cf78af..0dce3171d9f44379dd49530e9815d4f7aee63052 100644
+index 5c14f7bf81cf844c521315b7e79a2b3f08cf78af..4bb3f5a4ab801390675df0e88854b4731fd343d4 100644
 --- a/packages/live-studio/test/page.test.mjs
 +++ b/packages/live-studio/test/page.test.mjs
-@@ -191,21 +191,6 @@ const importMapOf = (html) =>
-   JSON.parse(/<script type="importmap"[^>]*>([\s\S]*?)<\/script>/.exec(html)[1]).imports;
- const builtText = (url) => readFileSync(join(page.dir, url.replace(/^\//, "")), "utf8");
+@@ -193,16 +193,22 @@ const builtText = (url) => readFileSync(join(page.dir, url.replace(/^\//, "")),
  
--test("a film using two shared modules with the same file name gets each one", async () => {
--  heard.length = 0;
--  await save(
+ test("a film using two shared modules with the same file name gets each one", async () => {
+   heard.length = 0;
++  for (const name of ["pair-left", "pair-right"]) {
++    const dep = join(dir, "node_modules", name);
++    mkdirSync(dep, { recursive: true });
++    writeFileSync(join(dep, "package.json"), JSON.stringify({ name, type: "module", main: "twin.js" }));
++    writeFileSync(join(dep, "twin.js"), `export const twin = "${name}-answer";`);
++  }
+   await save(
 -    `import { SKY_PRESET_IDS } from "film-stage/sky";\nimport { MOON_PHASES } from "mc-assets/sky";\nexport const skies = [SKY_PRESET_IDS, MOON_PHASES];\n${readFileSync(scene, "utf8")}`,
--  );
--  assert.deepEqual(heard, ["change"]);
++    `import { twin as left } from "pair-left";\nimport { twin as right } from "pair-right";\nexport const twins = [left, right];\n${readFileSync(scene, "utf8")}`,
+   );
+   assert.deepEqual(heard, ["change"]);
 -  const skyFiles = Object.entries(importMapOf(page.html()))
 -    .filter(([specifier]) => /^@live-shared\/\w+\/sky$/.test(specifier))
--    .map(([, url]) => builtText(url));
++  const twins = Object.entries(importMapOf(page.html()))
++    .filter(([specifier]) => /^@live-shared\/\w+\/twin$/.test(specifier))
+     .map(([, url]) => builtText(url));
 -  assert.equal(skyFiles.length, 2);
 -  assert.equal(skyFiles.filter((code) => code.includes("SKY_PRESET_IDS")).length, 1);
 -  assert.equal(skyFiles.filter((code) => code.includes("MOON_PHASES")).length, 1);
--  heard.length = 0;
--});
--
- test("a minified ES module library the film imports is shared, not copied into the film", async () => {
++  assert.equal(twins.length, 2);
++  assert.equal(twins.filter((code) => code.includes("pair-left-answer")).length, 1);
++  assert.equal(twins.filter((code) => code.includes("pair-right-answer")).length, 1);
    heard.length = 0;
-   mkdirSync(join(dir, "node_modules/tiny-esm"), { recursive: true });
+ });
+ 
 diff --git a/packages/live-studio/test/render-cli.test.mjs b/packages/live-studio/test/render-cli.test.mjs
 index 8e8e1f505ec1b987c055b75defdf86eb6204f995..39fe522a896c48d9b7428d2460e2241e12a19f11 100644
 --- a/packages/live-studio/test/render-cli.test.mjs
@@ -8584,6 +9947,27 @@ index 8e8e1f505ec1b987c055b75defdf86eb6204f995..39fe522a896c48d9b7428d2460e2241e
    assert.match(film.render("clip").stdout, /chunk 0: \d+ frames/);
    assert.equal(staleVideo(film.dir, "renders/draft_video.mp4"), null);
  
+diff --git a/packages/live-studio/test/render-pipeline-wave14.test.ts b/packages/live-studio/test/render-pipeline-wave14.test.ts
+index d3dd792d9a7c8b778c47cd3235ffc6141fae4ef6..9a8703c59a9aa90d628ccc78f587c1f4b4874749 100644
+--- a/packages/live-studio/test/render-pipeline-wave14.test.ts
++++ b/packages/live-studio/test/render-pipeline-wave14.test.ts
+@@ -322,7 +322,6 @@ describe("Wave-14 audio-search-client failure isolation and synchronous fallback
+           kitItems: {},
+           navGroup: ALL,
+           origin: ALL,
+-          edition: ALL,
+           source: ALL,
+           query: "whoosh",
+           kindOf: () => "sfx",
+@@ -333,7 +332,7 @@ describe("Wave-14 audio-search-client failure isolation and synchronous fallback
+             ? { matched: [], scores: new Map(), preSortedByScore: true }
+             : null,
+         });
+-        const view = selectLibraryView(prepared, { nav: INITIAL_NAV, origin: ALL, edition: ALL, source: ALL });
++        const view = selectLibraryView(prepared, { nav: INITIAL_NAV, origin: ALL, source: ALL });
+         expect(view.shown.map((x) => x.name)).toEqual(["sfx-item-42"]);
+       } finally {
+         unsub();
 diff --git a/packages/live-studio/test/render-pipeline-wave2.test.ts b/packages/live-studio/test/render-pipeline-wave2.test.ts
 index c66fa16ebd8eedec37187f3984eb30eb290979f1..38d75a02cab7ec3afda999aef3c28adfd2629eee 100644
 --- a/packages/live-studio/test/render-pipeline-wave2.test.ts
@@ -8645,6 +10029,294 @@ index 3a7cdd619c81102b7718644c8731640675f36ff1..411c4e61cf10b813cd1fafbdb56c5d84
    assert.equal(own.status, 2);
    assert.match(own.stderr, /open \.\.\/\.\.\/\.claude\/skills\/cinetic\/SKILL\.md/);
  });
+diff --git a/packages/live-studio/test/sound-jev-search.test.mjs b/packages/live-studio/test/sound-jev-search.test.mjs
+index bb2ff39c893423c6559b5bdc7082ba4e2cd7e97a..6f671099420449fd8aa9e3dd73631a3cde6ab2d7 100644
+--- a/packages/live-studio/test/sound-jev-search.test.mjs
++++ b/packages/live-studio/test/sound-jev-search.test.mjs
+@@ -79,6 +79,7 @@ const makeLibrary = () => [
+   {
+     name: "mc-stone-step-1",
+     kind: "mc",
++    minecraft: true,
+     category: "footsteps",
+     title: "Stone Step",
+     for: "walking on stone blocks",
+@@ -90,6 +91,7 @@ const makeLibrary = () => [
+   {
+     name: "mc-stone-step-2",
+     kind: "mc",
++    minecraft: true,
+     category: "footsteps",
+     title: "Stone Step 2",
+     for: "walking on stone blocks",
+@@ -101,6 +103,7 @@ const makeLibrary = () => [
+   {
+     name: "mc-mod-creak",
+     kind: "mc",
++    minecraft: true,
+     category: "blocks",
+     title: "Wooden Door Creak",
+     for: "heavy wooden door opening",
+@@ -536,13 +539,27 @@ test("HTTP routes handle history, estimate, run, pin, delete, kit scope, and Jev
+     assert.equal(kitEstBody.uniqueCandidates, 1);
+     assert.equal(kitEstBody.shortlistOption, null);
+ 
++    for (const scope of [
++      { mode: "library", label: "All" },
++      { mode: "library", group: "sfx", label: "SFX" },
++      { mode: "library", group: "mc", edition: "vanilla", label: "Saved before the tab left" },
++    ]) {
++      const est = await app.request("/api/sound-jev/estimate", {
++        method: "POST",
++        headers: { "content-type": "application/json" },
++        body: JSON.stringify({ query: "stone steps", scope }),
++      });
++      assert.equal(est.status, 200);
++      assert.equal((await est.json()).totalInScope, scope.group === "sfx" ? 3 : 4);
++    }
++
+     const runRes = await app.request("/api/sound-jev/run", {
+       method: "POST",
+       headers: { "content-type": "application/json" },
+       body: JSON.stringify({
+-        query: "stone footsteps",
+-        scope: { mode: "library", group: "mc", edition: "vanilla", label: "Minecraft · Vanilla" },
+-        candidateIds: ["mc-stone-step-1", "mc-stone-step-2", "narration", "custom-voiceover"],
++        query: "air whoosh",
++        scope: { mode: "library", group: "sfx", leaf: "transitions", label: "SFX · Transitions" },
++        candidateIds: ["whoosh-air-1", "whoosh-air-2", "narration", "custom-voiceover"],
+         limit: 20,
+       }),
+     });
+@@ -551,7 +568,7 @@ test("HTTP routes handle history, estimate, run, pin, delete, kit scope, and Jev
+     assert.equal(runBody.fromCache, false);
+     assert.equal(runBody.run.stats.totalInScope, 2);
+     assert.equal(runBody.run.stats.uniqueCandidates, 1);
+-    assert.equal(runBody.run.results[0].id, "mc-stone-step-1");
++    assert.equal(runBody.run.results[0].id, "whoosh-air-1");
+     assert.equal(runBody.run.results[0].variantCount, 2);
+     assert.equal(runBody.run.results[0].tier, "high");
+     assert.deepEqual(sent, ["sound-jev"]);
+@@ -560,9 +577,9 @@ test("HTTP routes handle history, estimate, run, pin, delete, kit scope, and Jev
+       method: "POST",
+       headers: { "content-type": "application/json" },
+       body: JSON.stringify({
+-        query: "stone footsteps",
+-        scope: { mode: "library", group: "mc", edition: "vanilla", label: "Minecraft · Vanilla" },
+-        candidateIds: ["mc-stone-step-1", "mc-stone-step-2", "narration", "custom-voiceover"],
++        query: "air whoosh",
++        scope: { mode: "library", group: "sfx", leaf: "transitions", label: "SFX · Transitions" },
++        candidateIds: ["whoosh-air-1", "whoosh-air-2", "narration", "custom-voiceover"],
+         limit: 20,
+       }),
+     });
+@@ -595,7 +612,7 @@ test("HTTP routes handle history, estimate, run, pin, delete, kit scope, and Jev
+       headers: { "content-type": "application/json" },
+       body: JSON.stringify({
+         query: "creaking door",
+-        scope: { mode: "library", group: "mc", label: "Minecraft" },
++        scope: { mode: "library", group: "sfx", label: "SFX" },
+       }),
+     });
+     assert.equal(err400.status, 400);
+@@ -607,7 +624,7 @@ test("HTTP routes handle history, estimate, run, pin, delete, kit scope, and Jev
+       headers: { "content-type": "application/json" },
+       body: JSON.stringify({
+         query: "creaking door",
+-        scope: { mode: "library", group: "mc", label: "Minecraft" },
++        scope: { mode: "library", group: "sfx", label: "SFX" },
+       }),
+     });
+     assert.equal(err502.status, 502);
+diff --git a/packages/live-studio/test/sound-kit-view.test.mjs b/packages/live-studio/test/sound-kit-view.test.mjs
+index 381a08090b4f840334c63cac5eafab8ce0129a7e..e992bc93bc115d1cb763a83eecfd97eaac9ff065 100644
+--- a/packages/live-studio/test/sound-kit-view.test.mjs
++++ b/packages/live-studio/test/sound-kit-view.test.mjs
+@@ -4,6 +4,7 @@ import {
+   buildClipAlternativeOrder,
+   buildKitRows,
+   buildLibraryVoteRows,
++  buildPopularPool,
+   collectAvailableTags,
+   computeCategoryCounts,
+   countCustomViewRows,
+@@ -54,6 +55,7 @@ const LIBRARY = [
+     name: "mc-tracked-core",
+     title: "Plop Orb",
+     kind: "mc",
++    minecraft: true,
+     category: "ui",
+     source: "minecraft",
+     seconds: 0.22,
+@@ -196,7 +198,6 @@ describe("sound-kit-view invariants", () => {
+       category: "all",
+       query: "",
+       tag: "",
+-      includeMc: false,
+       narrationName: "narration-guide",
+       favoriteIds: new Set(["whoosh-v2-core"]),
+     });
+@@ -218,7 +219,6 @@ describe("sound-kit-view invariants", () => {
+       category: "impact",
+       query: "",
+       tag: "",
+-      includeMc: false,
+       narrationName: "narration-guide",
+     });
+     expect(inbox.map((r) => r.id)).toEqual(["inbox-newer", "inbox-older", "pass-item"]);
+@@ -231,6 +231,21 @@ describe("sound-kit-view invariants", () => {
+     expect(counts.totals.core).toBe(4);
+   });
+ 
++  test("the popular pool never offers a Minecraft or mod-pack sound that was not picked by hand", () => {
++    const picked = { ...LIBRARY.find((x) => x.name === "mc-tracked-core") };
++    const pool = buildPopularPool(
++      [
++        picked,
++        { name: "mc-orb", title: "Pop Orb", kind: "mc", minecraft: true, category: "ui", seconds: 0.2 },
++        { name: "bgm-boss", title: "Boss", kind: "bgm", minecraft: true, category: "tense", seconds: 90 },
++        { name: "bgm-calm", title: "Calm", kind: "bgm", category: "warm", seconds: 90 },
++      ],
++      KIT_STATE,
++      { scope: "all", includeSynth: true },
++    );
++    expect(pool.map((x) => x.item.name).toSorted()).toEqual(["bgm-calm", "mc-tracked-core"]);
++  });
++
+   test("toggleAbSlot enforces 4-slot cap and rejects unsafe path-traversal ids", () => {
+     expect(toggleAbSlot([], "s1")).toEqual(["s1"]);
+     expect(toggleAbSlot(["s1", "s2"], "s1")).toEqual(["s2"]);
+@@ -409,7 +424,6 @@ describe("sound-kit-view invariants", () => {
+       category: "all",
+       query: "",
+       tag: "",
+-      includeMc: false,
+       narrationName: null,
+       favoriteIds: new Set(["pop-clean-click"]),
+     };
+diff --git a/packages/live-studio/test/sound-kit.test.mjs b/packages/live-studio/test/sound-kit.test.mjs
+index 32409f0e7fed4fbb759b05af32f4e4810c3fdb3f..2384ec64625a90a824cae5cba540219663d852bf 100644
+--- a/packages/live-studio/test/sound-kit.test.mjs
++++ b/packages/live-studio/test/sound-kit.test.mjs
+@@ -370,6 +370,12 @@ test("findSimilarSounds refreshes on WAL updates, excludes asset_errors & duplic
+     const bgmRes = findSimilarSounds("bgm-tense-pulse", LIB, { semanticDb: dbPath, limit: 5 });
+     assert.equal(bgmRes.mode, "metadata");
+     assert.ok(bgmRes.hits.every((h) => h.kind === "bgm"));
++    const packTrack = { ...LIB[0], name: "bgm-pack-pulse", minecraft: true };
++    const withPack = findSimilarSounds("bgm-tense-pulse", [...LIB, packTrack], {
++      semanticDb: dbPath,
++      limit: 5,
++    });
++    assert.deepEqual(withPack.hits, bgmRes.hits);
+   });
+ });
+ 
+diff --git a/packages/live-studio/test/sound-library-view.test.mjs b/packages/live-studio/test/sound-library-view.test.mjs
+index fcdef674be079ac9d3aa9b0e58a34a472e00ab3b..5e2d25e50159db28ab955a1f480d4e63891a9984 100644
+--- a/packages/live-studio/test/sound-library-view.test.mjs
++++ b/packages/live-studio/test/sound-library-view.test.mjs
+@@ -7,8 +7,10 @@ import {
+   filterAndSortLibrary,
+   groupLibraryFamilies,
+   indexTimelineSounds,
++  resolveLibraryRevealPlan,
+   searchPlaceholder,
+   shuffleLibraryGroups,
++  soundCardText,
+   timelineLibraryView,
+   warmSearchTokens,
+ } from "../app/sound/library-view.ts";
+@@ -130,6 +132,75 @@ describe("sound-library-view invariants", () => {
+     assert.equal(synthOnly.activeOrigin, "synth");
+   });
+ 
++  test("Minecraft and mod-pack sounds leave the lists, but an old cue keeps its name and place", () => {
++    const step = {
++      name: "mc-step-stone-1",
++      seconds: 0.35,
++      title: "Stone · Step",
++      kind: "mc",
++      minecraft: true,
++      category: "footsteps",
++      source: "minecraft",
++    };
++    const theme = {
++      name: "bgm-wither-storm-theme",
++      seconds: 90,
++      title: "Storm Theme",
++      kind: "bgm",
++      minecraft: true,
++      category: "boss",
++      source: "wither-storm",
++    };
++    const items = [...SAMPLE, step, theme];
++    const kindOf = (x) => x.kind ?? "sfx";
++    const view = (nav, query = "", source = ALL) =>
++      filterAndSortLibrary({ items, favs: [], nav, source, query, kindOf });
++
++    const all = view({ group: "sfx", leaf: ALL });
++    assert.deepEqual(
++      all.tree.map((s) => [s.id, s.count]),
++      [
++        ["yours", 1],
++        ["bgm", 1],
++        ["sfx", 3],
++        ["voices", 0],
++      ],
++    );
++    assert.equal(
++      all.tree.some((s) => s.leaves.some((l) => l.id === "boss" || l.id === "footsteps")),
++      false,
++    );
++    for (const group of ["bgm", "sfx"])
++      for (const query of ["", "stone", "storm"]) {
++        const { shown, sources, tree } = view({ group, leaf: ALL }, query);
++        assert.equal(shown.some((x) => x.minecraft), false);
++        assert.equal(sources.some((s) => s.id === "minecraft" || s.id === "wither-storm"), false);
++        if (query) assert.equal(tree.reduce((sum, s) => sum + s.count, 0), 0);
++      }
++
++    const timeline = timelineLibraryView(all.tree, [step, theme], "", true);
++    assert.deepEqual(
++      timeline.shown.map((x) => soundCardText(x, x.kind, { showCategory: false, showSource: true }).title),
++      ["Stone · Step", "Storm Theme"],
++    );
++    for (const item of [step, theme])
++      assert.deepEqual(
++        resolveLibraryRevealPlan({
++          names: [item.name],
++          narrationName: null,
++          hasVoiceTakes: false,
++          itemOf: (name) => items.find((x) => x.name === name),
++          kindOf,
++        }),
++        {
++          mode: "single",
++          nav: { group: "yours", leaf: "timeline" },
++          openGroup: "yours",
++          pendingName: item.name,
++        },
++      );
++  });
++
+   test("warmSearchTokens warms slices incrementally without dropping search matches", () => {
+     const items = Array.from({ length: 5 }, (_, i) => ({
+       name: `sfx-slice-${i}`,
+diff --git a/packages/live-studio/test/sound.test.mjs b/packages/live-studio/test/sound.test.mjs
+index 31cfdd50faeceb213ac83e3c14b5941e0d61f707..8e9330f789fa44cf4894661ca874dde9a7b433cd 100644
+--- a/packages/live-studio/test/sound.test.mjs
++++ b/packages/live-studio/test/sound.test.mjs
+@@ -411,6 +411,10 @@ test("oggInfo, PEAKS.json, hot-discovery, BOM stripping, Ogg serial verification
+     ],
+     ["mc", "footsteps", "mc-step-stone", 1],
+   );
++  assert.equal(byName["mc-step-stone-1"].title, "Stone · Step");
++  assert.equal(byName["mc-step-stone-1"].minecraft, true);
++  assert.equal(byName["bgm-wither-storm-theme"].minecraft, true);
++  assert.equal(byName.hit.minecraft, undefined);
+   assert.deepEqual(s.peaks("mc-step-stone-1"), { step: 0.02, peaks: [0.42, 0.45, 0.41] });
+   assert.deepEqual(
+     [byName["bgm-wither-storm-theme"].kind, byName["bgm-wither-storm-theme"].category],
 diff --git a/packages/live-studio/test/spatial-reverb-span.test.ts b/packages/live-studio/test/spatial-reverb-span.test.ts
 index f47b455112f500e1e9ac31fbf4cd73a7c3400d3d..fa9309b4acf4cb9a80c74e2dfd92379822b7aaf6 100644
 --- a/packages/live-studio/test/spatial-reverb-span.test.ts
@@ -8979,7 +10651,7 @@ index da87f251a62062eb6565510d0cc21068428c2f7e..a66cec2c342f5a9f4e4f72c722effe9c
    let assets = ["plan", "build", "status"].includes(action)
      ? manifest
 diff --git a/scripts/asset.mjs b/scripts/asset.mjs
-index 0126c0866f4957258b99bf5371ad26fc36c6c02f..e96b585216af56f971814ed74769220be59546a3 100644
+index 0126c0866f4957258b99bf5371ad26fc36c6c02f..0c1c6ab166c90cddce6c63d69ff4f117c99877de 100644
 --- a/scripts/asset.mjs
 +++ b/scripts/asset.mjs
 @@ -1,77 +1,57 @@
@@ -9079,12 +10751,9 @@ index 0126c0866f4957258b99bf5371ad26fc36c6c02f..e96b585216af56f971814ed74769220b
  Positions x/y use 0-1. Native text/shape size uses pixels at a 1080px short side; HTML overlay size is a scale.
  Native grades accept grade controls; text/shapes retain custom fields. Overlay controls include x/y, size,
  rotate, opacity, rate, offset, loop, blend, track, fadeIn/fadeOut, text selectors and CSS vars (find --show lists them).
-@@ -86,10 +66,10 @@ Create freely in src/scene.ts or edit source; this catalog is a starting kit, no
- HTML/CSS/canvas recipes become Three.js textures; audio/cuts/grades keep their native lanes.
- Imported source: vault/openfilm/library. Reload after HTML edits; restart Studio after _definitions/catalog edits.
+@@ -88,8 +68,8 @@ Imported source: vault/openfilm/library. Reload after HTML edits; restart Studio
  Render checks changes to served picture files on resume. Force affected chunks after external URL or catalog definition changes.
--Studio groups assets under Audio, Text, Transitions, Adjustment, Effects and Objects; OpenFilm is a source filter.
-+Studio groups assets under Audio, Text, Transitions, Adjustment and Effects; OpenFilm is a source filter.
+ Studio groups assets under Audio, Text, Transitions, Adjustment, Effects and Objects; OpenFilm is a source filter.
  Pack/restore editable source, WAVs and licenses: bun run pack:sound; bun run setup --sound-zip <zip>.
 -Legacy list/info forward to find's text output; plan/pick/unpick/preview/use/timeline/edit/remove/validate return JSON.
 -Exit: 0 success, 1 operation/data error, 2 usage error. Verify placed visuals with a still/clip; validate is data-only.`;
@@ -11303,7 +12972,7 @@ index c8e24b7dc5929848fcbdc78b2cbef7f80ff32456..54f307fe374572a184ad0afeb492444d
 \ No newline at end of file
 +}
 diff --git a/scripts/find.ts b/scripts/find.ts
-index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9bc988fbd 100644
+index a22df00ccac78a952dab2a0a6b3909b5f69af71a..dc8ed5834e1eb94836ede677a0d2d3bf9a2baf19 100644
 --- a/scripts/find.ts
 +++ b/scripts/find.ts
 @@ -25,8 +25,6 @@ import { TRANSITION_EASES, TRANSITIONS } from "../packages/film-stage/src/transi
@@ -11627,7 +13296,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
  const providerOf = (x: Entry) => (typeof x.data?.source === "string" ? x.data.source : x.src);
  const originOfEntry = (x: Entry) =>
    originOf({
-@@ -630,18 +524,12 @@ const originOfEntry = (x: Entry) =>
+@@ -630,18 +524,10 @@ const originOfEntry = (x: Entry) =>
      source: providerOf(x),
      origin: x.data?.origin as "real" | "synth" | "unknown" | undefined,
    });
@@ -11641,24 +13310,35 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
    free: "nothing to do: no credit, no Content ID claim (CC0, Mixkit, Pixabay, earshot, repo)",
    credit: "CC BY: name the author and licence in the video description",
    claim: "YouTube Content ID claims the video when uploaded",
-   minecraft:
+-  minecraft:
 -    "Mojang's own game assets: fine in a Minecraft video under Mojang's usage guidelines, not in other videos",
-+    "Mojang's own game assets: allowed in Minecraft videos only",
    mod: "a mod/pack's assets under a code or custom licence (MIT, Apache, LGPL, GPL, PolyForm Shield, custom): name it and check its licence terms",
  };
  const CODE_LICENSE = /\b(?:MIT|Apache|L?GPL|PolyForm|MPL)\b/i;
-@@ -651,10 +539,6 @@ const licenseOf = (x: Entry): keyof typeof LICENSES => {
+@@ -649,12 +535,7 @@ const licenseOf = (x: Entry): keyof typeof LICENSES => {
+   const l = String(x.data?.license ?? "");
+   if (x.data?.contentId) return "claim";
    if (/\bCC[ -]BY\b/i.test(l)) return "credit";
-   if (/^Minecraft\b/i.test(l)) return "minecraft";
-   if (CODE_LICENSE.test(l)) return "mod";
+-  if (/^Minecraft\b/i.test(l)) return "minecraft";
+-  if (CODE_LICENSE.test(l)) return "mod";
 -  if (isObjectKind(x.kind)) {
 -    if (l === "repo" || /\b(?:CC0|Unlicense|Public[- ]?Domain)\b/i.test(l)) return "free";
 -    return "mod";
 -  }
++  if (/^Minecraft\b/i.test(l) || CODE_LICENSE.test(l)) return "mod";
    return "free";
  };
  const VALUE_ALIAS: Record<string, Record<string, string>> = {
-@@ -689,15 +573,6 @@ const VALUE_ALIAS: Record<string, Record<string, string>> = {
+@@ -670,8 +551,6 @@ const VALUE_ALIAS: Record<string, Record<string, string>> = {
+     "content-id": "claim",
+     cid: "claim",
+     claimed: "claim",
+-    mojang: "minecraft",
+-    vanilla: "minecraft",
+     mods: "mod",
+     modded: "mod",
+     code: "mod",
+@@ -689,15 +568,6 @@ const VALUE_ALIAS: Record<string, Record<string, string>> = {
      generated: "synth",
      procedural: "synth",
    },
@@ -11674,7 +13354,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
  };
  
  export function rank(
-@@ -746,20 +621,7 @@ export const keywordSearch = (
+@@ -746,20 +616,7 @@ export const keywordSearch = (
    opts?: { preferRealSfx?: boolean },
  ) => {
    const foreign = isForeign(query);
@@ -11695,7 +13375,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
    const kindNames = kinds?.map((kind) => kind.split("/")[0]!);
    const kindSaid = new Set(
      (kindNames ?? []).flatMap((kind) =>
-@@ -774,36 +636,27 @@ export const keywordSearch = (
+@@ -774,36 +631,27 @@ export const keywordSearch = (
      const own = kinds?.length
        ? new Set(pool.flatMap((entry) => fieldWords(entry, false)))
        : undefined;
@@ -11737,7 +13417,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
      said,
      asks,
      ranked,
-@@ -937,7 +790,7 @@ type Review = {
+@@ -937,7 +785,7 @@ type Review = {
    end?: string;
    seq?: string[];
  };
@@ -11746,7 +13426,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
    readFileSync(join(ROOT, "packages/clip-catalog/screen.json"), "utf8"),
  );
  export const isFight = (ref: string) => {
-@@ -947,37 +800,15 @@ export const isFight = (ref: string) => {
+@@ -947,37 +795,15 @@ export const isFight = (ref: string) => {
    );
  };
  export const defaultSearchEntry = (entry: Entry) => entry.kind !== "mocap" || !isFight(entry.id);
@@ -11785,7 +13465,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
          dur = r.dur ?? c.dur,
          start = r.start ?? c.start,
          end = r.end ?? c.end,
-@@ -1202,7 +1033,6 @@ export function presetEntries(): Entry[] {
+@@ -1202,7 +1028,6 @@ export function presetEntries(): Entry[] {
      ),
      ...list("ease", eases, "camera-meta"),
      ...list("vfx", vfx, "particles"),
@@ -11793,7 +13473,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
    ];
  }
  
-@@ -1280,10 +1110,10 @@ const readJson = (f: string) => {
+@@ -1280,10 +1105,10 @@ const readJson = (f: string) => {
    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
  };
  export function vaultSounds(dirs?: string[]): SoundItem[] {
@@ -11807,16 +13487,16 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
    )) {
      const sources = readJson(join(dir, "SOURCES.json")),
        peaks = readJson(join(dir, "PEAKS.json"));
-@@ -1332,7 +1162,7 @@ function filmSounds(
+@@ -1332,7 +1157,7 @@ function filmSounds(
    ]);
    return sound
      .library()
 -    .filter((item) => item.name !== "narration" && own.has(item.name))
-+    .filter((item) => item.name !== "narration" && item.kind !== "mc" && own.has(item.name))
++    .filter((item) => item.name !== "narration" && !item.minecraft && own.has(item.name))
      .map((item) => ({
        ...sources[item.name],
        ...item,
-@@ -1438,7 +1268,6 @@ export const allEntries = (
+@@ -1438,7 +1263,6 @@ export const allEntries = (
    return [
      ...presetEntries(),
      ...actingBeatEntries(),
@@ -11824,7 +13504,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
      ...soundEntries([...own, ...vault], fold, duration).map((x) =>
        mine.has(x.id) ? { ...x, src: "this-film" } : x,
      ),
-@@ -1447,68 +1276,6 @@ export const allEntries = (
+@@ -1447,68 +1271,6 @@ export const allEntries = (
    ];
  };
  
@@ -11893,7 +13573,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
  export const filmPropsEntries = (): Entry[] => {
    const out: Entry[] = [];
    const seenFactories = new Set<string>();
-@@ -1591,9 +1358,7 @@ const filmWorldEntries = (): Entry[] => {
+@@ -1591,9 +1353,7 @@ const filmWorldEntries = (): Entry[] => {
  
  export async function objectEntries(options?: {
    vaultRoot?: string;
@@ -11903,7 +13583,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
  }): Promise<Entry[]> {
    const envVault = process.env.MC_VAULT_ROOT?.trim()
      ? vaultPath(process.env.MC_VAULT_ROOT.trim())
-@@ -1602,13 +1367,7 @@ export async function objectEntries(options?: {
+@@ -1602,13 +1362,7 @@ export async function objectEntries(options?: {
    const filmRoot =
      options?.filmRoot ??
      (existsSync(join(process.cwd(), "src/scene.ts")) ? process.cwd() : undefined);
@@ -11918,7 +13598,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
  
    const propLib = openPropLibrary(filmRoot ?? join(ROOT, "__no_film__"), vaultRoot);
    const propsCat = await propLib.catalog();
-@@ -1633,93 +1392,8 @@ export async function objectEntries(options?: {
+@@ -1633,93 +1387,8 @@ export async function objectEntries(options?: {
    return out;
  }
  
@@ -12013,7 +13693,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
    return (
      words(x.about.replace(/\([^)]*\)/g, "")).filter((w) => !/^\d+$/.test(w) && !shown.has(w))
        .length >= 2
-@@ -1742,7 +1416,6 @@ const line = (x: Entry, lead = "") => {
+@@ -1742,7 +1411,6 @@ const line = (x: Entry, lead = "") => {
    ]
      .filter(Boolean)
      .join(", ");
@@ -12021,7 +13701,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
    const shownTitle =
      x.kitDisplayName && x.kitDisplayName !== x.title
        ? `${x.kitDisplayName} (${x.title})`
-@@ -1751,7 +1424,7 @@ const line = (x: Entry, lead = "") => {
+@@ -1751,7 +1419,7 @@ const line = (x: Entry, lead = "") => {
      `${lead}${x.kind}${x.cat ? `/${x.cat}` : ""}`,
      `${x.id}${(x.takes ?? 1) > 1 ? ` (${x.takes} takes)` : ""}`,
      x.secs ? `${x.secs.toFixed(1)}s` : "",
@@ -12030,7 +13710,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
      tags ? `[${tags}]` : "",
      x.kitNote ? `note: ${x.kitNote}` : "",
    ]
-@@ -1793,35 +1466,27 @@ const HELP = `Usage: bun run find <words> [options]     (works from a film folde
+@@ -1793,35 +1461,27 @@ const HELP = `Usage: bun run find <words> [options]     (works from a film folde
         bun run find --show <id[,id]>      files/licence, settings, and timeline placement or source adaptation
  
  Finds what a film can name: vault sounds, mocap clips, reusable real-film acting beats, native/imported transitions, effects, stickers, templates,
@@ -12069,11 +13749,11 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
    --origin <o>     sfx and bgm: real (recordings), synth (made in code), unknown (unverified origin)
 -  --edition <e>    Minecraft sounds & 3D objects: vanilla (the game itself) or modded (mod packs)
 -  --license <l>    sounds & mod packs: free (nothing), credit (CC BY), claim (Content ID), minecraft, mod; or a word of a licence's own name: --license mit, --license lgpl
-+  --license <l>    sounds: free (nothing), credit (CC BY), claim (Content ID), minecraft (Minecraft videos only), mod (code or custom licence); or a word of a licence's own name: --license mit, --license lgpl
++  --license <l>    sounds: free (nothing), credit (CC BY), claim (Content ID), mod (code or custom licence); or a word of a licence's own name: --license mit, --license lgpl
    --dur <min-max>  length in seconds, sounds and mocap clips: --dur 0-1 a short hit, --dur 120-600 a long track
    --fav [list]     only what the creator starred (the studio's star; rows tagged starred): the default list, or a named
                     one (--fav horror). Lists live in favorites/<list>.json, for every film; an answer names the others.
-@@ -1833,9 +1498,9 @@ Options:
+@@ -1833,9 +1493,9 @@ Options:
    --include-banned include sounds marked ban in sound-kit/core.json (excluded from normal sound searches by default)
    --star <id[,id]> star for the creator, when asked (--unstar takes it off); into a named list: --star boom --fav horror
                     (a new name makes the list). An id in several kinds needs --kind
@@ -12086,7 +13766,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
    -n <N>           hits per block (default 12, at most 200); BM25 and OpenFilm semantic have independent limits
    --offline        no OpenFilm requests: use its saved responses (24 h cache), else show BM25 with a cache-miss note
    --json           ordinary search schemaVersion 2: {mode,query,notes,keyword:{results},semantic:{scope,categories,results}}
-@@ -1854,7 +1519,7 @@ Options:
+@@ -1854,7 +1514,7 @@ Options:
                     MC_SEMANTIC_DB selects the shared index; live queries share its configured daily request budget.
                     --json returns {mode,query,notes,results}, including semantic input type and source chunk seconds;
                     keyword fallback stays JSON. Vector score is similarity, not confidence; inspect/listen before use.
@@ -12095,7 +13775,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
    --show <id>      the entry in full (ids are the second column; any take of a family); --kind/--source disambiguate
                     usable assets include the full recipe, source, exampleProps, units and asset use command
                     canonical recipe IDs (text/in/fade, openfilm:effects/snow, sound/<name>) also work
-@@ -1864,24 +1529,23 @@ Options:
+@@ -1864,24 +1524,23 @@ Options:
                     (bent over), --air yes|no, --look 45 (head turn, deg); --mood scared, --prop chair, --style natural (clips checked
                     by eye only; a wrong one lists them); --fights keeps weapons and fights (left out by default).
                     With words or --jev "<scene>"; a wrong posture lists them
@@ -12127,7 +13807,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
  where to make your own of that kind when no built-in fits.
  
  Examples:
-@@ -1889,20 +1553,11 @@ Examples:
+@@ -1889,20 +1548,11 @@ Examples:
    bun run find impact --kind sfx -n 20
    bun run find --kind sfx                  its groups, with counts and filters
    bun run find --kind sfx/whoosh           one group whole (whoosh is in sfx/transitions)
@@ -12148,7 +13828,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
    bun run find --kind beat
    bun run find "feet on desk" --offline
    bun run find --show beat/feet-on-desk-phone-call
-@@ -1966,10 +1621,7 @@ const KIND_NAMED: Record<string, string> = Object.fromEntries(
+@@ -1966,10 +1616,7 @@ const KIND_NAMED: Record<string, string> = Object.fromEntries(
      transition: "transition",
      font: "font",
      typeface: "font",
@@ -12159,7 +13839,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
      title: "text",
      caption: "text",
      subtitle: "text",
-@@ -1980,7 +1632,7 @@ const KIND_NAMED: Record<string, string> = Object.fromEntries(
+@@ -1980,7 +1627,7 @@ const KIND_NAMED: Record<string, string> = Object.fromEntries(
  );
  
  const namedBy = (xs: Entry[]) => {
@@ -12168,7 +13848,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
    const seen = xs.flatMap((x) => [
      ...new Set(
        plain(x.title).filter(
-@@ -2009,10 +1661,7 @@ const MAKE_MUSIC =
+@@ -2009,10 +1656,7 @@ const MAKE_MUSIC =
  const makeMocap = () => {
    const real =
      'bun run real-asset search "<words>" --source mixamo finds more Mixamo clips online, get mixamo:<id> exports one';
@@ -12180,7 +13860,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
  };
  const HOOKS = "src/scene.ts (hooks: bun run skills get core --ref contract)";
  const MAKE_LOOK =
-@@ -2020,7 +1669,6 @@ const MAKE_LOOK =
+@@ -2020,7 +1664,6 @@ const MAKE_LOOK =
  const SOURCE_REPO_PATH: Record<string, string> = {
    "film-props": "packages/film-props/src/",
    "film-worlds": "packages/film-worlds/src/",
@@ -12188,7 +13868,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
    global: "vault/props/",
    "this-film": "src/props/",
  };
-@@ -2028,20 +1676,11 @@ const make = (kinds: string[] | undefined, entries: Entry[]) => {
+@@ -2028,20 +1671,11 @@ const make = (kinds: string[] | undefined, entries: Entry[]) => {
    if (!kinds)
      return [`an effect, overlay or look: the film's own, in ${HOOKS}`, MAKE_SOUND, makeMocap()];
    const one = (k: string) => {
@@ -12210,7 +13890,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
      if (k === "shake") return USE.shake!;
      const own = ownOf(k);
      if (own) return own;
-@@ -2123,7 +1762,7 @@ const timelineFile = (file: string) => {
+@@ -2123,7 +1757,7 @@ const timelineFile = (file: string) => {
      : `${timelineDir()}/${file}`;
  };
  const usageFiles = (text: string) =>
@@ -12219,7 +13899,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
  const num = (v: unknown, d = 2) => (typeof v === "number" ? +v.toFixed(d) : undefined);
  const BARS = "▁▂▃▄▅▆▇█";
  const envelope = (peaks: number[], step = 0.02) => {
-@@ -2178,20 +1817,10 @@ const OWN: Record<string, string> = {
+@@ -2178,20 +1812,10 @@ const OWN: Record<string, string> = {
      'a curve: a CSS cubic-bezier [x1, y1, x2, y2] in place of the name (x1, x2 in 0-1), e.g. "curve": [0.2, 0, 0, 1]',
    sound: MAKE_SOUND,
    bgm: MAKE_MUSIC,
@@ -12240,7 +13920,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
    return OWN[
      kind !== "bgm" && SOUND.includes(kind)
        ? "sound"
-@@ -2237,17 +1866,6 @@ function detail(x: Entry): string[] {
+@@ -2237,17 +1861,6 @@ function detail(x: Entry): string[] {
    ];
  }
  function details(x: Entry): string[] {
@@ -12258,7 +13938,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
    const d = x.data ?? {},
      side = x.kind.split("-")[1] ?? "in";
    if (x.kind === "beat") {
-@@ -2358,17 +1976,7 @@ function details(x: Entry): string[] {
+@@ -2358,17 +1971,7 @@ function details(x: Entry): string[] {
          out.push(`body (checked by eye): ${d.seq.join(" > ")}`);
        else if (tl[k]?.length)
          out.push(`${label}: ${tl[k].map(([a, b, what]) => `${a}-${b} ${what}`).join(" · ")}`);
@@ -12277,7 +13957,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
    } else if (x.kind === "transition") {
      const glsl = typeof d.glsl === "string" ? d.glsl : "";
      const knobs = [
-@@ -2444,7 +2052,7 @@ function details(x: Entry): string[] {
+@@ -2444,7 +2047,7 @@ function details(x: Entry): string[] {
        const fstop = typeof d.fstop === "number" ? d.fstop : 2.8;
        use(
          "cam.json",
@@ -12286,7 +13966,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
        );
        out.push(
          `code: import { fovOf, shotSize } from 'film-kit/lens'; shotSize('MCU', { height: 1.8, mm: ${d.mm} })`,
-@@ -2488,20 +2096,12 @@ function details(x: Entry): string[] {
+@@ -2488,20 +2091,12 @@ function details(x: Entry): string[] {
        out.push(
          `curve: at 25%, 50%, 75% of the time it has gone ${[0.25, 0.5, 0.75].map((t) => f(t).toFixed(2)).join(", ")}`,
        );
@@ -12309,7 +13989,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
        const files = [
          sourceFile && `source: ${sourceFile}`,
          (scopeName || srcName) && `scope: ${scopeName || srcName}`,
-@@ -2531,89 +2131,7 @@ function details(x: Entry): string[] {
+@@ -2531,89 +2126,7 @@ function details(x: Entry): string[] {
            `use: use image/texture "./src/props/${(d.image as { path?: string }).path}"  (already in this film's src/props/)`,
          );
        }
@@ -12400,7 +14080,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
    } else if (x.kind === "shape") {
      const sized =
        x.id === "arrow" || x.id === "underline"
-@@ -2689,8 +2207,7 @@ function star(
+@@ -2689,8 +2202,7 @@ function star(
    ].join("\n");
  }
  
@@ -12410,7 +14090,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
    const sourceOnly = ids.every((id) =>
      pool.some((x) => x.kind === "asset" && matchesAssetId(x, id)),
    );
-@@ -2750,12 +2267,7 @@ async function show(ids: string[], pool: Entry[], preview?: (recipes: FaceResult
+@@ -2750,12 +2262,7 @@ async function show(ids: string[], pool: Entry[], preview?: (recipes: FaceResult
          );
        }
        const uniqueKinds = new Set(hits.map((x) => x.kind));
@@ -12424,7 +14104,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
        const shared =
          hits.length > 1
            ? uniqueKinds.size > 1
-@@ -2788,8 +2300,7 @@ async function show(ids: string[], pool: Entry[], preview?: (recipes: FaceResult
+@@ -2788,8 +2295,7 @@ async function show(ids: string[], pool: Entry[], preview?: (recipes: FaceResult
          : ["after pasting it in: bun run check (in the film) says whether the file still fits"],
      )
      .join("\n\n");
@@ -12434,7 +14114,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
  }
  
  type Voted = [number, Entry, number?];
-@@ -2859,8 +2370,6 @@ const OPTIONS: Record<string, string | null> = {
+@@ -2859,8 +2365,6 @@ const OPTIONS: Record<string, string | null> = {
    "--json": null,
    "--offline": null,
    "--yes": null,
@@ -12443,7 +14123,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
    "--db": "--db path.sqlite",
    "--dimensions": "--dimensions 768",
    "--provider": "--provider auto|gemini|openrouter",
-@@ -2871,11 +2380,10 @@ const OPTIONS: Record<string, string | null> = {
+@@ -2871,11 +2375,10 @@ const OPTIONS: Record<string, string | null> = {
    "--star": "--star dissolve",
    "--unstar": "--unstar dissolve",
    "--kind": "--kind sfx",
@@ -12456,7 +14136,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
    "--license": "--license free",
    "--dur": "--dur 0-1",
    "-n": "-n 20",
-@@ -2961,7 +2469,6 @@ const OPTION_ALIAS: Record<string, string> = {
+@@ -2961,7 +2464,6 @@ const OPTION_ALIAS: Record<string, string> = {
    "--core-kit": "--kit",
    "--min-stars": "--min-rating",
    "--min-star": "--min-rating",
@@ -12464,7 +14144,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
  };
  const isOption = (a: string) => /^--?[a-z]/i.test(a);
  function parse(argv: string[], lists: string[] = []) {
-@@ -3076,7 +2583,7 @@ const sourceList = (pool: Entry[]) => {
+@@ -3076,7 +2578,7 @@ const sourceList = (pool: Entry[]) => {
        .get(k)!
        .push(x);
    }
@@ -12473,7 +14153,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
    const at = (k: string) => (k === "presets" ? 99 : order.indexOf(k) + 1 || 50);
    return [...by]
      .toSorted(([a], [b]) => at(a) - at(b))
-@@ -3088,21 +2595,16 @@ const sourceList = (pool: Entry[]) => {
+@@ -3088,21 +2590,16 @@ const sourceList = (pool: Entry[]) => {
      .join("\n  ");
  };
  const hasLicense = (x: Entry) =>
@@ -12497,7 +14177,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
    "--license": { keep: hasLicense, of: licenseOf, t: LICENSES },
  };
  const buckets = (o: string, xs: Entry[], style: "all" | "held" | "terse" = "all") => {
-@@ -3152,44 +2654,8 @@ const ENERGY_SAYS =
+@@ -3152,44 +2649,8 @@ const ENERGY_SAYS =
  const LOOK_SAYS = "the least head turn on the neck in degrees, e.g. --look 45";
  const AIR_SAYS =
    "yes (off the floor a while: a jump, or on furniture) or no (feet down throughout)";
@@ -12544,7 +14224,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
  
  const valuesOf = (o: string, pool: Entry[]) => {
    const clips = pool.filter((x) => x.kind === "mocap");
-@@ -3204,13 +2670,13 @@ const valuesOf = (o: string, pool: Entry[]) => {
+@@ -3204,13 +2665,13 @@ const valuesOf = (o: string, pool: Entry[]) => {
      );
      const objHint = pool.some((x) => isObjectKind(x.kind))
        ? ""
@@ -12561,7 +14241,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
      return `Sources (a comma list for several):\n  ${sourceList(pool)}${objHint}`;
    }
    if (o === "--group") return `Groups: ${tallyEntries(pool, groupOf)}`;
-@@ -3309,76 +2775,21 @@ export async function run(
+@@ -3309,76 +2770,21 @@ export async function run(
      : LOCAL;
    let objEntriesCache: Entry[] | undefined;
    const loadObjects = async () =>
@@ -12643,7 +14323,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
      );
    const rawMinRating = set.get("--min-rating");
    let minRating: number | undefined;
-@@ -3445,7 +2856,7 @@ export async function run(
+@@ -3445,7 +2851,7 @@ export async function run(
      if (
        set.has("--fav") &&
        !asked &&
@@ -12652,7 +14332,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
      )
        return applySoundKit(
          markStarred([...localEntries(fold), ...(await loadObjects())], stars.shown()),
-@@ -3494,7 +2905,7 @@ export async function run(
+@@ -3494,7 +2900,7 @@ export async function run(
      const extra = [
        query,
        ...[...set.keys()].filter(
@@ -12661,7 +14341,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
        ),
      ];
      if (extra.some(Boolean))
-@@ -3516,17 +2927,12 @@ export async function run(
+@@ -3516,17 +2922,12 @@ export async function run(
      }
      if (sources?.some((source) => !all.some((entry) => fromSource(entry, source))))
        throw new FindError(`Unknown --source; ${valuesOf("--source", all)}`);
@@ -12683,7 +14363,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
    }
    if (starring) {
      const extra = [
-@@ -3544,7 +2950,7 @@ export async function run(
+@@ -3544,7 +2945,7 @@ export async function run(
        (wantsObjects ||
          starIds.some(
            (id) =>
@@ -12692,7 +14372,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
              !baseEntries.some((x) => x.id.toLowerCase() === id.toLowerCase()),
          ));
      const starPool = needsObjects
-@@ -3641,7 +3047,6 @@ export async function run(
+@@ -3641,7 +3042,6 @@ export async function run(
      const soundOnly = [
        "--origin",
        "--license",
@@ -12700,7 +14380,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
        "--kit",
        "--min-rating",
        "--include-banned",
-@@ -3749,7 +3154,7 @@ export async function run(
+@@ -3749,7 +3149,7 @@ export async function run(
      !query &&
      !kinds &&
      !sources &&
@@ -12709,7 +14389,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
        (o) => set.has(o),
      )
    ) {
-@@ -3793,20 +3198,11 @@ export async function run(
+@@ -3793,20 +3193,11 @@ export async function run(
      return a || v;
    };
    const origin = valueOf("--origin"),
@@ -12730,7 +14410,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
    const namedLicense =
      license !== undefined && !(license in LICENSES)
        ? new RegExp(`\\b${license.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i")
-@@ -3816,7 +3212,7 @@ export async function run(
+@@ -3816,7 +3207,7 @@ export async function run(
      !bySource.some((x) => hasLicense(x) && namedLicense.test(String(x.data?.license ?? "")))
    )
      throw new FindError(
@@ -12739,7 +14419,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
      );
    const licensed = (x: Entry) =>
      hasLicense(x) &&
-@@ -3825,10 +3221,7 @@ export async function run(
+@@ -3825,10 +3216,7 @@ export async function run(
      (x) =>
        inGroup(x) &&
        (origin === undefined ||
@@ -12751,7 +14431,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
        (license === undefined || licensed(x)) &&
        (!dur || inRange(x.secs, dur)),
    );
-@@ -3844,7 +3237,6 @@ export async function run(
+@@ -3844,7 +3232,6 @@ export async function run(
      group && `--group ${qArg(group)}`,
      sources && `--source ${sources.join(",")}`,
      origin && `--origin ${origin}`,
@@ -12759,7 +14439,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
      license && `--license ${license}`,
      dur && `--dur ${set.get("--dur")}`,
      fav && favArg,
-@@ -3925,15 +3317,8 @@ export async function run(
+@@ -3925,15 +3312,8 @@ export async function run(
      return noted(message);
    }
    kinds = kf?.as;
@@ -12777,7 +14457,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
    const inKinds =
      !query && (useKit || minRating !== undefined)
        ? rawInKinds.toSorted((a, b) => (b.kitRating ?? 0) - (a.kitRating ?? 0))
-@@ -3942,22 +3327,21 @@ export async function run(
+@@ -3942,22 +3322,21 @@ export async function run(
      candidates.filter((x) => SOUND.includes(x.kind)),
      (x) => soundKey(x),
    );
@@ -12804,7 +14484,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
        "--license": license,
      };
      const facets = Object.keys(FACETS).flatMap((o) => {
-@@ -3991,10 +3375,6 @@ export async function run(
+@@ -3991,10 +3370,6 @@ export async function run(
    };
    if (!query) {
      if (!inKinds.length) {
@@ -12815,7 +14495,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
        throw new FindError(
          `nothing has${filters}: drop one (bun run find --kind sfx lists the sound filters)`,
        );
-@@ -4039,17 +3419,9 @@ export async function run(
+@@ -4039,17 +3414,9 @@ export async function run(
            ...where(some),
            ...filtersFor(inKinds).map((f) => `filter: ${f}`),
            ...(cut ? [`named by: ${namedBy(inKinds)}`] : []),
@@ -12834,7 +14514,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
            ...(some.some((x) => x.kind === "mocap")
              ? [`      ${mocapNext(pool, false, [...set.keys()])}`]
              : []),
-@@ -4084,11 +3456,7 @@ export async function run(
+@@ -4084,11 +3451,7 @@ export async function run(
          ...big.slice(0, 20).map(([k, xs]) => {
            const label = catLabel(xs[0]!);
            const first = (x: Entry) =>
@@ -12847,7 +14527,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
            return `  ${k} ${xs.length}${label && catSlug(label) !== k.split("/")[1] ? ` "${label}"` : ""}  (${xs
              .toSorted((a, b) => first(a) - first(b))
              .slice(0, 3)
-@@ -4184,15 +3552,9 @@ export async function run(
+@@ -4184,15 +3547,9 @@ export async function run(
      typed,
      named,
      wordMatches,
@@ -12864,7 +14544,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
    if (
      !jev &&
      !semantic &&
-@@ -4329,14 +3691,6 @@ export async function run(
+@@ -4329,14 +3686,6 @@ export async function run(
            const best = Math.round((voted[0]?.[0] ?? 0) * 100);
            const fit = bestFit?.[2];
            rejected = fit !== undefined && fit < FIT_NO;
@@ -12879,7 +14559,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
            next.push(
              fit !== undefined
                ? fit < FIT_NO
-@@ -4398,8 +3752,8 @@ export async function run(
+@@ -4398,8 +3747,8 @@ export async function run(
      };
      const scene = typed.length >= 8;
      const PLAIN =
@@ -12890,7 +14570,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
        next.push(
          `words match English only: say it again in 1-3 plain English words, ${PLAIN}. e.g. bun run find <english words>${filters}`,
          browse(),
-@@ -4413,7 +3767,7 @@ export async function run(
+@@ -4413,7 +3762,7 @@ export async function run(
        const known = new Set(inKinds.flatMap((x) => fieldWords(x, !kinds?.length)));
        const guesses = typed.flatMap((w) => (known.has(stem(w)) ? [] : (closest(w, inKinds) ?? [])));
        const unfiltered =
@@ -12899,7 +14579,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
            ? rankIn(kinds ? pool.filter(kindFilter(kinds, pool).test) : pool)
            : [];
        const other = unfiltered.length
-@@ -4424,10 +3778,8 @@ export async function run(
+@@ -4424,10 +3773,8 @@ export async function run(
                  : license
                    ? `--license ${hasLicense(x) ? licenseOf(x) : `(${top(x.kind)} has none)`}`
                    : origin
@@ -12912,7 +14592,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
              ),
            )
              .split(", ")
-@@ -4492,7 +3844,7 @@ export async function run(
+@@ -4492,7 +3839,7 @@ export async function run(
          near.some((x) => !SOUND.includes(x.kind))
        )
          next.push(
@@ -12921,7 +14601,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
          );
        const one = catScope(inKinds);
        const cats = new Map<string, Entry[]>();
-@@ -4532,21 +3884,16 @@ export async function run(
+@@ -4532,21 +3879,16 @@ export async function run(
        );
      if (music && best && best.matched < best.of) next.push(moodAdvice());
    }
@@ -12944,7 +14624,7 @@ index a22df00ccac78a952dab2a0a6b3909b5f69af71a..22223c411cc265dc419ff3262336dbe9
        const lacking = (kindNames ?? named).filter((k) => k !== "sound" && !kindsOf.has(k));
        next.push(
          lacking.length
-@@ -4564,55 +3911,6 @@ export async function run(
+@@ -4564,55 +3906,6 @@ export async function run(
      next.push(
        "(N takes): the id shown plays as is; --show <id> names every take, to vary a sound that repeats.",
      );
@@ -13828,17 +15508,18 @@ index ab5db9f52db81ac973ea89da283852295c6eae50..ce94ebb20f336af1d87b7a78488eeb2d
    for (const w of waiting) log(`Waiting for you: ${w}`);
    return { restoredParts: [...restoredParts], waiting };
 diff --git a/scripts/sound-kit.ts b/scripts/sound-kit.ts
-index 7c9e9a7b7a9342d4edb159bcdc29d76734d5cbdf..79d8a208ce580557fe2f5848ad873aaad3a3517f 100644
+index 7c9e9a7b7a9342d4edb159bcdc29d76734d5cbdf..46d968dcfc2383fa805f4bed67c50d978f281b61 100644
 --- a/scripts/sound-kit.ts
 +++ b/scripts/sound-kit.ts
-@@ -373,6 +373,7 @@ const pickSeedCandidates = (
+@@ -373,7 +373,7 @@ const pickSeedCandidates = (
    const buckets = new Map<KitCategoryId, ClassifiableSound[]>(KIT_CATEGORY_IDS.map((c) => [c, []]));
    for (const item of library) {
      if (existingIds.has(item.name)) continue;
-+    // Mojang allows its sounds in Minecraft videos only.
-     if (item.kind === "mc") continue;
+-    if (item.kind === "mc") continue;
++    if (item.minecraft) continue;
      const cat = classifyPopularSound(item);
      if (!cat) continue;
+     const secs = Number(item.seconds ?? 0);
 diff --git a/scripts/sound/get_sfx.py b/scripts/sound/get_sfx.py
 index 08fe86886d1c8643cc89bd6a4856f33ff211b5e8..5934823fb1a8ab7d3c15d836712b5be4d8f23c9f 100644
 --- a/scripts/sound/get_sfx.py
@@ -16027,7 +17708,7 @@ index a9cc5eb2d7261ffbfdea34ee73273ed528303460..f353153fe41b0988acf4d4b4924ead34
  For atomic multi-file updates (such as shifting a cut across cam and shots together), pass {"writes":{"cam":{"base":"...","data":...},"shots":{"base":"...","data":...}}} to bun run collab write-many <file|-> [--quiet] [--dry-run] [--diff] (uses /api/together when Studio is live or transactional locked writes offline). Use bun run collab status for bridge health and humanDraftActive flags, and bun run collab events [list|clear] [--since N] for the deduplicated event journal.
  For ergonomic timeline operations, use bun run film <domain> <action> across `cam`, `shots`, `timing`, `edit` (`copy`/`paste`/`pasteInsert`/`find`/`removeAttributes`/`rippleDeleteHead`/`removeUnused`/`label`), `clip`, `timeline`, `trim`, `sequence`, `audio`, `voice`, `script`, `text` (`charStyle`/`preset.*`/`audit`/`upgradeToOverlay`), `lights`, `adjust` (`match`/`exportCube`/`lut.*`), `openfilm`, `keys`, `markers`, `presets`, `project`, `metadata`, `colors`, `perf`, `jobs`, and `export` (or `bun run film exec <id>` / `bun run film run <script.jsonl|-> --atomic --dry-run --diff --expected-revision <sha256> --no-wait`) with deterministic exit codes (0 ok, 1 op/data/offline/CAS error, 2 usage), `bun run film inspect revision` for CAS digests, `bun run film recover [list|snapshot|restore <id>|undo|prune]` for `.studio/recovery/` snapshots (auto-captured before writes), and `bun run film scopes [read|consistency] <image|video> --json` (works standalone outside a film dir).
 diff --git a/skill-data/core/references/contract.md b/skill-data/core/references/contract.md
-index 22710463142ab69e00fb74466762a12b383ade8b..48514620539309e987e70a5b707a97052596a2c9 100644
+index 22710463142ab69e00fb74466762a12b383ade8b..18c207df884cb2fedd2ee799ebc007e41c538a78 100644
 --- a/skill-data/core/references/contract.md
 +++ b/skill-data/core/references/contract.md
 @@ -1,6 +1,6 @@
@@ -16131,7 +17812,7 @@ index 22710463142ab69e00fb74466762a12b383ade8b..48514620539309e987e70a5b707a9705
 -| Select source or group | `--source builtin\|openfilm\|gohans\|global\|<pack-slug>`; bare `--source` or `--group` lists values; `--edition vanilla\|modded` and `--license` also filter MC packs                                                                                                                                                                                           |
 -| Read controls          | `bun run find --show <id>` shows full recipe, defaults, pack licence, blockstate properties, mob clips and `asset pick`/`use` commands; prefix `block:`, `item:`, `mob:`, `prop:` if ambiguous                                                                                                                                                                   |
 +| Discover               | `bun run find --kind transition` includes native and imported transitions; use `sound`, `mocap`, `filter`, `text`, `sticker`, `effect`, `template`, or the 3D opt-in kinds `prop` and `object`                                                                  |
-+| Select source or group | `--source builtin\|openfilm\|gohans\|global\|<pack-slug>`; bare `--source` or `--group` lists values; `--license` filters by obligation                                                                                                                                                                                           |
++| Select source or group | `--source global\|this-film\|film-props\|film-worlds\|earshot\|mixkit\|mixamo\|openfilm\|film-stage\|film-kit`, or one preset file (`builtin` is film-stage); bare `--source` or `--group` lists values; `--license` filters by obligation                                                                                                                                                                                           |
 +| Read controls          | `bun run find --show <id>` shows full recipe, defaults, licence and the `asset use` command; prefix `prop:` if ambiguous                                                                                                                                                                   |
  | Continue a page        | Follow the next-page command with the same filters and `--offset N`; `-n N` sets page size, up to 200. Pagination applies to offline lists and word searches                                                                                                                                                                                                     |
 -| Pick & place           | `asset pick block:<ns>:<id>,item:<ns>:<id>` updates `pack/picks.json` and rebuilds `picked.zip`; `asset use block:<ns>:<id>` auto-picks unambiguous mod blocks (`--no-pick` skips) and writes `placed.json` at `--from` (no `--to`); `asset use prop:global:<id>` copies into `src/props/`. 2D effects take `--from`/`--to`/`--props-file` (`--shot N` for cuts) |

@@ -1,11 +1,14 @@
 """Checks for the Minecraft removal (docs/port/minecraft-removal.md). Reads git only, writes nothing. Exits 1 on a finding, 2 when git fails.
   python docs/port/minecraft-removal-check.py drift               before the removal: planned files that vanished or changed since the plan
-                                                                  (delete rows too), files without a row that name Minecraft code, and
-                                                                  the git apply line that leaves out every file the patch no longer fits
+                                                                  (delete rows too), new or changed files without a row that hold a Minecraft
+                                                                  word, the rows to do by hand because the patch has no hunk for them or no
+                                                                  longer fits, and the git apply line that leaves those out
   python docs/port/minecraft-removal-check.py links <before>      after it: what points at nothing now and did not at <before> (the tag):
-                                                                  imports and imported names (JS, TS, Python, Blood), package.json
+                                                                  imports, imported names and members (JS, TS, Python, Blood), HTML
+                                                                  scripts and styles, package.json
                                                                   scripts, `bun run` names, doc links, paths, deleted file names, removed exports
-  python docs/port/minecraft-removal-check.py leftovers           after it: every Minecraft word whose phrase is not listed in STAY
+  python docs/port/minecraft-removal-check.py leftovers           after it: every Minecraft word, in text or in a file name, whose phrase is
+                                                                  not listed in STAY
 Commit first: all three read HEAD. --tree <commit> reads another commit."""
 import collections, json, os, posixpath, re, subprocess, sys
 
@@ -125,26 +128,33 @@ def drift(ref):
         if state:
             n += 1; print(f"{state:8} {r['action']:6} {p}")
     for f in here.files:
-        if f in changed and f not in rows and f in here.text and not SKIP.search(f) and re.search(CODE, here.text[f]):
-            n += 1; print(f"NO ROW          {f}")
+        if f in changed and f not in rows:
+            for line, word, text, why in words_in(f, here.text.get(f, "")):
+                if not why:
+                    n += 1; print(f"NO ROW          {f}{f':{line}' if line else ''}: [{word}] {text}"); break
     head = names(git("diff", "-z", "--name-only", ref))
     if head:
         sys.exit("uncommitted changes: commit first, the patch is tried against the files on disk")
-    out = []
+    out, by_hand = [], []
+    patched = {x.split("\t")[2] for x in git("-c", "core.quotepath=off", "apply", "--numstat", PATCH).decode("utf-8").splitlines()}
     for r in rows.values():
         to = r.get("to", r["path"])
         if r["action"] != "delete" and to != "bun.lock":
+            if to not in patched:
+                by_hand.append(f"{r['path']} -> {to}" if to != r["path"] else to); continue
             t = subprocess.run(["git", "apply", "--check", "--index", f"--include={to}", PATCH], capture_output=True)
             if t.returncode:
                 out.append(to)
-    print("\nby hand, from their rows:", *(out or ["none"]), sep="\n  ")
+    print("\nby hand, from their rows:", *(out + [f"{x}  (no hunk in the patch)" for x in by_hand] or ["none"]), sep="\n  ")
     print("\ngit apply --index " + "".join(f"--exclude={p} " for p in out) + PATCH)
-    return 1 if n or out else 0
+    return 1 if n or out or by_hand else 0
 
 
 NAMED = re.compile(r"""^\s*(?:import|export)\s+(?:type\s+)?(?:[\w$]+\s*,\s*)?\{([^}]*)\}\s*from\s*["']([^"']+)["']""", re.M)
 AWAIT = re.compile(r"""(?:const|let)\s*\{([^}=]*)\}\s*=\s*await\s+import\(\s*["']([^"']+)["']\s*\)""")
 SPEC = re.compile(r"""(?:^\s*(?:import|export)\b[^;"'`]*?from\s*|^\s*import\s*|\bimport\(\s*|\brequire\(\s*|\bnew URL\(\s*(?=["']\.))["']([^"'`$\s]+)["']""", re.M)
+SPACE = re.compile(r"""^\s*import\s+(?:type\s+)?(?:[\w$]+\s*,\s*)?\*\s*as\s+([\w$]+)\s+from\s*["']([^"']+)["']|(?:const|let)\s+([\w$]+)\s*=\s*await\s+import\(\s*["']([^"']+)["']\s*\)""", re.M)
+HTML = re.compile(r"""<(?:script|link|img|source|video|audio|iframe)\b[^>]*?\s(?:src|href)=["'](?!\w+:|//|#|[^"']*[${}])([^"'?#\s]+)""", re.I)
 TOP = r"(?:packages|scripts|templates|skill-data|lessons|docs|sound-kit|\.claude|\.agents)"
 PATHS = re.compile(rf"(?<![\w./@-])((?:\.\./)*{TOP}/[\w@.+/-]*\w\.[a-z]\w{{0,5}})\b(?![/*\w])")
 
@@ -176,6 +186,12 @@ def broken(t):
                     x = re.split(r"\s+as\s+|:", x.strip())[0].removeprefix("type ").strip()
                     if x and not x.startswith(("//", "/*", "...")) and x not in have:
                         out.add((f, f"imports {{{x}}} from {m[2]}"))
+            for m in SPACE.finditer(c):
+                name = m[1] or m[3]
+                g = t.module(f, m[2] or m[4])
+                have = t.exports(g) if g else None
+                for x in set(re.findall(rf"(?<![\w$.]){re.escape(name)}\??\.([A-Za-z_$][\w$]*)", c)) - (have or set()) if have is not None else []:
+                    out.add((f, f"uses {name}.{x}, not in {m[2] or m[4]}"))
         elif f.endswith(".py"):
             for m in re.finditer(r"^\s*from\s+([\w.]+)\s+import\s+(\([^)]*\)|[^\n#]+)|^\s*import\s+([\w., ]+)", s, re.M):
                 for mod in [m[1]] if m[1] else [x.split(" as ")[0].strip() for x in m[3].split(",")]:
@@ -199,6 +215,11 @@ def broken(t):
             if ns:
                 blood[ns[1]] |= set(re.findall(r"^\s*(?:pub\s+|priv\s+|extern\s+\"\w+\"\s+)*(?:fn|struct|enum|trait|const|type|let|static)\s+(\w+)", s, re.M))
             uses.append((f, re.sub(r"//.*", "", s)))
+        if f.endswith((".html", ".htm")):
+            for m in HTML.finditer(s):
+                p = m[1].lstrip("/")
+                if not any(t.has(norm(posixpath.join(b, x, p))) for b in ([d] if m[1][0] != "/" else [d, *parents(f)]) for x in ("", "public", "assets/public")):
+                    out.add((f, f"loads {m[1]}"))
         for m in PATHS.finditer(s):
             p = m[1]
             if not any(t.has(norm(posixpath.join(b, p))) for b in ("", d, *parents(f))) and not t.has(p.lstrip("./")):
@@ -283,30 +304,32 @@ def links(ref, before):
 
 
 CODE = r"(?<![\w-])mc-actor\b|(?<![\w-])mc-assets\b|film-kit-demo|templates/film\b|block-model-renderer|minerender|mcmotion|toon-?[Ff]ace|asset (?:un)?pick\b|(?<!sfx-)picks\.json|setup:mc-sound"
-WORDS_RE = re.compile(CODE + r"|(?i:minecraft|mojang|creeper|blockstate|mcprep|mcasset|client_assets|empty-pot|\btoon\b|\bsteve\b|\bmobs?\b|vanilla|\bvoxels?\b)|\bMC\b|\b(?:un)?pick/(?:un)?pick\b|asset (?:un)?pick|asset preview|[Aa]sset picking|pack picks?\b|\bpick\.py\b|(?i:jar slimming|slim ?jar|resource ?packs?\b)|\brun link\b|\bmc:\w+|\bmc-sound\b|--kind[ =](?:face|block|item|mob|particle|biome|recipe|mc)\b|(?<![\w-])--(?:profile|template)\b|\bcatalog:(?:batch|sweep|review|check|tag|sheet)\w*|\bplaced(?:\.json| object|-lane)|[Gg]ame (?:sounds?|music|`?\.ogg)|\bExpressions (?:tab|library|view)|\"mc\"|`mc`|/mc/")
+WORDS_RE = re.compile(CODE + r"|(?i:minecraft|mojang|creeper|blockstate|mcprep|mcasset|client_assets|empty-pot|\btoon\b|\bsteve\b|\bmobs?\b|vanilla|redstone|\bvoxels?\b)|\bMC\b|\b(?:un)?pick/(?:un)?pick\b|asset (?:un)?pick|asset preview|[Aa]sset picking|pack picks?\b|\bpick\.py\b|(?i:jar slimming|slim ?jar|resource ?packs?\b)|\brun link\b|\bmc:\w+|\bmc-sound\b|--kind[ =](?:face|block|item|mob|particle|biome|recipe|mc)\b|(?<![\w-])--(?:profile|template)\b|\bcatalog:(?:batch|sweep|review|check|tag|sheet)\w*|\bplaced(?:\.json| object|-lane)|[Gg]ame (?:sounds?|music|`?\.ogg)|\bExpressions (?:tab|library|view)|\"mc\"|`mc`|/mc/"
+                      + r"|(?<![A-Za-z])[Mm]obs?(?![a-z])|(?<![A-Za-z0-9+/]{30})[a-z]Mobs?(?![a-z])|(?<!Mes)[a-z]Toon(?![a-z])|--no-pick\b|--edition\b|(?i:edition)[\"']?\s*[:=]\s*[\"'](?:vanilla|modded)|\bmodded\b|picked\.zip|client\.jar|(?:[\"'`|,/:]|--source[ =])gohans(?=[\"'`|\\,/:]|\s|$)|pack-slug|includeMc\b")
 
 LS = "^packages/live-studio/"
 SND = LS + r"(?:app/sound/|src/(?:sound|asset-recipes|audio-assets))|^scripts/sound-kit\.ts$"
-TEST = r"(?:^|/)test/|\.test\."
+STEVE = (r"^packages/film-stage/test/camera(?:-rig)?\.test|^scripts/test/(?:cli-voice-lips|find|reference-inspect)\.test|" + LS + r"test/(?:cam|camera-speed|compare-video-model|contract|contract-cam-text|doc-collab-isolation"
+         r"|film-engine-(?:lanes-presets|timing-edit)|keys|lessons-view|lips|mouth-map|notes-report|pinfade|pops|r2-(?:curves-camera|markers-project)|render-(?:final-pops|probe-cache)|seen|spatial-audio|state-machines|targets|timeline-client|touch)\.test")
 STAY = [(re.compile(p), re.compile(x), why) for p, x, why in [
     # the owner's files: docs/port/agents-md-proposals.md has the new wording
     (r"^AGENTS\.md$", r"không voxel|- Minecraft chỉ còn để bảo trì phim cũ|Skill dựng phim 3js và MC|bảo trì phim Minecraft cũ|Shorts 3D Minecraft theo DNA|packages/mc-(?:actor|assets)\b|Player, feet, mob, carry|templates/film\b|Phim mẫu Minecraft|new-film <tên> --template film|không dùng vault Minecraft|`mc-(?:actor|assets)`", "AGENTS.md: the owner's, wording proposed"),
     (r"^HUMAN\.md$", r"SFX, BGM, MC|vanilla minecraft, minecraft mods|3D Model: Steve", "HUMAN.md: the owner's, wording proposed"),
     # game sounds: old cues still play, every label names the limit
-    (SND, r"""["`]mc["`]|Minecraft \(Minecraft videos only\)|Minecraft \(Mojang, Minecraft videos only\)|"Minecraft sound"|Minecraft sounds? \(Minecraft videos only\)|Include Minecraft \(Minecraft videos only\)|label: "Minecraft"|vanilla: "Minecraft 26\.3 \(Mojang, Minecraft videos only\)|Minecraft mod packs|title=\{id === "mc" \? "Mojang's sounds: Minecraft videos only"|"minecraft"|^\s*minecraft: |"vanilla"|\bvanilla(?:Count)?\b(?= [=:+]|\.(?:add|size))|= vanillaCount|count: vanillaCount|= vanilla\.size|mobs: "Mobs & creatures"|"mc-sound"|Mojang allows its sounds in Minecraft videos only|All Minecraft \(Minecraft videos only\)""", "Studio and mixer: a cue that points to a Minecraft sound still plays, labelled"),
-    (LS + "src/cli-catalog", r'"credit", "claim", "minecraft"', "licence class of those sounds"),
-    ("^scripts/find\\.ts$", r"Mojang's own game assets: allowed in Minecraft videos only|item\.kind !== \"mc\"|[\"']mc-sound[\"']|^\s*minecraft:|\^Minecraft\\b|mojang: \"minecraft\"|vanilla: \"minecraft\"|\"minecraft\"|Minecraft sounds \(Mojang: Minecraft videos only\)|minecraft \(Minecraft videos only\)", "find: the sounds' folder is skipped, their licence class explained"),
-    (r"^scripts/(?:pack_sound\.mjs|pack_vault\.mjs|sound_zip\.mjs|real-asset\.ts|sound/mix\.py)$|^INSTALL\.md$", r"\bmc-sound\b|the Minecraft sounds|Mojang's sounds are not ours|Mojang assets that cannot be redistributed|`?mcasset\b|`?mcprep\b|jar/client_assets\.zip|packs/motion/mc-sound/jar/mobs", "folders of the owner's vault: backup, mix and credits read them"),
+    (SND, r"""["`]mc["`]|\bminecraft\??: (?:boolean|true)|\.minecraft\b|\bconst minecraft =|\(minecraft && |MINECRAFT_VAULT|"mc-sound"|// Mojang's and the mod packs' sounds\. Old cues still play them|minecraft: "Minecraft \(Mojang, Minecraft videos only\)"|src !== "minecraft\"""", "Studio and mixer: an old cue keeps its Minecraft sound and its name; nothing offers one"),
+    (r"^scripts/find\.ts$", r"!item\.minecraft\b|[\"']mc-sound[\"']|\^Minecraft\\b|Minecraft sounds \(Mojang: Minecraft videos only\)|modded: \"mod\"", "find: the sounds' folder is skipped; a film's own copy asks for a licence check"),
+    (r"^scripts/(?:pack_sound\.mjs|pack_vault\.mjs|sound_zip\.mjs|real-asset\.ts|sound/mix\.py)$|^INSTALL\.md$", r"\bmc-sound\b|the Minecraft sounds|Mojang's sounds are not ours|Mojang assets that cannot be redistributed|`?mcasset\b|`?mcprep\b|jar/client_assets\.zip|packs/motion/mc-sound/jar/mobs|jar/client\.jar", "folders of the owner's vault: backup, mix and credits read them"),
     (r"^skill-data/core/references/(?:sound|contract)\.md$", r"vault/mc-sound(?:/mc/<category>)?|Minecraft \(Mojang\)|\(Mojang\) may be used in Minecraft videos only|allowed in Minecraft videos only", "guides: the limit of an old cue's sound"),
     (r"^docs/adr/0008", r"âm thanh Minecraft \(Mojang chỉ cho dùng trong video Minecraft\)", "decision record: the limit"),
     (r"^sound-kit/", r"mc-mob-[\w-]+|\"kind\": \"mc\"", "the owner's Core Kit data"),
     (r"^packages/blood-studio/catalog/source\.blood$", r'l\.contains\("mojang"\)', "licence reader: refuses it"),
     # checks that the Minecraft part is gone, or that old data still plays
-    (LS + r"test/(?:sound-jev-search|sound-kit-view|sound)\.test", r"""["']mc["']|"minecraft"|"vanilla"|Minecraft · Vanilla|label: "Minecraft"|"mobs"|vault/mc-sound/mc/|"Minecraft 26\.3 Assets"|\bmc-sound\b""", "tests of old cues that point to a Minecraft sound"),
-    (r"^scripts/test/(?:cli-mix-reuse|real-asset-cast-fixes|sound-zip)\.test", r"vault/mc-sound/|\"mc-sound(?:/SOURCES\.json)?\"|mc-sound credits|mc-sound-zip-|author: \"MC\"|jar/client_assets\.zip(?:\.br)?", "tests of the mix, credits and backup of those folders"),
+    (LS + r"test/(?:sound-jev-search|sound-kit(?:-view)?|sound-library-view|sound)\.test", r"""\bminecraft: true|\.minecraft\b|edition: "vanilla"|Minecraft (?:or|and) mod-pack sounds?|["']mc["']|"minecraft"|"vanilla"|Minecraft · Vanilla|label: "Minecraft"|"mobs"|vault/mc-sound/mc/|"Minecraft 26\.3 Assets"|\bmc-sound\b""", "tests of old cues that point to a Minecraft sound"),
+    (r"^scripts/test/(?:cli-mix-reuse|real-asset-cast-fixes|sound-zip)\.test", r"vault/mc-sound/|\"mc-sound(?:/SOURCES\.json)?\"|mc-sound credits|mc-sound-zip-|author: \"MC\"|jar/client\.jar|jar/client_assets\.zip(?:\.br)?", "tests of the mix, credits and backup of those folders"),
     (r"^scripts/test/(?:find|new-film-ratio|fresh-machine-setup)\.test", r'not\.toContain\("steve\.json"\)|"Enemy", "mob"|"bad-tpl", "--template", "film"|\["--profile", "minecraft"\]|gates MC checks by profile', "tests: the old option is refused, the old file is gone"),
+    (r"^\.claude/skills/analyze-ref-video/references/eval-baseline\.json$", r"mechanism-redstone", "past prompt tests"),
     # invented names in fixtures
-    (TEST, r"""(?:\b(?i:steve)(?:AfterLift)?\b(?:\\?\.(?:head|Head|hed|json|leftArm|rightArm)\b)?)""", "a test's made-up actor"),
+    (STEVE, r"""(?:\b(?i:steve)(?:AfterLift)?\b(?:\\?\.(?:head|Head|hed|json|leftArm|rightArm)\b)?)""", "a test's made-up actor"),
     (LS + "test/", r"src/timeline/placed\.json|descends into placed\.json", "a test's made-up key file"),
     (LS + r"test/film-files\.test", r"\\?/?mc\\?/client_assets\.zip|\"mc\"", "a test's made-up large preload"),
     (r"^packages/film-kit/test/alive\.test", r"\btoon(?= = cartoon|\()", "a variable for film-kit cartoon()"),
@@ -341,6 +364,11 @@ STAY = [(re.compile(p), re.compile(x), why) for p, x, why in [
     (r"^scripts/real-asset\.ts$", r"kit/pack pick one", "a kit of models"),
     (r"^skill-data/lighting/|^\.claude/skills/rewrite-script/references/lexicon/", r"Steve Yedlin|^steve\b", "a person's name"),
 ]]
+# `leftovers`: the same, over file names
+NAMES_OK = [(re.compile(p), re.compile(x), why) for p, x, why in [
+    (r"^\.claude/skills/cinetic/scripts/pick\.py$", r"pick\.py", "cinetic's own picker"),
+    (LS + r"test/fixtures/timeline/steve\.json$", r"steve", "a test's made-up actor"),
+]]
 # `links`: the same, over "file: what"
 LINKS_OK = [(re.compile(p), re.compile(x), why) for p, x, why in [
     (r"^\.claude/skills/cinetic/", r"deleted file picks\.json", "cinetic's own file"),
@@ -363,22 +391,26 @@ LINKS_OK = [(re.compile(p), re.compile(x), why) for p, x, why in [
 ]]
 
 
-def leftovers(ref):
-    groups, open_ = collections.Counter(), []
-    for f, s in Tree(ref).text.items():
-        if SKIP.search(f) or not WORDS_RE.search(s):
-            continue
-        for n, line in enumerate(s.split("\n"), 1):
-            hits = list(WORDS_RE.finditer(line))
-            if not hits:
-                continue
-            free = [(m.start(), m.end(), why) for p, phrase, why in STAY if p.search(f) for m in phrase.finditer(line)]
+def words_in(f, s):
+    """(line, word, text around it, reason or None) for every Minecraft word in the file's name (line 0) and text"""
+    if SKIP.search(f):
+        return
+    for n, line in enumerate([f, *(s.split("\n") if WORDS_RE.search(s) else [])]):
+        hits = list(WORDS_RE.finditer(line))
+        if hits:
+            free = [(m.start(), m.end(), why) for p, phrase, why in (STAY if n else NAMES_OK) if p.search(f) for m in phrase.finditer(line)]
             for h in hits:
-                why = next((w for a, b, w in free if a <= h.start() and h.end() <= b), None)
-                if why:
-                    groups[why] += 1
-                else:
-                    open_.append(f"{f}:{n}: [{h[0]}] {line[max(0, h.start() - 70):h.end() + 70].strip()}")
+                yield n, h[0], line[max(0, h.start() - 70):h.end() + 70].strip(), next((w for a, b, w in free if a <= h.start() and h.end() <= b), None)
+
+
+def leftovers(ref):
+    groups, open_, t = collections.Counter(), [], Tree(ref)
+    for f in t.files:
+        for n, word, text, why in words_in(f, t.text.get(f, "")):
+            if why:
+                groups[why] += 1
+            else:
+                open_.append(f"{f}:{n}: [{word}] {text}" if n else f"{f}: [{word}] in its name")
     for why, n in groups.most_common():
         print(f"{n:5}  {why}")
     print(*open_, f"{len(open_)} without a reason", sep="\n")
