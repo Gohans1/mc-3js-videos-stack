@@ -64,7 +64,7 @@ const TITLE: str = "a plain title or caption needs no preset: text.json items[] 
 
 test "used filters are not offered again" {
     let used = Asked {}
-    for option in ["--from", "--loop", "--mood"] { used.set.insert(option, "") }
+    for option in ["--from", "--loop", "--mood"] { used.set.insert(option.clone(), "") }
     let said = clip_filters([], false, used)
     assert said.starts_with("mocap: clips by body, any mix: --to|--has <posture>, --still|--moves, --dur 1-6, --energy 10-40, a hand --head|--up|--ground, --bend,")
     assert !said.contains("--mood <m>")

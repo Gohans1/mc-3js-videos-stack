@@ -3,7 +3,7 @@ namespace assets_semantic
 
 const MOST_MANIFEST: u64 = 67108864
 
-priv fn stop(why: str) -> semantic.Broken { semantic.Broken { why } }
+priv fn stop(why: str) -> semantic.Broken { semantic.Broken { why: why.clone() } }
 
 /// `audio`, `video` or `image` by the ending; empty for a file the model cannot take.
 priv fn media_kind(file: str) -> str {
@@ -78,7 +78,7 @@ pub fn read_manifest(file: str) -> Vec<semantic.Asset> needs { std.sys.Fs } fail
         if openfilm.member(row, "media") is .Some(m) {
             let kind = openfilm.text(m, "kind")
             let path = openfilm.text(m, "file")
-            if !["audio", "video", "image"].contains(kind) || path.trim().is_empty() || is_url(path) {
+            if !(kind == "audio" || kind == "video" || kind == "image") || path.trim().is_empty() || is_url(path) {
                 fail stop("Media must name a local audio/video/image file in row $i")
             }
             media = .Some(semantic.Media { kind, file: js.path.resolve(js.path.parent(file), path) })

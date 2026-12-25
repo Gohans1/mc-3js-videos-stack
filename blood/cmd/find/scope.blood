@@ -82,7 +82,7 @@ pub fn Scope.kind_names(s: Scope) -> Vec<str> { [name.split("/")[0].clone() for 
 
 /// Favourites lists that hold something and are not in use.
 pub fn Scope.other_lists(s: Scope) -> Vec<entries.StarList> {
-    [entries.StarList { name: own.name, count: own.count } for own in s.lists if own.name != s.list && own.count > 0]
+    [own.clone() for own in s.lists if own.name != s.list && own.count > 0]
 }
 
 priv fn listed(lists: Vec<entries.StarList>) -> str { std.text.join(["${own.name} ${own.count}" for own in lists if own.count > 0], ", ") }
@@ -222,7 +222,7 @@ pub fn Scope.nothing_left(s: Scope) -> str {
 
 test "suggestions repeat the filters" {
     let a = Asked {}
-    for row in [("--fav", "horror"), ("--dur", "0-1"), ("--include-banned", "")] { a.set.insert(row.0, row.1) }
+    for row in [("--fav", "horror"), ("--dur", "0-1"), ("--include-banned", "")] { a.set.insert(row.0.clone(), row.1.clone()) }
     let s = Scope { asked: a, query: "", n: 12, offset: 0, list: "horror", lists: [entries.StarList { name: "default", count: 3 }], sources: ["mixkit"], group: "a b", kinds: ["sfx"], dur: .Some(Span { from: 0.0, to: 1.0 }) }
     assert s.filter() == "--group 'a b' --source mixkit --dur 0-1 --fav horror"
     assert s.filters() == " --kind sfx --source mixkit --group 'a b' --dur 0-1 --fav horror --include-banned"

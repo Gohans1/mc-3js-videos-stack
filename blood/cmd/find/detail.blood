@@ -307,7 +307,7 @@ pub fn show(d: Desk, ids: Vec<str>, pool: Vec<entries.Entry>) -> str needs { std
         let bare = [x.id.clone() for x in pool if entries.lower(x.id).ends_with("/$name") || (x.kind == "prop" && entries.lower(x.id).ends_with(":$low"))]
         let read_as = ""
         if bare.len() == 1 && !pool.any({ x => x.is_named(low) }) {
-            let cut = (id.find("/") ?? id.len()).min(id.find(":") ?? id.len())
+            let cut = std.num.min((id.find("/") ?? id.len()), id.find(":") ?? id.len())
             if cut < id.len() { read_as = "($id read as ${bare[0]}: no entry has that id under ${id[..cut]})\n" }
             low = entries.lower(bare[0])
         }
@@ -329,10 +329,10 @@ pub fn show(d: Desk, ids: Vec<str>, pool: Vec<entries.Entry>) -> str needs { std
             let takes = if x.family.is_empty() { x.takes.clone() } else { [y.id.clone() for y in pool if y.family == x.family] }
             takes.sort()
             for row in detail(d, x, takes)? {
-                if !row.starts_with("make your own:") { lines.push(row); continue }
+                if !row.starts_with("make your own:") { lines.push(row.clone()); continue }
                 if own_seen.lookup(row) is .Some(first) { lines.push("make your own: as for $first above") } else {
                     own_seen.insert(row.clone(), x.kind.clone())
-                    lines.push(row)
+                    lines.push(row.clone())
                 }
             }
             shown.push(std.text.join(lines, "\n"))
@@ -361,14 +361,14 @@ priv fn shared(hits: Vec<entries.Entry>) -> str {
 priv fn no_such_id(id: str, low: str, bare: Vec<str>, pool: Vec<entries.Entry>) -> str {
     if bare.len() > 1 {
         let kind = if pool.find({ x => x.id == bare[0] }) is .Some(x) { x.kind.clone() } else { "" }
-        let some = std.text.join([bare[i].clone() for i in 0..bare.len().min(6)], ", ")
+        let some = std.text.join([bare[i].clone() for i in 0..std.num.min(bare.len(), 6)], ", ")
         return "\"$id\" matches ${bare.len()} entries: $some${if bare.len() > 6 { "…" } else { "" }}. Pass the full id or add --kind $kind"
     }
     let near: Set<str> = Set.new()
     for x in pool {
         if near.len() == 6 { break }
         let own = entries.lower(x.id)
-        let gap = own.len().max(low.len()) - own.len().min(low.len())
+        let gap = std.num.max(own.len(), low.len()) - std.num.min(own.len(), low.len())
         if own.contains(low) || (gap <= 2 && distance(low, own) <= 2) { near.insert(x.id.clone()) }
     }
     let close = if near.is_empty() { "" } else { ". Close: ${std.text.join(near.items(), ", ")}" }

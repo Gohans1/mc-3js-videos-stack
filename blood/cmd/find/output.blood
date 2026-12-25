@@ -22,7 +22,7 @@ priv fn put_entry(mut o: std.json.ObjectBuilder, x: entries.Entry, about: str) {
     put(mut o, "title", x.title)
     put(mut o, "about", about)
     if !is_preset && !is_late { put_some(mut o, "src", x.src) }
-    if entries.is_sound(x.kind) { put_number(mut o, "takes", x.takes.len().max(1).to_f64()) }
+    if entries.is_sound(x.kind) { put_number(mut o, "takes", std.num.max(x.takes.len(), 1).to_f64()) }
     if x.secs is .Some(secs) { put_number(mut o, "secs", secs) }
     put_some(mut o, "note", x.note)
     if is_late { put(mut o, "src", x.src) }
@@ -58,7 +58,7 @@ pub struct Dual {
 }
 
 priv fn page<T: std.Clone>(xs: Vec<T>, offset: u64, limit: u64) -> Vec<T> {
-    [xs[i].clone() for i in offset.min(xs.len())..(offset + limit).min(xs.len())]
+    [xs[i].clone() for i in std.num.min(offset, xs.len())..std.num.min(offset + limit, xs.len())]
 }
 
 priv fn notes_of(s: Dual) -> Vec<str> {
@@ -137,7 +137,7 @@ pub fn dual_text(d: Desk, s: Dual) -> str {
     for hit in hits { all.push(hit.0.clone()) }
     out.append_move(where_they_go(d, all))
     for note in notes_of(s) { out.push("note: $note") }
-    if !s.next_page.is_empty() && s.matches.len().max(s.outside.hits.len()) > s.offset + s.limit { out.push("next page: ${s.next_page}") }
+    if !s.next_page.is_empty() && std.num.max(s.matches.len(), s.outside.hits.len()) > s.offset + s.limit { out.push("next page: ${s.next_page}") }
     out.push("next: bun run find --show <id> for file, license, settings and usage. Listen/view before choosing; --offline reads saved searches without network.")
     std.text.join(out, "\n")
 }

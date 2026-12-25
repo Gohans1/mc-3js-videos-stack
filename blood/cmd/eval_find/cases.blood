@@ -60,7 +60,7 @@ priv fn number_first(line: str, lead: str) -> Option<(f64, str)> {
     if !line.starts_with(lead) { return .None }
     let text = line[lead.len()..].clone()
     if text.len() < 6 || text.byte(1) != '.' || text.byte(4) != ' ' || text.byte(5) != ' ' { return .None }
-    for i in [0, 2, 3] { if !std.text.is_ascii_digit(text.byte(i)) { return .None } }
+    for i in [0u64, 2, 3] { if !std.text.is_ascii_digit(text.byte(i)) { return .None } }
     let rest = text[4..].trim().clone()
     .Some((std.num.parse_f64(text[..4]) ?? 0.0, rest))
 }
@@ -113,7 +113,7 @@ pub fn score(c: Case, mode: str, hits: Vec<Hit>) -> Score fails { regex.Refused 
     Score { rank: if at is .Some(i) { i.to_i64() } else { -1 }, ok: at == Option.Some(0) && !(jev && (top ?? 1.0) < FIT_NO), verdict }
 }
 
-priv fn door(accept: str) -> Case { Case { id: "D-1", kind: "sfx", lang: "en", style: "use", query: "door", accept } }
+priv fn door(move accept: str) -> Case { Case { id: "D-1", kind: "sfx", lang: "en", style: "use", query: "door", accept } }
 
 test "a set says which line is wrong" {
     assert read_cases("dev", "# note\nD-1\tsfx\ten\tuse\tdoor\t^door$\r\n\n")?[0].accept == "^door$"

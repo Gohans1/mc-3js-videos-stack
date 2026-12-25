@@ -3,7 +3,7 @@ namespace semantic
 
 pub struct Broken { why: str }
 
-pub fn broken(e: store.Broken) -> Broken { Broken { why: e.why } }
+pub fn broken(e: store.Broken) -> Broken { Broken { why: e.why.clone() } }
 
 pub struct Settings {
     db: str

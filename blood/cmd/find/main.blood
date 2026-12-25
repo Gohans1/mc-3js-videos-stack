@@ -17,7 +17,7 @@ priv struct Stock {
 priv fn stock(p: entries.Place, list: str) -> Stock needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { entries.Broken } {
     let made = entries.presets(p)?
     let d = Desk {
-        p: entries.Place { root: p.root, local: p.local, film: p.film }, lanes: lanes(p)?, fights: entries.fight_words(p)?
+        p: entries.Place { root: p.root.clone(), local: p.local.clone(), film: p.film.clone() }, lanes: lanes(p)?, fights: entries.fight_words(p)?
         eases: [x.id.clone() for x in made.entries if x.kind == "transition-ease"]
         curves: [x.id.clone() for x in made.entries if x.kind == "anim-curve"]
         title_eases: made.title_eases.clone()
@@ -56,7 +56,7 @@ priv fn place() -> (vault.Vault, entries.Place) needs { std.sys.Env, std.sys.Fs,
     let root = try { repo.root()? } catch { repo.Missing { tried } => fail wrong(repo.Missing { tried: tried.clone() }.text()) }
     let v = vault.open(root) catch { vault.Broken { why } => fail args.Halt { code: 1, err: "$why\n" } }
     let here = std.sys.Fs.resolve(".") catch { std.sys.IoError { path, .. } => fail args.Halt { code: 1, err: "cannot read the folder $path\n" } }
-    let p = entries.Place { root: js.path.resolve(root, ""), local: v.local, film: here }
+    let p = entries.Place { root: js.path.resolve(root, ""), local: v.local.clone(), film: here }
     (v, p)
 }
 
@@ -98,7 +98,7 @@ priv fn dimensions(a: Asked) -> u64 {
 /// Options `--show` and `--star` do not take, joined; empty when there is none.
 priv fn others(a: Asked, taken: Vec<str>) -> str {
     let extra: Vec<str> = if a.query.is_empty() { [] } else { [a.query.clone()] }
-    for option in a.set.keys() { if !taken.contains(option) { extra.push(option) } }
+    for option in a.set.keys() { if !taken.contains(option) { extra.push(option.clone()) } }
     std.text.join(extra, " ")
 }
 
@@ -219,14 +219,14 @@ priv fn no_marks(d: Desk, s: Scope) -> Option<str> {
 /// The JSON of a search that found nothing to look in.
 priv fn empty_json(d: Desk, s: Scope, why: str) -> str {
     let notes = s.asked.notes.clone()
-    notes.push(why)
+    notes.push(why.clone())
     if s.asked.has("--semantic") { return semantic_json(d, "keyword-fallback", s.query, notes, []) }
-    dual_json(d, Dual { query: s.query, limit: s.n, offset: s.offset, notes })
+    dual_json(d, Dual { query: s.query.clone(), limit: s.n, offset: s.offset, notes })
 }
 
 /// `--semantic`: the answer, or why there is none and the words are searched instead.
 priv fn by_meaning(v: vault.Vault, d: Desk, s: Scope, words: Vec<entries.Entry>) -> str
-    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { semantic.Broken } {
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { semantic.Broken } {
     let own = semantic.settings(v)?
     let db = if s.asked.value("--db") is .Some(path) { js.path.resolve(d.p.film, path) } else { own.db }
     if !openfilm.is_there(db) { fail semantic.Broken { why: "No semantic index yet; assets:semantic plan previews preparation without requests" } }
@@ -236,12 +236,12 @@ priv fn by_meaning(v: vault.Vault, d: Desk, s: Scope, words: Vec<entries.Entry>)
         by_key.insert(s.candidates[i].key(), i)
         eligible.insert(s.candidates[i].key())
     }
-    let ask = semantic.Ask { query: s.query, db, dimensions: dimensions(s.asked), may_send: s.asked.has("--yes"), provider: s.asked.value("--provider") ?? "gemini" }
+    let ask = semantic.Ask { query: s.query.clone(), db, dimensions: dimensions(s.asked), may_send: s.asked.has("--yes"), provider: s.asked.value("--provider") ?? "gemini" }
     let hits = semantic.search(v, ask, eligible)?
     let found: Map<str, u64> = Map.new()
     for i in 0..hits.len() { found.insert(hits[i].key.clone(), i) }
     let keys = semantic.fuse([x.key() for x in words], [hit.key.clone() for hit in hits], s.offset + s.n)
-    let page = [keys[i].clone() for i in s.offset.min(keys.len())..keys.len()]
+    let page = [keys[i].clone() for i in std.num.min(s.offset, keys.len())..keys.len()]
     let inputs = semantic.inputs(ask, [hits[found.lookup(key) ?? 0].clone() for key in page if found.contains(key)])?
     let near: Vec<Near> = []
     let rows: Vec<str> = []
@@ -271,7 +271,7 @@ priv fn by_meaning(v: vault.Vault, d: Desk, s: Scope, words: Vec<entries.Entry>)
 
 /// The answer to a search that has words, once its filters are applied.
 priv fn searched(v: vault.Vault, d: Desk, mut s: Scope, everything: Vec<entries.Entry>) -> str
-    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt } {
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt } {
     let json = s.asked.has("--json")
     let is_semantic = s.asked.has("--semantic")
     if is_semantic {
@@ -283,7 +283,7 @@ priv fn searched(v: vault.Vault, d: Desk, mut s: Scope, everything: Vec<entries.
                 let note = "semantic unavailable: $why; keyword results follow"
                 s.asked.notes.push(note)
                 if json {
-                    let page = [Near { x: words[i].clone() } for i in s.offset.min(words.len())..(s.offset + s.n).min(words.len())]
+                    let page = [Near { x: words[i].clone() } for i in std.num.min(s.offset, words.len())..std.num.min(s.offset + s.n, words.len())]
                     return semantic_json(d, "keyword-fallback", s.query, s.asked.notes, page)
                 }
             },
@@ -302,7 +302,7 @@ priv fn searched(v: vault.Vault, d: Desk, mut s: Scope, everything: Vec<entries.
     let notes = s.asked.notes.clone()
     if s.chosen is .Some(k) { notes.append_move(k.read.clone()) }
     let dual = Dual {
-        query: s.query, matches: found.matches, limit: s.n, offset: s.offset, notes
+        query: s.query.clone(), matches: found.matches, limit: s.n, offset: s.offset, notes
         outside: if has_openfilm { outside(d.p.root, s.query, s.candidates, s.asked.has("--offline")) } else { Outside {} }
         next_page: "bun run find ${quoted(s.query)}${s.filters()} -n ${s.n} --offset ${s.offset + s.n}"
     }
@@ -376,7 +376,7 @@ priv fn answer(argv: Vec<str>) -> str
         fail wrong("find needs words, e.g. bun run find door slam, or --jev --kind sfx \"a heavy door slams\" (bun run find --help)")
     }
     let everything = s.pool(wants, banned_too)?
-    let scope = Scope { asked: a, query: a.query, n, offset, sources, dur, min_rating, kit: a.value("--kit") ?? "", list, lists, pool: everything.clone() }
+    let scope = Scope { asked: a.clone(), query: a.query.clone(), n, offset, sources, dur, min_rating, kit: a.value("--kit") ?? "", list, lists, pool: everything.clone() }
     keep(s.d, mut scope, asked)?
     if no_marks(s.d, scope) is .Some(why) {
         return if scope.asked.has("--json") { empty_json(s.d, scope, why) } else { noted(scope.asked.notes, why) }
@@ -386,9 +386,10 @@ priv fn answer(argv: Vec<str>) -> str
     searched(v, s.d, mut scope, everything)?
 }
 
-pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } {
+pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } {
     try {
-        std.sys.Stdio.write_out("${answer(std.os.args())?}\n")?
+        let said = provide { std.tasks.Tasks = std.tasks.PoolTasks } { answer(std.os.args())? }
+        std.sys.Stdio.write_out("$said\n")?
         0
     } catch {
         args.Halt { code, out, err } => args.halted(code, out, err),

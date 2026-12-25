@@ -35,7 +35,7 @@ priv fn tool(name: str, words: Vec<str>, deadline: u64, limit_ms: u64) -> str ne
     let done = std.sys.Process.run_status(cmd) catch { std.sys.IoError { kind, .. } => fail stop("$name: ${if kind is .TimedOut { "spawnSync $name ETIMEDOUT" } else { "$kind" }}") }
     if !(done.status is .Code { code: 0 }) {
         let said = done.stderr.clone()
-        let from = std.bytes.utf8_safe_prefix_len(said.as_bytes(), said.len() - said.len().min(1000))
+        let from = std.bytes.utf8_safe_prefix_len(said, said.len() - std.num.min(said.len(), 1000))
         fail stop("$name: ${said[from..]}")
     }
     done.stdout.clone()

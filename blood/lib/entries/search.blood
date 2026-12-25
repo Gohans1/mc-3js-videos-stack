@@ -169,7 +169,7 @@ priv fn folded(xs: Vec<Entry>, members: Vec<u64>, by_variant: bool) -> Entry {
         let x: view Entry = xs[i]
         for take in x.takes { takes.push(take.clone()) }
         for tag in x.kit.tags { tags.push(tag.clone()) }
-        rating = rating.max(x.kit.rating)
+        rating = std.num.max(rating, x.kit.rating)
         if x.fav { out.fav = true }
         if out.kit.category.is_empty() && !out.kit.banned { out.kit.category = x.kit.category.clone() }
         if out.kit.note.is_empty() { out.kit.note = x.kit.note.clone() }
@@ -182,11 +182,11 @@ priv fn folded(xs: Vec<Entry>, members: Vec<u64>, by_variant: bool) -> Entry {
 }
 
 priv fn sample(kind: str, id: str, cat: str, about: str) -> Entry {
-    Entry { kind, id: id.clone(), cat, title: id.clone(), about, takes: if is_sound(kind) { [id] } else { [] } }
+    Entry { kind: kind.clone(), id: id.clone(), cat: cat.clone(), title: id.clone(), about: about.clone(), takes: if is_sound(kind) { [id.clone()] } else { [] } }
 }
 
 test "a kind is read from other names, a category from its start or what it holds" {
-    let pool = [sample("sfx", "door-slam", "foley", ""), sample("sfx", "swish", "transitions", ""), sample("bgm", "calm", "chill", ""), sample("text-in", "pop", "Pop & scale", "")]
+    let pool: Vec<Entry> = [sample("sfx", "door-slam", "foley", ""), sample("sfx", "swish", "transitions", ""), sample("bgm", "calm", "chill", ""), sample("text-in", "pop", "Pop & scale", "")]
     assert kinds(["music"], pool).read == ["--kind music read as bgm (background music)"]
     let loose = kinds(["sfx/whoosh"], pool)
     assert loose.read == ["--kind sfx/whoosh read as sfx/transitions"] && [x.id.clone() for x in loose.keep(pool)] == ["swish"]
@@ -213,7 +213,7 @@ test "takes of a family are one line, and the first variant shows" {
 }
 
 test "the chosen kind's own words are not searched for" {
-    let pool = [sample("bgm", "calm", "chill", ""), sample("bgm", "tense", "dark", "")]
+    let pool: Vec<Entry> = [sample("bgm", "calm", "chill", ""), sample("bgm", "tense", "dark", "")]
     let found = search(pool, "calm music", ["bgm"], false)
     assert found.asks == "calm" && found.matches.len() == 1 && found.matches[0].id == "calm"
     assert search(pool, "calm music", [], false).named == ["bgm"]

@@ -78,7 +78,7 @@ priv fn votes(mut r: Run, groups: Vec<Vec<u64>>) -> Vec<Vec<(f64, u64)>>
     let out: Vec<Vec<(f64, u64)>> = []
     for g in 0..groups.len() {
         match heard[g] {
-            .Nothing { why } => fail Silent { why },
+            .Nothing { why } => fail Silent { why: why.clone() },
             .Answers { v, notes } => {
                 r.tell(notes)
                 let shares = js.json.get(js.json.get(v, "pick"), "probabilities")
@@ -114,7 +114,7 @@ priv fn fits(mut r: Run, xs: Vec<str>) -> Vec<f64> needs { std.sys.Clock, std.sy
     let criteria = "{\"true\":\"The editor would use this entry as it is: it is the thing, sound, look or motion asked for\",\"false\":\"It is a different thing, or only loosely related to what was asked\"}"
     let questions = ["\"fit_${i + 1}\":{\"type\":\"noul\",\"instructions\":\"Is `entry_${i + 1}` what `wanted` asks for?\",\"criteria\":$criteria}" for i in 0..xs.len()]
     match ask_jev(r.script, r.python, r.until, "{\"wanted\":${std.json.encode(r.wanted)},${std.text.join(state, ",")}}", "{${std.text.join(questions, ",")}}") {
-        .Nothing { why } => fail Silent { why },
+        .Nothing { why } => fail Silent { why: why.clone() },
         .Answers { v, notes } => {
             r.tell(notes)
             [js.json.number(js.json.get(v, "fit_${i + 1}"), "noul") ?? 0.0 for i in 0..xs.len()]
@@ -138,11 +138,11 @@ pub fn judge(root: str, scene: str, pool: Vec<entries.Entry>, most: u64) -> Vec<
         let heats: Vec<Vec<u64>> = []
         let from: u64 = 0
         while from < mixed.len() {
-            heats.push([mixed[i] for i in from..(from + HEAT).min(mixed.len())])
+            heats.push([mixed[i] for i in from..std.num.min(from + HEAT, mixed.len())])
             from += HEAT
         }
         left = []
-        for some in votes(mut r, heats)? { for i in 0..some.len().min(KEEP) { left.push(some[i].1) } }
+        for some in votes(mut r, heats)? { for i in 0..std.num.min(some.len(), KEEP) { left.push(some[i].1) } }
     }
     let out: Vec<Vote> = []
     if left.is_empty() { return out }
@@ -150,7 +150,7 @@ pub fn judge(root: str, scene: str, pool: Vec<entries.Entry>, most: u64) -> Vec<
         for at in owners.lookup(r.texts[row.1]) ?? [] { out.push(Vote { x: pool[at].clone(), share: row.0 }) }
     }
     if out.is_empty() { return out }
-    let checked = out.len().min(most)
+    let checked = std.num.min(out.len(), most)
     let answers = fits(mut r, [described(out[i].x) for i in 0..checked])?
     for i in 0..checked { out[i].fit = .Some(answers[i]) }
     out

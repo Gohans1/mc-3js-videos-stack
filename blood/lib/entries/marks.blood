@@ -38,7 +38,7 @@ priv fn ids(v: std.json.Value, key: str) -> Option<Vec<str>> {
 priv fn stored(p: Place, list: str) -> Stars needs { std.sys.Env, std.sys.Fs } fails { Broken } {
     let file = star_file(p, list)
     if !is_there(file) {
-        let old = if list == "default" { old_star_file() } else { .None }
+        let old: Option<str> = if list == "default" { old_star_file() } else { .None }
         let .Some(path) = old else { return Stars {} }
         if !is_there(path) { return Stars {} }
         file = path
@@ -119,6 +119,7 @@ pub fn set_stars(p: Place, list: str, wanted: Vec<Star>, on: bool) -> Vec<bool>
         files.write(file, "${js.stringify(o.finish(), 1)?}\n")?
         had
     } catch {
+        Broken { why } => fail Broken { why: why.clone() },
         std.sys.IoError { kind, path } => fail Broken { why: "$kind: $path" },
         std.json.Bad { .. } => fail Broken { why: "the favourites are nested too deep" },
     }
@@ -153,7 +154,7 @@ pub fn sound_kit(p: Place) -> Map<str, std.json.Value> needs { std.sys.Fs, std.s
     if js.json.get(v, "items") is .Object { keys, values } {
         for i in 0..keys.len() {
             let row = values.get(i)
-            let known = ["inbox", "core", "pass", "ban"].contains(openfilm.text(row, "status")) && KIT_CATEGORIES.split(", ").contains(openfilm.text(row, "category"))
+            let known = "inbox core pass ban".split(" ").contains(openfilm.text(row, "status")) && KIT_CATEGORIES.split(", ").contains(openfilm.text(row, "category"))
             if openfilm.text(row, "id") != keys.get(i) || !known {
                 std.sys.Stdio.eprintln("sound-kit: $file doesn't parse (sound-kit file has invalid schema: item \"${keys.get(i)}\" needs its own id, a known category and a known status); showing empty kit until fixed")
                 return Map.new()
@@ -192,7 +193,7 @@ pub fn mark_kit(move xs: Vec<Entry>, kit: Map<str, std.json.Value>, banned_too: 
 }
 
 test "a star is kept once, and a take stars its family" {
-    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.SystemProcess, std.sys.Random.Live, std.sys.Env.Test } {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.SystemProcess, std.sys.Random.Live, std.sys.Env.Test, std.sys.Stdio.Null } {
         std.sys.Fs.make_dir_all("C:\\r")?
         let p = Place { root: "C:\\r", local: "C:\\r\\vault", film: "C:\\r" }
         let boom = Star { is_sound: true, id: "boom" }

@@ -105,16 +105,15 @@ priv fn shelf(all: Vec<entries.Entry>) -> Shelf {
     }
     let kinds: Map<str, (str, str)> = Map.new()
     for x in all { kinds.insert(x.key(), (x.kind.clone(), x.cat.clone())) }
-    Shelf { all, folded: folded.len(), family, kinds }
+    Shelf { all: all.clone(), folded: folded.len(), family, kinds }
 }
 
 priv fn Shelf.families(s: Shelf, keys: Vec<str>) -> Vec<str> { entries.unique([s.family.lookup(key) ?? key.clone() for key in keys]) }
 
 priv fn asked(s: Shelf, c: semantic.Case, set: str) -> Asked {
     let target = s.kinds.lookup(c.relevant[0])
-    let kind = if target is .Some(found) {
-        .Some(if entries.is_sound(found.0) { "sound" } else if found.0 == "asset" { "asset/${found.1}" } else { found.0.clone() })
-    } else { c.kind.clone() }
+    let kind = c.kind.clone()
+    if target is .Some(found) { kind = .Some(if entries.is_sound(found.0) { "sound" } else if found.0 == "asset" { "asset/${found.1}" } else { found.0.clone() }) }
     let name = if target is .Some(found) { found.0.clone() } else { "missing" }
     Asked { id: c.id.clone(), query: c.query.clone(), language: c.language.clone(), relevant: s.families(c.relevant), kind, group: "$set/$name" }
 }
@@ -125,7 +124,7 @@ priv fn keys_in(v: std.json.Value, block: str) -> Vec<str> {
 
 /// Scores the JSON `find` gave for a case.
 priv fn judged(s: Shelf, item: Asked, eligible: Vec<entries.Entry>, answer: std.json.Value, ms: f64) -> DualRow {
-    let kinds: Vec<str> = if item.kind is .Some(kind) { [kind] } else { [] }
+    let kinds: Vec<str> = if item.kind is .Some(kind) { [kind.clone()] } else { [] }
     let expected = entries.search(eligible, item.query, kinds, false).matches
     expected.truncate(SLOTS)
     let words = keys_in(answer, "keyword")
@@ -133,11 +132,11 @@ priv fn judged(s: Shelf, item: Asked, eligible: Vec<entries.Entry>, answer: std.
     let allowed: Set<str> = Set.new()
     for x in eligible { allowed.insert(x.key()) }
     let wanted: Set<str> = Set.new()
-    for key in allowed { wanted.insert(s.family.lookup(key) ?? key.clone()) }
+    for key in allowed.items() { wanted.insert(s.family.lookup(key) ?? key.clone()) }
     let leaked = [key.clone() for key in words if !allowed.contains(key)]
     for key in near { if !allowed.contains(key) { leaked.push(key.clone()) } }
     let keyword = s.families(words)
-    let semantic = s.families(near)
+    let nearby = s.families(near)
     DualRow {
         id: item.id.clone(), query: item.query.clone(), language: item.language.clone(), relevant: item.relevant.clone(), kind: item.kind.clone(), group: item.group.clone()
         milliseconds: ms
@@ -146,10 +145,10 @@ priv fn judged(s: Shelf, item: Asked, eligible: Vec<entries.Entry>, answer: std.
         unchanged: words == [x.key() for x in expected]
         leaked
         keyword: semantic.metrics(keyword, item.relevant)
-        semantic: semantic.metrics(semantic, item.relevant)
-        either: item.relevant.any { key => keyword.contains(key) || semantic.contains(key) }
-        added: [key.clone() for key in semantic if !keyword.contains(key)].len()
-        top: Blocks { keyword, semantic }
+        semantic: semantic.metrics(nearby, item.relevant)
+        either: item.relevant.any { key => keyword.contains(key) || nearby.contains(key) }
+        added: [key.clone() for key in nearby if !keyword.contains(key)].len()
+        top: Blocks { keyword, semantic: nearby }
     }
 }
 
@@ -210,7 +209,8 @@ priv fn check_report(v: std.json.Value, fingerprint: str) fails { args.Halt } {
 priv fn checkpoint(file: str, fingerprint: str) -> Vec<DualRow> needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt, std.sys.IoError } {
     if !openfilm.is_there(file) { return [] }
     let text = files.read(file) ?? ""
-    let end = if text.rfind("\n") is .Some(at) { at + 1 } else { fail halt(2, "Incomplete checkpoint header; choose a new --out") }
+    let at: Option<u64> = try text.rfind("\n")
+    let end = if at is .Some(last) { last + 1 } else { fail halt(2, "Incomplete checkpoint header; choose a new --out") }
     let lines = text[..end].trim().split("\n")
     if openfilm.text(std.json.Value.parse(lines[0]) ?? std.json.Value.Null, "fingerprint") != fingerprint { fail halt(2, "Checkpoint catalog/cases changed; choose a new --out") }
     let out: Vec<DualRow> = []
@@ -267,9 +267,9 @@ pub fn dual(root: str, argv: Vec<str>) -> u8
     for item in cases {
         if done.lookup(item.id) is .Some(before) { if !is_late(before) { continue } }
         if std.sys.Clock.now() >= until || requests >= max_requests { break }
-        let eligible = if item.kind is .Some(kind) { entries.kinds([kind], searched).keep(searched) } else { searched.clone() }
+        let eligible = if item.kind is .Some(kind) { entries.kinds([kind.clone()], searched).keep(searched) } else { searched.clone() }
         let ask: Vec<str> = [item.query.clone(), "--json", "-n", "$SLOTS"]
-        if item.kind is .Some(kind) { ask.append_move(["--kind", kind]) }
+        if item.kind is .Some(kind) { ask.append_move(["--kind", kind.clone()]) }
         if !live { ask.push("--offline") }
         let began = std.sys.Clock.now()
         let said = find(root, ask, 60)
@@ -302,7 +302,7 @@ pub fn dual(root: str, argv: Vec<str>) -> u8
 }
 
 priv fn sound(kind: str, src: str, id: str, family: str, variant: u64, title: str) -> entries.Entry {
-    entries.Entry { kind, src, id: id.clone(), title, cat: "foley", family, variant, takes: [id] }
+    entries.Entry { kind: kind.clone(), src: src.clone(), id: id.clone(), title: title.clone(), cat: "foley", family: family.clone(), variant, takes: [id.clone()] }
 }
 
 test "both blocks are measured, and takes count as their family" {
@@ -327,7 +327,8 @@ test "a checkpoint drops the line a crash cut short" {
         std.sys.write_text("C:\\q\\rows.jsonl", "$whole{\"id\":\"interrupted")?
         assert checkpoint("C:\\q\\rows.jsonl", "catalog")?[0].query == "tiếng mưa"
         assert files.read("C:\\q\\rows.jsonl")? == whole
-        assert (try checkpoint("C:\\q\\rows.jsonl", "other")) is .Err(_)
+        let other: Option<Vec<DualRow>> = try checkpoint("C:\\q\\rows.jsonl", "other")
+        assert other is .None
     }
     let half = std.json.Value.parse("{\"complete\":false,\"fingerprint\":\"same\"}")?
     assert (try check_report(half, "same")) is .Ok(_) && (try check_report(half, "old")) is .Err(_)

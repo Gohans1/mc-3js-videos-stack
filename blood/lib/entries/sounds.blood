@@ -33,10 +33,10 @@ priv fn walk(dir: str, own: bool, parts: Vec<str>, mut out: Map<str, Wave>) need
         if !is_sound_name(name) { continue }
         if low.ends_with(".ogg") { if out.lookup(name) is .Some(before) { if lower(before.path).ends_with(".wav") { continue } } }
         let folder = parts.get_cloned(0) ?? ""
-        let imported = own && parts.len() == 3 && parts[1] == "imported" && parts[2] == name && ["voice", "sfx", "bgm"].contains(folder)
+        let imported = own && parts.len() == 3 && parts[1] == "imported" && parts[2] == name && (folder == "voice" || folder == "sfx" || folder == "bgm")
         let is_kind = is_sound(folder)
         let from: u64 = if is_kind { 1 } else { 0 }
-        let category = std.text.join([parts[i].clone() for i in from..parts.len().max(from)], "/")
+        let category = std.text.join([parts[i].clone() for i in from..std.num.max(parts.len(), from)], "/")
         let wave = Wave { path, kind: if is_kind { folder.clone() } else { "" }, category, imported }
         if imported {
             if folder == "voice" { wave.kind = "sfx" }
@@ -56,7 +56,7 @@ priv fn probed(path: str) -> f64 needs { std.sys.Process } {
 }
 
 priv fn seconds(path: str) -> f64 needs { std.sys.Fs, std.sys.Process } {
-    let known = (if lower(path).ends_with(".ogg") { wav.ogg_info(path) } else { wav.info(path) }) ?? .None
+    let known: Option<wav.Info> = try { if lower(path).ends_with(".ogg") { wav.ogg_info(path)? } else { wav.info(path)? } } catch { std.sys.IoError { .. } => .None }
     if known is .Some(info) { info.seconds } else { probed(path) }
 }
 
@@ -88,7 +88,7 @@ priv fn sound_entry(name: str, wave: Wave, row: std.json.Value, length: f64, sou
     let claimed = js.json.get(row, "contentId") is .Bool(true)
     let title = openfilm.text(row, "title")
     let o = std.json.object()
-    let words: Vec<(str, str)> = [("license", licence.clone()), ("licenseUrl", openfilm.text(row, "licenseUrl")), ("url", if lower(url).starts_with("http://") || lower(url).starts_with("https://") { url } else { "" }), ("origin", openfilm.text(row, "origin")), ("source", source.clone()), ("file", file)]
+    let words: Vec<(str, str)> = [("license", licence.clone()), ("licenseUrl", openfilm.text(row, "licenseUrl")), ("url", if lower(url).starts_with("http://") || lower(url).starts_with("https://") { url } else { "" }), ("origin", openfilm.text(row, "origin")), ("source", source.clone()), ("file", file.clone())]
     for pair in words { if !pair.1.is_empty() { o.push(pair.0, std.json.Value.Str { value: pair.1.clone() }) } }
     if claimed { o.push("contentId", std.json.Value.Bool { value: true }) }
     if member_list(row, "heard") is .Some(heard) { o.push("heard", heard) }
@@ -103,12 +103,12 @@ priv fn sound_entry(name: str, wave: Wave, row: std.json.Value, length: f64, sou
         cat: if category.is_empty() { wave.category.clone() } else { category }
         title: if title.is_empty() { name.clone() } else { title }
         about: openfilm.text(row, "for")
-        src: source
+        src: source.clone()
         secs: .Some(js.rounded(length, 3))
         note: std.text.join(notes, ", ")
         family: openfilm.text(row, "family")
         variant: if variant > 0.0 && variant.floor() == variant { variant.to_u64() } else { 0 }
-        takes: [name]
+        takes: [name.clone()]
         data: o.finish()
     }
 }

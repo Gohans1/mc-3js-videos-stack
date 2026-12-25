@@ -78,14 +78,15 @@ priv fn best_fit(votes: Vec<Vote>, count: u64) -> Option<u64> {
 /// Puts what Jev chose into the answer.
 priv fn take_votes(mut h: Hunt, d: Desk, s: Scope, votes: Vec<Vote>, asked_of: u64) needs { std.sys.Fs } {
     let voted = by_family(votes)
-    let count = voted.len().min(s.n)
+    let count = std.num.min(voted.len(), s.n)
     let best_at = best_fit(voted, count)
     let was: Option<Vote> = .None
     if best_at is .Some(at) {
         if (voted[at].fit ?? 0.0) >= FIT_YES && (voted[0].fit ?? 1.0) < FIT_YES {
             was = .Some(voted[0].clone())
-            let up = voted.remove(at)
-            voted.insert(0, up)
+            let reordered: Vec<Vote> = [voted[at].clone()]
+            for i in 0..voted.len() { if i != at { reordered.push(voted[i].clone()) } }
+            voted = reordered
             best_at = .Some(0)
         }
     }
@@ -99,7 +100,7 @@ priv fn take_votes(mut h: Hunt, d: Desk, s: Scope, votes: Vec<Vote>, asked_of: u
     }
     let told = "Jev voted among $asked_of ${if s.kinds.is_empty() { "word matches (add --kind to vote over a whole kind)" } else { "entries" }}; first column = its share of the vote"
     if best.is_some() { told.push(", then \"fits\" = its own yes/no that the entry is what you asked for (0-1)") }
-    if votes.len() < s.n.min(asked_of) { told.push("; the other ${asked_of - votes.len()} got none") }
+    if votes.len() < std.num.min(s.n, asked_of) { told.push("; the other ${asked_of - votes.len()} got none") }
     if count > kept.len() { told.push("; ${count - kept.len()} it says are not it are left out") }
     if kept.any({ i => voted[i].fit.is_none() }) { told.push("; rows without fits are unchecked") }
     h.out.push("$told.")
@@ -126,7 +127,7 @@ pub fn ask_judge(mut h: Hunt, d: Desk, s: Scope) needs { std.sys.Clock, std.sys.
         return
     }
     let no_words = h.f.matches.is_empty()
-    match try judge(d.p.root, s.query, pool, s.n.min(CHECKED)) {
+    match try judge(d.p.root, s.query, pool, std.num.min(s.n, CHECKED)) {
         .Ok(votes) => {
             if votes.is_empty() {
                 h.next.push(if no_words { "Jev found no entry that fits, and no word matches either." } else { "Jev found no entry that fits; word matches below." })
@@ -139,7 +140,7 @@ pub fn ask_judge(mut h: Hunt, d: Desk, s: Scope) needs { std.sys.Clock, std.sys.
     }
 }
 
-priv fn sample(id: str, family: str, share: f64, fit: f64) -> Vote { Vote { x: entries.Entry { kind: "sfx", id, family }, share, fit: .Some(fit) } }
+priv fn sample(move id: str, move family: str, share: f64, fit: f64) -> Vote { Vote { x: entries.Entry { kind: "sfx", id, family }, share, fit: .Some(fit) } }
 
 test "a family's vote is the take that fits" {
     let some = by_family([sample("a", "slam", 0.5, 0.2), sample("door", "", 0.3, 0.1), sample("b", "slam", 0.2, 0.9)])

@@ -161,7 +161,7 @@ pub fn evaluate(mut db: bsqlite.Database, all: Vec<entries.Entry>, assets: Vec<s
     let targets: Set<str> = Set.new()
     for item in set.cases { for key in item.relevant { targets.insert(key.clone()) } }
     let searchable: u64 = 0
-    for key in ready { if keys.contains(key) { searchable += 1 } }
+    for key in ready.items() { if keys.contains(key) { searchable += 1 } }
     Report {
         label_method: set.label_method.clone()
         index: status(mut db, dimensions)?.space
@@ -177,12 +177,12 @@ pub fn evaluate(mut db: bsqlite.Database, all: Vec<entries.Entry>, assets: Vec<s
     }
 }
 
-priv fn first(keys: Vec<str>) -> Vec<str> { [keys[i].clone() for i in 0..keys.len().min(semantic.FIRST)] }
+priv fn first(keys: Vec<str>) -> Vec<str> { [keys[i].clone() for i in 0..std.num.min(keys.len(), semantic.FIRST)] }
 
 priv fn row_of(mut db: bsqlite.Database, item: semantic.Case, s: Shelf, ready: Set<str>, dimensions: u64) -> Row needs { std.sys.Clock, std.sys.Fs } fails { semantic.Broken } {
     let start = std.sys.Clock.now()
     let hits = if bm25.is_foreign(item.query) { [] } else { entries.rank_documents(s.words, item.query) }
-    let by_words = [s.keys[hits[i].index].clone() for i in 0..hits.len().min(MOST_WORDS)]
+    let by_words = [s.keys[hits[i].index].clone() for i in 0..std.num.min(hits.len(), MOST_WORDS)]
     let words_ms = ms_since(start)
     let row = Row {
         case: item.clone()
@@ -210,18 +210,19 @@ priv fn row_of(mut db: bsqlite.Database, item: semantic.Case, s: Shelf, ready: S
     row
 }
 
-priv fn thing(kind: str, src: str, id: str, title: str, about: str) -> entries.Entry { entries.Entry { kind, src, id, title, about, cat: "x" } }
+priv fn thing(kind: str, src: str, id: str, title: str, about: str) -> entries.Entry { entries.Entry { kind: kind.clone(), src: src.clone(), id: id.clone(), title: title.clone(), about: about.clone(), cat: "x" } }
 
 test "a report joins words and meaning, and says what is missing" {
     provide { std.sys.MemFs, std.sys.Clock.Fixed } {
         std.sys.Fs.make_dir_all("C:\\q")?
         let db = semantic.open_index("C:\\q\\v.sqlite", 768, true)?
+        defer db.close()
         let all: Vec<entries.Entry> = [
             thing("sfx", "fixture", "rain", "Rain", "rain"), thing("sfx", "fixture", "wind", "Wind", "wind")
             thing("mocap", "mixamo", "mixamo/SwordAttack", "Sword attack", "sword attack"), thing("mocap", "mixamo", "mixamo/Walk", "Walk", "walking")
         ]
         let assets = [asset_from(x, "C:\\q", "C:\\q") for x in all]
-        for i in [0, 2, 3] {
+        for i in [0u64, 2, 3] {
             stage(mut db, assets[i], "fixture", [semantic.Segment { from: 0.0, to: 0.0 }], 768)?
             complete(mut db, pending(mut db, assets[i].key)?[0], along(0), 768)?
         }
@@ -236,6 +237,5 @@ test "a report joins words and meaning, and says what is missing" {
         // the fight is left out, as find leaves it out
         assert report.rows[3].top.hybrid == [assets[3].key.clone()]
         assert report.summary.semantic.scored == 2 && report.by_language.keys() == ["vi", "en"]
-        db.close()
     }
 }

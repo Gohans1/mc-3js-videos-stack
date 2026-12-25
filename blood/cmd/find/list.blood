@@ -21,7 +21,7 @@ pub fn list_all(d: Desk, s: Scope) -> str needs { std.sys.Fs } fails { args.Halt
 priv fn page_of(d: Desk, s: Scope, all: Vec<entries.Entry>, narrowed: bool) -> str needs { std.sys.Fs } {
     if s.offset >= all.len() { return past_the_end(s.offset, all.len()) }
     let count = if s.asked.has("-n") || s.asked.has("--offset") { s.n } else if all.len() <= SHORT { SHORT } else { CUT }
-    let some = [all[i].clone() for i in s.offset..(s.offset + count).min(all.len())]
+    let some = [all[i].clone() for i in s.offset..std.num.min(s.offset + count, all.len())]
     let end = s.offset + some.len()
     let cut = end < all.len()
     let kinds = entries.unique([entries.top(x.kind) for x in all])
@@ -78,13 +78,13 @@ priv fn by_category(s: Scope, all: Vec<entries.Entry>) -> str {
     let out: Vec<str> = ["${all.len()} ${if s.fav() { "starred in the ${s.list} favourites" } else { "entries" }} by category, as --kind takes them (the studio's heading, a few ids):"]
     let others = s.lists_line()
     if s.fav() && !others.is_empty() { out.push(others) }
-    for i in 0..rows.len().min(CATEGORIES) {
+    for i in 0..std.num.min(rows.len(), CATEGORIES) {
         let key = rows[i].0.clone()
         let sorted = rows[i].1.clone()
         let label = sorted[0].heading()
         let told = if label.is_empty() || entries.slug(label) == (key.split("/").get_cloned(1) ?? "") { "" } else { " \"$label\"" }
         sorted.sort_by { (a: entries.Entry, b: entries.Entry) -> std.Ordering => example_place(a).cmp(example_place(b)) }
-        let ids = std.text.join([sorted[k].id.clone() for k in 0..sorted.len().min(3)], ", ")
+        let ids = std.text.join([sorted[k].id.clone() for k in 0..std.num.min(sorted.len(), 3)], ", ")
         out.push("  $key ${sorted.len()}$told  ($ids${if sorted.len() > 3 { "…" } else { "" }})")
     }
     if rows.len() > CATEGORIES {

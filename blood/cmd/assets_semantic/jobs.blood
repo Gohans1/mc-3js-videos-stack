@@ -183,7 +183,7 @@ pub fn coverage(mut db: bsqlite.Database, assets: Vec<semantic.Asset>) -> Covera
     out
 }
 
-priv fn rain(title: str) -> semantic.Asset { semantic.Asset { key: "rain", title, text: "steady rain" } }
+priv fn rain(move title: str) -> semantic.Asset { semantic.Asset { key: "rain", title, text: "steady rain" } }
 
 priv fn flat() -> semantic.Embedding { semantic.Embedding { vector: [if i == 0 { 2.0 } else { 0.0 } for i in 0..768], usage: "{}" } }
 
@@ -191,6 +191,7 @@ test "a changed asset is done again, an unchanged one and a removed one are not"
     provide { std.sys.MemFs, std.sys.Clock.Fixed } {
         std.sys.Fs.make_dir_all("C:\\q")?
         let db = semantic.open_index("C:\\q\\v.sqlite", 768, true)?
+        defer db.close()
         let two: Vec<semantic.Segment> = [semantic.Segment { from: 0.0, to: 30.0 }, semantic.Segment { from: 30.0, to: 31.5 }]
         stage(mut db, rain("Rain"), "text", two, 768)?
         assert coverage(mut db, [rain("Rain")])?.pending == 1
@@ -208,7 +209,6 @@ test "a changed asset is done again, an unchanged one and a removed one are not"
         assert pending(mut db, "rain")?.is_empty()
         redo(mut db, "rain", .Some(1))?
         assert pending(mut db, "rain")?.len() == 1 && (try redo(mut db, "rain", .Some(500))) is .Err(_)
-        db.close()
     }
 }
 
@@ -216,11 +216,11 @@ test "a result that comes after the asset changed is not kept" {
     provide { std.sys.MemFs, std.sys.Clock.Fixed } {
         std.sys.Fs.make_dir_all("C:\\q")?
         let db = semantic.open_index("C:\\q\\v.sqlite", 768, true)?
+        defer db.close()
         let whole: Vec<semantic.Segment> = [semantic.Segment { from: 0.0, to: 0.0 }]
         stage(mut db, rain("Rain"), "text", whole, 768)?
         let old = pending(mut db, "rain")?[0].clone()
         stage(mut db, rain("Hail"), "text", whole, 768)?
         assert (try complete(mut db, old, flat(), 768)) is .Err(_)
-        db.close()
     }
 }

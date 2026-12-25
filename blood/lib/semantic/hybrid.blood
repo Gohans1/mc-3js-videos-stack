@@ -31,7 +31,7 @@ pub fn fuse(by_words: Vec<str>, by_meaning: Vec<str>, limit: u64) -> Vec<str> {
     }
     let rows = scores.entries()
     rows.sort_by { (a: (str, f64), b: (str, f64)) -> std.Ordering => if a.1 > b.1 { .Less } else if a.1 < b.1 { .Greater } else { js.text.compare(a.0, b.0) } }
-    [rows[i].0.clone() for i in 0..rows.len().min(limit)]
+    [rows[i].0.clone() for i in 0..std.num.min(rows.len(), limit)]
 }
 
 /// The query as the model reads it, and the name of its vector is the hash of that.
@@ -42,7 +42,7 @@ priv fn asks(query: str) -> str fails { Broken } {
 
 /// The assets of `eligible` nearest to the query. A query's vector is asked for once and kept.
 pub fn search(v: vault.Vault, ask: Ask, eligible: Set<str>) -> Vec<Hit>
-    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { Broken } {
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { Broken } {
     let text = asks(ask.query)?
     let db = open_index(ask.db, ask.dimensions, false)?
     let known = try saved_search(mut db, ask.query, eligible, ask.dimensions)
@@ -53,7 +53,7 @@ pub fn search(v: vault.Vault, ask: Ask, eligible: Set<str>) -> Vec<Hit>
     if p.key.is_empty() { fail Broken { why: "Set ${p.key_name()} to allow embedding requests" } }
     let where = settings(v)?
     reserve(where.quota_db, where.daily_limit) catch { store.Broken { why } => fail Broken { why }, Spent { why } => fail Broken { why } }
-    let got = embed(p, ask.dimensions, [.Text { text }], TIMEOUT_MS) catch { Refused { why, .. } => fail Broken { why } }
+    let got = embed(p, ask.dimensions, [.Text { text: text.clone() }], TIMEOUT_MS) catch { Refused { why, .. } => fail Broken { why } }
     let writer = open_index(ask.db, ask.dimensions, true)?
     let kept = try put(mut writer, "?query", hash(text), got, ask.dimensions)
     let hits = try nearest(mut writer, got.vector, eligible, ask.dimensions, EACH)

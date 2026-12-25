@@ -27,7 +27,7 @@ priv fn word_hits(text: str) -> Option<Vec<Hit>> {
     let v = std.json.Value.parse(text) ?? std.json.Value.Null
     let .Some(rows) = openfilm.list_of(js.json.get(js.json.get(v, "keyword"), "results")) else { return .None }
     let out: Vec<Hit> = []
-    for i in 0..rows.len().min(5) {
+    for i in 0..std.num.min(rows.len(), 5) {
         let .Some(id) = js.json.str(rows[i], "id") else { return .None }
         out.push(Hit { id, share: .None, fits: .None })
     }
@@ -53,11 +53,11 @@ pub fn once(root: str, c: Case, mode: str) -> Row needs { std.sys.Clock, std.sys
     }
     let row = Row {
         id: c.id.clone(), kind: c.kind.clone(), lang: c.lang.clone(), style: c.style.clone(), query: c.query.clone(), accept: c.accept.clone()
-        mode, hits, verdict: scored.verdict, rank: scored.rank, ok: scored.ok, secs: seconds_since(start)
+        mode: mode.clone(), hits, verdict: scored.verdict, rank: scored.rank, ok: scored.ok, secs: seconds_since(start)
     }
     if !said.ok || silent || !trouble.is_empty() {
         let lines = "${said.err}\n${said.out}\n$trouble".trim().split("\n")
-        let from = lines.len() - lines.len().min(4)
+        let from = lines.len() - std.num.min(lines.len(), 4)
         row.err = .Some(js.text.take(std.text.join([lines[i].clone() for i in from..lines.len()], " | "), 600))
     }
     row
@@ -133,7 +133,7 @@ priv fn kept(path: str) -> Map<str, Row> needs { std.sys.Fs } {
 }
 
 priv fn missed(r: Row) -> str {
-    let named = std.text.join(["${r.hits[i].id}${if r.hits[i].fits is .Some(x) { " fits ${js.number(x)}" } else { "" }}" for i in 0..r.hits.len().min(3)], ", ")
+    let named = std.text.join(["${r.hits[i].id}${if r.hits[i].fits is .Some(x) { " fits ${js.number(x)}" } else { "" }}" for i in 0..std.num.min(r.hits.len(), 3)], ", ")
     let trouble = if r.err is .Some(why) { "  ERR $why" } else { "" }
     "  ${if r.ok { "ok  " } else { "MISS" }} ${r.id} ${r.kind} \"${r.query}\" -> ${if named.is_empty() { "nothing" } else { named }}$trouble\n"
 }
@@ -156,7 +156,7 @@ priv fn run_set(p: Plan, set: str, all: Vec<Case>, mode: str)
     std.sys.Stdio.write_out("$set $mode: ${cases.len()} cases, ${todo.len()} to run\n")?
     let at: u64 = 0
     while at < todo.len() {
-        let count = p.jobs.min(todo.len() - at)
+        let count = std.num.min(p.jobs, todo.len() - at)
         let rows = std.tasks.for_n_bounded<Row>(count, count) { i => once(p.root, todo[at + i], mode) }
         for r in rows {
             append(part, std.json.encode(r))?
@@ -182,14 +182,14 @@ priv fn run_set(p: Plan, set: str, all: Vec<Case>, mode: str)
     let most: f64 = 0.0
     for r in rows { total = total + r.secs; most = most.max(r.secs) }
     let s = Summary {
-        at: js.iso(std.sys.Clock.wall()), set, mode, kind: if p.kind.is_empty() { "all" } else { p.kind.clone() }
+        at: js.iso(std.sys.Clock.wall()), set: set.clone(), mode: mode.clone(), kind: if p.kind.is_empty() { "all" } else { p.kind.clone() }
         commit: git(p.root, ["rev-parse", "--short", "HEAD"])
         dirty: !git(p.root, ["status", "--porcelain", "blood/cmd/find", "blood/lib/entries", "packages/clip-catalog", "packages/film-stage/src"]).is_empty()
         note: p.note.clone(), n: rows.len(), failed: if errors > 0 { .Some(errors) } else { .None }
         accuracy: percent(ok, rows.len()), top3: percent([r.id.clone() for r in wants if r.rank >= 0 && r.rank < 3].len(), wants.len())
         none: tally(empty, { _ => "none" }).lookup("none")
         by_kind: tally(rows, { r => r.kind.clone() }), by_lang: tally(rows, { r => r.lang.clone() }), by_style: tally(rows, { r => r.style.clone() })
-        secs: Seconds { mean: js.rounded(total / rows.len().max(1).to_f64(), 2), max: most }
+        secs: Seconds { mean: js.rounded(total / std.num.max(rows.len(), 1).to_f64(), 2), max: most }
     }
     append(js.path.resolve(p.home, "runs/history.jsonl"), std.json.encode(s))?
     std.sys.Stdio.write_out("$set $mode: ${js.number(s.accuracy)}% right ($ok/${rows.len()}), top-3 ${js.number(s.top3)}%; by kind ${accuracies(s.by_kind)}; by lang ${accuracies(s.by_lang)}\n")?
@@ -202,7 +202,7 @@ priv fn work(argv: Vec<str>) -> u8
     if is_dual { return dual(root, argv)? }
     let g = args.read(args.Rules { help: HELP, options: ["--set NAME", "--mode jev|words|both|dual", "--kind KIND", "--fresh", "-j N", "--finish", "--note TEXT"], words: .Some(0) }, argv)?
     let mode = g.value("--mode") ?? "jev"
-    if !["jev", "words", "both"].contains(mode) { fail halt(2, "--mode takes jev, words, both or dual") }
+    if !"jev words both".split(" ").contains(mode) { fail halt(2, "--mode takes jev, words, both or dual") }
     let home = js.path.resolve(root, "scripts/evals/find")
     let sets: Vec<str> = if g.value("--set") is .Some(one) { [one] } else { ["dev", "holdout-a", "holdout-b"] }
     let p = Plan {

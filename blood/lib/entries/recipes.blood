@@ -40,14 +40,14 @@ priv fn imported(p: Place, x: Entry) -> Option<std.json.Value> needs { std.sys.F
     let id = x.text("upstreamId")
     if !is_there(js.path.resolve(root, "index.json")) { return .None }
     let found: Option<std.json.Value> = .None
-    for item in openfilm.read_catalog(root)? { if openfilm.text(item, "id") == id { found = .Some(item) } }
+    for item in openfilm.read_catalog(root)? { if openfilm.text(item, "id") == id { found = .Some(item.clone()) } }
     let .Some(item) = found else { return .None }
     if openfilm.text(item, "kind") != "page" {
         let own = openfilm.safe_path(root, "_definitions/$id.json")?
         if is_there(own) { item = openfilm.read_json(own)? }
     }
     let kind = openfilm.text(item, "kind")
-    let f = Fields { v: item }
+    let f = Fields { v: item.clone() }
     f.say("title", openfilm.text(js.json.get(item, "name"), "en"))
     f.say("render", if kind == "textstyle" || kind == "textmotion" { "page" } else { kind })
     if kind == "page" {
@@ -107,7 +107,7 @@ pub fn recipe(p: Place, x: Entry) -> Option<std.json.Value> needs { std.sys.Fs }
     let f = fields()
     if x.kind == "asset" {
         let found = imported(p, x)?
-        f.v = found ?? js.json.get(x.data, "definition")
+        f.v = if found is .Some(own) { own.clone() } else { js.json.get(x.data, "definition").clone() }
         if !f.v.is_object() { f = fields() }
         f.say("id", id)
         f.say("source", x.src)
@@ -184,7 +184,7 @@ pub fn asset_info(p: Place, x: Entry) -> Option<std.json.Value> needs { std.sys.
         }
         example.set("text", words.v)
     }
-    let f = Fields { v: own }
+    let f = Fields { v: own.clone() }
     f.set("exampleProps", example.v)
     f.say("units", if render == "text" { "x/y: 0-1; size: pixels at 1080px short side; rotate: degrees" } else { "HEARD seconds; HTML overlay size: scale; see bun run asset --help for placement controls" })
     let where = if kind == "transition" { "--shot 1 --from 0 --to 0.5" } else { "--from 0 --to 3" }

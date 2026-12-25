@@ -50,7 +50,7 @@ pub fn sentence(text: str) -> str {
 /// The studio's heading for its category.
 pub fn Entry.heading(x: Entry) -> str {
     if x.cat.is_empty() || !is_sound(x.kind) { return x.cat.clone() }
-    let own = if x.kind == "mc" { minecraft_heading(x.cat) } else { .None }
+    let own: Option<str> = if x.kind == "mc" { minecraft_heading(x.cat) } else { .None }
     own ?? (sound_heading(x.cat) ?? sentence(x.cat))
 }
 
@@ -228,7 +228,7 @@ pub fn kinds(asked: Vec<str>, pool: Vec<Entry>) -> Kinds {
         let parts = a.split("/")
         let said = parts[0].clone()
         let c = parts.get_cloned(1) ?? ""
-        let extra = [parts[i].clone() for i in 2..parts.len().max(2)]
+        let extra = [parts[i].clone() for i in 2..std.num.max(parts.len(), 2)]
         let k = kind_of(said, pool)
         out.names.push(if c.is_empty() { k.clone() } else { "$k/$c" })
         let members = [x.clone() for x in pool if x.is_kind(k)]

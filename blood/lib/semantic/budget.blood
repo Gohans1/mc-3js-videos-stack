@@ -25,7 +25,7 @@ pub fn day_there(now_ns: i64) -> str {
 
 pub struct Budget { day: str, limit: u64, used: u64 }
 
-pub fn Budget.left(b: Budget) -> u64 { b.limit - b.used.min(b.limit) }
+pub fn Budget.left(b: Budget) -> u64 { b.limit - std.num.min(b.used, b.limit) }
 
 /// The day's budget is used up.
 pub struct Spent { why: str }
@@ -96,7 +96,8 @@ test "requests are counted up to the limit" {
         assert budget("C:\\q\\r.sqlite", 2)?.left() == 2
         reserve("C:\\q\\r.sqlite", 2)?
         reserve("C:\\q\\r.sqlite", 2)?
-        assert (try reserve("C:\\q\\r.sqlite", 2)) is .Err(_)
+        let over: Option<()> = try reserve("C:\\q\\r.sqlite", 2)
+        assert over is .None
         assert budget("C:\\q\\r.sqlite", 2)?.used == 2
     }
 }

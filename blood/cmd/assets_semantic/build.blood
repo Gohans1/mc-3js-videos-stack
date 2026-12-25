@@ -52,7 +52,7 @@ priv struct Work {
 
 /// Works through `assets`. `embed` gets the parts and the milliseconds left.
 pub fn build(assets: Vec<semantic.Asset>, file: str, dimensions: u64, limits: Limits, embed: |Vec<semantic.Part>, u64| -> Result<semantic.Embedding, semantic.Refused>) -> Built
-    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { semantic.Broken } {
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { semantic.Broken } {
     let w = Work { file: file.clone(), dimensions, limits: Limits { requests: limits.requests, deadline: limits.deadline, retries: limits.retries, rpm: limits.rpm, tpm: limits.tpm } }
     let end = Stop { stopped: "complete" }
     for a in assets {
@@ -94,7 +94,7 @@ priv fn staged(w: Work, a: semantic.Asset) -> Vec<Job> needs { std.sys.Clock, st
 
 /// Does what is left of one asset; `None` when all of it is done.
 priv fn one_asset(mut w: Work, a: semantic.Asset, embed: |Vec<semantic.Part>, u64| -> Result<semantic.Embedding, semantic.Refused>) -> Option<Stop>
-    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { semantic.Broken } {
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { semantic.Broken } {
     for job in staged(w, a)? {
         let input: Vec<semantic.Part> = []
         let attempt: u64 = 0
@@ -138,11 +138,11 @@ priv fn ns(ms: f64) -> u64 { (ms.max(0.0) * 1000000.0).to_u64() }
 
 priv fn sleep_ns(wait: u64) needs { std.sys.Clock } { if wait > 0 { std.sys.Clock.sleep(std.time.millis(((wait + MS - 1) / MS).to_i64())) } }
 
-priv fn in_part(e: semantic.Broken) -> semantic.Refused { semantic.Refused { why: e.why } }
+priv fn in_part(e: semantic.Broken) -> semantic.Refused { semantic.Refused { why: e.why.clone() } }
 
 /// Sends one part and keeps its vector; `false` when no time is left to send it.
 priv fn one_try(mut w: Work, a: semantic.Asset, job: Job, mut input: Vec<semantic.Part>, embed: |Vec<semantic.Part>, u64| -> Result<semantic.Embedding, semantic.Refused>) -> bool
-    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { semantic.Refused } {
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { semantic.Refused } {
     if input.is_empty() { input = input_of(a, job.spec, w.limits.deadline) catch { e => fail in_part(e) } }
     if w.limits.rpm > 0.0 {
         let now = std.sys.Clock.now()
@@ -178,7 +178,7 @@ priv fn along(axis: u64) -> semantic.Embedding { semantic.Embedding { vector: [i
 priv fn is_about(parts: Vec<semantic.Part>, word: str) -> bool { parts.any { part => match part { .Text { text } => text.contains(word), _ => false } } }
 
 test "a build goes on where a failed one stopped" {
-    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.SystemEnv, std.sys.SystemProcess, std.sys.Stdio.Null } {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.SystemEnv, std.sys.SystemProcess, std.sys.Random.Live, std.sys.Stdio.Null } {
         std.sys.Fs.make_dir_all("C:\\q")?
         let file = "C:\\q\\v.sqlite"
         let assets: Vec<semantic.Asset> = [semantic.Asset { key: "a", title: "Rain", text: "rain" }, semantic.Asset { key: "b", title: "Door", text: "door" }]
@@ -197,13 +197,13 @@ test "a build goes on where a failed one stopped" {
         let bad = build(absent, file, 768, limits, { _, _ => .Ok(along(0)) })?
         assert bad.stopped == "error" && bad.status.asset_errors.len() == 1
         let db = semantic.open_index(file, 768, false)?
+        defer db.close()
         assert semantic.ready(mut db)? == ["b"]
-        db.close()
     }
 }
 
 test "a busy provider is asked again, one that refuses for the day is not" {
-    provide { std.sys.MemFs, std.sys.Clock.Test, std.sys.SystemEnv, std.sys.SystemProcess, std.sys.Stdio.Null } {
+    provide { std.sys.MemFs, std.sys.Clock.Test, std.sys.SystemEnv, std.sys.SystemProcess, std.sys.Random.Live, std.sys.Stdio.Null } {
         std.sys.Fs.make_dir_all("C:\\q")?
         let assets: Vec<semantic.Asset> = [semantic.Asset { key: "a", title: "Rain", text: "rain" }]
         let limits = Limits { requests: 10, deadline: std.sys.Clock.now() + 60000 * MS, retries: 2 }

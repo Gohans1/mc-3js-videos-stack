@@ -26,7 +26,7 @@ pub fn buckets(option: str, xs: Vec<entries.Entry>, style: Style) -> str {
     for x in xs {
         if !is_sorted_by(option, x) { continue }
         let at = families.ensure_default(value_under(option, x))
-        families.with_value_mut(at) { keys => { keys.insert(x.sound_key() ?? "") } }
+        families.with_value_mut(at) { keys => { let _ = keys.insert(x.sound_key() ?? "") } }
     }
     let out: Vec<str> = []
     for row in values_of(option) {

@@ -35,7 +35,7 @@ priv fn guess(s: Scope, f: entries.Found) -> str {
     if !s.kinds.is_empty() { return s.kind_list() }
     if !f.named.is_empty() { return std.text.join(f.named, ",") }
     let count: Map<str, u64> = Map.new()
-    for i in 0..f.matches.len().min(s.n) {
+    for i in 0..std.num.min(f.matches.len(), s.n) {
         let at = count.ensure_default(entries.top(f.matches[i].kind))
         count.with_value_mut(at) { n => n += 1 }
     }
@@ -44,7 +44,7 @@ priv fn guess(s: Scope, f: entries.Found) -> str {
     if rows.is_empty() { "<kind>" } else { rows[0].0.clone() }
 }
 
-priv fn ask_jev(s: Scope, kind: str) -> str { "bun run find --jev --kind ${quoted(kind)}${s.narrowing()} ${quoted(s.query)}" }
+priv fn jev_line(s: Scope, kind: str) -> str { "bun run find --jev --kind ${quoted(kind)}${s.narrowing()} ${quoted(s.query)}" }
 
 priv fn browse(s: Scope, f: entries.Found) -> str {
     let own = if s.kinds.is_empty() { guess(s, f) } else { std.text.join(s.kind_names(), ",") }
@@ -61,7 +61,7 @@ priv fn mood_advice(s: Scope) -> str { "$BGM_MOOD; bgm groups: ${entries.categor
 priv fn wants_music(s: Scope, f: entries.Found) -> bool {
     if kinds_said(s, f).any({ kind => kind == "bgm" || kind == "sound" }) { return true }
     if !says(f.typed, MOODS) { return false }
-    for i in 0..f.scored.len().min(s.n) { if f.scored[i] == "bgm" { return true } }
+    for i in 0..std.num.min(f.scored.len(), s.n) { if f.scored[i] == "bgm" { return true } }
     f.scored.is_empty()
 }
 
@@ -92,7 +92,7 @@ priv fn fights(d: Desk, s: Scope, f: entries.Found, everything: Vec<entries.Entr
     let clips = [x.clone() for x in everything if x.kind == "mocap" && entries.is_fight(x.id, d.fights)]
     let ids = [x.id.clone() for x in entries.rank(clips, f.asks, true) if matched(x) > best]
     if ids.is_empty() { return "" }
-    let some = std.text.join([ids[i].clone() for i in 0..ids.len().min(3)], ", ")
+    let some = std.text.join([ids[i].clone() for i in 0..std.num.min(ids.len(), 3)], ", ")
     "${ids.len()} weapon or fight clip${if ids.len() > 1 { "s have" } else { " has" }} more of these words (left out by default): $some; one in full: bun run find --show <id>; with every word: bun run find ${quoted(s.query)} --kind mocap --fights"
 }
 
@@ -164,7 +164,7 @@ priv fn explain_nothing(mut h: Hunt, d: Desk, s: Scope, everything: Vec<entries.
     if s.kind_names().contains("mocap") { h.next.push(more_clips(s.query)) }
     h.next.push(browse(s, h.f))
     if wants_music(s, h.f) { h.next.push(mood_advice(s)) }
-    if !s.asked.has("--jev") { h.next.push("last, by meaning (Jev, a paid call): ${ask_jev(s, guess(s, h.f))}") }
+    if !s.asked.has("--jev") { h.next.push("last, by meaning (Jev, a paid call): ${jev_line(s, guess(s, h.f))}") }
     h.next.push("if none of these has it, make it:")
     for way in ways(d, s) { h.next.push("  $way") }
 }
@@ -198,7 +198,7 @@ priv fn unanswered(f: entries.Found, with_kind: bool) -> Vec<str> {
 priv fn explain_hits(mut h: Hunt, d: Desk, s: Scope, everything: Vec<entries.Entry>) {
     let fight = fights(d, s, h.f, everything)
     if !fight.is_empty() { h.next.push(fight) }
-    let near = [h.f.matches[i].clone() for i in 0..h.f.matches.len().min(s.n.max(30))]
+    let near = [h.f.matches[i].clone() for i in 0..std.num.min(h.f.matches.len(), std.num.max(s.n, 30))]
     let wide = spread(s, near)
     if !wide.is_empty() { h.next.push(wide) }
     let sounds: u64 = 0
@@ -213,9 +213,9 @@ priv fn explain_hits(mut h: Hunt, d: Desk, s: Scope, everything: Vec<entries.Ent
     if kind == "adjust" && !missing.is_empty() {
         h.next.push("top hits are adjust sliders, which lack: $lacks. $MAKE_LOOK")
     } else if h.f.typed.len() >= SCENE {
-        h.next.push("this reads like a scene, and words match names: try 1-3 words for the thing itself ($PLAIN); or by meaning (Jev, paid): ${ask_jev(s, kind)}")
+        h.next.push("this reads like a scene, and words match names: try 1-3 words for the thing itself ($PLAIN); or by meaning (Jev, paid): ${jev_line(s, kind)}")
     } else if !missing.is_empty() {
-        h.next.push("top hit lacks: $lacks. Drop or swap that word, or ${browse(s, h.f).replace("browse instead: ", "browse: ")}. By meaning (Jev, paid): ${ask_jev(s, kind)}")
+        h.next.push("top hit lacks: $lacks. Drop or swap that word, or ${browse(s, h.f).replace("browse instead: ", "browse: ")}. By meaning (Jev, paid): ${jev_line(s, kind)}")
     }
 }
 
@@ -244,7 +244,7 @@ priv fn held_by_category(f: entries.Found, s: Scope, missing: Vec<str>) -> Vec<s
 /// The word hits of this page, with what to try next.
 priv fn take_words(mut h: Hunt, d: Desk, s: Scope, everything: Vec<entries.Entry>) needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
     let all = h.f.matches.len()
-    let page = [h.f.matches[i].clone() for i in s.offset.min(all)..(s.offset + s.n).min(all)]
+    let page = [h.f.matches[i].clone() for i in std.num.min(s.offset, all)..std.num.min(s.offset + s.n, all)]
     let part = h.f.typed.len() > 1
     for x in page {
         let lead = if x.score is .Some(score) { if part && is_partial(x) { "${score.matched}/${score.of} words  " } else { "" } } else { "" }
@@ -258,7 +258,7 @@ priv fn take_words(mut h: Hunt, d: Desk, s: Scope, everything: Vec<entries.Entry
     if h.f.foreign {
         h.next.push("words match English only: say it again in 1-3 plain English words, $PLAIN. e.g. bun run find <english words>${s.filters()}")
         h.next.push(browse(s, h.f))
-        if !jev { h.next.push("last, by meaning in any language (Jev, a paid call): ${ask_jev(s, if s.kinds.is_empty() { "<kind>" } else { s.kind_list() })}") }
+        if !jev { h.next.push("last, by meaning in any language (Jev, a paid call): ${jev_line(s, if s.kinds.is_empty() { "<kind>" } else { s.kind_list() })}") }
     } else if all == 0 { explain_nothing(mut h, d, s, everything) } else if !jev { explain_hits(mut h, d, s, everything) }
     if !h.f.named.is_empty() {
         let rest = std.text.join([word.clone() for word in h.f.said if entries.kind_named(bm25.stem(word)).is_none()], " ")
@@ -274,9 +274,9 @@ priv fn note_words(mut h: Hunt, s: Scope) {
     let music = kinds.contains("bgm") || typed.any { word => bm25.stem(word) == "music" }
     let game = typed.contains("minecraft") || s.kind_names().contains("mc")
     let game_music = says(typed, GAME_MUSIC) || (music && game)
-    if typed.any({ word => entries.is_spoken(bm25.stem(word)) }) { h.next.insert(0, entries.SPOKEN_NOTE.clone()) }
+    if typed.any({ word => entries.is_spoken(bm25.stem(word)) }) { h.next = first(entries.SPOKEN_NOTE, h.next) }
     if says(typed, LOOKS) && !h.next.any({ row => row.contains(MAKE_LOOK) }) { h.next.push(MAKE_LOOK.clone()) }
-    if game_music { h.next.insert(0, MC_MUSIC_NOTE.clone()) }
+    if game_music { h.next = first(MC_MUSIC_NOTE, h.next) }
     if !s.sources.is_empty() { return }
     for word in typed {
         let from = entries.unique([entries.top(x.kind) for x in s.pool if x.src == word])
@@ -331,7 +331,7 @@ pub fn search_words(d: Desk, s: Scope, move found: entries.Found, everything: Ve
     h.out.append_move(where_they_go(d, shown))
     let asked = entries.lower(s.query)
     if shown.find({ x => entries.lower(x.id) == asked }) is .Some(exact) {
-        h.next.insert(0, "that is an exact id: bun run find --show ${exact.id}")
+        h.next = first("that is an exact id: bun run find --show ${exact.id}", h.next)
     } else if !shown.is_empty() && !h.rejected && !h.next.any({ row => row.contains("--show ") }) {
         h.next.push("one in full (settings, a line to paste, how to see it): bun run find --show <id>")
     }
@@ -352,4 +352,10 @@ pub fn search_words(d: Desk, s: Scope, move found: entries.Found, everything: Ve
     }
     if !h.next.is_empty() { h.out.push("next: ${std.text.join(h.next, "\n      ")}") }
     s.told(std.text.join(h.out, "\n"))
+}
+
+priv fn first(line: str, rest: Vec<str>) -> Vec<str> {
+    let out: Vec<str> = [line.clone()]
+    for row in rest { out.push(row.clone()) }
+    out
 }

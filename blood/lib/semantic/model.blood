@@ -39,12 +39,12 @@ pub struct Refused {
     retry_ms: Option<f64> = .None
 }
 
-pub fn hash(text: str) -> str { std.enc.hex_32(std.crypto.sha256(text.as_bytes())) }
+pub fn hash(text: str) -> str { std.enc.hex_32(std.crypto.sha256(text)) }
 
 /// The words that go with an asset, cut to 1000 bytes at a whole letter.
 pub fn document_text(title: str, text: str, has_media: bool) -> str {
     let all = if has_media { "$title. $text" } else { "title: $title | text: $text" }
-    if all.len() <= 1000 { all } else { all[..std.bytes.utf8_safe_prefix_len(all.as_bytes(), 1000)].clone() }
+    if all.len() <= 1000 { all } else { all[..std.bytes.utf8_safe_prefix_len(all, 1000)].clone() }
 }
 
 /// `Math.hypot`, added up in the order JavaScriptCore does it, so old and new scores agree.
@@ -148,19 +148,19 @@ priv fn read_answer(provider: str, body: str, dimensions: u64) -> Embedding fail
 
 /// Asks the provider for one vector within `limit_ms`. Count the request with `reserve` before.
 pub fn embed(p: Provider, dimensions: u64, parts: Vec<Part>, limit_ms: u64) -> Embedding
-    needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Refused } {
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { Refused } {
     let folder = js.path.resolve(std.sys.Env.var("TEMP") ?? ".", "film-embedding-${std.sys.Process.pid()}")
     let body = js.path.resolve(folder, "request.json")
     try {
         std.sys.Fs.make_dir_all(folder)?
         files.write(body, request_body(p.name, dimensions, parts))?
     } catch { std.sys.IoError { kind, path } => fail Refused { why: "cannot write $path ($kind)" } }
-    let done = try call(p, body, limit_ms.min(TIMEOUT_MS))
+    let done = try call(p, body, std.num.min(limit_ms, TIMEOUT_MS))
     files.remove_quiet(body)
-    let _ = try std.sys.Fs.remove_dir(folder)
+    std.sys.Fs.remove_tree(folder) ?? ()
     let out = done?
     let cut = out.rfind("\n") ?? 0
-    let tail = out[cut + 1..].split("|")
+    let tail = out[cut + 1..].clone().split("|")
     let status = std.num.parse_u64(tail[0]) ?? 0
     if status < 200 || status > 299 { fail refusal(p.name, status, tail.get_cloned(1) ?? "", out[..cut]) }
     read_answer(p.name, out[..cut], dimensions) catch { Broken { why } => fail Refused { why } }

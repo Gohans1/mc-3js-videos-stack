@@ -109,7 +109,7 @@ priv fn posture(option: str, said: str, known: Vec<str>, mut notes: Vec<str>) ->
             return own.clone()
         }
     }
-    let start = short[..short.len().min(3)].clone()
+    let start = short[..std.num.min(short.len(), 3)].clone()
     let most: u64 = if said.len() > 4 { 2 } else { 1 }
     let close = [own.clone() for own in known if entries.lower(own).contains(low) || entries.lower(own).starts_with(start) || distance(entries.lower(own), low) <= most]
     fail wrong("no clip has the posture $said${if close.is_empty() { "" } else { " (close: ${std.text.join(close, ", ")})" }}. postures: ${std.text.join(known, " ")}")

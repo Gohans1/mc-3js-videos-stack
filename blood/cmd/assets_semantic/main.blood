@@ -85,10 +85,10 @@ priv fn read(argv: Vec<str>) -> Asked needs { std.sys.Fs, std.sys.Process } fail
     }
     let action = g.words.get_cloned(0) ?? ""
     if g.value("--kind") is .Some(kind) { if kind != "prop" { fail usage("--kind takes prop") } }
-    if !["plan", "build", "status", "query", "remove", "redo", "backup", "eval"].contains(action) {
+    if !"plan build status query remove redo backup eval".split(" ").contains(action) {
         fail usage("Choose plan, build, status, query, remove, redo, backup or eval")
     }
-    let count: u64 = if ["plan", "build", "status"].contains(action) { 1 } else { 2 }
+    let count: u64 = if (action == "plan" || action == "build" || action == "status") { 1 } else { 2 }
     if g.words.len() != count { fail usage("Wrong number of arguments") }
     for option in g.options {
         let takes = actions_of(option.flag)
@@ -122,7 +122,7 @@ priv fn desk(a: Asked) -> Desk needs { std.sys.Env, std.sys.Fs, std.sys.Process 
     let own = semantic.settings(v) catch { semantic.Broken { why } => fail usage(why) }
     let file = if a.given.value("--db") is .Some(path) { js.path.resolve(here, path) } else { own.db.clone() }
     if file == own.quota_db { fail usage("Vector database and quota ledger must use separate files") }
-    if !["auto", "gemini", "openrouter"].contains(a.given.value("--provider") ?? "auto") { fail usage("Choose provider auto, gemini or openrouter") }
+    if !"auto gemini openrouter".split(" ").contains(a.given.value("--provider") ?? "auto") { fail usage("Choose provider auto, gemini or openrouter") }
     Desk { v, own, file, here }
 }
 
@@ -154,12 +154,12 @@ priv fn chosen(a: Asked, d: Desk) -> Vec<semantic.Asset> needs { std.sys.Fs, std
 }
 
 priv fn planned(a: Asked, d: Desk, given: Vec<semantic.Asset>) -> Answer
-    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt, semantic.Broken } {
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, semantic.Broken } {
     let key = a.given.value("--key")
     let assets = [x.clone() for x in given if (key ?? x.key) == x.key]
     if key.is_some() && assets.is_empty() { fail usage("No asset has that exact key") }
     if a.action == "plan" || !a.given.has("--yes") {
-        let sample = [std.json.Value.parse(assets[i].json()) ?? std.json.Value.Null for i in 0..assets.len().min(10)]
+        let sample = [std.json.Value.parse(assets[i].json()) ?? std.json.Value.Null for i in 0..std.num.min(assets.len(), 10)]
         return Answer { json: json(Plan { ready: readiness(assets), db: d.file.clone(), sample }) }
     }
     let p = semantic.provider(d.v, a.given.value("--provider") ?? "auto")?
@@ -177,7 +177,7 @@ priv fn planned(a: Asked, d: Desk, given: Vec<semantic.Asset>) -> Answer
 
 /// One request, counted against the day's budget before it leaves.
 priv fn paid_for(p: semantic.Provider, quota: str, daily: u64, dimensions: u64, parts: Vec<semantic.Part>, ms: u64) -> semantic.Embedding
-    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { semantic.Refused } {
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { semantic.Refused } {
     semantic.reserve(quota, daily) catch {
         store.Broken { why } => fail semantic.Refused { why },
         semantic.Spent { why } => fail semantic.Refused { why, scope: OUR_BUDGET },
@@ -205,7 +205,7 @@ priv fn measured(a: Asked, d: Desk) -> Answer needs { std.sys.Clock, std.sys.Env
     Answer { json: text, code: if report.complete { 0 } else { 1 } }
 }
 
-priv fn asked_near(a: Asked, d: Desk) -> Answer needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { semantic.Broken } {
+priv fn asked_near(a: Asked, d: Desk) -> Answer needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { semantic.Broken } {
     let reader = semantic.open_index(d.file, a.dimensions, false)?
     let keys = try semantic.ready(mut reader)
     reader.close()
