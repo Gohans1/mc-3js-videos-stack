@@ -55,7 +55,7 @@ const SURFACES: Record<string, Surface> = {
   gravel: { colour: "gravel_ground_01/gravel_ground_01_diff_2k.jpg", normal: "gravel_ground_01/gravel_ground_01_nor_gl_2k.jpg", rough: "gravel_ground_01/gravel_ground_01_arm_2k.jpg", mean: 0.2475, meanRough: 222 / 255, tile: 3, roughness: 0.92, wear: 0.8, hex: true },
   roof: { colour: "grey_roof_01/grey_roof_01_diff_2k.jpg", normal: "grey_roof_01/grey_roof_01_nor_gl_2k.jpg", rough: "grey_roof_01/grey_roof_01_arm_2k.jpg", mean: 0.107, meanRough: 218 / 255, tile: 5.5, roughness: 0.88, wear: 0.8, normalScale: 1.3 },
   brick: { colour: "red_brick_03/red_brick_03_diff_2k.jpg", normal: "red_brick_03/red_brick_03_nor_gl_2k.jpg", rough: "red_brick_03/red_brick_03_arm_2k.jpg", mean: 0.112, meanRough: 136 / 255, tile: 1, roughness: 0.85, wear: 0.7, grey: 0.55 },
-  terrazzo: { colour: "Terrazzo013/Terrazzo013_Color.jpg", rough: "Terrazzo013/Terrazzo013_Roughness.jpg", mean: srgb(204 / 255), meanRough: 57 / 255, tile: 0.45, roughness: 0.13, wear: 0.5, hex: true, grey: 0.7, contrast: 0.4 },
+  terrazzo: { colour: "Terrazzo013/Terrazzo013_Color.jpg", rough: "Terrazzo013/Terrazzo013_Roughness.jpg", mean: srgb(204 / 255), meanRough: 57 / 255, tile: 0.45, roughness: 0.2, wear: 0.5, hex: true, grey: 0.7, contrast: 0.4 },
   carpet: { colour: "Carpet016/Carpet016_Color.jpg", normal: "Carpet016/Carpet016_NormalGL.jpg", mean: srgb(174 / 255), tile: 1.1, roughness: 0.95, normalScale: 1.2, wear: 0.7, hex: true, grey: 1, contrast: 1.6 },
   fabric: { colour: "Fabric026/Fabric026_Color.jpg", normal: "Fabric026/Fabric026_NormalGL.jpg", mean: srgb(74 / 255), tile: 0.16, roughness: 0.9, wear: 0.3, grey: 1, contrast: 0.7 },
   leather: { normal: "leather_white/leather_white_nor_gl_2k.jpg", rough: "leather_white/leather_white_arm_2k.jpg", meanRough: 157 / 255, tile: 0.3, roughness: 0.52, normalScale: 1.3, wear: 0.35 },
@@ -87,8 +87,16 @@ function applyWear(material: THREE.MeshStandardMaterial, wear: number, smudge: n
         .replace("#include <begin_vertex>", "#include <begin_vertex>\nvWearPos = position;");
       shader.fragmentShader = shader.fragmentShader
         .replace("#include <common>", `#include <common>\n#define PLAIN_ROUGHNESS ${material.userData.plainRoughness.toFixed(3)}\n${WEAR_NOISE}`)
-        .replace("#include <color_fragment>", "#include <color_fragment>\nfloat wornHere = wearAt(vWearPos) - 0.5;\ndiffuseColor.rgb *= 1.0 + uWear * wornHere * 0.3;")
-        .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = clamp(mix(PLAIN_ROUGHNESS, roughnessFactor, uSmudge) * (1.0 - uWear * wornHere * 0.6), 0.04, 1.0);");
+        .replace("#include <color_fragment>", `#include <color_fragment>
+float wornHere = wearAt(vWearPos) - 0.5;
+float broadWear = wearNoise(vWearPos * 0.17) * 0.6 + wearNoise(vWearPos * 0.47 + 9.0) * 0.4 - 0.5;
+float upright = 1.0 - abs(normalize(cross(dFdx(vWearPos), dFdy(vWearPos))).y);
+float runs = smoothstep(0.55, 0.95, wearNoise(vec3(vWearPos.x * 5.0, vWearPos.y * 0.35, vWearPos.z * 5.0)));
+float foot = smoothstep(0.42, 0.0, vWearPos.y + wornHere * 0.35) * step(-0.05, vWearPos.y);
+diffuseColor.rgb *= 1.0 + uWear * (wornHere * 0.3 + broadWear * 0.24);
+diffuseColor.rgb *= mix(vec3(1.0), vec3(0.74, 0.71, 0.66), uWear * upright * clamp(foot * 0.75 + runs * 0.16, 0.0, 1.0));`)
+        .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
+roughnessFactor = clamp(mix(PLAIN_ROUGHNESS, roughnessFactor, uSmudge) * (1.0 - uWear * (wornHere * 0.6 + broadWear * 0.7)) + uWear * upright * foot * 0.2, 0.04, 1.0);`);
     },
   });
 }

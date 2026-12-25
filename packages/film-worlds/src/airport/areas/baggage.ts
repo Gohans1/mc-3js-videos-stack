@@ -221,6 +221,12 @@ async function makeup(stage: Stage) {
       for (let n = 0; n < 5; n++)
         b.at(x - 0.95 + (n % 3) * 0.95, 0.52 + (n > 2 ? 0.29 : 0), 3.3 + (n % 2 ? 0.12 : -0.1), Math.PI / 2 + n * 0.05, () => lyingBag(b, { ...BAGS[(n * 3 + i * 5) % 14]!, seed: n + i * 9 }));
   });
+  for (const [i, x] of [15.7, 21.3].entries()) {
+    k.at(x, 0, 6.3, 0, () => baggageCart(k, { number: 221 + i }));
+    stage.piece(`Bags on cart ${221 + i}`, (b) => {
+      for (let n = 0; n < 7 - i * 3; n++) b.at(x - 0.98 + (n % 4) * 0.66, 0.52 + (n > 3 ? 0.3 : 0), 6.3 + (n % 2 ? 0.1 : -0.1), Math.PI / 2 + n * 0.04, () => lyingBag(b, { ...BAGS[(n * 5 + i * 3 + 2) % 14]!, seed: n + 140 + i * 9 }));
+    });
+  }
   for (const [i, x] of [41.4, 44.2].entries()) {
     k.at(x, 0, 7.4, 0, () => uldDolly(k));
     k.at(x - 0.22, 0.49, 7.4, 0, () => uldContainer(k, { open: i === 0, code: `AKE ${40817 + i * 203} NW` }));

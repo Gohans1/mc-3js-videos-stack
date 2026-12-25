@@ -9,7 +9,7 @@ import { CHECKIN } from "./areas/checkin";
 import { PIER } from "./areas/concourse";
 import { DEN } from "./areas/den";
 import { SECURITY } from "./areas/security";
-import { type Act, built, type Extra, type RoleName } from "./people";
+import { type Act, built, type Extra, type RoleName, ROLES } from "./people";
 import { boothX, gateX, PASSPORT } from "./areas/passport";
 import { ARRIVE } from "./areas/arrivals";
 import { BRIDGE } from "./areas/bridge";
@@ -18,10 +18,12 @@ import { CAB } from "./areas/tower";
 import { BOOTH } from "./things/border";
 import { STAFF } from "./areas/staffroom";
 import { OFFICE } from "./things/cargo-office";
+import { CABIN } from "./things/cabin";
 import { workingDog } from "./things/dog";
 import { bag, BAGS, type BagSpec } from "./things/luggage";
 import { DECK } from "./things/flightdeck";
 import { DESK } from "./things/terminal";
+import { LANE_TOP, XRAY } from "./things/security";
 import { escalatorTrack, STEP } from "./things/walkways";
 
 type Yaw = number;
@@ -156,7 +158,40 @@ const tows = (x: Extra, spec: BagSpec): Extra => ({
   },
 });
 
+type Luggage = `#${string}` | number | undefined;
+type InLine = readonly [x: number, role: RoleName, luggage?: Luggage, act?: Act];
+const queueing = (z: number, yaw: Yaw, people: readonly InLine[]): Extra[] =>
+  people.map(([x, role, luggage, act], i) => {
+    const wobble = Math.sin(x * 7.3 + z);
+    const person = stands(role, x, z + wobble * 0.12, yaw + wobble * 0.22, act ?? (["stand", "phone", "stand", "arms"] as const)[(i * 3 + Math.round(z)) % 4]!, typeof luggage === "string" ? { pack: luggage } : {});
+    return typeof luggage === "number" ? tows(person, BAGS[luggage]!) : person;
+  });
+
+const handsUp = (b: Puppet) => {
+  for (const [side, s] of [["Left", 1], ["Right", -1]] as const) b.hands[side].to(b.at(s * 0.2, 1.93, 0.08), new THREE.Vector3(0, 1, 0).addScaledVector(b.left, -s * 0.25), b.ahead.clone(), 1, b.at(s * 0.62, 1.55, 0.05));
+};
+
+const seated = (list: readonly RoleName[]): Extra[] =>
+  Array.from({ length: CABIN.rows * 6 }, (_, i) => [1 + Math.floor(i / 6), i % 6] as const)
+    .filter(([row, seat]) => !(row === HERO_SEAT.row + 1 && seat === HERO_SEAT.seat) && (row * 7 + seat * 5 + (row % 3) * seat) % 9 > 1)
+    .map(([row, seat], n): Extra => {
+      const x = (seat < 3 ? -1.015 : 1.015) + ((seat % 3) - 1) * 0.48;
+      const window = seat === 0 ? 1 : seat === 5 ? -1 : 0;
+      const mood = (row * 5 + seat * 3) % 7;
+      const [yaw, pitch, roll] = ([[0, 0.05, 0], [0.12, 0.42, 0], [-0.1, 0.1, 0.05], [window * 1.1, 0.05, 0], [0.06, 0.5, 0.1], [0.3, 0, 0], [-0.08, 0.2, window * 0.3]] as const)[mood]!;
+      return {
+        ...sits(list[(n * 11 + Math.floor(n / list.length)) % list.length]!, x, rowZ(row) + 0.02, AWAY, 0.45, mood === 5 ? "chat" : "sit"),
+        size: 512,
+        seed: n * 3 + 1,
+        pose: (b, t) => b.headTo(yaw + 0.05 * Math.sin(t * 0.31 + n), pitch + 0.03 * Math.sin(t * 0.47 + n * 2), roll, 0.85),
+      };
+    });
+
 const LANE = SECURITY.lanes[1];
+const [ENTRY, LEAVE] = [SECURITY.xrayZ + XRAY.length / 2 + 0.28, SECURITY.xrayZ - XRAY.length / 2 - 0.28];
+const atTheTray = (role: RoleName, lane: number, z: number, pack?: string): Extra =>
+  stands(role, SECURITY.lanes[lane]! - 0.8, z, LEFT, "stand", { pack, pose: handsOn([SECURITY.lanes[lane]! - 0.23, LANE_TOP + 0.13, z - 0.14], [SECURITY.lanes[lane]! - 0.23, LANE_TOP + 0.13, z + 0.16], [1, -0.3, 0]) });
+const TRAVELLERS = (Object.keys(ROLES) as RoleName[]).filter((role) => role.startsWith("passenger"));
 const DESK_X = (i: number) => CHECKIN.width / 2 + (i - (CHECKIN.desks - 1) / 2) * DESK.pitch;
 const TASK = 0.53;
 
@@ -180,20 +215,32 @@ export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
     sits("screener", LANE + 1.68, SECURITY.xrayZ - 0.05, RIGHT, TASK),
     stands("officer", LANE - 1.95, SECURITY.xrayZ - 2.1, 0),
     stands("passenger8", LANE - 0.78, SECURITY.xrayZ + 6.75, LEFT, "stand", { pose: handsOn([LANE - 0.22, 0.86, 21.12], [LANE - 0.22, 0.86, 21.42], [1, -0.25, 0]) }),
+    atTheTray("passenger14", 1, ENTRY + 2.2),
+    atTheTray("passenger19", 1, LEAVE - 2.1),
     stands("passenger2", LANE - 0.8, SECURITY.xrayZ - 5.4, LEFT, "stand"),
-    walks("passenger5", [14.8 - 1.62, 20.4], [14.8 - 1.62, 9.6], { speed: 1.1 }),
-    stands("passenger1", LANE - 1.62, SECURITY.xrayZ + 2.5, AWAY),
-    stands("passenger10", 7.1, 24, LEFT),
-    stands("passenger3", 8.6, 24.05, LEFT, "phone"),
-    stands("passenger12", 10.2, 23.95, LEFT, "talk"),
-    stands("passenger7", 11.1, 24.1, RIGHT, "arms"),
-    stands("child1", 12.3, 24.15, LEFT),
-    stands("passenger9", 12.9, 23.9, LEFT),
+    stands("passenger1", LANE - 1.7, SECURITY.xrayZ + 2.45, AWAY),
+    stands("passenger16", LANE - 1.95, SECURITY.xrayZ - 0.1, LEFT, "stand", { pose: handsUp }),
+    stands("officerThree", LANE + 0.95, ENTRY + 3, RIGHT, "talk"),
+    stands("screenerThree", LANE + 1.86, LEAVE - 2.42, RIGHT, "stand", { pose: handsOn([LANE + 1.3, 1.0, LEAVE - 2.56], [LANE + 1.3, 1.0, LEAVE - 2.28], [-1, -0.35, 0]) }),
+    sits("officerTwo", SECURITY.lanes[2] + 1.68, SECURITY.xrayZ - 0.05, RIGHT, TASK),
+    stands("officer", SECURITY.lanes[2] - 2.5, LEAVE + 0.1, 0.35),
+    walks("passenger5", [SECURITY.lanes[2] - 1.62, 20.4], [SECURITY.lanes[2] - 1.62, 9.6], { speed: 1.1 }),
+    atTheTray("passenger20", 2, ENTRY + 1.45),
+    atTheTray("passenger26", 2, ENTRY + 2.95, "#2b3f38"),
+    atTheTray("passenger27", 2, LEAVE - 1.35),
+    sits("screenerTwo", SECURITY.lanes[3] + 1.68, SECURITY.xrayZ - 0.05, RIGHT, TASK),
+    atTheTray("passenger21", 3, ENTRY + 2.2),
+    atTheTray("passenger28", 3, LEAVE - 0.55),
+    stands("officerFour", SECURITY.lanes[3] - 1.95, SECURITY.xrayZ - 2.1, 0),
+    ...queueing(24, LEFT, [[18.3, "passenger22", 8], [17.2, "passenger15", "#1d2836"], [15.9, "passenger29", 10], [14.6, "passenger23"], [13.7, "passenger7", "#23262b"], [12.4, "child1"], [11.8, "passenger9", 3], [10.5, "passenger12", 8, "talk"], [9.5, "passenger3", "#4a2430"], [8.4, "passenger10", 10], [7.2, "passenger17", "#2f3a2c"], [6, "passenger18", 3]]),
+    ...queueing(25.6, RIGHT, [[5.1, "passenger6", 0], [6.4, "passenger24", "#7a3b34"], [7.6, "passenger13", "#26303f"], [8.7, "passenger4", 8], [10, "passenger25", 10], [11.3, "passenger30", 3]]),
   ],
   baggage: [
     stands("handler", 6.9, 6.5, 0, "stand", { size: 2048, pose: handsOn([7.22, 0.93, 7.1], [6.58, 0.93, 7.1], [-0.05, -0.4, 1], [0, -1, 0.2], 0.5) }),
     stands("sorter", 11.4, 7.85, 0),
     stands("loader", 28.1, 4.45, 0, "lift"),
+    stands("loaderTwo", 32.4, 4.45, AWAY, "lift"),
+    stands("sorterTwo", 18.6, 8.68, 0, "stand", { pose: grips([18.86, 1.1, 9.26], [18.34, 1.1, 9.26], [0, -0.1, 1]) }),
     walks("driver", [14, 12], [40, 12]),
     stands("agent", 5.8, 26.6, RIGHT, "arms"),
     sits("officer", 1.1, 30, AWAY - 0.1, TASK),
@@ -223,21 +270,17 @@ export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
     tows(walks("copilot", [30, 0.4], [4, 0.2], { delay: 5 }), CREW_CASE),
   ],
   reclaim: [
-    stands("passenger3", 14.6, 9.6, AWAY, "arms"),
-    stands("passenger8", 16.2, 9.7, AWAY),
-    stands("child1", 16.9, 9.8, AWAY),
-    stands("passenger6", 18.3, 9.55, AWAY, "phone"),
-    stands("passenger10", 11.6, 9.7, AWAY),
-    walks("passenger5", [26, 13], [21, 27]),
-    stands("passenger9", 20.6, 9.75, AWAY),
-    stands("passenger2", 9.8, 9.6, AWAY + 0.3, "arms"),
-    tows(walks("passenger12", [12.4, 12.1], [15.4, 27], { delay: 6 }), BAGS[2]!),
-    stands("passenger1", 18.2, 20.9, AWAY, "phone"),
-    leads(walks("customs", [30, 11.2], [9, 11.4], { speed: 1.05 })),
+    ...([[14.6, 10.7, "passenger3", "arms"], [16.2, 10.66, "passenger8", "stand"], [16.85, 10.78, "child1", "stand"], [18.4, 10.72, "passenger15", "phone"], [11.7, 10.68, "passenger10", "stand"], [20.5, 10.45, "passenger9", "stand"], [9.7, 10.55, "passenger2", "arms"], [13.1, 11.5, "passenger22", "talk"], [12.3, 11.65, "passenger26", "stand"], [17.4, 11.7, "passenger29", "stand"]] as const).map(([x, z, role, act], i) =>
+      stands(role, x, z, AWAY + Math.sin(i * 2.4) * 0.35, act)),
+    ...([[15.2, 4.1, "passenger19"], [17.6, 4.05, "passenger27"], [11.9, 4.15, "passenger14"]] as const).map(([x, z, role]) => stands(role, x, z, 0.1)),
+    walks("passenger5", [27, 12.2], [21.6, 27.2]),
+    tows(walks("passenger12", [26.4, 9.4], [20.4, 27.2], { delay: 9 }), BAGS[2]!),
+    stands("passenger1", 18.2, 21.75, AWAY, "phone"),
+    stands("passenger23", 14.4, 21.8, AWAY),
+    leads(walks("customs", [30, 12.6], [7, 12.9], { speed: 1.05 })),
   ],
   cabin: [
-    ...([[8, 2, -1, "passenger2"], [9, 0, 1, "passenger11"], [11, 0, -1, "passenger12"], [11, 2, 1, "passenger4"], [13, 1, 1, "passenger8"], [14, 2, -1, "passenger6"], [16, 0, 1, "passenger7"]] as const).map(([row, seat, side, role]) =>
-      sits(role, side * 1.015 + (seat - 1) * 0.48, rowZ(row) + 0.02, AWAY, 0.45)),
+    ...seated(TRAVELLERS),
     { ...sits("hijacker", HERO_SEAT.x + (HERO_SEAT.seat - 1) * 0.48, rowZ(HERO_SEAT.row + 1) + 0.02, AWAY, 0.45), size: 2048 },
     walks("stewardess", [0, 9], [0, 20], { act: "stroll", speed: 0.8 }),
   ],
@@ -278,7 +321,9 @@ export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
     stands("passenger7", gateX(1), PASSPORT.line + 0.5, AWAY),
     walks("passenger2", [gateX(4), 18], [gateX(4), 2], { act: "stroll" }),
     stands("officer", 17.2, 11.2, 0, "arms"),
-    ...([[3, 13, "passenger3"], [6.4, 13.05, "passenger8"], [9.6, 12.95, "passenger12"], [12.4, 14.6, "passenger1"], [8, 14.55, "passenger9"]] as const).map(([x, z, role], i) => stands(role, x, z, i < 3 ? RIGHT : LEFT, i === 2 ? "phone" : "stand")),
+    ...queueing(13, LEFT, [[14.6, "passenger3", "#2b3f38"], [13.5, "passenger8", 3], [12.1, "passenger15", "#1d2836"], [11, "passenger21", 10], [9.6, "passenger12", 8], [8.4, "passenger26", "#4a2430"], [7.3, "passenger22"], [6.2, "passenger29", 3], [4.9, "passenger19", "#26303f"], [3.6, "passenger17", 10]]),
+    ...queueing(14.6, RIGHT, [[2.5, "passenger24", 8], [3.8, "passenger1", "#23262b"], [5, "passenger9", 3], [6.3, "passenger28"], [7.4, "passenger25", 10]]),
+    ...queueing(13, LEFT, [[23.4, "passenger23", 8], [22, "passenger16", "#2f3a2c"], [20.7, "passenger30", 3]]),
   ],
   arrivals: [
     stands("customs", ARRIVE.red - 2.1, 7.4, LEFT),

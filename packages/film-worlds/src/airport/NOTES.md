@@ -538,7 +538,7 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 ## `lookdev.ts`
 
 - **AIRPORT_CDL** AgX alone leaves sunlit white paint at mid grey. This lifts it to paper white with a camera's contrast; every area's exposure is set under it.
-- **setupLookdev** The red film halo round lamps is cut to a third: these halls have dozens of bare lamps, and digital cameras show no such halo.
+- **setupLookdev** The red film halo round lamps is off: these halls have dozens of bare lamps, digital cameras show no such halo, and a white lamp blooms white. `post.physicalHalation` brings it back.
 
 ## `materials.ts`
 
@@ -547,7 +547,7 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - **rough** Green channel is roughness.
 - **mean** Mean linear colour and roughness of the maps, divided out so that a tint is the real average albedo.
 - **tile** One tile in metres.
-- **wear** How strongly slow, world-placed variation shows in colour and gloss: 0 new, 1 used hard.
+- **wear** How strongly slow, world-placed variation shows in colour and gloss: 0 new, 1 used hard. It has two scales (hand and room), dirt that rises 40 cm from the floor on anything upright, and faint runs down walls.
 - **smudge** How much of the roughness map's contrast is kept.
 - **grey** 0 keeps the texture's own hues, 1 greys them so only the tint colours the surface.
 - **LAMP_DRAWN** Lamps are drawn no brighter than this, so they bloom a little and never flood; the bake uses the full value.
@@ -592,6 +592,8 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - **CLIPS** Free UAL motion clips, by what a person is doing.
 - **built** Kit pieces as one movable group, for something a person carries.
 - **hang** Hangs a thing on a bone, `at` in metres from it along the body's own left, up and forward while it stands in its bind pose.
+- **wearPack** Rucksack on the back, its straps laid over whatever this body wears; `pack` in an extra gives the colour.
+- **noChestPrint** The maker's name on a tracksuit top goes.
 - **wearPass** Staff pass on a ribbon round the neck, laid on the chest wherever this body's cloth is.
 - The belly comes forward once the body leaves its bind pose, so the ribbon hangs further out the lower it gets.
 - **makePerson** A person in uniform. `size` caps the pictures: 2048 for a face near the lens, 1024 for everyone else. `indoors` leaves the ear defenders off.

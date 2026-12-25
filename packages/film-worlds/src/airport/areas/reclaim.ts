@@ -95,7 +95,7 @@ async function carousel(stage: Stage, loop: Loop, number: number) {
   loopRing(k, loop, "steel", -0.7, -0.56, 0.1, y + 0.3, 0.012);
   loopRing(k, loop, "paint#2f3438", -0.56, 0.5, 0, 0.12);
   await plates(stage, loop, { width: 1.22, y: y + 0.05, speed: 0.4, tilt: 0.34, name: `Carousel ${number} plates` });
-  ridingBags(stage, `Carousel ${number} bag`, { count: number === 1 ? 15 : 9, length: loop.length, speed: 0.4, seed: 40 + number * 3, gapJitter: 0.8 }, (d) => ({ ...loop.at(d), y: y + 0.062, roll: 0.34 }));
+  ridingBags(stage, `Carousel ${number} bag`, { count: number === 1 ? 26 : 16, length: loop.length, speed: 0.4, seed: 40 + number * 3, gapJitter: 0.8 }, (d) => ({ ...loop.at(d), y: y + 0.062, roll: 0.34 }));
   k.extrude("steel", loop.shape(-0.7), 0.05, { bevel: 0.006, curveSegments: 28, matrix: new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition(loop.cx, y + 0.3, loop.cz) });
   k.at(loop.cx - 2.2, 0, loop.cz, 0, () => {
     k.box("paint#d9dad6", 3.4, 1.05, 1.7, -0.6, y + 0.32, -0.2, { bevel: 0.02 });
@@ -155,7 +155,7 @@ async function furnish(stage: Stage) {
   });
   stage.piece("Trolley row", (t) => {
     for (let i = 0; i < 12; i++) t.at(W - 1.6 - i * 0.24, 0, 20.4, Math.PI / 2, () => trolley(t));
-    t.at(24.6, 0, 10.8, 2.7, () => trolley(t));
+    t.at(23.2, 0, 11.2, 2.7, () => trolley(t));
   });
   stage.repeat("Seats", (s) => beamSeats(s, 5, "#27466b"), [[W - 0.75, 0, 5, -Math.PI / 2], [12, 0, 0.75, 0]]);
   for (const [x, z, ry] of [[23.4, 0.35, 0], [W - 0.35, 19, -Math.PI / 2], [11, D - 0.3, Math.PI]] as const) k.at(x, 0, z, ry, () => binStation(k));
@@ -176,7 +176,7 @@ async function furnish(stage: Stage) {
   for (const [x, name] of [[4.6, "harbour"], [9.6, "beach"], [19.6, "meadow"]] as const) k.at(x, 1.05, 0.024, 0, () => wallAdvert(k, name, 3.2, 1.7));
   k.box("plastic#141517", 3.1, 1.76, 0.07, 26.6, 1.3, 0.05, { bevel: 0.008 });
   stage.add(panel(3, 1.66, flightTable(ARRIVALS, "Arrivals", { arrivals: true }), { x: 26.6, y: 2.18, z: 0.088 }, { lit: 1, pxPerM: 560 }), "Arrivals board");
-  stage.put(await scannedBag("soft-cabin"), [15.75, 0, 9.95], 2.8, "Cabin case");
-  stage.put(await scannedBag("hand"), [11.15, 0, 10.0], 0.3, "Tote");
+  stage.put(await scannedBag("soft-cabin"), [15.55, 0, 10.75], 2.8, "Cabin case");
+  stage.put(await scannedBag("hand"), [11.15, 0, 10.7], 0.3, "Tote");
   stage.piece("Bag left by the seats", (b) => bag(b, { ...BAGS[5]!, seed: 311 }), [30.4, 0, 6.6], -0.7);
 }

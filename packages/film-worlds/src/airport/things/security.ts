@@ -223,7 +223,7 @@ export function bodyScanner(k: Kit) {
   }
   for (const s of [-1, 1]) k.at(s * Math.cos(0.55) * (r - 0.09), 0.05, Math.sin(0.55) * (r - 0.09) * s, s > 0 ? -0.55 : Math.PI - 0.55, () => k.box("plastic#24272a", 0.07, h - 0.2, 0.13, 0, 0, 0, { bevel: 0.02 }));
   for (const s of [-1, 1]) {
-    k.extrude("paint#e8b90c", roundRect(0.1, 0.27, 0.048), 0.002, { bevel: 0, matrix: new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(-Math.PI / 2, 0, s * -0.12)).setPosition(s * 0.17, 0.0525, 0) });
+    k.extrude("paint#e8b90c", roundRect(0.1, 0.27, 0.048), 0.002, { bevel: 0, matrix: new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(-Math.PI / 2, 0, Math.PI / 2 + s * 0.12)).setPosition(0, 0.0525, s * 0.17) });
   }
   k.at(r + 0.24, 0, -0.75, 0, () => {
     k.cyl("paint#50565c", 0.17, 0.02, 0, 0, 0, { sides: 30, bevel: 0.006 });

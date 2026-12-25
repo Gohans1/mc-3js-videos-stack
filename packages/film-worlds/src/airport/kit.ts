@@ -127,8 +127,8 @@ export class Kit {
     return b;
   }
 
-  strap(mat: Mat, points: readonly V3[], width: number, up: V3 = [0, 1, 0], thick = 0.003) {
-    const face = new THREE.Vector3(...up);
+  strap(mat: Mat, points: readonly V3[], width: number, up: V3 | readonly V3[] = [0, 1, 0], thick = 0.003) {
+    const face = new THREE.Vector3();
     const position: number[] = [];
     const uv: number[] = [];
     const index: number[] = [];
@@ -136,6 +136,7 @@ export class Kit {
     let run = 0;
     for (const [i, p] of pts.entries()) {
       const along = pts[Math.min(i + 1, pts.length - 1)]!.clone().sub(pts[Math.max(i - 1, 0)]!).normalize();
+      face.set(...((typeof up[0] === "number" ? up : up[i]) as V3));
       const side = along.clone().cross(face).normalize();
       const n = side.clone().cross(along).multiplyScalar(thick / 2);
       side.multiplyScalar(width / 2);

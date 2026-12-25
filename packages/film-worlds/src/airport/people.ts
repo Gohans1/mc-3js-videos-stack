@@ -5,8 +5,9 @@ import * as THREE from "three";
 
 import { puppet, type Puppet } from "../office-tower/body";
 import { AIRLINE } from "./flights";
-import { Kit } from "./kit";
+import { Kit, type V3 } from "./kit";
 import { loadMaterials } from "./materials";
+import { bag } from "./things/luggage";
 import { badge, earDefenders, type Holder } from "./things/props";
 import { worldUrl } from "./url";
 
@@ -42,6 +43,8 @@ const plainPatch = (person: THREE.Object3D) => {
   paintClothes(person, (_, rgb) => (lum(rgb) > 60 ? [24, 25, 28] : null), { materialMatch: /_hat$/ });
 };
 
+const noChestPrint = (person: THREE.Object3D) => void paintClothes(person, (p, rgb) => (p.z > 0 && p.x > 0.03 && p.x < 0.17 && p.y > 1.28 && p.y < 1.46 && rgb[0] > 40 ? [16, 20, 20] : null));
+
 function navySkirt(person: THREE.Object3D) {
   dyeTop(person, { top: AIRLINE.navy, contrast: 0.7 });
   const navy = new THREE.Color(AIRLINE.navy).convertLinearToSRGB();
@@ -57,7 +60,7 @@ interface Role {
   body: string;
   head?: string;
   wear?: (person: THREE.Object3D) => void;
-  without?: "glasses" | "hat" | "pistol" | "helmet";
+  without?: readonly ("glasses" | "hat" | "pistol" | "helmet")[];
   hang?: "ears";
   pass?: string;
 }
@@ -70,14 +73,16 @@ export const ROLES = {
   handlerOff: { label: "The dishonest baggage handler, off duty", body: "Male_Adult_09" },
   loader: { label: "Baggage handler", body: "Construction_Male_07", head: "Male_Adult_16", wear: (p) => (brightVest(p, YELLOW), boots(p)), hang: "ears" },
   sorter: { label: "Baggage handler", body: "Construction_Female_01", head: "Female_Adult_13", wear: (p) => (brightVest(p, YELLOW), boots(p)), hang: "ears" },
+  loaderTwo: { label: "Baggage handler", body: "Construction_Male_08", head: "Male_Adult_14", wear: (p) => (brightVest(p, YELLOW), boots(p)), hang: "ears" },
+  sorterTwo: { label: "Baggage handler", body: "Construction_Female_01", head: "Female_Adult_05", wear: (p) => (brightVest(p, YELLOW), boots(p)), hang: "ears" },
   driver: { label: "Tug driver", body: "Construction_Male_02", head: "Male_Adult_07", wear: (p) => hiVis(p, ORANGE), hang: "ears" },
   officer: { label: "Security officer", body: "Security_Male_01" },
-  screener: { label: "Security officer", body: "Security_Female_01", without: "pistol" },
+  screener: { label: "Security officer", body: "Security_Female_01", without: ["pistol"] },
   captain: { label: "Captain", body: "Pilot_Male_01" },
-  copilot: { label: "First officer", body: "Pilot_Female_01", without: "hat" },
+  copilot: { label: "First officer", body: "Pilot_Female_01", without: ["hat"] },
   steward: { label: "Cabin crew", body: "Business_Male_02" },
   stewardess: { label: "Cabin crew", body: "Business_Female_03", wear: navySkirt },
-  checkinAgent: { label: "Check-in agent", body: "Business_Female_02", without: "glasses", wear: (p) => void dyeTop(p, { top: AIRLINE.navy, contrast: 0.7 }), pass: "M. SOLBERG" },
+  checkinAgent: { label: "Check-in agent", body: "Business_Female_02", without: ["glasses"], wear: (p) => void dyeTop(p, { top: AIRLINE.navy, contrast: 0.7 }), pass: "M. SOLBERG" },
   gateAgent: { label: "Gate agent", body: "Business_Male_06", pass: "J. ABARA" },
   agent: { label: "Federal agent", body: "Business_Male_05" },
   agentTwo: { label: "Federal agent", body: "Business_Female_04" },
@@ -85,9 +90,14 @@ export const ROLES = {
   controller: { label: "Control room operator", body: "Business_Male_03" },
   clerk: { label: "Cargo clerk", body: "Business_Male_06", wear: (p) => hiVis(p, YELLOW, 1.0), pass: "T. KOVAC" },
   collector: { label: "Driver at the cargo counter", body: "Delivery_Male_01" },
+  officerTwo: { label: "Security officer", body: "Security_Male_01", head: "Male_Adult_12" },
+  officerThree: { label: "Security officer", body: "Security_Male_01", head: "Male_Adult_08" },
+  officerFour: { label: "Security officer", body: "Security_Male_01", head: "Male_Adult_07" },
+  screenerTwo: { label: "Security officer", body: "Security_Female_01", head: "Female_Adult_13", without: ["pistol", "hat"], wear: plainPatch },
+  screenerThree: { label: "Security officer", body: "Security_Female_01", head: "Business_Female_04", without: ["pistol", "hat"], wear: plainPatch },
   police: { label: "Airport police officer", body: "Police_Male_01", wear: (p) => (dark(p, [0.4, 0.42, 0.5]), darkCap(p)) },
   policeTwo: { label: "Airport police sergeant", body: "Police_Male_03" },
-  policewoman: { label: "Airport police officer", body: "Security_Female_01", head: "Female_Adult_01", without: "hat", wear: plainPatch },
+  policewoman: { label: "Airport police officer", body: "Security_Female_01", head: "Female_Adult_01", without: ["hat"], wear: plainPatch },
   tactical: { label: "Armed response officer", body: "Police_Female_01" },
   agentVest: { label: "Federal agent in a police vest", body: "Police_Male_06" },
   medic: { label: "Paramedic", body: "Medical_Male_02" },
@@ -96,12 +106,12 @@ export const ROLES = {
   firefighterTwo: { label: "Airport firefighter", body: "Fire_Male_03" },
   marshaller: { label: "Aircraft marshaller", body: "Construction_Male_02", head: "Male_Adult_08", wear: (p) => hiVis(p, YELLOW), hang: "ears" },
   border: { label: "Passport officer", body: "Security_Male_01", head: "Male_Adult_14" },
-  borderTwo: { label: "Passport officer", body: "Security_Female_01", head: "Business_Female_04", without: "pistol", wear: plainPatch },
+  borderTwo: { label: "Passport officer", body: "Security_Female_01", head: "Business_Female_04", without: ["pistol"], wear: plainPatch },
   customs: { label: "Customs officer", body: "Security_Male_01", head: "Male_Adult_17" },
   towerController: { label: "Tower controller", body: "Business_Male_06", head: "Male_Adult_12", pass: "S. LINDQVIST" },
   towerControllerTwo: { label: "Tower controller", body: "Business_Female_04", pass: "E. MARSH" },
-  mechanic: { label: "Aircraft mechanic", body: "Construction_Male_08", without: "helmet", head: "Male_Adult_04", wear: (p) => (brightVest(p, ORANGE), boots(p)) },
-  cleaner: { label: "Cleaner", body: "Construction_Female_01", without: "helmet", head: "Female_Adult_09", wear: (p) => (brightVest(p, YELLOW), boots(p)) },
+  mechanic: { label: "Aircraft mechanic", body: "Construction_Male_08", without: ["helmet"], head: "Male_Adult_04", wear: (p) => (brightVest(p, ORANGE), boots(p)) },
+  cleaner: { label: "Cleaner", body: "Construction_Female_01", without: ["helmet"], head: "Female_Adult_09", wear: (p) => (brightVest(p, YELLOW), boots(p)) },
   hijacker: { label: "The hijacker", body: "Male_Adult_11" },
   passenger1: { label: "Passenger", body: "Male_Adult_02" },
   passenger2: { label: "Passenger", body: "Male_Adult_03" },
@@ -109,13 +119,30 @@ export const ROLES = {
   passenger4: { label: "Passenger", body: "Male_Adult_06" },
   passenger5: { label: "Passenger", body: "Male_Adult_12" },
   passenger6: { label: "Passenger", body: "Male_Adult_14" },
-  passenger7: { label: "Passenger", body: "Male_Adult_17" },
+  passenger7: { label: "Passenger", body: "Male_Adult_17", wear: noChestPrint },
   passenger8: { label: "Passenger", body: "Female_Adult_01" },
   passenger9: { label: "Passenger", body: "Female_Adult_05" },
   passenger10: { label: "Passenger", body: "Female_Adult_06" },
   passenger11: { label: "Passenger", body: "Female_Adult_08" },
   passenger12: { label: "Passenger", body: "Female_Adult_09" },
   passenger13: { label: "Passenger", body: "Female_Adult_12" },
+  passenger14: { label: "Passenger", body: "Female_Adult_13" },
+  passenger15: { label: "Passenger", body: "Male_Adult_07" },
+  passenger16: { label: "Passenger", body: "Male_Adult_08" },
+  passenger17: { label: "Passenger", body: "Male_Adult_16" },
+  passenger18: { label: "Passenger", body: "Female_Adult_02" },
+  passenger19: { label: "Passenger", body: "Female_Adult_03" },
+  passenger20: { label: "Passenger", body: "Female_Adult_04" },
+  passenger21: { label: "Passenger", body: "Female_Adult_07" },
+  passenger22: { label: "Passenger", body: "Female_Adult_11" },
+  passenger23: { label: "Passenger", body: "Female_Adult_14" },
+  passenger24: { label: "Passenger", body: "Female_Adult_15" },
+  passenger25: { label: "Passenger", body: "Female_Adult_17" },
+  passenger26: { label: "Passenger", body: "Male_Adult_01" },
+  passenger27: { label: "Passenger", body: "Male_Adult_05" },
+  passenger28: { label: "Passenger", body: "Male_Adult_20" },
+  passenger29: { label: "Passenger", body: "Male_Adult_13" },
+  passenger30: { label: "Passenger", body: "Business_Male_03" },
   child1: { label: "Child", body: "Female_Child_01" },
   child2: { label: "Child", body: "Male_Child_01" },
 } as const satisfies Record<string, Role>;
@@ -166,6 +193,42 @@ function hang(person: THREE.Object3D, boneName: string, thing: THREE.Object3D, a
   bone.attach(thing);
 }
 
+async function wearPack(person: THREE.Object3D, colour: string) {
+  person.updateMatrixWorld(true);
+  const [neck, spine] = ["Neck", "Spine2"].map((name) => person.getObjectByName(`mixamorig${name}`)!);
+  const body = person.getObjectsByProperty("isSkinnedMesh", true);
+  const y0 = neck!.getWorldPosition(new THREE.Vector3()).y;
+  const ray = new THREE.Raycaster();
+  const touch = (from: V3, to: V3, otherwise: number, axis: "y" | "z") => {
+    ray.set(new THREE.Vector3(...from), new THREE.Vector3(...to));
+    return ray.intersectObjects(body, false)[0]?.point[axis] ?? otherwise;
+  };
+  const behind = Math.min(...[0.14, 0.24, 0.34].map((d) => touch([0, y0 - d, -1], [0, 0, 1], -0.12, "z")));
+  const thing = await built((k) => {
+    k.at(0, y0 - 0.53, behind - 0.1, Math.PI, () => bag(k, { kind: "backpack", size: [0.31, 0.49, 0.25], colour, seed: Math.round(y0 * 100) }));
+    for (const s of [-1, 1]) {
+      const line: V3[] = [];
+      const face: V3[] = [];
+      for (const [i, d] of [0.35, 0.28, 0.21, 0.14, 0.09].entries()) {
+        const x = s * (0.135 - i * 0.012);
+        line.push([x, y0 - d, touch([x, y0 - d, 1], [0, 0, -1], 0.12, "z") + 0.006]);
+        face.push([0, 0, 1]);
+      }
+      for (const z of [0.03, -0.02, -0.06]) {
+        const x = s * 0.09;
+        line.push([x, touch([x, y0 + 0.4, z], [0, -1, 0], y0 - 0.03, "y") + 0.006, z]);
+        face.push([0, 1, z < 0 ? -0.4 : 0.4]);
+      }
+      line.push([s * 0.08, y0 - 0.1, behind - 0.02]);
+      face.push([0, 0, -1]);
+      k.strap("fabric#17181a", line, 0.05, face, 0.008);
+      k.pipe("fabric#17181a", [line[0]!, [s * 0.172, y0 - 0.41, 0.02], [s * 0.12, y0 - 0.46, behind - 0.03]], 0.008, { bend: 0.05, sides: 6 });
+    }
+  });
+  person.updateMatrixWorld(true);
+  spine!.attach(thing);
+}
+
 async function wearPass(person: THREE.Object3D, holder: Holder) {
   person.updateMatrixWorld(true);
   const [neck, spine] = ["Neck", "Spine2"].map((name) => person.getObjectByName(`mixamorig${name}`)!);
@@ -198,8 +261,7 @@ export async function makePerson(name: RoleName, size = 1024, indoors = false): 
     swapHead(person, await castPerson(worldUrl(`cast/${role.head}.glb`), look));
     matchSkinTone(person);
   }
-  const without = role.without ?? (role.hang === "ears" ? "helmet" : undefined);
-  if (without) for (const o of person.getObjectsByProperty("isSkinnedMesh", true)) if ((o as unknown as THREE.SkinnedMesh<THREE.BufferGeometry, THREE.Material>).material.name.endsWith(`_${without}`)) o.removeFromParent();
+  for (const without of role.without ?? (role.hang === "ears" ? ["helmet"] : [])) for (const o of person.getObjectsByProperty("isSkinnedMesh", true)) if ((o as unknown as THREE.SkinnedMesh<THREE.BufferGeometry, THREE.Material>).material.name.endsWith(`_${without}`)) o.removeFromParent();
   role.wear?.(person);
   person.name = role.label;
   if (role.hang === "ears" && !indoors) hang(person, "Head", await built((k) => earDefenders(k)), [0, 0.075, 0.015]);
@@ -220,6 +282,7 @@ export interface Extra {
   cues?: (Cue & { act: Act })[];
   seed?: number;
   size?: number;
+  pack?: string;
   indoors?: boolean;
   rides?: string;
   pose?: (body: Puppet, t: number, person: Performer) => void;
@@ -240,6 +303,7 @@ export async function makePeople(extras: readonly Extra[], vehicles: readonly (r
   const everyone = await Promise.all(
     extras.map(async (x, i) => {
       const person = await makePerson(x.role, x.size, x.indoors);
+      if (x.pack) await wearPack(person, x.pack);
       const vehicle = x.rides ? vehicles.find(([, label]) => label === x.rides)?.[0] : undefined;
       if (x.rides && !vehicle) throw new Error(`airport: ${person.name} rides "${x.rides}", which is not in this area`);
       const seat = new THREE.Group();

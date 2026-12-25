@@ -166,7 +166,7 @@ export function forwardHold(k: Kit) {
         return [x + Math.cos(p) * 0.07 * Math.cos(t), C - 0.012 - Math.sin(p) * 0.045, s + Math.cos(p) * 0.07 * Math.sin(t)] as const;
       }), 0.0022, { bend: 0.01, sides: 6 });
     };
-    if (i % 2 === 0) lamp(i % 4 ? 0.7 : -0.7, (a + b) / 2);
+    if (i % 2 === 0 || a > HOLD.net - 0.4) lamp(i % 4 ? 0.7 : -0.7, (a + b) / 2);
   }
   k.box(TAPE, 0.05, 0.003, s1 - s0, 0, C - 0.004, (s0 + s1) / 2, { bevel: 0.0008 });
   for (const side of [-1, 1]) k.box("alu#b7b8b3", 0.035, 0.035, s1 - s0, side * 1.492, C - 0.033, (s0 + s1) / 2, { bevel: 0.004 });
@@ -235,15 +235,16 @@ function doorway(k: Kit) {
 
 export function stowedBags(k: Kit) {
   const random = mulberry32(23);
+  const mix = [2, 11, 5, 10, 7, 12, 6, 8, 2, 1, 11, 4, 10, 0];
   let n = 0;
   for (let s = HOLD.net + 0.34; s < HOLD.s1 - 0.2; s += 0.5)
     for (const side of [-1, 1]) {
       let y: number = F;
       for (let layer = 0; layer < 3; layer++) {
-        const spec = { ...BAGS[(n * 5 + 2) % BAGS.length]!, seed: 700 + n };
+        const spec = { ...BAGS[mix[n % mix.length]!]!, seed: 700 + n };
         n++;
         const tall = spec.kind === "duffel" || spec.kind === "box" ? spec.size[1] : spec.size[2];
-        if (y + tall > C - 0.06) break;
+        if (y + tall > C - 0.18) break;
         const x = side * (0.4 + layer * 0.07) + (random() - 0.5) * 0.06;
         const at = y;
         k.at(x, at, s + (random() - 0.5) * 0.05, (random() - 0.5) * 0.16 + (random() < 0.4 ? Math.PI : 0), () => lyingBag(k, spec));

@@ -23,7 +23,7 @@ import {
   xrayPicture,
 } from "../things/security";
 import { clipboard, gelStand, gloveBox, heapedCoat, notice, paperCup, radio, signPost, sprayBottle, standMat, stepStool, trayLoad, wasteBin, wornFloor } from "../things/clutter";
-import { BAGS, bag, lyingBag } from "../things/luggage";
+import { BAGS, bag, lyingBag, openCase } from "../things/luggage";
 
 export const SECURITY = { width: 24, depth: 30, ceiling: 5.2, lanes: [3.4, 9.1, 14.8, 20.5], xrayZ: 14.5 } as const;
 
@@ -46,6 +46,7 @@ export async function security(renderer: THREE.WebGLRenderer, opts: { baked?: bo
   queue(stage);
   signs(stage);
   inUse(k);
+  openCase(stage, { ...BAGS[10]!, seed: 41 }, [SECURITY.lanes[1] + 1.12, 0.862, SECURITY.xrayZ - XRAY.length / 2 - 2.7], Math.PI / 2);
   return stage.finish(renderer, SECURITY_SPEC, opts);
 }
 
@@ -207,7 +208,7 @@ function inUse(k: Kit) {
       k.at(0, LANE_TOP + 0.004, entry + 3.75, 1.5 + i * 0.05, () => lyingBag(k, { ...BAGS[[8, 9, 10, 13][i]!]!, seed: 801 + i }));
       k.at(0.98, 0.865, leave - 2.1, 0.2, () => gloveBox(k, i % 2 ? "#2f6ea3" : "#7a4a86"));
       k.at(1.38, 0.865, leave - 2.05, 0.6, () => sprayBottle(k));
-      k.at(1.15, 0.865, leave - 2.75, 0.15 + i * 0.2, () => clipboard(k, i + 3));
+      k.at(1.05, 0.865, leave - 3.12, 0.15 + i * 0.2, () => clipboard(k, i + 3));
       k.at(1.42, 0.865, leave - 3.1, 0.9, () => radio(k));
       k.at(1.1, 0.785, z + 0.42, 0.2, () => paperCup(k));
       if (i % 2) k.at(1.02, 0.785, z - 0.62, 1.2, () => radio(k));
