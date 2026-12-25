@@ -21,6 +21,7 @@ interface Surface {
   smudge?: number;
   hex?: boolean;
   turned?: boolean;
+  mown?: number;
   grey?: number;
   contrast?: number;
   side?: THREE.Side;
@@ -51,6 +52,7 @@ const SURFACES: Record<string, Surface> = {
   block: { colour: "concrete_wall_008/concrete_wall_008_diff_2k.jpg", normal: "concrete_wall_008/concrete_wall_008_nor_gl_2k.jpg", rough: "concrete_wall_008/concrete_wall_008_arm_2k.jpg", mean: srgb(131 / 255), meanRough: 188 / 255, tile: 2.71, roughness: 0.85, wear: 0.8, grey: 0.7 },
   asphalt: { colour: "asphalt_pit_lane/asphalt_pit_lane_diff_1k.jpg", normal: "asphalt_pit_lane/asphalt_pit_lane_nor_gl_1k.jpg", mean: 0.0483, tile: 2, roughness: 0.86, wear: 0.9, hex: true, grey: 1 },
   grass: { colour: "Grass004/Grass004_Color.jpg", normal: "Grass004/Grass004_NormalGL.jpg", mean: 0.1, tile: 1.4, roughness: 0.95, wear: 1, hex: true, grey: 0.4, contrast: 0.7 },
+  mown: { colour: "Grass004/Grass004_Color.jpg", normal: "Grass004/Grass004_NormalGL.jpg", mean: 0.1, tile: 1.4, roughness: 0.95, wear: 1, hex: true, grey: 0.4, contrast: 0.7, mown: 8.5 },
   turf: { colour: "aerial_grass_rock/aerial_grass_rock_diff_2k.jpg", normal: "aerial_grass_rock/aerial_grass_rock_nor_gl_2k.jpg", rough: "aerial_grass_rock/aerial_grass_rock_arm_2k.jpg", mean: 0.127, meanRough: 206 / 255, tile: 15, roughness: 0.92, wear: 1, hex: true, normalScale: 1.4 },
   gravel: { colour: "gravel_ground_01/gravel_ground_01_diff_2k.jpg", normal: "gravel_ground_01/gravel_ground_01_nor_gl_2k.jpg", rough: "gravel_ground_01/gravel_ground_01_arm_2k.jpg", mean: 0.2475, meanRough: 222 / 255, tile: 3, roughness: 0.92, wear: 0.8, hex: true },
   roof: { colour: "grey_roof_01/grey_roof_01_diff_2k.jpg", normal: "grey_roof_01/grey_roof_01_nor_gl_2k.jpg", rough: "grey_roof_01/grey_roof_01_arm_2k.jpg", mean: 0.107, meanRough: 218 / 255, tile: 5.5, roughness: 0.88, wear: 0.8, normalScale: 1.3 },
@@ -374,6 +376,28 @@ function applySkinDirt(material: THREE.MeshStandardMaterial) {
   });
 }
 
+function applyMowing(material: THREE.MeshStandardMaterial, width: number) {
+  addMaterialHook(material, {
+    id: "airport-mown",
+    key: "airport-mown",
+    uniforms: {},
+    onBeforeCompile(shader) {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        "#include <roughnessmap_fragment>",
+        `#include <roughnessmap_fragment>
+{ float across = vWearPos.x + 1.2 * wearNoise(vec3(vWearPos.z * 0.02, 3.0, floor(vWearPos.x / ${(width * 2).toFixed(1)})));
+  float lane = abs(fract(across / ${(width * 2).toFixed(1)}) - 0.5) * 2.0;
+  float soft = fwidth(across) / ${width.toFixed(1)};
+  float up = smoothstep(0.5 - 0.04 - soft, 0.5 + 0.04 + soft, lane) - 0.5;
+  float field = wearNoise(vec3(vWearPos.x * 0.011, 1.0, vWearPos.z * 0.007)) - 0.5;
+  float dry = smoothstep(0.52, 0.8, wearNoise(vec3(vWearPos.x * 0.045, 5.0, vWearPos.z * 0.03)) * 0.65 + wearNoise(vec3(vWearPos.x * 0.31, 7.0, vWearPos.z * 0.27)) * 0.35);
+  diffuseColor.rgb *= 1.0 + up * 0.14 + field * 0.35;
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.55, 1.25, 1.05), dry * 0.7); }`,
+      );
+    },
+  });
+}
+
 const WHITE = [1, 1, 1] as const;
 
 function lightLamp(m: THREE.MeshBasicMaterial, radiance: THREE.Color) {
@@ -432,5 +456,6 @@ async function makeMaterial(key: string, mood: readonly [number, number, number]
   m.userData.plainRoughness = s.roughness;
   applyWear(m, s.wear ?? 0, s.smudge ?? 1);
   if (key === "airframe") applySkinDirt(m);
+  if (s.mown) applyMowing(m, s.mown);
   return m;
 }
