@@ -248,7 +248,7 @@ export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
     stands("loaderTwo", 32.4, 4.45, AWAY, "lift"),
     stands("sorterTwo", 18.6, 8.68, 0, "stand", { pose: grips([18.86, 1.1, 9.26], [18.34, 1.1, 9.26], [0, -0.1, 1]) }),
     walks("driver", [25.5, 12], [43, 12]),
-    stands("agent", 6.1, 26.6, RIGHT, "arms"),
+    stands("agent", 5.3, 27.25, AWAY, "arms"),
     sits("officer", 1.1, 30, AWAY - 0.1, TASK),
   ],
   checkin: [
