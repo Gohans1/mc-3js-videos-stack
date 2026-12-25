@@ -48,8 +48,8 @@ Commit `fd519669`, 40 folders. Details: [voyager-so__physika.md](../../../refere
 
 | Folder | Verdict | Basis | Why |
 | --- | --- | --- | --- |
-| `engine` with `solvers` | **take ideas** | read | `fracture`, `dust` and `debris`, for category 3. The gas, liquid, cloth and soft-body solvers were read in part: they need Vulkan and a native build |
-| `engine/core` | **take ideas** | part | `philox.h`: random numbers that depend only on a seed and a counter |
+| `engine` with `solvers` | **take ideas** | read | `fracture`, `dust`, `debris` and the parts of `rigid` they use, for category 4. The gas, liquid, cloth and soft-body solvers were read in part: they need Vulkan and a native build |
+| `engine/core` | **take ideas** | part | `philox.h`: random numbers that depend only on a seed and a counter. `effects.h`: numbers for chips, MIT or Apache-2.0 |
 | `engine/kernels`; `engine/gpu` | **leave** | part | Vulkan compute shaders of the gas, liquid and cloth solvers, and the code that runs them |
 | `engine/world`; `engine/capi` | **leave** | part | Scene bookkeeping and the C interface |
 | `engine/export` | **later** | part | Writes the VDB files that a later install would give us |
@@ -119,8 +119,8 @@ Commit `03ddbff7`, 48 folders. Details: [Simon8425__Bacuch-1565.md](../../../ref
 
 | Folder | Verdict | Basis | Why |
 | --- | --- | --- | --- |
-| `src` with `core` | **take** | read | Forest light, for category 4. The other files, such as lit air and bounced light, were read in part |
-| `src/scene` | **take** | part | `25b-trees.js` measures the crowns. The rest builds this valley |
+| `src` with `core` | **take** | read | Forest light, for category 3: `tr_body`, `tr_crownFar`, the shade map, sun pools and the light under leaves. The other files, such as lit air and bounced light, were read in part |
+| `src/scene` | **take** | part | `25b-trees.js` measures the size and colour of the crowns; their leaf density is a rule set by hand. The rest builds this valley |
 | `docs` with `plans` | **take** | read | `VEGETATION-LIGHT.md`; `BAKED-GI.md` and `FOREST.md` were read for understanding |
 | `docs/history`; `docs/perf`; `docs/timelapse`; `docs/issues` | **leave** | names | Project diary |
 | `rust` with `src`; `rust-light` with `src` | **leave** | part | Paint leaf pictures; cloud noise and light sums for this valley |

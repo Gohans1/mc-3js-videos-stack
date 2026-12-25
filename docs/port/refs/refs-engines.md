@@ -30,6 +30,17 @@ ThreeRT would win if we needed ray tracing in real time. For reference pictures 
 
 ## Categories to build, best first
 
+| Order | Category | Waits for |
+| --- | --- | --- |
+| 1 | path-trace | Materials moved to standard, physical or node materials |
+| 2 | baked-cloth | `film-physics` and `cloth.ts` ported |
+| 3 | forest-light | The joint decision with refs-nature-vfx on which tree picture stays; then forest and shadow code as shader nodes |
+| 4 | break-solids | `film-physics` ported. Its second step also waits for the first |
+| 5 | waterfall | One picture of the upstream fall; then `river` from the water survey |
+| 6 | three-r187 | `bounce.ts` and `post.ts` moving to `WebGPURenderer`. What replaces a WebGL-only part, such as `GTAONode.js` for `n8ao`, has to come together with that move, not after it |
+
+**Changed in review round 2:** forest-light and break-solids changed places. Bonded walls need a way of breaking that we do not have at all, so they cost more than we first wrote. Forest light repairs faults that show in every shot of a distant forest today.
+
 ### 1. path-trace: path-traced reference stills, inside Chrome
 
 - **Gain:** a true picture of our own scene to judge the fast renderer against. Glass, focused light, soft contact shadows and colour bouncing between objects come out right without tuning.
@@ -37,8 +48,8 @@ ThreeRT would win if we needed ray tracing in real time. For reference pictures 
 - **Evidence:** `$S\sheets\pt.jpg` shows plain drawing, 64 samples and 512 samples. The glass ball and the shadows under the feet are clearly better. The plain picture had none of our post effects, so this does not show how much better it is than a finished film frame. At 64 samples the light under the glass is still grainy.
 - **Source:** `gkjohnson/three-gpu-pathtracer` 0.0.31, commit `398074a75a0c3ea91d87579c518eb99082c49d4b`, 2026-12-09, `src/webgpu/`. Found on the way; better for us than both path tracers in the surveyed repositories. Gelatin's (`src/gpu/pathtrace.mjs`) has no glass and no lamps.
 - **Goes to:** a new `packages/film-stage/src/path-trace.ts` and a still command in live-studio.
-- **New dependency:** 749 KB unpacked. It asks for three.js 0.187.0 and `three-mesh-bvh` 0.10.1 or newer, which we pin. Optional noise removal: `oidn-webgpu` 0.7.1, 2 MB plus network weights. Not tested. Do not use it for reference pictures: it guesses.
-- **Licence:** code MIT. We take no assets from it.
+- **New dependency:** 749 KB unpacked. It asks for three.js 0.187.0 and `three-mesh-bvh` 0.10.1 or newer, which we pin. Optional noise removal: `oidn-webgpu` 0.7.1, 2.3 MB unpacked. Not tested. Do not use it for reference pictures: it guesses.
+- **Licence:** code MIT. We take no assets from it. `oidn-webgpu` is MIT too, but the network weights it needs are **Apache-2.0** and **not in the npm package**. They are Intel's, in `weights/` of `pissang/oidn-webgpu` and in `RenderKit/oidn-weights`, 0.6 to 7.7 MB a file. If we ever use one, store it with its licence text.
 - **Ours:** the repository already has one path tracer, **Baku with Blender's Cycles**. `scripts/baku.ts lightmap-bake` writes a script that bakes indirect light into a texture, and `loadBakedLightmap` and `attachBakedLightmap` in `film-stage/src/bounce.ts` put it on a set. It needs an export of the scene and a separate program. **Keep apart, with one owner each:**
 
   | Job | Owner | Why |
@@ -73,6 +84,16 @@ ThreeRT would win if we needed ray tracing in real time. For reference pictures 
   | Hair and fur | Our strands are one ribbon copied by instanced geometry (`fur.ts:469, 599, 669`). We found no code for `InstancedBufferGeometry` in the tracer or in `three-mesh-bvh`. Expect missing hair |
   | Skin | Skinned bodies work: the code builds their search structure in the current pose. The skin shader itself is an `onBeforeCompile` change today |
 
+- **Useful inputs** (from the same `API.md`, not tried):
+
+  | Input | Use |
+  | --- | --- |
+  | `Material.matte` | Leaves an object out as a hole, to put the traced picture together with another |
+  | `SpotLight.radius`, `RectAreaLight.isCircular` | The size of a lamp, for true soft shadows. Without a size, a spotlight's shadow is hard, so give the reference the size our lamp is meant to have |
+  | `scatterStrength`, `multiscatterColor`, `scatterAnisotropy` on a physical material | Light scattered inside a see-through material. This is what a reference for skin or wax needs; without it they look like paint |
+  | `FogVolumeNodeMaterial` | Fog in a box. `maxFogBounces` starts at 0, one scatter only |
+
+- **Limits a real scene will meet:** every different node graph is built into the kernels, so a set with many materials takes longer to start. 3D, cube and array textures use up the kernels' few texture places. Our timings had one simple scene, so neither shows in them.
 - **Plan for stills:**
   - **Noise.** With `stableNoise` the seed is 0 for every render (`WaveFrontPathTracer.js:503`) and there is no public setting for another. Good for a still. In a moving shot the grain would stick to the screen like a dirty lens.
   - **Motion blur.** Take the reference at one instant, with the shutter closed, on both sides. Our shutter uses up to 64 moments a frame, and each would need the scene loaded again.
@@ -108,10 +129,12 @@ ThreeRT would win if we needed ray tracing in real time. For reference pictures 
   | Our function | What it does | Verdict |
   | --- | --- | --- |
   | `bakeSim` in `film-physics/src/bake.ts` | Bakes rigid objects only | **extend** with point tracks |
-  | `bakeVatActor`, `createVatCrowd` in `real-actor/src/crowd.ts` | Stores moving points of a person in a texture and plays them on the graphics card | **reuse the playing side** if it fits; it already solves reading a point track by time |
+  | `bakeVatActor`, `createVatCrowd` in `real-actor/src/crowd.ts` | Stores moving points of a person in a texture and plays them on the graphics card | **reuse the playing side** if it fits; it already solves reading a point track by time. It uses one texture column for each point, so expect a limit near 8,192 points |
   | `createDrapedTablecloth` in `film-props/src/cloth.ts` | Shapes folds with a formula; touches nothing | **replace** where the simulated one looks better |
   | `createWovenDrape`, same file | Formula folds, with weave, hem and three looks: linen, silk, wool | **extend**: keep its looks, swap the shape. The new fabric table adds the way cloth moves, not a second set of looks |
-  | `createFlagCloth`, `createCurtains`, `createMastFlag`, `createWallFlag`, `createVerticalBanner`, same file | Formula flags and curtains | **keep apart** for things that touch nothing |
+  | `createQuilt`, same file | A bed cover whose folds follow a grip and a body by formula | **extend**: keep its look and stitching, take the shape from the bake. The sheet, quilt and comforter rows of the fabric table fit it |
+  | `createClothTable` in `outdoor-kit.ts`, a second name for `createPleatedTableclothMeshes` in `cloth.ts` | A pleated tablecloth by formula | **keep apart** for tables that nobody touches. Drop the second name in the port |
+  | `createFlagCloth`, `createCurtains`, `createMastFlag`, `createWallFlag`, `createVerticalBanner` in `cloth.ts` | Formula flags and curtains | **keep apart** for things that touch nothing |
   | `bakeModalWindTrack` in `real-actor/src/actor-fx.ts` | One swinging part, baked, no contact | **keep apart** for small hanging parts |
   | `createSkinnedShell`, `drapeLap`, `dropHems` in `real-actor/src/wardrobe.ts` | Clothes that follow the skin | **keep apart** for tight clothes; loose skirts and capes move to the bake |
 
@@ -127,7 +150,8 @@ ThreeRT would win if we needed ray tracing in real time. For reference pictures 
 
   - **The last step makes the zero.** After every garment is solved, each layer is tested again against the corrected layers inside it and pushed out: `Panel::apply` in `ThreadFit/runtime/src/OrderedLayers.inl`, using `inspect` and `advance` in `Surfaces.cpp`, called through `ThreadFit/runtime/layers.py` (`solve`).
   - **Its limits, from the same page:** contact goes one way; the inner layer never feels the outer one. There is no promise about cloth touching itself. Open edges, layers that change order, and a long skirt caught between the legs need other tests. The example has no arms, hands or hair.
-  - **In Rapier:** `SoftBodyDesc.setDominanceGroup` should let an inner layer push an outer one without being pushed back. **Untested.** The check and correction step is our own code either way.
+  - **In Rapier: bake the layers one after another.** First the inner layer alone. Then the outer one, with the inner layer as a moving shape that nothing can push: its stored points are played back through `setParticleKinematicTarget`. That is ThreadFit's order, and it costs one bake for each layer. The check and correction step is our own code. Untested.
+  - **Do not count on `SoftBodyDesc.setDominanceGroup`.** The setting reaches only the stand-in body that meets rigid things (`soft_body_set_proxies.rs:180`, read in `soft_contact_assembly_body_contacts.rs:231`). The two files for cloth against cloth, `soft_contact_assembly_vertex_contacts.rs` and `soft_contact_assembly_edge_contacts.rs`, never ask for it and take the weight of the points from both sides. So between two cloths it probably does nothing (read, not run).
 - **Clothes on actors:** no surveyed source gives this ready-made.
   - Body shapes: capsules placed on the bones of a Rocketbox person, to be written and fitted by us.
   - A fine garment on a coarse simulated net: try Rapier's own `SoftMeshBinding` with mode `Skinned` first. ThreadFit's `control_map` (`ThreadFit/threadfit.py`) and `link_pattern` (`threadfit_materials/pattern.py`) solve the same problem for panels cut flat, and are worth reading.
@@ -153,7 +177,55 @@ ThreeRT would win if we needed ray tracing in real time. For reference pictures 
   2. **Two layers** over walking legs, with the layer order and the correction step: no triangle of one crosses the other in any stored frame. Test triangles, not points.
   3. One real Rocketbox person with one loose garment, tested triangle against triangle.
 
-### 3. break-solids: solid things that break
+### 3. forest-light: forests lit like real forests
+
+- **Gain:** dark gaps between trees, dark inner leaves, and light only where the sun really reaches.
+- **Evidence:** Bacuch-1565 ran here without errors at 17.7 ms a frame, 1600×900. Its woods look close to real: `$S\sheets\bacuch.jpg`.
+- **Three faults in our code now,** in `buildImpostorForest`, `packages/film-stage/src/forest.ts`:
+
+  | Fault | Repair |
+  | --- | --- |
+  | Line 422 adds light shining through leaves without asking whether the tree is in shadow. The grass in `nature.ts:6420` does ask | Small: hold it down by the shadow, once the tree receives one. For the sun on the crown itself see "Own crown and shadow" below: there it must not be a product |
+  | Line 474 sets `receiveShadow = false`, so a distant tree never lies in any shadow | The switch alone helps only where something already throws a shadow into the shadow maps, which reach 120 m by default |
+  | Line 473 sets `castShadow = false`, so distant trees **never shade each other** | A shadow caster for tree pictures, with its own depth material |
+
+- **We have such a caster, but only for the other kind of tree picture.** `buildOctahedralImpostorForest` in `impostor-octahedral.ts` has a `customDepthMaterial` that turns the tree picture to the lamp and cuts out its leaves (lines 709 to 740 and 928). It reads an **octahedral** atlas: pictures from all directions, with depth. `buildImpostorForest` uses a **turntable** atlas: by default eight pictures around at three heights, colour and normal only. So the caster cannot be moved across; one of these two has to be built:
+
+  | | A. Write a caster for the turntable atlas | B. Move forests to the octahedral pictures |
+  | --- | --- | --- |
+  | To write | A new vertex and depth shader that picks the turntable picture from the sun's side | One mesh for each kind of tree in each 260 m piece of land; the fade by distance for each tree, in the picture and in its shadow; tests moved over |
+  | Lost | Nothing of today | Several kinds in one mesh, 260 m pieces, fade by distance, light in the crown and through leaves. Today it has one kind, one mesh and one fade for the whole forest |
+  | Already there | Nothing | Shadow for sun and lamps, depth in the picture, wind in the shadow |
+  | Weak point | No depth is stored, so each tree throws the shadow of a flat board through its own middle, and half of the crown lies behind that board. Storing depth means changing the bake too. The highest picture is taken at 58°, so a higher sun gets the wrong outline | More draw calls: kinds times pieces instead of pieces. One atlas for each kind |
+  | At the end | Two kinds of tree pictures stay in the repository | One kind stays |
+
+  **Recommended: B.** The largest loss, the light in the crown, is no loss: this category replaces that light anyway. The other three are loops and one fade. A also has to change the bake before its shadows are any good, and the flat board is what makes the double darkening below worst. Bacuch stores depth for the same purpose (`FS_CARD_SUN` in `src/scene/25b-trees.js`). refs-nature-vfx owns the tree models and says "keep" for both kinds, so this is a joint decision; nothing here starts before it. All of this was read in the code, not drawn. Films were not searched for uses of either kind.
+- **Then add,** in this order, from Bacuch-1565 commit `03ddbff79ea4b946e4ae0f37df170e9a0f136f20`:
+  1. **Light lost inside the crown:** `tr_body` in `src/core/07b-evaluate.js`. Each crown is an egg shape. Its **size, middle and colour** are measured from the leaves of the tree model (`src/scene/25b-trees.js:684`). Its **leaf density is not measured**: it is a rule set by hand, 7.0 for needle trees, otherwise from 2.6 for a tree of 1.5 m to 7.5 for one of 12 m. Start with that rule; counting the leaf area of our own models would be better and is our own idea. The **sun** fades with the length of its way through the egg. The **sky** does not: it depends only on how deep and how low a leaf sits in the crown. This function can be taken nearly as it is.
+     - **Own crown and shadow: the smaller of the two, never the product.** Once trees throw shadows, a tree's own shadow falls on the crown that `tr_body` has already darkened. For crowns from 36 m on, fully from 50 m, Bacuch uses `tr_crownFar` (`07b-evaluate.js:169`, called in line 351, switched on in `05e-light-desk.js`): `t1 = min(sun, other)`, where `sun` is what the own crown lets through and `other` is the shadow at that spot. **The distant woods in our evidence picture are lit by this function**, not by `tr_leafLight`.
+     - **`other` is not a yes-or-no shadow.** `tr_deep` (line 25) reads how many metres the spot lies behind the first thing in the sun's way, and lets the light fade over those metres. With our ordinary shadow, which answers only lit or dark, the smaller value would be "dark" for the whole far half of a tree standing alone. So the shadow map must be read as a depth. Should a lone tree still get darker, leave out what lies inside its own egg.
+     - **The second light step.** `t2 = pow(sun, 0.35) * other`: light handed on from leaf to leaf. It fades more slowly than the sun and is dim green. It fills the depth of the crown, which is otherwise black.
+  2. **Shade over kilometres:** `src/core/06a-crest.js`, one map of how high the shade of hills and trees stands.
+  3. **Sun pools on the ground:** `src/core/05f-pools.js`. A pool is a hole in the leaves, so **the near trees must change too**: Bacuch also removes the leaves above a pool from the shadow pass (`sk_gapAt` in `06a-crest.js`, used in `FS_SUN` and `FS_CARD_SUN` in `25b-trees.js`). Our near trees throw their shadows through `customDepthMaterial` in `nature.ts:1189`, and that is where the same test goes.
+  4. **Light through thin roofs of leaves:** two effects in `06a-crest.js`, both used in `src/core/07-lighting.js`. `sk_leaves` with `sk_canopy` gives a soft green light on the ground under thin crowns and next to none under thick ones. `sk_pinholes` draws the small round pictures of the sun that fall through holes too fine for any shadow map. **This category owns both.** They need one more layer in the map of step 2: how many leaves lie between a spot and the sun. The round spots are a formula of place and time, so a frame stands alone.
+  5. `docs/plans/VEGETATION-LIGHT.md`: 13 common faults and target brightness numbers, as a check list for `skill-data/lighting`. Its fault 1 is the missing caster above.
+- **Idea only:** `tr_leafLight`, the colour of a lit leaf near by, and `tr_crownFar`, the light of a distant crown. Both lean on many functions and settings of that one valley. From `tr_crownFar` take the two rules above; read the rest, write ours.
+- **Not first:** `src/core/06f-crown-bricks.js`, blocks of stored light for each kind of tree. Upstream has it **switched off** (`src/core/05d-desk-prevod.js`), so the good pictures were made without it.
+- **Goes to:** `forest.ts`, `shadows.ts`, `impostor-octahedral.ts` and the near-tree caster in `nature.ts`.
+- **New dependency:** none. **New work:** the forest on the other tree pictures, a shadow map read as depth, and the shade map with its leaf layer. These are new passes, not switches.
+- **Licence:** code MIT, Simon8425. `07-lighting.js` also credits `iso-rpg-engine`, MIT, SamG-Coder: keep both notices. Assets are mixed CC BY 4.0, CC0 and OFL; none taken.
+- **Ours:** the crown light in `forest.ts` is a round normal and a baked facing mask, with no loss through the crown: **replace** its light. Its turntable pictures go too if the joint decision is B. `bakeCanopySkylightVertexColors` in `impostor-octahedral.ts` stores sky light in the corners of near trees: **keep apart**, it covers near trees and sky only. `applyLeafLighting` in `nature.ts`: **extend** with the same crown loss, so near and far trees match. `createCascadedSun` in `shadows.ts`: **extend** with the shade map beyond its last ring. The `forestCanopy` pattern in `gobo.ts` paints false sun spots with a lamp: **keep apart** for shots without real trees. Where real trees stand, `sk_pinholes` and `sk_canopy` do it; never both.
+- **One frame alone:** yes. The crown light is a formula. The shade map depends only on the place of the sun, the land and the trees, so it is built again when the sun moves. Cost in our renderer not measured, neither for the caster nor for the map.
+- **Compare:** the same forest from outside and inside, before and after, beside a photograph.
+- **Needs from the port:** the forest and shadow code as shader nodes.
+- **Doubts:** Bacuch is WebGL 2, so its shaders must be rewritten. Its light settings were tuned for one valley.
+- **Must pass:**
+  1. Two distant trees in line with the sun: the second is darker with the first than without it.
+  2. A tree seen near and then as a picture keeps its brightness and its shadow at the change.
+  3. **A tree standing alone does not get darker when its own caster is switched on.**
+  4. The time for one frame with and without the caster and the map.
+
+### 4. break-solids: solid things that break
 
 - **Gain:** walls, vases, statues and furniture that break into solid pieces, with dust and sound at the right place and moment.
 - **Evidence:** `$S\sheets\wall.jpg`: a ball punches a hole and rubble piles up. It looks right, with 120 loose pieces at 0.6 ms a step.
@@ -166,67 +238,54 @@ ThreeRT would win if we needed ray tracing in real time. For reference pictures 
   | Hollow vase, 150 | 4 of 109, 0.07% | 12 of 107, 8.96% |
   | Hollow vase, 40 (a reviewer's run of the same script) | 3 of 38, 1.10% | not reported |
 
+  The cutting code was read for round 2. Four things follow for `fracture.ts`:
+  - **It gives no list of neighbours.** `DestructibleMesh.fracture` returns bare pieces. Which pieces touch, and over what area, we work out ourselves; bonds need it. The two sides of a cut are triangulated separately, so compare outlines, not triangles.
+  - **The number of pieces is not the number asked for.** Cut points are thrown into the box around the shape, so some hit nothing, and a cell in several parts becomes several pieces.
+  - **A failed cut is not reported as an error.** The code that fills a cut face can give up halfway. It writes the warning "Failed to find final triangle" and returns the piece all the same. That may be where the open pieces in the table come from.
+  - **Smaller pieces near the hit are built in:** `impactPoint` and `impactRadius`. Leave `useApproximation` off: its own warning says that pieces may overlap. Every cell is cut from the whole shape by every other cut point, so the time grows with the square of the number.
+
   The test finds open edges. A piece that passes can still be wrong in other ways, so also check the volume. Gelatin is three to five times faster, which does not matter offline. **three-pinata picks a random seed unless it gets `seed` or `seedPoints`: always give one.**
 - **Source for behaviour:** ideas from Physika v0.3.0, commit `fd5196690951ca2f7f37dbda4e9d7b92daf68116`:
+  - **An unbroken object is one body.** Physika does not hold its pieces together with joints. It takes the bodies of all bonded pieces away and makes **one rigid body that carries all their shapes** ("weld their bodies into one rigid compound until failure", `docs/standalone.md`; `assemble`, `partition` and `build` in `engine/solvers/fracture/glue.cpp`). So a standing wall cannot sag, shake or wedge. A group that is bonded to the ground does not move at all.
+  - **Loads are worked out on the bonds, beside the physics.** After each step, the forces of the contacts are handed to the pieces they touched. `equilibrium.h` then finds the force and the turning in every bond, so that every piece is in balance (`load` in `glue.cpp`).
   - **Bond strength grows with the shared area.** The rule is one line in `python/physika/scene.py`: strength × stress of the material × area. The shared area is worked out in `engine/solvers/fracture/cut.cpp`.
-  - **Which bonds fail:** `engine/solvers/fracture/glue.cpp` and `equilibrium.h` balance force and turning over all pieces, and break the overloaded bonds.
+  - **Then the body is split.** Overloaded bonds go. The old body is removed, and every group that still holds together becomes a new body in the same place (`rebuild`). It gets the turning speed of the old one, and the speed the old one had at the new middle.
+  - **What was fixed to the ground needs one more rule.** Such a body has no speed to hand on, and the ball has already bounced off it. `release` gives the freed pieces the push the ball lost, never more than the ball lost in momentum and energy.
   - **Rough break faces that still match, and smaller pieces near the hit:** `surface.cpp`, `cut.cpp`, `impact.h`.
-  - **Each broken bond is an event** that starts chips, dust and sound: `engine/solvers/dust/event.h`, `solids.cpp`, `powder.h`, `engine/solvers/debris/chips.cpp`.
+  - **Each broken bond is an event** with place, time, speed and impulse (`rupture` in `glue.cpp`, `engine/solvers/dust/event.h`). It makes chips and dust only once the two sides really come apart; a bond can fail while others still hold the pieces together. The area is looked up from the bond.
+  - **Chips** (`engine/solvers/debris/chips.cpp`): number, size and start speed come from the event and a seed. They fly step by step, bounce off the moving pieces and come to rest, but never push anything. No gas solver is involved.
+  - **Dust:** `powder.h` only says **how much** dust: so many kg for each m² of new face and for each joule. Its movement is made by the gas solver (`engine/solvers/smoke/module.cpp`), which we do not take. `solids.cpp` is not dust: it holds the moving shapes that chips and smoke bump into.
+- **In Rapier:** many colliders on one `RigidBody`, fixed if the group is bonded to the ground. After each step read the contacts of each collider (`World.contactPair`: place, push and friction). On a break: remove the body, make one body for each group with the same colliders in the same places, set `linvel` to v + ω × (new middle − old middle) and keep `angvel`. Read, not run.
+- **Build it in two steps:**
+  1. **One body, and bonds near the hit fail:** compound, split, handing on the motion, events. Our own shortcut: the strength is compared with the push on the piece that was hit and its neighbours. No balance over the whole object.
+  2. **Balanced loads,** when a film needs a wall that falls because its foot was taken away. This is the costly part: upstream's `glue.cpp` and `equilibrium.h` have 1,929 lines, about 380 of them only to share the weight between the places an object rests on.
 - **Goes to:** a new `packages/film-physics/src/fracture.ts`.
 - **New dependency:** `@dgreenheck/three-pinata`, 339 KB.
-- **Licence:** three-pinata MIT. Physika `engine/` and `python/` MIT or Apache-2.0, and only ideas are used. **Its `blender/` folder is GPL-3.0-or-later, and the numbers for each material live there**: `FRACTURE` (density and breaking stress), `SURFACE` (roughness) and `DEBRIS` in `blender/physika/schema.py`. Do not copy them, and do not use them to tune ours. Our breaking stresses come from an independent source, such as a building code or a materials handbook, and `fracture.ts` names that source beside each number. Roughness is tuned by eye against photographs. No assets taken.
+- **Licence:** three-pinata MIT. Physika `engine/` and `python/` MIT or Apache-2.0, and only ideas are used. **Its `blender/` folder is GPL-3.0-or-later, and two sets of numbers live there**: `FRACTURE` (density and breaking stress) and `SURFACE` (roughness) in `blender/physika/schema.py`. Do not copy them, and do not use them to tune ours. The numbers for **chips** and **dust** may be used, with the notice: they also stand in `engine/core/effects.h` (`debris_profiles`) and `engine/solvers/dust/powder.h`, and both files say MIT or Apache-2.0. Our breaking stresses come from an independent source, such as a building code or a materials handbook, and `fracture.ts` names that source beside each number. Roughness is tuned by eye against photographs. No assets taken.
 - **Ours:**
 
   | Our function | What it does | Verdict |
   | --- | --- | --- |
-  | `createSim`, `bakeSim` in `film-physics/src/bake.ts` | Joints that break by force, hit or distance (`breakAt`, `breakOnImpact`, `breakDistance`). Nothing in our packages cuts a solid shape | **extend** |
+  | `bakeSim` in `film-physics/src/bake.ts` | One loop that steps the world and stores one track for each body named before the start. Nothing in our packages cuts a solid shape | **extend** with a new thing: a bonded group. During the bake its body is split and made again; it stores one track for each **piece**, through all splits. Not a second loop |
+  | The joints that break in the same file (`breakAt`, `breakOnImpact`, `breakDistance`) | They hold two moving bodies together until a limit | **keep apart** for hinges, ropes and hanging things. **Do not build walls from them** |
   | `extractAudioCues` in `audio.ts` | Sound cues from hits | **extend** with break events |
   | `shatterMesh` in `film-stage/src/decals.ts` | Breaks flat panes | **keep apart** for glass, where its cracks look more like real glass |
   | `createImpactVfxBridge`, same file | Marks and sparks from hits | **extend**: it receives the events |
-  | `createKickedDust` in `film-props/src/outdoor-kit.ts`; `createParticleEmitter` with preset `debris` in `film-stage/src/particles.ts` | Puffs of dust and loose bits, each from a start time and a seed | **reuse** for dust and small chips. Do not write a second emitter |
+  | `createKickedDust` in `film-props/src/outdoor-kit.ts`; `createParticleEmitter` with preset `debris` in `film-stage/src/particles.ts` | Puffs of dust and loose bits, each from a start time and a seed | **reuse** for dust and small chips. Do not write a second emitter. They fly by formula and pass through rubble; if that shows, bake the paths of the larger chips in `fracture.ts` |
 
-- **One frame alone:** yes. Cutting and moving are baked. Chips and dust start from an event's time, place and seed. The bonded wall gave the same hash in Bun and Node. Drawing cost not measured.
+- **One frame alone:** yes. The whole break is baked: cutting, loads, every split and the way of every piece. A frame reads the stored places and calculates no load. Chips and dust start from an event's time, place and seed. Drawing cost not measured.
 - **Compare:** the same wall hit with loose pieces, with bonds, and with rough faces and dust.
 - **Needs from the port:** `film-physics`.
 - **Replaces:** nothing.
-- **Doubts:** bonds need work. In our quick test the glued wall stood still for two seconds. After the hit, 328 of 687 bonds broke, but the ball bounced off and only a few chips fell, because loose pieces stayed wedged (`$S\sheets\bonds.jpg`). **That test did not try Physika's idea:** it simply halved the load from piece to piece, while Physika balances force and turning. So it says nothing against theirs. Start with "pieces near the hit come loose", which already looks good.
+- **Doubts:** we have not tried this method in Rapier. **Our own bond test is no evidence for or against it, because it tested a different mechanism:** 160 separate bodies held together by 687 fixed joints (`$S\rapier\bonds.mjs`), with the load simply halved from piece to piece. That wall came out soft and wedged: 328 bonds broke, the ball bounced off and a few chips fell (`$S\sheets\bonds.jpg`). For hollow shapes there is a second doubt: Rapier gets the rounded-out hull of each piece, hulls of curved pieces overlap, and after a split they push each other away.
 - **Must pass:**
   1. Every piece: no open edge, and the volumes add up to the whole within 0.1%. Pieces that fail are cut again with another seed.
-  2. A bonded wall with balanced loads stands still, breaks near the hit, and gives the same hash twice.
-  3. Every material number in `fracture.ts` names its source, and none comes from `blender/`.
-
-### 4. forest-light: forests lit like real forests
-
-- **Gain:** dark gaps between trees, dark inner leaves, and light only where the sun really reaches.
-- **Evidence:** Bacuch-1565 ran here without errors at 17.7 ms a frame, 1600×900. Its woods look close to real: `$S\sheets\bacuch.jpg`.
-- **Three faults in our code now,** in `buildImpostorForest`, `packages/film-stage/src/forest.ts`:
-
-  | Fault | Repair |
-  | --- | --- |
-  | Line 422 adds light shining through leaves without asking whether the tree is in shadow. The grass in `nature.ts:6420` does ask | Small: multiply by the shadow, once the tree receives one |
-  | Line 474 sets `receiveShadow = false`, so a distant tree never lies in any shadow | The switch alone helps only where something already throws a shadow into the shadow maps, which reach 120 m by default |
-  | Line 473 sets `castShadow = false`, so distant trees **never shade each other** | A shadow caster for tree pictures, with its own depth material |
-
-- **We already have such a caster, for the other tree pictures.** `buildOctahedralImpostorForest` in `impostor-octahedral.ts` has a `customDepthMaterial` that turns the tree picture to the lamp and cuts out its leaves (lines 709 to 740 and 928). `buildImpostorForest` does not use it. So: bring that caster over in the port, or move distant forests to the octahedral pictures and drop the older kind. Two kinds of tree pictures side by side is one too many; the nature survey owns the tree models, so decide it together. Bacuch does the same in `FS_CARD_SUN` (`src/scene/25b-trees.js`).
-- **Then add,** in this order, from Bacuch-1565 commit `03ddbff79ea4b946e4ae0f37df170e9a0f136f20`:
-  1. **Light lost inside the crown:** `tr_body` in `src/core/07b-evaluate.js`. Each crown is an egg shape with a leaf density read from the tree model (`src/scene/25b-trees.js`). The **sun** fades with the length of its way through the egg. The **sky** does not: it depends only on how deep and how low a leaf sits in the crown. This function can be taken nearly as it is.
-  2. **Shade over kilometres:** `src/core/06a-crest.js`, one map of how high the shade of hills and trees stands.
-  3. **Sun pools on the ground:** `src/core/05f-pools.js`. A pool is a hole in the leaves, so **the near trees must change too**: Bacuch also removes the leaves above a pool from the shadow pass (`sk_gapAt` in `06a-crest.js`, used in `FS_SUN` and `FS_CARD_SUN` in `25b-trees.js`). Our near trees throw their shadows through `customDepthMaterial` in `nature.ts:1189`, and that is where the same test goes.
-  4. `docs/plans/VEGETATION-LIGHT.md`: 13 common faults and target brightness numbers, as a check list for `skill-data/lighting`. Its fault 1 is the missing caster above.
-- **Idea only:** `tr_leafLight`, the colour of a lit leaf. It leans on many functions and settings of that one valley. Read it, write ours.
-- **Not first:** `src/core/06f-crown-bricks.js`, blocks of stored light for each kind of tree. Upstream has it **switched off** (`src/core/05d-desk-prevod.js`), so the good pictures were made without it.
-- **Goes to:** `forest.ts`, `shadows.ts`, `impostor-octahedral.ts` and the near-tree caster in `nature.ts`.
-- **New dependency:** none. **New work:** the caster and the shade map are new passes, not switches.
-- **Licence:** code MIT, Simon8425. `07-lighting.js` also credits `iso-rpg-engine`, MIT, SamG-Coder: keep both notices. Assets are mixed CC BY 4.0, CC0 and OFL; none taken.
-- **Ours:** the crown light in `forest.ts` is a round normal and a baked facing mask, with no loss through the crown: **replace** its light, keep its pictures. `bakeCanopySkylightVertexColors` in `impostor-octahedral.ts` stores sky light in the corners of near trees: **keep apart**, it covers near trees and sky only. `applyLeafLighting` in `nature.ts`: **extend** with the same crown loss, so near and far trees match. `createCascadedSun` in `shadows.ts`: **extend** with the shade map beyond its last ring. The `forestCanopy` pattern in `gobo.ts` paints false sun spots with a lamp: **keep apart** for shots without real trees.
-- **One frame alone:** yes. The crown light is a formula. The shade map depends only on the place of the sun, the land and the trees, so it is built again when the sun moves. Cost in our renderer not measured, neither for the caster nor for the map.
-- **Compare:** the same forest from outside and inside, before and after, beside a photograph.
-- **Needs from the port:** the forest and shadow code as shader nodes.
-- **Doubts:** Bacuch is WebGL 2, so its shaders must be rewritten. Its light settings were tuned for one valley.
-- **Must pass:**
-  1. Two distant trees in line with the sun: the second is darker with the first than without it.
-  2. A tree seen near and then as a picture keeps its brightness and its shadow at the change.
-  3. The time for one frame with and without the caster and the map.
+  2. **An unbroken group is one body:** one `RigidBody` in the world and no joints. Standing for ten seconds, no piece moves against another.
+  3. **The split keeps momentum.** For a flying object, momentum and turning momentum are the same before and after within 0.1%. For one fixed to the ground, the freed pieces get no more than the ball lost, in momentum and in energy.
+  4. **The whole break is baked:** frames drawn in shuffled order, also the ones around a split, equal those drawn in order. Two bakes give the same hash.
+  5. The area of every bond, measured from both sides, agrees within 1%.
+  6. For step 2: a wall stands under its own weight, and falls when its foot is taken away.
+  7. Every material number in `fracture.ts` names its source, and none comes from `blender/`.
 
 ### 5. waterfall: water that really falls
 
@@ -302,10 +361,10 @@ ThreeRT would win if we needed ray tracing in real time. For reference pictures 
 | Lightmaps and bounced light stored on sets that do not move | Baku with Cycles (`lightmap-bake`) | three.js `LightMapper` and the path tracer are not used for this |
 | Bounced light on people and moving things; screen effects | **this survey, 6** | |
 | Cloth, ropes and soft props | **this survey, 2** | `baku-sims` in refs-tools keeps cloth for "later". It becomes the reserve for heavy folds and writes the same point track |
-| Solid things that break, bonds, chips | **this survey, 3** | refs-nature-vfx supplies stones and rocks that are already separate parts |
-| Smoke, dust clouds, fire, liquids | refs-tools `baku-sims`; refs-nature-vfx for small fire and what surrounds a blast | Category 3 only sends events. It brings **no gas or liquid solver** |
-| Tree shapes, moss, grain, rocks | refs-nature-vfx | Category 4 only lights them. Both must agree on where a tree stores its leaf density, and on which kind of tree picture stays |
-| Light inside a forest, shade over kilometres | **this survey, 4** | refs-nature-vfx names this category as the owner |
+| Solid things that break, bonds, chips | **this survey, 4** | refs-nature-vfx supplies stones and rocks that are already separate parts |
+| Smoke, dust clouds, fire, liquids | refs-tools `baku-sims`; refs-nature-vfx for small fire and what surrounds a blast | Category 4 only sends events. It brings **no gas or liquid solver** |
+| Tree shapes, moss, grain, rocks | refs-nature-vfx | Category 3 only lights them. Both must agree on where a tree stores its crown (egg size, middle, leaf density), and on which kind of tree picture stays. We recommend the octahedral one |
+| Light inside a forest, shade over kilometres, green light and round sun spots under leaves | **this survey, 3** | refs-nature-vfx names this category as the owner |
 | Sea, shore, river, underwater, sky, clouds, fog, light shafts, wind | refs-water-sky | Category 5 meets their `river`. Cloth and trees read their `wind` |
 | Waterfall, with its lip, impact waves and the foam at its foot | **this survey, 5** | `river` receives them as inputs |
 | Hair light | refs-tools, `hair-light` | Gelatin's `strands.mjs` is a second look for that worker |
@@ -327,9 +386,10 @@ ThreeRT would win if we needed ray tracing in real time. For reference pictures 
 
 ## What could move to Blood later
 
-- Bake loops, bond breaking and piece cutting: plain number work with exact, testable results. Rapier would stay WebAssembly.
+- Bake loops, splitting and piece cutting: plain number work with exact, testable results. Rapier would stay WebAssembly.
 - Building the search structure for path tracing, if category 1 is used on many frames.
-- The shade map and the leaf density of category 4: one-off number work on land and triangles.
+- The shade map of category 3, and measuring each crown from its leaves: one-off number work on land and triangles.
+- The balance of loads in category 4, if we build its second step.
 
 Move them only when a measurement shows they are slow. Most bakes measured here took less than ten seconds for each second of film. The slow ones are ripping at high detail (30 to 63 s) and detailed cloth that collides with itself (17 to 25 s). That time is spent inside Rapier, where Blood would not help.
 
@@ -353,9 +413,11 @@ Also **not captured**: a second ripped-cloth picture (Chrome fell back to WebGL 
 ## Report
 
 - **What now works:** nothing in the product. The survey, the coverage list, seven repository files, two install files and 16 entries in `reference-repos/upstream.json` are written.
-- **Evidence:** the numbers and pictures above. `fill_upstream.py` checked 120 upstream paths at their commits: none missing. `coverage.py` checked 353 folders: none without a verdict. Both are in `$S`. The graphics lock was held for every timed render.
+- **Evidence:** the numbers and pictures above. `fill_upstream.py` checked 150 upstream paths at their commits: none missing. `coverage.py` checked 353 folders: none without a verdict. Both are in `$S`. The graphics lock was held for every timed render.
 - **What does not work or was not done:** no category was compared with a finished film frame. The waterfall was only read. ThreeRT, Physika, Baku and the ThreadFit runtime were not run. Everything not yet shown is listed under "Must pass" in its category. Browser and graphics work stopped when the owner needed the computer.
 - **Review round 1:** seven required findings from two reviewers, all taken. The main changes: path tracing is for stills only, ripping is out of version one, distant trees need a shadow caster, Baku keeps lightmaps, and Physika's material numbers are GPL.
+- **Review round 2:** two required findings, both taken after checking the source. Breaking follows Physika's real method, one body that is split, and not joints. The light of distant crowns follows `tr_crownFar`: the smaller of crown loss and shadow, plus a second light step. Forest-light and break-solids changed places. All smaller findings were taken as well.
+- **Read for round 2, not opened by any reviewer:** three-pinata's cutting code, the licence of the `oidn-webgpu` weights, and Physika's dust and chips. Corrected: the weights are Apache-2.0 and not in the package; `solids.cpp` is not dust; a bond event does not carry its area; three-pinata gives no neighbours. Confirmed: chips need no gas solver.
 - **Ledger rows changed:** none.
 - **Friction logged:** none.
 - **Commits:** on `t3/survey-physics-render-engines`, not pushed.

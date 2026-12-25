@@ -24,7 +24,7 @@
 
 6. **Fit.** Code MIT with a `NOTICE` for borrowed parts (MIT and Apache-2.0). Nothing is taken. WebGPU. It has seeds and tests. Created on 2026-12-13, 82 stars: too young to depend on.
 
-7. **Evidence.** Read at the commit below: the files above. `voronoiFracture` was run in Node and Bun on a wall, a ring and a hollow vase; every count and volume is in `docs/port/refs/refs-engines.md`, category 3. Its path tracer was read, not run. Its demo "Beacon Cove" was run in our browser session: the counter showed 56 frames a second with 990,000 triangles, and the picture looks like a toy world, not like film. The other folders were read by their opening notes only.
+7. **Evidence.** Read at the commit below: the files above. `voronoiFracture` was run in Node and Bun on a wall, a ring and a hollow vase; every count and volume is in `docs/port/refs/refs-engines.md`, category 4. Its path tracer was read, not run. Its demo "Beacon Cove" was run in our browser session: the counter showed 56 frames a second with 990,000 triangles, and the picture looks like a toy world, not like film. The other folders were read by their opening notes only.
 
 ## Following upstream
 
