@@ -66,7 +66,8 @@ test "a waiter that saw a stale lock leaves the lock another one took since" {
     provide { std.sys.Host } {
         let dir = std.r#test.TempDir.with_prefix("files-lock-")?
         defer dir.close_quiet()
-        let lock = lock_path("${dir.path()}/cam.json")?
+        let target = "${dir.path()}/cam.json"
+        let lock = lock_path(target)?
         let mine = "{\"pid\":${std.sys.Process.pid()},\"token\":\"first\"}"
         std.sys.write_text(lock, mine)?
         assert !take_over(lock, "second", Patience {})?
@@ -80,8 +81,11 @@ test "a waiter that saw a stale lock leaves the lock another one took since" {
         assert !take_over(lock, "second", Patience {})?
         assert std.sys.Fs.list(dir.path())?.len() == 3
         std.sys.write_text(guard_of(lock, DEAD, 1), DEAD)?
-        assert take_over(lock, "second", Patience {})?
-        assert std.sys.Fs.list(dir.path())?.is_empty()
+        std.sys.write_text(guard_of(lock, "an older lock", 0), DEAD)?
+        std.sys.write_text(guard_of(lock, "an older lock", 1), mine)?
+        assert with_lock(target, Patience { timeout_ms: 500, quiet: true }, { => 7u64 })? == 7
+        let left: Vec<str> = [entry.name.clone() for entry in std.sys.Fs.list(dir.path())?]
+        assert left == [js.path.name(guard_of(lock, "an older lock", 1))]
     }
 }
 

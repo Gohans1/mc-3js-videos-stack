@@ -22,7 +22,7 @@ const SAID_BY_JS: str = """
     fs.mkdirSync(folder, { recursive: true });
     states.forEach((state, i) => fs.writeFileSync(folder + "/" + String(i).repeat(64) + ".json", JSON.stringify(state)));
     fs.writeFileSync(folder + "/events.jsonl", "not a state");
-    fs.writeFileSync(film + "/src/disk.json", "\\uFEFF" + JSON.stringify([{ id: long, t: 0.5 }]));
+    fs.writeFileSync(film + "/src/disk.json", "\\uFEFF" + JSON.stringify([{ id: long, t: 0.0045 }]));
     warnProtectedEdits(film);
     """
 
@@ -33,21 +33,27 @@ test "the warning about protected human edits is the JavaScript one, and can be 
         let dir = js.path.posix(box.path())
         std.sys.Fs.make_dir_all("$dir/src")?
         std.sys.write_text("$dir/src/scene.ts", "")?
-        assert warnings(dir)?.is_empty()
+        provide { std.sys.Stdio.Capture } {
+            warn(dir)?
+            assert std.sys.Stdio.Capture.stderr_text()?.is_empty()
+        }
         let cmd = std.sys.Command { program: "bun", args: ["-e", "const film = ${std.json.encode(dir)}; $SAID_BY_JS"], cwd: "", stdout: .Capture, stderr: .Capture, timeout_ns: 0 }
         let js = std.sys.Process.run_status(cmd)?
         assert js.status == .Code(0)
-        assert js.stderr.lines().len() == 3
+        assert js.stderr.lines().len() == 3 && js.stderr.contains("(t=0.004s)")
         provide { std.sys.Stdio.Capture } {
-            assert need_quiet(.Some(dir))? == dir
+            assert need_quiet(.Some(dir.clone()))? == dir
             assert std.sys.Stdio.Capture.stderr_text()?.is_empty()
-            assert need(.Some(dir))? == dir
+            assert need(.Some(dir.clone()))? == dir
             assert std.sys.Stdio.Capture.stderr_text()? == js.stderr
         }
-        std.sys.write_text("$dir/.studio/collaboration/${"0".repeat(64)}.json", "{")?
-        let broken = try need_quiet(.Some(dir))
+        std.sys.write_text("$dir/.studio/collaboration/${"9".repeat(64)}.json", "{")?
+        let broken = try need_quiet(.Some(dir.clone()))
         assert broken is .Ok(_)
-        let stopped = try warnings(dir)
-        if stopped is .Err(e) { assert e.code == 1 && e.message.contains("is not valid JSON") } else { assert false }
+        provide { std.sys.Stdio.Capture } {
+            let stopped = try warn(dir)
+            if stopped is .Err(e) { assert e.code == 1 && e.message.contains("is not valid JSON") } else { assert false }
+            assert std.sys.Stdio.Capture.stderr_text()? == js.stderr
+        }
     }
 }

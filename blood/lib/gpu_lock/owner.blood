@@ -112,6 +112,8 @@ priv fn is_reaper_gone(path: str) -> bool needs { Machine, std.sys.Clock, std.sy
 
 /// Removes the lock when it is still stale, one remover at a time: two waiters that saw the same
 /// stale file must not have the second delete the first one's new lock.
+/// One name for every remover, unlike the guards of `files.with_lock`: programs that run the first
+/// `gpu-lock.mjs` share this lock and know only `.reap`.
 priv fn remove_stale(path: str, ask: Ask, mut silence: StillWatch) -> bool needs { Machine, std.sys.Clock, std.sys.Fs, std.sys.Process } {
     let reap = "$path.reap"
     try { files.create(reap, "{\"pid\":${std.sys.Process.pid()},\"startedAt\":${now_ms()}}")? } catch {

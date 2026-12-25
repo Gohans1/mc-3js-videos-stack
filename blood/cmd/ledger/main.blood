@@ -174,20 +174,21 @@ priv fn bury(mut b: Books, paths: Vec<str>, given: args.Given) fails { args.Halt
         let had: Option<Row> = .None
         for row in b.rows { if row.path == path { had = .Some(row.clone()); break } }
         let was = given.value("--as")
+        let old_note = ""
         if had is .Some(row) {
             if was.is_some() { fail wrong("$path has a row: it was ${row.disposition}; leave --as out") }
             was = .Some(row.disposition.clone())
+            old_note = row.note.clone()
         } else if was.is_none() {
-            for row in b.removed { if row.path == path { was = .Some(row.was.clone()) } }
+            for row in b.removed { if row.path == path { was = .Some(row.was.clone()); old_note = row.note.clone() } }
         }
         if had.is_none() && !b.original.contains(path) { fail wrong("$path was never a file of this repository") }
         let .Some(what) = was else { fail wrong("$path has no row: say with --as what it was") }
         b.rows = [r.clone() for r in b.rows if r.path != path]
         b.removed = [r.clone() for r in b.removed if r.path != path]
-        let why = note.clone()
+        // The note of a file with work says why it was not Blood, not how `by` does its work now.
+        let why = if note.is_empty() && !is_work(what) { old_note } else { note.clone() }
         if had is .Some(row) {
-            // The reason it was out of the port would go with its row.
-            if why.is_empty() && (what == "delete" || what == "minecraft") { why = row.note.clone() }
             let is_new = b.there.contains(by) && b.rows.find_index({ r => r.path == by }).is_none()
             if is_new && !by.ends_with(".blood") && !by.ends_with(".md") { b.rows.push(Row { path: by.clone(), ..row.clone() }) }
         }

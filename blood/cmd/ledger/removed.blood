@@ -48,11 +48,14 @@ priv fn stands(there: Set<str>, path: str) -> bool {
     false
 }
 
+pub fn is_work(disposition: str) -> bool {
+    disposition == "blood" || disposition == "webgpu" || disposition == "ts-host" || disposition == "keep"
+}
+
 /// Whether the work of `row` goes on: in Blood, in a file with the same disposition, as after a
 /// rename, or as its note tells.
 priv fn goes_on(row: Removed, rows: Vec<Row>, there: Set<str>) -> bool {
-    let is_work = row.was == "blood" || row.was == "webgpu" || row.was == "ts-host" || row.was == "keep"
-    if !is_work || !row.note.is_empty() { return true }
+    if !is_work(row.was) || !row.note.is_empty() { return true }
     for one in there.items_view() {
         if one != row.by && !one.starts_with("${row.by}/") { continue }
         if one.ends_with(".blood") || rows.find_index({ r => r.path == one && r.disposition == row.was }).is_some() { return true }

@@ -472,6 +472,15 @@ const tryAcquireLock = (lockPath, token, targetPath) => {
   }
 };
 
+const removeQuiet = (path) => {
+  try {
+    rmSync(path, { force: true });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 const releaseLock = (lockPath, token) => {
   try {
     const owner = readLockOwner(lockPath);
@@ -480,28 +489,41 @@ const releaseLock = (lockPath, token) => {
   } catch {}
 };
 
+const isGuardLeft = (guardPath, corruptGraceMs) =>
+  isLockStale(guardPath, REAP_STALE_MS, corruptGraceMs);
+
 const tryCleanStaleLock = (lockPath, token, staleMs, corruptGraceMs) => {
   const stale = readLockText(lockPath);
   if (stale === null || !isLockStale(lockPath, staleMs, corruptGraceMs)) return false;
   const id = createHash("sha256").update(stale).digest("hex").slice(0, 12);
-  const guards = [`${lockPath}.reap.${id}.0`];
-  while (!tryAcquireLock(guards.at(-1), token, lockPath)) {
-    if (!isLockStale(guards.at(-1), REAP_STALE_MS, corruptGraceMs)) return false;
-    guards.push(`${lockPath}.reap.${id}.${guards.length}`);
+  let n = 0;
+  while (!tryAcquireLock(`${lockPath}.reap.${id}.${n}`, token, lockPath)) {
+    if (!isGuardLeft(`${lockPath}.reap.${id}.${n}`, corruptGraceMs)) return false;
+    n++;
   }
-  const removeQuiet = (path) => {
-    try {
-      rmSync(path, { force: true });
-      return true;
-    } catch {
-      return false;
-    }
-  };
-  const gone = readLockText(lockPath) !== stale;
-  const removed = !gone && isLockStale(lockPath, staleMs, corruptGraceMs) && removeQuiet(lockPath);
-  removeQuiet(guards.pop());
-  if (gone || removed) guards.forEach(removeQuiet);
-  return removed;
+  try {
+    return (
+      readLockText(lockPath) === stale &&
+      isLockStale(lockPath, staleMs, corruptGraceMs) &&
+      removeQuiet(lockPath)
+    );
+  } finally {
+    removeQuiet(`${lockPath}.reap.${id}.${n}`);
+  }
+};
+
+const sweepGuards = (lockPath, corruptGraceMs) => {
+  const dir = dirname(lockPath);
+  let names;
+  try {
+    names = readdirSync(dir);
+  } catch {
+    return;
+  }
+  for (const name of names) {
+    if (!name.startsWith(`${basename(lockPath)}.reap.`)) continue;
+    if (isGuardLeft(join(dir, name), corruptGraceMs)) removeQuiet(join(dir, name));
+  }
 };
 
 export const withFileLockSync = (targetPath, fn, opts = {}) => {
@@ -530,8 +552,10 @@ export const withFileLockSync = (targetPath, fn, opts = {}) => {
   const start = Date.now();
   let delay = pollMinMs;
   let noticed = false;
+  let wasTaken = false;
 
   while (!tryAcquireLock(lockPath, token, targetPath)) {
+    wasTaken = true;
     if (tryCleanStaleLock(lockPath, token, staleMs, corruptGraceMs)) continue;
     const elapsed = Date.now() - start;
     if (elapsed >= timeoutMs) {
@@ -549,6 +573,7 @@ export const withFileLockSync = (targetPath, fn, opts = {}) => {
 
   HELD_SYNC_LOCKS.set(key, 1);
   try {
+    if (wasTaken) sweepGuards(lockPath, corruptGraceMs);
     return fn();
   } finally {
     HELD_SYNC_LOCKS.delete(key);
@@ -591,9 +616,11 @@ export const withFileLock = async (targetPath, fn, opts = {}) => {
   let delay = pollMinMs;
   let noticed = false;
   let acquired = false;
+  let wasTaken = false;
 
   try {
     while (!tryAcquireLock(lockPath, token, targetPath)) {
+      wasTaken = true;
       if (tryCleanStaleLock(lockPath, token, staleMs, corruptGraceMs)) continue;
       const elapsed = Date.now() - start;
       if (elapsed >= timeoutMs) {
@@ -609,6 +636,7 @@ export const withFileLock = async (targetPath, fn, opts = {}) => {
       delay = Math.min(pollMaxMs, Math.round(delay * 1.5));
     }
     acquired = true;
+    if (wasTaken) sweepGuards(lockPath, corruptGraceMs);
     const nextHeld = new Set(parentHeld ?? []);
     nextHeld.add(key);
     return await ASYNC_LOCK_CONTEXT.run(nextHeld, () => fn());

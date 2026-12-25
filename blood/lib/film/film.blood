@@ -43,7 +43,7 @@ pub fn find(spec: str, cwd: str) -> Option<str> needs { std.sys.Fs, std.sys.Proc
 /// folder. Warns on stderr of human edits in it that Studio protected.
 pub fn need(asked: Option<str>) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Stop } {
     let dir = need_quiet(asked)?
-    for line in warnings(dir)? { std.sys.Stdio.eprintln(line) }
+    warn(dir)?
     dir
 }
 

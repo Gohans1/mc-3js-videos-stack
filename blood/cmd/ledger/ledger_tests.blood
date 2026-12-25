@@ -155,8 +155,8 @@ test "a rename keeps what the file was, a merged pair becomes one row, and a fol
         let root = js.path.posix(box.path())
         git_in(root, ["init", "-q"])?
         for dir in ["docs/port/ledger", "lib", "scripts/mc"] { std.sys.Fs.make_dir_all("$root/$dir")? }
-        for name in ["old.ts", "lib/a.ts", "lib/b.ts", "scripts/mc/a.ts", "scripts/mc/b.ts"] { std.sys.write_text("$root/$name", "")? }
-        std.sys.write_text("$root/docs/port/ledger/one.tsv", "$HEADER\nold.ts\tblood\ttodo\t\nlib/a.ts\tts-host\ttodo\tbuilds a Mesh\n")?
+        for name in ["old.ts", "words.ts", "lib/a.ts", "lib/b.ts", "scripts/mc/a.ts", "scripts/mc/b.ts"] { std.sys.write_text("$root/$name", "")? }
+        std.sys.write_text("$root/docs/port/ledger/one.tsv", "$HEADER\nold.ts\tblood\ttodo\t\nwords.ts\tdata\tdone\tword list\nlib/a.ts\tts-host\ttodo\tbuilds a Mesh\n")?
         std.sys.write_text("$root/docs/port/ledger/two.tsv", "$HEADER\nlib/a.ts\twebgpu\ttodo\t\n")?
         git_in(root, ["add", "."])?
         git_in(root, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "all"])?
@@ -168,6 +168,12 @@ test "a rename keeps what the file was, a merged pair becomes one row, and a fol
         let changed = answer(["set", "new.ts", "--as", "ts-host", "--note", "builds a Color"], root, "HEAD")?
         assert changed.out.contains("old.ts: was blood, but new.ts is neither Blood nor blood")
 
+        std.sys.Fs.remove("$root/words.ts")?
+        for _ in 0..2 {
+            let _ = answer(["removed", "words.ts", "--by", "new.ts"], root, "HEAD")?
+            assert std.sys.Fs.read_text("$root/docs/port/ledger-removed.tsv")?.contains("\nwords.ts\tdata\tnew.ts\tword list\n")
+        }
+
         assert answer([], root, "HEAD")?.out.contains("lib/a.ts: also in one.tsv")
         assert refused(["set", "lib/a.ts", "--state", "todo"], root)?.contains("a row in each of one, two")
         let merged = answer(["set", "lib/a.ts", "--category", "two"], root, "HEAD")?
@@ -177,5 +183,8 @@ test "a rename keeps what the file was, a merged pair becomes one row, and a fol
             assert refused(["set", "lib", "--as", how.clone(), "--category", "one", "--note", "old"], root)?.contains("$how is said of one file at a time")
         }
         assert answer(["set", "scripts/mc", "--as", "minecraft", "--category", "one", "--note", "only Minecraft"], root, "HEAD")?.out.contains("scripts/mc/b.ts\tminecraft\tdone")
+
+        std.sys.Fs.remove("$root/new.ts")?
+        assert answer(["removed", "new.ts", "--by", "lib/a.ts"], root, "HEAD")?.out.contains("new.ts: was ts-host, but lib/a.ts is neither Blood nor ts-host")
     }
 }

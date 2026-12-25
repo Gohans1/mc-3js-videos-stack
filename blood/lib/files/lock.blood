@@ -102,7 +102,8 @@ priv fn release(lock: str, token: str) needs { std.sys.Fs } {
 }
 
 /// The guard for removing the lock that holds `text`. A program that died with guard `n` is
-/// followed by the one that makes `n + 1`; its guard stays, so no two can follow it.
+/// followed by the one that makes `n + 1`; its guard stays until the lock has a new holder, so no
+/// two can follow it.
 priv fn guard_of(lock: str, text: str, n: u64) -> str { "$lock.reap.${sha256(text)[..12]}.$n" }
 
 priv fn text_of(lock: str) -> Option<str> needs { std.sys.Fs } {
@@ -118,16 +119,30 @@ priv fn take_over(lock: str, token: str, p: Patience) -> bool
     if !is_stale(lock, p) { return false }
     let n: u64 = 0
     while !take(guard_of(lock, stale, n), lock, token)? {
-        if !is_stale(guard_of(lock, stale, n), Patience { stale_ms: GUARD_STALE_MS }) { return false }
+        if !is_left(guard_of(lock, stale, n)) { return false }
         n += 1
     }
-    let gone = text_of(lock) != Option.Some(stale.clone())
-    let removed = false
-    if !gone && is_stale(lock, p) { removed = try { std.sys.Fs.remove(lock)?; true } catch { std.sys.IoError { .. } => false } }
-    remove_quiet(guard_of(lock, stale, n))
-    // While the stale lock is there, the guards of the dead still count.
-    if gone || removed { for i in 0..n { remove_quiet(guard_of(lock, stale, i)) } }
-    removed
+    let guard = guard_of(lock, stale, n)
+    defer remove_quiet(guard)
+    if text_of(lock) != Option.Some(stale.clone()) || !is_stale(lock, p) { return false }
+    try { std.sys.Fs.remove(lock)?; true } catch { std.sys.IoError { .. } => false }
+}
+
+/// Whether the program that made `guard` died before it removed it.
+priv fn is_left(guard: str) -> bool needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } {
+    is_stale(guard, Patience { stale_ms: GUARD_STALE_MS })
+}
+
+/// Removes the guards dead programs left beside `lock`. Only for who has the lock: they count no
+/// more once it holds a new text.
+priv fn sweep_guards(lock: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let dir = js.path.parent(lock)
+    let entries = try { std.sys.Fs.list(dir)? } catch { std.sys.IoError { .. } => return }
+    for entry in entries {
+        if !entry.name.starts_with("${js.path.name(lock)}.reap.") { continue }
+        let guard = js.path.resolve(dir, entry.name)
+        if is_left(guard) { remove_quiet(guard) }
+    }
 }
 
 /// Runs `body` while this program has the lock beside `target`. Do not take the same lock again
@@ -140,7 +155,9 @@ pub fn with_lock<R>(target: str, p: Patience, body: || -> R from { body } fails 
     let start = std.sys.Clock.now()
     let delay: u64 = 10
     let told = false
+    let was_taken = false
     while !take(lock, target, token)? {
+        was_taken = true
         if take_over(lock, token, p)? { continue }
         let waited = (std.sys.Clock.now() - start) / 1000000
         let pid: Option<u64> = if holder(lock) is .Some(h) { h.pid } else { .None }
@@ -154,5 +171,6 @@ pub fn with_lock<R>(target: str, p: Patience, body: || -> R from { body } fails 
         delay = std.num.min(100, (delay * 3 + 1) / 2)
     }
     defer release(lock, token)
+    if was_taken { sweep_guards(lock) }
     body()?
 }

@@ -16,7 +16,7 @@ priv fn shown(v: std.json.Value) -> str {
     match v { .Str(text) => text.clone(), .Null => "", _ => js.stringify(v, 0) ?? "" }
 }
 
-priv fn thousandths(x: f64) -> str { js.number((x * 1000.0).round() / 1000.0) }
+priv fn thousandths(x: f64) -> str { js.number(js.rounded(x, 3)) }
 
 priv fn has_id(row: std.json.Value, id: str) -> bool { js.json.str(row, "id") == Option.Some(id.clone()) }
 
@@ -70,7 +70,7 @@ priv fn label(pointer: str, docs: Vec<std.json.Value>) -> str {
         out.push("/")
         let part = path[i].clone()
         let lists = lists_at(docs, [path[k].clone() for k in 0..i])
-        if part.starts_with("#") { out.push(titles(lists, part) ?? raw[i]); continue }
+        if part.starts_with("#") { out.push(titles(lists, part) ?? raw[i].clone()); continue }
         if !part.starts_with("@") { out.push(raw[i]); continue }
         let id = part[1..].clone()
         let row = std.json.Value.Null
@@ -116,23 +116,22 @@ priv fn is_protection(name: str) -> bool {
     true
 }
 
-/// One line for each file of the film `dir` whose protected edits nobody has answered yet.
-pub fn warnings(dir: str) -> Vec<str> needs { std.sys.Fs } fails { Stop } {
+/// Prints one line on stderr for each file of the film `dir` whose protected edits nobody has
+/// answered yet, as it finds them: a broken file does not hide those before it.
+pub fn warn(dir: str) needs { std.sys.Fs, std.sys.Stdio } fails { Stop } {
     let project = try { js.path.absolute(dir)? } catch { std.sys.IoError { kind, .. } => fail Stop { code: 1, message: "cannot find $dir: $kind" } }
     let folder = js.path.resolve(project, ".studio/collaboration")
     let names: Vec<str> = try { [entry.name.clone() for entry in std.sys.Fs.list(folder)? if is_protection(entry.name)] } catch {
-        std.sys.IoError { kind: .NotFound, .. } => return [],
+        std.sys.IoError { kind: .NotFound, .. } => return,
         std.sys.IoError { kind, .. } => fail Stop { code: 1, message: "cannot read $folder: $kind" },
     }
     names.sort()
-    let out: Vec<str> = []
     for name in names {
         let path = js.path.resolve(folder, name)
         let state = try { std.json.Value.parse(std.sys.Fs.read_text(path)?)? } catch {
             std.sys.IoError { kind, .. } => fail Stop { code: 1, message: "cannot read $path: $kind" },
             _ => fail Stop { code: 1, message: "$path is not valid JSON" },
         }
-        if warning(project, state) is .Some(line) { out.push(line) }
+        if warning(project, state) is .Some(line) { std.sys.Stdio.eprintln(line) }
     }
-    out
 }

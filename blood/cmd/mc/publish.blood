@@ -70,7 +70,7 @@ test "a running program steps aside for the new one" {
         for dir in ["dist/tmp", "dist/bin"] { std.sys.Fs.make_dir_all("$root/$dir")? }
         let _ = std.sys.Fs.copy_file("${local("SystemRoot")}/System32/cmd.exe", "$root/dist/bin/a.exe")?
         std.sys.write_text("$root/dist/tmp/a.exe", "new")?
-        let cmd = proc.inherit("$root/dist/bin/a.exe", ["/d", "/c", "echo on& pause"])
+        let cmd = proc.inherit("$root/dist/bin/a.exe", ["/d", "/c", "echo ready& pause"])
         let running = std.sys.spawn_io(cmd, std.sys.SpawnOptions { stdin: .Pipe, stdout: .Capture, stderr: .Null, own_group: false, reset_sigpipe: false })?
         let said = std.bytes.Bytes.new()
         let _ = running.read_stdout_some(mut said) ?? 0

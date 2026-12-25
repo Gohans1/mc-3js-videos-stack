@@ -73,7 +73,7 @@ packages/film-stage/test/titles-catalog.test.ts	ts-host	done	tests FONTS, fontsF
 packages/film-stage/test/titles-look.test.ts	ts-host	done	tests counted, lookOf, mixColor and 5 more of film-stage/src/titles.ts, by import
 packages/film-stage/test/titles.test.ts	ts-host	done	tests makeTitles of film-stage/src/titles.ts, by import
 packages/film-stage/test/transitions-gpu.test.ts	webgpu	todo	opens pages in Chrome and reads the pixels
-packages/film-stage/test/transitions.test.ts	ts-host	done	tests transitionAt, transitionLength, transitionProgress and 2 more of film-stage/src/transitions.ts, by import
+packages/film-stage/test/transitions.test.ts	ts-host	todo	tests transitionAt, transitionLength, transitionProgress and 2 more of film-stage/src/transitions.ts, by import
 packages/film-stage/test/velocity.test.ts	webgpu	todo	
 packages/film-stage/test/vram-ktx2-lifecycle.test.ts	webgpu	todo	
 packages/film-stage/test/vram-lean-composer.test.ts	webgpu	todo	

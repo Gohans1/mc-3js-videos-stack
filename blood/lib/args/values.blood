@@ -58,7 +58,7 @@ pub fn second(name: str, text: str, clock: str, min: f64, max: f64) -> f64 fails
             let total = m * 60.0 + sec
             if sec >= 60.0 {
                 let left = total - (total / 60.0).floor() * 60.0
-                let shown = js.number((left * 1000.0).round() / 1000.0)
+                let shown = js.number(js.rounded(left, 3))
                 let padded = if shown.len() < 2 { "0$shown" } else { shown }
                 meant = ": a minute holds 0-59 s, did you mean ${js.number((total / 60.0).floor())}:$padded?"
             } else if (parts[1].split(".")[0]).len() <= 2 { t = total }
