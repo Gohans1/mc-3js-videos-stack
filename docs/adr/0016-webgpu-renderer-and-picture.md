@@ -29,10 +29,12 @@ Các chỗ này dùng tên công khai của three nhưng phụ thuộc vào th�
 | `material-hooks.ts`, `unshadowedLightColor` | `baseColorNode`, `colorNode` và `setupDirect` của light node | Không có hàm công khai trả màu đèn trước khi nhân bóng. |
 | `material-hooks.ts`, `HookedEnvironment` | `context.getUV` khi dựng `PMREMNode` | Đó là chỗ duy nhất three trao hướng phản xạ ra ngoài. |
 | `picture.ts`, `over` | `getOutput` trong `renderer.contextNode` | Mã hoá sRGB trước khi trộn mà không phải sửa từng vật liệu. |
-| `shaders.ts`, `patchIridescence` | Gán lại các trường ánh kim của `PhysicalLightingModel` sau `start` | Công thức màng mỏng của three không có tham số cho chiết suất bên ngoài và số bậc phổ. |
+| `shaders.ts`, `patchIridescence` | Gán lại các trường ánh kim của `PhysicalLightingModel` trước mỗi đèn và trước ánh sáng gián tiếp | Công thức màng mỏng của three không có tham số cho chiết suất bên ngoài và số bậc phổ. |
 | `effect-mask.ts` | Một `Object3D` tạm nhận mảng `children` gồm vật của scene | Vẽ mọi vật trong một pass mà không đổi cha của chúng. |
 
 `SMAANode` của three giữ hai bảng tra trong trường riêng và không báo khi nạp xong, nên khung đầu có thể thiếu khử răng cưa. Vì vậy `smaa.ts` tự chạy ba pass SMAA với cùng thuật toán và bảng tra nằm trong `smaa-tables.ts`.
+
+Hai bản không giống nhau tuyệt đối, và bản của three sai ở chỗ khác nhau. Nó đọc bảng tìm kiếm rộng 66 điểm ở toạ độ `e * 0.5` hoặc `0.5 + e * 0.5`, nên cột 32 (đi trái, cả hai cạnh cắt ngang) và cột 33 (đi phải, không cạnh nào) cùng rơi vào đúng 0.5, và một trong hai luôn đọc nhầm cột. `smaa.ts` làm tròn rồi đọc thẳng ô. `smaa-gpu.test.ts` tính lại SMAA bằng số thực trên CPU và so cả hai bản với kết quả đó.
 
 ## Hệ quả
 

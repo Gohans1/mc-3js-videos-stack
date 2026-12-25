@@ -5,8 +5,10 @@ import * as THREE from "three/webgpu";
 import { EffectStep, ScreenFrame, ScreenView, TargetPool } from "../../src/screen-effect.ts";
 import { SmaaEffect } from "../../src/smaa.ts";
 import { bed, empty, H, litRoom, perspective, W } from "./bed.ts";
+import { referenceSmaa } from "./smaa-reference.ts";
 
 const TRIES = 300;
+const gap = (a: Float32Array, b: Float32Array, i: number, k = i) => Math.abs(a[i]! - b[k]!);
 const target = (depthBuffer: boolean) =>
   new THREE.RenderTarget(W, H, { type: THREE.HalfFloatType, depthBuffer });
 
@@ -52,35 +54,63 @@ Object.assign(globalThis, {
     step.draw(frame, source.texture, ours);
     frame.release();
     const [plain, mine] = [await read(source), await read(ours)];
-    const apart = (a: Float32Array, b: Float32Array) => {
-      let [pixels, worst] = [0, 0];
-      for (let i = 0; i < a.length; i += 4) {
-        let most = 0;
-        for (let c = i; c < i + 4; c++)
-          most = Math.max(most, Math.abs(a[c]! - b[c]!) / Math.max(1, Math.abs(b[c]!)));
-        if (!(most <= 0.002)) pixels++;
-        worst = Math.max(worst, most);
+    const truth = await referenceSmaa(plain, W, H);
+    const reach = (i: number) => {
+      const x = (i / 4) % W;
+      const near = [x > 0 ? -4 : 0, x < W - 1 ? 4 : 0, -4 * W, 4 * W].map((step) => i + step);
+      const around = near.filter((k) => k >= 0 && k < plain.length);
+      return Math.max(...around.flatMap((k) => [0, 1, 2].map((c) => gap(plain, plain, i + c, k + c))));
+    };
+    const isSame = (a: Float32Array, b: Float32Array) => (i: number) => {
+      const allowed = 0.002 * Math.max(1, b[i]!, b[i + 1]!, b[i + 2]!) + (2 * reach(i)) / 256;
+      return [0, 1, 2, 3].every((c) => gap(a, b, i + c) <= allowed);
+    };
+    const isRight = isSame(mine, truth);
+    const judge = (three: Float32Array) => {
+      const [isAlike, isThreeRight, isUntouched] = [
+        isSame(mine, three),
+        isSame(three, truth),
+        isSame(truth, plain),
+      ];
+      const seen = { smoothed: 0, wrong: 0, alike: 0, threeWrong: 0, onlyThreeRight: 0 };
+      for (let i = 0; i < mine.length; i += 4) {
+        const [right, threeRight] = [isRight(i), isThreeRight(i)];
+        if (!right) seen.wrong++;
+        if (!threeRight) seen.threeWrong++;
+        if (threeRight && !isAlike(i) && !right) seen.onlyThreeRight++;
+        if (isUntouched(i)) continue;
+        seen.smoothed++;
+        if (isAlike(i)) seen.alike++;
       }
-      return { pixels, worst };
+      return seen;
     };
 
+    const isThreeReady = (three: Float32Array) => {
+      const isUntouched = isSame(three, plain);
+      let touched = 0;
+      for (let i = 0; i < three.length; i += 4) if (!isUntouched(i)) touched++;
+      return touched > 1000;
+    };
     let three = plain;
-    let result = apart(mine, three);
     let draws = 0;
-    while (draws < TRIES && result.pixels > 0) {
+    while (draws < TRIES && !isThreeReady(three)) {
       renderer.beginFrame(++draws);
       renderer.drawScene(quad, quad.camera, theirs);
       three = await read(theirs);
-      result = apart(mine, three);
+    }
+    for (let i = 0; i < 40; i++) {
+      renderer.beginFrame(++draws);
+      renderer.drawScene(quad, quad.camera, theirs);
+      three = await read(theirs);
     }
     await renderer.settled();
-    const smoothed = { ours: apart(mine, plain).pixels, three: apart(three, plain).pixels };
+    const result = judge(three);
     renderer.setRenderTarget(null);
     step.dispose();
     pool.dispose();
     material.dispose();
     for (const one of [source, ours, theirs]) one.dispose();
     empty(scene);
-    return { ...result, draws, smoothed, bright: mine.reduce((a, b) => Math.max(a, b), 0) };
+    return { ...result, draws, bright: mine.reduce((a, b) => Math.max(a, b), 0) };
   },
 });

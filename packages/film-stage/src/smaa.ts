@@ -14,7 +14,7 @@ import { SMAA_AREA, SMAA_SEARCH } from "./smaa-tables";
 import { wgslLibrary } from "./wgsl-library";
 
 const smaa = wgslLibrary(`
-fn smaaWalk(edges: texture_2d<f32>, edgesSampler: sampler, search: texture_2d<f32>, searchSampler: sampler, start: vec2f, end: f32, px: f32, way: f32, vertical: bool) -> f32 {
+fn smaaWalk(edges: texture_2d<f32>, edgesSampler: sampler, search: texture_2d<f32>, start: vec2f, end: f32, px: f32, way: f32, vertical: bool) -> f32 {
   let axis = select(vec2f(1.0, 0.0), vec2f(0.0, 1.0), vertical);
   var at = start;
   var edge = vec2f(0.0, 1.0);
@@ -22,10 +22,10 @@ fn smaaWalk(edges: texture_2d<f32>, edgesSampler: sampler, search: texture_2d<f3
     let found = textureSampleLevel(edges, edgesSampler, at, 0.0).rg;
     edge = select(found, found.gr, vertical);
     at += axis * way * 2.0 * px;
-    if ((dot(at, axis) - end) * way >= 0.0 || edge.y <= 0.8281 || edge.x != 0.0) { break; }
+    if ((dot(at, axis) - end) * way >= 0.0 || edge.y <= 0.8281 || edge.x > 0.01) { break; }
   }
-  let cell = vec2f(select(0.5, 0.0, way < 0.0) + edge.x * 0.5, edge.y);
-  let extra = 255.0 * textureSampleLevel(search, searchSampler, cell, 0.0).r;
+  let cell = vec2i(round(32.0 * edge)) + vec2i(select(33, 0, way < 0.0), 0);
+  let extra = 255.0 * textureLoad(search, cell, 0).r;
   return dot(at, axis) - way * px * (3.25 - extra);
 }
 
@@ -68,16 +68,16 @@ const weigh = screenShader(
   let ends = vec4f(across.xz, down.yw) + texel.xxyy * vec4f(-16.0, 16.0, -16.0, 16.0);
   var weights = vec4f(0.0);
   if (edge.g > 0.0) {
-    let a = smaaWalk(source, sourceSampler, uSearch, uSearchSampler, across.xy, ends.x, texel.x, -1.0, false);
-    let b = smaaWalk(source, sourceSampler, uSearch, uSearchSampler, across.zw, ends.y, texel.x, 1.0, false);
+    let a = smaaWalk(source, sourceSampler, uSearch, across.xy, ends.x, texel.x, -1.0, false);
+    let b = smaaWalk(source, sourceSampler, uSearch, across.zw, ends.y, texel.x, 1.0, false);
     let first = textureSampleLevel(source, sourceSampler, vec2f(a, down.y), 0.0).r;
     let last = textureSampleLevel(source, sourceSampler, vec2f(b + texel.x, down.y), 0.0).r;
     let far = smaaArea(uArea, uAreaSampler, abs(vec2f(a, b) - at.x) / texel.x, vec2f(first, last));
     weights = vec4f(far, weights.ba);
   }
   if (edge.r > 0.0) {
-    let a = smaaWalk(source, sourceSampler, uSearch, uSearchSampler, down.xy, ends.z, texel.y, -1.0, true);
-    let b = smaaWalk(source, sourceSampler, uSearch, uSearchSampler, down.zw, ends.w, texel.y, 1.0, true);
+    let a = smaaWalk(source, sourceSampler, uSearch, down.xy, ends.z, texel.y, -1.0, true);
+    let b = smaaWalk(source, sourceSampler, uSearch, down.zw, ends.w, texel.y, 1.0, true);
     let first = textureSampleLevel(source, sourceSampler, vec2f(across.x, a), 0.0).g;
     let last = textureSampleLevel(source, sourceSampler, vec2f(across.x, b + texel.y), 0.0).g;
     let far = smaaArea(uArea, uAreaSampler, abs(vec2f(a, b) - at.y) / texel.y, vec2f(first, last));

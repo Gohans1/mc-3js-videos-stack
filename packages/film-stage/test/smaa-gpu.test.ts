@@ -9,17 +9,10 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(() => page?.close());
 
-test("our SMAA draws the picture of three's SMAANode once that node has its tables", async () => {
-  const r = await page.run<{
-    pixels: number;
-    worst: number;
-    draws: number;
-    smoothed: { ours: number; three: number };
-    bright: number;
-  }>("sameAsThree()");
-  expect(r.smoothed.ours).toBeGreaterThan(1000);
-  expect(r.smoothed.three).toBeGreaterThan(1000);
+test("our SMAA is the one worked out on the CPU, and three's SMAANode never knows better", async () => {
+  const r = await page.run<Record<string, number>>("sameAsThree()");
   expect(r.bright).toBeGreaterThan(2);
-  expect(r).toMatchObject({ pixels: 0 });
-  expect(r.worst).toBeLessThanOrEqual(0.002);
+  expect(r.smoothed).toBeGreaterThan(1000);
+  expect(r).toMatchObject({ wrong: 0, onlyThreeRight: 0 });
+  expect(r.alike! / r.smoothed!).toBeGreaterThan(0.98);
 }, 120_000);

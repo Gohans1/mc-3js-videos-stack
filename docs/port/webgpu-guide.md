@@ -244,7 +244,22 @@ Scenes draw linear HDR into half-float targets. The post chain tone maps once, e
 
 - `renderer.toneMapping` stays `NoToneMapping`. Do not put `renderOutput` or `toneMapping()` in a material.
 - Render targets never get the renderer's output transform. `picture.over` adds the sRGB encoding for a normal material, but not for one with its own `fragmentNode`: write encoded colour there.
-- Hemisphere and ambient lights also give a little specular light in r188, so scenes lit by them come out 1 to 3 levels brighter than r187. That is three, not your port.
+
+## What r188 changes in the light, in WebGL too
+
+These come from three.js itself, so a WebGL r188 build shows them as well. Compare against WebGL r187 and WebGL r188 before you call one a port fault. None has a switch in three, and film-stage has no setting for them yet: `light-truth` decides which ones go back to today's look.
+
+| Change in r188 | What you see | Where film-stage meets it |
+| --- | --- | --- |
+| Ambient and hemisphere light are also reflected by `MeshStandardMaterial` and `MeshPhysicalMaterial`, clearcoat included | Metal, smooth surfaces and grazing angles get brighter; metal under a hemisphere light alone is no longer black. With an HDRI both are reflected, so the fill counts twice | `hemisphere` and `ambient` of `createLightingRig` in `lights.ts`, with every preset in `lights-meta.ts` whose `ambientIntensity` is above 0. The presets that set `environmentIntensity` have it at 0, so the double fill appears when a film adds an HDRI to one of the others. `grass.ts` lights its sprite bake with an `AmbientLight` |
+| `aoMap` and `aoNode` let light bounce (`computeMultiBounceOcclusion`) | Corners on pale surfaces and metal are clearly less dark; dark surfaces hardly change. Occlusion now also dims reflections without an HDRI | The `ao` hook stage and hex tiling of `aoMap` in `assets.ts`. Not touched: screen-space `ao.ts`, contact shadow, and occlusion a hook multiplies itself in the `lights` stage (`shaders.ts`, and the GLSL in `forest.ts`, `nature.ts`) |
+| HDRI diffuse goes into the one `irradiance`; `iblIrradiance` is gone. Light scattered many times follows the reflection, not the diffuse light | Rough metal and rough bright surfaces take a different tint and brightness under an HDRI | `applyIblDiffuseScale` and `createPolishedProbe` in `bounce.ts` write to `iblIrradiance`, so their GLSL does not compile in WebGL r188 |
+| `LightProbe` lights nothing and warns once | The fill it gave is missing | film-stage never makes one; `bake-digest.ts` only knows its name |
+| A `LightProbeGridWebGL` has an intensity, and an axis with one probe no longer shifts the lookup along the normal | Bounce light changes only in grids that are one probe thick | `bounce.ts`. `LightProbeGrid` is the WebGPU one |
+| WebGL ambient occlusion and reflection passes, `Refractor` and `Water2` are gone | Imports fail | None used. `ao.ts` is the port of `n8ao` |
+
+- The change in ambient occlusion is in the material. If the whole picture has weaker corners, look at `ao.ts` first: that one must match r187.
+- To scale only the HDRI's share of `irradiance`, add `(scale - 1) * getIBLIrradiance(geometryNormal)` after `lights_fragment_maps` in WebGL r188. The `indirect` hook stage sees `irradiance` with all fill lights already in it, so multiplying there also dims the hemisphere light, probe grid and light map.
 
 ## Post effects
 
