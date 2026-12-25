@@ -54,6 +54,7 @@ priv struct Work {
 pub fn build(assets: Vec<semantic.Asset>, file: str, dimensions: u64, limits: Limits, embed: |Vec<semantic.Part>, u64| -> Result<semantic.Embedding, semantic.Refused>) -> Built
     needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { semantic.Broken } {
     let w = Work { file: file.clone(), dimensions, limits: Limits { requests: limits.requests, deadline: limits.deadline, retries: limits.retries, rpm: limits.rpm, tpm: limits.tpm } }
+    semantic.open_index(file, dimensions, true)?.close()
     let end = Stop { stopped: "complete" }
     for a in assets {
         if std.sys.Clock.now() >= limits.deadline { end = Stop { stopped: "time-limit" }; break }

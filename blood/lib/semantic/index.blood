@@ -185,18 +185,20 @@ priv fn axis(at: u64, more: f64) -> Vec<f64> { [if i == at { more } else { 0.0 }
 test "vectors come back as they went in, and the nearest asset leads" {
     provide { std.sys.MemFs, std.sys.Clock.Fixed } {
         std.sys.Fs.make_dir_all("C:\\q")?
-        let db = open_index("C:\\q\\v.sqlite", 768, true)?
-        defer db.close()
-        for row in [("near", 0u64), ("far", 1)] {
-            put(mut db, row.0, "f", Embedding { vector: axis(row.1, 3.0), usage: "{}" }, 768)?
-            run(mut db, "INSERT INTO jobs VALUES (?,0,'f','{\"from\":0,\"to\":2.5}','done',NULL)", texts([row.0.clone()]))?
+        {
+            let db = open_index("C:\\q\\v.sqlite", 768, true)?
+            defer db.close()
+            for row in [("near", 0u64), ("far", 1)] {
+                put(mut db, row.0, "f", Embedding { vector: axis(row.1, 3.0), usage: "{}" }, 768)?
+                run(mut db, "INSERT INTO jobs VALUES (?,0,'f','{\"from\":0,\"to\":2.5}','done',NULL)", texts([row.0.clone()]))?
+            }
+            let q = axis(0, 2.0)
+            q[1] = 1.0
+            let all: Set<str> = Set.new()
+            for key in ready(mut db)? { all.insert(key.clone()) }
+            let hits = nearest(mut db, q, all, 768, 10)?
+            assert hits.len() == 2 && hits[0].key == "near" && hits[0].segment.to == 2.5 && (hits[0].score - 0.8944271909999159).abs() < 0.0000000001
         }
-        let q = axis(0, 2.0)
-        q[1] = 1.0
-        let all: Set<str> = Set.new()
-        for key in ready(mut db)? { all.insert(key.clone()) }
-        let hits = nearest(mut db, q, all, 768, 10)?
-        assert hits.len() == 2 && hits[0].key == "near" && hits[0].segment.to == 2.5 && (hits[0].score - 0.8944271909999159).abs() < 0.0000000001
         let refused = try { open_index("C:\\q\\v.sqlite", 1536, false)?.close(); false } catch { Broken { .. } => true }
         assert refused
     }

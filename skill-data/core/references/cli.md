@@ -83,11 +83,7 @@ PreToolUse blocks guided film commands (`find`, `gap`, `at`, `check`, `render`, 
 
 ## Preserve Studio edits
 
-For toon faces, find a preset, ramp or manga mark with `bun run find <words> --kind face`. Inspect the exact ID and PNG with `bun run find --show face/angry`. In a film with the face key file, use `bun run collab read face` before writing edits.
-
-Use `bun run find <words> --kind particle` for vanilla spawns and timed particle events. `bun run find --show particle/flame,particle/event/campfire` prints their scene calls, required imports and the load and draw steps. Use `bun run find snow --kind biome` for vanilla climates and `bun run find --show biome/snowy_plains` for sky, weather and tint inputs from the local vault.
-
-Use `bun run find "iron ingot" --kind recipe/smelting` for local vanilla recipes. `bun run find --show recipe/wooden_pickaxe` prints the ingredients, arrangement, output count and a scene call. Recipe results are opt-in.
+In a film with the face key file, use `bun run collab read face` before writing edits.
 
 Studio protects human-edited fields against unacknowledged direct file writes; arrays without stable IDs are protected as a whole, and withheld input is retained in .studio/collaboration/notices.jsonl.
 A Studio audio draft or audio save is scoped to the audio file. Continue writing camera, shots, and other picture files as needed. Read and merge `sound` when your task changes audio.
