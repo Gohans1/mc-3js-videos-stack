@@ -9,6 +9,7 @@ function read(bytes) {
   let at = 4 + length;
   for (const m of meshes) {
     m.position = new Float32Array(bytes, at, m.vertices * 3);
+    m.normal = new Float32Array(bytes, at + m.vertices * 12, m.vertices * 3);
     at += m.vertices * 24;
     m.colour = new Float32Array(bytes, at, m.vertices * 3);
     at += m.vertices * 12;
@@ -71,6 +72,15 @@ function chartsOf(mesh) {
     charts.push({ mesh, tris, n });
   }
   for (const c of charts) lay(c);
+  mesh.seams = [];
+  for (const list of edges.values())
+    for (let i = 0; i + 1 < list.length; i++) {
+      const [s, t] = [list[i], list[i + 1]];
+      if (chart[s] === chart[t]) continue;
+      const shared = [0, 1, 2].flatMap((a) => [0, 1, 2].filter((b) => id[index[s * 3 + a]] === id[index[t * 3 + b]]).map((b) => [s * 3 + a, t * 3 + b]));
+      const smooth = ([a, b]) => [0, 1, 2].reduce((d, k) => d + mesh.normal[index[a] * 3 + k] * mesh.normal[index[b] * 3 + k], 0) > 0.95;
+      if (shared.length === 2 && shared.every(smooth)) mesh.seams.push(shared.flat());
+    }
   return charts;
 }
 
@@ -240,5 +250,6 @@ export function unwrap(bytes, size, room) {
     at += m.triangles * 6;
   }
   for (const [i, c] of charts.entries()) for (const t of c.tris) owner[c.mesh.first + t] = i;
-  return { records, parts, corners, owner, density: low, charts: charts.length };
+  const seams = Float32Array.from(targets.flatMap((m) => m.seams.flatMap((corner) => corner.flatMap((c) => [...sheets.get(m).read.subarray(c * 2, c * 2 + 2)]))));
+  return { records, parts, corners, owner, seams, density: low, charts: charts.length };
 }

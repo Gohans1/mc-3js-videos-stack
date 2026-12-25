@@ -1272,6 +1272,7 @@ A real coast: St. Petersburg, Florida, from US government data in the public dom
 - Sun and spots are drawn live by three.js: the map takes everything else, plus what they bounce.
 - **charts** Guides for the denoiser: without them it smears light from one chart into its neighbours in the map.
 - **SMALL** The denoiser still fades charts a few texels across (labels, tapes) into what surrounds them. Those take the raw bake, averaged within the chart.
+- **seams** Edges where a smooth surface goes from one chart to the next (both ends share place and normal). The light on both sides is brought to its mean, otherwise a curved window frame shows a step at every chart.
 
 ## `tools/cruise-sky.py`
 

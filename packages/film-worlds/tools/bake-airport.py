@@ -266,9 +266,43 @@ small = np.flatnonzero((np.bincount(owner, minlength=1 << 18) < SMALL)[owner])
 beside = [d for d in (-size - 1, -size, -size + 1, -1, 1, size - 1, size, size + 1)]
 near = np.stack([np.clip(small + d, 0, size * size - 1) for d in beside], 1)
 near = np.where(owner[near] == owner[small][:, None], near, small[:, None])
+
+
+def even(a):
+    a[small] = (a[small] + sum(a[near[:, i]] for i in range(8))) / 9
+
+
 for _ in range(24):
-    raw[small] = (raw[small] + sum(raw[near[:, i]] for i in range(8))) / 9
+    even(raw)
 light[small] = raw[small]
+
+seams = np.fromfile(job["corners"] + ".seams", np.float32).reshape(-1, 4, 2) * size - 0.5
+count = np.ceil(np.maximum(np.linalg.norm(seams[:, 2] - seams[:, 0], axis=1), np.linalg.norm(seams[:, 3] - seams[:, 1], axis=1)) * 2).astype(int) + 1
+which = np.repeat(np.arange(len(seams)), count)
+along = ((np.arange(len(which)) - np.repeat(np.cumsum(count) - count, count)) / np.maximum(count[which] - 1, 1))[:, None]
+
+
+def corner(at):
+    low = np.floor(at).astype(np.int64)
+    part = at - low
+    for x in (0, 1):
+        for y in (0, 1):
+            spot = np.clip(low[:, 1] + y, 0, size - 1) * size + np.clip(low[:, 0] + x, 0, size - 1)
+            yield spot, (np.abs(1 - x - part[:, 0]) * np.abs(1 - y - part[:, 1])).astype(np.float32)
+
+
+sides = [list(corner(seams[which, s] * (1 - along) + seams[which, s + 2] * along)) for s in (0, 1)]
+met = np.unique(np.concatenate([spot for side in sides for spot, _ in side]))
+sides = [[(np.searchsorted(met, spot), w) for spot, w in side] for side in sides]
+weight = sum(np.bincount(spot, w, len(met)) for side in sides for spot, w in side)
+for lap in range(4):
+    here = light[met]
+    middle = sum(here[spot] * w[:, None] for side in sides for spot, w in side) / 2
+    pull = np.stack([sum(np.bincount(spot, w * middle[:, k], len(met)) for side in sides for spot, w in side) for k in range(3)], 1) / np.maximum(weight, 1e-6)[:, None]
+    light[met] = here + (pull - here) * np.minimum(1, weight * 2)[:, None]
+    if lap < 3:
+        for _ in range(4):
+            even(light)
 final = bpy.data.images.new("final", size, size, float_buffer=True, alpha=False)
 final.colorspace_settings.name = "Non-Color"
 final.pixels.foreach_set(np.concatenate([light, np.ones((len(light), 1), np.float32)], 1).ravel())

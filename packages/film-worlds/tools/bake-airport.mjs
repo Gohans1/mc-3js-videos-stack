@@ -62,10 +62,11 @@ function bake(area) {
   const laid = unwrap(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), size, setup.room);
   console.timeEnd("unwrapped");
   const key = createHash("sha1").update(bytes).update(String(size));
-  console.log(`${laid.charts} charts, ${laid.density.toFixed(0)} texels per metre`);
+  console.log(`${laid.charts} charts, ${laid.seams.length / 8} smooth seams, ${laid.density.toFixed(0)} texels per metre`);
   const corners = join(work, `${area}.corners`);
   writeFileSync(corners, laid.corners);
   writeFileSync(`${corners}.owner`, laid.owner);
+  writeFileSync(`${corners}.seams`, laid.seams);
 
   const layout = join(light, `${area}.bin`);
   const parts = Buffer.concat(laid.parts.map((p) => Buffer.from(p.buffer, p.byteOffset, p.byteLength)));
@@ -110,5 +111,5 @@ function bake(area) {
   new DataView(header.buffer).setUint32(0, header.length - 4, true);
   header.set(text, 4);
   writeFileSync(layout, Buffer.concat([header, parts]));
-  for (const file of [scene, corners, `${corners}.owner`]) rmSync(file, { force: true });
+  for (const file of [scene, corners, `${corners}.owner`, `${corners}.seams`]) rmSync(file, { force: true });
 }
