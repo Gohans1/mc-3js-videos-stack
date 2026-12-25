@@ -1,0 +1,11 @@
+/// The one queue for this machine's GPU, shared through its files with `gpu-lock.mjs` in every
+/// other checkout. Change a file's shape only when no checkout uses the JavaScript one any more.
+Package {
+    name: "gpu_lock"
+    ffi: Ffi { symbols: [] }
+    deps: [
+        Dep { name: "files", source: .Path { path: "../files" } },
+        Dep { name: "js", source: .Path { path: "../js" } },
+        Dep { name: "proc", source: .Path { path: "../proc" }, allow_ffi: true },
+    ]
+}

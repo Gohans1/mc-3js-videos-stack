@@ -1,0 +1,145 @@
+/// `String(x)` for a JavaScript number.
+namespace js
+
+/// The shortest digits of a finite, positive `x` and the power of ten of the first one:
+/// 1250.0 is `("125", 4)`, meaning 0.125 * 10^4.
+priv fn digits_of(x: f64) -> (str, i64) {
+    let shown = ""
+    shown.push_f64_shortest(x)
+    let digits = ""
+    let point: i64 = 0
+    let exponent: i64 = 0
+    let before_point = true
+    let sb: [u8] = shown
+    for i in 0..sb.len {
+        let c = sb[i]
+        if c == '.' { before_point = false; continue }
+        if c == 'e' {
+            let power = shown[i + 1..].clone()
+            exponent = std.num.parse_i64(power) ?? 0
+            break
+        }
+        if digits.is_empty() && c == '0' {
+            if !before_point { point -= 1 }
+            continue
+        }
+        digits.push_u64((c - '0').to_u64())
+        if before_point { point += 1 }
+    }
+    let used = digits.len()
+    while used > 1 && digits.byte(used - 1) == '0' { used -= 1 }
+    (digits[..used].clone(), point + exponent)
+}
+
+/// `String(x)`: `1`, `0.1`, `1e+21`, `1.5e-7`, `NaN`.
+pub fn number(x: f64) -> str {
+    if x.is_nan() { return "NaN" }
+    if x == 0.0 { return "0" }
+    if x < 0.0 { return "-${number(-x)}" }
+    if x > 1.7976931348623157e308 { return "Infinity" }
+    let (digits, point) = digits_of(x)
+    let count = digits.len().to_i64()
+    if point > 21 || point < -5 {
+        let e = point - 1
+        let tail = if count > 1 { ".${digits[1..]}" } else { "" }
+        return "${digits[..1]}${tail}e${if e < 0 { "-" } else { "+" }}${if e < 0 { -e } else { e }}"
+    }
+    if point <= 0 { return "0.${"0".repeat((-point).to_u64())}$digits" }
+    if point >= count { return "$digits${"0".repeat((point - count).to_u64())}" }
+    let at = point.to_u64()
+    "${digits[..at]}.${digits[at..]}"
+}
+
+/// `+x.toFixed(places)`, for up to 3 places. JavaScript rounds the exact value of `x`: 0.0045 is
+/// stored a little lower than it is written, so it becomes 0.004.
+pub fn rounded(x: f64, places: u64) -> f64 {
+    let bits = x.to_bits()
+    let power = (bits >> 52u64) & 0x7ffu64
+    // From 2^53 on a number is whole; NaN and Infinity stay as they are.
+    if power >= 1075 { return x }
+    let shift = 1075 - power
+    if shift >= 64 { return 0.0 }
+    let scale: u64 = 1
+    for _ in 0..places { scale *= 10 }
+    let exact = ((bits & 0x000f_ffff_ffff_ffffu64) | 0x0010_0000_0000_0000u64) * scale
+    let units = (exact >> shift) + ((exact >> (shift - 1)) & 1u64)
+    let size = parse_number("${units}e-$places")
+    if x < 0.0 { -size } else { size }
+}
+
+/// Digits of a base up to 16, or `None`.
+priv fn whole_in(text: str, base: u64) -> Option<f64> {
+    if text.is_empty() { return .None }
+    let n = 0.0
+    for i in 0..text.len() {
+        let c = text.byte(i)
+        let digit: u64 = if c >= '0' && c <= '9' { (c - '0').to_u64() } else if c >= 'a' && c <= 'f' { (c - 'a').to_u64() + 10 } else if c >= 'A' && c <= 'F' { (c - 'A').to_u64() + 10 } else { return .None }
+        if digit >= base { return .None }
+        n = n * base.to_f64() + digit.to_f64()
+    }
+    .Some(n)
+}
+
+/// Whether `text` is a sign, digits with at most one point, and an exponent, as JavaScript spells
+/// a number.
+priv fn is_decimal(text: str) -> bool {
+    let i: u64 = if text.starts_with("+") || text.starts_with("-") { 1 } else { 0 }
+    let digits: u64 = 0
+    let points: u64 = 0
+    while i < text.len() && ((text.byte(i) >= '0' && text.byte(i) <= '9') || text.byte(i) == '.') {
+        if text.byte(i) == '.' { points += 1 } else { digits += 1 }
+        i += 1
+    }
+    if digits == 0 || points > 1 { return false }
+    if i == text.len() { return true }
+    if text.byte(i) != 'e' && text.byte(i) != 'E' { return false }
+    i += 1
+    if i < text.len() && (text.byte(i) == '+' || text.byte(i) == '-') { i += 1 }
+    if i == text.len() { return false }
+    while i < text.len() { if text.byte(i) < '0' || text.byte(i) > '9' { return false }; i += 1 }
+    true
+}
+
+/// `Number(text)`: blank is 0, `0x10` is 16, and what is no number is NaN.
+pub fn parse_number(text: str) -> f64 {
+    let s = text.trim()
+    if s.is_empty() { return 0.0 }
+    let head = if s.len() > 2 { std.text.lower(s[..2].clone()) } else { "" }
+    let base: u64 = match head { "0x" => 16, "0o" => 8, "0b" => 2, _ => 0 }
+    if base > 0 { return whole_in(s[2..].clone(), base) ?? std.f64.NAN }
+    match s { "Infinity" | "+Infinity" => return std.f64.INFINITY, "-Infinity" => return -std.f64.INFINITY, _ => {} }
+    if !is_decimal(s) { return std.f64.NAN }
+    std.num.parse_f64(s) ?? std.f64.NAN
+}
+
+test "text is a number when JavaScript says so" {
+    let cases: Vec<(str, str)> = [
+        ("", "0"), ("  ", "0"), (" 5 ", "5"), ("5.", "5"), (".5", "0.5"), ("+5", "5"), ("-1.5e1", "-15"), ("0x10", "16"),
+        ("0XfF", "255"), ("0b11", "3"), ("0o7", "7"), ("1e19", "10000000000000000000"), ("1e999", "Infinity"),
+        ("-Infinity", "-Infinity"), ("010", "10"), ("1E+2", "100"),
+        ("-0x10", "NaN"), ("0x", "NaN"), ("0b2", "NaN"), (".", "NaN"), ("1.2.3", "NaN"), ("1e", "NaN"), ("1_000", "NaN"),
+        ("inf", "NaN"), ("nan", "NaN"), ("5s", "NaN"), ("1 2", "NaN"),
+    ]
+    for c in cases { assert number(parse_number(c.0)) == c.1 }
+}
+
+test "rounding is toFixed, by the exact value" {
+    let cases: Vec<(f64, u64, str)> = [
+        (0.0045, 3, "0.004"), (0.0005, 3, "0.001"), (0.0015, 3, "0.002"), (1.0005, 3, "1"), (1.0625, 3, "1.063"), (-1.0625, 3, "-1.063")
+        (1.23456, 3, "1.235"), (0.9999, 3, "1"), (2.5, 0, "3"), (0.25, 1, "0.3"), (1.005, 2, "1"), (0.0, 3, "0"), (1e-9, 3, "0"), (5e-324, 3, "0")
+        (8796093022208.123, 3, "8796093022208.123"), (9007199254740992.0, 3, "9007199254740992"), (1e300, 3, "1e+300")
+    ]
+    for c in cases { assert number(rounded(c.0, c.1)) == c.2 }
+    assert rounded(std.f64.NAN, 3).is_nan()
+}
+
+test "numbers read as JavaScript prints them" {
+    let cases: Vec<(f64, str)> = [
+        (0.0, "0"), (-0.0, "0"), (1.0, "1"), (-1.5, "-1.5"), (100.0, "100"), (1250.0, "1250"), (0.1, "0.1"),
+        (4.35, "4.35"), (0.30000000000000004, "0.30000000000000004"), (1e20, "100000000000000000000"),
+        (123456789012345680000.0, "123456789012345680000"), (1e21, "1e+21"), (1.5e21, "1.5e+21"),
+        (0.000001, "0.000001"), (0.000001234, "0.000001234"), (1e-7, "1e-7"), (1.5e-9, "1.5e-9"),
+        (5e-324, "5e-324"), (1.7976931348623157e308, "1.7976931348623157e+308"), (1700000000000.0, "1700000000000"),
+    ]
+    for c in cases { assert number(c.0) == c.1 }
+}

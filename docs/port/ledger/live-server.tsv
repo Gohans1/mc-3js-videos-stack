@@ -1,0 +1,431 @@
+path	disposition	state	note
+docs/port/ledger/live-server.tsv	data	done	
+packages/live-studio/.gitattributes	data	done	
+packages/live-studio/.gitignore	data	done	
+packages/live-studio/.oxlintrc.json	delete	todo	configures the React app that Blood replaces
+packages/live-studio/LICENSE	data	done	
+packages/live-studio/collab.mjs	blood	todo	
+packages/live-studio/components.json	delete	todo	configures the React app that Blood replaces
+packages/live-studio/demo/.gitignore	data	done	
+packages/live-studio/demo/assets/public/agent/full_voice.wav	data	done	
+packages/live-studio/demo/assets/public/agent/sfx2/.gitkeep	data	done	
+packages/live-studio/demo/assets/public/agent/sfx_try/.gitkeep	data	done	
+packages/live-studio/demo/make_demo_voice.py	blood	todo	
+packages/live-studio/demo/sound.py	blood	todo	
+packages/live-studio/demo/src/edit.json	data	done	
+packages/live-studio/demo/src/edit.ts	ts-host	done	the edit of the studio demo film, imported by its scene.ts
+packages/live-studio/demo/src/scene.ts	webgpu	todo	
+packages/live-studio/demo/voice_map.py	blood	todo	
+packages/live-studio/film.mjs	blood	todo	
+packages/live-studio/help.mjs	blood	todo	leave out the Minecraft commands
+packages/live-studio/history.mjs	blood	todo	
+packages/live-studio/init.mjs	blood	todo	leave out setup:mc-sound
+packages/live-studio/note.mjs	blood	todo	
+packages/live-studio/notes.mjs	blood	todo	
+packages/live-studio/package.json	data	todo	depends on React, postprocessing, mc-actor and mc-assets, and its scripts run bun and node
+packages/live-studio/perf/.gitignore	data	done	
+packages/live-studio/perf/NOTES.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+packages/live-studio/perf/baseline.json	data	done	
+packages/live-studio/perf/cdp.mjs	blood	todo	
+packages/live-studio/perf/edit-loop.mjs	blood	todo	
+packages/live-studio/perf/eval.mjs	blood	todo	
+packages/live-studio/perf/fixture.mjs	blood	todo	leave out mc-actor and mc-assets
+packages/live-studio/perf/stats.mjs	blood	todo	
+packages/live-studio/src/activity.d.mts	delete	todo	types of a .mjs module that moves to Blood
+packages/live-studio/src/activity.mjs	blood	todo	
+packages/live-studio/src/already-running.mjs	blood	todo	
+packages/live-studio/src/api.mjs	blood	todo	
+packages/live-studio/src/asset-recipes.d.mts	delete	todo	types of a .mjs module that moves to Blood
+packages/live-studio/src/asset-recipes.mjs	blood	todo	
+packages/live-studio/src/asset-timelines.mjs	blood	todo	
+packages/live-studio/src/assets.mjs	blood	todo	only copying Global props into a film stays; placed objects and picks are Minecraft
+packages/live-studio/src/audio-assets.mjs	blood	todo	
+packages/live-studio/src/audio-process.mjs	blood	todo	
+packages/live-studio/src/bake-store.mjs	blood	todo	
+packages/live-studio/src/beats.ts	blood	todo	
+packages/live-studio/src/byte-range.mjs	blood	todo	
+packages/live-studio/src/camera-clock.d.mts	delete	todo	types of a .mjs module that moves to Blood
+packages/live-studio/src/camera-clock.mjs	ts-host	todo	canPlaceCameraCut, SHOT_CUT_NEAR, cameraShotAtBoundary and 1 more: called in the page by timing-data.mjs, timing-state.mjs; Blood half for live-studio/src/film-engine/timing-algebra.mjs, live-studio/src/film-engine/args.mjs and 2 more
+packages/live-studio/src/camera-motion.d.mts	delete	todo	types of a .mjs module that moves to Blood
+packages/live-studio/src/camera-motion.mjs	blood	todo	
+packages/live-studio/src/camera-speed.d.mts	delete	todo	types of a .mjs module that moves to Blood
+packages/live-studio/src/camera-speed.mjs	ts-host	todo	cameraSpeed, sampleCameraSpanSpeed, viewVectorAngleDeg and 4 more: called in the page by live-studio/checks/motion.mjs; Blood half for live-studio/app/camera/camrow.ts, scripts/review/qc.ts
+packages/live-studio/src/captions.d.mts	delete	todo	types of a .mjs module that moves to Blood
+packages/live-studio/src/captions.mjs	blood	todo	
+packages/live-studio/src/chunk-stream.mjs	blood	todo	
+packages/live-studio/src/cli-catalog.ts	blood	todo	leave out rows of Minecraft-only commands
+packages/live-studio/src/cli-runner.ts	blood	todo	leave out the Minecraft words
+packages/live-studio/src/cli-templates.ts	blood	todo	
+packages/live-studio/src/cli.d.mts	delete	todo	types of a .mjs module that moves to Blood
+packages/live-studio/src/cli.mjs	blood	todo	
+packages/live-studio/src/collaboration-api.mjs	blood	todo	
+packages/live-studio/src/compact-json.mjs	blood	todo	
+packages/live-studio/src/compare-video-meta.ts	blood	todo	
+packages/live-studio/src/compare-videos.d.mts	delete	todo	types of a .mjs module that moves to Blood
+packages/live-studio/src/compare-videos.mjs	blood	todo	
+packages/live-studio/src/contract-keys.ts	blood	todo	leave out placed objects and toon-face keys (placed.json, picks.json, face tracks)
+packages/live-studio/src/contract.ts	blood	todo	leave out FaceTimeline (toon faces) and Minecraft pack names
+packages/live-studio/src/crop.d.mts	delete	todo	types of a .mjs module that moves to Blood
+packages/live-studio/src/crop.mjs	ts-host	todo	parseCropRect, computeCropView, withCropViewOffset: called in the page by live-studio/render/page.ts; Blood half for live-studio/render.mjs
+packages/live-studio/src/ease-templates.mjs	blood	todo	
+packages/live-studio/src/edit-protection.d.mts	delete	todo	types of a .mjs module that moves to Blood
+packages/live-studio/src/edit-protection.mjs	blood	todo	
+packages/live-studio/src/edit.ts	ts-host	todo	EDIT, setEdit, toSource and 1 more: called in the page by live-studio/render/motion.ts, scripts/evals/load/fixture/src/edit.ts and 5 more
+packages/live-studio/src/favorites.d.mts	delete	todo	types of a .mjs module that moves to Blood
+packages/live-studio/src/favorites.mjs	blood	todo	
+packages/live-studio/src/file-json.ts	blood	todo	
+packages/live-studio/src/film-console.mjs	blood	todo	
+packages/live-studio/src/film-engine/args.mjs	blood	todo	
+packages/live-studio/src/film-engine/audio-dsp.mjs	blood	todo	
+packages/live-studio/src/film-engine/audio.mjs	blood	todo	
+packages/live-studio/src/film-engine/cam-shots.mjs	blood	todo	
+packages/live-studio/src/film-engine/inspect.mjs	blood	todo	
+packages/live-studio/src/film-engine/r2-algebra-hygiene.mjs	blood	todo	
+packages/live-studio/src/film-engine/r2-audio-extras.mjs	blood	todo	
+packages/live-studio/src/film-engine/r2-color-luts.mjs	blood	todo	
+packages/live-studio/src/film-engine/r2-curves-camera.mjs	blood	todo	
+packages/live-studio/src/film-engine/r2-graphics-text.mjs	blood	todo	
+packages/live-studio/src/film-engine/r2-markers-project.mjs	blood	todo	
+packages/live-studio/src/film-engine/r2-voice-script.mjs	blood	todo	
+packages/live-studio/src/film-engine/registry.mjs	blood	todo	
+packages/live-studio/src/film-engine/scene-lanes.mjs	blood	todo	its examples name Steve and placed objects: use a realistic actor
+packages/live-studio/src/film-engine/scopes.mjs	blood	todo	
+packages/live-studio/src/film-engine/timing-algebra.mjs	blood	todo	
+packages/live-studio/src/film-version.mjs	blood	todo	
+packages/live-studio/src/film.d.mts	delete	todo	types of a .mjs module that moves to Blood
+packages/live-studio/src/film.mjs	blood	todo	
+packages/live-studio/src/frame.ts	ts-host	todo	RATIOS, FINAL_LONG_SIDES, FINAL_BITRATES and 10 more: called in the page by live-studio/render/probe.ts, live-studio/render/seen.ts and 4 more; Blood half for live-studio/framecheck.mjs, camera-motion.mjs and 20 more
+packages/live-studio/src/grades.mjs	blood	todo	
+packages/live-studio/src/history-api.mjs	blood	todo	
+packages/live-studio/src/history.mjs	blood	todo	
+packages/live-studio/src/json-slot.mjs	blood	todo	
+packages/live-studio/src/kill-process.d.mts	delete	todo	types of a .mjs module that moves to Blood
+packages/live-studio/src/kill-process.mjs	blood	todo	
+packages/live-studio/src/layer-timing.d.mts	delete	todo	types of a .mjs module that moves to Blood
+packages/live-studio/src/layer-timing.mjs	ts-host	todo	remapOutputTime, compileLayerTiming, startsOnHold and 3 more: called in the page by live-studio/app/openfilm/render.ts, timing-data.mjs and 1 more; Blood half for live-studio/app/text/onpicture.ts, scripts/voice/cues.ts and 11 more
+packages/live-studio/src/lesson-config.ts	blood	todo	keep, reworded without Minecraft
+packages/live-studio/src/lesson-files.mjs	blood	todo	
+packages/live-studio/src/lesson-inspector.mjs	blood	todo	
+packages/live-studio/src/lesson-settings.mjs	blood	todo	
+packages/live-studio/src/lesson-template.ts	blood	todo	
+packages/live-studio/src/lessons.d.mts	delete	todo	types of a .mjs module that moves to Blood
+packages/live-studio/src/lessons.mjs	blood	todo	
+packages/live-studio/src/linkage.d.mts	delete	todo	types of a .mjs module that moves to Blood
+packages/live-studio/src/linkage.mjs	ts-host	todo	LINKAGE_DEFAULTS, LINKAGE_KINDS, timingPlan and 1 more: called in the page by timing.mjs, timing.d.mts and 1 more; Blood half for live-studio/app/openfilm/state.ts, scripts/voice/cues.ts and 9 more
+packages/live-studio/src/lips.ts	ts-host	todo	mouthCues: called in the page by templates/real-film/src/world.ts, templates/film/src/scene.ts
+packages/live-studio/src/live.mjs	blood	todo	
+packages/live-studio/src/main-track.d.mts	delete	todo	types of a .mjs module that moves to Blood
+packages/live-studio/src/main-track.mjs	ts-host	todo	createMainItems, moveMainItem, mainShift and 3 more: called in the page by timing.mjs; Blood half for live-studio/app/timeline/timing.ts
+packages/live-studio/src/md-heads.ts	blood	todo	
+packages/live-studio/src/media-cli.ts	blood	todo	
+packages/live-studio/src/media-reference-cli.ts	blood	todo	
+packages/live-studio/src/media-sdk-cli.ts	blood	todo	
+packages/live-studio/src/merge-edits.d.mts	delete	todo	types of a .mjs module that moves to Blood
+packages/live-studio/src/merge-edits.mjs	ts-host	todo	equalJson, holds, rowTitle and 6 more: called in the page by timing-data.mjs, linkage.mjs and 1 more; Blood half for live-studio/app/camera/shots.ts, edit-protection.mjs and 11 more
+packages/live-studio/src/mouth-map.d.mts	delete	todo	types of a .mjs module that moves to Blood
+packages/live-studio/src/mouth-map.mjs	blood	todo	
+packages/live-studio/src/narration-bricks.ts	blood	todo	
+packages/live-studio/src/narration.ts	ts-host	todo	narrationClipLength, narrationLines, voiceDuckSpans and 1 more: called in the page by lips.ts; Blood half for scripts/voice/cues.ts, draft-after.mjs and 5 more
+packages/live-studio/src/network-address.ts	blood	todo	
+packages/live-studio/src/note-cli.mjs	blood	todo	
+packages/live-studio/src/note-detail.mjs	blood	todo	
+packages/live-studio/src/note-feedback-format.mjs	blood	todo	
+packages/live-studio/src/note-feedback.ts	blood	todo	
+packages/live-studio/src/note-format.mjs	blood	todo	
+packages/live-studio/src/note-input.mjs	blood	todo	
+packages/live-studio/src/note-operation.ts	blood	todo	
+packages/live-studio/src/note-review.ts	blood	todo	
+packages/live-studio/src/note-state.d.mts	delete	todo	types of a .mjs module that moves to Blood
+packages/live-studio/src/note-state.mjs	blood	todo	
+packages/live-studio/src/note-thread.ts	blood	todo	
+packages/live-studio/src/note-thumb.mjs	blood	todo	
+packages/live-studio/src/note-work.ts	blood	todo	
+packages/live-studio/src/notes-query.mjs	blood	todo	
+packages/live-studio/src/notes-wait.mjs	blood	todo	
+packages/live-studio/src/notes.d.mts	delete	todo	types of a .mjs module that moves to Blood
+packages/live-studio/src/notes.mjs	blood	todo	
+packages/live-studio/src/openfilm-assets.mjs	blood	todo	
+packages/live-studio/src/openfilm.mjs	blood	todo	
+packages/live-studio/src/own-tools.mjs	blood	todo	
+packages/live-studio/src/owner-watch.mjs	blood	todo	
+packages/live-studio/src/placed-lane.mjs	blood	todo	only copying Global props into a film stays; placed objects and picks are Minecraft
+packages/live-studio/src/ports.d.mts	delete	todo	types of a .mjs module that moves to Blood
+packages/live-studio/src/ports.mjs	blood	todo	
+packages/live-studio/src/project-clock.d.mts	delete	todo	types of a .mjs module that moves to Blood
+packages/live-studio/src/project-clock.mjs	blood	todo	
+packages/live-studio/src/prop-library.ts	blood	todo	
+packages/live-studio/src/readable.d.mts	delete	todo	types of a .mjs module that moves to Blood
+packages/live-studio/src/readable.mjs	blood	todo	
+packages/live-studio/src/safe-fs.d.mts	delete	todo	types of a .mjs module that moves to Blood
+packages/live-studio/src/safe-fs.mjs	blood	todo	
+packages/live-studio/src/shared-changes.mjs	blood	todo	
+packages/live-studio/src/sound-jev-api.mjs	blood	todo	
+packages/live-studio/src/sound-jev-search.mjs	blood	todo	leave out the vanilla and modded split
+packages/live-studio/src/sound-kit-api.mjs	blood	todo	
+packages/live-studio/src/sound-kit-classify.d.mts	delete	todo	types of a .mjs module that moves to Blood
+packages/live-studio/src/sound-kit-classify.mjs	blood	todo	
+packages/live-studio/src/sound-kit-cli-catalog.ts	blood	todo	
+packages/live-studio/src/sound-kit-similar.d.mts	delete	todo	types of a .mjs module that moves to Blood
+packages/live-studio/src/sound-kit-similar.mjs	blood	todo	
+packages/live-studio/src/sound-kit.d.mts	delete	todo	types of a .mjs module that moves to Blood
+packages/live-studio/src/sound-kit.mjs	blood	todo	
+packages/live-studio/src/sound.d.mts	delete	todo	types of a .mjs module that moves to Blood
+packages/live-studio/src/sound.mjs	blood	todo	
+packages/live-studio/src/spatial-camera-cli.ts	blood	todo	
+packages/live-studio/src/speed-curve.d.mts	delete	todo	types of a .mjs module that moves to Blood
+packages/live-studio/src/speed-curve.mjs	ts-host	todo	hasSpeedCuts, cutRatesAt, pointInRate and 11 more: called in the page by timing.mjs, timing.d.mts and 1 more; Blood half for live-studio/app/timeline/SpeedCurve.tsx, live-studio/app/timeline/FilmSpeedPanel.tsx
+packages/live-studio/src/tailscale-route.mjs	blood	todo	
+packages/live-studio/src/tell.d.mts	delete	todo	types of a .mjs module that moves to Blood
+packages/live-studio/src/tell.mjs	blood	todo	
+packages/live-studio/src/timeline-client.d.mts	delete	todo	types of a .mjs module that moves to Blood
+packages/live-studio/src/timeline-client.mjs	blood	todo	
+packages/live-studio/src/timeline_file.d.mts	delete	todo	types of a .mjs module that moves to Blood
+packages/live-studio/src/timeline_file.mjs	blood	todo	
+packages/live-studio/src/timing-audio-cli.mjs	blood	todo	
+packages/live-studio/src/timing-data.d.mts	delete	todo	types of a .mjs module that moves to Blood
+packages/live-studio/src/timing-data.mjs	ts-host	todo	mapTimeline, mapVoice: called in the page by timing-state.mjs; Blood half for scripts/voice/cues.ts, live-studio/src/film-engine/r2-graphics-text.mjs and 10 more
+packages/live-studio/src/timing-effects.d.mts	delete	todo	types of a .mjs module that moves to Blood
+packages/live-studio/src/timing-effects.mjs	ts-host	todo	effectSpan, effectLength, transitionAvailable: called in the page by timing-state.mjs; Blood half for live-studio/app/camera/anim-math.ts, scripts/at.ts and 2 more
+packages/live-studio/src/timing-state.d.mts	delete	todo	types of a .mjs module that moves to Blood
+packages/live-studio/src/timing-state.mjs	ts-host	todo	timing, timingClock, layerClock and 8 more: called in the page by live-studio/app/camera/campath.ts, live-studio/render/probe.ts and 5 more; Blood half for live-studio/app/camera/camrow.ts, live-studio/app/camera/CameraTrack.tsx and 42 more
+packages/live-studio/src/timing.d.mts	delete	todo	types of a .mjs module that moves to Blood
+packages/live-studio/src/timing.mjs	ts-host	todo	visibleSourceRange, segmentAt, frameAt and 15 more: called in the page by timing-data.mjs, timing-state.mjs and 5 more; Blood half for live-studio/app/camera/camrow.ts, live-studio/app/camera/CameraTrack.tsx and 26 more
+packages/live-studio/src/tool-write.ts	blood	todo	
+packages/live-studio/src/user-cache.mjs	blood	todo	
+packages/live-studio/src/velocity.d.mts	delete	todo	types of a .mjs module that moves to Blood
+packages/live-studio/src/velocity.mjs	ts-host	todo	velocityCurve, velocityAt: called in the page by timing-state.mjs; Blood half for scripts/at.ts, live-studio/src/film-engine/inspect.mjs and 1 more
+packages/live-studio/src/views.mjs	blood	todo	
+packages/live-studio/src/voice-library.d.mts	delete	todo	types of a .mjs module that moves to Blood
+packages/live-studio/src/voice-library.mjs	blood	todo	
+packages/live-studio/src/voice-map.d.mts	delete	todo	types of a .mjs module that moves to Blood
+packages/live-studio/src/voice-map.mjs	blood	todo	
+packages/live-studio/src/voice-playground-archive.mjs	blood	todo	
+packages/live-studio/src/voice-playground-casting.mjs	blood	todo	
+packages/live-studio/src/voice-playground-cli-catalog.ts	blood	todo	
+packages/live-studio/src/voice-playground-cli.mjs	blood	todo	
+packages/live-studio/src/voice-playground-clone-library.mjs	blood	todo	
+packages/live-studio/src/voice-playground-clone-probe.mjs	blood	todo	
+packages/live-studio/src/voice-playground-clone-protocol.mjs	blood	todo	
+packages/live-studio/src/voice-playground-clone-view.d.mts	delete	todo	types of a .mjs module that moves to Blood
+packages/live-studio/src/voice-playground-clone-view.mjs	blood	todo	
+packages/live-studio/src/voice-playground-clones.d.mts	delete	todo	types of a .mjs module that moves to Blood
+packages/live-studio/src/voice-playground-clones.mjs	blood	todo	
+packages/live-studio/src/voice-playground-commands.ts	blood	todo	
+packages/live-studio/src/voice-playground-connections.mjs	blood	todo	
+packages/live-studio/src/voice-playground-contract.ts	blood	todo	
+packages/live-studio/src/voice-playground-dubbing-cli.mjs	blood	todo	
+packages/live-studio/src/voice-playground-dubbing-contract.ts	blood	todo	
+packages/live-studio/src/voice-playground-dubbing-download.mjs	blood	todo	
+packages/live-studio/src/voice-playground-dubbing-jobs.mjs	blood	todo	
+packages/live-studio/src/voice-playground-dubbing-media.mjs	blood	todo	
+packages/live-studio/src/voice-playground-dubbing-routes.mjs	blood	todo	
+packages/live-studio/src/voice-playground-dubbing-sources.mjs	blood	todo	
+packages/live-studio/src/voice-playground-dubbing-upload.mjs	blood	todo	
+packages/live-studio/src/voice-playground-dubbing.d.mts	delete	todo	types of a .mjs module that moves to Blood
+packages/live-studio/src/voice-playground-dubbing.mjs	blood	todo	
+packages/live-studio/src/voice-playground-editing.mjs	blood	todo	
+packages/live-studio/src/voice-playground-genvoice.mjs	blood	todo	
+packages/live-studio/src/voice-playground-library.mjs	blood	todo	
+packages/live-studio/src/voice-playground-profiles.mjs	blood	todo	
+packages/live-studio/src/voice-playground-providers.d.mts	delete	todo	types of a .mjs module that moves to Blood
+packages/live-studio/src/voice-playground-providers.mjs	blood	todo	
+packages/live-studio/src/voice-playground-recordings.mjs	blood	todo	
+packages/live-studio/src/voice-playground-region.mjs	blood	todo	
+packages/live-studio/src/voice-playground-routes.mjs	blood	todo	
+packages/live-studio/src/voice-playground-template-recipe.mjs	blood	todo	
+packages/live-studio/src/voice-playground-text.d.mts	delete	todo	types of a .mjs module that moves to Blood
+packages/live-studio/src/voice-playground-text.mjs	blood	todo	
+packages/live-studio/src/voice-playground.d.mts	delete	todo	types of a .mjs module that moves to Blood
+packages/live-studio/src/voice-playground.mjs	blood	todo	
+packages/live-studio/src/voice-swap.ts	blood	todo	
+packages/live-studio/src/voice.d.mts	delete	todo	types of a .mjs module that moves to Blood
+packages/live-studio/src/voice.mjs	blood	todo	
+packages/live-studio/src/warp.d.mts	delete	todo	types of a .mjs module that moves to Blood
+packages/live-studio/src/warp.mjs	ts-host	todo	warp: called in the page by edit.ts; Blood half for scripts/voice/cues.ts, live-studio/app/camera/shot-authoring.ts and 13 more
+packages/live-studio/src/weight.mjs	blood	todo	
+packages/live-studio/src/workspace.mjs	blood	todo	
+packages/live-studio/test/accum.test.mjs	blood	todo	
+packages/live-studio/test/activity.test.mjs	blood	todo	
+packages/live-studio/test/adjustment-layers.test.mjs	blood	todo	
+packages/live-studio/test/anim.test.mjs	blood	todo	
+packages/live-studio/test/api-packed-cache.test.mjs	blood	todo	
+packages/live-studio/test/audio-assets-api.test.mjs	blood	todo	
+packages/live-studio/test/audio-beats.test.mjs	blood	todo	
+packages/live-studio/test/audio-process.test.mjs	blood	todo	
+packages/live-studio/test/bridge-collab.test.mjs	blood	todo	
+packages/live-studio/test/camera-bake-shots.test.ts	blood	todo	
+packages/live-studio/test/camera-bake.test.ts	blood	todo	
+packages/live-studio/test/camera-clock.test.mjs	blood	todo	
+packages/live-studio/test/camera-speed.test.mjs	ts-host	todo	tests analyzeCameraTimeline, analyzeKeyFileMotion, attributeCamKeySpan and 4 more of live-studio/src/camera-speed.mjs; compileTiming of live-studio/src/timing.mjs; the Blood half gets the same cases
+packages/live-studio/test/captions.test.mjs	blood	todo	
+packages/live-studio/test/check.test.mjs	blood	todo	runs in templates/film: use templates/real-film, and leave out face tracks
+packages/live-studio/test/chunks.test.mjs	ts-host	todo	tests chunksOf, FINAL_LONG_SIDES, isRenderRes and 5 more of live-studio/src/frame.ts; the Blood half gets the same cases
+packages/live-studio/test/cli-catalog.test.mjs	blood	todo	leave out rows of Minecraft-only commands
+packages/live-studio/test/cli-runtime.test.mjs	blood	todo	
+packages/live-studio/test/cli.test.mjs	blood	todo	
+packages/live-studio/test/collab-guard.test.mjs	blood	todo	
+packages/live-studio/test/collaboration.test.mjs	blood	todo	
+packages/live-studio/test/compare-video-probe-cache.test.mjs	blood	todo	
+packages/live-studio/test/compare-videos.test.mjs	blood	todo	
+packages/live-studio/test/contract-cam-text.test.mjs	blood	todo	leave out the placed object cases
+packages/live-studio/test/contract-keys-nested.test.mjs	blood	todo	
+packages/live-studio/test/contract.test.mjs	blood	todo	
+packages/live-studio/test/crop.test.mjs	ts-host	todo	tests computeCropView, parseCropRect, withCropViewOffset of live-studio/src/crop.mjs; the Blood half gets the same cases
+packages/live-studio/test/favorites.test.mjs	blood	todo	
+packages/live-studio/test/film-cli-e2e.test.mjs	blood	todo	runs in templates/film: use templates/real-film, and leave out face tracks
+packages/live-studio/test/film-console.test.mjs	blood	todo	
+packages/live-studio/test/film-engine-args.test.mjs	blood	todo	
+packages/live-studio/test/film-engine-audio.test.mjs	blood	todo	
+packages/live-studio/test/film-engine-batch.test.mjs	blood	todo	
+packages/live-studio/test/film-engine-cam-shots.test.mjs	blood	todo	
+packages/live-studio/test/film-engine-lanes-presets.test.mjs	blood	todo	leave out the placed object cases
+packages/live-studio/test/film-engine-timing-edit.test.mjs	blood	todo	
+packages/live-studio/test/film-files.test.mjs	blood	todo	
+packages/live-studio/test/film.test.mjs	blood	todo	
+packages/live-studio/test/fixtures/direct-edit-film/.gitignore	blood	todo	
+packages/live-studio/test/fixtures/direct-edit-film/assets/public/custom-title.html	blood	todo	
+packages/live-studio/test/fixtures/direct-edit-film/package.json	data	done	
+packages/live-studio/test/fixtures/direct-edit-film/src/edit.json	data	done	
+packages/live-studio/test/fixtures/direct-edit-film/src/edit.ts	ts-host	todo	setEdit is called with the timeline files as the film page loads them
+packages/live-studio/test/fixtures/direct-edit-film/src/scene.ts	webgpu	todo	tests picture code
+packages/live-studio/test/fixtures/direct-edit-film/src/timeline/adjust.json	data	done	
+packages/live-studio/test/fixtures/direct-edit-film/src/timeline/cam.json	data	done	
+packages/live-studio/test/fixtures/direct-edit-film/src/timeline/fx.json	data	done	
+packages/live-studio/test/fixtures/direct-edit-film/src/timeline/openfilm.json	data	done	
+packages/live-studio/test/fixtures/direct-edit-film/src/timeline/shots.json	data	done	
+packages/live-studio/test/fixtures/direct-edit-film/src/timeline/text.json	data	done	
+packages/live-studio/test/fixtures/direct-edit-film/src/timeline/timing.json	data	done	
+packages/live-studio/test/fixtures/timeline/audio.json	data	done	
+packages/live-studio/test/fixtures/timeline/cam.json	data	done	
+packages/live-studio/test/fixtures/timeline/props.json	data	done	
+packages/live-studio/test/fixtures/timeline/shots.json	data	done	
+packages/live-studio/test/fixtures/timeline/steve.json	data	done	
+packages/live-studio/test/grades.test.mjs	blood	todo	
+packages/live-studio/test/help.test.mjs	blood	todo	leave out the Minecraft commands
+packages/live-studio/test/helpers/bake-film.ts	blood	todo	
+packages/live-studio/test/helpers/render-film.mjs	blood	todo	
+packages/live-studio/test/helpers/tailscale-down.mjs	blood	todo	
+packages/live-studio/test/helpers/tiny-mp4.mjs	blood	todo	
+packages/live-studio/test/helpers/webview.mjs	blood	todo	
+packages/live-studio/test/history.test.mjs	blood	todo	
+packages/live-studio/test/keys.test.mjs	blood	todo	runs in templates/film: use templates/real-film, and leave out face tracks
+packages/live-studio/test/layer-timing.test.mjs	ts-host	todo	tests compileLayerTiming, remapOutputTime of live-studio/src/layer-timing.mjs; clipTiming, compileTiming, frameVisible of live-studio/src/timing.mjs; the Blood half gets the same cases
+packages/live-studio/test/lesson-files.test.mjs	blood	todo	
+packages/live-studio/test/lesson-inspector.test.mjs	blood	todo	
+packages/live-studio/test/lessons-api.test.mjs	blood	todo	
+packages/live-studio/test/lessons.test.mjs	blood	todo	
+packages/live-studio/test/lights-cli-dp.test.mjs	blood	todo	
+packages/live-studio/test/lights-timeline.test.mjs	blood	todo	
+packages/live-studio/test/linkage.test.mjs	blood	todo	
+packages/live-studio/test/lips.test.mjs	ts-host	todo	tests mouthCues of live-studio/src/lips.ts, by import
+packages/live-studio/test/main-track.test.mjs	blood	todo	
+packages/live-studio/test/mouth-map.test.mjs	blood	todo	
+packages/live-studio/test/narration.test.mjs	ts-host	todo	tests narrationLines, seenSound, voiceDuckSpans of live-studio/src/narration.ts; the Blood half gets the same cases
+packages/live-studio/test/note-cli.test.mjs	blood	todo	
+packages/live-studio/test/note-draft-after.test.mjs	blood	todo	
+packages/live-studio/test/note-provenance-collab.test.mjs	blood	todo	
+packages/live-studio/test/note-state.test.mjs	blood	todo	
+packages/live-studio/test/notes-report.test.mjs	blood	todo	
+packages/live-studio/test/notes-wait.test.mjs	blood	todo	
+packages/live-studio/test/notes.test.mjs	blood	todo	
+packages/live-studio/test/openfilm-preview.test.mjs	blood	todo	
+packages/live-studio/test/openfilm-timing.test.mjs	ts-host	todo	tests mapTimeline of live-studio/src/timing-data.mjs; setTiming, timedDraw of live-studio/src/timing-state.mjs; compileTiming of live-studio/src/timing.mjs; the Blood half gets the same cases
+packages/live-studio/test/openfilm.test.mjs	blood	todo	
+packages/live-studio/test/page-edit-api.test.mjs	blood	todo	
+packages/live-studio/test/page.test.mjs	blood	todo	leave out the mc-assets import case
+packages/live-studio/test/page.watch.test.mjs	blood	todo	
+packages/live-studio/test/picture-cuts.test.mjs	ts-host	todo	tests pictureCutTimes, setTiming of live-studio/src/timing-state.mjs; the Blood half gets the same cases
+packages/live-studio/test/picture-tail.test.mjs	blood	todo	
+packages/live-studio/test/ports-api.test.mjs	blood	todo	
+packages/live-studio/test/ports.test.mjs	blood	todo	
+packages/live-studio/test/prop-library-api.test.mjs	blood	todo	
+packages/live-studio/test/r2-algebra-hygiene.test.mjs	blood	todo	
+packages/live-studio/test/r2-audio-extras.test.mjs	blood	todo	
+packages/live-studio/test/r2-color-luts.test.mjs	blood	todo	
+packages/live-studio/test/r2-curves-camera.test.mjs	blood	todo	
+packages/live-studio/test/r2-film-cli-e2e.test.mjs	blood	todo	
+packages/live-studio/test/r2-graphics-text.test.mjs	blood	todo	
+packages/live-studio/test/r2-inspect-perf-jobs.test.mjs	blood	todo	
+packages/live-studio/test/r2-markers-project.test.mjs	blood	todo	
+packages/live-studio/test/r2-safety-cas.test.mjs	blood	todo	
+packages/live-studio/test/r2-scopes-advanced.test.mjs	blood	todo	
+packages/live-studio/test/r2-voice-clock.test.mjs	blood	todo	
+packages/live-studio/test/r2-voice-script.test.mjs	blood	todo	
+packages/live-studio/test/ref-cuts.test.mjs	blood	todo	
+packages/live-studio/test/render-bake-reuse.test.mjs	blood	todo	
+packages/live-studio/test/render-owner.test.mjs	blood	todo	
+packages/live-studio/test/render-pipeline-wave10.test.ts	blood	todo	
+packages/live-studio/test/render-pipeline-wave11.test.ts	blood	todo	
+packages/live-studio/test/render-pipeline-wave15.test.ts	blood	todo	
+packages/live-studio/test/render-pipeline-wave16.test.ts	blood	todo	
+packages/live-studio/test/render-pipeline-wave17.test.ts	blood	todo	
+packages/live-studio/test/render-pipeline-wave19.test.ts	blood	todo	
+packages/live-studio/test/render-pipeline-wave5.test.ts	blood	todo	
+packages/live-studio/test/render-pipeline-wave7.test.ts	blood	todo	
+packages/live-studio/test/render-pipeline-wave8.test.ts	blood	todo	
+packages/live-studio/test/render-views.test.mjs	blood	todo	
+packages/live-studio/test/render-ws3-fixes.test.mjs	blood	todo	
+packages/live-studio/test/safe-fs.test.mjs	blood	todo	
+packages/live-studio/test/scopes-math.test.mjs	blood	todo	
+packages/live-studio/test/shared-changes.test.mjs	blood	todo	
+packages/live-studio/test/shots.test.mjs	blood	todo	
+packages/live-studio/test/shutter.test.ts	blood	todo	
+packages/live-studio/test/sound-api.test.mjs	blood	todo	
+packages/live-studio/test/sound-cache-and-meter.test.mjs	blood	todo	
+packages/live-studio/test/sound-jev-search.test.mjs	blood	todo	leave out the Minecraft source
+packages/live-studio/test/sound-kit.test.mjs	blood	todo	
+packages/live-studio/test/sound.test.mjs	blood	todo	leave out the Minecraft source
+packages/live-studio/test/spatial-audio.test.ts	blood	todo	
+packages/live-studio/test/spatial-reverb-span.test.ts	blood	todo	
+packages/live-studio/test/speed-curve-dom.test.mjs	blood	todo	
+packages/live-studio/test/speed-curve.test.mjs	ts-host	todo	tests bisector, bisectRight of live-studio/src/bisect.mjs; buildSpeedCurve, cropSpeedCurve, cutRatesAt and 9 more of live-studio/src/speed-curve.mjs; compileTiming of live-studio/src/timing.mjs; the Blood half gets the same cases
+packages/live-studio/test/studio-notes-ux.test.mjs	blood	todo	
+packages/live-studio/test/studio-ui-ux.test.mjs	blood	todo	leave out the placed object cases
+packages/live-studio/test/studio-ws4-fixes.test.ts	blood	todo	
+packages/live-studio/test/tailscale-route.test.mjs	blood	todo	
+packages/live-studio/test/timed-film.test.mjs	blood	todo	
+packages/live-studio/test/timeline-client.test.mjs	blood	todo	
+packages/live-studio/test/timing-api.test.mjs	blood	todo	
+packages/live-studio/test/timing-data.test.mjs	blood	todo	
+packages/live-studio/test/timing-effects.test.mjs	ts-host	todo	tests effectLength, effectSpan, transitionAvailable of live-studio/src/timing-effects.mjs; compileTiming of live-studio/src/timing.mjs; the Blood half gets the same cases
+packages/live-studio/test/timing.test.mjs	blood	todo	
+packages/live-studio/test/velocity.test.mjs	ts-host	todo	tests compileTiming of live-studio/src/timing.mjs; velocityAt, velocityCurve of live-studio/src/velocity.mjs; the Blood half gets the same cases
+packages/live-studio/test/video-api.test.mjs	blood	todo	
+packages/live-studio/test/voice-api.test.mjs	blood	todo	
+packages/live-studio/test/voice-dubbing-client.test.mjs	blood	todo	
+packages/live-studio/test/voice-filter.test.mjs	blood	todo	
+packages/live-studio/test/voice-library-api.test.mjs	blood	todo	
+packages/live-studio/test/voice-map.test.mjs	blood	todo	
+packages/live-studio/test/voice-mobile.test.ts	blood	todo	
+packages/live-studio/test/voice-placements.test.mjs	blood	todo	
+packages/live-studio/test/voice-playground-api.test.mjs	blood	todo	
+packages/live-studio/test/voice-playground-cli.test.mjs	blood	todo	
+packages/live-studio/test/voice-playground-clone-library.test.mjs	blood	todo	
+packages/live-studio/test/voice-playground-clone-probe.test.mjs	blood	todo	
+packages/live-studio/test/voice-playground-clone-protocol.test.mjs	blood	todo	
+packages/live-studio/test/voice-playground-clone-scopes.test.mjs	blood	todo	
+packages/live-studio/test/voice-playground-clone-view.test.mjs	blood	todo	
+packages/live-studio/test/voice-playground-dubbing-api.test.mjs	blood	todo	
+packages/live-studio/test/voice-playground-dubbing-cli.test.mjs	blood	todo	
+packages/live-studio/test/voice-playground-dubbing-download.test.mjs	blood	todo	
+packages/live-studio/test/voice-playground-dubbing-jobs.test.mjs	blood	todo	
+packages/live-studio/test/voice-playground-dubbing-media.test.mjs	blood	todo	
+packages/live-studio/test/voice-playground-dubbing-scopes.test.mjs	blood	todo	
+packages/live-studio/test/voice-playground-dubbing-sources.test.mjs	blood	todo	
+packages/live-studio/test/voice-playground-dubbing-upload.test.mjs	blood	todo	
+packages/live-studio/test/voice-playground-dubbing.test.mjs	blood	todo	
+packages/live-studio/test/voice-playground-editing.test.mjs	blood	todo	
+packages/live-studio/test/voice-playground-providers.test.mjs	blood	todo	
+packages/live-studio/test/voice-playground-region.test.mjs	blood	todo	
+packages/live-studio/test/voice-playground-scopes.test.mjs	blood	todo	
+packages/live-studio/test/voice-playground-transcripts.test.mjs	blood	todo	
+packages/live-studio/test/voice-view.test.mjs	blood	todo	
+packages/live-studio/test/wrong-place.test.mjs	blood	todo	runs in templates/film: use templates/real-film, and leave out face tracks
+packages/live-studio/tsconfig.json	data	done	
+packages/live-studio/vite.config.ts	delete	todo	configures the React app that Blood replaces
+packages/live-studio/voice-mobile/app.js	blood	todo	
+packages/live-studio/voice-mobile/index.html	blood	todo	
+packages/live-studio/voice-mobile/server.ts	blood	todo	
+packages/live-studio/voice-mobile/style.css	blood	todo	
+packages/live-studio/voice-mobile/tag-templates.js	blood	todo	
+packages/live-studio/wrong-place.mjs	blood	todo	

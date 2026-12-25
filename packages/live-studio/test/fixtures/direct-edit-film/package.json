@@ -6,7 +6,7 @@
     "studio": "bun ../../../src/live.mjs 4397",
     "render": "bun ../../../render.mjs",
     "help": "bun ../../../help.mjs",
-    "skills": "bun ../../../skills.mjs"
+    "skills": "../../../../../dist/bin/mc.exe skills"
   },
   "live-studio": {
     "camTimeline": "src/timeline/cam.json",

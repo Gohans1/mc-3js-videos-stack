@@ -1,0 +1,160 @@
+/// The compiler, linker and Windows libraries, found where the setup step puts them.
+namespace mc
+
+/// The compiler `workspace.blood` pins.
+const VERSION: str = "0.0.22"
+const HEAVY_FREE_MB: u64 = 3000
+const HEAVY_WAIT_SECONDS: u64 = 900
+
+pub struct Toolchain {
+    root: str
+    blood: str
+    /// The whole environment of a compiler run.
+    env: Vec<str>
+    timeout_ns: u64
+}
+
+priv fn local(name: str) -> str needs { std.sys.Env } { (std.sys.Env.var(name) ?? "").replace("\\", "/") }
+
+priv fn is_there(path: str) -> bool needs { std.sys.Fs } {
+    try { std.sys.Fs.exists(path)? } catch { std.sys.IoError { .. } => false }
+}
+
+priv fn folder(path: str) -> str { (std.path.parent(path) ?? ".") }
+
+priv fn leaf_of(path: str) -> str { (std.path.file_name(path) ?? "") }
+
+/// The last folder in `dir` by name: the newest installed version.
+priv fn newest(dir: str) -> Option<str> needs { std.sys.Fs } {
+    let names: Vec<str> = try { [e.name.clone() for e in std.sys.Fs.list(dir)?] } catch { std.sys.IoError { .. } => return .None }
+    names.sort()
+    names.get_cloned(if names.is_empty() { 0 } else { names.len() - 1 })
+}
+
+pub struct Part {
+    name: str
+    path: str
+    found: bool
+    /// How to get it.
+    install: str
+}
+
+priv fn sysroot() -> str needs { std.sys.Env } { "${local("LOCALAPPDATA")}/xwin/winsysroot" }
+
+priv fn webview2_home(root: str) -> str { std.path.join(root, "dist/sdk/webview2-$WEBVIEW2") }
+
+/// Everything a build needs, whether or not it is installed.
+pub fn parts(root: str) -> Vec<Part> needs { std.sys.Env, std.sys.Fs } {
+    let blood = "${local("LOCALAPPDATA")}/Programs/Blood/bin/blood.exe"
+    let clang = "${local("USERPROFILE")}/scoop/apps/llvm/current/bin/clang.exe"
+    let msvc = "${sysroot()}/VC/Tools/MSVC"
+    let webview2 = "${webview2_home(root)}/build/native/include/WebView2.h"
+    [
+        Part { name: "blood", path: blood, found: is_there(blood), install: "https://github.com/anomalyco/blood/releases ($VERSION, Windows x64)" },
+        Part { name: "clang, lld-link, wasm-ld", path: clang, found: is_there(clang), install: "scoop install llvm" },
+        Part {
+            name: "Windows libraries", path: msvc, found: is_there(msvc)
+            install: "xwin --accept-license splat --use-winsysroot-style --output %LOCALAPPDATA%/xwin/winsysroot"
+        },
+        Part {
+            name: "WebView2 SDK (only for Blood Studio's desktop program)", path: webview2, found: is_there(webview2)
+            install: "mc blood setup --webview2"
+        },
+    ]
+}
+
+/// What `blood --version` says when it is not the pinned one: every checkout on this machine
+/// shares one compiler, and another branch may need another.
+priv fn wrong_version(said: str) -> Option<str> {
+    let words = said.split_whitespace()
+    if words.get_cloned(1) == Option.Some(VERSION) { return .None }
+    .Some("this checkout needs blood $VERSION, the installed one says: ${if said.trim().is_empty() { "nothing" } else { said.trim().clone() }}")
+}
+
+priv fn version_problem(blood: str) -> Option<str> needs { std.sys.Process } {
+    let cmd = std.sys.command(blood)
+    cmd.args = ["--version"]
+    cmd.timeout_ns = 10000000000
+    wrong_version(try { std.sys.Process.run_status(cmd)?.stdout } catch { std.sys.IoError { kind, .. } => "$kind" })
+}
+
+pub fn toolchain(root: str, timeout_seconds: u64) -> Toolchain needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stop } {
+    let need = parts(root)
+    for i in 0..3 {
+        if !need[i].found { fail stop("${need[i].name} missing: ${need[i].path}\n  install: ${need[i].install}") }
+    }
+    if version_problem(need[0].path) is .Some(problem) { fail stop("$problem\n  install: ${need[0].install}") }
+    let msvc_dir = need[2].path.clone()
+    let kits = "${sysroot()}/Windows Kits/10"
+    let .Some(msvc_version) = newest(msvc_dir) else { fail stop("no compiler version in $msvc_dir") }
+    let .Some(sdk) = newest("$kits/Lib") else { fail stop("no Windows SDK in $kits/Lib") }
+    let msvc = "$msvc_dir/$msvc_version"
+    let lib = "$kits/Lib/$sdk"
+    let include = "$kits/Include/$sdk"
+    let libs = "$msvc/lib/x64;$lib/ucrt/x64;$lib/um/x64"
+    let includes = "$msvc/include;$include/ucrt;$include/shared;$include/um;$include/winrt"
+    if need[3].found {
+        libs.push(";${webview2_home(root)}/build/native/x64")
+        includes.push(";${webview2_home(root)}/build/native/include")
+    }
+    let bins = "${folder(need[1].path)};${folder(need[0].path)}"
+    let env = try {
+        let changes = std.sys.EnvPatch.new()
+            .set("PATH", "${bins.replace("/", "\\")};${std.sys.Env.var("PATH") ?? ""}")?
+            .set("LIB", libs.replace("/", "\\"))?
+            .set("INCLUDE", includes.replace("/", "\\"))?
+            .set("BLOOD_JOBS", std.sys.Env.var("BLOOD_JOBS") ?? "4")?
+        proc.env_with(changes)?
+    } catch { std.Malformed { .. } => fail stop("this environment holds a value that is not UTF-8") }
+    Toolchain { root: root.clone(), blood: need[0].path.clone(), env, timeout_ns: timeout_seconds * 1000000000 }
+}
+
+/// Waits until a compiler run would not push the machine into swap.
+priv fn wait_for_memory() needs { std.sys.Clock, std.sys.Stdio, proc.Kernel } fails { Stop } {
+    let waited: u64 = 0
+    while (proc.free_mb() ?? HEAVY_FREE_MB) < HEAVY_FREE_MB {
+        if waited == 0 { std.sys.Stdio.eprintln("waiting for $HEAVY_FREE_MB MB of free memory (${proc.free_mb() ?? 0} MB now)") }
+        if waited >= HEAVY_WAIT_SECONDS { fail stop("less than $HEAVY_FREE_MB MB of memory was free for $HEAVY_WAIT_SECONDS s") }
+        std.sys.Clock.sleep(std.time.Duration { ns: 5000000000 })
+        waited += 5
+    }
+}
+
+priv fn finish(t: Toolchain, args: Vec<str>, streams: std.sys.Stream) -> std.sys.Output
+    needs { std.sys.Clock, std.sys.Process, std.sys.Stdio, proc.Kernel } fails { Stop }
+{
+    wait_for_memory()?
+    let cmd = proc.inherit(t.blood, args)
+    cmd.stdout = streams.clone()
+    cmd.stderr = streams.clone()
+    cmd.cwd = t.root.clone()
+    cmd.env = .Some(t.env.clone())
+    cmd.timeout_ns = t.timeout_ns
+    let line = "blood ${std.text.join(args, " ")}"
+    try { std.sys.Process.run_status(cmd)? } catch {
+        std.sys.IoError { kind: .TimedOut, .. } =>
+            fail stop("$line ran past ${t.timeout_ns / 1000000000} s; finished work is cached, so run it again or pass --timeout"),
+        std.sys.IoError { kind, .. } => fail stop("cannot run $line: $kind"),
+    }
+}
+
+/// Runs the compiler in the repository and passes its output through.
+pub fn Toolchain.run(t: Toolchain, args: Vec<str>)
+    needs { std.sys.Clock, std.sys.Process, std.sys.Stdio, proc.Kernel } fails { Stop }
+{
+    let code = proc.exit_code(finish(t, args, .Inherit)?.status)
+    if code != 0 { fail Stop { message: "blood ${std.text.join(args, " ")} failed ($code)", code } }
+}
+
+/// Runs the compiler and answers what it printed, whatever its exit code.
+pub fn Toolchain.capture(t: Toolchain, args: Vec<str>) -> std.sys.Output
+    needs { std.sys.Clock, std.sys.Process, std.sys.Stdio, proc.Kernel } fails { Stop }
+{
+    finish(t, args, .Capture)?
+}
+
+test "only the pinned compiler is taken" {
+    assert wrong_version("blood $VERSION (#bf91a928, store vintage #97d9c993)\n") is .None
+    assert wrong_version("blood 0.0.21 (#1)\n") == Option.Some("this checkout needs blood $VERSION, the installed one says: blood 0.0.21 (#1)")
+    assert (wrong_version("") ?? "").ends_with("says: nothing")
+}

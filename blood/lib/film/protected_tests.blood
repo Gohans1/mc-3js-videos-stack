@@ -1,0 +1,59 @@
+namespace film
+
+/// Protection files with every kind of path Studio writes, then the warnings JavaScript prints.
+const SAID_BY_JS: str = """
+    const fs = require("node:fs");
+    const { warnProtectedEdits } = await import("./packages/live-studio/src/edit-protection.mjs");
+    const long = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    const guards = [{ path: ["fov"], value: 60 }];
+    const sound = {
+      sfx: [{ track: "a", cue: "door", at: 1.23456 }, { track: "a", name: "hit", t: 2 }, { track: "a", from: 1 }, { track: "a", name: "x" }, { name: "none" }],
+      tracks: [{ id: long, clips: [{ id: "short", t: 4.0004 }] }],
+    };
+    const states = [
+      { guards, notices: [{ id: "1", file: "src/sound.json", retained: ["/sfx/#a", "/sfx/#", "/sfx/#gone", "/tracks/@" + long + "/clips/@short/gain", "/a~1b/~0c", "/", "odd"], incoming: sound }] },
+      { guards, notices: [{ at: "then", file: "src/disk.json", retained: ["/@" + long + "/x", "/@a~1b~0cdefghijklmnopq"] }], versions: [{ data: [{ id: long, t: 9 }] }, { data: [{ id: long, t: 8 }] }], latest: { data: {} } },
+      { guards, notices: [{ file: "../outside.json", retained: ["/fov"] }], acknowledgedNoticeId: null },
+      { guards, notices: [{ file: "seen.json", retained: ["/fov"] }], acknowledgedNoticeId: "__legacy__" },
+      { guards: [], notices: [{ id: "2", file: "unguarded.json", retained: ["/fov"] }] },
+      { guards, notices: [] },
+    ];
+    const folder = film + "/.studio/collaboration";
+    fs.mkdirSync(folder, { recursive: true });
+    states.forEach((state, i) => fs.writeFileSync(folder + "/" + String(i).repeat(64) + ".json", JSON.stringify(state)));
+    fs.writeFileSync(folder + "/events.jsonl", "not a state");
+    fs.writeFileSync(film + "/src/disk.json", "\\uFEFF" + JSON.stringify([{ id: long, t: 0.0045 }]));
+    warnProtectedEdits(film);
+    """
+
+test "the warning about protected human edits is the JavaScript one, and can be switched off" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("mc-films-film-")?
+        defer box.close_quiet()
+        let dir = js.path.posix(box.path())
+        std.sys.Fs.make_dir_all("$dir/src")?
+        std.sys.write_text("$dir/src/scene.ts", "")?
+        provide { std.sys.Stdio.Capture } {
+            warn(dir)?
+            assert std.sys.Stdio.Capture.stderr_text()?.is_empty()
+        }
+        let cmd = std.sys.Command { program: "bun", args: ["-e", "const film = ${std.json.encode(dir)}; $SAID_BY_JS"], cwd: "", stdout: .Capture, stderr: .Capture, timeout_ns: 0 }
+        let js = std.sys.Process.run_status(cmd)?
+        assert js.status == .Code(0)
+        assert js.stderr.lines().len() == 3 && js.stderr.contains("(t=0.004s)")
+        provide { std.sys.Stdio.Capture } {
+            assert need_quiet(.Some(dir.clone()))? == dir
+            assert std.sys.Stdio.Capture.stderr_text()?.is_empty()
+            assert need(.Some(dir.clone()))? == dir
+            assert std.sys.Stdio.Capture.stderr_text()? == js.stderr
+        }
+        std.sys.write_text("$dir/.studio/collaboration/${"9".repeat(64)}.json", "{")?
+        let broken = try need_quiet(.Some(dir.clone()))
+        assert broken is .Ok(_)
+        provide { std.sys.Stdio.Capture } {
+            let stopped = try warn(dir)
+            if stopped is .Err(e) { assert e.code == 1 && e.message.contains("is not valid JSON") } else { assert false }
+            assert std.sys.Stdio.Capture.stderr_text()? == js.stderr
+        }
+    }
+}

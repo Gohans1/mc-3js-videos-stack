@@ -1,0 +1,180 @@
+/// Options, words and `--film`, with the messages people and scripts already know.
+namespace args
+
+/// The command ends here: help was asked for, or a word is wrong.
+pub struct Halt {
+    code: u8
+    out: str = ""
+    err: str = ""
+}
+
+pub struct Rules {
+    help: str
+    /// `"--json"` takes nothing, `"--ref NAME"` a value, `"--at [SECOND]"` a value or nothing.
+    options: Vec<str>
+    /// How many plain words it takes; `None` for any number.
+    words: Option<u64> = .None
+    /// `help` as the first word prints the help too.
+    help_word: bool = true
+}
+
+/// One option as it was typed.
+pub struct Typed { flag: str, value: Option<str> = .None }
+
+pub struct Given {
+    /// The plain words, in order.
+    words: Vec<str>
+    /// The options, in order. Ask with `has`, `value` and `values`.
+    options: Vec<Typed>
+    /// What `--film` named, as a folder. Pass it to `film.need` and, as LIVE_PROJECT, to children.
+    film: Option<str>
+}
+
+pub fn Given.has(g: Given, flag: str) -> bool { g.options.any { o => o.flag == flag } }
+
+/// Every value given to `flag`.
+pub fn Given.values(g: Given, flag: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for o in g.options { if o.flag == flag && o.value is .Some(value) { out.push(value.clone()) } }
+    out
+}
+
+/// The first value given to `flag`; `None` too when `--at [SECOND]` stands without one.
+pub fn Given.value(g: Given, flag: str) -> Option<str> { g.values(flag).get_cloned(0) }
+
+/// `/^--?[a-z]/i`: `-1` is a word, `-x` and `--x` are options.
+priv fn is_option(word: str) -> bool {
+    let at: u64 = if word.starts_with("--") { 2 } else if word.starts_with("-") { 1 } else { return false }
+    if word.len() <= at { return false }
+    let c = word.byte(at)
+    (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+}
+
+pub fn wrong(why: str) -> Halt { Halt { code: 2, err: "$why (--help for everything)\n" } }
+
+priv fn wants_help(argv: Vec<str>, help_word: bool) -> bool {
+    for i in 0..argv.len() {
+        let word = argv[i]
+        if word == "--" { break }
+        if word == "-h" || word == "--help" || (help_word && i == 0 && word == "help") { return true }
+    }
+    false
+}
+
+/// The value after position `i`, or `None` when the next word cannot be one.
+priv fn next_value(argv: Vec<str>, i: u64) -> Option<str> {
+    if i + 1 >= argv.len() || argv[i + 1] == "--" || is_option(argv[i + 1]) { .None } else { .Some(argv[i + 1].clone()) }
+}
+
+priv fn film_folder(spec: str) -> str needs { std.sys.Fs, std.sys.Process } fails { Halt } {
+    if spec.is_empty() { fail wrong("--film needs a value: --film <name|path>") }
+    let cwd = std.sys.Fs.resolve(".") ?? "."
+    let .Some(dir) = film.find(spec, cwd) else {
+        fail wrong("film not found for --film $spec (no src/scene.ts in $spec or films/$spec)")
+    }
+    dir
+}
+
+/// Checks `argv` against `rules`.
+pub fn read(rules: Rules, argv: Vec<str>) -> Given needs { std.sys.Fs, std.sys.Process } fails { Halt } {
+    if wants_help(argv, rules.help_word) { fail Halt { code: 0, out: "${rules.help.trim()}\n" } }
+    let names: Vec<str> = [option.split(" ")[0].clone() for option in rules.options]
+    let list = std.text.join(rules.options, ", ")
+    let takes = if rules.options.is_empty() { "it takes no options" } else { "this command takes $list" }
+    let given = Given { words: [], options: [], film: .None }
+    let only_words = false
+    let i: u64 = 0
+    while i < argv.len() {
+        let word = argv[i].clone()
+        i += 1
+        if !only_words && word == "--" { only_words = true; continue }
+        if only_words || !is_option(word) {
+            if rules.words is .Some(most) && given.words.len() >= most {
+                let count = if most == 0 { "it takes no words" } else { "it takes $most word${if most > 1 { "s" } else { "" }}" }
+                let options = if rules.options.is_empty() { "" } else { "; options: $list" }
+                fail wrong("one word too many: $word ($count$options)")
+            }
+            given.words.push(move word)
+            continue
+        }
+        let flag = word.clone()
+        let inline: Option<str> = .None
+        let eq = word.find("=") ?? word.len()
+        if eq < word.len() {
+            flag = word[..eq].clone()
+            inline = .Some(word[eq + 1..].clone())
+        }
+        if flag == "--film" && !names.contains("--film") {
+            if inline is .None {
+                inline = next_value(argv, i - 1)
+                if inline is .None { fail wrong("--film needs a value: --film <name|path>") }
+                i += 1
+            }
+            given.film = .Some(film_folder(inline ?? "")?)
+            continue
+        }
+        let .Some(at) = names.find_index({ name => name == flag }) else {
+            let topic = inline ?? (argv.get_cloned(i) ?? "<topic>")
+            let hint = if flag == "--ref" { "; the guide's topics: bun run skills get core --ref $topic" } else { "" }
+            fail wrong("unknown option $word: $takes$hint")
+        }
+        let shape = rules.options[at].clone()
+        let valued = shape.contains(" ")
+        if inline is .Some(value) {
+            if !valued { fail wrong("$flag takes no value") }
+            if value.is_empty() { fail wrong("$flag needs a value: $shape") }
+            given.options.push(Typed { flag, value: .Some(value.clone()) })
+            continue
+        }
+        let value = if valued { next_value(argv, i - 1) } else { Option<str>.None }
+        if value.is_some() { i += 1 } else if valued && !shape.ends_with("]") { fail wrong("$word needs a value: $shape") }
+        given.options.push(Typed { flag, value })
+    }
+    given
+}
+
+pub struct Rest { argv: Vec<str>, film: Option<str> }
+
+/// For a command that reads its own words: answers `--help`, takes `--film` out and leaves every
+/// other word as typed, `--` too.
+pub fn take_film(help: str, argv: Vec<str>) -> Rest needs { std.sys.Fs, std.sys.Process } fails { Halt } {
+    if wants_help(argv, true) { fail Halt { code: 0, out: "${help.trim()}\n" } }
+    let given = Rest { argv: [], film: .None }
+    let only_words = false
+    let i: u64 = 0
+    while i < argv.len() {
+        let word = argv[i].clone()
+        i += 1
+        if word == "--" { only_words = true }
+        if only_words || !(word == "--film" || word.starts_with("--film=")) {
+            given.argv.push(move word)
+            continue
+        }
+        let spec = if word == "--film" {
+            let .Some(value) = next_value(argv, i - 1) else { fail wrong("--film needs a value: --film <name|path>") }
+            i += 1
+            value
+        } else { word["--film=".len()..].clone() }
+        given.film = .Some(film_folder(spec)?)
+    }
+    given
+}
+
+/// The two ways a program's `main` ends early. Both print what stopped it and answer the exit code:
+///
+///     try { .. } catch {
+///         args.Halt { code, out, err } => args.halted(code, out, err),
+///         std.sys.IoError { kind, path } => args.io_failed(kind, path),
+///     }
+pub fn halted(code: u8, out: str, err: str) -> u8 needs { std.sys.Stdio } {
+    let failed = try std.sys.Stdio.write_out(out)
+    std.sys.Stdio.write_err_bytes(err) ?? ()
+    if failed is .Err(e) { std.num.max(code, io_failed(e.kind, e.path)) } else { code }
+}
+
+/// A reader that went away, as in `mc skills | head -3`, is no failure.
+pub fn io_failed(kind: std.sys.IoKind, path: str) -> u8 needs { std.sys.Stdio } {
+    if kind == .BrokenPipe && path == "<stdout>" { return 0 }
+    std.sys.Stdio.eprintln("$path: $kind")
+    1
+}

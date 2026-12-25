@@ -15,7 +15,7 @@ User environment changes: `LIBCLANG_PATH` = `...\llvm\current\bin`, `LLVM_LIB_DI
 
 ## Install
 
-Follow Blood's own instructions for the version the repository names. `packages/blood-studio/build.ps1` shows how `LIB` and `INCLUDE` point to the Windows files. A computer with Visual Studio Build Tools may not need xwin; this was not tested.
+Follow Blood's own instructions for the version the repository names. `blood/cmd/mc/toolchain.blood` shows how `LIB` and `INCLUDE` point to the Windows files. A computer with Visual Studio Build Tools may not need xwin; this was not tested.
 
 ## Check
 

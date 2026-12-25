@@ -97,6 +97,11 @@ test("help exposes the shared catalog without executing commands, including dire
   expect(direct.stdout).toContain("--help");
 });
 
+test("the root help names the commands that only mc has", () => {
+  const help = spawnSync("bun", [HELP], { cwd: join(HELP, "../../.."), encoding: "utf8", timeout: 10000 });
+  for (const name of ["mc blood", "mc ledger", "mc parity"]) expect(help.stdout).toContain(`  ${name} `);
+});
+
 test("JSON discovery keeps a film's custom scripts and rejects unknown command IDs", () => {
   const dir = mkdtempSync(join(tmpdir(), "help-json-"));
   try {

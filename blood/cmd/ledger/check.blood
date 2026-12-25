@@ -1,0 +1,95 @@
+/// What is wrong with the ledger, and how much of the port is left.
+namespace ledger
+
+/// Code that is not ported, which the charter allows only for a blocker of its own.
+priv fn stays_foreign(row: Row) -> bool { row.disposition == "keep" || row.disposition == "ts-host" }
+
+/// A disposition that takes code out of the port has to say why.
+priv fn needs_reason(row: Row) -> bool {
+    if stays_foreign(row) || row.disposition == "minecraft" { return true }
+    // A `.blood` file with another disposition is wrong, whatever its reason.
+    is_code(row.path) && !row.path.ends_with(".blood") && (row.disposition == "data" || row.disposition == "docs" || row.disposition == "delete")
+}
+
+/// Every way the ledger disagrees with the repository's `tracked` files, one line each.
+pub fn faults(rows: Vec<Row>, tracked: Set<str>) -> Vec<str> {
+    let out: Vec<str> = []
+    let seen: Map<str, str> = Map.new()
+    let reasons: Map<str, str> = Map.new()
+    for row in rows {
+        let at = "${row.category}.tsv: ${row.path}"
+        if seen.get_view(row.path) is .Some(other) { out.push("$at: also in $other.tsv") }
+        seen.insert(row.path.clone(), row.category.clone())
+        if !tracked.contains(row.path) { out.push("$at: no such file (mc ledger removed ${row.path} --by <new path>)") }
+        if !dispositions().contains(row.disposition) { out.push("$at: unknown disposition ${row.disposition}") }
+        if !states().contains(row.state) { out.push("$at: unknown state ${row.state}") }
+        if row.note.is_empty() && needs_reason(row) { out.push("$at: ${row.disposition} needs a reason in its note") }
+        if stays_foreign(row) && !row.note.is_empty() {
+            if reasons.get_view(row.note) is .Some(other) { out.push("$at: the same reason as $other; say what is true of this file") }
+            reasons.insert(row.note.clone(), row.path.clone())
+        }
+        if row.state == "done" && row.disposition != "minecraft" && std.text.lower(row.note).contains("leave out") {
+            out.push("$at: done, but its note still names something to leave out")
+        }
+        let ported = row.path.ends_with(".blood")
+        if ported && row.disposition != "blood" && row.disposition != "minecraft" { out.push("$at: a .blood file is ${row.disposition}") }
+        if !ported && row.disposition == "blood" && row.state == "done" { out.push("$at: done, but still there: delete it") }
+        if row.disposition == "delete" && row.state == "done" { out.push("$at: done, but still there: delete it") }
+    }
+    for path in tracked.items_view() {
+        if !seen.contains(path) { out.push("$path: not in the ledger (mc ledger set <path> --as <disposition>)") }
+    }
+    out.sort()
+    out
+}
+
+@derive(std.Json)
+pub struct Total {
+    category: str
+    files: u64
+    todo: u64
+    done: u64
+    /// Files per disposition, in the order of `dispositions`.
+    by: Vec<u64>
+}
+
+priv fn Total.add(mut t: Total, row: Row) {
+    t.files += 1
+    if row.disposition != "minecraft" { if row.state == "done" { t.done += 1 } else { t.todo += 1 } }
+    for i in 0..dispositions().len() { if dispositions()[i] == row.disposition { t.by[i] += 1 } }
+}
+
+priv fn empty(category: str) -> Total { Total { category: category.clone(), files: 0, todo: 0, done: 0, by: [0 for _ in 0..dispositions().len()] } }
+
+/// One total per category, sorted by name, then one for all.
+pub fn totals(rows: Vec<Row>) -> Vec<Total> {
+    let names: Set<str> = Set.new()
+    for row in rows { names.insert(row.category.clone()) }
+    let sorted: Vec<str> = [name.clone() for name in names.items_view()]
+    sorted.sort()
+    let out: Vec<Total> = []
+    let all = empty("total")
+    for name in sorted {
+        let total = empty(name)
+        for row in rows { if row.category == name { total.add(row); all.add(row) } }
+        out.push(total)
+    }
+    out.push(all)
+    out
+}
+
+pub fn table(all: Vec<Total>) -> str {
+    let out = js.text.pad_end("category", 21)
+    for word in ["files", "todo", "done"] { out.push(js.text.pad_start(word, 7)) }
+    out.push("  |")
+    for word in dispositions() { out.push(js.text.pad_start(word, 10)) }
+    out.push("\n")
+    for total in all {
+        out.push(js.text.pad_end(total.category, 21))
+        for n in [total.files, total.todo, total.done] { out.push(js.text.pad_start("$n", 7)) }
+        out.push("  |")
+        for n in total.by { out.push(js.text.pad_start(if n == 0 { "" } else { "$n" }, 10)) }
+        out.push("\n")
+    }
+    out
+}
