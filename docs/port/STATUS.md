@@ -10,6 +10,8 @@ Review: two separate reviewers per category, three for blood-studio. Each seat l
 
 **Heavy work paused, 2026-12-25 10:05:** the owner is at the computer and reported bad lag. GPU captures, builds, tests and browsers are stopped in golden, gpu-core, blood-studio, blood-core, shader-skill, live-studio-spec, minecraft-removal and refs-engines; reading and writing continue. Resume heavy work a few workers at a time, priority Idle, when the owner agrees or the computer has had no keyboard or mouse input for 20 minutes.
 
+**Heavy jobs waiting, in this order:** gpu-core (a few minutes: compare and time the fixed shader), shader-skill (rebuild, three scenes, speed, redraw), golden (capture in short turns), blood-core (builds and tests), blood-studio (tests, 337 pictures, benchmark), minecraft-removal (tests), live-studio-spec (recordings, two replays of two hours). Benchmarks need a quiet computer.
+
 ## Wave 0, started 2026-12-25
 
 | Category | Worker | Review | Merged |
@@ -20,7 +22,7 @@ Review: two separate reviewers per category, three for blood-studio. Each seat l
 | blood-studio | running | needs 3 reviewers, one as an ordinary user | - |
 | live-studio-spec | running | - | - |
 | issue-writer | done: 19 drafts in blood-issues/, waiting for the owner; next job: mine blood-core after its merge | passed in round 3 (seat A 1 blocker, seat B 0) | yes |
-| shader-skill | running | - | - |
+| shader-skill | paused before its last checks: 208 of 221 pairs at 98% or better; fixes for salt-marsh, volumetric-clouds, forest-lod uncommitted | - | - |
 | films-survey | stopped: almost all Minecraft. Branch t3/survey-film-port-needs kept, not merged | - | - |
 | minecraft-removal | plan on t3/plan-minecraft-removal (085c85ea): 257 delete, 170 edit, 3 move. Proof unfinished: rerun scripts, film-stage, Live Studio tests, create a film. Clip measuring returns on a realistic body (clip-catalog category), not "gone for good". 19 Minecraft films in the owner's `films/` break `bun install` after the removal: ask before moving or deleting them | plan review before stage 2 | - |
 
