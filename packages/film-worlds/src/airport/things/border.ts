@@ -4,6 +4,7 @@ import type { Kit } from "../kit";
 import { drawnKey, idPhoto, plateKey } from "../prints";
 import { pictogram, text } from "../signs";
 import { steelTable, taskChair } from "./security";
+import { AGENT_SCREEN } from "./terminal";
 
 const NAVY = "laminate#22344a";
 const PALE = "laminate#dfddd5";
@@ -39,7 +40,7 @@ export function passportBooth(k: Kit, number: number, open = true) {
     k.box("plastic#17191b", 0.5, 0.31, 0.03, x, step + 0.92, -0.34, { rx: -0.1, bevel: 0.006 });
     k.box("plastic#17191b", 0.05, 0.16, 0.04, x, step + 0.78, -0.33);
     k.cyl("plastic#17191b", 0.1, 0.012, x, step + 0.776, -0.35, { sides: 28 });
-    k.print("print_drawn_agent_screen", 0.47, 0.28, x, step + 1.077, -0.358, { ry: Math.PI, rx: 0.1 });
+    k.print(AGENT_SCREEN, 0.47, 0.28, x, step + 1.077, -0.358, { ry: Math.PI, rx: 0.1 });
   }
   k.box("plastic#202225", 0.44, 0.018, 0.15, -0.04, step + 0.776, -0.62, { bevel: 0.004 });
   k.box("plastic#2a2d30", 0.2, 0.09, 0.17, 0.58, step + 0.776, -0.5, { bevel: 0.012 });

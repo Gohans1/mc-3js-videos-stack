@@ -13,7 +13,7 @@ import { clipboard, gloveBox, laptop, notice, paperCup, signPost, sprayBottle, s
 import { BAGS, bag } from "../things/luggage";
 import { mug, papers } from "../things/office";
 import { taskChair, xray } from "../things/security";
-import { beamSeats, curtainWall, lightBox, planter, slidingDoors, terminalPrints, trolley } from "../things/terminal";
+import { beamSeats, curtainWall, lightBox, planter, slidingDoors, AGENT_SCREEN, trolley } from "../things/terminal";
 import { ARRIVALS } from "./reclaim";
 
 export const ARRIVE = { width: 30, depth: 34, doors: 12, low: 3.2, high: 5.4, green: 19.5, red: 9 } as const;
@@ -30,7 +30,6 @@ export const ARRIVALS_SPEC: AreaSpec = {
 const { width: W, depth: D, doors: M, low: L, high: H, green: GX, red: RX } = ARRIVE;
 
 export async function arrivalsHall(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}) {
-  terminalPrints();
   const stage = new Stage();
   customs(stage);
   hall(stage);
@@ -177,7 +176,7 @@ function desks(stage: Stage) {
     for (const x of [-0.75, 0.75]) {
       k.box("plastic#17191b", 0.5, 0.31, 0.03, x, 1.2, -0.12, { rx: -0.1, bevel: 0.006 });
       k.box("plastic#17191b", 0.05, 0.12, 0.04, x, 1.09, -0.12);
-      k.print("print_drawn_agent_screen", 0.47, 0.28, x, 1.357, -0.138, { ry: Math.PI, rx: 0.1 });
+      k.print(AGENT_SCREEN, 0.47, 0.28, x, 1.357, -0.138, { ry: Math.PI, rx: 0.1 });
       k.at(x, 0, -1, Math.PI, () => taskChair(k, "#2a2e35"));
     }
     k.at(0.05, 1.09, 0.12, 0.3, () => papers(k, 8, f.name.length));

@@ -11,7 +11,7 @@ import { binStation, domeCamera, downlight, fireExtinguisher, glassScreen, linea
 import { Loop, loopRing, plates, ridingBags } from "../things/conveyor";
 import { bag, BAGS } from "../things/luggage";
 import { beltLine, taskChair } from "../things/security";
-import { beamSeats, terminalPrints, trolley } from "../things/terminal";
+import { beamSeats, trolley } from "../things/terminal";
 
 export const RECLAIM = { width: 34, depth: 28, height: 4.1, plateY: 0.46 } as const;
 
@@ -38,7 +38,6 @@ export const ARRIVALS: readonly Flight[] = [
 ];
 
 export async function reclaim(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}) {
-  terminalPrints();
   const stage = new Stage();
   shell(stage.kit);
   for (const [i, loop] of CAROUSELS.entries()) await carousel(stage, loop, i + 1);

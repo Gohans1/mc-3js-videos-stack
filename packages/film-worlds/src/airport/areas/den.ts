@@ -2,6 +2,7 @@ import * as THREE from "three";
 
 import { type Area, type AreaSpec, type BuildOptions, type Daylight, OUTSIDE, type SkyLight, Stage } from "../area";
 import type { Kit } from "../kit";
+import { gel } from "../light";
 import { model } from "../models";
 import { drawnKey } from "../prints";
 import { screen, text } from "../signs";
@@ -15,12 +16,12 @@ import { taskChair } from "../things/security";
 export const DEN = { width: 4.4, depth: 3.8, height: 2.45, bench: 0.42, bed: [3.3, 0.54, 1.75] } as const;
 
 const LAMPS: Record<Daylight, [number, number, number]> = { day: [0, 0, 0], sunset: [0.7, 0.62, 0.55], night: [1, 0.95, 0.9] };
-const IN: Record<Daylight, number> = { day: 9, sunset: 4, night: 1.5 };
-const SEEN: Record<Daylight, number> = { day: 0.13, sunset: 0.4, night: 1 };
+const IN: Record<Daylight, number> = { day: 20, sunset: 8, night: 1.5 };
+const GEL: Record<Daylight, number> = { day: 0.95, sunset: 0.75, night: 0 };
 const outside = Object.fromEntries(
   Object.entries(OUTSIDE).map(([d, { sky, sun }]) => {
     const more = IN[d as Daylight];
-    return [d, { mood: LAMPS[d as Daylight], sky: { ...sky!, strength: sky!.strength * more, seen: SEEN[d as Daylight] }, ...(sun ? { sun: { ...sun, irradiance: sun.irradiance * more * 0.7 } } : {}) }];
+    return [d, { mood: LAMPS[d as Daylight], sky: { ...sky!, strength: sky!.strength * more }, ...(sun ? { sun: { ...sun, irradiance: sun.irradiance * more * 0.35 } } : {}) }];
   }),
 ) as Record<Daylight, SkyLight>;
 
@@ -49,6 +50,7 @@ export async function den(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}
   bench(stage);
   bed(stage);
   furniture(stage.kit);
+  stage.add(gel(WINDOW.b - WINDOW.a, WINDOW.top - WINDOW.sill, GEL[opts.daylight ?? "day"])).position.set((WINDOW.a + WINDOW.b) / 2, (WINDOW.sill + WINDOW.top) / 2, -0.12);
   return stage.finish(renderer, DEN_SPEC, opts);
 }
 
@@ -73,7 +75,7 @@ function shell(k: Kit) {
   k.floor("wall#e2dfd6", -0.1, -0.1, W + 0.1, D + 0.1, H, true);
   for (const [x, z, l, ry] of [[W / 2, 0.009, W, 0], [0.009, D / 2, D, Math.PI / 2], [W - 0.009, D / 2, D, Math.PI / 2], [(1.35 + W) / 2, D - 0.009, W - 1.35, 0]] as const) {
     k.box("gloss#e4e1d8", l, 0.13, 0.018, x, 0, z, { ry, bevel: 0.005 });
-    k.box("gloss#e4e1d8", l, 0.05, 0.03, x, H - 0.051, z, { ry, bevel: 0.014 });
+    k.box("gloss#e4e1d8", l, 0.05, 0.03, x, H - 0.047, z, { ry, bevel: 0.014 });
   }
   k.at(0.875, 0, D + 0.02, Math.PI, () => serviceDoor(k, 0, 0, { w: 0.8, h: 2.02, colour: "#dcd9cf" }));
   const [c, w, h] = [(WINDOW.a + WINDOW.b) / 2, WINDOW.b - WINDOW.a, WINDOW.top - WINDOW.sill];
@@ -126,7 +128,8 @@ function drape(k: Kit, x: number, y: number, z: number, width: number, drop: num
   for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) {
     const p = j * (n + 1) + i;
     const quad = [p, p + n + 1, p + 1, p + 1, p + n + 1, p + n + 2];
-    index.push(...quad, ...[...quad].reverse().map((q) => q + (n + 1) * (m + 1)));
+    const [front, back] = side > 0 ? [quad, [...quad].reverse()] : [[...quad].reverse(), quad];
+    index.push(...front, ...back.map((q) => q + (n + 1) * (m + 1)));
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute([...position, ...position.map((v, i) => (i % 3 === 2 ? v - 0.004 : v))], 3));

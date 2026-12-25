@@ -10,7 +10,7 @@ import { binStation, domeCamera, downlight } from "../things/building";
 import { gelStand, wornFloor } from "../things/clutter";
 import { bag, BAGS } from "../things/luggage";
 import { stanchion } from "../things/security";
-import { beamSeats, checkinDesk, curtainWall, DESK, planter, slidingDoors, terminalPrints, trolley } from "../things/terminal";
+import { beamSeats, checkinDesk, curtainWall, DESK, planter, slidingDoors, trolley } from "../things/terminal";
 import { cityBus, policeCar, taxi } from "../things/vehicles";
 import { CHECKIN } from "./checkin";
 
@@ -36,7 +36,6 @@ const DOORS = [10.5, 37.5] as const;
 const dropOff = E + LANE / 2;
 
 export async function kerbside(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}) {
-  terminalPrints();
   const stage = new Stage();
   const k = stage.kit;
   front(k);

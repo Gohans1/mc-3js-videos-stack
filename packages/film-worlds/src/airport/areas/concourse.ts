@@ -14,7 +14,7 @@ import { binStation, domeCamera, downlight, fireExtinguisher, glassScreen, servi
 import { baggageCart, cone } from "../things/carts";
 import { gelStand, wornFloor } from "../things/clutter";
 import { groundPower, jetBridge, lightMast } from "../things/ramp";
-import { beamSeats, curtainWall, lightBox, planter, slidingDoors, terminalPrints } from "../things/terminal";
+import { beamSeats, curtainWall, lightBox, planter, slidingDoors, AGENT_SCREEN } from "../things/terminal";
 import { defibrillator, escalator, escalatorTrack, liftDoors, movingWalk, waterFountain } from "../things/walkways";
 import { plant, type Spot, treeLine } from "../things/woods";
 import { entrySeen } from "./apron";
@@ -56,7 +56,6 @@ const PLANES = [-15, 27, 69] as const;
 const NOSE = -15;
 
 export async function concourse(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}) {
-  terminalPrints();
   const stage = new Stage();
   const k = stage.kit;
   k.at(0, Y, 0, 0, () => {
@@ -176,7 +175,7 @@ function gates(k: Kit) {
       k.box("steel", 1.84, 0.08, 0.5, 0, 0, 0);
       k.box("plastic#1b1c1e", 0.5, 0.31, 0.03, 0.2, 0.95, -0.02, { rx: -0.12, bevel: 0.006 });
       k.box("plastic#1b1c1e", 0.05, 0.16, 0.03, 0.2, 0.81, 0);
-      k.print("print_drawn_agent_screen", 0.47, 0.28, 0.2, 1.112, -0.037, { ry: Math.PI, rx: 0.12 });
+      k.print(AGENT_SCREEN, 0.47, 0.28, 0.2, 1.112, -0.037, { ry: Math.PI, rx: 0.12 });
       k.box("plastic#26282b", 0.43, 0.018, 0.14, 0.2, 0.81, -0.2, { bevel: 0.004 });
     });
   }

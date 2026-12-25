@@ -73,7 +73,7 @@ export function checkinDesk(k: Kit, number: number, kg = "0.0") {
     k.box("plastic#1b1c1e", 0.2, 0.012, 0.16, 0, 0, 0, { bevel: 0.004 });
     k.box("plastic#1b1c1e", 0.05, 0.2, 0.03, 0, 0.01, 0.02);
     k.box("plastic#1b1c1e", 0.5, 0.31, 0.03, 0, 0.12, -0.02, { rx: -0.12, bevel: 0.006 });
-    k.print("print_drawn_agent_screen", 0.47, 0.28, 0, 0.283, -0.0365, { rx: 0.12, ry: Math.PI });
+    k.print(AGENT_SCREEN, 0.47, 0.28, 0, 0.283, -0.0365, { rx: 0.12, ry: Math.PI });
     k.box("plastic#26282b", 0.43, 0.018, 0.14, 0, 0, -0.24, { rx: 0.04, bevel: 0.004 });
     k.box("plastic#26282b", 0.06, 0.03, 0.1, 0.31, 0, -0.24, { bevel: 0.012 });
   });
@@ -150,7 +150,7 @@ export function kiosk(k: Kit) {
   k.with(new THREE.Matrix4().makeRotationX(-0.3).setPosition(0, 0.92, 0), () => {
     k.box(NAVY, 0.52, 0.62, 0.12, 0, 0, -0.02, { bevel: 0.018 });
     k.box("gloss#0f1012", 0.44, 0.38, 0.008, 0, 0.19, 0.042, { bevel: 0.002 });
-    k.print("print_drawn_kiosk", 0.4, 0.34, 0, 0.38, 0.0475);
+    k.print(KIOSK_SCREEN, 0.4, 0.34, 0, 0.38, 0.0475);
     k.box("plastic#2b2d30", 0.13, 0.03, 0.05, -0.13, 0.11, 0.05, { bevel: 0.006 });
     k.box("glow1.5#58ff9a", 0.09, 0.004, 0.003, -0.13, 0.145, 0.05, { bevel: 0 });
     k.box("plastic#2b2d30", 0.14, 0.05, 0.03, 0.12, 0.09, 0.05, { bevel: 0.006 });
@@ -264,11 +264,6 @@ export function lightBox(k: Kit, key: string, w = 1.2, h = 1.8) {
   for (const s of [1, -1]) k.print(key, w, h, 0, 0.06 + h / 2 + 0.18, s * 0.102, { ry: s > 0 ? 0 : Math.PI });
 }
 
-export function terminalPrints() {
-  drawnKey("agent_screen", { w: 0.47, h: 0.28, lit: 0.95, pxPerM: 2200, draw: agentScreen });
-  drawnKey("kiosk", { w: 0.4, h: 0.34, lit: 1.1, pxPerM: 1800, draw: kioskScreen });
-}
-
 const agentScreen = (c: CanvasRenderingContext2D, w: number, h: number) => {
   c.fillStyle = "#e9edf0";
   c.fillRect(0, 0, w, h);
@@ -306,6 +301,9 @@ const kioskScreen = (c: CanvasRenderingContext2D, w: number, h: number) => {
     pictogram[["person", "plane", "bag"][i]!]!(c, w * 0.16, h * (0.36 + i * 0.225), h * 0.13, i === 0 ? "#15202b" : "#ffffff");
   }
 };
+
+export const AGENT_SCREEN = drawnKey("agent_screen", { w: 0.47, h: 0.28, lit: 0.95, pxPerM: 2200, draw: agentScreen });
+const KIOSK_SCREEN = drawnKey("kiosk", { w: 0.4, h: 0.34, lit: 1.1, pxPerM: 1800, draw: kioskScreen });
 
 export function planter(k: Kit, w: number, d: number, h = 0.5) {
   k.extrude("laminate#e2e1dc", roundRect(w, d, 0.06), h, { bevel: 0.01, matrix: new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition(0, h / 2, 0) });

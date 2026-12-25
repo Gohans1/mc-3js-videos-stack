@@ -8,7 +8,6 @@ import { BOOTH, EGATE, eGate, eGateCabinet, passportBooth } from "../things/bord
 import { domeCamera, downlight, fireExtinguisher, linearLamp, serviceDoor, skirting, sprinkler } from "../things/building";
 import { gelStand, notice, signPost, wasteBin, wornFloor } from "../things/clutter";
 import { beltLine } from "../things/security";
-import { terminalPrints } from "../things/terminal";
 
 export const PASSPORT = { width: 26, depth: 24, ceiling: 3.7, line: 9.5, booths: 6, firstBooth: 2.3, gates: 6, firstGate: 19.4 } as const;
 
@@ -26,7 +25,6 @@ export const boothX = (i: number) => PASSPORT.firstBooth + i * BOOTH.pitch;
 export const gateX = (i: number) => PASSPORT.firstGate + i * EGATE.pitch;
 
 export async function passportControl(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}) {
-  terminalPrints();
   const stage = new Stage();
   const k = stage.kit;
   shell(k);

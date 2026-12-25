@@ -11,7 +11,7 @@ import { advert } from "../things/adverts";
 import { binStation, domeCamera, downlight, fireExtinguisher, serviceDoor, skirting, sprinkler } from "../things/building";
 import { bag, BAGS } from "../things/luggage";
 import { beltLine } from "../things/security";
-import { beamSeats, curtainWall, lightBox, planter, slidingDoors, terminalPrints } from "../things/terminal";
+import { beamSeats, curtainWall, lightBox, planter, slidingDoors, AGENT_SCREEN } from "../things/terminal";
 import { airside, APRON_SPEC, LOUNGE, terminalFront } from "./apron";
 
 const { x0: X0, x1: X1, z0: Z0, z1: Z1, floor: Y, ceiling: C } = LOUNGE;
@@ -30,7 +30,6 @@ export const LOUNGE_SPEC: AreaSpec = {
 };
 
 export async function lounge(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}): Promise<Area> {
-  terminalPrints();
   const stage = new Stage();
   const k = stage.kit;
   terminalFront(k, true);
@@ -140,7 +139,7 @@ function gate(k: Kit) {
     for (const x of [-0.55, 0.55]) {
       k.box("plastic#1b1c1e", 0.5, 0.31, 0.03, x, 0.95, -0.02, { rx: -0.12, bevel: 0.006 });
       k.box("plastic#1b1c1e", 0.05, 0.16, 0.03, x, 0.81, 0);
-      k.print("print_drawn_agent_screen", 0.47, 0.28, x, 1.112, -0.037, { ry: Math.PI, rx: 0.12 });
+      k.print(AGENT_SCREEN, 0.47, 0.28, x, 1.112, -0.037, { ry: Math.PI, rx: 0.12 });
       k.box("plastic#26282b", 0.43, 0.018, 0.14, x, 0.81, -0.2, { bevel: 0.004 });
     }
     k.box("plastic#26282b", 0.2, 0.1, 0.18, 1, 0.81, -0.05, { bevel: 0.012 });

@@ -89,6 +89,15 @@ function floorShade(area: Area): THREE.Object3D[] {
   return [light, light.target, sheet];
 }
 
+export function gel(w: number, h: number, hold: number) {
+  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: "#000000", opacity: hold, transparent: true, depthWrite: false }));
+  sheet.visible = hold > 0;
+  sheet.renderOrder = 4;
+  sheet.name = "Window gel";
+  Object.assign(sheet.userData, { gel: true, noBake: true, noShadow: true });
+  return sheet;
+}
+
 export function lightArea(renderer: THREE.WebGLRenderer, scene: THREE.Scene, area: Area, outside: THREE.Texture | null, hide: readonly THREE.Object3D[] = []): AreaLight {
   const { min, max } = area.room;
   const at = (p: readonly number[]) => new THREE.Vector3(...(p as [number, number, number])).add(area.group.position);
@@ -103,7 +112,7 @@ export function lightArea(renderer: THREE.WebGLRenderer, scene: THREE.Scene, are
   lightByProbes(area.group, area.mean);
   const restore = lampsAtFullPower(area.group);
   const mirrors: THREE.Object3D[] = [];
-  area.group.traverse((o) => void (o instanceof Reflector && mirrors.push(o)));
+  area.group.traverse((o) => void ((o instanceof Reflector || o.userData.gel) && mirrors.push(o)));
   const hidden = [...hide, ...mirrors].filter((o) => o.visible);
   for (const o of hidden) o.visible = false;
   const { sky, haze } = area.outside[area.daylight] ?? {};

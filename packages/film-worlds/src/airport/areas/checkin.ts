@@ -14,7 +14,7 @@ import { cone } from "../things/carts";
 import { belt, polyline, ridingBags } from "../things/conveyor";
 import { bag, BAGS } from "../things/luggage";
 import { beltLine, taskChair } from "../things/security";
-import { checkinDesk, curtainWall, DESK, kiosk, lightBox, slidingDoors, terminalPrints, trolley } from "../things/terminal";
+import { checkinDesk, curtainWall, DESK, kiosk, lightBox, slidingDoors, trolley } from "../things/terminal";
 
 export const CHECKIN = { width: 48, depth: 24, truss: 6.6, roof: 8.2, deskZ: 4.4, desks: 16, firstDesk: 7 } as const;
 
@@ -31,7 +31,6 @@ const { width: W, depth: D, truss: T, roof: R, deskZ: Z } = CHECKIN;
 const deskX = (i: number) => W / 2 + (i - (CHECKIN.desks - 1) / 2) * DESK.pitch;
 
 export async function checkin(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}) {
-  terminalPrints();
   const stage = new Stage();
   const k = stage.kit;
   shell(k);
