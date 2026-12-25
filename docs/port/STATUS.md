@@ -29,7 +29,7 @@ The owner listed 25 entries to study. Each gets a file in `reference-repos/`; ma
 | refs-water-sky | Zicore/swash, karanganesan/ocean-live, apekshik/anywater, lovisdotio/cloud-lab, Michalogene/cloud-atlas, maxliebscher WateryJS and AllWeatherJS | survey done on t3/survey-water-sky-references (491b86e7), eight categories proposed, 31 upstream.json entries; keep both sides of upstream.json when merging with refs-tools; round 1: 5 and 5 blockers, worker fixing (also takes 3 MengTo water skills and nanolize sky.md), then two fresh reviewers |
 | refs-nature-vfx | SamG-Coder/ProcThreeTree, the other maxliebscher repositories, 00vchannel/00GameDevs-VFX-Library, kevintngo/vfx-forge, sdf-worlds | running |
 | refs-engines | dimforge/rapier, voyager-so/physika, ycwdjb599-hub/ThreadFit, IanCadle/Gelatin, Simon8425/Bacuch-1565, meshy-dev/ThreeRT | running |
-| refs-tools | MengTo/Skills, Jakubantalik/transitions.dev, DeepanshuMishraa/sheet, azakhary/humanoit, Bndrwe/bob, NVlabs/nanolize, Baku, gokayfem/shader-skills, gokayfem/glsl-studies | **passed and merged** (d29c2d89; seat A 6, 3, 2 blockers, seat B 6, 1). Categories, best first: craft-notes, studies-refresh, skin, hair-light, small-camera, baku-ready, baku-sims, studio-motion |
+| refs-tools | MengTo/Skills, Jakubantalik/transitions.dev, DeepanshuMishraa/sheet, azakhary/humanoit, Bndrwe/bob, NVlabs/nanolize, Baku, gokayfem/shader-skills, gokayfem/glsl-studies | **passed and merged** (d29c2d89; seat A 6, 3, 2 blockers, seat B 6, 1). Categories, best first: craft-notes, studies-refresh, skin, hair-light, small-camera, baku-ready, baku-sims, effects-lessons; studio-motion belongs to blood-studio |
 
 jasonkneen/sdf-worlds returns 404. The top of the list is confirmed; the bottom of the screenshots shows "Load more", so there may be a few more.
 
@@ -44,7 +44,8 @@ jasonkneen/sdf-worlds returns 404. The top of the list is confirmed; the bottom 
 | small-camera | refs-tools 5 | gpu-core post chain, Live Studio render pipeline | - | - | - |
 | baku-ready | refs-tools 6 | scripts port (setup) | - | - | - |
 | baku-sims | refs-tools 7 | film-stage volumetrics; whoever ports `vdb.ts` must also fix its fire colour, which depends on earlier frames | - | - | - |
-| studio-motion | refs-tools 8 | part of blood-studio, already sent to its worker | - | - | - |
+| effects-lessons | refs-tools 8 | film-stage surfaces and volumetrics | - | - | - |
+| studio-motion | refs-tools, transitions.dev | part of blood-studio, already sent to its worker | - | - | - |
 
 ## Waiting on wave 0
 
