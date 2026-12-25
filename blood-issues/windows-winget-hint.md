@@ -4,7 +4,7 @@
 - **Template:** compiler_bug.md
 - **Reproduced:** 3 of 3 with `check.blood`, from the text below, 25 December 2026
 - **Not run:** 1 (the `winget` command, copied from the installer: nothing was installed)
-- **On dev:** still there in `compiler/drive_core/toolchain/link_toolchain.blood:777,779` at `f5d52e8a` (read, not run). The end of the hint changed there; the command did not
+- **On dev:** still there in `compiler/drive_core/toolchain/link_toolchain.blood:788,790` at `v0.0.23`, and at `:837,839` on `f028655c` (read, not run). The end of the hint changed in 0.0.23; the command did not
 - **Existing issues checked:** #1442 (asks for an archive that needs no Build Tools); searches: `winget`, `BuildTools`, `VCTools`, `Windows SDK or MSVC`
 
 ---
@@ -36,7 +36,7 @@ blood build
 
 **Expected vs actual**
 
-- Expected: the command that your installer prints (`tools/install/install.ps1:1649`):
+- Expected: the command that your installer prints (`tools/install/install.ps1:1904` in 0.0.23):
 
 ```powershell
 winget install Microsoft.VisualStudio.2022.BuildTools --override "--quiet --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"

@@ -3,8 +3,8 @@
 - **Labels:** documentation
 - **Template:** none (documentation)
 - **Reproduced:** 3 of 3 with `check.blood`, from the text below, 25 December 2026
-- **On dev:** at `f5d52e8a` (read, not run) the output is decoded with `decode_utf8_lossy` (`std/sys/win_process/run.blood:517-518`), the docs of `Output` do not mention it (`std/sys.blood:400-405`), and a child whose streams are all captured starts with `CREATE_NO_WINDOW` (`std/sys/win_process/spawn.blood:110-141`)
-- **Existing issues checked:** #3470 (writing to a code page 437 console), #2293 (non-UTF-8 environment values changed without notice, on macOS), #2297 (a child handle with exact bytes), #2755 (child processes that outlive `blood`; it notes that such a child has a console of its own); searches: `code page`, `U\+FFFD`, `lossy`, `run_bytes`
+- **On dev:** at `v0.0.23` and `f028655c` (read, not run) the output is decoded with `decode_utf8_lossy` (`std/sys/win_process/run.blood:517-518`), the docs of `Output` do not mention it (`std/sys.blood:400-405`), and a child whose streams are all captured starts with `CREATE_NO_WINDOW` (`std/sys/win_process/spawn.blood:111-141`)
+- **Existing issues checked:** #3470 (fixed; writing to a code page 437 console), #2293 (non-UTF-8 environment values changed without notice, on macOS), #2297 (a child handle with exact bytes), #2755 (child processes that outlive `blood`; it notes that such a child has a console of its own); searches: `code page`, `U\+FFFD`, `lossy`, `run_bytes`
 
 ---
 

@@ -42,7 +42,7 @@ Maintainers add the `area/...` labels.
    node tools/show.mjs 2412                  # one full thread
    ```
 
-   The copy is from the time that `_index.md` gives. To refresh it, move `issues/` and `prs/` aside, make both again empty, and run `node tools/fetch.mjs` (about 8 minutes). Continuing from the old cursor would add new threads but keep old open and closed states. Then update the numbers in `index-head.md` from `node tools/stats.mjs` and run `node tools/index.mjs <path to _index.md>`. For a quick look at newer threads: `gh search issues --repo anomalyco/blood --include-prs "words"`. Check the issue→pull request list in `_index.md` too.
+   The copy is from the time that `_index.md` gives. To refresh it, move `issues/` and `prs/` aside, make both again empty, and run `node tools/fetch.mjs` (about 8 minutes). Continuing from the old cursor would add new threads but keep old open and closed states. Look through open pull requests too: `-b` searches them, and in the round of 25 December two drafts were already covered by one. Then update the numbers in `index-head.md` from `node tools/stats.mjs` and run `node tools/index.mjs <path to _index.md>`. For a quick look at newer threads: `gh search issues --repo anomalyco/blood --include-prs "words"`. Check the issue→pull request list in `_index.md` too.
 4. **Read every thread you cite in full**, including the comments and the patches. Two drafts of the first round repeated something that was only in a comment or in a patch. A title is not enough to say "this one is different".
 5. **Check live `dev`.** `E:\mc-webgpu\ref\blood` is a copy of commit `efa5782b` and falls behind. Never write in it or run Blood there. Find the place in that copy, then read the same file on live `dev` and cite that commit:
 
@@ -51,8 +51,8 @@ Maintainers add the `area/...` labels.
    gh api "repos/anomalyco/blood/contents/std/sys.blood?ref=<sha>" -H "Accept: application/vnd.github.raw"
    ```
 
-   If you only read the source and did not run it, say so.
-6. **Check it is not deliberate.** Read `docs/guide/traps.md`, `docs/lexicon.md` (open pull request #4765 would move it and `docs/blood-style.md` into `docs/style.md`), `skills/blood/references/`, and the planned and refused lists in `_index.md`. Then search the tests of that package on `dev` for the behaviour itself. If a test asserts it, cite the test and ask for a change of the rule with the feature template: two WAV drafts were first written as bugs, and tests asserted both refusals.
+   If you only read the source and did not run it, say so. Read the newest release tag as well (`?ref=v0.0.23`), because a fix there changes what the draft may claim. The transcripts here are from 0.0.22, so run a draft again on the newest release before it is posted.
+6. **Check it is not deliberate.** Read `docs/guide/traps.md`, `docs/style.md` (since 0.0.23; it replaced `docs/lexicon.md` and `docs/blood-style.md`), `skills/blood/references/`, and the planned and refused lists in `_index.md`. Then search the tests of that package on `dev` for the behaviour itself. If a test asserts it, cite the test and ask for a change of the rule with the feature template: two drafts about WAV files, since withdrawn, were first written as bugs, and tests asserted both refusals.
 
 If an open issue already covers it but you have something new, such as a smaller case or another platform, write the draft as a comment. Put `comment-on: #1234` where the labels go.
 
@@ -109,6 +109,8 @@ It first builds and runs a new program, and stops if that fails. In a draft it r
 - Any other block is refused, unless `- **Not run:** N (what, and how you made it)` above the `---` counts it. The checker lists those blocks, so check them by hand.
 - HTML comments, `<pre>` and indented code are refused, and so is a section with nothing in it.
 - The operating system under **Platform** is not compared.
+
+A draft that has not run yet has `(not run yet)` in place of every output, and says so after **Reproduced:**. It is not ready to post: run `--write`, compare the result with "Actual", and correct the text.
 
 Then read the output yourself: a match proves that the text is what Blood prints, not that the text around it is right.
 

@@ -3,8 +3,8 @@
 - **Labels:** bug, compiler
 - **Template:** compiler_bug.md
 - **Reproduced:** 3 of 3 with `check.blood`, from the text below, 25 December 2026
-- **On dev:** still there in `compiler/drive_core/why_summary.blood:591-592` (`number_fix`) at `f5d52e8a` (read, not run)
-- **Existing issues checked:** #123 (merged PR that added the conversion advice), #2444 (another hint about literals); searches: `convert it with`, `to_f32`, `integer literal`, `untyped_literal`
+- **On dev:** still there in `compiler/drive_core/why_summary.blood:591-592` (`number_fix`) at `v0.0.23`, and at `:608-609` on `f028655c` (read, not run)
+- **Existing issues checked:** #123 (merged PR that added the conversion advice), #2444 (another hint about literals), #4990 (open; the opposite direction, `cents * 1.5` with a `u64`, where the same advice drops the fraction); searches: `convert it with`, `to_f32`, `integer literal`, `untyped_literal`
 
 ---
 
@@ -84,6 +84,6 @@ Write `2.0`, `0.0` and so on.
 - Rejected code that should be accepted, or a misleading diagnostic
 
 **Related**
-#123, #2444, #3895 (open, with a patch for literals that nothing types, close to the second error here)
+#4990 (the same advice for a float literal where an integer is expected), #123, #2444, #3895 (open, with a patch for literals that nothing types, close to the second error here)
 
 Reported by Gohans1, drafted with Claude Code (claude-opus-5-6).

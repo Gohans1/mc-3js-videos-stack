@@ -3,7 +3,7 @@
 - **Labels:** enhancement
 - **Template:** feature_request.md
 - **Reproduced:** 3 of 3 with `check.blood`, from the text below, 25 December 2026
-- **On dev:** the list is in `compiler/drive/cli/new.blood:276` at `f5d52e8a` and has none of these (read, not run)
+- **On dev:** the list is in `compiler/drive/cli/new.blood:276` at `v0.0.23`, and at `:191` on `f028655c`, and has none of these (read, not run)
 - **Existing issues checked:** #264 (merged PR about the executable's name), #3822 (when the profile file is written); searches: `gitignore`, `profraw`, `blood new`
 
 ---

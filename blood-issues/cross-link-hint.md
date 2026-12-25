@@ -3,7 +3,7 @@
 - **Comment:** `comment-on: #2296`
 - **Template:** none (a comment)
 - **Reproduced:** 3 of 3 with `check.blood`, from the text below, 25 December 2026
-- **On dev:** no hint in `compiler/drive_core/toolchain/link_toolchain.blood` covers a missing macOS SDK on another system, and `docs/targets.md:11-12` does not say that the macOS targets need one, while its iOS rows (`:21`) do say "on macOS (Xcode SDK)", at `f5d52e8a` (read, not run)
+- **On dev:** no hint in `compiler/drive_core/toolchain/link_toolchain.blood` covers a missing macOS SDK on another system, and `docs/targets.md:11-12` does not say that the macOS targets need one, while its iOS rows (`:21`) do say "on macOS (Xcode SDK)", at `v0.0.23` and `f028655c` (read, not run)
 - **Existing issues checked:** #2296 (its suggested fix is for ELF targets only, and its patch only for a Mac without `ld.lld`), #1973 (Fedora with a sysroot installed), #3033 (`blood run --target` on Windows; already shows the Linux half of this), #2551 (native Linux without GCC's files), #1442 (a comment there has an experimental `BLOOD_CC` wrapper that links macOS builds from Linux without an Apple SDK); searches: `lSystem`, `ld64.lld`, `macos-arm64`. None has this error for a macOS target on another system
 
 ---

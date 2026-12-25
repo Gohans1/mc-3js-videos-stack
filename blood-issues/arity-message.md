@@ -3,7 +3,7 @@
 - **Labels:** bug, compiler
 - **Template:** compiler_bug.md
 - **Reproduced:** 3 of 3 with `check.blood`, from the text below, 25 December 2026
-- **On dev:** still there in `compiler/ir/diag.blood:452-463` at `f5d52e8a` (read, not run)
+- **On dev:** still there in `compiler/ir/diag.blood:452-463` at `v0.0.23`, and at `:453-464` on `f028655c` (read, not run)
 - **Existing issues checked:** #2437 (a missing method reported as an arity error), #858 (the same for a method the call can't see), #2443 (refused defaults), #2533 (closures counted wrongly), #2625 (labelled arguments); searches: `match the signature`, `argument_arity_mismatch`, `expected \d arguments`
 
 ---

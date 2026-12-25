@@ -3,8 +3,8 @@
 - **Comment:** `comment-on: #2414`
 - **Template:** none (a comment)
 - **Reproduced:** 3 of 3 with `check.blood`, from the text below, 25 December 2026
-- **On dev:** at `f5d52e8a` (read, not run) `near_kind` keeps a name whose last word matches exactly (`compiler/resolve/near_bound.blood:172-177`), and only other matches are filtered (`:219`), so `f32`, `u64` and `str` keep the wrong guess. `i32` loses it through #4360. `foreign_name` (`compiler/syntax/parse_foreign.blood:555`) has no answer for the four names
-- **Existing issues checked:** #2414 (a comment there shows `f64("12")`, names `parse_f64` and `.to_f64()`, and suggests a conversion hint), #3845 and #4360 (unrelated suggestions), #4118 (locals and parameters only); searches: `is not bound`, `did you mean`, `f32\(`
+- **On dev:** at `v0.0.23` and `f028655c` (read, not run) `near_kind` keeps a name whose last word matches exactly (`compiler/resolve/near_bound.blood:172-177`), and only other matches are filtered (`:219`), so `f32`, `u64` and `str` keep the wrong guess. `i32` loses it through #4360, which is in 0.0.23. `foreign_name` (`compiler/syntax/parse_foreign.blood:555`) has no answer for the four names
+- **Existing issues checked:** #2414 (a comment there shows `f64("12")`, names `parse_f64` and `.to_f64()`, and suggests a conversion hint), #3845 and #4360 (unrelated suggestions), #4118 (locals and parameters only), #4944 (open PR that closes #2414; it stops the type hint for names such as `number` in calls, and leaves conversion hints "for a separate follow-up"); searches: `is not bound`, `did you mean`, `f32\(`
 
 ---
 
@@ -63,7 +63,7 @@ $ blood check
 [exit 1]
 ```
 
-From reading `dev` at `f5d52e8a`, not running it: #4360 drops the guess for `i32`, which was one letter from `f32`. The other three should stay, because `near_kind` still counts `std.json.Writer.f32` as an exact match for `f32`, and the same for `u64` and `str`. Nothing there says how to convert. These work:
+From reading the source of 0.0.23, not running it: #4360 drops the guess for `i32`, which was one letter from `f32`. The other three should stay, because `near_kind` still counts `std.json.Writer.f32` as an exact match for `f32`, and the same for `u64` and `str`. Nothing there says how to convert. These work:
 
 | You write | Blood spelling |
 |---|---|
@@ -72,6 +72,6 @@ From reading `dev` at `f5d52e8a`, not running it: #4360 drops the guess for `i32
 | `u64(x)` | `x.to_u64()` |
 | `str(n)` | `"$n"` |
 
-`f32(n)` and `i32(x)` are also how WGSL converts.
+`f32(n)` and `i32(x)` are also how WGSL converts. #4944 leaves conversion hints for a follow-up, so these four could go there.
 
 Reported by Gohans1, drafted with Claude Code (claude-opus-5-6).

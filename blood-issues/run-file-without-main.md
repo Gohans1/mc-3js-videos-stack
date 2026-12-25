@@ -3,7 +3,7 @@
 - **Comment:** `comment-on: #2412`
 - **Template:** none (a comment)
 - **Reproduced:** 3 of 3 with `check.blood`, from the text below, 25 December 2026
-- **On dev:** still there in `compiler/drive/qv2/artifacts.blood:419`; `compiler/drive/query_v2_tests.blood:6108` asserts "expected exactly one build entry", at `f5d52e8a` (read, not run)
+- **On dev:** still there in `compiler/drive/qv2/artifacts.blood:445` at `v0.0.23` and `f028655c`; `compiler/drive/query_v2_tests.blood:6191` (`:6195` on `f028655c`) asserts "expected exactly one build entry" (read, not run)
 - **Existing issues checked:** #2412 (the message for a manifest entry that matches nothing), #4509 (another hint for a package without `entry:`); searches: `expected exactly one build entry`
 
 ---

@@ -3,7 +3,7 @@
 - **Labels:** bug, compiler
 - **Template:** compiler_bug.md
 - **Reproduced:** 3 of 3 with `check.blood`, from the text below, 25 December 2026
-- **On dev:** still there in `compiler/syntax/parse/item.blood:83`; `compiler/syntax/parse_item_tests.blood:385` asserts this text at `f5d52e8a` (read, not run)
+- **On dev:** still there in `compiler/syntax/parse/item.blood:83`; `compiler/syntax/parse_item_tests.blood:385` asserts this text at `v0.0.23` and `f028655c` (read, not run)
 - **Existing issues checked:** #334 and #2573 (the same message in two other places, both fixed, by #642 and #3257); searches: `expected braced item body`, `test.*needs`, `provide.*test`
 
 ---

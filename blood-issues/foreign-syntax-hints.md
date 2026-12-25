@@ -3,7 +3,7 @@
 - **Labels:** bug, compiler
 - **Template:** compiler_bug.md
 - **Reproduced:** 3 of 3 with `check.blood`, from the text below, 25 December 2026
-- **On dev:** still there in `compiler/syntax/parse/words.blood:139,151` and `compiler/syntax/parse/item.blood:83,342`; `compiler/syntax/parse_foreign.blood` has no entry for these at `f5d52e8a` (read, not run)
+- **On dev:** still there in `compiler/syntax/parse/words.blood:139,151` and `compiler/syntax/parse/item.blood:83,342` at `v0.0.23`; on `f028655c` the first two are at `:159,171`. `compiler/syntax/parse_foreign.blood` has no entry for these in either (read, not run)
 - **Existing issues checked:** #4287, #4166, #3257 and #642 (merged PRs that added similar hints); searches: `===`, `typeof`, `async fn`, `return type`, `\*\*`
 
 ---

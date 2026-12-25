@@ -3,7 +3,7 @@
 - **Labels:** enhancement
 - **Template:** feature_request.md
 - **Reproduced:** 3 of 3 with `check.blood`, from the text below, 25 December 2026
-- **On dev:** `compiler/drive/cli_parse.blood:1331-1370` (`unknown_verb_hint` and the two error texts) has neither, at `f5d52e8a` (read, not run)
+- **On dev:** `compiler/drive/cli_parse.blood:1331-1370` (`unknown_verb_hint` and the two error texts) has neither, at `v0.0.23` and `f028655c` (read, not run)
 - **Existing issues checked:** #321 (open: run `blood-<verb>` programs for unknown commands, keeping today's hints when there is none), #1166 (open: add `blood fmt`), #4508 (open: `blood build` errors that name a flag the user did not type), #2480 (fixed: a wrong suggestion from `std.cli`, so the matching exists there); searches: `unknown command`, `unknown flag`, `did you mean`, `typo`
 
 ---

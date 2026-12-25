@@ -3,7 +3,7 @@
 - **Labels:** bug, compiler
 - **Template:** compiler_bug.md
 - **Reproduced:** 3 of 3 with `check.blood`, from the text below, 25 December 2026
-- **On dev:** the refusal of `.bat` and `.cmd` is deliberate and still there: `std/sys/win_process.blood:13-14`, `std/sys/win_process/argv_env.blood:334`. The docs of `SystemProcess` (`std/sys/process.blood:483-484`) do not mention it, at `f5d52e8a` (read, not run)
+- **On dev:** the refusal of `.bat` and `.cmd` is deliberate and still there: `std/sys/win_process.blood:13-14`, `std/sys/win_process/argv_env.blood:334`. The docs of `SystemProcess` (`std/sys/process.blood:483-484`) do not mention it, at `v0.0.23` and `f028655c` (read, not run)
 - **Existing issues checked:** none about batch files; searches: `npm`, `\.cmd`, `\.bat`, `PATHEXT`, `batch file`, `win_shell`, `WhichMode`
 
 ---
