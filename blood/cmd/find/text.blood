@@ -241,6 +241,9 @@ pub fn first_parts(tally: str, most: u64) -> Vec<str> {
     [parts[i].clone() for i in 0..parts.len().min(most)]
 }
 
+/// Sorts the greater number first.
+pub fn falling(a: f64, b: f64) -> std.Ordering { if a > b { .Less } else if a < b { .Greater } else { .Equal } }
+
 const BARS: str = "▁▂▃▄▅▆▇█"
 
 /// The loudness over time as bars, with when it starts, peaks and dies out.

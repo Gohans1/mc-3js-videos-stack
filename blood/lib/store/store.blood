@@ -1,0 +1,52 @@
+/// One SQLite file, open for as short as the work takes: on Windows a writer shuts every other
+/// program out until it closes. So read, close, do the slow part, then open again and write.
+namespace store
+
+pub struct Broken { why: str }
+
+pub fn broken(e: bsqlite.Error) -> Broken {
+    Broken { why: match e {
+        .Busy => "database is locked"
+        .Constraint => "constraint failed"
+        .NotFound => "no such table or file"
+        .Full => "the disk is full"
+        .Io => "the database cannot be read or written"
+        .Corrupt | .Truncated | .InvalidHeader => "file is not a database"
+        _ => "the database refused the statement ($e)"
+    } }
+}
+
+/// Opens `path`, trying for `wait_ms` while another program has it. A writer creates the file and
+/// its folder.
+pub fn open(path: str, writes: bool, wait_ms: u64) -> bsqlite.Database needs { std.sys.Clock, std.sys.Fs } fails { Broken } {
+    let until = std.sys.Clock.now() + wait_ms * 1000000
+    loop {
+        let got = if writes { try bsqlite.Database.open_rw(path) } else { try bsqlite.Database.open(path) }
+        match move got {
+            .Ok(db) => return db,
+            .Err(e) => if !(e is .Busy) || std.sys.Clock.now() >= until { fail broken(e) },
+        }
+        std.sys.Clock.sleep(std.time.millis(20))
+    }
+}
+
+/// The names of the tables.
+pub fn tables(mut db: bsqlite.Database) -> Vec<str> needs { std.sys.Fs } fails { Broken } {
+    let rows = db.query("SELECT name FROM sqlite_master WHERE type='table'") catch { e => fail broken(e) }
+    [text(rows, i, 0) for i in 0..rows.len()]
+}
+
+pub fn text(rows: bsqlite.RowSet, row: u64, column: u64) -> str {
+    if rows.cell(row, column) is .Some(cell) { if cell is .Text(bytes) { return std.text.from_utf8_lossy(bytes.view_of()) } }
+    ""
+}
+
+pub fn number(rows: bsqlite.RowSet, row: u64, column: u64) -> i64 {
+    if rows.cell(row, column) is .Some(cell) { if cell is .Int(n) { return n } }
+    0
+}
+
+pub fn blob(rows: bsqlite.RowSet, row: u64, column: u64) -> Vec<u8> {
+    if rows.cell(row, column) is .Some(cell) { if cell is .Blob(bytes) { return bytes.clone() } }
+    []
+}

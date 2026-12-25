@@ -1,0 +1,195 @@
+/// OpenFilm's own search by meaning, with its answers kept for a day.
+namespace find
+
+pub struct Outside {
+    /// The entries it named, nearest first, each with how near.
+    hits: Vec<(entries.Entry, f64)> = []
+    categories: Vec<str> = []
+    notes: Vec<str> = []
+}
+
+const DAY_MS: i64 = 86400000
+const LOCKED_MS: u64 = 1000
+const BIGGEST: u64 = 65536
+
+/// What OpenFilm calls the entry's category; `None` for what is not in its library.
+pub fn openfilm_category(x: entries.Entry) -> Option<str> {
+    if x.src != "openfilm" || js.json.str(x.data, "upstreamId").is_none() { return .None }
+    match x.kind {
+        "sfx" => .Some("sound")
+        "bgm" => .Some("music")
+        "asset" => match x.cat { "transition" | "effect" | "text" | "sticker" | "filter" | "template" => .Some(x.cat.clone()), _ => .None }
+        _ => .None
+    }
+}
+
+/// `{"found":[["effects/snow",0.4],..]}`, or `None` when it is anything else.
+priv fn decode(text: str) -> Option<Vec<(str, f64)>> {
+    let v = std.json.Value.parse(text) ?? std.json.Value.Null
+    let .Some(rows) = openfilm.list_of(js.json.get(v, "found")) else { return .None }
+    let out: Vec<(str, f64)> = []
+    for row in rows {
+        let cells = openfilm.list_of(row) ?? []
+        if cells.len() != 2 { return .None }
+        let .Some(score) = cells[1].as_f64() else { return .None }
+        let id = cells[0].as_str() ?? ""
+        if !cells[0].is_str() || id.len() > 1024 || score.abs() > 1.0 { return .None }
+        out.push((id, score))
+    }
+    if out.len() > 50 { .None } else { .Some(out) }
+}
+
+/// Asks the service once. curl carries it: Blood's own TLS calls itself unaudited.
+priv fn ask(endpoint: str, query: str, category: str) -> Vec<(str, f64)> needs { std.sys.Process } fails { store.Broken } {
+    let cmd = std.sys.command("curl.exe")
+    cmd.args = [
+        "--silent", "--location", "--proto", "=https,http", "--max-time", "2.5", "--max-filesize", "$BIGGEST"
+        "--header", "content-type: application/json", "--data-binary", "@-", "--write-out", "\n%{http_code}", endpoint.clone()
+    ]
+    cmd.timeout_ns = 4000000000
+    let body = "{\"text\":${std.json.encode(query)},\"cat\":${std.json.encode(category)},\"limit\":50}"
+    let done = proc.feed(cmd, body) catch { std.sys.IoError { kind, .. } => fail store.Broken { why: "curl.exe did not run ($kind)" } }
+    let code = proc.exit_code(done.status)
+    if code != 0 {
+        fail store.Broken { why: match code {
+            28 => "The operation timed out."
+            63 => "search response exceeds 64 KB"
+            _ => "Unable to connect. Is the computer able to access the url?"
+        } }
+    }
+    let cut = done.stdout.rfind("\n") ?? 0
+    let status = done.stdout[cut + 1..].clone()
+    if !status.starts_with("2") { fail store.Broken { why: "HTTP $status" } }
+    if cut == 0 { fail store.Broken { why: "empty search response" } }
+    if cut > BIGGEST { fail store.Broken { why: "search response exceeds 64 KB" } }
+    let .Some(found) = decode(done.stdout[..cut]) else { fail store.Broken { why: "invalid search response" } }
+    found
+}
+
+/// One category's answer and where it came from.
+priv enum Got { Kept { found: Vec<(str, f64)> }, Fresh { found: Vec<(str, f64)> }, Failed { why: str } }
+
+/// What the saved answers hold for `keys`; `None` for one that is missing or a day old.
+priv fn saved(file: str, keys: Vec<str>) -> Vec<Option<str>> needs { std.sys.Clock, std.sys.Fs } fails { store.Broken } {
+    if !openfilm.is_there(file) { return [Option<str>.None for _ in keys] }
+    let db = store.open(file, false, LOCKED_MS)?
+    let out = try saved_in(mut db, keys)
+    db.close()
+    out?
+}
+
+priv fn saved_in(mut db: bsqlite.Database, keys: Vec<str>) -> Vec<Option<str>> needs { std.sys.Clock, std.sys.Fs } fails { store.Broken } {
+    let tables = store.tables(mut db)?
+    if tables.any { name => name != "search_cache" } { fail store.Broken { why: "choose a separate OpenFilm search cache database" } }
+    let now = std.sys.Clock.wall().ns / 1000000
+    let out: Vec<Option<str>> = []
+    for key in keys {
+        if tables.is_empty() { out.push(.None); continue }
+        let params: Vec<bsqlite.OwnedVal> = [bsqlite.OwnedVal.text(key)]
+        let rows = db.query_params("SELECT at,result FROM search_cache WHERE key=?", params.view_of()) catch { e => fail store.broken(e) }
+        out.push(if !rows.is_empty() && now - store.number(rows, 0, 0) < DAY_MS { .Some(store.text(rows, 0, 1)) } else { .None })
+    }
+    out
+}
+
+/// Keeps the new answers.
+priv fn save(file: str, rows: Vec<(str, str)>) needs { std.sys.Clock, std.sys.Fs } fails { store.Broken } {
+    let db = store.open(file, true, LOCKED_MS)?
+    let done = try save_in(mut db, rows)
+    db.close()
+    done?
+}
+
+priv fn save_in(mut db: bsqlite.Database, rows: Vec<(str, str)>) needs { std.sys.Clock, std.sys.Fs } fails { store.Broken } {
+    let _ = db.exec("CREATE TABLE IF NOT EXISTS search_cache(key TEXT PRIMARY KEY, at INTEGER NOT NULL, result TEXT NOT NULL)") catch { e => fail store.broken(e) }
+    for row in rows {
+        let params: Vec<bsqlite.OwnedVal> = [bsqlite.OwnedVal.text(row.0), .Int(std.sys.Clock.wall().ns / 1000000), bsqlite.OwnedVal.text(row.1)]
+        let _ = db.exec_params("INSERT OR REPLACE INTO search_cache VALUES (?,?,?)", params.view_of()) catch { e => fail store.broken(e) }
+    }
+}
+
+priv fn encode_found(found: Vec<(str, f64)>) -> str {
+    "{\"found\":[${std.text.join(["[${std.json.encode(row.0)},${js.number(row.1)}]" for row in found], ",")}]}"
+}
+
+/// The entries of `pool` nearest to `query`. It never fails: a note says what did not work.
+pub fn outside(root: str, query: str, pool: Vec<entries.Entry>, offline: bool) -> Outside
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.tasks.Tasks } {
+    let named = entries.unique([openfilm_category(x) ?? "" for x in pool])
+    let out = Outside { categories: [name.clone() for name in named if !name.is_empty()] }
+    out.categories.sort()
+    if out.categories.is_empty() { return out }
+    if query.trim().is_empty() || query.len() > 2048 {
+        out.notes.push("OpenFilm skipped: query needs 1–2048 UTF-8 bytes")
+        return out
+    }
+    let set = std.sys.Env.var("MC_FIND_CACHE") ?? ""
+    let file = js.path.resolve(root, if set.is_empty() { ".studio/openfilm-search.sqlite" } else { set })
+    if offline && !openfilm.is_there(file) {
+        out.notes.push("OpenFilm offline: no search cache")
+        return out
+    }
+    let host = std.sys.Env.var("OPENFILM_API_URL") ?? ""
+    let base = if host.is_empty() { "https://openfilm.dev" } else { host }
+    while base.ends_with("/") { base = base[..base.len() - 1].clone() }
+    let endpoint = "$base/v1/library/search"
+    let keys = ["[${std.json.encode(endpoint)},${std.json.encode(query)},${std.json.encode(cat)},50]" for cat in out.categories]
+    try { search_all(mut out, file, endpoint, query, keys, pool, offline)? } catch {
+        store.Broken { why } => out.notes.push("OpenFilm unavailable: $why; keyword results retained"),
+    }
+    out
+}
+
+priv fn search_all(mut out: Outside, file: str, endpoint: str, query: str, keys: Vec<str>, pool: Vec<entries.Entry>, offline: bool)
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.tasks.Tasks } fails { store.Broken } {
+    let kept = saved(file, keys)?
+    let categories = out.categories.clone()
+    let answers = std.tasks.for_n_bounded<Got>(keys.len(), 2) { i =>
+        if kept[i] is .Some(text) {
+            if decode(text) is .Some(found) { Got.Kept { found } } else { Got.Failed { why: "invalid search response" } }
+        } else if offline { Got.Failed { why: "offline cache miss" } } else {
+            match try ask(endpoint, query, categories[i]) { .Ok(found) => Got.Fresh { found }, .Err(store.Broken { why }) => Got.Failed { why } }
+        }
+    }
+    let fresh: Vec<(str, str)> = []
+    for i in 0..answers.len() {
+        match answers[i] {
+            .Failed { why } => out.notes.push("OpenFilm ${categories[i]}: $why; keyword results retained"),
+            .Kept { found } => add_hits(mut out, pool, categories[i], found),
+            .Fresh { found } => {
+                fresh.push((keys[i].clone(), encode_found(found)))
+                add_hits(mut out, pool, categories[i], found)
+            },
+        }
+    }
+    if categories.len() > 1 { out.hits.sort_by { (a: (entries.Entry, f64), b: (entries.Entry, f64)) -> std.Ordering => falling(a.1, b.1) } }
+    if !fresh.is_empty() { save(file, fresh)? }
+}
+
+priv fn add_hits(mut out: Outside, pool: Vec<entries.Entry>, category: str, found: Vec<(str, f64)>) {
+    let own: Map<str, u64> = Map.new()
+    for i in 0..pool.len() { if openfilm_category(pool[i]) == Option.Some(category.clone()) { own.insert(pool[i].text("upstreamId"), i) } }
+    let seen: Set<str> = Set.new()
+    for row in found {
+        if own.lookup(row.0) is .Some(at) { if seen.insert(row.0.clone()) { out.hits.push((pool[at].clone(), row.1)) } }
+    }
+}
+
+test "only a well formed answer is taken" {
+    assert decode("{\"found\":[[\"effects/snow\",0.5]]}") == Option.Some([("effects/snow", 0.5)])
+    assert decode("{\"found\":[[\"a\",2]]}").is_none() && decode("[]").is_none() && decode("<html>").is_none()
+    assert encode_found([("a", 0.25)]) == "{\"found\":[[\"a\",0.25]]}"
+}
+
+test "saved answers last a day and need no network" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Env.Test, std.sys.SystemProcess, std.tasks.PoolTasks } {
+        std.sys.Fs.make_dir_all("C:\\r\\.studio")?
+        let snow = entries.Entry { kind: "asset", id: "of-snow", cat: "effect", src: "openfilm", data: std.json.Value.parse("{\"upstreamId\":\"effects/snow\"}")? }
+        let pool: Vec<entries.Entry> = [snow]
+        assert outside("C:\\r", "snow", pool, true).notes == ["OpenFilm offline: no search cache"]
+        save("C:\\r\\.studio\\openfilm-search.sqlite", [("[\"https://openfilm.dev/v1/library/search\",\"snow\",\"effect\",50]", "{\"found\":[[\"effects/snow\",0.5],[\"other\",0.4]]}")])?
+        let found = outside("C:\\r", "snow", pool, true)
+        assert found.notes.is_empty() && found.hits.len() == 1 && found.hits[0].1 == 0.5
+        assert outside("C:\\r", "rain", pool, true).notes == ["OpenFilm effect: offline cache miss; keyword results retained"]
+    }
+}
