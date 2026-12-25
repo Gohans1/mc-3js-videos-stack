@@ -1,0 +1,76 @@
+/// Rows that call a file done while its own text says otherwise.
+namespace ledger
+
+const CODE: [str; 14] = [".ts", ".tsx", ".mts", ".mjs", ".cjs", ".js", ".jsx", ".py", ".sh", ".ps1", ".cmd", ".glsl", ".frag", ".wgsl"]
+
+/// What only a WebGL picture uses.
+const WEBGL: [str; 8] = [
+    "from \"postprocessing\"", "\"postprocessing\":", "n8ao", "onBeforeCompile", "WebGLRenderer", "WebGLRenderTarget"
+    "WebGL2RenderingContext", "getContext(\"webgl"
+]
+
+/// Records of the port itself, which name what is gone on purpose.
+const HISTORY: [str; 3] = ["docs/port/", "blood-issues/", "install-later/"]
+
+pub fn is_code(path: str) -> bool {
+    for ending in CODE { if path.ends_with(ending) { return true } }
+    false
+}
+
+/// The repository paths a text names, `../` before them left out.
+priv fn paths_in(text: str) -> Set<str> {
+    let out: Set<str> = Set.new()
+    let start: u64 = 0
+    for i in 0..text.len() + 1 {
+        let c: u8 = if i < text.len() { text.byte(i) } else { ' ' }
+        let part = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '/' || c == '.' || c == '-' || c == '_'
+        if part { continue }
+        if i > start + 3 {
+            let word = text[start..i].clone()
+            while word.starts_with("../") { word = word[3..].clone() }
+            while word.ends_with(".") { word = word[..word.len() - 1].clone() }
+            if word.contains("/") { out.insert(word) }
+        }
+        start = i + 1
+    }
+    out
+}
+
+/// Why `text` is not done, or `None`.
+pub fn unfinished(row: Row, text: str, gone: Set<str>) -> Option<str> {
+    if row.disposition == "webgpu" || row.disposition == "ts-host" || row.path.ends_with("package.json") {
+        for mark in WEBGL { if text.contains(mark) { return .Some("done, but still uses WebGL: $mark") } }
+    }
+    if row.disposition == "docs" {
+        for path in paths_in(text).items_view() { if gone.contains(path) { return .Some("done, but still names $path, which is gone") } }
+    }
+    .None
+}
+
+/// Reads the done files whose text can prove them unfinished.
+pub fn content_faults(root: str, rows: Vec<Row>, removed: Vec<Removed>) -> Vec<str> needs { std.sys.Fs } {
+    let gone: Set<str> = Set.new()
+    for row in removed { gone.insert(row.path.clone()) }
+    let out: Vec<str> = []
+    for row in rows {
+        if row.state != "done" || row.disposition == "minecraft" { continue }
+        if HISTORY.any({ folder => row.path.starts_with(folder) }) { continue }
+        if !(row.disposition == "docs" || is_code(row.path) || row.path.ends_with("package.json")) { continue }
+        let text = try { std.sys.Fs.read_text(js.path.resolve(root, row.path))? } catch { std.sys.IoError { .. } | std.Malformed { .. } => continue }
+        if unfinished(row, text, gone) is .Some(why) { out.push("${row.category}.tsv: ${row.path}: $why") }
+    }
+    out
+}
+
+test "a done file that still uses WebGL or names a gone file is not done" {
+    let gone: Set<str> = Set.new()
+    gone.insert("scripts/skills.mjs")
+    let of = Row { path: "a.ts", category: "c", disposition: "webgpu", state: "done" }
+    assert unfinished(of, "import { ToneMappingMode } from \"postprocessing\";", gone).is_some()
+    assert unfinished(of, "m.onBeforeCompile = f;", gone).is_some()
+    assert unfinished(of, "import { pass } from \"three/tsl\"; // postprocessing", gone) is .None
+    of.disposition = "docs"
+    assert unfinished(of, "Run `bun ../../scripts/skills.mjs`.", gone).is_some()
+    assert unfinished(of, "See scripts/skills.mjs.", gone).is_some()
+    assert unfinished(of, "See scripts/skills.mjson and WebGLRenderer", gone) is .None
+}

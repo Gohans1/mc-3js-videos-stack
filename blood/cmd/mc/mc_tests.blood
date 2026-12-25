@@ -1,0 +1,40 @@
+namespace mc
+
+/// What `dispatch` answers, or the message and code it stops with.
+priv fn said(root: str, here: str, name: str) -> (u8, str) needs { proc.Kernel, std.sys.Fs, std.sys.Process, std.sys.Signals } {
+    try { (dispatch(root, here, name, [])?, "") } catch { Stop { message, code } => (code, message.clone()) }
+}
+
+test "a command that is still JavaScript runs in its folder and its exit code comes back" {
+    provide { std.sys.Host, proc.Kernel } {
+        let box = std.r#test.TempDir.with_prefix("mc-dispatch-")?
+        defer box.close_quiet()
+        let root = js.path.posix(box.path())
+        std.sys.Fs.make_dir_all("$root/films/one/src")?
+        std.sys.write_text("$root/films/one/src/scene.ts", "")?
+        std.sys.write_text("$root/package.json", "{\"scripts\":{\"seven\":\"exit 7\",\"mark\":\"echo root > mark\",\"moved\":\"dist/bin/mc.exe moved\"}}")?
+        std.sys.write_text("$root/films/one/package.json", "{\"scripts\":{\"mark\":\"echo film > mark\"}}")?
+        assert said(root, root, "seven") == (7, "")
+        assert said(root, "$root/films/one/src", "seven") == (7, "")
+        assert said(root, "$root/films/one/src", "mark") == (0, "")
+        assert std.sys.Fs.exists("$root/films/one/mark")? && !std.sys.Fs.exists("$root/mark")?
+        assert said(root, root, "nosuch") == (2, "unknown command: nosuch (`mc help` lists them)")
+        assert said(root, root, "moved").1.contains("this mc has no route for it")
+    }
+}
+
+test "a ported command that is not built, or built from other source, says what to run" {
+    provide { std.sys.Host, proc.Kernel } {
+        let box = std.r#test.TempDir.with_prefix("mc-dispatch-")?
+        defer box.close_quiet()
+        let root = js.path.posix(box.path())
+        for dir in ["dist/bin", "blood/cmd/mc", "blood/cmd/ci"] { std.sys.Fs.make_dir_all("$root/$dir")? }
+        std.sys.write_text("$root/dist/bin/mc.exe", "")?
+        write_stamp(root, "mc", take_stamp(root, "blood/cmd/mc"))?
+        assert said(root, root, "ci") == (1, "ci is not built yet; run: mc blood build ci")
+        std.sys.write_text("$root/dist/bin/ci.exe", "")?
+        write_stamp(root, "ci", take_stamp(root, "blood/cmd/ci"))?
+        std.sys.write_text("$root/blood/cmd/ci/main.blood", "new")?
+        assert said(root, root, "ci") == (1, "built before the source changed: ci; run: mc blood build ci")
+    }
+}

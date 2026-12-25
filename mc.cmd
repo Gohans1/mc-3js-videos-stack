@@ -13,7 +13,21 @@ set "PATH=%USERPROFILE%\scoop\apps\llvm\current\bin;%LOCALAPPDATA%\Programs\Bloo
 if not defined BLOOD_JOBS set BLOOD_JOBS=4
 pushd "%~dp0"
 if not exist dist\bin mkdir dist\bin
+set /a TRIES=0
+:memory
+set FREE=3000
+for /f %%m in ('powershell -NoProfile -Command "[int]((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory/1024)"') do set FREE=%%m
+if %FREE% geq 3000 goto build
+if %TRIES% equ 0 echo waiting for 3000 MB of free memory (%FREE% MB now)>&2
+set /a TRIES+=1
+if %TRIES% geq 180 echo mc: less than 3000 MB of memory was free for 15 minutes>&2& popd & exit /b 1
+ping -n 6 127.0.0.1 >nul
+goto memory
+:build
 blood build mc.main --release -o dist\bin\mc.exe >&2
+if errorlevel 1 popd & exit /b 1
+rem The second build is a cached one: it notes which source the program came from.
+dist\bin\mc.exe blood build mc >&2
 if errorlevel 1 popd & exit /b 1
 popd
 :run

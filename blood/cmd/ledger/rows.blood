@@ -56,7 +56,7 @@ pub fn load(root: str) -> Vec<Row> needs { std.sys.Fs } fails { args.Halt } {
     rows
 }
 
-priv fn categories(root: str) -> Vec<str> needs { std.sys.Fs } fails { args.Halt } {
+pub fn categories(root: str) -> Vec<str> needs { std.sys.Fs } fails { args.Halt } {
     let entries = try { std.sys.Fs.list(dir(root))? } catch { std.sys.IoError { kind, path } => fail wrong("cannot read $path: $kind") }
     let names: Vec<str> = []
     for entry in entries {
@@ -96,28 +96,4 @@ pub fn save(root: str, rows: Vec<Row>) needs { std.sys.Clock, std.sys.Fs, std.sy
         let now = files.read(path) ?? ""
         if now != text { files.write(path, text)? }
     }
-}
-
-/// The category most of the nearest listed neighbours of `path` have.
-pub fn nearest(rows: Vec<Row>, path: str) -> str fails { args.Halt } {
-    let folder = above(path)
-    loop {
-        let counts: Map<str, u64> = Map.new()
-        let best = ""
-        let most: u64 = 0
-        for row in rows {
-            if folder != "." && !row.path.starts_with("$folder/") { continue }
-            let n = (counts.get_cloned(row.category) ?? 0) + 1
-            counts.insert(row.category.clone(), n)
-            if n > most { most = n; best = row.category.clone() }
-        }
-        if most > 0 { return best }
-        if folder == "." { fail wrong("the ledger is empty: give --category for $path") }
-        folder = above(folder)
-    }
-}
-
-priv fn above(path: str) -> str {
-    let up = js.path.parent(path)
-    if up == path || up.is_empty() { "." } else { up }
 }

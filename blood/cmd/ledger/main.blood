@@ -4,25 +4,32 @@ namespace ledger
 const HELP: str = """
     What the WebGPU and Blood port does with every file of the repository.
     The rows are in docs/port/ledger/<category>.tsv: path, disposition, state, note.
+    Files that are gone are in docs/port/ledger-removed.tsv: path, replaced by, note.
 
-    Usage: mc ledger [check | list | set <path...> | sync] [options]
+    Usage: mc ledger [check | list | set <path...> | removed <path...> | sync] [options]
 
     Commands:
-      check               Fail when a file has no row or a row has no file; print totals per category (also the default)
+      check               Fail when the ledger is wrong; print totals per category (also the default)
       list                Print the rows, one per line: path, disposition, state, category, note
-      set <path...>       Change rows, or add one for a new file. A folder means every row in it
-      sync                Drop the rows of deleted files and add new .blood and .md files
+      set <path...>       Change rows, or add one for a new file, and print each. A folder means every file in it
+      removed <path...>   Say what became of deleted files and drop their rows
+      sync                Add new .blood and .md files to --category, and drop the rows of deleted .blood files
 
     Options:
-      --category <name>   list: only this category. set: move the rows there
+      --category <name>   list: only this category. set: move the rows there. sync: the category that owns the new files
       --as <disposition>  list: only these. set: blood, webgpu, ts-host, data, docs, delete, keep or minecraft
-      --state <state>     list: only these. set: todo or done
-      --note <text>       set: the note. keep and ts-host need one that names the blocker
+      --state <state>     list: only these. set: todo or done, one file at a time for done
+      --by <path>         removed: the file or folder that does the work now
+      --note <text>       set: the note. removed: why nothing replaces the file
       --json              check and list: structured output
 
-    A file that moved to Blood is deleted, and sync drops its row. Files not committed yet count too.
-    minecraft rows are not part of the port and never count as todo.
+    ts-host and keep need a note with the blocker that is true of that one file. minecraft, and code
+    that is data, docs or delete, need one too. A new category starts as an empty file with the header.
+    Files not committed yet count too. minecraft rows are not part of the port and never count as todo.
     """
+
+/// The last commit before the port. Every file it holds must still be there or say what became of it.
+const ORIGINAL: str = "656263ad5f34549d48d8fd08c3ec169a7ba72be9"
 
 @derive(std.Json)
 priv struct Report { ok: bool, faults: Vec<str>, dispositions: Vec<str>, totals: Vec<Total> }
@@ -33,22 +40,21 @@ pub fn wrong(why: str) -> args.Halt { args.Halt { code: 2, err: "$why\n" } }
 
 /// Every file git knows or would add, without those deleted from the folder.
 priv fn tracked(root: str) -> Set<str> needs { std.sys.Process } fails { args.Halt } {
-    let gone = git(root, ["--deleted"])?
+    let gone = git(root, ["ls-files", "-z", "--deleted"])?
     let out: Set<str> = Set.new()
-    for path in git(root, ["--cached", "--others", "--exclude-standard"])? {
+    for path in git(root, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"])? {
         if !gone.contains(path) { out.insert(path.clone()) }
     }
     out
 }
 
-priv fn git(root: str, flags: Vec<str>) -> Vec<str> needs { std.sys.Process } fails { args.Halt } {
-    let words: Vec<str> = ["ls-files", "-z"]
-    words.append_cloned(flags)
+/// The paths a git command prints between zero bytes.
+priv fn git(root: str, words: Vec<str>) -> Vec<str> needs { std.sys.Process } fails { args.Halt } {
     let cmd = proc.inherit("git", words)
     cmd.cwd = root.clone()
     cmd.stdout = .Capture
     let done = try { std.sys.Process.run_status(cmd)? } catch { std.sys.IoError { kind, .. } => fail wrong("cannot run git: $kind") }
-    if !(done.status is .Code { code: 0 }) { fail wrong("git ls-files failed in $root") }
+    if !(done.status is .Code { code: 0 }) { fail wrong("git ${words[0]} failed in $root") }
     [path.clone() for path in done.stdout.split("\0") if !path.is_empty()]
 }
 
@@ -56,9 +62,21 @@ priv fn known(word: str, list: Vec<str>, what: str) fails { args.Halt } {
     if !list.contains(word) { fail wrong("no $what $word: ${std.text.join(list, ", ")}") }
 }
 
-priv fn check(rows: Vec<Row>, there: Set<str>, json: bool) -> Answer {
-    let found = faults(rows, there)
-    let sums = totals(rows)
+/// The ledger, and what it is compared with.
+priv struct Books { root: str, rows: Vec<Row>, removed: Vec<Removed>, there: Set<str>, original: Vec<str> }
+
+priv fn open(root: str, original: str) -> Books needs { std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    Books {
+        root: root.clone(), rows: load(root)?, removed: load_removed(root)?, there: tracked(root)?
+        original: git(root, ["ls-tree", "-r", "-z", "--name-only", original.clone()])?
+    }
+}
+
+priv fn check(b: Books, json: bool) -> Answer needs { std.sys.Fs } {
+    let found = faults(b.rows, b.there)
+    found.append_move(move removed_faults(b.removed, b.original, b.there))
+    found.append_move(move content_faults(b.root, b.rows, b.removed))
+    let sums = totals(b.rows)
     let code: u8 = if found.is_empty() { 0 } else { 1 }
     if json {
         return Answer { out: "${std.json.encode(Report { ok: found.is_empty(), faults: found, dispositions: dispositions(), totals: sums })}\n", code }
@@ -66,12 +84,22 @@ priv fn check(rows: Vec<Row>, there: Set<str>, json: bool) -> Answer {
     let out = table(sums)
     for fault in found { out.push("$fault\n") }
     let all = sums[sums.len() - 1]
-    out.push(if found.is_empty() { "ok: every file has a row; ${all.todo} still to do\n" } else { "${found.len()} problems\n" })
+    out.push(if found.is_empty() {
+        "ok: every file has a row; ${all.todo} still to do; ${b.removed.len()} original files gone and accounted for\n"
+    } else { "${found.len()} problems\n" })
     Answer { out, code }
 }
 
-/// Changes the rows `given` names; a path without a row gets a new one.
-priv fn change(rows: Vec<Row>, there: Set<str>, paths: Vec<str>, given: args.Given) -> Vec<Row> fails { args.Halt } {
+/// The files `asked` names: itself, or everything in it.
+priv fn named(asked: str, there: Set<str>) -> Vec<str> {
+    let path = js.path.posix(asked.strip_suffix("/") ?? asked.clone())
+    let out: Vec<str> = [one.clone() for one in there.items_view() if one == path || one.starts_with("$path/")]
+    out.sort()
+    out
+}
+
+/// Changes the rows `given` names and adds the missing ones; answers the rows it touched.
+priv fn change(mut rows: Vec<Row>, there: Set<str>, paths: Vec<str>, given: args.Given) -> Vec<Row> fails { args.Halt } {
     if paths.is_empty() { fail wrong("which file? mc ledger set <path...> --as <disposition>") }
     let how = given.value("--as")
     let state = given.value("--state")
@@ -80,52 +108,100 @@ priv fn change(rows: Vec<Row>, there: Set<str>, paths: Vec<str>, given: args.Giv
     if how.is_none() && state.is_none() && note.is_none() && category.is_none() {
         fail wrong("nothing to change: give --as, --state, --note or --category")
     }
-    let out = rows.clone()
+    let touched: Vec<Row> = []
     for asked in paths {
-        let path = js.path.posix(asked.strip_suffix("/") ?? asked.clone())
-        let hits: u64 = 0
-        for i in 0..out.len() {
-            if out[i].path != path && !out[i].path.starts_with("$path/") { continue }
-            hits += 1
-            if how is .Some(x) { out[i].disposition = x.clone() }
-            if state is .Some(x) { out[i].state = x.clone() }
-            if note is .Some(x) { out[i].note = x.clone() }
-            if category is .Some(x) { out[i].category = x.clone() }
+        let found = named(asked, there)
+        if found.is_empty() { fail wrong("no file or folder $asked (paths start at the repository root)") }
+        if state == Option.Some("done") && found.len() > 1 { fail wrong("$asked holds ${found.len()} files: done is said of one file at a time") }
+        for path in found {
+            if rows.find_index({ r => r.path == path }) is .Some(i) {
+                if how is .Some(x) { rows[i].disposition = x.clone() }
+                if state is .Some(x) { rows[i].state = x.clone() }
+                if note is .Some(x) { rows[i].note = x.clone() }
+                if category is .Some(x) { rows[i].category = x.clone() }
+                touched.push(rows[i].clone())
+                continue
+            }
+            let .Some(as_what) = how else { fail wrong("$path is new: give --as too") }
+            let .Some(home) = category else { fail wrong("$path is new: give the --category that owns it too") }
+            let fresh = if path.ends_with(".blood") || as_what == "minecraft" { "done" } else { "todo" }
+            let row = Row { path: path.clone(), category: home.clone(), disposition: as_what.clone(), state: state.clone() ?? fresh, note: note.clone() ?? "" }
+            touched.push(row.clone())
+            rows.push(row)
         }
-        if hits > 0 { continue }
-        if !there.contains(path) { fail wrong("no file or folder $path (paths start at the repository root)") }
-        let .Some(as_what) = how else { fail wrong("$path is new: give --as too") }
-        let fresh: str = if path.ends_with(".blood") || as_what == "data" || as_what == "docs" || as_what == "minecraft" { "done" } else { "todo" }
-        let home = if category is .Some(x) { x.clone() } else { nearest(out, path)? }
-        out.push(Row { path, category: home, disposition: as_what.clone(), state: state.clone() ?? fresh, note: note.clone() ?? "" })
     }
-    out
+    touched
 }
 
-priv fn synced(rows: Vec<Row>, there: Set<str>) -> Vec<Row> fails { args.Halt } {
-    let out: Vec<Row> = [row.clone() for row in rows if there.contains(row.path)]
+/// Drops the rows of `paths` and records what became of them.
+priv fn bury(mut b: Books, paths: Vec<str>, given: args.Given) fails { args.Halt } {
+    if paths.is_empty() { fail wrong("which file? mc ledger removed <path...> --by <new path>") }
+    let by = given.value("--by") ?? ""
+    let note = given.value("--note") ?? ""
+    if by.is_empty() && note.is_empty() { fail wrong("give --by <the file or folder that does the work now>, or --note <why nothing replaces it>") }
+    if !by.is_empty() && !stands(b.there, by) { fail wrong("no file or folder $by") }
+    for asked in paths {
+        let path = js.path.posix(asked)
+        if b.there.contains(path) { fail wrong("$path is still there: delete it first") }
+        let had = b.rows.find_index({ r => r.path == path })
+        if had.is_none() && !b.original.contains(path) { fail wrong("$path was never a file of this repository") }
+        b.rows = [r.clone() for r in b.rows if r.path != path]
+        b.removed = [r.clone() for r in b.removed if r.path != path]
+        b.removed.push(Removed { path, by: by.clone(), note: note.clone() })
+    }
+}
+
+/// Adds a row for each new `.blood` and `.md` file and drops those of deleted `.blood` files, which
+/// only the port itself made.
+priv fn sync(mut b: Books, category: Option<str>) fails { args.Halt } {
+    let gone: Vec<str> = [r.path.clone() for r in b.rows if !b.there.contains(r.path) && !r.path.ends_with(".blood")]
+    if !gone.is_empty() { fail wrong("say what became of these first (mc ledger removed <path> --by <new path>):\n  ${std.text.join(gone, "\n  ")}") }
+    b.rows = [r.clone() for r in b.rows if b.there.contains(r.path)]
     let seen: Set<str> = Set.new()
-    for row in rows { seen.insert(row.path.clone()) }
-    for path in there.items_view() {
-        let how = if path.ends_with(".blood") { "blood" } else if path.ends_with(".md") { "docs" } else { continue }
-        if seen.contains(path) { continue }
-        out.push(Row { path: path.clone(), category: nearest(rows, path)?, disposition: how, state: "done" })
+    for row in b.rows { seen.insert(row.path.clone()) }
+    let new: Vec<str> = [path.clone() for path in b.there.items_view() if !seen.contains(path) && (path.ends_with(".blood") || path.ends_with(".md"))]
+    if new.is_empty() { return }
+    new.sort()
+    let .Some(home) = category else { fail wrong("give the --category that owns these new files:\n  ${std.text.join(new, "\n  ")}") }
+    for path in new {
+        b.rows.push(Row { path: path.clone(), category: home.clone(), disposition: if path.ends_with(".md") { "docs" } else { "blood" }, state: "done" })
     }
-    out
 }
 
-priv fn answer(argv: Vec<str>, root: str) -> Answer
+/// A word that would break the tables: a tab or a line end inside a cell.
+priv fn one_cell(word: str) fails { args.Halt } {
+    for i in 0..word.len() { if word.byte(i) < 32 || word.byte(i) == 127 { fail wrong("a note or path is one line without tabs: ${std.json.encode(word)}") } }
+}
+
+priv fn listed(rows: Vec<Row>) -> str {
+    std.text.join(["${row.path}\t${row.disposition}\t${row.state}\t${row.category}\t${row.note}\n" for row in rows], "")
+}
+
+priv fn answer(argv: Vec<str>, root: str, original: str) -> Answer
     needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random }
     fails { args.Halt, std.sys.IoError }
 {
-    let options: Vec<str> = ["--category NAME", "--as DISPOSITION", "--state STATE", "--note TEXT", "--json"]
+    let options: Vec<str> = ["--category NAME", "--as DISPOSITION", "--state STATE", "--by PATH", "--note TEXT", "--json"]
     let given = args.read(args.Rules { help: HELP, options }, argv)?
-    let words = given.words
-    let verb = words.get_cloned(0) ?? "check"
+    let verb = given.words.get_cloned(0) ?? "check"
+    let paths: Vec<str> = [given.words[i].clone() for i in 1..given.words.len()]
     let json = given.has("--json")
+    let takes: Vec<str> = match verb {
+        "check" => ["--json"],
+        "list" => ["--category", "--as", "--state", "--json"],
+        "set" => ["--category", "--as", "--state", "--note"],
+        "removed" => ["--by", "--note"],
+        "sync" => ["--category"],
+        _ => fail wrong("no $verb: mc ledger check, list, set, removed or sync"),
+    }
+    for typed in given.options {
+        known(typed.flag, takes, "option of $verb called")?
+        if typed.value is .Some(value) { one_cell(value)? }
+    }
     if given.value("--as") is .Some(word) { known(word, dispositions(), "disposition")? }
     if given.value("--state") is .Some(word) { known(word, states(), "state")? }
-    if verb != "set" && words.len() > 1 { fail wrong("$verb takes no path") }
+    if given.value("--category") is .Some(word) { known(word, categories(root)?, "category")? }
+    if verb != "set" && verb != "removed" && !paths.is_empty() { fail wrong("$verb takes no path") }
     if verb == "list" {
         let picked: Vec<Row> = []
         for row in load(root)? {
@@ -134,27 +210,26 @@ priv fn answer(argv: Vec<str>, root: str) -> Answer
             if (given.value("--state") ?? row.state.clone()) != row.state { continue }
             picked.push(row.clone())
         }
-        if json { return Answer { out: "${std.json.encode(picked)}\n" } }
-        let out = ""
-        for row in picked { out.push("${row.path}\t${row.disposition}\t${row.state}\t${row.category}\t${row.note}\n") }
-        return Answer { out }
+        return Answer { out: if json { "${std.json.encode(picked)}\n" } else { listed(picked) } }
     }
-    let there = tracked(root)?
-    let rows = load(root)?
-    if verb == "check" { return check(rows, there, json) }
-    if verb != "set" && verb != "sync" { fail wrong("no $verb: mc ledger check, list, set or sync") }
-    let next = if verb == "sync" { synced(rows, there)? } else {
-        change(rows, there, [words[i].clone() for i in 1..words.len()], given)?
+    let books = open(root, original)?
+    if verb == "check" { return check(books, json) }
+    let touched: Vec<Row> = []
+    match verb {
+        "set" => { touched = change(mut books.rows, books.there, paths, given)? },
+        "removed" => bury(mut books, paths, given)?,
+        _ => sync(mut books, given.value("--category"))?,
     }
-    save(root, with_own_files(next))?
-    let after = tracked(root)?
-    check(load(root)?, after, json)
+    save(root, with_own_files(books.rows))?
+    if verb == "removed" { save_removed(root, books.removed)? }
+    let done = check(open(root, original)?, false)
+    Answer { out: "${listed(touched)}${done.out}", code: done.code }
 }
 
 pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } {
     try {
         let root = try { repo.root()? } catch { repo.Missing { tried } => fail wrong(repo.Missing { tried: tried.clone() }.text()) }
-        let done = answer(std.os.args(), root)?
+        let done = answer(std.os.args(), root, ORIGINAL)?
         let _ = std.sys.Stdio.write_out_or_broken_pipe(done.out)?
         done.code
     } catch {

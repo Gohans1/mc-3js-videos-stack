@@ -4,6 +4,8 @@ priv fn row(path: str, how: str, state: str) -> Row {
     Row { path: path.clone(), category: "one", disposition: how.clone(), state: state.clone() }
 }
 
+priv fn noted(path: str, how: str, state: str, note: str) -> Row { Row { note: note.clone(), ..row(path, how, state) } }
+
 priv fn set_of(paths: Vec<str>) -> Set<str> {
     let out: Set<str> = Set.new()
     for path in paths { out.insert(path.clone()) }
@@ -11,7 +13,7 @@ priv fn set_of(paths: Vec<str>) -> Set<str> {
 }
 
 test "a full ledger has no faults and minecraft is not left to do" {
-    let rows: Vec<Row> = [row("a.ts", "blood", "todo"), row("b.blood", "blood", "done"), row("mc.ts", "minecraft", "done")]
+    let rows: Vec<Row> = [row("a.ts", "blood", "todo"), row("b.blood", "blood", "done"), noted("mc.ts", "minecraft", "done", "only for Minecraft")]
     assert faults(rows, set_of(["a.ts", "b.blood", "mc.ts"])).is_empty()
     let sums = totals(rows)
     assert sums.len() == 2
@@ -32,6 +34,34 @@ test "each kind of fault is named" {
     assert found.split("\n").len() == 8
 }
 
+test "a reason is needed, is one file's own, and leaves nothing out" {
+    let rows: Vec<Row> = [
+        row("a.ts", "minecraft", "done"), row("b.py", "data", "done"), row("c.json", "data", "done"), row("d.mjs", "delete", "todo"),
+        noted("e.ts", "ts-host", "done", "hard"), noted("f.ts", "ts-host", "done", "hard"),
+        noted("g.ts", "webgpu", "done", "Leave out block sounds"),
+    ]
+    let found = faults(rows, set_of([r.path.clone() for r in rows]))
+    assert found == [
+        "one.tsv: a.ts: minecraft needs a reason in its note"
+        "one.tsv: b.py: data needs a reason in its note"
+        "one.tsv: d.mjs: delete needs a reason in its note"
+        "one.tsv: f.ts: the same reason as e.ts; say what is true of this file"
+        "one.tsv: g.ts: done, but its note still names something to leave out"
+    ]
+}
+
+test "a file that is gone says what became of it" {
+    let there = set_of(["blood/cmd/find/main.blood", "kept.ts"])
+    let original: Vec<str> = ["kept.ts", "find.ts", "camera.py", "old.ts"]
+    let removed: Vec<Removed> = [
+        Removed { path: "find.ts", by: "blood/cmd/find" }, Removed { path: "old.ts", note: "nothing used it" }
+    ]
+    let found = removed_faults(removed, original, there)
+    assert found.len() == 1 && found[0].starts_with("camera.py: gone without a word")
+    let wrong: Vec<Removed> = [Removed { path: "find.ts", by: "blood/cmd/fnd" }, Removed { path: "old.ts" }, Removed { path: "kept.ts", note: "x" }, Removed { path: "camera.py", note: "x" }]
+    assert removed_faults(wrong, original, there).len() == 3
+}
+
 test "rows survive a round trip and broken files are refused" {
     let text = "$HEADER\na.ts\tkeep\ttodo\truns in Blender\nb.ts\tblood\ttodo\t\n"
     assert text_of(parse("one", text)?) == text
@@ -40,51 +70,62 @@ test "rows survive a round trip and broken files are refused" {
     }
 }
 
-test "a new file joins the category of its nearest neighbours" {
-    let rows: Vec<Row> = [
-        Row { path: "packages/a/x.ts", category: "a", disposition: "blood", state: "todo" },
-        Row { path: "packages/b/x.ts", category: "b", disposition: "blood", state: "todo" },
-        Row { path: "packages/b/y.ts", category: "b", disposition: "blood", state: "todo" },
-    ]
-    assert nearest(rows, "packages/a/blood/new.blood")? == "a"
-    assert nearest(rows, "packages/c/new.blood")? == "b"
-    assert nearest(rows, "new.blood")? == "b"
-}
-
 priv fn git_in(dir: str, words: Vec<str>) needs { std.sys.Process } fails { std.sys.IoError } {
     let cmd = proc.inherit("git", words)
     cmd.cwd = dir.clone()
     assert std.sys.Process.run_status(cmd)?.status is .Code { code: 0 }
 }
 
-priv fn words(line: str) -> Vec<str> { [word.clone() for word in line.split(" ")] }
+priv fn refused(argv: Vec<str>, root: str) -> str
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError } {
+    try { let _ = answer(argv, root, "HEAD")?; "" } catch { args.Halt { err, .. } => err.clone(), std.sys.IoError { kind, path } => fail std.sys.io(kind, path) }
+}
 
-test "the command follows a file from new to ported" {
+priv fn say(line: str, root: str) -> Answer
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt, std.sys.IoError } {
+    answer(line.split(" "), root, "HEAD")?
+}
+
+test "the command follows a file from new to ported, and takes no short cut" {
     provide { std.sys.Host } {
         let box = std.r#test.TempDir.with_prefix("mc-films-ledger-")?
         defer box.close_quiet()
         let root = js.path.posix(box.path())
         git_in(root, ["init", "-q"])?
         std.sys.Fs.make_dir_all("$root/docs/port/ledger")?
+        std.sys.Fs.make_dir_all("$root/lib")?
         std.sys.write_text("$root/docs/port/ledger/one.tsv", "$HEADER\n")?
-        std.sys.write_text("$root/tool.ts", "")?
+        for name in ["tool.ts", "lib/a.ts", "lib/b.ts"] { std.sys.write_text("$root/$name", "m.onBeforeCompile = f")? }
         git_in(root, ["add", "."])?
-        let missing = answer([], root)?
+        git_in(root, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "all"])?
+        let missing = answer([], root, "HEAD")?
         assert missing.code == 1
         assert missing.out.contains("tool.ts: not in the ledger")
-        assert answer(words("set tool.ts --as blood --category one"), root)?.code == 0
-        assert answer(words("list --state todo"), root)?.out == "tool.ts\tblood\ttodo\tone\t\n"
+        assert refused(["set", "lib", "--as", "webgpu"], root)?.contains("give the --category")
+        let added = say("set tool.ts lib --as webgpu --category one", root)?
+        assert added.code == 0
+        assert added.out.starts_with("tool.ts\twebgpu\ttodo\tone\t\nlib/a.ts\twebgpu\ttodo\tone\t\nlib/b.ts\twebgpu\ttodo\tone\t\n")
+
+        assert refused(["set", "lib", "--state", "done"], root)?.contains("done is said of one file at a time")
+        assert refused(["set", "tool.ts", "--note", "a\tb"], root)?.contains("one line without tabs")
+        assert refused(["set", "tool.ts", "--category", "../x"], root)?.contains("no category ../x")
+        for line in ["list --category nosuch", "sync --category nosuch"] { assert refused(line.split(" "), root)?.contains("no category nosuch") }
+        assert refused(["sync", "--as", "blood"], root)?.contains("no option of sync called --as")
+        assert refused(["check", "tool.ts"], root)?.contains("takes no path")
+        let early = say("set lib/a.ts --state done", root)?
+        assert early.code == 1 && early.out.contains("lib/a.ts: done, but still uses WebGL: onBeforeCompile")
+        assert say("set lib/a.ts --state todo", root)?.code == 0
+
         std.sys.Fs.remove("$root/tool.ts")?
         std.sys.write_text("$root/tool.blood", "")?
-        assert answer([], root)?.code == 1
-        assert answer(["sync"], root)?.code == 0
-        assert answer(words("list --as blood"), root)?.out == "tool.blood\tblood\tdone\tone\t\n"
-        for bad in ["set nowhere.ts --as blood", "set tool.blood", "set tool.blood --as maybe", "fetch", "list tool.blood"] {
-            let code = try { answer(words(bad), root)?.code } catch { args.Halt { code, .. } => code, _ => ? }
-            assert code == 2
-        }
-        assert answer(words("set tool.blood --category two"), root)?.code == 0
-        assert !std.sys.Fs.exists("$root/docs/port/ledger/one.tsv")?
-        assert answer(words("list --category two"), root)?.out.contains("docs/port/ledger/two.tsv\tdata\tdone\ttwo\t\n")
+        assert refused(["sync", "--category", "one"], root)?.contains("say what became of these first")
+        assert refused(["removed", "tool.ts"], root)?.contains("give --by")
+        assert refused(["removed", "tool.ts", "--by", "tool.bloob"], root)?.contains("no file or folder tool.bloob")
+        assert refused(["removed", "lib/a.ts", "--by", "tool.blood"], root)?.contains("still there")
+        let _ = say("removed tool.ts --by tool.blood", root)?
+        assert refused(["sync"], root)?.contains("give the --category that owns these new files:\n  tool.blood")
+        let _ = say("sync --category one", root)?
+        assert say("set docs/port/ledger-removed.tsv --as data --state done --category one", root)?.code == 0
+        assert say("list --as blood", root)?.out == "tool.blood\tblood\tdone\tone\t\n"
     }
 }
