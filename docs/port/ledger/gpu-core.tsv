@@ -24,17 +24,20 @@ packages/film-stage/src/lookdev.ts	webgpu	todo	ported; runs only after sky, boun
 packages/film-stage/src/looks.ts	ts-host	done	called by three.js film code in the page, so it runs in the JavaScript host
 packages/film-stage/src/lut.ts	webgpu	done	
 packages/film-stage/src/material-hooks.ts	webgpu	done	
+packages/film-stage/src/painter.ts	webgpu	todo	written, not run yet
 packages/film-stage/src/picture.ts	webgpu	done	
 packages/film-stage/src/post-glow.ts	webgpu	done	
 packages/film-stage/src/post-lens.ts	webgpu	done	
 packages/film-stage/src/post-meta.ts	ts-host	done	called by three.js film code in the page, so it runs in the JavaScript host
 packages/film-stage/src/post-optics.ts	webgpu	done	
 packages/film-stage/src/post.ts	webgpu	done	
+packages/film-stage/src/read-back.ts	webgpu	todo	written, not run yet
 packages/film-stage/src/renderer.ts	webgpu	done	
 packages/film-stage/src/screen-effect.ts	webgpu	done	
 packages/film-stage/src/shader-functions.ts	webgpu	done	
 packages/film-stage/src/shaders.ts	webgpu	done	
 packages/film-stage/src/shadow-frame.ts	webgpu	done	
+packages/film-stage/src/smaa-tables.ts	webgpu	todo	written, not run yet
 packages/film-stage/src/smaa.ts	webgpu	done	
 packages/film-stage/src/tone.ts	webgpu	done	
 packages/film-stage/src/velocity-meta.ts	ts-host	done	called by three.js film code in the page, so it runs in the JavaScript host
@@ -58,10 +61,12 @@ packages/film-stage/test/gpu/optics-page.ts	webgpu	done
 packages/film-stage/test/gpu/picture-page.ts	webgpu	done	
 packages/film-stage/test/gpu/post-memory-page.ts	webgpu	done	
 packages/film-stage/test/gpu/post-page.ts	webgpu	done	
+packages/film-stage/test/gpu/recipes-page.ts	webgpu	todo	written, not run yet
 packages/film-stage/test/gpu/renderer-page.ts	webgpu	done	
 packages/film-stage/test/gpu/shader-shots.ts	webgpu	done	
 packages/film-stage/test/gpu/shaders-page.ts	webgpu	done	
 packages/film-stage/test/gpu/sky-surfaces-page.ts	webgpu	todo	
+packages/film-stage/test/gpu/smaa-page.ts	webgpu	todo	written, not run yet; without its proof smaa.ts goes back
 packages/film-stage/test/gpu/warm-up-page.ts	webgpu	done	
 packages/film-stage/test/grade-gpu.test.ts	webgpu	done	
 packages/film-stage/test/grade.test.ts	webgpu	done	
@@ -78,10 +83,12 @@ packages/film-stage/test/post-memory-gpu.test.ts	webgpu	done
 packages/film-stage/test/post-optical.test.ts	webgpu	done	
 packages/film-stage/test/post-optics.test.ts	webgpu	done	
 packages/film-stage/test/post.test.ts	webgpu	done	
+packages/film-stage/test/recipes-gpu.test.ts	webgpu	todo	written, not run yet
 packages/film-stage/test/renderer-gpu.test.ts	webgpu	done	
 packages/film-stage/test/shaders-gpu.test.ts	webgpu	done	
 packages/film-stage/test/shaders.test.ts	webgpu	done	
 packages/film-stage/test/sky-surfaces-gpu.test.ts	webgpu	todo	
+packages/film-stage/test/smaa-gpu.test.ts	webgpu	todo	written, not run yet; without its proof smaa.ts goes back
 packages/film-stage/test/still-renderer.ts	webgpu	done	
 packages/film-stage/test/vram-transitions.test.ts	webgpu	done	
 packages/film-stage/test/warm-up-gpu.test.ts	webgpu	done	
