@@ -8,7 +8,7 @@ Physika calculates big physical events: buildings breaking, avalanches, thousand
 
 ## Why it helps
 
-Our physics runs a few hundred pieces well. The authors show a building of 20,175 pieces. The result can come into a film in two forms: `.glb` for rigid pieces, or a vertex animation texture (two EXR pictures and a `.glb`) for thousands of pieces or cloth. Smoke and dust come out as VDB files, which `film-stage/vdb` reads. We have not yet written a player for their vertex animation textures, and neither path was tested with our loader.
+Our physics runs a few hundred pieces well. The authors show a building of 20,175 pieces. The result can come into a film in two forms: `.glb` for rigid pieces, or a vertex animation texture (two EXR pictures and a `.glb`) for thousands of pieces or cloth. Smoke and dust come out as VDB files, which `film-stage/vdb` reads. `real-actor/src/crowd.ts` plays vertex animation textures of our own kind, but nothing here reads theirs yet, and neither path was tested with our loader.
 
 ## Size, cost, licence
 

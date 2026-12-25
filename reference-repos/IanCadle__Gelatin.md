@@ -4,7 +4,7 @@
 
 2. **What it is.** A complete WebGPU engine written from scratch in JavaScript: scenes, shadows, bounced light, fog, hair, terrain, streaming, physics glue and a path tracer.
 
-3. **What we take.** Nothing.
+3. **What we take.** Nothing directly. The waterfall from Ultra Water uses one small function of it, `fSch` in `src/gpu/pbr-include.mjs`; use three.js's own instead, or keep the notice. The hair light in `src/gpu/strands.mjs` is a second source for the category `hair-light` in refs-tools.
 
 4. **What we leave out.**
 
@@ -14,7 +14,7 @@
    | Path tracer | `src/gpu/pathtrace.mjs`, `scene-buffers.mjs` | No glass, and no lamps other than glowing surfaces and the sky. Needs its own scene format. `three-gpu-pathtracer` reads three.js scenes and does both |
    | Soft occlusion, bounced light, clustered lamps, reflections | `src/gpu/xegtao.mjs`, `ddgi-cascade.mjs`, `gi-probes.mjs`, `shadow-light-grid.mjs` | three.js r187 ships its own versions. See category 6 in `docs/port/refs/refs-engines.md` |
    | Lamp profiles from IES files | `src/gpu/light-cookies.mjs` | `packages/film-stage/src/gobo.ts` has `iesToSpotMap` |
-   | Skin blur, hair strands | `src/gpu/ssss.mjs`, `strands.mjs` | `packages/real-actor` has skin, hair and fur. No side-by-side was made |
+   | Skin blur, hair strands | `src/gpu/ssss.mjs`, `strands.mjs` | `packages/real-actor` has skin, hair and fur. Its hair light is better than ours on paper: three highlights, light passed on between hairs, stored hair depth. `hair-light` in refs-tools owns that subject. No side-by-side was made |
    | Cloth | `src/sim/xpbd.mjs` | Rapier does it, and works with our other physics |
    | Fog in 3D boxes | `src/gpu/froxel-fog.mjs` | Doubtful, listed in the survey |
    | Clustered meshes, streaming, terrain levels | `src/meshlet/`, `src/world/`, `src/gpu/terrain-cdlod.mjs` | Made for open-world games. Our frames are drawn offline |
@@ -29,5 +29,5 @@
 ## Following upstream
 
 - `https://github.com/IanCadle/Gelatin`, branch `main`, commit `afe7b618dd68ed2f199fd55ac905035bc4973d23`, 2026-12-24. This commit is release v1.9.0, npm `@gelatin/engine` 1.9.0.
-- Nothing taken.
+- Nothing taken directly; `fSch` arrives through Ultra Water, which was built with Gelatin 1.7.3.
 - Look again if we need lit fog or hair strands: `git diff afe7b618..HEAD -- src/gpu/froxel-fog.mjs src/gpu/strands.mjs src/geom/hull.mjs`.

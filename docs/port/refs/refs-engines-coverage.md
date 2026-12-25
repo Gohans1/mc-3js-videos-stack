@@ -55,8 +55,9 @@ Commit `fd519669`, 40 folders. Details: [voyager-so__physika.md](../../../refere
 | `engine/export` | **later** | part | Writes the VDB files that a later install would give us |
 | `engine/third_party`; `engine/tests` | **leave** | part | Borrowed code; tests |
 | `engine/cmake` | **leave** | names | Build settings |
-| `python` with `physika`, `physika_cli` | **later** | part | The program for `install-later/physika.md` |
-| `blender` with `physika` | **leave** | part | Blender add-on, GPL-3.0-or-later: do not copy |
+| `python` with `physika` | **take idea** | part | `scene.py` holds the rule for bond strength. The rest is the program for `install-later/physika.md` |
+| `python/physika_cli` | **later** | part | The same program, for the command line |
+| `blender` with `physika` | **leave** | part | Blender add-on, GPL-3.0-or-later: do not copy. `schema.py` holds the material numbers |
 | `examples` with `standalone`, `vat` | **later** | part | The scripts to follow after an install |
 | `examples/tower-split`; `examples/implosion`; `examples/avalanche`; `examples/jenga`; `examples/supermarket`; `examples/earthquake`; `examples/bowling`; `examples/dominoes`; `examples/dominoes-logo`; `examples/million-dominoes`; `examples/galton`; `examples/rube-goldberg`; `examples/agent-demo`; `examples/godot` | **leave** | part | Demo scenes for Blender and Godot. Good shot ideas; six were watched as clips |
 | `examples/flipbook` | **leave** | names | Demo of a picture-strip export |
@@ -69,11 +70,12 @@ Commit `ac950bb2`, 12 folders. Details: [ycwdjb599-hub__ThreadFit.md](../../../r
 
 | Folder | Verdict | Basis | Why |
 | --- | --- | --- | --- |
-| `ThreadFit` with `threadfit_materials` | **take** | read | `materials.json`, nine fabrics |
+| `ThreadFit` with `threadfit_materials` | **take** | read | `materials.json`, nine fabrics. `pattern.py` (`link_pattern`) ties a fine garment to a coarse net: read again when building |
 | `ThreadFit/docs` | **take idea** | read | Inner layers push outer layers |
-| `ThreadFit/runtime` | **take idea** | part | `OrderedLayers.inl` and `Surfaces.cpp` hold that rule. The solver itself stays out: Rapier does the job |
+| `ThreadFit/runtime` | **take idea** | part | `OrderedLayers.inl`, `Surfaces.cpp` and `layers.py` hold that rule and its correction step. The solver itself stays out: Rapier does the job |
 | `ThreadFit/cut` | **doubtful** | part | Clean cut edges. Try Rapier's own cut first |
-| `ThreadFit/threadfit_wardrobe`; `ThreadFit/optional`; `ThreadFit/unity`; `ThreadFit/inspection` | **leave** | part | Game glue, streaming, Unity, and tools that make smaller cloth grids |
+| `ThreadFit/inspection` | **read again when building** | part | `dress.py` and `run_dress.py` are the test of layered clothes |
+| `ThreadFit/threadfit_wardrobe`; `ThreadFit/optional`; `ThreadFit/unity` | **leave** | part | Game glue, streaming and Unity |
 | `examples` with `ac03` | **leave** | part | Sample outfit and motion: local study only |
 | `.github` | **leave** | names | Issue settings |
 
@@ -83,7 +85,7 @@ Commit `afe7b618`, 39 folders. Details: [IanCadle__Gelatin.md](../../../referenc
 
 | Folder | Verdict | Basis | Why |
 | --- | --- | --- | --- |
-| `src` with `gpu` | **leave** | part | The renderer. `pathtrace.mjs` was read; lit fog, hair strands, skin blur, soft occlusion and probes by their openings |
+| `src` with `gpu` | **leave** | part | The renderer. `pathtrace.mjs` was read; lit fog, hair strands, skin blur, soft occlusion and probes by their openings. `strands.mjs` is a second source for `hair-light` |
 | `src/geom` | **leave** | part | `hull.mjs` was read and measured: `three-pinata` beat it. The rest builds simple shapes |
 | `src/sim` | **leave** | part | Rapier glue and a small cloth solver |
 | `src/anim` | **leave** | part | Mixing and moving clips between skeletons: `real-actor` does it |

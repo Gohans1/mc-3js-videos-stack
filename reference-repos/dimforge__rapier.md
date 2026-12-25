@@ -2,7 +2,7 @@
 
 1. **Verdict:** `use in repo`. It is already our physics engine, at the newest JavaScript release. We use about half of it: the soft-body half is untouched.
 
-2. **What it is.** A physics engine written in Rust, with a WebAssembly build for JavaScript. It moves rigid bodies and, since 0.35, cloth, ropes and soft solids that push rigid bodies and are pushed back.
+2. **What it is.** A physics engine written in Rust, with a WebAssembly build for JavaScript. It moves rigid bodies and, since 0.36.0 (JavaScript 0.21.0), cloth, ropes and soft solids that push rigid bodies and are pushed back.
 
 3. **What we take.** No new package and no copied code, only parts of the installed `@dimforge/rapier3d-compat` 0.21.0 that `packages/film-physics` never calls.
 
@@ -10,7 +10,9 @@
    | --- | --- | --- | --- |
    | `World.createSoftBody`, `SoftBodyDesc.cloth`, `clothTube`, `clothAnisotropic`, `trimesh`, `rope`, `volumetric` | `bindings/typescript/src.ts/dynamics/soft_body.ts` | `packages/film-physics/src/bake.ts` | Cloth, ropes and soft props that rest on real shapes |
    | `setParticleKinematicTarget`, `attachParticle`, `addParticleForce` | same file | same | Clothes held by a moving body, cloth carried by a prop, wind |
-   | `SoftBodyMaterial.tearStrain`, `EventQueue.drainSoftBodyTearEvents`, `cutSoftBody` | same file, `bindings/typescript/src.ts/pipeline/` | same | Cloth that rips |
+   | `SoftBodyMaterial.tearStrain`, `EventQueue.drainSoftBodyTearEvents`, `cutSoftBody` | same file, `bindings/typescript/src.ts/pipeline/` | same | Cloth that rips. **Not in version one:** a tear changes the points, see category 2 of the survey |
+   | `SoftBodyDesc.setDominanceGroup` | same file | same | Perhaps: an inner layer that pushes an outer one and is not pushed back. Untested |
+   | `SoftMeshBinding`, mode `Skinned` | same file | same | Perhaps: a fine garment that follows a coarse simulated net. Untested |
    | `ActiveEvents.CONTACT_FORCE_EVENTS`, `drainContactForceEvents` | `bindings/typescript/src.ts/pipeline/event_queue.ts` | same | Force that decides which bonds of a broken object fail, and how loud the hit is |
 
    The demos `bindings/typescript/testbed3d/src/demos/softBodies.ts` and `softTearing.ts` show working settings.
@@ -33,7 +35,7 @@
 
 6. **Fit.** Apache-2.0: keep the licence notice, monetised videos are fine. It steps forward in time, so everything must be baked, as `film-physics` already does. Baked results are exact: three scenes gave the same hash on every run, the cloth fall and the bonded wall gave the same hash in Bun and Node, and the normal and deterministic packages agreed. Very active: 6,494 stars, last push 2026-11-01.
 
-7. **Evidence.** Read at the commit below. Run from `E:\mc-webgpu\scratch\refs\refs-engines\rapier`: `soft.mjs` (cloth, flag, tear), `skirt.mjs` (skirt over legs), `wall.mjs` and `bonds.mjs` (breaking wall). In the skirt test, no sampled point entered the walking legs. At running speed 0.008% did, by up to 12 mm; 240 steps a second reduced that to 0.7 mm. Not tested: a real Rocketbox actor, or an existing garment turned into cloth.
+7. **Evidence.** Read at the commit below. Run from `E:\mc-webgpu\scratch\refs\refs-engines\rapier`: `soft.mjs` (cloth, flag, tear), `skirt.mjs` (skirt over legs), `wall.mjs` and `bonds.mjs` (breaking wall). In the skirt test, no sampled point went more than 2 mm into the walking legs. The test looked at points only, 30 times a second, below the top 12 cm, against capsule legs; triangles were not checked. The flag was pushed by a force equal on every point, which is not real wind. A reviewer later ran the cloth fall, the skirt and a smaller wall twice each and got equal hashes. At running speed 0.008% did, by up to 12 mm; 240 steps a second reduced that to 0.7 mm. Not tested: a real Rocketbox actor, or an existing garment turned into cloth.
 
 ## Following upstream
 

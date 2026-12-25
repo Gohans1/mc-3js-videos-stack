@@ -8,8 +8,8 @@
 
    | Part | Upstream | Goes to | How |
    | --- | --- | --- | --- |
-   | Fabric table: gauze, silk, cotton, hemp, denim, wool, sheet and quilts, each with weight in g/m², stretch along and across, shear, bend, air drag, friction, sheen and weave size | `ThreadFit/threadfit_materials/materials.json` | `packages/film-physics/src/fabrics.ts`, with looks matched in `packages/film-props/src/materials.ts` | Adapted. The numbers are game values for its own solver, so tune each against video of the real fabric |
-   | Inner layers push outer layers, never the reverse | `ThreadFit/docs/LAYERS.md`, `ORDERED.md`, `CONTACT.md`; code in `ThreadFit/runtime/src/OrderedLayers.inl` and `Surfaces.cpp` | the garment bake | Idea only |
+   | Fabric table: gauze, silk, cotton, hemp, denim, wool, sheet and quilts, each with weight in g/m², stretch along and across, shear, bend, air drag, friction, sheen and weave size | `ThreadFit/threadfit_materials/materials.json` | `packages/film-physics/src/fabrics.ts`, with looks from `createWovenDrape` in `packages/film-props/src/cloth.ts`, which already has linen, silk and wool | Adapted. The numbers are game values for its own solver. Rapier wants a frequency and a damping ratio and there is no conversion, so only the weight and the order from soft to stiff carry over. Tune each against video of the real fabric |
+   | Layers are solved from inside to outside, then **every layer is checked again and corrected**. Without that last step the authors still count 42 and 20 crossing steps of 300, with it 0. Contact goes one way only | `ThreadFit/docs/LAYERS.md`, `ORDERED.md`, `CONTACT.md`; code in `ThreadFit/runtime/src/OrderedLayers.inl` (`Panel::apply`, the correction), `Surfaces.cpp`, and `ThreadFit/runtime/layers.py` (`solve`) | the garment bake | Idea only |
    | Cut the mesh along the blade's path so the edge is clean instead of jagged | `ThreadFit/cut/Cut.cpp`, `Blade.inl` | a later cutting shot | Idea only. Try Rapier's `cutSoftBody` first |
 
 4. **What we leave out.** The garment runtime: C++ for Windows with a Visual Studio build, and every outfit needs hand-made panels, layers and pin maps that our actors do not have. `Cut.wasm`: a second cloth engine beside Rapier. **The sample outfit and motion in `examples/ac03`**: `sample/SAMPLE.md` allows local study only.
@@ -24,4 +24,4 @@
 
 - `https://github.com/ycwdjb599-hub/ThreadFit`, branch `main`, commit `ac950bb2507a61a7285b34988dc88287b870fdaa`, 2026-12-24. No release or tag; package version 0.4.0-rc.6.
 - Adapted: `ThreadFit/threadfit_materials/materials.json`. Keep our own tuned values when it changes. Idea only: the layer rule. The cut is doubtful and not proposed.
-- To update: read `git diff ac950bb2..HEAD -- ThreadFit/threadfit_materials ThreadFit/docs ThreadFit/runtime/src`. The check is one hanging sample of each fabric, side by side.
+- To update: read `git diff ac950bb2..HEAD -- ThreadFit/threadfit_materials ThreadFit/docs ThreadFit/runtime`. The check is one hanging sample of each fabric, side by side.
