@@ -2,25 +2,65 @@
 namespace ci
 
 const HELP: str = """
-    Run repository checks concurrently from the repo root.
+    Run every repository check. It works from any folder.
       bun run ci
-    Runs lint, typecheck and test:parallel, including Studio build tests.
+    First builds the Blood programs, checks and tests the Blood code and checks the port ledger,
+    one after the other. Then runs lint, typecheck and test:parallel at once, including Studio
+    build tests.
     Reports all checks and exits nonzero if any fail. Requires the prepared test tools and vault.
     Use bun run test:parallel --help for native timing and shard options.
     """
 
-/// Runs the checks the `package.json` in `cwd` names; `None` for `env` passes this program's own on.
-/// Bun prints the three side by side and stops what they started when it ends.
-priv fn run(argv: Vec<str>, cwd: str, env: Option<Vec<str>>) -> u8 needs { std.sys.Fs, std.sys.Process } fails { args.Halt, std.sys.IoError } {
-    let _ = args.read(args.Rules { help: HELP, options: [], words: .Some(0) }, argv)?
-    let cmd = proc.inherit("bun", ["run", "--parallel", "--no-exit-on-error", "--no-orphans", "lint", "typecheck", "test:parallel"])
-    cmd.cwd = cwd.clone()
-    cmd.env = env.clone()
-    proc.exit_code(std.sys.Process.run_status(cmd)?.status)
+priv struct Step {
+    /// How it is printed.
+    name: str
+    program: str
+    args: Vec<str>
 }
 
-pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
-    try { run(std.os.args(), "", .None)? } catch {
+priv fn mc(root: str, line: str) -> Step {
+    Step { name: "mc $line", program: "$root/dist/bin/mc.exe", args: line.split(" ") }
+}
+
+/// The programs are built first, because the JavaScript tests run them.
+priv fn steps(root: str) -> Vec<Step> {
+    [mc(root, "blood build"), mc(root, "blood check"), mc(root, "blood test"), mc(root, "ledger check"), scripts()]
+}
+
+/// Bun prints the three side by side and stops what they started when it ends.
+priv fn scripts() -> Step {
+    Step {
+        name: "lint, typecheck, test:parallel"
+        program: "bun"
+        args: ["run", "--parallel", "--no-exit-on-error", "--no-orphans", "lint", "typecheck", "test:parallel"]
+    }
+}
+
+/// Runs every step in `cwd`, also after one failed; `None` for `env` passes this program's own on.
+priv fn run(steps: Vec<Step>, cwd: str, env: Option<Vec<str>>) -> u8
+    needs { proc.Kernel, std.sys.Process, std.sys.Signals, std.sys.Stdio } fails { std.sys.IoError } {
+    let failed: Vec<str> = []
+    let worst: u8 = 0
+    for step in steps {
+        if steps.len() > 1 { std.sys.Stdio.eprintln("ci: ${step.name}") }
+        let cmd = proc.inherit(step.program, step.args)
+        cmd.cwd = cwd.clone()
+        cmd.env = env.clone()
+        let code = proc.run(cmd)?
+        if code == 0 { continue }
+        failed.push("${step.name} ($code)")
+        worst = std.num.max(worst, code)
+    }
+    if steps.len() > 1 && !failed.is_empty() { std.sys.Stdio.eprintln("ci: failed: ${std.text.join(failed, "; ")}") }
+    worst
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Stdio } {
+    try {
+        let _ = args.read(args.Rules { help: HELP, options: [], words: .Some(0) }, std.os.args())?
+        let root = try { repo.root()? } catch { repo.Missing { tried } => fail args.Halt { code: 1, err: "${repo.Missing { tried: tried.clone() }.text()}\n" } }
+        provide { proc.Kernel } { run(steps(root), root, .None)? }
+    } catch {
         args.Halt { code, out, err } => args.halted(code, out, err),
         std.sys.IoError { kind, path } => args.io_failed(kind, path),
     }

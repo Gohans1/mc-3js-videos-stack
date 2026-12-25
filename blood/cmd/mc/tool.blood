@@ -94,7 +94,9 @@ priv fn build(t: Toolchain, names: Vec<str>, dev: bool)
     sweep_retired(t.root)
     for p in chosen(t.root, names)? {
         if p.is_program() {
+            let stamp = take_stamp(t.root, p.dir)
             build_program(t, p.entry, "dist/bin/${p.name}.exe", dev)?
+            write_stamp(t.root, p.name, stamp)?
         } else if !names.is_empty() {
             let why = if p.dir.starts_with(STUDIO) { "part of Blood Studio; run: mc blood studio" } else { "a library; it is built into the programs that use it" }
             fail Stop { message: "${p.name} is $why", code: 2 }
@@ -110,14 +112,47 @@ priv fn with_folders(verb: str, found: Vec<Package>) -> Vec<str> {
     args
 }
 
+/// The package a finding is in: `packages/x/a.blood:1:2: warning lint[..]` by its folder, and
+/// `x.Row: advice lint[..]` by its name.
+priv fn owner_of(line: str, all: Vec<Package>) -> Option<str> {
+    let end = line.find(": ") ?? 0
+    if !line[end..].contains(" lint[") { return .None }
+    let head = line[..end]
+    for p in all { if head.starts_with("${p.dir}/") { return .Some(p.name.clone()) } }
+    for p in all { if head.starts_with("${p.name}.") { return .Some(p.name.clone()) } }
+    .None
+}
+
+/// `app 40, server 3`, most first; empty without findings.
+priv fn findings_by_package(report: str, all: Vec<Package>) -> str {
+    let counts: Vec<(str, u64)> = []
+    for line in report.lines() {
+        let .Some(owner) = owner_of(line, all) else { continue }
+        if counts.find_index({ c => c.0 == owner }) is .Some(i) { counts[i].1 += 1 } else { counts.push((owner, 1)) }
+    }
+    counts.sort_by { a, b => b.1.cmp(a.1).then(a.0.cmp(b.0)) }
+    std.text.join(["${c.0} ${c.1}" for c in counts], ", ")
+}
+
+/// Prints every finding, and in the failure which packages they are in.
+priv fn lint(t: Toolchain, found: Vec<Package>) needs { std.sys.Clock, std.sys.Process, std.sys.Stdio, proc.Kernel } fails { Stop } {
+    let done = t.capture(with_folders("lint", found))?
+    std.sys.Stdio.eprintln(done.stderr.trim_end())
+    std.sys.Stdio.eprintln(done.stdout.trim_end())
+    let code = proc.exit_code(done.status)
+    if code == 0 { return }
+    let owners = findings_by_package("${done.stdout}\n${done.stderr}", found)
+    fail Stop { message: if owners.is_empty() { "blood lint failed ($code)" } else { "lint findings by package: $owners" }, code }
+}
+
 /// Every step runs even after one fails, so one report shows all that is wrong.
 priv fn verify(t: Toolchain)
-    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, proc.Kernel } fails { Stop }
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Stdio, proc.Kernel } fails { Stop }
 {
     let all = packages(t.root)
     let failed: Vec<str> = []
     note(try t.run(["check"]), mut failed)
-    note(try t.run(with_folders("lint", all)), mut failed)
+    note(try lint(t, all), mut failed)
     note(try t.run(with_folders("test", all)), mut failed)
     note(try build(t, [], false), mut failed)
     note(try build_studio(t), mut failed)
@@ -131,7 +166,8 @@ priv fn note(result: Result<(), Stop>, mut failed: Vec<str>) {
     if result is .Err(e) { failed.push(e.message.clone()) }
 }
 
-priv fn setup(root: str, webview2: bool) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stop } {
+priv fn setup(root: str, webview2: bool)
+    needs { proc.Kernel, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Stdio } fails { Stop } {
     if webview2 { install_webview2(root)? }
     let missing: Vec<str> = []
     for i in 0..4 {
@@ -168,7 +204,7 @@ pub fn tool(root: str, args: Vec<str>) -> u8 needs {
     match parsed.verb {
         .Build { names, dev } => build(t, names, dev)?,
         .Check => t.run(["check"])?,
-        .Lint(names) => t.run(with_folders("lint", chosen(root, names)?))?,
+        .Lint(names) => lint(t, chosen(root, names)?)?,
         .Test { names, filter } => {
             let line = with_folders("test", chosen(root, names)?)
             if !filter.is_empty() { line.push("-k"); line.push(filter.clone()) }
@@ -180,10 +216,26 @@ pub fn tool(root: str, args: Vec<str>) -> u8 needs {
             if serve {
                 let dist = std.path.join(root, "$STUDIO/dist")
                 let server = proc.inherit("$dist/server.exe", ["--port", "$port", "--dir", dist.clone()])
-                return try { become(server)? } catch { std.sys.IoError { kind, .. } => fail stop("cannot start the server: $kind") }
+                return try { proc.run(server)? } catch { std.sys.IoError { kind, .. } => fail stop("cannot start the server: $kind") }
             }
         },
         .Setup(_) | .List(_) => (),
     }
     0
+}
+
+test "a finding belongs to the package whose folder or name it starts with" {
+    let all: Vec<Package> = [
+        Package { name: "app", dir: "packages/blood-studio/app", entry: "" }
+        Package { name: "proc", dir: "blood/lib/proc", entry: "" }
+    ]
+    let report = """
+        packages/blood-studio/app/view.blood:3:1: warning lint[dead_code] (app.view): unused | fix: delete it
+        proc.JobLimits: advice lint[large_copy_struct] (proc.JobLimits): 144 bytes
+        packages/blood-studio/app/view.blood:9:1: warning lint[dead_code] (app.other): unused
+          9 | a source line that quotes: warning lint[dead_code]
+        error: 3 lint findings
+        """
+    assert findings_by_package(report, all) == "app 2, proc 1"
+    assert findings_by_package("ok: 0 lint findings\n", all) == ""
 }

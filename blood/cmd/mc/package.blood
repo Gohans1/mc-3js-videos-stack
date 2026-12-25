@@ -3,6 +3,10 @@ Package {
     name: "mc"
     entry: "mc.main"
     deps: [
+        Dep { name: "args", source: .Path { path: "../../lib/args" } },
+        Dep { name: "files", source: .Path { path: "../../lib/files" }, allow_ffi: true },
+        Dep { name: "film", source: .Path { path: "../../lib/film" } },
+        Dep { name: "js", source: .Path { path: "../../lib/js" } },
         Dep { name: "repo", source: .Path { path: "../../lib/repo" } },
         Dep { name: "proc", source: .Path { path: "../../lib/proc" }, allow_ffi: true },
     ]

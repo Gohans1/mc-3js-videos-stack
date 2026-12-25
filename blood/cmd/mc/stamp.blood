@@ -1,0 +1,113 @@
+/// Whether a built program still matches its source. The stamp beside a program says which files it
+/// came from: their sizes and times, which are quick to compare, and their text, which decides.
+namespace mc
+
+/// A program is made from these too.
+const SHARED: [str; 2] = ["workspace.blood", "package.lock"]
+
+priv struct Stamp {
+    /// The program's package folder.
+    dir: str
+    seen: str
+    text: str
+}
+
+priv fn stamp_path(root: str, program: str) -> str { std.path.join(root, "dist/bin/$program.stamp") }
+
+/// Every file of `dir` except tests, which change no program.
+priv fn files_in(root: str, dir: str, mut out: Vec<str>) needs { std.sys.Fs } {
+    let entries = try { std.sys.Fs.list(std.path.join(root, dir))? } catch { std.sys.IoError { .. } => return }
+    for entry in entries {
+        let path = "$dir/${entry.name}"
+        if entry.kind is .Dir { if entry.name != ".blood" { files_in(root, path, mut out) } } else if !entry.name.ends_with("_tests.blood") { out.push(path) }
+    }
+}
+
+/// The folders a manifest names as `.Path { path: "../../lib/js" }`.
+priv fn path_deps(manifest: str, dir: str) -> Vec<str> {
+    let pieces = manifest.split("path: \"")
+    let out: Vec<str> = []
+    for i in 1..pieces.len() { out.push(std.path.normalize("$dir/${pieces[i][..pieces[i].find("\"") ?? 0]}")) }
+    out
+}
+
+/// The files `dir`'s program is built from, its libraries' included.
+priv fn sources(root: str, dir: str) -> Vec<str> needs { std.sys.Fs } {
+    let folders: Vec<str> = [dir.clone()]
+    let i: u64 = 0
+    while i < folders.len() {
+        let here = folders[i].clone()
+        let manifest = std.sys.Fs.read_text(std.path.join(root, "$here/package.blood")) ?? ""
+        for dep in path_deps(manifest, here) { if !folders.contains(dep) { folders.push(dep.clone()) } }
+        i += 1
+    }
+    let out: Vec<str> = [name.clone() for name in SHARED]
+    for folder in folders { files_in(root, folder, mut out) }
+    out.sort()
+    out
+}
+
+priv fn digest(text: str) -> str {
+    let out = ""
+    std.enc.push_hex(mut out, std.crypto.sha256(text), 32)
+    out
+}
+
+priv fn seen(root: str, paths: Vec<str>) -> str needs { std.sys.Fs } {
+    let all = ""
+    for path in paths {
+        let at = try { std.sys.Fs.stat(std.path.join(root, path))? } catch { std.sys.IoError { .. } => continue }
+        all.push("$path ${at.len} ${at.modified.ns}\n")
+    }
+    digest(all)
+}
+
+priv fn text_of(root: str, paths: Vec<str>) -> str needs { std.sys.Fs } {
+    let all = ""
+    for path in paths { all.push("$path ${digest(std.sys.Fs.read_text(std.path.join(root, path)) ?? "")}\n") }
+    digest(all)
+}
+
+/// Taken before the compiler reads the files, so an edit made while it runs still counts.
+priv fn take_stamp(root: str, dir: str) -> Stamp needs { std.sys.Fs } {
+    let paths = sources(root, dir)
+    Stamp { dir: dir.clone(), seen: seen(root, paths), text: text_of(root, paths) }
+}
+
+priv fn write_stamp(root: str, program: str, stamp: Stamp) needs { std.sys.Fs } fails { Stop } {
+    let path = stamp_path(root, program)
+    try { std.sys.write_text(path, "${stamp.dir}\n${stamp.seen}\n${stamp.text}\n")? } catch {
+        std.sys.IoError { kind, .. } => fail stop("cannot write $path: $kind"),
+    }
+}
+
+/// Whether `program` was built from the files that are there now.
+priv fn is_current(root: str, program: str) -> bool needs { std.sys.Fs } {
+    let lines = (std.sys.Fs.read_text(stamp_path(root, program)) ?? "").lines()
+    if lines.len() != 3 { return false }
+    let paths = sources(root, lines[0])
+    if seen(root, paths) == lines[1] { return true }
+    if text_of(root, paths) != lines[2] { return false }
+    // Only the times changed, as a checkout changes them.
+    try { write_stamp(root, program, Stamp { dir: lines[0].clone(), seen: seen(root, paths), text: lines[2].clone() })?; true } catch { Stop { .. } => true }
+}
+
+test "a program is out of date when a file of it or of its library changes, and only then" {
+    provide { std.sys.MemFs } {
+        for dir in ["/r/blood/cmd/a", "/r/blood/lib/b", "/r/blood/lib/c", "/r/dist/bin"] { std.sys.Fs.make_dir_all(dir)? }
+        std.sys.write_text("/r/blood/cmd/a/package.blood", "Package {\n    deps: [Dep { name: \"b\", source: .Path { path: \"../../lib/b\" } }]\n}\n")?
+        std.sys.write_text("/r/blood/lib/b/b.blood", "one")?
+        assert !is_current("/r", "a")
+        write_stamp("/r", "a", take_stamp("/r", "blood/cmd/a"))?
+        assert is_current("/r", "a")
+        std.sys.write_text("/r/blood/lib/c/c.blood", "not used")?
+        std.sys.write_text("/r/blood/lib/b/b_tests.blood", "a test")?
+        std.sys.write_text("/r/blood/lib/b/b.blood", "one")?
+        assert is_current("/r", "a")
+        std.sys.write_text("/r/blood/lib/b/b.blood", "two!")?
+        assert !is_current("/r", "a")
+        write_stamp("/r", "a", take_stamp("/r", "blood/cmd/a"))?
+        std.sys.write_text("/r/blood/lib/b/new.blood", "")?
+        assert !is_current("/r", "a")
+    }
+}

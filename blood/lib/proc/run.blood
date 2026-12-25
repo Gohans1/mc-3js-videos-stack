@@ -1,0 +1,65 @@
+/// Running a program in this one's place.
+namespace proc
+
+const SET_QUOTA_AND_TERMINATE: u32 = 257
+const EXTENDED_LIMITS: i32 = 9
+/// `KILL_ON_JOB_CLOSE`, `BREAKAWAY_OK` and `SILENT_BREAKAWAY_OK`, as Bun and Node set them.
+const ENDS_WITH_US: u32 = 14336
+
+/// Puts `pid` in a job that ends it when the last handle closes, which Windows does when this
+/// program ends, however that happens. What `pid` starts is not in the job, so a program it
+/// detaches on purpose lives on. Answers the handle, 0 when `pid` has ended already.
+priv fn tie(pid: u32) -> u64 needs { Kernel } {
+    let child = Kernel.open_process(SET_QUOTA_AND_TERMINATE, 0, pid)
+    if child == 0 { return 0 }
+    defer { let _ = Kernel.close_handle(child) }
+    let job = Kernel.create_job(0, 0)
+    let _ = Kernel.limit_job(job, EXTENDED_LIMITS, JobLimits { flags: ENDS_WITH_US }, 144)
+    let _ = Kernel.join_job(job, child)
+    job
+}
+
+/// Runs `cmd` on this program's console and answers its exit code. Ctrl-C reaches the child, which
+/// decides how to end; killing this program ends the child too. `std.sys.Process.run_status` does
+/// neither.
+pub fn run(cmd: std.sys.Command) -> u8 needs { Kernel, std.sys.Process, std.sys.Signals } fails { std.sys.IoError } {
+    let interrupts = std.sys.Signals.open([std.sys.Signal.Int])?
+    defer { std.sys.Signals.close(move interrupts) ?? () }
+    let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions { stdin: .Inherit, stdout: .Inherit, stderr: .Inherit, own_group: false, reset_sigpipe: false })?
+    let _ = tie(child.pid())
+    exit_code(child.close_exit()?)
+}
+
+test "the child's exit code comes back" {
+    provide { std.sys.Host, Kernel } {
+        assert run(inherit("cmd", ["/d", "/c", "exit 7"]))? == 7
+        assert (try run(inherit("no-such-program", []))) is .Err(_)
+    }
+}
+
+/// Starts one program of its own and one detached, prints their pids and stays.
+const FAMILY: str = """
+    const { spawn } = require("node:child_process");
+    const start = (detached) => spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], { stdio: "ignore", detached, windowsHide: true }).pid;
+    console.log(start(false), start(true));
+    setTimeout(() => {}, 30000);
+    """
+
+test "a child ends with the job, and what it detached lives on" {
+    provide { std.sys.Host, Kernel } {
+        let cmd = inherit("bun", ["-e", FAMILY])
+        let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions { stdin: .Null, stdout: .Capture, stderr: .Inherit, own_group: false, reset_sigpipe: false })?
+        let job = tie(child.pid())
+        let said = std.bytes.Bytes.new()
+        while (child.read_stdout_some(mut said) ?? 0) > 0 && !(std.bytes.to_str(said) ?? "").contains("\n") {}
+        let pids: Vec<u64> = [std.num.parse_u64(word) ?? 0 for word in (std.bytes.to_str(said) ?? "").split_whitespace()]
+        let _ = Kernel.close_handle(job)
+        let _ = child.close()?
+        assert pids.len() == 2 && pids[0] > 0 && pids[1] > 0
+        let until = std.sys.Clock.now() + 5000000000
+        while alive(pids[0]) && std.sys.Clock.now() < until {}
+        let left = [alive(pid) for pid in pids]
+        std.sys.Process.kill(pids[1], 9) ?? ()
+        assert left == [false, true]
+    }
+}

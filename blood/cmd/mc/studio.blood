@@ -24,19 +24,18 @@ priv fn dependency_dir(t: Toolchain, name: str) -> str needs { std.sys.Process }
     std.path.join(t.root, path)
 }
 
-priv fn step(program: str, args: Vec<str>, cwd: str, env: Option<Vec<str>>) needs { std.sys.Process } fails { Stop } {
+priv fn step(program: str, args: Vec<str>, cwd: str, env: Option<Vec<str>>) needs { proc.Kernel, std.sys.Process, std.sys.Signals } fails { Stop } {
     let cmd = proc.inherit(program, args)
     cmd.cwd = cwd.clone()
     cmd.env = env.clone()
     let line = "$program ${std.text.join(args, " ")}"
-    let out = try { std.sys.Process.run_status(cmd)? } catch { std.sys.IoError { kind, .. } => fail stop("cannot run $line: $kind") }
-    let code = proc.exit_code(out.status)
+    let code = try { proc.run(cmd)? } catch { std.sys.IoError { kind, .. } => fail stop("cannot run $line: $kind") }
     if code != 0 { fail Stop { message: "$line failed ($code)", code } }
 }
 
 /// Builds `packages/blood-studio/dist`: what `server.exe --dir dist` serves.
 pub fn build_studio(t: Toolchain)
-    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, proc.Kernel } fails { Stop }
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Stdio, proc.Kernel } fails { Stop }
 {
     let home = std.path.join(t.root, STUDIO)
     let dist = std.path.join(home, "dist")

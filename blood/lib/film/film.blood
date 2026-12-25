@@ -10,6 +10,17 @@ pub fn is_film(dir: str) -> bool needs { std.sys.Fs } {
     try { std.sys.Fs.exists(js.path.resolve(dir, "src/scene.ts"))? } catch { std.sys.IoError { .. } => false }
 }
 
+/// The film `start` is in: the nearest folder at or above it.
+pub fn above(start: str) -> Option<str> needs { std.sys.Fs } {
+    let dir = js.path.resolve(start, "")
+    loop {
+        if is_film(dir) { return .Some(dir) }
+        let up = js.path.parent(dir)
+        if up == dir { return .None }
+        dir = up
+    }
+}
+
 /// The folder `spec` names from `cwd`: itself, `films/<spec>` here or in a folder above, then
 /// `films/<spec>` of this repository.
 pub fn find(spec: str, cwd: str) -> Option<str> needs { std.sys.Fs, std.sys.Process } {

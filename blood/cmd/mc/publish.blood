@@ -23,13 +23,14 @@ pub fn publish(root: str, built: str, target: str) needs { std.sys.Clock, std.sy
     try {
         std.sys.Fs.make_dir_all(std.path.join(root, RETIRED))?
         std.sys.Fs.make_dir_all(std.path.parent(target)?)?
-        if std.sys.Fs.exists(target)? {
-            let leaf = leaf_of(target)
-            let aside = std.path.join(root, "$RETIRED/${std.sys.Process.pid()}-${std.sys.Clock.now()}-$leaf")
-            std.sys.Fs.rename(target, aside)?
-            let _ = remove_unless_running(aside)
+        let aside = std.path.join(root, "$RETIRED/${std.sys.Process.pid()}-${std.sys.Clock.now()}-${leaf_of(target)}")
+        let had_one = std.sys.Fs.exists(target)?
+        if had_one { files.rename(target, aside)? }
+        {
+            errdefer { if had_one { std.sys.Fs.rename(aside, target) ?? () } }
+            files.rename(built, target)?
         }
-        std.sys.Fs.rename(built, target)?
+        if had_one { let _ = remove_unless_running(aside) }
     } catch {
         std.sys.IoError { kind, path } => fail stop("cannot put $built at $target: $kind ($path)"),
         NotFound { .. } => fail stop("$target has no folder"),
@@ -46,5 +47,14 @@ test "publishing replaces the old program" {
         assert std.sys.Fs.read_text("/r/dist/bin/a.exe")? == "new"
         assert !std.sys.Fs.exists("/r/dist/tmp/a.exe")?
         assert std.sys.Fs.list("/r/dist/bin/.old")?.is_empty()
+    }
+}
+
+test "a publish that fails puts the old program back" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.SystemProcess } {
+        std.sys.Fs.make_dir_all("/r/dist/bin")?
+        std.sys.write_text("/r/dist/bin/a.exe", "old")?
+        assert (try publish("/r", "/r/dist/tmp/none.exe", "/r/dist/bin/a.exe")) is .Err(_)
+        assert std.sys.Fs.read_text("/r/dist/bin/a.exe")? == "old"
     }
 }

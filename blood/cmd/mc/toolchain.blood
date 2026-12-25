@@ -1,6 +1,8 @@
 /// The compiler, linker and Windows libraries, found where the setup step puts them.
 namespace mc
 
+/// The compiler `workspace.blood` pins.
+const VERSION: str = "0.0.22"
 const HEAVY_FREE_MB: u64 = 3000
 const HEAVY_WAIT_SECONDS: u64 = 900
 
@@ -48,7 +50,7 @@ pub fn parts(root: str) -> Vec<Part> needs { std.sys.Env, std.sys.Fs } {
     let msvc = "${sysroot()}/VC/Tools/MSVC"
     let webview2 = "${webview2_home(root)}/build/native/include/WebView2.h"
     [
-        Part { name: "blood", path: blood, found: is_there(blood), install: "https://github.com/anomalyco/blood/releases (0.0.22, Windows x64)" },
+        Part { name: "blood", path: blood, found: is_there(blood), install: "https://github.com/anomalyco/blood/releases ($VERSION, Windows x64)" },
         Part { name: "clang, lld-link, wasm-ld", path: clang, found: is_there(clang), install: "scoop install llvm" },
         Part {
             name: "Windows libraries", path: msvc, found: is_there(msvc)
@@ -61,11 +63,27 @@ pub fn parts(root: str) -> Vec<Part> needs { std.sys.Env, std.sys.Fs } {
     ]
 }
 
-pub fn toolchain(root: str, timeout_seconds: u64) -> Toolchain needs { std.sys.Env, std.sys.Fs } fails { Stop } {
+/// What `blood --version` says when it is not the pinned one: every checkout on this machine
+/// shares one compiler, and another branch may need another.
+priv fn wrong_version(said: str) -> Option<str> {
+    let words = said.split_whitespace()
+    if words.get_cloned(1) == Option.Some(VERSION) { return .None }
+    .Some("this checkout needs blood $VERSION, the installed one says: ${if said.trim().is_empty() { "nothing" } else { said.trim().clone() }}")
+}
+
+priv fn version_problem(blood: str) -> Option<str> needs { std.sys.Process } {
+    let cmd = std.sys.command(blood)
+    cmd.args = ["--version"]
+    cmd.timeout_ns = 10000000000
+    wrong_version(try { std.sys.Process.run_status(cmd)?.stdout } catch { std.sys.IoError { kind, .. } => "$kind" })
+}
+
+pub fn toolchain(root: str, timeout_seconds: u64) -> Toolchain needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stop } {
     let need = parts(root)
     for i in 0..3 {
         if !need[i].found { fail stop("${need[i].name} missing: ${need[i].path}\n  install: ${need[i].install}") }
     }
+    if version_problem(need[0].path) is .Some(problem) { fail stop("$problem\n  install: ${need[0].install}") }
     let msvc_dir = need[2].path.clone()
     let kits = "${sysroot()}/Windows Kits/10"
     let .Some(msvc_version) = newest(msvc_dir) else { fail stop("no compiler version in $msvc_dir") }
@@ -102,21 +120,41 @@ priv fn wait_for_memory() needs { std.sys.Clock, std.sys.Stdio, proc.Kernel } fa
     }
 }
 
-/// Runs the compiler in the repository and passes its output through.
-pub fn Toolchain.run(t: Toolchain, args: Vec<str>)
+priv fn finish(t: Toolchain, args: Vec<str>, streams: std.sys.Stream) -> std.sys.Output
     needs { std.sys.Clock, std.sys.Process, std.sys.Stdio, proc.Kernel } fails { Stop }
 {
     wait_for_memory()?
     let cmd = proc.inherit(t.blood, args)
+    cmd.stdout = streams.clone()
+    cmd.stderr = streams.clone()
     cmd.cwd = t.root.clone()
     cmd.env = .Some(t.env.clone())
     cmd.timeout_ns = t.timeout_ns
     let line = "blood ${std.text.join(args, " ")}"
-    let out = try { std.sys.Process.run_status(cmd)? } catch {
+    try { std.sys.Process.run_status(cmd)? } catch {
         std.sys.IoError { kind: .TimedOut, .. } =>
             fail stop("$line ran past ${t.timeout_ns / 1000000000} s; finished work is cached, so run it again or pass --timeout"),
         std.sys.IoError { kind, .. } => fail stop("cannot run $line: $kind"),
     }
-    let code = proc.exit_code(out.status)
-    if code != 0 { fail Stop { message: "$line failed ($code)", code } }
+}
+
+/// Runs the compiler in the repository and passes its output through.
+pub fn Toolchain.run(t: Toolchain, args: Vec<str>)
+    needs { std.sys.Clock, std.sys.Process, std.sys.Stdio, proc.Kernel } fails { Stop }
+{
+    let code = proc.exit_code(finish(t, args, .Inherit)?.status)
+    if code != 0 { fail Stop { message: "blood ${std.text.join(args, " ")} failed ($code)", code } }
+}
+
+/// Runs the compiler and answers what it printed, whatever its exit code.
+pub fn Toolchain.capture(t: Toolchain, args: Vec<str>) -> std.sys.Output
+    needs { std.sys.Clock, std.sys.Process, std.sys.Stdio, proc.Kernel } fails { Stop }
+{
+    finish(t, args, .Capture)?
+}
+
+test "only the pinned compiler is taken" {
+    assert wrong_version("blood $VERSION (#bf91a928, store vintage #97d9c993)\n") is .None
+    assert wrong_version("blood 0.0.21 (#1)\n") == Option.Some("this checkout needs blood $VERSION, the installed one says: blood 0.0.21 (#1)")
+    assert (wrong_version("") ?? "").ends_with("says: nothing")
 }

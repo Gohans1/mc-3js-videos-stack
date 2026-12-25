@@ -22,6 +22,14 @@ priv struct FileTime {
     high: u32 = 0
 }
 
+/// `JOBOBJECT_EXTENDED_LIMIT_INFORMATION`, of which only the flags are set.
+@repr(C)
+priv struct JobLimits {
+    times: [u64; 2] = [0; 2]
+    flags: u32
+    rest: [u64; 15] = [0; 15]
+}
+
 pub extern service Kernel {
     priv fn memory_status(mut s: MemoryStatus) -> i32 = "GlobalMemoryStatusEx";
     priv fn open_process(access: u32, inherit: i32, pid: u32) -> u64 = "OpenProcess";
@@ -31,4 +39,7 @@ pub extern service Kernel {
         handle: u64, mut created: FileTime, mut exited: FileTime, mut kernel: FileTime, mut user: FileTime
     ) -> i32 = "GetProcessTimes";
     priv fn cycle_time(handle: u64, mut cycles: u64) -> i32 = "QueryProcessCycleTime";
+    priv fn create_job(security: u64, name: u64) -> u64 = "CreateJobObjectW";
+    priv fn limit_job(job: u64, class: i32, limits: JobLimits, size: u32) -> i32 = "SetInformationJobObject";
+    priv fn join_job(job: u64, process: u64) -> i32 = "AssignProcessToJobObject";
 }

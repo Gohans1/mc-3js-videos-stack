@@ -66,13 +66,40 @@ test "a holder's file says who it is, and goes when the work ends or fails" {
     }
 }
 
-test "the environment names the lock, the patience, the memory and the bypass" {
-    let patch = std.sys.EnvPatch.new().set("LIVE_GPU_LOCK", "Z:/x.lock")?.set("LIVE_GPU_LOCK_TIMEOUT_MS", "1500")?
-        .set("LIVE_GPU_MIN_FREE_VRAM_MB", "2048")?.set("LIVE_NO_GPU_LOCK", "1")?
-    provide { std.sys.SystemEnv, std.sys.Env.Overlay(patch) } {
-        assert lock_path() == "Z:/x.lock"
-        let ask = (Ask {}).from_env()
-        assert ask.timeout_ms == 1500 && ask.min_free_vram_mb == 2048 && ask.bypass
+/// Asks in an environment with `name` set, and answers the failure text.
+priv fn refused_with(name: str, value: str, ask: Ask) -> str
+    needs { Caller, Machine, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.Malformed } {
+    let patch = std.sys.EnvPatch.new().set(name, value)?
+    provide { std.sys.Env.Overlay(patch) } { refused(ask) }
+}
+
+test "the environment is read without asking, and what the caller says wins" {
+    provide { Pretended } {
+        let dir = std.r#test.TempDir.with_prefix("gpu-lock-")?
+        defer dir.close_quiet()
+        let path = "${dir.path()}/gpu.lock"
+        std.sys.write_text(path, "{\"pid\":200,\"film\":\"other\",\"token\":\"x\"}")?
+        assert refused_with("LIVE_GPU_LOCK_TIMEOUT_MS", "120000", Ask { path: path.clone(), poll_ms: 5000 })?.contains("after 2 min in the queue")
+        assert refused_with("LIVE_GPU_LOCK_TIMEOUT_MS", "120000", Ask { path: path.clone(), timeout_ms: .Some(5000) })?.contains("after 5s in the queue")
+        assert refused_with("LIVE_GPU_LOCK_TIMEOUT_MS", "soon", Ask { path: path.clone(), poll_ms: 600000 })?.contains("after 360 min in the queue")
+        assert refused_with("LIVE_NO_GPU_LOCK", "1", Ask { path: path.clone() })? == ""
+        std.sys.Fs.remove(path)?
+        assert refused_with("LIVE_GPU_MIN_FREE_VRAM_MB", "9000", Ask { path: path.clone(), vram_timeout_ms: 60000 })?.contains("< 9000 MB required")
+        assert refused_with("LIVE_GPU_MIN_FREE_VRAM_MB", "9000", Ask { path: path.clone(), min_free_vram_mb: .Some(0) })? == ""
+    }
+}
+
+test "Blood and JavaScript name the same lock and write the same note" {
+    provide { std.sys.Host, std.tasks.PoolTasks, proc.Kernel, Machine.Live, Listen } {
+        let dir = std.r#test.TempDir.with_prefix("gpu-lock-")?
+        defer dir.close_quiet()
+        let path = "${dir.path()}/gpu.lock"
+        // Only the names are compared: nothing here opens the machine's own lock.
+        let theirs = js_start("const g = await import('./$JS_LOCK'); const lockPath = ${std.json.encode(path)}; const l = await g.acquireGpuRenderLock({ lockPath, film: 'f', what: 'w', command: 'c' }); console.log(g.defaultGpuLockPath()); console.log(Object.keys(JSON.parse(fs.readFileSync(lockPath, 'utf8'))).join()); l.release();")?.close()?.stdout.lines()
+        let ours = with_gpu(Ask { path: path.clone(), film: "f", what: "w", command: .Some("c") }, { held => std.sys.Fs.read_text(held.path) ?? "" })?
+        let .Object { keys, .. } = std.json.Value.parse(ours)? else { fail NotFound {} }
+        assert theirs[0] == lock_path()
+        assert theirs[1] == std.text.join([keys.get(i).clone() for i in 0..keys.len()], ",")
     }
 }
 
@@ -83,10 +110,10 @@ test "a dead holder's lock is taken, one with a reused pid too" {
         let path = "${dir.path()}/gpu.lock"
         for note in ["{\"pid\":7,\"film\":\"crashed\"}", "{\"pid\":300,\"pidStartedAt\":1,\"film\":\"reused\"}"] {
             std.sys.write_text(path, note)?
-            assert refused(Ask { path: path.clone(), timeout_ms: 3000 }) == ""
+            assert refused(Ask { path: path.clone(), timeout_ms: .Some(3000) }) == ""
         }
         std.sys.write_text(path, "{\"pid\":300,\"pidStartedAt\":1020000,\"film\":\"slow start\"}")?
-        assert refused(Ask { path: path.clone(), timeout_ms: 4000 }).contains("held by pid 300 film slow start")
+        assert refused(Ask { path: path.clone(), timeout_ms: .Some(4000) }).contains("held by pid 300 film slow start")
     }
 }
 
@@ -97,7 +124,7 @@ test "a living holder is never robbed, however old its file" {
         let path = "${dir.path()}/gpu.lock"
         let note = "{\"pid\":200,\"film\":\"long-final\",\"what\":\"final\",\"startedAt\":-7200000,\"token\":\"old\"}"
         std.sys.write_text(path, note)?
-        let why = refused(Ask { path: path.clone(), timeout_ms: 5400000 })
+        let why = refused(Ask { path: path.clone(), timeout_ms: .Some(5400000) })
         assert why == "timed out waiting for GPU render lock after 90 min in the queue (held by pid 200 film long-final); run the same command again, or raise LIVE_GPU_LOCK_TIMEOUT_MS. $BYPASS_ONLY_WHEN_IDLE"
         assert std.sys.Fs.read_text(path)? == note
         let said = Said.said()
@@ -113,8 +140,8 @@ test "a holder that stopped beating loses the lock, one that still beats does no
         defer dir.close_quiet()
         let path = "${dir.path()}/gpu.lock"
         std.sys.write_text(path, "{\"pid\":200,\"heartbeatAt\":-1860000,\"token\":\"asleep\"}")?
-        assert refused(Ask { path: path.clone(), timeout_ms: 100000 }).contains("held by pid 200")
-        assert refused(Ask { path: path.clone(), timeout_ms: 200000 }) == ""
+        assert refused(Ask { path: path.clone(), timeout_ms: .Some(100000) }).contains("held by pid 200")
+        assert refused(Ask { path: path.clone(), timeout_ms: .Some(200000) }) == ""
     }
 }
 
@@ -128,7 +155,7 @@ test "a frozen ticket is passed over, a working one behind it keeps its turn" {
         let frozen = put_ticket(path, 0, 100)?
         let hidden = put_ticket(path, 0, 400)?
         let working = put_ticket(path, 0, 200)?
-        let why = refused(Ask { path: path.clone(), timeout_ms: 90000, queued_at: .Some(5) })
+        let why = refused(Ask { path: path.clone(), timeout_ms: .Some(90000), queued_at: .Some(5) })
         assert why.contains("held by pid ? film unknown")
         for gone in [dead, reused, frozen, hidden] { assert !std.sys.Fs.exists(gone)? }
         assert std.sys.Fs.exists(working)?
@@ -143,9 +170,9 @@ test "a job waits for free memory and says who holds it" {
         let dir = std.r#test.TempDir.with_prefix("gpu-lock-")?
         defer dir.close_quiet()
         let path = "${dir.path()}/gpu.lock"
-        assert refused(Ask { path: path.clone(), min_free_vram_mb: 2048 }) == ""
+        assert refused(Ask { path: path.clone(), min_free_vram_mb: .Some(2048) }) == ""
         assert Said.said() == ["waiting for GPU free VRAM (512 MB free < 2048 MB required — GPU apps: chrome.exe(pid 9, 300 MB))"]
-        let why = refused(Ask { path: path.clone(), min_free_vram_mb: 9000, vram_timeout_ms: 60000 })
+        let why = refused(Ask { path: path.clone(), min_free_vram_mb: .Some(9000), vram_timeout_ms: 60000 })
         assert why == "timed out waiting for GPU free VRAM after 60s (4096 MB free < 9000 MB required; GPU apps: chrome.exe(pid 9, 300 MB)); close what holds the memory or run again later. $BYPASS_ONLY_WHEN_IDLE"
     }
 }
@@ -157,7 +184,7 @@ test "a stale lock that cannot be removed times out, naming its holder" {
         let path = "${dir.path()}/gpu.lock"
         std.sys.write_text(path, "{\"pid\":7,\"film\":\"stuck\"}")?
         std.sys.Fs.make_dir_all("$path.reap/inside")?
-        assert refused(Ask { path: path.clone(), timeout_ms: 4000 }).contains("held by pid 7 film stuck")
+        assert refused(Ask { path: path.clone(), timeout_ms: .Some(4000) }).contains("held by pid 7 film stuck")
     }
 }
 
@@ -215,7 +242,7 @@ test "Blood waits for a JavaScript holder, and JavaScript for a Blood one" {
         let holder = js_start("const l = await acquireGpuRenderLock({ lockPath: $js_path, film: 'js', what: 'clip' }); console.log('held'); await Bun.sleep(700); l.release();")?
         let heard = std.bytes.Bytes.new()
         let _ = holder.read_stdout_some(mut heard) ?? 0
-        let why = refused(Ask { path: path.clone(), poll_ms: 20, timeout_ms: 20000 })
+        let why = refused(Ask { path: path.clone(), poll_ms: 20, timeout_ms: .Some(20000) })
         let ended = holder.close()?
         assert why == ""
         assert ended.status == .Code(0)
@@ -240,7 +267,7 @@ test "Blood and JavaScript taking turns never hold the GPU together" {
         let together: u64 = 0
         let turns: u64 = 0
         for _ in 0..12 {
-            let held = try { acquire(Ask { path: path.clone(), poll_ms: 5, timeout_ms: 20000, unreadable_ms: 2000 })? } catch { NoTurn { .. } => break }
+            let held = try { acquire(Ask { path: path.clone(), poll_ms: 5, timeout_ms: .Some(20000), unreadable_ms: 2000 })? } catch { NoTurn { .. } => break }
             turns += 1
             let alone = try { files.create(inside, "")?; true } catch { std.sys.IoError { .. } => false }
             if !alone { together += 1 }

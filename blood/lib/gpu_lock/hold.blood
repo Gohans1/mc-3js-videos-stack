@@ -3,6 +3,8 @@ namespace gpu_lock
 
 /// A waiting program uses at least this many CPU cycles a millisecond; less means it is frozen.
 const WAITER_CYCLES_PER_MS: u64 = 170
+/// Six hours: a queue of films renders overnight.
+const TIMEOUT_MS: i64 = 21600000
 const BYPASS_ONLY_WHEN_IDLE: str = "Bypassing the lock (--no-gpu-lock, LIVE_NO_GPU_LOCK=1) makes both renders share the GPU and can hang them: only when nothing else is rendering"
 
 pub struct Ask {
@@ -14,11 +16,12 @@ pub struct Ask {
     queued_at: Option<i64> = .None
     /// The lock file; empty for the machine's one.
     path: str = ""
-    /// Skips the queue: only when nothing else is rendering.
+    /// Skips the queue: only when nothing else is rendering. LIVE_NO_GPU_LOCK=1 does so too.
     bypass: bool = false
-    /// 0 asks for no free memory beyond having the lock.
-    min_free_vram_mb: u64 = 0
-    timeout_ms: i64 = 21600000
+    /// `None` reads LIVE_GPU_MIN_FREE_VRAM_MB; 0 asks for no free memory beyond having the lock.
+    min_free_vram_mb: Option<u64> = .None
+    /// `None` reads LIVE_GPU_LOCK_TIMEOUT_MS, or waits `TIMEOUT_MS`.
+    timeout_ms: Option<i64> = .None
     vram_timeout_ms: i64 = 1800000
     poll_ms: u64 = 500
     stale_ms: i64 = 1800000
@@ -46,21 +49,10 @@ pub fn lock_path() -> str needs { std.sys.Env } {
     std.sys.Env.var_non_empty("LIVE_GPU_LOCK") ?? js.path.resolve(files.cache_dir(), "gohans-gpu-render.lock")
 }
 
-/// `ask` with what the environment sets: `LIVE_GPU_LOCK_TIMEOUT_MS`, `LIVE_GPU_MIN_FREE_VRAM_MB`
-/// and `LIVE_NO_GPU_LOCK`.
-pub fn Ask.from_env(ask: Ask) -> Ask needs { std.sys.Env } {
-    let out = ask.clone()
-    let timeout = env_number("LIVE_GPU_LOCK_TIMEOUT_MS")
-    if timeout > 0 { out.timeout_ms = timeout }
-    let vram = env_number("LIVE_GPU_MIN_FREE_VRAM_MB")
-    if vram > 0 { out.min_free_vram_mb = vram.to_u64() }
-    if (std.sys.Env.var("LIVE_NO_GPU_LOCK") ?? "") == "1" { out.bypass = true }
-    out
-}
-
-priv fn env_number(name: str) -> i64 needs { std.sys.Env } {
-    let x = std.num.parse_f64((std.sys.Env.var(name) ?? "").trim()) ?? 0.0
-    if x >= 1.0 && x < 9e15 { x.to_i64() } else { 0 }
+/// The number above 0 in the variable `name`, as `Number()` reads it.
+priv fn env_number(name: str) -> Option<i64> needs { std.sys.Env } {
+    let x = js.parse_number(std.sys.Env.var(name) ?? "")
+    if x > 0.0 && x < 9e15 { .Some(x.ceil().to_i64()) } else { .None }
 }
 
 priv fn or_unknown(film: str) -> str { if film.is_empty() { "unknown" } else { film.clone() } }
@@ -96,7 +88,7 @@ priv fn pad(n: u64, width: u64) -> str {
 pub fn acquire(ask: Ask) -> Held
     needs { Caller, Machine, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { NoTurn } {
     if Caller.stopped() { fail NoTurn { text: "GPU render lock wait aborted" } }
-    if ask.bypass { return Held { path: "", token: "", waited_ms: 0 } }
+    if ask.bypass || (std.sys.Env.var("LIVE_NO_GPU_LOCK") ?? "") == "1" { return Held { path: "", token: "", waited_ms: 0 } }
     let path = if ask.path.is_empty() { lock_path() } else { ask.path.clone() }
     let queue = "$path.queue"
     let token = try { std.Uuid.v4()?.text() } catch { std.os.Errno { code } => fail NoTurn { text: "no random numbers for a GPU lock (errno $code)" } }
@@ -116,7 +108,9 @@ pub fn acquire(ask: Ask) -> Held
 
     let frozen = StillWatch.new(ask.frozen_ms, ask.poll_ms * 2, ask.frozen_ms * WAITER_CYCLES_PER_MS)
     let silence = StillWatch.new(ask.beat_ms * 2, ask.poll_ms * 2, 1)
-    let deadline = asked_at + ask.timeout_ms
+    let timeout_ms = ask.timeout_ms ?? (env_number("LIVE_GPU_LOCK_TIMEOUT_MS") ?? TIMEOUT_MS)
+    let min_free_vram_mb = ask.min_free_vram_mb ?? (env_number("LIVE_GPU_MIN_FREE_VRAM_MB") ?? 0).to_u64()
+    let deadline = asked_at + timeout_ms
     let waited_for: Option<str> = .None
     let told_place: Option<u64> = .None
     let told_vram = false
@@ -157,11 +151,11 @@ pub fn acquire(ask: Ask) -> Held
         if ahead == 0 {
             if found is .Stale { .. } && remove_stale(path, ask, mut silence) { continue }
             if !(found is .Live { .. }) {
-                let free: Option<u64> = if ask.min_free_vram_mb > 0 { Machine.free_vram_mb() } else { .None }
+                let free: Option<u64> = if min_free_vram_mb > 0 { Machine.free_vram_mb() } else { .None }
                 if Caller.stopped() { fail NoTurn { text: "GPU render lock wait aborted", waited_for } }
-                if free is .Some(mb) && mb < ask.min_free_vram_mb {
-                    let short = "$mb MB free < ${ask.min_free_vram_mb} MB required"
-                    waited_for = .Some("$mb MB of GPU memory free, ${ask.min_free_vram_mb} MB required")
+                if free is .Some(mb) && mb < min_free_vram_mb {
+                    let short = "$mb MB free < $min_free_vram_mb MB required"
+                    waited_for = .Some("$mb MB of GPU memory free, $min_free_vram_mb MB required")
                     if !told_vram {
                         told_vram = true
                         let apps = Machine.gpu_apps()
@@ -202,7 +196,7 @@ pub fn acquire(ask: Ask) -> Held
             let who: Option<Owner> = match look_at_lock(path, ask, mut silence) { .Live { who } => .Some(who), .Stale { who } => who, _ => .None }
             let holder = if who is .Some(w) { "held by pid ${w.pid} film ${or_unknown(w.film)}" } else { "held by pid ? film unknown" }
             fail NoTurn {
-                text: "timed out waiting for GPU render lock after ${wait_text(ask.timeout_ms)} in the queue ($holder); run the same command again, or raise LIVE_GPU_LOCK_TIMEOUT_MS. $BYPASS_ONLY_WHEN_IDLE"
+                text: "timed out waiting for GPU render lock after ${wait_text(timeout_ms)} in the queue ($holder); run the same command again, or raise LIVE_GPU_LOCK_TIMEOUT_MS. $BYPASS_ONLY_WHEN_IDLE"
                 waited_for
             }
         }
