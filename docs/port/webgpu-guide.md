@@ -18,8 +18,8 @@ function draw(t: number) {
   renderer.picture.over(titles, titlesCamera);  // blends in display space, like the old canvas
   renderer.picture.present();                   // copy to the canvas, once, last
 }
-const rgba = await renderer.picture.read();     // top row first
-await renderer.settled();                       // throws the GPU errors since the last call
+const rgba = await renderer.picture.read();     // top row first; throws the GPU errors so far
+await renderer.settled();                       // the same check without reading
 ```
 
 Working page: `packages/film-stage/test/gpu/renderer-page.ts`.
@@ -28,6 +28,9 @@ Working page: `packages/film-stage/test/gpu/renderer-page.ts`.
 - `picture.node` always samples the newest version. A pass may read it while writing the next one, so `copyFramebufferToTexture` is not needed.
 - A transition draws each shot with `renderer.drawInto(otherPicture, () => draw(t))`.
 - Do not read the canvas with `gl.readPixels` thinking: there is no `preserveDrawingBuffer`. `picture.read()` works at any time.
+- `read()` copies the picture before it returns its promise, so you may draw the next frame without awaiting it. The staging buffers are used again; there are as many as you had reads in flight.
+- Awaiting every `read()` before the next draw leaves the GPU idle while the CPU waits, and costs about 11 ms a frame at 1920×1080. A render pipeline must keep 2 to 4 frames in flight: draw, keep the promise in a queue, and await the oldest one when the queue is full. Hand the bytes to the encoder in that order, and await the whole queue at the end.
+- `createFilmRenderer` warns in the console when the adapter is a software one. Treat that warning as an error in a render job.
 
 ## Which Chrome gives a WebGPU adapter
 
@@ -75,6 +78,8 @@ addMaterialHook(material, {
 wet.value = 0.7;                  // live, no recompile
 ```
 
+Uniforms belong to their hook. Two hooks may both name one `uAmount` and each keeps its own value. To share a uniform, pass the same object to both. `handle.uniforms` and `getMaterialHookUniforms(material, id)` give the uniforms of one hook. Without an id you get those of all hooks, and a name that is already taken by a different object appears as `id.name`. `material.clone()` copies the values and keeps the sharing.
+
 | GLSL chunk or variable | Stage |
 | --- | --- |
 | `begin_vertex`, `transformed` | `position` (before skinning and instancing) or `positionPlaced` (after them) |
@@ -101,6 +106,78 @@ Tests with one shot per stage: `packages/film-stage/test/material-hooks-gpu.test
 - Materials with the same keys share one pipeline and keep their own uniform values. A `key` that contains a number compiles once per number.
 - The hook can be asked for a depth-only pass (`depthOnly`): skip work there that only changes colour.
 - `HookContext.instanceMatrix` takes a vertex buffer. WebGPU allows 8, so an instanced mesh with many attributes throws by name.
+
+## Replace `ShaderMaterial`
+
+Use a `NodeMaterial`. `positionNode` is the vertex shader, in local space; `fragmentNode` is `gl_FragColor`, with no lights or colour conversion added. Scene fog is added unless you set `fog = false`, which was the default of a `ShaderMaterial`.
+
+```ts
+import { positionLocal, texture, uniform, uv, vec3, vertexStage } from "three/tsl";
+import * as THREE from "three/webgpu";
+import { samplerOf, wgslLibrary } from "film-stage/wgsl-library";
+
+const flag = wgslLibrary(`
+fn paintFlag(map: texture_2d<f32>, mapSampler: sampler, at: vec2f, lift: f32, tint: vec3f) -> vec4f {
+  let cloth = textureSample(map, mapSampler, at).rgb;
+  return vec4f(cloth * tint * (0.5 + lift), 1.0);
+}`);
+
+const seconds = uniform(0);                              // uniforms: { uTime: { value: 0 } }
+const tint = uniform(new THREE.Color(1, 1, 1));
+const cloth = texture(map);
+const lift = positionLocal.x.mul(3).add(seconds).sin();
+const material = new THREE.NodeMaterial();
+material.fog = false;
+material.side = THREE.DoubleSide;                        // side, blending, depthWrite… as before
+material.positionNode = positionLocal.add(vec3(0, lift.mul(0.2), 0));
+material.fragmentNode = flag.paintFlag(
+  cloth, samplerOf(cloth), uv(),
+  vertexStage(lift.mul(0.5).add(0.5)),                   // a varying: worked out per vertex
+  tint,
+);
+seconds.value = t;                                       // in draw(t); no recompile
+```
+
+Working code: `flag()` in `packages/film-stage/test/gpu/recipes-page.ts`.
+
+| `ShaderMaterial` | `NodeMaterial` |
+| --- | --- |
+| `gl_Position` worked out by hand | `vertexNode`; the shadow pass does not see it |
+| `projectionMatrix * modelViewMatrix * vec4(p, 1.0)` | leave it out: `positionNode` only gives `p` |
+| `varying` | `vertexStage(node)` |
+| `attribute float aSeed` | `attribute("aSeed", "float")` |
+| `cameraPosition`, `modelMatrix`, `normalMatrix * normal` | `cameraPosition`, `modelWorldMatrix`, `normalView` |
+| `gl_FragCoord.xy` | `screenCoordinate`, which counts from the top |
+| `discard` | `discard;` in the WGSL body. Beside a `fragmentNode`, `maskNode` cuts only the shadow: set it to the same test |
+| `lights: true`, `fog: true` | start from `MeshStandardNodeMaterial` or `MeshBasicNodeMaterial` and set `colorNode` |
+| A full-screen `ShaderMaterial` | `new THREE.QuadMesh(material)` and `quad.render(renderer)`, or `ScreenEffect` below |
+
+If the old material is a normal one with a few extra lines, use a material hook instead.
+
+## Replace `Points`
+
+WebGPU draws every point of a `THREE.Points` as 1 pixel; `size` and `gl_PointSize` do nothing. Draw one `Sprite` many times:
+
+```ts
+import { instancedBufferAttribute, step, uv } from "three/tsl";
+
+const each = (values: Float32Array, size: number, type: "vec3" | "float") =>
+  instancedBufferAttribute(new THREE.InstancedBufferAttribute(values, size), type);
+const material = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false });
+material.positionNode = each(places, 3, "vec3");
+material.scaleNode = each(sizes, 1, "float");             // width in world units
+material.colorNode = each(colors, 3, "vec3");
+material.opacityNode = step(uv().sub(0.5).length(), 0.5); // round; uv() replaces gl_PointCoord
+const sparks = new THREE.Sprite(material);
+sparks.count = sizes.length;
+sparks.frustumCulled = false;                             // its bounds cover one sprite only
+```
+
+Working code: `sparks()` in `packages/film-stage/test/gpu/recipes-page.ts`.
+
+- An old `PointsMaterial` of `size` S with `sizeAttenuation` is `S * Math.tan(fov / 2)` wide in world units, with `fov` in radians.
+- For sizes in pixels use `PointsNodeMaterial` with `sizeNode` on the same `Sprite`. It measures against `renderer.getSize()`, so its share of the picture changes when you draw into a target of another size. World units do not.
+- Particles that move by a formula put it in `positionNode` with a `seconds` uniform; ones that need a compute pass read their storage buffer with `spots.toAttribute()`.
 
 ## GLSL to WGSL
 
@@ -203,10 +280,12 @@ export class Posterize extends ScreenEffect {
 ```
 
 - The body can use `color`, `uv`, `pixel`, `texel`, `aspect`, `source`, your inputs, and the functions of `screen` (`tap`, `depthAt`, `viewPosition`, `viewDistance`, `encodeSrgb`…). Scene depth is `pixel.view.depth`.
+- An input of `screenShader` is a number, vector, colour, matrix or texture. Arrays and storage buffers cannot be passed: put a list in a small float `DataTexture` and read it with `textureLoad`.
 - Effects are fused into one pass. One that reads its neighbours must say so with `super(name, true)`; it then gets the finished picture of the effects before it as `source`.
 - Extra targets: `frame.take(w, h)` in `prepare`. They go back to the pool after the step, and an effect that rests frees its memory at the end of the frame. Do not keep a target between frames.
 - Tone mapping, saturation, grade, dither and SMAA are ours. `postprocessing`, `n8ao` and `three-good-godrays` have no WebGPU version, and three's `GodraysNode` starts its march in the wrong place when the camera is inside the light's box.
-- God rays use your settings from the first frame. The old library drew its own defaults until a setting changed, so constant settings never showed. To keep such a picture, set `density = 0.0078125 / weight`, `maxDensity = 0.5 / weight` and `edgeStrength = 2`; the four presets with god rays already do. Settings that change over time did show: keep them.
+- God rays differ from the old ones along the border of the picture, by 3 to 4 levels in the outer band. This is accepted. The old blur read outside the picture without a clamp and averaged in black, which drew a darker line there; ours stays inside.
+- God rays use your settings from the first frame, and `DEFAULT_LIGHTS.godrays` holds the values that were really drawn (density 0.0078125, `maxDensity` 0.5, `edgeStrength` 2). The old library drew its own defaults until a setting changed, so constant settings never showed. To keep such a picture, set `density = 0.0078125 / weight`, `maxDensity = 0.5 / weight` and `edgeStrength = 2`; the four presets with god rays already do. Settings that change over time did show: keep them.
 - `setDebugMode("false-color")` and `setFalseColor(true)` are now `post.debugMode = "false-color"`, and `"off"` ends it. `syncCamera(camera)` is gone: `post.render(camera)` hands that camera to every step.
 - The matrix for the fog's `setShadowMap` or `solarMatrix` must give x and y from -1 to 1 and depth from 0 to 1, as every camera of a WebGPU renderer does. A matrix with depth from -1 to 1 puts the shadow in the wrong place.
 - A blur into a smaller target steps by the size of the target, in both directions. Stepping by the source in one of them makes an oval glow.
@@ -223,6 +302,8 @@ GPU time of each step at 1920×1080 on the RTX 3060, measured with timestamp que
 | Depth of field | 0.74 |
 | God rays | 0.77 |
 | Fused pass of the `photoreal` profile, then sharpening | 0.23 |
+
+The steps of the `photoreal` frame add up to about 6.0 ms, but the GPU needs 7.9 to 10.9 ms from the first to the last: the rest is time between passes. Adding a pass therefore costs more than its own time, so fuse effects and draw many objects in one `render` call. Sending all commands of a frame in one submit gained little on the GPU (7.52 to 7.24 ms) and halved the CPU time (3.8 to 1.8 ms).
 
 Look at ambient occlusion first when a film renders slowly: its 64 depth reads per pixel are the cost, so `halfRes` or `qualityMode: "Medium"` helps and rewriting the maths does not.
 
@@ -269,7 +350,7 @@ Working code: `compute()` in `packages/film-stage/test/gpu/renderer-page.ts`. A 
 
 ## Compile everything before the first frame
 
-`warmUp(renderer, draw, onProgress)` replaces `linkedTogether`, `linkEarly` and `shaderLinks`. It records what `draw` needs, compiles it in parallel and repeats until nothing is missing, shadow passes included.
+`warmUp(renderer, draw, onProgress)` replaces `linkedTogether`, `linkEarly` and `shaderLinks`. It calls `draw` once and keeps its GPU commands back, compiles every render and compute pipeline in parallel, and then sends the commands. So the call is a real draw: work that `draw` does only the first time (a baked texture, a compute pass that fills a buffer) is done, and no draw is skipped.
 
 ```ts
 await warmUp(renderer, () => draw(0));
@@ -277,9 +358,11 @@ await warmUp(renderer, () => draw(0));
 
 Measured on the RTX 3060: a scene with 40 kinds of material took 1160.6 ms for its first frame, 103 ms after `warmUp`; one kind took 369 ms and 24.5 ms. The picture is identical. Call it once for every shot whose materials or lights differ, because both change the shader.
 
+Await it before the next draw; a draw while it compiles throws. It throws the errors of broken shaders. Its frame does not appear on the canvas.
+
 ## Errors
 
-WebGPU reports a broken shader later and then draws nothing. The message names the material, the line and the word that failed. `await renderer.settled()` throws every GPU error since the last call, and `beginFrame` throws when the device is lost. Call `settled()` in every test and once per rendered chunk.
+WebGPU reports a broken shader later and then draws nothing. The message names the material, the line and the word that failed. `beginFrame`, `picture.read()`, `warmUp` and `await renderer.settled()` throw every GPU error that arrived since the last one was thrown, as a `WebGpuError`. A render that reads its frames therefore cannot deliver a picture with a broken material in it. After a lost device every call throws. Each renderer reports only its own errors. Call `settled()` in a test that does not read.
 
 `A valid external Instance reference no longer exists` means that the GPU process died. Look for a huge shader first.
 
