@@ -1,11 +1,12 @@
 {
   "name": "original",
   "root": "E:/mc-webgpu/scratch/live-studio-spec/original",
-  "film": "E:/mc-webgpu/scratch/live-studio-spec/original/spec-films/spec-film",
+  "film": "E:/mc-webgpu/scratch/live-studio-spec/original/films/spec-film",
   "spec": "C:/Users/PC/.t3/worktrees/mc-3js-videos-stack/t3-68ba190a-59359b094849a88d/packages/live-studio/spec",
   "ports": { "full": 4811, "lite": 5811 },
   "folders": [
     { "label": "film", "dir": "{film}", "fixture": "fixture/film", "keep": "node_modules" },
+    { "label": "other-film", "dir": "{root}/films/other-film", "fixture": "fixture/other-film", "keep": "node_modules" },
     { "label": "home", "dir": "E:/mc-webgpu/scratch/live-studio-spec/run/home", "keep": ".cache" },
     { "label": "vault", "dir": "E:/mc-webgpu/scratch/live-studio-spec/run/vault", "fixture": "fixture/vault" },
     { "label": "tailscale", "dir": "E:/mc-webgpu/scratch/live-studio-spec/run/tailscale" },
@@ -37,6 +38,7 @@
   "env": [
     "PATH={spec}/fixture/bin;{PATH}",
     "SPEC_PORTS={full},{lite}",
+    "SPEC_WORKTREE={root}/films",
     "HOME=E:/mc-webgpu/scratch/live-studio-spec/run/home",
     "USERPROFILE=E:\\mc-webgpu\\scratch\\live-studio-spec\\run\\home",
     "APPDATA=E:\\mc-webgpu\\scratch\\live-studio-spec\\run\\home\\AppData\\Roaming",

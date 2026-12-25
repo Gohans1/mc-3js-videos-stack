@@ -1,0 +1,34 @@
+{
+  "name": "other-film",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "studio": "bun node_modules/live-studio/src/live.mjs 4811",
+    "studio:lite": "bun node_modules/live-studio/src/lite.mjs",
+    "check": "bun node_modules/live-studio/check.mjs",
+    "notes": "bun node_modules/live-studio/notes.mjs",
+    "note": "bun node_modules/live-studio/note.mjs",
+    "render": "bun node_modules/live-studio/render.mjs"
+  },
+  "live-studio": {
+    "ratio": "16:9",
+    "sound": [
+      "sound.py",
+      "sound/sfx",
+      "src/timeline/audio.json"
+    ],
+    "soundTimeline": "src/timeline/audio.json",
+    "camTimeline": "src/timeline/cam.json",
+    "lightsTimeline": "src/timeline/lights.json",
+    "shotsTimeline": "src/timeline/shots.json",
+    "textTimeline": "src/timeline/text.json",
+    "adjustmentTimeline": "src/timeline/adjust.json",
+    "timingTimeline": "src/timeline/timing.json",
+    "markersTimeline": "src/timeline/markers.json",
+    "keyFiles": {
+      "src/timeline/fx.json": "fx"
+    },
+    "sfx": "sound/sfx",
+    "liveLanes": true
+  }
+}

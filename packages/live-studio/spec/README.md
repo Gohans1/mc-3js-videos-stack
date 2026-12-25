@@ -6,7 +6,7 @@ What Live Studio and Live Studio lite do, recorded from the original, and a play
 
 ```bash
 ( cd player && . ./env.sh && blood build -o player.exe )
-( cd fixture/bin && . ../../player/env.sh && blood build -o netstat.exe && cp netstat.exe tailscale.exe )
+( cd fixture/bin && . ../../player/env.sh && blood build -o netstat.exe && cp netstat.exe tailscale.exe && cp netstat.exe git.exe )
 bash fixture/make-mc-sounds.sh            # the stand-ins for the Minecraft sounds, once
 bash play.sh replay                       # every scenario against the subject
 bash play.sh replay ui-lite-keys cli-notes
@@ -23,8 +23,8 @@ To make every recording, comparison, proof and timing in one go, with pauses whi
 
 Copy `subjects/original.json`, change `root`, `film`, `ports`, `commands` and `env`, and set `"goldens": ["golden-without-minecraft"]`: the port has no Minecraft except its sounds (`docs/port/live-studio/out-of-scope.md`). Add `"not_compared": ["cli-help/skills-*/stdout"]`: those guides are `skill-data`'s text, which its own category rewrites. Nothing else knows the implementation.
 
-- The film, home, vault and shared stores are emptied and copied from `fixture/` before every scenario. **Never point a subject at a real film, nor at any folder under `films/`.**
-- `fixture/bin` stands in for `netstat` and `tailscale`, so a run neither lists nor touches this computer's other studios and routes.
+- Both films, home, vault and shared stores are emptied and copied from `fixture/` before every scenario. **Never point a subject at a real film.** `root` is a copy of its own, whose `films/` holds only `spec-film` and `other-film`. Check before the first run, and after every change of the subject: `bun guard.mjs <folder everything must be in> subjects/port.json`. It refuses any folder, link or variable that leads outside, and any other film in `films/`.
+- `fixture/bin` stands in for `netstat`, `tailscale` and `git worktree list`, so a run neither lists nor touches this computer's other studios, routes and checkouts. Keep `SPEC_WORKTREE={root}/films`: the ports list shows that folder's name.
 - Pictures are drawn in software: no scenario uses the graphics card or its queue.
 
 ## Files
@@ -44,7 +44,7 @@ Copy `subjects/original.json`, change `root`, `film`, `ports`, `commands` and `e
 
 `request`, `listen`, `events`, `run`, `write`, `files`, `page`, `act`, `look`, `shot`: fields and defaults are in `player/scenario.blood` and `player/page.blood`. After `run`, `act`, `write` and every changing request, the recording also holds each file that changed.
 
-A control is found by role and accessible name. `*` in a name matches anything, `nth` counts from 0, `says` asks for words in its line. A `look` records role, name, state and box of every control: the whole page the first time, then only what is new and gone.
+A control is found by role and accessible name. `*` in a name matches anything, `nth` counts from 0, `says` asks for words in its line. A click does not scroll: for a control further down a panel, `reach` it first (`inside` names the panel the wheel turns over). A `look` records role, name, state and box of every control: the whole page the first time, then only what is new and gone.
 
 ## Not compared
 

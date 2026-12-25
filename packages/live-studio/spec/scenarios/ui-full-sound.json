@@ -8,7 +8,7 @@
     {"id": "section-yours", "act": [{"click": {"role": "radio", "name": "Yours*"}}, {"pause": 1000}], "look": {}, "shot": "section-yours"},
     {"id": "section-music", "act": [{"click": {"role": "radio", "name": "Music*"}}, {"pause": 1000}], "look": {}, "shot": "section-music"},
     {"id": "section-voices", "act": [{"click": {"role": "radio", "name": "Voices*"}}, {"pause": 1000}], "look": {}, "shot": "section-voices"},
-    {"id": "section-jev", "act": [{"click": {"role": "radio", "name": "JEV"}}, {"pause": 1000}], "look": {}, "shot": "section-jev"},
+    {"id": "section-jev", "act": [{"click": {"role": "radio", "name": "JEV*"}}, {"pause": 1000}], "look": {}, "shot": "section-jev"},
     {"id": "section-sfx", "act": [{"click": {"role": "radio", "name": "SFX*"}}, {"pause": 800}], "look": {}},
     {"id": "search", "act": [{"click": {"role": "searchbox", "name": "Search sound effects"}}, {"text": "ti"}, {"pause": 600}], "look": {}},
     {"id": "search-cleared", "act": [{"press": "Control+A"}, {"press": "Backspace"}, {"pause": 600}], "look": {}},
@@ -31,7 +31,7 @@
     {"id": "import-closed", "act": [{"press": "Escape"}, {"pause": 400}], "look": {}},
     {"id": "drop-file", "act": [{"drop": {"role": "Canvas", "name": "Audio timeline*", "at": [80, 60]}, "files": ["sound/sfx/thud.wav"]}, {"pause": 1500}], "look": {}, "shot": "drop-file"},
     {"id": "confirm", "act": [{"click": {"role": "button", "name": "Confirm pending changes"}}, {"pause": 2500}], "look": {}, "files": ["film/src/timeline/audio.json"]},
-    {"id": "section-kit", "act": [{"click": {"role": "radio", "name": "Kit"}}, {"pause": 1000}], "look": {}, "shot": "section-kit"},
+    {"id": "section-kit", "act": [{"click": {"role": "radio", "name": "Kit*"}}, {"pause": 1000}], "look": {}, "shot": "section-kit"},
     {"id": "kit-group", "act": [{"click": {"role": "radio", "name": "Impact*"}}, {"pause": 500}], "look": {}},
     {"id": "kit-sort", "act": [{"click": {"role": "button", "name": "Sort Core Kit*"}}, {"pause": 400}], "look": {}, "shot": "kit-sort"},
     {"id": "kit-sort-closed", "act": [{"press": "Escape"}, {"pause": 300}], "look": {}}

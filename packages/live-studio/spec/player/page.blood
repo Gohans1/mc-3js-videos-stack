@@ -43,6 +43,10 @@ pub struct Act {
     pub tap: Option<Target> = .None,
     pub swipe: Vec<Target> = [],
     pub wheel: Option<Target> = .None,
+    /// Turn the wheel over `inside` until this control is in view there. A click goes to a place on the screen, so a control
+    /// further down a panel has to be brought there first.
+    pub reach: Option<Target> = .None,
+    pub inside: Option<Target> = .None,
     /// Press this control and answer the file window it opens with `files`.
     pub choose: Option<Target> = .None,
     /// Drop `files` on this control, as from the desktop. Files are paths in the film folder.
@@ -425,6 +429,27 @@ priv fn path_points(mut p: Page, stops: Vec<Target>) -> Vec<(f64, f64)> needs { 
     out
 }
 
+/// One turn of the wheel at a place.
+priv fn wheel(mut p: Page, x: f64, y: f64, dx: f64, dy: f64, mods: u32) needs { std.sys.Host } fails { Failed } {
+    let _ = call(mut p, "Input.dispatchMouseEvent", obj([
+        ("type", text("mouseWheel")), ("x", real(x)), ("y", real(y)), ("deltaX", real(dx)), ("deltaY", real(dy)),
+        ("modifiers", number(mods.to_u64())), ("pointerType", text("mouse")),
+    ]))?
+}
+
+priv fn reach(mut p: Page, t: Target, inside: Target) needs { std.sys.Host } fails { Failed } {
+    for _ in 0..60 {
+        let c = find(mut p, t, 5000)?
+        let box = find(mut p, inside, 5000)?
+        let middle = c.y + c.h / 2.0
+        let down = middle > box.y + box.h - 24.0
+        if !down && middle >= box.y + 24.0 { return }
+        wheel(mut p, box.x + box.w / 2.0, box.y + box.h / 2.0, 0.0, if down { 100.0 } else { -100.0 }, 0)?
+        idle(mut p, 120)
+    }
+    fail Failed { message: "${t.role} \"${t.name}\" does not come into view" }
+}
+
 pub fn Page.act(mut p: Page, a: Act) needs { std.sys.Host } fails { Failed } {
     let mods = modifiers(a.with) | p.held
     if a.click is .Some(t) {
@@ -470,10 +495,11 @@ pub fn Page.act(mut p: Page, a: Act) needs { std.sys.Host } fails { Failed } {
     }
     if a.wheel is .Some(t) {
         let (x, y) = place(find(mut p, t, 5000)?, t)
-        let _ = call(mut p, "Input.dispatchMouseEvent", obj([
-            ("type", text("mouseWheel")), ("x", real(x)), ("y", real(y)), ("deltaX", real(a.dx)), ("deltaY", real(a.dy)),
-            ("modifiers", number(mods.to_u64())), ("pointerType", text("mouse")),
-        ]))?
+        wheel(mut p, x, y, a.dx, a.dy, mods)?
+    }
+    if a.reach is .Some(t) {
+        let .Some(inside) = a.inside else { fail Failed { message: "`reach` needs `inside`" } }
+        reach(mut p, t, inside)?
     }
     if a.choose is .Some(t) {
         let at = place(find(mut p, t, 5000)?, t)

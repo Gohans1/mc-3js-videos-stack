@@ -1,0 +1,28 @@
+{
+  "name": "ui-full-films",
+  "server": "full",
+  "about": "More than one film in films/: where a command runs, a kit sound that only another film has, and both films in the ports list.",
+  "steps": [
+    {"id": "kit-has-it", "request": {"method": "POST", "path": "/api/sound-kit/item", "json": {"id": "spec-far", "category": "impact", "status": "core", "rating": 4}}},
+    {"id": "open", "page": {"path": "/"}, "act": [{"wait_for": {"role": "button", "name": "Play"}}, {"wait_gone": {"role": "button", "name": "Play", "says": "disabled=true"}}, {"wait_gone": {"role": "button", "name": "Zoom to fit", "says": "disabled=true"}}, {"pause": 2500}], "look": {"storage": true}, "shot": "open"},
+    {"id": "cli", "act": [{"click": {"role": "tab", "name": "CLI"}}, {"pause": 900}], "look": {}},
+    {"id": "cli-search", "act": [{"click": {"role": "searchbox", "name": "Search CLI commands"}}, {"text": "eval:load"}, {"pause": 500}], "look": {}},
+    {"id": "cli-command", "act": [{"click": {"role": "button", "name": "eval:load *"}}, {"pause": 700}], "look": {}, "shot": "cli-command"},
+    {"id": "cli-film", "act": [{"click": {"role": "combobox", "name": "Target Film*"}}, {"pause": 500}], "look": {}, "shot": "cli-film"},
+    {"id": "cli-film-closed", "act": [{"press": "Escape"}, {"pause": 300}], "look": {}},
+    {"id": "cli-back", "act": [{"click": {"role": "button", "name": "Commands"}}, {"pause": 500}], "look": {}},
+    {"id": "cli-check", "act": [{"click": {"role": "searchbox", "name": "Search CLI commands"}}, {"press": "Control+A"}, {"text": "pace"}, {"pause": 500}, {"click": {"role": "button", "name": "pace *"}}, {"pause": 600}], "look": {}},
+    {"id": "template", "act": [{"click": {"role": "button", "name": "Save template"}}, {"pause": 600}], "look": {}, "shot": "template"},
+    {"id": "template-place", "act": [{"click": {"role": "combobox", "name": "Run in"}}, {"pause": 500}], "look": {}, "shot": "template-place"},
+    {"id": "template-closed", "act": [{"press": "Escape"}, {"pause": 300}, {"press": "Escape"}, {"pause": 400}], "look": {}},
+    {"id": "audio", "act": [{"click": {"role": "tab", "name": "Audio"}}, {"pause": 1200}], "look": {}},
+    {"id": "kit", "act": [{"click": {"role": "radio", "name": "Kit*"}}, {"pause": 1000}, {"click": {"role": "tab", "name": "Core *"}}, {"pause": 700}], "look": {}, "shot": "kit"},
+    {"id": "kit-more", "act": [{"click": {"role": "button", "name": "More actions for *", "nth": 0}}, {"pause": 500}], "look": {}, "shot": "kit-more"},
+    {"id": "kit-to-global", "act": [{"click": {"role": "menuitem", "name": "Add to Global library"}}, {"pause": 1500}], "look": {}, "shot": "kit-to-global"},
+    {"id": "other-lite", "run": ["lite", "--detach"], "env": ["LIVE_PROJECT={root}/films/other-film"], "timeout_ms": 120000, "effects": false, "pick": ["exit"]},
+    {"id": "ports", "act": [{"click": {"role": "tab", "name": "Ports"}}, {"pause": 3000}], "look": {}, "shot": "ports"},
+    {"id": "ports-refresh", "act": [{"click": {"role": "button", "name": "Refresh studio ports"}}, {"pause": 3000}], "look": {}, "shot": "ports-refresh"},
+    {"id": "other-lite-stop", "run": ["lite", "--stop"], "env": ["LIVE_PROJECT={root}/films/other-film"], "timeout_ms": 60000, "effects": false, "pick": ["exit"]},
+    {"id": "ports-after", "act": [{"click": {"role": "button", "name": "Refresh studio ports"}}, {"pause": 3000}], "look": {}}
+  ]
+}

@@ -1,0 +1,14 @@
+{
+ "voice": false,
+ "beds": [],
+ "sfx": [
+  {
+   "name": "spec-near",
+   "at": 1,
+   "gain": -6,
+   "id": "sfx-near"
+  }
+ ],
+ "lufs": -14,
+ "drive": 3
+}

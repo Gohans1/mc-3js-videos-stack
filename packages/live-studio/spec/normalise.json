@@ -44,20 +44,20 @@
     {
       "id": "studio-pid",
       "why": "the process number the system gave the studio",
-      "at": "full-state/ports/body/studios/*/pid",
+      "at": "full-*/ports*/body/studios/*/pid",
       "kind": "int"
     },
     {
       "id": "studio-pid-id",
       "why": "the same number inside the studio's id",
-      "at": "full-state/ports/body/studios/*/id",
+      "at": "full-*/ports*/body/studios/*/id",
       "kind": "int",
       "before": ":"
     },
     {
       "id": "studio-pid-length",
       "why": "the process number has three to six digits",
-      "at": "full-state/ports/headers/content-length",
+      "at": "full-*/ports*/headers/content-length",
       "kind": "int"
     },
     {
@@ -280,23 +280,23 @@
       "why": "PowerShell's own start-up cache, written by Windows when the original asks it about processes"
     },
     {
-      "path": "film/node_modules/**",
+      "path": "*film/node_modules/**",
       "why": "linked packages, not written by a studio"
     },
     {
-      "path": "film/renders/live/studio*.log",
+      "path": "*film/renders/live/studio*.log",
       "why": "free text whose lines come from independent work in any order; `server-life` reads it once"
     },
     {
-      "path": "film/.studio/*.sqlite*",
+      "path": "*film/.studio/*.sqlite*",
       "why": "binary pages that change with every time and random id; the routes that read them back are compared"
     },
     {
-      "path": "film/.studio/vault-cache/**",
+      "path": "*film/.studio/vault-cache/**",
       "why": "a cache named after the vault's path and time"
     },
     {
-      "path": "film/voice/playground/archive.sqlite*",
+      "path": "*film/voice/playground/archive.sqlite*",
       "why": "the same, for the voice archive"
     },
     {
