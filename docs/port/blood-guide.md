@@ -182,7 +182,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.St
 - A `const` list is an array without `contains`. Use a function that returns `Vec<str>`.
 - `priv fn T.name` is only for its own file; from another file it "does not exist".
 - `loop` and `test` are keywords: write `std.r#test.TempDir`.
-- A closure that can fail is refused in a function that `needs { std.tasks.Tasks }`. Return a `Result` from the closure.
+- A closure that can fail is refused in a function that `needs { std.tasks.Tasks }`. Put `@inline` on that function, as `gpu_lock.with_gpu` does; `defer` in it still runs when the closure fails.
 - Folder names up to 225 characters worked with the compiler. The old 260-character note was about another tool.
 - `std.sys.write_text` leaves a temporary name that running Studios notice. Use `files.write`.
 
