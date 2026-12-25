@@ -24,7 +24,7 @@ Review: two separate reviewers per category, three for blood-studio. Each seat l
 | issue-writer | done: 19 drafts in blood-issues/, waiting for the owner; next job: mine blood-core after its merge | passed in round 3 (seat A 1 blocker, seat B 0) | yes |
 | shader-skill | paused before its last checks: 208 of 221 pairs at 98% or better; fixes for salt-marsh, volumetric-clouds, forest-lod uncommitted | - | - |
 | films-survey | stopped: almost all Minecraft. Branch t3/survey-film-port-needs kept, not merged | - | - |
-| minecraft-removal | plan on t3/plan-minecraft-removal (7063d2cf): 257 delete, 170 edit, 3 move. Proof unfinished: rerun scripts, film-stage, Live Studio tests, create a film. Clip measuring returns on a realistic body (clip-catalog category), not "gone for good". 19 Minecraft films in the owner's `films/` break `bun install` after the removal: ask before moving or deleting them | plan review by reading, round 1: seats A and B running | - |
+| minecraft-removal | plan on t3/plan-minecraft-removal (7063d2cf): 257 delete, 170 edit, 3 move. Proof unfinished: rerun scripts, film-stage, Live Studio tests, create a film. Clip measuring returns on a realistic body (clip-catalog category), not "gone for good". 19 Minecraft films in the owner's `films/` break `bun install` after the removal: ask before moving or deleting them | plan review round 1: seat A 2 (finished), seat B 6; worker fixing by text, then a fresh seat B | - |
 
 ## Reference repositories, asked for on 2026-12-25
 
@@ -107,6 +107,7 @@ Reported by the surveys from reading or measuring; confirm before fixing. A fix 
 
 ## Decisions after blood-core
 
+- Technique demos in `templates/film/lab` (hidden change behind a pillar, live readout on a monitor, cut caps, X-ray rim, caustics, HTML overlay and captions) are written again for `templates/real-film/lab` before the Minecraft removal. Owner: the templates/real-film category.
 - Clip catalogue: scripts that measure clips on the Minecraft player go with Minecraft. The `clip-catalog` category must still be able to measure new clips, on a realistic body from `real-actor`.
 - Blood Studio's packages (`app`, `server`, `cli`, `desktop`, `catalog`, `protocol`) get a `studio_` prefix once the polish is merged, because names are unique across the workspace.
 - `mc blood verify` stays red until Blood Studio's 76 lint findings are fixed by its own category.
