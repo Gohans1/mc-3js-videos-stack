@@ -14,7 +14,7 @@
 
 ## Every movement table
 
-Read from the source comments, `docs/MOTION.md` and `THIRD_PARTY.md` at the pinned commit. **Take the named exports, never a whole file.** A table counts as clean when all its sources are CC0, CC BY, MIT, Apache-2.0, a published paper, or a plate by Muybridge (1887, public domain). Everything else is left: CC BY-SA, "all rights reserved", "viewed only", Giphy, television and standard YouTube clips. Pexels and Pixabay clips are left too. Their licences do allow use, but they are not on the owner's list; adding them would bring back the rows marked "Pexels" that have no other fault.
+Read from the source comments, `docs/MOTION.md` and `THIRD_PARTY.md` at the pinned commit. **Take the named exports, never a whole file.** A table counts as clean when all its sources are CC0, CC BY, MIT, Apache-2.0, a published paper, or a plate by Muybridge (1887, public domain). Everything else is left: CC BY-SA, "all rights reserved", "viewed only", Giphy, television and standard YouTube clips. Pexels and Pixabay clips are left too; see "Possible later". The Muybridge plates were checked and are clean.
 
 ### Mammals
 
@@ -30,14 +30,14 @@ Read from the source comments, `docs/MOTION.md` and `THIRD_PARTY.md` at the pinn
 | **`hoof-tracks.js`** `trotRoll` | horse, hip roll in trot | Byström et al. 2023 | CC BY 4.0 | take |
 | `horseBack`, `horseFore`, `horseHind`, `horseStepF`, `horseStepH` | horse, walk | Byström et al. 2018, S1 Video | CC BY 4.0 | take |
 | `cattleCannon` | cow, walk | Tijssen et al. 2021 | CC BY | take |
-| `cattleStepF`, `cattleStepH` | cow, walk | Higaki et al. 2025 | published paper | take |
-| `roeBack`, `roeFore`, `roeHind` | roe deer, walk | Moritz Kohls | CC BY 4.0 | take |
+| `cattleStepF`, `cattleStepH` | cow, walk | Higaki et al. 2025 | CC BY 4.0 | take |
+| `roeBack`, `roeFore`, `roeHind` | roe deer, **gallop**, two flights in each stride, about 0.47 s | Moritz Kohls, "Galoppierende Rehe auf einem Feld" | CC BY 4.0 | take |
 | `fallowWalk` | fallow deer, walk | Tokfo | CC0 | take |
 | `caprineRun` | goat, run | Muybridge 679 | public domain | take |
 | `ovineRun` | sheep, run | Pexels; a Dartmoor clip, CC BY 2.0 | Pexels in part | leave |
 | `lambJump` | lamb, jump | Miles Wolstenholme | CC BY 2.0 | take |
 | `deerJump` | deer, jump | a Giphy clip; Muybridge 691 | Giphy in part | leave |
-| `roeGather` | roe deer, run | Pexels, Jozef Papp | Pexels | leave |
+| `roeGather` | roe deer, slower gathered gallop | Pexels, Jozef Papp | Pexels | leave |
 | `stotProfile` | deer, stotting | a Giphy clip | Giphy | leave |
 | `fallowTrot` | fallow deer, trot | Pexels, Zlatin Georgiev | Pexels | leave |
 | `kidReach` | young goat, reaching | Pexels, Nicky Pe | Pexels | leave |
@@ -49,10 +49,10 @@ Read from the source comments, `docs/MOTION.md` and `THIRD_PARTY.md` at the pinn
 | `hurdle` | dog, jump | Huang et al., DogJumpingData | Apache-2.0 | take |
 | **`bear-strides.js`** `bearSwing`, `bearLift`, `bearStride`, `bearRoll`, `makeBearFore` | brown bear, walk | Grebenkov; Shine et al. 2015, 2017 | CC BY 3.0; published papers | take |
 | **`bison-strides.js`** `bisonGallop` | bison, gallop | one YouTube clip | standard YouTube, "viewed only" | leave; drop the file |
-| **`stock-strides.js`** `cattleTrot` | cow, trot | Muybridge 672; Fischer | public domain; paper | take |
+| **`stock-strides.js`** `cattleTrot` | cow, trot | Muybridge 672; Fischer et al. 2022 | public domain; CC BY 4.0 | take |
 | `pigTrot` | pig, trot | Muybridge 675; Del Cerro; Mather | public domain; papers | take |
 | `goatTrot` | goat, trot | Muybridge 678 | public domain | take |
-| `sheepTrot` | sheep, trot | Muybridge 678; Radeski | public domain; paper | take |
+| `sheepTrot` | sheep, trot | the goat's legs from Muybridge 678; stride time from Radeski; **contact clock (.023, .482, .461) without a source,** near a remark about "the lamb films", one of which is from Pexels | unknown in part | leave; play `goatTrot`, with the goat's clock, at Radeski's 0.62 s a stride |
 | `kidBound` | young goat, bound | Pexels | Pexels | leave |
 | `calfRun`, `cattleRun` | calf and cow, gallop | Polygoon newsreel | CC BY-SA 3.0 | leave |
 | `cattleJump` | cow, jump | Tenhult | CC BY 3.0 | take |
@@ -70,7 +70,7 @@ Most tables in `bird-flight-tracks.js` are private and are picked inside the exp
 | --- | --- | --- | --- | --- |
 | `level`, in `pigeonStroke` | pigeon and dove, level flight | Lydia France, FullPigeons | MIT | take |
 | `launch`, `brake`, in `pigeonStroke` | pigeon, take-off and landing | Shang et al.; folded return from a clip by Karthik Easvur | CC BY; **CC BY-SA 3.0** | leave; drop the `depart` and `arrive` arguments |
-| `climb`, in `pigeonClimb` | pigeon, climbing | Shang et al. | CC BY | take |
+| `climb`, in `pigeonClimb` | pigeon, climbing | Shang et al. | CC BY 4.0 for the article; its data repository on GitHub names no licence | take: one small height curve. Copy nothing else from that repository |
 | `launchSurplus` | faster beat after take-off | animaJS, code only | MIT | take |
 | `chukar`, in `galliformStroke` | chukar, for gamebirds | Baier et al. 2013 | CC BY | take |
 | `falcon`, in `flightGuide` | kestrel; reused for peregrine and sparrowhawk | a kestrel clip | **CC BY-SA 4.0** | leave |
@@ -112,8 +112,30 @@ Most tables in `bird-flight-tracks.js` are private and are picked inside the exp
 
 - **MIT, full text:** animaJS, © 2026 maxliebscher; [xr843/insect-world](https://github.com/xr843/insect-world), © 2026 xr843, from `assets/credits/InsectWorld.txt`, with every insect file; [LydiaFrance/morphing_birds](https://github.com/LydiaFrance/morphing_birds) for the pigeon.
 - **Apache-2.0, licence text and any notice file:** [Senwei-Huang/DogJumpingData](https://github.com/Senwei-Huang/DogJumpingData), for `hurdle`.
-- **CC BY, one credit line for each table really used** (name, title, link, licence, "changed: fitted to a curve"): Byström 2018 and 2023, Tijssen, Kohls, Wolstenholme, bamit001, Catavitello, Grebenkov, Tenhult, Shang, Baier, Srinivasan, Chin & Lentink, Bender, van Wijk & Schaap, Le Roy, Stöckl, Goyret & Kelber, Bresson, Mo, Naniwa, Ruan, Bang, Qi. Copy the lines from `docs/MOTION.md`.
-- Papers and plates need no notice, but name them beside the table.
+- **CC BY, one credit line for each table really used** (name, title, link, licence, "changed: fitted to a curve"): Byström 2018 and 2023, Tijssen, Kohls, Wolstenholme, bamit001, Catavitello, Grebenkov, Tenhult, Shang, Higaki, Fischer, Baier, Srinivasan, Chin & Lentink, Bender, van Wijk & Schaap, Le Roy, Stöckl, Goyret & Kelber, Bresson, Mo, Naniwa, Ruan, Bang, Qi. Copy the lines from `docs/MOTION.md`.
+- Radeski, Pfau, Shine, the swallow, swift and martin papers and the plates need no notice, but name them beside the table.
+
+### Possible later, owner decides
+
+The owner decided on 2026-12-25 that tables measured on Pexels clips stay out. Ten tables would come back if that changes. The check does not need to be done again:
+
+| Table | Movement | Clip |
+| --- | --- | --- |
+| `catTrot` | cat, trot | [11788445](https://www.pexels.com/video/girl-running-with-cat-on-leash-11788445/) |
+| `ovineRun` | sheep, run; also a CC BY 2.0 clip | [854926](https://www.pexels.com/video/sheep-running-854926/) |
+| `roeGather` | roe deer, gathered gallop | [30396358](https://www.pexels.com/video/roe-deer-bounding-across-green-meadow-30396358/) |
+| `fallowTrot` | fallow deer, trot | [5608093](https://www.pexels.com/video/a-deer-running-on-grassfield-5608093/) |
+| `kidReach` | young goat, reaching | [7377022](https://www.pexels.com/video/little-goat-leaping-over-rocks-7377022/) |
+| `horseCanter` | horse, canter; also Muybridge 621 | [8624901](https://www.pexels.com/video/a-horse-running-in-an-open-field-8624901/) |
+| `kidBound` | young goat, bound | [37187951](https://www.pexels.com/video/playful-baby-goats-frolic-outdoors-37187951/) |
+| `mallard` | duck, wings | [34760064](https://www.pexels.com/video/serene-ducks-in-flight-over-peaceful-water-34760064/) |
+| `swan` | swan, wings | [35551390](https://www.pexels.com/video/graceful-swans-flying-over-serenity-lake-at-dusk-35551390/) |
+| `gull` | gull, wings | [3062903](https://www.pexels.com/video/bird-avian-flying-soaring-sky-skyline-wings-spread-flaps-airborne-animal-long-shot-low-angle-slow-motion-3062903/) |
+
+- **For:** the Pexels licence allows free use and changes without credit, and its terms include commercial use. They forbid passing the content on "on a Standalone basis"; a fitted curve is not the footage.
+- **Against:** the terms also forbid "data mining, extraction" for "unauthorised purposes". Measuring a movement could be read that way. So it is less clear than CC0 or CC BY.
+- A reviewer read archived copies of 24 December 2026, because the site blocks automated reading. I did not read the terms myself.
+- `deerJump` would stay out in any case: it also uses a Giphy clip.
 
 ## What we leave out
 

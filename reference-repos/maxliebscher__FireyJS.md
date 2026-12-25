@@ -28,7 +28,7 @@ Each part also needs its helpers `src/math.js`, `src/shader.js` and `src/batch.j
 
 ## Weight
 
-- Clone 65 MB without history, mostly demo media. Source 11,800 lines.
+- Clone 65 MB without history, mostly demo media. Source: 9,768 lines of JavaScript, the files directly in `src/`.
 - Measured with `bun build --minify`, three.js left out: whole library 293 kB (121 kB gzip); `fire.js` alone 85 kB (35 kB); `volcanic.js` 134 kB (55 kB); `thermal.js` 8 kB (3 kB). `charcoal.webp` 406 kB, `steel.webp` 136 kB.
 - CPU, measured here: the fuel field at 30 × 42 × 30 cells takes 0.92 ms per frame.
 - GPU cost on the RTX 3060 was **not** measured. Upstream claims a steady 30 fps at 1080p on an RTX 3080 laptop; that is a claim. Our films render offline, so this matters for the preview only.

@@ -21,7 +21,7 @@ In order of value for our films.
 | # | Category | Main source | Size of work |
 | --- | --- | --- | --- |
 | 1 | Fire, embers, lava, hot metal | FireyJS | medium |
-| 2 | Trees | ProcThreeTree, used as a tool | medium |
+| 2 | Trees | ProcThreeTree, used as a tool | large: script, then bark and leaf light written again in TSL |
 | 3 | Rock formations | GeoloJS | medium |
 | 4 | Moss, meadow, grain, climbers | WeedsJS | medium |
 | 5 | Food that cooks and spoils | FoodsJS | medium |
@@ -32,7 +32,7 @@ In order of value for our films.
 
 ## One owner for each subject
 
-Three surveys touch the same subjects. Each has one owner, and the others only hand over notes. `refs-water-sky` and `refs-engines` are on their own branches until they are merged.
+Three surveys touch the same subjects. Each has one owner, and the others only hand over notes. `refs-water-sky` is merged; `refs-engines` is on its own branch until it is merged.
 
 | Subject | Owner | What this survey does |
 | --- | --- | --- |
@@ -44,7 +44,7 @@ Three surveys touch the same subjects. Each has one owner, and the others only h
 | Simulated liquid | refs-tools, `baku-sims` | Nothing |
 | Water column | **this survey, 7** | Extends `createWaterSplashes` |
 | Wind | refs-water-sky, `wind` | Trees, moss, meadow, grain and flames read it. None brings its own |
-| Light inside a forest | refs-engines, "Forests lit like real forests" | This survey supplies the tree models only |
+| Light and shadow inside a forest | refs-engines, `forest-light` | This survey supplies the tree models and says which kind of distant tree picture stays, see "Distant trees" in category 2 |
 | Breaking walls | refs-engines, bonds and debris in `film-physics` | 3 and 8 supply stones that are already separate parts |
 | Rivers, moving water | refs-water-sky, `river` | Nothing |
 | Frost | refs-tools, `effects-lessons` | Nothing |
@@ -70,7 +70,7 @@ I opened and read each function named here. Every "none" was checked by searchin
 | Palms, mangroves | `coastal-kit.ts` | keep; not compared |
 | Scanned trees | keyaki, ginkgo and birch in `sets/park.ts`, farm models | keep, first choice near the camera |
 | Leaves in light and wind | `createFoliageMaterial` in `nature.ts`: shade, light through leaves, snow | extend: `windBend` already flutters by position; each leaf should turn about its own stalk |
-| Distant trees | `forest.ts`, `impostor-octahedral.ts`, `foliage-mips.ts` | keep |
+| Distant trees | **three** kinds of tree pictures: `createTreeImpostorAtlas` in `grass.ts`, `buildImpostorForest` in `forest.ts`, `buildOctahedralImpostorForest` in `impostor-octahedral.ts`; also `foliage-mips.ts` | keep the octahedral kind and `foliage-mips.ts`, replace the other two, see category 2 |
 | Cut log | `createFelledLog`, `createEndGrainMaterial` in `outdoor-kit.ts`: rings, splits, bark | extend: a cut that follows the shape of the grown trunk |
 | Boulder, cliff | scanned boulders and three scanned cliffs on the shelf (`namaqualand_cliff_01`, `_02`, `coastal_cliff_01`); `makeProceduralBoulder` as a fallback in `forest-clearing` and `savanna-enclosure` | keep the scans, replace the fallback |
 | Small stones | private `createProceduralStone` in `outdoor-kit.ts`: a dented ball | replace |
@@ -114,6 +114,8 @@ All tracked files that name the function, besides its own file. Each has to chan
 | `growGardenTreeSpecies` | `living-room-home.ts`, `savanna-highway/land.ts` | `leaf-atlas`, `nature-savanna`; `film.md` |
 | `createAcaciaTree` | `home.ts` | `leaf-atlas`, `nature-savanna`, `s1-lifts`, `s1-world-fx-lifts`, `vram-assets-lights`, `vram-wave19-stage`, `ws1-assets-nature-setkit`; `film.md` |
 | package `@dgreenheck/ez-tree` | `grass.ts`, both `package.json` files, `bun.lock` | `film.md`, four references in the skills |
+| `createTreeImpostorAtlas` | `createForest` in `grass.ts`, passed on by `lookdev.ts` | `vram-assets-lights` |
+| `buildImpostorForest`, `bakeTreeImpostorAtlas` | no set; passed on by `lookdev.ts` | `s1-r2-regressions`, `s1-world-fx-lifts`, `vram-assets-lights`, `vram-wave16-stage` |
 | private `createProceduralStone` | inside `outdoor-kit.ts` only | none |
 | `makeProceduralBoulder` | private in `forest-clearing.ts` and `savanna-enclosure.ts` | none |
 | `createEggSandwich` | camera-lab, same three files | `food-urban` |
@@ -144,17 +146,41 @@ All tracked files that name the function, besides its own file. Each has to chan
 - **Gain:** oak, beech, birch, maple, willow and pine with real branching, bark, root flare and seasons; stumps and logs cut from the same tree; hanging vines.
 - **Change of plan:** do **not** port the generator. `src/grow.js` imports 262 files with 83,400 lines, because the data of every plant hangs on it. Run the pinned generator once, when an asset is prepared, and keep the finished tree on the asset shelf like a scan. It needs no browser and no graphics card, and gave the same tree twice.
 - **Source:** SamG-Coder/ProcThreeTree `88284c2655d9c1bbea7af0dd06e4b0f7d23d9922`, one commit after v2.24.0:
-  - run as a tool: `rules`, `grow`, then `leafWind`, `createMeshLOD` and `generateMaps`. For a stump or log: `rules({ species, seed, cutHeight: 0.9 })`, then `grow`; `saw` is internal and cannot be called on a finished tree. An oak cut this way had 12,240 wood triangles instead of 63,088.
-  - ported, the shader half only: `createTreeWindNode`, `createWebGPUTreeMaterial` and `makeDoubleFacedGeometry` in `src/webgpu.js`, where they beat `createFoliageMaterial`; `src/hanging/` with `src/random.js` (6 files, 1,400 lines)
+  - run as a tool: `rules`, `grow`, then `leafWind`, `createMeshLOD` and `generateMaps` for `"bark"` and `"leaf"`. For a stump or log: `rules({ species, seed, cutHeight: 0.9 })`, then `grow`, and also `generateMaps(recipe, "cut")` for the sawn ends; `saw` is internal and cannot be called on a finished tree. An oak cut this way had 12,240 wood triangles instead of 63,088.
+  - ported, wind and base material: `createTreeWindNode`, `createWebGPUTreeMaterial` and `makeDoubleFacedGeometry` in `src/webgpu.js`
+  - **written again in TSL, because upstream has it only for WebGL:** all of `src/bark-shader.js` (136 lines), and the leaf light in `src/tree.js` (`applyLeafLighting`, `bothFaces`, and the needle normals). See "The look that was judged"
+  - ported: `src/hanging/` with `src/random.js` (6 files, 1,400 lines)
 - **Target:** new `scripts/tools/grow-tree.ts`; in film-stage `nature.ts`, `grass.ts`; in film-props `farm/trees.ts`, `sets/farm.ts`, `home.ts`, `sets/living-room-home.ts`, `outdoor-kit.ts`, new `hanging-plants.ts`; in film-worlds `savanna-highway/land.ts` and `parts.ts`; `part-samples.ts`; blood-studio `preset.ts`.
 - **One frame alone:** yes. The tree is a file. Wind is a function of place and time from the shared `wind`, in the same pass, for colour and shadow alike. A season is chosen when the tree is prepared; leaves that turn during a shot need two files or our own tint.
 - **Removes:** `@dgreenheck/ez-tree`, from `package.json` and `packages/film-stage/package.json`.
 - **Licence:** MIT notice of ProcThreeTree. Not MIT, and never to be copied: `src/studies/` and `src/plants/brazil-domains.js` (CC BY 4.0), `src/plants/country-ranges.js` (CC BY 3.0). The tool reads them; the tree file does not contain them.
+- **Must pass:**
+  1. A close picture of a **fork** and one of **young bark**, ours in WebGPU against upstream's in WebGL: same tree, camera and sun. No seam at the fork, the same depth in the cracks, soft young bark.
+  2. A branch against the sun, the same two renderers: the same light through the leaves.
+  3. A sawn end shows rings, not bark.
+  4. The saved file has its wind and bark fields in every level (check below), and one frame drawn alone equals the same frame in a played shot.
 - **Compare:** `createProceduralTree("Oak Medium")` against English oak; `growSpruceSpecies` against Norway spruce; one trunk close-up; a forest at 60 m; wind shadow on the ground.
 - **Needs from the port:** `wind`, then the port of `createFoliageMaterial` and the impostors.
 - **Replaces:** ez-tree with `createProceduralTree` and its cones, `growTreeVariants`, `growGardenTreeSpecies`, `createAcaciaTree`. Spruce and savanna acacia only if they lose their own comparison.
-- **First step:** the script and one oak. If the oak wins, ez-tree need not be ported at all.
+- **First step:** the script and one oak, then its bark. If the oak wins, ez-tree need not be ported at all.
 - **Doubt:** crowns are slightly too even, and leaves are flat cards. A new seed means a new file.
+
+### The look that was judged
+
+**All pictures we judged were drawn with WebGL 2.** Upstream's editor uses `WebGLRenderer` (`editor/app.js`), and `src/tree.js` patches its materials for that renderer. The WebGPU material in `src/webgpu.js` leaves most of those patches out. Ported alone it would show visible seams at forks, flatter bark and duller leaves. Nothing of the judged look is dropped, so these parts are written in TSL:
+
+| Part | Upstream | What it does |
+| --- | --- | --- |
+| Fork blend | `bark-shader.js`, `joint.z` above 0 | Fades the bark of a branch into the bark of its parent. 2,087 of 45,492 wood points of the test oak |
+| Young bark | `bark-shader.js`, `youngSkin` | Smooth, softer bark on young wood. 42,921 of the 45,492 points |
+| Relief and its shadow | `bark-shader.js` | 12 steps along the view into the height map, then 5 steps towards the first sun lamp. It fades out by itself when the bark is small in the picture |
+| Sawn ends | `bark-shader.js`, `joint.z` below 0; `webgpu.js` has this one | Reads the three "cut" maps |
+| Light through leaves | `tree.js`, `applyLeafLighting` | Sun through the leaf, dimmed by shadow; highlights that fade at the edge of the crown. Ours in `createFoliageMaterial` does something similar: compare, keep one |
+| Needles and shrub shoots | `tree.js`, `bothFaces` and the lines after it | Lights both sides of a needle card from above, so that a spruce does not take on the colour of the soil |
+
+The underside colour of leaves is in `webgpu.js` already, except that petals must not get it.
+
+**Weight of the bark:** up to 17 extra readings of the height map for each bark pixel in a close-up, none far away. Not measured on the card. Only the direction of view and of the sun matter, so each frame can be drawn alone.
 
 ### What the saved file must keep
 
@@ -163,11 +189,13 @@ All tracked files that name the function, besides its own file. Each has to chan
 | Mesh | Must keep for each corner point |
 | --- | --- |
 | Leaves | `position`, `normal`, `color`, `uv`, `wind` (4 bytes: weight, phase, flex, width) |
-| Wood | `position`, `normal`, `color`, `uv`, `joint` (3 numbers), `youngSkin` (1 number); the bark shader reads the last two |
+| Wood | `position`, `normal`, `color`, `uv`, `joint` (3 numbers), `youngSkin` (1 number). Only `bark-shader.js` reads `youngSkin` and the fork part of `joint`; `webgpu.js` reads only the sawn ends in `joint` |
 
+- With the materials: the depth of the bark relief (`0.022` for the coarse bark types in `src/designer.js`, else `0.011`, times `recipe.ridges`), light through the leaf, underside colour and its share, and whether the cards are needles. Write them into `extras`; the finished file has no recipe to read them from.
+- **The bark height is the alpha channel of the map with occlusion and roughness.** Packing to KTX2 must keep four channels, and bark maps must repeat at their edges.
 - glTF wants such extra names to start with `_`, so the loader has to give them back their own names.
 - Packing may shrink numbers, but may not drop or reorder these fields. Our `scripts/tools/bake-trees.ts` writes only place, normal, uv and colour, so a grown tree must not go through it.
-- **Check in the script:** load the finished file again and count the `wind` values that are not zero, for each detail level. None means failure. About 87 % is normal for the oak, and stays 87 % in each level of `createMeshLOD`.
+- **Check in the script:** load the finished file again and count the values that are not zero in `wind` and `youngSkin`, and in `joint` at forks, for each detail level. None means failure. About 87 % is normal for the oak, and stays 87 % in each level of `createMeshLOD`. The bark fields survive too: at 0.028 the oak still has 1,740 young points and 155 fork points of 1,936.
 
 ### Which detail level at which distance
 
@@ -181,7 +209,7 @@ Triangles measured here; the finest level alone would be about five times our ga
 | 0.08 | 32,362 | 3.0 MB | 21,678 | 22,124 |
 | **0.028** | 11,488 | 1.1 MB | 7,740 | 7,220 |
 
-The file keeps three levels, 1, 0.2 and 0.028: 22 MB for the oak before packing. The usual mesh and KTX2 packing should shrink this; not measured. Nine maps at 512 px add 9.4 MB raw. One tree takes 0.1 to 0.2 s to grow and 0.8 to 2 s for its maps.
+The file keeps three levels, 1, 0.2 and 0.028: 22 MB for the oak before packing. The usual mesh and KTX2 packing should shrink this; not measured. Six maps at 512 px, three for bark and three for leaves, add 6.3 MB raw. An earlier version said nine maps and 9.4 MB: my test had made the leaf maps twice. A tree with sawn ends needs three more, at 1024 px for the oak: 12.6 MB raw. One tree takes 0.1 to 0.2 s to grow; its maps took 0.8 to 2 s with the leaf maps made twice, so less in truth.
 
 A proposal, to be confirmed by a picture. The distances are for a 10 m tree and a lens that sees 40° from top to bottom:
 
@@ -190,9 +218,35 @@ A proposal, to be confirmed by a picture. The distances are for a 10 m tree and 
 | Taller than 1.5 pictures: a trunk or branch close-up | under 9 m | 1, for one or two trees |
 | Down to a third of the picture | 9 to 40 m | 0.2, about the cost of our garden tree |
 | Smaller | 40 to 55 m, and all distant trees of a set that has no impostors | 0.028 |
-| Smaller still, in `createForest` | from 55 m, as today | our impostors, baked from level 0.2 |
+| Smaller still, in `createForest` | from 55 m, as today | tree pictures, see below |
 
 `living-room-home.ts` draws its four near trees and the whole belt at our finest level today. The four take 0.2, the belt 0.028.
+
+### Distant trees
+
+**What the tool produces:** meshes only, one file for each tree, three levels. It makes no tree pictures, because that needs a graphics card. The renderer makes them from level 0.2 when a film loads.
+
+**What we have today is three kinds, not two:**
+
+| Kind | Used by | State |
+| --- | --- | --- |
+| `createTreeImpostorAtlas`, `grass.ts` | `createForest`, so this is the one that forests really show | 64 views with a lamp from a fixed side baked in. Its material takes no light and no shadow, so distant trees ignore the sun of the scene. What it throws into the shadow map was not checked |
+| `buildImpostorForest`, `forest.ts`, the turntable | no set | 24 views, 8 around at 3 heights. Colour, normal and occlusion, no depth. Casts and receives no shadow |
+| `buildOctahedralImpostorForest`, `impostor-octahedral.ts` | no set, only a test | 25 views. Colour, normal, depth and roughness. Casts with its own caster and receives |
+
+refs-engines compares two routes for shadows between distant trees. Our tree files work with both. What each needs:
+
+| | Route A: a caster for the turntable | Route B: the octahedral kind for all |
+| --- | --- | --- |
+| Shadow | New depth material. Without stored depth it is the shadow of a flat card turned to the sun; above 58° it has no fitting view | There already, with depth, so the shadow has the shape of the crown |
+| Taking our trees | The capture must change: it reads only the red part of `color` as shade, but our trees store a full tint there. Leaf edge 0.35 instead of 0.43 | Takes them as they are: full tint, normals, occlusion and roughness, leaf edge 0.43 by default |
+| Pictures | One atlas holds several trees | One atlas and one draw for each tree file. Eight different trees are eight atlases: measure the memory |
+| Also needed | Faults in lines 422, 473 and 474 of `forest.ts` | Its own wind setting gives way to the shared `wind` |
+| In both | `createForest` must be switched over to it; picture and shadow pass written in TSL; crown light from refs-engines; no jump in brightness or shadow at 55 m | same |
+
+**Proposal: route B, and remove the other two kinds.** It needs the least new code for these trees. Fork blend and young bark are not in the pictures; at 55 m that should not show, but the change at 55 m must be looked at.
+
+`createForest` also has to keep the new materials. Today `upgradeToStandardMaterial` rebuilds them and would drop `wind`, bark and leaf light.
 
 ### How a set gets its trees
 
@@ -308,9 +362,9 @@ We have the scans `fern_02` and four shrubs, and WeedsJS's own ferns look drawn.
 
 ## 9. Steps for dog and hoofed animals, close-up insects
 
-- **Gain:** measured step timing for a horse, cow, bear, deer or goat model; perhaps a better trot and run for the dog; elbow and wrist folding for small birds and pigeons; a bumblebee for a macro shot.
+- **Gain:** measured step timing for a horse, cow, bear, goat or deer model. The deer has a clean walk (`fallowWalk`) and a clean gallop with two flights in each stride of about 0.47 s (`roeBack`, `roeFore`, `roeHind`). Also perhaps a better trot and run for the dog; elbow and wrist folding for small birds and pigeons; a bumblebee for a macro shot.
 - **Why it is last now:** only tables from CC0, CC BY, MIT, Apache-2.0, published papers or public domain plates may be taken. The table of every export, with source and licence, is in [maxliebscher__animaJS.md](../../../reference-repos/maxliebscher__animaJS.md#every-movement-table). It removes:
-  - the bison altogether; the gallop of cattle, pig and sheep; the canter of the horse; the jump and trot of deer
+  - the bison altogether; the gallop of cattle, pig and sheep; the canter of the horse; the jump, the trot and the slower gathered gallop of deer; the clock of the sheep's trot, whose source is unknown (use the goat's)
   - the wings of birds of prey, heron, stork, owl, duck, swan and gull; take-off and landing of the pigeon
   - the wing beat of butterfly and dragonfly, the steps of the garden ant, the take-off of bees
 - **What is left of folding wings:** pigeon in level flight and climbing, small songbirds, chukar, swallow, swift and martin. None of the large birds a film usually shows.
@@ -321,11 +375,30 @@ We have the scans `fern_02` and four shrubs, and WeedsJS's own ferns look drawn.
 - **Written by us instead:** the lift and tilt of a bee at take-off (`makeBumblebee` calls `beePitch`, `localFlight` calls `beeLift`), and a plain wing beat for butterfly and dragonfly.
 - **Weight:** 5 to 20 kB for each table; insect packs of 0.5 to 4.2 MB on the shelf, loaded only when used.
 - **Licence:** MIT notices of animaJS and xr843/insect-world, the Apache-2.0 notice of DogJumpingData for `hurdle`, the MIT notice of the pigeon data, and a CC BY credit for each table used.
+- **Possible later, owner decides:** ten tables measured on Pexels clips stay out for now, among them the horse canter and duck, swan and gull. List, clip pages and licence points are in the same file.
 - **Compare:** our dog at walk, trot and gallop with `DOG_GAITS` and with the tables, side view, feet marked.
 - **Needs from the port:** real-actor.
 - **Replaces:** the numbers of `DOG_GAITS`, only where a table wins.
 - **Order inside:** the bumblebee first; hoofed animals only when a film has such a model; birds last.
 - **Doubt:** the sculpted cat and horse come from an AI model service with unclear rights: leave them out.
+
+## Build order
+
+| Order | Category | Waits for |
+| --- | --- | --- |
+| 1 | Fire, embers, lava, hot metal | `gpu-core`; `wind`; scene depth and bloom of film-stage |
+| 2a | Trees: the script and one oak file | the scripts port (asset shelf). No graphics card |
+| 2b | Trees: bark, leaves, wind, then the sets | 2a; `gpu-core`; `wind`; `createFoliageMaterial` and shadows of film-stage |
+| 2c | Trees: distant pictures | 2b; decided and built together with `forest-light` of refs-engines |
+| 3 | Rock formations | `gpu-core`; the asset script for scans |
+| 4 | Moss first; then meadow, grain, climbers | `gpu-core`. All but moss also `wind` and the ported grass |
+| 5 | Food that cooks and spoils | `gpu-core` with 3D noise textures; film-props |
+| 6 | What surrounds a blast | film-stage volumetrics and particles; dust and chips agreed with the breaking category of refs-engines. A Baku fireball helps but is not needed |
+| 7 | Water column | `sea` of refs-water-sky; film-stage particles |
+| 8 | Bridges, castle walls, assembly shots | film-props materials; `film-physics` only for walls that fall |
+| 9 | Close-up insects, then steps, then birds | film-props for insects; real-actor for steps |
+
+1, 2a, 3, moss, 5 and 8 do not need each other and can run side by side.
 
 ## Doubtful, or too small for a category
 

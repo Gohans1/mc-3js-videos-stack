@@ -34,10 +34,10 @@ Commit `88284c26`, 49 folders. Details: [SamG-Coder__ProcThreeTree.md](../../../
 
 | Folder | Verdict | Judged | Why |
 | --- | --- | --- | --- |
-| `src` | **take parts** | opened | `rules`, `grow`, `leafWind`, `createMeshLOD`, `generateMaps` run as a tool; the wind shader and leaf material ported |
+| `src` | **take parts** | opened | `rules`, `grow`, `leafWind`, `createMeshLOD`, `generateMaps` run as a tool; wind and leaf material ported; `bark-shader.js` and the leaf light of `tree.js` written again in TSL |
 | `src/hanging` | **take** | opened | Vines that hang; 5 files |
 | `src/plants` | **take parts** | opened | Data of 2,137 plants. Used by the tool, never copied |
-| `src/forest` | **replaced by ours** | opened | Places trees, distant slices, meshlets. Ours: `forest.ts`, impostors. Meshlets only if a WebGPU forest is too slow |
+| `src/forest` | **replaced by ours** | opened | Places trees, distant slices, meshlets. Ours: `createForest` with the octahedral tree pictures. Meshlets only if a WebGPU forest is too slow |
 | `src/nature` | **leave** | opened | Ground plants, ferns, coral. Scans are better for most. Ferns are open: compare one close-up fern with our scan `fern_02` first |
 | `src/rocks` | **leave** | opened | Rounded stones from six charts. GeoloJS is better |
 | `src/shader` | **leave** | opened | A node editor for leaf and bark looks. Our materials do this |
