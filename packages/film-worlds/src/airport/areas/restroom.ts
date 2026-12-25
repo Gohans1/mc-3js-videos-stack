@@ -1,14 +1,14 @@
 import * as THREE from "three";
 
 import { type AreaSpec, type Daylight, Stage } from "../area";
-import { insideOut, type Kit, roundRect } from "../kit";
+import { insideOut, type Kit, roundRect, type V3 } from "../kit";
 import { drawnKey } from "../prints";
 import { pictogram, text } from "../signs";
 import { downlight, skirting, sprinkler } from "../things/building";
 import { wasteBin, wornFloor } from "../things/clutter";
 import { mirror } from "../things/mirror";
 
-export const RESTROOM = { width: 8.4, depth: 6, height: 2.8, cubicle: 1.02, stalls: 5, basins: 5 } as const;
+export const RESTROOM = { width: 8.4, depth: 6, height: 2.8, cubicle: 1.02, wide: 1.62, stalls: 5, basins: 5 } as const;
 
 export const RESTROOM_SPEC: AreaSpec = {
   name: "restroom",
@@ -20,11 +20,13 @@ export const RESTROOM_SPEC: AreaSpec = {
   outside: { day: { ambient: [0.05, 0.052, 0.055] } },
 };
 
-const { width: W, depth: D, height: H, cubicle: C, stalls: N } = RESTROOM;
+const { width: W, depth: D, height: H, cubicle: C, wide: WIDE, stalls: N } = RESTROOM;
 const TILE = "gloss#e2e2de";
 const PANEL = "laminate#93a3a8";
 const S0 = 0.5;
 const PITCH = C + 0.02;
+const LAST = S0 + (N - 1) * PITCH;
+const END = LAST + WIDE + 0.02;
 const TOP = 0.86;
 const LYING = new THREE.Matrix4().makeRotationX(-Math.PI / 2);
 const lying = (x: number, y: number, z: number) => LYING.clone().setPosition(x, y, z);
@@ -40,7 +42,9 @@ export async function restroom(renderer: THREE.WebGLRenderer, opts: { baked?: bo
   const stage = new Stage();
   const k = stage.kit;
   shell(k);
-  for (let i = 0; i < N; i++) k.at(S0 + (i + 0.5) * PITCH, 0, 0, 0, () => toilet(k));
+  for (let i = 0; i < N - 1; i++) k.at(S0 + (i + 0.5) * PITCH, 0, 0, 0, () => toilet(k));
+  k.at(LAST + 0.46, 0, 0, 0, () => toilet(k, 0.45));
+  accessible(k);
   cubicles(stage);
   for (let i = 0; i < RESTROOM.basins; i++) k.at(W, 0, 1.15 + i * 0.86, -Math.PI / 2, () => basin(k));
   counter(k);
@@ -94,10 +98,20 @@ function shell(k: Kit) {
   wornFloor(k, 0.4, 1.7, W - 0.6, D - 0.2, 83, 0.8);
 }
 
-function toilet(k: Kit) {
+function accessible(k: Kit) {
+  k.box("laminate#d9d7cf", END - LAST - 0.99, 1.25, 0.16, (LAST + 0.97 + END) / 2, 0, 0.08, { bevel: 0.006 });
+  k.box("steel", END - LAST - 0.99, 0.02, 0.18, (LAST + 0.97 + END) / 2, 1.25, 0.09, { bevel: 0.004 });
+  const rail = (points: V3[]) => k.pipe("steel", points, 0.017, { bend: 0.03, sides: 16 });
+  rail([[LAST + 0.01, 0.86, 0.3], [LAST + 0.07, 0.86, 0.3], [LAST + 0.07, 0.86, 1.37], [LAST + 0.01, 0.86, 1.37]]);
+  rail([[LAST + 0.16, 0.86, 0.17], [LAST + 0.16, 0.86, 0.23], [LAST + 1.07, 0.86, 0.23], [LAST + 1.07, 0.86, 0.17]]);
+  for (const z of [0.3, 1.37]) k.cyl("steel", 0.038, 0.006, LAST + 0.016, 0.86, z, { axis: "x", sides: 24 });
+  for (const x of [0.16, 1.07]) k.cyl("steel", 0.038, 0.006, LAST + x, 0.86, 0.183, { axis: "z", sides: 24 });
+}
+
+function toilet(k: Kit, left = C / 2) {
   const china = "gloss#e9e9e5";
-  k.box("laminate#d9d7cf", C, 1.25, 0.16, 0, 0, 0.08, { bevel: 0.006 });
-  k.box("steel", C, 0.02, 0.18, 0, 1.25, 0.09, { bevel: 0.004 });
+  k.box("laminate#d9d7cf", C / 2 + left, 1.25, 0.16, (C / 2 - left) / 2, 0, 0.08, { bevel: 0.006 });
+  k.box("steel", C / 2 + left, 0.02, 0.18, (C / 2 - left) / 2, 1.25, 0.09, { bevel: 0.004 });
   k.box("steel", 0.22, 0.15, 0.008, 0, 0.98, 0.164, { bevel: 0.003 });
   for (const [x, w] of [[-0.05, 0.09], [0.055, 0.07]] as const) k.box("chrome", w, 0.11, 0.008, x, 1, 0.169, { bevel: 0.006 });
   k.geo(china, new THREE.CylinderGeometry(0.18, 0.1, 0.3, 40, 1, true).scale(1, 1, 1.38), new THREE.Matrix4().setPosition(0, 0.255, 0.44));
@@ -107,8 +121,8 @@ function toilet(k: Kit) {
   k.extrude("glassDark#5d7a84", oval(0.05, 0.07), 0.003, { bevel: 0, matrix: lying(0, 0.25, 0.45) });
   k.extrude("plastic#e6e6e2", ring(0.185, 0.25, 0.055), 0.018, { bevel: 0.006, matrix: lying(0, 0.446, 0.442), curveSegments: 32 });
   k.with(new THREE.Matrix4().makeTranslation(0, 0.455, 0.2).multiply(new THREE.Matrix4().makeRotationX(-0.12)), () => k.extrude("plastic#e6e6e2", roundRect(0.36, 0.43, 0.16, 0, 0.22), 0.018, { bevel: 0.006 }));
-  k.cyl("plastic#d9dad8", 0.14, 0.12, -C / 2 + 0.1, 0.78, 0.62, { axis: "x", sides: 36, bevel: 0.012 });
-  k.box("paint#f3f2ee", 0.1, 0.09, 0.002, -C / 2 + 0.1, 0.6, 0.66, { bevel: 0 });
+  k.cyl("plastic#d9dad8", 0.14, 0.12, -left + 0.1, 0.78, 0.62, { axis: "x", sides: 36, bevel: 0.012 });
+  k.box("paint#f3f2ee", 0.1, 0.09, 0.002, -left + 0.1, 0.6, 0.66, { bevel: 0 });
   k.cyl("steel", 0.05, 0.12, C / 2 - 0.12, 0.12, 0.26, { sides: 22 });
   k.cyl("steel", 0.008, 0.34, C / 2 - 0.12, 0.2, 0.26, { sides: 10 });
   k.lathe("steel", [[0.1, 0], [0.11, 0.02], [0.11, 0.26], [0.1, 0.29], [0, 0.3]], C / 2 - 0.16, 0, 0.62, { sides: 30 });
@@ -118,16 +132,19 @@ function cubicles(stage: Stage) {
   const k = stage.kit;
   const [d, foot, top] = [1.55, 0.15, 2.05];
   for (let i = 0; i <= N; i++) {
-    const x = S0 + i * PITCH - 0.01;
+    const x = (i < N ? S0 + i * PITCH : END) - 0.01;
     k.box(PANEL, 0.02, top - foot, d - 0.02, x, foot, d / 2, { bevel: 0.002 });
     for (const z of [0.5, d - 0.1]) k.cyl("steel", 0.012, foot, x, 0, z, { sides: 14 });
     k.box(PANEL, 0.2, top - foot, 0.02, x, foot, d, { bevel: 0.002 });
     k.cyl("steel", 0.016, foot, x, 0, d, { sides: 14 });
   }
   k.box(PANEL, S0 - 0.11, top - foot, 0.02, (S0 - 0.11) / 2, foot, d, { bevel: 0.002 });
-  k.box("alu", S0 + N * PITCH + 0.1, 0.04, 0.04, (S0 + N * PITCH + 0.1) / 2, top, d, { bevel: 0.004 });
+  k.box("alu", END + 0.1, 0.04, 0.04, (END + 0.1) / 2, top, d, { bevel: 0.004 });
+  const jamb = END - LAST - 1.16;
+  k.box(PANEL, jamb, top - foot, 0.02, END - 0.11 - jamb / 2, foot, d, { bevel: 0.002 });
   for (let i = 0; i < N; i++) {
-    const w = PITCH - 0.2;
+    const wide = i === N - 1;
+    const w = wide ? 0.95 : PITCH - 0.2;
     const open = [0, 1.1, 0, 0.35, 0][i]!;
     stage.piece(`Cubicle door ${i + 1}`, (p) => {
       p.box(PANEL, w - 0.01, top - foot - 0.02, 0.02, w / 2, foot + 0.01, 0, { bevel: 0.002 });
@@ -135,9 +152,16 @@ function cubicles(stage: Stage) {
       for (const s of [-1, 1]) p.cyl("steel", 0.026, 0.02, w - 0.07, 1.02, s * 0.018, { axis: "z", sides: 22 });
       p.box(open ? "paint#3f8f5a" : "paint#a81b1b", 0.03, 0.012, 0.002, w - 0.07, 1.055, 0.0115, { bevel: 0 });
       p.box("steel", 0.02, 0.03, 0.05, w / 2, 1.75, -0.034, { bevel: 0.006 });
+      if (!wide) return;
+      p.pipe("steel", [[w - 0.12, 0.9, 0.01], [w - 0.12, 0.9, 0.05], [w - 0.32, 0.9, 0.05], [w - 0.32, 0.9, 0.01]], 0.009, { bend: 0.02, sides: 12 });
+      p.print(drawnKey("wc_accessible", { w: 0.2, h: 0.2, pxPerM: 1200, draw: (c, cw, ch) => {
+        c.fillStyle = "#1d3a5c";
+        c.fillRect(0, 0, cw, ch);
+        pictogram.wheelchair!(c, cw / 2, ch / 2, ch * 0.8, "#ffffff");
+      } }), 0.2, 0.2, w / 2, 1.5, 0.0115);
     }, [S0 + i * PITCH + 0.09, 0, d], open);
   }
-  const x0 = S0 + N * PITCH;
+  const x0 = END;
   k.box("laminate#d9d7cf", W - x0 - 0.06, 0.03, 0.62, (x0 + W) / 2, 0.86, 0.32, { bevel: 0.006 });
   k.box("leather#c9d8dc", 0.8, 0.06, 0.5, (x0 + W) / 2, 0.89, 0.32, { bevel: 0.025 });
 }

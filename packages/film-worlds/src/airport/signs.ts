@@ -105,6 +105,26 @@ export const pictogram: Record<string, (c: Pen, x: number, y: number, s: number,
     c.roundRect(x + s * 0.02, y, s * 0.1, s * 0.46, s * 0.04);
     c.fill();
   },
+  wheelchair(c, x, y, s, colour) {
+    c.fillStyle = c.strokeStyle = colour;
+    c.lineWidth = s * 0.075;
+    c.lineCap = c.lineJoin = "round";
+    c.beginPath();
+    c.arc(x - s * 0.09, y - s * 0.38, s * 0.075, 0, 7);
+    c.fill();
+    c.beginPath();
+    c.moveTo(x - s * 0.08, y - s * 0.24);
+    c.lineTo(x - s * 0.05, y + s * 0.09);
+    c.lineTo(x + s * 0.19, y + s * 0.09);
+    c.lineTo(x + s * 0.3, y + s * 0.36);
+    c.lineTo(x + s * 0.39, y + s * 0.33);
+    c.moveTo(x - s * 0.06, y - s * 0.09);
+    c.lineTo(x + s * 0.16, y - s * 0.09);
+    c.stroke();
+    c.beginPath();
+    c.arc(x - s * 0.06, y + s * 0.17, s * 0.27, -Math.PI * 0.72, Math.PI * 0.16, true);
+    c.stroke();
+  },
   arrow(c, x, y, s, colour) {
     c.strokeStyle = colour;
     c.lineWidth = s * 0.13;
