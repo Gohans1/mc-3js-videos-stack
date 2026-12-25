@@ -14,7 +14,7 @@ priv struct Stock {
 }
 
 /// Reads everything but props, which takes a walk through the vault's folders.
-priv fn stock(p: entries.Place, list: str) -> Stock needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { entries.Broken } {
+priv fn stock(p: entries.Place, list: str) -> Stock needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } fails { entries.Broken } {
     let made = entries.presets(p)?
     let d = Desk {
         p: entries.Place { root: p.root.clone(), local: p.local.clone(), film: p.film.clone() }, lanes: lanes(p)?, fights: entries.fight_words(p)?
@@ -44,10 +44,10 @@ priv fn is_prop(asked: str) -> bool {
     (entries.kind_alias(bm25.stem(kind)) ?? kind.clone()) == "prop"
 }
 
-/// The entries `--kind` calls for; without it, all but the props.
-priv fn Stock.pool(s: Stock, wants: Wants, banned_too: bool) -> Vec<entries.Entry> needs { std.sys.Fs } fails { args.Halt } {
-    if !wants.props { return s.marked(s.base.clone(), banned_too) }
-    let all: Vec<entries.Entry> = if wants.others { s.base.clone() } else { [] }
+/// The entries `--kind` calls for; without it, all but the props. They are taken out of the stock.
+priv fn Stock.take_pool(mut s: Stock, wants: Wants, banned_too: bool) -> Vec<entries.Entry> needs { std.sys.Fs } fails { args.Halt } {
+    if !wants.props { return s.marked(std.mem.take(mut s.base), banned_too) }
+    let all: Vec<entries.Entry> = if wants.others { std.mem.take(mut s.base) } else { [] }
     all.append_move(s.props()?)
     s.marked(all, banned_too)
 }
@@ -117,13 +117,13 @@ priv fn needs_value(d: Desk, a: Asked, asked: Vec<str>, sources: Vec<str>, all: 
     wrong(std.text.join(rows, "\n"))
 }
 
-priv fn shown(s: Stock, a: Asked, ids: Vec<str>, asked: Vec<str>, sources: Vec<str>, wants: Wants) -> str
+priv fn shown(mut s: Stock, a: Asked, ids: Vec<str>, asked: Vec<str>, sources: Vec<str>, wants: Wants) -> str
     needs { std.sys.Env, std.sys.Fs } fails { args.Halt } {
     let extra = others(a, ["--show", "-n", "--kind", "--source", "--offline"])
     if !extra.is_empty() {
         fail wrong("--show takes ids, --kind and --source only (a comma list for several: --show dissolve,push; --kind text-in for one kind's of a shared id); drop $extra")
     }
-    let all = s.pool(wants, true)?
+    let all = s.take_pool(wants, true)?
     let missed = ids.any({ id => !all.any { x => x.is_named(entries.lower(id)) } }) || sources.any { source => !all.any { x => x.is_from(source) } }
     if !wants.props && missed { all.append_move(s.marked(s.props()?, true)) }
     if sources.any({ source => !all.any { x => x.is_from(source) } }) { fail wrong("Unknown --source; ${values_said(s.d, "--source", all)}") }
@@ -248,7 +248,6 @@ priv fn by_meaning(v: vault.Vault, d: Desk, s: Scope, words: Vec<entries.Entry>)
     for key in page {
         let .Some(at) = by_key.lookup(key) else { continue }
         let x = s.candidates[at].clone()
-        for word in words { if word.key() == key { x.score = word.score } }
         let .Some(i) = found.lookup(key) else {
             rows.push(line(x))
             near.push(Near { x })
@@ -270,7 +269,7 @@ priv fn by_meaning(v: vault.Vault, d: Desk, s: Scope, words: Vec<entries.Entry>)
 }
 
 /// The answer to a search that has words, once its filters are applied.
-priv fn searched(v: vault.Vault, d: Desk, mut s: Scope, everything: Vec<entries.Entry>) -> str
+priv fn searched(v: vault.Vault, d: Desk, mut s: Scope) -> str
     needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt } {
     let json = s.asked.has("--json")
     let is_semantic = s.asked.has("--semantic")
@@ -298,7 +297,7 @@ priv fn searched(v: vault.Vault, d: Desk, mut s: Scope, everything: Vec<entries.
     }
     let found = entries.search(s.candidates, s.query, s.kinds, !s.origin.is_empty())
     let has_openfilm = s.candidates.any { x => openfilm_category(x).is_some() }
-    if jev || is_semantic || !(json || has_openfilm) { return search_words(d, s, found, everything) }
+    if jev || is_semantic || !(json || has_openfilm) { return search_words(d, s, found) }
     let notes = s.asked.notes.clone()
     if s.chosen is .Some(k) { notes.append_move(k.read.clone()) }
     let dual = Dual {
@@ -346,13 +345,13 @@ priv fn answer(argv: Vec<str>) -> str
     let s = stock(p, list) catch { e => fail broken(e) }
     let banned_too = a.has("--include-banned")
     if a.has("--fav") && asked.is_empty() && s.stars.effects.any({ id => entries.lower(id).starts_with("prop:") }) { wants = Wants { props: true, others: true } }
-    if !a.bare.is_empty() { fail needs_value(s.d, a, asked, sources, s.pool(wants, banned_too)?) }
+    if !a.bare.is_empty() { fail needs_value(s.d, a, asked, sources, s.take_pool(wants, banned_too)?) }
     if a.has("--kind") && asked.is_empty() { fail wrong("--kind needs a value, e.g. ${example_of("--kind") ?? ""}.") }
     if a.has("--source") && sources.is_empty() { fail wrong("--source needs a value, e.g. ${example_of("--source") ?? ""}.") }
     let ids = comma_list(a.value("--show") ?? "")
     if a.has("--show") && ids.is_empty() { fail wrong("--show needs an id, e.g. --show dissolve") }
     if !starring.is_empty() && comma_list(a.value(starring) ?? "").is_empty() { fail wrong("$starring needs an id, e.g. $starring dissolve") }
-    if !ids.is_empty() { return shown(s, a, ids, asked, sources, wants)? }
+    if !ids.is_empty() { return shown(mut s, a, ids, asked, sources, wants)? }
     if !starring.is_empty() { return starred(s, a, starring, asked, wants, list)? }
     let dur = span(a, "--dur")?
     let _ = span(a, "--energy")?
@@ -375,15 +374,14 @@ priv fn answer(argv: Vec<str>) -> str
         if argv.is_empty() { return HELP.clone() }
         fail wrong("find needs words, e.g. bun run find door slam, or --jev --kind sfx \"a heavy door slams\" (bun run find --help)")
     }
-    let everything = s.pool(wants, banned_too)?
-    let scope = Scope { asked: a.clone(), query: a.query.clone(), n, offset, sources, dur, min_rating, kit: a.value("--kit") ?? "", list, lists, pool: everything.clone() }
+    let scope = Scope { asked: a.clone(), query: a.query.clone(), n, offset, sources, dur, min_rating, kit: a.value("--kit") ?? "", list, lists, pool: s.take_pool(wants, banned_too)? }
     keep(s.d, mut scope, asked)?
     if no_marks(s.d, scope) is .Some(why) {
         return if scope.asked.has("--json") { empty_json(s.d, scope, why) } else { noted(scope.asked.notes, why) }
     }
     if !asked.is_empty() && scope.candidates.is_empty() && !scope.filter().is_empty() { fail wrong(scope.nothing_left()) }
     if scope.query.is_empty() { return list_all(s.d, scope)? }
-    searched(v, s.d, mut scope, everything)?
+    searched(v, s.d, mut scope)?
 }
 
 pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } {

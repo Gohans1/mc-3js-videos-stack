@@ -137,26 +137,30 @@ pub fn write_assets(items: Vec<std.json.Value>, root: str) -> u64
     stored.len()
 }
 
-/// The entries of `assets.json` with whole paths; an edited definition is read again.
-pub fn read_assets(home: str) -> Vec<std.json.Value> needs { std.sys.Fs } fails { Broken } {
+/// The entries of `assets.json` with whole paths; an edited definition is read again. There are
+/// thousands of definitions, so eight are read at once.
+pub fn read_assets(home: str) -> Vec<std.json.Value> needs { std.sys.Fs, std.tasks.Tasks } fails { Broken } {
     let file = js.path.resolve(home, "assets.json")
     if !is_there(file) { return [] }
+    let rows = list_of(read_json(file)?) ?? []
+    let found = std.tasks.for_n_bounded<std.Result<std.json.Value, Broken>>(rows.len(), 8) { i => try read_asset(home, rows[i]) }
     let out: Vec<std.json.Value> = []
-    for entry in list_of(read_json(file)?) ?? [] {
-        let data = js.json.get(entry, "data")
-        let source = safe_path(home, text(data, "file"))?
-        let format = text(data, "format")
-        if format.starts_with("openfilm-") && format != "openfilm-page" && is_there(source) {
-            let item = read_json(source)?
-            if text(item, "id") != text(data, "upstreamId") {
-                fail Broken { why: "Definition ID differs from its catalog entry: ${text(data, "upstreamId")}" }
-            }
-            out.push(asset_entry(item, source))
-            continue
-        }
-        out.push(with(entry, "data", with(data, "file", std.json.Value.Str { value: source })))
-    }
+    for entry in move found { out.push(entry?) }
     out
+}
+
+priv fn read_asset(home: str, entry: std.json.Value) -> std.json.Value needs { std.sys.Fs } fails { Broken } {
+    let data = js.json.get(entry, "data")
+    let source = safe_path(home, text(data, "file"))?
+    let format = text(data, "format")
+    if format.starts_with("openfilm-") && format != "openfilm-page" && is_there(source) {
+        let item = read_json(source)?
+        if text(item, "id") != text(data, "upstreamId") {
+            fail Broken { why: "Definition ID differs from its catalog entry: ${text(data, "upstreamId")}" }
+        }
+        return asset_entry(item, source)
+    }
+    with(entry, "data", with(data, "file", std.json.Value.Str { value: source }))
 }
 
 /// `{ ...v, [key]: value }`
@@ -185,7 +189,7 @@ test "a sound keeps its credits and lands in our categories" {
 }
 
 test "a definition someone edited is read back, and never overwritten" {
-    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.SystemProcess, std.sys.Random.Live } {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.SystemProcess, std.sys.Random.Live, std.tasks.Tasks = std.tasks.PoolTasks } {
         let item = std.json.Value.parse("{\"id\":\"looks/warm\",\"cat\":\"filter\",\"kind\":\"look\",\"name\":{\"en\":\"Warm\"},\"durationMs\":1500}")?
         assert write_assets([item.clone()], "C:/home/library")? == 1
         let file = "C:\\home\\library\\_definitions\\looks\\warm.json"

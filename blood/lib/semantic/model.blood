@@ -47,19 +47,21 @@ pub fn document_text(title: str, text: str, has_media: bool) -> str {
     if all.len() <= 1000 { all } else { all[..std.bytes.utf8_safe_prefix_len(all, 1000)].clone() }
 }
 
-/// `Math.hypot`, added up in the order JavaScriptCore does it, so old and new scores agree.
+/// `Math.hypot` as JavaScriptCore works it out for more than three numbers, so that old and new
+/// scores agree to the last digit.
 priv fn norm(xs: Vec<f64>) -> f64 {
     let most: f64 = 0.0
-    for x in xs { most = most.max(x.abs()) }
-    if most == 0.0 { return 0.0 }
     let sum: f64 = 0.0
-    let lost: f64 = 0.0
     for x in xs {
-        let part = x / most
-        let next = part * part - lost
-        let so_far = sum + next
-        lost = (so_far - sum) - next
-        sum = so_far
+        let size = x.abs()
+        if most < size {
+            let part = most / size
+            sum = std.f64.fma(sum, part * part, 1.0)
+            most = size
+        } else if most > 0.0 {
+            let part = size / most
+            sum = std.f64.fma(part, part, sum)
+        }
     }
     sum.sqrt() * most
 }

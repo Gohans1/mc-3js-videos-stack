@@ -72,7 +72,7 @@ pub fn presets(p: Place) -> Presets needs { std.sys.Fs } fails { Broken } {
 }
 
 /// The imported OpenFilm visuals.
-pub fn assets(p: Place) -> Vec<Entry> needs { std.sys.Fs } fails { Broken } {
+pub fn assets(p: Place) -> Vec<Entry> needs { std.sys.Fs, std.tasks.Tasks } fails { Broken } {
     let rows = openfilm.read_assets(js.path.resolve(p.local, "openfilm")) catch { openfilm.Broken { why } => fail Broken { why } }
     [entry_of(row) for row in rows]
 }
@@ -185,11 +185,12 @@ pub fn clips(p: Place) -> Vec<Entry> needs { std.sys.Fs } fails { Broken } {
 }
 
 /// Everything but props, each take of a sound on its own: presets, sounds, clips, then OpenFilm.
-pub fn everything(p: Place, made: Presets) -> Vec<Entry> needs { std.sys.Fs, std.sys.Process } fails { Broken } {
+pub fn everything(p: Place, made: Presets) -> Vec<Entry> needs { std.sys.Fs, std.sys.Process, std.tasks.Tasks } fails { Broken } {
     let out = made.entries.clone()
-    out.append_move(sounds(p)?)
-    out.append_move(clips(p)?)
-    out.append_move(assets(p)?)
+    let found = std.tasks.for_n_bounded<std.Result<Vec<Entry>, Broken>>(3, 3) { i =>
+        if i == 0 { try sounds(p) } else if i == 1 { try clips(p) } else { try assets(p) }
+    }
+    for part in move found { out.append_move(part?) }
     out
 }
 

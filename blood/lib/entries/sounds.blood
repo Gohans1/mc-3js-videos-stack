@@ -91,8 +91,6 @@ priv fn sound_entry(name: str, wave: Wave, row: std.json.Value, length: f64, sou
     let words: Vec<(str, str)> = [("license", licence.clone()), ("licenseUrl", openfilm.text(row, "licenseUrl")), ("url", if lower(url).starts_with("http://") || lower(url).starts_with("https://") { url } else { "" }), ("origin", openfilm.text(row, "origin")), ("source", source.clone()), ("file", file.clone())]
     for pair in words { if !pair.1.is_empty() { o.push(pair.0, std.json.Value.Str { value: pair.1.clone() }) } }
     if claimed { o.push("contentId", std.json.Value.Bool { value: true }) }
-    if member_list(row, "heard") is .Some(heard) { o.push("heard", heard) }
-    if member_list(row, "tags") is .Some(tags) { o.push("tags", tags) }
     let notes: Vec<str> = []
     if is_credit_licence(licence) { notes.push("credit: $licence") } else if is_code_licence(licence) { notes.push("credit the mod: $licence") }
     if claimed { notes.push("YouTube Content ID: claimed if uploaded") }
@@ -113,25 +111,47 @@ priv fn sound_entry(name: str, wave: Wave, row: std.json.Value, length: f64, sou
     }
 }
 
-priv fn member_list(row: std.json.Value, key: str) -> Option<std.json.Value> {
-    let v = js.json.get(row, key)
-    if v.is_array() { .Some(v) } else { .None }
+@derive(std.Json)
+priv struct Length { seconds: Option<f64> = .None }
+
+/// What is read of one folder of the vault, each on its own thread.
+priv enum Part { Files { files: Map<str, Wave> }, Rows { rows: std.json.Value }, Lengths { lengths: Map<str, f64> } }
+
+/// `PEAKS.json` is by far the largest file, so its loudness curves are skipped unread.
+priv fn lengths_in(p: Place, path: str) -> Map<str, f64> needs { std.sys.Fs } fails { Broken } {
+    let out: Map<str, f64> = Map.new()
+    if !is_there(path) { return out }
+    let text = read_text(p, path)?
+    if (try std.json.decode<Map<str, Length>>(text)) is .Ok(known) {
+        for row in known.entries() { if row.1.seconds is .Some(s) { if s > 0.0 { out.insert(row.0.clone(), s) } } }
+        return out
+    }
+    if read_object(p, path)? is .Object { keys, values } {
+        for i in 0..keys.len() { if js.json.number(values.get(i), "seconds") is .Some(s) { if s > 0.0 { out.insert(keys.get(i).clone(), s) } } }
+    }
+    out
+}
+
+priv fn part_of(p: Place, dir: str, which: u64) -> Part needs { std.sys.Fs } fails { Broken } {
+    if which == 0 { return Part.Files { files: waves(dir, false) } }
+    if which == 1 { return Part.Rows { rows: read_object(p, js.path.resolve(dir, "SOURCES.json"))? } }
+    Part.Lengths { lengths: lengths_in(p, js.path.resolve(dir, "PEAKS.json"))? }
 }
 
 /// Every sound the caller can name: its film's own first, then the vault's.
-pub fn sounds(p: Place) -> Vec<Entry> needs { std.sys.Fs, std.sys.Process } fails { Broken } {
+pub fn sounds(p: Place) -> Vec<Entry> needs { std.sys.Fs, std.sys.Process, std.tasks.Tasks } fails { Broken } {
     let conf = film_config(p)?
     let rows: Map<str, std.json.Value> = Map.new()
     let lengths: Map<str, f64> = Map.new()
     let vault: Map<str, Wave> = Map.new()
-    for dir in vault_dirs(p, conf) {
-        if read_object(p, js.path.resolve(dir, "SOURCES.json"))? is .Object { keys, values } {
-            for i in 0..keys.len() { rows.insert(keys.get(i).clone(), values.get(i).clone()) }
+    let dirs = vault_dirs(p, conf)
+    let parts = std.tasks.for_n_bounded<std.Result<Part, Broken>>(dirs.len() * 3, 6) { i => try part_of(p, dirs[i / 3], i % 3) }
+    for part in move parts {
+        match part? {
+            .Files { files } => { for row in files.entries() { vault.insert(row.0.clone(), row.1.clone()) } },
+            .Rows { rows: own } => { if own is .Object { keys, values } { for i in 0..keys.len() { rows.insert(keys.get(i).clone(), values.get(i).clone()) } } },
+            .Lengths { lengths: own } => { for row in own.entries() { lengths.insert(row.0.clone(), row.1) } },
         }
-        if read_object(p, js.path.resolve(dir, "PEAKS.json"))? is .Object { keys, values } {
-            for i in 0..keys.len() { if js.json.number(values.get(i), "seconds") is .Some(s) { if s > 0.0 { lengths.insert(keys.get(i).clone(), s) } } }
-        }
-        for found in waves(dir, false).entries() { vault.insert(found.0.clone(), found.1.clone()) }
     }
     let nothing = std.json.object().finish()
     let out: Vec<Entry> = []
@@ -185,6 +205,11 @@ priv fn own_sounds(p: Place, conf: std.json.Value, rows: Map<str, std.json.Value
         let source = openfilm.text(js.json.get(own_rows, name), "source")
         let x = sound_entry(name, wave, row, seconds(wave.path), source, js.path.posix(js.path.relative(p.film, wave.path)))
         if x.text("origin").is_empty() { x.data = openfilm.with(x.data, "origin", std.json.Value.Str { value: x.origin() }) }
+        // What was heard in a sound is read of the film's own files only, as in Studio's library.
+        for key in ["heard", "tags"] {
+            let said = js.json.get(js.json.get(own_rows, name), key)
+            if said.is_array() { x.data = openfilm.with(x.data, key, said) }
+        }
         x.src = "this-film"
         out.push(x)
     }
@@ -203,19 +228,20 @@ pub fn loudness(p: Place, x: Entry) -> Option<(f64, Vec<f64>)> needs { std.sys.F
 }
 
 test "vault rows, folders and headers make one list, and a film's own come first" {
-    provide { std.sys.MemFs, std.sys.SystemProcess } {
+    provide { std.sys.MemFs, std.sys.SystemProcess, std.tasks.Tasks = std.tasks.PoolTasks } {
         for dir in ["C:\\r\\vault\\sound\\sfx\\foley", "C:\\r\\vault\\mc-sound\\mc\\mobs", "C:\\r\\film\\sound\\sfx\\sfx\\hits"] { std.sys.Fs.make_dir_all(dir)? }
         let one_second = wav.sample(1, 8000, Vec.filled(8000, 100))
         std.sys.Fs.write("C:\\r\\vault\\sound\\sfx\\foley\\door.wav", one_second)?
         std.sys.Fs.write("C:\\r\\vault\\sound\\sfx\\foley\\door.ogg", [])?
         std.sys.Fs.write("C:\\r\\vault\\mc-sound\\mc\\mobs\\zombie.wav", one_second)?
         std.sys.Fs.write("C:\\r\\film\\sound\\sfx\\sfx\\hits\\thud.wav", one_second)?
-        std.sys.write_text("C:\\r\\vault\\sound\\SOURCES.json", "{\"door\":{\"title\":\"Door\",\"license\":\"CC BY 4.0\",\"source\":\"mixkit\",\"category\":\"doors\"}}")?
+        std.sys.write_text("C:\\r\\vault\\sound\\SOURCES.json", "{\"door\":{\"title\":\"Door\",\"license\":\"CC BY 4.0\",\"source\":\"mixkit\",\"category\":\"doors\",\"heard\":[\"a slam\"]}}")?
         std.sys.write_text("C:\\r\\vault\\mc-sound\\PEAKS.json", "{\"zombie\":{\"seconds\":2.5,\"step\":0.02,\"peaks\":[0.1,1]}}")?
         let p = Place { root: "C:\\r", local: "C:\\r\\vault", film: "C:\\r\\film" }
         let all = sounds(p)?
         assert ["${x.kind}/${x.cat}/${x.id} ${x.src} ${js.number(x.secs ?? 0.0)}" for x in all] == ["sfx/hits/thud this-film 1", "mc/mobs/zombie vault 2.5", "sfx/doors/door mixkit 1"]
         assert all[2].note == "credit: CC BY 4.0" && all[2].licence() == "credit" && all[2].text("file") == "vault/sound/sfx/foley/door.wav"
         assert loudness(p, all[1])? is .Some(_)
+        assert list(all[2].data, "heard").is_empty()
     }
 }

@@ -223,7 +223,7 @@ priv fn checkpoint(file: str, fingerprint: str) -> Vec<DualRow> needs { std.sys.
 
 /// Runs it; 0 when every case has an answer.
 pub fn dual(root: str, argv: Vec<str>) -> u8
-    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, std.sys.IoError } {
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt, std.sys.IoError } {
     let g = args.read(args.Rules { help: DUAL_HELP, options: ["--mode NAME", "--live", "--out PATH", "--max-seconds N", "--max-requests N", "--plan"], words: .Some(0) }, argv)?
     let max_seconds = args.number("--max-seconds", g.value("--max-seconds") ?? "600", args.Range { min: 1.0, max: 3600.0 })?
     let max_requests = args.number("--max-requests", g.value("--max-requests") ?? "1000", args.Range { min: 1.0, max: 5000.0, whole: true })?.to_u64()

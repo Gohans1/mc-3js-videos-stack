@@ -44,19 +44,19 @@ pub fn once(root: str, c: Case, mode: str) -> Row needs { std.sys.Clock, std.sys
     words.append_move(["--kind", c.kind.clone(), c.query.clone(), "-n", "5"])
     let said = find(root, words, CASE_SECONDS)
     let hits: Vec<Hit> = []
-    let trouble = said.trouble.clone()
-    if mode == "jev" { hits = read_hits("${said.out}\n${said.err}") } else if word_hits(said.out) is .Some(found) { hits = found } else { trouble = "$trouble\nCannot read keyword JSON" }
+    let trouble = ""
+    if mode == "jev" { hits = read_hits("${said.out}\n${said.err}") } else if word_hits(said.out) is .Some(found) { hits = found } else { trouble = "Cannot read keyword JSON" }
     let silent = mode == "jev" && hits.all { hit => hit.share.is_none() }
     let scored = match try score(c, mode, hits) {
         .Ok(s) => s
-        .Err(regex.Refused { why, .. }) => { trouble = "$trouble\naccept is no pattern: $why"; Score { verdict: "-", rank: -1, ok: false } }
+        .Err(regex.Refused { why, .. }) => { trouble = "accept is no pattern: $why"; Score { verdict: "-", rank: -1, ok: false } }
     }
     let row = Row {
         id: c.id.clone(), kind: c.kind.clone(), lang: c.lang.clone(), style: c.style.clone(), query: c.query.clone(), accept: c.accept.clone()
         mode: mode.clone(), hits, verdict: scored.verdict, rank: scored.rank, ok: scored.ok, secs: seconds_since(start)
     }
     if !said.ok || silent || !trouble.is_empty() {
-        let lines = "${said.err}\n${said.out}\n$trouble".trim().split("\n")
+        let lines = "${said.trouble}\n${said.err}\n${said.out}\n$trouble".trim().split("\n")
         let from = lines.len() - std.num.min(lines.len(), 4)
         row.err = .Some(js.text.take(std.text.join([lines[i].clone() for i in from..lines.len()], " | "), 600))
     }
