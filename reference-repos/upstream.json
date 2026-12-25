@@ -863,6 +863,871 @@
     "note": "Five commits after release v1.0.5 (bd53f56f)."
   },
   {
+    "repository": "https://github.com/Zicore/swash",
+    "branch": "main",
+    "commit": "339d120f44c268ef43c3d9b30b94b7cc63fcadc8",
+    "commitDate": "2026-12-18",
+    "release": "no release; package.json 0.1.0",
+    "upstreamPaths": [
+      "src/sim/Water.ts",
+      "src/sim/water.wgsl",
+      "src/sim/surf.wgsl",
+      "src/ocean/seaSample.ts",
+      "src/ocean/longwaves.ts"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/shore/"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Category shore: breaking and run-up. Steps forward: saved states and replay. Fix the number of small steps in step(); upstream takes it from late GPU answers."
+  },
+  {
+    "repository": "https://github.com/Zicore/swash",
+    "branch": "main",
+    "commit": "339d120f44c268ef43c3d9b30b94b7cc63fcadc8",
+    "commitDate": "2026-12-18",
+    "release": "no release; package.json 0.1.0",
+    "upstreamPaths": [
+      "src/shaders/foam.wgsl",
+      "src/render/foam/",
+      "src/render/underwater/optics.wgsl"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/ocean.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Categories sea and shore: how foam looks, and the colour of the water. One copy in ocean.ts, read by shore and underwater. At sea density is whitecap from ocean_slope and there is no drift."
+  },
+  {
+    "repository": "https://github.com/Zicore/swash",
+    "branch": "main",
+    "commit": "339d120f44c268ef43c3d9b30b94b7cc63fcadc8",
+    "commitDate": "2026-12-18",
+    "release": "no release; package.json 0.1.0",
+    "upstreamPaths": [
+      "src/sim/Sand.ts",
+      "src/sim/sand/",
+      "src/sim/SolidMap.ts",
+      "src/shaders/sand.wgsl",
+      "src/shaders/noise.wgsl"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/shore/"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Category shore: wetness only. Digging is not wanted, but Tools.ts and law.ts must come along with an empty list: the sand does not build without them."
+  },
+  {
+    "repository": "https://github.com/Zicore/swash",
+    "branch": "main",
+    "commit": "339d120f44c268ef43c3d9b30b94b7cc63fcadc8",
+    "commitDate": "2026-12-18",
+    "release": "no release; package.json 0.1.0",
+    "upstreamPaths": [
+      "src/render/materials/",
+      "src/render/sand/",
+      "src/render/common.wgsl",
+      "src/render/wgsl.ts",
+      "src/render/SkyOcclusion.ts",
+      "src/render/FarMap.ts"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/shore/"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Category shore: how water and sand are drawn."
+  },
+  {
+    "repository": "https://github.com/Zicore/swash",
+    "branch": "main",
+    "commit": "339d120f44c268ef43c3d9b30b94b7cc63fcadc8",
+    "commitDate": "2026-12-18",
+    "release": "no release; package.json 0.1.0",
+    "upstreamPaths": [
+      "src/ocean/WindWaves.ts",
+      "src/ocean/spectrum.ts",
+      "src/ocean/windwaves.wgsl",
+      "src/ocean/mips.wgsl",
+      "src/shaders/ocean.wgsl",
+      "src/render/Patches.ts",
+      "lab/ocean/main.ts",
+      "lab/ocean/sea.wgsl"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/ocean.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Category sea: the one wave system, its mesh and how it is drawn. Our settings, which every result depends on: size 256; cascades 4; two layouts, PATCHES 400/61.7/10.13/1.637 m with cutoff 400, and 2400/230/22.3/2.17 m with cutoff 1000 for swell, more than 15 m/s and high aerials; TURNS 0.37/-0.61/1.12/-1.43; FINEST 3; LOOP_SECONDS 1024; depth 200; film 0; spread 1; choppiness 1; whitecaps 1; direction 1.270796; seed 1; fetch 80 km at 2, 3, 8 and 15 m/s, 500 km at 20 m/s; swell width 0.16 in ln k, swell spread 12 degrees. Upstream has 3 cascades, cutoff 8, depth 12, film 0.8, spread 0.75, fetch 0. Ours: swell in initial_amplitude, foam breaking down to the first tile with texels of 0.25 m or less and kept in saved states, gust travel from the wind curve and gusts in the light only, curve of the earth and boxes of Patches from the height of the sea. Keep our Jerlov colours. The lab's sky, sand, long waves and foam_cover are stand-ins."
+  },
+  {
+    "repository": "https://github.com/Zicore/swash",
+    "branch": "main",
+    "commit": "339d120f44c268ef43c3d9b30b94b7cc63fcadc8",
+    "commitDate": "2026-12-18",
+    "release": "no release; package.json 0.1.0",
+    "upstreamPaths": [
+      "src/shaders/ocean.wgsl"
+    ],
+    "ourPaths": [
+      "packages/film-physics/src/float.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Category float: ocean_hash and ocean_blend again on the processor, so that boats read the drawn sea. If upstream changes the blending, change the reader with it."
+  },
+  {
+    "repository": "https://github.com/Zicore/swash",
+    "branch": "main",
+    "commit": "339d120f44c268ef43c3d9b30b94b7cc63fcadc8",
+    "commitDate": "2026-12-18",
+    "release": "no release; package.json 0.1.0",
+    "upstreamPaths": [
+      "src/world/rocks/rock.wgsl",
+      "src/world/rocks/rockMaterial.ts"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/shore/"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Category shore: wetting of stones only (rock_wet_band, rock_wet_poured, rock_wet_carried, rock_soaked)."
+  },
+  {
+    "repository": "https://github.com/Zicore/swash",
+    "branch": "main",
+    "commit": "339d120f44c268ef43c3d9b30b94b7cc63fcadc8",
+    "commitDate": "2026-12-18",
+    "release": "no release; package.json 0.1.0",
+    "upstreamPaths": [
+      "src/world/scenes/",
+      "src/sim/World.ts"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/shore/"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Category shore: the solver needs the ten scene names of the place (see types.ts), and a run-in, because the swell grows for 6 s."
+  },
+  {
+    "repository": "https://github.com/Zicore/swash",
+    "branch": "main",
+    "commit": "339d120f44c268ef43c3d9b30b94b7cc63fcadc8",
+    "commitDate": "2026-12-18",
+    "release": "no release; package.json 0.1.0",
+    "upstreamPaths": [
+      "lab/ocean/steps/statistics.mjs",
+      "lab/ocean/steps/slopes.mjs",
+      "lab/water/tests.ts"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/ocean.ts",
+      "packages/film-stage/src/shore/"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Tests for the categories sea and shore."
+  },
+  {
+    "repository": "https://github.com/Zicore/swash",
+    "branch": "main",
+    "commit": "339d120f44c268ef43c3d9b30b94b7cc63fcadc8",
+    "commitDate": "2026-12-18",
+    "release": "no release; package.json 0.1.0",
+    "upstreamPaths": [
+      "lab/sky/truth.json"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/atmosphere.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Check numbers for the brightness of the sky."
+  },
+  {
+    "repository": "https://github.com/Zicore/swash",
+    "branch": "main",
+    "commit": "339d120f44c268ef43c3d9b30b94b7cc63fcadc8",
+    "commitDate": "2026-12-18",
+    "release": "no release; package.json 0.1.0",
+    "upstreamPaths": [
+      "src/render/underwater/",
+      "src/render/Caustics.ts",
+      "src/render/materials/water.wgsl",
+      "src/render/View.ts"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/underwater.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Category underwater. From water.wgsl only the branch face < 0; View.ts as example for the hooks. At sea: still level with a virtual light plane 4 m down, all waves only in under_level (six steps) and caustic_ripple with ocean_attenuation(200,0,1), slope, current and foam zero, light pattern without the clamp to the beach. Seed the drops; water level at the camera without delay; bubbles and specks from seed and age; shaft noise from the film frame. Add a shadow-map test to the shafts, as shadow * pattern - 1."
+  },
+  {
+    "repository": "https://github.com/Zicore/swash",
+    "branch": "main",
+    "commit": "339d120f44c268ef43c3d9b30b94b7cc63fcadc8",
+    "commitDate": "2026-12-18",
+    "release": "no release; package.json 0.1.0",
+    "upstreamPaths": [
+      "src/physics/waterForces.ts",
+      "src/physics/hull.ts",
+      "src/physics/math.ts"
+    ],
+    "ourPaths": [
+      "packages/film-physics/src/float.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Category float: small bodies."
+  },
+  {
+    "repository": "https://github.com/Zicore/swash",
+    "branch": "main",
+    "commit": "339d120f44c268ef43c3d9b30b94b7cc63fcadc8",
+    "commitDate": "2026-12-18",
+    "release": "no release; package.json 0.1.0",
+    "upstreamPaths": [
+      "src/render/sky/"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/atmosphere.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Category sky: WGSL example of the air model. cloud-atlas is the source."
+  },
+  {
+    "repository": "https://github.com/Zicore/swash",
+    "branch": "main",
+    "commit": "339d120f44c268ef43c3d9b30b94b7cc63fcadc8",
+    "commitDate": "2026-12-18",
+    "release": "no release; package.json 0.1.0",
+    "upstreamPaths": [
+      "docs/notes/look-targets.md"
+    ],
+    "ourPaths": [
+      "skill-data/lighting/references/"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Beach brightness table for checking pictures."
+  },
+  {
+    "repository": "https://github.com/Michalogene/cloud-atlas",
+    "branch": "main",
+    "commit": "e0efbc899cf996c4cdf45708d9039d5cec9cf498",
+    "commitDate": "2026-12-23",
+    "release": "no release; package.json 2.0.0",
+    "upstreamPaths": [
+      "src/shaders/atmosphereGLSL.ts",
+      "src/weather/AtmosphereLuts.ts"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/atmosphere.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Category sky. Rewrite GLSL as WGSL."
+  },
+  {
+    "repository": "https://github.com/Michalogene/cloud-atlas",
+    "branch": "main",
+    "commit": "e0efbc899cf996c4cdf45708d9039d5cec9cf498",
+    "commitDate": "2026-12-23",
+    "release": "no release; package.json 2.0.0",
+    "upstreamPaths": [
+      "src/shaders/cloudFieldGLSL.ts",
+      "src/shaders/skyscapeCloudShader.ts",
+      "src/shaders/skyCompositeShader.ts",
+      "src/shaders/cloudShader.ts",
+      "src/weather/CloudTextures.ts",
+      "src/weather/VolumetricCloudSystem.ts",
+      "src/weather/WeatherSystem.ts",
+      "src/sky/SkyRecipe.ts",
+      "src/types.ts"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/clouds.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Category sky. From cloudShader.ts only FULLSCREEN_VERTEX_SHADER and CUBE_TO_EQUIRECT_FRAGMENT_SHADER; the noise is in CloudTextures.ts. In every pass the march ends at the scene distance, in km along the ray, and its last piece is counted. No thinning near the lens, no rain block, no SKYSCAPE_RESOLVE_FRAGMENT_SHADER. A fixed number of equal passes, offsets from 0, cloud drift from the wind curve."
+  },
+  {
+    "repository": "https://github.com/Michalogene/cloud-atlas",
+    "branch": "main",
+    "commit": "e0efbc899cf996c4cdf45708d9039d5cec9cf498",
+    "commitDate": "2026-12-23",
+    "release": "no release; package.json 2.0.0",
+    "upstreamPaths": [
+      "src/export/SkyExporter.ts",
+      "src/scene/CloudEngine.ts"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/sky-light.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Category sky: HDR export. From CloudEngine.ts captureEquirectangularHDR and the order of passes; not renderConvergedFrames, which keeps its offsets from earlier frames. Replace the sea in the lower half, divide the exposure out, leave the sun disc out: the sun is a light of its own."
+  },
+  {
+    "repository": "https://github.com/Michalogene/cloud-atlas",
+    "branch": "main",
+    "commit": "e0efbc899cf996c4cdf45708d9039d5cec9cf498",
+    "commitDate": "2026-12-23",
+    "release": "no release; package.json 2.0.0",
+    "upstreamPaths": [
+      "public/volumes/"
+    ],
+    "ourPaths": [],
+    "kind": "copied",
+    "status": "proposed",
+    "note": "CC0 clouds for the asset shelf, only when a film needs one."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/AllWeatherJS",
+    "branch": "main",
+    "commit": "e93a83d03d4cf1432a5467630a65eb8650011d20",
+    "commitDate": "2026-12-23",
+    "release": "no release; package.json 0.3.0",
+    "upstreamPaths": [
+      "src/weather/lightning.js",
+      "src/weather/channel.js",
+      "src/weather/strikes.js",
+      "src/directed-strikes.js"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/storm.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Category storm: lightning. Brightness from strokeAt in lightning.js, not envelope() in strikes.js. Number and times of repeats from our evaluateStrikeEnvelope. Keep our thunder delay."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/AllWeatherJS",
+    "branch": "main",
+    "commit": "e93a83d03d4cf1432a5467630a65eb8650011d20",
+    "commitDate": "2026-12-23",
+    "release": "no release; package.json 0.3.0",
+    "upstreamPaths": [
+      "src/storm-front.js"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/storm.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Category storm: arriving front."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/AllWeatherJS",
+    "branch": "main",
+    "commit": "e93a83d03d4cf1432a5467630a65eb8650011d20",
+    "commitDate": "2026-12-23",
+    "release": "no release; package.json 0.3.0",
+    "upstreamPaths": [
+      "src/clouds/curtain.js",
+      "src/weather/column.js",
+      "src/clouds/march.js"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/clouds.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Category storm: far rain. From march.js only lightDischarge and the rainbow. groundShower reads a map stored with the cloud shadows; draw it for every frame."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/AllWeatherJS",
+    "branch": "main",
+    "commit": "e93a83d03d4cf1432a5467630a65eb8650011d20",
+    "commitDate": "2026-12-23",
+    "release": "no release; package.json 0.3.0",
+    "upstreamPaths": [
+      "src/clouds/sunbeams.js"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/clouds.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Category sky: sunWindow, the beams outdoors. Must read the one cloud shadow map. Set its lengths again: they fit clouds at 307 m."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/AllWeatherJS",
+    "branch": "main",
+    "commit": "e93a83d03d4cf1432a5467630a65eb8650011d20",
+    "commitDate": "2026-12-23",
+    "release": "no release; package.json 0.3.0",
+    "upstreamPaths": [
+      "src/clouds/shadows.js"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/clouds.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Ground, trees and air read the same cloud shadow map. The pass itself comes from Solstice; this one reuses old maps."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/WateryJS",
+    "branch": "main",
+    "commit": "cd086ac66964af238492094f6928974b7ae48015",
+    "commitDate": "2026-12-24",
+    "release": "96 commits after v0.8.4",
+    "upstreamPaths": [
+      "src/offshore/probes.js",
+      "src/offshore/spectrum.js",
+      "src/offshore/hull.js",
+      "src/offshore/vessel.js",
+      "src/offshore/contact-field.js",
+      "src/offshore/spray.js",
+      "src/offshore/random.js",
+      "src/lagoon/fft.js"
+    ],
+    "ourPaths": [
+      "packages/film-physics/src/float.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Category float. From probes.js only the method; waves, grid and blending are those of our sea. From spectrum.js only oceanConjugate and oceanPressure. The ship stands still upstream; our adapter moves it, and vx, vz include the flow. Bring the tests buoyancy-presets, vessel, ship-contact and roll along and rewrite ocean-probes for our waves."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/WateryJS",
+    "branch": "main",
+    "commit": "cd086ac66964af238492094f6928974b7ae48015",
+    "commitDate": "2026-12-24",
+    "release": "96 commits after v0.8.4",
+    "upstreamPaths": [
+      "src/skiff/craft.js",
+      "src/skiff/hull.js",
+      "src/skiff/voyage.js",
+      "src/skiff/waves.js"
+    ],
+    "ourPaths": [
+      "packages/film-physics/src/float.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Category float: small boats. They ask only for the height of the water, from our reader. From waves.js only mulberry, smoothstep and valueNoise. Bring the tests motion and r02 along."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/WateryJS",
+    "branch": "main",
+    "commit": "cd086ac66964af238492094f6928974b7ae48015",
+    "commitDate": "2026-12-24",
+    "release": "96 commits after v0.8.4",
+    "upstreamPaths": [
+      "src/offshore/bow-wave.js",
+      "src/skiff/wake.js"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/ocean.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Category float: bow wave and wake. The wake foam steps forward: bake it with the boat. Bring the test bow-wave along."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/WateryJS",
+    "branch": "main",
+    "commit": "cd086ac66964af238492094f6928974b7ae48015",
+    "commitDate": "2026-12-24",
+    "release": "96 commits after v0.8.4",
+    "upstreamPaths": [
+      "src/skiff/surface.js",
+      "src/offshore/ocean-shader.js",
+      "demo/offshore/form.js"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/ocean.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Category float: how wake and hull map are drawn (seaFieldHeight, seaFieldShade), and an example of a hull."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/WateryJS",
+    "branch": "main",
+    "commit": "cd086ac66964af238492094f6928974b7ae48015",
+    "commitDate": "2026-12-24",
+    "release": "96 commits after v0.8.4",
+    "upstreamPaths": [
+      "src/swash/solver.js",
+      "src/swash/waves.js"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/shore/"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Category shore: fixed run-in, stored state, replay with a limit."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/WateryJS",
+    "branch": "main",
+    "commit": "cd086ac66964af238492094f6928974b7ae48015",
+    "commitDate": "2026-12-24",
+    "release": "96 commits after v0.8.4",
+    "upstreamPaths": [
+      "demo/mangrove/flotsam.js"
+    ],
+    "ourPaths": [
+      "packages/film-physics/src/float.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Category float: leaves on paths traced once, a function of time."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/WateryJS",
+    "branch": "main",
+    "commit": "cd086ac66964af238492094f6928974b7ae48015",
+    "commitDate": "2026-12-24",
+    "release": "96 commits after v0.8.4",
+    "upstreamPaths": [
+      "src/reach.js",
+      "src/current.js",
+      "src/stone-head.js",
+      "src/stone-current.js",
+      "src/shedding.js",
+      "src/foam-paths.js",
+      "src/shore-field.js",
+      "src/wake-field.js",
+      "src/foam-drift.js",
+      "src/pass.js",
+      "src/textures.js"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/river-flow.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Category river: current, level, foam and whirls round stones, for createRiverWater. From pass.js only vertexShader and bandTimes. Slots of contact.js stay empty. Two passes a frame. Bring the tests reach, current, stone-head, shedding, foam and drainage along."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/WateryJS",
+    "branch": "main",
+    "commit": "cd086ac66964af238492094f6928974b7ae48015",
+    "commitDate": "2026-12-24",
+    "release": "96 commits after v0.8.4",
+    "upstreamPaths": [
+      "src/droplets.js"
+    ],
+    "ourPaths": [],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Doubtful: drops of a waterfall as a function of time."
+  },
+  {
+    "repository": "https://github.com/apekshik/anywater",
+    "branch": "main",
+    "commit": "071bc0677d5ba1b7ea256d70b07f2433492bf678",
+    "commitDate": "2026-12-21",
+    "release": "2 commits after v0.2.0",
+    "upstreamPaths": [
+      "shoreline/bake.py",
+      "shoreline/front.py",
+      "shoreline/drainage.py",
+      "shoreline/retention.js",
+      "shoreline/README.md"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/shore/"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Category shore: how to bake a beach loop."
+  },
+  {
+    "repository": "https://github.com/apekshik/anywater",
+    "branch": "main",
+    "commit": "071bc0677d5ba1b7ea256d70b07f2433492bf678",
+    "commitDate": "2026-12-21",
+    "release": "2 commits after v0.2.0",
+    "upstreamPaths": [
+      "shoreline/impact/"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/shore/"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Category shore: spray at rocks as stored flights, drawn at any moment."
+  },
+  {
+    "repository": "https://github.com/apekshik/anywater",
+    "branch": "main",
+    "commit": "071bc0677d5ba1b7ea256d70b07f2433492bf678",
+    "commitDate": "2026-12-21",
+    "release": "2 commits after v0.2.0",
+    "upstreamPaths": [
+      "README.md"
+    ],
+    "ourPaths": [
+      "packages/film-physics/src/float.ts",
+      "packages/film-stage/src/camera.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Category float: camera on a virtual hull, described in the README."
+  },
+  {
+    "repository": "https://github.com/apekshik/anywater",
+    "branch": "main",
+    "commit": "071bc0677d5ba1b7ea256d70b07f2433492bf678",
+    "commitDate": "2026-12-21",
+    "release": "2 commits after v0.2.0",
+    "upstreamPaths": [
+      "film/recordings/breakwater.flac",
+      "film/recordings/bubbles.flac",
+      "film/recordings/surge.flac"
+    ],
+    "ourPaths": [],
+    "kind": "copied",
+    "status": "proposed",
+    "note": "CC0 recordings for the sound shelf. Fetch the originals from Freesound: 384360, 705058, 705057."
+  },
+  {
+    "repository": "https://github.com/lovisdotio/cloud-lab",
+    "branch": "main",
+    "commit": "ca81df11147cdfc32b9a65cac83fc8c7dc6e5ba3",
+    "commitDate": "2026-12-14",
+    "release": "no release; package.json 1.0.0",
+    "upstreamPaths": [
+      "engine/bake.glsl",
+      "engine/index.mjs"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/vdb.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Category cloud-light-cache."
+  },
+  {
+    "repository": "https://github.com/lovisdotio/cloud-lab",
+    "branch": "main",
+    "commit": "ca81df11147cdfc32b9a65cac83fc8c7dc6e5ba3",
+    "commitDate": "2026-12-14",
+    "release": "no release; package.json 1.0.0",
+    "upstreamPaths": [
+      "engine/trace.glsl"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/clouds.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Category sky: how it cuts fine cloud edges."
+  },
+  {
+    "repository": "https://github.com/karanganesan/ocean-live",
+    "branch": "main",
+    "commit": "8b25939f3894a9476b4d7e9b4b8006c21fc2059b",
+    "commitDate": "2026-12-18",
+    "release": null,
+    "upstreamPaths": [
+      "src/plume.hex"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/underwater.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Category underwater: bubbles worked out from seed and age."
+  },
+  {
+    "repository": "https://github.com/karanganesan/ocean-live",
+    "branch": "main",
+    "commit": "8b25939f3894a9476b4d7e9b4b8006c21fc2059b",
+    "commitDate": "2026-12-18",
+    "release": null,
+    "upstreamPaths": [
+      "src/earline.hex",
+      "src/waterline.hex"
+    ],
+    "ourPaths": [],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Mixing rule: each ear crosses the surface at its own moment. No target file chosen yet."
+  },
+  {
+    "repository": "https://github.com/Noniv/abyssal-garden",
+    "branch": "main",
+    "commit": "a596354eff400d458bc2aeb9bdf5e0a9734b2bcf",
+    "commitDate": "2026-11-14",
+    "release": null,
+    "upstreamPaths": [
+      "source/src/shaders.js"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/underwater.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Category underwater: W_RAYS asks the sun's shadow map at every step. Never copy caus() or W_WATER, unclear licence. Also copied in gokayfem/shader-skills, worlds/dive."
+  },
+  {
+    "repository": "https://github.com/SamG-Coder/solstice",
+    "branch": "main",
+    "commit": "7f12a9e7e22088c67099092ba39b46b3bca509d1",
+    "commitDate": "2026-11-16",
+    "release": "no release; Cargo.toml 0.2.0",
+    "upstreamPaths": [
+      "crates/solstice-render/src/wind.rs",
+      "crates/solstice-render/src/particles/reference.rs",
+      "crates/solstice-render/shaders/common/wind.wgsl",
+      "crates/solstice-render/shaders/common/noise.wgsl",
+      "crates/solstice-render/shaders/wind/field.wgsl"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/wind.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Category wind. From reference.rs only gradient_noise. Distance travelled comes from the wind curve, not added up. Also copied in gokayfem/shader-skills, worlds/landscape-engine."
+  },
+  {
+    "repository": "https://github.com/SamG-Coder/solstice",
+    "branch": "main",
+    "commit": "7f12a9e7e22088c67099092ba39b46b3bca509d1",
+    "commitDate": "2026-11-16",
+    "release": "no release; Cargo.toml 0.2.0",
+    "upstreamPaths": [
+      "crates/solstice-render/shaders/clouds/shadow.wgsl"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/clouds.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Category sky: cloud shadows on the ground. Only the loop, and only exp(-depth); density comes from cloud-atlas."
+  },
+  {
+    "repository": "https://github.com/SamG-Coder/solstice",
+    "branch": "main",
+    "commit": "7f12a9e7e22088c67099092ba39b46b3bca509d1",
+    "commitDate": "2026-11-16",
+    "release": "no release; Cargo.toml 0.2.0",
+    "upstreamPaths": [
+      "crates/solstice-render/shaders/rain/rings.wgsl",
+      "crates/solstice-render/shaders/common/math.wgsl"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/ocean.ts",
+      "packages/film-stage/src/nature.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Category sea: rain rings on sea and river. From math.wgsl only the random numbers."
+  },
+  {
+    "repository": "https://github.com/SamG-Coder/solstice",
+    "branch": "main",
+    "commit": "7f12a9e7e22088c67099092ba39b46b3bca509d1",
+    "commitDate": "2026-11-16",
+    "release": "no release; Cargo.toml 0.2.0",
+    "upstreamPaths": [
+      "crates/solstice-render/shaders/common/atmosphere.wgsl",
+      "crates/solstice-render/shaders/sky/luts.wgsl"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/atmosphere.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Category sky: WGSL example of the air model. cloud-atlas is the source."
+  },
+  {
+    "repository": "https://github.com/SamG-Coder/solstice",
+    "branch": "main",
+    "commit": "7f12a9e7e22088c67099092ba39b46b3bca509d1",
+    "commitDate": "2026-11-16",
+    "release": "no release; Cargo.toml 0.2.0",
+    "upstreamPaths": [
+      "crates/solstice-render/src/lightning.rs"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/storm.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Category storm: second opinion on brightness and stroke timing."
+  },
+  {
+    "repository": "https://github.com/MengTo/Skills",
+    "branch": "main",
+    "commit": "e822e1e038c94172ed35ecf986c81249795bb7a8",
+    "commitDate": "2026-12-21",
+    "release": null,
+    "upstreamPaths": [
+      "agent-skills/3d/3d-ultra-realistic-water/assets/creek-optics.mjs",
+      "agent-skills/3d/3d-ultra-realistic-water/assets/ocean.mjs",
+      "agent-skills/3d/3d-ultra-realistic-water/references/creek.md",
+      "agent-skills/3d/3d-ultra-realistic-water/references/ocean.md"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/river-flow.ts",
+      "packages/film-physics/src/float.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Creek checklist, and undoing the sideways movement before asking for a wave's height. No code: WateryJS and our river are better."
+  },
+  {
+    "repository": "https://github.com/MengTo/Skills",
+    "branch": "main",
+    "commit": "e822e1e038c94172ed35ecf986c81249795bb7a8",
+    "commitDate": "2026-12-21",
+    "release": null,
+    "upstreamPaths": [
+      "agent-skills/3d/3d-harbour-water/demo/assets/harbour-water.js"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/nature.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "A wake that follows the boat's path; streaks of lamps as wide as the lamp. For createRiverWater."
+  },
+  {
+    "repository": "https://github.com/MengTo/Skills",
+    "branch": "main",
+    "commit": "e822e1e038c94172ed35ecf986c81249795bb7a8",
+    "commitDate": "2026-12-21",
+    "release": null,
+    "upstreamPaths": [
+      "agent-skills/game-combat/water-crystal-skill-vfx/assets/tide-crystal.mjs"
+    ],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "Judged and left: a stepped magic effect. Only its torn, clear crown of water is worth a look for createWaterSplashes."
+  },
+  {
+    "repository": "https://github.com/NVlabs/nanolize",
+    "branch": "main",
+    "commit": "1eabee609a29f047d9212e2050ff4a72708984c3",
+    "commitDate": "2026-12-24",
+    "release": "0.1.0",
+    "upstreamPaths": [
+      "nano-code2video/harness/kit/cards/sky.md"
+    ],
+    "ourPaths": [
+      "skill-data/lighting/"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Check numbers for a sky. From the author's own renders, not from photographs."
+  },
+  {
     "repository": "https://github.com/dimforge/rapier",
     "branch": "master",
     "commit": "b716d375efc0201003f0cd9ef7168eee0b62c177",

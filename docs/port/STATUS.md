@@ -32,8 +32,8 @@ The owner listed 25 entries to study. Each gets a file in `reference-repos/`; ma
 
 | Survey | Repositories | State |
 | --- | --- | --- |
-| refs-water-sky | Zicore/swash, karanganesan/ocean-live, apekshik/anywater, lovisdotio/cloud-lab, Michalogene/cloud-atlas, maxliebscher WateryJS and AllWeatherJS | survey fixed after round 3 on t3/survey-water-sky-references (971e62e9); seat B finished; seat A round 4: 1 blocker (clouds against scene depth), both seats finished; last fix running, then merge |
-| refs-nature-vfx | SamG-Coder/ProcThreeTree, the other maxliebscher repositories, 00vchannel/00GameDevs-VFX-Library, kevintngo/vfx-forge, sdf-worlds | survey done on t3/survey-threejs-vfx-repos (b4a342bf), nine categories: fire, trees, rock, moss, food, explosions, lightning, gaits, bridges and walls. vfx-forge never drew a picture here. Version records and coverage added; round 1: seat A 2 blockers (seat finished), seat B 3 (data licences, false "none" claims, version list); all fixed in b4a342bf; fresh seat B round 2 running |
+| refs-water-sky | Zicore/swash, karanganesan/ocean-live, apekshik/anywater, lovisdotio/cloud-lab, Michalogene/cloud-atlas, maxliebscher WateryJS and AllWeatherJS | **passed and merged** (987185bd; seat A 5, 3, 4, 1 blockers, seat B 5, 0). Categories in the table below. Nothing in it has been drawn yet: heights, swell and cloud rules are calculated |
+| refs-nature-vfx | SamG-Coder/ProcThreeTree, the other maxliebscher repositories, 00vchannel/00GameDevs-VFX-Library, kevintngo/vfx-forge, sdf-worlds | survey done on t3/survey-threejs-vfx-repos (b4a342bf), nine categories: fire, trees, rock, moss, food, explosions, lightning, gaits, bridges and walls. vfx-forge never drew a picture here. Version records and coverage added; round 1: seat A 2 blockers (seat finished), seat B 3 (data licences, false "none" claims, version list); all fixed in b4a342bf; round 2 seat B: 2 (bark shader left out, deer gait mislabelled), both seats finished; Pexels-measured data stays out; last fix running, then merge |
 | refs-engines | dimforge/rapier, voyager-so/physika, ycwdjb599-hub/ThreadFit, IanCadle/Gelatin, Simon8425/Bacuch-1565, meshy-dev/ThreeRT | survey done on t3/survey-physics-render-engines (66f51f43), six categories: path-traced shots, baked cloth, breaking solids, forest light, waterfall, parts three.js ships; round 1: seat A 5, seat B 2 (seat B finished); all fixed in 66f51f43; round 2 seat A: 2 (bonded solids method, distant crown light), both seats finished; last fix running, then merge |
 | refs-tools | MengTo/Skills, Jakubantalik/transitions.dev, DeepanshuMishraa/sheet, azakhary/humanoit, Bndrwe/bob, NVlabs/nanolize, Baku, gokayfem/shader-skills, gokayfem/glsl-studies | **passed and merged** (d29c2d89; seat A 6, 3, 2 blockers, seat B 6, 1). Categories, best first: craft-notes, studies-refresh, skin, hair-light, small-camera, baku-ready, baku-sims, effects-lessons; studio-motion belongs to blood-studio |
 
@@ -52,6 +52,16 @@ jasonkneen/sdf-worlds returns 404. The top of the list is confirmed; the bottom 
 | baku-sims | refs-tools 7 | film-stage volumetrics; whoever ports `vdb.ts` must also fix its fire colour, which depends on earlier frames | - | - | - |
 | effects-lessons | refs-tools 8 | film-stage surfaces and volumetrics | - | - | - |
 | studio-motion | refs-tools, transitions.dev | part of blood-studio, already sent to its worker | - | - | - |
+| wind | refs-water-sky 1 | gpu-core; must be ready before grass, trees and rain | - | - | - |
+| sea | refs-water-sky 2 | gpu-core, wind; a photographed sky until sky-air is done | - | - | - |
+| sky-air | refs-water-sky 3 | gpu-core, film-stage lights and shadows, an agreed brightness scale | - | - | - |
+| sky-clouds | refs-water-sky 4 | sky-air, wind, a film renderer that gives colour and depth for each of its pictures | - | - | - |
+| underwater | refs-water-sky 5 and 6 | sea, shadows, a post chain with two depths; at the shore also shore | - | - | - |
+| shore | refs-water-sky 6 | sea, shadows, a store for saved states agreed with film-physics | - | - | - |
+| storm | refs-water-sky 7 | sky-clouds; the bolt and its timing can start earlier | - | - | - |
+| float | refs-water-sky 8 | sea, blood-core, film-physics | - | - | - |
+| river | refs-water-sky 9 | film-stage water (`createRiverWater`) | - | - | - |
+| cloud-light-cache | refs-water-sky 10 | film-stage volumetrics, and only if found slow | - | - | - |
 
 ## Waiting on wave 0
 
