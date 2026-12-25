@@ -538,7 +538,7 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 
 ## `lookdev.ts`
 
-- **AIRPORT_CDL** AgX alone leaves sunlit white paint at mid grey. This lifts it to paper white with a camera's contrast; every area's exposure is set under it.
+- **AIRPORT_CDL** AgX alone leaves sunlit white paint at mid grey. This lifts it to paper white with a camera's contrast; every area's exposure is set under it. The small offset is a lens's flare: measured over all areas, real photographs keep their darkest hundredth at 0.04 of white, not at black (`tools/tones.py` in films/airport-world compares stills with the reference photographs).
 - **setupLookdev** The red film halo round lamps is off: these halls have dozens of bare lamps, digital cameras show no such halo, and a white lamp blooms white. `post.physicalHalation` brings it back.
 
 ## `materials.ts`
@@ -583,6 +583,7 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 
 ## `people.ts`
 
+- **blackCloth** The darkest cloth there is still gives back about 3 % of the light. The clothes in the Rocketbox pictures go down to nothing, which turns a black suit into a hole in the picture.
 - **hiVis** High-visibility waistcoat with two silver bands, painted over whatever the trunk wears.
 - **brightVest** The waistcoat Rocketbox workers already wear is a washed-out tan: its cloth becomes fluorescent, its silver bands stay.
 - **boots** Black safety boots.

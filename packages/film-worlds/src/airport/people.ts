@@ -1,3 +1,4 @@
+import { addMaterialHook } from "film-stage/material-hooks";
 import { type ActSpec, castPerson, type Cue, type Feet, motionLibrary, perform, type Performer } from "real-actor/perform";
 import { disposePersonClone } from "real-actor/person";
 import { dyeTop, matchSkinTone, paintClothes, type RgbColor, swapHead } from "real-actor/wardrobe";
@@ -270,9 +271,15 @@ export async function makePerson(name: RoleName, size = 1024, indoors = false): 
     if (!(o instanceof THREE.Mesh)) return;
     o.castShadow = o.receiveShadow = true;
     o.frustumCulled = false;
+    if (/_(body|hat|equipment|helmet)$/.test((o as THREE.Mesh<THREE.BufferGeometry, THREE.Material>).material.name)) blackCloth(o.material as THREE.Material);
   });
   return person;
 }
+
+const blackCloth = (m: THREE.Material) =>
+  void addMaterialHook(m, { id: "airport-black-cloth", key: "airport-black-cloth", onBeforeCompile: (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace("#include <map_fragment>", "#include <map_fragment>\ndiffuseColor.rgb = 0.026 + 0.974 * diffuseColor.rgb;");
+  } });
 
 export interface Extra {
   role: RoleName;
