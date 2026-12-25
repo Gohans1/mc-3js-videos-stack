@@ -117,7 +117,7 @@ For a while only: measuring new clips for the mocap catalogue. The `clip-catalog
 
 Without running the code, on the plan as it is now:
 
-- Order steps 1 to 5 and 7 were carried out in a fresh clone: every command exited 0, and the result is the proven tree except `bun.lock`. Step 6 (install, ceilings) was not tried.
+- Order steps 1 to 5 and 7 were carried out in a fresh clone: every command exited 0, and the result is the proven tree except `bun.lock`. The install of step 6 was tried on 2026-12-25: exit 0, 51 packages removed, 1,355 lines gone from `bun.lock`, and `git checkout -- bun.lock` left a clean tree. The ceilings were not tried.
 - `drift` with changes planted named all of them: an edited file, two missing files, an `edit` and a `move` row without a hunk, a new `minecraft.blood`, a new Blood file with only `mob_sheet` in it, a new file that imports `mc-actor`. Its line still applied everything else.
 - `links` and `leftovers` end with 0 without a reason. On the first version of this plan the same script reports 6 broken pointers and 919 words.
 - Planted in a clone of the result and all reported: `minecraft-mobs.ts` and `minecraft-creeper.png` by name, `steve-rig.test.ts`, `--no-pick`, `--edition modded`, `picked.zip`, `client.jar`, `redstone`, `wearToon`, `--source gohans`, `<pack-slug>`, `steps.gameSteps()` through a namespace import, an HTML `<script src>` to a missing file.
@@ -148,7 +148,7 @@ Without running the code, on the plan as it is now:
 
 ## Still to run
 
-In this order, one at a time, each on the tag and on the branch, before the merge. Install first (step 6).
+In this order, one at a time, each on the tag and on the branch, before the merge. Install first (step 6). Done so far: the install, and oxlint on the tag (its one known error). `bash E:/mc-webgpu/scratch/minecraft-removal/all.sh` runs points 1 to 7, skips what is in `logs/r3/results.tsv`, and stops by itself when the owner is back.
 
 1. oxlint, the `no-undef` run, both ratchets.
 2. The five typechecks: root, live-studio, script-desk, camera-lab, real-film.
