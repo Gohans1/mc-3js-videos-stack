@@ -8,6 +8,8 @@ Review: two separate reviewers per category, three for blood-studio. Each seat l
 
 **Account limit, 2026-12-25:** every agent was cut off between 08:20 and 09:40; all were resumed by 09:57. It can happen again after about five hours of full load: resume the same threads after the reset.
 
+**Heavy work paused, 2026-12-25 10:05:** the owner is at the computer and reported bad lag. GPU captures, builds, tests and browsers are stopped in golden, gpu-core, blood-studio, blood-core, shader-skill, live-studio-spec, minecraft-removal and refs-engines; reading and writing continue. Resume heavy work a few workers at a time, priority Idle, when the owner agrees or the computer has had no keyboard or mouse input for 20 minutes.
+
 ## Wave 0, started 2026-12-25
 
 | Category | Worker | Review | Merged |
@@ -28,7 +30,7 @@ The owner listed 25 entries to study. Each gets a file in `reference-repos/`; ma
 
 | Survey | Repositories | State |
 | --- | --- | --- |
-| refs-water-sky | Zicore/swash, karanganesan/ocean-live, apekshik/anywater, lovisdotio/cloud-lab, Michalogene/cloud-atlas, maxliebscher WateryJS and AllWeatherJS | survey done on t3/survey-water-sky-references (f470f92f), nine categories proposed, 40 upstream.json entries; keep both sides of upstream.json when merging with refs-tools; round 1: 5 and 5 blockers, fixed in f470f92f; round 2: seat A 3, seat B 0 (seat finished); worker fixing, then a fresh seat A |
+| refs-water-sky | Zicore/swash, karanganesan/ocean-live, apekshik/anywater, lovisdotio/cloud-lab, Michalogene/cloud-atlas, maxliebscher WateryJS and AllWeatherJS | survey done on t3/survey-water-sky-references (f470f92f), nine categories proposed, 40 upstream.json entries; keep both sides of upstream.json when merging with refs-tools; round 1: 5 and 5 blockers, fixed in f470f92f; round 2: seat A 3, seat B 0 (seat finished); fixed in e71e5eb7; fresh seat A next |
 | refs-nature-vfx | SamG-Coder/ProcThreeTree, the other maxliebscher repositories, 00vchannel/00GameDevs-VFX-Library, kevintngo/vfx-forge, sdf-worlds | survey done on t3/survey-threejs-vfx-repos (2769aabb), nine categories: fire, trees, rock, moss, food, explosions, lightning, gaits, bridges and walls. vfx-forge never drew a picture here. Adding version records and coverage, then two reviewers |
 | refs-engines | dimforge/rapier, voyager-so/physika, ycwdjb599-hub/ThreadFit, IanCadle/Gelatin, Simon8425/Bacuch-1565, meshy-dev/ThreeRT | running |
 | refs-tools | MengTo/Skills, Jakubantalik/transitions.dev, DeepanshuMishraa/sheet, azakhary/humanoit, Bndrwe/bob, NVlabs/nanolize, Baku, gokayfem/shader-skills, gokayfem/glsl-studies | **passed and merged** (d29c2d89; seat A 6, 3, 2 blockers, seat B 6, 1). Categories, best first: craft-notes, studies-refresh, skin, hair-light, small-camera, baku-ready, baku-sims, effects-lessons; studio-motion belongs to blood-studio |
