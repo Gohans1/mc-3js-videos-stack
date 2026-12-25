@@ -1,47 +1,49 @@
-const TEXEL = 4;
-const ROW = 256;
+import { Fn, instancedArray, instanceIndex, int, ivec2, packUnorm4x8 } from "three/tsl";
+import * as THREE from "three/webgpu";
+
+import type { FilmRenderer } from "./renderer.ts";
 
 export class ReadBack {
-  readonly #free: GPUBuffer[] = [];
+  readonly #size: number;
+  readonly #words: ReturnType<typeof instancedArray>;
+  readonly #pack: THREE.ComputeNode;
+  readonly #free: THREE.ReadbackBuffer[] = [];
   #closed = false;
 
-  constructor(readonly device: GPUDevice) {}
+  constructor(
+    readonly renderer: FilmRenderer,
+    picture: THREE.TextureNode,
+    readonly width: number,
+    readonly height: number,
+  ) {
+    const pixels = width * height;
+    this.#size = pixels * 4;
+    const words = instancedArray(pixels, "uint");
+    this.#words = words;
+    this.#pack = Fn(() => {
+      const index = int(instanceIndex);
+      const cell = ivec2(index.mod(width), index.div(width));
+      words.element(instanceIndex).assign(packUnorm4x8(picture.load(cell)) as never);
+    })().compute(pixels);
+    this.#pack.name = "read picture";
+  }
 
-  async read(texture: GPUTexture, width: number, height: number): Promise<Uint8Array> {
-    const { device } = this;
-    const tight = width * TEXEL;
-    const bytesPerRow = Math.ceil(tight / ROW) * ROW;
-    const buffer = this.#take(bytesPerRow * height);
-    const encoder = device.createCommandEncoder({ label: "read picture" });
-    encoder.copyTextureToBuffer({ texture }, { buffer, bytesPerRow }, [width, height]);
-    device.queue.submit([encoder.finish()]);
-    await buffer.mapAsync(GPUMapMode.READ);
-    const mapped = new Uint8Array(buffer.getMappedRange());
-    const bytes = new Uint8Array(tight * height);
-    if (tight === bytesPerRow) bytes.set(mapped);
-    else
-      for (let row = 0; row < height; row++)
-        bytes.set(mapped.subarray(row * bytesPerRow, row * bytesPerRow + tight), row * tight);
-    buffer.unmap();
-    if (this.#closed) buffer.destroy();
+  async read(): Promise<Uint8Array> {
+    const { renderer } = this;
+    renderer.compute(this.#pack);
+    const buffer = this.#free.pop() ?? new THREE.ReadbackBuffer(this.#size);
+    await renderer.getArrayBufferAsync(this.#words.value, buffer);
+    const bytes = new Uint8Array(buffer.buffer!).slice();
+    buffer.release();
+    if (this.#closed) buffer.dispose();
     else this.#free.push(buffer);
     return bytes;
   }
 
-  #take(size: number): GPUBuffer {
-    for (let buffer = this.#free.pop(); buffer; buffer = this.#free.pop()) {
-      if (buffer.size === size) return buffer;
-      buffer.destroy();
-    }
-    return this.device.createBuffer({
-      label: "picture read-back",
-      size,
-      usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
-    });
-  }
-
   dispose(): void {
     this.#closed = true;
-    for (const buffer of this.#free.splice(0)) buffer.destroy();
+    for (const buffer of this.#free.splice(0)) buffer.dispose();
+    this.#pack.dispose();
+    this.#words.value.dispose();
   }
 }

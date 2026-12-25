@@ -1,6 +1,8 @@
 import { screenCoordinate, vec4 } from "three/tsl";
 import * as THREE from "three/webgpu";
 
+import type { Painter } from "./painter";
+import type { FilmRenderer } from "./renderer";
 import { emptyTexture, type ScreenView, textureSlot } from "./screen-effect";
 
 export type MaskScope = "marked" | "transparent";
@@ -26,7 +28,10 @@ export class EffectMask {
   readonly #marked = new THREE.Object3D();
   #target: THREE.RenderTarget | null = null;
 
-  constructor(view: ScreenView) {
+  constructor(
+    readonly renderer: FilmRenderer,
+    view: ScreenView,
+  ) {
     const material = this.#depth;
     material.name = "effect mask depth";
     material.colorWrite = false;
@@ -38,13 +43,14 @@ export class EffectMask {
   }
 
   draw(
-    renderer: THREE.WebGPURenderer,
+    painter: Painter,
     scene: THREE.Scene,
     camera: THREE.Camera,
     scope: MaskScope,
     width: number,
     height: number,
   ): void {
+    const { renderer } = this;
     const objects = collect(scene, scope, []);
     if (objects.length === 0) {
       this.node.value = emptyTexture();
@@ -55,14 +61,13 @@ export class EffectMask {
     const before = renderer.getClearColor(new THREE.Color());
     const alpha = renderer.getClearAlpha();
     const { autoClear } = renderer;
-    renderer.setRenderTarget(this.#target);
     renderer.setClearColor(0x000000, 0);
     renderer.autoClear = true;
     try {
-      this.#quad.render(renderer);
+      painter.drawScene(this.#quad, this.#quad.camera, this.#target);
       renderer.autoClear = false;
       this.#marked.children = objects;
-      renderer.render(this.#marked, camera);
+      painter.drawScene(this.#marked, camera, this.#target);
     } finally {
       this.#marked.children = [];
       renderer.autoClear = autoClear;

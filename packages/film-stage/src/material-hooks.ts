@@ -196,9 +196,10 @@ const isNode = (value: unknown): value is THREE.Node =>
 
 const alwaysRefresh = float(0);
 
-const sourceMaterial = (state: { material: THREE.Material; renderer: THREE.WebGPURenderer }) =>
-  (state.renderer as unknown as { _currentSourceMaterial: THREE.Material | null })
-    ._currentSourceMaterial ?? state.material;
+let overridden: { override: THREE.Material; source: THREE.Material } | null = null;
+
+const sourceMaterial = ({ material }: { material: THREE.Material }) =>
+  overridden?.override === material ? overridden.source : material;
 
 function uniformNodeFor(name: string, value: unknown): THREE.Node {
   if (value instanceof THREE.Texture) {
@@ -238,7 +239,7 @@ class HookUniformNode extends THREE.Node {
     return 0;
   }
 
-  resolve(state: { material: THREE.Material; renderer: THREE.WebGPURenderer }): THREE.Node {
+  resolve(state: { material: THREE.Material }): THREE.Node {
     const layer = HOOK_LAYERS.get(sourceMaterial(state));
     const entry = layer?.entries[this.hook]?.uniforms[this.name] as HookUniform | undefined;
     if (!entry) return this.inner!;
@@ -820,10 +821,13 @@ export function withDepthHooks(
     },
   };
   const target = override as unknown as Record<string, unknown>;
+  const before = overridden;
   Object.assign(target, own);
+  overridden = { override, source };
   try {
     draw();
   } finally {
+    overridden = before;
     for (const name of Object.keys(own)) delete target[name];
   }
 }

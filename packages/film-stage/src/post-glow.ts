@@ -96,9 +96,9 @@ export class GaussianBlur {
   ): void {
     const scratch = frame.take(target.width, target.height, { type });
     this.#step.value.set(1 / reach.width, 0);
-    this.#pass.draw(frame.renderer, source, scratch);
+    this.#pass.draw(frame.painter, source, scratch);
     this.#step.value.set(0, 1 / reach.height);
-    this.#pass.draw(frame.renderer, scratch.texture, target);
+    this.#pass.draw(frame.painter, scratch.texture, target);
     frame.give(scratch);
   }
 
@@ -235,14 +235,14 @@ export class BloomEffect extends LitEffect {
   }
 
   protected light(frame: ScreenFrame, source: THREE.Texture): void {
-    const { renderer, width, height } = frame;
+    const { painter, width, height } = frame;
     const first = frame.take(width, height);
-    this.#bright.draw(renderer, source, first);
+    this.#bright.draw(painter, source, first);
     const levels: THREE.RenderTarget[] = [];
     let last = first;
     for (let i = 0; i < BLOOM_LEVELS; i++) {
       const next = frame.take(Math.round(last.width * 0.5), Math.round(last.height * 0.5));
-      this.#down.draw(renderer, last.texture, next);
+      this.#down.draw(painter, last.texture, next);
       levels.push(next);
       last = next;
     }
@@ -250,7 +250,7 @@ export class BloomEffect extends LitEffect {
     for (const level of levels.slice(0, -1).reverse()) {
       const next = frame.take(level.width, level.height);
       this.#support.value = level.texture;
-      this.#up.draw(renderer, last.texture, next);
+      this.#up.draw(painter, last.texture, next);
       frame.give(level);
       frame.give(last);
       last = next;
@@ -337,7 +337,7 @@ export class PhysicalHalationEffect extends LitEffect {
     const { width, height } = frame;
     const tight = frame.take(width * 0.5, height * 0.5);
     const wide = frame.take(width * 0.25, height * 0.25);
-    this.#extract.draw(frame.renderer, source, tight);
+    this.#extract.draw(frame.painter, source, tight);
     this.#tight.draw(frame, tight.texture, tight);
     this.#wide.draw(frame, tight.texture, wide);
     this.#near.value = tight.texture;
@@ -468,7 +468,7 @@ export class LensFlareEffect extends LitEffect {
 
   protected light(frame: ScreenFrame, source: THREE.Texture): void {
     const lit = frame.take(frame.width * 0.25, frame.height * 0.25);
-    this.#extract.draw(frame.renderer, source, lit);
+    this.#extract.draw(frame.painter, source, lit);
     this.#blur.draw(frame, lit.texture, lit);
     this.#light.value = lit.texture;
   }
@@ -556,11 +556,11 @@ export class AnamorphicStreakEffect extends LitEffect {
   protected light(frame: ScreenFrame, source: THREE.Texture): void {
     const lit = frame.take(frame.width * 0.25, frame.height * 0.5);
     const scratch = frame.take(lit.width, lit.height);
-    this.#extract.draw(frame.renderer, source, lit);
+    this.#extract.draw(frame.painter, source, lit);
     this.#step.value = (1.8 * this.stretch) / lit.width;
-    this.#blur.draw(frame.renderer, lit.texture, scratch);
+    this.#blur.draw(frame.painter, lit.texture, scratch);
     this.#step.value = (5.2 * this.stretch) / lit.width;
-    this.#blur.draw(frame.renderer, scratch.texture, lit);
+    this.#blur.draw(frame.painter, scratch.texture, lit);
     frame.give(scratch);
     this.#light.value = lit.texture;
   }

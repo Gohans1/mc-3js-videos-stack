@@ -12,6 +12,7 @@ import {
   SCREEN_EFFECT_PRESET_IDS,
 } from "../../src/post";
 import { type Color, ScreenEffect, type ScreenPixel } from "../../src/screen-effect";
+import { warmUp } from "../../src/warm-up";
 import {
   bed,
   bentCylinder,
@@ -21,6 +22,7 @@ import {
   makeCanvas,
   orthographic,
   perspective,
+  readRgb,
   shoot,
   W,
 } from "./bed";
@@ -187,19 +189,21 @@ Object.assign(window, {
       draft: true,
       afterToneMap: Array.from({ length: 8 }, () => new TopMask()),
     });
-    const { device } = renderer;
-    const make = device.createShaderModule.bind(device);
-    let calls = 0;
-    device.createShaderModule = (descriptor) => {
-      const main = descriptor.code.split("@fragment")[1] ?? "";
-      calls = Math.max(calls, main.split("blendOver(").length - 1);
-      return make(descriptor);
+    const built: { fragmentShader: string | null }[] = [];
+    renderer.debug.onNodeBuilderCreated = (builder) => {
+      built.push(builder as unknown as { fragmentShader: string | null });
     };
     try {
       await shoot(renderer, pipeline, camera);
     } finally {
-      device.createShaderModule = make;
+      renderer.debug.onNodeBuilderCreated = null;
     }
+    const calls = Math.max(
+      ...built.map(({ fragmentShader }) => {
+        const main = fragmentShader?.split("@fragment")[1] ?? "";
+        return main.split("blendOver(").length - 1;
+      }),
+    );
     const effects = Math.max(
       ...pipeline.steps.map((step) => (step as { effects?: unknown[] }).effects?.length ?? 0),
     );
@@ -256,25 +260,73 @@ Object.assign(window, {
       scene.add(one);
       return one;
     });
-    const { beginRenderPass } = GPUCommandEncoder.prototype;
-    let passes = 0;
-    GPUCommandEncoder.prototype.beginRenderPass = function (...args) {
-      passes++;
-      return beginRenderPass.apply(this, args);
-    };
+    const calls = () => renderer.info.render.calls;
     try {
       const plain = await shoot(renderer, pipeline, camera);
       for (const one of cards) one.userData.cannotReceiveAO = true;
       const kept = cards.map((one) => one.parent === scene);
       await shoot(renderer, pipeline, camera);
-      passes = 0;
+      const before = calls();
       const masked = await shoot(renderer, pipeline, camera);
-      return { passes, differs: masked !== plain, kept };
+      return { passes: calls() - before, differs: masked !== plain, kept };
     } finally {
-      GPUCommandEncoder.prototype.beginRenderPass = beginRenderPass;
       pipeline.dispose();
       empty(scene);
     }
+  },
+
+  async compiledAhead() {
+    const shot = async (warm: boolean) => {
+      const renderer = await createFilmRenderer(makeCanvas(), W, H, { pixelRatio: 1 });
+      const { scene, key } = litRoom();
+      const camera = roomCamera();
+      const pipeline = await createPostPipeline(renderer, scene, camera, {
+        profile: "photoreal",
+        smaa: true,
+        dof: true,
+        godraysLight: key,
+      });
+      pipeline.dof!.update({ fstop: 2.2, focusDistance: 4, mm: 50, widthPx: W });
+      pipeline.godrays!.update(RAYS);
+      const draw = () => {
+        renderer.beginFrame(0.5);
+        pipeline.render(camera, { time: 0.5 });
+      };
+      let report = { ahead: 0, late: 0 };
+      if (warm) report = await warmUp(renderer, draw, (ahead) => pipeline.compile(ahead, camera));
+      else draw();
+      const picture = await readRgb(renderer);
+      const programs = renderer.info.memory.programs;
+      pipeline.dispose();
+      await renderer.dispose();
+      empty(scene);
+      return { picture, programs, report };
+    };
+    const [cold, warm] = [await shot(false), await shot(true)];
+    return { cold: cold.programs, report: warm.report, same: cold.picture === warm.picture };
+  },
+
+  async smoothEdge() {
+    const renderer = await bed;
+    const one = card([0.8, 0.8], [1, 1, 1]);
+    one.rotation.z = 0.2;
+    const scene = blackScene(one);
+    const camera = orthographic(1, [0, 0, 5], [0, 0, 0], 0.1, 10);
+    const shot = async (smaa: boolean) => {
+      const pipeline = await createPostPipeline(renderer, scene, camera, {
+        profile: "explainer-clean",
+        multisampling: 0,
+        ao: false,
+        smaa,
+      });
+      const first = await shoot(renderer, pipeline, camera);
+      const again = await shoot(renderer, pipeline, camera);
+      pipeline.dispose();
+      return { first, again };
+    };
+    const result = { off: await shot(false), on: await shot(true) };
+    empty(scene);
+    return result;
   },
 
   async raysWithoutShadow() {

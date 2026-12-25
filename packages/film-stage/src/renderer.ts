@@ -2,6 +2,7 @@ import { RectAreaLightTexturesLib } from "three/addons/lights/RectAreaLightTextu
 import * as THREE from "three/webgpu";
 
 import { withDepthHooks } from "./material-hooks.ts";
+import type { Painter } from "./painter.ts";
 import { Picture } from "./picture.ts";
 
 export interface FilmRendererOptions {
@@ -16,23 +17,17 @@ export class WebGpuError extends Error {
   override name = "WebGpuError";
 }
 
-interface NodeClock {
-  _nodes: { nodeFrame: { time: number; frameId: number } };
-}
-
 let drawing: FilmRenderer | null = null;
+const compiling = new Set<FilmRenderer>();
 
 THREE.RectAreaLightNode.setLTC(RectAreaLightTexturesLib.init());
 
 THREE.setConsoleFunction((type, message, ...params) => {
   console[type](message, ...params);
-  if (type === "error") drawing?.gpuErrors.push([message, ...params].map(String).join(" "));
+  if (type !== "error") return;
+  const text = [message, ...params].map(String).join(" ");
+  for (const renderer of drawing ? [drawing] : compiling) renderer.gpuErrors.push(text);
 });
-
-const limitNames = (limits: GPUSupportedLimits) =>
-  Object.keys(Object.getPrototypeOf(limits) as object).filter(
-    (name) => typeof (limits as unknown as Record<string, unknown>)[name] === "number",
-  );
 
 export async function requestFilmDevice(
   powerPreference: GPUPowerPreference = "high-performance",
@@ -51,8 +46,10 @@ export async function requestFilmDevice(
       "WebGPU runs on a software adapter: pictures are right but very slow. Headless flags for the real GPU are in docs/port/webgpu-guide.md",
     );
   const requiredLimits: Record<string, number> = {};
-  for (const name of limitNames(adapter.limits))
-    requiredLimits[name] = (adapter.limits as unknown as Record<string, number>)[name]!;
+  for (const name in adapter.limits) {
+    const limit = adapter.limits[name as keyof GPUSupportedLimits];
+    if (typeof limit === "number") requiredLimits[name] = limit;
+  }
   try {
     return await adapter.requestDevice({
       requiredFeatures: [...adapter.features] as GPUFeatureName[],
@@ -63,11 +60,11 @@ export async function requestFilmDevice(
   }
 }
 
-export class FilmRenderer extends THREE.WebGPURenderer {
+export class FilmRenderer extends THREE.WebGPURenderer implements Painter {
   readonly device: GPUDevice;
   readonly gpuErrors: string[] = [];
   #lost: string | null = null;
-  #held: string | null = null;
+  #clock = 0;
   #picture: Picture | null = null;
   #ownPicture: Picture | null = null;
 
@@ -78,12 +75,6 @@ export class FilmRenderer extends THREE.WebGPURenderer {
     void device.lost.then(({ message, reason }) => {
       this.#lost = `WebGPU device lost (${reason}): ${message}`;
     });
-    const popErrorScope = device.popErrorScope.bind(device);
-    device.popErrorScope = async () => {
-      const error = await popErrorScope();
-      if (error) this.gpuErrors.push(`${error.constructor.name}: ${error.message}`);
-      return error;
-    };
     this.onError = (info: unknown) => {
       const { type, message } = info as { type?: string; message?: string };
       this.gpuErrors.push(`${type ?? "GPUError"}: ${message ?? String(info)}`);
@@ -110,13 +101,13 @@ export class FilmRenderer extends THREE.WebGPURenderer {
 
   beginFrame(t: number): void {
     this.assertSound();
-    this.updateFrame(0);
-    (this as unknown as NodeClock)._nodes.nodeFrame.time = t;
+    this.updateFrame(-this.#clock);
+    this.updateFrame(t);
+    this.#clock = t;
   }
 
   assertAlive(): void {
     if (this.#lost) throw new WebGpuError(this.#lost);
-    if (this.#held) throw new WebGpuError(this.#held);
   }
 
   assertSound(): void {
@@ -124,13 +115,18 @@ export class FilmRenderer extends THREE.WebGPURenderer {
     if (this.gpuErrors.length > 0) throw new WebGpuError(this.gpuErrors.splice(0).join("\n"));
   }
 
-  async hold<T>(reason: string, work: () => Promise<T>): Promise<T> {
-    this.#held = reason;
+  async whileCompiling<T>(work: () => Promise<T>): Promise<T> {
+    compiling.add(this);
     try {
       return await work();
     } finally {
-      this.#held = null;
+      compiling.delete(this);
     }
+  }
+
+  drawScene(scene: THREE.Object3D, camera: THREE.Camera, target: THREE.RenderTarget | null): void {
+    this.setRenderTarget(target);
+    this.render(scene, camera);
   }
 
   #draw<T>(run: () => T): T {

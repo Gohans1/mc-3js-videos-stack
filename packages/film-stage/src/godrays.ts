@@ -199,7 +199,7 @@ export class Godrays implements ScreenStep {
   }
 
   draw(frame: ScreenFrame, source: THREE.Texture, target: THREE.RenderTarget): void {
-    const { renderer } = frame;
+    const { painter } = frame;
     const width = Math.round(frame.width * this.#resolutionScale);
     const height = Math.round(frame.height * this.#resolutionScale);
     const small = {
@@ -227,10 +227,10 @@ export class Godrays implements ScreenStep {
       );
     const rays = frame.take(width, height, small);
     const smoothed = frame.take(width, height, small);
-    this.#marchThrough(depth).draw(renderer, source, rays);
-    this.#smooth.draw(renderer, rays.texture, smoothed);
+    this.#marchThrough(depth).draw(painter, source, rays);
+    this.#smooth.draw(painter, rays.texture, smoothed);
     this.#rays.value = smoothed.texture;
-    this.#blend.draw(renderer, source, target);
+    this.#blend.draw(painter, source, target);
   }
 
   #pass(name: string, shader: ScreenShader, inputs: Inputs): ScreenPass {

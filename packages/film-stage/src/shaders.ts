@@ -29,6 +29,7 @@ import {
   smoothstep,
   specularColor,
   specularColorBlended,
+  specularF90,
   step,
   uv,
   vec2,
@@ -2039,6 +2040,14 @@ fn fsFilmF0(f: vec3f, cosV: f32) -> vec3f {
 }
 `);
 
+interface FilmSurface {
+  iridescenceFresnel: THREE.Node;
+  iridescenceF0Dielectric: THREE.Node;
+  iridescenceF0Metallic: THREE.Node;
+  totalScatteringDielectric: THREE.Node;
+  computeMultiscattering(f90: THREE.Node, f0: THREE.Node, filmF0: THREE.Node): NodeOf<"vec3">;
+}
+
 export function patchIridescence<T extends THREE.Material>(
   material: T,
   opts: PatchIridescenceOptions = {},
@@ -2057,31 +2066,38 @@ export function patchIridescence<T extends THREE.Material>(
       uIridSpectralOrders: { value: spectralOrders },
       uIridIntensityBoost: { value: intensityBoost },
     },
-    nodes: (u) => ({
-      lighting(model) {
-        const facing = normalView.dot(positionViewDirection).saturate();
-        const film = (f0: THREE.Node) =>
-          thinFilm
-            .fsThinFilm(
-              u.uIridOutsideIor,
-              iridescenceIOR,
-              facing,
-              iridescenceThickness,
-              f0,
-              u.uIridSpectralOrders,
-              u.uIridIntensityBoost,
-            )
+    nodes: (u) => {
+      let surface: THREE.LightingModel | null = null;
+      return {
+        lighting(model) {
+          surface = model;
+        },
+        lights() {
+          if (!(surface instanceof THREE.PhysicalLightingModel) || !surface.iridescence) return;
+          const model = surface as unknown as FilmSurface;
+          const facing = normalView.dot(positionViewDirection).saturate();
+          const film = (f0: THREE.Node) =>
+            thinFilm
+              .fsThinFilm(
+                u.uIridOutsideIor,
+                iridescenceIOR,
+                facing,
+                iridescenceThickness,
+                f0,
+                u.uIridSpectralOrders,
+                u.uIridIntensityBoost,
+              )
+              .toVar();
+          const [dielectric, metallic] = [film(specularColor), film(diffuseColor.rgb)];
+          model.iridescenceFresnel = mix(dielectric, metallic, metalness);
+          model.iridescenceF0Dielectric = thinFilm.fsFilmF0(dielectric, facing);
+          model.iridescenceF0Metallic = thinFilm.fsFilmF0(metallic, facing);
+          model.totalScatteringDielectric = model
+            .computeMultiscattering(specularF90, specularColor, model.iridescenceF0Dielectric)
             .toVar();
-        const [dielectric, metallic] = [film(specularColor), film(diffuseColor.rgb)];
-        const own = {
-          iridescenceFresnel: mix(dielectric, metallic, metalness),
-          iridescenceF0Dielectric: thinFilm.fsFilmF0(dielectric, facing),
-          iridescenceF0Metallic: thinFilm.fsFilmF0(metallic, facing),
-        };
-        for (const [name, value] of Object.entries(own))
-          Object.defineProperty(model, name, { get: () => value, set: () => {} });
-      },
-    }),
+        },
+      };
+    },
   });
   return material;
 }

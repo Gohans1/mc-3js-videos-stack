@@ -327,9 +327,9 @@ export class SkinSSSPass implements ScreenStep {
     const across = frame.take(target.width, target.height);
     this.#fovScale.value = 1 / Math.tan((this.fovFor(frame.camera) * Math.PI) / 360);
     this.#direction.value.set(target.height / target.width, 0);
-    this.#pass.draw(frame.renderer, source, across);
+    this.#pass.draw(frame.painter, source, across);
     this.#direction.value.set(0, 1);
-    this.#pass.draw(frame.renderer, across.texture, target);
+    this.#pass.draw(frame.painter, across.texture, target);
   }
 
   dispose(): void {
@@ -894,9 +894,9 @@ export class VolumetricFogPass implements ScreenStep {
 
   draw(frame: ScreenFrame, source: THREE.Texture, target: THREE.RenderTarget): void {
     const fog = frame.take(target.width * 0.5, target.height * 0.5);
-    this.#march.draw(frame.renderer, emptyTexture(), fog);
+    this.#march.draw(frame.painter, emptyTexture(), fog);
     this.#fog.value = fog.texture;
-    this.#composite.draw(frame.renderer, source, target);
+    this.#composite.draw(frame.painter, source, target);
   }
 
   dispose(): void {

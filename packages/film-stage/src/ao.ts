@@ -354,7 +354,7 @@ export class AmbientOcclusion implements ScreenStep {
   }
 
   draw(frame: ScreenFrame, source: THREE.Texture, target: THREE.RenderTarget): void {
-    const { renderer, scene } = frame;
+    const { painter, scene } = frame;
     const width = this.halfRes ? frame.width / 2 : frame.width;
     const height = this.halfRes ? frame.height / 2 : frame.height;
     this.#tint.value.set(this.color.r, this.color.g, this.color.b);
@@ -367,21 +367,21 @@ export class AmbientOcclusion implements ScreenStep {
         type: THREE.FloatType,
         filter: THREE.NearestFilter,
       });
-      downsample.draw(renderer, emptyTexture(), surface);
+      downsample.draw(painter, emptyTexture(), surface);
       this.#surface.value = surface.texture;
     }
     const bytes = { type: THREE.UnsignedByteType };
     let read = frame.take(width, height, bytes);
     let write = frame.take(width, height, bytes);
-    occlusion.draw(renderer, emptyTexture(), read);
+    occlusion.draw(painter, emptyTexture(), read);
     this.#reach.value = this.#quality.radius * (this.halfRes ? 0.5 : 1);
     for (const round of [0, 1]) {
       this.#round.value = round;
-      denoise.draw(renderer, read.texture, write);
+      denoise.draw(painter, read.texture, write);
       [read, write] = [write, read];
     }
     this.#occlusion.value = read.texture;
-    composite.draw(renderer, source, target);
+    composite.draw(painter, source, target);
   }
 
   dispose(): void {

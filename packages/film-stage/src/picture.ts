@@ -8,6 +8,7 @@ import {
 } from "three/tsl";
 import * as THREE from "three/webgpu";
 
+import type { Painter } from "./painter.ts";
 import { ReadBack } from "./read-back.ts";
 import type { FilmRenderer } from "./renderer.ts";
 
@@ -41,14 +42,14 @@ export class Picture {
   #back: THREE.RenderTarget;
   readonly #show: THREE.QuadMesh;
   readonly #showMaterial: THREE.NodeMaterial;
-  readonly #readBack: ReadBack;
+  #readBack: ReadBack | null = null;
+  #drawn = false;
 
   constructor(
     readonly renderer: FilmRenderer,
     width: number,
     height: number,
   ) {
-    this.#readBack = new ReadBack(renderer.device);
     this.#front = target(width, height);
     this.#back = target(width, height);
     this.node = uniformTexture(this.#front.texture) as THREE.TextureNode;
@@ -70,17 +71,18 @@ export class Picture {
     return this.#front.texture;
   }
 
-  pass(quad: THREE.QuadMesh): void {
+  pass(quad: THREE.QuadMesh, painter: Painter = this.renderer): void {
     const { renderer } = this;
     const before = renderer.getRenderTarget();
-    renderer.setRenderTarget(this.#back);
-    quad.render(renderer);
+    painter.drawScene(quad, quad.camera, this.#back);
     renderer.setRenderTarget(before);
+    if (painter !== renderer) return;
+    this.#drawn = true;
     [this.#front, this.#back] = [this.#back, this.#front];
     this.node.value = this.#front.texture;
   }
 
-  over(scene: THREE.Scene, camera: THREE.Camera): void {
+  over(scene: THREE.Scene, camera: THREE.Camera, painter: Painter = this.renderer): void {
     const { renderer } = this;
     const before = renderer.getRenderTarget();
     const { autoClear, contextNode } = renderer;
@@ -89,7 +91,8 @@ export class Picture {
     renderer.contextNode = encodeOutput as typeof contextNode;
     renderer.clearDepth();
     try {
-      renderer.render(scene, camera);
+      painter.drawScene(scene, camera, this.#front);
+      if (painter === renderer) this.#drawn = true;
     } finally {
       renderer.autoClear = autoClear;
       renderer.contextNode = contextNode;
@@ -105,31 +108,28 @@ export class Picture {
     renderer.setRenderTarget(this.#front);
     renderer.setClearColor(new THREE.Color().setHex(color, THREE.LinearSRGBColorSpace), alpha);
     renderer.clear();
+    this.#drawn = true;
     renderer.setClearColor(wasColor, wasAlpha);
     renderer.setRenderTarget(before);
   }
 
-  present(): void {
+  present(painter: Painter = this.renderer): void {
     const { renderer } = this;
     const before = renderer.getRenderTarget();
     const { outputColorSpace, toneMapping } = renderer;
-    renderer.setRenderTarget(null);
     renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
     renderer.toneMapping = THREE.NoToneMapping;
-    this.#show.render(renderer);
+    painter.drawScene(this.#show, this.#show.camera, null);
     renderer.outputColorSpace = outputColorSpace;
     renderer.toneMapping = toneMapping;
     renderer.setRenderTarget(before);
   }
 
   async read(): Promise<Uint8Array> {
-    const { renderer, texture, width, height } = this;
-    const backend = renderer.backend as unknown as {
-      get(owner: THREE.Texture): { texture?: GPUTexture };
-    };
-    const drawn = backend.get(texture).texture;
-    if (!drawn) throw new Error("Nothing was drawn into this picture before read()");
-    const bytes = await this.#readBack.read(drawn, width, height);
+    const { renderer, width, height } = this;
+    if (!this.#drawn) throw new Error("Nothing was drawn into this picture before read()");
+    this.#readBack ??= new ReadBack(renderer, this.node, width, height);
+    const bytes = await this.#readBack.read();
     renderer.assertSound();
     return bytes;
   }
@@ -138,12 +138,15 @@ export class Picture {
     if (width === this.width && height === this.height) return;
     this.#front.setSize(width, height);
     this.#back.setSize(width, height);
+    this.#drawn = false;
+    this.#readBack?.dispose();
+    this.#readBack = null;
   }
 
   dispose(): void {
     this.#front.dispose();
     this.#back.dispose();
     this.#showMaterial.dispose();
-    this.#readBack.dispose();
+    this.#readBack?.dispose();
   }
 }

@@ -9,30 +9,35 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(() => page?.close());
 
-test("warm-up starts every shader together, counts them, and leaves nothing to compile for the first frame", async () => {
+test("warm-up compiles what the plan names, leaves only shadows to the draw, and changes no pixel", async () => {
   const r = await page.run<Record<string, any>>("compare(6)");
-  expect(r.coldStarts.async).toBe(0);
-  expect(r.warmStarts).toMatchObject({ sync: 0, async: r.coldStarts.sync });
-  expect(r.allStartedFirst).toBe(true);
-  expect(r.progress).toHaveLength(r.total);
-  expect(r.progress.at(-1)).toBe(`${r.total}/${r.total}`);
+  expect(r.report.ahead + r.report.late).toBe(r.coldPrograms);
+  expect(r.report.ahead).toBeGreaterThanOrEqual(7);
+  expect(r.report.late).toBeLessThanOrEqual(2);
+  const [ready, all] = r.progress.at(-1);
+  expect(ready).toBe(all);
+  expect(ready).toBeGreaterThanOrEqual(8);
   expect(r.afterwards).toBe(0);
-  expect(r.again).toBe(0);
+  expect(r.again).toEqual({ ahead: 0, late: 0 });
   expect(r.differs).toBe(0);
 }, 60_000);
 
 test("work that draw does only once is really done during warm-up, compute included", async () => {
   const r = await page.run<Record<string, any>>("onceOnly()");
   expect(r.runs).toBe(1);
-  expect(r.started).toMatchObject({ sync: 0, computeSync: 0, computeAsync: 1 });
-  expect(r.total).toBe(r.started.async + r.started.computeAsync);
+  expect(r.report.ahead).toBeGreaterThan(0);
+  expect(r.report.late).toBe(0);
   expect(r.warmed).toEqual([255, 102, 102, 255]);
   expect(r.next).toEqual(r.warmed);
 }, 60_000);
 
-test("a broken material makes warmUp throw, and a draw before it ends is refused", async () => {
-  const r = await page.run<Record<"early" | "warm", string>>("broken()");
-  expect(r.early).toContain("warmUp is still compiling");
+test("a broken material makes warmUp throw before anything is drawn", async () => {
+  const r = await page.run<{ warm: string; runs: number }>("broken()");
   expect(r.warm).toStartWith("WebGpuError: ");
   expect(r.warm).toContain("notThere");
+  expect(r.runs).toBe(0);
+}, 60_000);
+
+test("a scene with an override material is refused, because three.js would compile the wrong shader", async () => {
+  expect(await page.run<string>("overridden()")).toContain("override material");
 }, 60_000);

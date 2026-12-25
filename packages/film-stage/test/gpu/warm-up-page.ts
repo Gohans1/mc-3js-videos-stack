@@ -13,45 +13,14 @@ import * as THREE from "three/webgpu";
 
 import { addMaterialHook } from "../../src/material-hooks.ts";
 import { createFilmRenderer, type FilmRenderer } from "../../src/renderer.ts";
-import { warmUp } from "../../src/warm-up.ts";
+import { type Compiler, warmUp } from "../../src/warm-up.ts";
 
 const W = 96;
 const H = 96;
-const started = { sync: 0, async: 0, computeSync: 0, computeAsync: 0 };
-const restart = () =>
-  Object.assign(started, { sync: 0, async: 0, computeSync: 0, computeAsync: 0 });
-const events: string[] = [];
-
-function countPipelines(renderer: FilmRenderer) {
-  const { device } = renderer;
-  const sync = device.createRenderPipeline.bind(device);
-  const later = device.createRenderPipelineAsync.bind(device);
-  const computeSync = device.createComputePipeline.bind(device);
-  const computeLater = device.createComputePipelineAsync.bind(device);
-  device.createComputePipeline = (d) => {
-    started.computeSync++;
-    return computeSync(d);
-  };
-  device.createComputePipelineAsync = (d) => {
-    started.computeAsync++;
-    return computeLater(d);
-  };
-  device.createRenderPipeline = (d) => {
-    started.sync++;
-    return sync(d);
-  };
-  device.createRenderPipelineAsync = async (d) => {
-    started.async++;
-    events.push("start");
-    const made = await later(d);
-    events.push("ready");
-    return made;
-  };
-}
+const programs = (renderer: FilmRenderer) => renderer.info.memory.programs;
 
 async function world(kinds: number) {
   const renderer = await createFilmRenderer(document.createElement("canvas"), W, H);
-  countPipelines(renderer);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x405060);
   const sun = new THREE.DirectionalLight(0xffffff, 3);
@@ -103,7 +72,11 @@ async function world(kinds: number) {
     renderer.setRenderTarget(null);
     renderer.picture.pass(quad);
   };
-  return { renderer, scene, draw };
+  const plan = (ahead: Compiler) => {
+    ahead.drawScene(scene, camera, linear);
+    renderer.picture.pass(quad, ahead);
+  };
+  return { renderer, draw, plan };
 }
 
 const quadOf = (paint: THREE.Node) => {
@@ -120,7 +93,6 @@ const said = (work: Promise<unknown>) =>
 
 async function onceWorld() {
   const renderer = await createFilmRenderer(document.createElement("canvas"), W, H);
-  countPipelines(renderer);
   const targets = [0, 1, 2].map(() => new THREE.RenderTarget(W, H));
   const [baked, left, right] = targets as [
     THREE.RenderTarget,
@@ -159,70 +131,81 @@ async function onceWorld() {
     renderer.picture.pass(mixed);
     renderer.picture.present();
   };
-  return { renderer, draw, calls: () => calls };
+  const plan = (ahead: Compiler) => {
+    ahead.compute(fill);
+    ahead.drawScene(flat, flat.camera, baked);
+    renderer.picture.pass(mixed, ahead);
+    renderer.picture.present(ahead);
+  };
+  return { renderer, draw, plan, calls: () => calls };
 }
 
 Object.assign(globalThis, {
   async onceOnly() {
-    const { renderer, draw, calls } = await onceWorld();
-    restart();
-    const total = await warmUp(renderer, draw);
+    const { renderer, draw, plan, calls } = await onceWorld();
+    const report = await warmUp(renderer, draw, plan);
     const runs = calls();
     const middle = async () => [...(await renderer.picture.read()).subarray(0, 4)];
     const warmed = await middle();
     draw();
     const next = await middle();
     await renderer.dispose();
-    return { total, runs, warmed, next, started: { ...started } };
+    return { report, runs, warmed, next };
   },
   async broken() {
-    const { renderer, draw } = await onceWorld();
+    const { renderer, draw, plan, calls } = await onceWorld();
     const bad = quadOf(wgslFn("fn paint() -> vec4f { return notThere; }")() as THREE.Node);
-    const work = warmUp(renderer, () => {
-      draw();
-      renderer.picture.pass(bad);
-    });
-    const early = await said((async () => draw())());
-    const warm = await said(work);
+    const warm = await said(
+      warmUp(renderer, draw, (ahead) => {
+        plan(ahead);
+        renderer.picture.pass(bad, ahead);
+      }),
+    );
     await renderer.dispose();
-    return { early, warm };
+    return { warm, runs: calls() };
+  },
+  async overridden() {
+    const { renderer, draw } = await onceWorld();
+    const scene = new THREE.Scene();
+    scene.overrideMaterial = new THREE.MeshBasicMaterial();
+    const message = await said(
+      warmUp(renderer, draw, (ahead) => ahead.drawScene(scene, new THREE.Camera(), null)),
+    );
+    await renderer.dispose();
+    return message;
   },
   async compare(kinds: number) {
     const cold = await world(kinds);
-    restart();
     const t0 = performance.now();
     cold.draw();
     await cold.renderer.settled();
     const coldMs = performance.now() - t0;
-    const coldStarts = { ...started };
+    const coldPrograms = programs(cold.renderer);
     const expected = await cold.renderer.picture.read();
     await cold.renderer.dispose();
 
     const warm = await world(kinds);
-    restart();
-    events.length = 0;
-    const progress: string[] = [];
+    const progress: [number, number][] = [];
     const t1 = performance.now();
-    const total = await warmUp(warm.renderer, warm.draw, (ready, all) =>
-      progress.push(`${ready}/${all}`),
+    const report = await warmUp(warm.renderer, warm.draw, warm.plan, (ready, all) =>
+      progress.push([ready, all]),
     );
     const warmMs = performance.now() - t1;
-    const warmStarts = { ...started };
-    const allStartedFirst = events.indexOf("ready") >= events.filter((e) => e === "start").length;
+    const t2 = performance.now();
     warm.draw();
-    const got = await warm.renderer.picture.read();
     await warm.renderer.settled();
-    const afterwards = started.sync - warmStarts.sync;
-    const again = await warmUp(warm.renderer, warm.draw);
+    const nextMs = performance.now() - t2;
+    const afterwards = programs(warm.renderer) - report.ahead - report.late;
+    const got = await warm.renderer.picture.read();
+    const again = await warmUp(warm.renderer, warm.draw, warm.plan);
     await warm.renderer.dispose();
     return {
       coldMs,
       warmMs,
-      coldStarts,
-      warmStarts,
-      total,
+      nextMs,
+      coldPrograms,
+      report,
       progress,
-      allStartedFirst,
       afterwards,
       again,
       differs: expected.reduce((n, v, i) => n + Number(v !== got[i]), 0),

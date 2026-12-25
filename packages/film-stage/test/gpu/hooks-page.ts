@@ -293,9 +293,7 @@ const tests = {
       mesh.position.set(i - 1, 1.4, 1);
       scene.add(mesh);
     });
-    const programs = () =>
-      (renderer as unknown as { _pipelines: { programs: { fragment: Map<string, unknown> } } })
-        ._pipelines.programs.fragment.size;
+    const programs = () => renderer.info.memory.programs;
     await shot(stage(new THREE.Mesh(box(), new THREE.MeshBasicMaterial())));
     const before = programs();
     const px = await shot(scene);

@@ -11,7 +11,9 @@ import {
 } from "three/tsl";
 import * as THREE from "three/webgpu";
 
+import type { Painter } from "./painter";
 import type { Picture } from "./picture";
+import type { FilmRenderer } from "./renderer";
 import { isTextureNode, samplerOf, wgslLibrary, wgslParts } from "./wgsl-library";
 
 export type Color = THREE.Node<"vec4">;
@@ -187,10 +189,9 @@ export class ScreenPass {
     return this.#quad;
   }
 
-  draw(renderer: THREE.WebGPURenderer, source: THREE.Texture, target: THREE.RenderTarget): void {
+  draw(painter: Painter, source: THREE.Texture, target: THREE.RenderTarget): void {
     this.source.value = source;
-    renderer.setRenderTarget(target);
-    this.#quad.render(renderer);
+    painter.drawScene(this.#quad, this.#quad.camera, target);
   }
 
   dispose(): void {
@@ -281,13 +282,14 @@ export class TargetPool {
 export class ScreenFrame {
   readonly #held = new Set<THREE.RenderTarget>();
   constructor(
-    readonly renderer: THREE.WebGPURenderer,
+    readonly renderer: FilmRenderer,
     readonly pool: TargetPool,
     readonly view: ScreenView,
     readonly scene: THREE.Scene,
     readonly camera: THREE.Camera,
     readonly width: number,
     readonly height: number,
+    readonly painter: Painter = renderer,
   ) {}
 
   take(width: number, height: number, options?: TargetOptions): THREE.RenderTarget {
@@ -342,10 +344,10 @@ export class OutputPass {
     );
   }
 
-  draw(picture: Picture, source: THREE.Texture, dither: number): void {
+  draw(picture: Picture, source: THREE.Texture, dither: number, painter?: Painter): void {
     this.#amount.value = Math.max(0, dither) / 50 / 255;
     this.#pass.source.value = source;
-    picture.pass(this.#pass.quad);
+    picture.pass(this.#pass.quad, painter);
   }
 
   dispose(): void {
@@ -425,7 +427,7 @@ export class EffectStep implements ScreenStep {
       this.#strengths[i]!.value = effect.active ? effect.opacity : 0;
       if (effect.active) effect.prepare(frame, source);
     });
-    this.#pass.draw(frame.renderer, source, target);
+    this.#pass.draw(frame.painter, source, target);
   }
 
   dispose(): void {

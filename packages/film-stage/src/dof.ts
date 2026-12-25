@@ -337,7 +337,7 @@ export class DepthOfField implements ScreenStep {
   }
 
   draw(frame: ScreenFrame, source: THREE.Texture, target: THREE.RenderTarget): void {
-    const { renderer, width, height } = frame;
+    const { painter, width, height } = frame;
     const w = Math.round(width * this.resolutionScale);
     const h = Math.round(height * this.resolutionScale);
     const { sizes, soften, behind, farBase, farFill, nearBase, nearFill, join } = this.#passes;
@@ -345,28 +345,28 @@ export class DepthOfField implements ScreenStep {
     const confused = frame.take(width, height, BYTES);
     this.#full.value = source;
     this.#farSize.value = confused.texture;
-    sizes.draw(renderer, emptyTexture(), confused);
+    sizes.draw(painter, emptyTexture(), confused);
 
     const half = frame.take(w, h, BYTES);
     const softened = frame.take(w, h, BYTES);
-    soften.draw(renderer, confused.texture, half);
-    soften.draw(renderer, half.texture, softened);
+    soften.draw(painter, confused.texture, half);
+    soften.draw(painter, half.texture, softened);
     this.#nearSize.value = softened.texture;
 
     const masked = frame.take(width, height);
     const disc = frame.take(w, h);
     const far = frame.take(width, height);
-    behind.draw(renderer, source, masked);
-    farBase.draw(renderer, masked.texture, disc);
-    farFill.draw(renderer, disc.texture, far);
+    behind.draw(painter, source, masked);
+    farBase.draw(painter, masked.texture, disc);
+    farFill.draw(painter, disc.texture, far);
     this.#farColor.value = far.texture;
 
     const near = frame.take(w, h);
-    nearBase.draw(renderer, source, disc);
-    nearFill.draw(renderer, disc.texture, near);
+    nearBase.draw(painter, source, disc);
+    nearFill.draw(painter, disc.texture, near);
     this.#nearColor.value = near.texture;
 
-    join.draw(renderer, source, target);
+    join.draw(painter, source, target);
   }
 
   dispose(): void {

@@ -28,7 +28,7 @@ Working page: `packages/film-stage/test/gpu/renderer-page.ts`.
 - `picture.node` always samples the newest version. A pass may read it while writing the next one, so `copyFramebufferToTexture` is not needed.
 - A transition draws each shot with `renderer.drawInto(otherPicture, () => draw(t))`.
 - Do not read the canvas with `gl.readPixels` thinking: there is no `preserveDrawingBuffer`. `picture.read()` works at any time.
-- `read()` copies the picture before it returns its promise, so you may draw the next frame without awaiting it. The staging buffers are used again; there are as many as you had reads in flight.
+- `read()` copies the picture before it returns its promise, so you may draw the next frame without awaiting it. The read-back buffers are used again; there are as many as you had reads in flight.
 - Awaiting every `read()` before the next draw leaves the GPU idle while the CPU waits, and costs about 11 ms a frame at 1920×1080. A render pipeline must keep 2 to 4 frames in flight: draw, keep the promise in a queue, and await the oldest one when the queue is full. Hand the bytes to the encoder in that order, and await the whole queue at the end.
 - `createFilmRenderer` warns in the console when the adapter is a software one. Treat that warning as an error in a render job.
 
@@ -150,7 +150,7 @@ Working code: `flag()` in `packages/film-stage/test/gpu/recipes-page.ts`.
 | `gl_FragCoord.xy` | `screenCoordinate`, which counts from the top |
 | `discard` | `discard;` in the WGSL body. Beside a `fragmentNode`, `maskNode` cuts only the shadow: set it to the same test |
 | `lights: true`, `fog: true` | start from `MeshStandardNodeMaterial` or `MeshBasicNodeMaterial` and set `colorNode` |
-| A full-screen `ShaderMaterial` | `new THREE.QuadMesh(material)` and `quad.render(renderer)`, or `ScreenEffect` below |
+| A full-screen `ShaderMaterial` | `new THREE.QuadMesh(material)` and `renderer.drawScene(quad, quad.camera, target)`, or `ScreenEffect` below |
 
 If the old material is a normal one with a few extra lines, use a material hook instead.
 
@@ -350,15 +350,29 @@ Working code: `compute()` in `packages/film-stage/test/gpu/renderer-page.ts`. A 
 
 ## Compile everything before the first frame
 
-`warmUp(renderer, draw, onProgress)` replaces `linkedTogether`, `linkEarly` and `shaderLinks`. It calls `draw` once and keeps its GPU commands back, compiles every render and compute pipeline in parallel, and then sends the commands. So the call is a real draw: work that `draw` does only the first time (a baked texture, a compute pass that fills a buffer) is done, and no draw is skipped.
+`warmUp(renderer, draw, plan, onProgress)` replaces `linkedTogether`, `linkEarly` and `shaderLinks`. In `plan` you name what the first frame draws; three.js compiles it in parallel with its public `compileAsync` and `compileComputeAsync`. Then `warmUp` calls `draw` exactly once, for real, so work that `draw` does only the first time (a baked texture, a compute pass that fills a buffer) is done.
 
 ```ts
-await warmUp(renderer, () => draw(0));
+const report = await warmUp(
+  renderer,
+  () => draw(0),
+  async (ahead) => {
+    await post.compile(ahead, camera); // the scene and every pass of the chain
+    ahead.drawScene(mirror, mirrorCamera, mirrorTarget); // same arguments as renderer.drawScene
+    renderer.picture.over(titles, titlesCamera, ahead);
+    renderer.picture.present(ahead);
+    ahead.compute(place);
+  },
+);
 ```
 
-Measured on the RTX 3060: a scene with 40 kinds of material took 1160.6 ms for its first frame, 103 ms after `warmUp`; one kind took 369 ms and 24.5 ms. The picture is identical. Call it once for every shot whose materials or lights differ, because both change the shader.
+- Name the same scene, camera and render target that `draw` uses, because the target's format is part of a pipeline. Put what `draw` switches on (visible objects, active effects) in place before you call `warmUp`.
+- What you leave out still draws right: it compiles synchronously inside `draw`. `report.ahead` and `report.late` count the shader programs of each kind. A program can serve several pipelines, so check a slow first frame with a clock too.
+- three.js never compiles shadow maps ahead, so `late` holds the shadow shaders. It cannot compile a scene with `overrideMaterial` ahead either; `drawScene` throws for one.
+- `post.compile` does not run the `addPreRender` hooks and leaves out `velocity` and layer adjustments.
+- Call it again for every shot whose materials or lights differ, because both change the shader.
 
-Await it before the next draw; a draw while it compiles throws. It throws the errors of broken shaders. Its frame does not appear on the canvas.
+A broken shader in the plan makes `warmUp` throw before anything is drawn. Without `warmUp` the first frame of a scene with 40 kinds of material took 1160.6 ms on the RTX 3060. The time with this version is not measured yet.
 
 ## Errors
 

@@ -41,6 +41,7 @@ import {
   type SunDirection,
   VolumetricFogPass,
 } from "./post-optics";
+import type { Painter } from "./painter";
 import type { FilmRenderer } from "./renderer";
 import {
   clampNumber,
@@ -57,6 +58,7 @@ import {
 import { withSharedShadows } from "./shadow-frame";
 import { SmaaEffect } from "./smaa";
 import { AgxCdlToneMappingEffect, SaturationEffect, ToneMappingEffect } from "./tone";
+import type { Compiler } from "./warm-up";
 
 export * from "./debug-view";
 export * from "./post-glow";
@@ -92,9 +94,8 @@ class SceneDepth {
     this.#quad = new THREE.QuadMesh(material);
   }
 
-  draw(renderer: THREE.WebGPURenderer): void {
-    renderer.setRenderTarget(this.target);
-    this.#quad.render(renderer);
+  draw(painter: Painter): void {
+    painter.drawScene(this.#quad, this.#quad.camera, this.target);
   }
 
   dispose(): void {
@@ -209,7 +210,7 @@ export class PostPipeline {
     this.#target.texture.name = "scene light";
     this.#depth = new SceneDepth(this.#target.depthTexture!, width, height);
     view.depth.value = this.#depth.target.texture;
-    this.#mask = new EffectMask(view);
+    this.#mask = new EffectMask(renderer, view);
 
     const made = <T, C extends object>(from: C | false, Kind: new (from: C) => T): T | null =>
       from === false ? null : new Kind(from);
@@ -406,20 +407,33 @@ export class PostPipeline {
     }
   }
 
+  async compile(ahead: Compiler, camera: THREE.Camera = this.#camera): Promise<void> {
+    this.#followExposure();
+    ahead.drawScene(this.#scene, camera, this.#target);
+    await ahead.settled();
+    this.#develop(ahead, camera, true);
+  }
+
   #draw(camera: THREE.Camera, aoEnabled: boolean): void {
+    const renderer = this.#renderer;
+    const before = renderer.getRenderTarget();
+    renderer.drawScene(this.#scene, camera, this.#target);
+    renderer.setRenderTarget(before);
+    this.#develop(renderer, camera, aoEnabled);
+  }
+
+  #develop(painter: Painter, camera: THREE.Camera, aoEnabled: boolean): void {
     const renderer = this.#renderer;
     const { width, height } = this.#target;
     const before = renderer.getRenderTarget();
-    renderer.setRenderTarget(this.#target);
-    renderer.render(this.#scene, camera);
     this.view.look(camera);
-    this.#depth.draw(renderer);
+    this.#depth.draw(painter);
 
     const steps = this.steps.filter((step) => aoEnabled || step !== this.ao);
     const { transparencyAware } = this.config.ao || {};
     if (transparencyAware !== false && (this.ao?.active || this.contactShadow?.active)) {
       const scope = transparencyAware ? "transparent" : "marked";
-      this.#mask.draw(renderer, this.#scene, camera, scope, width, height);
+      this.#mask.draw(painter, this.#scene, camera, scope, width, height);
     }
 
     const frame = new ScreenFrame(
@@ -430,6 +444,7 @@ export class PostPipeline {
       camera,
       width,
       height,
+      painter,
     );
     const drawn = runSteps(
       frame,
@@ -438,7 +453,7 @@ export class PostPipeline {
     );
     renderer.setRenderTarget(before);
     const dither = this.#grades.active ? this.#grades.dither(INLINE_DITHER) : this.config.dither;
-    this.#output.draw(renderer.picture, drawn.texture, dither);
+    this.#output.draw(renderer.picture, drawn.texture, dither, painter);
     if (drawn !== this.#target) this.#pool.give(drawn);
     this.#pool.endFrame();
   }

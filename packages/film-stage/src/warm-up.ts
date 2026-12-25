@@ -1,66 +1,98 @@
-import { CommandTape } from "./command-tape.ts";
+import * as THREE from "three/webgpu";
+
+import type { Painter } from "./painter.ts";
 import type { FilmRenderer } from "./renderer.ts";
 
 export type WarmUpProgress = (ready: number, total: number, seconds: number) => void;
 
-interface PipelineData {
-  pipeline?: object;
-  error?: boolean;
+export interface WarmUpReport {
+  ahead: number;
+  late: number;
 }
 
-interface Pipelines {
-  updateForRender(object: object): void;
-  getForRender(object: object, promises: Promise<unknown>[]): object;
-  getForCompute(node: object, bindings: object[], promises?: Promise<unknown>[]): object;
+export class Compiler implements Painter {
+  readonly #started = performance.now();
+  readonly #work: Promise<void>[] = [];
+  readonly #counts: { loaded: number; total: number }[] = [];
+  readonly #failures: unknown[] = [];
+
+  constructor(
+    readonly renderer: FilmRenderer,
+    readonly onProgress?: WarmUpProgress,
+  ) {}
+
+  drawScene(scene: THREE.Object3D, camera: THREE.Camera, target: THREE.RenderTarget | null): void {
+    const { renderer } = this;
+    if (scene instanceof THREE.Scene && scene.overrideMaterial)
+      throw new Error(
+        "three.js cannot compile a scene with an override material ahead: leave it to the first draw",
+      );
+    const { depth, stencil } = renderer;
+    const before = renderer.getRenderTarget();
+    renderer.setRenderTarget(target);
+    if (target) {
+      renderer.depth = target.depthBuffer;
+      renderer.stencil = target.stencilBuffer;
+    }
+    this.#add((progress) => renderer.compileAsync(scene, camera, null, progress));
+    renderer.depth = depth;
+    renderer.stencil = stencil;
+    renderer.setRenderTarget(before);
+  }
+
+  compute(nodes: THREE.ComputeNode | THREE.ComputeNode[]): void {
+    this.#add((progress) => this.renderer.compileComputeAsync(nodes, progress));
+  }
+
+  async settled(): Promise<void> {
+    await Promise.all(this.#work);
+    if (this.#failures.length > 0) throw this.#failures[0];
+  }
+
+  #add(start: (progress: (event: ProgressEvent) => void) => Promise<void>): void {
+    const count = { loaded: 0, total: 0 };
+    this.#counts.push(count);
+    const work = start(({ loaded, total }) => {
+      Object.assign(count, { loaded, total });
+      this.#report();
+    });
+    this.#work.push(work.catch((error: unknown) => void this.#failures.push(error)));
+  }
+
+  #report(): void {
+    const sum = (key: "loaded" | "total") => this.#counts.reduce((n, count) => n + count[key], 0);
+    this.onProgress?.(sum("loaded"), sum("total"), (performance.now() - this.#started) / 1000);
+  }
 }
 
-interface Insides {
-  _pipelines: Pipelines;
-  backend: { get(owner: object): PipelineData };
+function useFirstRenderId(renderer: FilmRenderer): void {
+  if (renderer.info.calls > 0) return;
+  const before = renderer.getRenderTarget();
+  const blank = new THREE.RenderTarget(1, 1);
+  renderer.drawScene(new THREE.Scene(), new THREE.Camera(), blank);
+  renderer.setRenderTarget(before);
+  blank.dispose();
 }
 
 export async function warmUp(
   renderer: FilmRenderer,
   draw: () => void,
+  plan: (ahead: Compiler) => void | Promise<void>,
   onProgress?: WarmUpProgress,
-): Promise<number> {
-  const { _pipelines: pipelines, backend } = renderer as unknown as Insides;
-  const started = performance.now();
-  const tape = new CommandTape(renderer.device);
-  const pending: Promise<unknown>[] = [];
-  const waiting = new Map<PipelineData, object>();
-  const held = (pipeline: object) => {
-    const data = backend.get(pipeline);
-    if (!data.pipeline && !data.error) {
-      data.pipeline = tape.standIn();
-      waiting.set(data, data.pipeline);
-    }
-    return pipeline;
-  };
-  const compute = pipelines.getForCompute;
-  pipelines.updateForRender = (object) => void held(pipelines.getForRender(object, pending));
-  pipelines.getForCompute = (node, bindings) =>
-    held(compute.call(pipelines, node, bindings, pending));
-  try {
-    tape.record(draw);
-  } finally {
-    delete (pipelines as Partial<Pipelines>).updateForRender;
-    delete (pipelines as Partial<Pipelines>).getForCompute;
-    let ready = 0;
-    await renderer.hold("warmUp is still compiling: await it before the next draw", () =>
-      Promise.all(
-        pending.map(async (pipeline) => {
-          await pipeline;
-          onProgress?.(++ready, pending.length, (performance.now() - started) / 1000);
-        }),
-      ),
-    );
-    for (const [data, stand] of waiting) {
-      if (data.pipeline === stand) data.pipeline = undefined;
-      tape.settle(stand, data.pipeline);
-    }
-    tape.play();
-  }
+): Promise<WarmUpReport> {
+  renderer.assertSound();
+  useFirstRenderId(renderer);
+  const { memory } = renderer.info;
+  const before = memory.programs;
+  const compiler = new Compiler(renderer, onProgress);
+  await renderer.whileCompiling(async () => {
+    await plan(compiler);
+    await compiler.settled();
+  });
   await renderer.settled();
-  return pending.length;
+  const ahead = memory.programs - before;
+  draw();
+  const late = memory.programs - before - ahead;
+  await renderer.settled();
+  return { ahead, late };
 }

@@ -219,19 +219,14 @@ const tests = {
   },
   async readsInFlight() {
     const renderer = await ready;
-    const { device, picture } = renderer;
+    const { picture } = renderer;
     const seconds = [1, 7.25, 0];
     const alone: string[] = [];
     for (const t of seconds) {
       draw(renderer, t);
       alone.push(await hash(await picture.read()));
     }
-    const create = device.createBuffer.bind(device);
-    let made = 0;
-    device.createBuffer = (descriptor) => {
-      made += Number(descriptor.label === "picture read-back");
-      return create(descriptor);
-    };
+    const buffers = () => renderer.info.memory.readbackBuffers;
     const round = async () => {
       const reads = seconds.map((t) => {
         draw(renderer, t);
@@ -240,11 +235,10 @@ const tests = {
       return Promise.all((await Promise.all(reads)).map(hash));
     };
     const together = await round();
-    const first = made;
+    const first = buffers();
     const again = await round();
-    device.createBuffer = create;
     await renderer.settled();
-    return { alone, together, again, first, later: made - first };
+    return { alone, together, again, first, later: buffers() - first };
   },
   async nothingDrawn() {
     const renderer = await ready;

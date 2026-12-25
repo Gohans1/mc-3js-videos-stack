@@ -77,17 +77,11 @@ Object.assign(window, {
       return readRgb(renderer);
     };
     const first = await shot(0, 1);
-    const { device } = renderer;
-    const create = device.createRenderPipeline.bind(device);
-    let compiled = 0;
-    device.createRenderPipeline = (descriptor) => {
-      compiled++;
-      return create(descriptor);
-    };
+    const before = renderer.info.memory.programs;
     const moved = await shot(1.5, 1);
     const tinted = await shot(1.5, 0);
     const back = await shot(0, 1);
-    device.createRenderPipeline = create;
+    const compiled = renderer.info.memory.programs - before;
     empty(scene);
     return { first, moved, tinted, back, compiled };
   },

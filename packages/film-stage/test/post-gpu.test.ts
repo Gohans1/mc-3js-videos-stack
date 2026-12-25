@@ -252,6 +252,27 @@ test("objects that take no AO are all masked in the same number of passes, howev
   expect(six.passes).toBe(one.passes);
 }, 60_000);
 
+test("the chain compiles its own passes ahead, so the first draw has only shadows left", async () => {
+  const r = await run<{
+    cold: number;
+    report: { ahead: number; late: number };
+    same: boolean;
+  }>("compiledAhead");
+  expect(r.same).toBe(true);
+  expect(r.report.ahead).toBeGreaterThan(10);
+  expect(r.report.late).toBeLessThanOrEqual(2);
+  expect(r.cold).toBeGreaterThanOrEqual(r.report.ahead + r.report.late);
+}, 90_000);
+
+test("SMAA smooths a slanted edge from the first frame and leaves the inside of the shape alone", async () => {
+  const r = await run<Record<"off" | "on", { first: string; again: string }>>("smoothEdge");
+  expect(r.on.first).toBe(r.on.again);
+  const steps = (rgb: string) => new Set(decodeRgb(rgb).box(0, 0, 320, 180).map(([red]) => red));
+  expect(steps(r.on.first).size).toBeGreaterThan(steps(r.off.first).size + 8);
+  const middle = (rgb: string) => decodeRgb(rgb).meanLuma(140, 70, 180, 110);
+  expect(middle(r.on.first)).toBeCloseTo(middle(r.off.first), 5);
+}, 60_000);
+
 test("god rays name the light whose shadow was never drawn", async () => {
   expect(await run<string>("raysWithoutShadow")).toContain(
     'the shadow map of "key light", which was never drawn',
