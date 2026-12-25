@@ -250,6 +250,31 @@ const STAINS: Record<string, { opacity: number; draw: (c: CanvasRenderingContext
       c.stroke();
     },
   },
+  stain_slab: {
+    opacity: 0.34,
+    draw(c, s, random) {
+      c.fillStyle = "rgba(255,255,255,0.3)";
+      c.fillRect(0, 0, s, s);
+      for (let i = 0; i < 90; i++) {
+        const [x, y, r] = [s * random(), s * random(), s * (0.04 + random() * 0.2)];
+        const g = c.createRadialGradient(x, y, 0, x, y, r);
+        const tone = random() < 0.5 ? 255 : 0;
+        g.addColorStop(0, `rgba(${tone},${tone},${tone},${0.05 + random() * 0.14})`);
+        g.addColorStop(1, `rgba(${tone},${tone},${tone},0)`);
+        c.fillStyle = g;
+        c.fillRect(0, 0, s, s);
+      }
+      for (let i = 0; i < 40; i++) {
+        c.strokeStyle = `rgba(255,255,255,${0.1 + random() * 0.35})`;
+        c.lineWidth = 0.6 + random() * 1.6;
+        const [x, y] = [s * random(), s * random()];
+        c.beginPath();
+        c.moveTo(x, y);
+        c.lineTo(x + (random() - 0.5) * s * 0.3, y + (random() - 0.5) * s * 0.06);
+        c.stroke();
+      }
+    },
+  },
   stain_grime: {
     opacity: 0.3,
     draw(c, s, random) {

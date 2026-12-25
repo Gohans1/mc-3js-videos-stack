@@ -320,7 +320,7 @@ export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
     stands("mechanic", 3.6, -44.6, 2.4, "arms"),
     stands("sorter", -9.2, -32.7, 0),
     stands("captain", 11.4, -23.4, AWAY),
-    stands("sorter", -3.3, -51.2, RIGHT + 0.6, "lift"),
+    stands("sorterTwo", -3.3, -51.2, RIGHT + 0.6, "lift"),
     tugDriver("driver", "Passing tug"),
     tugDriver("handler", "Baggage tug"),
   ],

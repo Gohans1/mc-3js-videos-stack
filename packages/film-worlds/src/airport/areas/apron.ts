@@ -100,6 +100,14 @@ function ground(k: Kit) {
     const [x, z] = i < 18 ? [STAND.x + (random() - 0.5) * 13, -27 - random() * 26] : [-30 + random() * 76, -13 - random() * 52];
     k.stain("stain_oil", s, s, x, z, 0.004, random() * 6);
   }
+  for (let i = 0; i < 16; i++)
+    for (let j = 0; j < 11; j++) {
+      if (random() < 0.45) continue;
+      const [x, z] = [-150 + slab * (13 + i), -98 + slab * (j + 0.5)];
+      k.stain("stain_slab", slab - 0.03, slab - 0.03, x, z, 0.0036, (Math.floor(random() * 4) * Math.PI) / 2);
+      if (random() < 0.4) k.stain("stain_slab", slab - 0.03, slab - 0.03, x, z, 0.0037, (Math.floor(random() * 4) * Math.PI) / 2);
+    }
+  for (let i = 0; i < 26; i++) k.stain("stain_tyre", 0.5 + random() * 0.4, 6 + random() * 12, -30 + random() * 74, -15 - random() * 6, 0.0044, Math.PI / 2 + (random() - 0.5) * 0.12);
   for (const [x, z, ry] of [[-6, -34, 0.1], [-9, -30, -0.4], [2, -21, 0], [-20, -16, Math.PI / 2], [18, -16, Math.PI / 2], [44, -16, Math.PI / 2], [-14, -40, 0.9], [8, -44, 0]] as const)
     for (const s of [-0.75, 0.75]) k.stain("stain_tyre", 0.8, 13, x + Math.cos(ry) * s, z - Math.sin(ry) * s, 0.0045, ry);
 }
