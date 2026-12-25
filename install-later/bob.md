@@ -36,4 +36,4 @@ Delete the downloaded file. After the installer: delete the `bob*` files in `%US
 
 ## Risks
 
-Very new, with three versions in three days. A second way to make models can lead an AI to choose the wrong one. Telemetry was not checked.
+Very new, with five releases from 22 to 24 December (1.1, 1.1.1, 1.2, 1.2.1 and 1.3). A second way to make models can lead an AI to choose the wrong one. Telemetry was not checked.

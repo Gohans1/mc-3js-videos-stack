@@ -38,7 +38,7 @@ Windows files: `bob` 1.2 MB, `bob-gpu` 6.1 MB, `bob-fbx` 1.3 MB. The source is 6
 
 ## Fit
 
-MIT. It makes files outside a film, so WebGPU and time do not matter. The project itself calls its Windows program experimental, although GitHub tests it for each release and the graphics card version has passed its check on RTX cards under Windows 11. Versions 1.1 to 1.3 came within three days, so the language may still move. The speed table is its own claim, and its largest gap is mostly Blender starting up.
+MIT. It makes files outside a film, so WebGPU and time do not matter. The project itself calls its Windows program experimental, although GitHub tests it for each release and the graphics card version has passed its check on RTX cards under Windows 11. Five releases, 1.1 to 1.3, came from 22 to 24 December, so the language may still move. The speed table is its own claim, and its largest gap is mostly Blender starting up.
 
 ## Evidence
 

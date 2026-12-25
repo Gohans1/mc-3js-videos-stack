@@ -1,15 +1,15 @@
 # Survey: tools and skills
 
-Nine repositories, read on 2026-12-25 and corrected after review round 1. Details, licences and commits are in `reference-repos/`; programs for the owner's computer are in `install-later/`. No product code was changed. Source sizes in those files are the files at the judged commit, without Git history.
+Nine repositories, read on 2026-12-25 and corrected after review rounds 1 and 2. Details, licences and commits are in `reference-repos/`; programs for the owner's computer are in `install-later/`. No product code was changed. Source sizes in those files are the files at the judged commit, without Git history.
 
-Two long tables stand on their own: [every nanolize card](refs-tools-nanolize-cards.md) and [every MengTo skill](refs-tools-mengto.md).
+Four long tables stand on their own: [nanolize: cards, programs, branches](refs-tools-nanolize-cards.md), [every MengTo skill](refs-tools-mengto.md), [every Humanoit folder](refs-tools-humanoit.md), and [the coverage list](refs-tools-coverage.md), which names every folder of the nine repositories down to the second level and says where its verdict is.
 
 ## Where each one belongs
 
 | Repository | Verdict in one line | In the repository | Owner's computer |
 | --- | --- | --- | --- |
 | NVlabs/nanolize | Take its findings on why pictures look rendered, and the small real camera; the system cannot run here | parts | no |
-| azakhary/humanoit | Take its hair light, short cuts, knit pattern and skin relief; its MetaHuman people carry Epic's licence | parts | yes, owner and AI |
+| azakhary/humanoit | Take its skin (relief, creases, shadow edges, thickness), hair light, short cuts and knit pattern; its MetaHuman people carry Epic's licence, which does not allow training or testing AI with them | parts | yes, owner and AI |
 | gokayfem/glsl-studies | Already used; move the pin from 547 to 653 studies, and repair the updater first | yes | no |
 | anomalyco/baku | Our skill equals the newest release; a coming release breaks our recipes | skill, already here | yes, AI |
 | MengTo/Skills | Most is already here; take lessons on judging, hands, rooms, fire and lightning, and the frost growth code | parts | no |
@@ -25,10 +25,10 @@ Two long tables stand on their own: [every nanolize card](refs-tools-nanolize-ca
 ### 1. craft-notes: know why a picture looks rendered
 
 - **Gain:** the AI builds with the right faults from the start, finds what gives a picture away, and stops repairing the wrong thing. It needs nothing from the port, so it can be done today.
-- **First part, the most useful:** the list "Why a frame looks rendered" in [the nanolize table](refs-tools-nanolize-cards.md). It covers order, sameness, edges, gloss, contact, colour, size and history, with the votes that limit it. The same table says which numbers were measured by the authors and which are opinions. Keep that difference in the guide.
+- **First part, the most useful:** the list "Why a frame looks rendered" in [the nanolize table](refs-tools-nanolize-cards.md). It covers order, sameness, edges, gloss, contact, colour, size and history, with the votes that limit it. Put **the wear rules** from the same table beside it: where age shows, how big a mark is, and which light shows it. The same table says which numbers were measured by the authors and which are opinions. Keep that difference in the guide.
 - **Second part:** rules for hands and poses, the walk test for rooms, frame composition, movements large enough to be seen, food, and roads.
-- **Third part, judging:** a judge must first tell known photographs from known renders. Two judges who know nothing score, and the lower score counts. One picture against one picture proves little. Change one part per round and go back if it is worse. If a flaw survives two similar changes, change the experiment.
-- **Source:** nanolize `1eabee60`, `nano-code2video/harness/kit/cards/{real,density,frame,light,lens,motion,food,paving,fitout,assets,nature,wet}.md` and `docs/{PHOTO,LIMITATIONS}.md`; MengTo `e822e1e0`, the skills marked "take" in [its table](refs-tools-mengto.md); shader-skills `6b5b79a6`, four files.
+- **Third part, judging:** a judge must first tell known photographs from known renders. Two judges who know nothing score, and the lower score counts. One picture against one picture proves little. Change one part per round and go back if it is worse. If a flaw survives two similar changes, change the experiment. Two ways to look from nanolize's `judge/`: lay the picture beside three photographs and name at most five things that give it away, and hide one render among four pictures.
+- **Source:** nanolize `1eabee60`, under `nano-code2video/harness/`: `kit/cards/{real,density,frame,light,lens,lensfilm,motion,food,paving,fitout,assets,nature,wet,qc,sim}.md`, `kit/fitout/CARD_wear.md`, `CARD_panels.md`, `kit/flora/CARD_trees.md`, `CARD_under.md`, `kit/people/CARD.md`, `kit/closeup/README.md`, `kit/graphic/CARD.md`, `judge/{TELLS,LINEUP,COLDREAD}.md`, `judge/close/`, `roles/{READINGS,DP}.md` and `docs/{PHOTO,LIMITATIONS}.md`; MengTo `e822e1e0`, the skills marked "take" in [its table](refs-tools-mengto.md); shader-skills `6b5b79a6`, four files.
 - **Target:** `skill-data/core/references/film.md` (building), `review.md` (looking) and `camera.md`; `.claude/skills/compare-video/references/qa-workflow.md` (judging); `.claude/skills/analyze-ref-video/SKILL.md` (movement sheet); four files in `.claude/skills/shader-art-coding/`.
 - **New weight:** a few pages of text. No new skill. The realism list should fit on one screen, or nobody will use it.
 - **Licence:** ideas in our own words. The MIT notice for the shader texts is already here.
@@ -46,7 +46,28 @@ Two long tables stand on their own: [every nanolize card](refs-tools-nanolize-ca
 - **Compare:** port all 653. Report how many compile, and draw at least 20 beside the upstream preview at 1.2 seconds. My trial on the 106 new ones: 0 were rewritten as they are, 105 after a header rewrite, and 96 of those compiled. None were drawn.
 - **Needs:** `t3/port-shader-skill-wgsl` merged. This adds to that category and does not repeat it.
 
-### 3. hair-light: hair that shades itself and the face
+### 3. skin: furrows, creases, red shadow edges, light through ears
+
+- **Gain:** every person on screen, in every shot closer than the waist. Skin stops looking like painted plastic: real furrows instead of round pits, creases when a face moves, a warm edge where a shadow falls on it. It comes before hair because it does not depend on the kind of hair.
+- **Source:** humanoit `31ebd492`, MIT: `src/skin/relief-tile.js`, `src/skin/diffusion.js` (`shadowScatterGLSL`, `RE_Direct_Dermal`), `src/skin/motion.js` and `motion-glsl.js`, `src/portrait/lip-relief.js`. The verdict for every other skin file is in [the Humanoit table](refs-tools-humanoit.md).
+- **Target:** `packages/real-actor/src/skin.ts`; a new `skin-creases.ts` for creases and lips; the script that prepares a person, for the thickness.
+- **Steps, each useful alone:**
+
+| Step | What | What our people need for it |
+| --- | --- | --- |
+| 1 | Relief tile, applied in metres from three sides; when detail gets smaller than a pixel, make the skin rougher instead of smoother | The position of each point in the rest pose, which every mesh has |
+| 2 | Red edge on shadows, for any light that casts one | The shadow map of the light, from the ported lights |
+| 3 | Creases and lip furrows | **Face coordinates**: where eyes, mouth corners, nose and chin lie on each kind of head (one set for MPFB, one for Rocketbox), and a short list from our expression names to upstream's. Neither exists |
+| 4 | Light through ears, nostrils and fingers | **A thickness for each point**, measured once by sending a line inwards through the resting mesh. Does not exist. Upstream ships only the finished numbers for its own bodies |
+
+- **How it stays a function of time:** steps 1, 2 and 4 are fixed at rest or read the current light. Step 3 reads the expression of the frame's own time.
+- **Replaces:** `raSkinPoreField`, and the guess in `raSkinBackTranslucency` once step 4 exists. The table for soft light and the oil layer stay: they equal upstream's.
+- **New weight:** no dependency. One 512 × 512 picture for step 1, eight more looks into the shadow map per skin pixel for step 2, one byte per point for step 4. Speed not measured.
+- **Licence:** MIT notice of "Avetis Zakharyan and Humanoit contributors". Take nothing from its maps for Epic's body, and compare on our own people, not on a MetaHuman: Epic restricts testing AI with them, see `reference-repos/azakhary__humanoit.md`.
+- **Compare:** one MPFB and one Rocketbox person: cheek and back of the hand filling the picture, half body, whole body; light from the side; neutral, smiling, frowning; an ear against the sun. Before and after each step. Pores must keep their size in millimetres on face and hand, and nothing may shimmer when the camera moves away.
+- **Needs:** `real-actor` ported to TSL. Share the shadow access with `hair-light`.
+
+### 4. hair-light: hair that shades itself and the face
 
 - **Gain:** believable people in close shots. Hair gets a dark inside and a soft shadow on forehead, neck and collar. Now every root is equally dark, whatever lies above it.
 - **Who gains:** only people whose hair is made of strands (`growStrandHair`, `hairCardsToStrands`). Hair made of cards, which most Rocketbox and MPFB people have, stays as it is unless it is turned into strands first.
@@ -70,9 +91,9 @@ Two long tables stand on their own: [every nanolize card](refs-tools-nanolize-ca
 
 **Limit:** a strand blown far from its rest place keeps the shading of its rest place. For short hair this should not show. For long loose hair there is a second step: for the frame's time, repeat the same wind formula on the processor for a fixed choice of at most 768 strands and fill the grid again. Upstream does this for its shadow and never feeds one result into the next. Do it only if the comparison shows a fault.
 
-**Not to copy:** upstream assumes a head centred at (0, 1.61, 0.01) metres in its cuts, and that light 0 is the key and light 1 the fill in its skin shadow. Ours must use the person's own head and any of our lights.
+**Not to copy:** upstream assumes a head centred at (0, 1.61, 0.01) metres, in its cuts and also in `bakeStrandLight` in `strand-light.js`, which subtracts 1.61 and 0.01 to find out how much sky a cell sees. With another head the hair would be lit wrongly without any error. Its skin shadow assumes that light 0 is the key and light 1 the fill in its skin shadow. Ours must use the person's own head and any of our lights.
 
-### 4. small-camera: pictures that look filmed by a real device
+### 5. small-camera: pictures that look filmed by a real device
 
 - **Gain:** phone, news, dash camera, action camera and security footage. Viewers know this look at once.
 - **Source:** nanolize `1eabee60`, `nano-code2video/harness/kit/camlike.py`, `kit/cards/camlike.md`. All its numbers are the author's estimates.
@@ -104,7 +125,7 @@ Two long tables stand on their own: [every nanolize card](refs-tools-nanolize-ca
 - **Compare:** the same shot walking from a room into sunlight, with the present look and with `phone`, beside a real phone clip the owner may use. The picture should be too bright for a moment and then settle. Drawing frames in shuffled order must give identical pictures.
 - **Needs:** the ported post chain and render pipeline. Decide where the curve is stored together with whoever ports rendering.
 
-### 5. baku-ready: safe now, Blood later
+### 6. baku-ready: safe now, Blood later
 
 - **Gain:** model work does not break on the next Baku update, and setup stops changing the owner's computer without asking.
 - **Source:** Baku v0.7.5 and development commit `6c7a8b8b`.
@@ -124,36 +145,45 @@ Two long tables stand on their own: [every nanolize card](refs-tools-nanolize-ca
 - **Compare:** same recipe, same model, before and after. This needs a computer with `ba`, so not this one. A dry run must list no path outside the repository except the program itself and its own settings.
 - **Needs:** the port of `scripts`. It should not port the JavaScript recipes to something else first.
 
-### 6. effects-lessons: frost, and better fire and lightning
+### 7. effects-lessons: frost, and better fire and lightning
 
 - **Gain:** frost that grows over a window, which we do not have, and known faults to check in our fire and lightning.
 - **Source:** MengTo `e822e1e0`, `agent-skills/game-combat/`: `ice-frost-skill-vfx/assets/frost-growth.mjs` (213 lines), and the texts of `fire-smoke-skill-vfx` and `lightning-energy-skill-vfx`.
 - **Target:** a new frost function beside `createInteriorWindowMaterial` in `film-stage/src/surfaces.ts`; changes to `createVolumetricFire`, `createElectricalArc` and `createStormLightning` only where a comparison shows a gain.
+- **Look to compare with:** `materials/animated/09_frost.glsl` in glsl-studies, which we already download, is a detailed picture of one frost crystal. It does not grow. Use its detail as the goal and MengTo's code for the growth.
 - **Frost fits our time rule:** every branch has an arrival time, worked out once from a seed. A frame asks which branches have arrived.
 - **New weight:** no dependency. **Licence:** MIT notice for the frost code; the lessons are in our own words.
 - **Compare:** our fire and lightning now against the list in [the MengTo table](refs-tools-mengto.md), one change at a time.
 - **Needs:** the ported materials. **Doubt:** frost serves few films. Do the fire and lightning checks during their port and frost when somebody asks.
 
-### 7. studio-motion: a checklist, not a build
+### 8. studio-motion: a checklist, not a build
 
 Give the six timing rules in `reference-repos/Jakubantalik__transitions.dev.md` to the agent polishing Blood Studio. Use Blood's own springs. No separate category is needed.
 
-## Belongs to refs-water-sky
+## Handed to refs-water-sky
 
-- The two WebGPU worlds in shader-skills, `worlds/landscape-engine` and `worlds/dive`. I did not judge them.
-- MengTo's creek (`3d/3d-ultra-realistic-water`), harbour (`3d/3d-harbour-water`) and splash (`game-combat/water-crystal-skill-vfx`).
-- nanolize's `sky.md`.
+That survey judges these and writes their `upstream.json` entries. The verdicts are in `docs/port/refs/refs-water-sky.md`, on its own branch until it is merged.
+
+| Repository and commit | Upstream path | Note |
+| --- | --- | --- |
+| MengTo/Skills `e822e1e038c94172ed35ecf986c81249795bb7a8` | `agent-skills/3d/3d-ultra-realistic-water/`, with `assets/creek-optics.mjs` | A creek. The likely target is `createRiverWater` in `packages/film-stage/src/nature.ts` |
+| same | `agent-skills/3d/3d-harbour-water/` | Reflections, a boat on waves, a wake |
+| same | `agent-skills/game-combat/water-crystal-skill-vfx/` | Splashes; compare with `createWaterSplashes` |
+| NVlabs/nanolize `1eabee609a29f047d9212e2050ff4a72708984c3` | `nano-code2video/harness/kit/cards/sky.md` | Four questions about a sky, and a measured share of sky light |
+| gokayfem/shader-skills `6b5b79a60355a65126fede68501b22306bfc43be` | `worlds/landscape-engine/`, `worlds/dive/` | Two WebGPU worlds |
 
 ## Doubtful
 
 | Idea | Source | Doubt |
 | --- | --- | --- |
-| Skin relief map | humanoit Soft Porcelain `normal.png` | It has the fine crossing lines of real skin; our pores are round pits. But it is one person's torso, 7.4 MB, with a faint seam. Try it on a close hand or neck before adding |
+| Iris and eye veins drawn from a seed | humanoit `iris-fibres.js`, `sclera.js` | `eyes.ts` has veins and a good iris effect on the model's own picture. Only if that picture is soft in an extreme close shot |
+| Finding soft or repeating textures by measuring | nanolize `texels.py`, `texturecheck.py` | Only if they keep slipping through review |
+| Small corrections of a hand near its goal | nanolize `closeup/perform.py` | `film-kit` has most of this. Compare on one grip |
 | Veins on hands | humanoit `src/extremities/hand-veins.js` | We have none. It needs a map of the hand drawn for each body. Only for very close hands |
 | Faces copied from a filmed performance | humanoit `src/motion/face-performance.js` | We have nothing like it. It turns face landmarks from a video into movement, and needs MediaPipe and a model. Only if a film wants it |
 | Numbers that tell a render from photographs | nanolize `kit/photostats.py` | Its own notes say most render frames get no remark, and it needs about 20 fitting photographs per film |
 | Ice with light traced through it | MengTo `frost-energy.mjs`, `tide-crystal.mjs` | Few films need ice. Build it when a film asks |
-| Transparent, sorted hair strands | humanoit `strand-spans.js` | Much code. Only if category 3 is not enough |
+| Transparent, sorted hair strands | humanoit `strand-spans.js` | Much code. Only if category `hair-light` is not enough |
 | Humanoit people imported by command | humanoit exports | Licence keeps the files out of the repository, and hair and skin look plainer after export. Try one by hand first |
 | bob as a second modeller | bob | Two ways to do one thing |
 
@@ -163,12 +193,14 @@ No complete new skill is worth adding. Every skill has its verdict in the MengTo
 
 ## Report
 
-**What now works:** nothing in the product changed. The survey, two tables, nine repository files, four install notes and `upstream.json` are written.
+**What now works:** nothing in the product changed. The survey, three tables, nine repository files, four install notes, a coverage list and `upstream.json` are written.
 
 **Evidence**
 
 - All nine repositories were cloned to `E:\mc-webgpu\ref\repos` and read at the commits in `upstream.json`.
-- All 24 nanolize cards and the 140 MengTo skills in the six named groups were read. The lists in both tables were checked against the folders by script: none is missing.
+- **Coverage:** a script compared the first and second folder level of all nine repositories with the documents. 627 folders, none without a verdict now. In the version before, 374 of these names appeared nowhere. Most were inside a folder judged as a whole, but some were real gaps: Humanoit's skin, body and clothing folders, 11 nanolize texts, nanolize's judge folder, and the 13 restyled scenes in shader-skills. Folders below the second level are covered only where a table says so.
+- All 24 nanolize cards, 11 more texts like them, and the 140 MengTo skills in the six named groups were read (of two texts only the opening). A script checked that every program in nanolize's `kit/`, every file in Humanoit's `skin`, `precision`, `dynamics` and `clothing`, and every MengTo skill of the six groups has a row.
+- Epic's MetaHuman page was read on 25 December 2026.
 - `diff` shows our Baku skill equals v0.7.5, and our shader skill equals upstream `b57fd2695` plus our edits.
 - The WGSL porter was built in a scratch folder and run on 106 studies: 105 rewritten after a header change, 96 compiled in Chrome's WebGPU.
 - Humanoit's three free skin maps, Meta's body picture, Rocketbox's and MPFB's sample pictures, and both knit patterns were looked at: `E:\mc-webgpu\scratch\refs\tools\look`.
@@ -180,8 +212,9 @@ No complete new skill is worth adding. Every skill has its verdict in the MengTo
 - The ported studies were compiled but not drawn. The job waited in the graphics card queue behind other agents.
 - Our people were compared through the libraries' sample pictures, not through a new render.
 - No speed or memory of any proposed part was measured.
-- The seven film branches of nanolize, the two worlds in shader-skills and the hosted transitions.dev demos were not read.
-- Epic's page about using MetaHumans outside Unreal asks for a sign-in, so its terms were not read.
+- The scene files in nanolize's seven film branches, and the hosted transitions.dev demos, were not read. Of the branches I read the README files, the file lists and four files.
+- A verdict marked "headers" or "judged by name" in the tables means I did not read the code. That is so for most of Humanoit outside skin, hair and eyes, for nanolize's production line, and for Baku's, bob's and Sheet's source folders.
+- Epic's two texts disagree on the income limit for MetaHumans. The numbers are in `install-later/humanoit.md`; only Epic can settle it.
 - The Baku steps were checked against its installer and our scripts, not carried out.
 
 **Ledger rows changed:** none.

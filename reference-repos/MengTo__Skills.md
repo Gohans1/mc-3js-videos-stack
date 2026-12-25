@@ -26,9 +26,20 @@ Paths are under `agent-skills/`.
 | `game-combat/ice-frost-skill-vfx/assets/frost-growth.mjs` | Frost that grows on a surface. We have none | `packages/film-stage/src/surfaces.ts` |
 | `game-combat/fire-smoke-skill-vfx`, `lightning-energy-skill-vfx` | Faults to look for in our fire and lightning | `packages/film-stage/src/volumetric-fx.ts`, `day-night.ts` |
 
-About ten more skills give one line each; the table names them. Write the ideas into our own files. Do not add them as separate skills: each would overlap a skill we already have.
+One line each, into the file named:
 
-**Water** (`3d-ultra-realistic-water`, `3d-harbour-water`, `water-crystal-skill-vfx`) belongs to the survey refs-water-sky.
+| Skill | Goes to |
+| --- | --- |
+| `procedural-film/direct-procedural-short-films`, `procedural-film/light-photorealistic-threejs-sets`, `game-development/build-retrofuturistic-3d-worlds`, `game-development/game-vfx`, `game-development/site-3d-game-structures` | `skill-data/core/references/film.md` |
+| `procedural-film/block-first-person-camera-motion`, `procedural-film/design-motion-for-shot-transitions` | `skill-data/core/references/camera.md` |
+| `game-combat/game-dev-combat-skill-polish` | `qa-workflow.md` |
+| `game-combat/game-dev-combat-animation`: how far joints go | `auditArmAnatomy` in `packages/real-actor/src/ik.ts` |
+| `web-design/threejs-weather` | `createStormLightning` in `packages/film-stage/src/day-night.ts` |
+| `video-editing/long-video-to-short` | `skill-data/core/references/sound.md` |
+| `video-editing/making-of-film` | `.claude/skills/rewrite-script/SKILL.md` |
+ Write the ideas into our own files. Do not add them as separate skills: each would overlap a skill we already have.
+
+**Water** (`agent-skills/3d/3d-ultra-realistic-water`, `agent-skills/3d/3d-harbour-water`, `agent-skills/game-combat/water-crystal-skill-vfx`, at the commit below) is judged in the survey refs-water-sky, `docs/port/refs/refs-water-sky.md`. The creek's likely target is `createRiverWater` in `packages/film-stage/src/nature.ts`.
 
 ## What we leave out
 

@@ -2,11 +2,11 @@
 
 MengTo/Skills at commit `e822e1e038c94172ed35ecf986c81249795bb7a8`, MIT. It holds 310 skills in 12 groups. All 140 in the groups 3D, procedural film, game development, game combat, media and video editing were read in full and have a line here. For the other 170 every description was read, and the reasons are given per group at the end.
 
-**Have** names our file. **Take** says what and where to. **Leave** says why. "Take" is always an idea or a small part, never a new skill. Where a part belongs to another survey, that is said.
+**Have** names our file. **Take** says what and where to. **Leave** says why. **Handed to refs-water-sky** means the verdict is in `docs/port/refs/refs-water-sky.md`. "Take" is always an idea or a small part, never a new skill.
 
 ## What stands out
 
-1. **Fire, ice and lightning** in the game-combat group carry working code and lessons learned by measuring. We have no frost growth and no ice with light traced through it. These became the category `effects-lessons` in the survey.
+1. **Fire, ice and lightning** in the game-combat group carry working code and lessons learned by measuring. We have no frost growth and no ice with light traced through it. These became the category `effects-lessons` in the survey. glsl-studies has a picture of one frost crystal, `materials/animated/09_frost.glsl`; it does not grow.
 2. **`3d-kasumidera-ultra-realism`** and **`3d-wood-lighting-scorecard`** say how to find what makes a scene look false, and how a score can mislead.
 3. **`character-rig`**, **`animate-human-and-robot-hands`** and **`build-ultra-realistic-game-interiors`** give checks for hands, feet and rooms.
 
@@ -20,7 +20,7 @@ MengTo/Skills at commit `e822e1e038c94172ed35ecf986c81249795bb7a8`, MIT. It hold
 | `3d-feature-objects` | leave | Small objects for a web page |
 | `3d-floorplan-intro` | leave | Opening animation of a web page |
 | `3d-four-seasons` | have | `syncTerrainSnowColor`, snow cover in `nature.ts` |
-| `3d-harbour-water` | take, refs-water-sky | Reflection stretched by depth, a boat lifted by four height probes, a wake along a stored path |
+| `3d-harbour-water` | handed to refs-water-sky | Reflection stretched by depth, a boat lifted by four height probes, a wake along a stored path |
 | `3d-high-poly-models` | have | Asset steps in `film.md`, `real-asset compress` |
 | `3d-high-resolution-textures` | have | `loadTexture`, `pack-surface` |
 | `3d-kasumidera-ultra-realism` | take | A table: if the shot fails here, change this first. Judge the entrance, a walk and a close view, and look at 200 %. Goes to `review.md` |
@@ -32,7 +32,7 @@ MengTo/Skills at commit `e822e1e038c94172ed35ecf986c81249795bb7a8`, MIT. It hold
 | `3d-sky-background` | have | `sky.ts` |
 | `3d-sky-rays` | have | `createGodraysPass` |
 | `3d-survey-scan` | have | `applyWireframeScanReveal` |
-| `3d-ultra-realistic-water` | take, refs-water-sky | A creek: current flowing round a stone, each colour absorbed by the length of the path through water, 2 % reflection seen straight down. `assets/creek-optics.mjs` is 23 lines. Compare with `createRiverWater` |
+| `3d-ultra-realistic-water` | handed to refs-water-sky | A creek: current flowing round a stone, each colour absorbed by the length of the path through water, 2 % reflection seen straight down. `assets/creek-optics.mjs` is 23 lines. Likely target: `createRiverWater` in `packages/film-stage/src/nature.ts` |
 | `3d-underwater-god-rays` | have | `createUnderwaterGodRays` |
 | `3d-virtual-tour` | leave | Web tour. Its rule, check the whole camera path for walls, is already in `camera-path` |
 | `3d-wood-lighting-scorecard` | take | Freeze the camera, switch one layer off at a time, and see what each does. Its warning: three improvements raised a number and made the picture worse. Goes to `compare-video` |
@@ -77,7 +77,7 @@ MengTo/Skills at commit `e822e1e038c94172ed35ecf986c81249795bb7a8`, MIT. It hold
 | `design-spatial-ar-readouts` | have | `annotations.ts` |
 | `direct-procedural-short-films` | take one line | Write each shot as verb, object, visible change and frame, and watch it without sound. `film.md` |
 | `light-photorealistic-threejs-sets` | take one line | Order of work: shape and support, then how the material answers light, then wear. `film.md` |
-| `project-surface-dot-grids` | have | `DotGrid` |
+| `project-surface-dot-grids` | have | `applySurfaceDotGrid` in `film-stage/src/shaders.ts` |
 | `render-eyewear-and-lens-distortion` | leave | Take it up when a film looks through someone's glasses |
 
 ## Game development (52)
@@ -149,7 +149,7 @@ The code is GLSL for three.js r170, so it would be rewritten in TSL. Our effect 
 | `game-dev-combat-skill-polish` | take one line | Two judges who do not know the history score the frame, and the lower score counts. Goes with the judging rules |
 | `ice-frost-skill-vfx` | take two parts | **We have neither.** `assets/frost-growth.mjs` (213 lines) grows frost on a surface with an arrival time for every branch, so a frame depends only on time. `assets/frost-energy.mjs` traces light through ice with real absorption |
 | `lightning-energy-skill-vfx` | take the lessons | Against `createElectricalArc` and `createStormLightning`: branches fork three deep, a faint leader grows for 30 to 90 ms, the bright stroke follows and only then lights the ground, then an afterglow. Leave the comic-book flashes |
-| `water-crystal-skill-vfx` | take the lessons | Against `createWaterSplashes`: a lopsided crown full of air, colour only from depth, caustics only under the water line. Water goes to refs-water-sky; the crystal is the same tracer as ice |
+| `water-crystal-skill-vfx` | handed to refs-water-sky | Against `createWaterSplashes`: a lopsided crown full of air, colour only from depth, caustics only under the water line. The crystal (`tide-crystal.mjs`) is the same tracer as ice: doubtful, see the survey |
 
 ## Media (7)
 

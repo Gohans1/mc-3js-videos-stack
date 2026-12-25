@@ -16,7 +16,7 @@ None of these steps were run on Jeff's computer. They were checked by reading Ba
 
 ## Before you start
 
-**Install Baku yourself, before you run this repository's setup.** `bun run setup --profile real-film` (the command in `README.md` and `INSTALL.md`) and `bun run setup:baku` install the *newest* Baku if they find none. They also copy its skill into `~/.claude` and `~/.gemini`, set a user variable and write a settings file. If Baku is already there they do not install it again, but they still do the rest. Until category 5 of the survey is done, there is no switch to stop that.
+**Install Baku yourself, before you run this repository's setup.** `bun run setup --profile real-film` (the command in `README.md` and `INSTALL.md`) and `bun run setup:baku` install the *newest* Baku if they find none. They also copy its skill into `~/.claude` and `~/.gemini`, set a user variable and write a settings file. If Baku is already there they do not install it again, but they still do the rest. Until the category `baku-ready` of the survey is done, there is no switch to stop that.
 
 You need Windows 10 (1809) or newer on a 64-bit computer, and Git for Windows, which holds the program that checks the download.
 

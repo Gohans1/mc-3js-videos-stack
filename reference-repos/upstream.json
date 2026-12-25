@@ -114,7 +114,41 @@
     "ourPaths": [],
     "kind": "none",
     "status": "judged",
-    "note": "Not judged here. Belongs to the survey refs-water-sky."
+    "note": "Judged in docs/port/refs/refs-water-sky.md."
+  },
+  {
+    "repository": "https://github.com/azakhary/humanoit",
+    "branch": "main",
+    "commit": "31ebd492d41543327421d4ff33850549b15a675b",
+    "commitDate": "2026-12-24",
+    "release": "1.2.0",
+    "upstreamPaths": [
+      "src/skin/relief-tile.js",
+      "src/skin/diffusion.js"
+    ],
+    "ourPaths": [
+      "packages/real-actor/src/skin.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed"
+  },
+  {
+    "repository": "https://github.com/azakhary/humanoit",
+    "branch": "main",
+    "commit": "31ebd492d41543327421d4ff33850549b15a675b",
+    "commitDate": "2026-12-24",
+    "release": "1.2.0",
+    "upstreamPaths": [
+      "src/skin/motion.js",
+      "src/skin/motion-glsl.js",
+      "src/portrait/lip-relief.js"
+    ],
+    "ourPaths": [
+      "packages/real-actor/src/skin-creases.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Needs face coordinates for our heads."
   },
   {
     "repository": "https://github.com/azakhary/humanoit",
@@ -177,7 +211,8 @@
     "commitDate": "2026-12-24",
     "release": "0.1.0",
     "upstreamPaths": [
-      "nano-code2video/harness/kit/camlike.py"
+      "nano-code2video/harness/kit/camlike.py",
+      "nano-code2video/harness/kit/cards/camlike.md"
     ],
     "ourPaths": [
       "packages/film-stage/src/small-camera.ts",
@@ -231,6 +266,186 @@
     "kind": "idea",
     "status": "proposed",
     "note": "A test for camera shake that repeats like a machine."
+  },
+  {
+    "repository": "https://github.com/NVlabs/nanolize",
+    "branch": "main",
+    "commit": "1eabee609a29f047d9212e2050ff4a72708984c3",
+    "commitDate": "2026-12-24",
+    "release": "0.1.0",
+    "upstreamPaths": [
+      "nano-code2video/harness/kit/fitout/CARD_wear.md"
+    ],
+    "ourPaths": [
+      "skill-data/core/references/film.md",
+      "skill-data/core/references/review.md"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "The wear rules in docs/port/refs/refs-tools-nanolize-cards.md"
+  },
+  {
+    "repository": "https://github.com/NVlabs/nanolize",
+    "branch": "main",
+    "commit": "1eabee609a29f047d9212e2050ff4a72708984c3",
+    "commitDate": "2026-12-24",
+    "release": "0.1.0",
+    "upstreamPaths": [
+      "nano-code2video/harness/kit/cards/sim.md",
+      "nano-code2video/harness/kit/flora/CARD_under.md",
+      "nano-code2video/harness/kit/graphic/CARD.md",
+      "nano-code2video/harness/roles/READINGS.md"
+    ],
+    "ourPaths": [
+      "skill-data/core/references/film.md"
+    ],
+    "kind": "idea",
+    "status": "proposed"
+  },
+  {
+    "repository": "https://github.com/NVlabs/nanolize",
+    "branch": "main",
+    "commit": "1eabee609a29f047d9212e2050ff4a72708984c3",
+    "commitDate": "2026-12-24",
+    "release": "0.1.0",
+    "upstreamPaths": [
+      "nano-code2video/harness/kit/cards/qc.md"
+    ],
+    "ourPaths": [
+      "skill-data/core/references/review.md"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Two checks: a step repeating at a fixed beat, a jump in sound level."
+  },
+  {
+    "repository": "https://github.com/NVlabs/nanolize",
+    "branch": "main",
+    "commit": "1eabee609a29f047d9212e2050ff4a72708984c3",
+    "commitDate": "2026-12-24",
+    "release": "0.1.0",
+    "upstreamPaths": [
+      "nano-code2video/harness/kit/cards/lensfilm.md"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/post.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Three checks for finishing effects."
+  },
+  {
+    "repository": "https://github.com/NVlabs/nanolize",
+    "branch": "main",
+    "commit": "1eabee609a29f047d9212e2050ff4a72708984c3",
+    "commitDate": "2026-12-24",
+    "release": "0.1.0",
+    "upstreamPaths": [
+      "nano-code2video/harness/kit/fitout/CARD_panels.md"
+    ],
+    "ourPaths": [
+      "packages/film-props/src/electronics.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed"
+  },
+  {
+    "repository": "https://github.com/NVlabs/nanolize",
+    "branch": "main",
+    "commit": "1eabee609a29f047d9212e2050ff4a72708984c3",
+    "commitDate": "2026-12-24",
+    "release": "0.1.0",
+    "upstreamPaths": [
+      "nano-code2video/harness/kit/flora/CARD_trees.md"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/forest.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed"
+  },
+  {
+    "repository": "https://github.com/NVlabs/nanolize",
+    "branch": "main",
+    "commit": "1eabee609a29f047d9212e2050ff4a72708984c3",
+    "commitDate": "2026-12-24",
+    "release": "0.1.0",
+    "upstreamPaths": [
+      "nano-code2video/harness/kit/people/CARD.md"
+    ],
+    "ourPaths": [
+      "packages/real-actor/src/crowd.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Foot slide in bends."
+  },
+  {
+    "repository": "https://github.com/NVlabs/nanolize",
+    "branch": "main",
+    "commit": "1eabee609a29f047d9212e2050ff4a72708984c3",
+    "commitDate": "2026-12-24",
+    "release": "0.1.0",
+    "upstreamPaths": [
+      "nano-code2video/harness/kit/closeup/README.md"
+    ],
+    "ourPaths": [
+      "packages/real-actor/src/natural-hands.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Finger proportions and joint limits."
+  },
+  {
+    "repository": "https://github.com/NVlabs/nanolize",
+    "branch": "main",
+    "commit": "1eabee609a29f047d9212e2050ff4a72708984c3",
+    "commitDate": "2026-12-24",
+    "release": "0.1.0",
+    "upstreamPaths": [
+      "nano-code2video/harness/kit/graphic/facts.py"
+    ],
+    "ourPaths": [
+      ".claude/skills/rewrite-script/SKILL.md"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "With making-of-film from MengTo/Skills."
+  },
+  {
+    "repository": "https://github.com/NVlabs/nanolize",
+    "branch": "main",
+    "commit": "1eabee609a29f047d9212e2050ff4a72708984c3",
+    "commitDate": "2026-12-24",
+    "release": "0.1.0",
+    "upstreamPaths": [
+      "nano-code2video/harness/kit/animatic/measure.py",
+      "nano-code2video/harness/roles/DP.md"
+    ],
+    "ourPaths": [
+      "skill-data/core/references/camera.md"
+    ],
+    "kind": "idea",
+    "status": "proposed"
+  },
+  {
+    "repository": "https://github.com/NVlabs/nanolize",
+    "branch": "main",
+    "commit": "1eabee609a29f047d9212e2050ff4a72708984c3",
+    "commitDate": "2026-12-24",
+    "release": "0.1.0",
+    "upstreamPaths": [
+      "nano-code2video/harness/judge/TELLS.md",
+      "nano-code2video/harness/judge/LINEUP.md",
+      "nano-code2video/harness/judge/COLDREAD.md",
+      "nano-code2video/harness/judge/close/"
+    ],
+    "ourPaths": [
+      ".claude/skills/compare-video/references/qa-workflow.md",
+      "skill-data/core/references/review.md"
+    ],
+    "kind": "idea",
+    "status": "proposed"
   },
   {
     "repository": "https://github.com/NVlabs/nanolize",
@@ -408,7 +623,124 @@
     ],
     "kind": "idea",
     "status": "proposed",
-    "note": "One-line ideas from other skills: docs/port/refs/refs-tools-mengto.md"
+    "note": "How a shop front gets depth, for createStreetFrontage."
+  },
+  {
+    "repository": "https://github.com/MengTo/Skills",
+    "branch": "main",
+    "commit": "e822e1e038c94172ed35ecf986c81249795bb7a8",
+    "commitDate": "2026-12-21",
+    "release": null,
+    "upstreamPaths": [
+      "agent-skills/procedural-film/direct-procedural-short-films/",
+      "agent-skills/procedural-film/light-photorealistic-threejs-sets/",
+      "agent-skills/game-development/build-retrofuturistic-3d-worlds/",
+      "agent-skills/game-development/game-vfx/",
+      "agent-skills/game-development/site-3d-game-structures/"
+    ],
+    "ourPaths": [
+      "skill-data/core/references/film.md"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "One line each."
+  },
+  {
+    "repository": "https://github.com/MengTo/Skills",
+    "branch": "main",
+    "commit": "e822e1e038c94172ed35ecf986c81249795bb7a8",
+    "commitDate": "2026-12-21",
+    "release": null,
+    "upstreamPaths": [
+      "agent-skills/procedural-film/block-first-person-camera-motion/",
+      "agent-skills/procedural-film/design-motion-for-shot-transitions/"
+    ],
+    "ourPaths": [
+      "skill-data/core/references/camera.md"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "One line each."
+  },
+  {
+    "repository": "https://github.com/MengTo/Skills",
+    "branch": "main",
+    "commit": "e822e1e038c94172ed35ecf986c81249795bb7a8",
+    "commitDate": "2026-12-21",
+    "release": null,
+    "upstreamPaths": [
+      "agent-skills/game-combat/game-dev-combat-skill-polish/"
+    ],
+    "ourPaths": [
+      ".claude/skills/compare-video/references/qa-workflow.md"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "One line."
+  },
+  {
+    "repository": "https://github.com/MengTo/Skills",
+    "branch": "main",
+    "commit": "e822e1e038c94172ed35ecf986c81249795bb7a8",
+    "commitDate": "2026-12-21",
+    "release": null,
+    "upstreamPaths": [
+      "agent-skills/game-combat/game-dev-combat-animation/"
+    ],
+    "ourPaths": [
+      "packages/real-actor/src/ik.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Joint limits to compare with auditArmAnatomy."
+  },
+  {
+    "repository": "https://github.com/MengTo/Skills",
+    "branch": "main",
+    "commit": "e822e1e038c94172ed35ecf986c81249795bb7a8",
+    "commitDate": "2026-12-21",
+    "release": null,
+    "upstreamPaths": [
+      "agent-skills/web-design/threejs-weather/"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/day-night.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Two lines for createStormLightning and snow."
+  },
+  {
+    "repository": "https://github.com/MengTo/Skills",
+    "branch": "main",
+    "commit": "e822e1e038c94172ed35ecf986c81249795bb7a8",
+    "commitDate": "2026-12-21",
+    "release": null,
+    "upstreamPaths": [
+      "agent-skills/video-editing/long-video-to-short/"
+    ],
+    "ourPaths": [
+      "skill-data/core/references/sound.md"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "One line."
+  },
+  {
+    "repository": "https://github.com/MengTo/Skills",
+    "branch": "main",
+    "commit": "e822e1e038c94172ed35ecf986c81249795bb7a8",
+    "commitDate": "2026-12-21",
+    "release": null,
+    "upstreamPaths": [
+      "agent-skills/video-editing/making-of-film/"
+    ],
+    "ourPaths": [
+      ".claude/skills/rewrite-script/SKILL.md"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "One line."
   },
   {
     "repository": "https://github.com/Jakubantalik/transitions.dev",
@@ -442,10 +774,11 @@
     "branch": "main",
     "commit": "545069a89f76be70c16f50e02365e579f9be86bb",
     "commitDate": "2026-12-24",
-    "release": "v1.0.5",
+    "release": null,
     "upstreamPaths": [],
     "ourPaths": [],
     "kind": "none",
-    "status": "judged"
+    "status": "judged",
+    "note": "Five commits after release v1.0.5 (bd53f56f)."
   }
 ]

@@ -11,7 +11,7 @@ A library of small, finished GLSL pictures, one file each: materials, weather, w
 **The new pin.** `scripts/real-asset/stock/optics.json` (`glslStudies.commit`) points at `c740fe3f`. Between that and the judged commit:
 
 - 106 new numbered studies in ten new groups: astronomy, collective, coupled, everyday, fluids, growth, locomotion, memory, microscopic, resonance.
-- 347 comparison shaders in `showcases/`. They need a different host, so leave them out of our index.
+- 348 comparison shaders in `showcases/`. They need a different host, so leave them out of our index.
 - No numbered study we already have was changed.
 
 Our index should therefore go from 547 to 653 studies, not to 1,000.
@@ -24,6 +24,8 @@ Our index should therefore go from 547 to 653 studies, not to 1,000.
 | `coupled/10` sudden shower on a street, `coupled/11` pond after rain | Gutter flow, splashes and rings that belong to one another |
 | `everyday/03` towel being wrung, `everyday/06` zipper on cloth, `everyday/09` soap bubble | Close shots |
 | `everyday/07` sugar dissolving, `everyday/10` ice cracking in water, `fluids/08` pouring honey | Close shots of liquids. The honey study was chosen by name, not by picture |
+
+One study we already have: `materials/animated/09_frost.glsl`, a detailed picture of one frost crystal. It does not grow. Use it as the look to reach in the category `effects-lessons`.
 
 These are finished pictures of one view, not materials for a mesh. A film uses one as a full-screen insert, or takes a pattern function out of it. Do not port them all in advance.
 
@@ -41,7 +43,7 @@ So one small addition to the porter, reading this header, opens most of the new 
 
 ## What we leave out
 
-`tools/` (its own Python viewer), `review/`, `showcases/` and the galleries. Our indexer already skips `showcases/`: it returns 653 studies without a change.
+`tools/` (its own Python viewer), `review/`, `showcases/`, the galleries, and the `checks/`, `examples/` and `review/` folders inside some groups. Our indexer already skips `showcases/`: it returns 653 studies without a change.
 
 ## Weight
 

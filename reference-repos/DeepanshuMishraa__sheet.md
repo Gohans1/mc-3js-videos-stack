@@ -31,5 +31,5 @@ Read commit `545069a8`: README, installation guide and privacy policy. The progr
 ## Following upstream
 
 - Repository: https://github.com/DeepanshuMishraa/sheet, branch `main`
-- Judged: `545069a89f76be70c16f50e02365e579f9be86bb`, 2026-12-24, release v1.0.5
+- Judged: `545069a89f76be70c16f50e02365e579f9be86bb`, 2026-12-24. This is five commits after release v1.0.5 (`bd53f56fb00b8b04a93bb1560bfab1a4251b825a`); they change the macOS install window and the website's list of contributors.
 - Nothing taken. Look again only if it can export Blood: `git diff 545069a8..HEAD -- README.md`.
