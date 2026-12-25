@@ -38,7 +38,7 @@ Keep exported characters out of a public repository.
 
 ## Install (Windows)
 
-Needs Git, Node.js 22.12 or newer, and Chrome or Edge on the desktop. Other browsers are not supported for the local editor.
+Needs Git, Node.js 22.12 or newer, and Chrome or Edge on the desktop. Its guide names only these two for the local editor.
 
 ```powershell
 git clone https://github.com/azakhary/humanoit.git

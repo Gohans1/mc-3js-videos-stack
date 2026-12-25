@@ -91,7 +91,7 @@ Four long tables stand on their own: [nanolize: cards, programs, branches](refs-
 
 **Limit:** a strand blown far from its rest place keeps the shading of its rest place. For short hair this should not show. For long loose hair there is a second step: for the frame's time, repeat the same wind formula on the processor for a fixed choice of at most 768 strands and fill the grid again. Upstream does this for its shadow and never feeds one result into the next. Do it only if the comparison shows a fault.
 
-**Not to copy:** upstream assumes a head centred at (0, 1.61, 0.01) metres, in its cuts and also in `bakeStrandLight` in `strand-light.js`, which subtracts 1.61 and 0.01 to find out how much sky a cell sees. With another head the hair would be lit wrongly without any error. Its skin shadow assumes that light 0 is the key and light 1 the fill in its skin shadow. Ours must use the person's own head and any of our lights.
+**Not to copy:** upstream assumes a head centred at (0, 1.61, 0.01) metres, in its cuts and also in `bakeStrandLight` in `strand-light.js`, which subtracts 1.61 and 0.01 to find out how much sky a cell sees. With another head the hair would be lit wrongly without any error. Its skin shadow assumes that light 0 is the key and light 1 the fill. Ours must use the person's own head and any of our lights.
 
 ### 5. small-camera: pictures that look filmed by a real device
 
