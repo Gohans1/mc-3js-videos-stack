@@ -45,7 +45,8 @@ out/qa/draft-sheet.png` (labelled tiles; `bash scripts/grab.sh out/draft.mp4 <fr
    - **The covered words.** Cover the text in six frames (one per act and the end) and ask: what is the core physical
      action? If a stranger cannot say it, strengthen the 3D staging and camera framing rather than adding captions.
 5. **Fix** in order of impact per minute: every P0, then the P1s the time allows, then render the draft again.
-6. **A second round only when a gate fails or a P0 was fixed**; otherwise go to the master. Stop after three rounds.
+6. **A second round only when a gate fails or a P0 was fixed**; otherwise go to the master. Stop after two
+   rounds unless the creator asked for more.
 7. **The master**: render full-resolution MP4 with BT.709 tags, then run full `forensics.py`, `probe.py`,
    `check-sync.py`, `av-audit.py`, and `credits.py`.
 
@@ -56,7 +57,7 @@ belong to the long review.
 ### Rounds in the long review
 
 - **Launch films and shorts** get at least 2 rounds. **Stings and loops** need 1 round if every script passes.
-- Stop after 5 rounds, or as soon as the long ship gate in §10 is met. Past that point, scores flatten and fixes start to fight each other.
+- The creator asked for the long review, so its own limit replaces the two rounds: stop after 5, or as soon as the long ship gate in §10 is met. Past that point, scores flatten and fixes start to fight each other.
 - Round 1 runs the lenses in `assets/critics/`: `director.md`, `forensics.md`, `sound-sync.md`, and `detail.md`.
 - **Every long round runs the detail pass** (§2 step 3, the detail lens in §5): matching frames side by side at 2x, every
   difference listed and fixed or answered.

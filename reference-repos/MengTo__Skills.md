@@ -35,7 +35,6 @@ One line each, into the file named:
 | `game-combat/game-dev-combat-skill-polish` | `qa-workflow.md` |
 | `game-combat/game-dev-combat-animation`: how far joints go | `auditArmAnatomy` in `packages/real-actor/src/ik.ts` |
 | `web-design/threejs-weather` | `createStormLightning` in `packages/film-stage/src/day-night.ts` |
-| `video-editing/long-video-to-short` | `skill-data/core/references/sound.md` |
 | `video-editing/making-of-film` | `.claude/skills/rewrite-script/SKILL.md` |
  Write the ideas into our own files. Do not add them as separate skills: each would overlap a skill we already have.
 
@@ -66,6 +65,8 @@ Read commit `e822e1e0`: the main text of all 140 skills in the groups 3D, proced
 | --- | --- | --- |
 | skills behind the `mengto-*` tests | `packages/film-stage`, `film-props`, `real-actor`, `live-studio` | adapted, in the repository |
 | `agent-skills/game-combat/ice-frost-skill-vfx/assets/frost-growth.mjs` | `packages/film-stage/src/surfaces.ts` | to be adapted, proposed |
+| the skills under "What we take" that go to `film.md`, `review.md`, `camera.md`, `qa-workflow.md`, `analyze-ref-video` and `rewrite-script` | the files named there | idea only, in the repository |
+| `video-editing/long-video-to-short` | none: it is about Whisper, and `voice:align` uses another model whose errors are measured in `voice.md` | judged |
 | the other skills under "What we take" | the files named there | idea only, proposed |
 
 **Keep:** our own words and names; frost read from arrival times.
