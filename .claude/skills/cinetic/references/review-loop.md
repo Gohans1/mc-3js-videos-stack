@@ -57,7 +57,7 @@ belong to the long review.
 ### Rounds in the long review
 
 - **Launch films and shorts** get at least 2 rounds. **Stings and loops** need 1 round if every script passes.
-- Stop after 5 rounds, or as soon as the long ship gate in §10 is met. Past that point, scores flatten and fixes start to fight each other.
+- The creator asked for the long review, so its own limit replaces the two rounds: stop after 5, or as soon as the long ship gate in §10 is met. Past that point, scores flatten and fixes start to fight each other.
 - Round 1 runs the lenses in `assets/critics/`: `director.md`, `forensics.md`, `sound-sync.md`, and `detail.md`.
 - **Every long round runs the detail pass** (§2 step 3, the detail lens in §5): matching frames side by side at 2x, every
   difference listed and fixed or answered.
