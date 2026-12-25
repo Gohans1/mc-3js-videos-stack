@@ -32,6 +32,22 @@ pub fn look(roots: Vec<Root>, ignore: Vec<IgnoredFile>) -> Vec<Seen> needs { std
     out
 }
 
+/// Reads every file under `dir` once. Windows renews a file's last-access time at most once an hour, and a file watcher
+/// reports that as a change; done before a server starts, nothing it watches can look edited during the scenario.
+pub fn read_through(dir: str) needs { std.sys.Fs } {
+    let entries = std.sys.Fs.list(dir) catch { _ => return }
+    for i in 0..entries.len() {
+        if entries[i].name == "node_modules" { continue }
+        let file = "$dir/${entries[i].name}"
+        let stat = std.sys.Fs.stat(file) catch { _ => continue }
+        match stat.kind {
+            .Dir => read_through(file),
+            .File => { let _ = std.sys.Fs.read(file) catch { _ => [] } }
+            _ => {}
+        }
+    }
+}
+
 /// A text file line by line, another file as its size and digest.
 pub fn content(file: str) -> std.json.Value needs { std.sys.Fs } {
     let bytes = try { std.sys.Fs.read(file)? } catch { _ => return text("<unreadable>") }

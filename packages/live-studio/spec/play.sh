@@ -3,6 +3,8 @@
 # usage: play.sh record|replay [scenario...] [-- player options]
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"; cd "$here"
+# Windows children inherit the Idle class, so everything started from here gives way to the person at the computer.
+powershell -NoProfile -c "(Get-Process -Id $(cat /proc/$$/winpid)).PriorityClass = 'Idle'"
 command="$1"; shift
 names=(); options=()
 while [ $# -gt 0 ]; do

@@ -13,6 +13,7 @@
     { "label": "root-sound-kit", "dir": "{root}/sound-kit", "fixture": "fixture/root/sound-kit" },
     { "label": "root-lessons", "dir": "{root}/lessons", "fixture": "fixture/root/lessons" }
   ],
+  "watched": ["{film}", "{root}/packages"],
   "commands": [
     { "name": "full", "argv": ["bun", "{film}/node_modules/live-studio/src/live.mjs", "{full}"] },
     { "name": "lite", "argv": ["bun", "{film}/node_modules/live-studio/src/lite.mjs"] },

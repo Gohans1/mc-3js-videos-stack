@@ -124,6 +124,8 @@ pub struct Subject {
     /// `{PATH}` is this computer's own.
     pub env: Vec<str> = [],
     pub unset: Vec<str> = [],
+    /// Source folders its servers watch.
+    pub watched: Vec<str> = [],
     /// The list of what this subject may lack, such as `out-of-scope.json`.
     pub leaves_out: str = "",
 }

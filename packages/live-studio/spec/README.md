@@ -14,7 +14,7 @@ player/player.exe help                    # list, coverage, gaps, left-out, time
 bash proof/run.sh                         # shows that small changes are noticed
 ```
 
-`play.sh` plays one scenario at a time and waits for 3 GB of free memory before each. A full replay takes about half an hour.
+`play.sh` plays one scenario at a time and waits for 3 GB of free memory before each. A full replay takes about two hours. Everything it starts runs at Idle priority.
 
 ## Test another implementation
 

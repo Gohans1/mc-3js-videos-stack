@@ -244,6 +244,11 @@
   ],
   "skip_lines": [
     {
+      "like": "*\"Loaded in *",
+      "at": "ui-full-*/**",
+      "why": "how long the page took to load; shown for a moment"
+    },
+    {
       "like": "*ms/frame*",
       "at": "ui-full-*/**",
       "why": "how fast this computer draws; it comes and goes with the drawing"

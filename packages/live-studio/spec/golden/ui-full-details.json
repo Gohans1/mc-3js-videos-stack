@@ -1,0 +1,134 @@
+{
+  "open": {
+    "page did not open": {
+      "failed": "browser connection: ws transport: network: 127.0.0.1:9: Connection refused"
+    },
+    "page": {
+      "failed": "no page is open"
+    },
+    "effects": []
+  },
+  "shot": {
+    "page": {
+      "failed": "no page is open"
+    },
+    "effects": []
+  },
+  "tab-camera": {
+    "page": {
+      "failed": "no page is open"
+    },
+    "effects": []
+  },
+  "tab-light": {
+    "page": {
+      "failed": "no page is open"
+    },
+    "effects": []
+  },
+  "tab-animation": {
+    "page": {
+      "failed": "no page is open"
+    },
+    "effects": []
+  },
+  "tab-adjust": {
+    "page": {
+      "failed": "no page is open"
+    },
+    "effects": []
+  },
+  "saturation": {
+    "page": {
+      "failed": "no page is open"
+    },
+    "effects": []
+  },
+  "adjust-hsl": {
+    "page": {
+      "failed": "no page is open"
+    },
+    "effects": []
+  },
+  "adjust-curves": {
+    "page": {
+      "failed": "no page is open"
+    },
+    "effects": []
+  },
+  "adjust-color-wheel": {
+    "page": {
+      "failed": "no page is open"
+    },
+    "effects": []
+  },
+  "light-change": {
+    "page": {
+      "failed": "no page is open"
+    },
+    "effects": []
+  },
+  "animation-pick": {
+    "page": {
+      "failed": "no page is open"
+    },
+    "effects": []
+  },
+  "speed": {
+    "page": {
+      "failed": "no page is open"
+    },
+    "effects": []
+  },
+  "speed-curve": {
+    "page": {
+      "failed": "no page is open"
+    },
+    "effects": []
+  },
+  "speed-velocity": {
+    "page": {
+      "failed": "no page is open"
+    },
+    "effects": []
+  },
+  "speed-camera": {
+    "page": {
+      "failed": "no page is open"
+    },
+    "effects": []
+  },
+  "camera-key": {
+    "page": {
+      "failed": "no page is open"
+    },
+    "effects": []
+  },
+  "undo": {
+    "page": {
+      "failed": "no page is open"
+    },
+    "effects": []
+  },
+  "confirm": {
+    "page": {
+      "failed": "no page is open"
+    },
+    "effects": [],
+    "files": {
+      "film/src/timeline/cam.json": [
+        "[{\"t\":0,\"p\":[4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-one\"},{\"t\":3,\"p\":[-4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-two\"}]"
+      ],
+      "film/src/timeline/shots.json": [
+        "[",
+        " {\"t\": 0, \"name\": \"Create freely\", \"id\": \"shot-one\", \"lighting\": {\"tint\": \"#3aa99f\", \"enabled\": true}},",
+        " {\"t\": 3, \"name\": \"Adjust by hand\", \"id\": \"shot-two\", \"transition\": {\"fx\": \"own-tint\", \"len\": 0.8, \"params\": {\"intensity\": 0.7}}}",
+        "]"
+      ],
+      "film/src/timeline/timing.json": [
+        "{}"
+      ]
+    }
+  },
+  "(stop)": 0
+}

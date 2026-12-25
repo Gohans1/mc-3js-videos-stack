@@ -373,12 +373,16 @@ priv fn open_tap(port: u16, ask: [u8], mut out: std.json.ObjectBuilder) -> Optio
 }
 
 /// Starts the spec's own browser session and returns its DevTools address.
-priv fn browser_address(stage: Stage) -> str needs { std.sys.Process, std.sys.Env } {
-    let _ = run_command(stage, ["browser", "open", "about:blank"], "root", [], 60000)
-    match at_path(run_command(stage, ["browser", "get", "cdp-url"], "root", [], 30000), "stdout/0") {
-        .Some(.Str { value: s }) => s.trim().clone(),
-        _ => "ws://127.0.0.1:9/no-browser",
+priv fn browser_address(stage: Stage) -> str needs { std.sys.Process, std.sys.Env, std.sys.Clock, std.sys.Stdio } {
+    for _ in 0..4 {
+        let opened = run_command(stage, ["browser", "open", "about:blank"], "root", [], 90000)
+        let got = run_command(stage, ["browser", "get", "cdp-url"], "root", [], 30000)
+        if at_path(got, "stdout/0") is .Some(.Str { value: s }) { if s.starts_with("ws") { return s.trim().clone() } }
+        std.sys.Stdio.eprintln("the test browser did not start, trying again: ${std.json.encode(opened)} ${std.json.encode(got)}")
+        let _ = run_command(stage, ["browser", "close"], "root", [], 30000)
+        std.time.sleep(std.time.millis(3000))
     }
+    "ws://127.0.0.1:9/no-browser"
 }
 
 priv fn drop_page(move page: Option<Page>) needs { std.sys.Host } {
@@ -445,6 +449,7 @@ pub fn play(stage: Stage, sc: Scenario) -> std.json.Value needs { std.sys.Host }
     let port = if sc.server == "lite" { s.ports.lite } else { s.ports.full }
     if stage.via is .Some(p) { port = p }
     if sc.server != "none" {
+        for i in 0..s.watched.len() { read_through(fill(s, s.watched[i])) }
         // The system still reports the copied files for a moment; a watcher started now would call them edits.
         std.time.sleep(std.time.millis(1500))
         let r = run_command(stage, [sc.server.clone(), "--detach"], "film", [], 180000)

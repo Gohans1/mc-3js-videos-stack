@@ -1,2 +1,2 @@
-fixture/** -text
-golden/** -text
+# Fixtures are copied byte for byte into the film, so no line ending may change.
+* -text
