@@ -239,7 +239,7 @@ function doorway(k: Kit) {
   const heights = [0.93, 0.8, 0.66, 0.52, 0.38, 0.24, 0.12].map((v) => F + v);
   for (let i = 0; i < 7; i++) {
     const s = d.s0 - 0.04 - i * 0.03;
-    k.strap(web, heights.map((y, j) => drop(y, 0.02 + (i % 3) * 0.011 + 0.004 * Math.sin(j * 1.7 + i * 2), s + 0.006 * Math.sin(j * 1.1 + i))), 0.034, [-0.9, 0.35, (i % 2 ? 0.25 : -0.25)], 0.003);
+    k.strap(web, heights.map((y, j) => drop(y, 0.008 + (i % 3) * 0.008 + 0.003 * Math.sin(j * 1.7 + i * 2), s + 0.006 * Math.sin(j * 1.1 + i))), 0.034, [-0.9, 0.35, (i % 2 ? 0.25 : -0.25)], 0.003);
     const [x, y, z] = drop(F + 0.95, 0.03, s);
     if (i % 2 === 0) k.box("steel#b4b7ba", 0.012, 0.045, 0.03, x, y - 0.02, z, { bevel: 0.003 });
   }
