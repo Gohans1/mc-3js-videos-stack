@@ -80,7 +80,7 @@ pub fn serve(log: str, origin: Option<str>)
     }
     let store = try { script_store.open(database(root))? } catch { script_store.Refused { message, .. } => fail Stop { message } }
     defer store.close()
-    let desk = std.sync.Shared.new_mutex<Desk>(Desk { store, files, tailnet, log: log.clone() })
+    let desk = std.sync.Shared.new_mutex<Desk>(Desk { store: store.clone(), files, tailnet, log: log.clone() })
     defer std.sync.Shared.release_mutex(move desk)
     provide { http.SseHub.None, http.Ticker.None, http.WorkerLane.None, http.PipeLane.None } {
         listen(port.to_u16(), log, desk)?
