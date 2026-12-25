@@ -229,6 +229,7 @@
     "commitDate": "2026-12-24",
     "release": "0.1.0",
     "upstreamPaths": [
+      "nano-code2video/harness/SCENE.md",
       "nano-code2video/harness/kit/cards/real.md",
       "nano-code2video/harness/kit/cards/density.md",
       "nano-code2video/harness/kit/cards/frame.md",
@@ -248,7 +249,7 @@
     ],
     "kind": "idea",
     "status": "in-repo",
-    "note": "Verdict for every card: docs/port/refs/refs-tools-nanolize-cards.md. review.md points at the list instead of repeating it."
+    "note": "The order of the list follows SCENE.md: why reviewers took none of 126 frames from six films for a photograph. Verdict for every card: docs/port/refs/refs-tools-nanolize-cards.md. review.md points at the list instead of repeating it."
   },
   {
     "repository": "https://github.com/NVlabs/nanolize",
@@ -280,7 +281,23 @@
     ],
     "kind": "idea",
     "status": "in-repo",
-    "note": "The wear rules in docs/port/refs/refs-tools-nanolize-cards.md"
+    "note": "The wear rules in docs/port/refs/refs-tools-nanolize-cards.md, with a table of what our own functions draw."
+  },
+  {
+    "repository": "https://github.com/NVlabs/nanolize",
+    "branch": "main",
+    "commit": "1eabee609a29f047d9212e2050ff4a72708984c3",
+    "commitDate": "2026-12-24",
+    "release": "0.1.0",
+    "upstreamPaths": [
+      "nano-code2video/harness/kit/fitout/CARD_wear.md"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/shaders.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Wear by place and in millimetres, for the film-stage materials port: docs/port/refs/refs-tools.md, category craft-notes."
   },
   {
     "repository": "https://github.com/NVlabs/nanolize",
@@ -299,7 +316,8 @@
       "skill-data/core/references/film.md"
     ],
     "kind": "idea",
-    "status": "in-repo"
+    "status": "in-repo",
+    "note": "From sim.md only that soft things crease and sag; settling things by simulation is film-physics here."
   },
   {
     "repository": "https://github.com/NVlabs/nanolize",
@@ -331,7 +349,7 @@
     ],
     "kind": "idea",
     "status": "proposed",
-    "note": "Three checks for finishing effects."
+    "note": "Three checks for finishing effects. Already in film.md: no finishing look turned a render into a photograph."
   },
   {
     "repository": "https://github.com/NVlabs/nanolize",

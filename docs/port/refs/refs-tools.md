@@ -35,6 +35,17 @@ Four long tables stand on their own: [nanolize: cards, programs, branches](refs-
 - **Compare:** two fresh agents dress the same empty kitchen table, one with the notes and one without; judge the pictures without knowing which is which. Repeat it with a broken hand grip.
 - **Needs:** nothing, except that the four shader files wait for the shader-skill merge.
 
+**Left for the film-stage materials port: wear that knows its place.** `film.md` now says what our functions cannot draw. Small options would close most of it:
+
+| Function | Today | Option |
+| --- | --- | --- |
+| `applySurfaceWeathering`, without options | Lays grime over the whole surface, the mistake the guide warns about | Draw nothing until a layer is named |
+| Its `grime` | Its "cavity" is a cell pattern in world space, not an inner corner | Read a baked occlusion attribute or map |
+| Its `edgeWear` | Follows how fast the normal turns per pixel, so it needs a rounded edge and has no width | `reach` in metres, from a distance to the nearest edge stored per vertex |
+| All layers | No way to say where hands and feet go | `touch`: a short list of capsules (two points, a radius, a strength) that lowers roughness on matt and raises it on gloss, and keeps dust off |
+| `wetBand`, `applyGroundGrime`, the soot in `applyWeatherStreaks` | Count from world y 0 (the streaks have `groundY`, the soot ignores it) | `groundY` in all three |
+| `applyGroundGrime` | Darkens only | Dull the surface too, and move it from `film-props/farm` to `film-stage/shaders` |
+
 ### 2. studies-refresh: 106 more studies, readable as WGSL
 
 - **Gain:** the AI finds fogged glass, carpet footprints, wet streets and more, and can use them in the new renderer.
