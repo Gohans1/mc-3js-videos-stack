@@ -43,9 +43,9 @@ export async function jetway(renderer: THREE.WebGLRenderer, opts: { baked?: bool
 }
 
 function tunnel(k: Kit, l: number, w: number, h: number, outer: boolean) {
-  k.box("mat#33373b", w, 0.05, l, 0, -0.05, -l / 2, { bevel: 0 });
+  k.box("mat#33373b", w + 0.06, 0.05, l, 0, -0.05, -l / 2, { bevel: 0 });
   for (let z = 0.25; z < l; z += 0.5) k.box("rubber#24272a", w - 0.1, 0.004, 0.02, 0, 0, -z, { bevel: 0.001 });
-  k.box("paint#dcdcd6", w, 0.04, l, 0, h, -l / 2, { bevel: 0 });
+  k.box("paint#dcdcd6", w + 0.08, 0.04, l, 0, h, -l / 2, { bevel: 0 });
   for (let z = 0.6; z < l; z += 1.2) k.box("alu#a9adaf", w, 0.012, 0.03, 0, h - 0.012, -z, { bevel: 0.002 });
   for (let z = 1.5; z < l - 0.6; z += 2.4) {
     k.box("paint#eceae4", 0.34, 0.07, 1.3, 0, h - 0.075, -z, { bevel: 0.01 });
@@ -56,7 +56,7 @@ function tunnel(k: Kit, l: number, w: number, h: number, outer: boolean) {
     const x = s * (w / 2);
     for (let z = step / 2; z < l; z += step) {
       k.box(PANEL, 0.025, 0.86, step - 0.012, x, 0.1, -z, { bevel: 0.003 });
-      k.box(PANEL, 0.025, h - 1.94, step - 0.012, x, 1.92, -z, { bevel: 0.003 });
+      k.box(PANEL, 0.025, h - 1.91, step - 0.012, x, 1.92, -z, { bevel: 0.003 });
       k.box("glass#cfdfdb", 0.012, 0.92, step - 0.05, x + s * 0.02, 0.98, -z, { bevel: 0 });
       k.box(STEEL, 0.05, 0.96, 0.05, x + s * 0.01, 0.96, -z + step / 2, { bevel: 0.004 });
     }
@@ -130,10 +130,12 @@ function rotunda(k: Kit) {
 function cab(k: Kit) {
   const [w, h] = [3.3, 2.75];
   k.at(0, 0, BRIDGE.cab, 0, () => {
-    k.box("tread#6d7174", 3.6, 0.05, w, -0.1, -0.05, 0, { bevel: 0.004 });
+    k.box("tread#6d7174", 3.72, 0.05, w + 0.06, -0.06, -0.05, 0, { bevel: 0.004 });
     k.box("tread#6d7174", 2, 0.05, 0.5, 0, -0.052, w / 2 + 0.2, { bevel: 0.004 });
     k.box("mat#33373b", 1.3, 0.012, 2.1, -1.1, 0, 0.2, { bevel: 0.004 });
     k.box("paint#d5d6d1", 3.7, 0.05, w, -0.05, h, 0, { bevel: 0 });
+    k.box("paint#9da1a3", 0.02, h, w, 1.746, 0, 0, { bevel: 0 });
+    k.box("paint#9da1a3", 2.76, 0.88, 0.02, 0.35, 0, -w / 2 - 0.026, { bevel: 0 });
     for (let i = 0; i < 24; i++) k.box("paint#b3b7b8", 0.03, h / 24 - 0.006, w, 1.72, (i * h) / 24, 0, { bevel: 0.008 });
     for (let i = 0; i < 8; i++) k.box("paint#b3b7b8", 2.7, 0.1, 0.03, 0.35, i * 0.108, -w / 2, { bevel: 0.008 });
     k.box("paint#b3b7b8", 2.7, 0.9, 0.04, 0.35, 1.86, -w / 2, { bevel: 0.004 });

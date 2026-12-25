@@ -7,7 +7,7 @@ import type { Kit } from "../kit";
 import { model } from "../models";
 import { plateKey } from "../prints";
 import { panel, pictogram, screen, text } from "../signs";
-import { advert } from "../things/adverts";
+import { advert, wallAdvert } from "../things/adverts";
 import { AIRCRAFT, airliner, DOORS } from "../things/aircraft";
 import { ridge } from "../things/airfield";
 import { binStation, domeCamera, downlight, fireExtinguisher, glassScreen, serviceDoor, skirting, sprinkler } from "../things/building";
@@ -102,7 +102,7 @@ function floorTiles(k: Kit) {
       if (random() > 0.055 || taken.has(`${row - 1}`) && random() > 0.5) continue;
       if (x > W - 1.3 || (x > 5 && x < 9.6 && z > 10 && z < 52)) continue;
       taken.add(`${row}`);
-      k.box(random() > 0.4 ? "terrazzo#5b463b" : "terrazzo#8b7a68", 1.196, 0.0014, 0.596, x + 0.6, -0.0006, z, { bevel: 0 });
+      k.box(random() > 0.4 ? "terrazzo#b9ad9b" : "terrazzo#c6bcab", 1.196, 0.0014, 0.596, x + 0.6, -0.0006, z, { bevel: 0 });
     }
   }
   for (const x of [4.05, 4.12, 4.19, 4.26]) k.box("rubber#3d3b38", 0.034, 0.004, L - 4, x, -0.0005, L / 2, { bevel: 0.0015 });
@@ -225,6 +225,13 @@ function below(k: Kit) {
   k.box("laminate#d9d6cd", 0.1, Y, z1 - z0, x1, 0, (z0 + z1) / 2, { bevel: 0 });
   k.box("laminate#22344a", x1 - x0, Y, 0.1, (x0 + x1) / 2, 0, z0, { bevel: 0 });
   k.box("wood#a98f6c", x1 - x0, Y, 0.1, (x0 + x1) / 2, 0, z1, { bevel: 0 });
+  for (const [x, ry] of [[x0 + 0.056, Math.PI / 2], [x1 - 0.056, -Math.PI / 2]] as const) {
+    for (let z = z0 + 1.5; z < z1; z += 1.5) k.box("rubber#6e6a62", 0.004, h - 0.12, 0.012, x, 0.12, z, { bevel: 0 });
+    k.box("steel", 0.02, 0.12, z1 - z0, x, 0, (z0 + z1) / 2, { bevel: 0.003 });
+    for (const [z, name] of ry > 0 ? ([[57, "harbour"], [66, "sunrise"], [75, "frozen-lake"]] as const) : ([[61.5, "beach"], [70.5, "meadow"], [79.5, "rocks"]] as const)) k.at(x, 1.0, z, ry, () => wallAdvert(k, name, 4.2, 2.1));
+  }
+  k.box("wood#a98f6c", x1 - x0 - 0.2, h, 0.04, (x0 + x1) / 2, 0, z0 + 0.07, { bevel: 0 });
+  k.at((x0 + x1) / 2, 1.0, z0 + 0.09, 0, () => wallAdvert(k, "frozen-lake", 6, 2.4));
   const w = WELL;
   for (const [a, b, c, d] of [[x0, z0, x1, w.z0], [x0, w.z0, w.x0, w.z1], [w.x1, w.z0, x1, w.z1], [x0, w.z1, x1, z1]] as const) k.floor("paint#dfdfda", a, b, c, d, h, true);
   for (const z of [w.z0, w.z1]) k.box("steel#a5aaac", w.x1 - w.x0, 0.72, 0.03, (w.x0 + w.x1) / 2, h, z, { bevel: 0.002 });
@@ -278,7 +285,7 @@ function seats(stage: Stage) {
 async function furnish(stage: Stage) {
   const k = stage.kit;
   k.at(0, Y, 0, 0, () => {
-    for (const [x, z, ry] of [[17.5, 34.6, -Math.PI / 2], [11.2, 51.4, 0], [4.6, 52.6, Math.PI / 2]] as const) k.at(x, 0, z, ry, () => binStation(k));
+    for (const [x, z, ry] of [[17.5, 34.6, -Math.PI / 2], [17.5, 53.6, -Math.PI / 2], [0.75, 62.6, Math.PI / 2]] as const) k.at(x, 0, z, ry, () => binStation(k));
     k.at(17.3, 0, 46.4, 0, () => gelStand(k));
     for (const [x, z, w] of [[13.1, 14.5, 1.7], [13.1, 27.8, 1.7]] as const) k.at(x, 0, z, 0, () => planter(k, w, 0.8, 0.52));
     for (const [x, z, key] of [[16.4, 12, "meadow"], [16.4, 30, "rocks"]] as const) k.at(x, 0, z, 0, () => lightBox(k, advert(key)));
@@ -292,19 +299,15 @@ async function furnish(stage: Stage) {
   signs(stage);
 }
 
-
-
 function signs(stage: Stage) {
   const k = stage.kit;
-  const hang = (x: number, z: number, w: number, lines: readonly (readonly [string, string])[], name: string, ry = 0) => {
+  const hang = (x: number, z: number, w: number, lines: readonly (readonly [string, string])[], name: string, y = Y + 2.72, top = Y + C) => {
     const h = lines.length * 0.34 + 0.08;
-    const y = Y + 2.72;
-    k.at(x, 0, z, ry, () => {
+    k.at(x, 0, z, 0, () => {
       k.box("paint#15293d", w + 0.08, h + 0.06, 0.14, 0, y - 0.03, 0, { bevel: 0.01 });
-      for (const s of [-1, 1]) k.cyl("alu", 0.011, Y + C - y - h, s * w * 0.4, y + h, 0, { sides: 8 });
+      for (const s of [-1, 1]) k.cyl("alu", 0.011, top - y - h, s * w * 0.4, y + h, 0, { sides: 8 });
     });
     for (const s of [1, -1]) {
-      const at = new THREE.Vector3(0, y + h / 2, s * 0.072).applyAxisAngle(new THREE.Vector3(0, 1, 0), ry);
       stage.add(panel(w, h, (c, pw, ph) => {
         c.fillStyle = "#15293d";
         c.fillRect(0, 0, pw, ph);
@@ -315,12 +318,13 @@ function signs(stage: Stage) {
           pictogram[icon]!(c, row * 0.5, row * (i + 0.5), row * 0.58, "#15293d");
           text(c, words, row * 1.15, row * (i + 0.53), row * 0.52, { weight: 600, max: pw - row * 1.4 });
         }
-      }, { x: x + at.x, y: at.y, z: z + at.z, ry: ry + (s > 0 ? 0 : Math.PI) }, { lit: 0.95, pxPerM: 300 }), `Sign: ${name}`);
+      }, { x, y: y + h / 2, z: z + s * 0.072, ry: s > 0 ? 0 : Math.PI }, { lit: 0.95, pxPerM: 300 }), `Sign: ${name}`);
     }
   };
   hang(5.2, 53.4, 3.2, [["plane", "Gates 14 to 18"], ["arrow", "Moving walkway"]], "gates");
   hang(13.2, 51.2, 3.4, [["bag", "Baggage reclaim"], ["person", "Passport control"]], "arrivals");
   hang(12.4, 9, 3, [["plane", "Gate 14"], ["person", "Toilets"]], "gate 14");
+  hang(11.5, 74, 3.4, [["person", "Passport control"], ["bag", "Baggage reclaim"]], "lower hall", 3.4, Y - 0.7);
   const board = screen(2.3, 1.35, flightTable(DEPARTURES.slice(1, 10), "Departures"), { x: 14.6, y: Y + 3.25, z: 40.08 }, { lit: 0.95, pxPerM: 460 });
   stage.add(board.mesh, "Departures screen");
   k.box("plastic#141517", 2.42, 1.47, 0.09, 14.6, Y + 2.515, 40.03, { bevel: 0.01 });

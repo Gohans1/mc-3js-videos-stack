@@ -683,7 +683,7 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 ## `things/board.ts`
 
 - **photo** Photographs pinned up in the case: faces of the cast, and stills from the security cameras.
-- **caseBoard** Cork board 1.8 x 1.2 m centred on the origin, facing +z, with a case pinned to it and red thread between pins.
+- **caseBoard** Cork board 1.8 x 1.2 m centred on the origin, facing +z, with a case pinned to it. Returns the drawing of the red thread between the pins, to go on a loose piece: thread is too thin for a light map.
 
 ## `things/border.ts`
 

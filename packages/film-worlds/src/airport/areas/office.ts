@@ -2,14 +2,14 @@ import type * as THREE from "three";
 
 import { type Area, type AreaSpec, type Daylight, OUTSIDE, Stage } from "../area";
 import type { Kit } from "../kit";
-import { plateKey } from "../prints";
+import { drawnKey, plateKey } from "../prints";
 import { caseBoard } from "../things/board";
 import { newspaper } from "../things/props";
 import { panelLamp, serviceDoor, skirting } from "../things/building";
 import { document } from "../things/feeds";
 import { binders, blind, deskLamp, deskPhone, filingCabinet, keyboard, MONITOR, monitor, mug, PAGE, papers, tileCeiling, workDesk } from "../things/office";
 import { taskChair } from "../things/security";
-import { screen } from "../signs";
+import { screen, text } from "../signs";
 
 export const BUREAU = { width: 5.4, depth: 4.6, height: 2.75, board: [0.06, 1.55, 2.35], desk: [3.1, 0, 1.75] } as const;
 
@@ -18,7 +18,7 @@ export const OFFICE_SPEC: AreaSpec = {
   room: { min: [0, 0, 0], max: [BUREAU.width, BUREAU.height, BUREAU.depth] },
   eye: [2.4, 1.5, 3],
   spacing: 0.9,
-  exposure: { day: 1.1, sunset: 1.5, night: 1.7 },
+  exposure: { day: 1.45, sunset: 1.7, night: 1.9 },
   outside: OUTSIDE,
 };
 
@@ -29,7 +29,9 @@ export async function office(renderer: THREE.WebGLRenderer, opts: { baked?: bool
   const k = stage.kit;
   shell(k);
   street(k);
-  k.at(BUREAU.board[0], BUREAU.board[1], BUREAU.board[2], Math.PI / 2, () => caseBoard(k, PAGE.report));
+  let threads = (_: Kit) => {};
+  k.at(BUREAU.board[0], BUREAU.board[1], BUREAU.board[2], Math.PI / 2, () => (threads = caseBoard(k, PAGE.report)));
+  stage.piece("Red thread", threads, [...BUREAU.board], Math.PI / 2);
   desk(stage);
   furniture(k);
   return stage.finish(renderer, OFFICE_SPEC, opts);
@@ -113,6 +115,46 @@ function desk(stage: Stage) {
   stage.piece("Newspaper", newspaper, [x + 0.62, 0.742, z - 0.02], Math.PI + 0.2);
 }
 
+const WHITEBOARD = drawnKey("office_whiteboard", {
+  w: 1.16,
+  h: 0.86,
+  pxPerM: 1100,
+  roughness: 0.3,
+  draw(c, w, h) {
+    c.fillStyle = "#f0efe9";
+    c.fillRect(0, 0, w, h);
+    const hand = "'Segoe Print', 'Comic Sans MS', cursive";
+    const write = (words: string, x: number, y: number, size: number, colour: string, turn = 0) => {
+      c.save();
+      c.translate(x * w, y * h);
+      c.rotate(turn);
+      text(c, words, 0, 0, size * h, { colour, weight: 400, font: hand });
+      c.restore();
+    };
+    for (const [x, y, r] of [[0.7, 0.3, 0.2], [0.35, 0.75, 0.16]] as const) {
+      const smear = c.createRadialGradient(x * w, y * h, 0, x * w, y * h, r * w);
+      smear.addColorStop(0, "rgba(70,90,140,0.09)");
+      smear.addColorStop(1, "rgba(70,90,140,0)");
+      c.fillStyle = smear;
+      c.fillRect(0, 0, w, h);
+    }
+    write("NIGHT OF THE 9th", 0.05, 0.1, 0.075, "#9c2622", -0.012);
+    for (const [i, [at, what]] of ([["02:14", "badge used, gate B"], ["02:20", "camera 7 dark"], ["02:31", "cart leaves hall 2"], ["02:44", "camera 7 back"]] as const).entries()) {
+      write(at, 0.05, 0.26 + i * 0.125, 0.062, "#1f3f86", (i % 2 ? 1 : -1) * 0.008);
+      write(what, 0.23, 0.262 + i * 0.124, 0.06, "#1f3f86", (i % 3) * 0.006 - 0.008);
+    }
+    c.strokeStyle = "#9c2622";
+    c.lineWidth = h * 0.006;
+    c.beginPath();
+    c.moveTo(w * 0.62, h * 0.38);
+    c.quadraticCurveTo(w * 0.73, h * 0.5, w * 0.62, h * 0.63);
+    c.stroke();
+    write("24 min ?", 0.7, 0.5, 0.075, "#9c2622", -0.05);
+    write("who signs for the cage key?", 0.05, 0.83, 0.058, "#25282c", -0.01);
+    write("ask cargo  Mon", 0.66, 0.9, 0.05, "#2c7a45", 0.02);
+  },
+});
+
 function furniture(k: Kit) {
   for (const [x, ry] of [[2.6, 0.2], [3.6, -0.15]] as const)
     k.at(x, 0, 3.05, ry, () => {
@@ -150,6 +192,6 @@ function furniture(k: Kit) {
     }
   });
   k.box("paint#f0efe9", 1.2, 0.9, 0.018, W - 0.075, 1.0, 1.2, { ry: -Math.PI / 2, bevel: 0.004 });
-  k.at(W - 0.088, 1.45, 1.2, -Math.PI / 2, () => k.print(plateKey(["02:14  badge used, gate B", "02:20  camera 7 dark", "02:31  cart leaves hall 2", "02:44  camera 7 back"], 1.0, 0.62, "#f0efe9", "#24408a"), 1.0, 0.62, -0.02, 0.03, 0.001));
+  k.at(W - 0.088, 1.45, 1.2, -Math.PI / 2, () => k.print(WHITEBOARD, 1.16, 0.86, 0, 0, 0.001));
   k.box("alu#b5b9bb", 0.6, 0.02, 0.05, W - 0.11, 0.99, 1.2, { ry: -Math.PI / 2, bevel: 0.004 });
 }

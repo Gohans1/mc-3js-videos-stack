@@ -158,7 +158,7 @@ export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
     carried("stewardess", "up", 9),
     tows(walks("captain", [4.8, 70], [4.8, 4], { delay: 20 }), CREW_CASE),
     walks("passenger2", [11, 8], [11, 50.6], { delay: 24 }),
-    tows(walks("passenger12", [10.4, 70], [10.6, 6], { delay: 12, speed: 1.4 }), BAGS[6]!),
+    tows(walks("passenger12", [10.4, 70], [10.6, 6], { delay: 12, speed: 1.4 }), BAGS[10]!),
     sits("passenger6", 1.15, 22.2, LEFT, 0.44),
     sits("passenger11", 13.5, 19.8, LEFT, 0.44),
     stands("gateAgent", 1.05, 10.4, LEFT),
@@ -276,7 +276,7 @@ export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
   bridge: [
     tows(downBridge("passenger6", 0.35), BAGS[8]!),
     downBridge("passenger9", -0.35, 2.6),
-    stands("stewardess", -2.45, -24.55, RIGHT, "stand", { size: 2048 }),
+    stands("stewardess", -2.45, -24.55, LEFT, "stand", { size: 2048 }),
   ],
   interview: [
     { ...sits("handler", INTERVIEW.table[0] - 0.1, INTERVIEW.table[1] - 0.93, 0, 0.46), size: 2048, indoors: true },

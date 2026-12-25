@@ -5,6 +5,7 @@ import type { Kit } from "../kit";
 import { drawnKey, plateKey } from "../prints";
 import { screen, text } from "../signs";
 import { fireExtinguisher, linearLamp, serviceDoor, sprinkler } from "../things/building";
+import { clipboard, heapedCoat, paperCup, radio, wasteBin } from "../things/clutter";
 import { airMap, clock, document, type Feed, feedGrid, feedPicture, figures, loadFeeds, watchList } from "../things/feeds";
 import { binders, deskLamp, deskPhone, filingCabinet, keyboard, MONITOR, monitor, mug, papers } from "../things/office";
 import { taskChair } from "../things/security";
@@ -16,7 +17,7 @@ export const CONTROL_SPEC: AreaSpec = {
   room: { min: [-7.5, 0, 0], max: [7.5, CONTROL.height, CONTROL.depth] },
   eye: [0, 1.6, 5.2],
   spacing: 1.2,
-  exposure: 2,
+  exposure: 1.6,
   outside: { day: {} },
 };
 
@@ -40,27 +41,27 @@ function shell(k: Kit) {
   k.box("glow3#cfe0ff", W - 0.6, 0.012, 0.004, 0, CONTROL.step - 0.05, D - 3.803, { bevel: 0 });
   for (const s of [-1, 1]) {
     const x = (s * W) / 2;
-    k.box("wall#3c4147", 0.15, H + 0.6, D + 0.3, x + s * 0.075, 0, D / 2, { bevel: 0 });
+    k.box("wall#aeb2b2", 0.15, H + 0.6, D + 0.3, x + s * 0.075, 0, D / 2, { bevel: 0 });
     const door = s < 0 ? 5.2 : -9;
     for (let z = 0.06; z < D - 0.3; z += 1.194) {
       if (z + 1.19 > door - 0.62 && z < door + 0.62) continue;
-      for (const [y, h] of [[0.12, 1.2], [1.33, 1.2], [2.54, 1.2]] as const) k.box(`fabric${(y > 1 && z % 2.388 < 1.2) ? "#46525f" : "#3b444e"}`, 0.04, h, 1.182, x - s * 0.02, y, z + 0.597, { bevel: 0.006 });
+      for (const [y, h] of [[0.12, 1.2], [1.33, 1.2], [2.54, 1.2]] as const) k.box(`fabric${(y > 1 && z % 2.388 < 1.2) ? "#7f8c97" : "#6d7a86"}`, 0.04, h, 1.182, x - s * 0.02, y, z + 0.597, { bevel: 0.006 });
     }
     k.box("alu#6f7376", 0.05, 0.1, D, x - s * 0.025, 0, D / 2, { bevel: 0.004 });
   }
   serviceDoor(k, -W / 2 + 0.03, 5.2, { ry: Math.PI / 2, colour: "#565d64", vision: true });
   k.print("print_exit", 0.45, 0.15, -W / 2 + 0.03, 2.35, 5.2, { ry: Math.PI / 2 });
   k.at(-W / 2 + 0.06, 0.15, 6.6, Math.PI / 2, () => fireExtinguisher(k));
-  k.box("wall#2a2e33", W, H + 0.6, 0.15, 0, 0, -0.075, { bevel: 0 });
-  k.box("wall#3c4147", W, H + 0.6, 0.15, 0, 0, D + 0.075, { bevel: 0 });
+  k.box("wall#4b5157", W, H + 0.6, 0.15, 0, 0, -0.075, { bevel: 0 });
+  k.box("wall#aeb2b2", W, H + 0.6, 0.15, 0, 0, D + 0.075, { bevel: 0 });
   for (let x = -W / 2 + 0.06; x < W / 2 - 0.3; x += 1.24) k.box("wood#8a6a47", 1.232, 3.3, 0.03, x + 0.616, 0.36, D - 0.016, { bevel: 0.002 });
   k.box("wood#6f5336", W - 0.1, 0.05, 0.05, 0, 3.68, D - 0.025, { bevel: 0.004 });
 
-  k.floor("paint#17191b", -W / 2, 0, W / 2, D, H + 0.55, true);
+  k.floor("paint#8d9191", -W / 2, 0, W / 2, D, H + 0.55, true);
   for (const x of [-4.8, 0, 4.8])
     for (const z of [3.3, 6.9, 10.3]) {
-      k.box("fabric#565d64", 4.1, 0.05, 2.6, x, H - 0.02, z, { bevel: 0.01 });
-      linearLamp(k, 3.4, x, H - 0.1, z, "x", 15, 0.06);
+      k.box("fabric#d3d4d0", 4.1, 0.05, 2.6, x, H - 0.02, z, { bevel: 0.01 });
+      for (const s of [-1, 1]) linearLamp(k, 3.4, x, H - 0.1, z + s * 0.62, "x", 13, 0.12);
       for (const s of [-1, 1]) k.cyl("steel", 0.003, 0.5, x + s * 1.8, H + 0.03, z, { sides: 6 });
     }
   for (const z of [1.7, 5.1, 8.7]) k.pipe("alu#5b5f62", [[-W / 2, H + 0.32, z], [W / 2, H + 0.32, z]], 0.14, { sides: 20 });
@@ -118,17 +119,19 @@ const SCREENS = {
   document: drawnKey("ctl_document", { w: MONITOR.w, h: MONITOR.h, lit: 0.9, pxPerM: 1500, draw: document }),
 } as const;
 
+const DESKS = [["CARGO", "4801"], ["BAGGAGE", "4802"], ["PASSENGERS", "4803"], ["CAMERAS", "4811"], ["DUTY OFFICER", "4800"], ["AIR PICTURE", "4812"], ["POLICE", "4821"], ["AIRLINES", "4822"], ["RECORDS", "4823"]];
+
 function position(stage: Stage, x: number, y: number, z: number, n: number) {
   const k = stage.kit;
   k.at(x, y, z, 0, () => {
-    k.box("laminate#3f464c", 3.0, 0.032, 0.92, 0, 0.71, 0, { bevel: 0.006 });
+    k.box("laminate#b9bcb9", 3.0, 0.032, 0.92, 0, 0.71, 0, { bevel: 0.006 });
     k.box("wood#8a6a47", 3.0, 0.03, 0.03, 0, 0.711, 0.455, { bevel: 0.01 });
-    k.box("paint#2c3136", 2.96, 0.34, 0.06, 0, 0.74, -0.44, { bevel: 0.006 });
+    k.box("fabric#4d6173", 2.96, 0.34, 0.06, 0, 0.74, -0.44, { bevel: 0.006 });
     k.box("alu#8f9497", 2.96, 0.02, 0.09, 0, 1.08, -0.44, { bevel: 0.004 });
-    for (const s of [-1, 1]) k.box("paint#2c3136", 0.05, 0.71, 0.86, s * 1.45, 0, -0.02, { bevel: 0.006 });
-    k.box("paint#24292d", 2.86, 0.6, 0.02, 0, 0.08, -0.4, { bevel: 0.002 });
-    for (let i = 0; i < 4; i++) k.box("paint#30363b", 0.7, 0.54, 0.012, -1.06 + i * 0.71, 0.1, -0.415, { bevel: 0.003 });
-    k.box("paint#2a2f34", 0.42, 0.56, 0.56, 1.18, 0.13, 0.08, { bevel: 0.006 });
+    for (const s of [-1, 1]) k.box("laminate#9da19f", 0.05, 0.71, 0.86, s * 1.45, 0, -0.02, { bevel: 0.006 });
+    k.box("laminate#8d918f", 2.86, 0.6, 0.02, 0, 0.08, -0.4, { bevel: 0.002 });
+    for (let i = 0; i < 4; i++) k.box("laminate#a4a8a6", 0.7, 0.54, 0.012, -1.06 + i * 0.71, 0.1, -0.415, { bevel: 0.003 });
+    k.box("paint#8a8f90", 0.42, 0.56, 0.56, 1.18, 0.13, 0.08, { bevel: 0.006 });
     for (let j = 0; j < 3; j++) k.box("steel", 0.14, 0.012, 0.02, 1.18, 0.26 + j * 0.18, 0.37, { bevel: 0.003 });
     const order = [SCREENS.document, SCREENS.map, SCREENS.list, SCREENS.figures];
     for (const [i, [mx, ry]] of ([[-0.62, 0.33], [0, 0], [0.62, -0.33]] as const).entries())
@@ -136,25 +139,37 @@ function position(stage: Stage, x: number, y: number, z: number, n: number) {
     k.at(-0.05, 0.742, 0.22, (n % 3 - 1) * 0.04, () => keyboard(k));
     k.at(1.12, 0.742, -0.02, -0.25, () => deskPhone(k));
     if (n % 2) k.at(-0.93, 0.742, 0.24, 0.3, () => mug(k, ["#e6e3da", "#28506e", "#8c2f2a"][n % 3]));
-    k.at(-1.1, 0.742, 0.05, 0.25, () => papers(k, 3 + (n % 4), n + 3));
+    k.at(-1.1, 0.742, 0.05, 0.25, () => papers(k, 5 + (n % 4) * 3, n + 3));
+    if (n % 3 === 0) k.at(0.42, 0.742, 0.3, -0.2, () => clipboard(k, n + 2));
+    if (n % 3 !== 1) k.at(-0.72, 0.742, 0.3, 0, () => paperCup(k));
+    if (n % 4 === 1) k.at(-1.32, 0, 0.62, 0, () => wasteBin(k));
+    if (n % 2 === 0) k.at(1.32, 0.742, -0.3, -0.3, () => radio(k));
+    k.at(0, 0, -0.44, 0, () => {
+      for (const s of [-1, 1]) k.cyl("steel", 0.0015, H - 2.62 - y, s * 0.24, 2.62, 0, { sides: 5 });
+      k.box("paint#e9e9e4", 0.62, 0.24, 0.006, 0, 2.38, 0, { bevel: 0.001 });
+      for (const s of [0, 1]) k.at(0, 2.5, 0, s * Math.PI, () => k.print(plateKey(DESKS[n]!, 0.6, 0.22, "#e9e9e4", "#1c2c44"), 0.6, 0.22, 0, 0, 0.0035));
+    });
     if (n % 4 === 2) k.at(-1.3, 0.742, -0.2, -0.5, () => deskLamp(k, 40));
     k.pipe("plastic#151719", [[0.85, 0.75, 0.1], [0.85, 0.97, 0.1]], 0.006, { sides: 8 });
     k.pipe("plastic#151719", [[0.77, 0.88, 0.1], [0.79, 0.98, 0.1], [0.91, 0.98, 0.1], [0.93, 0.88, 0.1]], 0.007, { bend: 0.05, sides: 8 });
     for (const s of [-1, 1]) k.cyl("rubber#121314", 0.032, 0.022, 0.85 + s * 0.078, 0.87, 0.1, { axis: "x", sides: 20, bevel: 0.008 });
     k.box("plastic#2b5fa3", 0.007, 0.007, 0.14, -0.62, 0.742, 0.26, { ry: 0.7, bevel: 0.003 });
-    k.at([0.1, -0.12, 0.05][n % 3]!, 0, 0.98 + (n % 4) * 0.05, -Math.PI / 2 + ((n * 7) % 5 - 2) * 0.12, () => taskChair(k, "#23272c"));
+    k.at([0.1, -0.12, 0.05][n % 3]!, 0, 0.98 + (n % 4) * 0.05, -Math.PI / 2 + ((n * 7) % 5 - 2) * 0.12, () => {
+      taskChair(k, "#23272c");
+      if (n % 4 === 3) k.at(0, 0.545, 0, 0.4, () => heapedCoat(k, "#2f3a48", n));
+    });
   });
 }
 
 function edges(k: Kit) {
-  for (let i = 0; i < 4; i++) k.at(W / 2 - 0.37, 0, 1.6 + i * 0.47, -Math.PI / 2, () => filingCabinet(k, 3, "#4a5157"));
+  for (let i = 0; i < 4; i++) k.at(W / 2 - 0.37, 0, 1.6 + i * 0.47, -Math.PI / 2, () => filingCabinet(k, 3, "#9a9f9d"));
   k.at(W / 2 - 0.36, 1.02, 1.42, -Math.PI / 2, () => binders(k, 11, 4));
-  k.box("plastic#c9cac6", 0.62, 0.95, 0.66, W / 2 - 0.42, 0, 4.4, { bevel: 0.02 });
+  k.box("plastic#d2d3cf", 0.62, 0.95, 0.66, W / 2 - 0.42, 0, 4.4, { bevel: 0.02 });
   k.box("plastic#3b3f43", 0.6, 0.12, 0.62, W / 2 - 0.42, 0.95, 4.4, { bevel: 0.02 });
   k.box("glow0.9#5f8fb4", 0.002, 0.07, 0.14, W / 2 - 0.735, 0.85, 4.25, { bevel: 0 });
   for (let j = 0; j < 3; j++) k.box("plastic#8e918f", 0.012, 0.006, 0.56, W / 2 - 0.735, 0.2 + j * 0.2, 4.4, { bevel: 0.001 });
-  k.at(-W / 2 + 0.36, CONTROL.step, D - 0.9, Math.PI / 2, () => filingCabinet(k, 4, "#4a5157"));
-  k.at(-W / 2 + 0.36, CONTROL.step, D - 1.4, Math.PI / 2, () => filingCabinet(k, 4, "#4a5157"));
+  k.at(-W / 2 + 0.36, CONTROL.step, D - 0.9, Math.PI / 2, () => filingCabinet(k, 4, "#9a9f9d"));
+  k.at(-W / 2 + 0.36, CONTROL.step, D - 1.4, Math.PI / 2, () => filingCabinet(k, 4, "#9a9f9d"));
   for (const x of [-1.6, -0.55, 0.5, 1.55]) k.box("wood#6f5336", 1.0, 0.03, 0.3, x, 2.1, D - 0.18, { bevel: 0.004 });
   k.at(-2.0, 2.13, D - 0.18, Math.PI, () => k.at(-1.4, 0, 0, 0, () => binders(k, 12, 9)));
   k.at(1.4, 2.13, D - 0.18, Math.PI, () => k.at(-0.4, 0, 0, 0, () => binders(k, 9, 12)));
