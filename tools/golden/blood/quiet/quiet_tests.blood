@@ -2,7 +2,7 @@ namespace quiet
 
 test "the limits sit where Windows reads them" {
     let bytes = idle_limits()
-    assert bytes.len() == 144
-    assert bytes[16] == 0x20 && bytes[17] == 0x20
+    assert bytes.len() == 64
+    assert bytes[16] == 0x20
     assert bytes[56] == 0x40
 }

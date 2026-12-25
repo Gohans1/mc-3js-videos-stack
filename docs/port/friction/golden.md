@@ -76,5 +76,5 @@ Blood 0.0.22, Windows 11 26300, `BLOOD_JOBS=4`, workspace `tools/golden`. Newest
 ## 7. `std.sys.SpawnOptions` cannot start a child at a lower priority
 
 - Wanted: a capture tool that stays out of the way of the person at the computer. Its children (Chrome, Bun) should run at idle priority, and Chrome raises its own unless a job object forbids it.
-- `SpawnOptions` has `stdin`, `stdout`, `stderr`, `own_group` and `reset_sigpipe`; `blood map std.sys` lists no priority and no job object. A killed parent also leaves its children running.
+- `SpawnOptions` has `stdin`, `stdout`, `stderr`, `own_group`, `reset_sigpipe` and `detached`. On Windows a child gets a job object, but nothing sets its priority class.
 - Did instead: package `quiet`, 40 lines of `extern service` over `CreateJobObjectW`, `SetInformationJobObject` and `AssignProcessToJobObject`. Not built yet: written while heavy work was paused.
