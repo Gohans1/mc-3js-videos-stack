@@ -44,7 +44,7 @@ priv fn guess(s: Scope, f: entries.Found) -> str {
     if rows.is_empty() { "<kind>" } else { rows[0].0.clone() }
 }
 
-priv fn by_meaning(s: Scope, kind: str) -> str { "bun run find --jev --kind ${quoted(kind)}${s.narrowing()} ${quoted(s.query)}" }
+priv fn ask_jev(s: Scope, kind: str) -> str { "bun run find --jev --kind ${quoted(kind)}${s.narrowing()} ${quoted(s.query)}" }
 
 priv fn browse(s: Scope, f: entries.Found) -> str {
     let own = if s.kinds.is_empty() { guess(s, f) } else { std.text.join(s.kind_names(), ",") }
@@ -164,7 +164,7 @@ priv fn explain_nothing(mut h: Hunt, d: Desk, s: Scope, everything: Vec<entries.
     if s.kind_names().contains("mocap") { h.next.push(more_clips(s.query)) }
     h.next.push(browse(s, h.f))
     if wants_music(s, h.f) { h.next.push(mood_advice(s)) }
-    if !s.asked.has("--jev") { h.next.push("last, by meaning (Jev, a paid call): ${by_meaning(s, guess(s, h.f))}") }
+    if !s.asked.has("--jev") { h.next.push("last, by meaning (Jev, a paid call): ${ask_jev(s, guess(s, h.f))}") }
     h.next.push("if none of these has it, make it:")
     for way in ways(d, s) { h.next.push("  $way") }
 }
@@ -213,9 +213,9 @@ priv fn explain_hits(mut h: Hunt, d: Desk, s: Scope, everything: Vec<entries.Ent
     if kind == "adjust" && !missing.is_empty() {
         h.next.push("top hits are adjust sliders, which lack: $lacks. $MAKE_LOOK")
     } else if h.f.typed.len() >= SCENE {
-        h.next.push("this reads like a scene, and words match names: try 1-3 words for the thing itself ($PLAIN); or by meaning (Jev, paid): ${by_meaning(s, kind)}")
+        h.next.push("this reads like a scene, and words match names: try 1-3 words for the thing itself ($PLAIN); or by meaning (Jev, paid): ${ask_jev(s, kind)}")
     } else if !missing.is_empty() {
-        h.next.push("top hit lacks: $lacks. Drop or swap that word, or ${browse(s, h.f).replace("browse instead: ", "browse: ")}. By meaning (Jev, paid): ${by_meaning(s, kind)}")
+        h.next.push("top hit lacks: $lacks. Drop or swap that word, or ${browse(s, h.f).replace("browse instead: ", "browse: ")}. By meaning (Jev, paid): ${ask_jev(s, kind)}")
     }
 }
 
@@ -258,7 +258,7 @@ priv fn take_words(mut h: Hunt, d: Desk, s: Scope, everything: Vec<entries.Entry
     if h.f.foreign {
         h.next.push("words match English only: say it again in 1-3 plain English words, $PLAIN. e.g. bun run find <english words>${s.filters()}")
         h.next.push(browse(s, h.f))
-        if !jev { h.next.push("last, by meaning in any language (Jev, a paid call): ${by_meaning(s, if s.kinds.is_empty() { "<kind>" } else { s.kind_list() })}") }
+        if !jev { h.next.push("last, by meaning in any language (Jev, a paid call): ${ask_jev(s, if s.kinds.is_empty() { "<kind>" } else { s.kind_list() })}") }
     } else if all == 0 { explain_nothing(mut h, d, s, everything) } else if !jev { explain_hits(mut h, d, s, everything) }
     if !h.f.named.is_empty() {
         let rest = std.text.join([word.clone() for word in h.f.said if entries.kind_named(bm25.stem(word)).is_none()], " ")

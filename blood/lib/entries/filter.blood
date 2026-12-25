@@ -139,7 +139,8 @@ pub fn category_list(xs: Vec<Entry>) -> str {
     let groups: Map<str, Vec<Entry>> = Map.new()
     for x in xs { if !x.cat.is_empty() { groups.push_entry(x.category_in(one), x.clone()) } }
     let rows: Vec<(str, u64, str)> = []
-    groups.for_each() { (key, members) =>
+    for group in groups.entries() {
+        let (key, members) = group
         let folded = fold(members)
         let label = folded[0].heading()
         let told = if slug(label) == (key.split("/").get_cloned(1) ?? "") { "" } else { " ($label)" }
