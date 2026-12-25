@@ -95,7 +95,7 @@ const plain = (film) => (text) =>
     .replace(/<film>\/mix-[a-z0-9_]{8}\//g, "<film>/mix-<chance>/")
     .replace(/[A-Z]:\/[^"]*?\/Temp\/([a-z-]+-)[a-z0-9_]{8}(?=\/)/gi, "<temp>/$1<chance>")
     .replace(/\.(\d+)\.(\d{13})\.tmp/g, ".<process>.<moment>.tmp")
-    .replace(/\.patch-\d+/g, ".patch-<process>")
+    .replace(/\.patch-\d+(-\w{6}(?=\/))?/g, (_, chance) => `.patch-<process>${chance ? "-<chance>" : ""}`)
     .replace(/(mix_cache\/(?:[\w.-]*?))[0-9a-f]{16,}/g, "$1<key>")
     .replace(/--user-data-dir=.*/, "--user-data-dir=<profile>").replace(/--disk-cache-dir=.*/, "--disk-cache-dir=<cache>")
     .replace(/127\.0\.0\.1:\d+/, "127.0.0.1:<port>");
@@ -173,7 +173,8 @@ for (const one of cases) {
     }
     const wrong = differ(was.same, now.told).filter((key) => !(key in was.varies));
     for (const key of wrong.slice(0, 20)) console.log(`DIFFERS ${one.name} ${key}\n  was ${(was.same[key] ?? "nothing").slice(0, 400)}\n  now ${(now.told[key] ?? "nothing").slice(0, 400)}`);
-    for (const key of Object.keys(was.varies)) if (!(key in now.told)) { wrong.push(key); console.log(`GONE ${one.name} ${key}`); }
+    for (const [key, seen] of Object.entries(was.varies))
+      if (!seen.includes(now.told[key] ?? null)) { wrong.push(key); console.log(`DIFFERS ${one.name} ${key}: neither of the two values the original gave`); }
     console.log(`${wrong.length ? "DIFFERS" : "same"} ${one.name}: ${Object.keys(was.same).length} facts, ${wrong.length} differ, ${Object.keys(was.varies).length} never repeated`);
     if (wrong.length) bad++;
   }

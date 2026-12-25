@@ -42,7 +42,7 @@ bun video/prove.mjs compare subjects/port.json --out <new folder> draft    # one
 bun video/prove.mjs compare ... --fault sound|picture                      # has to fail: the film is a little wrong on purpose
 ```
 
-`golden/<case>.json` is the original's record. `same` repeated exactly in two runs and has to be equal; `varies` holds what the original itself did not repeat, with both values. `tools.json` names the FFmpeg and Chrome used; with another version of either, the comparison refuses and the original has to be recorded again (`record subjects/original.json`). Stand-ins on `PATH` and in `CHROME` take the notes, so an implementation has to find its programs there, as the original does. Each run makes its films new under `<root>/proof-films/` and deletes none.
+`golden/<case>.json` is the original's record. `same` repeated exactly in two runs and has to be equal; `varies` holds what the original itself did not repeat, with both values: anything else there is a difference too. Drawn in software, the original repeats every frame, packet and sample; only names with a chance or process number changed, and those are replaced by words like `<chance>`. Whether a graphics card repeats as exactly is not shown here. `tools.json` names the FFmpeg and Chrome used; with another version of either, the comparison refuses and the original has to be recorded again (`record subjects/original.json`). Stand-ins on `PATH` and in `CHROME` take the notes, so an implementation has to find its programs there, as the original does. Each run makes its films new under `<root>/proof-films/` and deletes none.
 
 ## Files
 
