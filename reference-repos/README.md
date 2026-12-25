@@ -19,7 +19,7 @@ Tools that would be installed on a whole computer are described in `../install-l
 Anything taken from another repository, here or in `install-later/`, records where it came from, so that a later agent can bring in updates:
 
 - the repository, branch, full commit hash, commit date, and the release or package version if there is one
-- for each part taken: the upstream path, our path, and whether it is copied, adapted, only the idea, or installed as a package
+- for each part taken: the upstream path, our path, and whether it is copied, adapted, only the idea, installed as a package, or a tool we run and whose output we keep
 - what we changed on purpose and must keep
 - how to update: the `git diff <commit>..HEAD -- <paths>` to read upstream, and the check that proves our version still works
 
