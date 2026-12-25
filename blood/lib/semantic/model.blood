@@ -3,7 +3,7 @@
 namespace semantic
 
 pub const MODEL: str = "google/gemini-embedding-2"
-const RECIPE: str = "retrieval-v2:caption1000utf8:audio30-mp3-48k128:video30-1fps-up512:no-video-audio:image768png"
+pub const RECIPE: str = "retrieval-v2:caption1000utf8:audio30-mp3-48k128:video30-1fps-up512:no-video-audio:image768png"
 const TIMEOUT_MS: u64 = 45000
 
 /// What one vector is made from.

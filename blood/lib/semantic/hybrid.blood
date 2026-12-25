@@ -3,6 +3,7 @@ namespace semantic
 
 /// So many of each list count.
 const EACH: u64 = 100
+pub const NOT_SAVED: str = "No cached query; --semantic --yes permits an external query embedding"
 
 pub struct Ask {
     query: str
@@ -33,24 +34,28 @@ pub fn fuse(by_words: Vec<str>, by_meaning: Vec<str>, limit: u64) -> Vec<str> {
     [rows[i].0.clone() for i in 0..rows.len().min(limit)]
 }
 
+/// The query as the model reads it, and the name of its vector is the hash of that.
+priv fn asks(query: str) -> str fails { Broken } {
+    if query.trim().is_empty() || query.len() > 2048 { fail Broken { why: "Search query must be 1-2048 UTF-8 bytes" } }
+    "task: search result | query: ${query.trim()}"
+}
+
 /// The assets of `eligible` nearest to the query. A query's vector is asked for once and kept.
 pub fn search(v: vault.Vault, ask: Ask, eligible: Set<str>) -> Vec<Hit>
     needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { Broken } {
-    if ask.query.trim().is_empty() || ask.query.len() > 2048 { fail Broken { why: "Search query must be 1-2048 UTF-8 bytes" } }
-    let text = "task: search result | query: ${ask.query.trim()}"
-    let own = hash(text)
+    let text = asks(ask.query)?
     let db = open_index(ask.db, ask.dimensions, false)?
-    let known = try saved_search(mut db, own, eligible, ask.dimensions)
+    let known = try saved_search(mut db, ask.query, eligible, ask.dimensions)
     db.close()
     if known? is .Some(hits) { return hits }
-    if !ask.may_send { fail Broken { why: "No cached query; --semantic --yes permits an external query embedding" } }
+    if !ask.may_send { fail Broken { why: NOT_SAVED } }
     let p = provider(v, ask.provider)?
     if p.key.is_empty() { fail Broken { why: "Set ${p.key_name()} to allow embedding requests" } }
     let where = settings(v)?
     reserve(where.quota_db, where.daily_limit) catch { store.Broken { why } => fail Broken { why }, Spent { why } => fail Broken { why } }
     let got = embed(p, ask.dimensions, [.Text { text }], TIMEOUT_MS) catch { Refused { why, .. } => fail Broken { why } }
     let writer = open_index(ask.db, ask.dimensions, true)?
-    let kept = try put(mut writer, "?query", own, got, ask.dimensions)
+    let kept = try put(mut writer, "?query", hash(text), got, ask.dimensions)
     let hits = try nearest(mut writer, got.vector, eligible, ask.dimensions, EACH)
     writer.close()
     kept?
@@ -58,7 +63,8 @@ pub fn search(v: vault.Vault, ask: Ask, eligible: Set<str>) -> Vec<Hit>
 }
 
 /// The hits when the query's vector is saved, `None` when it is not.
-pub fn saved_search(mut db: bsqlite.Database, own: str, eligible: Set<str>, dimensions: u64) -> Option<Vec<Hit>> needs { std.sys.Fs } fails { Broken } {
+pub fn saved_search(mut db: bsqlite.Database, query: str, eligible: Set<str>, dimensions: u64) -> Option<Vec<Hit>> needs { std.sys.Fs } fails { Broken } {
+    let own = hash(asks(query)?)
     if !ready(mut db)?.any { key => eligible.contains(key) } {
         fail Broken { why: "No completed eligible embeddings; prepare selected assets with assets:semantic first" }
     }

@@ -37,16 +37,23 @@ pub fn slots(query: str) -> Vec<Vec<str>> {
     out
 }
 
-/// The entries that answer `query`, best first, each with its score. `with_kind` also searches the
-/// words of the kind and category; leave it out when the caller already chose a kind.
-pub fn rank(pool: Vec<Entry>, query: str, with_kind: bool) -> Vec<Entry> {
+/// The words of each entry, for several searches in one pool. `with_kind` adds those of the kind and
+/// category; leave it out when the caller already chose a kind.
+pub fn documents(pool: Vec<Entry>, with_kind: bool) -> Vec<Vec<str>> { [x.words(with_kind) for x in pool] }
+
+/// The places in `docs` that answer `query`, best first.
+pub fn rank_documents(docs: Vec<Vec<str>>, query: str) -> Vec<bm25.Hit> {
     let asked = slots(query)
     if asked.is_empty() { return [] }
-    let of = asked.len()
     let ways = [word.clone() for word in unique(bm25.words(query)) if WAYS.split(" ").contains(word)]
-    let docs = [x.words(with_kind) for x in pool]
+    bm25.rank(docs, bm25.Query { slots: asked, extra: ways })
+}
+
+/// The entries that answer `query`, best first, each with its score.
+pub fn rank(pool: Vec<Entry>, query: str, with_kind: bool) -> Vec<Entry> {
+    let of = slots(query).len()
     let out: Vec<Entry> = []
-    for hit in bm25.rank(docs, bm25.Query { slots: asked, extra: ways }) {
+    for hit in rank_documents(documents(pool, with_kind), query) {
         let x = pool[hit.index].clone()
         x.score = .Some(Score { value: hit.score, matched: hit.matched, of })
         out.push(move x)

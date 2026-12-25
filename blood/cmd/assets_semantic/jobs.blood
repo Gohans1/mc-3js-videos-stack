@@ -1,0 +1,226 @@
+/// What is done and what is left in the index: one row in `jobs` for each part of an asset.
+namespace assets_semantic
+
+/// One part to turn into a vector.
+pub struct Job { asset: str, part: u64, fingerprint: str, spec: semantic.Segment }
+
+@derive(std.Json)
+pub struct Space { model: str, dimensions: u64, recipe: str }
+
+@derive(std.Json)
+pub struct Count { state: str, count: u64 }
+
+@derive(std.Json)
+pub struct Failure { asset: str, part: u64, error: str }
+
+@derive(std.Json)
+pub struct AssetError { key: str, error: str }
+
+@derive(std.Json)
+pub struct Status {
+    space: Space
+    assets: u64
+    jobs: Vec<Count>
+    /// The first 20 of each.
+    failures: Vec<Failure>
+    @std.Json(rename: "assetErrors") asset_errors: Vec<AssetError>
+}
+
+/// How much of the catalogue has its vectors.
+@derive(std.Json)
+pub struct Coverage {
+    catalog: u64 = 0
+    complete: u64 = 0
+    pending: u64 = 0
+    partial: u64 = 0
+    /// The name, the words or the file are no longer those that were indexed.
+    changed: u64 = 0
+    failed: u64 = 0
+    unindexed: u64 = 0
+    @std.Json(rename: "retainedOutsideCatalog") outside: u64 = 0
+    /// Always false: only `build` reads the files themselves.
+    @std.Json(rename: "mediaHashesChecked") hashes_checked: bool = false
+}
+
+priv fn int(n: u64) -> bsqlite.OwnedVal { .Int(n.to_i64()) }
+
+/// From here to `commit` all statements count or none.
+priv fn begin(mut db: bsqlite.Database) needs { std.sys.Fs } fails { semantic.Broken } { semantic.run(mut db, "BEGIN IMMEDIATE", [])? }
+
+priv fn commit(mut db: bsqlite.Database) needs { std.sys.Fs } fails { semantic.Broken } { semantic.run(mut db, "COMMIT", [])? }
+
+/// Writes down an asset and, when it changed, its parts. A part whose vector is kept is done.
+pub fn stage(mut db: bsqlite.Database, a: semantic.Asset, source: str, parts: Vec<semantic.Segment>, dimensions: u64) needs { std.sys.Fs } fails { semantic.Broken } {
+    let input = semantic.input_hash(a, source)
+    begin(mut db)?
+    let before = semantic.indexed(mut db, a.key)?
+    semantic.run(mut db, "INSERT OR REPLACE INTO assets VALUES (?,?,?)", semantic.texts([a.key.clone(), input.clone(), a.json()]))?
+    semantic.run(mut db, "DELETE FROM asset_errors WHERE key=?", semantic.texts([a.key.clone()]))?
+    let same = if before is .Some(row) { row.0 == input } else { false }
+    if !same {
+        semantic.run(mut db, "DELETE FROM jobs WHERE asset=?", semantic.texts([a.key.clone()]))?
+        for i in 0..parts.len() {
+            let own = semantic.fingerprint(dimensions, input, parts[i])
+            let known = semantic.cached(mut db, a.key, own, dimensions)?
+            semantic.run(mut db, "INSERT INTO jobs VALUES (?,?,?,?,?,NULL)", [
+                bsqlite.OwnedVal.text(a.key), int(i), bsqlite.OwnedVal.text(own), bsqlite.OwnedVal.text(parts[i].json())
+                bsqlite.OwnedVal.text(if known.is_some() { "done" } else { "pending" })
+            ])?
+        }
+    }
+    commit(mut db)?
+}
+
+/// The parts of an asset that have no vector yet.
+pub fn pending(mut db: bsqlite.Database, key: str) -> Vec<Job> needs { std.sys.Fs } fails { semantic.Broken } {
+    let rows = semantic.rows_of(mut db, "SELECT part,fingerprint,spec FROM jobs WHERE asset=? AND state<>'done' ORDER BY part", semantic.texts([key.clone()]))?
+    [Job { asset: key.clone(), part: store.number(rows, i, 0).to_u64(), fingerprint: store.text(rows, i, 1), spec: semantic.segment_of(store.text(rows, i, 2)) } for i in 0..rows.len()]
+}
+
+/// Keeps the vector of a part, unless the asset changed meanwhile.
+pub fn complete(mut db: bsqlite.Database, job: Job, e: semantic.Embedding, dimensions: u64) needs { std.sys.Fs } fails { semantic.Broken } {
+    begin(mut db)?
+    let live = semantic.rows_of(mut db, "SELECT fingerprint FROM jobs WHERE asset=? AND part=?", [bsqlite.OwnedVal.text(job.asset), int(job.part)])?
+    if live.is_empty() || store.text(live, 0, 0) != job.fingerprint {
+        fail semantic.Broken { why: "Asset changed while embedding; result was not attached to newer input" }
+    }
+    semantic.put(mut db, job.asset, job.fingerprint, e, dimensions)?
+    semantic.run(mut db, "UPDATE jobs SET state='done',error=NULL WHERE asset=? AND part=?", [bsqlite.OwnedVal.text(job.asset), int(job.part)])?
+    commit(mut db)?
+}
+
+pub fn failed(mut db: bsqlite.Database, job: Job, why: str) needs { std.sys.Fs } fails { semantic.Broken } {
+    semantic.run(mut db, "UPDATE jobs SET state='failed',error=? WHERE asset=? AND part=? AND fingerprint=?", [
+        bsqlite.OwnedVal.text(why), bsqlite.OwnedVal.text(job.asset), int(job.part), bsqlite.OwnedVal.text(job.fingerprint)
+    ])?
+}
+
+pub fn asset_failed(mut db: bsqlite.Database, key: str, why: str) needs { std.sys.Fs } fails { semantic.Broken } {
+    semantic.run(mut db, "INSERT OR REPLACE INTO asset_errors VALUES (?,?)", semantic.texts([key.clone(), why.clone()]))?
+}
+
+/// Takes an asset out of every search. Its vectors stay for a later build unless `purge`.
+pub fn remove(mut db: bsqlite.Database, key: str, purge: bool) needs { std.sys.Fs } fails { semantic.Broken } {
+    begin(mut db)?
+    semantic.run(mut db, "DELETE FROM jobs WHERE asset=?", semantic.texts([key.clone()]))?
+    if purge { semantic.run(mut db, "DELETE FROM cache WHERE key=?", semantic.texts([key.clone()]))? }
+    semantic.run(mut db, "DELETE FROM assets WHERE key=?", semantic.texts([key.clone()]))?
+    semantic.run(mut db, "DELETE FROM asset_errors WHERE key=?", semantic.texts([key.clone()]))?
+    commit(mut db)?
+}
+
+/// Forgets the vectors of an asset, or of one part, so the next build makes them again.
+pub fn redo(mut db: bsqlite.Database, key: str, part: Option<u64>) needs { std.sys.Fs } fails { semantic.Broken } {
+    let rows = semantic.rows_of(mut db, "SELECT part,fingerprint FROM jobs WHERE asset=?", semantic.texts([key.clone()]))?
+    let wanted = [i for i in 0..rows.len() if (part ?? store.number(rows, i, 0).to_u64()) == store.number(rows, i, 0).to_u64()]
+    if wanted.is_empty() { fail semantic.Broken { why: "No matching asset chunk to redo" } }
+    begin(mut db)?
+    for i in wanted {
+        semantic.run(mut db, "DELETE FROM cache WHERE key=? AND fingerprint=?", semantic.texts([key.clone(), store.text(rows, i, 1)]))?
+        semantic.run(mut db, "UPDATE jobs SET state='pending',error=NULL WHERE asset=? AND part=?", [bsqlite.OwnedVal.text(key), .Int(store.number(rows, i, 0))])?
+    }
+    commit(mut db)?
+}
+
+pub fn status(mut db: bsqlite.Database, dimensions: u64) -> Status needs { std.sys.Fs } fails { semantic.Broken } {
+    let assets = semantic.rows_of(mut db, "SELECT count(*) FROM assets", [])?
+    let states = semantic.rows_of(mut db, "SELECT state,count(*) FROM jobs GROUP BY state", [])?
+    let bad = semantic.rows_of(mut db, "SELECT asset,part,error FROM jobs WHERE state='failed' LIMIT 20", [])?
+    let errors = semantic.rows_of(mut db, "SELECT key,error FROM asset_errors LIMIT 20", [])?
+    Status {
+        space: Space { model: semantic.MODEL.clone(), dimensions, recipe: semantic.RECIPE.clone() }
+        assets: store.number(assets, 0, 0).to_u64()
+        jobs: [Count { state: store.text(states, i, 0), count: store.number(states, i, 1).to_u64() } for i in 0..states.len()]
+        failures: [Failure { asset: store.text(bad, i, 0), part: store.number(bad, i, 1).to_u64(), error: store.text(bad, i, 2) } for i in 0..bad.len()]
+        asset_errors: [AssetError { key: store.text(errors, i, 0), error: store.text(errors, i, 1) } for i in 0..errors.len()]
+    }
+}
+
+@derive(Copy)
+priv struct Tally { total: u64 = 0, done: u64 = 0, failed: u64 = 0 }
+
+/// What a search depends on besides the bytes of the file.
+priv fn is_same(a: semantic.Asset, b: semantic.Asset) -> bool { a.json() == b.json() }
+
+/// Compares the index with the catalogue as it is now.
+pub fn coverage(mut db: bsqlite.Database, assets: Vec<semantic.Asset>) -> Coverage needs { std.sys.Fs } fails { semantic.Broken } {
+    let parts = semantic.rows_of(mut db, "SELECT asset,state FROM jobs", [])?
+    let tallies: Map<str, Tally> = Map.new()
+    for i in 0..parts.len() {
+        let key = store.text(parts, i, 0)
+        let state = store.text(parts, i, 1)
+        let t = tallies.lookup(key) ?? Tally {}
+        tallies.insert(key, Tally {
+            total: t.total + 1
+            done: if state == "done" { t.done + 1 } else { t.done }
+            failed: if state == "failed" { t.failed + 1 } else { t.failed }
+        })
+    }
+    let rows = semantic.rows_of(mut db, "SELECT key,definition FROM assets", [])?
+    let known: Map<str, str> = Map.new()
+    for i in 0..rows.len() { known.insert(store.text(rows, i, 0), store.text(rows, i, 1)) }
+    let broken = semantic.broken_assets(mut db)?
+    let keys: Set<str> = Set.new()
+    for a in assets { keys.insert(a.key.clone()) }
+    let out = Coverage { catalog: assets.len() }
+    for key in known.keys() { if !keys.contains(key) { out.outside += 1 } }
+    for a in assets {
+        let definition = known.lookup(a.key)
+        let t = if definition.is_some() { tallies.lookup(a.key) ?? Tally {} } else { Tally {} }
+        if broken.contains(a.key) || t.failed > 0 { out.failed += 1; continue }
+        let .Some(text) = definition else { out.unindexed += 1; continue }
+        let before = semantic.asset_of(std.json.Value.parse(text) ?? std.json.Value.Null)
+        if !is_same(a, before) {
+            out.changed += 1
+        } else if t.total > 0 && t.done == t.total {
+            out.complete += 1
+        } else if t.done > 0 {
+            out.partial += 1
+        } else {
+            out.pending += 1
+        }
+    }
+    out
+}
+
+priv fn rain(title: str) -> semantic.Asset { semantic.Asset { key: "rain", title, text: "steady rain" } }
+
+priv fn flat() -> semantic.Embedding { semantic.Embedding { vector: [if i == 0 { 2.0 } else { 0.0 } for i in 0..768], usage: "{}" } }
+
+test "a changed asset is done again, an unchanged one and a removed one are not" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed } {
+        std.sys.Fs.make_dir_all("C:\\q")?
+        let db = semantic.open_index("C:\\q\\v.sqlite", 768, true)?
+        let two: Vec<semantic.Segment> = [semantic.Segment { from: 0.0, to: 30.0 }, semantic.Segment { from: 30.0, to: 31.5 }]
+        stage(mut db, rain("Rain"), "text", two, 768)?
+        assert coverage(mut db, [rain("Rain")])?.pending == 1
+        let left = pending(mut db, "rain")?
+        assert left.len() == 2 && left[1].spec.to == 31.5
+        complete(mut db, left[0], flat(), 768)?
+        failed(mut db, left[1], "no answer")?
+        assert status(mut db, 768)?.failures[0].error == "no answer" && coverage(mut db, [rain("Rain")])?.failed == 1
+        complete(mut db, left[1], flat(), 768)?
+        assert coverage(mut db, [rain("Rain")])?.complete == 1 && coverage(mut db, [rain("Hail")])?.changed == 1
+        assert coverage(mut db, [])?.outside == 1
+
+        remove(mut db, "rain", false)?
+        stage(mut db, rain("Rain"), "text", two, 768)?
+        assert pending(mut db, "rain")?.is_empty()
+        redo(mut db, "rain", .Some(1))?
+        assert pending(mut db, "rain")?.len() == 1 && (try redo(mut db, "rain", .Some(500))) is .Err(_)
+        db.close()
+    }
+}
+
+test "a result that comes after the asset changed is not kept" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed } {
+        std.sys.Fs.make_dir_all("C:\\q")?
+        let db = semantic.open_index("C:\\q\\v.sqlite", 768, true)?
+        let whole: Vec<semantic.Segment> = [semantic.Segment { from: 0.0, to: 0.0 }]
+        stage(mut db, rain("Rain"), "text", whole, 768)?
+        let old = pending(mut db, "rain")?[0].clone()
+        stage(mut db, rain("Hail"), "text", whole, 768)?
+        assert (try complete(mut db, old, flat(), 768)) is .Err(_)
+        db.close()
+    }
+}

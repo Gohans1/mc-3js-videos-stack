@@ -1,0 +1,162 @@
+/// The things to index: entries of `find`, or the rows of a manifest.
+namespace assets_semantic
+
+const MOST_MANIFEST: u64 = 67108864
+
+priv fn stop(why: str) -> semantic.Broken { semantic.Broken { why } }
+
+/// `audio`, `video` or `image` by the ending; empty for a file the model cannot take.
+priv fn media_kind(file: str) -> str {
+    let name = entries.lower(js.path.name(file))
+    let dot = name.rfind(".") ?? 0
+    if dot == 0 { return "" }
+    match name[dot..].clone() {
+        ".wav" | ".mp3" | ".ogg" | ".flac" | ".aif" | ".aiff" | ".m4a" | ".opus" => "audio"
+        ".mp4" | ".mov" | ".webm" | ".mkv" => "video"
+        ".png" | ".jpg" | ".jpeg" | ".webp" | ".bmp" | ".avif" | ".heic" | ".heif" => "image"
+        _ => ""
+    }
+}
+
+/// What is indexed of an entry: its words, and its sound or picture when it has one.
+pub fn asset_from(x: entries.Entry, root: str, film: str) -> semantic.Asset needs { std.sys.Fs } {
+    let file = x.file(root, film)
+    let preview = x.text("preview")
+    if media_kind(file).is_empty() && !preview.is_empty() && openfilm.is_there(preview) { file = preview.clone() }
+    let upstream = x.text("upstreamId")
+    if media_kind(file).is_empty() && x.src == "openfilm" && !upstream.is_empty() {
+        let folder = js.path.resolve(js.path.resolve(root, "vault/openfilm/library"), upstream)
+        for name in ["preview.mp4", "poster.jpg"] {
+            let own = js.path.join(folder, name)
+            if openfilm.is_there(own) { file = own; break }
+        }
+    }
+    let heard = std.text.join(entries.list(x.data, "heard"), "; ")
+    let words: Vec<str> = [
+        x.kind.clone(), x.cat.clone()
+        if x.about.is_empty() { "" } else { "Description or intended use: ${x.about}" }
+        if heard.is_empty() { "" } else { "Heard: $heard" }
+        std.text.join(entries.list(x.data, "tags"), ", ")
+    ]
+    words.retain { word => !word.is_empty() }
+    let kind = media_kind(file)
+    let media: Option<semantic.Media> = if kind.is_empty() { .None } else { .Some(semantic.Media { kind, file }) }
+    semantic.Asset { key: x.key(), title: if x.title.is_empty() { x.id.clone() } else { x.title.clone() }, text: std.text.join(words, ". "), media }
+}
+
+/// A file that is not there in the words of Node, which scripts know.
+priv fn no_file(e: std.sys.IoError, call: str) -> semantic.Broken {
+    stop(if e.kind is .NotFound { "ENOENT: no such file or directory, $call '${e.path}'" } else { "${e.kind}: ${e.path}" })
+}
+
+/// `/^[a-z]+:\/\//i`
+priv fn is_url(text: str) -> bool {
+    let at = text.find("://") ?? 0
+    if at == 0 { return false }
+    for i in 0..at { if !std.text.is_ascii_alpha(text.byte(i)) { return false } }
+    true
+}
+
+/// Reads `[{key,title,text,media?:{kind,file}}]`; files are relative to the manifest.
+pub fn read_manifest(file: str) -> Vec<semantic.Asset> needs { std.sys.Fs } fails { semantic.Broken } {
+    let st = std.sys.Fs.stat(file) catch { e => fail no_file(e, "stat") }
+    if st.len > MOST_MANIFEST { fail stop("Manifest exceeds 64 MB") }
+    let v = openfilm.read_json(file) catch { openfilm.Broken { why } => fail stop(why) }
+    let .Some(rows) = openfilm.list_of(v) else { fail stop("Manifest must be an array of {key,title,text,media?}") }
+    let seen: Set<str> = Set.new()
+    let out: Vec<semantic.Asset> = []
+    for i in 0..rows.len() {
+        let row = rows[i].clone()
+        if !row.is_object() && !row.is_array() { fail stop("Invalid manifest row $i") }
+        let key = openfilm.text(row, "key")
+        let title = openfilm.text(row, "title")
+        if key.trim().is_empty() || key == "?query" || js.text.length(key) > 2048 || title.trim().is_empty() || js.json.str(row, "text").is_none() {
+            fail stop("Invalid key/title/text in manifest row $i")
+        }
+        if !seen.insert(key.clone()) { fail stop("Duplicate asset key: $key") }
+        let media: Option<semantic.Media> = .None
+        if openfilm.member(row, "media") is .Some(m) {
+            let kind = openfilm.text(m, "kind")
+            let path = openfilm.text(m, "file")
+            if !["audio", "video", "image"].contains(kind) || path.trim().is_empty() || is_url(path) {
+                fail stop("Media must name a local audio/video/image file in row $i")
+            }
+            media = .Some(semantic.Media { kind, file: js.path.resolve(js.path.parent(file), path) })
+        }
+        out.push(semantic.Asset { key, title, text: openfilm.text(row, "text"), media })
+    }
+    out
+}
+
+@derive(std.Json)
+pub struct Missing { key: str, file: str }
+
+/// What a build would work on.
+@derive(std.Json)
+pub struct Readiness {
+    assets: u64
+    @std.Json(rename: "textOnly") text_only: u64 = 0
+    audio: u64 = 0
+    image: u64 = 0
+    video: u64 = 0
+    @std.Json(rename: "missingMedia") missing: u64 = 0
+    /// The first 20 whose file is not there.
+    examples: Vec<Missing> = []
+    note: str = "Catalog only, not every raw vault file. No embedding requests or vector writes in this plan."
+}
+
+pub fn readiness(assets: Vec<semantic.Asset>) -> Readiness needs { std.sys.Fs } {
+    let out = Readiness { assets: assets.len() }
+    for a in assets {
+        let .Some(m) = a.media else { out.text_only += 1; continue }
+        match m.kind { "audio" => { out.audio += 1 }, "image" => { out.image += 1 }, _ => { out.video += 1 } }
+        let is_file = if (try std.sys.Fs.stat(m.file)) is .Ok(st) { st.kind is .File } else { false }
+        if is_file { continue }
+        out.missing += 1
+        if out.examples.len() < 20 { out.examples.push(Missing { key: a.key.clone(), file: m.file.clone() }) }
+    }
+    out
+}
+
+test "an entry gives its words and its sound, never its licence" {
+    provide { std.sys.MemFs } {
+        let data = std.json.Value.parse("{\"file\":\"vault/rain.ogg\",\"license\":\"private-license-marker\",\"heard\":[\"rain\",\"wind\"],\"tags\":[\"wet\"]}")?
+        let x = entries.Entry { kind: "sfx", id: "rain", src: "minecraft", title: "Rain", cat: "weather", about: "Rain on a roof", data }
+        let a = asset_from(x, "C:\\r", "C:\\r")
+        assert a.text == "sfx. weather. Description or intended use: Rain on a roof. Heard: rain; wind. wet"
+        assert a.key == "[\"sfx\",\"minecraft\",\"rain\"]"
+        assert a.json().ends_with("\"media\":{\"kind\":\"audio\",\"file\":\"C:\\\\r\\\\vault\\\\rain.ogg\"}}")
+    }
+}
+
+test "a page is shown by its preview, then by its poster" {
+    provide { std.sys.MemFs } {
+        let folder = "C:\\r\\vault\\openfilm\\library\\transitions\\wipe"
+        std.sys.Fs.make_dir_all(folder)?
+        let data = std.json.Value.parse("{\"file\":\"vault/openfilm/library/transitions/wipe/files/wipe.html\",\"upstreamId\":\"transitions/wipe\"}")?
+        let x = entries.Entry { kind: "asset", id: "of-wipe", src: "openfilm", data }
+        assert asset_from(x, "C:\\r", "C:\\r").media.is_none()
+        std.sys.write_text("$folder\\poster.jpg", "poster")?
+        assert asset_from(x, "C:\\r", "C:\\r").json().ends_with("{\"kind\":\"image\",\"file\":${std.json.encode("$folder\\poster.jpg")}}}")
+        std.sys.write_text("$folder\\preview.mp4", "video")?
+        assert asset_from(x, "C:\\r", "C:\\r").json().ends_with("{\"kind\":\"video\",\"file\":${std.json.encode("$folder\\preview.mp4")}}}")
+    }
+}
+
+priv fn manifest_error(text: str) -> str needs { std.sys.Fs } {
+    std.sys.write_text("C:\\m\\assets.json", text) ?? ()
+    match try read_manifest("C:\\m\\assets.json") { .Ok(_) => "", .Err(semantic.Broken { why }) => why.clone() }
+}
+
+test "a manifest says which row is wrong" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("C:\\m")?
+        assert manifest_error("{}") == "Manifest must be an array of {key,title,text,media?}"
+        assert manifest_error("[{\"key\":\"x\",\"title\":\"A\",\"text\":\"\"},{\"key\":\"x\",\"title\":\"B\",\"text\":\"\"}]") == "Duplicate asset key: x"
+        assert manifest_error("[{\"key\":\"?query\",\"title\":\"A\",\"text\":\"\"}]") == "Invalid key/title/text in manifest row 0"
+        assert manifest_error("[{\"key\":\"x\",\"title\":\"A\",\"text\":\"\",\"media\":{\"kind\":\"audio\",\"file\":\"https://x/y.wav\"}}]").starts_with("Media must name a local")
+        assert manifest_error("[{\"key\":\"x\",\"title\":\"A\",\"text\":\"\",\"media\":{\"kind\":\"audio\",\"file\":\"a/y.wav\"}}]") == ""
+        let plan = readiness(read_manifest("C:\\m\\assets.json")?)
+        assert plan.audio == 1 && plan.missing == 1 && plan.examples[0].file == "C:\\m\\a\\y.wav"
+    }
+}

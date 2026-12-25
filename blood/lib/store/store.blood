@@ -30,6 +30,27 @@ pub fn open(path: str, writes: bool, wait_ms: u64) -> bsqlite.Database needs { s
     }
 }
 
+/// Copies a database to a file that is not there yet. What waits in its log goes into it first, and a
+/// copy another program wrote into meanwhile is made again.
+pub fn copy(from: str, to: str, wait_ms: u64) needs { std.sys.Clock, std.sys.Fs } fails { Broken } {
+    let until = std.sys.Clock.now() + wait_ms * 1000000
+    while true {
+        let db = open(from, true, wait_ms)?
+        let done = try db.exec("PRAGMA wal_checkpoint(TRUNCATE)")
+        db.close()
+        if done is .Err(e) { fail broken(e) }
+        try {
+            let before = std.sys.Fs.stat(from)?
+            let _ = std.sys.Fs.copy_file(from, to)?
+            let after = std.sys.Fs.stat(from)?
+            if before.len == after.len && before.modified.ns == after.modified.ns && !std.sys.Fs.exists("$from-wal")? { return }
+            std.sys.Fs.remove(to)?
+        } catch { std.sys.IoError { kind, path } => fail Broken { why: "cannot copy to $to ($kind: $path)" } }
+        if std.sys.Clock.now() >= until { fail broken(.Busy) }
+        std.sys.Clock.sleep(std.time.millis(20))
+    }
+}
+
 /// The names of the tables.
 pub fn tables(mut db: bsqlite.Database) -> Vec<str> needs { std.sys.Fs } fails { Broken } {
     let rows = db.query("SELECT name FROM sqlite_master WHERE type='table'") catch { e => fail broken(e) }
