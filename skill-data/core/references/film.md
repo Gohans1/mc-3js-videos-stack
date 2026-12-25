@@ -14,9 +14,9 @@ The starter is a 9:16 Zack D-style technique demo with Alex, a meadow, and a flo
 
 ### Why a photoreal frame still looks rendered
 
-Read this before dressing a set, in a new film or an old one, then go through the rows again on each still at 1:1. Rows 1-7 are why AI reviewers took none of 126 frames from six films for a photograph, most frequent first; the last reason, movement, is below. Rows 8-10 come from an earlier film and the authors' own checks. What to do, with its sizes and shares, is their advice. **Measured** means they ran votes: AI judges, their own Blender films (NVlabs/nanolize).
+Read this before dressing a set, in a new film or an old one, then check each still against it at 1:1. Rows 1-7 are why AI reviewers took none of 126 frames from six films for a photograph, most frequent first (the last reason, movement, is below); rows 8-10 come from an earlier film and the authors' own checks. Sizes and shares are their advice. **Measured** means votes by AI judges on their own Blender films (NVlabs/nanolize).
 
-**Before you build**: write each shot as who does what to which thing and what visibly changes. Settle the place's job, its years and one later alteration before its colours; then silhouette and what carries it, then material, then wear. Check that the base meets the ground and that floors and doorsteps have a height a person can use. One event drives light, sound and picture together.
+**Before you build**: write each shot as who does what to which thing and what visibly changes. Settle the place's job, its years and one later alteration before its colours; then silhouette and what carries it, then material, then wear. Floors and doorsteps have a height a person can use. One event drives light, sound and picture together.
 
 | Look for                                             | Do                                                                                                                                                                                                                                                                  |
 | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -28,40 +28,40 @@ Read this before dressing a set, in a new film or an old one, then go through th
 | 6. Painted, not worn; one gloss over a whole face    | Three layers: the material, what use did to it, what lies on it now, with roughness varying by 0.1-0.2 inside each surface. About every 2 m of wall something mended, replaced, left behind or added later                                                          |
 | 7. Colours too well matched                          | Copies within 7° of hue either way, a family within 20°, 1 in 10 a replacement in another shade, sunny sides faded to 0.6 of their saturation, 2-3 things a view in a colour that does not belong                                                                   |
 | 8. Two things exactly alike                          | 8-12 variants with different proportions, each copy 5-15% bigger or smaller. Rather one new kind than ten more copies (**measured**: 53-1 on "shows more things" for scenes with 20% more pieces but 470 materials against 130)                                     |
-| 9. An edge without a line of light, a paper wall     | Round it: hand-held things 0.3-1 mm, furniture 1-3, doors and counters 2-5, stonework 5-15 with chips. Give sheets thickness: metal 1 mm, cloth 0.5, glass 3-5                                                                                                      |
+| 9. An edge without a line of light, a paper wall     | Round it: hand-held things 0.3-1 mm, furniture 1-3, doors and counters 2-5, stonework 5-15 with chips (boxes: `RoundedBoxGeometry` from three's addons). Give sheets thickness: metal 1 mm, cloth 0.5, glass 3-5                                                    |
 | 10. Nothing that tells the size                      | Nearer than 3 m show things of 1-5 cm (screws, sockets, labels, crumbs, leaves), 20 or more a m² of table, 5-15 a m² of ground, joints of 2-4 mm. From 3 to 10 m build from 3 cm up, beyond that only silhouettes, windows and signs                                |
 
-- **What does not help**: **measured**, no finishing look turned a render into a photograph. The authors add that noise, darkness, more polygons and evenly spread dirt do not either. What to repair first: "Name what gives it away" in `--ref review`.
-- **Light** (`bun run skills get lighting` says how): **measured**, a strong light idea beat plain natural light 9-0, but parts sank into the dark; the one fix accepted (5-1) lifted the shadows. A softer curve with saturation 0.88 looked more like a photograph (6-2, 8-0, 7-1) and lost as film frame (0-8): only for a picture of two saturated colours.
-- **Haze** is no default: **measured**, in a shot with many lamps it won 4-0 on the whole frame and lost 0-4 on close crops, because their path tracer left mottled noise in the air; a wide shot gained nothing. Compare a 1:1 crop without it.
-- **Smallest size worth building**: one pixel covers `2000 × d × tan(fov / 2) / H` mm (`d` in metres, `cam.json` fov, `H` the picture height in pixels). What stays under a pixel in every shot is wasted.
+- **What does not help**: a finishing look (**measured**: none turned a render into a photograph), noise, darkness, more polygons, evenly spread dirt. What to repair first: "Name what gives it away" in `--ref review`.
+- **Light** (`bun run skills get lighting` says how): **measured**, one strong idea beats plain natural light, and lifting its shadows helped again. A softer curve with saturation 0.88 looked more like a photograph but less like a film frame: only for a picture of two saturated colours.
+- **Haze** is no default: compare a 1:1 crop without it.
+- **Smallest size worth building**: one pixel covers `2000 × d × tan(fov / 2) / H` mm (`d` in metres, `cam.json` fov, `H` the picture height in pixels). Smaller is wasted.
 
 **Where age shows** (the same authors' advice):
 
 - **Size**: worn edges reach about 3 mm and grime 1 cm on a hand-held thing, 8-15 mm and 4 cm in a room. A scratch is 0.1 mm wide, so from afar age is only dust and polish.
 - **Cause**: outer edges are rubbed; dust lies on what faces up, except where hands and cloth pass; grime sits in inner corners, round screws and where water splashes; a run starts where water gets in. Decide first where hands and feet go: they make matt shiny and gloss dull, then wear paint to primer and primer to metal.
-- **Light**: wear shows only in the right light. Felt, suede and rubber need it from the side, brushed metal a long lamp moving across, enamel and glass something with an edge to mirror.
-- **Mistakes**: the same age everywhere; marks of the wrong size; no story, such as tape, sealant or one odd screw.
+- **Light**: felt, suede and rubber show it with light from the side, brushed metal with a long lamp moving across, enamel and glass with an edge to mirror.
+- **Mistakes**: the same age everywhere; no story, such as tape, sealant or one odd screw.
+
+Call `applySurfaceWeathering(material, { topCoat: {…}, edgeWear: {…} })` once per material, with all the layers it needs: a second call is ignored without a warning, and one without options lays even grime over everything.
 
 | Mark | What draws it here |
 | --- | --- |
-| Dust on top | `applySurfaceWeathering(material, { topCoat })`. Never call it without options: that lays even grime over everything |
-| Rubbed edges | `applySurfaceWeathering(material, { edgeWear })`, only where the edge is really rounded (row 9). It follows curvature, so its width cannot be set in mm; `metalness` is 0.6 unless you set it, 0 for wood |
-| Dirty foot | `applyGroundGrime` (`film-props/farm`): darkens up to `height`, leaves the gloss. `applySurfaceWeathering(material, { wetBand })` is a wet foot and only makes things shinier. Both count from world y 0 |
-| Runs on a facade | `applyWeatherStreaks` with `sillAnchors` and `pipeAnchors`, 8 of each. It also adds storey runs and soot at the foot, so not for a room or a prop |
-| Hand polish, inner corners, round screws, splashes | None of these functions knows the place. Paint a `map` and `roughnessMap`, or lay a decal with your own material (`createDecalGeometry`, `film-stage/decals`) |
+| Dust on top | `topCoat` |
+| Rubbed edges | `edgeWear`, only on flat-sided things with rounded edges (row 9). Whatever curves tighter than about 50 cm radius (mug, bottle, pipe, handle, round leg) is worn all over: paint a map there. No width in mm; `metalness` is 0.6 unless you set it, 0 for wood |
+| Dirty foot | `applyGroundGrime` (`film-props/farm`): darkens up to roughly `height`, leaves the gloss. `wetBand` is a wet foot: it darkens and makes shinier. Both count from world y 0 |
+| Runs on a facade | `applyWeatherStreaks` with `sillAnchors` and `pipeAnchors`, 8 of each. Adds storey runs and soot too, so not for a room or a prop |
+| Hand polish, inner corners, round screws, splashes | No function knows the place: paint a `map` and `roughnessMap`, or lay a decal with your own material (`createDecalGeometry`, `film-stage/decals`) |
 
 **What gives a subject away** (advice unless marked):
 
-- **Movement**: nothing moves, or everything at one even speed. Give air, light, machines and the far distance loop lengths that do not divide each other. A move is seen when it crosses about 1% of the picture's width or changes brightness by a fifth, in light (**measured**: 248 moving things covered 3.4% of the picture, "drips almost invisible"). A clock, counter or level never runs backwards over a cut.
-- **Food**: thin parts glow with a light behind them; wet is many small broken highlights, not one smooth one; liquid climbs about 1 mm at the wall and round what floats (`createLiquidMeniscus`); a clear broth is pale, with fat on top and the bottom dimly visible; it has been served, so drops, crumbs, a spoon at an angle.
+- **Movement**: nothing moves, or everything at one even speed. Give air, light, machines and the far distance loop lengths that do not divide each other. A move is seen when it crosses about 1% of the picture's width or changes brightness by a fifth. A clock, counter or level never runs backwards over a cut.
+- **Food**: thin parts glow with a light behind them; wet is many small broken highlights; liquid climbs about 1 mm at the wall (`createLiquidMeniscus`) and round what floats; a clear broth is pale, with fat on top; it has been served, so drops, crumbs, a spoon at an angle.
 - **Roads**: tone jumps between laid stretches, two polished wheel bands a lane, cracks and patches with a cause, an edge nibbled by soil.
-- **Working rooms** (counted by eye from pictures): 16-30 screw heads, 3-6 cable runs and 8-15 bought parts a m², a clip every 15-30 cm, 3-10% slack. Something must hold everything up, also where the camera was not expected.
-- **Ground and plants**: not one surface sprinkled evenly, no tree twice, no lawn that starts behind a detailed strip, no plants that end in a clean line on the soil.
-- **Rain**: far rain is lost contrast; near rain is streaks, dark against a bright sky and light against dark things, and it shines with a lamp behind it. Most drops on a window are under 3 mm (**measured** in their simulation).
-- **Scans**: real size first (brick 20-25 cm, plank 10-20 cm wide), enlarged at most 1.5 times; a visible repeat is worse than no texture. A 4K sky has 11 pixels a degree, too few for a sharp backdrop.
+- **Ground and plants**: nothing sprinkled evenly, no tree twice, no lawn that starts behind a detailed strip, no plants that end in a clean line on the soil.
+- **Rain**: far rain is lost contrast; near rain is streaks, dark against a bright sky and light against dark things, and it shines with a lamp behind it. Most drops on a window are under 3 mm.
+- **Scans**: real size first (brick 20-25 cm, plank 10-20 cm wide), enlarged at most 1.5 times; a visible repeat is worse than no texture.
 - **Streets**: put people in, no two alike (**measured**: 108-0 against the same shot without, with figures 4-9% of the picture high). A stiff figure is worse than none.
-- **Graphics over the picture**: only where something must be explained (**measured**: viewers liked the plain frame 135-9 but understood more with graphics 72-0).
 
 ### Photoreal films (`templates/real-film`)
 
@@ -111,7 +111,7 @@ Add `--world grand-buffet|office-tower|savanna-highway` when the story happens i
       2. In a continuous shot across major posture changes (`stand`/`low`/`lying`) or `>45°` turns, insert a `once: true` transition clip from `bun run real-asset shelf ... --type motion --look`.
       3. For same-posture transitions (e.g. idle -> walk/gesture), let default Dead Blending handle it automatically; tune per-cue `fade` (`0.08–0.15` s snappy, `0.2–0.35` s relaxed).
   - **Hands (`real-actor/puppet`)**: the shared hand rig, so do not copy a film's `hands.ts`. `const pup = puppet(person)` once; each frame, after the act, `pup.begin()`, then `pup.hands.Right.to(wrist, along, palm)` (fingers point `along`, palm faces `palm`; `orient(along, palm)` turns a hand where the clip left it), then `curl(amount)`, or `close(solidRod(from, to, radius))` to wrap the fingers on what is held (any signed distance to a surface works as the solid; `close(solid, 1, 0.2)` keeps the first finger nearly straight on a trigger). With no puppet (`real-actor/ik`): `inHand` carries a prop on a hand bone, `palmTo` only rolls a wrist the clip posed.
-    - **A grip has to read, not only touch**: **measured** by nanolize's authors, AI judges refused a modelled hand 26 times in 30 with every joint and contact number in range, because they could not tell the fingers apart; the open hand passed from above and failed from table height. Pose the object first, put the thumb and one opposing finger on it, relax the others with a different curl each, then choose a camera side that shows the thumb's tip, a nail and the gaps between fingers.
+    - **A grip has to read, not only touch**: **measured** by nanolize's authors, AI judges refused a modelled hand 26 times in 30 with every measured joint and contact number in range (a fault in its painted nails was found only afterwards), because they could not tell the fingers apart; the open hand passed from above and failed from table height. Pose the object first, put the thumb and one opposing finger on it, relax the others with a different curl each, then choose a camera side that shows the thumb's tip, a nail and the gaps between fingers.
     - **Handing over**: one hand owns the prop at a time and it keeps its place in the world at release; the fingers open before they close on the next thing. Look at the approach, the first touch, the loaded grip, the fastest frame and the release.
     - **Repair a pose in this order**: hips and feet, torso, leading hand, second hand, cloth. A fault lower down moves everything after it.
   - **Dance outro (`real-actor/dance-outro`)**: `bun run real-asset get` the two IDs in `DANCE_OUTRO_CLIPS`, spread `await danceOutroActs()` into `acts` and `danceOutroCues({ at, yaw, relief, dance?, end })` into `perform` cues, add `danceOutroFace(spec, t)` to `setFace`, and write the three keys `danceOutroCamera(spec)` returns via `bun run film cam.add` (`relief` on first word of closing line, `dance` just before its last phrase, `end` right after the last word).

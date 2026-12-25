@@ -84,14 +84,13 @@ A finding the builder can act on, from the judging texts of NVlabs/nanolize and 
 - **Sort what you report**: seen on the frame, a matter of taste, needs evidence. List the shots nobody looked at too.
 - **Cold read of a story**: someone who has not read the script retells the film from the picture alone. What they could not tell, what came from nowhere and what was set up and never used goes on the list.
 
-Repair in this order, and start at the first that fails: composition and focus, kinds and history, surfaces, light, lens finish. Grain cannot save a frame whose things stand in a row. Where one place fails:
+Worst first; between findings of equal weight, repair in this order: composition and focus, kinds and history, surfaces, light, lens finish. Grain cannot save a frame whose things stand in a row. Where one place fails:
 
 | If the shot fails here                         | Change this first                                                                                                        |
 | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | A roof or shelf looks hollow from below        | Model what carries it: rafter ends, brackets, lips and the dark gaps between                                             |
 | A floor or deck looks like one picture         | Separate boards with staggered ends, fasteners, and grain along each board                                               |
 | A close post or panel looks like glossy plastic | One wear mask that drives colour, relief and roughness together, so the highlight breaks where the finish is worn         |
-| A mountain looks soft although its map is sharp | Cut ledges and cracks into the nearest outline; leave the far range to its height data                                   |
 | Leaves hide the subject or look like paper     | Open a gap round the subject; fold near leaves along the middle and fix them to twigs                                    |
 | Fog or cloud washes over a near object         | Stop the fog at the first solid surface in depth                                                                         |
 
