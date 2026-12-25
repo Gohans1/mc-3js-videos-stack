@@ -11,6 +11,8 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - **room** Inside size of the room in its own metres, used to place light probes and fit reflections.
 - **probes** Where people and loose things get their light, when that reaches past the room: a yard or pavement before its doors.
 - **floor** Height of the floor in the area's own metres, when that is not 0: the whole area is lowered by it, so that cameras and people have the floor at 0.
+- **ramp** Height of the floor along z, from the smallest z up, where it is not flat: contact shade lies on it.
+- **seen** How much of the sky's brightness shows behind the panes; the light it gives stays whole. The film crew's dark sheet on a window.
 - **eye** Where the reflection picture is taken, at about eye height in the open.
 - **near** Nearest and farthest metres a camera must draw here; 0.05 and 600 when left out.
 - **spacing** Metres between light probes for people and loose things.
@@ -215,7 +217,8 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - **lap** Open laptop.
 - **bed** Single bed with a rumpled blanket and, open on it, a case that is not his.
 - Bedside table with a lamp that is on when it is dark.
-- Wardrobe by the door with a jacket hung on it; rug; paper-globe ceiling lamp; poster.
+- Chest of drawers beside the door, low enough to look over; rug; paper-globe ceiling lamp; poster.
+- **GEL** Dark sheet outside the window, as a film crew hangs it: the room is lit by full daylight and the street still keeps its colours.
 - Socket with an adaptor and the bench's cables.
 
 ## `areas/hangar.ts`
@@ -495,6 +498,7 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - **leads** Leads a working dog on a slack leash, a step ahead on the person's left. Its paws follow the ground the person covers.
 - **CREW_CASE** Black cabin trolley of the crew.
 - **tows** Pulls a case along on its two back wheels, tilted, by the right hand.
+- **buckled** A passenger in a cabin seat, leaning back with the belt on: looking ahead, at the seatback screen or the phone, out of the window, asleep, or talking to the neighbour. The clips lean forward as on a bench, so the trunk is turned back to the seat first.
 - **EXTRAS** The people who belong in each area. A film may leave them out with `people: false` and cast its own with `makePeople`.
 
 ## `flights.ts`
@@ -535,7 +539,8 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - **loadOutside** The sky seen through windows and over the apron, or null for a closed room.
 - **liveLights** The sun and floodlights of an outdoor area as real lights with shadows.
 - about 1 cm of the sun's 300 m range
-- **floorShade** Loose things and people are not in the light map, so nothing would tie them to the floor. A lamp too weak to light anything looks straight down from knee height, and its blurred shadow darkens a clear sheet lying on the floor. From higher up, bags on a belt would leave dark patches on the floor below it.
+- **gel** Dark see-through sheet for a window; hidden while light is measured, so it only changes the picture.
+- **floorShade** Loose things and people are not in the light map, so nothing would tie them to the floor. A lamp too weak to light anything looks straight down from knee height, and its blurred shadow darkens a clear sheet lying on the floor. From higher up, bags on a belt would leave dark patches on the floor below it. On a ramp the lamp looks straight down on the longest slope, one lamp for the whole floor: each shadow map costs every material a texture slot.
 - **lightArea** Takes the light of a baked room for everything that is not in its light map: reflections and a grid of light probes.
 - **first** Two rounds: metal is black in the first picture because it has nothing to reflect yet.
 
@@ -789,6 +794,7 @@ A real coast: St. Petersburg, Florida, from US government data in the public dom
 - **TURN** The photograph was taken with the sun in the south-south-east (azimuth 155, measured from the shadows of tall buildings). The ground is turned until those shadows fall where the area's day sun throws its own. So north on the map is not -z here: map (east x, south z) lands at (x cos + z sin, z cos - x sin) of TURN.
 - **RINGS** Three squares round one centre: `inner` 4.8 km with 1 m heights and 0.6 m photograph, `outer` 24 km with 10 m heights, `far` 100 km, flat. Each ring has a hole where the next one lies and hangs a little lower, so the seam never flickers.
 - **ground** `<ring>.ground`: JSON header, then tiles packed with meshoptimizer: x and z in cells, height in centimetres, and 1 where the laser saw a building.
+- **markFacades** The laser survey marks roofs, not walls, and misses tall towers. Every steep face that drops from a marked roof, or more than 17 m, which no tree here does, counts as a wall.
 - **landAndWater** Alpha of the photograph is 255 on land and 128 on water. Steep faces of buildings get plaster or glass with rows of windows, since a photograph from above has no walls. Land bends its normals only a little, because its shading is already in the photograph. Water keeps the photograph's colour (sandbanks, sea grass) under moving waves.
 - **glows** Street and car lights: never smaller than a pixel and a half at 1080, dimmer with distance. `aAhead` makes a car's lights show to one side only.
 - **traffic** Cars drive on the right of real roads. Position follows from t alone.
@@ -834,7 +840,7 @@ A real coast: St. Petersburg, Florida, from US government data in the public dom
 ## `things/dish.ts`
 
 - **DISH** Ground-station antenna: reflector 9 m across on a pedestal. `mount` is the height of its tilting axis.
-- **reflector** Reflector with its back frame and feed, looking along +y from its own vertex; tilt it with a matrix.
+- **reflector** Reflector with its back frame and feed, looking along +y from its own vertex; tilt it with a matrix. A lathe profile runs upwards on the outside of a thing: the other way round, its faces look inwards.
 - Panel joints: rings and spokes standing a hair proud of the face.
 - **steel** Back frame: radial trusses tied by two hoops into a hub drum.
 - Feed: horn from the middle, small mirror held by four struts.
@@ -911,6 +917,7 @@ A real coast: St. Petersburg, Florida, from US government data in the public dom
 - **panel** Where the glass meets the instrument panel, and the wall with the door.
 - **inset** Depth of the lining behind the skin.
 - **hip** Middle of a pilot's hips and eyes when the seat is run forward.
+- **yoke** Middle of the captain's control wheel, half its width to a horn, and the thrust lever knobs (height, z), measured on the model.
 - **fromSkin** Lifts what is drawn in aircraft heights so that the cabin floor is y = 0.
 - **deckWidth** Half width of the lining at a height above the floor.
 - **shell** Lining, window frames and glass.
@@ -978,7 +985,7 @@ A real coast: St. Petersburg, Florida, from US government data in the public dom
 - Ceiling panels, taped, with caged lamps and a smoke detector.
 - **shape** Bulkheads with decompression panels.
 - Stencils and scuffs.
-- **doorway** Cut edge of the door opening from lining to skin, sill with rollers, and the door swung up inside.
+- **doorway** Cut edge of the door opening from lining to skin, sill with rollers, and the door swung up inside. The door net hangs folded along the wall beside it, held by a red strap.
 - **mid** The leaf, hinged at the top and folded in under the ceiling.
 - Door net, unhooked and tied back at the forward jamb.
 - **stowedBags** Bags stacked on their backs behind the net, three high.
@@ -1177,7 +1184,7 @@ A real coast: St. Petersburg, Florida, from US government data in the public dom
 - **line** Side profile (z forward, y up) from the front edge under the knees to the top of the back.
 - The front of the seat must face up.
 - **lightBox** Back-lit advertising column or wall box, both faces lit; the picture is drawn, no real brand.
-- **terminalPrints** Declares the pictures the desk and kiosk screens show. Call before drawing them.
+- **AGENT_SCREEN** What the desk computers show.
 - Seat map of a narrow-body, three either side of the aisle.
 - **planter** Low planter with a soil bed; plants are added as models.
 - **bagSizer** Steel frame that shows the largest cabin bag, 56 x 45 x 25 cm, open at the top.
@@ -1223,7 +1230,7 @@ A real coast: St. Petersburg, Florida, from US government data in the public dom
 - **Spot** Where one tree stands and how tall it is, in metres.
 - **treeLine** Trees along x in groves of about 14, each with its own height and depth, with gaps between, some trees alone and one in five a shrub; up to `deep` metres behind z.
 - **kinds** Oak, ash and aspen from ez-tree, grown once a page.
-- **lawn** Blades of grass that move. Kept out of the light bake: the shader puts the blades in place, the bake would see them all at the origin.
+- **lawn** Blades of grass that move. Kept out of the light bake: the shader puts the blades in place, the bake would see them all at the origin. `blend` thins it out towards its edge and shades each blade almost like the ground under it, so that a patch of real blades does not stand out from the painted field.
 - **plant** Trees as cards that always show the right side of a real one: for woods 40 m away and farther. Spots are in the area's own metres.
 
 ## `things/workshop.ts`

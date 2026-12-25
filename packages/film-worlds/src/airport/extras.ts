@@ -203,14 +203,14 @@ const buckled = (x: Extra, mood: Mood, n: number, window: number): Extra => ({
     return (b, t) => {
       lap.position.copy(person.position);
       lap.rotation.y = person.rotation.y;
-      b.leanTo({ ahead: -0.17, phone: -0.1, window: -0.15, asleep: -0.2, chat: -0.08, screen: -0.17 }[mood] + 0.01 * sway(t, 1.3));
+      b.leanTo({ ahead: -0.24, phone: -0.17, window: -0.22, asleep: -0.27, chat: -0.15, screen: -0.24 }[mood] + 0.01 * sway(t, 1.3));
       const [yaw, pitch, roll] = {
-        ahead: [0.1 * sway(t, 0.31), 0.02, 0],
-        phone: [-0.06, 0.42 + 0.03 * sway(t, 0.4), 0],
-        window: [(window || 0.4) * 0.95, 0.08, 0],
-        asleep: [(window || 0.5) * 0.25, 0.16, (window || (n % 2 ? 1 : -1)) * -0.26],
-        chat: [(n % 2 ? 0.6 : -0.6) + 0.08 * sway(t, 0.5), 0.04, 0],
-        screen: [0, 0.16 + 0.02 * sway(t, 0.37), 0],
+        ahead: [0.1 * sway(t, 0.31), -0.08, 0],
+        phone: [-0.06, 0.28 + 0.03 * sway(t, 0.4), 0],
+        window: [(window || 0.4) * 0.95, 0, 0],
+        asleep: [(window || 0.5) * 0.25, -0.06, (window || (n % 2 ? 1 : -1)) * -0.26],
+        chat: [(n % 2 ? 0.6 : -0.6) + 0.08 * sway(t, 0.5), -0.06, 0],
+        screen: [0, 0.03 + 0.02 * sway(t, 0.37), 0],
       }[mood] as [number, number, number];
       b.headTo(yaw, pitch, roll, 0.9);
       if (mood === "asleep") setFace(person, { eyeBlinkLeft: 1, eyeBlinkRight: 1 });
