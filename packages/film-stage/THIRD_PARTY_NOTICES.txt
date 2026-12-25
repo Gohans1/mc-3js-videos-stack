@@ -360,3 +360,9 @@ the following restrictions:
 N8AO
 Source: https://github.com/N8python/n8ao
 CC0 1.0 Universal. The occlusion, denoise and composite are rewritten from GLSL to WGSL in src/ao.ts; the blue noise tile is in src/blue-noise.ts.
+
+SMAA: Enhanced Subpixel Morphological Antialiasing
+Copyright (C) 2013 Jorge Jimenez, Jose I. Echevarria, Belen Masia, Fernando Navarro, Diego Gutierrez
+Copyright (c) 2010-2026 three.js authors
+Source: https://github.com/iryoku/smaa and three.js examples/jsm/tsl/display/SMAANode.js
+Algorithm ported to WGSL in src/smaa.ts, lookup tables in src/smaa-tables.ts. Used under the MIT License, whose terms are printed at the top of this file.
