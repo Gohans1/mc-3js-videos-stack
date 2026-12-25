@@ -815,5 +815,1174 @@
     "kind": "none",
     "status": "judged",
     "note": "Five commits after release v1.0.5 (bd53f56f)."
+  },
+  {
+    "repository": "https://github.com/SamG-Coder/ProcThreeTree",
+    "branch": "main",
+    "commit": "88284c2655d9c1bbea7af0dd06e4b0f7d23d9922",
+    "commitDate": "2026-12-25",
+    "release": null,
+    "upstreamPaths": [
+      "src/grow.js",
+      "src/rules.js",
+      "src/random.js",
+      "src/growth.js",
+      "src/branch-growth.js",
+      "src/shoot-layout.js",
+      "src/branchlet.js",
+      "src/leaf-design.js",
+      "src/leaf-transforms.js",
+      "src/canopy.js",
+      "src/junction.js",
+      "src/trunk-base.js",
+      "src/surface-roots.js",
+      "src/root-growth.js",
+      "src/root-site.js",
+      "src/height.js",
+      "src/conditions.js",
+      "src/pruning.js",
+      "src/noise.js",
+      "src/conifer.js",
+      "src/pine.js",
+      "src/spruce.js",
+      "src/bark.js",
+      "src/bark-patterns.js",
+      "src/peeling.js",
+      "src/foliage.js",
+      "src/maps.js",
+      "src/lod.js",
+      "src/phenology.js",
+      "src/autumn.js",
+      "src/plants/"
+    ],
+    "ourPaths": [
+      "scripts/grow-tree.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "1 commit after v2.24.0. Not ported. A script runs the pinned generator once and saves models and maps on the asset shelf. grow.js imports 284 files (89,530 lines); the ones listed hold the shape of a tree, the rest is data for other plants."
+  },
+  {
+    "repository": "https://github.com/SamG-Coder/ProcThreeTree",
+    "branch": "main",
+    "commit": "88284c2655d9c1bbea7af0dd06e4b0f7d23d9922",
+    "commitDate": "2026-12-25",
+    "release": null,
+    "upstreamPaths": [
+      "src/leaf-wind.js",
+      "src/webgpu.js"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/nature.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "1 commit after v2.24.0. Only the per-leaf wind data, createTreeWindNode, createWebGPUTreeMaterial and makeDoubleFacedGeometry. Wind itself comes from the shared wind.ts. forest/, impostor.js and bc3.js are replaced by ours."
+  },
+  {
+    "repository": "https://github.com/SamG-Coder/ProcThreeTree",
+    "branch": "main",
+    "commit": "88284c2655d9c1bbea7af0dd06e4b0f7d23d9922",
+    "commitDate": "2026-12-25",
+    "release": null,
+    "upstreamPaths": [
+      "src/saw.js",
+      "src/cut-wood.js",
+      "src/wood-parts.js"
+    ],
+    "ourPaths": [
+      "scripts/grow-tree.ts",
+      "packages/film-props/src/outdoor-kit.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "1 commit after v2.24.0. Sawn trunks and stumps of the grown trees. Extends createFelledLog and createEndGrainMaterial."
+  },
+  {
+    "repository": "https://github.com/SamG-Coder/ProcThreeTree",
+    "branch": "main",
+    "commit": "88284c2655d9c1bbea7af0dd06e4b0f7d23d9922",
+    "commitDate": "2026-12-25",
+    "release": null,
+    "upstreamPaths": [
+      "src/hanging/",
+      "src/random.js"
+    ],
+    "ourPaths": [
+      "packages/film-props/src/hanging-plants.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "1 commit after v2.24.0. Vines that hang from branches and ledges. Climbing on walls comes from WeedsJS."
+  },
+  {
+    "repository": "https://github.com/kevintngo/vfx-forge",
+    "branch": "main",
+    "commit": "52b2b79fe2ae3464f216405b782e8b49acbca236",
+    "commitDate": "2026-12-21",
+    "release": null,
+    "upstreamPaths": [
+      "effects/explosion.js",
+      "effects/meteor.js",
+      "engine/07_geometry.js"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/volumetric-fx.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "No release. Light on the ground, shock ring, sparks, embers and grit around a blast. Upstream steps them; ours are functions of age."
+  },
+  {
+    "repository": "https://github.com/kevintngo/vfx-forge",
+    "branch": "main",
+    "commit": "52b2b79fe2ae3464f216405b782e8b49acbca236",
+    "commitDate": "2026-12-21",
+    "release": null,
+    "upstreamPaths": [
+      "effects/water.js",
+      "engine/07_geometry.js"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/particles.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "No release. Shape and timing of the water column. WATER_UPDATE and SPRAY_UPDATE step forward; ours is a function of age."
+  },
+  {
+    "repository": "https://github.com/kevintngo/vfx-forge",
+    "branch": "main",
+    "commit": "52b2b79fe2ae3464f216405b782e8b49acbca236",
+    "commitDate": "2026-12-21",
+    "release": null,
+    "upstreamPaths": [
+      "engine/01_gl.js",
+      "engine/02_glsl.js",
+      "engine/04_noise.js",
+      "engine/05_fluid.js",
+      "engine/06_volume.js",
+      "effects/smoke.js",
+      "effects/fire.js"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/gas/"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "No release. RESERVE: build only if Baku smoke (category baku-sims) cannot be used. 01_gl.js is replaced by gpu-core."
+  },
+  {
+    "repository": "https://github.com/kevintngo/vfx-forge",
+    "branch": "main",
+    "commit": "52b2b79fe2ae3464f216405b782e8b49acbca236",
+    "commitDate": "2026-12-21",
+    "release": null,
+    "upstreamPaths": [
+      "effects/lightning.js"
+    ],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "No release. Lightning belongs to the category storm of refs-water-sky."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/FireyJS",
+    "branch": "main",
+    "commit": "96dcbcbe48241fcd2c877cfee1449dab2148247b",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "src/fire.js",
+      "src/flame-field.js",
+      "src/volume.js",
+      "src/combustion.js",
+      "src/presets.js",
+      "src/field.js",
+      "src/wicks.js",
+      "src/hearths.js",
+      "src/particles.js",
+      "src/math.js",
+      "src/shader.js",
+      "src/batch.js"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/fire/"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "No release, package 0.2.0. Flames, sparks and light smoke. shader.js is kept only until the finished WGSL is written out. windHistory in math.js is replaced by the shared wind.ts."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/FireyJS",
+    "branch": "main",
+    "commit": "96dcbcbe48241fcd2c877cfee1449dab2148247b",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "src/charcoal.js",
+      "src/hearths.js",
+      "src/batch.js",
+      "src/charcoal.webp"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/fire/embers.ts",
+      "packages/film-props/src/outdoor-kit.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "No release, package 0.2.0. workshop.js is replaced by ours. Prefer a CC0 scan to charcoal.webp, which was made by an image model."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/FireyJS",
+    "branch": "main",
+    "commit": "96dcbcbe48241fcd2c877cfee1449dab2148247b",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "src/lava.js",
+      "src/lava-field.js",
+      "src/channel.js",
+      "src/thermal.js",
+      "src/math.js"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/fire/lava.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "No release, package 0.2.0. Heat and flow are baked into a small table for each shot."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/FireyJS",
+    "branch": "main",
+    "commit": "96dcbcbe48241fcd2c877cfee1449dab2148247b",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "src/thermal.js",
+      "src/hot-metal.js"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/fire/hot-metal.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "No release, package 0.2.0. workshop.js and steel.webp are replaced by our metal material. Heat is baked into a small table for each shot."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/FireyJS",
+    "branch": "main",
+    "commit": "96dcbcbe48241fcd2c877cfee1449dab2148247b",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "src/exhaust.js",
+      "src/combustion.js",
+      "src/math.js"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/fire/exhaust.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "No release, package 0.2.0. Jet and rocket plume."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/GeoloJS",
+    "branch": "main",
+    "commit": "89d491bcf6de8132fab78803b053ee27c8c75a93",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "src/index.js",
+      "src/geology.js",
+      "src/plan.js",
+      "src/piece.js",
+      "src/banks.js",
+      "src/gohrisch.js",
+      "src/cleavage.js",
+      "src/outcrop.js",
+      "src/occlusion.js",
+      "src/weather-edges.js",
+      "src/decimate.js",
+      "src/reduction.js",
+      "src/water.js",
+      "src/slate.js",
+      "src/landscaping-compiler.js",
+      "src/landscaping-field.js",
+      "src/landscaping-planner.js",
+      "src/landscaping-terrain.js",
+      "src/landscaping-transfer.js",
+      "src/felden-kernels.js",
+      "src/formations/"
+    ],
+    "ourPaths": [
+      "packages/film-props/src/rocks/"
+    ],
+    "kind": "copied",
+    "status": "proposed",
+    "note": "No release, package 0.5.0. Cliffs and formations. client.js and worker.js are left out; rocks are built while a film loads."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/GeoloJS",
+    "branch": "main",
+    "commit": "89d491bcf6de8132fab78803b053ee27c8c75a93",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "src/detach.js",
+      "src/fragment.js"
+    ],
+    "ourPaths": [
+      "packages/film-props/src/rocks/"
+    ],
+    "kind": "copied",
+    "status": "proposed",
+    "note": "No release, package 0.5.0. Blocks that match the scar they fell from. film-physics moves them."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/GeoloJS",
+    "branch": "main",
+    "commit": "89d491bcf6de8132fab78803b053ee27c8c75a93",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "src/gravel.js",
+      "src/contact.js",
+      "src/buried.js"
+    ],
+    "ourPaths": [
+      "packages/film-props/src/rocks/"
+    ],
+    "kind": "copied",
+    "status": "proposed",
+    "note": "No release, package 0.5.0. Cobbles seated in the soil."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/GeoloJS",
+    "branch": "main",
+    "commit": "89d491bcf6de8132fab78803b053ee27c8c75a93",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "src/webgpu.js",
+      "src/weather.js",
+      "src/laminae.js",
+      "src/sandstone-pores.js",
+      "src/landscaping-materials.js"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/rock-material.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "No release, package 0.5.0. CC0 scans replace the WebP maps, which were made by an image model."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/WeedsJS",
+    "branch": "main",
+    "commit": "777118108a958c673ee527118291cecff04b4624",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "src/surface-cover.js",
+      "src/surface-net.js",
+      "src/surface-proxy.js",
+      "src/surface-field.js",
+      "src/surface-geometry.js",
+      "src/surface-tuft.js",
+      "src/surface-map.js",
+      "src/taxonomy.js",
+      "src/seed.js"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/surface-cover.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "No release, package 0.24.1. Moss and lichen: 9 files, 1,700 lines."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/WeedsJS",
+    "branch": "main",
+    "commit": "777118108a958c673ee527118291cecff04b4624",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "src/meadow-flowers.js",
+      "src/botany.js",
+      "src/plants.js"
+    ],
+    "ourPaths": [
+      "packages/film-props/src/meadow.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "No release, package 0.24.1. From plants.js only plantBuilder and helpers; the file imports about 50 plant files. biome.js, community.js and habitat.js are replaced by our own sowing."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/WeedsJS",
+    "branch": "main",
+    "commit": "777118108a958c673ee527118291cecff04b4624",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "src/heritage-grains.js",
+      "src/taxonomy.js",
+      "src/plants.js"
+    ],
+    "ourPaths": [
+      "packages/film-props/src/farm/crops.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "No release, package 0.24.1. Wheat, barley and similar. crops.js and arable.js are replaced by createCropRows. From plants.js only plantBuilder and helpers."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/WeedsJS",
+    "branch": "main",
+    "commit": "777118108a958c673ee527118291cecff04b4624",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "src/climber-plan.js",
+      "src/climber-support.js",
+      "src/climbing.js",
+      "src/climber-detail.js",
+      "src/climbing-rose.js",
+      "src/wall.js",
+      "src/species.js",
+      "src/plants.js"
+    ],
+    "ourPaths": [
+      "packages/film-props/src/climbers.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "No release, package 0.24.1. Plants that climb a wall. From plants.js only plantBuilder and helpers; from species.js only the climbers. foliage.js, geometry.js and tissue.js are replaced by our leaf material."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/WeedsJS",
+    "branch": "main",
+    "commit": "777118108a958c673ee527118291cecff04b4624",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "src/tracks.js",
+      "src/contacts.js",
+      "src/contact-node.js"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/nature.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "No release, package 0.24.1. Bent plants behind a walker, for createTroddenGrass. contacts.js steps forward; ours reads the walker path at t and a moment before t."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/FoodsJS",
+    "branch": "main",
+    "commit": "2deacca0172c927bef855d106f38a1cf7d832b15",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "src/grain.js",
+      "src/skins.js",
+      "src/pantry.js",
+      "src/kitchen.js",
+      "src/math.js"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/food-material.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "3 commits after v0.3.0. Cook, brown, mould, wilt, rot, wet as values for each moment."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/FoodsJS",
+    "branch": "main",
+    "commit": "2deacca0172c927bef855d106f38a1cf7d832b15",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "src/index.js",
+      "src/plan.js",
+      "src/mesher.js",
+      "src/parts.js",
+      "src/ware.js",
+      "src/dishes.js",
+      "src/world/bakery.js",
+      "src/world/larder.js",
+      "src/world/kit.js"
+    ],
+    "ourPaths": [
+      "packages/film-props/src/food/"
+    ],
+    "kind": "copied",
+    "status": "proposed",
+    "note": "3 commits after v0.3.0. About 30 dishes. tables.js and the other files of world/ are left out."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/animaJS",
+    "branch": "main",
+    "commit": "c388cbdb905eb77638b597828aee85b4e121a425",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "src/stride-tracks.js",
+      "src/hoof-tracks.js",
+      "src/equine-strides.js",
+      "src/canine-strides.js",
+      "src/bear-strides.js",
+      "src/bison-strides.js",
+      "src/stock-strides.js",
+      "src/footfall.js",
+      "src/frame.js",
+      "docs/MOTION.md"
+    ],
+    "ourPaths": [
+      "packages/real-actor/src/travel/bodies.ts",
+      "packages/real-actor/src/travel/gait-tables.ts"
+    ],
+    "kind": "copied",
+    "status": "proposed",
+    "note": "13 commits after v0.7.1. Extends DOG_GAITS and adds horse, bear and cattle. Tables from CC BY-SA clips stay out."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/animaJS",
+    "branch": "main",
+    "commit": "c388cbdb905eb77638b597828aee85b4e121a425",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "src/bird-flight-tracks.js",
+      "src/bird-wings.js",
+      "src/skin.js",
+      "src/frame.js",
+      "src/stride-tracks.js"
+    ],
+    "ourPaths": [
+      "packages/film-props/src/wildlife.ts",
+      "packages/film-stage/src/birds.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "13 commits after v0.7.1. Wing strokes with elbow and wrist."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/animaJS",
+    "branch": "main",
+    "commit": "c388cbdb905eb77638b597828aee85b4e121a425",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "src/insect-stride-tracks.js",
+      "src/insect-flight-tracks.js",
+      "src/insect-leap-tracks.js",
+      "src/insect-swim-tracks.js",
+      "src/field-walk.js",
+      "src/field-flight.js",
+      "src/motion.js",
+      "src/frame.js",
+      "src/stride-tracks.js"
+    ],
+    "ourPaths": [
+      "packages/film-props/src/insects.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "13 commits after v0.7.1. Close-up insects. createInsectSwarm stays for distant ones. From motion.js only makeBumblebee and makeDragonfly; field.js is replaced by ours."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/animaJS",
+    "branch": "main",
+    "commit": "c388cbdb905eb77638b597828aee85b4e121a425",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "assets/insects.glb",
+      "assets/insects-garden.glb",
+      "assets/insects.json",
+      "assets/credits/InsectWorld.txt"
+    ],
+    "ourPaths": [
+      "packages/film-props/src/insects.ts"
+    ],
+    "kind": "copied",
+    "status": "proposed",
+    "note": "13 commits after v0.7.1. Single models on the asset shelf, bumblebee first. Keep the notice of xr843/insect-world."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/KonstruktJS",
+    "branch": "main",
+    "commit": "5565a78c26722b911d1abf47e116142ef3563b24",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "src/crossings/",
+      "src/stone/path.js",
+      "src/paths/strip.js",
+      "src/terrain/site.js",
+      "src/outlet.js"
+    ],
+    "ourPaths": [
+      "packages/film-props/src/structures/"
+    ],
+    "kind": "copied",
+    "status": "proposed",
+    "note": "No release, package 0.12.1. Bridges. structure.js is replaced by ours: it imports 130 files, the whole library."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/KonstruktJS",
+    "branch": "main",
+    "commit": "5565a78c26722b911d1abf47e116142ef3563b24",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "src/stonecraft/",
+      "src/stone/",
+      "src/apertures.js",
+      "src/terrain/mesh.js",
+      "src/rigid.js"
+    ],
+    "ourPaths": [
+      "packages/film-props/src/structures/"
+    ],
+    "kind": "copied",
+    "status": "proposed",
+    "note": "No release, package 0.12.1. Dry stone and dressed walls, every stone its own part."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/KonstruktJS",
+    "branch": "main",
+    "commit": "5565a78c26722b911d1abf47e116142ef3563b24",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "src/castle/stonework.js",
+      "src/castle/parts.js",
+      "src/castle/facing.js"
+    ],
+    "ourPaths": [
+      "packages/film-props/src/structures/"
+    ],
+    "kind": "copied",
+    "status": "proposed",
+    "note": "No release, package 0.12.1. Towers, walls, ruins. castle/materials.js and castle/textures.js are replaced by ours."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/KonstruktJS",
+    "branch": "main",
+    "commit": "5565a78c26722b911d1abf47e116142ef3563b24",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "src/assemblyRig.js",
+      "src/assemblyOrder.js",
+      "src/rigGroup.js",
+      "src/rigid.js"
+    ],
+    "ourPaths": [
+      "packages/film-props/src/structures/assembly.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "No release, package 0.12.1. Parts that lock together, driven by one progress value."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/AlltagJS",
+    "branch": "main",
+    "commit": "01276ff5699edccc8305d7a605db037f935dee22",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "src/garden/wheelbarrow.js",
+      "src/garden/tray.js",
+      "src/garden/can.js",
+      "src/garden/tools.js",
+      "src/garden/plans.js",
+      "src/geometry.js",
+      "src/math.js",
+      "src/skin.js"
+    ],
+    "ourPaths": [
+      "packages/film-props/src/garden-tools.ts"
+    ],
+    "kind": "copied",
+    "status": "proposed",
+    "note": "104 commits after v0.3.0. Only when a film needs the object. materials.js and patterns.js are replaced by ours."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/AlltagJS",
+    "branch": "main",
+    "commit": "01276ff5699edccc8305d7a605db037f935dee22",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "src/plan.js",
+      "src/use.js"
+    ],
+    "ourPaths": [
+      "packages/film-props/src/shared.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "104 commits after v0.3.0. One description for each prop: size, grips, joint range."
+  },
+  {
+    "repository": "https://github.com/owenyuwono/apate",
+    "branch": "main",
+    "commit": "ae62cac4ad8a27209c84dedad86b55afad27170a",
+    "commitDate": "2026-08-17",
+    "release": null,
+    "upstreamPaths": [
+      "src/shell.glsl",
+      "src/sphere.frag.glsl",
+      "src/ground.frag.glsl"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/shaders.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "No release. True outline and shadow for applyParallaxOcclusion on boxes and cylinders."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/optimize-three",
+    "branch": "main",
+    "commit": "58d87e7f330bd6be99c17ae641c2628914ceee8d",
+    "commitDate": "2026-12-18",
+    "release": null,
+    "upstreamPaths": [
+      "skills/optimize-three/kit/warmup.js"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/bounce.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "No release, package 0.1.0. Warm up every material with every light state and every render target."
+  },
+  {
+    "repository": "https://github.com/00vchannel/00GameDevs-VFX-Library",
+    "branch": "main",
+    "commit": "d52b8c17dced5ee41eaff437aa92368555f821f4",
+    "commitDate": "2026-12-23",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "8 commits after v1.0.0. Anime game effects."
+  },
+  {
+    "repository": "https://github.com/bingbing202609-cell/sdf-worlds",
+    "branch": "main",
+    "commit": "c63a65e21bdb4e73835482347a047da0e909c6ab",
+    "commitDate": "2026-12-22",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "No release. Copy of jasonkneen/sdf-worlds, which is gone."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/CameraClipsThreejs",
+    "branch": "main",
+    "commit": "88dee433b2a81208bb31b1613ed442a8d89dca92",
+    "commitDate": "2026-09-23",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "No release, package 0.1.0. The camera lab does this."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/threejs-procedural-rocks-cliffs",
+    "branch": "main",
+    "commit": "94629eade34721599755b22243a5b3766f59fa98",
+    "commitDate": "2026-10-23",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "No release, package 0.1.0. GeoloJS continues it."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/SplitRailFenceThreejs",
+    "branch": "main",
+    "commit": "0fd666125d0df3cda9d12a32f2c0e942031ca032",
+    "commitDate": "2026-09-23",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "No release, package 1.0.0. KonstruktJS contains the newer code."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/BlitzText",
+    "branch": "main",
+    "commit": "15cc4c433666e21688c3eeb123b01824b7a2a3c6",
+    "commitDate": "2026-10-06",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "No release. Anime logo effect."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/Fachwerk3D",
+    "branch": "main",
+    "commit": "38fd0718dc45e3c006f2b3c30577a5647322b253",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "No release, package 0.1.0-preview.1. Start here if a film needs an old German town."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/FachwerkGenerator",
+    "branch": "main",
+    "commit": "7e5b919923c9b304c35c856d603c3f08e79ef526",
+    "commitDate": "2026-12-18",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "3 commits after v0.8.0. Flat drawing tool."
+  },
+  {
+    "repository": "https://github.com/wrong-nebula/afntc",
+    "branch": "main",
+    "commit": "b5b3e2cd9fd3c6d35b8935ad74318cdbdba06703",
+    "commitDate": "2026-11-27",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "No release, package 1.0.0. Look again when its encoder runs on this computer in seconds."
+  },
+  {
+    "repository": "https://github.com/milos-agathon/forge3d",
+    "branch": "main",
+    "commit": "a311f6b3829118cdc524340988ea673266c81447",
+    "commitDate": "2026-12-17",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "18 commits after v1.53.1. Optional tool, see install-later/forge3d.md."
+  },
+  {
+    "repository": "https://github.com/dcc-mcp/dcc-mcp-speedtree",
+    "branch": "main",
+    "commit": "42a01f7ffde8c6179aaaefe9ca1408e418d4a727",
+    "commitDate": "2026-12-21",
+    "release": "v0.1.8",
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "Needs SpeedTree, a paid program. See install-later/speedtree.md."
+  },
+  {
+    "repository": "https://github.com/3merillon/Solar-System",
+    "branch": "main",
+    "commit": "d5ffa2275d54a811ac577faf2ad2ce32b4e31548",
+    "commitDate": "2026-11-30",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "13 commits after v2.0.0. Its Earth pictures are non-commercial."
+  },
+  {
+    "repository": "https://github.com/StarKnightt/night-street",
+    "branch": "master",
+    "commit": "15685fe5011d4645e27b68e68547912ae7f0f327",
+    "commitDate": "2026-11-03",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "No release, package 0.1.0. Game look."
+  },
+  {
+    "repository": "https://github.com/lewodro/fieldwork",
+    "branch": "main",
+    "commit": "8d753f2d07f41b7d5a18dac96402703b2be7bcef",
+    "commitDate": "2026-12-22",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "No release, package 2.1.0. Painted look."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/AnyPS5",
+    "branch": "main",
+    "commit": "2021fa6c025a5546895a15fc425c4f841b07718f",
+    "commitDate": "2026-09-29",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "Not about films. Judged by its README; releases not checked."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/AppZuegel",
+    "branch": "main",
+    "commit": "ddc1c6ee18444e259bf0997d20c2fcc0bfd81fca",
+    "commitDate": "2025-08-17",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "Not about films. Judged by its README; releases not checked."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/blender-auto-select-parent",
+    "branch": "main",
+    "commit": "48146f785997e8dd10908272ba059522cca4df10",
+    "commitDate": "2026-12-03",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "Not about films. Judged by its README; releases not checked."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/blender-readable-n-panel",
+    "branch": "main",
+    "commit": "7604c0caa6b8a045f6196a61e5354c59a844742c",
+    "commitDate": "2026-08-18",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "Not about films. Judged by its README; releases not checked."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/ConceptsAppiOSFileViewer",
+    "branch": "main",
+    "commit": "4f5fa43e5169fbc23ceeaaf7470b991d06bf86c5",
+    "commitDate": "2026-12-18",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "Not about films. Judged by its README; releases not checked."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/DocumentContextExtractor",
+    "branch": "main",
+    "commit": "903c5b33b9361de5dd50c29db1f9bd4a44090882",
+    "commitDate": "2026-05-14",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "Not about films. Judged by its README; releases not checked."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/FassadenSchmied-PromtMaster",
+    "branch": "main",
+    "commit": "183d8bd78aee1e56aedb5133367746e05c202f21",
+    "commitDate": "2026-05-01",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "Not about films. Judged by its README; releases not checked."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/lilygo-tdongle-s3-remote-wake",
+    "branch": "main",
+    "commit": "cf9275635cea97c64053fc4a43de37b972571b8c",
+    "commitDate": "2026-12-18",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "Not about films. Judged by its README; releases not checked."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/lilygo-tdongle-s3-stats-display",
+    "branch": "main",
+    "commit": "4cde986dbb51ee076e7ad6be25472934ab83b0d4",
+    "commitDate": "2026-12-18",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "Not about films. Judged by its README; releases not checked."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/msi-fan-boost-controller",
+    "branch": "master",
+    "commit": "b8b5e7ea7c86ba9fdf129538c3db93faa2f37df0",
+    "commitDate": "2026-12-18",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "Not about films. Judged by its README; releases not checked."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/OpenMMO",
+    "branch": "master",
+    "commit": "8314b2dc64f1f1b9afbe0a01df3541caba580a29",
+    "commitDate": "2026-08-19",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "Not about films. Judged by its README; releases not checked."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/pdf-autoplayer",
+    "branch": "main",
+    "commit": "92c93b71f2cdc3cd5f9967808cee6d381ac10fd2",
+    "commitDate": "2026-03-04",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "Not about films. Judged by its README; releases not checked."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/pilgrimage",
+    "branch": "main",
+    "commit": "d83ef4a0feb6026cd41c7e187c96552ee90b3c7e",
+    "commitDate": "2026-09-24",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "Not about films. Judged by its README; releases not checked."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/PlotMapperTool",
+    "branch": "main",
+    "commit": "a6c961c3ead357c12c5cc0f60e5d697fbf9a50fd",
+    "commitDate": "2026-11-22",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "Not about films. Judged by its README; releases not checked."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/scroll-review-tooling",
+    "branch": "master",
+    "commit": "c80739f3f1665dceb59a5f3d0f5ea52ae942190e",
+    "commitDate": "2026-12-18",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "Not about films. Judged by its README; releases not checked."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/SimpleWebShare",
+    "branch": "main",
+    "commit": "a2fdfe5d210d7c493748d333322fe825ca785dca",
+    "commitDate": "2026-12-18",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "Not about films. Judged by its README; releases not checked."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/SnipSaverWin10",
+    "branch": "main",
+    "commit": "40357d334227679cadf3472549fbfdfc4899e1a9",
+    "commitDate": "2026-12-18",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "Not about films. Judged by its README; releases not checked."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/TraySymbolsWin",
+    "branch": "main",
+    "commit": "d36eaf2e04dec12b1c747cbcc10fbf9a23e51b98",
+    "commitDate": "2026-05-14",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "Not about films. Judged by its README; releases not checked."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/villa",
+    "branch": "main",
+    "commit": "97cbfe22e70a591bd1f51fb680be702d1e100603",
+    "commitDate": "2026-04-28",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "Not about films. Judged by its README; releases not checked."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/Windows-GPU-UNLOCK",
+    "branch": "main",
+    "commit": "c6bc2b31eedeedd6c36e8dbaed50359a757335d3",
+    "commitDate": "2026-11-10",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "Not about films. Judged by its README; releases not checked."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/WinSaveOpenFolders",
+    "branch": "main",
+    "commit": "b21646e25f8a03c377764ea7bf86fab99dbabaf6",
+    "commitDate": "2026-12-18",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "Not about films. Judged by its README; releases not checked."
   }
 ]

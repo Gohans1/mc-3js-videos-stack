@@ -24,7 +24,7 @@
 ## Fit
 
 - **Licence:** MIT, © 2026 maxliebscher; textures are computed.
-- **WebGPU:** standard materials, so yes. **Pure function of time:** joints are set by values from 0 to 1. **Seeds:** yes; no `Math.random` in `src`.
+- **WebGPU:** standard materials, so yes. **One frame alone:** yes; joints are set by values from 0 to 1. **Seeds:** yes; no `Math.random` in `src`.
 - **Windows:** yes. **Alive:** very active, 0.x.
 
 ## Evidence
@@ -35,7 +35,7 @@ Judged by eye: the wheelbarrow wheel with rust and worn paint holds up in close-
 
 ## Following upstream
 
-- Repository https://github.com/maxliebscher/AlltagJS, branch `main`, commit `01276ff5699edccc8305d7a605db037f935dee22`, 2026-12-24T22:43:58+01:00, package version 0.3.0.
+- Repository https://github.com/maxliebscher/AlltagJS, branch `main`, commit `01276ff5699edccc8305d7a605db037f935dee22`, 2026-12-24T22:43:58+01:00, package version 0.3.0, 104 commits after the tag v0.3.0.
 - Items would be **copied** with our materials; the description is an **idea**.
 - Read updates: `git diff 01276ff5699edccc8305d7a605db037f935dee22..HEAD -- src/garden src/geometry.js src/skin.js src/plan.js src/use.js`
 - Check: move every joint through its range and confirm the parts do not cross; compare the wheel with upstream's `?site=yard&view=wheel`.

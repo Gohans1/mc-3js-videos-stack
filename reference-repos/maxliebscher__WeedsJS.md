@@ -7,11 +7,13 @@
 
 | Part | Upstream paths | Goes to | Why |
 | --- | --- | --- | --- |
-| Moss and lichen growing on any mesh | `src/surface-cover.js` `createSurfaceCover`; `src/surface-field.js`, `surface-geometry.js`, `surface-net.js`, `surface-map.js`, `surface-tuft.js`, `surface-proxy.js` | new `packages/film-stage/src/surface-cover.ts` | Real tufts with height, on scanned rocks, roots and walls. We only have moss as colour. The best part of this repository. |
-| Meadow flowers and their mixed stands | `src/meadow-flowers.js`, `src/plants.js` `plantShape`, `src/biome.js`, `src/community.js`, `src/habitat.js` | `packages/film-props/src/meadow.ts` | Breaks up our plain grass field. |
-| Wheat, barley and other grain | `src/heritage-grains.js` `grainShape`, `src/arable.js`, `src/crops.js` `createCrop` | `packages/film-props/src/farm/crops.ts` | Ours has maize only. |
-| Ivy and other wall climbers that follow a wall | `src/climber-plan.js` `trainClimber`, `src/climbing.js`, `src/climber-support.js`, `src/climber-detail.js` | `packages/film-props/src/climbers.ts` | We have none. |
+| Moss and lichen growing on any mesh | `src/surface-cover.js` `createSurfaceCover`; `src/surface-field.js`, `surface-geometry.js`, `surface-net.js`, `surface-map.js`, `surface-tuft.js`, `surface-proxy.js`, `taxonomy.js`, `seed.js` (9 files, 1,700 lines, complete) | new `packages/film-stage/src/surface-cover.ts` | Real tufts with height, on scanned rocks, roots and walls. We only have moss as a ground colour (`mossy`) and one scanned log. The best part of this repository. |
+| Meadow flowers and their mixed stands | `src/meadow-flowers.js`, `src/botany.js` | `packages/film-props/src/meadow.ts` | Breaks up our plain grass field. |
+| Wheat, barley and other grain | `src/heritage-grains.js` `grainShape` | `packages/film-props/src/farm/crops.ts` | Extends `createCropRows`, which has maize only. |
+| Ivy and other wall climbers that follow a wall | `src/climber-plan.js` `trainClimber`, `src/climbing.js`, `src/climbing-rose.js`, `src/climber-support.js`, `src/climber-detail.js`, `src/wall.js`, `src/species.js` | `packages/film-props/src/climbers.ts` | We have none. |
 | Trampled and mown paths in a field | `src/tracks.js`, `src/contacts.js`, `src/contact-node.js` | idea only, for `createTroddenGrass` in `film-stage/src/nature.ts` | Compare when that file is ported; keep one version. |
+
+**Do not follow every import.** `src/plants.js` pulls in about 50 plant files, and flowers, grain and climbers need only its `plantBuilder` and `helpers`. Sowing and drawing (`biome.js`, `community.js`, `habitat.js`, `arable.js`, `crops.js`) and the leaf material (`foliage.js`, `geometry.js`, `tissue.js`) are replaced by ours. Nothing of ours is replaced.
 
 ## What we leave out
 
@@ -31,7 +33,7 @@
 
 - **Licence:** MIT, © 2026 maxliebscher. No separate assets.
 - **WebGPU:** native, TSL. **Seeds:** yes; no `Math.random` or clock in `src`.
-- **Pure function of time:** wind is driven by a time uniform. Growth is a value from 0 to 1.
+- **One frame alone:** yes for plants: growth is a value from 0 to 1, and wind comes from the shared `wind.ts`. No for trampled plants: `contacts.js` remembers the last position of the walker. Ours reads the walker's path at t and a moment before.
 - **Windows:** yes. **Alive:** very; 0.24 after a few weeks, with frequent renames.
 
 ## Evidence
@@ -42,7 +44,7 @@ Judged by eye: moss is near photoreal and works close up. The hay meadow is good
 
 ## Following upstream
 
-- Repository https://github.com/maxliebscher/WeedsJS, branch `main`, commit `777118108a958c673ee527118291cecff04b4624`, 2026-12-24T22:28:04+01:00, package version 0.24.1.
+- Repository https://github.com/maxliebscher/WeedsJS, branch `main`, commit `777118108a958c673ee527118291cecff04b4624`, 2026-12-24T22:28:04+01:00, package version 0.24.1, no release.
 - Moss, flowers, grain and climbers would be **adapted**; tracks are an **idea**.
-- Read updates: `git diff 777118108a958c673ee527118291cecff04b4624..HEAD -- src/surface-*.js src/meadow-flowers.js src/plants.js src/biome.js src/community.js src/habitat.js src/heritage-grains.js src/arable.js src/crops.js src/climb*.js`
+- Read updates: `git diff 777118108a958c673ee527118291cecff04b4624..HEAD -- src/surface-*.js src/taxonomy.js src/seed.js src/meadow-flowers.js src/botany.js src/plants.js src/heritage-grains.js src/climb*.js src/wall.js src/species.js src/tracks.js src/contact*.js`
 - Check: grow moss on the same scanned rock with the same seed twice and compare hashes; render it beside upstream's Moss Lab "Mixed colony".

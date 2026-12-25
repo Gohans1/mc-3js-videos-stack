@@ -13,7 +13,9 @@
 | Cobbles, gravel map, burying stones in the ground | `src/gravel.js`, `src/contact.js` `settle`, `src/buried.js` | same | Rocks sit in the soil, not on it. |
 | Rock material | `src/webgpu.js` (TSL), `src/weather.js`, `src/laminae.js`, `src/sandstone-pores.js` | `packages/film-stage/src/rock-material.ts` | Triplanar detail with random tiling, layer colours, pores, moss on top faces. |
 
-It **replaces** the stone shape made by the private `createProceduralStone` in `film-props/src/outdoor-kit.ts`. (`film-stage/src/procedural-pbr.ts` has a material with the same name; that one stays, for walls and slabs.) It does not replace scanned rocks from Poly Haven or Megascans: a scan is still the first choice for one boulder in close-up. This is for shapes no scan has: a cliff of a chosen size, a broken layer, a formation that must fall apart.
+`compile` needs 33 files, 7,100 lines; `upstream.json` lists them all.
+
+**After a side-by-side picture** it replaces the stone shape made by the private `createProceduralStone` in `film-props/src/outdoor-kit.ts`, a dented ball, and the fallback `makeProceduralBoulder` in two sets. (`film-stage/src/procedural-pbr.ts` has a material with the same name; that one stays, for walls and slabs.) It does not replace scanned rocks from Poly Haven or Megascans: a scan is still the first choice for one boulder in close-up. This is for shapes no scan has: a cliff of a chosen size, a broken layer, a formation that must fall apart.
 
 ## What we leave out
 
@@ -34,7 +36,7 @@ It **replaces** the stone shape made by the private `createProceduralStone` in `
 
 - **Licence:** MIT, © 2026 Max Liebscher. `THIRD_PARTY.md` keeps the sources apart.
 - **WebGPU:** yes, TSL material.
-- **Pure function of time:** static geometry. **Seeds:** yes; two builds gave the same hash. No `Math.random` in `src`.
+- **One frame alone:** yes, nothing moves. A rockfall is a bake of `film-physics`. **Seeds:** yes; two builds gave the same hash. No `Math.random` in `src`.
 - **Windows:** yes. **Alive:** very active, 0.x. It continues `threejs-procedural-rocks-cliffs`, so that older repository is not needed.
 
 ## Evidence
@@ -45,7 +47,7 @@ Judged by eye: the sandstone wall with moss by a creek is near photoreal at medi
 
 ## Following upstream
 
-- Repository https://github.com/maxliebscher/GeoloJS, branch `main`, commit `89d491bcf6de8132fab78803b053ee27c8c75a93`, 2026-12-24T20:24:44+01:00, package version 0.5.0.
+- Repository https://github.com/maxliebscher/GeoloJS, branch `main`, commit `89d491bcf6de8132fab78803b053ee27c8c75a93`, 2026-12-24T20:24:44+01:00, package version 0.5.0, no release.
 - Geometry would be **copied** with type annotations, the material **adapted** (scan inputs, our fog and wetness).
 - Read updates: `git diff 89d491bcf6de8132fab78803b053ee27c8c75a93..HEAD -- src THIRD_PARTY.md`
 - Check: `compile` with the same seed twice must give equal hashes; compare a render of `sandstone, wall, near, seed 42` with upstream's Outcrop view.

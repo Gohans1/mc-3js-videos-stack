@@ -7,7 +7,7 @@ Listed on the maxliebscher profile as the fork `fake-3d-surface-relief-apate`; j
 
 ## What we take
 
-The **outline**. Our `applyParallaxOcclusion` (`packages/film-stage/src/shaders.ts`) already shifts the surface and shades it, but the edge of a wall or column stays a straight line, which gives the trick away. In `src/shell.glsl`, `shellMarch`, `shellRange` and `shapeNorm` march a thin shell around a box, cylinder or sphere, and drop the pixels where the ray leaves without a hit. The same march gives the ground a shadow with bumps.
+The **outline**. Our `applyParallaxOcclusion` (`packages/film-stage/src/shaders.ts`) already shifts the surface and shades it, but the edge of a wall or column stays a straight line, which gives the trick away. In `src/shell.glsl`, `shellMarch`, `shellRange` and `shapeNorm` march a thin shell around a box, cylinder or sphere, and drop the pixels where the ray leaves without a hit. Our function never drops a pixel. The same march gives the ground a shadow with bumps.
 
 It goes into the TSL version of `applyParallaxOcclusion` as an option for boxes and cylinders. Same function, no second one.
 
@@ -23,7 +23,7 @@ It goes into the TSL version of `applyParallaxOcclusion` as an option for boxes 
 
 ## Fit
 
-MIT. WebGL GLSL, so it is rewritten in TSL. Depends only on camera, light and height map. No randomness. Runs on Windows. One author, quiet since August 2026.
+MIT. WebGL GLSL, so it is rewritten in TSL. Depends only on camera, light and height map. So one frame can be drawn alone. No randomness. Runs on Windows. One author, quiet since August 2026.
 
 ## Evidence
 

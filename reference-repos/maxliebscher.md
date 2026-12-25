@@ -46,7 +46,7 @@ Five rail fences drawn along a path. KonstruktJS contains the newer code, and `f
 
 ### BlitzText: `skip`
 
-An anime lightning strike on a word, drawn in canvas and WebGL as a function of time. A logo effect in neon style; our films use restrained titles, and realistic lightning comes from vfx-forge. 14 MB, code MIT, fonts SIL OFL, commit `15cc4c433666e21688c3eeb123b01824b7a2a3c6`, 2026-10-06, no release. Opened live.
+An anime lightning strike on a word, drawn in canvas and WebGL as a function of time. A logo effect in neon style; our films use restrained titles, and realistic lightning comes from AllWeatherJS (refs-water-sky). 14 MB, code MIT, fonts SIL OFL, commit `15cc4c433666e21688c3eeb123b01824b7a2a3c6`, 2026-10-06, no release. Opened live.
 
 ### Fachwerk3D: `skip`
 
@@ -54,7 +54,7 @@ Seven half-timbered houses from one plan, with real joints. The only source of s
 
 ### FachwerkGenerator: `skip`
 
-A flat 2D drawing tool for half-timbered fronts, for its German website. 4 MB, MIT, commit `7e5b919923c9b304c35c856d603c3f08e79ef526`, 2026-12-18, version 0.8.0. Source and README read; the live site was not opened.
+A flat 2D drawing tool for half-timbered fronts, for its German website. 4 MB, MIT, commit `7e5b919923c9b304c35c856d603c3f08e79ef526`, 2026-12-18, package version 0.8.0, 3 commits after v0.8.0. Source and README read; the live site was not opened.
 
 ## Forks, judged by their originals
 
@@ -68,15 +68,15 @@ A flat 2D drawing tool for half-timbered fronts, for its German website. 4 MB, M
 
 ### milos-agathon/forge3d: `install later`, optional
 
-Path traced maps and terrain from real elevation data, in Python. See [../install-later/forge3d.md](../install-later/forge3d.md). 165 MB of tracked files, MIT or Apache-2.0, commit `a311f6b3829118cdc524340988ea673266c81447`, 2026-12-17, version 1.53.1. README, `pyproject.toml` and the licence check in the Python source were read; nothing was run.
+Path traced maps and terrain from real elevation data, in Python. See [../install-later/forge3d.md](../install-later/forge3d.md). 165 MB of tracked files, MIT or Apache-2.0, commit `a311f6b3829118cdc524340988ea673266c81447`, 2026-12-17, 18 commits after v1.53.1. It also has a small gas simulation on the processor (`src/smoke/`); `baku-sims` covers that. README, `pyproject.toml` and the licence check in the Python source were read; nothing was run.
 
 ### dcc-mcp/dcc-mcp-speedtree: `skip`
 
-Lets an AI drive SpeedTree, a paid program. See [../install-later/speedtree.md](../install-later/speedtree.md). 6.4 MB, MIT, commit `42a01f7ffde8c6179aaaefe9ca1408e418d4a727`, 2026-12-21, version 0.1.8.
+Lets an AI drive SpeedTree, a paid program. See [../install-later/speedtree.md](../install-later/speedtree.md). 6.4 MB, MIT, commit `42a01f7ffde8c6179aaaefe9ca1408e418d4a727`, 2026-12-21, release v0.1.8.
 
 ### 3merillon/Solar-System: `skip`
 
-A solar system in Rust and WGSL with streamed Earth imagery. Well made, but it is one application: its shaders depend on its own Rust engine, and its Earth imagery (EOX Sentinel-2) is **non-commercial**, so it cannot appear in a monetised video. For space shots use NASA maps, which are free of that limit. Its notice file is a good list of data sources. 16 MB, MIT code, commit `d5ffa2275d54a811ac577faf2ad2ce32b4e31548`, 2026-11-30, tag v2.0.0. The hosted app did not give a screenshot in time; judged from source, notices and its own pictures.
+A solar system in Rust and WGSL with streamed Earth imagery. Well made, but it is one application: its shaders depend on its own Rust engine, and its Earth imagery (EOX Sentinel-2) is **non-commercial**, so it cannot appear in a monetised video. For space shots use NASA maps, which are free of that limit. Its notice file is a good list of data sources. 16 MB, MIT code, commit `d5ffa2275d54a811ac577faf2ad2ce32b4e31548`, 2026-11-30, 13 commits after v2.0.0. The hosted app did not give a screenshot in time; judged from source, notices and its own pictures.
 
 ### StarKnightt/night-street: `skip`
 
@@ -88,7 +88,7 @@ Painted-looking grass hills and a toy island. Pretty, not realistic; our grass i
 
 ## Not about films
 
-Judged from name, description, licence and README on GitHub; not cloned. The commit is the default branch on 2026-12-25.
+**These 21 were judged by name, description, licence and README alone;** not cloned, no code opened. Two more were cloned but judged mostly by their README: dcc-mcp-speedtree, and forge3d (also `pyproject.toml`, the licence check and the start of `src/smoke/`). For the others above, source was opened. The commit is the default branch on 2026-12-25.
 
 | Repository | What it is | Verdict | Commit, date |
 | --- | --- | --- | --- |

@@ -7,9 +7,9 @@
 
 | Part | Upstream paths | Goes to | Why |
 | --- | --- | --- | --- |
-| Gait tables: when each foot lands, how the back and head move | `src/stride-tracks.js` `readTrack`, `src/hoof-tracks.js`, `src/equine-strides.js`, `src/canine-strides.js`, `src/bear-strides.js`, `src/bison-strides.js`, `src/stock-strides.js`, `src/footfall.js`; sources in `docs/MOTION.md` | `packages/real-actor/src/quadruped.ts` and a data file beside it; used by `canine.ts` | Our dog has four fixed foot beats (`CANINE_LEGS`), one walk only. The tables add trot and gallop, and are ready for a horse, bear or cow model. Lion and kudu play recorded clips and do not need them. |
-| Bird wing strokes and glides | `src/bird-flight-tracks.js`, `src/bird-wings.js` | `packages/film-props/src/wildlife.ts`, `packages/film-stage/src/birds.ts` | Elbow and wrist folding instead of a flat flap. |
-| Insect walking and flight tracks | `src/insect-stride-tracks.js`, `src/insect-flight-tracks.js`, `src/field-walk.js`, `src/field-flight.js` | `packages/film-props/src/insects.ts` | Feet stay still on the flower. |
+| Gait tables: when each foot lands, how the back and head move | `src/stride-tracks.js` `readTrack`, `src/hoof-tracks.js`, `src/equine-strides.js`, `src/canine-strides.js`, `src/bear-strides.js`, `src/bison-strides.js`, `src/stock-strides.js`, `src/footfall.js`; sources in `docs/MOTION.md` | `DOG_GAITS` in `packages/real-actor/src/travel/bodies.ts`, and a new `gait-tables.ts` beside it | Ready for a horse, bear, bison or cow model. For the dog they must beat what we have: `DOG_GAITS` knows walk, trot, run and sneak, chosen by speed. The first version of this file said our dog has one walk only; that was wrong. Lion, deer and kudu play recorded clips and do not need them. |
+| Bird wing strokes and glides | `src/bird-flight-tracks.js`, `src/bird-wings.js`, `src/skin.js` | `packages/film-props/src/wildlife.ts`, `packages/film-stage/src/birds.ts` | Elbow and wrist folding instead of a flat flap. |
+| Insect walking and flight tracks | `src/insect-{stride,flight,leap,swim}-tracks.js`, `src/field-walk.js`, `src/field-flight.js`, `src/motion.js`, `src/frame.js` | `packages/film-props/src/insects.ts` | Feet stay still on the flower. |
 | Close-up insects, chosen one by one: bumblebee first | `assets/insects-*.glb`, notice `assets/credits/InsectWorld.txt` | asset shelf, loaded by `insects.ts` | We have a swarm of dots and nothing for a macro shot. |
 
 ## What we leave out
@@ -29,7 +29,7 @@
 
 - **Licence:** MIT, © 2026 maxliebscher, for code and 252 models. 63 insects adapt [xr843/insect-world](https://github.com/xr843/insect-world), MIT, © 2026 xr843: keep that notice with every copy.
 - **Data credits:** several gait tables come from CC BY 4.0 or CC BY 3.0 data, so the credit lines in `docs/MOTION.md` must travel with them (for example Byström et al. for the horse, Catavitello et al. for the dog, Cheney et al. for owls). **Leave out any table whose only source is a CC BY-SA clip** (wild boar, adult goat, one cattle gallop, lynx) until someone decides whether the fitted numbers count as a derived work.
-- **WebGPU:** standard materials in glTF, so yes. **Pure function of time:** the tracks are sampled by phase. `src/ecology.js`, `src/herding.js` and `src/hunt.js` keep state and are left out.
+- **WebGPU:** standard materials in glTF, so yes. **One frame alone:** the tracks are sampled by phase, and `fieldWalk` reads absolute seconds. `makeBumblebee` gave the same pose in any order while it keeps one flower (tested); it remembers the moment a flower disappears, so that moment must come from the shot. `src/wildlife-motion.js` limits wing speed by the last frame and is left out. `src/ecology.js`, `src/herding.js` and `src/hunt.js` keep state and are left out.
 - **Seeds:** no `Math.random` or clock in `src`. **Windows:** yes. **Alive:** very active, 0.x.
 
 ## Evidence
@@ -40,7 +40,7 @@ Judged by eye: the bumblebee on a flower is convincing in close-up. The blue but
 
 ## Following upstream
 
-- Repository https://github.com/maxliebscher/animaJS, branch `main`, commit `c388cbdb905eb77638b597828aee85b4e121a425`, 2026-12-24T20:56:42Z, package version 0.7.1.
+- Repository https://github.com/maxliebscher/animaJS, branch `main`, commit `c388cbdb905eb77638b597828aee85b4e121a425`, 2026-12-24T20:56:42Z, package version 0.7.1, 13 commits after the tag v0.7.1.
 - Tracks would be **copied** as data with a sampler **adapted** to our bone names; insects **copied** as files.
-- Read updates: `git diff c388cbdb905eb77638b597828aee85b4e121a425..HEAD -- src/stride-tracks.js src/hoof-tracks.js src/*-strides.js src/footfall.js src/bird-flight-tracks.js src/bird-wings.js src/insect-*-tracks.js src/field-walk.js src/field-flight.js docs/MOTION.md THIRD_PARTY.md`
+- Read updates: `git diff c388cbdb905eb77638b597828aee85b4e121a425..HEAD -- src/stride-tracks.js src/hoof-tracks.js src/*-strides.js src/footfall.js src/bird-flight-tracks.js src/bird-wings.js src/insect-*-tracks.js src/field-walk.js src/field-flight.js src/motion.js src/frame.js src/skin.js docs/MOTION.md THIRD_PARTY.md`
 - Check: play our horse or dog at one speed and measure that a planted foot does not slide more than our existing foot-plant test allows.
