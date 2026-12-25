@@ -1,0 +1,405 @@
+/// The file of scripts. Answers are JSON texts, because the server and the command line hand them on
+/// as they are.
+namespace script_store
+
+const ORIGINAL_DRAFT: str = "Bản gốc"
+
+/// Why a request got no answer: `status` is the HTTP one, 500 when the file itself failed.
+pub struct Refused {
+    pub status: u16
+    pub message: str
+}
+
+@derive(std.Json)
+priv struct Summary {
+    id: str
+    title: str
+    @std.Json(rename: "updatedAt") updated_at: str
+}
+
+pub struct Store { priv db: sqlite.Db }
+
+/// One script, open for changes.
+priv struct Script {
+    /// Everything but the lists below, whose places it keeps.
+    own: Record
+    beats: Vec<Record>
+    drafts: Vec<Record>
+    notes: Vec<Record>
+    proposals: Vec<Record>
+    snapshots: Vec<Record>
+}
+
+priv fn missing(what: str) -> Refused { Refused { status: 404, message: "Không tìm thấy $what." } }
+
+priv fn conflict(message: str) -> Refused { Refused { status: 409, message: message.clone() } }
+
+priv fn broken(why: str) -> Refused { Refused { status: 500, message: why.clone() } }
+
+priv fn ask(db: sqlite.Db, sql: str, values: Vec<str>) -> Vec<Vec<str>> needs { sqlite.Engine } fails { Refused } {
+    try { db.rows(sql, values)? } catch { sqlite.Failed { message, .. } => fail broken("SQLite: $message") }
+}
+
+/// The scripts in `path`; the file and its folder are made when missing. A second program may use
+/// the same file meanwhile.
+pub fn open(path: str) -> Store needs { sqlite.Engine, std.sys.Fs } fails { Refused } {
+    if path != ":memory:" {
+        try { std.sys.Fs.make_dir_all(js.path.parent(path))? } catch { std.sys.IoError { kind, path: at } => fail broken("cannot make $at: $kind") }
+    }
+    let db = try { sqlite.open(path, 5000)? } catch { sqlite.Failed { message, .. } => fail broken("cannot open $path: $message") }
+    errdefer db.close()
+    let _ = ask(db, "PRAGMA journal_mode = WAL", [])?
+    let _ = ask(db, "CREATE TABLE IF NOT EXISTS scripts (id TEXT PRIMARY KEY, title TEXT NOT NULL, updatedAt TEXT NOT NULL, content TEXT NOT NULL)", [])?
+    Store { db }
+}
+
+pub fn Store.close(s: Store) needs { sqlite.Engine } { s.db.close() }
+
+/// `[{ id, title, updatedAt }]`, the last changed first.
+pub fn Store.list(s: Store) -> str needs { sqlite.Engine } fails { Refused } {
+    let rows = ask(s.db, "SELECT id, title, updatedAt FROM scripts ORDER BY updatedAt DESC, id", [])?
+    let found: Vec<Summary> = [Summary { id: row[0].clone(), title: row[1].clone(), updated_at: row[2].clone() } for row in rows]
+    std.json.encode(found)
+}
+
+pub fn Store.get(s: Store, id: str) -> str needs { sqlite.Engine } fails { Refused } { load(s.db, id)?.json() }
+
+priv fn load(db: sqlite.Db, id: str) -> Script needs { sqlite.Engine } fails { Refused } {
+    let rows = ask(db, "SELECT content FROM scripts WHERE id = ?", [id.clone()])?
+    if rows.is_empty() { fail missing("kịch bản") }
+    let script = try { read_script(rows[0][0])? } catch { std.json.Bad { at, .. } => fail broken("script $id is not readable at byte $at") }
+    fill_from_snapshots(mut script)
+    script
+}
+
+priv fn read_script(content: str) -> Script fails { std.json.Bad } {
+    let own = Record.read(std.json.Cursor.new(content))?
+    let script = Script {
+        beats: records(own.raw("beats"))?
+        drafts: records(own.raw("drafts"))?
+        notes: records(own.raw("notes"))?
+        proposals: records(own.raw("proposals"))?
+        snapshots: records(own.raw("snapshots"))?
+        own
+    }
+    for name in LISTS { script.own.put(name, "[]") }
+    script
+}
+
+const LISTS: [str; 5] = ["beats", "drafts", "notes", "proposals", "snapshots"]
+
+priv fn Script.json(s: Script) -> str {
+    let out = s.own.clone()
+    out.put("beats", list_json(s.beats))
+    out.put("drafts", list_json(s.drafts))
+    out.put("notes", list_json(s.notes))
+    out.put("proposals", list_json(s.proposals))
+    out.put("snapshots", list_json(s.snapshots))
+    out.json()
+}
+
+/// The text a draft has for a beat.
+priv fn segment(draft: Record, beat: str) -> Option<str> {
+    let all = draft.raw("segments")?
+    (try Record.read(std.json.Cursor.new(all))).ok()?.opt_text(beat)
+}
+
+priv fn original_segment(drafts: Vec<Record>, beat: str) -> Option<str> {
+    let at = drafts.find_index({ d => d.text("name") == ORIGINAL_DRAFT })?
+    segment(drafts[at], beat)
+}
+
+/// Scripts of older versions have beats without `originalText`: the text they were imported with, or
+/// the earliest one saved.
+priv fn fill_from_snapshots(mut s: Script) {
+    for i in 0..s.beats.len() {
+        if s.beats[i].opt_text("originalText").is_some() { continue }
+        let id = s.beats[i].text("id")
+        let found = original_segment(s.drafts, id) ?? first_saved(s.snapshots, id) ?? s.beats[i].text("text")
+        s.beats[i].put_text("originalText", found)
+    }
+}
+
+/// From the last snapshot in the list, which is the oldest, that has the beat.
+priv fn first_saved(snapshots: Vec<Record>, id: str) -> Option<str> {
+    let n = snapshots.len()
+    for i in 0..n {
+        let snapshot = snapshots[n - 1 - i]
+        let beats = try { records(snapshot.raw("beats"))? } catch { std.json.Bad { .. } => continue }
+        let .Some(at) = beats.find_index({ b => b.text("id") == id }) else { continue }
+        if beats[at].opt_text("originalText") is .Some(text) { return .Some(text) }
+        let drafts = try { records(snapshot.raw("drafts"))? } catch { std.json.Bad { .. } => [] }
+        return .Some(original_segment(drafts, id) ?? beats[at].text("text"))
+    }
+    .None
+}
+
+priv fn new_id() -> str needs { std.sys.Random } fails { Refused } {
+    try { std.Uuid.v4()?.text() } catch { std.os.Errno { code } => fail broken("no random numbers ($code)") }
+}
+
+priv fn now() -> str needs { std.sys.Clock } { js.iso(std.sys.Clock.wall()) }
+
+priv fn insert(db: sqlite.Db, title: str, beats: str, drafts: str, notes: str) -> str needs { sqlite.Engine, std.sys.Clock, std.sys.Random } fails { Refused } {
+    let id = new_id()?
+    let at = now()
+    let own = record_of([("id", .Some(id.clone())), ("title", .Some(title.clone())), ("updatedAt", .Some(at.clone()))])
+    own.put("revision", "0")
+    own.put("beats", beats.clone())
+    own.put("drafts", drafts.clone())
+    own.put("notes", notes.clone())
+    own.put("proposals", "[]")
+    own.put("snapshots", "[]")
+    let content = own.json()
+    let _ = ask(db, "INSERT INTO scripts (id, title, updatedAt, content) VALUES (?, ?, ?, ?)", [id, title.clone(), at, content.clone()])?
+    content
+}
+
+/// The parts of a trimmed text between blank lines, trimmed.
+priv fn parts(text: str) -> Vec<str> {
+    let out: Vec<str> = [""]
+    for line in text.split("\n") {
+        if js.text.trim(line).is_empty() { if !out[out.len() - 1].is_empty() { out.push("") }; continue }
+        let last = out.len() - 1
+        if !out[last].is_empty() { out[last].push("\n") }
+        out[last].push(line)
+    }
+    [js.text.trim(part) for part in out]
+}
+
+pub fn Store.create(s: Store, new: NewScript) -> str needs { sqlite.Engine, std.sys.Clock, std.sys.Random } fails { Refused } {
+    let draft = new_id()?
+    let beats: Vec<Record> = []
+    let segments = Record {}
+    for text in parts(new.text) {
+        let id = new_id()?
+        segments.put_text(id, text)
+        beats.push(record_of([("id", .Some(id)), ("text", .Some(text.clone())), ("originalText", .Some(text.clone())), ("sourceId", .Some(draft.clone()))]))
+    }
+    insert(s.db, new.title, list_json(beats), list_json([draft_of(draft, ORIGINAL_DRAFT, segments)]), "[]")?
+}
+
+priv fn draft_of(id: str, name: str, segments: Record) -> Record {
+    let out = record_of([("id", .Some(id.clone())), ("name", .Some(name.clone()))])
+    out.put("segments", segments.json())
+    out
+}
+
+/// A new script from a snapshot of script `id`.
+pub fn Store.restore(s: Store, id: str, snapshot: str) -> str needs { sqlite.Engine, std.sys.Clock, std.sys.Random } fails { Refused } {
+    let script = load(s.db, id)?
+    let at = find(script.snapshots, snapshot, "mốc")?
+    let saved = script.snapshots[at]
+    let beats = try { records(saved.raw("beats"))? } catch { std.json.Bad { .. } => fail broken("snapshot $snapshot is not readable") }
+    let drafts = try { records(saved.raw("drafts"))? } catch { std.json.Bad { .. } => fail broken("snapshot $snapshot is not readable") }
+    for beat in mut beats {
+        if beat.opt_text("originalText").is_some() { continue }
+        let known = beat.text("id")
+        let live: Option<str> = if script.beats.find_index({ b => b.text("id") == known }) is .Some(i) { script.beats[i].opt_text("originalText") } else { .None }
+        beat.put_text("originalText", original_segment(drafts, known) ?? live ?? beat.text("text"))
+    }
+    insert(s.db, "${script.own.text("title")} · ${saved.text("name")}", list_json(beats), saved.raw("drafts") ?? "[]", saved.raw("notes") ?? "[]")?
+}
+
+priv fn find(items: Vec<Record>, id: str, what: str) -> u64 fails { Refused } {
+    let .Some(at) = items.find_index({ item => item.text("id") == id }) else { fail missing(what) }
+    at
+}
+
+priv fn check_revision(s: Script, wanted: Option<u64>) fails { Refused } {
+    if wanted is .Some(n) && s.own.raw("revision") != .Some("$n") { fail conflict("Kịch bản vừa thay đổi. Tải lại trước khi lưu.") }
+}
+
+/// Removes a script when it still has `revision`, and answers the list that is left.
+pub fn Store.remove(s: Store, id: str, revision: u64) -> str needs { sqlite.Engine } fails { Refused } {
+    try {
+        s.db.writing() {
+            check_revision(load(s.db, id)?, .Some(revision))?
+            let _ = ask(s.db, "DELETE FROM scripts WHERE id = ?", [id.clone()])?
+        }?
+    } catch {
+        sqlite.Failed { message, .. } => fail broken("SQLite: $message"),
+        Refused { status, message } => fail Refused { status, message },
+    }
+    s.list()?
+}
+
+/// Applies a change in one transaction and answers the whole script. `revision` is the one the
+/// change was made on; without it any will do.
+pub fn Store.change(s: Store, id: str, change: Change, revision: Option<u64>) -> str
+    needs { sqlite.Engine, std.sys.Clock, std.sys.Random } fails { Refused }
+{
+    try {
+        s.db.writing() {
+            let script = load(s.db, id)?
+            check_revision(script, revision)?
+            if apply(mut script, change)? {
+                let at = now()
+                script.own.put("revision", "${(std.num.parse_u64(script.own.raw("revision") ?? "0") ?? 0) + 1}")
+                script.own.put_text("updatedAt", at)
+                let content = script.json()
+                let _ = ask(s.db, "UPDATE scripts SET updatedAt = ?, content = ? WHERE id = ?", [at, content.clone(), id.clone()])?
+                content
+            } else { script.json() }
+        }?
+    } catch {
+        sqlite.Failed { message, .. } => fail broken("SQLite: $message"),
+        Refused { status, message } => fail Refused { status, message },
+    }
+}
+
+/// Whether the change did anything.
+priv fn apply(mut s: Script, change: Change) -> bool needs { std.sys.Clock, std.sys.Random } fails { Refused } {
+    match change {
+        .Add { text, marks } => {
+            let beat = record_of([("id", .Some(new_id()?)), ("text", .Some(text.clone())), ("originalText", .Some(text.clone()))])
+            if marks is .Some(given) { put_marks(mut beat, given)? }
+            s.beats.push(beat)
+        }
+        .Edit { beat, text, marks } => {
+            let at = find(s.beats, beat, "đoạn")?
+            let changed = s.beats[at].text("text") != text
+            if !changed && marks.is_none() { return false }
+            if marks is .Some(given) {
+                s.beats[at].put_text("text", text)
+                put_marks(mut s.beats[at], given)?
+            } else {
+                rewrite(mut s.beats[at], text)
+            }
+            if changed { s.beats[at].put_text("editedBy", "human") }
+        }
+        .Highlight { beat, mark } => {
+            let at = find(s.beats, beat, "đoạn")?
+            let text = s.beats[at].text("text")
+            let outside = mark.end > js.text.length(text) || mark.start >= mark.end
+            if outside || js.text.trim(text[js.text.byte_at(text, mark.start)..js.text.byte_at(text, mark.end)]).is_empty() {
+                fail Refused { status: 400, message: "Phần tô màu không nằm trong nội dung đoạn." }
+            }
+            s.beats[at].put("highlights", std.json.encode(script_text.paint(marks_in(s.beats[at]), mark)))
+        }
+        .ClearHighlights(beat) => {
+            let at = find(s.beats, beat, "đoạn")?
+            if marks_in(s.beats[at]).is_empty() { return false }
+            s.beats[at].drop("highlights")
+        }
+        .Draft { name, segments } => {
+            if s.drafts.any({ d => d.text("name") == name }) { fail conflict("Tên bản nháp này đã được dùng.") }
+            let kept = Record {}
+            for one in segments {
+                let _ = find(s.beats, one.beat, "đoạn")?
+                kept.put_text(one.beat, one.text)
+            }
+            if kept.keys.len() != segments.len() { fail Refused { status: 400, message: "Mỗi đoạn chỉ nhận một phương án trong cùng bản nháp." } }
+            s.drafts.push(draft_of(new_id()?, name, kept))
+        }
+        .Use { beat, draft } => {
+            let at = find(s.beats, beat, "đoạn")?
+            let from = find(s.drafts, draft, "bản nháp")?
+            let .Some(text) = segment(s.drafts[from], beat) else { fail Refused { status: 404, message: "Bản nháp chưa có phương án cho đoạn này." } }
+            rewrite(mut s.beats[at], text)
+            s.beats[at].put_text("sourceId", draft)
+            s.beats[at].drop("editedBy")
+        }
+        .Note { beat, text, excerpt } => {
+            let at = find(s.beats, beat, "đoạn")?
+            if excerpt is .Some(quoted) && !s.beats[at].text("text").contains(quoted) {
+                fail conflict("Phần bôi đen đã thay đổi. Chọn lại trước khi ghi chú.")
+            }
+            let note = record_of([("id", .Some(new_id()?)), ("beatId", .Some(beat.clone())), ("text", .Some(text.clone())), ("excerpt", excerpt.clone())])
+            note.put("resolved", "false")
+            s.notes.push(note)
+        }
+        .Resolve(note) => {
+            let at = find(s.notes, note, "ghi chú")?
+            s.notes[at].put("resolved", "true")
+        }
+        .Snapshot(name) => {
+            let saved = record_of([("id", .Some(new_id()?)), ("name", .Some(name.clone())), ("createdAt", .Some(now()))])
+            saved.put("beats", list_json(s.beats))
+            saved.put("drafts", list_json(s.drafts))
+            saved.put("notes", list_json(s.notes))
+            s.snapshots.insert(0, saved) ?? ()
+        }
+        .Propose { beat, base, text, reason } => {
+            let at = find(s.beats, beat, "đoạn")?
+            if s.beats[at].text("text") != base { fail conflict("Đoạn đã thay đổi. Đọc lại trước khi đề xuất.") }
+            s.proposals.push(record_of([
+                ("id", .Some(new_id()?)), ("beatId", .Some(beat.clone())), ("baseText", .Some(base.clone())), ("text", .Some(text.clone())),
+                ("reason", reason.clone()), ("status", .Some("pending")),
+            ]))
+        }
+        .Review { proposal, accept } => review(mut s, proposal, accept)?
+        .Remove(target) => remove_target(mut s, target)?
+    }
+    true
+}
+
+priv fn review(mut s: Script, proposal: str, accept: bool) fails { Refused } {
+    let at = find(s.proposals, proposal, "đề xuất")?
+    if s.proposals[at].text("status") != "pending" { fail conflict("Đề xuất đã được duyệt.") }
+    if accept {
+        let beat = find(s.beats, s.proposals[at].text("beatId"), "đoạn")?
+        if s.beats[beat].text("text") != s.proposals[at].text("baseText") { fail conflict("Đoạn đã thay đổi kể từ lúc AI đề xuất.") }
+        rewrite(mut s.beats[beat], s.proposals[at].text("text"))
+        s.beats[beat].put_text("editedBy", "agent")
+    }
+    s.proposals[at].put_text("status", if accept { "accepted" } else { "rejected" })
+}
+
+priv fn remove_target(mut s: Script, target: Target) fails { Refused } {
+    match target {
+        .Beat(id) => {
+            let _ = s.beats.try_remove(find(s.beats, id, "đoạn")?)
+            for draft in mut s.drafts { drop_segment(mut draft, id) }
+            s.notes.retain({ note => note.text("beatId") != id })
+            s.proposals.retain({ proposal => proposal.text("beatId") != id })
+        }
+        .Variant { beat, draft } => {
+            let from = find(s.drafts, draft, "bản nháp")?
+            let at = find(s.beats, beat, "đoạn")?
+            if segment(s.drafts[from], beat).is_none() { fail missing("phương án") }
+            drop_segment(mut s.drafts[from], beat)
+            if s.beats[at].text("sourceId") == draft { s.beats[at].drop("sourceId") }
+        }
+        .Draft(id) => {
+            let _ = s.drafts.try_remove(find(s.drafts, id, "bản nháp")?)
+            for beat in mut s.beats { if beat.text("sourceId") == id { beat.drop("sourceId") } }
+        }
+        .Note(id) => { let _ = s.notes.try_remove(find(s.notes, id, "ghi chú")?) }
+        .Proposal(id) => { let _ = s.proposals.try_remove(find(s.proposals, id, "đề xuất")?) }
+        .Snapshot(id) => { let _ = s.snapshots.try_remove(find(s.snapshots, id, "mốc")?) }
+    }
+}
+
+priv fn drop_segment(mut draft: Record, beat: str) {
+    let left = try { Record.read(std.json.Cursor.new(draft.raw("segments") ?? "{}"))? } catch { std.json.Bad { .. } => return }
+    left.drop(beat)
+    draft.put("segments", left.json())
+}
+
+priv fn marks_in(beat: Record) -> Vec<script_text.Mark> {
+    let .Some(json) = beat.raw("highlights") else { return [] }
+    try { std.json.decode<Vec<script_text.Mark>>(json)? } catch { std.json.Bad { .. } => [] }
+}
+
+/// The text of a beat, with its marks on the words that stay.
+priv fn rewrite(mut beat: Record, text: str) {
+    let old = beat.text("text")
+    if old == text { return }
+    let marks = marks_in(beat)
+    if !marks.is_empty() {
+        let kept = script_text.follow(marks, old, text)
+        if kept.is_empty() { beat.drop("highlights") } else { beat.put("highlights", std.json.encode(kept)) }
+    }
+    beat.put_text("text", text)
+}
+
+priv fn put_marks(mut beat: Record, marks: Vec<script_text.Mark>) fails { Refused } {
+    if !script_text.fit(marks, js.text.length(beat.text("text"))) { fail Refused { status: 400, message: "Phần tô màu không khớp với nội dung đoạn." } }
+    if marks.is_empty() { beat.drop("highlights") } else { beat.put("highlights", std.json.encode(marks)) }
+}
+
+/// The words to speak: every beat of the script, a blank line between two.
+pub fn Store.spoken(s: Store, id: str) -> str needs { sqlite.Engine } fails { Refused } {
+    std.text.join([beat.text("text") for beat in load(s.db, id)?.beats], "\n\n")
+}

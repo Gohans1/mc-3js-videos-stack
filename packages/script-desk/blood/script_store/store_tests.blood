@@ -1,0 +1,296 @@
+namespace script_store
+
+@derive(std.Json, std.Eq, std.Show)
+priv struct SeenBeat {
+    id: str
+    text: str
+    @std.Json(rename: "originalText") original: Option<str>
+    @std.Json(rename: "sourceId") source: Option<str>
+    @std.Json(rename: "editedBy") edited: Option<str>
+    highlights: Option<Vec<script_text.Mark>>
+}
+
+@derive(std.Json, std.Eq, std.Show)
+priv struct SeenDraft {
+    id: str
+    name: str
+    segments: Map<str, str>
+}
+
+@derive(std.Json, std.Eq, std.Show)
+priv struct SeenNote {
+    id: str
+    @std.Json(rename: "beatId") beat: str
+    text: str
+    excerpt: Option<str>
+    resolved: bool
+}
+
+@derive(std.Json, std.Eq, std.Show)
+priv struct SeenProposal {
+    id: str
+    @std.Json(rename: "beatId") beat: str
+    text: str
+    status: str
+}
+
+@derive(std.Json, std.Eq, std.Show)
+priv struct SeenSnapshot {
+    id: str
+    name: str
+    beats: Vec<SeenBeat>
+    drafts: Vec<SeenDraft>
+    notes: Vec<SeenNote>
+}
+
+@derive(std.Json, std.Eq, std.Show)
+priv struct Seen {
+    id: str
+    title: str
+    revision: u64
+    beats: Vec<SeenBeat>
+    drafts: Vec<SeenDraft>
+    notes: Vec<SeenNote>
+    proposals: Vec<SeenProposal>
+    snapshots: Vec<SeenSnapshot>
+}
+
+priv fn seen(json: str) -> Seen fails { std.json.Bad } { std.json.decode<Seen>(json)? }
+
+priv fn made(s: Store, title: str, text: str) -> Seen needs { sqlite.Engine, std.sys.Clock, std.sys.Random } fails { Refused, std.json.Bad } {
+    seen(s.create(NewScript { title: title.clone(), text: text.clone() })?)?
+}
+
+/// A change as a request writes it, on any revision.
+priv fn did(s: Store, id: str, change: str) -> Seen needs { sqlite.Engine, std.sys.Clock, std.sys.Random } fails { Refused, Invalid, std.json.Bad } {
+    seen(s.change(id, read_change(std.json.Value.parse(change)?)?, .None)?)?
+}
+
+priv fn mark(start: u64, end: u64, color: str) -> script_text.Mark { script_text.Mark { start, end, color: color.clone() } }
+
+test "an edit can save review colors with the new text in one revision" {
+    provide { std.sys.Host, sqlite.Engine } {
+        let s = open(":memory:")?
+        defer s.close()
+        let script = made(s, "Test", "Old words")?
+        let beat = script.beats[0].id.clone()
+        let edited = did(s, script.id, "{\"type\":\"edit\",\"beatId\":\"$beat\",\"text\":\"New words\",\"highlights\":[{\"start\":4,\"end\":9,\"color\":\"yellow\"}]}")?
+        assert edited.revision == script.revision + 1
+        assert edited.beats[0].text == "New words" && edited.beats[0].original == .Some("Old words")
+        assert edited.beats[0].highlights == .Some([mark(4, 9, "yellow")])
+        let refused = try did(s, script.id, "{\"type\":\"edit\",\"beatId\":\"$beat\",\"text\":\"Unchanged on error\",\"highlights\":[{\"start\":0,\"end\":300,\"color\":\"red\"}]}")
+        assert refused.is_err()
+        assert seen(s.get(script.id)?)? == edited
+        let cleared = did(s, script.id, "{\"type\":\"edit\",\"beatId\":\"$beat\",\"text\":\"New words\",\"highlights\":[]}")?
+        assert cleared.beats[0].highlights.is_none()
+    }
+}
+
+test "the original text survives removing the imported original draft" {
+    provide { std.sys.Host, sqlite.Engine } {
+        let s = open(":memory:")?
+        defer s.close()
+        let script = made(s, "Test", "Original wording")?
+        let _ = did(s, script.id, "{\"type\":\"edit\",\"beatId\":\"${script.beats[0].id}\",\"text\":\"New wording\"}")?
+        let changed = did(s, script.id, "{\"type\":\"remove\",\"target\":{\"kind\":\"draft\",\"id\":\"${script.drafts[0].id}\"}}")?
+        assert changed.beats[0].original == .Some("Original wording")
+        let added = did(s, script.id, "{\"type\":\"add\",\"text\":\"Added beat\",\"highlights\":[{\"start\":0,\"end\":5,\"color\":\"green\"}]}")?
+        assert added.beats[1].original == .Some("Added beat")
+        assert added.beats[1].highlights == .Some([mark(0, 5, "green")])
+    }
+}
+
+test "beat colors replace overlaps, follow unchanged text through edits and clear per beat" {
+    provide { std.sys.Host, sqlite.Engine } {
+        let s = open(":memory:")?
+        defer s.close()
+        let script = made(s, "Review", "First middle last\n\nSecond beat")?
+        let beat = script.beats[0].id.clone()
+        let other = script.beats[1].id.clone()
+        let _ = did(s, script.id, "{\"type\":\"highlight\",\"beatId\":\"$beat\",\"start\":0,\"end\":17,\"color\":\"green\"}")?
+        let painted = did(s, script.id, "{\"type\":\"highlight\",\"beatId\":\"$beat\",\"start\":6,\"end\":12,\"color\":\"yellow\"}")?
+        assert painted.beats[0].highlights == .Some([mark(0, 6, "green"), mark(6, 12, "yellow"), mark(12, 17, "green")])
+        let outside = try did(s, script.id, "{\"type\":\"highlight\",\"beatId\":\"$beat\",\"start\":0,\"end\":18,\"color\":\"red\"}")
+        assert outside.is_err()
+        let _ = did(s, script.id, "{\"type\":\"highlight\",\"beatId\":\"$other\",\"start\":0,\"end\":6,\"color\":\"red\"}")?
+        let saved = did(s, script.id, "{\"type\":\"snapshot\",\"name\":\"Before edits\"}")?
+
+        let edited = did(s, script.id, "{\"type\":\"edit\",\"beatId\":\"$beat\",\"text\":\"New middle end\"}")?
+        assert (edited.beats[0].highlights.clone() ?? []).contains(mark(4, 10, "yellow"))
+        let cleared = did(s, script.id, "{\"type\":\"clearHighlights\",\"beatId\":\"$beat\"}")?
+        assert cleared.beats[0].highlights.is_none()
+        assert cleared.beats[1].highlights == .Some([mark(0, 6, "red")])
+        assert seen(s.restore(script.id, saved.snapshots[0].id)?)?.beats[0].highlights == painted.beats[0].highlights
+        assert s.spoken(script.id)? == "New middle end\n\nSecond beat"
+    }
+}
+
+test "a saved version preserves wording, draft provenance and notes after further edits" {
+    provide { std.sys.Host, sqlite.Engine } {
+        let s = open(":memory:")?
+        defer s.close()
+        let script = made(s, "Test", "Opening\n\nEnding")?
+        let ending = script.beats[1].id.clone()
+        let current = did(s, script.id, "{\"type\":\"draft\",\"name\":\"Take 4\",\"segments\":[{\"beatId\":\"$ending\",\"text\":\"A new ending\"}]}")?
+        let _ = did(s, script.id, "{\"type\":\"use\",\"beatId\":\"$ending\",\"draftId\":\"${current.drafts[1].id}\"}")?
+        let _ = did(s, script.id, "{\"type\":\"note\",\"beatId\":\"$ending\",\"excerpt\":\"new ending\",\"text\":\"Keep the turn\"}")?
+        let saved = did(s, script.id, "{\"type\":\"snapshot\",\"name\":\"Before recording\"}")?
+        let _ = did(s, script.id, "{\"type\":\"edit\",\"beatId\":\"$ending\",\"text\":\"Rewritten\"}")?
+
+        let copy = seen(s.restore(script.id, saved.snapshots[0].id)?)?
+        assert copy.id != script.id
+        assert copy.title == "Test · Before recording" && copy.revision == 0
+        assert copy.beats == saved.beats
+        assert copy.drafts[1].name == "Take 4"
+        assert copy.notes[0].beat == ending && copy.notes[0].excerpt == .Some("new ending")
+        let now = seen(s.get(script.id)?)?
+        assert now.beats[0].text == "Opening" && now.beats[1].text == "Rewritten"
+    }
+}
+
+test "an agent proposal awaits review and cannot overwrite a newer edit" {
+    provide { std.sys.Host, sqlite.Engine } {
+        let s = open(":memory:")?
+        defer s.close()
+        let script = made(s, "Test", "Original")?
+        let beat = script.beats[0].id.clone()
+        let first = did(s, script.id, "{\"type\":\"propose\",\"beatId\":\"$beat\",\"baseText\":\"Original\",\"text\":\"Proposed\"}")?
+        assert first.beats[0].text == "Original"
+        let _ = did(s, script.id, "{\"type\":\"edit\",\"beatId\":\"$beat\",\"text\":\"Human edit\"}")?
+        let late = try did(s, script.id, "{\"type\":\"review\",\"proposalId\":\"${first.proposals[0].id}\",\"accept\":true}")
+        assert late.is_err()
+        let second = did(s, script.id, "{\"type\":\"propose\",\"beatId\":\"$beat\",\"baseText\":\"Human edit\",\"text\":\"Shorter\"}")?
+        let taken = did(s, script.id, "{\"type\":\"review\",\"proposalId\":\"${second.proposals[1].id}\",\"accept\":true}")?
+        assert taken.beats[0].text == "Shorter" && taken.beats[0].edited == .Some("agent")
+        assert taken.proposals[1].status == "accepted"
+    }
+}
+
+test "deleting a beat removes its live references and keeps saved snapshots" {
+    provide { std.sys.Host, sqlite.Engine } {
+        let s = open(":memory:")?
+        defer s.close()
+        let script = made(s, "Test", "Opening\n\nEnding")?
+        for beat in script.beats {
+            let _ = did(s, script.id, "{\"type\":\"note\",\"beatId\":\"${beat.id}\",\"text\":\"${beat.text}\"}")?
+            let _ = did(s, script.id, "{\"type\":\"propose\",\"beatId\":\"${beat.id}\",\"baseText\":\"${beat.text}\",\"text\":\"New text\"}")?
+        }
+        let saved = did(s, script.id, "{\"type\":\"snapshot\",\"name\":\"Saved before deleting\"}")?
+        let opening = script.beats[0].id.clone()
+        let ending = script.beats[1].clone()
+        let result = seen(s.change(script.id, .Remove(.Beat(opening)), .Some(saved.revision))?)?
+        assert result.beats.len() == 1 && result.beats[0].id == ending.id
+        assert result.drafts[0].segments.len() == 1 && result.drafts[0].segments.lookup(ending.id) == .Some(ending.text.clone())
+        assert result.notes.len() == 1 && result.notes[0].beat == ending.id
+        assert result.proposals.len() == 1 && result.proposals[0].beat == ending.id
+        assert result.snapshots[0] == saved.snapshots[0]
+        assert seen(s.restore(script.id, saved.snapshots[0].id)?)?.beats == script.beats
+        assert did(s, script.id, "{\"type\":\"remove\",\"target\":{\"kind\":\"beat\",\"id\":\"${ending.id}\"}}")?.beats.is_empty()
+    }
+}
+
+test "deleting a variant or draft keeps adopted words and unrelated variants" {
+    provide { std.sys.Host, sqlite.Engine } {
+        let s = open(":memory:")?
+        defer s.close()
+        let script = made(s, "Test", "Opening\n\nEnding")?
+        let opening = script.beats[0].id.clone()
+        let ending = script.beats[1].clone()
+        let drafted = did(s, script.id, "{\"type\":\"draft\",\"name\":\"Take 2\",\"segments\":[{\"beatId\":\"$opening\",\"text\":\"New opening\"}]}")?
+        let draft = drafted.drafts[1].id.clone()
+        let _ = did(s, script.id, "{\"type\":\"use\",\"beatId\":\"$opening\",\"draftId\":\"$draft\"}")?
+
+        let without = did(s, script.id, "{\"type\":\"remove\",\"target\":{\"kind\":\"variant\",\"beatId\":\"$opening\",\"draftId\":\"$draft\"}}")?
+        assert without.beats[0].text == "New opening" && without.beats[0].source.is_none()
+        assert without.drafts[1].segments.is_empty()
+        assert without.drafts[0] == script.drafts[0]
+
+        let _ = did(s, script.id, "{\"type\":\"remove\",\"target\":{\"kind\":\"draft\",\"id\":\"${script.drafts[0].id}\"}}")?
+        let left = std.json.Value.parse(s.get(script.id)?)?
+        assert std.json.encode(left.get("beats")?.at(1)?) == "{\"id\":\"${ending.id}\",\"text\":\"Ending\",\"originalText\":\"Ending\"}"
+        let drafts = seen(s.get(script.id)?)?.drafts
+        assert drafts.len() == 1 && drafts[0].id == draft
+    }
+}
+
+test "notes, decided proposals and saved snapshots can each be removed independently" {
+    provide { std.sys.Host, sqlite.Engine } {
+        let s = open(":memory:")?
+        defer s.close()
+        let script = made(s, "Test", "Opening")?
+        let beat = script.beats[0].id.clone()
+        let _ = did(s, script.id, "{\"type\":\"note\",\"beatId\":\"$beat\",\"text\":\"Check the opening\"}")?
+        let proposed = did(s, script.id, "{\"type\":\"propose\",\"beatId\":\"$beat\",\"baseText\":\"Opening\",\"text\":\"Revised opening\"}")?
+        let proposal = proposed.proposals[0].id.clone()
+        let _ = did(s, script.id, "{\"type\":\"review\",\"proposalId\":\"$proposal\",\"accept\":true}")?
+        let saved = did(s, script.id, "{\"type\":\"snapshot\",\"name\":\"First version\"}")?
+
+        let a = did(s, script.id, "{\"type\":\"remove\",\"target\":{\"kind\":\"note\",\"id\":\"${saved.notes[0].id}\"}}")?
+        assert a.notes.is_empty() && a.snapshots[0].notes == saved.notes
+        let b = did(s, script.id, "{\"type\":\"remove\",\"target\":{\"kind\":\"proposal\",\"id\":\"$proposal\"}}")?
+        assert b.proposals.is_empty() && b.beats[0].text == "Revised opening"
+        let c = did(s, script.id, "{\"type\":\"remove\",\"target\":{\"kind\":\"snapshot\",\"id\":\"${saved.snapshots[0].id}\"}}")?
+        assert c.snapshots.is_empty() && c.beats == saved.beats
+    }
+}
+
+test "deleting a script checks its revision and leaves other scripts alone" {
+    provide { std.sys.Host, sqlite.Engine } {
+        let s = open(":memory:")?
+        defer s.close()
+        let script = made(s, "Delete me", "Opening")?
+        let other = made(s, "Keep me", "Other material")?
+        let updated = did(s, script.id, "{\"type\":\"add\",\"text\":\"Recently added\"}")?
+        assert (try s.remove(script.id, script.revision)).is_err()
+        assert seen(s.get(script.id)?)? == updated
+
+        let left = std.json.decode<Vec<Summary>>(s.remove(script.id, updated.revision)?)?
+        assert left.len() == 1 && left[0].id == other.id
+        assert std.json.decode<Vec<Summary>>(s.list()?)?.len() == 1
+        let gone = try s.get(script.id)
+        assert gone is .Err(e) && e.status == 404 && e.message == "Không tìm thấy kịch bản."
+        assert seen(s.get(other.id)?)? == other
+    }
+}
+
+test "blank lines, also with spaces and Windows line ends, separate the beats" {
+    assert parts("Một\r\nhai\r\n \t\r\n\r\nBa  \n\nBốn") == ["Một\r\nhai", "Ba", "Bốn"]
+    assert parts("Một") == ["Một"]
+}
+
+test "a stale revision is refused, and a change that changes nothing writes nothing" {
+    provide { std.sys.Host, sqlite.Engine } {
+        let s = open(":memory:")?
+        defer s.close()
+        let script = made(s, "Test", "Một")?
+        let beat = script.beats[0].id.clone()
+        let before = s.get(script.id)?
+        assert s.change(script.id, .Edit { beat: beat.clone(), text: "Một", marks: .None }, .Some(0))? == before
+        assert s.change(script.id, .ClearHighlights(beat), .Some(0))? == before
+        assert s.get(script.id)? == before
+        let _ = s.change(script.id, .Snapshot("A"), .Some(0))?
+        let stale = try s.change(script.id, .Snapshot("B"), .Some(0))
+        assert stale is .Err(e) && e.status == 409 && e.message == "Kịch bản vừa thay đổi. Tải lại trước khi lưu."
+    }
+}
+
+test "a request outside its limits is refused and says where" {
+    let id = "0b9f1c4e-8a55-4d0c-9d0e-1f2a3b4c5d6e"
+    for (request, field) in [
+        ("{\"type\":\"edit\",\"beatId\":\"x\",\"text\":\"a\"}", "beatId"),
+        ("{\"type\":\"edit\",\"beatId\":\"$id\",\"text\":\" \\n\"}", "text"),
+        ("{\"type\":\"edit\",\"beatId\":\"$id\",\"text\":\"a\",\"highlights\":null}", "highlights"),
+        ("{\"type\":\"add\",\"text\":\"a\",\"highlights\":[{\"start\":0.5,\"end\":2,\"color\":\"red\"}]}", "start"),
+        ("{\"type\":\"add\",\"text\":\"a\",\"highlights\":[{\"start\":0,\"end\":0,\"color\":\"red\"}]}", "end"),
+        ("{\"type\":\"highlight\",\"beatId\":\"$id\",\"start\":0,\"end\":1,\"color\":\"blue\"}", "color"),
+        ("{\"type\":\"snapshot\",\"name\":\"${"a".repeat(121)}\"}", "name"),
+        ("{\"type\":\"draft\",\"name\":\"a\",\"segments\":[]}", "segments"),
+        ("{\"type\":\"review\",\"proposalId\":\"$id\",\"accept\":1}", "accept"),
+        ("{\"type\":\"remove\",\"target\":{\"kind\":\"script\",\"id\":\"$id\"}}", "kind"),
+        ("{\"type\":\"rename\"}", "type"),
+        ("[]", "type"),
+    ] {
+        let got = try read_change(std.json.Value.parse(request)?)
+        assert got is .Err(e) && e.field == field
+    }
+}

@@ -1,0 +1,6 @@
+/// The review colours of a beat: painting them and keeping them on the right words while the text
+/// changes. The page uses it while someone types, the store when a change is saved.
+Package {
+    name: "script_text"
+    deps: [Dep { name: "js", source: .Path { path: "../../../../blood/lib/js" } }]
+}

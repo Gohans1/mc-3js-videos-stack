@@ -1,0 +1,105 @@
+/// `let db = sqlite.open(path)?`, `defer db.close()`, `db.rows("SELECT a FROM t WHERE id = ?", [id])?`.
+/// Values go in and come out as text; SQLite converts them for a numeric column.
+namespace sqlite
+
+/// `main` cannot name this service in `needs`: wrap its body in `provide { sqlite.Engine } { .. }`.
+pub extern service Engine {
+    priv fn open_file(@ptr path: [u8], mut db: u64, flags: i32, vfs: u64) -> i32 = "sqlite3_open_v2";
+    priv fn close_file(db: u64) -> i32 = "sqlite3_close_v2";
+    priv fn wait_when_busy(db: u64, ms: i32) -> i32 = "sqlite3_busy_timeout";
+    priv fn prepare(db: u64, @ptr sql: [u8], bytes: i32, mut statement: u64, tail: u64) -> i32 = "sqlite3_prepare_v2";
+    priv fn bind_text(statement: u64, at: i32, @ptr text: [u8], bytes: i32, destructor: i64) -> i32 = "sqlite3_bind_text";
+    priv fn step(statement: u64) -> i32 = "sqlite3_step";
+    priv fn column_count(statement: u64) -> i32 = "sqlite3_column_count";
+    priv fn column_text(statement: u64, at: i32) -> u64 = "sqlite3_column_text";
+    priv fn column_bytes(statement: u64, at: i32) -> i32 = "sqlite3_column_bytes";
+    priv fn finalize(statement: u64) -> i32 = "sqlite3_finalize";
+    priv fn last_message(db: u64) -> u64 = "sqlite3_errmsg";
+    priv fn text_length(text: u64) -> u64 = "strlen";
+    priv fn copy_bytes(@ptr mut to: [u8], from: u64, bytes: u64) = "RtlMoveMemory";
+}
+
+const READ_WRITE_CREATE: i32 = 6
+const ROW: i32 = 100
+const DONE: i32 = 101
+/// SQLite copies a bound text before `bind_text` returns.
+const COPY: i64 = -1
+
+pub struct Failed {
+    pub code: i32
+    pub message: str
+}
+
+pub struct Db { priv handle: u64 }
+
+/// The `bytes` at a C address; empty for a NULL column.
+priv fn text_at(address: u64, bytes: u64) -> str needs { Engine } {
+    if address == 0 || bytes == 0 { return "" }
+    let out: Vec<u8> = Vec.filled(bytes, 0)
+    Engine.copy_bytes(mut out, address, bytes)
+    std.text.from_utf8_lossy(out)
+}
+
+priv fn failure(db: u64, code: i32) -> Failed needs { Engine } {
+    let said = Engine.last_message(db)
+    Failed { code, message: text_at(said, if said == 0 { 0 } else { Engine.text_length(said) }) }
+}
+
+/// Opens or creates `path`; `:memory:` keeps it in memory. Another connection that is writing is
+/// waited for, up to `wait_ms`.
+pub fn open(path: str, wait_ms: u32) -> Db needs { Engine } fails { Failed } {
+    let handle: u64 = 0
+    let code = Engine.open_file(std.bytes.of_str("$path\0"), mut handle, READ_WRITE_CREATE, 0)
+    if code != 0 {
+        let failed = failure(handle, code)
+        let _ = Engine.close_file(handle)
+        fail failed
+    }
+    let _ = Engine.wait_when_busy(handle, wait_ms.to_i32())
+    Db { handle }
+}
+
+pub fn Db.close(db: Db) needs { Engine } { let _ = Engine.close_file(db.handle) }
+
+/// Runs one statement and returns every row, a text per column.
+pub fn Db.rows(db: Db, sql: str, values: Vec<str>) -> Vec<Vec<str>> needs { Engine } fails { Failed } {
+    let statement: u64 = 0
+    let code = Engine.prepare(db.handle, sql, sql.len().to_i32(), mut statement, 0)
+    if code != 0 { fail failure(db.handle, code) }
+    defer finish(statement)
+    for i in 0..values.len() {
+        let bound = Engine.bind_text(statement, i.to_i32() + 1, values[i], values[i].len().to_i32(), COPY)
+        if bound != 0 { fail failure(db.handle, bound) }
+    }
+    let out: Vec<Vec<str>> = []
+    loop {
+        let state = Engine.step(statement)
+        if state == DONE { break }
+        if state != ROW { fail failure(db.handle, state) }
+        let row: Vec<str> = []
+        for i in 0..Engine.column_count(statement) {
+            // The length is only right after the text was asked for.
+            let address = Engine.column_text(statement, i)
+            row.push(text_at(address, Engine.column_bytes(statement, i).to_u64()))
+        }
+        out.push(move row)
+    }
+    out
+}
+
+priv fn finish(statement: u64) needs { Engine } { let _ = Engine.finalize(statement) }
+
+pub fn Db.run(db: Db, sql: str, values: Vec<str>) needs { Engine } fails { Failed } { let _ = db.rows(sql, values)? }
+
+/// `body` with the file locked for writing from the start, so what it reads cannot change before it
+/// writes. A failure undoes everything it wrote.
+pub fn Db.writing<R>(db: Db, body: () -> R from { body } fails E) -> R needs { Engine } fails { Failed, E } {
+    db.run("BEGIN IMMEDIATE", [])?
+    errdefer undo(db)
+    let out = body()?
+    db.run("COMMIT", [])?
+    out
+}
+
+/// Nothing is left to undo when SQLite has already ended the transaction itself.
+priv fn undo(db: Db) needs { Engine } { db.run("ROLLBACK", []) catch { Failed { .. } => {} } }

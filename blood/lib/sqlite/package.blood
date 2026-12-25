@@ -1,0 +1,13 @@
+/// SQLite files, through the SQLite that is part of Windows. `pkg/bsqlite` needs no library, but on
+/// Windows it holds an exclusive lock on a file in WAL mode, so a server and a command line could
+/// not use one file at once.
+Package {
+    name: "sqlite"
+    ffi: Ffi {
+        symbols: [
+            "sqlite3_open_v2", "sqlite3_close_v2", "sqlite3_busy_timeout", "sqlite3_prepare_v2", "sqlite3_bind_text", "sqlite3_step"
+            "sqlite3_column_count", "sqlite3_column_text", "sqlite3_column_bytes", "sqlite3_finalize", "sqlite3_errmsg", "strlen", "RtlMoveMemory"
+        ]
+        windows: Link { libs: ["winsqlite3"] }
+    }
+}

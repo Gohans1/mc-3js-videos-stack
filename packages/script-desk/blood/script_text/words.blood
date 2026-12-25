@@ -1,0 +1,171 @@
+/// Which words two versions of a text share. The same answer as jsdiff's `diffWordsWithSpace`, ties
+/// included, because it decides which words keep their colour.
+namespace script_text
+
+/// How far one search may go. A rewrite of about 2000 words stays below it; the search and its
+/// memory grow with the square of the changes.
+const MAX_STEPS: u64 = 4_000_000
+
+priv fn is_word(c: u32) -> bool {
+    if c < 128 { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' }
+    c == 0xad || (c >= 0xc0 && c <= 0x2ff && c != 0xd7 && c != 0xf7 && c != 0x2c7 && !(c >= 0x2d8 && c <= 0x2dd)) || (c >= 0x1e00 && c <= 0x1eff)
+}
+
+/// A line end, a word, spaces within a line, or one other character.
+priv fn words(text: str) -> Vec<str> {
+    let chars: Vec<u32> = [c for c in text.chars()]
+    let out: Vec<str> = []
+    let i: u64 = 0
+    while i < chars.len() {
+        let from = i
+        let c = chars[i]
+        i += 1
+        if c == '\r' && i < chars.len() && chars[i] == '\n' { i += 1 } else if is_word(c) {
+            while i < chars.len() && is_word(chars[i]) { i += 1 }
+        } else if is_blank(c) {
+            while i < chars.len() && is_blank(chars[i]) { i += 1 }
+        }
+        let word = ""
+        for k in from..i { word.push_scalar(chars[k]) }
+        out.push(word)
+    }
+    out
+}
+
+priv fn is_blank(c: u32) -> bool { c != '\n' && c != '\r' && js.text.is_space(c) }
+
+/// Equal words get equal numbers.
+priv fn numbered(words: Vec<str>, mut known: Map<str, u64>) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for word in words {
+        let next = known.len()
+        let id = known.lookup(word) ?? next
+        if id == next { known.insert(word.clone(), next) }
+        out.push(id)
+    }
+    out
+}
+
+@derive(Copy, Eq)
+priv enum Kind {
+    Both
+    Old
+    New
+}
+
+/// Words that follow each other in both texts or in one, by their length in UTF-16 units.
+@derive(Copy, Eq)
+priv struct Run {
+    kind: Kind
+    units: u64
+}
+
+/// `count` words of one kind after the piece `before`; piece 0 is the start.
+@derive(Copy)
+priv struct Piece {
+    before: u32
+    count: u32
+    kind: Kind
+}
+
+/// The way to a point: how many old words it has passed, and its last piece.
+@derive(Copy)
+priv struct Way {
+    old: i64
+    last: u32
+}
+
+const NOWHERE: Way = Way { old: -1, last: 0 }
+
+priv fn step(way: Way, kind: Kind, mut pieces: Vec<Piece>) -> Way {
+    let last = pieces[way.last.to_u64()]
+    pieces.push(if way.last > 0 && last.kind == kind { Piece { count: last.count + 1, ..last } } else { Piece { before: way.last, count: 1, kind } })
+    Way { old: way.old + if kind is .Old { 1 } else { 0 }, last: pieces.len().to_u32() - 1 }
+}
+
+/// Goes on over equal words.
+priv fn slide(way: Way, diagonal: i64, old: Vec<u64>, new: Vec<u64>, mut pieces: Vec<Piece>) -> Way {
+    let at = way.old
+    while at < old.len().to_i64() && at - diagonal < new.len().to_i64() && old[at.to_u64()] == new[(at - diagonal).to_u64()] { at += 1 }
+    if at == way.old { return way }
+    pieces.push(Piece { before: way.last, count: (at - way.old).to_u32(), kind: .Both })
+    Way { old: at, last: pieces.len().to_u32() - 1 }
+}
+
+/// Myers' search with jsdiff's choices: of two ways to a point the one further along in the old text
+/// wins, a removal when they tie, and diagonals past an edge are left out. `None` after
+/// `max_steps`.
+priv fn search(old: Vec<u64>, new: Vec<u64>, max_steps: u64) -> Option<Vec<Piece>> {
+    let n = old.len().to_i64()
+    let m = new.len().to_i64()
+    let pieces: Vec<Piece> = [Piece { before: 0, count: 0, kind: .Both }]
+    let first = slide(Way { old: 0, last: 0 }, 0, old, new, mut pieces)
+    if first.old == n && first.old == m { return .Some(path(pieces, first.last)) }
+    let middle = n + m + 1
+    let ways: Vec<Option<Way>> = Vec.filled((middle * 2 + 1).to_u64(), .None)
+    ways[middle.to_u64()] = .Some(first)
+    let low = -middle
+    let high = middle
+    let steps: u64 = 0
+    for edits in 1..=n + m {
+        let k = if low > -edits { low } else { -edits }
+        while k <= if high < edits { high } else { edits } {
+            steps += 1
+            let here = (middle + k).to_u64()
+            let removing = ways[here - 1]
+            let adding = ways[here + 1]
+            ways[here - 1] = .None
+            let can_add = adding is .Some(way) && way.old - k >= 1 && way.old - k <= m
+            let can_remove = removing is .Some(way) && way.old < n
+            if !can_add && !can_remove {
+                ways[here] = .None
+                k += 2
+                continue
+            }
+            let add = adding ?? NOWHERE
+            let remove = removing ?? NOWHERE
+            let adds = can_add && (!can_remove || remove.old < add.old)
+            let way = slide(if adds { step(add, .New, mut pieces) } else { step(remove, .Old, mut pieces) }, k, old, new, mut pieces)
+            let after = way.old - k
+            if way.old >= n && after >= m { return .Some(path(pieces, way.last)) }
+            ways[here] = .Some(way)
+            if way.old >= n && k - 1 < high { high = k - 1 }
+            if after >= m && k + 1 > low { low = k + 1 }
+            k += 2
+        }
+        if steps > max_steps { return .None }
+    }
+    .None
+}
+
+priv fn path(pieces: Vec<Piece>, last: u32) -> Vec<Piece> {
+    let out: Vec<Piece> = []
+    let at = last
+    while at > 0 {
+        out.push(pieces[at.to_u64()])
+        at = pieces[at.to_u64()].before
+    }
+    out.reverse()
+    out
+}
+
+/// What became of `old` in `new`, in order; `None` when they differ too much to compare.
+priv fn compare(old: str, new: str, max_steps: u64) -> Option<Vec<Run>> {
+    let before = words(old)
+    let after = words(new)
+    let known: Map<str, u64> = Map.new()
+    let pieces = search(numbered(before, mut known), numbered(after, mut known), max_steps)?
+    let runs: Vec<Run> = []
+    let i: u64 = 0
+    let j: u64 = 0
+    for piece in pieces {
+        let units: u64 = 0
+        for _ in 0..piece.count {
+            units += js.text.length(if piece.kind is .New { after[j] } else { before[i] })
+            if piece.kind is .New | .Both { j += 1 }
+            if piece.kind is .Old | .Both { i += 1 }
+        }
+        runs.push(Run { kind: piece.kind, units })
+    }
+    .Some(runs)
+}

@@ -1,0 +1,11 @@
+/// The scripts of Script Desk: their SQLite file and every change made to them.
+Package {
+    name: "script_store"
+    /// The tests open real SQLite files.
+    ffi: Ffi { symbols: [] }
+    deps: [
+        Dep { name: "js", source: .Path { path: "../../../../blood/lib/js" } },
+        Dep { name: "script_text", source: .Path { path: "../script_text" } },
+        Dep { name: "sqlite", source: .Path { path: "../../../../blood/lib/sqlite" }, allow_ffi: true },
+    ]
+}

@@ -1,0 +1,58 @@
+namespace script_text
+
+/// One line of `mark_cases.json`: what the TypeScript version, with jsdiff, made of random edits.
+@derive(std.Json)
+priv struct Case {
+    old: str
+    now: str
+    marks: Vec<Mark>
+    followed: Vec<Mark>
+    mark: Mark
+    painted: Vec<Mark>
+    from: u64
+    to: u64
+    raised: CaseRaised
+}
+
+@derive(std.Json)
+priv struct CaseRaised {
+    text: str
+    end: u64
+    marks: Vec<Mark>
+}
+
+test "colours follow, cover and grow as in the TypeScript version" {
+    provide { std.sys.Host } {
+        let cases = std.json.decode<Vec<Case>>(std.sys.Fs.read_text("packages/script-desk/blood/script_text/mark_cases.json")?)?
+        assert cases.len() == 160
+        for c in cases {
+            assert follow(c.marks, c.old, c.now) == c.followed
+            assert paint(c.marks, c.mark) == c.painted
+            let raised = raise(c.old, c.from, c.to, c.marks)
+            assert raised.text == c.raised.text && raised.end == c.raised.end
+            assert raised.marks == c.raised.marks
+        }
+    }
+}
+
+priv fn mark(start: u64, end: u64, color: str) -> Mark { Mark { start, end, color: color.clone() } }
+
+test "uppercasing a selection keeps review colors on the same text when characters expand" {
+    let raised = raise("a ß café z", 2, 8, [mark(2, 3, "red"), mark(4, 8, "green")])
+    assert raised.text == "a SS CAFÉ z"
+    assert raised.end == 9
+    assert raised.marks == [mark(2, 4, "red"), mark(5, 9, "green")]
+}
+
+test "a rewrite too large to compare loses its colours" {
+    let marks = [mark(0, 3, "red")]
+    assert follow_within(marks, "một hai ba bốn", "một năm sáu bảy", 2) == []
+    assert follow(marks, "một hai ba bốn", "một năm sáu bảy") == marks
+}
+
+test "marks have to lie in order, apart and inside the text" {
+    assert fit([mark(0, 2, "red"), mark(2, 5, "green")], 5)
+    assert !fit([mark(0, 3, "red"), mark(2, 5, "green")], 5)
+    assert !fit([mark(2, 2, "red")], 5)
+    assert !fit([mark(2, 6, "red")], 5)
+}

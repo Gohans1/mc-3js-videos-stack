@@ -1,0 +1,54 @@
+namespace sqlite
+
+priv struct Refused { why: str }
+
+test "text comes back as it went in" {
+    provide { Engine } {
+        let db = open(":memory:", 100)?
+        defer db.close()
+        db.run("CREATE TABLE t (id TEXT PRIMARY KEY, n INTEGER, note TEXT)", [])?
+        db.run("INSERT INTO t VALUES (?, ?, ?)", ["đoạn 🩸", "12", "a\nb"])?
+        db.run("INSERT INTO t (id) VALUES (?)", [""])?
+        assert db.rows("SELECT id, n + 1, note FROM t ORDER BY n DESC", [])? == [["đoạn 🩸", "13", "a\nb"], ["", "", ""]]
+        assert db.rows("SELECT id FROM t WHERE id = ?", ["x"])?.is_empty()
+        let failed = try db.run("INSERT INTO t (id) VALUES ('')", [])
+        assert failed is .Err(e) && e.code == 19 && e.message.contains("UNIQUE")
+        assert (try db.run("SELEKT", [])) is .Err(_)
+    }
+}
+
+test "a failed change leaves nothing behind" {
+    provide { Engine } {
+        let db = open(":memory:", 100)?
+        defer db.close()
+        db.run("CREATE TABLE t (id TEXT)", [])?
+        db.writing() { db.run("INSERT INTO t VALUES ('kept')", [])? }?
+        let refused = try db.writing() {
+            db.run("INSERT INTO t VALUES ('lost')", [])?
+            fail Refused { why: "no" }
+        }
+        assert refused is .Err(_)
+        assert db.rows("SELECT id FROM t", [])? == [["kept"]]
+    }
+}
+
+test "two connections share one file, and a writer is waited for" {
+    provide { std.sys.Host, Engine } {
+        let dir = std.r#test.TempDir.with_prefix("mc-films-sqlite-")?
+        defer dir.close_quiet()
+        let path = std.path.join(dir.path(), "đ.sqlite")
+        let one = open(path, 5000)?
+        defer one.close()
+        assert one.rows("PRAGMA journal_mode = WAL", [])? == [["wal"]]
+        one.run("CREATE TABLE t (id TEXT)", [])?
+        let two = open(path, 20)?
+        defer two.close()
+        one.writing() {
+            one.run("INSERT INTO t VALUES ('a')", [])?
+            assert two.rows("SELECT id FROM t", [])?.is_empty()
+            let busy = try two.writing() { two.run("INSERT INTO t VALUES ('b')", [])? }
+            assert busy is .Err(_)
+        }?
+        assert two.rows("SELECT id FROM t", [])? == [["a"]]
+    }
+}

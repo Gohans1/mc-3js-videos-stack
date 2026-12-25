@@ -1,0 +1,86 @@
+/// A JSON object as it stands in the file: its members in order and their JSON text. A save keeps
+/// every member a change does not name, so a field from another version is never lost.
+namespace script_store
+
+pub struct Record {
+    keys: Vec<str> = []
+    values: Vec<str> = []
+}
+
+pub fn Record.read(at: std.json.Cursor) -> Record fails { std.json.Bad } {
+    let out = Record {}
+    let walk = at
+    while walk.next_field()? is .Some(member) { out.put(member.key_str()?, std.bytes.to_str(member.value.raw()?) ?? "null") }
+    out
+}
+
+/// The objects of a JSON list; none for a missing one.
+priv fn records(json: Option<str>) -> Vec<Record> fails { std.json.Bad } {
+    let out: Vec<Record> = []
+    let .Some(text) = json else { return out }
+    let walk = std.json.Cursor.new(text)
+    while walk.next_elem()? is .Some(item) { out.push(Record.read(item)?) }
+    out
+}
+
+/// The JSON of a member; `None` when it is missing or `null`.
+pub fn Record.raw(r: Record, key: str) -> Option<str> {
+    let at = r.keys.find_index({ k => k == key })?
+    if r.values[at] == "null" { .None } else { .Some(r.values[at].clone()) }
+}
+
+/// The text of a member, or empty.
+pub fn Record.text(r: Record, key: str) -> str { r.opt_text(key) ?? "" }
+
+pub fn Record.opt_text(r: Record, key: str) -> Option<str> {
+    let raw = r.raw(key)?
+    (try std.json.Cursor.new(raw).as_str()).ok()
+}
+
+/// A member keeps its place; a new one goes to the end.
+pub fn Record.put(mut r: Record, key: str, move json: str) {
+    if r.keys.find_index({ k => k == key }) is .Some(at) { r.values[at] = json; return }
+    r.keys.push(key.clone())
+    r.values.push(json)
+}
+
+pub fn Record.put_text(mut r: Record, key: str, text: str) { r.put(key, std.json.encode(text)) }
+
+pub fn Record.drop(mut r: Record, key: str) {
+    let .Some(at) = r.keys.find_index({ k => k == key }) else { return }
+    let _ = r.keys.try_remove(at)
+    let _ = r.values.try_remove(at)
+}
+
+/// `{ .. }` built from texts; a missing one is left out.
+priv fn record_of(members: Vec<(str, Option<str>)>) -> Record {
+    let out = Record {}
+    for (key, text) in members { if text is .Some(t) { out.put_text(key, t) } }
+    out
+}
+
+pub fn Record.json(r: Record) -> str {
+    let out = "{"
+    for i in 0..r.keys.len() {
+        if i > 0 { out.push(",") }
+        out.push(std.json.encode(r.keys[i]))
+        out.push(":")
+        out.push(r.values[i])
+    }
+    out.push("}")
+    out
+}
+
+priv fn list_json(items: Vec<Record>) -> str { "[${std.text.join([item.json() for item in items], ",")}]" }
+
+test "members keep their order, their JSON and what nobody knows" {
+    let text = "{\"id\":\"a\",\"odd\":{\"x\":[1,2.50]},\"text\":\"một \\\"hai\\\"\",\"gone\":null,\"on\":false}"
+    let r = Record.read(std.json.Cursor.new(text))?
+    assert r.json() == text
+    assert r.text("text") == "một \"hai\"" && r.text("odd") == "" && r.raw("gone").is_none()
+    r.put_text("text", "ba\n")
+    r.put_text("new", "x")
+    r.drop("on")
+    r.drop("missing")
+    assert r.json() == "{\"id\":\"a\",\"odd\":{\"x\":[1,2.50]},\"text\":\"ba\\n\",\"gone\":null,\"new\":\"x\"}"
+}

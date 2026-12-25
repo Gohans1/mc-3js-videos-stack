@@ -1,0 +1,103 @@
+/// The review colours of one beat.
+namespace script_text
+
+/// Colour on `start..end` of a text, in UTF-16 units as the page and the saved drafts count.
+@derive(std.Json, std.Eq, std.Show)
+pub struct Mark {
+    pub start: u64
+    pub end: u64
+    /// `green` approved, `yellow` unsure, `red` not approved or unchecked.
+    pub color: str
+}
+
+pub fn is_color(name: str) -> bool { name == "green" || name == "yellow" || name == "red" }
+
+/// Neighbours of one colour become one mark.
+priv fn joined(marks: Vec<Mark>) -> Vec<Mark> {
+    let out: Vec<Mark> = []
+    for mark in marks {
+        let last = out.len()
+        if last > 0 && out[last - 1].end == mark.start && out[last - 1].color == mark.color { out[last - 1].end = mark.end } else { out.push(mark.clone()) }
+    }
+    out
+}
+
+/// `marks` with `mark` painted over them.
+pub fn paint(marks: Vec<Mark>, mark: Mark) -> Vec<Mark> {
+    let out: Vec<Mark> = []
+    let placed = false
+    for old in marks {
+        if old.start < mark.start { out.push(Mark { end: std.num.min(old.end, mark.start), ..old.clone() }) }
+        if !placed && old.end > mark.start { out.push(mark.clone()); placed = true }
+        if old.end > mark.end { out.push(Mark { start: std.num.max(old.start, mark.end), ..old.clone() }) }
+    }
+    if !placed { out.push(mark.clone()) }
+    joined(out)
+}
+
+/// The marks of `old` on the words of it that are still in `new`.
+pub fn follow(marks: Vec<Mark>, old: str, new: str) -> Vec<Mark> { follow_within(marks, old, new, MAX_STEPS) }
+
+priv fn follow_within(marks: Vec<Mark>, old: str, new: str, max_steps: u64) -> Vec<Mark> {
+    if old == new || marks.is_empty() { return marks.clone() }
+    let .Some(runs) = compare(old, new, max_steps) else { return [] }
+    let out: Vec<Mark> = []
+    let before: u64 = 0
+    let after: u64 = 0
+    let next: u64 = 0
+    for run in runs {
+        if !(run.kind is .New) {
+            let end = before + run.units
+            while next < marks.len() && marks[next].start < end {
+                let mark = marks[next].clone()
+                if run.kind is .Both {
+                    let from = std.num.max(mark.start, before) - before
+                    out.push(Mark { start: after + from, end: after + std.num.min(mark.end - before, run.units), color: mark.color.clone() })
+                }
+                if mark.end > end { break }
+                next += 1
+            }
+            before = end
+        }
+        if !(run.kind is .Old) { after += run.units }
+    }
+    joined(out)
+}
+
+/// A text with part of it in capitals: where that part ends now, and the marks on the same letters.
+pub struct Raised {
+    pub text: str
+    pub end: u64
+    pub marks: Vec<Mark>
+}
+
+pub fn raise(text: str, start: u64, end: u64, marks: Vec<Mark>) -> Raised {
+    let from = js.text.byte_at(text, start)
+    let to = js.text.byte_at(text, end)
+    let chosen = text[from..to].clone()
+    let capitals = js.text.upper(chosen)
+    let raised = js.text.length(capitals)
+    let place = start + raised
+    let moved: Vec<Mark> = []
+    for mark in marks {
+        moved.push(Mark { start: shifted(mark.start, start, end, place, chosen), end: shifted(mark.end, start, end, place, chosen), color: mark.color.clone() })
+    }
+    Raised { text: "${text[..from]}$capitals${text[to..]}", end: place, marks: moved }
+}
+
+/// Where `at` is after the capitals: `end` became `place`.
+priv fn shifted(at: u64, start: u64, end: u64, place: u64, chosen: str) -> u64 {
+    if at <= start { return at }
+    if at >= end { return at - end + place }
+    start + js.text.length(js.text.upper(js.text.take(chosen, at - start)))
+}
+
+/// Whether `marks` lie in order, apart and inside a text of `length` units.
+pub fn fit(marks: Vec<Mark>, length: u64) -> bool {
+    let last: u64 = 0
+    for mark in marks {
+        if mark.start < last || mark.end <= mark.start || mark.end > length { return false }
+        last = mark.end
+    }
+    true
+}

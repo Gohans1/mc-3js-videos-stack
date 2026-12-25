@@ -1,0 +1,152 @@
+/// What a request may ask for. A wrong one is refused here, before any script is read.
+namespace script_store
+
+/// `field` names what is wrong, for the command line; the page shows one general message.
+pub struct Invalid { pub field: str }
+
+pub struct NewScript {
+    pub title: str
+    pub text: str
+}
+
+pub struct Segment {
+    beat: str
+    text: str
+}
+
+pub enum Change {
+    Add { text: str, marks: Option<Vec<script_text.Mark>> }
+    Edit { beat: str, text: str, marks: Option<Vec<script_text.Mark>> }
+    Highlight { beat: str, mark: script_text.Mark }
+    ClearHighlights { beat: str }
+    Draft { name: str, segments: Vec<Segment> }
+    Use { beat: str, draft: str }
+    Note { beat: str, text: str, excerpt: Option<str> }
+    Resolve { note: str }
+    Snapshot { name: str }
+    Propose { beat: str, base: str, text: str, reason: Option<str> }
+    Review { proposal: str, accept: bool }
+    Remove { target: Target }
+}
+
+pub enum Target {
+    Beat { id: str }
+    Draft { id: str }
+    Note { id: str }
+    Proposal { id: str }
+    Snapshot { id: str }
+    /// The text one draft has for one beat.
+    Variant { beat: str, draft: str }
+}
+
+const LONGEST_NAME: u64 = 120
+const LONGEST_TEXT: u64 = 100_000
+
+priv fn member(v: std.json.Value, key: str) -> str fails { Invalid } {
+    if v.get_view(key) is .Some(found) && found.as_str() is .Some(text) { return text }
+    fail Invalid { field: key.clone() }
+}
+
+/// Trimmed, and 1 to `longest` characters.
+priv fn words_of(v: std.json.Value, key: str, longest: u64) -> str fails { Invalid } {
+    let text = js.text.trim(member(v, key)?)
+    if text.is_empty() || js.text.length(text) > longest { fail Invalid { field: key.clone() } }
+    text
+}
+
+pub fn name_of(v: std.json.Value, key: str) -> str fails { Invalid } { words_of(v, key, LONGEST_NAME)? }
+
+priv fn text_of(v: std.json.Value, key: str) -> str fails { Invalid } { words_of(v, key, LONGEST_TEXT)? }
+
+/// A UUID of any version.
+pub fn id_of(v: std.json.Value, key: str) -> str fails { Invalid } {
+    let id = member(v, key)?
+    let version = try { std.Uuid.parse(id)?.version() } catch { std.Malformed { .. } => 0 }
+    if version == 0 || version > 8 { fail Invalid { field: key.clone() } }
+    id
+}
+
+/// A whole number from 0.
+pub fn count_of(v: std.json.Value, key: str) -> u64 fails { Invalid } {
+    let n = if v.get_view(key) is .Some(found) { found.as_f64() ?? -1.0 } else { -1.0 }
+    if n < 0.0 || n != n.floor() || n > 9007199254740991.0 { fail Invalid { field: key.clone() } }
+    n.to_u64()
+}
+
+priv fn mark_of(v: std.json.Value) -> script_text.Mark fails { Invalid } {
+    let mark = script_text.Mark { start: count_of(v, "start")?, end: count_of(v, "end")?, color: member(v, "color")? }
+    if mark.end == 0 { fail Invalid { field: "end" } }
+    if !script_text.is_color(mark.color) { fail Invalid { field: "color" } }
+    mark
+}
+
+priv fn has(v: std.json.Value, key: str) -> bool { v.get_view(key).is_some() }
+
+priv fn marks_of(v: std.json.Value) -> Option<Vec<script_text.Mark>> fails { Invalid } {
+    if !has(v, "highlights") { return .None }
+    let out: Vec<script_text.Mark> = []
+    for item in list_of(v, "highlights")? { out.push(mark_of(item)?) }
+    .Some(out)
+}
+
+priv fn list_of(v: std.json.Value, key: str) -> Vec<std.json.Value> fails { Invalid } {
+    let out: Vec<std.json.Value> = []
+    let .Some(found) = v.get_view(key) else { fail Invalid { field: key.clone() } }
+    if !found.is_array() { fail Invalid { field: key.clone() } }
+    for i in 0..found.len() { if found.at_view(i) is .Some(item) { out.push(item.clone()) } }
+    out
+}
+
+pub fn read_new(v: std.json.Value) -> NewScript fails { Invalid } { NewScript { title: name_of(v, "title")?, text: text_of(v, "text")? } }
+
+pub fn read_change(v: std.json.Value) -> Change fails { Invalid } {
+    match member(v, "type")? {
+        "add" => .Add { text: text_of(v, "text")?, marks: marks_of(v)? }
+        "edit" => .Edit { beat: id_of(v, "beatId")?, text: text_of(v, "text")?, marks: marks_of(v)? }
+        "highlight" => .Highlight { beat: id_of(v, "beatId")?, mark: mark_of(v)? }
+        "clearHighlights" => .ClearHighlights(id_of(v, "beatId")?)
+        "draft" => {
+            let segments: Vec<Segment> = []
+            for item in list_of(v, "segments")? { segments.push(Segment { beat: id_of(item, "beatId")?, text: text_of(item, "text")? }) }
+            if segments.is_empty() { fail Invalid { field: "segments" } }
+            .Draft { name: name_of(v, "name")?, segments }
+        }
+        "use" => .Use { beat: id_of(v, "beatId")?, draft: id_of(v, "draftId")? }
+        "note" => {
+            let excerpt: Option<str> = if has(v, "excerpt") { .Some(member(v, "excerpt")?) } else { .None }
+            if excerpt is .Some(text) && js.text.length(text) > LONGEST_TEXT { fail Invalid { field: "excerpt" } }
+            .Note { beat: id_of(v, "beatId")?, text: text_of(v, "text")?, excerpt }
+        }
+        "resolve" => .Resolve(id_of(v, "noteId")?)
+        "snapshot" => .Snapshot(name_of(v, "name")?)
+        "propose" => .Propose {
+            beat: id_of(v, "beatId")?
+            base: text_of(v, "baseText")?
+            text: text_of(v, "text")?
+            reason: if has(v, "reason") { .Some(text_of(v, "reason")?) } else { .None }
+        }
+        "review" => {
+            let .Some(accept) = v.get_view("accept") else { fail Invalid { field: "accept" } }
+            let .Some(yes) = accept.as_bool() else { fail Invalid { field: "accept" } }
+            .Review { proposal: id_of(v, "proposalId")?, accept: yes }
+        }
+        "remove" => {
+            let .Some(target) = v.get_view("target") else { fail Invalid { field: "target" } }
+            .Remove(target_of(target)?)
+        }
+        _ => fail Invalid { field: "type" }
+    }
+}
+
+priv fn target_of(v: std.json.Value) -> Target fails { Invalid } {
+    match member(v, "kind")? {
+        "beat" => .Beat(id_of(v, "id")?)
+        "draft" => .Draft(id_of(v, "id")?)
+        "note" => .Note(id_of(v, "id")?)
+        "proposal" => .Proposal(id_of(v, "id")?)
+        "snapshot" => .Snapshot(id_of(v, "id")?)
+        "variant" => .Variant { beat: id_of(v, "beatId")?, draft: id_of(v, "draftId")? }
+        _ => fail Invalid { field: "kind" }
+    }
+}
+
