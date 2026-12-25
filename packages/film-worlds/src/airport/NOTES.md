@@ -1255,7 +1255,7 @@ A real coast: St. Petersburg, Florida, from US government data in the public dom
 - Bakes the light of airport areas (Blender Cycles on the GPU). Run inside a film that has the airport pack installed: bun ../../packages/film-worlds/tools/bake-airport.mjs security baggage [--size 4096] [--samples 256] [--times day,sunset,night]
 - **times** One run can bake one time of day, so that long work can be cut into short pieces. When a fixed thing has changed, all older maps of the area go and daylight has to come first: it holds the layout the others share.
 - Blender gets half the processor threads, to leave the machine usable.
-- An area is packed again only when a source or asset is newer than its pack in renders/. The Blender part keeps its samples in renders/bake/ after every piece of 16, so an interrupted bake goes on from there.
+- An area is packed again only when a source or asset is newer than its pack in renders/. The Blender part keeps its samples in renders/bake/ after every piece of 128, so an interrupted bake goes on from there.
 - **run** Limits are generous: on a shared machine a job may be paused for a while.
 - The page only measures geometry, so it runs without the graphics card and its queue.
 

@@ -102,7 +102,7 @@ function bake(area) {
     if (!existsSync(report)) throw new Error(text.slice(-3000));
     for (const f of globSync(`${kept.replaceAll("\\", "/")}.*`)) rmSync(f);
     const r = JSON.parse(readFileSync(report, "utf8"));
-    console.log(`${area}${state.suffix}: ${/baked in .*/.exec(text)?.[0]}, mean ${r.mean.toFixed(3)}, p95 ${r.p95.toFixed(3)}`);
+    console.log(`${area}${state.suffix}: ${text.match(/goes on after \d+|\d+ samples after \d+ s|baked in .*/g)?.join(", ")}, mean ${r.mean.toFixed(3)}, p95 ${r.p95.toFixed(3)}`);
     if (index === 0) mean = r.mean;
   }
   const text = new TextEncoder().encode(JSON.stringify({ meshes: laid.records, mean }));

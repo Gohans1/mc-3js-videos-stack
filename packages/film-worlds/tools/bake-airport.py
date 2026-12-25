@@ -95,8 +95,8 @@ prefs.get_devices()
 for d in prefs.devices:
     d.use = d.type == "OPTIX"
 scene.cycles.device = "GPU"
-PASS = 16
-scene.cycles.samples = PASS
+PASS = 128
+scene.render.use_persistent_data = True
 scene.cycles.max_bounces = scene.cycles.diffuse_bounces = 6
 scene.cycles.sample_clamp_indirect = 8
 
@@ -152,20 +152,22 @@ started = time.time()
 
 
 def gather(name, light):
-    """Bakes in passes of PASS samples and keeps their mean on disk, so an interrupted bake goes on where it was."""
+    """Bakes at most PASS samples at a time and keeps their mean on disk, so an interrupted bake goes on where it was."""
     kept = f'{job["kept"]}.{name}.npy'
     mean, done = np.zeros((size * size, 3), np.float32), 0
     if os.path.exists(kept):
         with open(kept, "rb") as f:
             done, mean = int(np.load(f)), np.load(f)
-        print(f"{name}: goes on after {done * PASS} samples", flush=True)
+        print(f"{name}: goes on after {done} samples", flush=True)
     pixels = np.empty(size * size * 4, np.float32)
-    while done * PASS < job["samples"]:
+    while done < job["samples"]:
+        scene.cycles.samples = n = min(PASS, job["samples"] - done)
         scene.cycles.seed = done
         bpy.ops.object.bake(type="DIFFUSE", pass_filter=light, use_clear=True)
         image.pixels.foreach_get(pixels)
-        mean += (pixels.reshape(-1, 4)[:, :3] - mean) / (done + 1)
-        done += 1
+        done += n
+        mean += (pixels.reshape(-1, 4)[:, :3] - mean) * (n / done)
+        print(f"{name}: {done} samples after {time.time() - started:.0f} s", flush=True)
         with open(kept + ".new", "wb") as f:
             np.save(f, done)
             np.save(f, mean)
