@@ -329,16 +329,6 @@
   },
   {
     "reason": "A part of the scenes named in seen_in, which draw it in place.",
-    "seen_in": "real-actor/ik/",
-    "exports": [
-      {
-        "file": "real-actor/src/ik.ts",
-        "names": ["arcAboutShoulder", "auditArmAnatomy", "balanceHips", "bendBone", "betweenHands", "boneBasis", "bowHead", "clampKneesToFloor", "clampShinsToFloor", "inHand", "keepFeet", "keepHung", "keepNeck", "legReach", "matrixWorldTurn", "offsetOn", "onBone", "onShoulder", "openHand", "orientTwoPoint", "palmTo", "pinchFrame", "poseHandFingers", "poseTextingThumbs", "seatGripInParentSpace"]
-      }
-    ]
-  },
-  {
-    "reason": "A part of the scenes named in seen_in, which draw it in place.",
     "seen_in": "real-actor/perform/",
     "exports": [
       {
@@ -486,6 +476,10 @@
         "names": ["cloneEyeMaterial", "cloneRealisticEyes", "disposeRealisticEyesHandle", "getRealisticEyesHandle", "hasEyeMaterialRecord", "isInsideAlmondEyeCutout", "rebindSwappedEyesHandle"]
       },
       {
+        "file": "real-actor/src/lion.ts",
+        "names": ["releaseLionTextures"]
+      },
+      {
         "file": "real-actor/src/noise.ts",
         "names": ["releaseGltfAssets"]
       },
@@ -504,18 +498,18 @@
     ]
   },
   {
-    "reason": "Needs a model that is on no shelf here. It dresses or moves a cast built with real-cast.",
-    "seen_in": "",
+    "reason": "A part of the scenes named in seen_in, which draw it in place.",
+    "seen_in": "real-actor/characters/",
     "exports": [
       {
         "file": "real-actor/src/characters.ts",
-        "names": ["ActorClipPlayer", "actorBoneAt", "actorHand", "atHomeSpec", "bendActor", "bilateralFace", "forearmBandage", "gentleSmile", "hideCoatFur", "keepActorFeet", "kurtaHidePaint", "learnActorGaze", "lookAtActor", "meshOf", "moveActorHips", "onActorThigh", "petAnimalPose", "putActor", "sitActor", "startledFear", "tannedFace", "teachActor", "weatheredFace"]
+        "names": ["atHomeSpec", "forearmBandage", "hideCoatFur", "kurtaHidePaint", "meshOf", "tannedFace", "weatheredFace"]
       }
     ]
   },
   {
-    "reason": "Needs a model that is on no shelf here. It moves a lion's or a wolf's face.",
-    "seen_in": "",
+    "reason": "A part of the scenes named in seen_in, which draw it in place.",
+    "seen_in": "real-actor/lion/",
     "exports": [
       {
         "file": "real-actor/src/fur.ts",
@@ -524,44 +518,40 @@
     ]
   },
   {
-    "reason": "Needs a model that is on no shelf here. It moves a lion, wolf or corgi.",
-    "seen_in": "",
+    "reason": "A part of the scenes named in seen_in, which draw it in place.",
+    "seen_in": "real-actor/canine/",
     "exports": [
-      {
-        "file": "real-actor/src/canine.ts",
-        "names": ["twinCanine"]
-      },
-      {
-        "file": "real-actor/src/lion.ts",
-        "names": ["mouthOfLion", "releaseLionTextures"]
-      },
       {
         "file": "real-actor/src/quadruped.ts",
-        "names": ["QuadrupedClipPlayer", "QuadrupedRig", "createQuadrupedRig", "groundPaws", "poseCanine", "twitch"]
+        "names": ["QuadrupedClipPlayer", "QuadrupedRig", "createQuadrupedRig", "twitch"]
+      }
+    ]
+  },
+  {
+    "reason": "Loads Mixamo files, one motion in each, and no shelf here holds one. The players it feeds have scenes.",
+    "seen_in": "real-actor/",
+    "exports": [
+      {
+        "file": "real-actor/src/characters.ts",
+        "names": ["teachActor"]
       },
       {
-        "file": "real-actor/src/travel/index.ts",
-        "names": ["travel"]
+        "file": "real-actor/src/dance-outro.ts",
+        "names": ["danceOutroActs"]
       }
     ]
   },
   {
-    "reason": "Needs a model that is on no shelf here. It takes clothes exported with tailor.py.",
+    "reason": "The studio's own buttons and store switch it, and it draws over the studio's page.",
     "seen_in": "",
     "exports": [
       {
-        "file": "real-actor/src/garment.ts",
-        "names": ["dress", "wardrobeOf"]
-      }
-    ]
-  },
-  {
-    "reason": "Needs a model that is on no shelf here. models/coconut-palm.glb.",
-    "seen_in": "",
-    "exports": [
+        "file": "live-studio/app/picture/nightvision.ts",
+        "names": ["nightVision"]
+      },
       {
-        "file": "film-props/src/coastal-kit.ts",
-        "names": ["loadCoconutPalmSpecies"]
+        "file": "live-studio/app/picture/preview-monitor.ts",
+        "names": ["drawPreviewMonitor", "renderWithMonitor"]
       }
     ]
   },
@@ -580,6 +570,10 @@
       {
         "file": "film-kit/src/lens.ts",
         "names": ["PRIMES", "blurPx", "clampFov", "distanceToFill", "dofParams", "dollyZoom", "frameSubject", "hfovOf", "mmOf", "nearestPrime", "shotSize", "vfovOf"]
+      },
+      {
+        "file": "film-physics/src/play.ts",
+        "names": ["matchesEventFilter", "verifyRewind"]
       },
       {
         "file": "film-props/src/coastal-kit.ts",
@@ -655,7 +649,7 @@
       },
       {
         "file": "film-stage/src/hdri-sun.ts",
-        "names": ["halfFloats", "hdrSun", "hdriSun", "keyEdit", "splitSun", "unclippedHdr"]
+        "names": ["hdrSun", "keyEdit"]
       },
       {
         "file": "film-stage/src/lighting-craft.ts",
@@ -726,6 +720,18 @@
         "names": ["validateVehicleTrips"]
       },
       {
+        "file": "live-studio/render/pops-picture.ts",
+        "names": ["pictureTest"]
+      },
+      {
+        "file": "live-studio/render/seen.ts",
+        "names": ["seenCheck"]
+      },
+      {
+        "file": "live-studio/render/target.ts",
+        "names": ["findTarget", "inside", "labelOf", "pairOf", "targetHelp"]
+      },
+      {
         "file": "real-actor/src/actor-fx.ts",
         "names": ["bakeModalWindTrack"]
       },
@@ -744,6 +750,10 @@
       {
         "file": "real-actor/src/face.ts",
         "names": ["mouthFromCues"]
+      },
+      {
+        "file": "real-actor/src/ik.ts",
+        "names": ["auditArmAnatomy"]
       },
       {
         "file": "real-actor/src/puppet.ts",

@@ -14,9 +14,11 @@ import {
 } from "film-stage/nature";
 import { drawScene } from "golden/side";
 import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
-import { area, checker, daySky, each, eachTime, floor, frameOn, look, mesh, plain, room, showcase, sunlight, v, type V3 } from "../kit";
+import { area, checker, daySky, each, eachTime, floor, frameOn, look, mesh, plain, room, showcase, sunlight, swatch, v, type V3 } from "../kit";
 import type { Scene, Stage } from "../stage";
+import { bird as birdShape, standInFor, stick, swinging } from "../stand-in";
 
 const nature = area("film-stage", "nature");
 const grass = area("film-stage", "grass");
@@ -38,15 +40,33 @@ async function outside({ scene, camera, renderer }: Stage, from: V3, at: V3, fov
 
 /** Checked ground maps, so no texture library is needed. */
 const layer = (light: string, dark: string, tile = 1.5): TerrainLayerSpec => {
-  const flat = (color: string) => {
-    const texture = checker(1, 8, color, color);
-    texture.colorSpace = THREE.NoColorSpace;
-    (texture.image as HTMLCanvasElement).getContext("2d")!.fillStyle = color;
-    (texture.image as HTMLCanvasElement).getContext("2d")!.fillRect(0, 0, 8, 8);
-    return texture;
-  };
+  const flat = (color: string) => swatch(color, THREE.NoColorSpace);
   return { tile, textures: { diffuse: checker(6, 256, light, dark), normal: flat("#8080ff"), arm: flat("#ffc800") } };
 };
+
+/** The preset's own colours, sizes and strengths over checked maps in place of its photographed ones. */
+const worn = ([dry, wet, cover]: readonly [TerrainLayerSpec, TerrainLayerSpec, TerrainLayerSpec]) => {
+  const over = (preset: TerrainLayerSpec, light: string, dark: string): TerrainLayerSpec => ({ ...preset, folder: undefined, textures: layer(light, dark).textures });
+  return [over(dry, "#d9c69a", "#bda878"), over(wet, "#a08a68", "#857052"), over(cover, "#7d8a52", "#636f3e")] as const;
+};
+
+/** Bark, leaves and pods of both mangroves at three levels of detail, named as the model names them. */
+function mangroves() {
+  const grove = new THREE.Group();
+  for (const [kind, tall, wide] of [["red", 9, 2.6], ["tall", 13.7, 1.9]] as const)
+    for (const level of [0, 1, 2]) {
+      const roots = Array.from({ length: 6 }, (_, i): V3 => [Math.cos(i * 1.05) * 1.3, 0, Math.sin(i * 1.05) * 1.3]);
+      const bark = mergeGeometries([stick([0, 1.2, 0], [0.2, tall * 0.7, 0], 0.22, 0.09), ...roots.map((foot) => stick(foot, [0, 1.6, 0], 0.05, 0.08))]);
+      const leaves = mergeGeometries([0, 1, 2, 3, 4].map((i) => new THREE.IcosahedronGeometry(wide * (0.55 + 0.1 * i), 4 - level).translate(Math.cos(i * 2.4) * wide * 0.5, tall * (0.62 + 0.07 * i), Math.sin(i * 2.4) * wide * 0.5)));
+      const pods = mergeGeometries([0, 1, 2].map((i) => stick([Math.cos(i * 2) * wide * 0.8, tall * 0.62, Math.sin(i * 2) * wide * 0.8], [Math.cos(i * 2) * wide * 0.8, tall * 0.57, Math.sin(i * 2) * wide * 0.8], 0.03, 0.015)));
+      for (const [part, geometry, colour] of [["bark", bark, 0x8d7a63], ["leaf", leaves, 0x56782f], ["pod", pods, 0x6d7a33]] as const) {
+        const made = mesh(geometry, plain(colour, 0.85));
+        made.name = `${kind}_L${level}_${part}`;
+        grove.add(made);
+      }
+    }
+  return grove;
+}
 
 /** A leaf cut from a canvas, the shape every leaf material expects. */
 function leafMap() {
@@ -135,7 +155,7 @@ export const scenes: Scene[] = [
     const woods = buildImpostorForest(stage.renderer, subjects, trees, { atlas, fadeStart: 0, fadeEnd: 0.1 });
     stage.scene.add(woods.group, floor(plain(0x6d7d4a, 0.95), 60));
     return eachTime(stage, woods.update);
-  }),
+  }, [0, 1.5]),
   octahedral("forest", ["bakeOctahedralImpostorAtlas", "buildOctahedralImpostorForest"], async (stage) => {
     await outside(stage, [0, 4, 13], [0, 1.5, 0]);
     const atlas = bakeOctahedralImpostorAtlas(stage.renderer, subject(), { grid: 8, tile: 96 });
@@ -188,11 +208,13 @@ export const scenes: Scene[] = [
     showcase(stage, mesh(createSingleLeaves(new THREE.IcosahedronGeometry(1, 3), { seed: 2, targetCount: 300, sizeRange: [0.15, 0.3] }), new THREE.MeshStandardMaterial({ map: leafMap(), alphaTest: 0.4, side: THREE.DoubleSide }))),
   ),
   nature("mangroves", ["loadMangroves"], async (stage) => {
+    await standInFor("models/mangrove-lods.glb", mangroves());
     const grove = await loadMangroves();
-    await outside(stage, [0, 3, 12], [0, 2, 0]);
-    stage.scene.add(plantSpecies(grove.red, spots(5, 8, 0), "red"), plantSpecies(grove.tall, spots(3, 10, 0), "tall"));
+    await outside(stage, [0, 5, 26], [0, 6, 0], 40);
+    const row = (depth: number) => [0, 1, 2].map((lod) => ({ x: (lod - 1) * 8, y: 0, z: depth, turn: lod, size: 1, lod }));
+    stage.scene.add(plantSpecies(grove.red, row(0), "red"), plantSpecies(grove.tall, row(-9), "tall"), floor(plain(0x6b5b46, 0.95), 80));
     return eachTime(stage, (t) => grove.update(t, 1));
-  }),
+  }, [0, 1.4]),
   nature("river", ["createRiverWater", "createBedTexture", "axisSteps", "tensorGrid"], async (stage) => {
     await outside(stage, [0, 3, 7], [0, 0, -1]);
     const extent = { x: [-10, 10] as [number, number], z: [-10, 10] as [number, number] };
@@ -210,7 +232,7 @@ export const scenes: Scene[] = [
   ...each(Object.keys(TROPICAL_GROUND_PRESETS) as (keyof typeof TROPICAL_GROUND_PRESETS)[], (id) =>
     nature(`tropical-ground/${id}`, ["createLayeredTerrain", "TROPICAL_GROUND_PRESETS"], async (stage) => {
       await outside(stage, [0, 1.5, 4.6], [0, 0, 0]);
-      const terrain = await createLayeredTerrain({ ...TROPICAL_GROUND_PRESETS[id], xs: steps(10, 0.25), zs: steps(10, 0.25), heightAt: hills, waterLevel: -0.25 });
+      const terrain = await createLayeredTerrain({ ...TROPICAL_GROUND_PRESETS[id], xs: steps(10, 0.25), zs: steps(10, 0.25), heightAt: hills, waterLevel: -0.25, layers: worn(TROPICAL_GROUND_PRESETS[id].layers), coverAt: (x) => (x > 1.5 ? 1 : 0) });
       stage.scene.add(terrain.mesh);
     }),
   ),
@@ -306,13 +328,29 @@ export const scenes: Scene[] = [
     return showcase(stage, mesh(createTaperedTube(curve, 40, 16, 0.25, (u) => 1 - 0.85 * u), plain(0x7a5636, 0.9)));
   }),
 
-  bird("standing-crows", ["createStandingCrows", "BIRD_ASSETS"], async (stage) => showcase(stage, (await createStandingCrows({ count: 2 })).group)),
+  bird("standing-crows", ["createStandingCrows", "BIRD_ASSETS"], async (stage) => {
+    await standInFor("models/crow.glb", birdShape(0x3a3f4a));
+    const { group, crows } = await createStandingCrows({ count: 2 });
+    const pose = (t: number) => crows.forEach((crow, i) => crow.pose(i * 0.3 - 0.15, 0, 0, i * 0.9 - 0.3, t));
+    pose(0.9);
+    await showcase(stage, group);
+    stage.scene.add(floor(plain(0x9a917f), 6));
+    return eachTime(stage, pose);
+  }, [0.2, 0.9]),
   bird("flying-crow", ["createFlyingCrow"], async (stage) => {
+    const wings = birdShape(0x3a3f4a, { legs: 0 });
+    wings.animations = [swinging("Fly", 0.8, { WingL: [0.7], WingR: [-0.7] }, [0, 0, 1])];
+    await standInFor("models/bird-crow.glb", wings);
     const crow = await createFlyingCrow();
     await showcase(stage, crow.group);
     return eachTime(stage, crow.update);
-  }, [0, 0.3]),
-  bird("egrets", ["createEgrets"], async (stage) => showcase(stage, (await createEgrets({ spots: [{ x: 0, z: 0, yaw: 0.4, tall: 0.9 }], groundAt: () => 0 })).group)),
+  }, [0.2, 0.55]),
+  bird("egrets", ["createEgrets"], async (stage) => {
+    await standInFor("models/great-egret.glb", birdShape(0x8a8a86, { legs: 0.7, neck: 0.5 }));
+    const { group } = await createEgrets({ spots: [{ x: 0, z: 0, yaw: 0.4, tall: 0.9 }, { x: 0.7, z: -0.4, yaw: -0.9, tall: 0.75 }], groundAt: () => 0 });
+    await showcase(stage, group);
+    stage.scene.add(floor(plain(0x8a7f66), 6));
+  }),
   bird("distant-flock", ["createDistantBirdFlock"], (stage) => {
     const flock = createDistantBirdFlock({ count: 12, seed: 3, origin: [0, 0, 0], speed: [2, 0, 0], color: 0x1b1f24 });
     stage.scene.background = new THREE.Color(0xb9cbd8);

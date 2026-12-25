@@ -3,8 +3,9 @@ import { preloadPropTextures } from "film-props/materials";
 import * as THREE from "three";
 
 import { area, checker, each, eachTime, mesh, onBall, plain, v, yard } from "../kit";
-import { shelf } from "../shelf";
+import { display, shelf } from "../shelf";
 import type { Scene } from "../stage";
+import { standInFor, stick } from "../stand-in";
 
 const cloth = shelf("film-props/cloth", () => import("film-props/cloth"), preloadPropTextures);
 const coast = shelf("film-props/coastal-kit", () => import("film-props/coastal-kit"), preloadPropTextures);
@@ -44,6 +45,19 @@ const excavator = () =>
     mesh(new THREE.BoxGeometry(0.6, 0.5, 0.5), plain(0x55585c), [0.2, 1.4, 3.2]),
   );
 
+/** Trunk and fronds, with the material names of the real palm: the loader picks their colours by name. */
+function palm() {
+  const named = (name: string, color: number) => Object.assign(plain(color, 0.8), { name, side: THREE.DoubleSide });
+  const leaf = named("Tree_2Mat", 0x6f9440);
+  const fronds = Array.from({ length: 11 }, (_, i) => mesh(
+    new THREE.PlaneGeometry(0.5, 2.6, 2, 10).rotateX(-Math.PI / 2).translate(0, 0, 1.3),
+    leaf,
+    [0.5, 5.6, 0],
+  ));
+  fronds.forEach((frond, i) => frond.rotation.set(0.15 + (i % 3) * 0.28, i * 2.4, 0, "YXZ"));
+  return new THREE.Group().add(mesh(stick([0, 0, 0], [0.5, 5.6, 0], 0.17, 0.09), named("Tree_0Mat", 0x937c60)), ...fronds);
+}
+
 const dressed = (set: { map: THREE.Texture; normal: THREE.Texture; rough?: THREE.Texture }) =>
   new THREE.MeshStandardMaterial({ map: set.map, normalMap: set.normal, roughnessMap: set.rough ?? null });
 
@@ -77,6 +91,15 @@ export const scenes: Scene[] = [
   cloth("createConformalTape", { args: () => [0.4, 0.05], from: [0.3, 0.3, 1] }),
   cloth("createWovenDrape", { act: (made, t) => made.update(t), times: [0, 1.2] }),
 
+  area("film-props", "coastal-kit")("loadCoconutPalmSpecies", ["loadCoconutPalmSpecies"], async (stage) => {
+    await standInFor("golden-palm/models/coconut-palm.glb", palm());
+    const { loadCoconutPalmSpecies } = await import("film-props/coastal-kit");
+    const { plantSpecies } = await import("film-stage/nature");
+    const { species, materials } = await loadCoconutPalmSpecies("golden-palm");
+    const trees = [-2.4, 0.4, 2.8].map((x, i) => ({ x, y: 0, z: i * -1.5, turn: i * 2, size: 1 - i * 0.12, lod: 0 }));
+    await display(stage, plantSpecies(species, trees, "palms"), { from: [0.2, 0.1, 1], room: 0.8 });
+    return eachTime(stage, (t) => materials.forEach((material) => material.update(t, 1)));
+  }, [0, 1.4]),
   coast("createProceduralPalmSpecies", { args: () => [[]] }),
   coast("createProceduralMangroveSpecies", { args: () => [[]] }),
   coast("createShoreFinds"),

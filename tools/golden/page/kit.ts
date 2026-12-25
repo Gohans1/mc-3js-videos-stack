@@ -47,6 +47,8 @@ export function boundsOf(object: THREE.Object3D): THREE.Box3 {
   object.traverseVisible((child) => {
     const mesh = child as THREE.InstancedMesh & THREE.SkinnedMesh;
     if (!mesh.geometry) return;
+    // Strands of fur grow in the shader; their bounds say nothing.
+    if (mesh.isSkinnedMesh && (mesh.geometry as unknown as THREE.InstancedBufferGeometry).isInstancedBufferGeometry) return;
     if (mesh.isInstancedMesh || mesh.isSkinnedMesh) {
       mesh.computeBoundingBox();
       own.copy(mesh.boundingBox!);
@@ -209,6 +211,19 @@ export function checker(cells = 8, size = 256, light = "#ebe1d2", dark = "#20263
   pen.fillRect(0, 0, step, step);
   const texture = new THREE.CanvasTexture(sheet);
   texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  return texture;
+}
+
+/** A small texture of one colour. */
+export function swatch(color: string, colorSpace: THREE.ColorSpace = THREE.SRGBColorSpace) {
+  const sheet = document.createElement("canvas");
+  sheet.width = sheet.height = 8;
+  const pen = sheet.getContext("2d")!;
+  pen.fillStyle = color;
+  pen.fillRect(0, 0, 8, 8);
+  const texture = new THREE.CanvasTexture(sheet);
+  texture.colorSpace = colorSpace;
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   return texture;
 }

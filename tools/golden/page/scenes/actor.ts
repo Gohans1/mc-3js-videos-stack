@@ -1,100 +1,35 @@
 import { applyFabricWeave, applyWetSkinAndRain, bakeFabricWeaveNormalMap, createColdBreath } from "real-actor/actor-fx";
 import { createCrossedArmsHeadShake, createCryingToAngryDeskSlam, createFeetOnDeskPhoneCall } from "real-actor/beats";
-import { castCanine, corgiAction, wolfAction } from "real-actor/canine";
-import { castHuman, CHARACTER_PRESETS } from "real-actor/characters";
+import { castHuman, CHARACTER_PRESETS, type PersonSpec } from "real-actor/characters";
 import { bakeVatActor, buildCrowd, createVatCrowd } from "real-actor/crowd";
-import { CROCODILE_TONES, loadCrocodile } from "real-actor/crocodile";
-import { danceOutroActs, danceOutroCues } from "real-actor/dance-outro";
+import { danceOutroActsFrom, danceOutroCues, danceOutroFace } from "real-actor/dance-outro";
 import { addGrin, ARKIT_EXPRESSIONS, chatterVisemes, EXPRESSION_PRESET_IDS, gazeWeights } from "real-actor/expressions";
 import { applyRealisticEyes, attachShapedEyeCutout, buildEyeLidBevelRibbon, buildUpperLashCards, swapRealisticEyes } from "real-actor/eyes";
 import { setFace } from "real-actor/face";
 import { createFootShadowTexture, footShadows } from "real-actor/foot-shadow";
-import { applyHandPose, buildFingerRig, FORTNITE_DANCE_IDS, FORTNITE_DANCES, fortniteDanceClip, fortniteDanceFace, HAND_POSES, type HandPoseName } from "real-actor/fortnite-dances";
+import { applyHandPose, buildFingerRig, FORTNITE_DANCE_IDS, fortniteDanceClip, fortniteDanceFace, HAND_POSES, type HandPoseName } from "real-actor/fortnite-dances";
 import { hairCardsToStrands, metricSkin, scatterFurCoat, setFurPixelScale, setFurTime, setFurWind } from "real-actor/fur";
 import { applyRealisticHair, combHair, configureHairTransparency, dullScalp, frayRoots, groomHair, mattePaintedHair } from "real-actor/hair";
-import { armReach, bend, learnGaze, lookAt, poseFingerCurl } from "real-actor/ik";
-import { castHerd, poseHerd } from "real-actor/kudu";
-import { castLion, lionPreset, poseLion } from "real-actor/lion";
 import { castPerson, hold, motionLibrary, perform } from "real-actor/perform";
-import { loadPerson, motionFor, type PersonLook } from "real-actor/person";
+import { loadPerson } from "real-actor/person";
 import { capturePortrait, takePortraits } from "real-actor/portraits";
-import { createAnimalEyeball, createAnimalEyelids, createEyeball, poseCanine } from "real-actor/quadruped";
 import { applyFaceGloss, applyRealisticSkin, bakePreIntegratedSkinLUT, bakeSkinCurvature, createFaceGlossMap, darkenEyeIrises } from "real-actor/skin";
 import { fadeCut, growStrandHair, hairlineShade, mopCut } from "real-actor/strand-hair";
 import * as wardrobe from "real-actor/wardrobe";
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
-import { area, boundsOf, each, eachTime, look, mesh, PERSON, pinned, plain, relaxArms, shadowed, v, V3 } from "../kit";
+import { bodyOf, cardsOf, headOf, man, type Man, MOVES, onShelf, pose } from "../cast";
+import { area, each, eachTime, look, mesh, PERSON, pinned, plain, relaxArms, shadowed, v } from "../kit";
 import { display } from "../shelf";
 import type { Scene, Stage } from "../stage";
 
-const MOVES = "motion/ual1/AnimationLibrary_Godot_Standard.gltf";
 const at = (module: string) => area("real-actor", module);
-
-type View = "whole" | "head" | "eye" | "hand" | "feet";
-const NEAR: Record<Exclude<View, "whole">, { bone: string; lift: V3; from: V3; away: number }> = {
-  head: { bone: "mixamorigHead", lift: [0, 0.07, 0], from: [0.18, 0.04, 1], away: 0.85 },
-  eye: { bone: "mixamorigHead", lift: [0.034, 0.075, 0.08], from: [0.1, 0.04, 1], away: 0.24 },
-  hand: { bone: "mixamorigRightHandMiddle1", lift: [0, 0, 0], from: [-0.8, 0.12, 0.7], away: 0.6 },
-  feet: { bone: "mixamorigHips", lift: [0, -0.85, 0], from: [0.5, 0.55, 0.9], away: 1.5 },
-};
-
-/** Stands the person under the display light, then moves the camera to the part that matters. */
-async function pose(stage: Stage, person: THREE.Object3D, view: View = "whole") {
-  await display(stage, shadowed(person), { from: [0.3, 0.12, 1], room: 0.95 });
-  if (view === "whole") return;
-  const { bone, lift, from, away } = NEAR[view];
-  const joint = person.getObjectByName(bone);
-  if (!joint) throw new Error(`the person has no bone ${bone}`);
-  const middle = joint.getWorldPosition(v(0, 0, 0)).add(v(...lift));
-  stage.camera.position.copy(middle).addScaledVector(v(...from).normalize(), away);
-  stage.camera.near = 0.01;
-  stage.camera.lookAt(middle);
-}
-
-type Man = THREE.Object3D;
-type Act = (t: number) => void;
-
-/** One standing man changed by one export. The change may give back what moves him over time. */
-const man = (view: View, change: (person: Man, stage: Stage) => void | Act | Promise<void | Act>, look: PersonLook = {}): Scene["build"] => async (stage) => {
-  const person = await loadPerson(PERSON, look);
-  relaxArms(person);
-  person.updateMatrixWorld(true);
-  const act = await change(person, stage);
-  await pose(stage, person, view);
-  return eachTime(stage, (t) => act?.(t));
-};
-
-const part = (person: Man, kind: RegExp) => {
-  const found: THREE.SkinnedMesh[] = [];
-  person.traverse((child) => {
-    const skin = child as THREE.SkinnedMesh;
-    if (skin.isSkinnedMesh && kind.test((skin.material as THREE.Material).name)) found.push(skin);
-  });
-  if (!found[0]) throw new Error(`no skinned mesh of the person wears a material like ${kind}`);
-  return found[0];
-};
-const bodyOf = (person: Man) => part(person, /body/);
-const headOf = (person: Man) => part(person, /head/);
-const cardsOf = (person: Man) => part(person, /opacity/);
 
 const clipped = (clips: string[]) => clips.map((clip) => [clip, clip.replace(/_Loop$/, "").toLowerCase().replaceAll("_", "-")] as const);
 const CLIPS = clipped(["Idle_Loop", "Walk_Loop", "Jog_Fwd_Loop", "Sitting_Idle_Loop", "Crouch_Idle_Loop", "Dance_Loop", "Punch_Cross", "Interact"]);
 const VISEMES = ["PP", "FF", "TH", "DD", "kk", "CH", "SS", "nn", "RR", "aa", "E", "I", "O", "U"] as const;
 const DRESS = { drops: /body/, skin: /head/ };
-
-const beast = (module: string, id: string, names: string[], cast: (stage: Stage) => Promise<{ root: THREE.Object3D; act?: Act }>, times = [0.4, 1.4]) =>
-  at(module)(id, names, async (stage) => {
-    const { root, act } = await cast(stage);
-    setFurPixelScale(stage.height);
-    act?.(times[0]!);
-    await display(stage, shadowed(root), { from: [0.9, 0.2, 0.6] });
-    return eachTime(stage, (t) => {
-      setFurTime(t);
-      act?.(t);
-    });
-  }, times);
 
 /** An acting beat over a library clip: the beat moves arms, legs and head after the clip has posed them. */
 const beat = (id: string, names: string[], clip: string, start: (person: Man, stage: Stage) => { update(t: number): unknown }) =>
@@ -170,14 +105,6 @@ export const scenes: Scene[] = [
       applyHandPose(rig, HAND_POSES[id], person.getObjectByName("mixamorigRightHand")!.quaternion.clone());
     })),
   ),
-
-  at("ik")("reach", ["armReach", "limbReach"], man("whole", (person) => void armReach(person, "Right")(v(-0.35, 1.45, 0.42), v(-0.6, 0.9, -0.2)))),
-  at("ik")("bend-and-look", ["bend", "lookAt", "learnGaze"], man("whole", (person) => {
-    learnGaze(person);
-    bend(person, 0.4, 0.1, 0.2);
-    lookAt(person, v(1.2, 1.2, 1.4));
-  })),
-  at("ik")("finger-curl", ["poseFingerCurl"], man("hand", (person) => void poseFingerCurl(person, "Right")(0.8))),
 
   at("skin")("realistic", ["applyRealisticSkin", "bakeSkinCurvature", "skinTranslucencyPatch", "SKIN_DIFFUSION_PROFILE"], man("head", (person) => {
     bakeSkinCurvature(headOf(person));
@@ -332,46 +259,13 @@ export const scenes: Scene[] = [
     return eachTime(stage, (t) => crowd.update(t));
   }, [0.4, 0.9]),
 
-  at("quadruped")("eyeballs", ["createEyeball", "createAnimalEyeball", "createAnimalEyelids"], async (stage) => {
-    const left = createEyeball(0.5, 0xc8902a).eye;
-    const right = createAnimalEyeball(0.5, 0x4a7a3a, { pupil: 0.4 });
-    const lids = createAnimalEyelids(0.52, 0x5a4634, { upper: 0.5, lower: 0.3 });
-    left.position.x = -0.65;
-    const lidded = new THREE.Group().add(right, lids.group);
-    lidded.position.x = 0.65;
-    await display(stage, new THREE.Group().add(left, lidded), { from: [0, 0.1, 1], ground: false });
-    return eachTime(stage, (blink) => lids.set(blink));
-  }, [0, 0.6]),
-
   ...each(Object.keys(CHARACTER_PRESETS) as (keyof typeof CHARACTER_PRESETS)[], (id) =>
     at("characters")(`preset/${id}`, ["castHuman", "CHARACTER_PRESETS", id], async (stage) => {
       setFurPixelScale(stage.height);
-      const human = await castHuman(id, CHARACTER_PRESETS[id]);
+      const { body, head, ...worn } = CHARACTER_PRESETS[id] as PersonSpec;
+      const human = await castHuman(id, { ...worn, body: onShelf(body), head: head && onShelf(head) });
       relaxArms(human.person);
       await pose(stage, human.person);
-    }),
-  ),
-  ...(["wolf", "corgi"] as const).map((kind) =>
-    beast("canine", kind, ["castCanine", "CANINE_SPECS", kind === "wolf" ? "wolfAction" : "corgiAction", "growBrush"], async () => {
-      const dog = await castCanine(kind, kind);
-      return { root: dog.root, act: (t) => poseCanine(dog, kind === "wolf" ? wolfAction("walk", t) : corgiAction("sit", t)) };
-    }),
-  ),
-  beast("lion", "standing", ["castLion", "poseLion", "lionPreset", "growLionMane", "growLionNape", "growLionBodyFur", "growLionFaceFur", "growLionWhiskers"], async () => {
-    const lion = await castLion("lion");
-    return { root: lion.root, act: (t) => poseLion(lion, lionPreset("snarl", t)) };
-  }),
-  beast("kudu", "herd", ["castHerd", "poseHerd", "poseKudu", "dressKudu"], async () => {
-    const herd = await castHerd(3, [0]);
-    return {
-      root: new THREE.Group().add(...herd.map(({ root }) => root)),
-      act: (time) => poseHerd(herd, (_, i) => ({ at: [i * 1.8, 0, i * -1.2], yaw: 0.3 * i, clip: "Walk", time })),
-    };
-  }),
-  ...each(Object.keys(CROCODILE_TONES) as (keyof typeof CROCODILE_TONES)[], (tone) =>
-    beast("crocodile", tone, ["loadCrocodile", "CROCODILE_TONES", "CROCODILE_CLIPS"], async () => {
-      const crocodile = await loadCrocodile({ tone });
-      return { root: crocodile.root };
     }),
   ),
   beat("crossed-arms-head-shake", ["createCrossedArmsHeadShake"], "Idle_Loop", (person) => createCrossedArmsHeadShake(person, { foldStart: 0, foldDuration: 0.4, proceduralHeadShake: { start: 0.5 } })),
@@ -383,12 +277,19 @@ export const scenes: Scene[] = [
     stage.scene.add(mesh(new THREE.BoxGeometry(1.4, 0.76, 0.7), plain(0x6a4a34), [0, 0.38, 1.05]));
     return createFeetOnDeskPhoneCall(person, { deskTopY: 0.76, deskEdgeZ: 0.7 });
   }),
-  at("dance-outro")("dance", ["danceOutroActs", "danceOutroCues", "danceOutroActsFrom", "danceOutroFace"], async (stage) => {
+  at("dance-outro")("dance", ["danceOutroCues", "danceOutroActsFrom", "danceOutroFace", "DANCE_OUTRO_CLIPS"], async (stage) => {
     const person = await castPerson(PERSON);
-    const acting = perform(person, await danceOutroActs(), danceOutroCues({ at: [0, 0], relief: 0, end: 6 }));
+    const library = await motionLibrary(MOVES);
+    const only = (name: string) => ({ ...library, clips: library.clips.filter((clip) => clip.name === name) });
+    const outro = { at: [0, 0] as [number, number], relief: 0, end: 6 };
+    const acting = perform(person, danceOutroActsFrom({ relief: only("Interact"), dance: only("Dance_Loop") }), danceOutroCues(outro));
+    acting.at(1);
     await pose(stage, person);
-    return eachTime(stage, (t) => void acting.at(t));
-  }, [1, 4]),
+    return eachTime(stage, (t) => {
+      acting.at(t);
+      setFace(person, danceOutroFace(outro, t));
+    });
+  }, [0.7, 4]),
 ];
 
 function danceConst(id: (typeof FORTNITE_DANCE_IDS)[number]) {
