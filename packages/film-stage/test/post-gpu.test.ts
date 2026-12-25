@@ -97,6 +97,12 @@ test("createScreenEffect draws every preset the same way each time a second is v
   expect(tr).toBeGreaterThan(tb);
 }, 90_000);
 
+test("a fused pass runs every effect once, however many are stacked", async () => {
+  const { calls, effects } = await run<{ calls: number; effects: number }>("fusedShaderCalls");
+  expect(effects).toBeGreaterThanOrEqual(8);
+  expect(calls).toBe(effects);
+}, 60_000);
+
 test("AO crevice darkening is preserved behind additive glow and across ortho, fog and HiDPI", async () => {
   const glow = await run<Record<"on" | "off" | "behind", string>>("aoBehindGlow");
   const crevice: Box = [140, 105, 210, 155];

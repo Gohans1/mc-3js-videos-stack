@@ -178,6 +178,36 @@ Object.assign(window, {
     return presets;
   },
 
+  async fusedShaderCalls() {
+    const renderer = await bed;
+    const { scene } = litRoom();
+    const camera = roomCamera();
+    const pipeline = await createPostPipeline(renderer, scene, camera, {
+      profile: "explainer-clean",
+      draft: true,
+      afterToneMap: Array.from({ length: 8 }, () => new TopMask()),
+    });
+    const { device } = renderer;
+    const make = device.createShaderModule.bind(device);
+    let calls = 0;
+    device.createShaderModule = (descriptor) => {
+      const main = descriptor.code.split("@fragment")[1] ?? "";
+      calls = Math.max(calls, main.split("blendOver(").length - 1);
+      return make(descriptor);
+    };
+    try {
+      await shoot(renderer, pipeline, camera);
+    } finally {
+      device.createShaderModule = make;
+    }
+    const effects = Math.max(
+      ...pipeline.steps.map((step) => (step as { effects?: unknown[] }).effects?.length ?? 0),
+    );
+    pipeline.dispose();
+    empty(scene);
+    return { calls, effects };
+  },
+
   async aoBehindGlow() {
     const renderer = await bed;
     const { scene } = litRoom();

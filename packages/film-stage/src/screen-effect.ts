@@ -1,7 +1,8 @@
 import {
+  Fn,
+  If,
   screenCoordinate,
   screenSize,
-  select,
   uniform,
   uniformTexture,
   vec2,
@@ -166,17 +167,19 @@ export class ScreenPass {
     material.name = name;
     material.depthTest = material.depthWrite = false;
     material.toneMapped = false;
-    const pixel = vec2(screenCoordinate.x, screenSize.y.sub(screenCoordinate.y));
-    const texel = vec2(1).div(screenSize);
-    material.fragmentNode = build({
-      color: vec4(this.source).toVar() as Color,
-      uv: pixel.mul(texel).toVar(),
-      pixel: pixel.toVar(),
-      texel: texel.toVar(),
-      aspect: screenSize.x.div(screenSize.y),
-      source: this.source,
-      view,
-    });
+    material.fragmentNode = Fn(() => {
+      const pixel = vec2(screenCoordinate.x, screenSize.y.sub(screenCoordinate.y)).toVar();
+      const texel = vec2(1).div(screenSize).toVar();
+      return build({
+        color: vec4(this.source).toVar() as Color,
+        uv: pixel.mul(texel).toVar(),
+        pixel,
+        texel,
+        aspect: screenSize.x.div(screenSize.y),
+        source: this.source,
+        view,
+      });
+    })();
     this.#quad = new THREE.QuadMesh(material);
   }
 
@@ -391,7 +394,7 @@ fn blendOver(before: vec4f, after: vec4f, strength: f32) -> vec4f {
 
 export class EffectStep implements ScreenStep {
   readonly name: string;
-  readonly #strengths: { value: number }[] = [];
+  readonly #strengths: THREE.UniformNode<"float", number>[];
   readonly #pass: ScreenPass;
 
   constructor(
@@ -399,17 +402,15 @@ export class EffectStep implements ScreenStep {
     view: ScreenView,
   ) {
     this.name = effects.map((effect) => effect.name).join(" + ");
+    this.#strengths = effects.map(() => uniform(1));
     this.#pass = new ScreenPass(this.name, view, (pixel) => {
-      let color = vec4(pixel.color).toVar() as Color;
-      for (const effect of effects) {
-        const strength = uniform(1);
-        this.#strengths.push(strength);
-        const drawn = effect.color({ ...pixel, color });
-        color = select(
-          strength.greaterThan(0),
-          blend.blendOver(color, drawn, strength),
-          color,
-        ).toVar() as Color;
+      const color = vec4(pixel.color).toVar() as Color;
+      for (const [i, effect] of effects.entries()) {
+        const strength = this.#strengths[i]!;
+        If(strength.greaterThan(0), () => {
+          const drawn = effect.color({ ...pixel, color });
+          color.assign(blend.blendOver(color, drawn, strength) as Color);
+        });
       }
       return color;
     });

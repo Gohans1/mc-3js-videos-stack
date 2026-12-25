@@ -134,7 +134,8 @@ TSL traps:
 
 - Import `mix`, `select` and friends and call them as functions: the method `t.mix(a, b)` means `mix(a, b, t)`.
 - The result of a `wgslFn` call is not cached. Add `.toVar()` when you use it twice.
-- A node placed in both branches of nested `select`s is generated in both. Four stacked effects written that way made a shader so large that the GPU process died. Put the choice in one small WGSL function (`blendOver` in `screen-effect.ts`).
+- `select(on, change(color), color)` generates `color` in both branches. Chained, the shader doubles with every step: seven effects made 138,000 characters that took 2.5 s to compile, and longer chains killed the GPU process. Inside an `Fn`, make one `toVar()` and change it with `If(on, () => color.assign(change(color)))`, as `EffectStep` in `screen-effect.ts` does; the same shader is 14,400 characters.
+- Code in an `Fn` runs when the shader is built, not when you call it. Create uniforms and anything you keep a reference to outside of it.
 - `mix(bad, good, 1)` is still NaN, because NaN × 0 is NaN. Replace a bad pixel; never blend over it.
 - `MeshBasicNodeMaterial` is not `instanceof MeshBasicMaterial`.
 
