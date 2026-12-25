@@ -140,6 +140,16 @@ Read only from their README files, nothing run. All were created after 21 Decemb
 - `tuancookiez-hub/bloodyframes` (MIT, Windows first): videos from code with simple 3D scenes; its 3D drawing is C. Worth reading for the Live Studio render pipeline and sound.
 - `Joseluk/bgpu` (MIT): port of wgpu to Blood; Vulkan, Direct3D 12, Metal, OpenGL.
 
+## Reference: a large WebGL city
+
+`terminum-labs/boris-bikes` (MIT code, read at `2a1f3b22` on 2026-12-25, nothing run): a cycling game of London on three.js r188 with `WebGLRenderer`. No Blood, no WebGPU. Its lighting rewrites `THREE.ShaderChunk` and uses `onBeforeCompile`, so the code cannot move to WebGPU as it is; only the ideas can, rewritten in TSL. Read for film-worlds and film-stage:
+
+- `docs/LIGHT.md`: a town map for skylight, bounced sun and lamps; three ranges of sun shadow; mirrors of buildings in glass and wet ground.
+- `docs/FILM.md`: film shot from data, 12 moments averaged per frame for motion blur and smooth edges, finished shots kept so a stopped job continues.
+- `docs/MEMORY.md`: the page drops its own copies of shapes and pictures after the first draw.
+
+Models and map data have their own licences (CC BY, CC0, OpenStreetMap ODbL): check each before taking any.
+
 ## Open points
 
 - About 60 local films in the owner's `donkey-film` checkout are untracked and built on an older package layout.
