@@ -18,7 +18,7 @@ A script compared this list with `git ls-files` of each clone: no folder is miss
 | `src/ocean` | take for `sea` and `shore`; `SeaField.ts`, `SeaFloor.ts` and their shaders are not used by the page itself | read |
 | `src/sim` | take for `shore`; leave digging, `Probes.ts` and `SurfSense.ts` (surf sound) | read |
 | `src/shaders` | take `foam`, `ocean`, `sand`, `noise`; leave `island`, `sky` | read |
-| `src/render` | take `underwater`, `foam`, `materials`, `sand`, `Caustics.ts`; `sky` as example; judge `spray` after the shore works; leave `post`, view, pail, body pool | part |
+| `src/render` | take `underwater`, `foam`, `materials`, `sand`, `Caustics.ts`, and `Patches.ts` as the mesh of `sea`; `View.ts` as example for the hooks; `sky` as example; judge `spray` after the shore works; leave `post`, pail, body pool | part |
 | `src/physics` | take `waterForces.ts`, `hull.ts`, `math.ts` for `float`; the rest is ours already (`film-physics`) | part |
 | `src/gpu` | leave; `gpu-core` does this job | part |
 | `src/app` | leave: page, controls, settings, camera of a visitor | part |
@@ -34,7 +34,7 @@ A script compared this list with `git ls-files` of each clone: no folder is miss
 | `lab/foam` | leave; its beach of formulas (`fields.wgsl`) shows foam without the solver, useful to judge the foam alone | part |
 | `lab/hello` | leave: checks that the graphics card answers | part |
 | `lab/life` | leave: page for the plants | part |
-| `lab/ocean` | bring `steps/statistics.mjs` and `steps/slopes.mjs` as tests for `sea` | read |
+| `lab/ocean` | take `main.ts` and `sea.wgsl` for `sea`: the only place that draws an open sea; leave its stand-in sky and post. Bring `steps/statistics.mjs` and `steps/slopes.mjs` as tests | read |
 | `lab/physics` | leave: tests of its own body solver; ours is Rapier | part |
 | `lab/resolution` | leave: test of the automatic picture size, which a film must not have | part |
 | `lab/rocks` | leave: checks its texture decoder | part |
@@ -110,7 +110,7 @@ A script compared this list with `git ls-files` of each clone: no folder is miss
 | `colab` | leave: two notebooks that simulate clouds on a rented card (14 single clouds, and the three packs of `sky-fluid`). Only needed to make new ones | part |
 | `scripts` | leave; `benchmark.mjs` shows how the author measures | part |
 | `public` | leave: one picture | names |
-| `public/sky-fluid` | leave for now: 3.4 MB of simulated cloud shapes that can replace the noise; try the noise first | part |
+| `public/sky-fluid` | leave for now: 3.4 MB of simulated cloud shapes that the hosted page uses in place of some noise; try the noise first, then compare | part |
 | `public/volumes` | CC0 clouds for the asset shelf, when a film needs one | part |
 | `docs/media` | leave: pictures, looked at | read |
 | `.github/workflows` | leave | names |
@@ -120,8 +120,8 @@ A script compared this list with `git ls-files` of each clone: no folder is miss
 | Folder | Verdict | Basis |
 | --- | --- | --- |
 | `src` | take nine files for `river`, with parts of `pass.js` and `textures.js`; `droplets.js`, `drainage.js`, `thicket.js` and `surf-zone.js` are listed as doubtful; `contact.js` is left, it needs earlier frames; `buoyancy.js` is an older, four-wave version of the boats; the rest is shore and shading, where swash is better | part |
-| `src/offshore` | take boats and the method of `probes.js` for `float`; leave its waves, foam, drawing, splash and spray | part |
-| `src/skiff` | take `wake.js` and `waves.js` for `float` | part |
+| `src/offshore` | take ships (`vessel`, `hull`, `contact-field`, `spray`, `random`, `bow-wave`) and the method of `probes.js` for `float`, with two functions of `spectrum.js`; `ocean-shader.js` as example for the map around the hull; leave its waves and foam | part |
+| `src/skiff` | take `craft.js`, `hull.js`, `voyage.js`, `wake.js` and three helpers of `waves.js` for small boats in `float`; `surface.js` as example for drawing the wake | part |
 | `src/lagoon` | take `fft.js`, used by the reader; leave the reef | part |
 | `src/swash` | idea for `shore`: fixed run-in, stored state, replay with a limit (`solver.js`, read in full); waves from the sea as a function of time (`waves.js`). Leave the solver and its drawing, swash is better | part |
 | `src/ice` | leave; doubtful list. Mostly functions of time: falling ice, floes, icicles, puffs | part |

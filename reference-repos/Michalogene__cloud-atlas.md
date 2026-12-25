@@ -21,7 +21,7 @@ A sky maker in the browser: physical air, sky-wide clouds seen from below, insid
 - Its light shafts, `GODRAYS_FRAGMENT_SHADER` in `cloudShader.ts`: they work in the finished picture and fade when the sun leaves it. AllWeatherJS's sunbeams win; see "Light shafts" in the survey.
 - React, the interface, sounds, MCP server and colab. Films need none of it.
 - The clock: it uses real time for wind. Ours is driven by film time.
-- `public/sky-fluid`: extra motion maps, 3.3 MB. Try without them first.
+- `public/sky-fluid`: extra textures, 3.3 MB, for torn cloud edges and the wind of cirrus. The hosted page loads them by itself, so the pictures we judged most likely show them. Try without them first, then compare. The readme calls the simulated volumes CC0 but does not name these textures.
 - Single simulated clouds as hero shots: in the author's sheet several, such as the supercell, look soft.
 - The tool as a program: see `../install-later/cloud-atlas.md`.
 
@@ -54,7 +54,7 @@ A sky maker in the browser: physical air, sky-wide clouds seen from below, insid
 ## Evidence
 
 - Read commit `e0efbc89`: the files above, exporter, command line and MCP server.
-- Ran the hosted page on the RTX 3060: `ca-fair.png` and `ca-above.png` in `E:\mc-webgpu\scratch\refs\refs-water-sky\shots`. The view above the clouds is excellent. Small torn pieces look a little like cotton.
+- Ran the hosted page on the RTX 3060: `ca-fair.png` and `ca-above.png` in `E:\mc-webgpu\scratch\refs\refs-water-sky\shots`. The view above the clouds is excellent. Small torn pieces look a little like cotton. The page loads `public/sky-fluid` by itself, so this is probably not the look of the noise alone.
 - Author's sheet: `sheets\cloudatlas.jpg`. The storm sky is good. Our own domes, drawn the same day in `sheets\ours-run.jpg`, are far behind: near-black clouds with a white rim, and a sunset that burns out to flat yellow.
 - Not run: the command line export. The counters and offsets were found by reading the engine, not by comparing pictures.
 

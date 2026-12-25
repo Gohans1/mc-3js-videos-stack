@@ -1,6 +1,6 @@
 # Zicore/swash
 
-**Verdict: take parts.** The best beach and underwater view of all the repositories in this survey, already WGSL on the three.js version we are moving to. Take the shore, the sea with its foam, the underwater view, and two notes that help the port today. For the open sea its waves need a longer first tile.
+**Verdict: take parts.** The best beach and underwater view of all the repositories in this survey, already WGSL on the three.js version we are moving to. Take the shore, the sea with its foam, the underwater view, and two notes that help the port today. For the open sea its waves need longer tiles, and a swell that we add ourselves.
 
 ## What it is
 
@@ -13,9 +13,12 @@ Our paths are proposals. The film side does not exist yet.
 | Upstream | Goes to | Why |
 | --- | --- | --- |
 | `src/sim/water.wgsl`, `src/sim/surf.wgsl`, `src/sim/Water.ts` | `packages/film-stage/src/shore/` | Shallow water that breaks, throws a roller forward and runs up the sand. Ours moves a flat line with a sine (`shoreY` in `water-fft.ts`) |
-| `src/shaders/foam.wgsl`, `src/render/foam/foamBake.wgsl`, `foamTextures.ts` | same folder | Foam that is made where water breaks, is carried by the current, and dies. Ours appears wherever the surface is folded at that moment, so it has no past |
+| foam in `src/sim/water.wgsl`, drawn with `foam.wgsl` from `sea` | same folder | Foam that is made where water breaks, is carried by the current, and dies. Ours appears wherever the surface is folded at that moment, so it has no past |
 | wetting parts of `src/sim/Sand.ts`, `src/sim/sand/`, `src/shaders/sand.wgsl`, `src/render/materials/sand.wgsl`, `water.wgsl` | same folder | Sand darkens, shines while a film lies on it, and dries. Read them for the wetness; leave the digging |
-| `src/ocean/spectrum.ts`, `WindWaves.ts`, `windwaves.wgsl`, `mips.wgsl`, `longwaves.ts` | `packages/film-stage/src/ocean.ts` | Wave height and steepness follow measured seas (Elfouhaily, Cox and Munk). Whitecap cover follows measured data (Monahan) and foam lives 3.85 s. Has a seed and a 1024 s loop. As shipped it holds **only waves shorter than 8 m**: at 8 m/s of wind about 7 % of the energy, at 15 m/s about 1.5 %. With a first tile of 400 m and `cutoff` 400 the same code holds them all, and no wave twice; numbers in the survey |
+| `src/ocean/spectrum.ts`, `WindWaves.ts`, `windwaves.wgsl`, `mips.wgsl` | `packages/film-stage/src/ocean.ts` | Wave height and steepness follow measured seas (Elfouhaily, Cox and Munk). Whitecap cover follows measured data (Monahan) and foam lives 3.85 s. Has a seed and a 1024 s loop. As shipped it holds **only waves shorter than 8 m**: at 8 m/s of wind about 7 % of the energy, at 15 m/s about 1.5 %. With a first tile of 400 m and `cutoff` 400, or 2,400 m and 1000 for swell, the same code holds them all, and no wave twice; numbers in the survey. Swell from far away is added by us inside `windwaves.wgsl`. `longwaves.ts` is not for the open sea: it makes the swell of the beach and goes to `shore` |
+| `src/render/Patches.ts` | same file | The mesh of the sea: vertices at fixed places in the world, fine near the camera, coarse far away. Ours is one flat grid |
+| `lab/ocean/main.ts`, `lab/ocean/sea.wgsl` | same file | The only place where swash draws an open sea: how the wave functions are put together into a surface, its light, and a view straight down for checking repetition. Its sky, sand, foam and long waves are stand-ins; ours or other files replace them |
+| `src/shaders/foam.wgsl`, `src/render/foam/`, `src/render/underwater/optics.wgsl` | same file | How foam looks close up, and the colour of the water. `sea` needs both, and does not wait for `shore` |
 | `src/shaders/ocean.wgsl` | same file, and again in `packages/film-physics/src/float.ts` | `ocean_blend` hides that the tiles repeat: random triangles, each moved and blended. The reader for boats must do exactly the same |
 | wetting in `src/world/rocks/rock.wgsl` | `packages/film-stage/src/shore/` | Stones darken up to the line the water reached, keep a film that runs off, and dry in patches. We have nothing that knows how high the water came |
 | tests `lab/ocean/steps/{statistics,slopes}.mjs`, `lab/water/tests.ts` | beside the ported parts | Wave height, slopes and foam cover against measured laws; the light's slopes against the drawn surface; stones in the solver against known solutions |
@@ -42,10 +45,10 @@ Our paths are proposals. The film side does not exist yet.
 | Wet stones | `src/world/rocks/rock.wgsl`; `src/world/rocks/rockMaterial.ts` shows its inputs |
 | Wet sand | `src/sim/{Sand,SolidMap,World}.ts`, `src/sim/sand/{SandNext,DetailField,Rills,BodyMaps,law,BindCache}.ts`, `src/sim/sand/{common,detail,grid,ground,sample,shapes}.wgsl`, `src/shaders/{sand,noise}.wgsl` |
 | Drawing the shore | `src/render/materials/`, `src/render/foam/`, `src/render/sand/`, `src/render/{common.wgsl,wgsl.ts}` |
-| Sea | `src/ocean/{WindWaves,longwaves,spectrum}.ts`, `src/ocean/{windwaves,mips}.wgsl`, `src/shaders/ocean.wgsl` |
-| Underwater | all of `src/render/underwater/`, `src/render/Caustics.ts` |
+| Sea | `src/ocean/{WindWaves,spectrum}.ts`, `src/ocean/{windwaves,mips}.wgsl`, `src/shaders/{ocean,foam}.wgsl`, `src/render/Patches.ts`, `src/render/foam/`, `src/render/underwater/optics.wgsl`, `lab/ocean/{main.ts,sea.wgsl}` |
+| Underwater | all of `src/render/underwater/`, `src/render/Caustics.ts`, the branch `face < 0` in `src/render/materials/water.wgsl`; `src/render/View.ts` shows the two hooks and the order of the passes |
 | Small bodies | `src/physics/{waterForces,hull,math}.ts` |
-| Replaced by ours | `src/gpu/` (by `gpu-core`), `src/app/contracts.ts`, `src/app/quality.ts`, `src/physics/{Rigid,Ground}.ts` (by `film-physics`), `src/render/{View,Solids,SunShadow,Frame,Patches,BodyPool}.ts` |
+| Replaced by ours | `src/gpu/` (by `gpu-core`), `src/app/contracts.ts`, `src/app/quality.ts`, `src/physics/{Rigid,Ground}.ts` (by `film-physics`), `src/render/{View,Solids,SunShadow,Frame,BodyPool}.ts` |
 | Replaced, but the text is joined into the shaders, so ours must offer the same functions | `src/world/scenes/` (the ground, and `scene_shelter`, how much swell reaches a spot; the water solver needs it), `src/shaders/sky.wgsl` (by our sky), `src/render/spray/landing-sample.wgsl` (`spray_landing`: where drops fell; return zero until we have spray) |
 
 Found by following the imports from each part. The whole chain is 129 files, but most of it is reached only through the settings and the page.
@@ -88,8 +91,8 @@ Found by following the imports from each part. The whole chain is 129 files, but
 
 | Upstream path | Our path | Kind |
 | --- | --- | --- |
-| `src/sim/water.wgsl`, `src/sim/surf.wgsl`, `src/sim/Water.ts`, `src/shaders/foam.wgsl`, `src/render/foam/`, wetting in `src/sim/Sand.ts`, `src/sim/sand/`, `src/sim/SolidMap.ts`, `src/shaders/{sand,noise}.wgsl`, `src/render/materials/`, `src/render/sand/`, `src/ocean/seaSample.ts` | `packages/film-stage/src/shore/` | to be adapted, proposed |
-| `src/ocean/{WindWaves,longwaves,spectrum}.ts`, `src/ocean/{windwaves,mips}.wgsl`, `src/shaders/ocean.wgsl` | `packages/film-stage/src/ocean.ts` | to be adapted, proposed |
+| `src/sim/water.wgsl`, `src/sim/surf.wgsl`, `src/sim/Water.ts`, wetting in `src/sim/Sand.ts`, `src/sim/sand/`, `src/sim/SolidMap.ts`, `src/shaders/{sand,noise}.wgsl`, `src/render/materials/`, `src/render/sand/`, `src/ocean/{seaSample,longwaves}.ts` | `packages/film-stage/src/shore/` | to be adapted, proposed |
+| `src/ocean/{WindWaves,spectrum}.ts`, `src/ocean/{windwaves,mips}.wgsl`, `src/shaders/{ocean,foam}.wgsl`, `src/render/Patches.ts`, `src/render/foam/`, `src/render/underwater/optics.wgsl`, `lab/ocean/{main.ts,sea.wgsl}` | `packages/film-stage/src/ocean.ts` | to be adapted, proposed |
 | `src/render/underwater/`, `src/render/Caustics.ts` | `packages/film-stage/src/underwater.ts` | to be adapted, proposed |
 | `src/world/rocks/rock.wgsl` | `packages/film-stage/src/shore/` | to be adapted, wetting only, proposed |
 | `src/shaders/ocean.wgsl` (`ocean_hash`, `ocean_blend`), `src/physics/{waterForces,hull,math}.ts` | `packages/film-physics/src/float.ts` | to be adapted, proposed |
@@ -97,6 +100,6 @@ Found by following the imports from each part. The whole chain is 129 files, but
 | `lab/sky/truth.json` | test of `packages/film-stage/src/atmosphere.ts` | only as check numbers, proposed |
 | `docs/notes/look-targets.md` | `skill-data/lighting/references/` | to be adapted, proposed |
 
-**Keep when updating:** the first tile of 400 m with its `cutoff`, foam from the first two tiles, the reader in `float.ts` changed together with `ocean_blend`, a fixed number of small steps, seeded drops, drawing by saved states instead of a running clock, recorded sound instead of synthesis, and Jerlov water colours from `skill-data/pbr-tables/jerlov-water.json`.
+**Keep when updating:** every value in the settings table of `sea` in the survey (two tile layouts with `cutoff` 400 and 1000, `depth` 200, `film` 0, `spread` 1, the fetch for each wind), our swell, foam from more than one tile, gusts in the light only, the curve of the earth and our boxes in `Patches.ts`, the sea column of the table in `underwater`, six steps in the waterline hook, the reader in `float.ts` changed together with `ocean_blend`, a fixed number of small steps, seeded drops, drawing by saved states instead of a running clock, recorded sound instead of synthesis, and Jerlov water colours from `skill-data/pbr-tables/jerlov-water.json`.
 
-**Update:** `git diff 339d120f44c268ef43c3d9b30b94b7cc63fcadc8..HEAD -- src/sim src/ocean src/shaders src/render/foam src/render/materials src/render/sand src/render/common.wgsl src/render/wgsl.ts src/render/underwater src/render/Caustics.ts src/physics/waterForces.ts src/physics/hull.ts src/physics/math.ts src/world/rocks src/world/scenes src/sim/World.ts lab/ocean lab/water docs/notes`. Then draw the shore test shot in order and in shuffled order; frames must match. The height test in the survey's `float` must pass. The brightness ratios must stay inside the table.
+**Update:** `git diff 339d120f44c268ef43c3d9b30b94b7cc63fcadc8..HEAD -- src/sim src/ocean src/shaders src/render/foam src/render/materials src/render/sand src/render/common.wgsl src/render/wgsl.ts src/render/Patches.ts src/render/View.ts src/render/underwater src/render/Caustics.ts src/physics/waterForces.ts src/physics/hull.ts src/physics/math.ts src/world/rocks src/world/scenes src/sim/World.ts lab/ocean lab/water docs/notes`. Then draw the shore test shot in order and in shuffled order; frames must match. The height test in the survey's `float` must pass. The brightness ratios must stay inside the table.

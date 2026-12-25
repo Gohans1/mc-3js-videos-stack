@@ -890,14 +890,15 @@
     "release": "no release; package.json 0.1.0",
     "upstreamPaths": [
       "src/shaders/foam.wgsl",
-      "src/render/foam/"
+      "src/render/foam/",
+      "src/render/underwater/optics.wgsl"
     ],
     "ourPaths": [
-      "packages/film-stage/src/shore/"
+      "packages/film-stage/src/ocean.ts"
     ],
     "kind": "adapted",
     "status": "proposed",
-    "note": "Category shore: foam. Part of the saved state."
+    "note": "Categories sea and shore: how foam looks, and the colour of the water. One copy in ocean.ts, read by shore and underwater. At sea density is whitecap from ocean_slope and there is no drift."
   },
   {
     "repository": "https://github.com/Zicore/swash",
@@ -946,18 +947,20 @@
     "release": "no release; package.json 0.1.0",
     "upstreamPaths": [
       "src/ocean/WindWaves.ts",
-      "src/ocean/longwaves.ts",
       "src/ocean/spectrum.ts",
       "src/ocean/windwaves.wgsl",
       "src/ocean/mips.wgsl",
-      "src/shaders/ocean.wgsl"
+      "src/shaders/ocean.wgsl",
+      "src/render/Patches.ts",
+      "lab/ocean/main.ts",
+      "lab/ocean/sea.wgsl"
     ],
     "ourPaths": [
       "packages/film-stage/src/ocean.ts"
     ],
     "kind": "adapted",
     "status": "proposed",
-    "note": "Category sea: the one wave system. Our PATCHES start with a 400 m tile (1000 m for strong wind) and cutoff is raised to match; upstream stops at 8 m. Foam breaks in the first two tiles and is kept in saved states, gust travel from the wind curve. Keep our Jerlov colours."
+    "note": "Category sea: the one wave system, its mesh and how it is drawn. Our settings, which every result depends on: size 256; cascades 4; two layouts, PATCHES 400/61.7/10.13/1.637 m with cutoff 400, and 2400/230/22.3/2.17 m with cutoff 1000 for swell, more than 15 m/s and high aerials; TURNS 0.37/-0.61/1.12/-1.43; FINEST 3; LOOP_SECONDS 1024; depth 200; film 0; spread 1; choppiness 1; whitecaps 1; direction 1.270796; seed 1; fetch 80 km at 2, 3, 8 and 15 m/s, 500 km at 20 m/s; swell width 0.16 in ln k, swell spread 12 degrees. Upstream has 3 cascades, cutoff 8, depth 12, film 0.8, spread 0.75, fetch 0. Ours: swell in initial_amplitude, foam breaking down to the first tile with texels of 0.25 m or less and kept in saved states, gust travel from the wind curve and gusts in the light only, curve of the earth and boxes of Patches from the height of the sea. Keep our Jerlov colours. The lab's sky, sand, long waves and foam_cover are stand-ins."
   },
   {
     "repository": "https://github.com/Zicore/swash",
@@ -1052,14 +1055,16 @@
     "release": "no release; package.json 0.1.0",
     "upstreamPaths": [
       "src/render/underwater/",
-      "src/render/Caustics.ts"
+      "src/render/Caustics.ts",
+      "src/render/materials/water.wgsl",
+      "src/render/View.ts"
     ],
     "ourPaths": [
       "packages/film-stage/src/underwater.ts"
     ],
     "kind": "adapted",
     "status": "proposed",
-    "note": "Category underwater. Seed the drops; water level at the camera without delay; bubbles from seed and age; shaft noise from the film frame. Add a shadow-map test to the shafts, as shadow * pattern - 1. Out at sea ocean.ts must fill the inputs that the beach fills here."
+    "note": "Category underwater. From water.wgsl only the branch face < 0; View.ts as example for the hooks. At sea: still level with a virtual light plane 4 m down, all waves only in under_level (six steps) and caustic_ripple with ocean_attenuation(200,0,1), slope, current and foam zero, light pattern without the clamp to the beach. Seed the drops; water level at the camera without delay; bubbles and specks from seed and age; shaft noise from the film frame. Add a shadow-map test to the shafts, as shadow * pattern - 1."
   },
   {
     "repository": "https://github.com/Zicore/swash",
@@ -1276,9 +1281,11 @@
     "release": "96 commits after v0.8.4",
     "upstreamPaths": [
       "src/offshore/probes.js",
+      "src/offshore/spectrum.js",
       "src/offshore/hull.js",
       "src/offshore/vessel.js",
       "src/offshore/contact-field.js",
+      "src/offshore/spray.js",
       "src/offshore/random.js",
       "src/lagoon/fft.js"
     ],
@@ -1287,7 +1294,26 @@
     ],
     "kind": "adapted",
     "status": "proposed",
-    "note": "Category float. From probes.js only the method; waves, grid and blending are those of our sea. Bring the test buoyancy-presets along and rewrite ocean-probes for our waves."
+    "note": "Category float. From probes.js only the method; waves, grid and blending are those of our sea. From spectrum.js only oceanConjugate and oceanPressure. The ship stands still upstream; our adapter moves it, and vx, vz include the flow. Bring the tests buoyancy-presets, vessel, ship-contact and roll along and rewrite ocean-probes for our waves."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/WateryJS",
+    "branch": "main",
+    "commit": "cd086ac66964af238492094f6928974b7ae48015",
+    "commitDate": "2026-12-24",
+    "release": "96 commits after v0.8.4",
+    "upstreamPaths": [
+      "src/skiff/craft.js",
+      "src/skiff/hull.js",
+      "src/skiff/voyage.js",
+      "src/skiff/waves.js"
+    ],
+    "ourPaths": [
+      "packages/film-physics/src/float.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Category float: small boats. They ask only for the height of the water, from our reader. From waves.js only mulberry, smoothstep and valueNoise. Bring the tests motion and r02 along."
   },
   {
     "repository": "https://github.com/maxliebscher/WateryJS",
@@ -1297,8 +1323,7 @@
     "release": "96 commits after v0.8.4",
     "upstreamPaths": [
       "src/offshore/bow-wave.js",
-      "src/skiff/wake.js",
-      "src/skiff/waves.js"
+      "src/skiff/wake.js"
     ],
     "ourPaths": [
       "packages/film-stage/src/ocean.ts"
@@ -1306,6 +1331,24 @@
     "kind": "adapted",
     "status": "proposed",
     "note": "Category float: bow wave and wake. The wake foam steps forward: bake it with the boat. Bring the test bow-wave along."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/WateryJS",
+    "branch": "main",
+    "commit": "cd086ac66964af238492094f6928974b7ae48015",
+    "commitDate": "2026-12-24",
+    "release": "96 commits after v0.8.4",
+    "upstreamPaths": [
+      "src/skiff/surface.js",
+      "src/offshore/ocean-shader.js",
+      "demo/offshore/form.js"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/ocean.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Category float: how wake and hull map are drawn (seaFieldHeight, seaFieldShade), and an example of a hull."
   },
   {
     "repository": "https://github.com/maxliebscher/WateryJS",

@@ -5,7 +5,7 @@ Seven repositories, the two worlds inside `gokayfem/shader-skills`, and four par
 ## In short
 
 - **Beach: swash.** It looks real, it is WGSL on our three.js version, and it is far ahead of what we have.
-- **Open sea: swash as well**, with a longer first tile, so that it also holds the big waves. One set of waves, not two on top of each other.
+- **Open sea: swash as well**, with longer tiles, so that it also holds the big waves and a swell of our own. One set of waves, not two on top of each other.
 - **Sky and clouds: cloud-atlas.** One physical model for air, clouds and the light on the scene.
 - **Storms: AllWeatherJS.** Lightning a director can place, drawn at any moment.
 - **Boats and streams: WateryJS.** Good movement and tests; its pictures are too stylised. Its boats must read our sea, not their own.
@@ -33,7 +33,9 @@ Full hashes are in each repository's file. Those of the two worlds and the hande
 | --- | --- | --- | --- |
 | Shore break and wet sand | swash | `shoreY` in `water-fft.ts`: a line moved by a sine | replace |
 | Wet stones | swash `rock.wgsl` | None that knows how high the water came | new |
-| Open sea, shape and height | swash, with a 400 m tile in front | `createFftOcean`: right idea, but waves far too high and some counted twice | replace, under the rule below |
+| Open sea, shape and height | swash, with a 400 or 2,400 m tile in front | `createFftOcean`: right idea, but waves far too high and some counted twice | replace, under the rule below |
+| Swell from far away | **new, ours**, inside swash's waves | None of its own | new |
+| Mesh of the sea | swash `Patches.ts`: fine near the camera, coarse far away | One flat grid of at most 512 × 512 | replace |
 | Foam that stays after the crest | swash | Foam appears only where the surface folds at that moment | replace |
 | Height of the water at a point | Our own reader of the drawn sea: swash's tile blending, in the way of WateryJS `probes.js` | `sampleHeight`: 24 waves, no sideways correction | replace |
 | Floating things | WateryJS; swash for small bodies | `bakeBuoyancy`: one point | replace |
@@ -87,7 +89,7 @@ Found while comparing. Nothing was changed. Whoever ports these files must not c
 
 **1. A frame may not depend on the frames drawn before it.** Several sources step forward or blend with old frames. Each category has a line "One frame alone" that says how that is avoided, with passes and cost. The test is always the same: draw a shot in order, then in shuffled order, and compare the pixels.
 
-**2. Old code leaves only when the new one has won.** For sky and sea, building straight from the new source is allowed, without translating the old file first. But the old code is what the port must match until a side-by-side picture, in the same scene and the same weather, shows that the new one is better. For the sea that means 8 and 15 m/s. After that the old code is removed, not kept beside the new.
+**2. Old code leaves only when the new one has won.** For sky and sea, building straight from the new source is allowed, without translating the old file first. But the old code is what the port must match until a side-by-side picture, in the same scene and the same weather, shows that the new one is better. For the sea that means 8 and 15 m/s, and a calm sea under long swell. After that the old code is removed, not kept beside the new.
 
 Costs marked "measured" come from a page's own counters on our RTX 3060 at 1280 × 720. Costs marked "estimate" are worked out from them.
 
@@ -102,8 +104,28 @@ Costs marked "measured" come from a page's own counters on our RTX 3060 at 1280 
   - how they are put together: `src/shaders/skyCompositeShader.ts`, the order of passes in `src/scene/CloudEngine.ts`, the settings in `src/weather/{VolumetricCloudSystem,WeatherSystem}.ts` and `src/sky/SkyRecipe.ts`
   - HDR export: `captureEquirectangularHDR` in `CloudEngine.ts`, `src/export/SkyExporter.ts`
   - Cloud shadows: Solstice `crates/solstice-render/shaders/clouds/shadow.wgsl`. Only its loop is used; the density it reads must come from the cloud-atlas field.
-  - Sunbeams: AllWeatherJS `sunWindow` in `src/clouds/sunbeams.js`; see "Light shafts".
+  - Sunbeams: AllWeatherJS `sunWindow` in `src/clouds/sunbeams.js`; see "Light shafts". It asks for the cloud shadow map with its centre, two axes and strength (step 12 gives them), and for the air (`cloudAir`, `cloudPath`), which must be set from step 1.
   - WGSL examples of the same air model: Solstice `shaders/common/atmosphere.wgsl`, `shaders/sky/luts.wgsl`, and swash `src/render/sky/`.
+- **From an empty file to the first picture:**
+
+  | Step | Part | Source |
+  | --- | --- | --- |
+  | 1 | Four tables of the air: loss of light, light bounced many times, the sky seen from here, light on the ground | `AtmosphereLuts.ts` and `atmosphereGLSL.ts` |
+  | 2 | Sun direction | our `day-night.ts` |
+  | 3 | Picture 1, air alone: sky, sun disc, haze on the scene | `skyCompositeShader.ts` for the sky. Haze on objects is ours: call `integrateAir` with the distance from the film's depth |
+  | 4 | Noise for the clouds: shape 128³, detail 96³, weather and cirrus 1,024², blue noise 64² | `createProceduralCloudTextures` in `CloudTextures.ts`. Its picture of sea waves belongs to its sea: leave it out |
+  | 5 | Weather and cloud settings | `WeatherSystem.ts` and `VolumetricCloudSystem.ts`, which hold the default values; `SkyRecipe.ts` lists what a user may set. The seed is one of them |
+  | 6 | Weather map back on the processor | `readWeatherGrid`. Read it once when the shot is loaded and wait for it |
+  | 7 | Movement of the clouds | ours: a distance from the wind curve, in place of the adding up in `stepFrame` |
+  | 8 | The cloud pass: colour, light let through, distance | `skyscapeCloudShader.ts` |
+  | 9 | 16 passes with equal weight | ours, see "One frame alone" |
+  | 10 | Clouds and scene together | ours: hills in front of clouds, clouds in front of hills. The cloud pass writes a mean distance, multiplied by the cloud's density (`outDepth`). Divide by the density and compare with the film's depth |
+  | 11 | Lower half of the sky picture | ours: the ground colour of the film in place of its sea |
+  | 12 | Shadow map of the clouds | the loop of Solstice's `shadow.wgsl` over the density of step 8 |
+  | 13 | Lightning inside the clouds | its inputs stay 0 until `storm` fills them |
+  | 14 | Exposure and tone curve | our post chain. Take the linear colour (`uLinearHdrExport`), not its own AgX |
+  | 15 | Light for the scene | the HDR capture, then three.js's own filter for sky light |
+- **The pictures we judged may show more than this.** The hosted page loads extra textures from `public/sky-fluid` by itself: simulated wisps for torn cloud edges, and wind for cirrus. We leave them out at first and use the noise of step 4, which the shader has for that case. So compare our first clouds with and without them. They are 3.3 MB. The readme calls the simulated volumes CC0 and does not name these textures. Before we ship them, ask the author, or make our own with the notebook in `colab/`.
 - **Target:** new `packages/film-stage/src/{atmosphere,clouds,sky-light}.ts`; entries in Blood Studio's panels and `skill-data/lighting`.
 - **Replaces:** `createPhysicalSkyDome`, `createVolumetricCloudDome`, `createCloudLayer` and the `cloudShadows` pattern in `gobo.ts`, under rule 2. Keep `createDualHdriSky`, stars, moon and `day-night.ts`.
 - **One frame alone:** not as shipped. `renderConvergedFrames` clears the picture history, but keeps its counter of random offsets, and the wind is added up step by step. Its blending also lets the first noisy pass weigh about 40 % after 16 passes. For films:
@@ -123,7 +145,7 @@ Costs marked "measured" come from a page's own counters on our RTX 3060 at 1280 
 
 - **Gain:** a beach that passes for real footage. This is the largest visible jump in the survey.
 - **Source:** swash `339d120f`:
-  - water: `src/sim/{Water.ts,water.wgsl,surf.wgsl}`, `src/shaders/foam.wgsl`, `src/ocean/{seaSample,longwaves}.ts`
+  - water: `src/sim/{Water.ts,water.wgsl,surf.wgsl}`, `src/ocean/{seaSample,longwaves}.ts`; mesh and foam detail are shared with `sea`
   - wet sand: `src/sim/Sand.ts`, `src/sim/sand/`, `src/sim/SolidMap.ts`, `src/shaders/{sand,noise}.wgsl`
   - drawing: `src/render/materials/`, `src/render/foam/`, `src/render/sand/`, `src/render/common.wgsl`
   - wet stones: `src/world/rocks/rock.wgsl`, the functions `rock_wet_band`, `rock_wet_poured`, `rock_wet_carried` and `rock_soaked`. They darken a stone up to the line the water reached, leave a film that runs off, and dry it in patches. `rockMaterial.ts` shows what they need
@@ -146,33 +168,166 @@ Costs marked "measured" come from a page's own counters on our RTX 3060 at 1280 
 
 ### 3. sea: open water that matches real seas
 
-- **Gain:** the right height and roughness for each wind, foam that lingers after a crest, a sky reflected as it really is, and boats that sit in the water you see.
-- **Source: swash `339d120f`, one set of waves for everything:** `src/ocean/{WindWaves.ts,spectrum.ts,longwaves.ts,windwaves.wgsl,mips.wgsl}`, `src/shaders/ocean.wgsl`. Its `WindSpectrum` is fitted to measured seas. WateryJS gives only the method for reading the height on the processor; see `float`.
-- **Why not as it is:** the beach leaves out every wind wave longer than 8 m. At 8 m/s only 7 % of the wave energy is left, at 15 m/s about 1.5 %. Its swell is made for a shelf 2.2 m deep. Out at sea it would look like a windy lake.
-- **Why not WateryJS's waves under swash's:** the earlier version of this survey said so, and it was wrong. WateryJS's three tiles hold waves from 264 m down to 5 cm, swash's from 8 m to 2 cm. Together, everything shorter than 8 m is counted twice.
-- **The change:** four tiles instead of three, `cutoff` raised from 8 to 400 m, and a new first entry in `PATCHES`. `layoutBands` then splits the waves by itself, and each wavelength belongs to one tile only:
+- **Gain:** the right height and roughness for each wind, long swell from far away, foam that lingers after a crest, a sky reflected as it really is, and boats that sit in the water you see.
+- **Source: swash `339d120f`, one set of waves for everything.** `sea` is complete with these files. It does not wait for `shore`.
+  - waves: `src/ocean/{WindWaves.ts,spectrum.ts,windwaves.wgsl,mips.wgsl}`
+  - reading and light: `src/shaders/ocean.wgsl`
+  - mesh: `src/render/Patches.ts`
+  - how the sea is put together and shaded: `lab/ocean/{main.ts,sea.wgsl}`
+  - foam detail: `src/shaders/foam.wgsl`, `src/render/foam/{foamTextures.ts,foamBake.wgsl}`
+  - colour of the water: `src/render/underwater/optics.wgsl`, so that it is the same from above and below
+  - rain rings: Solstice `shaders/rain/rings.wgsl`, a function of time and place
+- **Not taken:** `src/ocean/longwaves.ts`. It is a second set of waves, for the shelf of the beach, and belongs to `shore`. Out at sea the swell comes from the same tiles; see "Swell".
+- **Why not swash's waves as they are:** the beach leaves out every wind wave longer than 8 m. At 8 m/s only 7 % of the wave energy is left, at 15 m/s about 1.5 %. Out at sea it would look like a windy lake.
+- **Why not WateryJS's waves under swash's:** its three tiles hold waves from 264 m down to 5 cm, swash's from 8 m to 2 cm. Together, everything shorter than 8 m is counted twice.
 
-  | Tile | Waves it holds | One texel (256 × 256) | Texels in its shortest wave |
-  | --- | --- | --- | --- |
-  | 400 m | 400 to 6.1 m | 1.56 m | 3.9 |
-  | 61.7 m | 6.1 to 0.97 m | 0.24 m | 4.0 |
-  | 10.13 m | 0.97 to 0.16 m | 0.04 m | 4.0 |
-  | 1.637 m | 0.16 to 0.019 m | 0.006 m | 3.0 |
+**All settings.** The waves depend on these values and on nothing else. Several differ from swash's own. The tables of heights, swell, mesh and reader were calculated from this one.
 
-- **Heights and slopes of this layout**, worked out from swash's own functions. "Slope" is the mean square slope, the number behind glitter and roughness. "Real slope" is the measured law of Cox and Munk for clean water.
+| Setting | Value | In swash's code |
+| --- | --- | --- |
+| `size` | 256 | 256 |
+| `cascades` | 4 | 3 |
+| `PATCHES`, short layout | 400, 61.7, 10.13, 1.637 m | 61.7, 10.13, 1.637 m |
+| `cutoff`, short layout | 400 m | 8 m |
+| `PATCHES`, long layout | 2400, 230, 22.3, 2.17 m | none |
+| `cutoff`, long layout | 1000 m | none |
+| `TURNS` | 0.37, -0.61, 1.12, -1.43 | the same |
+| `FINEST` | 3 | the same |
+| `LOOP_SECONDS` | 1024 | the same |
+| `depth` | 200 m | 12 m |
+| `film` | 0 | 0.8 |
+| `spread` | 1 | 0.75 |
+| `choppiness` | 1 | the same |
+| `whitecaps` | 1 | the same |
+| `direction` | 1.270796 (π/2 - 0.3) | the same |
+| `seed` | 1 | the same |
+| `fetch` at 2, 3, 8 and 15 m/s | 80 km | 0, which means "typical for this wind" |
+| `fetch` at 20 m/s | 500 km | the same 0 |
+| swell width in ln k | 0.16 | none, ours |
+| swell spread | 12° | none, ours |
 
-  | Wind | Longest strong wave | Real height | This layout | swash as it is | Ours today | Real slope | This layout | Two sets on top of each other |
-  | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-  | 3 m/s | 7 m | 0.21 m | 0.21 m | 0.19 m | 1.9 m | 0.018 | 0.018 | 0.035 |
-  | 8 m/s | 31 m | 0.97 m | 0.97 m | 0.25 m | 4.6 m | 0.044 | 0.044 | 0.066 |
-  | 15 m/s | 61 m | 2.12 m | 2.12 m | 0.26 m | 8.5 m | 0.080 | 0.080 | 0.111 |
-  | 20 m/s | 194 m | 6.14 m | 6.14 m | not worked out | not worked out | 0.105 | 0.105 | not worked out |
+Leaving `depth`, `film`, `spread` or `fetch` at swash's value is the easy mistake here: the heights and slopes below then come out differently. A film may of course choose another wind, direction, fetch or seed.
 
-  "Real height" is the Elfouhaily formula, for 80 km of open water in the first three rows and 500 km in the last. Built up on the real 256 grid, the four heights came out at 0.21, 0.97, 2.09 and 6.11 m with one seed; at 15 m/s three more seeds gave 2.10 to 2.16 m.
-- **Sharp enough near the camera?** Yes by calculation. The long tile has the same 3.9 texels in its shortest wave as swash's own tiles, and everything finer comes from the other three. Rounding on the graphics card costs about 2 mm of height within 3 km of the scene's origin. Beyond that the smallest tile loses its fine ripples, so keep a shot within 3 km of the origin, or move the origin once for the shot. **Check in the picture:** camera 0.5 m above the water at the origin and at 3 km, side by side.
-- **Does it repeat from the air?** Not by calculation. Swash cuts every tile but the smallest into triangles, moves each by a random amount and blends them. Compared with itself one tile further on, the plain sea is 100 % alike; the blended one between -2 and 1 %, which is chance. 62 % of the area shows one piece only, the rest is a blend. **Check in the picture:** from 300 m and 1,000 m up, looking down and to the horizon, and the same likeness number taken from the drawn picture.
-- **When 400 m is too small:** a long crest changes where two triangles blend. One triangle is about 305 m wide. At 8 m/s that is 10 waves, at 15 m/s 5, at 20 m/s fewer than 2. The author asks for about 6. So the tile list is a setting of the sea, not a second system: 400 m by default, and `[1000, 131, 17.1, 2.23]` with `cutoff` 1000 for winds from 15 m/s, long swell and high aerial shots. It gives the same heights and slopes; its first tile has 3.9 m texels and 3.6 texels in its shortest wave. Look at 15 m/s first and see whether one can follow a crest.
-- **Foam:** swash lets only its largest tile break. With 400 m in front, foam would get texels of 1.56 m instead of 0.24. So let the first **two** tiles break, each with its own limit, and set `ACTIVE_SHARE` again until the cover matches Monahan's law; swash's own test for that is `lab/ocean/steps/statistics.mjs`. WateryJS was compared as well:
+Six more values belong to foam and gusts. Gusts: strength 0.3, drift 0.6 of the wind. Foam: life 3.85 s, `ACTIVE_SHARE` 0.12 to start with, fading in between 5 and 8 m/s of wind as in `setWind`, foam pictures of 2,048 texels with `salt` 1.
+
+**Two tile layouts, one setting.** `layoutBands` splits the waves by itself, and each wavelength belongs to one tile only.
+
+| Layout | Tile | Waves it holds | One texel | Texels in its shortest wave |
+| --- | --- | --- | --- | --- |
+| short | 400 m | 400 to 6.1 m | 1.56 m | 3.9 |
+| | 61.7 m | 6.1 to 0.97 m | 0.24 m | 4.0 |
+| | 10.13 m | 0.97 to 0.16 m | 0.04 m | 4.0 |
+| | 1.637 m | 0.16 to 0.019 m | 0.006 m | 3.0 |
+| long | 2400 m | 1000 to 28.8 m | 9.4 m | 3.1 |
+| | 230 m | 28.8 to 2.8 m | 0.90 m | 3.1 |
+| | 22.3 m | 2.8 to 0.27 m | 0.087 m | 3.1 |
+| | 2.17 m | 0.27 to 0.025 m | 0.0085 m | 3.0 |
+
+- **Short** is for winds up to 15 m/s without swell, seen from low down. It is sharper close to the camera.
+- **Long** is for swell, for more than 15 m/s, and for high aerial shots. Both cost the same.
+- A long crest changes where two random triangles blend. A triangle is about three quarters of a tile wide: 305 m or 1,830 m. The author asks for about six waves in one. On the short layout there are 10 at 8 m/s, 5 at 15 m/s and fewer than 2 at 20 m/s. So look at 15 m/s first; if one can follow a crest until it changes, use the long layout there too.
+
+**Heights and slopes.** "Slope" is the mean square slope, the number behind glitter and roughness. "Real height" is the Elfouhaily formula, "real slope" the measured law of Cox and Munk for clean water.
+
+| Wind | Longest strong wave | Real height | Height, short and long | Drawn by the card, short and long | swash as it is | Ours today | Real slope | Slope, both layouts |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2 m/s | 4 m | 0.10 m | 0.10, 0.10 m | 0.09, 0.09 m | not worked out | not worked out | 0.013 | 0.013 |
+| 3 m/s | 7 m | 0.21 m | 0.21, 0.21 m | 0.19, 0.19 m | 0.19 m | 1.9 m | 0.018 | 0.018 |
+| 8 m/s | 31 m | 0.97 m | 0.97, 0.99 m | 0.93, 0.91 m | 0.25 m | 4.6 m | 0.044 | 0.044 |
+| 15 m/s | 61 m | 2.12 m | 2.09, 2.13 m | 2.02, 1.95 m | 0.26 m | 8.5 m | 0.080 | 0.080 |
+| 20 m/s | 194 m | 6.14 m | 6.11, 6.09 m | 6.04, 5.98 m | not worked out | not worked out | 0.105 | 0.105 |
+
+"Height" is one sea built up on the real grid. "Drawn" is lower, because the card reads between the texels in a straight line. On the long layout that takes 6 to 8 % at 8 and 15 m/s.
+
+**Swell.** Old swell from a far storm: long, regular, in a narrow band of directions, also when there is no wind. No source has it for the open sea, so this part is **ours**.
+
+- **Where:** in `initial_amplitude` of `windwaves.wgsl`. The energy of the swell is added to `density`, before the amplitude is worked out. So the picture, the foam, the reader, the waterline and the light patterns all get it, and nothing is counted twice.
+- **Settings:** height `Hs` in metres, period `T` in seconds, its own direction, spread. Height 0 switches it off. For a calm sea keep a wind of 2 m/s.
+- **Formula:** `(Hs/4)² · exp(-ln²(k/kp) / (2·0.16²)) / (0.16·√(2π)) / k² · norm · halfˢ`. Here `kp = (2π/T)² / 9.81` and `s = 2/spread² - 1`, with the spread in radians. `half` and `norm` are those of the wind waves, worked out for this direction and this `s`.
+- **Exact height:** a tile holds only some of the possible waves, so the height would come out a little wrong. Add up the swell energy over the waves the tiles really hold, once on the processor, and multiply by one factor that gives `Hs`.
+- **Foam limits:** `setWind` works out the breaking limits from the wind alone. Before that, add the swell's `elevation`, `compression` and `peaking` to the numbers of its tile, summed over the same waves. Otherwise swell crests count as breaking and the sea turns white.
+
+Which tile can carry it? Worked out with 12 seeds for each case. "Likeness" compares the water with itself one wavelength further along. Free swell of this kind gives 0.60. A lower number means that the triangles cut the swell to pieces.
+
+| Period | Wavelength | 400 m tile | 1000 m tile | **2400 m tile** | Strong waves in the 2400 m tile | Waves in one of its triangles |
+| --- | --- | --- | --- | --- | --- | --- |
+| 8 s | 100 m | 0.45 | 0.57 | **0.59** | 210 | 18 |
+| 10 s | 156 m | 0.27 | 0.52 | **0.58** | 86 | 12 |
+| 12 s | 225 m | 0.07 | 0.49 | **0.57** | 41 | 8 |
+| 14 s | 306 m | 0.05 | 0.39 | **0.52** | 24 | 6 |
+| 16 s | 400 m | 0.00 | 0.28 | **0.52** | 13 | 4.6 |
+
+So swell needs the 2400 m tile. That is why the long layout has it. The version of this survey before proposed 1000 m; that is good enough for strong wind, not for swell of 12 s and more.
+
+| Case, long layout | Wanted height | On the grid | Drawn | Likeness one tile further, blended | Without blending |
+| --- | --- | --- | --- | --- | --- |
+| wind 2 m/s, swell 1.5 m of 8 s | 1.50 m | 1.50 m | 1.45 m | 0.02 | 1.00 |
+| wind 2 m/s, swell 2.5 m of 14 s | 2.50 m | 2.50 m | 2.51 m | 0.01 | 1.00 |
+| wind 2 m/s, swell 3 m of 16 s | 3.00 m | 3.00 m | 3.01 m | 0.00 | 1.00 |
+| wind 8 m/s, swell 2 m of 12 s | 2.22 m | 2.22 m | 2.15 m | 0.01 | 1.00 |
+
+A likeness of 0 one tile further means it does not repeat. 16 s is the limit for now: longer swell was not worked out.
+
+**The mesh.** One mesh: `Patches.ts`, square patches whose vertices stay at fixed places in the world. The lab draws rings around the eye instead. Those vertices slide over the waves when the camera moves, which would shimmer. Settings: `resolution` 64, `baseSize` 1.6, `baseRange` 5, `levels` 14 (18 above 100 m of height), `maxPatches` 1600.
+
+A triangle cuts the top off a wave. How much, at 8 m/s; 15 and 20 m/s are much the same:
+
+| Distance between vertices | Typical error | Worst | These patches have it at |
+| --- | --- | --- | --- |
+| 0.025 m | below 1 mm | 2 mm | up to 3.5 m |
+| 0.05 m | 1 mm | 3 mm | about 5 m |
+| 0.1 m | 3 mm | 10 mm | about 10 m |
+| 0.25 m | 8 mm | 25 mm | 20 m has 0.2 m |
+| 0.5 m | 18 mm | 62 mm | 50 m has 0.4 m |
+| 1 m | 34 mm | 128 mm | 100 m has 0.8 m |
+| 2 m | 64 mm | 292 mm | 200 m has 1.6 m |
+
+- **Rule near the camera:** vertices at most 1 % of the distance apart, never finer than 0.025 m. With a lens of 40° and 1080 lines the error is then typically half a pixel and at worst about two. The settings above do that.
+- **Rule for a hull:** at most 0.1 m between vertices wherever the waterline of a boat can be seen meeting the water. Then the water is at most about 1 cm off. The settings do that up to 10 m from the camera. From further away the error grows in the world, but not in the picture.
+- **Long lens:** multiply `baseRange` by `tan(20°) / tan(fov / 2)`: 10.3 for 20°, 20.8 for 10°. Use the longest lens of the shot for the whole shot, or the mesh changes while zooming. At 10° that is about 1,160 patches with 9.5 million triangles; normally about 170 with 1.4 million.
+- **Two changes are ours.** The boxes that decide what is in view are made for a beach, from -2 or -14 up to 6 m. Set them from the highest crest and lowest trough of this sea, and lower them with the curve of the earth. And that curve itself: take `r² / (2 · 7.4e6)` off the height, as `sea_vs` in the lab does. Anything standing on the water far away needs the same: 7 cm at 1 km, 0.6 m at 3 km.
+
+**From an empty file to the first picture.** Every step has a named source or is ours.
+
+| Step | Input or part | Source |
+| --- | --- | --- |
+| 1 | Textures, compute passes, uniforms, WGSL in materials | `gpu-core`, in place of `src/gpu/` and `src/render/wgsl.ts` |
+| 2 | Waves: displacement and slope textures, `tail`, sampler | `WindWaves.ts` and its three files, settings from the table. Ours: layouts as a setting, swell, limits for more tiles, `travel` and foam step from film time |
+| 3 | Foam pictures: lace, raft, dome, response | `createFoamTextures`, once for the scene |
+| 4 | Mesh | `Patches.ts` with the changes above. One `createSet()` for a `Mesh` with `frustumCulled = false`; `patches.update(camera, reversedDepth)` before each frame |
+| 5 | Vertex: place on the plane | `patch_position` and `patch_spacing` |
+| 6 | Vertex: height | `ocean_displace(xz, spacing, keep)` with `keep = ocean_attenuation(200, 0, 1)`, then the curve of the earth. Ours, 10 lines, after `sea_vs`. **No gusts here:** the lab lowers the waves in a lull, the beach page does not, and the reader would have to know it |
+| 7 | Pixel: slopes | `ocean_slope` with `ocean_attenuation(200, 0, 1) · ocean_gusts(...)`, as in `sea_fs`. Gusts change the light only |
+| 8 | Pixel: mirror image of the sky | `ocean_reflection` gives two directions. The sky lookup is ours, in place of `lab_sky`: the sky picture **without** the sun disc, blurred by the roughness as `water.wgsl` does. Until `sky` exists: a photographed sky through our `loadSky` with `sun: "key"`, which takes the sun out and returns it |
+| 9 | Pixel: the sun's glitter | `ocean_glitter`, sun direction and strength from the same sky |
+| 10 | Pixel: colour of the water | Ours, in place of the lab's sand and shelf: `under_medium` and `under_haze(m, dir, 0, 400)` from `optics.wgsl`, along the refracted view, times `transmitted / 1.333²`. Absorption and scattering from `jerlov-water.json`, open-sea type I to III. Leave `under_water` out of that file here: it is the one function that reads the beach, and belongs to `underwater` |
+| 11 | Pixel: light through thin crests | the line under "Thin crests between eye and sun glow" in `sea_fs`. Its numbers are set by eye for small waves; judge it at 15 m/s |
+| 12 | Pixel: foam | `foam_surface` and `foam_shade`, inputs in the next table, in place of the lab's `foam_cover` |
+| 13 | Pixel: shadows of ships | our shadow map from the port of lights. Not needed for the first picture |
+| 14 | Pixel: mirror image of ships | ours, in the post chain; `screen_reflection` in swash's `common.wgsl` is the example. Not needed for the first picture |
+| 15 | Haze to the horizon | our `sky`; until then `sky_hazed` in the same file as example |
+| 16 | Motion for the temporal filter | ours: place now minus place in the frame before, with `ocean_displace` at both times. Not needed for the first picture |
+| 17 | Exposure, glow, tone curve | our post chain, in place of `post.wgsl` and `composite.wgsl` |
+| 18 | View from below | the branch `face < 0` in `water.wgsl`; see `underwater`. Not needed for the first picture |
+
+**What the foam functions ask for.** On the beach `foam_input` reads simulated textures. At sea ours fills `FoamInput` directly:
+
+| Input | At sea |
+| --- | --- |
+| `xz`, `posA`, `posB` | the place on the plane, all three |
+| `jacA`, `jacB`, `weightB` | no stretching: the unit matrix twice, and 0 |
+| `density` | `whitecap` from `ocean_slope` |
+| `densitySlope`, `roller` | 0 |
+| `depth` | 200 m |
+| `dx`, `dy` | `dpdx(xz)`, `dpdy(xz)` |
+| `sun`, `view`, `time` | from sky, camera and film |
+| `FoamLight` | sun direction, sunlight with shadow, light of the open sky |
+
+Then `colour = colour · (1 - white.w) + white.rgb`. The foam lies flat at sea: its relief (`foam_height`) is only centimetres, and the vertex part that uses it reads the beach.
+
+- **Which tiles break?** Swash lets only its largest tile break. Here the largest is too coarse: 1.56 or 9.4 m for one texel. So let tiles break until one with texels of 0.25 m or less is included: two in the short layout, three in the long. Each has its own limit, and `ACTIVE_SHARE` is set again until the cover matches Monahan's law. Swash's own test for that is `lab/ocean/steps/statistics.mjs`.
+- **Check at 15 m/s:** the foam of each tile gets its own random triangles, like its waves. So foam of the second tile does not sit on the crests of the first by itself. Look whether white patches lie in the troughs of the big waves. If they do, multiply the foam of the finer tiles by where the first tile is high.
+- **Against WateryJS's foam:**
 
   | | swash | WateryJS `src/offshore/{spectrum,transform}.js` |
   | --- | --- | --- |
@@ -183,17 +338,23 @@ Costs marked "measured" come from a page's own counters on our RTX 3060 at 1280 
   | Jump to a time | runs in; no function for it | `foamRunup`: 3.2 s in 0.1 s steps. Its test allows 30 % difference |
 
   **Swash wins** on life and cover. Real foam also drifts with the wind, at up to 3 % of its speed: at 15 m/s about 1.7 m in one life. We start without that. Moving the foam by small parts of a texel at every step would blur it by about as much as it moves. If the comparison shows foam sliding against the water, add the drift then.
-- **Everything reads one sea.** The surface is drawn through `ocean_displace` and `ocean_blend`. Whatever touches the water must use the same functions on the graphics card, or the reader in `float` on the processor: boats, wakes, floating foam and things, the waterline on the lens, spray, rain rings. Nobody builds the waves again in another way.
-- **Target:** `packages/film-stage/src/ocean.ts`. Keep our Jerlov colours and the view upward from under water. Rain rings come here too: Solstice `shaders/rain/rings.wgsl`, a function of time and place.
-- **Replaces:** `water-fft.ts`, under rule 2, at 8 and 15 m/s.
+- **Everything reads one sea.** Whatever touches the water uses `ocean_displace` on the graphics card, or the reader in `float` on the processor: boats, wakes, floating things, the waterline on the lens, spray, rain rings. Nobody builds the waves again in another way.
+- **From where to where.** Rounding on the graphics card costs about 2 mm of height within 3 km of the scene's origin. Beyond that the smallest tile loses its fine ripples. Keep a shot within 3 km of the origin, or move the origin once for the shot.
+- **Target:** `packages/film-stage/src/ocean.ts`. Foam pictures and water colour live there too; `shore` and `underwater` take them from there, not as second copies.
+- **Replaces:** `water-fft.ts`, under rule 2, at 8 and 15 m/s. Keep our Jerlov colours.
 - **One frame alone:** the waves are a function of time and repeat after 1,024 s. One evaluation of swash's three tiles takes 0.2 ms (measured), so four take about 0.3 ms (estimate). Two things are not a function of time:
-  - **Foam** fades with a life of 3.85 s. After 4 s 35 % is left, so a short window would pop. Only after about 18 s is it down to 1 %. Working it out from scratch would need some 1,000 evaluations a frame, estimate 300 ms. **So save states:** run in 20 s before the shot, estimate 0.4 s once, and keep the foam of both tiles every second, about 0.5 MB each. A jump replays at most 60 steps, estimate 18 ms.
-  - **Gusts** move with a distance that swash adds up every step. Work it out from the wind curve.
+  - **Foam** fades with a life of 3.85 s. After 4 s 35 % is left, so a short window would pop. Only after about 18 s is it down to 1 %. Working it out from scratch would need some 1,000 evaluations a frame, estimate 300 ms. **So save states:** run in 20 s before the shot, estimate 0.4 s once, and keep the foam of the breaking tiles every second, about 0.25 MB for each tile. A jump replays at most 60 steps of 1/60 s, estimate 18 ms.
+  - **Gusts** move with a distance that swash adds up every step (`travel`). Work it out from the wind curve.
 - **New weight:** no dependency.
 - **Licence:** MIT notices of swash and SamG-Coder.
-- **Compare:** the old and new sea at 3, 8 and 15 m/s, low and high camera, noon and sunset. Wave height, steepness and foam cover against the published numbers. Bring two of swash's tests: `lab/ocean/steps/statistics.mjs`, and `slopes.mjs`, which compares the slopes used for light with the drawn surface and finds wrong signs and offsets.
-- **Needs:** `gpu-core`, and `sky` for the reflection. A photographed sky works until then.
-- **Doubt:** nobody has drawn this layout yet; the numbers are calculated. The first picture decides. Joining the open sea to the beach is unsolved upstream as well: swash's plan for it is `docs/notes/ocean-scales.md`, and the code (`SeaField.ts`, `SeaFloor.ts`) is not used by its own page. Until then a shot is either sea or shore.
+- **Compare,** old and new beside each other, and beside real footage:
+  - 3, 8 and 15 m/s, low and high camera, noon and sunset
+  - a calm sea, 2 m/s, under swell of 2.5 m and 14 s, long layout: low camera, and with a boat
+  - camera 0.5 m above the water, at the origin and 3 km away, side by side
+  - from 300 m and 1,000 m up, straight down and to the horizon. For straight down the lab has `map_fs`. Take the likeness one tile further from the drawn picture too
+- **Tests:** `statistics.mjs` for height, slope and foam cover; `slopes.mjs`, which compares the slopes used for light with the drawn surface and finds wrong signs and offsets; and the height test in `float`, which also covers the drawn mesh.
+- **Needs:** `gpu-core`. `sky` later; a photographed sky works until then.
+- **Doubt:** nobody has drawn this sea yet; the numbers are calculated. The first picture decides. The narrow width of the swell, 0.16 and 12°, was chosen by me and has no source; compare it with footage of real swell. Joining the open sea to the beach is unsolved upstream as well: swash's plan for it is `docs/notes/ocean-scales.md`, and the code (`SeaField.ts`, `SeaFloor.ts`) is not used by its own page. Until then a shot is either sea or shore.
 
 ### 4. storm: lightning, storm fronts and far rain
 
@@ -229,50 +390,139 @@ Costs marked "measured" come from a page's own counters on our RTX 3060 at 1280 
 ### 6. underwater: light, bubbles, waterline and wet lens
 
 - **Gain:** the camera can go under in one shot: water climbs the lens, runs off in drops, and objects cut dark lines into the sunbeams.
-- **Source:** swash `src/render/underwater/`, `src/render/Caustics.ts`. The shadow test is an idea from `W_RAYS` in abyssal-garden `source/src/shaders.js`. Bubbles worked out from seed and age: idea from ocean-live `src/plume.hex`.
-- **Target:** new `packages/film-stage/src/underwater.ts`.
-- **An adapter for the open sea.** The shafts, the light patterns and the lens line read textures of the beach: level and depth, current, foam and sand height, all inside swash's square of 72 × 72 m. Out at sea none of them exist. `ocean.ts` must fill the same four inputs around the camera: level from `ocean_elevation`, foam from the sea's foam, current zero, and the sea bed or a very deep floor. The square then follows the camera in whole texels. The lens line has a place for this already, the `LevelHook`.
+- **Source:** swash:
+  - all of `src/render/underwater/`, and `src/render/Caustics.ts`
+  - the water surface seen from below: the branch `face < 0` in `src/render/materials/water.wgsl`
+  - the hooks and the order of the passes: `src/render/View.ts`, around `under_level` and `caustic_ripple`. Read as example
+  - The shadow test is an idea from `W_RAYS` in abyssal-garden `source/src/shaders.js`. Bubbles worked out from seed and age: idea from ocean-live `src/plume.hex`.
+- **Target:** new `packages/film-stage/src/underwater.ts`. The branch from below goes into the material of `ocean.ts`.
+
+**What it reads, at sea and at the shore.** Swash fills everything from its beach, a square of 72 × 72 m around the origin. Out at sea most of that does not exist. Three rules decide the sea column:
+
+1. **The waves are counted once.** They come in through the two hooks and nowhere else. The level texture holds the still water. If it held the waves too, they would be added twice.
+2. **The light patterns need something to fall on.** Nothing is there at sea, so use a **virtual light plane**, level, 4 m below the still water. It only gives the pattern its focus. It is not the sea floor, and nobody sees it.
+3. **An input that is the same everywhere** is a texture of 1 × 1 texel. It needs no centre.
+
+| Input | Read by | At sea | At the shore |
+| --- | --- | --- | --- |
+| Level and depth, `surf` | `under_water` in `optics.wgsl` (all files use it), `Caustics.ts` | 1 × 1: level 0, depth 4 m, the light plane | `Water.surface` |
+| Level hook, `under_level` | waterline, probe, bubbles at the surface | ours: `ocean_displace` with `ocean_attenuation(200, 0, 1)` and six steps back, at full strength. Do not use the depth from `surf`: 4 m would flatten the big waves | as in `View.ts`: level of the solver plus ripples, two steps |
+| Mean slope, `slopeTex` | `Caustics.ts` | 1 × 1: zero | slope of the solver |
+| Ripple hook, `caustic_ripple` | `Caustics.ts` | `ocean_slope_at`, also with `ocean_attenuation(200, 0, 1)`: all waves | as in `View.ts`: ripples only |
+| Ground for the light: `sandTex` in `Caustics.ts`, `heights` in `lightMap` | the pattern and the light map | 1 × 1: -4 m, the light plane | sand height |
+| Ground for everything else: `heights` in `march`, `under_gap` in `surface.wgsl`, `moveBubbles` | clouds of sand, mirrored bed, bubbles | another 1 × 1: the real depth, -200 m. If the film has a floor in sight, its height map | sand height |
+| Current, `flowTex` | probe, specks, bubbles | 1 × 1: zero | `Water.flow` |
+| Foam, air, dirt, `foamTex` | probe, light map, `march`, `under_murk`, `spawnBubbles` | 1 × 1: zero. Foam seen from below still works, since the water material passes its own `density` to `under_foam` | `Water.foam` |
+| Light pattern: `texture`, `centre`, `shear`, `extent` | light map, shafts, specks, mirrored bed | `Caustics.ts`, 26 m around the camera, **without** the clamp to the beach in `encode()` | the same, with the clamp |
+| `optics`: absorption, scattering | everywhere | `jerlov-water.json`, the same type as the sea above | the same table, coastal type |
+| `bed`: light coming back from below | `under_medium` | ours: nearly black blue, 0.005, 0.02, 0.04 to start with | mean colour of the wet sand; swash sets 0.18, 0.125, 0.077 |
+| `murk` | `march`, mirrored bed | 0 | 1 |
+| Sun, sunlight, sky light | everywhere | our sky, the same values as for the surface | the same |
+| Sky picture | the surface from below, through `sky_reflection` | the same lookup as in `sea`, step 8 | the same |
+| `seaLevel` | gate, first frame | 0 | still level of the beach |
+| Picture `color`, depth `depthScene`, depth `depthWater` | `march`, `compose`, specks, bubbles | post chain: the opaque scene and the water drawn as two passes with a depth each, far = 0. `sceneOffset` is 0 unless the picture is drawn wider | the same |
+| Camera, `jitter`, sizes | everywhere | film camera, the offset of this pass, sizes before and after the temporal filter | the same |
+| `time`, `dt`, `index` | everywhere | film time, 1/60 s, number of the film frame | the same |
+| `shafts`, `causticGain`, `lineWidth`, `autoBubbles`, `motes` | their parts | the defaults: 1, 1, 12, on, on | the same |
+| `addSpray`, `addBubbles` | lens, bubbles | called by the shot | also by the breaking waves |
+| `focus`, `aperture` | specks | fixed in `Underwater.ts` at 2.2 m and 5 mm; take them from the film camera | the same |
+
+Made inside, no input: the line texture, light map, shafts, film on the glass, noise, and the drops.
+
+- **Water level in two places.** `vsMote` and `spawnBubbles` ask `under_water` for the level, not the hook. With a still level that is wrong under a crest: specks above the still water would vanish. Call `under_level` there.
+- **How strong is the pattern?** `lightMap` weakens it between 2 and 6 m of depth, to 68 % at the plane of 4 m. The plane is our choice. Compare 2, 4 and 6 m by eye.
+- **A centre that moves.** Needed as soon as one input at sea is a real map, such as a floor in sight. Every lookup of the form `xz / DOMAIN + 0.5` then becomes `(xz - centre) / DOMAIN + 0.5`, with the centre following the camera in whole texels. The places: `under_water` in `optics.wgsl`; `domain()` in `medium.wgsl` and in `particles.wgsl`; `under_gap` and `under_murk` in `surface.wgsl`; the two lookups in the vertex shader of `Caustics.ts`. In `View.ts` the hook has one more, for the shore. The light pattern has its own centre already.
+- **How the first picture is made:** draw the light pattern; draw scene and water; `begin`; `encodeMedium` before the temporal filter; `encodeOverlay` after it; then exposure and tone curve. This order is at the top of `Underwater.ts`. The branch from below calls functions of `surface.wgsl`, `optics.wgsl`, `ocean.wgsl` and `foam.wgsl`, which all come along. In place of `shadow_sun` and `sky_reflection` put our own shadow and sky lookups.
 - **Replaces:** `createUnderwaterRig`, `createUnderwaterGodRays` and `bakeBeamletCausticMap`. Keep Jerlov colours. `RainGlassEffect` stays for rain on glass: that is a different picture from water running off after a dive.
-- **One frame alone:** four things to change.
-  - **When does the camera cross?** `Underwater.ts` learns the water level from the graphics card some frames late. Work it out on the processor: the reader of `float` at sea, the saved state at the shore. The author asks for a match of about 1 mm with the drawn water. The reader misses it by 1 to 2 mm, so use it only to decide on which side the camera is, and let the graphics card draw the line itself.
+- **One frame alone:** five things to change.
+  - **When does the camera cross?** `Underwater.ts` learns the water level from the graphics card some frames late. Work it out on the processor: the reader of `float` at sea, the saved state at the shore. The author asks for a match of about 1 mm with the drawn water. The reader misses it by 1 to 3 mm, so use it only to decide on which side the camera is, and let the graphics card draw the line itself, with the hook.
+  - **Six steps back in the hook.** The waves push water sideways, and the hook has to undo that. Swash takes two steps, enough for its small waves. For the big ones, typical and worst error:
+
+    | Steps | 8 m/s | 15 m/s | 20 m/s |
+    | --- | --- | --- | --- |
+    | 2 | 0.6, 5 mm | 1.6, 21 mm | 5.9, 126 mm |
+    | 3 | 0.1, 1 mm | 0.4, 4 mm | 1.6, 41 mm |
+    | 4 | below 0.1 mm | 0.1, 1 mm | 0.5, 7 mm |
+    | **6** | below 0.1 mm | below 0.1 mm | 0.1, 1 mm |
+
   - **Film and drops** step forward, and the drops use `Math.random`. Seed them. The film lives 3 s, drops up to about 6 s with their waiting time. Replay from the moment the camera came up, at least 6 s: up to 360 cheap steps on the processor, not timed.
-  - **Bubbles** step forward as well. Use the formula from seed and age.
+  - **Bubbles and specks** step forward as well. For bubbles use the formula from seed and age. For specks at sea: start place from the seed, sinking times time, and a small sway as a function of time, wrapped into the box around the eye. At the shore the current carries them, so they join the saved state.
   - **Shaft noise** counts frames. Take the number of the film frame.
   - Light patterns and shafts are one pass each. The patterns cost 0.6 ms (measured); the shafts were not measured alone.
 - **New weight:** none.
 - **Sound:** recordings from anywater's list, CC0, fetched from Freesound.
 - **Licence:** MIT notice of swash. For the shadow test only credit, since we write it ourselves.
-- **Compare:** a dive in and out, and a swimmer passing in front of the sun, old beside new.
-- **Needs:** `sea`, shadows, the post chain.
+- **Compare:** at sea at 8 m/s and under swell: the camera half in the water, a dive in and out, a look straight up at the round window of sky, and a swimmer passing in front of the sun. Old beside new. The drawn line must lie on the drawn water.
+- **Needs:** `sea`, shadows, the post chain with the two depths. The shore column comes with `shore`.
 
 ### 7. float: boats and floating things
 
 - **Gain:** a boat heaves, pitches and rolls with the waves you see, leaves a wake, and a camera on it moves like a real one.
-- **Source:** WateryJS `cd086ac6`: `src/offshore/{probes,hull,vessel,bow-wave}.js`, `src/skiff/{wake,waves}.js`. Small bodies: swash `src/physics/{waterForces,hull,math}.ts`. Camera: idea from anywater's virtual hull. Leaves and twigs that drift: idea from WateryJS `demo/mangrove/flotsam.js`, which traces a path once and then asks where the leaf is at time t.
-- **The reader.** WateryJS's `probes.js` cannot be used as it is. It rebuilds its own waves, plain and without the random triangles. Two ways were weighed:
+- **Source:** WateryJS `cd086ac6`. It has two boat models, and each does one job:
+
+  | | Small boat: rowing boat, skiff | Ship |
+  | --- | --- | --- |
+  | Movement | `src/skiff/{craft,hull,voyage,waves}.js` | `src/offshore/{vessel,hull,contact-field,spray,random}.js` |
+  | Wake | `src/skiff/wake.js` | `src/offshore/bow-wave.js`, and the foam map of `contact-field.js` |
+  | How the wake is drawn, read as example | `skiffShape` and `waterSource` in `src/skiff/surface.js` | `seaFieldHeight` and `seaFieldShade` in `src/offshore/ocean-shader.js` |
+  | Where it moves | through the world, steered by a function `helm(time, craft)` | it stands still and the water streams past |
+  | What it asks of the water | `heightAt(x, z, time)` | an object `sea` with `sample`, `displace`, `attenuation` and `flow` |
+  | Example to read | `demo/skiff/sim.js` | `demo/offshore/{sim,form}.js` |
+
+  Method for the reader: `src/offshore/{probes,spectrum}.js` and `src/lagoon/fft.js`. From `spectrum.js` only `oceanConjugate` and `oceanPressure`; from `waves.js` only `mulberry`, `smoothstep` and `valueNoise`. Small bodies: swash `src/physics/{waterForces,hull,math}.ts`. Camera: idea from anywater's virtual hull. Leaves and twigs that drift: idea from WateryJS `demo/mangrove/flotsam.js`, which traces a path once and then asks where the leaf is at time t.
+- **The reader** is ours. WateryJS's `probes.js` cannot be used as it is. It rebuilds its own waves, plain and without the random triangles. Two ways were weighed:
   1. switch the triangles off for the first tile, so a plain reader is right
   2. **chosen:** teach the reader the same triangles, turns and weights as `ocean_blend`
 
-  The second way wins for two reasons. Without triangles a 400 m sea repeats plainly from the air. And the second tile has them too: its waves of 1 to 6 m are 0.2 m high, which small boats and the waterline must feel. The code is short: one whole-number hash (`ocean_hash`), three weights, one turn for each tile.
-- **How far off is each reader?** Compared with the sea as the graphics card would draw it, with its rounding, at 2,100 random points within 3 km, at three times:
+  The second way wins for two reasons. Without triangles the sea repeats plainly from the air. And the second tile has them too: its waves of 1 to 6 m are 0.2 m high, which small boats and the waterline must feel. The code is short: one whole-number hash (`ocean_hash`), three weights, one turn for each tile. Wind waves, swell and the swell's factor follow the same formulas as on the graphics card.
+- **How far off is each reader?** Compared with the sea as the graphics card would draw it, with its rounding, at random points within 3 km, at three times. The first row was worked out for both layouts, the others for the short one:
 
   | Reader | Typical error at 3, 8, 15, 20 m/s | Worst |
   | --- | --- | --- |
-  | **Chosen:** same maths, first three tiles, full 256 grid | 1, 1, 2, 2 mm | 8 mm |
+  | **Chosen:** same maths, first three tiles, full 256 grid | short 1, 1, 2, 2 mm; long 2, 2, 3, 3 mm | short 8 mm, long 11 mm |
   | First two tiles only | 7, 7, 7, 8 mm | 26 mm |
   | First tile only | 39, 47, 47, 45 mm | 156 mm |
   | First two tiles on a grid cut to 64, WateryJS's standard | 30, 69, 76, 76 mm | 279 mm |
   | Plain first tile without triangles, WateryJS's way | 58, 325, 722, 2,145 mm | 7.9 m |
 
-  So use the full grid and read between the texels in a straight line, as the graphics card does.
-- **The test that guards it:** draw heights on the graphics card at 2,000 random points within 3 km, at three times and at 3, 8, 15 and 20 m/s, and ask the reader for the same points. No point may differ by more than 1 cm. It runs whenever the sea or the reader changes.
-- **What the boat code asks of the reader:** `sample(x, z, time)` with height and vertical speed, and `attenuation(depth)`, which weakens short waves at the depth of the keel. Take from `probes.js` how it does that, how it builds the grid once for each time step, and how it finds which bit of water has been pushed to a place (`Newton` steps that keep the best try).
+  Under swell it is as good: 2 mm typically, 7 mm at worst in the four cases of `sea`. So use the full grid and read between the texels in a straight line, as the graphics card does.
+- **The test that guards it** has two parts, at 3, 8, 15 and 20 m/s and under swell of 2.5 m and 14 s, at three times:
+  - **The surface itself.** Take 2,000 random points on the undisturbed plane within 3 km. Let the graphics card move them with `ocean_displace`, and write down where they land and how high. Ask the reader for the height at the place where each landed. No point may differ by more than 1 cm on the short layout and 1.5 cm on the long one. This way nothing has to be undone on the card, so no number of steps can spoil the test.
+  - **The drawn mesh.** Draw the sea from above into a height picture, with the real patches, where the vertices are 0.1 m apart. Compare with the reader along a hull's waterline: typically about 4 mm, at worst 2 cm. A test of points alone does not see what the triangles cut off.
+
+  It runs whenever the sea, the mesh or the reader changes.
+- **What the reader must offer.** The small boat needs only the height. The ship needs more:
+
+  | Asked for | Meaning | Source |
+  | --- | --- | --- |
+  | `sample(x, z, time)` | height, and the speed of the water: `vx`, `vy`, `vz` | ours, in the way of `probes.js`: one grid for each time step, and `Newton` steps that keep the best try. The speeds need one more transform |
+  | `vx`, `vz` | speed of the water past the hull, **with** the stream of the ship's own way in it | ours: add `flow` |
+  | `flow` | that stream, `[-speed · cos h, speed · sin h]` | ours, from the shot |
+  | `attenuation(depth)` | how much weaker each wave is at the depth of the keel | `oceanPressure` |
+  | `displace` | only checked for being there, never called | ours: the reader's own function |
+
+- **A ship in our world.** `vessel.js` keeps the ship at one place and lets the sea stream past it. Our sea stands still, and the ship must travel. An adapter of ours joins them: when the ship asks for a place at time t, ask the reader at that place minus `flow · t`, plus the start. In the world the ship is then at start minus `flow · t`. This works for a straight course at one speed. For a ship that turns, use the small-boat model with a long hull, or keep the turn out of the shot.
+- **Between two steps:** the small boat takes four small steps in each 1/60 s. Read a straight line between the grids of the two steps around it.
+- **From an empty file to the first picture:**
+
+  | Step | Part | Source |
+  | --- | --- | --- |
+  | 1 | Reader and its test | ours, above |
+  | 2 | Shape of the hull | small boat: `createHullForm`, from length, beam and draught. Ship: a form as in `demo/offshore/form.js`, one for each model, measured by us. `hullPlan` helps |
+  | 3 | Mass, and how it is loaded | arguments of `createCraft` and `createHullDynamics`; real numbers for each model, ours |
+  | 4 | Course | `helm(time, craft)` for the boat; speed and heading for the ship. From the shot |
+  | 5 | Bake: place and turn for each 1/60 s, wake foam, rings | `createVoyage` or `createShipSimulation`. Saving it is ours, in the way of `film-physics` |
+  | 6 | Boat model | ours, put at the baked place |
+  | 7 | Wake and bow wave in the water | ours: two functions in the sea material, height added after `ocean_displace` and foam added to `density`. They read the baked textures: rings (`rings`) and foam (`packed`, 320 × 320, 0.42 m for a cell) of the small boat, or the map of the ship's contact field (`pack()` and `rect()`), moved to the world place of the boat |
+  | 8 | No water inside the boat | ours: the water is not drawn where the hull's plan covers it |
+  | 9 | Spray at the bow | `createWaterSpray`, started by the events of the bow wave. `vessel.js` counts its drops with `spray.js`; only our drawing is used |
+
 - **Target:** new `packages/film-physics/src/float.ts`; wake in `ocean.ts`; a boat move in `camera.ts`.
 - **Replaces:** `bakeBuoyancy` and `sampleHeight`. The wakes of `createRiverWater` stay for calm rivers and get one change: they follow the boat's real path. Its place some seconds ago comes from the baked track, so this is still a function of time.
-- **One frame alone:** boats are baked for each shot, as `film-physics` does already. The wake has two parts. Its rings follow from the track. Its foam steps forward on a grid of 320 × 320: bake it with the boat, 410 KB for each saved picture. Every sixth step is enough to try first: 4 MB for a second of film. No replay while drawing. Wake and bow wave are added on top of the drawn sea with `ocean_displace`, so they ride on the same waves.
-- **New weight:** none. The boat runs on the processor, only in the bake. The transforms for one step of the reader took 20 ms in a simple test of mine, and a boat needs them twice (surface and keel depth): estimate 25 s of baking for 10 s of film at 60 steps a second.
+- **One frame alone:** boats are baked for each shot, as `film-physics` does already. The wake has two parts. Its rings follow from the track. Its foam steps forward on a grid of 320 × 320: bake it with the boat, 410 KB for each saved picture. Every sixth step is enough to try first: 4 MB for a second of film. No replay while drawing.
+- **New weight:** none. The boat runs on the processor, only in the bake. The transforms for one step of the reader took 20 ms in a simple test of mine. A small boat needs them once: estimate 12 s of baking for 10 s of film at 60 steps a second. A ship needs them three times, for surface, keel depth and speeds: estimate 36 s. The long layout costs the same.
 - **Licence:** MIT notices of WateryJS and swash.
-- **Compare:** a rowing boat and a ship in the same sea. The hull must meet the drawn water along its whole length. Bring WateryJS's tests along; all 17 I ran pass. `ocean-probes` among them must be rewritten for our waves.
+- **Compare:** a rowing boat and a ship in the same sea, at 8 m/s and under the calm swell of `sea`. The hull must meet the drawn water along its whole length. Bring WateryJS's tests along: `buoyancy-presets` and `bow-wave`, which I ran and which pass, and `vessel`, `ship-contact`, `roll`, `motion` and `r02`, which I did not run. `ocean-probes` must be rewritten for our waves.
 - **Needs:** `sea` and `blood-core`.
 
 ### 8. river: water that knows its stones
@@ -282,8 +532,26 @@ Costs marked "measured" come from a page's own counters on our RTX 3060 at 1280 
   - numbers only: `src/{reach,current,stone-head,stone-current,shedding,foam-paths}.js`
   - `src/shore-field.js`: the map of the distance to bank and stones. Four of the files above need it, and so do three of the tests
   - drawing: `src/wake-field.js` puts the whirls into the map of the current; `src/foam-drift.js` draws the foam trails into a texture. The first takes its vertex shader from `src/pass.js`, the second its noise and bubble pictures from `src/textures.js`
-  - left out: `src/contact.js`, for bodies moving through the stream. The two drawing files ask it for slots; ours stay empty. It would need earlier frames
+  - left out: `src/contact.js`, for bodies moving through the stream. The two drawing files ask it for slots; ours stay empty. Both import `contactLimit`, `contactUniforms` or `contactGLSL` from it: take those lines out. It would need earlier frames
 - **Target:** new `packages/film-stage/src/river-flow.ts`, which fills the bed texture that `createRiverWater` in `nature.ts` already reads. That material needs three new inputs: water level, foam, and the current with its whirls.
+- **From an empty file to the first picture.** `demo/creek.js` shows the same order.
+
+  | Step | Part | Source |
+  | --- | --- | --- |
+  | 1 | The place: a function for the height of the ground, the stones with place and size, the level of the water, how much water flows | ours, from the scene of the film |
+  | 2 | Current along the river | `bakeReach`, with `stoneSection` for the stones in the way |
+  | 3 | Current round each stone | `stoneCurrent`, written into one map by `currentMap`; `sampleCurrent` reads it back |
+  | 4 | Rise before a stone and drop behind it | `stoneHead`, `easeLevel` |
+  | 5 | Distance to bank and stones | `shoreField`, `shoreStages` |
+  | 6 | Timetable of the whirls | `wakeSchedule`, with `bankDistance` |
+  | 7 | Paths of the foam | `foamPaths`, `stoneFoam` |
+  | 8 | Pass 1: current with whirls | `createWakeField`. Its input for bodies in the stream (`touch`) stays `null`. Its GLSL has to be written in WGSL, ours |
+  | 9 | Pass 2: foam trails | `createFoamDrift`, with `waNoise` and `waBubbles` from `textures.js`. `touch` is `null` here too, WGSL ours |
+  | 10 | Ground texture for the material | ours: height, stones and still water, in the form `createRiverWater` reads (`bed`: texture, corner, size) |
+  | 11 | Mesh of the water | ours, as today: the caller gives `geometry`. Vertices about 5 cm apart at a stone, so that the rise can be seen; a guess, to be tried |
+  | 12 | Vertex: height of the water from step 4 | ours, a new input of the material |
+  | 13 | Pixel: ripples, mirror image, view to the bed | `createRiverWater` as it is, with its own ripple, mirror and view passes |
+  | 14 | Pixel: ripples carried by pass 1, foam from pass 2 | ours, two new inputs. The foam is lit as a rough white surface by the scene's lights |
 - **Together, not instead:** our material is better than WateryJS's pictures, and theirs is better than the current our callers write by hand. MengTo's creek (see below) is weaker than both.
 - **Replaces:** nothing.
 - **One frame alone:** yes. The current, the bank map and the foam paths are worked out once for a scene. Whirls follow a timetable that repeats after 20, 40 or 60 s, and foam trails follow a clock of 1,800 s.
@@ -408,7 +676,8 @@ Four parts that survey left to this one. MengTo/Skills is read at `e822e1e038c94
 - Read in full and followed through their imports: every part named under "Source". The coverage file says which folders were judged from their names only; after this round those are tests, build files, pages, pictures and sound, and parts of other subjects.
 - Partly proven: that swash repeats exactly. See category 2 for what the test covers and what it does not.
 - Wave heights of our sea, swash and WateryJS were worked out from their formulas on the processor. For ours, one band was also added up wave by wave.
-- **Calculated, never drawn:** the four-tile sea, its slopes, its repetition and the errors of the readers. The scripts run swash's own `WindWaves.ts` and `spectrum.ts`, or a copy of `ocean_blend` in TypeScript: `layout.ts` and `reader.ts` in `E:\mc-webgpu\scratch\refs\refs-water-sky\meas`; `time.ts` there timed the transforms. The rounding of the graphics card was imitated. The test in `float` must confirm it on the card.
+- **Calculated, never drawn:** the four-tile sea, its slopes, its repetition, the swell, the mesh and the errors of the readers. The scripts are in `E:\mc-webgpu\scratch\refs\refs-water-sky\meas`. `settings.json` there is the settings table of `sea`, and `check.ts` compares the two. `lib.ts` takes its settings from that file, its wave energies from swash's own `spectrum.ts`, and nothing from anywhere else. `table.ts`, `swell.ts`, `both.ts`, `mesh.ts` and `steps.ts` print the numbers. The four weaker readers in `float` come from the older `reader.ts`; `time.ts` timed the transforms. The rounding of the graphics card was imitated. The test in `float` must confirm it on the card.
+- **The build lists** in `sky`, `sea`, `underwater`, `float` and `river` were checked by a script (`walk.py` in the folder below): every function, setting and texture they name exists in the source or in our code, and the shader files taken for the sea and the underwater view call nothing outside themselves, except the level hook. What is marked "ours" does not exist yet. A build is the real proof.
 - Pictures are in `E:\mc-webgpu\scratch\refs\refs-water-sky`, folders `shots` and `sheets`.
 - Our own sky and clouds were drawn on the same card with their standard settings and plain AgX: `sheets\ours-run.jpg`. The clouds are black blobs with white rims, and the sunset burns out to yellow. A tuned film can look better than this.
 - **Weak: how our sea looks beside swash's.** My first side-by-side picture (`run-sea.jpg`) is spoiled and must not be used. The one of our sea alone (`ours-run.jpg`) was drawn at 11 m/s, with waves that fault 1 makes far too high. A new pair with the same wind, sun, lens and camera height is prepared (`cap4.mjs` with `h.json`, and `ours/sea.ts`), but the graphics card did not come free in time. The verdict on the sea rests on the wave heights and on reading the code. Rule 2 asks for the real picture anyway.

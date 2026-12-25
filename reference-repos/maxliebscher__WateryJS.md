@@ -10,9 +10,10 @@ A three.js water library: waves, surf, waterfalls, boats, ice, glaciers and reef
 
 | Upstream | Goes to | Why |
 | --- | --- | --- |
-| `src/offshore/probes.js`, `src/lagoon/fft.js` | `packages/film-physics/src/float.ts` | The method for reading the water height at a place, on the processor: one grid for each time step, a correction for waves that push water sideways, vertical speed, and weaker short waves at the depth of the keel. Ours, `sampleHeight`, uses 24 waves and skips the correction. **Not its waves:** it rebuilds its own first tile, cut to a grid of 64, without the random triangles of swash's sea. On our sea that would be wrong by 0.3 m at 8 m/s and 2 m at 20 m/s. The waves, grid and blending must be ours |
-| `src/offshore/hull.js` | same file | A boat is many columns, so it heaves, pitches and rolls as one body. Ours is one point |
-| `src/offshore/vessel.js` | same file | Fixed 60 steps a second, and it can start again from an earlier time. This is how to make boats repeatable |
+| `src/offshore/probes.js`, `src/lagoon/fft.js` | `packages/film-physics/src/float.ts` | The method for reading the water height at a place, on the processor: one grid for each time step, a correction for waves that push water sideways, vertical speed, and weaker short waves at the depth of the keel. Ours, `sampleHeight`, uses 24 waves and skips the correction. **Not its waves:** it rebuilds its own first tile, cut to a grid of 64, without the random triangles of swash's sea. On our sea that would typically be wrong by 0.3 m at 8 m/s and 2 m at 20 m/s. The waves, grid and blending must be ours |
+| `src/offshore/hull.js` | same file | A ship is many columns, so it heaves, pitches and rolls as one body. Ours is one point |
+| `src/skiff/{craft,hull,voyage,waves}.js` | same file | Small boats, which drive through the world and are steered. They ask the water only for its height, and jump back by starting again |
+| `src/offshore/vessel.js` with `contact-field.js`, `spray.js`, `random.js` | same file | Ships. Fixed 60 steps a second, and it can start again from an earlier time. The ship stands still and the sea streams past; an adapter of ours turns that into travel. The foam and height map around the hull comes from here |
 | `src/offshore/bow-wave.js`, `src/skiff/wake.js` | `packages/film-stage/src/ocean.ts` | Bow wave and wake that follow from the path of the boat. We have none at sea; `createRiverWater` draws straight wakes for calm rivers |
 | `src/{reach,current,stone-head,stone-current,shedding,foam-paths,shore-field,wake-field,foam-drift}.js` | `packages/film-stage/src/river-flow.ts` | How a stream flows round real stones: the current, the rise in front of a stone, the calm behind it, foam and whirls. It feeds our `createRiverWater`, which looks better but has to be told the current by hand |
 
@@ -36,10 +37,12 @@ A three.js water library: waves, surf, waterfalls, boats, ice, glaciers and reef
 
 | Subject | Files |
 | --- | --- |
-| Boats | `src/offshore/{probes,hull,vessel,bow-wave,contact-field,random}.js`, `src/lagoon/fft.js`, `src/skiff/{wake,waves}.js` |
+| Small boats | `src/skiff/{craft,hull,voyage,wake,waves}.js`; `surface.js` shows how the wake is drawn |
+| Ships | `src/offshore/{hull,vessel,bow-wave,contact-field,spray,random}.js`; `seaFieldHeight` and `seaFieldShade` in `ocean-shader.js` show how the map around the hull is drawn; `demo/offshore/form.js` is an example of a hull |
+| Reader | `src/offshore/probes.js`, `oceanConjugate` and `oceanPressure` in `src/offshore/spectrum.js`, `src/lagoon/fft.js` |
 | Streams, numbers | `src/{reach,current,stone-head,stone-current,shedding,foam-paths}.js`; they import only each other. `src/shore-field.js` makes the map of banks and stones that they are given |
 | Streams, drawing | `src/wake-field.js` (whirls into the current map), `src/foam-drift.js` (foam trails); the vertex shader in `src/pass.js`, noise and bubbles in `src/textures.js` |
-| Replaced by ours | `src/offshore/spray.js` (by `createWaterSpray`), `src/offshore/{spectrum,sea}.js` and `src/wind-spectrum.js` (by swash's `WindSpectrum` and our reader), `src/contact.js` (left out, its slots stay empty) |
+| Replaced by ours | the drawing of spray (by `createWaterSpray`), the waves in `src/offshore/{spectrum,sea}.js` and `src/wind-spectrum.js` (by swash's `WindSpectrum` and our reader), `src/contact.js` (left out, its slots stay empty) |
 
 ## Weight
 
@@ -69,12 +72,13 @@ Clone 66 MB. Source text of the boat parts: 88 KB. Boats and streams are worked 
 
 | Upstream path | Our path | Kind |
 | --- | --- | --- |
-| `src/offshore/{probes,hull,vessel,contact-field,random}.js`, `src/lagoon/fft.js` | `packages/film-physics/src/float.ts` | to be adapted, proposed |
-| `src/offshore/bow-wave.js`, `src/skiff/{wake,waves}.js` | `packages/film-stage/src/ocean.ts` | to be adapted, proposed |
+| `src/offshore/{probes,hull,vessel,contact-field,spray,random}.js`, two functions of `src/offshore/spectrum.js`, `src/lagoon/fft.js`, `src/skiff/{craft,hull,voyage,waves}.js` | `packages/film-physics/src/float.ts` | to be adapted, proposed |
+| `src/offshore/bow-wave.js`, `src/skiff/wake.js` | `packages/film-stage/src/ocean.ts` | to be adapted, proposed |
+| `src/skiff/surface.js`, `src/offshore/ocean-shader.js`, `demo/offshore/form.js` | same file | only as example, proposed |
 | `src/{reach,current,stone-head,stone-current,shedding,foam-paths,shore-field,wake-field,foam-drift}.js`, the vertex shader in `src/pass.js`, `src/textures.js` | `packages/film-stage/src/river-flow.ts` | to be adapted, proposed |
 | `src/swash/{solver,waves}.js` | `packages/film-stage/src/shore/` | only the idea, proposed |
 | `demo/mangrove/flotsam.js` | `packages/film-physics/src/float.ts` | only the idea, proposed |
 
 **Keep when updating:** all waves come from swash's sea, the reader uses the same tiles and triangles as the drawn sea, boats and wake foam are baked per shot, and our river material draws the stream.
 
-**Update:** `git diff cd086ac66964af238492094f6928974b7ae48015..HEAD -- src/offshore src/skiff/wake.js src/skiff/waves.js src/lagoon/fft.js src/reach.js src/current.js src/stone-head.js src/stone-current.js src/shedding.js src/foam-paths.js src/shore-field.js src/wake-field.js src/foam-drift.js src/pass.js src/textures.js src/swash/solver.js src/swash/waves.js demo/mangrove/flotsam.js`. Bring the tests named above along with the parts, without `rapids-grip` and the cases of `stone-head` that call `createRapids`, since we leave the rapids. `current` needs `bandTimes` from `pass.js`. `ocean-probes` must be rewritten for our waves.
+**Update:** `git diff cd086ac66964af238492094f6928974b7ae48015..HEAD -- src/offshore src/skiff demo/offshore/form.js src/lagoon/fft.js src/reach.js src/current.js src/stone-head.js src/stone-current.js src/shedding.js src/foam-paths.js src/shore-field.js src/wake-field.js src/foam-drift.js src/pass.js src/textures.js src/swash/solver.js src/swash/waves.js demo/mangrove/flotsam.js`. Bring the tests named above along with the parts, without `rapids-grip` and the cases of `stone-head` that call `createRapids`, since we leave the rapids. `current` needs `bandTimes` from `pass.js`. `ocean-probes` must be rewritten for our waves.
