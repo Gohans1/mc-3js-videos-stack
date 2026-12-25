@@ -22,7 +22,7 @@ Review: two separate reviewers per category, three for blood-studio. Each seat l
 | blood-studio | running | needs 3 reviewers, one as an ordinary user | - |
 | live-studio-spec | running | - | - |
 | issue-writer | done: 19 drafts in blood-issues/, waiting for the owner; next job: mine blood-core after its merge | passed in round 3 (seat A 1 blocker, seat B 0) | yes |
-| shader-skill | last checks running since 13:30: 208 of 221 pairs at 98% or better; fixes for salt-marsh, volumetric-clouds, forest-lod uncommitted | - | - |
+| shader-skill | 0114e8cf: 229 of 232 pairs at 98 % or better, lowest 97.8 %; the three broken scenes fixed; left (GPU, go2.sh): three.js example, OpenGL check, speed of 18 scenes, full redraw: | - | - |
 | films-survey | stopped: almost all Minecraft. Branch t3/survey-film-port-needs kept, not merged | - | - |
 | minecraft-removal | plan on t3/plan-minecraft-removal (6e584dd6): 259 delete, 217 edit, 3 move. Proof unfinished: rerun scripts, film-stage, Live Studio tests, create a film. Clip measuring returns on a realistic body (clip-catalog category), not "gone for good". 19 Minecraft films in the owner's `films/` break `bun install` after the removal: ask before moving or deleting them | plan review round 1: seat A 2 (finished), seat B 6; fixed in 986e1616; round 2 seat B: 2, both seats finished; all fixed in 6e584dd6; open tests wait for heavy work, then merge the plan. Sounds the owner picked by hand (Favourites, Core Kit, film files) stay visible. Before stage 2 the owner answers the question about removed names in the other 26 films | - |
 
