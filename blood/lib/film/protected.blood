@@ -38,11 +38,12 @@ priv fn lists_at(docs: Vec<std.json.Value>, path: Vec<str>) -> Vec<Vec<std.json.
 }
 
 priv fn title(row: std.json.Value) -> str {
-    let label = shown(row)
+    let found: Option<str> = .None
     for key in ["name", "cue", "id"] {
         let named = js.json.get(row, key)
-        if !named.is_null() { label = shown(named); break }
+        if !named.is_null() { found = .Some(shown(named)); break }
     }
+    let .Some(label) = found else { return shown(row) }
     for key in ["at", "t", "from"] { if js.json.number(row, key) is .Some(second) { return "$label at ${thousandths(second)} s" } }
     label
 }
@@ -62,7 +63,8 @@ priv fn titles(lists: Vec<Vec<std.json.Value>>, track: str) -> Option<str> {
 /// A JSON pointer as people read it: long ids cut short, and the second of the row it is in.
 priv fn label(pointer: str, docs: Vec<std.json.Value>) -> str {
     if !pointer.starts_with("/") || pointer == "/" { return pointer.clone() }
-    let raw = pointer[1..].split("/")
+    let body = pointer[1..].clone()
+    let raw = body.split("/")
     let path: Vec<str> = [part.replace("~1", "/").replace("~0", "~") for part in raw]
     let second = ""
     let out = ""

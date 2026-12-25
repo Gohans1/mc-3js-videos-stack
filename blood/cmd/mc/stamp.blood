@@ -119,7 +119,8 @@ test "a program is out of date when a file of it or of its library changes, and 
         std.sys.Fs.write_atomic("/r/blood/lib/b/logo.bin", b"\xff\x01")?
         write_stamp("/r", "a", take_stamp("/r", "blood/cmd/a"))?
         assert is_current("/r", "a")
-        std.sys.Fs.write_atomic("/r/blood/lib/b/logo.bin", b"\xff\x02")?
+        // Another size, because files here all have the same time.
+        std.sys.Fs.write_atomic("/r/blood/lib/b/logo.bin", b"\xff\x02\x03")?
         assert !is_current("/r", "a")
     }
 }

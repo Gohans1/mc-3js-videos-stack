@@ -109,7 +109,7 @@ test "a done file that still uses WebGL or names a gone file is not done" {
         "auditWebGL(gl)", "effect.uniforms?.get(\"time\")", "uniform vec3 tint;", "{ glsl: \"vec4 transition(vec2 uv)\" }", "NOISE_GLSL", "import a from \"./a.glsl?raw\";"
     ] { assert unfinished(of, text, gone).is_some() }
     for path in ["bake.frag", "a.glsl", "b.vert"] { assert unfinished(Row { path: path.clone(), ..of.clone() }, "", gone).is_some() }
-    of.disposition = "docs"
+    of = Row { path: "a.md", disposition: "docs", ..of.clone() }
     assert unfinished(of, "Run `bun ../../scripts/skills.mjs`.", gone).is_some()
     assert unfinished(of, "See scripts/skills.mjs.", gone).is_some()
     assert unfinished(of, "See scripts/skills.mjson and WebGLRenderer", gone) is .None
