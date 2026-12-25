@@ -62,9 +62,9 @@ pub fn build_program(t: Toolchain, entry: str, target: str, dev: bool)
     needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio, proc.Kernel } fails { Stop }
 {
     let started = std.sys.Clock.now()
-    let built = "dist/tmp/${leaf_of(target)}"
-    try { std.sys.Fs.make_dir_all(std.path.join(t.root, "dist/tmp"))? } catch {
-        std.sys.IoError { kind, .. } => fail stop("cannot make dist/tmp: $kind"),
+    let built = "$HALF_BUILT/${std.sys.Process.pid()}-${leaf_of(target)}"
+    try { std.sys.Fs.make_dir_all(std.path.join(t.root, HALF_BUILT))? } catch {
+        std.sys.IoError { kind, .. } => fail stop("cannot make $HALF_BUILT: $kind"),
     }
     t.run(["build", entry.clone(), if dev { "--dev" } else { "--release" }, "-o", built.clone()])?
     let out = std.path.join(t.root, target)
@@ -91,7 +91,7 @@ priv fn chosen(root: str, names: Vec<str>) -> Vec<Package> needs { std.sys.Fs } 
 priv fn build(t: Toolchain, names: Vec<str>, dev: bool)
     needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio, proc.Kernel } fails { Stop }
 {
-    sweep_retired(t.root)
+    sweep(t.root)
     for p in chosen(t.root, names)? {
         if p.is_program() {
             let stamp = take_stamp(t.root, p.dir)

@@ -1,7 +1,7 @@
 namespace mc
 
 /// What `dispatch` answers, or the message and code it stops with.
-priv fn said(root: str, here: str, name: str) -> (u8, str) needs { proc.Kernel, std.sys.Fs, std.sys.Process, std.sys.Signals } {
+priv fn said(root: str, here: str, name: str) -> (u8, str) needs { proc.Kernel, std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Stdio } {
     try { (dispatch(root, here, name, [])?, "") } catch { Stop { message, code } => (code, message.clone()) }
 }
 
@@ -20,6 +20,25 @@ test "a command that is still JavaScript runs in its folder and its exit code co
         assert std.sys.Fs.exists("$root/films/one/mark")? && !std.sys.Fs.exists("$root/mark")?
         assert said(root, root, "nosuch") == (2, "unknown command: nosuch (`mc help` lists them)")
         assert said(root, root, "moved").1.contains("this mc has no route for it")
+    }
+}
+
+/// `cmd.exe` stands in for each program: it takes any words and can say where it runs.
+test "parity runs in the film the caller is in, a repository command at the root" {
+    provide { std.sys.Host, proc.Kernel } {
+        let box = std.r#test.TempDir.with_prefix("mc-dispatch-")?
+        defer box.close_quiet()
+        let root = js.path.posix(box.path())
+        let film = "$root/templates/real-film"
+        for dir in ["dist/bin", "templates/real-film/src", "blood/cmd/mc", "blood/cmd/parity", "blood/cmd/ledger"] { std.sys.Fs.make_dir_all("$root/$dir")? }
+        std.sys.write_text("$film/src/scene.ts", "")?
+        std.sys.write_text("$film/package.json", "{\"scripts\":{\"pace\":\"../../dist/bin/mc.exe pace\"}}")?
+        for name in ["mc", "parity", "ledger"] {
+            let _ = std.sys.Fs.copy_file("${local("SystemRoot")}/System32/cmd.exe", "$root/dist/bin/$name.exe")?
+            write_stamp(root, name, take_stamp(root, "blood/cmd/$name"))?
+        }
+        for name in ["parity", "ledger"] { assert dispatch(root, "$film/src", name, ["/d", "/c", "echo.>$name.ran"])? == 0 }
+        assert std.sys.Fs.exists("$film/src/parity.ran")? && std.sys.Fs.exists("$root/ledger.ran")?
     }
 }
 

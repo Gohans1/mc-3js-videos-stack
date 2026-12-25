@@ -6,7 +6,7 @@ const WEBVIEW2_SHA256: str = "ce932a5fc2e49a050839434eec3d31f8ff0b7cb8e2ffcc79cb
 const NUGET: str = "https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2"
 
 /// Downloads and unpacks the pinned SDK with the `curl` and `tar` Windows ships.
-pub fn install_webview2(root: str) needs { proc.Kernel, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Signals } fails { Stop } {
+pub fn install_webview2(root: str) needs { proc.Kernel, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Stdio } fails { Stop } {
     let home = webview2_home(root)
     if is_there("$home/build/native/include/WebView2.h") { return }
     // Beside the target, and renamed when whole: an unpack that stopped half way is not installed.

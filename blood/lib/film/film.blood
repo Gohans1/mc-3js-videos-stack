@@ -1,13 +1,11 @@
 /// Which film a command works on: a folder with `src/scene.ts`, named by path or by its name in `films/`.
 namespace film
 
-pub struct NotFilm {
-    /// Ready to print; the command exits with 2.
-    message: str
-}
+/// Why a command cannot work on the film, ready to print.
+pub struct Stop { code: u8, message: str }
 
 pub fn is_film(dir: str) -> bool needs { std.sys.Fs } {
-    try { std.sys.Fs.exists(js.path.resolve(dir, "src/scene.ts"))? } catch { std.sys.IoError { .. } => false }
+    try { std.sys.Fs.exists(js.path.join(dir, "src/scene.ts"))? } catch { std.sys.IoError { .. } => false }
 }
 
 /// The film `start` is in: the nearest folder at or above it.
@@ -41,12 +39,21 @@ pub fn find(spec: str, cwd: str) -> Option<str> needs { std.sys.Fs, std.sys.Proc
     if is_film(own) { .Some(own) } else { .None }
 }
 
-/// The film of this run: `--film` (as `args.read` found it), else LIVE_PROJECT, else the current folder.
-pub fn need(asked: Option<str>) -> str needs { std.sys.Env, std.sys.Fs } fails { NotFilm } {
+/// The film of this run: `--film` (as `args.read` found it), else LIVE_PROJECT, else the current
+/// folder. Warns on stderr of human edits in it that Studio protected.
+pub fn need(asked: Option<str>) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Stop } {
+    let dir = need_quiet(asked)?
+    for line in warnings(dir)? { std.sys.Stdio.eprintln(line) }
+    dir
+}
+
+/// `need` without the warning, for a command whose output has no room for it or that shows the
+/// protected edits itself.
+pub fn need_quiet(asked: Option<str>) -> str needs { std.sys.Env, std.sys.Fs } fails { Stop } {
     let named = asked.clone() ?? (std.sys.Env.var("LIVE_PROJECT") ?? "")
     let dir = if named.is_empty() { std.sys.Fs.resolve(".") ?? "." } else { named }
     if is_film(dir) { return dir }
-    fail NotFilm { message: "$dir is not a film (no src/scene.ts): cd films/<name> first (the films: ls films) or pass --film <name>" }
+    fail Stop { code: 2, message: "$dir is not a film (no src/scene.ts): cd films/<name> first (the films: ls films) or pass --film <name>" }
 }
 
 test "a film is found by path, by name from inside the repository, and not by an empty word" {
@@ -64,7 +71,7 @@ test "a film is found by path, by name from inside the repository, and not by an
 
 test "a command outside a film says where it runs" {
     provide { std.sys.MemFs, std.sys.SystemEnv } {
-        let answer = try need(.Some("C:\\r"))
-        if answer is .Err(e) { assert e.message.contains("cd films/<name> first") } else { assert false }
+        let answer = try need_quiet(.Some("C:\\r"))
+        if answer is .Err(e) { assert e.code == 2 && e.message.contains("cd films/<name> first") } else { assert false }
     }
 }

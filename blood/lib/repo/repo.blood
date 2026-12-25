@@ -12,14 +12,14 @@ pub fn Missing.text(m: Missing) -> str {
     "no $MARKER above ${std.text.join(m.tried, " or ")}"
 }
 
-/// The nearest folder at or above `start` that holds `workspace.blood`.
+/// The nearest folder at or above `start` that holds `workspace.blood`, with forward slashes.
 pub fn above(start: str) -> Option<str> needs { std.sys.Fs } {
-    let dir = std.path.normalize(start.replace("\\", "/"))
+    let dir = js.path.resolve(start, "")
     loop {
-        let found = try { std.sys.Fs.exists(std.path.join(dir, MARKER))? } catch { std.sys.IoError { .. } => false }
-        if found { return .Some(dir) }
-        let up = try { std.path.parent(dir)? } catch { NotFound { .. } => return .None }
-        if up == dir || up.is_empty() { return .None }
+        let found = try { std.sys.Fs.exists(js.path.resolve(dir, MARKER))? } catch { std.sys.IoError { .. } => false }
+        if found { return .Some(js.path.posix(dir)) }
+        let up = js.path.parent(dir)
+        if up == dir { return .None }
         dir = up
     }
 }
@@ -43,11 +43,12 @@ pub fn root() -> str needs { std.sys.Fs, std.sys.Process } fails { Missing } {
 
 test "above finds the nearest marked folder" {
     provide { std.sys.MemFs } {
-        std.sys.Fs.make_dir_all("/work/films/one")?
-        assert above("/work/films/one") is .None
-        std.sys.write_text("/work/workspace.blood", "")?
-        assert above("/work/films/one") == Option.Some("/work")
-        assert above("\\work\\films\\one\\src") == Option.Some("/work")
-        assert above("/work") == Option.Some("/work")
+        for root in ["C:\\work", "\\\\server\\share\\work"] {
+            std.sys.Fs.make_dir_all("$root\\films\\one")?
+            assert above("$root\\films\\one") is .None
+            std.sys.write_text("$root\\workspace.blood", "")?
+            let shown = js.path.posix(root)
+            for start in ["$root\\films\\one", "$shown/films/one/src", root.clone()] { assert above(start) == Option.Some(shown.clone()) }
+        }
     }
 }

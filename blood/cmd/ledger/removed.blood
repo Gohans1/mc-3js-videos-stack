@@ -1,11 +1,13 @@
 /// `docs/port/ledger-removed.tsv`: what became of every original file that is gone.
 namespace ledger
 
-const REMOVED_HEADER: str = "path\treplaced by\tnote"
+const REMOVED_HEADER: str = "path\twas\treplaced by\tnote"
 
 @derive(std.Json)
 pub struct Removed {
     path: str
+    /// The disposition its row had.
+    was: str
     /// The file or folder that does its work now; empty when nothing has to.
     by: str = ""
     note: str = ""
@@ -24,8 +26,8 @@ pub fn load_removed(root: str) -> Vec<Removed> needs { std.sys.Fs } fails { args
         at += 1
         if at == 1 && line == REMOVED_HEADER { continue }
         let cells = line.split("\t")
-        if at == 1 || cells.len() != 3 { fail wrong("ledger-removed.tsv line $at: expected ${if at == 1 { "the header" } else { "3 columns" }}") }
-        out.push(Removed { path: cells[0].clone(), by: cells[1].clone(), note: cells[2].clone() })
+        if at == 1 || cells.len() != 4 { fail wrong("ledger-removed.tsv line $at: expected ${if at == 1 { "the header" } else { "4 columns" }}") }
+        out.push(Removed { path: cells[0].clone(), was: cells[1].clone(), by: cells[2].clone(), note: cells[3].clone() })
     }
     out
 }
@@ -35,7 +37,7 @@ pub fn save_removed(root: str, rows: Vec<Removed>)
     let sorted = rows.clone()
     sorted.sort_by { a, b => a.path.cmp(b.path) }
     let out = "$REMOVED_HEADER\n"
-    for row in sorted { out.push("${row.path}\t${row.by}\t${row.note}\n") }
+    for row in sorted { out.push("${row.path}\t${row.was}\t${row.by}\t${row.note}\n") }
     files.write(removed_path(root), out)?
 }
 
@@ -46,8 +48,20 @@ priv fn stands(there: Set<str>, path: str) -> bool {
     false
 }
 
+/// Whether the work of `row` goes on: in Blood, in a file with the same disposition, as after a
+/// rename, or as its note tells.
+priv fn goes_on(row: Removed, rows: Vec<Row>, there: Set<str>) -> bool {
+    let is_work = row.was == "blood" || row.was == "webgpu" || row.was == "ts-host" || row.was == "keep"
+    if !is_work || !row.note.is_empty() { return true }
+    for one in there.items_view() {
+        if one != row.by && !one.starts_with("${row.by}/") { continue }
+        if one.ends_with(".blood") || rows.find_index({ r => r.path == one && r.disposition == row.was }).is_some() { return true }
+    }
+    false
+}
+
 /// Every original file is still there or says what became of it, and what it says is true.
-pub fn removed_faults(removed: Vec<Removed>, original: Vec<str>, there: Set<str>) -> Vec<str> {
+pub fn removed_faults(removed: Vec<Removed>, rows: Vec<Row>, original: Vec<str>, there: Set<str>) -> Vec<str> {
     let out: Vec<str> = []
     let told: Set<str> = Set.new()
     for row in removed {
@@ -56,7 +70,11 @@ pub fn removed_faults(removed: Vec<Removed>, original: Vec<str>, there: Set<str>
         told.insert(row.path.clone())
         if there.contains(row.path) { out.push("$at: the file is still there") }
         if row.by.is_empty() && row.note.is_empty() { out.push("$at: needs what replaced it or why nothing has to") }
-        if !row.by.is_empty() && !stands(there, row.by) { out.push("$at: its replacement ${row.by} does not exist") }
+        if !dispositions().contains(row.was) { out.push("$at: unknown disposition ${row.was}") }
+        if row.by.is_empty() { continue }
+        if !stands(there, row.by) { out.push("$at: its replacement ${row.by} does not exist") } else if !goes_on(row, rows, there) {
+            out.push("$at: was ${row.was}, but ${row.by} is neither Blood nor ${row.was}; say in a note how it does the work")
+        }
     }
     for path in original {
         if !there.contains(path) && !told.contains(path) {

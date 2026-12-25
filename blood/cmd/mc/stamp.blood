@@ -47,9 +47,9 @@ priv fn sources(root: str, dir: str) -> Vec<str> needs { std.sys.Fs } {
     out
 }
 
-priv fn digest(text: str) -> str {
+priv fn digest(bytes: [u8]) -> str {
     let out = ""
-    std.enc.push_hex(mut out, std.crypto.sha256(text), 32)
+    std.enc.push_hex(mut out, std.crypto.sha256(bytes), 32)
     out
 }
 
@@ -62,9 +62,16 @@ priv fn seen(root: str, paths: Vec<str>) -> str needs { std.sys.Fs } {
     digest(all)
 }
 
+/// Empty when a file is there but cannot be read: that never counts as the same text.
 priv fn text_of(root: str, paths: Vec<str>) -> str needs { std.sys.Fs } {
     let all = ""
-    for path in paths { all.push("$path ${digest(std.sys.Fs.read_text(std.path.join(root, path)) ?? "")}\n") }
+    for path in paths {
+        let what = try { digest(std.sys.Fs.read(std.path.join(root, path))?) } catch {
+            std.sys.IoError { kind: .NotFound, .. } => "missing",
+            std.sys.IoError { .. } => return "",
+        }
+        all.push("$path $what\n")
+    }
     digest(all)
 }
 
@@ -87,7 +94,7 @@ priv fn is_current(root: str, program: str) -> bool needs { std.sys.Fs } {
     if lines.len() != 3 { return false }
     let paths = sources(root, lines[0])
     if seen(root, paths) == lines[1] { return true }
-    if text_of(root, paths) != lines[2] { return false }
+    if lines[2].is_empty() || text_of(root, paths) != lines[2] { return false }
     // Only the times changed, as a checkout changes them.
     try { write_stamp(root, program, Stamp { dir: lines[0].clone(), seen: seen(root, paths), text: lines[2].clone() })?; true } catch { Stop { .. } => true }
 }
@@ -108,6 +115,11 @@ test "a program is out of date when a file of it or of its library changes, and 
         assert !is_current("/r", "a")
         write_stamp("/r", "a", take_stamp("/r", "blood/cmd/a"))?
         std.sys.write_text("/r/blood/lib/b/new.blood", "")?
+        assert !is_current("/r", "a")
+        std.sys.Fs.write_atomic("/r/blood/lib/b/logo.bin", b"\xff\x01")?
+        write_stamp("/r", "a", take_stamp("/r", "blood/cmd/a"))?
+        assert is_current("/r", "a")
+        std.sys.Fs.write_atomic("/r/blood/lib/b/logo.bin", b"\xff\x02")?
         assert !is_current("/r", "a")
     }
 }

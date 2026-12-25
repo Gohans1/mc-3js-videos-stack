@@ -286,7 +286,7 @@ packages/live-studio/test/fixtures/direct-edit-film/.gitignore	blood	todo
 packages/live-studio/test/fixtures/direct-edit-film/assets/public/custom-title.html	blood	todo	
 packages/live-studio/test/fixtures/direct-edit-film/package.json	data	done	
 packages/live-studio/test/fixtures/direct-edit-film/src/edit.json	data	done	
-packages/live-studio/test/fixtures/direct-edit-film/src/edit.ts	ts-host	todo	: shared by scene.ts, which run three.js code
+packages/live-studio/test/fixtures/direct-edit-film/src/edit.ts	ts-host	todo	setEdit is called with the timeline files as the film page loads them
 packages/live-studio/test/fixtures/direct-edit-film/src/scene.ts	webgpu	todo	tests picture code
 packages/live-studio/test/fixtures/direct-edit-film/src/timeline/adjust.json	data	done	
 packages/live-studio/test/fixtures/direct-edit-film/src/timeline/cam.json	data	done	

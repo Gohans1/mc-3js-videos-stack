@@ -4,7 +4,7 @@ packages/camera-lab/.gitignore	data	done
 packages/camera-lab/cloudflare.config.ts	ts-host	done	the Cloudflare tool imports its config as a TypeScript module and reads no other format
 packages/camera-lab/index.html	blood	todo	
 packages/camera-lab/package.json	data	todo	depends on React for a page that goes to Blood
-packages/camera-lab/public/_headers	data	done	
+packages/camera-lab/public/_headers	data	done	response headers for the static file host
 packages/camera-lab/public/assets.json	data	done	
 packages/camera-lab/public/dances.json	data	done	
 packages/camera-lab/public/dances/best-mates.bin	data	done	

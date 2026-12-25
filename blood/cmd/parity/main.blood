@@ -12,7 +12,8 @@ const HELP: str = """
 
     Everything after <command> belongs to it, --help too. The old command runs with bun in the
     original checkout (E:/mc-webgpu/repo unless --original says otherwise), in the folder that
-    matches yours; its paths are read as if they were in this checkout. It compares standard output,
+    matches yours; its paths are read as if they were in this checkout. Compare a film's command from
+    templates/real-film: the original has no other film. It compares standard output,
     standard error and the exit code, and exits 1 when one differs.
 
     The original is read only: compare a command that writes files in two throwaway films instead.
@@ -123,6 +124,10 @@ priv fn has_moved(command: str, root: str, here: str) -> bool needs { std.sys.Fs
     false
 }
 
+priv fn is_folder(path: str) -> bool needs { std.sys.Fs } {
+    try { std.sys.Fs.stat(path)?.kind is .Dir } catch { std.sys.IoError { .. } => false }
+}
+
 priv fn answer(argv: Vec<str>, root: str, here: str) -> u8
     needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt, std.sys.IoError }
 {
@@ -131,6 +136,9 @@ priv fn answer(argv: Vec<str>, root: str, here: str) -> u8
     let inside = js.path.posix(js.path.relative(root, here))
     if inside.starts_with("..") || inside.contains(":") { inside = "" }
     let there = if inside.is_empty() { ask.original.clone() } else { "${ask.original}/$inside" }
+    if !is_folder(there) {
+        fail args.wrong("$there does not exist: compare a film's command from templates/real-film, which the original has too")
+    }
     let cases: Vec<Vec<str>> = [ask.words.clone()]
     if ask.cases is .Some(file) {
         let text = try { files.read(js.path.resolve(here, file))? } catch { _ => fail args.wrong("cannot read $file") }
@@ -192,6 +200,16 @@ test "a film's command counts as moved from any folder of the film" {
         assert has_moved("skills", "C:/r", "D:\\")
         assert !has_moved("pace", "C:/r", "C:\\r")
         assert !has_moved("find", "C:/r", "C:\\r")
+    }
+}
+
+test "a film the original does not have is refused before anything runs" {
+    provide { std.sys.MemFs, std.sys.SystemProcess, std.sys.Clock.Fixed, std.sys.Stdio.Null } {
+        std.sys.Fs.make_dir_all("C:\\r\\films\\one")?
+        std.sys.Fs.make_dir_all("C:\\old")?
+        std.sys.write_text("C:\\r\\films\\one\\package.json", "{\"scripts\":{\"pace\":\"../../dist/bin/mc.exe pace\"}}")?
+        let why = try { let _ = answer(["--original", "C:\\old", "pace"], "C:/r", "C:\\r\\films\\one")?; "" } catch { args.Halt { err, .. } => err.clone(), std.sys.IoError { path, .. } => path.clone() }
+        assert why.contains("C:/old/films/one does not exist")
     }
 }
 

@@ -8,6 +8,8 @@ pub struct Route {
     program: str
     /// Words passed before the user's own, for a program that answers several commands.
     lead: Vec<str> = []
+    /// It runs where the caller is, whichever film or folder that is.
+    stays: bool = false
 }
 
 /// Sorted by name.
@@ -15,7 +17,7 @@ pub fn routes() -> Vec<Route> {
     [
         Route { name: "ci", program: "ci" },
         Route { name: "ledger", program: "ledger" },
-        Route { name: "parity", program: "parity" },
+        Route { name: "parity", program: "parity", stays: true },
         Route { name: "skills", program: "skills" },
     ]
 }

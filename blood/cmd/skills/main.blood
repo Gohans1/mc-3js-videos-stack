@@ -117,7 +117,7 @@ priv fn get(shelf: Shelf, name: Option<str>, ask: Ask) -> str needs { std.sys.Fs
         if !is_there(own) { fail wrong("no guide $asked; the guides: ${std.text.join(shelf.guides, ", ")}") }
         fail wrong("$asked is an agent skill of its own, not an mc-films guide: open ${seen_from(ask.here, own)}; its directory: bun run skills path $asked")
     }
-    let all = references(shelf.data, asked)
+    let all = references(shelf.data, asked)?
     let chosen: Vec<str> = []
     for want in ask.refs {
         let path = pick(shelf, asked, all, want, ask.here)?
@@ -152,7 +152,7 @@ priv fn answer(argv: Vec<str>, here: str) -> str needs { std.sys.Fs, std.sys.Pro
     let words = given.words
     let ask = Ask { full: given.has("--full"), json: given.has("--json"), refs: given.values("--ref"), here: here.clone() }
     let root = try { repo.root()? } catch { repo.Missing { tried } => fail wrong(repo.Missing { tried: tried.clone() }.text()) }
-    let shelf = shelf(root)
+    let shelf = shelf(root)?
     let verb = word(words, 0) ?? "list"
     let name = word(words, 1)
     let picks = !ask.refs.is_empty() || ask.full

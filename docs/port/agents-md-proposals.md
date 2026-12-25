@@ -16,6 +16,10 @@ A line for "SYSTEM RULES for AI Agent đang BUILD project":
 
 - Tool, CLI, server mới viết bằng Blood: đọc `docs/port/blood-guide.md` trước, code dùng riêng cho một package thì để trong `packages/<package>/blood/`. Phim và phần vẽ three.js vẫn là TypeScript.
 
+A line for "Skills for AI making vids":
+
+- Worktree hoặc checkout mới: chạy `.\mc.cmd blood setup` rồi `.\mc.cmd blood build` trước; chưa build thì `bun run skills`, `bun run ci` và các lệnh Blood khác báo thiếu `dist\bin\mc.exe`.
+
 ## From craft-notes
 
 A line for "Skills for AI making vids":

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -184,17 +185,22 @@ describe("withFileLockSync & withFileLock", () => {
     const dir = makeDir();
     const target = join(dir, "cam.json");
     const lockPath = lockPathFor(target);
-    const guardPath = `${lockPath}.reap`;
     const owner = (pid) => JSON.stringify({ pid, startedAt: new Date().toISOString(), host: hostname(), token: "x" });
     const take = () => withFileLockSync(target, () => "acquired", { timeoutMs: 60, quiet: true });
 
-    expect(isLockOrTempFile(guardPath)).toBe(true);
-    writeFileSync(lockPath, owner(99999999));
-    writeFileSync(guardPath, owner(process.pid));
+    const dead = owner(99999999);
+    const id = createHash("sha256").update(dead).digest("hex").slice(0, 12);
+    const guards = [0, 1].map((n) => `${lockPath}.reap.${id}.${n}`);
+    expect(guards.every(isLockOrTempFile)).toBe(true);
+    writeFileSync(lockPath, dead);
+    writeFileSync(guards[0], owner(process.pid));
     expect(take).toThrow(FileLockTimeoutError);
-    expect(existsSync(lockPath)).toBe(true);
+    writeFileSync(guards[0], dead);
+    writeFileSync(guards[1], owner(process.pid));
+    expect(take).toThrow(FileLockTimeoutError);
+    expect(readdirSync(dir)).toHaveLength(3);
 
-    writeFileSync(guardPath, owner(99999999));
+    writeFileSync(guards[1], dead);
     expect(take()).toBe("acquired");
     expect(readdirSync(dir)).toEqual([]);
   });

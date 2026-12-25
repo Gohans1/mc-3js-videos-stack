@@ -154,7 +154,7 @@ packages/blood-studio/viewer/tsconfig.check.json	data	done
 packages/blood-studio/viewer/tsconfig.json	data	done	
 packages/blood-studio/viewer/viewer.html	ts-host	todo	the page that loads blood-viewer.js, the three.js viewer, on its own
 packages/blood-studio/web/boot.js	keep	done	starts the WebAssembly program in the page and passes search results and pictures to it; WebAssembly cannot reach the page itself
-packages/blood-studio/web/host.patch	data	done	
+packages/blood-studio/web/host.patch	data	done	a patch git applies to the JavaScript host files of the ui.web package
 packages/blood-studio/web/index.html	keep	done	the page with the canvases that the WebAssembly program draws on; a browser starts from HTML
 packages/blood-studio/web/input.js	keep	done	turns touch events into scroll with momentum; the web host of pkg/ui has no touch momentum
 packages/blood-studio/web/portals.js	keep	done	places picture elements and the three.js viewer over the canvas; the web host of pkg/ui has no hook for page elements

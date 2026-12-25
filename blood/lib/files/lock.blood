@@ -101,18 +101,33 @@ priv fn release(lock: str, token: str) needs { std.sys.Fs } {
     if holder(lock) is .Some(h) && h.token == token { remove_quiet(lock) }
 }
 
-/// Removes `lock` when it is still stale. One remover at a time, by a guard file beside it: of two
-/// waiters that saw the same stale lock, the second would delete the first one's new lock.
+/// The guard for removing the lock that holds `text`. A program that died with guard `n` is
+/// followed by the one that makes `n + 1`; its guard stays, so no two can follow it.
+priv fn guard_of(lock: str, text: str, n: u64) -> str { "$lock.reap.${sha256(text)[..12]}.$n" }
+
+priv fn text_of(lock: str) -> Option<str> needs { std.sys.Fs } {
+    try { .Some(std.text.from_utf8_lossy(std.sys.Fs.read(lock)?)) } catch { std.sys.IoError { .. } => .None }
+}
+
+/// Removes `lock` when it is stale. One remover at a time, by a guard file beside it: of two
+/// waiters that saw the same stale lock, the second would delete the first one's new lock. No
+/// lock has the text of another, so whoever holds the guard of one text can remove no newer lock.
 priv fn take_over(lock: str, token: str, p: Patience) -> bool
     needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
-    let guard = "$lock.reap"
-    if !take(guard, lock, token)? {
-        if is_stale(guard, Patience { stale_ms: GUARD_STALE_MS }) { remove_quiet(guard) }
-        return false
-    }
-    defer release(guard, token)
+    let .Some(stale) = text_of(lock) else { return false }
     if !is_stale(lock, p) { return false }
-    try { std.sys.Fs.remove(lock)?; true } catch { std.sys.IoError { .. } => false }
+    let n: u64 = 0
+    while !take(guard_of(lock, stale, n), lock, token)? {
+        if !is_stale(guard_of(lock, stale, n), Patience { stale_ms: GUARD_STALE_MS }) { return false }
+        n += 1
+    }
+    let gone = text_of(lock) != Option.Some(stale.clone())
+    let removed = false
+    if !gone && is_stale(lock, p) { removed = try { std.sys.Fs.remove(lock)?; true } catch { std.sys.IoError { .. } => false } }
+    remove_quiet(guard_of(lock, stale, n))
+    // While the stale lock is there, the guards of the dead still count.
+    if gone || removed { for i in 0..n { remove_quiet(guard_of(lock, stale, i)) } }
+    removed
 }
 
 /// Runs `body` while this program has the lock beside `target`. Do not take the same lock again
@@ -126,7 +141,7 @@ pub fn with_lock<R>(target: str, p: Patience, body: || -> R from { body } fails 
     let delay: u64 = 10
     let told = false
     while !take(lock, target, token)? {
-        if is_stale(lock, p) && take_over(lock, token, p)? { continue }
+        if take_over(lock, token, p)? { continue }
         let waited = (std.sys.Clock.now() - start) / 1000000
         let pid: Option<u64> = if holder(lock) is .Some(h) { h.pid } else { .None }
         if waited >= p.timeout_ms { fail Busy { lock, waited_ms: p.timeout_ms, pid } }

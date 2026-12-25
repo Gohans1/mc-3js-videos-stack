@@ -7,7 +7,8 @@ priv fn stays_foreign(row: Row) -> bool { row.disposition == "keep" || row.dispo
 /// A disposition that takes code out of the port has to say why.
 priv fn needs_reason(row: Row) -> bool {
     if stays_foreign(row) || row.disposition == "minecraft" { return true }
-    is_code(row.path) && (row.disposition == "data" || row.disposition == "docs" || row.disposition == "delete")
+    // A `.blood` file with another disposition is wrong, whatever its reason.
+    is_code(row.path) && !row.path.ends_with(".blood") && (row.disposition == "data" || row.disposition == "docs" || row.disposition == "delete")
 }
 
 /// Every way the ledger disagrees with the repository's `tracked` files, one line each.

@@ -54,12 +54,29 @@ test "a file that is gone says what became of it" {
     let there = set_of(["blood/cmd/find/main.blood", "kept.ts"])
     let original: Vec<str> = ["kept.ts", "find.ts", "camera.py", "old.ts"]
     let removed: Vec<Removed> = [
-        Removed { path: "find.ts", by: "blood/cmd/find" }, Removed { path: "old.ts", note: "nothing used it" }
+        Removed { path: "find.ts", was: "blood", by: "blood/cmd/find" }, Removed { path: "old.ts", was: "webgpu", note: "nothing used it" }
     ]
-    let found = removed_faults(removed, original, there)
+    let found = removed_faults(removed, [], original, there)
     assert found.len() == 1 && found[0].starts_with("camera.py: gone without a word")
-    let wrong: Vec<Removed> = [Removed { path: "find.ts", by: "blood/cmd/fnd" }, Removed { path: "old.ts" }, Removed { path: "kept.ts", note: "x" }, Removed { path: "camera.py", note: "x" }]
-    assert removed_faults(wrong, original, there).len() == 3
+    let wrong: Vec<Removed> = [
+        Removed { path: "find.ts", was: "blood", by: "blood/cmd/fnd" }, Removed { path: "old.ts", was: "blood" }
+        Removed { path: "kept.ts", was: "blood", note: "x" }, Removed { path: "camera.py", was: "gone", note: "x" }
+    ]
+    assert removed_faults(wrong, [], original, there).len() == 4
+}
+
+test "work that left goes on in Blood, in a file like it, or as a note says" {
+    let there = set_of(["README.md", "voice/new.ts", "voice/say.blood", "tests/a.ts"])
+    let rows: Vec<Row> = [row("README.md", "docs", "done"), row("voice/new.ts", "blood", "todo"), row("tests/a.ts", "ts-host", "done")]
+    let cases: Vec<(str, str, str, bool)> = [
+        ("blood", "README.md", "", false), ("blood", "README.md", "its text moved there", true), ("blood", "voice/new.ts", "", true)
+        ("blood", "voice", "", true), ("blood", "tests", "", false), ("webgpu", "tests/a.ts", "", false), ("ts-host", "tests", "", true)
+        ("webgpu", "voice/say.blood", "", true), ("data", "README.md", "", true),
+    ]
+    for c in cases {
+        let removed: Vec<Removed> = [Removed { path: "old.ts", was: c.0.clone(), by: c.1.clone(), note: c.2.clone() }]
+        assert removed_faults(removed, rows, [], there).is_empty() == c.3
+    }
 }
 
 test "rows survive a round trip and broken files are refused" {
@@ -122,10 +139,43 @@ test "the command follows a file from new to ported, and takes no short cut" {
         assert refused(["removed", "tool.ts"], root)?.contains("give --by")
         assert refused(["removed", "tool.ts", "--by", "tool.bloob"], root)?.contains("no file or folder tool.bloob")
         assert refused(["removed", "lib/a.ts", "--by", "tool.blood"], root)?.contains("still there")
+        assert refused(["removed", "tool.ts", "--by", "tool.blood", "--as", "data"], root)?.contains("it was webgpu")
         let _ = say("removed tool.ts --by tool.blood", root)?
         assert refused(["sync"], root)?.contains("give the --category that owns these new files:\n  tool.blood")
         let _ = say("sync --category one", root)?
         assert say("set docs/port/ledger-removed.tsv --as data --state done --category one", root)?.code == 0
         assert say("list --as blood", root)?.out == "tool.blood\tblood\tdone\tone\t\n"
+    }
+}
+
+test "a rename keeps what the file was, a merged pair becomes one row, and a folder does not leave at once" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("mc-films-ledger-")?
+        defer box.close_quiet()
+        let root = js.path.posix(box.path())
+        git_in(root, ["init", "-q"])?
+        for dir in ["docs/port/ledger", "lib", "scripts/mc"] { std.sys.Fs.make_dir_all("$root/$dir")? }
+        for name in ["old.ts", "lib/a.ts", "lib/b.ts", "scripts/mc/a.ts", "scripts/mc/b.ts"] { std.sys.write_text("$root/$name", "")? }
+        std.sys.write_text("$root/docs/port/ledger/one.tsv", "$HEADER\nold.ts\tblood\ttodo\t\nlib/a.ts\tts-host\ttodo\tbuilds a Mesh\n")?
+        std.sys.write_text("$root/docs/port/ledger/two.tsv", "$HEADER\nlib/a.ts\twebgpu\ttodo\t\n")?
+        git_in(root, ["add", "."])?
+        git_in(root, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "all"])?
+
+        std.sys.Fs.rename("$root/old.ts", "$root/new.ts")?
+        let _ = say("removed old.ts --by new.ts", root)?
+        assert say("list --as blood", root)?.out == "new.ts\tblood\ttodo\tone\t\n"
+        assert std.sys.Fs.read_text("$root/docs/port/ledger-removed.tsv")?.ends_with("old.ts\tblood\tnew.ts\t\n")
+        let changed = answer(["set", "new.ts", "--as", "ts-host", "--note", "builds a Color"], root, "HEAD")?
+        assert changed.out.contains("old.ts: was blood, but new.ts is neither Blood nor blood")
+
+        assert answer([], root, "HEAD")?.out.contains("lib/a.ts: also in one.tsv")
+        assert refused(["set", "lib/a.ts", "--state", "todo"], root)?.contains("a row in each of one, two")
+        let merged = answer(["set", "lib/a.ts", "--category", "two"], root, "HEAD")?
+        assert merged.out.starts_with("lib/a.ts\twebgpu\ttodo\ttwo\t\n") && !merged.out.contains("also in")
+
+        for how in ["minecraft", "delete", "data"] {
+            assert refused(["set", "lib", "--as", how.clone(), "--category", "one", "--note", "old"], root)?.contains("$how is said of one file at a time")
+        }
+        assert answer(["set", "scripts/mc", "--as", "minecraft", "--category", "one", "--note", "only Minecraft"], root, "HEAD")?.out.contains("scripts/mc/b.ts\tminecraft\tdone")
     }
 }

@@ -7,6 +7,7 @@ const HELP: str = """
     First builds the Blood programs, checks and tests the Blood code and checks the port ledger,
     one after the other. Then runs lint, typecheck and test:parallel at once, including Studio
     build tests.
+    It leaves out mc blood lint, which still has findings in Blood Studio.
     Reports all checks and exits nonzero if any fail. Requires the prepared test tools and vault.
     Use bun run test:parallel --help for native timing and shard options.
     """

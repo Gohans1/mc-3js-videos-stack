@@ -34,9 +34,9 @@ priv fn need_current(root: str, program: str) needs { std.sys.Fs } fails { Stop 
 }
 
 priv fn dispatch(root: str, here: str, name: str, rest: Vec<str>) -> u8
-    needs { proc.Kernel, std.sys.Fs, std.sys.Process, std.sys.Signals } fails { Stop }
+    needs { proc.Kernel, std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Stdio } fails { Stop }
 {
-    let dir = place(root, here, name)?
+    let dir = if route(name) is .Some(row) && row.stays { here.clone() } else { place(root, here, name)? }
     let program = "bun"
     let args: Vec<str> = ["run", name.clone()]
     if route(name) is .Some(row) {

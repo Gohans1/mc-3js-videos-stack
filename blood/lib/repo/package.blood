@@ -1,4 +1,5 @@
 /// Where this repository is on disk.
 Package {
     name: "repo"
+    deps: [Dep { name: "js", source: .Path { path: "../js" } }]
 }

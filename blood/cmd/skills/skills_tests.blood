@@ -27,14 +27,14 @@ priv fn data<T: std.Json>(text: str) -> T fails { std.json.Bad } {
     doc.field("data")?.decode()?
 }
 
-priv fn agent_skills() -> Vec<str> needs { std.sys.Fs, std.sys.Process } { skill_folders(js.path.resolve(home(), ".claude/skills")) }
+priv fn agent_skills() -> Vec<str> needs { std.sys.Fs, std.sys.Process } fails { args.Halt } { skill_folders(js.path.resolve(home(), ".claude/skills"))? }
 
 test "JSON supports discovery, selected content and resource paths without text wrappers" {
     provide { Disk } {
         let listed: Vec<Listed> = data(answer(["list", "--json"], home())?)?
         assert !listed.is_empty()
         assert listed.any { row => row.name == "core" && row.kind == "guide" && !row.description.is_empty() && row.path is .None }
-        let names = agent_skills()
+        let names = agent_skills()?
         assert !names.is_empty()
         for name in names {
             let folder = js.path.resolve(home(), ".claude/skills/$name")
@@ -91,7 +91,7 @@ test "get prints exactly the guide, and unique references in the caller's order"
         assert refs.split("--- references/notes.md ---").len() == 2
         assert refs.find("--- references/notes.md ---")? < refs.find("--- references/sound.md ---")?
         let full = answer(["get", "core", "--full"], home())?
-        let all = references(js.path.resolve(home(), "skill-data"), "core")
+        let all = references(js.path.resolve(home(), "skill-data"), "core")?
         assert all.len() > 5
         for path in all { assert full.contains(std.sys.Fs.read_text(js.path.resolve(core, path))?.trim()) }
         assert answer(["get", "core", "--ref", "film"], film())?.trim() == std.sys.Fs.read_text(js.path.resolve(core, "references/film.md"))?.trim()
@@ -103,10 +103,34 @@ test "list names every skill, and a wrong name is answered with the right ones" 
         let list = answer([], home())?
         assert list.starts_with("core        ")
         assert list.contains("\nRepo agent skills")
-        for name in agent_skills() { assert list.contains("\n  $name ") }
+        for name in agent_skills()? { assert list.contains("\n  $name ") }
         assert check_refused(["get", "core", "--ref", "nope"], home()).contains("references/film.md")
         assert check_refused(["get", "nope"], home()).contains("core")
         assert check_refused(["get", ""], home()).contains("which guide?")
+    }
+}
+
+priv fn icacls(dir: str, words: [str]) needs { std.sys.Process } fails { std.sys.IoError } {
+    let cmd = std.sys.Command { program: "icacls", args: [dir.clone()], cwd: "", stdout: .Null, stderr: .Null, timeout_ns: 0 }
+    for word in words { cmd.args.push(word.clone()) }
+    assert std.sys.Process.run_status(cmd)?.status == .Code(0)
+}
+
+test "a folder that cannot be read stops the command and is named; only missing agent skills are none" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("mc-films-skills-")?
+        defer box.close_quiet()
+        let root = box.path()
+        std.sys.Fs.make_dir_all("$root/skill-data/core/references")?
+        std.sys.write_text("$root/skill-data/core/SKILL.md", "x")?
+        assert shelf(root)?.agent_skills.is_empty()
+        for dir in ["skill-data/core/references", "skill-data/core", "skill-data"] {
+            let path = js.path.resolve(root, dir)
+            icacls(path, ["/deny", "*S-1-1-0:(RX)"])?
+            let got = try { let s = shelf(root)?; let _ = references(s.data, "core")?; "" } catch { args.Halt { err, .. } => err.clone() }
+            icacls(path, ["/remove:d", "*S-1-1-0"])?
+            assert got.starts_with("cannot read $path")
+        }
     }
 }
 

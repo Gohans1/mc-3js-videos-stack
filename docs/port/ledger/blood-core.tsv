@@ -40,6 +40,8 @@ blood/lib/files/package.blood	blood	done
 blood/lib/files/write.blood	blood	done	
 blood/lib/film/film.blood	blood	done	
 blood/lib/film/package.blood	blood	done	
+blood/lib/film/protected.blood	blood	done	
+blood/lib/film/protected_tests.blood	blood	done	
 blood/lib/gpu_lock/gpu_lock_tests.blood	blood	done	
 blood/lib/gpu_lock/hold.blood	blood	done	
 blood/lib/gpu_lock/machine.blood	blood	done	

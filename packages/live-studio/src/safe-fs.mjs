@@ -368,7 +368,7 @@ export const lockPathFor = (targetPath) => {
 };
 
 export const isLockOrTempFile = (path) =>
-  /^\..+\.(?:lock(?:\.reap)?|tmp\.\d+\.\d+\.[0-9a-f]+)$/.test(basename(path));
+  /^\..+\.(?:lock(?:\.reap\.[0-9a-f]{12}\.\d+)?|tmp\.\d+\.\d+\.[0-9a-f]+)$/.test(basename(path));
 
 export const isProcessAlive = (pid) => {
   if (!Number.isInteger(pid) || pid <= 0) return false;
@@ -380,10 +380,17 @@ export const isProcessAlive = (pid) => {
   }
 };
 
+const readLockText = (lockPath) => {
+  try {
+    return readFileSync(lockPath, "utf8");
+  } catch {
+    return null;
+  }
+};
+
 const readLockOwner = (lockPath) => {
   try {
-    const raw = readFileSync(lockPath, "utf8");
-    const parsed = JSON.parse(raw);
+    const parsed = JSON.parse(readLockText(lockPath));
     return parsed && typeof parsed === "object" ? parsed : null;
   } catch {
     return null;
@@ -474,25 +481,27 @@ const releaseLock = (lockPath, token) => {
 };
 
 const tryCleanStaleLock = (lockPath, token, staleMs, corruptGraceMs) => {
-  if (!isLockStale(lockPath, staleMs, corruptGraceMs)) return false;
-  const guardPath = `${lockPath}.reap`;
-  if (!tryAcquireLock(guardPath, token, lockPath)) {
-    if (isLockStale(guardPath, REAP_STALE_MS, corruptGraceMs)) {
-      try {
-        rmSync(guardPath, { force: true });
-      } catch {}
+  const stale = readLockText(lockPath);
+  if (stale === null || !isLockStale(lockPath, staleMs, corruptGraceMs)) return false;
+  const id = createHash("sha256").update(stale).digest("hex").slice(0, 12);
+  const guards = [`${lockPath}.reap.${id}.0`];
+  while (!tryAcquireLock(guards.at(-1), token, lockPath)) {
+    if (!isLockStale(guards.at(-1), REAP_STALE_MS, corruptGraceMs)) return false;
+    guards.push(`${lockPath}.reap.${id}.${guards.length}`);
+  }
+  const removeQuiet = (path) => {
+    try {
+      rmSync(path, { force: true });
+      return true;
+    } catch {
+      return false;
     }
-    return false;
-  }
-  try {
-    if (!isLockStale(lockPath, staleMs, corruptGraceMs)) return false;
-    rmSync(lockPath, { force: true });
-    return true;
-  } catch {
-    return false;
-  } finally {
-    releaseLock(guardPath, token);
-  }
+  };
+  const gone = readLockText(lockPath) !== stale;
+  const removed = !gone && isLockStale(lockPath, staleMs, corruptGraceMs) && removeQuiet(lockPath);
+  removeQuiet(guards.pop());
+  if (gone || removed) guards.forEach(removeQuiet);
+  return removed;
 };
 
 export const withFileLockSync = (targetPath, fn, opts = {}) => {

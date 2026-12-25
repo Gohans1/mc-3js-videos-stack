@@ -6,6 +6,8 @@ const JS_LOCK: str = "packages/live-studio/src/safe-fs.mjs"
 @derive(Copy)
 priv struct Boom {}
 
+const DEAD: str = "{\"pid\":99999999,\"token\":\"dead\"}"
+
 priv fn js_command(code: str) -> std.sys.Command {
     proc.inherit("bun", ["-e", "const fs = require('node:fs'); const s = await import('./$JS_LOCK'); $code"])
 }
@@ -69,12 +71,15 @@ test "a waiter that saw a stale lock leaves the lock another one took since" {
         std.sys.write_text(lock, mine)?
         assert !take_over(lock, "second", Patience {})?
         assert std.sys.Fs.read_text(lock)? == mine
-        std.sys.write_text(lock, "{\"pid\":99999999,\"token\":\"dead\"}")?
-        std.sys.write_text("$lock.reap", mine)?
+        std.sys.write_text(lock, DEAD)?
+        std.sys.write_text(guard_of(lock, DEAD, 0), mine)?
         assert !take_over(lock, "second", Patience {})?
         assert std.sys.Fs.exists(lock)?
-        std.sys.write_text("$lock.reap", "{\"pid\":99999999,\"token\":\"dead\"}")?
+        std.sys.write_text(guard_of(lock, DEAD, 0), DEAD)?
+        std.sys.write_text(guard_of(lock, DEAD, 1), mine)?
         assert !take_over(lock, "second", Patience {})?
+        assert std.sys.Fs.list(dir.path())?.len() == 3
+        std.sys.write_text(guard_of(lock, DEAD, 1), DEAD)?
         assert take_over(lock, "second", Patience {})?
         assert std.sys.Fs.list(dir.path())?.is_empty()
     }
@@ -158,14 +163,17 @@ test "adding to one file from Blood and JavaScript together loses nothing" {
 const ROUNDS: u64 = 40
 const ROUND_MS: i64 = 80
 
-/// Every round starts from the lock of a dead program, which all six waiters want to take over.
+/// Every round starts from the lock of a dead program, which all six waiters want to take over, and
+/// every second one from the guard of another that died removing it.
 test "a stale lock taken over by Blood and JavaScript at once loses nothing" {
     provide { std.sys.Host } {
         let dir = std.r#test.TempDir.with_prefix("files-lock-")?
         defer dir.close_quiet()
         for i in 0..ROUNDS {
             std.sys.write_text("${dir.path()}/$i", "0")?
-            std.sys.write_text(lock_path("${dir.path()}/$i")?, "{\"pid\":99999999,\"token\":\"dead\"}")?
+            let lock = lock_path("${dir.path()}/$i")?
+            std.sys.write_text(lock, DEAD)?
+            if i % 2 == 1 { std.sys.write_text(guard_of(lock, DEAD, 0), DEAD)? }
         }
         let start = std.sys.Clock.wall().ns / 1000000 + 1500
         let adding = "for (let i = 0; i < $ROUNDS; i++) { const p = ${std.json.encode(dir.path())} + '/' + i; while (Date.now() < $start + i * $ROUND_MS); s.withFileLockSync(p, () => s.atomicWriteSync(p, String(Number(fs.readFileSync(p, 'utf8')) + 1))); }"
@@ -183,5 +191,6 @@ test "a stale lock taken over by Blood and JavaScript at once loses nothing" {
         assert failed is .None
         let counts: Vec<str> = [read("${dir.path()}/$i")? for i in 0..ROUNDS]
         assert counts == ["6" for _i in 0..ROUNDS]
+        assert std.sys.Fs.list(dir.path())?.len() == ROUNDS
     }
 }

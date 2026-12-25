@@ -1,6 +1,6 @@
 path	disposition	state	note
 .codegraph/.gitignore	data	done	
-.env.example	data	done	
+.env.example	data	done	names of the environment variables, without values
 .gitattributes	data	done	
 .gitignore	data	done	
 .oxlintrc.json	data	done	

@@ -1,32 +1,43 @@
 /// Running a program in this one's place.
 namespace proc
 
-const SET_QUOTA_AND_TERMINATE: u32 = 257
+/// `SET_QUOTA`, `TERMINATE` and `QUERY_LIMITED_INFORMATION`.
+const TIE_ACCESS: u32 = 4353
 const EXTENDED_LIMITS: i32 = 9
 /// `KILL_ON_JOB_CLOSE`, `BREAKAWAY_OK` and `SILENT_BREAKAWAY_OK`, as Bun and Node set them.
 const ENDS_WITH_US: u32 = 14336
 
 /// Puts `pid` in a job that ends it when the last handle closes, which Windows does when this
 /// program ends, however that happens. What `pid` starts is not in the job, so a program it
-/// detaches on purpose lives on. Answers the handle, 0 when `pid` has ended already.
-priv fn tie(pid: u32) -> u64 needs { Kernel } {
-    let child = Kernel.open_process(SET_QUOTA_AND_TERMINATE, 0, pid)
-    if child == 0 { return 0 }
-    defer { let _ = Kernel.close_handle(child) }
-    let job = Kernel.create_job(0, 0)
-    let _ = Kernel.limit_job(job, EXTENDED_LIMITS, JobLimits { flags: ENDS_WITH_US }, 144)
-    let _ = Kernel.join_job(job, child)
-    job
+/// detaches on purpose lives on. Answers the handle, for `untie`, or 0: `pid` has ended already,
+/// or Windows refused, which is printed. A program killed between starting `pid` and this call
+/// leaves it running, because `std.sys` cannot start one that waits.
+priv fn tie(pid: u32) -> u64 needs { Kernel, std.sys.Stdio } {
+    let child = Kernel.open_process(TIE_ACCESS, 0, pid)
+    defer { untie(child) }
+    let job: u64 = if child == 0 { 0 } else { Kernel.create_job(0, 0) }
+    if job != 0 {
+        if Kernel.limit_job(job, EXTENDED_LIMITS, JobLimits { flags: ENDS_WITH_US }, 144) != 0 && Kernel.join_job(job, child) != 0 { return job }
+        untie(job)
+    }
+    let code: u32 = STILL_ACTIVE
+    let ended = child != 0 && Kernel.exit_code(child, mut code) != 0 && code != STILL_ACTIVE
+    if !ended { std.sys.Stdio.eprintln("Windows refused to tie process $pid to this one: it will go on if this program is killed") }
+    0
 }
+
+/// Closes a handle; 0 is none.
+priv fn untie(handle: u64) needs { Kernel } { if handle != 0 { let _ = Kernel.close_handle(handle) } }
 
 /// Runs `cmd` on this program's console and answers its exit code. Ctrl-C reaches the child, which
 /// decides how to end; killing this program ends the child too. `std.sys.Process.run_status` does
 /// neither.
-pub fn run(cmd: std.sys.Command) -> u8 needs { Kernel, std.sys.Process, std.sys.Signals } fails { std.sys.IoError } {
+pub fn run(cmd: std.sys.Command) -> u8 needs { Kernel, std.sys.Process, std.sys.Signals, std.sys.Stdio } fails { std.sys.IoError } {
     let interrupts = std.sys.Signals.open([std.sys.Signal.Int])?
     defer { std.sys.Signals.close(move interrupts) ?? () }
     let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions { stdin: .Inherit, stdout: .Inherit, stderr: .Inherit, own_group: false, reset_sigpipe: false })?
-    let _ = tie(child.pid())
+    let job = tie(child.pid())
+    defer { untie(job) }
     exit_code(child.close_exit()?)
 }
 
@@ -34,6 +45,31 @@ test "the child's exit code comes back" {
     provide { std.sys.Host, Kernel } {
         assert run(inherit("cmd", ["/d", "/c", "exit 7"]))? == 7
         assert (try run(inherit("no-such-program", []))) is .Err(_)
+    }
+}
+
+priv fn handles() -> u32 needs { Kernel } {
+    let count: u32 = 0
+    assert Kernel.handle_count(Kernel.this_process(), mut count) != 0
+    count
+}
+
+test "running many programs leaves no handle open" {
+    provide { std.sys.Host, Kernel } {
+        // The first call opens what this program keeps for good.
+        assert run(inherit("cmd", ["/d", "/c", "exit 0"]))? == 0
+        let before = handles()
+        for _ in 0..20 { assert run(inherit("cmd", ["/d", "/c", "exit 0"]))? == 0 }
+        for _ in 0..20 { assert (try run(inherit("no-such-program", []))) is .Err(_) }
+        // Windows itself may open a few meanwhile, never one for each call.
+        assert handles() < before + 10
+    }
+}
+
+test "a program that cannot be tied is named" {
+    provide { std.sys.Stdio.Capture, Kernel } {
+        assert tie(4294967292) == 0
+        assert std.sys.Stdio.Capture.stderr_text()?.contains("process 4294967292")
     }
 }
 
@@ -53,7 +89,8 @@ test "a child ends with the job, and what it detached lives on" {
         let said = std.bytes.Bytes.new()
         while (child.read_stdout_some(mut said) ?? 0) > 0 && !(std.bytes.to_str(said) ?? "").contains("\n") {}
         let pids: Vec<u64> = [std.num.parse_u64(word) ?? 0 for word in (std.bytes.to_str(said) ?? "").split_whitespace()]
-        let _ = Kernel.close_handle(job)
+        assert job != 0
+        untie(job)
         let _ = child.close()?
         assert pids.len() == 2 && pids[0] > 0 && pids[1] > 0
         let until = std.sys.Clock.now() + 5000000000

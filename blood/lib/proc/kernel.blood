@@ -42,6 +42,7 @@ pub extern service Kernel {
         handle: u64, mut created: FileTime, mut exited: FileTime, mut kernel: FileTime, mut user: FileTime
     ) -> i32 = "GetProcessTimes";
     priv fn cycle_time(handle: u64, mut cycles: u64) -> i32 = "QueryProcessCycleTime";
+    priv fn handle_count(process: u64, mut count: u32) -> i32 = "GetProcessHandleCount";
     priv fn create_job(security: u64, name: u64) -> u64 = "CreateJobObjectW";
     priv fn limit_job(job: u64, class: i32, limits: JobLimits, size: u32) -> i32 = "SetInformationJobObject";
     priv fn join_job(job: u64, process: u64) -> i32 = "AssignProcessToJobObject";

@@ -147,7 +147,7 @@ Blood 0.0.22 (#bf91a928), Windows 11, 20 threads, `BLOOD_JOBS=4`. Newest last.
 
 ## 18. No formatter
 
-- `blood fmt` does not exist, so two workers will format the same code differently. Lint does not cover layout.
+- `blood fmt` answers "unknown command 'fmt'", "formatting is not implemented yet", so two workers will format the same code differently. Lint does not cover layout.
 
 ## 19. Arrays lack what `Vec` has
 

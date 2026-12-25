@@ -24,7 +24,7 @@ priv fn dependency_dir(t: Toolchain, name: str) -> str needs { std.sys.Process }
     std.path.join(t.root, path)
 }
 
-priv fn step(program: str, args: Vec<str>, cwd: str, env: Option<Vec<str>>) needs { proc.Kernel, std.sys.Process, std.sys.Signals } fails { Stop } {
+priv fn step(program: str, args: Vec<str>, cwd: str, env: Option<Vec<str>>) needs { proc.Kernel, std.sys.Process, std.sys.Signals, std.sys.Stdio } fails { Stop } {
     let cmd = proc.inherit(program, args)
     cmd.cwd = cwd.clone()
     cmd.env = env.clone()
