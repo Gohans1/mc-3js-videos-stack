@@ -4,7 +4,7 @@
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"; cd "$here"
 # Windows children inherit the Idle class, so everything started from here gives way to the person at the computer.
-powershell -NoProfile -c "(Get-Process -Id $(cat /proc/$BASHPID/winpid)).PriorityClass = 'Idle'"
+me=$BASHPID; powershell -NoProfile -c "(Get-Process -Id $(cat /proc/$me/winpid)).PriorityClass = 'Idle'"
 command="$1"; shift
 names=(); options=()
 while [ $# -gt 0 ]; do

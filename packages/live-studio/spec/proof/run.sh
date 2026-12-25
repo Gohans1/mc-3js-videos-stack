@@ -3,7 +3,7 @@
 # usage: proof/run.sh > proof/results.txt     exit 1 when `none` differs or any alteration goes unseen
 cd "$(dirname "$0")/.." || exit 2
 # Windows children inherit the Idle class, so everything started from here gives way to the person at the computer.
-powershell -NoProfile -c "(Get-Process -Id $(cat /proc/$BASHPID/winpid)).PriorityClass = 'Idle'"
+me=$BASHPID; powershell -NoProfile -c "(Get-Process -Id $(cat /proc/$me/winpid)).PriorityClass = 'Idle'"
 via=4813; bad=0; tmp="$(mktemp -d)"
 judge() { # kind, alteration, scenario, extra player options
   local kind="$1" name="$2" scenario="$3"; shift 3

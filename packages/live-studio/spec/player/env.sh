@@ -10,4 +10,4 @@ if [ -z "$LIB" ] || [ -z "$INCLUDE" ]; then
   export INCLUDE="$_msvc/include;$_inc/ucrt;$_inc/shared;$_inc/um;$_inc/winrt"
 fi
 # Windows children inherit the Idle class, so everything started from here gives way to the person at the computer.
-powershell -NoProfile -c "(Get-Process -Id $(cat /proc/$BASHPID/winpid)).PriorityClass = 'Idle'"
+me=$BASHPID; powershell -NoProfile -c "(Get-Process -Id $(cat /proc/$me/winpid)).PriorityClass = 'Idle'"
