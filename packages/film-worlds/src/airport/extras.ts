@@ -24,6 +24,7 @@ import { CABIN } from "./things/cabin";
 import { workingDog } from "./things/dog";
 import { bag, BAGS, type BagSpec } from "./things/luggage";
 import { DECK } from "./things/flightdeck";
+import { SEAT_ROW } from "./things/seat";
 import { DESK } from "./things/terminal";
 import { LANE_TOP, XRAY } from "./things/security";
 import { escalatorTrack, STEP } from "./things/walkways";
@@ -191,7 +192,8 @@ const lapThings = () =>
     }),
   ]).then(([belt, handset]) => ({ belt, handset })));
 
-const buckled = (x: Extra, mood: Mood, n: number, window: number): Extra => ({
+const seatBack = (row: number, y: number) => rowZ(row) - 0.045 + Math.tan(SEAT_ROW.tilt) * (y - 0.43);
+const buckled = (x: Extra, mood: Mood, n: number, window: number, row: number): Extra => ({
   ...x,
   async bring(person, parent) {
     const { belt, handset } = await lapThings();
@@ -201,9 +203,12 @@ const buckled = (x: Extra, mood: Mood, n: number, window: number): Extra => ({
     if (held) parent.add(held);
     const sway = (t: number, rate: number) => Math.sin(t * rate + n * 2.1);
     return (b, t) => {
+      b.leanTo({ ahead: -0.2, phone: -0.15, window: -0.19, asleep: -0.21, chat: -0.13, screen: -0.2 }[mood] + 0.01 * sway(t, 1.3));
+      const hips = b.hips();
+      person.position.z += seatBack(row, hips.y) - 0.125 - hips.z;
+      person.updateMatrixWorld(true);
       lap.position.copy(person.position);
       lap.rotation.y = person.rotation.y;
-      b.leanTo({ ahead: -0.24, phone: -0.17, window: -0.22, asleep: -0.27, chat: -0.15, screen: -0.24 }[mood] + 0.01 * sway(t, 1.3));
       const [yaw, pitch, roll] = {
         ahead: [0.1 * sway(t, 0.31), -0.08, 0],
         phone: [-0.06, 0.28 + 0.03 * sway(t, 0.4), 0],
@@ -242,7 +247,7 @@ const seated = (list: readonly RoleName[]): Extra[] =>
       const window = seat === 0 ? 1 : seat === 5 ? -1 : 0;
       const picked = MOODS[(row * 5 + seat * 4) % MOODS.length]!;
       const mood = picked === "window" && !window ? "ahead" : picked;
-      return buckled({ ...sits(list[(n * 11 + Math.floor(n / list.length)) % list.length]!, x, rowZ(row) + 0.02, AWAY, 0.45, mood === "chat" ? "chat" : "sit"), size: 512, seed: n * 3 + 1 }, mood, n, window);
+      return buckled({ ...sits(list[(n * 11 + Math.floor(n / list.length)) % list.length]!, x, rowZ(row) + 0.02, AWAY, 0.45, mood === "chat" ? "chat" : "sit"), size: 512, seed: n * 3 + 1 }, mood, n, window, row);
     });
 
 const LANE = SECURITY.lanes[1];
@@ -366,7 +371,7 @@ export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
   ],
   cabin: [
     ...seated(TRAVELLERS),
-    { ...sits("hijacker", HERO_SEAT.x + (HERO_SEAT.seat - 1) * 0.48, rowZ(HERO_SEAT.row + 1) + 0.02, AWAY, 0.45), size: 2048 },
+    buckled({ ...sits("hijacker", HERO_SEAT.x + (HERO_SEAT.seat - 1) * 0.48, rowZ(HERO_SEAT.row + 1) + 0.02, AWAY, 0.45), size: 2048 }, "ahead", 5, 0, HERO_SEAT.row + 1),
     walks("stewardess", [0, 9], [0, 20], { act: "stroll", speed: 0.8 }),
   ],
   cockpit: [

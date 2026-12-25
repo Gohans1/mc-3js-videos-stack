@@ -143,6 +143,7 @@ export function puppet(person: THREE.Object3D) {
     },
     at: (l: number, up: number, f: number) => person.position.clone().addScaledVector(left, l).addScaledVector(UP, up).addScaledVector(ahead, f),
     spine: spineBy,
+    hips: () => base.getWorldPosition(new THREE.Vector3()),
     leanTo(angle: number) {
       for (let i = 0; i < 2; i++) spineBy(1.4 * (angle - lean()));
     },

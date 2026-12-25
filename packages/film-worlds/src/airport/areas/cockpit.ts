@@ -8,7 +8,7 @@ import { CRUISE } from "./cabin";
 
 const { day, sunset, night: dark } = CRUISE;
 const AHEAD: Record<Daylight, SkyLight> = {
-  day: { sky: { ...day.sky!, seen: 0.22 }, sun: { ...day.sun!, irradiance: 1.7 }, mood: [7, 5.8, 4.4] },
+  day: { sky: { ...day.sky!, seen: 0.22 }, sun: { ...day.sun!, irradiance: 1.7 }, mood: [16, 12.4, 8.8] },
   sunset: { ...sunset, sky: { ...sunset.sky!, seen: 0.45 } },
   night: dark,
 };
@@ -18,7 +18,7 @@ export const COCKPIT_SPEC: AreaSpec = {
   room: { min: [-1.5, 0, 1.75], max: [1.5, 2.1, DECK.wall] },
   eye: [0, 1.2, 2.75],
   spacing: 0.4,
-  exposure: { day: 4.6, sunset: 2.4, night: 3 },
+  exposure: { day: 4, sunset: 2.4, night: 3 },
   live: { centre: [0, 1, 2.6], radius: 2.2 },
   outside: AHEAD,
 };

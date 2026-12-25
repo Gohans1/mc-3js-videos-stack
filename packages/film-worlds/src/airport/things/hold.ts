@@ -11,7 +11,7 @@ export const HOLD = { s0: 6.3, s1: 13.4, floor: 1.42, ceiling: 2.44, net: 10.35 
 const { floor: F, ceiling: C } = HOLD;
 
 const WALL: readonly (readonly [number, number])[] = [[0.84, F], [0.92, F + 0.05], [1.07, F + 0.18], [1.26, F + 0.38], [1.4, F + 0.56], [1.46, F + 0.78], [1.51, C]];
-const LINING = "paint#cdcac0";
+const LINING = "wall#cdcac0";
 const TAPE = "plastic#bab7ad";
 
 const wallAt = (y: number) => {
@@ -157,7 +157,7 @@ export function forwardHold(k: Kit) {
   for (let i = 0; i + 1 < joints.length; i++) {
     const [a, b] = [joints[i]!, joints[i + 1]!];
     for (const x of [-0.8, 0.8]) k.box(LINING, 1.59, 0.01, b - a - 0.004, x, C, (a + b) / 2, { bevel: 0.002 });
-    k.box(TAPE, 3.02, 0.003, 0.05, 0, C - 0.003, a, { bevel: 0.0008 });
+    k.box(TAPE, 3.02, 0.0008, 0.05, 0, C - 0.0008, a, { bevel: 0 });
     const lamp = (x: number, s: number) => {
       k.cyl("paint#d9d7cd", 0.085, 0.012, x, C - 0.012, s, { sides: 28 });
       k.geo("room130#fff0da", new THREE.SphereGeometry(0.055, 20, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2).scale(1, 0.5, 1), new THREE.Matrix4().setPosition(x, C - 0.012, s));
@@ -168,7 +168,7 @@ export function forwardHold(k: Kit) {
     };
     if (i % 2 === 0 || a > HOLD.net - 0.4) lamp(i % 4 ? 0.7 : -0.7, (a + b) / 2);
   }
-  k.box(TAPE, 0.05, 0.003, s1 - s0, 0, C - 0.004, (s0 + s1) / 2, { bevel: 0.0008 });
+  k.box(TAPE, 0.05, 0.0008, s1 - s0, 0, C - 0.0016, (s0 + s1) / 2, { bevel: 0 });
   for (const side of [-1, 1]) k.box("alu#b7b8b3", 0.035, 0.035, s1 - s0, side * 1.492, C - 0.033, (s0 + s1) / 2, { bevel: 0.004 });
   k.cyl("paint#e2e0d8", 0.06, 0.035, 0.25, C - 0.035, 8.1, { sides: 28, bevel: 0.006 });
   k.box("rubber#17181a", 0.07, 0.008, 0.02, 0.25, C - 0.042, 8.1);
