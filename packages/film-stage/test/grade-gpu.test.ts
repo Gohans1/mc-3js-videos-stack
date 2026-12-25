@@ -87,7 +87,8 @@ test("Smooth dither stays a level or two in the dark, where banding shows, inste
 });
 
 test("A film's picture leaves the GPU without bands: a ramp finer than 8 bits keeps its in-between levels", async () => {
-  for (const basic of [{}, { vignette: 1 }]) {
+  const looks: Record<string, number>[] = [{}, { vignette: 1 }];
+  for (const basic of looks) {
     const s = await shot("ramp", basic, true);
     for (let x = 30; x < 900; x += 29) {
       const level = 100 + (4 * x) / s.w,

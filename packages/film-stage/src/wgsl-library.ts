@@ -30,7 +30,7 @@ type FunctionsIn<S extends string> =
 
 export type WgslLibrary<S extends string = string> = FunctionsIn<S>;
 
-type Part = ReturnType<typeof wgsl> | ReturnType<typeof wgslFn>;
+type Part = ReturnType<typeof wgslFn>;
 const PARTS = new WeakMap<object, Map<string, Part>>();
 const WORD = /\w+/g;
 

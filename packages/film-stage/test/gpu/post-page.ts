@@ -3,6 +3,7 @@ import * as THREE from "three/webgpu";
 
 import { createOutlineHighlight } from "../../src/highlight";
 import { applyLightingRig, createLightingRig, DEFAULT_LIGHTS, lightsAt } from "../../src/lights";
+import type { PracticalInput } from "../../src/lights-meta";
 import {
   createFilmRenderer,
   createPostPipeline,
@@ -557,7 +558,7 @@ Object.assign(window, {
     const ortho = orthographic(1.125, [0, 0, 5], [0, 0, 0], 0.1, 10);
     const bloom = await createPostPipeline(renderer, bright, ortho, {
       profile: "cinematic",
-      bloom: { intensity: 0.9, luminanceThreshold: 2.5, luminanceSmoothing: 0.1, mipmapBlur: true },
+      bloom: { intensity: 0.9, luminanceThreshold: 2.5, luminanceSmoothing: 0.1 },
       ao: false,
       vignette: false,
       draft: true,
@@ -583,7 +584,7 @@ Object.assign(window, {
       draft: true,
     });
     const area: string[] = [];
-    const panel = {
+    const panel: PracticalInput = {
       id: "ceil-panel",
       name: "Ceiling Panel",
       kind: "area",
@@ -593,7 +594,7 @@ Object.assign(window, {
       intensity: 6,
       width: 2.4,
       height: 1.6,
-    } as const;
+    };
     for (const practicals of [[], [panel]]) {
       const off = { enabled: false };
       const sample = lightsAt(
@@ -696,7 +697,7 @@ Object.assign(window, {
     nowhere.position.y = -0.6;
     const poison = new THREE.MeshBasicNodeMaterial();
     poison.colorNode = vec3(0).div(uniform(0));
-    nowhere.material = poison;
+    (nowhere as THREE.Mesh).material = poison;
     const sun = new THREE.DirectionalLight(0xffffff, 3);
     sun.position.set(0, 1, 5);
     const scene = blackScene(flat, nowhere, card([0.9, 0.9], [0.5, 0.5, 0.5], 1.2), sun);

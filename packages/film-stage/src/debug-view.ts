@@ -28,7 +28,7 @@ const eachSurface = (scene: THREE.Scene, visit: (mesh: THREE.Mesh) => void) =>
   });
 
 const flat = (source: THREE.Material) => {
-  const { alphaMap = null } = source as THREE.MeshStandardMaterial;
+  const { alphaMap = null } = source as Partial<THREE.MeshStandardMaterial>;
   const { side, alphaTest, transparent, opacity } = source;
   return new THREE.MeshBasicNodeMaterial({ side, alphaTest, transparent, opacity, alphaMap });
 };
@@ -50,7 +50,7 @@ const PLAIN = {
     return to;
   },
   roughness(source: THREE.Material) {
-    const { roughness = 1, roughnessMap } = source as THREE.MeshStandardMaterial;
+    const { roughness = 1, roughnessMap } = source as Partial<THREE.MeshStandardMaterial>;
     const to = flat(source);
     to.color.setScalar(THREE.MathUtils.clamp(roughness, 0, 1));
     if (roughnessMap) to.colorNode = vec3(texture(roughnessMap).g.mul(to.color.r));

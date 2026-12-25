@@ -39,10 +39,10 @@ test("two hooks that use the same uniform name keep a value each", async () => {
 }, 60_000);
 
 test("materials with the same hook key share one program and keep their own uniforms", async () => {
-  expect(await page.run<unknown>("sharedProgram()")).toEqual({
-    seen: ["0,0,255", "0,255,0", "255,0,0"],
-    added: 1,
-  });
+  const r = await page.run<{ seen: string[]; first: number; more: number }>("sharedProgram()");
+  expect(r.seen).toEqual(["0,0,255", "0,255,0", "255,0,0"]);
+  expect(r.first).toBeGreaterThan(0);
+  expect(r.more).toBe(0);
 }, 60_000);
 
 test("a moved vertex moves its shadow too", async () => {

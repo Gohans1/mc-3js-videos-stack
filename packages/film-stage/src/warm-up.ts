@@ -69,7 +69,7 @@ function useFirstRenderId(renderer: FilmRenderer): void {
   if (renderer.info.calls > 0) return;
   const before = renderer.getRenderTarget();
   const blank = new THREE.RenderTarget(1, 1);
-  renderer.drawScene(new THREE.Scene(), new THREE.Camera(), blank);
+  renderer.drawScene(new THREE.Scene(), new THREE.PerspectiveCamera(), blank);
   renderer.setRenderTarget(before);
   blank.dispose();
 }

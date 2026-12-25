@@ -22,6 +22,16 @@ const compiling = new Set<FilmRenderer>();
 
 THREE.RectAreaLightNode.setLTC(RectAreaLightTexturesLib.init());
 
+function drawingWith<T>(renderer: FilmRenderer, run: () => T): T {
+  const before = drawing;
+  drawing = renderer;
+  try {
+    return run();
+  } finally {
+    drawing = before;
+  }
+}
+
 THREE.setConsoleFunction((type, message, ...params) => {
   console[type](message, ...params);
   if (type !== "error") return;
@@ -131,13 +141,7 @@ export class FilmRenderer extends THREE.WebGPURenderer implements Painter {
 
   #draw<T>(run: () => T): T {
     this.assertAlive();
-    const before = drawing;
-    drawing = this;
-    try {
-      return run();
-    } finally {
-      drawing = before;
-    }
+    return drawingWith(this, run);
   }
 
   async settled(): Promise<void> {

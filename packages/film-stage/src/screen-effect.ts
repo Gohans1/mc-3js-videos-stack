@@ -83,7 +83,7 @@ export class ScreenView {
   readonly depth = textureSlot();
 
   look(camera: THREE.Camera): void {
-    const { near = 0.1, far = 100 } = camera as THREE.PerspectiveCamera;
+    const { near = 0.1, far = 100 } = camera as Partial<THREE.PerspectiveCamera>;
     this.near.value = near;
     this.far.value = far;
     this.orthographic.value = (camera as THREE.OrthographicCamera).isOrthographicCamera ? 1 : 0;

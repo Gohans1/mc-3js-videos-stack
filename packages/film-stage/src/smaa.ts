@@ -117,8 +117,6 @@ async function table(name: string, source: string, filter: THREE.MagnificationTe
   return made;
 }
 
-const EDGES = { type: THREE.UnsignedByteType };
-
 export class SmaaEffect extends LitEffect {
   readonly #area = textureSlot();
   readonly #search = textureSlot();
@@ -146,7 +144,7 @@ export class SmaaEffect extends LitEffect {
 
   protected light(frame: ScreenFrame, source: THREE.Texture): void {
     const { painter, width, height } = frame;
-    const edges = frame.take(width, height, EDGES);
+    const edges = frame.take(width, height);
     const weights = frame.take(width, height);
     this.#edges.draw(painter, source, edges);
     this.#weigh.draw(painter, edges.texture, weights);

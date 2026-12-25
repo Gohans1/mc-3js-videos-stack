@@ -35,7 +35,10 @@ camera.lookAt(0, 0.4, 0);
 
 const linear = new THREE.RenderTarget(W, H, { type: THREE.HalfFloatType });
 const develop = new THREE.NodeMaterial();
-develop.fragmentNode = vec4(sRGBTransferOETF(sampleOf(linear.texture).rgb.clamp(0, 1)), 1);
+develop.fragmentNode = vec4(
+  sRGBTransferOETF(sampleOf(linear.texture).rgb.clamp(0, 1)) as THREE.Node<"vec3">,
+  1,
+);
 const quad = new THREE.QuadMesh(develop);
 
 function stage(mesh: THREE.Mesh) {
@@ -214,7 +217,10 @@ const tests = {
       key: "paint by place",
       nodes: (_u, { instanceMatrix }) => ({
         color: () =>
-          vec4(vec3(instanceMatrix.element(3).x.greaterThan(0).select(1, 0), 1, 0).toVarying(), 1),
+          vec4(
+            vec3(instanceMatrix.mul(vec4(0, 0, 0, 1)).x.greaterThan(0).select(1, 0), 1, 0).toVarying(),
+            1,
+          ),
       }),
     });
     const pair = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.6, 0.6), material, 2);
@@ -286,23 +292,27 @@ const tests = {
     const renderer = await ready;
     const scene = stage(new THREE.Mesh(box(), new THREE.MeshBasicMaterial()));
     const colours = ["#ff0000", "#00ff00", "#0000ff"];
-    colours.forEach((colour, i) => {
+    const cards = colours.map((colour, i) => {
       const material = new THREE.MeshBasicMaterial();
       addMaterialHook(material, { key: "paint", ...paint(colour) });
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.5), material);
       mesh.position.set(i - 1, 1.4, 1);
-      scene.add(mesh);
+      return mesh;
     });
     const programs = () => renderer.info.memory.programs;
     await shot(stage(new THREE.Mesh(box(), new THREE.MeshBasicMaterial())));
     const before = programs();
+    scene.add(cards[0]!);
+    await shot(scene);
+    const first = programs() - before;
+    scene.add(...cards.slice(1));
     const px = await shot(scene);
     const seen = new Set<string>();
     for (let i = 0; i < px.length; i += 4) {
       const colour = [px[i], px[i + 1], px[i + 2]].join();
       if (["255,0,0", "0,255,0", "0,0,255"].includes(colour)) seen.add(colour);
     }
-    return { seen: [...seen].sort(), added: programs() - before };
+    return { seen: [...seen].sort(), first, more: programs() - before - first };
   },
   async vertexAndShadow() {
     const plain = new THREE.MeshStandardMaterial({ color: 0xcc4444 });

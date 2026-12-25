@@ -63,7 +63,10 @@ async function world(kinds: number) {
   camera.lookAt(0, 0, 0);
   const linear = new THREE.RenderTarget(W, H, { type: THREE.HalfFloatType });
   const develop = new THREE.NodeMaterial();
-  develop.fragmentNode = vec4(sRGBTransferOETF(texture(linear.texture).rgb.clamp(0, 1)), 1);
+  develop.fragmentNode = vec4(
+    sRGBTransferOETF(texture(linear.texture).rgb.clamp(0, 1)) as THREE.Node<"vec3">,
+    1,
+  );
   const quad = new THREE.QuadMesh(develop);
   const draw = () => {
     renderer.beginFrame(0);

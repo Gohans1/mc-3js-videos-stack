@@ -43,7 +43,7 @@ const linear = new THREE.RenderTarget(W, H, { type: THREE.HalfFloatType, samples
 const exposure = uniform(1);
 const develop = new THREE.NodeMaterial();
 develop.fragmentNode = vec4(
-  sRGBTransferOETF(sampleOf(linear.texture).rgb.mul(exposure).clamp(0, 1)),
+  sRGBTransferOETF(sampleOf(linear.texture).rgb.mul(exposure).clamp(0, 1)) as THREE.Node<"vec3">,
   1,
 );
 const developQuad = new THREE.QuadMesh(develop);

@@ -2067,14 +2067,13 @@ export function patchIridescence<T extends THREE.Material>(
       uIridIntensityBoost: { value: intensityBoost },
     },
     nodes: (u) => {
-      let surface: THREE.LightingModel | null = null;
+      let model: FilmSurface | null = null;
+      let own: Partial<FilmSurface> = {};
       return {
-        lighting(model) {
-          surface = model;
-        },
-        lights() {
-          if (!(surface instanceof THREE.PhysicalLightingModel) || !surface.iridescence) return;
-          const model = surface as unknown as FilmSurface;
+        lighting(made) {
+          model = null;
+          if (!(made instanceof THREE.PhysicalLightingModel) || !made.iridescence) return;
+          model = made as unknown as FilmSurface;
           const facing = normalView.dot(positionViewDirection).saturate();
           const film = (f0: THREE.Node) =>
             thinFilm
@@ -2089,12 +2088,24 @@ export function patchIridescence<T extends THREE.Material>(
               )
               .toVar();
           const [dielectric, metallic] = [film(specularColor), film(diffuseColor.rgb)];
-          model.iridescenceFresnel = mix(dielectric, metallic, metalness);
-          model.iridescenceF0Dielectric = thinFilm.fsFilmF0(dielectric, facing);
-          model.iridescenceF0Metallic = thinFilm.fsFilmF0(metallic, facing);
-          model.totalScatteringDielectric = model
-            .computeMultiscattering(specularF90, specularColor, model.iridescenceF0Dielectric)
-            .toVar();
+          own = {
+            iridescenceFresnel: mix(dielectric, metallic, metalness),
+            iridescenceF0Dielectric: thinFilm.fsFilmF0(dielectric, facing),
+            iridescenceF0Metallic: thinFilm.fsFilmF0(metallic, facing),
+          };
+        },
+        direct(_light, next) {
+          if (model) Object.assign(model, own);
+          next();
+        },
+        indirect(_context, next) {
+          if (model) {
+            Object.assign(model, own);
+            model.totalScatteringDielectric = model
+              .computeMultiscattering(specularF90, specularColor, model.iridescenceF0Dielectric)
+              .toVar();
+          }
+          next();
         },
       };
     },

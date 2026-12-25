@@ -57,7 +57,7 @@ const ready = createFilmRenderer(makeCanvas(W, H), W, H, { pixelRatio: 1 }).then
       ao: false,
       dof: true,
       dither: 0,
-      bloom: { intensity: 0.4, luminanceThreshold: 0.85, mipmapBlur: true },
+      bloom: { intensity: 0.4, luminanceThreshold: 0.85 },
       vignette: { offset: 0.3, darkness: 0.45 },
     }),
   }),

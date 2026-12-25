@@ -17,7 +17,11 @@ for (const kind of ["error", "warn"] as const) {
   };
 }
 
-const ready = createFilmRenderer(document.createElement("canvas"), SHOT_W, SHOT_H);
+const ready = createFilmRenderer(document.createElement("canvas"), SHOT_W, SHOT_H).then((made) => {
+  const real = said.filter((line) => !line.startsWith("WebGPU runs on a software adapter"));
+  said.splice(0, said.length, ...real);
+  return made;
+});
 const shots = shaderShots(THREE, effects);
 const built = new Map<ShotName, Shot>();
 const probe = new THREE.RenderTarget(64, 40, { type: THREE.FloatType });
@@ -90,7 +94,7 @@ Object.assign(window, {
   async functionValues() {
     const renderer = await ready;
     const target = new THREE.RenderTarget(6, 1, { type: THREE.FloatType, depthBuffer: false });
-    const quad = new THREE.QuadMesh();
+    const quad = new THREE.QuadMesh(new THREE.NodeMaterial());
     const step = uniform(0.0731);
     const column = screenCoordinate.x.floor();
     const row = column.mul(23).add(5).mod(64);
