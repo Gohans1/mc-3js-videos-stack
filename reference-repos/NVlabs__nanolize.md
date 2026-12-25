@@ -63,12 +63,15 @@ Read commit `1eabee60`: README, all 24 cards and the 11 further texts (of the tw
 
 | Upstream path | Our path | Kind |
 | --- | --- | --- |
-| `nano-code2video/harness/kit/cards/*.md`, those marked "take" | `skill-data/core/references/film.md`, `review.md`, `camera.md` | idea only, proposed |
-| `CARD_wear.md`, `CARD_panels.md`, `CARD_trees.md`, `CARD_under.md`, `people/CARD.md`, `closeup/README.md`, `graphic/CARD.md`, `graphic/facts.py`, all under `nano-code2video/harness/kit/` | the files named above | idea only, proposed |
-| `nano-code2video/harness/judge/`, `roles/`: the files named above | the same | idea only, proposed |
-| `nano-code2video/harness/docs/PHOTO.md`, `LIMITATIONS.md` | `.claude/skills/compare-video/references/qa-workflow.md` | idea only, proposed |
+| `nano-code2video/harness/kit/cards/*.md`, those marked "take" except `lensfilm.md`, `qc.md` and `camlike.md`; `fitout/CARD_wear.md`, `flora/CARD_under.md`, `graphic/CARD.md`; one vote each from `people/CARD.md` and `closeup/README.md` | `skill-data/core/references/film.md`, `camera.md` | idea only, in the repository |
+| `nano-code2video/harness/kit/graphic/facts.py` | `.claude/skills/rewrite-script/SKILL.md` | idea only, in the repository |
+| `nano-code2video/harness/judge/`, `roles/`, `kit/animatic/measure.py`: the files named above | `review.md`, `qa-workflow.md`; `film.md`, `camera.md` | idea only, in the repository |
+| `nano-code2video/harness/docs/PHOTO.md`, `LIMITATIONS.md` | `.claude/skills/compare-video/references/qa-workflow.md` | idea only, in the repository |
+| `cards/lensfilm.md`, `cards/qc.md`, `CARD_panels.md`, `CARD_trees.md`, and the numbers in `people/CARD.md` and `closeup/README.md`, all under `nano-code2video/harness/kit/` | the files named above | idea only, proposed |
 | `nano-code2video/harness/kit/camlike.py` | `packages/film-stage/src/small-camera.ts`, `post.ts`, `post-meta.ts` | to be adapted, proposed |
 | `nano-code2video/harness/kit/tremble.py` | `packages/film-kit` tests | idea only, proposed |
+
+**Changed on purpose in the notes:** things sink 1 to 3 mm only into soft ground, because `--check clearance` reports clipping above 0.5 mm; the pixel size uses our vertical `fov`; the card's black and white limits are left out, because ours are stricter; its advice that no camera stands perfectly still is left out, because the creator wants it still.
 
 **Keep:** the difference between measured and opinion; exposure read from a stored curve; presets that set our existing effects instead of new copies of them; TSL.
 

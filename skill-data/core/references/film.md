@@ -29,6 +29,7 @@ Read this before dressing a set, then go through the rows again on each still at
 
 - **Do not fill the frame**: **measured**, the sparser version won 34-8 as the better film frame although the fuller one won fine detail 42-0 ("the eye does not know where to go"). Row 7 is for what stands near the subject. Leave about a third of the frame quiet, textured but not bare; group things 7, 3 and 1 with gaps between; the subject must still be the first thing you see at 240 px wide. From 3 to 10 m build things from 3 cm up, beyond 10 m only silhouettes, windows and signs.
 - **Repair in this order**: composition, kinds and history, surfaces, light, lens. **Measured**: no finishing look turned a render into a photograph. Noise, blur, darkness, more polygons and evenly spread dirt do not help either.
+- **Light and haze** (`bun run skills get lighting` says how): **measured**, shaped light beat plain natural light 9-0 as a film frame, still called a render. Haze won 4-0 on the whole frame and lost 0-4 on close crops, so keep it thin near the lens.
 - **Smallest size worth building**: one pixel covers `2000 × d × tan(fov / 2) / H` mm (`d` in metres, `cam.json` fov, `H` the picture height in pixels). What stays under a pixel in every shot is wasted.
 
 **Where age shows** (the same authors' advice; `applySurfaceWeathering` and `applyWeatherStreaks` draw much of it):
@@ -49,7 +50,7 @@ Read this before dressing a set, then go through the rows again on each still at
 - **Scans**: real size first (brick 20-25 cm, plank 10-20 cm wide), enlarged at most 1.5 times; a visible repeat is worse than no texture. A 4K sky has 11 pixels a degree, too few for a sharp backdrop.
 - **Streets**: put people in, no two alike (**measured**: 108-0 against the same shot without).
 - **Graphics over the picture**: only where something must be explained (**measured**: viewers liked the plain frame 135-9 but understood more with graphics 72-0).
-- **Before you build**: write each shot as who does what to which thing and what visibly changes. Settle the place's job, its years and one later alteration before its colours; then silhouette and what carries it, then material, then wear. One event drives light, sound and picture together.
+- **Before you build**: write each shot as who does what to which thing and what visibly changes. Settle the place's job, its years and one later alteration before its colours; then silhouette and what carries it, then material, then wear. Check that the base meets the ground and that floors and doorsteps have a height a person can use. One event drives light, sound and picture together.
 
 ### Photoreal films (`templates/real-film`)
 

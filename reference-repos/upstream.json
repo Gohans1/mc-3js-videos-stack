@@ -244,12 +244,11 @@
     ],
     "ourPaths": [
       "skill-data/core/references/film.md",
-      "skill-data/core/references/review.md",
       "skill-data/core/references/camera.md"
     ],
     "kind": "idea",
-    "status": "proposed",
-    "note": "Verdict for every card: docs/port/refs/refs-tools-nanolize-cards.md"
+    "status": "in-repo",
+    "note": "Verdict for every card: docs/port/refs/refs-tools-nanolize-cards.md. review.md points at the list instead of repeating it."
   },
   {
     "repository": "https://github.com/NVlabs/nanolize",
@@ -277,11 +276,10 @@
       "nano-code2video/harness/kit/fitout/CARD_wear.md"
     ],
     "ourPaths": [
-      "skill-data/core/references/film.md",
-      "skill-data/core/references/review.md"
+      "skill-data/core/references/film.md"
     ],
     "kind": "idea",
-    "status": "proposed",
+    "status": "in-repo",
     "note": "The wear rules in docs/port/refs/refs-tools-nanolize-cards.md"
   },
   {
@@ -301,7 +299,7 @@
       "skill-data/core/references/film.md"
     ],
     "kind": "idea",
-    "status": "proposed"
+    "status": "in-repo"
   },
   {
     "repository": "https://github.com/NVlabs/nanolize",
@@ -404,13 +402,30 @@
     "commitDate": "2026-12-24",
     "release": "0.1.0",
     "upstreamPaths": [
+      "nano-code2video/harness/kit/people/CARD.md",
+      "nano-code2video/harness/kit/closeup/README.md"
+    ],
+    "ourPaths": [
+      "skill-data/core/references/film.md"
+    ],
+    "kind": "idea",
+    "status": "in-repo",
+    "note": "The two votes only: a street with and without people, and a hand judges refused. The numbers for crowd.ts and natural-hands.ts are separate entries."
+  },
+  {
+    "repository": "https://github.com/NVlabs/nanolize",
+    "branch": "main",
+    "commit": "1eabee609a29f047d9212e2050ff4a72708984c3",
+    "commitDate": "2026-12-24",
+    "release": "0.1.0",
+    "upstreamPaths": [
       "nano-code2video/harness/kit/graphic/facts.py"
     ],
     "ourPaths": [
       ".claude/skills/rewrite-script/SKILL.md"
     ],
     "kind": "idea",
-    "status": "proposed",
+    "status": "in-repo",
     "note": "With making-of-film from MengTo/Skills."
   },
   {
@@ -428,7 +443,7 @@
       "skill-data/core/references/camera.md"
     ],
     "kind": "idea",
-    "status": "proposed"
+    "status": "in-repo"
   },
   {
     "repository": "https://github.com/NVlabs/nanolize",
@@ -443,11 +458,12 @@
       "nano-code2video/harness/judge/close/"
     ],
     "ourPaths": [
-      ".claude/skills/compare-video/references/qa-workflow.md",
-      "skill-data/core/references/review.md"
+      "skill-data/core/references/review.md",
+      ".claude/skills/compare-video/references/qa-workflow.md"
     ],
     "kind": "idea",
-    "status": "proposed"
+    "status": "in-repo",
+    "note": "The fact lists in close/ gave only what makes a grip readable; the lists themselves were not copied."
   },
   {
     "repository": "https://github.com/NVlabs/nanolize",
@@ -463,7 +479,7 @@
       ".claude/skills/compare-video/references/qa-workflow.md"
     ],
     "kind": "idea",
-    "status": "proposed"
+    "status": "in-repo"
   },
   {
     "repository": "https://github.com/anomalyco/baku",
@@ -559,7 +575,8 @@
       "skill-data/core/references/film.md"
     ],
     "kind": "idea",
-    "status": "proposed"
+    "status": "in-repo",
+    "note": "The order for solving a pose and the hand-over rules. The table of rig faults was left out: --check pops, touch and auditArmAnatomy find them."
   },
   {
     "repository": "https://github.com/MengTo/Skills",
@@ -574,7 +591,7 @@
       ".claude/skills/analyze-ref-video/SKILL.md"
     ],
     "kind": "idea",
-    "status": "proposed"
+    "status": "in-repo"
   },
   {
     "repository": "https://github.com/MengTo/Skills",
@@ -592,7 +609,7 @@
       ".claude/skills/compare-video/references/qa-workflow.md"
     ],
     "kind": "idea",
-    "status": "proposed"
+    "status": "in-repo"
   },
   {
     "repository": "https://github.com/MengTo/Skills",
@@ -609,7 +626,7 @@
       "skill-data/core/references/review.md"
     ],
     "kind": "idea",
-    "status": "proposed"
+    "status": "in-repo"
   },
   {
     "repository": "https://github.com/MengTo/Skills",
@@ -677,8 +694,8 @@
       "skill-data/core/references/film.md"
     ],
     "kind": "idea",
-    "status": "proposed",
-    "note": "One line each."
+    "status": "in-repo",
+    "note": "One line each, in \"Before you build\"."
   },
   {
     "repository": "https://github.com/MengTo/Skills",
@@ -694,7 +711,7 @@
       "skill-data/core/references/camera.md"
     ],
     "kind": "idea",
-    "status": "proposed",
+    "status": "in-repo",
     "note": "One line each."
   },
   {
@@ -710,7 +727,7 @@
       ".claude/skills/compare-video/references/qa-workflow.md"
     ],
     "kind": "idea",
-    "status": "proposed",
+    "status": "in-repo",
     "note": "One line."
   },
   {
@@ -754,12 +771,10 @@
     "upstreamPaths": [
       "agent-skills/video-editing/long-video-to-short/"
     ],
-    "ourPaths": [
-      "skill-data/core/references/sound.md"
-    ],
-    "kind": "idea",
-    "status": "proposed",
-    "note": "One line."
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "Not taken: it describes Whisper. voice:align uses another model with edges within 50 ms for 9 in 10 words, and voice.md already asks to listen to the take."
   },
   {
     "repository": "https://github.com/MengTo/Skills",
@@ -774,7 +789,7 @@
       ".claude/skills/rewrite-script/SKILL.md"
     ],
     "kind": "idea",
-    "status": "proposed",
+    "status": "in-repo",
     "note": "One line."
   },
   {

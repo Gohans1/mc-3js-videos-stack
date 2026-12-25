@@ -95,7 +95,8 @@ Classify `content_risk` (`green` / `yellow` / `red`).
    exact timestamps, required facts, visible `allow_words`).
    Give every number, name, date and cause in the spine a source, and check
    each claim in the finished lines and on-screen text against it: a claim
-   without a source is cut or softened, not kept because it sounds right.
+   without a source is cut or softened, not kept because it sounds right
+   (in one film-maker's own draft 9 of 53 claims were false).
 2. Put the original script away and write fresh spoken lines for the ear:
    Frame-0 hook grounded in the opening image, `But / So / Until` causality,
    Zero See-Say narration, plain everyday words, and a clean closing echo.
