@@ -17,7 +17,6 @@ packages/film-stage/src/surfaces.ts	webgpu	todo
 packages/film-stage/src/vehicle-rig.ts	webgpu	todo	
 packages/film-stage/src/water-fft.ts	webgpu	todo	
 packages/film-stage/test/astra-sota-surfaces-water.test.ts	webgpu	todo	
-packages/film-stage/test/gpu/link-ahead-page.ts	webgpu	todo	opens pages in Chrome and reads the pixels
 packages/film-stage/test/gpu/sota-world-humans-page.ts	webgpu	todo	opens pages in Chrome and reads the pixels
 packages/film-stage/test/gunfire.test.ts	ts-host	todo	tests createCasings, createTracers of film-stage/src/particles.ts, by import
 packages/film-stage/test/hex-tiling-hooks.test.ts	webgpu	todo	
@@ -31,8 +30,6 @@ packages/film-stage/test/s1-r2-regressions.test.ts	webgpu	todo
 packages/film-stage/test/s1-world-fx-lifts.test.ts	webgpu	todo	
 packages/film-stage/test/samg-foliage-water.test.ts	webgpu	todo	
 packages/film-stage/test/set-kit.test.ts	webgpu	todo	
-packages/film-stage/test/shaders-extended.test.ts	webgpu	todo	
-packages/film-stage/test/shaders-fixes.test.ts	webgpu	todo	
 packages/film-stage/test/sota-contracts.test.ts	webgpu	todo	
 packages/film-stage/test/sota-world-humans-gpu.test.ts	webgpu	todo	opens pages in Chrome and reads the pixels
 packages/film-stage/test/surfaces.test.ts	webgpu	todo	

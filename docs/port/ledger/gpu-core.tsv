@@ -13,22 +13,22 @@ packages/film-stage/src/debug-view.ts	webgpu	done
 packages/film-stage/src/dof.ts	webgpu	done	
 packages/film-stage/src/effect-mask.ts	webgpu	done	
 packages/film-stage/src/godrays.ts	webgpu	done	
-packages/film-stage/src/grade-color.ts	ts-host	done	called by three.js film code in the page, so it runs in the JavaScript host
-packages/film-stage/src/grade-layers.ts	ts-host	done	called by three.js film code in the page, so it runs in the JavaScript host
-packages/film-stage/src/grade-meta.ts	ts-host	done	called by three.js film code in the page, so it runs in the JavaScript host
-packages/film-stage/src/grade-secondary.ts	ts-host	done	called by three.js film code in the page, so it runs in the JavaScript host
-packages/film-stage/src/grade-wheels.ts	ts-host	done	called by three.js film code in the page, so it runs in the JavaScript host
+packages/film-stage/src/grade-color.ts	ts-host	done	colorGrade turns the sliders into one function per colour, which grade.ts bakes into a table texture inside the page
+packages/film-stage/src/grade-layers.ts	ts-host	done	activeAdjustments picks the layers of a second; film scenes call it on every draw, and so does the Studio page
+packages/film-stage/src/grade-meta.ts	ts-host	done	types and slider lists of the grade; the Studio panels and the page's grade code import them as values and as types
+packages/film-stage/src/grade-secondary.ts	ts-host	done	secondaryGrade returns the hue, curve and wheel function that colorGrade calls for each table entry in the page
+packages/film-stage/src/grade-wheels.ts	ts-host	done	wheelGrade returns the lift, gamma and gain function that secondaryGrade and looks.ts call in the page
 packages/film-stage/src/grade.ts	webgpu	done	
 packages/film-stage/src/highlight.ts	webgpu	done	
 packages/film-stage/src/lookdev.ts	webgpu	todo	ported; runs only after sky, bounce, surfaces and shadows are ported
-packages/film-stage/src/looks.ts	ts-host	done	called by three.js film code in the page, so it runs in the JavaScript host
+packages/film-stage/src/looks.ts	ts-host	done	resolveGrade merges a named look into a film's grade during draw; the Studio panels edit the same looks
 packages/film-stage/src/lut.ts	webgpu	done	
 packages/film-stage/src/material-hooks.ts	webgpu	done	
 packages/film-stage/src/painter.ts	webgpu	todo	written, not run yet
 packages/film-stage/src/picture.ts	webgpu	done	
 packages/film-stage/src/post-glow.ts	webgpu	done	
 packages/film-stage/src/post-lens.ts	webgpu	done	
-packages/film-stage/src/post-meta.ts	ts-host	done	called by three.js film code in the page, so it runs in the JavaScript host
+packages/film-stage/src/post-meta.ts	ts-host	done	types and defaults of the options of createPostPipeline; every effect class in the page reads them
 packages/film-stage/src/post-optics.ts	webgpu	done	
 packages/film-stage/src/post.ts	webgpu	done	
 packages/film-stage/src/read-back.ts	webgpu	todo	written, not run yet
@@ -40,7 +40,7 @@ packages/film-stage/src/shadow-frame.ts	webgpu	done
 packages/film-stage/src/smaa-tables.ts	webgpu	todo	written, not run yet
 packages/film-stage/src/smaa.ts	webgpu	done	
 packages/film-stage/src/tone.ts	webgpu	done	
-packages/film-stage/src/velocity-meta.ts	ts-host	done	called by three.js film code in the page, so it runs in the JavaScript host
+packages/film-stage/src/velocity-meta.ts	ts-host	done	the effect names and looks velocity.ts draws in the page and the Studio's velocity panel lists
 packages/film-stage/src/velocity.ts	webgpu	done	
 packages/film-stage/src/warm-up.ts	webgpu	done	
 packages/film-stage/src/wgsl-library.ts	webgpu	done	
@@ -75,7 +75,7 @@ packages/film-stage/test/lookdev-stack-gpu.test.ts	webgpu	todo	written; cannot b
 packages/film-stage/test/lut.test.ts	webgpu	done	
 packages/film-stage/test/material-hooks-gpu.test.ts	webgpu	done	
 packages/film-stage/test/optics-gpu.test.ts	webgpu	done	
-packages/film-stage/test/physical-sky.test.ts	webgpu	done	
+packages/film-stage/test/physical-sky.test.ts	webgpu	todo	tests the sky bake of lights.ts, which is still WebGL
 packages/film-stage/test/picture-gpu.test.ts	webgpu	done	
 packages/film-stage/test/pixels.ts	webgpu	done	
 packages/film-stage/test/post-gpu.test.ts	webgpu	done	
@@ -90,6 +90,6 @@ packages/film-stage/test/shaders.test.ts	webgpu	done
 packages/film-stage/test/sky-surfaces-gpu.test.ts	webgpu	todo	
 packages/film-stage/test/smaa-gpu.test.ts	webgpu	todo	written, not run yet; without its proof smaa.ts goes back
 packages/film-stage/test/still-renderer.ts	webgpu	done	
-packages/film-stage/test/vram-transitions.test.ts	webgpu	done	
+packages/film-stage/test/vram-transitions.test.ts	webgpu	todo	tests transitions.ts, which is still WebGL
 packages/film-stage/test/warm-up-gpu.test.ts	webgpu	done	
 patches/n8ao@2.0.1.patch	delete	todo	film-stage no longer uses n8ao; templates/film and templates/real-film still list it

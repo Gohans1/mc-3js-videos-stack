@@ -3,6 +3,19 @@ packages/blood-studio/build.ps1	blood	blood/cmd/mc/studio.blood	`mc blood studio
 packages/blood-studio/desktop/build.ps1	blood	blood/cmd/mc/studio.blood	`mc blood studio --desktop`
 packages/blood-studio/package.lock	data	package.lock	one lock for the whole repository
 packages/blood-studio/workspace.blood	blood	workspace.blood	Blood Studio is a member of the one workspace
+packages/film-stage/src/n8ao.d.ts	delete		types of the n8ao package; src/ao.ts draws ambient occlusion itself, with its own types
+packages/film-stage/src/programs.ts	webgpu	packages/film-stage/src/warm-up.ts	
+packages/film-stage/test/gpu/link-ahead-page.ts	webgpu	packages/film-stage/test/gpu/warm-up-page.ts	
+packages/film-stage/test/gpu/programs-page.ts	webgpu	packages/film-stage/test/gpu/warm-up-page.ts	
+packages/film-stage/test/post-link-ahead-gpu.test.ts	webgpu	packages/film-stage/test/warm-up-gpu.test.ts	
+packages/film-stage/test/programs-gpu.test.ts	webgpu	packages/film-stage/test/warm-up-gpu.test.ts	the cases of the environment probe, the bounce bake and the cascaded shadows come back when lights.ts and bounce.ts are ported
+packages/film-stage/test/shaders-annotations.test.ts	webgpu	packages/film-stage/test/shaders-gpu.test.ts	the eyelids, ribbon, pin and timed instance cases are in eyelids-annotations.test.ts
+packages/film-stage/test/shaders-extended.test.ts	webgpu	packages/film-stage/test/shaders-gpu.test.ts	
+packages/film-stage/test/shaders-fixes.test.ts	webgpu	packages/film-stage/test/shaders-gpu.test.ts	
+packages/film-stage/test/velocity.test.ts	webgpu	packages/film-stage/test/picture-gpu.test.ts	
+packages/film-stage/test/vram-lean-composer.test.ts	webgpu	packages/film-stage/test/post-memory-gpu.test.ts	
+packages/film-stage/test/vram-post-optics.test.ts	webgpu	packages/film-stage/test/post-memory-gpu.test.ts	
+packages/film-stage/test/vram-wave9-post.test.ts	webgpu	packages/film-stage/test/post-memory-gpu.test.ts	
 packages/live-studio/skills.mjs	blood	blood/cmd/skills/main.blood	`mc skills`
 packages/live-studio/test/skills.test.mjs	blood	blood/cmd/skills/skills_tests.blood	
 scripts/ci.mjs	blood	blood/cmd/ci/main.blood	`mc ci`

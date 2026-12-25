@@ -16,13 +16,11 @@ packages/film-stage/src/eye-dive.ts	ts-host	done	buildEyeDiveTrack and its helpe
 packages/film-stage/src/fade.ts	webgpu	todo	
 packages/film-stage/src/flipbook.ts	webgpu	todo	
 packages/film-stage/src/impostor-octahedral.ts	webgpu	todo	
-packages/film-stage/src/n8ao.d.ts	delete	todo	n8ao is a WebGL ambient occlusion pass; the WebGPU post chain replaces it
 packages/film-stage/src/openfilm-page.ts	ts-host	todo	loadOpenFilmPage: called in the page by openfilm.ts, transition-extension.ts, on its document; Blood half for live-studio/app/camera/transition-math.ts, live-studio/app/camera/transitions.ts
 packages/film-stage/src/openfilm-recipes.ts	ts-host	todo	expandTemplate, resolveOpenFilmRecipe: called in the page by openfilm.ts; Blood half for live-studio/src/openfilm.mjs, live-studio/app/openfilm/Library.tsx and 3 more
 packages/film-stage/src/openfilm.ts	webgpu	todo	
 packages/film-stage/src/orbit.ts	ts-host	done	orbitPoint, framePoint and fstopFor: film-stage API that a film calls for an orbiting camera
 packages/film-stage/src/page-edit.ts	ts-host	todo	pageSelector, makePageEditor: called in the page by openfilm-page.ts; Blood half for openfilm-page.ts
-packages/film-stage/src/programs.ts	webgpu	todo	
 packages/film-stage/src/random.ts	ts-host	done	mulberry32, noise2, fbm and 1 more: called in the page by canvas.ts, grass.ts and 13 more
 packages/film-stage/src/raw.d.ts	ts-host	todo	types of the ?raw shader imports of film-stage
 packages/film-stage/src/three-draw-writes.ts	ts-host	todo	copyOntoShadowMaterial, uniformsThreeCopiesFromMaterial work on live three.js FrontSide, BackSide, DoubleSide and 3 more
@@ -56,7 +54,6 @@ packages/film-stage/test/gpu/fonts-page.ts	webgpu	todo	opens pages in Chrome and
 packages/film-stage/test/gpu/lean-composer-page.ts	webgpu	todo	opens pages in Chrome and reads the pixels
 packages/film-stage/test/gpu/openfilm-page.ts	webgpu	todo	opens pages in Chrome and reads the pixels
 packages/film-stage/test/gpu/page-edit.ts	webgpu	todo	opens pages in Chrome and reads the pixels
-packages/film-stage/test/gpu/programs-page.ts	webgpu	todo	opens pages in Chrome and reads the pixels
 packages/film-stage/test/gpu/transitions-page.ts	webgpu	todo	opens pages in Chrome and reads the pixels
 packages/film-stage/test/half-floats.test.ts	ts-host	todo	tests halfFloats of film-stage/src/hdri-sun.ts, by import
 packages/film-stage/test/lean-composer-gpu.test.ts	webgpu	todo	opens pages in Chrome and reads the pixels
@@ -66,18 +63,11 @@ packages/film-stage/test/nature-tropical-assets.test.ts	ts-host	todo	tests clear
 packages/film-stage/test/openfilm-gpu.test.ts	webgpu	todo	opens pages in Chrome and reads the pixels
 packages/film-stage/test/page-edit-gpu.test.ts	webgpu	todo	opens pages in Chrome and reads the pixels
 packages/film-stage/test/page-edit.test.ts	ts-host	done	tests overlayFramePoint, overlayPoint, resolveOpenFilmRecipe of film-stage/src/openfilm.ts, by import
-packages/film-stage/test/post-link-ahead-gpu.test.ts	webgpu	todo	opens pages in Chrome and reads the pixels
-packages/film-stage/test/programs-gpu.test.ts	webgpu	todo	opens pages in Chrome and reads the pixels
-packages/film-stage/test/shaders-annotations.test.ts	webgpu	todo	
 packages/film-stage/test/titles-catalog.test.ts	ts-host	done	tests FONTS, fontsFor, resolveTextItem and 4 more of film-stage/src/titles-catalog.ts; applyWordHighlight of film-stage/src/titles.ts, by import
 packages/film-stage/test/titles-look.test.ts	ts-host	done	tests counted, lookOf, mixColor and 5 more of film-stage/src/titles.ts, by import
 packages/film-stage/test/titles.test.ts	ts-host	done	tests makeTitles of film-stage/src/titles.ts, by import
 packages/film-stage/test/transitions-gpu.test.ts	webgpu	todo	opens pages in Chrome and reads the pixels
 packages/film-stage/test/transitions.test.ts	ts-host	todo	tests transitionAt, transitionLength, transitionProgress and 2 more of film-stage/src/transitions.ts, by import
-packages/film-stage/test/velocity.test.ts	webgpu	todo	
 packages/film-stage/test/vram-ktx2-lifecycle.test.ts	webgpu	todo	
-packages/film-stage/test/vram-lean-composer.test.ts	webgpu	todo	
-packages/film-stage/test/vram-post-optics.test.ts	webgpu	todo	
 packages/film-stage/test/vram-wave11-openfilm.test.ts	webgpu	todo	
-packages/film-stage/test/vram-wave9-post.test.ts	webgpu	todo	
 packages/film-stage/test/ws1-assets-nature-setkit.test.ts	webgpu	todo	
