@@ -29,27 +29,27 @@ priv fn is_there(path: str) -> bool needs { std.sys.Fs } {
 priv fn skill_folders(dir: str) -> Vec<str> needs { std.sys.Fs } {
     let entries = try { std.sys.Fs.list(dir)? } catch { std.sys.IoError { .. } => return [] }
     let out: Vec<str> = []
-    for entry in entries { if is_there(js.path.join(dir, "${entry.name}/SKILL.md")) { out.push(entry.name.clone()) } }
+    for entry in entries { if is_there(js.path.resolve(dir, "${entry.name}/SKILL.md")) { out.push(entry.name.clone()) } }
     out.sort()
     out
 }
 
 priv fn shelf(root: str) -> Shelf needs { std.sys.Fs } {
-    let data = js.path.join(root, "skill-data")
-    let agent = js.path.join(root, ".claude/skills")
+    let data = js.path.resolve(root, "skill-data")
+    let agent = js.path.resolve(root, ".claude/skills")
     let guides = skill_folders(data)
     let agent_skills = skill_folders(agent)
     Shelf { root: root.clone(), data, agent, guides, agent_skills }
 }
 
 priv fn about(dir: str, name: str) -> Skill needs { std.sys.Fs } fails { args.Halt } {
-    let text = read(js.path.join(dir, "$name/SKILL.md"))?
+    let text = read(js.path.resolve(dir, "$name/SKILL.md"))?
     let front = front_matter(text)
     Skill { name: name.clone(), text, description: yaml_value(front, "description"), hidden: yaml_value(front, "hidden") == "true" }
 }
 
 priv fn collect(dir: str, prefix: str, mut out: Vec<str>) needs { std.sys.Fs } {
-    let entries = try { std.sys.Fs.list(js.path.join(dir, prefix))? } catch { std.sys.IoError { .. } => return }
+    let entries = try { std.sys.Fs.list(js.path.resolve(dir, prefix))? } catch { std.sys.IoError { .. } => return }
     for entry in entries {
         let path = if prefix.is_empty() { entry.name.clone() } else { "$prefix/${entry.name}" }
         if entry.kind is .Dir { collect(dir, path, mut out) }
@@ -60,7 +60,7 @@ priv fn collect(dir: str, prefix: str, mut out: Vec<str>) needs { std.sys.Fs } {
 /// Every file of a guide beside its SKILL.md, as `references/sound.md`.
 priv fn references(data: str, name: str) -> Vec<str> needs { std.sys.Fs } {
     let out: Vec<str> = []
-    collect(js.path.join(data, name), "", mut out)
+    collect(js.path.resolve(data, name), "", mut out)
     out.sort()
     out
 }

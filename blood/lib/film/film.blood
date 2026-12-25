@@ -7,7 +7,7 @@ pub struct NotFilm {
 }
 
 pub fn is_film(dir: str) -> bool needs { std.sys.Fs } {
-    try { std.sys.Fs.exists(js.path.join(dir, "src/scene.ts"))? } catch { std.sys.IoError { .. } => false }
+    try { std.sys.Fs.exists(js.path.resolve(dir, "src/scene.ts"))? } catch { std.sys.IoError { .. } => false }
 }
 
 /// The folder `spec` names from `cwd`: itself, `films/<spec>` here or in a folder above, then
@@ -15,18 +15,18 @@ pub fn is_film(dir: str) -> bool needs { std.sys.Fs } {
 pub fn find(spec: str, cwd: str) -> Option<str> needs { std.sys.Fs, std.sys.Process } {
     let raw = spec.trim()
     if raw.is_empty() { return .None }
-    let direct = js.path.join(cwd, raw)
+    let direct = js.path.resolve(cwd, raw)
     if is_film(direct) { return .Some(direct) }
-    let dir = js.path.join(cwd, ".")
+    let dir = js.path.resolve(cwd, ".")
     loop {
-        let candidate = js.path.join(dir, "films/$raw")
+        let candidate = js.path.resolve(dir, "films/$raw")
         if is_film(candidate) { return .Some(candidate) }
         let up = js.path.parent(dir)
         if up == dir { break }
         dir = up
     }
     let root = try { repo.root()? } catch { repo.Missing { .. } => return .None }
-    let own = js.path.join(root, "films/$raw")
+    let own = js.path.resolve(root, "films/$raw")
     if is_film(own) { .Some(own) } else { .None }
 }
 

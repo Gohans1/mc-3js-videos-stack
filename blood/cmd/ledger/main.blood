@@ -120,7 +120,7 @@ priv fn answer(argv: Vec<str>, root: str) -> Answer
 {
     let options: Vec<str> = ["--category NAME", "--as DISPOSITION", "--state STATE", "--note TEXT", "--json"]
     let given = args.read(args.Rules { help: HELP, options }, argv)?
-    let words = given.words(["--json"], ["--category", "--as", "--state", "--note"])
+    let words = given.words
     let verb = words.get_cloned(0) ?? "check"
     let json = given.has("--json")
     if given.value("--as") is .Some(word) { known(word, dispositions(), "disposition")? }
@@ -155,10 +155,10 @@ pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Proc
     try {
         let root = try { repo.root()? } catch { repo.Missing { tried } => fail wrong(repo.Missing { tried: tried.clone() }.text()) }
         let done = answer(std.os.args(), root)?
-        std.sys.Stdio.write_out(done.out)?
+        let _ = std.sys.Stdio.write_out_or_broken_pipe(done.out)?
         done.code
     } catch {
-        args.Halt { code, out, err } => args.Halt { code, out: out.clone(), err: err.clone() }.report(),
-        std.sys.IoError { kind, path } => wrong("$path: $kind").report(),
+        args.Halt { code, out, err } => args.halted(code, out, err),
+        std.sys.IoError { kind, path } => args.io_failed(kind, path),
     }
 }

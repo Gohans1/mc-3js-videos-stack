@@ -43,7 +43,7 @@ pub fn wait_text(ms: i64) -> str {
 
 /// `LIVE_GPU_LOCK`, or the file every checkout on this machine shares.
 pub fn lock_path() -> str needs { std.sys.Env } {
-    std.sys.Env.var_non_empty("LIVE_GPU_LOCK") ?? js.path.join(files.cache_dir(), "gohans-gpu-render.lock")
+    std.sys.Env.var_non_empty("LIVE_GPU_LOCK") ?? js.path.resolve(files.cache_dir(), "gohans-gpu-render.lock")
 }
 
 /// `ask` with what the environment sets: `LIVE_GPU_LOCK_TIMEOUT_MS`, `LIVE_GPU_MIN_FREE_VRAM_MB`
@@ -109,7 +109,7 @@ pub fn acquire(ask: Ask) -> Held
         session: std.sys.Env.var("CLAUDE_CODE_SESSION_ID"), asked_at: .None, started_at: turn_at, heartbeat_at: .None, token: token.clone()
     }
     let ticket = "${pad(std.num.max(turn_at, 0).to_u64(), 16)}-000001-$me-$token.ticket"
-    let ticket_path = js.path.join(queue, ticket)
+    let ticket_path = js.path.resolve(queue, ticket)
     let ticket_text = std.json.encode(note)
     file_ticket(ticket_path, ticket_text)?
     defer files.remove_quiet(ticket_path)
@@ -130,7 +130,7 @@ pub fn acquire(ask: Ask) -> Held
         }
         let ahead: u64 = 0
         for i in 0..my_index {
-            let other = js.path.join(queue, names[i])
+            let other = js.path.resolve(queue, names[i])
             match look_at_ticket(other, ask, mut frozen) {
                 .Stale { .. } => files.remove_quiet(other),
                 .Missing => {},

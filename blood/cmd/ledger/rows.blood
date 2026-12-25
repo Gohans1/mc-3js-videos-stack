@@ -18,7 +18,7 @@ pub struct Row {
 
 priv fn Row.line(r: Row) -> str { "${r.path}\t${r.disposition}\t${r.state}\t${r.note}" }
 
-pub fn dir(root: str) -> str { js.path.join(root, "docs/port/ledger") }
+pub fn dir(root: str) -> str { js.path.resolve(root, "docs/port/ledger") }
 
 pub fn parse(category: str, text: str) -> Vec<Row> fails { args.Halt } {
     let rows: Vec<Row> = []
@@ -49,7 +49,7 @@ pub fn text_of(rows: Vec<Row>) -> str {
 pub fn load(root: str) -> Vec<Row> needs { std.sys.Fs } fails { args.Halt } {
     let rows: Vec<Row> = []
     for category in categories(root)? {
-        let path = js.path.join(dir(root), "$category.tsv")
+        let path = js.path.resolve(dir(root), "$category.tsv")
         let text = try { files.read(path)? } catch { _ => fail wrong("cannot read $path") }
         rows.append_move(move parse(category, text)?)
     }
@@ -89,7 +89,7 @@ pub fn save(root: str, rows: Vec<Row>) needs { std.sys.Clock, std.sys.Fs, std.sy
         by.insert(row.category.clone(), list)
     }
     for category in by.keys() {
-        let path = js.path.join(dir(root), "$category.tsv")
+        let path = js.path.resolve(dir(root), "$category.tsv")
         let list = by.get_cloned(category) ?? []
         if list.is_empty() { std.sys.Fs.remove(path)?; continue }
         let text = text_of(list)

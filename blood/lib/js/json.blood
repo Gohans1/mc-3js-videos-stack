@@ -4,10 +4,11 @@
 namespace js
 
 /// `JSON.stringify(x, null, indent)`; `indent` 0 is one line. A field JavaScript would leave out
-/// as `undefined` needs `@std.Json(omit_empty: true)` on its `Option`.
-pub fn stringify<T: std.Json>(x: T, indent: u64) -> str {
+/// as `undefined` needs `@std.Json(omit_empty: true)` on its `Option`. Fails on a value nested more
+/// than `std.json.MAX_DEPTH` deep.
+pub fn stringify<T: std.Json>(x: T, indent: u64) -> str fails { std.json.Bad } {
     let out = ""
-    let value = std.json.Value.parse(std.json.encode(x)) ?? std.json.Value.Null
+    let value = std.json.Value.parse(std.json.encode(x))?
     write(value, indent, 0, mut out)
     out
 }
@@ -91,8 +92,8 @@ test "a document prints as JSON.stringify prints it" {
         {"z":1.50,"a":[],"o":{},"n":[1,{"x":null}],"e":1E3,"10":true,"2":2,"z":3,"u":"\\u00e9\\/","t":"a\\u0001\\u007f"}
         """
     let value = std.json.Value.parse(raw)?
-    assert stringify(value, 0) == "{\"2\":2,\"10\":true,\"z\":3,\"a\":[],\"o\":{},\"n\":[1,{\"x\":null}],\"e\":1000,\"u\":\"é/\",\"t\":\"a\\u0001\u{7f}\"}"
-    assert stringify(value, 2) == """
+    assert stringify(value, 0)? == "{\"2\":2,\"10\":true,\"z\":3,\"a\":[],\"o\":{},\"n\":[1,{\"x\":null}],\"e\":1000,\"u\":\"é/\",\"t\":\"a\\u0001\u{7f}\"}"
+    assert stringify(value, 2)? == """
         {
           "2": 2,
           "10": true,
@@ -120,7 +121,19 @@ priv struct Row {
 }
 
 test "a struct keeps its field order and leaves out what is not there" {
-    assert stringify(Row { name: "a", size: 2.0, note: .None }, 0) == "{\"name\":\"a\",\"size\":2}"
+    assert stringify(Row { name: "a", size: 2.0, note: .None }, 0)? == "{\"name\":\"a\",\"size\":2}"
     let rows: Vec<Row> = [Row { name: "a", size: 0.5, note: .Some("b") }]
-    assert stringify(rows, 1) == "[\n {\n  \"name\": \"a\",\n  \"size\": 0.5,\n  \"note\": \"b\"\n }\n]"
+    assert stringify(rows, 1)? == "[\n {\n  \"name\": \"a\",\n  \"size\": 0.5,\n  \"note\": \"b\"\n }\n]"
+}
+
+@derive(std.Json)
+priv struct Nest { inner: Vec<Nest> }
+
+test "a value too deep to read back fails, and is never written as null" {
+    let nest = Nest { inner: [] }
+    for _ in 0..50 { nest = Nest { inner: [nest.clone()] } }
+    assert stringify(nest, 0)?.ends_with("{\"inner\":[]}${"]}".repeat(50)}")
+    for _ in 0..50 { nest = Nest { inner: [nest.clone()] } }
+    assert (try stringify(nest, 0)) is .Err(_)
+    assert (try compact(nest)) is .Err(_)
 }

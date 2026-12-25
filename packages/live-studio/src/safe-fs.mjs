@@ -22,6 +22,7 @@ import { assertInsideDir } from "./voice-map.mjs";
 export const CURRENT_TIMELINE_SCHEMA_VERSION = 1;
 
 const RETRYABLE_FS_CODES = new Set(["EPERM", "EBUSY", "EACCES"]);
+const REAP_STALE_MS = 15_000;
 const SNAPSHOT_ID_RE = /^[A-Za-z0-9._-]{1,120}$/;
 const RETRY_WAIT = new Int32Array(new SharedArrayBuffer(4));
 const HELD_SYNC_LOCKS = new Map();
@@ -367,7 +368,7 @@ export const lockPathFor = (targetPath) => {
 };
 
 export const isLockOrTempFile = (path) =>
-  /^\..+\.(?:lock|tmp\.\d+\.\d+\.[0-9a-f]+)$/.test(basename(path));
+  /^\..+\.(?:lock(?:\.reap)?|tmp\.\d+\.\d+\.[0-9a-f]+)$/.test(basename(path));
 
 export const isProcessAlive = (pid) => {
   if (!Number.isInteger(pid) || pid <= 0) return false;
@@ -472,13 +473,25 @@ const releaseLock = (lockPath, token) => {
   } catch {}
 };
 
-const tryCleanStaleLock = (lockPath, staleMs, corruptGraceMs) => {
+const tryCleanStaleLock = (lockPath, token, staleMs, corruptGraceMs) => {
   if (!isLockStale(lockPath, staleMs, corruptGraceMs)) return false;
+  const guardPath = `${lockPath}.reap`;
+  if (!tryAcquireLock(guardPath, token, lockPath)) {
+    if (isLockStale(guardPath, REAP_STALE_MS, corruptGraceMs)) {
+      try {
+        rmSync(guardPath, { force: true });
+      } catch {}
+    }
+    return false;
+  }
   try {
+    if (!isLockStale(lockPath, staleMs, corruptGraceMs)) return false;
     rmSync(lockPath, { force: true });
     return true;
   } catch {
     return false;
+  } finally {
+    releaseLock(guardPath, token);
   }
 };
 
@@ -510,7 +523,7 @@ export const withFileLockSync = (targetPath, fn, opts = {}) => {
   let noticed = false;
 
   while (!tryAcquireLock(lockPath, token, targetPath)) {
-    if (tryCleanStaleLock(lockPath, staleMs, corruptGraceMs)) continue;
+    if (tryCleanStaleLock(lockPath, token, staleMs, corruptGraceMs)) continue;
     const elapsed = Date.now() - start;
     if (elapsed >= timeoutMs) {
       throw new FileLockTimeoutError(lockPath, timeoutMs, readLockOwner(lockPath));
@@ -572,7 +585,7 @@ export const withFileLock = async (targetPath, fn, opts = {}) => {
 
   try {
     while (!tryAcquireLock(lockPath, token, targetPath)) {
-      if (tryCleanStaleLock(lockPath, staleMs, corruptGraceMs)) continue;
+      if (tryCleanStaleLock(lockPath, token, staleMs, corruptGraceMs)) continue;
       const elapsed = Date.now() - start;
       if (elapsed >= timeoutMs) {
         throw new FileLockTimeoutError(lockPath, timeoutMs, readLockOwner(lockPath));

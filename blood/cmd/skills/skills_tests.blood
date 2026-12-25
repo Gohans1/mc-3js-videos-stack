@@ -3,9 +3,9 @@ namespace skills
 
 priv bundle Disk = { std.sys.SystemFs, std.sys.SystemProcess }
 
-priv fn home() -> str needs { std.sys.Fs, std.sys.Process } { js.path.join(repo.root() ?? "", ".") }
+priv fn home() -> str needs { std.sys.Fs, std.sys.Process } { js.path.resolve(repo.root() ?? "", ".") }
 
-priv fn film() -> str needs { std.sys.Fs, std.sys.Process } { js.path.join(home(), "templates/film") }
+priv fn film() -> str needs { std.sys.Fs, std.sys.Process } { js.path.resolve(home(), "templates/film") }
 
 /// What a refused command printed to stderr; a command that worked fails the test.
 priv fn check_refused(line: [str], here: str) -> str needs { std.sys.Fs, std.sys.Process } {
@@ -27,7 +27,7 @@ priv fn data<T: std.Json>(text: str) -> T fails { std.json.Bad } {
     doc.field("data")?.decode()?
 }
 
-priv fn agent_skills() -> Vec<str> needs { std.sys.Fs, std.sys.Process } { skill_folders(js.path.join(home(), ".claude/skills")) }
+priv fn agent_skills() -> Vec<str> needs { std.sys.Fs, std.sys.Process } { skill_folders(js.path.resolve(home(), ".claude/skills")) }
 
 test "JSON supports discovery, selected content and resource paths without text wrappers" {
     provide { Disk } {
@@ -37,16 +37,16 @@ test "JSON supports discovery, selected content and resource paths without text 
         let names = agent_skills()
         assert !names.is_empty()
         for name in names {
-            let folder = js.path.join(home(), ".claude/skills/$name")
+            let folder = js.path.resolve(home(), ".claude/skills/$name")
             assert listed.any { row => row.name == name && row.kind == "skill" && !row.description.is_empty() && (row.path ?? "") == folder }
         }
         let guide: Guide = data(answer(["get", "core", "--ref", "notes", "--ref", "notes.md", "--json"], home())?)?
         assert guide.files.len() == 1
         assert guide.files[0].path == "references/notes.md"
-        assert guide.files[0].content == std.sys.Fs.read_text(js.path.join(home(), "skill-data/core/references/notes.md"))?
+        assert guide.files[0].content == std.sys.Fs.read_text(js.path.resolve(home(), "skill-data/core/references/notes.md"))?
         assert guide.references.contains("references/sound.md")
         let place: Place = data(answer(["path", "earshot", "--json"], film())?)?
-        assert place.path == js.path.join(home(), ".claude/skills/earshot")
+        assert place.path == js.path.resolve(home(), ".claude/skills/earshot")
     }
 }
 
@@ -62,12 +62,12 @@ test "requests whose extra words or conflicting modes would be ignored are refus
 test "path locates guides and agent skills whatever the working directory" {
     provide { Disk } {
         for here in [home(), film()] {
-            assert answer(["path"], here)? == "${js.path.join(home(), "skill-data")}\n"
+            assert answer(["path"], here)? == "${js.path.resolve(home(), "skill-data")}\n"
             let places: Vec<(str, str)> = [("core", "skill-data/core"), ("earshot", ".claude/skills/earshot"), ("real-sound", ".claude/skills/real-sound")]
             for place in places {
-                let folder = js.path.join(home(), place.1)
+                let folder = js.path.resolve(home(), place.1)
                 assert answer(["path", place.0.clone()], here)? == "$folder\n"
-                assert !std.sys.Fs.read_text(js.path.join(folder, "SKILL.md"))?.is_empty()
+                assert !std.sys.Fs.read_text(js.path.resolve(folder, "SKILL.md"))?.is_empty()
             }
         }
         assert check_refused(["path", "nope"], home()) == "no guide or agent skill nope; bun run skills lists guides and repo skills\n"
@@ -85,16 +85,16 @@ test "recovery points to existing repo files from the caller's directory, hidden
 
 test "get prints exactly the guide, and unique references in the caller's order" {
     provide { Disk } {
-        let core = js.path.join(home(), "skill-data/core")
-        assert answer(["get", "core"], home())?.trim() == std.sys.Fs.read_text(js.path.join(core, "SKILL.md"))?.trim()
+        let core = js.path.resolve(home(), "skill-data/core")
+        assert answer(["get", "core"], home())?.trim() == std.sys.Fs.read_text(js.path.resolve(core, "SKILL.md"))?.trim()
         let refs = answer(["get", "core", "--ref", "notes.md", "--ref", "references/sound.md", "--ref", "notes"], home())?
         assert refs.split("--- references/notes.md ---").len() == 2
         assert refs.find("--- references/notes.md ---")? < refs.find("--- references/sound.md ---")?
         let full = answer(["get", "core", "--full"], home())?
-        let all = references(js.path.join(home(), "skill-data"), "core")
+        let all = references(js.path.resolve(home(), "skill-data"), "core")
         assert all.len() > 5
-        for path in all { assert full.contains(std.sys.Fs.read_text(js.path.join(core, path))?.trim()) }
-        assert answer(["get", "core", "--ref", "film"], film())?.trim() == std.sys.Fs.read_text(js.path.join(core, "references/film.md"))?.trim()
+        for path in all { assert full.contains(std.sys.Fs.read_text(js.path.resolve(core, path))?.trim()) }
+        assert answer(["get", "core", "--ref", "film"], film())?.trim() == std.sys.Fs.read_text(js.path.resolve(core, "references/film.md"))?.trim()
     }
 }
 

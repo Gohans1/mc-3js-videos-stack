@@ -50,6 +50,62 @@ pub fn number(x: f64) -> str {
     "${digits[..at]}.${digits[at..]}"
 }
 
+/// Digits of a base up to 16, or `None`.
+priv fn whole_in(text: str, base: u64) -> Option<f64> {
+    if text.is_empty() { return .None }
+    let n = 0.0
+    for i in 0..text.len() {
+        let c = text.byte(i)
+        let digit: u64 = if c >= '0' && c <= '9' { (c - '0').to_u64() } else if c >= 'a' && c <= 'f' { (c - 'a').to_u64() + 10 } else if c >= 'A' && c <= 'F' { (c - 'A').to_u64() + 10 } else { return .None }
+        if digit >= base { return .None }
+        n = n * base.to_f64() + digit.to_f64()
+    }
+    .Some(n)
+}
+
+/// Whether `text` is a sign, digits with at most one point, and an exponent, as JavaScript spells
+/// a number.
+priv fn is_decimal(text: str) -> bool {
+    let i: u64 = if text.starts_with("+") || text.starts_with("-") { 1 } else { 0 }
+    let digits: u64 = 0
+    let points: u64 = 0
+    while i < text.len() && ((text.byte(i) >= '0' && text.byte(i) <= '9') || text.byte(i) == '.') {
+        if text.byte(i) == '.' { points += 1 } else { digits += 1 }
+        i += 1
+    }
+    if digits == 0 || points > 1 { return false }
+    if i == text.len() { return true }
+    if text.byte(i) != 'e' && text.byte(i) != 'E' { return false }
+    i += 1
+    if i < text.len() && (text.byte(i) == '+' || text.byte(i) == '-') { i += 1 }
+    if i == text.len() { return false }
+    while i < text.len() { if text.byte(i) < '0' || text.byte(i) > '9' { return false }; i += 1 }
+    true
+}
+
+/// `Number(text)`: blank is 0, `0x10` is 16, and what is no number is NaN.
+pub fn parse_number(text: str) -> f64 {
+    let s = text.trim()
+    if s.is_empty() { return 0.0 }
+    let head = if s.len() > 2 { std.text.lower(s[..2].clone()) } else { "" }
+    let base: u64 = match head { "0x" => 16, "0o" => 8, "0b" => 2, _ => 0 }
+    if base > 0 { return whole_in(s[2..].clone(), base) ?? std.f64.NAN }
+    match s { "Infinity" | "+Infinity" => return std.f64.INFINITY, "-Infinity" => return -std.f64.INFINITY, _ => {} }
+    if !is_decimal(s) { return std.f64.NAN }
+    std.num.parse_f64(s) ?? std.f64.NAN
+}
+
+test "text is a number when JavaScript says so" {
+    let cases: Vec<(str, str)> = [
+        ("", "0"), ("  ", "0"), (" 5 ", "5"), ("5.", "5"), (".5", "0.5"), ("+5", "5"), ("-1.5e1", "-15"), ("0x10", "16"),
+        ("0XfF", "255"), ("0b11", "3"), ("0o7", "7"), ("1e19", "10000000000000000000"), ("1e999", "Infinity"),
+        ("-Infinity", "-Infinity"), ("010", "10"), ("1E+2", "100"),
+        ("-0x10", "NaN"), ("0x", "NaN"), ("0b2", "NaN"), (".", "NaN"), ("1.2.3", "NaN"), ("1e", "NaN"), ("1_000", "NaN"),
+        ("inf", "NaN"), ("nan", "NaN"), ("5s", "NaN"), ("1 2", "NaN"),
+    ]
+    for c in cases { assert number(parse_number(c.0)) == c.1 }
+}
+
 test "numbers read as JavaScript prints them" {
     let cases: Vec<(f64, str)> = [
         (0.0, "0"), (-0.0, "0"), (1.0, "1"), (-1.5, "-1.5"), (100.0, "100"), (1250.0, "1250"), (0.1, "0.1"),

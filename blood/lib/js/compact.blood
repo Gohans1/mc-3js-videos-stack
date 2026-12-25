@@ -4,9 +4,9 @@ namespace js
 const WIDTH: u64 = 140
 
 /// The same text as `compactJson` writes, without a newline at the end.
-pub fn compact<T: std.Json>(x: T) -> str {
+pub fn compact<T: std.Json>(x: T) -> str fails { std.json.Bad } {
     let out = ""
-    let value = std.json.Value.parse(std.json.encode(x)) ?? std.json.Value.Null
+    let value = std.json.Value.parse(std.json.encode(x))?
     write_compact(value, 0, mut out)
     out
 }
@@ -70,7 +70,7 @@ priv fn write_compact(v: std.json.Value, depth: u64, mut out: str) {
 
 test "a short document is one line and a long one breaks at its members" {
     let short = std.json.Value.parse("[{\"t\":0,\"p\":[0,1.50,2],\"o\":{}}]")?
-    assert compact(short) == "[{\"t\": 0, \"p\": [0, 1.5, 2], \"o\": {}}]"
+    assert compact(short)? == "[{\"t\": 0, \"p\": [0, 1.5, 2], \"o\": {}}]"
     let words: Vec<str> = ["x".repeat(80), "y".repeat(80)]
-    assert compact(words) == "[\n \"${"x".repeat(80)}\",\n \"${"y".repeat(80)}\"\n]"
+    assert compact(words)? == "[\n \"${"x".repeat(80)}\",\n \"${"y".repeat(80)}\"\n]"
 }

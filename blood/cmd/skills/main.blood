@@ -84,7 +84,7 @@ priv fn list(shelf: Shelf, json: bool) -> str needs { std.sys.Fs } fails { args.
     for name in shelf.agent_skills {
         let skill = about(shelf.agent, name)?
         if skill.hidden { continue }
-        rows.push(Listed { name: name.clone(), description: skill.description, kind: "skill", path: .Some(js.path.join(shelf.agent, name)) })
+        rows.push(Listed { name: name.clone(), description: skill.description, kind: "skill", path: .Some(js.path.resolve(shelf.agent, name)) })
     }
     if json { return envelope(rows) }
     let out = ""
@@ -103,8 +103,8 @@ priv fn list(shelf: Shelf, json: bool) -> str needs { std.sys.Fs } fails { args.
 
 priv fn folder(shelf: Shelf, name: Option<str>) -> str fails { args.Halt } {
     let .Some(asked) = name else { return shelf.data.clone() }
-    if shelf.guides.contains(asked) { return js.path.join(shelf.data, asked) }
-    if shelf.agent_skills.contains(asked) { return js.path.join(shelf.agent, asked) }
+    if shelf.guides.contains(asked) { return js.path.resolve(shelf.data, asked) }
+    if shelf.agent_skills.contains(asked) { return js.path.resolve(shelf.agent, asked) }
     fail wrong("no guide or agent skill $asked; bun run skills lists guides and repo skills")
 }
 
@@ -113,7 +113,7 @@ priv fn get(shelf: Shelf, name: Option<str>, ask: Ask) -> str needs { std.sys.Fs
         fail wrong("which guide? bun run skills get ${shelf.guides.get_cloned(0) ?? "core"} (the list: bun run skills)")
     }
     if !shelf.guides.contains(asked) {
-        let own = js.path.join(shelf.agent, "$asked/SKILL.md")
+        let own = js.path.resolve(shelf.agent, "$asked/SKILL.md")
         if !is_there(own) { fail wrong("no guide $asked; the guides: ${std.text.join(shelf.guides, ", ")}") }
         fail wrong("$asked is an agent skill of its own, not an mc-films guide: open ${seen_from(ask.here, own)}; its directory: bun run skills path $asked")
     }
@@ -128,7 +128,7 @@ priv fn get(shelf: Shelf, name: Option<str>, ask: Ask) -> str needs { std.sys.Fs
         if ask.full { for path in all { chosen.push(path.clone()) } }
     }
     let files: Vec<Page> = []
-    for path in chosen { files.push(Page { path: path.clone(), content: read(js.path.join(shelf.data, "$asked/$path"))? }) }
+    for path in chosen { files.push(Page { path: path.clone(), content: read(js.path.resolve(shelf.data, "$asked/$path"))? }) }
     if ask.json {
         return envelope(Guide { name: asked.clone(), description: about(shelf.data, asked)?.description, references: all, files })
     }
@@ -149,7 +149,7 @@ priv fn word(words: Vec<str>, i: u64) -> Option<str> {
 /// What the command prints; `here` is the folder relative paths in messages start from.
 priv fn answer(argv: Vec<str>, here: str) -> str needs { std.sys.Fs, std.sys.Process } fails { args.Halt } {
     let given = args.read(args.Rules { help: HELP, options: ["--ref NAME", "--full", "--json"], words: .Some(2) }, argv)?
-    let words = given.words(["--full", "--json"], ["--ref"])
+    let words = given.words
     let ask = Ask { full: given.has("--full"), json: given.has("--json"), refs: given.values("--ref"), here: here.clone() }
     let root = try { repo.root()? } catch { repo.Missing { tried } => fail wrong(repo.Missing { tried: tried.clone() }.text()) }
     let shelf = shelf(root)
@@ -178,7 +178,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.St
         std.sys.Stdio.write_out(answer(std.os.args(), std.sys.Fs.resolve(".")?)?)?
         0
     } catch {
-        args.Halt { code, out, err } => args.Halt { code, out: out.clone(), err: err.clone() }.report(),
-        std.sys.IoError { .. } => 1,
+        args.Halt { code, out, err } => args.halted(code, out, err),
+        std.sys.IoError { kind, path } => args.io_failed(kind, path),
     }
 }

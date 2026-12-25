@@ -43,7 +43,7 @@ priv fn pick(shelf: Shelf, name: str, all: Vec<str>, want: str, here: str) -> st
     if hits.len() == 1 { return hits[0].clone() }
     for doc in mentioned_docs(about(shelf.data, name)?.text) {
         if doc.starts_with("references/") || std.text.lower(stem(leaf(doc))) != lower { continue }
-        let path = js.path.join(shelf.root, doc)
+        let path = js.path.resolve(shelf.root, doc)
         if is_there(path) { fail wrong("$want is a repo file, not a reference: open ${seen_from(here, path)}") }
     }
     let problem = if hits.is_empty() { "$name has no $want" } else { "$want could be ${std.text.join(hits, " or ")}: give the path" }

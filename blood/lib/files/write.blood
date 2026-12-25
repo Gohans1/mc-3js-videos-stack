@@ -30,11 +30,11 @@ pub fn rename(from: str, to: str) needs { std.sys.Clock, std.sys.Fs } fails { st
 /// staging name is the one running Studios know to ignore (`isLockOrTempFile` in `safe-fs.mjs`),
 /// which is why this is not `std.sys.Fs.write_durable`.
 pub fn write(path: str, text: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError } {
-    let target = std.sys.Fs.resolve(path) ?? path.clone()
+    let target = js.path.absolute(path)?
     let dir = js.path.parent(target)
     std.sys.Fs.make_dir_all(dir)?
     let salt = try { hex(4)? } catch { std.os.Errno { code } => fail std.sys.io_of(code, path) }
-    let staged = js.path.join(dir, ".${js.path.name(target)}.tmp.${std.sys.Process.pid()}.1.$salt")
+    let staged = js.path.resolve(dir, ".${js.path.name(target)}.tmp.${std.sys.Process.pid()}.1.$salt")
     errdefer remove_quiet(staged)
     create(staged, text)?
     rename(staged, target)?
@@ -65,7 +65,7 @@ pub fn read(path: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.
 
 /// `~/.cache/mc-films`: the downloads, indexes and locks every checkout on this machine shares.
 pub fn cache_dir() -> str needs { std.sys.Env } {
-    js.path.join(std.sys.home_dir() ?? ".", ".cache/mc-films")
+    js.path.resolve(std.sys.home_dir() ?? ".", ".cache/mc-films")
 }
 
 test "a write replaces the whole file, makes its folder and leaves nothing beside it" {

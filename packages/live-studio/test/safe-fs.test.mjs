@@ -11,6 +11,7 @@ import {
   checkSchemaVersion,
   createRecoverySnapshot,
   FileLockTimeoutError,
+  isLockOrTempFile,
   listRecoverySnapshots,
   lockPathFor,
   pruneRecoverySnapshots,
@@ -177,6 +178,25 @@ describe("withFileLockSync & withFileLock", () => {
     }
     expect(timeoutErr).toBeInstanceOf(FileLockTimeoutError);
     rmSync(lockPath, { force: true });
+  });
+
+  test("a stale lock is removed by one waiter at a time", () => {
+    const dir = makeDir();
+    const target = join(dir, "cam.json");
+    const lockPath = lockPathFor(target);
+    const guardPath = `${lockPath}.reap`;
+    const owner = (pid) => JSON.stringify({ pid, startedAt: new Date().toISOString(), host: hostname(), token: "x" });
+    const take = () => withFileLockSync(target, () => "acquired", { timeoutMs: 60, quiet: true });
+
+    expect(isLockOrTempFile(guardPath)).toBe(true);
+    writeFileSync(lockPath, owner(99999999));
+    writeFileSync(guardPath, owner(process.pid));
+    expect(take).toThrow(FileLockTimeoutError);
+    expect(existsSync(lockPath)).toBe(true);
+
+    writeFileSync(guardPath, owner(99999999));
+    expect(take()).toBe("acquired");
+    expect(readdirSync(dir)).toEqual([]);
   });
 
   test("async withFileLock serializes concurrent callers cleanly", async () => {

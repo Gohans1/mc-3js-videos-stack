@@ -21,8 +21,8 @@ priv fn bounds(min: f64, max: f64, no_low: f64) -> str {
 
 /// A finite number inside `range`, or a halt that says what `name` takes.
 pub fn number(name: str, text: str, range: Range) -> f64 fails { Halt } {
-    let n = std.num.parse_f64(text.trim()) ?? std.f64.NAN
-    let whole = !range.whole || n == n.to_i64().to_f64()
+    let n = if text.is_empty() { std.f64.NAN } else { js.parse_number(text) }
+    let whole = !range.whole || n == n.floor()
     if !n.is_nan() && n >= range.min && n <= range.max && whole { return n }
     let kind = if range.whole { "a whole number" } else { "a number" }
     fail stop("$name takes $kind${bounds(range.min, range.max, NO_LOW)}, got ${std.json.encode(text)}")

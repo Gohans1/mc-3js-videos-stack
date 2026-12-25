@@ -2,6 +2,9 @@
 /// JavaScript tools (`withFileLock` in `safe-fs.mjs`) take the same file, so one waits for the other.
 namespace files
 
+/// Removing a stale lock takes a moment; a guard this old was left by a program that died there.
+const GUARD_STALE_MS: u64 = 15000
+
 pub struct Busy {
     lock: str
     waited_ms: u64
@@ -48,8 +51,9 @@ priv fn try_time(text: str) -> Option<std.time.Timestamp> {
 
 priv fn ms_since(t: std.time.Timestamp) -> i64 needs { std.sys.Clock } { (std.sys.Clock.wall().ns - t.ns) / 1000000 }
 
-pub fn lock_path(target: str) -> str needs { std.sys.Fs } {
-    let whole = std.sys.Fs.resolve(target) ?? target.clone()
+pub fn lock_path(target: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    // Not `Fs.resolve`: it follows links, and JavaScript names the lock without doing so.
+    let whole = js.path.absolute(target)?
     let stem = ""
     let name = js.path.name(whole)
     for i in 0..name.len() {
@@ -60,7 +64,7 @@ pub fn lock_path(target: str) -> str needs { std.sys.Fs } {
     }
     if stem.is_empty() { stem = "file" }
     if stem.len() > 48 { stem = "${stem[..39]}_${sha256(whole)[..8]}" }
-    js.path.join(js.path.parent(whole), ".$stem.lock")
+    js.path.resolve(js.path.parent(whole), ".$stem.lock")
 }
 
 pub fn sha256(text: [u8]) -> str {
@@ -97,18 +101,32 @@ priv fn release(lock: str, token: str) needs { std.sys.Fs } {
     if holder(lock) is .Some(h) && h.token == token { remove_quiet(lock) }
 }
 
+/// Removes `lock` when it is still stale. One remover at a time, by a guard file beside it: of two
+/// waiters that saw the same stale lock, the second would delete the first one's new lock.
+priv fn take_over(lock: str, token: str, p: Patience) -> bool
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    let guard = "$lock.reap"
+    if !take(guard, lock, token)? {
+        if is_stale(guard, Patience { stale_ms: GUARD_STALE_MS }) { remove_quiet(guard) }
+        return false
+    }
+    defer release(guard, token)
+    if !is_stale(lock, p) { return false }
+    try { std.sys.Fs.remove(lock)?; true } catch { std.sys.IoError { .. } => false }
+}
+
 /// Runs `body` while this program has the lock beside `target`. Do not take the same lock again
 /// inside `body`: it waits for itself.
 pub fn with_lock<R>(target: str, p: Patience, body: || -> R from { body } fails E) -> R
     needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Busy, std.sys.IoError, E } {
-    let lock = lock_path(target)
+    let lock = lock_path(target)?
     std.sys.Fs.make_dir_all(js.path.parent(lock))?
     let token = try { hex(6)? } catch { std.os.Errno { code } => fail std.sys.io_of(code, lock) }
     let start = std.sys.Clock.now()
     let delay: u64 = 10
     let told = false
     while !take(lock, target, token)? {
-        if is_stale(lock, p) { remove_quiet(lock); continue }
+        if is_stale(lock, p) && take_over(lock, token, p)? { continue }
         let waited = (std.sys.Clock.now() - start) / 1000000
         let pid: Option<u64> = if holder(lock) is .Some(h) { h.pid } else { .None }
         if waited >= p.timeout_ms { fail Busy { lock, waited_ms: p.timeout_ms, pid } }

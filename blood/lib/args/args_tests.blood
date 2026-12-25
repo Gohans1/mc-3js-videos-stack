@@ -22,17 +22,26 @@ test "a word too many stops the command, saying how many it takes" {
 test "an option's value is not one of the words, and an option missing its value stops it" {
     provide { std.sys.MemFs, std.sys.SystemProcess } {
         let given = read_line("--shot 3 clip")?
-        assert given.list == ["--shot", "3", "clip"]
         assert given.value("--shot") == Option.Some("3")
-        assert given.words(["--done"], ["--shot"]) == ["clip"]
+        assert given.words == ["clip"]
         check_refused("--shot --done", "--shot needs a value: --shot N")
         check_refused("--shot=", "--shot needs a value: --shot N")
         check_refused("--done=1", "--done takes no value")
-        assert read_line("--shot=a=b")?.list == ["--shot", "a=b"]
-        assert read_line("--at --done")?.list == ["--at", "--done"]
-        assert read_line("--at 5")?.list == ["--at", "5"]
-        assert read_line("-- --done")?.list == ["--done"]
-        assert read_line("-1")?.list == ["-1"]
+        assert read_line("--shot=a=b")?.value("--shot") == Option.Some("a=b")
+        assert read_line("--at 5")?.value("--at") == Option.Some("5")
+        assert read_line("-1")?.words == ["-1"]
+        assert read_line("--shot 1 --shot 2")?.values("--shot") == ["1", "2"]
+    }
+}
+
+test "a value is never taken for a flag, nor a flag for a value" {
+    provide { std.sys.MemFs, std.sys.SystemProcess } {
+        let bare = read_line("--at --done")?
+        assert bare.has("--at") && bare.value("--at") is .None && bare.has("--done")
+        let valued = read_line("--shot=--done")?
+        assert valued.value("--shot") == Option.Some("--done") && !valued.has("--done")
+        let after = read_line("-- --done")?
+        assert after.words == ["--done"] && !after.has("--done")
     }
 }
 
@@ -48,7 +57,7 @@ test "help wins over wrong words, but not after --" {
             let answer = try read_line(line)
             if answer is .Err(h) { assert h.code == 0 && h.out == "HELP TEXT\n" } else { assert false }
         }
-        assert read_line("-- help")?.list == ["help"]
+        assert read_line("-- help")?.words == ["help"]
     }
 }
 
@@ -57,7 +66,7 @@ test "take_film strips --film and leaves the rest alone" {
         std.sys.Fs.make_dir_all("C:\\f\\src")?
         std.sys.write_text("C:\\f\\src\\scene.ts", "")?
         let given = take_film("H", ["claim", "--film", "C:/f", "1", "--", "--film"])?
-        assert given.list == ["claim", "1", "--", "--film"]
+        assert given.argv == ["claim", "1", "--", "--film"]
         assert given.film == Option.Some("C:\\f")
         assert read(Rules { help: "H", options: [] }, ["--film=C:/f"])?.film == Option.Some("C:\\f")
         let missing = try take_film("H", ["--film", "nowhere"])
@@ -65,10 +74,44 @@ test "take_film strips --film and leaves the rest alone" {
     }
 }
 
+priv service Said { fn text() -> str; }
+
+/// Standard output that fails with `kind`, and a record of standard error.
+priv layer Broken(kind: std.sys.IoKind): std.sys.Stdio, Said {
+    let said: std.sync.Shared<std.sync.Mutex<str>> = std.sync.Shared.new_mutex<str>("")
+    fn read_in(mut _into: std.bytes.Bytes) -> u64 fails { std.sys.IoError } { 0 }
+    fn write_out(b: [u8]) fails { std.sys.IoError } { if b.len > 0 { fail std.sys.io(kind, "<stdout>") } }
+    fn write_err_bytes(b: [u8]) fails { std.sys.IoError } {
+        let line = std.bytes.to_str(b) ?? "?"
+        std.sync.Shared.with_mutex<str, ()>(said, |mut text: str| { text.push(line) })
+    }
+    fn eprintln(line: str) { std.sync.Shared.with_mutex<str, ()>(said, |mut text: str| { text.push("$line\n") }) }
+    fn is_tty(_fd: i32) -> bool { false }
+    fn text() -> str { std.sync.Shared.with_mutex<str, str>(said, |mut text: str| -> str { text.clone() }) }
+}
+
+test "a reader that went away is no failure, and every other failure is told" {
+    provide { Broken(.BrokenPipe) } {
+        assert halted(0, "help", "") == 0
+        assert halted(2, "", "no such guide\n") == 2
+        assert io_failed(.BrokenPipe, "<stdout>") == 0
+        assert Said.text() == "no such guide\n"
+        assert io_failed(.BrokenPipe, "ffmpeg") == 1
+        assert io_failed(.NotFound, "bun") == 1
+        assert Said.text() == "no such guide\nffmpeg: Broken pipe\nbun: No such file or directory\n"
+    }
+    provide { Broken(.Denied) } {
+        assert halted(0, "help", "") == 1
+        assert Said.text() == "<stdout>: Permission denied\n"
+    }
+}
+
 test "a number that is no number stops with what it takes" {
     assert number("--at", " 5 ", Range {})? == 5.0
     assert number("--at", "-1.5e1", Range {})? == -15.0
     assert number("--at", ".5", Range {})? == 0.5
+    assert number("--at", "0x10", Range { whole: true })? == 16.0
+    assert number("--at", "1e19", Range { whole: true })? == 1e19
     let cases: Vec<(str, Range, str)> = [
         ("abc", Range { min: 0.0 }, "--at takes a number from 0, got \"abc\"\n"),
         ("", Range {}, "--at takes a number, got \"\"\n"),
