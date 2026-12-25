@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
@@ -26,7 +26,7 @@ const run = (command, limit, env = {}) => {
 const work = join(film, "renders", "bake");
 mkdirSync(work, { recursive: true });
 console.log(`packing ${positionals.join(", ")}`);
-run(["bun", "run", "render", "stills", "--entry", "lab/airport-bake.ts", "--lab", `area=${positionals.join()}`, "--keep"], 4 * 3600, { LIVE_CHROME_SWIFTSHADER: "1" });
+run(["bun", "run", "render", "stills", "--entry", relative(film, join(here, "bake-airport-page.ts")).replaceAll("\\", "/"), "--lab", `area=${positionals.join()}`, "--keep"], 4 * 3600, { LIVE_CHROME_SWIFTSHADER: "1" });
 const light = join(film, "assets/public/worlds/airport/light");
 mkdirSync(light, { recursive: true });
 for (const area of positionals) {

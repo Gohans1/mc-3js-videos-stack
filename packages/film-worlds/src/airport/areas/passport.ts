@@ -68,7 +68,7 @@ function shell(k: Kit) {
   for (let z = 0.6; z < D; z += 0.6) k.box("rubber#9b9b96", W, 0.002, 0.004, W / 2, H - 0.001, z, { bevel: 0 });
   for (const z of [2.7, 5.7, 12.9, 16.5, 20.1]) for (let x = 2.1; x < W - 1; x += 3.6) linearLamp(k, 3, x, H - 0.05, z, "x", 24, 0.12);
   k.box("laminate#22344a", W - 1, 0.22, 3.2, W / 2, H - 0.62, Z - 0.9, { bevel: 0.01 });
-  for (let x = 1.4; x < W - 1; x += 1.3) for (const z of [Z - 2.1, Z - 0.2]) downlight(k, x, H - 0.615, z, 70);
+  for (let x = 1.4; x < W - 1; x += 1.3) for (const z of [Z - 2.1, Z - 0.2]) downlight(k, x, H - 0.621, z, 70);
   for (const [x, z] of [[3.6, 7.2], [13, 7.2], [22.2, 7.2], [8, 14.7], [18, 14.7], [13, 21.6]] as const) domeCamera(k, x, H - 0.002, z);
   for (let x = 3.3; x < W; x += 5.4) for (const z of [4.2, 14.7, 21.6]) sprinkler(k, x, H, z);
   for (const [x, z] of [[8.4, 13.3], [17.6, 13.3], [8.4, 20.6], [17.6, 20.6]] as const) {

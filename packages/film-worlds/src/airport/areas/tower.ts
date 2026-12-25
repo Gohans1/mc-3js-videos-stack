@@ -21,7 +21,7 @@ export const TOWER_SPEC: AreaSpec = {
   eye: [-1, 1.6, 0],
   spacing: 1.6,
   near: 0.05,
-  far: 6000,
+  far: 12000,
   exposure: { day: 1.6, sunset: 1.7, night: 3 },
   live: { centre: [-160, -20, 0], radius: 250 },
   outside: Object.fromEntries(Object.entries(RUNWAY_SPEC.outside).map(([d, sky]) => [d, { ...sky, mood: MOOD[d as Daylight] }])) as Record<Daylight, SkyLight>,
@@ -44,8 +44,8 @@ export async function towerCab(renderer: THREE.WebGLRenderer, opts: { baked?: bo
 }
 
 function shell(k: Kit) {
-  k.cyl("carpet#6b7378", 5.3, 0.02, 0, -0.02, 0, { sides: CAB.sides, bevel: 0, ry: step / 2 });
-  k.cyl("fabric#5d6266", 6.35, 0.06, 0, CAB.ceiling, 0, { sides: 48, bevel: 0 });
+  k.cyl("carpet#6b7378", 5.36, 0.02, 0, -0.02, 0, { sides: CAB.sides, bevel: 0 });
+  k.cyl("fabric#83898c", 6.35, 0.06, 0, CAB.ceiling, 0, { sides: 48, bevel: 0 });
   k.cyl("paint#e6e6e1", 6.6, 0.4, 0, CAB.ceiling + 0.08, 0, { sides: 48, bevel: 0.08 });
   for (let i = 0; i < CAB.sides; i++)
     toward(k, (i + 0.5) * step, () => {

@@ -17,7 +17,7 @@ export const RUNWAY_SPEC: AreaSpec = {
   eye: [50, 2, -70],
   spacing: 60,
   near: 0.1,
-  far: 6000,
+  far: 12000,
   exposure: { day: 0.72, sunset: 1, night: 2.6 },
   live: { centre: [20, 0, -200], radius: 260 },
   outside: {

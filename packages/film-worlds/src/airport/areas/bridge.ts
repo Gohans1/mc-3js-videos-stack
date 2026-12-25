@@ -34,7 +34,7 @@ export async function jetway(renderer: THREE.WebGLRenderer, opts: { baked?: bool
   const drop = BRIDGE.gate / (BRIDGE.a[0] - BRIDGE.b[1]);
   const slope = Math.atan(drop);
   const along = (z0: number, z1: number, draw: (length: number) => void) =>
-    k.with(new THREE.Matrix4().makeRotationX(slope).setPosition(0, (z0 - BRIDGE.b[1]) * drop, z0), () => draw((z0 - z1) / Math.cos(slope)));
+    k.with(new THREE.Matrix4().makeRotationX(-slope).setPosition(0, (z0 - BRIDGE.b[1]) * drop, z0), () => draw((z0 - z1) / Math.cos(slope)));
   along(BRIDGE.a[0], BRIDGE.a[1], (l) => tunnel(k, l, 1.72, 2.2, false));
   along(BRIDGE.b[0], BRIDGE.b[1], (l) => tunnel(k, l, 2, 2.4, true));
   cab(k);
@@ -131,15 +131,16 @@ function cab(k: Kit) {
   const [w, h] = [3.3, 2.75];
   k.at(0, 0, BRIDGE.cab, 0, () => {
     k.box("tread#6d7174", 3.6, 0.05, w, -0.1, -0.05, 0, { bevel: 0.004 });
+    k.box("tread#6d7174", 2, 0.05, 0.5, 0, -0.052, w / 2 + 0.2, { bevel: 0.004 });
     k.box("mat#33373b", 1.3, 0.012, 2.1, -1.1, 0, 0.2, { bevel: 0.004 });
     k.box("paint#d5d6d1", 3.7, 0.05, w, -0.05, h, 0, { bevel: 0 });
-    for (let i = 0; i < 24; i++) k.box("alu#b3b7b8", 0.03, h / 24 - 0.006, w, 1.72, (i * h) / 24, 0, { bevel: 0.008 });
-    for (let i = 0; i < 8; i++) k.box("alu#b3b7b8", 2.7, 0.1, 0.03, 0.35, i * 0.108, -w / 2, { bevel: 0.008 });
-    k.box("alu#b3b7b8", 2.7, 0.9, 0.04, 0.35, 1.86, -w / 2, { bevel: 0.004 });
+    for (let i = 0; i < 24; i++) k.box("paint#b3b7b8", 0.03, h / 24 - 0.006, w, 1.72, (i * h) / 24, 0, { bevel: 0.008 });
+    for (let i = 0; i < 8; i++) k.box("paint#b3b7b8", 2.7, 0.1, 0.03, 0.35, i * 0.108, -w / 2, { bevel: 0.008 });
+    k.box("paint#b3b7b8", 2.7, 0.9, 0.04, 0.35, 1.86, -w / 2, { bevel: 0.004 });
     k.box("glass#cfdfdb", 2.66, 0.98, 0.014, 0.35, 0.87, -w / 2, { bevel: 0 });
     for (const x of [-0.98, 0.35, 1.68]) k.box(STEEL, 0.06, 1, 0.06, x, 0.86, -w / 2, { bevel: 0.006 });
-    for (const s of [-1, 1]) k.box("alu#b3b7b8", 0.62, h, 0.05, s * 1.35, 0, w / 2, { bevel: 0.004 });
-    k.box("alu#b3b7b8", 2.1, h - 2.42, 0.05, 0, 2.42, w / 2, { bevel: 0.004 });
+    for (const s of [-1, 1]) k.box("paint#b3b7b8", 0.62, h, 0.05, s * 1.35, 0, w / 2, { bevel: 0.004 });
+    k.box("paint#b3b7b8", 2.1, h - 2.42, 0.05, 0, 2.42, w / 2, { bevel: 0.004 });
     for (const z of [-0.6, 0.7]) {
       k.box("paint#eceae4", 1.3, 0.07, 0.3, 0.2, h - 0.07, z, { bevel: 0.01 });
       k.box("glow15#f6f8ff", 1.24, 0.006, 0.24, 0.2, h - 0.076, z, { bevel: 0 });

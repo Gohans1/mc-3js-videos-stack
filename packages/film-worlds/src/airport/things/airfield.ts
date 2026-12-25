@@ -1,4 +1,4 @@
-import { mulberry32 } from "film-stage/random";
+import { fbm, mulberry32 } from "film-stage/random";
 import * as THREE from "three";
 
 import type { Stage } from "../area";
@@ -253,13 +253,18 @@ export function openField(k: Kit, y = -0.01, half = 90) {
 }
 
 export function ridge(k: Kit, z: number, h: number, colour: string, seed: number, half = 1300) {
-  const shape = new THREE.Shape([new THREE.Vector2(-half, -4)]);
-  for (let i = 0; i <= 80; i++) {
-    const u = i / 80;
-    shape.lineTo(-half + u * half * 2, h * (0.35 + 0.3 * Math.sin(u * 7 + seed) + 0.2 * Math.sin(u * 17 + seed * 2) + 0.08 * Math.sin(u * 43 + seed)));
+  const [across, deep, depth] = [260, 14, h * 5];
+  const g = new THREE.PlaneGeometry(half * 2, depth, across, deep).rotateX(-Math.PI / 2);
+  const p = g.getAttribute("position");
+  for (let i = 0; i < p.count; i++) {
+    const [x, d] = [p.getX(i), p.getZ(i)];
+    const crest = 0.2 + 1.5 * Math.max(0, fbm(x / (h * 9) + seed * 13, seed, 3, 4) - 0.28);
+    const flank = Math.max(0, Math.cos((d / depth) * Math.PI)) ** 1.4;
+    const spurs = 1 - 0.55 * (1 - flank) * fbm(x / (h * 0.8) + seed, d / (h * 1.6), 4, 4);
+    p.setY(i, -4 + h * crest * flank * spurs);
   }
-  shape.lineTo(half, -4);
-  k.extrude(`grass${colour}`, shape, 1, { bevel: 0, matrix: new THREE.Matrix4().setPosition(0, 0, z) });
+  g.computeVertexNormals();
+  k.geo(`grass${colour}`, g, new THREE.Matrix4().setPosition(0, 0, z));
 }
 
 export interface FlightPose {

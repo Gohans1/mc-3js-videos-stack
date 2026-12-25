@@ -3,6 +3,7 @@ import { bakeSceneProbe } from "film-stage/lights";
 import { applyBoxProjectedIBL } from "film-stage/shaders";
 import * as THREE from "three";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
+import { Reflector } from "three/addons/objects/Reflector.js";
 
 import { type Area, lampsAtFullPower, lightByProbes } from "./area";
 import { worldUrl } from "./url";
@@ -94,7 +95,9 @@ export function lightArea(renderer: THREE.WebGLRenderer, scene: THREE.Scene, are
   });
   lightByProbes(area.group);
   const restore = lampsAtFullPower(area.group);
-  const hidden = hide.filter((o) => o.visible);
+  const mirrors: THREE.Object3D[] = [];
+  area.group.traverse((o) => void (o instanceof Reflector && mirrors.push(o)));
+  const hidden = [...hide, ...mirrors].filter((o) => o.visible);
   for (const o of hidden) o.visible = false;
   const { sky, haze } = area.outside[area.daylight] ?? {};
   const lights = liveLights(area);

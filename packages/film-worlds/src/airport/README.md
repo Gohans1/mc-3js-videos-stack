@@ -26,6 +26,7 @@ Each shot in `src/timeline/shots.json` has an `area`; `src/world.ts` loads the a
 | checkin | check-in hall | 48 x 24 | desks at z 0 facing +z, doors at z 24 |
 | security | checkpoint, 4 lanes | 24 x 30 | in at z 30, out to the gates at z 0 |
 | lounge | gate lounge with shops, gate 12 | 88 x 21 | glass and apron at -z |
+| concourse | pier with moving walkways, escalators, lifts, gates 14 and 16 | 18 x 72, 5.4 m up | from security at z 72 towards the gates at -z; aircraft on -x |
 | bridge | boarding bridge to the aircraft door | 25.8 long | terminal at z 0, door at -z |
 | passport | passport control, six booths, six gates | 26 x 24 | travellers walk towards -z |
 | reclaim | two carousels, baggage service desk, customs | 34 x 28 | in at x 34, out at z 28 |
@@ -89,7 +90,7 @@ A part that moves has `userData.update(t)`. The packed suitcase opens with its c
 
 ## Changing an area
 
-Fixed things carry baked light. After any change to them the old light is refused with an error; bake again, in a film that holds the airport's files:
+Fixed things carry baked light. After any change to them the old light is refused with an error; bake again, from the folder of a film that holds the airport's files (Blender is needed, `BLENDER` in `.env.local`):
 
 ```
 bun ../../packages/film-worlds/tools/bake-airport.mjs security baggage --samples 512

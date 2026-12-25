@@ -11,6 +11,7 @@ import { cargo, CARGO_SPEC } from "./areas/cargo";
 import { checkin, CHECKIN_SPEC } from "./areas/checkin";
 import { COAST_SPEC, coastline } from "./areas/coast";
 import { cockpit, COCKPIT_SPEC } from "./areas/cockpit";
+import { concourse, CONCOURSE_SPEC } from "./areas/concourse";
 import { control, CONTROL_SPEC } from "./areas/control";
 import { den, DEN_SPEC } from "./areas/den";
 import { hangar, HANGAR_SPEC } from "./areas/hangar";
@@ -44,6 +45,7 @@ export const AREAS = {
   checkin: { spec: CHECKIN_SPEC, build: checkin },
   coast: { spec: COAST_SPEC, build: coastline },
   cockpit: { spec: COCKPIT_SPEC, build: cockpit },
+  concourse: { spec: CONCOURSE_SPEC, build: concourse },
   control: { spec: CONTROL_SPEC, build: control },
   den: { spec: DEN_SPEC, build: den },
   hangar: { spec: HANGAR_SPEC, build: hangar },

@@ -1284,3 +1284,9 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - **shareOf** Places outside the room are seen from afar: their share of the map falls with distance.
 - **pack** Shelves of falling height; short charts are stacked in columns within a shelf.
 - **place** Where a point of a chart lies along one side of its cells, in texels: [for the bake, for reading]. Chart edges fall between texels, so that no sample is taken in the very corner where two surfaces touch.
+
+## `areas/concourse.ts` and `things/walkways.ts`
+
+- **PIER** The pier runs along z, walkers go to the gates at -z; its glass faces -x and the stands. The lower floor under the escalators is apron level, y 0 in site metres, -5.4 for cameras and people.
+- **track** Path of the steps by distance travelled: level landing, 1.5 m bend, 30 degrees, bend, landing. People standing on an escalator follow the same path in `extras.ts` (`carried`), started so that they stand on the middle of a step.
+- **movingSteps** The steps pass under the comb plates at both ends, so the loop is never seen to jump.

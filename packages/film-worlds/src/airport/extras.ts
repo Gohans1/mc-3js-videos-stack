@@ -6,6 +6,7 @@ import type { AreaName } from "./areas";
 import { STAND } from "./areas/apron";
 import { HERO_SEAT, rowZ } from "./areas/cabin";
 import { CHECKIN } from "./areas/checkin";
+import { PIER } from "./areas/concourse";
 import { DEN } from "./areas/den";
 import { SECURITY } from "./areas/security";
 import { type Act, built, type Extra, type RoleName } from "./people";
@@ -21,6 +22,7 @@ import { workingDog } from "./things/dog";
 import { bag, BAGS, type BagSpec } from "./things/luggage";
 import { DECK } from "./things/flightdeck";
 import { DESK } from "./things/terminal";
+import { escalatorTrack, STEP } from "./things/walkways";
 
 type Yaw = number;
 const [AWAY, LEFT, RIGHT] = [Math.PI, Math.PI / 2, -Math.PI / 2];
@@ -47,6 +49,30 @@ function downBridge(role: RoleName, x: number, delay = 0): Extra {
     if (i) start += (line[i - 1]![2] - at[2]) / 1.25;
     cues.push({ t: start, at: [...at], act: "walk", jump: !i });
   }
+  return { role, cues };
+}
+
+function carried(role: RoleName, belt: "walk" | "back" | "down" | "up", step: number, opts: { act?: Act; side?: number } = {}): Extra {
+  const { walks: [back, walk], walk: [near, far], stairs: [down, up], stairsFrom, floor } = PIER;
+  const track = escalatorTrack(floor);
+  const flat = belt === "walk" || belt === "back";
+  const onward = belt === "back" || belt === "up";
+  const length = flat ? far - near : track.length;
+  const place = (s: number): [number, number, number] => {
+    if (flat) return [(belt === "walk" ? walk : back) + (opts.side ?? 0), 0, near + s];
+    const [z, y] = track.at(s);
+    return [(belt === "down" ? down : up) + (opts.side ?? 0), y - floor, stairsFrom + track.run - z];
+  };
+  const act = opts.act ?? "stand";
+  const speed = STEP.speed + (act === "stand" ? 0 : 1.1);
+  const lasts = length / speed;
+  const yaw = belt === "walk" || belt === "up" ? AWAY : 0;
+  const cues: NonNullable<Extra["cues"]> = [];
+  for (let start = -((step * STEP.pitch) / STEP.speed); start < 90; start += Math.ceil((lasts * STEP.speed) / STEP.pitch) * (STEP.pitch / STEP.speed))
+    for (let i = 0; i <= (flat ? 1 : 24); i++) {
+      const u = i / (flat ? 1 : 24);
+      cues.push({ t: start + u * lasts, at: place((onward ? u : 1 - u) * length), yaw, act, jump: !i });
+    }
   return { role, cues };
 }
 
@@ -123,6 +149,21 @@ const DESK_X = (i: number) => CHECKIN.width / 2 + (i - (CHECKIN.desks - 1) / 2) 
 const TASK = 0.53;
 
 export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
+  concourse: [
+    carried("passenger1", "walk", 22, { side: 0.25 }),
+    tows(carried("passenger4", "walk", 40, { act: "walk", side: -0.2 }), BAGS[3]!),
+    carried("passenger9", "back", 60, { side: -0.2 }),
+    carried("passenger7", "down", 14),
+    carried("passenger10", "down", 17, { side: 0.12 }),
+    carried("stewardess", "up", 9),
+    tows(walks("captain", [4.8, 70], [4.8, 4], { delay: 20 }), CREW_CASE),
+    walks("passenger2", [11, 8], [11, 50.6], { delay: 24 }),
+    tows(walks("passenger12", [10.4, 70], [10.6, 6], { delay: 12, speed: 1.4 }), BAGS[6]!),
+    sits("passenger6", 1.15, 22.2, LEFT, 0.44),
+    sits("passenger11", 13.5, 19.8, LEFT, 0.44),
+    stands("gateAgent", 1.05, 10.4, LEFT),
+    stands("passenger5", 15.9, 60.5, LEFT, "phone"),
+  ],
   security: [
     sits("screener", LANE + 1.68, SECURITY.xrayZ - 0.05, RIGHT, TASK),
     stands("officer", LANE - 1.95, SECURITY.xrayZ - 2.1, 0),

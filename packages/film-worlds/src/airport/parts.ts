@@ -30,6 +30,7 @@ import { binoculars } from "./areas/tower";
 import { makePerson, ROLES, type RoleName } from "./people";
 import * as V from "./things/vehicles";
 import { workingDog } from "./things/dog";
+import { defibrillator, escalator, liftDoors, movingWalk, waterFountain } from "./things/walkways";
 import { platform, toolChest } from "./things/workshop";
 import { wetFloor } from "./areas/restroom";
 
@@ -211,6 +212,12 @@ staged("box-truck", "cargo", "Box truck, plain white body", async (stage) => {
   stage.add(await truckChassis());
   truckBody(stage.kit);
 });
+
+staged("moving-walkway", "terminal", "Moving walkway, 12 m, running", (stage) => movingWalk(stage, stage.kit, "Moving walkway", [0, 0, 0], 0, 12, 0.5));
+staged("escalator", "terminal", "Escalator, 4 m rise, running up", (stage) => escalator(stage, stage.kit, "Escalator", [0, 0, 0], 0, 4, 0.5));
+staged("lift-doors", "terminal", "Lift doors with call buttons", (stage) => liftDoors(stage, stage.kit, [0, 0, 0], 0));
+drawn("defibrillator", "terminal", "Defibrillator in its wall cabinet with sign", defibrillator);
+drawn("water-fountain", "terminal", "Drinking fountain with bottle filler", waterFountain);
 
 drawn("work-desk", "office", "Office desk", (k) => workDesk(k, 1.6));
 drawn("monitor", "office", "Desktop monitor", (k) => monitor(k));

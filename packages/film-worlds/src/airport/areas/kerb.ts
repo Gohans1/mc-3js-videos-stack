@@ -2,7 +2,7 @@ import * as THREE from "three";
 
 import { type AreaSpec, type Daylight, OUTSIDE, Stage } from "../area";
 import { AIRLINE, DEPARTURES, flightTable } from "../flights";
-import type { Kit } from "../kit";
+import { type Kit, polygon } from "../kit";
 import { car, type CarKind, model, scannedBag } from "../models";
 import { drawnKey, plateKey } from "../prints";
 import { pictogram, text } from "../signs";
@@ -87,10 +87,11 @@ function ground(k: Kit) {
   for (let x = X0; x < X1; x += 0.6) k.box("rubber#77746d", 0.006, 0.0012, E - Z - 0.2, x, -0.0004, (Z + E) / 2 - 0.1, { bevel: 0 });
   for (let z = Z + 0.6; z < E - 0.2; z += 0.6) k.box("rubber#77746d", WIDE, 0.0012, 0.006, MID, -0.0004, z, { bevel: 0 });
   k.box("steel#6d7072", WIDE, 0.008, 0.14, MID, -0.003, Z + 0.55, { bevel: 0.002 });
-  for (const z of [E - 0.08, I0 + 0.08, I1 - 0.08, F + 0.08])
+  for (const [z, s] of [[E - 0.08, 1], [I0 + 0.08, -1], [I1 - 0.08, 1], [F + 0.08, -1]] as const)
     for (let x = X0; x < X1; x += 1) {
       const low = DOORS.some((d) => Math.abs(x + 0.5 - d) < 2.1);
-      k.box("block#b7b4ab", 0.992, low ? 0.03 : 0.17, 0.16, x + 0.5, Y - 0.005, z, { bevel: 0.012 });
+      if (low) k.extrude("block#b7b4ab", polygon([[-0.08, Y - 0.01], [0.08, Y - 0.01], [0.08, Y + 0.025], [-0.08, 0]]), 0.992, { bevel: 0.004, matrix: new THREE.Matrix4().makeRotationY(-s * Math.PI / 2).setPosition(x + 0.5, 0, z) });
+      else k.box("block#b7b4ab", 0.992, 0.17, 0.16, x + 0.5, Y - 0.005, z, { bevel: 0.012 });
     }
   k.floor("asphalt#4b4b49", X0, E, X1, I0, Y);
   k.floor("asphalt#4b4b49", X0, I1, X1, F, Y);
