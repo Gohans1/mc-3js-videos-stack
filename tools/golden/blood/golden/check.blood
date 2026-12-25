@@ -50,7 +50,7 @@ pub struct Coverage {
 
 pub fn read_exports(places: Places) -> Exports needs { std.sys.Process } fails { Stop } {
     let cmd = std.sys.command("bun")
-    for arg in ["page/exports.ts", "--root", places.repo.clone(), "--scenes", "${places.out}/list/scenes.json"] { cmd.args.push(arg.clone()) }
+    for arg in ["page/exports.ts", "--root", places.repo.clone(), "--scenes", "${places.work()}/list/scenes.json"] { cmd.args.push(arg.clone()) }
     std.sys.in_dir(mut cmd, places.golden())
     let output = std.sys.Process.run(cmd) catch {
         std.sys.Nonzero { output } => fail Stop { message: "cannot read the exports:\n${output.stderr}" },

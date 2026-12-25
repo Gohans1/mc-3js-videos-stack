@@ -3,7 +3,7 @@
  * Scenes import `film-stage/sky` and the like, and `repo/<path>` for files no package exports; both come from
  * `--root`, so the same scene draws with either checkout. Writes `scenes.json` beside the page.
  */
-import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
@@ -110,9 +110,9 @@ async function bundle(options: Partial<Parameters<typeof Bun.build>[0]> & { entr
   return built;
 }
 
-rmSync(out, { recursive: true, force: true });
-mkdirSync(out, { recursive: true });
 if (!values.list) {
+  rmSync(out, { recursive: true, force: true });
+  mkdirSync(out, { recursive: true });
   await bundle({ entrypoints: [join(here, "main.ts")], outdir: out, target: "browser", publicPath: "/", minify: { whitespace: true, syntax: true } });
   const three = join(Bun.resolveSync("three/package.json", join(root, "packages/film-stage")), "..");
   mkdirSync(join(out, "__basis"));
@@ -120,8 +120,11 @@ if (!values.list) {
   writeFileSync(join(out, "index.html"), '<!doctype html><meta charset="utf-8"><link rel="icon" href="data:,"><script type="module" src="/main.js"></script>\n');
 }
 
-await bundle({ entrypoints: [join(here, "scenes/index.ts")], outdir: join(out, "list"), target: "browser" });
-const { GROUPS } = (await import(join(out, "list/index.js"))) as typeof import("./scenes");
+// In a folder of its own: two commands may list at the same time.
+mkdirSync(out, { recursive: true });
+const listing = mkdtempSync(join(out, "list-"));
+await bundle({ entrypoints: [join(here, "scenes/index.ts")], outdir: listing, target: "browser" });
+const { GROUPS } = (await import(join(listing, "index.js"))) as typeof import("./scenes");
 const rows: { id: string; group: string; covers: string[]; shots: number }[] = [];
 for (const [group, load] of Object.entries(GROUPS))
   for (const { id, covers, times } of (await load()).scenes) {
@@ -130,5 +133,7 @@ for (const [group, load] of Object.entries(GROUPS))
   }
 const twice = rows.find(({ id }, i) => rows.findIndex((row) => row.id === id) !== i);
 if (twice) throw new Error(`two scenes are called ${twice.id}`);
-writeFileSync(join(out, "scenes.json"), `${JSON.stringify(rows)}\n`);
+writeFileSync(join(listing, "scenes.json"), `${JSON.stringify(rows)}\n`);
+renameSync(join(listing, "scenes.json"), join(out, "scenes.json"));
+rmSync(listing, { recursive: true, force: true });
 process.exit(0);

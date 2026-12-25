@@ -18,6 +18,15 @@ pub fn Places.golden(p: Places) -> str { std.path.join(p.repo, "tools/golden") }
 
 pub fn Places.root_of(p: Places, side: str) -> str { if side == "original" { p.original.clone() } else { p.repo.clone() } }
 
+/// This checkout's own folder under `out`, so that checkouts working at the same time do not mix.
+pub fn Places.work(p: Places) -> str {
+    let parts = p.repo.replace("\\", "/").split("/")
+    "${p.out}/work/${parts[parts.len() - 1]}"
+}
+
+/// Baselines are shared by all checkouts; port pictures belong to one.
+pub fn Places.side(p: Places, side: str) -> str { if side == "original" { "${p.out}/original" } else { "${p.work()}/$side" } }
+
 /// The nearest folder above the current one that holds `tools/golden`.
 pub fn find_repo() -> str needs { std.sys.Fs } fails { Stop } {
     let here = std.sys.Fs.resolve(".") catch { _ => fail Stop { message: "cannot read the current folder" } }

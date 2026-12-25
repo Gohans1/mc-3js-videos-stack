@@ -15,7 +15,6 @@ priv enum Verb {
         @cli.Command(help: "draw scenes again whose last capture failed") retry: bool,
         @cli.Command(default: "40", help: "scenes per turn with the GPU lock") batch: u64,
         @cli.Command(default: "120", help: "seconds before a scene counts as hung") timeout: u64,
-        @cli.Command(default: "8917", help: "port on 127.0.0.1") port: u16,
     },
     @cli.Command(help: "score the port against the original, scene by scene; exit 1 when one fails")
     Compare {
@@ -69,7 +68,7 @@ priv fn run(args: Args) -> u8 needs { std.sys.Host, std.tasks.Tasks } fails { St
             for scene in scenes { say("${scene.id}  x${scene.shots}  ${std.text.join(scene.covers, " ")}")? }
             0
         }
-        .Capture { only, side, again, retry, batch, timeout, port } => {
+        .Capture { only, side, again, retry, batch, timeout } => {
             if side != "original" && side != "port" { fail Stop { message: "--side is original or port" } }
             let todo: Vec<Scene> = []
             for scene in listed(places, only)? {
@@ -81,8 +80,8 @@ priv fn run(args: Args) -> u8 needs { std.sys.Host, std.tasks.Tasks } fails { St
                 say("every scene has a record; --again draws them again, --retry the failed ones")?
                 return 0
             }
-            let tally = capture(places, Plan { side: side.clone(), scenes: move todo, batch: std.num.max(batch, 1), timeout_s: timeout, port })?
-            say("saved ${tally.saved}, failed ${tally.failed}, in ${places.out}/$side")?
+            let tally = capture(places, Plan { side: side.clone(), scenes: move todo, batch: std.num.max(batch, 1), timeout_s: timeout })?
+            say("saved ${tally.saved}, failed ${tally.failed}, in ${places.side(side)}")?
             if tally.failed == 0 { 0 } else { 1 }
         }
         .Compare { only } => {
@@ -99,7 +98,7 @@ priv fn run(args: Args) -> u8 needs { std.sys.Host, std.tasks.Tasks } fails { St
                 }
                 results.push(move result)
             }
-            let report = "${places.out}/compare/report.json"
+            let report = "${places.work()}/compare/report.json"
             let text = std.json.encode(results)
             write_whole(report, std.bytes.of_str(text))?
             if args.json { say(text)? } else { say("${results.len() - failed} of ${results.len()} scenes pass; report: $report")? }

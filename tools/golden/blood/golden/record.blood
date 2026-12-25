@@ -20,9 +20,9 @@ pub struct Record {
     pub steady_ms: f64
 }
 
-pub fn record_path(places: Places, side: str, id: str) -> str { "${places.out}/$side/$id.json" }
+pub fn record_path(places: Places, side: str, id: str) -> str { "${places.side(side)}/$id.json" }
 
-pub fn shot_path(places: Places, side: str, id: str, shot: u64) -> str { "${places.out}/$side/$id.$shot.png" }
+pub fn shot_path(places: Places, side: str, id: str, shot: u64) -> str { "${places.side(side)}/$id.$shot.png" }
 
 pub fn load_record(places: Places, side: str, id: str) -> Option<Record> needs { std.sys.Fs } {
     let text = std.sys.Fs.read_text(record_path(places, side, id)) catch { std.sys.IoError { .. } | std.Malformed { .. } => return .None }

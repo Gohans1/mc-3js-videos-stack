@@ -13,7 +13,6 @@ pub struct Plan {
     batch: u64
     /// A scene still unfinished after this is recorded as failed.
     timeout_s: u64
-    port: u16
 }
 
 @derive(Copy)
@@ -60,7 +59,7 @@ priv fn open_chrome(places: Places, port: u16) -> std.sys.IoChild needs { std.sy
         "--autoplay-policy=no-user-gesture-required",
     ]
     for flag in flags { cmd.args.push(flag.clone()) }
-    cmd.args.push("--user-data-dir=${places.out}/chrome")
+    cmd.args.push("--user-data-dir=${places.work()}/chrome")
     cmd.args.push("http://127.0.0.1:$port/")
     std.sys.spawn_io(cmd, pipes(.Null, move .Null, move .Null)) catch {
         std.sys.IoError { kind, .. } => fail Stop { message: "cannot start $CHROME: $kind" },
@@ -98,11 +97,11 @@ priv fn look_at(state: std.sync.Shared<std.sync.Mutex<Batch>>, opened: u64, time
 }
 
 /// Draws everything waiting in `state`, replacing the browser when a scene hangs it.
-priv fn draw_batch(places: Places, plan: Plan, state: std.sync.Shared<std.sync.Mutex<Batch>>)
+priv fn draw_batch(places: Places, plan: Plan, port: u16, state: std.sync.Shared<std.sync.Mutex<Batch>>)
     needs { std.sys.Process, std.sys.Fs, std.sys.Clock, std.sys.Stdio } fails { Stop }
 {
     loop {
-        let chrome = open_chrome(places, plan.port)?
+        let chrome = open_chrome(places, port)?
         let opened = std.sys.Clock.now()
         let seen = Watch.Busy
         while seen is .Busy {
@@ -134,8 +133,11 @@ priv fn shelves_of(places: Places, plan: Plan, page: str) -> Vec<(str, str)> {
 
 pub fn capture(places: Places, plan: Plan) -> Tally needs { std.sys.Host, std.tasks.Tasks } fails { Stop } {
     let page = build_page(places, plan.side, false)?
-    let listener = http.listen(plan.port) catch {
-        std.sys.IoError { kind, .. } => fail Stop { message: "cannot listen on 127.0.0.1:${plan.port} ($kind): is another capture running? Pass --port" },
+    let listener = http.listen(0) catch { std.sys.IoError { kind, .. } => fail Stop { message: "cannot listen on 127.0.0.1: $kind" } }
+    let port = std.sys.Net.local_port(listener) ?? 0
+    if port == 0 {
+        std.sys.Net.close(move listener) ?? ()
+        fail Stop { message: "the page server has no port" }
     }
     let state = std.sync.Shared.new_mutex<Batch>(Batch { places: places.clone(), side: plan.side.clone(), shelves: shelves_of(places, plan, page) })
     defer std.sync.Shared.release_mutex(move state)
@@ -162,7 +164,7 @@ pub fn capture(places: Places, plan: Plan) -> Tally needs { std.sys.Host, std.ta
             }
         }
         let drawn: std.Result<(), str> = try {
-            run_batches(places, plan, state)?
+            run_batches(places, plan, port, state)?
             .Ok(())
         } catch { Stop { message } => .Err(message.clone()) }
         std.sync.Shared.with(stopping, { flag => flag.store(1, .Relaxed) })
@@ -174,7 +176,7 @@ pub fn capture(places: Places, plan: Plan) -> Tally needs { std.sys.Host, std.ta
     std.sync.Shared.with_mutex(state, { mut batch => Tally { saved: batch.saved, failed: batch.failed } })
 }
 
-priv fn run_batches(places: Places, plan: Plan, state: std.sync.Shared<std.sync.Mutex<Batch>>)
+priv fn run_batches(places: Places, plan: Plan, port: u16, state: std.sync.Shared<std.sync.Mutex<Batch>>)
     needs { std.sys.Process, std.sys.Fs, std.sys.Clock, std.sys.Stdio } fails { Stop }
 {
     let at: u64 = 0
@@ -185,7 +187,7 @@ priv fn run_batches(places: Places, plan: Plan, state: std.sync.Shared<std.sync.
         let waiting = plan.scenes.slice(at, end)
         std.sync.Shared.with_mutex(state, { mut batch => batch.waiting = waiting.clone() })
         let drawn: std.Result<(), str> = try {
-            draw_batch(places, plan, state)?
+            draw_batch(places, plan, port, state)?
             .Ok(())
         } catch { Stop { message } => .Err(message.clone()) }
         give_back(move helper)

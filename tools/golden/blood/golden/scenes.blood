@@ -11,7 +11,7 @@ pub struct Scene {
 
 /// Runs `page/build.ts`. `list` skips the page and only writes `scenes.json`.
 pub fn build_page(places: Places, side: str, list: bool) -> str needs { std.sys.Process } fails { Stop } {
-    let out = "${places.out}/${if list { "list" } else { "page/$side" }}"
+    let out = "${places.work()}/${if list { "list" } else { "page/$side" }}"
     let cmd = std.sys.command("bun")
     cmd.args.push("page/build.ts")
     cmd.args.push("--root")
