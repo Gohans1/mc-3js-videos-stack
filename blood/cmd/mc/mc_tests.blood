@@ -36,5 +36,9 @@ test "a ported command that is not built, or built from other source, says what 
         write_stamp(root, "ci", take_stamp(root, "blood/cmd/ci"))?
         std.sys.write_text("$root/blood/cmd/ci/main.blood", "new")?
         assert said(root, root, "ci") == (1, "built before the source changed: ci; run: mc blood build ci")
+        std.sys.write_text("$root/package.json", "{}")?
+        assert said(root, root, "fresh") == (2, "unknown command: fresh (`mc help` lists them)")
+        std.sys.write_text("$root/blood/cmd/mc/routes.blood", "new")?
+        assert said(root, root, "fresh").1.ends_with("which may know it: mc blood build mc")
     }
 }

@@ -9,7 +9,7 @@ priv fn script(dir: str, name: str) -> Option<str> needs { std.sys.Fs } fails { 
     let path = js.path.join(dir, "package.json")
     try {
         let doc = std.json.Cursor.new(std.bytes.of_str(std.sys.Fs.read_text(path)?))
-        doc.field("scripts")?.opt_str(name)?
+        if doc.opt_field("scripts")? is .Some(scripts) { scripts.opt_str(name)? } else { .None }
     } catch {
         std.sys.IoError { kind: .NotFound, .. } => .None,
         std.sys.IoError { kind, .. } => fail stop("cannot read $path: $kind"),

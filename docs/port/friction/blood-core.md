@@ -39,10 +39,11 @@ Blood 0.0.22 (#bf91a928), Windows 11, 20 threads, `BLOOD_JOBS=4`. Newest last.
 - The message is exact, but `extern service X default X` would let `main` read like every other function.
 - Did instead: `provide { proc.Kernel } { .. }` inside `main`.
 
-## 5. Not a problem: `.to_owned()` on a returned slice
+## 5. The hint for `.to_owned()` ends with advice that does not fit a returned slice
 
-- `fn head(rest: str, n: u64) -> str { rest[..n].to_owned() }` is refused, and the compiler's hint names `.clone()`, which is right.
-- An earlier version of this entry said the hint led to a refused `return rest[..n]`. That was a misreading. Do not report it.
+- Reproduction: `fn head(rest: str, n: u64) -> str { rest[..n].to_owned() }`
+- Refused with `no method .to_owned on str`. The hint is right first ("use `.clone()` to duplicate `str`") and then adds "or omit it when no copy is needed". Here leaving it out is refused too, with `view_escapes`.
+- An earlier version of this entry said the hint never named `.clone()`. That was wrong. This is a wish, not a bug.
 
 ## 6. `std.sys.cwd()` needs a foreign-call capability
 
@@ -155,16 +156,25 @@ Blood 0.0.22 (#bf91a928), Windows 11, 20 threads, `BLOOD_JOBS=4`. Newest last.
 
 ## 20. `std.sys.Env` cannot be used inside a task
 
-- A function that `needs { std.sys.Env }` cannot be called from `std.tasks.par_map` or a fork: `std.sys.Env` is not shareable. `files.with_lock` reads the environment for the lock folder, so tests that let several tasks wait for one lock had to start programs instead.
-- Unproven: no minimal reproduction yet.
+- Reproduction:
 
-## 21. A closure parameter's type cannot name which failures it has
+  ```blood
+  fn read(name: str) -> str needs { std.sys.Env } { std.sys.Env.var(name) ?? "" }
+  fn all(names: Vec<str>) -> Vec<str> needs { std.sys.Env, std.tasks.Tasks } { std.tasks.par_map(names, { name => read(name) }) }
+  ```
 
-- `body: || -> R fails E` works for one generic `E`. A list, `fails { std.sys.IoError, Stop }`, is refused in a closure type, though it is accepted for a function.
-- Unproven: no minimal reproduction yet.
+  Refused: "`std.sys.Env` cannot be captured by a `par_map` / parallel task closure because `std.sys.Env` is not `Shareable`". The message is clear.
+- Reading the environment is safe from several threads, so the service could be shareable. `files.with_lock` reads it for the lock folder, so no task can call it.
+- Did instead: tests that need several waiters start several programs.
+
+## 21. A closure's type cannot list which failures it has
+
+- Reproduction: `fn with(body: || -> u64 fails { std.sys.IoError, Stop }) -> u64 fails { std.sys.IoError, Stop } { body()? }`
+- Refused with `syntax_error: a closure type forwards fails E`, although a function may list failures the same way.
+- Did instead: one generic failure `E`, and callers wrap their failures in one type.
 
 ## 22. A syntax error anywhere in the workspace stops the build of every program
 
-- `blood build ledger.main` fails when an unrelated package under `packages/` has a syntax error, although `ledger` does not import it. In a shared checkout one unfinished file stops everyone.
-- Expected: only the packages the entry reaches are read.
-- Unproven: no minimal reproduction yet.
+- Reproduction: a workspace with members `good` and `broken`, where `good` does not import `broken`, and `broken/main.blood` holds `pub fn main( -> u8 { 0 }`. `blood build good.main` is refused with the error in `broken`. With a type error in `broken` instead of a syntax error, `good` builds.
+- In a shared checkout one unfinished file stops everyone.
+- Expected: only the packages the entry reaches have to parse.

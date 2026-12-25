@@ -10,7 +10,7 @@ For a worker moving TypeScript, `.mjs` or Python of this repository to Blood 0.0
 4. Add a row to `routes()` in `blood/cmd/mc/routes.blood`: `Route { name: "voice:gen", program: "voice", lead: ["gen"] }`.
 5. Point every `package.json` script of the command at `dist/bin/mc.exe <name>`: the root one, and for a film command `templates/real-film/package.json` (`../../dist/bin/mc.exe <name>`). `git grep <old file>` finds the rest: `packages/live-studio/init.mjs` and test fixtures write film scripts too.
 6. Run `mc blood build <area> mc`. Without `mc` in it, `mc` does not know the new route and says so.
-7. Run `mc parity --cases <file> <command>`: it runs the old command in the original and the new one here and prints the first line that differs in output, error output or exit code. Use it for guarded commands (`find`, `check`, `at` and the rest) too: the guard refuses to pipe or save their output, and `parity` needs neither. The original is read only, so compare a command that writes files in two throwaway films instead.
+7. Run `mc parity --cases <file> <command>`: it runs the old command in the original and the new one here and prints the first line that differs in output, error output or exit code. Use it for guarded commands (`find`, `check`, `at` and the rest) too: the guard refuses to pipe or save their output, and `parity` needs neither. The original is read only, so compare a command that writes files in two throwaway films instead. If the command prints repository files that the port has changed since, make a copy of this checkout with the old scripts in it and pass it as `--original`. When an answer differs on purpose, say so in the commit.
 8. In the same commit delete the old file, its `.d.mts` and its ported test, then run `mc ledger removed <old files> --by <new file>` and `mc ledger sync --category <yours>`. If something else still imports the old file, leave it, and note who in the ledger row.
 9. Update what describes the command: `packages/live-studio/help.mjs`, `packages/live-studio/src/cli-catalog.ts` (its `target` and flags), the skills and `lessons/`. A new command needs a row in both.
 
@@ -114,6 +114,21 @@ Add a library when a second package needs it, not before.
 
 ## Main program
 
+`blood/cmd/hello/package.blood`:
+
+```blood
+/// `mc hello`: greets.
+Package {
+    name: "hello"
+    entry: "hello.main"
+    deps: [
+        Dep { name: "args", source: .Path { path: "../../lib/args" } },
+    ]
+}
+```
+
+A dependency on `proc` or `gpu_lock` also needs `allow_ffi: true`. `blood/cmd/hello/main.blood`:
+
 ```blood
 /// `mc hello <name>`.
 namespace hello
@@ -125,11 +140,11 @@ const HELP: str = """
 
 priv fn run(argv: Vec<str>) -> str needs { std.sys.Fs, std.sys.Process } fails { args.Halt } {
     let given = args.read(args.Rules { help: HELP, options: ["--loud"], words: .Some(1) }, argv)?
-    let .Some(name) = given.words.get_cloned(0) else { fail args.wrong("who?") }
+    let .Some(name) = given.words.get_view(0) else { fail args.wrong("who?") }
     "Hello $name${if given.has("--loud") { "!" } else { "" }}\n"
 }
 
-pub fn main() -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
     try {
         std.sys.Stdio.write_out(run(std.os.args())?)?
         0
@@ -192,5 +207,5 @@ Each category has its own file in `docs/port/ledger`, so workers do not collide.
 
 | Command | Before | After |
 | --- | --- | --- |
-| `skills` (reads files), 97 cases | 126 ms | 17 ms, all identical |
+| `skills` (reads files), 97 cases | 126 ms | 17 ms, 96 identical. `skills -- --json` differs on purpose: a word after `--` is no option, and the old one read it as one |
 | `ci` (starts three programs), 14 cases | 340-559 ms | 106-291 ms, identical but for Bun's own times |

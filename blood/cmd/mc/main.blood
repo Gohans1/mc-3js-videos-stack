@@ -17,12 +17,15 @@ pub struct Stop {
 
 priv fn stop(message: str) -> Stop { Stop { message: message.clone() } }
 
+priv fn is_built(root: str, name: str) -> bool needs { std.sys.Fs } {
+    try { std.sys.Fs.exists(std.path.join(root, "dist/bin/$name.exe"))? } catch { std.sys.IoError { .. } => false }
+}
+
 /// Refuses a program whose source changed after it was built: it would answer with old code.
 priv fn need_current(root: str, program: str) needs { std.sys.Fs } fails { Stop } {
     let stale: Vec<str> = []
     for name in ["mc", program.clone()] {
-        let built = try { std.sys.Fs.exists(std.path.join(root, "dist/bin/$name.exe"))? } catch { std.sys.IoError { .. } => false }
-        if !built { fail stop("$name is not built yet; run: mc blood build $name") }
+        if !is_built(root, name) { fail stop("$name is not built yet; run: mc blood build $name") }
         if !is_current(root, name) { stale.push(name.clone()) }
     }
     if stale.is_empty() { return }
@@ -41,7 +44,10 @@ priv fn dispatch(root: str, here: str, name: str, rest: Vec<str>) -> u8
         program = std.path.join(root, "dist/bin/${row.program}.exe")
         args = row.lead.clone()
     } else {
-        let .Some(line) = script(dir, name)? else { fail Stop { message: "unknown command: $name (`mc help` lists them)", code: 2 } }
+        let .Some(line) = script(dir, name)? else {
+            let newer = if is_built(root, "mc") && !is_current(root, "mc") { "; mc is older than its source, which may know it: mc blood build mc" } else { "" }
+            fail Stop { message: "unknown command: $name (`mc help` lists them)$newer", code: 2 }
+        }
         if line.contains("dist/bin/mc.exe") {
             fail stop("package.json sends $name to Blood, but this mc has no route for it; run: mc blood build mc")
         }
