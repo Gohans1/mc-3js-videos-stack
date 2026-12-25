@@ -1,7 +1,7 @@
 import { mulberry32 } from "film-stage/random";
 import * as THREE from "three";
 
-import { type AreaSpec, type Daylight, OUTSIDE, Stage } from "../area";
+import { type AreaSpec, type BuildOptions, OUTSIDE, Stage } from "../area";
 import type { Kit } from "../kit";
 import { model } from "../models";
 import { plateKey } from "../prints";
@@ -37,7 +37,7 @@ export const APRON_SPEC: AreaSpec = {
   },
 };
 
-export async function apron(renderer: THREE.WebGLRenderer, opts: { baked?: boolean; daylight?: Daylight } = {}) {
+export async function apron(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}) {
   const stage = new Stage();
   terminalFront(stage.kit, false);
   await airside(stage, renderer);

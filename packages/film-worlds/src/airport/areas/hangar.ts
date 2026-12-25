@@ -1,6 +1,6 @@
 import * as THREE from "three";
 
-import { type AreaSpec, type Daylight, OUTSIDE, Stage } from "../area";
+import { type AreaSpec, type BuildOptions, OUTSIDE, Stage } from "../area";
 import type { Kit } from "../kit";
 import { model } from "../models";
 import { drawnKey, plateKey } from "../prints";
@@ -29,6 +29,7 @@ export const HANGAR_SPEC: AreaSpec = {
   near: 0.1,
   far: 1500,
   exposure: { day: 1.4, sunset: 1.35, night: 1.4 },
+  dark: 2.2,
   outside: {
     day: { ...OUTSIDE.day, haze: { colour: "#b9c6d2", density: 0.0009 } },
     sunset: { ...OUTSIDE.sunset, haze: { colour: "#c98f6a", density: 0.0014 } },
@@ -38,7 +39,7 @@ export const HANGAR_SPEC: AreaSpec = {
 
 const { half: W, depth: D, height: H, door: DH, plane: [PX, PZ] } = HANGAR;
 
-export async function hangar(renderer: THREE.WebGLRenderer, opts: { baked?: boolean; daylight?: Daylight } = {}) {
+export async function hangar(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}) {
   const stage = new Stage();
   const k = stage.kit;
   shell(k);
@@ -127,7 +128,7 @@ function roof(k: Kit) {
   }
   for (let x = -19.5; x < W; x += 6.5) for (let z = 4.4; z < D; z += 7.9) {
     k.lathe("alu#c4c7c9", [[0.12, 0.3], [0.2, 0.26], [0.3, 0.02], [0.31, 0], [0.29, 0], [0.2, 0.2]], x, H - 0.4, z, { sides: 28 });
-    k.cyl("glow210#fff4e4", 0.2, 0.01, x, H - 0.37, z, { sides: 24 });
+    k.cyl("room210#fff4e4", 0.2, 0.01, x, H - 0.37, z, { sides: 24 });
     k.cyl("steel", 0.008, 0.9, x, H - 0.1, z, { sides: 6 });
   }
   for (const s of [-1, 1]) k.box("paint#d8a512", 0.3, 0.5, D - 2, s * (W - 0.9), H - 1.6, D / 2, { bevel: 0.01 });
@@ -185,7 +186,7 @@ function workshop(k: Kit) {
         const l = 0.16 + ((n * 7) % 5) * 0.05;
         k.box(n % 3 ? "chrome" : "plastic#a81b1b", 0.022, l, 0.012, -1 + n * 0.2, 2.08 - l, -0.395, { bevel: 0.003 });
       }
-      k.box("glow24#fff4e4", 1.8, 0.03, 0.08, 0, 2.34, -0.2, { bevel: 0 });
+      k.box("room24#fff4e4", 1.8, 0.03, 0.08, 0, 2.34, -0.2, { bevel: 0 });
       k.box("alu#c4c7c9", 1.9, 0.05, 0.16, 0, 2.37, -0.2, { bevel: 0.006 });
     });
     k.at(-4.6, 0.92, 0.1, 0.4, () => clipboard(k, 3));
@@ -250,7 +251,7 @@ function glassOffice(k: Kit) {
     k.box("paint#d9dad5", 8.4, 0.16, 5.6, 0, 2.75, 0.2, { bevel: 0.02 });
     k.floor("carpet#4b5661", -4, -2.4, 4, 2.8, 0.006);
     for (const x of [-2, 2]) {
-      k.box("glow12#f4f7ff", 1.2, 0.02, 0.3, x, 2.72, 0, { bevel: 0 });
+      k.box("room12#f4f7ff", 1.2, 0.02, 0.3, x, 2.72, 0, { bevel: 0 });
       k.at(x, 0, -0.9, Math.PI, () => workDesk(k, 1.7));
       k.at(x, 0.74, -1, Math.PI, () => monitor(k, plateKey(["WORK ORDERS", "VX-NWB  C CHECK", "DAY 4 OF 12"], 0.531, 0.299, "#23364d", "#dfe6ee")));
       k.at(x + 0.1, 0, 0.1, Math.PI / 2, () => taskChair(k));

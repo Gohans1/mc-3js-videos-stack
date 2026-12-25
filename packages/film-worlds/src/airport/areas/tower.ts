@@ -1,6 +1,6 @@
 import * as THREE from "three";
 
-import { type Area, type AreaSpec, type Daylight, type SkyLight, Stage } from "../area";
+import { type Area, type AreaSpec, type BuildOptions, type Daylight, type SkyLight, Stage } from "../area";
 import type { Kit } from "../kit";
 import { drawnKey } from "../prints";
 import { screen, text } from "../signs";
@@ -31,7 +31,7 @@ const step = (Math.PI * 2) / CAB.sides;
 const toward = (k: Kit, a: number, draw: () => void) => k.at(0, 0, 0, a, draw);
 const RUNWAY_SIDE = -Math.PI / 2;
 
-export async function towerCab(renderer: THREE.WebGLRenderer, opts: { baked?: boolean; daylight?: Daylight } = {}): Promise<Area> {
+export async function towerCab(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}): Promise<Area> {
   const stage = new Stage();
   airfield(stage, opts.daylight).position.set(-TOWER.x, -CAB.height, -TOWER.z);
   await plant(stage, renderer, RUNWAY_TREES.map(([x, y, z, h]) => [x - TOWER.x, y - CAB.height, z - TOWER.z, h] as const));

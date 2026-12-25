@@ -1,7 +1,7 @@
 import { fbm } from "film-stage/random";
 import * as THREE from "three";
 
-import { type Area, type AreaSpec, type Daylight, OUTSIDE, Stage } from "../area";
+import { type Area, type AreaSpec, type BuildOptions, type Daylight, OUTSIDE, Stage } from "../area";
 import type { Kit } from "../kit";
 import { airliner } from "../things/aircraft";
 import * as F from "../things/airfield";
@@ -28,7 +28,7 @@ export const RUNWAY_SPEC: AreaSpec = {
 
 const { length: L, edge, taxiway: X, taxiwayHalf: W, hold: HOLD } = F.RUNWAY;
 
-export async function runway(renderer: THREE.WebGLRenderer, opts: { baked?: boolean; daylight?: Daylight } = {}): Promise<Area> {
+export async function runway(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}): Promise<Area> {
   const stage = new Stage();
   airfield(stage, opts.daylight);
   await plant(stage, renderer, RUNWAY_TREES);

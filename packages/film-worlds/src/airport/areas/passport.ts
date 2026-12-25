@@ -1,6 +1,6 @@
 import type * as THREE from "three";
 
-import { type AreaSpec, type Daylight, Stage } from "../area";
+import { type AreaSpec, type BuildOptions, Stage } from "../area";
 import { AIRLINE } from "../flights";
 import type { Kit } from "../kit";
 import { panel, pictogram, text } from "../signs";
@@ -25,7 +25,7 @@ const { width: W, depth: D, ceiling: H, line: Z } = PASSPORT;
 export const boothX = (i: number) => PASSPORT.firstBooth + i * BOOTH.pitch;
 export const gateX = (i: number) => PASSPORT.firstGate + i * EGATE.pitch;
 
-export async function passportControl(renderer: THREE.WebGLRenderer, opts: { baked?: boolean; daylight?: Daylight } = {}) {
+export async function passportControl(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}) {
   terminalPrints();
   const stage = new Stage();
   const k = stage.kit;

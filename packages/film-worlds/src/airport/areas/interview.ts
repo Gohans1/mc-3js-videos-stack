@@ -1,6 +1,6 @@
 import type * as THREE from "three";
 
-import { type AreaSpec, type Daylight, Stage } from "../area";
+import { type AreaSpec, type BuildOptions, Stage } from "../area";
 import type { Kit } from "../kit";
 import { drawnKey } from "../prints";
 import { screen, text } from "../signs";
@@ -23,7 +23,7 @@ export const INTERVIEW_SPEC: AreaSpec = {
 
 const { width: W, depth: D, height: H, table: [TX, TZ] } = INTERVIEW;
 
-export async function interviewRoom(renderer: THREE.WebGLRenderer, opts: { baked?: boolean; daylight?: Daylight } = {}) {
+export async function interviewRoom(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}) {
   const stage = new Stage();
   const k = stage.kit;
   shell(k);

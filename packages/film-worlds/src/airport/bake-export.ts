@@ -31,7 +31,7 @@ export function packForBake(targets: readonly THREE.Mesh[], occluders: readonly 
   };
   for (const m of targets) {
     const material = m.material as THREE.MeshStandardMaterial;
-    const radiance = Number(/^(?:glow|mood)([\d.]+)$/.exec(m.name)?.[1] ?? material.userData.gives ?? 0);
+    const radiance = Number(/^(?:glow|mood|room)([\d.]+)$/.exec(m.name)?.[1] ?? material.userData.gives ?? 0);
     if (radiance) add(m.name, "lamp", m.geometry, null, new THREE.Color(1, 1, 1), radiance);
     else if (!material.transparent) add(m.name, "target", m.geometry, null, new THREE.Color(1, 1, 1), 0);
   }

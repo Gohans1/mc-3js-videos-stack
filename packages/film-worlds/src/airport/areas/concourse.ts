@@ -1,7 +1,7 @@
 import { mulberry32 } from "film-stage/random";
 import * as THREE from "three";
 
-import { type AreaSpec, type Daylight, OUTSIDE, Stage } from "../area";
+import { type AreaSpec, type BuildOptions, OUTSIDE, Stage } from "../area";
 import { AIRLINE, DEPARTURES, flightTable } from "../flights";
 import type { Kit } from "../kit";
 import { model } from "../models";
@@ -55,7 +55,7 @@ const WELL = { x0: 11.34, x1: 15.1, z0: S0 + 1.3, z1: S0 + 11.6 } as const;
 const PLANES = [-15, 27, 69] as const;
 const NOSE = -15;
 
-export async function concourse(renderer: THREE.WebGLRenderer, opts: { baked?: boolean; daylight?: Daylight } = {}) {
+export async function concourse(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}) {
   terminalPrints();
   const stage = new Stage();
   const k = stage.kit;

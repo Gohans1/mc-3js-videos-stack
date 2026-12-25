@@ -1,6 +1,6 @@
 import * as THREE from "three";
 
-import { type AreaSpec, type Daylight, OUTSIDE, Stage } from "../area";
+import { type AreaSpec, type BuildOptions, OUTSIDE, Stage } from "../area";
 import { airlineMark } from "../flights";
 import type { Kit } from "../kit";
 import { drawnKey, plateKey } from "../prints";
@@ -26,7 +26,7 @@ const GROUND = -DOORS.l1.y0;
 const PANEL = "laminate#d9d8d1";
 const STEEL = "paint#8d9498";
 
-export async function jetway(renderer: THREE.WebGLRenderer, opts: { baked?: boolean; daylight?: Daylight } = {}) {
+export async function jetway(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}) {
   const stage = new Stage();
   const k = stage.kit;
   gate(k);

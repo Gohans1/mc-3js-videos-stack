@@ -9,6 +9,12 @@ import { loadMaterials, type MaterialSet } from "./materials";
 
 export type Daylight = "day" | "sunset" | "night";
 
+export interface BuildOptions {
+  baked?: boolean;
+  daylight?: Daylight;
+  lampsOff?: boolean;
+}
+
 export interface SkyLight {
   sky?: { file: string; strength: number };
   sun?: { irradiance: number; colour: [number, number, number]; to: [number, number, number] };
@@ -34,6 +40,7 @@ export interface AreaSpec {
   far?: number;
   spacing?: number;
   exposure: number | Record<Daylight, number>;
+  dark?: number;
   live?: { centre: [number, number, number]; radius: number };
   outside: Partial<Record<Daylight, SkyLight>>;
 }
@@ -95,13 +102,14 @@ export class Stage {
     this.ticks.push(update);
   }
 
-  async finish(renderer: THREE.WebGLRenderer, spec: AreaSpec, opts: { baked?: boolean; daylight?: Daylight } = {}): Promise<Area> {
+  async finish(renderer: THREE.WebGLRenderer, spec: AreaSpec, opts: BuildOptions = {}): Promise<Area> {
     const group = new THREE.Group();
     group.name = spec.name;
     const looseKeys = new Set([...this.movable, ...this.repeated].flatMap((m) => m.kit.keys));
-    const daylight = opts.daylight ?? "day";
+    const lampsOff = Boolean(opts.lampsOff && spec.dark);
+    const daylight = opts.daylight && spec.outside[opts.daylight] ? opts.daylight : "day";
     const mood = spec.outside[daylight]?.mood;
-    const [fixedSet, looseSet] = await Promise.all([loadMaterials(this.kit.keys, mood), loadMaterials(looseKeys, mood)]);
+    const [fixedSet, looseSet] = await Promise.all([loadMaterials(this.kit.keys, mood, lampsOff), loadMaterials(looseKeys, mood, lampsOff)]);
     const fixed = this.kit.build(fixedSet.get);
     for (const { kit, group: g } of this.movable) for (const mesh of kit.build(looseSet.get)) g.add(mesh);
     for (const mesh of fixed) group.add(mesh);
@@ -125,11 +133,11 @@ export class Stage {
       this.loose.add(thing);
       return thing;
     });
-    const light = opts.baked === false ? null : await attachBakedLight(renderer, spec.name, fixed, daylight === "day" ? "" : `-${daylight}`);
+    const light = opts.baked === false ? null : await attachBakedLight(renderer, spec.name, fixed, lampsOff ? "-dark" : daylight === "day" ? "" : `-${daylight}`);
     for (const mesh of fixed) if (mesh.name.startsWith("glass")) mesh.renderOrder = 5;
     return {
       ...spec,
-      exposure: typeof spec.exposure === "number" ? spec.exposure : spec.exposure[daylight],
+      exposure: lampsOff ? spec.dark! : typeof spec.exposure === "number" ? spec.exposure : spec.exposure[daylight],
       daylight,
       mean: spec.live ? undefined : light?.mean,
       group,

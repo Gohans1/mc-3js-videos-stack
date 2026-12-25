@@ -1,6 +1,6 @@
 import * as THREE from "three";
 
-import { type AreaSpec, type Daylight, OUTSIDE, Stage } from "../area";
+import { type AreaSpec, type BuildOptions, OUTSIDE, Stage } from "../area";
 import { AIRLINE, airlineMark, DEPARTURES, flightTable } from "../flights";
 import type { Kit } from "../kit";
 import { scannedBag } from "../models";
@@ -30,7 +30,7 @@ export const CHECKIN_SPEC: AreaSpec = {
 const { width: W, depth: D, truss: T, roof: R, deskZ: Z } = CHECKIN;
 const deskX = (i: number) => W / 2 + (i - (CHECKIN.desks - 1) / 2) * DESK.pitch;
 
-export async function checkin(renderer: THREE.WebGLRenderer, opts: { baked?: boolean; daylight?: Daylight } = {}) {
+export async function checkin(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}) {
   terminalPrints();
   const stage = new Stage();
   const k = stage.kit;

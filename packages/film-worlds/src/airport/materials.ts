@@ -126,11 +126,11 @@ export type MaterialSet = {
   dispose: () => void;
 };
 
-export async function loadMaterials(keys: Iterable<string>, mood: readonly [number, number, number] = WHITE): Promise<MaterialSet> {
+export async function loadMaterials(keys: Iterable<string>, mood: readonly [number, number, number] = WHITE, lampsOff = false): Promise<MaterialSet> {
   const made = new Map<string, THREE.Material>();
   await Promise.all(
     [...new Set(keys)].map(async (key) => {
-      made.set(key, await makeMaterial(key, mood));
+      made.set(key, await makeMaterial(key, lampsOff ? OFF : mood, lampsOff));
     }),
   );
   return {
@@ -399,6 +399,7 @@ function applyMowing(material: THREE.MeshStandardMaterial, width: number) {
 }
 
 const WHITE = [1, 1, 1] as const;
+const OFF = [0, 0, 0] as const;
 
 function lightLamp(m: THREE.MeshBasicMaterial, radiance: THREE.Color) {
   m.userData.radiance = radiance;
@@ -406,10 +407,10 @@ function lightLamp(m: THREE.MeshBasicMaterial, radiance: THREE.Color) {
   m.color.copy(radiance).multiplyScalar(Math.min(1, LAMP_DRAWN / Math.max(peak, 1e-6)));
 }
 
-async function makeMaterial(key: string, mood: readonly [number, number, number]): Promise<THREE.Material> {
-  const lamp = /^(glow|mood)([\d.]+)$/.exec(key);
+async function makeMaterial(key: string, mood: readonly [number, number, number], lampsOff: boolean): Promise<THREE.Material> {
+  const lamp = /^(glow|mood|room)([\d.]+)$/.exec(key);
   if (lamp) {
-    const power = (lamp[1] === "mood" ? mood : WHITE).map((v) => v * Number(lamp[2])) as [number, number, number];
+    const power = (lamp[1] === "mood" ? mood : lamp[1] === "room" && lampsOff ? OFF : WHITE).map((v) => v * Number(lamp[2])) as [number, number, number];
     if (!Math.max(...power)) return new THREE.MeshStandardMaterial({ vertexColors: true, name: key, color: "#d9d9d6", roughness: 0.45 });
     const m = new THREE.MeshBasicMaterial({ vertexColors: true, name: key });
     lightLamp(m, new THREE.Color(...power));
@@ -431,7 +432,7 @@ async function makeMaterial(key: string, mood: readonly [number, number, number]
   if (key in STAINS) return makeStain(key);
   if (key.startsWith("print_")) return makePrint(key);
   const s = SURFACES[key];
-  if (!s) throw new Error(`airport: no material "${key}" (${Object.keys(SURFACES).join(", ")}, glass, glassDark, wrap, mesh, glow<n>, mood<n>)`);
+  if (!s) throw new Error(`airport: no material "${key}" (${Object.keys(SURFACES).join(", ")}, glass, glassDark, wrap, mesh, glow<n>, mood<n>, room<n>)`);
   const [map, normalMap, roughnessMap] = await Promise.all([
     s.colour ? texture(s.colour, s.tile, true) : null,
     s.normal ? texture(s.normal, s.tile) : null,

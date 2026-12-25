@@ -1,6 +1,6 @@
 import type * as THREE from "three";
 
-import { type Area, type AreaSpec, type Daylight, OUTSIDE, type SkyLight, Stage } from "../area";
+import { type Area, type AreaSpec, type BuildOptions, type Daylight, OUTSIDE, type SkyLight, Stage } from "../area";
 import type { Kit } from "../kit";
 import { car, model } from "../models";
 import { plateKey } from "../prints";
@@ -25,7 +25,7 @@ export const HOUSE_SPEC: AreaSpec = {
   outside,
 };
 
-export async function houseFront(renderer: THREE.WebGLRenderer, opts: { baked?: boolean; daylight?: Daylight } = {}): Promise<Area> {
+export async function houseFront(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}): Promise<Area> {
   const stage = new Stage();
   const k = stage.kit;
   ground(k);

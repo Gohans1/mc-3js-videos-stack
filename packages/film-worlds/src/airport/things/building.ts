@@ -5,18 +5,18 @@ import type { Kit } from "../kit";
 export function linearLamp(k: Kit, length: number, x: number, y: number, z: number, along: "x" | "z", radiance = 14, width = 0.09) {
   k.at(x, y, z, along === "x" ? 0 : Math.PI / 2, () => {
     k.box("alu", length, 0.07, width + 0.02, 0, 0.004, 0, { bevel: 0.004 });
-    k.box(`glow${radiance}#fff6ea`, length - 0.02, 0.006, width, 0, 0, 0, { bevel: 0 });
+    k.box(`room${radiance}#fff6ea`, length - 0.02, 0.006, width, 0, 0, 0, { bevel: 0 });
   });
 }
 
 export function panelLamp(k: Kit, w: number, l: number, x: number, y: number, z: number, radiance = 9) {
   k.box("paint#e8e8e4", w + 0.04, 0.03, l + 0.04, x, y, z, { bevel: 0.006 });
-  k.box(`glow${radiance}#fffaf0`, w - 0.04, 0.006, l - 0.04, x, y - 0.005, z, { bevel: 0 });
+  k.box(`room${radiance}#fffaf0`, w - 0.04, 0.006, l - 0.04, x, y - 0.005, z, { bevel: 0 });
 }
 
 export function downlight(k: Kit, x: number, y: number, z: number, radiance = 30) {
   k.lathe("paint#e6e6e2", [[0.062, 0.03], [0.07, 0], [0.09, 0], [0.09, 0.006], [0.075, 0.03]], x, y - 0.004, z, { sides: 28 });
-  k.cyl(`glow${radiance}#fff1dd`, 0.066, 0.003, x, y - 0.004, z, { sides: 24 });
+  k.cyl(`room${radiance}#fff1dd`, 0.066, 0.003, x, y - 0.004, z, { sides: 24 });
 }
 
 export function serviceDoor(k: Kit, x: number, z: number, opts: { w?: number; h?: number; colour?: string; y?: number; ry?: number; double?: boolean; vision?: boolean } = {}) {

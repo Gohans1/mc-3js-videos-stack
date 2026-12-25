@@ -1,6 +1,6 @@
 import * as THREE from "three";
 
-import { type Area, type AreaSpec, type Daylight, OUTSIDE, type SkyLight, Stage } from "../area";
+import { type Area, type AreaSpec, type BuildOptions, type Daylight, OUTSIDE, type SkyLight, Stage } from "../area";
 import type { Kit } from "../kit";
 import { model } from "../models";
 import { drawnKey } from "../prints";
@@ -29,12 +29,13 @@ export const DEN_SPEC: AreaSpec = {
   eye: [2, 1.4, 2.4],
   spacing: 0.75,
   exposure: { day: 1.9, sunset: 2.1, night: 2.4 },
+  dark: 3.4,
   outside,
 };
 
 const { width: W, depth: D, height: H } = DEN;
 
-export async function den(renderer: THREE.WebGLRenderer, opts: { baked?: boolean; daylight?: Daylight } = {}): Promise<Area> {
+export async function den(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}): Promise<Area> {
   const stage = new Stage();
   shell(stage.kit);
   street(stage.kit);

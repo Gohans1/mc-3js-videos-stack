@@ -1,6 +1,6 @@
 import type * as THREE from "three";
 
-import { type Area, type AreaSpec, type Daylight, OUTSIDE, type SkyLight, Stage } from "../area";
+import { type Area, type AreaSpec, type BuildOptions, type Daylight, OUTSIDE, type SkyLight, Stage } from "../area";
 import { aerial } from "../things/aerial";
 
 const HAZE: Record<Daylight, { colour: string; density: number }> = {
@@ -21,7 +21,7 @@ export const COAST_SPEC: AreaSpec = {
   outside: Object.fromEntries(Object.entries(OUTSIDE).map(([d, sky]) => [d, { ...sky, haze: HAZE[d as Daylight] }])) as Record<Daylight, SkyLight>,
 };
 
-export async function coastline(renderer: THREE.WebGLRenderer, opts: { baked?: boolean; daylight?: Daylight } = {}): Promise<Area> {
+export async function coastline(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}): Promise<Area> {
   const stage = new Stage();
   const town = await aerial({ day: 0, sunset: 0.35, night: 1 }[opts.daylight ?? "day"]);
   stage.add(town.group);

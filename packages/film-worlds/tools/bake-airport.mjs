@@ -9,9 +9,9 @@ import { unwrap } from "./unwrap-airport.mjs";
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
-  options: { size: { type: "string", default: "4096" }, samples: { type: "string", default: "256" }, times: { type: "string", default: "day,sunset,night" } },
+  options: { size: { type: "string", default: "4096" }, samples: { type: "string", default: "256" }, times: { type: "string", default: "day,sunset,night,dark" } },
 });
-if (!positionals.length) throw new Error("usage: bun bake-airport.mjs <area>... [--size 4096] [--samples 256] [--times day,sunset,night]");
+if (!positionals.length) throw new Error("usage: bun bake-airport.mjs <area>... [--size 4096] [--samples 256] [--times day,sunset,night,dark]");
 const times = values.times.split(",");
 const film = process.cwd();
 const here = dirname(fileURLToPath(import.meta.url));

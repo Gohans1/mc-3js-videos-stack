@@ -1,6 +1,6 @@
 import * as THREE from "three";
 
-import { type Area, type AreaSpec, type Daylight, Stage } from "../area";
+import { type Area, type AreaSpec, type BuildOptions, Stage } from "../area";
 import type { Kit } from "../kit";
 import { plateKey } from "../prints";
 import { shellGeometry } from "../things/luggage";
@@ -20,7 +20,7 @@ const { half: X, length: L, height: H, aisle: A, bed: B } = BUNK;
 const ROOF: readonly (readonly [number, number])[] = [[0, H], [0.55, H - 0.02], [1.05, H - 0.12], [1.45, H - 0.32], [1.75, H - 0.6], [X, H - 0.92], [X, 0]];
 const LINING = "paint#d9d6cc";
 
-export async function bunk(renderer: THREE.WebGLRenderer, opts: { baked?: boolean; daylight?: Daylight } = {}): Promise<Area> {
+export async function bunk(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}): Promise<Area> {
   const stage = new Stage();
   const k = stage.kit;
   shell(k);

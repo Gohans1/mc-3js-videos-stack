@@ -14,7 +14,7 @@ Each shot in `src/timeline/shots.json` has an `area`; `src/world.ts` loads the a
 `buildAirport(renderer, options)` in `src/world.ts`:
 
 - `areas`: the list to load.
-- `daylight`: `"day"`, `"sunset"` or `"night"` for all, or `{ apron: "night", lounge: "sunset" }`. Rooms without a window look the same at every hour.
+- `daylight`: `"day"`, `"sunset"` or `"night"` for all, or `{ apron: "night", lounge: "sunset" }`. Rooms without a window look the same at every hour. `"dark"` is night with the room's own lamps switched off, for den, office, hold, cargo and hangar: what is left comes through windows and doors, from screens and from small indicator lights; bring a torch.
 - `people`: `true` for the staff and passengers that belong to each area, `["checkin"]` for some, `false` to cast your own.
 - `words`: other words on any sign, screen or label, by the exact line drawn now: `{ "Kestrel Bay": "Boston", "NORTHWAY": "SKYLARK" }`.
 
@@ -96,7 +96,7 @@ Fixed things carry baked light. After any change to them the old light is refuse
 bun ../../packages/film-worlds/tools/bake-airport.mjs security baggage --samples 512
 ```
 
-`--times day` bakes daylight only; `--times sunset,night` adds the others later, as long as no fixed thing has changed. Blender gets half the processor threads. People, bags and everything made with `stage.piece` or `stage.add` are lit by probes and need no new bake when they move, though their soft shadow on the floor stays in the light where they stood when it was baked.
+`--times day` bakes daylight only; `--times sunset,night,dark` adds the others later, as long as no fixed thing has changed. Blender gets half the processor threads. People, bags and everything made with `stage.piece` or `stage.add` are lit by probes and need no new bake when they move, though their soft shadow on the floor stays in the light where they stood when it was baked.
 
 ## Rights
 

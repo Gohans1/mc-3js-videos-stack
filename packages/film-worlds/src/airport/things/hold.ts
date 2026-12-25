@@ -160,7 +160,7 @@ export function forwardHold(k: Kit) {
     k.box(TAPE, 3.02, 0.003, 0.05, 0, C - 0.003, a, { bevel: 0.0008 });
     const lamp = (x: number, s: number) => {
       k.cyl("paint#d9d7cd", 0.085, 0.012, x, C - 0.012, s, { sides: 28 });
-      k.geo("glow130#fff0da", new THREE.SphereGeometry(0.055, 20, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2).scale(1, 0.5, 1), new THREE.Matrix4().setPosition(x, C - 0.012, s));
+      k.geo("room130#fff0da", new THREE.SphereGeometry(0.055, 20, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2).scale(1, 0.5, 1), new THREE.Matrix4().setPosition(x, C - 0.012, s));
       for (const t of [0, Math.PI / 2]) k.pipe("steel", Array.from({ length: 9 }, (_, j) => {
         const p = (j / 8) * Math.PI;
         return [x + Math.cos(p) * 0.07 * Math.cos(t), C - 0.012 - Math.sin(p) * 0.045, s + Math.cos(p) * 0.07 * Math.sin(t)] as const;

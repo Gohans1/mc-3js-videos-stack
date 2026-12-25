@@ -1,6 +1,6 @@
 import type * as THREE from "three";
 
-import { type Area, type AreaSpec, type Daylight, OUTSIDE, Stage } from "../area";
+import { type Area, type AreaSpec, type BuildOptions, OUTSIDE, Stage } from "../area";
 import type { Kit } from "../kit";
 import { drawnKey, plateKey } from "../prints";
 import { caseBoard } from "../things/board";
@@ -19,12 +19,13 @@ export const OFFICE_SPEC: AreaSpec = {
   eye: [2.4, 1.5, 3],
   spacing: 0.9,
   exposure: { day: 1.45, sunset: 1.7, night: 1.9 },
+  dark: 3,
   outside: OUTSIDE,
 };
 
 const { width: W, depth: D, height: H } = BUREAU;
 
-export async function office(renderer: THREE.WebGLRenderer, opts: { baked?: boolean; daylight?: Daylight } = {}): Promise<Area> {
+export async function office(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}): Promise<Area> {
   const stage = new Stage();
   const k = stage.kit;
   shell(k);

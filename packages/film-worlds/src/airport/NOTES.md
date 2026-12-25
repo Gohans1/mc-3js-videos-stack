@@ -6,6 +6,7 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 
 - **haze** Haze over distance: colour and density per metre.
 - **mood** Dimmer and tint of the lamps drawn with "mood<n>" keys, such as cabin lighting.
+- **dark** Exposure of the state with the room's lamps off; an area without it has no such state. Off are the lamps drawn with "room<n>" and "mood<n>"; "glow<n>" is what nobody switches: yard lamps, indicators. Its light is baked as `<area>-dark`.
 - **OUTSIDE** Sun and sky shared by every area with windows. x and z follow the site plan: airside is -z.
 - **room** Inside size of the room in its own metres, used to place light probes and fit reflections.
 - **probes** Where people and loose things get their light, when that reaches past the room: a yard or pavement before its doors.

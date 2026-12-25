@@ -1,7 +1,7 @@
 import { fbm, mulberry32 } from "film-stage/random";
 import * as THREE from "three";
 
-import { type Area, type AreaSpec, type Daylight, OUTSIDE, type SkyLight, Stage } from "../area";
+import { type Area, type AreaSpec, type BuildOptions, type Daylight, OUTSIDE, type SkyLight, Stage } from "../area";
 import type { Kit } from "../kit";
 import { model } from "../models";
 import { groundStation, siteTrailer } from "../things/dish";
@@ -38,7 +38,7 @@ export function hillAt(x: number, z: number) {
   return near * THREE.MathUtils.smoothstep(r, 4, 12) - 105 * fall + ridge * 150 * THREE.MathUtils.smoothstep(r, 40, 700) + 34 * THREE.MathUtils.smoothstep(r, 900, 2800);
 }
 
-export async function hilltop(renderer: THREE.WebGLRenderer, opts: { baked?: boolean; daylight?: Daylight } = {}): Promise<Area> {
+export async function hilltop(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}): Promise<Area> {
   const stage = new Stage();
   const k = stage.kit;
   land(k);

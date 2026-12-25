@@ -1,6 +1,6 @@
 import type * as THREE from "three";
 
-import { type Area, type AreaSpec, type Daylight, Stage } from "../area";
+import { type Area, type AreaSpec, type BuildOptions, Stage } from "../area";
 import { DECK_DOOR, flightDeckFrame, flightDeckLeaf, partition } from "../things/cabin";
 import { cruise, displays, type FlightState } from "../things/displays";
 import { DECK, flightDeck, instruments } from "../things/flightdeck";
@@ -16,7 +16,7 @@ export const COCKPIT_SPEC: AreaSpec = {
   outside: CRUISE,
 };
 
-export async function cockpit(renderer: THREE.WebGLRenderer, opts: { baked?: boolean; daylight?: Daylight; state?: (t: number) => FlightState } = {}): Promise<Area> {
+export async function cockpit(renderer: THREE.WebGLRenderer, opts: BuildOptions & { state?: (t: number) => FlightState } = {}): Promise<Area> {
   const stage = new Stage();
   const k = stage.kit;
   const night = opts.daylight === "night";

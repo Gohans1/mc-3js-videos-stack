@@ -1,6 +1,6 @@
 import * as THREE from "three";
 
-import { type Area, type AreaSpec, type Daylight, OUTSIDE, Stage } from "../area";
+import { type Area, type AreaSpec, type BuildOptions, OUTSIDE, Stage } from "../area";
 import type { Kit } from "../kit";
 import { model, truckChassis } from "../models";
 import { drawnKey, plateKey } from "../prints";
@@ -24,6 +24,7 @@ export const CARGO_SPEC: AreaSpec = {
   probes: { min: [0, -1, 0], max: [40, 8, 44] },
   far: 1500,
   exposure: { day: 1, sunset: 1.1, night: 1.25 },
+  dark: 2.2,
   outside: OUTSIDE,
 };
 
@@ -31,7 +32,7 @@ const { width: W, depth: D, height: H, yard: YARD } = CARGO;
 const DOCK = { w: 2.6, h: 2.9 } as const;
 export const CAGE = { x0: 31.5, z0: 21.5, h: 3 } as const;
 
-export async function cargo(renderer: THREE.WebGLRenderer, opts: { baked?: boolean; daylight?: Daylight } = {}): Promise<Area> {
+export async function cargo(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}): Promise<Area> {
   const stage = new Stage();
   const k = stage.kit;
   shell(k);
@@ -112,7 +113,7 @@ function roof(k: Kit) {
     for (const z of [3.2, 9.6, 14.4, 20.4, 26.6]) {
       k.box("alu#c9cccd", 1.24, 0.05, 0.42, x, H - 1.35, z, { bevel: 0.008 });
       for (const s of [-1, 1]) {
-        k.box("glow95#fff8ee", 0.54, 0.006, 0.34, x + s * 0.3, H - 1.354, z, { bevel: 0 });
+        k.box("room95#fff8ee", 0.54, 0.006, 0.34, x + s * 0.3, H - 1.354, z, { bevel: 0 });
         k.cyl("steel", 0.004, 0.78, x + s * 0.5, H - 1.3, z, { sides: 6 });
       }
     }

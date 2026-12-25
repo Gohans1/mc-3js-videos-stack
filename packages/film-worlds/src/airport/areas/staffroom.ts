@@ -1,6 +1,6 @@
 import * as THREE from "three";
 
-import { type AreaSpec, type Daylight, Stage } from "../area";
+import { type AreaSpec, type BuildOptions, Stage } from "../area";
 import { AIRLINE } from "../flights";
 import type { Kit } from "../kit";
 import { drawnKey, plateKey } from "../prints";
@@ -27,7 +27,7 @@ export const STAFF_SPEC: AreaSpec = {
 const { width: W, depth: D, height: H, locker: L, table: [TX, TZ] } = STAFF;
 const DOOR = "paint#5b7f9c";
 
-export async function staffroom(renderer: THREE.WebGLRenderer, opts: { baked?: boolean; daylight?: Daylight } = {}) {
+export async function staffroom(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}) {
   const stage = new Stage();
   const k = stage.kit;
   shell(k);

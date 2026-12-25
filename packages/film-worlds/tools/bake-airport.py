@@ -36,6 +36,8 @@ for m in meshes:
         c = c * m["radiance"]
         if m["name"].startswith("mood"):
             c = c * np.array(job.get("mood", (1, 1, 1)), np.float32)
+        if job.get("lampsOff") and m["name"].startswith(("mood", "room")):
+            c = c * 0
     groups[m["role"]].append((p, n, c, i))
 
 

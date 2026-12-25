@@ -1,7 +1,7 @@
 import { mulberry32 } from "film-stage/random";
 import * as THREE from "three";
 
-import { type Area, type AreaSpec, type Daylight, Stage } from "../area";
+import { type Area, type AreaSpec, type BuildOptions, Stage } from "../area";
 import { AIRLINE, airlineMark, DEPARTURES, flightTable } from "../flights";
 import type { Kit, Mat } from "../kit";
 import { model, scannedBag } from "../models";
@@ -29,7 +29,7 @@ export const LOUNGE_SPEC: AreaSpec = {
   outside: APRON_SPEC.outside,
 };
 
-export async function lounge(renderer: THREE.WebGLRenderer, opts: { baked?: boolean; daylight?: Daylight } = {}): Promise<Area> {
+export async function lounge(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}): Promise<Area> {
   terminalPrints();
   const stage = new Stage();
   const k = stage.kit;

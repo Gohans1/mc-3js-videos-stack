@@ -1,6 +1,6 @@
 import * as THREE from "three";
 
-import { type AreaSpec, type Daylight, OUTSIDE, Stage } from "../area";
+import { type AreaSpec, type BuildOptions, OUTSIDE, Stage } from "../area";
 import { AIRLINE, DEPARTURES, flightTable } from "../flights";
 import { type Kit, polygon } from "../kit";
 import { car, type CarKind, model, scannedBag } from "../models";
@@ -35,7 +35,7 @@ const [WIDE, MID] = [X1 - X0, (X0 + X1) / 2];
 const DOORS = [10.5, 37.5] as const;
 const dropOff = E + LANE / 2;
 
-export async function kerbside(renderer: THREE.WebGLRenderer, opts: { baked?: boolean; daylight?: Daylight } = {}) {
+export async function kerbside(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}) {
   terminalPrints();
   const stage = new Stage();
   const k = stage.kit;

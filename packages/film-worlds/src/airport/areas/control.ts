@@ -1,6 +1,6 @@
 import type * as THREE from "three";
 
-import { type Area, type AreaSpec, type Daylight, Stage } from "../area";
+import { type Area, type AreaSpec, type BuildOptions, Stage } from "../area";
 import type { Kit } from "../kit";
 import { drawnKey, plateKey } from "../prints";
 import { screen, text } from "../signs";
@@ -23,7 +23,7 @@ export const CONTROL_SPEC: AreaSpec = {
 
 const { width: W, depth: D, height: H, wall: WALL } = CONTROL;
 
-export async function control(renderer: THREE.WebGLRenderer, opts: { baked?: boolean; daylight?: Daylight } = {}): Promise<Area> {
+export async function control(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}): Promise<Area> {
   const stage = new Stage();
   const k = stage.kit;
   const feeds = await loadFeeds([["baggage", "CAM 03 HALL 2"], ["makeup", "CAM 05 MAKE-UP"], ["hold", "CAM 07 HOLD"], ["reclaim", "CAM 11 RECLAIM"], ["security", "CAM 14 LANE 4"], ["cargo", "CAM 21 CARGO"], ["apron", "CAM 26 STAND 12"], ["checkin", "CAM 30 CHECK-IN"]]);

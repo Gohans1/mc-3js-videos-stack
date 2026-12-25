@@ -165,5 +165,5 @@ export function deskLamp(k: Kit, radiance = 60, colour = "#1c1e20") {
   k.pipe(`paint${colour}`, [[-0.12, 0.3, 0], [0.24, 0.5, 0]], 0.007, { sides: 8 });
   for (const [x, y] of [[-0.12, 0.3], [0.24, 0.5]] as const) k.cyl("steel", 0.014, 0.03, x, y, 0, { axis: "z", sides: 14 });
   k.lathe(`paint${colour}`, [[0.02, 0.1], [0.032, 0.085], [0.075, 0], [0.072, 0], [0.03, 0.08]], 0.3, 0.41, 0, { sides: 32 });
-  k.cyl(`glow${radiance}#ffe3b8`, 0.028, 0.03, 0.3, 0.42, 0, { sides: 16, bevel: 0.01 });
+  k.cyl(`room${radiance}#ffe3b8`, 0.028, 0.03, 0.3, 0.42, 0, { sides: 16, bevel: 0.01 });
 }

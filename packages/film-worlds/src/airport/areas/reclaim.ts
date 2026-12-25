@@ -1,6 +1,6 @@
 import * as THREE from "three";
 
-import { type AreaSpec, type Daylight, Stage } from "../area";
+import { type AreaSpec, type BuildOptions, Stage } from "../area";
 import { AIRLINE, type Flight, flightTable } from "../flights";
 import type { Kit } from "../kit";
 import { scannedBag } from "../models";
@@ -37,7 +37,7 @@ export const ARRIVALS: readonly Flight[] = [
   arrival("14:55", "NW 0415", "Larmont", "1", "On time"),
 ];
 
-export async function reclaim(renderer: THREE.WebGLRenderer, opts: { baked?: boolean; daylight?: Daylight } = {}) {
+export async function reclaim(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}) {
   terminalPrints();
   const stage = new Stage();
   shell(stage.kit);

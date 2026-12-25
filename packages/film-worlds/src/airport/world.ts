@@ -11,9 +11,11 @@ import { reword } from "./signs";
 
 const ON_GPU = 3;
 
+export type Hour = Daylight | "dark";
+
 export interface AirportOptions {
   areas: readonly AreaName[];
-  daylight?: Daylight | Partial<Record<AreaName, Daylight>>;
+  daylight?: Hour | Partial<Record<AreaName, Hour>>;
   people?: boolean | readonly AreaName[];
   words?: Readonly<Record<string, string>>;
 }
@@ -36,7 +38,8 @@ export async function buildAirport(renderer: THREE.WebGLRenderer, { areas: names
   group.name = "Airport";
   const built = new Map<AreaName, { area: Area; sky: THREE.DataTexture | null; people?: People; light?: AreaLight }>();
   for (const name of new Set(names)) {
-    const area = await AREAS[name].build(renderer, { daylight: typeof daylight === "string" ? daylight : daylight[name] });
+    const hour = typeof daylight === "string" ? daylight : daylight[name];
+    const area = await AREAS[name].build(renderer, hour === "dark" ? { daylight: "night", lampsOff: true } : { daylight: hour });
     area.group.visible = false;
     group.add(area.group);
     const extras = (people === true || (Array.isArray(people) && people.includes(name))) && EXTRAS[name];

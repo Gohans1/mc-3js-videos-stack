@@ -1,6 +1,6 @@
 import * as THREE from "three";
 
-import { type AreaSpec, type Daylight, Stage } from "../area";
+import { type AreaSpec, type BuildOptions, Stage } from "../area";
 import type { Kit } from "../kit";
 import { plateKey } from "../prints";
 import { panel, text } from "../signs";
@@ -28,7 +28,7 @@ const sorter = new Loop(22, 17.5, 20, 3.4);
 const carousel = new Loop(31, 7.2, 11, 1.75);
 const CHUTES = [14.5, 18.5, 22.5] as const;
 
-export async function baggage(renderer: THREE.WebGLRenderer, opts: { baked?: boolean; daylight?: Daylight } = {}) {
+export async function baggage(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}) {
   const stage = new Stage();
   building(stage.kit);
   infeed(stage);

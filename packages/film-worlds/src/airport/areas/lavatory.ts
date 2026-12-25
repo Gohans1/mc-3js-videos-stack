@@ -1,6 +1,6 @@
 import * as THREE from "three";
 
-import { type AreaSpec, type Daylight, Stage } from "../area";
+import { type AreaSpec, type BuildOptions, Stage } from "../area";
 import { type Kit, polygon } from "../kit";
 import { drawnKey } from "../prints";
 import { type Draw, pictogram, text } from "../signs";
@@ -24,7 +24,7 @@ const FLAT = new THREE.Matrix4().makeRotationX(-Math.PI / 2);
 const flat = (x: number, y: number, z: number) => FLAT.clone().setPosition(x, y, z);
 const oval = (x: number, y: number, rx: number, ry: number, hole = false) => new THREE.Path().absellipse(x, y, rx, ry, 0, Math.PI * 2, hole, 0);
 
-export async function lavatory(renderer: THREE.WebGLRenderer, opts: { baked?: boolean; daylight?: Daylight } = {}) {
+export async function lavatory(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}) {
   const stage = new Stage();
   const k = stage.kit;
   room(k);

@@ -1,6 +1,6 @@
 import type * as THREE from "three";
 
-import type { Area, AreaSpec, Daylight } from "./area";
+import type { Area, AreaSpec, BuildOptions } from "./area";
 import { apron, APRON_SPEC } from "./areas/apron";
 import { ARRIVALS_SPEC, arrivalsHall } from "./areas/arrivals";
 import { baggage, BAGGAGE_SPEC } from "./areas/baggage";
@@ -32,7 +32,7 @@ import { simulatorHall, SIMULATOR_SPEC } from "./areas/simulator";
 import { STAFF_SPEC, staffroom } from "./areas/staffroom";
 import { towerCab, TOWER_SPEC } from "./areas/tower";
 
-export type AreaBuilder = (renderer: THREE.WebGLRenderer, opts?: { baked?: boolean; daylight?: Daylight }) => Promise<Area>;
+export type AreaBuilder = (renderer: THREE.WebGLRenderer, opts?: BuildOptions) => Promise<Area>;
 
 export const AREAS = {
   apron: { spec: APRON_SPEC, build: apron },

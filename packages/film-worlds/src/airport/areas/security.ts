@@ -1,6 +1,6 @@
 import * as THREE from "three";
 
-import type { AreaSpec, Daylight } from "../area";
+import type { AreaSpec, BuildOptions } from "../area";
 import { Stage } from "../area";
 import type { Kit } from "../kit";
 import { panel, pictogram, screen, text } from "../signs";
@@ -38,7 +38,7 @@ export const SECURITY_SPEC: AreaSpec = {
 
 const { width: W, depth: D, ceiling: C } = SECURITY;
 
-export async function security(renderer: THREE.WebGLRenderer, opts: { baked?: boolean; daylight?: Daylight } = {}) {
+export async function security(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}) {
   const stage = new Stage();
   const k = stage.kit;
   shell(k);

@@ -1,6 +1,6 @@
 import type * as THREE from "three";
 
-import { type Area, type AreaSpec, type Daylight, Stage } from "../area";
+import { type Area, type AreaSpec, type BuildOptions, Stage } from "../area";
 import { BAGS, lyingBag } from "../things/luggage";
 import { cargoNet, forwardHold, HOLD, stowedBags } from "../things/hold";
 import { airside, APRON_SPEC, parked, STAND, terminalFront } from "./apron";
@@ -17,6 +17,7 @@ export const HOLD_SPEC: AreaSpec = {
   near: 0.03,
   far: 2000,
   exposure: { day: 2.1, sunset: 2.2, night: 2.4 },
+  dark: 3,
   live: { centre: [6, 0, -42], radius: 46 },
   outside: APRON_SPEC.outside,
 };
@@ -27,7 +28,7 @@ export const HOLD_CAMERA = {
   fov: 68,
 };
 
-export async function hold(renderer: THREE.WebGLRenderer, opts: { baked?: boolean; daylight?: Daylight } = {}): Promise<Area> {
+export async function hold(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}): Promise<Area> {
   const stage = new Stage();
   const k = stage.kit;
   terminalFront(k, false);

@@ -1,6 +1,6 @@
 import * as THREE from "three";
 
-import { type Area, type AreaSpec, type Daylight, type SkyLight, Stage } from "../area";
+import { type Area, type AreaSpec, type BuildOptions, type Daylight, type SkyLight, Stage } from "../area";
 import type { Kit } from "../kit";
 import { plateKey } from "../prints";
 import { type Draw, screen, text } from "../signs";
@@ -26,7 +26,7 @@ export const CABIN_SPEC: AreaSpec = {
 export const HERO_SEAT = { row: 10, seat: 2 as 0 | 1 | 2, x: -1.015 } as const;
 export const rowZ = (row: number) => CABIN.row1 + (row - 1) * CABIN.pitch;
 
-export async function cabin(renderer: THREE.WebGLRenderer, opts: { baked?: boolean; daylight?: Daylight } = {}): Promise<Area> {
+export async function cabin(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}): Promise<Area> {
   const stage = new Stage();
   const k = stage.kit;
   mainCabin(k);

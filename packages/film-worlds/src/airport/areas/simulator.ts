@@ -1,6 +1,6 @@
 import * as THREE from "three";
 
-import { type Area, type AreaSpec, type Daylight, OUTSIDE, Stage } from "../area";
+import { type Area, type AreaSpec, type BuildOptions, OUTSIDE, Stage } from "../area";
 import type { Kit } from "../kit";
 import { drawnKey, plateKey } from "../prints";
 import { text } from "../signs";
@@ -23,7 +23,7 @@ export const SIMULATOR_SPEC: AreaSpec = {
 const { x0: X0, x1: X1, z0: Z0, z1: Z1, height: H, gallery: G } = SIM_HALL;
 const xc = (X0 + X1) / 2;
 
-export async function simulatorHall(renderer: THREE.WebGLRenderer, opts: { baked?: boolean; daylight?: Daylight } = {}): Promise<Area> {
+export async function simulatorHall(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}): Promise<Area> {
   const stage = new Stage();
   const k = stage.kit;
   shell(k);

@@ -1,6 +1,6 @@
 import * as THREE from "three";
 
-import { type AreaSpec, type Daylight, OUTSIDE, Stage } from "../area";
+import { type AreaSpec, type BuildOptions, OUTSIDE, Stage } from "../area";
 import { AIRLINE, flightTable } from "../flights";
 import type { Kit } from "../kit";
 import { model, scannedBag } from "../models";
@@ -29,7 +29,7 @@ export const ARRIVALS_SPEC: AreaSpec = {
 
 const { width: W, depth: D, doors: M, low: L, high: H, green: GX, red: RX } = ARRIVE;
 
-export async function arrivalsHall(renderer: THREE.WebGLRenderer, opts: { baked?: boolean; daylight?: Daylight } = {}) {
+export async function arrivalsHall(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}) {
   terminalPrints();
   const stage = new Stage();
   customs(stage);
