@@ -6,7 +6,7 @@ Limits: 15 agents at once, all Opus 5.6 medium. RAM is the real limit: it fell t
 
 Review: two separate reviewers per category, three for blood-studio. Each seat loops, with a fresh reviewer every round, until a round reports two blockers or fewer.
 
-**Account limit, 2026-12-25:** every agent was cut off between 08:20 and 09:40. Resumed at 09:42: blood-core, gpu-core, golden, live-studio-spec, both craft-notes reviewers, water-sky round 2 seat B. Still to resume when more than 4 GB is free, in this order: shader-skill, blood-studio, refs-engines, minecraft-removal, table-be2bbb and table-b33d6c. Water-sky round 2 seat A: 3 blockers (wave bands counted twice, boats on another sea, river sources incomplete); send with seat B's.
+**Account limit, 2026-12-25:** every agent was cut off between 08:20 and 09:40. Resumed at 09:42: blood-core, gpu-core, golden, live-studio-spec, both craft-notes reviewers, water-sky round 2 seat B. Still to resume when more than 4 GB is free, in this order: shader-skill, blood-studio, refs-engines, minecraft-removal, table-be2bbb and table-b33d6c. Water-sky round 2 seat A: 3 blockers (wave bands counted twice, boats on another sea, river sources incomplete); seat B: 0, seat finished; worker fixing, then a fresh seat A.
 
 ## Wave 0, started 2026-12-25
 
@@ -28,7 +28,7 @@ The owner listed 25 entries to study. Each gets a file in `reference-repos/`; ma
 
 | Survey | Repositories | State |
 | --- | --- | --- |
-| refs-water-sky | Zicore/swash, karanganesan/ocean-live, apekshik/anywater, lovisdotio/cloud-lab, Michalogene/cloud-atlas, maxliebscher WateryJS and AllWeatherJS | survey done on t3/survey-water-sky-references (f470f92f), nine categories proposed, 40 upstream.json entries; keep both sides of upstream.json when merging with refs-tools; round 1: 5 and 5 blockers, fixed in f470f92f; round 2 running |
+| refs-water-sky | Zicore/swash, karanganesan/ocean-live, apekshik/anywater, lovisdotio/cloud-lab, Michalogene/cloud-atlas, maxliebscher WateryJS and AllWeatherJS | survey done on t3/survey-water-sky-references (f470f92f), nine categories proposed, 40 upstream.json entries; keep both sides of upstream.json when merging with refs-tools; round 1: 5 and 5 blockers, fixed in f470f92f; round 2: seat A 3, seat B 0 (seat finished); worker fixing, then a fresh seat A |
 | refs-nature-vfx | SamG-Coder/ProcThreeTree, the other maxliebscher repositories, 00vchannel/00GameDevs-VFX-Library, kevintngo/vfx-forge, sdf-worlds | running |
 | refs-engines | dimforge/rapier, voyager-so/physika, ycwdjb599-hub/ThreadFit, IanCadle/Gelatin, Simon8425/Bacuch-1565, meshy-dev/ThreeRT | running |
 | refs-tools | MengTo/Skills, Jakubantalik/transitions.dev, DeepanshuMishraa/sheet, azakhary/humanoit, Bndrwe/bob, NVlabs/nanolize, Baku, gokayfem/shader-skills, gokayfem/glsl-studies | **passed and merged** (d29c2d89; seat A 6, 3, 2 blockers, seat B 6, 1). Categories, best first: craft-notes, studies-refresh, skin, hair-light, small-camera, baku-ready, baku-sims, effects-lessons; studio-motion belongs to blood-studio |
