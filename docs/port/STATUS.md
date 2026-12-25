@@ -131,6 +131,15 @@ Reported by the surveys from reading or measuring; confirm before fixing. A fix 
 - Blood Studio's packages (`app`, `server`, `cli`, `desktop`, `catalog`, `protocol`) get a `studio_` prefix once the polish is merged, because names are unique across the workspace.
 - `mc blood verify` stays red until Blood Studio's 76 lint findings are fixed by its own category.
 
+## 3D work written in Blood, found 2026-12-25
+
+Read only from their README files, nothing run. All were created after 21 December 2026. three.js stays for the port; look at these again when the port is done, or earlier where one solves a problem at hand.
+
+- `juanpimg/blood.3d` (MIT, Blood 0.0.19): claims the functions of three.js r188, WebGL2 and WebGPU from WebAssembly, same pictures bit for bit. The only one that aims at three.js itself.
+- `spacemandev-git/bones-games-engine` (MIT): AI-first game engine, native and WebGPU, with foliage, terrain, sky and fluid.
+- `tuancookiez-hub/bloodyframes` (MIT, Windows first): videos from code with simple 3D scenes; its 3D drawing is C. Worth reading for the Live Studio render pipeline and sound.
+- `Joseluk/bgpu` (MIT): port of wgpu to Blood; Vulkan, Direct3D 12, Metal, OpenGL.
+
 ## Open points
 
 - About 60 local films in the owner's `donkey-film` checkout are untracked and built on an older package layout.
