@@ -1,6 +1,6 @@
 import { FREEZE } from "./freeze";
 import { hash } from "./hash";
-import { canonical, type Pose, unwrap } from "./pose";
+import { canonical, jointOf, type Pose, rootOf, unwrap } from "./pose";
 import { SIGH, sighLength, sighLungs } from "./sigh";
 import type { Yawns } from "./yawn";
 
@@ -74,9 +74,10 @@ export function idle(
   const n = Math.ceil(end * HZ) + 2;
   const act = new Float32Array(n),
     work = new Float32Array(n);
-  let prev = canonical(poseAt(0));
+  let prev = canonical(poseAt(0)),
+    p: Pose = {};
   for (let i = 1; i < n; i++) {
-    const p = canonical(poseAt(i / HZ));
+    canonical(poseAt(i / HZ), p);
     let s = 0,
       m = 0;
     for (const j of UPPER) {
@@ -90,7 +91,7 @@ export function idle(
     }
     act[i] = Math.sqrt(s) * HZ;
     work[i] = Math.sqrt(m) * HZ;
-    prev = p;
+    [prev, p] = [p, prev];
   }
   const lungs = (p: number) => {
     const u = p - Math.floor(p);
@@ -159,7 +160,7 @@ export function idle(
   wins.sort((a, b) => a.t0 - b.t0);
   const gaspAt = (t: number) => {
     let w: Win | null = null;
-    for (const x of wins) if (x.t0 <= t && t < x.end) w = x;
+    for (let i = 0; i < wins.length; i++) if (wins[i].t0 <= t && t < wins[i].end) w = wins[i];
     return w;
   };
   const effort = new Float32Array(n),
@@ -240,39 +241,38 @@ export function idle(
     return from + (shifts[lo].to - from) * smooth((t - shifts[lo].t) / SWAY.over);
   };
 
-  const life = (t: number): Pose => {
+  const set = (out: Pose, j: string, x: number, z: number) => {
+    const joint = jointOf(out, j);
+    joint[0] = x;
+    joint[1] = 0;
+    joint[2] = z;
+  };
+  const life = (t: number, out: Pose = {}): Pose => {
     const e = read(effort, t),
       stand = clamp01(standing(t));
     const amp = breath * (BREATH.depth + BREATH.pant * e);
     const b = read(lung, t),
       late = read(lung, t - 0.08 / (BREATH.rest + (BREATH.hard - BREATH.rest) * e));
-    const out: Pose = {
-      root: {},
-      body: [-0.4 * e * amp * b, 0, 0],
-      chest: [-amp * b, 0, 0],
-      head: [0.6 * amp * late, 0, 0],
-      uaL: [0, 0, 0.35 * amp * late],
-      uaR: [0, 0, -0.35 * amp * late],
-    };
     const w = sway * stand * read(still, t) * weightAt(t) * (1 - FREEZE.sway * freeze(t));
-    out.root!.x = SWAY.hip * w;
-    out.root!.y = -SWAY.drop * Math.abs(w);
-    out.root!.rz = SWAY.tilt * w;
-    (out.body as number[])[2] -= 0.6 * SWAY.tilt * w;
-    (out.chest as number[])[2] -= 0.3 * SWAY.tilt * w;
-    (out.head as number[])[2] -= 0.1 * SWAY.tilt * w;
     let dip = 0;
-    for (const s of stops) {
-      const u = t - s.t;
+    for (let i = 0; i < stops.length; i++) {
+      const u = t - stops[i].t;
       if (u > 0 && u < SETTLE.over * 1.5)
         dip +=
-          s.k *
+          stops[i].k *
           Math.exp(-u / (SETTLE.over * 0.35)) *
           Math.sin(Math.min(Math.PI, (Math.PI * u) / (SETTLE.over * 0.5)));
     }
     dip *= settle;
-    (out.chest as number[])[0] += SETTLE.chest * dip;
-    out.root!.y -= SETTLE.sink * dip * stand;
+    const root = rootOf(out);
+    root.x = SWAY.hip * w;
+    root.y = -SWAY.drop * Math.abs(w) - SETTLE.sink * dip * stand;
+    root.rz = SWAY.tilt * w;
+    set(out, "body", -0.4 * e * amp * b, 0 - 0.6 * SWAY.tilt * w);
+    set(out, "chest", -amp * b + SETTLE.chest * dip, 0 - 0.3 * SWAY.tilt * w);
+    set(out, "head", 0.6 * amp * late, 0 - 0.1 * SWAY.tilt * w);
+    set(out, "uaL", 0, 0.35 * amp * late);
+    set(out, "uaR", 0, -0.35 * amp * late);
     return out;
   };
   const gasp = (t: number) => {

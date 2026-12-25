@@ -7,16 +7,6 @@ export const TOUCH = {
   back: 0.98,
   gap: 6,
 };
-export const SPOT: Record<string, [number, number, number]> = {
-  chin: [0, 0.6, 4.4],
-  mouth: [0, 1.9, 4.5],
-  nose: [0, 3, 4.6],
-  cheek: [2.8, 2.4, 4.2],
-  eye: [2, 3.4, 4.5],
-  forehead: [0.5, 6.3, 4.4],
-  temple: [4.3, 4.5, 2.5],
-  hair: [3, 8.3, 1],
-};
 const AUTO = ["chin", "cheek", "nose", "mouth", "eye", "forehead", "temple", "hair"];
 
 const minJerk = (u: number) => {
@@ -25,6 +15,7 @@ const minJerk = (u: number) => {
 };
 
 export type Touch = { t: number; spot: string; side: "L" | "R"; hold?: number };
+export type Touching = { spot: string; side: "L" | "R"; w: number };
 export function touches(
   end: number,
   {
@@ -60,24 +51,22 @@ export function touches(
     need = -Math.log(1 - 0.999 * hash(++i, seed));
   }
   list.sort((a, b) => a.t - b.t);
-  const f = (t: number) => {
-    const x = list.find((y) => t >= y.t && t < y.end);
-    if (!x) return null;
+  const f = (t: number, out: Touching = { spot: "", side: "R", w: 0 }): Touching | null => {
+    let i = 0;
+    while (i < list.length && !(t >= list[i].t && t < list[i].end)) i++;
+    if (i === list.length) return null;
+    const x = list[i];
     const hold = x.end - x.t - TOUCH.reach - TOUCH.back,
       u = t - x.t;
-    const w =
+    out.spot = x.spot;
+    out.side = x.side;
+    out.w =
       u < TOUCH.reach
         ? minJerk(u / TOUCH.reach)
         : u < TOUCH.reach + hold
           ? 1
           : 1 - minJerk((u - TOUCH.reach - hold) / TOUCH.back);
-    const p = SPOT[x.spot] ?? SPOT.chin;
-    return {
-      spot: x.spot,
-      side: x.side,
-      w,
-      at: [x.side === "L" ? p[0] : -p[0], p[1], p[2]] as [number, number, number],
-    };
+    return out;
   };
   return Object.assign(f, { list, spans: list.map((x) => [x.t, x.end] as [number, number]) });
 }

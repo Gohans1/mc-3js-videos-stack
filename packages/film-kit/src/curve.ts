@@ -1,6 +1,10 @@
 export type Value = number | number[];
 export type Key = { t: number; v: Value; stop?: boolean; hold?: boolean; linear?: boolean };
-export type Curve = ((t: number) => Value) & { vel: (t: number) => Value; keys: Key[] };
+/** A curve of arrays writes into `out` when it gets one, and allocates nothing then. */
+export type Curve = ((t: number, out?: number[]) => Value) & {
+  vel: (t: number, out?: number[]) => Value;
+  keys: Key[];
+};
 
 const arr = (v: Value) => (Array.isArray(v) ? v : [v]);
 export const pchip = (h0: number, h1: number, s0: number, s1: number) =>
@@ -70,35 +74,37 @@ export function curve(input: Key[], { angle = false } = {}): Curve {
     }
     return lo;
   };
-  const out = (vals: number[]): Value => (scalar ? vals[0] : vals);
-  const evalAt = (t: number, deriv: boolean): Value => {
-    if (n === 1 || t <= T[0]) return out(V[0].map((v) => (deriv ? 0 : v)));
-    if (t >= T[n - 1]) return out(V[n - 1].map((v) => (deriv ? 0 : v)));
-    const i = find(t),
-      k = keys[i],
-      h = T[i + 1] - T[i],
+  const component = (i: number, d: number, t: number, deriv: boolean, still: boolean) => {
+    const k = keys[i],
+      p0 = V[i][d];
+    if (still || k.hold) return deriv ? 0 : p0;
+    if (k.linear) return deriv ? S[i][d] : p0 + S[i][d] * (t - T[i]);
+    const h = T[i + 1] - T[i],
       u = (t - T[i]) / h;
-    if (k.hold) return out(V[i].map((v) => (deriv ? 0 : v)));
-    if (k.linear) return out(V[i].map((v, d) => (deriv ? S[i][d] : v + S[i][d] * (t - T[i]))));
+    const p1 = V[i + 1][d],
+      m0 = M[i][d] * h,
+      m1 = M[i + 1][d] * h;
+    if (!deriv) return hermite(p0, p1, m0, m1, u);
     const u2 = u * u;
-    return out(
-      V[i].map((p0, d) => {
-        const p1 = V[i + 1][d],
-          m0 = M[i][d] * h,
-          m1 = M[i + 1][d] * h;
-        if (!deriv) return hermite(p0, p1, m0, m1, u);
-        return (
-          ((6 * u2 - 6 * u) * p0 +
-            (3 * u2 - 4 * u + 1) * m0 +
-            (-6 * u2 + 6 * u) * p1 +
-            (3 * u2 - 2 * u) * m1) /
-          h
-        );
-      }),
+    return (
+      ((6 * u2 - 6 * u) * p0 +
+        (3 * u2 - 4 * u + 1) * m0 +
+        (-6 * u2 + 6 * u) * p1 +
+        (3 * u2 - 2 * u) * m1) /
+      h
     );
   };
-  return Object.assign((t: number) => evalAt(t, false), {
-    vel: (t: number) => evalAt(t, true),
+  const evalAt = (t: number, deriv: boolean, out?: number[]): Value => {
+    const before = n === 1 || t <= T[0],
+      still = before || t >= T[n - 1];
+    const i = before ? 0 : still ? n - 1 : find(t);
+    if (scalar) return component(i, 0, t, deriv, still);
+    const to = out ?? [];
+    for (let d = 0; d < V[i].length; d++) to[d] = component(i, d, t, deriv, still);
+    return to;
+  };
+  return Object.assign((t: number, out?: number[]) => evalAt(t, false, out), {
+    vel: (t: number, out?: number[]) => evalAt(t, true, out),
     keys,
   });
 }

@@ -1,4 +1,4 @@
-import { canonical, type Pose, unwrap } from "./pose";
+import { canonical, jointOf, type Pose, unwrap } from "./pose";
 
 const HZ = 60;
 export const STEADY = { pitch: 0.6, roll: 0.4, hold: 0.5, tau: 0.3 };
@@ -18,8 +18,9 @@ export function steady(
   const safeTau = Number.isFinite(tau) ? Math.max(1e-4, tau) : STEADY.tau;
   const n = Math.ceil(safeEnd * HZ) + 2,
     tilt = new Float32Array(n * 2);
+  const p: Pose = {};
   for (let i = 0; i < n; i++) {
-    const p = canonical(poseAt(i / HZ));
+    canonical(poseAt(i / HZ), p);
     let x = p.root?.rx ?? 0,
       z = p.root?.rz ?? 0;
     for (const j of chain) {
@@ -47,11 +48,16 @@ export function steady(
       }
     }
   }
-  return (t: number): Pose => {
+  const read = (i: number, f: number, c: number) =>
+    out[i * 2 + c] + (out[(i + 1) * 2 + c] - out[i * 2 + c]) * f;
+  return (t: number, pose: Pose = {}): Pose => {
     const x = Math.min(Math.max(t * HZ, 0), n - 1.001),
       i = Math.floor(x),
-      f = x - i;
-    const at = (c: number) => out[i * 2 + c] + (out[(i + 1) * 2 + c] - out[i * 2 + c]) * f;
-    return { head: [at(0), 0, at(1)] };
+      f = x - i,
+      head = jointOf(pose, "head");
+    head[0] = read(i, f, 0);
+    head[1] = 0;
+    head[2] = read(i, f, 1);
+    return pose;
   };
 }

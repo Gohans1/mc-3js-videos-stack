@@ -1,4 +1,4 @@
-import type { Pose } from "./pose";
+import { jointOf, type Pose } from "./pose";
 
 const HZ = 60,
   SUB = 4;
@@ -51,17 +51,17 @@ export function attention(
     }
     return o;
   });
-  return (t: number): Pose => {
+  return (t: number, pose: Pose = {}): Pose => {
     const x = Math.min(Math.max(t * HZ, 0), n - 1.001),
       i = Math.floor(x),
-      f = x - i,
-      pose: Pose = {};
-    parts.forEach((j, k) => {
-      const o = out[k];
-      pose[j] = [0, 1]
-        .map((c) => amount * (o[i * 2 + c] + (o[(i + 1) * 2 + c] - o[i * 2 + c]) * f))
-        .concat(0);
-    });
+      f = x - i;
+    for (let k = 0; k < parts.length; k++) {
+      const o = out[k],
+        joint = jointOf(pose, parts[k]);
+      for (let c = 0; c < 2; c++)
+        joint[c] = amount * (o[i * 2 + c] + (o[(i + 1) * 2 + c] - o[i * 2 + c]) * f);
+      joint[2] = 0;
+    }
     return pose;
   };
 }

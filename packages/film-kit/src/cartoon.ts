@@ -1,4 +1,4 @@
-import { canonical, type Pose, unwrap } from "./pose";
+import { canonical, jointOf, type Pose, unwrap } from "./pose";
 
 const HZ = 60;
 export const JOINTS = ["body", "chest", "head", "uaL", "uaR", "laL", "laR"];
@@ -12,8 +12,9 @@ export function cartoon(
   const safeSigma = Number.isFinite(sigma) ? Math.max(1e-4, sigma) : 0.12;
   const n = Math.ceil(safeEnd * HZ) + 2;
   const raw = joints.map(() => new Float32Array(n * 3));
+  const p: Pose = {};
   for (let i = 0; i < n; i++) {
-    const p = canonical(poseAt(i / HZ));
+    canonical(poseAt(i / HZ), p);
     joints.forEach((j, k) => {
       const a = (p[j] as number[] | undefined) ?? [0, 0, 0];
       for (let c = 0; c < 3; c++)
@@ -45,15 +46,16 @@ export function cartoon(
       }
     return o;
   });
-  return (t: number): Pose => {
+  return (t: number, out: Pose = {}): Pose => {
     const x = Math.min(Math.max(t * HZ, 0), n - 1.001),
       i = Math.floor(x),
-      f = x - i,
-      out: Pose = {};
-    joints.forEach((j, k) => {
-      const o = off[k];
-      out[j] = [0, 1, 2].map((c) => o[i * 3 + c] + (o[(i + 1) * 3 + c] - o[i * 3 + c]) * f);
-    });
+      f = x - i;
+    for (let k = 0; k < joints.length; k++) {
+      const o = off[k],
+        joint = jointOf(out, joints[k]);
+      for (let c = 0; c < 3; c++)
+        joint[c] = o[i * 3 + c] + (o[(i + 1) * 3 + c] - o[i * 3 + c]) * f;
+    }
     return out;
   };
 }

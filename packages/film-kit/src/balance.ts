@@ -1,4 +1,4 @@
-import type { Pose } from "./pose";
+import { type Pose, rootOf } from "./pose";
 
 export const WINTER = {
   head: 0.081,
@@ -54,5 +54,10 @@ export function balance(
       i = Math.floor(u);
     return a[i] + (a[i + 1] - a[i]) * (u - i);
   };
-  return (t: number): Pose => ({ root: { x: read(x, t), z: read(z, t) } });
+  return (t: number, out: Pose = {}): Pose => {
+    const root = rootOf(out);
+    root.x = read(x, t);
+    root.z = read(z, t);
+    return out;
+  };
 }
