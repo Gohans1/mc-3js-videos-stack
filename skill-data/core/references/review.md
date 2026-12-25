@@ -63,7 +63,7 @@ Before the creator gets a draft or final:
 
 Paste the frame command into the brief so nobody hand-rolls ffmpeg tiles: `bun run sheet <video> frames 12-16/12 [--crop x,y,w,h]` (heard seconds, `A-B/N` with N up to 40, 96 samples a run; the crop is normalized `0..1`), and `bun run sheet <video> overview A-B/96` for a long stretch at once.
 
-A frame that looks CG and nobody can say why: have `agy` repaint it as a live-action photograph and build the differences (`.claude/skills/threejs-cinematic-scenes/references/ai-reference-loop.md`).
+A frame that looks CG and nobody can say why: go through the eight rows of "Why a photoreal frame still looks rendered" (`--ref film`), then have `agy` repaint it as a live-action photograph and build the differences (`.claude/skills/threejs-cinematic-scenes/references/ai-reference-loop.md`).
 
 Whoever reviews covers all of this:
 
@@ -72,6 +72,28 @@ Whoever reviews covers all of this:
 | Lighting & Exposure            | Key/fill contrast, clipped highlights (`AgX` glare), crushed blacks, motivated practicals, IBL/indoor bounce leaks (`inset: 0`), macro contact shadows (`normalBias` down to `0.0002` at `extent <= 2`), intra-shot exposure jumps      | `bun run render stills --check lighting` (`--false-color`), `bun run qc lighting renders/draft_video.mp4`, `bun run film scopes read FILE --json`                                                                                                               |
 | Textures & Materials           | Pastifact / GTA 5 realism bar (zero plastic `"trơn tuột"` surfaces), albedo range (`#282828..#d8d8d8`), roughness floors (no ARM `< 0.05` mirror sheen), DirectX normal-Y orientation, tiling seams, alpha cutouts, text/sign sharpness | Normalized `--crop x,y,w,h` via `sheet [--exact-frames]` / `render stills --crop`, `sheet --compare <ref.mp4>`                                                                                                                                                  |
 | Environment, Props & Grounding | Zero empty `"prison"` rooms, foreground/midground/background dressing unless the creator wants it sparse, floating/sinking props or feet, scale mismatches, glass clarity, vehicle occupants/motion, skeletal pops                      | `bun run render stills --check "probe:*,<t>" --json`, `bun run render stills --check clearance`, `bun run real-asset check <glb>`, `bun run render stills --check pops --pops-out <path> [--ignore-bones <csv>] [--ignore-actors <csv>]`, `sheet` contact grids |
+
+### Name what gives it away
+
+A finding the builder can act on, from the judging texts of NVlabs/nanolize and MengTo/Skills (their practice, not measured):
+
+- **Compare with three photographs of the same kind of thing**, and look three times: the largest surfaces, the smallest things, the places where things meet.
+- **At most five findings, worst first**, each with where, on what, what is wrong and what a camera would have recorded instead. Name the property, not the impression: "every stone the same size and colour", never "looks artificial" or "too clean". A different place, weather or framing is not a finding, nor is file sharpness.
+- **Walk test for a set**: step the camera about 1 m sideways (`render stills --at <s> --inspect px,py,pz,lx,ly,lz,fov`) from a spot that shows a light, what it lights, a thing on the floor and a room beyond. It exposes a flat backdrop, a floating prop, a reflection that slides along the wall and haze that sticks to the lens.
+- **Take one layer away at a time** (haze, bloom, grain, a decal set, a light). If the frame is better without it, leave it out.
+- **Sort what you report**: seen on the frame, a matter of taste, needs evidence. List the shots nobody looked at too.
+- **Cold read of a story**: someone who has not read the script retells the film from the picture alone. What they could not tell, what came from nowhere and what was set up and never used goes on the list.
+
+| If the shot fails here                         | Change this first                                                                                                        |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| A roof or shelf looks hollow from below        | Model what carries it: rafter ends, brackets, lips and the dark gaps between                                             |
+| A floor or deck looks like one picture         | Separate boards with staggered ends, fasteners, and grain along each board                                               |
+| A close post or panel looks like glossy plastic | One wear mask that drives colour, relief and roughness together, so the highlight breaks where the finish is worn         |
+| A mountain looks soft although its map is sharp | Cut ledges and cracks into the nearest outline; leave the far range to its height data                                   |
+| Leaves hide the subject or look like paper     | Open a gap round the subject; fold near leaves along the middle and fix them to twigs                                    |
+| Fog or cloud washes over a near object         | Stop the fog at the first solid surface in depth                                                                         |
+
+How to compare two versions fairly, and what one vote is worth: [Judge fairly](../../../.claude/skills/compare-video/references/qa-workflow.md#judge-fairly).
 
 ## Tools for external footage and additional measurements
 
