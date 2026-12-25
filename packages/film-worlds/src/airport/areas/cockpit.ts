@@ -8,7 +8,7 @@ import { CRUISE } from "./cabin";
 
 const { day, sunset, night: dark } = CRUISE;
 const AHEAD: Record<Daylight, SkyLight> = {
-  day: { sky: { ...day.sky!, seen: 0.22 }, sun: { ...day.sun!, irradiance: 1.7 }, mood: [1.6, 1.45, 1.25] },
+  day: { sky: { ...day.sky!, seen: 0.22 }, sun: { ...day.sun!, irradiance: 1.7 }, mood: [7, 5.8, 4.4] },
   sunset: { ...sunset, sky: { ...sunset.sky!, seen: 0.45 } },
   night: dark,
 };

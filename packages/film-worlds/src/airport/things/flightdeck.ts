@@ -31,7 +31,7 @@ const fromSkin = (k: Kit, draw: () => void) => k.at(0, -AIRCRAFT.floor, 0, 0, dr
 export const deckWidth = (z: number, y: number) => halfWidthAt(z, y + AIRCRAFT.floor) - DECK.inset;
 
 function shell(k: Kit) {
-  const [s0, s1] = [1.5, DECK.wall + 0.03];
+  const [s0, s1] = [1.5, DECK.wall + 0.34];
   const panes = PANES.map((p) => p.map(([s, a]) => [s, a * DEG] as const));
   const grow = (p: (typeof panes)[number], f: number) => {
     const c = [0, 1].map((i) => p.reduce((sum, q) => sum + q[i]! / p.length, 0));
@@ -69,7 +69,8 @@ function shell(k: Kit) {
     const post = [1.57, 1.7, 1.85, 1.97].map((s) => skin(s, 0).toArray() as [number, number, number]);
     k.pipe(DARK, post.map(([x, y, z]) => [x, y - 0.035, z] as const), 0.026, { sides: 12, bend: 0.1 });
   });
-  k.floor("mat#33373a", -1.5, 1.2, 1.5, DECK.wall, 0);
+  k.floor("mat#33373a", -1.5, 1.2, 1.5, DECK.wall + 0.34, 0);
+  k.box("paint#5f6365", 3.7, 2.5, 0.02, 0, -0.05, DECK.wall + 0.34, { bevel: 0 });
   for (const s of [-1, 1]) k.pipe(TRIM, [2.05, 2.3, 2.6, 2.9, 3.2, 3.54].map((z) => [s * (deckWidth(z, 0.98) - 0.012), 0.98, z] as const), 0.017, { bend: 0.2 });
 }
 

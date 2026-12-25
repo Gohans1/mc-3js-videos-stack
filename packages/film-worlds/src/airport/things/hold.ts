@@ -231,10 +231,21 @@ function doorway(k: Kit) {
     k.pipe("steel#c5c8ca", [[1.42, C - 0.02, mid + z * 1.14], [0.86, C - 0.075, mid + z * 1.14]], 0.011, { sides: 12 });
     k.pipe("steel#5d6164", [[1.42, C - 0.02, mid + z * 1.14], [1.2, C - 0.047, mid + z * 1.14]], 0.018, { sides: 14 });
   }
-  for (let i = 0; i < 6; i++) {
-    const s = d.s0 - 0.05 + i * 0.016;
-    k.strap("fabric#26303f", [[1.44 - i * 0.012, C - 0.08, s], [1.36 - i * 0.02, F + 0.62, s + 0.03], [1.22 - i * 0.008, F + 0.4, s + 0.02], [1.05 - i * 0.024, F + 0.2, s + 0.05], [0.88 - i * 0.02, F + 0.06 + i * 0.012, s + 0.03]], 0.034, [i % 2 ? 0.6 : -1, 0.4, 0.7]);
+  const web = "fabric#26303f";
+  const drop = (y: number, out: number, s: number): V3 => {
+    const m = onWall(1, y, s);
+    return new THREE.Vector3(0, 0, out).applyMatrix4(m).toArray() as [number, number, number];
+  };
+  const heights = [0.93, 0.8, 0.66, 0.52, 0.38, 0.24, 0.12].map((v) => F + v);
+  for (let i = 0; i < 7; i++) {
+    const s = d.s0 - 0.04 - i * 0.03;
+    k.strap(web, heights.map((y, j) => drop(y, 0.02 + (i % 3) * 0.011 + 0.004 * Math.sin(j * 1.7 + i * 2), s + 0.006 * Math.sin(j * 1.1 + i))), 0.034, [-0.9, 0.35, (i % 2 ? 0.25 : -0.25)], 0.003);
+    const [x, y, z] = drop(F + 0.95, 0.03, s);
+    if (i % 2 === 0) k.box("steel#b4b7ba", 0.012, 0.045, 0.03, x, y - 0.02, z, { bevel: 0.003 });
   }
+  for (const [j, y] of [0.72, 0.5, 0.3].map((v) => F + v).entries())
+    k.strap(web, Array.from({ length: 15 }, (_, i) => drop(y - 0.03 * Math.sin((i / 14) * Math.PI) - 0.012 * (i % 2), 0.045 + 0.022 * Math.abs(Math.sin(i * 1.35 + j)), d.s0 - 0.03 - (i / 14) * 0.2)), 0.034, [-0.9, 0.35, 0], 0.003);
+  k.strap("fabric#b3221c", Array.from({ length: 9 }, (_, i) => drop(F + 0.6, 0.006 + 0.062 * Math.sin((i / 8) * Math.PI), d.s0 - 0.01 - (i / 8) * 0.24)), 0.026, [-0.9, 0.35, 0], 0.003);
   k.print(plateKey(["CARGO DOOR", "KEEP SILL CLEAR"], 0.2, 0.05, "#d8cf9c"), 0.2, 0.05, 0.74, F + 0.0035, d.s1 + 0.09, { rx: -Math.PI / 2, ry: -Math.PI / 2 });
 }
 

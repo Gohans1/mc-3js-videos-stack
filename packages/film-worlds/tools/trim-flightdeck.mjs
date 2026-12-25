@@ -41,7 +41,7 @@ for (const node of source.getRoot().listNodes()) {
       return (all.reduce((a, b) => Math.min(a, b)) + all.reduce((a, b) => Math.max(a, b))) / 2;
     });
     const checklist = /^Text/.test(node.getName()) && Math.abs(Math.abs(middle[0]) - 0.473) < 0.075 && middle[1] > 0.66 && middle[1] < 0.95 && middle[2] > 2.24;
-    if (checklist || Math.abs(middle[0]) > 0.86 || (Math.abs(middle[0]) > 0.74 && middle[2] > 2.1) || (middle[2] > 3.12 && !(middle[1] > 1.3 && Math.abs(middle[0]) < 0.4)) || middle[1] < -0.1) continue;
+    if (checklist || Math.abs(middle[0]) > 0.86 || (Math.abs(middle[0]) > 0.74 && middle[2] > 2.1) || (middle[2] > 3.07 && !(middle[1] > 1.3 && Math.abs(middle[0]) < 0.4)) || middle[1] < -0.1) continue;
     if (mirrored) for (let i = 0; i < out.index.length; i += 3) [out.index[i], out.index[i + 1]] = [out.index[i + 1], out.index[i]];
     if (/^Text/.test(node.getName())) {
       const l = Math.hypot(m[8], m[9], m[10]);
