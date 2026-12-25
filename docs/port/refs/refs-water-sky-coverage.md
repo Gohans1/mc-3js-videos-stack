@@ -16,9 +16,9 @@ A script compared this list with `git ls-files` of each clone: no folder is miss
 | Folder | Verdict | Basis |
 | --- | --- | --- |
 | `src/ocean` | take for `sea` and `shore`; `SeaField.ts`, `SeaFloor.ts` and their shaders are not used by the page itself | read |
-| `src/sim` | take for `shore`; leave digging, `Probes.ts` and `SurfSense.ts` (surf sound) | read |
+| `src/sim` | take for `shore`; `Tools.ts` and `law.ts` come along with an empty list, because the sand does not build without them; leave `Rills.ts`, `Probes.ts` and `SurfSense.ts` (surf sound) | read |
 | `src/shaders` | take `foam`, `ocean`, `sand`, `noise`; leave `island`, `sky` | read |
-| `src/render` | take `underwater`, `foam`, `materials`, `sand`, `Caustics.ts`, and `Patches.ts` as the mesh of `sea`; `View.ts` as example for the hooks; `sky` as example; judge `spray` after the shore works; leave `post`, pail, body pool | part |
+| `src/render` | take `underwater`, `foam`, `materials`, `sand`, `Caustics.ts`, `SkyOcclusion.ts`, `FarMap.ts`, and `Patches.ts` as the mesh of `sea`; `View.ts` as example for the hooks; `sky` as example; judge `spray` after the shore works; leave `post`, pail, body pool | part |
 | `src/physics` | take `waterForces.ts`, `hull.ts`, `math.ts` for `float`; the rest is ours already (`film-physics`) | part |
 | `src/gpu` | leave; `gpu-core` does this job | part |
 | `src/app` | leave: page, controls, settings, camera of a visitor | part |
@@ -69,7 +69,7 @@ A script compared this list with `git ls-files` of each clone: no folder is miss
 
 | Folder | Verdict | Basis |
 | --- | --- | --- |
-| `shoreline` | idea for `shore`: `bake.py`, `retention.js`, the channel table | read |
+| `shoreline` | idea for `shore`: `bake.py`, `retention.js`, the channel table, filtering along the moving waterline (`front.py`), foam left on the sand (`drainage.py`) | read |
 | `shoreline/impact` | **idea for spray at rocks in `shore`**: flights stored once, drawn at any moment; the solved rock itself is left | part |
 | `web` | leave: the ocean page; swash and WateryJS are better | part |
 | `web/vendor` | leave: `sea.js` is partly a port of Ultra Water (MIT), four tiles in WebGL; swash does the same in WGSL with measured heights | part |
@@ -99,12 +99,12 @@ A script compared this list with `git ls-files` of each clone: no folder is miss
 
 | Folder | Verdict | Basis |
 | --- | --- | --- |
-| `src/shaders` | take for `sky`; from `cloudShader.ts` only the noise; leave its screen rays | read |
+| `src/shaders` | take for `sky`; from `cloudShader.ts` only two helper texts, for full-screen passes and for the HDR file; leave its screen rays and single clouds | read |
 | `src/weather` | take for `sky`; leave `SkyFluidLoader.ts` | read |
 | `src/scene` | take the order of passes and the HDR capture from `CloudEngine.ts`; leave the rest | part |
-| `src/sky` | take the list of settings in `SkyRecipe.ts` | part |
+| `src/sky` | take `deriveSeedParams` and the list of settings in `SkyRecipe.ts` | part |
 | `src/export` | take for `sky`: writes the HDR file | read |
-| `src` | leave: interface; `types.ts` belongs to the settings | part |
+| `src` | leave: interface; `types.ts` holds only names for the page | part |
 | `cli` | not taken; used by the optional tool in `install-later/cloud-atlas.md` | read |
 | `mcp` | leave: the command line does the same | read |
 | `colab` | leave: two notebooks that simulate clouds on a rented card (14 single clouds, and the three packs of `sky-fluid`). Only needed to make new ones | part |

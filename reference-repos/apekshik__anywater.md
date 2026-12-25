@@ -11,6 +11,8 @@ The same ocean and beach made for three programs: Blender, Unreal and three.js, 
 | Upstream | Goes to | Why |
 | --- | --- | --- |
 | `shoreline/bake.py`, `shoreline/retention.js` and the channel table in `shoreline/README.md` | method for `packages/film-stage/src/shore/` | Proof that a beach can be baked: 192 × 320 cells of 5 cm, solved at 128 steps a second, stored as an 8-second loop of 128 frames, then drawn at any moment without history. This is the way to make swash's water usable in films |
+| `shoreline/front.py` | idea, same folder | Averages stored water by its distance from the moving waterline, not at fixed places. Otherwise a second hump stays on the sand after the wave has gone |
+| `shoreline/drainage.py` | idea, same folder, only if swash's own stranded foam is not enough | The retreating edge leaves foam along the strip it crossed. It opens as the film and the pores drain, and the next wave rinses it |
 | `shoreline/impact/`, described in its `README.md` | idea for spray at rocks, `packages/film-stage/src/shore/` | Drops from a wave hitting a rock, each stored once with start, speed and length of flight, so any moment can be drawn without earlier frames. Solved for one group of rocks; we would launch them from our own water |
 | the 91-point virtual hull for the camera, described in `README.md` | `packages/film-physics/src/float.ts` | A camera on a boat moves as a boat does: small waves average out, long waves lift and tilt it. Ours bobs with a sine |
 | `film/recordings/{breakwater,surge,bubbles}.flac` | sound shelf, through `real-sound` | Real recordings, CC0: Freesound 384360 by Ali_6868, 705058 and 705057 by Félix Blume. Fetch the originals from Freesound; these copies were made from MP3 previews |
@@ -52,7 +54,7 @@ The same ocean and beach made for three programs: Blender, Unreal and three.js, 
 
 | Upstream path | Our path | Kind |
 | --- | --- | --- |
-| `shoreline/bake.py`, `shoreline/retention.js`, `shoreline/README.md`, `shoreline/impact/` | `packages/film-stage/src/shore/` | only the idea, proposed |
+| `shoreline/{bake,front,drainage}.py`, `shoreline/retention.js`, `shoreline/README.md`, `shoreline/impact/` | `packages/film-stage/src/shore/` | only the idea, proposed |
 | `README.md`, virtual hull section | `packages/film-physics/src/float.ts` | only the idea, proposed |
 | three recordings | sound shelf | copied from Freesound, proposed |
 

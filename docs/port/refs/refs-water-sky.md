@@ -100,31 +100,68 @@ Costs marked "measured" come from a page's own counters on our RTX 3060 at 1280 
 - **Gain:** any hour and weather, with clouds that look real from the ground, inside and above. Clouds, haze, shadows on the ground and light on faces all agree. Aeroplane, mountain and storm shots become possible.
 - **Source:** cloud-atlas `e0efbc89`:
   - air: `src/shaders/atmosphereGLSL.ts`, `src/weather/AtmosphereLuts.ts`
-  - clouds: `src/shaders/{cloudFieldGLSL,skyscapeCloudShader}.ts`, `src/weather/CloudTextures.ts`, and the noise in `src/shaders/cloudShader.ts`
+  - clouds: `src/shaders/{cloudFieldGLSL,skyscapeCloudShader}.ts`, and all the noise in `src/weather/CloudTextures.ts`
+  - from `src/shaders/cloudShader.ts` only two small texts: `FULLSCREEN_VERTEX_SHADER`, which every pass uses, and `CUBE_TO_EQUIRECT_FRAGMENT_SHADER` for the HDR file. An earlier version of this survey said the noise is there. That was wrong: the rest of the file draws single clouds
   - how they are put together: `src/shaders/skyCompositeShader.ts`, the order of passes in `src/scene/CloudEngine.ts`, the settings in `src/weather/{VolumetricCloudSystem,WeatherSystem}.ts` and `src/sky/SkyRecipe.ts`
   - HDR export: `captureEquirectangularHDR` in `CloudEngine.ts`, `src/export/SkyExporter.ts`
   - Cloud shadows: Solstice `crates/solstice-render/shaders/clouds/shadow.wgsl`. Only its loop is used; the density it reads must come from the cloud-atlas field.
   - Sunbeams: AllWeatherJS `sunWindow` in `src/clouds/sunbeams.js`; see "Light shafts". It asks for the cloud shadow map with its centre, two axes and strength (step 12 gives them), and for the air (`cloudAir`, `cloudPath`), which must be set from step 1.
   - WGSL examples of the same air model: Solstice `shaders/common/atmosphere.wgsl`, `shaders/sky/luts.wgsl`, and swash `src/render/sky/`.
+- **Everything here is in kilometres.** Camera place, height above the sea, layer base, distances and wind drift. Our scenes are in metres. So divide by 1,000 in one place, where the uniforms are filled, and add the height of the film's origin above the sea. The cloud base is 1.88 km up, the highest top 9 km, the end of the march 285 km.
 - **From an empty file to the first picture:**
 
   | Step | Part | Source |
   | --- | --- | --- |
   | 1 | Four tables of the air: loss of light, light bounced many times, the sky seen from here, light on the ground | `AtmosphereLuts.ts` and `atmosphereGLSL.ts` |
   | 2 | Sun direction | our `day-night.ts` |
-  | 3 | Picture 1, air alone: sky, sun disc, haze on the scene | `skyCompositeShader.ts` for the sky. Haze on objects is ours: call `integrateAir` with the distance from the film's depth |
-  | 4 | Noise for the clouds: shape 128³, detail 96³, weather and cirrus 1,024², blue noise 64² | `createProceduralCloudTextures` in `CloudTextures.ts`. Its picture of sea waves belongs to its sea: leave it out |
-  | 5 | Weather and cloud settings | `WeatherSystem.ts` and `VolumetricCloudSystem.ts`, which hold the default values; `SkyRecipe.ts` lists what a user may set. The seed is one of them |
+  | 3 | Picture 1, air alone: sky, sun disc, haze on the scene | `skyCompositeShader.ts` for the sky. Haze on objects is ours: call `integrateAir` with the distance along the ray in km, from the film's depth |
+  | 4 | Noise for the clouds: shape 128³, detail 96³, weather and cirrus 1,024², blue noise 64² | `createProceduralCloudTextures` in `CloudTextures.ts`. Its picture of sea waves belongs to its sea: leave it out. The wind of the cirrus has a flat stand-in built in for when the extra textures are missing |
+  | 5 | Weather and cloud settings | `WEATHER_REGIMES` and `evaluateWeatherAtmosphere` in `WeatherSystem.ts`, with our sun (`manualSun`); `VolumetricCloudSystem.ts` for the default values and the uniforms; `deriveSeedParams` in `SkyRecipe.ts` for the seed. Leave out `exposure` and `underDeckGain`: they imitate an eye, and our exposure does that |
   | 6 | Weather map back on the processor | `readWeatherGrid`. Read it once when the shot is loaded and wait for it |
-  | 7 | Movement of the clouds | ours: a distance from the wind curve, in place of the adding up in `stepFrame` |
-  | 8 | The cloud pass: colour, light let through, distance | `skyscapeCloudShader.ts` |
-  | 9 | 16 passes with equal weight | ours, see "One frame alone" |
-  | 10 | Clouds and scene together | ours: hills in front of clouds, clouds in front of hills. The cloud pass writes a mean distance, multiplied by the cloud's density (`outDepth`). Divide by the density and compare with the film's depth |
+  | 7 | Movement of the clouds | ours: a distance in km from the wind curve, in place of the adding up in `stepFrame` |
+  | 8 | The cloud pass: colour, light let through, mean distance | `skyscapeCloudShader.ts`, ended by the scene. See "Clouds and objects" |
+  | 9 | 16 passes with equal weight, each with a scene picture and its depth | ours, see "Clouds and objects" and "One frame alone" |
+  | 10 | Clouds and scene together | ours, in each pass: `cloud colour + light let through × scene`, before exposure. No comparison of distances. The mean distance (`outDepth`, divided by the density) is only for haze and for motion |
   | 11 | Lower half of the sky picture | ours: the ground colour of the film in place of its sea |
-  | 12 | Shadow map of the clouds | the loop of Solstice's `shadow.wgsl` over the density of step 8 |
+  | 12 | Shadow map of the clouds | the loop of Solstice's `shadow.wgsl` over the density of step 8. It works in metres and the clouds in km. Keep only `exp(-depth)`: its extra 30 % and its floor of 4 % stand for light scattered on, and step 15 has that light already |
   | 13 | Lightning inside the clouds | its inputs stay 0 until `storm` fills them |
   | 14 | Exposure and tone curve | our post chain. Take the linear colour (`uLinearHdrExport`), not its own AgX |
-  | 15 | Light for the scene | the HDR capture, then three.js's own filter for sky light |
+  | 15 | Light of the sky and clouds for the scene | the HDR capture as six cube faces, then three.js's own filter for sky light. Taken from the place of the subject, **without the sun disc** (leave out `sunDisc`) |
+  | 16 | Direct sunlight on the scene | ours: one directional light. Strength and colour = `SUN_IRRADIANCE` × `sunTransmittance` at the height of the subject × the cloud shadow of step 12, looked up for each pixel. Same scale as the sky, so one exposure fits both. Our shadow maps cut it as usual |
+
+- **Why the sun is a light of its own.** The drawn disc is held at 90 times the sun's strength, so that a picture file can hold it. That carries only about 0.5 % of the real sunlight. Lit by the capture alone, a sunny scene would have no sun and no shadows. With the disc in the capture and a light beside it, it would be counted twice. The disc stays in the picture the camera sees.
+- **Cloud shadow above the ground.** The map is made for height 0. For a point higher up, look it up where the line from that point away from the sun meets height 0. That is right only below the clouds. For an aeroplane or a peak inside or above them, ask `sunOpticalDepth` of the cloud shader from the point itself, at each pixel of that object.
+
+**Clouds and objects.** Upstream there is no scene, so its march never stops for one. Ours does. No averaged distance can do this: a wing inside a cloud has cloud before it and behind it.
+
+- **The rule:** in every pass, `tOut = min(tOut, scene distance)`. The scene distance is measured along the ray, in km: the depth in metres divided by the cosine between ray and camera axis, divided by 1,000. Empty sky counts as endless.
+- **Four changes in the shader** so that this looks right:
+  1. **The last piece is lost upstream.** The march stops as soon as a step passes `tOut`, and the cloud between the last sample and the object is not counted. One step can hide up to 45 % of what lies behind it, and more beyond 1.5 km. Shorten the last step so that it lands on `tOut`, and add that piece.
+  2. **Clouds near the lens are thinned.** One line lowers the density to 12 % at 20 m and brings it back at 300 m, to keep a flying visitor's view clear. An aeroplane 50 m away inside a cloud would look almost clear. Make it a setting, off for films.
+  3. **The rain under storm cells** is drawn after the march with its own distance and ignores objects. Leave this block out. Far rain is the job of `storm`, by one method only.
+  4. **The noise at the start of each ray** counts frames. Take the number of the pass.
+- **Far mountains** must sink with the curve of the earth, as in `sea`: 60 m at 30 km. The clouds are bent already, our scene is flat.
+
+**(a) What this means for the 16 passes, and for smaller clouds**
+
+- **Average finished pictures, nothing else.** Pass number i: move the picture by a part of a pixel; draw scene and depth; march the clouds along **the same moved ray** to that depth; put both together. Then average the 16 results. At the edge of a wing some passes hit the wing and some the sky behind it, and each has the right cloud. The edge comes out smooth.
+- **Never average or blur depths, and never average the clouds alone.** A mean of 100 m and 20 km is a place where nothing is.
+- **The scene is then drawn more than once.** The film's own renderer does this already for motion blur (`shutterTimes`). Its pictures and the cloud passes are the same passes. If a film draws 16 pictures for a frame, each gets one cloud pass. If it draws 8, each gets two, with the same ray and depth and other noise. With one picture all 16 use its one depth: the clouds are smooth, but the edges are as hard as the scene's own, and any smoothing must come after the clouds are in.
+- **Clouds at lower resolution: not in films.** One large cloud pixel covers wing and sky together but has one depth, so it leaves a bright or dark rim round every object. Upstream always works this way, at 48 to 88 % of the width, and its filter `SKYSCAPE_RESOLVE_FRAGMENT_SHADER` mixes neighbours without knowing about objects. Do not take that filter. A preview may use smaller clouds if it marches again at full size wherever the scene distances inside a large pixel differ.
+
+**(b) Things without one single depth**
+
+| Thing | What to do |
+| --- | --- |
+| Hair, leaves, fences, wires | In each pass they are either there or not (`alphaTest`, or a threshold from noise that changes with the pass), and they write depth. The average gives half-covered pixels with the right cloud. Do not draw them half transparent |
+| Motion blur | Each scene time has its own depth, camera and cloud drift. Put the clouds in first, then average the times. A blur made afterwards from movement must also run after the clouds are in, and it is only an approximation at edges |
+| Blur of the lens | The same for real lens samples: each has its own ray start and depth. A blur made afterwards runs on the joined picture |
+| Glass, water drops, other clear surfaces | They write no depth, so the march goes through them to the solid thing behind. Clouds between camera and glass would then be drawn behind the glass. For a window at the camera that is right: nothing lies between. For glass further away inside a cloud, march in two pieces for those pixels: scene, cloud behind the glass, glass, cloud before it. One cut only, at the nearest pane |
+| Smoke and explosions from `vdb.ts` inside a cloud | **Not solved.** Two soft volumes in one place need one march through both. Until a film asks for it: put the smoke in as a clear surface at its middle distance |
+
+- **Also not in it:** an aeroplane throws no shadow into the cloud, since the cloud does not read our shadow maps.
+- **Everything else that runs along the view obeys the same rule:** haze, sunbeams, and the far rain and lightning glow of `storm` end at the scene distance of their own pass.
+
 - **The pictures we judged may show more than this.** The hosted page loads extra textures from `public/sky-fluid` by itself: simulated wisps for torn cloud edges, and wind for cirrus. We leave them out at first and use the noise of step 4, which the shader has for that case. So compare our first clouds with and without them. They are 3.3 MB. The readme calls the simulated volumes CC0 and does not name these textures. Before we ship them, ask the author, or make our own with the notebook in `colab/`.
 - **Target:** new `packages/film-stage/src/{atmosphere,clouds,sky-light}.ts`; entries in Blood Studio's panels and `skill-data/lighting`.
 - **Replaces:** `createPhysicalSkyDome`, `createVolumetricCloudDome`, `createCloudLayer` and the `cloudShadows` pattern in `gobo.ts`, under rule 2. Keep `createDualHdriSky`, stars, moon and `day-night.ts`.
@@ -132,12 +169,18 @@ Costs marked "measured" come from a page's own counters on our RTX 3060 at 1280 
   - draw a fixed number of passes, always with the same list of offsets from 0, and give each the same weight. The HDR export already works this way.
   - work out the cloud drift from the shot's wind curve
   - switch off the automatic quality, which follows the speed of the computer
-  - **Cost:** 16 passes, estimate 65 to 75 ms at 720p and about 160 ms at 1080p. One pass of 4.0 to 4.7 ms is measured, looking up from 320 m and above the clouds. Compare 8, 16 and 24 passes by eye first.
+  - **Cost, corrected.** Measured is one pass of 4.0 to 4.7 ms at 720p, looking up from 320 m and above the clouds. But the page draws its clouds smaller, at 62 to 88 % of the width for the qualities `medium` to `ultra`, and I did not note which one ran. At full size a pass costs 1.3 to 2.6 times as much. So 16 passes: estimate 85 to 200 ms at 720p and 190 to 440 ms at 1080p, not 65 to 160 ms as this survey said before. Objects in front make it cheaper. The scene itself is drawn as often as the film asks, which is counted there. Compare 8, 16 and 24 passes by eye first.
 - **HDR light:** the export draws a sea in the lower half and multiplies by the exposure. For lighting, put our ground colour there and divide the exposure out.
 - **New weight:** no dependency. About 120 KB of shaders and texture makers to rewrite.
 - **Licence:** MIT notices of cloud-atlas, SamG-Coder and AllWeatherJS.
-- **Compare:** noon, sunset, overcast and above the clouds, beside today's domes and beside a Poly Haven photograph with the same sun height. Then a landscape with a cloud crossing the sun: ground, trees and haze must darken together. Check numbers from nanolize (see its section): blue sky gives about 7 % of the sun's light at sea level.
-- **Needs:** `gpu-core`, and lights and shadows ported. Agree the brightness scale with whoever ports exposure, because cloud-atlas has no physical units.
+- **Compare:** noon, sunset, overcast and above the clouds, beside today's domes and beside a Poly Haven photograph with the same sun height. Then a landscape with a cloud crossing the sun: ground, trees and haze must darken together.
+- **Must pass, before the old domes go.** Each at 1080p, drawn in order and shuffled:
+  1. **An aeroplane inside a cloud,** 50 m, 200 m and 1 km away, flying through. The near wing is clearer than the far one. The hull fades evenly and never appears or vanishes at once. No rim round it.
+  2. **A mountain standing in a cloud,** 5 km and 30 km away, with a camera that moves sideways. Cloud before it and behind it, the peak free above. No line where the cloud meets the rock, and no jump while the camera moves.
+  3. **The same aeroplane with motion blur,** its propeller turning, and a tree or a head of hair in front of a bright cloud: no bright or dark rim.
+  4. **A grey card and a white ball on the ground at noon and under a closed sky:** hard shadow at noon with the sky giving about 7 % of the light, no shadow under the closed sky.
+- **Numbers.** Check numbers from nanolize (see its section): blue sky gives about 7 % of the sun's light at sea level.
+- **Needs:** `gpu-core`, lights and shadows ported, and from the film renderer the bare scene colour and its depth **for each of its pictures**, before exposure and before anything clear is drawn. Agree the brightness scale with whoever ports exposure, because cloud-atlas has no physical units.
 - **First step:** air alone, with haze and the HDR export. It is useful by itself. Then clouds, then shadows and sunbeams.
 - **Doubt:** small cloud pieces look like cotton in places. cloud-lab draws finer edges; use its pictures as the target. If a film shot is static, a photographed sky still wins.
 
@@ -149,9 +192,38 @@ Costs marked "measured" come from a page's own counters on our RTX 3060 at 1280 
   - wet sand: `src/sim/Sand.ts`, `src/sim/sand/`, `src/sim/SolidMap.ts`, `src/shaders/{sand,noise}.wgsl`
   - drawing: `src/render/materials/`, `src/render/foam/`, `src/render/sand/`, `src/render/common.wgsl`
   - wet stones: `src/world/rocks/rock.wgsl`, the functions `rock_wet_band`, `rock_wet_poured`, `rock_wet_carried` and `rock_soaked`. They darken a stone up to the line the water reached, leave a film that runs off, and dry it in patches. `rockMaterial.ts` shows what they need
-  - **the place must be ours.** The solver and the materials are joined with text from `src/world/scenes/`: the ground, and `scene_shelter()`, which says how much swell reaches a spot. Each beach of ours needs both functions
+  - **the place must be ours.** The solver and the materials are joined with text from `src/world/scenes/`: the ground, and `scene_shelter()`, which says how much swell reaches a spot. Each beach of ours needs all ten names of step 3 below
   - Method for a loop: anywater `071bc067`, `shoreline/bake.py`, `retention.js`.
+  - Idea for filtering near the waterline: anywater `shoreline/front.py`. It averages depth and foam by their **distance from the moving waterline**, not at fixed places. At fixed places the average leaves a second hump on the sand after the wave has gone. Use it wherever we shrink or blend stored water.
+  - Idea for foam left on the sand: anywater `shoreline/drainage.py`. The retreating edge leaves part of its foam along the whole strip it crossed. Each cell has a film on top and water in the pores; the foam lives 2 to 3 s, opens as they drain, and the next wave rinses it. Swash has stranded foam too (`foam.wgsl`), so look at it first and take this only if the sand stays bare.
   - Idea for spray where a wave hits a rock: anywater `shoreline/impact/`. Each drop is stored once with start time, place, speed and length of flight, so any moment can be drawn. Its picture is made for one rock; take the method, not the look.
+- **From an empty file to the first picture,** found by following every import:
+
+  | Step | Part | Source |
+  | --- | --- | --- |
+  | 1 | Compute passes, textures, uniforms, text joined into materials | `gpu-core`, in place of `src/gpu/` and `src/render/wgsl.ts`. Grid sizes from `src/app/quality.ts`, level `high`, as fixed settings |
+  | 2 | Shared numbers: `DOMAIN` 72 m, `SHELF_DEPTH` 2.2 m, `WORLD_WGSL` | `src/app/contracts.ts`; ours may change the size |
+  | 3 | The place | ours, for each beach. Ten names, explained in `src/world/scenes/types.ts`: `scene_height`, `scene_shore`, `scene_far`, `scene_farSplit`, `scene_cover`, `scene_surf`, `scene_shelter`, `SCENE_COVER`, `SCENE_TOP`, `SCENE_MAP`. Example: `beach.ts`, `farMap.ts` and `src/shaders/island.wgsl`. Where water meets the rim, the ground must lie at `-SHELF_DEPTH` |
+  | 4 | Swell that drives the rim | `longwaves.ts`, and `SEA_WGSL` from `seaSample.ts` |
+  | 5 | Short waves on top | `WindWaves.ts` from `sea`, a second set with swash's own values: the right column of the settings table there |
+  | 6 | Stones seen from above | `SolidMap.ts`. It takes shapes and places from `src/render/BodyPool.ts`; ours gives it the meshes of the film |
+  | 7 | Water | `Water.ts`, `water.wgsl`, `surf.wgsl`, with `noise.wgsl` and `foam.wgsl` joined in |
+  | 8 | Sand: height, wetness, ground water, fine relief | `Sand.ts` only points to `sand/SandNext.ts`. With it: `BindCache.ts`, `BodyMaps.ts`, `DetailField.ts`, and `common`, `grid`, `ground`, `shapes`, `detail`, `sample.wgsl` |
+  | 9 | Digging | not wanted, but `SandNext.ts` and `DetailField.ts` do not build without `Tools.ts`, which needs `law.ts`. Bring both with an empty list of actions, or cut the list out of the shaders. From `Rills.ts` only a counter (`sandResets`) is used: drop it |
+  | 10 | Order of one step | `src/sim/World.ts`: stones, water, sand |
+  | 11 | Mesh | `Patches.ts` from `sea`. Sand and water use the same patches, so that they never cut through each other |
+  | 12 | Pictures of sand and foam | `SandMaps.ts` with `src/render/sand/bake.wgsl`; foam pictures from `sea` |
+  | 13 | Materials | `surfaces.ts`, `sand.wgsl`, `water.wgsl`, `src/render/common.wgsl`, `src/shaders/sand.wgsl`. The water also joins in `optics.wgsl` and `surface.wgsl` of `underwater` |
+  | 14 | Values of the frame | the `frame_...` functions made in `src/render/Frame.ts`: sun, sky light, camera, wind, swell and more. Ours fills them. Fire and plankton (`frame_fireLight`, `frame_mood`) are 0 |
+  | 15 | Sun shadow, mirror image of the sky, haze | ours, under the same names: `shadow_sun`, `sky_reflection`, `sky_hazed` |
+  | 16 | Dark contacts under stones | `src/render/SkyOcclusion.ts`. It renews a quarter of its map each frame; draw all four quarters for every film frame |
+  | 17 | Light patterns on the bed | `Caustics.ts` from `underwater`. Until it exists a texture of 1 × 1 with the value 1, which means even light |
+  | 18 | Ground beyond the square | `src/render/FarMap.ts`, if the place asks for it; otherwise 1 × 1 stand-ins, never read |
+  | 19 | Marks of falling drops | `landing-sample.wgsl` with a window of size 0, which returns nothing |
+  | 20 | What lies under the water | the opaque scene and its depth, from the post chain |
+  | 21 | Stones that get wet | the four functions of `rock.wgsl` in our own stone material. They read the line the water reached (`foam`, fourth channel), the water itself, and `damp`. The colour of the stone is ours; its scans and `RockLibrary.ts` stay behind. `rock_wet_carried` is only for stones that are thrown, with values from `src/physics/wetting.ts` |
+
+  Left out: `solid.wgsl` (its own objects), `src/render/spray/`, plants, camp, `Probes.ts`, `SurfSense.ts`.
 - **Target:** new folder `packages/film-stage/src/shore/`. The table of beach brightness from `docs/notes/look-targets.md` goes to `skill-data/lighting/references/`.
 - **Replaces:** `shoreY` and the sine wash in `water-fft.ts`.
 - **One frame alone:** it steps forward at 60 steps a second. Run the shot once from a seed, save the state every two seconds, and replay from the nearest one.
@@ -163,7 +235,7 @@ Costs marked "measured" come from a page's own counters on our RTX 3060 at 1280 
 - **New weight:** no dependency. The whole swash scene is 20.9 ms (measured).
 - **Licence:** MIT notice of swash.
 - **Compare:** the same beach shot with today's ocean and with the new one, beside real footage. Measure dry, damp and soaked sand and foam against the table.
-- **Needs:** `gpu-core`, `sea` for what arrives from the deep, and a place to store states, agreed with `film-physics`.
+- **Needs:** `gpu-core`; `sea` for waves, mesh, foam and water colour; shadows and a depth of the opaque scene; and a place to store states, agreed with `film-physics`.
 - **Doubt:** the roller and foam edges show small blocks at 720p. On a different card a state may differ slightly, so do not mix cards within one shot.
 
 ### 3. sea: open water that matches real seas
@@ -268,7 +340,7 @@ So swell needs the 2400 m tile. That is why the long layout has it. The version 
 
 A likeness of 0 one tile further means it does not repeat. 16 s is the limit for now: longer swell was not worked out.
 
-**The mesh.** One mesh: `Patches.ts`, square patches whose vertices stay at fixed places in the world. The lab draws rings around the eye instead. Those vertices slide over the waves when the camera moves, which would shimmer. Settings: `resolution` 64, `baseSize` 1.6, `baseRange` 5, `levels` 14 (18 above 100 m of height), `maxPatches` 1600.
+**The mesh.** One mesh: `Patches.ts`, square patches whose vertices stay at fixed places in the world. The lab draws rings around the eye instead. Those vertices slide over the waves when the camera moves, which would shimmer. Settings: `resolution` 64, `baseSize` 1.6, `baseRange` 5, `levels` 18, `maxPatches` 4096.
 
 A triangle cuts the top off a wave. How much, at 8 m/s; 15 and 20 m/s are much the same:
 
@@ -284,8 +356,19 @@ A triangle cuts the top off a wave. How much, at 8 m/s; 15 and 20 m/s are much t
 
 - **Rule near the camera:** vertices at most 1 % of the distance apart, never finer than 0.025 m. With a lens of 40° and 1080 lines the error is then typically half a pixel and at worst about two. The settings above do that.
 - **Rule for a hull:** at most 0.1 m between vertices wherever the waterline of a boat can be seen meeting the water. Then the water is at most about 1 cm off. The settings do that up to 10 m from the camera. From further away the error grows in the world, but not in the picture.
-- **Long lens:** multiply `baseRange` by `tan(20°) / tan(fov / 2)`: 10.3 for 20°, 20.8 for 10°. Use the longest lens of the shot for the whole shot, or the mesh changes while zooming. At 10° that is about 1,160 patches with 9.5 million triangles; normally about 170 with 1.4 million.
-- **Two changes are ours.** The boxes that decide what is in view are made for a beach, from -2 or -14 up to 6 m. Set them from the highest crest and lowest trough of this sea, and lower them with the curve of the earth. And that curve itself: take `r² / (2 · 7.4e6)` off the height, as `sea_vs` in the lab does. Anything standing on the water far away needs the same: 7 cm at 1 km, 0.6 m at 3 km.
+- **Long lens:** multiply `baseRange` by `tan(20°) / tan(fov / 2)`: 10.3 for 20°, 20.8 for 10°. Use the longest lens of the shot for the whole shot, or the mesh changes while zooming. See the next table for what it costs.
+- **It must reach the horizon.** The horizon is 13 km away from 12 m up, 27 km from 50 m, 38 km from 100 m. Swash's 14 levels end at 13.1 km from the scene's origin. From 50 m that leaves a gap of 1.6 pixels with a 40° lens and 6 with 10°; from 100 m it is 5 and 20. **18 levels, always:** 210 km, enough up to 2,800 m of height, and nothing changes when the camera climbs. Higher than that take 20. The far end of the camera must lie behind it, with reversed depth.
+- **Too many patches is an error.** `select` in `Patches.ts` leaves out every patch after the last one allowed, without a word. A long lens low over the water would lose pieces of sea. Ours stops with an error that names the lens and the number.
+
+  | Lens | Patches, camera at 1.7 m | at 100 m | Triangles, worst |
+  | --- | --- | --- | --- |
+  | 40° | 360 | 250 | 3 million |
+  | 20° | 1,070 | 770 | 9 million |
+  | 10° | 3,340 | 2,570 | 27 million |
+  | 5° | 11,300 | 9,270 | 93 million |
+
+  Counted with 18 levels, the camera 3 km from the origin, for a shot that also zooms out to 40°, a little on the high side (`reach.ts`). This survey said 1,160 for 10° before; that was one direction only. Below 10° do not refine this much: use a coarser `baseRange` and look at the picture.
+- **Two changes are ours.** The boxes that decide what is in view are made for a beach, from -2 or -14 up to 6 m. Set them from the highest crest and lowest trough of this sea, and lower the bottom with the curve of the earth. And that curve itself: take `r² / (2 · 7.4e6)` off the height, as `sea_vs` in the lab does. Anything standing on the water far away needs the same: 7 cm at 1 km, 0.6 m at 3 km.
 
 **From an empty file to the first picture.** Every step has a named source or is ours.
 
@@ -369,7 +452,7 @@ Then `colour = colour · (1 - white.w) + white.rgb`. The foam lies flat at sea: 
 - **Which envelope:** `strokeAt`, not the `envelope()` in `strikes.js`. That one is a single flash "with no secondary pulses". Real lightning flickers because the stroke repeats. `strokeAt` knows only two fixed rhythms, so draw the number and times of the repeats from the seed, as our `evaluateStrikeEnvelope` does (2 to 4 within 0.28 to 0.62 s).
 - **Target:** new `packages/film-stage/src/storm.ts`, and `clouds.ts`.
 - **Replaces:** `createStormLightning`. Keep its thunder delay and its random rhythm.
-- **One frame alone:** strike and front are functions of time, one pass each. The rain veil is only partly, as shipped. The veil near the ground (`groundShower`) reads a map stored together with the cloud shadows, and `shadows.js` keeps the old map until the clouds have moved about 0.7 m or 0.185 s have passed. Draw that map again for every frame, one pass, cost not measured. The two other parts, `showerLight` and `localShower`, step through the rain themselves and store nothing.
+- **One frame alone:** strike and front are functions of time, one pass each. The rain veil is only partly, as shipped. The veil near the ground (`groundShower`) reads a map stored together with the cloud shadows, and `shadows.js` keeps the old map until the clouds have moved about 0.7 m or 0.185 s have passed. Draw that map again for every frame, one pass, cost not measured. Veil and cloud glow end at the scene distance, like the clouds in `sky`; cloud-atlas's own rain block is not used. The two other parts, `showerLight` and `localShower`, step through the rain themselves and store nothing.
 - **New weight:** none.
 - **Licence:** MIT notice of AllWeatherJS.
 - **Compare:** one strike behind a hill, one near, one inside the cloud, slowed eight times, old beside new. Flash and thunder must match the distance.
@@ -430,6 +513,7 @@ Then `colour = colour · (1 - white.w) + white.rgb`. The foam lies flat at sea: 
 Made inside, no input: the line texture, light map, shafts, film on the glass, noise, and the drops.
 
 - **Water level in two places.** `vsMote` and `spawnBubbles` ask `under_water` for the level, not the hook. With a still level that is wrong under a crest: specks above the still water would vanish. Call `under_level` there.
+- **The water must end where it is drawn.** `haze_at` in `medium.wgsl` ends the view upwards at `(depth + 0.3) / dir.y`: 0.3 m above the level at the camera. That fits a beach. Under a trough, big waves stand metres higher, and the water before them would look too clear. At sea take the distance of the drawn surface (`depthWater`), and use the limit only where none was drawn, with the highest crest of this sea in place of 0.3.
 - **How strong is the pattern?** `lightMap` weakens it between 2 and 6 m of depth, to 68 % at the plane of 4 m. The plane is our choice. Compare 2, 4 and 6 m by eye.
 - **A centre that moves.** Needed as soon as one input at sea is a real map, such as a floor in sight. Every lookup of the form `xz / DOMAIN + 0.5` then becomes `(xz - centre) / DOMAIN + 0.5`, with the centre following the camera in whole texels. The places: `under_water` in `optics.wgsl`; `domain()` in `medium.wgsl` and in `particles.wgsl`; `under_gap` and `under_murk` in `surface.wgsl`; the two lookups in the vertex shader of `Caustics.ts`. In `View.ts` the hook has one more, for the shore. The light pattern has its own centre already.
 - **How the first picture is made:** draw the light pattern; draw scene and water; `begin`; `encodeMedium` before the temporal filter; `encodeOverlay` after it; then exposure and tone curve. This order is at the top of `Underwater.ts`. The branch from below calls functions of `surface.wgsl`, `optics.wgsl`, `ocean.wgsl` and `foam.wgsl`, which all come along. In place of `shadow_sun` and `sky_reflection` put our own shadow and sky lookups.
@@ -660,13 +744,24 @@ Four parts that survey left to this one. MengTo/Skills is read at `e822e1e038c94
 
 **Check numbers for a sky, from `sky.md`:** blue sky gives about 7 % of the sun's light at sea level and under 1 % at 17 km up. From 17 km the horizon lies 4.2° down and about 470 km away. I worked that last pair out again and it is right. A storm sky is about three times brighter overhead than at the horizon. No stars when the picture is exposed for something in sunlight. These come from the author's own Blender pictures, not from photographs, so they warn but do not prove.
 
+**Left out of `sky.md`:** everything about space and the edge of the Earth (`space_light`, `earth`, `stars` and `moon` seen from orbit, the thin blue line of the air), and the eclipse (`eclipse`, `umbra`). cloud-atlas's air ends far below that, and no film asks for it. If one does, the card's numbers are a start: from 400 km up the edge of the Earth lies 20° below level, and the shell of air is 60 km thick. Also left out: its painted shells for clouds from above (`cloud_deck`), its `ocean`, `dusk`, `night` and `storm`, because our sources do each of these better.
+
 ## Order in the port
 
-1. `wind`, before grass, trees and rain are ported.
-2. `sea` and the air part of `sky`. Build them straight from the new source. The old sea and sky stay the target to match until rule 2 is met, and only then go.
-3. `shore`, the rest of `sky`, and `underwater`.
-4. `storm`, `float` and `river`. The reader and its test come with `sea`, since the waterline needs them first.
-5. `cloud-light-cache`, only if volumes are slow.
+| Order | Category | Waits for |
+| --- | --- | --- |
+| 1 | `wind` | `gpu-core`. Must be ready before grass, trees and rain are ported |
+| 2 | `sea`, with the reader and its test from `float` | `gpu-core`; `wind` for the gusts. A photographed sky until 4 |
+| 3 | `sky`, air: steps 1 to 3, 14 to 16 without clouds | `gpu-core`, lights and shadows, the agreed scale of brightness |
+| 4 | `sky`, clouds: steps 4 to 13, then sunbeams | 3; `wind` for the drift; the film renderer, which must give colour and depth for each of its pictures |
+| 5 | `underwater`, sea column | 2 with the reader, shadows, the post chain with two depths |
+| 6 | `shore`, then the shore column of `underwater` | 2, shadows, the store for states agreed with `film-physics`; light patterns from 5, or the stand-in |
+| 7 | `storm` | 4. Bolt and timing can come before it |
+| 8 | `float`: boats, wakes | 2, `blood-core`, `film-physics` |
+| 9 | `river` | `createRiverWater` ported |
+| 10 | `cloud-light-cache` | volumes ported and found slow; otherwise never |
+
+2 and 3 can run side by side, and so can 4, 5 and 6, and 7, 8 and 9. Build sea and sky straight from the new source. The old ones stay the target to match until rule 2 is met, and only then go.
 
 ## How sure this is
 
@@ -676,8 +771,9 @@ Four parts that survey left to this one. MengTo/Skills is read at `e822e1e038c94
 - Read in full and followed through their imports: every part named under "Source". The coverage file says which folders were judged from their names only; after this round those are tests, build files, pages, pictures and sound, and parts of other subjects.
 - Partly proven: that swash repeats exactly. See category 2 for what the test covers and what it does not.
 - Wave heights of our sea, swash and WateryJS were worked out from their formulas on the processor. For ours, one band was also added up wave by wave.
-- **Calculated, never drawn:** the four-tile sea, its slopes, its repetition, the swell, the mesh and the errors of the readers. The scripts are in `E:\mc-webgpu\scratch\refs\refs-water-sky\meas`. `settings.json` there is the settings table of `sea`, and `check.ts` compares the two. `lib.ts` takes its settings from that file, its wave energies from swash's own `spectrum.ts`, and nothing from anywhere else. `table.ts`, `swell.ts`, `both.ts`, `mesh.ts` and `steps.ts` print the numbers. The four weaker readers in `float` come from the older `reader.ts`; `time.ts` timed the transforms. The rounding of the graphics card was imitated. The test in `float` must confirm it on the card.
-- **The build lists** in `sky`, `sea`, `underwater`, `float` and `river` were checked by a script (`walk.py` in the folder below): every function, setting and texture they name exists in the source or in our code, and the shader files taken for the sea and the underwater view call nothing outside themselves, except the level hook. What is marked "ours" does not exist yet. A build is the real proof.
+- **Calculated, never drawn:** the four-tile sea, its slopes, its repetition, the swell, the mesh and the errors of the readers. The scripts are in `E:\mc-webgpu\scratch\refs\refs-water-sky\meas`. `settings.json` there is the settings table of `sea`, and `check.ts` compares the two. `lib.ts` takes its settings from that file, its wave energies from swash's own `spectrum.ts`, and nothing from anywhere else. `table.ts`, `swell.ts`, `both.ts`, `mesh.ts`, `reach.ts` and `steps.ts` print the numbers. The four weaker readers in `float` come from the older `reader.ts`; `time.ts` timed the transforms. The rounding of the graphics card was imitated. The test in `float` must confirm it on the card.
+- **Clouds that end at objects** are worked out from the shader text, not drawn. The four pictures under "Must pass" decide.
+- **The build lists** in `sky`, `shore`, `sea`, `underwater`, `float` and `river` were checked by a script (`walk.py` in the folder below): every function, setting and texture they name exists in the source or in our code, and the shader files taken for the sea and the underwater view call nothing outside themselves, except the level hook. What is marked "ours" does not exist yet. A build is the real proof.
 - Pictures are in `E:\mc-webgpu\scratch\refs\refs-water-sky`, folders `shots` and `sheets`.
 - Our own sky and clouds were drawn on the same card with their standard settings and plain AgX: `sheets\ours-run.jpg`. The clouds are black blobs with white rims, and the sunset burns out to yellow. A tuned film can look better than this.
 - **Weak: how our sea looks beside swash's.** My first side-by-side picture (`run-sea.jpg`) is spoiled and must not be used. The one of our sea alone (`ours-run.jpg`) was drawn at 11 m/s, with waves that fault 1 makes far too high. A new pair with the same wind, sun, lens and camera height is prepared (`cap4.mjs` with `h.json`, and `ours/sea.ts`), but the graphics card did not come free in time. The verdict on the sea rests on the wave heights and on reading the code. Rule 2 asks for the real picture anyway.

@@ -918,7 +918,7 @@
     ],
     "kind": "adapted",
     "status": "proposed",
-    "note": "Category shore: wetness only. Leave the digging (Tools.ts, unseeded)."
+    "note": "Category shore: wetness only. Digging is not wanted, but Tools.ts and law.ts must come along with an empty list: the sand does not build without them."
   },
   {
     "repository": "https://github.com/Zicore/swash",
@@ -930,7 +930,9 @@
       "src/render/materials/",
       "src/render/sand/",
       "src/render/common.wgsl",
-      "src/render/wgsl.ts"
+      "src/render/wgsl.ts",
+      "src/render/SkyOcclusion.ts",
+      "src/render/FarMap.ts"
     ],
     "ourPaths": [
       "packages/film-stage/src/shore/"
@@ -1010,7 +1012,7 @@
     ],
     "kind": "idea",
     "status": "proposed",
-    "note": "Category shore: the solver needs the ground and scene_shelter() of the place, and a run-in, because the swell grows for 6 s."
+    "note": "Category shore: the solver needs the ten scene names of the place (see types.ts), and a run-in, because the swell grows for 6 s."
   },
   {
     "repository": "https://github.com/Zicore/swash",
@@ -1155,7 +1157,7 @@
     ],
     "kind": "adapted",
     "status": "proposed",
-    "note": "Category sky. From cloudShader.ts only the noise and shared functions. A fixed number of equal passes, offsets from 0, cloud drift from the wind curve."
+    "note": "Category sky. From cloudShader.ts only FULLSCREEN_VERTEX_SHADER and CUBE_TO_EQUIRECT_FRAGMENT_SHADER; the noise is in CloudTextures.ts. In every pass the march ends at the scene distance, in km along the ray, and its last piece is counted. No thinning near the lens, no rain block, no SKYSCAPE_RESOLVE_FRAGMENT_SHADER. A fixed number of equal passes, offsets from 0, cloud drift from the wind curve."
   },
   {
     "repository": "https://github.com/Michalogene/cloud-atlas",
@@ -1172,7 +1174,7 @@
     ],
     "kind": "adapted",
     "status": "proposed",
-    "note": "Category sky: HDR export. From CloudEngine.ts captureEquirectangularHDR and the order of passes; not renderConvergedFrames, which keeps its offsets from earlier frames. Replace the sea in the lower half, divide the exposure out."
+    "note": "Category sky: HDR export. From CloudEngine.ts captureEquirectangularHDR and the order of passes; not renderConvergedFrames, which keeps its offsets from earlier frames. Replace the sea in the lower half, divide the exposure out, leave the sun disc out: the sun is a light of its own."
   },
   {
     "repository": "https://github.com/Michalogene/cloud-atlas",
@@ -1431,6 +1433,8 @@
     "release": "2 commits after v0.2.0",
     "upstreamPaths": [
       "shoreline/bake.py",
+      "shoreline/front.py",
+      "shoreline/drainage.py",
       "shoreline/retention.js",
       "shoreline/README.md"
     ],
@@ -1604,7 +1608,7 @@
     ],
     "kind": "adapted",
     "status": "proposed",
-    "note": "Category sky: cloud shadows on the ground. Only the loop; density comes from cloud-atlas."
+    "note": "Category sky: cloud shadows on the ground. Only the loop, and only exp(-depth); density comes from cloud-atlas."
   },
   {
     "repository": "https://github.com/SamG-Coder/solstice",
