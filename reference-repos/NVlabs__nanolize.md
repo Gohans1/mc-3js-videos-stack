@@ -13,13 +13,13 @@ Paths are under `nano-code2video/harness/`. Apache-2.0. The verdict for every ca
 | Upstream | Gives | Goes to |
 | --- | --- | --- |
 | `SCENE.md` (the reasons, ranked over six films), `kit/cards/real.md`, `density.md`, `lens.md`, `motion.md`, `frame.md`, `light.md` | The list of reasons why a frame looks rendered, and the votes that limit it | `skill-data/core/references/film.md`, `review.md`, `camera.md` |
-| `kit/cards/food.md`, `paving.md`, `fitout.md`, `assets.md`, `wet.md`, `nature.md` | Short rules for food, roads, working rooms, scans, rain and forests | `film.md` |
+| `kit/cards/food.md`, `paving.md`, `assets.md`, `wet.md`, `nature.md` | Short rules for food, roads, scans, rain and forests | `film.md` |
 | `kit/fitout/CARD_wear.md` | Where age shows on a thing, how large the marks are, and which light shows them | `film.md`, `review.md` |
 | `kit/cards/lensfilm.md`, `qc.md`, `sim.md` | Three checks for finishing effects, two checks for the finished film, and what a simulated set should show | `packages/film-stage/src/post.ts`, `review.md`, `film.md` |
 | `kit/fitout/CARD_panels.md` | Letter sizes and switch spacing on real panels | `packages/film-props/src/electronics.ts` |
 | `kit/flora/CARD_trees.md`, `CARD_under.md` | How deep a wood must be planted, and three mistakes on the ground | `packages/film-stage/src/forest.ts`, `film.md` |
 | `kit/people/CARD.md`, `kit/closeup/README.md` | How much feet may slide in a bend; how far finger joints go | `packages/real-actor/src/crowd.ts`, `natural-hands.ts` |
-| `kit/graphic/CARD.md`, `kit/graphic/facts.py` | Add a graphic only where it explains; check its numbers against a list of facts | `film.md`, `rewrite-script` |
+| `kit/graphic/facts.py` | Check the numbers in a graphic or script against a list of facts | `rewrite-script` |
 | `judge/TELLS.md`, `LINEUP.md`, `COLDREAD.md`, `close/` | Ways to look: beside three photographs, among four pictures, and retold by somebody new to it | `qa-workflow.md`, `review.md` |
 | `roles/READINGS.md`, `DP.md`, `MOTION.md`, `SHOT.md` | Four lines: clocks do not run backwards over a cut; the camera's height has a reason; air, light, machines and distance move with loop lengths that never line up; a long take needs something new every four to five seconds | `film.md`, `camera.md` |
 | `docs/PHOTO.md`, `docs/LIMITATIONS.md` | A judge must first tell known photographs from known renders. One picture against one picture proves little: the same brief run twice was preferred 85:15, 5:95 and 78:22 | `.claude/skills/compare-video/references/qa-workflow.md` |
@@ -42,6 +42,7 @@ The hooks and the table are in `../docs/port/refs/refs-tools.md`, category `smal
 - `kit/photostats.py`: doubtful, see the survey.
 - `soundcheck.py`: checks sounds made in code. We use recordings and `earshot`.
 - The code of seven films, each on its own branch. Their file lists were compared with `kit/`: only one shared program is missing in main, a flame and smoke simulation for Blender (`kit/gas.py` in `code2video-apollo-11`). We have `volumetric-fx.ts`.
+- `kit/cards/fitout.md` and `kit/graphic/CARD.md`: counts of screws and cables in working rooms, and the vote on graphics. Cut from `film.md` so that the list stays short.
 - `sky.md`: handed to the survey refs-water-sky, `docs/port/refs/refs-water-sky.md`.
 
 ## Weight
@@ -63,7 +64,7 @@ Read commit `1eabee60`: README, all 24 cards and the 11 further texts (of the tw
 
 | Upstream path | Our path | Kind |
 | --- | --- | --- |
-| `nano-code2video/harness/kit/cards/*.md`, those marked "take", and `SCENE.md`, except `lensfilm.md`, `qc.md` and `camlike.md`; `fitout/CARD_wear.md`, `flora/CARD_under.md`, `graphic/CARD.md`; one vote each from `people/CARD.md` and `closeup/README.md` | `skill-data/core/references/film.md`, `camera.md` | idea only, in the repository |
+| `nano-code2video/harness/kit/cards/*.md`, those marked "take", and `SCENE.md`, except `lensfilm.md`, `qc.md`, `fitout.md` and `camlike.md`; `fitout/CARD_wear.md`, `flora/CARD_under.md`; one vote each from `people/CARD.md` and `closeup/README.md` | `skill-data/core/references/film.md`, `camera.md` | idea only, in the repository |
 | `nano-code2video/harness/kit/graphic/facts.py` | `.claude/skills/rewrite-script/SKILL.md` | idea only, in the repository |
 | `nano-code2video/harness/judge/`, `roles/`, `kit/animatic/measure.py`: the files named above | `review.md`, `qa-workflow.md`; `film.md`, `camera.md` | idea only, in the repository |
 | `nano-code2video/harness/docs/PHOTO.md`, `LIMITATIONS.md` | `.claude/skills/compare-video/references/qa-workflow.md` | idea only, in the repository |

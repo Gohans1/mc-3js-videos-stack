@@ -40,8 +40,9 @@ Four long tables stand on their own: [nanolize: cards, programs, branches](refs-
 | Function | Today | Option |
 | --- | --- | --- |
 | `applySurfaceWeathering`, without options | Lays grime over the whole surface, the mistake the guide warns about | Draw nothing until a layer is named |
+| `applySurfaceWeathering`, a second call on one material | Returns at once, so its layers are lost without a warning | Merge the new layers into the first call, or throw |
 | Its `grime` | Its "cavity" is a cell pattern in world space, not an inner corner | Read a baked occlusion attribute or map |
-| Its `edgeWear` | Follows how fast the normal turns per pixel, so it needs a rounded edge and has no width | `reach` in metres, from a distance to the nearest edge stored per vertex |
+| Its `edgeWear` | The mask is about 0.25 / radius in metres, cut off at 1: a 4 cm mug counts as much as a 2 mm edge and is worn all over, whatever `threshold` says. It has no width | `reach` in metres, from a distance to the nearest edge stored per vertex, so that a round body stays clean and its rim wears |
 | All layers | No way to say where hands and feet go | `touch`: a short list of capsules (two points, a radius, a strength) that lowers roughness on matt and raises it on gloss, and keeps dust off |
 | `wetBand`, `applyGroundGrime`, the soot in `applyWeatherStreaks` | Count from world y 0 (the streaks have `groundY`, the soot ignores it) | `groundY` in all three |
 | `applyGroundGrime` | Darkens only | Dull the surface too, and move it from `film-props/farm` to `film-stage/shaders` |

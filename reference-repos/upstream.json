@@ -238,7 +238,6 @@
       "nano-code2video/harness/kit/cards/motion.md",
       "nano-code2video/harness/kit/cards/food.md",
       "nano-code2video/harness/kit/cards/paving.md",
-      "nano-code2video/harness/kit/cards/fitout.md",
       "nano-code2video/harness/kit/cards/assets.md",
       "nano-code2video/harness/kit/cards/nature.md",
       "nano-code2video/harness/kit/cards/wet.md"
@@ -308,7 +307,6 @@
     "upstreamPaths": [
       "nano-code2video/harness/kit/cards/sim.md",
       "nano-code2video/harness/kit/flora/CARD_under.md",
-      "nano-code2video/harness/kit/graphic/CARD.md",
       "nano-code2video/harness/roles/READINGS.md",
       "nano-code2video/harness/roles/MOTION.md"
     ],
@@ -318,6 +316,21 @@
     "kind": "idea",
     "status": "in-repo",
     "note": "From sim.md only that soft things crease and sag; settling things by simulation is film-physics here."
+  },
+  {
+    "repository": "https://github.com/NVlabs/nanolize",
+    "branch": "main",
+    "commit": "1eabee609a29f047d9212e2050ff4a72708984c3",
+    "commitDate": "2026-12-24",
+    "release": "0.1.0",
+    "upstreamPaths": [
+      "nano-code2video/harness/kit/cards/fitout.md",
+      "nano-code2video/harness/kit/graphic/CARD.md"
+    ],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "Written into film.md, then cut for length in review: counts of screws and cables for working rooms, and the vote on graphics over the picture."
   },
   {
     "repository": "https://github.com/NVlabs/nanolize",
