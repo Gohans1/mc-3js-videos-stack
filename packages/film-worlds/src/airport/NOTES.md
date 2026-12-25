@@ -75,6 +75,9 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 ## `areas/baggage.ts`
 
 - **BAGGAGE** 48 x 32 m under the check-in hall. z = 0 opens to the service road; bags come down from check-in at the far right.
+- **WALKWAY** The marked footpath starts here: further left the chutes come down across it at 1.85 m.
+- **serviceRoad** What is seen through the dock doors: canopy, road, the pier opposite.
+- **island** Middle of the make-up carousel: deck plates, control cabinet, cables, torn bag tags.
 - **frame** Concrete columns and downstand beams, with bump protection and grid numbers.
 - **services** Cable ladders, duct, sprinkler mains and hung lamps.
 - **infeed** Down from check-in, along the back wall, through the scanner and up to the sorter.
@@ -532,7 +535,7 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - **loadOutside** The sky seen through windows and over the apron, or null for a closed room.
 - **liveLights** The sun and floodlights of an outdoor area as real lights with shadows.
 - about 1 cm of the sun's 300 m range
-- **floorShade** Loose things and people are not in the light map, so nothing would tie them to the floor. A lamp too weak to light anything looks straight down from under the ceiling, and its blurred shadow darkens a clear sheet lying on the floor.
+- **floorShade** Loose things and people are not in the light map, so nothing would tie them to the floor. A lamp too weak to light anything looks straight down from knee height, and its blurred shadow darkens a clear sheet lying on the floor. From higher up, bags on a belt would leave dark patches on the floor below it.
 - **lightArea** Takes the light of a baked room for everything that is not in its light map: reflections and a grid of light probes.
 - **first** Two rounds: metal is black in the first picture because it has nothing to reflect yet.
 
@@ -1162,7 +1165,7 @@ A real coast: St. Petersburg, Florida, from US government data in the public dom
 
 - **curtainWall** Glass wall along x, from its centre, inside to +z: mullions every `module`, transoms at the given heights.
 - **slidingDoors** Glazed sliding doors in a portal, leaves half open by `gap`.
-- **DESK** One check-in place, passenger side to +z, 2.4 m wide: counter to the right (+x), scale belt to the left. The counter front is at z = 0; the belt hands the bag back to a collector at z = -2.9.
+- **DESK** One check-in place, passenger side to +z, 2.4 m wide: counter to the right (+x), scale belt to the left. The counter front is at z = 0, its top at 1 m (`top`), so that seated staff and a standing traveller see each other; the belt hands the bag back to a collector at z = -2.9.
 - Counter: steel plinth, laminate front with a steel edge, raised transaction shelf, low worktop for the agent.
 - Screen, keyboard, bag-tag and pass printers, passport reader, phone, papers.
 - Weight display that both sides can read.
@@ -1252,6 +1255,7 @@ A real coast: St. Petersburg, Florida, from US government data in the public dom
 - Bakes the light of airport areas (Blender Cycles on the GPU). Run inside a film that has the airport pack installed: bun ../../packages/film-worlds/tools/bake-airport.mjs security baggage [--size 4096] [--samples 256] [--times day,sunset,night]
 - **times** One run can bake one time of day, so that long work can be cut into short pieces. When a fixed thing has changed, all older maps of the area go and daylight has to come first: it holds the layout the others share.
 - Blender gets half the processor threads, to leave the machine usable.
+- An area is packed again only when a source or asset is newer than its pack in renders/. The Blender part keeps its samples in renders/bake/ after every piece of 16, so an interrupted bake goes on from there.
 - **run** Limits are generous: on a shared machine a job may be paused for a while.
 - The page only measures geometry, so it runs without the graphics card and its queue.
 
