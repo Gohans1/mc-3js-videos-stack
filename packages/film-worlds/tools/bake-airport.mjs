@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, globSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { cpus } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
@@ -27,8 +28,13 @@ const run = (command, limit, env = {}) => {
 
 const work = join(film, "renders", "bake");
 mkdirSync(work, { recursive: true });
-console.log(`packing ${positionals.join(", ")}`);
-run(["bun", "run", "render", "stills", "--entry", relative(film, join(here, "bake-airport-page.ts")).replaceAll("\\", "/"), "--lab", `area=${positionals.join()}`, "--keep"], 4 * 3600, { LIVE_CHROME_SWIFTSHADER: "1" });
+const newest = Math.max(...[...globSync(join(here, "../src/airport/**/*.*")), ...globSync(join(film, "assets/public/worlds/airport/!(light|faces)/**/*.*"))].map((f) => statSync(f).mtimeMs));
+const stale = positionals.filter((area) => {
+  const [pack, setup] = ["bin.gz", "json"].map((end) => statSync(join(film, "renders", `bake_${area}.${end}`), { throwIfNoEntry: false })?.mtimeMs ?? 0);
+  return pack < newest || setup < pack;
+});
+if (stale.length) console.log(`packing ${stale.join(", ")}`);
+if (stale.length) run(["bun", "run", "render", "stills", "--entry", relative(film, join(here, "bake-airport-page.ts")).replaceAll("\\", "/"), "--lab", `area=${stale.join()}`, "--keep"], 4 * 3600, { LIVE_CHROME_SWIFTSHADER: "1" });
 const light = join(film, "assets/public/worlds/airport/light");
 mkdirSync(light, { recursive: true });
 for (const area of positionals) {
@@ -52,7 +58,10 @@ function bake(area) {
   const setup = JSON.parse(readFileSync(join(film, "renders", `bake_${area}.json`), "utf8"));
   const size = Number(values.size);
   const bytes = readFileSync(scene);
+  console.time("unwrapped");
   const laid = unwrap(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), size, setup.room);
+  console.timeEnd("unwrapped");
+  const key = createHash("sha1").update(bytes).update(String(size));
   console.log(`${laid.charts} charts, ${laid.density.toFixed(0)} texels per metre`);
   const corners = join(work, `${area}.corners`);
   writeFileSync(corners, laid.corners);
@@ -73,6 +82,7 @@ function bake(area) {
     if (!times.includes(state.suffix.slice(1) || "day")) continue;
     const job = join(work, `${area}${state.suffix}.json`);
     const report = join(work, `${area}${state.suffix}.report.json`);
+    const kept = join(work, `${area}${state.suffix}-${key.copy().update(JSON.stringify(state)).digest("hex").slice(0, 12)}`);
     writeFileSync(
       job,
       JSON.stringify({
@@ -83,12 +93,14 @@ function bake(area) {
         corners,
         size,
         samples: Number(values.samples),
+        kept,
         out: join(light, `${area}${state.suffix}.exr`),
         report,
       }),
     );
     const text = run([blender, "-b", "-t", String(Math.max(1, Math.floor(cpus().length / 2))), "--factory-startup", "-P", join(here, "bake-airport.py"), "--", job], 4 * 3600);
     if (!existsSync(report)) throw new Error(text.slice(-3000));
+    for (const f of globSync(`${kept.replaceAll("\\", "/")}.*`)) rmSync(f);
     const r = JSON.parse(readFileSync(report, "utf8"));
     console.log(`${area}${state.suffix}: ${/baked in .*/.exec(text)?.[0]}, mean ${r.mean.toFixed(3)}, p95 ${r.p95.toFixed(3)}`);
     if (index === 0) mean = r.mean;
@@ -98,5 +110,5 @@ function bake(area) {
   new DataView(header.buffer).setUint32(0, header.length - 4, true);
   header.set(text, 4);
   writeFileSync(layout, Buffer.concat([header, parts]));
-  for (const file of [scene, `${scene}.gz`, corners, `${corners}.owner`]) rmSync(file, { force: true });
+  for (const file of [scene, corners, `${corners}.owner`]) rmSync(file, { force: true });
 }

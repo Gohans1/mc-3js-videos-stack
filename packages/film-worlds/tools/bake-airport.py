@@ -1,6 +1,6 @@
 """Bakes one packed airport area in Cycles. Called by bake-airport.mjs:
 blender -b --factory-startup -P bake-airport.py -- job.json"""
-import json, struct, sys, time
+import json, os, struct, sys, time
 
 import bpy
 import numpy as np
@@ -95,7 +95,8 @@ prefs.get_devices()
 for d in prefs.devices:
     d.use = d.type == "OPTIX"
 scene.cycles.device = "GPU"
-scene.cycles.samples = job["samples"]
+PASS = 64
+scene.cycles.samples = PASS
 scene.cycles.max_bounces = scene.cycles.diffuse_bounces = 6
 scene.cycles.sample_clamp_indirect = 8
 
@@ -148,24 +149,44 @@ bpy.context.view_layer.objects.active = target
 scene.render.bake.margin = 2
 scene.render.bake.margin_type = "EXTEND"
 started = time.time()
+
+
+def gather(name, light):
+    """Bakes in passes of PASS samples and keeps their mean on disk, so an interrupted bake goes on where it was."""
+    kept = f'{job["kept"]}.{name}.npy'
+    mean, done = np.zeros((size * size, 3), np.float32), 0
+    if os.path.exists(kept):
+        with open(kept, "rb") as f:
+            done, mean = int(np.load(f)), np.load(f)
+        print(f"{name}: goes on after {done * PASS} samples", flush=True)
+    pixels = np.empty(size * size * 4, np.float32)
+    while done * PASS < job["samples"]:
+        scene.cycles.seed = done
+        bpy.ops.object.bake(type="DIFFUSE", pass_filter=light, use_clear=True)
+        image.pixels.foreach_get(pixels)
+        mean += (pixels.reshape(-1, 4)[:, :3] - mean) / (done + 1)
+        done += 1
+        with open(kept + ".new", "wb") as f:
+            np.save(f, done)
+            np.save(f, mean)
+        os.replace(kept + ".new", kept)
+    return mean
+
+
 if job.get("live"):
     for o in suns:
         o.hide_render = True
-    bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, use_clear=True)
-    still = np.empty(size * size * 4, np.float32)
-    image.pixels.foreach_get(still)
+    raw = gather("still", {"DIRECT", "INDIRECT"})
     for o in suns:
         o.hide_render = False
     if lamps:
         lamps.hide_render = True
     t.nodes["Background"].inputs["Strength"].default_value = 0
-    bpy.ops.object.bake(type="DIFFUSE", pass_filter={"INDIRECT"}, use_clear=True)
-    bounce = np.empty(size * size * 4, np.float32)
-    image.pixels.foreach_get(bounce)
-    image.pixels.foreach_set(still + bounce)
-    image.update()
+    raw += gather("bounce", {"INDIRECT"})
 else:
-    bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, use_clear=True)
+    raw = gather("all", {"DIRECT", "INDIRECT"})
+image.pixels.foreach_set(np.concatenate([raw, np.ones((len(raw), 1), np.float32)], 1).ravel())
+image.update()
 
 charts = np.fromfile(job["corners"] + ".owner", np.uint32)
 mark = target.data.color_attributes.new("chart", "FLOAT_COLOR", "CORNER")
@@ -191,10 +212,8 @@ bpy.ops.object.bake(type="NORMAL", normal_space="OBJECT", use_clear=True)
 tree.links.new(lit.outputs[0], next(n for n in tree.nodes if n.type == "OUTPUT_MATERIAL").inputs["Surface"])
 albedo = guide("albedo")
 bpy.ops.object.bake(type="EMIT", use_clear=True)
-raw, code = np.empty(size * size * 4, np.float32), np.empty(size * size * 4, np.float32)
-image.pixels.foreach_get(raw)
+code = np.empty(size * size * 4, np.float32)
 albedo.pixels.foreach_get(code)
-raw = raw.reshape(-1, 4)[:, :3]
 code = np.rint(code.reshape(-1, 4)[:, :3] * 63).astype(np.int32)
 owner = (code[:, 0] << 12) | (code[:, 1] << 6) | code[:, 2]
 paint = np.random.default_rng(1).uniform(0.15, 1, (1 << 18, 4)).astype(np.float32)
