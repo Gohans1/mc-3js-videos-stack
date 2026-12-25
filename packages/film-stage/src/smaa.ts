@@ -108,7 +108,7 @@ async function table(name: string, source: string, filter: THREE.MagnificationTe
   const image = new Image();
   image.src = source;
   await image.decode();
-  const made = new THREE.Texture(image);
+  const made: THREE.Texture = new THREE.Texture(image);
   made.name = name;
   made.minFilter = made.magFilter = filter;
   made.generateMipmaps = false;
@@ -117,7 +117,7 @@ async function table(name: string, source: string, filter: THREE.MagnificationTe
   return made;
 }
 
-const BYTES = { type: THREE.UnsignedByteType };
+const EDGES = { type: THREE.UnsignedByteType };
 
 export class SmaaEffect extends LitEffect {
   readonly #area = textureSlot();
@@ -146,8 +146,8 @@ export class SmaaEffect extends LitEffect {
 
   protected light(frame: ScreenFrame, source: THREE.Texture): void {
     const { painter, width, height } = frame;
-    const edges = frame.take(width, height, BYTES);
-    const weights = frame.take(width, height, BYTES);
+    const edges = frame.take(width, height, EDGES);
+    const weights = frame.take(width, height);
     this.#edges.draw(painter, source, edges);
     this.#weigh.draw(painter, edges.texture, weights);
     this.#weights.value = weights.texture;

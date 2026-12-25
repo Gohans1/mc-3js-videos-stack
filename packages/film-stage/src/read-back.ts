@@ -5,7 +5,7 @@ import type { FilmRenderer } from "./renderer.ts";
 
 export class ReadBack {
   readonly #size: number;
-  readonly #words: ReturnType<typeof instancedArray>;
+  readonly #words: THREE.StorageBufferNode<"uint">;
   readonly #pack: THREE.ComputeNode;
   readonly #free: THREE.ReadbackBuffer[] = [];
   #closed = false;
