@@ -26,7 +26,7 @@ The owner listed 25 entries to study. Each gets a file in `reference-repos/`; ma
 
 | Survey | Repositories | State |
 | --- | --- | --- |
-| refs-water-sky | Zicore/swash, karanganesan/ocean-live, apekshik/anywater, lovisdotio/cloud-lab, Michalogene/cloud-atlas, maxliebscher WateryJS and AllWeatherJS | survey done on t3/survey-water-sky-references (491b86e7), eight categories proposed, 31 upstream.json entries; keep both sides of upstream.json when merging with refs-tools; round 1: 5 and 5 blockers, worker fixing (also takes 3 MengTo water skills and nanolize sky.md), then two fresh reviewers |
+| refs-water-sky | Zicore/swash, karanganesan/ocean-live, apekshik/anywater, lovisdotio/cloud-lab, Michalogene/cloud-atlas, maxliebscher WateryJS and AllWeatherJS | survey done on t3/survey-water-sky-references (f470f92f), nine categories proposed, 40 upstream.json entries; keep both sides of upstream.json when merging with refs-tools; round 1: 5 and 5 blockers, fixed in f470f92f; round 2 running |
 | refs-nature-vfx | SamG-Coder/ProcThreeTree, the other maxliebscher repositories, 00vchannel/00GameDevs-VFX-Library, kevintngo/vfx-forge, sdf-worlds | running |
 | refs-engines | dimforge/rapier, voyager-so/physika, ycwdjb599-hub/ThreadFit, IanCadle/Gelatin, Simon8425/Bacuch-1565, meshy-dev/ThreeRT | running |
 | refs-tools | MengTo/Skills, Jakubantalik/transitions.dev, DeepanshuMishraa/sheet, azakhary/humanoit, Bndrwe/bob, NVlabs/nanolize, Baku, gokayfem/shader-skills, gokayfem/glsl-studies | **passed and merged** (d29c2d89; seat A 6, 3, 2 blockers, seat B 6, 1). Categories, best first: craft-notes, studies-refresh, skin, hair-light, small-camera, baku-ready, baku-sims, effects-lessons; studio-motion belongs to blood-studio |
@@ -57,6 +57,16 @@ jasonkneen/sdf-worlds returns 404. The top of the list is confirmed; the bottom 
 ## Scope change 2026-12-25: no Minecraft
 
 The owner dropped Minecraft; see the charter. 61 of the 68 surveyed film entries import a Minecraft package, so films-survey was stopped. No film project is ported, `airport-world` included: the port covers what this repository tracks and nothing else. Package work from other branches arrives only through `origin/master`. The owner also dropped Jeff's film project: nothing from `jeff/main` or its films is ported or merged. Its branch and files stay untouched.
+
+## Faults in our own picture code, for the category that ports it
+
+Reported by the surveys from reading or measuring; confirm before fixing. A fix changes the picture on purpose, so show it beside the original.
+
+- `createFftOcean`: waves about four times too high (4.6 m at 8 m/s; the published formula gives about 1.0 m).
+- `sampleHeight`: follows a smaller sea than the one drawn, so boats do not sit in the visible water.
+- Rain streaks have a fixed length and ignore the shutter. Rain and snow jump when the wind changes.
+- `createUnderwaterGodRays` disappears behind any object in front of its back wall.
+- `vdb.ts`: with 16-bit textures the fire colour depends on which frames were shown before.
 
 ## Decisions after blood-core
 
