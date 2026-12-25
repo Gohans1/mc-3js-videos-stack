@@ -45,7 +45,8 @@ out/qa/draft-sheet.png` (labelled tiles; `bash scripts/grab.sh out/draft.mp4 <fr
    - **The covered words.** Cover the text in six frames (one per act and the end) and ask: what is the core physical
      action? If a stranger cannot say it, strengthen the 3D staging and camera framing rather than adding captions.
 5. **Fix** in order of impact per minute: every P0, then the P1s the time allows, then render the draft again.
-6. **A second round only when a gate fails or a P0 was fixed**; otherwise go to the master. Stop after three rounds.
+6. **A second round only when a gate fails or a P0 was fixed**; otherwise go to the master. Stop after two
+   rounds unless the creator asked for more.
 7. **The master**: render full-resolution MP4 with BT.709 tags, then run full `forensics.py`, `probe.py`,
    `check-sync.py`, `av-audit.py`, and `credits.py`.
 
