@@ -249,7 +249,7 @@ function glassOffice(k: Kit) {
     k.box("paint#51626e", 8.1, 0.35, 0.16, 0, 2.4, -2.4, { bevel: 0.006 });
     k.box("laminate#d8d6cf", 0.12, 2.75, 5.2, 4, 0, 0.1, { bevel: 0.004 });
     k.box("paint#d9dad5", 8.4, 0.16, 5.6, 0, 2.75, 0.2, { bevel: 0.02 });
-    k.floor("carpet#4b5661", -4, -2.4, 4, 2.8, 0.006);
+    k.floor("carpetTile#4b5661", -4, -2.4, 4, 2.8, 0.006);
     for (const x of [-2, 2]) {
       k.box("room12#f4f7ff", 1.2, 0.02, 0.3, x, 2.72, 0, { bevel: 0 });
       k.at(x, 0, -0.9, Math.PI, () => workDesk(k, 1.7));

@@ -45,7 +45,7 @@ export async function interviewRoom(renderer: THREE.WebGLRenderer, opts: BuildOp
 }
 
 function shell(k: Kit) {
-  k.floor("carpet#4a4f55", 0, 0, W, D, 0);
+  k.floor("carpetTile#4a4f55", 0, 0, W, D, 0);
   tileCeiling(k, 0, 0, W, D, H);
   for (const x of [1.5, 3.3]) {
     k.box("paint#e8e8e4", 0.58, 0.03, 1.16, x, H - 0.012, 1.7, { bevel: 0.004 });

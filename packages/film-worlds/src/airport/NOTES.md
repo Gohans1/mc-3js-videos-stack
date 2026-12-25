@@ -549,6 +549,7 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - **mean** Mean linear colour and roughness of the maps, divided out so that a tint is the real average albedo.
 - **tile** One tile in metres.
 - **mown** Width of a mower's lanes on grass, laid light and dark by turns, with dry patches.
+- **tiled** Carpet laid in 50 cm tiles, each turned a quarter from the next, with streaks in the yarn; the number is their strength. `carpetStreak` follows the gate carpet photographed in `lounge/`, `carpetTile` the quiet one of offices.
 - **wear** How strongly slow, world-placed variation shows in colour and gloss: 0 new, 1 used hard. It has two scales (hand and room), dirt that rises 40 cm from the floor on anything upright, and faint runs down walls.
 - **smudge** How much of the roughness map's contrast is kept.
 - **grey** 0 keeps the texture's own hues, 1 greys them so only the tint colours the surface.

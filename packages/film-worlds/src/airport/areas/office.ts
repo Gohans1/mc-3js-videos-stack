@@ -41,7 +41,7 @@ export async function office(renderer: THREE.WebGLRenderer, opts: BuildOptions =
 const WINDOWS = [[0.75, 2.35], [3.05, 4.65]] as const;
 
 function shell(k: Kit) {
-  k.floor("carpet#59605f", 0, 0, W, D, 0);
+  k.floor("carpetTile#59605f", 0, 0, W, D, 0);
   tileCeiling(k, 0, 0, W, D, H, "#d6d2c6");
   panelLamp(k, 1.2, 0.6, 3.3, H - 0.012, 2.1, 7);
   panelLamp(k, 1.2, 0.6, 1.5, H - 0.012, 2.7, 7);

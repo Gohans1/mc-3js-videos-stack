@@ -35,8 +35,8 @@ export async function control(renderer: THREE.WebGLRenderer, opts: BuildOptions 
 }
 
 function shell(k: Kit) {
-  k.floor("carpet#30363c", -W / 2, 0, W / 2, D, 0);
-  k.box("carpet#30363c", W - 0.02, CONTROL.step, 3.8, 0, 0, D - 1.9, { bevel: 0.006 });
+  k.floor("carpetTile#30363c", -W / 2, 0, W / 2, D, 0);
+  k.box("carpetTile#30363c", W - 0.02, CONTROL.step, 3.8, 0, 0, D - 1.9, { bevel: 0.006 });
   k.box("alu#9a9ea1", W - 0.02, 0.004, 0.045, 0, CONTROL.step, D - 3.775, { bevel: 0.001 });
   k.box("glow3#cfe0ff", W - 0.6, 0.012, 0.004, 0, CONTROL.step - 0.05, D - 3.803, { bevel: 0 });
   for (const s of [-1, 1]) {

@@ -10,7 +10,7 @@ export function cargoOffice(stage: Stage, depth: number) {
   const k = stage.kit;
   const { x1, z0, counter, h } = OFFICE;
   const z1 = depth - 0.12;
-  k.floor("carpet#5d666e", 0.12, z0, x1, counter, 0.004);
+  k.floor("carpetTile#5d666e", 0.12, z0, x1, counter, 0.004);
   k.floor("terrazzo#b8b5ab", 0.12, counter, x1, z1, 0.004);
   const wallTo = (xa: number, za: number, xb: number, zb: number, door?: number) => {
     const l = Math.hypot(xb - xa, zb - za);

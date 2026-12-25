@@ -1,3 +1,4 @@
+import { fbm } from "film-stage/random";
 import * as THREE from "three";
 
 import { AIRLINE, airlineMark } from "../flights";
@@ -176,9 +177,9 @@ export function beamSeats(k: Kit, seats: number, colour = "#1f3f63", opts: { tab
 function cushion(k: Kit, skin: Mat) {
   const w = 0.5;
   const line: [number, number][] = [[0.3, 0.405], [0.29, 0.43], [0.24, 0.443], [0.1, 0.432], [-0.08, 0.418], [-0.16, 0.425], [-0.205, 0.47], [-0.225, 0.56], [-0.255, 0.72], [-0.29, 0.86], [-0.3, 0.885]];
-  const across = 14;
+  const across = 24;
   const curve = new THREE.CatmullRomCurve3(line.map(([z, y]) => new THREE.Vector3(0, y, z)));
-  const rows = 40;
+  const rows = 64;
   const position: number[] = [];
   const uv: number[] = [];
   const index: number[] = [];
@@ -196,7 +197,10 @@ function cushion(k: Kit, skin: Mat) {
       const u = front ? i / across : 1 - (i - across - 1) / across;
       const x = (u - 0.5) * w;
       const edge = Math.sqrt(Math.max(0, 1 - Math.abs(u * 2 - 1) ** 6));
-      const puff = front ? t * edge * end * (0.62 + 0.38 * seam) : -t * 0.35 * edge * end;
+      const v = j / rows;
+      const sat = Math.exp(-(((u - 0.5) / 0.3) ** 2)) * (Math.exp(-(((v - 0.24) / 0.13) ** 2)) * 0.011 + Math.exp(-(((v - 0.66) / 0.14) ** 2)) * 0.007);
+      const crease = (Math.abs(fbm(u * 5, v * 34, 3, 17) - 0.5) * 2) ** 0.6 * (0.0014 + 0.0035 * Math.exp(-(((v - 0.42) / 0.07) ** 2)));
+      const puff = front ? edge * end * (t * (0.62 + 0.38 * seam) - sat - crease) : -t * 0.35 * edge * end;
       position.push(x, at.y + n.y * puff, at.z + n.z * puff);
       uv.push(x + (front ? 0 : 0.6), (j / rows) * 0.95);
     }

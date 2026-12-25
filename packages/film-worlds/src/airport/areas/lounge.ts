@@ -53,7 +53,7 @@ function shell(k: Kit) {
   for (let x = X0; x <= X1; x += 0.8) k.box("rubber#8f8a80", 0.003, 0.0012, Z1 + 6 - Z0, x, -0.0004, (Z0 + Z1 + 6) / 2, { bevel: 0 });
   for (let z = Z0; z <= Z1 + 6; z += 0.8) k.box("rubber#8f8a80", w, 0.0012, 0.003, cx, -0.0004, z, { bevel: 0 });
   for (const [a, b] of [[X0 + 2, 22.4], [31.6, X1 - 1]] as const) {
-    k.box("carpet#77818d", b - a, 0.006, 11.4, (a + b) / 2, 0, -5, { bevel: 0.002 });
+    k.box("carpetStreak#6d7886", b - a, 0.006, 11.4, (a + b) / 2, 0, -5, { bevel: 0.002 });
     for (const z of [-10.7, 0.7]) k.box("alu", b - a, 0.008, 0.03, (a + b) / 2, 0, z, { bevel: 0.002 });
   }
   k.at(cx, 0, Z0, 0, () => curtainWall(k, w, 5.4, { module: 2, transoms: [2.7], sill: 0.4, frame: "paint#4b5257", openings: [[GATE_X - cx - 1.99, GATE_X - cx + 1.99, 2.7]] }));
@@ -104,7 +104,7 @@ const ROWS: readonly { x: number; z: number; n: number; ry: number }[] = [-12.6,
 function seating(stage: Stage) {
   const more = [[35, -8.2, 0], [35, -8.95, Math.PI], [39, -8.2, 0], [39, -8.95, Math.PI], [36, -3.6, 0], [36, -4.35, Math.PI]] as const;
   for (const n of [5, 6])
-    stage.repeat("Lounge seats", (k) => beamSeats(k, n, "#1f4067", { table: n === 6 }), [
+    stage.repeat("Lounge seats", (k) => beamSeats(k, n, "#1c1e22", { table: n === 6 }), [
       ...ROWS.filter((r) => r.n === n).map((r) => [r.x + 1, Y + 0.005, r.z, r.ry] as const),
       ...(n === 5 ? more.map(([x, z, ry]) => [x, Y + 0.005, z, ry] as const) : []),
     ]);

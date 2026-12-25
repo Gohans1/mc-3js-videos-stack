@@ -22,6 +22,7 @@ interface Surface {
   hex?: boolean;
   turned?: boolean;
   mown?: number;
+  tiled?: number;
   grey?: number;
   contrast?: number;
   side?: THREE.Side;
@@ -59,6 +60,8 @@ const SURFACES: Record<string, Surface> = {
   brick: { colour: "red_brick_03/red_brick_03_diff_2k.jpg", normal: "red_brick_03/red_brick_03_nor_gl_2k.jpg", rough: "red_brick_03/red_brick_03_arm_2k.jpg", mean: 0.112, meanRough: 136 / 255, tile: 1, roughness: 0.85, wear: 0.7, grey: 0.55 },
   terrazzo: { colour: "Terrazzo013/Terrazzo013_Color.jpg", rough: "Terrazzo013/Terrazzo013_Roughness.jpg", mean: srgb(204 / 255), meanRough: 57 / 255, tile: 0.45, roughness: 0.2, wear: 0.5, hex: true, grey: 0.7, contrast: 0.4 },
   carpet: { colour: "Carpet016/Carpet016_Color.jpg", normal: "Carpet016/Carpet016_NormalGL.jpg", mean: srgb(174 / 255), tile: 1.1, roughness: 0.95, normalScale: 1.2, wear: 0.7, hex: true, grey: 1, contrast: 1.6 },
+  carpetTile: { colour: "Carpet016/Carpet016_Color.jpg", normal: "Carpet016/Carpet016_NormalGL.jpg", mean: srgb(174 / 255), tile: 1.1, roughness: 0.95, normalScale: 1.2, wear: 0.7, hex: true, grey: 1, contrast: 1.6, tiled: 0.16 },
+  carpetStreak: { colour: "Carpet016/Carpet016_Color.jpg", normal: "Carpet016/Carpet016_NormalGL.jpg", mean: srgb(174 / 255), tile: 1.1, roughness: 0.95, normalScale: 1.2, wear: 0.7, hex: true, grey: 1, contrast: 1.6, tiled: 0.55 },
   fabric: { colour: "Fabric026/Fabric026_Color.jpg", normal: "Fabric026/Fabric026_NormalGL.jpg", mean: srgb(74 / 255), tile: 0.16, roughness: 0.9, wear: 0.3, grey: 1, contrast: 0.7 },
   leather: { normal: "leather_white/leather_white_nor_gl_2k.jpg", rough: "leather_white/leather_white_arm_2k.jpg", meanRough: 157 / 255, tile: 0.3, roughness: 0.52, normalScale: 1.3, wear: 0.35 },
   corrugated: { colour: "corrugated_iron_02/corrugated_iron_02_diff_2k.jpg", normal: "corrugated_iron_02/corrugated_iron_02_nor_gl_2k.jpg", mean: srgb(88 / 255), tile: 2.7, roughness: 0.55, wear: 0.5, grey: 0.8 },
@@ -398,6 +401,30 @@ function applyMowing(material: THREE.MeshStandardMaterial, width: number) {
   });
 }
 
+function applyCarpetTiles(material: THREE.MeshStandardMaterial, strength: number) {
+  addMaterialHook(material, {
+    id: "airport-tiled",
+    key: "airport-tiled",
+    uniforms: { uTiled: { value: strength } },
+    onBeforeCompile(shader) {
+      shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uTiled;").replace(
+        "#include <roughnessmap_fragment>",
+        `#include <roughnessmap_fragment>
+{ vec2 q = vWearPos.xz / 0.5; vec2 id = floor(q); vec2 f = fract(q);
+  float own = wearHash(vec3(id, 2.0));
+  if (mod(id.x + id.y, 2.0) > 0.5) f = f.yx;
+  float fine = 1.0 - smoothstep(0.25, 0.8, fwidth(f.x * 34.0));
+  float wide = wearNoise(vec3(f.x * 7.0, f.y * 1.1, own * 91.0));
+  float yarn = wearNoise(vec3(f.x * 34.0, f.y * 2.4, own * 53.0));
+  float streak = smoothstep(0.28, 0.72, mix(wide, wide * 0.55 + yarn * 0.45, fine));
+  vec2 rim = min(f, 1.0 - f) * 0.5;
+  float seam = (1.0 - smoothstep(0.0, 0.0022, min(rim.x, rim.y))) * (1.0 - smoothstep(0.002, 0.008, fwidth(vWearPos.x) + fwidth(vWearPos.z)));
+  diffuseColor.rgb *= (1.0 + uTiled * ((streak - 0.5) * 1.5 + (own - 0.5) * 0.5)) * (1.0 - 0.35 * seam); }`,
+      );
+    },
+  });
+}
+
 const WHITE = [1, 1, 1] as const;
 const OFF = [0, 0, 0] as const;
 
@@ -458,5 +485,6 @@ async function makeMaterial(key: string, mood: readonly [number, number, number]
   applyWear(m, s.wear ?? 0, s.smudge ?? 1);
   if (key === "airframe") applySkinDirt(m);
   if (s.mown) applyMowing(m, s.mown);
+  if (s.tiled) applyCarpetTiles(m, s.tiled);
   return m;
 }
