@@ -8,7 +8,7 @@ Reach for the right engine automatically without waiting for a manual prompt:
 
 | Need | Engine | Why and entry point |
 | --- | --- | --- |
-| Bespoke hero props, weapons, sculpts (`mesh.sculpt_strokes`), custom architectural sets | Baku (`ba`) | `bun run baku recipe hero-prop --write` -> `bun run real-asset compress` -> `loadRealModel("props/<slug>.glb", ...)` |
+| Detailed props the shelves lack: machinery, tools, furniture, vehicles, weapons, sculpts (`mesh.sculpt_strokes`), custom architectural sets | Baku (`ba`) | `bun run baku recipe hero-prop --write` -> `bun run real-asset compress` -> `loadRealModel("props/<slug>.glb", ...)` |
 | Multi-bounce Cycles GPU UV2 indirect lightmaps for interiors/sets | Baku (`ba`) | `bun run baku recipe lightmap-bake --write` -> `loadBakedLightmap("lightmaps/<slug>-indirect.exr")` + `attachBakedLightmap` |
 | Photo-to-PBR texture delighting, tileable extraction, or camera projection | Baku (`ba`) | `bun run baku recipe delight-pbr --write` (`ba texture delight\|extract\|project`) -> rename flat PNGs (`<slug>_{Color,NormalGL,Roughness,AmbientOcclusion,Displacement}.png`) -> `bun run real-asset pack-surface` -> `loadRealSurface("surfaces/<slug>/")` |
 | GLB topology/gap pre-check (`scene.lint`) + export budget check | Baku (`ba`) | `bun run baku recipe lint-glb --write`, paired with `bun run real-asset check` |

@@ -12,7 +12,7 @@ Use this skill automatically whenever a `templates/real-film` scene needs capabi
 Choose the engine directly from the scene's technical need:
 
 1. **Reach for Baku (`ba` via `bun run baku`) automatically when**:
-   - You need bespoke sculpted hero props, weapons, or custom-modeled geometry (`ba.mesh.sculpt_strokes` + modifiers -> `hero-prop`).
+   - You need a detailed object the shelves lack: machinery, pipework, tools, furniture, vehicles, weapons, sculpted props (modifiers, booleans, bevels, `ba.mesh.sculpt_strokes` -> `hero-prop`). Do not write such geometry by hand in Three.js; the exceptions are in the asset ladder of `bun run skills get core --ref film`.
    - An enclosed interior or architectural set benefits from true multi-bounce Cycles GPU indirect lightmaps (`lightmap-bake` -> `loadBakedLightmap` + `attachBakedLightmap`).
    - Reference photos or captured surfaces need shadow/highlight removal, tileable extraction, or multi-view texture projection (`delight-pbr` via `ba texture delight|extract|project`).
    - A custom GLB needs Blender-side crossing/gap/UV linting (`lint-glb` via `ba.scene.lint`) or offline fluid/cloth/rigid-body bakes (`ba fluid`, `bake.physics`).

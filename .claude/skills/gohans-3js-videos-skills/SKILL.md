@@ -60,6 +60,7 @@ Các reference là danh mục nghiên cứu, không phải danh sách tính năn
 ### Blender
 
 - CẤM render TOÀN BỘ VIDEO bằng Blender (Cycle, Eeve) vì quá nặng, dev làm thuần video bằng 3js với các model .glb tương ứng đã dc tải về.
+- Đạo cụ, máy móc, nội thất, bối cảnh nhiều chi tiết mà kho không có sẵn: nặn trong Blender rồi xuất .glb, đừng viết code 3js để nặn. 3js lo ánh sáng, camera, hiệu ứng, chuyển động và render. Chi tiết và ngoại lệ: "Model in Blender, stage in Three.js" trong `bun run skills get core --ref film`
 - Các trường hợp cần dùng Blender mà bắt-buộc/đáng để/phải sử dụng (ví dụ: Render cảnh ngắn kịch tính; custom file .blend & .glb; thumbnail videos;etc...) thì cứ thoải mái (nhớ báo trước cho dev)
 
 ## Verify/Review
