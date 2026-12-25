@@ -105,8 +105,42 @@ export function checkinDesk(k: Kit, number: number, kg = "0.0") {
   }
   for (const [x, z] of [[-0.29, 0.02], [0.29, 0.02], [-0.29, -0.96], [0.29, -0.96], [-0.29, -1.2], [0.29, -1.2], [-0.29, -2.3], [0.29, -2.3]] as const) k.box("steel", 0.05, z < -2 ? 0.34 : 0.1, 0.05, bx + x, 0, z, { bevel: 0.004 });
   k.print("print_hazard", 0.5, 0.05, bx, 0.12, 0.128);
+  staffSide(k, cx, number);
   k.print(plateKey(["MAX 32 kg", "one bag at a time"], 0.26, 0.1, "#f0efe9", "#8c1b1b"), 0.26, 0.1, bx + 0.336, 0.22, -0.3, { ry: Math.PI / 2 });
   k.print(plateKey(String(number).padStart(2, "0"), 0.16, 0.12, "#f2f2ee", "#16304f"), 0.16, 0.12, cx + 0.46, 0.96, -0.028);
+}
+
+function staffSide(k: Kit, cx: number, number: number) {
+  const turn = ((number * 7) % 5) / 5;
+  k.box("laminate#cdcdc8", 0.38, 0.56, 0.5, cx + 0.36, 0.14, -0.5, { bevel: 0.004 });
+  for (let i = 0; i < 3; i++) {
+    k.box("laminate#dcdcd6", 0.36, 0.17, 0.016, cx + 0.36, 0.16 + i * 0.18, -0.758, { bevel: 0.003 });
+    k.box("steel", 0.12, 0.012, 0.018, cx + 0.36, 0.27 + i * 0.18, -0.77, { bevel: 0.004 });
+  }
+  k.box("plastic#1d1f21", 0.18, 0.4, 0.42, cx - 0.42, 0.14, -0.34, { bevel: 0.006 });
+  k.box("glow1.2#7ab8ff", 0.006, 0.006, 0.003, cx - 0.42, 0.48, -0.552, { bevel: 0 });
+  for (const [dx, r] of [[-0.24, 0.0045], [-0.2, 0.0035], [-0.17, 0.005]] as const) k.pipe("rubber#141516", [[cx + dx, 0.75, -0.12], [cx + dx - 0.03, 0.5 - turn * 0.12, -0.14], [cx - 0.36, 0.28 + dx * 0.3, -0.12]], r, { bend: 0.09, sides: 8 });
+  k.box("plastic#26282b", 0.3, 0.05, 0.06, cx - 0.1, 0.62, -0.11, { bevel: 0.004 });
+  for (let i = 0; i < 3; i++) k.box("plastic#e9e9e4", 0.05, 0.035, 0.035, cx - 0.2 + i * 0.085, 0.627, -0.155, { bevel: 0.004 });
+  k.pipe("steel", [[cx - 0.28, 0.24, -0.4], [cx + 0.12, 0.24, -0.4]], 0.012, { sides: 12 });
+  k.box("paint#efeeea", 0.21, 0.297, 0.0015, cx - 0.32 + turn * 0.12, 0.79, -0.0915, { rz: 0.02 - turn * 0.05, bevel: 0 });
+  k.print(drawnKey("desk_notes", { w: 0.2, h: 0.28, pxPerM: 1400, roughness: 0.7, draw: (c, w, h) => {
+    c.fillStyle = "#f1f0ea";
+    c.fillRect(0, 0, w, h);
+    c.fillStyle = "#8c1b1b";
+    c.fillRect(0, 0, w, h * 0.13);
+    text(c, "ASK EVERY PASSENGER", w / 2, h * 0.07, h * 0.055, { align: "center", max: w * 0.9 });
+    for (const [i, l] of ["Did you pack this bag yourself?", "Any batteries or power banks?", "Any liquids in hand baggage?", "Fragile or oversize item?", "Passport valid six months?", "Bag over 32 kg: repack, no exception"].entries()) text(c, `${i + 1}. ${l}`, w * 0.07, h * (0.24 + i * 0.115), h * 0.042, { colour: "#23282c", weight: 500, max: w * 0.86 });
+  } }), 0.2, 0.28, cx - 0.32 + turn * 0.12, 0.938, -0.0935, { ry: Math.PI, rz: turn * 0.05 - 0.02 });
+  k.sheet("paint#f3dc6b", 0.075, 0.075, cx + 0.02, 0.95, -0.0925, { ry: Math.PI, rz: 0.06 });
+  k.sheet("paint#f3dc6b", 0.075, 0.075, cx + 0.13, 0.93 + turn * 0.04, -0.0925, { ry: Math.PI, rz: -0.09 });
+  k.cyl("paint#f1f0ea", 0.055, 0.056, cx + 0.42, 0.965, -0.4, { axis: "x", sides: 28 });
+  k.cyl("steel", 0.012, 0.062, cx + 0.42, 0.965, -0.4, { axis: "x", sides: 14 });
+  if (number % 2) {
+    k.cyl("plastic#3f6f93", 0.034, 0.17, cx - 0.5, 0.77, -0.86, { sides: 24 });
+    k.cyl("plastic#e9ecec", 0.022, 0.03, cx - 0.5, 0.94, -0.86, { sides: 20 });
+  }
+  if (number % 3 === 0) k.box("paint#a5855c", 0.3, 0.18, 0.22, cx + 0.02, 0.1, -0.24, { ry: 0.12, bevel: 0.003 });
 }
 
 export function kiosk(k: Kit) {
