@@ -37,7 +37,7 @@ jasonkneen/sdf-worlds returns 404. The top of the list is confirmed; the bottom 
 
 | Category | From | Waits for | Worker | Review | Merged |
 | --- | --- | --- | --- | --- | --- |
-| craft-notes | refs-tools 1 | nothing; its four shader files wait for shader-skill | starting | - | - |
+| craft-notes | refs-tools 1 | nothing; its four shader files wait for shader-skill | done, t3/craft-notes-realism-guides (c98db74d) | round 1 running; blind table test running: E:/mc-webgpu/scratch/craft-notes/COORDINATOR.md, 6 builders two at a time, then 3 judges; do not read the briefs | - |
 | studies-refresh | refs-tools 2 | shader-skill | - | - | - |
 | skin | refs-tools 3 | real-actor port; step 0, the bare-skin mask, can start with it | - | - | - |
 | hair-light | refs-tools 4 | real-actor port | - | - | - |
