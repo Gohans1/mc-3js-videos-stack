@@ -243,4 +243,15 @@ describe("bakeSim core engine", () => {
     const lateSpam = stackTrack.events.filter((e) => e.kind === "contact" && e.t > 0.3);
     expect(lateSpam.length).toBe(0);
   });
+
+  test("a failure inside Rapier's step is reported as that, not as the clean-up it breaks", async () => {
+    const sim = createSim({ duration: 0.5, hz: 60 });
+    sim.addFloor(0);
+    sim.at(0.1, (ctx) => {
+      ctx.world.step = () => {
+        throw new Error("unreachable");
+      };
+    });
+    await expect(bakeSim(sim)).rejects.toThrow(/Rapier itself failed in its step at 0\.1/);
+  });
 });

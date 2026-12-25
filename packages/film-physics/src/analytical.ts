@@ -1,4 +1,4 @@
-import { mulberry32 } from "./materials.ts";
+import { mulberry32, mulberryAt } from "./materials.ts";
 
 export interface DoorFallOptions {
   height: number;
@@ -124,10 +124,18 @@ export function bakeDoorFall(opts: DoorFallOptions): BakedDoorFall {
   return { angleAt, slamTime: resolvedSlam, duration, bounces };
 }
 
-export function sampleImpactShake(spec: ImpactShakeSpec, t: number): ImpactShakeSample {
+/** The samplers write into `out` when they get one, and allocate nothing then. */
+export function sampleImpactShake(
+  spec: ImpactShakeSpec,
+  t: number,
+  out: ImpactShakeSample = { offsetY: 0, rockRad: 0, toppleRad: 0 },
+): ImpactShakeSample {
   const s = t - spec.start;
   if (!Number.isFinite(s) || s <= 0) {
-    return { offsetY: 0, rockRad: 0, toppleRad: 0 };
+    out.offsetY = 0;
+    out.rockRad = 0;
+    out.toppleRad = 0;
+    return out;
   }
   const freq = spec.freq ?? 45;
   const decay = spec.decay ?? 7;
@@ -137,21 +145,21 @@ export function sampleImpactShake(spec: ImpactShakeSpec, t: number): ImpactShake
   const toppleAngle = spec.toppleAngle ?? 0;
   const toppleDuration = spec.toppleDuration ?? 0.28;
 
-  const offsetY =
+  out.offsetY =
     hopHeight > 0 && hopDuration > 0 && s < hopDuration
       ? hopHeight * Math.sin((Math.PI * s) / hopDuration)
       : 0;
 
-  const rockRad =
+  out.rockRad =
     rockAngle !== 0 ? rockAngle * Math.exp(-s * decay) * Math.sin(s * freq) : 0;
 
-  let toppleRad = 0;
+  out.toppleRad = 0;
   if (toppleAngle !== 0) {
     const u = toppleDuration > 0 ? Math.min(1, s / toppleDuration) : 1;
-    toppleRad = toppleAngle * u * u;
+    out.toppleRad = toppleAngle * u * u;
   }
 
-  return { offsetY, rockRad, toppleRad };
+  return out;
 }
 
 function flightHeight(y0: number, vy0: number, g: number, drag: number, dt: number): number {
@@ -198,16 +206,21 @@ function solveFlightImpactDt(
   return hi;
 }
 
-export function sampleBallisticArc(opts: BallisticArcOptions, t: number): BallisticArcSample {
+export function sampleBallisticArc(
+  opts: BallisticArcOptions,
+  t: number,
+  out: BallisticArcSample = { position: [0, 0, 0], spinRad: 0, grounded: false, bounces: 0 },
+): BallisticArcSample {
   const groundY = opts.groundY ?? 0;
   const elapsed = t - opts.start;
   if (!Number.isFinite(elapsed) || elapsed <= 0) {
-    return {
-      position: [opts.origin[0], opts.origin[1], opts.origin[2]],
-      spinRad: 0,
-      grounded: opts.origin[1] <= groundY + 1e-4,
-      bounces: 0,
-    };
+    out.position[0] = opts.origin[0];
+    out.position[1] = opts.origin[1];
+    out.position[2] = opts.origin[2];
+    out.spinRad = 0;
+    out.grounded = opts.origin[1] <= groundY + 1e-4;
+    out.bounces = 0;
+    return out;
   }
 
   const drag = Math.max(0, opts.drag ?? 0.35);
@@ -227,92 +240,61 @@ export function sampleBallisticArc(opts: BallisticArcOptions, t: number): Ballis
   let grounded = y <= groundY + 1e-4 && vy <= 0;
   let rem = elapsed;
 
-  const advanceFlight = (dt: number) => {
-    if (dt <= 0) return;
-    if (drag <= 0) {
+  for (let b = 0; b < BALLISTIC_MAX_BOUNCES && rem > 1e-9 && !grounded; b++) {
+    const dtHit = solveFlightImpactDt(y, vy, gravity, drag, groundY, rem);
+    const dt = dtHit ?? rem;
+    if (dt > 0 && drag <= 0) {
       x += vx * dt;
       z += vz * dt;
       y += vy * dt - 0.5 * gravity * dt * dt;
       vy -= gravity * dt;
       spinRad += spinRate * dt;
-      return;
+    } else if (dt > 0) {
+      const e = Math.exp(-drag * dt);
+      const invK = (1 - e) / drag;
+      const vt = gravity / drag;
+      x += vx * invK;
+      z += vz * invK;
+      vx *= e;
+      vz *= e;
+      y += (vy + vt) * invK - vt * dt;
+      vy = (vy + vt) * e - vt;
+      const spinDrag = drag * 0.5;
+      const es = Math.exp(-spinDrag * dt);
+      spinRad += spinRate * ((1 - es) / spinDrag);
+      spinRate *= es;
     }
-    const e = Math.exp(-drag * dt);
-    const invK = (1 - e) / drag;
-    const vt = gravity / drag;
-    x += vx * invK;
-    z += vz * invK;
-    vx *= e;
-    vz *= e;
-    y += (vy + vt) * invK - vt * dt;
-    vy = (vy + vt) * e - vt;
-    const spinDrag = drag * 0.5;
-    const es = Math.exp(-spinDrag * dt);
-    spinRad += spinRate * ((1 - es) / spinDrag);
-    spinRate *= es;
-  };
-
-  const advanceGrounded = (dt: number) => {
-    if (dt <= 0) return;
-    const kg = drag + friction * 6;
-    if (kg <= 0) {
-      x += vx * dt;
-      z += vz * dt;
-      spinRad += spinRate * dt;
-      return;
-    }
-    const e = Math.exp(-kg * dt);
-    const invKg = (1 - e) / kg;
-    x += vx * invKg;
-    z += vz * invKg;
-    spinRad += spinRate * invKg;
-    vx *= e;
-    vz *= e;
-    spinRate *= e;
-  };
-
-  for (let b = 0; b < BALLISTIC_MAX_BOUNCES && rem > 1e-9; b++) {
-    if (grounded) {
-      advanceGrounded(rem);
-      rem = 0;
-      break;
-    }
-    const dtHit = solveFlightImpactDt(y, vy, gravity, drag, groundY, rem);
     if (dtHit === null) {
-      advanceFlight(rem);
       rem = 0;
       break;
     }
-    advanceFlight(dtHit);
     y = groundY;
     rem -= dtHit;
     bounces += 1;
-    const reboundedVy = -vy * restitution;
-    const slideKeep = 1 - friction;
-    vx *= slideKeep;
-    vz *= slideKeep;
+    vx *= 1 - friction;
+    vz *= 1 - friction;
     spinRate *= 1 - friction * 0.6;
-    if (reboundedVy < BALLISTIC_SETTLE_VY) {
-      vy = 0;
-      grounded = true;
-    } else {
-      vy = reboundedVy;
-      grounded = false;
-    }
+    vy = -vy * restitution;
+    grounded = vy < BALLISTIC_SETTLE_VY;
   }
   if (rem > 1e-9) {
+    if (!grounded) y = groundY;
     grounded = true;
-    vy = 0;
-    y = groundY;
-    advanceGrounded(rem);
+    const drain = drag + friction * 6;
+    const e = Math.exp(-drain * rem);
+    const slide = drain > 0 ? (1 - e) / drain : rem;
+    x += vx * slide;
+    z += vz * slide;
+    spinRad += spinRate * slide;
   }
 
-  return {
-    position: [x, y, z],
-    spinRad,
-    grounded,
-    bounces,
-  };
+  out.position[0] = x;
+  out.position[1] = y;
+  out.position[2] = z;
+  out.spinRad = spinRad;
+  out.grounded = grounded;
+  out.bounces = bounces;
+  return out;
 }
 
 export interface PaperFlutterOptions {
@@ -385,10 +367,10 @@ export interface SurfaceJoltSample {
   active: boolean;
 }
 
-function normalizeXz(dir: readonly [number, number]): [number, number] {
+/** The length of a direction on the floor, or 0 when it points nowhere: then it counts as +Z. */
+function headingLength(dir: readonly [number, number]): number {
   const len = Math.hypot(dir[0], dir[1]);
-  if (!Number.isFinite(len) || len <= 1e-6) return [0, 1];
-  return [dir[0] / len, dir[1] / len];
+  return Number.isFinite(len) && len > 1e-6 ? len : 0;
 }
 
 function allocPaperSample(out?: PaperFlutterSample): PaperFlutterSample {
@@ -431,7 +413,9 @@ export function samplePaperFlutter(
     return target;
   }
 
-  const [ux, uz] = normalizeXz(opts.dir);
+  const heading = headingLength(opts.dir);
+  const ux = heading ? opts.dir[0] / heading : 0;
+  const uz = heading ? opts.dir[1] / heading : 1;
   const distance = opts.distance ?? 0.75;
   const floorY = opts.floorY ?? 0;
   const floorClearance = opts.floorClearance ?? 0.002;
@@ -467,8 +451,9 @@ export function bakePaperBurst(opts: PaperBurstOptions): BakedPaperBurst {
     throw new Error(`bakePaperBurst: count must be a non-negative integer, got ${count}`);
   }
   const rng = mulberry32((opts.seed ?? 1) >>> 0);
-  const [meanX, meanZ] = normalizeXz(opts.direction ?? [0.35, 1]);
-  const meanAngle = Math.atan2(meanZ, meanX);
+  const mean = opts.direction ?? [0.35, 1];
+  const heading = headingLength(mean);
+  const meanAngle = heading ? Math.atan2(mean[1] / heading, mean[0] / heading) : Math.PI / 2;
   const spreadRad = opts.spreadRad ?? 0.75;
   const [distMin, distMax] = opts.distanceRange ?? [0.45, 0.95];
   const [delayMin, delayMax] = opts.delayRange ?? [0.02, 0.16];
@@ -564,12 +549,12 @@ export function sampleSurfaceJolt(
 
   const index = Math.trunc(opts.index ?? 0);
   const seed = Math.trunc(opts.seed ?? 1) >>> 0;
-  const rng = mulberry32((seed ^ Math.imul(index + 1, 0x9e3779b1)) >>> 0);
+  const own = (seed ^ Math.imul(index + 1, 0x9e3779b1)) >>> 0;
 
-  const k = 0.6 + 0.8 * rng();
-  const phase = rng() * Math.PI * 2;
-  const sign = rng() < 0.5 ? -1 : 1;
-  const az = rng() * Math.PI * 2;
+  const k = 0.6 + 0.8 * mulberryAt(own, 1);
+  const phase = mulberryAt(own, 2) * Math.PI * 2;
+  const sign = mulberryAt(own, 3) < 0.5 ? -1 : 1;
+  const az = mulberryAt(own, 4) * Math.PI * 2;
 
   const hopHeight = opts.hopHeight ?? 0.045;
   const rattleAmp = opts.rattleAmp ?? 0.014;
