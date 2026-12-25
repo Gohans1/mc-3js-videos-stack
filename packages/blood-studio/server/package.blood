@@ -6,7 +6,7 @@ Package {
     deps: [
         Dep { name: "protocol", source: .Path { path: "../protocol" } },
         Dep { name: "catalog", source: .Path { path: "../catalog" } },
-        Dep { name: "http", source: .Git { url: "https://github.com/anomalyco/blood", rev: "e586e2d8076a789720155edb95ad0f23c80dc050", path: "pkg/http" }, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] },
-        Dep { name: "watch", source: .Git { url: "https://github.com/anomalyco/blood", rev: "e586e2d8076a789720155edb95ad0f23c80dc050", path: "pkg/watch" }, caps: [.Clock, .Env, .Fs], allow_ffi: true },
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] },
+        Dep { name: "watch", source: .Blood, caps: [.Clock, .Env, .Fs], allow_ffi: true },
     ]
 }

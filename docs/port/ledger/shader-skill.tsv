@@ -1,0 +1,164 @@
+path	disposition	state	note
+.claude/skills/shader-art-coding/CREDITS.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/shader-art-coding/LICENSE	data	done	
+.claude/skills/shader-art-coding/SKILL.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/shader-art-coding/agents/openai.yaml	data	done	
+.claude/skills/shader-art-coding/glsl/architecture.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/glsl/atmosphere.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/glsl/camera.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/glsl/color.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/glsl/common.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/glsl/debug.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/glsl/domain.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/glsl/foliage.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/glsl/hash.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/glsl/intersect.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/glsl/noise.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/glsl/operators.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/glsl/pattern.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/glsl/post.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/glsl/raymarch.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/glsl/relativity.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/glsl/sdf2d.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/glsl/sdf3d.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/glsl/shading.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/glsl/splat.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/glsl/temporal.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/glsl/tonemap.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/glsl/transfer.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/glsl/volume.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/glsl/water.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/alpine-cache/buffer-a.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/alpine-cache/domain.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/alpine-cache/lookup.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/curled-leaf/buffer-a.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/curled-leaf/transport.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/duct-smoke/advect-dye.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/duct-smoke/advect-vel.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/duct-smoke/common.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/duct-smoke/divergence.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/duct-smoke/image.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/duct-smoke/mask.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/duct-smoke/mg-coarsen.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/duct-smoke/project.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/duct-smoke/prolongate.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/duct-smoke/residual.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/duct-smoke/restrict.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/duct-smoke/smooth.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/forest-lod/atlas-baker.js	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/forest-lod/bake.frag	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/forest-lod/bake.vert	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/forest-lod/card.frag	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/forest-lod/card.vert	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/forest-lod/common.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/forest-lod/display.frag	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/forest-lod/forest-scene.js	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/forest-lod/impostor.frag	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/forest-lod/impostor.vert	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/forest-lod/manifest.json	data	done	
+.claude/skills/shader-art-coding/multipass/forest-lod/mesh.frag	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/forest-lod/mesh.vert	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/forest-lod/metric.frag	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/forest-lod/quad.vert	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/forest-lod/renderer.js	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/forest-lod/sky.frag	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/forest-lod/terrain.frag	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/forest-lod/terrain.vert	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/forest-lod/tree-mesh.js	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/grass-contact/buffer-a.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/grass-contact/common.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/grass-contact/image.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/jfa-2d-slice/buffer-a.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/jfa-2d-slice/common.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/jfa-2d-slice/image.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/mesh-sdf-baker/buffer-a.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/mesh-sdf-baker/common.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/mesh-sdf-baker/image.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/reaction-diffusion/buffer-a.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/reaction-diffusion/image.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/room-radiosity/buffer-a.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/room-radiosity/transport.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/sparse-volume-grid/buffer-a.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/sparse-volume-grid/domain.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/sparse-volume-grid/lookup.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/temporal-slate-reed/buffer-a.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/temporal-slate-reed/buffer-b.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/temporal-slate-reed/buffer-c.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/temporal-slate-reed/common.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/temporal-slate-reed/image.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/terrain-lod/sky.frag.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/terrain-lod/sky.vert.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/terrain-lod/terrain.frag.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/terrain-lod/terrain.vert.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/tidal-inlet/common.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/tidal-inlet/diag.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/tidal-inlet/flux.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/tidal-inlet/image.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/multipass/tidal-inlet/state.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/references/composition-and-debugging.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/shader-art-coding/references/example-selection.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/shader-art-coding/references/forest-lod-temporal.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/shader-art-coding/references/formula-code-couples-materials.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/shader-art-coding/references/formula-code-couples-sdf.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/shader-art-coding/references/formula-code-couples-terrain.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/shader-art-coding/references/formula-cookbook.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/shader-art-coding/references/frame-budgets.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/shader-art-coding/references/library-index.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/shader-art-coding/references/material-sampling.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/shader-art-coding/references/mc-films-threejs-bridge.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/shader-art-coding/references/noise-use-cases.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/shader-art-coding/references/procedural-buildings.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/shader-art-coding/references/rendering-pipeline.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/shader-art-coding/references/research-studies.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/shader-art-coding/references/sdf-library-guide.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/shader-art-coding/references/shader-workflow.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/shader-art-coding/references/sota-webgl2-ecosystem-catalog.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/shader-art-coding/references/subject-routing.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/shader-art-coding/references/terrain-production.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/shader-art-coding/references/vegetation-habitats.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/shader-art-coding/references/water-quality.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/shader-art-coding/references/world-rendering.md	docs	done	
+.claude/skills/shader-art-coding/scripts/bake_curled_leaf.py	blood	todo	
+.claude/skills/shader-art-coding/scripts/bake_mesh_sdf.py	blood	todo	
+.claude/skills/shader-art-coding/scripts/build_alpine_cache.py	blood	todo	
+.claude/skills/shader-art-coding/scripts/build_sparse_volume.py	blood	todo	
+.claude/skills/shader-art-coding/scripts/build_viewer.py	blood	todo	
+.claude/skills/shader-art-coding/scripts/glsl_tools.py	blood	todo	
+.claude/skills/shader-art-coding/scripts/salt_marsh_solver.js	blood	todo	the viewer loads it too: ship it as WebAssembly
+.claude/skills/shader-art-coding/scripts/salt_marsh_solver.py	blood	todo	
+.claude/skills/shader-art-coding/templates/alpine-valley.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/templates/banded-agate.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/templates/cloudline-forest.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/templates/coastal-water.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/templates/comb-jelly.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/templates/curled-leaf.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/templates/kelp-passage.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/templates/lensed-disk.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/templates/meadow-wind.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/templates/mesh-sdf-baker.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/templates/morpho.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/templates/noise-progression.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/templates/noise-terrain-map.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/templates/ocean.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/templates/patinated-brass.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/templates/pattern-swatches.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/templates/pigment-chamber.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/templates/procedural-city.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/templates/raymarch-sdf.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/templates/ribbed-wreck.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/templates/salt-marsh.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/templates/sdf-2d-poster.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/templates/seed-head-splats.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/templates/sparse-fog-transport.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/templates/sponge-shelf.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/templates/streamline-press.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/templates/terrain.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/templates/tide-observatory.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/templates/volumetric-clouds.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/templates/woodland-edge.glsl	webgpu	todo	
+.claude/skills/shader-art-coding/viewer/terrain-lod.js	webgpu	todo	
+.claude/skills/shader-art-coding/viewer/viewer.html	webgpu	todo	
+.claude/skills/shader-art-coding/viewer/viewer.js	webgpu	todo	
+docs/port/ledger/shader-skill.tsv	data	done	
+scripts/shader.ts	blood	todo	
+scripts/test/shader-cli.test.ts	blood	todo	

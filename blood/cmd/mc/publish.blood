@@ -1,0 +1,103 @@
+/// Putting a new program where an old one may still be running.
+namespace mc
+
+const RETIRED: str = "dist/bin/.old"
+/// `<pid>-<program>` while build `<pid>` writes it, so two builds never share a file.
+const HALF_BUILT: str = "dist/tmp"
+
+/// Windows refuses to delete a running program; the next build tries it again.
+priv fn remove_unless_running(path: str) -> bool needs { std.sys.Fs } {
+    try { std.sys.Fs.remove(path)?; true } catch { std.sys.IoError { .. } => false }
+}
+
+priv fn names_in(dir: str) -> Vec<str> needs { std.sys.Fs } {
+    let entries = try { std.sys.Fs.list(dir)? } catch { std.sys.IoError { .. } => return [] }
+    [entry.name.clone() for entry in entries]
+}
+
+/// Deletes replaced programs nobody runs any more and what builds that were killed left.
+pub fn sweep(root: str) needs { std.sys.Fs, std.sys.Process } {
+    for name in names_in(std.path.join(root, RETIRED)) { let _ = remove_unless_running(std.path.join(root, "$RETIRED/$name")) }
+    for name in names_in(std.path.join(root, HALF_BUILT)) {
+        let builder = std.num.parse_u64(name.split("-")[0]) ?? 0
+        if !proc.alive(builder) { let _ = remove_unless_running(std.path.join(root, "$HALF_BUILT/$name")) }
+    }
+}
+
+/// Moves `built` to `target`. Replacing is one step while nobody runs the old program. Windows
+/// refuses that for a running one but allows renaming it, so a busy one steps aside first; a kill
+/// between those two steps leaves no program, and the next build, or `mc.cmd`, makes it again.
+pub fn publish(root: str, built: str, target: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { Stop } {
+    try {
+        std.sys.Fs.make_dir_all(std.path.join(root, RETIRED))?
+        std.sys.Fs.make_dir_all(std.path.parent(target)?)?
+        let replaced = try { std.sys.Fs.rename(built, target)?; true } catch {
+            std.sys.IoError { kind, path } => { if files.is_busy(kind) { false } else { fail std.sys.io(kind, path) } },
+        }
+        if replaced { return }
+        let aside = std.path.join(root, "$RETIRED/${std.sys.Process.pid()}-${std.sys.Clock.now()}-${leaf_of(target)}")
+        let had_one = std.sys.Fs.exists(target)?
+        if had_one { files.rename(target, aside)? }
+        {
+            errdefer { if had_one { std.sys.Fs.rename(aside, target) ?? () } }
+            files.rename(built, target)?
+        }
+        if had_one { let _ = remove_unless_running(aside) }
+    } catch {
+        std.sys.IoError { kind, path } => fail stop("cannot put $built at $target: $kind ($path)"),
+        NotFound { .. } => fail stop("$target has no folder"),
+    }
+}
+
+test "publishing replaces the old program" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.SystemProcess } {
+        std.sys.Fs.make_dir_all("/r/dist/tmp")?
+        std.sys.write_text("/r/dist/tmp/a.exe", "new")?
+        std.sys.Fs.make_dir_all("/r/dist/bin")?
+        std.sys.write_text("/r/dist/bin/a.exe", "old")?
+        publish("/r", "/r/dist/tmp/a.exe", "/r/dist/bin/a.exe")?
+        assert std.sys.Fs.read_text("/r/dist/bin/a.exe")? == "new"
+        assert !std.sys.Fs.exists("/r/dist/tmp/a.exe")?
+        assert std.sys.Fs.list("/r/dist/bin/.old")?.is_empty()
+    }
+}
+
+test "a running program steps aside for the new one" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("mc-publish-")?
+        defer box.close_quiet()
+        let root = js.path.posix(box.path())
+        for dir in ["dist/tmp", "dist/bin"] { std.sys.Fs.make_dir_all("$root/$dir")? }
+        let _ = std.sys.Fs.copy_file("${local("SystemRoot")}/System32/cmd.exe", "$root/dist/bin/a.exe")?
+        std.sys.write_text("$root/dist/tmp/a.exe", "new")?
+        let cmd = proc.inherit("$root/dist/bin/a.exe", ["/d", "/c", "echo ready& pause"])
+        let running = std.sys.spawn_io(cmd, std.sys.SpawnOptions { stdin: .Pipe, stdout: .Capture, stderr: .Null, own_group: false, reset_sigpipe: false })?
+        let said = std.bytes.Bytes.new()
+        let _ = running.read_stdout_some(mut said) ?? 0
+        let done = try publish(root, "$root/dist/tmp/a.exe", "$root/dist/bin/a.exe")
+        let aside = names_in("$root/dist/bin/.old").len()
+        running.abort()
+        assert done is .Ok(_)
+        assert std.sys.Fs.read_text("$root/dist/bin/a.exe")? == "new"
+        assert aside == 1
+    }
+}
+
+test "a publish that fails leaves the old program" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.SystemProcess } {
+        std.sys.Fs.make_dir_all("/r/dist/bin")?
+        std.sys.write_text("/r/dist/bin/a.exe", "old")?
+        assert (try publish("/r", "/r/dist/tmp/none.exe", "/r/dist/bin/a.exe")) is .Err(_)
+        assert std.sys.Fs.read_text("/r/dist/bin/a.exe")? == "old"
+    }
+}
+
+test "a sweep removes what a dead build left and nothing of a living one" {
+    provide { std.sys.MemFs, std.sys.SystemProcess } {
+        std.sys.Fs.make_dir_all("/r/dist/tmp")?
+        let mine = "${std.sys.Process.pid()}-a.exe"
+        for name in [mine.clone(), "4294967292-a.exe", "zz.exe"] { std.sys.write_text("/r/dist/tmp/$name", "")? }
+        sweep("/r")
+        assert names_in("/r/dist/tmp") == [mine]
+    }
+}

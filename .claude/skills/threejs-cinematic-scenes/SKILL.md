@@ -108,7 +108,7 @@ Write down before coding:
 - **Atmosphere**: haze colour (blue-grey away from the sun, warm only toward it), cloud types, storm or clear.
 - **Grade**: where warmth and saturation sit. Avoid a global sepia: warm highlights, cool shadows (§3).
 - **Scale cues**: people ~24 px tall, cables, railings, windows.
-- **Hero vs background**: hero gets geometry + shader detail; everything else silhouette + atmosphere.
+- **Hero vs background**: hero gets geometry + shader detail; everything else silhouette + atmosphere. A detailed hero object the shelves lack is modelled in Blender and loaded as GLB ("Model in Blender, stage in Three.js" in `bun run skills get core --ref film`).
 
 ## 2. Project scaffold
 

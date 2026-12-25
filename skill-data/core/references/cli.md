@@ -75,7 +75,7 @@ Keep AI-facing CLI guidance in concise English and match each file's structure. 
 | React diagnostics | bun run doctor scans Studio locally, advisory with a 120-second budget and no telemetry or supply-chain requests. Confirm diagnostics in source/runtime before edits; --json exposes project complete/skippedChecks, --blocking error enables a failure gate |
 | Requested review  | Independent reviewers verify results; resolve Critical and Required findings                                                                                                                                                                                 |
 
-packages/live-studio/test/skills.test.mjs checks reference routing and named commands. It cannot prove every example or workflow; compare the implementation and run the relevant command.
+blood/cmd/skills/skills_tests.blood checks how `bun run skills` finds guides and references. It cannot prove every example or workflow; compare the implementation and run the relevant command.
 
 ## Command guard hook (`.claude/hooks/cli-guard.ts`)
 

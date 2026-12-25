@@ -1,0 +1,76 @@
+/// The timeline files' own JSON layout: a value stays on one line while it fits in 140 characters.
+namespace js
+
+const WIDTH: u64 = 140
+
+/// The same text as `compactJson` writes, without a newline at the end.
+pub fn compact<T: std.Json>(x: T) -> str fails { std.json.Bad } {
+    let out = ""
+    let value = std.json.Value.parse(std.json.encode(x))?
+    write_compact(value, 0, mut out)
+    out
+}
+
+priv fn one_line(v: std.json.Value, mut out: str) {
+    match v {
+        .List(items) => {
+            out.push("[")
+            for i in 0..items.len() {
+                if i > 0 { out.push(", ") }
+                one_line(items.get(i), mut out)
+            }
+            out.push("]")
+        },
+        .Object { keys, values } => {
+            let order = key_order(keys)
+            out.push("{")
+            for i in 0..order.len() {
+                if i > 0 { out.push(", ") }
+                out.push("${std.json.encode(keys.get(order[i]))}: ")
+                one_line(values.get(order[i]), mut out)
+            }
+            out.push("}")
+        },
+        _ => write(v, 0, 0, mut out),
+    }
+}
+
+priv fn write_compact(v: std.json.Value, depth: u64, mut out: str) {
+    let one = ""
+    one_line(v, mut one)
+    if text.length(one) + depth <= WIDTH { out.push(one); return }
+    match v {
+        .List(items) => {
+            if items.len() == 0 { out.push(one); return }
+            out.push("[")
+            for i in 0..items.len() {
+                if i > 0 { out.push(",") }
+                line(mut out, depth + 1)
+                write_compact(items.get(i), depth + 1, mut out)
+            }
+            line(mut out, depth)
+            out.push("]")
+        },
+        .Object { keys, values } => {
+            let order = key_order(keys)
+            if order.is_empty() { out.push(one); return }
+            out.push("{")
+            for i in 0..order.len() {
+                if i > 0 { out.push(",") }
+                line(mut out, depth + 1)
+                out.push("${std.json.encode(keys.get(order[i]))}: ")
+                write_compact(values.get(order[i]), depth + 1, mut out)
+            }
+            line(mut out, depth)
+            out.push("}")
+        },
+        _ => out.push(one),
+    }
+}
+
+test "a short document is one line and a long one breaks at its members" {
+    let short = std.json.Value.parse("[{\"t\":0,\"p\":[0,1.50,2],\"o\":{}}]")?
+    assert compact(short)? == "[{\"t\": 0, \"p\": [0, 1.5, 2], \"o\": {}}]"
+    let words: Vec<str> = ["x".repeat(80), "y".repeat(80)]
+    assert compact(words)? == "[\n \"${"x".repeat(80)}\",\n \"${"y".repeat(80)}\"\n]"
+}

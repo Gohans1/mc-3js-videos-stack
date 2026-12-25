@@ -16,6 +16,10 @@ describe("a render the shell would walk away from", () => {
     refused("bun render stills &");
     refused("cd films/demo && bun --cwd . run render --final &");
     refused("(bun run render) &");
+    refused("mc render stills --at 1 &");
+    refused("nohup ../../dist/bin/mc.exe render");
+    allowed("mc render status &");
+    allowed("xmc render &");
     refused("for s in 1 2; do bun run render stills --at $s; done &");
     refused("timeout 600 bun ../../packages/live-studio/render.mjs clip &\nsleep 1");
   });
