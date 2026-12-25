@@ -90,7 +90,7 @@ Needs only blood-core. Three start now, the others as memory allows. Compiles an
 | --- | --- | --- | --- | --- |
 | scripts-find | `scripts-find.tsv` | started | - | - |
 | script-desk | `script-desk.tsv` | started | - | - |
-| film-physics, film-kit | `film-physics.tsv` | started | - | - |
+| film-physics, film-kit | `film-physics.tsv` | done on t3/film-physics: 13.5 million helper values and 170 bakes equal the original; `audio.ts` is `mc physics:cues`; the bake stays TypeScript because native Rapier moves pieces by up to 1.6 m; two rows wait for `mcmotion` | round 1: seats A and B running | - |
 | scripts-assets | `scripts-assets.tsv` | - | - | - |
 | scripts-sound | `scripts-sound.tsv` | - | - | - |
 | scripts-ops | `scripts-ops.tsv` | - | - | - |
