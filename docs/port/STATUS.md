@@ -8,7 +8,7 @@ Review: two separate reviewers per category, three for blood-studio. Each seat l
 
 **Account limit, 2026-12-25:** every agent was cut off between 08:20 and 09:40; all were resumed by 09:57. It can happen again after about five hours of full load: resume the same threads after the reset.
 
-**Heavy work, 2026-12-25 14:05:** stopped again. The owner said at 13:45 to go on in spite of lag; ten workers at once made the computer unusable within 15 minutes (memory below 3 GB, a queue of 20 requests on disk E:, Chrome drawing in software above normal priority). Tightened at the owner's request after Jeff, whose computer this is, complained too: one heavy job at a time, only after 20 minutes without mouse or keyboard, with 6 GB of memory free. CPU and GPU must be below 35 % for three minutes too, unless the load is seen to come only from other AI sessions while nobody has touched the computer for an hour; then a job without GPU work may run at Idle priority (added 20:05, because other sessions compile and render all evening). It stops when somebody comes back.
+**Heavy work, 2026-12-25 14:05:** stopped again. The owner said at 13:45 to go on in spite of lag; ten workers at once made the computer unusable within 15 minutes (memory below 3 GB, a queue of 20 requests on disk E:, Chrome drawing in software above normal priority). Tightened at the owner's request after Jeff, whose computer this is, complained too: one heavy job at a time, only after 20 minutes without mouse or keyboard, with 6 GB of memory free (4 GB once nobody has been there for an hour). CPU and GPU must be below 35 % for three minutes too, unless the load is seen to come only from other AI sessions while nobody has touched the computer for an hour; then a job without GPU work may run at Idle priority (added 20:05, because other sessions compile and render all evening). It stops when somebody comes back, and nothing heavy runs in the quiet hours 08:15 to 18:00.
 
 **Order of heavy jobs:** one after the other, each by its run script under `E:/mc-webgpu/scratch/<category>/run/`: 1 blood-core; 2 gpu-core; 3 golden `run-all.ps1`; 4 shader-skill; 5 blood-studio; 6 minecraft-removal (`all.sh`); 7 golden `baseline.ps1`, best for a night; 8 live-studio-spec; 9 blind table test (runs table-972e28 and table-077ede started, one render used by the first); 10 golden `cc0.ps1`. A failed step goes back to its worker while the next job runs. Reviews by reading go on at any time.
 
@@ -17,11 +17,11 @@ Review: two separate reviewers per category, three for blood-studio. Each seat l
 | Category | Worker | Review | Merged |
 | --- | --- | --- | --- |
 | golden | 75e8d72a: all round 1 findings written, nothing compiled since dacc7684; run scripts in `E:/mc-webgpu/scratch/golden/run/`: `run-all.ps1` (20 to 40 minutes), `baseline.ps1` (2.5 to 5 hours), `cc0.ps1` (sizes, then `-Download`); the 201 old records are out of date; port side needs gpu-core; FLIP reference pair still owed | round 1: seat A 3 (local blur and lost lines pass, no way to accept an improvement, verdict not tied to baseline or code), seat B 5 (breaks when gpu-core merges, stale pictures, silent errors, 954 scenes lack files, two empty scenes); fixes written; compile, tests, `golden check`, one 3-minute capture turn and 20 scenes captured twice wait for a free computer; then two fresh reviewers | - |
-| gpu-core | f408b0bc: findings of both seats, the new warm-up and the SMAA proof written, nothing run, not even types; run `E:/mc-webgpu/scratch/gpu-core/run/run-all.ps1` (40 to 85 minutes); heavy frames were 23 % slower than WebGL at e0b002e7 | round 1: seat A 3 (halation oval, AO at frame edges, god-ray presets), seat B 4 (warm-up loses one-time work, broken shader gives a black frame, hooks share uniforms, guide gaps); worker writing fixes, runs wait; then two fresh reviewers | - |
-| blood-core | 6ae5ec5a: round 3 findings fixed, not compiled; run `E:/mc-webgpu/scratch/blood-core/run/run-all.ps1` when the computer is free (22 steps, 20 to 50 minutes); before that 165 of 165 tests and 96 of 97 skills cases passed at f65352b0 | round 1: 7 and 12; round 2: seat A 2 (finished), seat B 4; round 3: seat B 1 (eight files full of GLSL can be marked done), both seats finished; then compile, test, merge | - |
+| gpu-core | f408b0bc: findings of both seats, the new warm-up and the SMAA proof written, its run script is running since 21:10; `E:/mc-webgpu/scratch/gpu-core/run/run-all.ps1` (40 to 85 minutes); heavy frames were 23 % slower than WebGL at e0b002e7 | round 1: seat A 3 (halation oval, AO at frame edges, god-ray presets), seat B 4 (warm-up loses one-time work, broken shader gives a black frame, hooks share uniforms, guide gaps); worker writing fixes, runs wait; then two fresh reviewers | - |
+| blood-core | done: all 22 steps passed at 06683eb2, 179 of 179 Blood tests, 96 of 97 skills cases (one differs on purpose). `mc ci` cannot pass yet: the original has the same two faults (`render-pipeline-wave4.test.ts:101`, `scripts/real-cast.ts:162`) | passed: round 1: 7 and 12; round 2: seat A 2, seat B 4; round 3: seat B 1 | yes (d1857fae) |
 | blood-studio | 6fb20395: Minecraft sounds as in the original, lint findings edited, nothing compiled since 72fc22c6 (85 of 85 tests); run `E:/mc-webgpu/scratch/blood-studio/run/run-all.ps1` (14 steps, 1 to 3 hours without speed). Then: show the Content ID warning beside a sound, which until now only `find` does; report | needs 3 seats, one an ordinary user | - |
 | live-studio-spec | 79f3ec13: specification corrected for the kept Minecraft sounds, player and 39 proof cases written, nothing recorded with this version; run `E:/mc-webgpu/scratch/live-studio-spec/run/run-all.ps1` (5 to 9 hours in all, resumable); the help line of `baku` was reworded on webgpu-blood on 2026-12-25 on purpose, so that one text may differ; its two own films in scratch cover the functions that need several films | - | - |
-| issue-writer | done: 19 drafts in blood-issues/, waiting for the owner; next job: mine blood-core after its merge | passed in round 3 (seat A 1 blocker, seat B 0) | yes |
+| issue-writer | 33b4ae88 on t3/blood-windows-port-prep: 7 new drafts from blood-core, 3 withdrawn (already reported or changed on purpose), 23 in all; reproductions wait for Blood 0.0.23, then one fresh review, then merge | first 19 passed in round 3 (seat A 1 blocker, seat B 0) | first 19 |
 | shader-skill | 19b31674: every pair explained; run `E:/mc-webgpu/scratch/shader-skill/run/run-all.ps1` (30 to 70 minutes); report ready in `E:/mc-webgpu/scratch/shader-skill/REPORT.md` except redraw, comparison and speed; ledger rows in `ledger-rows.tsv` there, to merge after blood-core; `scripts/shader.ts` must call the new tool | two reviewers after the run | - |
 | films-survey | stopped: almost all Minecraft. Branch t3/survey-film-port-needs kept, not merged | - | - |
 | minecraft-removal | plan on t3/plan-minecraft-removal (e4197641): 253 delete, 182 edit, 3 move; all Minecraft sounds stay. Proof unfinished: rerun scripts, film-stage, Live Studio tests, create a film. Clip measuring returns on a realistic body (clip-catalog category), not "gone for good". 19 Minecraft films in the owner's `films/` break `bun install` after the removal: ask before moving or deleting them | plan review round 1: seat A 2 (finished), seat B 6; fixed in 986e1616; round 2 seat B: 2, both seats finished; all fixed in 6e584dd6; then the owner decided that all Minecraft sounds stay: plan and patch changed (nothing run on that version), review of that change: 2 (new machine gets no sounds from bare `setup`, mod-pack names missing in the command panel), seat finished, all five findings fixed in e4197641; open tests wait for heavy work, then merge the plan. Sounds the owner picked by hand (Favourites, Core Kit, film files) stay visible. Before stage 2 the owner answers the question about removed names in the other 26 films | - |
@@ -82,6 +82,21 @@ jasonkneen/sdf-worlds returns 404. The top of the list is confirmed; the bottom 
 
 **Tree pictures, decided 2026-12-25:** the port keeps one kind, the octahedral one (`impostor-octahedral.ts`). It takes the new trees as they are and already has a shadow caster. `buildImpostorForest` (turntable) and `createTreeImpostorAtlas` (`grass.ts`) are removed once the octahedral kind has several tree kinds in one forest, 260 m pieces and a fade for each tree. Until those three work and the pictures are at least as good, nothing is removed.
 
+## Wave 1, started 2026-12-25 21:20
+
+Needs only blood-core. Three start now, the others as memory allows. Compiles and tests go through `E:/mc-webgpu/scratch/owner/heavy.ps1`.
+
+| Category | Ledger | Worker | Review | Merged |
+| --- | --- | --- | --- | --- |
+| scripts-find | `scripts-find.tsv` | started | - | - |
+| script-desk | `script-desk.tsv` | started | - | - |
+| film-physics, film-kit | `film-physics.tsv` | done on t3/film-physics: 13.5 million helper values and 170 bakes equal the original; `audio.ts` is `mc physics:cues`; the bake stays TypeScript because native Rapier moves pieces by up to 1.6 m; two rows wait for `mcmotion` | round 1: seats A and B running | - |
+| scripts-assets | `scripts-assets.tsv` | - | - | - |
+| scripts-sound | `scripts-sound.tsv` | - | - | - |
+| scripts-ops | `scripts-ops.tsv` | - | - | - |
+| clip-catalog | `clip-catalog.tsv` | - | - | - |
+| Blood 0.0.23 | - | blood-core's worker moves the port to it, unpacked in `E:/mc-webgpu/toolchain`, nothing installed | - | - |
+
 ## Waiting on wave 0
 
 - gpu-core decision: our own SMAA (`060fb51d`) stays, because three.js `SMAANode` does not say when its lookup tables are loaded and the first frame could miss its smoothing. Condition: a test shows it equals `SMAANode` once those tables are loaded; without that proof the commit is reverted.
@@ -115,6 +130,25 @@ Reported by the surveys from reading or measuring; confirm before fixing. A fix 
 - World files for golden: 212 of 921 world parts draw without files. The missing Poly Haven and ambientCG files (both CC0) are fetched, slowly and one at a time, as a queued job of its own after golden's first capture, into `E:/mc-webgpu/scratch/golden/`, never into another checkout's vault; list the total size first and tell the coordinator if it passes 20 GB. Sketchfab, Fab, Mixamo and film-made files are not fetched: they need a login or belong to films. Those parts use stand-in shapes where that still tests the code; the rest stays listed as a gap with its reason.
 - Blood Studio's packages (`app`, `server`, `cli`, `desktop`, `catalog`, `protocol`) get a `studio_` prefix once the polish is merged, because names are unique across the workspace.
 - `mc blood verify` stays red until Blood Studio's 76 lint findings are fixed by its own category.
+
+## 3D work written in Blood, found 2026-12-25
+
+Read only from their README files, nothing run. All were created after 21 December 2026. three.js stays for the port; look at these again when the port is done, or earlier where one solves a problem at hand.
+
+- `juanpimg/blood.3d` (MIT, Blood 0.0.19): claims the functions of three.js r188, WebGL2 and WebGPU from WebAssembly, same pictures bit for bit. The only one that aims at three.js itself.
+- `spacemandev-git/bones-games-engine` (MIT): AI-first game engine, native and WebGPU, with foliage, terrain, sky and fluid.
+- `tuancookiez-hub/bloodyframes` (MIT, Windows first): videos from code with simple 3D scenes; its 3D drawing is C. Worth reading for the Live Studio render pipeline and sound.
+- `Joseluk/bgpu` (MIT): port of wgpu to Blood; Vulkan, Direct3D 12, Metal, OpenGL.
+
+## Reference: a large WebGL city
+
+`terminum-labs/boris-bikes` (MIT code, read at `2a1f3b22` on 2026-12-25, nothing run): a cycling game of London on three.js r188 with `WebGLRenderer`. No Blood, no WebGPU. Its lighting rewrites `THREE.ShaderChunk` and uses `onBeforeCompile`, so the code cannot move to WebGPU as it is; only the ideas can, rewritten in TSL. Read for film-worlds and film-stage:
+
+- `docs/LIGHT.md`: a town map for skylight, bounced sun and lamps; three ranges of sun shadow; mirrors of buildings in glass and wet ground.
+- `docs/FILM.md`: film shot from data, 12 moments averaged per frame for motion blur and smooth edges, finished shots kept so a stopped job continues.
+- `docs/MEMORY.md`: the page drops its own copies of shapes and pictures after the first draw.
+
+Models and map data have their own licences (CC BY, CC0, OpenStreetMap ODbL): check each before taking any.
 
 ## Open points
 
