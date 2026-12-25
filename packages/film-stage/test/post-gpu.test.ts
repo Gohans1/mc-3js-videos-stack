@@ -243,6 +243,42 @@ test("a surface with zero normals or a broken colour stays a hole and never spre
   expect(picture.meanLuma(64, 132, 84, 144)).toBeLessThan(picture.meanLuma(235, 75, 260, 105));
 }, 30_000);
 
+test("a small lamp glows as wide as it glows tall", async () => {
+  const { meanLuma } = decodeRgb(await run<string>("smallLampGlow"));
+  for (const [near, far] of [
+    [4, 8],
+    [12, 20],
+    [20, 32],
+  ] as const) {
+    const beside = meanLuma(160 + near, 86, 160 + far, 94) + meanLuma(160 - far, 86, 160 - near, 94);
+    const above = meanLuma(156, 90 - far, 164, 90 - near) + meanLuma(156, 90 + near, 164, 90 + far);
+    expect(beside, `${near} to ${far} px`).toBeGreaterThan(4);
+    expect(Math.abs(beside / above - 1), `${near} to ${far} px`).toBeLessThan(0.05);
+  }
+}, 30_000);
+
+test("AO keeps its strength where a crease runs out of the frame", async () => {
+  for (const halfRes of [false, true]) {
+    const { on, off } = await run<{ on: string; off: string }>("creaseAcrossTheFrame", halfRes);
+    const dark = (x0: number, x1: number) => {
+      const crease: Box = [x0, 84, x1, 96];
+      return luma(off, ...crease) - luma(on, ...crease);
+    };
+    const middle = dark(150, 170);
+    expect(middle).toBeGreaterThan(15);
+    for (const edge of [dark(0, 4), dark(316, 320)]) {
+      expect(edge / middle, halfRes ? "half size" : "full size").toBeGreaterThan(0.85);
+      expect(edge / middle, halfRes ? "half size" : "full size").toBeLessThan(1.35);
+    }
+  }
+}, 60_000);
+
+test("a second drawn alone is the same picture as after other seconds", async () => {
+  const alone = await run<string>("sameSecond", [1.5]);
+  expect(luma(alone, 0, 0, 320, 180)).toBeGreaterThan(20);
+  expect(await run<string>("sameSecond", [0, 3.1, 0.7, 1.5])).toBe(alone);
+}, 120_000);
+
 test("the full 4x MSAA stack repeats a second exactly, holds a steady set of textures, resizes and frees them", async () => {
   const r = await run<{
     first: string;

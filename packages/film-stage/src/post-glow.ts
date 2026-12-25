@@ -92,13 +92,12 @@ export class GaussianBlur {
     frame: ScreenFrame,
     source: THREE.Texture,
     target: THREE.RenderTarget,
-    { type, reach }: GaussianBlurOptions = {},
+    { type, reach = target }: GaussianBlurOptions = {},
   ): void {
     const scratch = frame.take(target.width, target.height, { type });
-    const { width } = source.image as { width: number };
-    this.#step.value.set(1 / (reach?.width ?? width), 0);
+    this.#step.value.set(1 / reach.width, 0);
     this.#pass.draw(frame.renderer, source, scratch);
-    this.#step.value.set(0, 1 / (reach?.height ?? scratch.height));
+    this.#step.value.set(0, 1 / reach.height);
     this.#pass.draw(frame.renderer, scratch.texture, target);
     frame.give(scratch);
   }

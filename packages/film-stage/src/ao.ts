@@ -135,12 +135,14 @@ const occlusion = (samples: number, half: boolean) =>
   let resolution = vec2f(textureDimensions(uSurface));
   var around = ${list("vec3f", hemisphere(samples))};
   var occluded = 0.0;
+  var inside = 0.0;
   for (var i = 0; i < ${samples}; i++) {
     let reach = fract(noise.g + f32(i) / ${samples.toFixed(1)});
     let clip = uProjection * vec4f(position + uRadius * reach * (basis * around[i]), 1.0);
     let ndc = clip.xyz / clip.w;
     let at = vec3f(ndc.xy * 0.5 + 0.5, ndc.z);
     if (all(at * (1.0 - at) > vec3f(0.0))) {
+      inside += 1.0;
       let hit = depthAt(uSurface, at.xy);
       let hitDistance = viewDistance(hit, uNear, uFar, uOrthographic);
       let distance = viewDistance(at.z, uNear, uFar, uOrthographic);
@@ -150,7 +152,7 @@ const occlusion = (samples: number, half: boolean) =>
       }
     }
   }
-  return vec4f(saturate(1.0 - occluded / ${samples.toFixed(1)}), 0.5 + 0.5 * normal);
+  return vec4f(saturate(1.0 - occluded / max(inside, 1.0)), 0.5 + 0.5 * normal);
 `,
     surface,
   );

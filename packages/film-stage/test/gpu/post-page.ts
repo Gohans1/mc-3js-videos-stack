@@ -611,6 +611,84 @@ Object.assign(window, {
     return rgb;
   },
 
+  async smallLampGlow() {
+    const renderer = await bed;
+    const scene = blackScene(card([0.1, 0.1], [40, 40, 40]));
+    const camera = orthographic(1.125, [0, 0, 5], [0, 0, 0], 0.1, 10);
+    const pipeline = await createPostPipeline(renderer, scene, camera, {
+      profile: "cinematic",
+      ao: false,
+      bloom: false,
+      smaa: false,
+      vignette: false,
+      opticalFinish: false,
+      contactShadow: false,
+      casSharpen: false,
+      physicalHalation: { threshold: 0.8, intensity: 1 },
+      dither: 0,
+    });
+    const rgb = await shoot(renderer, pipeline, camera);
+    pipeline.dispose();
+    empty(scene);
+    return rgb;
+  },
+
+  async creaseAcrossTheFrame(halfRes: boolean) {
+    const renderer = await bed;
+    const wall = card([30, 10], [0.5, 0.5, 0.5]);
+    const ground = card([30, 10], [0.5, 0.5, 0.5]);
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.set(0, 0, 5);
+    const scene = blackScene(wall, ground);
+    const camera = perspective(45, [0, 1.5, 4], [0, 0, 0]);
+    const pipeline = await createPostPipeline(renderer, scene, camera, {
+      profile: "cinematic",
+      ao: { aoRadius: 0.9, distanceFalloff: 1, intensity: 2, halfRes },
+      bloom: false,
+      vignette: false,
+      opticalFinish: false,
+      contactShadow: false,
+      physicalHalation: false,
+      dither: 0,
+    });
+    const on = await shoot(renderer, pipeline, camera);
+    const off = await shoot(renderer, pipeline, camera, { aoEnabled: false });
+    pipeline.dispose();
+    empty(scene);
+    return { on, off };
+  },
+
+  async sameSecond(seconds: number[]) {
+    const renderer = await createFilmRenderer(makeCanvas(), W, H, { pixelRatio: 1 });
+    const { scene, key } = litRoom();
+    const mover = scene.children.at(-1)!;
+    const camera = roomCamera();
+    const pipeline = await createPostPipeline(renderer, scene, camera, {
+      profile: "photoreal",
+      multisampling: 4,
+      volumetricFog: { intensity: 0.3, density: 0.04, steps: 12 },
+      heatHaze: { intensity: 0.01 },
+      dof: true,
+      godraysLight: key,
+      lensFlare: { intensity: 0.2 },
+    });
+    pipeline.setContactShadowSun(key);
+    let rgb = "";
+    for (const time of seconds) {
+      mover.position.set(1.5 - time * 0.4, 1.1, -0.4 + time * 0.2);
+      camera.position.x = time * 0.1;
+      camera.updateMatrixWorld();
+      pipeline.dof!.update({ fstop: 2.2, focusDistance: 4 - time * 0.3, mm: 50, widthPx: W });
+      pipeline.godrays!.update({ ...RAYS, density: 0.01 + time * 0.004 });
+      pipeline.adjust(0, { basic: { clarity: 25, exposure: time * 4 } }, time, false);
+      rgb = await shoot(renderer, pipeline, camera, { time });
+    }
+    pipeline.dispose();
+    empty(scene);
+    await renderer.dispose();
+    return rgb;
+  },
+
   async everything() {
     const renderer = await bed;
     const { scene, key } = litRoom();
