@@ -23,7 +23,7 @@ export const HILLTOP_SPEC: AreaSpec = {
   eye: [4, 1.7, 9],
   spacing: 3,
   far: 3600,
-  exposure: { day: 0.5, sunset: 0.95, night: 3.6 },
+  exposure: { day: 0.62, sunset: 0.95, night: 3.6 },
   live: { centre: [0, 3, 0], radius: 30 },
   outside,
 };
