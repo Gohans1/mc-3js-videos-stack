@@ -24,7 +24,7 @@ Review: two separate reviewers per category, three for blood-studio. Each seat l
 | issue-writer | done: 19 drafts in blood-issues/, waiting for the owner; next job: mine blood-core after its merge | passed in round 3 (seat A 1 blocker, seat B 0) | yes |
 | shader-skill | paused before its last checks: 208 of 221 pairs at 98% or better; fixes for salt-marsh, volumetric-clouds, forest-lod uncommitted | - | - |
 | films-survey | stopped: almost all Minecraft. Branch t3/survey-film-port-needs kept, not merged | - | - |
-| minecraft-removal | plan on t3/plan-minecraft-removal (085c85ea): 257 delete, 170 edit, 3 move. Proof unfinished: rerun scripts, film-stage, Live Studio tests, create a film. Clip measuring returns on a realistic body (clip-catalog category), not "gone for good". 19 Minecraft films in the owner's `films/` break `bun install` after the removal: ask before moving or deleting them | plan review before stage 2 | - |
+| minecraft-removal | plan on t3/plan-minecraft-removal (7063d2cf): 257 delete, 170 edit, 3 move. Proof unfinished: rerun scripts, film-stage, Live Studio tests, create a film. Clip measuring returns on a realistic body (clip-catalog category), not "gone for good". 19 Minecraft films in the owner's `films/` break `bun install` after the removal: ask before moving or deleting them | plan review before stage 2 | plan review by reading, round 1: seats A and B running | - |
 
 ## Reference repositories, asked for on 2026-12-25
 
