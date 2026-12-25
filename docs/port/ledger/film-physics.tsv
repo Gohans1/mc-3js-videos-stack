@@ -14,7 +14,7 @@ packages/film-kit/src/attention.ts	ts-host	done	CHAIN, attention: film-kit API t
 packages/film-kit/src/balance.ts	ts-host	done	WINTER, BALANCE, balance: film-kit API that a film calls to keep a body's weight over its feet
 packages/film-kit/src/blinks.ts	ts-host	done	BLINKS, lidShut, blinks: called in the page by film-worlds/src/grand-buffet/cast/index.ts, film-worlds/src/office-tower/actors.ts and 4 more
 packages/film-kit/src/cartoon.ts	ts-host	done	JOINTS, cartoon: film-kit API that a film calls to exaggerate a motion with anticipation and overshoot
-packages/film-kit/src/curve.ts	ts-host	todo	pchip, hermite, through and 1 more: called in the page by film-stage/src/camera-pace.ts, live-studio/src/camera-bake-merge.ts and 2 more; Blood half for live-studio/src/camera-bake.ts, live-studio/src/camera-bake-merge.ts
+packages/film-kit/src/curve.ts	ts-host	done	curves the page samples each frame in film-stage/src/camera-pace.ts; the Blood half for camera-bake is in packages/film-kit/blood/film_kit/curve.blood
 packages/film-kit/src/drowsy.ts	ts-host	done	DROWSY, drowsyBlink, drowsiness: film-kit API that a film calls to close the eyes of a sleepy actor
 packages/film-kit/src/effort.ts	ts-host	done	MOOD, effort, phrase: film-kit API that a film calls to give a motion its effort and phrasing
 packages/film-kit/src/explore.ts	ts-host	done	EXPLORE, explore: film-kit API that a film calls to make an actor look around more for a moment
@@ -22,12 +22,12 @@ packages/film-kit/src/express.ts	ts-host	done	EXPRESS, PART, KIND and 2 more: ca
 packages/film-kit/src/freeze.ts	ts-host	done	FREEZE, freeze: film-kit API that a film calls to hold an actor frozen
 packages/film-kit/src/gaze.ts	ts-host	done	PURSUIT, EYE, REST_PITCH and 7 more: called in the page by real-actor/src/natural-gaze.ts
 packages/film-kit/src/handeye.ts	ts-host	done	HANDEYE, OUT, isOut and 2 more: film-kit API that a film calls to lead a reach with the eyes
-packages/film-kit/src/handheld.ts	ts-host	todo	SHAKES, handheld: called in the page by blood-studio/tools/pictures/stage/preset.ts, film-stage/src/camera.ts; Blood half for scripts/find.ts
+packages/film-kit/src/handheld.ts	ts-host	done	camera shake the page adds each frame in film-stage/src/camera.ts; the shake names for find are in packages/film-kit/blood/film_kit/camera.blood
 packages/film-kit/src/hash.ts	ts-host	done	hash: called in the page by real-actor/src/natural-acting.ts, real-actor/src/natural-gaze.ts and 12 more
 packages/film-kit/src/hesitate.ts	ts-host	done	HESITATE, hesitation, stretch: film-kit API that a film calls to stretch time where an actor hesitates
 packages/film-kit/src/idle.ts	ts-host	done	BREATH, SWAY, GASP and 2 more: film-kit API that a film calls to make a standing actor breathe and sway
 packages/film-kit/src/lean.ts	ts-host	done	LEAN, lean: film-kit API that a film calls to lean a walking body into its turns
-packages/film-kit/src/lens.ts	ts-host	todo	PAN_SECONDS, SENSOR, PRIME_LENSES and 16 more: called in the page by camera-lab/src/presets.ts, live-studio/render/probe.ts and 10 more; Blood half for live-studio/src/note-cli.mjs, live-studio/app/camera/camera-graph.ts and 11 more
+packages/film-kit/src/lens.ts	ts-host	done	lens maths the page and the Studio panels call each frame; the lenses and limits that find, note and the motion check read are in packages/film-kit/blood/film_kit/camera.blood
 packages/film-kit/src/micro.ts	ts-host	done	MICRO, noise1, micro: called in the page by real-actor/src/natural-mood.ts
 packages/film-kit/src/notice.ts	ts-host	done	NOTICE, PULL, notice: film-kit API that a film calls to pull a gaze to what happens
 packages/film-kit/src/overlap.ts	ts-host	done	LAG, overlap: film-kit API that a film calls to let chest, head and arms trail the hips
@@ -35,14 +35,14 @@ packages/film-kit/src/pose.ts	ts-host	done	throughPose, addPose, scalePose and 3
 packages/film-kit/src/posture.ts	ts-host	done	POSTURE, posture: film-kit API that a film calls to set how upright a body stands
 packages/film-kit/src/reach.ts	ts-host	done	REACH, minJerk, fitts and 2 more: film-kit API that a film calls to move a hand to an object as people do
 packages/film-kit/src/safe.ts	ts-host	done	INSET, safe and inSafe: film-kit API that a film calls to keep a subject inside the frame
-packages/film-kit/src/shake.ts	ts-host	todo	shake: called in the page by blood-studio/tools/pictures/stage/preset.ts, film-stage/src/animate.ts; Blood half for scripts/at.ts, scripts/find.ts
+packages/film-kit/src/shake.ts	ts-host	done	simplex shake the page adds in film-stage/src/animate.ts, from the npm package math; its trauma for bun run at is in packages/film-kit/blood/film_kit/camera.blood
 packages/film-kit/src/sigh.ts	ts-host	done	SIGH, sighLungs, sighLength and 1 more: film-kit API that a film calls to make an actor sigh
 packages/film-kit/src/spring.ts	ts-host	done	springTrack, follow and followTarget: film-kit API that a film calls to move things with weight
 packages/film-kit/src/startle.ts	ts-host	done	STARTLE, JOLT, orientAt and 1 more: film-kit API that a film calls to make an actor jolt and turn
 packages/film-kit/src/steady.ts	ts-host	done	STEADY, steady: film-kit API that a film calls to hold a head still over a moving body
 packages/film-kit/src/steer.ts	ts-host	done	STEER, steer: film-kit API that a film calls to steer an actor around others
-packages/film-kit/src/steps.ts	ts-host	todo	STEP, SOUND_TYPE, BLOCK_SOUND and 4 more: film-kit API that a film calls to time footsteps; leave out block sounds and pixel units
-packages/film-kit/src/touch.ts	ts-host	todo	TOUCH, SPOT, touches: film-kit API that a film calls to let an actor touch their own face; leave out block sounds and pixel units
+packages/film-kit/src/steps.ts	ts-host	done	times footsteps in draw(t) and names their sounds; gameSteps, BLOCK_SOUND, LAYERED and SOUND_TYPE stay whole, because the Minecraft sounds stay
+packages/film-kit/src/touch.ts	ts-host	done	touches: film-kit API that a film calls in draw(t) to know which spot of the face a hand touches
 packages/film-kit/src/transition.ts	ts-host	done	quintic and chain: film-kit API that a film calls to blend one motion into the next
 packages/film-kit/src/tremor.ts	ts-host	done	TREMOR, tremor: film-kit API that a film calls to make hands tremble
 packages/film-kit/src/yawn.ts	ts-host	done	YAWN, yawns, yawnPose and 1 more: film-kit API that a film calls to make an actor yawn
@@ -52,10 +52,10 @@ packages/film-kit/test/alive3.test.ts	ts-host	done	tests balance of film-kit/src
 packages/film-kit/test/alive4.test.ts	ts-host	done	tests BLINKS, blinks of film-kit/src/blinks.ts; FREEZE, freeze of film-kit/src/freeze.ts; fixations of film-kit/src/gaze.ts and 3 more modules, by import
 packages/film-kit/test/alive5.test.ts	ts-host	done	tests reaches of film-kit/src/handeye.ts; hesitation, stretch of film-kit/src/hesitate.ts; fitts, reachK, reachShape of film-kit/src/reach.ts and 1 more modules, by import
 packages/film-kit/test/alive6.test.ts	ts-host	done	tests BLINKS, blinks of film-kit/src/blinks.ts; drowsiness, DROWSY of film-kit/src/drowsy.ts; explore of film-kit/src/explore.ts and 2 more modules, by import
-packages/film-kit/test/alive7.test.ts	ts-host	todo	tests idle, posture, sigh, steps, touch and yawn of film-kit, which run in the film page; leave out mcmotion
-packages/film-kit/test/film.test.ts	ts-host	todo	tests handheld, SHAKES of film-kit/src/handheld.ts; blurPx, dofParams, dollyZoom and 6 more of film-kit/src/lens.ts; inSafe of film-kit/src/safe.ts, by import
+packages/film-kit/test/alive7.test.ts	ts-host	todo	tests idle, posture, sigh, steps, touch and yawn of film-kit, by import; its mcmotion test goes with mcmotion.ts
+packages/film-kit/test/film.test.ts	ts-host	done	tests handheld.ts, lens.ts and safe.ts, by import
 packages/film-kit/test/kit.test.ts	ts-host	done	tests curve of film-kit/src/curve.ts; shake of film-kit/src/shake.ts; follow, followTarget, springTrack of film-kit/src/spring.ts and 1 more modules, by import
-packages/film-kit/test/out.test.ts	ts-host	todo	tests that 25 per-frame helpers of film-kit, which run in the film page, write the same into a reused object as into a fresh one
+packages/film-kit/test/out.test.ts	ts-host	done	tests that 25 per-frame helpers of film-kit write the same into a reused object as into a fresh one
 packages/film-kit/test/ws2-safety.test.ts	ts-host	done	tests attention of film-kit/src/attention.ts; balance of film-kit/src/balance.ts; cartoon of film-kit/src/cartoon.ts and 7 more modules, by import
 packages/film-physics/blood/physics_cues/cues.blood	blood	done	
 packages/film-physics/blood/physics_cues/cues_tests.blood	blood	done	
@@ -64,28 +64,28 @@ packages/film-physics/blood/physics_cues/package.blood	blood	done
 packages/film-physics/package.json	data	done	
 packages/film-physics/src/analytical.test.ts	ts-host	done	tests bakeDoorFall, sampleBallisticArc, sampleImpactShake of analytical.ts, by import
 packages/film-physics/src/analytical.ts	ts-host	done	bakeDoorFall, sampleImpactShake, sampleBallisticArc and 3 more: called in the page by film-props/src/sets/police-station.ts, film-props/src/sets/executive-office.ts and 1 more
-packages/film-physics/src/bake.test.ts	ts-host	todo	tests bakeSim, createSim, readTrack and 1 more of bake.ts; createPhysicsTrack of play.ts, by import
-packages/film-physics/src/bake.ts	ts-host	todo	initRapier, createSim, bakeSim and 10 more loads @dimforge/rapier3d-compat
-packages/film-physics/src/bake/body.ts	ts-host	todo	makes, holds and spawns the RigidBody objects of @dimforge/rapier3d-compat, in the page's or Bun's WebAssembly memory
-packages/film-physics/src/bake/contacts.ts	ts-host	todo	walks world.narrowPhase of @dimforge/rapier3d-compat after each step for hits, landings and pushes
-packages/film-physics/src/bake/joint.ts	ts-host	todo	turns a joint spec into JointData of @dimforge/rapier3d-compat and finds its anchor from the live bodies
-packages/film-physics/src/bake/record.ts	ts-host	todo	pushes the poses bakeSim reads from Rapier each frame into the track's arrays and trims the resting tail, in the same loop
-packages/film-physics/src/bake/shapes.ts	ts-host	todo	turns a shape spec into ColliderDesc objects of @dimforge/rapier3d-compat
-packages/film-physics/src/bake/sim.ts	ts-host	todo	createSim collects what a film adds: bodies, joints, vehicles and the callbacks its script passes, which bakeSim calls inside the loop
-packages/film-physics/src/bake/vec.ts	ts-host	todo	converts between the tuples of a sim spec and the vector objects @dimforge/rapier3d-compat takes, on every call into it
-packages/film-physics/src/bake/vehicle.ts	ts-host	todo	drives DynamicRayCastVehicleController of @dimforge/rapier3d-compat, with engineForce and steering functions a film passes
-packages/film-physics/src/crocodile-drop.test.ts	ts-host	todo	tests CROCODILE_RIG_SEGMENTS, bakeCrocodileDrop, crocodileHookSpot of crocodile-drop.ts, by import
-packages/film-physics/src/crocodile-drop.ts	ts-host	todo	CROCODILE_NATIVE_TO_METRES, CROCODILE_RIG_SEGMENTS, crocodileHookSpot and 1 more build three.js Vector3, GLTFLoader, Group and 5 more
+packages/film-physics/src/bake.test.ts	ts-host	done	tests bakeSim, createSim, readTrack and writeTrack, which step the Rapier module in Bun
+packages/film-physics/src/bake.ts	ts-host	done	steps Rapier 0.36 from @dimforge/rapier3d-compat with callbacks a film script passes (at, onStep, onBreak, ctx.world), which only that script's own JavaScript can run. Native Rapier 0.36 steps 2.2 times faster (146 against 325 ms for 720 steps of 120 boxes) but the last box ends 1.6 m elsewhere, so every baked film would change; dimforge publishes no built C library, only Rust source. The loop around the step is 15 % of a bake
+packages/film-physics/src/bake/body.ts	ts-host	done	makes, holds and spawns the RigidBody objects of @dimforge/rapier3d-compat
+packages/film-physics/src/bake/contacts.ts	ts-host	done	walks world.narrowPhase of @dimforge/rapier3d-compat after each step for hits, landings and pushes
+packages/film-physics/src/bake/joint.ts	ts-host	done	turns a joint spec into JointData of @dimforge/rapier3d-compat and finds its anchor from the live bodies
+packages/film-physics/src/bake/record.ts	ts-host	done	pushes the poses bakeSim reads from Rapier each frame into the track's arrays and trims the resting tail, in the same loop
+packages/film-physics/src/bake/shapes.ts	ts-host	done	turns a shape spec into ColliderDesc objects of @dimforge/rapier3d-compat
+packages/film-physics/src/bake/sim.ts	ts-host	done	createSim collects what a film adds: bodies, joints, vehicles and the callbacks its script passes, which bakeSim calls inside the loop
+packages/film-physics/src/bake/vec.ts	ts-host	done	converts between the tuples of a sim spec and the vector objects @dimforge/rapier3d-compat takes, on every call into it
+packages/film-physics/src/bake/vehicle.ts	ts-host	done	drives DynamicRayCastVehicleController of @dimforge/rapier3d-compat, with engineForce and steering functions a film passes
+packages/film-physics/src/crocodile-drop.test.ts	ts-host	done	tests bakeCrocodileDrop on a synthetic GLB that gltf-transform writes, through three.js and Rapier
+packages/film-physics/src/crocodile-drop.ts	ts-host	done	poses the crocodile's three.js skeleton while Rapier steps it through bake.ts, with muscles set in an onStep callback
 packages/film-physics/src/direct.ts	ts-host	done	shiftTrack, landOn, scoreRestTarget and 1 more: called in the page by bake.ts
-packages/film-physics/src/materials.ts	ts-host	todo	MATERIALS, mulberry32, roundNum and 2 more: called in the page by direct.ts, analytical.ts and 1 more; Blood half for audio.ts
-packages/film-physics/src/play.test.ts	ts-host	todo	tests landOn, scoreRestTarget, shiftTrack and 1 more of direct.ts; MATERIALS, mulberry32, roundNum and 1 more of materials.ts; bindInstancedMesh, bindMeshes, createPhysicsTrack and 1 more of play.ts, by import
-packages/film-physics/src/play.ts	ts-host	todo	matchesEventFilter, createPhysicsTrack, bindMeshes and 2 more build three.js Quaternion, Vector3, Matrix4
-packages/film-physics/src/recipes.test.ts	ts-host	todo	tests createPhysicsTrack of play.ts; bakeBuoyancy, bakeDoorKick, bakeDrop and 4 more of recipes.ts, by import
-packages/film-physics/src/recipes.ts	ts-host	todo	joins the door, prop, scatter and vehicle recipes, which step the Rapier module
-packages/film-physics/src/recipes/door.ts	ts-host	todo	bakeDoorKick steps a door and its clutter in the Rapier WebAssembly module through bake.ts
-packages/film-physics/src/recipes/props.ts	ts-host	todo	bakeDrop, bakeTopple, bakePendulum and bakeBuoyancy step props in the Rapier WebAssembly module through bake.ts
-packages/film-physics/src/recipes/scatter.ts	ts-host	todo	bakeScatter steps the scattered pieces in the Rapier WebAssembly module through bake.ts
-packages/film-physics/src/recipes/vehicle.ts	ts-host	todo	steps the vehicle body and wheels in the Rapier WebAssembly module through bake.ts
+packages/film-physics/src/materials.ts	ts-host	done	MATERIALS and toQuat feed the Rapier baker; mulberryAt and roundNum run in the page through analytical.ts; the Blood half is in packages/film-physics/blood/physics_cues
+packages/film-physics/src/play.test.ts	ts-host	done	tests the page's player and its three.js bindings, direct.ts and materials.ts; the cue test is in packages/film-physics/blood/physics_cues
+packages/film-physics/src/play.ts	ts-host	done	poses three.js objects and InstancedMesh matrices from a baked track on every frame of the page
+packages/film-physics/src/recipes.test.ts	ts-host	done	tests the seven recipes by baking each with Rapier and playing it back
+packages/film-physics/src/recipes.ts	ts-host	done	the import path film-physics/recipes: joins the door, prop, scatter and vehicle recipes, whose results are Rapier bakes
+packages/film-physics/src/recipes/door.ts	ts-host	done	bakeDoorKick builds the door, its latch and clutter for bakeSim, kicks in an at callback and takes the caller's onStep
+packages/film-physics/src/recipes/props.ts	ts-host	done	bakeDrop, bakeTopple, bakePendulum and bakeBuoyancy; buoyancy pushes in an onStep callback, with a water height the film may pass as a function
+packages/film-physics/src/recipes/scatter.ts	ts-host	done	bakeScatter draws size, place and speed of every piece from the sim's seeded range and bakes the pile with Rapier
+packages/film-physics/src/recipes/vehicle.ts	ts-host	done	bakeVehicle hands bakeSim engineForce, steering and terrain heights that a film passes as functions
 packages/film-physics/src/types.ts	ts-host	done	types that the Rapier baker and the film page share; no code runs
 packages/film-physics/test/analytical-extras.test.ts	ts-host	done	tests bakePaperBurst, samplePaperFlutter, sampleSurfaceJolt of film-physics/src/analytical.ts, by import
-packages/film-physics/test/ws2-fixes.test.ts	ts-host	todo	tests sampleBallisticArc of film-physics/src/analytical.ts; bakeSim, createSim of film-physics/src/bake.ts; shiftTrack of film-physics/src/direct.ts and 3 more modules, by import
+packages/film-physics/test/ws2-fixes.test.ts	ts-host	done	tests repairs in analytical.ts, bake.ts, direct.ts, play.ts and recipes.ts, by import
