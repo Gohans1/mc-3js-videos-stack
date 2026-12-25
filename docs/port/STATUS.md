@@ -10,21 +10,21 @@ Review: two separate reviewers per category, three for blood-studio. Each seat l
 
 **Heavy work, 2026-12-25 14:05:** stopped again. The owner said at 13:45 to go on in spite of lag; ten workers at once made the computer unusable within 15 minutes (memory below 3 GB, a queue of 20 requests on disk E:, Chrome drawing in software above normal priority). Heavy work now runs only while nobody uses the computer (10 idle minutes), at most two jobs at a time.
 
-**Order of heavy jobs:** 1 blood-core (compile and test round 2 fixes) with gpu-core (test its fixes); 2 shader-skill `go3.sh` (speed of 18 scenes, full redraw); 3 blood-studio; 4 minecraft-removal tests; 5 golden captures; 6 blind table test (runs table-972e28 and table-077ede started, one render used by the first); 7 live-studio-spec recordings. Reviews by reading go on at any time: golden `ab668c2a` is ready for its first two reviewers.
+**Order of heavy jobs:** 1 blood-core (compile and test round 2 fixes) with gpu-core (test its fixes); 2 shader-skill `go3.sh` (speed of 18 scenes, full redraw); 3 blood-studio; 4 minecraft-removal tests; 5 golden captures; 6 blind table test (runs table-972e28 and table-077ede started, one render used by the first); 7 live-studio-spec recordings. Reviews by reading go on at any time.
 
 ## Wave 0, started 2026-12-25
 
 | Category | Worker | Review | Merged |
 | --- | --- | --- | --- |
-| golden | paused at 8e38a4f3, last code not built; about 2,470 of 2,668 scenes to draw because the first set went straight to the canvas; a missing object once passed the check, reviewers must look at it | - | - |
+| golden | ab668c2a: tool ready, 14 tests, catches the oval glow and faded edge; about 2,470 of 2,668 baselines still to capture; port side needs gpu-core | round 1: seats A and B running (reading only) | - |
 | gpu-core | 13e9d9b0: seat A findings fixed, mostly untested; heavy frames 23 % slower than WebGL | round 1: seat A 3 (halation oval, AO at frame edges, god-ray presets), seat B 4 (warm-up loses one-time work, broken shader gives a black frame, hooks share uniforms, guide gaps); worker writing fixes, runs wait; then two fresh reviewers | - |
 | blood-core | 15f1bb52: round 2 findings fixed, not compiled; before that 165 of 165 tests and 96 of 97 skills cases passed at f65352b0 | round 1: 7 and 12; round 2: seat A 2 (finished), seat B 4; then a fresh seat B | - |
-| blood-studio | running | needs 3 reviewers, one as an ordinary user | - |
+| blood-studio | 9d77f3cc: 65 lint findings edited, not compiled; 85 of 85 tests before that; left: compile, test, lint desktop, 337 pictures, speed, report | needs 3 seats, one an ordinary user | - |
 | live-studio-spec | running | - | - |
 | issue-writer | done: 19 drafts in blood-issues/, waiting for the owner; next job: mine blood-core after its merge | passed in round 3 (seat A 1 blocker, seat B 0) | yes |
 | shader-skill | 4d4e7602: every pair explained; the three below 98 % match when the original is drawn through OpenGL, so the port is right; left (GPU, go3.sh): speed of 18 scenes with a fair method, full redraw of 238 pairs | - | - |
 | films-survey | stopped: almost all Minecraft. Branch t3/survey-film-port-needs kept, not merged | - | - |
-| minecraft-removal | plan on t3/plan-minecraft-removal (6e584dd6): 259 delete, 217 edit, 3 move. Proof unfinished: rerun scripts, film-stage, Live Studio tests, create a film. Clip measuring returns on a realistic body (clip-catalog category), not "gone for good". 19 Minecraft films in the owner's `films/` break `bun install` after the removal: ask before moving or deleting them | plan review round 1: seat A 2 (finished), seat B 6; fixed in 986e1616; round 2 seat B: 2, both seats finished; all fixed in 6e584dd6; open tests wait for heavy work, then merge the plan. Sounds the owner picked by hand (Favourites, Core Kit, film files) stay visible. Before stage 2 the owner answers the question about removed names in the other 26 films | - |
+| minecraft-removal | plan on t3/plan-minecraft-removal (9e91364e): 259 delete, 217 edit, 3 move. Proof unfinished: rerun scripts, film-stage, Live Studio tests, create a film. Clip measuring returns on a realistic body (clip-catalog category), not "gone for good". 19 Minecraft films in the owner's `films/` break `bun install` after the removal: ask before moving or deleting them | plan review round 1: seat A 2 (finished), seat B 6; fixed in 986e1616; round 2 seat B: 2, both seats finished; all fixed in 6e584dd6; open tests wait for heavy work, then merge the plan. Sounds the owner picked by hand (Favourites, Core Kit, film files) stay visible. Before stage 2 the owner answers the question about removed names in the other 26 films | - |
 
 ## Reference repositories, asked for on 2026-12-25
 
