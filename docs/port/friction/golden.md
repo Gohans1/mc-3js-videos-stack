@@ -77,4 +77,4 @@ Blood 0.0.22, Windows 11 26300, `BLOOD_JOBS=4`, workspace `tools/golden`. Newest
 
 - Wanted: a capture tool that stays out of the way of the person at the computer. Its children (Chrome, Bun) should run at idle priority, and Chrome raises its own unless a job object forbids it.
 - `SpawnOptions` has `stdin`, `stdout`, `stderr`, `own_group`, `reset_sigpipe` and `detached`. On Windows a child gets a job object, but nothing sets its priority class.
-- Did instead: package `quiet`, 40 lines of `extern service` over `CreateJobObjectW`, `SetInformationJobObject` and `AssignProcessToJobObject`. Not built yet: written while heavy work was paused.
+- Did instead: package `quiet`, 40 lines of `extern service` over `CreateJobObjectW`, `SetInformationJobObject` and `AssignProcessToJobObject`. It builds and its test passes.
