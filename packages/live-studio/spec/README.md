@@ -21,11 +21,28 @@ To make every recording, comparison, proof and timing in one go, with pauses whi
 
 ## Test another implementation
 
-Copy `subjects/original.json`, change `root`, `film`, `ports`, `commands` and `env`, and set `"goldens": ["golden-without-minecraft"]`: the port has no Minecraft except its sounds (`docs/port/live-studio/out-of-scope.md`). Add `"not_compared": ["cli-help/skills-*/stdout"]`: those guides are `skill-data`'s text, which its own category rewrites. Nothing else knows the implementation.
+Copy `subjects/original.json`, change `root`, `film`, `ports`, `commands` and `env`, and set `"goldens": ["golden-without-minecraft"]`: the port has no Minecraft except its sounds (`docs/port/live-studio/out-of-scope.md`). Add `"not_compared": ["cli-help/skills-*/stdout"]`: those guides are `skill-data`'s text, which its own category rewrites. One line of `help` differs on purpose too: `baku`, reworded on `blood-port`. Nothing else knows the implementation.
 
 - Both films, home, vault and shared stores are emptied and copied from `fixture/` before every scenario. **Never point a subject at a real film.** `root` is a copy of its own, whose `films/` holds only `spec-film` and `other-film`. Check before the first run, and after every change of the subject: `bun guard.mjs <folder everything must be in> subjects/port.json`. It refuses any folder, link or variable that leads outside, and any other film in `films/`.
 - `fixture/bin` stands in for `netstat`, `tailscale` and `git worktree list`, so a run neither lists nor touches this computer's other studios, routes and checkouts. Keep `SPEC_WORKTREE={root}/films`: the ports list shows that folder's name.
 - Pictures are drawn in software: no scenario uses the graphics card or its queue.
+
+## The finished video does not change
+
+`video/` holds the proof the charter asks for before a program that takes part in making a video is replaced. It renders and mixes a small film made from `templates/real-film` (sky, person, rocks, a cut to a shallow lens, a dissolve, a title; a voice, a ducked bed, panned, stretched, placed and keyed sounds) with the subject's `render` and `mix`, and holds:
+
+- the hash of every frame's pixels as it is handed to the video encoder, with its time, and the encoder's settings;
+- the arguments of every `ffmpeg` and `ffprobe` call, with the filter scripts and lists they point at, and the hash of every WAV they read or write;
+- the arguments Chrome starts with;
+- the video packets, the decoded pictures and the decoded sound samples of every file in `renders/` and `sound/`.
+
+```bash
+bun video/prove.mjs compare subjects/port.json --out <new folder>          # all cases: draft, final, stills, sound, poster, spans
+bun video/prove.mjs compare subjects/port.json --out <new folder> draft    # one case
+bun video/prove.mjs compare ... --fault sound|picture                      # has to fail: the film is a little wrong on purpose
+```
+
+`golden/<case>.json` is the original's record. `same` repeated exactly in two runs and has to be equal; `varies` holds what the original itself did not repeat, with both values. `tools.json` names the FFmpeg and Chrome used; with another version of either, the comparison refuses and the original has to be recorded again (`record subjects/original.json`). Stand-ins on `PATH` and in `CHROME` take the notes, so an implementation has to find its programs there, as the original does. Each run makes its films new under `<root>/proof-films/` and deletes none.
 
 ## Files
 
@@ -48,7 +65,7 @@ A control is found by role and accessible name. `*` in a name matches anything, 
 
 ## Not compared
 
-- Pixels: `ui/shots` is for people, and a render's picture is only checked for being written.
+- Pixels: `ui/shots` is for people, and a render's picture is only checked for being written (`video/` compares pictures).
 - Notices: when one appears and leaves depends on the computer's speed, so a look records new ones but not that one has gone.
 - The contents of SQLite files. What they hold is read through the commands and routes instead.
 - Boxes of the same control that differ by 2 px or less.

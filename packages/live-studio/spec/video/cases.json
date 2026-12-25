@@ -1,0 +1,30 @@
+[
+  { "name": "draft", "film": "draft", "run": [
+    ["render", "clip", "--chunk-seconds", "5"],
+    ["mix", "renders/draft_video.mp4"],
+    ["render", "clip", "--span", "2,3", "--patch"]
+  ] },
+  { "name": "final", "film": "final", "run": [
+    ["render", "final"],
+    ["mix", "renders/final_video.mp4"]
+  ] },
+  { "name": "stills", "film": "draft", "run": [
+    ["render", "stills", "--at", "0.5,2.4,3.1,4.3,5.5"],
+    ["render", "stills", "--at", "4.3", "--samples", "8", "--keep"]
+  ] },
+  { "name": "sound", "film": "draft", "run": [
+    ["mix"],
+    ["mix", "--raw", "renders/studio.wav"]
+  ] },
+  { "name": "poster", "film": "final", "run": [
+    ["render", "poster", "--at", "0.4"]
+  ] },
+  { "name": "spans", "film": "draft", "run": [
+    ["render", "clip", "--span", "0,2"],
+    ["render", "clip", "--span", "2,6"],
+    ["render", "clip", "--join-spans"]
+  ] },
+  { "name": "final-1080", "film": "final", "run": [
+    ["render", "final", "--res", "1080", "--samples", "4"]
+  ] }
+]

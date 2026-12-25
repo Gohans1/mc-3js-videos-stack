@@ -26,6 +26,7 @@
     { "name": "help", "argv": ["bun", "{root}/packages/live-studio/help.mjs"] },
     { "name": "history", "argv": ["bun", "{root}/packages/live-studio/history.mjs"] },
     { "name": "init", "argv": ["bun", "{root}/packages/live-studio/init.mjs"] },
+    { "name": "mix", "argv": ["python", "{root}/scripts/sound/mix.py"] },
     { "name": "note", "argv": ["bun", "{root}/packages/live-studio/note.mjs"] },
     { "name": "notes", "argv": ["bun", "{root}/packages/live-studio/notes.mjs"] },
     { "name": "qc", "argv": ["bun", "{root}/packages/live-studio/qc.mjs"] },
