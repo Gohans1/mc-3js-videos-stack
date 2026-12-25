@@ -56,7 +56,7 @@ renderers['forest-lod'] = async ({ gpu, module }) => {
             layout: device.createPipelineLayout({ bindGroupLayouts: reads ? [viewLayout, pictures[reads - 3]] : [viewLayout] }),
             vertex: { module: code, entryPoint: vertex + 'Vertex', buffers },
             primitive: { cullMode: cull, frontFace: 'cw' },
-            depthStencil: depth && { format: DEPTH, depthCompare: depth, depthWriteEnabled: depth === 'less' },
+            depthStencil: depth ? { format: DEPTH, depthCompare: depth, depthWriteEnabled: depth === 'less' } : undefined,
             fragment: { module: code, entryPoint: name + 'Fragment', targets: targets.map(format => ({ format })) },
         });
     }
@@ -75,7 +75,7 @@ renderers['forest-lod'] = async ({ gpu, module }) => {
     const depthTexture = (w, h) => device.createTexture({ size: [w, h], format: DEPTH, usage: GPUTextureUsage.RENDER_ATTACHMENT });
     const begin = (targets, depth, clears = []) => gpu.commands.beginRenderPass({
         colorAttachments: targets.map((t, i) => ({ view: t.view, loadOp: 'clear', storeOp: 'store', clearValue: clears[i] })),
-        depthStencilAttachment: depth && { view: depth.createView(), depthLoadOp: 'clear', depthClearValue: 1, depthStoreOp: 'discard' },
+        depthStencilAttachment: depth ? { view: depth.createView(), depthLoadOp: 'clear', depthClearValue: 1, depthStoreOp: 'discard' } : undefined,
     });
     function draw(pass, pipeline, shape, { reads, instances = 1, first = 0 } = {}) {
         if (!instances) return;

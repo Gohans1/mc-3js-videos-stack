@@ -13,11 +13,14 @@ pub struct Scene {
     pub modules: Vec<(str, str)>
 }
 
-/// Template names, then multipass scene names, each in order.
+/// Every scene in order. A folder in multipass/ takes the place of a template with its name.
 pub fn names(root: str) -> Vec<str> needs { std.sys.Fs } fails { library.Error } {
     let out: Vec<str> = []
     for file in list(root, "templates")? {
-        if file.ends_with(".wgsl") { out.push(file[..file.len() - 5].clone()) }
+        if file.ends_with(".wgsl") {
+            let name = file[..file.len() - 5].clone()
+            if !has(root, "multipass/$name/scene.json") { out.push(name) }
+        }
     }
     for folder in list(root, "multipass")? {
         if has(root, "multipass/$folder/scene.json") { out.push(folder.clone()) }
@@ -52,7 +55,7 @@ pub fn load(lib: library.Library, root: str, name: str) -> Scene needs { std.sys
         let file = parts[parts.len() - 1].clone()
         return single(lib, file[..file.len() - 5].clone(), slashed.clone(), library.read(name)?)?
     }
-    if has(root, "templates/$name.wgsl") {
+    if has(root, "templates/$name.wgsl") && !has(root, "multipass/$name/scene.json") {
         return single(lib, name.clone(), "templates/$name.wgsl", library.read("$root/templates/$name.wgsl")?)?
     }
     multipass(lib, root, name)?

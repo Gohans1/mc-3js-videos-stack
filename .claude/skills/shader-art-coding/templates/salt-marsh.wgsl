@@ -95,7 +95,7 @@ fn smFallbackField(p: vec2f) -> vec4f {
     let dLevee = length(vec2f(p.x - leveeAxis, max(abs(p.y - 3.0) - 14.0, 0.0)));
     let lvH = channelCrossSection(dLevee, 0.70, 3.10, SM_LEVEE, SM_BANK).x;
     let lvMask = saturate((lvH - SM_BANK) / (SM_LEVEE - SM_BANK));
-    h = max(h, lvH);
+    if (dLevee < 3.10) { h = max(h, lvH); }
 
     let waterRef = SM_TEST_TIDE + wOff;
     let shoreDist = clamp((waterRef - h) * 4.5, -12.0, 12.0);

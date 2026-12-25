@@ -23,9 +23,9 @@ const DENSITY: f32 = 18.0;
 const WIND: f32 = 0.06;
 const EXPOSURE: f32 = 1.0;
 
-const STEPS: i32 = 52;
-const LIGHT_STEPS: i32 = 3;
-const OCTAVES: i32 = 5;
+const STEPS: i32 = select(select(52, 96, QUALITY == 3), 30, QUALITY == 1);
+const LIGHT_STEPS: i32 = select(select(3, 6, QUALITY == 3), 2, QUALITY == 1);
+const OCTAVES: i32 = select(select(5, 6, QUALITY == 3), 4, QUALITY == 1);
 
 fn cloudDensity(p: vec3f, octaves: i32, footprint: f32) -> f32 {
     let h = (p.y - CLOUD_BOTTOM) / (CLOUD_TOP - CLOUD_BOTTOM);
