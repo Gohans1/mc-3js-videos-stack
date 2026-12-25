@@ -1,0 +1,228 @@
+{
+  "dry": {
+    "command": "collab write cam tools/cam.json --dry-run --diff --offline",
+    "exit": 0,
+    "stdout": [
+      "{\"ok\":true,\"dryRun\":true,\"version\":\"bstE4nNovQ62WxU85q3KWQ\",\"revision\":\"b31ece9eba0e302d41b3fd5251e1a76ee40022db8a2b4408294dcdc073cbe459\",\"data\":[{\"t\":0,\"p\":[4,2,5],\"l\":[0,0,0],\"fov\":50,\"id\":\"cam-one\"},{\"t\":3,\"p\":[-4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-two\"}],\"retained\":[],\"warnings\":[],\"diff\":{\"changed\":true,\"summary\":\"1 change (+0 add, ~1 replace, -0 remove)\",\"paths\":[{\"path\":\"/@cam-one/fov\",\"op\":\"replace\",\"before\":45,\"after\":50}]}}"
+    ],
+    "stderr": [],
+    "effects": [
+      {
+        "path": "film/.studio/collaboration/a0708e340bcb6b48ca340986c1877056632f7b826390c3ad304b2a488a6d1594.json",
+        "change": "created",
+        "content": [
+          "{\"guards\":[],\"notices\":[],\"versions\":[{\"version\":\"bstE4nNovQ62WxU85q3KWQ\",\"data\":[{\"t\":0,\"p\":[4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-one\"},{\"t\":3,\"p\":[-4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-two\"}]}],\"latest\":{\"version\":\"bstE4nNovQ62WxU85q3KWQ\",\"data\":[{\"t\":0,\"p\":[4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-one\"},{\"t\":3,\"p\":[-4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-two\"}]},\"acknowledgedNoticeId\":null}",
+          "<no newline at the end>"
+        ]
+      },
+      {
+        "path": "film/tools/cam.json",
+        "change": "created",
+        "content": [
+          "{\"base\":\"bstE4nNovQ62WxU85q3KWQ\",\"data\":[{\"t\":0,\"p\":[4,2,5],\"l\":[0,0,0],\"fov\":50,\"id\":\"cam-one\"},{\"t\":3,\"p\":[-4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-two\"}]}",
+          "<no newline at the end>"
+        ]
+      }
+    ]
+  },
+  "write": {
+    "command": "collab write cam tools/cam.json --quiet --offline",
+    "exit": 0,
+    "stdout": [
+      "{\"ok\":true,\"doc\":\"cam\",\"version\":\"ST-UX_zre95fmJ95upifaA\",\"retained\":[]}"
+    ],
+    "stderr": [],
+    "effects": [
+      {
+        "path": "film/.studio/collaboration/a0708e340bcb6b48ca340986c1877056632f7b826390c3ad304b2a488a6d1594.json",
+        "change": "changed",
+        "content": [
+          "{\"guards\":[],\"notices\":[],\"versions\":[{\"version\":\"bstE4nNovQ62WxU85q3KWQ\",\"data\":[{\"t\":0,\"p\":[4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-one\"},{\"t\":3,\"p\":[-4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-two\"}]},{\"version\":\"ST-UX_zre95fmJ95upifaA\",\"data\":[{\"t\":0,\"p\":[4,2,5],\"l\":[0,0,0],\"fov\":50,\"id\":\"cam-one\"},{\"t\":3,\"p\":[-4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-two\"}]}],\"latest\":{\"version\":\"ST-UX_zre95fmJ95upifaA\",\"data\":[{\"t\":0,\"p\":[4,2,5],\"l\":[0,0,0],\"fov\":50,\"id\":\"cam-one\"},{\"t\":3,\"p\":[-4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-two\"}]},\"acknowledgedNoticeId\":null}",
+          "<no newline at the end>"
+        ]
+      },
+      {
+        "path": "film/.studio/collaboration/events.jsonl",
+        "change": "created",
+        "content": [
+          "{\"seq\":1,\"at\":\"<now-iso>\",\"type\":\"write\",\"doc\":\"cam\",\"actor\":\"agent\",\"summary\":\"Updated cam\",\"count\":1}"
+        ]
+      },
+      {
+        "path": "film/src/timeline/cam.json",
+        "change": "changed",
+        "content": [
+          "[",
+          " {\"t\": 0, \"p\": [4, 2, 5], \"l\": [0, 0, 0], \"fov\": 50, \"id\": \"cam-one\"},",
+          " {\"t\": 3, \"p\": [-4, 2, 5], \"l\": [0, 0, 0], \"fov\": 45, \"id\": \"cam-two\"}",
+          "]"
+        ]
+      }
+    ]
+  },
+  "write-stale": {
+    "command": "collab write cam tools/cam2.json --diff --offline",
+    "exit": 1,
+    "stdout": [
+      "{\"conflict\":true,\"error\":\"Version conflict writing cam (expected ST-UX_zre95fmJ95upifaA, got bstE4nNovQ62WxU85q3KWQ)\"}"
+    ],
+    "stderr": [],
+    "effects": [
+      {
+        "path": "film/tools/cam2.json",
+        "change": "created",
+        "content": [
+          "{\"base\":\"bstE4nNovQ62WxU85q3KWQ\",\"data\":[{\"t\":0,\"p\":[4,2,5],\"l\":[0,0,0],\"fov\":55,\"id\":\"cam-one\"},{\"t\":3,\"p\":[-4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-two\"}]}",
+          "<no newline at the end>"
+        ]
+      }
+    ]
+  },
+  "write-bad": {
+    "command": "collab write cam tools/bad.json --offline",
+    "exit": 2,
+    "stdout": [],
+    "stderr": [
+      "collab: write expects {\"base\":\"...\",\"data\":...} or read output with edited data"
+    ],
+    "effects": [
+      {
+        "path": "film/tools/bad.json",
+        "change": "created",
+        "content": [
+          "{\"data\":[{\"t\":\"x\"}]}",
+          "<no newline at the end>"
+        ]
+      }
+    ]
+  },
+  "write-no-file": {
+    "command": "collab write cam tools/none.json --offline",
+    "exit": 1,
+    "stdout": [],
+    "stderr": [
+      "collab: ENOENT: no such file or directory, open '<film>\\tools\\none.json'"
+    ],
+    "effects": []
+  },
+  "read-full": {
+    "command": "collab read cam --full --offline",
+    "exit": 0,
+    "stdout": [
+      "{\"version\":\"ST-UX_zre95fmJ95upifaA\",\"data\":[{\"t\":0,\"p\":[4,2,5],\"l\":[0,0,0],\"fov\":50,\"id\":\"cam-one\"},{\"t\":3,\"p\":[-4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-two\"}],\"exists\":true,\"protected\":[],\"protectedLabels\":[],\"notices\":[],\"humanDraftActive\":false,\"rel\":\"src/timeline/cam.json\",\"revision\":\"89ba432831735594a3f24510a33dfb3128507840aa3040d62f4e9156808459c1\"}"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "many-dry": {
+    "command": "collab write-many tools/many.json --dry-run --diff --offline",
+    "exit": 0,
+    "stdout": [
+      "{\"ok\":true,\"dryRun\":true,\"revision\":\"89ba432831735594a3f24510a33dfb3128507840aa3040d62f4e9156808459c1\",\"versions\":{\"cam\":\"ST-UX_zre95fmJ95upifaA\"},\"files\":{\"cam\":[{\"t\":0,\"p\":[4,2,5],\"l\":[0,0,0],\"fov\":48,\"id\":\"cam-one\"}]},\"retained\":[],\"warnings\":[],\"diff\":{\"cam\":{\"changed\":true,\"summary\":\"2 changes (+0 add, ~1 replace, -1 remove)\",\"paths\":[{\"path\":\"/@cam-two\",\"op\":\"remove\",\"before\":{\"t\":3,\"p\":[-4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-two\"}},{\"path\":\"/@cam-one/fov\",\"op\":\"replace\",\"before\":50,\"after\":48}]}}}"
+    ],
+    "stderr": [],
+    "effects": [
+      {
+        "path": "film/tools/many.json",
+        "change": "created",
+        "content": [
+          "{\"writes\":{\"cam\":{\"base\":\"ST-UX_zre95fmJ95upifaA\",\"data\":[{\"t\":0,\"p\":[4,2,5],\"l\":[0,0,0],\"fov\":48,\"id\":\"cam-one\"}]}}}",
+          "<no newline at the end>"
+        ]
+      }
+    ]
+  },
+  "many": {
+    "command": "collab write-many tools/many.json -q --offline",
+    "exit": 0,
+    "stdout": [
+      "{\"ok\":true,\"versions\":{\"cam\":\"EtFyoB4lucxrMwiyTEwwdw\"},\"retained\":[]}"
+    ],
+    "stderr": [],
+    "effects": [
+      {
+        "path": "film/.studio/collaboration/a0708e340bcb6b48ca340986c1877056632f7b826390c3ad304b2a488a6d1594.json",
+        "change": "changed",
+        "content": [
+          "{\"guards\":[],\"notices\":[],\"versions\":[{\"version\":\"bstE4nNovQ62WxU85q3KWQ\",\"data\":[{\"t\":0,\"p\":[4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-one\"},{\"t\":3,\"p\":[-4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-two\"}]},{\"version\":\"ST-UX_zre95fmJ95upifaA\",\"data\":[{\"t\":0,\"p\":[4,2,5],\"l\":[0,0,0],\"fov\":50,\"id\":\"cam-one\"},{\"t\":3,\"p\":[-4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-two\"}]},{\"version\":\"EtFyoB4lucxrMwiyTEwwdw\",\"data\":[{\"t\":0,\"p\":[4,2,5],\"l\":[0,0,0],\"fov\":48,\"id\":\"cam-one\"}]}],\"latest\":{\"version\":\"EtFyoB4lucxrMwiyTEwwdw\",\"data\":[{\"t\":0,\"p\":[4,2,5],\"l\":[0,0,0],\"fov\":48,\"id\":\"cam-one\"}]},\"acknowledgedNoticeId\":null}",
+          "<no newline at the end>"
+        ]
+      },
+      {
+        "path": "film/.studio/collaboration/events.jsonl",
+        "change": "changed",
+        "content": [
+          "{\"seq\":1,\"at\":\"<now-iso>\",\"type\":\"write\",\"doc\":\"cam\",\"actor\":\"agent\",\"summary\":\"Updated cam\",\"count\":1}",
+          "{\"seq\":2,\"at\":\"<now-iso>\",\"type\":\"write-many\",\"doc\":\"cam\",\"actor\":\"agent\",\"summary\":\"Updated 1 timelines\",\"count\":1}"
+        ]
+      },
+      {
+        "path": "film/src/timeline/cam.json",
+        "change": "changed",
+        "content": [
+          "[{\"t\": 0, \"p\": [4, 2, 5], \"l\": [0, 0, 0], \"fov\": 48, \"id\": \"cam-one\"}]"
+        ]
+      }
+    ]
+  },
+  "events-list": {
+    "command": "collab events list --since 0 --offline",
+    "exit": 0,
+    "stdout": [
+      "{\"events\":[{\"seq\":1,\"at\":\"<now-iso>\",\"type\":\"write\",\"doc\":\"cam\",\"actor\":\"agent\",\"summary\":\"Updated cam\",\"count\":1},{\"seq\":2,\"at\":\"<now-iso>\",\"type\":\"write-many\",\"doc\":\"cam\",\"actor\":\"agent\",\"summary\":\"Updated 1 timelines\",\"count\":1}],\"head\":2,\"total\":2}"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "events-since": {
+    "command": "collab events --since 99 --offline",
+    "exit": 0,
+    "stdout": [
+      "{\"events\":[],\"head\":2,\"total\":2}"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "events-clear": {
+    "command": "collab events clear --offline",
+    "exit": 0,
+    "stdout": [
+      "{\"ok\":true,\"cleared\":true}"
+    ],
+    "stderr": [],
+    "effects": [
+      {
+        "path": "film/.studio/collaboration/events.jsonl",
+        "change": "changed",
+        "content": []
+      }
+    ]
+  },
+  "events-after": {
+    "command": "collab events --offline",
+    "exit": 0,
+    "stdout": [
+      "{\"events\":[],\"head\":0,\"total\":0}"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "film-flag": {
+    "command": "collab --film {film} status --offline",
+    "exit": 0,
+    "stdout": [
+      "{\"mode\":\"offline\",\"studioRunning\":false,\"port\":null,\"activeDrafts\":[],\"docs\":{\"sound\":{\"exists\":true,\"version\":\"Lvd4t_jWjbKRXeZC-RKbXw\",\"protected\":0,\"notices\":0,\"humanDraftActive\":false,\"rel\":\"src/timeline/audio.json\"},\"cam\":{\"exists\":true,\"version\":\"EtFyoB4lucxrMwiyTEwwdw\",\"protected\":0,\"notices\":0,\"humanDraftActive\":false,\"rel\":\"src/timeline/cam.json\"},\"lights\":{\"exists\":true,\"version\":\"-NpMkvZ5jeOhOu6K_0mngg\",\"protected\":0,\"notices\":0,\"humanDraftActive\":false,\"rel\":\"src/timeline/lights.json\"},\"shots\":{\"exists\":true,\"version\":\"kK0RXUStvTa46mbdu3BW-Q\",\"protected\":0,\"notices\":0,\"humanDraftActive\":false,\"rel\":\"src/timeline/shots.json\"},\"text\":{\"exists\":true,\"version\":\"hq-iTYTv_HDKIW3E5-Hwsw\",\"protected\":0,\"notices\":0,\"humanDraftActive\":false,\"rel\":\"src/timeline/text.json\"},\"adjustment\":{\"exists\":true,\"version\":\"NreOAZTuD9UGXt549daByw\",\"protected\":0,\"notices\":0,\"humanDraftActive\":false,\"rel\":\"src/timeline/adjust.json\"},\"timing\":{\"exists\":true,\"version\":\"ioBVTJHZ_KisuC8CPeAvEQ\",\"protected\":0,\"notices\":0,\"humanDraftActive\":false,\"rel\":\"src/timeline/timing.json\"},\"openfilm\":{\"exists\":true,\"version\":\"ikiXSgbjj6bC2MjVO1E2kQ\",\"protected\":0,\"notices\":0,\"humanDraftActive\":false,\"rel\":\"src/timeline/openfilm.json\"},\"markers\":{\"exists\":true,\"version\":\"dtp12wehl_aySxoYWfwRTA\",\"protected\":0,\"notices\":0,\"humanDraftActive\":false,\"rel\":\"src/timeline/markers.json\"},\"keys/0\":{\"exists\":true,\"version\":\"D1HwcznXq1zp7NSfJ9TOXA\",\"protected\":0,\"notices\":0,\"humanDraftActive\":false,\"rel\":\"src/timeline/fx.json\"}},\"eventsCount\":0}"
+    ],
+    "stderr": [],
+    "effects": [
+      {
+        "path": "film/.studio/collaboration/04303e7e81cf20e5e30f9adaad4a91da36f317436f8c3e14cf5cf86bc11befd0.json",
+        "change": "created",
+        "content": [
+          "{\"guards\":[],\"notices\":[],\"versions\":[{\"version\":\"kK0RXUStvTa46mbdu3BW-Q\",\"data\":[{\"t\":0,\"name\":\"Create freely\",\"id\":\"shot-one\",\"lighting\":{\"tint\":\"#3aa99f\",\"enabled\":true}},{\"t\":3,\"name\":\"Adjust by hand\",\"id\":\"shot-two\",\"transition\":{\"fx\":\"own-tint\",\"len\":0.8,\"params\":{\"intensity\":0.7}}}]}],\"latest\":{\"version\":\"kK0RXUStvTa46mbdu3BW-Q\",\"data\":[{\"t\":0,\"name\":\"Create freely\",\"id\":\"shot-one\",\"lighting\":{\"tint\":\"#3aa99f\",\"enabled\":true}},{\"t\":3,\"name\":\"Adjust by hand\",\"id\":\"shot-two\",\"transition\":{\"fx\":\"own-tint\",\"len\":0.8,\"params\":{\"intensity\":0.7}}}]},\"acknowledgedNoticeId\":null}",
+          "<no newline at the end>"
+        ]
+      }
+    ]
+  }
+}

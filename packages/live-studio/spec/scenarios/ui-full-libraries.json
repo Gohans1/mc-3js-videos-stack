@@ -1,0 +1,30 @@
+{
+  "name": "ui-full-libraries",
+  "server": "full",
+  "about": "Working in the other libraries: lessons, commands, ports, text, effects, props, transitions and looks.",
+  "steps": [
+    {"id": "open", "page": {"path": "/"}, "act": [{"wait_for": {"role": "button", "name": "Play"}}, {"wait_gone": {"role": "button", "name": "Play", "says": "disabled=true"}}, {"wait_gone": {"role": "button", "name": "Zoom to fit", "says": "disabled=true"}}, {"pause": 2500}], "look": {"storage": true}, "shot": "open"},
+    {"id": "lessons", "act": [{"click": {"role": "tab", "name": "Lessons"}}, {"pause": 900}], "look": {}},
+    {"id": "lesson-open", "act": [{"click": {"role": "button", "name": "spec-lesson*"}}, {"pause": 500}], "look": {}, "shot": "lesson-open"},
+    {"id": "lesson-edit", "act": [{"click": {"role": "radio", "name": "Edit"}}, {"pause": 700}], "look": {}, "shot": "lesson-edit"},
+    {"id": "lesson-back", "act": [{"click": {"role": "button", "name": "Back to lesson list"}}, {"pause": 500}], "look": {}},
+    {"id": "lesson-new", "act": [{"click": {"role": "button", "name": "New"}}, {"pause": 500}], "look": {}, "shot": "lesson-new"},
+    {"id": "lesson-inspector", "act": [{"click": {"role": "radio", "name": "AI Inspector"}}, {"pause": 800}], "look": {}, "shot": "lesson-inspector"},
+    {"id": "cli", "act": [{"click": {"role": "tab", "name": "CLI"}}, {"pause": 900}], "look": {}},
+    {"id": "cli-search", "act": [{"click": {"role": "searchbox", "name": "Search CLI commands"}}, {"text": "pace"}, {"pause": 500}], "look": {}, "shot": "cli-search"},
+    {"id": "cli-command", "act": [{"click": {"role": "button", "name": "pace *"}}, {"pause": 600}], "look": {}, "shot": "cli-command"},
+    {"id": "ports", "act": [{"click": {"role": "tab", "name": "Ports"}}, {"pause": 3000}], "look": {}, "shot": "ports"},
+    {"id": "tabs-right", "act": [{"wheel": {"role": "tablist", "name": "Libraries"}, "dx": 400}, {"pause": 500}], "look": {}},
+    {"id": "text", "act": [{"click": {"role": "tab", "name": "Text"}}, {"pause": 1000}], "look": {}},
+    {"id": "text-add", "act": [{"click": {"role": "button", "name": "Add Plain text at the playhead"}}, {"pause": 800}], "look": {}, "shot": "text-add"},
+    {"id": "text-type", "act": [{"click": {"role": "textbox", "name": "*", "nth": 0}}, {"press": "Control+A"}, {"text": "From the library"}, {"pause": 600}], "look": {}, "shot": "text-type"},
+    {"id": "effects", "act": [{"click": {"role": "tab", "name": "Effects"}}, {"pause": 1500}], "look": {}, "shot": "effects"},
+    {"id": "objects", "act": [{"click": {"role": "tab", "name": "Objects"}}, {"pause": 1000}], "look": {}, "shot": "objects"},
+    {"id": "transitions", "act": [{"click": {"role": "button", "name": "Unlock Camera track", "nth": 0}}, {"click": {"role": "tab", "name": "Transitions"}}, {"pause": 1000}], "look": {}, "shot": "transitions"},
+    {"id": "transition-favorite", "act": [{"click": {"role": "button", "name": "Favorite Dissolve"}}, {"pause": 600}], "look": {}},
+    {"id": "transition-search", "act": [{"click": {"role": "searchbox", "name": "Search transitions"}}, {"text": "wipe"}, {"pause": 500}], "look": {}},
+    {"id": "adjustment", "act": [{"click": {"role": "tab", "name": "Adjustment"}}, {"pause": 1000}], "look": {}, "shot": "adjustment"},
+    {"id": "adjustment-add", "act": [{"click": {"role": "button", "name": "Custom adjustment"}}, {"pause": 900}], "look": {}, "shot": "adjustment-add"},
+    {"id": "confirm", "act": [{"click": {"role": "button", "name": "Confirm pending changes"}}, {"pause": 3000}], "look": {}, "shot": "confirm", "files": ["film/src/timeline/text.json", "film/src/timeline/adjust.json"]}
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "name": "ui-full-phone",
+  "server": "full",
+  "about": "The full studio on a phone: its own layout, by touch.",
+  "steps": [
+    {"id": "open", "page": {"path": "/", "width": 390, "height": 844, "scale": 2, "phone": true}, "act": [{"wait_for": {"role": "slider", "name": "Playhead"}}, {"pause": 6000}], "look": {"storage": true}, "shot": "open"},
+    {"id": "scrub", "act": [{"tap": {"role": "slider", "name": "Playhead", "at": [60, 50]}}, {"pause": 500}], "look": {}, "shot": "scrub"},
+    {"id": "jump", "act": [{"tap": {"role": "button", "name": "Jump to #1*"}}, {"pause": 500}], "look": {}},
+    {"id": "swipe-list", "act": [{"swipe": [{"role": "region", "name": "Notes", "at": [50, 90]}, {"role": "region", "name": "Notes", "at": [50, 30]}]}, {"pause": 700}], "look": {}, "shot": "swipe-list"},
+    {"id": "done", "act": [{"tap": {"role": "button", "name": "Done 1"}}, {"pause": 500}], "look": {}, "shot": "done"},
+    {"id": "note", "act": [{"tap": {"role": "button", "name": "Note"}}, {"pause": 700}], "look": {}, "shot": "note"},
+    {"id": "note-write", "act": [{"text": "From the phone"}, {"pause": 300}], "look": {}},
+    {"id": "note-send", "act": [{"tap": {"role": "button", "name": "Add note"}}, {"pause": 1500}], "look": {}, "shot": "note-send", "files": ["film/notes/notes.jsonl"]},
+    {"id": "rate", "act": [{"tap": {"role": "button", "name": "9 out of 10"}}, {"pause": 300}], "look": {}},
+    {"id": "edit", "act": [{"tap": {"role": "button", "name": "Edit note #1*"}}, {"pause": 700}], "look": {}, "shot": "edit"},
+    {"id": "edit-left", "act": [{"press": "Escape"}, {"pause": 500}], "look": {}},
+    {"id": "turned", "act": [{"resize": [844, 390]}, {"pause": 900}], "look": {}, "shot": "turned"}
+  ]
+}

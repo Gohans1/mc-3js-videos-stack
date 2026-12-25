@@ -1,0 +1,22 @@
+{
+  "name": "ui-lite-desktop",
+  "server": "lite",
+  "about": "Lite at 1920x1080: every part of the page, its menus, the notes filter and the panel's width.",
+  "steps": [
+    {"id": "open", "page": {"path": "/"}, "act": [{"wait_for": {"role": "slider", "name": "Playhead", "says": "valuemax=4"}}], "look": {"storage": true}, "shot": "open"},
+    {"id": "choose-video", "act": [{"click": {"role": "button", "name": "Choose video"}}], "look": {}, "shot": "choose-video"},
+    {"id": "video-list-down", "act": [{"press": "ArrowDown"}, {"press": "ArrowDown"}], "look": {}},
+    {"id": "video-list-closed", "act": [{"press": "Escape"}], "look": {}},
+    {"id": "speed-menu", "act": [{"click": {"role": "button", "name": "Playback speed*"}}], "look": {}, "shot": "speed-menu"},
+    {"id": "speed-chosen", "act": [{"press": "ArrowDown"}, {"press": "Enter"}], "look": {"storage": true}},
+    {"id": "volume", "act": [{"click": {"role": "button", "name": "Volume*"}}], "look": {}, "shot": "volume"},
+    {"id": "mute", "act": [{"click": {"role": "button", "name": "Mute"}}], "look": {"storage": true}},
+    {"id": "volume-closed", "act": [{"press": "Escape"}], "look": {}},
+    {"id": "overlays", "act": [{"click": {"role": "button", "name": "Note overlays"}}], "look": {}, "shot": "overlays"},
+    {"id": "overlays-closed", "act": [{"press": "Escape"}], "look": {}},
+    {"id": "tab-each-1", "act": [{"click": {"role": "tab", "name": "*", "nth": 1}}], "look": {}},
+    {"id": "tab-each-2", "act": [{"click": {"role": "tab", "name": "*", "nth": 2}}], "look": {}},
+    {"id": "tab-first", "act": [{"click": {"role": "tab", "name": "*", "nth": 0}}], "look": {}},
+    {"id": "wider-notes", "act": [{"drag": [{"role": "separator", "name": "Notes panel width"}, {"role": "separator", "name": "Notes panel width", "at": [-20000, 50]}]}], "look": {"storage": true}, "shot": "wider-notes"}
+  ]
+}

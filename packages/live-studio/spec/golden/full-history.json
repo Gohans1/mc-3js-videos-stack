@@ -1,0 +1,518 @@
+{
+  "hello": {
+    "status": 200,
+    "headers": {
+      "content-type": "text/event-stream",
+      "cache-control": "no-cache",
+      "connection": "keep-alive",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "transfer-encoding": "chunked"
+    },
+    "heard": {
+      "events": [
+        {
+          "event": "hello",
+          "data": "<token 1>"
+        }
+      ]
+    }
+  },
+  "empty": {
+    "request": "GET /api/history",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "426"
+    },
+    "framing": "length",
+    "body": {
+      "project": "<film>",
+      "revisions": [
+        {
+          "seq": 1,
+          "id": "<uuid 2>",
+          "name": "Autosave",
+          "kind": "auto",
+          "at": "<now-iso>",
+          "fingerprint": "c4e80231879cb9f9761ed909736de5c868f2b9b96148802d924554b4fbcd4a7b"
+        }
+      ],
+      "current": {
+        "fingerprint": "c4e80231879cb9f9761ed909736de5c868f2b9b96148802d924554b4fbcd4a7b",
+        "files": 15
+      },
+      "next": null,
+      "problem": null
+    }
+  },
+  "name": {
+    "request": "POST /api/history",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "208"
+    },
+    "framing": "length",
+    "body": {
+      "seq": 2,
+      "id": "<uuid 3>",
+      "name": "Before the change",
+      "kind": "named",
+      "at": "<now-iso>",
+      "fingerprint": "c4e80231879cb9f9761ed909736de5c868f2b9b96148802d924554b4fbcd4a7b"
+    },
+    "effects": []
+  },
+  "name-blank": {
+    "request": "POST /api/history",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "291"
+    },
+    "framing": "length",
+    "body": {
+      "success": false,
+      "error": {
+        "name": "ZodError",
+        "message": "[\n  {\n    \"origin\": \"string\",\n    \"code\": \"too_small\",\n    \"minimum\": 1,\n    \"inclusive\": true,\n    \"path\": [\n      \"name\"\n    ],\n    \"message\": \"Too small: expected string to have >=1 characters\"\n  }\n]"
+      }
+    },
+    "effects": []
+  },
+  "cam": {
+    "request": "GET /api/cam",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"48bb897881cd0b9\"",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "158"
+    },
+    "framing": "length",
+    "body": {
+      "version": "bstE4nNovQ62WxU85q3KWQ",
+      "data": [
+        {
+          "t": 0,
+          "p": [
+            4,
+            2,
+            5
+          ],
+          "l": [
+            0,
+            0,
+            0
+          ],
+          "fov": 45,
+          "id": "cam-one"
+        },
+        {
+          "t": 3,
+          "p": [
+            -4,
+            2,
+            5
+          ],
+          "l": [
+            0,
+            0,
+            0
+          ],
+          "fov": 45,
+          "id": "cam-two"
+        }
+      ]
+    }
+  },
+  "change": {
+    "request": "POST /api/cam",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "182"
+    },
+    "framing": "length",
+    "body": {
+      "version": "M6tU0cxnXEcXEqLfXW4Pcw",
+      "data": [
+        {
+          "t": 0,
+          "p": [
+            4,
+            2,
+            5
+          ],
+          "l": [
+            0,
+            0,
+            0
+          ],
+          "fov": 45,
+          "id": "cam-a"
+        },
+        {
+          "t": 2.5,
+          "p": [
+            1,
+            2,
+            6
+          ],
+          "l": [
+            0,
+            0.2,
+            0
+          ],
+          "fov": 35,
+          "id": "cam-b",
+          "cut": true
+        }
+      ],
+      "retained": []
+    },
+    "effects": [
+      {
+        "path": "film/.studio/collaboration/a0708e340bcb6b48ca340986c1877056632f7b826390c3ad304b2a488a6d1594.json",
+        "change": "changed",
+        "content": [
+          "{\"guards\":[{\"path\":[\"@cam-one\"],\"remove\":true},{\"path\":[\"@cam-two\"],\"remove\":true},{\"path\":[\"@cam-a\"],\"value\":{\"t\":0,\"p\":[4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-a\"},\"ensure\":true},{\"path\":[\"@cam-a\",\"t\"],\"value\":0},{\"path\":[\"@cam-a\",\"p\"],\"value\":[4,2,5]},{\"path\":[\"@cam-a\",\"l\"],\"value\":[0,0,0]},{\"path\":[\"@cam-a\",\"fov\"],\"value\":45},{\"path\":[\"@cam-b\"],\"value\":{\"t\":2.5,\"p\":[1,2,6],\"l\":[0,0.2,0],\"fov\":35,\"id\":\"cam-b\",\"cut\":true},\"ensure\":true},{\"path\":[\"@cam-b\",\"t\"],\"value\":2.5},{\"path\":[\"@cam-b\",\"p\"],\"value\":[1,2,6]},{\"path\":[\"@cam-b\",\"l\"],\"value\":[0,0.2,0]},{\"path\":[\"@cam-b\",\"fov\"],\"value\":35},{\"path\":[\"@cam-b\",\"cut\"],\"value\":true}],\"notices\":[],\"versions\":[{\"version\":\"bstE4nNovQ62WxU85q3KWQ\",\"data\":[{\"t\":0,\"p\":[4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-one\"},{\"t\":3,\"p\":[-4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-two\"}]},{\"version\":\"M6tU0cxnXEcXEqLfXW4Pcw\",\"data\":[{\"t\":0,\"p\":[4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-a\"},{\"t\":2.5,\"p\":[1,2,6],\"l\":[0,0.2,0],\"fov\":35,\"id\":\"cam-b\",\"cut\":true}]}],\"latest\":{\"version\":\"M6tU0cxnXEcXEqLfXW4Pcw\",\"data\":[{\"t\":0,\"p\":[4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-a\"},{\"t\":2.5,\"p\":[1,2,6],\"l\":[0,0.2,0],\"fov\":35,\"id\":\"cam-b\",\"cut\":true}]},\"acknowledgedNoticeId\":null}",
+          "<no newline at the end>"
+        ]
+      },
+      {
+        "path": "film/src/timeline/cam.json",
+        "change": "changed",
+        "content": [
+          "[",
+          " {\"t\": 0, \"p\": [4, 2, 5], \"l\": [0, 0, 0], \"fov\": 45, \"id\": \"cam-a\"},",
+          " {\"t\": 2.5, \"p\": [1, 2, 6], \"l\": [0, 0.2, 0], \"fov\": 35, \"id\": \"cam-b\", \"cut\": true}",
+          "]"
+        ]
+      }
+    ]
+  },
+  "change-heard": {
+    "heard": {
+      "events": [
+        {
+          "event": "history",
+          "data": ""
+        },
+        {
+          "event": "cam",
+          "data": ""
+        }
+      ]
+    }
+  },
+  "list": {
+    "request": "GET /api/history",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "834"
+    },
+    "framing": "length",
+    "body": {
+      "project": "<film>",
+      "revisions": [
+        {
+          "seq": 3,
+          "id": "<uuid 4>",
+          "name": "Autosave",
+          "kind": "auto",
+          "at": "<now-iso>",
+          "fingerprint": "207e02d0aa7f476c0b50135d2aa9f640b24517f7fa7b069be98bea30a264f160"
+        },
+        {
+          "seq": 2,
+          "id": "<uuid 3>",
+          "name": "Before the change",
+          "kind": "named",
+          "at": "<now-iso>",
+          "fingerprint": "c4e80231879cb9f9761ed909736de5c868f2b9b96148802d924554b4fbcd4a7b"
+        },
+        {
+          "seq": 1,
+          "id": "<uuid 2>",
+          "name": "Autosave",
+          "kind": "auto",
+          "at": "<now-iso>",
+          "fingerprint": "c4e80231879cb9f9761ed909736de5c868f2b9b96148802d924554b4fbcd4a7b"
+        }
+      ],
+      "current": {
+        "fingerprint": "207e02d0aa7f476c0b50135d2aa9f640b24517f7fa7b069be98bea30a264f160",
+        "files": 15
+      },
+      "next": null,
+      "problem": null
+    }
+  },
+  "list-later": {
+    "request": "GET /api/history",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "834"
+    },
+    "framing": "length",
+    "body": {
+      "project": "<film>",
+      "revisions": [
+        {
+          "seq": 3,
+          "id": "<uuid 4>",
+          "name": "Autosave",
+          "kind": "auto",
+          "at": "<now-iso>",
+          "fingerprint": "207e02d0aa7f476c0b50135d2aa9f640b24517f7fa7b069be98bea30a264f160"
+        },
+        {
+          "seq": 2,
+          "id": "<uuid 3>",
+          "name": "Before the change",
+          "kind": "named",
+          "at": "<now-iso>",
+          "fingerprint": "c4e80231879cb9f9761ed909736de5c868f2b9b96148802d924554b4fbcd4a7b"
+        },
+        {
+          "seq": 1,
+          "id": "<uuid 2>",
+          "name": "Autosave",
+          "kind": "auto",
+          "at": "<now-iso>",
+          "fingerprint": "c4e80231879cb9f9761ed909736de5c868f2b9b96148802d924554b4fbcd4a7b"
+        }
+      ],
+      "current": {
+        "fingerprint": "207e02d0aa7f476c0b50135d2aa9f640b24517f7fa7b069be98bea30a264f160",
+        "files": 15
+      },
+      "next": null,
+      "problem": null
+    }
+  },
+  "cursor-bad": {
+    "request": "GET /api/history?before=x",
+    "status": 400,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "34"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Invalid history cursor"
+    }
+  },
+  "cursor": {
+    "request": "GET /api/history?before=1",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "228"
+    },
+    "framing": "length",
+    "body": {
+      "project": "<film>",
+      "revisions": [],
+      "current": {
+        "fingerprint": "207e02d0aa7f476c0b50135d2aa9f640b24517f7fa7b069be98bea30a264f160",
+        "files": 15
+      },
+      "next": null,
+      "problem": null
+    }
+  },
+  "restore-bad": {
+    "request": "POST /api/history/restore",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "687"
+    },
+    "framing": "length",
+    "body": {
+      "success": false,
+      "error": {
+        "name": "ZodError",
+        "message": "[\n  {\n    \"origin\": \"string\",\n    \"code\": \"invalid_format\",\n    \"format\": \"uuid\",\n    \"pattern\": \"/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|<uuid 5>|<uuid 6>)$/\",\n    \"path\": [\n      \"id\"\n    ],\n    \"message\": \"Invalid UUID\"\n  },\n  {\n    \"origin\": \"string\",\n    \"code\": \"invalid_format\",\n    \"format\": \"regex\",\n    \"pattern\": \"/^[a-f0-9]{64}$/\",\n    \"path\": [\n      \"base\"\n    ],\n    \"message\": \"Invalid string: must match pattern /^[a-f0-9]{64}$/\"\n  }\n]"
+      }
+    },
+    "effects": []
+  },
+  "restore-unknown": {
+    "request": "POST /api/history/restore",
+    "status": 404,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "30"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Revision not found"
+    },
+    "effects": []
+  },
+  "step 13": {
+    "failed": "`{{list-later:body/current/hash}}` found nothing"
+  },
+  "cam-after": {
+    "request": "GET /api/cam",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"436cffcaa6523961\"",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "168"
+    },
+    "framing": "length",
+    "body": {
+      "version": "M6tU0cxnXEcXEqLfXW4Pcw",
+      "data": [
+        {
+          "t": 0,
+          "p": [
+            4,
+            2,
+            5
+          ],
+          "l": [
+            0,
+            0,
+            0
+          ],
+          "fov": 45,
+          "id": "cam-a"
+        },
+        {
+          "t": 2.5,
+          "p": [
+            1,
+            2,
+            6
+          ],
+          "l": [
+            0,
+            0.2,
+            0
+          ],
+          "fov": 35,
+          "id": "cam-b",
+          "cut": true
+        }
+      ]
+    }
+  },
+  "list-after": {
+    "request": "GET /api/history",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "834"
+    },
+    "framing": "length",
+    "body": {
+      "project": "<film>",
+      "revisions": [
+        {
+          "seq": 3,
+          "id": "<uuid 4>",
+          "name": "Autosave",
+          "kind": "auto",
+          "at": "<now-iso>",
+          "fingerprint": "207e02d0aa7f476c0b50135d2aa9f640b24517f7fa7b069be98bea30a264f160"
+        },
+        {
+          "seq": 2,
+          "id": "<uuid 3>",
+          "name": "Before the change",
+          "kind": "named",
+          "at": "<now-iso>",
+          "fingerprint": "c4e80231879cb9f9761ed909736de5c868f2b9b96148802d924554b4fbcd4a7b"
+        },
+        {
+          "seq": 1,
+          "id": "<uuid 2>",
+          "name": "Autosave",
+          "kind": "auto",
+          "at": "<now-iso>",
+          "fingerprint": "c4e80231879cb9f9761ed909736de5c868f2b9b96148802d924554b4fbcd4a7b"
+        }
+      ],
+      "current": {
+        "fingerprint": "207e02d0aa7f476c0b50135d2aa9f640b24517f7fa7b069be98bea30a264f160",
+        "files": 15
+      },
+      "next": null,
+      "problem": null
+    }
+  },
+  "(stop)": 0
+}

@@ -1,8 +1,302 @@
 {
   "rules": [
-    { "id": "http-date", "why": "the clock at the time of the reply", "at": "*/*/headers/date", "kind": "http-date" }
+    {
+      "id": "http-date",
+      "why": "the clock at the time of the reply",
+      "at": "*/*/headers/date",
+      "kind": "http-date"
+    },
+    {
+      "id": "clock-iso",
+      "why": "a time written during this run; older times come from the fixture and are compared",
+      "at": "**",
+      "kind": "now-iso",
+      "inside": true
+    },
+    {
+      "id": "clock-iso-file",
+      "why": "a time in a file name written during this run",
+      "at": "**",
+      "kind": "now-iso-dashed",
+      "inside": true
+    },
+    {
+      "id": "clock-ms",
+      "why": "a time in milliseconds written during this run",
+      "at": "**",
+      "kind": "now-ms",
+      "inside": true
+    },
+    {
+      "id": "uuid",
+      "why": "random ids; each gets a number, so the same id in two places is still compared",
+      "at": "**",
+      "kind": "uuid",
+      "inside": true
+    },
+    {
+      "id": "take-id",
+      "why": "a voice take's id is its time and a random part; numbered, so the same take is still compared",
+      "at": "full-playground/**",
+      "kind": "take-id",
+      "inside": true
+    },
+    {
+      "id": "studio-pid",
+      "why": "the process number the system gave the studio",
+      "at": "full-state/ports/body/studios/*/pid",
+      "kind": "int"
+    },
+    {
+      "id": "studio-pid-id",
+      "why": "the same number inside the studio's id",
+      "at": "full-state/ports/body/studios/*/id",
+      "kind": "int",
+      "before": ":"
+    },
+    {
+      "id": "studio-pid-length",
+      "why": "the process number has three to six digits",
+      "at": "full-state/ports/headers/content-length",
+      "kind": "int"
+    },
+    {
+      "id": "printed-pid",
+      "why": "the process number in what the commands print",
+      "at": "server-life/*/stdout/*",
+      "kind": "int",
+      "after": "pid: "
+    },
+    {
+      "id": "stopped-pid",
+      "why": "the same in what --stop prints",
+      "at": "server-life/*/stdout/*",
+      "kind": "int",
+      "after": "(pid ",
+      "before": ","
+    },
+    {
+      "id": "saved-pid",
+      "why": "the same in the studio's state file",
+      "at": "server-life/**/files/**",
+      "kind": "int",
+      "after": "\"pid\":",
+      "before": ","
+    },
+    {
+      "id": "build",
+      "why": "a digest of the built page, which names its own hashed files",
+      "at": "full-*/hello/heard/events/*/data",
+      "kind": "token"
+    },
+    {
+      "id": "run-id",
+      "why": "random id of a command run",
+      "at": "full-cli-runs/**",
+      "kind": "hex12",
+      "inside": true
+    },
+    {
+      "id": "run-duration",
+      "why": "how long the command took",
+      "at": "full-cli-runs/**/durationMs",
+      "kind": "int"
+    },
+    {
+      "id": "work-time",
+      "why": "how long the fix was being worked on",
+      "at": "full-notes/**/elapsedMs",
+      "kind": "int"
+    },
+    {
+      "id": "work-time-file",
+      "why": "the same in the notes file",
+      "at": "full-notes/*/effects/*/content/*",
+      "kind": "int",
+      "after": "\"elapsedMs\":",
+      "before": "}"
+    },
+    {
+      "id": "new-file-etag",
+      "why": "the tag of a picture written in this run holds its time",
+      "at": "full-note-pictures/*/headers/etag",
+      "kind": "token"
+    },
+    {
+      "id": "new-list-etag",
+      "why": "a digest of a list that holds times from this run",
+      "at": "full-notes/*/headers/etag",
+      "kind": "token"
+    },
+    {
+      "id": "new-list-etag-lite",
+      "why": "the same in lite",
+      "at": "lite-notes/*/headers/etag",
+      "kind": "token"
+    },
+    {
+      "id": "random-id-etag",
+      "why": "a digest of rows whose ids were just made up",
+      "at": "full-lane-ids/*/headers/etag",
+      "kind": "token"
+    },
+    {
+      "id": "random-id-version",
+      "why": "a digest of rows whose ids were just made up",
+      "at": "full-lane-ids/*/body/version",
+      "kind": "token"
+    },
+    {
+      "id": "random-id-version-file",
+      "why": "the same in the shared-edit record",
+      "at": "full-lane-ids/*/effects/*/content/*",
+      "kind": "token",
+      "after": "\"version\":\"",
+      "before": "\""
+    },
+    {
+      "id": "random-id-latest-file",
+      "why": "the same digest where that record names the newest version",
+      "at": "full-lane-ids/*/effects/*/content/*",
+      "kind": "token",
+      "after": "\"latest\":{\"version\":\"",
+      "before": "\""
+    },
+    {
+      "id": "webm",
+      "why": "the encoder writes a random id into the file; its size is compared",
+      "at": "full-sound/webm/body/sha256",
+      "kind": "token"
+    },
+    {
+      "id": "webm-mix",
+      "why": "the same for the small mix",
+      "at": "full-sound/mix-small/body/sha256",
+      "kind": "token"
+    },
+    {
+      "id": "age",
+      "why": "how many days ago a fixture file was made",
+      "at": "ui-*/**",
+      "kind": "days",
+      "inside": true
+    },
+    {
+      "id": "age-hours",
+      "why": "how long a fixture note has been worked on, counted from its date",
+      "at": "ui-*/**",
+      "kind": "hours",
+      "inside": true
+    },
+    {
+      "id": "age-hours-printed",
+      "why": "the same in what notes prints",
+      "at": "cli-notes-filters/*/stdout/*",
+      "kind": "hours",
+      "inside": true
+    },
+    {
+      "id": "age-ms-printed",
+      "why": "the same in milliseconds",
+      "at": "cli-notes-filters/*/stdout/*",
+      "kind": "int",
+      "after": "\"elapsedMs\":",
+      "before": "}"
+    },
+    {
+      "id": "note-id",
+      "why": "a note's id is the time it was made; numbered, so the same note is still compared",
+      "at": "ui-*/**",
+      "kind": "note-id",
+      "inside": true
+    },
+    {
+      "id": "operation-id",
+      "why": "the page makes up an id for each change it sends; numbered, so the same change is still compared",
+      "at": "ui-*/*/effects/*/content/*",
+      "kind": "hex32",
+      "after": "\"_appliedOperations\":[",
+      "before": "]",
+      "inside": true
+    },
+    {
+      "id": "report-folder",
+      "why": "the random end of the folder of a report",
+      "at": "cli-pictures/**",
+      "kind": "token",
+      "after": "renders/framecheck_",
+      "before": "/"
+    },
+    {
+      "id": "recovery-id",
+      "why": "the time and a random part of a recovery copy; numbered",
+      "at": "cli-*/**",
+      "kind": "recovery-id",
+      "inside": true
+    },
+    {
+      "id": "render-cost",
+      "why": "how long each part of a render took and the graphics memory it saw",
+      "at": "cli-render-pictures/*/std*/*",
+      "kind": "cost",
+      "inside": true
+    }
+  ],
+  "skip_lines": [
+    {
+      "like": "*ms/frame*",
+      "at": "ui-full-*/**",
+      "why": "how fast this computer draws; it comes and goes with the drawing"
+    },
+    {
+      "like": "*Chrome exited*",
+      "at": "cli-render-pictures/**",
+      "why": "a retry after a lost browser"
+    },
+    {
+      "like": "this one still paid*",
+      "at": "cli-render-pictures/**",
+      "why": "advice given only after a slow start"
+    },
+    {
+      "like": "time: *",
+      "at": "cli-render-pictures/**",
+      "why": "names only the parts that took time"
+    },
+    {
+      "like": "vram: *",
+      "at": "cli-render-pictures/**",
+      "why": "what other programs hold at that moment"
+    }
   ],
   "ignore_files": [
-    { "path": "film/node_modules/**", "why": "linked packages, not written by a studio" }
+    {
+      "path": "home/AppData/Local/Microsoft/**",
+      "why": "PowerShell's own start-up cache, written by Windows when the original asks it about processes"
+    },
+    {
+      "path": "film/node_modules/**",
+      "why": "linked packages, not written by a studio"
+    },
+    {
+      "path": "film/renders/live/studio*.log",
+      "why": "free text whose lines come from independent work in any order; `server-life` reads it once"
+    },
+    {
+      "path": "film/.studio/*.sqlite*",
+      "why": "binary pages that change with every time and random id; the routes that read them back are compared"
+    },
+    {
+      "path": "film/.studio/vault-cache/**",
+      "why": "a cache named after the vault's path and time"
+    },
+    {
+      "path": "film/voice/playground/archive.sqlite*",
+      "why": "the same, for the voice archive"
+    },
+    {
+      "path": "home/.bun/**",
+      "why": "Bun's own cache of compiled files"
+    }
   ]
 }

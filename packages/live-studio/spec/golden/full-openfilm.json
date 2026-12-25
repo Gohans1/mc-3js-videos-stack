@@ -1,0 +1,126 @@
+{
+  "list": {
+    "request": "GET /api/openfilm",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"a72e0ace43da7e23\"",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "216"
+    },
+    "framing": "length",
+    "body": {
+      "version": "ikiXSgbjj6bC2MjVO1E2kQ",
+      "data": {
+        "items": [
+          {
+            "elements": [
+              {
+                "selector": "#page-title",
+                "text": "Human polished this ",
+                "style": {
+                  "color": "#ff6b6b"
+                }
+              }
+            ],
+            "id": "own-page",
+            "asset": "/custom-title.html",
+            "from": 0,
+            "to": 6
+          }
+        ]
+      }
+    }
+  },
+  "resource-none": {
+    "request": "GET /_openfilm/none.js",
+    "status": 404,
+    "headers": {
+      "content-type": "text/plain; charset=UTF-8",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "13"
+    },
+    "framing": "length",
+    "body": [
+      "404 Not Found",
+      "<no newline at the end>"
+    ]
+  },
+  "use-none": {
+    "request": "POST /api/openfilm/use",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "205"
+    },
+    "framing": "length",
+    "body": {
+      "error": "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"asset\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  }\n]"
+    },
+    "effects": []
+  },
+  "use-empty": {
+    "request": "POST /api/openfilm/use",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "205"
+    },
+    "framing": "length",
+    "body": {
+      "error": "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"asset\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  }\n]"
+    },
+    "effects": []
+  },
+  "lut-none": {
+    "request": "POST /api/openfilm/lut",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "41"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Unknown OpenFilm filter: nope"
+    },
+    "effects": []
+  },
+  "lut-empty": {
+    "request": "POST /api/openfilm/lut",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "46"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Unknown OpenFilm filter: undefined"
+    },
+    "effects": []
+  },
+  "(stop)": 0
+}

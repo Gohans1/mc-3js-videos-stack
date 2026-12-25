@@ -1,0 +1,4549 @@
+{
+  "status": {
+    "request": "GET /api/voice/playground/status",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "302"
+    },
+    "framing": "length",
+    "body": {
+      "configured": false,
+      "source": "none",
+      "maskedKey": "",
+      "apiBase": "http://127.0.0.1:9/v1",
+      "hasOverride": false,
+      "account": null,
+      "connections": {
+        "elevenlabs": {
+          "configured": false,
+          "maskedKey": "",
+          "source": "none",
+          "hasOverride": false
+        },
+        "google": {
+          "configured": false,
+          "maskedKey": "",
+          "source": "none",
+          "hasOverride": false
+        }
+      }
+    }
+  },
+  "status-global": {
+    "request": "GET /api/voice/playground/status?scope=global",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "302"
+    },
+    "framing": "length",
+    "body": {
+      "configured": false,
+      "source": "none",
+      "maskedKey": "",
+      "apiBase": "http://127.0.0.1:9/v1",
+      "hasOverride": false,
+      "account": null,
+      "connections": {
+        "elevenlabs": {
+          "configured": false,
+          "maskedKey": "",
+          "source": "none",
+          "hasOverride": false
+        },
+        "google": {
+          "configured": false,
+          "maskedKey": "",
+          "source": "none",
+          "hasOverride": false
+        }
+      }
+    }
+  },
+  "scope-bad": {
+    "request": "GET /api/voice/playground/profiles?scope=other",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "44"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Choose project or global library"
+    }
+  },
+  "project-other": {
+    "request": "GET /api/voice/playground/profiles",
+    "status": 409,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "110"
+    },
+    "framing": "length",
+    "body": {
+      "error": "This checkpoint belongs to a different Studio project. Open the original project and resume again."
+    }
+  },
+  "items": {
+    "request": "GET /api/voice/playground/items",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "284"
+    },
+    "framing": "length",
+    "body": {
+      "archiveIndexMissing": true,
+      "items": [],
+      "jobs": [],
+      "templates": [],
+      "favoriteVoices": [
+        {
+          "id": "voice2",
+          "name": "Two",
+          "provider": "minimax",
+          "category": "saved",
+          "previewUrl": ""
+        },
+        {
+          "id": "voice1",
+          "name": "Spec Voice",
+          "provider": "elevenlabs",
+          "category": "saved",
+          "previewUrl": ""
+        }
+      ],
+      "starredTakeUids": []
+    }
+  },
+  "items-all": {
+    "request": "GET /api/voice/playground/items?includeGlobal=1&includeArchived=1",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "284"
+    },
+    "framing": "length",
+    "body": {
+      "archiveIndexMissing": true,
+      "items": [],
+      "jobs": [],
+      "templates": [],
+      "favoriteVoices": [
+        {
+          "id": "voice2",
+          "name": "Two",
+          "provider": "minimax",
+          "category": "saved",
+          "previewUrl": ""
+        },
+        {
+          "id": "voice1",
+          "name": "Spec Voice",
+          "provider": "elevenlabs",
+          "category": "saved",
+          "previewUrl": ""
+        }
+      ],
+      "starredTakeUids": []
+    }
+  },
+  "catalog": {
+    "request": "GET /api/voice/playground/catalog",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "9557"
+    },
+    "framing": "length",
+    "body": {
+      "models": [
+        {
+          "model_id": "eleven_v4",
+          "provider": "elevenlabs",
+          "name": "Eleven v4",
+          "description": "Flagship expressive ElevenLabs v4 model with nuanced [audio tags] direction.",
+          "can_do_text_to_speech": true,
+          "can_do_voice_conversion": false,
+          "can_use_style": false,
+          "can_use_speaker_boost": false,
+          "supports_context": true,
+          "supports_speed": false,
+          "supports_similarity": true,
+          "maximum_text_length_per_request": 10000,
+          "model_rates": {
+            "character_cost_multiplier": 1
+          },
+          "languages": []
+        },
+        {
+          "model_id": "eleven_v4_turbo",
+          "provider": "elevenlabs",
+          "name": "Eleven v4 Turbo",
+          "description": "Low-latency Eleven v4 variant supporting [audio tags] at 0.5x credit rate.",
+          "can_do_text_to_speech": true,
+          "can_do_voice_conversion": false,
+          "can_use_style": false,
+          "can_use_speaker_boost": false,
+          "supports_context": true,
+          "supports_speed": false,
+          "supports_similarity": true,
+          "maximum_text_length_per_request": 10000,
+          "model_rates": {
+            "character_cost_multiplier": 0.5
+          },
+          "languages": []
+        },
+        {
+          "model_id": "eleven_v3",
+          "provider": "elevenlabs",
+          "name": "Eleven v3",
+          "description": "Expressive v3 model with discrete stability presets and [audio tags].",
+          "can_do_text_to_speech": true,
+          "can_do_voice_conversion": false,
+          "can_use_style": false,
+          "can_use_speaker_boost": false,
+          "supports_context": false,
+          "supports_speed": true,
+          "supports_similarity": false,
+          "stability_values": [
+            0,
+            0.5,
+            1
+          ],
+          "maximum_text_length_per_request": 5000,
+          "model_rates": {
+            "character_cost_multiplier": 1
+          },
+          "languages": []
+        },
+        {
+          "model_id": "eleven_v3_conversational",
+          "provider": "elevenlabs",
+          "name": "Eleven v3 Conversational",
+          "description": "Low-latency conversational v3 with similarity & speaker boost at 0.5x cost.",
+          "can_do_text_to_speech": true,
+          "can_do_voice_conversion": false,
+          "can_use_style": false,
+          "can_use_speaker_boost": true,
+          "supports_context": false,
+          "supports_speed": true,
+          "supports_similarity": true,
+          "maximum_text_length_per_request": 5000,
+          "model_rates": {
+            "character_cost_multiplier": 0.5
+          },
+          "languages": []
+        },
+        {
+          "model_id": "eleven_multilingual_v2",
+          "provider": "elevenlabs",
+          "name": "Eleven Multilingual v2",
+          "description": "Stable rich multilingual narrator model with style & speaker boost sliders.",
+          "can_do_text_to_speech": true,
+          "can_do_voice_conversion": false,
+          "can_use_style": true,
+          "can_use_speaker_boost": true,
+          "supports_context": true,
+          "supports_speed": true,
+          "supports_similarity": true,
+          "maximum_text_length_per_request": 10000,
+          "model_rates": {
+            "character_cost_multiplier": 1
+          },
+          "languages": []
+        },
+        {
+          "model_id": "eleven_storytel_v2",
+          "provider": "elevenlabs",
+          "name": "Eleven Multilingual v2 (Storytel)",
+          "description": "Storytel-tuned Multilingual v2 variant with style & speaker boost.",
+          "can_do_text_to_speech": true,
+          "can_do_voice_conversion": false,
+          "can_use_style": true,
+          "can_use_speaker_boost": true,
+          "supports_context": true,
+          "supports_speed": true,
+          "supports_similarity": true,
+          "maximum_text_length_per_request": 10000,
+          "model_rates": {
+            "character_cost_multiplier": 1
+          },
+          "languages": []
+        },
+        {
+          "model_id": "eleven_flash_v2_5",
+          "provider": "elevenlabs",
+          "name": "Eleven Flash v2.5",
+          "description": "Ultra-fast 32-language model (0.5x rate, up to 40,000 chars).",
+          "can_do_text_to_speech": true,
+          "can_do_voice_conversion": false,
+          "can_use_style": false,
+          "can_use_speaker_boost": false,
+          "supports_speed": true,
+          "supports_similarity": true,
+          "maximum_text_length_per_request": 40000,
+          "model_rates": {
+            "character_cost_multiplier": 0.5
+          },
+          "languages": []
+        },
+        {
+          "model_id": "eleven_turbo_v2_5",
+          "provider": "elevenlabs",
+          "name": "Eleven Turbo v2.5",
+          "description": "Balanced low-latency 32-language model at 0.5x rate.",
+          "can_do_text_to_speech": true,
+          "can_do_voice_conversion": false,
+          "can_use_style": false,
+          "can_use_speaker_boost": false,
+          "supports_speed": true,
+          "supports_similarity": true,
+          "maximum_text_length_per_request": 40000,
+          "model_rates": {
+            "character_cost_multiplier": 0.5
+          },
+          "languages": []
+        },
+        {
+          "model_id": "eleven_turbo_v2",
+          "provider": "elevenlabs",
+          "name": "Eleven Turbo v2",
+          "description": "Fast English-only v2 model at 0.5x rate.",
+          "can_do_text_to_speech": true,
+          "can_do_voice_conversion": false,
+          "can_use_style": false,
+          "can_use_speaker_boost": false,
+          "supports_speed": true,
+          "supports_similarity": true,
+          "maximum_text_length_per_request": 30000,
+          "model_rates": {
+            "character_cost_multiplier": 0.5
+          },
+          "languages": [
+            {
+              "language_id": "en",
+              "name": "English"
+            }
+          ]
+        },
+        {
+          "model_id": "eleven_flash_v2",
+          "provider": "elevenlabs",
+          "name": "Eleven Flash v2",
+          "description": "Lowest-latency English-only v2 model at 0.5x rate.",
+          "can_do_text_to_speech": true,
+          "can_do_voice_conversion": false,
+          "can_use_style": false,
+          "can_use_speaker_boost": false,
+          "supports_speed": true,
+          "supports_similarity": true,
+          "maximum_text_length_per_request": 30000,
+          "model_rates": {
+            "character_cost_multiplier": 0.5
+          },
+          "languages": [
+            {
+              "language_id": "en",
+              "name": "English"
+            }
+          ]
+        },
+        {
+          "model_id": "eleven_multilingual_sts_v2",
+          "provider": "elevenlabs",
+          "name": "Eleven Multilingual STS v2",
+          "description": "Voice Changer model preserving cadence & emotion across languages.",
+          "can_do_text_to_speech": false,
+          "can_do_voice_conversion": true,
+          "can_use_style": true,
+          "can_use_speaker_boost": true,
+          "supports_speed": false,
+          "supports_similarity": true,
+          "maximum_text_length_per_request": 10000,
+          "model_rates": {
+            "character_cost_multiplier": 1
+          },
+          "languages": []
+        },
+        {
+          "model_id": "eleven_english_sts_v2",
+          "provider": "elevenlabs",
+          "name": "Eleven English STS v2",
+          "description": "English-focused speech-to-speech Voice Changer model.",
+          "can_do_text_to_speech": false,
+          "can_do_voice_conversion": true,
+          "can_use_style": true,
+          "can_use_speaker_boost": true,
+          "supports_speed": false,
+          "supports_similarity": true,
+          "maximum_text_length_per_request": 10000,
+          "model_rates": {
+            "character_cost_multiplier": 1
+          },
+          "languages": [
+            {
+              "language_id": "en",
+              "name": "English"
+            }
+          ]
+        },
+        {
+          "model_id": "speech-2.8-hd",
+          "provider": "minimax",
+          "name": "MiniMax Speech 2.8 HD",
+          "description": "",
+          "can_do_text_to_speech": true,
+          "can_do_voice_conversion": false,
+          "can_use_style": false,
+          "can_use_speaker_boost": false,
+          "supports_context": false,
+          "supports_speed": true,
+          "supports_similarity": false,
+          "model_rates": {
+            "character_cost_multiplier": 1
+          },
+          "languages": []
+        },
+        {
+          "model_id": "speech-2.8-turbo",
+          "provider": "minimax",
+          "name": "MiniMax Speech 2.8 Turbo",
+          "description": "",
+          "can_do_text_to_speech": true,
+          "can_do_voice_conversion": false,
+          "can_use_style": false,
+          "can_use_speaker_boost": false,
+          "supports_context": false,
+          "supports_speed": true,
+          "supports_similarity": false,
+          "model_rates": {
+            "character_cost_multiplier": 0.6
+          },
+          "languages": []
+        },
+        {
+          "model_id": "capcut",
+          "provider": "capcut",
+          "name": "CapCut",
+          "description": "",
+          "can_do_text_to_speech": true,
+          "can_do_voice_conversion": false,
+          "can_use_style": false,
+          "can_use_speaker_boost": false,
+          "supports_context": false,
+          "supports_speed": true,
+          "supports_similarity": false,
+          "model_rates": {
+            "character_cost_multiplier": 0
+          },
+          "languages": [
+            {
+              "language_id": "en",
+              "name": "English"
+            },
+            {
+              "language_id": "vi",
+              "name": "Vietnamese"
+            },
+            {
+              "language_id": "zh",
+              "name": "Chinese"
+            },
+            {
+              "language_id": "id",
+              "name": "Indonesian"
+            },
+            {
+              "language_id": "es",
+              "name": "Spanish"
+            },
+            {
+              "language_id": "pt",
+              "name": "Portuguese"
+            },
+            {
+              "language_id": "ja",
+              "name": "Japanese"
+            },
+            {
+              "language_id": "th",
+              "name": "Thai"
+            }
+          ]
+        }
+      ],
+      "languages": [
+        {
+          "code": "en",
+          "name": "English"
+        },
+        {
+          "code": "vi",
+          "name": "Vietnamese"
+        },
+        {
+          "code": "ja",
+          "name": "Japanese"
+        },
+        {
+          "code": "ko",
+          "name": "Korean"
+        },
+        {
+          "code": "zh",
+          "name": "Chinese"
+        },
+        {
+          "code": "es",
+          "name": "Spanish"
+        },
+        {
+          "code": "fr",
+          "name": "French"
+        },
+        {
+          "code": "de",
+          "name": "German"
+        },
+        {
+          "code": "pt",
+          "name": "Portuguese"
+        },
+        {
+          "code": "it",
+          "name": "Italian"
+        },
+        {
+          "code": "ru",
+          "name": "Russian"
+        },
+        {
+          "code": "ar",
+          "name": "Arabic"
+        },
+        {
+          "code": "hi",
+          "name": "Hindi"
+        },
+        {
+          "code": "id",
+          "name": "Indonesian"
+        },
+        {
+          "code": "th",
+          "name": "Thai"
+        }
+      ],
+      "providerLanguages": {
+        "minimax": [
+          {
+            "code": "Afrikaans",
+            "name": "Afrikaans"
+          },
+          {
+            "code": "Arabic",
+            "name": "Arabic"
+          },
+          {
+            "code": "Bulgarian",
+            "name": "Bulgarian"
+          },
+          {
+            "code": "Cantonese",
+            "name": "Cantonese"
+          },
+          {
+            "code": "Catalan",
+            "name": "Catalan"
+          },
+          {
+            "code": "Chinese (Mandarin)",
+            "name": "Chinese (Mandarin)"
+          },
+          {
+            "code": "Croatian",
+            "name": "Croatian"
+          },
+          {
+            "code": "Czech",
+            "name": "Czech"
+          },
+          {
+            "code": "Danish",
+            "name": "Danish"
+          },
+          {
+            "code": "Dutch",
+            "name": "Dutch"
+          },
+          {
+            "code": "English",
+            "name": "English"
+          },
+          {
+            "code": "Filipino",
+            "name": "Filipino"
+          },
+          {
+            "code": "Finnish",
+            "name": "Finnish"
+          },
+          {
+            "code": "French",
+            "name": "French"
+          },
+          {
+            "code": "German",
+            "name": "German"
+          },
+          {
+            "code": "Greek",
+            "name": "Greek"
+          },
+          {
+            "code": "Hebrew",
+            "name": "Hebrew"
+          },
+          {
+            "code": "Hindi",
+            "name": "Hindi"
+          },
+          {
+            "code": "Hungarian",
+            "name": "Hungarian"
+          },
+          {
+            "code": "Indonesian",
+            "name": "Indonesian"
+          },
+          {
+            "code": "Italian",
+            "name": "Italian"
+          },
+          {
+            "code": "Japanese",
+            "name": "Japanese"
+          },
+          {
+            "code": "Korean",
+            "name": "Korean"
+          },
+          {
+            "code": "Malay",
+            "name": "Malay"
+          },
+          {
+            "code": "Norwegian",
+            "name": "Norwegian"
+          },
+          {
+            "code": "Nynorsk",
+            "name": "Nynorsk"
+          },
+          {
+            "code": "Persian",
+            "name": "Persian"
+          },
+          {
+            "code": "Polish",
+            "name": "Polish"
+          },
+          {
+            "code": "Portuguese",
+            "name": "Portuguese"
+          },
+          {
+            "code": "Romanian",
+            "name": "Romanian"
+          },
+          {
+            "code": "Russian",
+            "name": "Russian"
+          },
+          {
+            "code": "Slovak",
+            "name": "Slovak"
+          },
+          {
+            "code": "Slovenian",
+            "name": "Slovenian"
+          },
+          {
+            "code": "Spanish",
+            "name": "Spanish"
+          },
+          {
+            "code": "Swedish",
+            "name": "Swedish"
+          },
+          {
+            "code": "Tamil",
+            "name": "Tamil"
+          },
+          {
+            "code": "Thai",
+            "name": "Thai"
+          },
+          {
+            "code": "Turkish",
+            "name": "Turkish"
+          },
+          {
+            "code": "Ukrainian",
+            "name": "Ukrainian"
+          },
+          {
+            "code": "Vietnamese",
+            "name": "Vietnamese"
+          }
+        ],
+        "capcut": [
+          {
+            "code": "zh",
+            "name": "Chinese"
+          },
+          {
+            "code": "en",
+            "name": "English"
+          },
+          {
+            "code": "id",
+            "name": "Indonesian"
+          },
+          {
+            "code": "ja",
+            "name": "Japanese"
+          },
+          {
+            "code": "pt",
+            "name": "Portuguese"
+          },
+          {
+            "code": "es",
+            "name": "Spanish"
+          },
+          {
+            "code": "th",
+            "name": "Thai"
+          },
+          {
+            "code": "vi",
+            "name": "Vietnamese"
+          }
+        ],
+        "elevenlabs": [
+          {
+            "code": "en",
+            "name": "English"
+          },
+          {
+            "code": "vi",
+            "name": "Vietnamese"
+          },
+          {
+            "code": "ja",
+            "name": "Japanese"
+          },
+          {
+            "code": "ko",
+            "name": "Korean"
+          },
+          {
+            "code": "zh",
+            "name": "Chinese"
+          },
+          {
+            "code": "es",
+            "name": "Spanish"
+          },
+          {
+            "code": "fr",
+            "name": "French"
+          },
+          {
+            "code": "de",
+            "name": "German"
+          },
+          {
+            "code": "pt",
+            "name": "Portuguese"
+          },
+          {
+            "code": "it",
+            "name": "Italian"
+          },
+          {
+            "code": "ru",
+            "name": "Russian"
+          },
+          {
+            "code": "ar",
+            "name": "Arabic"
+          },
+          {
+            "code": "hi",
+            "name": "Hindi"
+          },
+          {
+            "code": "id",
+            "name": "Indonesian"
+          },
+          {
+            "code": "th",
+            "name": "Thai"
+          }
+        ]
+      },
+      "defaultVoices": [],
+      "liveSynced": false
+    }
+  },
+  "shared": {
+    "request": "GET /api/voice/playground/shared-voices?q=a",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "102"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Missing GenVoice API key. Configure GENVOICE_API_KEY or set it in Playground Key settings."
+    }
+  },
+  "config": {
+    "request": "POST /api/voice/playground/config",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "119"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Enter an explicit API key when setting a custom API base URL so stored keys are never sent to another host."
+    },
+    "effects": []
+  },
+  "config-bad": {
+    "request": "POST /api/voice/playground/config",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "68"
+    },
+    "framing": "length",
+    "body": {
+      "error": "apiBase: Invalid input: expected string, received number"
+    },
+    "effects": []
+  },
+  "config-clear": {
+    "request": "POST /api/voice/playground/config",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "302"
+    },
+    "framing": "length",
+    "body": {
+      "configured": false,
+      "source": "none",
+      "maskedKey": "",
+      "apiBase": "http://127.0.0.1:9/v1",
+      "hasOverride": false,
+      "account": null,
+      "connections": {
+        "elevenlabs": {
+          "configured": false,
+          "maskedKey": "",
+          "source": "none",
+          "hasOverride": false
+        },
+        "google": {
+          "configured": false,
+          "maskedKey": "",
+          "source": "none",
+          "hasOverride": false
+        }
+      }
+    },
+    "effects": []
+  },
+  "sync": {
+    "request": "POST /api/voice/library/sync",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "70"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Missing GENVOICE_API_KEY (or ELEVENLABS_API_KEY) on server"
+    },
+    "effects": []
+  },
+  "search": {
+    "request": "GET /api/voice/playground/voices/search?q=a",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "35"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Unrecognized key: \"q\""
+    }
+  },
+  "search-bad": {
+    "request": "GET /api/voice/playground/voices/search?zzz=1",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "37"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Unrecognized key: \"zzz\""
+    }
+  },
+  "usage-rank": {
+    "request": "GET /api/voice/playground/voices/usage",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "62"
+    },
+    "framing": "length",
+    "body": {
+      "voices": [],
+      "total": 0,
+      "page": 0,
+      "pageSize": 30,
+      "hasMore": false
+    }
+  },
+  "cached": {
+    "request": "GET /api/voice/playground/voices/cached",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "79"
+    },
+    "framing": "length",
+    "body": {
+      "voices": [],
+      "total": 0,
+      "page": 0,
+      "pageSize": 30,
+      "hasMore": false,
+      "cachedVoices": 0
+    }
+  },
+  "fav-search": {
+    "request": "GET /api/voice/playground/voice-favorite-search",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "235"
+    },
+    "framing": "length",
+    "body": {
+      "voices": [
+        {
+          "id": "voice2",
+          "name": "Two",
+          "provider": "minimax",
+          "category": "saved",
+          "previewUrl": ""
+        },
+        {
+          "id": "voice1",
+          "name": "Spec Voice",
+          "provider": "elevenlabs",
+          "category": "saved",
+          "rating": 4
+        }
+      ],
+      "total": 2,
+      "page": 0,
+      "pageSize": 2,
+      "hasMore": false
+    }
+  },
+  "favs": {
+    "request": "GET /api/voice/playground/voice-favorites",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "192"
+    },
+    "framing": "length",
+    "body": {
+      "voices": [
+        {
+          "id": "voice2",
+          "name": "Two",
+          "provider": "minimax",
+          "category": "saved",
+          "previewUrl": ""
+        },
+        {
+          "id": "voice1",
+          "name": "Spec Voice",
+          "provider": "elevenlabs",
+          "category": "saved",
+          "previewUrl": ""
+        }
+      ]
+    }
+  },
+  "fav": {
+    "request": "PUT /api/voice/playground/voice-favorites",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "192"
+    },
+    "framing": "length",
+    "body": {
+      "voices": [
+        {
+          "id": "voice1",
+          "name": "Spec Voice",
+          "provider": "elevenlabs",
+          "category": "saved",
+          "previewUrl": ""
+        },
+        {
+          "id": "voice2",
+          "name": "Two",
+          "provider": "minimax",
+          "category": "saved",
+          "previewUrl": ""
+        }
+      ]
+    },
+    "effects": [
+      {
+        "path": "root-favorites/default.json",
+        "change": "changed",
+        "content": [
+          "{",
+          " \"sounds\": [",
+          "  \"tick\"",
+          " ],",
+          " \"effects\": [",
+          "  \"voice:voice1\"",
+          " ],",
+          " \"kitStarsImported\": true",
+          "}"
+        ]
+      }
+    ]
+  },
+  "fav-bad": {
+    "request": "PUT /api/voice/playground/voice-favorites",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "129"
+    },
+    "framing": "length",
+    "body": {
+      "error": "favorite: Invalid input: expected boolean, received string; voice: Invalid input: expected object, received undefined"
+    },
+    "effects": []
+  },
+  "fav-batch": {
+    "request": "PUT /api/voice/playground/voice-favorite-batch",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "204"
+    },
+    "framing": "length",
+    "body": {
+      "voices": [
+        {
+          "id": "voice2",
+          "name": "Two",
+          "provider": "minimax",
+          "category": "saved",
+          "previewUrl": ""
+        },
+        {
+          "id": "voice1",
+          "name": "Spec Voice",
+          "provider": "elevenlabs",
+          "category": "saved",
+          "previewUrl": ""
+        }
+      ],
+      "failed": []
+    },
+    "effects": [
+      {
+        "path": "root-favorites/default.json",
+        "change": "changed",
+        "content": [
+          "{",
+          " \"sounds\": [",
+          "  \"tick\"",
+          " ],",
+          " \"effects\": [",
+          "  \"voice:voice1\",",
+          "  \"voice:minimax:voice2\"",
+          " ],",
+          " \"kitStarsImported\": true",
+          "}"
+        ]
+      }
+    ]
+  },
+  "favs-after": {
+    "request": "GET /api/voice/playground/voice-favorites",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "192"
+    },
+    "framing": "length",
+    "body": {
+      "voices": [
+        {
+          "id": "voice2",
+          "name": "Two",
+          "provider": "minimax",
+          "category": "saved",
+          "previewUrl": ""
+        },
+        {
+          "id": "voice1",
+          "name": "Spec Voice",
+          "provider": "elevenlabs",
+          "category": "saved",
+          "previewUrl": ""
+        }
+      ]
+    }
+  },
+  "creator": {
+    "request": "PUT /api/voice/playground/voice-creators",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "58"
+    },
+    "framing": "length",
+    "body": {
+      "creator": {
+        "id": "creator1",
+        "favorite": true,
+        "name": "Ana"
+      }
+    },
+    "effects": []
+  },
+  "creators": {
+    "request": "GET /api/voice/playground/voice-creators",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "61"
+    },
+    "framing": "length",
+    "body": {
+      "creators": [
+        {
+          "favorite": true,
+          "id": "creator1",
+          "name": "Ana"
+        }
+      ]
+    }
+  },
+  "creator-fav": {
+    "request": "PUT /api/voice/playground/voice-creator-favorites",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "61"
+    },
+    "framing": "length",
+    "body": {
+      "creators": [
+        {
+          "favorite": true,
+          "id": "creator1",
+          "name": "Ana"
+        }
+      ]
+    },
+    "effects": []
+  },
+  "creator-favs": {
+    "request": "GET /api/voice/playground/voice-creator-favorites",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "61"
+    },
+    "framing": "length",
+    "body": {
+      "creators": [
+        {
+          "favorite": true,
+          "id": "creator1",
+          "name": "Ana"
+        }
+      ]
+    }
+  },
+  "preview-bad": {
+    "request": "POST /api/voice/playground/voices/preview",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "35"
+    },
+    "framing": "length",
+    "body": {
+      "error": "previewUrl: Invalid URL"
+    },
+    "effects": []
+  },
+  "quote": {
+    "request": "POST /api/voice/playground/tts/quote",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "36"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Missing GenVoice API key"
+    },
+    "effects": []
+  },
+  "batch": {
+    "request": "POST /api/voice/playground/tts/batch",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "36"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Missing GenVoice API key"
+    },
+    "effects": []
+  },
+  "batch-many": {
+    "request": "POST /api/voice/playground/tts/batch",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "64"
+    },
+    "framing": "length",
+    "body": {
+      "error": "entries: Too small: expected array to have >=1 items"
+    },
+    "effects": []
+  },
+  "run": {
+    "request": "GET /api/voice/playground/tts/runs/none",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "12"
+    },
+    "framing": "length",
+    "body": {
+      "run": null
+    }
+  },
+  "receipt": {
+    "request": "GET /api/voice/playground/tts/receipts/none",
+    "status": 404,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "48"
+    },
+    "framing": "length",
+    "body": {
+      "error": "No saved receipt for this Speech job"
+    }
+  },
+  "tts": {
+    "request": "POST /api/voice/playground/tts",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "36"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Missing GenVoice API key"
+    },
+    "effects": []
+  },
+  "tts-bad": {
+    "request": "POST /api/voice/playground/tts",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "71"
+    },
+    "framing": "length",
+    "body": {
+      "error": "voiceId: Invalid input: expected string, received undefined"
+    },
+    "effects": []
+  },
+  "dialogue": {
+    "request": "POST /api/voice/playground/dialogue",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "36"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Missing GenVoice API key"
+    },
+    "effects": []
+  },
+  "dialogue-bad": {
+    "request": "POST /api/voice/playground/dialogue",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "68"
+    },
+    "framing": "length",
+    "body": {
+      "error": "text: Invalid input: expected string, received undefined"
+    },
+    "effects": []
+  },
+  "changer": {
+    "request": "POST /api/voice/playground/voice-changer",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "36"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Missing GenVoice API key"
+    },
+    "effects": []
+  },
+  "changer-bad": {
+    "request": "POST /api/voice/playground/voice-changer",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "71"
+    },
+    "framing": "length",
+    "body": {
+      "error": "voiceId: Invalid input: expected string, received undefined"
+    },
+    "effects": []
+  },
+  "stt": {
+    "request": "POST /api/voice/playground/stt",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "36"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Missing GenVoice API key"
+    },
+    "effects": []
+  },
+  "stt-job": {
+    "request": "POST /api/voice/playground/stt/jobs",
+    "status": 202,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "231"
+    },
+    "framing": "length",
+    "body": {
+      "job": {
+        "id": "stt_<uuid 1>",
+        "kind": "stt",
+        "status": "pending",
+        "progress": 0,
+        "title": "Transcribe recording",
+        "voiceId": "",
+        "voiceName": "Scribe v2",
+        "modelId": "scribe_v2",
+        "createdAt": "<now-iso>"
+      }
+    },
+    "effects": []
+  },
+  "stt-resume": {
+    "request": "POST /api/voice/playground/stt/jobs/resume",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "70"
+    },
+    "framing": "length",
+    "body": {
+      "error": "taskId: Invalid input: expected string, received undefined"
+    },
+    "effects": []
+  },
+  "recordings": {
+    "request": "GET /api/voice/playground/recordings",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "61"
+    },
+    "framing": "length",
+    "body": {
+      "items": [],
+      "total": 0,
+      "page": 0,
+      "pageSize": 30,
+      "hasMore": false
+    }
+  },
+  "recordings-bad": {
+    "request": "GET /api/voice/playground/recordings?page=x",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "56"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Invalid input: expected number, received NaN"
+    }
+  },
+  "recordings-patch": {
+    "request": "PATCH /api/voice/playground/recordings",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "31"
+    },
+    "framing": "length",
+    "body": {
+      "items": [],
+      "missing": [
+        "none"
+      ]
+    },
+    "effects": [
+      {
+        "path": "film/voice/playground/items.json",
+        "change": "created",
+        "content": [
+          "{",
+          "  \"version\": 1,",
+          "  \"items\": []",
+          "}",
+          "<no newline at the end>"
+        ]
+      }
+    ]
+  },
+  "expired": {
+    "request": "GET /api/voice/playground/recordings/expired",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "48"
+    },
+    "framing": "length",
+    "body": {
+      "retentionDays": 30,
+      "eligible": [],
+      "protected": 0
+    }
+  },
+  "policy": {
+    "request": "GET /api/voice/playground/recordings/none/archive-policy",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "15"
+    },
+    "framing": "length",
+    "body": {
+      "policy": null
+    }
+  },
+  "purge": {
+    "request": "POST /api/voice/playground/recordings/purge-expired",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "127"
+    },
+    "framing": "length",
+    "body": {
+      "purged": [],
+      "failed": [
+        {
+          "id": "none",
+          "reason": "Recording is active, protected, missing or still inside the retention period."
+        }
+      ]
+    },
+    "effects": [
+      {
+        "path": "film/voice/playground/items.json",
+        "change": "changed",
+        "content": [
+          "{",
+          "  \"version\": 1,",
+          "  \"items\": []",
+          "}",
+          "<no newline at the end>"
+        ]
+      }
+    ]
+  },
+  "profiles": {
+    "request": "GET /api/voice/playground/profiles",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "64"
+    },
+    "framing": "length",
+    "body": {
+      "profiles": [],
+      "total": 0,
+      "page": 0,
+      "pageSize": 30,
+      "hasMore": false
+    }
+  },
+  "profile": {
+    "request": "POST /api/voice/playground/profiles",
+    "status": 201,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "276"
+    },
+    "framing": "length",
+    "body": {
+      "profile": {
+        "id": "vpv_ff47c06714c7f593ee5be900",
+        "createdAt": "<now-iso>",
+        "originProject": "spec-film",
+        "voice": {
+          "id": "voice1",
+          "name": "Spec Voice",
+          "provider": "elevenlabs"
+        },
+        "alias": "Narrator",
+        "updatedAt": "<now-iso>",
+        "scope": "project",
+        "favorite": true
+      }
+    },
+    "effects": []
+  },
+  "profiles-after": {
+    "request": "GET /api/voice/playground/profiles",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "328"
+    },
+    "framing": "length",
+    "body": {
+      "profiles": [
+        {
+          "id": "vpv_ff47c06714c7f593ee5be900",
+          "createdAt": "<now-iso>",
+          "originProject": "spec-film",
+          "voice": {
+            "id": "voice1",
+            "name": "Spec Voice",
+            "provider": "elevenlabs"
+          },
+          "alias": "Narrator",
+          "updatedAt": "<now-iso>",
+          "scope": "project",
+          "favorite": true
+        }
+      ],
+      "total": 1,
+      "page": 0,
+      "pageSize": 30,
+      "hasMore": false
+    }
+  },
+  "profile-one": {
+    "request": "GET /api/voice/playground/profiles/vpv_ff47c06714c7f593ee5be900",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "276"
+    },
+    "framing": "length",
+    "body": {
+      "profile": {
+        "id": "vpv_ff47c06714c7f593ee5be900",
+        "createdAt": "<now-iso>",
+        "originProject": "spec-film",
+        "voice": {
+          "id": "voice1",
+          "name": "Spec Voice",
+          "provider": "elevenlabs"
+        },
+        "alias": "Narrator",
+        "updatedAt": "<now-iso>",
+        "scope": "project",
+        "favorite": true
+      }
+    }
+  },
+  "profile-patch": {
+    "request": "PATCH /api/voice/playground/profiles/vpv_ff47c06714c7f593ee5be900",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "287"
+    },
+    "framing": "length",
+    "body": {
+      "profile": {
+        "id": "vpv_ff47c06714c7f593ee5be900",
+        "createdAt": "<now-iso>",
+        "originProject": "spec-film",
+        "voice": {
+          "id": "voice1",
+          "name": "Spec Voice",
+          "provider": "elevenlabs"
+        },
+        "alias": "Narrator",
+        "updatedAt": "<now-iso>",
+        "rating": 4,
+        "scope": "project",
+        "favorite": true
+      }
+    },
+    "effects": []
+  },
+  "profile-copy": {
+    "request": "POST /api/voice/playground/profiles/vpv_ff47c06714c7f593ee5be900/copies",
+    "status": 409,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "64"
+    },
+    "framing": "length",
+    "body": {
+      "error": "The destination already has a profile for this voice"
+    },
+    "effects": []
+  },
+  "profile-none": {
+    "request": "GET /api/voice/playground/profiles/none",
+    "status": 404,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "51"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Voice profile not found in this library"
+    }
+  },
+  "templates": {
+    "request": "GET /api/voice/playground/templates",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "16"
+    },
+    "framing": "length",
+    "body": {
+      "templates": []
+    }
+  },
+  "template": {
+    "request": "POST /api/voice/playground/templates",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "114"
+    },
+    "framing": "length",
+    "body": {
+      "error": "draft.mode: Invalid option: expected one of \"tts\"|\"dialogue\"|\"voice_changer\"|\"stt\"|\"dubbing\""
+    },
+    "effects": []
+  },
+  "template-bad": {
+    "request": "POST /api/voice/playground/templates",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "128"
+    },
+    "framing": "length",
+    "body": {
+      "error": "title: Invalid input: expected string, received undefined; draft: Invalid input: expected object, received undefined"
+    },
+    "effects": []
+  },
+  "template-library": {
+    "request": "GET /api/voice/playground/template-library",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "65"
+    },
+    "framing": "length",
+    "body": {
+      "templates": [],
+      "total": 0,
+      "page": 0,
+      "pageSize": 30,
+      "hasMore": false
+    }
+  },
+  "template-none": {
+    "request": "GET /api/voice/playground/templates/none",
+    "status": 404,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "46"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Template not found in this library"
+    }
+  },
+  "template-patch-none": {
+    "request": "PATCH /api/voice/playground/templates/none",
+    "status": 404,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "46"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Template not found in this library"
+    },
+    "effects": []
+  },
+  "templates-patch": {
+    "request": "PATCH /api/voice/playground/templates",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "33"
+    },
+    "framing": "length",
+    "body": {
+      "updated": [],
+      "missing": [
+        "none"
+      ]
+    },
+    "effects": []
+  },
+  "template-recipe": {
+    "request": "GET /api/voice/playground/templates/none/recipe",
+    "status": 404,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "46"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Template not found in this library"
+    }
+  },
+  "template-copy": {
+    "request": "POST /api/voice/playground/templates/none/copies",
+    "status": 404,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "30"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Template not found"
+    },
+    "effects": []
+  },
+  "template-delete": {
+    "request": "DELETE /api/voice/playground/templates/none",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "17"
+    },
+    "framing": "length",
+    "body": {
+      "removed": false
+    },
+    "effects": []
+  },
+  "template-from": {
+    "request": "POST /api/voice/playground/templates/from-recording/none",
+    "status": 404,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "47"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Recording not found in this library"
+    },
+    "effects": []
+  },
+  "item": {
+    "request": "GET /api/voice/playground/items/none",
+    "status": 404,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "72"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Recording not found; choose the correct Project/Global scope"
+    }
+  },
+  "item-recipe": {
+    "request": "GET /api/voice/playground/items/none/recipe",
+    "status": 404,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "47"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Recording not found in this library"
+    }
+  },
+  "item-media": {
+    "request": "GET /api/voice/playground/items/none/media",
+    "status": 404,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "53"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Recording audio not found in this library"
+    }
+  },
+  "item-captions": {
+    "request": "GET /api/voice/playground/items/none/captions",
+    "status": 404,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "47"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Recording not found in this library"
+    }
+  },
+  "item-region": {
+    "request": "GET /api/voice/playground/items/none/region",
+    "status": 404,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "42"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Recording audio is unavailable"
+    }
+  },
+  "item-versions": {
+    "request": "GET /api/voice/playground/items/none/versions",
+    "status": 404,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "47"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Recording not found in this library"
+    }
+  },
+  "item-dubbing": {
+    "request": "GET /api/voice/playground/items/none/dubbing/video",
+    "status": 404,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "39"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Dubbing file is unavailable"
+    }
+  },
+  "item-patch": {
+    "request": "PATCH /api/voice/playground/items/none",
+    "status": 404,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "37"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Playground item not found"
+    },
+    "effects": [
+      {
+        "path": "film/voice/playground/items.json",
+        "change": "changed",
+        "content": [
+          "{",
+          "  \"version\": 1,",
+          "  \"items\": []",
+          "}",
+          "<no newline at the end>"
+        ]
+      }
+    ]
+  },
+  "item-delete": {
+    "request": "DELETE /api/voice/playground/items/none",
+    "status": 404,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "37"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Playground item not found"
+    },
+    "effects": [
+      {
+        "path": "film/voice/playground/items.json",
+        "change": "changed",
+        "content": [
+          "{",
+          "  \"version\": 1,",
+          "  \"items\": []",
+          "}",
+          "<no newline at the end>"
+        ]
+      }
+    ]
+  },
+  "item-retry": {
+    "request": "POST /api/voice/playground/items/none/retry",
+    "status": 404,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "37"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Playground item not found"
+    },
+    "effects": []
+  },
+  "item-restore": {
+    "request": "POST /api/voice/playground/items/none/restore",
+    "status": 404,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "47"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Recording not found in this library"
+    },
+    "effects": [
+      {
+        "path": "film/voice/playground/items.json",
+        "change": "changed",
+        "content": [
+          "{",
+          "  \"version\": 1,",
+          "  \"items\": []",
+          "}",
+          "<no newline at the end>"
+        ]
+      }
+    ]
+  },
+  "item-version": {
+    "request": "POST /api/voice/playground/items/none/versions",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "78"
+    },
+    "framing": "length",
+    "body": {
+      "error": "mode: Invalid discriminator value. Expected 'local' | 'regenerate'"
+    },
+    "effects": []
+  },
+  "item-version-resume": {
+    "request": "POST /api/voice/playground/items/none/versions/resume",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "139"
+    },
+    "framing": "length",
+    "body": {
+      "error": "edit: Invalid input: expected object, received undefined; replacementItemId: Invalid input: expected string, received undefined"
+    },
+    "effects": []
+  },
+  "item-region-preview": {
+    "request": "POST /api/voice/playground/items/none/region-preview",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "165"
+    },
+    "framing": "length",
+    "body": {
+      "error": "from: Invalid input: expected number, received undefined; to: Invalid input: expected number, received undefined; mode: Invalid input: expected \"local\""
+    },
+    "effects": []
+  },
+  "item-copy": {
+    "request": "POST /api/voice/playground/items/none/copies",
+    "status": 404,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "37"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Playground item not found"
+    },
+    "effects": []
+  },
+  "take-region": {
+    "request": "GET /api/voice/playground/film-takes/01/region",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "1446"
+    },
+    "framing": "length",
+    "body": {
+      "info": {
+        "id": "pg_film_9b0c15d2d48a85d2dd57407f",
+        "title": "Take 01: The barrel sits in the sun. · film source",
+        "durationSeconds": 1,
+        "waveform": {
+          "step": 0.005,
+          "peaks": [
+            0.125,
+            0.125,
+            0.125,
+            0.124,
+            0.124,
+            0.124,
+            0.124,
+            0.125,
+            0.125,
+            0.125,
+            0.125,
+            0.125,
+            0.125,
+            0.124,
+            0.124,
+            0.124,
+            0.124,
+            0.125,
+            0.125,
+            0.125,
+            0.125,
+            0.125,
+            0.125,
+            0.124,
+            0.124,
+            0.124,
+            0.124,
+            0.125,
+            0.125,
+            0.125,
+            0.125,
+            0.125,
+            0.125,
+            0.124,
+            0.124,
+            0.124,
+            0.124,
+            0.125,
+            0.125,
+            0.125,
+            0.125,
+            0.125,
+            0.125,
+            0.124,
+            0.124,
+            0.124,
+            0.124,
+            0.125,
+            0.125,
+            0.125,
+            0.125,
+            0.125,
+            0.125,
+            0.124,
+            0.124,
+            0.124,
+            0.124,
+            0.125,
+            0.125,
+            0.125,
+            0.125,
+            0.125,
+            0.125,
+            0.124,
+            0.124,
+            0.124,
+            0.124,
+            0.125,
+            0.125,
+            0.125,
+            0.125,
+            0.125,
+            0.125,
+            0.124,
+            0.124,
+            0.124,
+            0.124,
+            0.125,
+            0.125,
+            0.125,
+            0.125,
+            0.125,
+            0.125,
+            0.124,
+            0.124,
+            0.124,
+            0.124,
+            0.125,
+            0.125,
+            0.125,
+            0.125,
+            0.125,
+            0.125,
+            0.124,
+            0.124,
+            0.124,
+            0.124,
+            0.125,
+            0.125,
+            0.125,
+            0.125,
+            0.125,
+            0.125,
+            0.124,
+            0.124,
+            0.124,
+            0.124,
+            0.125,
+            0.125,
+            0.125,
+            0.125,
+            0.125,
+            0.125,
+            0.124,
+            0.124,
+            0.124,
+            0.124,
+            0.125,
+            0.125,
+            0.125,
+            0.125,
+            0.125,
+            0.125,
+            0.124,
+            0.124,
+            0.124,
+            0.124,
+            0.125,
+            0.125,
+            0.125,
+            0.125,
+            0.125,
+            0.125,
+            0.124,
+            0.124,
+            0.124,
+            0.124,
+            0.125,
+            0.125,
+            0.125,
+            0.125,
+            0.125,
+            0.125,
+            0.124,
+            0.124,
+            0.124,
+            0.124,
+            0.125,
+            0.125,
+            0.125,
+            0.125,
+            0.125,
+            0.125,
+            0.124,
+            0.124,
+            0.124,
+            0.124,
+            0.125,
+            0.125,
+            0.125,
+            0.125,
+            0.125,
+            0.125,
+            0.124,
+            0.124,
+            0.124,
+            0.124,
+            0.125,
+            0.125,
+            0.125,
+            0.125,
+            0.125,
+            0.125,
+            0.124,
+            0.124,
+            0.124,
+            0.124,
+            0.125,
+            0.125,
+            0.125,
+            0.125,
+            0.125,
+            0.125,
+            0.124,
+            0.124,
+            0.124,
+            0.124,
+            0.125,
+            0.125,
+            0.125,
+            0.125,
+            0.125,
+            0.125,
+            0.124,
+            0.124,
+            0.124,
+            0.124,
+            0.125,
+            0.125,
+            0.125
+          ]
+        },
+        "words": [
+          {
+            "w": "The",
+            "s": 0,
+            "e": 0.2
+          },
+          {
+            "w": "barrel",
+            "s": 0.2,
+            "e": 0.6
+          }
+        ]
+      },
+      "items": []
+    }
+  },
+  "take-preview": {
+    "request": "POST /api/voice/playground/film-takes/01/region-preview",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "165"
+    },
+    "framing": "length",
+    "body": {
+      "error": "from: Invalid input: expected number, received undefined; to: Invalid input: expected number, received undefined; mode: Invalid input: expected \"local\""
+    },
+    "effects": []
+  },
+  "take-version": {
+    "request": "POST /api/voice/playground/film-takes/01/versions",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "78"
+    },
+    "framing": "length",
+    "body": {
+      "error": "mode: Invalid discriminator value. Expected 'local' | 'regenerate'"
+    },
+    "effects": []
+  },
+  "take-copy": {
+    "request": "POST /api/voice/playground/film-takes/01/copies",
+    "status": 201,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "833"
+    },
+    "framing": "length",
+    "body": {
+      "item": {
+        "id": "<take-id 2>",
+        "kind": "tts",
+        "scope": "project",
+        "title": "Take 01: The barrel sits in the sun.",
+        "text": "The barrel sits in the sun.",
+        "tags": [],
+        "voiceId": "spec-voice",
+        "voiceName": "Spec",
+        "modelId": "",
+        "languageCode": "",
+        "voiceSettings": {},
+        "exportTranscript": false,
+        "mimeType": "audio/wav",
+        "audioFile": "<take-id 2>.wav",
+        "bytes": 32078,
+        "durationSeconds": 1,
+        "wordTimings": [
+          {
+            "w": "The",
+            "s": 0,
+            "e": 0.2
+          },
+          {
+            "w": "barrel",
+            "s": 0.2,
+            "e": 0.6
+          }
+        ],
+        "provider": "elevenlabs",
+        "favorite": false,
+        "isTemplate": false,
+        "sourceTakeId": "01",
+        "originProject": "spec-film",
+        "filmTakeSource": {
+          "takeId": "01",
+          "project": "<film>",
+          "archivedAt": "<now-iso>"
+        },
+        "createdAt": "<now-iso>",
+        "updatedAt": "<now-iso>",
+        "copiedFrom": {
+          "id": "take_01",
+          "scope": "project"
+        }
+      }
+    },
+    "effects": [
+      {
+        "path": "film/voice/playground/audio/<take-id 2>.wav",
+        "change": "created",
+        "content": {
+          "bytes": 32078,
+          "sha256": "cb6a7ad6ac702dd627c34b8626af5157"
+        }
+      },
+      {
+        "path": "film/voice/playground/items.json",
+        "change": "changed",
+        "content": [
+          "{",
+          "  \"version\": 1,",
+          "  \"items\": [",
+          "    {",
+          "      \"id\": \"<take-id 2>\",",
+          "      \"kind\": \"tts\",",
+          "      \"scope\": \"project\",",
+          "      \"title\": \"Take 01: The barrel sits in the sun.\",",
+          "      \"text\": \"The barrel sits in the sun.\",",
+          "      \"tags\": [],",
+          "      \"voiceId\": \"spec-voice\",",
+          "      \"voiceName\": \"Spec\",",
+          "      \"modelId\": \"\",",
+          "      \"languageCode\": \"\",",
+          "      \"voiceSettings\": {},",
+          "      \"exportTranscript\": false,",
+          "      \"mimeType\": \"audio/wav\",",
+          "      \"audioFile\": \"<take-id 2>.wav\",",
+          "      \"bytes\": 32078,",
+          "      \"durationSeconds\": 1,",
+          "      \"wordTimings\": [",
+          "        {",
+          "          \"w\": \"The\",",
+          "          \"s\": 0,",
+          "          \"e\": 0.2",
+          "        },",
+          "        {",
+          "          \"w\": \"barrel\",",
+          "          \"s\": 0.2,",
+          "          \"e\": 0.6",
+          "        }",
+          "      ],",
+          "      \"provider\": \"elevenlabs\",",
+          "      \"favorite\": false,",
+          "      \"isTemplate\": false,",
+          "      \"sourceTakeId\": \"01\",",
+          "      \"originProject\": \"spec-film\",",
+          "      \"filmTakeSource\": {",
+          "        \"takeId\": \"01\",",
+          "        \"project\": \"E:\\\\mc-webgpu\\\\scratch\\\\live-studio-spec\\\\original\\\\films\\\\spec-film\",",
+          "        \"archivedAt\": \"<now-iso>\"",
+          "      },",
+          "      \"createdAt\": \"<now-iso>\",",
+          "      \"updatedAt\": \"<now-iso>\",",
+          "      \"copiedFrom\": {",
+          "        \"id\": \"take_01\",",
+          "        \"scope\": \"project\"",
+          "      }",
+          "    }",
+          "  ]",
+          "}",
+          "<no newline at the end>"
+        ]
+      }
+    ]
+  },
+  "items-take": {
+    "request": "GET /api/voice/playground/items",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "1406"
+    },
+    "framing": "length",
+    "body": {
+      "archiveIndexMissing": false,
+      "items": [
+        {
+          "originProject": "spec-film",
+          "id": "<take-id 2>",
+          "kind": "tts",
+          "scope": "project",
+          "title": "Take 01: The barrel sits in the sun.",
+          "text": "The barrel sits in the sun.",
+          "tags": [],
+          "voiceId": "spec-voice",
+          "voiceName": "Spec",
+          "modelId": "",
+          "languageCode": "",
+          "voiceSettings": {},
+          "exportTranscript": false,
+          "mimeType": "audio/wav",
+          "audioFile": "<take-id 2>.wav",
+          "bytes": 32078,
+          "durationSeconds": 1,
+          "wordTimings": [
+            {
+              "w": "The",
+              "s": 0,
+              "e": 0.2
+            },
+            {
+              "w": "barrel",
+              "s": 0.2,
+              "e": 0.6
+            }
+          ],
+          "provider": "elevenlabs",
+          "favorite": false,
+          "isTemplate": false,
+          "sourceTakeId": "01",
+          "filmTakeSource": {
+            "takeId": "01",
+            "project": "<film>",
+            "archivedAt": "<now-iso>"
+          },
+          "createdAt": "<now-iso>",
+          "updatedAt": "<now-iso>",
+          "copiedFrom": {
+            "id": "take_01",
+            "scope": "project"
+          }
+        }
+      ],
+      "jobs": [
+        {
+          "id": "stt_<uuid 1>",
+          "kind": "stt",
+          "status": "failed",
+          "progress": 0,
+          "title": "Transcribe recording",
+          "voiceId": "",
+          "voiceName": "Scribe v2",
+          "modelId": "scribe_v2",
+          "createdAt": "<now-iso>",
+          "finishedAt": "<now-iso>",
+          "error": "Missing GenVoice API key"
+        }
+      ],
+      "templates": [],
+      "favoriteVoices": [
+        {
+          "id": "voice2",
+          "name": "Two",
+          "provider": "minimax",
+          "category": "saved",
+          "previewUrl": ""
+        },
+        {
+          "id": "voice1",
+          "name": "Spec Voice",
+          "provider": "elevenlabs",
+          "category": "saved",
+          "previewUrl": ""
+        }
+      ],
+      "starredTakeUids": []
+    }
+  },
+  "item-take": {
+    "request": "GET /api/voice/playground/items/<take-id 2>",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "833"
+    },
+    "framing": "length",
+    "body": {
+      "item": {
+        "originProject": "spec-film",
+        "id": "<take-id 2>",
+        "kind": "tts",
+        "scope": "project",
+        "title": "Take 01: The barrel sits in the sun.",
+        "text": "The barrel sits in the sun.",
+        "tags": [],
+        "voiceId": "spec-voice",
+        "voiceName": "Spec",
+        "modelId": "",
+        "languageCode": "",
+        "voiceSettings": {},
+        "exportTranscript": false,
+        "mimeType": "audio/wav",
+        "audioFile": "<take-id 2>.wav",
+        "bytes": 32078,
+        "durationSeconds": 1,
+        "wordTimings": [
+          {
+            "w": "The",
+            "s": 0,
+            "e": 0.2
+          },
+          {
+            "w": "barrel",
+            "s": 0.2,
+            "e": 0.6
+          }
+        ],
+        "provider": "elevenlabs",
+        "favorite": false,
+        "isTemplate": false,
+        "sourceTakeId": "01",
+        "filmTakeSource": {
+          "takeId": "01",
+          "project": "<film>",
+          "archivedAt": "<now-iso>"
+        },
+        "createdAt": "<now-iso>",
+        "updatedAt": "<now-iso>",
+        "copiedFrom": {
+          "id": "take_01",
+          "scope": "project"
+        }
+      }
+    }
+  },
+  "item-take-recipe": {
+    "request": "GET /api/voice/playground/items/<take-id 2>/recipe",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "164"
+    },
+    "framing": "length",
+    "body": {
+      "recordingId": "<take-id 2>",
+      "scope": "project",
+      "originProject": "spec-film",
+      "command": null,
+      "reason": "This recording is missing a complete generation recipe."
+    }
+  },
+  "item-take-media": {
+    "request": "GET /api/voice/playground/items/<take-id 2>/media",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "231"
+    },
+    "framing": "length",
+    "body": {
+      "id": "<take-id 2>",
+      "requestedOutputFormat": null,
+      "sentOutputFormat": null,
+      "media": {
+        "container": "wav",
+        "codec": "pcm_s16le",
+        "durationSeconds": 1,
+        "sampleRateHz": 16000,
+        "channels": 1,
+        "bitRateBps": 256000,
+        "containerBitRateBps": 256624
+      }
+    }
+  },
+  "item-take-region": {
+    "request": "GET /api/voice/playground/items/<take-id 2>/region",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "1397"
+    },
+    "framing": "length",
+    "body": {
+      "id": "<take-id 2>",
+      "title": "Take 01: The barrel sits in the sun.",
+      "durationSeconds": 1,
+      "waveform": {
+        "step": 0.005,
+        "peaks": [
+          0.125,
+          0.125,
+          0.125,
+          0.124,
+          0.124,
+          0.124,
+          0.124,
+          0.125,
+          0.125,
+          0.125,
+          0.125,
+          0.125,
+          0.125,
+          0.124,
+          0.124,
+          0.124,
+          0.124,
+          0.125,
+          0.125,
+          0.125,
+          0.125,
+          0.125,
+          0.125,
+          0.124,
+          0.124,
+          0.124,
+          0.124,
+          0.125,
+          0.125,
+          0.125,
+          0.125,
+          0.125,
+          0.125,
+          0.124,
+          0.124,
+          0.124,
+          0.124,
+          0.125,
+          0.125,
+          0.125,
+          0.125,
+          0.125,
+          0.125,
+          0.124,
+          0.124,
+          0.124,
+          0.124,
+          0.125,
+          0.125,
+          0.125,
+          0.125,
+          0.125,
+          0.125,
+          0.124,
+          0.124,
+          0.124,
+          0.124,
+          0.125,
+          0.125,
+          0.125,
+          0.125,
+          0.125,
+          0.125,
+          0.124,
+          0.124,
+          0.124,
+          0.124,
+          0.125,
+          0.125,
+          0.125,
+          0.125,
+          0.125,
+          0.125,
+          0.124,
+          0.124,
+          0.124,
+          0.124,
+          0.125,
+          0.125,
+          0.125,
+          0.125,
+          0.125,
+          0.125,
+          0.124,
+          0.124,
+          0.124,
+          0.124,
+          0.125,
+          0.125,
+          0.125,
+          0.125,
+          0.125,
+          0.125,
+          0.124,
+          0.124,
+          0.124,
+          0.124,
+          0.125,
+          0.125,
+          0.125,
+          0.125,
+          0.125,
+          0.125,
+          0.124,
+          0.124,
+          0.124,
+          0.124,
+          0.125,
+          0.125,
+          0.125,
+          0.125,
+          0.125,
+          0.125,
+          0.124,
+          0.124,
+          0.124,
+          0.124,
+          0.125,
+          0.125,
+          0.125,
+          0.125,
+          0.125,
+          0.125,
+          0.124,
+          0.124,
+          0.124,
+          0.124,
+          0.125,
+          0.125,
+          0.125,
+          0.125,
+          0.125,
+          0.125,
+          0.124,
+          0.124,
+          0.124,
+          0.124,
+          0.125,
+          0.125,
+          0.125,
+          0.125,
+          0.125,
+          0.125,
+          0.124,
+          0.124,
+          0.124,
+          0.124,
+          0.125,
+          0.125,
+          0.125,
+          0.125,
+          0.125,
+          0.125,
+          0.124,
+          0.124,
+          0.124,
+          0.124,
+          0.125,
+          0.125,
+          0.125,
+          0.125,
+          0.125,
+          0.125,
+          0.124,
+          0.124,
+          0.124,
+          0.124,
+          0.125,
+          0.125,
+          0.125,
+          0.125,
+          0.125,
+          0.125,
+          0.124,
+          0.124,
+          0.124,
+          0.124,
+          0.125,
+          0.125,
+          0.125,
+          0.125,
+          0.125,
+          0.125,
+          0.124,
+          0.124,
+          0.124,
+          0.124,
+          0.125,
+          0.125,
+          0.125,
+          0.125,
+          0.125,
+          0.125,
+          0.124,
+          0.124,
+          0.124,
+          0.124,
+          0.125,
+          0.125,
+          0.125
+        ]
+      },
+      "words": [
+        {
+          "w": "The",
+          "s": 0,
+          "e": 0.2
+        },
+        {
+          "w": "barrel",
+          "s": 0.2,
+          "e": 0.6
+        }
+      ]
+    }
+  },
+  "item-take-patch": {
+    "request": "PATCH /api/voice/playground/items/<take-id 2>",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "843"
+    },
+    "framing": "length",
+    "body": {
+      "item": {
+        "originProject": "spec-film",
+        "id": "<take-id 2>",
+        "kind": "tts",
+        "scope": "project",
+        "title": "Take 01: The barrel sits in the sun.",
+        "text": "The barrel sits in the sun.",
+        "tags": [],
+        "voiceId": "spec-voice",
+        "voiceName": "Spec",
+        "modelId": "",
+        "languageCode": "",
+        "voiceSettings": {},
+        "exportTranscript": false,
+        "mimeType": "audio/wav",
+        "audioFile": "<take-id 2>.wav",
+        "bytes": 32078,
+        "durationSeconds": 1,
+        "wordTimings": [
+          {
+            "w": "The",
+            "s": 0,
+            "e": 0.2
+          },
+          {
+            "w": "barrel",
+            "s": 0.2,
+            "e": 0.6
+          }
+        ],
+        "provider": "elevenlabs",
+        "favorite": true,
+        "isTemplate": false,
+        "sourceTakeId": "01",
+        "filmTakeSource": {
+          "takeId": "01",
+          "project": "<film>",
+          "archivedAt": "<now-iso>"
+        },
+        "createdAt": "<now-iso>",
+        "updatedAt": "<now-iso>",
+        "copiedFrom": {
+          "id": "take_01",
+          "scope": "project"
+        },
+        "rating": 5
+      }
+    },
+    "effects": [
+      {
+        "path": "film/voice/playground/items.json",
+        "change": "changed",
+        "content": [
+          "{",
+          "  \"version\": 1,",
+          "  \"items\": [",
+          "    {",
+          "      \"originProject\": \"spec-film\",",
+          "      \"id\": \"<take-id 2>\",",
+          "      \"kind\": \"tts\",",
+          "      \"scope\": \"project\",",
+          "      \"title\": \"Take 01: The barrel sits in the sun.\",",
+          "      \"text\": \"The barrel sits in the sun.\",",
+          "      \"tags\": [],",
+          "      \"voiceId\": \"spec-voice\",",
+          "      \"voiceName\": \"Spec\",",
+          "      \"modelId\": \"\",",
+          "      \"languageCode\": \"\",",
+          "      \"voiceSettings\": {},",
+          "      \"exportTranscript\": false,",
+          "      \"mimeType\": \"audio/wav\",",
+          "      \"audioFile\": \"<take-id 2>.wav\",",
+          "      \"bytes\": 32078,",
+          "      \"durationSeconds\": 1,",
+          "      \"wordTimings\": [",
+          "        {",
+          "          \"w\": \"The\",",
+          "          \"s\": 0,",
+          "          \"e\": 0.2",
+          "        },",
+          "        {",
+          "          \"w\": \"barrel\",",
+          "          \"s\": 0.2,",
+          "          \"e\": 0.6",
+          "        }",
+          "      ],",
+          "      \"provider\": \"elevenlabs\",",
+          "      \"favorite\": true,",
+          "      \"isTemplate\": false,",
+          "      \"sourceTakeId\": \"01\",",
+          "      \"filmTakeSource\": {",
+          "        \"takeId\": \"01\",",
+          "        \"project\": \"E:\\\\mc-webgpu\\\\scratch\\\\live-studio-spec\\\\original\\\\films\\\\spec-film\",",
+          "        \"archivedAt\": \"<now-iso>\"",
+          "      },",
+          "      \"createdAt\": \"<now-iso>\",",
+          "      \"updatedAt\": \"<now-iso>\",",
+          "      \"copiedFrom\": {",
+          "        \"id\": \"take_01\",",
+          "        \"scope\": \"project\"",
+          "      },",
+          "      \"rating\": 5",
+          "    }",
+          "  ]",
+          "}",
+          "<no newline at the end>"
+        ]
+      }
+    ]
+  },
+  "item-take-archive": {
+    "request": "DELETE /api/voice/playground/items/<take-id 2>",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "909"
+    },
+    "framing": "length",
+    "body": {
+      "ok": true,
+      "archived": true,
+      "item": {
+        "originProject": "spec-film",
+        "id": "<take-id 2>",
+        "kind": "tts",
+        "scope": "project",
+        "title": "Take 01: The barrel sits in the sun.",
+        "text": "The barrel sits in the sun.",
+        "tags": [],
+        "voiceId": "spec-voice",
+        "voiceName": "Spec",
+        "modelId": "",
+        "languageCode": "",
+        "voiceSettings": {},
+        "exportTranscript": false,
+        "mimeType": "audio/wav",
+        "audioFile": "<take-id 2>.wav",
+        "bytes": 32078,
+        "durationSeconds": 1,
+        "wordTimings": [
+          {
+            "w": "The",
+            "s": 0,
+            "e": 0.2
+          },
+          {
+            "w": "barrel",
+            "s": 0.2,
+            "e": 0.6
+          }
+        ],
+        "provider": "elevenlabs",
+        "favorite": true,
+        "isTemplate": false,
+        "sourceTakeId": "01",
+        "filmTakeSource": {
+          "takeId": "01",
+          "project": "<film>",
+          "archivedAt": "<now-iso>"
+        },
+        "createdAt": "<now-iso>",
+        "updatedAt": "<now-iso>",
+        "copiedFrom": {
+          "id": "take_01",
+          "scope": "project"
+        },
+        "rating": 5,
+        "archivedAt": "<now-iso>"
+      }
+    },
+    "effects": [
+      {
+        "path": "film/voice/playground/items.json",
+        "change": "changed",
+        "content": [
+          "{",
+          "  \"version\": 1,",
+          "  \"items\": [",
+          "    {",
+          "      \"originProject\": \"spec-film\",",
+          "      \"id\": \"<take-id 2>\",",
+          "      \"kind\": \"tts\",",
+          "      \"scope\": \"project\",",
+          "      \"title\": \"Take 01: The barrel sits in the sun.\",",
+          "      \"text\": \"The barrel sits in the sun.\",",
+          "      \"tags\": [],",
+          "      \"voiceId\": \"spec-voice\",",
+          "      \"voiceName\": \"Spec\",",
+          "      \"modelId\": \"\",",
+          "      \"languageCode\": \"\",",
+          "      \"voiceSettings\": {},",
+          "      \"exportTranscript\": false,",
+          "      \"mimeType\": \"audio/wav\",",
+          "      \"audioFile\": \"<take-id 2>.wav\",",
+          "      \"bytes\": 32078,",
+          "      \"durationSeconds\": 1,",
+          "      \"wordTimings\": [",
+          "        {",
+          "          \"w\": \"The\",",
+          "          \"s\": 0,",
+          "          \"e\": 0.2",
+          "        },",
+          "        {",
+          "          \"w\": \"barrel\",",
+          "          \"s\": 0.2,",
+          "          \"e\": 0.6",
+          "        }",
+          "      ],",
+          "      \"provider\": \"elevenlabs\",",
+          "      \"favorite\": true,",
+          "      \"isTemplate\": false,",
+          "      \"sourceTakeId\": \"01\",",
+          "      \"filmTakeSource\": {",
+          "        \"takeId\": \"01\",",
+          "        \"project\": \"E:\\\\mc-webgpu\\\\scratch\\\\live-studio-spec\\\\original\\\\films\\\\spec-film\",",
+          "        \"archivedAt\": \"<now-iso>\"",
+          "      },",
+          "      \"createdAt\": \"<now-iso>\",",
+          "      \"updatedAt\": \"<now-iso>\",",
+          "      \"copiedFrom\": {",
+          "        \"id\": \"take_01\",",
+          "        \"scope\": \"project\"",
+          "      },",
+          "      \"rating\": 5,",
+          "      \"archivedAt\": \"<now-iso>\"",
+          "    }",
+          "  ]",
+          "}",
+          "<no newline at the end>"
+        ]
+      }
+    ]
+  },
+  "item-take-restore": {
+    "request": "POST /api/voice/playground/items/<take-id 2>/restore",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "843"
+    },
+    "framing": "length",
+    "body": {
+      "item": {
+        "originProject": "spec-film",
+        "id": "<take-id 2>",
+        "kind": "tts",
+        "scope": "project",
+        "title": "Take 01: The barrel sits in the sun.",
+        "text": "The barrel sits in the sun.",
+        "tags": [],
+        "voiceId": "spec-voice",
+        "voiceName": "Spec",
+        "modelId": "",
+        "languageCode": "",
+        "voiceSettings": {},
+        "exportTranscript": false,
+        "mimeType": "audio/wav",
+        "audioFile": "<take-id 2>.wav",
+        "bytes": 32078,
+        "durationSeconds": 1,
+        "wordTimings": [
+          {
+            "w": "The",
+            "s": 0,
+            "e": 0.2
+          },
+          {
+            "w": "barrel",
+            "s": 0.2,
+            "e": 0.6
+          }
+        ],
+        "provider": "elevenlabs",
+        "favorite": true,
+        "isTemplate": false,
+        "sourceTakeId": "01",
+        "filmTakeSource": {
+          "takeId": "01",
+          "project": "<film>",
+          "archivedAt": "<now-iso>"
+        },
+        "createdAt": "<now-iso>",
+        "updatedAt": "<now-iso>",
+        "copiedFrom": {
+          "id": "take_01",
+          "scope": "project"
+        },
+        "rating": 5
+      }
+    },
+    "effects": [
+      {
+        "path": "film/voice/playground/items.json",
+        "change": "changed",
+        "content": [
+          "{",
+          "  \"version\": 1,",
+          "  \"items\": [",
+          "    {",
+          "      \"originProject\": \"spec-film\",",
+          "      \"id\": \"<take-id 2>\",",
+          "      \"kind\": \"tts\",",
+          "      \"scope\": \"project\",",
+          "      \"title\": \"Take 01: The barrel sits in the sun.\",",
+          "      \"text\": \"The barrel sits in the sun.\",",
+          "      \"tags\": [],",
+          "      \"voiceId\": \"spec-voice\",",
+          "      \"voiceName\": \"Spec\",",
+          "      \"modelId\": \"\",",
+          "      \"languageCode\": \"\",",
+          "      \"voiceSettings\": {},",
+          "      \"exportTranscript\": false,",
+          "      \"mimeType\": \"audio/wav\",",
+          "      \"audioFile\": \"<take-id 2>.wav\",",
+          "      \"bytes\": 32078,",
+          "      \"durationSeconds\": 1,",
+          "      \"wordTimings\": [",
+          "        {",
+          "          \"w\": \"The\",",
+          "          \"s\": 0,",
+          "          \"e\": 0.2",
+          "        },",
+          "        {",
+          "          \"w\": \"barrel\",",
+          "          \"s\": 0.2,",
+          "          \"e\": 0.6",
+          "        }",
+          "      ],",
+          "      \"provider\": \"elevenlabs\",",
+          "      \"favorite\": true,",
+          "      \"isTemplate\": false,",
+          "      \"sourceTakeId\": \"01\",",
+          "      \"filmTakeSource\": {",
+          "        \"takeId\": \"01\",",
+          "        \"project\": \"E:\\\\mc-webgpu\\\\scratch\\\\live-studio-spec\\\\original\\\\films\\\\spec-film\",",
+          "        \"archivedAt\": \"<now-iso>\"",
+          "      },",
+          "      \"createdAt\": \"<now-iso>\",",
+          "      \"updatedAt\": \"<now-iso>\",",
+          "      \"copiedFrom\": {",
+          "        \"id\": \"take_01\",",
+          "        \"scope\": \"project\"",
+          "      },",
+          "      \"rating\": 5",
+          "    }",
+          "  ]",
+          "}",
+          "<no newline at the end>"
+        ]
+      }
+    ]
+  },
+  "promote": {
+    "request": "POST /api/voice/playground/promote",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "63"
+    },
+    "framing": "length",
+    "body": {
+      "ok": true,
+      "takeId": "02",
+      "tryFile": "02_<take-id 2>.wav"
+    },
+    "effects": [
+      {
+        "path": "film/voice/playground/items.json",
+        "change": "changed",
+        "content": [
+          "{",
+          "  \"version\": 1,",
+          "  \"items\": [",
+          "    {",
+          "      \"originProject\": \"spec-film\",",
+          "      \"id\": \"<take-id 2>\",",
+          "      \"kind\": \"tts\",",
+          "      \"scope\": \"project\",",
+          "      \"title\": \"Take 01: The barrel sits in the sun.\",",
+          "      \"text\": \"The barrel sits in the sun.\",",
+          "      \"tags\": [],",
+          "      \"voiceId\": \"spec-voice\",",
+          "      \"voiceName\": \"Spec\",",
+          "      \"modelId\": \"\",",
+          "      \"languageCode\": \"\",",
+          "      \"voiceSettings\": {},",
+          "      \"exportTranscript\": false,",
+          "      \"mimeType\": \"audio/wav\",",
+          "      \"audioFile\": \"<take-id 2>.wav\",",
+          "      \"bytes\": 32078,",
+          "      \"durationSeconds\": 1,",
+          "      \"wordTimings\": [",
+          "        {",
+          "          \"w\": \"The\",",
+          "          \"s\": 0,",
+          "          \"e\": 0.2",
+          "        },",
+          "        {",
+          "          \"w\": \"barrel\",",
+          "          \"s\": 0.2,",
+          "          \"e\": 0.6",
+          "        }",
+          "      ],",
+          "      \"provider\": \"elevenlabs\",",
+          "      \"favorite\": true,",
+          "      \"isTemplate\": false,",
+          "      \"sourceTakeId\": \"02\",",
+          "      \"filmTakeSource\": {",
+          "        \"takeId\": \"01\",",
+          "        \"project\": \"E:\\\\mc-webgpu\\\\scratch\\\\live-studio-spec\\\\original\\\\films\\\\spec-film\",",
+          "        \"archivedAt\": \"<now-iso>\"",
+          "      },",
+          "      \"createdAt\": \"<now-iso>\",",
+          "      \"updatedAt\": \"<now-iso>\",",
+          "      \"copiedFrom\": {",
+          "        \"id\": \"take_01\",",
+          "        \"scope\": \"project\"",
+          "      },",
+          "      \"rating\": 5,",
+          "      \"retentionPinned\": true",
+          "    }",
+          "  ]",
+          "}",
+          "<no newline at the end>"
+        ]
+      },
+      {
+        "path": "film/voice/try/02_<take-id 2>.wav",
+        "change": "created",
+        "content": {
+          "bytes": 32078,
+          "sha256": "cb6a7ad6ac702dd627c34b8626af5157"
+        }
+      },
+      {
+        "path": "film/voice/try/02_<take-id 2>.wav.words.json",
+        "change": "created",
+        "content": [
+          "{\"words\":[{\"w\":\"The\",\"s\":0,\"e\":0.2},{\"w\":\"barrel\",\"s\":0.2,\"e\":0.6}],\"dur\":1}",
+          "<no newline at the end>"
+        ]
+      }
+    ]
+  },
+  "promote-bad": {
+    "request": "POST /api/voice/playground/promote",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "70"
+    },
+    "framing": "length",
+    "body": {
+      "error": "itemId: Invalid input: expected string, received undefined"
+    },
+    "effects": []
+  },
+  "apply": {
+    "request": "POST /api/voice/playground/apply",
+    "status": 404,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "43"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Playground item audio not found"
+    },
+    "effects": []
+  },
+  "usage": {
+    "request": "GET /api/voice/playground/usage",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "12"
+    },
+    "framing": "length",
+    "body": {
+      "usage": []
+    }
+  },
+  "usage-add": {
+    "request": "POST /api/voice/playground/usage",
+    "status": 404,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "49"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Take unavailable; refresh the library"
+    },
+    "effects": []
+  },
+  "stars": {
+    "request": "GET /api/voice/playground/take-favorites",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "11"
+    },
+    "framing": "length",
+    "body": {
+      "uids": []
+    }
+  },
+  "star": {
+    "request": "PUT /api/voice/playground/take-favorites",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "20"
+    },
+    "framing": "length",
+    "body": {
+      "uids": [
+        "take:01"
+      ]
+    },
+    "effects": []
+  },
+  "remote": {
+    "request": "GET /api/voice/playground/remote-history",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "102"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Missing GenVoice API key. Configure GENVOICE_API_KEY or set it in Playground Key settings."
+    }
+  },
+  "remote-bad": {
+    "request": "GET /api/voice/playground/remote-history?page=x",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "40"
+    },
+    "framing": "length",
+    "body": {
+      "error": "page must be a finite number"
+    }
+  },
+  "remote-import": {
+    "request": "POST /api/voice/playground/remote-history/import",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "102"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Missing GenVoice API key. Configure GENVOICE_API_KEY or set it in Playground Key settings."
+    },
+    "effects": []
+  },
+  "audio-none": {
+    "request": "GET /api/voice/playground/audio/none.wav",
+    "status": 404,
+    "headers": {
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "0"
+    },
+    "framing": "length",
+    "body": ""
+  },
+  "srt-none": {
+    "request": "GET /api/voice/playground/srt/none.srt",
+    "status": 404,
+    "headers": {
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "0"
+    },
+    "framing": "length",
+    "body": ""
+  },
+  "clones": {
+    "request": "GET /api/voice/playground/clones",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "212"
+    },
+    "framing": "length",
+    "body": {
+      "clones": [],
+      "favoriteVoices": [
+        {
+          "id": "voice2",
+          "name": "Two",
+          "provider": "minimax",
+          "category": "saved",
+          "previewUrl": ""
+        },
+        {
+          "id": "voice1",
+          "name": "Spec Voice",
+          "provider": "elevenlabs",
+          "category": "saved",
+          "previewUrl": ""
+        }
+      ]
+    }
+  },
+  "clones-cloud": {
+    "request": "GET /api/voice/playground/clones/cloud",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "102"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Missing GenVoice API key. Configure GENVOICE_API_KEY or set it in Playground Key settings."
+    }
+  },
+  "clone-none": {
+    "request": "GET /api/voice/playground/clones/none",
+    "status": 404,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "51"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Clone not found in the selected library"
+    }
+  },
+  "clone-bad": {
+    "request": "POST /api/voice/playground/clones",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "39"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Invalid clone settings JSON"
+    },
+    "effects": []
+  },
+  "clone-no-consent": {
+    "request": "POST /api/voice/playground/clones",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "50"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Confirm permission to clone this voice"
+    },
+    "effects": []
+  },
+  "clone-adopt": {
+    "request": "POST /api/voice/playground/clones/adopt",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "69"
+    },
+    "framing": "length",
+    "body": {
+      "error": "permissionConfirmed: Confirm permission to use this voice"
+    },
+    "effects": []
+  },
+  "clone-patch": {
+    "request": "PATCH /api/voice/playground/clones/none",
+    "status": 404,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "43"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Clone not found in this library"
+    },
+    "effects": []
+  },
+  "clone-refresh": {
+    "request": "POST /api/voice/playground/clones/none/refresh",
+    "status": 404,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "43"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Clone not found in this library"
+    },
+    "effects": []
+  },
+  "clone-link": {
+    "request": "POST /api/voice/playground/clones/none/link",
+    "status": 404,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "43"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Clone not found in this library"
+    },
+    "effects": []
+  },
+  "clone-copy": {
+    "request": "POST /api/voice/playground/clones/none/copies",
+    "status": 404,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "43"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Clone not found in this library"
+    },
+    "effects": []
+  },
+  "clone-submit": {
+    "request": "POST /api/voice/playground/clones/none/submit",
+    "status": 404,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "43"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Clone not found in this library"
+    },
+    "effects": []
+  },
+  "clone-retry": {
+    "request": "POST /api/voice/playground/clones/none/retry",
+    "status": 404,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "43"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Clone not found in this library"
+    },
+    "effects": []
+  },
+  "clone-delete": {
+    "request": "DELETE /api/voice/playground/clones/none/cloud",
+    "status": 404,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "43"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Clone not found in this library"
+    },
+    "effects": []
+  },
+  "clone-source": {
+    "request": "GET /api/voice/playground/clones/none/source",
+    "status": 404,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "43"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Clone not found in this library"
+    }
+  },
+  "source": {
+    "request": "POST /api/voice/playground/sources",
+    "status": 201,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "62"
+    },
+    "framing": "length",
+    "body": {
+      "sourceFile": "src_my25z0h4_ee8bc7.wav",
+      "sourceLabel": "a.wav"
+    },
+    "effects": [
+      {
+        "path": "film/voice/playground/sources/src_my25z0h4_ee8bc7.wav",
+        "change": "created",
+        "content": {
+          "bytes": 44178,
+          "sha256": "ddb375848c5504de1dd8fe9ecd20fc9f"
+        }
+      }
+    ]
+  },
+  "source-none": {
+    "request": "POST /api/voice/playground/sources",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "32"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Choose an audio file"
+    },
+    "effects": []
+  },
+  "dub": {
+    "request": "GET /api/voice/playground/dubbing",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "11"
+    },
+    "framing": "length",
+    "body": {
+      "jobs": []
+    }
+  },
+  "dub-new": {
+    "request": "POST /api/voice/playground/dubbing",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "1315"
+    },
+    "framing": "length",
+    "body": {
+      "error": "sourceId: Invalid input: expected string, received undefined; sourceLanguage: Invalid option: expected one of \"af\"|\"ar\"|\"hy\"|\"as\"|\"az\"|\"be\"|\"bn\"|\"bs\"|\"bg\"|\"ca\"|\"ceb\"|\"ny\"|\"zh\"|\"hr\"|\"cs\"|\"da\"|\"nl\"|\"en\"|\"et\"|\"fil\"|\"fi\"|\"fr\"|\"gl\"|\"ka\"|\"de\"|\"el\"|\"gu\"|\"ha\"|\"he\"|\"hi\"|\"hu\"|\"is\"|\"id\"|\"ga\"|\"it\"|\"ja\"|\"jv\"|\"kn\"|\"kk\"|\"ky\"|\"ko\"|\"lv\"|\"ln\"|\"lt\"|\"lb\"|\"mk\"|\"ms\"|\"ml\"|\"mr\"|\"ne\"|\"no\"|\"ps\"|\"fa\"|\"pl\"|\"pt\"|\"pa\"|\"ro\"|\"ru\"|\"sr\"|\"sd\"|\"sk\"|\"sl\"|\"so\"|\"es\"|\"sw\"|\"sv\"|\"ta\"|\"te\"|\"th\"|\"tr\"|\"uk\"|\"ur\"|\"vi\"|\"cy\"|\"nn\"|\"yue\"|\"mi\"|\"tl\"; targetLanguage: Invalid option: expected one of \"af\"|\"ar\"|\"hy\"|\"as\"|\"az\"|\"be\"|\"bn\"|\"bs\"|\"bg\"|\"ca\"|\"ceb\"|\"ny\"|\"zh\"|\"hr\"|\"cs\"|\"da\"|\"nl\"|\"en\"|\"et\"|\"fil\"|\"fi\"|\"fr\"|\"gl\"|\"ka\"|\"de\"|\"el\"|\"gu\"|\"ha\"|\"he\"|\"hi\"|\"hu\"|\"is\"|\"id\"|\"ga\"|\"it\"|\"ja\"|\"jv\"|\"kn\"|\"kk\"|\"ky\"|\"ko\"|\"lv\"|\"ln\"|\"lt\"|\"lb\"|\"mk\"|\"ms\"|\"ml\"|\"mr\"|\"ne\"|\"no\"|\"ps\"|\"fa\"|\"pl\"|\"pt\"|\"pa\"|\"ro\"|\"ru\"|\"sr\"|\"sd\"|\"sk\"|\"sl\"|\"so\"|\"es\"|\"sw\"|\"sv\"|\"ta\"|\"te\"|\"th\"|\"tr\"|\"uk\"|\"ur\"|\"vi\"|\"cy\"|\"nn\"|\"yue\"; voiceId: Invalid input: expected string, received undefined"
+    },
+    "effects": []
+  },
+  "dub-cloud": {
+    "request": "GET /api/voice/playground/dubbing/cloud",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "102"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Missing GenVoice API key. Configure GENVOICE_API_KEY or set it in Playground Key settings."
+    }
+  },
+  "dub-cloud-bad": {
+    "request": "GET /api/voice/playground/dubbing/cloud?page=x",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "56"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Invalid input: expected number, received NaN"
+    }
+  },
+  "dub-import": {
+    "request": "POST /api/voice/playground/dubbing/import",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "70"
+    },
+    "framing": "length",
+    "body": {
+      "error": "taskId: Invalid input: expected string, received undefined"
+    },
+    "effects": []
+  },
+  "dub-source-bad": {
+    "request": "POST /api/voice/playground/dubbing/sources",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "70"
+    },
+    "framing": "length",
+    "body": {
+      "error": "itemId: Invalid input: expected string, received undefined"
+    },
+    "effects": []
+  },
+  "dub-source-none": {
+    "request": "GET /api/voice/playground/dubbing/sources/none",
+    "status": 404,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "36"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Dubbing source not found"
+    }
+  },
+  "dub-chunk": {
+    "request": "PUT /api/voice/playground/dubbing/sources/none/chunks/0",
+    "status": 404,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "36"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Dubbing source not found"
+    },
+    "effects": []
+  },
+  "dub-complete": {
+    "request": "POST /api/voice/playground/dubbing/sources/none/complete",
+    "status": 404,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "36"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Dubbing source not found"
+    },
+    "effects": []
+  },
+  "dub-file": {
+    "request": "GET /api/voice/playground/dubbing/sources/none/file",
+    "status": 404,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "36"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Dubbing source not found"
+    }
+  },
+  "dub-one": {
+    "request": "GET /api/voice/playground/dubbing/none",
+    "status": 404,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "49"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Dubbing job not found in this library"
+    }
+  },
+  "dub-submit": {
+    "request": "POST /api/voice/playground/dubbing/none/submit",
+    "status": 404,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "49"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Dubbing job not found in this library"
+    },
+    "effects": []
+  },
+  "dub-refresh": {
+    "request": "POST /api/voice/playground/dubbing/none/refresh",
+    "status": 404,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "49"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Dubbing job not found in this library"
+    },
+    "effects": []
+  },
+  "dub-link": {
+    "request": "POST /api/voice/playground/dubbing/none/link",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "70"
+    },
+    "framing": "length",
+    "body": {
+      "error": "taskId: Invalid input: expected string, received undefined"
+    },
+    "effects": []
+  },
+  "dub-retry": {
+    "request": "POST /api/voice/playground/dubbing/none/retry",
+    "status": 404,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "33"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Dubbing job not found"
+    },
+    "effects": []
+  },
+  "dub-delete": {
+    "request": "DELETE /api/voice/playground/dubbing/none/cloud",
+    "status": 404,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-voice-playground-project": "4cfd242e75b8ac56fac80c1cc800c1ffe5365870f0346b67d90c8d858ff244d4",
+      "date": "<http-date>",
+      "content-length": "33"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Dubbing job not found"
+    },
+    "effects": []
+  },
+  "(stop)": 0
+}

@@ -1,0 +1,187 @@
+{
+  "status": {
+    "command": "render status",
+    "exit": 0,
+    "stdout": [
+      "gpu lock: free",
+      "chunks: draft 0 (0 stamped), final 0 (0 stamped)",
+      "video: renders/draft_video.mp4 (0.1 MB)"
+    ],
+    "stderr": [],
+    "effects": [
+      {
+        "path": "film/renders/draft_video.mp4",
+        "change": "changed",
+        "content": {
+          "bytes": 58102,
+          "sha256": "c2b3ae5e9dfd38cb66e1084dcf58e376"
+        }
+      }
+    ]
+  },
+  "status-json": {
+    "command": "render status --json",
+    "exit": 0,
+    "stdout": [
+      "{",
+      "  \"film\": \"spec-film\",",
+      "  \"gpuLock\": null,",
+      "  \"gpuQueue\": 0,",
+      "  \"jobs\": [],",
+      "  \"draftChunks\": {",
+      "    \"chunks\": 0,",
+      "    \"stamped\": 0",
+      "  },",
+      "  \"finalChunks\": {",
+      "    \"chunks\": 0,",
+      "    \"stamped\": 0",
+      "  },",
+      "  \"videos\": [",
+      "    {",
+      "      \"file\": \"renders/draft_video.mp4\",",
+      "      \"bytes\": 58102,",
+      "      \"mtime\": \"<now-iso>\"",
+      "    }",
+      "  ]",
+      "}"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "captions": {
+    "command": "render captions",
+    "exit": 0,
+    "stdout": [
+      "no captions: the takes edit.json lists are not what the film's sound was made from, so they may not say what it says (bun run voice:assemble makes them match)",
+      "next: a player shows them with renders/draft_video.mp4 (the same name); bun run voice:cues lists each line at its second"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "clean-list": {
+    "command": "render clean --list",
+    "exit": 0,
+    "stdout": [
+      "nothing to clean in renders/"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "clean": {
+    "command": "render clean --json",
+    "exit": 0,
+    "stdout": [
+      "{\"ok\":true,\"removed\":[],\"bytes\":0}"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "cancel-bare": {
+    "command": "render cancel",
+    "exit": 2,
+    "stdout": [],
+    "stderr": [
+      "render cancel takes one pid: bun run render cancel <pid> (bun run render status lists them)"
+    ],
+    "effects": []
+  },
+  "cancel-none": {
+    "command": "render cancel 999999",
+    "exit": 1,
+    "stdout": [],
+    "stderr": [
+      "ERROR pid 999999 neither holds nor waits for the GPU: bun run render status lists who does"
+    ],
+    "effects": []
+  },
+  "bare": {
+    "command": "render",
+    "exit": 2,
+    "stdout": [],
+    "stderr": [
+      "which render?: bun run render stills (seconds), clip (minutes), captions, all, final (the upload) or poster (one frame at its size; --help for everything)"
+    ],
+    "effects": []
+  },
+  "word": {
+    "command": "render dance",
+    "exit": 2,
+    "stdout": [],
+    "stderr": [
+      "unknown target dance: bun run render stills (seconds), clip (minutes), captions, all, final (the upload) or poster (one frame at its size; --help for everything)"
+    ],
+    "effects": []
+  },
+  "stills-at-bad": {
+    "command": "render stills --at soon",
+    "exit": 2,
+    "stdout": [],
+    "stderr": [
+      "--at item 1 takes a heard second (65, 1:05 or 01:05.250), got \"soon\""
+    ],
+    "effects": []
+  },
+  "stills-late": {
+    "command": "render stills --at 900",
+    "exit": 2,
+    "stdout": [],
+    "stderr": [
+      "--at 900 is past the film's end: it runs 0-6.00 s heard (bun run at <second> reads the same clock)"
+    ],
+    "effects": []
+  },
+  "poster-bare": {
+    "command": "render poster",
+    "exit": 2,
+    "stdout": [],
+    "stderr": [
+      "poster takes --at <s>, the heard second to draw: bun run render poster --at 12 (--help for which option goes with which)"
+    ],
+    "effects": []
+  },
+  "json-wrong": {
+    "command": "render stills --at 1 --json",
+    "exit": 2,
+    "stdout": [],
+    "stderr": [
+      "--json is for render clip --span, render clip/final --join-spans, render stills --check probe:..., render status, or render clean"
+    ],
+    "effects": []
+  },
+  "span-bad": {
+    "command": "render clip --span 1-2",
+    "exit": 2,
+    "stdout": [],
+    "stderr": [
+      "--span takes two heard seconds, the first before the second: --span 40,44 (or --span 0:40,0:44), got 1-2"
+    ],
+    "effects": []
+  },
+  "option-bad": {
+    "command": "render clip --odd",
+    "exit": 2,
+    "stdout": [],
+    "stderr": [
+      "unknown option --odd: this command takes --list, --compare, --fresh-cache, --force, --fresh-chrome-per-chunk, --keep, --redraw, --json, --check-pops, --false-color, --no-gpu-lock, --no-lens, --with-film, --no-bake, --join-spans, --patch, --quiet, --no-warn, --stills, --reviews, --spans, --all, --at <value>, --chunks <value>, --chunk-seconds <value>, --span <value>, --minutes <value>, --inspect <value>, --views <value>, --check <value>, --entry <value>, --samples <value>, --res <value>, --crop <value>, --ref <value>, --ref-region <value>, --pops-out <value>, --ignore-bones <value>, --ignore-actors <value>, --hide <value>, --isolate <value>, --out <value>, --retries <value>, --encoder <value>, --accept-pops [value], --lab <key=value> (--help for everything)"
+    ],
+    "effects": []
+  },
+  "inspect-bad": {
+    "command": "render stills --at 1 --inspect 1,2",
+    "exit": 2,
+    "stdout": [],
+    "stderr": [
+      "--inspect takes 7 or 8 numbers px,py,pz,lx,ly,lz,fov[,roll], got 2"
+    ],
+    "effects": []
+  },
+  "join-none": {
+    "command": "render clip --join-spans",
+    "exit": 1,
+    "stdout": [],
+    "stderr": [
+      "ERROR no span_*.mp4 files found in renders"
+    ],
+    "effects": []
+  }
+}

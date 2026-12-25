@@ -228,6 +228,245 @@
 {"id":"fetch:full /api/weight","where":"app/start.ts:163"}
 {"id":"fetch:full /api/{}","where":"app/core/doc.ts:500"}
 {"id":"fetch:lite /api/compare-videos/preview{}","where":"app/lite/VideoStage.tsx:476"}
+{"id":"file:.asset.json","where":"src/audio-assets.mjs:128"}
+{"id":"file:.build-sig.json","where":"src/lite-page.mjs:212"}
+{"id":"file:.new.mp4","where":"src/film.mjs:645"}
+{"id":"file:.new.wav","where":"src/film.mjs:792"}
+{"id":"file:.new.webm","where":"src/film.mjs:693"}
+{"id":"file:.page-build-{}-{}.json","where":"src/page.mjs:1058"}
+{"id":"file:.patch-{}.mp4","where":"render.mjs:1452"}
+{"id":"file:.perf.json","where":"src/film-engine/inspect.mjs:1598"}
+{"id":"file:.render-meta.json","where":"render.mjs:1873"}
+{"id":"file:.shell-page.json","where":"src/page-film.mjs:7"}
+{"id":"file:.strip-{}-{}.jpg","where":"framecheck.mjs:539"}
+{"id":"file:.tmp.mp4","where":"src/lite-preview.mjs:17"}
+{"id":"file:.words.json","where":"src/voice.mjs:374"}
+{"id":"file:.{}.lock","where":"src/safe-fs.mjs:366"}
+{"id":"file:.{}.{}.{}.tmp.mp4","where":"render.mjs:3378"}
+{"id":"file:PEAKS.json","where":"src/sound.mjs:699"}
+{"id":"file:SOURCES.json","where":"src/audio-assets.mjs:326"}
+{"id":"file:_video.mp4","where":"src/stale.mjs:75"}
+{"id":"file:_{}.mp4","where":"render.mjs:3354"}
+{"id":"file:adjust-presets.json","where":"src/grades.mjs:15"}
+{"id":"file:adjust.json","where":"src/film-engine/r2-markers-project.mjs:948"}
+{"id":"file:archive.sqlite","where":"src/voice-playground-archive.mjs:6"}
+{"id":"file:asset-search.sqlite","where":"src/sound-kit-similar.mjs:15"}
+{"id":"file:asset_preview.jpg","where":"src/asset-preview-pure.mjs:1"}
+{"id":"file:audio-presets.json","where":"src/film-engine/r2-audio-extras.mjs:526"}
+{"id":"file:audio.json","where":"src/draft-after.mjs:94"}
+{"id":"file:audio.mp3","where":"src/voice-playground.mjs:1764"}
+{"id":"file:audition.wav","where":"src/cli-catalog.ts:4887"}
+{"id":"file:bake-dropped.jsonl","where":"src/camera-bake.ts:258"}
+{"id":"file:beats.json","where":"src/stale.mjs:32"}
+{"id":"file:bun.lock","where":"render.mjs:1840"}
+{"id":"file:cam.json","where":"checks/lighting.ts:220"}
+{"id":"file:canine-rigged.glb","where":"src/cli-catalog.ts:11875"}
+{"id":"file:canine.glb","where":"src/cli-catalog.ts:11883"}
+{"id":"file:car.glb","where":"src/cli-catalog.ts:8006"}
+{"id":"file:catalog_eval.txt","where":"src/cli-catalog.ts:11068"}
+{"id":"file:check.jpg","where":"src/cli-catalog.ts:8039"}
+{"id":"file:choices.json","where":"check.mjs:162"}
+{"id":"file:chunks.json","where":"src/film-engine/inspect.mjs:288"}
+{"id":"file:clearance.json","where":"render/clearance.ts:47"}
+{"id":"file:cli-templates.json","where":"src/cli-templates.ts:59"}
+{"id":"file:clip.wav","where":"src/audio-process.mjs:193"}
+{"id":"file:clip.webm","where":"src/audio-process.mjs:208"}
+{"id":"file:clipboard.json","where":"src/film-engine/r2-algebra-hygiene.mjs:56"}
+{"id":"file:compare_{}.png","where":"render.mjs:3115"}
+{"id":"file:compositor.html","where":"src/openfilm.mjs:269"}
+{"id":"file:contract.json","where":"src/api.mjs:1340"}
+{"id":"file:core.json","where":"src/sound-kit.mjs:37"}
+{"id":"file:cues.json","where":"src/mouth-map.mjs:157"}
+{"id":"file:cuts.json","where":"render.mjs:911"}
+{"id":"file:c{}.mp4","where":"render.mjs:2079"}
+{"id":"file:default.json","where":"src/favorites.mjs:19"}
+{"id":"file:defaults.json","where":"src/film-engine/r2-algebra-hygiene.mjs:3155"}
+{"id":"file:deleted.jsonl","where":"notes.mjs:36"}
+{"id":"file:doomed.jsonl","where":"src/cli-catalog.ts:9847"}
+{"id":"file:draft.mp4","where":"render.mjs:985"}
+{"id":"file:draft_video.mp4","where":"framecheck.mjs:71"}
+{"id":"file:duborig_{}.mp3","where":"src/voice-playground-dubbing-media.mjs:330"}
+{"id":"file:duborig_{}.mp4","where":"src/voice-playground-dubbing-media.mjs:136"}
+{"id":"file:earshot.json","where":"src/cli-catalog.ts:328"}
+{"id":"file:earshot_sheet.png","where":"src/cli-catalog.ts:4147"}
+{"id":"file:ease-templates.json","where":"src/ease-templates.mjs:11"}
+{"id":"file:edit.json","where":"check.mjs:242"}
+{"id":"file:events.jsonl","where":"src/edit-protection.mjs:358"}
+{"id":"file:export-presets.json","where":"src/film-engine/r2-markers-project.mjs:348"}
+{"id":"file:favorites.json","where":"src/favorites.mjs:23"}
+{"id":"file:film.json","where":"src/api.mjs:1341"}
+{"id":"file:final.mp4","where":"framecheck.mjs:654"}
+{"id":"file:final_video.mp4","where":"framecheck.mjs:652"}
+{"id":"file:frames_{}_{}_{}.jpg","where":"framecheck.mjs:463"}
+{"id":"file:full_voice.wav","where":"check.mjs:766"}
+{"id":"file:gallery.html","where":"src/cli-catalog.ts:4914"}
+{"id":"file:gaps.jsonl","where":"src/own-tools.mjs:5"}
+{"id":"file:gohans-gpu-render.lock","where":"src/gpu-lock.mjs:42"}
+{"id":"file:guide.wav","where":"src/cli-catalog.ts:2730"}
+{"id":"file:heightmap.png","where":"src/cli-catalog.ts:11596"}
+{"id":"file:hero-posed.glb","where":"src/cli-catalog.ts:11771"}
+{"id":"file:hero.glb","where":"src/cli-catalog.ts:11763"}
+{"id":"file:history.sqlite","where":"history.mjs:42"}
+{"id":"file:hotspot_{}.png","where":"checks/photometric-diff.ts:378"}
+{"id":"file:importmap.json","where":"src/page.mjs:137"}
+{"id":"file:index.css","where":"src/lite-page.mjs:37"}
+{"id":"file:index.html","where":"src/lite-page.mjs:211"}
+{"id":"file:index.json","where":"framecheck.mjs:598"}
+{"id":"file:items.json","where":"src/voice-playground-archive.mjs:37"}
+{"id":"file:jev-quota.json","where":"src/sound-jev-search.mjs:133"}
+{"id":"file:jev-search-history.json","where":"src/sound-jev-search.mjs:19"}
+{"id":"file:job.json","where":"src/film-engine/inspect.mjs:477"}
+{"id":"file:jobs.json","where":"render.mjs:3149"}
+{"id":"file:kit.json","where":"src/cli-catalog.ts:4783"}
+{"id":"file:knock.wav","where":"src/cli-catalog.ts:3472"}
+{"id":"file:lens.json","where":"render/lens.ts:104"}
+{"id":"file:lessons-cache.json","where":"notes.mjs:555"}
+{"id":"file:lessons-config.json","where":"src/api.mjs:850"}
+{"id":"file:lessons-inspect-cache.json","where":"src/lesson-inspector.mjs:42"}
+{"id":"file:lighting.json","where":"render/lighting.ts:138"}
+{"id":"file:lighting_fc_{}s.jpg","where":"render/lighting.ts:208"}
+{"id":"file:lighting_{}s.jpg","where":"render/lighting.ts:188"}
+{"id":"file:lights.json","where":"checks/lighting.ts:314"}
+{"id":"file:line.txt","where":"src/cli-catalog.ts:3134"}
+{"id":"file:list.txt","where":"render.mjs:3374"}
+{"id":"file:markers.json","where":"src/film-engine/r2-markers-project.mjs:981"}
+{"id":"file:mc-catalog.v1.json","where":"src/cli-runner.ts:577"}
+{"id":"file:metadata.json","where":"src/film-engine/r2-algebra-hygiene.mjs:1082"}
+{"id":"file:mix.wav","where":"src/api.mjs:1960"}
+{"id":"file:mix_dry.wav","where":"src/film.mjs:340"}
+{"id":"file:mix_small.webm","where":"src/api.mjs:1965"}
+{"id":"file:mouth.json","where":"src/mouth-map.mjs:19"}
+{"id":"file:my-voice.wav","where":"src/voice-playground-commands.ts:237"}
+{"id":"file:narration.txt","where":"src/film-engine/r2-voice-script.mjs:953"}
+{"id":"file:notes-write.sqlite","where":"src/notes.mjs:147"}
+{"id":"file:notes-{}.jsonl","where":"src/notes.mjs:194"}
+{"id":"file:notes.json","where":"src/cli-catalog.ts:11240"}
+{"id":"file:notes.jsonl","where":"notes.mjs:36"}
+{"id":"file:notices.jsonl","where":"src/edit-protection.mjs:171"}
+{"id":"file:openfilm.json","where":"help.mjs:414"}
+{"id":"file:order.json","where":"render/order.ts:53"}
+{"id":"file:order_{}_{}.png","where":"render/order.ts:47"}
+{"id":"file:original.mp4","where":"src/cli-catalog.ts:2191"}
+{"id":"file:out.mp3","where":"src/cli-catalog.ts:3141"}
+{"id":"file:out.mp4","where":"src/patch-draft.mjs:162"}
+{"id":"file:out.txt","where":"src/cli-catalog.ts:11044"}
+{"id":"file:out.wav","where":"src/cli-catalog.ts:4664"}
+{"id":"file:package.json","where":"check.mjs:130"}
+{"id":"file:packs_index.json","where":"src/cli-runner.ts:576"}
+{"id":"file:palette.json","where":"src/film-engine/r2-markers-project.mjs:157"}
+{"id":"file:part%d.mp4","where":"src/patch-draft.mjs:149"}
+{"id":"file:part0.mp4","where":"src/patch-draft.mjs:153"}
+{"id":"file:part{}.mp4","where":"src/patch-draft.mjs:155"}
+{"id":"file:peaks-cache.json","where":"src/sound.mjs:1282"}
+{"id":"file:perf.json","where":"src/film-engine/inspect.mjs:1595"}
+{"id":"file:physics.config.json","where":"src/cli-catalog.ts:11686"}
+{"id":"file:physics.json","where":"src/cli-catalog.ts:11694"}
+{"id":"file:pick_{}s_{}_{}.jpg","where":"render/pick.ts:147"}
+{"id":"file:picks.json","where":"check.mjs:1093"}
+{"id":"file:placed.json","where":"src/placed-lane.mjs:64"}
+{"id":"file:player.glb","where":"render/asset-preview.ts:96"}
+{"id":"file:pops.json","where":"render/pops.ts:369"}
+{"id":"file:poster.png","where":"src/cli-catalog.ts:5887"}
+{"id":"file:poster_{}s.jpg","where":"render.mjs:1644"}
+{"id":"file:poster_{}s.png","where":"render.mjs:1645"}
+{"id":"file:probe_{}s.json","where":"render/probe.ts:655"}
+{"id":"file:profile.json","where":"src/cli-catalog.ts:4223"}
+{"id":"file:project-notes.json","where":"src/film-engine/r2-markers-project.mjs:665"}
+{"id":"file:prop.glb","where":"src/cli-catalog.ts:8121"}
+{"id":"file:ref.mp4","where":"src/cli-catalog.ts:5487"}
+{"id":"file:reference.mp4","where":"src/cli-catalog.ts:6374"}
+{"id":"file:render-stats.json","where":"src/film-engine/inspect.mjs:1597"}
+{"id":"file:result.wav","where":"src/voice-playground-region.mjs:71"}
+{"id":"file:roar.json","where":"src/cli-catalog.ts:3716"}
+{"id":"file:section.wav","where":"src/voice-playground-region.mjs:70"}
+{"id":"file:seen-sound.json","where":"render.mjs:3520"}
+{"id":"file:shared-en.json","where":"src/voice-library.mjs:129"}
+{"id":"file:shots.json","where":"checks/lighting.ts:237"}
+{"id":"file:slot-{}.lock","where":"src/chrome-profile.mjs:216"}
+{"id":"file:sound_choices.json","where":"check.mjs:162"}
+{"id":"file:sounds.json","where":"src/cli-catalog.ts:3489"}
+{"id":"file:source.wav","where":"src/voice-playground-dubbing-media.mjs:62"}
+{"id":"file:span_{}-{}.mp4","where":"src/frame.ts:35"}
+{"id":"file:speakers.json","where":"src/film-engine/r2-voice-script.mjs:133"}
+{"id":"file:speech-jobs.sqlite","where":"src/voice-playground.mjs:149"}
+{"id":"file:stampede.wav","where":"src/cli-catalog.ts:3743"}
+{"id":"file:stamps.json","where":"render.mjs:973"}
+{"id":"file:stats.json","where":"src/film-engine/inspect.mjs:1596"}
+{"id":"file:steve.png","where":"render/asset-preview.ts:97"}
+{"id":"file:still_12s.jpg","where":"src/cli-catalog.ts:2438"}
+{"id":"file:still_{}s.jpg","where":"render.mjs:1646"}
+{"id":"file:stock.json","where":"src/cli-catalog.ts:7895"}
+{"id":"file:stretch.mp4","where":"src/patch-draft.mjs:141"}
+{"id":"file:studio-lite.json","where":"src/lite.mjs:666"}
+{"id":"file:studio-lite.log","where":"src/lite.mjs:667"}
+{"id":"file:studio.css","where":"src/lite-page.mjs:38"}
+{"id":"file:studio.json","where":"history.mjs:45"}
+{"id":"file:studio.log","where":"src/live.mjs:657"}
+{"id":"file:study.json","where":"src/ref-cuts.mjs:13"}
+{"id":"file:style.css","where":"voice-mobile/server.ts:16"}
+{"id":"file:sweep.json","where":"sweep.mjs:258"}
+{"id":"file:s{}.mp4","where":"src/join-spans.mjs:115"}
+{"id":"file:take.wav","where":"src/mouth-map.mjs:156"}
+{"id":"file:template-baseline.jpg","where":"checks/template-contract.ts:121"}
+{"id":"file:template-freeze-adjust.jpg","where":"checks/template-contract.ts:76"}
+{"id":"file:template-freeze-after-text.jpg","where":"checks/template-contract.ts:66"}
+{"id":"file:template-freeze-held.jpg","where":"checks/template-contract.ts:46"}
+{"id":"file:template-freeze-text.jpg","where":"checks/template-contract.ts:61"}
+{"id":"file:template-gap-text.jpg","where":"checks/template-contract.ts:90"}
+{"id":"file:terrain-meta.json","where":"src/cli-catalog.ts:11604"}
+{"id":"file:terrain.glb","where":"src/cli-catalog.ts:11588"}
+{"id":"file:text-presets.json","where":"src/film-engine/r2-graphics-text.mjs:126"}
+{"id":"file:text.json","where":"src/cli-catalog.ts:6655"}
+{"id":"file:text_{}.jpg","where":"render/text.ts:100"}
+{"id":"file:threshold-seam.json","where":"render/threshold-seam.ts:189"}
+{"id":"file:threshold_seam_{}_{}.png","where":"render/threshold-seam.ts:277"}
+{"id":"file:timing.json","where":"src/asset-timelines.mjs:140"}
+{"id":"file:touch_actors_{}-{}_worst.jpg","where":"render/touch.ts:289"}
+{"id":"file:tree-baked.glb","where":"src/cli-catalog.ts:11512"}
+{"id":"file:tree.glb","where":"src/cli-catalog.ts:11503"}
+{"id":"file:trials.json","where":"src/api.mjs:1332"}
+{"id":"file:vault-{}.sqlite","where":"src/sound.mjs:597"}
+{"id":"file:vault.json","where":"src/cli-runner.ts:572"}
+{"id":"file:verdicts-input.jsonl","where":"src/cli-catalog.ts:9805"}
+{"id":"file:version.srt","where":"src/voice-playground-editing.mjs:266"}
+{"id":"file:version.wav","where":"src/voice-playground-editing.mjs:265"}
+{"id":"file:video.mp4","where":"src/api.mjs:1972"}
+{"id":"file:video_small.mp4","where":"src/film.mjs:343"}
+{"id":"file:views_sheet.jpg","where":"src/cli-catalog.ts:6236"}
+{"id":"file:vo.mp3","where":"src/cli-catalog.ts:2806"}
+{"id":"file:vo.wav","where":"src/cli-catalog.ts:2814"}
+{"id":"file:vo.wav.words.json","where":"src/cli-catalog.ts:2888"}
+{"id":"file:voice-playground-config.json","where":"src/voice-playground.mjs:136"}
+{"id":"file:voice_map.json","where":"src/api.mjs:884"}
+{"id":"file:vs_{}.jpg","where":"render.mjs:3144"}
+{"id":"file:{}.connections.json","where":"src/voice-playground.mjs:210"}
+{"id":"file:{}.jpg","where":"note.mjs:274"}
+{"id":"file:{}.json","where":"check.mjs:1142"}
+{"id":"file:{}.lock","where":"src/lite-page.mjs:244"}
+{"id":"file:{}.meta.json","where":"src/voice-library.mjs:300"}
+{"id":"file:{}.mouth.json","where":"src/mouth-map.mjs:20"}
+{"id":"file:{}.mp3","where":"src/voice-map.mjs:196"}
+{"id":"file:{}.mp4","where":"src/compare-videos.mjs:267"}
+{"id":"file:{}.new.webm","where":"src/film.mjs:1314"}
+{"id":"file:{}.ref-diff.json","where":"render.mjs:2451"}
+{"id":"file:{}.review.json","where":"src/compare-videos.mjs:309"}
+{"id":"file:{}.srt","where":"src/voice-playground-dubbing-media.mjs:346"}
+{"id":"file:{}.wav","where":"src/audio-assets.mjs:126"}
+{"id":"file:{}.webm","where":"src/film.mjs:1309"}
+{"id":"file:{}.words.json","where":"src/voice-map.mjs:260"}
+{"id":"file:{}.{}.new.wav","where":"src/voice.mjs:543"}
+{"id":"file:{}.{}.tmp.mp4","where":"src/lite-preview.mjs:207"}
+{"id":"file:{}_f{}.jpg","where":"src/notes.mjs:293"}
+{"id":"file:{}_orig.mp3","where":"src/voice-playground-library.mjs:589"}
+{"id":"file:{}_orig.wav","where":"src/voice-playground-library.mjs:589"}
+{"id":"file:{}_records.json","where":"render/lab.ts:187"}
+{"id":"file:{}_r{}.jpg","where":"src/notes.mjs:298"}
+{"id":"file:{}_speed.jpg","where":"render/motion.ts:219"}
+{"id":"file:{}_trail.jpg","where":"render/motion.ts:189"}
+{"id":"file:{}_turn.jpg","where":"render/motion.ts:261"}
+{"id":"file:{}_worst.jpg","where":"render/seen.ts:408"}
+{"id":"file:{}_{}.jpg","where":"render/lab.ts:186"}
+{"id":"file:{}v{}-{}.mp4","where":"src/lite-preview.mjs:186"}
 {"id":"flag:check --json","where":"check.mjs:112"}
 {"id":"flag:check --quiet","where":"check.mjs:112"}
 {"id":"flag:check -q","where":"check.mjs:112"}
@@ -710,6 +949,15 @@
 {"id":"key:full , app/sound/CustomViewModal.tsx","where":"app/sound/CustomViewModal.tsx:214"}
 {"id":"key:full , app/sound/SoundMetaPopover.tsx","where":"app/sound/SoundMetaPopover.tsx:217"}
 {"id":"key:full -","where":"app/shell/useStudioHotkeys.ts:331"}
+{"id":"key:full --clip-length app/openfilm/PageProperties.tsx","where":"app/openfilm/PageProperties.tsx:35"}
+{"id":"key:full 1 app/sound/LibraryVotePane.tsx","where":"app/sound/LibraryVotePane.tsx:459"}
+{"id":"key:full 1 app/sound/SoundKitWorkbench.tsx","where":"app/sound/SoundKitWorkbench.tsx:1206"}
+{"id":"key:full 2 app/sound/LibraryVotePane.tsx","where":"app/sound/LibraryVotePane.tsx:459"}
+{"id":"key:full 2 app/sound/SoundKitWorkbench.tsx","where":"app/sound/SoundKitWorkbench.tsx:1206"}
+{"id":"key:full 3 app/sound/LibraryVotePane.tsx","where":"app/sound/LibraryVotePane.tsx:459"}
+{"id":"key:full 3 app/sound/SoundKitWorkbench.tsx","where":"app/sound/SoundKitWorkbench.tsx:1206"}
+{"id":"key:full 4 app/sound/LibraryVotePane.tsx","where":"app/sound/LibraryVotePane.tsx:459"}
+{"id":"key:full 4 app/sound/SoundKitWorkbench.tsx","where":"app/sound/SoundKitWorkbench.tsx:1206"}
 {"id":"key:full =","where":"app/shell/useStudioHotkeys.ts:330"}
 {"id":"key:full A","where":"app/shell/useStudioHotkeys.ts:227"}
 {"id":"key:full Alt+ArrowLeft","where":"app/shell/useStudioHotkeys.ts:392"}
@@ -729,12 +977,15 @@
 {"id":"key:full ArrowDown app/objects/PropModelPreview.tsx","where":"app/objects/PropModelPreview.tsx:132"}
 {"id":"key:full ArrowDown app/picture/FilmView.tsx","where":"app/picture/FilmView.tsx:112"}
 {"id":"key:full ArrowDown app/shell/Transport.tsx","where":"app/shell/Transport.tsx:295"}
+{"id":"key:full ArrowDown app/sound/LibraryVotePane.tsx","where":"app/sound/LibraryVotePane.tsx:480"}
+{"id":"key:full ArrowDown app/sound/SoundKitWorkbench.tsx","where":"app/sound/SoundKitWorkbench.tsx:1220"}
 {"id":"key:full ArrowDown app/timeline/SpeedCurve.tsx","where":"app/timeline/SpeedCurve.tsx:329"}
 {"id":"key:full ArrowLeft","where":"app/shell/useStudioHotkeys.ts:201"}
 {"id":"key:full ArrowLeft app/camera/ColorAdjust.tsx","where":"app/camera/ColorAdjust.tsx:72"}
 {"id":"key:full ArrowLeft app/camera/WheelsAdjust.tsx","where":"app/camera/WheelsAdjust.tsx:115"}
+{"id":"key:full ArrowLeft app/components/Tabs.tsx","where":"app/components/Tabs.tsx:294"}
 {"id":"key:full ArrowLeft app/components/inspector.tsx","where":"app/components/inspector.tsx:406"}
-{"id":"key:full ArrowLeft app/lessons/LessonsPanel.tsx","where":"app/lessons/LessonsPanel.tsx:507"}
+{"id":"key:full ArrowLeft app/lessons/LessonsPanel.tsx","where":"app/lessons/LessonsPanel.tsx:55"}
 {"id":"key:full ArrowLeft app/notes/NoteInsightViews.tsx","where":"app/notes/NoteInsightViews.tsx:167"}
 {"id":"key:full ArrowLeft app/notes/PinTools.tsx","where":"app/notes/PinTools.tsx:35"}
 {"id":"key:full ArrowLeft app/notes/RefSketch.tsx","where":"app/notes/RefSketch.tsx:141"}
@@ -747,11 +998,13 @@
 {"id":"key:full ArrowLeft app/sound/SoundKitCategoryNav.tsx","where":"app/sound/SoundKitCategoryNav.tsx:288"}
 {"id":"key:full ArrowLeft app/sound/SoundKitWorkbench.tsx","where":"app/sound/SoundKitWorkbench.tsx:1130"}
 {"id":"key:full ArrowLeft app/sound/SoundPanel.tsx","where":"app/sound/SoundPanel.tsx:1325"}
+{"id":"key:full ArrowLeft app/sound/voice-playground-view.ts","where":"app/sound/voice-playground-view.ts:958"}
 {"id":"key:full ArrowRight","where":"app/shell/useStudioHotkeys.ts:205"}
 {"id":"key:full ArrowRight app/camera/ColorAdjust.tsx","where":"app/camera/ColorAdjust.tsx:72"}
 {"id":"key:full ArrowRight app/camera/WheelsAdjust.tsx","where":"app/camera/WheelsAdjust.tsx:115"}
+{"id":"key:full ArrowRight app/components/Tabs.tsx","where":"app/components/Tabs.tsx:294"}
 {"id":"key:full ArrowRight app/components/inspector.tsx","where":"app/components/inspector.tsx:406"}
-{"id":"key:full ArrowRight app/lessons/LessonsPanel.tsx","where":"app/lessons/LessonsPanel.tsx:541"}
+{"id":"key:full ArrowRight app/lessons/LessonsPanel.tsx","where":"app/lessons/LessonsPanel.tsx:55"}
 {"id":"key:full ArrowRight app/notes/NoteInsightViews.tsx","where":"app/notes/NoteInsightViews.tsx:163"}
 {"id":"key:full ArrowRight app/notes/PinTools.tsx","where":"app/notes/PinTools.tsx:35"}
 {"id":"key:full ArrowRight app/notes/RefSketch.tsx","where":"app/notes/RefSketch.tsx:139"}
@@ -764,6 +1017,7 @@
 {"id":"key:full ArrowRight app/sound/SoundKitCategoryNav.tsx","where":"app/sound/SoundKitCategoryNav.tsx:288"}
 {"id":"key:full ArrowRight app/sound/SoundKitWorkbench.tsx","where":"app/sound/SoundKitWorkbench.tsx:1130"}
 {"id":"key:full ArrowRight app/sound/SoundPanel.tsx","where":"app/sound/SoundPanel.tsx:1324"}
+{"id":"key:full ArrowRight app/sound/voice-playground-view.ts","where":"app/sound/voice-playground-view.ts:957"}
 {"id":"key:full ArrowUp","where":"app/shell/useStudioHotkeys.ts:54"}
 {"id":"key:full ArrowUp app/camera/ColorAdjust.tsx","where":"app/camera/ColorAdjust.tsx:278"}
 {"id":"key:full ArrowUp app/camera/WheelsAdjust.tsx","where":"app/camera/WheelsAdjust.tsx:116"}
@@ -776,7 +1030,9 @@
 {"id":"key:full ArrowUp app/objects/PropModelPreview.tsx","where":"app/objects/PropModelPreview.tsx:131"}
 {"id":"key:full ArrowUp app/picture/FilmView.tsx","where":"app/picture/FilmView.tsx:109"}
 {"id":"key:full ArrowUp app/shell/Transport.tsx","where":"app/shell/Transport.tsx:293"}
-{"id":"key:full ArrowUp app/timeline/SpeedCurve.tsx","where":"app/timeline/SpeedCurve.tsx:329"}
+{"id":"key:full ArrowUp app/sound/LibraryVotePane.tsx","where":"app/sound/LibraryVotePane.tsx:480"}
+{"id":"key:full ArrowUp app/sound/SoundKitWorkbench.tsx","where":"app/sound/SoundKitWorkbench.tsx:1220"}
+{"id":"key:full ArrowUp app/timeline/SpeedCurve.tsx","where":"app/timeline/SpeedCurve.tsx:48"}
 {"id":"key:full B","where":"app/shell/useStudioHotkeys.ts:224"}
 {"id":"key:full BUSY app/cli/cli-store.ts","where":"app/cli/cli-store.ts:668"}
 {"id":"key:full Backslash app/picture/Stage.tsx","where":"app/picture/Stage.tsx:251"}
@@ -794,6 +1050,7 @@
 {"id":"key:full End","where":"app/shell/useStudioHotkeys.ts:213"}
 {"id":"key:full End app/camera/WheelsAdjust.tsx","where":"app/camera/WheelsAdjust.tsx:117"}
 {"id":"key:full End app/components/Splitter.tsx","where":"app/components/Splitter.tsx:151"}
+{"id":"key:full End app/components/Tabs.tsx","where":"app/components/Tabs.tsx:294"}
 {"id":"key:full End app/notes/NoteGridViews.tsx","where":"app/notes/NoteGridViews.tsx:890"}
 {"id":"key:full End app/notes/NoteInsightViews.tsx","where":"app/notes/NoteInsightViews.tsx:759"}
 {"id":"key:full End app/shell/PhoneBar.tsx","where":"app/shell/PhoneBar.tsx:132"}
@@ -802,6 +1059,7 @@
 {"id":"key:full End app/sound/SoundKitCategoryNav.tsx","where":"app/sound/SoundKitCategoryNav.tsx:288"}
 {"id":"key:full End app/sound/SoundKitWorkbench.tsx","where":"app/sound/SoundKitWorkbench.tsx:1130"}
 {"id":"key:full End app/sound/SoundPanel.tsx","where":"app/sound/SoundPanel.tsx:1327"}
+{"id":"key:full End app/sound/voice-playground-view.ts","where":"app/sound/voice-playground-view.ts:960"}
 {"id":"key:full English app/sound/voice-playground-view.ts","where":"app/sound/voice-playground-view.ts:470"}
 {"id":"key:full Enter app/camera/CamPanel.tsx","where":"app/camera/CamPanel.tsx:136"}
 {"id":"key:full Enter app/camera/CameraGraph.tsx","where":"app/camera/CameraGraph.tsx:315"}
@@ -829,6 +1087,7 @@
 {"id":"key:full Enter app/sound/VoicePlaygroundComposer.tsx","where":"app/sound/VoicePlaygroundComposer.tsx:1020"}
 {"id":"key:full Enter app/sound/VoicePlaygroundInspector.tsx","where":"app/sound/VoicePlaygroundInspector.tsx:768"}
 {"id":"key:full Enter app/sound/VoicePlaygroundVoicePicker.tsx","where":"app/sound/VoicePlaygroundVoicePicker.tsx:589"}
+{"id":"key:full Enter app/sound/sound-kit-view.ts","where":"app/sound/sound-kit-view.ts:1030"}
 {"id":"key:full Enter app/text/inline-editor.tsx","where":"app/text/inline-editor.tsx:43"}
 {"id":"key:full Enter app/timeline/ContextSpeedSection.tsx","where":"app/timeline/ContextSpeedSection.tsx:322"}
 {"id":"key:full Enter app/timeline/SpeedCurve.tsx","where":"app/timeline/SpeedCurve.tsx:376"}
@@ -864,7 +1123,8 @@
 {"id":"key:full Escape app/picture/pointer.ts","where":"app/picture/pointer.ts:393"}
 {"id":"key:full Escape app/shell/Settings.tsx","where":"app/shell/Settings.tsx:939"}
 {"id":"key:full Escape app/sound/AudioSpeed.tsx","where":"app/sound/AudioSpeed.tsx:88"}
-{"id":"key:full Escape app/sound/SoundKitWorkbench.tsx","where":"app/sound/SoundKitWorkbench.tsx:1369"}
+{"id":"key:full Escape app/sound/LibraryVotePane.tsx","where":"app/sound/LibraryVotePane.tsx:446"}
+{"id":"key:full Escape app/sound/SoundKitWorkbench.tsx","where":"app/sound/SoundKitWorkbench.tsx:1193"}
 {"id":"key:full Escape app/sound/SoundMetaPopover.tsx","where":"app/sound/SoundMetaPopover.tsx:82"}
 {"id":"key:full Escape app/sound/SoundPanel.tsx","where":"app/sound/SoundPanel.tsx:1265"}
 {"id":"key:full Escape app/sound/TrackHeads.tsx","where":"app/sound/TrackHeads.tsx:160"}
@@ -883,6 +1143,7 @@
 {"id":"key:full Home","where":"app/shell/useStudioHotkeys.ts:212"}
 {"id":"key:full Home app/camera/WheelsAdjust.tsx","where":"app/camera/WheelsAdjust.tsx:117"}
 {"id":"key:full Home app/components/Splitter.tsx","where":"app/components/Splitter.tsx:150"}
+{"id":"key:full Home app/components/Tabs.tsx","where":"app/components/Tabs.tsx:294"}
 {"id":"key:full Home app/notes/NoteGridViews.tsx","where":"app/notes/NoteGridViews.tsx:890"}
 {"id":"key:full Home app/notes/NoteInsightViews.tsx","where":"app/notes/NoteInsightViews.tsx:757"}
 {"id":"key:full Home app/picture/FilmView.tsx","where":"app/picture/FilmView.tsx:115"}
@@ -892,6 +1153,7 @@
 {"id":"key:full Home app/sound/SoundKitCategoryNav.tsx","where":"app/sound/SoundKitCategoryNav.tsx:288"}
 {"id":"key:full Home app/sound/SoundKitWorkbench.tsx","where":"app/sound/SoundKitWorkbench.tsx:1130"}
 {"id":"key:full Home app/sound/SoundPanel.tsx","where":"app/sound/SoundPanel.tsx:1326"}
+{"id":"key:full Home app/sound/voice-playground-view.ts","where":"app/sound/voice-playground-view.ts:959"}
 {"id":"key:full I","where":"app/shell/useStudioHotkeys.ts:304"}
 {"id":"key:full J","where":"app/shell/useStudioHotkeys.ts:373"}
 {"id":"key:full K","where":"app/shell/useStudioHotkeys.ts:374"}
@@ -939,30 +1201,93 @@
 {"id":"key:full W","where":"app/shell/useStudioHotkeys.ts:234"}
 {"id":"key:full [","where":"app/shell/useStudioHotkeys.ts:239"}
 {"id":"key:full ]","where":"app/shell/useStudioHotkeys.ts:248"}
+{"id":"key:full __proto__ app/sound/voice-playground-client.ts","where":"app/sound/voice-playground-client.ts:1730"}
+{"id":"key:full a app/cli/hotkeys.ts","where":"app/cli/hotkeys.ts:35"}
+{"id":"key:full a app/sound/LibraryVotePane.tsx","where":"app/sound/LibraryVotePane.tsx:523"}
+{"id":"key:full a app/sound/SoundKitWorkbench.tsx","where":"app/sound/SoundKitWorkbench.tsx:1263"}
+{"id":"key:full age app/sound/voice-playground-view.ts","where":"app/sound/voice-playground-view.ts:1471"}
 {"id":"key:full app/camera/CameraGraph.tsx","where":"app/camera/CameraGraph.tsx:315"}
 {"id":"key:full app/picture/Compare.tsx","where":"app/picture/Compare.tsx:192"}
+{"id":"key:full app/sound/LibraryVotePane.tsx","where":"app/sound/LibraryVotePane.tsx:492"}
+{"id":"key:full app/sound/SoundKitWorkbench.tsx","where":"app/sound/SoundKitWorkbench.tsx:1232"}
+{"id":"key:full app/sound/sound-kit-view.ts","where":"app/sound/sound-kit-view.ts:1031"}
 {"id":"key:full app/timeline/SpeedCurve.tsx","where":"app/timeline/SpeedCurve.tsx:376"}
 {"id":"key:full asking app/notes/NoteInsightViews.tsx","where":"app/notes/NoteInsightViews.tsx:612"}
 {"id":"key:full asking app/shell/Side.tsx","where":"app/shell/Side.tsx:282"}
+{"id":"key:full c app/cli/hotkeys.ts","where":"app/cli/hotkeys.ts:35"}
+{"id":"key:full category app/sound/VoicePlaygroundVoicePicker.tsx","where":"app/sound/VoicePlaygroundVoicePicker.tsx:815"}
+{"id":"key:full constructor app/sound/voice-playground-client.ts","where":"app/sound/voice-playground-client.ts:1731"}
+{"id":"key:full created app/notes/NoteGridViews.tsx","where":"app/notes/NoteGridViews.tsx:1175"}
 {"id":"key:full en app/sound/voice-playground-view.ts","where":"app/sound/voice-playground-view.ts:470"}
+{"id":"key:full fadeIn app/sound/lanes.ts","where":"app/sound/lanes.ts:1061"}
+{"id":"key:full g app/notes/feedback.ts","where":"app/notes/feedback.ts:40"}
 {"id":"key:full invalid_type app/lessons/InspectorSettings.tsx","where":"app/lessons/InspectorSettings.tsx:287"}
+{"id":"key:full jobs app/sound/VoicePlaygroundSidebar.tsx","where":"app/sound/VoicePlaygroundSidebar.tsx:191"}
+{"id":"key:full k app/sound/LibraryVotePane.tsx","where":"app/sound/LibraryVotePane.tsx:503"}
+{"id":"key:full k app/sound/SoundKitWorkbench.tsx","where":"app/sound/SoundKitWorkbench.tsx:1243"}
+{"id":"key:full length app/sound/SoundPanel.tsx","where":"app/sound/SoundPanel.tsx:836"}
+{"id":"key:full length app/sound/sound.ts","where":"app/sound/sound.ts:1458"}
+{"id":"key:full order app/notes/note-filter.ts","where":"app/notes/note-filter.ts:80"}
+{"id":"key:full original app/sound/VoiceDubbingJobs.tsx","where":"app/sound/VoiceDubbingJobs.tsx:202"}
+{"id":"key:full p app/sound/LibraryVotePane.tsx","where":"app/sound/LibraryVotePane.tsx:509"}
+{"id":"key:full p app/sound/SoundKitWorkbench.tsx","where":"app/sound/SoundKitWorkbench.tsx:1249"}
+{"id":"key:full pan app/sound/SoundPanel.tsx","where":"app/sound/SoundPanel.tsx:862"}
+{"id":"key:full pan app/sound/sound.ts","where":"app/sound/sound.ts:1464"}
+{"id":"key:full prototype app/sound/voice-playground-client.ts","where":"app/sound/voice-playground-client.ts:1732"}
+{"id":"key:full recordings app/sound/VoicePlaygroundSidebar.tsx","where":"app/sound/VoicePlaygroundSidebar.tsx:192"}
+{"id":"key:full s app/sound/LibraryVotePane.tsx","where":"app/sound/LibraryVotePane.tsx:530"}
+{"id":"key:full s app/sound/SoundKitWorkbench.tsx","where":"app/sound/SoundKitWorkbench.tsx:1271"}
+{"id":"key:full scale app/openfilm/PageInspector.tsx","where":"app/openfilm/PageInspector.tsx:99"}
+{"id":"key:full shot app/notes/note-views-model.ts","where":"app/notes/note-views-model.ts:142"}
 {"id":"key:full spendCap app/lessons/InspectorSettings.tsx","where":"app/lessons/InspectorSettings.tsx:385"}
-{"id":"key:full status:asking app/notes/NoteInsightViews.tsx","where":"app/notes/NoteInsightViews.tsx:1321"}
-{"id":"key:full status:check app/notes/NoteInsightViews.tsx","where":"app/notes/NoteInsightViews.tsx:1319"}
-{"id":"key:full status:open app/notes/NoteInsightViews.tsx","where":"app/notes/NoteInsightViews.tsx:1323"}
+{"id":"key:full status app/notes/note-views-model.ts","where":"app/notes/note-views-model.ts:141"}
+{"id":"key:full status:asking app/notes/NoteInsightViews.tsx","where":"app/notes/NoteInsightViews.tsx:1287"}
+{"id":"key:full status:check app/notes/NoteInsightViews.tsx","where":"app/notes/NoteInsightViews.tsx:1286"}
+{"id":"key:full status:done app/notes/NoteInsightViews.tsx","where":"app/notes/NoteInsightViews.tsx:1289"}
+{"id":"key:full status:open app/notes/NoteInsightViews.tsx","where":"app/notes/NoteInsightViews.tsx:1288"}
 {"id":"key:full string app/cli/client.ts","where":"app/cli/client.ts:68"}
+{"id":"key:full text app/notes/note-views-model.ts","where":"app/notes/note-views-model.ts:143"}
+{"id":"key:full time app/notes/note-views-model.ts","where":"app/notes/note-views-model.ts:140"}
+{"id":"key:full to app/sound/sound.ts","where":"app/sound/sound.ts:1458"}
 {"id":"key:full too_big app/lessons/InspectorSettings.tsx","where":"app/lessons/InspectorSettings.tsx:293"}
 {"id":"key:full too_small app/lessons/InspectorSettings.tsx","where":"app/lessons/InspectorSettings.tsx:291"}
+{"id":"key:full topics app/notes/note-filter.ts","where":"app/notes/note-filter.ts:80"}
+{"id":"key:full track app/openfilm/Library.tsx","where":"app/openfilm/Library.tsx:239"}
+{"id":"key:full translate app/openfilm/PageInspector.tsx","where":"app/openfilm/PageInspector.tsx:99"}
 {"id":"key:full unsentEdits app/notes/notes.ts","where":"app/notes/notes.ts:457"}
 {"id":"key:full unsentNotes app/notes/notes.ts","where":"app/notes/notes.ts:456"}
+{"id":"key:full useCase app/sound/voice-playground-view.ts","where":"app/sound/voice-playground-view.ts:1471"}
+{"id":"key:full v app/cli/hotkeys.ts","where":"app/cli/hotkeys.ts:35"}
+{"id":"key:full v app/sound/LibraryVotePane.tsx","where":"app/sound/LibraryVotePane.tsx:471"}
+{"id":"key:full within app/notes/NoteFilterFields.tsx","where":"app/notes/NoteFilterFields.tsx:194"}
+{"id":"key:full within app/notes/note-filter.ts","where":"app/notes/note-filter.ts:80"}
+{"id":"key:full x app/cli/hotkeys.ts","where":"app/cli/hotkeys.ts:35"}
+{"id":"key:full x app/sound/LibraryVotePane.tsx","where":"app/sound/LibraryVotePane.tsx:517"}
+{"id":"key:full x app/sound/SoundKitWorkbench.tsx","where":"app/sound/SoundKitWorkbench.tsx:1257"}
+{"id":"key:lite , app/lite/hotkeys.ts","where":"app/lite/hotkeys.ts:189"}
+{"id":"key:lite . app/lite/hotkeys.ts","where":"app/lite/hotkeys.ts:194"}
+{"id":"key:lite ArrowLeft app/lite/hotkeys.ts","where":"app/lite/hotkeys.ts:175"}
+{"id":"key:lite ArrowRight app/lite/hotkeys.ts","where":"app/lite/hotkeys.ts:182"}
 {"id":"key:lite End app/lite/ScrubBar.tsx","where":"app/lite/ScrubBar.tsx:243"}
+{"id":"key:lite End app/lite/hotkeys.ts","where":"app/lite/hotkeys.ts:215"}
 {"id":"key:lite Enter app/lite/ComposeDock.tsx","where":"app/lite/ComposeDock.tsx:325"}
 {"id":"key:lite Enter app/lite/NoteCardParts.tsx","where":"app/lite/NoteCardParts.tsx:923"}
 {"id":"key:lite Escape app/lite/ComposeDock.tsx","where":"app/lite/ComposeDock.tsx:212"}
 {"id":"key:lite Escape app/lite/NoteCardParts.tsx","where":"app/lite/NoteCardParts.tsx:926"}
 {"id":"key:lite Escape app/lite/hotkeys.ts","where":"app/lite/hotkeys.ts:123"}
 {"id":"key:lite Home app/lite/ScrubBar.tsx","where":"app/lite/ScrubBar.tsx:242"}
+{"id":"key:lite Home app/lite/hotkeys.ts","where":"app/lite/hotkeys.ts:209"}
 {"id":"key:lite Shift app/lite/ComposeDock.tsx","where":"app/lite/ComposeDock.tsx:322"}
+{"id":"key:lite [ app/lite/hotkeys.ts","where":"app/lite/hotkeys.ts:241"}
+{"id":"key:lite ] app/lite/hotkeys.ts","where":"app/lite/hotkeys.ts:246"}
+{"id":"key:lite app/lite/hotkeys.ts","where":"app/lite/hotkeys.ts:164"}
+{"id":"key:lite d app/lite/hotkeys.ts","where":"app/lite/hotkeys.ts:231"}
+{"id":"key:lite j app/lite/hotkeys.ts","where":"app/lite/hotkeys.ts:199"}
+{"id":"key:lite k app/lite/hotkeys.ts","where":"app/lite/hotkeys.ts:170"}
+{"id":"key:lite l app/lite/hotkeys.ts","where":"app/lite/hotkeys.ts:204"}
+{"id":"key:lite m app/lite/hotkeys.ts","where":"app/lite/hotkeys.ts:221"}
+{"id":"key:lite n app/lite/hotkeys.ts","where":"app/lite/hotkeys.ts:226"}
+{"id":"key:lite r app/lite/hotkeys.ts","where":"app/lite/hotkeys.ts:236"}
 {"id":"label:full $0.00 (free quota)","where":"app/sound/JevSearchModal.tsx:102"}
 {"id":"label:full % reported","where":"app/sound/VoiceDubbingJobs.tsx:235"}
 {"id":"label:full % wet)","where":"app/sound/SpatialInspector.tsx:229"}

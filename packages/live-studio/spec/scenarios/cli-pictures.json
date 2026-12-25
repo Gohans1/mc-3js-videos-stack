@@ -1,0 +1,29 @@
+{
+  "name": "cli-pictures",
+  "server": "none",
+  "about": "The commands that measure pictures and videos: qc, framecheck and sweep.",
+  "steps": [
+    {"id": "box", "run": ["qc", "box", "assets/public/img/card.png", "1,1,4,4"]},
+    {"id": "box-norm", "run": ["qc", "box", "assets/public/img/card.png", "0,0,0.5,0.5", "--norm", "--json"]},
+    {"id": "box-bad", "run": ["qc", "box", "assets/public/img/card.png", "1,1"]},
+    {"id": "compare", "run": ["qc", "compare", "assets/public/img/card.png", "notes/img/n1abc.jpg", "--threshold", "10", "--json"]},
+    {"id": "compare-out", "run": ["qc", "compare", "assets/public/img/card.png", "assets/public/img/card.png", "--out", "renders/same.png"]},
+    {"id": "vs", "run": ["qc", "vs", "references/ref_clip.mp4", "assets/public/img/card.png", "--at", "0.5", "--region", "0,0,0.5,0.5", "--out", "renders/vs.png"]},
+    {"id": "vs-batch", "write": [{"path": "tools/batch.json", "json": {"video": "references/ref_clip.mp4", "jobs": [{"image": "assets/public/img/card.png", "at": 0.5}]}}], "run": ["qc", "vs", "--batch", "tools/batch.json", "--json"]},
+    {"id": "vs-strip", "run": ["qc", "vs", "references/ref_clip.mp4", "assets/public/img/card.png", "--at", "0.5", "--picture-height", "30", "--json"]},
+    {"id": "motion", "run": ["qc", "motion"]},
+    {"id": "motion-part", "run": ["qc", "motion", "--cam", "src/timeline/cam.json", "--from", "0", "--to", "2", "--json"]},
+    {"id": "lighting", "run": ["qc", "lighting", "renders/draft_video.mp4", "--fps", "2", "--cuts", "3", "--strict"]},
+    {"id": "lighting-image", "run": ["qc", "lighting", "assets/public/img/card.png", "--picture-height", "30", "--json"]},
+    {"id": "video", "write": [{"path": "renders/draft_video.mp4", "spec": "fixture/film/renders/draft_video.mp4"}], "timeout_ms": 200000, "run": ["qc", "renders/draft_video.mp4", "--checks", "probe,sync,look", "--json"]},
+    {"id": "video-strict", "run": ["qc", "renders/draft_video.mp4", "--checks", "probe", "--strict"]},
+    {"id": "video-check-bad", "run": ["qc", "renders/draft_video.mp4", "--checks", "odd"]},
+    {"id": "video-none", "run": ["qc", "renders/none.mp4"]},
+    {"id": "framecheck", "write": [{"path": "renders/draft_video.mp4", "spec": "fixture/film/renders/draft_video.mp4"}], "run": ["framecheck", "renders/draft_video.mp4", "--json", "--out", "renders/fc"]},
+    {"id": "framecheck-vs", "run": ["framecheck", "renders/draft_video.mp4", "--vs", "references/ref_clip.mp4", "--start", "1", "--out", "renders/fc2"]},
+    {"id": "framecheck-out-bad", "run": ["framecheck", "renders/draft_video.mp4", "--out", "../out"]},
+    {"id": "sweep", "write": [{"path": "renders/draft_video.mp4", "spec": "fixture/film/renders/draft_video.mp4"}], "run": ["sweep"]},
+    {"id": "sweep-json", "run": ["sweep", "renders/draft_video.mp4", "--json"]},
+    {"id": "sweep-none", "run": ["sweep", "renders/none.mp4"]}
+  ]
+}

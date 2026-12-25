@@ -1,0 +1,14 @@
+{
+  "name": "ui-lite-notes",
+  "server": "lite",
+  "about": "Writing, editing and deleting a note in lite with mouse and keys, with the files it changes.",
+  "steps": [
+    {"id": "open", "page": {"path": "/"}, "act": [{"wait_for": {"role": "slider", "name": "Playhead", "says": "valuemax=4"}}], "look": {}},
+    {"id": "write", "act": [{"press": "n"}, {"text": "The floor flickers"}], "look": {}, "shot": "write"},
+    {"id": "save", "settle_ms": 4000, "act": [{"press": "Enter"}, {"pause": 800}], "look": {}, "shot": "saved"},
+    {"id": "edit", "act": [{"click": {"role": "button", "name": "Edit note*"}}], "look": {}},
+    {"id": "edit-save", "act": [{"text": " badly"}, {"press": "Enter"}, {"pause": 800}], "look": {}},
+    {"id": "delete", "act": [{"click": {"role": "button", "name": "Delete note*"}}, {"pause": 800}], "look": {}, "shot": "deleted"},
+    {"id": "draw", "act": [{"press": "d"}], "look": {}}
+  ]
+}

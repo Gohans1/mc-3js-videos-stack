@@ -1,0 +1,1948 @@
+{
+  "film": {
+    "request": "GET /api/film.json",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"4a845faabbe66213\"",
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "328"
+    },
+    "framing": "length",
+    "body": {
+      "name": "spec-film",
+      "ratio": "16:9",
+      "video": true,
+      "project": "<film>",
+      "port": ":<full port>",
+      "has": {
+        "cam": true,
+        "lights": true,
+        "shots": true,
+        "text": true,
+        "adjustment": true,
+        "timing": true,
+        "keys": true,
+        "sound": true,
+        "voice": true,
+        "voiceMap": false,
+        "trials": false,
+        "choices": false,
+        "mix": true
+      }
+    }
+  },
+  "contract": {
+    "request": "GET /api/contract.json",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"6208190b01224325\"",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "12"
+    },
+    "framing": "length",
+    "body": {
+      "files": []
+    }
+  },
+  "ports": {
+    "request": "GET /api/ports",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "<int>"
+    },
+    "framing": "length",
+    "body": {
+      "scannedAt": "<now-ms>",
+      "currentPort": ":<full port>",
+      "studios": [
+        {
+          "id": "<int>:4811",
+          "port": ":<full port>",
+          "pid": "<int>",
+          "current": true,
+          "film": "spec-film",
+          "ratio": "16:9",
+          "project": "<film>",
+          "worktree": null,
+          "matchConfidence": "unknown",
+          "candidateWorktrees": [],
+          "localUrl": "http://localhost:<full port>",
+          "tailscale": [],
+          "notes": {
+            "open": 1,
+            "check": 1,
+            "done": 1,
+            "total": 3
+          },
+          "status": "ready"
+        }
+      ],
+      "tailscale": {
+        "available": true,
+        "error": null,
+        "unmatched": []
+      },
+      "worktrees": [],
+      "warnings": [
+        "Git worktree scan failed: fatal: not a git repository (or any of the parent directories): .git"
+      ]
+    }
+  },
+  "activity": {
+    "request": "GET /api/activity",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "66"
+    },
+    "framing": "length",
+    "body": {
+      "boot": "<now-ms>",
+      "now": "<now-ms>",
+      "lines": [],
+      "running": []
+    }
+  },
+  "shots": {
+    "request": "GET /api/shots.json",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"c2d60ac0549a514b\"",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "34"
+    },
+    "framing": "length",
+    "body": [
+      "Create freely",
+      "Adjust by hand"
+    ]
+  },
+  "trials": {
+    "request": "GET /api/trials.json",
+    "status": 404,
+    "headers": {
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "0"
+    },
+    "framing": "length",
+    "body": ""
+  },
+  "choices": {
+    "request": "GET /api/choices.json",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"23f97c9dcdd6350b\"",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "2"
+    },
+    "framing": "length",
+    "body": {}
+  },
+  "edit": {
+    "request": "GET /api/edit.json",
+    "status": 200,
+    "headers": {
+      "etag": "\"KT5XEzeCm-PNprF2HNQM6g\"",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "vary": "accept-encoding",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "254"
+    },
+    "framing": "length",
+    "body": {
+      "end": 6,
+      "voice": {
+        "edits": {},
+        "warp": [],
+        "lines": [
+          [
+            0.2,
+            1.2
+          ],
+          [
+            2,
+            3
+          ]
+        ]
+      },
+      "takes": [
+        {
+          "id": "01",
+          "text": "The barrel sits in the sun.",
+          "t": 0.2,
+          "voice": "spec-voice"
+        },
+        {
+          "id": "02",
+          "text": "Then it falls over.",
+          "t": 2
+        }
+      ],
+      "beats": {}
+    }
+  },
+  "edit-short": {
+    "request": "GET /edit.json",
+    "status": 200,
+    "headers": {
+      "etag": "\"KT5XEzeCm-PNprF2HNQM6g\"",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "vary": "accept-encoding",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "254"
+    },
+    "framing": "length",
+    "body": {
+      "end": 6,
+      "voice": {
+        "edits": {},
+        "warp": [],
+        "lines": [
+          [
+            0.2,
+            1.2
+          ],
+          [
+            2,
+            3
+          ]
+        ]
+      },
+      "takes": [
+        {
+          "id": "01",
+          "text": "The barrel sits in the sun.",
+          "t": 0.2,
+          "voice": "spec-voice"
+        },
+        {
+          "id": "02",
+          "text": "Then it falls over.",
+          "t": 2
+        }
+      ],
+      "beats": {}
+    }
+  },
+  "voice-map": {
+    "request": "GET /api/voice_map.json",
+    "status": 404,
+    "headers": {
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "0"
+    },
+    "framing": "length",
+    "body": ""
+  },
+  "voice": {
+    "request": "GET /api/voice",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"975e9c816423629\"",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "303"
+    },
+    "framing": "length",
+    "body": {
+      "narration": true,
+      "takes": [
+        {
+          "id": "01",
+          "text": "The barrel sits in the sun.",
+          "t": 0.2,
+          "voice": "spec-voice",
+          "file": "01.wav",
+          "seconds": 1,
+          "words": 2,
+          "aligned": true,
+          "tries": [
+            "01_1.wav",
+            "01_2.wav"
+          ]
+        },
+        {
+          "id": "02",
+          "text": "Then it falls over.",
+          "t": 2,
+          "file": "02.wav",
+          "seconds": 1,
+          "words": 0,
+          "aligned": false,
+          "tries": []
+        }
+      ]
+    }
+  },
+  "voice-library": {
+    "request": "GET /api/voice/library",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json; charset=utf-8",
+      "vary": "accept-encoding",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "160"
+    },
+    "framing": "length",
+    "body": {
+      "status": "idle",
+      "syncedAt": null,
+      "totalScanned": 0,
+      "totalEnglish": 0,
+      "totalEnglishV4": 0,
+      "truncated": false,
+      "pagesLoaded": 0,
+      "hasKey": false,
+      "error": null,
+      "voices": []
+    }
+  },
+  "voice-library-meta": {
+    "request": "GET /api/voice/library?meta=1",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "148"
+    },
+    "framing": "length",
+    "body": {
+      "status": "idle",
+      "syncedAt": null,
+      "totalScanned": 0,
+      "totalEnglish": 0,
+      "totalEnglishV4": 0,
+      "truncated": false,
+      "pagesLoaded": 0,
+      "hasKey": false,
+      "error": null
+    }
+  },
+  "sound": {
+    "request": "GET /api/sound",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"4ff89cc61c255f27\"",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "488"
+    },
+    "framing": "length",
+    "body": {
+      "version": "Lvd4t_jWjbKRXeZC-RKbXw",
+      "data": {
+        "narration": "narration",
+        "voice": true,
+        "voiceGain": 0,
+        "beds": [
+          {
+            "name": "hum",
+            "from": 0,
+            "to": 6,
+            "gain": -18,
+            "id": "bed-hum"
+          }
+        ],
+        "sfx": [
+          {
+            "name": "tick",
+            "at": 1,
+            "gain": -6,
+            "id": "sfx-tick"
+          },
+          {
+            "name": "thud",
+            "at": 3,
+            "gain": -3,
+            "id": "sfx-thud"
+          }
+        ],
+        "lufs": -14,
+        "drive": 3
+      },
+      "library": [
+        {
+          "name": "hum",
+          "seconds": 1
+        },
+        {
+          "name": "narration",
+          "seconds": 6
+        },
+        {
+          "name": "thud",
+          "seconds": 0.4
+        },
+        {
+          "name": "tick",
+          "seconds": 0.12
+        },
+        {
+          "name": "vault-tick",
+          "seconds": 0.12,
+          "source": "vault"
+        }
+      ],
+      "live": true
+    }
+  },
+  "sound-used": {
+    "request": "GET /api/sound?used=1",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"96be4ef23707dd9c\"",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "434"
+    },
+    "framing": "length",
+    "body": {
+      "version": "Lvd4t_jWjbKRXeZC-RKbXw",
+      "data": {
+        "narration": "narration",
+        "voice": true,
+        "voiceGain": 0,
+        "beds": [
+          {
+            "name": "hum",
+            "from": 0,
+            "to": 6,
+            "gain": -18,
+            "id": "bed-hum"
+          }
+        ],
+        "sfx": [
+          {
+            "name": "tick",
+            "at": 1,
+            "gain": -6,
+            "id": "sfx-tick"
+          },
+          {
+            "name": "thud",
+            "at": 3,
+            "gain": -3,
+            "id": "sfx-thud"
+          }
+        ],
+        "lufs": -14,
+        "drive": 3
+      },
+      "library": [
+        {
+          "name": "hum",
+          "seconds": 1
+        },
+        {
+          "name": "narration",
+          "seconds": 6
+        },
+        {
+          "name": "thud",
+          "seconds": 0.4
+        },
+        {
+          "name": "tick",
+          "seconds": 0.12
+        }
+      ],
+      "live": true
+    }
+  },
+  "sound-lanes": {
+    "request": "GET /api/sound?lanes=1",
+    "status": 200,
+    "headers": {
+      "etag": "\"Lm50paTUnvG6yyj-l68I-g\"",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "vary": "accept-encoding",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "301"
+    },
+    "framing": "length",
+    "body": {
+      "version": "Lvd4t_jWjbKRXeZC-RKbXw",
+      "data": {
+        "narration": "narration",
+        "voice": true,
+        "voiceGain": 0,
+        "beds": [
+          {
+            "name": "hum",
+            "from": 0,
+            "to": 6,
+            "gain": -18,
+            "id": "bed-hum"
+          }
+        ],
+        "sfx": [
+          {
+            "name": "tick",
+            "at": 1,
+            "gain": -6,
+            "id": "sfx-tick"
+          },
+          {
+            "name": "thud",
+            "at": 3,
+            "gain": -3,
+            "id": "sfx-thud"
+          }
+        ],
+        "lufs": -14,
+        "drive": 3
+      },
+      "live": true
+    }
+  },
+  "sound-library": {
+    "request": "GET /api/sound?library=1",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"8ab85948a523dbdf\"",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "188"
+    },
+    "framing": "length",
+    "body": {
+      "library": [
+        {
+          "name": "hum",
+          "seconds": 1
+        },
+        {
+          "name": "narration",
+          "seconds": 6
+        },
+        {
+          "name": "thud",
+          "seconds": 0.4
+        },
+        {
+          "name": "tick",
+          "seconds": 0.12
+        },
+        {
+          "name": "vault-tick",
+          "seconds": 0.12,
+          "source": "vault"
+        }
+      ]
+    }
+  },
+  "sound-search": {
+    "request": "GET /api/sound?library=1&q=ti&limit=1&offset=0",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cache-control": "no-store",
+      "vary": "accept-encoding",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "56"
+    },
+    "framing": "length",
+    "body": {
+      "library": [
+        {
+          "name": "narration",
+          "seconds": 6
+        }
+      ],
+      "total": 3
+    }
+  },
+  "sound-source": {
+    "request": "GET /api/sound?library=1&source=vault",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cache-control": "no-store",
+      "vary": "accept-encoding",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "77"
+    },
+    "framing": "length",
+    "body": {
+      "library": [
+        {
+          "name": "vault-tick",
+          "seconds": 0.12,
+          "source": "vault"
+        }
+      ],
+      "total": 1
+    }
+  },
+  "cam": {
+    "request": "GET /api/cam",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"48bb897881cd0b9\"",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "158"
+    },
+    "framing": "length",
+    "body": {
+      "version": "bstE4nNovQ62WxU85q3KWQ",
+      "data": [
+        {
+          "t": 0,
+          "p": [
+            4,
+            2,
+            5
+          ],
+          "l": [
+            0,
+            0,
+            0
+          ],
+          "fov": 45,
+          "id": "cam-one"
+        },
+        {
+          "t": 3,
+          "p": [
+            -4,
+            2,
+            5
+          ],
+          "l": [
+            0,
+            0,
+            0
+          ],
+          "fov": 45,
+          "id": "cam-two"
+        }
+      ]
+    }
+  },
+  "shots-lane": {
+    "request": "GET /api/shots",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"3fe6ccacc70c60fb\"",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "253"
+    },
+    "framing": "length",
+    "body": {
+      "version": "kK0RXUStvTa46mbdu3BW-Q",
+      "data": [
+        {
+          "t": 0,
+          "name": "Create freely",
+          "id": "shot-one",
+          "lighting": {
+            "tint": "#3aa99f",
+            "enabled": true
+          }
+        },
+        {
+          "t": 3,
+          "name": "Adjust by hand",
+          "id": "shot-two",
+          "transition": {
+            "fx": "own-tint",
+            "len": 0.8,
+            "params": {
+              "intensity": 0.7
+            }
+          }
+        }
+      ]
+    }
+  },
+  "text": {
+    "request": "GET /api/text",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"8e228b72fcee40e3\"",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "231"
+    },
+    "framing": "length",
+    "body": {
+      "version": "hq-iTYTv_HDKIW3E5-Hwsw",
+      "data": {
+        "items": [
+          {
+            "kind": "text",
+            "preset": null,
+            "from": 0,
+            "to": 6,
+            "text": "Human edited native text",
+            "x": 0.5,
+            "y": 0.8,
+            "size": 128,
+            "color": "#fffcf0",
+            "bold": true,
+            "scale": 0.8001427433749052,
+            "rotate": 13
+          }
+        ]
+      }
+    }
+  },
+  "adjustment": {
+    "request": "GET /api/adjustment",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"b3d45d36eb4981ce\"",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "56"
+    },
+    "framing": "length",
+    "body": {
+      "version": "NreOAZTuD9UGXt549daByw",
+      "data": {
+        "items": []
+      }
+    }
+  },
+  "adjust": {
+    "request": "GET /api/adjust",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "24"
+    },
+    "framing": "length",
+    "body": {
+      "luts": [],
+      "presets": []
+    }
+  },
+  "lights": {
+    "request": "GET /api/lights",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"7a8ae3fcc3ef46ae\"",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "649"
+    },
+    "framing": "length",
+    "body": {
+      "version": "-NpMkvZ5jeOhOu6K_0mngg",
+      "data": {
+        "target": [
+          0,
+          0.5,
+          0
+        ],
+        "keys": [
+          {
+            "id": "field-sun",
+            "t": 0,
+            "ease": "smooth",
+            "exposure": 1,
+            "key": {
+              "enabled": true,
+              "color": "#fefff5",
+              "intensity": 4.58,
+              "azimuth": 54,
+              "elevation": 48,
+              "shadowRadius": 2,
+              "castShadow": true
+            },
+            "fill": {
+              "enabled": false,
+              "color": "#bdd6f2",
+              "intensity": 0,
+              "azimuth": -55,
+              "elevation": 24,
+              "negativeFill": false
+            },
+            "rim": {
+              "enabled": false,
+              "color": "#eef4ff",
+              "intensity": 0,
+              "azimuth": 155,
+              "elevation": 30
+            },
+            "world": {
+              "skyColor": "#dfe6f0",
+              "groundColor": "#6b6a52",
+              "ambientIntensity": 0,
+              "environmentIntensity": 1,
+              "background": null
+            },
+            "fog": {
+              "mode": "none",
+              "color": "#c9d6e6",
+              "near": 20,
+              "far": 80,
+              "density": 0.01
+            },
+            "practicals": []
+          }
+        ]
+      }
+    }
+  },
+  "timing": {
+    "request": "GET /api/timing",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"8c6d92fa8702e6a2\"",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "46"
+    },
+    "framing": "length",
+    "body": {
+      "version": "ioBVTJHZ_KisuC8CPeAvEQ",
+      "data": {}
+    }
+  },
+  "keys": {
+    "request": "GET /api/keys",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"8d4b98292c9810d9\"",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "63"
+    },
+    "framing": "length",
+    "body": [
+      {
+        "file": "src/timeline/fx.json",
+        "edit": "fx",
+        "requiredRows": []
+      }
+    ]
+  },
+  "keys-0": {
+    "request": "GET /api/keys/0",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"711d385c4ce6be36\"",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "117"
+    },
+    "framing": "length",
+    "body": {
+      "version": "D1HwcznXq1zp7NSfJ9TOXA",
+      "data": [
+        {
+          "t": 0,
+          "look": {
+            "color": "#d0a215",
+            "roughness": 0.3
+          },
+          "flags": [
+            true,
+            false
+          ]
+        }
+      ]
+    }
+  },
+  "keys-9": {
+    "request": "GET /api/keys/9",
+    "status": 404,
+    "headers": {
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "0"
+    },
+    "framing": "length",
+    "body": ""
+  },
+  "favorites": {
+    "request": "GET /api/favorites",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"e6881af495e78eb2\"",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "32"
+    },
+    "framing": "length",
+    "body": {
+      "sounds": [
+        "tick"
+      ],
+      "effects": []
+    }
+  },
+  "ease-templates": {
+    "request": "GET /api/ease-templates",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "2"
+    },
+    "framing": "length",
+    "body": []
+  },
+  "compare-videos": {
+    "request": "GET /api/compare-videos",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"8e23168ff33e212c\"",
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "600"
+    },
+    "framing": "length",
+    "body": {
+      "videos": [
+        {
+          "path": "renders/reference/ref_vs_draft.mp4",
+          "name": "ref_vs_draft.mp4",
+          "category": "compare",
+          "size": 267482,
+          "mtimeMs": 1764547200000,
+          "startSec": 0,
+          "layout": "vstack"
+        },
+        {
+          "path": "renders/draft_video.mp4",
+          "name": "draft_video.mp4",
+          "category": "render",
+          "size": 58102,
+          "mtimeMs": 1764547200000,
+          "startSec": 0,
+          "layout": "single"
+        },
+        {
+          "path": "references/ref_clip.mp4",
+          "name": "ref_clip.mp4",
+          "category": "reference",
+          "size": 476143,
+          "mtimeMs": 1764547200000,
+          "startSec": 0,
+          "layout": "single"
+        }
+      ],
+      "defaultPath": "renders/reference/ref_vs_draft.mp4",
+      "canBuild": {
+        "ref": "references/ref_clip.mp4",
+        "ours": "renders/draft_video.mp4"
+      }
+    }
+  },
+  "lessons": {
+    "request": "GET /api/lessons",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"519293b567ba1370\"",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "441"
+    },
+    "framing": "length",
+    "body": {
+      "dir": "<root-lessons>",
+      "projectDir": "<film>/lessons",
+      "files": [
+        {
+          "path": "spec-lesson.md",
+          "tag": "A4SqgqztJH-XjH_lDkM_DQ",
+          "text": "# Spec lesson\n\n## Light\n\n- Keep the key light warm.\n",
+          "scope": "film"
+        },
+        {
+          "path": "General-rules.md",
+          "tag": "LEVmhXcl-0RjX4mJR5aNgA",
+          "text": "# General rules\n\n- One rule that applies to every film.\n",
+          "scope": "all"
+        }
+      ]
+    }
+  },
+  "lessons-inspect": {
+    "request": "GET /api/lessons/inspect",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "6592"
+    },
+    "framing": "length",
+    "body": {
+      "defaults": {
+        "enabled": true,
+        "wordsLimit": 2000,
+        "extractMode": "headers",
+        "frontmatterMode": "all",
+        "filmPrefix": "[this film] ",
+        "allPrefix": "[every film] ",
+        "scopeFilter": "both",
+        "dedupe": true,
+        "show": 5,
+        "fitNo": 0.3,
+        "fitYes": 0.7,
+        "choiceMax": 255,
+        "heat": 200,
+        "keep": 8,
+        "route": "auto",
+        "freeModel": "jev-1.13-free",
+        "paidModel": "typesafe/jev-1.14",
+        "spendCap": 0.05,
+        "systemPreamble": "",
+        "wantedTemplate": "A creator's note on their Minecraft film, for the AI about to fix what it says: {note}",
+        "choiceInstructions": "Which lesson file helps most to fix what the note says?",
+        "noulInstructionsTemplate": "Is `entry_{index}` what `wanted` asks for?",
+        "noulYes": "The file is about what the note asks for or complains of: reading it helps fix this note",
+        "noulNo": "The file is about something else",
+        "sectionLabel": "lesson",
+        "maybeLabel": "maybe",
+        "sureLabel": "",
+        "filmLabel": "this film",
+        "allLabel": "every film",
+        "showLines": true,
+        "showScope": true,
+        "headingsLabel": ", its headings by line:",
+        "footer": "lessons above return only the file name and headings by line — read those files directly for the full rules and details.",
+        "fileTemplate": "{section}{kind}: {path}{headingsLabel}",
+        "headingTemplate": "  {line}{head}",
+        "emptyTemplate": "{default}",
+        "errorTemplate": "{default}",
+        "learnTemplate": "{default}"
+      },
+      "config": {
+        "enabled": true,
+        "wordsLimit": 2000,
+        "extractMode": "headers",
+        "frontmatterMode": "all",
+        "filmPrefix": "[this film] ",
+        "allPrefix": "[every film] ",
+        "scopeFilter": "both",
+        "dedupe": true,
+        "show": 5,
+        "fitNo": 0.3,
+        "fitYes": 0.7,
+        "choiceMax": 255,
+        "heat": 200,
+        "keep": 8,
+        "route": "auto",
+        "freeModel": "jev-1.13-free",
+        "paidModel": "typesafe/jev-1.14",
+        "spendCap": 0.05,
+        "systemPreamble": "",
+        "wantedTemplate": "A creator's note on their Minecraft film, for the AI about to fix what it says: {note}",
+        "choiceInstructions": "Which lesson file helps most to fix what the note says?",
+        "noulInstructionsTemplate": "Is `entry_{index}` what `wanted` asks for?",
+        "noulYes": "The file is about what the note asks for or complains of: reading it helps fix this note",
+        "noulNo": "The file is about something else",
+        "sectionLabel": "lesson",
+        "maybeLabel": "maybe",
+        "sureLabel": "",
+        "filmLabel": "this film",
+        "allLabel": "every film",
+        "showLines": true,
+        "showScope": true,
+        "headingsLabel": ", its headings by line:",
+        "footer": "lessons above return only the file name and headings by line — read those files directly for the full rules and details.",
+        "fileTemplate": "{section}{kind}: {path}{headingsLabel}",
+        "headingTemplate": "  {line}{head}",
+        "emptyTemplate": "{default}",
+        "errorTemplate": "{default}",
+        "learnTemplate": "{default}"
+      },
+      "fields": {
+        "enabled": "CLI: permit Jev on cache misses. Cached answers remain available when off.",
+        "wordsLimit": "Characters per file, despite the legacy name; path and scope prefix are extra.",
+        "extractMode": "headers: frontmatter + ATX headings; full: entire Markdown. Never selects folders.",
+        "frontmatterMode": "Used in headers mode: all frontmatter lines, only when: lines, or none.",
+        "filmPrefix": "Prefix sent to Jev for this film in dual scope.",
+        "allPrefix": "Prefix sent to Jev for every film in dual scope.",
+        "scopeFilter": "Which lesson files enter Jev's candidate pool.",
+        "dedupe": "Identical extracted inputs share one Choice vote.",
+        "show": "Maximum candidates checked by Noul; not a promise that any fit.",
+        "fitNo": "Fit below this value is omitted.",
+        "fitYes": "Fit at or above this value is sure; the middle range is maybe.",
+        "choiceMax": "Maximum candidates in the final Choice (API maximum: 255).",
+        "heat": "Candidates in each qualifying heat; must be <= choiceMax.",
+        "keep": "Winners per heat; must be less than heat so the tournament converges.",
+        "route": "auto: free then paid, quota-exhausted routes last; free/paid: only that provider.",
+        "freeModel": "Model on OpenCode Zen's /zen/v1/systemone endpoint.",
+        "paidModel": "Model on OpenRouter's /api/v1/systemone endpoint.",
+        "spendCap": "USD charge threshold per engine request, checked after billing. One run can bill several requests.",
+        "systemPreamble": "Prepended to wanted inside state. No HTTP system role exists.",
+        "wantedTemplate": "{note} = note text followed by every ask/reply text, separated by newlines.",
+        "choiceInstructions": "Choice pick.instructions, shared by heats and final.",
+        "noulInstructionsTemplate": "{index} = 1-based candidate number in the Noul request.",
+        "noulYes": "Noul criteria.true.",
+        "noulNo": "Noul criteria.false.",
+        "sectionLabel": "CLI label before each chosen file.",
+        "maybeLabel": "CLI label for uncertain fits.",
+        "sureLabel": "CLI label for sure fits; empty by default.",
+        "filmLabel": "CLI scope name for this film.",
+        "allLabel": "CLI scope name for every film.",
+        "showLines": "Include heading line numbers in the CLI output.",
+        "showScope": "Include scope in each CLI file label.",
+        "headingsLabel": "Text between a file path and its heading list.",
+        "footer": "Instruction after selected files.",
+        "fileTemplate": "{section}, {kind} (parenthesized scope/fit), {path}, {headingsLabel}.",
+        "headingTemplate": "{line} includes a trailing space when enabled; {head} is the ATX heading.",
+        "emptyTemplate": "{default} is the normal no-fit message; {globalPath} also available.",
+        "errorTemplate": "{default} is the normal failure/no-run message; {why}, {globalPath} also available.",
+        "learnTemplate": "{default} = complete standard learn instruction; {globalPath}, {filmTopics}, {globalTopics} also available."
+      },
+      "keys": {
+        "free": false,
+        "paid": false
+      },
+      "cache": {
+        "inspector": 0,
+        "cli": 0,
+        "limit": 100
+      },
+      "engine": {
+        "wire": "{model, state, questions}; no separate system role",
+        "freeEndpoint": "https://opencode.ai/zen/v1/systemone",
+        "paidEndpoint": "https://openrouter.ai/api/v1/systemone",
+        "quota": "~/.cache/mc-films/jev-quota.json; exhausted routes tried last",
+        "timeout": "180 seconds shared across the whole Jev run; each subprocess gets the remaining time",
+        "retries": "5, 10, 20, 40, 80, 160 seconds; timeout bounds the whole subprocess",
+        "concurrency": "4 heats",
+        "seed": 7,
+        "cost": "Provider-reported response cost only; null means unknown. Caps are checked after billing per request."
+      },
+      "notes": [
+        {
+          "id": "n1abc",
+          "t": 1.2,
+          "time": "0:01",
+          "shot": 0,
+          "shotName": "Create freely",
+          "text": "The cube is too dark",
+          "at": "2026-12-01T10:00:00.000Z",
+          "img": "notes/img/n1abc.jpg",
+          "state": "open",
+          "done": false
+        },
+        {
+          "id": "n2abc",
+          "t": 3.4,
+          "time": "0:03",
+          "shot": 1,
+          "shotName": "Adjust by hand",
+          "text": "Slow this move down",
+          "at": "2026-12-01T10:05:00.000Z",
+          "state": "check",
+          "done": true,
+          "fixes": [
+            {
+              "what": "Eased the move over one second",
+              "at": "2026-12-01T11:00:00.000Z",
+              "rating": 7,
+              "noAfterReason": "motion only"
+            }
+          ]
+        },
+        {
+          "id": "n3abc",
+          "t": 5,
+          "time": "0:05",
+          "shot": 1,
+          "shotName": "Adjust by hand",
+          "text": "Good ending",
+          "at": "2026-12-01T10:09:00.000Z",
+          "state": "done",
+          "done": true,
+          "approved": "2026-12-02T09:00:00.000Z"
+        }
+      ]
+    }
+  },
+  "sound-kit": {
+    "request": "GET /api/sound-kit",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"ddb514f73f354494\"",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "2285"
+    },
+    "framing": "length",
+    "body": {
+      "categories": [
+        {
+          "id": "bgm",
+          "title": "BGM",
+          "hint": "Music beds (tense pulse, playful, lofi, cinematic, warm)",
+          "suggestedTags": [
+            "tense",
+            "playful",
+            "lofi",
+            "cinematic",
+            "upbeat",
+            "warm",
+            "loopable"
+          ]
+        },
+        {
+          "id": "whoosh",
+          "title": "Whoosh",
+          "hint": "Transitions, whip-pans, camera pass-bys, swipes",
+          "suggestedTags": [
+            "short",
+            "medium",
+            "long",
+            "whip",
+            "airy",
+            "spin",
+            "soft"
+          ]
+        },
+        {
+          "id": "pop-ui",
+          "title": "Pop & UI",
+          "hint": "Pops, clicks, chimes, sparkles, shutters, typing, alerts",
+          "suggestedTags": [
+            "pop",
+            "click",
+            "chime",
+            "sparkle",
+            "shutter",
+            "typing",
+            "notification"
+          ]
+        },
+        {
+          "id": "impact",
+          "title": "Impact",
+          "hint": "Thuds, sub booms, hits, slams, drops, crashes",
+          "suggestedTags": [
+            "thud",
+            "boom",
+            "hit",
+            "slam",
+            "sub",
+            "crash",
+            "soft-hit"
+          ]
+        },
+        {
+          "id": "riser",
+          "title": "Riser",
+          "hint": "Risers, reverse swells, tension builds, drones, downlifters",
+          "suggestedTags": [
+            "riser",
+            "swell",
+            "reverse",
+            "tension",
+            "drone",
+            "downlifter"
+          ]
+        },
+        {
+          "id": "ambience",
+          "title": "Ambience",
+          "hint": "Background beds: room tone, wind, rain, water, fire, city, forest",
+          "suggestedTags": [
+            "room-tone",
+            "wind",
+            "rain",
+            "water",
+            "fire",
+            "city",
+            "forest",
+            "crowd"
+          ]
+        },
+        {
+          "id": "foley-core",
+          "title": "Foley Core",
+          "hint": "Everyday physical hits: footsteps, bite, pour, paper, door, cloth, glass, metal",
+          "suggestedTags": [
+            "footsteps",
+            "bite",
+            "pour",
+            "paper",
+            "door",
+            "cloth",
+            "glass",
+            "metal"
+          ]
+        },
+        {
+          "id": "comedy-glitch",
+          "title": "Comedy & Glitch",
+          "hint": "Cartoon accents (boing, squeak, bonk, scratch) and digital glitches/zaps",
+          "suggestedTags": [
+            "boing",
+            "squeak",
+            "bonk",
+            "scratch",
+            "glitch",
+            "zap",
+            "stutter",
+            "fail"
+          ]
+        }
+      ],
+      "reasons": [
+        "clean",
+        "punchy",
+        "signature",
+        "fits-vibe",
+        "too-cheesy",
+        "harsh",
+        "wrong-material",
+        "too-long",
+        "repetitive",
+        "noisy"
+      ],
+      "allTags": [],
+      "summary": {
+        "totals": {
+          "inbox": 0,
+          "core": 0,
+          "pass": 0,
+          "ban": 0,
+          "total": 0
+        },
+        "byCategory": {
+          "bgm": {
+            "inbox": 0,
+            "core": 0,
+            "pass": 0,
+            "ban": 0,
+            "total": 0
+          },
+          "whoosh": {
+            "inbox": 0,
+            "core": 0,
+            "pass": 0,
+            "ban": 0,
+            "total": 0
+          },
+          "pop-ui": {
+            "inbox": 0,
+            "core": 0,
+            "pass": 0,
+            "ban": 0,
+            "total": 0
+          },
+          "impact": {
+            "inbox": 0,
+            "core": 0,
+            "pass": 0,
+            "ban": 0,
+            "total": 0
+          },
+          "riser": {
+            "inbox": 0,
+            "core": 0,
+            "pass": 0,
+            "ban": 0,
+            "total": 0
+          },
+          "ambience": {
+            "inbox": 0,
+            "core": 0,
+            "pass": 0,
+            "ban": 0,
+            "total": 0
+          },
+          "foley-core": {
+            "inbox": 0,
+            "core": 0,
+            "pass": 0,
+            "ban": 0,
+            "total": 0
+          },
+          "comedy-glitch": {
+            "inbox": 0,
+            "core": 0,
+            "pass": 0,
+            "ban": 0,
+            "total": 0
+          }
+        },
+        "abCount": 0,
+        "decisionCount": 0
+      },
+      "state": {
+        "version": 1,
+        "items": {},
+        "abSlots": [],
+        "decisions": [],
+        "customViews": []
+      }
+    }
+  },
+  "sound-jev": {
+    "request": "GET /api/sound-jev/history",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "239"
+    },
+    "framing": "length",
+    "body": {
+      "retentionDays": 30,
+      "provider": {
+        "freeKeyPresent": false,
+        "paidKeyPresent": false,
+        "freeCooldownUntil": null,
+        "paidCooldownUntil": null,
+        "activeRoute": "none",
+        "freeModel": "jev-1.13-free",
+        "paidModel": "typesafe/jev-1.14",
+        "spendCapUsd": 0.05
+      },
+      "runs": []
+    }
+  },
+  "openfilm": {
+    "request": "GET /api/openfilm",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"a72e0ace43da7e23\"",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "216"
+    },
+    "framing": "length",
+    "body": {
+      "version": "ikiXSgbjj6bC2MjVO1E2kQ",
+      "data": {
+        "items": [
+          {
+            "elements": [
+              {
+                "selector": "#page-title",
+                "text": "Human polished this ",
+                "style": {
+                  "color": "#ff6b6b"
+                }
+              }
+            ],
+            "id": "own-page",
+            "asset": "/custom-title.html",
+            "from": 0,
+            "to": 6
+          }
+        ]
+      }
+    }
+  },
+  "props": {
+    "request": "GET /api/props",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "23"
+    },
+    "framing": "length",
+    "body": {
+      "global": [],
+      "film": []
+    }
+  },
+  "props-preview": {
+    "request": "GET /api/props/preview?scope=film&path=x",
+    "status": 404,
+    "headers": {
+      "content-type": "text/plain; charset=UTF-8",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "13"
+    },
+    "framing": "length",
+    "body": [
+      "404 Not Found",
+      "<no newline at the end>"
+    ]
+  },
+  "history": {
+    "request": "GET /api/history",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "426"
+    },
+    "framing": "length",
+    "body": {
+      "project": "<film>",
+      "revisions": [
+        {
+          "seq": 1,
+          "id": "<uuid 1>",
+          "name": "Autosave",
+          "kind": "auto",
+          "at": "<now-iso>",
+          "fingerprint": "c4e80231879cb9f9761ed909736de5c868f2b9b96148802d924554b4fbcd4a7b"
+        }
+      ],
+      "current": {
+        "fingerprint": "c4e80231879cb9f9761ed909736de5c868f2b9b96148802d924554b4fbcd4a7b",
+        "files": 15
+      },
+      "next": null,
+      "problem": null
+    }
+  },
+  "drafts": {
+    "request": "GET /api/collaboration/drafts",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "32"
+    },
+    "framing": "length",
+    "body": {
+      "activeDrafts": [],
+      "clients": []
+    }
+  },
+  "events-log": {
+    "request": "GET /api/collaboration/events",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "32"
+    },
+    "framing": "length",
+    "body": {
+      "events": [],
+      "head": 0,
+      "total": 0
+    }
+  },
+  "bridge": {
+    "request": "GET /api/bridge/status",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "1285"
+    },
+    "framing": "length",
+    "body": {
+      "studioRunning": true,
+      "port": ":<full port>",
+      "project": "<film>",
+      "activeDrafts": [],
+      "draftClients": 0,
+      "eventsCount": 0,
+      "docs": {
+        "sound": {
+          "exists": true,
+          "version": "Lvd4t_jWjbKRXeZC-RKbXw",
+          "protected": 0,
+          "notices": 0,
+          "humanDraftActive": false
+        },
+        "cam": {
+          "exists": true,
+          "version": "bstE4nNovQ62WxU85q3KWQ",
+          "protected": 0,
+          "notices": 0,
+          "humanDraftActive": false
+        },
+        "lights": {
+          "exists": true,
+          "version": "-NpMkvZ5jeOhOu6K_0mngg",
+          "protected": 0,
+          "notices": 0,
+          "humanDraftActive": false
+        },
+        "shots": {
+          "exists": true,
+          "version": "kK0RXUStvTa46mbdu3BW-Q",
+          "protected": 0,
+          "notices": 0,
+          "humanDraftActive": false
+        },
+        "text": {
+          "exists": true,
+          "version": "hq-iTYTv_HDKIW3E5-Hwsw",
+          "protected": 0,
+          "notices": 0,
+          "humanDraftActive": false
+        },
+        "adjustment": {
+          "exists": true,
+          "version": "NreOAZTuD9UGXt549daByw",
+          "protected": 0,
+          "notices": 0,
+          "humanDraftActive": false
+        },
+        "openfilm": {
+          "exists": true,
+          "version": "ikiXSgbjj6bC2MjVO1E2kQ",
+          "protected": 0,
+          "notices": 0,
+          "humanDraftActive": false
+        },
+        "timing": {
+          "exists": true,
+          "version": "ioBVTJHZ_KisuC8CPeAvEQ",
+          "protected": 0,
+          "notices": 0,
+          "humanDraftActive": false
+        },
+        "markers": {
+          "exists": true,
+          "version": "dtp12wehl_aySxoYWfwRTA",
+          "protected": 0,
+          "notices": 0,
+          "humanDraftActive": false
+        },
+        "keys/0": {
+          "exists": true,
+          "version": "D1HwcznXq1zp7NSfJ9TOXA",
+          "protected": 0,
+          "notices": 0,
+          "humanDraftActive": false
+        }
+      }
+    }
+  },
+  "audio-assets": {
+    "request": "GET /api/audio-assets",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "14"
+    },
+    "framing": "length",
+    "body": {
+      "library": []
+    }
+  },
+  "audio-folders": {
+    "request": "GET /api/audio-assets/folders",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "1958"
+    },
+    "framing": "length",
+    "body": {
+      "folders": [
+        {
+          "id": "voice-imports",
+          "label": "Project voice imports",
+          "path": "<film>\\sound\\sfx\\voice\\imported"
+        },
+        {
+          "id": "voice-project",
+          "label": "Project voice takes",
+          "path": "<film>\\voice\\takes"
+        },
+        {
+          "id": "voice-tries",
+          "label": "Project voice alternatives",
+          "path": "<film>\\voice\\try"
+        },
+        {
+          "id": "voice-playground-project",
+          "label": "Project Playground recordings",
+          "path": "<film>\\voice\\playground\\audio"
+        },
+        {
+          "id": "voice-playground-global",
+          "label": "Global Playground recordings",
+          "path": "<root>\\voice\\playground\\audio"
+        },
+        {
+          "id": "sfx-project",
+          "label": "Project sound effects",
+          "path": "<film>\\sound\\sfx"
+        },
+        {
+          "id": "bgm-project",
+          "label": "Project music",
+          "path": "<film>\\sound\\sfx\\bgm"
+        },
+        {
+          "id": "sfx-global",
+          "label": "Global sound effects",
+          "path": "<vault>\\sound"
+        },
+        {
+          "id": "bgm-global",
+          "label": "Global music",
+          "path": "<vault>\\sound\\bgm"
+        },
+        {
+          "id": "assets-project",
+          "label": "Project assets",
+          "path": "<film>\\assets"
+        },
+        {
+          "id": "assets-global",
+          "label": "Global assets",
+          "path": "<vault>"
+        },
+        {
+          "id": "openfilm-global",
+          "label": "Global OpenFilm assets",
+          "path": "<vault>\\openfilm\\library"
+        },
+        {
+          "id": "props-project",
+          "label": "Project props",
+          "path": "<film>\\src\\props"
+        },
+        {
+          "id": "props-global",
+          "label": "Global props",
+          "path": "<vault>\\props"
+        }
+      ]
+    }
+  },
+  "cli-runs": {
+    "request": "GET /api/cli/runs",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "27"
+    },
+    "framing": "length",
+    "body": {
+      "active": null,
+      "last": null
+    }
+  },
+  "cli-templates": {
+    "request": "GET /api/cli/templates",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "31"
+    },
+    "framing": "length",
+    "body": {
+      "templates": [],
+      "warning": null
+    }
+  },
+  "(stop)": 0
+}

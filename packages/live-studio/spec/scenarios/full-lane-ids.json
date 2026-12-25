@@ -1,0 +1,56 @@
+{
+  "name": "full-lane-ids",
+  "server": "full",
+  "about": "A timeline written by hand without ids gets one id per row, and keeps it.",
+  "seed": [
+    {
+      "path": "src/timeline/cam.json",
+      "json": [
+        {
+          "t": 0,
+          "p": [
+            4,
+            2,
+            5
+          ],
+          "l": [
+            0,
+            0,
+            0
+          ],
+          "fov": 45
+        },
+        {
+          "t": 3,
+          "p": [
+            -4,
+            2,
+            5
+          ],
+          "l": [
+            0,
+            0,
+            0
+          ],
+          "fov": 45
+        }
+      ]
+    },
+    {
+      "path": "src/timeline/shots.json",
+      "json": [
+        {
+          "t": 0,
+          "name": "One"
+        }
+      ]
+    }
+  ],
+  "steps": [
+    {"id": "cam", "request": {"path": "/api/cam"}},
+    {"id": "cam-again", "request": {"path": "/api/cam"}},
+    {"id": "shots", "request": {"path": "/api/shots"}},
+    {"id": "write", "request": {"method": "POST", "path": "/api/cam", "json": {"base": "{{cam:body/version}}", "data": "{{!cam-again:body/data}}"}}},
+    {"id": "file", "files": ["film/src/timeline/cam.json"]}
+  ]
+}

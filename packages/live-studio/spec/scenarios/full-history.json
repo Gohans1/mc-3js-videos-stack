@@ -3,11 +3,13 @@
   "server": "full",
   "about": "Saved versions of the film: naming one, changing a file, going back.",
   "steps": [
+    {"id": "hello", "listen": "/api/events", "events": {"quiet_ms": 1500}},
     {"id": "empty", "request": {"path": "/api/history"}},
     {"id": "name", "request": {"method": "POST", "path": "/api/history", "json": {"name": "Before the change"}}},
     {"id": "name-blank", "request": {"method": "POST", "path": "/api/history", "json": {"name": " "}}},
     {"id": "cam", "request": {"path": "/api/cam"}},
     {"id": "change", "request": {"method": "POST", "path": "/api/cam", "json": {"base": "{{cam:body/version}}", "data": [{"t": 0, "p": [4, 2, 5], "l": [0, 0, 0], "fov": 45, "id": "cam-a"}, {"t": 2.5, "p": [1, 2, 6], "l": [0, 0.2, 0], "fov": 35, "id": "cam-b", "cut": true}]}}},
+    {"id": "change-heard", "events": {"until": "history"}},
     {"id": "list", "request": {"path": "/api/history"}, "wait_ms": 1500},
     {"id": "list-later", "request": {"path": "/api/history"}},
     {"id": "cursor-bad", "request": {"path": "/api/history?before=x"}},

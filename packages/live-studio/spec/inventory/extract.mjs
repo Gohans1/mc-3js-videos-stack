@@ -128,6 +128,9 @@ for (const file of files) {
       if (ui && TEXT_PROPS.has(key)) for (const m of literals(node.initializer)) if (/[a-z]{2}/i.test(m)) add("label", `${face} ${m}`, at(node));
     }
     if (ts.isStringLiteral(node) && ui && /^(studio|voice-playground)[.:][\w.:-]+$/.test(node.text)) add("setting", `${face} ${node.text}`, at(node));
+    // Files the programs read or write, by name.
+    if (!ui && !ts.isImportDeclaration(node.parent ?? node) && literal(node) && /^[^\s:*?]*[\w}-]\.(jsonl?|lock|sqlite|log|webm|mp4|jpe?g|png|wav|mp3|ass|srt|csv|html|css|glb|txt|pid)$/.test(literal(node)))
+      add("file", literal(node).split("/").at(-1), at(node));
     if (ts.isJsxAttribute(node)) {
       const attr = node.name.getText();
       const value = node.initializer;
@@ -139,7 +142,7 @@ for (const file of files) {
     if (ts.isJsxExpression(node) && !ts.isJsxAttribute(node.parent)) for (const m of literals(node.expression)) if (/[a-z]{2}/i.test(m)) add("label", `${face} ${m}`, at(node));
     if ((ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) && /^(\w*Dialog|\w*Popover|\w*Menu|\w*Panel|\w*Sheet|\w*Drawer|\w*Tooltip|\w*Toast\w*|dialog)$/.test(node.tagName.getText()))
       add("surface", `${face} ${node.tagName.getText()}`, at(node));
-    if (ts.isBinaryExpression(node) && ui && /\.(key|code)$/.test(node.left.getText()) && /={2,3}/.test(node.operatorToken.getText()) && literal(node.right))
+    if (ts.isBinaryExpression(node) && ui && /^(.*\.(key|code)|key|lower)$/.test(node.left.getText()) && /={2,3}/.test(node.operatorToken.getText()) && literal(node.right))
       add("key", `${face} ${literal(node.right)} ${rel}`, at(node));
     ts.forEachChild(node, visit);
   };

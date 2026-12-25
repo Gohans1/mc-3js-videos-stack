@@ -1,0 +1,24 @@
+{
+  "name": "cli-render",
+  "server": "none",
+  "about": "Render commands that draw nothing: status, captions, clean, cancel, and what each wrong option says.",
+  "steps": [
+    {"id": "status", "env": ["LIVE_GPU_LOCK={film}/renders/own.lock"], "write": [{"path": "renders/draft_video.mp4", "spec": "fixture/film/renders/draft_video.mp4"}], "run": ["render", "status"]},
+    {"id": "status-json", "env": ["LIVE_GPU_LOCK={film}/renders/own.lock"], "run": ["render", "status", "--json"]},
+    {"id": "captions", "run": ["render", "captions"]},
+    {"id": "clean-list", "run": ["render", "clean", "--list"]},
+    {"id": "clean", "run": ["render", "clean", "--json"]},
+    {"id": "cancel-bare", "run": ["render", "cancel"]},
+    {"id": "cancel-none", "run": ["render", "cancel", "999999"]},
+    {"id": "bare", "run": ["render"]},
+    {"id": "word", "run": ["render", "dance"]},
+    {"id": "stills-at-bad", "run": ["render", "stills", "--at", "soon"]},
+    {"id": "stills-late", "run": ["render", "stills", "--at", "900"]},
+    {"id": "poster-bare", "run": ["render", "poster"]},
+    {"id": "json-wrong", "run": ["render", "stills", "--at", "1", "--json"]},
+    {"id": "span-bad", "run": ["render", "clip", "--span", "1-2"]},
+    {"id": "option-bad", "run": ["render", "clip", "--odd"]},
+    {"id": "inspect-bad", "run": ["render", "stills", "--at", "1", "--inspect", "1,2"]},
+    {"id": "join-none", "run": ["render", "clip", "--join-spans"]}
+  ]
+}

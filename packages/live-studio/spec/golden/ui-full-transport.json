@@ -1,0 +1,443 @@
+{
+  "open": {
+    "act 0": {
+      "failed": "no button named \"Play\" (number 0) on the page"
+    },
+    "shows": [
+      "RootWebArea \"\" focused=true @ 0,0 1920x1080"
+    ],
+    "storage": null,
+    "effects": []
+  },
+  "volume": {
+    "act 0": {
+      "failed": "no slider named \"Volume\" (number 0) on the page"
+    },
+    "gone": [],
+    "new": [],
+    "storage": null,
+    "effects": []
+  },
+  "mute-key": {
+    "gone": [],
+    "new": [],
+    "storage": null,
+    "effects": []
+  },
+  "full-quality": {
+    "act 0": {
+      "failed": "no button named \"Full\" (number 0) on the page"
+    },
+    "gone": [],
+    "new": [],
+    "storage": null,
+    "effects": []
+  },
+  "draft-quality": {
+    "act 0": {
+      "failed": "no button named \"Draft\" (number 0) on the page"
+    },
+    "gone": [],
+    "new": [],
+    "effects": []
+  },
+  "preview-tools": {
+    "act 0": {
+      "failed": "no button named \"Preview tools\" (number 0) on the page"
+    },
+    "gone": [],
+    "new": [],
+    "effects": []
+  },
+  "preview-tools-closed": {
+    "gone": [],
+    "new": [],
+    "effects": []
+  },
+  "ai": {
+    "act 0": {
+      "failed": "no button named \"AI idle*\" (number 0) on the page"
+    },
+    "gone": [],
+    "new": [],
+    "effects": []
+  },
+  "ai-closed": {
+    "gone": [],
+    "new": [],
+    "effects": []
+  },
+  "export-clip": {
+    "act 0": {
+      "failed": "no button named \"Export clip*\" (number 0) on the page"
+    },
+    "gone": [],
+    "new": [],
+    "effects": []
+  },
+  "export-clip-closed": {
+    "gone": [],
+    "new": [],
+    "effects": []
+  },
+  "angles": {
+    "act 0": {
+      "failed": "no button named \"Compare camera angles\" (number 0) on the page"
+    },
+    "gone": [],
+    "new": [],
+    "effects": []
+  },
+  "angles-closed": {
+    "act 0": {
+      "failed": "no button named \"Compare camera angles\" (number 0) on the page"
+    },
+    "gone": [],
+    "new": [],
+    "effects": []
+  },
+  "snapshot": {
+    "act 0": {
+      "failed": "no button named \"Take snapshot\" (number 0) on the page"
+    },
+    "gone": [],
+    "new": [],
+    "effects": []
+  },
+  "linkage": {
+    "act 0": {
+      "failed": "no button named \"Linkage settings\" (number 0) on the page"
+    },
+    "gone": [],
+    "new": [],
+    "effects": []
+  },
+  "linkage-closed": {
+    "gone": [],
+    "new": [],
+    "effects": []
+  },
+  "track-menu": {
+    "act 0": {
+      "failed": "no button named \"Track options for BGM\" (number 0) on the page"
+    },
+    "gone": [],
+    "new": [],
+    "effects": []
+  },
+  "track-menu-closed": {
+    "gone": [],
+    "new": [],
+    "effects": []
+  },
+  "fullscreen": {
+    "act 0": {
+      "failed": "no button named \"Full screen preview\" (number 0) on the page"
+    },
+    "gone": [],
+    "new": [],
+    "effects": []
+  },
+  "fullscreen-left": {
+    "act 0": {
+      "failed": "no button named \"Leave full screen\" (number 0) on the page"
+    },
+    "gone": [],
+    "new": [],
+    "effects": []
+  },
+  "compare-video": {
+    "act 0": {
+      "failed": "no button named \"Compare video*\" (number 0) on the page"
+    },
+    "gone": [],
+    "new": [],
+    "effects": []
+  },
+  "compare-files": {
+    "act 0": {
+      "failed": "no combobox named \"Compare video file\" (number 0) on the page"
+    },
+    "gone": [],
+    "new": [],
+    "effects": []
+  },
+  "compare-files-closed": {
+    "gone": [],
+    "new": [],
+    "effects": []
+  },
+  "compare-forward": {
+    "act 0": {
+      "failed": "no button named \"Forward 5 seconds\" (number 0) on the page"
+    },
+    "gone": [],
+    "new": [],
+    "effects": []
+  },
+  "compare-off": {
+    "act 0": {
+      "failed": "no button named \"Back to Live 3D\" (number 0) on the page"
+    },
+    "gone": [],
+    "new": [],
+    "effects": []
+  },
+  "draw": {
+    "act 0": {
+      "failed": "no button named \"Draw\" (number 0) on the page"
+    },
+    "gone": [],
+    "new": [],
+    "effects": []
+  },
+  "draw-arrow": {
+    "gone": [],
+    "new": [],
+    "effects": []
+  },
+  "draw-box": {
+    "gone": [],
+    "new": [],
+    "effects": []
+  },
+  "draw-path": {
+    "gone": [],
+    "new": [],
+    "effects": []
+  },
+  "draw-off": {
+    "gone": [],
+    "new": [],
+    "effects": []
+  },
+  "free": {
+    "act 0": {
+      "failed": "no button named \"Free camera\" (number 0) on the page"
+    },
+    "gone": [],
+    "new": [],
+    "effects": []
+  },
+  "night": {
+    "act 0": {
+      "failed": "no button named \"Night vision\" (number 0) on the page"
+    },
+    "gone": [],
+    "new": [],
+    "effects": []
+  },
+  "free-walk": {
+    "act 0": {
+      "failed": "no button named \"Walk mode\" (number 0) on the page"
+    },
+    "gone": [],
+    "new": [],
+    "effects": []
+  },
+  "free-lock": {
+    "act 0": {
+      "failed": "no button named \"Lock free camera view\" (number 0) on the page"
+    },
+    "gone": [],
+    "new": [],
+    "effects": []
+  },
+  "free-top": {
+    "act 0": {
+      "failed": "no button named \"Top\" (number 0) on the page"
+    },
+    "gone": [],
+    "new": [],
+    "effects": []
+  },
+  "free-off": {
+    "act 0": {
+      "failed": "no button named \"Free camera\" (number 0) on the page"
+    },
+    "gone": [],
+    "new": [],
+    "effects": []
+  },
+  "settings": {
+    "act 0": {
+      "failed": "no button named \"Settings\" (number 0) on the page"
+    },
+    "gone": [],
+    "new": [],
+    "storage": null,
+    "effects": []
+  },
+  "settings-camera": {
+    "gone": [],
+    "new": [],
+    "effects": []
+  },
+  "settings-ai": {
+    "act 0": {
+      "failed": "no tab named \"AI & Save\" (number 0) on the page"
+    },
+    "gone": [],
+    "new": [],
+    "effects": []
+  },
+  "settings-render": {
+    "act 0": {
+      "failed": "no tab named \"Render & Keys\" (number 0) on the page"
+    },
+    "gone": [],
+    "new": [],
+    "effects": []
+  },
+  "shortcut-filter": {
+    "act 0": {
+      "failed": "no textbox named \"Filter keyboard shortcuts\" (number 0) on the page"
+    },
+    "gone": [],
+    "new": [],
+    "effects": []
+  },
+  "settings-view": {
+    "act 0": {
+      "failed": "no tab named \"View\" (number 0) on the page"
+    },
+    "gone": [],
+    "new": [],
+    "effects": []
+  },
+  "switch-review": {
+    "act 0": {
+      "failed": "no switch named \"Review dots on video\" (number 0) on the page"
+    },
+    "gone": [],
+    "new": [],
+    "storage": null,
+    "effects": []
+  },
+  "switch-captions": {
+    "act 0": {
+      "failed": "no switch named \"Captions\" (number 0) on the page"
+    },
+    "gone": [],
+    "new": [],
+    "storage": null,
+    "effects": []
+  },
+  "switch-guides": {
+    "act 0": {
+      "failed": "no switch named \"Guides\" (number 0) on the page"
+    },
+    "gone": [],
+    "new": [],
+    "storage": null,
+    "effects": []
+  },
+  "choice-phi": {
+    "act 0": {
+      "failed": "no button named \"Phi\" (number 0) on the page"
+    },
+    "gone": [],
+    "new": [],
+    "storage": null,
+    "effects": []
+  },
+  "choice-1-4": {
+    "act 0": {
+      "failed": "no button named \"1/4\" (number 0) on the page"
+    },
+    "gone": [],
+    "new": [],
+    "storage": null,
+    "effects": []
+  },
+  "choice-9-16": {
+    "act 0": {
+      "failed": "no button named \"9:16\" (number 0) on the page"
+    },
+    "gone": [],
+    "new": [],
+    "storage": null,
+    "effects": []
+  },
+  "choice-16-9": {
+    "act 0": {
+      "failed": "no button named \"16:9\" (number 0) on the page"
+    },
+    "gone": [],
+    "new": [],
+    "storage": null,
+    "effects": []
+  },
+  "about": {
+    "act 0": {
+      "failed": "no button named \"About Guides\" (number 0) on the page"
+    },
+    "gone": [],
+    "new": [],
+    "effects": []
+  },
+  "about-closed": {
+    "gone": [],
+    "new": [],
+    "effects": []
+  },
+  "settings-down": {
+    "act 0": {
+      "failed": "no tabpanel named \"View\" (number 0) on the page"
+    },
+    "gone": [],
+    "new": [],
+    "effects": []
+  },
+  "switch-color": {
+    "act 0": {
+      "failed": "no switch named \"Color oscilloscope\" (number 0) on the page"
+    },
+    "gone": [],
+    "new": [],
+    "storage": null,
+    "effects": []
+  },
+  "switch-audio": {
+    "act 0": {
+      "failed": "no switch named \"Audio meter\" (number 0) on the page"
+    },
+    "gone": [],
+    "new": [],
+    "storage": null,
+    "effects": []
+  },
+  "switch-show": {
+    "act 0": {
+      "failed": "no switch named \"Show alternatives on the picture\" (number 0) on the page"
+    },
+    "gone": [],
+    "new": [],
+    "storage": null,
+    "effects": []
+  },
+  "choice-bw": {
+    "act 0": {
+      "failed": "no button named \"B&W\" (number 0) on the page"
+    },
+    "gone": [],
+    "new": [],
+    "storage": null,
+    "effects": []
+  },
+  "choice-silhouette": {
+    "act 0": {
+      "failed": "no button named \"Silhouette\" (number 0) on the page"
+    },
+    "gone": [],
+    "new": [],
+    "storage": null,
+    "effects": []
+  },
+  "settings-closed": {
+    "gone": [],
+    "new": [],
+    "effects": []
+  },
+  "(stop)": 0
+}

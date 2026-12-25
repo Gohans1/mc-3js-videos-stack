@@ -56,6 +56,6 @@
     {"id": "template-unknown", "request": {"method": "POST", "path": "/api/cli/templates", "json": {"name": "x", "commandId": "nope"}}},
     {"id": "template-delete", "request": {"method": "DELETE", "path": "/api/cli/templates/tpl-one"}},
     {"id": "template-delete-none", "request": {"method": "DELETE", "path": "/api/cli/templates/tpl-one"}},
-    {"id": "all-heard", "events": {"quiet_ms": 1000, "any_order": true}}
+    {"id": "all-heard", "events": {"quiet_ms": 1000, "any_order": true, "skip": ["history"]}}
   ]
 }

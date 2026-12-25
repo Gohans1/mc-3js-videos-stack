@@ -1,0 +1,412 @@
+{
+  "open": {
+    "shows": [
+      "slider \"Playhead\" value=0 orientation=horizontal valuemin=0 valuemax=4 @ 416,1046 1343x32"
+    ],
+    "effects": []
+  },
+  "right-3s": {
+    "shows": [
+      "slider \"Playhead\" value=3 orientation=horizontal valuemin=0 valuemax=4 @ 416,1046 1343x32"
+    ],
+    "effects": []
+  },
+  "shift-right-1s": {
+    "shows": [
+      "slider \"Playhead\" value=4 orientation=horizontal valuemin=0 valuemax=4 @ 416,1046 1343x32"
+    ],
+    "effects": []
+  },
+  "left-3s": {
+    "shows": [
+      "slider \"Playhead\" value=1 orientation=horizontal valuemin=0 valuemax=4 @ 416,1046 1343x32"
+    ],
+    "effects": []
+  },
+  "shift-left-1s": {
+    "shows": [
+      "slider \"Playhead\" value=0 orientation=horizontal valuemin=0 valuemax=4 @ 416,1046 1343x32"
+    ],
+    "effects": []
+  },
+  "l-2s": {
+    "shows": [
+      "slider \"Playhead\" value=2 orientation=horizontal valuemin=0 valuemax=4 @ 416,1046 1343x32"
+    ],
+    "effects": []
+  },
+  "j-2s": {
+    "shows": [
+      "slider \"Playhead\" value=0 orientation=horizontal valuemin=0 valuemax=4 @ 416,1046 1343x32"
+    ],
+    "effects": []
+  },
+  "frame-on": {
+    "shows": [
+      "slider \"Playhead\" value=0.07000000029802322 orientation=horizontal valuemin=0 valuemax=4 @ 416,1046 1343x32"
+    ],
+    "effects": []
+  },
+  "frame-back": {
+    "shows": [
+      "slider \"Playhead\" value=0.029999999329447746 orientation=horizontal valuemin=0 valuemax=4 @ 416,1046 1343x32"
+    ],
+    "effects": []
+  },
+  "end": {
+    "shows": [
+      "slider \"Playhead\" value=4 orientation=horizontal valuemin=0 valuemax=4 @ 416,1046 1343x32"
+    ],
+    "effects": []
+  },
+  "home": {
+    "shows": [
+      "slider \"Playhead\" value=0 orientation=horizontal valuemin=0 valuemax=4 @ 416,1046 1343x32"
+    ],
+    "effects": []
+  },
+  "next-note": {
+    "shows": [
+      "slider \"Playhead\" value=1.2000000476837158 orientation=horizontal valuemin=0 valuemax=4 @ 416,1046 1343x32"
+    ],
+    "effects": []
+  },
+  "next-note-again": {
+    "shows": [
+      "slider \"Playhead\" value=3.4000000953674316 orientation=horizontal valuemin=0 valuemax=4 @ 416,1046 1343x32"
+    ],
+    "effects": []
+  },
+  "previous-note": {
+    "shows": [
+      "slider \"Playhead\" value=1.2000000476837158 orientation=horizontal valuemin=0 valuemax=4 @ 416,1046 1343x32"
+    ],
+    "effects": []
+  },
+  "space-plays": {
+    "effects": []
+  },
+  "m-mutes": {
+    "shows": [
+      "RootWebArea \"spec-film · Studio Lite\" focused=true @ 0,0 1920x1080",
+      "  complementary \"Feedback panel\" @ 0,0 368x1080",
+      "    region \"Notes\" @ 0,0 367x1034",
+      "      heading \"Notes (3)\" @ 10,6 66x20",
+      "      button \"Filter notes\" hasPopup=menu expanded=false @ 82,4 61x24",
+      "      button \"Sort notes: Oldest first\" hasPopup=menu expanded=false @ 149,4 56x24",
+      "      status \"\" live=polite @ 319,7 38x18",
+      "        text \"Saved\" @ 319,7 38x16",
+      "      tablist \"Filter notes by status\" orientation=horizontal @ 0,30 367x28",
+      "        tab \"All 3\" selected=true @ 10,30 35x24",
+      "        tab \"To check 1\" selected=false @ 47,30 73x24",
+      "        tab \"AI asks 0\" selected=false @ 122,30 62x24",
+      "        tab \"Fixing 0\" selected=false @ 186,30 55x24",
+      "        tab \"To fix 1\" selected=false @ 243,30 52x24",
+      "        tab \"Done 1\" selected=false @ 297,30 51x24",
+      "      heading \"To check 1\" @ 10,63 347x22",
+      "      article \"\" @ 10,91 347x268",
+      "        text \"#\" @ 19,109 7x14",
+      "        text \"2\" @ 26,109 7x14",
+      "        text \"To check\" @ 55,108 52x15",
+      "        button \"Jump to #2 at 00:03.400\" @ 111,98 66x24",
+      "        image \"Video position 00:03.400 of 00:06.000\" tip=\"Video position 00:03.400 of 00:06.000\" @ 111,124 80x10",
+      "        text \"Shot 1\" @ 195,108 34x15",
+      "        text \"·\" @ 230,108 10x15",
+      "        text \"Adjust by hand\" @ 240,108 85x15",
+      "        paragraph \"\" @ 19,138 329x18",
+      "          text \"Slow this move down\" @ 19,138 130x16",
+      "        text \"Your initial score\" @ 28,166 94x15",
+      "        text \"—\" @ 125,166 12x15",
+      "        text \"AI self-score\" @ 149,166 75x15",
+      "        text \"7/10\" @ 227,166 28x15",
+      "        text \"Dec 1\" @ 268,166 35x14",
+      "        text \"No after image:\" @ 19,190 90x15",
+      "        text \"motion only\" @ 109,190 66x15",
+      "        form \"Rate fix\" @ 19,217 329x100",
+      "          group \"Rate fix\" @ 19,217 329x44",
+      "            button \"1 out of 10\" pressed=false keyshortcuts=1 @ 19,237 31x24",
+      "            button \"2 out of 10\" pressed=false keyshortcuts=2 @ 52,237 31x24",
+      "            button \"3 out of 10\" pressed=false keyshortcuts=3 @ 85,237 31x24",
+      "            button \"4 out of 10\" pressed=false keyshortcuts=4 @ 118,237 31x24",
+      "            button \"5 out of 10\" pressed=false keyshortcuts=5 @ 151,237 31x24",
+      "            button \"6 out of 10\" pressed=false keyshortcuts=6 @ 185,237 31x24",
+      "            button \"7 out of 10\" pressed=false keyshortcuts=7 @ 218,237 31x24",
+      "            button \"8 out of 10\" pressed=false keyshortcuts=8 @ 251,237 31x24",
+      "            button \"9 out of 10\" pressed=false keyshortcuts=9 @ 284,237 31x24",
+      "            button \"10 out of 10\" pressed=false keyshortcuts=0 @ 317,237 31x24",
+      "          button \"Review template\" hasPopup=listbox expanded=false @ 19,267 157x28",
+      "            text \"Template (optional)\" @ 28,272 119x16",
+      "          button \"Send fix review\" disabled=true @ 286,269 62x24",
+      "          group \"\" @ 19,301 329x16",
+      "            DisclosureTriangle \"Add details\" expanded=false @ 19,301 329x16",
+      "        button \"Remember note #2 at 00:03.400 for this film\" tip=\"Remember note #2 at 00:03.400 for this film\" pressed=false @ 262,326 26x26",
+      "        button \"Edit note #2 at 00:03.400\" @ 292,326 26x26",
+      "        button \"Delete note #2 at 00:03.400\" @ 322,326 26x26",
+      "      heading \"To fix 1\" @ 10,365 347x22",
+      "      article \"\" @ 10,393 347x125",
+      "        text \"#\" @ 19,411 7x14",
+      "        text \"1\" @ 26,411 7x14",
+      "        text \"To fix\" @ 55,410 32x15",
+      "        button \"Jump to #1 at 00:01.200\" @ 91,400 66x24",
+      "        image \"Video position 00:01.200 of 00:06.000\" tip=\"Video position 00:01.200 of 00:06.000\" @ 91,426 80x10",
+      "        text \"Shot 0\" @ 175,410 37x15",
+      "        text \"·\" @ 212,410 10x15",
+      "        text \"Create freely\" @ 222,410 74x15",
+      "        paragraph \"\" @ 19,449 259x18",
+      "          text \"The cube is too dark\" @ 19,449 126x16",
+      "        button \"Jump to note at 00:01.200\" tip=\"Jump to 00:01.200\" @ 284,440 64x36",
+      "        button \"Enlarge preview at 00:01.200\" tip=\"Enlarge preview at 00:01.200\" @ 322,450 24x24",
+      "        button \"Mark done note #1 at 00:01.200\" @ 19,485 64x26",
+      "          text \"Done\" @ 44,490 30x15",
+      "        button \"Remember note #1 at 00:01.200 for this film\" tip=\"Remember note #1 at 00:01.200 for this film\" pressed=false @ 262,485 26x26",
+      "        button \"Edit note #1 at 00:01.200\" @ 292,485 26x26",
+      "        button \"Delete note #1 at 00:01.200\" @ 322,485 26x26",
+      "      button \"Done 1\" expanded=false @ 10,526 347x30",
+      "    separator \"Notes panel width\" value=368 tip=\"Notes panel width: drag to resize, double-click to reset\" orientation=vertical valuemin=300 valuemax=720 @ 363,0 8x1080",
+      "    button \"Note\" @ 10,1038 347x34",
+      "  group \"Video controls\" @ 368,0 1552x41",
+      "    button \"Choose video\" tip=\"ref_vs_draft.mp4\" hasPopup=menu expanded=false @ 376,4 1384x32",
+      "      text \"ref_vs_draft.mp4\" @ 405,13 113x14",
+      "      text \"REF | OURS\" @ 531,12 61x16",
+      "    button \"Note overlays\" tip=\"Note overlays\" hasPopup=menu expanded=false @ 1766,4 32x32",
+      "    button \"Draw on frame\" tip=\"Draw on frame (D)\" pressed=false @ 1804,4 32x32",
+      "    button \"Refresh videos and notes\" tip=\"Refresh videos and notes (R)\" @ 1842,4 32x32",
+      "    button \"Download video\" tip=\"Download video\" @ 1880,4 32x32",
+      "  Video \"\" @ 368,325 1552x436",
+      "  Canvas \"Video frame: tap to pin or drag to draw\" @ 368,325 1552x436",
+      "  button \"Play\" tip=\"Play (Space)\" @ 378,1046 32x32",
+      "  slider \"Playhead\" value=0 orientation=horizontal valuemin=0 valuemax=4 @ 416,1046 1343x32",
+      "  text \"0:00\" @ 1779,1053 22x16",
+      "  button \"Playback speed 1x\" tip=\"Playback speed\" hasPopup=menu expanded=false @ 1840,1049 32x26",
+      "    text \"×\" @ 1856,1055 7x14",
+      "  button \"Volume, muted\" tip=\"Volume controls\" hasPopup=dialog expanded=false @ 1878,1046 32x32",
+      "  region \"Notifications\" live=polite @ 1456,44 448x0"
+    ],
+    "storage": {
+      "studio.lite.videoAudio": "{\"volume\":1,\"muted\":true}"
+    },
+    "effects": []
+  },
+  "n-new-note": {
+    "gone": [
+      "    region \"Notes\" @ 0,0 367x1034",
+      "    button \"Note\" @ 10,1038 347x34"
+    ],
+    "new": [
+      "    region \"Notes\" @ 0,0 367x762",
+      "    text \"00:00.000 · Shot 0 · Create freely · ref_vs_draft.mp4\" @ 12,772 323x16",
+      "    group \"Feedback topics\" @ 12,796 343x80",
+      "      button \"Acting\" pressed=false keyshortcuts=Q @ 12,796 80x24",
+      "      button \"Camera movement\" pressed=false keyshortcuts=W @ 96,796 154x24",
+      "      button \"Focus / blur\" pressed=false keyshortcuts=E @ 12,824 110x24",
+      "      button \"Emotion\" pressed=false keyshortcuts=R @ 126,824 89x24",
+      "      button \"Transition\" pressed=false keyshortcuts=T @ 218,824 99x24",
+      "      button \"SFX\" pressed=false keyshortcuts=S @ 12,852 65x24",
+      "      button \"More topics\" hasPopup=dialog expanded=false @ 81,852 100x24",
+      "    group \"Rating out of 10\" @ 12,882 343x24",
+      "      button \"1 out of 10\" pressed=false keyshortcuts=1 @ 54,882 28x24",
+      "      button \"2 out of 10\" pressed=false keyshortcuts=2 @ 84,882 28x24",
+      "      button \"3 out of 10\" pressed=false keyshortcuts=3 @ 114,882 28x24",
+      "      button \"4 out of 10\" pressed=false keyshortcuts=4 @ 145,882 28x24",
+      "      button \"5 out of 10\" pressed=false keyshortcuts=5 @ 175,882 28x24",
+      "      button \"6 out of 10\" pressed=false keyshortcuts=6 @ 205,882 28x24",
+      "      button \"7 out of 10\" pressed=false keyshortcuts=7 @ 236,882 28x24",
+      "      button \"8 out of 10\" pressed=false keyshortcuts=8 @ 266,882 28x24",
+      "      button \"9 out of 10\" pressed=false keyshortcuts=9 @ 296,882 28x24",
+      "      button \"10 out of 10\" pressed=false keyshortcuts=0 @ 327,882 28x24",
+      "    button \"Reference focus\" pressed=false keyshortcuts=G @ 12,912 137x24",
+      "    button \"More like ref\" pressed=false @ 153,912 90x24",
+      "    button \"Less like ref\" pressed=false @ 246,912 87x24",
+      "    button \"Key action\" tip=\"Align the narration with the action at this frame\" pressed=false @ 12,940 78x24",
+      "    textbox \"Note\" focused=true readonly=false required=true @ 12,972 343x56",
+      "    button \"Add note\" disabled=true @ 12,1034 148x34",
+      "    button \"Add a picture\" @ 166,1034 102x34",
+      "      text \"Picture\" @ 203,1042 48x17",
+      "    button \"Cancel\" @ 274,1034 81x34",
+      "  group \"Draw on video\" @ 376,1004 246x32",
+      "    button \"Pen\" pressed=false @ 380,1008 52x24",
+      "    button \"Arrow\" pressed=false @ 436,1008 65x24",
+      "    button \"Box\" pressed=false @ 505,1008 52x24",
+      "    button \"Path\" pressed=false @ 561,1008 56x24"
+    ],
+    "effects": []
+  },
+  "escape-note": {
+    "gone": [
+      "    region \"Notes\" @ 0,0 367x762",
+      "    text \"00:00.000 · Shot 0 · Create freely · ref_vs_draft.mp4\" @ 12,772 323x16",
+      "    group \"Feedback topics\" @ 12,796 343x80",
+      "      button \"Acting\" pressed=false keyshortcuts=Q @ 12,796 80x24",
+      "      button \"Camera movement\" pressed=false keyshortcuts=W @ 96,796 154x24",
+      "      button \"Focus / blur\" pressed=false keyshortcuts=E @ 12,824 110x24",
+      "      button \"Emotion\" pressed=false keyshortcuts=R @ 126,824 89x24",
+      "      button \"Transition\" pressed=false keyshortcuts=T @ 218,824 99x24",
+      "      button \"SFX\" pressed=false keyshortcuts=S @ 12,852 65x24",
+      "      button \"More topics\" hasPopup=dialog expanded=false @ 81,852 100x24",
+      "    group \"Rating out of 10\" @ 12,882 343x24",
+      "      button \"1 out of 10\" pressed=false keyshortcuts=1 @ 54,882 28x24",
+      "      button \"2 out of 10\" pressed=false keyshortcuts=2 @ 84,882 28x24",
+      "      button \"3 out of 10\" pressed=false keyshortcuts=3 @ 114,882 28x24",
+      "      button \"4 out of 10\" pressed=false keyshortcuts=4 @ 145,882 28x24",
+      "      button \"5 out of 10\" pressed=false keyshortcuts=5 @ 175,882 28x24",
+      "      button \"6 out of 10\" pressed=false keyshortcuts=6 @ 205,882 28x24",
+      "      button \"7 out of 10\" pressed=false keyshortcuts=7 @ 236,882 28x24",
+      "      button \"8 out of 10\" pressed=false keyshortcuts=8 @ 266,882 28x24",
+      "      button \"9 out of 10\" pressed=false keyshortcuts=9 @ 296,882 28x24",
+      "      button \"10 out of 10\" pressed=false keyshortcuts=0 @ 327,882 28x24",
+      "    button \"Reference focus\" pressed=false keyshortcuts=G @ 12,912 137x24",
+      "    button \"More like ref\" pressed=false @ 153,912 90x24",
+      "    button \"Less like ref\" pressed=false @ 246,912 87x24",
+      "    button \"Key action\" tip=\"Align the narration with the action at this frame\" pressed=false @ 12,940 78x24",
+      "    textbox \"Note\" focused=true readonly=false required=true @ 12,972 343x56",
+      "    button \"Add note\" disabled=true @ 12,1034 148x34",
+      "    button \"Add a picture\" @ 166,1034 102x34",
+      "      text \"Picture\" @ 203,1042 48x17",
+      "    button \"Cancel\" @ 274,1034 81x34",
+      "  group \"Draw on video\" @ 376,1004 246x32",
+      "    button \"Pen\" pressed=false @ 380,1008 52x24",
+      "    button \"Arrow\" pressed=false @ 436,1008 65x24",
+      "    button \"Box\" pressed=false @ 505,1008 52x24",
+      "    button \"Path\" pressed=false @ 561,1008 56x24"
+    ],
+    "new": [
+      "    region \"Notes\" @ 0,0 367x1034",
+      "    button \"Note\" @ 10,1038 347x34"
+    ],
+    "effects": []
+  },
+  "d-draws": {
+    "gone": [
+      "    region \"Notes\" @ 0,0 367x1034",
+      "    button \"Note\" @ 10,1038 347x34",
+      "    button \"Draw on frame\" tip=\"Draw on frame (D)\" pressed=false @ 1804,4 32x32"
+    ],
+    "new": [
+      "    region \"Notes\" @ 0,0 367x762",
+      "    text \"00:00.000 · Shot 0 · Create freely · ref_vs_draft.mp4\" @ 12,772 323x16",
+      "    group \"Feedback topics\" @ 12,796 343x80",
+      "      button \"Acting\" pressed=false keyshortcuts=Q @ 12,796 80x24",
+      "      button \"Camera movement\" pressed=false keyshortcuts=W @ 96,796 154x24",
+      "      button \"Focus / blur\" pressed=false keyshortcuts=E @ 12,824 110x24",
+      "      button \"Emotion\" pressed=false keyshortcuts=R @ 126,824 89x24",
+      "      button \"Transition\" pressed=false keyshortcuts=T @ 218,824 99x24",
+      "      button \"SFX\" pressed=false keyshortcuts=S @ 12,852 65x24",
+      "      button \"More topics\" hasPopup=dialog expanded=false @ 81,852 100x24",
+      "    group \"Rating out of 10\" @ 12,882 343x24",
+      "      button \"1 out of 10\" pressed=false keyshortcuts=1 @ 54,882 28x24",
+      "      button \"2 out of 10\" pressed=false keyshortcuts=2 @ 84,882 28x24",
+      "      button \"3 out of 10\" pressed=false keyshortcuts=3 @ 114,882 28x24",
+      "      button \"4 out of 10\" pressed=false keyshortcuts=4 @ 145,882 28x24",
+      "      button \"5 out of 10\" pressed=false keyshortcuts=5 @ 175,882 28x24",
+      "      button \"6 out of 10\" pressed=false keyshortcuts=6 @ 205,882 28x24",
+      "      button \"7 out of 10\" pressed=false keyshortcuts=7 @ 236,882 28x24",
+      "      button \"8 out of 10\" pressed=false keyshortcuts=8 @ 266,882 28x24",
+      "      button \"9 out of 10\" pressed=false keyshortcuts=9 @ 296,882 28x24",
+      "      button \"10 out of 10\" pressed=false keyshortcuts=0 @ 327,882 28x24",
+      "    button \"Reference focus\" pressed=false keyshortcuts=G @ 12,912 137x24",
+      "    button \"More like ref\" pressed=false @ 153,912 90x24",
+      "    button \"Less like ref\" pressed=false @ 246,912 87x24",
+      "    button \"Key action\" tip=\"Align the narration with the action at this frame\" pressed=false @ 12,940 78x24",
+      "    textbox \"Note\" readonly=false required=true @ 12,972 343x56",
+      "    button \"Add note\" disabled=true @ 12,1034 148x34",
+      "    button \"Add a picture\" @ 166,1034 102x34",
+      "      text \"Picture\" @ 203,1042 48x17",
+      "    button \"Cancel\" @ 274,1034 81x34",
+      "    button \"Stop drawing\" tip=\"Stop drawing (D)\" pressed=true @ 1804,4 32x32",
+      "  group \"Draw on video\" @ 376,1004 246x32",
+      "    button \"Pen\" pressed=true @ 380,1008 52x24",
+      "    button \"Arrow\" pressed=false @ 436,1008 65x24",
+      "    button \"Box\" pressed=false @ 505,1008 52x24",
+      "    button \"Path\" pressed=false @ 561,1008 56x24"
+    ],
+    "effects": []
+  },
+  "undo-nothing": {
+    "gone": [
+      "  slider \"Playhead\" value=0 orientation=horizontal valuemin=0 valuemax=4 @ 416,1046 1343x32",
+      "  text \"0:00\" @ 1779,1053 22x16"
+    ],
+    "new": [
+      "  text \"The cube is too dark\" @ 396,375 111x16",
+      "  slider \"Playhead\" value=3.4000000953674316 orientation=horizontal valuemin=0 valuemax=4 @ 416,1046 1343x32",
+      "  text \"0:03\" @ 1779,1053 22x16"
+    ],
+    "effects": []
+  },
+  "escape-draw": {
+    "gone": [
+      "    region \"Notes\" @ 0,0 367x762",
+      "    text \"00:00.000 · Shot 0 · Create freely · ref_vs_draft.mp4\" @ 12,772 323x16",
+      "    group \"Feedback topics\" @ 12,796 343x80",
+      "      button \"Acting\" pressed=false keyshortcuts=Q @ 12,796 80x24",
+      "      button \"Camera movement\" pressed=false keyshortcuts=W @ 96,796 154x24",
+      "      button \"Focus / blur\" pressed=false keyshortcuts=E @ 12,824 110x24",
+      "      button \"Emotion\" pressed=false keyshortcuts=R @ 126,824 89x24",
+      "      button \"Transition\" pressed=false keyshortcuts=T @ 218,824 99x24",
+      "      button \"SFX\" pressed=false keyshortcuts=S @ 12,852 65x24",
+      "      button \"More topics\" hasPopup=dialog expanded=false @ 81,852 100x24",
+      "    group \"Rating out of 10\" @ 12,882 343x24",
+      "      button \"1 out of 10\" pressed=false keyshortcuts=1 @ 54,882 28x24",
+      "      button \"2 out of 10\" pressed=false keyshortcuts=2 @ 84,882 28x24",
+      "      button \"3 out of 10\" pressed=false keyshortcuts=3 @ 114,882 28x24",
+      "      button \"4 out of 10\" pressed=false keyshortcuts=4 @ 145,882 28x24",
+      "      button \"5 out of 10\" pressed=false keyshortcuts=5 @ 175,882 28x24",
+      "      button \"6 out of 10\" pressed=false keyshortcuts=6 @ 205,882 28x24",
+      "      button \"7 out of 10\" pressed=false keyshortcuts=7 @ 236,882 28x24",
+      "      button \"8 out of 10\" pressed=false keyshortcuts=8 @ 266,882 28x24",
+      "      button \"9 out of 10\" pressed=false keyshortcuts=9 @ 296,882 28x24",
+      "      button \"10 out of 10\" pressed=false keyshortcuts=0 @ 327,882 28x24",
+      "    button \"Reference focus\" pressed=false keyshortcuts=G @ 12,912 137x24",
+      "    button \"More like ref\" pressed=false @ 153,912 90x24",
+      "    button \"Less like ref\" pressed=false @ 246,912 87x24",
+      "    button \"Key action\" tip=\"Align the narration with the action at this frame\" pressed=false @ 12,940 78x24",
+      "    textbox \"Note\" readonly=false required=true @ 12,972 343x56",
+      "    button \"Add note\" disabled=true @ 12,1034 148x34",
+      "    button \"Add a picture\" @ 166,1034 102x34",
+      "      text \"Picture\" @ 203,1042 48x17",
+      "    button \"Cancel\" @ 274,1034 81x34",
+      "    button \"Stop drawing\" tip=\"Stop drawing (D)\" pressed=true @ 1804,4 32x32",
+      "  group \"Draw on video\" @ 376,1004 246x32",
+      "    button \"Pen\" pressed=true @ 380,1008 52x24",
+      "    button \"Arrow\" pressed=false @ 436,1008 65x24",
+      "    button \"Box\" pressed=false @ 505,1008 52x24",
+      "    button \"Path\" pressed=false @ 561,1008 56x24"
+    ],
+    "new": [
+      "    region \"Notes\" @ 0,0 367x1034",
+      "    button \"Note\" @ 10,1038 347x34",
+      "    button \"Draw on frame\" tip=\"Draw on frame (D)\" pressed=false @ 1804,4 32x32"
+    ],
+    "effects": []
+  },
+  "r-refreshes": {
+    "gone": [],
+    "new": [],
+    "effects": []
+  },
+  "slider-right": {
+    "shows": [
+      "slider \"Playhead\" value=3.990000009536743 focused=true orientation=horizontal valuemin=0 valuemax=4 @ 416,1046 1343x32"
+    ],
+    "effects": []
+  },
+  "slider-home": {
+    "shows": [
+      "slider \"Playhead\" value=0 focused=true orientation=horizontal valuemin=0 valuemax=4 @ 416,1046 1343x32"
+    ],
+    "effects": []
+  },
+  "slider-end": {
+    "shows": [
+      "slider \"Playhead\" value=4 focused=true orientation=horizontal valuemin=0 valuemax=4 @ 416,1046 1343x32"
+    ],
+    "effects": []
+  },
+  "slider-drag": {
+    "shows": [
+      "slider \"Playhead\" value=2.799999952316284 focused=true orientation=horizontal valuemin=0 valuemax=4 @ 416,1046 1343x32"
+    ],
+    "effects": []
+  },
+  "(stop)": 0
+}

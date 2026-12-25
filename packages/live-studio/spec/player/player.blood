@@ -7,8 +7,10 @@ priv const USAGE: str = "usage: player <command> [scenario...] [--subject FILE] 
   prepare   put the subject's film, home, stores and vault back to the fixtures
   record    play the scenarios and store what came back as golden files
   replay    play them again and compare; exit 1 on any difference
+  time      measure what timing.json lists and print it as JSON; --out also stores it as DIR/timing.json
   coverage  compare the inventory with what the recordings exercise; exit 1 on an unlisted gap
   gaps      write that comparison's gaps to inventory/not-covered.txt
+  left-out  print what each entry of out-of-scope.json changes in the recordings; exit 1 when one changes nothing
 
 A scenario is named by its file under scenarios/, without `.json`; a trailing `*` matches the rest. None means all.
 --subject defaults to subjects/original.json. --via sends HTTP to another port, such as a proxy in front of the server.
@@ -89,20 +91,61 @@ priv fn store(file: str, value: std.json.Value) needs { std.sys.Fs } fails { Fai
     }
 }
 
+/// Prints what each entry of `out-of-scope.json` changes in the recordings, and returns how many change nothing.
+priv fn left_out_effects(spec: str) -> u64 needs { std.sys.Fs, std.sys.Stdio } fails { Failed } {
+    let all = scenarios(spec, [])?
+    let scope = read_json<Scope>("$spec/out-of-scope.json")?
+    let idle: u64 = 0
+    for e in 0..scope.edits.len() {
+        let one = Scope { edits: [scope.edits[e].clone()] }
+        let found: Vec<str> = []
+        for i in 0..all.len() {
+            if !part_matches(scope.edits[e].at.split("/")[0], all[i].name) { continue }
+            let want = read_json<std.json.Value>("$spec/golden/${all[i].name}.json")?
+            let here: Vec<str> = []
+            diff(want, in_scope(want, one, true, mut [all[i].name.clone()]), "", 1000, mut here)
+            for k in 0..here.len() { found.push("${all[i].name}${here[k]}") }
+        }
+        say("${scope.edits[e].id}  ${found.len()} differences")
+        if !found.is_empty() { say("  ${found[0]}") }
+        if found.is_empty() { idle += 1 }
+    }
+    idle
+}
+
+/// Where a recording says that the player itself could not do something, such as find a control.
+priv fn failures(v: std.json.Value, path: str, mut out: Vec<str>) {
+    if v is .Object { keys, values } {
+        for i in 0..keys.len() {
+            if keys.get(i) == "failed" && values.get(i) is .Str { value: s } { out.push("$path  $s") }
+            failures(values.get(i), "$path/${keys.get(i)}", mut out)
+        }
+    }
+}
+
 priv fn run(a: Asked) -> u8 needs { std.sys.Host } fails { Failed } {
     if a.command == "coverage" || a.command == "gaps" {
         return if coverage(a.spec, a.command == "gaps")? > 0 { 1 } else { 0 }
     }
+    if a.command == "left-out" { return if left_out_effects(a.spec)? > 0 { 1 } else { 0 } }
     let subject = read_json<Subject>("${a.spec}/${a.subject}")?
     let rules = read_json<Rules>("${a.spec}/normalise.json")?
-    let known: Vec<str> = ["list", "prepare", "record", "replay"]
+    let known: Vec<str> = ["list", "prepare", "record", "replay", "time"]
     if !known.contains(a.command) { fail Failed { message: "unknown command `${a.command}`" } }
     let spec_dir = subject.spec.clone()
-    let stage = Stage { subject, spec: spec_dir, rules: rules.clone(), via: a.via }
+    let scope: Scope = if subject.leaves_out.is_empty() { Scope { edits: [] } } else { read_json<Scope>("${a.spec}/${subject.leaves_out}")? }
+    let shots = if a.command == "record" { "$spec_dir/ui/shots" } else if a.out.is_empty() { "$spec_dir/ui/replayed" } else { "${a.out}/shots" }
+    let stage = Stage { subject, spec: spec_dir, rules: rules.clone(), via: a.via, shots }
     if a.command == "prepare" {
         try { prepare(stage)? } catch {
             std.sys.IoError { kind, path, .. } => fail Failed { message: "cannot prepare: $kind $path" },
         }
+        return 0
+    }
+    if a.command == "time" {
+        let took = time_all(stage, read_json<Timing>("${a.spec}/timing.json")?)?
+        say(std.json.format_pretty(std.json.encode(took)) catch { _ => "" })
+        if !a.out.is_empty() { store("${a.out}/timing.json", took)? }
         return 0
     }
     let all = scenarios(a.spec, a.names)?
@@ -111,7 +154,7 @@ priv fn run(a: Asked) -> u8 needs { std.sys.Host } fails { Failed } {
         return 0
     }
     if !a.out.is_empty() { std.sys.Fs.make_dir_all(a.out) catch { _ => fail Failed { message: "cannot make ${a.out}" } } }
-    let n = Normaliser.new(rules)
+    let n = Normaliser.new(rules, std.sys.Clock.wall())
     let broken: u64 = 0
     for i in 0..all.len() {
         let sc: view Scenario = all[i]
@@ -130,9 +173,16 @@ priv fn run(a: Asked) -> u8 needs { std.sys.Host } fails { Failed } {
         if a.command == "record" {
             store(golden, got)?
             say("recorded ${sc.name}  ${sc.steps.len()} steps  ${timer.elapsed_ms()} ms")
+            let trouble: Vec<str> = []
+            failures(got, "", mut trouble)
+            for k in 0..trouble.len() { say("  not done: ${trouble[k]}") }
             continue
         }
         let want = read_json<std.json.Value>(golden)?
+        if !scope.edits.is_empty() {
+            want = in_scope(want, scope, true, mut [sc.name.clone()])
+            got = in_scope(got, scope, false, mut [sc.name.clone()])
+        }
         let found: Vec<str> = []
         diff(want, got, "", 40, mut found)
         if found.is_empty() {

@@ -29,14 +29,18 @@
     { "name": "render", "argv": ["bun", "{root}/packages/live-studio/render.mjs"] },
     { "name": "skills", "argv": ["bun", "{root}/packages/live-studio/skills.mjs"] },
     { "name": "sweep", "argv": ["bun", "{root}/packages/live-studio/sweep.mjs"] },
-    { "name": "wrong-place", "argv": ["bun", "{root}/packages/live-studio/wrong-place.mjs"] }
+    { "name": "wrong-place", "argv": ["bun", "{root}/packages/live-studio/wrong-place.mjs"] },
+    { "name": "browser", "argv": ["C:/Users/PC/AppData/Roaming/npm/node_modules/agent-browser/bin/agent-browser-win32-x64.exe", "--session", "ls-spec-1", "--args", "--use-gl=angle,--use-angle=swiftshader,--enable-unsafe-swiftshader"], "plain": true }
   ],
   "env": [
+    "PATH={spec}/fixture/bin;{PATH}",
+    "SPEC_PORTS={full},{lite}",
     "HOME=E:/mc-webgpu/scratch/live-studio-spec/run/home",
     "USERPROFILE=E:\\mc-webgpu\\scratch\\live-studio-spec\\run\\home",
     "APPDATA=E:\\mc-webgpu\\scratch\\live-studio-spec\\run\\home\\AppData\\Roaming",
     "LOCALAPPDATA=E:\\mc-webgpu\\scratch\\live-studio-spec\\run\\home\\AppData\\Local",
     "MC_VAULT_ROOT=E:/mc-webgpu/scratch/live-studio-spec/run/vault",
+    "LIVE_CHROME_SWIFTSHADER=1",
     "MC_MAIN_REPO={root}",
     "SPEC_TAILSCALE_DIR=E:/mc-webgpu/scratch/live-studio-spec/run/tailscale",
     "LIVE_TAILSCALE_BIN={spec}/fixture/tailscale.mjs",

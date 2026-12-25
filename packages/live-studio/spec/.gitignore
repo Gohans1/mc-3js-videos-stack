@@ -1,0 +1,4 @@
+ui/replayed/
+subjects/altered.json
+fixture/bin/*.exe
+fixture/bin/.blood/

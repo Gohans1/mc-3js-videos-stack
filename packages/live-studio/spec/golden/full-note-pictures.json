@@ -1,0 +1,417 @@
+{
+  "add": {
+    "request": "POST /api/notes",
+    "status": 200,
+    "headers": {
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "content-type": "text/plain;charset=utf-8",
+      "date": "<http-date>",
+      "content-length": "2"
+    },
+    "framing": "length",
+    "body": [
+      "ok",
+      "<no newline at the end>"
+    ],
+    "effects": [
+      {
+        "path": "film/notes/img/pic1.jpg",
+        "change": "created",
+        "content": {
+          "bytes": 125,
+          "sha256": "ea9d181cf51c47edcafa4dd638454f10"
+        }
+      },
+      {
+        "path": "film/notes/img/pic1_crop.jpg",
+        "change": "created",
+        "content": {
+          "bytes": 125,
+          "sha256": "ea9d181cf51c47edcafa4dd638454f10"
+        }
+      },
+      {
+        "path": "film/notes/img/pic1_f0.jpg",
+        "change": "created",
+        "content": {
+          "bytes": 125,
+          "sha256": "ea9d181cf51c47edcafa4dd638454f10"
+        }
+      },
+      {
+        "path": "film/notes/img/pic1_f1.jpg",
+        "change": "created",
+        "content": {
+          "bytes": 125,
+          "sha256": "ea9d181cf51c47edcafa4dd638454f10"
+        }
+      },
+      {
+        "path": "film/notes/img/pic1_r0.jpg",
+        "change": "created",
+        "content": {
+          "bytes": 125,
+          "sha256": "ea9d181cf51c47edcafa4dd638454f10"
+        }
+      },
+      {
+        "path": "film/notes/img/pic1_strip.jpg",
+        "change": "created",
+        "content": {
+          "bytes": 125,
+          "sha256": "ea9d181cf51c47edcafa4dd638454f10"
+        }
+      },
+      {
+        "path": "film/notes/notes.jsonl",
+        "change": "changed",
+        "content": [
+          "{\"id\":\"n1abc\",\"t\":1.2,\"time\":\"0:01\",\"shot\":0,\"shotName\":\"Create freely\",\"text\":\"The cube is too dark\",\"at\":\"2026-12-01T10:00:00.000Z\",\"img\":\"notes/img/n1abc.jpg\",\"state\":\"open\",\"done\":false}",
+          "{\"id\":\"n2abc\",\"t\":3.4,\"time\":\"0:03\",\"shot\":1,\"shotName\":\"Adjust by hand\",\"text\":\"Slow this move down\",\"at\":\"2026-12-01T10:05:00.000Z\",\"state\":\"check\",\"done\":true,\"fixes\":[{\"what\":\"Eased the move over one second\",\"at\":\"2026-12-01T11:00:00.000Z\",\"rating\":7,\"noAfterReason\":\"motion only\"}]}",
+          "{\"id\":\"n3abc\",\"t\":5,\"time\":\"0:05\",\"shot\":1,\"shotName\":\"Adjust by hand\",\"text\":\"Good ending\",\"at\":\"2026-12-01T10:09:00.000Z\",\"state\":\"done\",\"done\":true,\"approved\":\"2026-12-02T09:00:00.000Z\"}",
+          "{\"id\":\"pic1\",\"t\":2.5,\"text\":\"Look here\",\"x\":0.4,\"y\":0.5,\"img\":\"notes/img/pic1.jpg\",\"crop\":\"notes/img/pic1_crop.jpg\",\"strip\":\"notes/img/pic1_strip.jpg\",\"frames\":[{\"t\":2.4,\"img\":\"notes/img/pic1_f0.jpg\"},{\"t\":2.6,\"img\":\"notes/img/pic1_f1.jpg\"}],\"refs\":[\"notes/img/pic1_r0.jpg\"],\"version\":\"local-e7717bf4\"}"
+        ]
+      },
+      {
+        "path": "film/renders/notes_backup/notes-<now-iso-dashed>.jsonl",
+        "change": "created",
+        "content": [
+          "{\"id\":\"n1abc\",\"t\":1.2,\"time\":\"0:01\",\"shot\":0,\"shotName\":\"Create freely\",\"text\":\"The cube is too dark\",\"at\":\"2026-12-01T10:00:00.000Z\",\"img\":\"notes/img/n1abc.jpg\",\"state\":\"open\",\"done\":false}",
+          "{\"id\":\"n2abc\",\"t\":3.4,\"time\":\"0:03\",\"shot\":1,\"shotName\":\"Adjust by hand\",\"text\":\"Slow this move down\",\"at\":\"2026-12-01T10:05:00.000Z\",\"state\":\"check\",\"done\":true,\"fixes\":[{\"what\":\"Eased the move over one second\",\"at\":\"2026-12-01T11:00:00.000Z\",\"rating\":7,\"noAfterReason\":\"motion only\"}]}",
+          "{\"id\":\"n3abc\",\"t\":5,\"time\":\"0:05\",\"shot\":1,\"shotName\":\"Adjust by hand\",\"text\":\"Good ending\",\"at\":\"2026-12-01T10:09:00.000Z\",\"state\":\"done\",\"done\":true,\"approved\":\"2026-12-02T09:00:00.000Z\"}"
+        ]
+      }
+    ]
+  },
+  "one": {
+    "request": "GET /api/notes/pic1",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "302"
+    },
+    "framing": "length",
+    "body": {
+      "id": "pic1",
+      "t": 2.5,
+      "text": "Look here",
+      "x": 0.4,
+      "y": 0.5,
+      "img": "notes/img/pic1.jpg",
+      "crop": "notes/img/pic1_crop.jpg",
+      "strip": "notes/img/pic1_strip.jpg",
+      "frames": [
+        {
+          "t": 2.4,
+          "img": "notes/img/pic1_f0.jpg"
+        },
+        {
+          "t": 2.6,
+          "img": "notes/img/pic1_f1.jpg"
+        }
+      ],
+      "refs": [
+        "notes/img/pic1_r0.jpg"
+      ],
+      "version": "local-e7717bf4"
+    }
+  },
+  "img": {
+    "request": "GET /api/note-img/pic1.jpg",
+    "status": 200,
+    "headers": {
+      "content-type": "image/jpeg",
+      "cache-control": "max-age=31536000, immutable",
+      "etag": "<token 1>",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "125"
+    },
+    "framing": "length",
+    "body": {
+      "bytes": 125,
+      "sha256": "ea9d181cf51c47edcafa4dd638454f10"
+    }
+  },
+  "crop": {
+    "request": "GET /api/note-img/pic1_crop.jpg",
+    "status": 200,
+    "headers": {
+      "content-type": "image/jpeg",
+      "cache-control": "max-age=31536000, immutable",
+      "etag": "<token 2>",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "125"
+    },
+    "framing": "length",
+    "body": {
+      "bytes": 125,
+      "sha256": "ea9d181cf51c47edcafa4dd638454f10"
+    }
+  },
+  "strip": {
+    "request": "GET /api/note-img/pic1_strip.jpg",
+    "status": 200,
+    "headers": {
+      "content-type": "image/jpeg",
+      "cache-control": "max-age=31536000, immutable",
+      "etag": "<token 3>",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "125"
+    },
+    "framing": "length",
+    "body": {
+      "bytes": 125,
+      "sha256": "ea9d181cf51c47edcafa4dd638454f10"
+    }
+  },
+  "frame": {
+    "request": "GET /api/note-img/pic1_f0.jpg",
+    "status": 200,
+    "headers": {
+      "content-type": "image/jpeg",
+      "cache-control": "max-age=31536000, immutable",
+      "etag": "<token 4>",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "125"
+    },
+    "framing": "length",
+    "body": {
+      "bytes": 125,
+      "sha256": "ea9d181cf51c47edcafa4dd638454f10"
+    }
+  },
+  "ref": {
+    "request": "GET /api/note-img/pic1_r0.jpg",
+    "status": 200,
+    "headers": {
+      "content-type": "image/jpeg",
+      "cache-control": "max-age=31536000, immutable",
+      "etag": "<token 5>",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "125"
+    },
+    "framing": "length",
+    "body": {
+      "bytes": 125,
+      "sha256": "ea9d181cf51c47edcafa4dd638454f10"
+    }
+  },
+  "thumb": {
+    "request": "GET /api/note-img/n1abc.jpg?w=96",
+    "status": 200,
+    "headers": {
+      "content-type": "image/jpeg",
+      "cache-control": "max-age=31536000, immutable",
+      "etag": "<token 6>",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "2479"
+    },
+    "framing": "length",
+    "body": {
+      "bytes": 2479,
+      "sha256": "3534322a89cc6929d3ac148fd879a7ac"
+    }
+  },
+  "old": {
+    "request": "GET /api/note-img/n1abc.jpg",
+    "status": 200,
+    "headers": {
+      "content-type": "image/jpeg",
+      "cache-control": "max-age=31536000, immutable",
+      "etag": "<token 7>",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "7065"
+    },
+    "framing": "length",
+    "body": {
+      "bytes": 7065,
+      "sha256": "72f702aff8f09cc2d451755af8fa6943"
+    }
+  },
+  "missing": {
+    "request": "GET /api/note-img/nope.jpg",
+    "status": 404,
+    "headers": {
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "0"
+    },
+    "framing": "length",
+    "body": ""
+  },
+  "bad-name": {
+    "request": "GET /api/note-img/..%2fnotes.jsonl",
+    "status": 404,
+    "headers": {
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "0"
+    },
+    "framing": "length",
+    "body": ""
+  },
+  "add-png": {
+    "request": "POST /api/notes",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "350"
+    },
+    "framing": "length",
+    "body": {
+      "success": false,
+      "error": {
+        "name": "ZodError",
+        "message": "[\n  {\n    \"origin\": \"string\",\n    \"code\": \"invalid_format\",\n    \"format\": \"starts_with\",\n    \"prefix\": \"data:image/jpeg;base64,/9j/\",\n    \"path\": [\n      \"img\"\n    ],\n    \"message\": \"Invalid string: must start with \\\"data:image/jpeg;base64,/9j/\\\"\"\n  }\n]"
+      }
+    },
+    "effects": []
+  },
+  "fix-after": {
+    "request": "POST /api/notes/pic1",
+    "status": 409,
+    "headers": {
+      "content-type": "text/plain; charset=UTF-8",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "45"
+    },
+    "framing": "length",
+    "body": [
+      "claim this note first (bun run note claim ID)",
+      "<no newline at the end>"
+    ],
+    "effects": []
+  },
+  "fixed": {
+    "request": "GET /api/notes/pic1",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "302"
+    },
+    "framing": "length",
+    "body": {
+      "id": "pic1",
+      "t": 2.5,
+      "text": "Look here",
+      "x": 0.4,
+      "y": 0.5,
+      "img": "notes/img/pic1.jpg",
+      "crop": "notes/img/pic1_crop.jpg",
+      "strip": "notes/img/pic1_strip.jpg",
+      "frames": [
+        {
+          "t": 2.4,
+          "img": "notes/img/pic1_f0.jpg"
+        },
+        {
+          "t": 2.6,
+          "img": "notes/img/pic1_f1.jpg"
+        }
+      ],
+      "refs": [
+        "notes/img/pic1_r0.jpg"
+      ],
+      "version": "local-e7717bf4"
+    }
+  },
+  "remove": {
+    "request": "POST /api/notes/pic1",
+    "status": 200,
+    "headers": {
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "content-type": "text/plain;charset=utf-8",
+      "date": "<http-date>",
+      "content-length": "2"
+    },
+    "framing": "length",
+    "body": [
+      "ok",
+      "<no newline at the end>"
+    ],
+    "effects": [
+      {
+        "path": "film/notes/deleted.jsonl",
+        "change": "created",
+        "content": [
+          "{\"id\":\"pic1\",\"t\":2.5,\"text\":\"Look here\",\"x\":0.4,\"y\":0.5,\"img\":\"notes/img/pic1.jpg\",\"crop\":\"notes/img/pic1_crop.jpg\",\"strip\":\"notes/img/pic1_strip.jpg\",\"frames\":[{\"t\":2.4,\"img\":\"notes/img/pic1_f0.jpg\"},{\"t\":2.6,\"img\":\"notes/img/pic1_f1.jpg\"}],\"refs\":[\"notes/img/pic1_r0.jpg\"],\"version\":\"local-e7717bf4\"}"
+        ]
+      },
+      {
+        "path": "film/notes/notes.jsonl",
+        "change": "changed",
+        "content": [
+          "{\"id\":\"n1abc\",\"t\":1.2,\"time\":\"0:01\",\"shot\":0,\"shotName\":\"Create freely\",\"text\":\"The cube is too dark\",\"at\":\"2026-12-01T10:00:00.000Z\",\"img\":\"notes/img/n1abc.jpg\",\"state\":\"open\",\"done\":false}",
+          "{\"id\":\"n2abc\",\"t\":3.4,\"time\":\"0:03\",\"shot\":1,\"shotName\":\"Adjust by hand\",\"text\":\"Slow this move down\",\"at\":\"2026-12-01T10:05:00.000Z\",\"state\":\"check\",\"done\":true,\"fixes\":[{\"what\":\"Eased the move over one second\",\"at\":\"2026-12-01T11:00:00.000Z\",\"rating\":7,\"noAfterReason\":\"motion only\"}]}",
+          "{\"id\":\"n3abc\",\"t\":5,\"time\":\"0:05\",\"shot\":1,\"shotName\":\"Adjust by hand\",\"text\":\"Good ending\",\"at\":\"2026-12-01T10:09:00.000Z\",\"state\":\"done\",\"done\":true,\"approved\":\"2026-12-02T09:00:00.000Z\"}"
+        ]
+      }
+    ]
+  },
+  "removed-img": {
+    "request": "GET /api/note-img/pic1.jpg",
+    "status": 200,
+    "headers": {
+      "content-type": "image/jpeg",
+      "cache-control": "max-age=31536000, immutable",
+      "etag": "<token 1>",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "125"
+    },
+    "framing": "length",
+    "body": {
+      "bytes": 125,
+      "sha256": "ea9d181cf51c47edcafa4dd638454f10"
+    }
+  },
+  "(stop)": 0
+}

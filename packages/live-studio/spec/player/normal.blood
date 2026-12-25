@@ -20,8 +20,12 @@ pub struct Rule {
 @derive(std.Json)
 pub struct IgnoredFile { pub path: str, pub why: str }
 
+/// Lines a program prints only when the computer is busy or slow.
 @derive(std.Json)
-pub struct Rules { pub rules: Vec<Rule>, pub ignore_files: Vec<IgnoredFile> }
+pub struct SkippedLine { pub like: str, pub at: str, pub why: str }
+
+@derive(std.Json)
+pub struct Rules { pub rules: Vec<Rule>, pub skip_lines: Vec<SkippedLine> = [], pub ignore_files: Vec<IgnoredFile> }
 
 pub struct Literal { from: str, to: str }
 
@@ -29,13 +33,15 @@ pub struct Normaliser {
     pub rules: Rules,
     pub hits: Vec<u64>,
     pub literals: Vec<Literal>,
+    /// When this run began. A time before it came from a fixture and stays as it is.
+    pub since: std.time.Timestamp,
     /// Each distinct id gets one number, so "the same id again" stays checked.
     pub ids: Map<str, u64>,
 }
 
-pub fn Normaliser.new(move rules: Rules) -> Normaliser {
+pub fn Normaliser.new(move rules: Rules, since: std.time.Timestamp) -> Normaliser {
     let hits = Vec.filled<u64>(rules.rules.len(), 0)
-    Normaliser { rules, hits, literals: [], ids: Map.new() }
+    Normaliser { rules, hits, literals: [], since, ids: Map.new() }
 }
 
 /// Matches `*` within one part and `**` across parts.
@@ -49,12 +55,15 @@ pub fn path_matches(pattern: Vec<str>, p: u64, path: Vec<str>, i: u64) -> bool {
 }
 
 priv fn part_matches(pattern: str, part: str) -> bool {
-    if pattern == "*" { return true }
-    if !pattern.contains("*") { return pattern == part }
-    let star = pattern.find("*") catch { _ => return false }
-    let head = pattern[0..star].clone()
-    let tail = pattern[star + 1..pattern.len()].clone()
-    part.len() >= head.len() + tail.len() && part.starts_with(head) && part.ends_with(tail)
+    let bits = pattern.split("*")
+    if bits.len() == 1 { return pattern == part }
+    let last = bits[bits.len() - 1].clone()
+    if !part.starts_with(bits[0]) { return false }
+    let at: u64 = bits[0].len()
+    for i in 1..bits.len() - 1 {
+        at = (part.find_from(bits[i], at) catch { _ => return false }) + bits[i].len()
+    }
+    at + last.len() <= part.len() && part.ends_with(last)
 }
 
 pub fn glob(pattern: str, path: str) -> bool { path_matches(pattern.split("/"), 0, path.split("/"), 0) }
@@ -67,13 +76,14 @@ priv fn digits_only(s: str) -> bool {
     true
 }
 
-/// `#` stands for a digit, `h` for a lower-case hex digit, anything else for itself.
+/// `#` stands for a digit, `*` for a digit or lower-case letter, `h` for a lower-case hex digit, anything else for itself.
 priv fn fits(s: str, at: u64, shape: str) -> bool {
     if at + shape.len() > s.len() { return false }
     for i in 0..shape.len() {
         let c = s.byte(at + i)
         let w = shape.byte(i)
         let ok = if w == '#' { is_digit(c) }
+            else if w == '*' { is_digit(c) || (c >= 'a' && c <= 'z') }
             else if w == 'h' { is_digit(c) || (c >= 'a' && c <= 'f') }
             else { c == w }
         if !ok { return false }
@@ -88,11 +98,45 @@ priv const EPOCH: str = "1############"
 
 /// The length of a value of `kind` that starts at `at`, or 0.
 priv fn length_at(kind: str, s: str, at: u64) -> u64 {
-    if kind == "iso-time" { return if fits(s, at, ISO) { ISO.len() } else { 0 } }
-    if kind == "iso-time-dashed" { return if fits(s, at, ISO_DASHED) { ISO_DASHED.len() } else { 0 } }
+    if kind == "now-iso" { return if fits(s, at, ISO) { ISO.len() } else { 0 } }
+    if kind == "now-iso-dashed" { return if fits(s, at, ISO_DASHED) { ISO_DASHED.len() } else { 0 } }
     if kind == "uuid" { return if fits(s, at, UUID) { UUID.len() } else { 0 } }
-    if kind == "uuid8" { return if fits(s, at, "hhhhhhhh") { 8 } else { 0 } }
-    if kind == "epoch-ms" {
+    if kind == "take-id" { 
+        return if fits(s, at, "pg_********_hhhhhh") { 18 } else if fits(s, at, "src_********_hhhhhh") { 19 } else { 0 }
+    }
+    if kind == "recovery-id" { return if fits(s, at, "########T######Z-hhhhhhhh") { 25 } else { 0 } }
+    // How long something took or how much memory it held: a number and its unit, as `16.2s`, `62 ms` or `3734 MB`.
+    if kind == "cost" {
+        let end = at
+        while end < s.len() && (is_digit(s.byte(end)) || (end > at && s.byte(end) == '.')) { end += 1 }
+        if end == at || (at > 0 && (is_digit(s.byte(at - 1)) || s.byte(at - 1) == '.')) { return 0 }
+        let rest = s[end..s.len()].clone()
+        let units: Vec<str> = ["s", " ms", " MB"]
+        for i in 0..units.len() {
+            if rest.starts_with(units[i]) {
+                let after = end + units[i].len()
+                if after == s.len() || !((s.byte(after) >= 'a' && s.byte(after) <= 'z') || is_digit(s.byte(after))) { return end - at }
+            }
+        }
+        return 0
+    }
+    if kind == "days" {
+        let end = at
+        while end < s.len() && is_digit(s.byte(end)) { end += 1 }
+        return if end > at && s[end..s.len()].starts_with("d ago") && (at == 0 || !is_digit(s.byte(at - 1))) { end - at } else { 0 }
+    }
+    // How long ago a fixture's date was, as hours:minutes:seconds. Under 100 hours it could be a place in a video.
+    if kind == "hours" {
+        let end = at
+        while end < s.len() && is_digit(s.byte(end)) { end += 1 }
+        if end < at + 3 || end + 6 > s.len() || (at > 0 && is_digit(s.byte(at - 1))) { return 0 }
+        let tail = s[end..end + 6]
+        let fits = tail.byte(0) == ':' && is_digit(tail.byte(1)) && is_digit(tail.byte(2)) && tail.byte(3) == ':' && is_digit(tail.byte(4)) && is_digit(tail.byte(5))
+        return if fits { end + 6 - at } else { 0 }
+    }
+    if kind == "hex12" { return if fits(s, at, "hhhhhhhhhhhh") { 12 } else { 0 } }
+    if kind == "hex32" { return if fits(s, at, "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh") { 32 } else { 0 } }
+    if kind == "now-ms" {
         if !fits(s, at, EPOCH) || (at > 0 && is_digit(s.byte(at - 1))) { return 0 }
         let end = at + EPOCH.len()
         if end < s.len() && s.byte(end) == '.' {
@@ -104,17 +148,51 @@ priv fn length_at(kind: str, s: str, at: u64) -> u64 {
     0
 }
 
-priv fn whole(kind: str, s: str) -> bool {
+priv fn skipped(rules: Rules, line: std.json.Value, path: Vec<str>) -> bool {
+    let .Str { value: s } = line else { return false }
+    for i in 0..rules.skip_lines.len() {
+        if part_matches(rules.skip_lines[i].like, s) && path_matches(rules.skip_lines[i].at.split("/"), 0, path, 0) { return true }
+    }
+    false
+}
+
+priv fn is_word(s: str, at: u64) -> bool {
+    let c = s.byte(at)
+    is_digit(c) || (c >= 'a' && c <= 'z')
+}
+
+/// A note's id is the time it was made, in milliseconds and base 36. The length of one made within an hour of `since_ms`, or 0.
+priv fn note_id_at(s: str, at: u64, since_ms: u64) -> u64 {
+    if !fits(s, at, "********") || (at > 0 && is_word(s, at - 1)) || (at + 8 < s.len() && is_word(s, at + 8)) { return 0 }
+    let made: u64 = 0
+    for i in at..at + 8 {
+        let c = s.byte(i)
+        made = made * 36 + if is_digit(c) { (c - '0').to_u64() } else { (c - 'a').to_u64() + 10 }
+    }
+    if made >= since_ms && made < since_ms + 3600000 { 8 } else { 0 }
+}
+
+/// `length_at`, but 0 for a clock time from before this run.
+priv fn measure(n: Normaliser, kind: str, s: str, at: u64) -> u64 {
+    if kind == "note-id" { return note_id_at(s, at, (n.since.ns / 1000000).to_u64()) }
+    let len = length_at(kind, s, at)
+    if len == 0 || !kind.starts_with("now-") { return len }
+    let first = if kind == "now-ms" { "${n.since.ns / 1000000}" } else { std.time.format_rfc3339(n.since)[0..19].clone() }
+    if kind == "now-iso-dashed" { first = first.replace(":", "-") }
+    if s[at..at + first.len()].clone() >= first { len } else { 0 }
+}
+
+priv fn whole(n: Normaliser, kind: str, s: str) -> bool {
     if kind == "opaque" { return true }
     if kind == "token" { return !s.is_empty() && !s.contains(" ") }
     if kind == "int" { return digits_only(s) }
     if kind == "number" { return try { let _: f64 = std.num.parse_f64(s)?; true } catch { _ => false } }
     if kind == "http-date" { return s.len() == 29 && s.ends_with(" GMT") }
-    let n = length_at(kind, s, 0)
-    n > 0 && n == s.len()
+    let len = measure(n, kind, s, 0)
+    len > 0 && len == s.len()
 }
 
-priv fn is_id(kind: str) -> bool { kind == "uuid" || kind == "uuid8" || kind == "token" }
+priv fn is_id(kind: str) -> bool { kind == "uuid" || kind == "hex12" || kind == "hex32" || kind == "recovery-id" || kind == "take-id" || kind == "note-id" || kind == "token" }
 
 priv fn stand_in(mut n: Normaliser, kind: str, found: str) -> str {
     if !is_id(kind) { return "<$kind>" }
@@ -130,7 +208,7 @@ priv fn replace_inside(mut n: Normaliser, kind: str, s: str) -> Option<str> {
     let from: u64 = 0
     let at: u64 = 0
     while at < s.len() {
-        let len = length_at(kind, s, at)
+        let len = measure(n, kind, s, at)
         if len == 0 {
             at += 1
             continue
@@ -149,16 +227,22 @@ priv fn replace_text(mut n: Normaliser, rule: u64, s: str) -> Option<str> {
     let kind = n.rules.rules[rule].kind.clone()
     let after = n.rules.rules[rule].after.clone()
     let before = n.rules.rules[rule].before.clone()
-    if n.rules.rules[rule].inside { return replace_inside(mut n, kind, s) }
+    if n.rules.rules[rule].inside {
+        if after.is_empty() { return replace_inside(mut n, kind, s) }
+        let start = (s.find(after) catch { _ => return .None }) + after.len()
+        let end = if before.is_empty() { s.len() } else { s.find_from(before, start) catch { _ => return .None } }
+        let part = replace_inside(mut n, kind, s[start..end].clone()) ?? return .None
+        return .Some("${s[0..start]}$part${s[end..s.len()]}")
+    }
     if after.is_empty() && before.is_empty() {
-        return if whole(kind, s) { .Some(stand_in(mut n, kind, s)) } else { .None }
+        return if whole(n, kind, s) { .Some(stand_in(mut n, kind, s)) } else { .None }
     }
     let start = if after.is_empty() { 0 } else {
         (s.find(after) catch { _ => return .None }) + after.len()
     }
     let end = if before.is_empty() { s.len() } else { s.find_from(before, start) catch { _ => return .None } }
     let middle = s[start..end].clone()
-    if !whole(kind, middle) { return .None }
+    if !whole(n, kind, middle) { return .None }
     let with = stand_in(mut n, kind, middle)
     .Some("${s[0..start]}$with${s[end..s.len()]}")
 }
@@ -192,7 +276,7 @@ pub fn Normaliser.apply(mut n: Normaliser, value: std.json.Value, mut path: Vec<
                 }
             }
             .Number { value: num } => {
-                if whole(n.rules.rules[r].kind, num.text) {
+                if whole(n, n.rules.rules[r].kind, num.text) {
                     n.hits[r] += 1
                     return text("<${n.rules.rules[r].kind}>")
                 }
@@ -211,6 +295,7 @@ pub fn Normaliser.apply(mut n: Normaliser, value: std.json.Value, mut path: Vec<
         .List { items } => {
             let out: Vec<std.json.Value> = []
             for i in 0..items.len() {
+                if skipped(n.rules, items.get(i), path) { continue }
                 path.push("$i")
                 out.push(Normaliser.apply(mut n, items.get(i), mut path))
                 let _ = path.pop() ?? ""

@@ -1,0 +1,12 @@
+{
+  "name": "cli-render-pictures",
+  "server": "none",
+  "about": "Small renders, drawn in software so they need neither the graphics card nor its queue: a still, a short span and the whole-film checks. What they print is compared, not their pixels.",
+  "steps": [
+    {"id": "still", "timeout_ms": 1500000, "effects": false, "run": ["render", "stills", "--at", "1"]},
+    {"id": "probe", "timeout_ms": 1500000, "effects": false, "run": ["render", "stills", "--check", "probe:1"]},
+    {"id": "pops", "timeout_ms": 1500000, "effects": false, "run": ["render", "stills", "--check", "pops"]},
+    {"id": "check-odd", "timeout_ms": 1500000, "effects": false, "run": ["render", "stills", "--check", "odd"]},
+    {"id": "span", "timeout_ms": 1500000, "effects": false, "run": ["render", "clip", "--span", "1,2", "--json"]}
+  ]
+}

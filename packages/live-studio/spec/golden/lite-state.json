@@ -1,0 +1,327 @@
+{
+  "film": {
+    "request": "GET /api/film.json",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"31360224b7a0dc5f\"",
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "226"
+    },
+    "framing": "length",
+    "body": {
+      "name": "spec-film",
+      "ratio": "16:9",
+      "project": "<film>",
+      "port": ":<lite port>",
+      "lite": true,
+      "duration": 6,
+      "shots": [
+        {
+          "t": 0,
+          "name": "Create freely"
+        },
+        {
+          "t": 3,
+          "name": "Adjust by hand"
+        }
+      ]
+    }
+  },
+  "notes": {
+    "request": "GET /api/notes",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"740301b041adbb2\"",
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "x-note-numbers": "{\"n1abc\":1,\"n2abc\":2,\"n3abc\":3}",
+      "x-note-counts": "{\"open\":1,\"done\":2,\"total\":3}",
+      "date": "<http-date>",
+      "content-length": "670"
+    },
+    "framing": "length",
+    "body": [
+      {
+        "id": "n1abc",
+        "t": 1.2,
+        "time": "0:01",
+        "shot": 0,
+        "shotName": "Create freely",
+        "text": "The cube is too dark",
+        "at": "2026-12-01T10:00:00.000Z",
+        "img": "notes/img/n1abc.jpg",
+        "state": "open",
+        "done": false
+      },
+      {
+        "id": "n2abc",
+        "t": 3.4,
+        "time": "0:03",
+        "shot": 1,
+        "shotName": "Adjust by hand",
+        "text": "Slow this move down",
+        "at": "2026-12-01T10:05:00.000Z",
+        "state": "check",
+        "done": true,
+        "fixes": [
+          {
+            "what": "Eased the move over one second",
+            "at": "2026-12-01T11:00:00.000Z",
+            "rating": 7,
+            "noAfterReason": "motion only"
+          }
+        ]
+      },
+      {
+        "id": "n3abc",
+        "t": 5,
+        "time": "0:05",
+        "shot": 1,
+        "shotName": "Adjust by hand",
+        "text": "Good ending",
+        "at": "2026-12-01T10:09:00.000Z",
+        "state": "done",
+        "done": true,
+        "approved": "2026-12-02T09:00:00.000Z"
+      }
+    ]
+  },
+  "note": {
+    "request": "GET /api/notes/n1abc",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "190"
+    },
+    "framing": "length",
+    "body": {
+      "id": "n1abc",
+      "t": 1.2,
+      "time": "0:01",
+      "shot": 0,
+      "shotName": "Create freely",
+      "text": "The cube is too dark",
+      "at": "2026-12-01T10:00:00.000Z",
+      "img": "notes/img/n1abc.jpg",
+      "state": "open",
+      "done": false
+    }
+  },
+  "note-none": {
+    "request": "GET /api/notes/zzz",
+    "status": 404,
+    "headers": {
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "0"
+    },
+    "framing": "length",
+    "body": ""
+  },
+  "img": {
+    "request": "GET /api/note-img/n1abc.jpg",
+    "status": 200,
+    "headers": {
+      "content-type": "image/jpeg",
+      "cache-control": "max-age=31536000, immutable",
+      "etag": "\"cb5f6563d0bbe1c\"",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "7065"
+    },
+    "framing": "length",
+    "body": {
+      "bytes": 7065,
+      "sha256": "72f702aff8f09cc2d451755af8fa6943"
+    }
+  },
+  "img-none": {
+    "request": "GET /api/note-img/none.jpg",
+    "status": 404,
+    "headers": {
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "0"
+    },
+    "framing": "length",
+    "body": ""
+  },
+  "page": {
+    "status": 200,
+    "headers/content-type": "text/html; charset=UTF-8",
+    "headers/cache-control": "no-cache",
+    "headers/content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+    "headers/x-content-type-options": "nosniff"
+  },
+  "no-such": {
+    "request": "GET /api/nope",
+    "status": 404,
+    "headers": {
+      "content-type": "text/plain; charset=UTF-8",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "13"
+    },
+    "framing": "length",
+    "body": [
+      "404 Not Found",
+      "<no newline at the end>"
+    ]
+  },
+  "no-file": {
+    "request": "GET /nope.png",
+    "status": 404,
+    "headers": {
+      "content-type": "text/plain; charset=UTF-8",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "13"
+    },
+    "framing": "length",
+    "body": [
+      "404 Not Found",
+      "<no newline at the end>"
+    ]
+  },
+  "host-evil": {
+    "request": "GET /api/film.json",
+    "status": 403,
+    "headers": {
+      "date": "<http-date>",
+      "content-length": "0"
+    },
+    "framing": "length",
+    "body": ""
+  },
+  "host-tailnet": {
+    "request": "GET /api/film.json",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"31360224b7a0dc5f\"",
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "226"
+    },
+    "framing": "length",
+    "body": {
+      "name": "spec-film",
+      "ratio": "16:9",
+      "project": "<film>",
+      "port": ":<lite port>",
+      "lite": true,
+      "duration": 6,
+      "shots": [
+        {
+          "t": 0,
+          "name": "Create freely"
+        },
+        {
+          "t": 3,
+          "name": "Adjust by hand"
+        }
+      ]
+    }
+  },
+  "origin-evil": {
+    "request": "POST /api/notes",
+    "status": 403,
+    "headers": {
+      "date": "<http-date>",
+      "content-length": "0"
+    },
+    "framing": "length",
+    "body": "",
+    "effects": []
+  },
+  "uri-bad": {
+    "request": "GET /%E0%A4%A",
+    "status": 400,
+    "headers": {
+      "date": "<http-date>",
+      "content-length": "0"
+    },
+    "framing": "length",
+    "body": ""
+  },
+  "film-304": {
+    "request": "GET /api/film.json",
+    "status": 304,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"31360224b7a0dc5f\"",
+      "cache-control": "no-store",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>"
+    },
+    "framing": "none",
+    "body": ""
+  },
+  "film-br": {
+    "request": "GET /api/film.json",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"31360224b7a0dc5f\"",
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "content-encoding": "br",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "155"
+    },
+    "framing": "length",
+    "body": {
+      "name": "spec-film",
+      "ratio": "16:9",
+      "project": "<film>",
+      "port": ":<lite port>",
+      "lite": true,
+      "duration": 6,
+      "shots": [
+        {
+          "t": 0,
+          "name": "Create freely"
+        },
+        {
+          "t": 3,
+          "name": "Adjust by hand"
+        }
+      ]
+    }
+  },
+  "(stop)": 0
+}

@@ -1,0 +1,90 @@
+{
+  "still": {
+    "command": "render stills --at 1",
+    "exit": 0,
+    "stdout": [
+      "WARN shared code changed since this film's last render, so a picture or an error that is new may come from it: packages/film-kit/src/arc.ts, packages/film-kit/src/attention.ts, packages/film-kit/src/balance.ts, packages/film-kit/src/blinks.ts, packages/film-kit/src/cartoon.ts, packages/film-kit/src/curve.ts, and 510 more",
+      "build cached (<cost>s)",
+      "if needed:",
+      "  bun run render stills --at 1 --inspect \"0,2,6,0,1,0,40\"   # your own camera px,py,pz,lx,ly,lz,fov; several: --views \"a:...;b:...\"",
+      "  bun run render stills --check probe:1   # names, screen boxes, and the film camera's p, l, fov to start from",
+      "  bun run render stills --check \"motion:cam,0,2;text\"   # speed, on-screen text; seen, touch: bun run render --help",
+      "  bun run render stills --check pops   # teleports, foot sliding: checks the whole film, slow",
+      "  bun run render stills --check lens   # camera through walls, seats or people; a draft clip runs it by itself",
+      "  bun run framecheck; bun run pace   # encoded picture faults; editorial rhythm",
+      "scene built in <cost>s",
+      "render stills: <cost>s",
+      "wrote renders/still_<cost>s.jpg",
+      "next: open it to look",
+      "an object you cannot name: bun run render stills --check pick:<x>,<y>,<s> says what is drawn at that pixel"
+    ],
+    "stderr": []
+  },
+  "probe": {
+    "command": "render stills --check probe:1",
+    "exit": 0,
+    "stdout": [
+      "build cached (<cost>s)",
+      "scene built in <cost>s",
+      "probe t=<cost>s (scene <cost>s) cam=film p=[4.00,2.00,5.00] l=[0.00,0.00,0.00] fov=45 (1 target)",
+      "  Cube pos=[0.00,0.00,0.00] size=[2.44,2.14,2.68] dist=6.71m screen=[0.30,0.27..0.68,0.86]",
+      "wrote renders/probe_<cost>s.json",
+      "probe done in <cost>s",
+      "render stills: <cost>s"
+    ],
+    "stderr": []
+  },
+  "pops": {
+    "command": "render stills --check pops",
+    "exit": 0,
+    "stdout": [
+      "build cached (<cost>s)",
+      "scene built in <cost>s",
+      "heard 0-6 s: shot 0-1 (bun run at 0 names it)",
+      "pops 0.00-6.00 s at 30 fps: 1 tracks on 1 owner (joints, faces, roots, named things, soles)",
+      "no pops; no feet found to check for sliding",
+      "pops done in <cost>s",
+      "render stills: <cost>s"
+    ],
+    "stderr": []
+  },
+  "check-odd": {
+    "command": "render stills --check odd",
+    "exit": 1,
+    "stdout": [
+      "build cached (<cost>s)",
+      "scene built in <cost>s",
+      "render stills: <cost>s",
+      "next: fix what the ERROR above says, then run the same render again"
+    ],
+    "stderr": [
+      "ERROR no draw.checks.odd (the film has: none; built in: order, pops, motion, seen, touch, text, probe, pick, lighting, clearance, lens, threshold-seam)"
+    ]
+  },
+  "span": {
+    "command": "render clip --span 1,2 --json",
+    "exit": 0,
+    "stdout": [
+      "{\"path\":\"renders/span_1-2.mp4\",\"span\":[1,2]}"
+    ],
+    "stderr": [
+      "build cached (<cost>s)",
+      "if needed:",
+      "  bun run render stills --at 1.5 --inspect \"0,2,6,0,1,0,40\"   # your own camera px,py,pz,lx,ly,lz,fov; several: --views \"a:...;b:...\"",
+      "  bun run render stills --check probe:1.5   # names, screen boxes, and the film camera's p, l, fov to start from",
+      "  bun run render stills --check \"motion:cam,1,2;text\"   # speed, on-screen text; seen, touch: bun run render --help",
+      "  bun run render stills --check pops   # teleports, foot sliding: checks the whole film, slow",
+      "  bun run render stills --check lens   # camera through walls, seats or people; a draft clip runs it by itself",
+      "  bun run framecheck; bun run pace   # encoded picture faults; editorial rhythm",
+      "scene built in <cost>s",
+      "span: 30 frames x1 in <cost>s",
+      "lens 1.00-1.97 s at 30 fps, surfaces within camera.near + 0.05 m: PASS",
+      "  not judged: inside any prop built from open meshes; where a shader patch the check cannot read moves them",
+      "lens added <cost>s to these frames (--no-lens skips it)",
+      "cost: <cost> ms a sample",
+      "render clip: <cost>s",
+      "wrote renders/span_1-2.mp4, heard 1.00-2.00 s, whole frames",
+      "next: bun run render clip --span 1,2 --patch puts it into renders/draft_video.mp4 (drawn again); on its own: bun run framecheck renders/span_1-2.mp4; bun run sheet renders/span_1-2.mp4 overview"
+    ]
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "name": "cli-collab-write",
+  "server": "none",
+  "about": "Shared writes from the command line, without a running studio: one file, several at once, stale, and the event list.",
+  "steps": [
+    {"id": "dry", "write": [{"path": "tools/cam.json", "text": "{\"base\":\"bstE4nNovQ62WxU85q3KWQ\",\"data\":[{\"t\":0,\"p\":[4,2,5],\"l\":[0,0,0],\"fov\":50,\"id\":\"cam-one\"},{\"t\":3,\"p\":[-4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-two\"}]}"}], "run": ["collab", "write", "cam", "tools/cam.json", "--dry-run", "--diff", "--offline"]},
+    {"id": "write", "run": ["collab", "write", "cam", "tools/cam.json", "--quiet", "--offline"]},
+    {"id": "write-stale", "write": [{"path": "tools/cam2.json", "text": "{\"base\":\"bstE4nNovQ62WxU85q3KWQ\",\"data\":[{\"t\":0,\"p\":[4,2,5],\"l\":[0,0,0],\"fov\":55,\"id\":\"cam-one\"},{\"t\":3,\"p\":[-4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-two\"}]}"}], "run": ["collab", "write", "cam", "tools/cam2.json", "--diff", "--offline"]},
+    {"id": "write-bad", "write": [{"path": "tools/bad.json", "text": "{\"data\":[{\"t\":\"x\"}]}"}], "run": ["collab", "write", "cam", "tools/bad.json", "--offline"]},
+    {"id": "write-no-file", "run": ["collab", "write", "cam", "tools/none.json", "--offline"]},
+    {"id": "read-full", "run": ["collab", "read", "cam", "--full", "--offline"]},
+    {"id": "many-dry", "write": [{"path": "tools/many.json", "text": "{\"writes\":{\"cam\":{\"base\":\"ST-UX_zre95fmJ95upifaA\",\"data\":[{\"t\":0,\"p\":[4,2,5],\"l\":[0,0,0],\"fov\":48,\"id\":\"cam-one\"}]}}}"}], "run": ["collab", "write-many", "tools/many.json", "--dry-run", "--diff", "--offline"]},
+    {"id": "many", "run": ["collab", "write-many", "tools/many.json", "-q", "--offline"]},
+    {"id": "events-list", "run": ["collab", "events", "list", "--since", "0", "--offline"]},
+    {"id": "events-since", "run": ["collab", "events", "--since", "99", "--offline"]},
+    {"id": "events-clear", "run": ["collab", "events", "clear", "--offline"]},
+    {"id": "events-after", "run": ["collab", "events", "--offline"]},
+    {"id": "film-flag", "cwd": "root", "run": ["collab", "--film", "{film}", "status", "--offline"]}
+  ]
+}

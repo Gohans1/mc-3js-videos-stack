@@ -21,6 +21,8 @@ pub struct WriteFile {
     pub json: Option<std.json.Value>,
     /// Copy this file of the film instead.
     pub from: Option<str>,
+    /// Copy this file of the spec folder.
+    pub spec: Option<str>,
     pub remove: bool = false,
 }
 
@@ -68,10 +70,16 @@ pub struct Step {
     /// The folder `run` starts in: `film` or `root`.
     pub cwd: str = "film",
     pub env: Vec<str> = [],
+    /// Open the server's page in a new browser tab with empty storage. Later steps act on it and look at it.
+    pub page: Option<Open>,
+    pub act: Vec<Act> = [],
+    pub look: Option<Look>,
+    /// Keep a picture of the page under this name, for people; it is not compared.
+    pub shot: str = "",
     pub write: Vec<WriteFile> = [],
     /// Contents of film files matching these patterns, after the step.
     pub files: Vec<str> = [],
-    /// Record what changed on disk. By default for `run` and every request but GET and HEAD.
+    /// Record what changed on disk. By default for `run`, `act` and every request but GET and HEAD.
     pub effects: Option<bool>,
     pub settle_ms: u64 = 0,
     pub wait_ms: u64 = 0,
@@ -95,7 +103,12 @@ pub struct Folder {
 }
 
 @derive(std.Json)
-pub struct Command { pub name: str, pub argv: Vec<str> }
+pub struct Command {
+    pub name: str,
+    pub argv: Vec<str>,
+    /// Keep this computer's own environment: a tool of the spec, such as the browser, not part of the subject.
+    pub plain: bool = false,
+}
 
 /// One implementation under test: where it lives and how to start its programs. The only file that knows it.
 @derive(std.Json)
@@ -108,6 +121,9 @@ pub struct Subject {
     pub ports: Ports,
     pub folders: Vec<Folder>,
     pub commands: Vec<Command>,
+    /// `{PATH}` is this computer's own.
     pub env: Vec<str> = [],
     pub unset: Vec<str> = [],
+    /// The list of what this subject may lack, such as `out-of-scope.json`.
+    pub leaves_out: str = "",
 }

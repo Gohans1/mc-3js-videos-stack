@@ -1,0 +1,210 @@
+{
+  "cam": {
+    "request": "GET /api/cam",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "<token 1>",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "216"
+    },
+    "framing": "length",
+    "body": {
+      "version": "<token 2>",
+      "data": [
+        {
+          "t": 0,
+          "p": [
+            4,
+            2,
+            5
+          ],
+          "l": [
+            0,
+            0,
+            0
+          ],
+          "fov": 45,
+          "id": "<uuid 3>"
+        },
+        {
+          "t": 3,
+          "p": [
+            -4,
+            2,
+            5
+          ],
+          "l": [
+            0,
+            0,
+            0
+          ],
+          "fov": 45,
+          "id": "<uuid 4>"
+        }
+      ]
+    }
+  },
+  "cam-again": {
+    "request": "GET /api/cam",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "<token 1>",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "216"
+    },
+    "framing": "length",
+    "body": {
+      "version": "<token 2>",
+      "data": [
+        {
+          "t": 0,
+          "p": [
+            4,
+            2,
+            5
+          ],
+          "l": [
+            0,
+            0,
+            0
+          ],
+          "fov": 45,
+          "id": "<uuid 3>"
+        },
+        {
+          "t": 3,
+          "p": [
+            -4,
+            2,
+            5
+          ],
+          "l": [
+            0,
+            0,
+            0
+          ],
+          "fov": 45,
+          "id": "<uuid 4>"
+        }
+      ]
+    }
+  },
+  "shots": {
+    "request": "GET /api/shots",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "<token 5>",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "110"
+    },
+    "framing": "length",
+    "body": {
+      "version": "<token 6>",
+      "data": [
+        {
+          "t": 0,
+          "name": "One",
+          "id": "<uuid 7>"
+        }
+      ]
+    }
+  },
+  "write": {
+    "request": "POST /api/cam",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "230"
+    },
+    "framing": "length",
+    "body": {
+      "version": "<token 2>",
+      "data": [
+        {
+          "t": 0,
+          "p": [
+            4,
+            2,
+            5
+          ],
+          "l": [
+            0,
+            0,
+            0
+          ],
+          "fov": 45,
+          "id": "<uuid 3>"
+        },
+        {
+          "t": 3,
+          "p": [
+            -4,
+            2,
+            5
+          ],
+          "l": [
+            0,
+            0,
+            0
+          ],
+          "fov": 45,
+          "id": "<uuid 4>"
+        }
+      ],
+      "retained": []
+    },
+    "effects": [
+      {
+        "path": "film/.studio/collaboration/a0708e340bcb6b48ca340986c1877056632f7b826390c3ad304b2a488a6d1594.json",
+        "change": "changed",
+        "content": [
+          "{\"guards\":[],\"notices\":[],\"versions\":[{\"version\":\"<token 2>\",\"data\":[{\"t\":0,\"p\":[4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"<uuid 3>\"},{\"t\":3,\"p\":[-4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"<uuid 4>\"}]}],\"latest\":{\"version\":\"<token 2>\",\"data\":[{\"t\":0,\"p\":[4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"<uuid 3>\"},{\"t\":3,\"p\":[-4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"<uuid 4>\"}]},\"acknowledgedNoticeId\":null}",
+          "<no newline at the end>"
+        ]
+      },
+      {
+        "path": "film/src/timeline/cam.json",
+        "change": "changed",
+        "content": [
+          "[",
+          " {\"t\": 0, \"p\": [4, 2, 5], \"l\": [0, 0, 0], \"fov\": 45, \"id\": \"<uuid 3>\"},",
+          " {\"t\": 3, \"p\": [-4, 2, 5], \"l\": [0, 0, 0], \"fov\": 45, \"id\": \"<uuid 4>\"}",
+          "]"
+        ]
+      }
+    ]
+  },
+  "file": {
+    "files": {
+      "film/src/timeline/cam.json": [
+        "[",
+        " {\"t\": 0, \"p\": [4, 2, 5], \"l\": [0, 0, 0], \"fov\": 45, \"id\": \"<uuid 3>\"},",
+        " {\"t\": 3, \"p\": [-4, 2, 5], \"l\": [0, 0, 0], \"fov\": 45, \"id\": \"<uuid 4>\"}",
+        "]"
+      ]
+    }
+  },
+  "(stop)": 0
+}

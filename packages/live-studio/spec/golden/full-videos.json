@@ -1,0 +1,257 @@
+{
+  "list": {
+    "request": "GET /api/compare-videos",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"8e23168ff33e212c\"",
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "600"
+    },
+    "framing": "length",
+    "body": {
+      "videos": [
+        {
+          "path": "renders/reference/ref_vs_draft.mp4",
+          "name": "ref_vs_draft.mp4",
+          "category": "compare",
+          "size": 267482,
+          "mtimeMs": 1764547200000,
+          "startSec": 0,
+          "layout": "vstack"
+        },
+        {
+          "path": "renders/draft_video.mp4",
+          "name": "draft_video.mp4",
+          "category": "render",
+          "size": 58102,
+          "mtimeMs": 1764547200000,
+          "startSec": 0,
+          "layout": "single"
+        },
+        {
+          "path": "references/ref_clip.mp4",
+          "name": "ref_clip.mp4",
+          "category": "reference",
+          "size": 476143,
+          "mtimeMs": 1764547200000,
+          "startSec": 0,
+          "layout": "single"
+        }
+      ],
+      "defaultPath": "renders/reference/ref_vs_draft.mp4",
+      "canBuild": {
+        "ref": "references/ref_clip.mp4",
+        "ours": "renders/draft_video.mp4"
+      }
+    }
+  },
+  "probe": {
+    "request": "GET /api/compare-videos/probe?path=renders/draft_video.mp4",
+    "status": 200,
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "115"
+    },
+    "framing": "length",
+    "body": {
+      "path": "renders/draft_video.mp4",
+      "width": 640,
+      "height": 360,
+      "duration": 6,
+      "fps": 30,
+      "hasAudio": true,
+      "layout": "single"
+    }
+  },
+  "probe-none": {
+    "request": "GET /api/compare-videos/probe?path=renders/none.mp4",
+    "status": 404,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "32"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Video file not found"
+    }
+  },
+  "probe-up": {
+    "request": "GET /api/compare-videos/probe?path=../x.mp4",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "30"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Invalid video path"
+    }
+  },
+  "probe-empty": {
+    "request": "GET /api/compare-videos/probe",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "30"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Invalid video path"
+    }
+  },
+  "file": {
+    "request": "GET /api/compare-videos/file?path=renders/draft_video.mp4",
+    "status": 200,
+    "headers": {
+      "content-disposition": "inline",
+      "x-content-type-options": "nosniff",
+      "content-type": "video/mp4",
+      "accept-ranges": "bytes",
+      "etag": "\"58102-1764547200000\"",
+      "cache-control": "no-cache",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "date": "<http-date>",
+      "transfer-encoding": "chunked"
+    },
+    "framing": "chunked",
+    "body": {
+      "bytes": 58102,
+      "sha256": "c2b3ae5e9dfd38cb66e1084dcf58e376"
+    }
+  },
+  "file-range": {
+    "request": "GET /api/compare-videos/file?path=renders/draft_video.mp4",
+    "status": 206,
+    "headers": {
+      "content-disposition": "inline",
+      "x-content-type-options": "nosniff",
+      "content-type": "video/mp4",
+      "accept-ranges": "bytes",
+      "etag": "\"58102-1764547200000\"",
+      "cache-control": "no-cache",
+      "content-range": "bytes 0-15/58102",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "date": "<http-date>",
+      "content-length": "16"
+    },
+    "framing": "length",
+    "body": {
+      "bytes": 16,
+      "sha256": "9ed32ed8c758438dcb73636d080fa4ff"
+    }
+  },
+  "file-tail": {
+    "request": "GET /api/compare-videos/file?path=renders/draft_video.mp4",
+    "status": 206,
+    "headers": {
+      "content-disposition": "inline",
+      "x-content-type-options": "nosniff",
+      "content-type": "video/mp4",
+      "accept-ranges": "bytes",
+      "etag": "\"58102-1764547200000\"",
+      "cache-control": "no-cache",
+      "content-range": "bytes 58086-58101/58102",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "date": "<http-date>",
+      "content-length": "16"
+    },
+    "framing": "length",
+    "body": {
+      "bytes": 16,
+      "sha256": "08edd221d153c8613ee5f39d77dab487"
+    }
+  },
+  "file-304": {
+    "request": "GET /api/compare-videos/file?path=renders/draft_video.mp4",
+    "status": 304,
+    "headers": {
+      "content-disposition": "inline",
+      "x-content-type-options": "nosniff",
+      "content-type": "video/mp4",
+      "accept-ranges": "bytes",
+      "etag": "\"58102-1764547200000\"",
+      "cache-control": "no-cache",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "date": "<http-date>"
+    },
+    "framing": "none",
+    "body": ""
+  },
+  "file-head": {
+    "request": "HEAD /api/compare-videos/file?path=renders/draft_video.mp4",
+    "status": 200,
+    "headers": {
+      "content-disposition": "inline",
+      "x-content-type-options": "nosniff",
+      "content-type": "video/mp4",
+      "accept-ranges": "bytes",
+      "etag": "\"58102-1764547200000\"",
+      "cache-control": "no-cache",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "content-length": "58102"
+    },
+    "framing": "none",
+    "body": ""
+  },
+  "file-kind": {
+    "request": "GET /api/compare-videos/file?path=package.json",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "30"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Invalid video path"
+    }
+  },
+  "file-none": {
+    "request": "GET /api/compare-videos/file?path=renders/none.mp4",
+    "status": 404,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "32"
+    },
+    "framing": "length",
+    "body": {
+      "error": "Video file not found"
+    }
+  },
+  "(stop)": 0
+}

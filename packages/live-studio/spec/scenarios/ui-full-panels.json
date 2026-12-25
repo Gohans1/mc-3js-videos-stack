@@ -1,0 +1,24 @@
+{
+  "name": "ui-full-panels",
+  "server": "full",
+  "about": "The full studio at 1920x1080: every library and detail tab with what it shows for the spec film.",
+  "steps": [
+    {"id": "open", "page": {"path": "/"}, "act": [{"wait_for": {"role": "button", "name": "Play"}}, {"wait_gone": {"role": "button", "name": "Play", "says": "disabled=true"}}, {"wait_gone": {"role": "button", "name": "Zoom to fit", "says": "disabled=true"}}, {"pause": 2500}], "look": {"storage": true}, "shot": "open"},
+    {"id": "detail-camera", "act": [{"click": {"role": "tab", "name": "Camera"}}, {"pause": 600}], "look": {}, "shot": "detail-camera"},
+    {"id": "detail-light", "act": [{"click": {"role": "tab", "name": "Light"}}, {"pause": 600}], "look": {}, "shot": "detail-light"},
+    {"id": "detail-speed", "act": [{"click": {"role": "tab", "name": "Speed"}}, {"pause": 600}], "look": {}, "shot": "detail-speed"},
+    {"id": "detail-animation", "act": [{"click": {"role": "tab", "name": "Animation"}}, {"pause": 600}], "look": {}, "shot": "detail-animation"},
+    {"id": "detail-adjust", "act": [{"click": {"role": "tab", "name": "Adjust"}}, {"pause": 600}], "look": {}, "shot": "detail-adjust"},
+    {"id": "tab-lessons", "act": [{"click": {"role": "tab", "name": "Lessons*"}}, {"pause": 900}], "look": {}, "shot": "tab-lessons"},
+    {"id": "tab-audio", "act": [{"click": {"role": "tab", "name": "Audio"}}, {"pause": 900}], "look": {}, "shot": "tab-audio"},
+    {"id": "tab-ports", "act": [{"click": {"role": "tab", "name": "Ports*"}}, {"pause": 900}], "look": {}, "shot": "tab-ports"},
+    {"id": "tab-cli", "act": [{"click": {"role": "tab", "name": "CLI*"}}, {"pause": 900}], "look": {}, "shot": "tab-cli"},
+    {"id": "tabs-right", "act": [{"wheel": {"role": "tablist", "name": "Libraries"}, "dx": 400}, {"pause": 500}], "look": {}},
+    {"id": "tab-film", "act": [{"click": {"role": "tab", "name": "Film*"}}, {"pause": 1200}], "look": {}, "shot": "tab-film"},
+    {"id": "tab-text", "act": [{"click": {"role": "tab", "name": "Text"}}, {"pause": 1200}], "look": {}, "shot": "tab-text"},
+    {"id": "tab-effects", "act": [{"click": {"role": "tab", "name": "Effects"}}, {"pause": 1200}], "look": {}, "shot": "tab-effects"},
+    {"id": "tab-objects", "act": [{"click": {"role": "tab", "name": "Objects"}}, {"pause": 1200}], "look": {}, "shot": "tab-objects"},
+    {"id": "tab-transitions", "act": [{"click": {"role": "tab", "name": "Transitions"}}, {"pause": 1200}], "look": {}, "shot": "tab-transitions"},
+    {"id": "tab-adjustment", "act": [{"click": {"role": "tab", "name": "Adjustment"}}, {"pause": 1200}], "look": {}, "shot": "tab-adjustment"}
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "name": "ui-lite-draw",
+  "server": "lite",
+  "about": "Pinning and drawing on the video frame, pictures added to a note, and what is sent when it is saved.",
+  "steps": [
+    {"id": "open", "page": {"path": "/"}, "act": [{"wait_for": {"role": "slider", "name": "Playhead", "says": "valuemax=4"}}]},
+    {"id": "pin", "act": [{"click": {"role": "Canvas", "name": "Video frame*", "at": [30, 40]}}, {"pause": 300}], "look": {}, "shot": "pin"},
+    {"id": "cancel", "act": [{"press": "Escape"}], "look": {}},
+    {"id": "drag-frame", "act": [{"drag": [{"role": "Canvas", "name": "Video frame*", "at": [20, 20]}, {"role": "Canvas", "name": "Video frame*", "at": [40, 60]}]}, {"pause": 300}], "look": {}, "shot": "drag"},
+    {"id": "cancel-drag", "act": [{"click": {"role": "button", "name": "Cancel"}}], "look": {}},
+    {"id": "draw-on", "act": [{"press": "d"}], "look": {}},
+    {"id": "pen", "act": [{"click": {"role": "button", "name": "Pen"}}, {"drag": [{"role": "Canvas", "name": "Video frame*", "at": [10, 20]}, {"role": "Canvas", "name": "Video frame*", "at": [30, 50]}, {"role": "Canvas", "name": "Video frame*", "at": [40, 20]}]}], "look": {}, "shot": "pen"},
+    {"id": "arrow", "act": [{"click": {"role": "button", "name": "Arrow"}}, {"drag": [{"role": "Canvas", "name": "Video frame*", "at": [50, 20]}, {"role": "Canvas", "name": "Video frame*", "at": [60, 60]}]}], "look": {}},
+    {"id": "box", "act": [{"click": {"role": "button", "name": "Box"}}, {"drag": [{"role": "Canvas", "name": "Video frame*", "at": [65, 20]}, {"role": "Canvas", "name": "Video frame*", "at": [80, 70]}]}], "look": {}, "shot": "box"},
+    {"id": "undo", "act": [{"click": {"role": "button", "name": "Undo last stroke"}}], "look": {}},
+    {"id": "undo-key", "act": [{"press": "Control+z"}], "look": {}},
+    {"id": "topic", "act": [{"click": {"role": "button", "name": "Camera movement"}}], "look": {}},
+    {"id": "more-topics", "act": [{"click": {"role": "button", "name": "More topics"}}], "look": {}},
+    {"id": "more-close", "act": [{"press": "Escape"}], "look": {}},
+    {"id": "rating-key", "act": [{"click": {"role": "button", "name": "8 out of 10"}}], "look": {}},
+    {"id": "picture", "act": [{"choose": {"role": "button", "name": "Add a picture"}, "files": ["notes/img/n1abc.jpg"]}, {"wait_for": {"role": "button", "name": "Remove picture 1*"}}], "look": {}},
+    {"id": "picture-dropped", "act": [{"drop": {"role": "textbox", "name": "Note"}, "files": ["notes/img/n1abc.jpg"]}, {"wait_for": {"role": "button", "name": "Remove picture 2*"}}], "look": {}, "shot": "pictures"},
+    {"id": "picture-removed", "act": [{"click": {"role": "button", "name": "Remove picture 1*"}}], "look": {}},
+    {"id": "save", "settle_ms": 4000, "act": [{"click": {"role": "textbox", "name": "Note"}}, {"text": "Look here"}, {"press": "Control+Enter"}, {"pause": 1500}], "look": {}, "shot": "saved"}
+  ]
+}

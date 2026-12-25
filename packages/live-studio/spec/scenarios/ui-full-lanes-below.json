@@ -1,0 +1,28 @@
+{
+  "name": "ui-full-lanes-below",
+  "server": "full",
+  "about": "The lanes under the sound: adjustment, overlays, text and keyframes, with the panel each one opens.",
+  "steps": [
+    {"id": "open", "page": {"path": "/"}, "act": [{"wait_for": {"role": "button", "name": "Play"}}, {"wait_gone": {"role": "button", "name": "Play", "says": "disabled=true"}}, {"wait_gone": {"role": "button", "name": "Zoom to fit", "says": "disabled=true"}}, {"pause": 2500}], "look": {"storage": true}, "shot": "open"},
+    {"id": "taller", "act": [{"drag": [{"role": "separator", "name": "Timeline height"}, {"role": "separator", "name": "Timeline height", "at": [50, -2600]}]}, {"pause": 500}], "look": {}, "shot": "taller"},
+    {"id": "text", "act": [{"click": {"role": "Canvas", "name": "Text tracks*", "at": [20, 50]}}, {"pause": 700}], "look": {}, "shot": "text"},
+    {"id": "text-tab", "act": [{"click": {"role": "tab", "name": "Text", "nth": 1}}, {"pause": 500}], "look": {}, "shot": "text-tab"},
+    {"id": "text-anim", "act": [{"click": {"role": "tab", "name": "Animation"}}, {"pause": 700}], "look": {}, "shot": "text-anim"},
+    {"id": "text-move", "act": [{"drag": [{"role": "Canvas", "name": "Text tracks*", "at": [99.7, 50]}, {"role": "Canvas", "name": "Text tracks*", "at": [60, 50]}]}, {"pause": 600}], "look": {}},
+    {"id": "text-undo", "act": [{"press": "Control+Z"}, {"pause": 500}], "look": {}},
+    {"id": "overlay", "act": [{"click": {"role": "Canvas", "name": "Overlay layers*", "at": [20, 50]}}, {"pause": 700}], "look": {}, "shot": "overlay"},
+    {"id": "overlay-tab", "act": [{"click": {"role": "tab", "name": "Layer"}}, {"pause": 500}], "look": {}, "shot": "overlay-tab"},
+    {"id": "overlay-trim", "act": [{"drag": [{"role": "Canvas", "name": "Overlay layers*", "at": [99.7, 50]}, {"role": "Canvas", "name": "Overlay layers*", "at": [70, 50]}]}, {"pause": 600}], "look": {}},
+    {"id": "overlay-undo", "act": [{"press": "Control+Z"}, {"pause": 500}], "look": {}},
+    {"id": "key", "act": [{"click": {"role": "Canvas", "name": "Keyframe tracks*", "at": [0.4, 75]}}, {"pause": 700}], "look": {}, "shot": "key"},
+    {"id": "key-panel", "act": [{"click": {"role": "tab", "name": "Keyframes"}}, {"pause": 500}], "look": {}, "shot": "key-panel"},
+    {"id": "key-field", "act": [{"click": {"role": "textbox", "name": "*rough*"}}, {"press": "Control+A"}, {"text": "0.6"}, {"press": "Enter"}, {"pause": 600}], "look": {}, "shot": "key-field"},
+    {"id": "key-lane-closed", "act": [{"click": {"role": "button", "name": "FX*"}}, {"pause": 400}], "look": {}},
+    {"id": "adjustment", "act": [{"click": {"role": "button", "name": "Select Adjustment 1"}}, {"pause": 500}], "look": {}, "shot": "adjustment"},
+    {"id": "hide-text", "act": [{"click": {"role": "button", "name": "Hide Text 1"}}, {"pause": 400}], "look": {}},
+    {"id": "lock-text", "act": [{"click": {"role": "button", "name": "Lock Text 1"}}, {"pause": 400}], "look": {}},
+    {"id": "confirm", "act": [{"click": {"role": "button", "name": "Confirm pending changes"}}, {"pause": 2500}], "look": {}},
+    {"id": "marker-lane", "act": [{"hover": {"role": "Canvas", "name": "Time ruler*", "at": [25, 50]}}, {"pause": 400}], "look": {}},
+    {"id": "delete-text", "act": [{"click": {"role": "button", "name": "Lock Text 1"}}, {"click": {"role": "Canvas", "name": "Text tracks*", "at": [20, 50]}}, {"press": "Delete"}, {"pause": 600}], "look": {}, "shot": "delete-text"}
+  ]
+}

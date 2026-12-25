@@ -1,0 +1,151 @@
+/// Measures one implementation: starting, answering, reacting to a person, seeing an edit, and memory.
+/// What it measures is in `timing.json`; every number is wall time, so compare two implementations on the same quiet computer.
+namespace player
+
+@derive(std.Json)
+pub struct TimedAct { pub name: str, pub act: Act, pub back: Option<Act> }
+
+/// Adds `append` to a film file and waits for `event` on the stream. `{n}` becomes the round.
+@derive(std.Json)
+pub struct TimedEdit { pub name: str, pub path: str, pub append: str, pub event: str }
+
+@derive(std.Json)
+pub struct TimedServer {
+    pub name: str,
+    pub stream: str,
+    pub asks: Vec<Request>,
+    /// The control that tells the page is ready for work.
+    pub ready: Target,
+    pub acts: Vec<TimedAct>,
+    pub edits: Vec<TimedEdit>,
+}
+
+@derive(std.Json)
+pub struct Timing { pub starts: u64, pub asks: u64, pub acts: u64, pub servers: Vec<TimedServer> }
+
+priv fn ms_of(t: std.time.Timer) -> f64 needs { std.sys.Clock } { t.elapsed_ns().to_f64() / 1000000.0 }
+
+priv fn tenth(x: f64) -> std.json.Value { real(std.f64.round(x * 10.0) / 10.0) }
+
+/// Median, 95th percentile and extremes, in milliseconds.
+priv fn summary(move all: Vec<f64>) -> std.json.Value {
+    if all.is_empty() { return failed("nothing measured") }
+    all.sort_by({ (a: f64, b: f64) -> Ordering => if a < b { .Less } else if a > b { .Greater } else { .Equal } })
+    let last = all.len() - 1
+    obj([
+        ("median_ms", tenth(all[all.len() / 2])), ("p95_ms", tenth(all[last * 95 / 100])),
+        ("min_ms", tenth(all[0])), ("max_ms", tenth(all[last])), ("count", number(all.len())),
+    ])
+}
+
+/// Megabytes in use by the program listening on `port` and everything it started.
+priv fn memory_mb(port: u16) -> f64 needs { std.sys.Process } {
+    let cmd = std.sys.command("powershell")
+    cmd.args = ["-NoProfile", "-Command", "$$p=(Get-NetTCPConnection -LocalPort $port -State Listen | Select-Object -First 1).OwningProcess; $$all=Get-CimInstance Win32_Process; $$sum=0; $$next=@($$p); while($$next.Count){ $$sum+=($$all | Where-Object { $$next -contains $$_.ProcessId } | Measure-Object WorkingSetSize -Sum).Sum; $$next=@($$all | Where-Object { $$next -contains $$_.ParentProcessId } | ForEach-Object ProcessId) }; [int]($$sum/1MB)"]
+    cmd.timeout_ns = 60000000000
+    let done = std.sys.Process.run_status(cmd) catch { _ => return 0.0 }
+    std.num.parse_f64(done.stdout.trim()) catch { _ => 0.0 }
+}
+
+/// Milliseconds from sending `r` to its whole answer.
+priv fn time_ask(stage: Stage, r: Request, port: u16) -> f64 needs { std.sys.Host } fails { Failed } {
+    let bytes = try { request_bytes(stage, r, port)? } catch {
+        std.sys.IoError { kind, path, .. } => fail Failed { message: "cannot build the request: $kind $path" },
+    }
+    let timer = std.time.Timer.start()
+    let got = exchange(port, false, bytes.view_of(), false, 60000)?
+    if got.status >= 400 { fail Failed { message: "${r.method} ${r.path} answers ${got.status}" } }
+    ms_of(timer)
+}
+
+priv fn time_start(stage: Stage, server: str) -> f64 needs { std.sys.Host } fails { Failed } {
+    let timer = std.time.Timer.start()
+    let r = run_command(stage, [server.clone(), "--detach"], "film", [], 180000)
+    if (at_path(r, "exit") ?? .Null) != number(0) { fail Failed { message: "$server did not start: ${std.json.encode(r)}" } }
+    ms_of(timer)
+}
+
+priv fn time_edits(stage: Stage, server: TimedServer, edit: TimedEdit, port: u16, rounds: u64) -> std.json.Value
+    needs { std.sys.Host } fails { Failed }
+{
+    let bytes = std.bytes.of_str("GET ${server.stream} HTTP/1.1\r\nHost: 127.0.0.1:$port\r\nAccept: text/event-stream\r\n\r\n")
+    let tap = Tap.open(port, bytes.view_of())?
+    let _ = hear(mut tap, Wait { within_ms: 3000, quiet_ms: 1500 })
+    let took: Vec<f64> = []
+    let missed: u64 = 0
+    let file = "${stage.subject.film}/${edit.path}"
+    let before = std.sys.Fs.read_text(file) catch { _ => "" }
+    for n in 0..rounds {
+        let timer = std.time.Timer.start()
+        let words = "$before${edit.append.replace("{n}", "$n")}"
+        std.sys.Fs.write(file, std.bytes.of_str(words)) catch { _ => {} }
+        // The page may ask for what changed as soon as the event is here, so nothing after it counts.
+        let got = hear(mut tap, Wait { until: edit.event.clone(), within_ms: 60000, quiet_ms: 0 })
+        if at_path(got, "failed") is .Some(_) { missed += 1 } else { took.push(ms_of(timer)) }
+        let _ = hear(mut tap, Wait { within_ms: 8000, quiet_ms: 2500 })
+        before = words
+    }
+    Tap.close(move tap)
+    if missed > 0 { return failed("no `${edit.event}` event after $missed of $rounds edits") }
+    summary(move took)
+}
+
+/// Everything about one server, as `{measure: numbers}`.
+priv fn time_server(stage: Stage, plan: Timing, server: TimedServer, browser: str) -> std.json.Value needs { std.sys.Host } fails { Failed } {
+    let port = if server.name == "lite" { stage.subject.ports.lite } else { stage.subject.ports.full }
+    let o = std.json.object()
+    try { prepare(stage)? } catch { std.sys.IoError { kind, path, .. } => fail Failed { message: "cannot prepare: $kind $path" } }
+    let starts: Vec<f64> = []
+    for n in 0..=plan.starts {
+        let took = time_start(stage, server.name)?
+        // The first start may build things that later ones keep.
+        if n == 0 { o.push("first start", tenth(took)) } else { starts.push(took) }
+        if n < plan.starts { let _ = run_command(stage, [server.name.clone(), "--stop"], "film", [], 60000) }
+    }
+    o.push("start", summary(move starts))
+    std.time.sleep(std.time.millis(5000))
+    o.push("memory after starting, MB", real(memory_mb(port)))
+    let asks = std.json.object()
+    for i in 0..server.asks.len() {
+        let r: view Request = server.asks[i]
+        let first = time_ask(stage, r, port)?
+        let took: Vec<f64> = []
+        for _ in 0..plan.asks { took.push(time_ask(stage, r, port)?) }
+        let numbers = summary(move took)
+        asks.push("${r.method} ${r.path}", obj([("first_ms", tenth(first)), ("then", numbers)]))
+    }
+    o.push("answers", asks.finish())
+    let timer = std.time.Timer.start()
+    let page = Page.open(browser, "http://127.0.0.1:$port/", Open { path: "/" })?
+    try {
+        Page.act(mut page, Act { wait_for: .Some(server.ready.clone()) })?
+        o.push("page opened to ready", tenth(ms_of(timer)))
+        Page.act(mut page, Act { pause: 3000 })?
+        let acts = std.json.object()
+        for i in 0..server.acts.len() {
+            let a: view TimedAct = server.acts[i]
+            let took: Vec<f64> = []
+            for n in 0..plan.acts {
+                took.push(Page.time(mut page, a.act)?)
+                Page.act(mut page, Act { pause: 300 })?
+                if a.back is .Some(b) { Page.act(mut page, b)?; Page.act(mut page, Act { pause: 300 })? }
+            }
+            acts.push(a.name, summary(move took))
+        }
+        o.push("interactions", acts.finish())
+    } catch { Failed { message } => o.push("interactions", failed(message)) }
+    Page.close(move page)
+    let edits = std.json.object()
+    for i in 0..server.edits.len() { edits.push(server.edits[i].name, time_edits(stage, server, server.edits[i], port, 5)?) }
+    o.push("edit to event", edits.finish())
+    o.push("memory after use, MB", real(memory_mb(port)))
+    let _ = run_command(stage, [server.name.clone(), "--stop"], "film", [], 60000)
+    o.finish()
+}
+
+pub fn time_all(stage: Stage, plan: Timing) -> std.json.Value needs { std.sys.Host } fails { Failed } {
+    let browser = browser_address(stage)
+    let o = std.json.object()
+    for i in 0..plan.servers.len() { o.push(plan.servers[i].name, time_server(stage, plan, plan.servers[i], browser)?) }
+    o.finish()
+}

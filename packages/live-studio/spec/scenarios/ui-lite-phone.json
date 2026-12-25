@@ -1,0 +1,23 @@
+{
+  "name": "ui-lite-phone",
+  "server": "lite",
+  "about": "Lite by touch on phone and tablet sizes, and at both sides of the width where the notes move beside the video.",
+  "steps": [
+    {"id": "portrait", "page": {"path": "/", "width": 390, "height": 844, "scale": 2, "phone": true}, "act": [{"wait_for": {"role": "slider", "name": "Playhead", "says": "valuemax=4"}}], "look": {"storage": true}, "shot": "portrait"},
+    {"id": "tap-play", "act": [{"tap": {"role": "button", "name": "Play"}}, {"wait_for": {"role": "button", "name": "Pause"}}, {"tap": {"role": "button", "name": "Pause"}}, {"wait_for": {"role": "button", "name": "Play"}}, {"tap": {"role": "slider", "name": "Playhead", "at": [0.5, 50]}}]},
+    {"id": "tap-new-note", "act": [{"tap": {"role": "button", "name": "Add note"}}], "look": {}, "shot": "new-note"},
+    {"id": "tap-type", "act": [{"text": "Too fast"}], "look": {}},
+    {"id": "tap-save", "settle_ms": 4000, "act": [{"tap": {"role": "button", "name": "Add note", "nth": 0}}, {"pause": 1000}], "look": {}, "shot": "saved"},
+    {"id": "swipe-playhead", "act": [{"swipe": [{"role": "slider", "name": "Playhead", "at": [10, 50]}, {"role": "slider", "name": "Playhead", "at": [60, 50]}]}], "look": {"within": {"role": "slider", "name": "Playhead"}}},
+    {"id": "tap-video-list", "act": [{"tap": {"role": "button", "name": "Choose video"}}], "look": {}, "shot": "videos"},
+    {"id": "tap-video-pick", "act": [{"tap": {"role": "menuitemradio", "name": "*", "nth": 1}}, {"wait_for": {"role": "slider", "name": "Playhead", "says": "valuemax=6"}}, {"pause": 500}], "look": {}},
+    {"id": "tap-draw", "act": [{"tap": {"role": "button", "name": "Draw on frame"}}], "look": {}},
+    {"id": "finger-draws", "act": [{"tap": {"role": "button", "name": "Pen"}}, {"swipe": [{"role": "Canvas", "name": "Video frame*", "at": [20, 20]}, {"role": "Canvas", "name": "Video frame*", "at": [60, 70]}]}, {"pause": 300}], "look": {}, "shot": "drawn"},
+    {"id": "landscape", "page": {"path": "/", "width": 844, "height": 390, "scale": 2, "phone": true}, "act": [{"wait_for": {"role": "slider", "name": "Playhead", "says": "valuemax=4"}}], "look": {}, "shot": "landscape"},
+    {"id": "landscape-note", "act": [{"tap": {"role": "button", "name": "Add note"}}], "look": {}, "shot": "landscape-note"},
+    {"id": "small", "page": {"path": "/", "width": 360, "height": 640, "scale": 2, "phone": true}, "act": [{"wait_for": {"role": "slider", "name": "Playhead", "says": "valuemax=4"}}], "look": {}, "shot": "small"},
+    {"id": "tablet", "page": {"path": "/", "width": 820, "height": 1180, "scale": 2, "phone": true}, "act": [{"wait_for": {"role": "slider", "name": "Playhead", "says": "valuemax=4"}}], "look": {}, "shot": "tablet"},
+    {"id": "just-narrow", "page": {"path": "/", "width": 895, "height": 900}, "act": [{"wait_for": {"role": "slider", "name": "Playhead", "says": "valuemax=4"}}], "look": {}},
+    {"id": "just-wide", "page": {"path": "/", "width": 896, "height": 900}, "act": [{"wait_for": {"role": "slider", "name": "Playhead", "says": "valuemax=4"}}], "look": {}}
+  ]
+}

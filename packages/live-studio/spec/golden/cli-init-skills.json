@@ -1,0 +1,135 @@
+{
+  "init-dry": {
+    "command": "init renders/new-one --dry-run",
+    "exit": 0,
+    "stdout": [
+      "starter   src/scene.ts",
+      "starter   src/edit.ts",
+      "starter   src/edit.json",
+      "starter   sound.py",
+      "starter   assets/public",
+      "starter   .gitignore",
+      "linked    live-studio -> link:live-studio",
+      "nothing changed"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "init-dry-short": {
+    "command": "init renders/new-one --dry",
+    "exit": 0,
+    "stdout": [
+      "starter   src/scene.ts",
+      "starter   src/edit.ts",
+      "starter   src/edit.json",
+      "starter   sound.py",
+      "starter   assets/public",
+      "starter   .gitignore",
+      "linked    live-studio -> link:live-studio",
+      "nothing changed"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "init-bare": {
+    "command": "init",
+    "exit": 2,
+    "stdout": [],
+    "stderr": [
+      "PROJECT is required: bun packages/live-studio/init.mjs PROJECT [--dry-run]"
+    ],
+    "effects": []
+  },
+  "skills-json": {
+    "command": "skills list --json",
+    "exit": 0,
+    "stdout": [
+      "{\"success\":true,\"data\":[{\"name\":\"core\",\"description\":\"Discover mc-films commands, build and verify films, understand the three clocks and costs, and load focused workflow references. Read before using the repo CLI.\",\"kind\":\"guide\"},{\"name\":\"lighting\",\"description\":\"Master CG/PBR and live-action DP lighting workflow, 60-second decision tree, scene recipes, Kelvin/Zone/WebGL2 tables, film-stage APIs, and QC gates for real-film and 3D scenes.\",\"kind\":\"guide\"},{\"name\":\"aistudio\",\"description\":\"Controls Google AI Studio Playground chat (/prompts) and History (/library) through a logged-in off-screen Chrome window. Pure multimodal transport and browser-CLI layer for asking Gemini questions (default gemini-4-neon, free under Pro/Ultra without API spend), attaching files (video, images, PDFs, audio, text), configuring models, thinking levels, media resolution, video FPS/ranges, tools, and system instructions, continuing or collecting saved chats, running parallel tabs, and searching History. Triggers include \\\"ask gemini\\\", \\\"send file to ai studio\\\", \\\"read ai studio chat\\\", \\\"switch ai studio model\\\", \\\"aistudio\\\", or Vietnamese equivalents (\\\"hỏi gemini\\\", \\\"gửi file lên ai studio\\\", \\\"đọc chat ai studio\\\"). For structured video production workflows built on top of this CLI, use analyze-ref-video, compare-video, or channel-dna.\",\"kind\":\"skill\",\"path\":\"<root>\\\\.claude\\\\skills\\\\aistudio\"},{\"name\":\"aistudio-tts\",\"description\":\"Direct and export speech in Google AI Studio's Generate Speech playground. Use for Gemini 3.8 Flash TTS narration and two-speaker dialogue for video, speech blocks, delivery styles, expressions, browsing and auditioning voices, favorites, voice design, remix and replication controls. Use aistudio for chat and History.\",\"kind\":\"skill\",\"path\":\"<root>\\\\.claude\\\\skills\\\\aistudio-tts\"},{\"name\":\"analyze-ref-video\",\"description\":\"Breaks down a reference video into a frame-grounded shot and craft blueprint using timecoded still batches and local audio checks. Use when asked to analyze a reference video, break down a video shot by shot, or plan a remake (\\\"phân tích video ref\\\", \\\"bóc tách video mẫu\\\").\",\"kind\":\"skill\",\"path\":\"<root>\\\\.claude\\\\skills\\\\analyze-ref-video\"},{\"name\":\"baku\",\"description\":\"Drive headless Blender 5.3 with Baku (the `ba` CLI). Open a .blend once in a named session. Edit it in Psychoscript (bpy-style JavaScript) with one \\\"ba script\\\" call per round, then save. Review stills with \\\"ba render.frame\\\" and contact sheets with \\\"ba render.contact_sheet\\\". Cut PNG sequences with WAV audio into MP4. Use for scene builds, edits, animation, rendering and asset work through ba.\",\"kind\":\"skill\",\"path\":\"<root>\\\\.claude\\\\skills\\\\baku\"},{\"name\":\"baku-handoff\",\"description\":\"Zero-prompt decision tree, clean-room recipes, RTX 2060 6GB safety rules, and Three.js UV2 lightmap/QA handoff contract for the optional external Baku (ba) headless Blender 5.3 CLI.\",\"kind\":\"skill\",\"path\":\"<root>\\\\.claude\\\\skills\\\\baku-handoff\"},{\"name\":\"channel-dna\",\"description\":\"Reverse-engineers any YouTube channel (Shorts, midform, or longform; 3D, 2D/anime, live-action, talking-head, vlog, essay, documentary, comedy, interview, gaming, or hybrid) into a standalone 3-Zone Channel Soul AI production skill using yt-dlp catalog/packaging/WPM/heatmap/chapters/linguistics telemetry, resumable checkpointed multimodal extraction (learn-channel-video.md v4 / schema v3, backward-compatible with v1/v2; backend-agnostic across aistudio and official gemini-api), deterministic statistical aggregation (statsVersion 4: BH-FDR q-values, unbroken-take vs sub-beat shot spine, dominant craft pillar mix, continuous bridges, per-video burstiness, unbiased era quartiles, within-bucket contrasts), and interactive co-creation skill synthesis. Use when asked to learn any channel's full style or formula, mine hooks and storytelling patterns across many videos, grow an existing channel corpus incrementally, or build a channel-specific production skill (such as zack-d-films).\",\"kind\":\"skill\",\"path\":\"<root>\\\\.claude\\\\skills\\\\channel-dna\"},{\"name\":\"cinetic\",\"description\":\"Direct, build and render premium 3D motion films from code — Three.js cinema, Minecraft 3D films, launch films, feature shorts, looping 3D animations, logo stings, teasers and promo clips. Use whenever the user wants a 3D video, camera choreography, optical transitions, typography motion, audio scoring, colour grading, or film forensics — supplying Cinetic's 11-point cinematic standard, role-based eases, log-zoom camera physics, optical seams, rotating text voices, licensed music + recorded SFX mastering (-14 LUFS / -1.5 dBTP), TPDF anti-banding dither, and pixel-level QA gates.\",\"kind\":\"skill\",\"path\":\"<root>\\\\.claude\\\\skills\\\\cinetic\"},{\"name\":\"compare-video\",\"description\":\"Compares a reference video (REF) against a remake render (OURS) using timecoded JPEG batches at 15 FPS for scene and full-film QA. Surfaces visual craft defects and verifies findings against original frames. Use when asked to compare two videos, review a remake scene against its reference, or iterate compare-and-fix until pass (\\\"so sánh 2 video\\\", \\\"so sánh video ref\\\", \\\"compare video đến khi pass\\\").\",\"kind\":\"skill\",\"path\":\"<root>\\\\.claude\\\\skills\\\\compare-video\"},{\"name\":\"delete-comment\",\"description\":\"Rà soát, phân loại và xoá comment văn xuôi thừa theo cơ chế ratchet của oxlint (mc-comments/no-comments) trong repo mc-films. Phân loại từng comment thành tautology, stale, excuse, decision hoặc constraint, chuyển quyết định kiến trúc vào docs/adr, ghi lỗi chắp vá đã kiểm chứng vào docs/comment-excuses.md, xoá an toàn giữ nguyên AST bằng bun run comments strip và siết trần ratchet tại scripts/lint/comment-ratchet.json. Use whenever asked to clean comments, delete comments, tighten the comment ratchet, audit comments in a package or folder, or run /delete-comment.\",\"kind\":\"skill\",\"path\":\"<root>\\\\.claude\\\\skills\\\\delete-comment\"},{\"name\":\"earshot\",\"description\":\"Make sounds with earshot whenever a product, game, page, animation or film needs a sound and no recording is at hand - interface sounds (taps, toggles, hovers, typing, success, error, notifications), everyday foley for games, 3D and video (footsteps, doors, drawers, switches, keys, cloth, glass, water, metal, swings, punches, explosions, animals, kitchen and street sounds), ambience beds (fire, sea, rain, wind, crickets, a cafe, a street), game sounds (coins, fanfares, 8-bit), drums, motion-design effects and a few short music loops, one at a time (earshot make) or as one family (earshot make --set / make_set), and build what the catalogue lacks from recorded parts named in words, heard and tuned by earshot's ears (earshot build, recipes). Listen with earshot whenever you must judge, choose, trim, verify or compare sound you cannot hear - picking a sound effect, music or ambience from candidates, finding the cleanest moment in a recording, checking whether audio reads as a real recording or as code-synthesized, reviewing a soundtrack or a video's audio (what happens when, sync to picture, loudness, mix), A/B-ing a mix change, searching a recipe by listening (earshot forge), or giving a code-made film its sound effects from the shipped bank (earshot sfx / kit). Use it before telling anyone how audio sounds.\",\"kind\":\"skill\",\"path\":\"<root>\\\\.claude\\\\skills\\\\earshot\"},{\"name\":\"gohans-3js-videos-skills\",\"description\":\"Dùng khi cần biết Stack làm 3js videos của gohans cần những gì. Guide,Workflow làm việc. Curated Three.js and 3D video production tech stack with battle-tested libraries and a Before/After reference guide. Planning, building, rendering, reviewing, debugging, or advising on Three.js scenes, 3D explainer or documentary videos, WebCodecs MP4 export, camera math, glTF optimization, post-processing, ambient occlusion, lip-sync, 3D characters, audio loudness normalization, 2.5D parallax, geospatial maps, physics fracture, or Minecraft 3D films\",\"kind\":\"skill\",\"path\":\"<root>\\\\.claude\\\\skills\\\\gohans-3js-videos-skills\"},{\"name\":\"mc-films\",\"description\":\"CLI for making photoreal Three.js films (templates/real-film) and maintaining legacy Minecraft films in the mc-films monorepo (bun run at the repo root and in films/<name>). Use when making, editing, reviewing, rendering or delivering a film; fetching HDRIs/GLBs/Megascans/Mixamo or finding/placing 3D blocks, items, mobs or custom props, casting realistic actors, placing shots, camera moves, transitions, narration, sound effects or music; studying, breaking down or remaking reference videos (frames, captions, cuts, whip pans, audio stems, beats, sound localization, OCR, point/object tracking, matchmoving a shot's camera, FFmpeg finishing/QC); answering the creator's notes; finding what plays at a second; measuring a buried voice, a popping frame or YouTube banding; or adding a command to the repo's CLI. Triggers include \\\"make a film\\\", \\\"find block/item/mob/prop\\\", \\\"fix this shot\\\", \\\"render a draft\\\", \\\"mix the sound\\\", \\\"generate the voice\\\", \\\"answer the notes\\\", \\\"what is at 35s\\\", \\\"is it ready for YouTube\\\", \\\"analyze a video\\\", \\\"separate stems\\\", \\\"detect cuts or beats\\\", \\\"read text or track objects in video\\\", \\\"match the reference's camera\\\", \\\"add a CLI command\\\". Read it before running any of this repo's commands.\",\"kind\":\"skill\",\"path\":\"<root>\\\\.claude\\\\skills\\\\mc-films\"},{\"name\":\"real-sound\",\"description\":\"Build premium, realistic soundtracks for code-made videos and animations from real licensed recordings - launch films, product and feature videos, UI walkthroughs, logo stings, explainers, trailers and animated shorts made with Remotion, HyperFrames, three.js, GSAP or any renderer. Use this whenever a video or animation needs sound design, SFX, foley, ambience, music, a soundtrack, a score, UI click / whoosh / riser / impact / logo-sting sounds, or a music edit to picture; whenever a synthesized or \\\"random\\\" sounding soundtrack must be replaced with real recordings; or when the user asks to source, license, credit, mix, master, critique or mux audio for a film. It covers cue lists from the picture, sourcing from Freesound / Mixkit / composer libraries with licence checks, a music edit at bar lines, a JSON sound design rendered by a deterministic mixer, measured QA (clicks, masking, harshness, sync, loudness) plus earshot listening, a multi-agent critique, mastering, credits and the mux.\",\"kind\":\"skill\",\"path\":\"<root>\\\\.claude\\\\skills\\\\real-sound\"},{\"name\":\"rewrite-script\",\"description\":\"Rewrite an existing short-form video script (YouTube Shorts, TikTok, Reels, or fixed-picture 3D Minecraft / explainer cuts) into copyright-safe, ultra-plain spoken English locked to real on-screen scenes and viral pacing. Use whenever the user wants to rewrite, adapt, simplify, de-jargon, or re-voice a reference or existing script without copying wording, make every action line match the picture (viết lại script, viết lại kịch bản, khớp cảnh, đơn giản dễ hiểu, không bị dính bản quyền, không khoảng lặng lâu, sửa lời thoại khớp video), or audit rewrite readability, anti-copy scores, syllable pacing, and post-TTS visual anchor drift. For original audio-first scripts with no locked picture, use zack-d-films instead.\",\"kind\":\"skill\",\"path\":\"<root>\\\\.claude\\\\skills\\\\rewrite-script\"},{\"name\":\"shader-art-coding\",\"description\":\"Create, debug, optimize, port and explain procedural GLSL fragment shaders for Shadertoy (mainImage) and WebGL2 (GLSL ES 3.00). Use for .frag or .glsl code, SDF raymarching, procedural textures, terrain, water, volumetric clouds, generative graphics, lighting and multipass feedback. Includes a tested shader library, bundler, checker and offline preview. Excludes HLSL, Unity ShaderLab, CSS-only graphics and non-graphics compute tasks.\",\"kind\":\"skill\",\"path\":\"<root>\\\\.claude\\\\skills\\\\shader-art-coding\"},{\"name\":\"threejs-cinematic-scenes\",\"description\":\"\\\"Turn a reference image into a cinematic real-time three.js scene or trailer: film-lens post chain, golden-hour atmosphere, volumetric clouds, hero materials, shots cut to music, sound, testing, offline 4K render and publishing.\\\"\",\"kind\":\"skill\",\"path\":\"<root>\\\\.claude\\\\skills\\\\threejs-cinematic-scenes\"},{\"name\":\"zack-d-films\",\"description\":\"Co-creates and produces original YouTube Shorts ideas, verbatim scripts, storyboards, and end-to-end directorial blueprints grounded in the empirical Channel Soul of Zack D. Films (1,000-video catalog + 62 clean 24 FPS schema-v2 dossiers + 945 parsed Section 3 shots, statsVersion 4). 100% open and engine-agnostic at its core (works for stylized 3D, photoreal 3D, 2D/anime, live-action, or optional local Minecraft 3D / mc-films adapter). Use when asked to brainstorm a Zack D. Films-style Short, co-create or iterate an original viral explainer/what-if/story script, adapt a user idea into Zack D. Films hooks, pacing, bursty linguistics, camera, optics, lighting, flash cues, and sound craft, or audit a Short blueprint or original render against the channel's empirical benchmarks.\",\"kind\":\"skill\",\"path\":\"<root>\\\\.claude\\\\skills\\\\zack-d-films\"}]}"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "check-q": {
+    "command": "check -q",
+    "exit": 1,
+    "stdout": [],
+    "stderr": [
+      "src/timeline/audio.json",
+      "✖ \"voice\": true with \"narration\": \"narration\", but sfx[] has no active unmuted \"narration\" clip: mix.py only plays narration via an sfx row named \"narration\" (run bun run voice:assemble, add { \"name\": \"narration\", \"at\": 0, \"gain\": 0, \"dialogue\": true } to sfx, or set \"voice\": false)",
+      "",
+      "every other file is as the studio expects (1 with problems above)",
+      "next: fix each ✖ as it says, then bun run check"
+    ],
+    "effects": []
+  },
+  "history-film": {
+    "command": "history --film {film} save From outside",
+    "exit": 0,
+    "stdout": [
+      "{",
+      "  \"seq\": 1,",
+      "  \"id\": \"<uuid 1>\",",
+      "  \"name\": \"From outside\",",
+      "  \"kind\": \"named\",",
+      "  \"at\": \"<now-iso>\",",
+      "  \"fingerprint\": \"c4e80231879cb9f9761ed909736de5c868f2b9b96148802d924554b4fbcd4a7b\"",
+      "}"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "history-before": {
+    "command": "history list --before 1",
+    "exit": 0,
+    "stdout": [
+      "{",
+      "  \"project\": \"<film>\",",
+      "  \"current\": {",
+      "    \"fingerprint\": \"c4e80231879cb9f9761ed909736de5c868f2b9b96148802d924554b4fbcd4a7b\",",
+      "    \"files\": 15",
+      "  },",
+      "  \"revisions\": []",
+      "}"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "history-restore-base": {
+    "command": "history restore none --base none",
+    "exit": 2,
+    "stdout": [],
+    "stderr": [
+      "Versions of one film's editing files, independent of the monorepo's Git.",
+      "  bun run history --film films/name list                 current fingerprint and latest versions (JSON)",
+      "  bun run history --film films/name save \"Cold light\"    keep the files currently on disk",
+      "  bun run history --film films/name restore <id> --base <fingerprint>  restore; keep a recovery version first",
+      "  list --before <sequence>                              older versions",
+      "In a film folder --film is optional. Uses the running Studio when available, otherwise the local history.",
+      "Studio: Film > Versions. Studio saves pending edits first; CLI save captures disk files only.",
+      "Scope: src source/data, tools/ scripts (.py .ts .mjs), configured timelines/key files, package.json, sound.py, choices and pack/picks.json; 8 MB per file, 64 MB per snapshot.",
+      "Media, shared packages, vault, notes and renders are not versioned here. This does not reproduce past renders exactly.",
+      "History is local in .studio/history.sqlite; stop Studio before copying .studio to back up or move a film. A failed/interrupted restore can",
+      "be recovered from its Before restoring version; apply that version with the current fingerprint.",
+      "Restoring configuration may require restarting Studio. Autosaves run while Studio runs; each bun run render",
+      "also keeps one first (Before render <target>), skipped when nothing changed."
+    ],
+    "effects": []
+  },
+  "lessons-env": {
+    "command": "notes n1abc",
+    "exit": 0,
+    "stdout": [
+      "",
+      "## #1 n1abc 0:01 shot 0: Create freely",
+      "NOTE: The cube is too dark",
+      "tap: none (note button), about the moment as a whole",
+      "written at 2026-12-01T10:00:00Z",
+      "lessons: Jev did not run (No API key is configured for this Jev run. Set OPENCODE_API_KEY for OpenCode Zen free or OPENROUTER_API_KEY for OpenRouter (paid), then restart Studio or your terminal.); the files are in lessons/",
+      "frame: <film>/notes/img/n1abc.jpg",
+      "",
+      "next: bun run note claim n1abc before working. bun run at n1abc locates the feedback."
+    ],
+    "stderr": [],
+    "effects": []
+  }
+}

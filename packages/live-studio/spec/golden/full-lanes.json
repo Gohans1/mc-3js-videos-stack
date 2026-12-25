@@ -1,0 +1,1844 @@
+{
+  "hello": {
+    "status": 200,
+    "headers": {
+      "content-type": "text/event-stream",
+      "cache-control": "no-cache",
+      "connection": "keep-alive",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "transfer-encoding": "chunked"
+    },
+    "heard": {
+      "events": [
+        {
+          "event": "hello",
+          "data": "<token 1>"
+        }
+      ]
+    }
+  },
+  "cam-read": {
+    "request": "GET /api/cam",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"48bb897881cd0b9\"",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "158"
+    },
+    "framing": "length",
+    "body": {
+      "version": "bstE4nNovQ62WxU85q3KWQ",
+      "data": [
+        {
+          "t": 0,
+          "p": [
+            4,
+            2,
+            5
+          ],
+          "l": [
+            0,
+            0,
+            0
+          ],
+          "fov": 45,
+          "id": "cam-one"
+        },
+        {
+          "t": 3,
+          "p": [
+            -4,
+            2,
+            5
+          ],
+          "l": [
+            0,
+            0,
+            0
+          ],
+          "fov": 45,
+          "id": "cam-two"
+        }
+      ]
+    }
+  },
+  "cam-write": {
+    "request": "POST /api/cam",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "182"
+    },
+    "framing": "length",
+    "body": {
+      "version": "M6tU0cxnXEcXEqLfXW4Pcw",
+      "data": [
+        {
+          "t": 0,
+          "p": [
+            4,
+            2,
+            5
+          ],
+          "l": [
+            0,
+            0,
+            0
+          ],
+          "fov": 45,
+          "id": "cam-a"
+        },
+        {
+          "t": 2.5,
+          "p": [
+            1,
+            2,
+            6
+          ],
+          "l": [
+            0,
+            0.2,
+            0
+          ],
+          "fov": 35,
+          "id": "cam-b",
+          "cut": true
+        }
+      ],
+      "retained": []
+    },
+    "effects": [
+      {
+        "path": "film/.studio/collaboration/a0708e340bcb6b48ca340986c1877056632f7b826390c3ad304b2a488a6d1594.json",
+        "change": "changed",
+        "content": [
+          "{\"guards\":[{\"path\":[\"@cam-one\"],\"remove\":true},{\"path\":[\"@cam-two\"],\"remove\":true},{\"path\":[\"@cam-a\"],\"value\":{\"t\":0,\"p\":[4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-a\"},\"ensure\":true},{\"path\":[\"@cam-a\",\"t\"],\"value\":0},{\"path\":[\"@cam-a\",\"p\"],\"value\":[4,2,5]},{\"path\":[\"@cam-a\",\"l\"],\"value\":[0,0,0]},{\"path\":[\"@cam-a\",\"fov\"],\"value\":45},{\"path\":[\"@cam-b\"],\"value\":{\"t\":2.5,\"p\":[1,2,6],\"l\":[0,0.2,0],\"fov\":35,\"id\":\"cam-b\",\"cut\":true},\"ensure\":true},{\"path\":[\"@cam-b\",\"t\"],\"value\":2.5},{\"path\":[\"@cam-b\",\"p\"],\"value\":[1,2,6]},{\"path\":[\"@cam-b\",\"l\"],\"value\":[0,0.2,0]},{\"path\":[\"@cam-b\",\"fov\"],\"value\":35},{\"path\":[\"@cam-b\",\"cut\"],\"value\":true}],\"notices\":[],\"versions\":[{\"version\":\"bstE4nNovQ62WxU85q3KWQ\",\"data\":[{\"t\":0,\"p\":[4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-one\"},{\"t\":3,\"p\":[-4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-two\"}]},{\"version\":\"M6tU0cxnXEcXEqLfXW4Pcw\",\"data\":[{\"t\":0,\"p\":[4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-a\"},{\"t\":2.5,\"p\":[1,2,6],\"l\":[0,0.2,0],\"fov\":35,\"id\":\"cam-b\",\"cut\":true}]}],\"latest\":{\"version\":\"M6tU0cxnXEcXEqLfXW4Pcw\",\"data\":[{\"t\":0,\"p\":[4,2,5],\"l\":[0,0,0],\"fov\":45,\"id\":\"cam-a\"},{\"t\":2.5,\"p\":[1,2,6],\"l\":[0,0.2,0],\"fov\":35,\"id\":\"cam-b\",\"cut\":true}]},\"acknowledgedNoticeId\":null}",
+          "<no newline at the end>"
+        ]
+      },
+      {
+        "path": "film/src/timeline/cam.json",
+        "change": "changed",
+        "content": [
+          "[",
+          " {\"t\": 0, \"p\": [4, 2, 5], \"l\": [0, 0, 0], \"fov\": 45, \"id\": \"cam-a\"},",
+          " {\"t\": 2.5, \"p\": [1, 2, 6], \"l\": [0, 0.2, 0], \"fov\": 35, \"id\": \"cam-b\", \"cut\": true}",
+          "]"
+        ]
+      }
+    ]
+  },
+  "cam-write-stale": {
+    "request": "POST /api/cam",
+    "status": 409,
+    "headers": {
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "0"
+    },
+    "framing": "length",
+    "body": "",
+    "effects": []
+  },
+  "cam-write-bad": {
+    "request": "POST /api/cam",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "294"
+    },
+    "framing": "length",
+    "body": {
+      "problems": [
+        "src/timeline/cam.json\n✖ seconds as a number, like 50 for 0:50; got the text \"zero\"\n  → at [0].t\n✖ a point [x, y, z], or the film's anchor like {\"eye\": [x, y, z]}\n  → at [0].p\n✖ a point [x, y, z], or the film's anchor like {\"eye\": [x, y, z]}\n  → at [0].l"
+      ]
+    },
+    "effects": []
+  },
+  "cam-write-shapeless": {
+    "request": "POST /api/cam",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "250"
+    },
+    "framing": "length",
+    "body": {
+      "success": false,
+      "error": {
+        "name": "ZodError",
+        "message": "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"base\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  }\n]"
+      }
+    },
+    "effects": []
+  },
+  "cam-after": {
+    "request": "GET /api/cam",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"436cffcaa6523961\"",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "168"
+    },
+    "framing": "length",
+    "body": {
+      "version": "M6tU0cxnXEcXEqLfXW4Pcw",
+      "data": [
+        {
+          "t": 0,
+          "p": [
+            4,
+            2,
+            5
+          ],
+          "l": [
+            0,
+            0,
+            0
+          ],
+          "fov": 45,
+          "id": "cam-a"
+        },
+        {
+          "t": 2.5,
+          "p": [
+            1,
+            2,
+            6
+          ],
+          "l": [
+            0,
+            0.2,
+            0
+          ],
+          "fov": 35,
+          "id": "cam-b",
+          "cut": true
+        }
+      ]
+    }
+  },
+  "shots-read": {
+    "request": "GET /api/shots",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"3fe6ccacc70c60fb\"",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "253"
+    },
+    "framing": "length",
+    "body": {
+      "version": "kK0RXUStvTa46mbdu3BW-Q",
+      "data": [
+        {
+          "t": 0,
+          "name": "Create freely",
+          "id": "shot-one",
+          "lighting": {
+            "tint": "#3aa99f",
+            "enabled": true
+          }
+        },
+        {
+          "t": 3,
+          "name": "Adjust by hand",
+          "id": "shot-two",
+          "transition": {
+            "fx": "own-tint",
+            "len": 0.8,
+            "params": {
+              "intensity": 0.7
+            }
+          }
+        }
+      ]
+    }
+  },
+  "shots-write": {
+    "request": "POST /api/shots",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "129"
+    },
+    "framing": "length",
+    "body": {
+      "version": "B2biz0LanMb-VHYUd5dgaw",
+      "data": [
+        {
+          "t": 0,
+          "name": "One",
+          "id": "shot-a"
+        },
+        {
+          "t": 4,
+          "name": "Two",
+          "id": "shot-b"
+        }
+      ],
+      "retained": []
+    },
+    "effects": [
+      {
+        "path": "film/.studio/collaboration/04303e7e81cf20e5e30f9adaad4a91da36f317436f8c3e14cf5cf86bc11befd0.json",
+        "change": "changed",
+        "content": [
+          "{\"guards\":[{\"path\":[\"@shot-one\"],\"remove\":true},{\"path\":[\"@shot-two\"],\"remove\":true},{\"path\":[\"@shot-a\"],\"value\":{\"t\":0,\"name\":\"One\",\"id\":\"shot-a\"},\"ensure\":true},{\"path\":[\"@shot-a\",\"t\"],\"value\":0},{\"path\":[\"@shot-a\",\"name\"],\"value\":\"One\"},{\"path\":[\"@shot-b\"],\"value\":{\"t\":4,\"name\":\"Two\",\"id\":\"shot-b\"},\"ensure\":true},{\"path\":[\"@shot-b\",\"t\"],\"value\":4},{\"path\":[\"@shot-b\",\"name\"],\"value\":\"Two\"}],\"notices\":[],\"versions\":[{\"version\":\"kK0RXUStvTa46mbdu3BW-Q\",\"data\":[{\"t\":0,\"name\":\"Create freely\",\"id\":\"shot-one\",\"lighting\":{\"tint\":\"#3aa99f\",\"enabled\":true}},{\"t\":3,\"name\":\"Adjust by hand\",\"id\":\"shot-two\",\"transition\":{\"fx\":\"own-tint\",\"len\":0.8,\"params\":{\"intensity\":0.7}}}]},{\"version\":\"B2biz0LanMb-VHYUd5dgaw\",\"data\":[{\"t\":0,\"name\":\"One\",\"id\":\"shot-a\"},{\"t\":4,\"name\":\"Two\",\"id\":\"shot-b\"}]}],\"latest\":{\"version\":\"B2biz0LanMb-VHYUd5dgaw\",\"data\":[{\"t\":0,\"name\":\"One\",\"id\":\"shot-a\"},{\"t\":4,\"name\":\"Two\",\"id\":\"shot-b\"}]},\"acknowledgedNoticeId\":null}",
+          "<no newline at the end>"
+        ]
+      },
+      {
+        "path": "film/src/timeline/shots.json",
+        "change": "changed",
+        "content": [
+          "[{\"t\": 0, \"name\": \"One\", \"id\": \"shot-a\"}, {\"t\": 4, \"name\": \"Two\", \"id\": \"shot-b\"}]"
+        ]
+      }
+    ]
+  },
+  "shots-write-stale": {
+    "request": "POST /api/shots",
+    "status": 409,
+    "headers": {
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "0"
+    },
+    "framing": "length",
+    "body": "",
+    "effects": []
+  },
+  "shots-write-bad": {
+    "request": "POST /api/shots",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "109"
+    },
+    "framing": "length",
+    "body": {
+      "problems": [
+        "src/timeline/shots.json\n✖ expected seconds from the film's start, 0..3600\n  → at [0].t"
+      ]
+    },
+    "effects": []
+  },
+  "shots-write-shapeless": {
+    "request": "POST /api/shots",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "250"
+    },
+    "framing": "length",
+    "body": {
+      "success": false,
+      "error": {
+        "name": "ZodError",
+        "message": "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"base\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  }\n]"
+      }
+    },
+    "effects": []
+  },
+  "shots-after": {
+    "request": "GET /api/shots",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"da81d68596aa72b0\"",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "115"
+    },
+    "framing": "length",
+    "body": {
+      "version": "B2biz0LanMb-VHYUd5dgaw",
+      "data": [
+        {
+          "t": 0,
+          "name": "One",
+          "id": "shot-a"
+        },
+        {
+          "t": 4,
+          "name": "Two",
+          "id": "shot-b"
+        }
+      ]
+    }
+  },
+  "text-read": {
+    "request": "GET /api/text",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"8e228b72fcee40e3\"",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "231"
+    },
+    "framing": "length",
+    "body": {
+      "version": "hq-iTYTv_HDKIW3E5-Hwsw",
+      "data": {
+        "items": [
+          {
+            "kind": "text",
+            "preset": null,
+            "from": 0,
+            "to": 6,
+            "text": "Human edited native text",
+            "x": 0.5,
+            "y": 0.8,
+            "size": 128,
+            "color": "#fffcf0",
+            "bold": true,
+            "scale": 0.8001427433749052,
+            "rotate": 13
+          }
+        ]
+      }
+    }
+  },
+  "text-write": {
+    "request": "POST /api/text",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "241"
+    },
+    "framing": "length",
+    "body": {
+      "problems": [
+        "src/timeline/text.json\n✖ screen-space text must use a built-in preset (set top-level \"preset\": \"default\" for subtitles, or explicitly set \"preset\": null only for non-subtitle titles/labels)\n  → at items[0].preset"
+      ]
+    },
+    "effects": []
+  },
+  "text-write-stale": {
+    "request": "POST /api/text",
+    "status": 409,
+    "headers": {
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "0"
+    },
+    "framing": "length",
+    "body": "",
+    "effects": []
+  },
+  "step 16": {
+    "failed": "`{{text-write:body/version}}` found nothing"
+  },
+  "text-write-shapeless": {
+    "request": "POST /api/text",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "250"
+    },
+    "framing": "length",
+    "body": {
+      "success": false,
+      "error": {
+        "name": "ZodError",
+        "message": "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"base\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  }\n]"
+      }
+    },
+    "effects": []
+  },
+  "text-after": {
+    "request": "GET /api/text",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"8e228b72fcee40e3\"",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "231"
+    },
+    "framing": "length",
+    "body": {
+      "version": "hq-iTYTv_HDKIW3E5-Hwsw",
+      "data": {
+        "items": [
+          {
+            "kind": "text",
+            "preset": null,
+            "from": 0,
+            "to": 6,
+            "text": "Human edited native text",
+            "x": 0.5,
+            "y": 0.8,
+            "size": 128,
+            "color": "#fffcf0",
+            "bold": true,
+            "scale": 0.8001427433749052,
+            "rotate": 13
+          }
+        ]
+      }
+    }
+  },
+  "adjustment-read": {
+    "request": "GET /api/adjustment",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"b3d45d36eb4981ce\"",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "56"
+    },
+    "framing": "length",
+    "body": {
+      "version": "NreOAZTuD9UGXt549daByw",
+      "data": {
+        "items": []
+      }
+    }
+  },
+  "adjustment-write": {
+    "request": "POST /api/adjustment",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "70"
+    },
+    "framing": "length",
+    "body": {
+      "version": "6DPrBICO4yi_v-7c8p3Cvg",
+      "data": {
+        "items": []
+      },
+      "retained": []
+    },
+    "effects": [
+      {
+        "path": "film/.studio/collaboration/2be3b6f591ef43613ef3d23efafd74ba8decf099b5a66e45f44254f58992a3f6.json",
+        "change": "created",
+        "content": [
+          "{\"guards\":[],\"notices\":[],\"versions\":[{\"version\":\"NreOAZTuD9UGXt549daByw\",\"data\":{\"items\":[]}},{\"version\":\"6DPrBICO4yi_v-7c8p3Cvg\",\"data\":{\"items\":[]}}],\"latest\":{\"version\":\"6DPrBICO4yi_v-7c8p3Cvg\",\"data\":{\"items\":[]}},\"acknowledgedNoticeId\":null}",
+          "<no newline at the end>"
+        ]
+      },
+      {
+        "path": "film/src/timeline/adjust.json",
+        "change": "changed",
+        "content": [
+          "{\"items\": []}"
+        ]
+      }
+    ]
+  },
+  "adjustment-write-stale": {
+    "request": "POST /api/adjustment",
+    "status": 409,
+    "headers": {
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "0"
+    },
+    "framing": "length",
+    "body": "",
+    "effects": []
+  },
+  "adjustment-write-bad": {
+    "request": "POST /api/adjustment",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "109"
+    },
+    "framing": "length",
+    "body": {
+      "problems": [
+        "src/timeline/adjust.json\n✖ Invalid input: expected array, received number\n  → at items"
+      ]
+    },
+    "effects": []
+  },
+  "adjustment-write-shapeless": {
+    "request": "POST /api/adjustment",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "250"
+    },
+    "framing": "length",
+    "body": {
+      "success": false,
+      "error": {
+        "name": "ZodError",
+        "message": "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"base\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  }\n]"
+      }
+    },
+    "effects": []
+  },
+  "adjustment-after": {
+    "request": "GET /api/adjustment",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"359be8d8f9a86f0a\"",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "56"
+    },
+    "framing": "length",
+    "body": {
+      "version": "6DPrBICO4yi_v-7c8p3Cvg",
+      "data": {
+        "items": []
+      }
+    }
+  },
+  "lights-read": {
+    "request": "GET /api/lights",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"7a8ae3fcc3ef46ae\"",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "649"
+    },
+    "framing": "length",
+    "body": {
+      "version": "-NpMkvZ5jeOhOu6K_0mngg",
+      "data": {
+        "target": [
+          0,
+          0.5,
+          0
+        ],
+        "keys": [
+          {
+            "id": "field-sun",
+            "t": 0,
+            "ease": "smooth",
+            "exposure": 1,
+            "key": {
+              "enabled": true,
+              "color": "#fefff5",
+              "intensity": 4.58,
+              "azimuth": 54,
+              "elevation": 48,
+              "shadowRadius": 2,
+              "castShadow": true
+            },
+            "fill": {
+              "enabled": false,
+              "color": "#bdd6f2",
+              "intensity": 0,
+              "azimuth": -55,
+              "elevation": 24,
+              "negativeFill": false
+            },
+            "rim": {
+              "enabled": false,
+              "color": "#eef4ff",
+              "intensity": 0,
+              "azimuth": 155,
+              "elevation": 30
+            },
+            "world": {
+              "skyColor": "#dfe6f0",
+              "groundColor": "#6b6a52",
+              "ambientIntensity": 0,
+              "environmentIntensity": 1,
+              "background": null
+            },
+            "fog": {
+              "mode": "none",
+              "color": "#c9d6e6",
+              "near": 20,
+              "far": 80,
+              "density": 0.01
+            },
+            "practicals": []
+          }
+        ]
+      }
+    }
+  },
+  "lights-write": {
+    "request": "POST /api/lights",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "663"
+    },
+    "framing": "length",
+    "body": {
+      "version": "oK80-MjYxOoWi8SAIU2ktg",
+      "data": {
+        "target": [
+          0,
+          0.5,
+          0
+        ],
+        "keys": [
+          {
+            "id": "field-sun",
+            "t": 0,
+            "ease": "smooth",
+            "exposure": 1,
+            "key": {
+              "enabled": true,
+              "color": "#fefff5",
+              "intensity": 4.58,
+              "azimuth": 54,
+              "elevation": 48,
+              "shadowRadius": 2,
+              "castShadow": true
+            },
+            "fill": {
+              "enabled": false,
+              "color": "#bdd6f2",
+              "intensity": 0,
+              "azimuth": -55,
+              "elevation": 24,
+              "negativeFill": false
+            },
+            "rim": {
+              "enabled": false,
+              "color": "#eef4ff",
+              "intensity": 0,
+              "azimuth": 155,
+              "elevation": 30
+            },
+            "world": {
+              "skyColor": "#dfe6f0",
+              "groundColor": "#6b6a52",
+              "ambientIntensity": 0,
+              "environmentIntensity": 1,
+              "background": null
+            },
+            "fog": {
+              "mode": "none",
+              "color": "#c9d6e6",
+              "near": 20,
+              "far": 80,
+              "density": 0.01
+            },
+            "practicals": []
+          }
+        ]
+      },
+      "retained": []
+    },
+    "effects": [
+      {
+        "path": "film/.studio/collaboration/2618ebfac86a7dd675e5e2a2c814f225abd705ae68312d796ed7605dbb092b5d.json",
+        "change": "created",
+        "content": [
+          "{\"guards\":[],\"notices\":[],\"versions\":[{\"version\":\"-NpMkvZ5jeOhOu6K_0mngg\",\"data\":{\"target\":[0,0.5,0],\"keys\":[{\"id\":\"field-sun\",\"t\":0,\"ease\":\"smooth\",\"exposure\":1,\"key\":{\"enabled\":true,\"color\":\"#fefff5\",\"intensity\":4.58,\"azimuth\":54,\"elevation\":48,\"shadowRadius\":2,\"castShadow\":true},\"fill\":{\"enabled\":false,\"color\":\"#bdd6f2\",\"intensity\":0,\"azimuth\":-55,\"elevation\":24,\"negativeFill\":false},\"rim\":{\"enabled\":false,\"color\":\"#eef4ff\",\"intensity\":0,\"azimuth\":155,\"elevation\":30},\"world\":{\"skyColor\":\"#dfe6f0\",\"groundColor\":\"#6b6a52\",\"ambientIntensity\":0,\"environmentIntensity\":1,\"background\":null},\"fog\":{\"mode\":\"none\",\"color\":\"#c9d6e6\",\"near\":20,\"far\":80,\"density\":0.01},\"practicals\":[]}]}},{\"version\":\"oK80-MjYxOoWi8SAIU2ktg\",\"data\":{\"target\":[0,0.5,0],\"keys\":[{\"id\":\"field-sun\",\"t\":0,\"ease\":\"smooth\",\"exposure\":1,\"key\":{\"enabled\":true,\"color\":\"#fefff5\",\"intensity\":4.58,\"azimuth\":54,\"elevation\":48,\"shadowRadius\":2,\"castShadow\":true},\"fill\":{\"enabled\":false,\"color\":\"#bdd6f2\",\"intensity\":0,\"azimuth\":-55,\"elevation\":24,\"negativeFill\":false},\"rim\":{\"enabled\":false,\"color\":\"#eef4ff\",\"intensity\":0,\"azimuth\":155,\"elevation\":30},\"world\":{\"skyColor\":\"#dfe6f0\",\"groundColor\":\"#6b6a52\",\"ambientIntensity\":0,\"environmentIntensity\":1,\"background\":null},\"fog\":{\"mode\":\"none\",\"color\":\"#c9d6e6\",\"near\":20,\"far\":80,\"density\":0.01},\"practicals\":[]}]}}],\"latest\":{\"version\":\"oK80-MjYxOoWi8SAIU2ktg\",\"data\":{\"target\":[0,0.5,0],\"keys\":[{\"id\":\"field-sun\",\"t\":0,\"ease\":\"smooth\",\"exposure\":1,\"key\":{\"enabled\":true,\"color\":\"#fefff5\",\"intensity\":4.58,\"azimuth\":54,\"elevation\":48,\"shadowRadius\":2,\"castShadow\":true},\"fill\":{\"enabled\":false,\"color\":\"#bdd6f2\",\"intensity\":0,\"azimuth\":-55,\"elevation\":24,\"negativeFill\":false},\"rim\":{\"enabled\":false,\"color\":\"#eef4ff\",\"intensity\":0,\"azimuth\":155,\"elevation\":30},\"world\":{\"skyColor\":\"#dfe6f0\",\"groundColor\":\"#6b6a52\",\"ambientIntensity\":0,\"environmentIntensity\":1,\"background\":null},\"fog\":{\"mode\":\"none\",\"color\":\"#c9d6e6\",\"near\":20,\"far\":80,\"density\":0.01},\"practicals\":[]}]}},\"acknowledgedNoticeId\":null}",
+          "<no newline at the end>"
+        ]
+      },
+      {
+        "path": "film/src/timeline/lights.json",
+        "change": "changed",
+        "content": [
+          "{",
+          " \"target\": [0, 0.5, 0],",
+          " \"keys\": [",
+          "  {",
+          "   \"id\": \"field-sun\",",
+          "   \"t\": 0,",
+          "   \"ease\": \"smooth\",",
+          "   \"exposure\": 1,",
+          "   \"key\": {\"enabled\": true, \"color\": \"#fefff5\", \"intensity\": 4.58, \"azimuth\": 54, \"elevation\": 48, \"shadowRadius\": 2, \"castShadow\": true},",
+          "   \"fill\": {\"enabled\": false, \"color\": \"#bdd6f2\", \"intensity\": 0, \"azimuth\": -55, \"elevation\": 24, \"negativeFill\": false},",
+          "   \"rim\": {\"enabled\": false, \"color\": \"#eef4ff\", \"intensity\": 0, \"azimuth\": 155, \"elevation\": 30},",
+          "   \"world\": {\"skyColor\": \"#dfe6f0\", \"groundColor\": \"#6b6a52\", \"ambientIntensity\": 0, \"environmentIntensity\": 1, \"background\": null},",
+          "   \"fog\": {\"mode\": \"none\", \"color\": \"#c9d6e6\", \"near\": 20, \"far\": 80, \"density\": 0.01},",
+          "   \"practicals\": []",
+          "  }",
+          " ]",
+          "}"
+        ]
+      }
+    ]
+  },
+  "lights-write-stale": {
+    "request": "POST /api/lights",
+    "status": 409,
+    "headers": {
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "0"
+    },
+    "framing": "length",
+    "body": "",
+    "effects": []
+  },
+  "lights-write-bad": {
+    "request": "POST /api/lights",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "60"
+    },
+    "framing": "length",
+    "body": {
+      "problems": [
+        "src/timeline/lights.json\n✖ Invalid input"
+      ]
+    },
+    "effects": []
+  },
+  "lights-write-shapeless": {
+    "request": "POST /api/lights",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "250"
+    },
+    "framing": "length",
+    "body": {
+      "success": false,
+      "error": {
+        "name": "ZodError",
+        "message": "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"base\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  }\n]"
+      }
+    },
+    "effects": []
+  },
+  "lights-after": {
+    "request": "GET /api/lights",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"7a7ff014ce2d4872\"",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "649"
+    },
+    "framing": "length",
+    "body": {
+      "version": "oK80-MjYxOoWi8SAIU2ktg",
+      "data": {
+        "target": [
+          0,
+          0.5,
+          0
+        ],
+        "keys": [
+          {
+            "id": "field-sun",
+            "t": 0,
+            "ease": "smooth",
+            "exposure": 1,
+            "key": {
+              "enabled": true,
+              "color": "#fefff5",
+              "intensity": 4.58,
+              "azimuth": 54,
+              "elevation": 48,
+              "shadowRadius": 2,
+              "castShadow": true
+            },
+            "fill": {
+              "enabled": false,
+              "color": "#bdd6f2",
+              "intensity": 0,
+              "azimuth": -55,
+              "elevation": 24,
+              "negativeFill": false
+            },
+            "rim": {
+              "enabled": false,
+              "color": "#eef4ff",
+              "intensity": 0,
+              "azimuth": 155,
+              "elevation": 30
+            },
+            "world": {
+              "skyColor": "#dfe6f0",
+              "groundColor": "#6b6a52",
+              "ambientIntensity": 0,
+              "environmentIntensity": 1,
+              "background": null
+            },
+            "fog": {
+              "mode": "none",
+              "color": "#c9d6e6",
+              "near": 20,
+              "far": 80,
+              "density": 0.01
+            },
+            "practicals": []
+          }
+        ]
+      }
+    }
+  },
+  "timing-read": {
+    "request": "GET /api/timing",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"8c6d92fa8702e6a2\"",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "46"
+    },
+    "framing": "length",
+    "body": {
+      "version": "ioBVTJHZ_KisuC8CPeAvEQ",
+      "data": {}
+    }
+  },
+  "timing-write": {
+    "request": "POST /api/timing",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "60"
+    },
+    "framing": "length",
+    "body": {
+      "version": "ioBVTJHZ_KisuC8CPeAvEQ",
+      "data": {},
+      "retained": []
+    },
+    "effects": [
+      {
+        "path": "film/.studio/collaboration/3ecb6135c473c484b55f303051e186b3683ff3b500298e2322cf517e311ea888.json",
+        "change": "created",
+        "content": [
+          "{\"guards\":[],\"notices\":[],\"versions\":[{\"version\":\"ioBVTJHZ_KisuC8CPeAvEQ\",\"data\":{}}],\"latest\":{\"version\":\"ioBVTJHZ_KisuC8CPeAvEQ\",\"data\":{}},\"acknowledgedNoticeId\":null}",
+          "<no newline at the end>"
+        ]
+      },
+      {
+        "path": "film/src/timeline/timing.json",
+        "change": "changed",
+        "content": [
+          "{}"
+        ]
+      }
+    ]
+  },
+  "timing-write-stale": {
+    "request": "POST /api/timing",
+    "status": 409,
+    "headers": {
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "0"
+    },
+    "framing": "length",
+    "body": "",
+    "effects": []
+  },
+  "timing-write-bad": {
+    "request": "POST /api/timing",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "74"
+    },
+    "framing": "length",
+    "body": {
+      "version": "V9sgruOh-faNGV-jspnkng",
+      "data": {
+        "speed": "fast"
+      },
+      "retained": []
+    },
+    "effects": [
+      {
+        "path": "film/.studio/collaboration/3ecb6135c473c484b55f303051e186b3683ff3b500298e2322cf517e311ea888.json",
+        "change": "changed",
+        "content": [
+          "{\"guards\":[{\"path\":[\"speed\"],\"value\":\"fast\"}],\"notices\":[],\"versions\":[{\"version\":\"ioBVTJHZ_KisuC8CPeAvEQ\",\"data\":{}},{\"version\":\"V9sgruOh-faNGV-jspnkng\",\"data\":{\"speed\":\"fast\"}}],\"latest\":{\"version\":\"V9sgruOh-faNGV-jspnkng\",\"data\":{\"speed\":\"fast\"}},\"acknowledgedNoticeId\":null}",
+          "<no newline at the end>"
+        ]
+      },
+      {
+        "path": "film/renders/live/mix_dry.live",
+        "change": "changed",
+        "content": []
+      },
+      {
+        "path": "film/renders/live/mix_dry.wav",
+        "change": "changed",
+        "content": {
+          "bytes": 192078,
+          "sha256": "7f3af8c92d8e50b458f441447702cc0c"
+        }
+      },
+      {
+        "path": "film/src/timeline/timing.json",
+        "change": "changed",
+        "content": [
+          "{\"speed\": \"fast\"}"
+        ]
+      }
+    ]
+  },
+  "timing-write-shapeless": {
+    "request": "POST /api/timing",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "250"
+    },
+    "framing": "length",
+    "body": {
+      "success": false,
+      "error": {
+        "name": "ZodError",
+        "message": "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"base\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  }\n]"
+      }
+    },
+    "effects": []
+  },
+  "timing-after": {
+    "request": "GET /api/timing",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"53a94a889f412a9a\"",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "60"
+    },
+    "framing": "length",
+    "body": {
+      "version": "V9sgruOh-faNGV-jspnkng",
+      "data": {
+        "speed": "fast"
+      }
+    }
+  },
+  "sound-read": {
+    "request": "GET /api/sound",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"4ff89cc61c255f27\"",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "488"
+    },
+    "framing": "length",
+    "body": {
+      "version": "Lvd4t_jWjbKRXeZC-RKbXw",
+      "data": {
+        "narration": "narration",
+        "voice": true,
+        "voiceGain": 0,
+        "beds": [
+          {
+            "name": "hum",
+            "from": 0,
+            "to": 6,
+            "gain": -18,
+            "id": "bed-hum"
+          }
+        ],
+        "sfx": [
+          {
+            "name": "tick",
+            "at": 1,
+            "gain": -6,
+            "id": "sfx-tick"
+          },
+          {
+            "name": "thud",
+            "at": 3,
+            "gain": -3,
+            "id": "sfx-thud"
+          }
+        ],
+        "lufs": -14,
+        "drive": 3
+      },
+      "library": [
+        {
+          "name": "hum",
+          "seconds": 1
+        },
+        {
+          "name": "narration",
+          "seconds": 6
+        },
+        {
+          "name": "thud",
+          "seconds": 0.4
+        },
+        {
+          "name": "tick",
+          "seconds": 0.12
+        },
+        {
+          "name": "vault-tick",
+          "seconds": 0.12,
+          "source": "vault"
+        }
+      ],
+      "live": true
+    }
+  },
+  "sound-write": {
+    "request": "POST /api/sound",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "199"
+    },
+    "framing": "length",
+    "body": {
+      "version": "HuvRtEOwDTbUnIb0kznTTw",
+      "data": {
+        "narration": "narration",
+        "voice": true,
+        "voiceGain": -1,
+        "beds": [],
+        "sfx": [
+          {
+            "name": "tick",
+            "at": 2,
+            "gain": -3,
+            "id": "sfx-tick"
+          }
+        ],
+        "lufs": -14,
+        "drive": 3
+      },
+      "retained": []
+    },
+    "effects": [
+      {
+        "path": "film/.studio/collaboration/4848650ebefa99378e18d55d0c8b1fd6b7e1756a2dc5958afc3b492fdfd18e29.json",
+        "change": "created",
+        "content": [
+          "{\"guards\":[{\"path\":[\"voiceGain\"],\"value\":-1},{\"path\":[\"beds\",\"@bed-hum\"],\"remove\":true},{\"path\":[\"sfx\",\"@sfx-tick\",\"at\"],\"value\":2},{\"path\":[\"sfx\",\"@sfx-tick\",\"gain\"],\"value\":-3},{\"path\":[\"sfx\",\"@sfx-thud\"],\"remove\":true}],\"notices\":[],\"versions\":[{\"version\":\"Lvd4t_jWjbKRXeZC-RKbXw\",\"data\":{\"narration\":\"narration\",\"voice\":true,\"voiceGain\":0,\"beds\":[{\"name\":\"hum\",\"from\":0,\"to\":6,\"gain\":-18,\"id\":\"bed-hum\"}],\"sfx\":[{\"name\":\"tick\",\"at\":1,\"gain\":-6,\"id\":\"sfx-tick\"},{\"name\":\"thud\",\"at\":3,\"gain\":-3,\"id\":\"sfx-thud\"}],\"lufs\":-14,\"drive\":3}},{\"version\":\"HuvRtEOwDTbUnIb0kznTTw\",\"data\":{\"narration\":\"narration\",\"voice\":true,\"voiceGain\":-1,\"beds\":[],\"sfx\":[{\"name\":\"tick\",\"at\":2,\"gain\":-3,\"id\":\"sfx-tick\"}],\"lufs\":-14,\"drive\":3}}],\"latest\":{\"version\":\"HuvRtEOwDTbUnIb0kznTTw\",\"data\":{\"narration\":\"narration\",\"voice\":true,\"voiceGain\":-1,\"beds\":[],\"sfx\":[{\"name\":\"tick\",\"at\":2,\"gain\":-3,\"id\":\"sfx-tick\"}],\"lufs\":-14,\"drive\":3}},\"acknowledgedNoticeId\":null}",
+          "<no newline at the end>"
+        ]
+      },
+      {
+        "path": "film/renders/live/mix_dry.live",
+        "change": "changed",
+        "content": []
+      },
+      {
+        "path": "film/renders/live/mix_dry.wav",
+        "change": "changed",
+        "content": {
+          "bytes": 192078,
+          "sha256": "7f3af8c92d8e50b458f441447702cc0c"
+        }
+      },
+      {
+        "path": "film/src/timeline/audio.json",
+        "change": "changed",
+        "content": [
+          "{",
+          " \"narration\": \"narration\",",
+          " \"voice\": true,",
+          " \"voiceGain\": -1,",
+          " \"beds\": [],",
+          " \"sfx\": [{\"name\": \"tick\", \"at\": 2, \"gain\": -3, \"id\": \"sfx-tick\"}],",
+          " \"lufs\": -14,",
+          " \"drive\": 3",
+          "}"
+        ]
+      }
+    ]
+  },
+  "sound-write-stale": {
+    "request": "POST /api/sound",
+    "status": 409,
+    "headers": {
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "0"
+    },
+    "framing": "length",
+    "body": "",
+    "effects": []
+  },
+  "sound-write-bad": {
+    "request": "POST /api/sound",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "339"
+    },
+    "framing": "length",
+    "body": {
+      "problems": [
+        "src/timeline/audio.json\n✖ Invalid input: expected array, received undefined\n  → at beds\n✖ Invalid input: expected number, received undefined\n  → at sfx[0].at\n✖ Invalid input: expected string, received number\n  → at sfx[0].name\n✖ Invalid input: expected number, received undefined\n  → at sfx[0].gain"
+      ]
+    },
+    "effects": []
+  },
+  "sound-write-shapeless": {
+    "request": "POST /api/sound",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "250"
+    },
+    "framing": "length",
+    "body": {
+      "success": false,
+      "error": {
+        "name": "ZodError",
+        "message": "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"base\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  }\n]"
+      }
+    },
+    "effects": []
+  },
+  "sound-after": {
+    "request": "GET /api/sound",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"3e55cb1e367ca528\"",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "384"
+    },
+    "framing": "length",
+    "body": {
+      "version": "HuvRtEOwDTbUnIb0kznTTw",
+      "data": {
+        "narration": "narration",
+        "voice": true,
+        "voiceGain": -1,
+        "beds": [],
+        "sfx": [
+          {
+            "name": "tick",
+            "at": 2,
+            "gain": -3,
+            "id": "sfx-tick"
+          }
+        ],
+        "lufs": -14,
+        "drive": 3
+      },
+      "library": [
+        {
+          "name": "hum",
+          "seconds": 1
+        },
+        {
+          "name": "narration",
+          "seconds": 6
+        },
+        {
+          "name": "thud",
+          "seconds": 0.4
+        },
+        {
+          "name": "tick",
+          "seconds": 0.12
+        },
+        {
+          "name": "vault-tick",
+          "seconds": 0.12,
+          "source": "vault"
+        }
+      ],
+      "live": true
+    }
+  },
+  "keys-read": {
+    "request": "GET /api/keys/0",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"711d385c4ce6be36\"",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "117"
+    },
+    "framing": "length",
+    "body": {
+      "version": "D1HwcznXq1zp7NSfJ9TOXA",
+      "data": [
+        {
+          "t": 0,
+          "look": {
+            "color": "#d0a215",
+            "roughness": 0.3
+          },
+          "flags": [
+            true,
+            false
+          ]
+        }
+      ]
+    }
+  },
+  "keys-write": {
+    "request": "POST /api/keys/0",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "131"
+    },
+    "framing": "length",
+    "body": {
+      "version": "Cciw9oYj59LZ0B24DIswBA",
+      "data": [
+        {
+          "t": 0,
+          "look": {
+            "color": "#ffffff",
+            "roughness": 0.5
+          },
+          "flags": [
+            true,
+            false
+          ]
+        }
+      ],
+      "retained": []
+    },
+    "effects": [
+      {
+        "path": "film/.studio/collaboration/1bde30fdeb70fc78962914dd877e79be9c2a40fadcb5a71154f5d6c5d622cef9.json",
+        "change": "created",
+        "content": [
+          "{\"guards\":[{\"path\":[],\"value\":[{\"t\":0,\"look\":{\"color\":\"#ffffff\",\"roughness\":0.5},\"flags\":[true,false]}]}],\"notices\":[],\"versions\":[{\"version\":\"D1HwcznXq1zp7NSfJ9TOXA\",\"data\":[{\"t\":0,\"look\":{\"color\":\"#d0a215\",\"roughness\":0.3},\"flags\":[true,false]}]},{\"version\":\"Cciw9oYj59LZ0B24DIswBA\",\"data\":[{\"t\":0,\"look\":{\"color\":\"#ffffff\",\"roughness\":0.5},\"flags\":[true,false]}]}],\"latest\":{\"version\":\"Cciw9oYj59LZ0B24DIswBA\",\"data\":[{\"t\":0,\"look\":{\"color\":\"#ffffff\",\"roughness\":0.5},\"flags\":[true,false]}]},\"acknowledgedNoticeId\":null}",
+          "<no newline at the end>"
+        ]
+      },
+      {
+        "path": "film/src/timeline/fx.json",
+        "change": "changed",
+        "content": [
+          "[{\"t\": 0, \"look\": {\"color\": \"#ffffff\", \"roughness\": 0.5}, \"flags\": [true, false]}]"
+        ]
+      }
+    ]
+  },
+  "keys-write-stale": {
+    "request": "POST /api/keys/0",
+    "status": 409,
+    "headers": {
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "0"
+    },
+    "framing": "length",
+    "body": "",
+    "effects": []
+  },
+  "keys-write-bad": {
+    "request": "POST /api/keys/0",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "98"
+    },
+    "framing": "length",
+    "body": {
+      "problems": [
+        "src/timeline/fx.json\n✖ \"t\" is a number of seconds, not \"x\"\n  → at [0].t"
+      ]
+    },
+    "effects": []
+  },
+  "keys-write-shapeless": {
+    "request": "POST /api/keys/0",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "250"
+    },
+    "framing": "length",
+    "body": {
+      "success": false,
+      "error": {
+        "name": "ZodError",
+        "message": "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"base\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  }\n]"
+      }
+    },
+    "effects": []
+  },
+  "keys-after": {
+    "request": "GET /api/keys/0",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"825c67e1804181df\"",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "117"
+    },
+    "framing": "length",
+    "body": {
+      "version": "Cciw9oYj59LZ0B24DIswBA",
+      "data": [
+        {
+          "t": 0,
+          "look": {
+            "color": "#ffffff",
+            "roughness": 0.5
+          },
+          "flags": [
+            true,
+            false
+          ]
+        }
+      ]
+    }
+  },
+  "openfilm-read": {
+    "request": "GET /api/openfilm",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"a72e0ace43da7e23\"",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "216"
+    },
+    "framing": "length",
+    "body": {
+      "version": "ikiXSgbjj6bC2MjVO1E2kQ",
+      "data": {
+        "items": [
+          {
+            "elements": [
+              {
+                "selector": "#page-title",
+                "text": "Human polished this ",
+                "style": {
+                  "color": "#ff6b6b"
+                }
+              }
+            ],
+            "id": "own-page",
+            "asset": "/custom-title.html",
+            "from": 0,
+            "to": 6
+          }
+        ]
+      }
+    }
+  },
+  "openfilm-write": {
+    "request": "POST /api/openfilm",
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "70"
+    },
+    "framing": "length",
+    "body": {
+      "version": "6DPrBICO4yi_v-7c8p3Cvg",
+      "data": {
+        "items": []
+      },
+      "retained": []
+    },
+    "effects": [
+      {
+        "path": "film/.studio/collaboration/6472c8d58ddcbeaa8f78f8a320feac53a53f69db05034521390709128ac35b50.json",
+        "change": "created",
+        "content": [
+          "{\"guards\":[{\"path\":[\"items\"],\"value\":[]}],\"notices\":[],\"versions\":[{\"version\":\"ikiXSgbjj6bC2MjVO1E2kQ\",\"data\":{\"items\":[{\"elements\":[{\"selector\":\"#page-title\",\"text\":\"Human polished this \",\"style\":{\"color\":\"#ff6b6b\"}}],\"id\":\"own-page\",\"asset\":\"/custom-title.html\",\"from\":0,\"to\":6}]}},{\"version\":\"6DPrBICO4yi_v-7c8p3Cvg\",\"data\":{\"items\":[]}}],\"latest\":{\"version\":\"6DPrBICO4yi_v-7c8p3Cvg\",\"data\":{\"items\":[]}},\"acknowledgedNoticeId\":null}",
+          "<no newline at the end>"
+        ]
+      },
+      {
+        "path": "film/src/timeline/openfilm.json",
+        "change": "changed",
+        "content": [
+          "{\"items\": []}"
+        ]
+      }
+    ]
+  },
+  "openfilm-write-stale": {
+    "request": "POST /api/openfilm",
+    "status": 409,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "17"
+    },
+    "framing": "length",
+    "body": {
+      "conflict": true
+    },
+    "effects": []
+  },
+  "openfilm-write-bad": {
+    "request": "POST /api/openfilm",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "280"
+    },
+    "framing": "length",
+    "body": {
+      "problems": [
+        "src/timeline/openfilm.json\n✖ Invalid input: expected string, received undefined\n  → at items[0].id\n✖ Invalid input: expected string, received undefined\n  → at items[0].asset\n✖ Invalid input: expected number, received undefined\n  → at items[0].to"
+      ]
+    },
+    "effects": []
+  },
+  "openfilm-write-shapeless": {
+    "request": "POST /api/openfilm",
+    "status": 400,
+    "headers": {
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "250"
+    },
+    "framing": "length",
+    "body": {
+      "success": false,
+      "error": {
+        "name": "ZodError",
+        "message": "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"base\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  }\n]"
+      }
+    },
+    "effects": []
+  },
+  "openfilm-after": {
+    "request": "GET /api/openfilm",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"359be8d8f9a86f0a\"",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "56"
+    },
+    "framing": "length",
+    "body": {
+      "version": "6DPrBICO4yi_v-7c8p3Cvg",
+      "data": {
+        "items": []
+      }
+    }
+  },
+  "keys-missing": {
+    "request": "POST /api/keys/7",
+    "status": 404,
+    "headers": {
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "0"
+    },
+    "framing": "length",
+    "body": "",
+    "effects": []
+  },
+  "heard": {
+    "heard": {
+      "events": [
+        {
+          "comment": ": alive"
+        },
+        {
+          "comment": ": alive"
+        },
+        {
+          "comment": ": alive"
+        },
+        {
+          "event": "cam",
+          "data": ""
+        },
+        {
+          "event": "keys",
+          "data": 0
+        },
+        {
+          "event": "openfilm",
+          "data": ""
+        },
+        {
+          "event": "shots",
+          "data": ""
+        },
+        {
+          "event": "sound",
+          "data": ""
+        },
+        {
+          "event": "sound",
+          "data": ""
+        },
+        {
+          "event": "sound-start",
+          "data": ""
+        },
+        {
+          "event": "sound-start",
+          "data": ""
+        },
+        {
+          "event": "timing",
+          "data": ""
+        }
+      ]
+    }
+  },
+  "voice-edits": {
+    "request": "GET /api/edit.json",
+    "status": 200,
+    "headers": {
+      "etag": "\"KT5XEzeCm-PNprF2HNQM6g\"",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      "vary": "accept-encoding",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "254"
+    },
+    "framing": "length",
+    "body": {
+      "end": 6,
+      "voice": {
+        "edits": {},
+        "warp": [],
+        "lines": [
+          [
+            0.2,
+            1.2
+          ],
+          [
+            2,
+            3
+          ]
+        ]
+      },
+      "takes": [
+        {
+          "id": "01",
+          "text": "The barrel sits in the sun.",
+          "t": 0.2,
+          "voice": "spec-voice"
+        },
+        {
+          "id": "02",
+          "text": "Then it falls over.",
+          "t": 2
+        }
+      ],
+      "beats": {}
+    }
+  },
+  "(stop)": 0
+}

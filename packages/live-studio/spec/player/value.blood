@@ -86,6 +86,14 @@ pub fn diff(want: std.json.Value, got: std.json.Value, path: str, limit: u64, mu
             if wi.len() != gi.len() { out.push("$path: ${gi.len()} items, expected ${wi.len()}") }
             for i in 0..std.num.min(wi.len(), gi.len()) { diff(wi.get(i), gi.get(i), "$path/$i", limit, mut out) }
         }
+        (.Str { value: w }, .Str { value: g }) => {
+            if beside(w, g) { return }
+            // Long texts are shown from just before the first change.
+            let at: u64 = 0
+            while at < w.len() && at < g.len() && w.byte(at) == g.byte(at) { at += 1 }
+            let from = w.floor_char_boundary(if at > 40 { at - 40 } else { 0 })
+            out.push("$path: ${tail(g, from)}, expected ${tail(w, from)}")
+        }
         _ => out.push("$path: ${short(got)}, expected ${short(want)}"),
     }
 }
@@ -94,4 +102,28 @@ priv fn short(v: std.json.Value) -> str {
     let s = std.json.encode(v)
     if s.len() <= 200 { return s }
     "${s[0..s.floor_char_boundary(200)]}… (${s.len()} bytes)"
+}
+
+priv fn tail(s: str, from: u64) -> str {
+    let at = s.floor_char_boundary(std.num.min(from, s.len()))
+    "${if at > 0 { "…" } else { "" }}${short(text(s[at..s.len()].clone()))}"
+}
+
+/// How far a control may sit from its recorded place: fonts round differently from one drawing engine to another.
+priv const NEAR: i64 = 2
+
+/// Whether two lines of a page (`button "Play" @ 12,34 56x78`) name the same control within `NEAR` pixels.
+pub fn beside(want: str, got: str) -> bool {
+    let w = want.split(" @ ")
+    let g = got.split(" @ ")
+    if w.len() != 2 || g.len() != 2 || w[0] != g[0] { return false }
+    let wn = w[1].replace("x", ",").replace(" ", ",").split(",")
+    let gn = g[1].replace("x", ",").replace(" ", ",").split(",")
+    if wn.len() != 4 || gn.len() != 4 { return false }
+    for i in 0..4 {
+        let a = std.num.parse_i64(wn[i]) catch { _ => return false }
+        let b = std.num.parse_i64(gn[i]) catch { _ => return false }
+        if a - b > NEAR || b - a > NEAR { return false }
+    }
+    true
 }

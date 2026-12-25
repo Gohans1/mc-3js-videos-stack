@@ -18,6 +18,10 @@ priv struct Evidence {
     texts: Vec<str>,
     /// Texts of the browser recordings, with ` full ` or ` lite ` first.
     screens: Vec<str>,
+    /// Keys the scenarios press, as `lite ArrowLeft`.
+    pressed: Vec<str>,
+    /// What scenarios say they exercise, for things no recording can show, such as which part of the page took a key.
+    claimed: Vec<str>,
 }
 
 priv fn gather(value: std.json.Value, mut out: str) {
@@ -46,10 +50,11 @@ priv fn json_files(dir: str) -> Vec<str> needs { std.sys.Fs } {
 }
 
 priv fn collect(spec: str) -> Evidence needs { std.sys.Fs } fails { Failed } {
-    let e = Evidence { asked: [], ran: [], env: [], texts: [], screens: [] }
+    let e = Evidence { asked: [], ran: [], env: [], texts: [], screens: [], pressed: [], claimed: [] }
     let all = scenarios(spec, [])?
     for i in 0..all.len() {
         let server = if all[i].server == "lite" { "lite" } else { "full" }
+        for k in 0..all[i].covers.len() { e.claimed.push(all[i].covers[k].clone()) }
         for k in 0..all[i].steps.len() {
             let raw = std.json.encode(all[i].steps[k])
             let step = std.json.decode<Step>(raw) catch { _ => continue }
@@ -60,21 +65,20 @@ priv fn collect(spec: str) -> Evidence needs { std.sys.Fs } fails { Failed } {
                 e.asked.push(Call { server: server.clone(), method: "GET", path: path.split("?")[0].clone() })
             }
             if step.run is .Some(words) { e.ran.push(" ${std.text.join(words, " ")} ") }
+            for n in 0..step.act.len() {
+                let keys = "${step.act[n].press}+${step.act[n].hold}".split("+")
+                for q in 0..keys.len() { if !keys[q].is_empty() { e.pressed.push("$server ${lower(keys[q]).replace("space", " ")}") } }
+            }
             for n in 0..step.env.len() { e.env.push(step.env[n].split("=")[0].clone()) }
         }
     }
-    for (dir, screens) in [("golden", false), ("ui/golden", true)] {
-        let files = json_files("$spec/$dir")
-        for i in 0..files.len() {
-            let words = ""
-            gather(read_json<std.json.Value>(files[i])?, mut words)
-            if screens {
-                let face = if files[i].contains("/lite") { "lite" } else { "full" }
-                e.screens.push("$face\n$words")
-            } else {
-                e.texts.push(words)
-            }
-        }
+    let files = json_files("$spec/golden")
+    for i in 0..files.len() {
+        let words = ""
+        gather(read_json<std.json.Value>(files[i])?, mut words)
+        if files[i].contains("/ui-lite") { e.screens.push("lite\n$words") }
+        if files[i].contains("/ui-full") { e.screens.push("full\n$words") }
+        e.texts.push(words)
     }
     e
 }
@@ -110,6 +114,7 @@ priv fn says(text: str, message: str) -> bool {
 }
 
 priv fn covered(e: Evidence, id: str) -> bool {
+    if e.claimed.contains(id) { return true }
     let colon = id.find(":") catch { _ => return false }
     let kind = id[0..colon].clone()
     let name = id[colon + 1..id.len()].clone()
@@ -146,6 +151,14 @@ priv fn covered(e: Evidence, id: str) -> bool {
             for i in 0..e.texts.len() { if e.texts[i].contains("event\n$word\n") { return true } }
             false
         }
+        "file" => {
+            for i in 0..e.texts.len() { if says(e.texts[i], name) { return true } }
+            false
+        }
+        "key" => {
+            let words = name.split(" ")
+            e.pressed.contains(lower("${words[0]} ${if words.len() > 1 { words[1].clone() } else { "" }}"))
+        }
         "header" => {
             for i in 0..e.texts.len() { if e.texts[i].contains("\n$name\n") { return true } }
             false
@@ -164,6 +177,18 @@ priv fn covered(e: Evidence, id: str) -> bool {
     }
 }
 
+/// `inventory/left-out.txt` names what the owner decided not to port: item ids or, after `file `, whole source files.
+priv fn left_out(lines: Vec<str>, item: Item) -> bool {
+    for i in 0..lines.len() {
+        let line = lines[i].trim().clone()
+        if line.is_empty() || line.starts_with("#") { continue }
+        if line.starts_with("file ") {
+            if item.where.starts_with("${line[5..line.len()]}:") { return true }
+        } else if line == item.id { return true }
+    }
+    false
+}
+
 /// Prints the coverage by kind and returns how many items are unaccounted for. `write` renews the list of gaps.
 pub fn coverage(spec: str, write: bool) -> u64 needs { std.sys.Fs, std.sys.Stdio } fails { Failed } {
     let e = collect(spec)?
@@ -171,15 +196,27 @@ pub fn coverage(spec: str, write: bool) -> u64 needs { std.sys.Fs, std.sys.Stdio
     let known = (std.sys.Fs.read_text("$spec/inventory/not-covered.txt") catch { _ => "" }).split("\n")
     let listed: Map<str, bool> = Map.new()
     for i in 0..known.len() { if !known[i].is_empty() { listed.insert(known[i].clone(), false) } }
+    let outside = (std.sys.Fs.read_text("$spec/inventory/left-out.txt") catch { _ => "" }).split("\n")
+    let out: u64 = 0
     let gaps = ""
     let kinds: Vec<str> = []
     let have: Vec<u64> = []
     let total: Vec<u64> = []
     let bad: u64 = 0
+    for i in 0..e.claimed.len() {
+        if !raw.contains("\"id\":${std.json.encode(text(e.claimed[i]))}") {
+            say("UNKNOWN  ${e.claimed[i]} is claimed by a scenario but is not in the inventory")
+            bad += 1
+        }
+    }
     let lines = raw.split("\n")
     for i in 0..lines.len() {
         if lines[i].is_empty() { continue }
         let item = std.json.decode<Item>(lines[i]) catch { _ => fail Failed { message: "inventory/items.jsonl line ${i + 1} is not an item" } }
+        if left_out(outside, item) {
+            out += 1
+            continue
+        }
         let kind = item.id.split(":")[0].clone()
         if kinds.is_empty() || kinds[kinds.len() - 1] != kind {
             kinds.push(kind)
@@ -203,6 +240,7 @@ pub fn coverage(spec: str, write: bool) -> u64 needs { std.sys.Fs, std.sys.Stdio
         if is_listed { listed.insert(item.id.clone(), true) }
     }
     for i in 0..kinds.len() { say("${kinds[i]}  ${have[i]} of ${total[i]}") }
+    say("left out  $out")
     if write {
         try { std.sys.write_text("$spec/inventory/not-covered.txt", gaps)? } catch {
             std.sys.IoError { kind, .. } => fail Failed { message: "cannot write inventory/not-covered.txt: $kind" },

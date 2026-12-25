@@ -1,0 +1,662 @@
+{
+  "box": {
+    "command": "qc box assets/public/img/card.png 1,1,4,4",
+    "exit": "<token>",
+    "stdout": [
+      "card.png [1,1 4x4]: RGB(0.0, 0.0, 0.0) | sRGB luma 0.000 (std 0.000) | linear 0.000 | WCAG contrast 1.00:1 (0.0 stops)"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "box-norm": {
+    "command": "qc box assets/public/img/card.png 0,0,0.5,0.5 --norm --json",
+    "exit": "<token>",
+    "stdout": [
+      "{\"image\": \"<film>\\\\assets\\\\public\\\\img\\\\card.png\", \"size\": {\"width\": 64, \"height\": 36}, \"normalized\": true, \"box\": {\"x\": 0, \"y\": 0, \"w\": 32, \"h\": 18}, \"pixelCount\": 576, \"meanRgb\": [81.45833587646484, 46.04166793823242, 173.5416717529297], \"srgbLuma\": {\"mean\": 0.2461833357810974, \"min\": 0.0, \"max\": 0.7874000072479248, \"std\": 0.2757857143878937, \"p5\": 0.0, \"p95\": 0.7874000072479248}, \"linearLuma\": {\"mean\": 0.2461833357810974, \"min\": 0.0, \"max\": 0.7874000072479248, \"std\": 0.2757857143878937, \"p5\": 0.0, \"p95\": 0.7874000072479248}, \"dynamicRange\": {\"wcagContrastRatio\": 16.748000144958496, \"p95ToP5Ratio\": 16.748000144958496, \"stops\": 19.586737200213605, \"lumaSpan\": 0.7874000072479248}}\r"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "box-bad": {
+    "command": "qc box assets/public/img/card.png 1,1",
+    "exit": "<token>",
+    "stdout": [],
+    "stderr": [
+      "error: Expected 4 comma-separated numbers x,y,w,h, got '1,1'\r"
+    ],
+    "effects": []
+  },
+  "compare": {
+    "command": "qc compare assets/public/img/card.png notes/img/n1abc.jpg --threshold 10 --json",
+    "exit": "<token>",
+    "stdout": [
+      "{\"before\": \"<film>\\\\assets\\\\public\\\\img\\\\card.png\", \"after\": \"<film>\\\\notes\\\\img\\\\n1abc.jpg\", \"size\": {\"width\": 320, \"height\": 180}, \"sizeMismatchResizedBefore\": true, \"threshold\": 10.0, \"changedPixels\": 15876, \"totalPixels\": 57600, \"changedPct\": 27.5625, \"meanAbsDelta\": 16.15049171447754, \"maxDelta\": 255.0, \"out\": \"<film>\\\\notes\\\\img\\\\compare_n1abc.png\"}\r"
+    ],
+    "stderr": [],
+    "effects": [
+      {
+        "path": "film/notes/img/compare_n1abc.png",
+        "change": "created",
+        "content": {
+          "bytes": "<token>",
+          "sha256": "f7b83655925ebc3bfe2f297ee55f3c84"
+        }
+      }
+    ]
+  },
+  "compare-out": {
+    "command": "qc compare assets/public/img/card.png assets/public/img/card.png --out renders/same.png",
+    "exit": "<token>",
+    "stdout": [
+      "compare card.png -> card.png: 0.00% pixels changed (0/2304, threshold>4), mean delta 0.00, max 0 -> wrote <film>\\renders\\same.png"
+    ],
+    "stderr": [],
+    "effects": [
+      {
+        "path": "film/renders/same.png",
+        "change": "created",
+        "content": {
+          "bytes": "<token>",
+          "sha256": "23bb057782a563ca132f348a355fed5b"
+        }
+      }
+    ]
+  },
+  "vs": {
+    "command": "qc vs references/ref_clip.mp4 assets/public/img/card.png --at 0.5 --region 0,0,0.5,0.5 --out renders/vs.png",
+    "exit": "<token>",
+    "stdout": [
+      "vs card.png at 0.5 s (reference frame 15), at 64x36:",
+      "  reference luma 18.34/135.5/234.73 sat 1/1 sharp 3188.61",
+      "  ours      luma 0/72.62/255 sat 1/1 sharp 8322.38 (luma p5/p50/p95, sat p50/p95)",
+      "  sharpness ours/reference 2.61 sharper than the reference; in 0,0,0.5,0.5 2.068 sharper than the reference; mean delta 156.03",
+      "  in 0,0,0.5,0.5: rgb ours 81.5,46,173.5 reference 153.6,174.4,6.1, brightness ours/reference 0.398",
+      "  wrote <film>\\renders\\vs.png"
+    ],
+    "stderr": [],
+    "effects": [
+      {
+        "path": "film/renders/vs.png",
+        "change": "created",
+        "content": {
+          "bytes": "<token>",
+          "sha256": "91f9f3f6ffc569c99bc40095ecaf00ac"
+        }
+      }
+    ]
+  },
+  "vs-batch": {
+    "command": "qc vs --batch tools/batch.json --json",
+    "exit": "<token>",
+    "stdout": [
+      "[{\"size\":{\"width\":64,\"height\":36},\"reference\":{\"metrics\":{\"lumaP5\":18.34,\"lumaP50\":135.5,\"lumaP95\":234.73,\"satP50\":1,\"satP95\":1,\"sharpness\":3188.61},\"file\":\"references/ref_clip.mp4\",\"at\":0.5,\"frame\":15,\"fps\":30},\"ours\":{\"metrics\":{\"lumaP5\":0,\"lumaP50\":72.62,\"lumaP95\":255,\"satP50\":1,\"satP95\":1,\"sharpness\":8322.38},\"file\":\"assets/public/img/card.png\"},\"sharpnessRatio\":2.61,\"meanAbsDelta\":156.03}]"
+    ],
+    "stderr": [],
+    "effects": [
+      {
+        "path": "film/tools/batch.json",
+        "change": "created",
+        "content": [
+          "{\"video\":\"references/ref_clip.mp4\",\"jobs\":[{\"image\":\"assets/public/img/card.png\",\"at\":0.5}]}",
+          "<no newline at the end>"
+        ]
+      }
+    ]
+  },
+  "vs-strip": {
+    "command": "qc vs references/ref_clip.mp4 assets/public/img/card.png --at 0.5 --picture-height 30 --json",
+    "exit": "<token>",
+    "stdout": [
+      "{\"size\":{\"width\":64,\"height\":30},\"reference\":{\"file\":\"references/ref_clip.mp4\",\"at\":0.5,\"frame\":15,\"fps\":30,\"metrics\":{\"lumaP5\":18.34,\"lumaP50\":126.63,\"lumaP95\":234.73,\"satP50\":1,\"satP95\":1,\"sharpness\":3443.78}},\"ours\":{\"file\":\"assets/public/img/card.png\",\"metrics\":{\"lumaP5\":0,\"lumaP50\":72.62,\"lumaP95\":255,\"satP50\":1,\"satP95\":1,\"sharpness\":7932.69}},\"sharpnessRatio\":2.303,\"meanAbsDelta\":159.59}"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "motion": {
+    "command": "qc motion",
+    "exit": "<token>",
+    "stdout": [
+      "cam-motion (WARN): pos peak 3.47 m/s at 1.52s (row 1) | turn peak 36.9 deg/s at 1.52s (keys [0->1], row 1) | FOV peak 0.0 deg/s at 0.00s (row 0)",
+      "  - fast pan 36.9 deg/s (width in 2.0s < 7s) at 1.52s (keys [0->1], row 1)"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "motion-part": {
+    "command": "qc motion --cam src/timeline/cam.json --from 0 --to 2 --json",
+    "exit": "<token>",
+    "stdout": [
+      "{",
+      "  \"camFile\": \"<film>\\\\src\\\\timeline\\\\cam.json\",",
+      "  \"status\": \"warn\",",
+      "  \"keyCount\": 2,",
+      "  \"sampleCount\": 61,",
+      "  \"range\": {",
+      "    \"from\": 0,",
+      "    \"to\": 2",
+      "  },",
+      "  \"posPeak\": {",
+      "    \"v\": 3.4662716049382674,",
+      "    \"t\": 1.5166666666666666,",
+      "    \"span\": [",
+      "      0,",
+      "      1",
+      "    ],",
+      "    \"keyRow\": 1",
+      "  },",
+      "  \"turnPeak\": {",
+      "    \"v\": 36.87394421341195,",
+      "    \"t\": 1.5166666666666666,",
+      "    \"widthSeconds\": 1.9725134634117536,",
+      "    \"span\": [",
+      "      0,",
+      "      1",
+      "    ],",
+      "    \"keyRow\": 1",
+      "  },",
+      "  \"fovPeak\": {",
+      "    \"v\": 0,",
+      "    \"t\": 0,",
+      "    \"span\": [",
+      "      0,",
+      "      1",
+      "    ],",
+      "    \"keyRow\": 0",
+      "  },",
+      "  \"widthSeconds\": 1.9725134634117536,",
+      "  \"fov\": {",
+      "    \"from\": 45,",
+      "    \"to\": 45,",
+      "    \"min\": 45,",
+      "    \"max\": 45",
+      "  },",
+      "  \"fastPans\": [",
+      "    {",
+      "      \"t\": 1.5166666666666666,",
+      "      \"speed\": 36.87394421341195,",
+      "      \"widthSeconds\": 1.9725134634117536,",
+      "      \"span\": [",
+      "        0,",
+      "        1",
+      "      ],",
+      "      \"keyRow\": 1",
+      "    }",
+      "  ],",
+      "  \"fastFovs\": [],",
+      "  \"pops\": [],",
+      "  \"faults\": [",
+      "    \"fast pan 36.9 deg/s (width in 2.0s < 7s) at 1.52s (keys [0->1], row 1)\"",
+      "  ],",
+      "  \"poseSource\": \"timeline\",",
+      "  \"keyFiles\": []",
+      "}"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "lighting": {
+    "command": "qc lighting renders/draft_video.mp4 --fps 2 --cuts 3 --strict",
+    "exit": "<token>",
+    "stdout": [
+      "LIGHTING FAIL (draft_video.mp4): 1 fail, 1 warn: 0.50-6.00s: blown highlights/AgX glare in bottom-left (peak @ 0.50s: above235=4.49%, above245=4.40%, cell235=35.0%, p95=74.1, p99=99.2 IRE)",
+      "  [FAIL] blown-highlights: 0.50-6.00s: blown highlights/AgX glare in bottom-left (peak @ 0.50s: above235=4.49%, above245=4.40%, cell235=35.0%, p95=74.1, p99=99.2 IRE)",
+      "  [WARN] crushed-blacks: 0.50-6.00s: deep shadow clipping (peak @ 0.50s: belowBlack=10.56%, p10=0.0 IRE)"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "lighting-image": {
+    "command": "qc lighting assets/public/img/card.png --picture-height 30 --json",
+    "exit": "<token>",
+    "stdout": [
+      "{",
+      "  \"ok\": false,",
+      "  \"target\": \"<film>\\\\assets\\\\public\\\\img\\\\card.png\",",
+      "  \"kind\": \"image\",",
+      "  \"fps\": null,",
+      "  \"cutsUsed\": [],",
+      "  \"status\": \"fail\",",
+      "  \"summary\": \"1 fail, 1 warn: card.png: blown highlights/AgX glare in top-right (above235=21.98%, above245=10.57%, cell235=38.1%, p95=100.0, p99=100.0 IRE) — replace ceiling PointLight with area light, raise bloom luminanceThreshold >= 2.5, or lower exposure\",",
+      "  \"metrics\": {",
+      "    \"frameCount\": 1,",
+      "    \"maxAbove245Pct\": 10.5729,",
+      "    \"maxAbove235Pct\": 21.9792,",
+      "    \"maxAbove220Pct\": 22.6042,",
+      "    \"maxCell235Pct\": 38.0952,",
+      "    \"maxCell220Pct\": 38.0952,",
+      "    \"maxP95Ire\": 100,",
+      "    \"maxP99Ire\": 100,",
+      "    \"maxBelowBlackPct\": 11.9271,",
+      "    \"minSpreadIre\": 100,",
+      "    \"maxJumpIre\": 0",
+      "  },",
+      "  \"findings\": [",
+      "    {",
+      "      \"kind\": \"blown-highlights\",",
+      "      \"severity\": \"fail\",",
+      "      \"region\": {",
+      "        \"row\": 0,",
+      "        \"col\": 2,",
+      "        \"label\": \"top-right\",",
+      "        \"rect\": [",
+      "          0.6666666666666666,",
+      "          0,",
+      "          0.3333333333333333,",
+      "          0.3333333333333333",
+      "        ],",
+      "        \"above245Pct\": 38.0952,",
+      "        \"above235Pct\": 38.0952,",
+      "        \"above220Pct\": 38.0952,",
+      "        \"meanLumaIre\": 70.89",
+      "      },",
+      "      \"message\": \"card.png: blown highlights/AgX glare in top-right (above235=21.98%, above245=10.57%, cell235=38.1%, p95=100.0, p99=100.0 IRE) — replace ceiling PointLight with area light, raise bloom luminanceThreshold >= 2.5, or lower exposure\",",
+      "      \"metrics\": {",
+      "        \"above245Pct\": 10.5729,",
+      "        \"above235Pct\": 21.9792,",
+      "        \"above220Pct\": 22.6042,",
+      "        \"cell235Pct\": 38.0952,",
+      "        \"p95\": 100,",
+      "        \"p99\": 100",
+      "      }",
+      "    },",
+      "    {",
+      "      \"kind\": \"crushed-blacks\",",
+      "      \"severity\": \"warn\",",
+      "      \"message\": \"card.png: deep shadow clipping (belowBlack=11.93%, p10=0.0 IRE) — check shadow floor readability\",",
+      "      \"metrics\": {",
+      "        \"belowBlackPct\": 11.9271,",
+      "        \"p10\": 0",
+      "      }",
+      "    }",
+      "  ]",
+      "}"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "video": {
+    "command": "qc renders/draft_video.mp4 --checks probe,sync,look --json",
+    "exit": "<token>",
+    "stdout": [
+      "{",
+      "  \"ok\": false,",
+      "  \"video\": \"<film>\\\\renders\\\\draft_video.mp4\",",
+      "  \"film\": \"<film>\",",
+      "  \"checks\": [",
+      "    {",
+      "      \"id\": \"probe\",",
+      "      \"status\": \"fail\",",
+      "      \"summary\": \"failed: bt709=bt470bg/None/None/tv (want bt709/bt709/bt709/tv), sample_rate=44100 (want 48000), channels=1 (want 2)\",",
+      "      \"metrics\": {",
+      "        \"width\": 640,",
+      "        \"height\": 360,",
+      "        \"fps\": 30,",
+      "        \"frames\": 180,",
+      "        \"duration\": 6,",
+      "        \"container_duration\": 6,",
+      "        \"vcodec\": \"h264\",",
+      "        \"profile\": \"High\",",
+      "        \"pix_fmt\": \"yuv420p\",",
+      "        \"color\": {",
+      "          \"space\": \"bt470bg\",",
+      "          \"primaries\": null,",
+      "          \"transfer\": null,",
+      "          \"range\": \"tv\"",
+      "        },",
+      "        \"size_mb\": 0.058,",
+      "        \"bitrate_kbps\": 77,",
+      "        \"audio\": {",
+      "          \"codec\": \"aac\",",
+      "          \"sample_rate\": 44100,",
+      "          \"channels\": 1,",
+      "          \"duration\": 6,",
+      "          \"bitrate_kbps\": 48",
+      "        }",
+      "      },",
+      "      \"details\": {",
+      "        \"failed\": [",
+      "          {",
+      "            \"name\": \"bt709\",",
+      "            \"ok\": false,",
+      "            \"expected\": \"bt709/bt709/bt709/tv\",",
+      "            \"actual\": \"bt470bg/None/None/tv\",",
+      "            \"note\": \"encode with scale=out_color_matrix=bt709:out_range=tv and -colorspace/-color_primaries/-color_trc bt709 -color_range tv, and end -vf with setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv (ffmpeg 7.1+ takes the tags from the frames; a raw pipe also takes the four tags as input options; see references/finishing.md)\"",
+      "          },",
+      "          {",
+      "            \"name\": \"sample_rate\",",
+      "            \"ok\": false,",
+      "            \"expected\": 48000,",
+      "            \"actual\": 44100",
+      "          },",
+      "          {",
+      "            \"name\": \"channels\",",
+      "            \"ok\": false,",
+      "            \"expected\": 2,",
+      "            \"actual\": 1",
+      "          }",
+      "        ]",
+      "      }",
+      "    },",
+      "    {",
+      "      \"id\": \"sync\",",
+      "      \"status\": \"skip\",",
+      "      \"summary\": \"skipped: no out/cues.json, public/audio/soundtrack.wav, or sound/mix.wav for sync reference\"",
+      "    },",
+      "    {",
+      "      \"id\": \"look\",",
+      "      \"status\": \"pass\",",
+      "      \"summary\": \"ok\",",
+      "      \"metrics\": {",
+      "        \"tool\": \"look-audit\",",
+      "        \"mode\": \"look\",",
+      "        \"file\": \"<film>\\\\renders\\\\draft_video.mp4\",",
+      "        \"samples\": 12,",
+      "        \"void_share\": 0,",
+      "        \"card_slabs\": [],",
+      "        \"cheap_cards\": [],",
+      "        \"small_subject\": [],",
+      "        \"flags\": [],",
+      "        \"pass\": true",
+      "      }",
+      "    }",
+      "  ]",
+      "}"
+    ],
+    "stderr": [],
+    "effects": [
+      {
+        "path": "film/renders/draft_video.mp4",
+        "change": "changed",
+        "content": {
+          "bytes": "<token>",
+          "sha256": "c2b3ae5e9dfd38cb66e1084dcf58e376"
+        }
+      }
+    ]
+  },
+  "video-strict": {
+    "command": "qc renders/draft_video.mp4 --checks probe --strict",
+    "exit": "<token>",
+    "stdout": [
+      "QC FAIL (draft_video.mp4)",
+      "  [FAIL] probe      failed: bt709=bt470bg/None/None/tv (want bt709/bt709/bt709/tv), sample_rate=44100 (want 48000), channels=1 (want 2)"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "video-check-bad": {
+    "command": "qc renders/draft_video.mp4 --checks odd",
+    "exit": "<token>",
+    "stdout": [],
+    "stderr": [
+      "error: Unknown check id 'odd' (expected one of: probe, forensics, sync, audio, look, speed, cam-motion, text, lighting)"
+    ],
+    "effects": []
+  },
+  "video-none": {
+    "command": "qc renders/none.mp4",
+    "exit": "<token>",
+    "stdout": [],
+    "stderr": [
+      "error: Video not found: renders/none.mp4"
+    ],
+    "effects": []
+  },
+  "framecheck": {
+    "command": "framecheck renders/draft_video.mp4 --json --out renders/fc",
+    "exit": "<token>",
+    "stdout": [
+      "{\"source\":{\"path\":\"<film>\\\\renders\\\\draft_video.mp4\",\"clock\":\"film\",\"start\":0,\"fpsHint\":30,\"frames\":180,\"pictureFrom\":0,\"lastFrame\":5.966666666666667},\"timeline\":\"current\",\"stale\":null,\"cuts\":{\"status\":\"missing\",\"reason\":\"no cut metadata; bun run render clip records it\"},\"reference\":null,\"cutsUsed\":[],\"findings\":[{\"kind\":\"FROZEN\",\"fileTime\":0,\"time\":0,\"fileEnd\":6,\"end\":6,\"detail\":\"the same picture for 6.00 s (a still the film means?)\",\"strip\":\"renders/fc/frames_0_FROZEN_0.00.jpg\"}],\"artifactErrors\":[],\"index\":\"renders/fc/index.json\"}"
+    ],
+    "stderr": [
+      "Reading film seconds from 0",
+      "no cut metadata; bun run render clip records it",
+      "180 frames, 6.00 s at 30 fps: brightness 0.36-0.36, 0 cuts known",
+      "  FROZEN 0.00-6.00: the same picture for 6.00 s (a still the film means?)",
+      "wrote 1 strip of up to three neighboring frames: renders/fc/frames_<n>_<kind>_<second>.jpg",
+      "index: renders/fc/index.json",
+      "next: look at renders/fc/frames_0_FROZEN_0.00.jpg first, the other strips beside it; bun run at 0 names the timeline rows (a planned cut or freeze is fine); if unintended, fix the scene and re-render that stretch (bun run render clip --chunks 0: chunk N is N*30 s on), then bun run framecheck renders/draft_video.mp4 again; planned ones go in package.json \"live-studio\".framecheck.ignoreSpans [[from, to], ...] (film seconds) and are then listed as intended"
+    ],
+    "effects": [
+      {
+        "path": "film/renders/draft_video.mp4",
+        "change": "changed",
+        "content": {
+          "bytes": "<token>",
+          "sha256": "c2b3ae5e9dfd38cb66e1084dcf58e376"
+        }
+      },
+      {
+        "path": "film/renders/fc/frames_0_FROZEN_0.00.jpg",
+        "change": "created",
+        "content": {
+          "bytes": "<token>",
+          "sha256": "c97e55a5172e6cbb6be3288df1059c68"
+        }
+      },
+      {
+        "path": "film/renders/fc/index.json",
+        "change": "created",
+        "content": [
+          "{",
+          "  \"source\": {",
+          "    \"path\": \"<film>\\\\renders\\\\draft_video.mp4\",",
+          "    \"clock\": \"film\",",
+          "    \"start\": 0,",
+          "    \"fpsHint\": 30,",
+          "    \"frames\": 180,",
+          "    \"pictureFrom\": 0,",
+          "    \"lastFrame\": 5.966666666666667",
+          "  },",
+          "  \"timeline\": \"current\",",
+          "  \"stale\": null,",
+          "  \"cuts\": {",
+          "    \"status\": \"missing\",",
+          "    \"reason\": \"no cut metadata; bun run render clip records it\"",
+          "  },",
+          "  \"reference\": null,",
+          "  \"cutsUsed\": [],",
+          "  \"findings\": [",
+          "    {",
+          "      \"kind\": \"FROZEN\",",
+          "      \"fileTime\": 0,",
+          "      \"time\": 0,",
+          "      \"fileEnd\": 6,",
+          "      \"end\": 6,",
+          "      \"detail\": \"the same picture for 6.00 s (a still the film means?)\",",
+          "      \"strip\": \"renders/fc/frames_0_FROZEN_0.00.jpg\"",
+          "    }",
+          "  ],",
+          "  \"artifactErrors\": [],",
+          "  \"index\": \"renders/fc/index.json\"",
+          "}"
+        ]
+      }
+    ]
+  },
+  "framecheck-vs": {
+    "command": "framecheck renders/draft_video.mp4 --vs references/ref_clip.mp4 --start 1 --out renders/fc2",
+    "exit": "<token>",
+    "stdout": [
+      "manual seconds from 1 s on (--start)",
+      "Film cuts and timeline links omitted for this file or offset.",
+      "180 frames, 6.00 s at 30 fps: brightness 0.36-0.36, 0 cuts known",
+      "  FROZEN 1.00-7.00: the same picture for 6.00 s (a still the film means?)",
+      "wrote 1 strip of up to three neighboring frames: renders/fc2/frames_<n>_<kind>_<second>.jpg",
+      "index: renders/fc2/index.json",
+      "next: bun run sheet renders/draft_video.mp4 frames 1 --start 1 (inspect the encoded picture)"
+    ],
+    "stderr": [],
+    "effects": [
+      {
+        "path": "film/renders/fc2/frames_0_FROZEN_1.00.jpg",
+        "change": "created",
+        "content": {
+          "bytes": "<token>",
+          "sha256": "c97e55a5172e6cbb6be3288df1059c68"
+        }
+      },
+      {
+        "path": "film/renders/fc2/index.json",
+        "change": "created",
+        "content": [
+          "{",
+          "  \"source\": {",
+          "    \"path\": \"<film>\\\\renders\\\\draft_video.mp4\",",
+          "    \"clock\": \"manual\",",
+          "    \"start\": 1,",
+          "    \"fpsHint\": 30,",
+          "    \"frames\": 180,",
+          "    \"pictureFrom\": 1,",
+          "    \"lastFrame\": 6.966666666666667",
+          "  },",
+          "  \"timeline\": \"manual-offset\",",
+          "  \"stale\": null,",
+          "  \"cuts\": null,",
+          "  \"reference\": null,",
+          "  \"cutsUsed\": [],",
+          "  \"findings\": [",
+          "    {",
+          "      \"kind\": \"FROZEN\",",
+          "      \"fileTime\": 0,",
+          "      \"time\": 1,",
+          "      \"fileEnd\": 6,",
+          "      \"end\": 7,",
+          "      \"detail\": \"the same picture for 6.00 s (a still the film means?)\",",
+          "      \"strip\": \"renders/fc2/frames_0_FROZEN_1.00.jpg\"",
+          "    }",
+          "  ],",
+          "  \"artifactErrors\": [],",
+          "  \"index\": \"renders/fc2/index.json\"",
+          "}"
+        ]
+      }
+    ]
+  },
+  "framecheck-out-bad": {
+    "command": "framecheck renders/draft_video.mp4 --out ../out",
+    "exit": "<token>",
+    "stdout": [],
+    "stderr": [
+      "--out must stay inside the film directory"
+    ],
+    "effects": []
+  },
+  "sweep": {
+    "command": "sweep",
+    "exit": "<token>",
+    "stdout": [],
+    "stderr": [
+      "renders/draft_video.mp4 has no readable picture"
+    ],
+    "effects": [
+      {
+        "path": "film/renders/draft_video.mp4",
+        "change": "changed",
+        "content": {
+          "bytes": "<token>",
+          "sha256": "c2b3ae5e9dfd38cb66e1084dcf58e376"
+        }
+      }
+    ]
+  },
+  "sweep-json": {
+    "command": "sweep renders/draft_video.mp4 --json",
+    "exit": "<token>",
+    "stdout": [
+      "{\"video\":\"renders/draft_video.mp4\",\"reference\":null,\"study\":null,\"framecheck\":\"renders/framecheck_<token 1>/index.json\",\"notes\":[\"no reference video in references/ (bun run reference add <video>): pops are not weighed, focus, light and cuts not swept\"],\"items\":[{\"rank\":1,\"from\":0,\"to\":6,\"kind\":\"FROZEN\",\"weight\":2,\"say\":\"the same picture for 6.00 s (a still the film means?)\",\"look\":\"bun run sheet renders/draft_video.mp4 frames 0-6/6\"}],\"gone\":[]}"
+    ],
+    "stderr": [
+      "sweeping renders/draft_video.mp4: framecheck",
+      "sweep of renders/draft_video.mp4: 1 to look at, heaviest first",
+      "  1. 0.00-6.00 FROZEN: the same picture for 6.00 s (a still the film means?)",
+      "note: no reference video in references/ (bun run reference add <video>): pops are not weighed, focus, light and cuts not swept",
+      "wrote renders/sweep.json",
+      "next: bun run sheet renders/draft_video.mp4 frames 0-6/6 (number 1; fix it, render again, then bun run sweep)"
+    ],
+    "effects": [
+      {
+        "path": "film/renders/framecheck_<token 1>/frames_0_FROZEN_0.00.jpg",
+        "change": "created",
+        "content": {
+          "bytes": "<token>",
+          "sha256": "c97e55a5172e6cbb6be3288df1059c68"
+        }
+      },
+      {
+        "path": "film/renders/framecheck_<token 1>/index.json",
+        "change": "created",
+        "content": [
+          "{",
+          "  \"source\": {",
+          "    \"path\": \"<film>\\\\renders\\\\draft_video.mp4\",",
+          "    \"clock\": \"film\",",
+          "    \"start\": 0,",
+          "    \"fpsHint\": 30,",
+          "    \"frames\": 180,",
+          "    \"pictureFrom\": 0,",
+          "    \"lastFrame\": 5.966666666666667",
+          "  },",
+          "  \"timeline\": \"current\",",
+          "  \"stale\": null,",
+          "  \"cuts\": {",
+          "    \"status\": \"missing\",",
+          "    \"reason\": \"no cut metadata; bun run render clip records it\"",
+          "  },",
+          "  \"reference\": null,",
+          "  \"cutsUsed\": [],",
+          "  \"findings\": [",
+          "    {",
+          "      \"kind\": \"FROZEN\",",
+          "      \"fileTime\": 0,",
+          "      \"time\": 0,",
+          "      \"fileEnd\": 6,",
+          "      \"end\": 6,",
+          "      \"detail\": \"the same picture for 6.00 s (a still the film means?)\",",
+          "      \"strip\": \"renders/framecheck_<token 1>/frames_0_FROZEN_0.00.jpg\"",
+          "    }",
+          "  ],",
+          "  \"artifactErrors\": [],",
+          "  \"index\": \"renders/framecheck_<token 1>/index.json\"",
+          "}"
+        ]
+      },
+      {
+        "path": "film/renders/sweep.json",
+        "change": "created",
+        "content": [
+          "{",
+          "  \"video\": \"renders/draft_video.mp4\",",
+          "  \"reference\": null,",
+          "  \"study\": null,",
+          "  \"framecheck\": \"renders/framecheck_<token 1>/index.json\",",
+          "  \"notes\": [",
+          "    \"no reference video in references/ (bun run reference add <video>): pops are not weighed, focus, light and cuts not swept\"",
+          "  ],",
+          "  \"items\": [",
+          "    {",
+          "      \"rank\": 1,",
+          "      \"from\": 0,",
+          "      \"to\": 6,",
+          "      \"kind\": \"FROZEN\",",
+          "      \"weight\": 2,",
+          "      \"say\": \"the same picture for 6.00 s (a still the film means?)\",",
+          "      \"look\": \"bun run sheet renders/draft_video.mp4 frames 0-6/6\"",
+          "    }",
+          "  ],",
+          "  \"gone\": []",
+          "}"
+        ]
+      }
+    ]
+  },
+  "sweep-none": {
+    "command": "sweep renders/none.mp4",
+    "exit": "<token>",
+    "stdout": [],
+    "stderr": [
+      "sweep reads a whole draft (renders/draft_video.mp4, draft.mp4, final_video.mp4 or final.mp4); for this one: bun run framecheck renders/none.mp4"
+    ],
+    "effects": []
+  }
+}

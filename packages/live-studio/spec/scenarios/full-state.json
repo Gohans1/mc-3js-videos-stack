@@ -5,7 +5,7 @@
   "steps": [
     {"id": "film", "request": {"path": "/api/film.json"}},
     {"id": "contract", "request": {"path": "/api/contract.json"}},
-    {"id": "ports", "request": {"path": "/api/ports"}, "pick": ["status", "headers/cache-control", "body/currentPort", "body/studios/0/port", "body/studios/0/current", "body/studios/0/film", "body/studios/0/ratio", "body/studios/0/project", "body/studios/0/localUrl", "body/studios/0/notes", "body/studios/0/status"]},
+    {"id": "ports", "request": {"path": "/api/ports"}},
     {"id": "activity", "request": {"path": "/api/activity"}},
     {"id": "shots", "request": {"path": "/api/shots.json"}},
     {"id": "trials", "request": {"path": "/api/trials.json"}},

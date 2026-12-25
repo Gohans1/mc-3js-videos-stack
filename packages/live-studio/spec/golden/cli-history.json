@@ -1,0 +1,101 @@
+{
+  "list": {
+    "command": "history list",
+    "exit": 0,
+    "stdout": [
+      "{",
+      "  \"project\": \"<film>\",",
+      "  \"current\": {",
+      "    \"fingerprint\": \"c4e80231879cb9f9761ed909736de5c868f2b9b96148802d924554b4fbcd4a7b\",",
+      "    \"files\": 15",
+      "  },",
+      "  \"revisions\": []",
+      "}"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "save": {
+    "command": "history save First",
+    "exit": 0,
+    "stdout": [
+      "{",
+      "  \"seq\": 1,",
+      "  \"id\": \"<uuid 1>\",",
+      "  \"name\": \"First\",",
+      "  \"kind\": \"named\",",
+      "  \"at\": \"<now-iso>\",",
+      "  \"fingerprint\": \"c4e80231879cb9f9761ed909736de5c868f2b9b96148802d924554b4fbcd4a7b\"",
+      "}"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "list-after": {
+    "command": "history list",
+    "exit": 0,
+    "stdout": [
+      "{",
+      "  \"project\": \"<film>\",",
+      "  \"current\": {",
+      "    \"fingerprint\": \"c4e80231879cb9f9761ed909736de5c868f2b9b96148802d924554b4fbcd4a7b\",",
+      "    \"files\": 15",
+      "  },",
+      "  \"revisions\": [",
+      "    {",
+      "      \"seq\": 1,",
+      "      \"id\": \"<uuid 1>\",",
+      "      \"name\": \"First\",",
+      "      \"kind\": \"named\",",
+      "      \"at\": \"<now-iso>\",",
+      "      \"fingerprint\": \"c4e80231879cb9f9761ed909736de5c868f2b9b96148802d924554b4fbcd4a7b\"",
+      "    }",
+      "  ]",
+      "}"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "restore-none": {
+    "command": "history restore nope",
+    "exit": 2,
+    "stdout": [],
+    "stderr": [
+      "Versions of one film's editing files, independent of the monorepo's Git.",
+      "  bun run history --film films/name list                 current fingerprint and latest versions (JSON)",
+      "  bun run history --film films/name save \"Cold light\"    keep the files currently on disk",
+      "  bun run history --film films/name restore <id> --base <fingerprint>  restore; keep a recovery version first",
+      "  list --before <sequence>                              older versions",
+      "In a film folder --film is optional. Uses the running Studio when available, otherwise the local history.",
+      "Studio: Film > Versions. Studio saves pending edits first; CLI save captures disk files only.",
+      "Scope: src source/data, tools/ scripts (.py .ts .mjs), configured timelines/key files, package.json, sound.py, choices and pack/picks.json; 8 MB per file, 64 MB per snapshot.",
+      "Media, shared packages, vault, notes and renders are not versioned here. This does not reproduce past renders exactly.",
+      "History is local in .studio/history.sqlite; stop Studio before copying .studio to back up or move a film. A failed/interrupted restore can",
+      "be recovered from its Before restoring version; apply that version with the current fingerprint.",
+      "Restoring configuration may require restarting Studio. Autosaves run while Studio runs; each bun run render",
+      "also keeps one first (Before render <target>), skipped when nothing changed."
+    ],
+    "effects": []
+  },
+  "bare": {
+    "command": "history",
+    "exit": 2,
+    "stdout": [],
+    "stderr": [
+      "Versions of one film's editing files, independent of the monorepo's Git.",
+      "  bun run history --film films/name list                 current fingerprint and latest versions (JSON)",
+      "  bun run history --film films/name save \"Cold light\"    keep the files currently on disk",
+      "  bun run history --film films/name restore <id> --base <fingerprint>  restore; keep a recovery version first",
+      "  list --before <sequence>                              older versions",
+      "In a film folder --film is optional. Uses the running Studio when available, otherwise the local history.",
+      "Studio: Film > Versions. Studio saves pending edits first; CLI save captures disk files only.",
+      "Scope: src source/data, tools/ scripts (.py .ts .mjs), configured timelines/key files, package.json, sound.py, choices and pack/picks.json; 8 MB per file, 64 MB per snapshot.",
+      "Media, shared packages, vault, notes and renders are not versioned here. This does not reproduce past renders exactly.",
+      "History is local in .studio/history.sqlite; stop Studio before copying .studio to back up or move a film. A failed/interrupted restore can",
+      "be recovered from its Before restoring version; apply that version with the current fingerprint.",
+      "Restoring configuration may require restarting Studio. Autosaves run while Studio runs; each bun run render",
+      "also keeps one first (Before render <target>), skipped when nothing changed."
+    ],
+    "effects": []
+  }
+}

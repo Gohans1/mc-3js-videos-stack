@@ -3,6 +3,7 @@ namespace player
 
 pub struct Root { label: str, dir: str }
 
+@derive(std.Eq)
 pub struct Seen { path: str, file: str, size: u64, modified: i64 }
 
 priv const TEXT_LIMIT: u64 = 20000

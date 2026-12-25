@@ -1,0 +1,52 @@
+{
+  "starts": 3,
+  "asks": 40,
+  "acts": 9,
+  "servers": [
+    {
+      "name": "full",
+      "stream": "/api/events",
+      "asks": [
+        {"path": "/"},
+        {"path": "/api/film.json"},
+        {"path": "/api/notes"},
+        {"path": "/api/sound"},
+        {"path": "/api/sound?library=1"},
+        {"path": "/api/cam"},
+        {"path": "/api/timing"},
+        {"path": "/api/contract.json"},
+        {"path": "/api/history"},
+        {"path": "/api/keys/0"},
+        {"path": "/img/card.png"},
+        {"method": "POST", "path": "/api/activity", "json": {"say": "Timing", "surface": "light"}}
+      ],
+      "ready": {"role": "button", "name": "Play"},
+      "acts": [
+        {"name": "open and close the speed menu", "act": {"click": {"role": "button", "name": "Playback speed*"}}},
+        {"name": "one frame forward", "act": {"press": "ArrowRight"}},
+        {"name": "to the start or the end", "act": {"press": "End"}, "back": {"press": "Home"}},
+        {"name": "zoom the timeline", "act": {"press": "="}, "back": {"press": "-"}}
+      ],
+      "edits": [
+        {"name": "scene code", "path": "src/scene.ts", "append": "\n// edit {n}\n", "event": "reload"},
+        {"name": "timeline file", "path": "src/timeline/cam.json", "append": " ", "event": "cam"}
+      ]
+    },
+    {
+      "name": "lite",
+      "stream": "/api/events",
+      "asks": [
+        {"path": "/"},
+        {"path": "/api/notes"},
+        {"path": "/api/compare-videos"}
+      ],
+      "ready": {"role": "slider", "name": "Playhead", "says": "valuemax=4"},
+      "acts": [
+        {"name": "open and close the speed menu", "act": {"click": {"role": "button", "name": "Playback speed*"}}},
+        {"name": "one frame forward", "act": {"press": "ArrowRight"}, "back": {"press": "ArrowLeft"}},
+        {"name": "to the start or the end", "act": {"press": "End"}, "back": {"press": "Home"}}
+      ],
+      "edits": []
+    }
+  ]
+}

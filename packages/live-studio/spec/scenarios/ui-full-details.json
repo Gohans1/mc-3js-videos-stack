@@ -1,0 +1,26 @@
+{
+  "name": "ui-full-details",
+  "server": "full",
+  "about": "The panels of a picked shot with the camera unlocked: camera, light, animation and looks, one change in each, then confirmed.",
+  "steps": [
+    {"id": "open", "page": {"path": "/"}, "act": [{"wait_for": {"role": "button", "name": "Play"}}, {"wait_gone": {"role": "button", "name": "Play", "says": "disabled=true"}}, {"wait_gone": {"role": "button", "name": "Zoom to fit", "says": "disabled=true"}}, {"pause": 2500}], "look": {"storage": true}, "shot": "open"},
+    {"id": "shot", "act": [{"click": {"role": "button", "name": "Unlock Camera track", "nth": 0}}, {"click": {"role": "Canvas", "name": "Camera track*", "at": [20, 80]}}, {"pause": 700}], "look": {}},
+    {"id": "tab-camera", "act": [{"click": {"role": "tab", "name": "Camera"}}, {"pause": 900}], "look": {}, "shot": "tab-camera"},
+    {"id": "tab-light", "act": [{"click": {"role": "tab", "name": "Light"}}, {"pause": 900}], "look": {}, "shot": "tab-light"},
+    {"id": "tab-animation", "act": [{"click": {"role": "tab", "name": "Animation"}}, {"pause": 900}], "look": {}, "shot": "tab-animation"},
+    {"id": "tab-adjust", "act": [{"click": {"role": "tab", "name": "Adjust"}}, {"pause": 900}], "look": {}, "shot": "tab-adjust"},
+    {"id": "saturation", "act": [{"click": {"role": "slider", "name": "Saturation", "at": [50, 50]}}, {"press": "ArrowRight"}, {"press": "ArrowRight"}, {"pause": 600}], "look": {}},
+    {"id": "adjust-hsl", "act": [{"click": {"role": "radio", "name": "HSL"}}, {"pause": 500}], "look": {}, "shot": "adjust-hsl"},
+    {"id": "adjust-curves", "act": [{"click": {"role": "radio", "name": "Curves"}}, {"pause": 500}], "look": {}, "shot": "adjust-curves"},
+    {"id": "adjust-color-wheel", "act": [{"click": {"role": "radio", "name": "Color wheel"}}, {"pause": 500}], "look": {}, "shot": "adjust-color-wheel"},
+    {"id": "light-change", "act": [{"click": {"role": "tab", "name": "Light"}}, {"pause": 600}, {"click": {"role": "slider", "name": "*", "nth": 0, "says": "valuemax"}}, {"press": "ArrowRight"}, {"pause": 500}], "look": {}},
+    {"id": "animation-pick", "act": [{"click": {"role": "tab", "name": "Animation"}}, {"pause": 700}, {"click": {"role": "radio", "name": "*", "nth": 1, "says": "checked=false"}}, {"pause": 600}], "look": {}, "shot": "animation-pick"},
+    {"id": "speed", "act": [{"click": {"role": "tab", "name": "Speed"}}, {"pause": 500}, {"click": {"role": "button", "name": "0.5x"}}, {"pause": 800}], "look": {}, "shot": "speed"},
+    {"id": "speed-curve", "act": [{"click": {"role": "radio", "name": "Curve"}}, {"pause": 600}], "look": {}, "shot": "speed-curve"},
+    {"id": "speed-velocity", "act": [{"click": {"role": "radio", "name": "Velocity"}}, {"pause": 600}], "look": {}, "shot": "speed-velocity"},
+    {"id": "speed-camera", "act": [{"click": {"role": "radio", "name": "Camera"}}, {"pause": 600}], "look": {}, "shot": "speed-camera"},
+    {"id": "camera-key", "act": [{"click": {"role": "Canvas", "name": "Camera track*", "at": [0.3, 60]}}, {"click": {"role": "tab", "name": "Camera"}}, {"pause": 700}], "look": {}, "shot": "camera-key"},
+    {"id": "undo", "act": [{"press": "Control+Z"}, {"pause": 600}], "look": {}},
+    {"id": "confirm", "act": [{"click": {"role": "button", "name": "Confirm pending changes"}}, {"pause": 3000}], "look": {}, "shot": "confirm", "files": ["film/src/timeline/shots.json", "film/src/timeline/timing.json", "film/src/timeline/cam.json"]}
+  ]
+}

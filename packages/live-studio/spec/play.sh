@@ -18,7 +18,7 @@ for name in "${names[@]}"; do
     [ $waited -ge 1800 ] && { echo "SKIPPED  $name  less than 3 GB free for 30 minutes"; bad=$((bad+1)); continue 2; }
     sleep 10; waited=$((waited+10))
   done
-  timeout 600 ./player/player.exe "$command" "$name" "${options[@]}" | grep -v ' scenarios the same$'
+  timeout 1800 ./player/player.exe "$command" "$name" "${options[@]}" | grep -v ' scenarios the same$'
   [ "${PIPESTATUS[0]}" -eq 0 ] || bad=$((bad+1))
 done
 echo "$command: $((${#names[@]}-bad)) of ${#names[@]} good"

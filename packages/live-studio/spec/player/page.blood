@@ -1,0 +1,676 @@
+/// Drives a studio's page as a person would: real mouse, touch and key input, with every control found by its role
+/// and accessible name. It reads only the browser's accessibility tree, layout and requests, never the page's code, so
+/// the same scenario works on React and on a canvas that carries an accessibility tree.
+namespace player
+
+@derive(std.Json)
+pub struct Open {
+    pub path: str,
+    /// `full` or `lite`; empty means the scenario's own server.
+    pub width: u32 = 1920,
+    pub height: u32 = 1080,
+    pub scale: u32 = 1,
+    /// A phone: touch, coarse pointer and a mobile viewport.
+    pub phone: bool = false,
+}
+
+/// One control. `name` may hold `*`; `nth` counts matches from 0; `at` is a place inside it, in percent.
+@derive(std.Json)
+pub struct Target {
+    pub role: str,
+    pub name: str = "*",
+    pub nth: u64 = 0,
+    /// Words its line must hold, such as `valuemax=4`.
+    pub says: str = "",
+    pub at: Vec<f64> = [],
+}
+
+/// One thing a person does. Exactly one of the actions is set; `with` holds modifier keys, joined by `+`.
+@derive(std.Json)
+pub struct Act {
+    pub click: Option<Target> = .None,
+    pub button: str = "left",
+    pub count: u32 = 1,
+    pub with: str = "",
+    pub hover: Option<Target> = .None,
+    pub press: str = "",
+    /// Keep a key down (`hold`) or let it go (`release`).
+    pub hold: str = "",
+    pub release: str = "",
+    pub text: str = "",
+    /// From, any places between, to.
+    pub drag: Vec<Target> = [],
+    pub tap: Option<Target> = .None,
+    pub swipe: Vec<Target> = [],
+    pub wheel: Option<Target> = .None,
+    /// Press this control and answer the file window it opens with `files`.
+    pub choose: Option<Target> = .None,
+    /// Drop `files` on this control, as from the desktop. Files are paths in the film folder.
+    pub drop: Option<Target> = .None,
+    pub files: Vec<str> = [],
+    pub dx: f64 = 0.0,
+    pub dy: f64 = 0.0,
+    pub wait_for: Option<Target> = .None,
+    pub wait_gone: Option<Target> = .None,
+    pub pause: u64 = 0,
+    pub resize: Vec<u32> = [],
+}
+
+@derive(std.Json)
+pub struct Look {
+    /// Only this control and what is in it.
+    pub within: Option<Target>,
+    /// The page's stored settings too.
+    pub storage: bool = false,
+}
+
+pub struct Control { role: str, name: str, more: str, x: f64, y: f64, w: f64, h: f64, seen: bool, depth: u64 }
+
+/// One browser tab with its own storage. Linear, because the connection is.
+pub struct Page {
+    priv conn: http.WsConn,
+    priv session: str,
+    priv context: str,
+    priv next: u64,
+    priv phone: bool,
+    priv held: u32,
+    /// The file field that asked for files, 0 while none has.
+    priv asked: u64,
+    /// Requests the page sent that change something, and errors it threw, since last read.
+    priv sent: Vec<str>,
+    priv thrown: Vec<str>,
+    /// The whole page at the last look.
+    priv last: Vec<str>,
+}
+
+priv const SECOND: u64 = 1000000000
+
+priv fn why(e: http.WsConnError) -> Failed {
+    let out = "browser connection: "
+    e.show(mut out)
+    Failed { message: out }
+}
+
+priv fn obj(pairs: Vec<(str, std.json.Value)>) -> std.json.Value {
+    let o = std.json.object()
+    for i in 0..pairs.len() {
+        let (k, v) = pairs[i]
+        o.push(k.clone(), v.clone())
+    }
+    o.finish()
+}
+
+priv fn yes(b: bool) -> std.json.Value { std.json.Value.Bool { value: b } }
+
+priv fn real(x: f64) -> std.json.Value { std.json.Value.Number { value: std.json.Number { text: "$x" } } }
+
+priv fn str_at(v: std.json.Value, path: str) -> str {
+    match at_path(v, path) { .Some(.Str { value: s }) => s.clone(), _ => "" }
+}
+
+priv fn num_of(v: std.json.Value) -> f64 {
+    match v { .Number { value: n } => std.num.parse_f64(n.text) catch { _ => 0.0 }, _ => 0.0 }
+}
+
+/// Files an event away. Events that a scenario cannot see are dropped.
+priv fn note_event(mut p: Page, method: str, event: std.json.Value) {
+    if method == "Network.requestWillBeSent" {
+        let verb = str_at(event, "params/request/method")
+        if verb == "GET" || verb == "HEAD" { return }
+        let url = str_at(event, "params/request/url")
+        let body = str_at(event, "params/request/postData")
+        p.sent.push(if body.is_empty() { "$verb $url" } else { "$verb $url $body" })
+    }
+    if method == "Page.fileChooserOpened" { p.asked = num_of(at_path(event, "params/backendNodeId") ?? .Null).to_u64() }
+    if method == "Runtime.exceptionThrown" {
+        let words = str_at(event, "params/exceptionDetails/exception/description")
+        p.thrown.push(if words.is_empty() { str_at(event, "params/exceptionDetails/text") } else { words.split("\n")[0].clone() })
+    }
+}
+
+/// Reads messages until the answer to `id` arrives, or until `deadline` when `id` is 0.
+priv fn answer(mut p: Page, id: u64, deadline: u64) -> std.json.Value needs { std.sys.Host } fails { Failed } {
+    loop {
+        let got: Option<http.WsEvent> = try { p.conn.next_event(deadline)? } catch {
+            e => {
+                if id == 0 { return .Null }
+                fail why(e)
+            }
+        }
+        let .Some(event) = got else { fail Failed { message: "the browser closed the connection" } }
+        let .Message(.Text(raw)) = event else { continue }
+        let value = std.json.decode<std.json.Value>(raw) catch { _ => fail Failed { message: "the browser sent something that is not JSON" } }
+        let method = str_at(value, "method")
+        if !method.is_empty() {
+            note_event(mut p, method, value)
+            continue
+        }
+        if id != 0 && num_of(at_path(value, "id") ?? .Null) == id.to_f64() {
+            if at_path(value, "error/message") is .Some(m) { fail Failed { message: "browser: ${std.json.encode(m)}" } }
+            return at_path(value, "result") ?? .Null
+        }
+    }
+}
+
+priv fn send(mut p: Page, method: str, params: std.json.Value) -> u64 needs { std.sys.Host } fails { Failed } {
+    p.next += 1
+    let o = std.json.object()
+    o.push("id", number(p.next))
+    o.push("method", text(method))
+    o.push("params", params)
+    if !p.session.is_empty() { o.push("sessionId", text(p.session)) }
+    try { p.conn.send_text(std.json.encode(o.finish()), std.sys.Clock.now() + 10 * SECOND)? } catch { e => fail why(e) }
+    p.next
+}
+
+priv fn call(mut p: Page, method: str, params: std.json.Value) -> std.json.Value needs { std.sys.Host } fails { Failed } {
+    let id = send(mut p, method, params)?
+    answer(mut p, id, std.sys.Clock.now() + 60 * SECOND)?
+}
+
+/// Reads what the page did meanwhile, for `ms`.
+priv fn idle(mut p: Page, ms: u64) needs { std.sys.Host } {
+    let until = std.sys.Clock.now() + ms * 1000000
+    let _ = answer(mut p, 0, until) catch { _ => .Null }
+    let now = std.sys.Clock.now()
+    if now < until { std.time.sleep(std.time.nanos(until - now)) }
+}
+
+priv fn size(mut p: Page, width: u32, height: u32, scale: u32) needs { std.sys.Host } fails { Failed } {
+    let _ = call(mut p, "Emulation.setDeviceMetricsOverride", obj([
+        ("width", number(width.to_u64())), ("height", number(height.to_u64())),
+        ("deviceScaleFactor", number(scale.to_u64())), ("mobile", yes(p.phone)),
+    ]))?
+}
+
+/// A new tab of the browser at `ws`, showing `url`.
+pub fn Page.open(ws: str, url: str, how: Open) -> Page needs { std.sys.Host } fails { Failed } {
+    let config = http.WsDialConfig {
+        allow_insecure: true, allow_private_ips: true,
+        client: http.WsClientConfig { max_frame_bytes: 268435456, max_message_bytes: 268435456 },
+    }
+    let conn = provide { http.LiteralLookup } { try { http.WsConn.connect(ws, [], .None, config)? } catch { e => fail why(e) } }
+    let p = Page { conn: move conn, session: "", context: "", next: 0, phone: how.phone, held: 0, asked: 0, sent: [], thrown: [], last: [] }
+    try { Page.begin(mut p, url, how)? } catch {
+        Failed { message } => {
+            Page.close(move p)
+            fail Failed { message }
+        }
+    }
+    p
+}
+
+priv fn Page.begin(mut p: Page, url: str, how: Open) needs { std.sys.Host } fails { Failed } {
+    p.context = str_at(call(mut p, "Target.createBrowserContext", obj([]))?, "browserContextId")
+    let target = str_at(call(mut p, "Target.createTarget", obj([("url", text("about:blank")), ("browserContextId", text(p.context))]))?, "targetId")
+    p.session = str_at(call(mut p, "Target.attachToTarget", obj([("targetId", text(target)), ("flatten", yes(true))]))?, "sessionId")
+    for method in ["Page.enable", "Network.enable", "Runtime.enable", "DOM.enable", "Accessibility.enable"] {
+        let _ = call(mut p, method, obj([]))?
+    }
+    let _ = call(mut p, "Emulation.setFocusEmulationEnabled", obj([("enabled", yes(true))]))?
+    let _ = call(mut p, "Page.setInterceptFileChooserDialog", obj([("enabled", yes(true))]))?
+    if how.phone {
+        let _ = call(mut p, "Emulation.setTouchEmulationEnabled", obj([("enabled", yes(true)), ("maxTouchPoints", number(5))]))?
+    }
+    size(mut p, how.width, how.height, how.scale)?
+    let _ = call(mut p, "Page.navigate", obj([("url", text(url))]))?
+}
+
+pub fn Page.close(move p: Page) needs { std.sys.Host } {
+    p.session = ""
+    let _ = call(mut p, "Target.disposeBrowserContext", obj([("browserContextId", text(p.context))])) catch { _ => .Null }
+    let Page { conn, .. } = move p
+    conn.close(http.WsClose.normal(), 2000)
+}
+
+/// Roles that only group or repeat what their parent says.
+priv fn silent(role: str) -> bool {
+    let quiet: Vec<str> = ["none", "generic", "InlineTextBox", "LineBreak", "presentation", "LayoutTable", "LayoutTableRow", "LayoutTableCell",
+        "SvgRoot", "ListMarker", "strong", "emphasis", "code", "LabelText", "Iframe", "Section", "Abbr"]
+    quiet.contains(role)
+}
+
+/// Every control and text of the page in reading order, with its box.
+priv fn controls(mut p: Page) -> Vec<Control> needs { std.sys.Host } fails { Failed } {
+    let tree = call(mut p, "Accessibility.getFullAXTree", obj([]))?
+    let shot = call(mut p, "DOMSnapshot.captureSnapshot", obj([("computedStyles", list([]))]))?
+    let boxes: Map<str, u64> = Map.new()
+    let doc = at_path(shot, "documents/0") ?? .Null
+    let scroll_x = num_of(at_path(doc, "scrollOffsetX") ?? .Null)
+    let scroll_y = num_of(at_path(doc, "scrollOffsetY") ?? .Null)
+    let ids = at_path(doc, "nodes/backendNodeId") ?? .Null
+    let laid = at_path(doc, "layout/nodeIndex") ?? .Null
+    let bounds = at_path(doc, "layout/bounds") ?? .Null
+    if ids is .List { items: id_items } && laid is .List { items: laid_items } {
+        for i in 0..laid_items.len() {
+            let node = num_of(laid_items.get(i)).to_u64()
+            boxes.insert(std.json.encode(id_items.get(node)), i)
+        }
+    }
+    let out: Vec<Control> = []
+    let .Some(.List { items: nodes }) = at_path(tree, "nodes") else { return out }
+    let by_id: Map<str, u64> = Map.new()
+    for i in 0..nodes.len() { by_id.insert(str_at(nodes.get(i), "nodeId"), i) }
+    if nodes.len() == 0 { return out }
+    // Depth first by hand: (node, depth, name of the nearest control above).
+    let todo: Vec<(u64, u64, str)> = [(0, 0, "")]
+    while !todo.is_empty() {
+        let (at, depth, above) = todo.pop() ?? (0, 0, "")
+        let node = nodes.get(at)
+        let role = str_at(node, "role/value")
+        let name = str_at(node, "name/value").trim().clone()
+        let ignored = at_path(node, "ignored") == .Some(yes(true))
+        let is_text = role == "StaticText"
+        let shown = !ignored && !silent(role) && !(is_text && (name.is_empty() || above.contains(name)))
+        let inner = depth
+        let inner_name = above.clone()
+        if shown {
+            let c = Control { role: if is_text { "text" } else { role }, name: name.clone(), more: "", x: 0.0, y: 0.0, w: 0.0, h: 0.0, seen: false, depth }
+            let value = at_path(node, "value/value")
+            if value is .Some(v) { c.more = " value=${std.json.encode(v)}" }
+            let tip = str_at(node, "description/value").trim()
+            if !tip.is_empty() { c.more = "${c.more} tip=\"$tip\"" }
+            if at_path(node, "properties") is .Some(.List { items: props }) {
+                for k in 0..props.len() {
+                    let prop = str_at(props.get(k), "name")
+                    let said: Vec<str> = ["focused", "pressed", "checked", "expanded", "selected", "disabled", "readonly", "required", "invalid", "valuemin", "valuemax", "valuetext", "hasPopup", "modal", "orientation", "keyshortcuts", "roledescription", "live"]
+                    let is = std.json.encode(at_path(props.get(k), "value/value") ?? .Null).replace("\"", "")
+                    // The browser says these of nearly every control.
+                    if is.is_empty() || ((prop == "invalid" || prop == "focused" || prop == "required") && is == "false") { continue }
+                    if said.contains(prop) { c.more = "${c.more} $prop=$is" }
+                }
+            }
+            if boxes.lookup(std.json.encode(at_path(node, "backendDOMNodeId") ?? .Null)) is .Some(i) {
+                if at_path(bounds, "$i") is .Some(.List { items: b }) {
+                    c.x = num_of(b.get(0)) - scroll_x
+                    c.y = num_of(b.get(1)) - scroll_y
+                    c.w = num_of(b.get(2))
+                    c.h = num_of(b.get(3))
+                    c.seen = true
+                }
+            }
+            out.push(c)
+            inner = depth + 1
+            if !name.is_empty() { inner_name = name.clone() }
+        }
+        if at_path(node, "childIds") is .Some(.List { items: kids }) {
+            for k in 0..kids.len() {
+                let last = kids.len() - 1 - k
+                if kids.get(last) is .Str { value: id } {
+                    if by_id.lookup(id) is .Some(i) { todo.push((i, inner, inner_name.clone())) }
+                }
+            }
+        }
+    }
+    out
+}
+
+priv fn matches(c: Control, t: Target) -> bool {
+    c.role == t.role && c.more.contains(t.says) && glob(t.name.replace("/", "|"), c.name.replace("/", "|"))
+}
+
+priv fn index_of(all: Vec<Control>, t: Target) -> Option<u64> {
+    let left = t.nth
+    for i in 0..all.len() {
+        if !matches(all[i], t) { continue }
+        if left == 0 { return .Some(i) }
+        left -= 1
+    }
+    .None
+}
+
+priv fn find(mut p: Page, t: Target, within_ms: u64) -> Control needs { std.sys.Host } fails { Failed } {
+    let timer = std.time.Timer.start()
+    let before = ""
+    loop {
+        let all = controls(mut p)?
+        if index_of(all, t) is .Some(i) {
+            let c = all[i].clone()
+            // A control that still moves would be missed by the pointer.
+            let now = "${c.x} ${c.y} ${c.w} ${c.h}"
+            if c.seen && now == before { return c }
+            before = now
+        }
+        if timer.elapsed_ms() >= within_ms {
+            fail Failed { message: "no ${t.role} named \"${t.name}\" (number ${t.nth}) on the page" }
+        }
+        idle(mut p, 60)
+    }
+}
+
+priv fn place(c: Control, t: Target) -> (f64, f64) {
+    let px = if t.at.len() == 2 { t.at[0] } else { 50.0 }
+    let py = if t.at.len() == 2 { t.at[1] } else { 50.0 }
+    (c.x + c.w * px / 100.0, c.y + c.h * py / 100.0)
+}
+
+priv fn modifiers(words: str) -> u32 {
+    let sum: u32 = 0
+    for word in words.split("+") {
+        sum += match word { "Alt" => 1, "Control" => 2, "Meta" => 4, "Shift" => 8, _ => 0 }
+    }
+    sum
+}
+
+priv fn mouse(mut p: Page, kind: str, x: f64, y: f64, button: str, buttons: u64, count: u32, mods: u32)
+    needs { std.sys.Host } fails { Failed }
+{
+    let _ = call(mut p, "Input.dispatchMouseEvent", obj([
+        ("type", text(kind)), ("x", real(x)), ("y", real(y)), ("button", text(button)),
+        ("buttons", number(buttons)), ("clickCount", number(count.to_u64())), ("modifiers", number(mods.to_u64())),
+        ("pointerType", text("mouse")),
+    ]))?
+}
+
+priv fn touch(mut p: Page, kind: str, points: Vec<(f64, f64)>) needs { std.sys.Host } fails { Failed } {
+    let all: Vec<std.json.Value> = []
+    for i in 0..points.len() {
+        let (x, y) = points[i]
+        all.push(obj([("x", real(x)), ("y", real(y))]))
+    }
+    let _ = call(mut p, "Input.dispatchTouchEvent", obj([("type", text(kind)), ("touchPoints", list(move all))]))?
+}
+
+/// The `code` and Windows key number of a key named as the DOM names it.
+priv fn key_facts(key: str) -> (str, u64) {
+    let named: Vec<(str, str, u64)> = [
+        ("Enter", "Enter", 13), ("Escape", "Escape", 27), ("Tab", "Tab", 9), ("Backspace", "Backspace", 8),
+        ("Delete", "Delete", 46), ("Home", "Home", 36), ("End", "End", 35), ("PageUp", "PageUp", 33), ("PageDown", "PageDown", 34),
+        ("ArrowLeft", "ArrowLeft", 37), ("ArrowUp", "ArrowUp", 38), ("ArrowRight", "ArrowRight", 39), ("ArrowDown", "ArrowDown", 40),
+        (" ", "Space", 32), ("Shift", "ShiftLeft", 16), ("Control", "ControlLeft", 17), ("Alt", "AltLeft", 18),
+        (",", "Comma", 188), (".", "Period", 190), ("/", "Slash", 191), (";", "Semicolon", 186), ("'", "Quote", 222),
+        ("[", "BracketLeft", 219), ("]", "BracketRight", 221), ("\\", "Backslash", 220), ("-", "Minus", 189),
+        ("=", "Equal", 187), ("`", "Backquote", 192), ("?", "Slash", 191), ("+", "Equal", 187), ("<", "Comma", 188), (">", "Period", 190),
+    ]
+    for i in 0..named.len() {
+        let (k, code, n) = named[i]
+        if k == key { return (code.clone(), n) }
+    }
+    if key.len() == 1 {
+        let up = std.text.ascii_upper_str(key)
+        let b = up.byte(0)
+        if b >= '0' && b <= '9' { return ("Digit$up", b.to_u64()) }
+        return ("Key$up", b.to_u64())
+    }
+    if key.starts_with("F") { return (key.clone(), 111 + (std.num.parse_u64(key[1..key.len()]) catch { _ => 1 })) }
+    (key.clone(), 0)
+}
+
+priv fn key(mut p: Page, down: bool, name: str, mods: u32) needs { std.sys.Host } fails { Failed } {
+    let k = if name == "Space" { " " } else { name }
+    let (code, n) = key_facts(k)
+    let o = std.json.object()
+    let typed = down && (mods & 7) == 0 && (k.len() == 1 || k == "Enter")
+    o.push("type", text(if !down { "keyUp" } else if typed { "keyDown" } else { "rawKeyDown" }))
+    o.push("key", text(if (mods & 8) != 0 && k.len() == 1 { std.text.ascii_upper_str(k) } else { k }))
+    o.push("code", text(code))
+    o.push("windowsVirtualKeyCode", number(n))
+    o.push("modifiers", number(mods.to_u64()))
+    if typed { o.push("text", text(if k == "Enter" { "\r" } else if (mods & 8) != 0 { std.text.ascii_upper_str(k) } else { k })) }
+    let _ = call(mut p, "Input.dispatchKeyEvent", o.finish())?
+}
+
+priv fn path_points(mut p: Page, stops: Vec<Target>) -> Vec<(f64, f64)> needs { std.sys.Host } fails { Failed } {
+    let corners: Vec<(f64, f64)> = []
+    for i in 0..stops.len() { corners.push(place(find(mut p, stops[i], 5000)?, stops[i])) }
+    let out: Vec<(f64, f64)> = [corners[0]]
+    for i in 1..corners.len() {
+        let (ax, ay) = corners[i - 1]
+        let (bx, by) = corners[i]
+        for k in 1..=12 {
+            let f = k.to_f64() / 12.0
+            out.push((ax + (bx - ax) * f, ay + (by - ay) * f))
+        }
+    }
+    out
+}
+
+pub fn Page.act(mut p: Page, a: Act) needs { std.sys.Host } fails { Failed } {
+    let mods = modifiers(a.with) | p.held
+    if a.click is .Some(t) {
+        let (x, y) = place(find(mut p, t, 5000)?, t)
+        let bit: u64 = if a.button == "right" { 2 } else if a.button == "middle" { 4 } else { 1 }
+        mouse(mut p, "mouseMoved", x, y, "none", 0, 0, mods)?
+        for n in 1..=a.count {
+            mouse(mut p, "mousePressed", x, y, a.button, bit, n, mods)?
+            mouse(mut p, "mouseReleased", x, y, a.button, 0, n, mods)?
+        }
+    }
+    if a.hover is .Some(t) {
+        let (x, y) = place(find(mut p, t, 5000)?, t)
+        mouse(mut p, "mouseMoved", x - 2.0, y, "none", 0, 0, mods)?
+        mouse(mut p, "mouseMoved", x, y, "none", 0, 0, mods)?
+    }
+    if a.drag.len() > 1 {
+        let points = path_points(mut p, a.drag)?
+        let (x, y) = points[0]
+        let (ex, ey) = points[points.len() - 1]
+        mouse(mut p, "mouseMoved", x, y, "none", 0, 0, mods)?
+        mouse(mut p, "mousePressed", x, y, a.button, 1, 1, mods)?
+        for i in 1..points.len() {
+            let (mx, my) = points[i]
+            mouse(mut p, "mouseMoved", mx, my, a.button, 1, 0, mods)?
+            idle(mut p, 16)
+        }
+        mouse(mut p, "mouseReleased", ex, ey, a.button, 0, 1, mods)?
+    }
+    if a.tap is .Some(t) {
+        let at = place(find(mut p, t, 5000)?, t)
+        touch(mut p, "touchStart", [at])?
+        touch(mut p, "touchEnd", [])?
+    }
+    if a.swipe.len() > 1 {
+        let points = path_points(mut p, a.swipe)?
+        touch(mut p, "touchStart", [points[0]])?
+        for i in 1..points.len() {
+            touch(mut p, "touchMove", [points[i]])?
+            idle(mut p, 16)
+        }
+        touch(mut p, "touchEnd", [])?
+    }
+    if a.wheel is .Some(t) {
+        let (x, y) = place(find(mut p, t, 5000)?, t)
+        let _ = call(mut p, "Input.dispatchMouseEvent", obj([
+            ("type", text("mouseWheel")), ("x", real(x)), ("y", real(y)), ("deltaX", real(a.dx)), ("deltaY", real(a.dy)),
+            ("modifiers", number(mods.to_u64())), ("pointerType", text("mouse")),
+        ]))?
+    }
+    if a.choose is .Some(t) {
+        let at = place(find(mut p, t, 5000)?, t)
+        let (x, y) = at
+        p.asked = 0
+        if p.phone {
+            touch(mut p, "touchStart", [at])?
+            touch(mut p, "touchEnd", [])?
+        } else {
+            mouse(mut p, "mouseMoved", x, y, "none", 0, 0, 0)?
+            mouse(mut p, "mousePressed", x, y, "left", 1, 1, 0)?
+            mouse(mut p, "mouseReleased", x, y, "left", 0, 1, 0)?
+        }
+        for _ in 0..50 {
+            if p.asked != 0 { break }
+            idle(mut p, 100)
+        }
+        if p.asked == 0 { fail Failed { message: "${t.role} \"${t.name}\" opened no file window" } }
+        let _ = call(mut p, "DOM.setFileInputFiles", obj([("files", texts(a.files)), ("backendNodeId", number(p.asked))]))?
+    }
+    if a.drop is .Some(t) {
+        let (x, y) = place(find(mut p, t, 5000)?, t)
+        let data = obj([("items", list([])), ("files", texts(a.files)), ("dragOperationsMask", number(1))])
+        for kind in ["dragEnter", "dragOver", "drop"] {
+            let _ = call(mut p, "Input.dispatchDragEvent", obj([("type", text(kind)), ("x", real(x)), ("y", real(y)), ("data", data.clone())]))?
+            idle(mut p, 50)
+        }
+    }
+    if !a.press.is_empty() {
+        let words: Vec<str> = a.press.split("+")
+        if a.press.ends_with("++") { words = [a.press[0..a.press.len() - 2].clone(), "+"] }
+        let name = words[words.len() - 1].clone()
+        let with = mods | modifiers(a.press)
+        for i in 0..words.len() - 1 { key(mut p, true, words[i], with)? }
+        for _ in 0..a.count {
+            key(mut p, true, name, with)?
+            key(mut p, false, name, with)?
+        }
+        for i in 0..words.len() - 1 { key(mut p, false, words[i], p.held)? }
+    }
+    if !a.hold.is_empty() {
+        p.held = p.held | modifiers(a.hold)
+        key(mut p, true, a.hold, p.held)?
+    }
+    if !a.release.is_empty() {
+        p.held = p.held & (15 - modifiers(a.release))
+        key(mut p, false, a.release, p.held)?
+    }
+    if !a.text.is_empty() { let _ = call(mut p, "Input.insertText", obj([("text", text(a.text))]))? }
+    if a.wait_for is .Some(t) { let _ = find(mut p, t, 180000)? }
+    if a.wait_gone is .Some(t) {
+        let timer = std.time.Timer.start()
+        while index_of(controls(mut p)?, t).is_some() {
+            if timer.elapsed_ms() > 180000 { fail Failed { message: "${t.role} \"${t.name}\" is still there after 3 minutes" } }
+            idle(mut p, 100)
+        }
+    }
+    if a.resize.len() == 2 { size(mut p, a.resize[0], a.resize[1], 1)? }
+    if a.pause > 0 { idle(mut p, a.pause) }
+}
+
+priv fn whole_px(x: f64) -> i64 { std.f64.round(x).to_i64() }
+
+/// One line for each control: `button "Play" pressed="false" @ 12,34 56x78`, indented by what holds it.
+priv fn lines_of(all: Vec<Control>, from: u64) -> Vec<str> {
+    let out: Vec<str> = []
+    for i in from..all.len() {
+        let c: view Control = all[i]
+        if from > 0 && i > from && c.depth <= all[from].depth { break }
+        let pad = "  ".repeat(c.depth - all[from].depth)
+        let box = if c.seen { " @ ${whole_px(c.x)},${whole_px(c.y)} ${whole_px(c.w)}x${whole_px(c.h)}" } else { "" }
+        out.push("$pad${c.role} \"${c.name}\"${c.more}$box")
+    }
+    out
+}
+
+priv fn seen_lines(mut p: Page, l: Look) -> Vec<str> needs { std.sys.Host } fails { Failed } {
+    let all = controls(mut p)?
+    if all.is_empty() { return [] }
+    let .Some(t) = l.within else { return lines_of(all, 0) }
+    let .Some(i) = index_of(all, t) else { return ["nothing: no ${t.role} named \"${t.name}\""] }
+    lines_of(all, i)
+}
+
+priv fn texts(lines: Vec<str>) -> std.json.Value {
+    let out: Vec<std.json.Value> = []
+    for i in 0..lines.len() { out.push(text(lines[i])) }
+    list(move out)
+}
+
+/// For each line, whether it is a notice that goes away by itself: a status, or anything in the notifications region.
+priv fn notices(lines: Vec<str>) -> Vec<bool> {
+    let out: Vec<bool> = []
+    let inside: Option<u64> = .None
+    for i in 0..lines.len() {
+        let words = lines[i].trim_start()
+        let depth = lines[i].len() - words.len()
+        if inside is .Some(d) { if depth <= d { inside = .None } }
+        let passing = inside.is_some()
+        if !passing && (words.starts_with("status ") || words.starts_with("region \"Notifications\"")) {
+            inside = .Some(depth)
+            passing = words.starts_with("status ")
+        }
+        out.push(passing)
+    }
+    out
+}
+
+/// The lines of `all` that `known` does not have. A box that moved less than the comparison allows has not moved,
+/// and a notice has not wherever it went, because notices push each other along.
+priv fn without(all: Vec<str>, known: Vec<str>) -> Vec<str> {
+    let passing = notices(all)
+    let used: Set<u64> = Set.new()
+    let out: Vec<str> = []
+    for i in 0..all.len() {
+        let found = false
+        for k in 0..known.len() {
+            if used.contains(k) { continue }
+            if known[k] == all[i] || beside(known[k], all[i]) || (passing[i] && known[k].split(" @ ")[0] == all[i].split(" @ ")[0]) {
+                used.insert(k)
+                found = true
+                break
+            }
+        }
+        if !found { out.push(all[i].clone()) }
+    }
+    out
+}
+
+/// The lines of `before` that `now` does not have, but for notices: when they go is a matter of time, not of the step.
+priv fn gone(before: Vec<str>, now: Vec<str>) -> Vec<str> {
+    let passing = notices(before)
+    let stays: Vec<str> = []
+    for i in 0..before.len() { if !passing[i] { stays.push(before[i].clone()) } }
+    without(stays, now)
+}
+
+/// What the page shows once it has stopped changing, at most 6 seconds from now: everything the first time, then only
+/// the lines that went and came since the last look.
+pub fn Page.look(mut p: Page, l: Look) -> std.json.Value needs { std.sys.Host } fails { Failed } {
+    let last = seen_lines(mut p, l)?
+    let timer = std.time.Timer.start()
+    while timer.elapsed_ms() < 6000 {
+        idle(mut p, 250)
+        let now = seen_lines(mut p, l)?
+        if now == last { break }
+        last = now
+    }
+    let out = std.json.object()
+    if l.within.is_some() || p.last.is_empty() {
+        out.push("shows", texts(last))
+    } else {
+        out.push("gone", texts(gone(p.last, last)))
+        out.push("new", texts(without(last, p.last)))
+    }
+    if l.within.is_none() { p.last = last.clone() }
+    if l.storage {
+        let got = call(mut p, "Runtime.evaluate", obj([
+            ("expression", text("JSON.stringify(Object.fromEntries(Object.keys(localStorage).sort().map((k) => [k, localStorage.getItem(k)])))")),
+        ]))?
+        out.push("storage", std.json.decode<std.json.Value>(str_at(got, "result/value")) catch { _ => .Null })
+    }
+    out.finish()
+}
+
+/// Requests that change something and errors since the last call.
+pub fn Page.told(mut p: Page) -> std.json.Value {
+    let out = std.json.object()
+    for (label, words) in [("sent", std.mem.replace(mut p.sent, [])), ("errors", std.mem.replace(mut p.thrown, []))] {
+        if words.is_empty() { continue }
+        let all: Vec<std.json.Value> = []
+        for i in 0..words.len() { all.push(text(words[i])) }
+        out.push(label, list(move all))
+    }
+    out.finish()
+}
+
+/// The page as a JPEG.
+priv const ARM: str = "window.__reaction = new Promise((done) => {
+  let from = 0;
+  const seen = new MutationObserver(() => { if (from) { seen.disconnect(); requestAnimationFrame(() => { const c = new MessageChannel(); c.port1.onmessage = () => done(performance.now() - from); c.port2.postMessage(0); }); } });
+  seen.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+  for (const kind of ['pointerdown', 'keydown']) addEventListener(kind, (e) => { from ||= e.timeStamp; }, { capture: true, once: true });
+  setTimeout(() => done(-1), 5000);
+}); 0"
+
+/// Milliseconds from the first input of `a` to the first frame drawn after the page changed.
+pub fn Page.time(mut p: Page, a: Act) -> f64 needs { std.sys.Host } fails { Failed } {
+    let _ = call(mut p, "Runtime.evaluate", obj([("expression", text(ARM))]))?
+    Page.act(mut p, a)?
+    let got = call(mut p, "Runtime.evaluate", obj([("expression", text("window.__reaction")), ("awaitPromise", yes(true)), ("returnByValue", yes(true))]))?
+    let took = num_of(at_path(got, "result/value") ?? .Null)
+    if took < 0.0 { fail Failed { message: "the page did not change within 5 s" } }
+    took
+}
+
+pub fn Page.shot(mut p: Page) -> Vec<u8> needs { std.sys.Host } fails { Failed } {
+    let got = call(mut p, "Page.captureScreenshot", obj([("format", text("jpeg")), ("quality", number(80))]))?
+    std.enc.base64_decode_vec(std.bytes.of_str(str_at(got, "data")).view_of(), std.enc.Base64.Standard) catch { _ => fail Failed { message: "the screenshot is not base64" } }
+}

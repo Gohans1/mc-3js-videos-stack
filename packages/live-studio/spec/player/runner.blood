@@ -8,6 +8,8 @@ pub struct Stage {
     rules: Rules,
     /// Send HTTP to this port instead of the server's own, to go through a proxy.
     via: Option<u16>,
+    /// Where pictures of pages go.
+    shots: str,
 }
 
 priv fn fill(s: Subject, text: str) -> str {
@@ -18,7 +20,8 @@ priv fn fill(s: Subject, text: str) -> str {
 priv fn command_env(stage: Stage, extra: Vec<str>) -> Vec<str> needs { std.sys.Env } {
     let s: view Subject = stage.subject
     let set: Vec<str> = []
-    for i in 0..s.env.len() { set.push(fill(s, s.env[i]).replace("{spec}", stage.spec)) }
+    let path = std.sys.Env.var("PATH") ?? ""
+    for i in 0..s.env.len() { set.push(fill(s, s.env[i]).replace("{spec}", stage.spec).replace("{PATH}", path)) }
     for i in 0..extra.len() { set.push(fill(s, extra[i])) }
     let gone: Vec<str> = []
     for i in 0..s.unset.len() { gone.push(lower(s.unset[i])) }
@@ -39,8 +42,10 @@ pub fn run_command(stage: Stage, words: Vec<str>, cwd: str, extra_env: Vec<str>,
 {
     let s: view Subject = stage.subject
     let argv: Vec<str> = []
+    let plain = false
     for i in 0..s.commands.len() {
         if s.commands[i].name == words[0] {
+            plain = s.commands[i].plain
             for k in 0..s.commands[i].argv.len() { argv.push(fill(s, s.commands[i].argv[k])) }
         }
     }
@@ -55,7 +60,7 @@ pub fn run_command(stage: Stage, words: Vec<str>, cwd: str, extra_env: Vec<str>,
     let cmd = std.sys.command(argv[0])
     cmd.args = move args
     cmd.cwd = if cwd == "root" { s.root.clone() } else { s.film.clone() }
-    cmd.env = .Some(command_env(stage, extra_env))
+    if !plain { cmd.env = .Some(command_env(stage, extra_env)) }
     cmd.timeout_ns = timeout_ms * 1000000
     // `run_status` puts the command in a kill-on-close job, which would also end the server that `--detach` leaves behind.
     let options = std.sys.SpawnOptions {
@@ -77,6 +82,19 @@ pub fn run_command(stage: Stage, words: Vec<str>, cwd: str, extra_env: Vec<str>,
     o.finish()
 }
 
+/// Writes in place. The usual write goes through a temporary file, which a watcher of the folder would see.
+priv fn overwrite(path: str, words: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fd = std.sys.Fs.open(path, std.sys.OpenHow.Truncate)?
+    defer std.sys.Fs.close_quiet(move fd)
+    std.sys.Fs.write_all(fd, std.bytes.of_str(words))?
+}
+
+priv fn overwrite_bytes(path: str, bytes: Vec<u8>) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fd = std.sys.Fs.open(path, std.sys.OpenHow.Truncate)?
+    defer std.sys.Fs.close_quiet(move fd)
+    std.sys.Fs.write_all(fd, bytes)?
+}
+
 priv fn put_files(stage: Stage, files: Vec<WriteFile>) needs { std.sys.Fs } fails { std.sys.IoError } {
     let film: view str = stage.subject.film
     for i in 0..files.len() {
@@ -90,10 +108,12 @@ priv fn put_files(stage: Stage, files: Vec<WriteFile>) needs { std.sys.Fs } fail
         std.sys.Fs.make_dir_all(to[0..slash].clone())?
         if f.from is .Some(from) {
             let _ = std.sys.Fs.copy_file("$film/$from", to)?
+        } else if f.spec is .Some(from) {
+            overwrite_bytes(to, std.sys.Fs.read("${stage.spec}/$from")?)?
         } else if f.json is .Some(value) {
-            std.sys.Fs.write(to, std.bytes.of_str(std.json.encode(value)))?
+            overwrite(to, fill(stage.subject, std.json.encode(value)))?
         } else if f.text is .Some(words) {
-            std.sys.Fs.write(to, std.bytes.of_str(words))?
+            overwrite(to, words)?
         }
     }
 }
@@ -340,7 +360,7 @@ priv fn open_tap(port: u16, ask: [u8], mut out: std.json.ObjectBuilder) -> Optio
         }
     }
     let timer = std.time.Timer.start()
-    while timer.elapsed_ms() < 5000 {
+    while timer.elapsed_ms() < 30000 {
         let _ = Tap.pump(mut t) catch { _ => true }
         if Tap.head(t) is .Some(head) {
             out.push("status", number(head.status))
@@ -352,23 +372,96 @@ priv fn open_tap(port: u16, ask: [u8], mut out: std.json.ObjectBuilder) -> Optio
     .Some(move t)
 }
 
+/// Starts the spec's own browser session and returns its DevTools address.
+priv fn browser_address(stage: Stage) -> str needs { std.sys.Process, std.sys.Env } {
+    let _ = run_command(stage, ["browser", "open", "about:blank"], "root", [], 60000)
+    match at_path(run_command(stage, ["browser", "get", "cdp-url"], "root", [], 30000), "stdout/0") {
+        .Some(.Str { value: s }) => s.trim().clone(),
+        _ => "ws://127.0.0.1:9/no-browser",
+    }
+}
+
+priv fn drop_page(move page: Option<Page>) needs { std.sys.Host } {
+    if move page is .Some(p) { Page.close(move p) }
+}
+
+priv fn use_page(mut p: Page, stage: Stage, scenario: str, step: Step, mut out: std.json.ObjectBuilder) needs { std.sys.Host } {
+    for k in 0..step.act.len() {
+        let a = step.act[k].clone()
+        for i in 0..a.files.len() { a.files[i] = "${stage.subject.film}/${a.files[i]}".replace("/", "\\") }
+        try { Page.act(mut p, a)? } catch {
+            Failed { message } => { out.push("act $k", failed(message)); break }
+        }
+    }
+    if step.look is .Some(l) {
+        let got = Page.look(mut p, l) catch { Failed { message } => failed(message) }
+        if got is .Object { keys, values } { for k in 0..keys.len() { out.push(keys.get(k).clone(), values.get(k).clone()) } }
+    }
+    if !step.shot.is_empty() {
+        try {
+            let dir = "${stage.shots}/$scenario"
+            let bytes = Page.shot(mut p)?
+            std.sys.Fs.make_dir_all(dir)?
+            overwrite_bytes("$dir/${step.shot}.jpg", bytes)?
+        } catch {
+            Failed { message } => out.push("shot", failed(message)),
+            std.sys.IoError { kind, path, .. } => out.push("shot", failed("$kind $path")),
+        }
+    }
+    let told = Page.told(mut p)
+    if told is .Object { keys, values } { for k in 0..keys.len() { out.push(keys.get(k).clone(), values.get(k).clone()) } }
+}
+
+/// The disk once nothing has changed on it for `quiet_ms`: work that began before must not count as a step's effect.
+priv fn rested(stage: Stage, first_ms: u64, quiet_ms: u64, within_ms: u64) -> Vec<Seen>
+    needs { std.sys.Fs, std.sys.Clock }
+{
+    std.time.sleep(std.time.millis(first_ms.to_i64()))
+    let roots = roots_of(stage.subject)
+    let last = look(roots, stage.rules.ignore_files)
+    let all = std.time.Timer.start()
+    while all.elapsed_ms() < within_ms {
+        std.time.sleep(std.time.millis(quiet_ms.to_i64()))
+        let now = look(roots, stage.rules.ignore_files)
+        if now == last { return now }
+        last = now
+    }
+    last
+}
+
 /// The whole recording of one scenario: `{step: result}`, raw.
 pub fn play(stage: Stage, sc: Scenario) -> std.json.Value needs { std.sys.Host } fails { std.sys.IoError } {
     let s: view Subject = stage.subject
-    prepare(stage)?
+    try { prepare(stage)? } catch {
+        // A player that was killed leaves its server behind, and that server holds the film's files.
+        _ => {
+            for name in ["full", "lite"] { let _ = run_command(stage, [name.clone(), "--stop"], "film", [], 60000) }
+            prepare(stage)?
+        }
+    }
     put_files(stage, sc.seed)?
     let o = std.json.object()
     let results: Map<str, std.json.Value> = Map.new()
     let port = if sc.server == "lite" { s.ports.lite } else { s.ports.full }
     if stage.via is .Some(p) { port = p }
     if sc.server != "none" {
+        // The system still reports the copied files for a moment; a watcher started now would call them edits.
+        std.time.sleep(std.time.millis(1500))
         let r = run_command(stage, [sc.server.clone(), "--detach"], "film", [], 180000)
+        // The original gives itself 60 s to build its page, which a busy computer can exceed.
+        if std.json.encode(r).contains("did not become ready within") {
+            std.sys.Stdio.eprintln("${sc.name}: the server was not ready in time; starting it once more")
+            r = run_command(stage, [sc.server.clone(), "--detach"], "film", [], 180000)
+        }
         if (at_path(r, "exit") ?? text("")) != number(0) {
             o.push("(start)", r)
             return o.finish()
         }
+        let _ = rested(stage, 0, 1500, 30000)
     }
     let tap: Option<Tap> = .None
+    let page: Option<Page> = .None
+    let browser = ""
     for i in 0..sc.steps.len() {
         let filled = substitute(sc.steps[i], results) catch {
             Failed { message } => { o.push("step $i", failed(message)); continue }
@@ -376,7 +469,7 @@ pub fn play(stage: Stage, sc: Scenario) -> std.json.Value needs { std.sys.Host }
         let step = std.json.decode<Step>(std.json.encode(filled)) catch {
             std.json.Bad { field, expected, .. } => { o.push("step $i", failed("not a step: ${field ?? ""} wants $expected")); continue }
         }
-        let changing = step.run.is_some() || !step.write.is_empty()
+        let changing = step.run.is_some() || !step.write.is_empty() || !step.act.is_empty()
         if step.request is .Some(r) { if r.method != "GET" && r.method != "HEAD" { changing = true } }
         let watch = step.effects ?? changing
         let before: Vec<Seen> = if watch { look(roots_of(s), stage.rules.ignore_files) } else { [] }
@@ -404,6 +497,31 @@ pub fn play(stage: Stage, sc: Scenario) -> std.json.Value needs { std.sys.Host }
             out.push("command", text(std.text.join(words, " ")))
             if got is .Object { keys, values } { for k in 0..keys.len() { out.push(keys.get(k).clone(), values.get(k).clone()) } }
         }
+        if step.page is .Some(how) {
+            if browser.is_empty() { browser = browser_address(stage) }
+            drop_page(std.mem.replace(mut page, .None))
+            // The browser itself can fail on a busy computer; that says nothing about the subject.
+            for left in 0..3 {
+                let opened: Option<Page> = try { .Some(Page.open(browser, "http://127.0.0.1:$port${how.path}", how)?) } catch {
+                    Failed { message } => {
+                        if left == 2 { out.push("page did not open", failed(message)) } else { browser = browser_address(stage) }
+                        .None
+                    }
+                }
+                let ready = opened.is_some()
+                drop_page(std.mem.replace(mut page, move opened))
+                if ready { break }
+            }
+        }
+        if !step.act.is_empty() || step.look.is_some() || !step.shot.is_empty() {
+            let open = std.mem.replace(mut page, .None)
+            if move open is .Some(p) {
+                use_page(mut p, stage, sc.name, step, mut out)
+                drop_page(std.mem.replace(mut page, .Some(move p)))
+            } else {
+                out.push("page", failed("no page is open"))
+            }
+        }
         if step.events is .Some(w) {
             let open = std.mem.replace(mut tap, .None)
             if move open is .Some(t) {
@@ -416,8 +534,7 @@ pub fn play(stage: Stage, sc: Scenario) -> std.json.Value needs { std.sys.Host }
         if step.hang_up { drop_tap(std.mem.replace(mut tap, .None)) }
         if step.wait_ms > 0 { std.time.sleep(std.time.millis(step.wait_ms.to_i64())) }
         if watch {
-            std.time.sleep(std.time.millis(if step.settle_ms > 0 { step.settle_ms.to_i64() } else { 120 }))
-            out.push("effects", changes(before, look(roots_of(s), stage.rules.ignore_files)))
+            out.push("effects", changes(before, rested(stage, step.settle_ms, 250, 8000)))
         }
         if !step.files.is_empty() {
             let all = look(roots_of(s), [])
@@ -434,8 +551,16 @@ pub fn play(stage: Stage, sc: Scenario) -> std.json.Value needs { std.sys.Host }
         o.push(step.id.clone(), result)
     }
     drop_tap(move tap)
+    drop_page(move page)
+    if !browser.is_empty() { let _ = run_command(stage, ["browser", "close"], "root", [], 30000) }
     if sc.server != "none" {
+        // A server left running would hold the film's files for every later scenario, so a failed stop is tried again.
         let r = run_command(stage, [sc.server.clone(), "--stop"], "film", [], 60000)
+        for _ in 0..3 {
+            if (at_path(r, "exit") ?? text("")) == number(0) { break }
+            std.sys.Stdio.eprintln("${sc.name}: --stop failed, trying again: ${std.json.encode(r)}")
+            r = run_command(stage, [sc.server.clone(), "--stop"], "film", [], 60000)
+        }
         o.push("(stop)", at_path(r, "exit") ?? r)
     }
     o.finish()
@@ -454,6 +579,8 @@ pub fn normalised(mut n: Normaliser, stage: Stage, name: str, recording: std.jso
     for i in 0..named.len() {
         let (label, dir) = named[i]
         n.literals.push(Literal { from: dir.clone(), to: label.clone() })
+        // Longest first: the escaped form as it stands inside printed JSON.
+        n.literals.push(Literal { from: dir.replace("/", "\\\\"), to: label.clone() })
         n.literals.push(Literal { from: dir.replace("/", "\\"), to: label.clone() })
     }
     n.literals.sort_by({ (a: Literal, b: Literal) -> Ordering => b.from.len().cmp(a.from.len()) })
@@ -461,8 +588,9 @@ pub fn normalised(mut n: Normaliser, stage: Stage, name: str, recording: std.jso
     n.literals.push(Literal { from: ":${s.ports.lite}", to: ":<lite port>" })
     n.literals.push(Literal { from: "port ${s.ports.full}", to: "port <full port>" })
     n.literals.push(Literal { from: "port ${s.ports.lite}", to: "port <lite port>" })
+    n.literals.push(Literal { from: "Port ${s.ports.full}", to: "Port <full port>" })
     if stage.via is .Some(p) {
-        n.literals.push(Literal { from: ":$p", to: ":<${if name.starts_with("lite") { "lite" } else { "full" }} port>" })
+        n.literals.push(Literal { from: ":$p", to: ":<${if name.contains("lite") { "lite" } else { "full" }} port>" })
     }
     let path: Vec<str> = [name.clone()]
     Normaliser.apply(mut n, recording, mut path)

@@ -1,0 +1,50 @@
+# Live Studio, seen from outside
+
+What Live Studio and Live Studio lite do, recorded from the original, and a player that checks another implementation against it. The player knows ports, folders and command names, never the code behind them.
+
+## Run it
+
+```bash
+( cd player && . ./env.sh && blood build -o player.exe )
+( cd fixture/bin && . ../../player/env.sh && blood build -o netstat.exe && cp netstat.exe tailscale.exe )
+bash play.sh replay                       # every scenario against the subject
+bash play.sh replay ui-lite-keys cli-notes
+bash play.sh replay -- --subject subjects/port.json
+player/player.exe help                    # list, coverage, gaps, left-out, time
+bash proof/run.sh                         # shows that small changes are noticed
+```
+
+`play.sh` plays one scenario at a time and waits for 3 GB of free memory before each. A full replay takes about half an hour.
+
+## Test another implementation
+
+Copy `subjects/original.json`, change `root`, `film`, `ports`, `commands` and `env`, and set `"leaves_out": "out-of-scope.json"` so that the Minecraft parts may be missing. Nothing else knows the implementation.
+
+- The film, home, vault and shared stores are emptied and copied from `fixture/` before every scenario. **Never point a subject at a real film.**
+- `fixture/bin` stands in for `netstat` and `tailscale`, so a run neither lists nor touches this computer's other studios and routes.
+- Pictures are drawn in software: no scenario uses the graphics card or its queue.
+
+## Files
+
+| Path | What |
+| --- | --- |
+| `inventory/items.jsonl` | Everything the original shows: commands, flags, messages, routes, events, files, keys, labels. `inventory/extract.mjs <original>` writes it |
+| `inventory/not-covered.txt` | Items no recording shows yet. `player coverage` fails on a gap that is not listed here, and on a listed one that is covered |
+| `inventory/left-out.txt`, `out-of-scope.json` | Minecraft: not to be ported. The why is in `docs/port/live-studio/out-of-scope.md` |
+| `scenarios/`, `golden/` | The steps, and what the original answered |
+| `normalise.json` | Every value that is allowed to vary, where, and why |
+| `ui/shots/` | Pictures of the original at the UI steps, for people |
+| `timing.json`, `timing/original.json` | What `player time` measures, and the original's numbers |
+
+## A scenario step
+
+`request`, `listen`, `events`, `run`, `write`, `files`, `page`, `act`, `look`, `shot`: fields and defaults are in `player/scenario.blood` and `player/page.blood`. After `run`, `act`, `write` and every changing request, the recording also holds each file that changed.
+
+A control is found by role and accessible name. `*` in a name matches anything, `nth` counts from 0, `says` asks for words in its line. A `look` records role, name, state and box of every control: the whole page the first time, then only what is new and gone.
+
+## Not compared
+
+- Pixels: `ui/shots` is for people, and a render's picture is only checked for being written.
+- Notices: when one appears and leaves depends on the computer's speed, so a look records new ones but not that one has gone.
+- The contents of SQLite files. What they hold is read through the commands and routes instead.
+- Boxes of the same control that differ by 2 px or less.

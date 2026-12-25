@@ -1,0 +1,62 @@
+# What the owner decided not to port: Minecraft. docs/port/live-studio/out-of-scope.md says what a user no longer sees.
+# `file ` names a whole source file of the original; any other line is one item of items.jsonl.
+file app/objects/ExpressionLibrary.tsx
+file app/objects/ExpressionPreview.tsx
+file app/objects/expression-library.ts
+file app/objects/placed-data.ts
+file render/asset-preview.ts
+file src/asset-preview-overlay.mjs
+file src/asset-preview-pure.mjs
+file src/asset-preview-spec.mjs
+file:picks.json
+file:placed.json
+label:full Couldn't list the film's blocks and mobs
+label:full Include Minecraft (.ogg)
+label:full It needs a placed key file and makePlaced in its scene (bun run skills get core --ref contract).
+label:full Loading expressions
+label:full MOB
+label:full Mobs
+label:full drop a block, prop or mob on the picture
+label:full lens there. Flies like Minecraft: hold
+message:--from applies to placed objects only; put "from" inside --props for {}
+message:--from cannot be combined with props.keys
+message:--from must be a finite non-negative number
+message:--kind for pick/unpick must be block or item (got {})
+message:--no-pick applies only to blocks
+message:--source {} matches multiple picks; choose one archive filename ({})
+message:Ambiguous block "{}" ({}); specify {}{}
+message:Both block and item exist for {}:{}: prefix block: or item:
+message:Built-in gohans:{} is already bundled in mc-assets/pack and does not need picking
+message:Cannot pick non-pack asset {}
+message:Cannot remove the last keyframe of placed:{}; use bun run asset remove placed:{}
+message:Creates a new film folder in films/, installs it and, for the Minecraft template, links the vault.
+message:Downloads Minecraft entity assets from assets.mcasset.cloud into vault/mcasset/.
+message:Expected block:<ns>:<id> (got "{}")
+message:Expected block:<ns>:<id> or item:<ns>:<id> (got "{}")
+message:Items attach in src/scene.ts, not placed.json. Pick first: bun run asset pick item:<ns>:{} --film films/<name>
+message:Items attach in src/scene.ts, not placed.json. Pick it first: bun run asset pick {} --film films/<name>
+message:Mob "{}" has no clip "{}" (available: {})
+message:Mobs load automatically without picking: use bun run asset use {} --film films/<name>
+message:No keyframe near {} s heard ({} s scene) on placed:{}
+message:No placed object "{}" in {}
+message:Object "{}" has {} keyframes; pass --from <heard s> to edit or add a keyframe
+message:Placed object "{}" already exists
+message:Placed object "{}" already exists; use asset edit placed:{}
+message:Props are not picked into picked.zip: use bun run asset use {} --film films/<name>
+message:Rebuilds local vault/mc-sound from Minecraft & resource packs.
+message:Unknown block "{}"{}
+message:Unknown built-in gohans block "{}"
+message:Unknown mob "{}"{}
+message:Unknown placed control key(s): {} (allowed: {})
+message:Unsupported placed asset "{}" (expected block:<ns>:<id>, mob:<id>, or prop:global:<id>)
+message:Use bun run asset pick / unpick <id> instead of edit/remove on picks
+message:Vanilla "{}:minecraft:{}" does not need picking; pass --source <pack> only to pick a resource-pack override
+message:clip, rate, keyClip, and keyRate apply only to mob:<id> objects
+message:keys must be a non-empty array of keyframes
+message:placed objects use keyframe time --from <heard s> (not --to)
+message:placed objects use keyframe time --from <heard s> (pass keys in asset edit after placing), not --to
+message:properties applies only to block:<ns>:<id> objects
+message:props.keys replaces all keyframes and cannot be combined with single-key fields
+message:removeKey requires --from <heard s>
+message:{} already uses {} for this film; unpick it with --source {} before selecting {}
+toast:full Unknown face. Pick one in Expressions, or use a custom/<name> from this film.

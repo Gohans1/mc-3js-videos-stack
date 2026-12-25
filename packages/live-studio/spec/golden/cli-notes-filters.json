@@ -1,0 +1,500 @@
+{
+  "all": {
+    "command": "notes --no-lessons",
+    "exit": 0,
+    "stdout": [
+      "8 notes of 8, oldest first. Film now: local-e7717bf4. Detail: bun run notes ID ...",
+      "Page 1/1, 8 of 8 matching notes",
+      "",
+      "#1 n1abc 0:01 shot 0 · written 2026-12-01T10:00:00.000Z The cube is too dark",
+      "#2 n2abc 0:03 shot 1 · written 2026-12-01T10:05:00.000Z [AI 7/10, tried 1x, waits for the creator's check] Slow this move down",
+      "  tried: AI 7/10 · Eased the move over one second",
+      "#3 n3abc 0:05 shot 1 · written 2026-12-01T10:09:00.000Z [done] Good ending",
+      "#4 n4abc 0:00 shot 0 · written 2026-12-01T10:20:00.000Z [asked 1x, waits for the creator's check] Which side should the light come from?",
+      "  you asked: Left or right?",
+      "#5 n5abc 0:02 shot 0 · written 2026-12-01T10:21:00.000Z [fixing · <hours>] Shake is too strong",
+      "#6 n6abc 0:02 · written 2026-12-01T10:22:00.000Z [Reference focus, Priority 8/10, compare ref_vs_draft.mp4] ",
+      "#7 n7abc 0:04 shot 1 · written 2026-12-01T10:23:00.000Z [AI 6/10, Last review 5/10, 1 reference picture, tried 1x, creator answered 1x, remember, back to you] Still too fast after the first try, please make it last at least one second longer than now and keep the camera level while it turns",
+      "  tried: AI 6/10 · Slowed the turn",
+      "  creator answered: Review: 5/10. Smooth the movement.",
+      "#8 n8abc 0:04 shot 1 · written 2026-12-01T10:24:00.000Z [done] The sound is late",
+      "  learned (this film): Cut sound two frames early",
+      "",
+      "The creator asked you to remember these: keep it as a rule that outlives this chat: in code where you can (a default, or a check that fails); else, for every film, in ../../lessons/<topic>.md (nested subfolders ok, letters/digits/-/_ only; topics now: General-rules; a rule joins its topic's file, a new file only for a new topic; to help Jev match it in headings mode, use a descriptive path, a \"when:\" frontmatter line naming the relevant notes, and a heading that states each rule with the details below); a this-film rule in this film's src, beside what it rules, or in lessons/<topic>.md (nested subfolders ok, letters/digits/-/_ only; this film's topics now: spec-lesson; same frontmatter/heading format); then bun run note learned <note-id> \"the rule, where\" bun run note learned ID \"the rule, where\"",
+      "#7 (this film)",
+      "",
+      "next: bun run notes n1abc (#1 in full: where they tapped, the words, what was tried, and the matching lesson file names + headings — read those lesson files directly for full details)"
+    ],
+    "stderr": [],
+    "effects": [
+      {
+        "path": "film/notes/notes.jsonl",
+        "change": "changed",
+        "content": [
+          "{\"id\":\"n1abc\",\"t\":1.2,\"time\":\"0:01\",\"shot\":0,\"shotName\":\"Create freely\",\"text\":\"The cube is too dark\",\"at\":\"2026-12-01T10:00:00.000Z\",\"img\":\"notes/img/n1abc.jpg\",\"state\":\"open\",\"done\":false}",
+          "{\"id\":\"n2abc\",\"t\":3.4,\"time\":\"0:03\",\"shot\":1,\"shotName\":\"Adjust by hand\",\"text\":\"Slow this move down\",\"at\":\"2026-12-01T10:05:00.000Z\",\"state\":\"check\",\"done\":true,\"fixes\":[{\"what\":\"Eased the move over one second\",\"at\":\"2026-12-01T11:00:00.000Z\",\"rating\":7,\"noAfterReason\":\"motion only\"}]}",
+          "{\"id\":\"n3abc\",\"t\":5,\"time\":\"0:05\",\"shot\":1,\"shotName\":\"Adjust by hand\",\"text\":\"Good ending\",\"at\":\"2026-12-01T10:09:00.000Z\",\"state\":\"done\",\"done\":true,\"approved\":\"2026-12-02T09:00:00.000Z\"}",
+          "{\"id\":\"n4abc\",\"t\":0.5,\"time\":\"0:00\",\"shot\":0,\"shotName\":\"Create freely\",\"text\":\"Which side should the light come from?\",\"at\":\"2026-12-01T10:20:00.000Z\",\"state\":\"check\",\"done\":true,\"fixes\":[{\"what\":\"Left or right?\",\"at\":\"2026-12-01T10:30:00.000Z\",\"ask\":true}]}",
+          "{\"id\":\"n5abc\",\"t\":2,\"time\":\"0:02\",\"shot\":0,\"shotName\":\"Create freely\",\"text\":\"Shake is too strong\",\"at\":\"2026-12-01T10:21:00.000Z\",\"state\":\"fixing\",\"done\":false,\"claimedAt\":\"2026-12-01T10:35:00.000Z\"}",
+          "{\"id\":\"n6abc\",\"t\":2.5,\"time\":\"0:02\",\"shot\":0,\"shotName\":\"Create freely\",\"text\":\"\",\"at\":\"2026-12-01T10:22:00.000Z\",\"state\":\"open\",\"done\":false,\"purpose\":\"reference\",\"rating\":8,\"topics\":[\"camera\"],\"compareVideo\":{\"path\":\"renders/reference/ref_vs_draft.mp4\",\"category\":\"reference\"}}",
+          "{\"id\":\"n7abc\",\"t\":4,\"time\":\"0:04\",\"shot\":1,\"shotName\":\"Adjust by hand\",\"text\":\"Still too fast after the first try, please make it last at least one second longer than now and keep the camera level while it turns\",\"at\":\"2026-12-01T10:23:00.000Z\",\"state\":\"open\",\"done\":false,\"refs\":[\"notes/img/n1abc.jpg\"],\"fixes\":[{\"what\":\"Slowed the turn\",\"at\":\"2026-12-01T10:31:00.000Z\",\"rating\":6,\"after\":\"notes/img/n1abc.jpg\",\"review\":{\"rating\":5,\"at\":\"2026-12-01T10:40:00.000Z\",\"template\":\"smoother-motion\"}}],\"asks\":[{\"text\":\"Review: 5/10. Smooth the movement.\",\"at\":\"2026-12-01T10:40:00.000Z\"}],\"remember\":{\"scope\":\"film\",\"at\":\"2026-12-01T10:41:00.000Z\"}}",
+          "{\"id\":\"n8abc\",\"t\":4.4,\"time\":\"0:04\",\"shot\":1,\"shotName\":\"Adjust by hand\",\"text\":\"The sound is late\",\"at\":\"2026-12-01T10:24:00.000Z\",\"state\":\"done\",\"done\":true,\"approved\":\"2026-12-01T10:50:00.000Z\",\"learned\":{\"what\":\"Cut sound two frames early\",\"scope\":\"film\",\"at\":\"2026-12-01T10:51:00.000Z\"},\"range\":[4,4.6]}"
+        ]
+      }
+    ]
+  },
+  "json": {
+    "command": "notes --json",
+    "exit": 0,
+    "stdout": [
+      "{\"notes\":[{\"id\":\"n1abc\",\"shot\":0,\"shotName\":\"Create freely\",\"text\":\"The cube is too dark\",\"at\":\"2026-12-01T10:00:00.000Z\",\"img\":\"notes/img/n1abc.jpg\",\"state\":\"open\",\"done\":false,\"number\":1,\"type\":\"normal\",\"types\":[],\"recordedTime\":1.2,\"recordedTimecode\":\"0:01\"},{\"id\":\"n2abc\",\"shot\":1,\"shotName\":\"Adjust by hand\",\"text\":\"Slow this move down\",\"at\":\"2026-12-01T10:05:00.000Z\",\"state\":\"check\",\"done\":true,\"fixes\":[{\"what\":\"Eased the move over one second\",\"at\":\"2026-12-01T11:00:00.000Z\",\"rating\":7,\"noAfterReason\":\"motion only\"}],\"number\":2,\"type\":\"normal\",\"types\":[],\"recordedTime\":3.4,\"recordedTimecode\":\"0:03\"},{\"id\":\"n3abc\",\"shot\":1,\"shotName\":\"Adjust by hand\",\"text\":\"Good ending\",\"at\":\"2026-12-01T10:09:00.000Z\",\"state\":\"done\",\"done\":true,\"approved\":\"2026-12-02T09:00:00.000Z\",\"number\":3,\"type\":\"normal\",\"types\":[],\"recordedTime\":5,\"recordedTimecode\":\"0:05\"},{\"id\":\"n4abc\",\"shot\":0,\"shotName\":\"Create freely\",\"text\":\"Which side should the light come from?\",\"at\":\"2026-12-01T10:20:00.000Z\",\"state\":\"check\",\"done\":true,\"fixes\":[{\"what\":\"Left or right?\",\"at\":\"2026-12-01T10:30:00.000Z\",\"ask\":true}],\"number\":4,\"type\":\"normal\",\"types\":[],\"recordedTime\":0.5,\"recordedTimecode\":\"0:00\"},{\"id\":\"n5abc\",\"shot\":0,\"shotName\":\"Create freely\",\"text\":\"Shake is too strong\",\"at\":\"2026-12-01T10:21:00.000Z\",\"state\":\"fixing\",\"done\":false,\"claimedAt\":\"2026-12-01T10:35:00.000Z\",\"number\":5,\"type\":\"normal\",\"types\":[],\"recordedTime\":2,\"recordedTimecode\":\"0:02\",\"elapsedMs\":<int>},{\"id\":\"n6abc\",\"shot\":null,\"text\":\"\",\"at\":\"2026-12-01T10:22:00.000Z\",\"state\":\"open\",\"done\":false,\"purpose\":\"reference\",\"rating\":8,\"topics\":[\"camera\"],\"compareVideo\":{\"path\":\"renders/reference/ref_vs_draft.mp4\",\"category\":\"reference\"},\"number\":6,\"type\":\"normal\",\"types\":[],\"recordedTime\":2.5,\"recordedTimecode\":\"0:02\"},{\"id\":\"n7abc\",\"shot\":1,\"shotName\":\"Adjust by hand\",\"text\":\"Still too fast after the first try, please make it last at least one second longer than now and keep the camera level while it turns\",\"at\":\"2026-12-01T10:23:00.000Z\",\"state\":\"open\",\"done\":false,\"refs\":[\"notes/img/n1abc.jpg\"],\"fixes\":[{\"what\":\"Slowed the turn\",\"at\":\"2026-12-01T10:31:00.000Z\",\"rating\":6,\"after\":\"notes/img/n1abc.jpg\",\"review\":{\"rating\":5,\"at\":\"2026-12-01T10:40:00.000Z\",\"template\":\"smoother-motion\"}}],\"asks\":[{\"text\":\"Review: 5/10. Smooth the movement.\",\"at\":\"2026-12-01T10:40:00.000Z\"}],\"remember\":{\"scope\":\"film\",\"at\":\"2026-12-01T10:41:00.000Z\"},\"number\":7,\"type\":\"normal\",\"types\":[],\"recordedTime\":4,\"recordedTimecode\":\"0:04\"},{\"id\":\"n8abc\",\"shot\":1,\"shotName\":\"Adjust by hand\",\"text\":\"The sound is late\",\"at\":\"2026-12-01T10:24:00.000Z\",\"state\":\"done\",\"done\":true,\"approved\":\"2026-12-01T10:50:00.000Z\",\"learned\":{\"what\":\"Cut sound two frames early\",\"scope\":\"film\",\"at\":\"2026-12-01T10:51:00.000Z\"},\"range\":[4,4.6],\"number\":8,\"type\":\"normal\",\"types\":[],\"recordedTime\":4.4,\"recordedTimecode\":\"0:04\"}],\"total\":8,\"page\":1,\"limit\":15,\"pages\":1,\"nextPage\":null,\"previousPage\":null}"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "done-flag": {
+    "command": "notes --done --json --limit 2",
+    "exit": 0,
+    "stdout": [
+      "{\"notes\":[{\"id\":\"n1abc\",\"shot\":0,\"shotName\":\"Create freely\",\"text\":\"The cube is too dark\",\"at\":\"2026-12-01T10:00:00.000Z\",\"img\":\"notes/img/n1abc.jpg\",\"state\":\"open\",\"done\":false,\"number\":1,\"type\":\"normal\",\"types\":[],\"recordedTime\":1.2,\"recordedTimecode\":\"0:01\"},{\"id\":\"n2abc\",\"shot\":1,\"shotName\":\"Adjust by hand\",\"text\":\"Slow this move down\",\"at\":\"2026-12-01T10:05:00.000Z\",\"state\":\"check\",\"done\":true,\"fixes\":[{\"what\":\"Eased the move over one second\",\"at\":\"2026-12-01T11:00:00.000Z\",\"rating\":7,\"noAfterReason\":\"motion only\"}],\"number\":2,\"type\":\"normal\",\"types\":[],\"recordedTime\":3.4,\"recordedTimecode\":\"0:03\"}],\"total\":8,\"page\":1,\"limit\":2,\"pages\":4,\"nextPage\":2,\"previousPage\":null}"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "type": {
+    "command": "notes --type camera-movement",
+    "exit": 0,
+    "stdout": [
+      "0 notes of 8, oldest first. Film now: local-e7717bf4. Detail: bun run notes ID ...",
+      "Page 1/1, 0 of 0 matching notes",
+      ""
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "type-bad": {
+    "command": "notes --type odd",
+    "exit": 2,
+    "stdout": [],
+    "stderr": [
+      "unknown --type \"odd\": expected normal, sfx, transition, camera-angle, camera-movement, motion-blur, blur, clipping, acting, lighting, emotion, assets-sets (--help for more)"
+    ],
+    "effects": []
+  },
+  "rating": {
+    "command": "notes --rating 8",
+    "exit": 0,
+    "stdout": [
+      "1 note of 8, oldest first. Film now: local-e7717bf4. Detail: bun run notes ID ...",
+      "Page 1/1, 1 of 1 matching note",
+      "",
+      "#6 n6abc 0:02 · written 2026-12-01T10:22:00.000Z [Reference focus, Priority 8/10, compare ref_vs_draft.mp4] ",
+      "",
+      "next: no notes to fix on this page"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "ai-rating": {
+    "command": "notes --ai-rating 7",
+    "exit": 0,
+    "stdout": [
+      "1 note of 8, oldest first. Film now: local-e7717bf4. Detail: bun run notes ID ...",
+      "Page 1/1, 1 of 1 matching note",
+      "",
+      "#2 n2abc 0:03 shot 1 · written 2026-12-01T10:05:00.000Z [AI 7/10, tried 1x, waits for the creator's check] Slow this move down",
+      "  tried: AI 7/10 · Eased the move over one second",
+      "",
+      "next: no notes to fix on this page"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "purpose": {
+    "command": "notes --purpose reference",
+    "exit": 0,
+    "stdout": [
+      "1 note of 8, oldest first. Film now: local-e7717bf4. Detail: bun run notes ID ...",
+      "Page 1/1, 1 of 1 matching note",
+      "",
+      "#6 n6abc 0:02 · written 2026-12-01T10:22:00.000Z [Reference focus, Priority 8/10, compare ref_vs_draft.mp4] ",
+      "",
+      "next: no notes to fix on this page"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "purpose-bad": {
+    "command": "notes --purpose odd",
+    "exit": 2,
+    "stdout": [],
+    "stderr": [
+      "unknown --purpose \"odd\": expected feedback, reference (--help for more)"
+    ],
+    "effects": []
+  },
+  "template": {
+    "command": "notes --ref-template match-movement",
+    "exit": 0,
+    "stdout": [
+      "0 notes of 8, oldest first. Film now: local-e7717bf4. Detail: bun run notes ID ...",
+      "Page 1/1, 0 of 0 matching notes",
+      ""
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "direction": {
+    "command": "notes --ref-direction none",
+    "exit": 0,
+    "stdout": [
+      "8 notes of 8, oldest first. Film now: local-e7717bf4. Detail: bun run notes ID ...",
+      "Page 1/1, 8 of 8 matching notes",
+      "",
+      "#1 n1abc 0:01 shot 0 · written 2026-12-01T10:00:00.000Z The cube is too dark",
+      "#2 n2abc 0:03 shot 1 · written 2026-12-01T10:05:00.000Z [AI 7/10, tried 1x, waits for the creator's check] Slow this move down",
+      "  tried: AI 7/10 · Eased the move over one second",
+      "#3 n3abc 0:05 shot 1 · written 2026-12-01T10:09:00.000Z [done] Good ending",
+      "#4 n4abc 0:00 shot 0 · written 2026-12-01T10:20:00.000Z [asked 1x, waits for the creator's check] Which side should the light come from?",
+      "  you asked: Left or right?",
+      "#5 n5abc 0:02 shot 0 · written 2026-12-01T10:21:00.000Z [fixing · <hours>] Shake is too strong",
+      "#6 n6abc 0:02 · written 2026-12-01T10:22:00.000Z [Reference focus, Priority 8/10, compare ref_vs_draft.mp4] ",
+      "#7 n7abc 0:04 shot 1 · written 2026-12-01T10:23:00.000Z [AI 6/10, Last review 5/10, 1 reference picture, tried 1x, creator answered 1x, remember, back to you] Still too fast after the first try, please make it last at least one second longer than now and keep the camera level while it turns",
+      "  tried: AI 6/10 · Slowed the turn",
+      "  creator answered: Review: 5/10. Smooth the movement.",
+      "#8 n8abc 0:04 shot 1 · written 2026-12-01T10:24:00.000Z [done] The sound is late",
+      "  learned (this film): Cut sound two frames early",
+      "",
+      "The creator asked you to remember these: keep it as a rule that outlives this chat: in code where you can (a default, or a check that fails); else, for every film, in ../../lessons/<topic>.md (nested subfolders ok, letters/digits/-/_ only; topics now: General-rules; a rule joins its topic's file, a new file only for a new topic; to help Jev match it in headings mode, use a descriptive path, a \"when:\" frontmatter line naming the relevant notes, and a heading that states each rule with the details below); a this-film rule in this film's src, beside what it rules, or in lessons/<topic>.md (nested subfolders ok, letters/digits/-/_ only; this film's topics now: spec-lesson; same frontmatter/heading format); then bun run note learned <note-id> \"the rule, where\" bun run note learned ID \"the rule, where\"",
+      "#7 (this film)",
+      "",
+      "next: bun run notes n1abc (#1 in full: where they tapped, the words, what was tried, and the matching lesson file names + headings — read those lesson files directly for full details)"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "video": {
+    "command": "notes --video renders/reference/ref_vs_draft.mp4",
+    "exit": 0,
+    "stdout": [
+      "1 note of 8, oldest first. Film now: local-e7717bf4. Detail: bun run notes ID ...",
+      "Page 1/1, 1 of 1 matching note",
+      "",
+      "#6 n6abc 0:02 · written 2026-12-01T10:22:00.000Z [Reference focus, Priority 8/10, compare ref_vs_draft.mp4] ",
+      "",
+      "next: no notes to fix on this page"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "review-rating": {
+    "command": "notes --review-rating 5",
+    "exit": 0,
+    "stdout": [
+      "1 note of 8, oldest first. Film now: local-e7717bf4. Detail: bun run notes ID ...",
+      "Page 1/1, 1 of 1 matching note",
+      "",
+      "#7 n7abc 0:04 shot 1 · written 2026-12-01T10:23:00.000Z [AI 6/10, Last review 5/10, 1 reference picture, tried 1x, creator answered 1x, remember, back to you] Still too fast after the first try, please make it last at least one second longer than now and keep the camera level while it turns",
+      "  tried: AI 6/10 · Slowed the turn",
+      "  creator answered: Review: 5/10. Smooth the movement.",
+      "",
+      "The creator asked you to remember these: keep it as a rule that outlives this chat: in code where you can (a default, or a check that fails); else, for every film, in ../../lessons/<topic>.md (nested subfolders ok, letters/digits/-/_ only; topics now: General-rules; a rule joins its topic's file, a new file only for a new topic; to help Jev match it in headings mode, use a descriptive path, a \"when:\" frontmatter line naming the relevant notes, and a heading that states each rule with the details below); a this-film rule in this film's src, beside what it rules, or in lessons/<topic>.md (nested subfolders ok, letters/digits/-/_ only; this film's topics now: spec-lesson; same frontmatter/heading format); then bun run note learned <note-id> \"the rule, where\" bun run note learned ID \"the rule, where\"",
+      "#7 (this film)",
+      "",
+      "next: bun run notes n7abc (#7 in full: where they tapped, the words, what was tried, and the matching lesson file names + headings — read those lesson files directly for full details)"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "key-action": {
+    "command": "notes --key-action no --limit 1",
+    "exit": 0,
+    "stdout": [
+      "8 notes of 8, oldest first. Film now: local-e7717bf4. Detail: bun run notes ID ...",
+      "Page 1/8, 1 of 8 matching notes",
+      "",
+      "#1 n1abc 0:01 shot 0 · written 2026-12-01T10:00:00.000Z The cube is too dark",
+      "Next page: bun run notes --key-action no --limit 1 --page 2",
+      "",
+      "next: bun run notes n1abc (#1 in full: where they tapped, the words, what was tried, and the matching lesson file names + headings — read those lesson files directly for full details)"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "fixing": {
+    "command": "notes --state fixing --limit 1 --json",
+    "exit": 0,
+    "stdout": [
+      "{\"notes\":[{\"id\":\"n5abc\",\"shot\":0,\"shotName\":\"Create freely\",\"text\":\"Shake is too strong\",\"at\":\"2026-12-01T10:21:00.000Z\",\"state\":\"fixing\",\"done\":false,\"claimedAt\":\"2026-12-01T10:35:00.000Z\",\"number\":5,\"type\":\"normal\",\"types\":[],\"recordedTime\":2,\"recordedTimecode\":\"0:02\",\"elapsedMs\":<int>}],\"total\":1,\"page\":1,\"limit\":1,\"pages\":1,\"nextPage\":null,\"previousPage\":null}"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "check": {
+    "command": "notes --state check",
+    "exit": 0,
+    "stdout": [
+      "2 notes of 8, oldest first. Film now: local-e7717bf4. Detail: bun run notes ID ...",
+      "Page 1/1, 2 of 2 matching notes",
+      "",
+      "#2 n2abc 0:03 shot 1 · written 2026-12-01T10:05:00.000Z [AI 7/10, tried 1x, waits for the creator's check] Slow this move down",
+      "  tried: AI 7/10 · Eased the move over one second",
+      "#4 n4abc 0:00 shot 0 · written 2026-12-01T10:20:00.000Z [asked 1x, waits for the creator's check] Which side should the light come from?",
+      "  you asked: Left or right?",
+      "",
+      "next: no notes to fix on this page"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "claimed": {
+    "command": "notes --state claimed",
+    "exit": 0,
+    "stdout": [
+      "1 note of 8, oldest first. Film now: local-e7717bf4. Detail: bun run notes ID ...",
+      "Page 1/1, 1 of 1 matching note",
+      "",
+      "#5 n5abc 0:02 shot 0 · written 2026-12-01T10:21:00.000Z [fixing · <hours>] Shake is too strong",
+      "",
+      "next: bun run notes n5abc (#5 in full: where they tapped, the words, what was tried, and the matching lesson file names + headings — read those lesson files directly for full details)"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "from-to": {
+    "command": "notes --from 0:01 --to 2.5",
+    "exit": 0,
+    "stdout": [
+      "3 notes of 8, oldest first. Film now: local-e7717bf4. Detail: bun run notes ID ...",
+      "Page 1/1, 3 of 3 matching notes",
+      "",
+      "#1 n1abc 0:01 shot 0 · written 2026-12-01T10:00:00.000Z The cube is too dark",
+      "#5 n5abc 0:02 shot 0 · written 2026-12-01T10:21:00.000Z [fixing · <hours>] Shake is too strong",
+      "#6 n6abc 0:02 · written 2026-12-01T10:22:00.000Z [Reference focus, Priority 8/10, compare ref_vs_draft.mp4] ",
+      "",
+      "next: bun run notes n1abc (#1 in full: where they tapped, the words, what was tried, and the matching lesson file names + headings — read those lesson files directly for full details)"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "near": {
+    "command": "notes --near 4 --within 0.5",
+    "exit": 0,
+    "stdout": [
+      "2 notes of 8, oldest first. Film now: local-e7717bf4. Detail: bun run notes ID ...",
+      "Page 1/1, 2 of 2 matching notes",
+      "",
+      "#7 n7abc 0:04 shot 1 · written 2026-12-01T10:23:00.000Z [AI 6/10, Last review 5/10, 1 reference picture, tried 1x, creator answered 1x, remember, back to you] Still too fast after the first try, please make it last at least one second longer than now and keep the camera level while it turns",
+      "  tried: AI 6/10 · Slowed the turn",
+      "  creator answered: Review: 5/10. Smooth the movement.",
+      "#8 n8abc 0:04 shot 1 · written 2026-12-01T10:24:00.000Z [done] The sound is late",
+      "  learned (this film): Cut sound two frames early",
+      "",
+      "The creator asked you to remember these: keep it as a rule that outlives this chat: in code where you can (a default, or a check that fails); else, for every film, in ../../lessons/<topic>.md (nested subfolders ok, letters/digits/-/_ only; topics now: General-rules; a rule joins its topic's file, a new file only for a new topic; to help Jev match it in headings mode, use a descriptive path, a \"when:\" frontmatter line naming the relevant notes, and a heading that states each rule with the details below); a this-film rule in this film's src, beside what it rules, or in lessons/<topic>.md (nested subfolders ok, letters/digits/-/_ only; this film's topics now: spec-lesson; same frontmatter/heading format); then bun run note learned <note-id> \"the rule, where\" bun run note learned ID \"the rule, where\"",
+      "#7 (this film)",
+      "",
+      "next: bun run notes n7abc (#7 in full: where they tapped, the words, what was tried, and the matching lesson file names + headings — read those lesson files directly for full details)"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "since": {
+    "command": "notes --since 2026-12-01T10:21:00Z --until 2026-12-02",
+    "exit": 0,
+    "stdout": [
+      "4 notes of 8, oldest first. Film now: local-e7717bf4. Detail: bun run notes ID ...",
+      "Page 1/1, 4 of 4 matching notes",
+      "",
+      "#5 n5abc 0:02 shot 0 · written 2026-12-01T10:21:00.000Z [fixing · <hours>] Shake is too strong",
+      "#6 n6abc 0:02 · written 2026-12-01T10:22:00.000Z [Reference focus, Priority 8/10, compare ref_vs_draft.mp4] ",
+      "#7 n7abc 0:04 shot 1 · written 2026-12-01T10:23:00.000Z [AI 6/10, Last review 5/10, 1 reference picture, tried 1x, creator answered 1x, remember, back to you] Still too fast after the first try, please make it last at least one second longer than now and keep the camera level while it turns",
+      "  tried: AI 6/10 · Slowed the turn",
+      "  creator answered: Review: 5/10. Smooth the movement.",
+      "#8 n8abc 0:04 shot 1 · written 2026-12-01T10:24:00.000Z [done] The sound is late",
+      "  learned (this film): Cut sound two frames early",
+      "",
+      "The creator asked you to remember these: keep it as a rule that outlives this chat: in code where you can (a default, or a check that fails); else, for every film, in ../../lessons/<topic>.md (nested subfolders ok, letters/digits/-/_ only; topics now: General-rules; a rule joins its topic's file, a new file only for a new topic; to help Jev match it in headings mode, use a descriptive path, a \"when:\" frontmatter line naming the relevant notes, and a heading that states each rule with the details below); a this-film rule in this film's src, beside what it rules, or in lessons/<topic>.md (nested subfolders ok, letters/digits/-/_ only; this film's topics now: spec-lesson; same frontmatter/heading format); then bun run note learned <note-id> \"the rule, where\" bun run note learned ID \"the rule, where\"",
+      "#7 (this film)",
+      "",
+      "next: bun run notes n5abc (#5 in full: where they tapped, the words, what was tried, and the matching lesson file names + headings — read those lesson files directly for full details)"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "since-bad": {
+    "command": "notes --since soon",
+    "exit": 2,
+    "stdout": [],
+    "stderr": [
+      "--since takes YYYY-MM-DD or an ISO timestamp with timezone, got \"soon\" (--help for more)"
+    ],
+    "effects": []
+  },
+  "sort-film": {
+    "command": "notes --sort film --limit 2",
+    "exit": 0,
+    "stdout": [
+      "8 notes of 8, earliest recorded second first. Film now: local-e7717bf4. Detail: bun run notes ID ...",
+      "Page 1/4, 2 of 8 matching notes",
+      "",
+      "#4 n4abc 0:00 shot 0 · written 2026-12-01T10:20:00.000Z [asked 1x, waits for the creator's check] Which side should the light come from?",
+      "  you asked: Left or right?",
+      "#1 n1abc 0:01 shot 0 · written 2026-12-01T10:00:00.000Z The cube is too dark",
+      "Next page: bun run notes --sort film --limit 2 --page 2",
+      "",
+      "next: bun run notes n1abc (#1 in full: where they tapped, the words, what was tried, and the matching lesson file names + headings — read those lesson files directly for full details)"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "sort-back": {
+    "command": "notes --sort back --limit 2",
+    "exit": 0,
+    "stdout": [
+      "8 notes of 8, back-to-you first, then order written. Film now: local-e7717bf4. Detail: bun run notes ID ...",
+      "Page 1/4, 2 of 8 matching notes",
+      "",
+      "#7 n7abc 0:04 shot 1 · written 2026-12-01T10:23:00.000Z [AI 6/10, Last review 5/10, 1 reference picture, tried 1x, creator answered 1x, remember, back to you] Still too fast after the first try, please make it last at least one second longer than now and keep the camera level while it turns",
+      "  tried: AI 6/10 · Slowed the turn",
+      "  creator answered: Review: 5/10. Smooth the movement.",
+      "#5 n5abc 0:02 shot 0 · written 2026-12-01T10:21:00.000Z [fixing · <hours>] Shake is too strong",
+      "Next page: bun run notes --sort back --limit 2 --page 2",
+      "",
+      "The creator asked you to remember these: keep it as a rule that outlives this chat: in code where you can (a default, or a check that fails); else, for every film, in ../../lessons/<topic>.md (nested subfolders ok, letters/digits/-/_ only; topics now: General-rules; a rule joins its topic's file, a new file only for a new topic; to help Jev match it in headings mode, use a descriptive path, a \"when:\" frontmatter line naming the relevant notes, and a heading that states each rule with the details below); a this-film rule in this film's src, beside what it rules, or in lessons/<topic>.md (nested subfolders ok, letters/digits/-/_ only; this film's topics now: spec-lesson; same frontmatter/heading format); then bun run note learned <note-id> \"the rule, where\" bun run note learned ID \"the rule, where\"",
+      "#7 (this film)",
+      "",
+      "next: bun run notes n7abc (#7 in full: where they tapped, the words, what was tried, and the matching lesson file names + headings — read those lesson files directly for full details)"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "sort-bad": {
+    "command": "notes --sort odd",
+    "exit": 2,
+    "stdout": [],
+    "stderr": [
+      "unknown --sort \"odd\": expected written, back, film, film-reverse, newest (--help for more)"
+    ],
+    "effects": []
+  },
+  "cam": {
+    "command": "notes n1abc --cam --no-lessons",
+    "exit": 0,
+    "stdout": [
+      "",
+      "## #1 n1abc 0:01 shot 0: Create freely",
+      "NOTE: The cube is too dark",
+      "tap: none (note button), about the moment as a whole",
+      "written at 2026-12-01T10:00:00Z",
+      "frame: <film>/notes/img/n1abc.jpg",
+      "",
+      "next: bun run note claim n1abc before working. bun run at n1abc locates the feedback."
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "wait-bad": {
+    "command": "notes --wait 99",
+    "exit": 2,
+    "stdout": [],
+    "stderr": [
+      "--wait takes a number from 0.1 to 60, got \"99\""
+    ],
+    "effects": []
+  },
+  "list-alias": {
+    "command": "note list --state open",
+    "exit": 0,
+    "stdout": [
+      "3 notes of 8, oldest first. Film now: local-e7717bf4. Detail: bun run notes ID ...",
+      "Page 1/1, 3 of 3 matching notes",
+      "",
+      "#1 n1abc 0:01 shot 0 · written 2026-12-01T10:00:00.000Z The cube is too dark",
+      "#6 n6abc 0:02 · written 2026-12-01T10:22:00.000Z [Reference focus, Priority 8/10, compare ref_vs_draft.mp4] ",
+      "#7 n7abc 0:04 shot 1 · written 2026-12-01T10:23:00.000Z [AI 6/10, Last review 5/10, 1 reference picture, tried 1x, creator answered 1x, remember, back to you] Still too fast after the first try, please make it last at least one second longer than now and keep the camera level while it turns",
+      "  tried: AI 6/10 · Slowed the turn",
+      "  creator answered: Review: 5/10. Smooth the movement.",
+      "",
+      "The creator asked you to remember these: keep it as a rule that outlives this chat: in code where you can (a default, or a check that fails); else, for every film, in ../../lessons/<topic>.md (nested subfolders ok, letters/digits/-/_ only; topics now: General-rules; a rule joins its topic's file, a new file only for a new topic; to help Jev match it in headings mode, use a descriptive path, a \"when:\" frontmatter line naming the relevant notes, and a heading that states each rule with the details below); a this-film rule in this film's src, beside what it rules, or in lessons/<topic>.md (nested subfolders ok, letters/digits/-/_ only; this film's topics now: spec-lesson; same frontmatter/heading format); then bun run note learned <note-id> \"the rule, where\" bun run note learned ID \"the rule, where\"",
+      "#7 (this film)",
+      "",
+      "next: bun run notes n1abc (#1 in full: where they tapped, the words, what was tried, and the matching lesson file names + headings — read those lesson files directly for full details)"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "ask-cam": {
+    "command": "note ask n1abc Like this? --cam 1,2,3,0,0,0,40 --t 0:01",
+    "exit": 0,
+    "stdout": [
+      "#1 n1abc \"The cube is too dark\": your question waits for the creator's answer (written to notes/notes.jsonl); it comes back in bun run notes with it"
+    ],
+    "stderr": [],
+    "effects": [
+      {
+        "path": "film/notes/notes.jsonl",
+        "change": "changed",
+        "content": [
+          "{\"id\":\"n1abc\",\"t\":1.2,\"time\":\"0:01\",\"shot\":0,\"shotName\":\"Create freely\",\"text\":\"The cube is too dark\",\"at\":\"2026-12-01T10:00:00.000Z\",\"img\":\"notes/img/n1abc.jpg\",\"state\":\"check\",\"done\":true,\"fixes\":[{\"what\":\"Like this?\",\"at\":\"<now-iso>\",\"checkpoint\":\"local-e7717bf4\",\"ask\":true,\"t\":1,\"cam\":{\"p\":[1,2,3],\"l\":[0,0,0],\"fov\":40}}]}",
+          "{\"id\":\"n2abc\",\"t\":3.4,\"time\":\"0:03\",\"shot\":1,\"shotName\":\"Adjust by hand\",\"text\":\"Slow this move down\",\"at\":\"2026-12-01T10:05:00.000Z\",\"state\":\"check\",\"done\":true,\"fixes\":[{\"what\":\"Eased the move over one second\",\"at\":\"2026-12-01T11:00:00.000Z\",\"rating\":7,\"noAfterReason\":\"motion only\"}]}",
+          "{\"id\":\"n3abc\",\"t\":5,\"time\":\"0:05\",\"shot\":1,\"shotName\":\"Adjust by hand\",\"text\":\"Good ending\",\"at\":\"2026-12-01T10:09:00.000Z\",\"state\":\"done\",\"done\":true,\"approved\":\"2026-12-02T09:00:00.000Z\"}",
+          "{\"id\":\"n4abc\",\"t\":0.5,\"time\":\"0:00\",\"shot\":0,\"shotName\":\"Create freely\",\"text\":\"Which side should the light come from?\",\"at\":\"2026-12-01T10:20:00.000Z\",\"state\":\"check\",\"done\":true,\"fixes\":[{\"what\":\"Left or right?\",\"at\":\"2026-12-01T10:30:00.000Z\",\"ask\":true}]}",
+          "{\"id\":\"n5abc\",\"t\":2,\"time\":\"0:02\",\"shot\":0,\"shotName\":\"Create freely\",\"text\":\"Shake is too strong\",\"at\":\"2026-12-01T10:21:00.000Z\",\"state\":\"fixing\",\"done\":false,\"claimedAt\":\"2026-12-01T10:35:00.000Z\"}",
+          "{\"id\":\"n6abc\",\"t\":2.5,\"time\":\"0:02\",\"shot\":0,\"shotName\":\"Create freely\",\"text\":\"\",\"at\":\"2026-12-01T10:22:00.000Z\",\"state\":\"open\",\"done\":false,\"purpose\":\"reference\",\"rating\":8,\"topics\":[\"camera\"],\"compareVideo\":{\"path\":\"renders/reference/ref_vs_draft.mp4\",\"category\":\"reference\"}}",
+          "{\"id\":\"n7abc\",\"t\":4,\"time\":\"0:04\",\"shot\":1,\"shotName\":\"Adjust by hand\",\"text\":\"Still too fast after the first try, please make it last at least one second longer than now and keep the camera level while it turns\",\"at\":\"2026-12-01T10:23:00.000Z\",\"state\":\"open\",\"done\":false,\"refs\":[\"notes/img/n1abc.jpg\"],\"fixes\":[{\"what\":\"Slowed the turn\",\"at\":\"2026-12-01T10:31:00.000Z\",\"rating\":6,\"after\":\"notes/img/n1abc.jpg\",\"review\":{\"rating\":5,\"at\":\"2026-12-01T10:40:00.000Z\",\"template\":\"smoother-motion\"}}],\"asks\":[{\"text\":\"Review: 5/10. Smooth the movement.\",\"at\":\"2026-12-01T10:40:00.000Z\"}],\"remember\":{\"scope\":\"film\",\"at\":\"2026-12-01T10:41:00.000Z\"}}",
+          "{\"id\":\"n8abc\",\"t\":4.4,\"time\":\"0:04\",\"shot\":1,\"shotName\":\"Adjust by hand\",\"text\":\"The sound is late\",\"at\":\"2026-12-01T10:24:00.000Z\",\"state\":\"done\",\"done\":true,\"approved\":\"2026-12-01T10:50:00.000Z\",\"learned\":{\"what\":\"Cut sound two frames early\",\"scope\":\"film\",\"at\":\"2026-12-01T10:51:00.000Z\"},\"range\":[4,4.6]}"
+        ]
+      },
+      {
+        "path": "film/renders/notes_backup/notes-<now-iso-dashed>.jsonl",
+        "change": "created",
+        "content": [
+          "{\"id\":\"n1abc\",\"t\":1.2,\"time\":\"0:01\",\"shot\":0,\"shotName\":\"Create freely\",\"text\":\"The cube is too dark\",\"at\":\"2026-12-01T10:00:00.000Z\",\"img\":\"notes/img/n1abc.jpg\",\"state\":\"open\",\"done\":false}",
+          "{\"id\":\"n2abc\",\"t\":3.4,\"time\":\"0:03\",\"shot\":1,\"shotName\":\"Adjust by hand\",\"text\":\"Slow this move down\",\"at\":\"2026-12-01T10:05:00.000Z\",\"state\":\"check\",\"done\":true,\"fixes\":[{\"what\":\"Eased the move over one second\",\"at\":\"2026-12-01T11:00:00.000Z\",\"rating\":7,\"noAfterReason\":\"motion only\"}]}",
+          "{\"id\":\"n3abc\",\"t\":5,\"time\":\"0:05\",\"shot\":1,\"shotName\":\"Adjust by hand\",\"text\":\"Good ending\",\"at\":\"2026-12-01T10:09:00.000Z\",\"state\":\"done\",\"done\":true,\"approved\":\"2026-12-02T09:00:00.000Z\"}",
+          "{\"id\":\"n4abc\",\"t\":0.5,\"time\":\"0:00\",\"shot\":0,\"shotName\":\"Create freely\",\"text\":\"Which side should the light come from?\",\"at\":\"2026-12-01T10:20:00.000Z\",\"state\":\"check\",\"done\":true,\"fixes\":[{\"what\":\"Left or right?\",\"at\":\"2026-12-01T10:30:00.000Z\",\"ask\":true}]}",
+          "{\"id\":\"n5abc\",\"t\":2,\"time\":\"0:02\",\"shot\":0,\"shotName\":\"Create freely\",\"text\":\"Shake is too strong\",\"at\":\"2026-12-01T10:21:00.000Z\",\"state\":\"fixing\",\"done\":false,\"claimedAt\":\"2026-12-01T10:35:00.000Z\"}",
+          "{\"id\":\"n6abc\",\"t\":2.5,\"time\":\"0:02\",\"shot\":0,\"shotName\":\"Create freely\",\"text\":\"\",\"at\":\"2026-12-01T10:22:00.000Z\",\"state\":\"open\",\"done\":false,\"purpose\":\"reference\",\"rating\":8,\"topics\":[\"camera\"],\"compareVideo\":{\"path\":\"renders/reference/ref_vs_draft.mp4\",\"category\":\"reference\"}}",
+          "{\"id\":\"n7abc\",\"t\":4,\"time\":\"0:04\",\"shot\":1,\"shotName\":\"Adjust by hand\",\"text\":\"Still too fast after the first try, please make it last at least one second longer than now and keep the camera level while it turns\",\"at\":\"2026-12-01T10:23:00.000Z\",\"state\":\"open\",\"done\":false,\"refs\":[\"notes/img/n1abc.jpg\"],\"fixes\":[{\"what\":\"Slowed the turn\",\"at\":\"2026-12-01T10:31:00.000Z\",\"rating\":6,\"after\":\"notes/img/n1abc.jpg\",\"review\":{\"rating\":5,\"at\":\"2026-12-01T10:40:00.000Z\",\"template\":\"smoother-motion\"}}],\"asks\":[{\"text\":\"Review: 5/10. Smooth the movement.\",\"at\":\"2026-12-01T10:40:00.000Z\"}],\"remember\":{\"scope\":\"film\",\"at\":\"2026-12-01T10:41:00.000Z\"}}",
+          "{\"id\":\"n8abc\",\"t\":4.4,\"time\":\"0:04\",\"shot\":1,\"shotName\":\"Adjust by hand\",\"text\":\"The sound is late\",\"at\":\"2026-12-01T10:24:00.000Z\",\"state\":\"done\",\"done\":true,\"approved\":\"2026-12-01T10:50:00.000Z\",\"learned\":{\"what\":\"Cut sound two frames early\",\"scope\":\"film\",\"at\":\"2026-12-01T10:51:00.000Z\"},\"range\":[4,4.6]}"
+        ]
+      }
+    ]
+  },
+  "done-cam": {
+    "command": "note done n7abc --rating 9 --after assets/public/img/card.png --cam 1,2,3,0,0,0 --t 2.5",
+    "exit": 2,
+    "stdout": [],
+    "stderr": [
+      "claim this note first (bun run note claim ID)"
+    ],
+    "effects": []
+  },
+  "done-amend": {
+    "command": "note done n7abc --rating 7 --amend --no-after sound only",
+    "exit": 2,
+    "stdout": [],
+    "stderr": [
+      "only a fix waiting for the creator's check can be amended"
+    ],
+    "effects": []
+  },
+  "edit-cam": {
+    "command": "note edit n7abc --cam 1,2,3,0,0,0 Closer",
+    "exit": 2,
+    "stdout": [],
+    "stderr": [
+      "only a fix waiting for the creator's check can be amended"
+    ],
+    "effects": []
+  },
+  "edit-t": {
+    "command": "note edit n7abc --t 3 Later",
+    "exit": 2,
+    "stdout": [],
+    "stderr": [
+      "only a fix waiting for the creator's check can be amended"
+    ],
+    "effects": []
+  }
+}

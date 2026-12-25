@@ -46,4 +46,19 @@ Blood 0.0.22 on Windows 11, from Git Bash. One entry per problem, newest last.
 
 - Code: `std.sys.write_text(path, text)` into a folder another program watches
 - Seen: the studio reported `Changed the code: src/timeline/.cam.json.blood-tmp-42796-…`
-- Instead: `std.sys.Fs.write(path, std.bytes.of_str(text))`. Worth knowing for the port: its own atomic writes must use the temp names the watchers ignore.
+- `std.sys.Fs.write` goes through the same temporary file, and nothing in its doc comment says so.
+- Instead: `Fs.open(path, OpenHow.Truncate)` and `write_all`. Worth knowing for the port: its own atomic writes must use the temp names the watchers ignore.
+
+## Small things that cost a round of `blood check` each
+
+- `std.cmp.max(a, b)` is unknown; it is `std.num.max`. The error doesn't name the other module.
+- `Option ?? Option` is refused; the right side must be a plain value, so a chain needs `a ?? b ?? .Null`.
+- `"\$x"` is refused (the hint is good: `$$`), which makes embedded PowerShell or shell text hard to paste.
+- A struct with `Option` fields decodes from JSON with them missing, but a literal must name every one unless each says `= .None`.
+- A closure can't take a `mut` parameter, so a helper that writes to a builder must be a top-level `fn`.
+
+## Building over a running program
+
+- Command: `blood build -o player.exe` while `player.exe` runs
+- Output: `errno 13`
+- Instead: build to another name and move it. A line saying the output file is in use would explain it.

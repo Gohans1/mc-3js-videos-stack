@@ -1,0 +1,31 @@
+/// Stands in for `netstat` and `tailscale` on PATH while a studio is recorded. The studio asks them which other
+/// studios run on this computer and then calls each one, so without this a recording would touch other people's work.
+/// `netstat -ano` shows the real list, cut down to the ports in SPEC_PORTS. Everything else answers as an empty tailnet.
+namespace standin
+
+priv fn say(text: str) needs { std.sys.Stdio } {
+    std.sys.Stdio.write_out(std.bytes.of_str(text)) catch { _ => {} }
+}
+
+priv fn listed(line: str, ports: Vec<str>) -> bool {
+    for i in 0..ports.len() { if line.contains(":${ports[i]} ") { return true } }
+    false
+}
+
+pub fn main() needs { std.sys.Env, std.sys.Stdio, std.sys.Process } {
+    let args = std.os.args()
+    if args.len() == 0 || args[args.len() - 1] != "-ano" {
+        say("{}\n")
+        return
+    }
+    let ports = (std.sys.Env.var("SPEC_PORTS") ?? "").split(",")
+    let cmd = std.sys.command("C:/Windows/System32/netstat.exe")
+    cmd.args = ["-ano"]
+    let options = std.sys.SpawnOptions {
+        stdin: std.sys.StdinMode.Null, stdout: std.sys.Stream.Capture, stderr: std.sys.Stream.Capture,
+        own_group: false, reset_sigpipe: false, detached: false,
+    }
+    let done = try { std.sys.IoChild.close(std.sys.spawn_io(cmd, options)?)? } catch { _ => return }
+    let lines = done.stdout.split("\n")
+    for i in 0..lines.len() { if listed(lines[i], ports) { say("${lines[i]}\n") } }
+}

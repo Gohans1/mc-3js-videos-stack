@@ -3,7 +3,7 @@
   "server": "full",
   "about": "Reading and writing every timeline: accepted, stale, refused and malformed writes, and the files they leave.",
   "steps": [
-    {"id": "hello", "listen": "/api/events", "events": {"quiet_ms": 1500}},
+    {"id": "hello", "listen": "/api/events", "events": {"quiet_ms": 1500, "skip": ["history"]}},
     {"id": "cam-read", "request": {"path": "/api/cam"}},
     {"id": "cam-write", "request": {"method": "POST", "path": "/api/cam", "json": {"base": "{{cam-read:body/version}}", "data": [{"t": 0, "p": [4, 2, 5], "l": [0, 0, 0], "fov": 45, "id": "cam-a"}, {"t": 2.5, "p": [1, 2, 6], "l": [0, 0.2, 0], "fov": 35, "id": "cam-b", "cut": true}]}}},
     {"id": "cam-write-stale", "request": {"method": "POST", "path": "/api/cam", "json": {"base": "stale", "data": [{"t": 0, "p": [4, 2, 5], "l": [0, 0, 0], "fov": 45, "id": "cam-a"}, {"t": 2.5, "p": [1, 2, 6], "l": [0, 0.2, 0], "fov": 35, "id": "cam-b", "cut": true}]}}},
@@ -35,13 +35,13 @@
     {"id": "lights-write-shapeless", "request": {"method": "POST", "path": "/api/lights", "json": {"data": "{{!lights-read:body/data}}"}}},
     {"id": "lights-after", "request": {"path": "/api/lights"}},
     {"id": "timing-read", "request": {"path": "/api/timing"}},
-    {"id": "timing-write", "request": {"method": "POST", "path": "/api/timing", "json": {"base": "{{timing-read:body/version}}", "data": {}}}},
+    {"id": "timing-write", "settle_ms": 5000, "request": {"method": "POST", "path": "/api/timing", "json": {"base": "{{timing-read:body/version}}", "data": {}}}},
     {"id": "timing-write-stale", "request": {"method": "POST", "path": "/api/timing", "json": {"base": "stale", "data": {}}}},
     {"id": "timing-write-bad", "request": {"method": "POST", "path": "/api/timing", "json": {"base": "{{timing-write:body/version}}", "data": {"speed": "fast"}}}},
     {"id": "timing-write-shapeless", "request": {"method": "POST", "path": "/api/timing", "json": {"data": {}}}},
     {"id": "timing-after", "request": {"path": "/api/timing"}},
     {"id": "sound-read", "request": {"path": "/api/sound"}},
-    {"id": "sound-write", "request": {"method": "POST", "path": "/api/sound", "json": {"base": "{{sound-read:body/version}}", "data": {"narration": "narration", "voice": true, "voiceGain": -1, "beds": [], "sfx": [{"name": "tick", "at": 2, "gain": -3, "id": "sfx-tick"}], "lufs": -14, "drive": 3}}}},
+    {"id": "sound-write", "settle_ms": 5000, "request": {"method": "POST", "path": "/api/sound", "json": {"base": "{{sound-read:body/version}}", "data": {"narration": "narration", "voice": true, "voiceGain": -1, "beds": [], "sfx": [{"name": "tick", "at": 2, "gain": -3, "id": "sfx-tick"}], "lufs": -14, "drive": 3}}}},
     {"id": "sound-write-stale", "request": {"method": "POST", "path": "/api/sound", "json": {"base": "stale", "data": {"narration": "narration", "voice": true, "voiceGain": -1, "beds": [], "sfx": [{"name": "tick", "at": 2, "gain": -3, "id": "sfx-tick"}], "lufs": -14, "drive": 3}}}},
     {"id": "sound-write-bad", "request": {"method": "POST", "path": "/api/sound", "json": {"base": "{{sound-write:body/version}}", "data": {"sfx": [{"name": 5}]}}}},
     {"id": "sound-write-shapeless", "request": {"method": "POST", "path": "/api/sound", "json": {"data": {"narration": "narration", "voice": true, "voiceGain": -1, "beds": [], "sfx": [{"name": "tick", "at": 2, "gain": -3, "id": "sfx-tick"}], "lufs": -14, "drive": 3}}}},
@@ -59,7 +59,7 @@
     {"id": "openfilm-write-shapeless", "request": {"method": "POST", "path": "/api/openfilm", "json": {"data": {"items": []}}}},
     {"id": "openfilm-after", "request": {"path": "/api/openfilm"}},
     {"id": "keys-missing", "request": {"method": "POST", "path": "/api/keys/7", "json": {"base": "x", "data": []}}},
-    {"id": "heard", "events": {"quiet_ms": 1500, "any_order": true}},
+    {"id": "heard", "events": {"quiet_ms": 1500, "any_order": true, "skip": ["history"]}},
     {"id": "voice-edits", "request": {"path": "/api/edit.json"}}
   ]
 }

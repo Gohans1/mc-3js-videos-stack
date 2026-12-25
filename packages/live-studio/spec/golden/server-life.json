@@ -1,0 +1,225 @@
+{
+  "status-none": {
+    "command": "full --status",
+    "exit": 1,
+    "stdout": [
+      "studio is not running (<film>)"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "stop-none": {
+    "command": "full --stop",
+    "exit": 0,
+    "stdout": [
+      "studio is not running"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "lite-status-none": {
+    "command": "lite --status",
+    "exit": 1,
+    "stdout": [
+      "studio:lite is not running (<film>)"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "lite-stop-none": {
+    "command": "lite --stop",
+    "exit": 0,
+    "stdout": [
+      "studio:lite is not running"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "port-bad": {
+    "command": "full abc",
+    "exit": 2,
+    "stdout": [],
+    "stderr": [
+      "one word too many: abc (it takes no words; options: --lan, --detach, --stop, --status) (--help for everything)"
+    ],
+    "effects": []
+  },
+  "start": {
+    "command": "full --detach",
+    "exit": 0,
+    "stdout": [
+      "live at http://localhost:<full port>",
+      "creator's link: https://spec-pc.tail0000.ts.net:8443",
+      "pid: <int>",
+      "log: <film>\\renders\\live\\studio.log"
+    ],
+    "stderr": []
+  },
+  "status": {
+    "command": "full --status",
+    "exit": 0,
+    "stdout": [
+      "studio running at http://localhost:<full port>",
+      "pid: unknown (lockfile missing)",
+      "project: <film>",
+      "log: <film>\\renders\\live\\studio.log"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "start-again": {
+    "command": "full --detach",
+    "exit": 0,
+    "stdout": [
+      "studio already running at http://localhost:<full port>",
+      "creator's link: https://spec-pc.tail0000.ts.net:8443",
+      "pid: <int>",
+      "log: <film>\\renders\\live\\studio.log"
+    ],
+    "stderr": []
+  },
+  "state": {
+    "files": {
+      "film/renders/live/studio.json": [
+        "{\"port\":<full port>,\"project\":\"E:\\\\mc-webgpu\\\\scratch\\\\live-studio-spec\\\\original\\\\films\\\\spec-film\",\"pid\":<int>,\"tailscale\":[\"https://spec-pc.tail0000.ts.net:8443\"],\"openedTailscalePorts\":[8443]}",
+        "<no newline at the end>"
+      ],
+      "tailscale/calls.log": [
+        "serve status --json",
+        "status --json",
+        "serve --bg --https=8443 http://127.0.0.1:<full port>",
+        "serve status --json"
+      ],
+      "tailscale/routes.json": [
+        "{\"TCP\":{\"8443\":{\"HTTPS\":true}},\"Web\":{\"spec-pc.tail0000.ts.net:8443\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:<full port>\"}}}}}",
+        "<no newline at the end>"
+      ]
+    }
+  },
+  "lite-start": {
+    "command": "lite --detach",
+    "exit": 0,
+    "stdout": [
+      "studio:lite live at http://localhost:<lite port>",
+      "creator's link: https://spec-pc.tail0000.ts.net:8444",
+      "pid: <int>",
+      "log: <film>\\renders\\live\\studio-lite.log"
+    ],
+    "stderr": []
+  },
+  "lite-status": {
+    "command": "lite --status",
+    "exit": 0,
+    "stdout": [
+      "studio:lite running at http://localhost:<lite port>",
+      "creator's link: https://spec-pc.tail0000.ts.net:8444",
+      "pid: <int>",
+      "project: <film>",
+      "log: <film>\\renders\\live\\studio-lite.log"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "lite-start-again": {
+    "command": "lite --detach",
+    "exit": 0,
+    "stdout": [
+      "studio:lite already running at http://localhost:<lite port>",
+      "creator's link: https://spec-pc.tail0000.ts.net:8444",
+      "pid: <int>",
+      "log: <film>\\renders\\live\\studio-lite.log"
+    ],
+    "stderr": []
+  },
+  "lite-state": {
+    "files": {
+      "film/renders/live/studio-lite.json": [
+        "{\"port\":<lite port>,\"project\":\"E:\\\\mc-webgpu\\\\scratch\\\\live-studio-spec\\\\original\\\\films\\\\spec-film\",\"pid\":<int>,\"mode\":\"lite\",\"tailscale\":[\"https://spec-pc.tail0000.ts.net:8444\"],\"openedTailscalePorts\":[8444]}",
+        "<no newline at the end>"
+      ]
+    }
+  },
+  "answers": {
+    "request": "GET /api/film.json",
+    "status": 200,
+    "headers": {
+      "vary": "accept-encoding",
+      "etag": "\"4a845faabbe66213\"",
+      "cache-control": "no-store",
+      "content-type": "application/json",
+      "cross-origin-resource-policy": "same-origin",
+      "content-security-policy": "frame-ancestors 'self'; object-src 'none'; base-uri 'self'",
+      "x-content-type-options": "nosniff",
+      "date": "<http-date>",
+      "content-length": "328"
+    },
+    "framing": "length",
+    "body": {
+      "name": "spec-film",
+      "ratio": "16:9",
+      "video": true,
+      "project": "<film>",
+      "port": ":<full port>",
+      "has": {
+        "cam": true,
+        "lights": true,
+        "shots": true,
+        "text": true,
+        "adjustment": true,
+        "timing": true,
+        "keys": true,
+        "sound": true,
+        "voice": true,
+        "voiceMap": false,
+        "trials": false,
+        "choices": false,
+        "mix": true
+      }
+    }
+  },
+  "lite-stop": {
+    "command": "lite --stop",
+    "exit": 0,
+    "stdout": [
+      "stopped studio:lite (pid <int>, port <lite port>)"
+    ],
+    "stderr": []
+  },
+  "stop": {
+    "command": "full --stop",
+    "exit": 0,
+    "stdout": [
+      "stopped studio (pid <int>, port <full port>)"
+    ],
+    "stderr": []
+  },
+  "status-end": {
+    "command": "full --status",
+    "exit": 1,
+    "stdout": [
+      "studio is not running (<film>)"
+    ],
+    "stderr": [],
+    "effects": []
+  },
+  "state-end": {
+    "files": {
+      "tailscale/calls.log": [
+        "serve status --json",
+        "status --json",
+        "serve --bg --https=8443 http://127.0.0.1:<full port>",
+        "serve status --json",
+        "serve status --json",
+        "status --json",
+        "serve --bg --https=8444 http://127.0.0.1:<lite port>",
+        "serve status --json",
+        "serve --https=8444 off",
+        "serve --https=8443 off"
+      ],
+      "tailscale/routes.json": [
+        "{\"TCP\":{},\"Web\":{}}",
+        "<no newline at the end>"
+      ]
+    }
+  }
+}

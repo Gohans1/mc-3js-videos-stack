@@ -1,0 +1,16 @@
+{
+  "name": "cli-init-skills",
+  "server": "none",
+  "about": "Connecting a folder to the studio without writing, and the options of skills, check, history and help not used elsewhere.",
+  "steps": [
+    {"id": "init-dry", "run": ["init", "renders/new-one", "--dry-run"]},
+    {"id": "init-dry-short", "run": ["init", "renders/new-one", "--dry"]},
+    {"id": "init-bare", "run": ["init"]},
+    {"id": "skills-json", "run": ["skills", "list", "--json"]},
+    {"id": "check-q", "run": ["check", "-q"]},
+    {"id": "history-film", "cwd": "root", "run": ["history", "--film", "{film}", "save", "From outside"]},
+    {"id": "history-before", "run": ["history", "list", "--before", "1"]},
+    {"id": "history-restore-base", "run": ["history", "restore", "none", "--base", "none"]},
+    {"id": "lessons-env", "env": ["MC_LESSONS={film}/lessons"], "run": ["notes", "n1abc"]}
+  ]
+}
