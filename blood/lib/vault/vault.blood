@@ -1,0 +1,87 @@
+/// The vault folders. `vault.json` names them, `MC_VAULT_ROOT` and `MC_VAULT_EXTERNAL` override it.
+namespace vault
+
+pub struct Vault {
+    /// The repository, with forward slashes.
+    root: str
+    /// `vault/`: sounds, props, models.
+    local: str
+    /// The big downloads, on another drive when there is one.
+    external: str
+    priv settings: Map<str, str>
+}
+
+pub struct Broken { why: str }
+
+@derive(std.Json)
+priv struct Config { root: str, @std.Json(rename: "externalRoot", omit_empty: true) external_root: Option<str> }
+
+/// `.env` files of the root, weakest first.
+priv fn env_files(mode: str) -> Vec<str> {
+    if mode == "test" { [".env", ".env.test", ".env.test.local"] } else { [".env", ".env.$mode", ".env.local", ".env.$mode.local"] }
+}
+
+priv fn environment() -> Map<str, str> needs { std.sys.Env } {
+    let out: Map<str, str> = Map.new()
+    for pair in std.sys.Env.vars() { out.insert(pair.0.clone(), pair.1.clone()) }
+    out
+}
+
+/// A setting: the environment first, then the root `.env`. Blank is none.
+pub fn Vault.setting(v: Vault, name: str) -> Option<str> needs { std.sys.Env } {
+    let found = std.sys.Env.var(name) ?? (v.settings.lookup_str(name) ?? "")
+    let value = found.trim()
+    if value.is_empty() { .None } else { .Some(value) }
+}
+
+priv fn is_there(path: str) -> bool needs { std.sys.Fs } { std.sys.Fs.exists(path) ?? false }
+
+/// Reads `vault.json` and the root `.env`.
+pub fn open(root: str) -> Vault needs { std.sys.Env, std.sys.Fs } fails { Broken } {
+    let own = environment()
+    let named = own.lookup_str("NODE_ENV") ?? ""
+    let mode = if named.is_empty() { "development" } else { named }
+    let texts: Vec<str> = []
+    for name in env_files(mode) {
+        let path = js.path.resolve(root, name)
+        if !is_there(path) { continue }
+        texts.push(try { files.read(path)? } catch {
+            std.sys.IoError { kind, .. } => fail Broken { why: "cannot read $path: $kind" },
+            std.Malformed { .. } => fail Broken { why: "$path is not UTF-8" },
+        })
+    }
+    let v = Vault { root: root.clone(), local: "", external: "", settings: parse_dotenv(texts, own) }
+    let file = js.path.resolve(root, "vault.json")
+    let config = try { std.json.decode<Config>(files.read(file)?)? } catch {
+        std.sys.IoError { kind, .. } => fail Broken { why: "cannot read $file: $kind" },
+        std.Malformed { .. } => fail Broken { why: "$file is not UTF-8" },
+        std.json.Bad { .. } => fail Broken { why: "$file is not the JSON it should be" },
+    }
+    v.local = js.path.resolve(root, v.setting("MC_VAULT_ROOT") ?? config.root.clone())
+    v.external = external(v, (config.external_root ?? "").trim())
+    v
+}
+
+/// The configured folder, or `vault/external` while its whole drive is missing.
+priv fn external(v: Vault, configured: str) -> str needs { std.sys.Env, std.sys.Fs } {
+    if v.setting("MC_VAULT_EXTERNAL") is .Some(set) { return js.path.resolve(v.root, set) }
+    if configured.is_empty() { return v.local.clone() }
+    let path = js.path.resolve(v.root, configured)
+    let has_drive = path.len() > 1 && path.byte(1) == ':'
+    if is_there(path) || !has_drive || is_there("${path[..2]}\\") { return path }
+    js.path.resolve(v.local, "external")
+}
+
+test "the folders come from vault.json, and a missing drive falls back into the vault" {
+    provide { std.sys.MemFs, std.sys.Env.Test } {
+        std.sys.Fs.make_dir_all("C:\\repo")?
+        std.sys.write_text("C:\\repo\\vault.json", "{\"root\":\"./vault\",\"externalRoot\":\"Q:/big\",\"requiredFiles\":[]}")?
+        let v = open("C:/repo")?
+        assert v.local == "C:\\repo\\vault"
+        assert v.external == "C:\\repo\\vault\\external"
+        std.sys.write_text("C:\\repo\\.env", "MC_VAULT_ROOT=other\nMC_VAULT_EXTERNAL=D:/there")?
+        let moved = open("C:/repo")?
+        assert moved.local == "C:\\repo\\other"
+        assert moved.external == "D:\\there"
+    }
+}

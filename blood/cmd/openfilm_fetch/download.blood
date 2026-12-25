@@ -1,0 +1,148 @@
+/// Bringing files over: each one is checked, noted in `fetch.jsonl` and kept, so a run that stops
+/// goes on where it was.
+namespace openfilm_fetch
+
+const AT_ONCE: u64 = 12
+/// Files between two writes of the checkpoint.
+const ROUND: u64 = 96
+const SECOND: u64 = 1000000000
+
+/// One line of the checkpoint.
+@derive(std.Json)
+pub struct Kept { path: str, bytes: u64, sha256: str }
+
+@derive(std.Json)
+priv struct Failure { path: str, error: str }
+
+priv enum Got { Done { row: Kept, fetched: bool }, Failed { path: str, error: str }, Late { path: str } }
+
+pub fn sha_of(path: str) -> Option<(u64, str)> needs { std.sys.Fs } {
+    let bytes = try { std.sys.Fs.read(path)? } catch { std.sys.IoError { .. } => return .None }
+    .Some((bytes.len(), files.sha256(bytes)))
+}
+
+/// Whether `bytes` can be the file `path` names: servers answer an error page with a 200 too.
+priv fn is_whole(bytes: [u8], path: str) -> bool {
+    if bytes.len() == 0 { return false }
+    let low = std.text.lower(path)
+    if path.ends_with(".json") { return (try std.json.Value.parse(std.text.from_utf8_lossy(bytes))) is .Ok(_) }
+    if path.ends_with(".png") { return bytes.len() >= 8 && std.bytes.eq(bytes[..8], b"\x89PNG\r\n\x1a\n") }
+    if low.ends_with(".jpg") || low.ends_with(".jpeg") { return bytes.len() >= 2 && bytes[0] == 255 && bytes[1] == 216 }
+    if low.ends_with(".mp3") || low.ends_with(".m4a") || low.ends_with(".mp4") {
+        return bytes.len() >= 44 && !std.text.from_utf8_lossy(bytes[..32]).contains("<html")
+    }
+    true
+}
+
+/// `sha` is what the file must hash to, when that is known.
+priv fn is_valid(file: str, path: str, sha: Option<str>) -> bool needs { std.sys.Fs } {
+    let bytes = try { std.sys.Fs.read(file)? } catch { std.sys.IoError { .. } => return false }
+    let same = if sha is .Some(want) { files.sha256(bytes) == want } else { true }
+    same && is_whole(bytes, path)
+}
+
+/// Downloads `url` to `target` unless a valid file is there; whether it did.
+/// curl does the transfer: Blood's own TLS calls itself unaudited and not for production.
+priv fn download(url: str, target: str, path: str, sha: Option<str>) -> bool
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { openfilm.Broken } {
+    if is_valid(target, path, sha) { return false }
+    std.sys.Fs.make_dir_all(js.path.parent(target)) catch { e => fail openfilm.io(e) }
+    let partial = "$target.${std.sys.Process.pid()}.part"
+    defer files.remove_quiet(partial)
+    let cmd = std.sys.command("curl.exe")
+    cmd.args = [
+        "--fail", "--location", "--proto", "=https,http", "--proto-redir", "=https,http", "--max-filesize", "209715200", "--silent", "--show-error"
+        "--retry", "2", "--retry-max-time", "60", "--connect-timeout", "15", "--max-time", "120", "--output", partial.clone(), url.clone()
+    ]
+    cmd.timeout_ns = 180 * SECOND
+    let done = try { std.sys.Process.run_status(cmd)? } catch { e => fail openfilm.io(e) }
+    if !(done.status is .Code { code: 0 }) { fail openfilm.Broken { why: "Command failed: curl.exe ${std.text.join(cmd.args, " ")}\n${done.stderr}" } }
+    if !is_valid(partial, path, sha) { fail openfilm.Broken { why: "Invalid downloaded asset: $url" } }
+    files.rename(partial, target) catch { e => fail openfilm.io(e) }
+    true
+}
+
+/// The checkpoint's rows. A last line cut short by a stopped run is dropped, any other is an error.
+pub fn read_checkpoint(checkpoint: str) -> Map<str, Kept>
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { openfilm.Broken } {
+    let kept: Map<str, Kept> = Map.new()
+    if !openfilm.is_there(checkpoint) { return kept }
+    let lines = (files.read(checkpoint) ?? "").trim_end().split("\n")
+    for i in 0..lines.len() {
+        if (try std.json.decode<Kept>(lines[i])) is .Ok(row) { kept.insert(row.path.clone(), row); continue }
+        if i + 1 < lines.len() { fail openfilm.Broken { why: "Invalid checkpoint $checkpoint:${i + 1}" } }
+        let rest = std.text.join(lines.slice(0, i), "\n")
+        files.write(checkpoint, if i > 0 { "$rest\n" } else { "" }) catch { e => fail openfilm.io(e) }
+    }
+    kept
+}
+
+priv fn append(path: str, text: str) needs { std.sys.Fs } fails { openfilm.Broken } {
+    try {
+        let fd = std.sys.Fs.open(path, .Append)?
+        defer std.sys.Fs.close_quiet(move fd)
+        std.sys.Fs.write_all(fd, text)?
+    } catch { e => fail openfilm.io(e) }
+}
+
+priv fn get(root: str, host: str, path: str, was: Option<Kept>, deadline: u64) -> Got needs { std.sys.Clock, std.sys.Fs, std.sys.Process } {
+    if std.sys.Clock.now() >= deadline { return .Late { path: path.clone() } }
+    try {
+        let target = openfilm.safe_path(root, path)?
+        let sha: Option<str> = if was is .Some(row) { .Some(row.sha256.clone()) } else { .None }
+        let fetched = download("$host/$path", target, path, sha)?
+        let .Some((bytes, sum)) = sha_of(target) else { fail openfilm.Broken { why: "cannot read $target" } }
+        Got.Done { row: Kept { path: path.clone(), bytes, sha256: sum }, fetched }
+    } catch { openfilm.Broken { why } => Got.Failed { path: path.clone(), error: why } }
+}
+
+/// Makes sure every one of `paths` is under `root`. Fails when some are not, and says which in
+/// `<checkpoint>.failed.json`.
+pub fn fetch(root: str, host: str, paths: Vec<str>, checkpoint: str, deadline: u64)
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { openfilm.Broken } {
+    std.sys.Fs.make_dir_all(js.path.parent(checkpoint)) catch { e => fail openfilm.io(e) }
+    let kept = read_checkpoint(checkpoint)?
+    let seen: Set<str> = Set.new()
+    for path in paths { seen.insert(path.clone()) }
+    let all = seen.items_view().to_vec()
+    let failed: Vec<Failure> = []
+    let done: u64 = 0
+    let fetched: u64 = 0
+    let said = std.sys.Clock.now()
+    let at: u64 = 0
+    while at < all.len() {
+        let from = at
+        let got = std.tasks.for_n_bounded<Got>(std.num.min(ROUND, all.len() - from), AT_ONCE) { i =>
+            get(root, host, all[from + i], kept.lookup_str(all[from + i]), deadline)
+        }
+        at += got.len()
+        let rows = ""
+        for one in move got {
+            match one {
+                .Done { row, fetched: new } => {
+                    if !kept.contains_str(row.path) { rows.push("${std.json.encode(row)}\n") }
+                    done += 1
+                    if new { fetched += 1 }
+                },
+                .Failed { path, error } => {
+                    std.sys.Stdio.println("OpenFilm download failed: $path: $error")
+                    failed.push(Failure { path, error })
+                },
+                .Late { path } => failed.push(Failure { path, error: "Run time limit reached; run again to resume" }),
+            }
+        }
+        if !rows.is_empty() { append(checkpoint, rows)? }
+        if std.sys.Clock.now() > said + 5 * SECOND {
+            said = std.sys.Clock.now()
+            std.sys.Stdio.println("OpenFilm files: $done/${all.len()}, $fetched downloaded, ${failed.len()} failed")
+        }
+    }
+    let list = "$checkpoint.failed.json"
+    if !failed.is_empty() {
+        let text = js.stringify(failed, 2) catch { std.json.Bad { .. } => "[]" }
+        files.write(list, "$text\n") catch { e => fail openfilm.io(e) }
+        fail openfilm.Broken { why: "${failed.len()} OpenFilm files unfinished; $list; run again to resume" }
+    }
+    std.sys.Stdio.println("OpenFilm files: $done/${all.len()}, $fetched downloaded")
+    files.remove_quiet(list)
+}

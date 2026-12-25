@@ -1,0 +1,15 @@
+/// `mc fetch:openfilm`: imports the pinned OpenFilm library into the vault and checks it.
+Package {
+    name: "openfilm_fetch"
+    entry: "openfilm_fetch.main"
+    deps: [
+        Dep { name: "args", source: .Path { path: "../../lib/args" } },
+        Dep { name: "files", source: .Path { path: "../../lib/files" } },
+        Dep { name: "js", source: .Path { path: "../../lib/js" } },
+        Dep { name: "openfilm", source: .Path { path: "../../lib/openfilm" } },
+        Dep { name: "repo", source: .Path { path: "../../lib/repo" } },
+        Dep { name: "vault", source: .Path { path: "../../lib/vault" } },
+        Dep { name: "wav", source: .Path { path: "../../lib/wav" } },
+        Dep { name: "zip", source: .Blood },
+    ]
+}

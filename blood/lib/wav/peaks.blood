@@ -1,0 +1,59 @@
+/// The waveform Studio draws: the loudest sample of every `step` seconds.
+namespace wav
+
+const BLOCK: u64 = 262144
+
+/// How loud the sample at `at` is, from 0 to 1.
+priv fn level(b: [u8], at: u64, l: Layout) -> f64 {
+    if l.bits == 16 { return (u16_at(b, at).to_i16().to_f64()).abs() / 32768.0 }
+    if l.bits == 24 {
+        let raw = (b[at].to_u32() << 8u64) | (b[at + 1].to_u32() << 16u64) | (b[at + 2].to_u32() << 24u64)
+        return ((raw.to_i32() >> 8u64).to_f64()).abs() / 8388608.0
+    }
+    if l.tag != 3 { return (u32_at(b, at).to_i32().to_f64()).abs() / 2147483648.0 }
+    let x = f32.from_bits(u32_at(b, at)).to_f64().abs()
+    // NaN and Infinity are damage, not sound.
+    if x < std.f64.INFINITY { x } else { 0.0 }
+}
+
+/// `None` when the file is no WAV these commands read. Each value is rounded to `digits` places.
+pub fn peaks(path: str, step: f64, digits: u64) -> Option<Vec<f64>> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fd = std.sys.Fs.open(path, .Read)?
+    defer std.sys.Fs.close_quiet(move fd)
+    let .Some(l) = layout(fd)? else { return .None }
+    if l.bits == 8 { return .None }
+    let sample_bytes = (l.bits / 8).to_u64()
+    let frame = sample_bytes * l.channels.to_u64()
+    let window = std.num.max(1, (l.rate.to_f64() * step + 0.5).floor().to_u64()) * frame
+    let block = std.num.max(1, BLOCK / window) * window
+    let scale = 1.0
+    for _ in 0..digits { scale *= 10.0 }
+    let out: Vec<f64> = []
+    let at: u64 = 0
+    while at + frame <= l.data.len {
+        let b = bytes_at(fd, l.data.at + at, std.num.min(block, l.data.len - at))?
+        if b.len() < frame { break }
+        let from: u64 = 0
+        while from + frame <= b.len() {
+            let end = std.num.min(b.len(), from + window)
+            let top = 0.0
+            let i = from
+            while i + sample_bytes <= end {
+                let x = level(b, i, l)
+                if x > top { top = x }
+                i += sample_bytes
+            }
+            out.push((top * scale + 0.5).floor() / scale)
+            from += window
+        }
+        at += block
+    }
+    .Some(out)
+}
+
+test "each window keeps its loudest sample, whatever its sign" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.write("/a.wav", sample(1, 100, [0, 16384, -32768, 5, 3277]))?
+        assert peaks("/a.wav", 0.02, 3)? == Option.Some([0.5, 1.0, 0.1])
+    }
+}

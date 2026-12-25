@@ -1,0 +1,150 @@
+/// The library's sounds as the vault keeps sounds: stereo PCM at 48 kHz with their waveforms.
+namespace openfilm_fetch
+
+const WORKERS: u64 = 4
+/// Sounds between two writes of the vault's lists.
+const BATCH: u64 = 16
+/// -1 dBFS, and what rounding adds to it.
+const LOUDEST: f64 = 0.893
+
+@derive(std.Json)
+pub struct Wave {
+    step: f64
+    peaks: Vec<f64>
+    size: u64
+    @std.Json(rename: "mtimeMs") mtime_ms: i64
+    seconds: f64
+}
+
+@derive(std.Json)
+priv struct Unfinished { id: str, error: str }
+
+priv enum Made { Ready { sound: openfilm.Sound, seconds: f64, wave: Option<Wave>, converted: bool }, Failed { id: str, error: str }, Late { id: str } }
+
+pub fn is_vault_wav(info: wav.Info) -> bool { info.tag == 1 && info.bits == 16 && info.rate == 48000 && info.channels == 2 && info.seconds > 0.0 }
+
+/// `Math.round(stat.mtimeMs)`
+pub fn mtime_ms(st: std.sys.Stat) -> i64 { (st.modified.ns + 500000) / 1000000 }
+
+/// Whether the vault's waveform belongs to the file as it is now.
+pub fn is_fresh(wave: std.json.Value, st: std.sys.Stat) -> bool {
+    js.json.number(wave, "size") == Option.Some(st.len.to_f64()) && js.json.number(wave, "mtimeMs") == Option.Some(mtime_ms(st).to_f64())
+}
+
+pub fn too_loud(wave: std.json.Value) -> bool {
+    for x in openfilm.list_of(js.json.get(wave, "peaks")) ?? [] { if x is .Number(n) { if (std.num.parse_f64(n.text) ?? 0.0) > LOUDEST { return true } } }
+    false
+}
+
+priv fn pcm(raw: str, file: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { openfilm.Broken } {
+    wav.to_pcm(raw, file, wav.Pcm { rate: 48000, channels: .Some(2), normalize: true }) catch {
+        wav.Failed { why } => fail openfilm.Broken { why },
+        std.sys.IoError { kind, path } => fail openfilm.Broken { why: "$kind: $path" },
+    }
+}
+
+priv fn header(file: str) -> Option<wav.Info> needs { std.sys.Fs } { wav.info(file) ?? Option<wav.Info>.None }
+
+/// Converts one sound unless the vault has it, and reads its waveform unless the vault's is fresh.
+priv fn make(item: std.json.Value, library: str, sounds: str, sources: std.json.Value, waves: std.json.Value) -> Made
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { openfilm.Broken } {
+    let sound = openfilm.sound_of(item)?
+    let raw = openfilm.safe_path(library, openfilm.text(item, "id"))?
+    let file = js.path.resolve(sounds, sound.path())
+    if sources.get(sound.name) is .Ok(old) { if openfilm.text(old, "source") != "openfilm" { fail openfilm.Broken { why: "Audio name collision: ${sound.name}" } } }
+    if !openfilm.is_there(raw) { fail openfilm.Broken { why: "Missing source $raw" } }
+    let converted = false
+    let info = header(file)
+    let good = if info is .Some(i) { is_vault_wav(i) } else { false }
+    if !good { pcm(raw, file)?; converted = true; info = header(file) }
+    let .Some(facts) = info else { fail openfilm.Broken { why: "Invalid converted audio: $file" } }
+    if facts.seconds == 0.0 { fail openfilm.Broken { why: "Invalid converted audio: $file" } }
+    let st = std.sys.Fs.stat(file) catch { e => fail openfilm.io(e) }
+    let old = js.json.get(waves, sound.name)
+    if is_fresh(old, st) && !too_loud(old) && !converted { return .Ready { sound, seconds: facts.seconds, wave: .None, converted } }
+    let peaks = wav.peaks(file, 0.02, 3) catch { e => fail openfilm.io(e) }
+    if peaks is .Some(found) { if found.any({ x => x > LOUDEST }) {
+        pcm(file, file)?
+        converted = true
+        st = std.sys.Fs.stat(file) catch { e => fail openfilm.io(e) }
+        peaks = wav.peaks(file, 0.02, 3) catch { e => fail openfilm.io(e) }
+    } }
+    let .Some(found) = peaks else { fail openfilm.Broken { why: "No waveform: $file" } }
+    if found.is_empty() { fail openfilm.Broken { why: "No waveform: $file" } }
+    if found.any({ x => x > LOUDEST }) { fail openfilm.Broken { why: "Output peak exceeds -1 dBFS: $file" } }
+    let wave = Wave { step: 0.02, peaks: found.clone(), size: st.len, mtime_ms: mtime_ms(st), seconds: facts.seconds }
+    .Ready { sound, seconds: facts.seconds, wave: .Some(wave), converted }
+}
+
+/// Reads the list again before writing: another command may have added to it meanwhile.
+priv fn merge(file: str, added: Vec<(str, std.json.Value)>) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { openfilm.Broken } {
+    if added.is_empty() { return }
+    let list: Map<str, std.json.Value> = Map.new()
+    if openfilm.read_json_or_empty(file)? is .Object { keys, values } { for i in 0..keys.len() { list.insert(keys.get(i).clone(), values.get(i).clone()) } }
+    for pair in added { list.insert(pair.0.clone(), pair.1.clone()) }
+    let text = js.stringify(list, 2) catch { std.json.Bad { .. } => fail openfilm.Broken { why: "cannot write $file" } }
+    files.write(file, "$text\n") catch { e => fail openfilm.io(e) }
+}
+
+/// Converts every sound of `items` into the vault and lists it there.
+pub fn convert(library: str, items: Vec<std.json.Value>, sounds: str, deadline: u64)
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { openfilm.Broken } {
+    std.sys.Fs.make_dir_all(sounds) catch { e => fail openfilm.io(e) }
+    let audio: Vec<std.json.Value> = [item.clone() for item in items if openfilm.is_audio(item)]
+    let sources_file = js.path.resolve(sounds, "SOURCES.json")
+    let waves_file = js.path.resolve(sounds, "PEAKS.json")
+    let sources = openfilm.read_json_or_empty(sources_file)?
+    let waves = openfilm.read_json_or_empty(waves_file)?
+    let failed: Vec<Unfinished> = []
+    let done: u64 = 0
+    let converted: u64 = 0
+    let said = std.sys.Clock.now()
+    let rows: Vec<(str, std.json.Value)> = []
+    let fresh: Vec<(str, std.json.Value)> = []
+    let at: u64 = 0
+    while at < audio.len() {
+        let from = at
+        let made = std.tasks.for_n_bounded<Made>(std.num.min(BATCH, audio.len() - from), WORKERS) { i =>
+            let id = openfilm.text(audio[from + i], "id")
+            if std.sys.Clock.now() >= deadline { Made.Late { id } } else {
+                try { make(audio[from + i], library, sounds, sources, waves)? } catch { openfilm.Broken { why } => Made.Failed { id, error: why } }
+            }
+        }
+        at += made.len()
+        for one in move made {
+            match one {
+                .Ready { sound, seconds, wave, converted: new } => {
+                    let length = std.json.Value.parse(js.number(seconds)) ?? std.json.Value.Null
+                    rows.push((sound.name.clone(), openfilm.with(sound.row, "seconds", length)))
+                    if wave is .Some(w) { fresh.push((sound.name.clone(), std.json.Value.parse(std.json.encode(w)) ?? std.json.Value.Null)) }
+                    done += 1
+                    if new { converted += 1 }
+                },
+                .Failed { id, error } => {
+                    std.sys.Stdio.println("OpenFilm conversion failed: $id: $error")
+                    failed.push(Unfinished { id, error })
+                },
+                .Late { id } => failed.push(Unfinished { id, error: "Run time limit reached; run again to resume" }),
+            }
+        }
+        // Both lists hold every sound of the vault: too long to write after each batch.
+        let last = at == audio.len()
+        if last || std.sys.Clock.now() > said + 5 * SECOND {
+            merge(sources_file, rows)?
+            merge(waves_file, fresh)?
+            rows.clear()
+            fresh.clear()
+            said = std.sys.Clock.now()
+            if last { break }
+            std.sys.Stdio.println("OpenFilm WAV: $done/${audio.len()}, $converted converted, ${failed.len()} failed")
+        }
+    }
+    let list = js.path.resolve(sounds, "OPENFILM-FAILED.json")
+    if !failed.is_empty() {
+        let text = js.stringify(failed, 2) catch { std.json.Bad { .. } => "[]" }
+        files.write(list, "$text\n") catch { e => fail openfilm.io(e) }
+        fail openfilm.Broken { why: "${failed.len()} OpenFilm sounds unfinished; see $list" }
+    }
+    std.sys.Stdio.println("OpenFilm WAV: $done/${audio.len()}, $converted converted")
+    files.remove_quiet(list)
+}
