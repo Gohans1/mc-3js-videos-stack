@@ -37,7 +37,7 @@ packages/blood-studio/cli/package.blood	blood	done
 packages/blood-studio/desktop/glue.blood	blood	done	
 packages/blood-studio/desktop/jobs.blood	blood	done	
 packages/blood-studio/desktop/main.blood	blood	done	
-packages/blood-studio/desktop/native/host.c	keep	done	calls WebView2 over COM, through tables of function pointers; Blood 0.0.22 calls C functions by name only
+packages/blood-studio/desktop/native/host.c	keep	done	calls WebView2 over COM, through tables of function pointers; Blood calls C functions by name only
 packages/blood-studio/desktop/package.blood	blood	done	
 packages/blood-studio/perf/baseline/run1/react-slowed.pc.json	data	done	
 packages/blood-studio/perf/baseline/run1/react-slowed.pixel6.json	data	done	
@@ -50,7 +50,7 @@ packages/blood-studio/perf/metrics.ts	blood	todo
 packages/blood-studio/perf/page.ts	blood	todo	
 packages/blood-studio/perf/report.ts	blood	todo	
 packages/blood-studio/perf/screen/fixture.cpp	blood	todo	
-packages/blood-studio/perf/screen/probe.cpp	keep	done	reads the screen with DXGI over COM, through tables of function pointers; Blood 0.0.22 calls C functions by name only
+packages/blood-studio/perf/screen/probe.cpp	keep	done	reads the screen with DXGI over COM, through tables of function pointers; Blood calls C functions by name only
 packages/blood-studio/perf/screen/refs/fixture-slow/usable.bmp	data	done	
 packages/blood-studio/perf/screen/refs/fixture/usable.bmp	data	done	
 packages/blood-studio/perf/screen/refs/react-chrome/assets.bmp	data	done	

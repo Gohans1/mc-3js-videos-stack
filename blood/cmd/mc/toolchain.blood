@@ -1,8 +1,9 @@
 /// The compiler, linker and Windows libraries, found where the setup step puts them.
 namespace mc
 
-/// The compiler `workspace.blood` pins.
-const VERSION: str = "0.0.22"
+/// The port keeps its compilers here, one folder per version, with their own build cache, so checkouts
+/// on another version and other projects keep working. A computer without it uses the normal install.
+const TOOLS: str = "E:/mc-webgpu/toolchain"
 const HEAVY_FREE_MB: u64 = 3000
 const HEAVY_WAIT_SECONDS: u64 = 900
 
@@ -43,14 +44,26 @@ priv fn sysroot() -> str needs { std.sys.Env } { "${local("LOCALAPPDATA")}/xwin/
 
 priv fn webview2_home(root: str) -> str { std.path.join(root, "dist/sdk/webview2-$WEBVIEW2") }
 
+/// The compiler version `workspace.blood` pins.
+priv fn pinned(root: str) -> str needs { std.sys.Fs } {
+    field(std.sys.Fs.read_text(std.path.join(root, "workspace.blood")) ?? "", "toolchain")
+}
+
+priv fn how_to_get(version: str, home: str) -> str {
+    let zip = "blood-$version-windows-x86_64.zip"
+    "download $zip and SHA256SUMS.txt from https://github.com/anomalyco/blood/releases/tag/v$version, compare the sum (certutil -hashfile $zip SHA256), and unpack the zip into $home; no installer is needed"
+}
+
 /// Everything a build needs, whether or not it is installed.
 pub fn parts(root: str) -> Vec<Part> needs { std.sys.Env, std.sys.Fs } {
-    let blood = "${local("LOCALAPPDATA")}/Programs/Blood/bin/blood.exe"
+    let version = pinned(root)
+    let home = if is_there(TOOLS) { "$TOOLS/blood-$version" } else { "${local("LOCALAPPDATA")}/Programs/Blood" }
+    let blood = "$home/bin/blood.exe"
     let clang = "${local("USERPROFILE")}/scoop/apps/llvm/current/bin/clang.exe"
     let msvc = "${sysroot()}/VC/Tools/MSVC"
     let webview2 = "${webview2_home(root)}/build/native/include/WebView2.h"
     [
-        Part { name: "blood", path: blood, found: is_there(blood), install: "https://github.com/anomalyco/blood/releases ($VERSION, Windows x64)" },
+        Part { name: "blood $version", path: blood, found: is_there(blood), install: how_to_get(version, home) },
         Part { name: "clang, lld-link, wasm-ld", path: clang, found: is_there(clang), install: "scoop install llvm" },
         Part {
             name: "Windows libraries", path: msvc, found: is_there(msvc)
@@ -63,19 +76,18 @@ pub fn parts(root: str) -> Vec<Part> needs { std.sys.Env, std.sys.Fs } {
     ]
 }
 
-/// What `blood --version` says when it is not the pinned one: every checkout on this machine
-/// shares one compiler, and another branch may need another.
-priv fn wrong_version(said: str) -> Option<str> {
+/// What `blood --version` says when it is not the pinned one.
+priv fn wrong_version(said: str, version: str) -> Option<str> {
     let words = said.split_whitespace()
-    if words.get_cloned(1) == Option.Some(VERSION) { return .None }
-    .Some("this checkout needs blood $VERSION, the installed one says: ${if said.trim().is_empty() { "nothing" } else { said.trim().clone() }}")
+    if words.get_cloned(1) == Option.Some(version.clone()) { return .None }
+    .Some("this checkout needs blood $version, the installed one says: ${if said.trim().is_empty() { "nothing" } else { said.trim().clone() }}")
 }
 
-priv fn version_problem(blood: str) -> Option<str> needs { std.sys.Process } {
+priv fn version_problem(blood: str, version: str) -> Option<str> needs { std.sys.Process } {
     let cmd = std.sys.command(blood)
     cmd.args = ["--version"]
     cmd.timeout_ns = 10000000000
-    wrong_version(try { std.sys.Process.run_status(cmd)?.stdout } catch { std.sys.IoError { kind, .. } => "$kind" })
+    wrong_version(try { std.sys.Process.run_status(cmd)?.stdout } catch { std.sys.IoError { kind, .. } => "$kind" }, version)
 }
 
 pub fn toolchain(root: str, timeout_seconds: u64) -> Toolchain needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stop } {
@@ -83,7 +95,7 @@ pub fn toolchain(root: str, timeout_seconds: u64) -> Toolchain needs { std.sys.E
     for i in 0..3 {
         if !need[i].found { fail stop("${need[i].name} missing: ${need[i].path}\n  install: ${need[i].install}") }
     }
-    if version_problem(need[0].path) is .Some(problem) { fail stop("$problem\n  install: ${need[0].install}") }
+    if version_problem(need[0].path, pinned(root)) is .Some(problem) { fail stop("$problem\n  install: ${need[0].install}") }
     let msvc_dir = need[2].path.clone()
     let kits = "${sysroot()}/Windows Kits/10"
     let .Some(msvc_version) = newest(msvc_dir) else { fail stop("no compiler version in $msvc_dir") }
@@ -104,6 +116,9 @@ pub fn toolchain(root: str, timeout_seconds: u64) -> Toolchain needs { std.sys.E
             .set("LIB", libs.replace("/", "\\"))?
             .set("INCLUDE", includes.replace("/", "\\"))?
             .set("BLOOD_JOBS", std.sys.Env.var("BLOOD_JOBS") ?? "4")?
+        if need[0].path.starts_with(TOOLS) {
+            changes = changes.set("BLOOD_CACHE_DIR", std.sys.Env.var("BLOOD_CACHE_DIR") ?? "$TOOLS/cache".replace("/", "\\"))?
+        }
         proc.env_with(changes)?
     } catch { std.Malformed { .. } => fail stop("this environment holds a value that is not UTF-8") }
     Toolchain { root: root.clone(), blood: need[0].path.clone(), env, timeout_ns: timeout_seconds * 1000000000 }
@@ -154,7 +169,20 @@ pub fn Toolchain.capture(t: Toolchain, args: Vec<str>) -> std.sys.Output
 }
 
 test "only the pinned compiler is taken" {
-    assert wrong_version("blood $VERSION (#bf91a928, store vintage #97d9c993)\n") is .None
-    assert wrong_version("blood 0.0.21 (#1)\n") == Option.Some("this checkout needs blood $VERSION, the installed one says: blood 0.0.21 (#1)")
-    assert (wrong_version("") ?? "").ends_with("says: nothing")
+    assert wrong_version("blood 0.0.23 (#bf91a928, store vintage #97d9c993)\n", "0.0.23") is .None
+    assert wrong_version("blood 0.0.21 (#1)\n", "0.0.23") == Option.Some("this checkout needs blood 0.0.23, the installed one says: blood 0.0.21 (#1)")
+    assert (wrong_version("", "0.0.23") ?? "").ends_with("says: nothing")
+}
+
+test "the compiler of the pinned version is looked for in one folder and its absence says what to do" {
+    provide { std.sys.MemFs, std.sys.SystemEnv } {
+        std.sys.Fs.make_dir_all("/r")?
+        std.sys.write_text("/r/workspace.blood", "Workspace {\n    toolchain: \"1.2.3\"\n}\n")?
+        assert parts("/r")[0].path.ends_with("/Programs/Blood/bin/blood.exe")
+        std.sys.Fs.make_dir_all("$TOOLS/blood-1.2.2/bin")?
+        std.sys.write_text("$TOOLS/blood-1.2.2/bin/blood.exe", "")?
+        let blood = parts("/r")[0]
+        assert !blood.found && blood.name == "blood 1.2.3" && blood.path == "$TOOLS/blood-1.2.3/bin/blood.exe"
+        for part in ["blood-1.2.3-windows-x86_64.zip", "releases/tag/v1.2.3", "SHA256SUMS.txt", "into $TOOLS/blood-1.2.3;"] { assert blood.install.contains(part) }
+    }
 }

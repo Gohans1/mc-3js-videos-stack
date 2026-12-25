@@ -48,7 +48,8 @@ Install nothing outside this repository: no programs, global packages, drivers, 
 | --- | --- |
 | Frozen WebGL original (read only, commit 656263ad) | `E:\mc-webgpu\repo` |
 | Blood source, docs and packages (read only) | `E:\mc-webgpu\ref\blood` |
-| Blood 0.0.22 | `%LOCALAPPDATA%\Programs\Blood\bin\blood.exe` |
+| Blood 0.0.23 (version pinned in `workspace.blood`) | `E:\mc-webgpu\toolchain\blood-0.0.23\bin\blood.exe`; `mc blood` finds it. The `blood` in `Path` is 0.0.22: do not use it here |
+| Build cache of Blood | `E:\mc-webgpu\toolchain\cache` |
 | clang, lld-link, wasm-ld | `%USERPROFILE%\scoop\apps\llvm\current\bin` |
 | Windows libraries | `%LOCALAPPDATA%\xwin\winsysroot` (`mc blood` sets `LIB` and `INCLUDE`) |
 | Large scratch output | `E:\mc-webgpu\scratch\<category>` |
@@ -59,7 +60,7 @@ Install nothing outside this repository: no programs, global packages, drivers, 
 - Installed Chrome 158 with `--headless` exposes the RTX 3060 through WebGPU. The same three.js r187 scene drawn, moved away and drawn again hashes identically.
 - `chrome-headless-shell` 159 returns no WebGPU adapter by default, so the current render path cannot stay on it unchanged.
 - `WebGPURenderer` silently falls back to WebGL 2. Code must fail loudly when the backend is not WebGPU.
-- Blood 0.0.22 tests, builds and runs a native Windows program here.
+- Blood 0.0.23 tests, builds and runs a native Windows program here.
 
 ## Ledger
 

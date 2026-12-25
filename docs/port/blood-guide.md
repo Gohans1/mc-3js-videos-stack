@@ -1,6 +1,6 @@
 # Porting to Blood here
 
-For a worker moving TypeScript, `.mjs` or Python of this repository to Blood 0.0.22. The language itself is in `.claude/skills/blood/`. Compiler problems and their workarounds are in `friction/blood-core.md`.
+For a worker moving TypeScript, `.mjs` or Python of this repository to Blood 0.0.23. The language itself is in `.claude/skills/blood/`. Compiler problems and their workarounds are in `friction/blood-core.md`.
 
 ## One command to move, step by step
 
@@ -33,7 +33,7 @@ Package names are unique in the whole workspace, so a general word (`app`, `serv
 
 ## Build and test
 
-On a fresh checkout run `.\mc.cmd blood setup`, then `.\mc.cmd blood build` (`./mc.cmd` in Bash; without the dot most shells do not find it). After that `dist\bin\mc.exe` is enough. It sets `LIB`, `INCLUDE` and `PATH` by itself, and runs the compiler below normal priority.
+On a fresh checkout run `.\mc.cmd blood setup`, then `.\mc.cmd blood build` (`./mc.cmd` in Bash; without the dot most shells do not find it). After that `dist\bin\mc.exe` is enough. It finds the compiler `workspace.blood` names in `E:\mc-webgpu\toolchain\blood-<version>`, or says how to get it, sets `LIB`, `INCLUDE` and `PATH` by itself, and runs the compiler below normal priority.
 
 `mc` refuses a program whose source, or a library it uses, changed after the build: "built before the source changed", with the command to run.
 
@@ -52,7 +52,9 @@ On a fresh checkout run `.\mc.cmd blood setup`, then `.\mc.cmd blood build` (`./
 - This computer is shared. Set `BLOOD_JOBS=2`, run one heavy command at a time, and test one package at a time. `mc blood` itself waits until 3 GB of memory is free.
 - `mc blood lint` names the package of each finding. Fix those in yours; leave the others to their owner.
 - `mc ci` builds, checks and tests the Blood code and checks the ledger before lint, typecheck and the JavaScript tests, so a ported test still runs there. It does not run `mc blood lint`, because Blood Studio still has findings: run that yourself.
-- The store in `.blood` grows to several hundred MB. It can be deleted at any time.
+- The `blood` in `Path` is another version and refuses this workspace. Use `mc blood <verb>`: every verb goes to the pinned compiler.
+- Compiled work lies in `E:\mc-webgpu\toolchain\cache`, one folder per checkout under `v1\ws` and packages for all checkouts under `v1\pkgs`. Deleting a checkout does not free its folder; the compiler removes the oldest work above 10 GB. A `.blood` folder in a checkout is left from 0.0.22: delete it.
+- To move to another version: unpack it beside the old one, change `toolchain` in `workspace.blood`, change the `refs/tags` of the Git packages (`mc blood pkg` shows how) and replace `.claude/skills/blood` with the copy in its `share\blood\skill`.
 - Pass folders to a bare `blood test`: a name can silently select nothing. `mc blood test` does that for you.
 - `mc.exe` may be rebuilt while it runs.
 - `package.lock` changes only when you add a dependency. Commit it.

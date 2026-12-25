@@ -11,7 +11,7 @@ A command, `ba`, that runs Blender 5.3 without a window and lets an AI open, cha
 - **No, compared with the release.** `.claude/skills/baku` equals v0.7.5, the newest stable release. Only our `LICENSE` file is extra.
 - **Yes, compared with what comes next.** On the development branch, commit `7e3763c98` (24 December) removes JavaScript scripting completely. Programs become Blood files run with `ba run file.blood`. No release has this yet.
 - `scripts/baku.ts` writes JavaScript for its four recipes (`hero-prop`, `lightmap-bake`, `delight-pbr`, `lint-glb`). They will stop working with the release that contains this change.
-- Development pins Blood 0.0.20 exactly; this repository uses 0.0.22. Its documents claim Blood programs for Linux and macOS. The source has a Windows link entry, but Windows is not promised.
+- Development pins Blood 0.0.20 exactly; this repository uses 0.0.23. Its documents claim Blood programs for Linux and macOS. The source has a Windows link entry, but Windows is not promised.
 
 ## What we take
 

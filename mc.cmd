@@ -9,7 +9,13 @@ if not defined MSVC echo mc: Windows libraries missing: %LOCALAPPDATA%\xwin\wins
 set "KITS=%LOCALAPPDATA%\xwin\winsysroot\Windows Kits\10"
 set "LIB=%MSVC%\lib\x64;%KITS%\Lib\%SDK%\ucrt\x64;%KITS%\Lib\%SDK%\um\x64"
 set "INCLUDE=%MSVC%\include;%KITS%\Include\%SDK%\ucrt;%KITS%\Include\%SDK%\shared;%KITS%\Include\%SDK%\um"
-set "PATH=%USERPROFILE%\scoop\apps\llvm\current\bin;%LOCALAPPDATA%\Programs\Blood\bin;%PATH%"
+for /f "tokens=2 delims=: " %%v in ('findstr /c:"toolchain:" "%~dp0workspace.blood"') do set "VERSION=%%~v"
+set "TOOLS=E:\mc-webgpu\toolchain"
+set "BLOOD=%LOCALAPPDATA%\Programs\Blood"
+if exist "%TOOLS%" set "BLOOD=%TOOLS%\blood-%VERSION%"
+if exist "%TOOLS%" if not defined BLOOD_CACHE_DIR set "BLOOD_CACHE_DIR=%TOOLS%\cache"
+if not exist "%BLOOD%\bin\blood.exe" echo mc: blood %VERSION% missing: %BLOOD%\bin\blood.exe (see install-later\blood-toolchain.md)>&2& exit /b 1
+set "PATH=%USERPROFILE%\scoop\apps\llvm\current\bin;%BLOOD%\bin;%PATH%"
 if not defined BLOOD_JOBS set BLOOD_JOBS=4
 pushd "%~dp0"
 if not exist dist\bin mkdir dist\bin
