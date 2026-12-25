@@ -1,55 +1,66 @@
-import type * as THREE from "three/webgpu";
+import { CommandTape } from "./command-tape.ts";
+import type { FilmRenderer } from "./renderer.ts";
 
 export type WarmUpProgress = (ready: number, total: number, seconds: number) => void;
 
-interface RenderObject {
-  scene: THREE.Scene;
-  object: THREE.Object3D & { isQuadMesh?: boolean };
+interface PipelineData {
+  pipeline?: object;
+  error?: boolean;
 }
 
 interface Pipelines {
-  updateForRender(object: RenderObject): void;
-  getForRender(object: RenderObject, promises: Promise<unknown>[] | null): unknown;
+  updateForRender(object: object): void;
+  getForRender(object: object, promises: Promise<unknown>[]): object;
+  getForCompute(node: object, bindings: object[], promises?: Promise<unknown>[]): object;
 }
 
-const pipelinesOf = (renderer: THREE.WebGPURenderer) =>
-  (renderer as unknown as { _pipelines: Pipelines })._pipelines;
+interface Insides {
+  _pipelines: Pipelines;
+  backend: { get(owner: object): PipelineData };
+}
 
 export async function warmUp(
-  renderer: THREE.WebGPURenderer,
+  renderer: FilmRenderer,
   draw: () => void,
   onProgress?: WarmUpProgress,
 ): Promise<number> {
-  const pipelines = pipelinesOf(renderer);
+  const { _pipelines: pipelines, backend } = renderer as unknown as Insides;
   const started = performance.now();
-  const scenes = new Set<THREE.Scene>();
-  let ready = 0;
-  let total = 0;
-  for (;;) {
-    const pending: Promise<unknown>[] = [];
-    pipelines.updateForRender = (object) => {
-      const recordedOnce = !object.object.isQuadMesh && object.scene.children.length === 0;
-      pipelines.getForRender(object, recordedOnce ? null : pending);
-      if (object.scene.children.length > 0) scenes.add(object.scene);
-    };
-    try {
-      draw();
-    } finally {
-      delete (pipelines as Partial<Pipelines>).updateForRender;
+  const tape = new CommandTape(renderer.device);
+  const pending: Promise<unknown>[] = [];
+  const waiting = new Map<PipelineData, object>();
+  const held = (pipeline: object) => {
+    const data = backend.get(pipeline);
+    if (!data.pipeline && !data.error) {
+      data.pipeline = tape.standIn();
+      waiting.set(data, data.pipeline);
     }
-    if (pending.length === 0) break;
-    total += pending.length;
-    await Promise.all(
-      pending.map(async (pipeline) => {
-        await pipeline;
-        onProgress?.(++ready, total, (performance.now() - started) / 1000);
-      }),
+    return pipeline;
+  };
+  const compute = pipelines.getForCompute;
+  pipelines.updateForRender = (object) => void held(pipelines.getForRender(object, pending));
+  pipelines.getForCompute = (node, bindings) =>
+    held(compute.call(pipelines, node, bindings, pending));
+  try {
+    tape.record(draw);
+  } finally {
+    delete (pipelines as Partial<Pipelines>).updateForRender;
+    delete (pipelines as Partial<Pipelines>).getForCompute;
+    let ready = 0;
+    await renderer.hold("warmUp is still compiling: await it before the next draw", () =>
+      Promise.all(
+        pending.map(async (pipeline) => {
+          await pipeline;
+          onProgress?.(++ready, pending.length, (performance.now() - started) / 1000);
+        }),
+      ),
     );
+    for (const [data, stand] of waiting) {
+      if (data.pipeline === stand) data.pipeline = undefined;
+      tape.settle(stand, data.pipeline);
+    }
+    tape.play();
   }
-  for (const scene of scenes)
-    scene.traverse((object) => {
-      const { shadow } = object as Partial<THREE.DirectionalLight>;
-      if (shadow) shadow.needsUpdate = true;
-    });
-  return total;
+  await renderer.settled();
+  return pending.length;
 }

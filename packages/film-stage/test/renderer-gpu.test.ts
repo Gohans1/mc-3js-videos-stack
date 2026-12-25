@@ -54,9 +54,34 @@ test("a compute pass fills a storage buffer from the second alone, and it reads 
   expect(again).toEqual(half!);
 }, 60_000);
 
+test("a broken material makes read() and the next beginFrame throw, in its own renderer only", async () => {
+  const r = await page.run<Record<string, unknown>>("brokenMaterial()");
+  for (const message of [r.read, r.nextFrame]) {
+    expect(message).toStartWith("WebGpuError: ");
+    expect(message).toContain("notThere");
+  }
+  expect(r.other).toBe("no error");
+  expect(r.white).toBe(true);
+}, 60_000);
+
+test("pictures read while the next ones are drawn are the right ones, and their buffers are used again", async () => {
+  const r = await page.run<Record<string, any>>("readsInFlight()");
+  expect(new Set(r.alone).size).toBe(3);
+  expect(r.together).toEqual(r.alone);
+  expect(r.again).toEqual(r.alone);
+  expect(r.first).toBeLessThanOrEqual(3);
+  expect(r.later).toBe(0);
+}, 60_000);
+
 test("a GPU error, a lost device and a missing GPU all throw instead of drawing nothing", async () => {
   expect(await page.run<string>("badShader()")).toMatch(/^WebGpuError: GPUValidationError: /);
-  expect(await page.run<string>("lost()")).toContain("WebGPU device lost: test");
+  const lost = await page.run<Record<"draw" | "read", string>>("lost()");
+  expect(lost.draw).toMatch(/^WebGpuError: WebGPU device lost \(destroyed\)/);
+  expect(lost.read).toBe(lost.draw);
+  expect(await page.run<string>("outOfMemory()")).toBe(
+    "WebGpuError: GPUOutOfMemoryError: no room for the picture",
+  );
+  expect(await page.run<string>("nothingDrawn()")).toContain("Nothing was drawn into this picture");
   const [missing, noAdapter] = await page.run<string[]>("noGpu()");
   expect(missing).toContain("navigator.gpu is undefined");
   expect(noAdapter).toContain("no adapter");

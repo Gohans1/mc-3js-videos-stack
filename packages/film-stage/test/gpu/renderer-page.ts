@@ -8,6 +8,7 @@ import {
   uniform,
   vec3,
   vec4,
+  wgslFn,
 } from "three/tsl";
 import * as THREE from "three/webgpu";
 
@@ -65,6 +66,20 @@ function draw(renderer: FilmRenderer, t: number) {
   renderer.picture.pass(developQuad);
   renderer.picture.over(overlay, overlayCamera);
   renderer.picture.present();
+}
+
+const said = (work: Promise<unknown>) =>
+  work.then(
+    () => "no error",
+    (e: Error) => `${e.name}: ${e.message}`,
+  );
+const small = () => createFilmRenderer(document.createElement("canvas"), 8, 8);
+
+function quadOf(code: string) {
+  const material = new THREE.NodeMaterial();
+  material.name = "glass of milk";
+  material.fragmentNode = wgslFn(`fn paint() -> vec4f { return ${code}; }`)() as THREE.Node;
+  return new THREE.QuadMesh(material);
 }
 
 const canvas = document.createElement("canvas");
@@ -161,37 +176,89 @@ const tests = {
   async badShader() {
     const renderer = await ready;
     renderer.device.createShaderModule({ code: "not wgsl" });
-    return renderer.settled().then(
-      () => "no error",
-      (e: Error) => `${e.name}: ${e.message}`,
-    );
+    return said(renderer.settled());
+  },
+  async brokenMaterial() {
+    const [first, second, healthy] = [await small(), await small(), await small()];
+    for (const renderer of [first, second]) {
+      renderer.beginFrame(0);
+      renderer.picture.pass(quadOf("notThere"));
+    }
+    healthy.beginFrame(0);
+    healthy.picture.pass(quadOf("vec4f(1.0)"));
+    const read = await said(first.picture.read());
+    await second.device.queue.onSubmittedWorkDone();
+    const nextFrame = await said((async () => second.beginFrame(1))());
+    const other = await said(healthy.picture.read());
+    const white = [...(await healthy.picture.read())].every((v) => v === 255);
+    for (const renderer of [first, second, healthy]) await renderer.dispose();
+    return { read, nextFrame, other, white };
   },
   async lost() {
-    const renderer = await createFilmRenderer(document.createElement("canvas"), 8, 8);
-    renderer.onDeviceLost({
-      api: "WebGPU",
-      message: "test",
-      reason: null,
-      originalEvent: null,
-    } as never);
-    try {
-      draw(renderer, 0);
-      return "no error";
-    } catch (e) {
-      return String(e);
+    const renderer = await small();
+    draw(renderer, 0);
+    await renderer.settled();
+    renderer.device.destroy();
+    await renderer.device.lost;
+    return {
+      draw: await said((async () => draw(renderer, 0))()),
+      read: await said(renderer.settled()),
+    };
+  },
+  async outOfMemory() {
+    const renderer = await small();
+    draw(renderer, 0);
+    renderer.device.dispatchEvent(
+      new GPUUncapturedErrorEvent("uncapturederror", {
+        error: new GPUOutOfMemoryError("no room for the picture"),
+      }),
+    );
+    const read = await said(renderer.picture.read());
+    await renderer.dispose();
+    return read;
+  },
+  async readsInFlight() {
+    const renderer = await ready;
+    const { device, picture } = renderer;
+    const seconds = [1, 7.25, 0];
+    const alone: string[] = [];
+    for (const t of seconds) {
+      draw(renderer, t);
+      alone.push(await hash(await picture.read()));
     }
+    const create = device.createBuffer.bind(device);
+    let made = 0;
+    device.createBuffer = (descriptor) => {
+      made += Number(descriptor.label === "picture read-back");
+      return create(descriptor);
+    };
+    const round = async () => {
+      const reads = seconds.map((t) => {
+        draw(renderer, t);
+        return picture.read();
+      });
+      return Promise.all((await Promise.all(reads)).map(hash));
+    };
+    const together = await round();
+    const first = made;
+    const again = await round();
+    device.createBuffer = create;
+    await renderer.settled();
+    return { alone, together, again, first, later: made - first };
+  },
+  async nothingDrawn() {
+    const renderer = await ready;
+    const blank = new Picture(renderer, 8, 8);
+    const read = await said(blank.read());
+    blank.dispose();
+    return read;
   },
   async noGpu() {
     const real = navigator.gpu;
     const results: string[] = [];
     for (const gpu of [undefined, { requestAdapter: async () => null }]) {
       Object.defineProperty(navigator, "gpu", { value: gpu, configurable: true });
-      results.push(
-        await createFilmRenderer(document.createElement("canvas"), 8, 8).then(
-          () => "no error",
-          (e: Error) => `${e.name}: ${e.message}`,
-        ),
-      );
+      results.push(await said(small()));
     }
     Object.defineProperty(navigator, "gpu", { value: real, configurable: true });
     return results;

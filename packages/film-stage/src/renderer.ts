@@ -20,15 +20,13 @@ interface NodeClock {
   _nodes: { nodeFrame: { time: number; frameId: number } };
 }
 
-const live = new Set<FilmRenderer>();
+let drawing: FilmRenderer | null = null;
 
 THREE.RectAreaLightNode.setLTC(RectAreaLightTexturesLib.init());
 
 THREE.setConsoleFunction((type, message, ...params) => {
   console[type](message, ...params);
-  if (type === "error")
-    for (const renderer of live)
-      renderer.gpuErrors.push([message, ...params].map(String).join(" "));
+  if (type === "error") drawing?.gpuErrors.push([message, ...params].map(String).join(" "));
 });
 
 const limitNames = (limits: GPUSupportedLimits) =>
@@ -48,6 +46,10 @@ export async function requestFilmDevice(
     throw new WebGpuError(
       "WebGPU has no adapter: the browser found no usable GPU. Headless flags that give one are in docs/port/webgpu-guide.md",
     );
+  if (adapter.info.isFallbackAdapter)
+    console.warn(
+      "WebGPU runs on a software adapter: pictures are right but very slow. Headless flags for the real GPU are in docs/port/webgpu-guide.md",
+    );
   const requiredLimits: Record<string, number> = {};
   for (const name of limitNames(adapter.limits))
     requiredLimits[name] = (adapter.limits as unknown as Record<string, number>)[name]!;
@@ -65,16 +67,22 @@ export class FilmRenderer extends THREE.WebGPURenderer {
   readonly device: GPUDevice;
   readonly gpuErrors: string[] = [];
   #lost: string | null = null;
+  #held: string | null = null;
   #picture: Picture | null = null;
   #ownPicture: Picture | null = null;
 
   constructor(canvas: HTMLCanvasElement | OffscreenCanvas, device: GPUDevice, alpha: boolean) {
     super({ canvas: canvas as HTMLCanvasElement, device, alpha, antialias: false });
     this.device = device;
-    live.add(this);
     this.frameAutoUpdate = false;
-    this.onDeviceLost = ({ message, reason }) => {
-      this.#lost = `WebGPU device lost${reason ? ` (${String(reason)})` : ""}: ${message}`;
+    void device.lost.then(({ message, reason }) => {
+      this.#lost = `WebGPU device lost (${reason}): ${message}`;
+    });
+    const popErrorScope = device.popErrorScope.bind(device);
+    device.popErrorScope = async () => {
+      const error = await popErrorScope();
+      if (error) this.gpuErrors.push(`${error.constructor.name}: ${error.message}`);
+      return error;
     };
     this.onError = (info: unknown) => {
       const { type, message } = info as { type?: string; message?: string };
@@ -101,25 +109,49 @@ export class FilmRenderer extends THREE.WebGPURenderer {
   }
 
   beginFrame(t: number): void {
-    this.assertAlive();
+    this.assertSound();
     this.updateFrame(0);
     (this as unknown as NodeClock)._nodes.nodeFrame.time = t;
   }
 
   assertAlive(): void {
     if (this.#lost) throw new WebGpuError(this.#lost);
+    if (this.#held) throw new WebGpuError(this.#held);
+  }
+
+  assertSound(): void {
+    this.assertAlive();
+    if (this.gpuErrors.length > 0) throw new WebGpuError(this.gpuErrors.splice(0).join("\n"));
+  }
+
+  async hold<T>(reason: string, work: () => Promise<T>): Promise<T> {
+    this.#held = reason;
+    try {
+      return await work();
+    } finally {
+      this.#held = null;
+    }
+  }
+
+  #draw<T>(run: () => T): T {
+    this.assertAlive();
+    const before = drawing;
+    drawing = this;
+    try {
+      return run();
+    } finally {
+      drawing = before;
+    }
   }
 
   async settled(): Promise<void> {
     this.assertAlive();
     await this.device.queue.onSubmittedWorkDone();
-    this.assertAlive();
-    if (this.gpuErrors.length > 0) throw new WebGpuError(this.gpuErrors.splice(0).join("\n"));
+    this.assertSound();
   }
 
   override render(scene: THREE.Object3D, camera: THREE.Camera): void {
-    this.assertAlive();
-    super.render(scene, camera);
+    this.#draw(() => super.render(scene, camera));
   }
 
   override renderObject(...args: Parameters<THREE.WebGPURenderer["renderObject"]>): void {
@@ -131,12 +163,10 @@ export class FilmRenderer extends THREE.WebGPURenderer {
   }
 
   override compute(...args: Parameters<THREE.WebGPURenderer["compute"]>) {
-    this.assertAlive();
-    return super.compute(...args);
+    return this.#draw(() => super.compute(...args));
   }
 
   override async dispose(): Promise<void> {
-    live.delete(this);
     this.#ownPicture?.dispose();
     await super.dispose();
     this.device.destroy();

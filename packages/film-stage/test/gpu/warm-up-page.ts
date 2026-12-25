@@ -1,4 +1,14 @@
-import { sRGBTransferOETF, texture, uv, vec4 } from "three/tsl";
+import {
+  Fn,
+  instancedArray,
+  instanceIndex,
+  sRGBTransferOETF,
+  texture,
+  uniform,
+  uv,
+  vec4,
+  wgslFn,
+} from "three/tsl";
 import * as THREE from "three/webgpu";
 
 import { addMaterialHook } from "../../src/material-hooks.ts";
@@ -7,13 +17,25 @@ import { warmUp } from "../../src/warm-up.ts";
 
 const W = 96;
 const H = 96;
-const started = { sync: 0, async: 0 };
+const started = { sync: 0, async: 0, computeSync: 0, computeAsync: 0 };
+const restart = () =>
+  Object.assign(started, { sync: 0, async: 0, computeSync: 0, computeAsync: 0 });
 const events: string[] = [];
 
 function countPipelines(renderer: FilmRenderer) {
   const { device } = renderer;
   const sync = device.createRenderPipeline.bind(device);
   const later = device.createRenderPipelineAsync.bind(device);
+  const computeSync = device.createComputePipeline.bind(device);
+  const computeLater = device.createComputePipelineAsync.bind(device);
+  device.createComputePipeline = (d) => {
+    started.computeSync++;
+    return computeSync(d);
+  };
+  device.createComputePipelineAsync = (d) => {
+    started.computeAsync++;
+    return computeLater(d);
+  };
   device.createRenderPipeline = (d) => {
     started.sync++;
     return sync(d);
@@ -84,10 +106,90 @@ async function world(kinds: number) {
   return { renderer, scene, draw };
 }
 
+const quadOf = (paint: THREE.Node) => {
+  const material = new THREE.NodeMaterial();
+  material.name = "warm-up quad";
+  material.fragmentNode = paint;
+  return new THREE.QuadMesh(material);
+};
+const said = (work: Promise<unknown>) =>
+  work.then(
+    () => "no error",
+    (e: Error) => `${e.name}: ${e.message}`,
+  );
+
+async function onceWorld() {
+  const renderer = await createFilmRenderer(document.createElement("canvas"), W, H);
+  countPipelines(renderer);
+  const targets = [0, 1, 2].map(() => new THREE.RenderTarget(W, H));
+  const [baked, left, right] = targets as [
+    THREE.RenderTarget,
+    THREE.RenderTarget,
+    THREE.RenderTarget,
+  ];
+  const level = uniform(0);
+  const flat = quadOf(vec4(level, level, level, 1));
+  const cells = instancedArray(4, "float");
+  const fill = Fn(() => {
+    cells.element(instanceIndex).assign(0.8);
+  })().compute(4);
+  const mixed = quadOf(
+    vec4(
+      texture(baked.texture).r,
+      texture(left.texture).r,
+      texture(right.texture).r.mul(cells.element(0)),
+      1,
+    ),
+  );
+  let calls = 0;
+  const paint = (target: THREE.RenderTarget, value: number) => {
+    level.value = value;
+    renderer.setRenderTarget(target);
+    flat.render(renderer);
+    renderer.setRenderTarget(null);
+  };
+  const draw = () => {
+    renderer.beginFrame(0);
+    if (calls++ === 0) {
+      paint(baked, 1);
+      renderer.compute(fill);
+    }
+    paint(left, 0.4);
+    paint(right, 0.5);
+    renderer.picture.pass(mixed);
+    renderer.picture.present();
+  };
+  return { renderer, draw, calls: () => calls };
+}
+
 Object.assign(globalThis, {
+  async onceOnly() {
+    const { renderer, draw, calls } = await onceWorld();
+    restart();
+    const total = await warmUp(renderer, draw);
+    const runs = calls();
+    const middle = async () => [...(await renderer.picture.read()).subarray(0, 4)];
+    const warmed = await middle();
+    draw();
+    const next = await middle();
+    await renderer.dispose();
+    return { total, runs, warmed, next, started: { ...started } };
+  },
+  async broken() {
+    const { renderer, draw } = await onceWorld();
+    const bad = quadOf(wgslFn("fn paint() -> vec4f { return notThere; }")() as THREE.Node);
+    const work = warmUp(renderer, () => {
+      draw();
+      renderer.picture.pass(bad);
+    });
+    const early = await said((async () => draw())());
+    const warm = await said(work);
+    await renderer.dispose();
+    return { early, warm };
+  },
   async compare(kinds: number) {
     const cold = await world(kinds);
-    Object.assign(started, { sync: 0, async: 0 });
+    restart();
     const t0 = performance.now();
     cold.draw();
     await cold.renderer.settled();
@@ -97,7 +199,7 @@ Object.assign(globalThis, {
     await cold.renderer.dispose();
 
     const warm = await world(kinds);
-    Object.assign(started, { sync: 0, async: 0 });
+    restart();
     events.length = 0;
     const progress: string[] = [];
     const t1 = performance.now();

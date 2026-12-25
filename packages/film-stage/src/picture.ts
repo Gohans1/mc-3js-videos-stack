@@ -8,6 +8,9 @@ import {
 } from "three/tsl";
 import * as THREE from "three/webgpu";
 
+import { ReadBack } from "./read-back.ts";
+import type { FilmRenderer } from "./renderer.ts";
+
 type Output = THREE.Node<"vec4">;
 
 const encodeOutput = context({
@@ -38,12 +41,14 @@ export class Picture {
   #back: THREE.RenderTarget;
   readonly #show: THREE.QuadMesh;
   readonly #showMaterial: THREE.NodeMaterial;
+  readonly #readBack: ReadBack;
 
   constructor(
-    readonly renderer: THREE.WebGPURenderer,
+    readonly renderer: FilmRenderer,
     width: number,
     height: number,
   ) {
+    this.#readBack = new ReadBack(renderer.device);
     this.#front = target(width, height);
     this.#back = target(width, height);
     this.node = uniformTexture(this.#front.texture) as THREE.TextureNode;
@@ -118,14 +123,15 @@ export class Picture {
   }
 
   async read(): Promise<Uint8Array> {
-    const bytes = await this.renderer.readRenderTargetPixelsAsync(
-      this.#front,
-      0,
-      0,
-      this.width,
-      this.height,
-    );
-    return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const { renderer, texture, width, height } = this;
+    const backend = renderer.backend as unknown as {
+      get(owner: THREE.Texture): { texture?: GPUTexture };
+    };
+    const drawn = backend.get(texture).texture;
+    if (!drawn) throw new Error("Nothing was drawn into this picture before read()");
+    const bytes = await this.#readBack.read(drawn, width, height);
+    renderer.assertSound();
+    return bytes;
   }
 
   setSize(width: number, height: number): void {
@@ -138,5 +144,6 @@ export class Picture {
     this.#front.dispose();
     this.#back.dispose();
     this.#showMaterial.dispose();
+    this.#readBack.dispose();
   }
 }
