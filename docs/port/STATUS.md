@@ -33,7 +33,7 @@ The owner listed 25 entries to study. Each gets a file in `reference-repos/`; ma
 | Survey | Repositories | State |
 | --- | --- | --- |
 | refs-water-sky | Zicore/swash, karanganesan/ocean-live, apekshik/anywater, lovisdotio/cloud-lab, Michalogene/cloud-atlas, maxliebscher WateryJS and AllWeatherJS | **passed and merged** (987185bd; seat A 5, 3, 4, 1 blockers, seat B 5, 0). Categories in the table below. Nothing in it has been drawn yet: heights, swell and cloud rules are calculated |
-| refs-nature-vfx | SamG-Coder/ProcThreeTree, the other maxliebscher repositories, 00vchannel/00GameDevs-VFX-Library, kevintngo/vfx-forge, sdf-worlds | survey done on t3/survey-threejs-vfx-repos (b4a342bf), nine categories: fire, trees, rock, moss, food, explosions, lightning, gaits, bridges and walls. vfx-forge never drew a picture here. Version records and coverage added; round 1: seat A 2 blockers (seat finished), seat B 3 (data licences, false "none" claims, version list); all fixed in b4a342bf; round 2 seat B: 2 (bark shader left out, deer gait mislabelled), both seats finished; Pexels-measured data stays out; last fix running, then merge |
+| refs-nature-vfx | SamG-Coder/ProcThreeTree, the other maxliebscher repositories, 00vchannel/00GameDevs-VFX-Library, kevintngo/vfx-forge, sdf-worlds | **passed and merged** (57319891; seat A 2 blockers, seat B 3, 2). Categories in the table below. Data measured from Pexels clips stays out; the ten tables are recorded for the owner to decide later |
 | refs-engines | dimforge/rapier, voyager-so/physika, ycwdjb599-hub/ThreadFit, IanCadle/Gelatin, Simon8425/Bacuch-1565, meshy-dev/ThreeRT | **passed and merged** (97e73473; seat A 5, 2 blockers, seat B 2). Categories in the table below. Path tracing is for reference stills only |
 | refs-tools | MengTo/Skills, Jakubantalik/transitions.dev, DeepanshuMishraa/sheet, azakhary/humanoit, Bndrwe/bob, NVlabs/nanolize, Baku, gokayfem/shader-skills, gokayfem/glsl-studies | **passed and merged** (d29c2d89; seat A 6, 3, 2 blockers, seat B 6, 1). Categories, best first: craft-notes, studies-refresh, skin, hair-light, small-camera, baku-ready, baku-sims, effects-lessons; studio-motion belongs to blood-studio |
 
@@ -64,10 +64,23 @@ jasonkneen/sdf-worlds returns 404. The top of the list is confirmed; the bottom 
 | cloud-light-cache | refs-water-sky 10 | film-stage volumetrics, and only if found slow | - | - | - |
 | path-trace | refs-engines 1 | film materials moved to standard, physical or node materials; reference stills only | - | - | - |
 | baked-cloth | refs-engines 2 | film-physics, `cloth.ts` | - | - | - |
-| forest-light | refs-engines 3 | one kind of tree picture (octahedral or turntable) agreed with refs-nature-vfx, then film-stage nature and shadows | - | - | - |
+| forest-light | refs-engines 3 | film-stage nature and shadows; built together with tree-distance | - | - | - |
 | break-solids | refs-engines 4 | film-physics | - | - | - |
 | waterfall | refs-engines 5 | one picture of the upstream fall (GPU), river | - | - | - |
 | three-parts | refs-engines 6 | comes with the port of `bounce.ts` and `post.ts` (for example `GTAONode` for `n8ao`) | - | - | - |
+| fire | refs-nature-vfx 1 | gpu-core, wind, scene depth and bloom | - | - | - |
+| tree-tool | refs-nature-vfx 2a | scripts port; one oak first | - | - | - |
+| tree-look | refs-nature-vfx 2b | tree-tool, gpu-core, wind, `createFoliageMaterial`, shadows; the bark and leaf light of ProcThreeTree exist only for WebGL and are written again in TSL | - | - | - |
+| tree-distance | refs-nature-vfx 2c | tree-look; built together with forest-light | - | - | - |
+| rock | refs-nature-vfx 3 | gpu-core, the asset script | - | - | - |
+| ground-plants | refs-nature-vfx 4 | gpu-core; all but moss also wind and the ported grass | - | - | - |
+| food | refs-nature-vfx 5 | gpu-core with 3D noise, film-props | - | - | - |
+| blast-surroundings | refs-nature-vfx 6 | film-stage volumetrics and particles; dust agreed with break-solids | - | - | - |
+| water-column | refs-nature-vfx 7 | sea, particles | - | - | - |
+| bridges-walls | refs-nature-vfx 8 | film-props materials; film-physics for falling walls | - | - | - |
+| gaits | refs-nature-vfx 9 | film-props; real-actor for steps | - | - | - |
+
+**Tree pictures, decided 2026-12-25:** the port keeps one kind, the octahedral one (`impostor-octahedral.ts`). It takes the new trees as they are and already has a shadow caster. `buildImpostorForest` (turntable) and `createTreeImpostorAtlas` (`grass.ts`) are removed once the octahedral kind has several tree kinds in one forest, 260 m pieces and a fade for each tree. Until those three work and the pictures are at least as good, nothing is removed.
 
 ## Waiting on wave 0
 
@@ -89,6 +102,7 @@ Reported by the surveys from reading or measuring; confirm before fixing. A fix 
 - Rain streaks have a fixed length and ignore the shutter. Rain and snow jump when the wind changes.
 - `createUnderwaterGodRays` disappears behind any object in front of its back wall.
 - `vdb.ts`: with 16-bit textures the fire colour depends on which frames were shown before.
+- `createTreeImpostorAtlas` (`grass.ts:832`, used by `createForest`) has a fixed lamp baked in, so its distant trees ignore the sun and shadows of the scene.
 - `forest.ts:422` lets light through leaves that are in shadow; line 474 stops distant trees receiving shadows.
 
 ## Decisions after blood-core
@@ -100,6 +114,6 @@ Reported by the surveys from reading or measuring; confirm before fixing. A fix 
 ## Open points
 
 - About 60 local films in the owner's `donkey-film` checkout are untracked and built on an older package layout.
-- The owner is asleep from 2026-12-25 and asked for work to continue without rushing. The running review links and Live Studio on 4377 are not ours: leave them.
+- The running review links and Live Studio on 4377 are not ours: leave them.
 - Backup made 2026-12-25 in `E:\mc-webgpu\films-legacy`: `source` is a local-only git repository with the text source of all 63 film folders, airport-world, and the uncommitted packages, scripts and templates of the film checkout. `unpushed-branches.bundle` holds donkey-film and airport-world. Assets, renders and media are not in it. No more copies: the owner said to leave unrelated projects alone.
 - `films-legacy/lion_edit` also holds the scripts and text of lion_edit's projects, scripts and pipelines (that folder is not in git). Voice takes, sound and video are not copied; files named like secrets were left out.
