@@ -196,10 +196,10 @@ export function forwardHold(k: Kit) {
         const w = 0.35 + random() * 0.55;
         k.with(onWall(side, F + y, a + w / 2 + random() * Math.max(0, b - a - w)), () => k.print("stain_scuff", w, 0.05 + random() * 0.07, 0, 0, 0.0066 + j * 0.0001, { rz: (random() - 0.5) * 0.16 + (j % 2 ? Math.PI : 0) }));
       }
-      for (let j = 0; j < 4; j++) {
+      for (let j = 0; j < 2; j++) {
         const [w, h] = [0.05 + random() * 0.13, 0.05 + random() * 0.09];
         const s = a + w / 2 + random() * (b - a - w);
-        k.with(onWall(side, F + 0.1 + random() * 0.5, s), () => k.box(["plastic#c6c3b6", "plastic#aeaaa0", "plastic#bcb7a2"][j % 3]!, w, h, 0.0012, 0, 0, 0.0035, { rz: (random() - 0.5) * 0.08, bevel: 0.0003 }));
+        k.with(onWall(side, F + 0.1 + random() * 0.5, s), () => k.box(["plastic#c6c3b6", "plastic#aeaaa0", "plastic#bcb7a2"][j % 3]!, w, h, 0.0008, 0, 0, 0.003, { rz: (random() - 0.5) * 0.08, bevel: 0.0003 }));
       }
       if (i % 3 === 0) k.with(onWall(side, F + 0.38, a + 0.4), () => k.box("paint#dedbd0", 0.13, 0.1, 0.002, 0, 0, 0.004, { bevel: 0.0005 }));
     }

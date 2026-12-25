@@ -271,16 +271,16 @@ async function equipment(stage: Stage) {
   const fuel = await model("fuel-truck", 3.1);
   const truck = new THREE.Group();
   truck.add(fuel);
-  truck.position.set(-7.2, 0, -41);
-  truck.rotation.y = 0.45;
+  truck.position.set(-7.9, 0, -41);
+  truck.rotation.y = -0.8;
   stage.add(truck, "Fuel truck");
-  k.pipe("rubber#1b1c1e", [[-5.6, 0.8, -42], [-4.9, 0.06, -42.2], [-1.4, 0.06, -43.4], [0.3, 0.5, -43.2], [0.42, 2.5, -43.1]], 0.05, { bend: 0.6 });
+  k.pipe("rubber#1b1c1e", [[-5, 0.8, -43.6], [-4.4, 0.06, -43.8], [-1.4, 0.06, -43.4], [0.3, 0.5, -43.2], [0.42, 2.5, -43.1]], 0.05, { bend: 0.6 });
   stage.piece("Container loader", (b) => containerLoader(b), [-19, 0, -44.5], Math.PI);
   for (let i = 0; i < 3; i++)
     stage.piece(`Container dolly ${i + 1}`, (b) => {
       uldDolly(b);
       b.at(-0.22, 0.49, 0, 0, () => uldContainer(b, { code: `AKE ${40817 + i * 203} NW` }));
-    }, [-19 + (i % 2) * 0.1, 0, -24.4 - i * 3.3], i === 1 ? Math.PI : 0);
+    }, [-24 + (i % 2) * 0.1, 0, -24.4 - i * 3.3], i === 1 ? Math.PI : 0);
   stage.piece("Chocks", (b) => {
     for (const [x, z] of [[2.86, 19.6], [-2.86, 19.6], [0, 4]] as const)
       for (const s of [-1, 1]) {

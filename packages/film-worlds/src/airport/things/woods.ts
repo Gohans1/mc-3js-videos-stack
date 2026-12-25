@@ -9,7 +9,13 @@ export type Spot = readonly [x: number, y: number, z: number, h: number];
 
 export function treeLine(x0: number, x1: number, z: number, n: number, seed: number, deep = 60): Spot[] {
   const random = mulberry32(seed);
-  return Array.from({ length: n }, (_, i) => [x0 + ((i + random() * 1.6) / n) * (x1 - x0), 0, z - random() * deep, 7 + random() * 9] as const);
+  const groves = Array.from({ length: Math.ceil(n / 14) }, () => ({ at: random(), wide: 0.004 + random() ** 2 * 0.05, tall: 6 + random() * 9, back: random() }));
+  return Array.from({ length: n }, (_, i) => {
+    const g = groves[i % groves.length]!;
+    const alone = random() < 0.12;
+    const u = alone ? random() : g.at + (random() + random() - 1) * g.wide;
+    return [x0 + Math.min(1, Math.max(0, u)) * (x1 - x0), 0, z - (alone ? random() : g.back * 0.7 + random() * 0.3) * deep, random() < 0.2 ? 2 + random() * 2.5 : g.tall * (0.65 + random() * 0.6)] as const;
+  });
 }
 
 let grown: Promise<ImpostorSubject[]> | undefined;

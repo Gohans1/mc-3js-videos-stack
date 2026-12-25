@@ -178,5 +178,10 @@ async function furnish(stage: Stage) {
   stage.add(panel(3, 1.66, flightTable(ARRIVALS, "Arrivals", { arrivals: true }), { x: 26.6, y: 2.18, z: 0.088 }, { lit: 1, pxPerM: 560 }), "Arrivals board");
   stage.put(await scannedBag("soft-cabin"), [15.55, 0, 10.75], 2.8, "Cabin case");
   stage.put(await scannedBag("hand"), [11.15, 0, 10.7], 0.3, "Tote");
+  stage.piece("Bags of a family", (b) => {
+    b.at(25.1, 0, 19.65, 0.5, () => bag(b, { ...BAGS[2]!, seed: 331 }));
+    b.at(25.95, 0, 19.35, -0.3, () => bag(b, { ...BAGS[8]!, seed: 332 }));
+    b.at(24.2, 0, 21.75, 2.4, () => bag(b, { ...BAGS[10]!, seed: 333 }));
+  });
   stage.piece("Bag left by the seats", (b) => bag(b, { ...BAGS[5]!, seed: 311 }), [30.4, 0, 6.6], -0.7);
 }

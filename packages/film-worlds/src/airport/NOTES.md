@@ -1221,7 +1221,7 @@ A real coast: St. Petersburg, Florida, from US government data in the public dom
 ## `things/woods.ts`
 
 - **Spot** Where one tree stands and how tall it is, in metres.
-- **treeLine** Ragged belt of trees along x, up to `deep` metres behind z.
+- **treeLine** Trees along x in groves of about 14, each with its own height and depth, with gaps between, some trees alone and one in five a shrub; up to `deep` metres behind z.
 - **kinds** Oak, ash and aspen from ez-tree, grown once a page.
 - **lawn** Blades of grass that move. Kept out of the light bake: the shader puts the blades in place, the bake would see them all at the origin.
 - **plant** Trees as cards that always show the right side of a real one: for woods 40 m away and farther. Spots are in the area's own metres.

@@ -304,6 +304,13 @@ export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
     stands("passenger1", 18.2, 21.75, AWAY, "phone"),
     stands("passenger23", 14.4, 21.8, AWAY),
     leads(walks("customs", [30, 12.6], [7, 12.9], { speed: 1.05 })),
+    walks("cleaner", [31, 23.6], [24, 23.2], { speed: 0.7 }),
+    tows(walks("passenger25", [28, 9], [21.4, 27.2], { delay: 14 }), BAGS[7]!),
+    tows(walks("passenger30", [24.8, 16.4], [16.2, 27.2], { delay: 3 }), BAGS[0]!),
+    tows(walks("passenger16", [22.4, 21.8], [15.4, 27.2], { delay: 5 }), BAGS[5]!),
+    stands("passenger24", 25.6, 19.9, 0.4),
+    stands("child2", 26.2, 20.25, -0.9),
+    stands("passenger20", 23.7, 21.9, 2.6, "phone"),
   ],
   cabin: [
     ...seated(TRAVELLERS),
