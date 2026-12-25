@@ -16,11 +16,11 @@ Review: two separate reviewers per category, three for blood-studio. Each seat l
 
 | Category | Worker | Review | Merged |
 | --- | --- | --- | --- |
-| golden | ab668c2a: tool ready, 14 tests, catches the oval glow and faded edge; about 2,470 of 2,668 baselines still to capture; port side needs gpu-core | round 1: seats A and B running (reading only) | - |
-| gpu-core | 13e9d9b0: seat A findings fixed, mostly untested; heavy frames 23 % slower than WebGL | round 1: seat A 3 (halation oval, AO at frame edges, god-ray presets), seat B 4 (warm-up loses one-time work, broken shader gives a black frame, hooks share uniforms, guide gaps); worker writing fixes, runs wait; then two fresh reviewers | - |
+| golden | ab668c2a: tool ready, 14 tests, catches the oval glow and faded edge; about 2,470 of 2,668 baselines still to capture; port side needs gpu-core | round 1: seat A 3 (local blur and lost lines pass, no way to accept an improvement, verdict not tied to baseline or code), seat B 5 (breaks when gpu-core merges, stale pictures, silent errors, 954 scenes lack files, two empty scenes); worker writing fixes, then two fresh reviewers | - |
+| gpu-core | findings of both seats written, not run; the warm-up is being rebuilt without patched browser methods; heavy frames 23 % slower than WebGL | round 1: seat A 3 (halation oval, AO at frame edges, god-ray presets), seat B 4 (warm-up loses one-time work, broken shader gives a black frame, hooks share uniforms, guide gaps); worker writing fixes, runs wait; then two fresh reviewers | - |
 | blood-core | 15f1bb52: round 2 findings fixed, not compiled; before that 165 of 165 tests and 96 of 97 skills cases passed at f65352b0 | round 1: 7 and 12; round 2: seat A 2 (finished), seat B 4; then a fresh seat B | - |
 | blood-studio | 9d77f3cc: 65 lint findings edited, not compiled; 85 of 85 tests before that; left: compile, test, lint desktop, 337 pictures, speed, report | needs 3 seats, one an ordinary user | - |
-| live-studio-spec | running | - | - |
+| live-studio-spec | bb86b96d: specification and player written, compared against the original with the Minecraft removal patch; recordings, replays, proof and timings wait for a free computer | - | - |
 | issue-writer | done: 19 drafts in blood-issues/, waiting for the owner; next job: mine blood-core after its merge | passed in round 3 (seat A 1 blocker, seat B 0) | yes |
 | shader-skill | 4d4e7602: every pair explained; the three below 98 % match when the original is drawn through OpenGL, so the port is right; left (GPU, go3.sh): speed of 18 scenes with a fair method, full redraw of 238 pairs | - | - |
 | films-survey | stopped: almost all Minecraft. Branch t3/survey-film-port-needs kept, not merged | - | - |
