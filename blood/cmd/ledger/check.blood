@@ -28,7 +28,7 @@ pub fn faults(rows: Vec<Row>, tracked: Set<str>) -> Vec<str> {
             if reasons.get_view(row.note) is .Some(other) { out.push("$at: the same reason as $other; say what is true of this file") }
             reasons.insert(row.note.clone(), row.path.clone())
         }
-        if row.state == "done" && row.disposition != "minecraft" && std.text.lower(row.note).contains("leave out") {
+        if row.state == "done" && !is_outside(row.disposition) && std.text.lower(row.note).contains("leave out") {
             out.push("$at: done, but its note still names something to leave out")
         }
         let ported = row.path.ends_with(".blood")
@@ -40,6 +40,21 @@ pub fn faults(rows: Vec<Row>, tracked: Set<str>) -> Vec<str> {
         if !seen.contains(path) { out.push("$path: not in the ledger (mc ledger set <path> --as <disposition>)") }
     }
     out.sort()
+    out
+}
+
+/// Picture files that are not what the original commit holds. `original` is its files, `changed`
+/// those whose content differs now.
+pub fn picture_faults(rows: Vec<Row>, original: Vec<str>, changed: Vec<str>) -> Vec<str> {
+    let old: Set<str> = Set.new()
+    for path in original { old.insert(path.clone()) }
+    let out: Vec<str> = []
+    for row in rows {
+        if row.disposition != "picture" { continue }
+        let at = "${row.category}.tsv: ${row.path}"
+        if !old.contains(row.path) { out.push("$at: picture, but the original has no such file") }
+        if changed.contains(row.path) { out.push("$at: picture, but it differs from the original: put it back (git diff ${ORIGINAL[..8]} -- ${row.path})") }
+    }
     out
 }
 
@@ -55,7 +70,7 @@ pub struct Total {
 
 priv fn Total.add(mut t: Total, row: Row) {
     t.files += 1
-    if row.disposition != "minecraft" { if row.state == "done" { t.done += 1 } else { t.todo += 1 } }
+    if !is_outside(row.disposition) { if row.state == "done" { t.done += 1 } else { t.todo += 1 } }
     for i in 0..dispositions().len() { if dispositions()[i] == row.disposition { t.by[i] += 1 } }
 }
 

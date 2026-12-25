@@ -54,7 +54,7 @@ On a fresh checkout run `.\mc.cmd blood setup`, then `.\mc.cmd blood build` (`./
 - `mc ci` builds, checks and tests the Blood code and checks the ledger before lint, typecheck and the JavaScript tests, so a ported test still runs there. It does not run `mc blood lint`, because Blood Studio still has findings: run that yourself.
 - The `blood` in `Path` is another version and refuses this workspace. Use `mc blood <verb>`: every verb goes to the pinned compiler.
 - Compiled work lies in `E:\mc-webgpu\toolchain\cache`, one folder per checkout under `v1\ws` and packages for all checkouts under `v1\pkgs`. Deleting a checkout does not free its folder; the compiler removes the oldest work above 10 GB. A `.blood` folder in a checkout is left from 0.0.22: delete it.
-- To move to another version: unpack it beside the old one, change `toolchain` in `workspace.blood`, change the `refs/tags` of the Git packages (`mc blood pkg` shows how) and replace `.claude/skills/blood` with the copy in its `share\blood\skill`.
+- To move to another version: unpack it beside the old one, change `toolchain` in `workspace.blood`, run `mc blood pkg lock`, which pins the Git packages in `package.lock` to the same release, and replace `.claude/skills/blood` with the copy in its `share\blood\skill`.
 - Pass folders to a bare `blood test`: a name can silently select nothing. `mc blood test` does that for you.
 - `mc.exe` may be rebuilt while it runs.
 - `package.lock` changes only when you add a dependency. Commit it.
@@ -192,17 +192,18 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.St
 
 - a file without a row, and a row without a file;
 - a file of the original that is gone without a word in `docs/port/ledger-removed.tsv`, or whose replacement does not exist;
-- a `blood`, `webgpu`, `ts-host` or `keep` file whose replacement is neither Blood nor a file with the same disposition, when no note says how it does the work;
+- a `blood`, `ts-host` or `keep` file whose replacement is neither Blood nor a file with the same disposition, when no note says how it does the work;
 - `ts-host` or `keep` without a reason, or with the same reason as another file: write what is true of that one file (`createDesk builds three.js Mesh; ..`), not "three.js code" or "hard";
 - `minecraft`, and code marked `data`, `docs` or `delete`, without a reason. An ending the ledger does not know counts as code;
 - `done` while the note says "leave out" or a document names a removed file;
-- `done` or `keep` for a `.glsl`, `.frag` or `.vert` file, or for code with one of the words in `WEBGL` of `blood/cmd/ledger/content.blood`, which only WebGL uses. The list cannot know every such word: add one you meet. A finished file that only names one, as a test with a fake renderer does, says why for exactly that word: `--note "names WebGLRenderer: the type of the fake renderer; names WebGLRenderTarget: .."`.
+- a `picture` file whose content differs from the original commit, line endings aside, that is new, or that is gone. Put it back.
 
 Each category has its own file in `docs/port/ledger`, so workers do not collide. New files go to the category that owns them, not to `blood-core`.
 
 - `mc ledger set <path> --as ts-host --note "<what blocks it>"` changes a row and prints it. A folder changes every row in it, except to `done`, and to `data`, `docs` or `delete` when it holds code: those are said of one file at a time. So is `minecraft` outside the charter's Minecraft folders. A new file needs `--as` and `--category`.
-- `mc ledger set <path> --state done` when a file that stays (`webgpu`, `ts-host`, `keep`, `docs`) is finished and checked. A `blood` row never becomes `done` on an old file: delete the file.
-- `mc ledger removed <path> --by <new path>`, or `--note "<why nothing replaces it>"`, after you delete an original file. A renamed file goes the same way: its row moves to the new name with its disposition and note. What `data`, `docs`, `delete` and `minecraft` files were stays in the note by itself; a `blood`, `webgpu`, `ts-host` or `keep` file needs a new note when its replacement is of another kind.
+- `mc ledger set <path> --state done` when a file that stays (`ts-host`, `keep`, `docs`) is finished and checked. A `blood` row never becomes `done` on an old file: delete the file.
+- `picture` is the three.js picture layer, which this branch leaves as it is: it never counts as todo and needs no note. A note that is there says which Blood code needs a copy of its maths. A tool in one of those folders that runs outside the page and has to change is set to `blood` or `ts-host` first.
+- `mc ledger removed <path> --by <new path>`, or `--note "<why nothing replaces it>"`, after you delete an original file. A renamed file goes the same way: its row moves to the new name with its disposition and note. What `data`, `docs`, `delete` and `minecraft` files were stays in the note by itself; a `blood`, `ts-host` or `keep` file needs a new note when its replacement is of another kind.
 - `mc ledger sync --category <yours>` adds your new `.blood` and `.md` files and drops the rows of deleted `.blood` files.
 - A command is `blood` even when it needs a module only JavaScript has: keep that one call in a script, `ts-host`, and write the rest in Blood.
 - A module that both the film page and Blood code need stays `ts-host` and `todo` until its Blood half exists and a test holds the two equal. Its note names who needs it.

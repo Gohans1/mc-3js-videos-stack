@@ -1,44 +1,44 @@
 path	disposition	state	note
 docs/port/ledger/gpu-core.tsv	data	done	
 packages/film-stage/THIRD_PARTY_NOTICES.txt	data	done	
-packages/film-stage/src/canvas.ts	webgpu	todo	
-packages/film-stage/src/check-page.ts	webgpu	todo	
-packages/film-stage/src/contact.ts	webgpu	todo	
-packages/film-stage/src/dof.ts	webgpu	todo	
-packages/film-stage/src/grade-color.ts	ts-host	todo	colorGrade, ADJUSTMENTS build three.js Matrix3, Vector3; live-studio/src/film-engine/r2-color-luts.mjs goes to Blood and needs colorGrade
-packages/film-stage/src/grade-layers.ts	ts-host	done	activeAdjustments: called in the page by templates/real-film/src/scene.ts, templates/film/src/scene.ts
-packages/film-stage/src/grade-meta.ts	ts-host	todo	WHEEL_KEYS, hasWheels, HUES and 4 more: called in the page by grade-wheels.ts, grade-secondary.ts and 1 more; Blood half for live-studio/app/camera/WheelsAdjust.tsx, live-studio/app/camera/AdjustPanel.tsx and 2 more
-packages/film-stage/src/grade-secondary.ts	ts-host	todo	secondaryGrade, curveMap, hasSecondary and 2 more work on live three.js Color, LinearSRGBColorSpace, MathUtils
-packages/film-stage/src/grade-wheels.ts	ts-host	todo	wheelGrade, hasWheels, WHEEL_KEYS build three.js Color
-packages/film-stage/src/grade.ts	webgpu	todo	
-packages/film-stage/src/highlight.ts	webgpu	todo	
-packages/film-stage/src/lookdev.ts	webgpu	todo	
-packages/film-stage/src/looks.ts	ts-host	todo	SPECTRAL_FILM_LOOK_IDS, SPECTRAL_FILM_LUT_PATHS, LOOK_IDS and 8 more: called in the page by grade.ts, templates/real-film/lab/relight.ts and 1 more; Blood half for live-studio/src/film-engine/r2-color-luts.mjs, live-studio/app/camera/WheelsAdjust.tsx and 5 more
-packages/film-stage/src/lut.ts	webgpu	todo	
-packages/film-stage/src/material-hooks.ts	webgpu	todo	
-packages/film-stage/src/post-meta.ts	ts-host	done	LOOKDEV_PROFILES, LOOKDEV_PROFILE_IDS, DEFAULT_NAN_SCRUB_MAX_RADIANCE and 15 more: called in the page by post.ts, post-optics.ts
-packages/film-stage/src/post-optics.ts	webgpu	todo	
-packages/film-stage/src/post.ts	webgpu	todo	
-packages/film-stage/src/shaders.ts	webgpu	todo	
-packages/film-stage/src/shadow-frame.ts	webgpu	todo	
-packages/film-stage/src/tone.ts	webgpu	todo	takes ToneMappingMode from postprocessing, a WebGL library; live-studio/check.mjs reads TONE_MAPS, so Blood needs that list
-packages/film-stage/src/velocity-meta.ts	ts-host	todo	VELOCITY_EFFECTS, VELOCITY_LOOKS: called in the page by velocity.ts; Blood half for live-studio/app/timeline/VelocityPanel.tsx, live-studio/app/own/builtins.ts and 1 more
-packages/film-stage/src/velocity.ts	webgpu	todo	
-packages/film-stage/test/canvas-orbit.test.ts	webgpu	todo	
-packages/film-stage/test/contact-shadow-mask.test.ts	webgpu	todo	
-packages/film-stage/test/dof-gpu.test.ts	webgpu	todo	opens pages in Chrome and reads the pixels
-packages/film-stage/test/gpu.ts	webgpu	todo	opens pages in Chrome and reads the pixels
-packages/film-stage/test/gpu/contact-shadow-mask-page.ts	webgpu	todo	opens pages in Chrome and reads the pixels
-packages/film-stage/test/gpu/dof-page.ts	webgpu	todo	opens pages in Chrome and reads the pixels
-packages/film-stage/test/gpu/grade-page.ts	webgpu	todo	opens pages in Chrome and reads the pixels
-packages/film-stage/test/gpu/post-page.ts	webgpu	todo	opens pages in Chrome and reads the pixels
-packages/film-stage/test/gpu/shaders-page.ts	webgpu	todo	opens pages in Chrome and reads the pixels
-packages/film-stage/test/grade-gpu.test.ts	webgpu	todo	opens pages in Chrome and reads the pixels
-packages/film-stage/test/grade.test.ts	webgpu	todo	
-packages/film-stage/test/highlight.test.ts	webgpu	todo	
-packages/film-stage/test/lut.test.ts	webgpu	todo	
-packages/film-stage/test/post-gpu.test.ts	webgpu	todo	opens pages in Chrome and reads the pixels
-packages/film-stage/test/post-optical.test.ts	webgpu	todo	
-packages/film-stage/test/post.test.ts	webgpu	todo	
-packages/film-stage/test/shaders-gpu.test.ts	webgpu	todo	opens pages in Chrome and reads the pixels
-patches/n8ao@2.0.1.patch	delete	todo	n8ao is a WebGL ambient occlusion pass; the WebGPU post chain replaces it
+packages/film-stage/src/canvas.ts	picture	done	
+packages/film-stage/src/check-page.ts	picture	done	
+packages/film-stage/src/contact.ts	picture	done	
+packages/film-stage/src/dof.ts	picture	done	
+packages/film-stage/src/grade-color.ts	picture	done	colorGrade, ADJUSTMENTS build three.js Matrix3, Vector3; live-studio/src/film-engine/r2-color-luts.mjs goes to Blood and needs colorGrade
+packages/film-stage/src/grade-layers.ts	picture	done	
+packages/film-stage/src/grade-meta.ts	picture	done	WHEEL_KEYS, hasWheels, HUES and 4 more: called in the page by grade-wheels.ts, grade-secondary.ts and 1 more; Blood half for live-studio/app/camera/WheelsAdjust.tsx, live-studio/app/camera/AdjustPanel.tsx and 2 more
+packages/film-stage/src/grade-secondary.ts	picture	done	
+packages/film-stage/src/grade-wheels.ts	picture	done	
+packages/film-stage/src/grade.ts	picture	done	
+packages/film-stage/src/highlight.ts	picture	done	
+packages/film-stage/src/lookdev.ts	picture	done	
+packages/film-stage/src/looks.ts	picture	done	SPECTRAL_FILM_LOOK_IDS, SPECTRAL_FILM_LUT_PATHS, LOOK_IDS and 8 more: called in the page by grade.ts, templates/real-film/lab/relight.ts and 1 more; Blood half for live-studio/src/film-engine/r2-color-luts.mjs, live-studio/app/camera/WheelsAdjust.tsx and 5 more
+packages/film-stage/src/lut.ts	picture	done	
+packages/film-stage/src/material-hooks.ts	picture	done	
+packages/film-stage/src/post-meta.ts	picture	done	
+packages/film-stage/src/post-optics.ts	picture	done	
+packages/film-stage/src/post.ts	picture	done	
+packages/film-stage/src/shaders.ts	picture	done	
+packages/film-stage/src/shadow-frame.ts	picture	done	
+packages/film-stage/src/tone.ts	picture	done	takes ToneMappingMode from postprocessing, a WebGL library; live-studio/check.mjs reads TONE_MAPS, so Blood needs that list
+packages/film-stage/src/velocity-meta.ts	picture	done	VELOCITY_EFFECTS, VELOCITY_LOOKS: called in the page by velocity.ts; Blood half for live-studio/app/timeline/VelocityPanel.tsx, live-studio/app/own/builtins.ts and 1 more
+packages/film-stage/src/velocity.ts	picture	done	
+packages/film-stage/test/canvas-orbit.test.ts	picture	done	
+packages/film-stage/test/contact-shadow-mask.test.ts	picture	done	
+packages/film-stage/test/dof-gpu.test.ts	picture	done	
+packages/film-stage/test/gpu.ts	picture	done	
+packages/film-stage/test/gpu/contact-shadow-mask-page.ts	picture	done	
+packages/film-stage/test/gpu/dof-page.ts	picture	done	
+packages/film-stage/test/gpu/grade-page.ts	picture	done	
+packages/film-stage/test/gpu/post-page.ts	picture	done	
+packages/film-stage/test/gpu/shaders-page.ts	picture	done	
+packages/film-stage/test/grade-gpu.test.ts	picture	done	
+packages/film-stage/test/grade.test.ts	picture	done	
+packages/film-stage/test/highlight.test.ts	picture	done	
+packages/film-stage/test/lut.test.ts	picture	done	
+packages/film-stage/test/post-gpu.test.ts	picture	done	
+packages/film-stage/test/post-optical.test.ts	picture	done	
+packages/film-stage/test/post.test.ts	picture	done	
+packages/film-stage/test/shaders-gpu.test.ts	picture	done	
+patches/n8ao@2.0.1.patch	picture	done	

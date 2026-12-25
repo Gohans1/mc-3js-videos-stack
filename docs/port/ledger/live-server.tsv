@@ -14,7 +14,7 @@ packages/live-studio/demo/make_demo_voice.py	blood	todo
 packages/live-studio/demo/sound.py	blood	todo	
 packages/live-studio/demo/src/edit.json	data	done	
 packages/live-studio/demo/src/edit.ts	ts-host	done	the edit of the studio demo film, imported by its scene.ts
-packages/live-studio/demo/src/scene.ts	webgpu	todo	
+packages/live-studio/demo/src/scene.ts	picture	done	
 packages/live-studio/demo/voice_map.py	blood	todo	
 packages/live-studio/film.mjs	blood	todo	
 packages/live-studio/help.mjs	blood	todo	leave out the Minecraft commands
@@ -24,7 +24,7 @@ packages/live-studio/note.mjs	blood	todo
 packages/live-studio/notes.mjs	blood	todo	
 packages/live-studio/package.json	data	todo	depends on React, postprocessing, mc-actor and mc-assets, and its scripts run bun and node
 packages/live-studio/perf/.gitignore	data	done	
-packages/live-studio/perf/NOTES.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+packages/live-studio/perf/NOTES.md	docs	todo	names script files that the port replaces
 packages/live-studio/perf/baseline.json	data	done	
 packages/live-studio/perf/cdp.mjs	blood	todo	
 packages/live-studio/perf/edit-loop.mjs	blood	todo	
@@ -287,7 +287,7 @@ packages/live-studio/test/fixtures/direct-edit-film/assets/public/custom-title.h
 packages/live-studio/test/fixtures/direct-edit-film/package.json	data	done	
 packages/live-studio/test/fixtures/direct-edit-film/src/edit.json	data	done	
 packages/live-studio/test/fixtures/direct-edit-film/src/edit.ts	ts-host	todo	setEdit is called with the timeline files as the film page loads them
-packages/live-studio/test/fixtures/direct-edit-film/src/scene.ts	webgpu	todo	tests picture code
+packages/live-studio/test/fixtures/direct-edit-film/src/scene.ts	picture	done	
 packages/live-studio/test/fixtures/direct-edit-film/src/timeline/adjust.json	data	done	
 packages/live-studio/test/fixtures/direct-edit-film/src/timeline/cam.json	data	done	
 packages/live-studio/test/fixtures/direct-edit-film/src/timeline/fx.json	data	done	

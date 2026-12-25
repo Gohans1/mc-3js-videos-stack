@@ -1,43 +1,43 @@
 path	disposition	state	note
 docs/port/ledger/real-film.tsv	data	done	
-templates/real-film/.gitignore	data	done	
-templates/real-film/assets/public/cast/LICENSE-rocketbox.txt	data	done	
-templates/real-film/assets/public/cast/Male_Adult_08.glb	data	done	
-templates/real-film/assets/public/cast/SOURCES.json	data	done	
-templates/real-film/assets/public/demo/SOURCES.json	data	done	
-templates/real-film/assets/public/demo/barrel.glb	data	done	
-templates/real-film/assets/public/demo/rocks.glb	data	done	
-templates/real-film/assets/public/demo/sky.hdr	data	done	
-templates/real-film/assets/public/motion/ual1/AnimationLibrary_Godot_Standard.bin	data	done	
-templates/real-film/assets/public/motion/ual1/AnimationLibrary_Godot_Standard.gltf	data	done	
-templates/real-film/assets/public/motion/ual1/LICENSE	data	done	
-templates/real-film/assets/public/motion/ual1/SOURCES.json	data	done	
-templates/real-film/lab/bake-physics.ts	blood	todo	the film command is Blood; only the recipe it bakes stays TypeScript, because Rapier is a WebAssembly module
-templates/real-film/lab/clips.ts	webgpu	todo	
-templates/real-film/lab/parts.ts	webgpu	todo	
-templates/real-film/lab/photoreal-loop.ts	webgpu	todo	
-templates/real-film/lab/physics-track.json	data	done	
-templates/real-film/lab/physics.ts	ts-host	todo	the page builds three.js Scene, Color, PerspectiveCamera and 5 more
-templates/real-film/lab/piece.ts	ts-host	todo	the page builds three.js Scene, PerspectiveCamera, Box3 and 4 more
-templates/real-film/lab/relight.ts	ts-host	done	film code over film-stage/src/lights.ts, film-stage/src/looks.ts, live-studio/render/lab.ts and 2 more, on its HTMLCanvasElement
-templates/real-film/lab/scout.ts	ts-host	todo	the page builds three.js Vector3, Box3
-templates/real-film/lab/vram.ts	webgpu	todo	
-templates/real-film/lessons/.gitkeep	data	done	
+templates/real-film/.gitignore	picture	done	
+templates/real-film/assets/public/cast/LICENSE-rocketbox.txt	picture	done	
+templates/real-film/assets/public/cast/Male_Adult_08.glb	picture	done	
+templates/real-film/assets/public/cast/SOURCES.json	picture	done	
+templates/real-film/assets/public/demo/SOURCES.json	picture	done	
+templates/real-film/assets/public/demo/barrel.glb	picture	done	
+templates/real-film/assets/public/demo/rocks.glb	picture	done	
+templates/real-film/assets/public/demo/sky.hdr	picture	done	
+templates/real-film/assets/public/motion/ual1/AnimationLibrary_Godot_Standard.bin	picture	done	
+templates/real-film/assets/public/motion/ual1/AnimationLibrary_Godot_Standard.gltf	picture	done	
+templates/real-film/assets/public/motion/ual1/LICENSE	picture	done	
+templates/real-film/assets/public/motion/ual1/SOURCES.json	picture	done	
+templates/real-film/lab/bake-physics.ts	picture	done	
+templates/real-film/lab/clips.ts	picture	done	
+templates/real-film/lab/parts.ts	picture	done	
+templates/real-film/lab/photoreal-loop.ts	picture	done	
+templates/real-film/lab/physics-track.json	picture	done	
+templates/real-film/lab/physics.ts	picture	done	
+templates/real-film/lab/piece.ts	picture	done	
+templates/real-film/lab/relight.ts	picture	done	
+templates/real-film/lab/scout.ts	picture	done	
+templates/real-film/lab/vram.ts	picture	done	
+templates/real-film/lessons/.gitkeep	picture	done	
 templates/real-film/package.json	data	todo	its scripts start films with bun; they become mc commands, without setup:mc-sound
-templates/real-film/sound.py	blood	todo	
-templates/real-film/sound/sfx/SOURCES.json	data	done	
-templates/real-film/sound/sfx_list.json	data	done	
-templates/real-film/src/edit.json	data	done	
-templates/real-film/src/edit.ts	ts-host	done	called in the page by world.ts, scene.ts and 1 more
-templates/real-film/src/lookdev.ts	ts-host	done	called in the page by templates/real-film/lab/physics.ts, world.ts and 3 more
-templates/real-film/src/scene.ts	webgpu	todo	
-templates/real-film/src/timeline/adjust.json	data	done	
-templates/real-film/src/timeline/audio.json	data	done	
-templates/real-film/src/timeline/cam.json	data	done	
-templates/real-film/src/timeline/fx.json	data	done	
-templates/real-film/src/timeline/lights.json	data	done	
-templates/real-film/src/timeline/shots.json	data	done	
-templates/real-film/src/timeline/text.json	data	done	
-templates/real-film/src/timeline/timing.json	data	done	
-templates/real-film/src/world.ts	webgpu	todo	
-templates/real-film/tsconfig.json	data	done	
+templates/real-film/sound.py	picture	done	
+templates/real-film/sound/sfx/SOURCES.json	picture	done	
+templates/real-film/sound/sfx_list.json	picture	done	
+templates/real-film/src/edit.json	picture	done	
+templates/real-film/src/edit.ts	picture	done	
+templates/real-film/src/lookdev.ts	picture	done	
+templates/real-film/src/scene.ts	picture	done	
+templates/real-film/src/timeline/adjust.json	picture	done	
+templates/real-film/src/timeline/audio.json	picture	done	
+templates/real-film/src/timeline/cam.json	picture	done	
+templates/real-film/src/timeline/fx.json	picture	done	
+templates/real-film/src/timeline/lights.json	picture	done	
+templates/real-film/src/timeline/shots.json	picture	done	
+templates/real-film/src/timeline/text.json	picture	done	
+templates/real-film/src/timeline/timing.json	picture	done	
+templates/real-film/src/world.ts	picture	done	
+templates/real-film/tsconfig.json	picture	done	

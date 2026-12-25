@@ -38,8 +38,8 @@ scripts/evals/load/fixture/.gitignore	data	done
 scripts/evals/load/fixture/package.json	data	done	
 scripts/evals/load/fixture/src/edit.json	data	done	
 scripts/evals/load/fixture/src/edit.ts	ts-host	done	the edit of the load-test film, imported by its scene.ts
-scripts/evals/load/fixture/src/scene.ts	webgpu	todo	
-scripts/evals/load/frame-page.ts	webgpu	todo	leave out --objects, which places Minecraft blocks
+scripts/evals/load/fixture/src/scene.ts	picture	done	
+scripts/evals/load/frame-page.ts	ts-host	todo	times the film's WebGL renderer in the page with EXT_disjoint_timer_query; leave out --objects, which places Minecraft blocks
 scripts/evals/load/frame.mjs	blood	todo	leave out --objects, which places Minecraft blocks
 scripts/evals/load/grade.mjs	blood	todo	
 scripts/evals/load/profile.ts	blood	todo	

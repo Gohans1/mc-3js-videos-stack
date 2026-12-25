@@ -2,7 +2,7 @@
 namespace ledger
 
 const HELP: str = """
-    What the WebGPU and Blood port does with every file of the repository.
+    What the Blood port does with every file of the repository.
     The rows are in docs/port/ledger/<category>.tsv: path, disposition, state, note.
     Files that are gone are in docs/port/ledger-removed.tsv: path, replaced by, note.
 
@@ -17,7 +17,7 @@ const HELP: str = """
 
     Options:
       --category <name>   list: only this category. set: move the rows there. sync: the category that owns the new files
-      --as <disposition>  list: only these. set: blood, webgpu, ts-host, data, docs, delete, keep or minecraft.
+      --as <disposition>  list: only these. set: blood, picture, ts-host, data, docs, delete, keep or minecraft.
                           removed: what the file was, only when it has no row
       --state <state>     list: only these. set: todo or done, one file at a time for done
       --by <path>         removed: the file or folder that does the work now
@@ -25,10 +25,11 @@ const HELP: str = """
       --json              check and list: structured output
 
     ts-host and keep need a note with the blocker that is true of that one file. minecraft, and code
-    that is data, docs or delete, need one too; every ending the ledger does not know is code. A
-    finished file may not use WebGL; one that only names it says why: "names WebGLRenderer: <why>".
+    that is data, docs or delete, need one too; every ending the ledger does not know is code.
+    picture is the three.js picture layer, which stays as it is: check fails when such a file differs
+    from the original commit, line endings aside.
     A new category starts as an empty file with the header.
-    Files not committed yet count too. minecraft rows are not part of the port and never count as todo.
+    Files not committed yet count too. minecraft and picture rows are not part of the port and never count as todo.
     """
 
 /// The charter's folders that belong to Minecraft whole.
@@ -64,23 +65,34 @@ priv fn git(root: str, words: Vec<str>) -> Vec<str> needs { std.sys.Process } fa
     [path.clone() for path in done.stdout.split("\0") if !path.is_empty()]
 }
 
+/// The files whose content is not that of the commit `original`, line endings aside.
+priv fn changed(root: str, original: str) -> Vec<str> needs { std.sys.Process } fails { args.Halt } {
+    let out: Vec<str> = []
+    // Each entry is "<lines added> TAB <lines removed> TAB <path>"; only this form skips line endings.
+    for line in git(root, ["diff", "--numstat", "-z", "--no-renames", "--no-ext-diff", "--no-textconv", "--ignore-cr-at-eol", original.clone()])? {
+        if line.split("\t").get_cloned(2) is .Some(path) { out.push(path) }
+    }
+    out
+}
+
 priv fn known(word: str, list: Vec<str>, what: str) fails { args.Halt } {
     if !list.contains(word) { fail wrong("no $what $word: ${std.text.join(list, ", ")}") }
 }
 
 /// The ledger, and what it is compared with.
-priv struct Books { root: str, rows: Vec<Row>, removed: Vec<Removed>, there: Set<str>, original: Vec<str> }
+priv struct Books { root: str, rows: Vec<Row>, removed: Vec<Removed>, there: Set<str>, original: Vec<str>, changed: Vec<str> }
 
 priv fn open(root: str, original: str) -> Books needs { std.sys.Fs, std.sys.Process } fails { args.Halt } {
     Books {
         root: root.clone(), rows: load(root)?, removed: load_removed(root)?, there: tracked(root)?
-        original: git(root, ["ls-tree", "-r", "-z", "--name-only", original.clone()])?
+        original: git(root, ["ls-tree", "-r", "-z", "--name-only", original.clone()])?, changed: changed(root, original)?
     }
 }
 
 priv fn check(b: Books, json: bool) -> Answer needs { std.sys.Fs } {
     let found = faults(b.rows, b.there)
     found.append_move(move removed_faults(b.removed, b.rows, b.original, b.there))
+    found.append_move(move picture_faults(b.rows, b.original, b.changed))
     found.append_move(move content_faults(b.root, b.rows, b.removed))
     let sums = totals(b.rows)
     let code: u8 = if found.is_empty() { 0 } else { 1 }
@@ -133,6 +145,7 @@ priv fn change(mut rows: Vec<Row>, there: Set<str>, paths: Vec<str>, given: args
     if how.is_none() && state.is_none() && note.is_none() && category.is_none() {
         fail wrong("nothing to change: give --as, --state, --note or --category")
     }
+    let is_out = is_outside(how.clone() ?? "")
     let touched: Vec<Row> = []
     for asked in paths {
         let found = named(asked, there)
@@ -141,9 +154,10 @@ priv fn change(mut rows: Vec<Row>, there: Set<str>, paths: Vec<str>, given: args
         if state == Option.Some("done") && found.len() > 1 { fail wrong("$asked holds ${found.len()} files: done is said of one file at a time") }
         for path in found {
             if row_of(rows, path, category)? is .Some(had) {
+                let now = if is_out { "done" } else { had.state.clone() }
                 let row = Row {
                     path: path.clone(), category: category.clone() ?? had.category.clone(), disposition: how.clone() ?? had.disposition.clone()
-                    state: state.clone() ?? had.state.clone(), note: note.clone() ?? had.note.clone()
+                    state: state.clone() ?? now, note: note.clone() ?? had.note.clone()
                 }
                 rows.retain({ r => r.path != path })
                 touched.push(row.clone())
@@ -152,7 +166,7 @@ priv fn change(mut rows: Vec<Row>, there: Set<str>, paths: Vec<str>, given: args
             }
             let .Some(as_what) = how else { fail wrong("$path is new: give --as too") }
             let .Some(home) = category else { fail wrong("$path is new: give the --category that owns it too") }
-            let fresh = if path.ends_with(".blood") || as_what == "minecraft" { "done" } else { "todo" }
+            let fresh = if path.ends_with(".blood") || is_outside(as_what) { "done" } else { "todo" }
             let row = Row { path: path.clone(), category: home.clone(), disposition: as_what.clone(), state: state.clone() ?? fresh, note: note.clone() ?? "" }
             touched.push(row.clone())
             rows.push(row)

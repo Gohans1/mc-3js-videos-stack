@@ -75,6 +75,7 @@ docs/port/blood-guide.md	docs	done
 docs/port/friction/blood-core.md	docs	done	
 docs/port/ledger-removed.tsv	data	done	
 docs/port/ledger/blood-core.tsv	data	done	
+docs/port/removed-names.md	docs	done	
 mc.cmd	keep	done	starts the toolchain before any Blood program exists
 package.lock	data	done	
 workspace.blood	blood	done	the mc-actor and mc-assets members go with them

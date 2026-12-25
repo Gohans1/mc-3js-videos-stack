@@ -238,17 +238,18 @@ priv fn keep_beating(held: Held, every_ms: u64) needs { Caller, std.sys.Clock, s
     }
 }
 
-/// Runs `body` when it is this program's turn and gives the GPU back after. `body` may not
-/// fail (0.0.22 refuses a failing callback in a function that needs `Tasks`): return a `Result`
-/// from it, `{ _held => try work() }`. A killed program leaves a lock naming a dead process, which
-/// the next one takes.
-pub fn with_gpu<R>(ask: Ask, body: |Held| -> R from { body }) -> R
-    needs { Caller, Machine, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.tasks.Tasks } fails { NoTurn } {
+/// Runs `body` when it is this program's turn and gives the GPU back after, also when `body`
+/// fails. Without `@inline` the compiler refuses every `body` that can fail, because a function that
+/// needs `Tasks` could run it on another thread. A killed program leaves a lock naming a dead
+/// process, which the next one takes.
+@inline
+pub fn with_gpu<R>(ask: Ask, body: |Held| -> R from { body } fails E) -> R
+    needs { Caller, Machine, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.tasks.Tasks } fails { NoTurn, E } {
     let held = acquire(ask)?
     defer held.release()
     scope {
         let beat = fork { keep_beating(held, ask.beat_ms) }
         defer std.tasks.Task.cancel(move beat)
-        body(held)
+        body(held)?
     }
 }

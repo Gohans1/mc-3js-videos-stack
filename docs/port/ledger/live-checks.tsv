@@ -19,7 +19,7 @@ packages/live-studio/checks/photometric-diff.ts	blood	todo
 packages/live-studio/checks/pops.d.mts	delete	todo	types of a .mjs module that moves to Blood
 packages/live-studio/checks/pops.mjs	ts-host	todo	POP, SEEN_SHARE_OF_FRAME_HEIGHT, SLIDE and 14 more: called in the page by live-studio/render/pops-arms.ts, live-studio/render/pops.ts and 1 more, on its window; Blood half for live-studio/render.mjs
 packages/live-studio/checks/seen.mjs	ts-host	todo	HIDDEN, CUT, DARK and 5 more: called in the page by live-studio/render/seen.ts
-packages/live-studio/checks/template-contract.ts	webgpu	todo	checks timing, freezes, independent text, gaps and shots on the picture; run it on templates/real-film, with an actor of that film in place of Steve
+packages/live-studio/checks/template-contract.ts	ts-host	todo	calls buildScene and applyEdit of the film in its own page and reads the actor back; it moves from Steve to an actor of templates/real-film
 packages/live-studio/checks/text.mjs	ts-host	todo	SAFE_AREA, NEED, NEED_LARGE and 5 more: called in the page by live-studio/render/text.ts
 packages/live-studio/checks/threshold-seam.ts	ts-host	todo	THRESHOLD_SEAM_EPSILON_M, DEFAULT_THRESHOLD_SEAM_MAX_MEAN_LUMA_DELTA, DEFAULT_THRESHOLD_SEAM_MAX_P99_DELTA and 3 more: called in the page by live-studio/render/threshold-seam.ts
 packages/live-studio/checks/touch.mjs	ts-host	todo	SINK, TOUCH, HOVER and 4 more: called in the page by live-studio/render/touch.ts
@@ -32,7 +32,7 @@ packages/live-studio/src/ref-cuts.mjs	blood	todo
 packages/live-studio/src/repeated-warnings.mjs	blood	todo	
 packages/live-studio/src/sweep.mjs	blood	todo	
 packages/live-studio/sweep.mjs	blood	todo	
-packages/live-studio/test/astra-studio-qc.test.ts	webgpu	todo	tests picture code
+packages/live-studio/test/astra-studio-qc.test.ts	picture	done	
 packages/live-studio/test/baku-studio-qa.test.ts	blood	todo	
 packages/live-studio/test/check-gain.test.mjs	blood	todo	
 packages/live-studio/test/check-narration.test.mjs	blood	todo	
@@ -42,7 +42,7 @@ packages/live-studio/test/contact.test.mjs	ts-host	todo	tests capsuleHits, gap, 
 packages/live-studio/test/framecheck.test.mjs	blood	todo	
 packages/live-studio/test/frames.test.mjs	blood	todo	
 packages/live-studio/test/gain-keys-cue.test.mjs	blood	todo	
-packages/live-studio/test/lens.test.ts	webgpu	todo	tests picture code
+packages/live-studio/test/lens.test.ts	picture	done	
 packages/live-studio/test/lighting-budget.test.ts	ts-host	todo	tests auditWebGLSamplerBudget of live-studio/checks/lighting-budget.ts, by import
 packages/live-studio/test/lighting-check-dp.test.ts	blood	todo	
 packages/live-studio/test/lighting-check.test.ts	blood	todo	
