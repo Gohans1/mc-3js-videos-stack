@@ -77,7 +77,7 @@ test "a rule's misspelled key is refused" {
 
 test "the draws, the rounding and the fixed digits are the JavaScript ones" {
     provide { std.sys.Host } {
-        let code = "import { mulberryAt, roundNum } from './packages/film-physics/src/materials.ts'; const out = []; for (const seed of [0, 1, 42, 4294967295, 123456789]) for (const n of [1, 2, 3, 1000, 70000]) out.push(mulberryAt(seed, n)); for (const x of [0, 0.00005, -0.00005, 1.00005, -2.34565, 12.5, -0.5, 1e-9]) out.push(roundNum(x, 4), roundNum(x, 0)); process.stdout.write(JSON.stringify([out, [0, -0.04, 1, -1.49, 2.345, 12.95, 0.0005].flatMap((x) => [1, 2, 3].map((d) => x.toFixed(d)))]))"
+        let code = "import { mulberry32, roundNum } from './packages/film-physics/src/materials.ts'; const at = (seed, n) => { const draw = mulberry32(seed); for (let i = 1; i < n; i++) draw(); return draw(); }; const out = []; for (const seed of [0, 1, 42, 4294967295, 123456789]) for (const n of [1, 2, 3, 1000, 70000]) out.push(at(seed, n)); for (const x of [0, 0.00005, -0.00005, 1.00005, -2.34565, 12.5, -0.5, 1e-9]) out.push(roundNum(x, 4), roundNum(x, 0)); process.stdout.write(JSON.stringify([out, [0, -0.04, 1, -1.49, 2.345, 12.95, 0.0005, 1e21, -2.5e30].flatMap((x) => [1, 2, 3].map((d) => x.toFixed(d)))]))"
         let cmd = proc.inherit("bun", ["-e", code])
         cmd.stdout = .Capture
         let theirs = std.sys.Process.run_status(cmd)?.stdout
@@ -88,8 +88,31 @@ test "the draws, the rounding and the fixed digits are the JavaScript ones" {
             numbers.push(round(x, 0))
         }
         let texts: Vec<str> = []
-        for x in [0.0f64, -0.04, 1.0, -1.49, 2.345, 12.95, 0.0005] { for places in 1..4 { texts.push(fixed(x, places)) } }
+        for x in [0.0f64, -0.04, 1.0, -1.49, 2.345, 12.95, 0.0005, 1e21, -2.5e30] { for places in 1..4 { texts.push(fixed(x, places)) } }
         assert theirs == "[${js.stringify(numbers, 0)?},${js.stringify(texts, 0)?}]"
+    }
+}
+
+@derive(std.Json)
+priv struct Case { track: std.json.Value, rules: std.json.Value, printed: str }
+
+test "a track and rules that use every key print what audio.ts of the original printed" {
+    provide { std.sys.Host } {
+        let case = std.json.decode<Case>(std.sys.Fs.read_text("packages/film-physics/blood/physics_cues/case.json")?)?
+        let dir = std.r#test.TempDir.with_prefix("physics-cues-")?
+        defer dir.close_quiet()
+        let track = "${dir.path()}/track.json"
+        let rules = "${dir.path()}/rules.json"
+        std.sys.write_text(track, js.stringify(case.track, 0)?)?
+        std.sys.write_text(rules, js.stringify(case.rules, 0)?)?
+        let said = answer([track.clone(), "--rules", rules.clone()])?
+        assert said.out == case.printed
+        assert said.err == ""
+        let paths: Vec<str> = [track, rules]
+        let code = "const fs = require('node:fs'); const a = await import('./packages/film-physics/src/audio.ts'); const [track, rules] = ${js.stringify(paths, 0)?}.map((f) => JSON.parse(fs.readFileSync(f, 'utf8'))); const cues = a.extractAudioCues(track, rules); process.stdout.write(a.formatCueSummary(cues) + '\\naudio.json sfx rows: ' + JSON.stringify(a.toAudioJsonSfx(cues)) + '\\n')"
+        let cmd = proc.inherit("bun", ["-e", code])
+        cmd.stdout = .Capture
+        assert std.sys.Process.run_status(cmd)?.stdout == case.printed
     }
 }
 
@@ -99,10 +122,16 @@ test "the command prints the cues and the rows, and says what is wrong with its 
         std.sys.write_text("rules.json", "[{\"name\":\"snap\",\"minGain\":-4,\"maxGain\":0}]")?
         std.sys.write_text("wrong.json", "[{\"name\":\"snap\",\"kind\":3}]")?
         let rows = "[{\"at\":0.25,\"name\":\"snap\",\"gain\":-1.49,\"spatial\":{\"at\":[0.45,1.033,0]}}]\n"
-        assert answer(["track.json", "--rules", "rules.json", "--json"])? == rows
-        assert answer(["track.json", "--rules", "rules.json"])?
+        assert answer(["track.json", "--rules", "rules.json", "--json"])?.out == rows
+        assert answer(["track.json", "--rules", "rules.json"])?.out
             == "1 audio cue:\n  t=0.250s snap gain=-1.5dB (break door -> post v=4.18m/s)\naudio.json sfx rows: $rows"
+        std.sys.write_text("typo.json", "[{\"name\":\"snap\"},{\"name\":\"slam\",\"body\":\"dor\"},{\"name\":\"none\",\"maxCount\":0}]")?
+        let quiet = answer(["track.json", "--rules", "typo.json", "--json"])?
+        assert quiet.err == "no hit matches rule 2, slam\n"
+        assert quiet.out.starts_with("[{") && !quiet.out.contains("slam")
+        std.sys.write_text("kind.json", "[{\"name\":\"snap\",\"kind\":[\"break\",\"contcat\"]}]")?
         for (line, why) in [
+            ("track.json --rules kind.json", "kind.json: snap has the unknown kind contcat; the kinds are contact, break, spawn, stop, water_entry, bottom_out, landing, custom"),
             ("track.json", "--rules FILE is needed"),
             ("track.json --rules wrong.json", "kind of snap is a name or a list of names"),
             ("rules.json --rules rules.json", "rules.json: expected"),

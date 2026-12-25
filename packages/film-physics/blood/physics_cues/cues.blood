@@ -76,7 +76,7 @@ pub fn round(x: f64, places: u64) -> f64 {
     if whole == 0.0 { 0.0 } else { whole / scale }
 }
 
-/// Draw `n`, counted from 1, of `mulberry32(seed)`; `mulberryAt` in `film-physics/src/materials.ts`.
+/// Draw `n`, counted from 1, of `mulberry32(seed)` in `film-physics/src/materials.ts`.
 pub fn mulberry_at(seed: u64, n: u64) -> f64 {
     let low: u64 = 0xffff_ffff
     let state = ((seed & low) + (n & low) * 0x6d2b_79f5) & low
@@ -118,6 +118,24 @@ pub fn Rule.bad_filter(r: Rule) -> Option<str> {
     if !is_names(r.tag) { return .Some("tag") }
     .None
 }
+
+/// `PhysicsEventKind` of `film-physics/src/types.ts`.
+pub fn kinds() -> Vec<str> { ["contact", "break", "spawn", "stop", "water_entry", "bottom_out", "landing", "custom"] }
+
+pub fn Rule.unknown_kind(r: Rule) -> Option<str> {
+    let known = kinds()
+    match r.kind {
+        .Some(.Str(kind)) => if known.contains(kind) { .None } else { .Some(kind.clone()) },
+        .Some(.List(items)) => {
+            for i in 0..items.len() { if items.get(i) is .Str(kind) && !known.contains(kind) { return .Some(kind.clone()) } }
+            .None
+        },
+        _ => .None,
+    }
+}
+
+/// Whether any hit of the track matches the rule's filters.
+pub fn Rule.finds(r: Rule, track: Track) -> bool { track.events.any { hit => r.hears(hit, group_of(track, hit.body)) } }
 
 priv fn Rule.hears(r: Rule, hit: Hit, group: Option<str>) -> bool {
     takes(r.kind, .Some(hit.kind.clone())) && takes(r.body, .Some(hit.body.clone())) && takes(r.other, hit.other)
@@ -192,6 +210,7 @@ pub fn cues(track: Track, rules: Vec<Rule>, seed: u64) -> Vec<Cue> {
 /// `x.toFixed(places)`, for up to 3 places.
 pub fn fixed(x: f64, places: u64) -> str {
     let text = js.number(js.rounded(x, places))
+    if text.contains("e") { return text }
     if x < 0.0 && !text.starts_with("-") { text = "-$text" }
     if places > 0 && !text.contains(".") { text = "$text." }
     let have = text.len() - 1 - (text.find(".") ?? text.len() - 1)

@@ -11763,7 +11763,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         label: "Rules JSON",
         type: "string",
         required: true,
-        placeholder: "lab/physics-cues.json",
+        placeholder: "lab/cue-rules.json",
         tier: "common",
       },
       {
