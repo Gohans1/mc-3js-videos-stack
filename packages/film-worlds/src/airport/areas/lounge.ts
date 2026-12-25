@@ -92,7 +92,7 @@ function shell(k: Kit) {
   k.at(X0 + 0.16, 0.14, -11, Math.PI / 2, () => fireExtinguisher(k));
 }
 
-const ROWS: readonly { x: number; z: number; n: number; ry: number }[] = [-12.6, -8.6, -1.4, 2.6, 10.8, 15.6].flatMap((x, i) =>
+export const ROWS: readonly { x: number; z: number; n: number; ry: number }[] = [-12.6, -8.6, -1.4, 2.6, 10.8, 15.6].flatMap((x, i) =>
   [
     { z: -8.75, ry: Math.PI },
     { z: -8.0, ry: 0 },

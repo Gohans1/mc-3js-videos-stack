@@ -5,6 +5,7 @@ import type { Puppet } from "../office-tower/body";
 import type { AreaName } from "./areas";
 import { STAND } from "./areas/apron";
 import { HERO_SEAT, rowZ } from "./areas/cabin";
+import { ROWS } from "./areas/lounge";
 import { CHECKIN } from "./areas/checkin";
 import { PIER } from "./areas/concourse";
 import { DEN } from "./areas/den";
@@ -76,6 +77,11 @@ function carried(role: RoleName, belt: "walk" | "back" | "down" | "up", step: nu
       cues.push({ t: start + u * lasts, at: place((onward ? u : 1 - u) * length), yaw, act, jump: !i });
     }
   return { role, cues };
+}
+
+function waits(role: RoleName, row: number, seat: number, act?: Act): Extra {
+  const { x, z, ry, n } = ROWS[row]!;
+  return sits(role, x + 1 + (seat - (n - 1) / 2) * 0.6 * Math.cos(ry), z + 0.02 * Math.cos(ry), ry, 0.455, act);
 }
 
 const drives = (role: RoleName, rides: string, seat: readonly [number, number, number]): Extra => ({ role, rides, at: [seat[0], seat[1] - CLIP_SEAT, seat[2]], yaw: 0, act: "drive" });
@@ -270,8 +276,7 @@ export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
   lounge: [
     stands("gateAgent", 24.35, -7.95, 0, "talk"),
     stands("stewardess", 25.5, -7.95, 0),
-    ...([[-12.8, -8, 0, "passenger1"], [-1.6, -3.6, 0, "passenger8"], [2.4, -3.6, 0, "passenger6"], [3, -8, 0, "passenger12"], [10.7, -3.6, 0, "passenger9"], [11.9, -3.6, 0, "passenger7"], [16.4, -8, 0, "passenger13"]] as const).map(([x, z, yaw, role], i) =>
-      sits(role, x + 1 + (i % 2) * 0.6 - 0.3, z + 0.02, yaw, 0.455, i % 3 === 2 ? "chat" : "sit")),
+    ...([[1, 1, "passenger1"], [1, 2, "passenger18", "chat"], [2, 3, "passenger16"], [3, 0, "passenger24"], [4, 3, "passenger20"], [5, 1, "passenger5"], [7, 3, "passenger21", "chat"], [7, 4, "passenger2"], [8, 1, "passenger28"], [9, 2, "passenger17"], [11, 0, "passenger8"], [11, 1, "passenger26"], [12, 3, "passenger22"], [13, 2, "passenger12"], [13, 3, "child1"], [14, 1, "passenger3"], [15, 1, "passenger6"], [16, 2, "passenger10"], [17, 1, "passenger15", "chat"], [18, 0, "passenger14"], [19, 2, "passenger9"], [19, 3, "passenger7", "chat"], [21, 1, "passenger13"], [22, 2, "passenger29"]] as const).map(([row, seat, role, act]) => waits(role, row, seat, act)),
     stands("passenger4", 6.4, -11.2, AWAY, "phone"),
     tows(walks("passenger11", [-4, -0.6], [22, -0.9]), BAGS[10]!),
     tows(walks("copilot", [30, 0.4], [4, 0.2], { delay: 5 }), CREW_CASE),
@@ -340,6 +345,14 @@ export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
     stands("child1", 17, 19.3, AWAY),
     stands("passenger11", 21.6, 19.6, AWAY, "phone"),
     stands("steward", 14.8, 21.2, 0, "talk"),
+    stands("passenger30", 20.35, 20.1, AWAY + 0.05, "stand", { pose: grips([20.16, 1.16, 19.78], [20.54, 1.16, 19.76], [0, 0.6, -0.8]) }),
+    stands("passenger26", 23.2, 19.2, AWAY + 0.5),
+    stands("passenger19", 23.8, 19.5, AWAY + 0.35, "arms"),
+    stands("passenger29", 15.3, 19.9, AWAY - 0.35, "arms"),
+    stands("passenger21", 17.9, 20.3, AWAY - 0.1),
+    stands("passenger2", 11.2, 19.6, AWAY + 0.3, "phone"),
+    ...([[12.3, 26.62, 0, "passenger22"], [13.5, 28.08, AWAY, "passenger17"], [17.7, 26.62, 0, "passenger12"], [18.3, 26.62, 0, "passenger7"], [16.5, 28.08, AWAY, "passenger24"]] as const).map(([x, z, yaw, role], i) => sits(role, x, z, yaw, 0.44, i === 3 ? "chat" : "sit")),
+    tows(walks("passenger25", [ARRIVE.green - 0.6, 12.6], [15.2, 33], { delay: 11 }), BAGS[8]!),
     walks("passenger1", [6, 29.5], [24, 29.9], { delay: 3 }),
   ],
   bridge: [

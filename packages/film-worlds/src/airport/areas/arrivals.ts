@@ -268,6 +268,10 @@ async function furnish(stage: Stage) {
     trolley(t);
     t.at(0, 0.21, 0.04, 0, () => bag(t, { ...BAGS[4]!, seed: 71 }));
   }, [20.8, 0, 24.6], 2.1);
+  stage.piece("Name board", (b) => b.with(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.12, Math.PI + 0.05, 0, "YXZ")).setPosition(20.35, 1.28, 19.75), () => {
+    b.box("paint#f3f2ec", 0.42, 0.297, 0.004, 0, -0.148, 0, { bevel: 0.001 });
+    b.print(plateKey("Mr. HALE", 0.42, 0.297, "#f3f2ec", "#17191b"), 0.41, 0.29, 0, 0, 0.0025);
+  }));
   stage.put(await scannedBag("hard"), [16.95, 0, 19.75], 0.4, "Hard case");
   stage.put(await scannedBag("soft-small"), [22.05, 0, 19.95], -0.5, "Small bag");
   stage.piece("Bags by the seats", (b) => {
