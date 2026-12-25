@@ -28,10 +28,11 @@ pub fn kind_name(kind: str) -> str {
     "$first${words[1..]}"
 }
 
-/// What a card says under its name: a person's note, or the rest of a long name, or what sets the
+/// What a card says under its name: a person's note, or YouTube's claim on a sound, or the rest of a long name, or what sets the
 /// item apart, or else the folder it is in.
 priv fn second_line(row: protocol.Row, rest: str) -> str {
     if !row.note.is_empty() { return "✎ ${row.note}" }
+    if row.content_id { return "© Claimed by Content ID" }
     if !rest.is_empty() { return rest.clone() }
     if !row.about.is_empty() { return row.about.clone() }
     app.scope_title(.Folder { path: row.path.clone() })

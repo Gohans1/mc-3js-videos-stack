@@ -36,8 +36,10 @@ pub struct Record {
     pub author: str = ""
     pub url: str = ""
     pub license: str = ""
-    /// What the licence allows: `free`, `credit`, `no-raw`, `personal`, `mod` or `unknown`.
+    /// What the licence allows: `free`, `credit`, `no-raw`, `personal`, `mod`, `minecraft` or `unknown`.
     pub redistribute: str = ""
+    /// YouTube's Content ID claims a video with this sound when it is uploaded.
+    pub content_id: bool = false
     /// The command that gets or shows the item.
     pub cli: str = ""
     pub import_path: str = ""
@@ -89,6 +91,7 @@ pub struct Row {
     pub about: str = ""
     pub origin: str = ""
     pub license: str = ""
+    pub content_id: bool = false
     /// Its picture is `/pic/<name>`; empty until one is drawn.
     pub picture: str = ""
     pub audio: bool = false

@@ -72,6 +72,7 @@ priv fn allowed(redistribute: str) -> str {
         "no-raw" => "Fine in a film, never as a file"
         "personal" => "Personal use only"
         "mod" => "Belongs to the author of its mod"
+        "minecraft" => "Fine in a Minecraft video, not in others"
         _ => ""
     }
 }
@@ -110,6 +111,7 @@ priv fn facts(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, w: f32, 
     let may = allowed(r.redistribute)
     if !may.is_empty() { rights.push(told(s, told_w, "Allowed", may)) }
     if !r.license.is_empty() { rights.push(told(s, told_w, "Licence", r.license)) }
+    if r.content_id { rights.push(told(s, told_w, "YouTube", "Content ID claims the video when it is uploaded")) }
     if !r.author.is_empty() { rights.push(copied(s, copied_w, "Author", r.author)) }
     if !r.url.is_empty() {
         let short = if r.url.starts_with("https://") { r.url[8..].clone() } else { r.url.clone() }

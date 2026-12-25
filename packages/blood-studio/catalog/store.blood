@@ -2,7 +2,7 @@
 namespace catalog
 
 /// Bump when a cached record would mean something else to this code.
-const SCHEMA: u64 = 3
+const SCHEMA: u64 = 4
 
 const EXPORT_TIMEOUT_NS: u64 = 600_000_000_000
 

@@ -407,6 +407,7 @@ priv fn merge(mut into: protocol.Record, from: protocol.Record) {
         into.license = from.license.clone()
         into.redistribute = from.redistribute.clone()
     }
+    if from.content_id { into.content_id = true }
     if into.origin.is_empty() { into.origin = from.origin.clone() }
     if into.cli.is_empty() { into.cli = from.cli.clone() }
     if into.import_path.is_empty() { into.import_path = from.import_path.clone() }

@@ -53,6 +53,7 @@ impl catalog.Source for catalog.Sounds {
             let url = ""
             let origin = ""
             let family = ""
+            let content_id = false
             if meta.get_view(name.clone()) is .Some(m) {
                 let declared = catalog.text(m, "kind")
                 if declared == "sfx" || declared == "bgm" || declared == "mc" { kind = move declared }
@@ -65,6 +66,7 @@ impl catalog.Source for catalog.Sounds {
                 url = catalog.text(m, "url")
                 origin = catalog.text(m, "origin")
                 family = catalog.text(m, "family")
+                content_id = catalog.flag(m, "contentId")
             }
             let top = if kind == "bgm" { "Sound/Music" } else if kind == "mc" { "Minecraft legacy/Sounds" } else { "Sound/SFX" }
             if !group.is_empty() { top = "$top/$group" }
@@ -79,6 +81,7 @@ impl catalog.Source for catalog.Sounds {
                 origin: "downloaded"
                 url: move url
                 license: move license
+                content_id
                 cli: "bun run find --show $name"
                 file: path.to_owned()
                 facts: move facts

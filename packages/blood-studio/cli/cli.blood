@@ -165,6 +165,7 @@ priv fn print_detail(detail: protocol.Detail, json: bool) needs { std.sys.Stdio 
     field(mut out, "url", r.url)
     field(mut out, "license", r.license)
     field(mut out, "redistribute", r.redistribute)
+    if r.content_id { field(mut out, "youtube", "Content ID: claimed if uploaded") }
     field(mut out, "cli", r.cli)
     field(mut out, "import", r.import_path)
     field(mut out, "file", r.file)

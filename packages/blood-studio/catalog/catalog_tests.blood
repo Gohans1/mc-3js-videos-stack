@@ -284,6 +284,31 @@ test "a sound vault's ledger is not listed as a sound" {
     }
 }
 
+test "a sound YouTube claims says so on its card, in its kit view and in what is copied" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.SystemEnv } {
+        std.sys.Fs.make_dir_all("repo/vault/mc-sound/bgm")?
+        std.sys.Fs.make_dir_all("repo/vault/mc-sound/mc/block")?
+        std.sys.Fs.make_dir_all("repo/sound-kit")?
+        std.sys.write_text("repo/vault/mc-sound/SOURCES.json", "{\"theme\":{\"kind\":\"bgm\",\"license\":\"CC BY 4.0\",\"contentId\":true},\"chest\":{\"kind\":\"mc\",\"license\":\"Minecraft 1.21.4 Assets\"}}")?
+        std.sys.write_text("repo/vault/mc-sound/bgm/theme.ogg", "")?
+        std.sys.write_text("repo/vault/mc-sound/mc/block/chest.ogg", "")?
+        std.sys.write_text("repo/sound-kit/core.json", "{\"items\":{\"theme\":{\"category\":\"bgm\",\"status\":\"core\"}}}")?
+        let c = catalog.Catalog {
+            config: catalog.Config { repo: "repo", cache: "cache" }
+            roots: catalog.Roots { repo: "repo", local: "repo/vault", external: "external" }
+        }
+        let pass = catalog.Pass { mode: .Fresh }
+        catalog.step<catalog.Sounds>(mut c, mut pass)?
+        catalog.step<catalog.SoundKit>(mut c, mut pass)?
+        reindex(mut c)
+        assert c.query(protocol.Query { q: "theme" }).items.len() == 2
+        for row in c.query(protocol.Query { q: "theme" }).items { assert row.content_id }
+        assert c.get("theme") is .Some(theme) && theme.record.content_id && theme.copy.contains("YouTube Content ID: claimed if uploaded")
+        assert c.get("kit:theme") is .Some(kit) && kit.record.content_id && kit.record.license == "CC BY 4.0"
+        assert c.get("chest") is .Some(chest) && !chest.record.content_id && chest.record.redistribute == "minecraft"
+    }
+}
+
 test "every place an item can be moved to is on a shelf, and moving twice changes nothing" {
     let moves = catalog.moves()
     let shelves = catalog.shelves()
