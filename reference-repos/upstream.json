@@ -1,0 +1,3243 @@
+[
+  {
+    "repository": "https://github.com/gokayfem/shader-skills",
+    "branch": "main",
+    "commit": "b57fd269565ac76c9a53acea7cf9fced1c74ba43",
+    "commitDate": "2026-12-11",
+    "release": null,
+    "upstreamPaths": [
+      "skills/shader-art-coding/"
+    ],
+    "ourPaths": [
+      ".claude/skills/shader-art-coding/"
+    ],
+    "kind": "copied",
+    "status": "in-repo",
+    "note": "Keep the local additions listed in gokayfem__shader-skills.md."
+  },
+  {
+    "repository": "https://github.com/gokayfem/shader-skills",
+    "branch": "main",
+    "commit": "6b5b79a60355a65126fede68501b22306bfc43be",
+    "commitDate": "2026-12-14",
+    "release": null,
+    "upstreamPaths": [
+      "skills/shader-art-coding/SKILL.md",
+      "skills/shader-art-coding/references/cinematic-shots.md",
+      "skills/shader-art-coding/references/frame-budgets.md",
+      "skills/shader-art-coding/references/shader-workflow.md"
+    ],
+    "ourPaths": [
+      ".claude/skills/shader-art-coding/SKILL.md",
+      ".claude/skills/shader-art-coding/references/cinematic-shots.md",
+      ".claude/skills/shader-art-coding/references/frame-budgets.md",
+      ".claude/skills/shader-art-coding/references/shader-workflow.md"
+    ],
+    "kind": "adapted",
+    "status": "proposed"
+  },
+  {
+    "repository": "https://github.com/gokayfem/glsl-studies",
+    "branch": "main",
+    "commit": "c740fe3fe53a4b3d12ccdbfa1c15ad8a6470ada6",
+    "commitDate": "2026-12-13",
+    "release": null,
+    "upstreamPaths": [
+      "*/lib/*.glsl",
+      "*/animated/*.glsl"
+    ],
+    "ourPaths": [
+      "vault/glsl-studies/"
+    ],
+    "kind": "copied",
+    "status": "in-repo",
+    "note": "Pinned in scripts/real-asset/stock/optics.json. The vault is not tracked."
+  },
+  {
+    "repository": "https://github.com/gokayfem/glsl-studies",
+    "branch": "main",
+    "commit": "c740fe3fe53a4b3d12ccdbfa1c15ad8a6470ada6",
+    "commitDate": "2026-12-13",
+    "release": null,
+    "upstreamPaths": [
+      "skin/lib/01_skin_microrelief_and_pores.glsl"
+    ],
+    "ourPaths": [
+      "packages/real-actor/src/skin.ts"
+    ],
+    "kind": "adapted",
+    "status": "in-repo",
+    "note": "Taken at or before this pin; the exact commit was not recorded."
+  },
+  {
+    "repository": "https://github.com/gokayfem/glsl-studies",
+    "branch": "main",
+    "commit": "c740fe3fe53a4b3d12ccdbfa1c15ad8a6470ada6",
+    "commitDate": "2026-12-13",
+    "release": null,
+    "upstreamPaths": [
+      "skin/lib/08_wet_sweat_beads_on_skin.glsl"
+    ],
+    "ourPaths": [
+      "packages/real-actor/src/actor-fx.ts"
+    ],
+    "kind": "adapted",
+    "status": "in-repo",
+    "note": "Taken at or before this pin; the exact commit was not recorded."
+  },
+  {
+    "repository": "https://github.com/gokayfem/glsl-studies",
+    "branch": "main",
+    "commit": "fbd8580b87b6b29578f3a4a0f9249128a7de64c9",
+    "commitDate": "2026-12-14",
+    "release": null,
+    "upstreamPaths": [
+      "*/lib/*.glsl",
+      "*/animated/*.glsl"
+    ],
+    "ourPaths": [
+      "vault/glsl-studies/"
+    ],
+    "kind": "copied",
+    "status": "proposed",
+    "note": "New pin. Repair the updater first: it ignores a new pin when the vault exists."
+  },
+  {
+    "repository": "https://github.com/gokayfem/shader-skills",
+    "branch": "main",
+    "commit": "6b5b79a60355a65126fede68501b22306bfc43be",
+    "commitDate": "2026-12-14",
+    "release": null,
+    "upstreamPaths": [
+      "worlds/"
+    ],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "Judged in docs/port/refs/refs-water-sky.md."
+  },
+  {
+    "repository": "https://github.com/azakhary/humanoit",
+    "branch": "main",
+    "commit": "31ebd492d41543327421d4ff33850549b15a675b",
+    "commitDate": "2026-12-24",
+    "release": "1.2.0",
+    "upstreamPaths": [
+      "src/skin/relief-tile.js",
+      "src/skin/diffusion.js"
+    ],
+    "ourPaths": [
+      "packages/real-actor/src/skin.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed"
+  },
+  {
+    "repository": "https://github.com/azakhary/humanoit",
+    "branch": "main",
+    "commit": "31ebd492d41543327421d4ff33850549b15a675b",
+    "commitDate": "2026-12-24",
+    "release": "1.2.0",
+    "upstreamPaths": [
+      "src/skin/motion.js",
+      "src/skin/motion-glsl.js",
+      "src/portrait/lip-relief.js"
+    ],
+    "ourPaths": [
+      "packages/real-actor/src/skin-creases.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Needs face coordinates for our heads."
+  },
+  {
+    "repository": "https://github.com/azakhary/humanoit",
+    "branch": "main",
+    "commit": "31ebd492d41543327421d4ff33850549b15a675b",
+    "commitDate": "2026-12-24",
+    "release": "1.2.0",
+    "upstreamPaths": [
+      "src/hair-studio/locks/optics.js",
+      "src/hair-studio/strand-light.js",
+      "src/hair-studio/strand-detail.js",
+      "src/hair-studio/strand-shadow.js",
+      "src/hair-studio/curves.js"
+    ],
+    "ourPaths": [
+      "packages/real-actor/src/hair-light.ts",
+      "packages/real-actor/src/fur.ts",
+      "packages/real-actor/src/skin.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed"
+  },
+  {
+    "repository": "https://github.com/azakhary/humanoit",
+    "branch": "main",
+    "commit": "31ebd492d41543327421d4ff33850549b15a675b",
+    "commitDate": "2026-12-24",
+    "release": "1.2.0",
+    "upstreamPaths": [
+      "src/hair-studio/short-cuts.js",
+      "src/portrait/scalp.js",
+      "src/portrait/surface.js",
+      "src/portrait/fiber-contact.js"
+    ],
+    "ourPaths": [
+      "packages/real-actor/src/strand-hair.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed"
+  },
+  {
+    "repository": "https://github.com/azakhary/humanoit",
+    "branch": "main",
+    "commit": "31ebd492d41543327421d4ff33850549b15a675b",
+    "commitDate": "2026-12-24",
+    "release": "1.2.0",
+    "upstreamPaths": [
+      "src/clothing/shader-wool.js"
+    ],
+    "ourPaths": [
+      "packages/real-actor/src/actor-fx.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed"
+  },
+  {
+    "repository": "https://github.com/NVlabs/nanolize",
+    "branch": "main",
+    "commit": "1eabee609a29f047d9212e2050ff4a72708984c3",
+    "commitDate": "2026-12-24",
+    "release": "0.1.0",
+    "upstreamPaths": [
+      "nano-code2video/harness/kit/camlike.py",
+      "nano-code2video/harness/kit/cards/camlike.md"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/small-camera.ts",
+      "packages/film-stage/src/post.ts",
+      "packages/film-stage/src/post-meta.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed"
+  },
+  {
+    "repository": "https://github.com/NVlabs/nanolize",
+    "branch": "main",
+    "commit": "1eabee609a29f047d9212e2050ff4a72708984c3",
+    "commitDate": "2026-12-24",
+    "release": "0.1.0",
+    "upstreamPaths": [
+      "nano-code2video/harness/SCENE.md",
+      "nano-code2video/harness/kit/cards/real.md",
+      "nano-code2video/harness/kit/cards/density.md",
+      "nano-code2video/harness/kit/cards/frame.md",
+      "nano-code2video/harness/kit/cards/light.md",
+      "nano-code2video/harness/kit/cards/lens.md",
+      "nano-code2video/harness/kit/cards/motion.md",
+      "nano-code2video/harness/kit/cards/food.md",
+      "nano-code2video/harness/kit/cards/paving.md",
+      "nano-code2video/harness/kit/cards/assets.md",
+      "nano-code2video/harness/kit/cards/nature.md",
+      "nano-code2video/harness/kit/cards/wet.md"
+    ],
+    "ourPaths": [
+      "skill-data/core/references/film.md",
+      "skill-data/core/references/camera.md"
+    ],
+    "kind": "idea",
+    "status": "in-repo",
+    "note": "The order of the list follows SCENE.md: why reviewers took none of 126 frames from six films for a photograph. Verdict for every card: docs/port/refs/refs-tools-nanolize-cards.md. review.md points at the list instead of repeating it."
+  },
+  {
+    "repository": "https://github.com/NVlabs/nanolize",
+    "branch": "main",
+    "commit": "1eabee609a29f047d9212e2050ff4a72708984c3",
+    "commitDate": "2026-12-24",
+    "release": "0.1.0",
+    "upstreamPaths": [
+      "nano-code2video/harness/kit/tremble.py"
+    ],
+    "ourPaths": [
+      "packages/film-kit/"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "A test for camera shake that repeats like a machine."
+  },
+  {
+    "repository": "https://github.com/NVlabs/nanolize",
+    "branch": "main",
+    "commit": "1eabee609a29f047d9212e2050ff4a72708984c3",
+    "commitDate": "2026-12-24",
+    "release": "0.1.0",
+    "upstreamPaths": [
+      "nano-code2video/harness/kit/fitout/CARD_wear.md"
+    ],
+    "ourPaths": [
+      "skill-data/core/references/film.md"
+    ],
+    "kind": "idea",
+    "status": "in-repo",
+    "note": "The wear rules in docs/port/refs/refs-tools-nanolize-cards.md, with a table of what our own functions draw."
+  },
+  {
+    "repository": "https://github.com/NVlabs/nanolize",
+    "branch": "main",
+    "commit": "1eabee609a29f047d9212e2050ff4a72708984c3",
+    "commitDate": "2026-12-24",
+    "release": "0.1.0",
+    "upstreamPaths": [
+      "nano-code2video/harness/kit/fitout/CARD_wear.md"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/shaders.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Wear by place and in millimetres, for the film-stage materials port: docs/port/refs/refs-tools.md, category craft-notes."
+  },
+  {
+    "repository": "https://github.com/NVlabs/nanolize",
+    "branch": "main",
+    "commit": "1eabee609a29f047d9212e2050ff4a72708984c3",
+    "commitDate": "2026-12-24",
+    "release": "0.1.0",
+    "upstreamPaths": [
+      "nano-code2video/harness/kit/cards/sim.md",
+      "nano-code2video/harness/kit/flora/CARD_under.md",
+      "nano-code2video/harness/roles/READINGS.md",
+      "nano-code2video/harness/roles/MOTION.md"
+    ],
+    "ourPaths": [
+      "skill-data/core/references/film.md"
+    ],
+    "kind": "idea",
+    "status": "in-repo",
+    "note": "From sim.md only that soft things crease and sag; settling things by simulation is film-physics here."
+  },
+  {
+    "repository": "https://github.com/NVlabs/nanolize",
+    "branch": "main",
+    "commit": "1eabee609a29f047d9212e2050ff4a72708984c3",
+    "commitDate": "2026-12-24",
+    "release": "0.1.0",
+    "upstreamPaths": [
+      "nano-code2video/harness/kit/cards/fitout.md",
+      "nano-code2video/harness/kit/graphic/CARD.md"
+    ],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "Written into film.md, then cut for length in review: counts of screws and cables for working rooms, and the vote on graphics over the picture."
+  },
+  {
+    "repository": "https://github.com/NVlabs/nanolize",
+    "branch": "main",
+    "commit": "1eabee609a29f047d9212e2050ff4a72708984c3",
+    "commitDate": "2026-12-24",
+    "release": "0.1.0",
+    "upstreamPaths": [
+      "nano-code2video/harness/kit/cards/qc.md"
+    ],
+    "ourPaths": [
+      "skill-data/core/references/review.md"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Two checks: a step repeating at a fixed beat, a jump in sound level."
+  },
+  {
+    "repository": "https://github.com/NVlabs/nanolize",
+    "branch": "main",
+    "commit": "1eabee609a29f047d9212e2050ff4a72708984c3",
+    "commitDate": "2026-12-24",
+    "release": "0.1.0",
+    "upstreamPaths": [
+      "nano-code2video/harness/kit/cards/lensfilm.md"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/post.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Three checks for finishing effects. Already in film.md: no finishing look turned a render into a photograph."
+  },
+  {
+    "repository": "https://github.com/NVlabs/nanolize",
+    "branch": "main",
+    "commit": "1eabee609a29f047d9212e2050ff4a72708984c3",
+    "commitDate": "2026-12-24",
+    "release": "0.1.0",
+    "upstreamPaths": [
+      "nano-code2video/harness/kit/fitout/CARD_panels.md"
+    ],
+    "ourPaths": [
+      "packages/film-props/src/electronics.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed"
+  },
+  {
+    "repository": "https://github.com/NVlabs/nanolize",
+    "branch": "main",
+    "commit": "1eabee609a29f047d9212e2050ff4a72708984c3",
+    "commitDate": "2026-12-24",
+    "release": "0.1.0",
+    "upstreamPaths": [
+      "nano-code2video/harness/kit/flora/CARD_trees.md"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/forest.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed"
+  },
+  {
+    "repository": "https://github.com/NVlabs/nanolize",
+    "branch": "main",
+    "commit": "1eabee609a29f047d9212e2050ff4a72708984c3",
+    "commitDate": "2026-12-24",
+    "release": "0.1.0",
+    "upstreamPaths": [
+      "nano-code2video/harness/kit/people/CARD.md"
+    ],
+    "ourPaths": [
+      "packages/real-actor/src/crowd.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Foot slide in bends."
+  },
+  {
+    "repository": "https://github.com/NVlabs/nanolize",
+    "branch": "main",
+    "commit": "1eabee609a29f047d9212e2050ff4a72708984c3",
+    "commitDate": "2026-12-24",
+    "release": "0.1.0",
+    "upstreamPaths": [
+      "nano-code2video/harness/kit/closeup/README.md"
+    ],
+    "ourPaths": [
+      "packages/real-actor/src/natural-hands.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Finger proportions and joint limits."
+  },
+  {
+    "repository": "https://github.com/NVlabs/nanolize",
+    "branch": "main",
+    "commit": "1eabee609a29f047d9212e2050ff4a72708984c3",
+    "commitDate": "2026-12-24",
+    "release": "0.1.0",
+    "upstreamPaths": [
+      "nano-code2video/harness/kit/people/CARD.md",
+      "nano-code2video/harness/kit/closeup/README.md"
+    ],
+    "ourPaths": [
+      "skill-data/core/references/film.md"
+    ],
+    "kind": "idea",
+    "status": "in-repo",
+    "note": "The two votes only: a street with and without people, and a hand judges refused. The numbers for crowd.ts and natural-hands.ts are separate entries."
+  },
+  {
+    "repository": "https://github.com/NVlabs/nanolize",
+    "branch": "main",
+    "commit": "1eabee609a29f047d9212e2050ff4a72708984c3",
+    "commitDate": "2026-12-24",
+    "release": "0.1.0",
+    "upstreamPaths": [
+      "nano-code2video/harness/kit/graphic/facts.py"
+    ],
+    "ourPaths": [
+      ".claude/skills/rewrite-script/SKILL.md"
+    ],
+    "kind": "idea",
+    "status": "in-repo",
+    "note": "With making-of-film from MengTo/Skills."
+  },
+  {
+    "repository": "https://github.com/NVlabs/nanolize",
+    "branch": "main",
+    "commit": "1eabee609a29f047d9212e2050ff4a72708984c3",
+    "commitDate": "2026-12-24",
+    "release": "0.1.0",
+    "upstreamPaths": [
+      "nano-code2video/harness/kit/animatic/measure.py",
+      "nano-code2video/harness/roles/DP.md",
+      "nano-code2video/harness/roles/SHOT.md"
+    ],
+    "ourPaths": [
+      "skill-data/core/references/camera.md"
+    ],
+    "kind": "idea",
+    "status": "in-repo"
+  },
+  {
+    "repository": "https://github.com/NVlabs/nanolize",
+    "branch": "main",
+    "commit": "1eabee609a29f047d9212e2050ff4a72708984c3",
+    "commitDate": "2026-12-24",
+    "release": "0.1.0",
+    "upstreamPaths": [
+      "nano-code2video/harness/judge/TELLS.md",
+      "nano-code2video/harness/judge/LINEUP.md",
+      "nano-code2video/harness/judge/COLDREAD.md",
+      "nano-code2video/harness/judge/close/"
+    ],
+    "ourPaths": [
+      "skill-data/core/references/review.md",
+      ".claude/skills/compare-video/references/qa-workflow.md"
+    ],
+    "kind": "idea",
+    "status": "in-repo",
+    "note": "The fact lists in close/ gave only what makes a grip readable; the lists themselves were not copied."
+  },
+  {
+    "repository": "https://github.com/NVlabs/nanolize",
+    "branch": "main",
+    "commit": "1eabee609a29f047d9212e2050ff4a72708984c3",
+    "commitDate": "2026-12-24",
+    "release": "0.1.0",
+    "upstreamPaths": [
+      "nano-code2video/harness/docs/PHOTO.md",
+      "nano-code2video/harness/docs/LIMITATIONS.md"
+    ],
+    "ourPaths": [
+      ".claude/skills/compare-video/references/qa-workflow.md"
+    ],
+    "kind": "idea",
+    "status": "in-repo"
+  },
+  {
+    "repository": "https://github.com/anomalyco/baku",
+    "branch": "dev",
+    "commit": "96647733b5438ff77f45c22152ed730d3c9187bf",
+    "commitDate": "2026-12-18",
+    "release": "v0.7.5",
+    "upstreamPaths": [
+      ".opencode/skills/baku/"
+    ],
+    "ourPaths": [
+      ".claude/skills/baku/"
+    ],
+    "kind": "copied",
+    "status": "in-repo",
+    "note": "Keep our LICENSE file."
+  },
+  {
+    "repository": "https://github.com/anomalyco/baku",
+    "branch": "dev",
+    "commit": "96647733b5438ff77f45c22152ed730d3c9187bf",
+    "commitDate": "2026-12-18",
+    "release": "v0.7.5",
+    "upstreamPaths": [
+      "crates/ba-fluid-gpu/src/vdb_writer.rs"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/vdb.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "File format only: play the smoke files that Baku writes. GPL, copy no code."
+  },
+  {
+    "repository": "https://github.com/anomalyco/baku",
+    "branch": "dev",
+    "commit": "96647733b5438ff77f45c22152ed730d3c9187bf",
+    "commitDate": "2026-12-18",
+    "release": "v0.7.5",
+    "upstreamPaths": [
+      "crates/ba-fluid-gpu/src/export.rs"
+    ],
+    "ourPaths": [
+      "scripts/baku.ts",
+      "packages/film-stage/src/mesh-sequence.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "File format only: .bfluid version 1. GPL, copy no code."
+  },
+  {
+    "repository": "https://github.com/anomalyco/baku",
+    "branch": "dev",
+    "commit": "6c7a8b8bf0b6e102cd29333f5a379749fd79bdbc",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "Development after v0.7.5 removes JavaScript scripting. Not taken yet."
+  },
+  {
+    "repository": "https://github.com/MengTo/Skills",
+    "branch": "main",
+    "commit": null,
+    "commitDate": null,
+    "release": null,
+    "upstreamPaths": [
+      "agent-skills/"
+    ],
+    "ourPaths": [
+      "packages/film-stage/",
+      "packages/film-props/",
+      "packages/real-actor/",
+      "packages/live-studio/"
+    ],
+    "kind": "adapted",
+    "status": "in-repo",
+    "note": "Imported 2026-12-13 and 2026-12-17. The upstream commit was not recorded."
+  },
+  {
+    "repository": "https://github.com/MengTo/Skills",
+    "branch": "main",
+    "commit": "e822e1e038c94172ed35ecf986c81249795bb7a8",
+    "commitDate": "2026-12-21",
+    "release": null,
+    "upstreamPaths": [
+      "agent-skills/game-development/character-rig/",
+      "agent-skills/procedural-film/animate-human-and-robot-hands/"
+    ],
+    "ourPaths": [
+      "skill-data/core/references/film.md"
+    ],
+    "kind": "idea",
+    "status": "in-repo",
+    "note": "The order for solving a pose and the hand-over rules. The table of rig faults was left out: --check pops, touch and auditArmAnatomy find them."
+  },
+  {
+    "repository": "https://github.com/MengTo/Skills",
+    "branch": "main",
+    "commit": "e822e1e038c94172ed35ecf986c81249795bb7a8",
+    "commitDate": "2026-12-21",
+    "release": null,
+    "upstreamPaths": [
+      "agent-skills/game-development/video-to-animations/"
+    ],
+    "ourPaths": [
+      ".claude/skills/analyze-ref-video/SKILL.md"
+    ],
+    "kind": "idea",
+    "status": "in-repo"
+  },
+  {
+    "repository": "https://github.com/MengTo/Skills",
+    "branch": "main",
+    "commit": "e822e1e038c94172ed35ecf986c81249795bb7a8",
+    "commitDate": "2026-12-21",
+    "release": null,
+    "upstreamPaths": [
+      "agent-skills/game-development/aaa-realism-persistence/",
+      "agent-skills/3d/3d-wood-lighting-scorecard/",
+      "agent-skills/mac-development/3d-realism-with-dream-loop/",
+      "agent-skills/workflow/workflow-score-to-target/"
+    ],
+    "ourPaths": [
+      ".claude/skills/compare-video/references/qa-workflow.md"
+    ],
+    "kind": "idea",
+    "status": "in-repo"
+  },
+  {
+    "repository": "https://github.com/MengTo/Skills",
+    "branch": "main",
+    "commit": "e822e1e038c94172ed35ecf986c81249795bb7a8",
+    "commitDate": "2026-12-21",
+    "release": null,
+    "upstreamPaths": [
+      "agent-skills/3d/3d-kasumidera-ultra-realism/",
+      "agent-skills/game-development/build-ultra-realistic-game-interiors/",
+      "agent-skills/video-editing/review-video-scenes/"
+    ],
+    "ourPaths": [
+      "skill-data/core/references/review.md"
+    ],
+    "kind": "idea",
+    "status": "in-repo"
+  },
+  {
+    "repository": "https://github.com/MengTo/Skills",
+    "branch": "main",
+    "commit": "e822e1e038c94172ed35ecf986c81249795bb7a8",
+    "commitDate": "2026-12-21",
+    "release": null,
+    "upstreamPaths": [
+      "agent-skills/game-combat/ice-frost-skill-vfx/assets/frost-growth.mjs"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/surfaces.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Only when a film asks for frost."
+  },
+  {
+    "repository": "https://github.com/MengTo/Skills",
+    "branch": "main",
+    "commit": "e822e1e038c94172ed35ecf986c81249795bb7a8",
+    "commitDate": "2026-12-21",
+    "release": null,
+    "upstreamPaths": [
+      "agent-skills/game-combat/fire-smoke-skill-vfx/",
+      "agent-skills/game-combat/lightning-energy-skill-vfx/"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/volumetric-fx.ts",
+      "packages/film-stage/src/day-night.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed"
+  },
+  {
+    "repository": "https://github.com/MengTo/Skills",
+    "branch": "main",
+    "commit": "e822e1e038c94172ed35ecf986c81249795bb7a8",
+    "commitDate": "2026-12-21",
+    "release": null,
+    "upstreamPaths": [
+      "agent-skills/game-development/build-japanese-driving-towns/"
+    ],
+    "ourPaths": [
+      "packages/film-props/src/urban.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "How a shop front gets depth, for createStreetFrontage."
+  },
+  {
+    "repository": "https://github.com/MengTo/Skills",
+    "branch": "main",
+    "commit": "e822e1e038c94172ed35ecf986c81249795bb7a8",
+    "commitDate": "2026-12-21",
+    "release": null,
+    "upstreamPaths": [
+      "agent-skills/procedural-film/direct-procedural-short-films/",
+      "agent-skills/procedural-film/light-photorealistic-threejs-sets/",
+      "agent-skills/game-development/build-retrofuturistic-3d-worlds/",
+      "agent-skills/game-development/game-vfx/",
+      "agent-skills/game-development/site-3d-game-structures/"
+    ],
+    "ourPaths": [
+      "skill-data/core/references/film.md"
+    ],
+    "kind": "idea",
+    "status": "in-repo",
+    "note": "One line each, in \"Before you build\"."
+  },
+  {
+    "repository": "https://github.com/MengTo/Skills",
+    "branch": "main",
+    "commit": "e822e1e038c94172ed35ecf986c81249795bb7a8",
+    "commitDate": "2026-12-21",
+    "release": null,
+    "upstreamPaths": [
+      "agent-skills/procedural-film/block-first-person-camera-motion/",
+      "agent-skills/procedural-film/design-motion-for-shot-transitions/"
+    ],
+    "ourPaths": [
+      "skill-data/core/references/camera.md"
+    ],
+    "kind": "idea",
+    "status": "in-repo",
+    "note": "One line each."
+  },
+  {
+    "repository": "https://github.com/MengTo/Skills",
+    "branch": "main",
+    "commit": "e822e1e038c94172ed35ecf986c81249795bb7a8",
+    "commitDate": "2026-12-21",
+    "release": null,
+    "upstreamPaths": [
+      "agent-skills/game-combat/game-dev-combat-skill-polish/"
+    ],
+    "ourPaths": [
+      ".claude/skills/compare-video/references/qa-workflow.md"
+    ],
+    "kind": "idea",
+    "status": "in-repo",
+    "note": "One line."
+  },
+  {
+    "repository": "https://github.com/MengTo/Skills",
+    "branch": "main",
+    "commit": "e822e1e038c94172ed35ecf986c81249795bb7a8",
+    "commitDate": "2026-12-21",
+    "release": null,
+    "upstreamPaths": [
+      "agent-skills/game-combat/game-dev-combat-animation/"
+    ],
+    "ourPaths": [
+      "packages/real-actor/src/ik.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Joint limits to compare with auditArmAnatomy."
+  },
+  {
+    "repository": "https://github.com/MengTo/Skills",
+    "branch": "main",
+    "commit": "e822e1e038c94172ed35ecf986c81249795bb7a8",
+    "commitDate": "2026-12-21",
+    "release": null,
+    "upstreamPaths": [
+      "agent-skills/web-design/threejs-weather/"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/day-night.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Two lines for createStormLightning and snow."
+  },
+  {
+    "repository": "https://github.com/MengTo/Skills",
+    "branch": "main",
+    "commit": "e822e1e038c94172ed35ecf986c81249795bb7a8",
+    "commitDate": "2026-12-21",
+    "release": null,
+    "upstreamPaths": [
+      "agent-skills/video-editing/long-video-to-short/"
+    ],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "Not taken: it describes Whisper. voice:align uses another model with edges within 50 ms for 9 in 10 words, and voice.md already asks to listen to the take."
+  },
+  {
+    "repository": "https://github.com/MengTo/Skills",
+    "branch": "main",
+    "commit": "e822e1e038c94172ed35ecf986c81249795bb7a8",
+    "commitDate": "2026-12-21",
+    "release": null,
+    "upstreamPaths": [
+      "agent-skills/video-editing/making-of-film/"
+    ],
+    "ourPaths": [
+      ".claude/skills/rewrite-script/SKILL.md"
+    ],
+    "kind": "idea",
+    "status": "in-repo",
+    "note": "One line."
+  },
+  {
+    "repository": "https://github.com/Jakubantalik/transitions.dev",
+    "branch": "main",
+    "commit": "fbd2aee22cc504cd8e33a604e1d05efa34719b1b",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "skills/transitions-dev/",
+      "skills/transitions-polish/"
+    ],
+    "ourPaths": [
+      "packages/blood-studio/app/view.blood"
+    ],
+    "kind": "idea",
+    "status": "proposed"
+  },
+  {
+    "repository": "https://github.com/Bndrwe/bob",
+    "branch": "main",
+    "commit": "f899abce6d7add180bce23f9413791fc6e7f9896",
+    "commitDate": "2026-12-24",
+    "release": "v1.3",
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged"
+  },
+  {
+    "repository": "https://github.com/DeepanshuMishraa/sheet",
+    "branch": "main",
+    "commit": "545069a89f76be70c16f50e02365e579f9be86bb",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "Five commits after release v1.0.5 (bd53f56f)."
+  },
+  {
+    "repository": "https://github.com/Zicore/swash",
+    "branch": "main",
+    "commit": "339d120f44c268ef43c3d9b30b94b7cc63fcadc8",
+    "commitDate": "2026-12-18",
+    "release": "no release; package.json 0.1.0",
+    "upstreamPaths": [
+      "src/sim/Water.ts",
+      "src/sim/water.wgsl",
+      "src/sim/surf.wgsl",
+      "src/ocean/seaSample.ts",
+      "src/ocean/longwaves.ts"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/shore/"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Category shore: breaking and run-up. Steps forward: saved states and replay. Fix the number of small steps in step(); upstream takes it from late GPU answers."
+  },
+  {
+    "repository": "https://github.com/Zicore/swash",
+    "branch": "main",
+    "commit": "339d120f44c268ef43c3d9b30b94b7cc63fcadc8",
+    "commitDate": "2026-12-18",
+    "release": "no release; package.json 0.1.0",
+    "upstreamPaths": [
+      "src/shaders/foam.wgsl",
+      "src/render/foam/",
+      "src/render/underwater/optics.wgsl"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/ocean.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Categories sea and shore: how foam looks, and the colour of the water. One copy in ocean.ts, read by shore and underwater. At sea density is whitecap from ocean_slope and there is no drift."
+  },
+  {
+    "repository": "https://github.com/Zicore/swash",
+    "branch": "main",
+    "commit": "339d120f44c268ef43c3d9b30b94b7cc63fcadc8",
+    "commitDate": "2026-12-18",
+    "release": "no release; package.json 0.1.0",
+    "upstreamPaths": [
+      "src/sim/Sand.ts",
+      "src/sim/sand/",
+      "src/sim/SolidMap.ts",
+      "src/shaders/sand.wgsl",
+      "src/shaders/noise.wgsl"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/shore/"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Category shore: wetness only. Digging is not wanted, but Tools.ts and law.ts must come along with an empty list: the sand does not build without them."
+  },
+  {
+    "repository": "https://github.com/Zicore/swash",
+    "branch": "main",
+    "commit": "339d120f44c268ef43c3d9b30b94b7cc63fcadc8",
+    "commitDate": "2026-12-18",
+    "release": "no release; package.json 0.1.0",
+    "upstreamPaths": [
+      "src/render/materials/",
+      "src/render/sand/",
+      "src/render/common.wgsl",
+      "src/render/wgsl.ts",
+      "src/render/SkyOcclusion.ts",
+      "src/render/FarMap.ts"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/shore/"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Category shore: how water and sand are drawn."
+  },
+  {
+    "repository": "https://github.com/Zicore/swash",
+    "branch": "main",
+    "commit": "339d120f44c268ef43c3d9b30b94b7cc63fcadc8",
+    "commitDate": "2026-12-18",
+    "release": "no release; package.json 0.1.0",
+    "upstreamPaths": [
+      "src/ocean/WindWaves.ts",
+      "src/ocean/spectrum.ts",
+      "src/ocean/windwaves.wgsl",
+      "src/ocean/mips.wgsl",
+      "src/shaders/ocean.wgsl",
+      "src/render/Patches.ts",
+      "lab/ocean/main.ts",
+      "lab/ocean/sea.wgsl"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/ocean.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Category sea: the one wave system, its mesh and how it is drawn. Our settings, which every result depends on: size 256; cascades 4; two layouts, PATCHES 400/61.7/10.13/1.637 m with cutoff 400, and 2400/230/22.3/2.17 m with cutoff 1000 for swell, more than 15 m/s and high aerials; TURNS 0.37/-0.61/1.12/-1.43; FINEST 3; LOOP_SECONDS 1024; depth 200; film 0; spread 1; choppiness 1; whitecaps 1; direction 1.270796; seed 1; fetch 80 km at 2, 3, 8 and 15 m/s, 500 km at 20 m/s; swell width 0.16 in ln k, swell spread 12 degrees. Upstream has 3 cascades, cutoff 8, depth 12, film 0.8, spread 0.75, fetch 0. Ours: swell in initial_amplitude, foam breaking down to the first tile with texels of 0.25 m or less and kept in saved states, gust travel from the wind curve and gusts in the light only, curve of the earth and boxes of Patches from the height of the sea. Keep our Jerlov colours. The lab's sky, sand, long waves and foam_cover are stand-ins."
+  },
+  {
+    "repository": "https://github.com/Zicore/swash",
+    "branch": "main",
+    "commit": "339d120f44c268ef43c3d9b30b94b7cc63fcadc8",
+    "commitDate": "2026-12-18",
+    "release": "no release; package.json 0.1.0",
+    "upstreamPaths": [
+      "src/shaders/ocean.wgsl"
+    ],
+    "ourPaths": [
+      "packages/film-physics/src/float.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Category float: ocean_hash and ocean_blend again on the processor, so that boats read the drawn sea. If upstream changes the blending, change the reader with it."
+  },
+  {
+    "repository": "https://github.com/Zicore/swash",
+    "branch": "main",
+    "commit": "339d120f44c268ef43c3d9b30b94b7cc63fcadc8",
+    "commitDate": "2026-12-18",
+    "release": "no release; package.json 0.1.0",
+    "upstreamPaths": [
+      "src/world/rocks/rock.wgsl",
+      "src/world/rocks/rockMaterial.ts"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/shore/"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Category shore: wetting of stones only (rock_wet_band, rock_wet_poured, rock_wet_carried, rock_soaked)."
+  },
+  {
+    "repository": "https://github.com/Zicore/swash",
+    "branch": "main",
+    "commit": "339d120f44c268ef43c3d9b30b94b7cc63fcadc8",
+    "commitDate": "2026-12-18",
+    "release": "no release; package.json 0.1.0",
+    "upstreamPaths": [
+      "src/world/scenes/",
+      "src/sim/World.ts"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/shore/"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Category shore: the solver needs the ten scene names of the place (see types.ts), and a run-in, because the swell grows for 6 s."
+  },
+  {
+    "repository": "https://github.com/Zicore/swash",
+    "branch": "main",
+    "commit": "339d120f44c268ef43c3d9b30b94b7cc63fcadc8",
+    "commitDate": "2026-12-18",
+    "release": "no release; package.json 0.1.0",
+    "upstreamPaths": [
+      "lab/ocean/steps/statistics.mjs",
+      "lab/ocean/steps/slopes.mjs",
+      "lab/water/tests.ts"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/ocean.ts",
+      "packages/film-stage/src/shore/"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Tests for the categories sea and shore."
+  },
+  {
+    "repository": "https://github.com/Zicore/swash",
+    "branch": "main",
+    "commit": "339d120f44c268ef43c3d9b30b94b7cc63fcadc8",
+    "commitDate": "2026-12-18",
+    "release": "no release; package.json 0.1.0",
+    "upstreamPaths": [
+      "lab/sky/truth.json"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/atmosphere.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Check numbers for the brightness of the sky."
+  },
+  {
+    "repository": "https://github.com/Zicore/swash",
+    "branch": "main",
+    "commit": "339d120f44c268ef43c3d9b30b94b7cc63fcadc8",
+    "commitDate": "2026-12-18",
+    "release": "no release; package.json 0.1.0",
+    "upstreamPaths": [
+      "src/render/underwater/",
+      "src/render/Caustics.ts",
+      "src/render/materials/water.wgsl",
+      "src/render/View.ts"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/underwater.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Category underwater. From water.wgsl only the branch face < 0; View.ts as example for the hooks. At sea: still level with a virtual light plane 4 m down, all waves only in under_level (six steps) and caustic_ripple with ocean_attenuation(200,0,1), slope, current and foam zero, light pattern without the clamp to the beach. Seed the drops; water level at the camera without delay; bubbles and specks from seed and age; shaft noise from the film frame. Add a shadow-map test to the shafts, as shadow * pattern - 1."
+  },
+  {
+    "repository": "https://github.com/Zicore/swash",
+    "branch": "main",
+    "commit": "339d120f44c268ef43c3d9b30b94b7cc63fcadc8",
+    "commitDate": "2026-12-18",
+    "release": "no release; package.json 0.1.0",
+    "upstreamPaths": [
+      "src/physics/waterForces.ts",
+      "src/physics/hull.ts",
+      "src/physics/math.ts"
+    ],
+    "ourPaths": [
+      "packages/film-physics/src/float.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Category float: small bodies."
+  },
+  {
+    "repository": "https://github.com/Zicore/swash",
+    "branch": "main",
+    "commit": "339d120f44c268ef43c3d9b30b94b7cc63fcadc8",
+    "commitDate": "2026-12-18",
+    "release": "no release; package.json 0.1.0",
+    "upstreamPaths": [
+      "src/render/sky/"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/atmosphere.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Category sky: WGSL example of the air model. cloud-atlas is the source."
+  },
+  {
+    "repository": "https://github.com/Zicore/swash",
+    "branch": "main",
+    "commit": "339d120f44c268ef43c3d9b30b94b7cc63fcadc8",
+    "commitDate": "2026-12-18",
+    "release": "no release; package.json 0.1.0",
+    "upstreamPaths": [
+      "docs/notes/look-targets.md"
+    ],
+    "ourPaths": [
+      "skill-data/lighting/references/"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Beach brightness table for checking pictures."
+  },
+  {
+    "repository": "https://github.com/Michalogene/cloud-atlas",
+    "branch": "main",
+    "commit": "e0efbc899cf996c4cdf45708d9039d5cec9cf498",
+    "commitDate": "2026-12-23",
+    "release": "no release; package.json 2.0.0",
+    "upstreamPaths": [
+      "src/shaders/atmosphereGLSL.ts",
+      "src/weather/AtmosphereLuts.ts"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/atmosphere.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Category sky. Rewrite GLSL as WGSL."
+  },
+  {
+    "repository": "https://github.com/Michalogene/cloud-atlas",
+    "branch": "main",
+    "commit": "e0efbc899cf996c4cdf45708d9039d5cec9cf498",
+    "commitDate": "2026-12-23",
+    "release": "no release; package.json 2.0.0",
+    "upstreamPaths": [
+      "src/shaders/cloudFieldGLSL.ts",
+      "src/shaders/skyscapeCloudShader.ts",
+      "src/shaders/skyCompositeShader.ts",
+      "src/shaders/cloudShader.ts",
+      "src/weather/CloudTextures.ts",
+      "src/weather/VolumetricCloudSystem.ts",
+      "src/weather/WeatherSystem.ts",
+      "src/sky/SkyRecipe.ts",
+      "src/types.ts"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/clouds.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Category sky. From cloudShader.ts only FULLSCREEN_VERTEX_SHADER and CUBE_TO_EQUIRECT_FRAGMENT_SHADER; the noise is in CloudTextures.ts. In every pass the march ends at the scene distance, in km along the ray, and its last piece is counted. No thinning near the lens, no rain block, no SKYSCAPE_RESOLVE_FRAGMENT_SHADER. A fixed number of equal passes, offsets from 0, cloud drift from the wind curve."
+  },
+  {
+    "repository": "https://github.com/Michalogene/cloud-atlas",
+    "branch": "main",
+    "commit": "e0efbc899cf996c4cdf45708d9039d5cec9cf498",
+    "commitDate": "2026-12-23",
+    "release": "no release; package.json 2.0.0",
+    "upstreamPaths": [
+      "src/export/SkyExporter.ts",
+      "src/scene/CloudEngine.ts"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/sky-light.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Category sky: HDR export. From CloudEngine.ts captureEquirectangularHDR and the order of passes; not renderConvergedFrames, which keeps its offsets from earlier frames. Replace the sea in the lower half, divide the exposure out, leave the sun disc out: the sun is a light of its own."
+  },
+  {
+    "repository": "https://github.com/Michalogene/cloud-atlas",
+    "branch": "main",
+    "commit": "e0efbc899cf996c4cdf45708d9039d5cec9cf498",
+    "commitDate": "2026-12-23",
+    "release": "no release; package.json 2.0.0",
+    "upstreamPaths": [
+      "public/volumes/"
+    ],
+    "ourPaths": [],
+    "kind": "copied",
+    "status": "proposed",
+    "note": "CC0 clouds for the asset shelf, only when a film needs one."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/AllWeatherJS",
+    "branch": "main",
+    "commit": "e93a83d03d4cf1432a5467630a65eb8650011d20",
+    "commitDate": "2026-12-23",
+    "release": "no release; package.json 0.3.0",
+    "upstreamPaths": [
+      "src/weather/lightning.js",
+      "src/weather/channel.js",
+      "src/weather/strikes.js",
+      "src/directed-strikes.js"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/storm.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Category storm: lightning. Brightness from strokeAt in lightning.js, not envelope() in strikes.js. Number and times of repeats from our evaluateStrikeEnvelope. Keep our thunder delay."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/AllWeatherJS",
+    "branch": "main",
+    "commit": "e93a83d03d4cf1432a5467630a65eb8650011d20",
+    "commitDate": "2026-12-23",
+    "release": "no release; package.json 0.3.0",
+    "upstreamPaths": [
+      "src/storm-front.js"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/storm.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Category storm: arriving front."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/AllWeatherJS",
+    "branch": "main",
+    "commit": "e93a83d03d4cf1432a5467630a65eb8650011d20",
+    "commitDate": "2026-12-23",
+    "release": "no release; package.json 0.3.0",
+    "upstreamPaths": [
+      "src/clouds/curtain.js",
+      "src/weather/column.js",
+      "src/clouds/march.js"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/clouds.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Category storm: far rain. From march.js only lightDischarge and the rainbow. groundShower reads a map stored with the cloud shadows; draw it for every frame."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/AllWeatherJS",
+    "branch": "main",
+    "commit": "e93a83d03d4cf1432a5467630a65eb8650011d20",
+    "commitDate": "2026-12-23",
+    "release": "no release; package.json 0.3.0",
+    "upstreamPaths": [
+      "src/clouds/sunbeams.js"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/clouds.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Category sky: sunWindow, the beams outdoors. Must read the one cloud shadow map. Set its lengths again: they fit clouds at 307 m."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/AllWeatherJS",
+    "branch": "main",
+    "commit": "e93a83d03d4cf1432a5467630a65eb8650011d20",
+    "commitDate": "2026-12-23",
+    "release": "no release; package.json 0.3.0",
+    "upstreamPaths": [
+      "src/clouds/shadows.js"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/clouds.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Ground, trees and air read the same cloud shadow map. The pass itself comes from Solstice; this one reuses old maps."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/WateryJS",
+    "branch": "main",
+    "commit": "cd086ac66964af238492094f6928974b7ae48015",
+    "commitDate": "2026-12-24",
+    "release": "96 commits after v0.8.4",
+    "upstreamPaths": [
+      "src/offshore/probes.js",
+      "src/offshore/spectrum.js",
+      "src/offshore/hull.js",
+      "src/offshore/vessel.js",
+      "src/offshore/contact-field.js",
+      "src/offshore/spray.js",
+      "src/offshore/random.js",
+      "src/lagoon/fft.js"
+    ],
+    "ourPaths": [
+      "packages/film-physics/src/float.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Category float. From probes.js only the method; waves, grid and blending are those of our sea. From spectrum.js only oceanConjugate and oceanPressure. The ship stands still upstream; our adapter moves it, and vx, vz include the flow. Bring the tests buoyancy-presets, vessel, ship-contact and roll along and rewrite ocean-probes for our waves."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/WateryJS",
+    "branch": "main",
+    "commit": "cd086ac66964af238492094f6928974b7ae48015",
+    "commitDate": "2026-12-24",
+    "release": "96 commits after v0.8.4",
+    "upstreamPaths": [
+      "src/skiff/craft.js",
+      "src/skiff/hull.js",
+      "src/skiff/voyage.js",
+      "src/skiff/waves.js"
+    ],
+    "ourPaths": [
+      "packages/film-physics/src/float.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Category float: small boats. They ask only for the height of the water, from our reader. From waves.js only mulberry, smoothstep and valueNoise. Bring the tests motion and r02 along."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/WateryJS",
+    "branch": "main",
+    "commit": "cd086ac66964af238492094f6928974b7ae48015",
+    "commitDate": "2026-12-24",
+    "release": "96 commits after v0.8.4",
+    "upstreamPaths": [
+      "src/offshore/bow-wave.js",
+      "src/skiff/wake.js"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/ocean.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Category float: bow wave and wake. The wake foam steps forward: bake it with the boat. Bring the test bow-wave along."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/WateryJS",
+    "branch": "main",
+    "commit": "cd086ac66964af238492094f6928974b7ae48015",
+    "commitDate": "2026-12-24",
+    "release": "96 commits after v0.8.4",
+    "upstreamPaths": [
+      "src/skiff/surface.js",
+      "src/offshore/ocean-shader.js",
+      "demo/offshore/form.js"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/ocean.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Category float: how wake and hull map are drawn (seaFieldHeight, seaFieldShade), and an example of a hull."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/WateryJS",
+    "branch": "main",
+    "commit": "cd086ac66964af238492094f6928974b7ae48015",
+    "commitDate": "2026-12-24",
+    "release": "96 commits after v0.8.4",
+    "upstreamPaths": [
+      "src/swash/solver.js",
+      "src/swash/waves.js"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/shore/"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Category shore: fixed run-in, stored state, replay with a limit."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/WateryJS",
+    "branch": "main",
+    "commit": "cd086ac66964af238492094f6928974b7ae48015",
+    "commitDate": "2026-12-24",
+    "release": "96 commits after v0.8.4",
+    "upstreamPaths": [
+      "demo/mangrove/flotsam.js"
+    ],
+    "ourPaths": [
+      "packages/film-physics/src/float.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Category float: leaves on paths traced once, a function of time."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/WateryJS",
+    "branch": "main",
+    "commit": "cd086ac66964af238492094f6928974b7ae48015",
+    "commitDate": "2026-12-24",
+    "release": "96 commits after v0.8.4",
+    "upstreamPaths": [
+      "src/reach.js",
+      "src/current.js",
+      "src/stone-head.js",
+      "src/stone-current.js",
+      "src/shedding.js",
+      "src/foam-paths.js",
+      "src/shore-field.js",
+      "src/wake-field.js",
+      "src/foam-drift.js",
+      "src/pass.js",
+      "src/textures.js"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/river-flow.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Category river: current, level, foam and whirls round stones, for createRiverWater. From pass.js only vertexShader and bandTimes. Slots of contact.js stay empty. Two passes a frame. Bring the tests reach, current, stone-head, shedding, foam and drainage along."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/WateryJS",
+    "branch": "main",
+    "commit": "cd086ac66964af238492094f6928974b7ae48015",
+    "commitDate": "2026-12-24",
+    "release": "96 commits after v0.8.4",
+    "upstreamPaths": [
+      "src/droplets.js"
+    ],
+    "ourPaths": [],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Doubtful: drops of a waterfall as a function of time."
+  },
+  {
+    "repository": "https://github.com/apekshik/anywater",
+    "branch": "main",
+    "commit": "071bc0677d5ba1b7ea256d70b07f2433492bf678",
+    "commitDate": "2026-12-21",
+    "release": "2 commits after v0.2.0",
+    "upstreamPaths": [
+      "shoreline/bake.py",
+      "shoreline/front.py",
+      "shoreline/drainage.py",
+      "shoreline/retention.js",
+      "shoreline/README.md"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/shore/"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Category shore: how to bake a beach loop."
+  },
+  {
+    "repository": "https://github.com/apekshik/anywater",
+    "branch": "main",
+    "commit": "071bc0677d5ba1b7ea256d70b07f2433492bf678",
+    "commitDate": "2026-12-21",
+    "release": "2 commits after v0.2.0",
+    "upstreamPaths": [
+      "shoreline/impact/"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/shore/"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Category shore: spray at rocks as stored flights, drawn at any moment."
+  },
+  {
+    "repository": "https://github.com/apekshik/anywater",
+    "branch": "main",
+    "commit": "071bc0677d5ba1b7ea256d70b07f2433492bf678",
+    "commitDate": "2026-12-21",
+    "release": "2 commits after v0.2.0",
+    "upstreamPaths": [
+      "README.md"
+    ],
+    "ourPaths": [
+      "packages/film-physics/src/float.ts",
+      "packages/film-stage/src/camera.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Category float: camera on a virtual hull, described in the README."
+  },
+  {
+    "repository": "https://github.com/apekshik/anywater",
+    "branch": "main",
+    "commit": "071bc0677d5ba1b7ea256d70b07f2433492bf678",
+    "commitDate": "2026-12-21",
+    "release": "2 commits after v0.2.0",
+    "upstreamPaths": [
+      "film/recordings/breakwater.flac",
+      "film/recordings/bubbles.flac",
+      "film/recordings/surge.flac"
+    ],
+    "ourPaths": [],
+    "kind": "copied",
+    "status": "proposed",
+    "note": "CC0 recordings for the sound shelf. Fetch the originals from Freesound: 384360, 705058, 705057."
+  },
+  {
+    "repository": "https://github.com/lovisdotio/cloud-lab",
+    "branch": "main",
+    "commit": "ca81df11147cdfc32b9a65cac83fc8c7dc6e5ba3",
+    "commitDate": "2026-12-14",
+    "release": "no release; package.json 1.0.0",
+    "upstreamPaths": [
+      "engine/bake.glsl",
+      "engine/index.mjs"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/vdb.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Category cloud-light-cache."
+  },
+  {
+    "repository": "https://github.com/lovisdotio/cloud-lab",
+    "branch": "main",
+    "commit": "ca81df11147cdfc32b9a65cac83fc8c7dc6e5ba3",
+    "commitDate": "2026-12-14",
+    "release": "no release; package.json 1.0.0",
+    "upstreamPaths": [
+      "engine/trace.glsl"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/clouds.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Category sky: how it cuts fine cloud edges."
+  },
+  {
+    "repository": "https://github.com/karanganesan/ocean-live",
+    "branch": "main",
+    "commit": "8b25939f3894a9476b4d7e9b4b8006c21fc2059b",
+    "commitDate": "2026-12-18",
+    "release": null,
+    "upstreamPaths": [
+      "src/plume.hex"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/underwater.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Category underwater: bubbles worked out from seed and age."
+  },
+  {
+    "repository": "https://github.com/karanganesan/ocean-live",
+    "branch": "main",
+    "commit": "8b25939f3894a9476b4d7e9b4b8006c21fc2059b",
+    "commitDate": "2026-12-18",
+    "release": null,
+    "upstreamPaths": [
+      "src/earline.hex",
+      "src/waterline.hex"
+    ],
+    "ourPaths": [],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Mixing rule: each ear crosses the surface at its own moment. No target file chosen yet."
+  },
+  {
+    "repository": "https://github.com/Noniv/abyssal-garden",
+    "branch": "main",
+    "commit": "a596354eff400d458bc2aeb9bdf5e0a9734b2bcf",
+    "commitDate": "2026-11-14",
+    "release": null,
+    "upstreamPaths": [
+      "source/src/shaders.js"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/underwater.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Category underwater: W_RAYS asks the sun's shadow map at every step. Never copy caus() or W_WATER, unclear licence. Also copied in gokayfem/shader-skills, worlds/dive."
+  },
+  {
+    "repository": "https://github.com/SamG-Coder/solstice",
+    "branch": "main",
+    "commit": "7f12a9e7e22088c67099092ba39b46b3bca509d1",
+    "commitDate": "2026-11-16",
+    "release": "no release; Cargo.toml 0.2.0",
+    "upstreamPaths": [
+      "crates/solstice-render/src/wind.rs",
+      "crates/solstice-render/src/particles/reference.rs",
+      "crates/solstice-render/shaders/common/wind.wgsl",
+      "crates/solstice-render/shaders/common/noise.wgsl",
+      "crates/solstice-render/shaders/wind/field.wgsl"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/wind.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Category wind. From reference.rs only gradient_noise. Distance travelled comes from the wind curve, not added up. Also copied in gokayfem/shader-skills, worlds/landscape-engine."
+  },
+  {
+    "repository": "https://github.com/SamG-Coder/solstice",
+    "branch": "main",
+    "commit": "7f12a9e7e22088c67099092ba39b46b3bca509d1",
+    "commitDate": "2026-11-16",
+    "release": "no release; Cargo.toml 0.2.0",
+    "upstreamPaths": [
+      "crates/solstice-render/shaders/clouds/shadow.wgsl"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/clouds.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Category sky: cloud shadows on the ground. Only the loop, and only exp(-depth); density comes from cloud-atlas."
+  },
+  {
+    "repository": "https://github.com/SamG-Coder/solstice",
+    "branch": "main",
+    "commit": "7f12a9e7e22088c67099092ba39b46b3bca509d1",
+    "commitDate": "2026-11-16",
+    "release": "no release; Cargo.toml 0.2.0",
+    "upstreamPaths": [
+      "crates/solstice-render/shaders/rain/rings.wgsl",
+      "crates/solstice-render/shaders/common/math.wgsl"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/ocean.ts",
+      "packages/film-stage/src/nature.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Category sea: rain rings on sea and river. From math.wgsl only the random numbers."
+  },
+  {
+    "repository": "https://github.com/SamG-Coder/solstice",
+    "branch": "main",
+    "commit": "7f12a9e7e22088c67099092ba39b46b3bca509d1",
+    "commitDate": "2026-11-16",
+    "release": "no release; Cargo.toml 0.2.0",
+    "upstreamPaths": [
+      "crates/solstice-render/shaders/common/atmosphere.wgsl",
+      "crates/solstice-render/shaders/sky/luts.wgsl"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/atmosphere.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Category sky: WGSL example of the air model. cloud-atlas is the source."
+  },
+  {
+    "repository": "https://github.com/SamG-Coder/solstice",
+    "branch": "main",
+    "commit": "7f12a9e7e22088c67099092ba39b46b3bca509d1",
+    "commitDate": "2026-11-16",
+    "release": "no release; Cargo.toml 0.2.0",
+    "upstreamPaths": [
+      "crates/solstice-render/src/lightning.rs"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/storm.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Category storm: second opinion on brightness and stroke timing."
+  },
+  {
+    "repository": "https://github.com/MengTo/Skills",
+    "branch": "main",
+    "commit": "e822e1e038c94172ed35ecf986c81249795bb7a8",
+    "commitDate": "2026-12-21",
+    "release": null,
+    "upstreamPaths": [
+      "agent-skills/3d/3d-ultra-realistic-water/assets/creek-optics.mjs",
+      "agent-skills/3d/3d-ultra-realistic-water/assets/ocean.mjs",
+      "agent-skills/3d/3d-ultra-realistic-water/references/creek.md",
+      "agent-skills/3d/3d-ultra-realistic-water/references/ocean.md"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/river-flow.ts",
+      "packages/film-physics/src/float.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Creek checklist, and undoing the sideways movement before asking for a wave's height. No code: WateryJS and our river are better."
+  },
+  {
+    "repository": "https://github.com/MengTo/Skills",
+    "branch": "main",
+    "commit": "e822e1e038c94172ed35ecf986c81249795bb7a8",
+    "commitDate": "2026-12-21",
+    "release": null,
+    "upstreamPaths": [
+      "agent-skills/3d/3d-harbour-water/demo/assets/harbour-water.js"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/nature.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "A wake that follows the boat's path; streaks of lamps as wide as the lamp. For createRiverWater."
+  },
+  {
+    "repository": "https://github.com/MengTo/Skills",
+    "branch": "main",
+    "commit": "e822e1e038c94172ed35ecf986c81249795bb7a8",
+    "commitDate": "2026-12-21",
+    "release": null,
+    "upstreamPaths": [
+      "agent-skills/game-combat/water-crystal-skill-vfx/assets/tide-crystal.mjs"
+    ],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "Judged and left: a stepped magic effect. Only its torn, clear crown of water is worth a look for createWaterSplashes."
+  },
+  {
+    "repository": "https://github.com/NVlabs/nanolize",
+    "branch": "main",
+    "commit": "1eabee609a29f047d9212e2050ff4a72708984c3",
+    "commitDate": "2026-12-24",
+    "release": "0.1.0",
+    "upstreamPaths": [
+      "nano-code2video/harness/kit/cards/sky.md"
+    ],
+    "ourPaths": [
+      "skill-data/lighting/"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Check numbers for a sky. From the author's own renders, not from photographs."
+  },
+  {
+    "repository": "https://github.com/dimforge/rapier",
+    "branch": "master",
+    "commit": "b716d375efc0201003f0cd9ef7168eee0b62c177",
+    "commitDate": "2026-09-25",
+    "release": "v0.36.0",
+    "upstreamPaths": [
+      "bindings/typescript/src.ts/dynamics/soft_body.ts",
+      "bindings/typescript/src.ts/dynamics/soft_body_set.ts",
+      "bindings/typescript/src.ts/pipeline/event_queue.ts",
+      "bindings/typescript/src.ts/pipeline/world.ts",
+      "bindings/typescript/src.ts/geometry/narrow_phase.ts",
+      "bindings/typescript/testbed3d/src/demos/softBodies.ts",
+      "bindings/typescript/testbed3d/src/demos/softTearing.ts",
+      "src/dynamics/soft_body/",
+      "examples3d/soft_cloth3.rs",
+      "examples3d/soft_dress3.rs",
+      "examples3d/soft_tearing3.rs",
+      "src/dynamics/solver/soft_constraint/soft_contact_assembly/"
+    ],
+    "ourPaths": [
+      "packages/film-physics/src/bake.ts",
+      "packages/film-physics/src/play.ts",
+      "packages/film-physics/src/fracture.ts"
+    ],
+    "kind": "package",
+    "status": "proposed",
+    "note": "npm @dimforge/rapier3d-compat 0.21.0, already installed. Repository read at 475caa3ff4646fd9a796b67d14116256f4962bc7 (2026-10-10, 2 commits after v0.36.1). Ripping is not in version one."
+  },
+  {
+    "repository": "https://github.com/gkjohnson/three-gpu-pathtracer",
+    "branch": "main",
+    "commit": "398074a75a0c3ea91d87579c518eb99082c49d4b",
+    "commitDate": "2026-12-09",
+    "release": "v0.0.31",
+    "upstreamPaths": [
+      "src/webgpu/"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/path-trace.ts"
+    ],
+    "kind": "package",
+    "status": "proposed",
+    "note": "npm three-gpu-pathtracer 0.0.31, entry three-gpu-pathtracer/webgpu. Reference stills only. Optional oidn-webgpu 0.7.1 is MIT; its weights are Apache-2.0 and not in the npm package."
+  },
+  {
+    "repository": "https://github.com/dgreenheck/three-pinata",
+    "branch": "main",
+    "commit": "f3a218ec75aa7b6afa4ab1835dfa92989a489223",
+    "commitDate": "2025-11-11",
+    "release": "npm 2.0.1",
+    "upstreamPaths": [
+      "lib/src/index.ts",
+      "lib/src/DestructibleMesh.ts",
+      "lib/src/fracture/",
+      "lib/src/entities/",
+      "lib/src/triangulators/",
+      "lib/src/utils/"
+    ],
+    "ourPaths": [
+      "packages/film-physics/src/fracture.ts"
+    ],
+    "kind": "package",
+    "status": "proposed",
+    "note": "npm @dgreenheck/three-pinata 2.0.1 was built from this commit. The git tag 2.0.1 names another commit (ab09d50d); this one is 15 commits ahead of it and 1 behind. Always give a seed. It returns no neighbours or shared areas, and a cut it could not fill only prints a warning: check every piece."
+  },
+  {
+    "repository": "https://github.com/voyager-so/physika",
+    "branch": "main",
+    "commit": "fd5196690951ca2f7f37dbda4e9d7b92daf68116",
+    "commitDate": "2026-12-19",
+    "release": "v0.3.0",
+    "upstreamPaths": [
+      "docs/standalone.md",
+      "python/physika/scene.py",
+      "engine/CMakeLists.txt",
+      "engine/solvers/fracture/cut.cpp",
+      "engine/solvers/fracture/glue.cpp",
+      "engine/solvers/rigid/solver.cpp",
+      "engine/solvers/rigid/bodies.cpp",
+      "engine/core/asset.h",
+      "engine/core/checkpoint.h",
+      "engine/core/clock.h",
+      "engine/core/contact.h",
+      "engine/core/frame.h",
+      "engine/core/grid.h",
+      "engine/core/ids.h",
+      "engine/core/intent.h",
+      "engine/core/names.h",
+      "engine/core/table.h",
+      "engine/solvers/dust/event.h",
+      "engine/solvers/dust/solids.h",
+      "engine/solvers/dust/sweep.h",
+      "engine/solvers/fracture/equilibrium.h",
+      "engine/solvers/fracture/glue.h",
+      "engine/solvers/fracture/impact.h",
+      "engine/solvers/fracture/pressure.h",
+      "engine/solvers/fracture/sites.h",
+      "engine/solvers/rigid/inertia.h",
+      "engine/solvers/rigid/iterations.h",
+      "engine/solvers/rigid/margin_shape.h",
+      "engine/solvers/rigid/mesh.h",
+      "engine/solvers/rigid/setup.h",
+      "engine/solvers/rigid/solver.h",
+      "engine/solvers/rigid/state.h",
+      "engine/world/program.h"
+    ],
+    "ourPaths": [
+      "packages/film-physics/src/fracture.ts",
+      "packages/film-physics/src/bake.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Bonded pieces are one rigid compound body until bonds fail (glue.cpp: assemble, partition, build). Loads are solved on the bond graph (equilibrium.h, load), then the body is split and rebuilt with its motion carried over (rebuild; release for groups fixed to the ground). engine/CMakeLists.txt holds the changes to Jolt that report contact forces. Bond strength: strength x stress of the material x shared area (scene.py), area from cut.cpp. In Rapier: many colliders on one body, not joints. FRACTURE numbers are in blender/physika/schema.py, GPL-3.0-or-later: never copy them; ours name an independent source."
+  },
+  {
+    "repository": "https://github.com/voyager-so/physika",
+    "branch": "main",
+    "commit": "fd5196690951ca2f7f37dbda4e9d7b92daf68116",
+    "commitDate": "2026-12-19",
+    "release": "v0.3.0",
+    "upstreamPaths": [
+      "engine/solvers/fracture/surface.cpp",
+      "engine/solvers/fracture/cut.cpp",
+      "engine/solvers/rigid/impact.cpp",
+      "engine/core/asset.h",
+      "engine/core/checkpoint.h",
+      "engine/core/clock.h",
+      "engine/core/contact.h",
+      "engine/core/frame.h",
+      "engine/core/grid.h",
+      "engine/core/ids.h",
+      "engine/core/intent.h",
+      "engine/core/names.h",
+      "engine/core/table.h",
+      "engine/solvers/dust/event.h",
+      "engine/solvers/dust/solids.h",
+      "engine/solvers/fracture/equilibrium.h",
+      "engine/solvers/fracture/glue.h",
+      "engine/solvers/fracture/impact.h",
+      "engine/solvers/fracture/sites.h",
+      "engine/solvers/rigid/setup.h",
+      "engine/solvers/rigid/solver.h",
+      "engine/solvers/rigid/state.h",
+      "engine/world/program.h"
+    ],
+    "ourPaths": [
+      "packages/film-physics/src/fracture.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Rough break faces, and smaller pieces near the hit. The roughness numbers are GPL too (SURFACE in blender/physika/schema.py): not taken."
+  },
+  {
+    "repository": "https://github.com/voyager-so/physika",
+    "branch": "main",
+    "commit": "fd5196690951ca2f7f37dbda4e9d7b92daf68116",
+    "commitDate": "2026-12-19",
+    "release": "v0.3.0",
+    "upstreamPaths": [
+      "engine/solvers/dust/event.h",
+      "engine/solvers/dust/solids.cpp",
+      "engine/solvers/dust/powder.h",
+      "engine/solvers/debris/chips.cpp",
+      "engine/core/asset.h",
+      "engine/core/checkpoint.h",
+      "engine/core/clock.h",
+      "engine/core/contact.h",
+      "engine/core/effects.h",
+      "engine/core/frame.h",
+      "engine/core/grid.h",
+      "engine/core/ids.h",
+      "engine/core/intent.h",
+      "engine/core/names.h",
+      "engine/core/philox.h",
+      "engine/core/table.h",
+      "engine/solvers/debris/population.h",
+      "engine/solvers/debris/trail.h",
+      "engine/solvers/dust/dispersion.h",
+      "engine/solvers/dust/solids.h",
+      "engine/solvers/dust/sweep.h",
+      "engine/solvers/fracture/equilibrium.h",
+      "engine/solvers/fracture/glue.h",
+      "engine/solvers/fracture/impact.h",
+      "engine/solvers/rigid/setup.h",
+      "engine/solvers/rigid/solver.h",
+      "engine/solvers/rigid/state.h",
+      "engine/world/program.h"
+    ],
+    "ourPaths": [
+      "packages/film-physics/src/fracture.ts",
+      "packages/film-physics/src/audio.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Each broken bond is an event that starts chips, dust and sound. Chips are driven by the event and a seed and need no gas solver. powder.h gives only the amount of dust; its movement is in the gas solver, not taken. solids.cpp holds the moving shapes chips bump into. Numbers for chips (effects.h, debris_profiles) and dust (powder.h) are MIT or Apache-2.0."
+  },
+  {
+    "repository": "https://github.com/ycwdjb599-hub/ThreadFit",
+    "branch": "main",
+    "commit": "ac950bb2507a61a7285b34988dc88287b870fdaa",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "ThreadFit/threadfit_materials/materials.json"
+    ],
+    "ourPaths": [
+      "packages/film-physics/src/fabrics.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Nine fabrics. Package version 0.4.0-rc.6, no tag. The values fit its own solver and need tuning for Rapier."
+  },
+  {
+    "repository": "https://github.com/ycwdjb599-hub/ThreadFit",
+    "branch": "main",
+    "commit": "ac950bb2507a61a7285b34988dc88287b870fdaa",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "ThreadFit/docs/LAYERS.md",
+      "ThreadFit/docs/ORDERED.md",
+      "ThreadFit/docs/CONTACT.md",
+      "ThreadFit/runtime/src/OrderedLayers.inl",
+      "ThreadFit/runtime/src/Surfaces.cpp",
+      "ThreadFit/runtime/src/ThreadFitSurfaces.h",
+      "ThreadFit/runtime/layers.py",
+      "ThreadFit/inspection/dress.py",
+      "ThreadFit/inspection/run_dress.py"
+    ],
+    "ourPaths": [
+      "packages/film-physics/src/bake.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Layers are solved from inside to outside, then checked again and corrected (Panel::apply in OrderedLayers.inl). One-way contact only."
+  },
+  {
+    "repository": "https://github.com/Simon8425/Bacuch-1565",
+    "branch": "main",
+    "commit": "03ddbff79ea4b946e4ae0f37df170e9a0f136f20",
+    "commitDate": "2026-12-19",
+    "release": null,
+    "upstreamPaths": [
+      "src/core/07b-evaluate.js",
+      "src/scene/25b-trees.js",
+      "src/core/05e-light-desk.js"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/forest.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "tr_body: sun lost inside an egg-shaped crown, sky by place in the crown; leaf density is a hand rule in 25b-trees.js. tr_crownFar is an idea only: min(crown loss, shadow) instead of the product, and a second light step pow(sun, 0.35) * shadow, with the shadow read as depth (tr_deep). tr_leafLight is an idea only."
+  },
+  {
+    "repository": "https://github.com/Simon8425/Bacuch-1565",
+    "branch": "main",
+    "commit": "03ddbff79ea4b946e4ae0f37df170e9a0f136f20",
+    "commitDate": "2026-12-19",
+    "release": null,
+    "upstreamPaths": [
+      "src/core/06a-crest.js",
+      "src/core/05f-pools.js",
+      "src/scene/25b-trees.js",
+      "src/core/07-lighting.js",
+      "src/core/05e-light-desk.js"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/shadows.ts",
+      "packages/film-stage/src/forest.ts",
+      "packages/film-stage/src/nature.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "One map of how high the shade stands, and the sun pools on the ground with their holes in the tree shadows (FS_SUN, FS_CARD_SUN). Also the green light under thin crowns and the round sun spots (sk_leaves, sk_canopy, sk_pinholes). 07-lighting.js credits iso-rpg-engine, MIT, SamG-Coder."
+  },
+  {
+    "repository": "https://github.com/Simon8425/Bacuch-1565",
+    "branch": "main",
+    "commit": "03ddbff79ea4b946e4ae0f37df170e9a0f136f20",
+    "commitDate": "2026-12-19",
+    "release": null,
+    "upstreamPaths": [
+      "docs/plans/VEGETATION-LIGHT.md"
+    ],
+    "ourPaths": [
+      "skill-data/lighting/SKILL.md"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Check list of 13 plant-light faults."
+  },
+  {
+    "repository": "https://github.com/IanCadle/gelatin-ultra-water-native",
+    "branch": "main",
+    "commit": "b65fd6de6ed5cb34e34c9e109b7c2a8f0b7ce17b",
+    "commitDate": "2026-12-19",
+    "release": "v2.0.2",
+    "upstreamPaths": [
+      "src/water/Falls.js",
+      "src/scene/headwaters.js",
+      "src/water/waterWgsl.js",
+      "src/water/bakeTextures.js",
+      "src/water/RiverSurface.js",
+      "src/water/riverField.js",
+      "scripts/island/grotto-falls.mjs",
+      "src/scene/valley.js",
+      "src/scene/noise.js",
+      "src/scene/terrainGeometry.js",
+      "src/engine/mipgen.js",
+      "src/engine/frustum.js",
+      "src/water/JetWake.js",
+      "THIRD_PARTY_NOTICES.md"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/waterfall.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Read in the fork maxliebscher/gelatin-ultra-water-native, which has the same commit as its head and no changes of its own. These files are the same in v2.0.3 (4f11734c). hash12 and hash22 are by Dave Hoskins (shadertoy.com/view/4djSRW), MIT: keep the notice or use the hash of three.js. JetWake.js is only imported, not taken."
+  },
+  {
+    "repository": "https://github.com/mrdoob/three.js",
+    "branch": "dev",
+    "commit": "7e89746a687bb88271253698fa108b1dd59825d0",
+    "commitDate": "2026-10-30",
+    "release": "r187",
+    "upstreamPaths": [
+      "examples/jsm/lighting/LightProbeGrid.js",
+      "examples/jsm/lighting/LightProbeGridUtils.js",
+      "examples/jsm/tsl/lighting/LightProbeGridNode.js"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/bounce.ts"
+    ],
+    "kind": "package",
+    "status": "proposed",
+    "note": "npm three 0.187.0, already installed."
+  },
+  {
+    "repository": "https://github.com/mrdoob/three.js",
+    "branch": "dev",
+    "commit": "7e89746a687bb88271253698fa108b1dd59825d0",
+    "commitDate": "2026-10-30",
+    "release": "r187",
+    "upstreamPaths": [
+      "examples/jsm/lighting/ClusteredLighting.js",
+      "examples/jsm/tsl/lighting/ClusteredLightsNode.js",
+      "examples/jsm/tsl/display/GTAONode.js",
+      "examples/jsm/tsl/display/SSGINode.js",
+      "examples/jsm/tsl/display/SSRNode.js",
+      "examples/jsm/tsl/display/SSSNode.js",
+      "examples/jsm/tsl/utils/RNoise.js",
+      "examples/jsm/tsl/utils/SpecularHelpers.js",
+      "examples/jsm/tsl/display/DepthOfFieldNode.js",
+      "examples/jsm/tsl/display/ImportanceSampledEnvironment.js"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/post.ts",
+      "packages/film-stage/src/post-optics.ts",
+      "packages/film-stage/src/lights.ts"
+    ],
+    "kind": "package",
+    "status": "proposed",
+    "note": "npm three 0.187.0, already installed. Use without history from earlier frames."
+  },
+  {
+    "repository": "https://github.com/IanCadle/Gelatin",
+    "branch": "main",
+    "commit": "afe7b618dd68ed2f199fd55ac905035bc4973d23",
+    "commitDate": "2026-12-24",
+    "release": "v1.9.0",
+    "upstreamPaths": [
+      "src/gpu/pbr-include.mjs"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/waterfall.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Only fSch in BRDF_CORE, which Falls.js uses (Ultra Water was built with @gelatin/engine 1.7.3). MIT, Ian Cadle / Gelatin Contributors: keep the notice, or use the function of three.js and set this entry back to judged. The rest of the engine was judged and left."
+  },
+  {
+    "repository": "https://github.com/meshy-dev/ThreeRT",
+    "branch": "main",
+    "commit": "de6141d664c7e45f95bad572c1a9f9fd4c02d53f",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "Package version 0.2.1, no tag. See install-later/threert.md."
+  },
+  {
+    "repository": "https://github.com/SamG-Coder/ProcThreeTree",
+    "branch": "main",
+    "commit": "88284c2655d9c1bbea7af0dd06e4b0f7d23d9922",
+    "commitDate": "2026-12-25",
+    "release": null,
+    "upstreamPaths": [
+      "src/",
+      "docs/phenology/"
+    ],
+    "ourPaths": [
+      "scripts/tools/grow-tree.ts",
+      "packages/film-props/src/outdoor-kit.ts"
+    ],
+    "kind": "tool",
+    "status": "proposed",
+    "note": "1 commit after v2.24.0. Run as a tool at this commit; its output, models and maps, goes on the asset shelf. Calls rules, grow, leafWind, createMeshLOD, generateMaps; cutHeight in rules gives stumps and logs, which also need generateMaps(recipe, \"cut\"). The whole folder is tracked, because grow.js reaches 262 files and any of them can change a tree. The saved file must keep wind, color, joint, youngSkin, the bark height in the alpha channel of the orm map, and the bark depth. Never copy src/studies/ and src/plants/brazil-domains.js (CC BY 4.0) or src/plants/country-ranges.js (CC BY 3.0)."
+  },
+  {
+    "repository": "https://github.com/SamG-Coder/ProcThreeTree",
+    "branch": "main",
+    "commit": "88284c2655d9c1bbea7af0dd06e4b0f7d23d9922",
+    "commitDate": "2026-12-25",
+    "release": null,
+    "upstreamPaths": [
+      "src/webgpu.js",
+      "src/bark-shader.js",
+      "src/tree.js",
+      "src/designer.js"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/nature.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "1 commit after v2.24.0. From webgpu.js createTreeWindNode, createWebGPUTreeMaterial and makeDoubleFacedGeometry; they read the wind values that the tool saved in the file. Written again in TSL, because upstream has them only for WebGL: all of bark-shader.js (fork blend, young bark, relief and its shadow, sawn ends) and from tree.js applyLeafLighting, bothFaces and the needle normals. From designer.js only the set of coarse bark types, read by the tool. Wind itself comes from the shared wind.ts. forest/, impostor.js and bc3.js are replaced by ours."
+  },
+  {
+    "repository": "https://github.com/SamG-Coder/ProcThreeTree",
+    "branch": "main",
+    "commit": "88284c2655d9c1bbea7af0dd06e4b0f7d23d9922",
+    "commitDate": "2026-12-25",
+    "release": null,
+    "upstreamPaths": [
+      "src/hanging/",
+      "src/random.js"
+    ],
+    "ourPaths": [
+      "packages/film-props/src/hanging-plants.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "1 commit after v2.24.0. Vines that hang from branches and ledges. Climbing on walls comes from WeedsJS."
+  },
+  {
+    "repository": "https://github.com/kevintngo/vfx-forge",
+    "branch": "main",
+    "commit": "52b2b79fe2ae3464f216405b782e8b49acbca236",
+    "commitDate": "2026-12-21",
+    "release": null,
+    "upstreamPaths": [
+      "effects/explosion.js",
+      "effects/meteor.js",
+      "engine/07_geometry.js"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/volumetric-fx.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "No release. Light on the ground, shock ring, sparks, embers and grit around a blast. Upstream steps them; ours are functions of age, first with the presets of createParticleEmitter."
+  },
+  {
+    "repository": "https://github.com/kevintngo/vfx-forge",
+    "branch": "main",
+    "commit": "52b2b79fe2ae3464f216405b782e8b49acbca236",
+    "commitDate": "2026-12-21",
+    "release": null,
+    "upstreamPaths": [
+      "effects/water.js",
+      "engine/07_geometry.js"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/particles.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "No release. Shape and timing of the water column, as a mode of its own; the small splash stays. WATER_UPDATE and SPRAY_UPDATE step forward; ours is a function of age."
+  },
+  {
+    "repository": "https://github.com/kevintngo/vfx-forge",
+    "branch": "main",
+    "commit": "52b2b79fe2ae3464f216405b782e8b49acbca236",
+    "commitDate": "2026-12-21",
+    "release": null,
+    "upstreamPaths": [
+      "engine/01_gl.js",
+      "engine/02_glsl.js",
+      "engine/04_noise.js",
+      "engine/05_fluid.js",
+      "engine/06_volume.js",
+      "effects/smoke.js",
+      "effects/fire.js"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/gas/"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "No release. RESERVE: build only if Baku smoke (category baku-sims) cannot be used. 01_gl.js is replaced by gpu-core."
+  },
+  {
+    "repository": "https://github.com/kevintngo/vfx-forge",
+    "branch": "main",
+    "commit": "52b2b79fe2ae3464f216405b782e8b49acbca236",
+    "commitDate": "2026-12-21",
+    "release": null,
+    "upstreamPaths": [
+      "effects/lightning.js"
+    ],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "No release. Lightning belongs to the category storm of refs-water-sky."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/FireyJS",
+    "branch": "main",
+    "commit": "96dcbcbe48241fcd2c877cfee1449dab2148247b",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "src/fire.js",
+      "src/flame-field.js",
+      "src/volume.js",
+      "src/combustion.js",
+      "src/presets.js",
+      "src/field.js",
+      "src/wicks.js",
+      "src/hearths.js",
+      "src/particles.js",
+      "src/math.js",
+      "src/shader.js",
+      "src/batch.js"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/fire/"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "No release, package 0.2.0. Flames, sparks and light smoke. shader.js is kept only until the finished WGSL is written out. windHistory in math.js is replaced by the shared wind.ts."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/FireyJS",
+    "branch": "main",
+    "commit": "96dcbcbe48241fcd2c877cfee1449dab2148247b",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "src/charcoal.js",
+      "src/hearths.js",
+      "src/batch.js",
+      "src/charcoal.webp"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/fire/embers.ts",
+      "packages/film-props/src/outdoor-kit.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "No release, package 0.2.0. workshop.js is replaced by ours. Prefer a CC0 scan to charcoal.webp, which was made by an image model."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/FireyJS",
+    "branch": "main",
+    "commit": "96dcbcbe48241fcd2c877cfee1449dab2148247b",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "src/lava.js",
+      "src/lava-field.js",
+      "src/channel.js",
+      "src/thermal.js",
+      "src/math.js"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/fire/lava.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "No release, package 0.2.0. Heat and flow are baked into a small table for each shot."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/FireyJS",
+    "branch": "main",
+    "commit": "96dcbcbe48241fcd2c877cfee1449dab2148247b",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "src/thermal.js",
+      "src/hot-metal.js"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/fire/hot-metal.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "No release, package 0.2.0. workshop.js and steel.webp are replaced by our metal material. Heat is baked into a small table for each shot."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/FireyJS",
+    "branch": "main",
+    "commit": "96dcbcbe48241fcd2c877cfee1449dab2148247b",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "src/exhaust.js",
+      "src/combustion.js",
+      "src/math.js"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/fire/exhaust.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "No release, package 0.2.0. Jet and rocket plume."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/GeoloJS",
+    "branch": "main",
+    "commit": "89d491bcf6de8132fab78803b053ee27c8c75a93",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "src/index.js",
+      "src/geology.js",
+      "src/plan.js",
+      "src/piece.js",
+      "src/banks.js",
+      "src/gohrisch.js",
+      "src/cleavage.js",
+      "src/outcrop.js",
+      "src/occlusion.js",
+      "src/weather-edges.js",
+      "src/decimate.js",
+      "src/reduction.js",
+      "src/water.js",
+      "src/slate.js",
+      "src/landscaping-field.js",
+      "src/felden-kernels.js",
+      "src/formations/"
+    ],
+    "ourPaths": [
+      "packages/film-props/src/rocks/"
+    ],
+    "kind": "copied",
+    "status": "proposed",
+    "note": "No release, package 0.5.0. Cliffs and formations. client.js and worker.js are left out; rocks are built while a film loads."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/GeoloJS",
+    "branch": "main",
+    "commit": "89d491bcf6de8132fab78803b053ee27c8c75a93",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "src/detach.js",
+      "src/fragment.js"
+    ],
+    "ourPaths": [
+      "packages/film-props/src/rocks/"
+    ],
+    "kind": "copied",
+    "status": "proposed",
+    "note": "No release, package 0.5.0. Blocks that match the scar they fell from. film-physics moves them."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/GeoloJS",
+    "branch": "main",
+    "commit": "89d491bcf6de8132fab78803b053ee27c8c75a93",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "src/gravel.js",
+      "src/contact.js",
+      "src/buried.js"
+    ],
+    "ourPaths": [
+      "packages/film-props/src/rocks/"
+    ],
+    "kind": "copied",
+    "status": "proposed",
+    "note": "No release, package 0.5.0. Cobbles seated in the soil."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/GeoloJS",
+    "branch": "main",
+    "commit": "89d491bcf6de8132fab78803b053ee27c8c75a93",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "src/webgpu.js",
+      "src/weather.js",
+      "src/laminae.js",
+      "src/sandstone-pores.js"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/rock-material.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "No release, package 0.5.0. CC0 scans replace the WebP maps, which were made by an image model."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/WeedsJS",
+    "branch": "main",
+    "commit": "777118108a958c673ee527118291cecff04b4624",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "src/surface-cover.js",
+      "src/surface-net.js",
+      "src/surface-proxy.js",
+      "src/surface-field.js",
+      "src/surface-geometry.js",
+      "src/surface-tuft.js",
+      "src/surface-map.js",
+      "src/taxonomy.js",
+      "src/seed.js"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/surface-cover.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "No release, package 0.24.1. Moss and lichen: 9 files, 1,700 lines."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/WeedsJS",
+    "branch": "main",
+    "commit": "777118108a958c673ee527118291cecff04b4624",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "src/meadow-flowers.js",
+      "src/botany.js",
+      "src/plants.js"
+    ],
+    "ourPaths": [
+      "packages/film-props/src/meadow.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "No release, package 0.24.1. From plants.js only plantBuilder and helpers; the file imports about 50 plant files. biome.js, community.js and habitat.js are replaced by our own sowing."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/WeedsJS",
+    "branch": "main",
+    "commit": "777118108a958c673ee527118291cecff04b4624",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "src/heritage-grains.js",
+      "src/taxonomy.js",
+      "src/plants.js"
+    ],
+    "ourPaths": [
+      "packages/film-props/src/farm/crops.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "No release, package 0.24.1. Wheat, barley and similar. crops.js and arable.js are replaced by createCropRows. From plants.js only plantBuilder and helpers."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/WeedsJS",
+    "branch": "main",
+    "commit": "777118108a958c673ee527118291cecff04b4624",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "src/climber-plan.js",
+      "src/climber-support.js",
+      "src/climbing.js",
+      "src/climber-detail.js",
+      "src/climbing-rose.js",
+      "src/wall.js",
+      "src/species.js",
+      "src/plants.js"
+    ],
+    "ourPaths": [
+      "packages/film-props/src/climbers.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "No release, package 0.24.1. Plants that climb a wall. From plants.js only plantBuilder and helpers; from species.js only the climbers. foliage.js, geometry.js and tissue.js are replaced by our leaf material."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/WeedsJS",
+    "branch": "main",
+    "commit": "777118108a958c673ee527118291cecff04b4624",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "src/tracks.js",
+      "src/contacts.js",
+      "src/contact-node.js"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/nature.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "No release, package 0.24.1. Bent plants behind a walker, for createTroddenGrass. contacts.js steps forward; ours reads the walker path at t and a moment before t."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/FoodsJS",
+    "branch": "main",
+    "commit": "2deacca0172c927bef855d106f38a1cf7d832b15",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "src/grain.js",
+      "src/skins.js",
+      "src/pantry.js",
+      "src/kitchen.js",
+      "src/math.js"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/food-material.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "3 commits after v0.3.0. Cook, brown, mould, wilt, rot, wet as values for each moment."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/FoodsJS",
+    "branch": "main",
+    "commit": "2deacca0172c927bef855d106f38a1cf7d832b15",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "src/index.js",
+      "src/plan.js",
+      "src/mesher.js",
+      "src/parts.js",
+      "src/ware.js",
+      "src/dishes.js",
+      "src/world/bakery.js",
+      "src/world/larder.js",
+      "src/world/kit.js"
+    ],
+    "ourPaths": [
+      "packages/film-props/src/food/"
+    ],
+    "kind": "copied",
+    "status": "proposed",
+    "note": "3 commits after v0.3.0. About 30 dishes. tables.js and the other files of world/ are left out."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/animaJS",
+    "branch": "main",
+    "commit": "c388cbdb905eb77638b597828aee85b4e121a425",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "src/stride-tracks.js",
+      "src/hoof-tracks.js",
+      "src/equine-strides.js",
+      "src/canine-strides.js",
+      "src/bear-strides.js",
+      "src/stock-strides.js",
+      "src/footfall.js",
+      "src/frame.js",
+      "docs/MOTION.md"
+    ],
+    "ourPaths": [
+      "packages/real-actor/src/travel/bodies.ts",
+      "packages/real-actor/src/travel/gait-tables.ts"
+    ],
+    "kind": "copied",
+    "status": "proposed",
+    "note": "13 commits after v0.7.1. Extends DOG_GAITS and adds horse, bear, cattle, goat, sheep, pig, camel and deer. Named exports only: readTrack, step, trot, dogRun, catRun, catAngles, catHindStep; trotRoll, horseBack, horseFore, horseHind, horseStepF, horseStepH, cattleCannon, cattleStepF, cattleStepH, roeBack, roeFore, roeHind, fallowWalk, caprineRun, lambJump; horseTrot, horseGallop, horseJump; canineStride, hurdle (Apache-2.0); bearSwing, bearLift, bearStride, bearRoll, makeBearFore; cattleTrot, pigTrot, goatTrot (also for sheep), cattleJump, camelRun. roeBack, roeFore and roeHind are a gallop. LEAVE, no clean licence or Pexels: sheepTrot, catTrot, ovineRun, deerJump, roeGather, stotProfile, fallowTrot, kidReach, horseCanter, bison-strides.js, kidBound, calfRun, cattleRun, pigJump, pigRun, camelJump. Sources and credits: reference-repos/maxliebscher__animaJS.md."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/animaJS",
+    "branch": "main",
+    "commit": "c388cbdb905eb77638b597828aee85b4e121a425",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "src/bird-flight-tracks.js",
+      "src/bird-wings.js",
+      "src/skin.js",
+      "src/frame.js",
+      "src/stride-tracks.js"
+    ],
+    "ourPaths": [
+      "packages/film-props/src/wildlife.ts",
+      "packages/film-stage/src/birds.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "13 commits after v0.7.1. Wing strokes with elbow and wrist. Only these tables: level (without launch and brake) in pigeonStroke, climb in pigeonClimb, launchSurplus, chukar in galliformStroke, compact, martin, swift and swallow in flightGuide. LEAVE, CC BY-SA or Pexels: launch, brake, falcon, broad, buzzardGlide, owlWing, mallard, swan, gull, and the rates of kestrel, buzzard, grey-heron and great-egret."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/animaJS",
+    "branch": "main",
+    "commit": "c388cbdb905eb77638b597828aee85b4e121a425",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "src/insect-stride-tracks.js",
+      "src/insect-flight-tracks.js",
+      "src/insect-leap-tracks.js",
+      "src/insect-swim-tracks.js",
+      "src/field-walk.js",
+      "src/field-flight.js",
+      "src/motion.js",
+      "src/frame.js",
+      "src/stride-tracks.js"
+    ],
+    "ourPaths": [
+      "packages/film-props/src/insects.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "13 commits after v0.7.1. Close-up insects. createInsectSwarm stays for distant ones. From motion.js only makeBumblebee and makeDragonfly; field.js is replaced by ours. LEAVE, no clean licence: desertAnt, white, darter, beeLift and beePitch; the take-off of bees and the beat of butterfly and dragonfly are written by us."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/animaJS",
+    "branch": "main",
+    "commit": "c388cbdb905eb77638b597828aee85b4e121a425",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "assets/insects.glb",
+      "assets/insects-garden.glb",
+      "assets/insects.json",
+      "assets/credits/InsectWorld.txt"
+    ],
+    "ourPaths": [
+      "packages/film-props/src/insects.ts"
+    ],
+    "kind": "copied",
+    "status": "proposed",
+    "note": "13 commits after v0.7.1. Single models on the asset shelf, bumblebee first. Keep the notice of xr843/insect-world."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/KonstruktJS",
+    "branch": "main",
+    "commit": "5565a78c26722b911d1abf47e116142ef3563b24",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "src/crossings/",
+      "src/stone/path.js",
+      "src/paths/strip.js",
+      "src/terrain/site.js",
+      "src/outlet.js"
+    ],
+    "ourPaths": [
+      "packages/film-props/src/structures/"
+    ],
+    "kind": "copied",
+    "status": "proposed",
+    "note": "No release, package 0.12.1. Bridges. structure.js is replaced by ours: it imports 121 files, nearly the whole library."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/KonstruktJS",
+    "branch": "main",
+    "commit": "5565a78c26722b911d1abf47e116142ef3563b24",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "src/stonecraft/",
+      "src/stone/",
+      "src/apertures.js",
+      "src/terrain/mesh.js",
+      "src/rigid.js"
+    ],
+    "ourPaths": [
+      "packages/film-props/src/structures/"
+    ],
+    "kind": "copied",
+    "status": "proposed",
+    "note": "No release, package 0.12.1. Dry stone and dressed walls, every stone its own part."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/KonstruktJS",
+    "branch": "main",
+    "commit": "5565a78c26722b911d1abf47e116142ef3563b24",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "src/castle/stonework.js",
+      "src/castle/parts.js",
+      "src/castle/facing.js"
+    ],
+    "ourPaths": [
+      "packages/film-props/src/structures/"
+    ],
+    "kind": "copied",
+    "status": "proposed",
+    "note": "No release, package 0.12.1. Towers, walls, ruins. castle/materials.js and castle/textures.js are replaced by ours."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/KonstruktJS",
+    "branch": "main",
+    "commit": "5565a78c26722b911d1abf47e116142ef3563b24",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "src/assemblyRig.js",
+      "src/assemblyOrder.js",
+      "src/rigGroup.js",
+      "src/rigid.js"
+    ],
+    "ourPaths": [
+      "packages/film-props/src/structures/assembly.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "No release, package 0.12.1. Parts that lock together, driven by one progress value."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/AlltagJS",
+    "branch": "main",
+    "commit": "01276ff5699edccc8305d7a605db037f935dee22",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "src/garden/wheelbarrow.js",
+      "src/garden/tray.js",
+      "src/garden/can.js",
+      "src/garden/tools.js",
+      "src/garden/plans.js",
+      "src/geometry.js",
+      "src/math.js",
+      "src/skin.js"
+    ],
+    "ourPaths": [
+      "packages/film-props/src/garden-tools.ts"
+    ],
+    "kind": "copied",
+    "status": "proposed",
+    "note": "104 commits after v0.3.0. Only when a film needs the object. materials.js and patterns.js are replaced by ours."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/AlltagJS",
+    "branch": "main",
+    "commit": "01276ff5699edccc8305d7a605db037f935dee22",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "src/plan.js",
+      "src/use.js"
+    ],
+    "ourPaths": [
+      "packages/film-props/src/shared.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "104 commits after v0.3.0. One description for each prop: size, grips, joint range."
+  },
+  {
+    "repository": "https://github.com/owenyuwono/apate",
+    "branch": "main",
+    "commit": "ae62cac4ad8a27209c84dedad86b55afad27170a",
+    "commitDate": "2026-08-17",
+    "release": null,
+    "upstreamPaths": [
+      "src/shell.glsl",
+      "src/sphere.frag.glsl",
+      "src/ground.frag.glsl"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/shaders.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "No release. True outline and shadow for applyParallaxOcclusion on boxes and cylinders."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/optimize-three",
+    "branch": "main",
+    "commit": "58d87e7f330bd6be99c17ae641c2628914ceee8d",
+    "commitDate": "2026-12-18",
+    "release": null,
+    "upstreamPaths": [
+      "skills/optimize-three/kit/warmup.js"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/bounce.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "No release, package 0.1.0. Warm up every material with every light state and every render target."
+  },
+  {
+    "repository": "https://github.com/00vchannel/00GameDevs-VFX-Library",
+    "branch": "main",
+    "commit": "d52b8c17dced5ee41eaff437aa92368555f821f4",
+    "commitDate": "2026-12-23",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "8 commits after v1.0.0. Anime game effects."
+  },
+  {
+    "repository": "https://github.com/bingbing202609-cell/sdf-worlds",
+    "branch": "main",
+    "commit": "c63a65e21bdb4e73835482347a047da0e909c6ab",
+    "commitDate": "2026-12-22",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "No release. Copy of jasonkneen/sdf-worlds, which is gone."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/CameraClipsThreejs",
+    "branch": "main",
+    "commit": "88dee433b2a81208bb31b1613ed442a8d89dca92",
+    "commitDate": "2026-09-23",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "No release, package 0.1.0. The camera lab does this."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/threejs-procedural-rocks-cliffs",
+    "branch": "main",
+    "commit": "94629eade34721599755b22243a5b3766f59fa98",
+    "commitDate": "2026-10-23",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "No release, package 0.1.0. GeoloJS continues it."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/SplitRailFenceThreejs",
+    "branch": "main",
+    "commit": "0fd666125d0df3cda9d12a32f2c0e942031ca032",
+    "commitDate": "2026-09-23",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "No release, package 1.0.0. KonstruktJS contains the newer code."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/BlitzText",
+    "branch": "main",
+    "commit": "15cc4c433666e21688c3eeb123b01824b7a2a3c6",
+    "commitDate": "2026-10-06",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "No release. Anime logo effect."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/Fachwerk3D",
+    "branch": "main",
+    "commit": "38fd0718dc45e3c006f2b3c30577a5647322b253",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "No release, package 0.1.0-preview.1. Start here if a film needs an old German town."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/FachwerkGenerator",
+    "branch": "main",
+    "commit": "7e5b919923c9b304c35c856d603c3f08e79ef526",
+    "commitDate": "2026-12-18",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "3 commits after v0.8.0. Flat drawing tool."
+  },
+  {
+    "repository": "https://github.com/wrong-nebula/afntc",
+    "branch": "main",
+    "commit": "b5b3e2cd9fd3c6d35b8935ad74318cdbdba06703",
+    "commitDate": "2026-11-27",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "No release, package 1.0.0. Look again when its encoder runs on this computer in seconds."
+  },
+  {
+    "repository": "https://github.com/milos-agathon/forge3d",
+    "branch": "main",
+    "commit": "a311f6b3829118cdc524340988ea673266c81447",
+    "commitDate": "2026-12-17",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "18 commits after v1.53.1. Optional tool, see install-later/forge3d.md."
+  },
+  {
+    "repository": "https://github.com/dcc-mcp/dcc-mcp-speedtree",
+    "branch": "main",
+    "commit": "42a01f7ffde8c6179aaaefe9ca1408e418d4a727",
+    "commitDate": "2026-12-21",
+    "release": "v0.1.8",
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "Needs SpeedTree, a paid program. See install-later/speedtree.md."
+  },
+  {
+    "repository": "https://github.com/3merillon/Solar-System",
+    "branch": "main",
+    "commit": "d5ffa2275d54a811ac577faf2ad2ce32b4e31548",
+    "commitDate": "2026-11-30",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "13 commits after v2.0.0. Its Earth pictures are non-commercial."
+  },
+  {
+    "repository": "https://github.com/StarKnightt/night-street",
+    "branch": "master",
+    "commit": "15685fe5011d4645e27b68e68547912ae7f0f327",
+    "commitDate": "2026-11-03",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "No release, package 0.1.0. Game look."
+  },
+  {
+    "repository": "https://github.com/lewodro/fieldwork",
+    "branch": "main",
+    "commit": "8d753f2d07f41b7d5a18dac96402703b2be7bcef",
+    "commitDate": "2026-12-22",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "No release, package 2.1.0. Painted look."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/AnyPS5",
+    "branch": "main",
+    "commit": "2021fa6c025a5546895a15fc425c4f841b07718f",
+    "commitDate": "2026-09-29",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "Not about films. Judged by its README; releases not checked."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/AppZuegel",
+    "branch": "main",
+    "commit": "ddc1c6ee18444e259bf0997d20c2fcc0bfd81fca",
+    "commitDate": "2025-08-17",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "Not about films. Judged by its README; releases not checked."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/blender-auto-select-parent",
+    "branch": "main",
+    "commit": "48146f785997e8dd10908272ba059522cca4df10",
+    "commitDate": "2026-12-03",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "Not about films. Judged by its README; releases not checked."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/blender-readable-n-panel",
+    "branch": "main",
+    "commit": "7604c0caa6b8a045f6196a61e5354c59a844742c",
+    "commitDate": "2026-08-18",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "Not about films. Judged by its README; releases not checked."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/ConceptsAppiOSFileViewer",
+    "branch": "main",
+    "commit": "4f5fa43e5169fbc23ceeaaf7470b991d06bf86c5",
+    "commitDate": "2026-12-18",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "Not about films. Judged by its README; releases not checked."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/DocumentContextExtractor",
+    "branch": "main",
+    "commit": "903c5b33b9361de5dd50c29db1f9bd4a44090882",
+    "commitDate": "2026-05-14",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "Not about films. Judged by its README; releases not checked."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/FassadenSchmied-PromtMaster",
+    "branch": "main",
+    "commit": "183d8bd78aee1e56aedb5133367746e05c202f21",
+    "commitDate": "2026-05-01",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "Not about films. Judged by its README; releases not checked."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/lilygo-tdongle-s3-remote-wake",
+    "branch": "main",
+    "commit": "cf9275635cea97c64053fc4a43de37b972571b8c",
+    "commitDate": "2026-12-18",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "Not about films. Judged by its README; releases not checked."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/lilygo-tdongle-s3-stats-display",
+    "branch": "main",
+    "commit": "4cde986dbb51ee076e7ad6be25472934ab83b0d4",
+    "commitDate": "2026-12-18",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "Not about films. Judged by its README; releases not checked."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/msi-fan-boost-controller",
+    "branch": "master",
+    "commit": "b8b5e7ea7c86ba9fdf129538c3db93faa2f37df0",
+    "commitDate": "2026-12-18",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "Not about films. Judged by its README; releases not checked."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/OpenMMO",
+    "branch": "master",
+    "commit": "8314b2dc64f1f1b9afbe0a01df3541caba580a29",
+    "commitDate": "2026-08-19",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "Not about films. Judged by its README; releases not checked."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/pdf-autoplayer",
+    "branch": "main",
+    "commit": "92c93b71f2cdc3cd5f9967808cee6d381ac10fd2",
+    "commitDate": "2026-03-04",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "Not about films. Judged by its README; releases not checked."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/pilgrimage",
+    "branch": "main",
+    "commit": "d83ef4a0feb6026cd41c7e187c96552ee90b3c7e",
+    "commitDate": "2026-09-24",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "Not about films. Judged by its README; releases not checked."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/PlotMapperTool",
+    "branch": "main",
+    "commit": "a6c961c3ead357c12c5cc0f60e5d697fbf9a50fd",
+    "commitDate": "2026-11-22",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "Not about films. Judged by its README; releases not checked."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/scroll-review-tooling",
+    "branch": "master",
+    "commit": "c80739f3f1665dceb59a5f3d0f5ea52ae942190e",
+    "commitDate": "2026-12-18",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "Not about films. Judged by its README; releases not checked."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/SimpleWebShare",
+    "branch": "main",
+    "commit": "a2fdfe5d210d7c493748d333322fe825ca785dca",
+    "commitDate": "2026-12-18",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "Not about films. Judged by its README; releases not checked."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/SnipSaverWin10",
+    "branch": "main",
+    "commit": "40357d334227679cadf3472549fbfdfc4899e1a9",
+    "commitDate": "2026-12-18",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "Not about films. Judged by its README; releases not checked."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/TraySymbolsWin",
+    "branch": "main",
+    "commit": "d36eaf2e04dec12b1c747cbcc10fbf9a23e51b98",
+    "commitDate": "2026-05-14",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "Not about films. Judged by its README; releases not checked."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/villa",
+    "branch": "main",
+    "commit": "97cbfe22e70a591bd1f51fb680be702d1e100603",
+    "commitDate": "2026-04-28",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "Not about films. Judged by its README; releases not checked."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/Windows-GPU-UNLOCK",
+    "branch": "main",
+    "commit": "c6bc2b31eedeedd6c36e8dbaed50359a757335d3",
+    "commitDate": "2026-11-10",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "Not about films. Judged by its README; releases not checked."
+  },
+  {
+    "repository": "https://github.com/maxliebscher/WinSaveOpenFolders",
+    "branch": "main",
+    "commit": "b21646e25f8a03c377764ea7bf86fab99dbabaf6",
+    "commitDate": "2026-12-18",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "Not about films. Judged by its README; releases not checked."
+  }
+]
