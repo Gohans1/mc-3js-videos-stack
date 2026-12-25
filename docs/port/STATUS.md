@@ -8,23 +8,23 @@ Review: two separate reviewers per category, three for blood-studio. Each seat l
 
 **Account limit, 2026-12-25:** every agent was cut off between 08:20 and 09:40; all were resumed by 09:57. It can happen again after about five hours of full load: resume the same threads after the reset.
 
-**Heavy work paused, 2026-12-25 10:05:** the owner is at the computer and reported bad lag. GPU captures, builds, tests and browsers are stopped in golden, gpu-core, blood-studio, blood-core, shader-skill, live-studio-spec, minecraft-removal and refs-engines; reading and writing continue. Resume heavy work a few workers at a time, priority Idle, when the owner agrees or the computer has had no keyboard or mouse input for 20 minutes.
+**Heavy work, 2026-12-25 14:00:** the owner said to go on at full speed and not to worry about lag. The pause is lifted for good; every worker below runs. Priority Idle, the GPU lock and the memory check (`E:/mc-webgpu/scratch/owner/may-run.ps1`) stay.
 
-**Heavy jobs waiting, in this order:** gpu-core (a few minutes: compare and time the fixed shader), shader-skill (rebuild, three scenes, speed, redraw), blind table test, golden (capture in short turns), blood-core (check, lint, tests, compare 97 cases), blood-studio (tests, 337 pictures, benchmark), minecraft-removal (tests), live-studio-spec (recordings, two replays of two hours). Benchmarks need a quiet computer.
+**Running since 14:00:** blood-core, gpu-core review seat B, shader-skill, golden, blood-studio, minecraft-removal (tests), live-studio-spec (recordings and replays), blind table test (builders, two at a time). Benchmarks need a quiet computer: take the GPU lock, note the load beside the numbers.
 
 ## Wave 0, started 2026-12-25
 
 | Category | Worker | Review | Merged |
 | --- | --- | --- | --- |
 | golden | paused at 8e38a4f3, last code not built; about 2,470 of 2,668 scenes to draw because the first set went straight to the canvas; a missing object once passed the check, reviewers must look at it | - | - |
-| gpu-core | paused at 9ff677f1; compare and time the fixed shader, then report | - | - |
-| blood-core | round 1 fixes written (f8e5ffb7), last commit not compiled; waits for builds | round 1: seat B 12 blockers (ledger can be fooled, wrong done rows, args parsing, ported tests not in ci, stale programs, guide errors); seat A 7 (file lock race and hang, orphaned children, silent errors, wrong folder, js.path, lock settings); worker fixing, then two fresh reviewers | - |
+| gpu-core | done at e0b002e7: 58 of 60 cases within 0.44 of 255 levels, particles differ in grain only; heavy frames 23 % slower than WebGL, read-back 1.2 to 2.6 times slower | round 1: seat A 3 (halation oval, AO fades at frame edges, four god-ray presets denser), seat B running | - |
+| blood-core | round 1 fixed and compiled (f65352b0): 165 of 165 Blood tests, 96 of 97 skills cases the same and one different on purpose; repo-wide lint and typecheck, `mc ci`, `mc blood verify` still to run | round 1: seat B 12 blockers (ledger can be fooled, wrong done rows, args parsing, ported tests not in ci, stale programs, guide errors); seat A 7 (file lock race and hang, orphaned children, silent errors, wrong folder, js.path, lock settings); fixed; round 2: seat A 2 (finished: handle leak in proc.run, skills hides read errors), seat B 4 (parity in films, ledger marks, lost work, protected-edit warning); worker fixing, then a fresh seat B | - |
 | blood-studio | running | needs 3 reviewers, one as an ordinary user | - |
 | live-studio-spec | running | - | - |
 | issue-writer | done: 19 drafts in blood-issues/, waiting for the owner; next job: mine blood-core after its merge | passed in round 3 (seat A 1 blocker, seat B 0) | yes |
-| shader-skill | paused before its last checks: 208 of 221 pairs at 98% or better; fixes for salt-marsh, volumetric-clouds, forest-lod uncommitted | - | - |
+| shader-skill | 0114e8cf: 229 of 232 pairs at 98 % or better, lowest 97.8 %; the three broken scenes fixed; left (GPU, go2.sh): three.js example, OpenGL check, speed of 18 scenes, full redraw: | - | - |
 | films-survey | stopped: almost all Minecraft. Branch t3/survey-film-port-needs kept, not merged | - | - |
-| minecraft-removal | plan on t3/plan-minecraft-removal (986e1616): 257 delete, 170 edit, 3 move. Proof unfinished: rerun scripts, film-stage, Live Studio tests, create a film. Clip measuring returns on a realistic body (clip-catalog category), not "gone for good". 19 Minecraft films in the owner's `films/` break `bun install` after the removal: ask before moving or deleting them | plan review round 1: seat A 2 (finished), seat B 6; fixed in 986e1616; round 2 seat B: 2, both seats finished; last text fix running, then its open tests | - |
+| minecraft-removal | plan on t3/plan-minecraft-removal (6e584dd6): 259 delete, 217 edit, 3 move. Proof unfinished: rerun scripts, film-stage, Live Studio tests, create a film. Clip measuring returns on a realistic body (clip-catalog category), not "gone for good". 19 Minecraft films in the owner's `films/` break `bun install` after the removal: ask before moving or deleting them | plan review round 1: seat A 2 (finished), seat B 6; fixed in 986e1616; round 2 seat B: 2, both seats finished; all fixed in 6e584dd6; open tests wait for heavy work, then merge the plan. Sounds the owner picked by hand (Favourites, Core Kit, film files) stay visible. Before stage 2 the owner answers the question about removed names in the other 26 films | - |
 
 ## Reference repositories, asked for on 2026-12-25
 
