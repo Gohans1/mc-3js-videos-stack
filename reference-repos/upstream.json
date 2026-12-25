@@ -1726,5 +1726,400 @@
     "kind": "idea",
     "status": "proposed",
     "note": "Check numbers for a sky. From the author's own renders, not from photographs."
+  },
+  {
+    "repository": "https://github.com/dimforge/rapier",
+    "branch": "master",
+    "commit": "b716d375efc0201003f0cd9ef7168eee0b62c177",
+    "commitDate": "2026-09-25",
+    "release": "v0.36.0",
+    "upstreamPaths": [
+      "bindings/typescript/src.ts/dynamics/soft_body.ts",
+      "bindings/typescript/src.ts/dynamics/soft_body_set.ts",
+      "bindings/typescript/src.ts/pipeline/event_queue.ts",
+      "bindings/typescript/src.ts/pipeline/world.ts",
+      "bindings/typescript/src.ts/geometry/narrow_phase.ts",
+      "bindings/typescript/testbed3d/src/demos/softBodies.ts",
+      "bindings/typescript/testbed3d/src/demos/softTearing.ts",
+      "src/dynamics/soft_body/",
+      "examples3d/soft_cloth3.rs",
+      "examples3d/soft_dress3.rs",
+      "examples3d/soft_tearing3.rs",
+      "src/dynamics/solver/soft_constraint/soft_contact_assembly/"
+    ],
+    "ourPaths": [
+      "packages/film-physics/src/bake.ts",
+      "packages/film-physics/src/play.ts",
+      "packages/film-physics/src/fracture.ts"
+    ],
+    "kind": "package",
+    "status": "proposed",
+    "note": "npm @dimforge/rapier3d-compat 0.21.0, already installed. Repository read at 475caa3ff4646fd9a796b67d14116256f4962bc7 (2026-10-10, 2 commits after v0.36.1). Ripping is not in version one."
+  },
+  {
+    "repository": "https://github.com/gkjohnson/three-gpu-pathtracer",
+    "branch": "main",
+    "commit": "398074a75a0c3ea91d87579c518eb99082c49d4b",
+    "commitDate": "2026-12-09",
+    "release": "v0.0.31",
+    "upstreamPaths": [
+      "src/webgpu/"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/path-trace.ts"
+    ],
+    "kind": "package",
+    "status": "proposed",
+    "note": "npm three-gpu-pathtracer 0.0.31, entry three-gpu-pathtracer/webgpu. Reference stills only. Optional oidn-webgpu 0.7.1 is MIT; its weights are Apache-2.0 and not in the npm package."
+  },
+  {
+    "repository": "https://github.com/dgreenheck/three-pinata",
+    "branch": "main",
+    "commit": "f3a218ec75aa7b6afa4ab1835dfa92989a489223",
+    "commitDate": "2025-11-11",
+    "release": "npm 2.0.1",
+    "upstreamPaths": [
+      "lib/src/index.ts",
+      "lib/src/DestructibleMesh.ts",
+      "lib/src/fracture/",
+      "lib/src/entities/",
+      "lib/src/triangulators/",
+      "lib/src/utils/"
+    ],
+    "ourPaths": [
+      "packages/film-physics/src/fracture.ts"
+    ],
+    "kind": "package",
+    "status": "proposed",
+    "note": "npm @dgreenheck/three-pinata 2.0.1 was built from this commit. The git tag 2.0.1 names another commit (ab09d50d); this one is 15 commits ahead of it and 1 behind. Always give a seed. It returns no neighbours or shared areas, and a cut it could not fill only prints a warning: check every piece."
+  },
+  {
+    "repository": "https://github.com/voyager-so/physika",
+    "branch": "main",
+    "commit": "fd5196690951ca2f7f37dbda4e9d7b92daf68116",
+    "commitDate": "2026-12-19",
+    "release": "v0.3.0",
+    "upstreamPaths": [
+      "docs/standalone.md",
+      "python/physika/scene.py",
+      "engine/CMakeLists.txt",
+      "engine/solvers/fracture/cut.cpp",
+      "engine/solvers/fracture/glue.cpp",
+      "engine/solvers/rigid/solver.cpp",
+      "engine/solvers/rigid/bodies.cpp",
+      "engine/core/asset.h",
+      "engine/core/checkpoint.h",
+      "engine/core/clock.h",
+      "engine/core/contact.h",
+      "engine/core/frame.h",
+      "engine/core/grid.h",
+      "engine/core/ids.h",
+      "engine/core/intent.h",
+      "engine/core/names.h",
+      "engine/core/table.h",
+      "engine/solvers/dust/event.h",
+      "engine/solvers/dust/solids.h",
+      "engine/solvers/dust/sweep.h",
+      "engine/solvers/fracture/equilibrium.h",
+      "engine/solvers/fracture/glue.h",
+      "engine/solvers/fracture/impact.h",
+      "engine/solvers/fracture/pressure.h",
+      "engine/solvers/fracture/sites.h",
+      "engine/solvers/rigid/inertia.h",
+      "engine/solvers/rigid/iterations.h",
+      "engine/solvers/rigid/margin_shape.h",
+      "engine/solvers/rigid/mesh.h",
+      "engine/solvers/rigid/setup.h",
+      "engine/solvers/rigid/solver.h",
+      "engine/solvers/rigid/state.h",
+      "engine/world/program.h"
+    ],
+    "ourPaths": [
+      "packages/film-physics/src/fracture.ts",
+      "packages/film-physics/src/bake.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Bonded pieces are one rigid compound body until bonds fail (glue.cpp: assemble, partition, build). Loads are solved on the bond graph (equilibrium.h, load), then the body is split and rebuilt with its motion carried over (rebuild; release for groups fixed to the ground). engine/CMakeLists.txt holds the changes to Jolt that report contact forces. Bond strength: strength x stress of the material x shared area (scene.py), area from cut.cpp. In Rapier: many colliders on one body, not joints. FRACTURE numbers are in blender/physika/schema.py, GPL-3.0-or-later: never copy them; ours name an independent source."
+  },
+  {
+    "repository": "https://github.com/voyager-so/physika",
+    "branch": "main",
+    "commit": "fd5196690951ca2f7f37dbda4e9d7b92daf68116",
+    "commitDate": "2026-12-19",
+    "release": "v0.3.0",
+    "upstreamPaths": [
+      "engine/solvers/fracture/surface.cpp",
+      "engine/solvers/fracture/cut.cpp",
+      "engine/solvers/rigid/impact.cpp",
+      "engine/core/asset.h",
+      "engine/core/checkpoint.h",
+      "engine/core/clock.h",
+      "engine/core/contact.h",
+      "engine/core/frame.h",
+      "engine/core/grid.h",
+      "engine/core/ids.h",
+      "engine/core/intent.h",
+      "engine/core/names.h",
+      "engine/core/table.h",
+      "engine/solvers/dust/event.h",
+      "engine/solvers/dust/solids.h",
+      "engine/solvers/fracture/equilibrium.h",
+      "engine/solvers/fracture/glue.h",
+      "engine/solvers/fracture/impact.h",
+      "engine/solvers/fracture/sites.h",
+      "engine/solvers/rigid/setup.h",
+      "engine/solvers/rigid/solver.h",
+      "engine/solvers/rigid/state.h",
+      "engine/world/program.h"
+    ],
+    "ourPaths": [
+      "packages/film-physics/src/fracture.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Rough break faces, and smaller pieces near the hit. The roughness numbers are GPL too (SURFACE in blender/physika/schema.py): not taken."
+  },
+  {
+    "repository": "https://github.com/voyager-so/physika",
+    "branch": "main",
+    "commit": "fd5196690951ca2f7f37dbda4e9d7b92daf68116",
+    "commitDate": "2026-12-19",
+    "release": "v0.3.0",
+    "upstreamPaths": [
+      "engine/solvers/dust/event.h",
+      "engine/solvers/dust/solids.cpp",
+      "engine/solvers/dust/powder.h",
+      "engine/solvers/debris/chips.cpp",
+      "engine/core/asset.h",
+      "engine/core/checkpoint.h",
+      "engine/core/clock.h",
+      "engine/core/contact.h",
+      "engine/core/effects.h",
+      "engine/core/frame.h",
+      "engine/core/grid.h",
+      "engine/core/ids.h",
+      "engine/core/intent.h",
+      "engine/core/names.h",
+      "engine/core/philox.h",
+      "engine/core/table.h",
+      "engine/solvers/debris/population.h",
+      "engine/solvers/debris/trail.h",
+      "engine/solvers/dust/dispersion.h",
+      "engine/solvers/dust/solids.h",
+      "engine/solvers/dust/sweep.h",
+      "engine/solvers/fracture/equilibrium.h",
+      "engine/solvers/fracture/glue.h",
+      "engine/solvers/fracture/impact.h",
+      "engine/solvers/rigid/setup.h",
+      "engine/solvers/rigid/solver.h",
+      "engine/solvers/rigid/state.h",
+      "engine/world/program.h"
+    ],
+    "ourPaths": [
+      "packages/film-physics/src/fracture.ts",
+      "packages/film-physics/src/audio.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Each broken bond is an event that starts chips, dust and sound. Chips are driven by the event and a seed and need no gas solver. powder.h gives only the amount of dust; its movement is in the gas solver, not taken. solids.cpp holds the moving shapes chips bump into. Numbers for chips (effects.h, debris_profiles) and dust (powder.h) are MIT or Apache-2.0."
+  },
+  {
+    "repository": "https://github.com/ycwdjb599-hub/ThreadFit",
+    "branch": "main",
+    "commit": "ac950bb2507a61a7285b34988dc88287b870fdaa",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "ThreadFit/threadfit_materials/materials.json"
+    ],
+    "ourPaths": [
+      "packages/film-physics/src/fabrics.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Nine fabrics. Package version 0.4.0-rc.6, no tag. The values fit its own solver and need tuning for Rapier."
+  },
+  {
+    "repository": "https://github.com/ycwdjb599-hub/ThreadFit",
+    "branch": "main",
+    "commit": "ac950bb2507a61a7285b34988dc88287b870fdaa",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [
+      "ThreadFit/docs/LAYERS.md",
+      "ThreadFit/docs/ORDERED.md",
+      "ThreadFit/docs/CONTACT.md",
+      "ThreadFit/runtime/src/OrderedLayers.inl",
+      "ThreadFit/runtime/src/Surfaces.cpp",
+      "ThreadFit/runtime/src/ThreadFitSurfaces.h",
+      "ThreadFit/runtime/layers.py",
+      "ThreadFit/inspection/dress.py",
+      "ThreadFit/inspection/run_dress.py"
+    ],
+    "ourPaths": [
+      "packages/film-physics/src/bake.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "Layers are solved from inside to outside, then checked again and corrected (Panel::apply in OrderedLayers.inl). One-way contact only."
+  },
+  {
+    "repository": "https://github.com/Simon8425/Bacuch-1565",
+    "branch": "main",
+    "commit": "03ddbff79ea4b946e4ae0f37df170e9a0f136f20",
+    "commitDate": "2026-12-19",
+    "release": null,
+    "upstreamPaths": [
+      "src/core/07b-evaluate.js",
+      "src/scene/25b-trees.js",
+      "src/core/05e-light-desk.js"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/forest.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "tr_body: sun lost inside an egg-shaped crown, sky by place in the crown; leaf density is a hand rule in 25b-trees.js. tr_crownFar is an idea only: min(crown loss, shadow) instead of the product, and a second light step pow(sun, 0.35) * shadow, with the shadow read as depth (tr_deep). tr_leafLight is an idea only."
+  },
+  {
+    "repository": "https://github.com/Simon8425/Bacuch-1565",
+    "branch": "main",
+    "commit": "03ddbff79ea4b946e4ae0f37df170e9a0f136f20",
+    "commitDate": "2026-12-19",
+    "release": null,
+    "upstreamPaths": [
+      "src/core/06a-crest.js",
+      "src/core/05f-pools.js",
+      "src/scene/25b-trees.js",
+      "src/core/07-lighting.js",
+      "src/core/05e-light-desk.js"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/shadows.ts",
+      "packages/film-stage/src/forest.ts",
+      "packages/film-stage/src/nature.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "One map of how high the shade stands, and the sun pools on the ground with their holes in the tree shadows (FS_SUN, FS_CARD_SUN). Also the green light under thin crowns and the round sun spots (sk_leaves, sk_canopy, sk_pinholes). 07-lighting.js credits iso-rpg-engine, MIT, SamG-Coder."
+  },
+  {
+    "repository": "https://github.com/Simon8425/Bacuch-1565",
+    "branch": "main",
+    "commit": "03ddbff79ea4b946e4ae0f37df170e9a0f136f20",
+    "commitDate": "2026-12-19",
+    "release": null,
+    "upstreamPaths": [
+      "docs/plans/VEGETATION-LIGHT.md"
+    ],
+    "ourPaths": [
+      "skill-data/lighting/SKILL.md"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Check list of 13 plant-light faults."
+  },
+  {
+    "repository": "https://github.com/IanCadle/gelatin-ultra-water-native",
+    "branch": "main",
+    "commit": "b65fd6de6ed5cb34e34c9e109b7c2a8f0b7ce17b",
+    "commitDate": "2026-12-19",
+    "release": "v2.0.2",
+    "upstreamPaths": [
+      "src/water/Falls.js",
+      "src/scene/headwaters.js",
+      "src/water/waterWgsl.js",
+      "src/water/bakeTextures.js",
+      "src/water/RiverSurface.js",
+      "src/water/riverField.js",
+      "scripts/island/grotto-falls.mjs",
+      "src/scene/valley.js",
+      "src/scene/noise.js",
+      "src/scene/terrainGeometry.js",
+      "src/engine/mipgen.js",
+      "src/engine/frustum.js",
+      "src/water/JetWake.js",
+      "THIRD_PARTY_NOTICES.md"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/waterfall.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Read in the fork maxliebscher/gelatin-ultra-water-native, which has the same commit as its head and no changes of its own. These files are the same in v2.0.3 (4f11734c). hash12 and hash22 are by Dave Hoskins (shadertoy.com/view/4djSRW), MIT: keep the notice or use the hash of three.js. JetWake.js is only imported, not taken."
+  },
+  {
+    "repository": "https://github.com/mrdoob/three.js",
+    "branch": "dev",
+    "commit": "7e89746a687bb88271253698fa108b1dd59825d0",
+    "commitDate": "2026-10-30",
+    "release": "r187",
+    "upstreamPaths": [
+      "examples/jsm/lighting/LightProbeGrid.js",
+      "examples/jsm/lighting/LightProbeGridUtils.js",
+      "examples/jsm/tsl/lighting/LightProbeGridNode.js"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/bounce.ts"
+    ],
+    "kind": "package",
+    "status": "proposed",
+    "note": "npm three 0.187.0, already installed."
+  },
+  {
+    "repository": "https://github.com/mrdoob/three.js",
+    "branch": "dev",
+    "commit": "7e89746a687bb88271253698fa108b1dd59825d0",
+    "commitDate": "2026-10-30",
+    "release": "r187",
+    "upstreamPaths": [
+      "examples/jsm/lighting/ClusteredLighting.js",
+      "examples/jsm/tsl/lighting/ClusteredLightsNode.js",
+      "examples/jsm/tsl/display/GTAONode.js",
+      "examples/jsm/tsl/display/SSGINode.js",
+      "examples/jsm/tsl/display/SSRNode.js",
+      "examples/jsm/tsl/display/SSSNode.js",
+      "examples/jsm/tsl/utils/RNoise.js",
+      "examples/jsm/tsl/utils/SpecularHelpers.js",
+      "examples/jsm/tsl/display/DepthOfFieldNode.js",
+      "examples/jsm/tsl/display/ImportanceSampledEnvironment.js"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/post.ts",
+      "packages/film-stage/src/post-optics.ts",
+      "packages/film-stage/src/lights.ts"
+    ],
+    "kind": "package",
+    "status": "proposed",
+    "note": "npm three 0.187.0, already installed. Use without history from earlier frames."
+  },
+  {
+    "repository": "https://github.com/IanCadle/Gelatin",
+    "branch": "main",
+    "commit": "afe7b618dd68ed2f199fd55ac905035bc4973d23",
+    "commitDate": "2026-12-24",
+    "release": "v1.9.0",
+    "upstreamPaths": [
+      "src/gpu/pbr-include.mjs"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/waterfall.ts"
+    ],
+    "kind": "adapted",
+    "status": "proposed",
+    "note": "Only fSch in BRDF_CORE, which Falls.js uses (Ultra Water was built with @gelatin/engine 1.7.3). MIT, Ian Cadle / Gelatin Contributors: keep the notice, or use the function of three.js and set this entry back to judged. The rest of the engine was judged and left."
+  },
+  {
+    "repository": "https://github.com/meshy-dev/ThreeRT",
+    "branch": "main",
+    "commit": "de6141d664c7e45f95bad572c1a9f9fd4c02d53f",
+    "commitDate": "2026-12-24",
+    "release": null,
+    "upstreamPaths": [],
+    "ourPaths": [],
+    "kind": "none",
+    "status": "judged",
+    "note": "Package version 0.2.1, no tag. See install-later/threert.md."
   }
 ]
