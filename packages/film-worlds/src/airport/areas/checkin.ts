@@ -4,7 +4,7 @@ import { type AreaSpec, type BuildOptions, OUTSIDE, Stage } from "../area";
 import { AIRLINE, airlineMark, DEPARTURES, flightTable } from "../flights";
 import type { Kit } from "../kit";
 import { scannedBag } from "../models";
-import { plateKey } from "../prints";
+import { drawnKey, plateKey } from "../prints";
 import { panel, pictogram, screen, text } from "../signs";
 import { advert, wallAdvert } from "../things/adverts";
 import { bagWrapper, floorScale } from "../things/bag-wrap";
@@ -47,7 +47,8 @@ function shell(k: Kit) {
   for (let z = 0; z <= D; z += 1.2) k.box("rubber#8a877f", W, 0.0012, 0.004, W / 2, -0.0004, z, { bevel: 0 });
   for (let x = 0; x <= W; x += 1.2) k.box("rubber#8a877f", 0.004, 0.0012, D, x, -0.0004, D / 2, { bevel: 0 });
   k.box("wall#dcdbd6", W, R, 0.25, W / 2, 0, -0.125, { bevel: 0 });
-  for (let x = 0; x < W; x += 2.4) for (const [y, h] of [[0.12, 2.36], [2.5, 1.1]] as const) k.box("laminate#e4e4df", 2.39, h - 0.012, 0.03, x + 1.2, y, 0.015, { bevel: 0.002 });
+  for (let x = 0; x < W; x += 2.4) for (const [y, h] of [[0.12, 2.36], [2.5, 1.1]] as const) k.box(y > 1 ? "laminate#d4d4ce" : "laminate#a9adae", 2.39, h - 0.012, 0.03, x + 1.2, y, 0.015, { bevel: 0.002 });
+  backWall(k);
   for (let x = 0; x < W; x += 1.2) k.box("wood#b39470", 1.19, 2.7, 0.03, x + 0.6, 4.6, 0.015, { bevel: 0.002 });
   for (const s of [0, 1]) {
     const x = s ? W : 0;
@@ -70,6 +71,64 @@ function shell(k: Kit) {
   serviceDoor(k, 2.2, 0.06, { colour: "#c9c8c2" });
   k.at(0.16, 0.14, 20.5, Math.PI / 2, () => fireExtinguisher(k));
 }
+
+function backWall(k: Kit) {
+  for (const [name, x] of [["harbour", 5], ["beach", 14.4], ["meadow", 33.6], ["sunrise", 43]] as const) k.at(x, 4.82, 0.035, 0, () => wallAdvert(k, name, 6, 2.2));
+  k.box("alu#b9bcbd", W - 4, 0.11, 0.05, W / 2, 1.62, 0.055, { bevel: 0.004 });
+  for (let i = 0; i < CHECKIN.desks; i++) {
+    const x = deskX(i) + DESK.counterX;
+    for (const dx of [-0.16, -0.06, 0.2]) k.box("plastic#eceae3", 0.08, 0.08, 0.012, x + dx, 1.635, 0.082, { bevel: 0.003 });
+    k.pipe("rubber#1b1c1d", [[x - 0.16, 1.63, 0.09], [x - 0.17, 1.2, 0.1], [x - 0.12, 0.7, 0.1]], 0.006, { bend: 0.1, sides: 8 });
+    k.stain("stain_scuff", 1.6 + (i % 3) * 0.5, 0.35, 0, 0, 0, 0, new THREE.Matrix4().setPosition(x + (i % 2) * 0.6, 0.86, 0.0325));
+    if (i % 4 === 1) k.box("paint#8f9496", 0.5, 0.32, 0.02, x + 0.7, 2.1, 0.035, { bevel: 0.003 });
+    if (i % 4 === 1) for (let j = 0; j < 9; j++) k.box("rubber#2c2f30", 0.44, 0.012, 0.012, x + 0.7, 2.125 + j * 0.031, 0.046, { bevel: 0.002 });
+    if (i % 3 === 0) k.print(notice(i / 3), 0.297, 0.42, x + 0.35, 2.05, 0.0325, { rz: ((i % 5) - 2) * 0.008 });
+  }
+  for (const x of [11, 37]) {
+    k.cyl("paint#24282b", 0.17, 0.04, x, 2.95, 0.05, { axis: "z", sides: 48, bevel: 0.006 });
+    k.print(clock, 0.3, 0.3, x, 2.95, 0.0715);
+  }
+}
+
+const clock = drawnKey("wall_clock", { w: 0.3, h: 0.3, pxPerM: 1400, roughness: 0.3, draw: (c, w) => {
+  const r = w / 2;
+  c.fillStyle = "#24282b";
+  c.fillRect(0, 0, w, w);
+  c.fillStyle = "#f4f4f0";
+  c.beginPath();
+  c.arc(r, r, r * 0.97, 0, Math.PI * 2);
+  c.fill();
+  const hand = (turn: number, l: number, width: number, from = 0) => {
+    c.lineWidth = width * w;
+    c.beginPath();
+    c.moveTo(r + Math.sin(turn) * from * r, r - Math.cos(turn) * from * r);
+    c.lineTo(r + Math.sin(turn) * l * r, r - Math.cos(turn) * l * r);
+    c.stroke();
+  };
+  c.strokeStyle = "#15181a";
+  for (let i = 0; i < 60; i++) hand((i / 30) * Math.PI, 0.92, i % 5 ? 0.006 : 0.022, i % 5 ? 0.86 : 0.76);
+  hand(((14 + 27 / 60) / 6) * Math.PI, 0.52, 0.032, -0.12);
+  hand((27 / 30) * Math.PI, 0.8, 0.022, -0.12);
+} });
+
+const NOTICES = [
+  ["LITHIUM BATTERIES", "Spare batteries and power banks", "travel in the cabin, never in the hold."],
+  ["HEAVY BAG?", "Above 23 kg: put on a HEAVY tag.", "Above 32 kg: ask to repack."],
+  ["STAFF", "Belt stops at 23:10.", "Report jams to 4802."],
+  ["OVERSIZE", "Skis, prams and instruments:", "send to the desk at the far end."],
+  ["TAG CHECK", "Read the name and the flight", "before you send the bag."],
+  ["LOCK SCREENS", "Never leave a desk open.", "Take your pass with you."],
+] as const;
+const notice = (n: number) =>
+  drawnKey(`desk_notice_${n}`, { w: 0.297, h: 0.42, pxPerM: 1000, roughness: 0.7, draw: (c, w, h) => {
+    const [head, ...lines] = NOTICES[n % NOTICES.length]!;
+    c.fillStyle = "#f2f1eb";
+    c.fillRect(0, 0, w, h);
+    c.fillStyle = ["#a8231d", "#1d3a5c", "#d29a16"][n % 3]!;
+    c.fillRect(0, 0, w, h * 0.2);
+    text(c, head, w / 2, h * 0.105, h * 0.07, { align: "center", max: w * 0.88 });
+    for (const [i, l] of lines.entries()) text(c, l, w / 2, h * (0.36 + i * 0.09), h * 0.046, { align: "center", colour: "#22282c", weight: 500, max: w * 0.88 });
+  } });
 
 function roof(k: Kit) {
   const strip = 1.3;
