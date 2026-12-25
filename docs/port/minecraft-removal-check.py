@@ -7,8 +7,9 @@
                                                                   imports, imported names and members (JS, TS, Python, Blood), HTML
                                                                   scripts and styles, package.json
                                                                   scripts, `bun run` names, doc links, paths, deleted file names, removed exports
-  python docs/port/minecraft-removal-check.py leftovers           after it: every Minecraft word, in text or in a file name, whose phrase is
-                                                                  not listed in STAY
+  python docs/port/minecraft-removal-check.py leftovers <before>  after it: every Minecraft word, in text or in a file name, whose phrase is
+                                                                  not listed in STAY, and each file of SOUND_ONLY that is not the same
+                                                                  as at <before>
 Commit first: all three read HEAD. --tree <commit> reads another commit."""
 import collections, json, os, posixpath, re, subprocess, sys
 
@@ -309,16 +310,18 @@ WORDS_RE = re.compile(CODE + r"|(?i:minecraft|mojang|creeper|blockstate|mcprep|m
 
 LS = "^packages/live-studio/"
 KEPT = "the Minecraft sounds: finding, labelling, playing and building them stays"
-# about nothing but these sounds, and the same as before the removal (the guide aside): any word is fine
-SOUND_ONLY = {"scripts/build_mc_sound_vault.mjs", "scripts/compute_mc_peaks.py", "scripts/mc-sound-packs.json", "scripts/test/mc-sound-vault.test.mjs", "scripts/test/vram-wave19-scripts.test.ts",
-              "scripts/evals/semantic/known-item.json", "scripts/evals/semantic/scenes-pilot.json", ".claude/skills/gohans-3js-videos-skills/references/gohans-3js-videos-minecraft.md"}
+# about nothing but these sounds: any word is fine, as long as the file is the same as before the removal
+SOUND_ONLY = {"scripts/compute_mc_peaks.py", "scripts/mc-sound-packs.json", "scripts/test/mc-sound-vault.test.mjs", "scripts/test/vram-wave19-scripts.test.ts",
+              "scripts/evals/semantic/known-item.json", "scripts/evals/semantic/scenes-pilot.json"}
 STEVE = (r"^packages/film-stage/test/camera(?:-rig)?\.test|^scripts/test/(?:cli-voice-lips|find|reference-inspect)\.test|" + LS + r"test/(?:cam|camera-speed|compare-video-model|contract|contract-cam-text|doc-collab-isolation"
          r"|film-engine-(?:lanes-presets|timing-edit)|keys|lessons-view|lips|mouth-map|notes-report|pinfade|pops|r2-(?:curves-camera|markers-project)|render-(?:final-pops|probe-cache)|seen|spatial-audio|state-machines|targets|timeline-client|touch)\.test")
 STAY = [(re.compile(p), re.compile(x), why) for p, x, why in [
     # the owner's files: docs/port/agents-md-proposals.md has the new wording
     (r"^AGENTS\.md$", r"không voxel|- Minecraft chỉ còn để bảo trì phim cũ|Skill dựng phim 3js và MC|bảo trì phim Minecraft cũ|Shorts 3D Minecraft theo DNA|packages/mc-(?:actor|assets)\b|Player, feet, mob, carry|templates/film\b|Phim mẫu Minecraft|new-film <tên> --template film|không dùng vault Minecraft|`mc-(?:actor|assets)`", "AGENTS.md: the owner's, wording proposed"),
     (r"^HUMAN\.md$", r"SFX, BGM, MC|vanilla minecraft, minecraft mods|3D Model: Steve", "HUMAN.md: the owner's, wording proposed"),
-    # the Minecraft sounds stay (owner, 2026-12-25). SOUND_ONLY has the files about nothing else
+    # the Minecraft sounds stay (owner, 2026-12-25). SOUND_ONLY has files about nothing else
+    (r"^scripts/build_mc_sound_vault\.mjs$", r"""\bvanilla(?:Lang|Sounds|Hash|Size|Cached|Fetched|FetchQueue)\b|/mc/<category>/\*\.ogg from vanilla Minecraft|\b(?:defaultM|m)cAssetsDir\b|"(?:entity|item)", "mob", "ambient"|startsWith\("mob/"\)|return "mobs"|"mc"|"minecraft(?:/sounds(?:/|\.json))?"|"assets/minecraft/lang/en_us\.json"|vaultAssets\.minecraft\.|\.minecraft/assets|Application Support/minecraft/assets|https://(?:resources\.download|www)\.minecraft\.net|jar/client\.jar|`Minecraft \$\{mcVersion\}|mismatch for minecraft/sounds\.json|MC Sound Vault|from \.minecraft,|Minecraft's subtitle texts""", KEPT),
+    (r"^\.claude/skills/gohans-3js-videos-skills/references/gohans-3js-videos-minecraft\.md$", r"Âm thanh Minecraft và mod pack|--edition vanilla\|modded|của Mojang: chỉ dùng trong video Minecraft|Minecraft Dungeons/Story Mode|Resource Pack \(\.zip\)|https://modrinth\.com/resourcepack/[\w-]+|quái vật Creeper phục kích nổ tung", KEPT),
     (LS + r"app/sound/[\w-]+\.tsx?$", r'"mc"', KEPT),
     (LS + r"app/sound/(?:SoundKitWorkbench|SoundPanel|SoundSwapPicker)\.tsx$", r"""includeMc && "MC"|Include Minecraft \(\.ogg\)|\{ id: "mc", label: "MC" \}|["`]mc["`]|^\s*MC$|\bminecraft\b""", KEPT),
     (LS + r"app/sound/(?:groups|library-view|sound-kit-view|sound-jev-client|sound)\.ts$|" + LS + r"src/sound[\w-]*\.", r"""["`]mc["`]|"(?:vanilla|modded)"|\b(?:vanilla|modded)(?:Count|\b(?=\.|: "| = new Set))|"minecraft"|minecraft: "Minecraft Vanilla"|mobs: "Mobs & creatures"|"(?:Vanilla(?: 26\.3)?|Minecraft(?: sound)?|Search Minecraft|All Minecraft)\"""", KEPT),
@@ -329,10 +332,11 @@ STAY = [(re.compile(p), re.compile(x), why) for p, x, why in [
     (LS + r"(?:check|help)\.mjs$|^scripts/setup(?:_check|_vault)?\.(?:mjs|ts)$", r"[Tt]he Minecraft sounds?|Minecraft sound(?:s \(vault/mc-sound\)|s included| vault)|assets\??\.minecraft\b|jar/client\.jar|Minecraft \$\{assets\.minecraft\.version", KEPT),
     (r"^scripts/vault-assets\.json$", r'"minecraft": \{|https://piston-(?:meta|data)\.mojang\.com/\S+', "the jar and version setup:vault and setup:mc-sound read"),
     (r"^packages/blood-studio/catalog/", r'"mc"|Minecraft legacy|Minecraft is maintenance only', KEPT),
-    (r"^INSTALL\.md$|^docs/adr/0008|^skill-data/core/references/(?:sound|contract|setup)\.md$", r"Sonniss/Mojang|\| Minecraft sounds|from Minecraft \(`%APPDATA%/\.minecraft/assets`|hướng dẫn Mojang, CC0|âm thanh Minecraft được ghép|\| Minecraft `\.ogg`|--source minecraft|<mod-pack-slug>|--edition vanilla\\\|modded` filters Minecraft sounds|OpenFilm, Mojang, Modrinth|music and Minecraft sounds|Minecraft music with contentId|vault/mc-sound/mc/<category>", KEPT),
+    (r"^INSTALL\.md$|^docs/adr/0008|^skill-data/core/references/(?:sound|contract|setup)\.md$", r"Sonniss/Mojang|\| Minecraft sounds|from Minecraft \(`%APPDATA%/\.minecraft/assets`|hướng dẫn Mojang, CC0|âm thanh Minecraft được ghép|\| Minecraft `\.ogg`|--source minecraft|<mod-pack-slug>|--edition vanilla\\\|modded` filters Minecraft sounds|OpenFilm, Mojang, Modrinth|[Mm]inecraft sounds included|the Minecraft sounds\)|music and Minecraft sounds|Minecraft music with contentId|vault/mc-sound/mc/<category>", KEPT),
     (r"^\.claude/skills/gohans-3js-videos-skills/SKILL\.md$", r"gohans-3js-videos-minecraft(?:\.md)?|Âm thanh Minecraft và mod pack", KEPT),
     (LS + r"test/(?:sound[\w-]*|audio-search|render-pipeline-wave14)\.test", r"""["']mc["']|"minecraft"|edition: "vanilla"|Minecraft · Vanilla|"vanilla"|"modded"|\bMinecraft\b|"mobs"|vault/mc-sound/mc/|"Vanilla""", KEPT),
     (r"^scripts/test/(?:dual-eval|find-dual|openfilm-search|semantic|find|vram-wave1[129]-scripts)\.test", r"""["']mc["']|"minecraft"|\bMinecraft\b|MC-only|pure MC|"vanilla"|"modded"|vanilla or modded|const (?:vanilla|modded|mojang) = await run|expect\((?:vanilla|modded|mojang)\)|--license minecraft""", KEPT),
+    (LS + r"test/cli-runtime\.test", r'\["minecraft", "alexs-caves"', KEPT),
     (r"^scripts/evals/find/(?:cases/|dual\.ts)", r'"mc"|\^mc-\S+|creeper hiss', KEPT),
     (r"^scripts/(?:pack_sound\.mjs|pack_vault\.mjs|sound_zip\.mjs|real-asset\.ts|sound/mix\.py)$|^INSTALL\.md$", r"\bmc-sound\b|the Minecraft sounds|Mojang's sounds are not ours|Mojang assets that cannot be redistributed|`?mcasset\b|`?mcprep\b|jar/client_assets\.zip|packs/motion/mc-sound/jar/mobs|jar/client\.jar", "folders of the owner's vault: backup, mix and credits read them"),
     (r"^sound-kit/", r"mc-mob-[\w-]+|\"kind\": \"mc\"", "the owner's Core Kit data"),
@@ -381,6 +385,7 @@ STAY = [(re.compile(p), re.compile(x), why) for p, x, why in [
 NAMES_OK = [(re.compile(p), re.compile(x), why) for p, x, why in [
     (r"^\.claude/skills/cinetic/scripts/pick\.py$", r"pick\.py", "cinetic's own picker"),
     (LS + r"test/fixtures/timeline/steve\.json$", r"steve", "a test's made-up actor"),
+    (r"^\.claude/skills/gohans-3js-videos-skills/references/", r"gohans-3js-videos-minecraft\.md$", KEPT),
 ]]
 # `links`: the same, over "file: what"
 LINKS_OK = [(re.compile(p), re.compile(x), why) for p, x, why in [
@@ -404,8 +409,8 @@ LINKS_OK = [(re.compile(p), re.compile(x), why) for p, x, why in [
 ]]
 
 
-def words_in(f, s):
-    """(line, word, text around it, reason or None) for every Minecraft word in the file's name (line 0) and text"""
+def words_in(f, s, whole=SOUND_ONLY):
+    """(line, word, text around it, reason or None) for every Minecraft word in the file's name (line 0) and text; whole: files where any word is fine"""
     if SKIP.search(f):
         return
     for n, line in enumerate([f, *(s.split("\n") if WORDS_RE.search(s) else [])]):
@@ -413,13 +418,14 @@ def words_in(f, s):
         if hits:
             free = [(m.start(), m.end(), why) for p, phrase, why in (STAY if n else NAMES_OK) if p.search(f) for m in phrase.finditer(line)]
             for h in hits:
-                yield n, h[0], line[max(0, h.start() - 70):h.end() + 70].strip(), KEPT if f in SOUND_ONLY else next((w for a, b, w in free if a <= h.start() and h.end() <= b), None)
+                yield n, h[0], line[max(0, h.start() - 70):h.end() + 70].strip(), KEPT if f in whole else next((w for a, b, w in free if a <= h.start() and h.end() <= b), None)
 
 
-def leftovers(ref):
-    groups, open_, t = collections.Counter(), [], Tree(ref)
+def leftovers(ref, before):
+    changed = SOUND_ONLY & set(names(git("diff", "-z", "--no-renames", "--name-only", before, ref)))
+    groups, open_, t = collections.Counter(), [f"{f}: not the same as at {before}, read it again" for f in sorted(changed)], Tree(ref)
     for f in t.files:
-        for n, word, text, why in words_in(f, t.text.get(f, "")):
+        for n, word, text, why in words_in(f, t.text.get(f, ""), SOUND_ONLY - changed):
             if why:
                 groups[why] += 1
             else:
@@ -438,8 +444,8 @@ def main(a):
         return drift(ref)
     if len(a) == 2 and a[0] == "links":
         return links(ref, a[1])
-    if a == ["leftovers"]:
-        return leftovers(ref)
+    if len(a) == 2 and a[0] == "leftovers":
+        return leftovers(ref, a[1])
     print(__doc__)
     return 2
 

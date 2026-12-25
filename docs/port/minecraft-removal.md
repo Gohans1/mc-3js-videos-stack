@@ -51,9 +51,9 @@ One commit per step. A step succeeded when the command's exit code is 0 **and** 
 7. **Check.** Both must end with "0 … without a reason":
    ```sh
    python docs/port/minecraft-removal-check.py links minecraft-last
-   python docs/port/minecraft-removal-check.py leftovers
+   python docs/port/minecraft-removal-check.py leftovers minecraft-last
    ```
-   `links` compares with the tag, so it shows only what the removal broke. A reason in the script covers one phrase, never a file or folder, except the eight files in `SOUND_ONLY`. Fix the hit; add a reason only if the phrase is right as it stands.
+   `links` compares with the tag, so it shows only what the removal broke. A reason in the script covers one phrase, never a file or folder, except the six files in `SOUND_ONLY`, which must be the same as at the tag. Fix the hit; add a reason only if the phrase is right as it stands.
 8. **Test** everything under "Still to run". Oxlint needs a run with only `no-undef` switched on, on the tag and on the branch: no typecheck covers the test files, so a cut import whose name is still used shows up nowhere else.
 9. **Clean up.** Delete this file, the JSON, the patch, its `.gitattributes` line and the check script. Way back: reset.
 10. **Ask the owner for one moment** for the merge, the wording and the lock. Name the checkout that has the films (the owner's is `C:\Users\PC\Desktop\mc-3js-videos-stack`). Until the lock is renewed, a frozen install fails.
@@ -107,32 +107,32 @@ Owner: the real-film template category, in `templates/real-film/lab`, before ste
 - Making, rendering or repairing a Minecraft film here: starter, player rig, toon face, blocks, items, mobs, sky, weather, particles, recipes, worlds. The tag still does it.
 - `find` for blocks, items, mobs, faces, particles, biomes and recipes, with `--variants` and `--broken`; `asset pick`, `unpick` and `preview`; `bun run link`; `setup --profile`; `new-film --template`.
 - Studio: Expressions, the block library, placed objects with W/E/R, the snap switch (snap is always 1/16 m and 15 degrees).
-- A sound that follows a placed block, item or mob by its name (`spatial.target`). It can still follow an actor, a prop, a scene anchor or a fixed point.
+- A sound that follows a placed block, item or mob by its name (`spatial.target`). It can still follow an actor, a prop, a scene anchor or a fixed point. An old cue whose object is gone still loads, but without `spatial.at` the mix and the export stop with an error that names it: set `spatial.at`.
 - `slim_jar.mjs` and `client_assets.zip`: only pictures came from there.
 
-Changed for the Minecraft sounds: `setup:check` names a missing `vault/mc-sound` as a warning that does not block. It was an item of the `minecraft` profile, which goes. Bare `bun run setup` no longer runs `setup:vault`, so on a new machine run `bun run setup:vault`, `bun run setup:mc-sound` or `bun run setup --vault-zip <core.zip>` for them; `setup --help` and INSTALL.md say so.
+Changed for the Minecraft sounds: `setup:check` names a missing `vault/mc-sound` as a warning that does not block. It was an item of the `minecraft` profile, which goes. `bun run setup` runs `setup:vault` every time, as the bare command did; the `real-film` profile, which skipped it, goes. `setup:vault` is the command to name for these sounds: it fetches the game jar with the subtitle texts, `setup:mc-sound` alone does not and now says so. Studio's command panel reads the pack names for `find --source` from `scripts/mc-sound-packs.json`, no longer from the jars in `vault/packs`.
 
 For a while only: measuring new clips for the mocap catalogue. The `clip-catalog` category brings it back on a realistic body from `real-actor`. Until then new Mixamo clips are found by `real-asset shelf --type motion`, and wrong tags are corrected with `catalog_review.py --fix`.
 
 ## Numbers
 
-4166 tracked files checked: 253 deleted, 181 edited, 3 moved, 3729 without a Minecraft link or kept as they are. 50,127 lines removed and 1,117 added, 1,355 of the removed ones in `bun.lock`. `bun.lock` goes from 931 to 747 package versions (184 versions, 127 names: block-model-renderer, minerender, headless-three, gl, canvas, skia-canvas, prismarine-nbt, the node-gyp chain).
+4166 tracked files checked: 253 deleted, 182 edited, 3 moved, 3728 without a Minecraft link or kept as they are. 50,124 lines removed and 1,150 added, 1,355 of the removed ones in `bun.lock`. `bun.lock` goes from 931 to 747 package versions (184 versions, 127 names: block-model-renderer, minerender, headless-three, gl, canvas, skia-canvas, prismarine-nbt, the node-gyp chain).
 
 ## Proof
 
 Without running the code, on the plan as it is now:
 
 - The patch and the `delete` and `move` rows, applied to `1496d981` in a separate Git index, give the proven tree except `bun.lock`.
-- `links` and `leftovers` end with 0 without a reason on that tree. In `leftovers`, eight files that are only about the sounds are excused as a whole (`SOUND_ONLY` in the script); every other reason covers one phrase.
-- Planted in that tree and all reported: `minecraft-mobs.ts` and `minecraft-creeper.png` by name, `steve-rig.test.ts`, `--no-pick`, `edition: "modded"`, `picked.zip`, `client.jar`, `redstone`, `wearToon`, `--source gohans`, `<pack-slug>`, `--kind block`, a line about Minecraft blocks and `"mob"` in `find.ts`, "Vanilla blocks" in `app/sound/groups.ts`, `touch.SPOT` through a namespace import, an HTML `<script src>` to a missing file.
-- All 118 changed JavaScript and TypeScript files parse, except `scripts/vault.d.mts`: it holds declarations only, which Bun's parser refuses. Every changed JSON and Python file parses.
+- `links` and `leftovers` end with 0 without a reason on that tree. In `leftovers`, six files that are only about the sounds are excused as a whole while they are the same as at the tag (`SOUND_ONLY` in the script); every other reason covers one phrase.
+- Planted in that tree and all reported: `minecraft-mobs.ts` and `minecraft-creeper.png` by name, `steve-rig.test.ts`, `--no-pick`, `edition: "modded"`, `picked.zip`, `client.jar`, `redstone`, `wearToon`, `--source gohans`, `<pack-slug>`, `--kind block`, a line about Minecraft blocks and `"mob"` in `find.ts`, "Vanilla blocks" in `app/sound/groups.ts`, `touch.SPOT` through a namespace import, an HTML `<script src>` to a missing file. After the review also: a changed `mc-sound-packs.json`, and a line about Minecraft blocks in `build_mc_sound_vault.mjs` and in the sound guide.
+- All 119 changed JavaScript and TypeScript files parse, except `scripts/vault.d.mts`: it holds declarations only, which Bun's parser refuses. Every changed JSON and Python file parses.
 
 On the plan before the owner kept the sounds, and not repeated since:
 
 - Order steps 1 to 5 and 7 in a fresh clone: every command exited 0. The install of step 6 on 2026-12-25: exit 0, 51 packages removed, 1,355 lines gone from `bun.lock`, and `git checkout -- bun.lock` left a clean tree. No dependency changed since. The ceilings were not tried.
 - `drift` with changes planted named all of them: an edited file, two missing files, an `edit` and a `move` row without a hunk, a new `minecraft.blood`, a new Blood file with only `mob_sheet` in it, a new file that imports `mc-actor`. Its line still applied everything else.
 
-No test has run since the sounds came back. Never run at all: the two new tests (`--edition` and `--license minecraft` in `find.test.ts`, the `mc-sound` warning in `fresh-machine-setup.test.ts`), the rewritten test in `page.test.mjs`, `setup:vault` in its cut form, and `setup:mc-sound` with the shorter `vault-assets.json`.
+No test has run since the sounds came back. Never run at all: the new tests (`--edition` and `--license minecraft` in `find.test.ts`, the `mc-sound` warning in `fresh-machine-setup.test.ts`, the pack names in `cli-runtime`, bare setup in `film-bootstrap`), the rewritten test in `page.test.mjs`, `setup:vault` in its cut form, and `setup:mc-sound` with the shorter `vault-assets.json`.
 
 **The tests below ran on the first version of the plan** (`085c85ea`, 2026-12-25, one at a time). Many files changed after them, so read them as history:
 
@@ -162,7 +162,7 @@ In this order, one at a time, each on the tag and on the branch, before the merg
 
 1. oxlint, the `no-undef` run, both ratchets.
 2. The five typechecks: root, live-studio, script-desk, camera-lab, real-film.
-3. The Minecraft sounds. Their own files are untouched, so this proves that nothing they need was cut. live-studio: `sound-library-view`, `sound-kit-view`, `sound-kit`, `sound-kit-client`, `sound-jev-search`, `sound`, `audio-search`, `render-pipeline-wave14`. film-kit: `alive7`. scripts: `mc-sound-vault`, `sound-zip`, `sound-kit-cli`, `find`, `find-dual`, `dual-eval`, `openfilm-search`, `semantic`, `fresh-machine-setup`, `vram-wave11-scripts`, `vram-wave12-scripts`, `vram-wave19-scripts`.
+3. The Minecraft sounds. Their own files are untouched except for one message in the build, so this proves that nothing they need was cut. live-studio: `sound-library-view`, `sound-kit-view`, `sound-kit`, `sound-kit-client`, `sound-jev-search`, `sound`, `audio-search`, `render-pipeline-wave14`, `cli-runtime` (pack names in `findSources`). film-kit: `alive7`. scripts: `mc-sound-vault`, `sound-zip`, `sound-kit-cli`, `find`, `find-dual`, `dual-eval`, `openfilm-search`, `semantic`, `fresh-machine-setup`, `film-bootstrap`, `vram-wave11-scripts`, `vram-wave12-scripts`, `vram-wave19-scripts`.
 4. The other changed live-studio tests: `page` (its rewritten test never ran), `spatial-reverb-span`, `studio-ui-ux`, `contract-cam-text`, `cli-catalog`, `help`, then the rest of the edited ones.
 5. Tests of `scripts`, `real-actor`, `clip-catalog` (`python test_tools.py`), Blood `catalog`, blood-studio. `sound-raw` and `sheet-view` with a longer limit.
 6. The rest of live-studio, 309 files, one by one: only 25 ever ran, on the untouched clone.

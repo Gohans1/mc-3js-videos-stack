@@ -151,7 +151,7 @@ index 80cf4424a49b5a667223e7e88debf2ed681e1bb3..3a0894c604c8e6b5e21fdce67508859c
  Vắt kiệt CLI để có full sức mạnh. Công cụ chưa đủ thì tự chế ra mà làm
  
 diff --git a/.claude/skills/gohans-3js-videos-skills/references/gohans-3js-videos-minecraft.md b/.claude/skills/gohans-3js-videos-skills/references/gohans-3js-videos-minecraft.md
-index 1da8ba2f2f777dd19eb7c0956b9a3d63ca433761..1479b6003f4cb616072b4793248c22d7902e06a2 100644
+index 1da8ba2f2f777dd19eb7c0956b9a3d63ca433761..586a9f7adc4001baa5a52092ca29e4325e13e0c3 100644
 --- a/.claude/skills/gohans-3js-videos-skills/references/gohans-3js-videos-minecraft.md
 +++ b/.claude/skills/gohans-3js-videos-skills/references/gohans-3js-videos-minecraft.md
 @@ -1,104 +1,49 @@
@@ -168,7 +168,7 @@ index 1da8ba2f2f777dd19eb7c0956b9a3d63ca433761..1479b6003f4cb616072b4793248c22d7
 -- Khi Project cần đạo cụ/assets/ảnh/nhân vật/sự vật/mô hình/etc... Cụ thể nào trong đống đó thì hãy chỉ kéo riêng mình nó về dùng vào `pack/`
 -
 -- <vault_path>/packs: kho gói mod/resource pack đã lọc (không nối vào phim, chỉ cherry-pick file cần dùng)
-+Kho `vault/mc-sound`: dựng bằng `bun run setup:mc-sound` từ game và 28 gói trong `scripts/mc-sound-packs.json`. Kiểm giấy phép chính chủ trước khi dùng mục bên dưới.
++Kho `vault/mc-sound`: dựng bằng `bun run setup:vault` (tải cả phụ đề game; `setup:mc-sound` chỉ dựng lại) từ game và 28 gói trong `scripts/mc-sound-packs.json`. Kiểm giấy phép chính chủ trước khi dùng mục bên dưới.
  
  ## Using
  
@@ -605,7 +605,7 @@ index 048b1f79931a0f3167033372ec62da9c5ddbed79..b03365aa52424d21181ac46d0e229c35
  | Per-scene REF/OURS & single-source stills           | `bun run reference frames <ref> <render>` or `bun run reference frames <video> --range <from>,<to> --fps 15 --label OURS`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Packages a rendered scene (or single video; single-source auto-strips the studio draft bottom bar on canonical draft renders and auto-aligns canonical `span`/`chunk` film timecodes, while external or renamed copies start at `0` and are not auto-cropped) for `compare-video` / `analyze-ref-video` at 15 fps, with burned film timecode and at most 450 JPEGs per upload list (omit `--range` on `span_*.mp4`; never merge `list.txt` across runs). Follow `bun run skills get core --ref review` for routing.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
  | Local media & reference reverse-engineering         | `bun run media list`, `bun run media ocr <ref.mp4> --captions --crop 0,0.7,1,0.17 --snap-fps 30 --text-out src/timeline/text.json`, `bun run reference add\|compare\|timecode\|sidebyside\|inspect\|study\|solve`, `bun run scenes`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Local FFmpeg/OCR/tracking/matchmove tools (incl. frame-snapped caption OCR -> `text.json` with built-in `"default"` subtitle preset, punctuation stripped) plus 720p timecode burning, landmark camera solving (`reference solve`), and synced `REF\|OURS` side-by-side renders                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 diff --git a/INSTALL.md b/INSTALL.md
-index de52ee0ab92df82e9577fd12742f14b246fd3598..085a7bc0999de1d55793f536a604f767437a9a80 100644
+index de52ee0ab92df82e9577fd12742f14b246fd3598..14db5723e35ad21498d55d5cdeae6a24806bcb08 100644
 --- a/INSTALL.md
 +++ b/INSTALL.md
 @@ -4,33 +4,31 @@
@@ -616,7 +616,7 @@ index de52ee0ab92df82e9577fd12742f14b246fd3598..085a7bc0999de1d55793f536a604f767
 -| Set up a photoreal machine (default)   | Install Bun, Git, FFmpeg, Python 3.11+, uv, Blender 4.2+, and Google Chrome, copy `.env.example` to `.env.local`, then run `uv pip install --system -r scripts/requirements.txt` and `bun run setup --profile real-film` (`setup --profile real-film` also auto-installs `scripts/requirements.txt` when `uv` + `python` exist). It runs `bun install`, `setup:chrome` (Chrome for Testing Stable `chrome-headless-shell`), `setup:optics` (MIT/CC0 gobos, IES, LUTs, lens dirt, `glsl-studies`), `setup:real --only mpfb,files,shelf` (MPFB + 35 packs, files, shelf), optional `setup:baku` (signed `ba` binary, 17-key config, `BAKU_RUNTIME_DIR=C:\baku`, skill sync), and `setup:check --profile real-film`. |
 -| Set up a legacy Minecraft machine      | Run `bun run setup` (or `--profile minecraft`) from the repo root. It runs `bun install`, `setup:vault`, then `link`. Restore `motion`, `packs`, and `mc-sound` via `bun run setup --vault-zip <core.zip> --vault-zip <heavy.zip>` (or copy them into `vault/`). Install optional local tools (earshot, Rhubarb, `bun run media setup`) cleanly instead of copying `vault/tools/`.                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 +| Verify machine readiness               | Run `bun run setup:check --json` from the repo root. Exits 0 when ready, or 1 with exact remediation commands per missing binary, Python package, Chrome, vault dir, or env var (never prints secret values). See `bun run skills get core --ref setup` for the full fresh-machine AI playbook.                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-+| Set up a photoreal machine (default)   | Install Bun, Git, FFmpeg, Python 3.11+, uv, Blender 4.2+, and Google Chrome, copy `.env.example` to `.env.local`, then run `uv pip install --system -r scripts/requirements.txt` and `bun run setup` (`setup` also auto-installs `scripts/requirements.txt` when `uv` + `python` exist). It runs `bun install`, `setup:chrome` (Chrome for Testing Stable `chrome-headless-shell`), `setup:optics` (MIT/CC0 gobos, IES, LUTs, lens dirt, `glsl-studies`), `setup:real --only mpfb,files,shelf` (MPFB + 35 packs, files, shelf), optional `setup:baku` (signed `ba` binary, 17-key config, `BAKU_RUNTIME_DIR=C:\baku`, skill sync), and `setup:check`. |
++| Set up a photoreal machine (default)   | Install Bun, Git, FFmpeg, Python 3.11+, uv, Blender 4.2+, and Google Chrome, copy `.env.example` to `.env.local`, then run `uv pip install --system -r scripts/requirements.txt` and `bun run setup` (`setup` also auto-installs `scripts/requirements.txt` when `uv` + `python` exist). It runs `bun install`, `setup:chrome` (Chrome for Testing Stable `chrome-headless-shell`), `setup:optics` (MIT/CC0 gobos, IES, LUTs, lens dirt, `glsl-studies`), `setup:real --only mpfb,files,shelf` (MPFB + 35 packs, files, shelf), optional `setup:baku` (signed `ba` binary, 17-key config, `BAKU_RUNTIME_DIR=C:\baku`, skill sync), `setup:vault` (Mixkit, the sound vault, the Minecraft sounds), and `setup:check`. |
  | Headless render browser                | `bun run setup:chrome` (`--check`, `--force`, `--json`) installs Chrome for Testing Stable `chrome-headless-shell` into `vault/tools/chrome-headless-shell/`. Required for `bun run render` and `ci` render tests on Windows D3D11 GPUs.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
  | Optics, LUTs, gobos, IES, GLSL studies | `bun run setup:optics` (`--only gobos,ies,luts,optics,glsl-studies`, `--check`, `--json`) downloads and SHA-256 verifies MIT/CC0 gobos (`vault/gobos/`), IES light profiles (`vault/ies/`), spectral film `.cube` LUTs (`vault/luts/spectral-film/`), lens dirt PNGs (`vault/optics/`), and clones/indexes `gokayfem/glsl-studies` (`vault/glsl-studies/`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 -| Pack and restore vault archives        | Run `bun run pack:vault` to write two private archives excluding `tools/` and `cache/`: `mc-films-vault-core-<date>.zip` (`packs`, `packs_index.json`, `packs_check.json`, `favorites.json`, `motion`, `mc-sound`, `sfx`, `jar`, `mcasset`, `mcprep`, `voices`, `props`, `gobos`, `ies`, `luts`, `optics`, `glsl-studies`) and `mc-films-vault-heavy-<date>.zip` (`sound`, `openfilm`, `references`). Pass `--part real` to pack `<externalRoot>/real` + `vault/tools/mpfb` into `mc-films-vault-real-<date>.zip`, and restore it via `bun run setup --profile real-film --real-zip <real.zip>`. Restore core/heavy via `bun run setup --vault-zip <core.zip> --vault-zip <heavy.zip>` (local paths or Drive links). Keep archives private (Sonniss/Mojang/Mixamo/Fab). Legacy `bun run pack:sound` and `--sound-zip` remain supported. |
@@ -630,7 +630,8 @@ index de52ee0ab92df82e9577fd12742f14b246fd3598..085a7bc0999de1d55793f536a604f767
 -| Asset vault                            | Keep asset and code files physically in `vault/` on `C:` without junctions/symlinks. `vault.json` `externalRoot` defaults to `E:/mc_vault` (for `real/`, `sound-raw/`, and backups), and `vault.mjs` automatically falls back `EXTERNAL` to `vault/external` on single-drive PCs when `E:` does not exist (override with `MC_VAULT_EXTERNAL` in `.env.local`). `find` caches MC inspection in `vault/cache/mc-catalog.v1.json`; `real-asset shelf` downloads the ~110 MB Arctic Embed model into `vault/cache/models/`.                                                                                                                                                                                                                                                                                                                 |
 +| Asset vault                            | Keep asset and code files physically in `vault/` on `C:` without junctions/symlinks. `vault.json` `externalRoot` defaults to `E:/mc_vault` (for `real/`, `sound-raw/`, and backups), and `vault.mjs` automatically falls back `EXTERNAL` to `vault/external` on single-drive PCs when `E:` does not exist (override with `MC_VAULT_EXTERNAL` in `.env.local`). `real-asset shelf` downloads the ~110 MB Arctic Embed model into `vault/cache/models/`.                                                                                                                                                                                                                                                                                                                 |
  | Sound and reference libraries          | Run `bun run setup:sound` to build `vault/sound/{bgm,sfx}` with `SOURCES.json`. Run `bun run fetch:sound-raw` (requires `aria2c`) for Kenney packs and manual Sonniss GDC `.torrent` files in `Downloads` or `<externalRoot>/sound-raw/inbox`. CapCut 9.7 references sit in `vault/references/capcut/manifest.json`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
- | Minecraft sounds                       | `bun run setup:mc-sound` builds `vault/mc-sound` on `C:` from Minecraft (`%APPDATA%/.minecraft/assets` or `MC_ASSETS_DIR`) and `scripts/mc-sound-packs.json` (28 Modrinth packs). Verifies SHA1 and writes `PEAKS.json`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+-| Minecraft sounds                       | `bun run setup:mc-sound` builds `vault/mc-sound` on `C:` from Minecraft (`%APPDATA%/.minecraft/assets` or `MC_ASSETS_DIR`) and `scripts/mc-sound-packs.json` (28 Modrinth packs). Verifies SHA1 and writes `PEAKS.json`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
++| Minecraft sounds                       | `bun run setup:vault` (part of `bun run setup`) fetches the game jar with the subtitle texts, then runs `setup:mc-sound`. `bun run setup:mc-sound` alone builds `vault/mc-sound` on `C:` from Minecraft (`%APPDATA%/.minecraft/assets` or `MC_ASSETS_DIR`) and `scripts/mc-sound-packs.json` (28 Modrinth packs). Verifies SHA1 and writes `PEAKS.json`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
  | Earshot                                | Clone `https://github.com/Leonxlnx/earshot` (MIT) to `vault/tools/earshot`, install with `uv pip install -e .` into `~/.local/share/earshot-venv` (or set `EARSHOT_PYTHON`), add `earshot` to `PATH`, set `EARSHOT_HOME` to `vault/tools/earshot-home-win`, and verify with `earshot doctor`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 -| Baku (ba) (optional)                   | Headless Blender 5.3 CLI (`anomalyco/baku`, GPL-3.0-or-later; upstream skill + `LICENSE` shipped in `.claude/skills/baku/`): run `bun run setup:baku` (also auto-run best-effort by `bun run setup --profile real-film`). In one command it runs the signed installer (`irm https://anoma.ly/release/baku/cli/stable/install-ps1 \| iex` on Windows or `curl -fsSL https://anoma.ly/release/baku/cli/stable/install \| sh` on Linux/macOS), writes the safe 17-key RTX 2060 6GB host config (`gpu_slots: 1`, `max_gpu_sessions: 1`, `gpu_min_free_mib: 1024`), sets `BAKU_RUNTIME_DIR=C:\baku` on Windows (`<= 80` chars under Winsock's 107-byte `AF_UNIX` cap), syncs the skill to both `~/.claude/skills/baku` and `~/.gemini/config/skills/baku`, and verifies with `bun run baku doctor`. Stock Blender 4.2+ stays required for `bun run real-cast` MPFB2 (Baku has no Python). |
 +| Baku (ba) (optional)                   | Headless Blender 5.3 CLI (`anomalyco/baku`, GPL-3.0-or-later; upstream skill + `LICENSE` shipped in `.claude/skills/baku/`): run `bun run setup:baku` (also auto-run best-effort by `bun run setup`). In one command it runs the signed installer (`irm https://anoma.ly/release/baku/cli/stable/install-ps1 \| iex` on Windows or `curl -fsSL https://anoma.ly/release/baku/cli/stable/install \| sh` on Linux/macOS), writes the safe 17-key RTX 2060 6GB host config (`gpu_slots: 1`, `max_gpu_sessions: 1`, `gpu_min_free_mib: 1024`), sets `BAKU_RUNTIME_DIR=C:\baku` on Windows (`<= 80` chars under Winsock's 107-byte `AF_UNIX` cap), syncs the skill to both `~/.claude/skills/baku` and `~/.gemini/config/skills/baku`, and verifies with `bun run baku doctor`. Stock Blender 4.2+ stays required for `bun run real-cast` MPFB2 (Baku has no Python). |
@@ -5069,7 +5070,7 @@ index 769d907e28cd4dc3058b7085acc36d925b48c810..0ad4f1cc5641c06d58a6374b4c401623
    }
    together(() => {
 diff --git a/packages/live-studio/check.mjs b/packages/live-studio/check.mjs
-index 09b456cdf498937573d13aa04db31ff30415106c..41f5584e603b869fb0cfa247062e4d9b7a0979c9 100644
+index 09b456cdf498937573d13aa04db31ff30415106c..d70eb97bf75ed3485e478507ae6a199a229958f5 100644
 --- a/packages/live-studio/check.mjs
 +++ b/packages/live-studio/check.mjs
 @@ -1,6 +1,6 @@
@@ -5179,6 +5180,15 @@ index 09b456cdf498937573d13aa04db31ff30415106c..41f5584e603b869fb0cfa247062e4d9b
      });
    let siblingDirs;
    const elsewhere = (name) => {
+@@ -388,7 +370,7 @@ if (lanesFile && existsSync(lanesFile) && soundParses) {
+     !vaults.some((v) => v.endsWith("mc-sound"))
+   )
+     issues.push(
+-      "  the Minecraft sounds (vault/mc-sound) are not on this machine: cd ../.. && bun run setup:mc-sound --help",
++      "  the Minecraft sounds (vault/mc-sound) are not on this machine: cd ../.. && bun run setup:vault (setup:mc-sound alone rebuilds them, without fetching the subtitle texts)",
+     );
+   for (const name of used) {
+     if (!known.has(name)) continue;
 @@ -1057,324 +1039,7 @@ if (
    }
  }
@@ -5536,7 +5546,7 @@ index 769492108e9bef7ff48b2da80c7640afb2954904..b076560ec8226cf66ab98b3ce9e4f01f
  Keep existing IDs when editing or moving rows. Use a new ID for each new row.
  The notices preserve full rejected input in .studio/collaboration/notices.jsonl; read strips incoming by default unless --full is passed.
 diff --git a/packages/live-studio/help.mjs b/packages/live-studio/help.mjs
-index 3df12fbd676562dbb06c0019e946b519bbe08cd8..0686850108c64f4e83eba0381822e42799ce54b1 100644
+index 3df12fbd676562dbb06c0019e946b519bbe08cd8..b74ebd839ad94da2835cc886529032bcf0199a88 100644
 --- a/packages/live-studio/help.mjs
 +++ b/packages/live-studio/help.mjs
 @@ -35,13 +35,13 @@ const GROUPS = [
@@ -5564,7 +5574,7 @@ index 3df12fbd676562dbb06c0019e946b519bbe08cd8..0686850108c64f4e83eba0381822e427
 +        "create a photoreal starter: bun run new-film <name> [port] [--ratio 16:9|9:16] [--world <place>]",
        setup:
 -        "a new machine in one go: --profile real-film runs bun install, optional --real-zip restore, uv pip install, setup:chrome, setup:optics, setup:real, optional setup:baku, and setup:check; default/minecraft runs bun install, setup:vault, and link (--vault-zip <core.zip> --vault-zip <heavy.zip>)",
-+        "a new machine in one go: bun install, optional --real-zip restore, uv pip install, setup:chrome, setup:optics, setup:real, optional setup:baku, and setup:check; --vault-zip / --sound-zip also restore packed archives through setup:vault",
++        "a new machine in one go: bun install, optional --real-zip restore, uv pip install, setup:chrome, setup:optics, setup:real, optional setup:baku, setup:vault, and setup:check; --vault-zip / --sound-zip restore packed archives in setup:vault",
        "setup:check":
 -        "verify machine binaries, Python packages, Chrome, vault directories, and API keys (--profile real-film|minecraft|full, --json)",
 +        "verify machine binaries, Python packages, Chrome, vault directories, and API keys (--json)",
@@ -5944,7 +5954,7 @@ index a54ab212882821e00a0277a8e5a16b066ac30e74..675d6e3a4c40bb2f0252c4746212b1d5
        if (recipe.render !== "group")
          throw new Error("plan requires a template; bun run find --kind template");
 diff --git a/packages/live-studio/src/cli-catalog.ts b/packages/live-studio/src/cli-catalog.ts
-index 3ee23cd08e2f0531b4e50e9563c89a4331339c53..2654f3b250f937f41c30ee1168cc50ddf04ff601 100644
+index 3ee23cd08e2f0531b4e50e9563c89a4331339c53..dc1d1876b3509d35e8cbc152d724f634e3f8e803 100644
 --- a/packages/live-studio/src/cli-catalog.ts
 +++ b/packages/live-studio/src/cli-catalog.ts
 @@ -19,7 +19,6 @@ export type CliRunnerKind =
@@ -6119,7 +6129,7 @@ index 3ee23cd08e2f0531b4e50e9563c89a4331339c53..2654f3b250f937f41c30ee1168cc50dd
      category: "setup",
      summary:
 -      "Machine bootstrap: --profile real-film installs deps, chrome-headless-shell, optics, real-film shelf, and verifies with setup:check; default/minecraft runs bun install, setup:vault, and link.",
-+      "Machine bootstrap: installs deps, chrome-headless-shell, optics and the real-film shelf, restores any vault archives given, and verifies with setup:check.",
++      "Machine bootstrap: installs deps, chrome-headless-shell, optics, the real-film shelf and the sound vaults (or restores the vault archives given), and verifies with setup:check.",
      runner: "bun-script",
      target: "setup",
      cwdModes: ["root"],
@@ -6965,7 +6975,7 @@ index 3ee23cd08e2f0531b4e50e9563c89a4331339c53..2654f3b250f937f41c30ee1168cc50dd
  
    const cmdString = [...baseParts, ...argvTokens]
 diff --git a/packages/live-studio/src/cli-runner.ts b/packages/live-studio/src/cli-runner.ts
-index 2985b11281b267c3610394dc0b5cb2f2acada0e0..e4d81a076ef074161ab28793f75c9ca65c054aae 100644
+index 2985b11281b267c3610394dc0b5cb2f2acada0e0..af05a852732b1f1038d4be1cfefa4dffa09f9f61 100644
 --- a/packages/live-studio/src/cli-runner.ts
 +++ b/packages/live-studio/src/cli-runner.ts
 @@ -28,21 +28,12 @@ import { noteNumbers } from "./notes.mjs";
@@ -7042,15 +7052,37 @@ index 2985b11281b267c3610394dc0b5cb2f2acada0e0..e4d81a076ef074161ab28793f75c9ca6
  const favListsCache = new Map<string, { stamp: string; lists: string[] }>();
  const probePortCache = new Map<string, { at: number; ok: boolean }>();
  const notesChoiceCache = new WeakMap<object, string[]>();
-@@ -322,7 +286,6 @@ const cliContextCache = new Map<
-     skillRefs: string[];
-     packages: string[];
-     favLists: string[];
--    packSources: string[];
-     envKey: string;
-     repoRoot: string;
-     projectRoot: string | null;
-@@ -479,7 +442,6 @@ function listFilmChoices(filmDir: string | null): {
+@@ -330,11 +294,29 @@ const cliContextCache = new Map<
+   }
+ >();
+ 
++const packSourcesCache = new Map<string, { stamp: string; value: string[] }>();
++
+ const quickStatStamp = (file: string): string => {
+   const st = statSync(file, { throwIfNoEntry: false });
+   return st ? `${st.size}:${st.mtimeMs}:${st.ctimeMs}` : "missing";
+ };
+ 
++function listPackSources(repoRoot: string): string[] {
++  const file = join(repoRoot, "scripts", "mc-sound-packs.json");
++  const stamp = quickStatStamp(file);
++  const cached = packSourcesCache.get(file);
++  if (cached && cached.stamp === stamp) return cached.value;
++  const packs = safeReadJson(file)?.packs;
++  const value = Array.isArray(packs)
++    ? packs
++        .map((p: { source?: unknown } | null) => p?.source)
++        .filter((s): s is string => typeof s === "string")
++        .toSorted()
++    : EMPTY_STRINGS;
++  packSourcesCache.set(file, { stamp, value });
++  return value;
++}
++
+ function listSkillChoices(repoRoot: string): { skills: string[]; skillRefs: string[] } {
+   const cached = skillChoicesCache.get(repoRoot);
+   if (cached && Date.now() - cached.at < 30_000) return cached.value;
+@@ -479,7 +461,6 @@ function listFilmChoices(filmDir: string | null): {
    return { base: baseChoices, notes };
  }
  
@@ -7058,7 +7090,15 @@ index 2985b11281b267c3610394dc0b5cb2f2acada0e0..e4d81a076ef074161ab28793f75c9ca6
  const DEFAULT_FAV_LISTS: string[] = ["default"];
  
  export async function scanCliContext(
-@@ -566,50 +528,6 @@ export async function scanCliContext(
+@@ -546,6 +527,7 @@ export async function scanCliContext(
+   const { base: baseChoices, notes } = listFilmChoices(targetDir);
+   const { skills, skillRefs } = listSkillChoices(repoRoot);
+   const packages = listWorkspacePackages(repoRoot);
++  const packSources = listPackSources(repoRoot);
+ 
+   let favLists = DEFAULT_FAV_LISTS;
+   try {
+@@ -566,50 +548,6 @@ export async function scanCliContext(
      favLists = DEFAULT_FAV_LISTS;
    }
  
@@ -7109,32 +7149,7 @@ index 2985b11281b267c3610394dc0b5cb2f2acada0e0..e4d81a076ef074161ab28793f75c9ca6
    const envStatus = readEnvStatus();
    const envKey = `${+envStatus.ELEVENLABS_API_KEY}${+envStatus.GENVOICE_API_KEY}${+envStatus.GEMINI_API_KEY}${+envStatus.GOOGLE_API_KEY}${+envStatus.OPENCODE_API_KEY}${+envStatus.OPENROUTER_API_KEY}`;
    const sortedRunning = runningFilms.length > 1 ? runningFilms.toSorted() : runningFilms;
-@@ -628,7 +546,6 @@ export async function scanCliContext(
-     prevCtx.skillRefs === skillRefs &&
-     prevCtx.packages === packages &&
-     prevCtx.favLists === favLists &&
--    prevCtx.packSources === packSources &&
-     prevCtx.envKey === envKey &&
-     prevCtx.repoRoot === normRepoRoot &&
-     prevCtx.projectRoot === normProjRoot
-@@ -646,7 +563,7 @@ export async function scanCliContext(
-     skillRefs,
-     favLists,
-     findKinds: FIND_KINDS,
--    findSources: [...new Set([...FIND_SOURCES, ...packSources])],
-+    findSources: FIND_SOURCES,
-     postures: POSTURES,
-     renders: baseChoices.renders,
-     labs: baseChoices.labs,
-@@ -674,7 +591,6 @@ export async function scanCliContext(
-     skillRefs,
-     packages,
-     favLists,
--    packSources,
-     envKey,
-     repoRoot: normRepoRoot,
-     projectRoot: normProjRoot,
-@@ -818,7 +734,6 @@ export function createCliRunner(
+@@ -818,7 +756,6 @@ export function createCliRunner(
    const bunBin = opts.bunBin ?? process.execPath;
    const earshotBin = opts.earshotBin ?? "earshot";
    const pythonBin = opts.pythonBin ?? "python";
@@ -7142,7 +7157,7 @@ index 2985b11281b267c3610394dc0b5cb2f2acada0e0..e4d81a076ef074161ab28793f75c9ca6
  
    let slot: RunnerSlot = { kind: "idle" };
    let lastRun: InternalRun | null = null;
-@@ -1041,14 +956,6 @@ export function createCliRunner(
+@@ -1041,14 +978,6 @@ export function createCliRunner(
          exe = pythonBin;
          spawnArgs = [resolveRepoScript(cmd.target), ...spec.argvTokens];
          break;
@@ -7774,7 +7789,7 @@ index 69abbd0804bc400dd607224a3a8290f4a9d2b9dd..e4a5a6dc20293c56c1a8657c87aaedd2
        "--lan",
        "--detach",
 diff --git a/packages/live-studio/test/cli-runtime.test.mjs b/packages/live-studio/test/cli-runtime.test.mjs
-index cbdd0dcf9ad4955c24047e5d1266fe9dfd8c23cf..19cd74c1b752fc055ee3cbf33fb82a79ef5fa8b9 100644
+index cbdd0dcf9ad4955c24047e5d1266fe9dfd8c23cf..7cdd35e42977e3f740db21b0462417dcd44528b5 100644
 --- a/packages/live-studio/test/cli-runtime.test.mjs
 +++ b/packages/live-studio/test/cli-runtime.test.mjs
 @@ -41,7 +41,7 @@ afterEach(() => {
@@ -7794,7 +7809,24 @@ index cbdd0dcf9ad4955c24047e5d1266fe9dfd8c23cf..19cd74c1b752fc055ee3cbf33fb82a79
    };
    const cliRunner = createCliRunner(film, cliContextOpts);
    cleanups.push(() => cliRunner.stopActive());
-@@ -686,36 +685,6 @@ describe("/api/cli routes, security & process runtime", () => {
+@@ -182,8 +181,16 @@ test("Studio isolates active project and rejects other films or hidden spending
+     JSON.stringify({ name: "current-demo", scripts: { help: "bun echo.mjs" } }),
+   );
+   writeFileSync(join(project, "echo.mjs"), 'console.log("CURRENT_PROJECT=" + process.cwd())');
++  mkdirSync(join(root, "scripts"), { recursive: true });
++  writeFileSync(
++    join(root, "scripts/mc-sound-packs.json"),
++    JSON.stringify({ packs: [{ source: "presence-footsteps" }, { source: "alexs-caves" }] }),
++  );
+   const context = await scanCliContext({ PROJECT: project }, { repoRoot: root });
+   expect(context.films).toEqual([context.activeFilm]);
++  expect(context.choices.findSources).toEqual(
++    expect.arrayContaining(["minecraft", "alexs-caves", "presence-footsteps"]),
++  );
+ 
+   const runner = createCliRunner({ PROJECT: project }, { repoRoot: root });
+   cleanups.push(() => runner.stopActive());
+@@ -686,36 +693,6 @@ describe("/api/cli routes, security & process runtime", () => {
      await (await req(api, `/api/cli/runs/${winner.runId}/stream`)).text();
    });
  
@@ -8968,6 +9000,21 @@ index 0126c0866f4957258b99bf5371ad26fc36c6c02f..0c1c6ab166c90cddce6c63d69ff4f117
      }
      console.log(JSON.stringify(result, null, 2));
    } catch (error) {
+diff --git a/scripts/build_mc_sound_vault.mjs b/scripts/build_mc_sound_vault.mjs
+index 636bf0648ef804f9983d73d305c8a5b7ca9a90b0..df7f207455b0ee129d9afcbae0f2f63d34b3c25b 100644
+--- a/scripts/build_mc_sound_vault.mjs
++++ b/scripts/build_mc_sound_vault.mjs
+@@ -779,6 +779,10 @@ export async function buildMcSoundVault({
+   console.log(
+     `MC Sound Vault: ${total} sounds (${vanillaCached} from .minecraft, ${vanillaFetched} fetched from CDN)`,
+   );
++  if (!existsSync(clientJar))
++    console.log(
++      `Minecraft's subtitle texts are missing, so find cannot match these sounds by what is heard: no ${clientJar}. Next: bun run setup:vault fetches it and builds the sounds again.`,
++    );
+   return { outDir, total, vanillaCached, vanillaFetched };
+ }
+ 
 diff --git a/scripts/evals/lessons/cases/dev.tsv b/scripts/evals/lessons/cases/dev.tsv
 index 93cc17bc76dd0dd35bae22eacccacc181a120b65..895143fa61fc2807273ae13db774df2b8fa91fbc 100644
 --- a/scripts/evals/lessons/cases/dev.tsv
@@ -10843,10 +10890,10 @@ index 41c73a69f175f8d683e339ae02085a02417d463e..82af1e234ed164842e55517325a1245f
        license: typeof data?.license === "string" ? data.license : undefined,
      };
 diff --git a/scripts/setup.mjs b/scripts/setup.mjs
-index b79405fbcf1978346441f3fd8deda099470db8d5..0e6957c66967e7eb4ec8dd98c2f2ede838e6aeb5 100644
+index b79405fbcf1978346441f3fd8deda099470db8d5..26259eb677d4523f9e99dd580301b15eeafdfd52 100644
 --- a/scripts/setup.mjs
 +++ b/scripts/setup.mjs
-@@ -5,68 +5,39 @@ import { existsSync, rmSync, statSync } from "node:fs";
+@@ -5,68 +5,38 @@ import { existsSync, rmSync, statSync } from "node:fs";
  import { join, resolve } from "node:path";
  
  import { cliArgs } from "../packages/live-studio/src/cli.mjs";
@@ -10862,10 +10909,10 @@ index b79405fbcf1978346441f3fd8deda099470db8d5..0e6957c66967e7eb4ec8dd98c2f2ede8
 -  bun run setup                                               legacy Minecraft vault flow: bun install, setup:vault, link
 -  bun run setup --vault-zip <core.zip> --vault-zip <heavy.zip> restores private vault archives from bun run pack:vault first
 -  bun run setup --sound-zip <zip-or-link>                     restores a legacy sound zip from bun run pack:sound
-+const HELP = `Sets up a new machine in one go, from the repo root: bun install, Python deps, setup:chrome, setup:optics, setup:real, optional setup:baku, setup:check.
++const HELP = `Sets up a new machine in one go, from the repo root: bun install, Python deps, setup:chrome, setup:optics, setup:real, optional setup:baku, setup:vault (Mixkit, the sound vault, the Minecraft sounds), setup:check.
 +  bun run setup
 +  bun run setup --real-zip <real.zip>                          restores a pack:vault --part real archive first, then fills any gaps
-+  bun run setup --vault-zip <core.zip> --vault-zip <heavy.zip> also restores private vault archives from bun run pack:vault
++  bun run setup --vault-zip <core.zip> --vault-zip <heavy.zip> also restores private vault archives from bun run pack:vault, so setup:vault builds less
 +  bun run setup --sound-zip <zip-or-link>                      also restores a sound zip from bun run pack:sound
  Options:
 -  --profile <real-film|minecraft|full>                        setup profile (real-film skips legacy Minecraft vault requirements)
@@ -10879,7 +10926,6 @@ index b79405fbcf1978346441f3fd8deda099470db8d5..0e6957c66967e7eb4ec8dd98c2f2ede8
  A failed step stops it; rerun after fixing it.
  The dependency install has a 5-minute limit; vault downloads/builds take longer and reuse completed files on rerun.
 -next: bun run setup:check and bun run new-film <name> --template real-film after setup succeeds.`;
-+Sounds without an archive, Minecraft sounds included: bun run setup:vault.
 +next: bun run new-film <name> after setup succeeds.`;
  
  const args = cliArgs(
@@ -10926,7 +10972,7 @@ index b79405fbcf1978346441f3fd8deda099470db8d5..0e6957c66967e7eb4ec8dd98c2f2ede8
  for (const value of realZips) {
    if (/^https?:\/\//i.test(value)) continue;
    const resolved = resolve(value);
-@@ -82,7 +53,7 @@ for (const value of realZips) {
+@@ -82,7 +52,7 @@ for (const value of realZips) {
  }
  
  const hasArchiveFlags = vaultArgs.length > 0 || realZips.length > 0;
@@ -10935,7 +10981,7 @@ index b79405fbcf1978346441f3fd8deda099470db8d5..0e6957c66967e7eb4ec8dd98c2f2ede8
  const step = (what, argv, timeout = 3_600_000) => {
    const r = spawnSync("bun", argv, {
      cwd: ROOT,
-@@ -201,8 +172,8 @@ const attemptBakuSetup = () => {
+@@ -201,8 +171,8 @@ const attemptBakuSetup = () => {
    }
  };
  
@@ -10946,7 +10992,7 @@ index b79405fbcf1978346441f3fd8deda099470db8d5..0e6957c66967e7eb4ec8dd98c2f2ede8
      cwd: ROOT,
      stdio: "inherit",
      windowsHide: true,
-@@ -215,7 +186,7 @@ const runFinalCheck = (checkProfile) => {
+@@ -215,7 +185,7 @@ const runFinalCheck = (checkProfile) => {
    const status = r.status ?? 1;
    if (status === 1) {
      console.log(
@@ -10955,7 +11001,7 @@ index b79405fbcf1978346441f3fd8deda099470db8d5..0e6957c66967e7eb4ec8dd98c2f2ede8
      );
      process.exit(1);
    }
-@@ -227,42 +198,13 @@ const runFinalCheck = (checkProfile) => {
+@@ -227,42 +197,13 @@ const runFinalCheck = (checkProfile) => {
  step("bun install", ["install"], 300_000);
  await restoreRealZips();
  
@@ -10978,7 +11024,12 @@ index b79405fbcf1978346441f3fd8deda099470db8d5..0e6957c66967e7eb4ec8dd98c2f2ede8
 -  step("bun run setup:real", ["scripts/setup_real.ts", "--only", "mpfb,files,shelf"], 14_400_000);
 -  attemptBakuSetup();
 -}
--step("bun run setup:vault", ["scripts/setup_vault.mjs", ...vaultArgs]);
++attemptPythonRequirements();
++step("bun run setup:chrome", ["scripts/setup_chrome.ts"], 900_000);
++step("bun run setup:optics", ["scripts/setup_optics.ts"], 900_000);
++step("bun run setup:real", ["scripts/setup_real.ts", "--only", "mpfb,files,shelf"], 14_400_000);
++attemptBakuSetup();
+ step("bun run setup:vault", ["scripts/setup_vault.mjs", ...vaultArgs]);
 -const missing = (config.requiredDirectories ?? []).filter((name) => !existsSync(join(LOCAL, name)));
 -if (missing.length) {
 -  const copy = missing.filter((name) => name !== "mc-sound");
@@ -10995,19 +11046,13 @@ index b79405fbcf1978346441f3fd8deda099470db8d5..0e6957c66967e7eb4ec8dd98c2f2ede8
 -if (profile === "full") {
 -  runFinalCheck("full");
 -}
-+attemptPythonRequirements();
-+step("bun run setup:chrome", ["scripts/setup_chrome.ts"], 900_000);
-+step("bun run setup:optics", ["scripts/setup_optics.ts"], 900_000);
-+step("bun run setup:real", ["scripts/setup_real.ts", "--only", "mpfb,files,shelf"], 14_400_000);
-+attemptBakuSetup();
-+if (vaultArgs.length) step("bun run setup:vault", ["scripts/setup_vault.mjs", ...vaultArgs]);
 +runFinalCheck();
  console.log(
 -  "Setup complete. Optional local tools (earshot, Rhubarb, bun run media setup) install separately; see INSTALL.md.\nnext: bun run setup:check and bun run new-film <name> --template real-film",
 +  "Setup complete.\nBaku status: run bun run baku doctor (or bun run setup:baku to repair).\nOptional local tools (earshot, Rhubarb, bun run media setup) install separately; see INSTALL.md.\nnext: bun run new-film <name>",
  );
 diff --git a/scripts/setup_check.ts b/scripts/setup_check.ts
-index 5b307f629a23241e07eca19df51c854bf1f49c2d..3d0b63d436e103a74d12b61924f526002a8561f2 100644
+index 5b307f629a23241e07eca19df51c854bf1f49c2d..db32f9bd2b0753f192f2db25f492c68c491d66b6 100644
 --- a/scripts/setup_check.ts
 +++ b/scripts/setup_check.ts
 @@ -1,4 +1,4 @@
@@ -11098,7 +11143,7 @@ index 5b307f629a23241e07eca19df51c854bf1f49c2d..3d0b63d436e103a74d12b61924f52600
 +    detail: mcSoundOk ? "vault/mc-sound/SOURCES.json ready" : "vault/mc-sound/SOURCES.json missing",
 +    humanAction: mcSoundOk
 +      ? undefined
-+      : "Restore pack:vault --part core (fastest) or run bun run setup:mc-sound",
++      : "Restore pack:vault --part core (fastest) or run bun run setup:vault (it also fetches the game jar with the subtitle texts; setup:mc-sound alone does not)",
 +  });
 +
    const tailscaleWin = join(pf, "Tailscale", "tailscale.exe");
@@ -11698,7 +11743,7 @@ index c2600f665de20d27bede74ce6e4e895651d4dea5..2de49b8cdc844833e566f25434382385
        vaultRoot,
        externalRoot: vaultRoot,
 diff --git a/scripts/test/film-bootstrap.test.mjs b/scripts/test/film-bootstrap.test.mjs
-index 0c835e0c50a6ecbd2a94d3a6e2f512eb2916da8a..0388d736aca21680a9383d428b008dd994e1a75f 100644
+index 0c835e0c50a6ecbd2a94d3a6e2f512eb2916da8a..166e78a90f9c56bd871f4e824f2e8f58e18bdbda 100644
 --- a/scripts/test/film-bootstrap.test.mjs
 +++ b/scripts/test/film-bootstrap.test.mjs
 @@ -23,13 +23,9 @@ const fixture = () => {
@@ -11793,7 +11838,7 @@ index 0c835e0c50a6ecbd2a94d3a6e2f512eb2916da8a..0388d736aca21680a9383d428b008dd9
      expect(run(root, "scripts/new_film.ts", ["fresh"]).status).toBe(1);
  
      rmSync(join(root, "vault/packs"), { recursive: true });
-@@ -136,6 +118,7 @@ test("new-film copies template + CAPABILITIES.md while skipping caches, links cl
+@@ -136,9 +118,13 @@ test("new-film copies template + CAPABILITIES.md while skipping caches, links cl
  writeFileSync("vault/received-args.json", JSON.stringify(process.argv.slice(2)));
  mkdirSync("vault/packs", { recursive: true });`,
      );
@@ -11801,6 +11846,12 @@ index 0c835e0c50a6ecbd2a94d3a6e2f512eb2916da8a..0388d736aca21680a9383d428b008dd9
      const s = run(root, "scripts/setup.mjs", ["--vault-zip", "D:/core.zip", "--vault-zip", "D:/heavy.zip"]);
      expect(s.status, s.stderr).toBe(0);
      expect(json(join(root, "vault/received-args.json"))).toEqual(["--vault-zip", "D:/core.zip", "--vault-zip", "D:/heavy.zip"]);
++    const bare = run(root, "scripts/setup.mjs", []);
++    expect(bare.status, bare.stderr).toBe(0);
++    expect(json(join(root, "vault/received-args.json"))).toEqual([]);
+ 
+     const chkBad = spawnSync(process.execPath, ["run", "check"], { cwd: REPO, encoding: "utf8", timeout: 10_000 });
+     expect(chkBad.status).toBe(2);
 diff --git a/scripts/test/find.test.ts b/scripts/test/find.test.ts
 index 99e2630a8d63e08dbf10bb541950f4f12b66daa4..b9996ced01408df52633a3c51e33b47c44e04ef5 100644
 --- a/scripts/test/find.test.ts
@@ -13151,7 +13202,7 @@ index 22710463142ab69e00fb74466762a12b383ade8b..169498c1f16a14c1fec916245fcd301a
  | Duration in code       | If a film has no edit.end, pass `--duration <scene seconds>` from its exported DURATION for retiming or cuts. Use the same value for placement, timeline, edit and remove; unknown retiming clocks are rejected before writing                                                                                                                                   |
  | Templates              | `asset plan <id>` previews camera slots, overlays and music without writes; `asset use` places overlays/music. Camera slots guide custom 3D staging; they do not replace the scene                                                                                                                                                                               |
 diff --git a/skill-data/core/references/film.md b/skill-data/core/references/film.md
-index 2dd012579cae50942735dcdfaee54a856fff489e..cc17dc87e2008c247d58bef3b53008661a4f2174 100644
+index 2dd012579cae50942735dcdfaee54a856fff489e..331ced381abbdcda0fb0a3d17b6bfd243be4ae6a 100644
 --- a/skill-data/core/references/film.md
 +++ b/skill-data/core/references/film.md
 @@ -4,13 +4,13 @@
@@ -13189,7 +13240,7 @@ index 2dd012579cae50942735dcdfaee54a856fff489e..cc17dc87e2008c247d58bef3b5300866
  | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 -| bun run setup --profile real-film         | Prepare a photoreal machine (no MC vault): bun install, setup:chrome, setup:optics, setup:real --only mpfb,files,shelf                                                 |
 -| bun run setup                             | Prepare a legacy Minecraft machine: bun install, setup:vault and link (--vault-zip <core.zip> --vault-zip <heavy.zip> restores private vault archives)                 |
-+| bun run setup | Prepare a machine: bun install, setup:chrome, setup:optics, setup:real --only mpfb,files,shelf (--vault-zip <core.zip> --vault-zip <heavy.zip> restores private vault archives) |
++| bun run setup | Prepare a machine: bun install, setup:chrome, setup:optics, setup:real --only mpfb,files,shelf, setup:vault (--vault-zip <core.zip> --vault-zip <heavy.zip> restores private vault archives) |
  | bun run pack:vault                        | Pack pure static vault assets into split private core + heavy zips (excludes tools/ and cache/) for setup --vault-zip on a new machine                                 |
 -| bun run setup:vault                       | Download/build only the legacy Minecraft vault; install dependencies with bun install first                                                                            |
 -| bun run new-film my-film                  | Create a complete photoreal film from `templates/real-film` (`--template film` creates a legacy Minecraft film) without replacing an existing film                     |
@@ -13453,7 +13504,7 @@ index 57ec1e24a79b33274e0b8dbba526de5bc8f6c1e0..499c8a347a60e577fd65f8b8387e2a76
  | Points in the reference               | `bun run sheet references/ref.mp4 frames <s> --grid 50 --crop x0,y0,x1,y1` rules a frame in the video's pixels to read a landmark's uv; `bun run media tapir references/ref.mp4 --point x,y` follows a point; `bun run media camera motion` gives the camera's move each frame; reading coordinates off a grid by eye drifts                                                                                                                                                                                                                                                                                                                                                                                  |
  | Captions like the reference's         | `bun run media ocr references/ref.mp4 --captions --crop 0,<top>,1,<height> --minutes 15 [--snap-fps 30] [--close-gap <s>] [--text-out src/timeline/text.json --preset default]` writes `captions.json` with estimated `{from, to, text}` in reference seconds (and optionally exports `src/timeline/text.json` directly via `--text-out` + `--preset`). Keep `captions.json` as OCR inspection data and write `src/timeline/text.json` when wiring live film overlays. If interrupted, repeat the source and sampling options with `--resume <run-dir>` to reuse completed reads. Verify a boundary with `bun run sheet references/ref.mp4 frames 12.7-13.1/13`; use the decoded frame times in `index.json`. |
 diff --git a/skill-data/core/references/setup.md b/skill-data/core/references/setup.md
-index 4ef2e1ec930085a8ecb6a6870ff84a4ed5af5795..7b65b6db2c16d918f5b38b58afa5971c3aa1d9ff 100644
+index 4ef2e1ec930085a8ecb6a6870ff84a4ed5af5795..499eb20f18d99c47dab6c7788304d9db2e6583ad 100644
 --- a/skill-data/core/references/setup.md
 +++ b/skill-data/core/references/setup.md
 @@ -1,16 +1,16 @@
@@ -13487,7 +13538,7 @@ index 4ef2e1ec930085a8ecb6a6870ff84a4ed5af5795..7b65b6db2c16d918f5b38b58afa5971c
 +   bun run setup --real-zip <real.zip>
     ```
 -   `setup --profile real-film` restores `--real-zip`, auto-installs `scripts/requirements.txt` via `uv pip install --system -r scripts/requirements.txt` when `uv` + `python` exist, and runs `setup:chrome` (Chrome for Testing Stable `chrome-headless-shell`), `setup:optics`, `setup:real --only mpfb,files,shelf`, and `setup:check --profile real-film`. If `uv` or `python` were installed later, run explicitly:
-+   `setup` restores `--real-zip`, auto-installs `scripts/requirements.txt` via `uv pip install --system -r scripts/requirements.txt` when `uv` + `python` exist, and runs `setup:chrome` (Chrome for Testing Stable `chrome-headless-shell`), `setup:optics`, `setup:real --only mpfb,files,shelf`, and `setup:check`. If `uv` or `python` were installed later, run explicitly:
++   `setup` restores `--real-zip`, auto-installs `scripts/requirements.txt` via `uv pip install --system -r scripts/requirements.txt` when `uv` + `python` exist, and runs `setup:chrome` (Chrome for Testing Stable `chrome-headless-shell`), `setup:optics`, `setup:real --only mpfb,files,shelf`, `setup:vault` (sound vaults, Minecraft sounds included), and `setup:check`. If `uv` or `python` were installed later, run explicitly:
     ```bash
     uv pip install --system -r scripts/requirements.txt
     ```
@@ -13506,7 +13557,7 @@ index 4ef2e1ec930085a8ecb6a6870ff84a4ed5af5795..7b65b6db2c16d918f5b38b58afa5971c
 +   bun run setup:check --json
     ```
 -   `setup --profile real-film` runs `bun install`, attempts `uv pip install --system -r scripts/requirements.txt` when `uv` + `python` exist, and runs `setup:chrome` (Chrome for Testing Stable `chrome-headless-shell`), `setup:optics` (MIT/CC0 `gobos`, `ies`, `luts/spectral-film`, `optics`, `glsl-studies`), `setup:real --only mpfb,files,shelf` (MPFB 2.0.18 + 35 packs, Unity VFX/Solar System/Three.js `files`, and the Poly Haven / ambientCG / Sketchfab `shelf`), and `setup:check --profile real-film`.
-+   `setup` runs `bun install`, attempts `uv pip install --system -r scripts/requirements.txt` when `uv` + `python` exist, and runs `setup:chrome` (Chrome for Testing Stable `chrome-headless-shell`), `setup:optics` (MIT/CC0 `gobos`, `ies`, `luts/spectral-film`, `optics`, `glsl-studies`), `setup:real --only mpfb,files,shelf` (MPFB 2.0.18 + 35 packs, Unity VFX/Solar System/Three.js `files`, and the Poly Haven / ambientCG / Sketchfab `shelf`), and `setup:check`.
++   `setup` runs `bun install`, attempts `uv pip install --system -r scripts/requirements.txt` when `uv` + `python` exist, and runs `setup:chrome` (Chrome for Testing Stable `chrome-headless-shell`), `setup:optics` (MIT/CC0 `gobos`, `ies`, `luts/spectral-film`, `optics`, `glsl-studies`), `setup:real --only mpfb,files,shelf` (MPFB 2.0.18 + 35 packs, Unity VFX/Solar System/Three.js `files`, and the Poly Haven / ambientCG / Sketchfab `shelf`), `setup:vault` (Mixkit, the sound vault, the Minecraft sounds), and `setup:check`.
  
  ## Step 3: Complete 3rd-party matrix
  
