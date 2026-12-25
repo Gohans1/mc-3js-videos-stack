@@ -3,7 +3,7 @@
 //! linearToSrgb -> dither. See references/rendering-pipeline.md.
 
 /// Antialiased fill of a 2D SDF: 1 inside, 0 outside, box-filtered across one pixel. Uses screen derivatives,
-/// so call it outside non-uniform branches and loops. For a fixed pixel size use fillAA(d, px).
+/// so call it outside non-uniform branches and loops. For a fixed pixel size use fillAAPx(d, px).
 /// @use 2D shapes, icons, text-like strokes, UI, masks with crisp edges
 fn fillAA(d: f32) -> f32 {
     let w = length(vec2f(dpdx(d), dpdy(d)));

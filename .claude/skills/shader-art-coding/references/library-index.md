@@ -416,7 +416,7 @@ atmosphere: skies and sun. simpleSky is a cheap artistic gradient. atmosphereSky
 
 post: antialiasing helpers, supersampling offsets, lens effects, grain and dithering, all single-pass. Order of a finished frame: (per AA sample) exposure, vignette, grain -> tonemap -> average samples -> linearToSrgb -> dither. See references/rendering-pipeline.md.
 
-- `fillAA(d: f32) -> f32` - Antialiased fill of a 2D SDF: 1 inside, 0 outside, box-filtered across one pixel. Uses screen derivatives, so call it outside non-uniform branches and loops. For a fixed pixel size use fillAA(d, px). *Use: 2D shapes, icons, text-like strokes, UI, masks with crisp edges.*
+- `fillAA(d: f32) -> f32` - Antialiased fill of a 2D SDF: 1 inside, 0 outside, box-filtered across one pixel. Uses screen derivatives, so call it outside non-uniform branches and loops. For a fixed pixel size use fillAAPx(d, px). *Use: 2D shapes, icons, text-like strokes, UI, masks with crisp edges.*
 - `fillAAPx(d: f32, px: f32) -> f32` - Antialiased fill with an explicit pixel size px (e.g. 2.0 / frame.resolution.y for the standard uv). Safe in loops and branches. *Use: 2D shapes evaluated inside loops, layered compositions.*
 - `strokeAA(d: f32, hw: f32, px: f32) -> f32` - Antialiased stroke of half-width hw around the zero line of a 2D SDF. *Use: outlines, line art, rings, wireframes, contour lines.*
 - `aaOffset(i: i32) -> vec2f` - Subpixel offset in [-0.5, 0.5)^2 for sample i of a supersampling loop (R2 low-discrepancy sequence). Better coverage than a regular grid for any sample count. *Use: AA loops: for (int i = 0; i < N; i++) { vec2 o = aaOffset(i); ... mainColor(fragCoord + o) }.*
