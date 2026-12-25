@@ -196,7 +196,7 @@ const seated = (list: readonly RoleName[]): Extra[] =>
 const LANE = SECURITY.lanes[1];
 const [ENTRY, LEAVE] = [SECURITY.xrayZ + XRAY.length / 2 + 0.28, SECURITY.xrayZ - XRAY.length / 2 - 0.28];
 const atTheTray = (role: RoleName, lane: number, z: number, pack?: string): Extra =>
-  stands(role, SECURITY.lanes[lane]! - 0.8, z, LEFT, "stand", { pack, pose: handsOn([SECURITY.lanes[lane]! - 0.23, LANE_TOP + 0.13, z - 0.14], [SECURITY.lanes[lane]! - 0.23, LANE_TOP + 0.13, z + 0.16], [1, -0.3, 0]) });
+  stands(role, SECURITY.lanes[lane]! - 0.6, z, LEFT, "stand", { pack, pose: handsOn([SECURITY.lanes[lane]! - 0.27, LANE_TOP + 0.13, z - 0.14], [SECURITY.lanes[lane]! - 0.27, LANE_TOP + 0.13, z + 0.16], [1, -0.4, 0]) });
 const TRAVELLERS = (Object.keys(ROLES) as RoleName[]).filter((role) => role.startsWith("passenger"));
 const DESK_X = (i: number) => CHECKIN.width / 2 + (i - (CHECKIN.desks - 1) / 2) * DESK.pitch;
 const TASK = 0.53;
@@ -220,12 +220,12 @@ export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
   security: [
     sits("screener", LANE + 1.68, SECURITY.xrayZ - 0.05, RIGHT, TASK),
     stands("officer", LANE - 1.95, SECURITY.xrayZ - 2.1, 0),
-    stands("passenger8", LANE - 0.78, SECURITY.xrayZ + 6.75, LEFT, "stand", { pose: handsOn([LANE - 0.22, 0.86, 21.12], [LANE - 0.22, 0.86, 21.42], [1, -0.25, 0]) }),
+    stands("passenger8", LANE - 0.62, SECURITY.xrayZ + 6.75, LEFT, "stand", { pose: handsOn([LANE - 0.3, 0.84, 21.12], [LANE - 0.3, 0.84, 21.42], [1, -0.4, 0]) }),
     atTheTray("passenger14", 1, ENTRY + 2.2),
     atTheTray("passenger19", 1, LEAVE - 2.1),
     stands("passenger2", LANE - 0.8, SECURITY.xrayZ - 5.4, LEFT, "stand"),
     stands("passenger1", LANE - 1.7, SECURITY.xrayZ + 2.45, AWAY),
-    stands("passenger16", LANE - 1.95, SECURITY.xrayZ - 0.1, LEFT, "stand", { pose: handsUp }),
+    { ...stands("passenger16", 0, 0, LEFT, "stand", { pose: handsUp }), at: [LANE - 1.95, 0.05, SECURITY.xrayZ - 0.1] },
     stands("officerThree", LANE + 0.95, ENTRY + 3, RIGHT, "talk"),
     stands("screenerThree", LANE + 1.86, LEAVE - 2.42, RIGHT, "stand", { pose: handsOn([LANE + 1.3, 1.0, LEAVE - 2.56], [LANE + 1.3, 1.0, LEAVE - 2.28], [-1, -0.35, 0]) }),
     sits("officerTwo", SECURITY.lanes[2] + 1.68, SECURITY.xrayZ - 0.05, RIGHT, TASK),
@@ -247,8 +247,8 @@ export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
     stands("loader", 28.1, 4.45, 0, "lift"),
     stands("loaderTwo", 32.4, 4.45, AWAY, "lift"),
     stands("sorterTwo", 18.6, 8.68, 0, "stand", { pose: grips([18.86, 1.1, 9.26], [18.34, 1.1, 9.26], [0, -0.1, 1]) }),
-    walks("driver", [14, 12], [40, 12]),
-    stands("agent", 5.8, 26.6, RIGHT, "arms"),
+    walks("driver", [25.5, 12], [43, 12]),
+    stands("agent", 6.1, 26.6, RIGHT, "arms"),
     sits("officer", 1.1, 30, AWAY - 0.1, TASK),
   ],
   checkin: [

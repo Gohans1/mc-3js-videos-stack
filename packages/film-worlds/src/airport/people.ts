@@ -14,10 +14,12 @@ import { worldUrl } from "./url";
 
 const lum = ([r, g, b]: RgbColor) => 0.3 * r + 0.59 * g + 0.11 * b;
 
+const navyWorkwear = (rgb: RgbColor): RgbColor | null => (rgb[2] > rgb[0] * 1.35 && rgb[2] > rgb[1] * 1.1 ? ([0.6, 0.72, 1.12].map((v) => v * (6 + lum(rgb))) as RgbColor) : null);
+
 function hiVis(person: THREE.Object3D, colour: RgbColor, waist = 0.93) {
   paintClothes(person, (p, rgb) => {
-    if (p.y < waist || p.y > 1.5 || Math.abs(p.x) > 0.235 - Math.max(0, p.y - 1.36) * 0.25) return null;
-    if (p.z > 0 && Math.abs(p.x) < (p.y - 1.2) * 0.32) return null;
+    if (p.y < waist || p.y > 1.5 || Math.abs(p.x) > 0.235 - Math.max(0, p.y - 1.36) * 0.25) return navyWorkwear(rgb);
+    if (p.z > 0 && Math.abs(p.x) < (p.y - 1.2) * 0.32) return navyWorkwear(rgb);
     const shade = Math.min(1.25, Math.max(0.55, lum(rgb) / 85));
     const band = Math.abs(p.y - 1.03) < 0.026 || Math.abs(p.y - 1.16) < 0.026 || (p.y > 1.16 && Math.abs(Math.abs(p.x) - 0.13) < 0.024);
     const c: RgbColor = band ? [205, 208, 210] : colour;
@@ -27,8 +29,9 @@ function hiVis(person: THREE.Object3D, colour: RgbColor, waist = 0.93) {
 
 function brightVest(person: THREE.Object3D, colour: RgbColor) {
   paintClothes(person, (p, rgb) => {
-    const [r, g, b] = rgb;
-    if (b > r * 1.35 && b > g * 1.1) return [0.6, 0.72, 1.12].map((v) => v * (6 + lum(rgb))) as RgbColor;
+    const [r, , b] = rgb;
+    const navy = navyWorkwear(rgb);
+    if (navy) return navy;
     if (p.y < 0.85 || p.y > 1.58 || Math.abs(p.x) > 0.3 || r - b < r * 0.17) return null;
     const shade = Math.min(1.12, Math.max(0.62, 0.35 + lum(rgb) / 230));
     return colour.map((v) => Math.min(245, v * shade)) as RgbColor;
@@ -85,7 +88,7 @@ export const ROLES = {
   steward: { label: "Cabin crew", body: "Business_Male_02" },
   stewardess: { label: "Cabin crew", body: "Business_Female_03", wear: navySkirt },
   checkinAgent: { label: "Check-in agent", body: "Business_Female_02", without: ["glasses"], wear: (p) => void dyeTop(p, { top: AIRLINE.navy, contrast: 0.7 }), pass: "M. SOLBERG" },
-  checkinAgentTwo: { label: "Check-in agent", body: "Business_Female_02", head: "Female_Adult_04", without: ["glasses"], wear: (p) => void dyeTop(p, { top: AIRLINE.navy, contrast: 0.7 }), pass: "L. OKORO" },
+  checkinAgentTwo: { label: "Check-in agent", body: "Business_Female_02", head: "Medical_Female_03", without: ["glasses"], wear: (p) => void dyeTop(p, { top: AIRLINE.navy, contrast: 0.7 }), pass: "L. OKORO" },
   checkinAgentThree: { label: "Check-in agent", body: "Business_Male_06", head: "Male_Adult_13", pass: "D. PETIT" },
   gateAgent: { label: "Gate agent", body: "Business_Male_06", pass: "J. ABARA" },
   agent: { label: "Federal agent", body: "Business_Male_05" },

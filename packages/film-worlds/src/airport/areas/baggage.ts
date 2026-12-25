@@ -1,6 +1,6 @@
 import * as THREE from "three";
 
-import { type AreaSpec, type BuildOptions, Stage } from "../area";
+import { type AreaSpec, type BuildOptions, OUTSIDE, Stage } from "../area";
 import type { Kit } from "../kit";
 import { plateKey } from "../prints";
 import { panel, text } from "../signs";
@@ -20,13 +20,14 @@ export const BAGGAGE_SPEC: AreaSpec = {
   eye: [20, 1.8, 11],
   spacing: 2.2,
   exposure: 3.1,
-  outside: { day: { ambient: [0.9, 1, 1.15] } },
+  outside: OUTSIDE,
 };
 
 const { width: W, depth: D, height: H, sorterY, makeupY } = BAGGAGE;
 const sorter = new Loop(22, 17.5, 20, 3.4);
 const carousel = new Loop(31, 7.2, 11, 1.75);
 const CHUTES = [14.5, 18.5, 22.5] as const;
+const WALKWAY = 24.4;
 
 export async function baggage(renderer: THREE.WebGLRenderer, opts: BuildOptions = {}) {
   const stage = new Stage();
@@ -44,7 +45,7 @@ export async function baggage(renderer: THREE.WebGLRenderer, opts: BuildOptions 
 
 function building(k: Kit) {
   k.floor("concrete", 0, 0, W, D, 0);
-  k.floor("asphalt", -4, -14, W + 4, 0, -0.012);
+  serviceRoad(k);
   k.wall("block#d6d5cd", 0, D, W, D, 0, H, 0.25);
   k.wall("block#d6d5cd", 0, 0, 0, D, 0, H, 0.25);
   k.wall("block#d6d5cd", W, 0, W, D, 0, H, 0.25);
@@ -67,13 +68,26 @@ function building(k: Kit) {
   frame(k);
   services(k);
   const line = (x: number, z: number, w: number, d: number, colour = "#d6ab13") => k.box(`paint${colour}`, w, 0.0016, d, x, 0, z, { bevel: 0 });
-  line(W / 2 - 1, 11.45, W - 4, 0.1);
-  line(W / 2 - 1, 12.55, W - 4, 0.1);
-  for (let x = 3; x < W - 3; x += 1.6) line(x, 12, 0.8, 0.35, "#4c8a58");
+  for (const z of [11.45, 12.55]) line((WALKWAY + W - 3) / 2, z, W - 3 - WALKWAY, 0.1);
+  for (let x = WALKWAY + 0.7; x < W - 3; x += 1.6) line(x, 12, 0.8, 0.35, "#4c8a58");
   for (const d of doors) for (const x of [d.u0 + 0.6, d.u1 - 0.6]) line(x, 1.6, 0.1, 3.2);
   k.at(0.16, 0.15, 13.6, Math.PI / 2, () => fireExtinguisher(k));
   serviceDoor(k, 44.5, D - 0.13, { ry: Math.PI, colour: "#7f8a92", double: true, vision: true });
   for (const [x, z] of [[8.6, 10.2], [24.6, 10.2], [40.6, 24], [16.6, 24]] as const) domeCamera(k, x, H - 0.55, z);
+}
+
+function serviceRoad(k: Kit) {
+  k.floor("asphalt", -40, -60, W + 40, 0, -0.012);
+  for (const z of [-3.4, -11.4]) k.box("paint#e4e4de", W + 60, 0.0016, 0.12, W / 2, -0.012, z, { bevel: 0 });
+  for (let x = -24; x < W + 24; x += 6) k.box("paint#e4e4de", 3, 0.0016, 0.12, x, -0.012, -7.4, { bevel: 0 });
+  k.box("block#b9b8b1", W + 60, 1.1, 0.4, W / 2, 0, -21.8, { bevel: 0.02 });
+  k.box("corrugated#c3c8ca", W + 60, 7.4, 0.3, W / 2, 1.1, -22, { bevel: 0.01 });
+  k.box("glassDark", W + 60, 1.5, 0.06, W / 2, 4.6, -21.83, { bevel: 0 });
+  for (let x = -29; x < W + 30; x += 3) k.box("alu", 0.08, 1.56, 0.1, x, 4.57, -21.8, { bevel: 0.004 });
+  for (let x = -18; x < W + 20; x += 18) {
+    k.box("corrugated#8e979c", 4, 3.6, 0.08, x, 0, -21.58, { bevel: 0.004 });
+    k.box("steel#6d7377", 4.3, 0.14, 0.2, x, 3.6, -21.55, { bevel: 0.006 });
+  }
 }
 
 function frame(k: Kit) {

@@ -163,7 +163,7 @@ function lane(stage: Stage, x: number, i: number) {
     t.at(0, LANE_TOP, entry + 5.3, Math.PI / 2, () => trayStack(t, 3 + i, i + 14));
     t.at(0.02, LANE_TOP + 0.002, leave - 3.7, 0.04, () => trayStack(t, 1, i + 20));
     t.at(-0.02, LANE_TOP + 0.002, leave - 2.9, -0.07, () => trayStack(t, 1, i + 22));
-    t.at(0, LANE_TOP + 0.002, entry + 0.7, 0.03, () => trayStack(t, 1, i + 26));
+    t.at(0, LANE_TOP + 0.002, entry + 0.7, 0.03, () => (trayStack(t, 1, i + 26), t.at(0, 0.012, 0, Math.PI, () => trayLoad(t, (i + 1) % 4))));
   }, [x, 0, 0]);
   for (const [n, at] of DESK_SCREENS.entries()) {
     const p = panel(0.52, 0.31, xrayPicture(i * 7 + n + 1), { x: x + 1.02 + at.x, y: at.y, z: z - 0.1 + at.z, ry: at.ry }, { lit: 1.1, pxPerM: 1500 });
@@ -180,11 +180,11 @@ function lane(stage: Stage, x: number, i: number) {
       }, { x, y: 3.06, z: entry + 0.4 + s * 0.082, ry: s > 0 ? 0 : Math.PI }, { lit: 1.5 }),
       `Lane sign ${i + 2}`,
     );
-  stage.add(panel(0.36, 0.08, (c, w, h) => {
+  stage.add(panel(0.36, 0.066, (c, w, h) => {
     c.fillStyle = "#15181b";
     c.fillRect(0, 0, w, h);
     text(c, "ORRIN SCAN  C-60", w * 0.05, h * 0.55, h * 0.5, { colour: "#e8eaea" });
-  }, { x: x - 0.25, y: XRAY.height - 0.1, z: z + 0.856 }, { pxPerM: 1200 }));
+  }, { x: x - 0.25, y: XRAY.height - 0.062, z: z + 0.856 }, { pxPerM: 1200 }));
 }
 
 function inUse(k: Kit) {
