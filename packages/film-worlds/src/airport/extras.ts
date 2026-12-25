@@ -76,6 +76,8 @@ function carried(role: RoleName, belt: "walk" | "back" | "down" | "up", step: nu
   return { role, cues };
 }
 
+const drives = (role: RoleName, rides: string, seat: readonly [number, number, number]): Extra => ({ role, rides, at: [seat[0], seat[1] - CLIP_SEAT, seat[2]], yaw: 0, act: "drive" });
+const [CAR_SEAT, BUS_SEAT] = [[0.36, 0.4, -0.12], [0.94, 0.85, 4.42]] as const;
 const tugDriver = (role: RoleName, rides: string): Extra => ({ role, rides, at: [0, 0.39, -0.25], yaw: 0, act: "drive" });
 
 const handsOn =
@@ -292,6 +294,10 @@ export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
     stands("passenger7", 28.5, 30.2, AWAY),
     stands("passenger3", 25.4, 43.4, 0, "phone"),
     stands("policewoman", 8.2, 30, 0, "arms"),
+    drives("passenger6", "Passing car", CAR_SEAT),
+    drives("passenger4", "Taxi 214", CAR_SEAT),
+    drives("gateAgent", "Passing coach", BUS_SEAT),
+    drives("steward", "City bus", BUS_SEAT),
   ],
   hold: [{ role: "handler", at: [STAND.x + 0.15, STAND.noseZ - 8.7], yaw: 0, act: "kneel", size: 2048 }],
   hangar: [

@@ -78,8 +78,17 @@ export function movingFrame(k: Kit, t: Track, width: number, opts: { truss?: boo
   const [top0, top1] = [newel(t, 0, 0.3, HAND), newel(t, 1, 0.3, HAND)];
   const rail = [...[...top0].reverse(), ...line(t, HAND), ...top1];
   const pane = [...[...newel(t, 0, 0.26, HAND - 0.04)].reverse(), ...line(t, HAND - 0.04), ...newel(t, 1, 0.26, HAND - 0.04), ...line(t, 0.14).reverse()];
+  const panes = Math.round(t.length / 1.6);
   for (const s of [-1, 1]) {
     profile(k, "glass#d3e5e0", pane, 0.012, s * (half + 0.12));
+    for (let i = 0; i <= panes; i++) {
+      const at = (i / panes) * t.length;
+      const [[z0, y0], [z1, y1]] = [t.at(Math.max(0, at - 0.05)), t.at(Math.min(t.length, at + 0.05))];
+      const [z, y] = t.at(at);
+      const lean = Math.atan2(y1 - y0, z1 - z0);
+      const up = (h: number): V3 => [s * (half + 0.12), y + h * Math.cos(lean), z - h * Math.sin(lean)];
+      k.pipe("plastic#7fa596", [up(0.12), up(HAND - 0.05)], 0.0035, { sides: 6 });
+    }
     profile(k, steel, [[-0.42, 0.1], ...line(t, 0.1), [t.run + 0.42, t.rise + 0.1], [t.run + 0.42, t.rise + 0.17], ...line(t, 0.17).reverse(), [-0.42, 0.17]], 0.035, s * (half + 0.12), 0.002);
     k.pipe("rubber#121314", rail.map(([z, y]) => [s * (half + 0.12), y, z] as V3), 0.034, { sides: 12 });
     profile(k, steel, [[-0.42, -0.02], ...line(t, -0.12), [t.run + 0.42, t.rise - 0.02], [t.run + 0.42, t.rise + 0.09], ...line(t, 0.09).reverse(), [-0.42, 0.09]], 0.006, s * (half + 0.006));

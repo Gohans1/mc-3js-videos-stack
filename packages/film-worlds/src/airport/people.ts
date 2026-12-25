@@ -87,7 +87,7 @@ export const ROLES = {
   collector: { label: "Driver at the cargo counter", body: "Delivery_Male_01" },
   police: { label: "Airport police officer", body: "Police_Male_01", wear: (p) => (dark(p, [0.4, 0.42, 0.5]), darkCap(p)) },
   policeTwo: { label: "Airport police sergeant", body: "Police_Male_03" },
-  policewoman: { label: "Airport police officer", body: "Security_Female_01", head: "Female_Adult_01", wear: plainPatch },
+  policewoman: { label: "Airport police officer", body: "Security_Female_01", head: "Female_Adult_01", without: "hat", wear: plainPatch },
   tactical: { label: "Armed response officer", body: "Police_Female_01" },
   agentVest: { label: "Federal agent in a police vest", body: "Police_Male_06" },
   medic: { label: "Paramedic", body: "Medical_Male_02" },
