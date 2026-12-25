@@ -95,7 +95,7 @@ prefs.get_devices()
 for d in prefs.devices:
     d.use = d.type == "OPTIX"
 scene.cycles.device = "GPU"
-PASS = 128
+PASS = 256
 scene.render.use_persistent_data = True
 scene.cycles.max_bounces = scene.cycles.diffuse_bounces = 6
 scene.cycles.sample_clamp_indirect = 8
