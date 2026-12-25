@@ -303,28 +303,41 @@ def links(ref, before):
     return 1 if open_ else 0
 
 
-CODE = r"(?<![\w-])mc-actor\b|(?<![\w-])mc-assets\b|film-kit-demo|templates/film\b|block-model-renderer|minerender|mcmotion|toon-?[Ff]ace|asset (?:un)?pick\b|(?<!sfx-)picks\.json|setup:mc-sound"
-WORDS_RE = re.compile(CODE + r"|(?i:minecraft|mojang|creeper|blockstate|mcprep|mcasset|client_assets|empty-pot|\btoon\b|\bsteve\b|\bmobs?\b|vanilla|redstone|\bvoxels?\b)|\bMC\b|\b(?:un)?pick/(?:un)?pick\b|asset (?:un)?pick|asset preview|[Aa]sset picking|pack picks?\b|\bpick\.py\b|(?i:jar slimming|slim ?jar|resource ?packs?\b)|\brun link\b|\bmc:\w+|\bmc-sound\b|--kind[ =](?:face|block|item|mob|particle|biome|recipe|mc)\b|(?<![\w-])--(?:profile|template)\b|\bcatalog:(?:batch|sweep|review|check|tag|sheet)\w*|\bplaced(?:\.json| object|-lane)|[Gg]ame (?:sounds?|music|`?\.ogg)|\bExpressions (?:tab|library|view)|\"mc\"|`mc`|/mc/"
-                      + r"|(?<![A-Za-z])[Mm]obs?(?![a-z])|(?<![A-Za-z0-9+/]{30})[a-z]Mobs?(?![a-z])|(?<!Mes)[a-z]Toon(?![a-z])|--no-pick\b|--edition\b|(?i:edition)[\"']?\s*[:=]\s*[\"'](?:vanilla|modded)|\bmodded\b|picked\.zip|client\.jar|(?:[\"'`|,/:]|--source[ =])gohans(?=[\"'`|\\,/:]|\s|$)|pack-slug|includeMc\b")
+CODE = r"(?<![\w-])mc-actor\b|(?<![\w-])mc-assets\b|film-kit-demo|templates/film\b|block-model-renderer|minerender|mcmotion|toon-?[Ff]ace|asset (?:un)?pick\b|(?<!sfx-)picks\.json"
+WORDS_RE = re.compile(CODE + r"|(?i:minecraft|mojang|creeper|blockstate|mcprep|mcasset|client_assets|empty-pot|\btoon\b|\bsteve\b|\bmobs?\b|vanilla|redstone|\bvoxels?\b)|\bMC\b|\b(?:un)?pick/(?:un)?pick\b|asset (?:un)?pick|asset preview|[Aa]sset picking|pack picks?\b|\bpick\.py\b|(?i:jar slimming|slim ?jar|resource ?packs?\b)|\brun link\b|\bmc:\w+|--kind[ =](?:face|block|item|mob|particle|biome|recipe)\b|(?<![\w-])--(?:profile|template)\b|\bcatalog:(?:batch|sweep|review|check|tag|sheet)\w*|\bplaced(?:\.json| object|-lane)|[Gg]ame (?:sounds?|music|`?\.ogg)|\bExpressions (?:tab|library|view)|\"mc\"|`mc`|/mc/"
+                      + r"|(?<![A-Za-z])[Mm]obs?(?![a-z])|(?<![A-Za-z0-9+/]{30})[a-z]Mobs?(?![a-z])|(?<!Mes)[a-z]Toon(?![a-z])|--no-pick\b|(?i:edition)[\"']?\s*[:=]\s*[\"'](?:vanilla|modded)|\bmodded\b|picked\.zip|client\.jar|(?:[\"'`|,/:]|--source[ =])gohans(?=[\"'`|\\,/:]|\s|$)|pack-slug")
 
 LS = "^packages/live-studio/"
-SND = LS + r"(?:app/sound/|src/(?:sound|asset-recipes|audio-assets))|^scripts/sound-kit\.ts$"
+KEPT = "the Minecraft sounds: finding, labelling, playing and building them stays"
+# about nothing but these sounds, and the same as before the removal (the guide aside): any word is fine
+SOUND_ONLY = {"scripts/build_mc_sound_vault.mjs", "scripts/compute_mc_peaks.py", "scripts/mc-sound-packs.json", "scripts/test/mc-sound-vault.test.mjs", "scripts/test/vram-wave19-scripts.test.ts",
+              "scripts/evals/semantic/known-item.json", "scripts/evals/semantic/scenes-pilot.json", ".claude/skills/gohans-3js-videos-skills/references/gohans-3js-videos-minecraft.md"}
 STEVE = (r"^packages/film-stage/test/camera(?:-rig)?\.test|^scripts/test/(?:cli-voice-lips|find|reference-inspect)\.test|" + LS + r"test/(?:cam|camera-speed|compare-video-model|contract|contract-cam-text|doc-collab-isolation"
          r"|film-engine-(?:lanes-presets|timing-edit)|keys|lessons-view|lips|mouth-map|notes-report|pinfade|pops|r2-(?:curves-camera|markers-project)|render-(?:final-pops|probe-cache)|seen|spatial-audio|state-machines|targets|timeline-client|touch)\.test")
 STAY = [(re.compile(p), re.compile(x), why) for p, x, why in [
     # the owner's files: docs/port/agents-md-proposals.md has the new wording
     (r"^AGENTS\.md$", r"không voxel|- Minecraft chỉ còn để bảo trì phim cũ|Skill dựng phim 3js và MC|bảo trì phim Minecraft cũ|Shorts 3D Minecraft theo DNA|packages/mc-(?:actor|assets)\b|Player, feet, mob, carry|templates/film\b|Phim mẫu Minecraft|new-film <tên> --template film|không dùng vault Minecraft|`mc-(?:actor|assets)`", "AGENTS.md: the owner's, wording proposed"),
     (r"^HUMAN\.md$", r"SFX, BGM, MC|vanilla minecraft, minecraft mods|3D Model: Steve", "HUMAN.md: the owner's, wording proposed"),
-    # game sounds: old cues still play, every label names the limit
-    (SND, r"""["`]mc["`]|\bminecraft\??: (?:boolean|true)|\.minecraft\b|\bconst minecraft =|\(minecraft && |MINECRAFT_VAULT|"mc-sound"|// Mojang's and the mod packs' sounds\. Old cues still play them|minecraft: "Minecraft \(Mojang, Minecraft videos only\)"|src !== "minecraft\"""", "Studio and mixer: an old cue keeps its Minecraft sound and its name; nothing offers one"),
-    (r"^scripts/find\.ts$", r"!item\.minecraft\b|[\"']mc-sound[\"']|\^Minecraft\\b|Minecraft sounds \(Mojang: Minecraft videos only\)|modded: \"mod\"", "find: the sounds' folder is skipped; a film's own copy asks for a licence check"),
+    # the Minecraft sounds stay (owner, 2026-12-25). SOUND_ONLY has the files about nothing else
+    (LS + r"app/sound/[\w-]+\.tsx?$", r'"mc"', KEPT),
+    (LS + r"app/sound/(?:SoundKitWorkbench|SoundPanel|SoundSwapPicker)\.tsx$", r"""includeMc && "MC"|Include Minecraft \(\.ogg\)|\{ id: "mc", label: "MC" \}|["`]mc["`]|^\s*MC$|\bminecraft\b""", KEPT),
+    (LS + r"app/sound/(?:groups|library-view|sound-kit-view|sound-jev-client|sound)\.ts$|" + LS + r"src/sound[\w-]*\.", r"""["`]mc["`]|"(?:vanilla|modded)"|\b(?:vanilla|modded)(?:Count|\b(?=\.|: "| = new Set))|"minecraft"|minecraft: "Minecraft Vanilla"|mobs: "Mobs & creatures"|"(?:Vanilla(?: 26\.3)?|Minecraft(?: sound)?|Search Minecraft|All Minecraft)\"""", KEPT),
+    (r"^scripts/sound-kit\.ts$|" + LS + r"src/(?:asset-recipes|audio-assets)", r"""["`]mc["`]|"minecraft"|\bMinecraft\b""", KEPT),
+    (r"^scripts/find\.ts$", r"""["`]mc["`]|mc: "minecraft sound"|"mc/machines": "redstone mechanism"|"mc/mobs"|"?\bminecraft"?(?:: "(?:mc|vanilla)"|:$)|(?:mojang|vanilla): "minecraft"|(?:mojang|base): "vanilla"|(?:mods?|packs?): "modded"|modded: "mod"|vanilla: "Vanilla Minecraft", modded: "Modded packs"|Mojang's own game assets: fine in a Minecraft video under Mojang's usage guidelines|\^Minecraft\\b|"minecraft"|--source minecraft|minecraft`\)|Minecraft\\?'s own music|Mojang clears only its "Minecraft Creator-Safe"|\(minecraft\.net/en-us/article/can-i-use-minecraft-music-\)|courtesy of Mojang Studios|Minecraft-themed music|mc \(Minecraft\) or sound|comes from: minecraft and each mod pack|Minecraft sounds(?:: vanilla \(the game itself\) or modded| also|\))|vanilla or modded \(Minecraft|\(Content ID\), minecraft, mod|local-only Minecraft|"creeper hisses"|Minecraft's own sounds are|fine in a Minecraft video|--edition vanilla|sfx and Minecraft together|may be a Minecraft block sound|Minecraft by mob or block: zombie say|sfx, bgm and Minecraft only|(?<=says)Minecraft""", KEPT),
+    (r"^scripts/search/output\.ts$", r"to include Minecraft and other local-only assets", KEPT),
+    (LS + r"src/cli-(?:catalog|runner)\.ts$", r"""^\s*"(?:mc|minecraft)",$|"MC [Ee]ditions?"|\["vanilla", "modded"\]|Minecraft sounds: vanilla or modded packs|"claim", "minecraft", "mod"|mc-sound/mc/<category>|from Minecraft & (?:licensed|resource) packs""", KEPT),
+    (LS + r"(?:check|help)\.mjs$|^scripts/setup(?:_check|_vault)?\.(?:mjs|ts)$", r"[Tt]he Minecraft sounds?|Minecraft sound(?:s \(vault/mc-sound\)|s included| vault)|assets\??\.minecraft\b|jar/client\.jar|Minecraft \$\{assets\.minecraft\.version", KEPT),
+    (r"^scripts/vault-assets\.json$", r'"minecraft": \{|https://piston-(?:meta|data)\.mojang\.com/\S+', "the jar and version setup:vault and setup:mc-sound read"),
+    (r"^packages/blood-studio/catalog/", r'"mc"|Minecraft legacy|Minecraft is maintenance only', KEPT),
+    (r"^INSTALL\.md$|^docs/adr/0008|^skill-data/core/references/(?:sound|contract|setup)\.md$", r"Sonniss/Mojang|\| Minecraft sounds|from Minecraft \(`%APPDATA%/\.minecraft/assets`|hướng dẫn Mojang, CC0|âm thanh Minecraft được ghép|\| Minecraft `\.ogg`|--source minecraft|<mod-pack-slug>|--edition vanilla\\\|modded` filters Minecraft sounds|OpenFilm, Mojang, Modrinth|music and Minecraft sounds|Minecraft music with contentId|vault/mc-sound/mc/<category>", KEPT),
+    (r"^\.claude/skills/gohans-3js-videos-skills/SKILL\.md$", r"gohans-3js-videos-minecraft(?:\.md)?|Âm thanh Minecraft và mod pack", KEPT),
+    (LS + r"test/(?:sound[\w-]*|audio-search|render-pipeline-wave14)\.test", r"""["']mc["']|"minecraft"|edition: "vanilla"|Minecraft · Vanilla|"vanilla"|"modded"|\bMinecraft\b|"mobs"|vault/mc-sound/mc/|"Vanilla""", KEPT),
+    (r"^scripts/test/(?:dual-eval|find-dual|openfilm-search|semantic|find|vram-wave1[129]-scripts)\.test", r"""["']mc["']|"minecraft"|\bMinecraft\b|MC-only|pure MC|"vanilla"|"modded"|vanilla or modded|const (?:vanilla|modded|mojang) = await run|expect\((?:vanilla|modded|mojang)\)|--license minecraft""", KEPT),
+    (r"^scripts/evals/find/(?:cases/|dual\.ts)", r'"mc"|\^mc-\S+|creeper hiss', KEPT),
     (r"^scripts/(?:pack_sound\.mjs|pack_vault\.mjs|sound_zip\.mjs|real-asset\.ts|sound/mix\.py)$|^INSTALL\.md$", r"\bmc-sound\b|the Minecraft sounds|Mojang's sounds are not ours|Mojang assets that cannot be redistributed|`?mcasset\b|`?mcprep\b|jar/client_assets\.zip|packs/motion/mc-sound/jar/mobs|jar/client\.jar", "folders of the owner's vault: backup, mix and credits read them"),
-    (r"^skill-data/core/references/(?:sound|contract)\.md$", r"vault/mc-sound(?:/mc/<category>)?|Minecraft \(Mojang\)|\(Mojang\) may be used in Minecraft videos only|allowed in Minecraft videos only", "guides: the limit of an old cue's sound"),
-    (r"^docs/adr/0008", r"âm thanh Minecraft \(Mojang chỉ cho dùng trong video Minecraft\)", "decision record: the limit"),
     (r"^sound-kit/", r"mc-mob-[\w-]+|\"kind\": \"mc\"", "the owner's Core Kit data"),
     (r"^packages/blood-studio/catalog/source\.blood$", r'l\.contains\("mojang"\)', "licence reader: refuses it"),
     # checks that the Minecraft part is gone, or that old data still plays
-    (LS + r"test/(?:sound-jev-search|sound-kit(?:-view)?|sound-library-view|sound)\.test", r"""\bminecraft: true|\.minecraft\b|edition: "vanilla"|Minecraft (?:or|and) mod-pack sounds?|["']mc["']|"minecraft"|"vanilla"|Minecraft · Vanilla|label: "Minecraft"|"mobs"|vault/mc-sound/mc/|"Minecraft 26\.3 Assets"|\bmc-sound\b""", "tests of old cues that point to a Minecraft sound"),
     (r"^scripts/test/(?:cli-mix-reuse|real-asset-cast-fixes|sound-zip)\.test", r"vault/mc-sound/|\"mc-sound(?:/SOURCES\.json)?\"|mc-sound credits|mc-sound-zip-|author: \"MC\"|jar/client\.jar|jar/client_assets\.zip(?:\.br)?", "tests of the mix, credits and backup of those folders"),
     (r"^scripts/test/(?:find|new-film-ratio|fresh-machine-setup)\.test", r'not\.toContain\("steve\.json"\)|"Enemy", "mob"|"bad-tpl", "--template", "film"|\["--profile", "minecraft"\]|gates MC checks by profile', "tests: the old option is refused, the old file is gone"),
     (r"^\.claude/skills/analyze-ref-video/references/eval-baseline\.json$", r"mechanism-redstone", "past prompt tests"),
@@ -341,7 +354,7 @@ STAY = [(re.compile(p), re.compile(x), why) for p, x, why in [
     (LS + "perf/", r"before the Minecraft removal used `empty-pot`|on empty-pot,|empty-pot (?:`edit-loop`|did not build|film scene chunk)|\(?`?block-model-renderer`?(?: copied in|\))|`mc-assets/sky`|every Minecraft film's build|/mc/client_assets\.zip|\"fixture\": \"empty-pot\"", "past measurements"),
     (r"^scripts/gaps\.jsonl$", r"which steve\.json/cam\.json|timeline/steve\.json|the placed\.json schema|what: mob:<id> / block:minecraft:<id>|which mobs exist|no mob kind|documents placed\.json|timeline/placed\.json|Steve (?:lip-sync|never)|\"film\":\"empty-pot\"|word-locked Minecraft SFX|useVanillaFog", "log of past requests"),
     (r"^scripts/evals/find/runs/", r"\"mc\"|mc-mob-[\w-]+|\^mc-[^\"]*|blocky Minecraft pixel font|\bmob\b(?=[^\"]*\")|\b[Cc]reeper\b", "recorded search scores"),
-    (r"^scripts/evals/", r"blocky Minecraft pixel font|the original 400 without the Minecraft sounds|for Minecraft sounds removed", "search cases: what was taken out, and a query with no answer"),
+    (r"^scripts/evals/", r"blocky Minecraft pixel font", "a search query with no answer"),
     (r"^\.claude/skills/analyze-ref-video/references/prompt-design", r"Sixty Minecraft-friendly Zack D\. Films Shorts", "past prompt tests"),
     (r"^\.claude/skills/compare-video/references/", r"Minecraft/voxel/(?:anime|blocky)|2D, voxel, claymation|claymation, voxel, live-action|intentional Minecraft styling|\(Minecraft cubes|54\.8s Minecraft Remake|Minecraft block-head exemption", "past prompt tests, and the ban on naming a style"),
     (r"^\.claude/skills/analyze-ref-video/scripts/score-breakdown", r"\\bminecraft\\b\|\\bvoxel\\b|Minecraft blocky framing", "a breakdown that names an engine or style scores lower"),
@@ -400,7 +413,7 @@ def words_in(f, s):
         if hits:
             free = [(m.start(), m.end(), why) for p, phrase, why in (STAY if n else NAMES_OK) if p.search(f) for m in phrase.finditer(line)]
             for h in hits:
-                yield n, h[0], line[max(0, h.start() - 70):h.end() + 70].strip(), next((w for a, b, w in free if a <= h.start() and h.end() <= b), None)
+                yield n, h[0], line[max(0, h.start() - 70):h.end() + 70].strip(), KEPT if f in SOUND_ONLY else next((w for a, b, w in free if a <= h.start() and h.end() <= b), None)
 
 
 def leftovers(ref):

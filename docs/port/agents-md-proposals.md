@@ -26,10 +26,9 @@ Section "Bản đồ": delete the rows `packages/mc-actor`, `packages/mc-assets`
 
 Section "Skills for AI making vids": in the first bullet, drop `mc-actor` and `mc-assets` from the package list and the words "phim real-film" before "đọc thêm".
 
-`HUMAN.md` is the owner's own file. Its lines 5, 8 and 9 would read:
+`HUMAN.md` is the owner's own file. Line 5 (`Sound: Nhạc, SFX, BGM, MC`) stays: the Minecraft sounds stay. Lines 8 and 9 would read:
 
 ```md
-- Sound: Nhạc, SFX, BGM
 - Object: Poly Haven, Sketchfab, Fab, Megascans; .ts custom mà AI viết
 - 3D Model: người thật Rocketbox, MakeHuman
 ```

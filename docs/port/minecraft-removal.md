@@ -15,9 +15,9 @@ For the agent who carries out stage 2. Every file is in [minecraft-removal.json]
    >
    > - packages: `mc-actor`, `mc-assets`, `film-kit-demo`, `block-model-renderer`, `minerender`
    > - modules: `film-kit/mcmotion`, `clip-catalog/catalog`
-   > - from `film-kit/steps`: `gameSteps`, `stepSounds`, `BLOCK_SOUND`, `LAYERED`, `SOUND_TYPE`; from `film-kit/touch`: `SPOT`
+   > - from `film-kit/touch`: `SPOT`
    > - in `package.json`: `"template": "film"`, `"placed"`
-   > - files and commands: `placed.json`, `picks.json`, `templates/film`, `scripts/mc/`, `scripts/link`, `setup:mc-sound`, `bun run link`, `asset pick`
+   > - files and commands: `placed.json`, `picks.json`, `templates/film`, `scripts/mc/`, `scripts/link`, `bun run link`, `asset pick`
 
    A film with a hit is changed by its owner, or stays with the tag of step 1.
 
@@ -38,7 +38,7 @@ One commit per step. A step succeeded when the command's exit code is 0 **and** 
    ```sh
    python -c "import json;print(*[r['path'] for r in json.load(open('docs/port/minecraft-removal.json',encoding='utf-8'))['rows'] if r['action']!='edit' and not r['path'].endswith('.gitignore')],sep='\n')" | tr -d '\r' | git --literal-pathspecs rm -q --ignore-unmatch --pathspec-from-file=-
    ```
-   `git status --short` shows only `D` lines: 259 while no row is GONE. Way back: reset.
+   `git status --short` shows only `D` lines: 253 while no row is GONE. Way back: reset.
 5. **Leftovers on disk, then the two `.gitignore` files.** `templates/film/.gitignore` and `packages/film-kit-demo/.gitignore` hide copies of Mojang files and links into the vault. Once they are gone, `git add -A` would commit those copies. So first look, in this worktree and in every checkout that will receive the merge:
    ```sh
    git status --short --ignored -- templates/film packages/film-kit-demo packages/mc-actor packages/mc-assets
@@ -53,7 +53,7 @@ One commit per step. A step succeeded when the command's exit code is 0 **and** 
    python docs/port/minecraft-removal-check.py links minecraft-last
    python docs/port/minecraft-removal-check.py leftovers
    ```
-   `links` compares with the tag, so it shows only what the removal broke. A reason in the script covers one phrase, never a file or folder. Fix the hit; add a reason only if the phrase is right as it stands.
+   `links` compares with the tag, so it shows only what the removal broke. A reason in the script covers one phrase, never a file or folder, except the eight files in `SOUND_ONLY`. Fix the hit; add a reason only if the phrase is right as it stands.
 8. **Test** everything under "Still to run". Oxlint needs a run with only `no-undef` switched on, on the tag and on the branch: no typecheck covers the test files, so a cut import whose name is still used shows up nowhere else.
 9. **Clean up.** Delete this file, the JSON, the patch, its `.gitattributes` line and the check script. Way back: reset.
 10. **Ask the owner for one moment** for the merge, the wording and the lock. Name the checkout that has the films (the owner's is `C:\Users\PC\Desktop\mc-3js-videos-stack`). Until the lock is renewed, a frozen install fails.
@@ -85,7 +85,9 @@ Owner: the real-film template category, in `templates/real-film/lab`, before ste
 | `film-stage/flight`, creative player | Camera controls of the camera lab |
 | `film-stage/sky` `createCloudLayer` | Stays: the realistic guides recommend it |
 | `--check touch` without a target | Scans `soleNow`, which `real-actor` also sets |
-| Kind `mc` and the flag `minecraft` in the mixer and Studio's sound code | An old cue must keep playing and keep its name. The flag is what keeps the sound out of every list |
+| Kind `mc`, `--edition`, `setup:mc-sound`, `mc-sound-packs.json`, the Minecraft tab | The Minecraft sounds. They stay whole, see "The owner decides" |
+| `scripts/vault-assets.json`, `vault/jar/client.jar` | Now only for the sounds: the build reads the game version and its file list from the first, and the English subtitles (`en_us.json`) from the second. `setup:vault` keeps fetching the jar |
+| `film-kit/steps` | Stays whole. `gameSteps`, `stepSounds`, `BLOCK_SOUND`, `LAYERED` and `SOUND_TYPE` choose a sound by the name of the surface; the file imports only `./hash` |
 | `mc-comments`, `mc-test`, `mc-films`, `MC_*` | Names only |
 | "voxel" | Smoke, fluids, tree shading, SDF |
 
@@ -93,7 +95,7 @@ Owner: the real-film template category, in `templates/real-film/lab`, before ste
 
 | Question | Answer in the plan |
 | --- | --- |
-| Minecraft game sounds and mod-pack sounds (`vault/mc-sound`) | **Decided: no longer offered**, because Mojang allows them in Minecraft videos only. Studio's Minecraft tab, its edition filter and "Include Minecraft" go. Music, sound effects, search, the swap picker, suggestions, Jev search, `find`, the guides and Blood Studio's list leave out everything from that folder, mod-pack music too. A cue that already points to one keeps its name and plays, and "show in library" opens it under On timeline. Favourites, Core Kit and film files keep what the owner picked by hand. The files in the vault stay, and so do the `mc-…` entries in `sound-kit/core.json`. `compute_mc_peaks.py` goes: it only rebuilt a file that is finished. To bring them back, take these from the tag with `git checkout minecraft-last --`: `packages/live-studio/app/sound`, the `packages/live-studio/src/sound*` files, `scripts/sound-kit.ts`, `scripts/find.ts`, `packages/blood-studio/catalog/sources/sound.blood` and their tests; then cut the block, item and mob kinds out of `find.ts` and the placed objects out of `app/sound/scene-spatial.ts` again |
+| Minecraft game sounds and mod-pack sounds (`vault/mc-sound`) | **Decided on 2026-12-25: they stay, exactly as today**: the files, building and restoring them, Studio's Minecraft tab with its edition filter, "Include Minecraft", mod-pack music, search, the swap picker, suggestions, Jev search, `find` with `--edition` and `--license`, `sound-kit`, Blood Studio's list and the guides. Every licence line and label stays too. The files that hold nothing else have no row. In shared files only the blocks, items, mobs and placed objects are cut |
 | Repository `mc-3js-videos-stack`, skill `mc-films` | Rename the skill to `films`. Rename the repository last: worktrees, links and the git remote carry the name |
 | `MC_VAULT_ROOT`, `MC_VAULT_EXTERNAL`, `MC_MEDIA_HOME`, `MC_SEMANTIC_*`, `~/.cache/mc-films`, `mc-films-vault-*.zip` | Keep: they are in private env files, caches and archives. If renamed, all at once |
 | Lint plugins `mc-comments`, `mc-comment-guard`, `mc-test` | Rename with the skill; every inline disable comment names them |
@@ -103,28 +105,36 @@ Owner: the real-film template category, in `templates/real-film/lab`, before ste
 ## What no longer works
 
 - Making, rendering or repairing a Minecraft film here: starter, player rig, toon face, blocks, items, mobs, sky, weather, particles, recipes, worlds. The tag still does it.
-- `find` for blocks, items, mobs, faces, particles, biomes, recipes and Minecraft sounds; `find --license minecraft`, `--edition`; `asset pick`, `unpick` and `preview`; `bun run link`; `setup --profile`; `new-film --template`.
-- Studio: Expressions, the block library, placed objects with W/E/R, the snap switch (snap is always 1/16 m and 15 degrees), the Minecraft tab, the edition filter and mod-pack music in the sound browser, Minecraft sounds in the swap picker, in search and in suggestions.
-- Building `vault/mc-sound`.
+- `find` for blocks, items, mobs, faces, particles, biomes and recipes, with `--variants` and `--broken`; `asset pick`, `unpick` and `preview`; `bun run link`; `setup --profile`; `new-film --template`.
+- Studio: Expressions, the block library, placed objects with W/E/R, the snap switch (snap is always 1/16 m and 15 degrees).
+- A sound that follows a placed block, item or mob by its name (`spatial.target`). It can still follow an actor, a prop, a scene anchor or a fixed point.
+- `slim_jar.mjs` and `client_assets.zip`: only pictures came from there.
+
+Changed for the Minecraft sounds: `setup:check` names a missing `vault/mc-sound` as a warning that does not block. It was an item of the `minecraft` profile, which goes. Bare `bun run setup` no longer runs `setup:vault`, so on a new machine run `bun run setup:vault`, `bun run setup:mc-sound` or `bun run setup --vault-zip <core.zip>` for them; `setup --help` and INSTALL.md say so.
 
 For a while only: measuring new clips for the mocap catalogue. The `clip-catalog` category brings it back on a realistic body from `real-actor`. Until then new Mixamo clips are found by `real-asset shelf --type motion`, and wrong tags are corrected with `catalog_review.py --fix`.
 
 ## Numbers
 
-4166 tracked files checked: 259 deleted, 217 edited, 3 moved, 3687 without a Minecraft link. 54,289 lines removed and 1,354 added, 1,355 of the removed ones in `bun.lock`. `bun.lock` goes from 931 to 747 package versions (184 versions, 127 names: block-model-renderer, minerender, headless-three, gl, canvas, skia-canvas, prismarine-nbt, the node-gyp chain).
+4166 tracked files checked: 253 deleted, 181 edited, 3 moved, 3729 without a Minecraft link or kept as they are. 50,127 lines removed and 1,117 added, 1,355 of the removed ones in `bun.lock`. `bun.lock` goes from 931 to 747 package versions (184 versions, 127 names: block-model-renderer, minerender, headless-three, gl, canvas, skia-canvas, prismarine-nbt, the node-gyp chain).
 
 ## Proof
 
 Without running the code, on the plan as it is now:
 
-- Order steps 1 to 5 and 7 were carried out in a fresh clone: every command exited 0, and the result is the proven tree except `bun.lock`. The install of step 6 was tried on 2026-12-25: exit 0, 51 packages removed, 1,355 lines gone from `bun.lock`, and `git checkout -- bun.lock` left a clean tree. The ceilings were not tried.
-- `drift` with changes planted named all of them: an edited file, two missing files, an `edit` and a `move` row without a hunk, a new `minecraft.blood`, a new Blood file with only `mob_sheet` in it, a new file that imports `mc-actor`. Its line still applied everything else.
-- `links` and `leftovers` end with 0 without a reason. On the first version of this plan the same script reports 6 broken pointers and 919 words.
-- Planted in a clone of the result and all reported: `minecraft-mobs.ts` and `minecraft-creeper.png` by name, `steve-rig.test.ts`, `--no-pick`, `--edition modded`, `picked.zip`, `client.jar`, `redstone`, `wearToon`, `--source gohans`, `<pack-slug>`, `steps.gameSteps()` through a namespace import, an HTML `<script src>` to a missing file.
-- All 149 changed JavaScript and TypeScript files parse, except `scripts/vault.d.mts`: it holds declarations only, which Bun's parser refuses. Every changed JSON and Python file parses.
-- No test has run on the sound browser changes, nor on the rewritten test in `page.test.mjs`.
+- The patch and the `delete` and `move` rows, applied to `1496d981` in a separate Git index, give the proven tree except `bun.lock`.
+- `links` and `leftovers` end with 0 without a reason on that tree. In `leftovers`, eight files that are only about the sounds are excused as a whole (`SOUND_ONLY` in the script); every other reason covers one phrase.
+- Planted in that tree and all reported: `minecraft-mobs.ts` and `minecraft-creeper.png` by name, `steve-rig.test.ts`, `--no-pick`, `edition: "modded"`, `picked.zip`, `client.jar`, `redstone`, `wearToon`, `--source gohans`, `<pack-slug>`, `--kind block`, a line about Minecraft blocks and `"mob"` in `find.ts`, "Vanilla blocks" in `app/sound/groups.ts`, `touch.SPOT` through a namespace import, an HTML `<script src>` to a missing file.
+- All 118 changed JavaScript and TypeScript files parse, except `scripts/vault.d.mts`: it holds declarations only, which Bun's parser refuses. Every changed JSON and Python file parses.
 
-**The tests below ran on the first version of the plan** (`085c85ea`, 2026-12-25, one at a time). After them 73 files changed again, so read them as history:
+On the plan before the owner kept the sounds, and not repeated since:
+
+- Order steps 1 to 5 and 7 in a fresh clone: every command exited 0. The install of step 6 on 2026-12-25: exit 0, 51 packages removed, 1,355 lines gone from `bun.lock`, and `git checkout -- bun.lock` left a clean tree. No dependency changed since. The ceilings were not tried.
+- `drift` with changes planted named all of them: an edited file, two missing files, an `edit` and a `move` row without a hunk, a new `minecraft.blood`, a new Blood file with only `mob_sheet` in it, a new file that imports `mc-actor`. Its line still applied everything else.
+
+No test has run since the sounds came back. Never run at all: the two new tests (`--edition` and `--license minecraft` in `find.test.ts`, the `mc-sound` warning in `fresh-machine-setup.test.ts`), the rewritten test in `page.test.mjs`, and `setup:vault` and `setup:mc-sound` in their cut form.
+
+**The tests below ran on the first version of the plan** (`085c85ea`, 2026-12-25, one at a time). Many files changed after them, so read them as history:
 
 | Check | Before | After |
 | --- | --- | --- |
@@ -152,9 +162,9 @@ In this order, one at a time, each on the tag and on the branch, before the merg
 
 1. oxlint, the `no-undef` run, both ratchets.
 2. The five typechecks: root, live-studio, script-desk, camera-lab, real-film.
-3. The sound browser: `sound-library-view`, `sound-kit-view`, `sound-kit`, `sound-kit-client`, `sound-jev-search`, `sound`, `audio-search`, `render-pipeline-wave14` of live-studio, `sound-kit-cli` of scripts.
+3. The Minecraft sounds. Their own files are untouched, so this proves that nothing they need was cut. live-studio: `sound-library-view`, `sound-kit-view`, `sound-kit`, `sound-kit-client`, `sound-jev-search`, `sound`, `audio-search`, `render-pipeline-wave14`. film-kit: `alive7`. scripts: `mc-sound-vault`, `sound-zip`, `sound-kit-cli`, `find`, `find-dual`, `dual-eval`, `openfilm-search`, `semantic`, `fresh-machine-setup`, `vram-wave11-scripts`, `vram-wave12-scripts`, `vram-wave19-scripts`.
 4. The other changed live-studio tests: `page` (its rewritten test never ran), `spatial-reverb-span`, `studio-ui-ux`, `contract-cam-text`, `cli-catalog`, `help`, then the rest of the edited ones.
 5. Tests of `scripts`, `real-actor`, `clip-catalog` (`python test_tools.py`), Blood `catalog`, blood-studio. `sound-raw` and `sheet-view` with a longer limit.
 6. The rest of live-studio, 309 files, one by one: only 25 ever ran, on the untouched clone.
 7. film-stage with the GPU lock: `contact-shadow-mask`, `programs-gpu`, `sky-light-gpu`.
-8. By hand: `bun run new-film` and one still of that film; Studio's Props view with a gizmo drag; the sound browser with an old cue from `vault/mc-sound`: it plays, keeps its name, "show in library" finds it, and no list offers it.
+8. By hand: `bun run new-film` and one still of that film; Studio's Props view with a gizmo drag; the sound browser: the Minecraft tab lists, filters by edition and plays, "Include Minecraft" adds them, a cue from `vault/mc-sound` keeps its name and "show in library" finds it; `bun run find cave --kind mc/horror --edition vanilla` and `--show` with the licence line; Blood Studio's list; `bun run setup:check` with and without `vault/mc-sound`.
