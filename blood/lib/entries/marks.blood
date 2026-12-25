@@ -1,0 +1,218 @@
+/// The creator's marks: favourites in `favorites/<list>.json`, the Core Sound Kit in
+/// `sound-kit/core.json`. Studio writes both files too, so a change takes the shared lock.
+namespace entries
+
+pub const KIT_CATEGORIES: str = "bgm, whoosh, pop-ui, impact, riser, ambience, foley-core, comedy-glitch"
+
+/// The starred ids of one list.
+pub struct Stars { sounds: Vec<str> = [], effects: Vec<str> = [], priv kit_done: bool = false }
+
+pub struct StarList { name: str, count: u64 }
+
+/// `/^[a-z0-9][a-z0-9-]{0,39}$/`
+pub fn is_list_name(name: str) -> bool {
+    if name.is_empty() || name.len() > 40 || name.byte(0) == '-' { return false }
+    for i in 0..name.len() {
+        let c = name.byte(i)
+        if !((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-') { return false }
+    }
+    true
+}
+
+pub fn star_file(p: Place, list: str) -> str { js.path.resolve(p.root, "favorites/$list.json") }
+
+/// Where favourites were kept before they moved into the repository.
+priv fn old_star_file() -> Option<str> needs { std.sys.Env } {
+    let .Some(home) = std.sys.Env.var("APPDATA") else { return .None }
+    .Some(js.path.resolve(home, "live-studio/favorites.json"))
+}
+
+/// The ids of `key`; `None` when the file holds something else there.
+priv fn ids(v: std.json.Value, key: str) -> Option<Vec<str>> {
+    if !is_member(v, key) { return .Some([]) }
+    let .Some(items) = openfilm.list_of(js.json.get(v, key)) else { return .None }
+    let out = [item.as_str() ?? "" for item in items if item.is_str()]
+    if out.len() == items.len() { .Some(out) } else { .None }
+}
+
+priv fn stored(p: Place, list: str) -> Stars needs { std.sys.Env, std.sys.Fs } fails { Broken } {
+    let file = star_file(p, list)
+    if !is_there(file) {
+        let old = if list == "default" { old_star_file() } else { .None }
+        let .Some(path) = old else { return Stars {} }
+        if !is_there(path) { return Stars {} }
+        file = path
+    }
+    let text = files.read(file) catch { std.sys.IoError { kind, .. } => fail Broken { why: "$kind" }, std.Malformed { .. } => fail Broken { why: "not UTF-8 text" } }
+    let v = std.json.Value.parse(text) catch { std.json.Bad { .. } => fail Broken { why: "not valid JSON" } }
+    let .Some(sounds) = ids(v, "sounds") else { fail Broken { why: "\"sounds\" is not a list of ids" } }
+    let .Some(effects) = ids(v, "effects") else { fail Broken { why: "\"effects\" is not a list of ids" } }
+    Stars { sounds, effects, kit_done: js.json.get(v, "kitStarsImported") is .Bool(true) }
+}
+
+/// The starred ids of `list`. A file that cannot be read shows no stars and says why.
+pub fn stars(p: Place, list: str) -> Stars needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    stored(p, list) catch { Broken { why } => {
+        std.sys.Stdio.eprintln("favorites: ${star_file(p, list)} doesn't parse ($why); no stars shown until it's fixed")
+        Stars {}
+    } }
+}
+
+/// `default` first, then every named list, with how many each holds.
+pub fn star_lists(p: Place) -> Vec<StarList> needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    let names: Vec<str> = ["default"]
+    for entry in listed(js.path.resolve(p.root, "favorites")) {
+        if !entry.name.ends_with(".json") { continue }
+        let name = entry.name[..entry.name.len() - 5].clone()
+        if is_list_name(name) { names.push(name) }
+    }
+    let out: Vec<StarList> = []
+    for name in unique(names) {
+        let all = stars(p, name)
+        out.push(StarList { name: name.clone(), count: all.sounds.len() + all.effects.len() })
+    }
+    out
+}
+
+pub struct Star { is_sound: bool, id: str }
+
+/// What a favourites file calls the entry; Studio's effect tiles use the same ids.
+pub fn Entry.star(x: Entry) -> Star {
+    if is_sound(x.kind) || x.kind == "prop" { return Star { is_sound: is_sound(x.kind), id: x.id.clone() } }
+    let prefix = match x.kind {
+        "anim-in" => "in:", "anim-out" => "out:", "anim-combo" => "combo:", "text-in" => "text:text:in:", "text-out" => "text:text:out:"
+        "shape-in" => "text:shape:in:", "shape-out" => "text:shape:out:"
+        _ => "${x.kind}:"
+    }
+    Star { is_sound: false, id: "$prefix${x.id}" }
+}
+
+pub fn Stars.has(s: Stars, star: Star) -> bool { if star.is_sound { s.sounds.contains(star.id) } else { s.effects.contains(star.id) } }
+
+/// Marks what is starred; one starred take stars its whole family.
+pub fn mark_starred(mut xs: Vec<Entry>, s: Stars) {
+    let families: Set<str> = Set.new()
+    for x in xs { if is_sound(x.kind) && x.takes.any { take => s.sounds.contains(take) } { families.insert(x.sound_key() ?? "") } }
+    for i in 0..xs.len() {
+        xs[i].fav = if xs[i].sound_key() is .Some(key) { families.contains(key) } else { s.has(xs[i].star()) }
+    }
+}
+
+/// Stars or unstars; answers which of `wanted` were starred before.
+pub fn set_stars(p: Place, list: str, wanted: Vec<Star>, on: bool) -> Vec<bool>
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { Broken } {
+    let file = star_file(p, list)
+    let lock = "$file.lock"
+    try {
+        std.sys.Fs.make_dir_all(js.path.parent(file))?
+        take_lock(lock)?
+        defer files.remove_quiet(lock)
+        let all = stored(p, list)?
+        let had: Vec<bool> = [all.has(star) for star in wanted]
+        for star in wanted {
+            if star.is_sound { put_star(mut all.sounds, star.id, on) } else { put_star(mut all.effects, star.id, on) }
+        }
+        let o = std.json.object()
+        o.push("sounds", strings(all.sounds))
+        o.push("effects", strings(all.effects))
+        if all.kit_done { o.push("kitStarsImported", std.json.Value.Bool { value: true }) }
+        files.write(file, "${js.stringify(o.finish(), 1)?}\n")?
+        had
+    } catch {
+        std.sys.IoError { kind, path } => fail Broken { why: "$kind: $path" },
+        std.json.Bad { .. } => fail Broken { why: "the favourites are nested too deep" },
+    }
+}
+
+/// Studio's own lock for these files (`withFileLock` in `sound-kit.mjs`): an empty
+/// `<file>.lock`, left by a dead program when it is older than 10 s. Not `files.with_lock`, whose
+/// lock has another name.
+priv fn take_lock(lock: str) needs { std.sys.Clock, std.sys.Fs } fails { Broken, std.sys.IoError } {
+    for _ in 0..350 {
+        if (try files.create(lock, "")) is .Ok(_) { return }
+        let age = if (try std.sys.Fs.stat(lock)) is .Ok(found) { (std.sys.Clock.wall().ns - found.modified.ns) / 1000000 } else { 0 }
+        if age > 10000 { files.remove_quiet(lock); continue }
+        std.sys.Clock.sleep(std.time.millis(15))
+    }
+    fail Broken { why: "another program keeps ${js.path.name(lock)}" }
+}
+
+priv fn put_star(mut ids: Vec<str>, id: str, on: bool) {
+    ids.retain { own => own != id }
+    if on { ids.push(id.clone()) }
+}
+
+/// The Core Sound Kit, by sound id. A file that cannot be read counts as empty and says why.
+pub fn sound_kit(p: Place) -> Map<str, std.json.Value> needs { std.sys.Fs, std.sys.Stdio } {
+    let file = kit_file(p)
+    let out: Map<str, std.json.Value> = Map.new()
+    let v = read_object(p, file) catch { Broken { why } => {
+        std.sys.Stdio.eprintln("sound-kit: $file doesn't parse ($why); showing empty kit until fixed")
+        return out
+    } }
+    if js.json.get(v, "items") is .Object { keys, values } {
+        for i in 0..keys.len() {
+            let row = values.get(i)
+            let known = ["inbox", "core", "pass", "ban"].contains(openfilm.text(row, "status")) && KIT_CATEGORIES.split(", ").contains(openfilm.text(row, "category"))
+            if openfilm.text(row, "id") != keys.get(i) || !known {
+                std.sys.Stdio.eprintln("sound-kit: $file doesn't parse (sound-kit file has invalid schema: item \"${keys.get(i)}\" needs its own id, a known category and a known status); showing empty kit until fixed")
+                return Map.new()
+            }
+            out.insert(keys.get(i).clone(), row.clone())
+        }
+    }
+    out
+}
+
+pub fn kit_file(p: Place) -> str { js.path.resolve(p.root, "sound-kit/core.json") }
+
+/// Puts the kit's marks on the sounds, and leaves out the banned ones unless `banned_too`.
+pub fn mark_kit(move xs: Vec<Entry>, kit: Map<str, std.json.Value>, banned_too: bool) -> Vec<Entry> {
+    if kit.is_empty() { return xs }
+    let out: Vec<Entry> = []
+    for x in move xs {
+        if is_sound(x.kind) {
+            if kit.lookup(x.id) is .Some(row) {
+                let status = openfilm.text(row, "status")
+                let banned = status == "ban"
+                if banned && !banned_too { continue }
+                x.kit = Kit {
+                    category: if status == "core" { openfilm.text(row, "category") } else { "" }
+                    rating: if banned { 0 } else { js.json.whole(row, "rating") ?? 0 }
+                    name: openfilm.text(row, "displayName").trim()
+                    tags: list(row, "tags")
+                    note: openfilm.text(row, "note").trim()
+                    banned
+                }
+            }
+        }
+        out.push(move x)
+    }
+    out
+}
+
+test "a star is kept once, and a take stars its family" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.SystemProcess, std.sys.Random.Live, std.sys.Env.Test } {
+        std.sys.Fs.make_dir_all("C:\\r")?
+        let p = Place { root: "C:\\r", local: "C:\\r\\vault", film: "C:\\r" }
+        let boom = Star { is_sound: true, id: "boom" }
+        assert set_stars(p, "horror", [boom], true)? == [false]
+        let again = Star { is_sound: true, id: "boom" }
+        assert set_stars(p, "horror", [again], true)? == [true]
+        assert files.read(star_file(p, "horror"))? == "{\n \"sounds\": [\n  \"boom\"\n ],\n \"effects\": []\n}\n"
+        let xs: Vec<Entry> = [Entry { kind: "sfx", id: "boom-2", family: "boom", takes: ["boom-2"] }, Entry { kind: "sfx", id: "boom", family: "boom", takes: ["boom"] }]
+        mark_starred(mut xs, stars(p, "horror"))
+        assert xs[0].fav && xs[1].fav
+    }
+}
+
+test "the kit names, rates and bans sounds" {
+    let row = std.json.Value.parse("{\"status\":\"ban\",\"rating\":3}")?
+    let core = std.json.Value.parse("{\"status\":\"core\",\"category\":\"impact\",\"rating\":4,\"tags\":[\"thud\"]}")?
+    let kit: Map<str, std.json.Value> = Map.new()
+    kit.insert("bad", row)
+    kit.insert("good", core)
+    let xs: Vec<Entry> = [Entry { kind: "sfx", id: "bad" }, Entry { kind: "sfx", id: "good" }, Entry { kind: "font", id: "bad" }]
+    let kept = mark_kit(xs, kit, false)
+    assert [x.id.clone() for x in kept] == ["good", "bad"] && kept[0].kit.rating == 4 && kept[0].kit.category == "impact"
+}

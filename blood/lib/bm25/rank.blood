@@ -55,8 +55,9 @@ pub fn rank(docs: Vec<Vec<str>>, query: Query) -> Vec<Hit> {
             if best > 0.0 { matched += 1 }
         }
         if matched == 0 { continue }
-        for word in query.extra { sum += worth(found[i], rarity, places, word, long) }
-        out.push(Hit { index: i, score: sum * matched.to_f64() / query.slots.len().to_f64(), matched })
+        let more: f64 = 0.0
+        for word in query.extra { more += worth(found[i], rarity, places, word, long) }
+        out.push(Hit { index: i, score: (sum + more) * matched.to_f64() / query.slots.len().to_f64(), matched })
     }
     out.sort_by { (a: Hit, b: Hit) -> std.Ordering => if a.score > b.score { .Less } else if a.score < b.score { .Greater } else { .Equal } }
     out

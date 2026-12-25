@@ -1,0 +1,268 @@
+/// `--kind`, categories, licences and origins: which entries a filter keeps.
+namespace entries
+
+pub const MAKE_MOVE: str = "a move: bun run real-asset search \"<words>\" --source mixamo finds more Mixamo clips online, get mixamo:<id> exports one"
+pub const SPOKEN_NOTE: str = "a spoken line (narration, voiceover, dialogue) is made, not found: in a film folder, bun run voice:gen reads the script in src/edit.json (run it bare first, a preview; --yes spends voice credits); how: bun run skills get core --ref voice. The vault's --kind sfx/voices are short callouts and vocal clips (laughs, bites, announcers), not custom spoken lines"
+
+/// `sound` is the three sound kinds, `anim` every `anim-*`.
+pub fn kind_matches(kind: str, asked: str) -> bool {
+    kind == asked || kind.starts_with("$asked-") || (asked == "sound" && is_sound(kind))
+}
+
+/// As `kind_matches`, and imported assets answer to the kind they stand in for.
+pub fn Entry.is_kind(x: Entry, asked: str) -> bool {
+    if kind_matches(x.kind, asked) { return true }
+    if x.kind == "asset" {
+        let own = match asked { "look" => "filter", "shape" => "sticker", _ => asked.clone() }
+        if x.cat == own { return true }
+    }
+    (asked == "filter" && x.kind == "look") || (asked == "sticker" && x.kind == "shape")
+}
+
+/// `sfx/clicks`, as `--kind` takes it.
+pub fn Entry.category(x: Entry) -> str { "${top(x.kind)}/${slug(x.cat)}" }
+
+/// The one kind all of `xs` have; its categories are then written with the whole kind.
+pub fn only_kind(xs: Vec<Entry>) -> Option<str> {
+    let .Some(first) = xs.get_view(0) else { return .None }
+    if xs.all { x => x.kind == first.kind } { .Some(first.kind.clone()) } else { .None }
+}
+
+pub fn Entry.category_in(x: Entry, one: Option<str>) -> str {
+    if one is .Some(kind) { "$kind/${slug(x.cat)}" } else { x.category() }
+}
+
+/// `sci-fi_lasers` to `Sci fi lasers`.
+pub fn sentence(text: str) -> str {
+    let out = ""
+    let gap = false
+    for c in text.chars() {
+        if c == '-' || c == '_' || c == '/' { gap = true; continue }
+        if gap && !out.is_empty() { out.push(" ") }
+        gap = false
+        out.push_scalar(c)
+    }
+    let said = out.trim()
+    if said.is_empty() { return said }
+    if said.byte(0) > 127 { said } else { "${std.text.upper(said[..1])}${said[1..]}" }
+}
+
+/// The studio's heading for its category.
+pub fn Entry.heading(x: Entry) -> str {
+    if x.cat.is_empty() || !is_sound(x.kind) { return x.cat.clone() }
+    let own = if x.kind == "mc" { minecraft_heading(x.cat) } else { .None }
+    own ?? (sound_heading(x.cat) ?? sentence(x.cat))
+}
+
+/// Who made the sound: its row, then its source, then its name.
+pub fn Entry.origin(x: Entry) -> str {
+    let said = x.text("origin")
+    if said == "real" || said == "synth" || said == "unknown" { return said }
+    let name = lower(x.id)
+    let made = x.provider() == "earshot" || ["ear-", "ear_", "syn-", "syn_", "synth-", "synth_"].any { start => name.starts_with(start) }
+    if made { "synth" } else { "real" }
+}
+
+priv fn Entry.provider(x: Entry) -> str { if js.json.str(x.data, "source") is .Some(source) { source } else { x.src.clone() } }
+
+pub fn Entry.edition(x: Entry) -> str { if x.provider() == "minecraft" { "vanilla" } else { "modded" } }
+
+/// Whether `text` has `word` as a word of its own, whatever its case.
+pub fn has_word(text: str, word: str) -> bool {
+    let all = lower(text)
+    let want = lower(word)
+    let from: u64 = 0
+    let is_letter = "abcdefghijklmnopqrstuvwxyz0123456789_"
+    while from <= all.len() {
+        let .Some(at) = (try all.find_from(want, from)).ok() else { return false }
+        let end = at + want.len()
+        let opens = at == 0 || is_letter.contains(all[at - 1..at]) != is_letter.contains(all[at..at + 1])
+        let closes = end == all.len() || is_letter.contains(all[end - 1..end]) != is_letter.contains(all[end..end + 1])
+        if opens && closes { return true }
+        from = at + 1
+    }
+    false
+}
+
+pub fn is_credit_licence(name: str) -> bool { has_word(name, "CC BY") || has_word(name, "CC-BY") }
+
+pub fn is_code_licence(name: str) -> bool {
+    ["MIT", "Apache", "LGPL", "GPL", "PolyForm", "MPL"].any { word => has_word(name, word) }
+}
+
+/// What using the sound asks of the video: `free`, `credit`, `claim`, `minecraft` or `mod`.
+pub fn Entry.licence(x: Entry) -> str {
+    let name = x.text("license")
+    if js.json.get(x.data, "contentId") is .Bool(true) { return "claim" }
+    if is_credit_licence(name) { return "credit" }
+    if lower(name).starts_with("minecraft") && has_word(name[..(name.find(" ") ?? name.len())], "minecraft") { return "minecraft" }
+    if is_code_licence(name) { "mod" } else { "free" }
+}
+
+/// What `--kind a,b/c` keeps, with what to tell the caller.
+pub struct Kinds {
+    /// Why it cannot be read, one line per kind.
+    bad: Vec<str> = []
+    /// How a loose one was read.
+    read: Vec<str> = []
+    /// The kinds under their real names.
+    names: Vec<str> = []
+    priv tests: Vec<KindTest> = []
+}
+
+priv struct KindTest { kind: str, cats: Option<Vec<str>> = .None }
+
+pub fn Kinds.has(k: Kinds, x: Entry) -> bool {
+    k.tests.any { t => x.is_kind(t.kind) && (if t.cats is .Some(cats) { cats.contains(x.cat) } else { true }) }
+}
+
+pub fn Kinds.keep(k: Kinds, xs: Vec<Entry>) -> Vec<Entry> { [x.clone() for x in xs if k.has(x)] }
+
+priv fn kind_of(said: str, pool: Vec<Entry>) -> str {
+    if pool.any { x => x.is_kind(said) } { return said.clone() }
+    let want = bm25.stem(said)
+    let names: Vec<str> = []
+    for x in pool {
+        names.push(top(x.kind))
+        if x.kind == "asset" { names.push(x.cat.clone()) }
+    }
+    names.push("sound")
+    for name in unique(names) { if bm25.stem(name) == want { return name.clone() } }
+    let own = slug(said)
+    if pool.any { x => !x.cat.is_empty() && slug(x.cat) == own } { return said.clone() }
+    kind_alias(want) ?? said.clone()
+}
+
+/// `sfx/clicks 12, sfx/foley 9 (Everyday)`, most first.
+pub fn category_list(xs: Vec<Entry>) -> str {
+    let one = only_kind(xs)
+    let groups: Map<str, Vec<Entry>> = Map.new()
+    for x in xs { if !x.cat.is_empty() { groups.push_entry(x.category_in(one), x.clone()) } }
+    let rows: Vec<(str, u64, str)> = []
+    groups.for_each() { (key, members) =>
+        let folded = fold(members)
+        let label = folded[0].heading()
+        let told = if slug(label) == (key.split("/").get_cloned(1) ?? "") { "" } else { " ($label)" }
+        rows.push((key.clone(), folded.len(), told))
+    }
+    rows.sort_by { (a: (str, u64, str), b: (str, u64, str)) -> std.Ordering => if a.1 == b.1 { js.text.compare(a.0, b.0) } else { b.1.cmp(a.1) } }
+    std.text.join(["${row.0} ${row.1}${row.2}" for row in rows], ", ")
+}
+
+/// `door 3, slam 1`: how often each is there, most first.
+pub fn tally(keys: Vec<str>) -> str {
+    let count: Map<str, u64> = Map.new()
+    for key in keys { let i = count.ensure_default(key.clone()); count.with_value_mut(i) { n => n += 1 } }
+    let rows = count.entries()
+    rows.sort_by { (a: (str, u64), b: (str, u64)) -> std.Ordering => if a.1 == b.1 { js.text.compare(a.0, b.0) } else { b.1.cmp(a.1) } }
+    std.text.join(["${row.0} ${row.1}" for row in rows], ", ")
+}
+
+/// `tally` where a sound family counts once under each key.
+pub fn tally_by(xs: Vec<Entry>, key: |Entry| -> str) -> str {
+    let seen: Set<str> = Set.new()
+    let keys: Vec<str> = []
+    for x in xs {
+        let own = key(x)
+        if x.sound_key() is .Some(sound) { if !seen.insert("$own\n$sound") { continue } }
+        keys.push(own)
+    }
+    tally(keys)
+}
+
+/// `sfx 120, bgm 40`.
+pub fn counts(xs: Vec<Entry>) -> str { tally_by(xs) { x => top(x.kind) } }
+
+priv fn is_spoken(stem: str) -> bool {
+    bm25.words("narration narrator voiceover voice speech dialogue dialog tts spoken voiceline").contains(stem)
+}
+
+priv fn unknown_kind(asked: str, pool: Vec<Entry>) -> str {
+    if is_spoken(bm25.stem(asked)) { return "--kind $asked: $SPOKEN_NOTE" }
+    let own = slug(asked)
+    let want = bm25.stem(own)
+    let cats: Vec<str> = []
+    let checked: Map<str, bool> = Map.new()
+    for x in pool {
+        if x.cat.is_empty() { continue }
+        let key = x.category()
+        let fits = checked.lookup_str(key) ?? (slug(x.cat) == own || bm25.words("${x.heading()} ${category_words(key)}").contains(want))
+        checked.insert(key.clone(), fits)
+        if fits { cats.push(key) }
+    }
+    if !cats.is_empty() { return "$asked is a category, not a kind: --kind ${std.text.join(unique(cats), ",")}" }
+    "Unknown --kind $asked. Kinds: ${counts(pool)}, or sound for sfx+bgm+mc; each takes a /<category> (bun run find --kind <kind> lists them). e.g. bun run find door --kind sfx"
+}
+
+/// The categories `said` names in `kind`, and whether it wrote one exactly.
+priv fn categories(kind: str, said: str, members: Vec<Entry>) -> (Vec<str>, bool) {
+    let firsts: Map<str, Entry> = Map.new()
+    for x in members { if !x.cat.is_empty() { firsts.insert(x.cat.clone(), x.clone()) } }
+    let own = slug(said)
+    let exact = [cat.clone() for cat in firsts.keys() if slug(cat) == own]
+    if !exact.is_empty() { return (exact, true) }
+    let want = bm25.words(said)
+    let rows = firsts.entries()
+    if !want.is_empty() {
+        let named = [row.0.clone() for row in rows if answers("${row.0} ${row.1.heading()}", want)]
+        if !named.is_empty() { return (named, false) }
+    }
+    if own.len() >= 3 {
+        let begun = [row.0.clone() for row in rows if slug(row.0).starts_with(own) || bm25.plain("${row.0} ${row.1.heading()}").any { word => word.starts_with(own) }]
+        if !begun.is_empty() { return (begun, false) }
+    }
+    if want.is_empty() { return ([], false) }
+    ([row.0.clone() for row in rows if answers(category_words(row.1.category()), want)], false)
+}
+
+priv fn answers(text: str, want: Vec<str>) -> bool {
+    let has = bm25.words(text)
+    want.all { word => has.contains(word) }
+}
+
+/// Reads `--kind`; every category and alias is looked up in `pool`.
+pub fn kinds(asked: Vec<str>, pool: Vec<Entry>) -> Kinds {
+    let out = Kinds {}
+    for a in asked {
+        let parts = a.split("/")
+        let said = parts[0].clone()
+        let c = parts.get_cloned(1) ?? ""
+        let extra = [parts[i].clone() for i in 2..parts.len().max(2)]
+        let k = kind_of(said, pool)
+        out.names.push(if c.is_empty() { k.clone() } else { "$k/$c" })
+        let members = [x.clone() for x in pool if x.is_kind(k)]
+        if members.is_empty() {
+            out.bad.push(match k {
+                "mocap" => "mocap has no indexed clips on this machine (vault/motion/catalog has no *.jsonl files). Build or sync the mocap catalogue; without it, $MAKE_MOVE",
+                "prop" => "prop has no custom props yet (no supported .ts/.tsx/.avif/.jpeg/.jpg/.png/.webp/.glb files in vault/props/ or active film src/props/). Add custom props there.",
+                _ => unknown_kind(a, pool),
+            })
+            continue
+        }
+        if !extra.is_empty() {
+            out.bad.push("--kind takes <kind>/<category>, one level: $a has more. e.g. --kind $k/$c; then words to narrow: bun run find ${std.text.join(extra, " ")} --kind $k/$c")
+            continue
+        }
+        if !c.is_empty() && members.all { x => x.cat.is_empty() } {
+            out.bad.push("$k has no categories: bun run find --kind $k lists all ${members.len()}; to narrow, add words: bun run find $c --kind $k")
+            continue
+        }
+        if k != said {
+            let also = unique([x.category() for x in pool if !x.cat.is_empty() && slug(x.cat) == slug(said)])
+            let note = alias_note(k)
+            let effect = if bm25.stem(said) == "effect" { " (a sound effect; a beat effect is --kind velocity, a look --kind adjust, a camera move --kind anim)" } else { "" }
+            let more = if also.is_empty() { "" } else { "; the category is --kind ${std.text.join(also, ",")}" }
+            out.read.push("--kind $said read as $k${if note.is_empty() { "" } else { " ($note)" }}$effect$more")
+        }
+        if c.is_empty() { out.tests.push(KindTest { kind: k }); continue }
+        let (cats, exact) = categories(k, c, members)
+        if cats.is_empty() {
+            let example = if members.find { x => !x.cat.is_empty() } is .Some(first) { first.category() } else { k.clone() }
+            out.bad.push("$k has no category $c. Its categories: ${category_list(members)}. e.g. --kind $example; or search the word in all of $k: bun run find $c --kind $k")
+            continue
+        }
+        if !exact { out.read.push("--kind $said/$c read as ${std.text.join(["$k/${slug(cat)}" for cat in cats], ", ")}") }
+        out.tests.push(KindTest { kind: k, cats: .Some(cats) })
+    }
+    out
+}

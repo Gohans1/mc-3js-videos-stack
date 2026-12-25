@@ -1,0 +1,221 @@
+/// The vault's sounds and a film's own, with their credits, lengths and stars.
+namespace entries
+
+priv struct Wave { path: str, kind: str = "", category: str = "", imported: bool = false }
+
+/// `/^\w[\w.-]*$/`
+priv fn is_sound_name(name: str) -> bool {
+    openfilm.is_plain(name) && name.byte(0) != '.' && name.byte(0) != '-'
+}
+
+/// The wav and ogg files under `dir` by name, in the order a sorted walk meets them. The folder
+/// gives the kind (`sfx`, `bgm`, `mc`) and the category; a wav wins over an ogg of its name.
+/// `own` is a film's folder, where Studio keeps imports in `sfx/imported/<name>/`.
+priv fn waves(dir: str, own: bool) -> Map<str, Wave> needs { std.sys.Fs } {
+    let out: Map<str, Wave> = Map.new()
+    if is_there(dir) { walk(dir, own, [], mut out) }
+    out
+}
+
+priv fn walk(dir: str, own: bool, parts: Vec<str>, mut out: Map<str, Wave>) needs { std.sys.Fs } {
+    for entry in listed(dir) {
+        let low = lower(entry.name)
+        if low.starts_with(".") || low.ends_with(".part.wav") || low.ends_with(".part.ogg") { continue }
+        let path = js.path.join(dir, entry.name)
+        if entry.kind is .Dir {
+            let next = parts.clone()
+            next.push(entry.name.clone())
+            walk(path, own, next, mut out)
+            continue
+        }
+        if !(entry.kind is .File) || !(low.ends_with(".wav") || low.ends_with(".ogg")) { continue }
+        let name = entry.name[..entry.name.len() - 4].clone()
+        if !is_sound_name(name) { continue }
+        if low.ends_with(".ogg") { if out.lookup(name) is .Some(before) { if lower(before.path).ends_with(".wav") { continue } } }
+        let folder = parts.get_cloned(0) ?? ""
+        let imported = own && parts.len() == 3 && parts[1] == "imported" && parts[2] == name && ["voice", "sfx", "bgm"].contains(folder)
+        let is_kind = is_sound(folder)
+        let from: u64 = if is_kind { 1 } else { 0 }
+        let category = std.text.join([parts[i].clone() for i in from..parts.len().max(from)], "/")
+        let wave = Wave { path, kind: if is_kind { folder.clone() } else { "" }, category, imported }
+        if imported {
+            if folder == "voice" { wave.kind = "sfx" }
+            wave.category = if folder == "voice" { "voice" } else { "imported" }
+        }
+        out.insert(name, wave)
+    }
+}
+
+/// The length ffprobe reads, for a file whose header `wav` does not know.
+priv fn probed(path: str) -> f64 needs { std.sys.Process } {
+    let cmd = std.sys.command("ffprobe")
+    cmd.args = ["-v", "error", "-select_streams", "a:0", "-show_entries", "stream=codec_name:format=duration", "-of", "json", path.clone()]
+    let said = std.sys.Process.run(cmd) catch { std.sys.IoError { .. } => return 0.0, std.sys.Nonzero { .. } => return 0.0 }
+    let v = std.json.Value.parse(said.stdout) ?? std.json.Value.Null
+    std.num.parse_f64(openfilm.text(js.json.get(v, "format"), "duration")) ?? 0.0
+}
+
+priv fn seconds(path: str) -> f64 needs { std.sys.Fs, std.sys.Process } {
+    let known = (if lower(path).ends_with(".ogg") { wav.ogg_info(path) } else { wav.info(path) }) ?? .None
+    if known is .Some(info) { info.seconds } else { probed(path) }
+}
+
+/// The folders of the vault this film may use: none, the one its settings name, or the vault's two.
+priv fn vault_dirs(p: Place, conf: std.json.Value) -> Vec<str> needs { std.sys.Fs } {
+    let set = js.json.get(conf, "soundVault")
+    if set is .Bool(false) { return [] }
+    let dirs: Vec<str> = if set is .Str(named) {
+        let dir = js.path.resolve(p.film, named)
+        if !is_under(p.film, dir) && !is_under(p.root, dir) { return [] }
+        [dir]
+    } else {
+        [js.path.resolve(p.local, "mc-sound"), js.path.resolve(p.local, "sound")]
+    }
+    [dir.clone() for dir in dirs if is_there(dir)]
+}
+
+priv fn is_under(root: str, path: str) -> bool {
+    let rest = js.path.relative(root, path)
+    !rest.is_empty() && !rest.starts_with("..") && !rest.contains(":")
+}
+
+/// One row of `SOURCES.json` over another: what Studio's library says of the sound.
+priv fn sound_entry(name: str, wave: Wave, row: std.json.Value, length: f64, source: str, file: str) -> Entry {
+    let declared = openfilm.text(row, "kind")
+    let category = openfilm.text(row, "category")
+    let licence = openfilm.text(row, "license")
+    let url = openfilm.text(row, "url")
+    let claimed = js.json.get(row, "contentId") is .Bool(true)
+    let title = openfilm.text(row, "title")
+    let o = std.json.object()
+    let words: Vec<(str, str)> = [("license", licence.clone()), ("licenseUrl", openfilm.text(row, "licenseUrl")), ("url", if lower(url).starts_with("http://") || lower(url).starts_with("https://") { url } else { "" }), ("origin", openfilm.text(row, "origin")), ("source", source.clone()), ("file", file)]
+    for pair in words { if !pair.1.is_empty() { o.push(pair.0, std.json.Value.Str { value: pair.1.clone() }) } }
+    if claimed { o.push("contentId", std.json.Value.Bool { value: true }) }
+    if member_list(row, "heard") is .Some(heard) { o.push("heard", heard) }
+    if member_list(row, "tags") is .Some(tags) { o.push("tags", tags) }
+    let notes: Vec<str> = []
+    if is_credit_licence(licence) { notes.push("credit: $licence") } else if is_code_licence(licence) { notes.push("credit the mod: $licence") }
+    if claimed { notes.push("YouTube Content ID: claimed if uploaded") }
+    let variant = js.json.number(row, "variant") ?? 0.0
+    Entry {
+        kind: if is_sound(declared) { declared } else if wave.kind.is_empty() { "sfx" } else { wave.kind.clone() }
+        id: name.clone()
+        cat: if category.is_empty() { wave.category.clone() } else { category }
+        title: if title.is_empty() { name.clone() } else { title }
+        about: openfilm.text(row, "for")
+        src: source
+        secs: .Some(js.rounded(length, 3))
+        note: std.text.join(notes, ", ")
+        family: openfilm.text(row, "family")
+        variant: if variant > 0.0 && variant.floor() == variant { variant.to_u64() } else { 0 }
+        takes: [name]
+        data: o.finish()
+    }
+}
+
+priv fn member_list(row: std.json.Value, key: str) -> Option<std.json.Value> {
+    let v = js.json.get(row, key)
+    if v.is_array() { .Some(v) } else { .None }
+}
+
+/// Every sound the caller can name: its film's own first, then the vault's.
+pub fn sounds(p: Place) -> Vec<Entry> needs { std.sys.Fs, std.sys.Process } fails { Broken } {
+    let conf = film_config(p)?
+    let rows: Map<str, std.json.Value> = Map.new()
+    let lengths: Map<str, f64> = Map.new()
+    let vault: Map<str, Wave> = Map.new()
+    for dir in vault_dirs(p, conf) {
+        if read_object(p, js.path.resolve(dir, "SOURCES.json"))? is .Object { keys, values } {
+            for i in 0..keys.len() { rows.insert(keys.get(i).clone(), values.get(i).clone()) }
+        }
+        if read_object(p, js.path.resolve(dir, "PEAKS.json"))? is .Object { keys, values } {
+            for i in 0..keys.len() { if js.json.number(values.get(i), "seconds") is .Some(s) { if s > 0.0 { lengths.insert(keys.get(i).clone(), s) } } }
+        }
+        for found in waves(dir, false).entries() { vault.insert(found.0.clone(), found.1.clone()) }
+    }
+    let nothing = std.json.object().finish()
+    let out: Vec<Entry> = []
+    let own = own_sounds(p, conf, rows, vault)?
+    let mine: Set<str> = Set.new()
+    for x in own { mine.insert(x.id.clone()); out.push(x.clone()) }
+    if js.json.get(conf, "soundSources") is .Object { keys, .. } { for i in 0..keys.len() { mine.insert(keys.get(i).clone()) } }
+    for found in vault.entries() {
+        let (name, wave) = found
+        if mine.contains(name) { continue }
+        let row = rows.lookup(name) ?? nothing
+        let told = js.json.number(row, "seconds") ?? 0.0
+        let length = if told > 0.0 { told } else { lengths.lookup(name) ?? seconds(wave.path) }
+        let source = openfilm.text(row, "source")
+        out.push(sound_entry(name, wave, row, length, if source.is_empty() { "vault" } else { source }, js.path.posix(js.path.relative(p.root, wave.path))))
+    }
+    out
+}
+
+/// The sounds in the film's sound folder and those its settings point at, by name.
+priv fn own_sounds(p: Place, conf: std.json.Value, rows: Map<str, std.json.Value>, vault: Map<str, Wave>) -> Vec<Entry>
+    needs { std.sys.Fs, std.sys.Process } fails { Broken } {
+    let folder = js.path.resolve(p.film, js.json.str(conf, "sfx") ?? "sound/sfx")
+    let nothing = std.json.object().finish()
+    let own_rows = if is_under(p.film, folder) { read_object(p, js.path.resolve(folder, "SOURCES.json"))? } else { nothing.clone() }
+    let found = if is_under(p.film, folder) { waves(folder, true) } else { Map.new() }
+    let pointed: Map<str, str> = Map.new()
+    if js.json.get(conf, "soundSources") is .Object { keys, values } {
+        for i in 0..keys.len() { if values.get(i) is .Str(path) { pointed.insert(keys.get(i).clone(), path.clone()) } }
+    }
+    let names = found.keys()
+    names.append_move(pointed.keys())
+    names = unique(names)
+    names.sort_by { (a: str, b: str) -> std.Ordering => js.text.compare(a, b) }
+    let out: Vec<Entry> = []
+    for name in names {
+        if name == "narration" { continue }
+        let wave = found.lookup(name) ?? Wave { path: "" }
+        if pointed.lookup(name) is .Some(path) { wave = Wave { path: js.path.resolve(p.film, path) } } else {
+            for ext in ["wav", "ogg"] {
+                let direct = js.path.resolve(folder, "$name.$ext")
+                if is_there(direct) { wave = Wave { path: direct }; break }
+            }
+        }
+        if !is_there(wave.path) || !is_under(p.film, wave.path) { continue }
+        let row = merged(rows.lookup(name) ?? nothing, js.json.get(own_rows, name))
+        if wave.imported {
+            let asset = read_object(p, js.path.join(js.path.parent(wave.path), ".asset.json"))?
+            if openfilm.text(row, "title").is_empty() { row = openfilm.with(row, "title", js.json.get(asset, "title")) }
+        }
+        let source = openfilm.text(js.json.get(own_rows, name), "source")
+        let x = sound_entry(name, wave, row, seconds(wave.path), source, js.path.posix(js.path.relative(p.film, wave.path)))
+        if x.text("origin").is_empty() { x.data = openfilm.with(x.data, "origin", std.json.Value.Str { value: x.origin() }) }
+        x.src = "this-film"
+        out.push(x)
+    }
+    out
+}
+
+/// The loudness over time that `PEAKS.json` keeps for a vault sound: seconds a step, then peaks.
+pub fn loudness(p: Place, x: Entry) -> Option<(f64, Vec<f64>)> needs { std.sys.Fs } fails { Broken } {
+    if x.src == "this-film" { return .None }
+    for dir in ["mc-sound", "sound"] {
+        let row = js.json.get(read_object(p, js.path.resolve(p.local, "$dir/PEAKS.json"))?, x.id)
+        let peaks = [n.as_f64() ?? 0.0 for n in openfilm.list_of(js.json.get(row, "peaks")) ?? []]
+        if !peaks.is_empty() { return .Some((js.json.number(row, "step") ?? 0.02, peaks)) }
+    }
+    .None
+}
+
+test "vault rows, folders and headers make one list, and a film's own come first" {
+    provide { std.sys.MemFs, std.sys.SystemProcess } {
+        for dir in ["C:\\r\\vault\\sound\\sfx\\foley", "C:\\r\\vault\\mc-sound\\mc\\mobs", "C:\\r\\film\\sound\\sfx\\sfx\\hits"] { std.sys.Fs.make_dir_all(dir)? }
+        let one_second = wav.sample(1, 8000, Vec.filled(8000, 100))
+        std.sys.Fs.write("C:\\r\\vault\\sound\\sfx\\foley\\door.wav", one_second)?
+        std.sys.Fs.write("C:\\r\\vault\\sound\\sfx\\foley\\door.ogg", [])?
+        std.sys.Fs.write("C:\\r\\vault\\mc-sound\\mc\\mobs\\zombie.wav", one_second)?
+        std.sys.Fs.write("C:\\r\\film\\sound\\sfx\\sfx\\hits\\thud.wav", one_second)?
+        std.sys.write_text("C:\\r\\vault\\sound\\SOURCES.json", "{\"door\":{\"title\":\"Door\",\"license\":\"CC BY 4.0\",\"source\":\"mixkit\",\"category\":\"doors\"}}")?
+        std.sys.write_text("C:\\r\\vault\\mc-sound\\PEAKS.json", "{\"zombie\":{\"seconds\":2.5,\"step\":0.02,\"peaks\":[0.1,1]}}")?
+        let p = Place { root: "C:\\r", local: "C:\\r\\vault", film: "C:\\r\\film" }
+        let all = sounds(p)?
+        assert ["${x.kind}/${x.cat}/${x.id} ${x.src} ${js.number(x.secs ?? 0.0)}" for x in all] == ["sfx/hits/thud this-film 1", "mc/mobs/zombie vault 2.5", "sfx/doors/door mixkit 1"]
+        assert all[2].note == "credit: CC BY 4.0" && all[2].licence() == "credit" && all[2].text("file") == "vault/sound/sfx/foley/door.wav"
+        assert loudness(p, all[1])? is .Some(_)
+    }
+}
