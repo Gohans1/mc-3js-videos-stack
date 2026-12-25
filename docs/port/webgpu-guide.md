@@ -208,6 +208,21 @@ export class Posterize extends ScreenEffect {
 - Tone mapping, saturation, grade, dither and SMAA are ours. `postprocessing`, `n8ao` and `three-good-godrays` have no WebGPU version, and three's `GodraysNode` starts its march in the wrong place when the camera is inside the light's box.
 - God rays use your settings from the first frame. The old library drew its own defaults until a setting changed, so a density set years ago may look about twice as strong. Lower it until the picture matches.
 
+GPU time of each step at 1920×1080 on the RTX 3060, measured with timestamp queries:
+
+| Step | ms |
+| --- | --- |
+| Small room with 4× MSAA, resolved | 0.24 |
+| Ambient occlusion, `High`, full size (gather 3.76, denoise 0.76, blend 0.08) | 4.60 |
+| SMAA, NaN scrub and contact shadow | 0.53 |
+| Bloom chain | 0.18 |
+| Fog | 0.70 |
+| Depth of field | 0.74 |
+| God rays | 0.77 |
+| Fused pass of the `photoreal` profile, then sharpening | 0.23 |
+
+Look at ambient occlusion first when a film renders slowly. Compare timings only from runs on an idle computer: the same scene measured 11.7 ms and 7.5 ms on the same day because of other jobs.
+
 Effects that keep a history (TRAA, SSGI with accumulation, `AfterImage`) break `draw(t)`: the same second would depend on the frame before. Use enough samples in one frame, or accumulate sub-frames of the same `t` as ADR 0012 does.
 
 ## Shadows once a frame
