@@ -349,6 +349,14 @@ for (const [title, cmds] of GROUPS) {
     lines.push(
       `  ${"earshot".padEnd(18)}ears, its own CLI (earshot <command> -h): which sound fits, what plays when, hits on the cuts${Bun.which("earshot") ? "" : " (not on PATH: INSTALL.md)"}; which call for what: bun run skills get core --ref sound`,
     );
+  if (title === "Code" && !film)
+    lines.push(
+      ...Object.entries({
+        "mc blood": "build, check, lint and test the Blood programs (dist\\bin\\mc.exe blood --help)",
+        "mc ledger": "what the WebGPU and Blood port does with every file (dist\\bin\\mc.exe ledger --help)",
+        "mc parity": "a command that moved to Blood beside the one it replaced (dist\\bin\\mc.exe parity --help)",
+      }).map(([k, about]) => `  ${k.padEnd(18)}${about}`),
+    );
   if (lines.length) out.push(`${out.length ? "\n" : ""}${title}`, ...lines);
 }
 const rest = Object.keys(scripts).filter((k) => !said.has(k));

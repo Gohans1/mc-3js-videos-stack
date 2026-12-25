@@ -1,0 +1,61 @@
+/// What Windows says about another process: running, when it started, how much CPU it used.
+namespace proc
+
+const QUERY_LIMITED: u32 = 4096
+const STILL_ACTIVE: u32 = 259
+/// 1970-01-01 in 100 ns ticks since 1601.
+const UNIX_EPOCH_TICKS: u64 = 116444736000000000
+
+@derive(Copy)
+pub struct Usage {
+    /// Unix milliseconds, rounded down.
+    started_at_ms: u64
+    /// Kernel and user time together.
+    cpu_ms: u64
+    /// Counts even the work too short for `cpu_ms` to see.
+    cycles: u64
+}
+
+priv fn ticks(t: FileTime) -> u64 { (t.high.to_u64() << 32) | t.low.to_u64() }
+
+/// The start time and CPU use of `pid`, or `None` when it has exited or may not be asked.
+pub fn usage(pid: u64) -> Option<Usage> needs { Kernel } {
+    if pid == 0 || pid > 4294967295 { return .None }
+    let handle = Kernel.open_process(QUERY_LIMITED, 0, pid.to_u32())
+    if handle == 0 { return .None }
+    let code: u32 = 0
+    let created = FileTime {}
+    let exited = FileTime {}
+    let kernel = FileTime {}
+    let user = FileTime {}
+    let cycles: u64 = 0
+    let alive = Kernel.exit_code(handle, mut code) != 0 && code == STILL_ACTIVE
+    let timed = Kernel.process_times(handle, mut created, mut exited, mut kernel, mut user) != 0
+    let _ = Kernel.cycle_time(handle, mut cycles)
+    let _ = Kernel.close_handle(handle)
+    if !alive || !timed { return .None }
+    .Some(Usage {
+        started_at_ms: (ticks(created) - UNIX_EPOCH_TICKS) / 10000
+        cpu_ms: (ticks(kernel) + ticks(user)) / 10000
+        cycles
+    })
+}
+
+/// Whether `pid` runs, also when it belongs to someone whose processes we may not ask about.
+pub fn alive(pid: u64) -> bool needs { std.sys.Process } {
+    if pid == 0 || pid > 4294967295 { return false }
+    try { std.sys.Process.kill(pid, 0)?; true } catch { std.os.Errno { code } => code == std.os.EPERM || code == std.os.EACCES }
+}
+
+test "this process runs, and no process has pid 0" {
+    provide { Kernel, std.sys.SystemProcess, std.sys.Clock.Live } {
+        let me = std.sys.Process.pid().to_u64()
+        let .Some(first) = usage(me) else { fail NotFound {} }
+        assert first.started_at_ms > 1700000000000
+        let .Some(second) = usage(me) else { fail NotFound {} }
+        assert second.started_at_ms == first.started_at_ms
+        assert second.cycles > first.cycles
+        assert !alive(0)
+        assert !alive(4294967295)
+    }
+}

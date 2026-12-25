@@ -1,0 +1,245 @@
+path	disposition	state	note
+.claude/skills/gohans-3js-videos-skills/references/gohans-3js-videos-minecraft.md	minecraft	done	how to make Minecraft films
+docs/port/ledger/minecraft.tsv	data	done	
+packages/blood-studio/tools/pictures/stage/minecraft.ts	minecraft	done	draws catalogue pictures of blocks and items
+packages/blood-studio/tools/pictures/stage/mob.ts	minecraft	done	draws catalogue pictures of mobs
+packages/blood-studio/tools/pictures/stage/toon-face.ts	minecraft	done	draws catalogue pictures of toon faces
+packages/film-kit-demo/.gitignore	minecraft	done	a demo film with the Minecraft player (mc-actor, mc-assets)
+packages/film-kit-demo/faces.html	minecraft	done	a demo film with the Minecraft player (mc-actor, mc-assets)
+packages/film-kit-demo/faces.ts	minecraft	done	a demo film with the Minecraft player (mc-actor, mc-assets)
+packages/film-kit-demo/film/dig.ts	minecraft	done	a demo film with the Minecraft player (mc-actor, mc-assets)
+packages/film-kit-demo/film/extra.ts	minecraft	done	a demo film with the Minecraft player (mc-actor, mc-assets)
+packages/film-kit-demo/film/life.ts	minecraft	done	a demo film with the Minecraft player (mc-actor, mc-assets)
+packages/film-kit-demo/index.html	minecraft	done	a demo film with the Minecraft player (mc-actor, mc-assets)
+packages/film-kit-demo/main.ts	minecraft	done	a demo film with the Minecraft player (mc-actor, mc-assets)
+packages/film-kit-demo/package.json	minecraft	done	a demo film with the Minecraft player (mc-actor, mc-assets)
+packages/film-kit-demo/setup.ts	minecraft	done	a demo film with the Minecraft player (mc-actor, mc-assets)
+packages/film-kit-demo/vite.config.ts	minecraft	done	a demo film with the Minecraft player (mc-actor, mc-assets)
+packages/film-kit/src/mcmotion.ts	minecraft	done	the game's walk, jump and fall numbers
+packages/film-kit/test/mcmotion.test.ts	minecraft	done	tests mcmotion.ts
+packages/live-studio/app/objects/ExpressionLibrary.tsx	minecraft	done	the panel of toon faces for the Minecraft player
+packages/live-studio/app/objects/ExpressionPreview.tsx	minecraft	done	the preview of a toon face
+packages/live-studio/app/objects/expression-library.ts	minecraft	done	the list of toon faces
+packages/live-studio/app/objects/path.ts	minecraft	done	the walk path of a placed Minecraft object
+packages/live-studio/app/objects/placed-data.ts	minecraft	done	placed.json: blocks, items and mobs put in a film
+packages/live-studio/render/asset-preview.ts	minecraft	done	draws previews of blocks, items and mobs
+packages/live-studio/src/asset-preview-overlay.mjs	minecraft	done	labels on previews of blocks, items and mobs
+packages/live-studio/src/asset-preview-pure.mjs	minecraft	done	layout of previews of blocks, items and mobs
+packages/live-studio/src/asset-preview-spec.mjs	minecraft	done	which blocks, items and mobs a preview shows
+packages/live-studio/test/asset-preview.test.mjs	minecraft	done	tests the previews of blocks, items and mobs
+packages/mc-actor/assets/CREDITS_CC_BY.txt	minecraft	done	mc-actor: the Minecraft player, mobs and what they carry
+packages/mc-actor/assets/player.glb	minecraft	done	mc-actor: the Minecraft player, mobs and what they carry
+packages/mc-actor/package.json	minecraft	done	mc-actor: the Minecraft player, mobs and what they carry
+packages/mc-actor/src/bakes-cache.test.ts	minecraft	done	mc-actor: the Minecraft player, mobs and what they carry
+packages/mc-actor/src/carry.ts	minecraft	done	mc-actor: the Minecraft player, mobs and what they carry
+packages/mc-actor/src/checks.ts	minecraft	done	mc-actor: the Minecraft player, mobs and what they carry
+packages/mc-actor/src/clips.ts	minecraft	done	mc-actor: the Minecraft player, mobs and what they carry
+packages/mc-actor/src/ease.test.ts	minecraft	done	mc-actor: the Minecraft player, mobs and what they carry
+packages/mc-actor/src/ease.ts	minecraft	done	mc-actor: the Minecraft player, mobs and what they carry
+packages/mc-actor/src/equipment.ts	minecraft	done	mc-actor: the Minecraft player, mobs and what they carry
+packages/mc-actor/src/feet.ts	minecraft	done	mc-actor: the Minecraft player, mobs and what they carry
+packages/mc-actor/src/keys.test.ts	minecraft	done	mc-actor: the Minecraft player, mobs and what they carry
+packages/mc-actor/src/keys.ts	minecraft	done	mc-actor: the Minecraft player, mobs and what they carry
+packages/mc-actor/src/matrices.ts	minecraft	done	mc-actor: the Minecraft player, mobs and what they carry
+packages/mc-actor/src/mob.ts	minecraft	done	mc-actor: the Minecraft player, mobs and what they carry
+packages/mc-actor/src/mocap.ts	minecraft	done	mc-actor: the Minecraft player, mobs and what they carry
+packages/mc-actor/src/perform-ease.test.ts	minecraft	done	mc-actor: the Minecraft player, mobs and what they carry
+packages/mc-actor/src/perform.ts	minecraft	done	mc-actor: the Minecraft player, mobs and what they carry
+packages/mc-actor/src/player.ts	minecraft	done	mc-actor: the Minecraft player, mobs and what they carry
+packages/mc-actor/src/skin-paint.ts	minecraft	done	mc-actor: the Minecraft player, mobs and what they carry
+packages/mc-actor/src/toon-catalog.ts	minecraft	done	mc-actor: the Minecraft player, mobs and what they carry
+packages/mc-actor/src/toon-expressions.ts	minecraft	done	mc-actor: the Minecraft player, mobs and what they carry
+packages/mc-actor/src/toon-face.ts	minecraft	done	mc-actor: the Minecraft player, mobs and what they carry
+packages/mc-actor/src/toon-geom.ts	minecraft	done	mc-actor: the Minecraft player, mobs and what they carry
+packages/mc-actor/src/toon-shapes.ts	minecraft	done	mc-actor: the Minecraft player, mobs and what they carry
+packages/mc-actor/src/toon-timeline.ts	minecraft	done	mc-actor: the Minecraft player, mobs and what they carry
+packages/mc-actor/src/toon-types.ts	minecraft	done	mc-actor: the Minecraft player, mobs and what they carry
+packages/mc-actor/test/clip-retry.test.ts	minecraft	done	mc-actor: the Minecraft player, mobs and what they carry
+packages/mc-actor/test/mob-lifecycle.test.ts	minecraft	done	mc-actor: the Minecraft player, mobs and what they carry
+packages/mc-actor/test/mouth.test.ts	minecraft	done	mc-actor: the Minecraft player, mobs and what they carry
+packages/mc-actor/test/player-dispose.test.ts	minecraft	done	mc-actor: the Minecraft player, mobs and what they carry
+packages/mc-actor/test/player-ik-scale.test.ts	minecraft	done	mc-actor: the Minecraft player, mobs and what they carry
+packages/mc-actor/test/player-rig.test.ts	minecraft	done	mc-actor: the Minecraft player, mobs and what they carry
+packages/mc-actor/test/skin-paint.test.ts	minecraft	done	mc-actor: the Minecraft player, mobs and what they carry
+packages/mc-actor/test/toon-catalog.test.ts	minecraft	done	mc-actor: the Minecraft player, mobs and what they carry
+packages/mc-actor/test/toon-face.test.ts	minecraft	done	mc-actor: the Minecraft player, mobs and what they carry
+packages/mc-actor/test/toon-timeline.test.ts	minecraft	done	mc-actor: the Minecraft player, mobs and what they carry
+packages/mc-actor/test/vram-wave10-mob.test.ts	minecraft	done	mc-actor: the Minecraft player, mobs and what they carry
+packages/mc-actor/test/vram-wave11-mob.test.ts	minecraft	done	mc-actor: the Minecraft player, mobs and what they carry
+packages/mc-actor/test/vram-wave12-mc-actor.test.ts	minecraft	done	mc-actor: the Minecraft player, mobs and what they carry
+packages/mc-actor/test/ws2-toon-face.test.ts	minecraft	done	mc-actor: the Minecraft player, mobs and what they carry
+packages/mc-assets/mobs.ts	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/pack/assets/gohans/blockstates/book_pulled.json	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/pack/assets/gohans/blockstates/cctv_camera.json	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/pack/assets/gohans/blockstates/cctv_dome.json	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/pack/assets/gohans/blockstates/cctv_mount.json	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/pack/assets/gohans/blockstates/chest_minecart.json	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/pack/assets/gohans/blockstates/computer.json	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/pack/assets/gohans/blockstates/computer_beige.json	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/pack/assets/gohans/blockstates/computer_beige_keys.json	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/pack/assets/gohans/blockstates/computer_black.json	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/pack/assets/gohans/blockstates/computer_black_keys.json	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/pack/assets/gohans/blockstates/computer_keys.json	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/pack/assets/gohans/blockstates/computer_steel.json	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/pack/assets/gohans/blockstates/computer_steel_keys.json	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/pack/assets/gohans/blockstates/file_cabinet.json	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/pack/assets/gohans/blockstates/file_drawer.json	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/pack/assets/gohans/blockstates/folder_0.json	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/pack/assets/gohans/blockstates/folder_1.json	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/pack/assets/gohans/blockstates/folder_2.json	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/pack/assets/gohans/blockstates/iron_bed.json	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/pack/assets/gohans/blockstates/paper_scrap.json	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/pack/assets/gohans/blockstates/sheet.json	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/pack/assets/gohans/blockstates/submit_slot.json	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/pack/assets/gohans/blockstates/trace_printer.json	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/pack/assets/gohans/blockstates/trapped_chest.json	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/pack/assets/gohans/blockstates/trapped_chest_lid.json	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/pack/assets/gohans/models/block/book_pulled.json	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/pack/assets/gohans/models/block/cctv_camera.json	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/pack/assets/gohans/models/block/cctv_dome.json	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/pack/assets/gohans/models/block/cctv_mount.json	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/pack/assets/gohans/models/block/chest_minecart.json	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/pack/assets/gohans/models/block/computer.json	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/pack/assets/gohans/models/block/computer_beige.json	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/pack/assets/gohans/models/block/computer_beige_keys.json	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/pack/assets/gohans/models/block/computer_black.json	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/pack/assets/gohans/models/block/computer_black_keys.json	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/pack/assets/gohans/models/block/computer_keys.json	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/pack/assets/gohans/models/block/computer_steel.json	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/pack/assets/gohans/models/block/computer_steel_keys.json	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/pack/assets/gohans/models/block/file_cabinet.json	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/pack/assets/gohans/models/block/file_drawer.json	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/pack/assets/gohans/models/block/folder_0.json	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/pack/assets/gohans/models/block/folder_1.json	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/pack/assets/gohans/models/block/folder_2.json	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/pack/assets/gohans/models/block/iron_bed.json	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/pack/assets/gohans/models/block/paper_scrap.json	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/pack/assets/gohans/models/block/sheet.json	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/pack/assets/gohans/models/block/submit_slot.json	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/pack/assets/gohans/models/block/trace_printer.json	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/pack/assets/gohans/models/block/trapped_chest.json	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/pack/assets/gohans/models/block/trapped_chest_lid.json	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/package.json	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/pick.mjs	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/pick.py	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/src/block-hardness.ts	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/src/bounds.ts	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/src/catalog.ts	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/src/entity-effects.ts	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/src/environment.ts	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/src/first-person.ts	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/src/gamefont.ts	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/src/ink.ts	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/src/mining.ts	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/src/model-bounds.ts	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/src/model.ts	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/src/pack.ts	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/src/particle-light.ts	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/src/particle-motion.ts	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/src/particle-recipes.ts	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/src/particles.ts	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/src/picks-manifest.ts	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/src/placed-math.ts	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/src/placed.ts	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/src/recipes.ts	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/src/scene-assets.ts	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/src/screen-effects.ts	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/src/screen.ts	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/src/sky.ts	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/src/variants.ts	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/src/weather.ts	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/src/world.ts	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/test/bounds-and-pick.test.ts	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/test/entity-effects.test.ts	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/test/environment.test.ts	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/test/first-person.test.ts	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/test/mining.test.ts	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/test/model.test.ts	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/test/particle-light.test.ts	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/test/particles.test.ts	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/test/placed-lifecycle.test.ts	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/test/placed.test.ts	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/test/recipes.test.ts	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/test/screen-effects.test.ts	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/test/sky.test.ts	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/test/vanilla-data.ts	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/test/vram-wave10-mc.test.ts	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/test/vram-wave11-mc.test.ts	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/test/vram-wave8-mc.test.ts	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/test/vram-wave9-mc.test.ts	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/test/weather.test.ts	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/test/ws2-fixes.test.ts	minecraft	done	mc-assets: blocks, items and packs of the game
+packages/mc-assets/vendor.mjs	minecraft	done	mc-assets: blocks, items and packs of the game
+scripts/build_mc_sound_vault.mjs	minecraft	done	builds the vault of game sounds
+scripts/compute_mc_peaks.py	minecraft	done	measures the peaks of game sounds
+scripts/evals/lessons/lessons/mobs.md	minecraft	done	the lesson about mobs
+scripts/link.ts	minecraft	done	links the game files into a film
+scripts/mc-sound-packs.json	minecraft	done	where the packs of game sounds come from
+scripts/mc/slim_jar.mjs	minecraft	done	a script for game assets
+scripts/search/face-preview-page.ts	minecraft	done	the page that draws toon faces for the search
+scripts/search/face-preview.ts	minecraft	done	pictures of toon faces for the search
+scripts/search/faces.ts	minecraft	done	the search over toon faces
+scripts/search/recipes.ts	minecraft	done	the search over crafting recipes
+scripts/search/vanilla-effects.ts	minecraft	done	the search over the game's own effects
+scripts/test/film-template-live-mocap.test.ts	minecraft	done	tests mc-actor/src/perform.ts, templates/film/src/mocap-moves.ts
+scripts/test/film-template-zack.test.ts	minecraft	done	tests templates/film/src/float-valve-motion.ts, templates/film/src/timeline/timing.json
+scripts/test/find-face.test.ts	minecraft	done	tests the search over toon faces
+scripts/test/find-vanilla.test.ts	minecraft	done	tests mc-assets/src/particles.ts
+scripts/test/mc-catalog.test.ts	minecraft	done	tests mc-assets/src/catalog.ts
+scripts/test/mc-check.test.mjs	minecraft	done	tests the film check on placed blocks and mobs
+scripts/test/mc-find.test.ts	minecraft	done	tests the search over blocks, items and mobs
+scripts/test/mc-pick.test.mjs	minecraft	done	tests picking a block, item or mob
+scripts/test/mc-sound-vault.test.mjs	minecraft	done	tests scripts/build_mc_sound_vault.mjs
+scripts/vault-assets.json	minecraft	done	the list of game archives in the vault
+templates/film/.gitignore	minecraft	done	the Minecraft film template; new films use templates/real-film
+templates/film/assets/public/demo/flow-path.html	minecraft	done	the Minecraft film template; new films use templates/real-film
+templates/film/assets/public/demo/weather-marker.nbt	minecraft	done	the Minecraft film template; new films use templates/real-film
+templates/film/lab/bake-physics.ts	minecraft	done	the Minecraft film template; new films use templates/real-film
+templates/film/lab/clip.ts	minecraft	done	the Minecraft film template; new films use templates/real-film
+templates/film/lab/continuity.ts	minecraft	done	the Minecraft film template; new films use templates/real-film
+templates/film/lab/dispose.ts	minecraft	done	the Minecraft film template; new films use templates/real-film
+templates/film/lab/instrument.ts	minecraft	done	the Minecraft film template; new films use templates/real-film
+templates/film/lab/marker-lantern-edit.json	minecraft	done	the Minecraft film template; new films use templates/real-film
+templates/film/lab/minecraft.ts	minecraft	done	the Minecraft film template; new films use templates/real-film
+templates/film/lab/mocap.ts	minecraft	done	the Minecraft film template; new films use templates/real-film
+templates/film/lab/physics-track.json	minecraft	done	the Minecraft film template; new films use templates/real-film
+templates/film/lab/physics.ts	minecraft	done	the Minecraft film template; new films use templates/real-film
+templates/film/lab/recipes.ts	minecraft	done	the Minecraft film template; new films use templates/real-film
+templates/film/lab/showcase.ts	minecraft	done	the Minecraft film template; new films use templates/real-film
+templates/film/lab/stage.ts	minecraft	done	the Minecraft film template; new films use templates/real-film
+templates/film/lab/surfaces.ts	minecraft	done	the Minecraft film template; new films use templates/real-film
+templates/film/lessons/.gitkeep	minecraft	done	the Minecraft film template; new films use templates/real-film
+templates/film/pack/picks.json	minecraft	done	the Minecraft film template; new films use templates/real-film
+templates/film/package.json	minecraft	done	the Minecraft film template; new films use templates/real-film
+templates/film/sound.py	minecraft	done	the Minecraft film template; new films use templates/real-film
+templates/film/sound/sfx/SOURCES.json	minecraft	done	the Minecraft film template; new films use templates/real-film
+templates/film/sound/sfx/demo-meadow.ogg	minecraft	done	the Minecraft film template; new films use templates/real-film
+templates/film/src/edit.json	minecraft	done	the Minecraft film template; new films use templates/real-film
+templates/film/src/edit.ts	minecraft	done	the Minecraft film template; new films use templates/real-film
+templates/film/src/float-valve-motion.ts	minecraft	done	the Minecraft film template; new films use templates/real-film
+templates/film/src/float-valve.ts	minecraft	done	the Minecraft film template; new films use templates/real-film
+templates/film/src/lookdev.ts	minecraft	done	the Minecraft film template; new films use templates/real-film
+templates/film/src/mocap-moves.ts	minecraft	done	the Minecraft film template; new films use templates/real-film
+templates/film/src/scene.ts	minecraft	done	the Minecraft film template; new films use templates/real-film
+templates/film/src/steve.ts	minecraft	done	the Minecraft film template; new films use templates/real-film
+templates/film/src/timeline/adjust.json	minecraft	done	the Minecraft film template; new films use templates/real-film
+templates/film/src/timeline/audio.json	minecraft	done	the Minecraft film template; new films use templates/real-film
+templates/film/src/timeline/cam.json	minecraft	done	the Minecraft film template; new films use templates/real-film
+templates/film/src/timeline/face.json	minecraft	done	the Minecraft film template; new films use templates/real-film
+templates/film/src/timeline/fx.json	minecraft	done	the Minecraft film template; new films use templates/real-film
+templates/film/src/timeline/lights.json	minecraft	done	the Minecraft film template; new films use templates/real-film
+templates/film/src/timeline/mouth.json	minecraft	done	the Minecraft film template; new films use templates/real-film
+templates/film/src/timeline/placed.json	minecraft	done	the Minecraft film template; new films use templates/real-film
+templates/film/src/timeline/props.json	minecraft	done	the Minecraft film template; new films use templates/real-film
+templates/film/src/timeline/shots.json	minecraft	done	the Minecraft film template; new films use templates/real-film
+templates/film/src/timeline/steve.json	minecraft	done	the Minecraft film template; new films use templates/real-film
+templates/film/src/timeline/text.json	minecraft	done	the Minecraft film template; new films use templates/real-film
+templates/film/src/timeline/timing.json	minecraft	done	the Minecraft film template; new films use templates/real-film
+templates/film/src/world.ts	minecraft	done	the Minecraft film template; new films use templates/real-film
+templates/film/tsconfig.json	minecraft	done	the Minecraft film template; new films use templates/real-film
+templates/film/voice/float-valve-mix.wav	minecraft	done	the Minecraft film template; new films use templates/real-film
+templates/film/voice/takes/float-valve-alex.mp3	minecraft	done	the Minecraft film template; new films use templates/real-film
+templates/film/voice/takes/float-valve-alex.mp3.mouth.json	minecraft	done	the Minecraft film template; new films use templates/real-film
+templates/film/voice/takes/float-valve-alex.mp3.words.json	minecraft	done	the Minecraft film template; new films use templates/real-film
+templates/film/voice/takes/float-valve-narrator.mp3	minecraft	done	the Minecraft film template; new films use templates/real-film
+templates/film/voice/takes/float-valve-narrator.mp3.words.json	minecraft	done	the Minecraft film template; new films use templates/real-film

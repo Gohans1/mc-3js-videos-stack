@@ -1,0 +1,200 @@
+namespace files
+
+/// `~/packages/live-studio/src/safe-fs.mjs`, seen from the repo root the tests run in.
+const JS_LOCK: str = "packages/live-studio/src/safe-fs.mjs"
+
+@derive(Copy)
+priv struct Boom {}
+
+const DEAD: str = "{\"pid\":99999999,\"token\":\"dead\"}"
+
+priv fn js_command(code: str) -> std.sys.Command {
+    proc.inherit("bun", ["-e", "const fs = require('node:fs'); const s = await import('./$JS_LOCK'); $code"])
+}
+
+priv fn js_run(code: str) -> std.sys.Output needs { std.sys.Process } fails { std.sys.IoError } {
+    let cmd = js_command(code)
+    cmd.stdout = .Capture
+    cmd.stderr = .Capture
+    std.sys.Process.run_status(cmd)?
+}
+
+test "a lock's name is the JavaScript one, long and strange names included" {
+    provide { std.sys.Host } {
+        let names: Vec<str> = ["cam.json", "é 🎬 x.json", "${"timeline_segment_".repeat(6)}.json", "a b.json"]
+        for name in names {
+            let out = js_run("process.stdout.write(s.lockPathFor(${std.json.encode("C:/x/$name")}))")?
+            assert out.stdout == lock_path("C:/x/$name")?
+        }
+        assert js.path.name(lock_path("C:/x/${"timeline_segment_".repeat(6)}.json")?).len() <= 60
+    }
+}
+
+test "the lock is there while the body runs and gone after, also when it fails" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("files-lock-")?
+        defer dir.close_quiet()
+        let target = "${dir.path()}/cam.json"
+        let lock = lock_path(target)?
+        assert with_lock(target, Patience {}, { => std.sys.Fs.exists(lock)? })?
+        assert !std.sys.Fs.exists(lock)?
+        let failed = try { with_lock(target, Patience {}, { => fail Boom {} })?; false } catch { Boom {} => true, _ => ? }
+        assert failed
+        assert !std.sys.Fs.exists(lock)?
+    }
+}
+
+test "a dead program's lock is taken over, a living one's is waited for" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("files-lock-")?
+        defer dir.close_quiet()
+        let target = "${dir.path()}/cam.json"
+        let lock = lock_path(target)?
+        std.sys.write_text(lock, "{\"pid\":99999999,\"token\":\"dead\"}")?
+        assert with_lock(target, Patience { timeout_ms: 500, quiet: true }, { => 7u64 })? == 7
+        let me = std.sys.Process.pid()
+        std.sys.write_text(lock, "{\"pid\":$me,\"token\":\"other\"}")?
+        let text = try { with_lock(target, Patience { timeout_ms: 60, quiet: true }, { => "ran" })? } catch {
+            Busy { lock, waited_ms, pid } => Busy { lock: lock.clone(), waited_ms, pid }.text(),
+            _ => ?,
+        }
+        assert text == "Timed out after 60ms waiting for lock $lock (held by pid $me)"
+    }
+}
+
+test "a waiter that saw a stale lock leaves the lock another one took since" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("files-lock-")?
+        defer dir.close_quiet()
+        let target = "${dir.path()}/cam.json"
+        let lock = lock_path(target)?
+        let mine = "{\"pid\":${std.sys.Process.pid()},\"token\":\"first\"}"
+        std.sys.write_text(lock, mine)?
+        assert !take_over(lock, "second", Patience {})?
+        assert std.sys.Fs.read_text(lock)? == mine
+        std.sys.write_text(lock, DEAD)?
+        std.sys.write_text(guard_of(lock, DEAD, 0), mine)?
+        assert !take_over(lock, "second", Patience {})?
+        assert std.sys.Fs.exists(lock)?
+        std.sys.write_text(guard_of(lock, DEAD, 0), DEAD)?
+        std.sys.write_text(guard_of(lock, DEAD, 1), mine)?
+        assert !take_over(lock, "second", Patience {})?
+        assert std.sys.Fs.list(dir.path())?.len() == 3
+        std.sys.write_text(guard_of(lock, DEAD, 1), DEAD)?
+        std.sys.write_text(guard_of(lock, "an older lock", 0), DEAD)?
+        std.sys.write_text(guard_of(lock, "an older lock", 1), mine)?
+        assert with_lock(target, Patience { timeout_ms: 500, quiet: true }, { => 7u64 })? == 7
+        let left: Vec<str> = [entry.name.clone() for entry in std.sys.Fs.list(dir.path())?]
+        assert left == [js.path.name(guard_of(lock, "an older lock", 1))]
+    }
+}
+
+test "a stale lock that cannot be deleted is waited for and no longer" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("files-lock-")?
+        defer dir.close_quiet()
+        let target = "${dir.path()}/cam.json"
+        let lock = lock_path(target)?
+        std.sys.write_text(lock, "{\"pid\":99999999,\"token\":\"dead\"}")?
+        // Windows deletes no file while another program has it open without sharing it.
+        let hold = "$$f = [IO.File]::Open('$lock', 'Open', 'Read', 'Read'); 'open'; Start-Sleep 60"
+        let cmd = proc.inherit("powershell", ["-NoProfile", "-Command", hold])
+        cmd.stdout = .Capture
+        let holder = std.sys.spawn_io(cmd, std.sys.SpawnOptions { stdin: .Null, stdout: .Capture, stderr: .Inherit, own_group: true, reset_sigpipe: false })?
+        let said = std.bytes.Bytes.new()
+        let _ = holder.read_stdout_some(mut said) ?? 0
+        let answer = try { with_lock(target, Patience { timeout_ms: 300, quiet: true }, { => "ran" })? } catch {
+            Busy { lock, waited_ms, pid } => Busy { lock: lock.clone(), waited_ms, pid }.text(),
+            std.sys.IoError { kind, .. } => "$kind",
+        }
+        holder.abort()
+        assert answer == "Timed out after 300ms waiting for lock $lock (held by pid 99999999)"
+    }
+}
+
+test "a lock another program took meanwhile is not removed" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("files-lock-")?
+        defer dir.close_quiet()
+        let target = "${dir.path()}/cam.json"
+        let lock = lock_path(target)?
+        for foreign in ["", "{\"pid\":1,\"token\":\"other-holder\"}"] {
+            with_lock(target, Patience { quiet: true }, { => std.sys.write_text(lock, foreign)? })?
+            assert std.sys.Fs.read_text(lock)? == foreign
+            std.sys.Fs.remove(lock)?
+        }
+    }
+}
+
+test "JavaScript waits for our lock and names its holder" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("files-lock-")?
+        defer dir.close_quiet()
+        let target = "${dir.path()}/cam.json"
+        let code = "try { s.withFileLockSync(${std.json.encode(target)}, () => 1, { timeoutMs: 60, quiet: true }); console.log('took it') } catch (e) { console.log(e.code, e.owner.pid, e.owner.target) }"
+        let held = with_lock(target, Patience {}, { => js_run(code)? })?
+        assert held.stdout.trim() == "LOCK_TIMEOUT ${std.sys.Process.pid()} cam.json"
+        assert js_run(code)?.stdout.trim() == "took it"
+    }
+}
+
+test "adding to one file from Blood and JavaScript together loses nothing" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("files-lock-")?
+        defer dir.close_quiet()
+        let target = "${dir.path()}/count.txt"
+        std.sys.write_text(target, "0")?
+        let path = std.json.encode(target)
+        let adding = "for (let i = 0; i < 40; i++) s.withFileLockSync($path, () => s.atomicWriteSync($path, String(Number(fs.readFileSync($path, 'utf8')) + 1)));"
+        let cmd = js_command("console.log('go'); $adding")
+        cmd.stdout = .Capture
+        let other = std.sys.spawn_io(cmd, std.sys.SpawnOptions { stdin: .Null, stdout: .Capture, stderr: .Inherit, own_group: false, reset_sigpipe: false })?
+        let said = std.bytes.Bytes.new()
+        let _ = other.read_stdout_some(mut said) ?? 0
+        let failed = try {
+            for _ in 0..40 {
+                with_lock(target, Patience {}, { => write(target, "${std.num.parse_u64(read(target)?)? + 1}")? })?
+            }
+            false
+        } catch { Busy { .. } | std.sys.IoError { .. } | std.Malformed { .. } | std.Overflow { .. } => true }
+        let ended = other.close()?
+        assert !failed
+        assert ended.status == .Code(0)
+        assert read(target)? == "80"
+    }
+}
+
+const ROUNDS: u64 = 40
+const ROUND_MS: i64 = 80
+
+/// Every round starts from the lock of a dead program, which all six waiters want to take over, and
+/// every second one from the guard of another that died removing it.
+test "a stale lock taken over by Blood and JavaScript at once loses nothing" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("files-lock-")?
+        defer dir.close_quiet()
+        for i in 0..ROUNDS {
+            std.sys.write_text("${dir.path()}/$i", "0")?
+            let lock = lock_path("${dir.path()}/$i")?
+            std.sys.write_text(lock, DEAD)?
+            if i % 2 == 1 { std.sys.write_text(guard_of(lock, DEAD, 0), DEAD)? }
+        }
+        let start = std.sys.Clock.wall().ns / 1000000 + 1500
+        let adding = "for (let i = 0; i < $ROUNDS; i++) { const p = ${std.json.encode(dir.path())} + '/' + i; while (Date.now() < $start + i * $ROUND_MS); s.withFileLockSync(p, () => s.atomicWriteSync(p, String(Number(fs.readFileSync(p, 'utf8')) + 1))); }"
+        let five = "const all = await Promise.all([1, 2, 3, 4, 5].map(() => Bun.spawn(['bun', '-e', ${std.json.encode(js_command(adding).args[1])}], { stdio: ['ignore', 'ignore', 'inherit'] }).exited)); process.exit(Math.max(...all))"
+        let others = std.sys.spawn_io(js_command(five), std.sys.SpawnOptions { stdin: .Null, stdout: .Null, stderr: .Inherit, own_group: true, reset_sigpipe: false })?
+        let failed: Option<()> = try {
+            for i in 0..ROUNDS {
+                while std.sys.Clock.wall().ns / 1000000 < start + i.to_i64() * ROUND_MS {}
+                let path = "${dir.path()}/$i"
+                with_lock(path, Patience {}, { => write(path, "${std.num.parse_u64(read(path)?)? + 1}")? })?
+            }
+            .None
+        } catch { Busy { .. } | std.sys.IoError { .. } | std.Malformed { .. } | std.Overflow { .. } => .Some(()) }
+        assert others.close()?.status == .Code(0)
+        assert failed is .None
+        let counts: Vec<str> = [read("${dir.path()}/$i")? for i in 0..ROUNDS]
+        assert counts == ["6" for _i in 0..ROUNDS]
+        assert std.sys.Fs.list(dir.path())?.len() == ROUNDS
+    }
+}

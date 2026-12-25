@@ -1,0 +1,10 @@
+/// `mc skills`: prints the guides that ship with this checkout.
+Package {
+    name: "skills"
+    entry: "skills.main"
+    deps: [
+        Dep { name: "args", source: .Path { path: "../../lib/args" } },
+        Dep { name: "js", source: .Path { path: "../../lib/js" } },
+        Dep { name: "repo", source: .Path { path: "../../lib/repo" } },
+    ]
+}

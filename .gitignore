@@ -19,5 +19,9 @@ __pycache__/
 
 /films/
 /logs/
+
+# Blood stores, fetched packages and built programs
+.blood/
+/dist/
 *.bun-build
 

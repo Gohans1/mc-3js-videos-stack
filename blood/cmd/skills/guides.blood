@@ -1,0 +1,76 @@
+/// The guides under `skill-data` and the agent skills under `.claude/skills`.
+namespace skills
+
+priv struct Skill {
+    name: str
+    text: str
+    description: str
+    hidden: bool
+}
+
+priv struct Shelf {
+    root: str
+    data: str
+    agent: str
+    /// Names in order, each a folder with a SKILL.md.
+    guides: Vec<str>
+    agent_skills: Vec<str>
+}
+
+priv fn read(path: str) -> str needs { std.sys.Fs } fails { args.Halt } {
+    let bytes = try { std.sys.Fs.read(path)? } catch { std.sys.IoError { kind, .. } => fail wrong("cannot read $path: $kind") }
+    std.text.from_utf8_lossy(bytes)
+}
+
+priv fn is_there(path: str) -> bool needs { std.sys.Fs } {
+    try { std.sys.Fs.exists(path)? } catch { std.sys.IoError { .. } => false }
+}
+
+/// Whether `path` is there; a folder that hides the answer stops the command.
+priv fn is_surely_there(path: str) -> bool needs { std.sys.Fs } fails { args.Halt } {
+    try { std.sys.Fs.exists(path)? } catch { std.sys.IoError { kind, .. } => fail wrong("cannot read $path: $kind") }
+}
+
+priv fn entries_of(dir: str) -> Vec<std.sys.DirEntry> needs { std.sys.Fs } fails { args.Halt } {
+    try { std.sys.Fs.list(dir)? } catch { std.sys.IoError { kind, .. } => fail wrong("cannot read $dir: $kind") }
+}
+
+priv fn skill_folders(dir: str) -> Vec<str> needs { std.sys.Fs } fails { args.Halt } {
+    let out: Vec<str> = []
+    for entry in entries_of(dir)? {
+        if entry.kind is .File { continue }
+        if is_surely_there(js.path.resolve(dir, "${entry.name}/SKILL.md"))? { out.push(entry.name.clone()) }
+    }
+    out.sort()
+    out
+}
+
+priv fn shelf(root: str) -> Shelf needs { std.sys.Fs } fails { args.Halt } {
+    let data = js.path.resolve(root, "skill-data")
+    let agent = js.path.resolve(root, ".claude/skills")
+    let guides = skill_folders(data)?
+    let agent_skills = if is_surely_there(agent)? { skill_folders(agent)? } else { [] }
+    Shelf { root: root.clone(), data, agent, guides, agent_skills }
+}
+
+priv fn about(dir: str, name: str) -> Skill needs { std.sys.Fs } fails { args.Halt } {
+    let text = read(js.path.resolve(dir, "$name/SKILL.md"))?
+    let front = front_matter(text)
+    Skill { name: name.clone(), text, description: yaml_value(front, "description"), hidden: yaml_value(front, "hidden") == "true" }
+}
+
+priv fn collect(dir: str, prefix: str, mut out: Vec<str>) needs { std.sys.Fs } fails { args.Halt } {
+    for entry in entries_of(js.path.resolve(dir, prefix))? {
+        let path = if prefix.is_empty() { entry.name.clone() } else { "$prefix/${entry.name}" }
+        if entry.kind is .Dir { collect(dir, path, mut out)? }
+        if entry.kind is .File && entry.name != "SKILL.md" { out.push(path) }
+    }
+}
+
+/// Every file of a guide beside its SKILL.md, as `references/sound.md`.
+priv fn references(data: str, name: str) -> Vec<str> needs { std.sys.Fs } fails { args.Halt } {
+    let out: Vec<str> = []
+    collect(js.path.resolve(data, name), "", mut out)?
+    out.sort()
+    out
+}

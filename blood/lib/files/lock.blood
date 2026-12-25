@@ -1,0 +1,176 @@
+/// The lock beside a file that several programs edit: `.<name>.lock`, holding who has it. The
+/// JavaScript tools (`withFileLock` in `safe-fs.mjs`) take the same file, so one waits for the other.
+namespace files
+
+/// Removing a stale lock takes a moment; a guard this old was left by a program that died there.
+const GUARD_STALE_MS: u64 = 15000
+
+pub struct Busy {
+    lock: str
+    waited_ms: u64
+    /// The program that has it, when its file says.
+    pid: Option<u64>
+}
+
+pub fn Busy.text(b: Busy) -> str {
+    let holder = if b.pid is .Some(pid) { " (held by pid $pid)" } else { "" }
+    "Timed out after ${b.waited_ms}ms waiting for lock ${b.lock}$holder"
+}
+
+@derive(Copy)
+pub struct Patience {
+    timeout_ms: u64 = 10000
+    /// A lock this old is taken over even from a living program.
+    stale_ms: u64 = 30000
+    /// How long a lock whose text cannot be read is given to be written.
+    unreadable_ms: u64 = 500
+    quiet: bool = false
+}
+
+@derive(std.Json)
+priv struct Owner { pid: u64, @std.Json(rename: "startedAt") started_at: str, host: str, target: str, token: str }
+
+/// What a lock file says, each part only when it is there and has the right type.
+priv struct Holder { pid: Option<u64>, host: str, started: Option<std.time.Timestamp>, token: str }
+
+priv fn holder(lock: str) -> Option<Holder> needs { std.sys.Fs } {
+    let raw = std.sys.Fs.read_text(lock) ?? ""
+    let owner = std.json.Value.parse(raw) ?? std.json.Value.Null
+    if !(owner is .Object { .. }) { return .None }
+    .Some(Holder {
+        pid: js.json.whole(owner, "pid")
+        host: js.json.str(owner, "host") ?? ""
+        started: if js.json.str(owner, "startedAt") is .Some(at) { try_time(at) } else { .None }
+        token: js.json.str(owner, "token") ?? ""
+    })
+}
+
+priv fn try_time(text: str) -> Option<std.time.Timestamp> {
+    try { .Some(std.time.parse_rfc3339(text)?) } catch { std.Malformed { .. } => .None }
+}
+
+priv fn ms_since(t: std.time.Timestamp) -> i64 needs { std.sys.Clock } { (std.sys.Clock.wall().ns - t.ns) / 1000000 }
+
+pub fn lock_path(target: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    // Not `Fs.resolve`: it follows links, and JavaScript names the lock without doing so.
+    let whole = js.path.absolute(target)?
+    let stem = ""
+    let name = js.path.name(whole)
+    for i in 0..name.len() {
+        let c = name.byte(i)
+        let word = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+        // One `_` for each UTF-16 unit, as JavaScript counts them.
+        if word || c == '.' || c == '-' { stem.push(name[i..i + 1]) } else if c < 128 || (c >= 192 && c < 240) { stem.push("_") } else if c >= 240 { stem.push("__") }
+    }
+    if stem.is_empty() { stem = "file" }
+    if stem.len() > 48 { stem = "${stem[..39]}_${sha256(whole)[..8]}" }
+    js.path.resolve(js.path.parent(whole), ".$stem.lock")
+}
+
+pub fn sha256(text: [u8]) -> str {
+    let out = ""
+    std.enc.push_hex(mut out, std.crypto.sha256(text), 32)
+    out
+}
+
+priv fn is_stale(lock: str, p: Patience) -> bool needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let stat = try { std.sys.Fs.stat(lock)? } catch { std.sys.IoError { .. } => return false }
+    let age = ms_since(stat.modified)
+    let .Some(h) = holder(lock) else { return age >= p.unreadable_ms.to_i64() }
+    let here = h.host.is_empty() || h.host == (std.sys.Env.hostname() ?? "")
+    if h.pid is .Some(pid) && here && !proc.alive(pid) { return true }
+    if h.started is .Some(at) && ms_since(at) >= p.stale_ms.to_i64() { return true }
+    age >= p.stale_ms.to_i64()
+}
+
+priv fn take(lock: str, target: str, token: str) -> bool
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    let owner = Owner {
+        pid: std.sys.Process.pid().to_u64()
+        started_at: js.iso(std.sys.Clock.wall())
+        host: std.sys.Env.hostname() ?? ""
+        target: js.path.name(target)
+        token: token.clone()
+    }
+    try { create(lock, "${std.json.encode(owner)}\n")?; true } catch {
+        std.sys.IoError { kind, path } => { if kind == .Exists || is_busy(kind) { false } else { fail std.sys.io(kind, path) } },
+    }
+}
+
+priv fn release(lock: str, token: str) needs { std.sys.Fs } {
+    if holder(lock) is .Some(h) && h.token == token { remove_quiet(lock) }
+}
+
+/// The guard for removing the lock that holds `text`. A program that died with guard `n` is
+/// followed by the one that makes `n + 1`; its guard stays until the lock has a new holder, so no
+/// two can follow it.
+priv fn guard_of(lock: str, text: str, n: u64) -> str { "$lock.reap.${sha256(text)[..12]}.$n" }
+
+priv fn text_of(lock: str) -> Option<str> needs { std.sys.Fs } {
+    try { .Some(std.text.from_utf8_lossy(std.sys.Fs.read(lock)?)) } catch { std.sys.IoError { .. } => .None }
+}
+
+/// Removes `lock` when it is stale. One remover at a time, by a guard file beside it: of two
+/// waiters that saw the same stale lock, the second would delete the first one's new lock. No
+/// lock has the text of another, so whoever holds the guard of one text can remove no newer lock.
+priv fn take_over(lock: str, token: str, p: Patience) -> bool
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    let .Some(stale) = text_of(lock) else { return false }
+    if !is_stale(lock, p) { return false }
+    let n: u64 = 0
+    while !take(guard_of(lock, stale, n), lock, token)? {
+        if !is_left(guard_of(lock, stale, n)) { return false }
+        n += 1
+    }
+    let guard = guard_of(lock, stale, n)
+    defer remove_quiet(guard)
+    if text_of(lock) != Option.Some(stale.clone()) || !is_stale(lock, p) { return false }
+    try { std.sys.Fs.remove(lock)?; true } catch { std.sys.IoError { .. } => false }
+}
+
+/// Whether the program that made `guard` died before it removed it.
+priv fn is_left(guard: str) -> bool needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } {
+    is_stale(guard, Patience { stale_ms: GUARD_STALE_MS })
+}
+
+/// Removes the guards dead programs left beside `lock`. Only for who has the lock: they count no
+/// more once it holds a new text.
+priv fn sweep_guards(lock: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let dir = js.path.parent(lock)
+    let entries = try { std.sys.Fs.list(dir)? } catch { std.sys.IoError { .. } => return }
+    for entry in entries {
+        if !entry.name.starts_with("${js.path.name(lock)}.reap.") { continue }
+        let guard = js.path.resolve(dir, entry.name)
+        if is_left(guard) { remove_quiet(guard) }
+    }
+}
+
+/// Runs `body` while this program has the lock beside `target`. Do not take the same lock again
+/// inside `body`: it waits for itself.
+pub fn with_lock<R>(target: str, p: Patience, body: || -> R from { body } fails E) -> R
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Busy, std.sys.IoError, E } {
+    let lock = lock_path(target)?
+    std.sys.Fs.make_dir_all(js.path.parent(lock))?
+    let token = try { hex(6)? } catch { std.os.Errno { code } => fail std.sys.io_of(code, lock) }
+    let start = std.sys.Clock.now()
+    let delay: u64 = 10
+    let told = false
+    let was_taken = false
+    while !take(lock, target, token)? {
+        was_taken = true
+        if take_over(lock, token, p)? { continue }
+        let waited = (std.sys.Clock.now() - start) / 1000000
+        let pid: Option<u64> = if holder(lock) is .Some(h) { h.pid } else { .None }
+        if waited >= p.timeout_ms { fail Busy { lock, waited_ms: p.timeout_ms, pid } }
+        if !p.quiet && !told && waited >= 750 {
+            told = true
+            let who = if pid is .Some(id) { " (pid $id)" } else { "" }
+            std.sys.Stdio.eprintln("Waiting for lock on ${js.path.name(target)}$who...")
+        }
+        std.sys.Clock.sleep(std.time.millis(std.num.min(delay, std.num.max(1, p.timeout_ms - waited)).to_i64()))
+        delay = std.num.min(100, (delay * 3 + 1) / 2)
+    }
+    defer release(lock, token)
+    if was_taken { sweep_guards(lock) }
+    body()?
+}

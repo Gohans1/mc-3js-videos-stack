@@ -1,0 +1,254 @@
+/// Waiting for the GPU in turn, and holding it while a program works.
+namespace gpu_lock
+
+/// A waiting program uses at least this many CPU cycles a millisecond; less means it is frozen.
+const WAITER_CYCLES_PER_MS: u64 = 170
+/// Six hours: a queue of films renders overnight.
+const TIMEOUT_MS: i64 = 21600000
+const BYPASS_ONLY_WHEN_IDLE: str = "Bypassing the lock (--no-gpu-lock, LIVE_NO_GPU_LOCK=1) makes both renders share the GPU and can hang them: only when nothing else is rendering"
+
+pub struct Ask {
+    film: str = ""
+    what: str = ""
+    /// The command line, for whoever reads `render status`.
+    command: Option<str> = .None
+    /// Unix milliseconds of the first time this job asked: a retry keeps its place.
+    queued_at: Option<i64> = .None
+    /// The lock file; empty for the machine's one.
+    path: str = ""
+    /// Skips the queue: only when nothing else is rendering. LIVE_NO_GPU_LOCK=1 does so too.
+    bypass: bool = false
+    /// `None` reads LIVE_GPU_MIN_FREE_VRAM_MB; 0 asks for no free memory beyond having the lock.
+    min_free_vram_mb: Option<u64> = .None
+    /// `None` reads LIVE_GPU_LOCK_TIMEOUT_MS, or waits `TIMEOUT_MS`.
+    timeout_ms: Option<i64> = .None
+    vram_timeout_ms: i64 = 1800000
+    poll_ms: u64 = 500
+    stale_ms: i64 = 1800000
+    unreadable_ms: i64 = 200
+    frozen_ms: u64 = 60000
+    beat_ms: u64 = 60000
+}
+
+/// Why the GPU was not had; `waited_for` is what stood in the way last.
+pub struct NoTurn { text: str, waited_for: Option<str> = .None }
+
+pub struct Held {
+    /// Empty when the lock was bypassed.
+    path: str
+    token: str
+    waited_ms: i64
+}
+
+pub fn wait_text(ms: i64) -> str {
+    if ms < 90000 { "${(ms + 500) / 1000}s" } else { "${(ms + 30000) / 60000} min" }
+}
+
+/// `LIVE_GPU_LOCK`, or the file every checkout on this machine shares.
+pub fn lock_path() -> str needs { std.sys.Env } {
+    std.sys.Env.var_non_empty("LIVE_GPU_LOCK") ?? js.path.resolve(files.cache_dir(), "gohans-gpu-render.lock")
+}
+
+/// The number above 0 in the variable `name`, as `Number()` reads it.
+priv fn env_number(name: str) -> Option<i64> needs { std.sys.Env } {
+    let x = js.parse_number(std.sys.Env.var(name) ?? "")
+    if x > 0.0 && x < 9e15 { .Some(x.ceil().to_i64()) } else { .None }
+}
+
+priv fn or_unknown(film: str) -> str { if film.is_empty() { "unknown" } else { film.clone() } }
+
+/// Files the ticket, making the queue folder again when someone removed it.
+priv fn file_ticket(path: str, text: str) needs { std.sys.Fs } fails { NoTurn } {
+    std.sys.Fs.make_dir_all(js.path.parent(path)) ?? ()
+    try { files.create(path, text)? } catch {
+        std.sys.IoError { kind, .. } => fail NoTurn { text: "GPU render lock queue failed ($kind) at $path" },
+    }
+}
+
+priv fn tickets(queue: str) -> Vec<str> needs { std.sys.Fs } fails { NoTurn } {
+    let entries = try { std.sys.Fs.list(queue)? } catch {
+        std.sys.IoError { kind, .. } => {
+            if kind == .NotFound { return [] }
+            fail NoTurn { text: "GPU render lock queue failed ($kind) at $queue" }
+        },
+    }
+    let names: Vec<str> = []
+    for entry in entries { if entry.name.ends_with(".ticket") { names.push(entry.name.clone()) } }
+    names.sort()
+    names
+}
+
+priv fn pad(n: u64, width: u64) -> str {
+    let digits = "$n"
+    if digits.len() >= width { digits } else { "${"0".repeat(width - digits.len())}$digits" }
+}
+
+/// Waits for this program's turn. End it with `Held.release`; prefer `with_gpu`, which does and
+/// keeps the heartbeat other waiters look for.
+pub fn acquire(ask: Ask) -> Held
+    needs { Caller, Machine, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { NoTurn } {
+    if Caller.stopped() { fail NoTurn { text: "GPU render lock wait aborted" } }
+    if ask.bypass || (std.sys.Env.var("LIVE_NO_GPU_LOCK") ?? "") == "1" { return Held { path: "", token: "", waited_ms: 0 } }
+    let path = if ask.path.is_empty() { lock_path() } else { ask.path.clone() }
+    let queue = "$path.queue"
+    let token = try { std.Uuid.v4()?.text() } catch { std.os.Errno { code } => fail NoTurn { text: "no random numbers for a GPU lock (errno $code)" } }
+    let me = std.sys.Process.pid().to_u64()
+    let started: Option<u64> = if Machine.process(me) is .Runs { started_ms, .. } { started_ms } else { .None }
+    let asked_at = now_ms()
+    let turn_at = ask.queued_at ?? asked_at
+    let note = Note {
+        pid: me, pid_started_at: started, film: ask.film.clone(), what: ask.what.clone(), command: ask.command.clone()
+        session: std.sys.Env.var("CLAUDE_CODE_SESSION_ID"), asked_at: .None, started_at: turn_at, heartbeat_at: .None, token: token.clone()
+    }
+    let ticket = "${pad(std.num.max(turn_at, 0).to_u64(), 16)}-000001-$me-$token.ticket"
+    let ticket_path = js.path.resolve(queue, ticket)
+    let ticket_text = std.json.encode(note)
+    file_ticket(ticket_path, ticket_text)?
+    defer files.remove_quiet(ticket_path)
+
+    let frozen = StillWatch.new(ask.frozen_ms, ask.poll_ms * 2, ask.frozen_ms * WAITER_CYCLES_PER_MS)
+    let silence = StillWatch.new(ask.beat_ms * 2, ask.poll_ms * 2, 1)
+    let timeout_ms = ask.timeout_ms ?? (env_number("LIVE_GPU_LOCK_TIMEOUT_MS") ?? TIMEOUT_MS)
+    let min_free_vram_mb = ask.min_free_vram_mb ?? (env_number("LIVE_GPU_MIN_FREE_VRAM_MB") ?? 0).to_u64()
+    let deadline = asked_at + timeout_ms
+    let waited_for: Option<str> = .None
+    let told_place: Option<u64> = .None
+    let told_vram = false
+    let vram_since: Option<i64> = .None
+    loop {
+        if Caller.stopped() { fail NoTurn { text: "GPU render lock wait aborted", waited_for } }
+        let names = tickets(queue)?
+        let .Some(my_index) = names.find_index({ name => name == ticket }) else {
+            file_ticket(ticket_path, ticket_text)?
+            continue
+        }
+        let ahead: u64 = 0
+        for i in 0..my_index {
+            let other = js.path.resolve(queue, names[i])
+            match look_at_ticket(other, ask, mut frozen) {
+                .Stale { .. } => files.remove_quiet(other),
+                .Missing => {},
+                _ => { ahead += 1 },
+            }
+        }
+        let place = ahead + 1
+        let total = place + names.len() - my_index - 1
+        if ahead > 0 { waited_for = .Some("behind $ahead queued render${if ahead == 1 { "" } else { "s" }}") }
+        let found = look_at_lock(path, ask, mut silence)
+        if found is .Live { who } && who.pid != me {
+            let what = if who.what.is_empty() { "" } else { " ${who.what}" }
+            let holder = "held by pid ${who.pid} film ${or_unknown(who.film)}$what"
+            waited_for = .Some(holder.clone())
+            if told_place != Option.Some(place) {
+                let spot = if total > 1 { " [queue #$place/$total]" } else { "" }
+                let since = if who.started is .Some(at) { ", held for ${wait_text(now_ms() - at.to_i64())}" } else { "" }
+                let hint = if told_place.is_some() { "" } else { "; nothing renders until it is this job's turn, which can take hours: keep it running with the tool's own background option (run_in_background), never & or nohup, and a long shell timeout\nnext: bun run render status lists who is ahead" }
+                told_place = .Some(place)
+                Caller.say("waiting for GPU render lock ($holder)$spot$since$hint")
+            }
+        }
+        let pause = ask.poll_ms.to_i64()
+        if ahead == 0 {
+            if found is .Stale { .. } && remove_stale(path, ask, mut silence) { continue }
+            if !(found is .Live { .. }) {
+                let free: Option<u64> = if min_free_vram_mb > 0 { Machine.free_vram_mb() } else { .None }
+                if Caller.stopped() { fail NoTurn { text: "GPU render lock wait aborted", waited_for } }
+                if free is .Some(mb) && mb < min_free_vram_mb {
+                    let short = "$mb MB free < $min_free_vram_mb MB required"
+                    waited_for = .Some("$mb MB of GPU memory free, $min_free_vram_mb MB required")
+                    if !told_vram {
+                        told_vram = true
+                        let apps = Machine.gpu_apps()
+                        Caller.say("waiting for GPU free VRAM ($short${if apps.is_empty() { "" } else { " — GPU apps: $apps" }})")
+                    }
+                    let since = vram_since ?? now_ms()
+                    vram_since = .Some(since)
+                    let left = std.num.min(deadline, since + ask.vram_timeout_ms) - now_ms()
+                    if left <= 0 {
+                        let apps = Machine.gpu_apps()
+                        fail NoTurn {
+                            text: "timed out waiting for GPU free VRAM after ${wait_text(now_ms() - since)} ($short${if apps.is_empty() { "" } else { "; GPU apps: $apps" }}); close what holds the memory or run again later. $BYPASS_ONLY_WHEN_IDLE"
+                            waited_for
+                        }
+                    }
+                    std.sys.Clock.sleep(std.time.millis(std.num.min(pause, left)))
+                    continue
+                }
+                let at = now_ms()
+                let held = note.clone()
+                held.asked_at = .Some(turn_at)
+                held.started_at = at
+                held.heartbeat_at = .Some(at)
+                try {
+                    files.create(path, std.json.encode(held))?
+                    return Held { path, token, waited_ms: at - asked_at }
+                } catch {
+                    std.sys.IoError { kind, .. } => {
+                        let busy = kind == .Exists || files.is_busy(kind)
+                        if !busy { fail NoTurn { text: "GPU render lock failed ($kind) at $path", waited_for } }
+                    },
+                }
+                if look_at_lock(path, ask, mut silence) is .Stale { .. } && remove_stale(path, ask, mut silence) { continue }
+            }
+        }
+        let left = deadline - now_ms()
+        if left <= 0 {
+            let who: Option<Owner> = match look_at_lock(path, ask, mut silence) { .Live { who } => .Some(who), .Stale { who } => who, _ => .None }
+            let holder = if who is .Some(w) { "held by pid ${w.pid} film ${or_unknown(w.film)}" } else { "held by pid ? film unknown" }
+            fail NoTurn {
+                text: "timed out waiting for GPU render lock after ${wait_text(timeout_ms)} in the queue ($holder); run the same command again, or raise LIVE_GPU_LOCK_TIMEOUT_MS. $BYPASS_ONLY_WHEN_IDLE"
+                waited_for
+            }
+        }
+        std.sys.Clock.sleep(std.time.millis(std.num.min(pause, left)))
+    }
+}
+
+/// Renews the heartbeat; `false` when the lock is no longer ours, which `Caller` is told.
+pub fn Held.touch(held: Held) -> bool needs { Caller, std.sys.Clock, std.sys.Fs } {
+    if held.path.is_empty() { return true }
+    let raw = match read_note(held.path) { .Ok(text) => text, .Err(found) => { if found is .Missing { "" } else { return true } } }
+    let owner = read_owner(raw)
+    if !(owner is .Some(o) && o.token == held.token) {
+        let now = if owner is .Some(o) { "pid ${o.pid} film ${or_unknown(o.film)} holds it now" } else { "its file was removed" }
+        Caller.say("GPU render lock lost: $now, so another render may be drawing beside this one")
+        return false
+    }
+    let staged = "${held.path}.${held.token}.hb"
+    try {
+        let note = std.json.decode<Note>(raw)?
+        note.heartbeat_at = .Some(now_ms())
+        std.sys.write_text(staged, std.json.encode(note))?
+        files.rename(staged, held.path)?
+    } catch { std.json.Bad { .. } | std.sys.IoError { .. } => files.remove_quiet(staged) }
+    true
+}
+
+/// Gives the GPU back, unless another program has the lock by now.
+pub fn Held.release(held: Held) needs { std.sys.Fs } {
+    if held.path.is_empty() { return }
+    if read_owner(std.sys.Fs.read_text(held.path) ?? "") is .Some(o) && o.token == held.token { files.remove_quiet(held.path) }
+}
+
+priv fn keep_beating(held: Held, every_ms: u64) needs { Caller, std.sys.Clock, std.sys.Fs, std.tasks.Tasks } {
+    let awake = !held.path.is_empty()
+    while awake {
+        awake = try { std.tasks.sleep(std.time.millis(every_ms.to_i64()))?; true } catch { std.tasks.Cancelled { .. } => false }
+        if awake { awake = held.touch() }
+    }
+}
+
+/// Runs `body` when it is this program's turn and gives the GPU back after. `body` may not
+/// fail (0.0.22 refuses a failing callback in a function that needs `Tasks`): return a `Result`
+/// from it, `{ _held => try work() }`. A killed program leaves a lock naming a dead process, which
+/// the next one takes.
+pub fn with_gpu<R>(ask: Ask, body: |Held| -> R from { body }) -> R
+    needs { Caller, Machine, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.tasks.Tasks } fails { NoTurn } {
+    let held = acquire(ask)?
+    defer held.release()
+    scope {
+        let beat = fork { keep_beating(held, ask.beat_ms) }
+        defer std.tasks.Task.cancel(move beat)
+        body(held)
+    }
+}

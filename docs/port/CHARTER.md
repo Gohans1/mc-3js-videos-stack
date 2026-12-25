@@ -50,7 +50,7 @@ Install nothing outside this repository: no programs, global packages, drivers, 
 | Blood source, docs and packages (read only) | `E:\mc-webgpu\ref\blood` |
 | Blood 0.0.22 | `%LOCALAPPDATA%\Programs\Blood\bin\blood.exe` |
 | clang, lld-link, wasm-ld | `%USERPROFILE%\scoop\apps\llvm\current\bin` |
-| Windows libraries | `%LOCALAPPDATA%\xwin\winsysroot` (set `LIB` and `INCLUDE` as `packages/blood-studio/build.ps1` does) |
+| Windows libraries | `%LOCALAPPDATA%\xwin\winsysroot` (`mc blood` sets `LIB` and `INCLUDE`) |
 | Large scratch output | `E:\mc-webgpu\scratch\<category>` |
 | Blood skill | `.claude/skills/blood/SKILL.md` |
 
