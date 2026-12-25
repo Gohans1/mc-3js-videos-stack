@@ -124,7 +124,6 @@ export function bakeDoorFall(opts: DoorFallOptions): BakedDoorFall {
   return { angleAt, slamTime: resolvedSlam, duration, bounces };
 }
 
-/** The samplers write into `out` when they get one, and allocate nothing then. */
 export function sampleImpactShake(
   spec: ImpactShakeSpec,
   t: number,
@@ -367,7 +366,6 @@ export interface SurfaceJoltSample {
   active: boolean;
 }
 
-/** The length of a direction on the floor, or 0 when it points nowhere: then it counts as +Z. */
 function headingLength(dir: readonly [number, number]): number {
   const len = Math.hypot(dir[0], dir[1]);
   return Number.isFinite(len) && len > 1e-6 ? len : 0;

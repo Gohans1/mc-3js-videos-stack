@@ -15,7 +15,6 @@ const UP: Vec3Tuple[] = [
   [0, 1, 0],
   [0, 0, 1],
 ];
-/** Seconds between two landings, or two bottomings, of one wheel. */
 const EVENT_GAP = 0.12;
 const AIRBORNE = 0.06;
 
@@ -124,7 +123,6 @@ export function recordWheels(v: LiveVehicle, precision: number): void {
   });
 }
 
-/** Wheels that came down after a flight, or whose springs are pressed flat. */
 export function watchWheels(
   v: LiveVehicle,
   t: number,

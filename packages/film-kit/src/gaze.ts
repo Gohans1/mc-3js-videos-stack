@@ -115,7 +115,6 @@ export type GazeState = {
   pursuing: boolean;
   thinking: boolean;
 };
-/** `off` belongs to its fixation and comes again: read it or keep it, do not write into it. */
 export type Aim = (
   f: number,
   off: [number, number],

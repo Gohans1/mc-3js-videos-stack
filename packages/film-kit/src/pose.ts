@@ -16,12 +16,10 @@ export type Pose = {
   [joint: string]: number[] | Record<string, number> | undefined;
 };
 
-/** The array of joint `j` in `out`, made where it is missing. */
 export const jointOf = (out: Pose, j: string): number[] => (out[j] ??= [0, 0, 0]) as number[];
 export const rootOf = (out: Pose): Record<string, number> => (out.root ??= {});
 
 const NONE: Pose = {};
-/** Zeroes what a reused `out` still holds from another second and neither `a` nor `b` writes. */
 function clearOthers(out: Pose, a: Pose, b: Pose = NONE) {
   for (const j in out) {
     if (j === "root") {
@@ -43,8 +41,6 @@ const between = (
   t: number,
 ) => through(vp, va!, vb!, vn, span[0], span[1], span[2], span[3], t);
 
-/** Every pose function takes the pose to write into last: hand in the same one each frame and
- *  nothing is allocated. `out` may be one of the inputs. */
 export function throughPose(
   prev: Pose | null,
   a: Pose,
@@ -128,7 +124,6 @@ export const mask =
 export const unwrap = (deg: number, near: number) => deg - 360 * Math.round((deg - near) / 360);
 
 const wrap = (d: number) => d - 360 * Math.round(d / 360);
-/** Whether these angles read shorter the other way round: x and z half a turn on, y mirrored. */
 const flips = (y: number) => !(Math.abs(wrap(y)) <= 90);
 export function canonical(p: Pose, out: Pose = {}): Pose {
   clearOthers(out, p);

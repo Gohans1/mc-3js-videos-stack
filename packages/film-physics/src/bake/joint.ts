@@ -97,7 +97,6 @@ export function createJointInWorld(
   return joint;
 }
 
-/** Where the joint sits on one of its bodies, in the world. */
 export function anchorInWorld(body: LiveBody, anchor: Vec3Tuple): Vec3Tuple {
   const p = body.rb.translation();
   const q = body.rb.rotation();

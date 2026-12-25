@@ -7,7 +7,6 @@ import { maskVec3, toRapierQuat, toVec } from "./vec.ts";
 
 export interface LiveBody {
   name: string;
-  /** Its place in the order the film added bodies. */
   index: number;
   spec: BodySpec;
   rb: RAPIER.RigidBody;
@@ -24,7 +23,6 @@ export interface LiveBody {
   holdAsleep: boolean;
   initialPos: Vec3Tuple;
   initialRot: QuatTuple;
-  /** Linear and angular velocity just before the step: a contact has already changed them after. */
   prevVel: RAPIER.Vector;
   prevSpin: RAPIER.Vector;
   mass: number;
@@ -149,7 +147,6 @@ export function createBody(
   };
 }
 
-/** Lets a body that waited for its second into the world, moving as its spec says. */
 export function enterWorld(b: LiveBody, linvel = b.spec.linvel, angvel = b.spec.angvel): void {
   if (linvel) b.rb.setLinvel(toVec(maskVec3(linvel, b.spec.lockTranslation)), true);
   if (angvel) b.rb.setAngvel(toVec(maskVec3(angvel, b.spec.lockRotation)), true);

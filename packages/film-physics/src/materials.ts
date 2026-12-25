@@ -14,7 +14,6 @@ export const MATERIALS: Record<MaterialName, MaterialSpec> = {
   paper: { density: 750, friction: 0.6, restitution: 0.05 },
 };
 
-/** Draw `n`, counted from 1, of `mulberry32(seed)`, without making the generator. */
 export function mulberryAt(seed: number, n: number): number {
   const state = (seed + Math.imul(n, 0x6d2b79f5)) >>> 0;
   let t = Math.imul(state ^ (state >>> 15), 1 | state);

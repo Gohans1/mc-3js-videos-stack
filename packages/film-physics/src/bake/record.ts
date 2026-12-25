@@ -1,8 +1,6 @@
 import { roundNum } from "../materials.ts";
 import type { PhysicsEvent, PhysicsEventKind } from "../types.ts";
 
-/** Appends one pose to a track of 7 numbers a frame, on the same side of the quaternion sphere
- *  as the pose before it, so that playback never turns the long way round. */
 export function pushPose(
   poses: number[],
   x: number,
@@ -42,7 +40,6 @@ export function pushPose(
   );
 }
 
-/** Drops the last poses while they repeat: playback holds the last one. */
 export function trimTrailingRest(poses: number[]): void {
   while (poses.length >= 14) {
     const last = poses.length - 7;

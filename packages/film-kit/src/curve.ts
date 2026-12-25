@@ -1,6 +1,5 @@
 export type Value = number | number[];
 export type Key = { t: number; v: Value; stop?: boolean; hold?: boolean; linear?: boolean };
-/** A curve of arrays writes into `out` when it gets one, and allocates nothing then. */
 export type Curve = ((t: number, out?: number[]) => Value) & {
   vel: (t: number, out?: number[]) => Value;
   keys: Key[];

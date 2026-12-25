@@ -6,9 +6,7 @@ import { makeEvent } from "./record.ts";
 import type { PhysicsSim } from "./sim.ts";
 
 export interface ContactWatch {
-  /** Collisions that began in this step, then touching bodies that were pressed hard. */
   afterStep(t: number): void;
-  /** Whether a body that moves touches `b`. */
   isPushed(b: LiveBody): boolean;
 }
 
@@ -42,7 +40,6 @@ export function watchContacts(
 
   const readManifold = (manifold: RAPIER.TempContactManifold) => {
     touching = true;
-    // the sign of the normal does not matter: only the size of the speed along it is used
     manifold.normal(normal);
     const count = manifold.numContacts();
     for (let i = 0; i < count; i++) pressed += Math.abs(manifold.contactImpulse(i));
@@ -59,7 +56,6 @@ export function watchContacts(
     world.narrowPhase.contactPair(h1, h2, world.bodies, readManifold);
   };
 
-  /** How fast the two came together at the contact, before the step solved it. */
   const closingSpeed = (b1: LiveBody, b2: LiveBody) => {
     b1.rb.translation(p1);
     b2.rb.translation(p2);
@@ -126,7 +122,6 @@ export function watchContacts(
   const onTouch = (other: number) => {
     const b2 = owner.get(other);
     if (!b2 || body === b2) return;
-    // seen from the other body already, with the same outcome
     if (b2.index < body.index && isLoose(b2)) return;
     const pair = pairOf(body, b2);
     if (handled.has(pair) || isQuiet(pair)) return;

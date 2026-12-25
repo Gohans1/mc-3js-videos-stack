@@ -91,20 +91,20 @@ const helpers: Record<string, [Helper, object]> = {
   yawns: [yawning, {}],
 };
 
-/** What a reused object still holds from another time must read as 0, which is what a missing joint means. */
-const agrees = (fresh: any, reused: any): boolean => {
+const meansTheSame = (fresh: any, reused: any): boolean => {
   if (fresh === undefined)
     return typeof reused === "object"
-      ? Object.values(reused).every((v) => agrees(undefined, v))
+      ? Object.values(reused).every((v) => meansTheSame(undefined, v))
       : reused === 0 || reused === undefined;
   if (fresh === null || typeof fresh !== "object") return fresh === reused;
   return [...new Set([...Object.keys(fresh), ...Object.keys(reused)])].every((k) =>
-    agrees(fresh[k], reused[k]),
+    meansTheSame(fresh[k], reused[k]),
   );
 };
 
-for (const [name, [helper, out]] of Object.entries(helpers))
-  test(`${name}: an object used again holds what a fresh one would`, () => {
+test.each(Object.entries(helpers))(
+  "%s: an object used again holds what a fresh one would, a joint left out being 0",
+  (_name, [helper, out]) => {
     for (let i = 0; i < 200; i++) {
       const t = ((i * 73) % 200) / 18;
       const fresh = helper(t);
@@ -112,10 +112,11 @@ for (const [name, [helper, out]] of Object.entries(helpers))
       if (fresh === null) expect(again).toBeNull();
       else {
         expect(again).toBe(out);
-        expect([t, agrees(fresh, out)]).toEqual([t, true]);
+        expect([t, meansTheSame(fresh, out)]).toEqual([t, true]);
       }
     }
-  });
+  },
+);
 
 test("a pose can be written over itself", () => {
   const p = walk(2);

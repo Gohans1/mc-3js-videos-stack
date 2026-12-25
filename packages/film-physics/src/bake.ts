@@ -130,7 +130,6 @@ export async function bakeSim(sim: PhysicsSim): Promise<PhysicsTrack> {
 
     const forced = new Set<LiveBody>();
     const torqued = new Set<LiveBody>();
-    /** The body a hook acts on: it no longer waits in place. */
     const awake = (name: string) => {
       const b = named.get(name);
       if (b) b.holdAsleep = false;
@@ -400,7 +399,6 @@ export async function bakeSim(sim: PhysicsSim): Promise<PhysicsTrack> {
     if (opts.meta) track.meta = opts.meta;
     return track;
   } finally {
-    // Rapier still holds the world of a step that failed, and free() would throw over that error.
     if (!trapped) {
       for (const v of vehicles) world.removeVehicleController(v.controller);
       eventQueue.free();

@@ -43,7 +43,6 @@ export interface PhysicsPlayer {
   readonly groups: Readonly<Record<string, readonly string[]>>;
   sample(name: string, t: number, out?: BodyPose): BodyPose;
   apply(name: string, t: number, target: THREE.Object3D, opts?: ApplyOptions): boolean;
-  /** The sampler of one body, looked up once: what a loop over many bodies calls each frame. */
   body(name: string): BodySampler;
   eventsIn(from: number, to: number, filter?: EventFilter, out?: PhysicsEvent[]): PhysicsEvent[];
   firstEvent(filter?: EventFilter): PhysicsEvent | null;

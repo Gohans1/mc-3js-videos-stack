@@ -37,7 +37,6 @@ const minJerk = (u: number) => {
   return x * x * x * (10 + x * (-15 + 6 * x));
 };
 const JOINTS = ["head", "chest", "body", "uaL", "uaR", "laL", "laR"] as const;
-/** A mood as numbers: three angles a joint, then how far the hips drop, then how big it moves. */
 const DROP = 3 * JOINTS.length,
   AMP = DROP + 1;
 

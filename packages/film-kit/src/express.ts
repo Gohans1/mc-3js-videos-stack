@@ -50,7 +50,6 @@ const minJerk = (u: number) => {
   return x * x * x * (10 + x * (-15 + 6 * x));
 };
 const NONE: Face = {};
-/** How far field `part` has come at `u` of the change; in fear, brows lead mouth and eyes. */
 const share = (part: string, u: number, fear: boolean) => {
   const s = fear ? ((EXPRESS.fear as Record<string, number>)[PART[part] ?? ""] ?? 0) : 0;
   return minJerk((u - s) / (1 - s));

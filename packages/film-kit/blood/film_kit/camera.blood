@@ -42,6 +42,7 @@ pub fn shake_names() -> Vec<str> {
     ]
 }
 
+@derive(Copy)
 pub struct Hit { t: f64, amount: f64 }
 
 /// How strongly hits still shake the camera at `t`, 0 to 1: each adds its amount, `decay` is lost
