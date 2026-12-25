@@ -59,11 +59,11 @@ Before the creator gets a draft or final:
 2. Judge look changes with `sheet blind renders/before`. The next round's reviewer judges first, from every sheet_blind*.jpg alone: A or B, the more real, for each time label. Each fix stays only if its seconds win. With no reviewer or no next round, keep only what is clearly better and report it as not judged blind.
 3. Then give it the creator's brief in their words, their reference video and screenshots as files, what they accepted and the draft, the frame command, not your reasons or fix list, and ask what looks computer-generated, worst first.
 4. Check each finding on the original frame first; drop what it does not show and say why.
-5. Fix the worst first; before the round's first look fix, make its before set (Before and after an edit). Stop when nothing Critical or Required is left, or after two rounds unless the creator asked for more. Report what is still weak or unchecked.
+5. Fix the worst first; before the round's first look fix, make its before set (Before and after an edit). Stop when nothing Critical or Required is left, or after two rounds unless the creator asked for more. A fault that two similar fixes did not cure gets one different experiment or a new part as the last thing before the report, not another round. Report what is still weak or unchecked.
 
 Paste the frame command into the brief so nobody hand-rolls ffmpeg tiles: `bun run sheet <video> frames 12-16/12 [--crop x,y,w,h]` (heard seconds, `A-B/N` with N up to 40, 96 samples a run; the crop is normalized `0..1`), and `bun run sheet <video> overview A-B/96` for a long stretch at once.
 
-A frame that looks CG and nobody can say why: go through the eight rows of "Why a photoreal frame still looks rendered" (`--ref film`), then have `agy` repaint it as a live-action photograph and build the differences (`.claude/skills/threejs-cinematic-scenes/references/ai-reference-loop.md`).
+A frame that looks CG and nobody can say why: go through the table in "Why a photoreal frame still looks rendered" (`--ref film`), then have `agy` repaint it as a live-action photograph and build the differences (`.claude/skills/threejs-cinematic-scenes/references/ai-reference-loop.md`).
 
 Whoever reviews covers all of this:
 
@@ -84,6 +84,8 @@ A finding the builder can act on, from the judging texts of NVlabs/nanolize and 
 - **Sort what you report**: seen on the frame, a matter of taste, needs evidence. List the shots nobody looked at too.
 - **Cold read of a story**: someone who has not read the script retells the film from the picture alone. What they could not tell, what came from nowhere and what was set up and never used goes on the list.
 
+Repair in this order, and start at the first that fails: composition and focus, kinds and history, surfaces, light, lens finish. Grain cannot save a frame whose things stand in a row. Where one place fails:
+
 | If the shot fails here                         | Change this first                                                                                                        |
 | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | A roof or shelf looks hollow from below        | Model what carries it: rafter ends, brackets, lips and the dark gaps between                                             |
@@ -93,7 +95,7 @@ A finding the builder can act on, from the judging texts of NVlabs/nanolize and 
 | Leaves hide the subject or look like paper     | Open a gap round the subject; fold near leaves along the middle and fix them to twigs                                    |
 | Fog or cloud washes over a near object         | Stop the fog at the first solid surface in depth                                                                         |
 
-How to compare two versions fairly, and what one vote is worth: [Judge fairly](../../../.claude/skills/compare-video/references/qa-workflow.md#judge-fairly).
+What a vote between two versions is worth: "Judge Fairly" in `.claude/skills/compare-video/references/qa-workflow.md`.
 
 ## Tools for external footage and additional measurements
 
