@@ -67,7 +67,7 @@ function bake(area) {
   writeFileSync(corners, laid.corners);
   writeFileSync(`${corners}.owner`, laid.owner);
 
-  const layout = join(light, `${area}.uv`);
+  const layout = join(light, `${area}.bin`);
   const parts = Buffer.concat(laid.parts.map((p) => Buffer.from(p.buffer, p.byteOffset, p.byteLength)));
   const before = existsSync(layout) ? readLayout(layout) : undefined;
   const same = before && before.parts.equals(parts) && JSON.stringify(before.meshes) === JSON.stringify(laid.records);

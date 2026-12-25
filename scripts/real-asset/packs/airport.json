@@ -1690,9 +1690,9 @@
       }
     },
     {
-      "relPath": "light/apron.uv",
+      "relPath": "light/apron.bin",
       "sourceDir": "light",
-      "sourceKey": "apron.uv",
+      "sourceKey": "apron.bin",
       "sourceMeta": {
         "title": "Baked light of the airport areas: apron",
         "author": "this project",
@@ -1712,9 +1712,9 @@
       }
     },
     {
-      "relPath": "light/arrivals.uv",
+      "relPath": "light/arrivals.bin",
       "sourceDir": "light",
-      "sourceKey": "arrivals.uv",
+      "sourceKey": "arrivals.bin",
       "sourceMeta": {
         "title": "Baked light of the airport areas: arrivals",
         "author": "this project",
@@ -1734,9 +1734,9 @@
       }
     },
     {
-      "relPath": "light/baggage.uv",
+      "relPath": "light/baggage.bin",
       "sourceDir": "light",
-      "sourceKey": "baggage.uv",
+      "sourceKey": "baggage.bin",
       "sourceMeta": {
         "title": "Baked light of the airport areas: baggage",
         "author": "this project",
@@ -1756,9 +1756,9 @@
       }
     },
     {
-      "relPath": "light/bridge.uv",
+      "relPath": "light/bridge.bin",
       "sourceDir": "light",
-      "sourceKey": "bridge.uv",
+      "sourceKey": "bridge.bin",
       "sourceMeta": {
         "title": "Baked light of the airport areas: bridge",
         "author": "this project",
@@ -1778,9 +1778,9 @@
       }
     },
     {
-      "relPath": "light/bunk.uv",
+      "relPath": "light/bunk.bin",
       "sourceDir": "light",
-      "sourceKey": "bunk.uv",
+      "sourceKey": "bunk.bin",
       "sourceMeta": {
         "title": "Baked light of the airport areas: bunk",
         "author": "this project",
@@ -1800,9 +1800,9 @@
       }
     },
     {
-      "relPath": "light/cabin.uv",
+      "relPath": "light/cabin.bin",
       "sourceDir": "light",
-      "sourceKey": "cabin.uv",
+      "sourceKey": "cabin.bin",
       "sourceMeta": {
         "title": "Baked light of the airport areas: cabin",
         "author": "this project",
@@ -1822,9 +1822,9 @@
       }
     },
     {
-      "relPath": "light/cargo.uv",
+      "relPath": "light/cargo.bin",
       "sourceDir": "light",
-      "sourceKey": "cargo.uv",
+      "sourceKey": "cargo.bin",
       "sourceMeta": {
         "title": "Baked light of the airport areas: cargo",
         "author": "this project",
@@ -1844,9 +1844,9 @@
       }
     },
     {
-      "relPath": "light/checkin.uv",
+      "relPath": "light/checkin.bin",
       "sourceDir": "light",
-      "sourceKey": "checkin.uv",
+      "sourceKey": "checkin.bin",
       "sourceMeta": {
         "title": "Baked light of the airport areas: checkin",
         "author": "this project",
@@ -1866,9 +1866,9 @@
       }
     },
     {
-      "relPath": "light/cockpit.uv",
+      "relPath": "light/cockpit.bin",
       "sourceDir": "light",
-      "sourceKey": "cockpit.uv",
+      "sourceKey": "cockpit.bin",
       "sourceMeta": {
         "title": "Baked light of the airport areas: cockpit",
         "author": "this project",
@@ -1888,9 +1888,9 @@
       }
     },
     {
-      "relPath": "light/concourse.uv",
+      "relPath": "light/concourse.bin",
       "sourceDir": "light",
-      "sourceKey": "concourse.uv",
+      "sourceKey": "concourse.bin",
       "sourceMeta": {
         "title": "Baked light of the airport areas: concourse",
         "author": "this project",
@@ -1910,9 +1910,9 @@
       }
     },
     {
-      "relPath": "light/control.uv",
+      "relPath": "light/control.bin",
       "sourceDir": "light",
-      "sourceKey": "control.uv",
+      "sourceKey": "control.bin",
       "sourceMeta": {
         "title": "Baked light of the airport areas: control",
         "author": "this project",
@@ -1932,9 +1932,9 @@
       }
     },
     {
-      "relPath": "light/den.uv",
+      "relPath": "light/den.bin",
       "sourceDir": "light",
-      "sourceKey": "den.uv",
+      "sourceKey": "den.bin",
       "sourceMeta": {
         "title": "Baked light of the airport areas: den",
         "author": "this project",
@@ -1954,9 +1954,9 @@
       }
     },
     {
-      "relPath": "light/hangar.uv",
+      "relPath": "light/hangar.bin",
       "sourceDir": "light",
-      "sourceKey": "hangar.uv",
+      "sourceKey": "hangar.bin",
       "sourceMeta": {
         "title": "Baked light of the airport areas: hangar",
         "author": "this project",
@@ -1976,9 +1976,9 @@
       }
     },
     {
-      "relPath": "light/hold.uv",
+      "relPath": "light/hold.bin",
       "sourceDir": "light",
-      "sourceKey": "hold.uv",
+      "sourceKey": "hold.bin",
       "sourceMeta": {
         "title": "Baked light of the airport areas: hold",
         "author": "this project",
@@ -1998,9 +1998,9 @@
       }
     },
     {
-      "relPath": "light/house.uv",
+      "relPath": "light/house.bin",
       "sourceDir": "light",
-      "sourceKey": "house.uv",
+      "sourceKey": "house.bin",
       "sourceMeta": {
         "title": "Baked light of the airport areas: house",
         "author": "this project",
@@ -2020,9 +2020,9 @@
       }
     },
     {
-      "relPath": "light/interview.uv",
+      "relPath": "light/interview.bin",
       "sourceDir": "light",
-      "sourceKey": "interview.uv",
+      "sourceKey": "interview.bin",
       "sourceMeta": {
         "title": "Baked light of the airport areas: interview",
         "author": "this project",
@@ -2042,9 +2042,9 @@
       }
     },
     {
-      "relPath": "light/kerb.uv",
+      "relPath": "light/kerb.bin",
       "sourceDir": "light",
-      "sourceKey": "kerb.uv",
+      "sourceKey": "kerb.bin",
       "sourceMeta": {
         "title": "Baked light of the airport areas: kerb",
         "author": "this project",
@@ -2064,9 +2064,9 @@
       }
     },
     {
-      "relPath": "light/lavatory.uv",
+      "relPath": "light/lavatory.bin",
       "sourceDir": "light",
-      "sourceKey": "lavatory.uv",
+      "sourceKey": "lavatory.bin",
       "sourceMeta": {
         "title": "Baked light of the airport areas: lavatory",
         "author": "this project",
@@ -2086,9 +2086,9 @@
       }
     },
     {
-      "relPath": "light/lounge.uv",
+      "relPath": "light/lounge.bin",
       "sourceDir": "light",
-      "sourceKey": "lounge.uv",
+      "sourceKey": "lounge.bin",
       "sourceMeta": {
         "title": "Baked light of the airport areas: lounge",
         "author": "this project",
@@ -2108,9 +2108,9 @@
       }
     },
     {
-      "relPath": "light/office.uv",
+      "relPath": "light/office.bin",
       "sourceDir": "light",
-      "sourceKey": "office.uv",
+      "sourceKey": "office.bin",
       "sourceMeta": {
         "title": "Baked light of the airport areas: office",
         "author": "this project",
@@ -2130,9 +2130,9 @@
       }
     },
     {
-      "relPath": "light/passport.uv",
+      "relPath": "light/passport.bin",
       "sourceDir": "light",
-      "sourceKey": "passport.uv",
+      "sourceKey": "passport.bin",
       "sourceMeta": {
         "title": "Baked light of the airport areas: passport",
         "author": "this project",
@@ -2152,9 +2152,9 @@
       }
     },
     {
-      "relPath": "light/reclaim.uv",
+      "relPath": "light/reclaim.bin",
       "sourceDir": "light",
-      "sourceKey": "reclaim.uv",
+      "sourceKey": "reclaim.bin",
       "sourceMeta": {
         "title": "Baked light of the airport areas: reclaim",
         "author": "this project",
@@ -2174,9 +2174,9 @@
       }
     },
     {
-      "relPath": "light/restroom.uv",
+      "relPath": "light/restroom.bin",
       "sourceDir": "light",
-      "sourceKey": "restroom.uv",
+      "sourceKey": "restroom.bin",
       "sourceMeta": {
         "title": "Baked light of the airport areas: restroom",
         "author": "this project",
@@ -2196,9 +2196,9 @@
       }
     },
     {
-      "relPath": "light/security.uv",
+      "relPath": "light/security.bin",
       "sourceDir": "light",
-      "sourceKey": "security.uv",
+      "sourceKey": "security.bin",
       "sourceMeta": {
         "title": "Baked light of the airport areas: security",
         "author": "this project",
@@ -2218,9 +2218,9 @@
       }
     },
     {
-      "relPath": "light/simulator.uv",
+      "relPath": "light/simulator.bin",
       "sourceDir": "light",
-      "sourceKey": "simulator.uv",
+      "sourceKey": "simulator.bin",
       "sourceMeta": {
         "title": "Baked light of the airport areas: simulator",
         "author": "this project",
@@ -2240,9 +2240,9 @@
       }
     },
     {
-      "relPath": "light/tower.uv",
+      "relPath": "light/tower.bin",
       "sourceDir": "light",
-      "sourceKey": "tower.uv",
+      "sourceKey": "tower.bin",
       "sourceMeta": {
         "title": "Baked light of the airport areas: tower",
         "author": "this project",

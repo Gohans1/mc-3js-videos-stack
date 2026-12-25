@@ -22,8 +22,8 @@ export interface BakedLight {
 }
 
 export async function attachBakedLight(renderer: THREE.WebGLRenderer, name: string, meshes: readonly THREE.Mesh[], state = ""): Promise<BakedLight> {
-  const response = await fetch(worldUrl(`light/${name}.uv`));
-  if (!response.ok) throw new Error(`airport: no baked light for "${name}" (light/${name}.uv: HTTP ${response.status})`);
+  const response = await fetch(worldUrl(`light/${name}.bin`));
+  if (!response.ok) throw new Error(`airport: no baked light for "${name}" (light/${name}.bin: HTTP ${response.status})`);
   const [bytes, light] = await Promise.all([
     response.arrayBuffer(),
     loadBakedLightmap(worldUrl(`light/${name}${state}.exr`), { renderer, generateMipmaps: false, flipY: true }),
