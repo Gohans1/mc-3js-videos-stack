@@ -288,7 +288,6 @@ describe("cli-catalog structure & bidirectional repo drift", () => {
         "evals/load/compare evals/load/frame review/reference_video media/ffmpeg",
         ".mjs",
       ),
-      "scripts/evals/find/dual.ts",
       "packages/live-studio/perf/render-bench/job.py",
       "packages/live-studio/src/tool-write.ts",
       "packages/blood-studio/tools/export.ts",

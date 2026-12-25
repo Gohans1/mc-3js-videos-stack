@@ -3,9 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { BudgetError, openBudget } from "../semantic/budget";
-import { runIndex } from "../semantic/engine";
-import { createEmbedder, EmbeddingError } from "../semantic/model";
+import { createEmbedder } from "../semantic/model";
 import { openIndex } from "../semantic/store";
 
 test("SQLite backup creates an independent resumable snapshot and refuses overwrite", () => {
@@ -95,71 +93,6 @@ test("Gemini request sends normalized multimodal payload, redacts 429 secrets, a
     expect([err2.quotaScope, err2.retryAfterMs]).toEqual(["day", 3500]);
     expect(err2.message).not.toContain("offline-secret");
   } finally {
-    server.stop(true);
-  }
-});
-
-test("budget reserves before HTTP, retries transient 503, and halts without retrying on daily/deadline limits", async () => {
-  const budget = openBudget(":memory:", 2);
-  const index = openIndex(":memory:");
-  let requests = 0;
-  const server = Bun.serve({
-    hostname: "127.0.0.1",
-    port: 0,
-    fetch() {
-      requests++;
-      return requests === 1
-        ? Response.json({}, { status: 503, headers: { "retry-after": "0" } })
-        : Response.json({ embedding: { values: Array.from({ length: 768 }, (_, i) => (i ? 0 : 1)) } });
-    },
-  });
-  try {
-    const res = await runIndex([{ key: "a", title: "Rain", text: "rain" }], index, {
-      allowApi: true,
-      maxRequests: 2,
-      deadline: Date.now() + 3000,
-      retries: 1,
-      embed: createEmbedder({
-        apiKey: "offline",
-        endpoint: String(server.url),
-        beforeRequest: () => budget.reserve(),
-      }),
-    });
-    expect([res.stopped, res.requests, budget.status().used]).toEqual(["complete", 2, 2]);
-
-    const idx2 = openIndex(":memory:");
-    let budgetCalls = 0;
-    const stopped = await runIndex([{ key: "b", title: "Wind", text: "wind" }], idx2, {
-      allowApi: true,
-      maxRequests: 10,
-      deadline: Date.now() + 3000,
-      retries: 2,
-      embed: async () => {
-        budgetCalls++;
-        throw new BudgetError(1, "2026-11-17");
-      },
-    });
-    expect([stopped.stopped, budgetCalls]).toEqual(["daily-limit", 1]);
-
-    for (const quotaScope of ["unknown", "day"] as const) {
-      let quotaCalls = 0;
-      const q = await runIndex([{ key: "c", title: "Echo", text: "echo" }], idx2, {
-        allowApi: true,
-        maxRequests: 10,
-        deadline: Date.now() + 3000,
-        retries: 2,
-        embed: async () => {
-          quotaCalls++;
-          throw new EmbeddingError(429, 60000, "gemini", quotaScope);
-        },
-      });
-      expect(q.stopped).toBe(quotaScope === "day" ? "error" : "time-limit");
-      expect(quotaCalls).toBe(1);
-    }
-    idx2.close();
-  } finally {
-    index.close();
-    budget.close();
     server.stop(true);
   }
 });

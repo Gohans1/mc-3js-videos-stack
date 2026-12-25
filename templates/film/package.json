@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "assets:semantic": "bun ../../scripts/asset-search.ts",
+    "assets:semantic": "../../dist/bin/mc.exe assets:semantic",
     "film": "bun ../../packages/live-studio/film.mjs",
     "history": "bun node_modules/live-studio/history.mjs",
     "collab": "bun node_modules/live-studio/collab.mjs",

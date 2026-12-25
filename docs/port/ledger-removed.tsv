@@ -5,5 +5,18 @@ packages/blood-studio/package.lock	data	package.lock	one lock for the whole repo
 packages/blood-studio/workspace.blood	blood	workspace.blood	Blood Studio is a member of the one workspace
 packages/live-studio/skills.mjs	blood	blood/cmd/skills/main.blood	`mc skills`
 packages/live-studio/test/skills.test.mjs	blood	blood/cmd/skills/skills_tests.blood	
+scripts/asset-search.ts	blood	blood/cmd/assets_semantic/main.blood	
 scripts/ci.mjs	blood	blood/cmd/ci/main.blood	`mc ci`
+scripts/evals/find/dual.ts	blood	blood/cmd/eval_find/dual.blood	
+scripts/evals/find/run.ts	blood	blood/cmd/eval_find/main.blood	
+scripts/openfilm.mjs	blood	blood/cmd/openfilm_fetch/main.blood	
+scripts/openfilm/audio.mjs	blood	blood/cmd/openfilm_fetch/convert.blood	
+scripts/openfilm/fetch.mjs	blood	blood/cmd/openfilm_fetch/download.blood	
+scripts/openfilm/verify.mjs	blood	blood/cmd/openfilm_fetch/verify.blood	
+scripts/semantic/engine.ts	blood	blood/cmd/assets_semantic/build.blood	
+scripts/semantic/evaluate.ts	blood	blood/cmd/assets_semantic/evaluate.blood	
+scripts/semantic/media.ts	blood	blood/cmd/assets_semantic/media.blood	
 scripts/test/ci.test.mjs	blood	blood/cmd/ci/ci_tests.blood	
+scripts/test/dual-eval.test.ts	blood	blood/cmd/eval_find/dual.blood	
+scripts/test/openfilm-verify.test.mjs	blood	blood/cmd/openfilm_fetch/openfilm_fetch_tests.blood	
+scripts/test/semantic-eval.test.ts	blood	blood/cmd/assets_semantic/evaluate.blood	
