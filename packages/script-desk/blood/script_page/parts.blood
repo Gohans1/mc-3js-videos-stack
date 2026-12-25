@@ -1,0 +1,109 @@
+/// Pieces several places show.
+namespace script_page
+
+priv fn button(class: str, label: str) -> dom.Node { dom.el("button", class).attr("type", "button").text(label) }
+
+/// A button with a picture and a name for screen readers and the tooltip.
+priv fn icon_button(class: str, name: str, move picture: dom.Node) -> dom.Node {
+    dom.el("button", class).attr("type", "button").attr("aria-label", name).attr("title", name).with(picture)
+}
+
+priv fn press(move n: dom.Node, m: Message) -> dom.Node { n.on("click", send(m)) }
+
+/// Marks what a browser agent must leave to a person.
+priv fn person(move n: dom.Node, does: str) -> dom.Node { n.attr("data-agent-confirm", does) }
+
+priv fn yes_no(on: bool) -> str { if on { "true" } else { "false" } }
+
+priv fn alert(tag: str, class: str, text: str) -> dom.Node { dom.el(tag, class).attr("role", "alert").text(text) }
+
+/// The copy and delete buttons of one thing.
+priv fn item_actions(label: str, busy: bool, copy: Option<Source>, remove: Option<Target>) -> dom.Node {
+    let out = dom.el("div", "item-actions")
+    if copy is .Some(source) { out.kids.push(press(icon_button("icon-button", "Sao chép $label", icon_copy()).flag("disabled", busy), .Copy(source))) }
+    if remove is .Some(target) {
+        out.kids.push(press(person(icon_button("icon-button remove-button", "Xóa $label", icon_trash_2()), "Xóa $label").flag("disabled", busy), .Remove(target)))
+    }
+    out
+}
+
+priv struct Input {
+    label: str
+    name: str
+    rows: u64 = 0
+    needed: bool = true
+    hint: str = ""
+}
+
+/// A labelled field; `rows` 0 is one line of at most 120 characters.
+priv fn text_field(f: Input) -> dom.Node {
+    let id = "field-${f.name}"
+    let field = if f.rows > 0 { dom.el("textarea", "").attr("rows", "${f.rows}").attr("enterkeyhint", "enter") } else { dom.el("input", "").attr("maxlength", "120") }
+    let named = field.attr("id", id).attr("name", f.name).flag("required", f.needed)
+    dom.el("div", "field").with(dom.el("label", "").attr("for", id).text(f.label)).with(if f.hint.is_empty() { named } else { named.attr("placeholder", f.hint) })
+}
+
+priv struct Submit {
+    label: str
+    /// What a person confirms by pressing it; empty when an agent may.
+    does: str = ""
+    error: str = ""
+    busy: bool
+    on: Message
+}
+
+priv fn desk_form(s: Submit, move fields: Vec<dom.Node>) -> dom.Node {
+    let footer = dom.el("footer", "form-footer")
+    if !s.error.is_empty() { footer.kids.push(alert("span", "error", s.error)) }
+    let go = dom.el("button", "button primary").attr("type", "submit").flag("disabled", s.busy).text(s.label)
+    footer.kids.push(if s.does.is_empty() { go } else { person(go, s.does) })
+    dom.el("form", "desk-form").on("submit", send(s.on))
+        .with(dom.el("fieldset", "form-fields").flag("disabled", s.busy).with_all(fields))
+        .with(footer)
+}
+
+priv fn mark_label(color: str) -> str { match color { "green" => "Đã duyệt", "yellow" => "Phân vân", _ => "Chưa đạt / chưa kiểm" } }
+
+/// A text with its colours.
+priv fn coloured(text: str, marks: Vec<script_text.Mark>) -> Vec<dom.Node> {
+    let out: Vec<dom.Node> = []
+    let at: u64 = 0
+    for mark in marks {
+        let start = js.text.byte_at(text, mark.start)
+        let end = js.text.byte_at(text, mark.end)
+        if start > at { out.push(dom.words(text[at..start])) }
+        out.push(dom.el("mark", "").attr("data-beat-color", mark.color).attr("title", mark_label(mark.color)).text(text[start..end]))
+        at = end
+    }
+    if at < text.len() || text.is_empty() { out.push(dom.words(text[at..])) }
+    out
+}
+
+/// The buttons over selected text.
+priv fn palette_menu(palette: Palette, busy: bool) -> dom.Node {
+    let line = palette.picked.clone()
+    let menu = dom.el("div", "beat-highlight-menu").keyed("palette").attr("role", "group").attr("aria-label", "Tô màu phần bôi đen")
+        .attr("data-near", "${js.number(line.left)},${js.number(line.top)},${js.number(line.bottom)}")
+        .on("mousedown", send(.Hold)).on("away", send(.ClosePalette(false))).on("moved", send(.ClosePalette(false))).on("escape", send(.ClosePalette(true)))
+    for color in ["green", "yellow", "red"] {
+        menu.kids.push(press(
+            dom.el("button", "button small highlight-choice").attr("type", "button").attr("data-beat-color", color).flag("disabled", busy)
+                .with(dom.el("span", "highlight-swatch").attr("aria-hidden", "true")).text(mark_label(color)),
+            .Paint(color.clone()),
+        ))
+    }
+    menu.kids.push(if palette.beat.is_some() {
+        press(icon_button("icon-button highlight-note", "Ghi chú phần bôi đen", icon_message_square_plus()), .Quote)
+    } else {
+        press(dom.el("button", "button small").attr("type", "button").flag("disabled", busy).with(icon_case_upper()).text(" Viết hoa"), .Uppercase)
+    })
+    menu
+}
+
+test "colours split a text and lose nothing" {
+    let mark = { start: u64, end: u64, color: str => script_text.Mark { start, end, color: color.clone() } }
+    let nodes = coloured("Một 😀 hai", [mark(0, 3, "green"), mark(4, 6, "red")])
+    assert [n.all_words() for n in nodes] == ["Một", " ", "😀", " hai"]
+    assert nodes[2].value_of("title") == .Some("Chưa đạt / chưa kiểm")
+    assert coloured("", []).len() == 1
+}

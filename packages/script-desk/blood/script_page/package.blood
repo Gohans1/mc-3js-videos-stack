@@ -1,0 +1,11 @@
+/// Script Desk in the browser. `web/` holds the document around it; `mc blood build script_page`
+/// puts both into `dist/pages/script_page`.
+Package {
+    name: "script_page"
+    ffi: Ffi { symbols: ["page_open", "page_event", "page_reply"] }
+    deps: [
+        Dep { name: "dom", source: .Path { path: "../../../../blood/lib/dom" } },
+        Dep { name: "js", source: .Path { path: "../../../../blood/lib/js" } },
+        Dep { name: "script_text", source: .Path { path: "../script_text" } },
+    ]
+}

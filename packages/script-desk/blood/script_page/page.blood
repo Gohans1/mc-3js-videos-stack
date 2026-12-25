@@ -1,0 +1,229 @@
+/// What the page knows, and every message that changes it.
+namespace script_page
+
+@derive(std.Json, std.Eq, std.Show, Copy)
+priv enum View { Drafts, Notes, Snapshots }
+
+/// What a person may delete.
+@derive(std.Json, std.Eq, std.Show)
+priv enum Target {
+    Script
+    Beat { id: str }
+    Draft { id: str }
+    Variant { beat: str, draft: str }
+    Note { id: str }
+    Proposal { id: str }
+    Snapshot { id: str }
+}
+
+/// What a copy button copies.
+@derive(std.Json, std.Eq, std.Show)
+priv enum Source {
+    Script
+    Beat { id: str }
+    /// The text in the beat form.
+    Form
+    Original { beat: str }
+    Draft { id: str }
+    Variant { beat: str, draft: str }
+    Note { id: str }
+    Proposal { id: str }
+    Snapshot { id: str }
+    /// A note not yet sent, by its place.
+    Unsent { at: u64 }
+    Command
+}
+
+/// Why a list or a script was asked for.
+@derive(std.Json, std.Eq, std.Show, Copy)
+priv enum Why { Start, Pick, Reload, Removed, Create, Restore }
+
+/// What else a saved change does to the page.
+@derive(std.Json, std.Eq, std.Show)
+priv enum Then {
+    Nothing
+    Added
+    Edited
+    Drafted
+    Marked
+    Noted { note: Unsent }
+    Removed { target: Target }
+}
+
+@derive(std.Json, std.Eq, std.Show)
+priv enum Message {
+    /// Only keeps the browser from doing its part, as a press that would take the selection away.
+    Hold
+    Pick { id: str }
+    Picker { open: bool }
+    New
+    Agent
+    Snapshot
+    Compare
+    Draft
+    CloseWindow
+    Reload
+    Copy { source: Source }
+    TogglePanel
+    Select { beat: str }
+    Edit { beat: str }
+    Add
+    Typed
+    FormKey
+    Save
+    Cancel
+    ClearMarks { beat: str }
+    ClearFormMarks
+    TextPicked { beat: str }
+    TextKey { beat: str }
+    FormPicked
+    FormPickKey
+    Paint { color: str }
+    Quote
+    Uppercase
+    ClosePalette { refocus: bool }
+    Show { view: View }
+    TabKey
+    ShowSnapshot { id: str }
+    Use { beat: str, draft: str }
+    Resolve { note: str }
+    Review { proposal: str, accept: bool }
+    Restore { id: str }
+    NoteTyped
+    DropExcerpt
+    SendNote
+    DropUnsent { at: u64 }
+    Remove { target: Target }
+    ConfirmRemove
+    SubmitNew
+    SubmitDraft
+    SubmitSnapshot
+    Listed { why: Why }
+    Loaded { why: Why }
+    Changed { then: Then }
+    Copied { done: str }
+    AgentReads
+    AgentProposes
+    AgentLoaded { call: u64, proposal: Option<str> }
+    AgentProposed { call: u64 }
+}
+
+priv fn send(m: Message) -> str { std.json.encode(m) }
+
+@derive(std.Eq, std.Show)
+priv enum Doing {
+    Loading
+    Working
+    Idle
+    Done { message: str }
+    Failed { message: str }
+}
+
+/// A note being written for a beat; it is kept until it is sent, also when its beat goes.
+@derive(std.Json, std.Eq, std.Show)
+priv struct Unsent {
+    script: str
+    beat: str
+    text: str = ""
+    excerpt: str = ""
+}
+
+@derive(std.Eq, std.Show)
+priv struct Marked {
+    text: str
+    marks: Vec<script_text.Mark>
+}
+
+/// The open beat form.
+@derive(std.Eq, std.Show)
+priv struct Form {
+    /// The beat as it was when the form opened; none for a new one.
+    original: Option<Beat>
+    text: str
+    /// Colours set in the form, on the text they were set on.
+    review: Option<Marked> = .None
+}
+
+/// The buttons over selected text.
+@derive(std.Eq, std.Show)
+priv struct Palette {
+    /// The beat whose text is selected; none in the form.
+    beat: Option<str>
+    picked: dom.Picked
+}
+
+@derive(std.Eq, std.Show)
+priv enum Window {
+    New
+    Draft
+    Snapshot
+    Compare
+    Agent
+    Remove { target: Target, label: str, detail: str, revision: u64, from_compare: bool }
+}
+
+priv struct Page {
+    scripts: Vec<Summary> = []
+    script: Option<Script> = .None
+    /// The selected beat; the first one when there is none with this id.
+    beat: str = ""
+    unsent: Vec<Unsent> = []
+    view: View = .Drafts
+    panel: bool = true
+    window: Option<Window> = .None
+    form: Option<Form> = .None
+    snapshot: str = ""
+    doing: Doing = .Loading
+    palette: Option<Palette> = .None
+    picker: bool = false
+    /// The script opened last time.
+    last: str = ""
+    touch: bool = false
+    effects: Vec<dom.Effect> = []
+}
+
+priv fn Page.is_busy(p: Page) -> bool { p.doing is .Loading | .Working }
+
+priv fn Page.error(p: Page) -> str { if p.doing is .Failed(message) { message.clone() } else { "" } }
+
+priv fn Page.selected(p: Page) -> Option<Beat> {
+    let script = p.script.clone()?
+    script.beat(p.beat) ?? script.beats.get_cloned(0)
+}
+
+priv fn Form.id(f: Form) -> str { if f.original is .Some(beat) { beat.id.clone() } else { "" } }
+
+priv fn Form.marks(f: Form) -> Vec<script_text.Mark> {
+    if f.review is .Some(set) { return script_text.follow(set.marks, set.text, f.text) }
+    if f.original is .Some(beat) { return script_text.follow(beat.marks, beat.text, f.text) }
+    []
+}
+
+priv fn Form.is_changed(f: Form) -> bool { f.review.is_some() || f.text != (if f.original is .Some(beat) { beat.text.clone() } else { "" }) }
+
+priv fn Page.is_dirty(p: Page) -> bool { if p.form is .Some(form) { form.is_changed() } else { false } }
+
+/// The beat with this id is in the open script.
+priv fn Page.has_beat(p: Page, id: str) -> bool { if p.script is .Some(script) { script.place(id).is_some() } else { false } }
+
+/// The changed form's beat is gone from the script.
+priv fn Page.is_orphan(p: Page) -> bool {
+    let .Some(form) = p.form.clone() else { return false }
+    form.is_changed() && form.original.is_some() && !p.has_beat(form.id())
+}
+
+priv fn Page.is_adding(p: Page) -> bool { if p.form is .Some(form) { form.original.is_none() } else { false } }
+
+/// The note being written for the selected beat.
+priv fn Page.unsent_here(p: Page) -> Unsent {
+    let empty = Unsent { script: if p.script is .Some(script) { script.id.clone() } else { "" }, beat: if p.selected() is .Some(beat) { beat.id.clone() } else { "" } }
+    let .Some(at) = p.unsent.find_index({ u => u.script == empty.script && u.beat == empty.beat }) else { return empty }
+    p.unsent[at].clone()
+}
+
+/// An unsent note whose beat or script is gone.
+priv fn Page.is_stranded(p: Page, note: Unsent) -> bool {
+    if js.text.trim(note.text).is_empty() { return false }
+    if p.script is .Some(script) && script.id == note.script { return !p.has_beat(note.beat) }
+    !p.scripts.any({ s => s.id == note.script })
+}

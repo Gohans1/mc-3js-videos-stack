@@ -33,7 +33,7 @@ priv fn change_from(command: str, text: str) -> script_store.Change fails { args
 }
 
 /// The answer of one command. `read_input` gives the text of a file, or of stdin for `-`.
-priv fn run(store: script_store.Store, words: Vec<str>, read_input: (str) -> str fails { args.Halt }) -> str
+priv fn run(store: script_store.Store, words: Vec<str>, read_input: (str) -> Result<str, args.Halt>) -> str
     needs { sqlite.Engine, std.sys.Clock, std.sys.Random } fails { args.Halt }
 {
     let command = words[0].clone()
@@ -74,7 +74,7 @@ pub fn main() -> u8 needs { std.sys.Host } {
             if words.is_empty() { script_server.serve("", .None)?; return 0 }
             let store = script_store.open(script_server.database(repo.root()?))?
             defer store.close()
-            std.sys.Stdio.write_out(run(store, words, { file => input(file)? })?)?
+            std.sys.Stdio.write_out(run(store, words, { file => try input(file) })?)?
         }
         0
     } catch {

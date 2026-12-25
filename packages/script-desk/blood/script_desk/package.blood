@@ -8,7 +8,7 @@ Package {
         Dep { name: "args", source: .Path { path: "../../../../blood/lib/args" } },
         Dep { name: "js", source: .Path { path: "../../../../blood/lib/js" } },
         Dep { name: "repo", source: .Path { path: "../../../../blood/lib/repo" } },
-        Dep { name: "script_server", source: .Path { path: "../script_server" }, allow_ffi: true },
+        Dep { name: "script_server", source: .Path { path: "../script_server" }, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler], allow_ffi: true },
         Dep { name: "script_store", source: .Path { path: "../script_store" }, allow_ffi: true },
         Dep { name: "sqlite", source: .Path { path: "../../../../blood/lib/sqlite" }, allow_ffi: true },
     ]

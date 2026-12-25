@@ -1,7 +1,8 @@
 /**
  * The document's side of `blood/lib/dom`: applies steps, reports events, runs effects.
  *
- * The page's module exports `page_event(json) -> length` and `page_reply(out)`. Attributes with a
+ * The page's module exports `page_open() -> handle`, `page_event(handle, json) -> length`
+ * of the reply and `page_reply(handle, out)`. Attributes with a
  * meaning here:
  *   value            sets the field's value, and only when it differs, so the caret stays
  *   data-date        shows that moment in the page's language
@@ -24,6 +25,7 @@ export async function start({ wasm, root, stored = [] }) {
   const ids = new WeakMap();
   const handlers = new Map();
   const calls = new Map();
+  const page = instance.exports.page_open();
   let lastCall = 0;
   let scope;
   let opener;
@@ -37,10 +39,10 @@ export async function start({ wasm, root, stored = [] }) {
     const input = encoder.encode(JSON.stringify(message));
     const at = blood_alloc(input.length, 16) >>> 0;
     new Uint8Array(memory.buffer, at, input.length).set(input);
-    const size = page_event(at, input.length) >>> 0;
+    const size = page_event(page, at, input.length) >>> 0;
     blood_free(at, input.length);
     const out = blood_alloc(size, 16) >>> 0;
-    page_reply(out, size);
+    page_reply(page, out, size);
     const reply = JSON.parse(decoder.decode(new Uint8Array(memory.buffer, out, size)));
     blood_free(out, size);
 
@@ -91,7 +93,7 @@ export async function start({ wasm, root, stored = [] }) {
   }
 
   function unset(node, id, name) {
-    if (name.startsWith("on:")) handlers.get(id)?.delete(name.slice(3));
+    if (name.startsWith("on:")) handlers.get(id)?.set(name.slice(3), undefined);
     else node.removeAttribute(name);
   }
 
@@ -107,7 +109,7 @@ export async function start({ wasm, root, stored = [] }) {
 
   // The elements that ask for something that happens elsewhere, oldest first.
   const waiting = (type) =>
-    [...handlers].filter(([, own]) => own.has(type)).map(([id]) => nodes.get(id));
+    [...handlers].filter(([, own]) => own.get(type) !== undefined).map(([id]) => nodes.get(id));
 
   function listen(node, id, type, message) {
     let own = handlers.get(id);

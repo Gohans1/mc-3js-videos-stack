@@ -1,0 +1,200 @@
+/// The whole page: library, top bar and editor. The details and the dialogs have files of their own.
+namespace script_page
+
+priv fn Page.view(p: Page) -> Vec<dom.Node> {
+    let details = p.script.is_some() && p.panel
+    let covered = p.window.is_some()
+    let desk = dom.el("div", if details { "desk has-inspector" } else { "desk" })
+        .with(dom.el("aside", "sidebar").attr("aria-label", "Kịch bản").flag("inert", covered)
+            .with(dom.el("div", "brand").with(dom.el("span", "brand-icon").with(icon_book_open())).text("Script Desk"))
+            .with_all(p.library()))
+        .with(p.top_bar())
+        .with(p.editor().flag("inert", covered))
+    if details { desk.kids.push(p.details().flag("inert", covered)) }
+    let out: Vec<dom.Node> = [desk]
+    if p.dialog() is .Some(dialog) {
+        out.push(dom.el("div", "backdrop").keyed("backdrop").on("click", send(.CloseWindow)))
+        out.push(dialog)
+    }
+    out
+}
+
+priv fn Page.is_locked(p: Page) -> bool { p.is_busy() || p.is_dirty() }
+
+priv fn Page.library(p: Page) -> Vec<dom.Node> {
+    let open = if p.script is .Some(script) { script.id.clone() } else { "" }
+    let locked = p.is_locked()
+    let list = dom.el("div", "script-list").attr("role", "group").attr("aria-label", "Danh sách kịch bản")
+    for script in p.scripts {
+        let link = dom.el("button", "script-link").keyed(script.id).attr("type", "button").attr("title", script.title).flag("disabled", locked)
+            .with(icon_file_text()).with(dom.el("span", "").text(script.title))
+        list.kids.push(press(if script.id == open { link.attr("aria-current", "page").flag("data-first", !locked) } else { link }, .Pick(script.id.clone())))
+    }
+    [
+        press(dom.el("button", "button sidebar-new").attr("type", "button").flag("disabled", locked).with(icon_plus()).text(" Kịch bản mới"), .New)
+        list
+        press(button("button sidebar-agent", "Dùng với AI"), .Agent)
+    ]
+}
+
+/// The library of a narrow window.
+priv fn Page.script_picker(p: Page) -> dom.Node {
+    let title = if p.script is .Some(script) { script.title.clone() } else { "" }
+    let label = if p.script.is_some() { "Đổi kịch bản · $title" } else { "Chọn kịch bản" }
+    let out = dom.el("div", "script-picker").with(press(
+        dom.el("button", "button quiet script-picker-trigger").attr("type", "button").attr("aria-label", label).attr("title", label)
+            .attr("aria-haspopup", "dialog").attr("aria-expanded", yes_no(p.picker))
+            .with(icon_book_open()).with(dom.el("span", "").text(if p.script.is_some() { title } else { "Kịch bản" })).with(icon_chevron_down()),
+        .Picker(!p.picker),
+    ))
+    if !p.picker { return out }
+    // The press that opens or closes it is inside too, so it does not count as a press outside.
+    out.on("away", send(.Picker(false))).on("escape", send(.Picker(false)))
+        .with(dom.el("div", "script-picker-content").attr("role", "dialog").attr("aria-labelledby", "picker-title").attr("data-focus", "menu").attr("tabindex", "-1")
+            .with(dom.el("h2", "").attr("id", "picker-title").text("Danh sách kịch bản"))
+            .with_all(p.library()))
+}
+
+priv fn Page.top_bar(p: Page) -> dom.Node {
+    let busy = p.is_busy()
+    let title = if p.script is .Some(script) { script.title.clone() } else { "" }
+    let name = dom.el("span", "breadcrumb")
+    let actions = dom.el("div", "top-actions")
+        .with(dom.el("span", "status").attr("role", "status").text(if p.doing is .Done(message) { message.clone() } else { "" }))
+        .with(press(icon_button("icon-button", "Tải lại dữ liệu", icon_refresh_cw()).flag("disabled", busy), .Reload))
+    if p.script.is_some() {
+        let wide = { class: str, label: str, picture: dom.Node => icon_button(class, label, picture.clone()).flag("disabled", busy).with(dom.el("span", "top-action-label").text(label)) }
+        let toggle = if p.panel { "Ẩn chi tiết kịch bản" } else { "Hiện chi tiết kịch bản" }
+        actions.kids.push(press(wide("button quiet", "Sao chép lời đọc", icon_copy()), .Copy(.Script)))
+        actions.kids.push(press(wide("button primary", "Lưu mốc", icon_history()), .Snapshot))
+        actions.kids.push(press(person(icon_button("icon-button remove-button", "Xóa kịch bản", icon_trash_2()), "Xóa kịch bản").flag("disabled", busy), .Remove(.Script)))
+        actions.kids.push(press(icon_button("icon-button", toggle, if p.panel { icon_panel_right_close() } else { icon_panel_right_open() }).attr("aria-expanded", yes_no(p.panel)), .TogglePanel))
+    }
+    dom.el("header", "topbar").with(p.script_picker()).with(if p.script.is_some() { name.attr("title", title).text(title) } else { name.text("Kịch bản") }).with(actions)
+}
+
+priv fn Page.editor(p: Page) -> dom.Node {
+    let main = dom.el("main", "editor-scroll")
+    let in_form = if p.form is .Some(form) { form.original.is_none() || p.has_beat(form.id()) } else { false }
+    let error = p.error()
+    if p.window.is_none() && !in_form && !error.is_empty() { main.kids.push(alert("p", "banner error", error).keyed("banner")) }
+    main.kids.push(if p.script is .Some(script) { p.script_editor(script) } else { p.nothing_open() })
+    let stranded: Vec<dom.Node> = []
+    for i in 0..p.unsent.len() { if p.is_stranded(p.unsent[i]) { stranded.push(p.stranded_note(i)) } }
+    if !stranded.is_empty() { main.kids.push(dom.el("section", "beats").attr("aria-label", "Ghi chú chưa gửi của đoạn đã xóa").with_all(stranded)) }
+    main
+}
+
+priv fn Page.nothing_open(p: Page) -> dom.Node {
+    let busy = p.is_busy()
+    let out = dom.el("div", "empty").with(dom.el("span", "empty-mark").with(icon_book_open())).with(dom.el("h1", "").text(if busy { "Đang tải kịch bản" } else { "Bắt đầu một kịch bản" }))
+    if busy { return out }
+    out.with(dom.el("p", "").text("Dán bản gốc rồi thêm các phương án viết cho từng đoạn."))
+        .with(press(dom.el("button", "button primary").attr("type", "button").with(icon_plus()).text(" Tạo kịch bản đầu tiên"), .New))
+}
+
+priv fn Page.script_editor(p: Page, script: Script) -> dom.Node {
+    let drafts = dom.el("button", "button quiet").attr("type", "button").flag("disabled", script.drafts.is_empty()).with(icon_columns_3()).text(" So bản nháp")
+    let more = dom.el("button", "button quiet").attr("type", "button").flag("disabled", script.beats.is_empty()).with(icon_plus()).text(" Thêm bản nháp")
+    let head = dom.el("div", "editor-head").with(dom.el("h1", "").text(script.title))
+        .with(dom.el("div", "document-meta")
+            .with(dom.el("span", "").text("${script.beats.len()} đoạn · ${word_count(spoken(script.beats))} từ"))
+            .with(dom.el("div", "row").with(press(drafts, .Compare)).with(press(more, .Draft))))
+    let beats = dom.el("div", "beats")
+    for i in 0..script.beats.len() { beats.kids.push(p.beat_card(script, i)) }
+    let out = dom.el("div", "editor").with(head)
+    if p.is_adding() {
+        beats.kids.push(p.new_beat(script.beats.len() + 1))
+        return out.with(beats)
+    }
+    if p.is_orphan() { beats.kids.push(p.lost_beat()) }
+    out.with(beats).with(press(
+        dom.el("button", "button add-beat").attr("type", "button").attr("data-add", "").flag("disabled", p.is_locked()).with(icon_plus()).text(" Thêm đoạn"),
+        .Add,
+    ))
+}
+
+priv fn clear_button(number: u64, busy: bool, m: Message) -> dom.Node {
+    press(icon_button("icon-button", "Xóa hết màu của đoạn $number", icon_eraser()).flag("disabled", busy), m)
+}
+
+priv fn Page.beat_card(p: Page, script: Script, at: u64) -> dom.Node {
+    let beat = script.beats[at].clone()
+    let number = at + 1
+    let busy = p.is_busy()
+    let selected = if p.selected() is .Some(now) { now.id == beat.id } else { false }
+    let form: Option<Form> = if p.form is .Some(open) && open.id() == beat.id { .Some(open.clone()) } else { .None }
+    let head = dom.el("header", "beat-meta")
+        .with(press(button("beat-select", "Đoạn $number").attr("aria-pressed", yes_no(selected)), .Select(beat.id.clone())))
+    if script.draft(beat.source.clone() ?? "") is .Some(draft) { head.kids.push(dom.el("span", "source").text(draft.name)) }
+    if beat.edited_by is .Some(who) { head.kids.push(dom.el("span", "muted").text(if who == "agent" { "AI chỉnh" } else { "Đã sửa" })) }
+
+    let actions = dom.el("div", "item-actions beat-actions")
+    let has_marks = if form is .Some(open) { !open.marks().is_empty() } else { !beat.marks.is_empty() }
+    if has_marks { actions.kids.push(clear_button(number, busy, if form.is_some() { .ClearFormMarks } else { .ClearMarks(beat.id.clone()) })) }
+    actions.kids.push(press(
+        icon_button("icon-button", "Sửa đoạn $number", icon_pencil()).attr("aria-expanded", yes_no(form.is_some())).attr("data-edit", beat.id)
+            .flag("disabled", busy || (p.is_dirty() && form.is_none())),
+        .Edit(beat.id.clone()),
+    ))
+    actions.kids.push(item_actions("đoạn $number", busy, .Some(if form.is_some() { .Form } else { .Beat(beat.id.clone()) }), .Some(.Beat(beat.id.clone()))))
+
+    let card = dom.el("article", "beat").keyed(beat.id).attr("data-selected", yes_no(selected && !p.is_adding())).with(head.with(actions))
+    if form is .Some(open) { return card.with(p.beat_form(open, "Nội dung đoạn $number")) }
+    let text = dom.el("p", "beat-text").keyed("text").attr("tabindex", "0").attr("data-beat-text", beat.id)
+        .on("pointerup", send(.TextPicked(beat.id.clone()))).on("keyup", send(.TextKey(beat.id.clone()))).with_all(coloured(beat.text, beat.marks))
+    if p.palette is .Some(palette) && palette.beat == .Some(beat.id.clone()) { return card.with(text).with(palette_menu(palette, busy)) }
+    card.with(text)
+}
+
+priv fn Page.new_beat(p: Page, number: u64) -> dom.Node {
+    let .Some(form) = p.form.clone() else { return dom.words("") }
+    let head = dom.el("header", "beat-meta").with(dom.el("span", "beat-select").text("Đoạn $number"))
+    if !form.marks().is_empty() { head.kids.push(dom.el("div", "item-actions beat-actions").with(clear_button(number, p.is_busy(), .ClearFormMarks))) }
+    dom.el("article", "beat").keyed("new").attr("data-selected", "true").with(head).with(p.beat_form(form, "Nội dung đoạn mới"))
+}
+
+/// The changed form of a beat that is gone: its text can still be copied.
+priv fn Page.lost_beat(p: Page) -> dom.Node {
+    let .Some(form) = p.form.clone() else { return dom.words("") }
+    dom.el("article", "beat").keyed("lost").attr("data-selected", "true")
+        .with(dom.el("header", "beat-meta").with(dom.el("span", "beat-select").text("Đoạn đã xóa")).with(item_actions("phần đang sửa", p.is_busy(), .Some(.Form), .None)))
+        .with(p.beat_form(form, "Nội dung đoạn đã xóa"))
+}
+
+priv fn Page.beat_form(p: Page, form: Form, label: str) -> dom.Node {
+    let busy = p.is_busy()
+    let orphan = p.is_orphan()
+    let adding = form.original.is_none()
+    let error = if p.window.is_some() { "" } else if !p.error().is_empty() { p.error() } else if orphan { "Đoạn này đã bị xóa. Sao chép phần đang sửa rồi hủy." } else { "" }
+    let under = dom.el("div", "beat-text beat-input-highlight-layer").attr("aria-hidden", "true").attr("data-mirror", "").with_all(coloured(form.text, form.marks()))
+    // A last empty line has no height in an element, and it has in a text field.
+    if form.text.ends_with("\n") { under.kids.push(dom.words("\u{200b}")) }
+    let field = dom.el("textarea", "beat-text beat-input").attr("aria-label", label).attr("enterkeyhint", "enter").attr("rows", "3")
+        .flag("readonly", busy).attr("value", form.text)
+        .on("input", send(.Typed)).on("pointerup", send(.FormPicked)).on("keyup", send(.FormPickKey))
+    let stack = dom.el("div", "beat-input-stack").with(under).with(if error.is_empty() { field } else { field.attr("aria-describedby", "form-error") })
+    if p.palette is .Some(palette) && palette.beat.is_none() { stack.kids.push(palette_menu(palette, busy)) }
+
+    let save = if adding { "Lưu đoạn mới" } else { "Lưu nội dung" }
+    let submit = person(dom.el("button", "button primary small").attr("type", "submit"), if adding { "Thêm đoạn vào kịch bản" } else { "Sửa chữ của đoạn này" })
+        .attr("title", if p.touch { save } else { "$save (Enter). Xuống dòng bằng Shift+Enter." })
+        .flag("disabled", busy || orphan || js.text.trim(form.text).is_empty()).text(save)
+    let out = dom.el("form", "beat-edit").on("submit", send(.Save)).on("keydown", send(.FormKey)).with(stack)
+    if !error.is_empty() { out.kids.push(alert("span", "error", error).attr("id", "form-error")) }
+    out.with(dom.el("div", "row beat-edit-actions")
+        .with(press(button("button quiet small", "Hủy").attr("aria-keyshortcuts", "Escape").attr("title", "Hủy (Esc)").flag("disabled", busy), .Cancel))
+        .with(if p.touch { submit } else { submit.attr("aria-keyshortcuts", "Enter") }))
+}
+
+priv fn Page.stranded_note(p: Page, at: u64) -> dom.Node {
+    let note = p.unsent[at].clone()
+    let busy = p.is_busy()
+    let out = dom.el("article", "beat").keyed("${note.script}:${note.beat}")
+        .with(dom.el("header", "beat-meta").with(dom.el("span", "beat-select").text("Ghi chú của đoạn đã xóa"))
+            .with(dom.el("div", "item-actions")
+                .with(item_actions("ghi chú chưa gửi", busy, .Some(.Unsent(at)), .None))
+                .with(press(button("button quiet small", "Bỏ ghi chú").flag("disabled", busy), .DropUnsent(at)))))
+    if !note.excerpt.is_empty() { out.kids.push(dom.el("blockquote", "excerpt").text(note.excerpt)) }
+    out.with(dom.el("p", "beat-text").text(note.text))
+}

@@ -1,0 +1,64 @@
+/// What the page sends to the server.
+namespace script_page
+
+/// `{ .. }` from member names and their JSON.
+priv fn object(members: Vec<(str, str)>) -> str {
+    "{${std.text.join(["${std.json.encode(member.0)}:${member.1}" for member in members], ",")}}"
+}
+
+priv fn quoted(text: str) -> str { std.json.encode(text) }
+
+@derive(std.Json)
+priv struct Problem { error: str = "" }
+
+/// The message for an answer that is no success.
+priv fn problem(e: dom.Event) -> str {
+    if e.status == 0 { return e.body.clone() }
+    let said = try { std.json.decode<Problem>(e.body)?.error } catch { std.json.Bad { .. } => "" }
+    if said.is_empty() { "Không kết nối được Script Desk." } else { said }
+}
+
+priv fn is_fine(e: dom.Event) -> bool { e.status >= 200 && e.status < 300 }
+
+priv fn Page.ask(mut p: Page, path: str, json: Option<str>, on: Message) {
+    p.effects.push(dom.Effect.Fetch { path: "/api/scripts$path", json, on: send(on) })
+}
+
+/// Starts work unless some is running already; the answer comes as `on`.
+priv fn Page.work(mut p: Page, path: str, json: Option<str>, on: Message) {
+    if p.is_busy() { return }
+    p.doing = .Working
+    p.ask(path, json, on)
+}
+
+priv fn change_json(revision: u64, change: Vec<(str, str)>) -> str { object([("revision", "$revision"), ("change", object(change))]) }
+
+/// Sends a change of the open script.
+priv fn Page.change(mut p: Page, change: Vec<(str, str)>, then: Then) {
+    let .Some(script) = p.script.clone() else { return }
+    p.work("/${script.id}/change", .Some(change_json(script.revision, change)), .Changed(then))
+}
+
+priv fn target_json(target: Target) -> str {
+    let plain = { kind: str, id: str => object([("kind", quoted(kind)), ("id", quoted(id))]) }
+    match target {
+        .Script => "null"
+        .Beat(id) => plain("beat", id)
+        .Draft(id) => plain("draft", id)
+        .Note(id) => plain("note", id)
+        .Proposal(id) => plain("proposal", id)
+        .Snapshot(id) => plain("snapshot", id)
+        .Variant { beat, draft } => object([("kind", quoted("variant")), ("beatId", quoted(beat)), ("draftId", quoted(draft))])
+    }
+}
+
+test "a change is one JSON body" {
+    let json = change_json(3, [("type", quoted("remove")), ("target", target_json(.Variant { beat: "b", draft: "d\"" }))])
+    assert json == "{\"revision\":3,\"change\":{\"type\":\"remove\",\"target\":{\"kind\":\"variant\",\"beatId\":\"b\",\"draftId\":\"d\\\"\"}}}"
+}
+
+test "an answer without words of its own gets general ones" {
+    assert problem(dom.Event { on: "", status: 409, body: "{\"error\":\"Đã đổi\"}" }) == "Đã đổi"
+    assert problem(dom.Event { on: "", status: 502, body: "<html>" }) == "Không kết nối được Script Desk."
+    assert problem(dom.Event { on: "", status: 0, body: "Failed to fetch" }) == "Failed to fetch"
+}

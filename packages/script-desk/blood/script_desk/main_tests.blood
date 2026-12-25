@@ -2,7 +2,7 @@ namespace script_desk
 
 priv fn failure(got: Result<str, args.Halt>) -> str { if got is .Err(h) { h.err.clone() } else { "" } }
 
-priv fn no_input(_file: str) -> str fails { args.Halt } { fail wrong("no input") }
+priv fn no_input(_file: str) -> Result<str, args.Halt> { .Err(wrong("no input")) }
 
 test "an agent lists, reads, drafts, proposes and exports" {
     provide { std.sys.Host, sqlite.Engine } {
@@ -16,11 +16,11 @@ test "an agent lists, reads, drafts, proposes and exports" {
         assert run(s, ["export", id.clone()], no_input)? == "Một\n\nHai\n"
 
         let draft = "{\"type\":\"edit\",\"name\":\"Bản 2\",\"segments\":[{\"beatId\":\"$beat\",\"text\":\"Một mới\"}]}"
-        assert run(s, ["draft", id.clone(), "-"], { _ => draft.clone() })?.contains("\"$beat\": \"Một mới\"")
+        assert run(s, ["draft", id.clone(), "-"], { _ => .Ok(draft.clone()) })?.contains("\"$beat\": \"Một mới\"")
         let proposal = "{\"beatId\":\"$beat\",\"baseText\":\"Một\",\"text\":\"Một khác\",\"reason\":\"Ngắn\"}"
-        assert run(s, ["propose", id.clone(), "-"], { _ => proposal.clone() })?.contains("\"status\": \"pending\"")
-        assert failure(try run(s, ["draft", id.clone(), "-"], { _ => draft.clone() })) == "Tên bản nháp này đã được dùng.\n"
-        assert failure(try run(s, ["draft", id.clone(), "-"], { _ => "{}" })) == "Missing, empty, too long or wrong: name. See --help.\n"
+        assert run(s, ["propose", id.clone(), "-"], { _ => .Ok(proposal.clone()) })?.contains("\"status\": \"pending\"")
+        assert failure(try run(s, ["draft", id.clone(), "-"], { _ => .Ok(draft.clone()) })) == "Tên bản nháp này đã được dùng.\n"
+        assert failure(try run(s, ["draft", id.clone(), "-"], { _ => .Ok("{}") })) == "Missing, empty, too long or wrong: name. See --help.\n"
     }
 }
 

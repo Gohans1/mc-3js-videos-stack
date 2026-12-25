@@ -1,0 +1,147 @@
+/// What the server's answers do, and the functions browser agents call.
+namespace script_page
+
+const BROKEN: str = "Không đọc được dữ liệu từ Script Desk."
+
+priv fn Page.start(mut p: Page, e: dom.Event) {
+    p.last = e.field(LAST_SCRIPT)
+    p.touch = e.field("touch") == "yes"
+    p.ask("", .None, .Listed(.Start))
+    if e.field("agents") != "yes" { return }
+    p.effects.push(dom.Effect.Offer {
+        name: "read_active_script"
+        about: "Read the open script, including stable beat IDs, draft sources, notes and saved versions."
+        schema: "{\"type\":\"object\",\"properties\":{}}"
+        reads_only: true
+        on: send(.AgentReads)
+    })
+    let text = "{\"type\":\"string\"}"
+    p.effects.push(dom.Effect.Offer {
+        name: "propose_script_edit"
+        about: "Queue wording for human review in the active script. It does not replace the current text."
+        schema: object([
+            ("type", quoted("object"))
+            ("properties", object([("beatId", text), ("baseText", text), ("text", text), ("reason", text)]))
+            ("required", "[\"beatId\",\"baseText\",\"text\"]")
+            ("additionalProperties", "false")
+        ])
+        reads_only: false
+        on: send(.AgentProposes)
+    })
+}
+
+priv fn Page.listed(mut p: Page, why: Why, e: dom.Event) {
+    if !is_fine(e) { p.fail_with(problem(e)); return }
+    let .Ok(list) = try std.json.decode<Vec<Summary>>(e.body) else { p.fail_with(BROKEN); return }
+    p.scripts = list.clone()
+    let first = if list.is_empty() { "" } else { list[0].id.clone() }
+    match why {
+        .Reload => {
+            let open = if p.script is .Some(script) { script.id.clone() } else { "" }
+            if list.any({ s => s.id == open }) { p.ask("/$open", .None, .Loaded(.Reload)); return }
+            if p.is_dirty() { p.fail_with("Kịch bản đã bị xóa. Sao chép phần đang sửa, hủy rồi tải lại."); return }
+            if first.is_empty() { p.open(.None); p.done("Đã tải lại"); return }
+            p.ask("/$first", .None, .Loaded(.Reload))
+        }
+        .Removed => {
+            p.open(.None)
+            p.close()
+            if first.is_empty() { p.done("Đã xóa kịch bản") } else { p.ask("/$first", .None, .Loaded(.Removed)) }
+        }
+        _ => {
+            if first.is_empty() { p.doing = .Idle; return }
+            let id = if list.any({ s => s.id == p.last }) { p.last.clone() } else { first }
+            p.ask("/$id", .None, .Loaded(.Start))
+        }
+    }
+}
+
+priv fn Page.loaded(mut p: Page, why: Why, e: dom.Event) {
+    if !is_fine(e) { p.fail_with(problem(e)); return }
+    let .Ok(script) = try std.json.decode<Script>(e.body) else { p.fail_with(BROKEN); return }
+    match why {
+        .Start | .Pick => { p.open(.Some(script)); p.doing = .Idle }
+        .Removed => { p.open(.Some(script)); p.done("Đã xóa kịch bản") }
+        .Reload => {
+            if p.script is .Some(now) && now.id == script.id { p.receive(script) } else { p.open(.Some(script)) }
+            p.done("Đã tải lại")
+        }
+        .Create | .Restore => {
+            p.scripts.insert(0, Summary { id: script.id.clone(), title: script.title.clone() }) ?? ()
+            p.open(.Some(script))
+            p.view = .Drafts
+            if why is .Create { p.panel = true; p.close(); p.done("Đã tạo kịch bản") } else { p.done("Đã tạo bản từ mốc") }
+        }
+    }
+}
+
+priv fn Page.changed(mut p: Page, then: Then, e: dom.Event) {
+    if !is_fine(e) { p.fail_with(problem(e)); return }
+    let .Ok(script) = try std.json.decode<Script>(e.body) else { p.fail_with(BROKEN); return }
+    let place = if p.script is .Some(old) && then is .Removed(.Beat(id)) { old.place(id) ?? 0 } else { 0 }
+    let selected = if p.selected() is .Some(beat) { beat.id.clone() } else { "" }
+    p.receive(script)
+    match then {
+        .Nothing => ()
+        .Added => {
+            if !script.beats.is_empty() { p.select(script.beats[script.beats.len() - 1].id, "") }
+            p.end_form()
+        }
+        .Edited => p.end_form()
+        .Drafted => { p.close(); p.view = .Drafts; p.panel = true }
+        .Marked => {
+            p.view = .Snapshots
+            p.panel = true
+            p.snapshot = if script.snapshots.is_empty() { "" } else { script.snapshots[0].id.clone() }
+            p.close()
+        }
+        // One written on meanwhile is kept.
+        .Noted(note) => p.unsent.retain({ u => u != note })
+        .Removed(target) => {
+            if target is .Beat(id) {
+                if id == selected && !script.beats.is_empty() { p.beat = script.beats[std.num.min(place, script.beats.len() - 1)].id.clone() }
+                if p.form is .Some(form) && form.id() == id { p.form = .None }
+            }
+            if target is .Snapshot(id) && id == p.snapshot { p.snapshot = "" }
+            p.close()
+        }
+    }
+    p.done(if then is .Removed(_) { "Đã xóa" } else { "Đã lưu" })
+}
+
+priv fn Page.refuse(mut p: Page, call: u64, why: str) { p.effects.push(dom.Effect.Refuse { call, why: why.clone() }) }
+
+/// An agent works on the script as the server has it now, not as this page shows it.
+priv fn Page.agent_loads(mut p: Page, call: u64, proposal: Option<str>) {
+    let .Some(script) = p.script.clone() else { p.refuse(call, "Open a script first."); return }
+    p.ask("/${script.id}", .None, .AgentLoaded { call, proposal })
+}
+
+@derive(std.Json)
+priv struct Proposed {
+    @std.Json(rename: "beatId") beat: str
+    @std.Json(rename: "baseText") base: str
+    text: str
+    reason: Option<str> = .None
+}
+
+priv fn Page.agent_loaded(mut p: Page, call: u64, proposal: Option<str>, e: dom.Event) {
+    if !is_fine(e) { p.refuse(call, problem(e)); return }
+    let .Some(input) = proposal else { p.effects.push(dom.Effect.Answer { call, json: e.body.clone() }); return }
+    let .Ok(script) = try std.json.decode<Script>(e.body) else { p.refuse(call, BROKEN); return }
+    let .Ok(asked) = try std.json.decode<Proposed>(input) else { p.refuse(call, "beatId, baseText and text are needed."); return }
+    let change: Vec<(str, str)> = [("type", quoted("propose")), ("beatId", quoted(asked.beat)), ("baseText", quoted(asked.base)), ("text", quoted(asked.text))]
+    if asked.reason is .Some(reason) { change.push(("reason", quoted(reason))) }
+    p.ask("/${script.id}/change", .Some(change_json(script.revision, change)), .AgentProposed(call))
+}
+
+priv fn Page.agent_proposed(mut p: Page, call: u64, e: dom.Event) {
+    if !is_fine(e) { p.refuse(call, problem(e)); return }
+    let .Ok(script) = try std.json.decode<Script>(e.body) else { p.refuse(call, BROKEN); return }
+    p.receive(script)
+    let .Some(made) = script.proposals.get_cloned(script.proposals.len() - 1) else { p.refuse(call, BROKEN); return }
+    let members: Vec<(str, str)> = [("id", quoted(made.id)), ("beatId", quoted(made.beat)), ("baseText", quoted(made.base)), ("text", quoted(made.text))]
+    if made.reason is .Some(reason) { members.push(("reason", quoted(reason))) }
+    members.push(("status", quoted(made.status)))
+    p.effects.push(dom.Effect.Answer { call, json: object(members) })
+}

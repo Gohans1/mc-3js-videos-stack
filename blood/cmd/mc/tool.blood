@@ -3,7 +3,7 @@ namespace mc
 
 @derive(cli.Command)
 priv enum Verb {
-    @cli.Command(help: "build programs into dist/bin (all of them without a name)")
+    @cli.Command(help: "build programs into dist/bin and web pages into dist/pages (all of them without a name)")
     Build {
         @cli.Command(positional: true, help: "packages to build, e.g. ledger") names: Vec<str>,
         @cli.Command(help: "faster to build, slower to run") dev: bool,
@@ -96,6 +96,10 @@ priv fn build(t: Toolchain, names: Vec<str>, dev: bool)
         if p.is_program() {
             let stamp = take_stamp(t.root, p.dir)
             build_program(t, p.entry, "dist/bin/${p.name}.exe", dev)?
+            write_stamp(t.root, p.name, stamp)?
+        } else if is_page(t.root, p) {
+            let stamp = take_stamp(t.root, p.dir)
+            build_page(t, p)?
             write_stamp(t.root, p.name, stamp)?
         } else if !names.is_empty() {
             let why = if p.dir.starts_with(STUDIO) { "part of Blood Studio; run: mc blood studio" } else { "a library; it is built into the programs that use it" }

@@ -1,0 +1,380 @@
+/// What each message does.
+namespace script_page
+
+const FORM_FIELD: str = "textarea.beat-input"
+const LAST_SCRIPT: str = "script-desk.active"
+
+priv fn Page.fail_with(mut p: Page, message: str) { p.doing = .Failed(message.clone()) }
+
+priv fn Page.done(mut p: Page, message: str) { p.doing = .Done(message.clone()) }
+
+priv fn Page.clear_error(mut p: Page) { if p.doing is .Failed { .. } { p.doing = .Idle } }
+
+priv fn Page.focus(mut p: Page, selector: str) { p.effects.push(dom.Effect.Focus { selector: selector.clone(), caret: .None }) }
+
+priv fn text_of_beat(beat: str) -> str { "[data-beat-text=\"$beat\"]" }
+
+/// Shows a script, or none, from its start.
+priv fn Page.open(mut p: Page, script: Option<Script>) {
+    let id = if script is .Some(s) { s.id.clone() } else { "" }
+    p.effects.push(dom.Effect.Keep { key: LAST_SCRIPT, value: id })
+    p.effects.push(dom.Effect.ScrollTop { selector: ".editor-scroll" })
+    p.beat = if script is .Some(s) && !s.beats.is_empty() { s.beats[0].id.clone() } else { "" }
+    p.script = script.clone()
+    p.form = .None
+    p.palette = .None
+    p.snapshot = ""
+}
+
+/// Takes a newer version of the open script; an older answer that comes late is dropped.
+priv fn Page.receive(mut p: Page, script: Script) {
+    if p.script is .Some(now) && now.id == script.id && now.revision < script.revision { p.script = .Some(script.clone()) }
+}
+
+priv fn Page.show(mut p: Page, window: Window) {
+    p.picker = false
+    if p.is_busy() { return }
+    p.clear_error()
+    p.window = .Some(window)
+}
+
+priv fn Page.close(mut p: Page) {
+    p.clear_error()
+    let back = p.window is .Some(.Remove { from_compare: true, .. })
+    p.window = if back { .Some(.Compare) } else { .None }
+}
+
+/// Selects a beat; with an excerpt the notes open with it.
+priv fn Page.select(mut p: Page, beat: str, excerpt: str) {
+    p.beat = beat.clone()
+    if !excerpt.is_empty() {
+        let note = p.unsent_here()
+        note.excerpt = excerpt.clone()
+        p.keep_unsent(note)
+    }
+    p.view = if excerpt.is_empty() { .Drafts } else { .Notes }
+    p.panel = true
+}
+
+priv fn Page.keep_unsent(mut p: Page, note: Unsent) {
+    if p.unsent.find_index({ u => u.script == note.script && u.beat == note.beat }) is .Some(at) { p.unsent[at] = note.clone() } else { p.unsent.push(note.clone()) }
+}
+
+priv fn Page.start_form(mut p: Page, form: Form) {
+    p.clear_error()
+    p.palette = .None
+    p.form = .Some(form)
+}
+
+priv fn Page.edit(mut p: Page, id: str) {
+    if p.form is .Some(form) && form.id() == id { p.focus(FORM_FIELD); return }
+    if p.is_busy() || p.is_dirty() { return }
+    let .Some(script) = p.script.clone() else { return }
+    let .Some(beat) = script.beat(id) else { return }
+    p.beat = id.clone()
+    p.panel = true
+    p.start_form(Form { text: beat.text.clone(), original: .Some(beat) })
+}
+
+/// Closes the form; focus goes back to the button that opened it.
+priv fn Page.end_form(mut p: Page) {
+    let .Some(form) = p.form.clone() else { return }
+    let from = if form.original.is_none() || p.is_orphan() { "[data-add]" } else { "[data-edit=\"${form.id()}\"]" }
+    p.form = .None
+    p.palette = .None
+    p.clear_error()
+    p.focus(from)
+}
+
+priv fn Page.save(mut p: Page) {
+    let .Some(form) = p.form.clone() else { return }
+    if p.is_orphan() || p.is_busy() { return }
+    let text = js.text.trim(form.text)
+    if text.is_empty() { return }
+    let change: Vec<(str, str)> = [("text", quoted(text))]
+    if form.review is .Some(set) { change.push(("highlights", std.json.encode(script_text.follow(set.marks, set.text, text)))) }
+    let .Some(original) = form.original.clone() else {
+        change.push(("type", quoted("add")))
+        p.change(change, .Added)
+        return
+    }
+    let now = if p.script is .Some(script) { script.beat(original.id) } else { .None }
+    let same = if now is .Some(beat) { beat.text == original.text && (form.review.is_none() || beat.marks == original.marks) } else { false }
+    if !same { p.fail_with("Nội dung đoạn đã thay đổi. Sao chép phần đang sửa trước khi hủy."); return }
+    change.push(("type", quoted("edit")))
+    change.push(("beatId", quoted(original.id)))
+    p.change(change, .Edited)
+}
+
+/// Selected text that is worth buttons.
+priv fn worth(e: dom.Event) -> Option<dom.Picked> {
+    let picked = e.picked.clone()?
+    if js.text.trim(picked.text).is_empty() { .None } else { .Some(picked) }
+}
+
+priv fn Page.pick(mut p: Page, beat: Option<str>, e: dom.Event) {
+    p.palette = if !p.is_busy() && worth(e) is .Some(picked) { .Some(Palette { beat, picked }) } else { .None }
+}
+
+priv fn Page.paint(mut p: Page, color: str, e: dom.Event) {
+    let .Some(palette) = p.palette.clone() else { return }
+    if p.is_busy() { return }
+    p.palette = .None
+    let mark = script_text.Mark { start: palette.picked.start, end: palette.picked.end, color: color.clone() }
+    if palette.beat is .Some(beat) {
+        p.change([
+            ("type", quoted("highlight")), ("beatId", quoted(beat)), ("start", "${mark.start}"), ("end", "${mark.end}"), ("color", quoted(color)),
+        ], .Nothing)
+        p.effects.push(.Unselect)
+        if e.by_key { p.focus(text_of_beat(beat)) }
+        return
+    }
+    let .Some(form) = p.form.clone() else { return }
+    form.review = .Some(Marked { text: form.text.clone(), marks: script_text.paint(form.marks(), mark) })
+    p.form = .Some(form)
+    p.effects.push(dom.Effect.Focus { selector: FORM_FIELD, caret: .Some(mark.end) })
+}
+
+priv fn Page.uppercase(mut p: Page) {
+    let .Some(palette) = p.palette.clone() else { return }
+    let .Some(form) = p.form.clone() else { return }
+    let marks = form.marks()
+    let raised = script_text.raise(form.text, palette.picked.start, palette.picked.end, marks)
+    if raised.text != form.text {
+        form.review = if form.review.is_some() || !marks.is_empty() { .Some(Marked { text: raised.text.clone(), marks: raised.marks.clone() }) } else { .None }
+        form.text = raised.text.clone()
+        p.form = .Some(form)
+    }
+    p.palette = .None
+    p.effects.push(dom.Effect.Focus { selector: FORM_FIELD, caret: .Some(raised.end) })
+}
+
+/// Whether the browser must leave the key alone.
+priv fn Page.form_key(mut p: Page, e: dom.Event) -> bool {
+    if e.composing || p.is_busy() { return false }
+    if e.key == "Escape" {
+        if p.palette.is_some() { p.palette = .None; p.focus(FORM_FIELD) } else { p.end_form() }
+        return true
+    }
+    if e.key != "Enter" || e.shift || p.touch || !e.in_field { return false }
+    p.save()
+    true
+}
+
+/// The name of what is deleted and what goes with it.
+priv fn Page.describe(p: Page, target: Target) -> (str, str) {
+    let .Some(script) = p.script.clone() else { return ("", "") }
+    let kept = "Lời đọc đang viết vẫn được giữ."
+    let draft_name = { id: str => if script.draft(id) is .Some(draft) { draft.name.clone() } else { "" } }
+    match target {
+        .Script => ("kịch bản", "“${script.title}” và toàn bộ nội dung, bản nháp, ghi chú, đề xuất và mốc đã lưu sẽ bị xóa.")
+        .Beat(id) => (
+            "đoạn ${(script.place(id) ?? 0) + 1}",
+            "Các phương án, ghi chú và đề xuất gắn với đoạn này cũng sẽ bị xóa khỏi bản đang viết. Các mốc đã lưu vẫn giữ nguyên.",
+        )
+        .Draft(id) => ("bản nháp “${draft_name(id)}”", "Các phương án trong bản nháp này sẽ bị xóa. $kept")
+        .Variant { beat, draft } => {
+            let number = (script.place(beat) ?? 0) + 1
+            if p.window is .Some(.Compare) { ("phương án đoạn $number từ “${draft_name(draft)}”", kept) } else { ("phương án “${draft_name(draft)}” cho đoạn $number", kept) }
+        }
+        .Note(id) => {
+            let text = if script.notes.find_index({ n => n.id == id }) is .Some(at) { script.notes[at].text.clone() } else { "" }
+            ("ghi chú", "“${clipped(text)}” sẽ bị xóa.")
+        }
+        .Proposal(id) => {
+            let beat = if script.proposals.find_index({ item => item.id == id }) is .Some(at) { script.proposals[at].beat.clone() } else { "" }
+            ("đề xuất AI cho đoạn ${if script.place(beat) is .Some(at) { at + 1 } else { 0 }}", kept)
+        }
+        .Snapshot(id) => ("mốc “${if script.snapshot(id) is .Some(item) { item.name.clone() } else { "" }}”", "Mục này sẽ bị xóa vĩnh viễn.")
+    }
+}
+
+priv fn Page.ask_remove(mut p: Page, target: Target) {
+    let .Some(script) = p.script.clone() else { return }
+    if p.is_busy() { return }
+    let editing = if p.form is .Some(form) { form.id() } else { "" }
+    let in_form = target is .Script || (target is .Beat(id) && id == editing)
+    if p.is_dirty() && in_form { p.fail_with("Lưu hoặc hủy đoạn đang sửa trước khi xóa."); return }
+    let (label, detail) = p.describe(target)
+    p.show(.Remove { target: target.clone(), label, detail, revision: script.revision, from_compare: p.window is .Some(.Compare) })
+}
+
+priv fn Page.confirm_remove(mut p: Page) {
+    let .Some(script) = p.script.clone() else { return }
+    let .Some(.Remove { target, revision, .. }) = p.window.clone() else { return }
+    if p.is_busy() { return }
+    if revision != script.revision { p.fail_with("Kịch bản vừa thay đổi. Hủy rồi mở lại mục cần xóa."); return }
+    if target is .Script {
+        p.work("/${script.id}/delete", .Some(object([("revision", "$revision")])), .Listed(.Removed))
+    } else {
+        p.change([("type", quoted("remove")), ("target", target_json(target))], .Removed(target))
+    }
+}
+
+priv fn Page.copy(mut p: Page, source: Source) {
+    if p.is_busy() { return }
+    let (text, done) = p.copied(source)
+    p.doing = .Working
+    p.effects.push(dom.Effect.Copy { text, on: send(.Copied(done)) })
+}
+
+priv fn agent_command(p: Page) -> str { if p.script is .Some(script) { "bun run script-desk read ${script.id}" } else { "bun run script-desk list" } }
+
+/// The text to copy and the words that say so.
+priv fn Page.copied(p: Page, source: Source) -> (str, str) {
+    if source is .Command { return (agent_command(p), "Đã sao chép lệnh") }
+    if source is .Unsent(at) {
+        let note = p.unsent.get_cloned(at) ?? Unsent { script: "", beat: "" }
+        return (if note.excerpt.is_empty() { note.text.clone() } else { "${note.excerpt}\n\n${note.text}" }, "Đã sao chép ghi chú")
+    }
+    let .Some(script) = p.script.clone() else { return ("", "") }
+    match source {
+        .Script => (spoken(script.beats), "Đã sao chép lời đọc")
+        .Beat(id) => (if script.beat(id) is .Some(beat) { beat.text.clone() } else { "" }, "Đã sao chép đoạn")
+        .Form => (if p.form is .Some(form) { form.text.clone() } else { "" }, "Đã sao chép đoạn")
+        .Original(id) => (if script.beat(id) is .Some(beat) { beat.original.clone() ?? beat.text } else { "" }, "Đã sao chép bản gốc")
+        .Draft(id) => (if script.draft(id) is .Some(draft) { draft_words(script, draft) } else { "" }, "Đã sao chép bản nháp")
+        .Variant { beat, draft } => (if script.draft(draft) is .Some(found) { found.words(beat) } else { "" }, "Đã sao chép phương án")
+        .Note(id) => (if script.notes.find_index({ n => n.id == id }) is .Some(at) { script.notes[at].text.clone() } else { "" }, "Đã sao chép ghi chú")
+        .Proposal(id) => (if script.proposals.find_index({ item => item.id == id }) is .Some(at) { script.proposals[at].text.clone() } else { "" }, "Đã sao chép đề xuất")
+        .Snapshot(id) => (if script.snapshot(id) is .Some(item) { spoken(item.beats) } else { "" }, "Đã sao chép lời đọc từ mốc")
+        .Unsent(_) | .Command => ("", "")
+    }
+}
+
+/// All a draft holds for the beats of the script, in their order.
+priv fn draft_words(script: Script, draft: Draft) -> str {
+    let found: Vec<str> = []
+    for beat in script.beats { let text = draft.words(beat.id); if !text.is_empty() { found.push(text) } }
+    std.text.join(found, "\n\n")
+}
+
+priv fn Page.restore(mut p: Page, id: str) {
+    let .Some(script) = p.script.clone() else { return }
+    if p.is_busy() { return }
+    if p.is_dirty() { p.fail_with("Lưu hoặc hủy đoạn đang sửa trước khi mở bản mới."); return }
+    p.work("/${script.id}/restore", .Some(object([("snapshotId", quoted(id))])), .Loaded(.Restore))
+}
+
+priv fn Page.send_note(mut p: Page, e: dom.Event) {
+    let note = p.unsent_here()
+    let change: Vec<(str, str)> = [("type", quoted("note")), ("beatId", quoted(note.beat)), ("text", quoted(e.field("note")))]
+    if !note.excerpt.is_empty() { change.push(("excerpt", quoted(note.excerpt))) }
+    p.change(change, .Noted(note))
+}
+
+priv fn Page.submit_draft(mut p: Page, e: dom.Event) {
+    let .Some(script) = p.script.clone() else { return }
+    let segments: Vec<str> = []
+    for beat in script.beats {
+        let text = js.text.trim(e.field(beat.id))
+        if !text.is_empty() { segments.push(object([("beatId", quoted(beat.id)), ("text", quoted(text))])) }
+    }
+    p.change([("type", quoted("draft")), ("name", quoted(e.field("name"))), ("segments", "[${std.text.join(segments, ",")}]")], .Drafted)
+}
+
+priv fn Page.next_tab(mut p: Page, key: str) -> bool {
+    let tabs: Vec<View> = if p.selected().is_some() { [.Drafts, .Notes, .Snapshots] } else { [.Snapshots] }
+    let at = tabs.find_index({ tab => tab == p.tab() }) ?? 0
+    let n = tabs.len()
+    let to = match key { "ArrowRight" => (at + 1) % n, "ArrowLeft" => (at + n - 1) % n, "Home" => 0, "End" => n - 1, _ => return false }
+    p.view = tabs[to]
+    p.focus("[role=tab][aria-selected=true]")
+    true
+}
+
+/// The open tab: without a beat only the snapshots have anything to show.
+priv fn Page.tab(p: Page) -> View { if p.selected().is_some() { p.view } else { .Snapshots } }
+
+/// Takes one message; answers whether the browser must leave the event alone.
+priv fn Page.take(mut p: Page, m: Message, e: dom.Event) -> bool {
+    match m {
+        .Hold => return true
+        .Pick(id) => { p.picker = false; if !p.is_dirty() { p.work("/$id", .None, .Loaded(.Pick)) } }
+        .Picker(open) => p.picker = open
+        .New => p.show(.New)
+        .Agent => p.show(.Agent)
+        .Snapshot => p.show(.Snapshot)
+        .Compare => p.show(.Compare)
+        .Draft => p.show(.Draft)
+        .CloseWindow => { if !p.is_busy() { p.close() } }
+        .Reload => p.work("", .None, .Listed(.Reload))
+        .Copy(source) => p.copy(source)
+        .TogglePanel => p.panel = !p.panel
+        .Select(beat) => p.select(beat, "")
+        .Edit(beat) => p.edit(beat)
+        .Add => { if !p.is_busy() && !p.is_dirty() { p.start_form(Form { original: .None, text: "" }) } }
+        .Typed => { p.palette = .None; if p.form is .Some(form) { p.form = .Some(Form { text: e.value.clone(), ..form.clone() }) } }
+        .FormKey => return p.form_key(e)
+        .Save => { p.save(); return true }
+        .Cancel => p.end_form()
+        .ClearMarks(beat) => p.change([("type", quoted("clearHighlights")), ("beatId", quoted(beat))], .Nothing)
+        .ClearFormMarks => { if p.form is .Some(form) { p.form = .Some(Form { review: .Some(Marked { text: form.text.clone(), marks: [] }), ..form.clone() }) } }
+        .TextPicked(beat) => { if !p.is_busy() { if e.collapsed { p.select(beat, "") }; p.pick(.Some(beat), e) } }
+        .TextKey(beat) => { if e.shift && !p.is_busy() { p.pick(.Some(beat), e) } }
+        .FormPicked => p.pick(.None, e)
+        .FormPickKey => { if e.shift || (e.command && std.text.lower(e.key) == "a") { p.pick(.None, e) } }
+        .Paint(color) => p.paint(color, e)
+        .Quote => {
+            let .Some(palette) = p.palette.clone() else { return false }
+            let beat = palette.beat ?? ""
+            p.palette = .None
+            p.select(beat, palette.picked.text)
+            p.effects.push(.Unselect)
+            if e.by_key { p.focus(text_of_beat(beat)) }
+        }
+        .Uppercase => p.uppercase()
+        .ClosePalette(refocus) => {
+            if refocus && p.palette is .Some(palette) { p.focus(if palette.beat is .Some(beat) { text_of_beat(beat) } else { FORM_FIELD }) }
+            p.palette = .None
+        }
+        .Show(view) => p.view = view
+        .TabKey => return p.next_tab(e.key)
+        .ShowSnapshot(id) => p.snapshot = id.clone()
+        .Use { beat, draft } => p.change([("type", quoted("use")), ("beatId", quoted(beat)), ("draftId", quoted(draft))], .Nothing)
+        .Resolve(note) => p.change([("type", quoted("resolve")), ("noteId", quoted(note))], .Nothing)
+        .Review { proposal, accept } => p.change([("type", quoted("review")), ("proposalId", quoted(proposal)), ("accept", "$accept")], .Nothing)
+        .Restore(id) => p.restore(id)
+        .NoteTyped => { let note = p.unsent_here(); note.text = e.value.clone(); p.keep_unsent(note) }
+        .DropExcerpt => { let note = p.unsent_here(); note.excerpt = ""; p.keep_unsent(note) }
+        .SendNote => { p.send_note(e); return true }
+        .DropUnsent(at) => { let _ = p.unsent.try_remove(at) }
+        .Remove(target) => p.ask_remove(target)
+        .ConfirmRemove => p.confirm_remove()
+        .SubmitNew => {
+            p.work("", .Some(object([("title", quoted(e.field("title"))), ("text", quoted(e.field("text")))])), .Loaded(.Create))
+            return true
+        }
+        .SubmitDraft => { p.submit_draft(e); return true }
+        .SubmitSnapshot => { p.change([("type", quoted("snapshot")), ("name", quoted(e.field("name")))], .Marked); return true }
+        .Listed(why) => p.listed(why, e)
+        .Loaded(why) => p.loaded(why, e)
+        .Changed(then) => p.changed(then, e)
+        .Copied(done) => { if is_fine(e) { p.done(done) } else { p.fail_with(e.body) } }
+        .AgentReads => p.agent_loads(e.call, .None)
+        .AgentProposes => p.agent_loads(e.call, .Some(e.body.clone()))
+        .AgentLoaded { call, proposal } => p.agent_loaded(call, proposal, e)
+        .AgentProposed(call) => p.agent_proposed(call, e)
+    }
+    false
+}
+
+/// One event: the message it names, or the start of the page.
+priv fn Page.event(mut p: Page, e: dom.Event) -> bool {
+    if e.on == "start" { p.start(e); return false }
+    let .Ok(m) = try std.json.decode<Message>(e.on) else { return false }
+    let before = p.form_place()
+    let prevent = p.take(m, e)
+    let after = p.form_place()
+    if after != before && p.form is .Some(form) {
+        p.effects.push(dom.Effect.Focus { selector: FORM_FIELD, caret: .Some(js.text.length(form.text)) })
+    }
+    prevent
+}
+
+/// Changes when the form opens or moves, because its field is a new one then.
+priv fn Page.form_place(p: Page) -> str {
+    let .Some(form) = p.form.clone() else { return "" }
+    if form.original.is_none() { return "new" }
+    "${form.id()} ${p.is_orphan()}"
+}

@@ -1,0 +1,99 @@
+namespace script_page
+
+priv fn dialog_box(key: str, class: str, title: str, move inside: Vec<dom.Node>) -> dom.Node {
+    dom.el("div", class).keyed("dialog $key").attr("role", "dialog").attr("aria-modal", "true").attr("aria-labelledby", "dialog-title")
+        .attr("tabindex", "-1").attr("data-focus", "trap").on("escape", send(.CloseWindow))
+        .with(dom.el("header", "modal-header").with(dom.el("h2", "").attr("id", "dialog-title").text(title))
+            .with(press(dom.el("button", "icon-button").attr("type", "button").attr("aria-label", "Đóng cửa sổ").with(icon_x()), .CloseWindow)))
+        .with_all(inside)
+}
+
+priv fn Page.dialog(p: Page) -> Option<dom.Node> {
+    let window = p.window.clone()?
+    let busy = p.is_busy()
+    let error = p.error()
+    if window is .Agent { return .Some(p.agent_dialog()) }
+    if window is .New {
+        let fields = [
+            text_field(Input { label: "Tên kịch bản", name: "title" })
+            text_field(Input { label: "Nội dung bản gốc", name: "text", rows: 8, hint: "Dán bản gốc. Ngăn các đoạn bằng một dòng trống." })
+        ]
+        return .Some(dialog_box("new", "modal", "Kịch bản mới", [desk_form(Submit { label: "Tạo kịch bản", does: "Tạo kịch bản mới", error, busy, on: .SubmitNew }, fields)]))
+    }
+    let script = p.script.clone()?
+    .Some(match window {
+        .Draft => {
+            let fields = [
+                text_field(Input { label: "Tên bản nháp", name: "name", hint: "Ví dụ Bản 4 · ngắn hơn" })
+                dom.el("p", "muted").text("Điền phương án vào đúng đoạn. Có thể bỏ trống những đoạn bản này không có.")
+            ]
+            for i in 0..script.beats.len() {
+                fields.push(dom.el("div", "draft-field").keyed(script.beats[i].id).with(dom.el("p", "draft-context").text(script.beats[i].text))
+                    .with(text_field(Input { label: "Phương án cho đoạn ${i + 1}", name: script.beats[i].id.clone(), rows: 3, needed: false })))
+            }
+            dialog_box("draft", "modal", "Thêm bản nháp", [desk_form(Submit { label: "Lưu bản nháp", does: "Thêm bản nháp vào kịch bản", error, busy, on: .SubmitDraft }, fields)])
+        }
+        .Snapshot => dialog_box("snapshot", "modal", "Lưu mốc", [desk_form(
+            Submit { label: "Lưu mốc này", does: "Lưu một mốc kịch bản", error, busy, on: .SubmitSnapshot },
+            [text_field(Input { label: "Tên mốc", name: "name", hint: "Ví dụ Trước khi thử giọng" })],
+        )])
+        .Remove { label, detail, .. } => p.remove_dialog(label, detail)
+        _ => p.compare_dialog(script)
+    })
+}
+
+priv fn Page.remove_dialog(p: Page, label: str, detail: str) -> dom.Node {
+    let busy = p.is_busy()
+    let footer = dom.el("footer", "form-footer")
+    if !p.error().is_empty() { footer.kids.push(alert("span", "error", p.error())) }
+    dialog_box("remove", "modal", "Xóa $label?", [
+        dom.el("div", "desk-form").with(dom.el("div", "form-fields remove-detail").with(dom.el("p", "").text(detail)))
+            .with(footer.with(press(button("button quiet", "Hủy").flag("disabled", busy), .CloseWindow))
+                .with(press(person(button("button danger", "Xóa"), "Xóa $label").flag("disabled", busy), .ConfirmRemove)))
+    ])
+}
+
+priv fn Page.compare_dialog(p: Page, script: Script) -> dom.Node {
+    let busy = p.is_busy()
+    let names = dom.el("tr", "").with(dom.el("th", "").attr("scope", "col").text("Đang viết"))
+    for draft in script.drafts {
+        let copy: Option<Source> = if draft_words(script, draft).is_empty() { .None } else { .Some(.Draft(draft.id.clone())) }
+        names.kids.push(dom.el("th", "").keyed(draft.id).attr("scope", "col").with(dom.el("div", "card-head").with(dom.el("span", "").text(draft.name))
+            .with(item_actions("bản nháp ${draft.name}", busy, copy, .Some(.Draft(draft.id.clone()))))))
+    }
+    let rows = dom.el("tbody", "")
+    for i in 0..script.beats.len() {
+        let beat = script.beats[i].clone()
+        let row = dom.el("tr", "").keyed(beat.id)
+            .with(dom.el("th", "").attr("scope", "row").with(dom.el("span", "muted").text("Đoạn ${i + 1}")).with(dom.el("p", "").text(beat.text)))
+        for draft in script.drafts { row.kids.push(variant_cell(i + 1, beat, draft, busy)) }
+        rows.kids.push(row)
+    }
+    let inside: Vec<dom.Node> = []
+    if !p.error().is_empty() { inside.push(alert("p", "banner error", p.error())) }
+    inside.push(dom.el("div", "table-scroll").attr("tabindex", "0").attr("role", "region").attr("aria-label", "Bảng so sánh bản nháp")
+        .with(dom.el("table", "").with(dom.el("thead", "").with(names)).with(rows)))
+    dialog_box("compare", "modal modal-wide", "So bản nháp", inside)
+}
+
+priv fn variant_cell(number: u64, beat: Beat, draft: Draft, busy: bool) -> dom.Node {
+    let cell = dom.el("td", "").keyed(draft.id)
+    let text = draft.words(beat.id)
+    if text.is_empty() { return cell.with(dom.el("span", "muted").text("—")) }
+    let copy = Source.Variant { beat: beat.id.clone(), draft: draft.id.clone() }
+    let shown = cell.with(dom.el("p", "").text(text))
+        .with(item_actions("phương án đoạn $number từ ${draft.name}", busy, .Some(copy), .Some(.Variant { beat: beat.id.clone(), draft: draft.id.clone() })))
+    if beat.source == .Some(draft.id.clone()) && beat.text == text { return shown.with(dom.el("span", "source").text("Đang dùng")) }
+    shown.with(press(
+        person(button("button quiet small", "Dùng đoạn này"), "Thay đoạn trong bản đang viết").attr("aria-label", "Dùng đoạn $number từ ${draft.name}").flag("disabled", busy),
+        .Use { beat: beat.id.clone(), draft: draft.id.clone() },
+    ))
+}
+
+priv fn Page.agent_dialog(p: Page) -> dom.Node {
+    let help = dom.el("div", "agent-help")
+        .with(dom.el("p", "").text("Gửi lệnh này cho agent trong terminal để nó đọc bản đang viết, ghi chú và bản nháp. Bấm Tải lại dữ liệu sau khi agent gửi đề xuất."))
+        .with(dom.el("pre", "").text(agent_command(p)))
+        .with(press(dom.el("button", "button primary").attr("type", "button").flag("disabled", p.is_busy()).with(icon_copy()).text(" Sao chép lệnh đọc"), .Copy(.Command)))
+    dialog_box("agent", "modal", "Dùng với AI", [if p.error().is_empty() { help } else { help.with(alert("p", "error", p.error())) }])
+}
