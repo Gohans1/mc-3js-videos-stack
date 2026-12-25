@@ -48,7 +48,7 @@ const smooth = screenShader(
       total += weight;
     }
   }
-  return vec4f(vec3f(sum / total), centre.a);
+  return vec4f(sum / total, centre.g, 0.0, 1.0);
 `,
 );
 
@@ -66,7 +66,7 @@ const blend = screenShader(
       let cell = base + vec2f(f32(x), f32(y));
       let there = textureLoad(uRays, vec2i(clamp(cell, vec2f(0.0), size - 1.0)), 0);
       let away = cell - at;
-      let apart = (viewDistance(there.a, uNear, uFar, 0.0) - depth) / max(depth, 0.001);
+      let apart = (viewDistance(there.g, uNear, uFar, 0.0) - depth) / max(depth, 0.001);
       let weight = exp(-2.0 * dot(away, away) - 1250.0 * apart * apart);
       sum += there.r * weight;
       total += weight;
@@ -98,7 +98,7 @@ const march = (point: boolean) =>
   let far = max(low, high);
   let enter = max(0.0, max(near.x, max(near.y, near.z)));
   let leave = min(1.0, min(far.x, min(far.y, far.z)));
-  if (enter >= leave) { return vec4f(0.0, 0.0, 0.0, depth); }
+  if (enter >= leave) { return vec4f(0.0, depth, 0.0, 1.0); }
   let begin = uCameraPosition + sight * enter;
   let ray = sight * (leave - enter);
   let steps = round(uSteps + (uSteps / 8.0 + 2.0) * fract(52.9829189 * fract(dot(pixel, vec2f(0.06711056, 0.00583715)))));
@@ -122,7 +122,7 @@ ${
     if (expected <= shadow) { light += pow(max(0.0, 1.0 - distance / uLightFar), uAttenuation); }
   }
   let amount = min(1.0 - exp(-light / steps * length(ray) * uDensity), uMost);
-  return vec4f(vec3f(amount), depth);
+  return vec4f(amount, depth, 0.0, 1.0);
 `,
   );
 
@@ -202,7 +202,11 @@ export class Godrays implements ScreenStep {
     const { renderer } = frame;
     const width = Math.round(frame.width * this.#resolutionScale);
     const height = Math.round(frame.height * this.#resolutionScale);
-    const small = { type: THREE.FloatType, filter: THREE.NearestFilter } as const;
+    const small = {
+      type: THREE.FloatType,
+      format: THREE.RGFormat,
+      filter: THREE.NearestFilter,
+    } as const;
     const { shadow } = this.light;
     const { near, far } = shadow.camera as THREE.PerspectiveCamera;
     this.#lightNear.value = near;
@@ -216,9 +220,14 @@ export class Godrays implements ScreenStep {
       const { projectionMatrix, matrixWorldInverse } = shadow.camera;
       this.#toBox.value.multiplyMatrices(projectionMatrix, matrixWorldInverse);
     }
+    const depth = shadow.map?.depthTexture;
+    if (!depth)
+      throw new Error(
+        `God rays march through the shadow map of "${this.light.name || this.light.type}", which was never drawn: add the light to the scene and keep renderer.shadowMap.enabled on`,
+      );
     const rays = frame.take(width, height, small);
     const smoothed = frame.take(width, height, small);
-    this.#marchThrough(shadow.map!.depthTexture!).draw(renderer, source, rays);
+    this.#marchThrough(depth).draw(renderer, source, rays);
     this.#smooth.draw(renderer, rays.texture, smoothed);
     this.#rays.value = smoothed.texture;
     this.#blend.draw(renderer, source, target);

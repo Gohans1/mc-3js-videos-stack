@@ -241,6 +241,56 @@ Object.assign(window, {
     return { on, off, behind };
   },
 
+  async markedObjects(count: number) {
+    const renderer = await bed;
+    const { scene } = litRoom();
+    const camera = roomCamera();
+    const pipeline = await createPostPipeline(renderer, scene, camera, {
+      profile: "cinematic",
+      ao: { aoRadius: 0.9, distanceFalloff: 1.0, intensity: 2.8 },
+      draft: true,
+    });
+    const cards = Array.from({ length: count }, (_, i) => {
+      const one = card([0.3, 0.3], [0.8, 0.8, 0.8], -1.5 + i * 0.6);
+      one.position.set(one.position.x, 0.16, 0.2);
+      scene.add(one);
+      return one;
+    });
+    const { beginRenderPass } = GPUCommandEncoder.prototype;
+    let passes = 0;
+    GPUCommandEncoder.prototype.beginRenderPass = function (...args) {
+      passes++;
+      return beginRenderPass.apply(this, args);
+    };
+    try {
+      const plain = await shoot(renderer, pipeline, camera);
+      for (const one of cards) one.userData.cannotReceiveAO = true;
+      const kept = cards.map((one) => one.parent === scene);
+      await shoot(renderer, pipeline, camera);
+      passes = 0;
+      const masked = await shoot(renderer, pipeline, camera);
+      return { passes, differs: masked !== plain, kept };
+    } finally {
+      GPUCommandEncoder.prototype.beginRenderPass = beginRenderPass;
+      pipeline.dispose();
+      empty(scene);
+    }
+  },
+
+  async raysWithoutShadow() {
+    const renderer = await createFilmRenderer(makeCanvas(), W, H, { pixelRatio: 1 });
+    const { scene, key } = litRoom();
+    key.name = "key light";
+    scene.remove(key);
+    const camera = roomCamera();
+    const pipeline = await createPostPipeline(renderer, scene, camera, { godraysLight: key });
+    pipeline.godrays!.update(RAYS);
+    const message = await shoot(renderer, pipeline, camera).then(() => "no error", String);
+    await renderer.dispose();
+    empty(scene);
+    return message;
+  },
+
   async orthoWithFog() {
     const renderer = await bed;
     const { scene } = litRoom();

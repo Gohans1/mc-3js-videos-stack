@@ -370,8 +370,9 @@ export class AmbientOcclusion implements ScreenStep {
       downsample.draw(renderer, emptyTexture(), surface);
       this.#surface.value = surface.texture;
     }
-    let read = frame.take(width, height);
-    let write = frame.take(width, height);
+    const bytes = { type: THREE.UnsignedByteType };
+    let read = frame.take(width, height, bytes);
+    let write = frame.take(width, height, bytes);
     occlusion.draw(renderer, emptyTexture(), read);
     this.#reach.value = this.#quality.radius * (this.halfRes ? 0.5 : 1);
     for (const round of [0, 1]) {

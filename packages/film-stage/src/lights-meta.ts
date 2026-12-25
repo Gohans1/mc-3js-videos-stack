@@ -304,7 +304,7 @@ export const DEFAULT_LIGHTS: LightsState = {
   practicals: [],
   godrays: {
     enabled: false,
-    density: 0.015,
+    density: 0.0078125,
     maxDensity: 0.5,
     edgeStrength: 2,
     edgeRadius: 2,

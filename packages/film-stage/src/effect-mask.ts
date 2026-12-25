@@ -23,6 +23,7 @@ export class EffectMask {
   readonly node = textureSlot();
   readonly #depth = new THREE.NodeMaterial();
   readonly #quad: THREE.QuadMesh;
+  readonly #marked = new THREE.Object3D();
   #target: THREE.RenderTarget | null = null;
 
   constructor(view: ScreenView) {
@@ -33,6 +34,7 @@ export class EffectMask {
     material.fragmentNode = vec4(0);
     material.depthNode = view.depth.load(screenCoordinate.toIVec2()).r;
     this.#quad = new THREE.QuadMesh(material);
+    this.#marked.matrixWorldAutoUpdate = false;
   }
 
   draw(
@@ -55,12 +57,14 @@ export class EffectMask {
     const { autoClear } = renderer;
     renderer.setRenderTarget(this.#target);
     renderer.setClearColor(0x000000, 0);
-    renderer.clear();
-    renderer.autoClear = false;
+    renderer.autoClear = true;
     try {
       this.#quad.render(renderer);
-      for (const object of objects) renderer.render(object, camera);
+      renderer.autoClear = false;
+      this.#marked.children = objects;
+      renderer.render(this.#marked, camera);
     } finally {
+      this.#marked.children = [];
       renderer.autoClear = autoClear;
       renderer.setClearColor(before, alpha);
     }

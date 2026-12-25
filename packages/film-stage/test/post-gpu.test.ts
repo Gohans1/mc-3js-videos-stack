@@ -243,6 +243,21 @@ test("a surface with zero normals or a broken colour stays a hole and never spre
   expect(picture.meanLuma(64, 132, 84, 144)).toBeLessThan(picture.meanLuma(235, 75, 260, 105));
 }, 30_000);
 
+test("objects that take no AO are all masked in the same number of passes, however many they are", async () => {
+  const one = await run<{ passes: number; differs: boolean; kept: boolean[] }>("markedObjects", 1);
+  const six = await run<{ passes: number; differs: boolean; kept: boolean[] }>("markedObjects", 6);
+  expect(one.differs).toBe(true);
+  expect(six.differs).toBe(true);
+  expect(six.kept).toEqual(Array(6).fill(true));
+  expect(six.passes).toBe(one.passes);
+}, 60_000);
+
+test("god rays name the light whose shadow was never drawn", async () => {
+  expect(await run<string>("raysWithoutShadow")).toContain(
+    'the shadow map of "key light", which was never drawn',
+  );
+}, 60_000);
+
 test("a small lamp glows as wide as it glows tall", async () => {
   const { meanLuma } = decodeRgb(await run<string>("smallLampGlow"));
   for (const [near, far] of [

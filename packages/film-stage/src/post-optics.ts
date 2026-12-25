@@ -407,7 +407,6 @@ fn airSpan(p: vec3f, invRay: vec3f, limit: f32, low: vec3f, high: vec3f) -> vec2
 
 fn roomDensityAt(p: vec3f, roomsIn: FogRooms) -> f32 {
   var rooms = roomsIn;
-  if (rooms.count <= 0) { return 1.0; }
   var scale = 0.0;
   for (var r = 0; r < rooms.count; r++) {
     if (all(p >= rooms.low[r].xyz) && all(p <= rooms.high[r].xyz)) {
@@ -526,7 +525,8 @@ const march = screenShader(
     if (f32(i) >= steps) { break; }
     let dist = marchStart + (f32(i) + jitter) * dt;
     let pos = rayStart + rayDir * dist;
-    let roomScale = roomDensityAt(pos, rooms);
+    var roomScale = 1.0;
+    if (uRoomCount > 0) { roomScale = roomDensityAt(pos, rooms); }
     if (roomScale <= 0.0) { continue; }
     let h = max(pos.y - uBaseHeight, 0.0);
     let heightDensity = exp(-h * uHeightFalloff);
@@ -568,7 +568,8 @@ const march = screenShader(
           let radialFade = 1.0 - smoothstep(uSpotRadius * 0.65, uSpotRadius, distToSpot);
           let falloff = cone * radialFade / (1.0 + 0.08 * distToSpot * distToSpot);
           let hSpot = max(sp.y - uBaseHeight, 0.0);
-          let dSpot = uDensity * exp(-hSpot * uHeightFalloff) * roomDensityAt(sp, rooms);
+          var dSpot = uDensity * exp(-hSpot * uHeightFalloff);
+          if (uRoomCount > 0) { dSpot *= roomDensityAt(sp, rooms); }
           let spotPhase = hgPhase(dot(rayDir, -lDir), clamp(uAnisotropy, -0.9, 0.92));
           scatter += uSpotColor * (uSpotIntensity * falloff * spotPhase * dSpot * cDt * uScatteringAlbedo * exp(-dSpot * dAlong * 0.25));
         }
