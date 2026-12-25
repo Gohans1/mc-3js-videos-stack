@@ -1,9 +1,8 @@
 /**
  * The document's side of `blood/lib/dom`: applies steps, reports events, runs effects.
  *
- * The page's module exports `page_open() -> handle`, `page_event(handle, json) -> length`
- * of the reply and `page_reply(handle, out)`. Attributes with a
- * meaning here:
+ * The page's module exports `page_open() -> handle`, `page_event(handle, json) -> length of the
+ * reply` and `page_reply(handle, out)`. Attributes with a meaning here:
  *   value            sets the field's value, and only when it differs, so the caret stays
  *   data-date        shows that moment in the page's language
  *   data-near        "left,top,bottom": puts a fixed element above that line, below without room
@@ -18,6 +17,7 @@ const CONTROLS =
   'a[href],button:not(:disabled),input:not(:disabled),textarea:not(:disabled),summary,[tabindex="0"]';
 const TEXT_FIELDS = "textarea,input";
 const GAP = 8;
+const TOUCH = matchMedia("(hover: none) and (pointer: coarse)");
 
 export async function start({ wasm, root, stored = [] }) {
   const { instance } = await WebAssembly.instantiateStreaming(fetch(wasm), {});
@@ -36,7 +36,7 @@ export async function start({ wasm, root, stored = [] }) {
 
   function send(message) {
     const { memory, blood_alloc, blood_free, page_event, page_reply } = instance.exports;
-    const input = encoder.encode(JSON.stringify(message));
+    const input = encoder.encode(JSON.stringify({ ...message, touch: TOUCH.matches }));
     const at = blood_alloc(input.length, 16) >>> 0;
     new Uint8Array(memory.buffer, at, input.length).set(input);
     const size = page_event(page, at, input.length) >>> 0;
@@ -245,12 +245,12 @@ export async function start({ wasm, root, stored = [] }) {
       ?.catch((error) => console.warn(`The page could not offer ${name}.`, error));
   }
 
+  if (document.modelContext) (await import("./controls.js")).offerControls(document.modelContext);
   send({
     on: "start",
     fields: [
       ...stored.map((key) => ({ name: key, value: localStorage.getItem(key) ?? "" })),
-      { name: "touch", value: matchMedia("(hover: none) and (pointer: coarse)").matches ? "yes" : "" },
-      { name: "agents", value: "modelContext" in document ? "yes" : "" },
+      { name: "agents", value: document.modelContext ? "yes" : "" },
     ],
   });
 }

@@ -361,6 +361,7 @@ priv fn Page.take(mut p: Page, m: Message, e: dom.Event) -> bool {
 
 /// One event: the message it names, or the start of the page.
 priv fn Page.event(mut p: Page, e: dom.Event) -> bool {
+    p.touch = e.touch
     if e.on == "start" { p.start(e); return false }
     let .Ok(m) = try std.json.decode<Message>(e.on) else { return false }
     let before = p.form_place()

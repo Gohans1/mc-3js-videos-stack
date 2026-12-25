@@ -5,7 +5,6 @@ const BROKEN: str = "Không đọc được dữ liệu từ Script Desk."
 
 priv fn Page.start(mut p: Page, e: dom.Event) {
     p.last = e.field(LAST_SCRIPT)
-    p.touch = e.field("touch") == "yes"
     p.ask("", .None, .Listed(.Start))
     if e.field("agents") != "yes" { return }
     p.effects.push(dom.Effect.Offer {

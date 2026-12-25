@@ -35,6 +35,8 @@ pub struct Event {
     by_key: bool = false
     /// It happened in a text field inside the element.
     in_field: bool = false
+    /// The device is used with fingers and an on-screen keyboard.
+    touch: bool = false
     picked: Option<Picked> = .None
     /// There is a caret, and nothing is selected.
     collapsed: bool = false
