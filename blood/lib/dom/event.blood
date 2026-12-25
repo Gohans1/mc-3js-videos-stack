@@ -1,0 +1,83 @@
+/// What `dom.js` tells a page, and what the page asks of it.
+namespace dom
+
+@derive(std.Json, std.Eq, std.Show)
+pub struct Field {
+    name: str
+    value: str
+}
+
+/// Selected text: its place in the element's text in UTF-16 units, and on the screen its first line.
+@derive(std.Json, std.Eq, std.Show)
+pub struct Picked {
+    start: u64
+    end: u64
+    text: str
+    left: f64
+    top: f64
+    bottom: f64
+}
+
+/// Something happened: an event, an answer from the network, or a browser agent's call.
+@derive(std.Json, std.Eq, std.Show)
+pub struct Event {
+    /// The message given to `Node.on` or to the effect this answers.
+    on: str
+    /// Of the field it happened in.
+    value: str = ""
+    key: str = ""
+    shift: bool = false
+    /// Ctrl or Command.
+    command: bool = false
+    /// An input method is writing: the key belongs to it.
+    composing: bool = false
+    /// A click made with the keyboard.
+    by_key: bool = false
+    /// It happened in a text field inside the element.
+    in_field: bool = false
+    picked: Option<Picked> = .None
+    /// There is a caret, and nothing is selected.
+    collapsed: bool = false
+    /// Of the submitted form.
+    fields: Vec<Field> = []
+    /// HTTP status of an answer; 0 when the server did not answer.
+    status: u16 = 0
+    /// Body of an answer, or the input of a call.
+    body: str = ""
+    /// Names the call in `answer` and `refuse`.
+    call: u64 = 0
+}
+
+pub fn Event.field(e: Event, name: str) -> str {
+    let .Some(at) = e.fields.find_index({ f => f.name == name }) else { return "" }
+    e.fields[at].value.clone()
+}
+
+@derive(std.Json, std.Eq, std.Show)
+pub enum Effect {
+    /// Asks the server; the answer comes as an event with `status` and `body`. Without `json` a GET.
+    Fetch { path: str, json: Option<str>, on: str }
+    /// Copies text; the event has `status` 200, or 0 and the reason in `body`.
+    Copy { text: str, on: str }
+    /// Remembers a value in this browser; an empty one is forgotten.
+    Keep { key: str, value: str }
+    /// Moves focus without scrolling; `caret` also puts the caret there, in UTF-16 units.
+    Focus { selector: str, caret: Option<u64> }
+    /// Scrolls these elements and the window to the top.
+    ScrollTop { selector: str }
+    /// Selects nothing.
+    Unselect
+    /// Offers a function to browser agents (`document.modelContext`). `schema` is a JSON schema.
+    Offer { name: str, about: str, schema: str, reads_only: bool, on: str }
+    Answer { call: u64, json: str }
+    Refuse { call: u64, why: str }
+}
+
+/// All `dom.js` does after one event.
+@derive(std.Json)
+pub struct Reply {
+    steps: Vec<Step> = []
+    effects: Vec<Effect> = []
+    /// The browser does not do what it does for this event.
+    prevent: bool = false
+}

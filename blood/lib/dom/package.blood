@@ -1,0 +1,6 @@
+/// Web pages in Blood: the page describes its elements, this library finds what changed, and
+/// `web/dom.js` applies it to the real document. Text fields, selection and input methods stay the
+/// browser's own. `packages/script-desk/blood/script_page` is a whole page made this way.
+Package {
+    name: "dom"
+}

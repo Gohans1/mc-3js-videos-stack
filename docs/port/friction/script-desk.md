@@ -17,3 +17,9 @@ Blood 0.0.22, Windows 11. Newest last.
 
 - `straße` becomes `STRAßE`; JavaScript answers `STRASSE`.
 - Did instead: `js.text.upper` with the 102 characters that become several.
+
+## 4. No program without a console window
+
+- `ffi: Ffi { windows: Link { ld_flags: ["-Wl,/SUBSYSTEM:WINDOWS"] } }` is refused: `'-Wl,/SUBSYSTEM:WINDOWS' is not allowed in 'ld_flags'`. The compiler source after 0.0.22 allows exactly this flag and picks `mainCRTStartup` itself.
+- `std.sys` has no way to start a console program hidden either.
+- Did instead: `start-hidden.vbs` stays and starts `dist/bin/script_desk.exe`, until the port moves to a compiler with the flag.
