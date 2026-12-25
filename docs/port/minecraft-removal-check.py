@@ -1,107 +1,402 @@
-"""Checks for the Minecraft removal (docs/port/minecraft-removal.md). Run from the repository root; reads only, writes nothing.
-  python docs/port/minecraft-removal-check.py drift       before the removal: rows whose file moved, vanished or changed since
-                                                          the plan, and new files that name Minecraft code but have no row
-  python docs/port/minecraft-removal-check.py links       relative imports, package exports and script paths that point at no file
-  python docs/port/minecraft-removal-check.py leftovers   after the removal: remaining hits, grouped by the reason they stay;
-                                                          exits 1 when a hit has no reason"""
-import collections, json, os, re, subprocess, sys
+"""Checks for the Minecraft removal (docs/port/minecraft-removal.md). Reads git only, writes nothing. Exits 1 on a finding, 2 when git fails.
+  python docs/port/minecraft-removal-check.py drift               before the removal: planned files that vanished or changed since the plan
+                                                                  (delete rows too), files without a row that name Minecraft code, and
+                                                                  the git apply line that leaves out every file the patch no longer fits
+  python docs/port/minecraft-removal-check.py links <before>      after it: what points at nothing now and did not at <before> (the tag):
+                                                                  imports and imported names (JS, TS, Python, Blood), package.json
+                                                                  scripts, `bun run` names, doc links, paths, deleted file names, removed exports
+  python docs/port/minecraft-removal-check.py leftovers           after it: every Minecraft word whose phrase is not listed in STAY
+Commit first: all three read HEAD. --tree <commit> reads another commit."""
+import collections, json, os, posixpath, re, subprocess, sys
 
 sys.stdout.reconfigure(encoding="utf-8")
-PLAN = "docs/port/minecraft-removal.json"
-git = lambda *a: subprocess.run(["git", *a], capture_output=True).stdout.decode("utf-8", "replace")
-files = [f for f in git("ls-files").split("\n") if f and os.path.isfile(f)]
-
-CODE = r"(?<![\w-])mc-actor\b|(?<![\w-])mc-assets\b|film-kit-demo|templates/film\b|block-model-renderer|minerender|mcmotion|toon-?[Ff]ace|asset (?:un)?pick\b|(?<!sfx-)picks\.json|setup:mc-sound"
-WORDS = CODE + r"|[Mm]inecraft|[Vv]anilla|\b[Vv]oxels?\b|\b[Mm]obs?\b|\b[Ss]teve\b|\b[Tt]oon\b|[Cc]reeper|blockstate|mcprep|empty-pot"
-HINTS = ("mc-a", "kit-demo", "tes/film", "model-render", "minerender", "mcmotion", "toon", "pick", "mc-sound", "minecraft", "vanilla", "voxel", "mob", "steve", "creeper", "blockstate", "mcprep", "empty-pot")
-WORDS_RE = re.compile(WORDS)
-SKIP = re.compile(r"^docs/port/|^bun\.lock$|\.(?:png|jpe?g|webp|hdr|exr|glb|fbx|woff2?|mp4|mp3|wav|ogg|zip|ktx2|bin|tldraw)$")
-
-# (path, text of the line, why it stays); the first match wins
-STAY = [
-    (r"^(?:AGENTS|HUMAN)\.md$", r"", "owner's files: proposed wording is in agents-md-proposals.md"),
-    (r"^scripts/evals/find/|^scripts/evals/semantic/|^scripts/evals/.*/runs/|^scripts/gaps\.jsonl$", r"", "eval cases of the mc sound kind, or recorded history"),
-    (r"^scripts/sound_zip\.mjs$|^scripts/pack_sound\.mjs$|^INSTALL\.md$", r"", "folders inside private vault archives that already exist"),
-    (r"^scripts/find\.ts$|^scripts/test/(?:dual-eval|find-dual|find|semantic|openfilm-search)\.test\.ts$|^packages/live-studio/(?:app/sound/|src/(?:sound-|cli-catalog)|test/sound)|^sound-kit/|^scripts/(?:sfx|sound)-", r"", "sound kind mc (vault/mc-sound), or the word cartoon in sound names: owner decides"),
-    (r"^packages/(?:film-stage|camera-lab)/|^CAPABILITIES\.md$", r"[Mm]inecraft|MINECRAFT", "creative flight controls of the camera lab, blocky cloud layer"),
-    (r"", r"[Vv]oxel", "volume grids: smoke, fluid, tree occlusion, SDF or pixel art"),
-    (r"", r"(?i)yedlin|steve bartman|steve harvey|steve jobs", "a real person"),
-    (r"^\.claude/skills/", r"vanilla", "plain three.js, or ice cream"),
-    (r"^\.claude/skills/(?:analyze-ref-video|compare-video|zack-d-films/references/corpus|channel-dna)/", r"", "research record, or a guard that forbids Minecraft words in prompts"),
-    (r"^\.claude/skills/", r"", "word list or unrelated text"),
-    (r"", r"zustand/vanilla|MeshToonMaterial", "library name"),
-    (r"^scripts/test/fresh-machine-setup\.test\.ts$", r"--profile", "test that the removed option is refused"),
-    (r"^scripts/test/|^packages/[^/]+/(?:test|perf)/", r"[Ss]teve", "sample actor name in a test"),
-    (r"^packages/film-kit/", r"\btoon\b", "variable in the cartoon overshoot filter test"),
-    (r"^packages/live-studio/perf/", r"", "past measurements and their fixture name"),
-    (r"^lessons/General-rules\.md$|^docs/research/", r"", "rule against voxel looks, or a research record"),
-    (r"^\.oxlintrc\.json$|^packages/live-studio/\.oxlintrc", r"", "lint plugin name"),
-]
+PLAN, PATCH = "docs/port/minecraft-removal.json", "docs/port/minecraft-removal.patch"
+BINARY = re.compile(r"\.(?:png|jpe?g|webp|bmp|hdr|exr|glb|fbx|woff2?|mp4|mp3|wav|ogg|zip|ktx2|bin|tldraw|patch)$|(?:^|/)bun\.lock$")
+SKIP = re.compile(r"^docs/port/|^blood-issues/")
+norm = posixpath.normpath
 
 
-def text(f):
-    with open(f, encoding="utf-8", errors="replace") as h:
-        return h.read()
+def git(*a, input=None):
+    r = subprocess.run(["git", *a], capture_output=True, input=input)
+    if r.returncode:
+        print("git", *a[:4], "failed:", r.stderr.decode("utf-8", "replace").strip(), file=sys.stderr)
+        sys.exit(2)
+    return r.stdout
 
 
-def drift():
-    plan = json.load(open(PLAN, encoding="utf-8"))
-    rows = {r["path"]: r for r in plan["rows"]}
-    base, here = plan["base"], set(files)
-    changed = set(git("diff", "--name-only", base, "HEAD").split("\n"))
+def names(out):
+    return [x for x in out.decode("utf-8", "replace").split("\0") if x]
+
+
+class Tree:
+    def __init__(self, ref):
+        self.files = names(git("ls-tree", "-r", "-z", "--name-only", ref + "^{commit}"))
+        self.set = set(self.files)
+        self.dirs = {"."} | {d for f in self.files for d in parents(f)}
+        want = [f for f in self.files if not BINARY.search(f)]
+        out = git("cat-file", "--batch", input="".join(f"{ref}:{f}\n" for f in want).encode())
+        self.text, i = {}, 0
+        for f in want:
+            j = out.index(b"\n", i)
+            n = int(out[i:j].split()[-1])
+            self.text[f] = out[j + 1:j + 1 + n].decode("utf-8", "replace").replace("\r\n", "\n")
+            i = j + n + 2
+        self.pkg = {f: json.loads(t.lstrip("\ufeff")) for f, t in self.text.items() if posixpath.basename(f) == "package.json"}
+        self.named = {j["name"]: (posixpath.dirname(f), j) for f, j in self.pkg.items() if f.startswith("packages/") and j.get("name")}
+        self._ex = {}
+
+    def has(self, p):
+        return p in self.set or p in self.dirs
+
+    def module(self, f, spec):
+        "file a JS specifier means; None when it is an outside package; '' when it points at nothing"
+        spec = re.sub(r"[?#].*$", "", spec)
+        if spec.startswith("."):
+            p = norm(posixpath.join(posixpath.dirname(f), spec))
+        elif spec.startswith("@/"):
+            p = "packages/live-studio/app/" + spec[2:]
+        else:
+            name = "/".join(spec.split("/")[: 2 if spec[0] == "@" else 1])
+            if name not in self.named:
+                deps = {k for j in self.pkg.values() for s in ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies") for k in j.get(s) or {}}
+                return None if name in deps or name.startswith("node:") else ""
+            d, j = self.named[name]
+            ex, sub = j.get("exports") or {}, "." + spec[len(name):]
+            for k, v in sorted(ex.items(), key=lambda kv: -len(kv[0])) if isinstance(ex, dict) else []:
+                v = v if isinstance(v, str) else next((x for x in v.values() if isinstance(x, str)), "")
+                a, star, b = k.partition("*")
+                if k == sub:
+                    p = norm(posixpath.join(d, v)); break
+                if star and sub.startswith(a) and sub.endswith(b):
+                    p = norm(posixpath.join(d, v.replace("*", sub[len(a):len(sub) - len(b)]))); break
+            else:
+                p = norm(posixpath.join(d, sub))
+        for e in ("", ".ts", ".tsx", ".mjs", ".js", ".d.ts", ".d.mts", ".json", "/index.ts", "/index.tsx"):
+            if p + e in self.set:
+                return p + e
+        return p[:-3] + ".ts" if p.endswith(".js") and p[:-3] + ".ts" in self.set else ""
+
+    def exports(self, f, seen=()):
+        "names a JS module exports, or None when they cannot be listed"
+        if f in self._ex:
+            return self._ex[f]
+        if f in seen or not re.search(r"\.[cm]?[jt]sx?$", f):
+            return None
+        t = code(self.text[f])
+        out = set(re.findall(r"^export\s+(?:declare\s+)?(?:default\s+)?(?:abstract\s+)?(?:async\s+)?(?:function\*?|class|const|let|var|type|interface|(?:const\s+)?enum|namespace)\s+([\w$]+)", t, re.M))
+        for m in re.finditer(r"^export\s+(?:const|let)\s*\{([^}]*)\}", t, re.M):
+            out |= {x.split(":")[-1].split("=")[0].strip() for x in m[1].split(",")}
+        for m in re.finditer(r"^export\s+(?:const|let)\s[^;{(]*?,\s*([\w$]+)\s*=", t, re.M):
+            out.add(m[1])
+        if re.search(r"^export\s+default\b", t, re.M):
+            out.add("default")
+        for m in re.finditer(r"^export\s+(?:type\s+)?\{([^}]*)\}", t, re.M):
+            out |= {re.split(r"\s+as\s+", x.strip())[-1].removeprefix("type ") for x in m[1].split(",") if x.strip()}
+        for m in re.finditer(r"""^export\s+\*\s+as\s+(\w+)""", t, re.M):
+            out.add(m[1])
+        for m in re.finditer(r"""^export\s+\*\s+from\s*["']([^"']+)["']""", t, re.M):
+            g = self.module(f, m[1])
+            sub = self.exports(g, (*seen, f)) if g else None
+            if sub is None:
+                return None
+            out |= sub
+        if not re.search(r"^\s*(?:export|import)\b", t, re.M):
+            return None
+        self._ex[f] = out
+        return out
+
+
+def parents(f):
+    while f := posixpath.dirname(f):
+        yield f
+
+
+def code(t):
+    return re.sub(r"^[ \t]*//[^\n]*|^[ \t]*/\*.*?\*/", "", t, flags=re.M | re.S)
+
+
+def drift(ref):
+    plan = json.loads(open(PLAN, encoding="utf-8").read())
+    base, rows = plan["base"], {r["path"]: r for r in plan["rows"]}
+    git("merge-base", "--is-ancestor", base, ref)
+    changed, here, n = set(names(git("diff", "-z", "--no-renames", "--name-only", base, ref))), Tree(ref), 0
     for p, r in rows.items():
-        if p not in here:
-            print(f"GONE     {r['action']:6} {p}")
-        elif p in changed and r["action"] != "delete":
-            print(f"CHANGED  {r['action']:6} {p}")
-    for f in files:
-        if f not in rows and not SKIP.search(f) and f in changed and re.search(CODE, text(f)):
-            print(f"NO ROW          {f}")
+        state = "GONE" if p not in here.set else "CHANGED" if p in changed else None
+        if state:
+            n += 1; print(f"{state:8} {r['action']:6} {p}")
+    for f in here.files:
+        if f in changed and f not in rows and f in here.text and not SKIP.search(f) and re.search(CODE, here.text[f]):
+            n += 1; print(f"NO ROW          {f}")
+    head = names(git("diff", "-z", "--name-only", ref))
+    if head:
+        sys.exit("uncommitted changes: commit first, the patch is tried against the files on disk")
+    out = []
+    for r in rows.values():
+        to = r.get("to", r["path"])
+        if r["action"] != "delete" and to != "bun.lock":
+            t = subprocess.run(["git", "apply", "--check", "--index", f"--include={to}", PATCH], capture_output=True)
+            if t.returncode:
+                out.append(to)
+    print("\nby hand, from their rows:", *(out or ["none"]), sep="\n  ")
+    print("\ngit apply --index " + "".join(f"--exclude={p} " for p in out) + PATCH)
+    return 1 if n or out else 0
 
 
-def links():
-    bad = 0
-    ext = ("", ".ts", ".tsx", ".mjs", ".js", ".d.ts", ".d.mts", ".json", "/index.ts")
-    for f in files:
-        d = os.path.dirname(f)
-        if re.search(r"\.[cm]?[jt]sx?$", f):
-            t = text(f)
-            for m in re.finditer(r"""(?:from\s*|import\s*\(\s*|import\s+|new URL\(\s*|require\(\s*)["'](\.\.?/[^"'`$?#]+)["']""", t):
-                p = os.path.normpath(os.path.join(d, m[1]))
-                if not any(os.path.exists(p + e) for e in ext) and not (p.endswith(".js") and os.path.exists(p[:-3] + ".ts")):
-                    bad += 1; print(f, m[1])
-            for m in re.finditer(r"""(?:from\s*|import\(\s*)["'](mc-actor|mc-assets|block-model-renderer|minerender)\b""", t):
-                bad += 1; print(f, "package", m[1])
-        elif os.path.basename(f) == "package.json":
-            j = json.loads(text(f).lstrip("\ufeff"))
-            for k, v in (j.get("exports") or {}).items():
-                if isinstance(v, str) and "*" not in v and not os.path.exists(os.path.join(d, v)):
-                    bad += 1; print(f, "export", k)
-    print(bad, "that point at nothing: compare with the same list from before the removal")
+NAMED = re.compile(r"""^\s*(?:import|export)\s+(?:type\s+)?(?:[\w$]+\s*,\s*)?\{([^}]*)\}\s*from\s*["']([^"']+)["']""", re.M)
+AWAIT = re.compile(r"""(?:const|let)\s*\{([^}=]*)\}\s*=\s*await\s+import\(\s*["']([^"']+)["']\s*\)""")
+SPEC = re.compile(r"""(?:^\s*(?:import|export)\b[^;"'`]*?from\s*|^\s*import\s*|\bimport\(\s*|\brequire\(\s*|\bnew URL\(\s*(?=["']\.))["']([^"'`$\s]+)["']""", re.M)
+TOP = r"(?:packages|scripts|templates|skill-data|lessons|docs|sound-kit|\.claude|\.agents)"
+PATHS = re.compile(rf"(?<![\w./@-])((?:\.\./)*{TOP}/[\w@.+/-]*\w\.[a-z]\w{{0,5}})\b(?![/*\w])")
 
 
-def leftovers():
-    groups, open_ = collections.Counter(), []
-    for f in files:
+def broken(t):
+    "(file, what) for every pointer that leads nowhere"
+    out = set()
+    roots = {k for j in t.pkg.values() for k in j.get("scripts") or {}}
+    pys = collections.defaultdict(list)
+    for f in t.files:
+        if f.endswith(".py"):
+            pys[posixpath.basename(f)[:-3]].append(f)
+        if f.endswith("/__init__.py"):
+            pys[posixpath.basename(posixpath.dirname(f))].append(f)
+    blood, uses = collections.defaultdict(set), []
+    for f, s in t.text.items():
         if SKIP.search(f):
             continue
-        t = text(f)
-        low = t.lower()
-        if not any(h in low for h in HINTS):
-            continue
-        for n, line in enumerate(t.split("\n"), 1):
-            m = WORDS_RE.search(line)
-            if not m:
+        d = posixpath.dirname(f)
+        if re.search(r"\.[cm]?[jt]sx?$", f):
+            c = code(s)
+            for m in SPEC.finditer(c):
+                if not m[1].startswith(("http", "data:", "/", "bun", "virtual:", "$")) and t.module(f, m[1]) == "" and not t.has(norm(posixpath.join(d, m[1]))):
+                    out.add((f, f"imports {m[1]}"))
+            for m in [*NAMED.finditer(c), *AWAIT.finditer(c)]:
+                g = t.module(f, m[2])
+                have = t.exports(g) if g else None
+                for x in m[1].split(",") if have is not None else []:
+                    x = re.split(r"\s+as\s+|:", x.strip())[0].removeprefix("type ").strip()
+                    if x and not x.startswith(("//", "/*", "...")) and x not in have:
+                        out.add((f, f"imports {{{x}}} from {m[2]}"))
+        elif f.endswith(".py"):
+            for m in re.finditer(r"^\s*from\s+([\w.]+)\s+import\s+(\([^)]*\)|[^\n#]+)|^\s*import\s+([\w., ]+)", s, re.M):
+                for mod in [m[1]] if m[1] else [x.split(" as ")[0].strip() for x in m[3].split(",")]:
+                    top, last = mod.strip(".").split(".")[0], mod.strip(".").split(".")[-1]
+                    if not top or top in sys.stdlib_module_names:
+                        continue
+                    if last not in pys and top not in pys and not t.has(posixpath.join(d, top)):
+                        out.add((f, f"imports {mod}")); continue
+                    if m[1] and last in pys and not any(g.endswith("__init__.py") for g in pys[last]):
+                        body = "\n".join(t.text[g] for g in pys[last])
+                        for x in re.findall(r"[\w*]+(?=\s+as\b|\s*[,)\n]|\s*$)", re.sub(r"\bas\s+\w+", "", m[2])):
+                            if x not in ("*", "noqa") and not re.search(rf"^\s*(?:async )?(?:def|class) {x}\b|^\s*{x}\s*(?::[^=\n]+)?=|\b{x}\s*,.*=|,\s*{x}\s*(?:,.*)?=|import\b.*\b{x}\b|(?:with|for)\b.*\b{x}\b", body, re.M):
+                                out.add((f, f"imports {x} from {mod}"))
+        elif f.endswith(".blood"):
+            if posixpath.basename(f) in ("package.blood", "workspace.blood"):
+                for p in re.findall(r'path:\s*"([^"]+)"', s) + re.findall(r'"([\w-]+)"', (re.search(r"members:\s*\[(.*?)\]", s, re.S) or ["", ""])[1]):
+                    if not t.has(norm(posixpath.join(d, p))):
+                        out.add((f, f"package {p}"))
                 continue
-            why = next((w for p, l, w in STAY if re.search(p, f) and re.search(l, line)), None)
-            if why:
-                groups[why] += 1
-            else:
-                open_.append(f"{f}:{n}: {line[max(0, m.start() - 60):m.end() + 60].strip()}")
-    for why, n in groups.most_common():
-        print(f"{n:5}  {why}")
-    print(len(open_), "without a reason"); print("\n".join(open_))
+            ns = re.search(r"^namespace ([\w.]+)", s, re.M)
+            if ns:
+                blood[ns[1]] |= set(re.findall(r"^\s*(?:pub\s+|priv\s+|extern\s+\"\w+\"\s+)*(?:fn|struct|enum|trait|const|type|let|static)\s+(\w+)", s, re.M))
+            uses.append((f, re.sub(r"//.*", "", s)))
+        for m in PATHS.finditer(s):
+            p = m[1]
+            if not any(t.has(norm(posixpath.join(b, p))) for b in ("", d, *parents(f))) and not t.has(p.lstrip("./")):
+                out.add((f, f"path {p}"))
+        for m in re.finditer(r"\bbun run ([a-z][\w:.-]*[\w])", s):
+            if m[1] not in roots and "." not in m[1]:
+                out.add((f, f"bun run {m[1]}"))
+        if f.endswith(".md"):
+            for m in re.finditer(r"\]\(<?(?!\w+:|#|/)([^)>\s#?]+)", s):
+                if not t.has(norm(posixpath.join(d, m[1]))):
+                    out.add((f, f"link {m[1]}"))
+        if f in t.pkg:
+            for k, v in (t.pkg[f].get("scripts") or {}).items():
+                for p in re.findall(r"(?<![\w@/.-])((?:\.\.?/)*[\w-]+(?:/[\w.-]+)*\.(?:mjs|ts|tsx|js|py|sh)|\./[\w./-]+)", v):
+                    if not t.has(norm(posixpath.join(d, p))):
+                        out.add((f, f"script {k}: {p}"))
+                for x in re.findall(r"\bbun run ([\w:.-]+)", v):
+                    if x not in roots and "." not in x and not x.startswith("-"):
+                        out.add((f, f"script {k}: bun run {x}"))
+            ex = t.pkg[f].get("exports")
+            for k, v in ex.items() if isinstance(ex, dict) else []:
+                if isinstance(v, str) and "*" not in v and not t.has(norm(posixpath.join(d, v))):
+                    out.add((f, f"export {k}: {v}"))
+            for s_ in ("dependencies", "devDependencies"):
+                for k, v in (t.pkg[f].get(s_) or {}).items():
+                    cat = ((t.pkg.get("package.json") or {}).get("workspaces") or {}).get("catalog") or {}
+                    if v.startswith("workspace:") and k not in t.named or v == "catalog:" and k not in cat:
+                        out.add((f, f"dependency {k} {v}"))
+    for f, s in uses:
+        for a, b in re.findall(r"\b([a-z_]+)\.([A-Za-z_]\w*)", s):
+            if a in blood and b not in blood[a]:
+                out.add((f, f"{a}.{b}"))
+    return out
+
+
+def importers(t):
+    "file -> (other files that import it, tests that do)"
+    out = collections.defaultdict(lambda: (set(), set()))
+    for f, s in t.text.items():
+        if re.search(r"\.[cm]?[jt]sx?$", f):
+            for m in SPEC.finditer(code(s)):
+                g = t.module(f, m[1])
+                if g and g != f:
+                    out[g][bool(re.search(r"/test/|\.test\.", f))].add(f)
+    return out
+
+
+def exported(t):
+    return {x for f in t.text if re.search(r"\.[cm]?[jt]sx?$", f) and "/test/" not in f and ".test." not in f for x in t.exports(f) or ()} | {
+        x for f, s in t.text.items() if f.endswith(".py") for x in re.findall(r"^(?:def|class) (\w+)", s, re.M)}
+
+
+def links(ref, before):
+    a, b = Tree(before), Tree(ref)
+    new = broken(b) - broken(a)
+    base = lambda t: {posixpath.basename(f) for f in t.files}
+    lost = {x for x in base(a) - base(b) if "." in x.strip(".")}
+    words = collections.defaultdict(set)
+    for f, s in b.text.items():
+        if SKIP.search(f):
+            continue
+        for x in set(re.findall(r"[\w.@+-]*\w\.[a-z]\w{0,5}\b", s)) & lost:
+            new.add((f, f"names the deleted file {x}"))
+        words[f] = set(re.findall(r"(?<![.\w$])[A-Za-z_$][\w$]*", s))
+    # a plain English word is no evidence: camelCase, snake_case or CAPS only
+    gone = {x for x in exported(a) - exported(b) if re.search(r"[a-z][A-Z]|_|^[A-Z0-9]{4,}$", x)}
+    defined = {x for f, s in b.text.items() if re.search(r"\.([cm]?[jt]sx?|py|blood|glsl)$", f) for x in re.findall(r"\b(?:const|let|var|function\*?|class|type|interface|def|fn)\s+([\w$]+)", s)}
+    for f, w in words.items():
+        for x in w & (gone - defined):
+            new.add((f, f"names the removed export {x}"))
+    was, now = importers(a), importers(b)
+    for f, (users, tests) in was.items():
+        if users and f in b.set and not now[f][0]:
+            new.add((f, f"nothing imports it any more{' but tests' if now[f][1] else ''}"))
+    open_ = []
+    for f, w in sorted(new):
+        why = next((why for p, x, why in LINKS_OK if p.search(f) and x.search(w)), None)
+        print(f"{'ok ' if why else '-> '} {f}: {w}{f'  ({why})' if why else ''}")
+        open_ += [] if why else [f]
+    print(len(open_), "new since", before, "without a reason")
     return 1 if open_ else 0
 
 
-sys.exit({"drift": drift, "links": links, "leftovers": leftovers}.get(sys.argv[1] if len(sys.argv) == 2 else "", lambda: print(__doc__) or 2)())
+CODE = r"(?<![\w-])mc-actor\b|(?<![\w-])mc-assets\b|film-kit-demo|templates/film\b|block-model-renderer|minerender|mcmotion|toon-?[Ff]ace|asset (?:un)?pick\b|(?<!sfx-)picks\.json|setup:mc-sound"
+WORDS_RE = re.compile(CODE + r"|(?i:minecraft|mojang|creeper|blockstate|mcprep|mcasset|client_assets|empty-pot|\btoon\b|\bsteve\b|\bmobs?\b|vanilla|\bvoxels?\b)|\bMC\b|\b(?:un)?pick/(?:un)?pick\b|asset (?:un)?pick|asset preview|[Aa]sset picking|pack picks?\b|\bpick\.py\b|(?i:jar slimming|slim ?jar|resource ?packs?\b)|\brun link\b|\bmc:\w+|\bmc-sound\b|--kind[ =](?:face|block|item|mob|particle|biome|recipe|mc)\b|(?<![\w-])--(?:profile|template)\b|\bcatalog:(?:batch|sweep|review|check|tag|sheet)\w*|\bplaced(?:\.json| object|-lane)|[Gg]ame (?:sounds?|music|`?\.ogg)|\bExpressions (?:tab|library|view)|\"mc\"|`mc`|/mc/")
+
+LS = "^packages/live-studio/"
+SND = LS + r"(?:app/sound/|src/(?:sound|asset-recipes|audio-assets))|^scripts/sound-kit\.ts$"
+TEST = r"(?:^|/)test/|\.test\."
+STAY = [(re.compile(p), re.compile(x), why) for p, x, why in [
+    # the owner's files: docs/port/agents-md-proposals.md has the new wording
+    (r"^AGENTS\.md$", r"không voxel|- Minecraft chỉ còn để bảo trì phim cũ|Skill dựng phim 3js và MC|bảo trì phim Minecraft cũ|Shorts 3D Minecraft theo DNA|packages/mc-(?:actor|assets)\b|Player, feet, mob, carry|templates/film\b|Phim mẫu Minecraft|new-film <tên> --template film|không dùng vault Minecraft|`mc-(?:actor|assets)`", "AGENTS.md: the owner's, wording proposed"),
+    (r"^HUMAN\.md$", r"SFX, BGM, MC|vanilla minecraft, minecraft mods|3D Model: Steve", "HUMAN.md: the owner's, wording proposed"),
+    # game sounds: old cues still play, every label names the limit
+    (SND, r"""["`]mc["`]|Minecraft \(Minecraft videos only\)|Minecraft \(Mojang, Minecraft videos only\)|"Minecraft sound"|Minecraft sounds? \(Minecraft videos only\)|Include Minecraft \(Minecraft videos only\)|label: "Minecraft"|vanilla: "Minecraft 26\.3 \(Mojang, Minecraft videos only\)|Minecraft mod packs|title=\{id === "mc" \? "Mojang's sounds: Minecraft videos only"|"minecraft"|^\s*minecraft: |"vanilla"|\bvanilla(?:Count)?\b(?= [=:+]|\.(?:add|size))|= vanillaCount|count: vanillaCount|= vanilla\.size|mobs: "Mobs & creatures"|"mc-sound"|Mojang allows its sounds in Minecraft videos only|All Minecraft \(Minecraft videos only\)""", "Studio and mixer: a cue that points to a Minecraft sound still plays, labelled"),
+    (LS + "src/cli-catalog", r'"credit", "claim", "minecraft"', "licence class of those sounds"),
+    ("^scripts/find\\.ts$", r"Mojang's own game assets: allowed in Minecraft videos only|item\.kind !== \"mc\"|[\"']mc-sound[\"']|^\s*minecraft:|\^Minecraft\\b|mojang: \"minecraft\"|vanilla: \"minecraft\"|\"minecraft\"|Minecraft sounds \(Mojang: Minecraft videos only\)|minecraft \(Minecraft videos only\)", "find: the sounds' folder is skipped, their licence class explained"),
+    (r"^scripts/(?:pack_sound\.mjs|pack_vault\.mjs|sound_zip\.mjs|real-asset\.ts|sound/mix\.py)$|^INSTALL\.md$", r"\bmc-sound\b|the Minecraft sounds|Mojang's sounds are not ours|Mojang assets that cannot be redistributed|`?mcasset\b|`?mcprep\b|jar/client_assets\.zip|packs/motion/mc-sound/jar/mobs", "folders of the owner's vault: backup, mix and credits read them"),
+    (r"^skill-data/core/references/(?:sound|contract)\.md$", r"vault/mc-sound(?:/mc/<category>)?|Minecraft \(Mojang\)|\(Mojang\) may be used in Minecraft videos only|allowed in Minecraft videos only", "guides: the limit of an old cue's sound"),
+    (r"^docs/adr/0008", r"âm thanh Minecraft \(Mojang chỉ cho dùng trong video Minecraft\)", "decision record: the limit"),
+    (r"^sound-kit/", r"mc-mob-[\w-]+|\"kind\": \"mc\"", "the owner's Core Kit data"),
+    (r"^packages/blood-studio/catalog/source\.blood$", r'l\.contains\("mojang"\)', "licence reader: refuses it"),
+    # checks that the Minecraft part is gone, or that old data still plays
+    (LS + r"test/(?:sound-jev-search|sound-kit-view|sound)\.test", r"""["']mc["']|"minecraft"|"vanilla"|Minecraft · Vanilla|label: "Minecraft"|"mobs"|vault/mc-sound/mc/|"Minecraft 26\.3 Assets"|\bmc-sound\b""", "tests of old cues that point to a Minecraft sound"),
+    (r"^scripts/test/(?:cli-mix-reuse|real-asset-cast-fixes|sound-zip)\.test", r"vault/mc-sound/|\"mc-sound(?:/SOURCES\.json)?\"|mc-sound credits|mc-sound-zip-|author: \"MC\"|jar/client_assets\.zip(?:\.br)?", "tests of the mix, credits and backup of those folders"),
+    (r"^scripts/test/(?:find|new-film-ratio|fresh-machine-setup)\.test", r'not\.toContain\("steve\.json"\)|"Enemy", "mob"|"bad-tpl", "--template", "film"|\["--profile", "minecraft"\]|gates MC checks by profile', "tests: the old option is refused, the old file is gone"),
+    # invented names in fixtures
+    (TEST, r"""(?:\b(?i:steve)(?:AfterLift)?\b(?:\\?\.(?:head|Head|hed|json|leftArm|rightArm)\b)?)""", "a test's made-up actor"),
+    (LS + "test/", r"src/timeline/placed\.json|descends into placed\.json", "a test's made-up key file"),
+    (LS + r"test/film-files\.test", r"\\?/?mc\\?/client_assets\.zip|\"mc\"", "a test's made-up large preload"),
+    (r"^packages/film-kit/test/alive\.test", r"\btoon(?= = cartoon|\()", "a variable for film-kit cartoon()"),
+    # the camera lab's fly and walk controls copy the game's feel
+    (r"^CAPABILITIES\.md$", r"Minecraft-style free-fly|Minecraft Java creative flight from minecraft\.wiki|Minecraft per-tick drag|the Minecraft player on top of it|Minecraft player in Dances|Minecraft's 0\.15 degree", "camera lab controls, named after the game's feel"),
+    (r"^packages/camera-lab/|^packages/film-stage/test/(?:creative-|flight)", r"MINECRAFT_LOOK_RAD_PER_PX|Minecraft creative (?:flight|player)|like Minecraft; Q and E", "camera lab controls, named after the game's feel"),
+    (r"^packages/film-stage/test/sky\.test", r"six outward faces as Minecraft does", "createCloudLayer stays"),
+    # records of past work
+    (LS + "perf/", r"before the Minecraft removal used `empty-pot`|on empty-pot,|empty-pot (?:`edit-loop`|did not build|film scene chunk)|\(?`?block-model-renderer`?(?: copied in|\))|`mc-assets/sky`|every Minecraft film's build|/mc/client_assets\.zip|\"fixture\": \"empty-pot\"", "past measurements"),
+    (r"^scripts/gaps\.jsonl$", r"which steve\.json/cam\.json|timeline/steve\.json|the placed\.json schema|what: mob:<id> / block:minecraft:<id>|which mobs exist|no mob kind|documents placed\.json|timeline/placed\.json|Steve (?:lip-sync|never)|\"film\":\"empty-pot\"|word-locked Minecraft SFX|useVanillaFog", "log of past requests"),
+    (r"^scripts/evals/find/runs/", r"\"mc\"|mc-mob-[\w-]+|\^mc-[^\"]*|blocky Minecraft pixel font|\bmob\b(?=[^\"]*\")|\b[Cc]reeper\b", "recorded search scores"),
+    (r"^scripts/evals/", r"blocky Minecraft pixel font|the original 400 without the Minecraft sounds|for Minecraft sounds removed", "search cases: what was taken out, and a query with no answer"),
+    (r"^\.claude/skills/analyze-ref-video/references/prompt-design", r"Sixty Minecraft-friendly Zack D\. Films Shorts", "past prompt tests"),
+    (r"^\.claude/skills/compare-video/references/", r"Minecraft/voxel/(?:anime|blocky)|2D, voxel, claymation|claymation, voxel, live-action|intentional Minecraft styling|\(Minecraft cubes|54\.8s Minecraft Remake|Minecraft block-head exemption", "past prompt tests, and the ban on naming a style"),
+    (r"^\.claude/skills/analyze-ref-video/scripts/score-breakdown", r"\\bminecraft\\b\|\\bvoxel\\b|Minecraft blocky framing", "a breakdown that names an engine or style scores lower"),
+    (r"^\.claude/skills/channel-dna/", r"isolate any engine-specific adapter \(e\.g\., `Minecraft 3D / mc-films`", "example of an adapter to isolate"),
+    (r"^docs/research/media-tools\.md$", r"chưa chứng minh nhận Minecraft|OCR trên Minecraft", "past research"),
+    (r"^\.claude/skills/zack-d-films/references/corpus/", r"Steve Bartman|minecraftFriendlyFilter|Minecraft-filtered cohort|\b[Cc]reeper\b(?= (?:peeks|connected|as dense|stands|returns)|, returns)|background creeper|fleeing creeper|green-fumed creeper|vanilla ice(?: |-)cream", "facts about the channel's own videos"),
+    (r"^\.claude/skills/shader-art-coding/references/sota-", r"minecraft-core-shaders(?:-skill)?|vanilla MC Java|MC ref\b|Minecraft Java (?:Edition )?Iris|\.minecraft/patched_shaders|resource packs|threejs-vanilla|imports on vanilla", "survey of other people's repositories"),
+    # same word, other meaning
+    (r"", r"(?i:vanilla three\.js)|zustand/vanilla|drei-vanilla", "plain three.js or plain zustand"),
+    (r"^\.claude/skills/(?:baku|cinetic|shader-art-coding)/|^CAPABILITIES\.md$|^packages/film-stage/test/gpu/|^packages/live-studio/(?:help|src/cli-catalog)\.|^reference-repos/dimforge|^scripts/(?:test/stream5|tools/bake-trees)", r"\b[Vv]oxels?\b", "volumes: smoke, SDF, ambient occlusion"),
+    (r"^lessons/General-rules\.md$|^\.claude/skills/shader-art-coding/multipass/curled-leaf/", r"không voxel|per-texel MC blotchiness", "Monte Carlo; photoreal rule"),
+    (r"^\.claude/skills/cinetic/", r"(?:scripts/)?pick\.py\b|\bpicks\.json\b|--profile\b|--template none", "cinetic's own picker, tracker and template option"),
+    (r"^third-party/ffmpeg-skill/", r"--template\b", "ffmpeg-skill's own option"),
+    (LS + "(?:src/cli-catalog|test/(?:cli-catalog|help)\\.)", r'"--profile"|"catalog:review"', "their own --profile; the mocap tag correction"),
+    (r"^packages/blood-studio/perf/bench\.ts$|^scripts/evals/load/run\.ts$", r"--profile\b", "the benchmarks' own --profile"),
+    (r"^\.claude/skills/earshot/SKILL\.md$|^scripts/sound-raw\.json$", r"game sounds? ?(?:\(coins|:)|\"for\": \"a game sound: win", "arcade sounds"),
+    (r"^scripts/sound-raw\.json$", r"\^TOON\[A-Z\]", "file names of a cartoon sound pack"),
+    (r"^reference-repos/maxliebscher", r"vine, creeper", "the plant"),
+    (r"^scripts/lint/oxlint-test-guard", r"BlockStatement", "a syntax node"),
+    (r"^scripts/real-asset\.ts$", r"kit/pack pick one", "a kit of models"),
+    (r"^skill-data/lighting/|^\.claude/skills/rewrite-script/references/lexicon/", r"Steve Yedlin|^steve\b", "a person's name"),
+]]
+# `links`: the same, over "file: what"
+LINKS_OK = [(re.compile(p), re.compile(x), why) for p, x, why in [
+    (r"^\.claude/skills/cinetic/", r"deleted file picks\.json", "cinetic's own file"),
+    (LS + "|^scripts/(?:voice/|test/cli-voice-lips)|field-notes", r"deleted file mouth\.json", "a film's file: mouth cues of a real film"),
+    (LS + r"test/|^scripts/gaps\.jsonl$", r"deleted file (?:placed|face)\.json", "a test's made-up key file, or the log of past requests"),
+    (LS + r"test/(?:lite-cli|tailscale-route)|^reference-repos/", r"deleted file main\.ts", "another project's or a test's own main.ts"),
+    (r"^\.claude/skills/analyze-ref-video/references/prompt-design\.md$", r"player\.ts|templates/film/src/scene\.ts", "what a past prompt test read"),
+    (r"^lessons/|^skill-data/core/references/film\.md$", r"demo-meadow\.ogg", "an old bug, told by its file name"),
+    (r"^scripts/test/find\.test", r"deleted file clip\.ts", "a test that nothing names it"),
+    (r"^scripts/test/film-bootstrap\.test", r"path templates/real-film/(?:CAPABILITIES\.md|node_modules/stale\.txt|renders/old\.jpg|src/__pycache__/nested\.pyc)", "files the test makes itself"),
+    (r"^scripts/gaps\.jsonl$", r"useVanillaFog", "log of past requests"),
+    (r"^packages/film-kit/src/(?:attention|balance|cartoon|effort|explore|handeye|hesitate|lean|notice|overlap|posture|reach|startle|steady|steer|steps|touch|tremor)\.ts$", r"nothing imports it", "general motion math, the owner's choice in minecraft-removal.md"),
+    (r"^packages/live-studio/render\.mjs$", r"nothing imports it", "the render command"),
+    (r"/corpus/|^packages/film-worlds/src/grand-buffet/", r"removed export LIFE$", "a word in capitals"),
+    (r"^packages/real-actor/src/walk-chains", r"removed export gaitOf$", "its own parameter"),
+    (r"", r"removed export (?:setTransform|resetTransform|roundRect)$", "the browser's canvas functions"),
+    (r"^packages/blood-studio/viewer/|^packages/film-stage/src/impostor|^packages/camera-lab/src/engine/lighting", r"removed export (?:setVisible|setFade|skyState)$", "a member of its own object"),
+    (r"^packages/film-stage/src/decals\.ts$", r"removed export seededRandom$", "from @abeall/fracture"),
+    (r"^\.claude/skills/(?:rewrite-script|zack-d-films)/|^scripts/sound-raw\.json$", r"removed export (?:placed_at|SPOT|TOON)$", "a data field or a word in capitals"),
+]]
+
+
+def leftovers(ref):
+    groups, open_ = collections.Counter(), []
+    for f, s in Tree(ref).text.items():
+        if SKIP.search(f) or not WORDS_RE.search(s):
+            continue
+        for n, line in enumerate(s.split("\n"), 1):
+            hits = list(WORDS_RE.finditer(line))
+            if not hits:
+                continue
+            free = [(m.start(), m.end(), why) for p, phrase, why in STAY if p.search(f) for m in phrase.finditer(line)]
+            for h in hits:
+                why = next((w for a, b, w in free if a <= h.start() and h.end() <= b), None)
+                if why:
+                    groups[why] += 1
+                else:
+                    open_.append(f"{f}:{n}: [{h[0]}] {line[max(0, h.start() - 70):h.end() + 70].strip()}")
+    for why, n in groups.most_common():
+        print(f"{n:5}  {why}")
+    print(*open_, f"{len(open_)} without a reason", sep="\n")
+    return 1 if open_ else 0
+
+
+def main(a):
+    ref = "HEAD"
+    if "--tree" in a:
+        i = a.index("--tree"); ref = a[i + 1]; del a[i:i + 2]
+    if a == ["drift"]:
+        return drift(ref)
+    if len(a) == 2 and a[0] == "links":
+        return links(ref, a[1])
+    if a == ["leftovers"]:
+        return leftovers(ref)
+    print(__doc__)
+    return 2
+
+
+sys.exit(main(sys.argv[1:]))
