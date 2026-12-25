@@ -7,7 +7,6 @@ export const SET_TARGET: [number, number, number] = [0, 0, 0];
 
 const DAYLIGHT: Daylight = "day";
 
-/** Each shot in src/timeline/shots.json names the area it plays in; only the areas named there are loaded. */
 const SHOTS = EDIT.shots as unknown as { area: AreaName }[];
 
 export async function buildWorld(renderer: THREE.WebGLRenderer) {

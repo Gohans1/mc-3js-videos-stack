@@ -8,15 +8,12 @@ import { type Area, lampsAtFullPower, lightByProbes } from "./area";
 import { worldUrl } from "./url";
 
 export interface AreaLight {
-  /** Makes this area's probes and reflections the ones the scene uses. */
   activate: (scene: THREE.Scene) => void;
-  /** Sky, haze and reflections again, for a film whose light timeline also writes them every frame. */
   dress: (scene: THREE.Scene) => void;
   deactivate: (scene: THREE.Scene) => void;
   dispose: () => void;
 }
 
-/** The sky seen through windows and over the apron, or null for a closed room. */
 export async function loadOutside(area: Area): Promise<THREE.DataTexture | null> {
   const sky = area.outside[area.daylight]?.sky;
   if (!sky) return null;
@@ -25,7 +22,6 @@ export async function loadOutside(area: Area): Promise<THREE.DataTexture | null>
   return texture;
 }
 
-/** The sun and floodlights of an outdoor area as real lights with shadows. */
 function liveLights(area: Area): THREE.Object3D[] {
   if (!area.live) return [];
   const { sun, spots = [] } = area.outside[area.daylight] ?? {};
@@ -35,7 +31,7 @@ function liveLights(area: Area): THREE.Object3D[] {
   const setShadow = (light: THREE.DirectionalLight | THREE.SpotLight, size: number, bias: number) => {
     light.castShadow = true;
     light.shadow.mapSize.set(size, size);
-    light.shadow.bias = -0.00003; // about 1 cm of the sun's 300 m range
+    light.shadow.bias = -0.00003;
     light.shadow.normalBias = bias;
   };
   if (sun) {
@@ -58,10 +54,6 @@ function liveLights(area: Area): THREE.Object3D[] {
   return out;
 }
 
-/**
- * Loose things and people are not in the light map, so nothing would tie them to the floor. A lamp too weak to light anything looks
- * straight down from under the ceiling, and its blurred shadow darkens a clear sheet lying on the floor.
- */
 function floorShade(area: Area): THREE.Object3D[] {
   if (area.live) return [];
   for (const mesh of area.fixed) mesh.castShadow = false;
@@ -89,7 +81,6 @@ function floorShade(area: Area): THREE.Object3D[] {
   return [light, light.target, sheet];
 }
 
-/** Takes the light of a baked room for everything that is not in its light map: reflections and a grid of light probes. */
 export function lightArea(renderer: THREE.WebGLRenderer, scene: THREE.Scene, area: Area, outside: THREE.Texture | null, hide: readonly THREE.Object3D[] = []): AreaLight {
   const { min, max } = area.room;
   const at = (p: readonly number[]) => new THREE.Vector3(...(p as [number, number, number])).add(area.group.position);
@@ -117,7 +108,6 @@ export function lightArea(renderer: THREE.WebGLRenderer, scene: THREE.Scene, are
   scene.environment = null;
   scene.updateMatrixWorld(true);
   try {
-    // Two rounds: metal is black in the first picture because it has nothing to reflect yet.
     const first = bakeSceneProbe(renderer, scene, { position: eye, near: 0.05, far, size: 256, sigma: 0 });
     scene.environment = first.texture;
     scene.environmentIntensity = 1;

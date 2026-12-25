@@ -12,7 +12,6 @@ import { carton } from "../things/goods";
 import { bag, BAGS, lyingBag } from "../things/luggage";
 import { steelTable, taskChair } from "../things/security";
 
-/** 48 x 32 m under the check-in hall. z = 0 opens to the service road; bags come down from check-in at the far right. */
 export const BAGGAGE = { width: 48, depth: 32, height: 5.6, sorterY: 2.75, makeupY: 0.78 } as const;
 
 export const BAGGAGE_SPEC: AreaSpec = {
@@ -77,7 +76,6 @@ function building(k: Kit) {
   for (const [x, z] of [[8.6, 10.2], [24.6, 10.2], [40.6, 24], [16.6, 24]] as const) domeCamera(k, x, H - 0.55, z);
 }
 
-/** Concrete columns and downstand beams, with bump protection and grid numbers. */
 function frame(k: Kit) {
   k.floor("block#cfcdc4", 0, 0, W, D, H, true);
   for (let x = 8; x < W; x += 8) {
@@ -96,7 +94,6 @@ function frame(k: Kit) {
   for (const z of [5.4, 16, 26.6]) k.box("block#cfcdc4", W, 0.4, 0.35, W / 2, H - 0.4, z, { bevel: 0.01 });
 }
 
-/** Cable ladders, duct, sprinkler mains and hung lamps. */
 function services(k: Kit) {
   for (const z of [3.1, 13.2, 23.2]) {
     for (const s of [-1, 1]) k.box("steel#a5a9ab", W - 1, 0.06, 0.012, W / 2, H - 0.95, z + s * 0.2, { bevel: 0.002 });
@@ -116,7 +113,6 @@ function services(k: Kit) {
   for (let x = 3; x < W; x += 5) for (const z of [2.2, 6.6, 12, 21.6, 25.4, 31]) linearLamp(k, 2.4, x, H - 1.25, z, "x", 34, 0.12);
 }
 
-/** Down from check-in, along the back wall, through the scanner and up to the sorter. */
 function infeed(stage: Stage) {
   const k = stage.kit;
   const z = 27.2;
@@ -130,7 +126,6 @@ function infeed(stage: Stage) {
   beltCurve(k, 13.6, 3.05, z - 1.5, 1.5, Math.PI / 2, Math.PI, {});
   belt(k, [12.1, 3.05, z - 1.5], [12.1, 2.98, 21.6], {});
   for (const s of [-1, 1]) k.box("steel", 1.6, 0.5, 0.05, 46.2, H - 0.5, z + s * 0.66);
-  // Suspect bags are pushed off here towards the inspection room.
   belt(k, [26, 1, 26.6], [26, 0.86, 23.4], { width: 0.95 });
   k.box("paint#c7a013", 0.7, 0.16, 0.18, 26, 1.06, z + 0.62, { bevel: 0.02 });
   const track = polyline(path);
@@ -164,7 +159,6 @@ async function sorting(stage: Stage) {
   });
   stage.add(trays.group, "Tilt trays");
   const speed = 1.1;
-  /** Every third tray carries a bag to one of the chutes on the far straight, which runs towards -x. */
   const chuteOf = (i: number) => CHUTES[(i / 3) % CHUTES.length]!;
   const dropAt = (i: number) => sorter.straight + Math.PI * sorter.r + (sorter.cx + sorter.straight / 2 - chuteOf(i));
   const travelled = (i: number, t: number) => (((i * step + t * speed) % sorter.length) + sorter.length) % sorter.length;
@@ -236,7 +230,6 @@ async function makeup(stage: Stage) {
   });
 }
 
-/** The roller line and scan post of make-up 1, where the handlers of the story work. */
 function handStation(stage: Stage) {
   const k = stage.kit;
   k.at(7.2, 0, 7.4, Math.PI / 2, () => {
@@ -263,7 +256,6 @@ function handStation(stage: Stage) {
   });
 }
 
-/** Glazed room at the back left where a bag is opened by hand and staff are searched. */
 export const INSPECTION = { x0: 0.12, x1: 9.6, z0: 21.8, z1: 32, height: 3 } as const;
 
 function inspection(k: Kit) {
@@ -300,7 +292,6 @@ function inspection(k: Kit) {
     });
 }
 
-/** Unclaimed bags on open racking behind a mesh fence. */
 function unclaimed(stage: Stage) {
   const k = stage.kit;
   const levels = [0.12, 1.02, 1.92];
@@ -341,7 +332,6 @@ function unclaimed(stage: Stage) {
   fence(40.4, 20.4, 40.4, 23);
 }
 
-/** What a shift leaves behind: worn floor, notices, mats, bins and things put down for a moment. */
 function inUse(stage: Stage) {
   const k = stage.kit;
   wornFloor(k, 1, 0.5, W - 1, 13, 5, 1.3);
@@ -370,7 +360,6 @@ function inUse(stage: Stage) {
   notice(k, "keys", 24 + 0.13, 1.6, 10.8 - face, { ry: Math.PI, tilt: -0.02 });
   for (const d of [11, 25, 39]) notice(k, "keys", d + 0.3, 1.6, 0.129, { scale: 1.4 });
   notice(k, "hands", 32 + face, 1.7, 10.7, { ry: Math.PI / 2 });
-  // Straps, a torn tag and paper on the floor by the rollers.
   for (const [i, [x, z]] of ([[5.2, 5.6], [10.4, 5.2], [28.8, 4], [34.6, 11.2], [17.2, 8.2]] as const).entries()) {
     k.box("paint#eceae2", 0.05, 0.0006, 0.24 - i * 0.02, x, 0.003, z, { ry: i * 1.3, bevel: 0 });
     k.box("paint#d9d6cc", 0.09, 0.0006, 0.06, x + 0.4, 0.003, z - 0.3, { ry: i * 0.7, bevel: 0 });

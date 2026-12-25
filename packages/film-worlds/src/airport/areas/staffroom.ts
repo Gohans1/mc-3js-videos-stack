@@ -12,7 +12,6 @@ import { mug, papers, tileCeiling, workDesk } from "../things/office";
 import { earDefenders, newspaper } from "../things/props";
 import { plainChair } from "./interview";
 
-/** Ground crew's room under the terminal, 9 x 6.5 m, no window: lockers along x = 0, roster and radios on z = 0, kitchen on the +x wall, door in z = 6.5. */
 export const STAFF = { width: 9, depth: 6.5, height: 2.7, locker: { w: 0.3, d: 0.48, h: 1.8, count: 14, z0: 0.9 }, table: [5.2, 3.1] } as const;
 
 export const STAFF_SPEC: AreaSpec = {
@@ -57,13 +56,11 @@ function shell(k: Kit) {
   k.at(7.75, 0, D - 0.02, Math.PI, () => fireExtinguisher(k));
   k.print("print_exit", 0.6, 0.2, 6.75, 2.32, D - 0.004, { ry: Math.PI });
   for (const x of [3.3, 6.3]) sprinkler(k, x, H, 3.3);
-  // Cable tray and a duct cross under the tiles, as in any basement room.
   k.pipe("paint#d9d8d2", [[0.02, 2.44, D - 0.25], [W - 0.02, 2.44, D - 0.25]], 0.09, { sides: 24 });
   for (const x of [1.5, 4.5, 7.5]) k.box("steel", 0.03, 0.2, 0.2, x, 2.4, D - 0.25, { bevel: 0.003 });
   wornFloor(k, 0.6, 0.6, W - 0.5, D - 0.3, 93, 1);
 }
 
-/** Steel lockers 300 x 480 x 1800 mm on a plinth, sloping top, vents, number, padlock on most; the doors are pieces hinged at their +z edge. */
 function lockers(stage: Stage) {
   const k = stage.kit;
   const l = L.count * L.w;
@@ -87,7 +84,6 @@ function lockers(stage: Stage) {
       if (i === 2) p.print(plateKey(["FC HALVEN", "till I die"], 0.1, 0.06, "#a81b1b", "#ffffff"), 0.1, 0.06, 0.0188, 1.36, -L.w / 2 - 0.02, { ry: Math.PI / 2 });
     }, [L.d - 0.02, 0.1, L.z0 + (i + 1) * L.w - 0.008], -(open[i] ?? 0));
   }
-  // Inside the open one: a jacket on its hook, boots, a bag on the shelf.
   k.at(L.d / 2, 0, L.z0 + 5.5 * L.w, 0, () => {
     k.box("fabric#1f3a5c", 0.3, 0.86, 0.14, 0, 0.66, -0.02, { bevel: 0.05, rx: 0.02 });
     k.box("fabric#c9d62b", 0.26, 0.62, 0.05, 0.02, 0.86, 0.085, { bevel: 0.02 });
@@ -98,7 +94,6 @@ function lockers(stage: Stage) {
   k.box("plastic#c9ccce", 0.36, 0.28, 0.3, 0.26, 1.98, 1.5, { bevel: 0.02, ry: 0.2, rz: -0.3 });
 }
 
-/** Slatted bench before the lockers, with boots under it and a vest thrown over. */
 function bench(k: Kit) {
   k.at(1.42, 0, 3, Math.PI / 2, () => {
     for (const x of [-1.5, 0, 1.5]) {
@@ -115,7 +110,6 @@ function bench(k: Kit) {
   });
 }
 
-/** Wall z = 0: shift board, flight screen, radios on charge, time clock, cork board, hooks with vests. */
 function briefing(stage: Stage) {
   const k = stage.kit;
   const names = ["DORAN", "OKAFOR", "LINDQVIST", "REYES", "PATEL", "NOVAK", "HASSAN", "BRANDT"];
@@ -160,7 +154,6 @@ function briefing(stage: Stage) {
   }, { x: 7.1, y: 1.75, z: 0.062 }, { lit: 1.3, key: (t) => Math.floor(t / 60) });
   stage.add(stands.mesh, "Stand screen");
   stage.tick(stands.update);
-  // Radios on a charging shelf.
   k.box("laminate#8d9296", 1.1, 0.03, 0.26, 3.3, 1.16, 0.13, { bevel: 0.004 });
   for (let i = 0; i < 6; i++) k.at(2.88 + i * 0.17, 1.19, 0.12, 0, () => {
     k.box("plastic#202326", 0.09, 0.05, 0.1, 0, 0, 0, { bevel: 0.01 });
@@ -169,10 +162,8 @@ function briefing(stage: Stage) {
     if (i !== 2) k.cyl("rubber#17191b", 0.006, 0.12, 0.018, 0.165, -0.01, { sides: 10 });
   });
   k.print(plateKey(["SIGN RADIOS OUT AND IN"], 0.9, 0.08, "#f0b91a", "#15181b"), 0.9, 0.08, 3.3, 1.52, 0.003);
-  // Time clock by the lockers with its card rack.
   k.box("plastic#d6d8d6", 0.22, 0.28, 0.1, 2.35, 1.25, 0.05, { bevel: 0.015 });
   k.print(plateKey("14:22", 0.14, 0.05, "#1b2b1f", "#a9f5b0"), 0.14, 0.05, 2.35, 1.44, 0.1015);
-  // Hooks with vests under the ceiling line at the left.
   k.box("wood#8d6f4c", 1.1, 0.09, 0.02, 1.4, 1.75, 0.01, { bevel: 0.004 });
   for (let i = 0; i < 5; i++) {
     const x = 0.98 + i * 0.21;
@@ -186,7 +177,6 @@ function briefing(stage: Stage) {
   notice(k, "keys", 8.55, 1.72, 0.004, { tilt: -0.03 });
 }
 
-/** Worktop with sink, kettle, microwave, coffee machine; fridge at its end; cupboards above. */
 function kitchen(k: Kit) {
   k.at(W, 0, 2.2, -Math.PI / 2, () => {
     k.box("laminate#d4d1c8", 2.8, 0.78, 0.56, 0, 0.1, 0.3, { bevel: 0.003 });
@@ -218,7 +208,6 @@ function kitchen(k: Kit) {
   });
 }
 
-/** Table with chairs, a shift's leftovers on it. */
 function middle(k: Kit) {
   k.at(TX, 0, TZ + 0.2, 0, () => {
     workDesk(k, 2.2, 0.95, "#cdc9bf");

@@ -10,10 +10,6 @@ import { gelStand, notice, signPost, wasteBin, wornFloor } from "../things/clutt
 import { beltLine } from "../things/security";
 import { terminalPrints } from "../things/terminal";
 
-/**
- * Border control on the way from an international flight to reclaim. 26 x 24 m, 3.7 m high. Travellers come in at z = 24,
- * queue, pass a booth (left) or an automatic gate (right) at z = 9.5 and leave at z = 0 for baggage reclaim.
- */
 export const PASSPORT = { width: 26, depth: 24, ceiling: 3.7, line: 9.5, booths: 6, firstBooth: 2.3, gates: 6, firstGate: 19.4 } as const;
 
 export const PASSPORT_SPEC: AreaSpec = {
@@ -55,7 +51,6 @@ function shell(k: Kit) {
     for (let z = -4; z < D + 5; z += 1.5) k.box(z > 6 && z < 11 ? "laminate#22344a" : "laminate#dcdad3", 0.02, H - 0.16, 1.49, x + f * 0.011, 0.13, z + 0.75, { bevel: 0.002 });
     skirting(k, "steel", x + f * 0.025, -4, x + f * 0.025, D + 5, 0.12);
   }
-  // Way in from the pier, way out to reclaim, and the lit corridors beyond them.
   k.wall("wall#d6d5cf", 0, D, W, D, 0, H + 0.7, 0.24, [{ u0: 8, u1: 17, v0: 0, v1: 2.7 }]);
   k.wall("wall#d6d5cf", 0, 0, W, 0, 0, H + 0.7, 0.24, [{ u0: 4, u1: 22, v0: 0, v1: 2.7 }]);
   for (const [z, f, a, b] of [[D, -1, 8, 17], [0, 1, 4, 22]] as const) {
@@ -68,7 +63,6 @@ function shell(k: Kit) {
     k.floor("paint#e0dfda", 0, Math.min(z, z + f * 5), W, Math.max(z, z + f * 5), 2.95, true);
     for (let x = 3; x < W; x += 5) linearLamp(k, 3, x, 2.9, z + f * 2, "x", 15);
   }
-  // Ceiling: 60 cm metal tiles, lines of light across the queue, a lowered navy raft over the control line.
   k.floor("paint#dfdfda", 0, 0, W, D, H, true);
   for (let x = 0.6; x < W; x += 0.6) k.box("rubber#9b9b96", 0.004, 0.002, D, x, H - 0.001, D / 2, { bevel: 0 });
   for (let z = 0.6; z < D; z += 0.6) k.box("rubber#9b9b96", W, 0.002, 0.004, W / 2, H - 0.001, z, { bevel: 0 });
@@ -86,7 +80,6 @@ function shell(k: Kit) {
   k.at(W - 0.16, 0.14, 13, -Math.PI / 2, () => fireExtinguisher(k));
 }
 
-/** Two switchback queues: all passports to the booths, chipped passports to the gates. */
 function queue(k: Kit) {
   const rows = [12.2, 13.8, 15.4, 17, 18.6];
   for (const [x0, x1] of [[1.6, 16.6], [18.6, 25]] as const) {
@@ -94,7 +87,6 @@ function queue(k: Kit) {
     beltLine(k, [[x0, rows[0]!], [x0, rows[4]!]]);
     beltLine(k, [[x1, rows[1]!], [x1, rows[4]!]]);
   }
-  // Wait-here lines: a yellow bar two steps before each counter.
   for (let i = 0; i < PASSPORT.booths; i++) k.box("paint#e8a81c", 1.3, 0.0016, 0.09, boothX(i), 0, Z + 1.75, { bevel: 0 });
   k.box("paint#e8a81c", EGATE.pitch * PASSPORT.gates, 0.0016, 0.09, gateX(2.5), 0, Z + 1.25, { bevel: 0 });
 }
@@ -125,7 +117,6 @@ function signs(stage: Stage) {
   }, { x: 8.6, y: H - 0.51 + 0.1, z: Z + 0.712 }, { lit: 0.7, pxPerM: 260 }), "Border control sign");
 }
 
-/** Signs of use: worn lanes, notices, forms, sanitiser, bins. */
 function inUse(k: Kit) {
   wornFloor(k, 1.6, 11, 25, 19.5, 31, 0.8);
   wornFloor(k, 4, 0.5, 22, 7, 32, 0.6);

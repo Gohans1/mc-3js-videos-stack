@@ -5,7 +5,6 @@ import type { Kit } from "../kit";
 import { drawnKey, idPhoto } from "../prints";
 import { text } from "../signs";
 
-/** Photographs pinned up in the case: faces of the cast, and stills from the security cameras. */
 const photo = (file: string, wide = false) =>
   drawnKey(`photo_${file.replace(/\W/g, "-")}`, {
     w: wide ? 0.15 : 0.1,
@@ -102,7 +101,6 @@ const note = (name: string, colour: string, lines: readonly string[]) =>
   });
 const NOTES = [note("a", "#f3e27a", ["Who had", "the key", "on the 9th?"]), note("b", "#f0b7c4", ["Badge log", "02:14 !"]), note("c", "#b9dcae", ["Call port", "office"]), note("d", "#f3e27a", ["Same shift", "4 of 5"])];
 
-/** Cork board 1.8 x 1.2 m centred on the origin, facing +z, with a case pinned to it and red thread between pins. */
 export function caseBoard(k: Kit, page: string) {
   const [W, H] = [1.8, 1.2];
   k.box("wall#a87d52", W, H, 0.012, 0, -H / 2, 0.006, { bevel: 0 });

@@ -1,6 +1,5 @@
 import { type Draw, text } from "./signs";
 
-/** The invented network of Halven International. No real airline, airport or city code. */
 export const AIRPORT = "Halven International";
 export const AIRLINE = { name: "NORTHWAY", code: "NW", navy: "#16304f", gold: "#e8a81c" } as const;
 
@@ -33,7 +32,6 @@ export const DEPARTURES: readonly Flight[] = [
   row("17:20", "NW 1215", "Coral Heath", "11", "09-14"),
 ];
 
-/** Flight table for boards and hung screens. */
 export const flightTable =
   (rows: readonly Flight[], title: string, opts: { arrivals?: boolean; clock?: string } = {}): Draw =>
   (c, w, h) => {
@@ -57,7 +55,6 @@ export const flightTable =
     }
   };
 
-/** The airline's name with its mark: two rising bars. */
 export const airlineMark =
   (sub = "", background = "#16304f", colour = "#ffffff"): Draw =>
   (c, w, h) => {

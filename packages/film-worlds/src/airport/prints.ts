@@ -2,12 +2,10 @@ import { mulberry32 } from "film-stage/random";
 
 import { type Draw, pictogram, text } from "./signs";
 
-/** Printed matter used as a kit material "print_<name>", drawn once and shared. Sizes in metres. */
 export interface Print {
   w: number;
   h: number;
   draw: (c: CanvasRenderingContext2D, w: number, h: number, pictures: HTMLImageElement[]) => void;
-  /** Files of this world that `draw` gets loaded, such as faces/captain.jpg. */
   pictures?: readonly string[];
   pxPerM?: number;
   roughness?: number;
@@ -50,7 +48,6 @@ const plate = (words: string[], background: string, colour: string, weight = 700
 
 export const plates: Record<string, Print> = {};
 
-/** Declares a plate once and returns its material key. */
 export function plateKey(words: string | string[], w: number, h: number, background = "#f2f2ee", colour = "#15181b") {
   const lines = [words].flat();
   const key = `print_plate_${lines.join("_")}_${w}_${h}_${background}_${colour}`.replace(/[^A-Za-z0-9_.]/g, "-");
@@ -58,7 +55,6 @@ export function plateKey(words: string | string[], w: number, h: number, backgro
   return key;
 }
 
-/** Draws an ID photograph of the cast (faces/<role>.jpg, 4:5) into a box, filling it. */
 export function idPhoto(c: CanvasRenderingContext2D, picture: HTMLImageElement, x: number, y: number, w: number, h: number) {
   const scale = Math.max(w / picture.width, h / picture.height);
   const [sw, sh] = [w / scale, h / scale];

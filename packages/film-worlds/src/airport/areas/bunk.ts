@@ -5,10 +5,6 @@ import type { Kit } from "../kit";
 import { plateKey } from "../prints";
 import { shellGeometry } from "../things/luggage";
 
-/**
- * Crew rest above the cabin of a long-haul aircraft: people climb in at z = 0 and crawl along the walk strip to six bunks,
- * three each side, under a roof that follows the fuselage. x runs across, z towards the tail.
- */
 export const BUNK = { half: 1.95, length: 6.3, height: 1.32, aisle: 0.34, bed: 1.95 } as const;
 
 export const BUNK_SPEC: AreaSpec = {
@@ -21,7 +17,6 @@ export const BUNK_SPEC: AreaSpec = {
 };
 
 const { half: X, length: L, height: H, aisle: A, bed: B } = BUNK;
-/** Roof and side: half width against height, a low arch that meets the mattress line. */
 const ROOF: readonly (readonly [number, number])[] = [[0, H], [0.55, H - 0.02], [1.05, H - 0.12], [1.45, H - 0.32], [1.75, H - 0.6], [X, H - 0.92], [X, 0]];
 const LINING = "paint#d9d6cc";
 
@@ -68,7 +63,6 @@ function shell(k: Kit) {
       roofStrip(k, s, a, b, LINING);
       if (i) roofStrip(k, s, a - 0.012, a + 0.012, "plastic#b9b6ab", 0.004);
     }
-    // Light line along the edge of the walk strip and a warm line up by the crown.
     k.box("mood5#ffffff", 0.008, 0.012, L - 0.5, s * (A - 0.004), 0.135, L / 2, { bevel: 0 });
     k.box("mood9#ffffff", 0.03, 0.006, L - 0.4, s * 0.5, H - 0.034, L / 2, { bevel: 0 });
     k.box("plastic#c9c6bb", 0.055, 0.02, L - 0.36, s * 0.5, H - 0.03, L / 2, { bevel: 0.006 });
@@ -76,7 +70,6 @@ function shell(k: Kit) {
   k.box("carpet#3a434d", A * 2, 0.03, L, 0, 0, L / 2, { bevel: 0.004 });
   k.box("paint#33383c", X * 2, 0.02, L, 0, -0.02, L / 2, { bevel: 0 });
   for (const z of [-0.02, L + 0.02]) k.box(LINING, X * 2 + 0.1, H + 0.1, 0.04, 0, 0, z, { bevel: 0 });
-  // Handrail down the middle of the roof, with smoke detector and air outlets.
   k.pipe("steel#a9adaf", [[0, H - 0.02, 0.6], [0, H - 0.075, 0.68], [0, H - 0.075, L - 0.68], [0, H - 0.02, L - 0.6]], 0.012, { bend: 0.04 });
   for (const z of [1.2, 3.2, 5.2]) {
     k.box("plastic#c9c6bb", 0.24, 0.012, 0.12, 0.24, H - 0.022, z, { bevel: 0.004 });
@@ -85,7 +78,6 @@ function shell(k: Kit) {
   k.lathe("plastic#e6e4dc", [[0, -0.035], [0.035, -0.035], [0.052, -0.02], [0.055, 0]], -0.24, H - 0.008, 2.2, { sides: 32 });
 }
 
-/** One bunk: mattress, folded blanket, pillow, belt, reading lamp, curtain, sign. */
 function berth(k: Kit, s: number, z0: number, n: number) {
   const [x0, x1] = [A, X - 0.06];
   const [cx, w, cz] = [(s * (x0 + x1)) / 2, x1 - x0, z0 + B / 2];
@@ -96,11 +88,9 @@ function berth(k: Kit, s: number, z0: number, n: number) {
   const rumple = (x: number, y: number) => (used ? 0.022 * Math.sin(x * 8 + Math.sin(y * 7) * 1.6) * Math.cos(y * 6) + 0.008 * Math.sin(x * 25 + y * 17) : 0.003 * Math.sin(x * 14 + y * 9));
   k.geo("fabric#c9c4b6", shellGeometry(w - 0.12, used ? 1.1 : 0.42, used ? 0.09 : 0.07, 0.03, (x, y, face) => (face === 2 ? rumple(x, y) : 0), [48, 48, 6]), lying(used ? 0.31 : 0.305, cx - s * 0.02, used ? cz + 0.3 : z0 + B - 0.3, used ? 0.09 : 0));
   k.geo("fabric#e4e1d8", shellGeometry(0.62, 0.38, 0.14, 0.066, (x, y, face) => (face === 2 ? 0.01 * Math.sin(x * 10 + n) * Math.cos(y * 9) : 0), [30, 22, 8]), lying(0.34, cx + s * 0.03, z0 + 0.24, (n % 3 - 1) * 0.07));
-  // Belt across the mattress.
   k.strap("fabric#22262b", [[s * (x0 + 0.02), 0.284, cz - 0.05], [cx - s * 0.1, 0.3, cz - 0.07], [cx, 0.302, cz - 0.05]], 0.048, [0, 1, 0], 0.002);
   k.strap("fabric#22262b", [[cx + s * 0.02, 0.3, cz - 0.02], [cx + s * 0.3, 0.298, cz + 0.05], [s * (x1 - 0.02), 0.284, cz - 0.02]], 0.048, [0, 1, 0], 0.002);
   k.box("steel", 0.07, 0.016, 0.052, cx + s * 0.01, 0.298, cz - 0.04, { bevel: 0.004, ry: 0.2 });
-  // Service panel at the head: reading lamp on a neck, air outlet, switches, oxygen door.
   const px = s * 1.28;
   k.at(px, 0.62, z0 - 0.018, 0, () => {
     k.box("plastic#c9c6bb", 0.4, 0.2, 0.024, 0, 0, 0, { bevel: 0.006 });
@@ -113,13 +103,11 @@ function berth(k: Kit, s: number, z0: number, n: number) {
     k.cyl(`mood${n % 3 ? 16 : 60}#ffffff`, 0.012, 0.004, -0.095, 0.093, 0.14, { sides: 16, bevel: 0 });
   });
   if (n < 2) k.box(LINING, 0.02, 0.5, 0.3, s * (X - 0.03), 0.3, z0 + 0.2, { bevel: 0.004 });
-  // Bulkhead between bunks at head height, with a grab handle.
   if (z0 > 1) {
     const wall = new THREE.Shape(([[0.62, 0.16], [X - 0.02, 0.16], [X - 0.02, H - 0.95], [1.75, H - 0.63], [1.45, H - 0.35], [1.05, H - 0.15], [0.62, H - 0.08]] as const).map(([x, y]) => new THREE.Vector2(s * x, y)));
     k.extrude("laminate#d3d0c5", wall, 0.03, { bevel: 0.004, matrix: new THREE.Matrix4().setPosition(0, 0, z0 - 0.035) });
     k.pipe("steel#a9adaf", [[s * 0.7, 0.55, z0 - 0.05], [s * 0.7, 0.55, z0 - 0.085], [s * 0.7, 0.8, z0 - 0.085], [s * 0.7, 0.8, z0 - 0.05]], 0.009, { bend: 0.02 });
   }
-  // Curtain on a rail, pushed to the foot end or drawn across.
   k.pipe("alu#a5a9ab", [[s * (A + 0.13), H - 0.03, z0 + 0.03], [s * (A + 0.13), H - 0.03, z0 + B - 0.03]], 0.006);
   const drawn = n === 4 ? 1.75 : 0.32;
   const folds = 90;
@@ -145,7 +133,6 @@ function berth(k: Kit, s: number, z0: number, n: number) {
   k.print(plateKey(`${n + 1}`, 0.05, 0.05, "#d3d0c5", "#33383c"), 0.05, 0.05, s * 0.72, H - 0.2, z0 - 0.0185);
 }
 
-/** Hatch and stairhead at z = 0 with its rail, the notice, an interphone and an extinguisher. */
 function entry(k: Kit) {
   k.box("paint#e0b010", 0.6, 0.004, 0.02, 0, 0.0305, 0.62, { bevel: 0 });
   k.box("rubber#101112", 0.56, 0.003, 0.56, 0, 0.0305, 0.32, { bevel: 0 });

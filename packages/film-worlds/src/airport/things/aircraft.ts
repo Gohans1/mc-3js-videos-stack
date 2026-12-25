@@ -14,11 +14,6 @@ export interface Opening {
   side: number;
 }
 
-/**
- * A 737-800 sized airliner in metres: nose tip at the origin, z towards the tail, wheels on y = 0, port side at -x.
- * Published figures: length 39.47, span 35.79 with winglets, height 12.37-12.62, fuselage 3.76 x 4.01, wheelbase 15.60, track 5.72,
- * sills: door 1 2.59-2.74, forward hold 1.30-1.45, aft hold 1.65-1.80 (a real one sits 0.8 degrees nose down; this one is level).
- */
 export const AIRCRAFT = {
   length: 39.47,
   floor: 2.69,
@@ -29,14 +24,12 @@ export const AIRCRAFT = {
   engine: { x: 4.83, y: 1.5, inlet: 13.36 },
 } as const;
 
-/** Openings: station range and height range of the skin that is cut away. */
 export const DOORS = {
   l1: { s0: 4.25, s1: 5.11, y0: 2.69, y1: 4.52, side: -1 },
   holdFront: { s0: 7.94, s1: 9.16, y0: 1.4, y1: 2.29, side: 1 },
   holdAft: { s0: 27.36, s1: 28.58, y0: 1.5, y1: 2.34, side: 1 },
 } as const satisfies Record<string, Opening>;
 
-/** Station, top, bottom, half width: Boeing D6-58325-7 (planning manual) sheets 2-13 and 2-18, the nose and tail profile off square-on photographs. */
 const SECTIONS: readonly (readonly [number, number, number, number])[] = [
   [0, 2.63, 2.61, 0.006], [0.02, 2.76, 2.49, 0.11], [0.08, 2.89, 2.38, 0.2], [0.2, 3.04, 2.28, 0.32], [0.32, 3.14, 2.21, 0.41], [0.57, 3.28, 2.1, 0.56], [1.09, 3.49, 1.915, 0.8], [1.36, 3.6, 1.82, 0.92],
   [1.56, 3.695, 1.755, 1], [1.75, 3.88, 1.695, 1.08], [1.97, 4.095, 1.63, 1.16], [2.33, 4.34, 1.545, 1.28], [2.64, 4.48, 1.485, 1.37], [3.16, 4.67, 1.415, 1.49], [3.88, 4.88, 1.345, 1.63], [4.71, 5.03, 1.27, 1.75],
@@ -44,7 +37,6 @@ const SECTIONS: readonly (readonly [number, number, number, number])[] = [
   [32.5, 5.18, 2.13, 1.5], [34.5, 5.16, 2.61, 1.04], [36.2, 5.07, 3.15, 0.57], [37.4, 4.78, 3.61, 0.26], [38.02, 4.43, 3.89, 0.2],
 ];
 
-/** Smooth curve through one column of the table that never overshoots (Fritsch-Carlson). */
 function track(column: 1 | 2 | 3) {
   const x = SECTIONS.map((r) => r[0]);
   const y = SECTIONS.map((r) => r[column]);
@@ -61,13 +53,11 @@ function track(column: 1 | 2 | 3) {
 }
 const [topAt, bottomAt, widthAt] = [track(1), track(2), track(3)];
 
-/** Angle from the crown (0) down the side to the keel (pi) of height y at station s. */
 export const angleOf = (s: number, y: number) => {
   const [t, b] = [topAt(s), bottomAt(s)];
   return Math.acos(Math.min(1, Math.max(-1, (y - (t + b) / 2) / ((t - b) / 2))));
 };
 
-/** Point on the skin; positive angles are on the +x (starboard) side. */
 export function skin(s: number, angle: number, out = new THREE.Vector3()) {
   const [t, b] = [topAt(s), bottomAt(s)];
   return out.set(widthAt(s) * Math.sin(angle), (t + b) / 2 + ((t - b) / 2) * Math.cos(angle), s);
@@ -80,7 +70,6 @@ export function skinNormal(s: number, angle: number, out = new THREE.Vector3()) 
   return out.crossVectors(a, b).normalize();
 }
 
-/** Half width of the body inside the skin at a height, for what is built into it. */
 export const halfWidthAt = (s: number, y: number) => widthAt(s) * Math.sin(angleOf(s, y));
 
 function mesh(position: number[], opts: { normal?: number[]; uv?: number[]; index?: number[] } = {}) {
@@ -95,10 +84,8 @@ function mesh(position: number[], opts: { normal?: number[]; uv?: number[]; inde
 
 type Outline = readonly (readonly [number, number])[];
 
-/** Bends a flat outline onto the skin. Outline points are [station, angle] when `polar`, else [station, height]; `inside` faces it to the cabin. */
 export function onSkin(k: Kit, mat: Mat, outline: Outline, side: number, lift = 0.003, opts: { polar?: boolean; cells?: number; holes?: readonly Outline[]; inside?: boolean } = {}) {
   const cells = opts.cells ?? 0.14;
-  // triangulateShape wants the holes to run the other way round than the outline.
   const holes = (opts.holes ?? []).map((h) => {
     const p = h.map(([a, b]) => new THREE.Vector2(a, b));
     return THREE.ShapeUtils.isClockWise(p) === THREE.ShapeUtils.isClockWise(outline.map(([a, b]) => new THREE.Vector2(a, b))) ? p.reverse() : p;
@@ -151,7 +138,6 @@ const outlineOf = (s0: number, y0: number, s1: number, y1: number, r: number) =>
     .slice(0, -1)
     .map((p) => [p.x, p.y] as const);
 
-/** A thin closed line on the skin along an outline: door gaps, hatches. */
 function seam(k: Kit, outline: readonly (readonly [number, number])[], side: number, width = 0.012, mat: Mat = "paint#4a4e52", lift = 0.0025) {
   for (let i = 0; i < outline.length; i++) {
     const [a, b] = [outline[i]!, outline[(i + 1) % outline.length]!];
@@ -209,7 +195,6 @@ function fuselage(k: Kit, openings: readonly Opening[]) {
   k.cyl("steel#6d6f70", 0.17, 0.12, 0, 4.16, 38, { axis: "z", sides: 24 });
 }
 
-/** The cut edge of an opening, going `depth` metres into the aircraft. */
 function reveal(k: Kit, o: Opening, depth: number, mat: Mat) {
   const steps = 6;
   const edge: [number, number][] = [];
@@ -227,7 +212,6 @@ function reveal(k: Kit, o: Opening, depth: number, mat: Mat) {
   k.geo(mat, mesh(position));
 }
 
-/** NACA four-digit half thickness for a chord of 1. */
 const foil = (x: number, t: number) => 5 * t * (0.2969 * Math.sqrt(x) - 0.126 * x - 0.3516 * x * x + 0.2843 * x ** 3 - 0.1036 * x ** 4);
 
 interface Rib {
@@ -236,11 +220,9 @@ interface Rib {
   le: number;
   te: number;
   t: number;
-  /** Lean of the rib out of the vertical, for the winglet. */
   lean?: number;
 }
 
-/** A lifting surface through ribs, on side s (1 or -1); `upright` for fins, whose ribs climb in y. */
 function surface(k: Kit, mat: Mat, ribs: readonly Rib[], side: number, upright = false) {
   const m = 26;
   const position: number[] = [];
@@ -308,7 +290,6 @@ function wing(k: Kit, side: number) {
   }
   surface(k, "gloss#1d3a5c", lip, side);
 
-  /** A patch of the wing's skin between two spans and two chord fractions. */
   const strip = (mat: Mat, x0: number, x1: number, u0: number, u1: number, top: boolean, lift = 0.004) => {
     const point = (x: number, u: number) => {
       const w = wingAt(x);
@@ -337,7 +318,6 @@ function wing(k: Kit, side: number) {
     for (const e of [x, x + 1.32]) strip("paint#6d7174", e, e + 0.012, 0.6, 0.72, true);
     strip("paint#6d7174", x, x + 1.32, 0.6, 0.604, true);
   }
-  // Flap track fairings.
   for (const x of [2.5, 6.6, 9.2, 11.6]) {
     const w = wingAt(x);
     const long = x < 3 ? 1.9 : 2.7;
@@ -349,7 +329,6 @@ function wing(k: Kit, side: number) {
   k.box(side < 0 ? "glow2#ff3a2a" : "glow2#35ff6a", 0.05, 0.05, 0.2, side * 16.42, 3.87, 23.02, { bevel: 0.015 });
 }
 
-/** Flaps run out behind the trailing edge and slats out ahead of the leading edge, both turned nose down by the setting. */
 function flaps(k: Kit, side: number, degrees: number) {
   const out = Math.min(1, degrees / 30);
   const swing = (degrees * Math.PI) / 180;
@@ -364,7 +343,6 @@ function flaps(k: Kit, side: number, degrees: number) {
     const w = wingAt(x);
     return [w.y - drop, w.te - (w.te - w.le) * share];
   };
-  // Double-slotted: a main panel and a smaller one behind it.
   for (const [x0, x1, chord] of [[2.2, 5.58, 1.25], [5.74, 11.55, 1.05]] as const) {
     hinged("paint#b4b8ba", x0, x1, (x) => { const [y, z] = behind(x, 0.2 - 0.12 * out, 0.1 + 0.08 * out); return [y, z]; }, chord, swing * 0.7, 0.16);
     hinged("paint#b4b8ba", x0, x1, (x) => { const [y, z] = behind(x, 0.2 - 0.12 * out, 0.12 + 0.12 * out + chord * 0.92 * Math.sin(swing * 0.7)); return [y, z + chord * 0.96 * Math.cos(swing * 0.7)]; }, chord * 0.42, swing * 1.25, 0.14);
@@ -373,12 +351,10 @@ function flaps(k: Kit, side: number, degrees: number) {
     hinged("steel#c4c8ca", x0, x1, (x) => { const w = wingAt(x); return [w.y - 0.06 - 0.1 * out, w.le - 0.3 * out - 0.08]; }, 0.52, -0.42 * out, 0.22);
 }
 
-/** CFM56 style nacelle: flat-bottomed inlet, fan, exhaust, pylon. */
 export function engine(k: Kit, side: number) {
   const { x, y, inlet } = AIRCRAFT.engine;
   const n = 64;
   const squash = (a: number) => 1 - 0.13 * Math.max(0, -Math.cos(a)) ** 1.6 + 0.02 * Math.abs(Math.sin(a));
-  /** Rings of [z, radius, share of the squashed belly], front to back. */
   const loft = (mat: Mat, rows: readonly (readonly [number, number, number])[], inward = false) => {
     const position: number[] = [];
     const uv: number[] = [];
@@ -425,7 +401,6 @@ export function engine(k: Kit, side: number) {
   k.print("print_warning", 0.2, 0.2, side * (x + 1.075), y + 0.1, inlet + 1.1, { ry: (side * Math.PI) / 2 });
 }
 
-/** One twisted fan blade along +y, seen from both sides. */
 function fanBlade() {
   const rows: [number, number, number][][] = [];
   for (let j = 0; j <= 8; j++) {
@@ -444,7 +419,6 @@ function fanBlade() {
 
 const STRUT = "paint#c9ccce";
 
-/** Nose gear with the ground under its wheels at the origin. */
 export function noseGear(k: Kit) {
   const strut = STRUT;
   {
@@ -465,7 +439,6 @@ export function noseGear(k: Kit) {
   }
 }
 
-/** Main gear of side s (1 is starboard) with the ground under its wheels at the origin. */
 export function mainGear(k: Kit, s: number) {
   const strut = STRUT;
   {
@@ -480,7 +453,6 @@ export function mainGear(k: Kit, s: number) {
   }
 }
 
-/** Aircraft tyre with rain grooves and a bolted hub, axle along x, centred on the origin. */
 function tyre(k: Kit, r: number, w: number) {
   const half: [number, number][] = [[0.985, 0.02], [1.006, 0.03], [1.003, 0.16], [0.98, 0.17], [0.98, 0.2], [1, 0.21], [0.995, 0.3], [0.96, 0.42], [0.86, 0.5], [0.62, 0.47], [0.52, 0.42]];
   const profile = [...half.map(([a, b]) => [a, -b] as const).reverse(), ...half];
@@ -507,7 +479,6 @@ function tail(k: Kit) {
   }
 }
 
-/** One of the two rising bars of the airline's mark, laid on the fin. */
 function finBar(k: Kit, side: number, j: number) {
   const [z0, z1, z2, z3] = [34.25 + j * 0.95, 34.8 + j * 0.95, 36.4 + j * 0.75, 35.9 + j * 0.75];
   const point = (a: number, b: number) => {
@@ -527,7 +498,6 @@ function finBar(k: Kit, side: number, j: number) {
 }
 
 const DEG = Math.PI / 180;
-/** Cockpit glass of one side as [station, degrees from the crown]: front, sliding and rear pane. */
 export const PANES: readonly (readonly (readonly [number, number])[])[] = [
   [[1.6, 1.6], ...([[1.88, 3.7], [2.1, 4.03]] as const).map(([st, y]) => [st, angleOf(st, y) / DEG] as const), [1.95, 1.6]],
   ([[1.94, 3.68], [2.33, 3.56], [2.55, 4.02], [2.15, 4.035]] as const).map(([st, y]) => [st, angleOf(st, y) / DEG] as const),
@@ -544,7 +514,6 @@ function details(k: Kit, openings: readonly Opening[]) {
     };
     ring(1.16, 0.004, "rubber#8d9192");
     for (const s of [3.62, 6.2, 8.6, 11.2, 13.2, 22.6, 25.2, 28.3, 31.2, 34.2, 36.6]) if (!cutAt(side, s)) ring(s, 0.003, "paint#a5a9aa");
-    // Lap joints along the body, sealed and a little dirty.
     for (const a of [0.55, 1.12, 1.98, 2.5]) {
       const gaps = openings.filter((o) => o.side === side && skin(o.s0, side * a).y < o.y1 + 0.05 && skin(o.s0, side * a).y > o.y0 - 0.05);
       let from = 3.62;
@@ -554,7 +523,6 @@ function details(k: Kit, openings: readonly Opening[]) {
         from += 0.08;
       }
     }
-    // Static ports, probe plate, placards, the tow limit line by the nose gear.
     const plate = (s: number, y: number, r: number, mat: Mat, lift = 0.004) => {
       const c = angleOf(s, y);
       onSkin(k, mat, Array.from({ length: 16 }, (_, i) => [s + Math.cos((i / 16) * Math.PI * 2) * r, c + (Math.sin((i / 16) * Math.PI * 2) * r) / 1.9] as const), side, lift, { polar: true, cells: 0.1 });
@@ -567,7 +535,6 @@ function details(k: Kit, openings: readonly Opening[]) {
     onSkin(k, "paint#a81b1b", [[5.42, 1.62], [5.45, 1.62], [5.52, 2.25], [5.49, 2.25]], side, 0.003, { polar: true });
     for (const [s, y, sw, sh, colour] of [[3.95, 3.33, 0.2, 0.03, "#8d2020"], [3.95, 3.78, 0.16, 0.025, "#40474c"], [7.3, 1.73, 0.18, 0.05, "#40474c"], [9.4, 2.13, 0.14, 0.1, "#40474c"], [10.5, 1.93, 0.16, 0.04, "#8d2020"], [24.4, 2.03, 0.2, 0.05, "#40474c"], [25.6, 2.18, 0.14, 0.1, "#40474c"], [30.9, 3.53, 0.18, 0.03, "#8d2020"]] as const)
       if (!cutAt(side, s)) for (let i = 0; i < 3; i++) onSkin(k, `paint${colour}`, outlineOf(s, y + i * sh * 0.4, s + sw * (i === 1 ? 0.7 : 1), y + (i + 0.55) * sh * 0.4, 0.002), side, 0.003);
-    // Access panels low on the body, drain mast streaks.
     for (const [s, y, sw, sh] of [[5.9, 1.58, 0.5, 0.34], [9.9, 1.9, 0.42, 0.3], [11.6, 1.83, 0.5, 0.36], [24.1, 1.73, 0.44, 0.32], [29.2, 2.2, 0.5, 0.36], [31, 2.6, 0.32, 0.32]] as const) if (!cutAt(side, s)) seam(k, outlineOf(s, y, s + sw, y + sh, 0.05), side, 0.005, "paint#9da1a2");
     for (let s: number = w.first; s < w.last; s += w.pitch) {
       onSkin(k, "alu#c6c9cb", outlineOf(s - 0.15, w.y - 0.2, s + 0.15, w.y + 0.2, 0.12), side, 0.002);
@@ -584,7 +551,6 @@ function details(k: Kit, openings: readonly Opening[]) {
     }
     const wiper = [[1.6, 5], [1.72, 14], [1.86, 21]].map(([st, a]) => skin(st!, side * a! * DEG).addScaledVector(skinNormal(st!, side * a! * DEG), 0.02).toArray() as [number, number, number]);
     k.pipe("rubber#17181a", wiper, 0.01, { sides: 6 });
-    // Entry doors to port, lower service doors to starboard.
     for (const [s0, y0, dw, dh] of side < 0 ? ([[4.25, AIRCRAFT.floor, 0.86, 1.83], [31.5, AIRCRAFT.floor, 0.76, 1.83]] as const) : ([[4.38, AIRCRAFT.floor, 0.76, 1.65], [31.5, AIRCRAFT.floor, 0.76, 1.65]] as const)) {
       seam(k, outlineOf(s0 - 0.05, y0 - 0.05, s0 + dw + 0.05, y0 + dh + 0.05, 0.16), side, 0.02, "paint#1d3a5c");
       if (cutAt(side, s0 + 0.4)) continue;
@@ -594,7 +560,6 @@ function details(k: Kit, openings: readonly Opening[]) {
       onSkin(k, "paint#a81b1b", outlineOf(s0 + 0.12, y0 + 0.62, s0 + 0.34, y0 + 0.66, 0.005), side, 0.003);
     }
     for (const s0 of [16.46, 17.55]) seam(k, outlineOf(s0, 3.05, s0 + 0.51, 4.02, 0.09), side, 0.009, "paint#7b7f82");
-    // Navy sweep up into the fin, and the gold line along the body.
     const sweep = ([[27.4, 5.23], [28.8, 4.6], [30, 4.1], [31.2, 3.55], [32.3, 3], [33.2, 2.62]] as const).map(([st, y]) => [st, angleOf(st, y)] as const);
     onSkin(k, "gloss#1d3a5c", [...sweep, [34, Math.PI * 0.86], [34.6, Math.PI * 0.999], [37.7, Math.PI * 0.999], [37.7, 0.001]], side, 0.007, { cells: 0.16, polar: true });
     onSkin(k, "gloss#e8a81c", [[5.3, 2.95], [31.4, 2.95], [31.4, 3], [5.3, 3]], side, 0.0026, { cells: 0.3 });
@@ -622,7 +587,6 @@ function details(k: Kit, openings: readonly Opening[]) {
   k.cyl("glow1.5#ff2a1c", 0.05, 0.08, 0, 5.18, 17, { sides: 18 });
 }
 
-/** Printed words laid on the skin around station `s` and height `y`, readable on both sides. */
 function lettering(k: Kit, name: string, w: number, h: number, s: number, y: number, side: number, draw: Draw) {
   const key = drawnKey(name, { w, h, draw, roughness: 0.25, pxPerM: 260 });
   const [nx, ny] = [Math.ceil(w / 0.2), Math.ceil(h / 0.08)];
@@ -648,7 +612,6 @@ function lettering(k: Kit, name: string, w: number, h: number, s: number, y: num
   k.geo(key, mesh(position, { normal, uv, index }), undefined, true);
 }
 
-/** Bulge where wing and body meet. */
 function belly(k: Kit) {
   const position: number[] = [];
   const uv: number[] = [];
@@ -672,10 +635,8 @@ function belly(k: Kit) {
 }
 
 export interface AirlinerOptions {
-  /** Openings that are cut out; what is seen inside is up to the area. */
   open?: readonly (keyof typeof DOORS)[];
   gear?: boolean;
-  /** Trailing-edge flap angle in degrees: 0 parked and cruising, 5 for take-off, 30 for landing. The leading-edge slats go out with them. */
   flaps?: number;
 }
 

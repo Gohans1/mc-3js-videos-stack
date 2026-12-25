@@ -23,7 +23,6 @@ def take(kind, count):
     return a
 
 
-# three.js is y up, Blender z up: (x, y, z) -> (x, -z, y)
 def turn(a):
     a = a.reshape(-1, 3)
     return np.stack([a[:, 0], -a[:, 2], a[:, 1]], 1).astype(np.float32)
@@ -148,7 +147,6 @@ scene.render.bake.margin = 2
 scene.render.bake.margin_type = "EXTEND"
 started = time.time()
 if job.get("live"):
-    # Sun and spots are drawn live by three.js: the map takes everything else, plus what they bounce.
     for o in suns:
         o.hide_render = True
     bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, use_clear=True)
@@ -167,7 +165,6 @@ if job.get("live"):
 else:
     bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, use_clear=True)
 
-# Guides for the denoiser: without them it smears light from one chart into its neighbours in the map.
 charts = np.fromfile(job["corners"] + ".owner", np.uint32)
 mark = target.data.color_attributes.new("chart", "FLOAT_COLOR", "CORNER")
 code = np.stack([(charts >> 12 & 63) / 63, (charts >> 6 & 63) / 63, (charts & 63) / 63, np.ones(len(charts))], 1).astype(np.float32)
@@ -236,7 +233,6 @@ r.image_settings.exr_codec = "ZIP"
 r.filepath = job["report"] + ".exr"
 bpy.ops.render.render(write_still=True)
 
-# The denoiser still fades charts a few texels across (labels, tapes) into what surrounds them. Those take the raw bake, averaged within the chart.
 SMALL = 600
 loaded = bpy.data.images.load(r.filepath)
 loaded.colorspace_settings.name = "Non-Color"

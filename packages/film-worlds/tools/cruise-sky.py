@@ -10,7 +10,6 @@ w = int(sys.argv[3]) if len(sys.argv) > 3 else 4096
 h = w // 2
 SUN = {"day": (-0.62, 0.56, 0.55), "sunset": (-0.93, 0.07, -0.36), "night": (-0.5, 0.6, -0.6)}[mood]
 LOOK = {
-    # zenith, horizon, sunward glow, cloud lit, cloud shade, ground through gaps
     "day": ((0.07, 0.2, 0.62), (0.72, 0.95, 1.22), (1.3, 1.25, 1.15), (1.75, 1.72, 1.66), (0.72, 0.84, 1.02), (0.13, 0.21, 0.3)),
     "sunset": ((0.05, 0.1, 0.26), (0.95, 0.5, 0.24), (2.6, 1.05, 0.3), (0.95, 0.52, 0.36), (0.17, 0.17, 0.27), (0.05, 0.06, 0.1)),
     "night": ((0.0016, 0.0024, 0.0055), (0.005, 0.0065, 0.011), (0.005, 0.006, 0.009), (0.013, 0.016, 0.024), (0.0035, 0.0045, 0.008), (0.0012, 0.0015, 0.003)),
@@ -18,7 +17,6 @@ LOOK = {
 zenith, horizon, glow, lit, shade, ground = (np.array(c, np.float32) for c in LOOK)
 sun = np.array(SUN) / np.linalg.norm(SUN)
 
-# Same picture layout as three.js: u = atan2(z, x) / 2pi + 0.5, top row looks up.
 u = (np.arange(w) + 0.5) / w
 v = (np.arange(h) + 0.5) / h
 az, el = np.meshgrid((u - 0.5) * 2 * np.pi, (0.5 - v) * np.pi)
@@ -95,7 +93,6 @@ colour = ground * (1 - cover) + deck * cover
 haze = np.exp(-(reach[i] / (75 if mood == "day" else 55)))[..., None]
 edge = horizon + glow * (0.35 * toward[i] ** 6 + 0.9 * toward[i] ** 60)
 picture[i] = colour * haze + edge * (1 - haze)
-# Soften the last degree where the deck meets the sky.
 cv2.imwrite(out, picture[..., ::-1].astype(np.float32))
 weight = np.cos(el)
 print(f"{out}: {w}x{h}, mean {np.average(picture.mean(-1), weights=weight):.3f}, sun to {np.round(sun, 3).tolist()}")

@@ -8,7 +8,6 @@ import { CABIN, curtain, DECK_DOOR, flightDeckFrame, flightDeckLeaf, mainCabin, 
 import { crewStation, galleyWall } from "../things/galley";
 import { SCREEN, screenBay, screenBezel, screenPose, SEAT_ROW, triple } from "../things/seat";
 
-/** Sky at cruise height, drawn by tools/cruise-sky.py; the sun directions are the ones used there. */
 export const CRUISE: Record<Daylight, SkyLight> = {
   day: { sky: { file: "sky/cruise-day.hdr", strength: 1 }, sun: { irradiance: 5, colour: [1, 0.97, 0.93], to: [-0.62, 0.56, 0.55] } },
   sunset: { sky: { file: "sky/cruise-sunset.hdr", strength: 1 }, sun: { irradiance: 3.4, colour: [1, 0.52, 0.22], to: [-0.93, 0.07, -0.36] }, mood: [0.32, 0.25, 0.2] },
@@ -24,7 +23,6 @@ export const CABIN_SPEC: AreaSpec = {
   outside: CRUISE,
 };
 
-/** The seat whose screen can be taken off: row 10, aisle seat on the port side, seen from row 11. */
 export const HERO_SEAT = { row: 10, seat: 2 as 0 | 1 | 2, x: -1.015 } as const;
 export const rowZ = (row: number) => CABIN.row1 + (row - 1) * CABIN.pitch;
 
@@ -40,7 +38,6 @@ export async function cabin(renderer: THREE.WebGLRenderer, opts: { baked?: boole
   return stage.finish(renderer, CABIN_SPEC, opts);
 }
 
-/** Rows left in this many different states; neighbours never share one. */
 const STATES = 7;
 
 function seats(stage: Stage) {
@@ -51,7 +48,6 @@ function seats(stage: Stage) {
   stage.repeat("Seats of row 10", (k) => triple(k, 20, HERO_SEAT.seat), [[-1.015, 0, rowZ(HERO_SEAT.row), 0]]);
 }
 
-/** The one live screen: a flight map whose aircraft creeps along its track. */
 function heroScreen(stage: Stage) {
   const pose = screenPose(HERO_SEAT.seat);
   const at: [number, number, number] = [HERO_SEAT.x + pose.x, pose.y, rowZ(HERO_SEAT.row) + pose.z];
@@ -119,7 +115,6 @@ const flightMap = (t: number): Draw => (c, w, h) => {
   }
 };
 
-/** Entry with the flight-deck door, crew seats, wardrobe and the forward galley. */
 function front(k: Kit) {
   const { front: z0, entry } = CABIN;
   vestibule(k, z0, entry, [4.72]);
@@ -131,7 +126,6 @@ function front(k: Kit) {
   partition(k, gap, 1.76, z0 - 0.02);
   k.box("laminate#cfcdc6", gap * 2, 0.2, 0.035, 0, 1.9, z0 - 0.02, { bevel: 0.003 });
   k.at(0, 0, z0 - 0.02, 0, () => flightDeckFrame(k));
-  // Lavatory to port, wardrobe to starboard, both only as deep as the door allows.
   for (const s of [-1, 1]) {
     partition(k, s * 0.52, s * 1.76, z0 + 0.58);
     k.box("laminate#cfcdc6", 0.035, 2.1, 0.6, s * 0.52, 0, z0 + 0.29, { bevel: 0.003 });
@@ -154,7 +148,6 @@ function front(k: Kit) {
   curtain(k, -0.36, entry - 0.02, 0.26);
 }
 
-/** Lavatories, service doors and the rear galley. */
 function back(k: Kit) {
   const { aft, back: z1 } = CABIN;
   vestibule(k, aft, z1, [30.3]);
@@ -174,7 +167,6 @@ function back(k: Kit) {
   k.at(0, 0, z1 - 0.62, Math.PI, () => galleyWall(k, 9, 4));
 }
 
-/** A gauge for people in seats: hip point of a seated passenger, area coordinates. */
 export const seatPoint = (row: number, letter: "A" | "B" | "C" | "D" | "E" | "F"): [number, number, number] => {
   const i = "ABCDEF".indexOf(letter);
   return [(i < 3 ? -1.015 : 1.015) + ((i % 3) - 1) * (SEAT_ROW.seat + SEAT_ROW.arm), 0.47, rowZ(row) - 0.14];

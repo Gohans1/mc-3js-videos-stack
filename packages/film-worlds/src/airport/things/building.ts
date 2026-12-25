@@ -2,7 +2,6 @@ import * as THREE from "three";
 
 import type { Kit } from "../kit";
 
-/** Linear lamp in an aluminium channel, hung at its underside y, running along x or z. */
 export function linearLamp(k: Kit, length: number, x: number, y: number, z: number, along: "x" | "z", radiance = 14, width = 0.09) {
   k.at(x, y, z, along === "x" ? 0 : Math.PI / 2, () => {
     k.box("alu", length, 0.07, width + 0.02, 0, 0.004, 0, { bevel: 0.004 });
@@ -10,7 +9,6 @@ export function linearLamp(k: Kit, length: number, x: number, y: number, z: numb
   });
 }
 
-/** Recessed square panel lamp in a metal-tile ceiling; its face is at y. */
 export function panelLamp(k: Kit, w: number, l: number, x: number, y: number, z: number, radiance = 9) {
   k.box("paint#e8e8e4", w + 0.04, 0.03, l + 0.04, x, y, z, { bevel: 0.006 });
   k.box(`glow${radiance}#fffaf0`, w - 0.04, 0.006, l - 0.04, x, y - 0.005, z, { bevel: 0 });
@@ -18,11 +16,9 @@ export function panelLamp(k: Kit, w: number, l: number, x: number, y: number, z:
 
 export function downlight(k: Kit, x: number, y: number, z: number, radiance = 30) {
   k.lathe("paint#e6e6e2", [[0.062, 0.03], [0.07, 0], [0.09, 0], [0.09, 0.006], [0.075, 0.03]], x, y - 0.004, z, { sides: 28 });
-  // Flush with the ring's lip: any higher and the ceiling panel itself would cover the lamp.
   k.cyl(`glow${radiance}#fff1dd`, 0.066, 0.003, x, y - 0.004, z, { sides: 24 });
 }
 
-/** Door leaf set in a steel frame, facing +z, hung on its left. */
 export function serviceDoor(k: Kit, x: number, z: number, opts: { w?: number; h?: number; colour?: string; y?: number; ry?: number; double?: boolean; vision?: boolean } = {}) {
   const w = opts.w ?? 0.95;
   const h = opts.h ?? 2.1;
@@ -49,13 +45,11 @@ export function serviceDoor(k: Kit, x: number, z: number, opts: { w?: number; h?
   });
 }
 
-/** Skirting along a wall line, on the side the line's left hand points to. */
 export function skirting(k: Kit, mat: string, x0: number, z0: number, x1: number, z1: number, h = 0.1, y = 0) {
   const length = Math.hypot(x1 - x0, z1 - z0);
   k.at((x0 + x1) / 2, y, (z0 + z1) / 2, -Math.atan2(z1 - z0, x1 - x0), () => k.box(mat, length, h, 0.012, 0, 0, 0, { bevel: 0.003 }));
 }
 
-/** Glass partition in slim posts along x, `panes` wide. */
 export function glassScreen(k: Kit, length: number, h: number, pane = 1.2, foot = 0.04) {
   const n = Math.max(1, Math.round(length / pane));
   const w = length / n;
@@ -72,7 +66,6 @@ export function fireExtinguisher(k: Kit) {
   k.box("paint#d9d9d4", 0.1, 0.13, 0.002, 0, 0.18, 0.0785, { bevel: 0 });
 }
 
-/** Three-stream litter station, front to +z. */
 export function binStation(k: Kit, colours: readonly string[] = ["#3d4145", "#2f6f9f", "#4f7d3a"]) {
   const w = 0.42;
   for (const [i, colour] of colours.entries()) {

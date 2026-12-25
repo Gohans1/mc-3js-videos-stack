@@ -5,7 +5,6 @@ import type { Kit } from "../kit";
 import { barcode, drawnKey, plateKey } from "../prints";
 import { pictogram, text } from "../signs";
 
-/** EUR pallet, 1.2 along x, 0.8 along z, 0.144 high. */
 export function pallet(k: Kit, seed = 1) {
   const random = mulberry32(seed);
   const wood = () => `timber#${["8f744f", "a08258", "7d6646", "94784f"][Math.floor(random() * 4)]}`;
@@ -49,7 +48,6 @@ const care = (board: string) =>
 
 const BOARD = ["#a98457", "#b38d5e", "#dcdad2", "#9c7a50", "#a98457", "#b4ac9d", "#b79468", "#d3cdbd", "#8f6c44"];
 
-/** Shippers' own printing on one long side; all invented. */
 const SHIPPERS = [["KORVA", "PRECISION PUMPS", "#1d4f8c"], ["MARROW & FINCH", "FINE STATIONERY", "#23282c"], ["heliopt", "optical instruments", "#b3341f"], ["TESSEL", "CERAMIC TILE 60 x 60", "#2b6b4a"], ["ORNA FARMS", "KEEP DRY", "#5a3a22"]] as const;
 const shipper = (n: number, board: string) =>
   drawnKey(`shipper_${n}${board.replace("#", "_")}`, { w: 0.3, h: 0.12, pxPerM: 900, roughness: 0.85, draw: (c, w, h) => {
@@ -60,7 +58,6 @@ const shipper = (n: number, board: string) =>
     text(c, line, w / 2, h * 0.8, h * 0.17, { align: "center", colour: ink, weight: 500, max: w * 0.9 });
   } });
 
-/** One taped carton standing on y = 0; `label` puts the air-cargo label on the +z face. */
 export function carton(k: Kit, w: number, h: number, d: number, colour: string, label = -1, marks = false, brand = -1) {
   k.box(`wall${colour}`, w, h, d, 0, 0, 0, { bevel: 0.004 });
   k.box("plastic#b59a6c", w + 0.0012, 0.0008, 0.048, 0, h - 0.0002, 0, { bevel: 0 });
@@ -74,7 +71,6 @@ export function carton(k: Kit, w: number, h: number, d: number, colour: string, 
   }
 }
 
-/** Cartons stacked on the 1.2 x 0.8 of a pallet up to about `height`, starting at y = 0. Returns the height reached. */
 export function cartonStack(k: Kit, height: number, seed: number): number {
   const random = mulberry32(seed * 31 + 7);
   const [nx, nz] = ([[3, 2], [2, 2], [4, 2], [3, 1], [2, 1]] as const)[Math.floor(random() * 5)]!;
@@ -87,7 +83,6 @@ export function cartonStack(k: Kit, height: number, seed: number): number {
     for (let i = 0; i < nx; i++)
       for (let j = 0; j < nz; j++) {
         if (l === layers - 1 && random() < 0.12) continue;
-        // Labels to the outside on both long faces.
         const outer = j === 0 ? Math.PI : 0;
         k.at((i - (nx - 1) / 2) * w + (random() - 0.5) * 0.012, l * h, (j - (nz - 1) / 2) * d + (random() - 0.5) * 0.012, outer + (random() - 0.5) * 0.02, () =>
           carton(k, w - 0.008, h - 0.002, d - 0.008, colour, random() < 0.3 ? Math.floor(random() * 8) : -1, random() < 0.35, brand));
@@ -95,12 +90,10 @@ export function cartonStack(k: Kit, height: number, seed: number): number {
   return layers * h;
 }
 
-/** Stretch film round a load of the given height standing at y = 0. */
 export function filmWrap(k: Kit, h: number, w = 1.2, d = 0.8) {
   k.box("wrap#e8eef0", w + 0.02, h - 0.02, d + 0.02, 0, 0.0, 0, { bevel: 0.03 });
 }
 
-/** A loaded pallet as it comes off a truck. */
 export function loadedPallet(k: Kit, height: number, seed: number) {
   pallet(k, seed);
   const random = mulberry32(seed * 17 + 3);
@@ -124,7 +117,6 @@ function drum(k: Kit, x: number, z: number, colour: string) {
   k.cyl("steel", 0.02, 0.012, x - 0.2, 0.862, z, { sides: 20 });
 }
 
-/** Nailed pine case with corner battens and steel bands. */
 export function woodCrate(k: Kit, w: number, h: number, d: number, seed = 1) {
   const random = mulberry32(seed + 90);
   const pine = () => `timber#${["c3a679", "bd9f71", "c9ae83", "b8986a"][Math.floor(random() * 4)]}`;
@@ -149,7 +141,6 @@ export function woodCrate(k: Kit, w: number, h: number, d: number, seed = 1) {
   }
 }
 
-/** Small heavy case for bullion with rope handles, banding, seal and stencil: 0.42 x 0.2 x 0.26. */
 export function valuablesCrate(k: Kit, number = 1, open = false) {
   const [w, h, d] = [0.42, 0.2, 0.26];
   const pine = "timber#b08a55";
@@ -177,7 +168,6 @@ export function valuablesCrate(k: Kit, number = 1, open = false) {
   } }), 0.2, 0.07, 0, 0.075, d / 2 + 0.0008);
 }
 
-/** Cast kilogram bar, 117 x 51 x 9 mm. */
 export function goldBar(k: Kit) {
   const s = new THREE.Shape([[-0.0585, -0.0255], [0.0585, -0.0255], [0.0585, 0.0255], [-0.0585, 0.0255]].map(([x, y]) => new THREE.Vector2(x, y)));
   const g = new THREE.ExtrudeGeometry(s, { depth: 0.005, bevelEnabled: true, bevelSize: 0.0022, bevelOffset: -0.0022, bevelThickness: 0.002, bevelSegments: 4 });
@@ -193,7 +183,6 @@ export function goldBar(k: Kit) {
   } }), 0.08, 0.036, 0, 0.0092, 0, { rx: -Math.PI / 2 });
 }
 
-/** Pallet racking along x: `bays` of 2.7 m, load beams at the given heights. Facing both ways, 1.05 deep, foot at y = 0. */
 export function racking(k: Kit, bays: number, levels: readonly number[], h: number, name = "A") {
   const [bay, d] = [2.7, 1.05];
   const blue = "paint#1f4b8c";
@@ -201,7 +190,6 @@ export function racking(k: Kit, bays: number, levels: readonly number[], h: numb
     const x = i * bay;
     for (const s of [-1, 1]) {
       const z = s * (d / 2 - 0.045);
-      // Open back channel with its rows of slots.
       k.box(blue, 0.1, h, 0.008, x, 0, z + s * 0.036, { bevel: 0.002 });
       for (const e of [-1, 1]) k.box(blue, 0.008, h, 0.075, x + e * 0.046, 0, z, { bevel: 0.002 });
       for (let y = 0.15; y < Math.min(h, 3.4); y += 0.075) for (const e of [-1, 1]) k.box("rubber#0b1220", 0.013, 0.03, 0.001, x + e * 0.024, y, z + s * 0.0405, { bevel: 0 });

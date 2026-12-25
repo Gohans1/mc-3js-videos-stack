@@ -11,7 +11,6 @@ import { shellGeometry } from "./luggage";
 
 type Pen = CanvasRenderingContext2D;
 
-/** A key lying flat, bow at the origin, blade along +x: the cut edge is made up and opens nothing. */
 function key(k: Kit, seed: number, brass = true) {
   const random = mulberry32(seed);
   const metal = brass ? "steel#b79a55" : "steel#b4b7ba";
@@ -35,7 +34,6 @@ function key(k: Kit, seed: number, brass = true) {
   k.extrude(metal, blade, 0.002, { bevel: 0.0003, matrix: flat });
 }
 
-/** Ring of keys with a plastic tag, fanned out on a table. */
 export function keyRing(k: Kit, count = 7, tag = "#b3221c") {
   k.geo("steel#c3c6c8", new THREE.TorusGeometry(0.016, 0.0011, 8, 40), new THREE.Matrix4().makeRotationX(Math.PI / 2 - 0.05).setPosition(0, 0.0045, 0));
   for (let i = 0; i < count; i++) {
@@ -48,14 +46,12 @@ export function keyRing(k: Kit, count = 7, tag = "#b3221c") {
   });
 }
 
-/** Coin-sized location tracker, 32 mm across. */
 export function tracker(k: Kit) {
   k.lathe("steel#c3c6c8", [[0, 0], [0.0145, 0], [0.0158, 0.0012], [0.016, 0.004]], 0, 0, 0, { sides: 48 });
   k.lathe("gloss#eef0f0", [[0.016, 0.004], [0.0158, 0.0056], [0.0148, 0.0068], [0.011, 0.0077], [0, 0.008]], 0, 0, 0, { sides: 48 });
   k.cyl("plastic#aeb4b8", 0.0032, 0.0002, 0, 0.00795, 0, { sides: 20, bevel: 0 });
 }
 
-/** The map a tracker shows on a phone: streets, the airport, and a dot that travels with t. */
 export function trackerMap(c: Pen, w: number, h: number, t: number) {
   c.fillStyle = "#e9ebe6";
   c.fillRect(0, 0, w, h);
@@ -113,7 +109,6 @@ export function trackerMap(c: Pen, w: number, h: number, t: number) {
   text(c, "14:12", w * 0.09, h * 0.026, h * 0.022, { colour: "#15181b" });
 }
 
-/** Phone lying on its back (screen up, top edge to -z) or, given `rx`, tilted; its picture runs with t. */
 export function phone(stage: Stage, at: V3, ry = 0, picture: (c: Pen, w: number, h: number, t: number) => void = trackerMap) {
   const body = stage.piece("Phone", (k) => {
     const shape = new THREE.Shape();
@@ -164,7 +159,6 @@ const BILL = drawnKey("bill", {
   },
 });
 
-/** Bundle of invented banknotes in a paper band; `ink` marks it as traced money with a splash of dye. */
 export function cashBundle(k: Kit, seed = 1, ink = false) {
   const random = mulberry32(seed);
   for (let i = 0; i < 9; i++) k.box("paint#c6cdb6", 0.156 - random() * 0.001, 0.0013, 0.066 - random() * 0.001, (random() - 0.5) * 0.0016, i * 0.00142, (random() - 0.5) * 0.0014, { bevel: 0, ry: (random() - 0.5) * 0.012 });
@@ -174,7 +168,6 @@ export function cashBundle(k: Kit, seed = 1, ink = false) {
   if (ink) k.geo("paint#a11d6a", new THREE.CircleGeometry(0.017, 18), new THREE.Matrix4().makeRotationX(-Math.PI / 2).scale(new THREE.Vector3(1, 0.6, 1)).setPosition(0.045, 0.0135, 0.008));
 }
 
-/** Broadsheet newspaper folded in half, 380 x 285 mm, front page up, its masthead towards -z. */
 export function newspaper(k: Kit) {
   for (let i = 0; i < 7; i++) k.box("paint#d6d2c4", 0.38 - (i % 3) * 0.0015, 0.0012, 0.285 - ((i * 2) % 3) * 0.002, (i % 2) * 0.0008, i * 0.0013, 0, { bevel: 0 });
   k.pipe("paint#d6d2c4", [[-0.19, 0.0048, 0.1425], [0.19, 0.0048, 0.1425]], 0.0046, { sides: 10 });
@@ -212,7 +205,6 @@ export function newspaper(k: Kit) {
   } }), 0.38, 0.285, 0, 0.0096, 0, { rx: -Math.PI / 2 });
 }
 
-/** Whose staff pass it is: `face` is a role of the cast. */
 export interface Holder {
   face: string;
   name: string;
@@ -234,7 +226,6 @@ const passKey = ({ face, name, job }: Holder) =>
     text(c, "EXP 03/28", w / 2, h * 0.93, h * 0.045, { align: "center", colour: "#a01b1b" });
   } });
 
-/** Staff pass in a holder with a clip; print side up, or worn when stood upright. */
 export function badge(k: Kit, holder: Holder = { face: "handler", name: "R. DORAN", job: "Ramp services" }) {
   k.box("plastic#dfe2e4", 0.06, 0.003, 0.094, 0, 0, 0, { bevel: 0.001 });
   k.print(passKey(holder), 0.054, 0.086, 0, 0.00325, 0.001, { rx: -Math.PI / 2 });
@@ -242,7 +233,6 @@ export function badge(k: Kit, holder: Holder = { face: "handler", name: "R. DORA
   k.box("chrome", 0.013, 0.007, 0.022, 0, 0.001, -0.084, { bevel: 0.0025 });
 }
 
-/** Open leather wallet standing on its lower edge: a gold shield with an invented seal in the upper half, the agent's card below. */
 export function agentBadge(k: Kit) {
   k.box("leather#17181a", 0.076, 0.104, 0.007, 0, 0.106, 0, { bevel: 0.003 });
   k.box("leather#17181a", 0.076, 0.104, 0.007, 0, 0, 0, { bevel: 0.003 });
@@ -277,19 +267,16 @@ export function agentBadge(k: Kit) {
   for (const [y, w] of [[0.1805, 0.03], [0.1355, 0.022]] as const) k.box("gloss#1d3a5c", w, 0.0042, 0.0012, 0, y, 0.0085, { bevel: 0.0005 });
 }
 
-/** Lanyard ribbon for a badge lying on a desk, in a loose loop. */
 export function lanyard(k: Kit, colour = "#1d4b7c") {
   const loop = new THREE.CatmullRomCurve3([[0, 0.004, -0.095], [0.04, 0.003, -0.16], [0.11, 0.003, -0.19], [0.17, 0.003, -0.15], [0.16, 0.003, -0.05], [0.1, 0.003, 0], [0.05, 0.004, -0.04], [0.012, 0.0055, -0.095]].map((p) => new THREE.Vector3(...(p as [number, number, number]))));
   k.strap(`fabric${colour}`, loop.getSpacedPoints(48).map((p) => p.toArray()), 0.014, [0, 1, 0], 0.0012);
 }
 
-/** Captain's peaked cap on a table, peak to +z. */
 export function pilotHat(k: Kit) {
   const crown = new THREE.LatheGeometry([[0.1, 0.044], [0.112, 0.062], [0.13, 0.078], [0.1365, 0.087], [0.134, 0.094], [0.12, 0.098], [0.06, 0.097], [0, 0.096]].map(([r, h]) => new THREE.Vector2(r, h)), 64);
   const c = crown.getAttribute("position") as THREE.BufferAttribute;
   for (let i = 0; i < c.count; i++) {
     const [x, y, z] = [c.getX(i), c.getY(i), c.getZ(i)];
-    // The front stands up over the badge, the back sags, the cloth pulls between.
     const lift = Math.max(0, y - 0.044) / 0.05;
     c.setXYZ(i, x, y + lift * (z * 0.2 + 0.004 * Math.sin(Math.atan2(z, x) * 7)), z * 1.06);
   }
@@ -313,7 +300,6 @@ export function pilotHat(k: Kit) {
   for (const s of [-1, 1]) for (let i = 0; i < 4; i++) k.geo("steel#c2a04a", new THREE.SphereGeometry(0.006, 10, 6), new THREE.Matrix4().makeRotationZ(-s * 0.9).scale(new THREE.Vector3(0.6, 1.7, 0.4)).setPosition(s * (0.018 + i * 0.008), 0.058 + i * 0.006, 0.118 + i * 0.002));
 }
 
-/** Screwdriver along +x lying on its side, tip at +x. */
 export function screwdriver(k: Kit) {
   k.cyl("plastic#c8261c", 0.0145, 0.1, -0.05, 0.0145, 0, { axis: "x", sides: 8, bevel: 0.005 });
   k.cyl("rubber#1a1c1e", 0.0152, 0.04, -0.045, 0.0145, 0, { axis: "x", sides: 24, bevel: 0.003 });
@@ -321,7 +307,6 @@ export function screwdriver(k: Kit) {
   k.box("steel#6d7173", 0.008, 0.0028, 0.005, 0.112, 0.0131, 0, { bevel: 0.0006 });
 }
 
-/** Desk gyroscope: the wheel is its own piece so it can spin and lean. */
 export function gyroscope(stage: Stage, at: V3) {
   const brass = "steel#b79a55";
   stage.piece("Gyroscope stand", (k) => {
@@ -364,7 +349,6 @@ const BLUEPRINT = drawnKey("blueprint", {
     c.strokeStyle = "#dbe7f1";
     c.lineWidth = 2.5;
     c.strokeRect(w * 0.03, h * 0.04, w * 0.94, h * 0.92);
-    // Side view and plan of a small propeller aircraft, drawn as a museum print.
     const body = (y: number, plan: boolean) => {
       c.beginPath();
       c.moveTo(w * 0.12, y);
@@ -407,13 +391,11 @@ const BLUEPRINT = drawnKey("blueprint", {
   },
 });
 
-/** Drawing sheet, flat with one curling end held by its own roll. */
 export function blueprint(k: Kit) {
   k.print(BLUEPRINT, 0.84, 0.594, 0, 0.001, 0, { rx: -Math.PI / 2 });
   k.cyl("paint#e7ebee", 0.016, 0.594, 0.43, 0.016, 0, { axis: "z", sides: 24 });
 }
 
-/** Sealed code card in its red-edged plastic sleeve. */
 export function sealedCard(k: Kit) {
   k.box("gloss#b3221c", 0.075, 0.003, 0.115, 0, 0, 0, { bevel: 0.001 });
   k.print(drawnKey("sealed_card", {
@@ -446,7 +428,6 @@ const label = (name: string, w: number, h: number, back: string, lines: readonly
     for (const [words, y, size, colour] of lines) text(c, words, pw / 2, ph * y, ph * size, { align: "center", colour, max: pw * 0.9 });
   } });
 
-/** Foil pressed over a dish: ridges that wander, sharper towards the crimped edge. Its rim lies at y = 0. */
 function foilLid(w: number, d: number, seed: number) {
   const g = new THREE.PlaneGeometry(w, d, 60, 38).rotateX(-Math.PI / 2);
   const p = g.getAttribute("position");
@@ -463,7 +444,6 @@ function foilLid(w: number, d: number, seed: number) {
   return g;
 }
 
-/** Economy tray as it is handed over, 33 x 23 cm: hot dish under foil, ring cake, croissant, sealed water, wrapped cutlery, cup. */
 export async function mealTray(stage: Stage, at: V3 = [0, 0, 0], ry = 0) {
   const tray = stage.piece("Meal tray", (k) => {
     const [w, d] = [0.33, 0.23];
@@ -472,24 +452,20 @@ export async function mealTray(stage: Stage, at: V3 = [0, 0, 0], ry = 0) {
     rim.holes.push(roundRect(w - 0.007, d - 0.007, 0.0165));
     k.extrude("plastic#8f979c", rim, 0.014, { bevel: 0.0012, matrix: new THREE.Matrix4().makeRotationX(-Math.PI / 2) });
     k.print(label("liner", 0.31, 0.21, "#e9e7df", [["northway", 0.5, 0.09, "#c9cdcc"]]), 0.31, 0.21, 0, 0.0034, 0, { rx: -Math.PI / 2 });
-    // Hot dish: a pressed foil tub under its crimped lid, with the kitchen's sticker.
     const tub = roundRect(0.168, 0.108, 0.016);
     k.extrude("alu#c4c7c9", tub, 0.028, { bevel: 0.0015, matrix: new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition(0.062, 0.005, 0.05) });
     k.geo("alu#d9dcdd", foilLid(0.178, 0.118, 3), new THREE.Matrix4().makeRotationY(0.015).setPosition(0.062, 0.0355, 0.05));
     k.print(label("dish", 0.05, 0.032, "#f4f3ee", [["CHICKEN & RICE", 0.36, 0.22, "#1d2a35"], ["contains milk, celery", 0.7, 0.15, "#5a646c"]]), 0.05, 0.032, 0.085, 0.0428, 0.062, { rx: -Math.PI / 2, rz: 0.12 });
-    // Square dish for the cake, napkin under the croissant.
     const dish = roundRect(0.092, 0.092, 0.012);
     k.extrude("gloss#f0f1ef", dish, 0.0035, { bevel: 0.001, matrix: new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition(-0.098, 0.004, 0.052) });
     const wall = roundRect(0.096, 0.096, 0.014);
     wall.holes.push(roundRect(0.09, 0.09, 0.011));
     k.extrude("gloss#f0f1ef", wall, 0.02, { bevel: 0.0008, matrix: new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition(-0.098, 0.004, 0.052) });
     k.box("fabric#e4e5e2", 0.13, 0.0016, 0.085, -0.092, 0.004, -0.052, { ry: 0.05, bevel: 0.0006 });
-    // Sealed water with a peel tab.
     k.lathe("glass#dfeaf0", [[0, 0.005], [0.028, 0.005], [0.033, 0.04], [0.036, 0.041]], 0.128, 0, -0.06, { sides: 36 });
     k.geo("alu#dfe1e1", new THREE.CylinderGeometry(0.0375, 0.0375, 0.0006, 40), new THREE.Matrix4().setPosition(0.128, 0.0415, -0.06));
     k.print(label("water", 0.044, 0.03, "#2f6ea3", [["Still water", 0.4, 0.26, "#ffffff"], ["100 ml", 0.74, 0.18, "#d6e6f2"]]), 0.044, 0.03, 0.128, 0.0422, -0.06, { rx: -Math.PI / 2, rz: -0.2 });
     k.box("alu#dfe1e1", 0.014, 0.0005, 0.016, 0.128, 0.0412, -0.0235, { rx: 0.25, bevel: 0 });
-    // Cutlery and napkin rolled in a paper sleeve, butter, creamer.
     k.with(new THREE.Matrix4().makeRotationY(-0.04).setPosition(0.036, 0.004, -0.07), () => {
       k.box("paint#f1efe7", 0.028, 0.009, 0.074, 0, 0, 0, { bevel: 0.004 });
       k.box("paint#1d3a5c", 0.0286, 0.0094, 0.022, 0, -0.0002, 0.005, { bevel: 0.004 });
@@ -508,7 +484,6 @@ export async function mealTray(stage: Stage, at: V3 = [0, 0, 0], ry = 0) {
   return tray;
 }
 
-/** Ear defenders standing on a table on their cups; the band is an arch over a head 0.155 wide. Origin between the cups. */
 export function earDefenders(k: Kit, colour = "#c8261c") {
   for (const s of [-1, 1]) {
     k.geo(`plastic${colour}`, shellGeometry(0.068, 0.096, 0.036, 0.016, () => 0, [14, 18, 6]), new THREE.Matrix4().makeRotationY((s * Math.PI) / 2).setPosition(s * 0.093, 0, 0));
@@ -521,7 +496,6 @@ export function earDefenders(k: Kit, colour = "#c8261c") {
   k.extrude("rubber#17181a", arch, 0.026, { bevel: 0.0015, curveSegments: 28 });
 }
 
-/** Desk 3D printer, 0.44 wide, front to +z; it lays down a small toy boat, head and bed moving with t. */
 export function printer3d(stage: Stage, at: V3, ry = 0, progress = 0.55) {
   const group = new THREE.Group();
   group.position.set(...at);
@@ -537,7 +511,6 @@ export function printer3d(stage: Stage, at: V3, ry = 0, progress = 0.55) {
     }
     k.box(dark, 0.43, 0.02, 0.04, 0, 0.47, -0.02, { bevel: 0.002 });
     for (const s of [-1, 1]) k.box(dark, 0.02, 0.02, 0.4, s * 0.07, 0.072, 0, { bevel: 0.002 });
-    // Control knob and screen, spool of filament on the top bar.
     k.box("paint#1b1d20", 0.13, 0.07, 0.025, 0.12, 0.006, 0.2, { bevel: 0.005, rx: -0.4 });
     k.box("glow1.6#7fc0ff", 0.062, 0.036, 0.002, 0.1, 0.028, 0.214, { bevel: 0, rx: -0.4 });
     k.cyl("plastic#d4d5d2", 0.011, 0.014, 0.16, 0.044, 0.215, { axis: "z", sides: 24 });
@@ -550,7 +523,6 @@ export function printer3d(stage: Stage, at: V3, ry = 0, progress = 0.55) {
   const layer = 0.0006;
   const total = 70;
   const made = Math.round(total * progress);
-  // Outline of the toy boat at height f (0 to 1).
   const hull = (f: number, a: number) => {
     const [c, s] = [Math.cos(a), Math.sin(a)];
     const l = 0.03 + f * 0.008;

@@ -2,31 +2,22 @@ import * as THREE from "three";
 
 import { type Draw, screen, text } from "../signs";
 
-/** What the flight-deck displays show at one moment. Angles in degrees, right wing down and nose up positive. */
 export interface FlightState {
   pitch: number;
   roll: number;
   heading: number;
-  /** Knots, feet, feet per minute. */
   speed: number;
   altitude: number;
   climb: number;
-  /** Engine speed N1 in percent and exhaust temperature in Celsius, left and right. */
   n1: [number, number];
   egt: [number, number];
-  /** Fuel in tonnes: left, centre, right. */
   fuel: [number, number, number];
-  /** Seconds since midnight. */
   clock: number;
-  /** Selected values on the glareshield panel. */
   selected: { speed: number; heading: number; altitude: number; climb: number };
-  /** Lines of amber and red alerts on the engine display. */
   alerts: { words: string; level: "caution" | "warning" }[];
-  /** Miles to the next point and its name. */
   next: { name: string; miles: number };
 }
 
-/** Steady cruise with the small motions an autopilot leaves. */
 export const cruise = (t: number): FlightState => ({
   pitch: 2.4 + 0.12 * Math.sin(t * 0.7) + 0.05 * Math.sin(t * 1.9),
   roll: 0.4 * Math.sin(t * 0.31) + 0.15 * Math.sin(t * 1.1),
@@ -70,7 +61,6 @@ const within = (c: Pen, x: number, y: number, w: number, h: number, draw: () => 
   c.restore();
 };
 
-/** Attitude, speed, height and heading. All sizes are for a 512 square. */
 function primary(c: Pen, s: FlightState) {
   const [cx, cy] = [222, 232];
   const px = 6.4;
@@ -119,13 +109,11 @@ function primary(c: Pen, s: FlightState) {
     c.stroke();
   }
   box(c, cx - 5, cy - 5, 10, 10, WHITE, "#050505", 2);
-  // Flight director.
   line(c, [[cx - 62, cy - 2], [cx + 62, cy - 2]], MAGENTA, 3.4);
   line(c, [[cx + 3, cy - 62], [cx + 3, cy + 62]], MAGENTA, 3.4);
 
   tape(c, 14, 74, s.speed, 20, 1, 2.6, "right", 3);
   tape(c, 372, 82, s.altitude, 200, 1, 0.24, "left", 5);
-  // Speed bug and maximum-speed band.
   c.fillStyle = "#c22a1c";
   for (let y = 60; y < cy - (320 - s.speed) * 2.6; y += 14) c.fillRect(82, y, 7, 8);
   line(c, [[88, cy], [80, cy - 7], [92, cy - 7], [92, cy + 7], [80, cy + 7], [88, cy]], MAGENTA, 2.4);
@@ -133,17 +121,14 @@ function primary(c: Pen, s: FlightState) {
   text(c, String(s.selected.altitude), 414, 34, 27, { colour: MAGENTA, align: "center" });
   text(c, "STD", 414, 432, 25, { colour: GREEN, align: "center" });
   text(c, `.${(0.78 + (s.speed - 278) * 0.002).toFixed(3).slice(2)}`, 46, 432, 25, { align: "center" });
-  // Vertical speed.
   c.fillStyle = "#3b3f44";
   c.beginPath();
   for (const [x, y] of [[464, 122], [484, 122], [500, 176], [500, 288], [484, 342], [464, 342]] as const) c.lineTo(x, y);
   c.fill();
   for (const [v, l] of [[6, 0], [2, 1], [1, 2]] as const) for (const e of [-1, 1]) text(c, String(v), 474, cy - e * (92 - l * 27), 16, { align: "center", weight: 500 });
   line(c, [[504, cy], [470, cy - Math.sign(s.climb) * Math.min(92, Math.sqrt(Math.abs(s.climb) / 6000) * 92)]], WHITE, 3.4);
-  // Mode line.
   for (const [i, w] of ["FMC SPD", "LNAV", "VNAV PTH"].entries()) text(c, w, 140 + i * 84, 66, 18, { colour: GREEN, align: "center" });
   text(c, "CMD", cx, 105, 21, { colour: GREEN, align: "center" });
-  // Heading arc.
   within(c, 86, 398, 272, 110, () => {
     c.save();
     c.translate(cx, 596);
@@ -200,7 +185,6 @@ function tape(c: Pen, x: number, w: number, value: number, step: number, minor: 
 
 const FIXES: readonly (readonly [string, number, number])[] = [["KELSO", 0.02, 46], ["MARDI", -0.05, 97], ["HARBO", 0.12, 160], ["TENBY", -0.32, 78], ["OSKAR", 0.38, 64], ["LUNNE", 0.3, 128]];
 
-/** Moving map: track up, 160 miles ahead. */
 function map(c: Pen, s: FlightState, t: number) {
   const [cx, cy, r] = [256, 440, 344];
   const gone = t * 0.125;
@@ -214,7 +198,6 @@ function map(c: Pen, s: FlightState, t: number) {
       c.stroke();
     }
     c.setLineDash([]);
-    // Weather well to the left of the track.
     for (const [x, y, k, colour] of [[-150, -190, 46, "#1f8f3a"], [-172, -214, 30, "#1f8f3a"], [-146, -200, 26, "#c9b21e"], [-150, -205, 11, "#c22a1c"], [-96, -262, 26, "#1f8f3a"]] as const)
       for (let i = 0; i < 34; i++) {
         const [a, q] = [i * 2.4, k * Math.sqrt(((i * 7.31) % 10) / 10)];
@@ -260,7 +243,6 @@ function map(c: Pen, s: FlightState, t: number) {
   text(c, "TFC", 502, 492, 19, { colour: CYAN, align: "right" });
 }
 
-/** Engine gauges, fuel and alerts. */
 function engines(c: Pen, s: FlightState) {
   text(c, "-54c", 34, 24, 19, { colour: WHITE, weight: 500 });
   text(c, "TAT -21c", 100, 24, 19, { colour: CYAN, weight: 500 });
@@ -306,7 +288,6 @@ function engines(c: Pen, s: FlightState) {
   line(c, [[352, 44], [352, 356]], "#6d7377", 2);
 }
 
-/** Lower centre screen: second engine page. */
 function secondary(c: Pen, s: FlightState) {
   for (const [row, [label, l, r]] of ([["N2", s.n1[0] + 5.1, s.n1[1] + 4.8], ["FF", 1.14, 1.13], ["OIL P", 46, 47], ["OIL T", 88, 86], ["OIL Q", 81, 83], ["VIB", 0.6, 0.4]] as const).entries()) {
     const y = 60 + row * 76;
@@ -321,7 +302,6 @@ function secondary(c: Pen, s: FlightState) {
 
 const clockText = (s: number) => [s / 3600, (s / 60) % 60, s % 60].map((v) => String(Math.floor(v) % 100).padStart(2, "0")).join(":");
 
-/** Page of the flight computer beside the throttles. */
 function computer(c: Pen, s: FlightState, w: number, h: number) {
   const mono = "Consolas, 'Courier New', monospace";
   const row = (i: number) => h * (0.08 + i * 0.072);
@@ -358,7 +338,6 @@ const FACES: Record<string, { places: readonly Place[]; draw: (c: Pen, w: number
   }, rate: 1, pxPerM: 5600 },
 };
 
-/** Glareshield counters: [x, width in digits, value]. */
 const COUNTERS: readonly (readonly [number, (s: FlightState) => string])[] = [
   [-0.197, (s) => String(Math.round(s.selected.heading)).padStart(3, "0")],
   [-0.109, (s) => (s.selected.speed < 1 ? s.selected.speed.toFixed(2).slice(1) : String(Math.round(s.selected.speed)))],
@@ -368,7 +347,6 @@ const COUNTERS: readonly (readonly [number, (s: FlightState) => string])[] = [
   [0.193, (s) => String(Math.round(s.selected.heading)).padStart(3, "0")],
 ];
 
-/** Every live face of the flight deck. `state` may be swapped by a film for its own flight. */
 export function displays(state: (t: number) => FlightState = cruise, lit = 1) {
   const group = new THREE.Group();
   group.name = "Displays";

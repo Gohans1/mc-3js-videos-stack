@@ -4,7 +4,6 @@ import { mulberry32 } from "film-stage/random";
 
 export type V3 = readonly [number, number, number];
 
-/** A material key from materials.ts, with an optional tint: "paint#f2c200". */
 export type Mat = string;
 
 interface Bucket {
@@ -16,14 +15,12 @@ interface Bucket {
 }
 
 export interface BoxOptions {
-  /** Bevel width in metres; 0 keeps sharp edges. */
   bevel?: number;
   ry?: number;
   rx?: number;
   rz?: number;
 }
 
-/** Average albedo (or metal colour) of a material used without a tint. */
 const PLAIN: Record<string, string> = {
   paint: "#c9cbca",
   gloss: "#d4d5d4",
@@ -77,10 +74,6 @@ const AXES = [
   { n: [0, 0, -1], u: [-1, 0, 0], v: [0, 1, 0] },
 ] as const;
 
-/**
- * Collects primitives into one mesh per material. x and z are a piece's centre, y its underside; UVs are in metres.
- * The same calls always give the same vertices, which is what the baked light maps are keyed on.
- */
 export class Kit {
   private readonly buckets = new Map<string, Bucket>();
   private readonly stack: THREE.Matrix4[] = [new THREE.Matrix4()];
@@ -90,7 +83,6 @@ export class Kit {
     return this.stack[this.stack.length - 1]!;
   }
 
-  /** Everything built inside `draw` is moved to (x, y, z) and turned by ry. */
   at(x: number, y: number, z: number, ry: number, draw: () => void) {
     return this.with(new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z), draw);
   }
@@ -105,7 +97,6 @@ export class Kit {
     return this;
   }
 
-  /** Copies what another kit holds, in the current frame: build a thing once, place it many times. */
   stamp(other: Kit) {
     const m = this.top;
     const nm = new THREE.Matrix3().getNormalMatrix(m);
@@ -136,7 +127,6 @@ export class Kit {
     return b;
   }
 
-  /** A flat strap through points; `up` is the direction its flat side faces. */
   strap(mat: Mat, points: readonly V3[], width: number, up: V3 = [0, 1, 0], thick = 0.003) {
     const face = new THREE.Vector3(...up);
     const position: number[] = [];
@@ -169,7 +159,6 @@ export class Kit {
     return this.geo(mat, creaseNormals(g, 0.7));
   }
 
-  /** Adds raw geometry (indexed or not) in the current frame. */
   geo(mat: Mat, geometry: THREE.BufferGeometry, matrix?: THREE.Matrix4, ownUv = false) {
     const { key, rgb } = tintOf(mat);
     const b = this.bucket(key);
@@ -211,7 +200,6 @@ export class Kit {
     return this.geo(mat, bevelledBox(w, h, d, bevel), matrix);
   }
 
-  /** An upright cylinder; `r2` is the top radius, `axis` lays it along x or z instead (y is then its axis height). */
   cyl(
     mat: Mat,
     r: number,
@@ -230,7 +218,6 @@ export class Kit {
     return this.geo(mat, g, m);
   }
 
-  /** A round pipe through points; `bend` rounds the corners by that radius. */
   pipe(mat: Mat, points: readonly V3[], r: number, opts: { bend?: number; sides?: number; closed?: boolean } = {}) {
     const pts = points.map((p) => new THREE.Vector3(...p));
     const curve = roundedPath(pts, opts.bend ?? r * 2.5, opts.closed ?? false);
@@ -252,7 +239,6 @@ export class Kit {
     return this;
   }
 
-  /** A flat outline (metres, x right and y up) pushed `depth` along z, centred on z. */
   extrude(mat: Mat, shape: THREE.Shape, depth: number, opts: { bevel?: number; matrix?: THREE.Matrix4; curveSegments?: number } = {}) {
     const bevel = opts.bevel ?? 0.003;
     const g = new THREE.ExtrudeGeometry(shape, {
@@ -268,7 +254,6 @@ export class Kit {
     return this.geo(mat, creaseNormals(g), opts.matrix);
   }
 
-  /** Turned profile: [radius, height] pairs from the bottom up; from the top down it is seen from inside, as a bowl is. */
   lathe(mat: Mat, profile: readonly (readonly [number, number])[], x: number, y: number, z: number, opts: { sides?: number } = {}) {
     const g = new THREE.LatheGeometry(profile.map(([r, h]) => new THREE.Vector2(r, h)), opts.sides ?? 24);
     const uv = g.getAttribute("uv") as THREE.BufferAttribute;
@@ -277,7 +262,6 @@ export class Kit {
     return this.geo(mat, creaseNormals(g), new THREE.Matrix4().setPosition(x, y, z));
   }
 
-  /** A single-sided sheet centred on (x, y, z), facing +z before it is turned. */
   sheet(mat: Mat, w: number, h: number, x: number, y: number, z: number, opts: { rx?: number; ry?: number; rz?: number; cells?: number } = {}) {
     const n = opts.cells ? Math.max(1, Math.round(Math.max(w, h) / opts.cells)) : 1;
     const g = new THREE.PlaneGeometry(w, h, n, n);
@@ -290,7 +274,6 @@ export class Kit {
     );
   }
 
-  /** A printed sheet from prints.ts, at any size, facing +z before it is turned; `repeat` runs a strip on along x. */
   print(key: string, w: number, h: number, x: number, y: number, z: number, opts: { rx?: number; ry?: number; rz?: number; repeat?: number } = {}) {
     const g = new THREE.PlaneGeometry(w, h);
     if (opts.repeat) {
@@ -305,17 +288,14 @@ export class Kit {
     );
   }
 
-  /** Dirt from materials.ts (stain_oil, stain_tyre) lying on the ground. */
   stain(key: string, w: number, d: number, x: number, z: number, y = 0.003, ry = 0) {
     return this.geo(key, new THREE.PlaneGeometry(w, d), new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(-Math.PI / 2, ry, 0, "YXZ")).setPosition(x, y, z), true);
   }
 
-  /** A floor (or, with `down`, a ceiling) between two corners. */
   floor(mat: Mat, x0: number, z0: number, x1: number, z1: number, y: number, down = false) {
     return this.sheet(mat, x1 - x0, z1 - z0, (x0 + x1) / 2, y, (z0 + z1) / 2, { rx: down ? Math.PI / 2 : -Math.PI / 2 });
   }
 
-  /** A straight wall from (x0, z0) to (x1, z1) with rectangular holes: u along the wall, v up from its foot. */
   wall(
     mat: Mat,
     x0: number,
@@ -355,7 +335,6 @@ export class Kit {
     return n;
   }
 
-  /** One mesh per material key, named after it. */
   build(materials: (key: string) => THREE.Material): THREE.Mesh[] {
     return [...this.buckets].map(([key, b]) => {
       const g = new THREE.BufferGeometry();
@@ -374,7 +353,6 @@ export class Kit {
   }
 }
 
-/** A box with chamfered edges whose normals blend across the chamfer, so every edge catches a highlight. */
 export function bevelledBox(w: number, h: number, d: number, bevel: number): THREE.BufferGeometry {
   const half = [w / 2, h / 2, d / 2];
   const position: number[] = [];
@@ -548,14 +526,12 @@ function roundedPath(points: THREE.Vector3[], bend: number, closed: boolean) {
     from = c.out;
   }
   if (!closed) line(from, pts[n - 1]!);
-  // TubeGeometry samples evenly by length, so short bends need a dense walk along the whole path.
   const length = path.getLength();
   const shortest = Math.min(...path.curves.map((c) => (c instanceof THREE.LineCurve3 ? Infinity : c.getLength() / 5)));
   const walk = Number.isFinite(shortest) ? Math.min(400, Math.ceil(length / Math.max(shortest, 0.004))) : segments;
   return { path, userData: { segments: Math.max(segments, walk) } };
 }
 
-/** Splits normals where faces meet at more than `angle`, keeps them smooth elsewhere. */
 export function creaseNormals(geometry: THREE.BufferGeometry, angle = 0.6): THREE.BufferGeometry {
   const g = geometry.index ? geometry.toNonIndexed() : geometry;
   const p = g.getAttribute("position");
@@ -606,7 +582,6 @@ export const roundRect = (w: number, h: number, r: number, x = 0, y = 0) => {
 
 export const polygon = (points: readonly (readonly [number, number])[]) => new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y)));
 
-/** The same shape seen from inside, for bowls: faces and normals turned round. */
 export function insideOut(g: THREE.BufferGeometry) {
   const index = g.getIndex()!;
   for (let i = 0; i < index.count; i += 3) {

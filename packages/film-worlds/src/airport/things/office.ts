@@ -4,10 +4,8 @@ import type { Kit } from "../kit";
 import { drawnKey } from "../prints";
 import { text } from "../signs";
 
-/** Size of a desk monitor's picture and the place of its centre: height above the desk, distance in front of the stand. */
 export const MONITOR = { w: 0.531, h: 0.299, y: 0.33, z: 0.0165 } as const;
 
-/** Desk monitor facing +z; `picture` is a lit print key, left out when a live screen goes there. */
 export function monitor(k: Kit, picture?: string) {
   k.box("plastic#1a1c1e", 0.24, 0.012, 0.2, 0, 0, -0.05, { bevel: 0.004 });
   k.box("plastic#1a1c1e", 0.05, 0.3, 0.022, 0, 0.01, -0.09, { bevel: 0.006 });
@@ -17,7 +15,6 @@ export function monitor(k: Kit, picture?: string) {
   if (picture) k.print(picture, MONITOR.w, MONITOR.h, 0, MONITOR.y, MONITOR.z);
 }
 
-/** Keyboard with real keys, and a mouse to its right, facing a user at +z. */
 export function keyboard(k: Kit, colour = "#24272a") {
   k.box("plastic#1a1c1e", 0.44, 0.014, 0.135, 0, 0, 0, { bevel: 0.004 });
   for (let r = 0; r < 5; r++) {
@@ -39,7 +36,6 @@ export function mug(k: Kit, colour = "#e6e3da") {
   k.pipe(`gloss${colour}`, [[0.039, 0.078, 0], [0.068, 0.076, 0], [0.066, 0.03, 0], [0.039, 0.022, 0]], 0.0052, { bend: 0.018, sides: 8 });
 }
 
-/** Loose sheets of printed paper, a little out of line. */
 export function papers(k: Kit, count: number, seed: number) {
   const random = mulberry32(seed);
   for (let i = 0; i < count; i++) {
@@ -104,7 +100,6 @@ export const PAGE = {
   }),
 };
 
-/** Desk phone with its handset and curled cord. */
 export function deskPhone(k: Kit) {
   k.box("plastic#1b1d20", 0.2, 0.045, 0.2, 0, 0, 0, { bevel: 0.01, rx: 0.12 });
   k.box("plastic#2a2e32", 0.055, 0.03, 0.2, -0.07, 0.05, 0, { bevel: 0.012, rx: 0.12 });
@@ -112,7 +107,6 @@ export function deskPhone(k: Kit) {
   for (let r = 0; r < 4; r++) for (let c = 0; c < 3; c++) k.box("plastic#d4d5d2", 0.017, 0.005, 0.012, 0.008 + c * 0.024, 0.049 - r * 0.0022, -0.01 + r * 0.02, { bevel: 0.0015, rx: 0.12 });
 }
 
-/** Straight work desk, `w` wide along x, user at +z: laminate top, steel legs, modesty panel, cable tray. */
 export function workDesk(k: Kit, w: number, d = 0.8, top = "#d6d3ca", h = 0.74) {
   k.box(`laminate${top}`, w, 0.028, d, 0, h - 0.028, 0, { bevel: 0.004 });
   for (const s of [-1, 1]) {
@@ -124,7 +118,6 @@ export function workDesk(k: Kit, w: number, d = 0.8, top = "#d6d3ca", h = 0.74) 
   k.box("steel#7d8285", w - 0.4, 0.05, 0.14, 0, h - 0.13, -d / 2 + 0.2, { bevel: 0.004 });
 }
 
-/** Steel filing cabinet, front to +z. */
 export function filingCabinet(k: Kit, drawers = 4, colour = "#7f878b") {
   const h = 0.06 + drawers * 0.32;
   k.box(`paint${colour}`, 0.46, h, 0.6, 0, 0, 0, { bevel: 0.005 });
@@ -136,7 +129,6 @@ export function filingCabinet(k: Kit, drawers = 4, colour = "#7f878b") {
   }
 }
 
-/** A row of lever-arch files standing on y = 0, spines to +z, `n` long to the right. */
 export function binders(k: Kit, n: number, seed: number) {
   const random = mulberry32(seed);
   let x = 0;
@@ -153,14 +145,12 @@ export function binders(k: Kit, n: number, seed: number) {
   }
 }
 
-/** Ceiling of 600 mm mineral tiles in a white grid, seen from below at height y. */
 export function tileCeiling(k: Kit, x0: number, z0: number, x1: number, z1: number, y: number, colour = "#dcdad2") {
   k.floor(`wall${colour}`, x0, z0, x1, z1, y + 0.012, true);
   for (let x = x0; x <= x1 + 0.01; x += 0.6) k.box("paint#e6e5df", 0.024, 0.014, z1 - z0, Math.min(x, x1), y, (z0 + z1) / 2, { bevel: 0 });
   for (let z = z0; z <= z1 + 0.01; z += 0.6) k.box("paint#e6e5df", x1 - x0, 0.013, 0.024, (x0 + x1) / 2, y + 0.0005, Math.min(z, z1), { bevel: 0 });
 }
 
-/** Venetian blind facing +z, hung from y = 0 down to -h; `open` is the slat angle, 0 shut flat to 1 level. */
 export function blind(k: Kit, w: number, h: number, open = 0.7) {
   k.box("paint#dad8d0", w, 0.045, 0.05, 0, -0.045, 0, { bevel: 0.004 });
   const n = Math.floor(h / 0.022);
@@ -169,7 +159,6 @@ export function blind(k: Kit, w: number, h: number, open = 0.7) {
   for (const s of [-0.38, 0.38]) k.pipe("fabric#d8d6ce", [[s * w, -0.045, 0.014], [s * w, -h - 0.04, 0.014]], 0.0012, { sides: 5 });
 }
 
-/** Angle-poise lamp; the shade's mouth is at (0.32, 0.4) from the foot, glowing down. */
 export function deskLamp(k: Kit, radiance = 60, colour = "#1c1e20") {
   k.cyl(`paint${colour}`, 0.09, 0.022, 0, 0, 0, { sides: 32, bevel: 0.006 });
   k.pipe(`paint${colour}`, [[0, 0.02, 0], [-0.12, 0.3, 0]], 0.007, { sides: 8 });

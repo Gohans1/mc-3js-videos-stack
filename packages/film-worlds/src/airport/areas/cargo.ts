@@ -14,7 +14,6 @@ import { truckBody } from "../things/truck";
 import { plant, treeLine } from "../things/woods";
 import { text } from "../signs";
 
-/** Cargo shed, 40 x 30 m. z = 0 opens to the apron at floor level; trucks back up to z = 30, where the yard lies 1.15 lower. */
 export const CARGO = { width: 40, depth: 30, height: 8, yard: -1.15, docks: [10, 14.5, 19, 23.5], truckAt: 19 } as const;
 
 export const CARGO_SPEC: AreaSpec = {
@@ -30,7 +29,6 @@ export const CARGO_SPEC: AreaSpec = {
 
 const { width: W, depth: D, height: H, yard: YARD } = CARGO;
 const DOCK = { w: 2.6, h: 2.9 } as const;
-/** Valuables cage: the corner of the shed fenced with steel mesh. */
 export const CAGE = { x0: 31.5, z0: 21.5, h: 3 } as const;
 
 export async function cargo(renderer: THREE.WebGLRenderer, opts: { baked?: boolean; daylight?: Daylight } = {}): Promise<Area> {
@@ -55,7 +53,6 @@ export async function cargo(renderer: THREE.WebGLRenderer, opts: { baked?: boole
 
 type Hole = { u0: number; u1: number; v0: number; v1: number };
 
-/** Portal frames, block and sheet walls, floor marks. */
 function shell(k: Kit) {
   k.floor("concrete#8b8a86", 0, 0, W, D, 0);
   const panelWall = (x0: number, z0: number, x1: number, z1: number, holes: Hole[] = []) => {
@@ -67,7 +64,6 @@ function shell(k: Kit) {
   panelWall(0, 0, 0, D);
   panelWall(W, 0, W, D);
   const steel = "paint#3b5068";
-  // The bays leave every apron door and dock clear of a column.
   for (const x of [0.3, 3.25, 12.25, 21.25, 30.25, 39.7]) {
     k.at(x, H - 0.62, D / 2, Math.PI / 2, () => {
       for (const y of [0, 0.486]) k.box(steel, D, 0.014, 0.22, 0, y, 0, { bevel: 0.002 });
@@ -90,7 +86,6 @@ function shell(k: Kit) {
   for (const [x, z] of [[8.3, 17.8], [24, 17.8], [30.4, 20.8]] as const) domeCamera(k, x, H - 0.75, z);
 }
 
-/** Sheets between rooflights, purlins, cable ladders, sprinkler main, high bays. */
 function roof(k: Kit) {
   const lights = [6, 14, 22, 30].map((x) => [x + 1.4, x + 2.6] as const);
   let x0 = 0;
@@ -123,7 +118,6 @@ function roof(k: Kit) {
     }
 }
 
-/** Dock doors seen from inside: three shut, one rolled up over the truck. */
 function docks(k: Kit) {
   for (const [i, x] of CARGO.docks.entries()) {
     const open = x === CARGO.truckAt;
@@ -151,7 +145,6 @@ function docks(k: Kit) {
       k.box("paint#3a3f44", 0.24, 0.34, 0.12, DOCK.w / 2 + 0.62, 1.15, 0.07, { bevel: 0.01 });
       for (const [j, c] of ["#2f8f4a", "#b3221c", "#d9b21c"].entries()) k.cyl(`plastic${c}`, 0.02, 0.02, DOCK.w / 2 + 0.62, 1.26 + j * 0.075, 0.138, { axis: "z", sides: 20 });
     });
-    // Leveller plate in the floor with its yellow edge.
     k.box("tread#6f7375", 2.05, 0.012, 2.3, x, 0, D - 1.3, { bevel: 0.003 });
     for (const s of [-1, 1]) k.box("paint#e0b010", 0.09, 0.0022, 2.4, x + s * 1.1, 0, D - 1.3, { bevel: 0 });
     k.box("paint#e0b010", 2.3, 0.0022, 0.09, x, 0, D - 2.5, { bevel: 0 });
@@ -164,14 +157,12 @@ function yard(k: Kit) {
   for (const x of CARGO.docks) {
     for (const s of [-1, 1]) {
       k.box("rubber#141516", 0.3, 0.55, 0.14, x + s * 1.0, -0.72, D + 0.29, { bevel: 0.02 });
-      // Foam shelter round the opening.
       k.box("rubber#1a1c1e", 0.34, DOCK.h + 0.5, 0.5, x + s * (DOCK.w / 2 + 0.17), -0.1, D + 0.36, { bevel: 0.05 });
       k.box("paint#e0b010", 0.06, 0.9, 0.012, x + s * (DOCK.w / 2 + 0.17), 0.6, D + 0.616, { bevel: 0.002 });
       k.box("paint#e7e7e1", 0.12, 0.003, 13, x + s * 1.75, YARD, D + 7, { bevel: 0 });
     }
     k.box("rubber#1a1c1e", DOCK.w + 0.7, 0.42, 0.5, x, DOCK.h - 0.05, D + 0.36, { bevel: 0.05 });
   }
-  // The other side of the yard: wall and fence, grass bank, lamp posts.
   k.box("block#a5a299", W + 12, 0.5, 0.25, W / 2, YARD, D + 30, { bevel: 0.01 });
   for (let x = -5; x < W + 6; x += 2.6) k.cyl("steel#8d9295", 0.03, 2.2, x, YARD + 0.4, D + 30, { sides: 10 });
   k.floor("grass#4f6b34", -160, D + 30.2, W + 160, D + 260, YARD + 0.1);
@@ -179,7 +170,6 @@ function yard(k: Kit) {
   k.at(W / 2, YARD, D, Math.PI, () => {
     ridge(k, -250, 34, "#5d6d72", 8, 330);
   });
-  // The neighbour across the road: another shed with its own docks.
   k.box("corrugated#a9b1b5", 46, 8.5, 20, -46, YARD, D + 48, { bevel: 0.04 });
   for (let i = 0; i < 6; i++) k.box("paint#d9dbd8", 3, 3.4, 0.12, -64 + i * 7, YARD + 1, D + 37.9, { bevel: 0.01 });
   for (let x = -2; x < W + 4; x += 11) {
@@ -189,7 +179,6 @@ function yard(k: Kit) {
   }
 }
 
-/** Racking with mixed freight, and what waits on the floor. */
 function storage(k: Kit) {
   const levels = [1.75, 3.5, 5.2];
   let seed = 1;
@@ -208,7 +197,6 @@ function storage(k: Kit) {
     k.at(x, 0, z, ry, () => loadedPallet(k, h, Math.round(x * 13 + z * 7)));
   for (let i = 0; i < 11; i++) k.at(27.9 + Math.sin(i * 3) * 0.02, i * 0.144, 28.4, Math.sin(i * 5) * 0.03, () => pallet(k, i + 40));
   for (let i = 0; i < 6; i++) k.at(29.4 + Math.sin(i * 2) * 0.02, i * 0.144, 28.5, 1.57 + Math.sin(i * 4) * 0.03, () => pallet(k, i + 60));
-  // Floor scale with its display.
   k.box("steel#7d8183", 1.5, 0.07, 1.5, 12.3, 0, 26.4, { bevel: 0.008 });
   k.box("tread#83888a", 1.4, 0.006, 1.4, 12.3, 0.07, 26.4, { bevel: 0.002 });
   k.cyl("steel", 0.025, 1.2, 11.4, 0, 25.8, { sides: 14 });
@@ -221,15 +209,12 @@ function storage(k: Kit) {
   for (const [x, z] of [[7.6, 20.4], [26.6, 20.2], [8, 26.6]] as const) k.at(x, 0, z, 0, () => cone(k));
 }
 
-/** What a shift leaves behind. */
 function inUse(k: Kit) {
   wornFloor(k, 7, 15, 31, 29, 21, 1.4);
   wornFloor(k, 1, 0.5, 21, 15, 22, 1);
-  // Forklift tracks, both wheels 0.95 m apart: along the lane, into each dock, out of the apron doors, turning.
   for (const [x, z, l, ry] of [[12, 19.1, 9, 1.52], [20, 18.6, 11, 1.6], [27, 18.9, 8, 1.55], [18.8, 25, 8, 0.03], [19.3, 23.6, 7, -0.12], [10.2, 25.4, 6, 0.1], [14.7, 25.4, 6, -0.08], [23.6, 25.2, 6, 0.05], [6.4, 3, 8, 0.05], [16.4, 3.2, 8, -0.06], [17.6, 21.4, 5, 0.7], [21.2, 21, 5, -0.8], [11, 16, 7, 0.25]] as const)
     for (const s of [-0.475, 0.475]) k.stain("stain_tyre", 0.3, l, x + Math.cos(ry) * s, z - Math.sin(ry) * s, 0.0036, ry);
   for (const [x, z, s] of [[20.6, 21, 0.9], [13, 18, 0.6], [26, 17.6, 1.1], [8.6, 11.6, 0.8]] as const) k.stain("stain_oil", s, s * 0.8, x, z, 0.0034, z);
-  // Wrapping bench by dock 1.
   k.at(7.5, 0, 24.2, Math.PI / 2, () => {
     k.box("wood#a3906f", 1.8, 0.04, 0.7, 0, 0.86, 0, { bevel: 0.005 });
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.box("steel#7b8184", 0.045, 0.86, 0.045, sx * 0.84, 0, sz * 0.3, { bevel: 0.003 });
@@ -249,7 +234,6 @@ function inUse(k: Kit) {
   notice(k, "keys", 16.9, 1.6, D - 0.111, { ry: Math.PI, tilt: 0.02 });
 }
 
-/** Mesh cage for valuables with its gate, shelves, table and the bullion cases on a pallet. */
 function cage(stage: Stage) {
   const k = stage.kit;
   const { x0, z0, h } = CAGE;
@@ -298,7 +282,6 @@ function cage(stage: Stage) {
   domeCamera(k, W - 0.4, 2.95, D - 0.5);
 }
 
-/** Steel shelf bay with small consignments, facing +z. */
 function shelf(k: Kit, b: number) {
   for (const x of [-0.95, 0.95]) for (const z of [-0.24, 0.24]) k.box("steel#8b9092", 0.04, 2.2, 0.04, x, 0, z, { bevel: 0.003 });
   for (const [l, y] of [0.12, 0.72, 1.32, 1.92].entries()) {
@@ -315,10 +298,8 @@ function shelf(k: Kit, b: number) {
   }
 }
 
-/** Container build-up on ball decks by the apron doors, and the apron outside them. */
 function airside(k: Kit) {
   k.at(W / 2, 0, 0, 0, () => openField(k, -0.012));
-  // Containers and dollies parked along the edge of the apron.
   for (let i = 0; i < 7; i++) k.at(-4 + i * 3.9, 0, -19 - (i % 2) * 0.3, i % 3 === 1 ? Math.PI : 0, () => {
     uldDolly(k);
     if (i !== 3) k.at(-0.22, 0.49, 0, 0, () => uldContainer(k, { code: `AKE ${40310 + i * 87} NW` }));
@@ -357,7 +338,6 @@ function airside(k: Kit) {
   k.at(16.6, 0, 13.3, 0.02, () => loadedPallet(k, 1.3, 33));
 }
 
-/** A full-size aircraft pallet built up with freight under film and a diamond net. */
 export function netPallet(k: Kit) {
   const [w, d, h] = [2.44, 3.1, 1.55];
   k.box("alu#b3b7b9", w, 0.025, d + 0.08, 0, 0, 0, { bevel: 0.004 });
@@ -365,7 +345,6 @@ export function netPallet(k: Kit) {
   k.box("wrap#e8eef0", w - 0.02, h, d - 0.2, 0, 0.025, 0, { bevel: 0.05 });
   const cord = (a: THREE.Vector3, b: THREE.Vector3) => k.pipe("fabric#d8cfae", [a.toArray(), b.toArray()], 0.006, { sides: 6 });
   const [a, b, top] = [w / 2 + 0.008, d / 2 - 0.08, h + 0.05];
-  // Diamonds on a flat sheet of width l, laid on each side; clipped at the edges.
   const net = (l: number, place: (u: number, v: number) => THREE.Vector3, v1: number) => {
     const n = Math.round(l / 0.34);
     const run = v1 * 0.62;
@@ -386,7 +365,6 @@ export function netPallet(k: Kit) {
   k.pipe("fabric#d8cfae", [[a, top, b], [a, top, -b], [-a, top, -b], [-a, top, b]], 0.01, { closed: true, bend: 0.06, sides: 8 });
 }
 
-/** Truck at the dock, forklift with a pallet on its way there, a hand pallet truck. */
 async function traffic(stage: Stage) {
   const truck = new THREE.Group();
   truck.add(await truckChassis());
@@ -396,7 +374,6 @@ async function traffic(stage: Stage) {
   }));
   stage.add(truck, "Truck");
   truck.position.set(CARGO.truckAt, YARD, D + 0.75 + 3.88);
-  // Lip of the leveller down onto the truck bed.
   stage.piece("", (k) => k.box("tread#6f7375", 1.95, 0.016, 0.7, 0, 0, 0, { bevel: 0.003 }), [CARGO.truckAt, 0, D + 0.42]);
   const loaded = new THREE.Group();
   loaded.add(await model("forklift", 2.1));

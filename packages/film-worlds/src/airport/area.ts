@@ -14,13 +14,10 @@ export interface SkyLight {
   sun?: { irradiance: number; colour: [number, number, number]; to: [number, number, number] };
   ambient?: [number, number, number];
   spots?: { at: [number, number, number]; to: [number, number, number]; candela: number; colour: [number, number, number]; angle: number }[];
-  /** Haze over distance: colour and density per metre. */
   haze?: { colour: string; density: number };
-  /** Dimmer and tint of the lamps drawn with "mood<n>" keys, such as cabin lighting. */
   mood?: [number, number, number];
 }
 
-/** Sun and sky shared by every area with windows. x and z follow the site plan: airside is -z. */
 export const OUTSIDE: Record<Daylight, SkyLight> = {
   day: { sky: { file: "sky/day.hdr", strength: 1 }, sun: { irradiance: 4.6, colour: [1, 0.97, 0.92], to: [-0.497, 0.743, -0.448] } },
   sunset: { sky: { file: "sky/sunset.hdr", strength: 0.42 }, sun: { irradiance: 3.4, colour: [1, 0.6, 0.3], to: [-0.372, 0.105, -0.922] } },
@@ -29,24 +26,15 @@ export const OUTSIDE: Record<Daylight, SkyLight> = {
 
 export interface AreaSpec {
   name: string;
-  /** Inside size of the room in its own metres, used to place light probes and fit reflections. */
   room: { min: [number, number, number]; max: [number, number, number] };
-  /** Where people and loose things get their light, when that reaches past the room: a yard or pavement before its doors. */
   probes?: { min: [number, number, number]; max: [number, number, number] };
-  /** Height of the floor in the area's own metres, when that is not 0: the whole area is lowered by it, so that cameras and people have the floor at 0. */
   floor?: number;
-  /** Where the reflection picture is taken, at about eye height in the open. */
   eye: [number, number, number];
-  /** Nearest and farthest metres a camera must draw here; 0.05 and 600 when left out. */
   near?: number;
   far?: number;
-  /** Metres between light probes for people and loose things. */
   spacing?: number;
-  /** Brings the picture to a normal level; the baked light keeps real ratios between lamps, windows and shade. */
   exposure: number | Record<Daylight, number>;
-  /** Outdoor areas: sun and spots are drawn live, with sharp shadows inside this circle; the bake holds only what they bounce. */
   live?: { centre: [number, number, number]; radius: number };
-  /** Light from outside per time of day; a room without windows needs only "day". */
   outside: Partial<Record<Daylight, SkyLight>>;
 }
 
@@ -54,20 +42,15 @@ export interface Area extends Omit<AreaSpec, "exposure"> {
   exposure: number;
   daylight: Daylight;
   group: THREE.Group;
-  /** Everything in the light map, one mesh per material. */
   fixed: THREE.Mesh[];
-  /** Everything lit by probes: signs, screens, trays, bags, people. */
   loose: THREE.Group;
-  /** The loose things that never move, whose shadow is already in the baked floor. */
   still: THREE.Group[];
-  /** Holds people and what a film adds, in the metres cameras use: floor at y 0. */
   cast: THREE.Group;
   objects: [THREE.Object3D, string][];
   update: (t: number) => void;
   dispose: () => void;
 }
 
-/** What an area draws with: `kit` goes into the light map, `loose` stays movable. */
 export class Stage {
   readonly kit = new Kit();
   readonly loose = new THREE.Group();
@@ -76,14 +59,12 @@ export class Stage {
   private readonly repeated: { name: string; kit: Kit; places: readonly THREE.Matrix4[] }[] = [];
   private readonly ticks: ((t: number) => void)[] = [];
 
-  /** Stands an object in the area at a place, turned about its upright axis. */
   put(object: THREE.Object3D, at: readonly [number, number, number], ry = 0, name?: string) {
     object.position.set(...at);
     object.rotation.y = ry;
     return this.add(object, name);
   }
 
-  /** A movable thing made of kit pieces, named in the studio when `name` is given. */
   piece(name: string, draw: (kit: Kit) => void, at: readonly [number, number, number] = [0, 0, 0], ry = 0) {
     const kit = new Kit();
     draw(kit);
@@ -97,10 +78,6 @@ export class Stage {
     return group;
   }
 
-  /**
-   * Furniture that stands in many places [x, y, z, turn], drawn once: fine shapes that a light map would smear take their light from the probes instead.
-   * In a bake it still blocks and bounces light where it stands.
-   */
   repeat(name: string, draw: (kit: Kit) => void, places: readonly (readonly [number, number, number, number])[]) {
     const kit = new Kit();
     draw(kit);
@@ -176,9 +153,7 @@ function disposeArea(group: THREE.Group, light: (() => void) | undefined, sets: 
   group.removeFromParent();
 }
 
-/** Takes an area's pictures and shapes off the graphics card; three.js sends them again when the area is next drawn. */
 export function leaveGpu(root: THREE.Object3D) {
-  // The plain versions: the asset cache puts its own dispose on a copy, which would also throw the picture away.
   const { dispose: unload } = THREE.Texture.prototype;
   const { dispose: drop } = THREE.BufferGeometry.prototype;
   const pictures = new Set<THREE.Texture>();
@@ -191,7 +166,6 @@ export function leaveGpu(root: THREE.Object3D) {
   for (const p of pictures) unload.call(p);
 }
 
-/** Lamps are drawn dimmed; probes must see them at full strength. Returns the undo. */
 export function lampsAtFullPower(root: THREE.Object3D): () => void {
   const undo: (() => void)[] = [];
   root.traverse((o) => {
@@ -208,7 +182,6 @@ export function lampsAtFullPower(root: THREE.Object3D): () => void {
   };
 }
 
-/** Loose things take diffuse light from the probe grid, so the reflection picture must not add its own. */
 export function lightByProbes(root: THREE.Object3D) {
   root.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;
@@ -220,10 +193,6 @@ export function lightByProbes(root: THREE.Object3D) {
 }
 
 const REACH = "airport-probe-reach";
-/**
- * three.js r187 gives no probe light at all to a point whose half-cell offset along its normal leaves the grid: undersides near the
- * floor, sides facing a wall and everything beyond the room turn black. Here they take the nearest probe.
- */
 const reachPastTheGrid: MaterialHook["onBeforeCompile"] = (shader) => {
   shader.fragmentShader = shader.fragmentShader.replace("#include <lights_pars_begin>", "#include <lights_pars_begin>\n#define isInsideLightProbeGrid(a, b, c, d, e) true");
 };

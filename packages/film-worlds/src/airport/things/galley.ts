@@ -8,7 +8,6 @@ import { wheel } from "./carts";
 const EDGE = "alu#b9bdbf";
 const BLUE = "laminate#22426a";
 
-/** Red quarter-turn latch hanging from (x, y); `turn` in radians. */
 function latch(k: Kit, x: number, y: number, z: number, turn = 0) {
   k.with(new THREE.Matrix4().makeRotationZ(turn).setPosition(x, y, z), () => {
     k.box("gloss#8e1a1c", 0.02, 0.062, 0.009, 0, -0.05, 0.004, { bevel: 0.004 });
@@ -29,7 +28,6 @@ const seal = () =>
     }
   } });
 
-/** Dented aluminium stowage box front, 0.27 square. */
 function atlasBox(k: Kit, x: number, y: number, z: number, i: number) {
   k.box("rubber#141516", 0.285, 0.285, 0.02, x, y, z - 0.03, { bevel: 0 });
   k.box("alu#c1c2bd", 0.268, 0.27, 0.02, x, y + 0.004, z, { bevel: 0.004 });
@@ -51,7 +49,6 @@ function oven(k: Kit, x: number, y: number, z: number, n: number) {
   k.print(plateKey(`OVEN No. ${n}`, 0.09, 0.016, "#b9bdbf", "#1c2024"), 0.09, 0.016, x, y + 0.512, z + 0.014);
 }
 
-/** Half-size trolley, 0.30 x 1.02, front facing +z at z. */
 export function trolleyFront(k: Kit, x: number, z: number, body = 0.4) {
   k.box("alu#b4b8b9", 0.3, 0.93, body, x, 0.07, z - body / 2, { bevel: 0.006 });
   k.box(BLUE, 0.25, 0.72, 0.006, x, 0.2, z + 0.001, { bevel: 0.002 });
@@ -67,7 +64,6 @@ export function trolleyFront(k: Kit, x: number, z: number, body = 0.4) {
   }
 }
 
-/** Plastic drink bottle, part full. */
 export function bottle(k: Kit, x: number, y: number, z: number, h = 0.3, liquid: Mat = "glass#cfe6f2", cap = "#2b6fb0") {
   const r = h * 0.14;
   k.lathe(liquid, [[r * 0.6, 0], [r, h * 0.03], [r, h * 0.3], [r * 0.93, h * 0.34], [r, h * 0.38], [r, h * 0.62], [r * 0.8, h * 0.74], [r * 0.42, h * 0.88], [r * 0.4, h * 0.94]], x, y, z, { sides: 24 });
@@ -80,7 +76,6 @@ export function cupStack(k: Kit, x: number, y: number, z: number, n = 8) {
   for (let i = 0; i < n; i++) k.lathe("paint#f0eee8", [[0.026, i * 0.009], [0.036, 0.085 + i * 0.009], [0.0385, 0.086 + i * 0.009], [0.0385, 0.089 + i * 0.009], [0.035, 0.088 + i * 0.009]], x, y, z, { sides: 24 });
 }
 
-/** A galley wall facing +z: boxes on top, ovens, worktop, trolleys below. `bays` of 0.32 m, centred on x = 0, front at z = 0; `gap` is a bay whose trolley is out. */
 export function galleyWall(k: Kit, bays: number, gap = -1) {
   const w = bays * 0.32;
   const x = (i: number) => -w / 2 + 0.32 * (i + 0.5);
@@ -108,7 +103,6 @@ export function galleyWall(k: Kit, bays: number, gap = -1) {
     for (let j = 0; j < 3; j++) k.box(j === i % 3 ? "glow1.6#ffb03a" : "plastic#d9d7cf", 0.022, 0.014, 0.004, x(i) - 0.09 + j * 0.032, 2.005, 0, { bevel: 0.002 });
   }
   k.box("glow14#fff3e2", w * 0.8, 0.008, 0.035, 0, 1.572, 0.02, { bevel: 0 });
-  // What stands on the worktop in service.
   bottle(k, -w / 2 + 0.1, 1.075, -0.005);
   bottle(k, -w / 2 + 0.22, 1.075, 0.0, 0.22, "gloss#c8641b", "#e8a81c");
   cupStack(k, 0.12, 1.075, 0);
@@ -121,7 +115,6 @@ export function galleyWall(k: Kit, bays: number, gap = -1) {
   } }), 0.12, 0.05, x(Math.min(1, bays - 1)), 1.64, 0.0162);
 }
 
-/** Two folding crew seats with harness on a wall, interphone and panel above, facing +z. */
 export function crewStation(k: Kit) {
   k.box("laminate#b7babb", 0.88, 0.98, 0.09, 0, 0.36, 0.045, { bevel: 0.012 });
   for (const s of [-0.22, 0.22]) {

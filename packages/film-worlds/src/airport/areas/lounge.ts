@@ -16,7 +16,6 @@ import { airside, APRON_SPEC, LOUNGE, terminalFront } from "./apron";
 const { x0: X0, x1: X1, z0: Z0, z1: Z1, floor: Y, ceiling: C } = LOUNGE;
 const GATE_X = 27;
 
-/** Gates 10 to 14, one floor above the apron. */
 export const LOUNGE_SPEC: AreaSpec = {
   name: "lounge",
   room: { min: [X0, Y, Z0], max: [X1, Y + C, Z1] },
@@ -49,7 +48,6 @@ export async function lounge(renderer: THREE.WebGLRenderer, opts: { baked?: bool
 function shell(k: Kit) {
   const w = X1 - X0;
   const cx = (X0 + X1) / 2;
-  // Pale stone tiles along the shops and the glass, a carpet island for the seats.
   k.floor("terrazzo#cbc6bb", X0, Z0, X1, Z1 + 6, 0);
   for (let x = X0; x <= X1; x += 0.8) k.box("rubber#8f8a80", 0.003, 0.0012, Z1 + 6 - Z0, x, -0.0004, (Z0 + Z1 + 6) / 2, { bevel: 0 });
   for (let z = Z0; z <= Z1 + 6; z += 0.8) k.box("rubber#8f8a80", w, 0.0012, 0.003, cx, -0.0004, z, { bevel: 0 });
@@ -58,12 +56,10 @@ function shell(k: Kit) {
     for (const z of [-10.7, 0.7]) k.box("alu", b - a, 0.008, 0.03, (a + b) / 2, 0, z, { bevel: 0.002 });
   }
   k.at(cx, 0, Z0, 0, () => curtainWall(k, w, 5.4, { module: 2, transoms: [2.7], sill: 0.4, frame: "paint#4b5257", openings: [[GATE_X - cx - 1.99, GATE_X - cx + 1.99, 2.7]] }));
-  // Warm-air convector under the glass.
   for (let x = X0 + 1; x < X1 - 1; x += 2) if (Math.abs(x + 1 - GATE_X) > 2.4) {
     k.box("alu#b9bdbf", 1.94, 0.3, 0.2, x + 1, 0.04, Z0 + 0.32, { bevel: 0.01 });
     for (let i = 0; i < 12; i++) k.box("rubber#1b1c1d", 0.11, 0.003, 0.13, x + 0.2 + i * 0.145, 0.339, Z0 + 0.32, { bevel: 0 });
   }
-  // End walls in stacked stone-coloured panels.
   for (const s of [0, 1]) {
     const x = s ? X1 : X0;
     const face = s ? -1 : 1;
@@ -79,10 +75,8 @@ function shell(k: Kit) {
     for (const z of [2.4, 4.6, 6.6]) for (const d of [2, 5]) downlight(k, x - face * d, 3.04, z, 90);
     skirting(k, "steel", x + face * 0.03, Z0, x + face * 0.03, 1.2, 0.12);
   }
-  // Timber ceiling with dark slots, lifted along the middle.
   k.floor("paint#1f2122", X0, Z0, X1, Z1 + 0.2, C + 0.55, true);
   for (let z = Z0 + 0.14; z < Z1; z += 0.24) k.box("wood#cda97c", w, 0.022, 0.2, cx, C, z, { bevel: 0.003 });
-  // Light lines set into the slots between the slats, small downlights between them.
   for (let x = X0 + 2.5; x < X1 - 1; x += 5) for (const z of [-9.94, -6.58, -3.22, 0.14, 3.5, 6.86]) {
     k.box("alu#e8e8e4", 2.5, 0.03, 0.15, x, C - 0.008, z, { bevel: 0.004 });
     k.box("glow36#fff4e4", 2.44, 0.006, 0.09, x, C - 0.012, z, { bevel: 0 });
@@ -115,7 +109,6 @@ function seating(stage: Stage) {
     ]);
 }
 
-/** Charging posts between the rows. */
 function chargers(k: Kit) {
   for (const x of [-9.6, 1.6, 14.2]) {
     k.box("laminate#2c3034", 0.3, 0.72, 0.22, x, 0, -6.2, { bevel: 0.02 });
@@ -124,13 +117,11 @@ function chargers(k: Kit) {
   }
 }
 
-/** Gate 12: counter, boarding gates, doors to the bridge. */
 function gate(k: Kit) {
   k.at(GATE_X, 0, Z0, 0, () => {
     slidingDoors(k, 3.98, 2.68, 1.6);
     k.box("mat", 3.2, 0.01, 1.6, 0, 0, 1.2, { bevel: 0.003 });
   });
-  // The bridge just behind the doors.
   k.at(GATE_X, -0.2, Z0 - 0.4, 0, () => {
     k.box("carpet#40464d", 2.2, 0.02, 6, 0, 0.19, -3);
     for (const s of [-1, 1]) k.box("paint#dcdcd7", 0.04, 2.4, 6, s * 1.08, 0.2, -3);
@@ -155,7 +146,6 @@ function gate(k: Kit) {
     k.pipe("plastic#1b1c1e", [[-1.0, 0.82, 0.05], [-1.0, 1.12, 0.02], [-0.96, 1.3, -0.12]], 0.007, { bend: 0.06 });
     k.cyl("plastic#1b1c1e", 0.016, 0.05, -0.955, 1.3, -0.14, { sides: 14 });
   });
-  // Wall panel with the gate number behind the counter.
   k.at(GATE_X - 3.4, 0, -9.7, 0, () => {
     k.box("laminate#1d3a5c", 3, 2.9, 0.16, 0, 0, 0, { bevel: 0.008 });
     k.print(plateKey("12", 1.3, 1.3, AIRLINE.gold, "#15202b"), 1.3, 1.3, -0.65, 2.0, 0.082);
@@ -176,7 +166,6 @@ function boardingGate(k: Kit) {
   });
 }
 
-/** Shop units along the back, open to the concourse. */
 const SHOPS = [
   { x: -11, w: 12, name: "PAGE & POST", kind: "books", colour: "#7c2a22" },
   { x: 3, w: 13, name: "Harbour Roast", kind: "coffee", colour: "#2c4a3c" },
@@ -217,7 +206,6 @@ const GOODS: Record<string, readonly string[]> = {
   food: ["#c0392b", "#e2b13c", "#3f7d43", "#e9e4d8", "#27608f", "#d36b24"],
 };
 
-/** Goods as rows of small boxes and jars, wall units at the back and gondolas in front. */
 function shelves(k: Kit, w: number, kind: string, random: () => number) {
   const goods = GOODS[kind]!;
   const unit = (x: number, z: number, l: number, levels: number, turn: number) =>
@@ -252,7 +240,6 @@ function shelves(k: Kit, w: number, kind: string, random: () => number) {
   for (let x = -w / 2 + 1.1; x < w / 2 - 0.9; x += 2.02) unit(x, 5.2, 2, 6, 0);
   for (const s of [-1, 1]) for (const z of [1.6, 3.7]) unit(s * (w / 2 - 0.26), z, 2, 6, s * (Math.PI / 2));
   for (const x of [-w / 4, w / 4]) for (const d of [0, 1]) unit(x, 2.4 + (d ? 0.23 : -0.23), 2.6, 3, d ? Math.PI : 0);
-  // Till.
   k.box("laminate#d9d2c4", 1.8, 0.95, 0.7, 0, 0.004, 3.9, { bevel: 0.01 });
   k.box("plastic#1b1c1e", 0.36, 0.28, 0.04, 0.3, 1.08, 3.95, { rx: 0.2, bevel: 0.008 });
 }
@@ -327,14 +314,12 @@ async function furnish(stage: Stage) {
     } })));
     serviceDoor(k, X1 - 0.06, -9, { ry: -Math.PI / 2, colour: "#a99c86" });
   });
-  // Plants stand in the planters as models.
   for (const [i, [x, z, h, name]] of ([[-17, -10.8, 1.35, "potted-plant-01"], [21.6, 0.9, 0.9, "potted-plant-02"], [22.7, 0.9, 1.4, "potted-plant-01"], [30.6, 0.9, 1.35, "potted-plant-01"], [31.8, 0.9, 0.9, "potted-plant-02"], [5.8, -11, 0.95, "potted-plant-02"], [7, -11, 0.85, "potted-plant-02"]] as const).entries()) {
     const plant = await model(name, h);
     plant.position.set(x, Y + 0.12, z);
     plant.rotation.y = i * 1.7;
     stage.add(plant, `Plant ${i + 1}`);
   }
-  // Gate screens and hung signs.
   const at = (x: number, y: number, z: number, ry = 0) => ({ x, y: Y + y, z, ry });
   const gateScreen = screen(1.06, 0.6, (c, w, h, t) => {
     const later = Math.floor(t / 7) % 2;

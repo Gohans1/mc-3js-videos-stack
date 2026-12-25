@@ -52,7 +52,7 @@ Each shot in `src/timeline/shots.json` has an `area`; `src/world.ts` loads the a
 | hilltop | ground station with a 9 m dish | seen for km | dish at the origin |
 | coast | town, bay and airport from the air | km | cameras from 250 m up |
 
-Good first cameras for each area are in the showroom film, `films/airport-world/tools/views.json`, when that film is on the machine.
+Good first cameras for each area are in `views.json` beside this file, as `name:camera x,y,z,target x,y,z,lens degrees`. What each thing follows, with its measures, is in `NOTES.md`.
 
 ## People
 

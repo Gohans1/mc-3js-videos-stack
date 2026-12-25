@@ -9,15 +9,11 @@ import { worldUrl } from "../url";
 import { AIRCRAFT, angleOf, halfWidthAt, onSkin, PANES, skin, skinNormal } from "./aircraft";
 import { cushion } from "./seat";
 
-/** Flight deck in the frame of the cabin: floor at y = 0, nose at z = 0, captain on the port side (-x). */
 export const DECK = {
-  /** Where the glass meets the instrument panel, and the wall with the door. */
   panel: 1.95,
   wall: 3.55,
-  /** Depth of the lining behind the skin. */
   inset: 0.075,
   seatX: 0.53,
-  /** Middle of a pilot's hips and eyes when the seat is run forward. */
   hip: [0.5, 2.83],
   eye: [1.16, 2.72],
 } as const;
@@ -27,13 +23,10 @@ const TRIM = "plastic#5b5f60";
 const DARK = "paint#3a3f42";
 const DEG = Math.PI / 180;
 
-/** Lifts what is drawn in aircraft heights so that the cabin floor is y = 0. */
 const fromSkin = (k: Kit, draw: () => void) => k.at(0, -AIRCRAFT.floor, 0, 0, draw);
 
-/** Half width of the lining at a height above the floor. */
 export const deckWidth = (z: number, y: number) => halfWidthAt(z, y + AIRCRAFT.floor) - DECK.inset;
 
-/** Lining, window frames and glass. */
 function shell(k: Kit) {
   const [s0, s1] = [1.5, DECK.wall + 0.03];
   const panes = PANES.map((p) => p.map(([s, a]) => [s, a * DEG] as const));
@@ -47,7 +40,6 @@ function shell(k: Kit) {
       const crown = Array.from({ length: 12 }, (_, i) => [s0 + ((s1 - s0) * i) / 11, 0.0005] as const);
       onSkin(k, LINING, [...crown, ...foot], side, -DECK.inset, { polar: true, cells: 0.09, inside: true, holes: panes.map((p) => grow(p, 0.012)) });
       for (const p of panes) {
-        // Deep reveal from the lining out to the glass, then a dark frame standing on the lining.
         const rim = grow(p, 0.012);
         for (let i = 0; i < rim.length; i++) {
           const [a, b] = [rim[i]!, rim[(i + 1) % rim.length]!];
@@ -71,16 +63,13 @@ function shell(k: Kit) {
         onSkin(k, "glass#e6eeee", grow(p, 0.02), side, -0.006, { polar: true, cells: 0.12 });
       }
     }
-    // Post between the two front panes, thick enough to be structure.
     const post = [1.57, 1.7, 1.85, 1.97].map((s) => skin(s, 0).toArray() as [number, number, number]);
     k.pipe(DARK, post.map(([x, y, z]) => [x, y - 0.035, z] as const), 0.026, { sides: 12, bend: 0.1 });
   });
   k.floor("mat#33373a", -1.5, 1.2, 1.5, DECK.wall, 0);
-  // Lip along the wall at window height.
   for (const s of [-1, 1]) k.pipe(TRIM, [2.05, 2.3, 2.6, 2.9, 3.2, 3.54].map((z) => [s * (deckWidth(z, 0.98) - 0.012), 0.98, z] as const), 0.017, { bend: 0.2 });
 }
 
-/** Coaming between the glareshield and the windscreen, and plates from the main panel out to the walls. */
 function nose(k: Kit) {
   const width = (z: number, y: number) => Math.max(0.2, halfWidthAt(z, y + AIRCRAFT.floor) - 0.03);
   const outline = [1.52, 1.64, 1.76, 1.88, 1.965].map((z) => [width(z, 0.88), z] as const);
@@ -97,7 +86,6 @@ function nose(k: Kit) {
     });
     for (let i = 0; i < 3; i++) knob(k, s * (0.86 + i * 0.065), 0.63, 1.998, 0.014);
     for (let i = 0; i < 4; i++) screw(k, s * (0.8 + (i % 2) * (x1 - 0.86)), 0.46 + Math.floor(i / 2) * 0.48, 1.996);
-    // Rudder pedals' foot well and heel rest.
     k.box("tread#8d9193", 0.42, 0.012, 0.28, s * DECK.seatX, 0.03, 1.98, { bevel: 0.002, rx: 0.12 });
   }
 }
@@ -108,7 +96,6 @@ function knob(k: Kit, x: number, y: number, z: number, r: number) {
 }
 const screw = (k: Kit, x: number, y: number, z: number) => k.cyl("steel#8b8f91", 0.005, 0.003, x, y, z + 0.001, { axis: "z", sides: 12 });
 
-/** Ledge beside each seat with the pilot's small things on it. */
 function consoles(k: Kit) {
   for (const s of [-1, 1]) {
     const inner = 0.92;
@@ -117,7 +104,6 @@ function consoles(k: Kit) {
     k.extrude("paint#848a8c", top, 0.03, { bevel: 0.004, matrix: new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition(0, 0.615, 0) });
     k.box("paint#767d80", 0.02, 0.6, 1.14, s * (inner + 0.012), 0, 2.59, { bevel: 0.004 });
     k.box("paint#44494b", 0.012, 0.22, 0.34, s * (inner - 0.002), 0.3, 2.85, { bevel: 0.006 });
-    // Mask stowage: twin doors and red grips.
     k.at(s * 1.09, 0.63, 2.74, 0, () => {
       k.box("paint#4b5052", 0.2, 0.05, 0.24, 0, 0, 0, { bevel: 0.006 });
       for (const e of [-1, 1]) k.box("paint#5e6365", 0.094, 0.008, 0.2, e * 0.048, 0.048, 0, { bevel: 0.003 });
@@ -125,7 +111,6 @@ function consoles(k: Kit) {
       k.print(plateKey("OXYGEN MASK", 0.09, 0.016, "#4b5052", "#f2f0e6"), 0.09, 0.016, 0, 0.0572, -0.075, { rx: -Math.PI / 2 });
       k.cyl("gloss#0a0c0d", 0.018, 0.004, -0.06, 0.055, 0.075, { sides: 20 });
     });
-    // Cup holder with a paper cup, ash tray turned pen tray, chart clip.
     k.lathe("plastic#26292b", [[0.036, 0], [0.044, 0], [0.044, 0.03], [0.036, 0.03], [0.036, 0.001]], s * 1.04, 0.63, 2.47, { sides: 28 });
     if (s < 0) {
       k.lathe("paint#e7e3d8", [[0.026, 0], [0.036, 0.095], [0.0375, 0.097], [0.035, 0.0955], [0.0255, 0.012], [0, 0.012]], s * 1.04, 0.632, 2.47, { sides: 28 });
@@ -133,7 +118,6 @@ function consoles(k: Kit) {
     }
     k.box("rubber#222527", 0.14, 0.02, 0.17, s * 1.12, 0.63, 2.3, { bevel: 0.005 });
     k.pipe("steel", [[s * 1.09, 0.655, 2.24], [s * 1.12, 0.656, 2.36]], 0.004);
-    // Hand microphone on its clip with the curly lead, and a map light on a stalk.
     k.at(s * (deckWidth(2.52, 0.78) - 0.025), 0.72, 2.52, (-s * Math.PI) / 2, () => {
       k.box("plastic#17191a", 0.055, 0.085, 0.032, 0, 0, 0, { bevel: 0.01 });
       for (let i = 0; i < 5; i++) k.box("rubber#050606", 0.034, 0.003, 0.002, 0, 0.05 + i * 0.006, 0.0165, { bevel: 0 });
@@ -143,12 +127,10 @@ function consoles(k: Kit) {
     k.at(s * (deckWidth(3, 1.2) - 0.16), 1.2, 2.92, 0, () => k.lathe("plastic#1b1d1e", [[0.02, -0.05], [0.024, -0.05], [0.02, 0], [0.008, 0.012], [0, 0.012]], 0, 0, 0, { sides: 20 }));
     k.pipe("steel#b9bcbd", [[s * (deckWidth(3.35, 1.45) + 0.02), 1.4, 3.35], [s * (deckWidth(3.35, 1.45) - 0.05), 1.42, 3.35], [s * (deckWidth(3.35, 1.45) - 0.05), 1.62, 3.33], [s * (deckWidth(3.3, 1.6) + 0.01), 1.65, 3.32]], 0.01, { bend: 0.03 });
   }
-  // Steering tiller, port side only.
   k.cyl("plastic#1a1c1d", 0.028, 0.05, -1.03, 0.63, 2.14, { sides: 24 });
   k.pipe("plastic#101213", [[-1.03, 0.69, 2.14], [-0.97, 0.7, 2.19], [-0.95, 0.735, 2.21]], 0.014, { bend: 0.03, sides: 14 });
 }
 
-/** Pilot's seat with its fleece, on rails; x = 0 its middle, z = 0 the hips, facing -z. */
 export function pilotSeat(k: Kit) {
   const random = mulberry32(3);
   const waves = Array.from({ length: 14 }, () => ({ a: random() * 6, b: random() * 6, f: 22 + random() * 60, g: 22 + random() * 60, h: 22 + random() * 60 }));
@@ -163,12 +145,10 @@ export function pilotSeat(k: Kit) {
       const n = wool(p, 0.006);
       p.addScaledVector(p.clone().normalize(), n);
     });
-  // Rails, pedestal, pan.
   for (const s of [-1, 1]) {
     k.box("steel#8d9193", 0.045, 0.03, 0.86, s * 0.17, 0, 0.02, { bevel: 0.004 });
     k.box("paint#7d8284", 0.05, 0.26, 0.34, s * 0.16, 0.03, 0, { bevel: 0.012 });
     k.box("paint#8b9092", 0.045, 0.08, 0.44, s * 0.235, 0.26, -0.02, { bevel: 0.014 });
-    // Armrest, dropped at the inner side when somebody climbs in.
     k.geo("leather#4a4f52", cushion(0.055, 0.05, 0.3, 0.02, [6, 6, 12], () => {}), new THREE.Matrix4().makeRotationX(s < 0 ? 0 : -1.25).setPosition(s * 0.27, 0.68 + (s < 0 ? 0 : 0.1), (s < 0 ? -0.02 : 0.09)));
     k.cyl("steel", 0.018, 0.03, s * 0.25, 0.68, 0.13, { axis: "x", sides: 20 });
   }
@@ -176,7 +156,6 @@ export function pilotSeat(k: Kit) {
   k.box("paint#8b9092", 0.44, 0.06, 0.44, 0, 0.3, -0.02, { bevel: 0.02 });
   k.geo("fabric#b9b8b0", fleece(0.47, 0.1, 0.47, 0.045, [44, 10, 44], (p) => {
     p.y += Math.max(0, Math.abs(p.x) - 0.12) * 0.22 - Math.max(0, -p.z - 0.12) * 0.25;
-    // Cut-out for the control column.
     if (p.z < -0.12) p.z += Math.exp(-((p.x / 0.07) ** 4)) * (-p.z - 0.12) * 0.75;
   }), new THREE.Matrix4().setPosition(0, 0.415, -0.03));
   k.with(new THREE.Matrix4().makeRotationX(0.16).setPosition(0, 0.42, 0.19), () => {
@@ -197,7 +176,6 @@ export function pilotSeat(k: Kit) {
       for (const [i, l] of ["SEAT MUST BE LOCKED", "AND CHECKED BEFORE", "TAKE-OFF AND LANDING"].entries()) text(c, l, w / 2, h * (0.25 + i * 0.25), h * 0.13, { align: "center", max: w * 0.86 });
     } }), 0.13, 0.09, 0.1, 0.2, 0.0945);
     k.box("paint#44494b", 0.24, 0.13, 0.03, -0.04, 0.24, 0.1, { bevel: 0.008 });
-    // Harness: shoulder straps down the fleece to a round buckle.
     for (const s of [-1, 1]) {
       k.strap("fabric#3c4348", [[s * 0.075, 0.71, 0.06], [s * 0.08, 0.69, -0.056], [s * 0.1, 0.4, -0.06], [s * 0.11, 0.16, -0.066], [s * 0.09, 0.05, -0.12]], 0.045, [0, 0, -1]);
       k.strap("fabric#3c4348", [[s * 0.25, 0.04, 0.02], [s * 0.2, 0.05, -0.1], [s * 0.1, 0.05, -0.17]], 0.045, [0, 1, 0]);
@@ -207,7 +185,6 @@ export function pilotSeat(k: Kit) {
   });
 }
 
-/** Rows of push-in circuit breakers with their labels: the walls behind both seats. Facing +z, foot at y = 0. */
 function breakers(k: Kit, w: number, h: number, seed: number) {
   const random = mulberry32(seed);
   const rows = Math.floor((h - 0.08) / 0.043);
@@ -237,7 +214,6 @@ function breakers(k: Kit, w: number, h: number, seed: number) {
     }
 }
 
-/** Back wall seen from the seats: door opening, breaker panels, coat hook, extinguisher, folded jump seat. */
 function rear(k: Kit) {
   const z = DECK.wall;
   for (const s of [-1, 1]) {
@@ -246,7 +222,6 @@ function rear(k: Kit) {
     k.box("paint#4a4f51", 0.5, 0.42, 0.012, s * 0.93, 0.09, z - 0.374, { bevel: 0.006 });
     k.box("steel", 0.06, 0.02, 0.02, s * 0.93, 0.46, z - 0.386, { bevel: 0.004 });
   }
-  // Fire extinguisher and smoke hood on the starboard cabinet's side.
   k.at(0.56, 0.14, z - 0.23, -Math.PI / 2, () => {
     k.lathe("gloss#a81f1a", [[0, 0], [0.045, 0], [0.052, 0.012], [0.052, 0.24], [0.03, 0.285], [0.016, 0.295], [0.016, 0.31], [0, 0.31]], 0, 0, 0.055, { sides: 32 });
     k.box("plastic#1a1c1d", 0.03, 0.03, 0.1, 0, 0.305, 0.07, { bevel: 0.006 });
@@ -258,7 +233,6 @@ function rear(k: Kit) {
 
 const CHECKLIST = ["BEFORE TAKEOFF", "Flight controls|Checked", "Flaps|Set, green", "Stabiliser trim|Units", "Cabin|Secure", "AFTER TAKEOFF", "Engine bleeds|On", "Packs|Auto", "Landing gear|Up, off", "Flaps|Up, no lights", "DESCENT", "Pressurisation|Landing alt", "Recall|Checked", "Autobrake|Set", "Approach briefing|Done", "LANDING", "Cabin|Secure", "Speedbrake|Armed", "Landing gear|Down", "Flaps|Set, green"];
 
-/** Checklist card in the holder of a yoke. */
 const checklist = () =>
   drawnKey("checklist", { w: 0.084, h: 0.19, pxPerM: 5200, draw: (c, w, h) => {
     c.fillStyle = "#101112";
@@ -273,7 +247,6 @@ const checklist = () =>
     }
   } });
 
-/** Folded paper, headsets and bags that make it a place of work. */
 function clutter(k: Kit) {
   const sheet = drawnKey("flight_plan", { w: 0.148, h: 0.21, pxPerM: 2600, draw: (c, w, h) => {
     c.fillStyle = "#efeee6";
@@ -286,14 +259,12 @@ function clutter(k: Kit) {
   k.print(sheet, 0.148, 0.21, 1.12, 0.6525, 2.31, { rx: -Math.PI / 2, rz: -0.1 });
   for (const [x, y, z, ry] of [[-1.13, 0.65, 2.99, 0.4], [1.05, 0.65, 2.98, -0.7]] as const) k.at(x, y, z, ry, () => headset(k));
   for (const x of [-0.4975, 0.4495]) k.print(checklist(), 0.084, 0.19, x, 0.814, 2.3215);
-  // Flight bag on the floor behind the captain.
   k.geo("leather#17191b", cushion(0.18, 0.34, 0.42, 0.03, [8, 10, 12], (p) => {
     p.x *= 1 + 0.12 * Math.sin((p.y + 0.17) * 9);
   }), new THREE.Matrix4().setPosition(-1.0, 0.175, 2.98));
   k.pipe("leather#17191b", [[-1.0, 0.34, 2.9], [-1.0, 0.42, 2.93], [-1.0, 0.42, 3.03], [-1.0, 0.34, 3.06]], 0.011, { bend: 0.03 });
 }
 
-/** An aviation headset lying on its side cups. */
 export function headset(k: Kit) {
   for (const s of [-1, 1]) {
     k.geo("leather#1a1c1e", cushion(0.05, 0.085, 0.07, 0.024, [8, 8, 8], () => {}), new THREE.Matrix4().setPosition(s * 0.075, 0.043, 0));
@@ -304,7 +275,6 @@ export function headset(k: Kit) {
   k.geo("rubber#101112", new THREE.SphereGeometry(0.013, 14, 10), new THREE.Matrix4().setPosition(-0.015, 0.026, 0.12));
 }
 
-/** Everything of the flight deck that is not an instrument. */
 export function flightDeck(k: Kit) {
   shell(k);
   nose(k);
@@ -314,7 +284,6 @@ export function flightDeck(k: Kit) {
   for (const s of [-1, 1]) k.at(s * DECK.seatX, 0, DECK.hip[1], 0, () => pilotSeat(k));
 }
 
-/** Panels, knobs, yokes, throttles: `lamps` lights the lettering from behind, 0 by day. */
 export async function instruments(lamps: number) {
   const model = await loadRealModel(worldUrl("models/flightdeck.glb"), "flightdeck");
   const materials: Record<string, THREE.MeshStandardMaterial> = {

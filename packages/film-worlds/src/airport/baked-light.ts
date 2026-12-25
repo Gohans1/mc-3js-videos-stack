@@ -6,11 +6,9 @@ import { worldUrl } from "./url";
 
 interface LightRecord {
   meshes: { name: string; source: number; checksum: number; vertices: number; triangles: number }[];
-  /** Mean of the light map, the level at which reflections are left at full strength. */
   mean: number;
 }
 
-/** Cheap fingerprint of a mesh, so that a light map baked for older geometry is refused instead of smeared. */
 export function geometryChecksum(position: ArrayLike<number>) {
   let sum = 0;
   for (let i = 0; i < position.length; i++) sum = (sum + Math.round(position[i]! * 1000) * ((i % 97) + 1)) % 1_000_003;
@@ -22,7 +20,6 @@ export interface BakedLight {
   dispose: () => void;
 }
 
-/** Puts the light map `light/<name>.exr` on the kit meshes it was baked for. */
 export async function attachBakedLight(renderer: THREE.WebGLRenderer, name: string, meshes: readonly THREE.Mesh[], state = ""): Promise<BakedLight> {
   const response = await fetch(worldUrl(`light/${name}.uv`));
   if (!response.ok) throw new Error(`airport: no baked light for "${name}" (light/${name}.uv: HTTP ${response.status})`);
@@ -62,7 +59,6 @@ export async function attachBakedLight(renderer: THREE.WebGLRenderer, name: stri
     mesh.geometry = g;
     const material = mesh.material as THREE.MeshStandardMaterial;
     material.lightMap = texture;
-    // Cycles stores the radiance of a white surface; three.js wants irradiance.
     material.lightMapIntensity = Math.PI;
     lightByMapOnly(material, record.mean);
   }
@@ -78,7 +74,6 @@ export async function attachBakedLight(renderer: THREE.WebGLRenderer, name: stri
   };
 }
 
-/** Diffuse light comes from the map alone, and reflections fade where the map is dark (under desks, behind cabinets). */
 function lightByMapOnly(material: THREE.Material, mean: number) {
   addMaterialHook(material, {
     id: "airport-baked",

@@ -9,6 +9,7 @@
     "./types": "./src/types.ts",
     "./airport": "./src/airport/index.ts",
     "./airport/*": "./src/airport/*.ts",
+    "./airport/views.json": "./src/airport/views.json",
     "./grand-buffet": "./src/grand-buffet/index.ts",
     "./grand-buffet/*": "./src/grand-buffet/*.ts",
     "./office-tower": "./src/office-tower/index.ts",

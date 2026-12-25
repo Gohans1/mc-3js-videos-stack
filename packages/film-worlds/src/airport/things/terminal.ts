@@ -7,7 +7,6 @@ import { pictogram, text } from "../signs";
 
 const NAVY = "laminate#1d3a5c";
 
-/** Glass wall along x, from its centre, inside to +z: mullions every `module`, transoms at the given heights. */
 export function curtainWall(k: Kit, length: number, h: number, opts: { module?: number; transoms?: readonly number[]; sill?: number; openings?: readonly [number, number, number][]; frame?: Mat; tie?: boolean } = {}) {
   const module = opts.module ?? 1.5;
   const n = Math.round(length / module);
@@ -42,7 +41,6 @@ export function curtainWall(k: Kit, length: number, h: number, opts: { module?: 
     }
 }
 
-/** Glazed sliding doors in a portal, leaves half open by `gap`. */
 export function slidingDoors(k: Kit, w: number, h: number, gap = 1.2, pane: Mat = "glass#cfe2dd") {
   for (const s of [-1, 1]) k.box("alu", 0.09, h, 0.24, s * (w / 2 - 0.045), 0, 0.05, { bevel: 0.006 });
   k.box("alu", w, 0.26, 0.28, 0, h - 0.26, 0.05, { bevel: 0.008 });
@@ -58,15 +56,10 @@ export function slidingDoors(k: Kit, w: number, h: number, gap = 1.2, pane: Mat 
   }
 }
 
-/**
- * One check-in place, passenger side to +z, 2.4 m wide: counter to the right (+x), scale belt to the left.
- * The counter front is at z = 0; the belt hands the bag back to a collector at z = -2.9.
- */
 export const DESK = { pitch: 2.4, beltX: -0.72, beltY: 0.24, counterX: 0.42, collectorZ: -2.9 } as const;
 
 export function checkinDesk(k: Kit, number: number, kg = "0.0") {
   const { beltX: bx, beltY: by, counterX: cx } = DESK;
-  // Counter: steel plinth, laminate front with a steel edge, raised transaction shelf, low worktop for the agent.
   k.box("steel", 1.16, 0.1, 0.62, cx, 0, -0.4, { bevel: 0.004 });
   k.box("laminate#e7e7e2", 1.2, 0.98, 0.06, cx, 0.1, -0.06, { bevel: 0.004 });
   k.box(NAVY, 0.9, 0.6, 0.012, cx, 0.34, -0.024, { bevel: 0.003 });
@@ -75,7 +68,6 @@ export function checkinDesk(k: Kit, number: number, kg = "0.0") {
   k.box("steel", 1.24, 0.06, 0.03, cx, 1.02, 0.05, { bevel: 0.006 });
   for (const s of [-1, 1]) k.box("laminate#e7e7e2", 0.035, 1.0, 0.95, cx + s * 0.585, 0.08, -0.52, { bevel: 0.004 });
   k.box("laminate#cdcdc8", 1.13, 0.03, 0.72, cx, 0.74, -0.62, { bevel: 0.005 });
-  // Screen, keyboard, bag-tag and pass printers, passport reader, phone, papers.
   k.at(cx - 0.12, 0.77, -0.5, Math.PI, () => {
     k.box("plastic#1b1c1e", 0.2, 0.012, 0.16, 0, 0, 0, { bevel: 0.004 });
     k.box("plastic#1b1c1e", 0.05, 0.2, 0.03, 0, 0.01, 0.02);
@@ -92,12 +84,10 @@ export function checkinDesk(k: Kit, number: number, kg = "0.0") {
   k.box("glow1.5#58d6ff", 0.09, 0.003, 0.07, cx - 0.4, 1.166, -0.13, { bevel: 0 });
   for (let i = 0; i < 4; i++) k.box(i % 2 ? "paint#f2f1ea" : "paint#dfe6ee", 0.21, 0.003, 0.29, cx + 0.12 + i * 0.006, 0.77 + i * 0.003, -0.84 - i * 0.004, { ry: 0.2 - i * 0.05, bevel: 0 });
   k.box("plastic#202225", 0.05, 0.03, 0.2, cx - 0.45, 0.77, -0.72, { bevel: 0.012 });
-  // Weight display that both sides can read.
   k.cyl("steel", 0.014, 0.16, cx - 0.52, 1.115, -0.02, { sides: 14 });
   k.box("plastic#141517", 0.2, 0.09, 0.05, cx - 0.52, 1.265, -0.02, { bevel: 0.008 });
   const weight = drawnKey(`kg_${kg}`, { w: 0.17, h: 0.06, lit: 1.6, pxPerM: 2400, draw: (c, w, h) => { c.fillStyle = "#04100a"; c.fillRect(0, 0, w, h); text(c, `${kg} kg`, w * 0.94, h * 0.55, h * 0.78, { align: "right", colour: "#4dff9a", weight: 700, font: "Consolas, monospace" }); } });
   for (const s of [1, -1]) k.print(weight, 0.17, 0.06, cx - 0.52, 1.31, -0.02 + s * 0.026, { ry: s > 0 ? 0 : Math.PI });
-  // Scale belt, then a second belt up to the collector.
   for (const [z0, z1, y0, y1] of [[0.12, -1.02, by, by], [-1.08, -2.38, by + 0.01, 0.52]] as const) {
     const l = Math.hypot(z0 - z1, y1 - y0);
     k.with(new THREE.Matrix4().makeRotationX(Math.atan2(y1 - y0, z0 - z1)).setPosition(bx, y0, z0), () => {
@@ -118,7 +108,6 @@ export function checkinDesk(k: Kit, number: number, kg = "0.0") {
   k.print(plateKey(String(number).padStart(2, "0"), 0.16, 0.12, "#f2f2ee", "#16304f"), 0.16, 0.12, cx + 0.46, 0.96, -0.028);
 }
 
-/** Self-service kiosk, 1.55 m, facing +z. */
 export function kiosk(k: Kit) {
   k.box("steel", 0.6, 0.02, 0.5, 0, 0, 0, { bevel: 0.006 });
   k.box(NAVY, 0.5, 0.9, 0.3, 0, 0.02, -0.04, { bevel: 0.02 });
@@ -136,7 +125,6 @@ export function kiosk(k: Kit) {
   k.box("plastic#2b2d30", 0.1, 0.03, 0.09, 0.14, 0.92, 0.2, { rx: 0.2, bevel: 0.005 });
 }
 
-/** Baggage trolley pushed towards +z, handle at the back. */
 export function trolley(k: Kit, colour = "#c9ccce") {
   const m = `alu${colour}`;
   for (const s of [-1, 1]) {
@@ -157,7 +145,6 @@ export function trolley(k: Kit, colour = "#c9ccce") {
   k.pipe(m, [[-0.2, 0.72, -0.16], [0.2, 0.72, -0.16]], 0.007, { sides: 8 });
 }
 
-/** A row of joined seats on a beam, sitters facing +z. `ends` puts a table at the right end. */
 export const SEAT = { pitch: 0.6, height: 0.44 } as const;
 
 export function beamSeats(k: Kit, seats: number, colour = "#1f3f63", opts: { table?: boolean; skin?: "leather" | "fabric" } = {}) {
@@ -186,10 +173,8 @@ export function beamSeats(k: Kit, seats: number, colour = "#1f3f63", opts: { tab
   }
 }
 
-/** Seat pan and back as one bent, padded shell with seams. */
 function cushion(k: Kit, skin: Mat) {
   const w = 0.5;
-  // Side profile (z forward, y up) from the front edge under the knees to the top of the back.
   const line: [number, number][] = [[0.3, 0.405], [0.29, 0.43], [0.24, 0.443], [0.1, 0.432], [-0.08, 0.418], [-0.16, 0.425], [-0.205, 0.47], [-0.225, 0.56], [-0.255, 0.72], [-0.29, 0.86], [-0.3, 0.885]];
   const across = 14;
   const curve = new THREE.CatmullRomCurve3(line.map(([z, y]) => new THREE.Vector3(0, y, z)));
@@ -226,7 +211,6 @@ function cushion(k: Kit, skin: Mat) {
   g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(index);
   g.computeVertexNormals();
-  // The front of the seat must face up.
   if (g.getAttribute("normal").getY(rows * 0.25 * ring + across / 2) < 0) {
     for (let i = 0; i < index.length; i += 3) [index[i], index[i + 1]] = [index[i + 1]!, index[i]!];
     g.setIndex(index);
@@ -236,14 +220,12 @@ function cushion(k: Kit, skin: Mat) {
   for (const s of [-1, 1]) k.box("alu", 0.03, 0.07, 0.2, s * 0.14, 0.345, -0.02, { bevel: 0.004 });
 }
 
-/** Back-lit advertising column or wall box, both faces lit; the picture is drawn, no real brand. */
 export function lightBox(k: Kit, key: string, w = 1.2, h = 1.8) {
   k.box("alu#3a3f44", w + 0.12, h + 0.3, 0.2, 0, 0.06, 0, { bevel: 0.012 });
   k.box("steel", w + 0.2, 0.06, 0.4, 0, 0, 0, { bevel: 0.006 });
   for (const s of [1, -1]) k.print(key, w, h, 0, 0.06 + h / 2 + 0.18, s * 0.102, { ry: s > 0 ? 0 : Math.PI });
 }
 
-/** Declares the pictures the desk and kiosk screens show. Call before drawing them. */
 export function terminalPrints() {
   drawnKey("agent_screen", { w: 0.47, h: 0.28, lit: 0.95, pxPerM: 2200, draw: agentScreen });
   drawnKey("kiosk", { w: 0.4, h: 0.34, lit: 1.1, pxPerM: 1800, draw: kioskScreen });
@@ -255,7 +237,6 @@ const agentScreen = (c: CanvasRenderingContext2D, w: number, h: number) => {
   c.fillStyle = AIRLINE.navy;
   c.fillRect(0, 0, w, h * 0.09);
   text(c, "NW 0412   KESTREL BAY   14:35   GATE 12", w * 0.02, h * 0.05, h * 0.05);
-  // Seat map of a narrow-body, three either side of the aisle.
   for (let r = 0; r < 24; r++)
     for (let s = 0; s < 6; s++) {
       c.fillStyle = (r * 7 + s * 5) % 4 ? "#7e8c98" : "#79b98a";
@@ -288,13 +269,11 @@ const kioskScreen = (c: CanvasRenderingContext2D, w: number, h: number) => {
   }
 };
 
-/** Low planter with a soil bed; plants are added as models. */
 export function planter(k: Kit, w: number, d: number, h = 0.5) {
   k.extrude("laminate#e2e1dc", roundRect(w, d, 0.06), h, { bevel: 0.01, matrix: new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition(0, h / 2, 0) });
   k.box("asphalt#3a2c20", w - 0.1, 0.02, d - 0.1, 0, h - 0.004, 0, { bevel: 0.005 });
 }
 
-/** Steel frame that shows the largest cabin bag, 56 x 45 x 25 cm, open at the top. */
 export function bagSizer(k: Kit) {
   const [w, h, d] = [0.45, 0.56, 0.25];
   for (const x of [-w / 2, w / 2]) for (const z of [-d / 2, d / 2]) k.box("steel", 0.025, h + 0.28, 0.025, x * 1.06, 0, z * 1.1, { bevel: 0.004 });

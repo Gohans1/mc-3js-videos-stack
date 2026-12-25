@@ -7,7 +7,7 @@ import { model, scannedBag } from "../models";
 import { drawnKey, plateKey } from "../prints";
 import { panel, pictogram, text } from "../signs";
 import { customsBench, customsChannel } from "../things/border";
-import { binStation, domeCamera, downlight, fireExtinguisher, glassScreen, linearLamp, serviceDoor, skirting, sprinkler } from "../things/building";
+import { binStation, domeCamera, fireExtinguisher, glassScreen, linearLamp, serviceDoor, skirting, sprinkler } from "../things/building";
 import { clipboard, gloveBox, laptop, notice, paperCup, signPost, sprayBottle, standMat, wasteBin, wornFloor } from "../things/clutter";
 import { BAGS, bag } from "../things/luggage";
 import { mug, papers } from "../things/office";
@@ -15,10 +15,6 @@ import { taskChair, xray } from "../things/security";
 import { beamSeats, curtainWall, lightBox, planter, slidingDoors, terminalPrints, trolley } from "../things/terminal";
 import { ARRIVALS } from "./reclaim";
 
-/**
- * Customs and the public arrivals hall. Travellers leave reclaim at z = 0, walk one of two customs channels to the one-way
- * doors at z = 12, come out between barriers where people wait, and leave by the street doors at z = 34. 30 m wide.
- */
 export const ARRIVE = { width: 30, depth: 34, doors: 12, low: 3.2, high: 5.4, green: 19.5, red: 9 } as const;
 
 export const ARRIVALS_SPEC: AreaSpec = {
@@ -43,7 +39,6 @@ export async function arrivalsHall(renderer: THREE.WebGLRenderer, opts: { baked?
   return stage.finish(renderer, ARRIVALS_SPEC, opts);
 }
 
-/** z 0 to 12: red channel on the left with search benches and an X-ray, green channel on the right. */
 function customs(stage: Stage) {
   const k = stage.kit;
   k.floor("terrazzo#c9c7c1", 0, -4, W, M, 0);
@@ -67,11 +62,9 @@ function customs(stage: Stage) {
   for (const [x, z] of [[6, 4.2], [15, 7.2], [24, 4.2]] as const) domeCamera(k, x, L - 0.002, z);
   k.at(RX, 0, 1.2, Math.PI, () => customsChannel(k, true, 4.6));
   k.at(GX, 0, 1.2, Math.PI, () => customsChannel(k, false, 4.6));
-  // Channel strips on the floor, running from the gantries to the doors.
   for (const [x, colour] of [[RX, "#b3241c"], [GX, "#1f7a45"]] as const) for (const s of [-1, 1]) k.box(`gloss${colour}`, 0.14, 0.002, M - 2, x + s * 2.3, 0.0004, M / 2 + 0.6, { bevel: 0 });
   k.at(14.4, 0, 6.4, Math.PI / 2, () => glassScreen(k, 9.6, 2.2, 1.6, 0.1));
   k.at(22.6, 0, 6.4, Math.PI / 2, () => glassScreen(k, 9.6, 2.2, 1.6, 0.1));
-  // Search area along the red channel: X-ray, three benches, officers' desk.
   k.at(3.1, 0, 3.1, Math.PI / 2, () => xray(k, 6));
   for (const [i, z] of [5.6, 7.7, 9.8].entries()) k.at(3.3, 0, z, 0, () => {
     customsBench(k);
@@ -93,7 +86,6 @@ function customs(stage: Stage) {
   });
   k.at(27.6, 0, 6.2, -Math.PI / 2 + 0.3, () => taskChair(k));
   serviceDoor(k, W - 0.06, 9.8, { ry: -Math.PI / 2, colour: "#22344a", vision: true });
-  // The blind wall to the hall with its two sets of one-way doors.
   k.wall("wall#d8d6cf", 0, M, W, M, 0, H + 0.9, 0.3, [RX, GX].map((x) => ({ u0: x - 1.5, u1: x + 1.5, v0: 0, v1: 2.6 })));
   for (const x of [RX, GX]) {
     k.at(x, 0, M, 0, () => slidingDoors(k, 3, 2.6, 0.9, "gloss#c3cdcd"));
@@ -102,7 +94,6 @@ function customs(stage: Stage) {
   wornFloor(k, 6, 1, 23, M - 0.5, 41, 0.8);
 }
 
-/** The public side: high ceiling, rail that keeps the way clear, seats, columns, board. */
 function hall(stage: Stage) {
   const k = stage.kit;
   k.floor("terrazzo#cfcdc6", 0, M, W, D, 0);
@@ -120,7 +111,6 @@ function hall(stage: Stage) {
   }
   for (let x = 0; x < W; x += 1.5) k.box("wood#b39470", 1.488, 2.3, 0.03, x + 0.75, 3.06, M + 0.166, { bevel: 0.002 });
   for (const [a, b] of [[0, RX - 1.55], [RX + 1.55, GX - 1.55], [GX + 1.55, W]] as const) k.box("laminate#d6d4cd", b - a - 0.01, 2.9, 0.03, (a + b) / 2, 0.12, M + 0.166, { bevel: 0.002 });
-  // Ceiling: white blades with a dark void above, lamps between them.
   k.floor("paint#24272a", 0, M, W, D, H + 0.8, true);
   for (let z = M + 0.2; z < D; z += 0.4) k.box("paint#e4e4df", W, 0.24, 0.03, W / 2, H, z, { bevel: 0.004 });
   for (let z = M + 2; z < D; z += 3.2) for (let x = 2.4; x < W; x += 4.2) {
@@ -133,7 +123,6 @@ function hall(stage: Stage) {
     k.cyl("paint#e6e6e2", 0.34, H + 0.5, x, 0, z, { sides: 44, bevel: 0 });
     k.lathe("steel", [[0.38, 0], [0.38, 0.18], [0.36, 0.195], [0.34, 0.195]], x, 0, z, { sides: 44 });
   }
-  // Rail that spreads the arriving people to both sides, with the waiting crowd behind it.
   for (const x of [RX, GX]) for (const s of [-1, 1]) {
     const px = [x + s * 2.1, x + s * 2.1, x + s * 3.6] as const;
     const pz = [M + 0.6, M + 4.4, M + 5.6] as const;
@@ -146,7 +135,6 @@ function hall(stage: Stage) {
   stage.repeat("Seats", (s) => beamSeats(s, 4), [[13.2, 0, 26.6, 0], [13.2, 0, 28.1, Math.PI], [17.4, 0, 26.6, 0], [17.4, 0, 28.1, Math.PI]]);
   k.at(W - 0.16, 0.14, 31.5, -Math.PI / 2, () => fireExtinguisher(k));
   serviceDoor(k, 0.075, 31.6, { ry: Math.PI / 2, colour: "#c9c8c2" });
-  // Arrivals board on the wall between the doors.
   k.box("paint#22282e", 5, 2.1, 0.16, (RX + GX) / 2, 2.98, M + 0.25, { bevel: 0.012 });
   stage.add(panel(4.84, 1.96, flightTable(ARRIVALS, "Arrivals", { arrivals: true }), { x: (RX + GX) / 2, y: 4.03, z: M + 0.335 }, { lit: 1, pxPerM: 380 }), "Arrivals board");
   for (const [x, words, icon] of [[7, "Taxis and buses", "person"], [23, "Car hire   Trains", "bag"]] as const) {
@@ -170,7 +158,6 @@ const FIRMS = [
   { name: "Bluegate", sub: "Cars and vans", colour: "#1f4f8c", z: 26.2 },
 ] as const;
 
-/** Car hire along the right wall, the information desk in the middle, a currency window on the left. */
 function desks(stage: Stage) {
   const k = stage.kit;
   for (const f of FIRMS) k.at(W - 2.6, 0, f.z, -Math.PI / 2, () => {
@@ -194,7 +181,6 @@ function desks(stage: Stage) {
     }
     k.at(0.05, 1.09, 0.12, 0.3, () => papers(k, 8, f.name.length));
     k.at(1.3, 1.09, 0.1, 0, () => mug(k, f.colour));
-    // Leaflets in a rack.
     for (let i = 0; i < 5; i++) k.box(["paint#d8503c", "paint#e9e4d8", "paint#3c7fb8", "paint#e2b13c", "paint#4f8f58"][i]!, 0.09, 0.2, 0.012, -1.45 + i * 0.1, 1.09, 0.22, { rx: -0.25, bevel: 0.001 });
   });
   k.at(15, 0, 21.6, 0, () => {
@@ -215,7 +201,6 @@ function desks(stage: Stage) {
     k.at(-1.1, 1.07, 0.75, 0, () => paperCup(k));
     k.at(0.2, 0, -0.3, 0.5, () => taskChair(k, "#1d3a5c"));
   });
-  // Currency exchange set into the left wall.
   k.at(0.3, 0, 21.5, Math.PI / 2, () => {
     k.box("laminate#7a1f2c", 4.2, 3, 0.5, 0, 0, 0, { bevel: 0.01 });
     k.box("glassDark#3b444a", 3.2, 1.1, 0.02, 0, 1.15, 0.255, { bevel: 0.004 });
@@ -240,7 +225,6 @@ function desks(stage: Stage) {
   });
 }
 
-/** Glass front, pavement and road outside; the kerb area has the full street. */
 function street(k: Kit) {
   k.at(W / 2, 0, D, Math.PI, () => curtainWall(k, W, H + 0.4, { module: 1.5, transoms: [3], openings: [[-7.5, -4.5, 3], [4.5, 7.5, 3]], tie: true }));
   for (const x of [9, 21]) k.at(x, 0, D, Math.PI, () => {
@@ -255,7 +239,6 @@ function street(k: Kit) {
   k.floor("asphalt", -40, D + 6, W + 40, D + 18, -0.16);
   k.floor("slab#9d9a93", -40, D + 18, W + 40, D + 40, -0.05);
   for (let x = 1.5; x < W; x += 1.8) k.cyl("steel", 0.055, 0.95, x, -0.02, D + 5.4, { sides: 20, bevel: 0.01 });
-  // Car park across the road.
   for (let level = 0; level < 4; level++) {
     k.box("concrete#a9a7a0", W + 60, 0.35, 14, W / 2, level * 2.9 - 0.4, D + 28, { bevel: 0.02 });
     k.box("concrete#bab8b1", W + 60, 1, 0.16, W / 2, level * 2.9 - 0.05, D + 21, { bevel: 0.01 });

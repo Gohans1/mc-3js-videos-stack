@@ -12,7 +12,6 @@ import { bag, BAGS } from "../things/luggage";
 import { beltLine, taskChair } from "../things/security";
 import { beamSeats, terminalPrints, trolley } from "../things/terminal";
 
-/** 34 x 28 m under the gates. Passengers come in at x = 34; customs and the way out are at z = 28. */
 export const RECLAIM = { width: 34, depth: 28, height: 4.1, plateY: 0.46 } as const;
 
 export const RECLAIM_SPEC: AreaSpec = {
@@ -50,7 +49,6 @@ function shell(k: Kit) {
   k.floor("terrazzo#8d8a84", -1, -1, W + 7, D + 6, 0);
   for (let z = 0; z <= D + 6; z += 0.9) k.box("rubber#5b5955", W + 7, 0.0012, 0.003, W / 2 + 3, -0.0004, z, { bevel: 0 });
   for (let x = 0; x <= W + 7; x += 0.9) k.box("rubber#5b5955", 0.003, 0.0012, D + 6, x, -0.0004, D / 2 + 3, { bevel: 0 });
-  // Walls: large porcelain panels, one wall in deep blue behind the carousels.
   k.box("wall#d8d6cf", W, H + 0.8, 0.2, W / 2, 0, -0.1, { bevel: 0 });
   for (let x = 0; x < W; x += 1.7) k.box("laminate#27466b", 1.694, H - 0.14, 0.02, x + 0.85, 0.12, 0.012, { bevel: 0.002 });
   k.box("wall#d8d6cf", 0.2, H + 0.8, D, -0.1, 0, D / 2, { bevel: 0 });
@@ -63,7 +61,6 @@ function shell(k: Kit) {
     k.box("laminate#dddbd3", 0.02, through ? 1.06 : H - 0.14, 1.394, W - 0.012, through ? 2.92 : 0.12, z + 0.7, { bevel: 0.002 });
   }
   k.wall("wall#d8d6cf", 0, D + 0.1, W, D + 0.1, 0, H + 0.8, 0.2, [{ u0: 14, u1: 17.4, v0: 0, v1: 2.7 }, { u0: 19, u1: 22.4, v0: 0, v1: 2.7 }]);
-  // Beyond the openings: the arrivals corridor and the way out.
   k.box("wood#b39470", 0.05, 3, 18, W + 6, 0, 13.5);
   k.box("wall#d8d6cf", W, 3.4, 0.1, W / 2, 0, D + 5);
   k.floor("paint#e3e2dd", W + 0.2, 0, W + 7, D, 3, true);
@@ -71,7 +68,6 @@ function shell(k: Kit) {
   for (const z of [6, 10, 14, 18, 22]) linearLamp(k, 3, W + 3, 2.94, z, "z", 16);
   for (const x of [8, 13, 18, 23, 28]) linearLamp(k, 3, x, 2.94, D + 2.4, "x", 16);
 
-  // Ceiling: white metal planks with dark gaps, lines of light over the carousels.
   k.floor("paint#25282b", 0, 0, W, D, H + 0.7, true);
   for (let z = 0.15; z < D; z += 0.3) {
     if (CAROUSELS.some((c) => Math.abs(z - c.cz) < 0.12)) continue;
@@ -89,7 +85,6 @@ function shell(k: Kit) {
   k.at(0.16, 0.14, 13, Math.PI / 2, () => fireExtinguisher(k));
 }
 
-/** Sloped-plate carousel; bags slide in from a hooded feed on the island. */
 async function carousel(stage: Stage, loop: Loop, number: number) {
   const k = stage.kit;
   const y = plateY;
@@ -100,7 +95,6 @@ async function carousel(stage: Stage, loop: Loop, number: number) {
   loopRing(k, loop, "paint#2f3438", -0.56, 0.5, 0, 0.12);
   await plates(stage, loop, { width: 1.22, y: y + 0.05, speed: 0.4, tilt: 0.34, name: `Carousel ${number} plates` });
   ridingBags(stage, `Carousel ${number} bag`, { count: number === 1 ? 15 : 9, length: loop.length, speed: 0.4, seed: 40 + number * 3, gapJitter: 0.8 }, (d) => ({ ...loop.at(d), y: y + 0.062, roll: 0.34 }));
-  // Island: steel deck, feed hood with rubber curtain, number totem.
   k.extrude("steel", loop.shape(-0.7), 0.05, { bevel: 0.006, curveSegments: 28, matrix: new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition(loop.cx, y + 0.3, loop.cz) });
   k.at(loop.cx - 2.2, 0, loop.cz, 0, () => {
     k.box("steel", 3.4, 1.05, 1.7, -0.6, y + 0.32, -0.2, { bevel: 0.02 });
@@ -117,7 +111,6 @@ async function carousel(stage: Stage, loop: Loop, number: number) {
       k.print("print_warning", 0.22, 0.22, 0.52, y + 1.16, s * 0.172, { ry: s > 0 ? 0 : Math.PI });
     }
   });
-  // Screens over both ends.
   for (const s of [-1, 1]) {
     const x = loop.cx + s * (loop.straight / 2 + 1.1);
     k.box("plastic#141517", 0.16, 0.72, 1.26, x, 2.72, loop.cz, { bevel: 0.01 });
@@ -146,7 +139,6 @@ async function carousel(stage: Stage, loop: Loop, number: number) {
 
 async function furnish(stage: Stage) {
   const k = stage.kit;
-  // Baggage service desk on the left wall.
   k.at(1.9, 0, 4.4, Math.PI / 2, () => {
     k.box("laminate#e7e7e2", 3.6, 1.06, 0.06, 0, 0.06, 0.3, { bevel: 0.004 });
     k.box("steel", 3.6, 0.07, 0.05, 0, 0, 0.29);
@@ -160,7 +152,6 @@ async function furnish(stage: Stage) {
     }
     k.print(plateKey(["BAGGAGE SERVICES", "Missing or damaged bags"], 2.6, 0.56, "#16304f", "#ffffff"), 2.6, 0.56, 0, 2.5, -1.85);
   });
-  // Rows of trolleys, seats, bins, and the queue to customs.
   stage.piece("Trolley row", (t) => {
     for (let i = 0; i < 12; i++) t.at(W - 1.6 - i * 0.24, 0, 20.4, Math.PI / 2, () => trolley(t));
     t.at(24.6, 0, 10.8, 2.7, () => trolley(t));

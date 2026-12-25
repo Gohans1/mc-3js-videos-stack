@@ -14,11 +14,6 @@ import { beamSeats, checkinDesk, curtainWall, DESK, planter, slidingDoors, termi
 import { cityBus, policeCar, taxi } from "../things/vehicles";
 import { CHECKIN } from "./checkin";
 
-/**
- * Departures kerb outside the check-in hall, in that hall's own metres: the doors stand in the glass front at z = 24 (x = 9, 12, 36 and 39),
- * the pavement runs to z = 31.5. Traffic keeps right and comes from +x: a drop-off lane, two through lanes, an island with the bus
- * stop, the bus lane, then the car park. The canopy covers everything as far as the island.
- */
 export const KERB = { front: CHECKIN.depth, edge: 31.5, lane: 3.4, island: [41.7, 45], far: 49.2, x0: -32, x1: 80, canopy: 7.4, road: -0.16 } as const;
 
 export const KERB_SPEC: AreaSpec = {
@@ -55,10 +50,8 @@ export async function kerbside(renderer: THREE.WebGLRenderer, opts: { baked?: bo
   return stage.finish(renderer, KERB_SPEC, opts);
 }
 
-/** Glass front with the lit check-in hall behind it. */
 function front(k: Kit) {
   const { width: W, depth: D, roof: R } = CHECKIN;
-  // The wall is built looking out of the hall, so its openings are mirrored about x = 24.
   k.at(W / 2, 0, D, Math.PI, () => curtainWall(k, W, R, { module: 1.5, transoms: [3, 5.6], openings: DOORS.map((x) => [W / 2 - x - 3, W / 2 - x + 3, 3]), tie: true }));
   for (const x of DOORS) k.at(x, 0, D, 0, () => {
     for (const s of [-1.5, 1.5]) k.at(s, 0, 0, 0, () => slidingDoors(k, 3, 3, 1.3));
@@ -90,27 +83,24 @@ function front(k: Kit) {
 }
 
 function ground(k: Kit) {
-  // Pavement: 60 cm slabs, a dished channel, granite kerb, tactile strips at the crossings.
   k.floor("slab#a8a59d", X0, Z, X1, E - 0.16, 0);
   for (let x = X0; x < X1; x += 0.6) k.box("rubber#77746d", 0.006, 0.0012, E - Z - 0.2, x, -0.0004, (Z + E) / 2 - 0.1, { bevel: 0 });
   for (let z = Z + 0.6; z < E - 0.2; z += 0.6) k.box("rubber#77746d", WIDE, 0.0012, 0.006, MID, -0.0004, z, { bevel: 0 });
   k.box("steel#6d7072", WIDE, 0.008, 0.14, MID, -0.003, Z + 0.55, { bevel: 0.002 });
-  for (const [z, s] of [[E - 0.08, 1], [I0 + 0.08, -1], [I1 - 0.08, 1], [F + 0.08, -1]] as const)
+  for (const z of [E - 0.08, I0 + 0.08, I1 - 0.08, F + 0.08])
     for (let x = X0; x < X1; x += 1) {
       const low = DOORS.some((d) => Math.abs(x + 0.5 - d) < 2.1);
-      k.box("block#b7b4ab", 0.992, low ? 0.03 : 0.17, 0.16, x + 0.5, Y - 0.005, z + s * 0, { bevel: 0.012 });
+      k.box("block#b7b4ab", 0.992, low ? 0.03 : 0.17, 0.16, x + 0.5, Y - 0.005, z, { bevel: 0.012 });
     }
   k.floor("asphalt#4b4b49", X0, E, X1, I0, Y);
   k.floor("asphalt#4b4b49", X0, I1, X1, F, Y);
   k.floor("slab#a8a59d", X0, I0 + 0.16, X1, I1 - 0.16, -0.002);
   k.floor("slab#a09d95", X0, F + 0.16, X1, F + 30, -0.002);
   const paint = (w: number, d: number, x: number, z: number, colour = "#dcdcd6", ry = 0) => k.box(`paint${colour}`, w, 0.003, d, x, Y + 0.0005, z, { bevel: 0, ry });
-  // Drop-off lane line, lane line, edge line, bus lane.
   for (let x = X0; x < X1; x += 2) paint(1, 0.12, x + 0.5, E + LANE);
   for (let x = X0; x < X1; x += 9) paint(3, 0.12, x + 1.5, E + LANE * 2);
   for (const z of [I0 - 0.3, I1 + 0.3]) paint(WIDE, 0.12, MID, z, "#d8a512");
   for (const x of DOORS) {
-    // Zebra on a flat-topped hump, with dropped kerbs and studs for blind walkers.
     for (let z = E + 0.5; z < I0 - 0.3; z += 1) paint(4.2, 0.5, x, z + 0.1);
     for (let z = I1 + 0.5; z < F - 0.3; z += 1) paint(4.2, 0.5, x, z + 0.1);
     for (const [z0, n] of [[E - 0.95, 2], [I0 + 0.25, 1], [I1 - 0.6, 1]] as const) for (let r = 0; r < n; r++) for (let i = 0; i < 10; i++) k.box("paint#d8a512", 0.4, 0.012, 0.34, x - 1.89 + i * 0.42, 0, z0 + r * 0.38 + 0.17, { bevel: 0.004 });
@@ -118,7 +108,6 @@ function ground(k: Kit) {
   }
   for (const [words, x, z, w] of [["TAXI", 58, dropOff, 3], ["BUS", 24, (I1 + F) / 2, 2.6], ["SLOW", 64, E + LANE * 1.5, 3]] as const)
     k.print(plateKey(words, w, 1.5, "#4b4b49", "#dcdcd6"), w, 1.5, x, Y + 0.004, z, { rx: -Math.PI / 2, ry: Math.PI / 2 });
-  // Oil, tyre marks, patches, gum and stains on the slabs, drains.
   for (let i = 0; i < 26; i++) k.stain("stain_oil", 0.6 + (i % 5) * 0.35, 0.6 + (i % 4) * 0.3, X0 + ((i * 37) % 100) * 1.1, dropOff + ((i * 13) % 7 - 3) * 0.16, Y + 0.006, i);
   for (let i = 0; i < 18; i++) for (const s of [-0.75, 0.75]) k.stain("stain_tyre", 0.6, 14, X0 + ((i * 29) % 100) * 1.1, E + LANE * (0.5 + (i % 3)) + s, Y + 0.005, Math.PI / 2);
   for (const [x, z, w, d] of [[3, E + 5.4, 7, 1.6], [31, E + 8.1, 4, 2.1], [52, I1 + 2.2, 8, 1.2]] as const) k.floor("asphalt#3b3b3a", x, z, x + w, z + d, Y + 0.002);
@@ -129,7 +118,6 @@ function ground(k: Kit) {
   wornFloor(k, -6, Z + 0.8, 54, E - 0.5, 91, 1);
 }
 
-/** Steel canopy on raking columns, soffit of white boards with strip lamps and spots over the pavement. */
 function canopy(k: Kit) {
   const z1 = I1 - 0.4;
   k.box("paint#e4e5e1", WIDE, 0.45, z1 - Z + 1.4, MID, C + 0.25, (Z + z1) / 2 + 0.3, { bevel: 0.05 });
@@ -154,7 +142,6 @@ function canopy(k: Kit) {
   for (const x of [4, 24, 44]) domeCamera(k, x, C + 0.2, E - 0.7);
 }
 
-/** Multi-storey car park across the road, with parked cars' shapes left to `traffic`. */
 function carPark(k: Kit) {
   const z0 = F + 7;
   for (let level = 0; level < 4; level++) {
@@ -190,7 +177,6 @@ const board = (name: string, w: number, h: number, words: string, sub: string, i
   } });
 
 function signs(k: Kit) {
-  // Hung across the pavement, read by people walking along it.
   for (const [i, x] of DOORS.entries()) {
     for (const dx of [-5, 5]) for (const s of [-1, 1]) k.at(x + dx, 0, Z + 3.4, (s * Math.PI) / 2, () => {
       if (s > 0) {
@@ -202,7 +188,6 @@ function signs(k: Kit) {
     k.box("paint#15293d", 6.1, 0.62, 0.14, x, 3.06, Z + 0.22, { bevel: 0.01 });
     k.print(board(`over_${i}`, 5.9, 0.54, i ? "Doors 3 and 4" : "Doors 1 and 2", "", "plane"), 5.9, 0.54, x, 3.37, Z + 0.292);
   }
-  // Gantry over the road, read by drivers coming from +x.
   k.box("paint#15293d", 0.2, 1.5, 9.4, 47, 5.4, E + 5.2, { bevel: 0.02 });
   for (const z of [E + 1.4, E + 8.8]) k.cyl("paint#5b6165", 0.05, C - 6.6, 47, 6.8, z, { sides: 12 });
   k.print(drawnKey("gantry", { w: 9.2, h: 1.36, lit: 1.1, pxPerM: 170, draw: (c, w, h) => {
@@ -220,7 +205,6 @@ function signs(k: Kit) {
     c.fillStyle = "#ffffff";
     c.fillRect(w * 0.5, h * 0.12, w * 0.003, h * 0.76);
   } }), 9.2, 1.36, 47.102, 6.15, E + 5.2, { ry: Math.PI / 2 });
-  // No stopping plates on the columns, and a crossing sign at each zebra.
   for (let x = -26; x < X1; x += 20) k.print(drawnKey("no_wait", { w: 0.4, h: 0.6, pxPerM: 700, draw: (c, w, h) => {
     c.fillStyle = "#f2f2ee";
     c.fillRect(0, 0, w, h);
@@ -245,14 +229,12 @@ function furniture(k: Kit) {
   for (const x of [19.6, 28.4]) k.at(x, 0, Z + 0.8, 0, () => planter(k, 3, 0.8, 0.5));
   for (const x of [22, 24.6, 26]) if (x !== 24.6) k.at(x, 0, Z + 1.3, 0, () => beamSeats(k, 3, "#4b5155"));
   k.at(2, 0, Z + 0.7, 0, () => gelStand(k));
-  // Trolley bay: rails with nested trolleys, fee machine.
   k.at(50.5, 0, Z + 1.8, 0, () => {
     for (const s of [-1, 1]) k.pipe("steel", [[s * 0.45, 0.05, 1.8], [s * 0.45, 0.5, 1.8], [s * 0.45, 0.5, -1.2], [s * 0.45, 0.05, -1.2]], 0.02, { bend: 0.08, sides: 12 });
     k.box("paint#e8a81c", 0.5, 1.6, 0.35, -0.95, 0, 1.2, { bevel: 0.02 });
     k.print(plateKey(["TROLLEYS", "FREE"], 0.44, 0.3, "#15293d", "#ffffff"), 0.44, 0.3, -0.95, 1.32, 1.377);
     k.box("rubber#101112", 0.24, 0.12, 0.02, -0.95, 0.85, 1.38, { bevel: 0.006 });
   });
-  // Kerbside bag check: a stand with a scale, tags and a small canopy sign.
   k.at(28.4, 0, E - 2.4, 0, () => {
     k.box("laminate#1d3a5c", 1.9, 1, 0.6, 0, 0.06, 0, { bevel: 0.012 });
     k.box("laminate#dedbd2", 2, 0.04, 0.7, 0, 1.06, 0, { bevel: 0.008 });
@@ -264,7 +246,6 @@ function furniture(k: Kit) {
     k.box("paint#15293d", 2, 0.5, 0.08, 0, 2.4, -0.2, { bevel: 0.008 });
     for (const s of [1, -1]) k.print(board("kerb_check", 1.9, 0.42, "Kerbside bag check", "", "bag"), 1.9, 0.42, 0, 2.65, -0.2 + s * 0.042, { ry: s > 0 ? 0 : Math.PI });
   });
-  // Bus stop on the island: glass shelter, bench, flag.
   k.at(26, 0, (I0 + I1) / 2, 0, () => {
     for (const x of [-2.4, 0, 2.4]) k.box("paint#4b5257", 0.08, 2.5, 0.08, x, 0, -0.7, { bevel: 0.008 });
     for (const x of [-1.2, 1.2]) k.box("glass#d6e8e4", 2.24, 2, 0.012, x, 0.25, -0.7, { bevel: 0 });
@@ -297,7 +278,6 @@ async function luggage(stage: Stage) {
   });
 }
 
-/** Kerb on the driver's right, so every car points to -x. */
 const WEST = -Math.PI / 2;
 
 async function traffic(stage: Stage) {
@@ -318,14 +298,12 @@ async function traffic(stage: Stage) {
   for (const [i, x] of [52, 58.2, 64.4].entries()) put(await taxi(stage, 214 + i * 37), x, dropOff - 0.3);
   put(await policeCar(stage), -13, dropOff - 0.2);
   put(await cityBus(stage), 24, I1 + 1.75);
-  // Cars in the car park: along the front row of the ground and first floors.
   const colours = ["#c9ccce", "#2a2c30", "#5c6266", "#23364d", "#8f1c1c", "#e2e3e0", "#4b5a3c", "#a9b4ba"];
   const kinds: CarKind[] = ["sedan", "suv", "hatchback", "wagon", "compact", "minivan", "pickup", "coupe"];
   for (let i = 0; i < 22; i++) {
     if (i % 5 === 3) continue;
     await parked(kinds[(i * 3) % 8]!, colours[(i * 5) % 8]!, X0 + 8 + (i % 11) * 7.8 + (i % 2) * 2.6, F + 10.2, "", i % 3 ? 0 : Math.PI, i < 11 ? -0.01 : 2.89);
   }
-  // One car and a coach that keep passing in the through lanes.
   const passing = await car("sedan", "#3d4d5c");
   stage.add(passing, "Passing car");
   const coach = await model("bus", 3.05);

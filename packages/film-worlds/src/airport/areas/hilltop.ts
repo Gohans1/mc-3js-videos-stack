@@ -7,7 +7,6 @@ import type { Kit } from "../kit";
 import { model } from "../models";
 import { groundStation, siteTrailer } from "../things/dish";
 
-/** Hilltop ground station: the dish at the origin, trailer to +x, track in from +z, hills falling away all round. The sun sets behind it at -z. */
 export const HILL = { trailer: [8.6, 3.2, -0.5], generator: [5.4, 7.4], fence: 13 } as const;
 
 const MOOD: Record<Daylight, [number, number, number]> = { day: [0.1, 0.1, 0.1], sunset: [0.8, 0.72, 0.62], night: [1, 0.95, 0.88] };
@@ -29,10 +28,8 @@ export const HILLTOP_SPEC: AreaSpec = {
   outside,
 };
 
-/** Smooth noise from -1 to 1. */
 const noise = (x: number, z: number) => fbm(x, z, 2, 17) * 2 - 1;
 
-/** Height of the ground: level by the dish, then slopes, then ridges out to three kilometres. */
 export function hillAt(x: number, z: number) {
   const r = Math.hypot(x, z);
   const near = 0.12 * noise(x * 0.13, z * 0.13) + 0.05 * noise(x * 0.5 + 9, z * 0.5);
@@ -56,7 +53,6 @@ export async function hilltop(renderer: THREE.WebGLRenderer, opts: { baked?: boo
   return stage.finish(renderer, HILLTOP_SPEC, opts);
 }
 
-/** Rings of ground, finer near the middle: turf, then the far hills in the same sheet. */
 function land(k: Kit) {
   const radii = [0, 2, 4, 6, 8, 10, 12, 14, 17, 21, 26, 33, 42, 54, 70, 90, 115, 145, 185, 235, 300, 380, 480, 600, 750, 940, 1170, 1450, 1800, 2200, 2700, 3300];
   const n = 144;
@@ -79,7 +75,6 @@ function land(k: Kit) {
   g.setIndex(index);
   g.computeVertexNormals();
   k.geo("turf#6a6a40", g);
-  // Gravel yard and the track down the hill, laid over the turf.
   const strip = (pts: [number, number][], width: number) => {
     const c = new THREE.CatmullRomCurve3(pts.map(([x, z]) => new THREE.Vector3(x, 0, z)));
     const m = Math.round(c.getLength() / 1.2);
@@ -130,7 +125,6 @@ function generator(k: Kit) {
   k.box("plastic#1c1d1f", 0.36, 0.3, 0.02, 0.8, 1.05, 0.48, { bevel: 0.004 });
 }
 
-/** Lattice mast with whip antennas and a wind vane. */
 function mast(k: Kit) {
   const h = 11;
   const leg = (i: number, y: number) => {
@@ -152,7 +146,6 @@ function mast(k: Kit) {
   k.lathe("glow5#ff2a1c", [[0, 0.14], [0.05, 0.12], [0.06, 0]], 0, h, 0, { sides: 16 });
 }
 
-/** Chain-link fence with barbed strands, open at the track. */
 function fence(k: Kit) {
   const n = 28;
   const at = (i: number) => {
@@ -171,7 +164,6 @@ function fence(k: Kit) {
     const [dx, dz] = [x1 - x, z1 - z];
     for (const h of [0.08, 1.2, 2.3]) k.pipe("steel#8d9190", [[x, y + h, z], [x1, y1 + h, z1]], h === 1.2 ? 0.004 : 0.014, { sides: 6 });
     for (const f of [1.008, 1.018]) k.pipe("steel#6f7375", [[x * f, y + 2.4 + (f - 1) * 12, z * f], [x1 * f, y1 + 2.4 + (f - 1) * 12, z1 * f]], 0.004, { sides: 5 });
-    // Diamond mesh as real wire: two sets of slanting strands per bay.
     const l = Math.hypot(dx, dz);
     const step = 0.09;
     for (const s of [-1, 1]) for (let u = -2.2; u < l + 2.2; u += step) {
@@ -191,7 +183,6 @@ function fence(k: Kit) {
 
 function clutter(k: Kit) {
   const random = mulberry32(5);
-  // Cable trench covers from dish to trailer, drums, cones of spare conduit, stones.
   for (let i = 0; i < 9; i++) k.box("concrete#918d82", 0.62, 0.06, 0.4, 2.2 + i * 0.43, 0.02, 1.4 + i * 0.12, { ry: -0.27, bevel: 0.008 });
   k.at(4.6, 0, -3.4, 0.5, () => {
     for (const s of [-1, 1]) k.cyl("timber#9b8566", 0.55, 0.05, 0, 0.55, s * 0.32, { axis: "z", sides: 40 });
@@ -215,7 +206,6 @@ function clutter(k: Kit) {
   }
 }
 
-/** Low scrub in drifts over the slopes, from the fence out to a kilometre and a half: far too small there to need leaves. */
 function scrub(stage: Stage) {
   const random = mulberry32(31);
   const bush = new THREE.IcosahedronGeometry(1, 3);

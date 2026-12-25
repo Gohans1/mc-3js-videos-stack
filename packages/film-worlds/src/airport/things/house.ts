@@ -2,20 +2,17 @@ import * as THREE from "three";
 
 import type { Kit, Mat, V3 } from "../kit";
 
-/** Two-storey timber house. Its front faces -z at z = 0, the garage wing stands forward on the -x side, the porch on the +x side. */
 export const HOUSE = { x0: -5.5, x1: 5.5, depth: 8, wall: 5.5, wing: { x1: -1, z0: -1.6 }, floor: 0.45, pitch: 0.6 } as const;
 
 export interface HouseOptions {
   siding?: string;
   trim?: string;
   door?: string;
-  /** Which of the windows have a light on behind them, by index: 0-1 over the garage, 2-3 upstairs, 4-5 downstairs. */
   lit?: readonly number[];
 }
 
 type Hole = { u0: number; u1: number; v0: number; v1: number };
 
-/** Overlapping boards on a wall `length` long that stands on z = 0 and faces +z; `gable` is the rise above `h` at its middle. */
 function boards(k: Kit, mat: Mat, length: number, h: number, holes: readonly Hole[] = [], gable = 0) {
   const row = 0.13;
   for (let y = 0; y < h + gable - 0.05; y += row) {
@@ -29,7 +26,6 @@ function boards(k: Kit, mat: Mat, length: number, h: number, holes: readonly Hol
   }
 }
 
-/** A sloping slab through four corners given anticlockwise seen from above; its underside is `thick` lower. */
 function slope(k: Kit, mat: Mat, corners: readonly [V3, V3, V3, V3], thick = 0.1, under: Mat = "paint#d8d5ca") {
   const p = corners.map((c) => new THREE.Vector3(...c));
   const u = p[1]!.clone().sub(p[0]!).normalize();
@@ -49,7 +45,6 @@ function slope(k: Kit, mat: Mat, corners: readonly [V3, V3, V3, V3], thick = 0.1
   for (let i = 0; i < 4; i++) face([low[i]!, low[(i + 1) % 4]!, p[(i + 1) % 4]!, p[i]!], under);
 }
 
-/** Sash window in its trim on a wall facing +z, foot at the origin's height. */
 function sash(k: Kit, w: number, h: number, lit: boolean, trim: Mat) {
   for (const s of [-1, 1]) k.box(trim, 0.1, h + 0.1, 0.045, s * (w / 2 + 0.05), -0.02, 0.035, { bevel: 0.006 });
   k.box(trim, w + 0.28, 0.14, 0.055, 0, h, 0.038, { bevel: 0.008 });
@@ -59,12 +54,10 @@ function sash(k: Kit, w: number, h: number, lit: boolean, trim: Mat) {
     for (const v of [0, h / 2 - 0.03]) k.box(trim, w - 0.1, 0.05, 0.035, 0, y + v, z, { bevel: 0.004 });
     k.box("glass#c9d8d8", w - 0.1, h / 2 - 0.05, 0.005, 0, y + 0.04, z, { bevel: 0 });
   }
-  // Drapes either side of a room that is lit or dark.
   k.box(lit ? "mood2.6#ffcf8f" : "paint#22252a", w + 0.1, h, 0.01, 0, 0, -0.42, { bevel: 0 });
   for (const s of [-1, 1]) for (let i = 0; i < 5; i++) k.cyl(`fabric${lit ? "#c9b48c" : "#a9a69c"}`, 0.032, h, s * (w / 2 - 0.03 - i * 0.05), 0, -0.12 - (i % 2) * 0.03, { sides: 10, bevel: 0 });
 }
 
-/** Panelled front door with a lit fanlight, its bell and handle, facing +z. */
 function frontDoor(k: Kit, colour: string, trim: Mat) {
   const [w, h] = [0.95, 2.1];
   for (const s of [-1, 1]) k.box(trim, 0.13, h + 0.42, 0.06, s * (w / 2 + 0.065), 0, 0.03, { bevel: 0.008 });
@@ -100,7 +93,6 @@ export function house(k: Kit, opts: HouseOptions = {}) {
   const siding = `paint${opts.siding ?? "#c9cdc6"}`;
   const trim = `gloss${opts.trim ?? "#e6e4db"}`;
   const lit = new Set(opts.lit ?? [3, 4]);
-  // Foundation in brick, a step proud of the boards.
   k.box("brick", x1 - x0 + 0.06, floor, D + 0.06, 0, 0, D / 2, { bevel: 0 });
   k.box("brick", wing.x1 - x0 + 0.06, floor, -wing.z0 + 0.1, (x0 + wing.x1) / 2, 0, wing.z0 / 2 - 0.02, { bevel: 0 });
   const top = H - floor;
@@ -109,7 +101,6 @@ export function house(k: Kit, opts: HouseOptions = {}) {
     k.wall("paint#8c8a82", ax, az, bx, bz, floor, top, 0.1, holes);
     k.at(ax, floor, az, -Math.atan2(bz - az, bx - ax), () => k.at(0, 0, 0.05, 0, () => boards(k, siding, l, top, holes, gable)));
   };
-  // Walls run with their outside on the left, so each one's own +z looks out.
   const upper = 3.05;
   const front: Hole[] = [
     { u0: 0.75, u1: 1.75, v0: upper, v1: upper + 1.4 },
@@ -144,11 +135,9 @@ export function house(k: Kit, opts: HouseOptions = {}) {
   k.at(mid, 0.06, wing.z0 + 0.02, Math.PI, () => garageDoor(k, garage.w, garage.h));
   for (const s of [-1, 1]) k.box(trim, 0.13, garage.h + 0.06, 0.07, mid + s * (garage.w / 2 + 0.06), 0.06, wing.z0 - 0.06, { bevel: 0.008 });
   k.box(trim, garage.w + 0.38, 0.18, 0.08, mid, garage.h + 0.06, wing.z0 - 0.065, { bevel: 0.01 });
-  // Corner boards and a band between the storeys.
   for (const [x, z] of [[x0, wing.z0], [wing.x1, wing.z0], [x1, 0], [x0, D], [x1, D]] as const) k.box(trim, 0.17, top + 0.02, 0.17, x, floor, z, { bevel: 0.006 });
   k.box(trim, wing.x1 - x0, 0.16, 0.05, mid, floor + 2.75, wing.z0 - 0.075, { bevel: 0.006 });
 
-  // Main roof with its ridge along x, then the wing's with the ridge along z running into it.
   const over = 0.42;
   const rise = (D / 2) * pitch;
   const edge = H - over * pitch;
@@ -163,13 +152,11 @@ export function house(k: Kit, opts: HouseOptions = {}) {
     const e = mid + s * (half + over);
     const quad: [V3, V3, V3, V3] = [[e, H - over * wp, wing.z0 - over], [e, H - over * wp, 0.2], [mid, wr, back], [mid, wr, wing.z0 - over]];
     slope(k, roof, s > 0 ? [quad[1], quad[0], quad[3], quad[2]] : quad);
-    // Barge boards along the gable.
     const l = Math.hypot(half + over, (half + over) * wp);
     k.with(new THREE.Matrix4().makeRotationZ(-s * Math.atan(wp)).setPosition(mid + (s * (half + over)) / 2, wr - ((half + over) * wp) / 2, wing.z0 - over - 0.02), () => k.box(trim, l, 0.2, 0.035, 0, -0.17, 0, { bevel: 0.006 }));
   }
   for (const [z, y0] of [[-over, edge], [D + over, edge]] as const) {
     k.box(trim, x1 - x0 + 2 * over, 0.17, 0.03, 0, y0 - 0.16, z, { bevel: 0.005 });
-    // Gutter and its pipes.
     k.box("gloss#dcd9cf", x1 - x0 + 2 * over, 0.1, 0.11, 0, y0 - 0.11, z + Math.sign(z - D / 2) * 0.07, { bevel: 0.03 });
   }
   k.pipe("gloss#dcd9cf", [[x1 + 0.12, edge - 0.08, -over - 0.05], [x1 + 0.12, edge - 0.5, -0.12], [x1 + 0.12, 0.2, -0.12], [x1 + 0.12, 0.08, -0.4]], 0.04, { bend: 0.1, sides: 14 });
@@ -179,18 +166,16 @@ export function house(k: Kit, opts: HouseOptions = {}) {
       k.with(new THREE.Matrix4().makeRotationY(Math.PI / 2).multiply(new THREE.Matrix4().makeRotationZ(-s * Math.atan(pitch))).setPosition(end * (over + 0.02), H + rise - ((D / 2 + over) * pitch) / 2, D / 2 - (s * (D / 2 + over)) / 2), () => k.box(trim, l, 0.2, 0.035, 0, -0.17, 0, { bevel: 0.006 }));
     }
   });
-  // Chimney, vents.
   k.box("brick", 0.75, 2.6, 0.62, 3.1, H + 0.9, D / 2 + 1.1, { bevel: 0.006 });
   k.box("concrete", 0.87, 0.08, 0.74, 3.1, H + 3.5, D / 2 + 1.1, { bevel: 0.015 });
   k.cyl("brick#9a5a40", 0.12, 0.3, 3.1, H + 3.56, D / 2 + 1.1, { r2: 0.1, sides: 20 });
   k.cyl("alu", 0.05, 0.4, -2, H + 1.9, 3.4, { sides: 14 });
 
-  // Porch: deck, steps, posts, rail, its own low roof, a lantern by the door.
   const [px0, px1, pz] = [wing.x1 + 0.06, x1, -1.9];
   for (let i = 0; i * 0.14 < -pz; i++) k.box("paint#7d817e", px1 - px0, 0.03, 0.134, (px0 + px1) / 2, floor - 0.09, -0.07 - i * 0.14, { bevel: 0.003 });
   k.box("brick", px1 - px0, floor - 0.1, 0.2, (px0 + px1) / 2, 0, pz + 0.12, { bevel: 0 });
   const doorX = x1 - 4.6;
-  for (let i = 0; i < 2; i++) k.box("concrete#a19d93", 1.7, 0.18 - i * 0.0, 0.34, doorX, i * 0.17 - 0.02, pz - 0.5 + i * 0.32, { bevel: 0.012 });
+  for (let i = 0; i < 2; i++) k.box("concrete#a19d93", 1.7, 0.18, 0.34, doorX, i * 0.17 - 0.02, pz - 0.5 + i * 0.32, { bevel: 0.012 });
   const posts = [px0 + 0.1, doorX + 0.95, 3.6, px1 - 0.1];
   for (const x of posts) {
     k.box(trim, 0.13, 2.45, 0.13, x, floor - 0.06, pz + 0.1, { bevel: 0.01 });

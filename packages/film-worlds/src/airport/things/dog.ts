@@ -4,7 +4,6 @@ import { Kit } from "../kit";
 import { loadMaterials } from "../materials";
 import { model } from "../models";
 
-/** Walk of a 62 cm shepherd: ground covered by one full stride, share of it each paw is down, order of the paws. */
 const [STRIDE, DOWN] = [0.86, 0.64];
 const LEGS = [
   { bones: ["L_Thigh", "L_Calf", "L_Foot"], at: 0, lift: 0.05 },
@@ -18,20 +17,15 @@ const turn = (a: THREE.Vector3, b: THREE.Vector3) => Math.atan2(a.y * b.z - a.z 
 
 export interface Dog {
   object: THREE.Object3D;
-  /** The harness ring the leash clips to. */
   ring: THREE.Object3D;
-  /** `walked`: metres covered, so that paws stay planted while the object moves along its +z; null stands still. `sniff` 0 to 1 lowers the nose. */
   pose: (t: number, walked: number | null, sniff?: number) => void;
 }
 
-/** Where the harness goes round the chest, metres ahead of the middle. */
 const BAND = 0.17;
 
-/** Working dog in a harness, standing on y = 0, nose to +z. */
 export async function workingDog(): Promise<Dog> {
   const object = await model("dog", 0.8);
   const k = new Kit();
-  // Harness: a band round the chest behind the elbows, measured on the body, and a small saddle with the leash ring.
   object.updateMatrixWorld(true);
   const trunk = new THREE.Box3();
   const v = new THREE.Vector3();
@@ -65,7 +59,6 @@ export async function workingDog(): Promise<Dog> {
   const rest = bones.map((b) => ({ b, q: b.quaternion.clone(), p: b.position.clone() }));
   const inverse = new THREE.Matrix4();
   const here = (o: THREE.Object3D) => o.getWorldPosition(new THREE.Vector3()).applyMatrix4(inverse);
-  /** Turns a bone about the dog's own left-right axis. */
   const pitch = (o: THREE.Object3D, angle: number, axis = ACROSS) => {
     const parent = o.parent!.getWorldQuaternion(new THREE.Quaternion());
     const world = object.getWorldQuaternion(new THREE.Quaternion());

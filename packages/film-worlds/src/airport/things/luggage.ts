@@ -6,13 +6,11 @@ import { creaseNormals, type Kit, type Mat, roundRect } from "../kit";
 
 export interface BagSpec {
   kind: "hard" | "soft" | "duffel" | "backpack" | "box";
-  /** Width, height, depth standing up, wheels included. */
   size: readonly [number, number, number];
   colour: string;
   trim?: string;
   ribs?: "vertical" | "horizontal" | "plain";
   tag?: boolean;
-  /** Trolley handle pulled out, in metres. */
   handle?: number;
   padlock?: boolean;
   seed?: number;
@@ -22,7 +20,6 @@ const CABIN = [0.38, 0.55, 0.21] as const;
 const MEDIUM = [0.45, 0.67, 0.27] as const;
 const LARGE = [0.51, 0.77, 0.31] as const;
 
-/** A believable mix for belts, carts and queues: mostly dark cases, some colour. */
 export const BAGS: readonly BagSpec[] = [
   { kind: "hard", size: MEDIUM, colour: "#23262b", ribs: "vertical" },
   { kind: "soft", size: LARGE, colour: "#1f2a3f" },
@@ -40,7 +37,6 @@ export const BAGS: readonly BagSpec[] = [
   { kind: "duffel", size: [0.7, 0.34, 0.34], colour: "#1c1e22" },
 ];
 
-/** A closed rounded box as a fine grid, so ribs and dents are real relief. `push` moves a surface point outwards in metres. */
 export function shellGeometry(w: number, h: number, d: number, r: number, push: (x: number, y: number, face: number) => number, cells: readonly [number, number, number], from = -1) {
   const g = new THREE.BoxGeometry(2, 2, 2, ...cells);
   const p = g.getAttribute("position");
@@ -50,7 +46,6 @@ export function shellGeometry(w: number, h: number, d: number, r: number, push: 
   const inner = new THREE.Vector3();
   const n = new THREE.Vector3();
   const ease = (t: number, half: number) => {
-    // Puts more of the grid on the rounded edge.
     const flat = 1 - r / half;
     const s = Math.sign(t);
     const a = Math.abs(t);
@@ -110,7 +105,6 @@ function carryHandle(k: Kit, mat: Mat, length: number, matrix: THREE.Matrix4) {
   });
 }
 
-/** Paper routing tag looped through a handle, hanging down the front. */
 export function bagTag(k: Kit, x: number, y: number, z: number, seed: number) {
   const random = mulberry32(seed);
   const lean = (random() - 0.5) * 0.5;
@@ -121,7 +115,6 @@ export function bagTag(k: Kit, x: number, y: number, z: number, seed: number) {
   });
 }
 
-/** The red combination padlock of the story, hanging from (0, 0, 0), about 5 cm tall. */
 export function padlock(k: Kit, colour = "#b3161a", open = false) {
   const lift = open ? 0.012 : 0;
   k.pipe("chrome", [[-0.0095, -0.018, 0], [-0.0095, 0.004 + lift, 0], [0.0095, 0.004 + lift, 0], [0.0095, open ? -0.004 : -0.018, 0]], 0.0022, { bend: 0.0094, sides: 12 });
@@ -250,7 +243,6 @@ function zipLine(k: Kit, w: number, h: number, trim: string) {
   for (const s of [-1, 1]) k.box("chrome", 0.004, 0.028, 0.008, w / 2 + 0.006, 0.1 + s * 0.012, 0.004, { bevel: 0.0015, rx: s * 0.3 });
 }
 
-/** A bag lying on its back with its wheels towards +x, the way bags ride belts. Its underside is at y = 0. */
 export function lyingBag(k: Kit, spec: BagSpec) {
   if (spec.kind === "duffel" || spec.kind === "box") return bag(k, spec);
   const [, h, d] = spec.size;
@@ -273,10 +265,6 @@ function shoe(k: Kit, colour: string) {
   k.box("rubber#e4e2db", 0.29, 0.024, 0.098, 0.005, 0, 0, { bevel: 0.01 });
 }
 
-/**
- * A hard case lying open on its back, packed, the hinge along its -z side. Its lid is the group "Case lid" inside it:
- * rotation.x 0 is shut, -1.9 leans back open, -Math.PI lies flat beside it.
- */
 export function openCase(stage: Stage, spec: BagSpec, at: readonly [number, number, number], ry = 0, open = 1.9, contents = true) {
   const [w, full, d] = spec.size;
   const h = full - 0.05;
@@ -301,7 +289,6 @@ export function openCase(stage: Stage, spec: BagSpec, at: readonly [number, numb
   const lid = stage.piece("Case lid", (k) => {
     k.with(new THREE.Matrix4().makeRotationX(Math.PI).setPosition(0, d / 2, w / 2), () => {
       half(k);
-      // Zipped divider over the lid's own packing, a little slack.
       const cover = shellGeometry(h - 0.05, w - 0.05, 0.03, 0.012, (px, py) => 0.004 * Math.sin(px * 16) * Math.sin(py * 13), [30, 24, 3]);
       k.geo("fabric#4e4b45", cover, new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition(0, d / 2 - 0.036, 0));
       k.pipe("steel#8d9295", roundRect(h - 0.075, w - 0.075, 0.04).getPoints(8).map((p) => [p.x, d / 2 - 0.02, p.y] as const), 0.0022, { closed: true, bend: 0.004, sides: 6 });
@@ -314,7 +301,6 @@ export function openCase(stage: Stage, spec: BagSpec, at: readonly [number, numb
   return base;
 }
 
-/** What a traveller packs: folded shirts, trousers, shoes, a wash bag, a book, straps over the lot. */
 function pack(base: Kit, w: number, h: number, y: number) {
   base.at(-h * 0.27, y, -w * 0.19, 0.03, () => {
     for (const [i, c] of ["#31465f", "#c9c4b6", "#7c2f2b", "#2c2e31"].entries()) base.at(0.004 * i, i * 0.034, 0, i * 0.03, () => folded(base, c, 0.25, 0.034, w * 0.42, i));
@@ -337,7 +323,6 @@ function pack(base: Kit, w: number, h: number, y: number) {
   base.box("plastic#17181a", 0.045, 0.012, 0.045, 0, 0.148, 0, { bevel: 0.006 });
 }
 
-/** Drops the flat back (z = 0) of a half shell so the case is hollow. */
 function withoutFace(g: THREE.BufferGeometry) {
   const flat = g.toNonIndexed();
   const p = flat.getAttribute("position");

@@ -7,7 +7,6 @@ type At = { x: number; y: number; z: number; ry?: number; rx?: number };
 
 const FONT = '"Helvetica Neue", Arial, sans-serif';
 
-/** A printed or lit panel facing +z before it is turned; (x, y, z) is its centre. */
 export function panel(w: number, h: number, draw: Draw, at: At, opts: { lit?: number; pxPerM?: number; roughness?: number; clear?: boolean } = {}) {
   const map = createCanvasTexture(w, h, (c, pw, ph) => draw(c as unknown as Pen, pw, ph), { pxPerM: opts.pxPerM ?? 700, maxPx: 2048 });
   const material = opts.lit
@@ -23,7 +22,6 @@ export function panel(w: number, h: number, draw: Draw, at: At, opts: { lit?: nu
   return mesh;
 }
 
-/** A screen whose picture is drawn again whenever `key(t)` changes, so any frame can be asked for in any order. */
 export function screen(w: number, h: number, draw: (c: Pen, w: number, h: number, t: number) => void, at: At, opts: { lit?: number; pxPerM?: number; key?: (t: number) => number } = {}) {
   const mesh = panel(w, h, (c, pw, ph) => draw(c, pw, ph, 0), at, { lit: opts.lit ?? 1.1, pxPerM: opts.pxPerM ?? 1600 });
   const map = (mesh.material as THREE.MeshBasicMaterial).map as THREE.CanvasTexture;
@@ -40,7 +38,6 @@ export function screen(w: number, h: number, draw: (c: Pen, w: number, h: number
 }
 
 let rewording: Readonly<Record<string, string>> = {};
-/** From now on every sign, screen and label whose whole line is a key here is drawn with the words given for it. */
 export function reword(words: Readonly<Record<string, string>>) {
   rewording = words;
 }
@@ -55,7 +52,6 @@ export function text(c: Pen, line: string, x: number, y: number, size: number, o
   else c.fillText(words, x, y);
 }
 
-/** Pictograms drawn from plain shapes, in a square of side `s` centred on (x, y). */
 export const pictogram: Record<string, (c: Pen, x: number, y: number, s: number, colour: string) => void> = {
   bottle(c, x, y, s, colour) {
     c.fillStyle = colour;

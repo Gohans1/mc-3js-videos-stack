@@ -9,7 +9,6 @@ import { paperCup, wasteBin, wornFloor } from "../things/clutter";
 import { papers, tileCeiling } from "../things/office";
 import { taskChair } from "../things/security";
 
-/** Airport police interview room, 4.2 x 3.4 m, no window: table, recorder, camera, one-way glass in the +x wall, door in the +z wall. */
 export const INTERVIEW = { width: 4.2, depth: 3.4, height: 2.55, table: [1.15, 1.5] } as const;
 
 export const INTERVIEW_SPEC: AreaSpec = {
@@ -56,14 +55,12 @@ function shell(k: Kit) {
   k.box("wall#c9cbc6", 0.1, H, D, -0.05, 0, D / 2, { bevel: 0 });
   k.wall("wall#c9cbc6", W + 0.05, 0, W + 0.05, D, 0, H, 0.1, [{ u0: 0.8, u1: 2.6, v0: 1.05, v1: 2 }]);
   k.wall("wall#c9cbc6", 0, D + 0.05, W, D + 0.05, 0, H, 0.1, [{ u0: 2.75, u1: 3.75, v0: 0, v1: 2.12 }]);
-  // Fabric sound panels round the table, a timber rail below them, skirting.
   for (const z of [0.6, 1.7, 2.8]) k.box("fabric#59656c", 0.035, 1.15, 1.06, 0.018, 0.98, z, { bevel: 0.008 });
   for (const x of [0.62, 1.72, 2.82]) k.box("fabric#59656c", 1.06, 1.15, 0.035, x, 0.98, 0.018, { bevel: 0.008 });
   k.box("wood#8d6f4c", W, 0.09, 0.02, W / 2, 0.82, 0.01, { bevel: 0.004 });
   k.box("wood#8d6f4c", 0.02, 0.09, D, 0.01, 0.82, D / 2, { bevel: 0.004 });
   skirting(k, "rubber#3a3e42", 0, 0.012, W, 0.012, 0.1);
   skirting(k, "rubber#3a3e42", 0.012, 0, 0.012, D, 0.1);
-  // One-way mirror in a deep frame.
   k.box("chrome#9aa3a6", 0.012, 0.93, 1.78, W + 0.03, 1.06, 1.7, { bevel: 0 });
   for (const y of [1.02, 1.98]) k.box("alu#8b9093", 0.04, 0.045, 1.88, W - 0.01, y, 1.7, { bevel: 0.004 });
   for (const z of [0.78, 2.62]) k.box("alu#8b9093", 0.04, 1, 0.045, W - 0.01, 1.02, z, { bevel: 0.004 });
@@ -80,7 +77,6 @@ function shell(k: Kit) {
   } }), 0.3, 0.42, 3.65, 1.55, 0.0015);
 }
 
-/** Recorder on a wall shelf beside the table with its running clock, and a camera in the corner. */
 function recorder(stage: Stage) {
   const k = stage.kit;
   k.box("laminate#d6d3ca", 0.26, 0.025, 0.46, 0.15, 0.93, TZ, { bevel: 0.004 });
@@ -114,7 +110,6 @@ function table(k: Kit) {
   for (const s of [-1, 1]) k.box("steel#6d7174", 1.32, 0.05, 0.02, 0, 0.66, s * 0.33, { bevel: 0.003 });
 }
 
-/** Stacking chair, bent tube with padded seat and back, seat 0.48 m high; the sitter faces +z. */
 export function plainChair(k: Kit, colour = "#34455a") {
   for (const s of [-1, 1]) {
     k.pipe("steel#7f8487", [[s * 0.21, 0, 0.2], [s * 0.21, 0.44, 0.18], [s * 0.2, 0.44, -0.19], [s * 0.19, 0.84, -0.27]], 0.0115, { bend: 0.05, sides: 12 });

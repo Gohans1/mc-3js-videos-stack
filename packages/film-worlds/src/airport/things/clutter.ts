@@ -6,12 +6,10 @@ import { drawnKey } from "../prints";
 import { pictogram, text } from "../signs";
 import { shellGeometry } from "./luggage";
 
-/** What people leave about where they work. Every thing stands on y = 0 at the origin, its front to +z. */
 
 const FLAT = new THREE.Matrix4().makeRotationX(-Math.PI / 2);
 const flat = (y = 0) => FLAT.clone().setPosition(0, y, 0);
 
-/** A4 notices printed in the office and taped up, a corner lifting. */
 const NOTICES: Record<string, readonly [string, string, readonly string[]]> = {
   tray: ["#1f5f9f", "ONE ITEM PER TRAY", ["Laptops flat, nothing on top.", "Coats and belts in the next tray."]],
   fault: ["#b3221c", "DO NOT ADJUST", ["Belt speed set by engineering.", "Report faults on ext. 4417."]],
@@ -22,7 +20,7 @@ const NOTICES: Record<string, readonly [string, string, readonly string[]]> = {
   animals: ["#2f7a4f", "FOOD AND ANIMALS", ["Meat, plants, seeds and live animals", "must be shown to a customs officer."]],
   keys: ["#b3221c", "KEYS OUT, ENGINE OFF", ["Chock both sides.", "Horn at every doorway."]],
 };
-export function notice(k: Kit, name: keyof typeof NOTICES & string, x: number, y: number, z: number, opts: { ry?: number; tilt?: number; scale?: number } = {}) {
+export function notice(k: Kit, name: keyof typeof NOTICES, x: number, y: number, z: number, opts: { ry?: number; tilt?: number; scale?: number } = {}) {
   const [colour, title, lines] = NOTICES[name]!;
   const [w, h] = [0.21 * (opts.scale ?? 1), 0.297 * (opts.scale ?? 1)];
   const key = drawnKey(`notice_${name}`, { w: 0.21, h: 0.297, pxPerM: 1500, roughness: 0.6, draw: (c, pw, ph) => {
@@ -44,7 +42,6 @@ export function notice(k: Kit, name: keyof typeof NOTICES & string, x: number, y
   });
 }
 
-/** Moulded stool people sit on to take their shoes off. */
 export function stepStool(k: Kit, colour = "#2553a4") {
   const m = `plastic${colour}`;
   k.extrude(m, roundRect(0.4, 0.28, 0.05), 0.02, { bevel: 0.008, matrix: flat(0.2) });
@@ -55,7 +52,6 @@ export function stepStool(k: Kit, colour = "#2553a4") {
   for (let i = 0; i < 5; i++) k.box("rubber#23262a", 0.3, 0.003, 0.02, 0, 0.227, -0.08 + i * 0.04, { bevel: 0.001 });
 }
 
-/** Black ribbed mat for people who stand all day. */
 export function standMat(k: Kit, w: number, d: number) {
   k.box("mat#26282a", w, 0.012, d, 0, 0, 0, { bevel: 0.005 });
   for (const s of [-1, 1]) k.box("rubber#c7a013", w, 0.0126, 0.05, 0, 0, s * (d / 2 - 0.03), { bevel: 0.004 });
@@ -75,7 +71,6 @@ export function sprayBottle(k: Kit, colour = "#3f8f5a") {
   k.box("plastic#23262a", 0.012, 0.05, 0.012, 0, 0.13, 0.036, { rx: 0.35, bevel: 0.003 });
 }
 
-/** Paper cup with a lid; `spent` lies on its side. */
 export function paperCup(k: Kit, spent = false) {
   k.with(spent ? new THREE.Matrix4().makeRotationZ(1.51).setPosition(0.06, 0.036, 0) : new THREE.Matrix4(), () => {
     k.lathe("paint#e7e2d6", [[0, 0.003], [0.028, 0.002], [0.029, 0], [0.041, 0.108], [0.043, 0.11]], 0, 0, 0, { sides: 32 });
@@ -93,7 +88,6 @@ export function clipboard(k: Kit, seed = 1) {
   k.cyl("plastic#1f3f8f", 0.004, 0.14, 0.03, 0.0112, 0.05, { axis: "x", sides: 12 });
 }
 
-/** Hand-held radio lying on its back. */
 export function radio(k: Kit) {
   k.box("plastic#17191b", 0.056, 0.034, 0.12, 0, 0, 0, { bevel: 0.006 });
   k.cyl("rubber#111213", 0.007, 0.13, -0.016, 0.017, -0.125, { axis: "z", sides: 14 });
@@ -102,13 +96,11 @@ export function radio(k: Kit) {
   for (let i = 0; i < 6; i++) k.box("rubber#0a0b0c", 0.036, 0.001, 0.003, 0, 0.034, 0.012 + i * 0.007, { bevel: 0 });
 }
 
-/** Closed laptop. */
 export function laptop(k: Kit, colour = "#9da1a4") {
   k.box(`alu${colour}`, 0.32, 0.008, 0.22, 0, 0.001, 0, { bevel: 0.0025 });
   k.box(`alu${colour}`, 0.32, 0.007, 0.22, 0, 0.0095, 0, { bevel: 0.0025 });
 }
 
-/** A pair of shoes, toes to +z. */
 export function shoes(k: Kit, colour = "#2b211b") {
   for (const s of [-1, 1])
     k.with(new THREE.Matrix4().makeRotationY(s * 0.12 + 0.05).setPosition(s * 0.055, 0, s * 0.012), () => {
@@ -128,7 +120,6 @@ export function shoes(k: Kit, colour = "#2b211b") {
     });
 }
 
-/** Leather belt rolled up with its buckle outside. */
 export function rolledBelt(k: Kit, colour = "#3a281b") {
   const turns: V3[] = Array.from({ length: 66 }, (_, i) => {
     const [a, r] = [i * 0.36, 0.014 + i * 0.00052];
@@ -138,7 +129,6 @@ export function rolledBelt(k: Kit, colour = "#3a281b") {
   k.box("steel#b7a067", 0.05, 0.04, 0.004, 0.03, 0, 0.05, { ry: 0.5, bevel: 0.002 });
 }
 
-/** Clear zip bag of small bottles and tubes. */
 export function liquidsBag(k: Kit) {
   for (const [x, z, r, l, c] of [[-0.05, -0.02, 0.014, 0.09, "#d8d2c0"], [-0.02, 0.03, 0.012, 0.1, "#3c78a8"], [0.03, -0.01, 0.016, 0.08, "#e7e4dc"], [0.055, 0.035, 0.011, 0.07, "#b04a6a"]] as const) {
     k.cyl(`plastic${c}`, r, l, x, r + 0.003, z, { axis: "z", sides: 20, bevel: 0.002 });
@@ -148,7 +138,6 @@ export function liquidsBag(k: Kit) {
   k.box("plastic#2f6ea3", 0.19, 0.004, 0.006, 0, 0.022, -0.094, { bevel: 0.001 });
 }
 
-/** A coat or jacket dropped in a heap. */
 export function heapedCoat(k: Kit, colour = "#38424c", seed = 1, w = 0.42, d = 0.3) {
   const g = shellGeometry(w, 0.11, d, 0.045, () => 0, [26, 6, 20]);
   const p = g.getAttribute("position");
@@ -163,7 +152,6 @@ export function heapedCoat(k: Kit, colour = "#38424c", seed = 1, w = 0.42, d = 0
   k.geo(`fabric${colour}`, g, new THREE.Matrix4().setPosition(0, 0.055, 0));
 }
 
-/** Waste bin with its bag folded over the rim. */
 export function wasteBin(k: Kit, full = true) {
   k.lathe("plastic#4d5458", [[0, 0.01], [0.13, 0.01], [0.135, 0.02], [0.165, 0.55], [0.172, 0.56], [0.162, 0.56], [0.13, 0.05]], 0, 0, 0, { sides: 40 });
   const g = new THREE.CylinderGeometry(0.176, 0.171, 0.13, 60, 5, true);
@@ -189,7 +177,6 @@ export function wasteBin(k: Kit, full = true) {
   k.at(-0.02, 0.555, 0.02, 0.6, () => paperCup(k, true));
 }
 
-/** Post with a round base holding a small sign, as "Please wait here". */
 export function signPost(k: Kit, words: readonly string[], colour = "#1d2730", y = 1.15) {
   k.lathe("plastic#1f2225", [[0, 0.03], [0.03, 0.03], [0.05, 0.022], [0.17, 0.014], [0.175, 0]], 0, 0, 0, { sides: 40 });
   k.cyl("alu#b4b8ba", 0.017, y, 0, 0.02, 0, { sides: 20 });
@@ -201,7 +188,6 @@ export function signPost(k: Kit, words: readonly string[], colour = "#1d2730", y
   } }), 0.4, 0.28, 0, y + 0.1, 0.0205);
 }
 
-/** Hand gel dispenser on its stand. */
 export function gelStand(k: Kit) {
   k.box("steel#a9adaf", 0.3, 0.008, 0.3, 0, 0, 0, { bevel: 0.003 });
   k.box("alu#b4b8ba", 0.05, 1.35, 0.03, 0, 0.008, -0.05, { bevel: 0.004 });
@@ -216,7 +202,6 @@ export function gelStand(k: Kit) {
   } }), 0.21, 0.2, 0, 1.36, -0.03);
 }
 
-/** What one passenger puts into one tray; `kind` picks the owner. Origin on the tray's floor, tray along z. */
 export function trayLoad(k: Kit, kind: number) {
   if (kind === 0) {
     k.at(-0.02, 0, 0.1, 0.06, () => laptop(k));
@@ -236,7 +221,6 @@ export function trayLoad(k: Kit, kind: number) {
   }
 }
 
-/** Rubber wheel marks, scuffs and tracked-in dirt over an area of hard floor. */
 export function wornFloor(k: Kit, x0: number, z0: number, x1: number, z1: number, seed: number, amount = 1) {
   const random = mulberry32(seed);
   const n = Math.round(((x1 - x0) * (z1 - z0) * amount) / 5);

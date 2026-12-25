@@ -8,11 +8,9 @@ const rand = (n: number) => {
   return x - Math.floor(x);
 };
 
-/** Belt or roller surface height of the whole lane, from the makers' data sheets for cabin-bag lanes. */
 export const LANE_TOP = 0.7;
 export const TRAY = { w: 0.42, l: 0.6, h: 0.13 } as const;
 
-/** A gravity roller table running along z from z0 to z1 (z0 > z1), centred on x = 0. */
 export function rollerBed(k: Kit, z0: number, z1: number, opts: { width?: number; rails?: boolean; shelf?: boolean; top?: number } = {}) {
   const w = opts.width ?? 0.72;
   const top = opts.top ?? LANE_TOP;
@@ -44,7 +42,6 @@ export function rollerBed(k: Kit, z0: number, z1: number, opts: { width?: number
   }
 }
 
-/** A folded stainless table between two parts of a lane or for searching bags. */
 export function steelTable(k: Kit, w: number, l: number, h: number) {
   k.box("steel", w, 0.03, l, 0, h - 0.03, 0, { bevel: 0.008 });
   k.box("steel", w - 0.05, 0.055, l - 0.05, 0, h - 0.085, 0);
@@ -73,7 +70,6 @@ export function trayStack(k: Kit, count: number, seed = 1) {
   for (let i = 0; i < count; i++) k.at((rand(seed + i) - 0.5) * 0.02, i * 0.027, (rand(seed + i * 3) - 0.5) * 0.02, (rand(seed + i * 7) - 0.5) * 0.05, () => tray(k));
 }
 
-/** Rows of overlapping lead-rubber strips closing a tunnel; `sway` parts them where a bag is passing. */
 export function leadCurtain(k: Kit, width: number, height: number, y: number, z: number, seed: number) {
   const strips = 7;
   const w = width / strips;
@@ -88,17 +84,14 @@ export function leadCurtain(k: Kit, width: number, height: number, y: number, z:
 
 export const XRAY = { length: 2.7, width: 0.98, height: 1.42, tunnelW: 0.64, tunnelH: 0.44 } as const;
 
-/** The cabin-bag X-ray: bags enter at +z and leave at -z. The operator sits on the +x side. */
 export function xray(k: Kit, seed = 1) {
   const { length: L, width: W, height: H, tunnelW: tw, tunnelH: th } = XRAY;
   const body = "paint#d3d5d2";
   const dark = "paint#3d434a";
   const inner = L - 1.0;
-  // Main cabinet: an upright rounded box with the tunnel left open.
   const side = (W - tw) / 2;
   for (const s of [-1, 1]) {
     k.extrude(body, roundRect(side, inner, 0.035), H - 0.14, { bevel: 0.004, matrix: new THREE.Matrix4().makeRotationX(Math.PI / 2).setPosition(s * (tw / 2 + side / 2), 0.14 + (H - 0.14) / 2, 0) });
-    // Door seams, recessed handles, hinges and vents on the long sides.
     for (const z of [-0.42, 0.42]) {
       k.box("paint#bfc2bf", 0.006, H - 0.36, 0.76, s * (W / 2 + 0.001), 0.24, z, { bevel: 0.003 });
       k.box(dark, 0.008, 0.11, 0.035, s * (W / 2 + 0.004), 0.72, z - 0.31, { bevel: 0.002 });
@@ -113,7 +106,6 @@ export function xray(k: Kit, seed = 1) {
   k.box("rubber#131415", tw, 0.012, L + 0.02, 0, LANE_TOP - 0.012, 0, { bevel: 0.004 });
   k.box("paint#17191b", tw + 0.01, 0.01, inner, 0, LANE_TOP + th + 0.012, 0);
   k.box("paint#b9bcba", W - 0.1, 0.05, inner - 0.12, 0, H - 0.005, 0, { bevel: 0.012 });
-  // Stainless hoods at both ends, with louvres and the hanging curtain, as on the Vienna and Düsseldorf photographs.
   for (const s of [-1, 1]) {
     const z = s * (inner / 2 + 0.25);
     const hoodH = LANE_TOP + th + 0.17;
@@ -129,7 +121,6 @@ export function xray(k: Kit, seed = 1) {
     for (const x of [-1, 1]) k.box("steel", 0.05, 0.28, 0.05, x * (tw / 2 + 0.06), 0, z + s * 0.18);
     k.cyl("steel", 0.028, tw, 0, LANE_TOP - 0.032, z + s * 0.24, { axis: "x", sides: 16 });
   }
-  // Beam lamp on top: amber on a short stalk.
   k.cyl(dark, 0.022, 0.05, 0.3, H + 0.045, 0.6, { sides: 16 });
   k.cyl("glow3#ff9a2e", 0.027, 0.055, 0.3, H + 0.095, 0.6, { sides: 20, bevel: 0.01 });
   k.cyl(dark, 0.028, 0.008, 0.3, H + 0.15, 0.6, { sides: 20 });
@@ -141,7 +132,6 @@ export function xray(k: Kit, seed = 1) {
     }
 }
 
-/** The operator's console: angled steel desk with a keypad and two monitors, facing -x towards the machine. */
 export function operatorDesk(k: Kit) {
   k.box("paint#34475c", 0.62, 0.03, 1.25, 0, 0.72, 0, { bevel: 0.008 });
   k.box("paint#2b3b4d", 0.56, 0.62, 0.03, 0, 0.1, 0.58);
@@ -163,13 +153,11 @@ export function operatorDesk(k: Kit) {
   }
 }
 
-/** Where the two monitor pictures of `operatorDesk` go: centre and turn, in the desk's frame. */
 export const DESK_SCREENS = [-0.31, 0.31].map((z) => {
   const ry = Math.PI / 2 + (z > 0 ? 0.12 : -0.12);
   return { x: -0.2 + Math.sin(ry) * 0.0182, y: 0.75 + 0.305, z: z + Math.cos(ry) * 0.0182, ry };
 });
 
-/** Office chair on five castors, seat facing -x. */
 export function taskChair(k: Kit, fabric = "#2a2e35") {
   for (let i = 0; i < 5; i++) {
     const a = (i / 5) * Math.PI * 2 + 0.3;
@@ -192,7 +180,6 @@ export function taskChair(k: Kit, fabric = "#2a2e35") {
   }
 }
 
-/** Walk-through metal detector. People pass along z; measured passage 0.76 x 2.05 m. */
 export function metalDetector(k: Kit) {
   const [pw, ph, depth, t] = [0.76, 2.05, 0.58, 0.075];
   for (const s of [-1, 1]) {
@@ -204,7 +191,6 @@ export function metalDetector(k: Kit) {
     }
     k.box("paint#8b8b84", t + 0.02, 0.075, depth + 0.14, x, 0, 0, { bevel: 0.02 });
     for (const z of [-1, 1]) k.cyl("rubber", 0.016, 0.004, x, 0.072, z * (depth / 2 + 0.045), { sides: 14 });
-    // Column of zone lights on the exit side.
     for (let i = 0; i < 12; i++) k.box(i === 4 ? "glow2.5#ff2a1c" : "plastic#5a1512", 0.012, 0.03, 0.004, x, 0.35 + i * 0.13, -(depth / 2 + 0.001), { bevel: 0 });
     for (const z of [-0.18, 0.18]) for (const y of [0.4, 1.7]) k.cyl("chrome", 0.006, 0.003, x + s * (t / 2 - 0.005), y, z, { axis: "x", sides: 8 });
   }
@@ -217,7 +203,6 @@ export function metalDetector(k: Kit) {
   k.box("rubber#202123", pw - 0.02, 0.012, 1.3, 0, 0, 0, { bevel: 0.004 });
 }
 
-/** Millimetre-wave body scanner: a round glazed booth, open along z, with two masts that swing round inside the glass. */
 export function bodyScanner(k: Kit) {
   const [r, h] = [0.93, 2.32];
   k.cyl("paint#50565c", r + 0.1, 0.045, 0, 0, 0, { sides: 64, bevel: 0.01 });
@@ -226,7 +211,6 @@ export function bodyScanner(k: Kit) {
   k.cyl("paint#e4e5e3", r + 0.12, 0.2, 0, h - 0.06, 0, { sides: 64, bevel: 0.03 });
   k.cyl("paint#50565c", r + 0.06, 0.03, 0, h - 0.09, 0, { sides: 64 });
   k.cyl("glow6#f4f8ff", 0.2, 0.008, 0, h - 0.099, 0, { sides: 40 });
-  // Curved glazing on both sides, 100 degrees each, with an aluminium frame.
   for (const s of [-1, 1]) {
     const arc = (a: number, rr: number, y: number) => [Math.cos(a) * rr * s, y, Math.sin(a) * rr] as const;
     const from = -0.88;
@@ -237,9 +221,7 @@ export function bodyScanner(k: Kit) {
     for (const a of [from, -from]) k.at(Math.cos(a) * r * s, 0.04, Math.sin(a) * r, s > 0 ? -a : a, () => k.box("alu", 0.055, h - 0.13, 0.05, 0, 0, 0, { bevel: 0.012 }));
     for (const y of [0.07, h - 0.11]) k.pipe("alu", Array.from({ length: 15 }, (_, i) => arc(from + (i / 14) * -from * 2, r, y)), 0.017, { bend: 0.03, sides: 8 });
   }
-  // The scanning masts, parked.
   for (const s of [-1, 1]) k.at(s * Math.cos(0.55) * (r - 0.09), 0.05, Math.sin(0.55) * (r - 0.09) * s, s > 0 ? -0.55 : Math.PI - 0.55, () => k.box("plastic#24272a", 0.07, h - 0.2, 0.13, 0, 0, 0, { bevel: 0.02 }));
-  // Yellow foot marks.
   for (const s of [-1, 1]) {
     k.extrude("paint#e8b90c", roundRect(0.1, 0.27, 0.048), 0.002, { bevel: 0, matrix: new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(-Math.PI / 2, 0, s * -0.12)).setPosition(s * 0.17, 0.0525, 0) });
   }
@@ -250,7 +232,6 @@ export function bodyScanner(k: Kit) {
   });
 }
 
-/** The clear bin for bottles, with its lid cut open; bottles inside are added as loose things. */
 export function bottleBin(k: Kit) {
   k.box("paint#4a4e52", 0.66, 0.09, 0.66, 0, 0.03, 0, { bevel: 0.01 });
   for (const sx of [-1, 1])
@@ -271,7 +252,6 @@ export function bottleBin(k: Kit) {
   k.extrude("paint#4a4e52", lid, 0.02, { bevel: 0.003, curveSegments: 24, matrix: new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition(0, 1.09, 0) });
 }
 
-/** Belt post: base, post, cassette. Belts are drawn between two of them by `beltBetween`. */
 export function stanchion(k: Kit) {
   k.lathe("paint#1d1f22", [[0, 0], [0.165, 0], [0.17, 0.008], [0.165, 0.02], [0.06, 0.034], [0.034, 0.045], [0, 0.045]], 0, 0, 0, { sides: 36 });
   k.cyl("alu", 0.03, 0.86, 0, 0.04, 0, { sides: 24 });
@@ -296,7 +276,6 @@ export function beltBetween(k: Kit, a: readonly [number, number], b: readonly [n
   k.geo(`fabric${colour}`, g.clone().rotateY(Math.PI), m);
 }
 
-/** Posts along a path, 2 m apart at most, joined by belts. */
 export function beltLine(k: Kit, points: readonly (readonly [number, number])[], colour?: string) {
   const posts: [number, number][] = [];
   for (let i = 0; i + 1 < points.length; i++) {
@@ -308,7 +287,6 @@ export function beltLine(k: Kit, points: readonly (readonly [number, number])[],
   for (let i = 0; i + 1 < posts.length; i++) beltBetween(k, posts[i]!, posts[i + 1]!, colour);
 }
 
-/** What the operator sees: a bag in the usual two-energy colours (organic orange, mixed green, metal blue). */
 export const xrayPicture = (seed: number): Draw => (c, w, h) => {
   c.fillStyle = "#f4f6f4";
   c.fillRect(0, 0, w, h);
@@ -333,7 +311,6 @@ export const xrayPicture = (seed: number): Draw => (c, w, h) => {
   for (const x of [-0.12, 0.12]) box(cx + x, cy, 0.012, 0.62, 0.002, "#2a5aa0", 0.75);
   for (const x of [-0.26, 0.26]) box(cx + x, cy + 0.3, 0.05, 0.07, 0.02, "#274f92", 0.8);
   for (let i = 0; i < 26; i++) box(cx + (rand(seed + i) - 0.5) * 0.46, cy + (rand(seed + i * 3) - 0.5) * 0.46, 0.05 + rand(seed + i * 7) * 0.16, 0.04 + rand(seed + i * 11) * 0.16, 0.02, ["#eda04a", "#e88f3a", "#8dbb62", "#f0b56a"][i % 4]!, 0.22 + rand(seed + i * 5) * 0.2, rand(seed + i * 13) * 3);
-  // Shoes, a charger, keys and a laptop.
   box(cx - 0.14, cy + 0.12, 0.2, 0.09, 0.04, "#d57c24", 0.5, 0.3);
   box(cx - 0.1, cy + 0.18, 0.2, 0.09, 0.04, "#d57c24", 0.5, 0.2);
   box(cx + 0.11, cy - 0.06, 0.26, 0.26, 0.012, "#5c9f6d", 0.55, 0.05);

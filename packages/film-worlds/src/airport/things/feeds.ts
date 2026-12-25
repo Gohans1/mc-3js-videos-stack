@@ -4,7 +4,6 @@ import { worldUrl } from "../url";
 
 type Pen = CanvasRenderingContext2D;
 
-/** Security camera pictures: stills of this world's own areas, kept in cctv/<name>.jpg at 16:9. */
 export type Feed = { name: string; label: string; image: HTMLImageElement };
 
 export async function loadFeeds(list: readonly (readonly [name: string, label: string])[]): Promise<Feed[]> {
@@ -19,13 +18,11 @@ export async function loadFeeds(list: readonly (readonly [name: string, label: s
 }
 
 const two = (n: number) => String(Math.floor(n)).padStart(2, "0");
-/** Clock on every screen at film time t, starting at `start` seconds after midnight. */
 export const clock = (t: number, start = 14 * 3600 + 12 * 60) => {
   const s = Math.floor(start + t);
   return `${two((s / 3600) % 24)}:${two((s / 60) % 60)}:${two(s % 60)}`;
 };
 
-/** One camera picture with its caption and running time. */
 export function feedPicture(c: Pen, feed: Feed, x: number, y: number, w: number, h: number, t: number) {
   c.drawImage(feed.image, x, y, w, h);
   c.fillStyle = "rgba(0,0,0,0.5)";
@@ -34,7 +31,6 @@ export function feedPicture(c: Pen, feed: Feed, x: number, y: number, w: number,
   text(c, `24-05 ${clock(t)}`, x + w * 0.98, y + h * 0.045, h * 0.055, { weight: 500, align: "right", font: "Consolas, monospace" });
 }
 
-/** A grid of camera pictures, for a guard's monitor. */
 export function feedGrid(c: Pen, w: number, h: number, feeds: readonly Feed[], columns: number, t: number) {
   c.fillStyle = "#07090b";
   c.fillRect(0, 0, w, h);
@@ -53,7 +49,6 @@ const TRACKS = [
   { id: "HV 640", from: [0.88, 0.96], to: [0.35, 0.1], at: 0.8, alt: "FL340" },
 ] as const;
 
-/** Air picture: coast, ranges, routes and flights that move with t; the first flight is the one under watch. */
 export function airMap(c: Pen, w: number, h: number, t: number, watch = true) {
   c.fillStyle = "#04121d";
   c.fillRect(0, 0, w, h);
@@ -118,7 +113,6 @@ export function airMap(c: Pen, w: number, h: number, t: number, watch = true) {
   text(c, clock(t), w * 0.988, h * 0.03, h * 0.026, { colour: "#a9d6dc", weight: 500, align: "right", font: "Consolas, monospace" });
 }
 
-/** Watch list with one line picked out. */
 export const watchList: Draw = (c, w, h) => {
   c.fillStyle = "#0b141b";
   c.fillRect(0, 0, w, h);
@@ -135,7 +129,6 @@ export const watchList: Draw = (c, w, h) => {
   }
 };
 
-/** Bar and line figures, seen from behind an operator. */
 export const figures: Draw = (c, w, h) => {
   c.fillStyle = "#0c1218";
   c.fillRect(0, 0, w, h);
@@ -153,7 +146,6 @@ export const figures: Draw = (c, w, h) => {
   for (let i = 0; i < 3; i++) text(c, ["Delayed 12", "Held 3", "Missing 7"][i]!, w * (0.06 + i * 0.32), h * 0.95, h * 0.042, { weight: 400, colour: "#b9c6ce" });
 };
 
-/** A written report page on screen. */
 export const document: Draw = (c, w, h) => {
   c.fillStyle = "#3b4046";
   c.fillRect(0, 0, w, h);

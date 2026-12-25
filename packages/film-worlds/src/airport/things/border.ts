@@ -10,14 +10,9 @@ const PALE = "laminate#dfddd5";
 
 export const BOOTH = { w: 1.7, d: 2.1, pitch: 2.75, step: 0.15 } as const;
 
-/**
- * Passport officer's booth, centred on x, the traveller's counter facing +z. The officer sits on a raised floor
- * so that seated eyes are level with standing ones; travellers pass on the +x side.
- */
 export function passportBooth(k: Kit, number: number, open = true) {
   const { w, d, step } = BOOTH;
   k.box("mat", w, step, d, 0, 0, -d / 2, { bevel: 0.006 });
-  // Counter: a low writing shelf outside, the desk behind it, side walls in laminate and a steel plinth.
   k.box("steel", w + 0.02, 0.1, 0.05, 0, 0, 0, { bevel: 0.004 });
   k.box(NAVY, w, 0.98, 0.05, 0, 0.1, 0, { bevel: 0.006 });
   k.box("laminate#c8b08a", w + 0.04, 0.04, 0.34, 0, 1.08, 0.08, { bevel: 0.008 });
@@ -29,10 +24,8 @@ export function passportBooth(k: Kit, number: number, open = true) {
     k.box("glass#d6e8e4", 0.012, 0.86, back - 0.06, s * (w / 2 - 0.025), 1.11, -back / 2, { bevel: 0.001 });
     k.cyl("steel", 0.02, 1.95, s * (w / 2 - 0.025), 0.1, -0.02, { sides: 16 });
   }
-  // Screen above the counter with a gap for the document.
   k.box("glass#d6e8e4", w - 0.08, 0.68, 0.012, 0, 1.3, -0.02, { bevel: 0.001 });
   k.box("alu", w, 0.05, 0.05, 0, 1.98, -0.02, { bevel: 0.006 });
-  // Lit sign over the booth.
   k.box("paint#15293d", w, 0.46, 0.16, 0, 2.05, -0.02, { bevel: 0.01 });
   k.print(plateKey(String(number).padStart(2, "0"), 0.42, 0.38, "#e8a81c", "#15202b"), 0.42, 0.38, -w / 2 + 0.26, 2.28, 0.0605);
   k.print(drawnKey(`booth_${open ? "open" : "closed"}`, { w: 1.08, h: 0.38, lit: 1.1, pxPerM: 420, draw: (c, pw, ph) => {
@@ -42,7 +35,6 @@ export function passportBooth(k: Kit, number: number, open = true) {
     if (open) pictogram.arrow!(c, pw * 0.89, ph * 0.5, ph * 0.56, "#c9f7d8");
     else pictogram.no!(c, pw * 0.88, ph * 0.5, ph * 0.6, "");
   } }), 1.08, 0.38, 0.26, 2.28, 0.0605);
-  // Officer's side: two screens, keyboard, passport reader, stamp and pad, fingerprint reader and camera for the traveller.
   for (const x of [-0.32, 0.26]) {
     k.box("plastic#17191b", 0.5, 0.31, 0.03, x, step + 0.92, -0.34, { rx: -0.1, bevel: 0.006 });
     k.box("plastic#17191b", 0.05, 0.16, 0.04, x, step + 0.78, -0.33);
@@ -64,12 +56,10 @@ export function passportBooth(k: Kit, number: number, open = true) {
 
 export const EGATE = { pitch: 0.95, length: 2.6, height: 1.05 } as const;
 
-/** One lane of automatic passport gates, walked through towards -z; its reader stands on the right-hand cabinet. Lane centre at x = 0. */
 export function eGate(k: Kit, number: number, ready = true) {
   const { pitch, length: L, height: H } = EGATE;
   eGateCabinet(k, pitch / 2);
   const light = ready ? "#4dff8e" : "#ff4a3a";
-  // Two pairs of glass leaves: the first lets a traveller in, the second lets them out once checked.
   for (const z of [-0.35, -L + 0.4]) for (const s of [-1, 1])
     k.box("glass#d6e8e4", (pitch - 0.24) / 2 - 0.02, 1.35, 0.012, s * ((pitch - 0.24) / 4), 0.25, z, { ry: s * 0.03, bevel: 0.001 });
   const x = pitch / 2;
@@ -78,7 +68,6 @@ export function eGate(k: Kit, number: number, ready = true) {
     k.box("glow1#8fd4ff", 0.13, 0.002, 0.17, 0, 0.05, 0.02, { bevel: 0 });
   });
   k.box(`glow1.6${light}`, 0.16, 0.012, 0.004, x, H - 0.1, 0.124, { bevel: 0 });
-  // Camera column with a mirror screen, past the first doors.
   k.box("plastic#15171a", 0.2, 0.86, 0.07, x, H, -L + 0.75, { bevel: 0.02 });
   k.print(drawnKey("egate_face", { w: 0.16, h: 0.42, lit: 0.9, pxPerM: 1600, draw: (c, w, h) => {
     c.fillStyle = "#0d1a26";
@@ -111,7 +100,6 @@ export function eGateCabinet(k: Kit, x: number) {
   k.box("glass#d6e8e4", 0.012, 0.5, L - 0.5, x, H, -L / 2 + 0.05, { bevel: 0.001 });
 }
 
-/** Customs officer's search bench: steel top with raised edge, drawers, gloves, swab kit and a lamp. */
 export function customsBench(k: Kit) {
   steelTable(k, 2.2, 0.85, 0.86);
   k.box("steel", 2.2, 0.06, 0.02, 0, 0.86, -0.42, { bevel: 0.004 });
@@ -119,7 +107,6 @@ export function customsBench(k: Kit) {
   for (let i = 0; i < 3; i++) k.box("steel", 0.2, 0.02, 0.03, 0.72, 0.28 + i * 0.19, 0.325, { bevel: 0.004 });
 }
 
-/** Overhead gantry marking a customs channel: green for nothing to declare, red for goods to declare. */
 export function customsChannel(k: Kit, red: boolean, w = 3.4) {
   const colour = red ? "#b3241c" : "#1f7a45";
   k.box(`paint${colour}`, w, 0.62, 0.16, 0, 2.3, 0, { bevel: 0.01 });
@@ -128,7 +115,6 @@ export function customsChannel(k: Kit, red: boolean, w = 3.4) {
     c.fillStyle = colour;
     c.fillRect(0, 0, pw, ph);
     c.fillStyle = "#ffffff";
-    // The international signs: a red square and a green octagon.
     c.beginPath();
     const [x, y, r] = [ph * 0.62, ph / 2, ph * 0.36];
     if (red) c.rect(x - r, y - r, r * 2, r * 2);
@@ -140,7 +126,6 @@ export function customsChannel(k: Kit, red: boolean, w = 3.4) {
   k.box(`gloss${colour}`, w, 0.002, 0.9, 0, 0.0005, -0.45, { bevel: 0 });
 }
 
-/** Passport open at the photo page (or shut with `closed`), invented country. */
 export function passport(k: Kit, closed = false) {
   const [w, h] = [0.088, 0.125];
   if (closed) {
@@ -166,7 +151,6 @@ export function passport(k: Kit, closed = false) {
     } }), w - 0.002, h - 0.002, 0, 0.0054, 0, { rx: -Math.PI / 2 });
     return;
   }
-  // Lying open flat, the spine along x: photo page nearest the reader.
   k.box("leather#5a1a22", h, 0.0015, w * 2, 0, 0, 0, { bevel: 0.0006 });
   for (const s of [-1, 1]) k.box("paint#e9e6da", h - 0.004, 0.0025, w - 0.004, 0, 0.0015, (s * w) / 2, { bevel: 0.001, rx: s * 0.02 });
   k.print(drawnKey("passport_page", { w: h, h: w, pxPerM: 6000, roughness: 0.35, pictures: ["faces/passenger4.jpg"], draw: (c, pw, ph, [photo]) => {
@@ -192,7 +176,6 @@ export function passport(k: Kit, closed = false) {
   } }), h - 0.006, w - 0.006, 0, 0.0052, w / 2, { rx: -Math.PI / 2 + 0.02 });
 }
 
-/** Boarding pass, 203 x 82 mm card with its stub. */
 export function boardingPass(k: Kit, x = 0, y = 0, z = 0, ry = 0) {
   k.print(drawnKey("boarding_pass", { w: 0.203, h: 0.082, pxPerM: 5000, roughness: 0.7, draw: (c, w, h) => {
     c.fillStyle = "#f7f7f4";
@@ -223,7 +206,6 @@ export function boardingPass(k: Kit, x = 0, y = 0, z = 0, ry = 0) {
     c.lineTo(w * 0.74, h);
     c.stroke();
     c.setLineDash([]);
-    // Square code, drawn as noise so that it reads as nothing.
     let seed = 7;
     for (let i = 0; i < 24; i++) for (let j = 0; j < 24; j++) {
       seed = (seed * 16807) % 2147483647;

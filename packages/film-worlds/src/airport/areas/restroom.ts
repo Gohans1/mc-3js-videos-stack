@@ -8,7 +8,6 @@ import { downlight, skirting, sprinkler } from "../things/building";
 import { wasteBin, wornFloor } from "../things/clutter";
 import { mirror } from "../things/mirror";
 
-/** Public toilets of the terminal, 8.4 x 6 m: the way in at the front left (z = 6), five basins on the +x wall, five cubicles along z = 0. */
 export const RESTROOM = { width: 8.4, depth: 6, height: 2.8, cubicle: 1.02, stalls: 5, basins: 5 } as const;
 
 export const RESTROOM_SPEC: AreaSpec = {
@@ -51,7 +50,6 @@ export async function restroom(renderer: THREE.WebGLRenderer, opts: { baked?: bo
   return stage.finish(renderer, RESTROOM_SPEC, opts);
 }
 
-/** Wall of 60 x 30 cm tiles with grey joints, along x from 0 to `l`, facing +z. */
 function tiles(k: Kit, l: number, h: number) {
   k.box("wall#8f8e88", l, h, 0.05, l / 2, 0, -0.032, { bevel: 0 });
   for (let r = 0; r * 0.3 < h - 0.01; r++) for (let x = r % 2 ? -0.3 : 0; x < l; x += 0.6) {
@@ -71,7 +69,6 @@ function shell(k: Kit) {
     k.box("wall#d0cfca", D, H - 1.05, 0.05, D / 2, 1.05, -0.025, { bevel: 0 });
   });
   k.at(W, 0, D, Math.PI, () => tiles(k, W - 1.7, H));
-  // Way in: an open passage without a door, as in most terminals, and the corridor beyond it.
   for (const x of [1.7, 0.02]) k.box("steel", 0.05, H, 0.16, x, 0, D + 0.02, { bevel: 0.004 });
   k.floor("terrazzo#c4c0b8", -3, D, W, D + 3.4, 0);
   k.box("wall#d0cfca", W + 3, H, 0.1, W / 2 - 1.5, 0, D + 1.9, { bevel: 0 });
@@ -83,7 +80,6 @@ function shell(k: Kit) {
     pictogram.person!(c, w / 2, h * 0.42, h * 0.62, "#ffffff");
     text(c, "Toilets", w / 2, h * 0.86, h * 0.13, { align: "center" });
   } }), 0.7, 0.9, 0.86, 1.7, D + 1.845, { ry: Math.PI });
-  // Ceiling: white metal strips, spots, a light line over the mirrors, a floor drain.
   k.floor("paint#2b2d2f", 0, 0, W, D, H + 0.06, true);
   for (let x = 0; x < W - 0.01; x += 0.2) k.box("paint#e4e4df", 0.192, 0.02, D, x + 0.1, H, D / 2, { bevel: 0.004 });
   for (let i = 0; i * PITCH < W - 1; i++) for (const z of [0.75, 2.6, 4.5]) if (z > 1 || i < N) downlight(k, S0 + (i + 0.5) * PITCH, H - 0.002, z, 34);
@@ -96,7 +92,6 @@ function shell(k: Kit) {
   wornFloor(k, 0.4, 1.7, W - 0.6, D - 0.2, 83, 0.8);
 }
 
-/** Wall-hung toilet with its duct panel, flush plates, paper drum, brush and bin; back to z = 0. */
 function toilet(k: Kit) {
   const china = "gloss#e9e9e5";
   k.box("laminate#d9d7cf", C, 1.25, 0.16, 0, 0, 0.08, { bevel: 0.006 });
@@ -117,7 +112,6 @@ function toilet(k: Kit) {
   k.lathe("steel", [[0.1, 0], [0.11, 0.02], [0.11, 0.26], [0.1, 0.29], [0, 0.3]], C / 2 - 0.16, 0, 0.62, { sides: 30 });
 }
 
-/** Laminate walls on steel feet; the doors are pieces that turn on their left edge. */
 function cubicles(stage: Stage) {
   const k = stage.kit;
   const [d, foot, top] = [1.55, 0.15, 2.05];
@@ -141,13 +135,11 @@ function cubicles(stage: Stage) {
       p.box("steel", 0.02, 0.03, 0.05, w / 2, 1.75, -0.034, { bevel: 0.006 });
     }, [S0 + i * PITCH + 0.09, 0, d], open);
   }
-  // Baby-change shelf beyond the last cubicle.
   const x0 = S0 + N * PITCH;
   k.box("laminate#d9d7cf", W - x0 - 0.06, 0.03, 0.62, (x0 + W) / 2, 0.86, 0.32, { bevel: 0.006 });
   k.box("leather#c9d8dc", 0.8, 0.06, 0.5, (x0 + W) / 2, 0.89, 0.32, { bevel: 0.025 });
 }
 
-/** Oval bowl under the counter with its tap and soap spout; the wall is at z = 0. */
 function basin(k: Kit) {
   k.geo("gloss#e9e9e5", insideOut(new THREE.SphereGeometry(1, 36, 14, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2).scale(0.21, 0.13, 0.155)), new THREE.Matrix4().setPosition(0, TOP - 0.006, 0.31));
   k.cyl("chrome", 0.022, 0.004, 0, TOP - 0.133, 0.31, { sides: 24 });
@@ -157,7 +149,6 @@ function basin(k: Kit) {
   k.pipe("chrome", [[0.2, TOP, 0.1], [0.2, TOP + 0.09, 0.1], [0.2, TOP + 0.09, 0.18]], 0.008, { bend: 0.03, sides: 12 });
 }
 
-/** Counter with a hole over each bowl, mirrors, and hand dryers on the end wall. */
 function counter(k: Kit) {
   const [z0, z1] = [0.7, 5.05];
   const l = z1 - z0;
@@ -182,7 +173,6 @@ function counter(k: Kit) {
   });
 }
 
-/** Folding yellow warning board. */
 export function wetFloor(k: Kit) {
   for (const s of [-1, 1]) k.with(new THREE.Matrix4().makeTranslation(0, 0, s * 0.13).multiply(new THREE.Matrix4().makeRotationX(-s * 0.21)), () => {
     k.extrude("plastic#e8b81c", roundRect(0.29, 0.62, 0.03, 0, 0.32), 0.008, { bevel: 0.002 });

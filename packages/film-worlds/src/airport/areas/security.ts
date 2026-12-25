@@ -25,7 +25,6 @@ import {
 import { clipboard, gelStand, gloveBox, heapedCoat, notice, paperCup, radio, signPost, sprayBottle, standMat, stepStool, trayLoad, wasteBin, wornFloor } from "../things/clutter";
 import { BAGS, bag, lyingBag } from "../things/luggage";
 
-/** Room 24 x 30 m, 5.2 m to the timber. People enter at z = 30 and leave to the gates at z = 0. */
 export const SECURITY = { width: 24, depth: 30, ceiling: 5.2, lanes: [3.4, 9.1, 14.8, 20.5], xrayZ: 14.5 } as const;
 
 export const SECURITY_SPEC: AreaSpec = {
@@ -51,12 +50,10 @@ export async function security(renderer: THREE.WebGLRenderer, opts: { baked?: bo
 }
 
 function shell(k: Kit) {
-  // Large-format terrazzo tiles 1.2 x 0.6 m with real joints, on both levels of the doorways.
   k.floor("terrazzo", 0, -3, W, D + 4, 0);
   for (let z = -3; z <= D + 4; z += 1.2) k.box("rubber#77746d", W, 0.0012, 0.004, W / 2, -0.0004, z, { bevel: 0 });
   for (let x = 0; x <= W; x += 1.2) k.box("rubber#77746d", 0.004, 0.0012, D + 7, x, -0.0004, (D + 1) / 2, { bevel: 0 });
 
-  // Side walls: painted board with a timber dado band and shadow joints.
   for (const s of [0, 1]) {
     const x = s ? W : 0;
     const inward = s ? -1 : 1;
@@ -68,7 +65,6 @@ function shell(k: Kit) {
     skirting(k, "steel", x + inward * 0.03, -3, x + inward * 0.03, D + 4, 0.13);
   }
 
-  // End walls with a wide way in and out.
   for (const [z, holes] of [
     [D, [{ u0: 5.2, u1: 18.8, v0: 0, v1: 3 }]],
     [0, [{ u0: 1.2, u1: 22.8, v0: 0, v1: 3.1 }]],
@@ -79,7 +75,6 @@ function shell(k: Kit) {
     for (const u of [h.u0, h.u1]) k.box("steel", 0.03, h.v1, 0.34, u, 0, z);
     k.box("alu", h.u1 - h.u0, 0.006, 0.2, (h.u0 + h.u1) / 2, 0, z, { bevel: 0.002 });
   }
-  // What is seen beyond the two openings: a lobby wall and its light.
   for (const [z, face] of [
     [D + 4, -1],
     [-3, 1],
@@ -90,7 +85,6 @@ function shell(k: Kit) {
     for (let x = 2; x < W; x += 4) linearLamp(k, 2.6, x, 3.56, z + face * 1.7, "x", 12);
   }
 
-  // Ceiling: black void, services, timber baffles and lines of light between them.
   k.floor("paint#1b1c1d", -0.1, -0.1, W + 0.1, D + 0.1, C + 0.85, true);
   for (let x = 0.3; x < W; x += 0.3) if (Math.abs(((x + 0.15) % 3) - 1.5) > 0.2) k.box("wood", 0.045, 0.19, D - 0.4, x, C, D / 2, { bevel: 0.002 });
   for (let z = 1.5; z < D; z += 3) k.box("alu#8d9092", W, 0.04, 0.04, W / 2, C + 0.2, z);
@@ -104,7 +98,6 @@ function shell(k: Kit) {
     if ((x + z) % 12 < 6) domeCamera(k, x + 0.9, C + 0.04, z + 1.5);
   }
 
-  // Tree columns: a steel stem that opens into four arms under the timber.
   for (const [x, z] of [[6.25, 22.6], [17.65, 22.6], [6.25, 6.4], [17.65, 6.4]] as const) {
     k.lathe("paint#e4e4df", [[0.32, 0], [0.32, 0.03], [0.24, 0.05], [0.2, 0.09], [0.17, 2.6], [0.19, 3.1]], x, 0, z, { sides: 40 });
     k.lathe("steel", [[0.345, 0], [0.345, 0.12], [0.33, 0.13], [0.24, 0.13]], x, 0, z, { sides: 40 });
@@ -132,30 +125,24 @@ function lane(stage: Stage, x: number, i: number) {
     rollerBed(k, leave, leave - 4.2, { shelf: true });
     k.box("steel", 0.72, 0.1, 0.02, 0, LANE_TOP, leave - 4.2, { bevel: 0.004 });
     k.box("rubber", 0.6, 0.07, 0.02, 0, LANE_TOP + 0.01, leave - 4.185, { bevel: 0.006 });
-    // Divest table with its fill-in on the passenger side.
     k.at(0, 0, entry + 5.2, 0, () => steelTable(k, 0.78, 1.55, 0.7));
     k.at(0, 0, leave - 5.2, 0, () => steelTable(k, 0.78, 1.7, 0.7));
-    // Operator, on the staff side.
     k.at(1.02, 0, z - 0.1, 0, () => operatorDesk(k));
     k.at(1.72, 0, z - 0.05, 0.25, () => taskChair(k));
-    // Glass between the lane and the walkway.
     k.at(-0.72, 0, z, Math.PI / 2, () => {
       k.box("glass#d6e8e4", 3.1, 1.75, 0.012, 0, 0.1, 0, { bevel: 0.001 });
       k.box("alu", 3.1, 0.06, 0.05, 0, 0.05, 0, { bevel: 0.004 });
       k.box("alu", 3.1, 0.03, 0.03, 0, 1.84, 0, { bevel: 0.004 });
       for (const e of [-1.55, 0, 1.55]) k.box("alu", 0.045, 1.87, 0.05, e, 0, 0, { bevel: 0.004 });
     });
-    // The way through for people.
     if (i % 2 === 0) k.at(-1.62, 0, z + 0.2, 0, () => metalDetector(k));
     else k.at(-1.95, 0, z - 0.1, 0, () => bodyScanner(k));
     if (i % 2 === 0) k.at(-2.35, 0, z + 0.2, 0, () => {
       k.box("glass#d6e8e4", 0.5, 1.5, 0.012, 0, 0.1, 0, { bevel: 0.001 });
       for (const e of [-0.25, 0.25]) k.box("alu", 0.03, 1.62, 0.04, e, 0, 0, { bevel: 0.004 });
     });
-    // Wrapped cable drop from the ceiling to the machine.
     k.pipe("rubber", [[0.36, 1.4, z - 0.4], [0.36, 2.2, z - 0.4], [0.42, 3.4, z - 0.44], [0.4, C + 0.3, z - 0.4]], 0.014, { bend: 0.4 });
     k.box("rubber#d6b21c", 0.06, 0.012, 1.2, 0.8, 0, z - 1.6, { bevel: 0.005 });
-    // Yellow line to wait behind.
     k.box("paint#d9ae14", 1.1, 0.0016, 0.08, -1.62, 0, z + 1.9, { bevel: 0 });
     k.at(1.15, 0, leave - 2.6, 0, () => {
       steelTable(k, 0.75, 1.5, 0.86);
@@ -181,7 +168,6 @@ function lane(stage: Stage, x: number, i: number) {
     const p = panel(0.52, 0.31, xrayPicture(i * 7 + n + 1), { x: x + 1.02 + at.x, y: at.y, z: z - 0.1 + at.z, ry: at.ry }, { lit: 1.1, pxPerM: 1500 });
     stage.add(p, `X-ray screen ${i + 1}${n ? "b" : "a"}`);
   }
-  // Lane number: a lit cube hung over the entry.
   k.box("paint#20262c", 0.62, 0.62, 0.16, x, 2.75, entry + 0.4, { bevel: 0.01 });
   for (const s of [-0.22, 0.22]) k.cyl("alu", 0.006, C - 3.3, x + s, 3.37, entry + 0.4, { sides: 8 });
   for (const s of [1, -1])
@@ -200,7 +186,6 @@ function lane(stage: Stage, x: number, i: number) {
   }, { x: x - 0.25, y: XRAY.height - 0.1, z: z + 0.856 }, { pxPerM: 1200 }));
 }
 
-/** What a day of passengers and three shifts leave behind. */
 function inUse(k: Kit) {
   const z = SECURITY.xrayZ;
   const entry = z + XRAY.length / 2 + 0.28;
@@ -212,7 +197,6 @@ function inUse(k: Kit) {
       k.at(1.75, 0, leave - 2.6, 0, () => standMat(k, 0.8, 1.6));
       if (i !== 1) k.at(-1.45 + i * 0.05, 0.012, leave - 1.6 - i * 0.7, 0.4 + i, () => stepStool(k));
       k.at(-1.2 - i * 0.06, 0.012, leave - 3.3, -0.5 + i * 0.3, () => stepStool(k, i % 2 ? "#2553a4" : "#6a7075"));
-      // Loaded trays on the way in and out, one bag on the bed.
       for (const [n, zed] of [entry + 1.45, entry + 2.2, entry + 2.95, leave - 0.55, leave - 1.35, leave - 2.1].entries()) {
         if ((n + i * 2) % 5 === 4) continue;
         k.at((n % 2) * 0.02 - 0.01, LANE_TOP + 0.002, zed, ((n * 7 + i * 3) % 5) * 0.02 - 0.04, () => {
@@ -221,7 +205,6 @@ function inUse(k: Kit) {
         });
       }
       k.at(0, LANE_TOP + 0.004, entry + 3.75, 1.5 + i * 0.05, () => lyingBag(k, { ...BAGS[[8, 9, 10, 13][i]!]!, seed: 801 + i }));
-      // Search table: gloves, spray, cloths, forms; an officer's bits by the screens.
       k.at(0.98, 0.865, leave - 2.1, 0.2, () => gloveBox(k, i % 2 ? "#2f6ea3" : "#7a4a86"));
       k.at(1.38, 0.865, leave - 2.05, 0.6, () => sprayBottle(k));
       k.at(1.15, 0.865, leave - 2.75, 0.15 + i * 0.2, () => clipboard(k, i + 3));
@@ -233,14 +216,12 @@ function inUse(k: Kit) {
       k.at(1.9, 0, entry + 0.8, 0, () => wasteBin(k));
       k.at(2.05, 0, leave - 1.2, 0, () => wasteBin(k, i % 2 === 0));
       k.at(-2.4, 0, z + 2.25, 0.15, () => signPost(k, ["Please", "wait here"]));
-      // Hazard tape where the cable crosses, worn yellow edge of the staff side.
       for (let t = 0; t < 6; t++) k.box(t % 2 ? "paint#1b1c1e" : "paint#d2a915", 0.05, 0.0014, 0.2, 2.5, 0, z - 1.2 + t * 0.2, { bevel: 0 });
     });
   }
   k.at(5.1, 0, 21.6, 0.3, () => gelStand(k));
   k.at(18.8, 0, 21.6, -0.3, () => gelStand(k));
   k.at(12.6, 0, 2, 2.6, () => heapedCoat(k, "#2f3b46", 9));
-  // Bags kept back for a search, and the lost property of the morning.
   for (const [n, [x, zed, ry]] of ([[0.55, 7.6, 1.2], [0.55, 8.35, 1.7], [0.6, 6.8, 1.5]] as const).entries()) k.at(x, 0, zed, ry, () => bag(k, { ...BAGS[[3, 5, 10][n]!]!, seed: 820 + n }));
   wornFloor(k, 2, 21.8, 22, 29.6, 5, 1.1);
   wornFloor(k, 0.6, 7, 23.4, 21.4, 6, 0.9);
@@ -249,14 +230,12 @@ function inUse(k: Kit) {
 
 function queue(stage: Stage) {
   const k = stage.kit;
-  // Serpentine before the four lanes, entered on the left from the hall.
   for (const [n, z] of [23.2, 24.8, 26.4, 28].entries()) {
     const open = n % 2 === 0;
     beltLine(k, open ? [[3.6, z], [19, z]] : [[5.2, z], [20.6, z]]);
   }
   beltLine(k, [[3.6, 23.2], [3.6, 28]]);
   beltLine(k, [[20.6, 24.8], [20.6, 28]]);
-  // Document check desks.
   for (const x of [7.6, 12, 16.4])
     k.at(x, 0, 28.9, 0, () => {
       k.box("wood", 0.9, 1.05, 0.55, 0, 0.06, 0, { bevel: 0.004 });
@@ -265,7 +244,6 @@ function queue(stage: Stage) {
       k.box("plastic#1b1c1e", 0.18, 0.09, 0.14, -0.25, 1.145, 0.1, { bevel: 0.01 });
       k.box("glow1.2#7fc7ff", 0.1, 0.002, 0.07, -0.25, 1.236, 0.1, { bevel: 0 });
     });
-  // Bottle bins where the queue ends, with what people gave up.
   for (const [n, x] of [1.4, 12].entries()) {
     k.at(x, 0, 22.1, 0, () => bottleBin(k));
     stage.add(panel(0.5, 0.7, (c, w, h) => {
@@ -283,7 +261,6 @@ function queue(stage: Stage) {
 
 function signs(stage: Stage) {
   const k = stage.kit;
-  // Hanging direction sign over the way in, seen from the queue.
   for (const [x, words, icon] of [[7, "All gates 1-24", "plane"], [17, "Have your boarding pass ready", "person"]] as const) {
     k.box("paint#15293d", 4.2, 0.62, 0.14, x, 3.45, 21.4, { bevel: 0.01 });
     for (const s of [-1.7, 1.7]) k.cyl("alu", 0.01, C - 4, x + s, 4.07, 21.4, { sides: 8 });
@@ -298,7 +275,6 @@ function signs(stage: Stage) {
         pictogram.arrow!(c, w - h * 0.55, h / 2, h * 0.7, "#ffffff");
       }, { x, y: 3.76, z: 21.4 + s * 0.072, ry: s > 0 ? 0 : Math.PI }, { lit: 0.95, pxPerM: 260 }), `Sign: ${words}`);
   }
-  // Wall screens with the tray advice, changing every six seconds.
   for (const z of [17.5, 20.5]) {
     const s = screen(1.42, 0.8, (c, w, h, t) => {
       const page = Math.floor(t / 6) % 3;

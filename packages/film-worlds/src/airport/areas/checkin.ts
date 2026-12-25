@@ -13,7 +13,6 @@ import { bag, BAGS } from "../things/luggage";
 import { beltLine, taskChair } from "../things/security";
 import { checkinDesk, curtainWall, DESK, kiosk, lightBox, slidingDoors, terminalPrints, trolley } from "../things/terminal";
 
-/** 48 x 24 m. The desks stand with their backs to z = 0; the doors to the kerb are at z = 24. */
 export const CHECKIN = { width: 48, depth: 24, truss: 6.6, roof: 8.2, deskZ: 4.4, desks: 16, firstDesk: 7 } as const;
 
 export const CHECKIN_SPEC: AreaSpec = {
@@ -44,11 +43,9 @@ function shell(k: Kit) {
   k.floor("terrazzo#cfccc4", 0, 0, W, D, 0);
   for (let z = 0; z <= D; z += 1.2) k.box("rubber#8a877f", W, 0.0012, 0.004, W / 2, -0.0004, z, { bevel: 0 });
   for (let x = 0; x <= W; x += 1.2) k.box("rubber#8a877f", 0.004, 0.0012, D, x, -0.0004, D / 2, { bevel: 0 });
-  // Back wall behind the collector belt: white panels under a navy fascia.
   k.box("wall#dcdbd6", W, R, 0.25, W / 2, 0, -0.125, { bevel: 0 });
   for (let x = 0; x < W; x += 2.4) for (const [y, h] of [[0.12, 2.36], [2.5, 1.1]] as const) k.box("laminate#e4e4df", 2.39, h - 0.012, 0.03, x + 1.2, y, 0.015, { bevel: 0.002 });
   for (let x = 0; x < W; x += 1.2) k.box("wood#b39470", 1.19, 2.7, 0.03, x + 0.6, 4.6, 0.015, { bevel: 0.002 });
-  // Side walls with a way through to the rest of the terminal.
   for (const s of [0, 1]) {
     const x = s ? W : 0;
     const face = s ? -1 : 1;
@@ -71,7 +68,6 @@ function shell(k: Kit) {
   k.at(0.16, 0.14, 20.5, Math.PI / 2, () => fireExtinguisher(k));
 }
 
-/** Steel trusses along z with glazed strips between them, so the sun lies in bars on the floor. */
 function roof(k: Kit) {
   const strip = 1.3;
   for (let x = 0; x < W; x += 6) {
@@ -80,7 +76,6 @@ function roof(k: Kit) {
     const g = x + 6 - strip / 2;
     k.box("glass#cfe2dd", strip, 0.02, D, g, R + 0.05, D / 2, { bevel: 0 });
     for (let z = 0; z <= D; z += 1.5) k.box("paint#e4e5e1", strip, 0.09, 0.05, g, R - 0.03, z, { bevel: 0.004 });
-    // Truss under the solid part, triangular in section.
     const tx = x + (6 - strip) / 2;
     k.pipe("paint#e6e6e2", [[tx, T, 0.1], [tx, T, D - 0.1]], 0.075, { sides: 14 });
     for (const s of [-1, 1]) k.pipe("paint#e6e6e2", [[tx + s * 0.75, R - 0.2, 0.1], [tx + s * 0.75, R - 0.2, D - 0.1]], 0.055, { sides: 12 });
@@ -91,7 +86,6 @@ function roof(k: Kit) {
       }
       k.pipe("paint#e6e6e2", [[tx - 0.75, R - 0.2, z], [tx + 0.75, R - 0.2, z]], 0.025, { sides: 8 });
     }
-    // Lamps on the truss: tubes shining down.
     for (let z = 2; z < D; z += 4) {
       for (const s of [-1, 1]) {
         k.cyl("paint#3a3e42", 0.09, 0.24, tx + s * 0.32, T - 0.12, z, { sides: 24, bevel: 0.006 });
@@ -100,7 +94,6 @@ function roof(k: Kit) {
       k.box("paint#3a3e42", 0.9, 0.03, 0.05, tx, T + 0.1, z, { bevel: 0.004 });
     }
   }
-  // Columns carrying every second truss.
   for (const x of [8.35, 20.35, 32.35, 44.35]) {
     const cx = x - 6 + (6 - strip) / 2 - 0.35;
     for (const z of [8.2, 19.2]) {
@@ -111,7 +104,6 @@ function roof(k: Kit) {
   }
 }
 
-/** The kerb: canopy, pavement, road with a crossing, and a car park across the street. */
 function outside(k: Kit) {
   k.at(W / 2, 0, D, Math.PI, () => curtainWall(k, W, R, { module: 1.5, transoms: [3, 5.6], openings: [[-16.5, -10.5, 3], [10.5, 16.5, 3]], tie: true }));
   for (const x of [10.5, 37.5]) k.at(x, 0, D, Math.PI, () => {
@@ -125,7 +117,6 @@ function outside(k: Kit) {
   for (let x = -30; x < W + 30; x += 6) k.box("paint#dcdcd6", 2.6, 0.003, 0.12, x, -0.16, D + 12.8, { bevel: 0 });
   for (const cx of [10.5, 37.5]) for (let i = 0; i < 8; i++) k.box("paint#dcdcd6", 0.5, 0.003, 3.2, cx - 3.5 + i, -0.16, D + 9.4, { bevel: 0 });
   for (let x = 1.5; x < W; x += 1.8) if (Math.abs(x - 10.5) > 3 && Math.abs(x - 37.5) > 3) k.cyl("steel", 0.055, 0.95, x, -0.02, D + 5.4, { sides: 20, bevel: 0.01 });
-  // Car park: slabs, parapets and columns.
   const pz = D + 24;
   for (let level = 0; level < 4; level++) {
     k.box("concrete#a9a7a0", W + 60, 0.35, 14, W / 2, level * 2.9 - 0.4, pz + 6, { bevel: 0.02 });
@@ -145,7 +136,6 @@ function desks(stage: Stage) {
     k.at(x, 0, Z, 0, () => checkinDesk(k, number, i === 5 ? "21.4" : "0.0"));
     k.at(x + DESK.counterX, 0, Z - 1.35, Math.PI + 0.3 * ((i % 3) - 1), () => taskChair(k, "#23364d"));
   }
-  // Collector belt behind the agents, dropping to the baggage hall at the far right.
   const cz = Z + DESK.collectorZ;
   const last = deskX(CHECKIN.desks - 1) + 1.4;
   belt(k, [deskX(0) - 1.6, 0.5, cz], [last, 0.5, cz], { width: 0.95, guard: [0.25, 0], frame: "steel", motor: false });
@@ -156,7 +146,6 @@ function desks(stage: Stage) {
   const track = polyline([[deskX(0) - 1.2, 0.5, cz], [last, 0.5, cz], [last + 1.4, 0, cz]]);
   ridingBags(stage, "Checked bag", { count: 7, length: track.length, speed: 0.45, seed: 17 }, (d) => track.at(d));
 
-  // Header beam with numbers and one screen for each desk.
   const hz = Z - 0.75;
   k.box("paint#eceae4", deskX(CHECKIN.desks - 1) - deskX(0) + 3.4, 0.7, 0.34, W / 2, 2.9, hz, { bevel: 0.01 });
   for (let i = 0; i < CHECKIN.desks * 2; i++) {
@@ -164,7 +153,6 @@ function desks(stage: Stage) {
     k.box("glow40#fff4e4", 0.5, 0.004, 0.07, x, 2.897, hz + 0.11, { bevel: 0 });
     k.box("glow40#fff4e4", 0.5, 0.004, 0.07, x, 2.897, hz - 0.11, { bevel: 0 });
   }
-  // Light washing the wall from behind the timber's lower edge.
   k.box("alu#8d9092", W - 0.4, 0.1, 0.22, W / 2, 4.5, 0.14, { bevel: 0.006 });
   k.box("glow26#fff4e4", W - 0.6, 0.004, 0.06, W / 2, 4.497, 0.18, { bevel: 0 });
   k.box("laminate#1d3a5c", deskX(CHECKIN.desks - 1) - deskX(0) + 3.42, 0.34, 0.36, W / 2, 3.26, hz, { bevel: 0.006 });
@@ -197,14 +185,12 @@ function desks(stage: Stage) {
     );
   }
   for (const x of [deskX(0) - 1.5, W / 2, deskX(CHECKIN.desks - 1) + 1.5]) k.box("paint#d9dad6", 0.14, T + 0.9, 0.14, x, 0, hz - 0.1, { bevel: 0.01 });
-  // Name of the airline on the timber above.
   stage.add(panel(6, 1.2, airlineMark("", "#16304f"), { x: W / 2, y: 5.5, z: 0.09 }, { lit: 0.9, pxPerM: 220 }), "Airline sign");
   k.box("paint#16304f", 6.06, 1.26, 0.08, W / 2, 4.87, 0.045, { bevel: 0.01 });
 }
 
 async function hall(stage: Stage) {
   const k = stage.kit;
-  // Two serpentine queues in front of the open desks.
   for (const [x0, x1] of [[8, 20], [28, 40]] as const) {
     for (const [n, z] of [7.4, 8.9, 10.4, 11.9].entries()) beltLine(k, n % 2 ? [[x0 + 1.4, z], [x1, z]] : [[x0, z], [x1 - 1.4, z]]);
     beltLine(k, [[x0, 7.4], [x0, 11.9]]);
@@ -217,7 +203,6 @@ async function hall(stage: Stage) {
     for (const s of [-1.45, 1.45]) k.cyl("steel", 0.03, 2.75, x + s, 0, 16.15, { sides: 18 });
     for (const s of [1, -1]) k.print(plateKey("SELF CHECK-IN", 2.6, 0.36, "#1d3a5c", "#ffffff"), 2.6, 0.36, x, 2.91, 16.15 + s * 0.0615, { ry: s > 0 ? 0 : Math.PI });
   }
-  // Departures board, hung in the middle, read from the doors.
   k.box("paint#22282e", 6.3, 2.75, 0.32, W / 2, 3.55, 14.6, { bevel: 0.012 });
   for (const s of [-2.6, 2.6]) k.cyl("steel", 0.025, T - 6.3, W / 2 + s, 6.3, 14.6, { sides: 14 });
   const board = screen(6.1, 2.55, (c, w, h, t) => {
@@ -227,7 +212,6 @@ async function hall(stage: Stage) {
   stage.add(board.mesh, "Departures board");
   stage.tick(board.update);
   stage.add(panel(6.1, 2.55, flightTable(DEPARTURES.slice(2, 13), "Departures"), { x: W / 2, y: 4.92, z: 14.435, ry: Math.PI }, { lit: 1, pxPerM: 330 }), "Departures board, back");
-  // Hanging direction signs.
   for (const [x, words, icon, turn] of [[12, "Security and gates 1-24", "plane", 0], [36, "Bag drop", "bag", 0]] as const) {
     k.box("paint#15293d", 4.4, 0.66, 0.14, x, 3.7, 19, { bevel: 0.01 });
     for (const s of [-1.8, 1.8]) k.cyl("alu", 0.01, T - 4.4, x + s, 4.36, 19, { sides: 8 });
@@ -242,7 +226,6 @@ async function hall(stage: Stage) {
         pictogram.arrow!(c, w - h * 0.6, h / 2, h * 0.7, "#ffffff");
       }, { x, y: 4.03, z: 19 + s * 0.072, ry: s > 0 ? turn : Math.PI }, { lit: 0.95, pxPerM: 260 }), `Sign: ${words}`);
   }
-  // Trolleys nested by the doors, some left about; bins, light boxes, cameras, a cleaner's cone.
   stage.piece("Trolley rows", (t) => {
     for (const [x, n] of [[15.2, 11], [32.8, 8]] as const) for (let i = 0; i < n; i++) t.at(x, 0, D - 1.1 - i * 0.24, Math.PI, () => trolley(t));
   });
@@ -250,7 +233,6 @@ async function hall(stage: Stage) {
     t.at(24.8, 0, 9.3, 2.4, () => trolley(t));
     t.at(3.6, 0, 12.4, 0.6, () => trolley(t));
   });
-  // Beside the passengers in the queue and at the desks.
   stage.put(await scannedBag("soft-large"), [23.85, 0, 7.45], -0.4, "Large soft case");
   stage.put(await scannedBag("shoulder"), [23.45, 0, 8.05], 1.9, "Backpack");
   stage.put(await scannedBag("hard"), [22.5, 0, 8.7], 0.7, "Hard case");
@@ -291,6 +273,5 @@ async function hall(stage: Stage) {
   for (const [i, [x, z, ry]] of ([[21.9, 18.2, 0], [26.1, 18.2, 0], [3.4, 17.6, Math.PI / 2]] as const).entries()) k.at(x, 0, z, ry, () => lightBox(k, ads[i % 2]!));
   for (const [x, z] of [[12.1, 6], [36.1, 6], [24.1, 17]] as const) domeCamera(k, x, T - 0.1, z);
   stage.piece("Cone", (t) => cone(t), [31.2, 0, 17.8], 0.3);
-  // A yellow line to wait behind at each open desk.
   for (let i = 2; i < 14; i++) k.box("paint#e8a81c", 1.5, 0.0016, 0.06, deskX(i), 0, Z + 1.5, { bevel: 0 });
 }

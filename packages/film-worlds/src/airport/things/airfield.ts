@@ -8,19 +8,13 @@ import { text } from "../signs";
 import { AIRCRAFT, airliner, mainGear, noseGear } from "./aircraft";
 import { treeLine } from "./woods";
 
-/**
- * Runway, taxiway, lights and signs in metres after FAA AC 150/5340-1M (markings), 150/5340-18 (signs) and the Aeronautical
- * Information Manual 2-1 and 2-3. A runway starts at z = 0 and runs to -z; landing traffic comes from +z.
- */
 export const RUNWAY = { length: 2600, half: 22.5, edge: 30, taxiway: 122, taxiwayHalf: 7.5, hold: 76, touchdown: 400, papi: 310 } as const;
 
 const WHITE = "paint#d9d9d3";
 const YELLOW = "paint#d8a512";
 
-/** Paint on the ground, `x` and `z` its middle. */
 const mark = (k: Kit, mat: string, w: number, d: number, x: number, z: number, ry = 0, y = 0.012) => k.box(mat, w, 0.004, d, x, y, z, { bevel: 0, ry });
 
-/** Runway numbers are 18.3 m tall and read by a pilot on approach, so their top is at -z. */
 function designator(k: Kit, words: string, z: number, ry: number) {
   const [w, h] = [words.length * 8.6, 18.3];
   const key = drawnKey(`runway_${words}`, { w, h, pxPerM: 40, roughness: 0.8, draw: (c, pw, ph) => {
@@ -35,7 +29,6 @@ function designator(k: Kit, words: string, z: number, ry: number) {
   k.print(key, w, h, 0, 0.013, z, { rx: -Math.PI / 2, ry });
 }
 
-/** Everything painted on a 45 m precision runway, numbers at both ends. */
 export function runwayMarkings(k: Kit, numbers: readonly [string, string] = ["27", "9"]) {
   const L = RUNWAY.length;
   for (const [end, dir] of [[0, -1], [-L, 1]] as const) {
@@ -43,7 +36,6 @@ export function runwayMarkings(k: Kit, numbers: readonly [string, string] = ["27
     for (const s of [-1, 1]) {
       for (let i = 0; i < 6; i++) mark(k, WHITE, 1.75, 45.7, s * (1.75 + 0.875 + i * 3.5), at(6 + 22.85));
       mark(k, WHITE, 9.1, 45.7, s * (10.95 + 4.55), at(311 + 22.85));
-      // Touchdown zone: three, two, two, one, one bars a side, 152 m apart.
       for (const [n, d] of [[3, 152], [2, 457], [2, 610], [1, 762], [1, 914]] as const)
         for (let i = 0; i < n; i++) mark(k, WHITE, 1.8, 22.9, s * (10.8 + 0.9 + i * 3.3), at(d + 11.45));
     }
@@ -53,10 +45,8 @@ export function runwayMarkings(k: Kit, numbers: readonly [string, string] = ["27
   for (const s of [-1, 1]) mark(k, WHITE, 0.9, L, s * (RUNWAY.half - 0.45), -L / 2);
   mark(k, WHITE, 2 * RUNWAY.half, 0.9, 0, 0);
   mark(k, WHITE, 2 * RUNWAY.half, 0.9, 0, -L);
-  // Chevrons on the blast pads before both ends.
   for (const [end, dir] of [[0, 1], [-L, -1]] as const)
     for (let i = 0; i < 3; i++) for (const s of [-1, 1]) mark(k, YELLOW, 0.9, 25, s * 8.7, end + dir * (16 + i * 18), dir * s * -0.785);
-  // Rubber laid down by the main wheels where aircraft touch, thinning out along the roll.
   const random = mulberry32(27);
   for (let i = 0; i < 150; i++) {
     const d = 170 + random() ** 1.6 * 640;
@@ -65,7 +55,6 @@ export function runwayMarkings(k: Kit, numbers: readonly [string, string] = ["27
   }
 }
 
-/** Yellow centreline through points, with the double edge line of a paved shoulder when `half` is given. */
 export function taxiLine(k: Kit, points: readonly (readonly [number, number])[], half = 0) {
   const curve = new THREE.CatmullRomCurve3(points.map(([x, z]) => new THREE.Vector3(x, 0, z)), false, "centripetal");
   const n = Math.max(2, Math.ceil(curve.getLength() / 1.5));
@@ -82,7 +71,6 @@ export function taxiLine(k: Kit, points: readonly (readonly [number, number])[],
   if (half) for (const s of [-1, 1]) for (const d of [0, 0.3]) run(s * (half - d), 0.15, YELLOW, 0.012);
 }
 
-/** Hold position marking across a taxiway along z at x = `x`: solid lines on the side aircraft wait, dashed towards the runway (at -x). */
 export function holdLine(k: Kit, x: number, z0: number, z1: number) {
   mark(k, "paint#24262a", 2.6, z1 - z0, x, (z0 + z1) / 2, 0, 0.012);
   for (const [i, dashed] of [true, true, false, false].entries()) {
@@ -95,10 +83,9 @@ export function holdLine(k: Kit, x: number, z0: number, z1: number) {
 type SignPart = { words: string; kind: "location" | "direction" | "mandatory" };
 const SIGN_COLOURS = { location: ["#15171a", "#ffc81e"], direction: ["#ffc81e", "#15171a"], mandatory: ["#b5161c", "#ffffff"] } as const;
 
-/** Lit airfield sign on frangible legs, its front to +z; parts side by side as on the real boards. */
 export function taxiSign(k: Kit, parts: readonly SignPart[], back?: readonly SignPart[]) {
   const h = 0.76;
-  const width = (list: readonly SignPart[]) => list.reduce((w, p) => w + 0.42 + [...p.words].length * 0.36, 0);
+  const width = (list: readonly SignPart[]) => list.reduce((w, p) => w + 0.42 + p.words.length * 0.36, 0);
   const w = Math.max(width(parts), back ? width(back) : 0);
   for (const s of [-1, 1]) {
     k.cyl("paint#d8a512", 0.03, 0.34, s * (w / 2 - 0.25), 0, 0, { sides: 14 });
@@ -111,7 +98,7 @@ export function taxiSign(k: Kit, parts: readonly SignPart[], back?: readonly Sig
       const scale = pw / width(list);
       let x = 0;
       for (const p of list) {
-        const step = (0.42 + [...p.words].length * 0.36) * scale;
+        const step = (0.42 + p.words.length * 0.36) * scale;
         const [ground, ink] = SIGN_COLOURS[p.kind];
         c.fillStyle = ground;
         c.fillRect(x, 0, step, ph);
@@ -131,17 +118,11 @@ export function taxiSign(k: Kit, parts: readonly SignPart[], back?: readonly Sig
 export interface FieldLight {
   at: readonly [number, number, number];
   colour: string;
-  /** Unit direction the lamp shines; left out it is seen from all round. */
   to?: readonly [number, number, number];
-  /** Approach-slope lamp: white seen from above this angle in degrees, red from below. */
   slope?: number;
   power?: number;
 }
 
-/**
- * Lamps of an airfield as points that stay visible for kilometres, the way real ones do, though each is only 20 cm wide.
- * `gain` is their brightness: about 3 by day, 9 at night.
- */
 export function fieldLights(lights: readonly FieldLight[], gain: number) {
   const g = new THREE.BufferGeometry();
   const c = new THREE.Color();
@@ -192,15 +173,13 @@ void main() {
   return points;
 }
 
-const [LAMP, GREEN, RED, BLUE] = ["#fff1d6", "#2bff7a", "#ff2414", "#3560ff"];
+const [LAMP, GREEN, RED] = ["#fff1d6", "#2bff7a", "#ff2414"];
 
-/** Edge, threshold, centreline, touchdown and approach lamps of the runway, with its two approach-slope units. */
 export function runwayLights(): FieldLight[] {
   const L = RUNWAY.length;
   const list: FieldLight[] = [];
   const [ahead, back] = [[0, 0.05, -1], [0, 0.05, 1]] as const;
   for (let z = 0; z <= L; z += 60) for (const s of [-1, 1]) {
-    // The last 600 m show amber to the pilot running towards them.
     list.push({ at: [s * (RUNWAY.half + 1.5), 0.35, -z], colour: z > L - 600 ? "#ffb52e" : LAMP, to: back, power: 0.7 });
     list.push({ at: [s * (RUNWAY.half + 1.5), 0.35, -z], colour: z < 600 ? "#ffb52e" : LAMP, to: ahead, power: 0.7 });
   }
@@ -210,7 +189,6 @@ export function runwayLights(): FieldLight[] {
   }
   for (let z = 22; z < L; z += 15) list.push({ at: [0.6, 0.03, -z], colour: z > L - 300 || (z > L - 900 && Math.round(z / 15) % 2) ? RED : LAMP, to: back, power: 0.5 });
   for (let z = 60; z < 900; z += 30) for (const s of [-1, 1]) for (const d of [0, 1.5, 3]) list.push({ at: [s * (11 + d), 0.03, -z], colour: LAMP, to: back, power: 0.4 });
-  // Approach lamps: bars of five every 60 m out to 730 m, a wide bar at 300 m.
   for (let z = 60; z <= 732; z += 61) for (let i = -2; i <= 2; i++) list.push({ at: [i, approachHeight(z), z], colour: LAMP, to: back });
   for (const s of [-1, 1]) for (let i = 0; i < 5; i++) list.push({ at: [s * (5 + i * 1.5), approachHeight(305), 305], colour: LAMP, to: back });
   for (const [i, slope] of [3.5, 3.17, 2.83, 2.5].entries()) for (const d of [-0.18, 0.18]) list.push({ at: [-(RUNWAY.half + 15 + i * 9) + d, 0.62, -RUNWAY.papi + 0.75], colour: LAMP, slope, to: back, power: 1.5 });
@@ -219,7 +197,6 @@ export function runwayLights(): FieldLight[] {
 
 const approachHeight = (z: number) => 0.4 + Math.max(0, z - 120) * 0.0028;
 
-/** The hardware the lamps sit in: approach bars on frangible masts, slope units, edge lamps near `around`. */
 export function lampFittings(k: Kit, around: readonly [number, number], reach: number) {
   for (let z = 60; z <= 732; z += 61) {
     const h = approachHeight(z) - 0.12;
@@ -239,7 +216,6 @@ export function lampFittings(k: Kit, around: readonly [number, number], reach: n
   for (let z = 0; z <= RUNWAY.length; z += 60) for (const s of [-1, 1]) if (near(s * 24, -z)) edgeLamp(k, s * (RUNWAY.half + 1.5), -z, "#e9e4d4");
 }
 
-/** Elevated edge lamp: base plate, yellow stem, glass dome. */
 export function edgeLamp(k: Kit, x: number, z: number, glass: string) {
   k.cyl("steel#8d9190", 0.13, 0.02, x, 0, z, { sides: 18 });
   k.cyl("paint#d8a512", 0.025, 0.2, x, 0.02, z, { sides: 12 });
@@ -247,7 +223,6 @@ export function edgeLamp(k: Kit, x: number, z: number, glass: string) {
   k.lathe(`gloss${glass}`, [[0.05, 0], [0.055, 0.05], [0.04, 0.1], [0, 0.12]], x, 0.27, z, { sides: 18 });
 }
 
-/** Orange and white windsock on a mast, streaming to +x. */
 export function windsock(k: Kit) {
   k.cyl("paint#e6e6e1", 0.06, 6, 0, 0, 0, { r2: 0.04, sides: 16 });
   for (let i = 0; i < 5; i++) k.geo(i % 2 ? "fabric#e4e2da" : "fabric#d9571c", new THREE.CylinderGeometry(0.45 - (i + 1) * 0.045, 0.45 - i * 0.045, 0.74, 28, 1, true).rotateZ(-Math.PI / 2 - 0.12), new THREE.Matrix4().setPosition(0.5 + i * 0.73, 5.85 - i * 0.09, 0));
@@ -255,7 +230,6 @@ export function windsock(k: Kit) {
   for (let i = 0; i < 12; i++) k.box(i % 2 ? "concrete#d9d9d3" : "paint#d9571c", 1.2, 0.03, 0.35, Math.cos((i / 12) * 6.283) * 4.5, 0, Math.sin((i / 12) * 6.283) * 4.5, { ry: -(i / 12) * 6.283 + Math.PI / 2, bevel: 0.004 });
 }
 
-/** Landing-system aerials: a row of orange frames across the far end. */
 export function localizer(k: Kit) {
   for (let i = -7; i <= 7; i++) {
     for (const z of [-0.5, 0.5]) k.pipe("paint#d9571c", [[i * 2.2, 0, z], [i * 2.2, 2.4, 0]], 0.03, { sides: 8 });
@@ -265,7 +239,6 @@ export function localizer(k: Kit) {
   k.box("paint#d9571c", 3, 2.4, 2.4, 22, 0, -4, { bevel: 0.03 });
 }
 
-/** The open field as a building beside it sees it: apron slabs, one taxiway, grass and a hill, all towards -z from z = 0. Its trees: FIELD_TREES. */
 export const FIELD_TREES = treeLine(-420, 420, -360, 210, 31);
 export function openField(k: Kit, y = -0.01, half = 90) {
   k.floor("slab#8f8d86", -half, -70, half, 0, y);
@@ -279,7 +252,6 @@ export function openField(k: Kit, y = -0.01, half = 90) {
   ridge(k, -640, 60, "#5d6d72", 5, 700);
 }
 
-/** A flat outline of hills along x, `h` metres high. */
 export function ridge(k: Kit, z: number, h: number, colour: string, seed: number, half = 1300) {
   const shape = new THREE.Shape([new THREE.Vector2(-half, -4)]);
   for (let i = 0; i <= 80; i++) {
@@ -290,7 +262,6 @@ export function ridge(k: Kit, z: number, h: number, colour: string, seed: number
   k.extrude(`grass${colour}`, shape, 1, { bevel: 0, matrix: new THREE.Matrix4().setPosition(0, 0, z) });
 }
 
-/** Where an aircraft is: main wheels' contact point, compass turn about y (0 flies to -z), nose-up pitch, gear 0 down to 1 up. */
 export interface FlightPose {
   at: readonly [number, number, number];
   turn: number;
@@ -299,7 +270,6 @@ export interface FlightPose {
   shown: boolean;
 }
 
-/** The airliner as a thing that flies and rolls: gear that folds, lamps that flash. `pose` is asked at every frame. */
 export function flyer(stage: Stage, name: string, flaps: number, pose: (t: number) => FlightPose) {
   const root = new THREE.Group();
   root.rotation.order = "YXZ";
@@ -337,7 +307,6 @@ export function flyer(stage: Stage, name: string, flaps: number, pose: (t: numbe
 const ramp = THREE.MathUtils.smoothstep;
 const DEG = Math.PI / 180;
 
-/** Follows points on the ground at a steady speed. */
 function follow(points: readonly (readonly [number, number])[]) {
   const curve = new THREE.CatmullRomCurve3(points.map(([x, z]) => new THREE.Vector3(x, 0, z)), false, "centripetal");
   const length = curve.getLength();
@@ -350,10 +319,6 @@ function follow(points: readonly (readonly [number, number])[]) {
 
 const EXIT = follow([[0, -1440], [9, -1505], [60, -1600], [108, -1690], [122, -1770], [122, -1850], [150, -1900], [330, -1905]]);
 
-/**
- * One landing, `u` seconds after the main wheels touch: a 3 degree path at 70 m/s (136 knots) over the threshold at 15 m, a flare
- * from 8.5 m, 2.2 m/s² of braking, and off to the right at a fast exit after 1040 m.
- */
 export function landing(u: number): FlightPose {
   const v = 69;
   if (u < 0) {
@@ -369,10 +334,6 @@ export function landing(u: number): FlightPose {
   return { at: [p.x, 0, p.z], turn: p.turn, pitch: 0, gear: 0, shown: 12.5 * (u - braked) < p.length };
 }
 
-/**
- * One take-off, `u` seconds after the brakes come off at z = -90: 2.3 m/s² to 75 m/s (146 knots), nose up at 3 degrees a second to 15,
- * wheels leave the ground at 8 degrees, gear up once it climbs.
- */
 export function takeOff(u: number): FlightPose {
   const a = 2.3;
   const rotate = 75 / a;
@@ -387,7 +348,6 @@ export function takeOff(u: number): FlightPose {
 const QUEUE = follow([[RUNWAY.taxiway, -330], [RUNWAY.taxiway, -120], [RUNWAY.taxiway, -56], [118, -36], [109, -26.5], [97, -25]]);
 const LINE_UP = follow([[97, -25], [40, -25], [14, -31], [2, -52], [0, -90]]);
 
-/** The whole run of a departure, `t` seconds into the cycle: waits at the line, lines up behind the landing, goes once the runway is clear; then the next one rolls up. */
 export function departure(t: number): FlightPose {
   const onGround = (p: { x: number; z: number; turn: number }): FlightPose => ({ at: [p.x, 0, p.z], turn: p.turn, pitch: 0, gear: 0, shown: true });
   const ease = (x: number) => x * x * (3 - 2 * x);
@@ -402,5 +362,4 @@ export function departure(t: number): FlightPose {
 }
 
 export const CYCLE = 160;
-/** The landing of the same cycle touches down at t = 22. */
 export const arrival = (t: number) => landing(((t + 38) % CYCLE) - 60);

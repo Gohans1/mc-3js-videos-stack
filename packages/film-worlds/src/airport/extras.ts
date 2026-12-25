@@ -17,7 +17,6 @@ import { CAB } from "./areas/tower";
 import { BOOTH } from "./things/border";
 import { STAFF } from "./areas/staffroom";
 import { OFFICE } from "./things/cargo-office";
-import { HOLD } from "./things/hold";
 import { workingDog } from "./things/dog";
 import { bag, BAGS, type BagSpec } from "./things/luggage";
 import { DECK } from "./things/flightdeck";
@@ -26,11 +25,9 @@ import { DESK } from "./things/terminal";
 type Yaw = number;
 const [AWAY, LEFT, RIGHT] = [Math.PI, Math.PI / 2, -Math.PI / 2];
 
-/** The UAL sitting clips are made for a seat this high; a person on another seat is lifted or lowered by the difference. */
 const CLIP_SEAT = 0.47;
 const sits = (role: RoleName, x: number, z: number, yaw: Yaw, seat: number, act: Act = "sit"): Extra => ({ role, at: [x, seat - CLIP_SEAT, z], yaw, act });
 const stands = (role: RoleName, x: number, z: number, yaw: Yaw, act: Act = "stand", more: Partial<Extra> = {}): Extra => ({ role, at: [x, z], yaw, act, ...more });
-/** Walks a line over and over: out of the far end, back in at the near end. */
 function walks(role: RoleName, from: readonly [number, number], to: readonly [number, number], opts: { act?: Act; speed?: number; delay?: number } = {}): Extra {
   const far = Math.hypot(to[0] - from[0], to[1] - from[1]);
   const lasts = far / (opts.speed ?? 1.25);
@@ -42,7 +39,6 @@ function walks(role: RoleName, from: readonly [number, number], to: readonly [nu
   return { role, cues };
 }
 
-/** Down the boarding bridge over and over: level to the first tunnel, then along the slope to the cab. */
 function downBridge(role: RoleName, x: number, delay = 0): Extra {
   const [top, foot] = [BRIDGE.a[0], BRIDGE.b[1]];
   const line = [[x, BRIDGE.gate, -1], [x, BRIDGE.gate, top], [x, 0, foot], [x, 0, -23.2]] as const;
@@ -54,10 +50,8 @@ function downBridge(role: RoleName, x: number, delay = 0): Extra {
   return { role, cues };
 }
 
-/** At the wheel of the bag tractor, in its own metres: seat top 0.86 m, floor 0.4 m. */
 const tugDriver = (role: RoleName, rides: string): Extra => ({ role, rides, at: [0, 0.39, -0.25], yaw: 0, act: "drive" });
 
-/** Both hands flat on something: points in the area's metres, fingers pointing `along`, palms facing `palm`. */
 const handsOn =
   (left: readonly [number, number, number], right: readonly [number, number, number], along: readonly [number, number, number], palm: readonly [number, number, number] = [0, -1, 0], curl = 0.25) =>
   (b: Puppet) => {
@@ -67,7 +61,6 @@ const handsOn =
     }
   };
 
-/** Leads a working dog on a slack leash, a step ahead on the person's left. Its paws follow the ground the person covers. */
 const leads = (x: Extra, sniff = 0.55): Extra => ({
   ...x,
   async bring(person, parent) {
@@ -99,10 +92,8 @@ const leads = (x: Extra, sniff = 0.55): Extra => ({
   },
 });
 
-/** Black cabin trolley of the crew. */
 const CREW_CASE: BagSpec = { kind: "soft", size: [0.36, 0.52, 0.22], colour: "#17191d", seed: 77 };
 
-/** Pulls a case along on its two back wheels, tilted, by the right hand. */
 const tows = (x: Extra, spec: BagSpec): Extra => ({
   ...x,
   async bring(_, parent) {
@@ -131,7 +122,6 @@ const LANE = SECURITY.lanes[1];
 const DESK_X = (i: number) => CHECKIN.width / 2 + (i - (CHECKIN.desks - 1) / 2) * DESK.pitch;
 const TASK = 0.53;
 
-/** The people who belong in each area. A film may leave them out with `people: false` and cast its own with `makePeople`. */
 export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
   security: [
     sits("screener", LANE + 1.68, SECURITY.xrayZ - 0.05, RIGHT, TASK),

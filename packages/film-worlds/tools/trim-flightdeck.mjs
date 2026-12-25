@@ -1,6 +1,3 @@
-// Cuts the instruments out of the downloaded flight deck and writes them as three merged meshes in aircraft metres.
-//   bun trim-flightdeck.mjs <cockpit.glb> <flightdeck.glb>
-// The shell, seats, door and closets of the download are dropped: airport/things/flightdeck.ts builds those.
 import { Document, NodeIO } from "@gltf-transform/core";
 import { ALL_EXTENSIONS, EXTMeshoptCompression } from "@gltf-transform/extensions";
 import { dedup, meshopt, simplify, weld } from "@gltf-transform/functions";
@@ -12,8 +9,8 @@ await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready, MeshoptSimplifier
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ "meshopt.decoder": MeshoptDecoder, "meshopt.encoder": MeshoptEncoder });
 const source = await io.read(from);
 
-const SCALE = 1.7; // the six display glasses come out 0.17 m square, as the real ones
-const DOOR_Z = 3.92; // the download's door wall, z = 0.3; leaves the main panel at z = 1.95, inside the nose
+const SCALE = 1.7;
+const DOOR_Z = 3.92;
 const FLOOR = 1.5;
 const place = ([x, y, z]) => [-(x - 0.008) * SCALE, (y - FLOOR) * SCALE, DOOR_Z - (z - 0.3) * SCALE];
 
@@ -43,12 +40,9 @@ for (const node of source.getRoot().listNodes()) {
       const all = out.position.filter((_, i) => i % 3 === k);
       return (all.reduce((a, b) => Math.min(a, b)) + all.reduce((a, b) => Math.max(a, b))) / 2;
     });
-    // Closets behind the seats and the side consoles are ours; the pedestal and the overhead panel stay.
-    // The checklists on the yokes are misspelt; the area prints its own.
     const checklist = /^Text/.test(node.getName()) && Math.abs(Math.abs(middle[0]) - 0.473) < 0.075 && middle[1] > 0.66 && middle[1] < 0.95 && middle[2] > 2.24;
     if (checklist || Math.abs(middle[0]) > 0.86 || (Math.abs(middle[0]) > 0.74 && middle[2] > 2.1) || (middle[2] > 3.12 && !(middle[1] > 1.3 && Math.abs(middle[0]) < 0.4)) || middle[1] < -0.1) continue;
     if (mirrored) for (let i = 0; i < out.index.length; i += 3) [out.index[i], out.index[i + 1]] = [out.index[i + 1], out.index[i]];
-    // Lettering is extruded; only its front can be seen.
     if (/^Text/.test(node.getName())) {
       const l = Math.hypot(m[8], m[9], m[10]);
       const front = [-m[8] / l, m[9] / l, -m[10] / l];

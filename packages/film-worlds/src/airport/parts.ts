@@ -35,7 +35,6 @@ import { wetFloor } from "./areas/restroom";
 
 export const PARTS: Record<string, WorldPart> = {};
 
-/** Anything a stage can hold. `object.userData.update(t)` moves the parts that move. */
 const staged = (id: string, area: string, label: string, set: (stage: Stage) => void | Promise<void>) => {
   PARTS[id] = {
     label,
@@ -227,7 +226,6 @@ drawn("satellite-dish", "off-airport", "Nine-metre ground station dish", (k) => 
 drawn("site-trailer", "off-airport", "Site office trailer", siteTrailer);
 staged("flight-simulator", "off-airport", "Full-motion flight simulator on six legs", (stage) => void simulator(stage, [0, 0, 0], "737-800   SIM 2", () => ({ turn: [0, 0, 0], move: [0, 0, 0] })));
 
-/** Every area whole, without its baked light. */
 for (const name of Object.keys(AREAS) as AreaName[])
   PARTS[`area-${name}`] = { label: `The whole ${name} area; use buildAirport for its real light`, area: "areas", load: async (renderer) => (await AREAS[name].build(renderer, { baked: false })).group };
 for (const role of Object.keys(ROLES) as RoleName[])

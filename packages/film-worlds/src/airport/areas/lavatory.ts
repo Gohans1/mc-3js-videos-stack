@@ -6,10 +6,6 @@ import { drawnKey } from "../prints";
 import { type Draw, pictogram, text } from "../signs";
 import { mirror } from "../things/mirror";
 
-/**
- * Aircraft toilet, about the size of the 737's forward one: 0.88 m wide, 0.98 m deep, 1.95 m high. The folding door is at z = 0,
- * the toilet stands against the back wall (-z), the basin on the right (+x).
- */
 export const LAV = { w: 0.88, d: 0.98, h: 1.95 } as const;
 
 export const LAVATORY_SPEC: AreaSpec = {
@@ -44,7 +40,6 @@ function room(k: Kit) {
   k.box("mat#5c6166", W, 0.02, D + 0.9, 0, -0.02, -D / 2 + 0.45, { bevel: 0 });
   k.box("steel", W - 0.1, 0.012, 0.06, 0, 0, 0.01, { bevel: 0.004 });
   k.box(SHELL, W, 0.02, D, 0, H, -D / 2, { bevel: 0 });
-  // The left wall leans in towards the ceiling as the cabin's side does.
   k.extrude(SHELL, polygon([[-W / 2 - 0.03, 0], [-W / 2, 0], [-W / 2, 1.2], [-W / 2 + 0.09, H], [-W / 2 - 0.03, H]]), D, { bevel: 0, matrix: new THREE.Matrix4().setPosition(0, 0, -D / 2) });
   k.box(SHELL, 0.03, H, D, W / 2 + 0.015, 0, -D / 2, { bevel: 0 });
   k.box(SHELL, W, H, 0.03, 0, 0, -D - 0.015, { bevel: 0 });
@@ -55,14 +50,12 @@ function room(k: Kit) {
   k.box("alu#c4c7c9", 0.42, 0.02, 0.2, -0.05, H - 0.016, -0.4, { bevel: 0.006 });
   k.box("glow7#f7f8ff", 0.38, 0.004, 0.16, -0.05, H - 0.02, -0.4, { bevel: 0 });
   k.lathe("plastic#d5d4cc", [[0, -0.012], [0.02, -0.012], [0.055, 0], [0.05, 0.03]], 0.24, H, -0.2, { sides: 28 });
-  // The corridor outside.
   k.box("laminate#dadbd8", 0.03, 2.1, 0.9, -0.75, 0, 0.5, { bevel: 0 });
   k.box("laminate#dadbd8", 2, 2.1, 0.03, 0, 0, 0.95, { bevel: 0 });
   k.box("laminate#dadbd8", 2, 0.03, 0.95, 0, 2.05, 0.5, { bevel: 0 });
   k.box("glow5#fff2df", 0.5, 0.005, 0.08, 0, 2.045, 0.5, { bevel: 0 });
 }
 
-/** Vacuum toilet: moulded shroud, dark seat and raised lid, steel bowl, flush button. */
 function bowl(k: Kit) {
   const [x, z] = [-0.1, -D + 0.3];
   const plan = new THREE.Shape();
@@ -96,7 +89,6 @@ function bowl(k: Kit) {
 
 const sign = (name: string, w: number, h: number, draw: Draw) => drawnKey(`lav_${name}`, { w, h, pxPerM: 2400, draw });
 
-/** Steel basin in a corner shelf, tap with two push heads, mirror, towels, soap and the waste flap. */
 function basin(k: Kit) {
   const top = 0.83;
   const plan = new THREE.Shape();
@@ -110,7 +102,6 @@ function basin(k: Kit) {
   k.extrude("laminate#a9adad", plan, 0.03, { bevel: 0.008, curveSegments: 24, matrix: flat(0, top, -0.08) });
   k.lathe("steel#c4c7c9", [[0.14, top + 0.016], [0.115, top - 0.05], [0.06, top - 0.096], [0.012, top - 0.1]], 0.255, 0, -0.44, { sides: 40 });
   k.cyl("chrome", 0.016, 0.004, 0.255, top - 0.098, -0.44, { sides: 20 });
-  // Curved cupboard front that follows the shelf, with the waste door in it.
   const front = new THREE.Shape();
   front.moveTo(0.225, 0.72);
   front.bezierCurveTo(0.2, 0.6, 0.095, 0.5, 0.095, 0.36);
@@ -143,7 +134,6 @@ function basin(k: Kit) {
   }), 0.1, 0.05, 0.3, 1.2, -D + 0.0015);
 }
 
-/** Paper, grab handle, placards, call button, changing table. */
 function small(k: Kit) {
   const wall = -W / 2;
   k.box("steel", 0.02, 0.16, 0.28, wall + 0.01, 0.62, -0.46, { bevel: 0.004 });
@@ -170,12 +160,10 @@ function small(k: Kit) {
   }), 0.16, 0.045, -0.12, 1.68, -D + 0.0015);
   k.box("plastic#cfcec6", 0.05, 0.05, 0.01, 0.3, 0.62, -D + 0.055, { bevel: 0.004 });
   k.box("glow0.8#ffb04a", 0.03, 0.03, 0.002, 0.3, 0.63, -D + 0.061, { bevel: 0 });
-  // Changing table, folded shut.
   k.box("laminate#dadbd8", 0.5, 0.42, 0.03, -0.14, 1.0, -D + 0.012, { bevel: 0.012 });
   k.box("steel", 0.08, 0.02, 0.012, -0.14, 1.36, -D + 0.032, { bevel: 0.004 });
 }
 
-/** Two-leaf folding door hinged on the left; closed when its angle is 0. */
 function door(k: Kit) {
   const w = W - 0.19;
   for (const x of [0, w / 2]) {

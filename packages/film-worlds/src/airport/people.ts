@@ -12,7 +12,6 @@ import { worldUrl } from "./url";
 
 const lum = ([r, g, b]: RgbColor) => 0.3 * r + 0.59 * g + 0.11 * b;
 
-/** High-visibility waistcoat with two silver bands, painted over whatever the trunk wears. */
 function hiVis(person: THREE.Object3D, colour: RgbColor, waist = 0.93) {
   paintClothes(person, (p, rgb) => {
     if (p.y < waist || p.y > 1.5 || Math.abs(p.x) > 0.235 - Math.max(0, p.y - 1.36) * 0.25) return null;
@@ -24,7 +23,6 @@ function hiVis(person: THREE.Object3D, colour: RgbColor, waist = 0.93) {
   });
 }
 
-/** The waistcoat Rocketbox workers already wear is a washed-out tan: its cloth becomes fluorescent, its silver bands stay. */
 function brightVest(person: THREE.Object3D, colour: RgbColor) {
   paintClothes(person, (p, rgb) => {
     const [r, , b] = rgb;
@@ -34,15 +32,11 @@ function brightVest(person: THREE.Object3D, colour: RgbColor) {
   });
 }
 
-/** Black safety boots. */
 const boots = (person: THREE.Object3D) =>
   void paintClothes(person, (p, rgb) => (p.y < 0.115 ? ([1, 0.96, 0.92].map((v) => v * Math.min(52, 14 + lum(rgb) * 0.2)) as RgbColor) : null));
 
-/** Every cloth and hat pixel darkened: a light blue foreign uniform becomes a midnight blue one. */
 const dark = (person: THREE.Object3D, by: RgbColor) => void paintClothes(person, (_, rgb) => rgb.map((v, i) => v * by[i]!) as RgbColor, { materialMatch: /_(body|helmet|equipment)$/ });
-/** The cap is painted on the head's picture: its light blue cloth goes dark too. */
 const darkCap = (person: THREE.Object3D) => void paintClothes(person, (p, rgb) => (p.y > 1.66 && rgb[2] > rgb[0] * 1.06 ? (rgb.map((v, i) => v * [0.3, 0.32, 0.4][i]!) as RgbColor) : null), { materialMatch: /_head$/ });
-/** The words on the chest and the cap go. */
 const plainPatch = (person: THREE.Object3D) => {
   paintClothes(person, (p, rgb) => (p.y > 1.12 && Math.abs(p.x) < 0.22 && p.z > 0 && lum(rgb) > 95 ? [24, 25, 28] : null));
   paintClothes(person, (_, rgb) => (lum(rgb) > 60 ? [24, 25, 28] : null), { materialMatch: /_hat$/ });
@@ -61,13 +55,10 @@ function navySkirt(person: THREE.Object3D) {
 interface Role {
   label: string;
   body: string;
-  /** Someone else's head. */
   head?: string;
   wear?: (person: THREE.Object3D) => void;
-  /** Left at home: pieces of the body's own file, by the end of their material's name. */
   without?: "glasses" | "hat" | "pistol" | "helmet";
   hang?: "ears";
-  /** Wears a staff pass with this name on it. */
   pass?: string;
 }
 
@@ -129,7 +120,6 @@ export const ROLES = {
 } as const satisfies Record<string, Role>;
 export type RoleName = keyof typeof ROLES;
 
-/** Free UAL motion clips, by what a person is doing. */
 const CLIPS = {
   stand: ["ual1", "Idle_Loop"],
   talk: ["ual1", "Idle_Talking_Loop"],
@@ -158,7 +148,6 @@ async function acts(names: readonly Act[]): Promise<Record<string, ActSpec>> {
   return Object.fromEntries(await Promise.all(entries));
 }
 
-/** Kit pieces as one movable group, for something a person carries. */
 export async function built(draw: (k: Kit) => void) {
   const k = new Kit();
   draw(k);
@@ -166,7 +155,6 @@ export async function built(draw: (k: Kit) => void) {
   return new THREE.Group().add(...k.build(set.get));
 }
 
-/** Hangs a thing on a bone, `at` in metres from it along the body's own left, up and forward while it stands in its bind pose. */
 function hang(person: THREE.Object3D, boneName: string, thing: THREE.Object3D, at: readonly [number, number, number]) {
   const bone = person.getObjectByName(`mixamorig${boneName}`);
   if (!bone) throw new Error(`${person.name} has no bone ${boneName}`);
@@ -177,18 +165,16 @@ function hang(person: THREE.Object3D, boneName: string, thing: THREE.Object3D, a
   bone.attach(thing);
 }
 
-/** Staff pass on a ribbon round the neck, laid on the chest wherever this body's cloth is. */
 async function wearPass(person: THREE.Object3D, holder: Holder) {
   person.updateMatrixWorld(true);
   const [neck, spine] = ["Neck", "Spine2"].map((name) => person.getObjectByName(`mixamorig${name}`)!);
-  const cloth = person.getObjectsByProperty("isSkinnedMesh", true).filter((o) => /_body$/.test((o as unknown as THREE.SkinnedMesh<THREE.BufferGeometry, THREE.Material>).material.name));
+  const cloth = person.getObjectsByProperty("isSkinnedMesh", true).filter((o) => (o as unknown as THREE.SkinnedMesh<THREE.BufferGeometry, THREE.Material>).material.name.endsWith("_body"));
   const y0 = neck!.getWorldPosition(new THREE.Vector3()).y;
   const ray = new THREE.Raycaster();
   let z = 0.12;
   const chest = (x: number, y: number) => {
     ray.set(new THREE.Vector3(x, y, 1), new THREE.Vector3(0, 0, -1));
     z = ray.intersectObjects(cloth, false)[0]?.point.z ?? z;
-    // The belly comes forward once the body leaves its bind pose, so the ribbon hangs further out the lower it gets.
     return new THREE.Vector3(x, y, z + 0.005 + Math.max(0, y0 - y - 0.1) * 0.12);
   };
   const DROP = 0.36;
@@ -203,7 +189,6 @@ async function wearPass(person: THREE.Object3D, holder: Holder) {
   spine!.attach(thing);
 }
 
-/** A person in uniform. `size` caps the pictures: 2048 for a face near the lens, 1024 for everyone else. `indoors` leaves the ear defenders off. */
 export async function makePerson(name: RoleName, size = 1024, indoors = false): Promise<Performer> {
   const role: Role = ROLES[name];
   const look = { realism: { groomHair: true }, maxTextureSize: size };
@@ -212,7 +197,6 @@ export async function makePerson(name: RoleName, size = 1024, indoors = false): 
     swapHead(person, await castPerson(worldUrl(`cast/${role.head}.glb`), look));
     matchSkinTone(person);
   }
-  // Ground staff wear ear defenders, not the hard hats Rocketbox gives its workers.
   const without = role.without ?? (role.hang === "ears" ? "helmet" : undefined);
   if (without) for (const o of person.getObjectsByProperty("isSkinnedMesh", true)) if ((o as unknown as THREE.SkinnedMesh<THREE.BufferGeometry, THREE.Material>).material.name.endsWith(`_${without}`)) o.removeFromParent();
   role.wear?.(person);
@@ -229,20 +213,15 @@ export async function makePerson(name: RoleName, size = 1024, indoors = false): 
 
 export interface Extra {
   role: RoleName;
-  /** Standing or sitting: where, facing (0 is +z) and what they do. Give `cues` instead for a walk. */
   at?: Cue["at"];
   yaw?: number;
   act?: Act;
   cues?: (Cue & { act: Act })[];
   seed?: number;
   size?: number;
-  /** Ear defenders left off. */
   indoors?: boolean;
-  /** Label of the vehicle this person moves with; `at` and `yaw` are then in its own metres. */
   rides?: string;
-  /** Runs after the motion clip: hands onto things, eyes onto someone, things into hands. */
   pose?: (body: Puppet, t: number, person: Performer) => void;
-  /** Built once with the person, for `pose` to move. */
   bring?: (person: Performer, parent: THREE.Object3D) => Promise<(body: Puppet, t: number) => void>;
 }
 
@@ -254,7 +233,6 @@ export interface People {
   dispose: () => void;
 }
 
-/** `vehicles` are the objects an extra may ride, by label. */
 export async function makePeople(extras: readonly Extra[], vehicles: readonly (readonly [THREE.Object3D, string])[] = []): Promise<People> {
   const group = new THREE.Group();
   group.name = "People";

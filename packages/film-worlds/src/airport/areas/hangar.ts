@@ -19,7 +19,6 @@ import { passengerStairs } from "../things/vehicles";
 import { plant } from "../things/woods";
 import { entrySeen } from "./apron";
 
-/** Maintenance hangar for one 737: 48 m wide, 56 m deep, 17 m to the trusses. The doors at z = 0 stand open to the apron (-z); the aircraft faces them. */
 export const HANGAR = { half: 24, depth: 56, height: 17, door: 13.8, plane: [0, 9] } as const;
 
 export const HANGAR_SPEC: AreaSpec = {
@@ -60,7 +59,6 @@ export async function hangar(renderer: THREE.WebGLRenderer, opts: { baked?: bool
 }
 
 function shell(k: Kit) {
-  // Sealed pale floor with a clearance outline of the aircraft and walkways.
   k.floor("concrete#b3b4ae", -W, -0.6, W, D, 0);
   for (let x = -W; x <= W; x += 6) k.box("rubber#6d6e69", 0.02, 0.0015, D, x, -0.0004, D / 2, { bevel: 0 });
   for (let z = 0; z <= D; z += 6) k.box("rubber#6d6e69", W * 2, 0.0015, 0.02, 0, -0.0004, z, { bevel: 0 });
@@ -70,7 +68,6 @@ function shell(k: Kit) {
     line(0.1, D - 2, s * (W - 3.4), D / 2 + 0.5);
     line(0.1, 16.5, s * 9.6, PZ + 18, "#b52a1c", s * -0.42);
   }
-  // Walls: block to 3 m, sheet above, columns every 8 m with their yellow feet.
   for (const s of [-1, 1]) {
     k.box("block#b9b7ae", 0.3, 3, D, s * (W + 0.15), 0, D / 2, { bevel: 0.004 });
     k.box("corrugated#c3c7c7", 0.12, H - 3, D, s * (W + 0.2), 3, D / 2, { bevel: 0 });
@@ -88,7 +85,6 @@ function shell(k: Kit) {
     text(c, "HANGAR 2", w / 2, h * 0.42, h * 0.6, { align: "center", colour: "#1d3a5c", weight: 800 });
     text(c, "ONE LOOSE BOLT IS ONE TOO MANY", w / 2, h * 0.86, h * 0.14, { align: "center", colour: "#5c6266", weight: 600 });
   } }), 9, 2.2, 0, 13.6, D + 0.13, { ry: Math.PI });
-  // Sliding door leaves on three rails, stacked to the right; header over them.
   k.box("corrugated#c3c7c7", W * 2, H - DH, 0.3, 0, DH, -0.15, { bevel: 0 });
   for (const z of [-0.25, -0.65, -1.05]) {
     k.box("steel#777b7d", W * 2, 0.012, 0.09, 0, -0.004, z, { bevel: 0.002 });
@@ -115,11 +111,9 @@ function column(k: Kit, x: number, z: number) {
   k.box("rubber#17181a", 0.465, 0.2, 0.475, x, 0.55, z, { bevel: 0.01 });
 }
 
-/** Lattice trusses across the hall, purlins, bay lamps, an overhead crane and heaters. */
 function roof(k: Kit) {
   k.box("corrugated#cfd3d2", W * 2 + 1, 0.12, D + 2, 0, H + 2.6, D / 2, { bevel: 0 });
   for (let x = -W + 1.5; x < W; x += 3) k.box("alu#a3a7a8", 0.08, 0.2, D, x, H + 2.4, D / 2, { bevel: 0 });
-  // Sheet above the wall heads closes the depth of the trusses.
   for (const s of [-1, 1]) k.box("corrugated#c3c7c7", 0.12, 2.62, D, s * (W + 0.2), H, D / 2, { bevel: 0 });
   for (const z of [-0.15, D + 0.2]) k.box("corrugated#c3c7c7", W * 2, 2.62, 0.12, 0, H, z, { bevel: 0 });
   const grey = "paint#cfd2cf";
@@ -136,7 +130,6 @@ function roof(k: Kit) {
     k.cyl("glow210#fff4e4", 0.2, 0.01, x, H - 0.37, z, { sides: 24 });
     k.cyl("steel", 0.008, 0.9, x, H - 0.1, z, { sides: 6 });
   }
-  // Travelling crane.
   for (const s of [-1, 1]) k.box("paint#d8a512", 0.3, 0.5, D - 2, s * (W - 0.9), H - 1.6, D / 2, { bevel: 0.01 });
   k.box("paint#d8a512", W * 2 - 1.8, 0.8, 0.5, 0, H - 1.3, 52, { bevel: 0.01 });
   k.box("paint#2b2f33", 1.4, 0.7, 1.1, -7, H - 2, 52, { bevel: 0.03 });
@@ -151,7 +144,6 @@ function outside(k: Kit) {
   k.box("paint#d8a512", 0.18, 0.003, 70, PX, -0.0095, -35.5, { bevel: 0 });
 }
 
-/** Lined hold behind the open cargo door, so that the skin does not look hollow. */
 function lining(k: Kit) {
   const h = DOORS.holdFront;
   const c = (h.s0 + h.s1) / 2;
@@ -163,12 +155,10 @@ function lining(k: Kit) {
 
 function docks(stage: Stage) {
   const { engine: e, nose, main, track } = AIRCRAFT;
-  // Stairs at the front door on the port side, a platform at each engine, one at the wing's rear edge and a tail dock.
   stage.piece("Stairs at the front door", (k) => passengerStairs(k, DOORS.l1.y0), [PX - 1.72 - 2.3, 0, PZ + (DOORS.l1.s0 + DOORS.l1.s1) / 2], Math.PI / 2);
   for (const s of [-1, 1]) stage.piece(s < 0 ? "Left engine platform" : "Right engine platform", (k) => platform(k, 3.4, 1.1, 1.05, -1), [PX + s * (e.x + 1.95), 0, PZ + e.inlet + 2.6], (s * Math.PI) / 2);
   stage.piece("Wing platform", (k) => platform(k, 5, 1.4, 1.7, -1), [PX - 9, 0, PZ + 24.2], 0);
   for (const s of [-1, 1]) stage.piece("Tail dock", (k) => platform(k, 6, 1.6, 4, 1), [PX + s * 2.6, 0, PZ + 35.2], -(s * Math.PI) / 2);
-  // Jacks beside the wheels, chocks, drip trays under the engines.
   stage.piece("Wheel gear", (k) => {
     for (const s of [-1, 1]) {
       k.at(PX + s * (track + 1.6), 0, PZ + main - 0.4, 0, () => {
@@ -186,7 +176,6 @@ function docks(stage: Stage) {
   stage.kit.pipe("rubber#1b1c1e", [[PX + 5.6, 0.9, PZ - 1], [PX + 4.6, 0.03, PZ - 0.4], [PX + 2.4, 0.03, PZ + 1.8], [PX + 0.9, 0.03, PZ + 3.4], [PX + 0.72, 1.4, PZ + 3.6]], 0.026, { bend: 0.5 });
 }
 
-/** Benches, tool boards and chests along the left wall; oil drums; extinguisher trolleys. */
 function workshop(k: Kit) {
   k.at(-W + 1.3, 0, 33, Math.PI / 2, () => {
     for (let i = 0; i < 4; i++) k.at(-4.5 + i * 2.4, 0, 0, 0, () => {
@@ -201,7 +190,6 @@ function workshop(k: Kit) {
     });
     k.at(-4.6, 0.92, 0.1, 0.4, () => clipboard(k, 3));
     k.at(-1.9, 0.92, 0.12, 0, () => radio(k));
-    // Vice, and brake discs from a wheel under repair.
     k.box("paint#2d4f7d", 0.16, 0.16, 0.24, 0.3, 0.92, 0.28, { bevel: 0.02 });
     k.box("steel", 0.18, 0.06, 0.06, 0.3, 1.06, 0.4, { bevel: 0.004 });
     for (let n = 0; n < 6; n++) k.cyl(n % 2 ? "steel#7d6f60" : "steel", 0.21, 0.022, 2.6, 0.92 + n * 0.026, 0.05, { sides: 40 });
@@ -223,7 +211,6 @@ function workshop(k: Kit) {
   });
 }
 
-/** Right wall: racking with cartons, wheels on a stand, a spare engine on its cradle. */
 function stores(k: Kit) {
   k.at(W - 1.6, 0, 50, Math.PI / 2, () => {
     racking(k, 4, [1.5, 3], 4.2, "P");
@@ -239,7 +226,6 @@ function stores(k: Kit) {
       }
     }
     k.at(-AIRCRAFT.engine.x, 0.06, -AIRCRAFT.engine.inlet - 1.9, 0, () => engine(k, 1));
-    // Inlet blanked with its red cover.
     k.cyl("fabric#a81b1b", 0.8, 0.05, 0, AIRCRAFT.engine.y + 0.06, -1.9, { axis: "z", sides: 48, bevel: 0.02 });
     k.print(plateKey(["REMOVE BEFORE", "FLIGHT"], 1, 0.34, "#a81b1b", "#ffffff"), 1, 0.34, 0, AIRCRAFT.engine.y + 0.06, -1.928, { ry: Math.PI });
   });
@@ -254,7 +240,6 @@ function stores(k: Kit) {
   });
 }
 
-/** Lit office in the back left corner with a look over the floor. */
 function glassOffice(k: Kit) {
   k.at(-W + 4.4, 0, D - 3, 0, () => {
     k.box("laminate#d8d6cf", 8, 1, 0.12, 0, 0, -2.4, { bevel: 0.004 });

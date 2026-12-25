@@ -10,10 +10,6 @@ import { fireExtinguisher, serviceDoor } from "../things/building";
 import { notice } from "../things/clutter";
 import { entrySeen } from "./apron";
 
-/**
- * Inside a passenger boarding bridge. Passengers walk towards -z: gate door at z = 0 (floor 1.2 m up), rotunda at -4.2, two telescoping
- * tunnels sloping down 1 in 13, the turning cab at -24 and, on its left (-x), the open front door of the 737 with its sill at y = 0.
- */
 export const BRIDGE = { gate: 1.2, rotunda: -4.2, a: [-5.9, -13.6], b: [-13.6, -22.1], cab: -24, door: -1.98 } as const;
 
 export const BRIDGE_SPEC: AreaSpec = {
@@ -46,7 +42,6 @@ export async function jetway(renderer: THREE.WebGLRenderer, opts: { baked?: bool
   return stage.finish(renderer, BRIDGE_SPEC, opts);
 }
 
-/** One tunnel from its upper end towards -z: panelled below, glass strip at eye height, lamps, handrails, ribbed floor. */
 function tunnel(k: Kit, l: number, w: number, h: number, outer: boolean) {
   k.box("mat#33373b", w, 0.05, l, 0, -0.05, -l / 2, { bevel: 0 });
   for (let z = 0.25; z < l; z += 0.5) k.box("rubber#24272a", w - 0.1, 0.004, 0.02, 0, 0, -z, { bevel: 0.001 });
@@ -71,7 +66,6 @@ function tunnel(k: Kit, l: number, w: number, h: number, outer: boolean) {
     for (let z = 0.5; z < l; z += 1.2) k.box("steel", 0.07, 0.014, 0.03, x - s * 0.04, 0.9, -z, { bevel: 0.003 });
   }
   if (!outer) return;
-  // Step in size where the inner tunnel slides into the outer one: steel lip and warning tape.
   k.box("tread", w, 0.02, 0.5, 0, 0, -0.1, { rx: 0.02, bevel: 0.003 });
   k.print("print_hazard", w - 0.1, 0.06, 0, 0.0115, 0.17, { rx: -Math.PI / 2, repeat: 2 });
   for (const s of [-1, 1]) {
@@ -81,7 +75,6 @@ function tunnel(k: Kit, l: number, w: number, h: number, outer: boolean) {
   k.box(STEEL, w, h - 2.18, 0.06, 0, 2.18, 0, { bevel: 0.006 });
 }
 
-/** Fixed end at the terminal wall: glazed doors folded back and the last sign before the aircraft. */
 function gate(k: Kit) {
   k.at(0, BRIDGE.gate, 0, 0, () => {
     k.wall("wall#d6d3ca", -6, 0.1, 6, 0.1, 0, 3.4, 0.2, [{ u0: 5.05, u1: 6.95, v0: 0, v1: 2.25 }]);
@@ -109,7 +102,6 @@ function gate(k: Kit) {
       text(c, "Have your boarding pass", w / 2, h * 0.58, h * 0.13, { align: "center", colour: "#1b242c", weight: 700, max: w * 0.92 });
       text(c, "ready at the aircraft door", w / 2, h * 0.76, h * 0.13, { align: "center", colour: "#1b242c", weight: 700, max: w * 0.92 });
     } }), 0.9, 0.5, 0.934, 1.55, -1.3, { ry: -Math.PI / 2 });
-    // The lounge beyond the doors.
     k.box("wood#b39470", 6, 3.2, 0.1, 0, 0, 6.2);
     k.floor("carpet#4a5560", -3, 0.2, 3, 6.2, 0.002);
     k.floor("paint#dcdcd6", -3, 0.2, 3, 6.2, 3.1, true);
@@ -118,7 +110,6 @@ function gate(k: Kit) {
   });
 }
 
-/** Round joint that lets the bridge swing: slatted curved walls and a ring lamp. */
 function rotunda(k: Kit) {
   const r = 1.62;
   k.at(0, BRIDGE.gate, BRIDGE.rotunda, 0, () => {
@@ -136,7 +127,6 @@ function rotunda(k: Kit) {
   });
 }
 
-/** Turning cab: slatted walls, operator's console, roller shutter up, bumper and canopy on the fuselage. */
 function cab(k: Kit) {
   const [w, h] = [3.3, 2.75];
   k.at(0, 0, BRIDGE.cab, 0, () => {
@@ -159,7 +149,6 @@ function cab(k: Kit) {
     notice(k, "hands", 1.7, 1.45, 0.4, { ry: -Math.PI / 2, scale: 0.9 });
     k.pipe("paint#d8a512", [[0.1, 0.95, -w / 2 + 0.05], [0.1, 0.72, -w / 2 + 0.6], [0.1, 0.95, -w / 2 + 1.1]], 0.008, { bend: 0.3 });
     k.cyl("steel", 0.02, 1, 0.1, 0, -w / 2 + 1.1, { sides: 14 });
-    // Shutter box over the aircraft opening, side frames, tape at the edge of the floor.
     k.box(STEEL, 0.36, 0.34, 2.9, -1.35, h - 0.36, 0, { bevel: 0.015 });
     for (const s of [-1, 1]) k.box(STEEL, 0.14, h - 0.3, 0.12, -1.35, 0, s * 1.42, { bevel: 0.01 });
     k.print("print_hazard", 2.7, 0.08, -1.7, 0.0125, 0, { rx: -Math.PI / 2, ry: Math.PI / 2, repeat: 3 });
@@ -167,7 +156,6 @@ function cab(k: Kit) {
     for (let i = 0; i < 7; i++) {
       const g = 1 - i * 0.02;
       const hoop = new THREE.Shape();
-      // Open at the foot, or the cut-out would touch the outline and the cap would close over the way through.
       hoop.moveTo(-1.42 * g, 0);
       hoop.lineTo(-1.42 * g, 2.1 * g);
       hoop.quadraticCurveTo(-1.36 * g, 2.5 * g, -0.95 * g, 2.52 * g);
@@ -178,12 +166,10 @@ function cab(k: Kit) {
       k.extrude("fabric#1d1f22", hoop, 0.08, { bevel: 0.03, matrix: new THREE.Matrix4().makeRotationY(Math.PI / 2).setPosition(-1.45 - i * 0.075, -0.08, 0) });
     }
   });
-  // Way down to the ramp for crew.
   serviceDoor(k, 1.02, -21.2, { ry: -Math.PI / 2, w: 0.75, h: 2, colour: "#8d9498", vision: true });
   k.print(plateKey("AIRSIDE - STAFF ONLY", 0.5, 0.1, "#b3241c", "#ffffff"), 0.5, 0.1, 0.96, 2.2, -21.2, { ry: -Math.PI / 2 });
 }
 
-/** The driver's console: sloping top with buttons, joystick and stop button, and a camera picture of the wheels. */
 function consoleDesk(k: Kit) {
   k.box("paint#5c666c", 0.95, 0.95, 0.5, 0, 0, 0, { bevel: 0.015 });
   k.with(new THREE.Matrix4().makeRotationX(0.45).setPosition(0, 0.98, 0.02), () => {
@@ -210,7 +196,6 @@ function consoleDesk(k: Kit) {
   } }), 0.37, 0.24, -0.2, 1.515, -0.1745);
 }
 
-/** The aircraft against the cab, the stand below, the terminal's face beside the gate. */
 function outside(k: Kit) {
   const l1 = DOORS.l1;
   k.at(BRIDGE.door - 1.72, GROUND, BRIDGE.cab + (l1.s0 + l1.s1) / 2, Math.PI, () => {

@@ -8,25 +8,18 @@ import { findPrint } from "./prints";
 import { worldUrl } from "./url";
 
 interface Surface {
-  /** Folder under textures/ and the files used from it. */
   colour?: string;
   normal?: string;
-  /** Green channel is roughness. */
   rough?: string;
-  /** Mean linear colour and roughness of the maps, divided out so that a tint is the real average albedo. */
   mean?: number;
   meanRough?: number;
-  /** One tile in metres. */
   tile: number;
   roughness: number;
   metalness?: number;
   normalScale?: number;
-  /** How strongly slow, world-placed variation shows in colour and gloss: 0 new, 1 used hard. */
   wear?: number;
-  /** How much of the roughness map's contrast is kept. */
   smudge?: number;
   hex?: boolean;
-  /** 0 keeps the texture's own hues, 1 greys them so only the tint colours the surface. */
   grey?: number;
   contrast?: number;
   side?: THREE.Side;
@@ -68,7 +61,6 @@ const SURFACES: Record<string, Surface> = {
   corrugated: { colour: "corrugated_iron_02/corrugated_iron_02_diff_2k.jpg", normal: "corrugated_iron_02/corrugated_iron_02_nor_gl_2k.jpg", mean: srgb(88 / 255), tile: 2.7, roughness: 0.55, wear: 0.5, grey: 0.8 },
 };
 
-/** Lamps are drawn no brighter than this, so they bloom a little and never flood; the bake uses the full value. */
 export const LAMP_DRAWN = 5;
 
 const WEAR_NOISE = `
@@ -123,7 +115,6 @@ export type MaterialSet = {
   dispose: () => void;
 };
 
-/** Loads the surfaces named in `keys`; "glow<n>" and "mood<n>" keys are lamps of radiance n, the second kind turned by `mood` (red, green, blue). */
 export async function loadMaterials(keys: Iterable<string>, mood: readonly [number, number, number] = WHITE): Promise<MaterialSet> {
   const made = new Map<string, THREE.Material>();
   await Promise.all(
@@ -166,7 +157,6 @@ async function picture(file: string) {
   return image;
 }
 
-/** Dirt that only darkens what it lies on, so it needs no light of its own. UVs run 0..1. */
 const STAINS: Record<string, { opacity: number; draw: (c: CanvasRenderingContext2D, s: number, random: () => number) => void }> = {
   stain_oil: {
     opacity: 0.75,
@@ -182,7 +172,6 @@ const STAINS: Record<string, { opacity: number; draw: (c: CanvasRenderingContext
       }
     },
   },
-  /** Rubber laid down along the piece's depth: `stain(key, width, length, ...)`. */
   stain_tyre: {
     opacity: 0.6,
     draw(c, s, random) {
@@ -238,7 +227,6 @@ function makeStain(key: string): THREE.Material {
   return new THREE.MeshBasicMaterial({ name: key, color: 0x0b0a09, alphaMap, opacity, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 }
 
-/** Stretch film round a pallet: many clear layers, creased and shiny. */
 function makeWrap() {
   const random = mulberry32(12);
   const map = createCanvasTexture(1, 1, (c, w, h) => {
@@ -254,7 +242,6 @@ function makeWrap() {
       pen.quadraticCurveTo(x + l * 0.5, y + (random() - 0.5) * 30, x + l, y + (random() - 0.5) * 60);
       pen.stroke();
     }
-    // Edges of the overlapping turns, climbing a little as the wrapper goes round.
     for (let y = 0; y < 4; y++) {
       pen.strokeStyle = "rgba(255,255,255,0.55)";
       pen.lineWidth = 5;
@@ -269,7 +256,6 @@ function makeWrap() {
   return new THREE.MeshStandardMaterial({ name: "wrap", vertexColors: true, alphaMap: map, transparent: true, depthWrite: false, roughness: 0.18, bumpMap: map, bumpScale: 3 });
 }
 
-/** Welded wire mesh, 50 mm squares of 4 mm wire; UVs in metres. */
 function makeMesh() {
   const alphaMap = createCanvasTexture(0.05, 0.05, (c, w, h) => {
     c.fillStyle = "#000";
@@ -281,14 +267,9 @@ function makeMesh() {
   return new THREE.MeshStandardMaterial({ name: "mesh", vertexColors: true, alphaMap, transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.5, metalness: 0.6 });
 }
 
-/** Metres of skin per radian round a fuselage, the second coordinate of "airframe" UVs; the first is the station. */
 export const SKIN_ROUND = 1.9;
 const AIRFRAME = { s: 1.016, v: 0.95 } as const;
 
-/**
- * Aircraft skin: flush rivets an inch apart along frames and stringers, and sheets that bulge a few tenths of a millimetre
- * between them, which is what makes reflections in a real fuselage wobble. Half floats, because those slopes vanish in 8 bits.
- */
 function airframeNormals() {
   const n = 1024;
   const [du, dv] = [AIRFRAME.s / n, AIRFRAME.v / n];
@@ -326,7 +307,6 @@ function airframeNormals() {
   return t;
 }
 
-/** Each sheet a shade off its neighbour; oil and dust drawn back along the belly. */
 function applySkinDirt(material: THREE.MeshStandardMaterial) {
   addMaterialHook(material, {
     id: "airport-skin",
@@ -352,7 +332,6 @@ function applySkinDirt(material: THREE.MeshStandardMaterial) {
 
 const WHITE = [1, 1, 1] as const;
 
-/** Sets what a lamp gives off; it is drawn capped at LAMP_DRAWN. */
 function lightLamp(m: THREE.MeshBasicMaterial, radiance: THREE.Color) {
   m.userData.radiance = radiance;
   const peak = Math.max(radiance.r, radiance.g, radiance.b);

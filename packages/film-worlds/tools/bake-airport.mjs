@@ -1,9 +1,3 @@
-/**
- * Bakes the light of airport areas (Blender Cycles on the GPU).
- * Run inside a film that has the airport pack installed:
- *   bun ../../packages/film-worlds/tools/bake-airport.mjs security baggage [--size 4096] [--samples 256] [--day]
- * --day bakes daylight only, for a quick look, and removes the sunset and night bakes it makes out of date.
- */
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { dirname, join, resolve } from "node:path";
@@ -22,7 +16,6 @@ const here = dirname(fileURLToPath(import.meta.url));
 const env = readFileSync(resolve(here, "../../../.env.local"), "utf8");
 const blender = process.env.BLENDER ?? /^BLENDER=(.*)$/m.exec(env)?.[1]?.trim().replace(/^["']|["']$/g, "");
 if (!blender) throw new Error("BLENDER is not set in .env.local");
-/** Limits are generous: on a shared machine a job may be paused for a while. */
 const run = (command, limit, env = {}) => {
   const r = Bun.spawnSync(command, { cwd: film, env: { ...process.env, ...env }, stdout: "pipe", stderr: "pipe", timeout: limit * 1000 });
   const text = `${r.stdout}${r.stderr}`;
@@ -32,7 +25,6 @@ const run = (command, limit, env = {}) => {
 
 const work = join(film, "renders", "bake");
 mkdirSync(work, { recursive: true });
-// The page only measures geometry, so it runs without the graphics card and its queue.
 console.log(`packing ${positionals.join(", ")}`);
 run(["bun", "run", "render", "stills", "--entry", "lab/airport-bake.ts", "--lab", `area=${positionals.join()}`, "--keep"], 4 * 3600, { LIVE_CHROME_SWIFTSHADER: "1" });
 const light = join(film, "assets/public/worlds/airport/light");

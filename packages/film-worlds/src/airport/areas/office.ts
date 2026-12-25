@@ -11,7 +11,6 @@ import { binders, blind, deskLamp, deskPhone, filingCabinet, keyboard, MONITOR, 
 import { taskChair } from "../things/security";
 import { screen } from "../signs";
 
-/** Investigator's office, third floor, 5.4 x 4.6 m. Windows in the wall z = 0, the case board on x = 0, the door at z = 4.6. */
 export const BUREAU = { width: 5.4, depth: 4.6, height: 2.75, board: [0.06, 1.55, 2.35], desk: [3.1, 0, 1.75] } as const;
 
 export const OFFICE_SPEC: AreaSpec = {
@@ -41,7 +40,6 @@ const WINDOWS = [[0.75, 2.35], [3.05, 4.65]] as const;
 function shell(k: Kit) {
   k.floor("carpet#59605f", 0, 0, W, D, 0);
   tileCeiling(k, 0, 0, W, D, H, "#d6d2c6");
-  // One tube panel lit over the desk, one at the door off at this hour of the shift.
   panelLamp(k, 1.2, 0.6, 3.3, H - 0.012, 2.1, 7);
   panelLamp(k, 1.2, 0.6, 1.5, H - 0.012, 2.7, 7);
   k.wall("wall#c9c3b2", -0.1, 0, W + 0.1, 0, 0, H + 0.1, 0.24, WINDOWS.map(([a, b]) => ({ u0: a + 0.1, u1: b + 0.1, v0: 0.92, v1: 2.35 })));
@@ -64,14 +62,12 @@ function shell(k: Kit) {
       k.box("laminate#cfcbc0", w + 0.1, 0.03, 0.26, 0, 0.89, 0.09, { bevel: 0.008 });
       k.at(0, 2.33, 0.065, 0, () => blind(k, w - 0.04, 1.33, a < 1 ? 0.55 : 0.8));
     });
-    // Radiator under each window.
     for (let i = 0; i < 16; i++) k.box("paint#dedbd1", 0.05, 0.56, 0.055, c - 0.6 + i * 0.08, 0.16, 0.2, { bevel: 0.018 });
     for (const y of [0.19, 0.67]) k.cyl("paint#dedbd1", 0.018, 1.3, c, y, 0.2, { axis: "x", sides: 14 });
     k.pipe("steel#b1aea6", [[c + 0.66, 0.19, 0.2], [c + 0.72, 0.19, 0.2], [c + 0.72, 0, 0.2]], 0.009, { bend: 0.03 });
   }
 }
 
-/** What the windows look onto: a brick block of flats over the road, its roof line and the sky. */
 function street(k: Kit) {
   const z = -19;
   const y0 = -9.5;
@@ -95,7 +91,6 @@ function street(k: Kit) {
 function desk(stage: Stage) {
   const k = stage.kit;
   const [x, , z] = BUREAU.desk;
-  // The investigator sits with the window behind, facing the door.
   k.at(x, 0, z, Math.PI, () => {
     workDesk(k, 1.8, 0.85, "#a68a66");
     k.at(0.52, 0.74, -0.18, -0.25, () => monitor(k));
@@ -106,7 +101,6 @@ function desk(stage: Stage) {
     k.at(-0.62, 0.74, 0.18, -0.3, () => papers(k, 9, 14));
     k.at(-0.05, 0.74, -0.25, 0, () => mug(k, "#2f4f3f"));
     k.at(-0.45, 0.74, -0.32, 0.4, () => deskLamp(k, 90));
-    // Pens in a tin, stapler, open notebook.
     k.lathe("steel#8f9496", [[0, 0], [0.036, 0], [0.036, 0.1], [0.034, 0.1], [0.034, 0.004]], 0.1, 0.74, -0.33, { sides: 28 });
     for (const [i, c] of ["#2b5fa3", "#b3221c", "#1b1d20", "#e0b010"].entries()) k.pipe(`plastic${c}`, [[0.1 + Math.sin(i * 2) * 0.012, 0.745, -0.33 + Math.cos(i * 2) * 0.012], [0.1 + Math.sin(i * 2) * 0.032, 0.885 + i * 0.005, -0.33 + Math.cos(i * 2) * 0.03]], 0.0038, { sides: 8 });
     k.box("plastic#22262a", 0.036, 0.045, 0.14, 0.78, 0.74, 0.2, { bevel: 0.01, ry: 0.5 });
@@ -120,7 +114,6 @@ function desk(stage: Stage) {
 }
 
 function furniture(k: Kit) {
-  // Visitor's side: two chairs, filing cabinets, boxes of case files, coat stand, bookcase.
   for (const [x, ry] of [[2.6, 0.2], [3.6, -0.15]] as const)
     k.at(x, 0, 3.05, ry, () => {
       for (const s of [-1, 1]) k.pipe("steel#7d8285", [[s * 0.24, 0, 0.24], [s * 0.24, 0.44, 0.22], [s * 0.24, 0.44, -0.2], [s * 0.24, 0, -0.24]], 0.011, { bend: 0.03 });
@@ -140,7 +133,6 @@ function furniture(k: Kit) {
   archive(0.38, 0.256, 0.76, Math.PI / 2 - 0.08, 9);
   archive(0.37, 0, 1.18, Math.PI / 2, 12);
   archive(0.36, 0.512, 0.78, Math.PI / 2 + 0.05, 17);
-  // Bookcase on the door wall.
   k.at(1.9, 0, D - 0.24, Math.PI, () => {
     for (const s of [-1, 1]) k.box("wood#8f6b45", 0.025, 2.0, 0.32, s * 0.6, 0, 0, { bevel: 0.002 });
     k.box("paint#7d6a52", 1.2, 2.0, 0.008, 0, 0, -0.15, { bevel: 0 });

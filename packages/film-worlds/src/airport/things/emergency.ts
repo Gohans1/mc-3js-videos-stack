@@ -8,14 +8,12 @@ import { shellGeometry } from "./luggage";
 const ORANGE = "gloss#e0340f";
 const FLAT = new THREE.Matrix4().makeRotationX(-Math.PI / 2);
 
-/** Solid-state flight recorder after the AlliedSignal unit: tray 495 mm long, electronics box, crash-proof drum, underwater beacon at the front (+z). */
 export function flightRecorder(k: Kit) {
   k.box(ORANGE, 0.124, 0.022, 0.495, 0, 0, 0, { bevel: 0.002 });
   k.box(ORANGE, 0.124, 0.138, 0.2, 0, 0.022, -0.145, { bevel: 0.002 });
   for (const s of [-1, 1]) for (let i = 0; i < 5; i++) k.cyl("chrome", 0.0035, 0.002, s * 0.052, 0.16, -0.23 + i * 0.042, { sides: 12 });
   k.cyl(ORANGE, 0.062, 0.168, 0, 0.09, 0.066, { axis: "z", sides: 48, bevel: 0.006 });
   for (const s of [-1, 1]) for (const z of [0.0, 0.13]) k.box(ORANGE, 0.018, 0.045, 0.02, s * 0.05, 0.022, z, { bevel: 0.002 });
-  // Words round the drum, read from either side.
   const words = drawnKey("flight_recorder", { w: 0.13, h: 0.09, pxPerM: 4000, roughness: 0.4, draw: (c, w, h) => {
     c.fillStyle = "#efeee9";
     c.fillRect(0, 0, w, h);
@@ -23,7 +21,6 @@ export function flightRecorder(k: Kit) {
     text(c, "DO NOT OPEN", w / 2, h * 0.7, h * 0.24, { align: "center", colour: "#101112", weight: 800, max: w * 0.92 });
   } });
   for (const s of [-1, 1]) {
-    // Built round +x, its lines along the drum: u runs along z, v up the curve.
     const label = new THREE.PlaneGeometry(0.13, 1.4, 1, 24);
     const p = label.getAttribute("position");
     for (let i = 0; i < p.count; i++) {
@@ -37,7 +34,6 @@ export function flightRecorder(k: Kit) {
   k.cyl("steel", 0.0165, 0.1, 0, 0.058, 0.215, { axis: "x", sides: 28 });
 }
 
-/** Chain handcuffs lying shut, 23 cm end to end. */
 export function handcuffs(k: Kit) {
   for (const s of [-1, 1])
     k.at(s * 0.062, 0.006, 0, s > 0 ? 0 : Math.PI, () => {
@@ -64,7 +60,6 @@ export function handcuffs(k: Kit) {
   link(0.0085, Math.PI / 2);
 }
 
-/** Sealed evidence bag lying flat, 23 x 31 cm, something small inside. */
 export function evidenceBag(k: Kit) {
   const head = drawnKey("evidence_bag", { w: 0.23, h: 0.15, pxPerM: 2400, roughness: 0.35, draw: (c, w, h) => {
     c.fillStyle = "#eceae4";
@@ -86,18 +81,15 @@ export function evidenceBag(k: Kit) {
   k.cyl("plastic#e8e8e6", 0.016, 0.007, 0.03, 0.002, 0.07, { sides: 32, bevel: 0.002 });
 }
 
-/** A mask's cup, bag and tube; y 0 is the panel it hangs from. */
 function mask(k: Kit, drop: number) {
   const y = -drop;
   k.pipe("plastic#e9e7df", [[0, 0, 0], [0.012, y * 0.4, 0.008], [0, y + 0.03, 0]], 0.0028, { bend: 0.1, sides: 10 });
   k.lathe("plastic#eebc1a", [[0.004, 0.034], [0.02, 0.032], [0.027, 0.02], [0.034, 0], [0.041, -0.03], [0.0425, -0.034], [0.0405, -0.034], [0.032, -0.002], [0.024, 0.018], [0.018, 0.029], [0, 0.031]], 0, y, 0, { sides: 40 });
   for (let i = 0; i < 3; i++) k.cyl("plastic#d8d6cc", 0.004, 0.004, Math.cos(i * 2.1) * 0.014, y + 0.032, Math.sin(i * 2.1) * 0.014, { sides: 14 });
   k.pipe("fabric#eae7dc", [[-0.041, y - 0.03, 0], [-0.06, y - 0.075, 0.02], [0, y - 0.105, 0.045], [0.06, y - 0.075, 0.02], [0.041, y - 0.03, 0]], 0.0016, { bend: 0.03, sides: 8 });
-  // The clear bag hangs beside the cup from the end of the tube.
   k.geo("wrap", shellGeometry(0.07, 0.15, 0.014, 0.006, (x, yy, face) => (face === 2 ? 0.004 * Math.sin(yy * 60 + x * 30) : 0), [10, 18, 2]), new THREE.Matrix4().makeRotationY(0.4).setPosition(0.012, y - 0.045, -0.052));
 }
 
-/** Drop-down oxygen masks hanging from their open flap; y 0 is the underside of the panel above the seats. */
 export function oxygenMasks(k: Kit, count = 4) {
   k.box("plastic#d9d7cf", 0.36, 0.006, 0.12, 0, 0, 0, { bevel: 0.002 });
   k.box("mat#2a2c2d", 0.33, 0.002, 0.1, 0, -0.0012, 0, { bevel: 0 });
@@ -105,7 +97,6 @@ export function oxygenMasks(k: Kit, count = 4) {
   for (let i = 0; i < count; i++) k.at((i - (count - 1) / 2) * 0.09, 0, (i % 2) * 0.03 - 0.015, i * 1.3, () => mask(k, 0.5 + ((i * 37) % 5) * 0.018));
 }
 
-/** Life vest in its sealed pouch as it lies under a seat, 20 x 28 cm. */
 export function lifeVest(k: Kit) {
   k.geo("plastic#efb51a", shellGeometry(0.2, 0.28, 0.05, 0.02, (x, y, face) => (face === 2 ? 0.006 * Math.cos(x * 14) * Math.cos(y * 10) + 0.0025 * Math.sin(x * 70 + y * 22) : 0), [22, 26, 5]), FLAT.clone().setPosition(0, 0.027, 0));
   const label = drawnKey("life_vest", { w: 0.12, h: 0.13, pxPerM: 3200, roughness: 0.4, draw: (c, w, h) => {
@@ -121,7 +112,6 @@ export function lifeVest(k: Kit) {
   k.box("fabric#c6271d", 0.03, 0.0015, 0.05, 0.06, 0.052, -0.15, { bevel: 0.0005 });
 }
 
-/** The same vest out of its pouch and inflated, lying on its back, neck to -z. */
 export function lifeVestInflated(k: Kit) {
   const outline = roundRect(0.4, 0.58, 0.12);
   const neck = new THREE.Path();
@@ -136,7 +126,6 @@ export function lifeVestInflated(k: Kit) {
   for (const s of [-1, 1]) k.box("fabric#c6271d", 0.018, 0.002, 0.05, s * 0.09, 0.118, 0.255, { bevel: 0.0005 });
 }
 
-/** Single-lane escape slide down from a door `sill` metres up; the door is at the origin's height line, the slide runs to +z. */
 export function escapeSlide(k: Kit, sill = 2.69) {
   const [r, half] = [0.2, 0.66];
   const foot = sill / Math.tan((36 * Math.PI) / 180);
@@ -146,7 +135,6 @@ export function escapeSlide(k: Kit, sill = 2.69) {
     k.pipe(skin, line(s * half, 0), r, { bend: 0.5, sides: 28 });
     const [, , , end] = line(s * half, 0);
     k.geo(skin, new THREE.SphereGeometry(r, 28, 16), new THREE.Matrix4().makeScale(1, 1, 0.7).setPosition(...end!));
-    // Hand rails along the top third.
     k.pipe(skin, [[s * half, sill + 0.24, 0.05], [s * half, sill + 0.18, 0.5], [s * half, sill * 0.62 + 0.3, 0.45 + (foot - 0.7) * 0.36]], 0.075, { bend: 0.3, sides: 20 });
     k.strap("fabric#c6271d", [[s * (half + r + 0.006), sill - 0.15, 0.4], [s * (half + r + 0.006), r + 0.25, foot - 0.3]], 0.025, [s, 0, 0]);
   }
@@ -159,6 +147,5 @@ export function escapeSlide(k: Kit, sill = 2.69) {
     const [y, z] = [run[1]![1] + (run[2]![1] - run[1]![1]) * t, run[1]![2] + (run[2]![2] - run[1]![2]) * t];
     k.box("rubber#17181a", 0.62, 0.006, 0.045, 0, y + 0.004, z, { rx: (36 * Math.PI) / 180, bevel: 0.001 });
   }
-  // The girt that holds it to the door sill.
   k.box("fabric#d8b21c", 1.0, 0.012, 0.5, 0, sill - 0.004, -0.22, { bevel: 0.004 });
 }

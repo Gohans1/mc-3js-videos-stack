@@ -5,12 +5,10 @@ import * as THREE from "three";
 
 type Pen = CanvasRenderingContext2D;
 
-/** City on a bay, seen from the air. North coast: sea at -z, land at +z; downtown just inland of the origin, the airport to the east. */
 export const CITY = { size: 8192, downtown: [-250, 760], turn: 0.16, block: [118, 78], street: 15, airport: { x: 2500, z: 1250, length: 2700 } } as const;
 
 const { size: S, downtown: [CX, CZ], turn: TURN, block: [BW, BD], street: ST, airport: AIR } = CITY;
 
-/** Where the shore lies: land is z > coast(x). */
 export const coast = (x: number) => 250 * Math.sin(x / 1500 + 0.6) + 130 * Math.sin(x / 540) + 46 * Math.sin(x / 190 + 1) - 420 * Math.exp(-(((x - 900) / 420) ** 2));
 
 type Kind = "core" | "mid" | "homes" | "works" | "park";
@@ -21,7 +19,6 @@ interface Block {
   seed: number;
 }
 
-/** Street grid laid over the land, each block with its use. */
 function blocks(): Block[] {
   const out: Block[] = [];
   const [c, s] = [Math.cos(TURN), Math.sin(TURN)];
@@ -44,7 +41,6 @@ function blocks(): Block[] {
 
 const GRASS = ["#5d6b3a", "#66733f", "#566436", "#6d7544"];
 
-/** One tile of farmland and copses, `S / 2` metres square. It repeats, and the town's ground uses the same tile, so the two meet unseen. */
 function paintFields(c: Pen, w: number) {
   const T = S / 2;
   c.save();
@@ -92,7 +88,6 @@ function paintFields(c: Pen, w: number) {
   c.restore();
 }
 
-/** The ground from above, 2 m to a pixel: country, streets, yards, car parks, beach, the airport. */
 function paintGround(c: Pen, w: number, list: readonly Block[]) {
   const k = w / S;
   c.save();
@@ -101,7 +96,6 @@ function paintGround(c: Pen, w: number, list: readonly Block[]) {
   const tile = new OffscreenCanvas(w / 2, w / 2);
   paintFields(tile.getContext("2d") as unknown as Pen, w / 2);
   for (const x of [-S / 2, 0]) for (const y of [-S / 2, 0]) c.drawImage(tile, x, y, S / 2, S / 2);
-  // Beach, then a promenade, along the water.
   const along = (from: number, to: number, colour: string) => {
     c.fillStyle = colour;
     c.beginPath();
@@ -168,7 +162,6 @@ function paintGround(c: Pen, w: number, list: readonly Block[]) {
         c.strokeRect(-24, -15, 48, 30);
       }
     } else if (r() < 0.5) {
-      // A car park with its rows.
       const x = (r() - 0.5) * 30;
       c.fillStyle = "#57585a";
       c.fillRect(x - 24, -bd / 2 + 5, 48, bd - 10);
@@ -182,7 +175,6 @@ function paintGround(c: Pen, w: number, list: readonly Block[]) {
       }
     }
   });
-  // Ring road inland and its slip into town.
   const road = (points: readonly (readonly [number, number])[], width: number) => {
     const line = (colour: string, lw: number, dash: number[] = []) => {
       c.strokeStyle = colour;
@@ -205,7 +197,6 @@ function paintGround(c: Pen, w: number, list: readonly Block[]) {
   };
   road([[-S / 2, 2300], [-1800, 2050], [-300, 1950], [900, 2250], [2500, 2300], [S / 2, 1900]], 30);
   road([[-300, 1980], [-420, 1500], [-330, 1200], [-250, 1000]], 22);
-  // The airport: one runway along the coast, taxiway, apron.
   c.save();
   c.translate(AIR.x, AIR.z);
   c.fillStyle = "#6b7343";
@@ -228,7 +219,6 @@ function paintGround(c: Pen, w: number, list: readonly Block[]) {
   c.fillStyle = "#57585b";
   c.fillRect(-300, 420, 600, 120);
   c.restore();
-  // Port basins.
   for (const x of [1500, 1760, 2020]) {
     c.fillStyle = "#87847c";
     c.fillRect(x - 60, coast(x) - 130, 130, 260);
@@ -236,7 +226,6 @@ function paintGround(c: Pen, w: number, list: readonly Block[]) {
   c.restore();
 }
 
-/** Lights on the ground at night: street lamps along the grid, the ring road, the airport. */
 function paintNight(c: Pen, w: number, list: readonly Block[]) {
   const k = w / S;
   c.fillStyle = "#000";
@@ -277,7 +266,6 @@ interface Solid {
   d: number;
   ry: number;
   colour: string;
-  /** 0 plain wall, 1 windows in rows, 2 glass front. */
   face: number;
 }
 
@@ -340,7 +328,6 @@ function buildings(list: readonly Block[]) {
       }
     } else for (let i = 0; i < 26; i++) tree((r() - 0.5) * bw, (r() - 0.5) * bd);
   }
-  // Woods beyond the last streets, terminal and hangars at the airport.
   const r = mulberry32(44);
   for (let i = 0; i < 9000; i++) {
     const [x, z] = [(r() - 0.5) * S, (r() - 0.5) * S];
@@ -356,7 +343,6 @@ function buildings(list: readonly Block[]) {
   return { solids, homes, trees };
 }
 
-/** Rows of windows drawn in the wall's own metres; they fade to their average before they would shimmer, and light up with `uNight`. */
 function facades(material: THREE.MeshStandardMaterial, night: number) {
   addMaterialHook(material, {
     id: "airport-city",
@@ -397,7 +383,6 @@ if (vCityN.y > 0.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.195, 0.
   });
 }
 
-/** Sea surface: three sizes of moving waves in the normal, foam where it meets the sand. */
 function sea(material: THREE.MeshStandardMaterial, time: THREE.IUniform<number>) {
   addMaterialHook(material, {
     id: "airport-sea",
@@ -445,7 +430,6 @@ function instances(geometry: THREE.BufferGeometry, material: THREE.Material, lis
   return mesh;
 }
 
-/** The whole town as one group. `night` from 0 to 1 lights windows and streets. */
 export function city(night = 0) {
   const group = new THREE.Group();
   group.name = "city";
@@ -473,7 +457,6 @@ export function city(night = 0) {
   const sp = surface.getAttribute("position");
   const shore = new Float32Array(sp.count);
   for (let i = 0; i < sp.count; i++) {
-    // Rows gather at the shore, where the foam needs them.
     const f = (sp.getZ(i) + 16000) / 32000;
     const x = Math.sign(sp.getX(i)) * (Math.abs(sp.getX(i)) / 30000) ** 2 * 30000;
     const z = coast(x) + 60 - 30000 * (1 - f) ** 3;
@@ -507,7 +490,6 @@ export function city(night = 0) {
   return { group, update: (t: number) => void (time.value = t) };
 }
 
-/** Farmland and hills out to thirty kilometres behind the town and along the coast. */
 function country() {
   const n = 260;
   const g = new THREE.PlaneGeometry(1, 1, n, n);

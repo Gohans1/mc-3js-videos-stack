@@ -5,7 +5,6 @@ import { airlineMark } from "../flights";
 import { drawnKey, plateKey } from "../prints";
 import { text } from "../signs";
 
-/** A road wheel standing on the ground, its axle along x. */
 export function wheel(k: Kit, r: number, w: number, x: number, z: number, hub = "#c9cbcc") {
   const profile: [number, number][] = [
     [r * 0.55, -w / 2],
@@ -35,7 +34,6 @@ export function wheel(k: Kit, r: number, w: number, x: number, z: number, hub = 
   });
 }
 
-/** Baggage cart, 2.9 x 1.45 m deck, towed towards +x; covered carts have a roof and curtains tied up. */
 export function baggageCart(k: Kit, opts: { covered?: boolean; colour?: string; number?: number } = {}) {
   const colour = opts.colour ?? "#d9a514";
   const [L, W] = [2.9, 1.45];
@@ -83,7 +81,6 @@ export function baggageCart(k: Kit, opts: { covered?: boolean; colour?: string; 
   }
 }
 
-/** LD3 / AKE container, IATA outline: base 1.562 x 1.534, full width 2.007, height 1.626. The slanted wing is on +x. */
 export const LD3 = { base: 1.562, full: 2.007, height: 1.626, depth: 1.534, notch: 0.51 } as const;
 
 const ULD_BADGE = () => drawnKey("uld_badge", { w: 0.5, h: 0.3, pxPerM: 1000, roughness: 0.45, draw: airlineMark("Cargo") });
@@ -128,20 +125,17 @@ export function uldContainer(k: Kit, opts: { code?: string; open?: boolean } = {
     k.print(code, 0.9, 0.12, 0.02, 1.36, z + s * 0.024, { ry: s > 0 ? 0 : Math.PI });
     k.print(ULD_BADGE(), 0.5, 0.3, 0.02, 0.98, z + s * 0.024, { ry: s > 0 ? 0 : Math.PI });
     k.print(ULD_PLATE(), 0.16, 0.1, s * -0.5, 0.62, z + s * 0.0026, { ry: s > 0 ? 0 : Math.PI });
-    // Patches riveted over old forklift holes, and the scrapes round them.
     for (const [px, py, pw, ph] of [[-0.52, 0.3, 0.2, 0.16], [0.62, 1.02, 0.16, 0.22]] as const) {
       k.box("alu#d0d3d4", pw, ph, 0.0025, px * s, py, z + s * 0.003, { rz: 0.03 * s, bevel: 0.0008 });
       for (const cx of [-1, 1]) for (const cy of [-1, 0, 1]) k.cyl("alu#8f9294", 0.004, 0.003, px * s + cx * (pw / 2 - 0.014), py + ph / 2 + cy * (ph / 2 - 0.014), z + s * 0.005, { axis: "z", sides: 8 });
     }
   }
   if (opts.open) {
-    // Fabric door rolled up under the top edge, with its straps.
     k.pipe("fabric#36597a", [[x0 + 0.06, H - 0.08, D / 2 + 0.03], [x2 - 0.06, H - 0.08, D / 2 + 0.03]], 0.06, { sides: 14 });
     for (const x of [x0 + 0.3, 0.1, x2 - 0.35]) k.box("fabric#c8a21a", 0.04, 0.16, 0.006, x, H - 0.17, D / 2 + 0.094, { bevel: 0.001 });
   }
 }
 
-/** Low roller dolly for one container, towed towards +z. The container's underside sits at y = 0.49. */
 export function uldDolly(k: Kit) {
   const [W, L] = [2.2, 1.75];
   for (const s of [-1, 1]) {

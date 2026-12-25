@@ -8,7 +8,6 @@ import { airside, APRON_SPEC, parked, STAND, terminalFront } from "./apron";
 const at = (x: number, y: number, s: number) => parked(x, y, s);
 const [a, b] = [at(1.6, HOLD.floor, HOLD.s0), at(-1.6, HOLD.ceiling, HOLD.s1)];
 
-/** The forward hold of the aircraft on stand 12, its door open on the apron. */
 export const HOLD_SPEC: AreaSpec = {
   name: "hold",
   room: { min: [a[0], HOLD.floor, b[2]], max: [b[0], HOLD.ceiling, a[2]] },
@@ -22,7 +21,6 @@ export const HOLD_SPEC: AreaSpec = {
   outside: APRON_SPEC.outside,
 };
 
-/** The security camera over the forward bulkhead, in the area's own coordinates: position, target, vertical field of view. */
 export const HOLD_CAMERA = {
   position: ((p) => [p[0], p[1] - HOLD.floor, p[2]])(at(-1.2, 2.36, 6.5)) as [number, number, number],
   target: ((p) => [p[0], p[1] - HOLD.floor, p[2]])(at(0.45, 1.5, 9.6)) as [number, number, number],

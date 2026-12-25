@@ -3,19 +3,16 @@ import * as THREE from "three";
 import type { Kit, V3 } from "../kit";
 import { plateKey } from "../prints";
 
-/** Ground-station antenna: reflector 9 m across on a pedestal. `mount` is the height of its tilting axis. */
 export const DISH = { r: 4.5, depth: 1.45, mount: 5.1, pad: 0.55 } as const;
 
 const curve = (r: number) => (DISH.depth * r * r) / (DISH.r * DISH.r);
 
-/** Reflector with its back frame and feed, looking along +y from its own vertex; tilt it with a matrix. */
 export function reflector(k: Kit) {
   const { r: R } = DISH;
   const rings = Array.from({ length: 15 }, (_, i) => (i / 14) * R);
   k.lathe("paint#dcdcd6", rings.map((r) => [Math.max(r, 0.001), curve(r)] as const), 0, 0, 0, { sides: 96 });
   k.lathe("paint#b9bab4", [...rings].reverse().map((r) => [Math.max(r, 0.001), curve(r) - 0.035] as const), 0, 0, 0, { sides: 96 });
   k.lathe("paint#c9cac4", [[R, curve(R) - 0.035], [R + 0.03, curve(R) - 0.03], [R + 0.03, curve(R) + 0.01], [R, curve(R)]], 0, 0, 0, { sides: 96 });
-  // Panel joints: rings and spokes standing a hair proud of the face.
   for (const r of [1.3, 2.9]) k.pipe("rubber#77786f", Array.from({ length: 72 }, (_, i) => [Math.cos((i / 72) * Math.PI * 2) * r, curve(r) + 0.002, Math.sin((i / 72) * Math.PI * 2) * r] as const), 0.007, { closed: true, sides: 5, bend: 0 });
   for (let i = 0; i < 24; i++) {
     const a = (i / 24) * Math.PI * 2;
@@ -26,7 +23,6 @@ export function reflector(k: Kit) {
     });
     k.pipe("rubber#77786f", line, 0.006, { sides: 5, bend: 0 });
   }
-  // Back frame: radial trusses tied by two hoops into a hub drum.
   const steel = "paint#a9aba6";
   for (let i = 0; i < 16; i++) {
     const a = (i / 16) * Math.PI * 2;
@@ -38,7 +34,6 @@ export function reflector(k: Kit) {
   }
   for (const [r, y] of [[2.0, -0.42], [3.1, 0.18]] as const) k.pipe(steel, Array.from({ length: 48 }, (_, i) => [Math.cos((i / 48) * Math.PI * 2) * r, y, Math.sin((i / 48) * Math.PI * 2) * r] as const), 0.026, { closed: true, sides: 6, bend: 0 });
   k.cyl("paint#c9cac4", 0.75, 0.75, 0, -0.85, 0, { sides: 40, bevel: 0.02 });
-  // Feed: horn from the middle, small mirror held by four struts.
   k.lathe("paint#d8d8d2", [[0.42, 0.02], [0.4, 0.5], [0.22, 1.25], [0.24, 1.3], [0.2, 1.3]], 0, 0, 0, { sides: 40 });
   k.cyl("gloss#e9e7dd", 0.21, 0.01, 0, 1.3, 0, { sides: 32 });
   k.lathe("paint#dcdcd6", [[0, 3.0], [0.25, 3.05], [0.52, 3.2], [0.54, 3.24], [0.3, 3.4], [0, 3.45]], 0, 0, 0, { sides: 48 });
@@ -49,7 +44,6 @@ export function reflector(k: Kit) {
   k.lathe("glow3#ff3a2a", [[0, 0.1], [0.05, 0.08], [0.06, 0]], 0, 3.45, 0, { sides: 16 });
 }
 
-/** Concrete pad, turning pedestal, yoke, drives, ladder, platform and cabinet. `aim` is [turn, height above the horizon] in radians. */
 export function groundStation(k: Kit, aim: readonly [number, number]) {
   const { mount, pad } = DISH;
   k.box("concrete#a19d92", 6.2, pad, 6.2, 0, pad - 0.75 + 0.2 - pad + 0.1, 0, { bevel: 0.02 });
@@ -66,7 +60,6 @@ export function groundStation(k: Kit, aim: readonly [number, number]) {
       k.extrude(white, arm, 0.14, { bevel: 0.015, matrix: new THREE.Matrix4().makeRotationY(-Math.PI / 2).setPosition(s * 0.98, 4.05, 0.05) });
       k.cyl("steel#8d9190", 0.16, 0.24, s * 1.02, mount + 0.02, 0, { axis: "x", sides: 32 });
     }
-    // Jack screw behind, motor boxes, cable loops.
     const lean = Math.PI / 2 - aim[1];
     k.pipe("steel#7d8285", [[0, 3.95, -1.25], [0, mount - 0.55 * Math.cos(lean) - 0.4, -1.1 + 0.2 * Math.sin(lean)]], 0.055, { sides: 14 });
     k.box("paint#8d9190", 0.5, 0.42, 0.7, 0, 3.72, -1.2, { bevel: 0.03 });
@@ -74,7 +67,6 @@ export function groundStation(k: Kit, aim: readonly [number, number]) {
     for (let i = 0; i < 4; i++) k.pipe("rubber#1c1d1e", [[0.3 + i * 0.06, 4.1, -0.5], [0.45 + i * 0.07, 3.3, -0.95], [0.5 + i * 0.03, 2.2, -0.68], [0.45 + i * 0.03, 0.8, -0.62]], 0.022, { bend: 0.3, sides: 8 });
     k.with(new THREE.Matrix4().makeRotationX(lean).setPosition(0, mount, 0), () => k.at(0, 0.62, 0, 0, () => reflector(k)));
   });
-  // Ladder and ring platform.
   for (const s of [-1, 1]) k.pipe("steel#9b9f9f", [[1.0, 0.6, s * 0.2], [0.95, 4.4, s * 0.2]], 0.02, { sides: 10 });
   for (let y = 0.85; y < 3.5; y += 0.29) k.pipe("steel#9b9f9f", [[0.99, y, -0.2], [0.99, y, 0.2]], 0.013, { sides: 8 });
   k.box("paint#59636b", 0.9, 1.5, 0.45, -1.9, 0.05, 1.95, { bevel: 0.01 });
@@ -82,7 +74,6 @@ export function groundStation(k: Kit, aim: readonly [number, number]) {
   k.print(plateKey(["DANGER", "RF RADIATION"], 0.34, 0.2, "#e9b90e", "#15181b"), 0.34, 0.2, -1.68, 1.12, 2.188);
 }
 
-/** Site office on two axles: ribbed cream walls, windows with a light on, air conditioner, steps, drawbar. Door side to +z. */
 export function siteTrailer(k: Kit) {
   const [w, h, d, y] = [6.4, 2.35, 2.45, 0.68];
   k.box("paint#cbc7b8", w, h, d, 0, y, 0, { bevel: 0.03 });

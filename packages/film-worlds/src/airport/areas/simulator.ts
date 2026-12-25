@@ -9,7 +9,6 @@ import { cone } from "../things/carts";
 import { beltBetween, stanchion } from "../things/security";
 import { motionBase, SIM, simulator } from "../things/simulator";
 
-/** Simulator hall, 27 x 19 x 10 m. The cabs face -z; people cross from the gallery at z > 4.3 over a drawbridge. */
 export const SIM_HALL = { x0: -9, x1: 18, z0: -9.5, z1: 9.5, height: 10, sims: [[0, 0, 0], [10.4, 0, 0]], gallery: 6.2 } as const;
 
 export const SIMULATOR_SPEC: AreaSpec = {
@@ -32,7 +31,6 @@ export async function simulatorHall(renderer: THREE.WebGLRenderer, opts: { baked
   gallery(k);
   floorThings(k);
   for (const [x, , z] of SIM_HALL.sims) k.at(x, 0, z, 0, () => motionBase(k));
-  // The near one flies a session, slowly banking and riding small bumps; the other rests level.
   simulator(stage, SIM_HALL.sims[0], "Simulator cab", (t) => ({
     turn: [0.1 * Math.sin(t * 0.55) + 0.012 * Math.sin(t * 2.9), 0.05 * Math.sin(t * 0.38 + 1) + 0.006 * Math.sin(t * 3.7), 0.03 * Math.sin(t * 0.3)],
     move: [0.09 * Math.sin(t * 0.55 + 0.4), 0.1 + 0.05 * Math.sin(t * 0.8) + 0.008 * Math.sin(t * 5.3), 0.05 * Math.sin(t * 0.38)],
@@ -43,7 +41,6 @@ export async function simulatorHall(renderer: THREE.WebGLRenderer, opts: { baked
 
 function shell(k: Kit) {
   k.floor("concrete#7f8c98", X0, Z0, X1, Z1, 0);
-  // White block to 3 m, flat metal panels above; a band of industrial glazing in the wall at -x.
   const wall = (ax: number, az: number, bx: number, bz: number, holes: { u0: number; u1: number; v0: number; v1: number }[] = []) => {
     k.wall("block#c9c9c4", ax, az, bx, bz, 0, 3, 0.2, holes.filter((h) => h.v0 < 3).map((h) => ({ ...h, v1: Math.min(3, h.v1) })));
     k.wall("wall#d5d6d2", ax, az, bx, bz, 3, H - 3, 0.16, holes.filter((h) => h.v1 > 3).map((h) => ({ ...h, v0: Math.max(0, h.v0 - 3), v1: h.v1 - 3 })));
@@ -56,7 +53,6 @@ function shell(k: Kit) {
   for (let i = 0; i <= 12; i++) k.box("paint#8e9496", 0.06, 3.2, 0.05, X0, 5.2, Z0 + 2.2 + (i * 14.6) / 12, { bevel: 0.004 });
   for (let j = 0; j <= 4; j++) k.box("paint#8e9496", 0.06, 0.05, 14.6, X0, 5.2 + j * 0.79, (Z0 + Z1) / 2, { bevel: 0.004 });
   k.box("glass#dbe6e2", 0.01, 3.2, 14.6, X0, 5.2, (Z0 + Z1) / 2, { bevel: 0 });
-  // Panel joints, steel frames, base rail.
   for (let x = X0 + 1.5; x < X1; x += 1.5) for (const z of [Z0 + 0.083, Z1 - 0.083]) if (!(z < 0 && x > 7.9 && x < 13.1)) k.box("rubber#8c8f8e", 0.012, H - 3, 0.004, x, 3, z, { bevel: 0 });
   for (let x = X0; x <= X1 + 0.1; x += 6.75) for (const z of [Z0 + 0.3, Z1 - 0.3]) {
     for (const s of [-1, 1]) k.box("paint#aeb4b6", 0.24, H - 0.6, 0.016, Math.min(Math.max(x, X0 + 0.24), X1 - 0.24), 0, z + s * 0.14, { bevel: 0.002 });
@@ -64,7 +60,6 @@ function shell(k: Kit) {
   }
   skirting(k, "paint#4e5a66", X0 + 0.11, Z0, X0 + 0.11, Z1, 0.16);
   skirting(k, "paint#4e5a66", X1 - 0.11, Z0, X1 - 0.11, Z1, 0.16);
-  // Equipment door for bringing a cab in.
   for (let j = 0; j < 14; j++) k.box("alu#a9adaf", 5, 0.34, 0.03, X0 + 19.5, 0.02 + j * 0.355, Z0 + 0.05, { bevel: 0.012 });
   for (const s of [-1, 1]) k.box("paint#e0b010", 0.16, 5.05, 0.18, X0 + 19.5 + s * 2.58, 0, Z0 + 0.12, { bevel: 0.01 });
   serviceDoor(k, -4, Z0 + 0.13, { colour: "#4e6478", vision: true });
@@ -95,7 +90,6 @@ function roof(k: Kit) {
     }
 }
 
-/** Gallery along the back at cab height: deck, rails, stair, a drawbridge to each cab, the windows of the computer room below. */
 function gallery(k: Kit) {
   const y = SIM.floor;
   k.box("paint#a7adaf", X1 - X0 - 0.2, 0.2, Z1 - G - 0.1, xc, y - 0.23, (G + Z1) / 2, { bevel: 0.01 });
@@ -113,7 +107,6 @@ function gallery(k: Kit) {
   rail(gaps[0]! + 0.6, gaps[1]! - 0.6);
   rail(gaps[1]! + 0.6, X1 - 0.2);
   for (const [i, x] of gaps.entries()) {
-    // Bridge: down onto the resting cab, folded up by the one that flies.
     k.with(new THREE.Matrix4().makeRotationX(i ? 0.115 : 1.28).setPosition(x, y, G), () => {
       k.box("tread#7f8487", 1.05, 0.035, 2.95, 0, -0.035, -1.475, { bevel: 0.004 });
       for (const s of [-1, 1]) {
@@ -126,7 +119,6 @@ function gallery(k: Kit) {
     for (const [j, c] of ["#2f8f4a", "#b3221c", "#e0b010"].entries()) k.cyl(`plastic${c}`, 0.02, 0.02, x + 0.88 + j * 0.07, y + 1.02, G + 0.045, { axis: "z", sides: 18 });
     k.box(i ? "glow3#4ad06a" : "glow4#ff4a3a", 0.12, 0.12, 0.02, x - 0.85, y + 1.25, G + 0.06, { bevel: 0.004 });
   }
-  // Stair down at -x.
   const steps = 15;
   for (let i = 0; i < steps; i++) k.box("tread#7f8487", 1.1, 0.03, 0.29, X0 + 0.85, y - ((i + 1) * y) / (steps + 0.001), G - 0.1 - i * 0.27, { bevel: 0.004 });
   for (const x of [X0 + 0.28, X0 + 1.42]) {
@@ -134,7 +126,6 @@ function gallery(k: Kit) {
     k.pipe("paint#e9ebea", [[x, y + 1, G + 0.05], [x, 1.0, G - 0.05 - steps * 0.27], [x, 0, G - 0.05 - steps * 0.27]], 0.021, { bend: 0.1, sides: 12 });
     for (const f of [0.3, 0.6]) k.cyl("paint#e9ebea", 0.018, 1.0, x, y * (1 - f), G - 0.05 - steps * 0.27 * f, { sides: 10 });
   }
-  // Under the gallery: computer room wall with a long window and server lights; above it, a door to the briefing rooms.
   k.wall("wall#cfd0cb", X0 + 2.4, G + 1.4, X1, G + 1.4, 0, y - 0.23, 0.12, [{ u0: 2, u1: 11, v0: 0.95, v1: 2.1 }]);
   for (let i = 0; i <= 6; i++) k.box("alu#8f9497", 0.05, 1.15, 0.14, X0 + 4.4 + i * 1.5, 0.95, G + 1.4, { bevel: 0.004 });
   k.box("glass#d3e2df", 9, 1.15, 0.01, X0 + 8.9, 0.95, G + 1.4, { bevel: 0 });
@@ -163,7 +154,6 @@ const CAUTION = drawnKey("caution_tape", {
   },
 });
 
-/** Floor marks, barrier, workbench, trolley, spare parts. */
 function floorThings(k: Kit) {
   for (const [x] of SIM_HALL.sims) {
     for (const [w, d, dx, dz] of [[8.2, 0.12, 0, -4.4], [8.2, 0.12, 0, 4.4], [0.12, 8.9, -4.1, 0], [0.12, 8.9, 4.1, 0]] as const) {
@@ -178,7 +168,6 @@ function floorThings(k: Kit) {
       for (const s of [-1, 1]) k.print(CAUTION, 1.7, 0.045, mid, 0.925, -4.7 + s * 0.004, { ry: s > 0 ? 0 : Math.PI });
     }
   }
-  // Workbench by the wall at -x with a vice, tool chest, drawings; a trolley with gas bottles.
   k.at(X0 + 0.55, 0, -4.2, Math.PI / 2, () => {
     k.box("wood#94744f", 2.4, 0.05, 0.75, 0, 0.86, 0, { bevel: 0.006 });
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.box("paint#4e5a66", 0.06, 0.86, 0.06, sx * 1.12, 0, sz * 0.3, { bevel: 0.004 });

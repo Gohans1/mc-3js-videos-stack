@@ -7,11 +7,9 @@ import { text } from "../signs";
 import { DOORS, halfWidthAt } from "./aircraft";
 import { BAGS, lyingBag } from "./luggage";
 
-/** Forward hold of a 737: about 7 m long and 1.02 m high, so a handler works on his knees. Aircraft coordinates; section from Boeing D6-58325-7, sheet 2-30. */
 export const HOLD = { s0: 6.3, s1: 13.4, floor: 1.42, ceiling: 2.44, net: 10.35 } as const;
 const { floor: F, ceiling: C } = HOLD;
 
-/** Half of the lined cross-section, floor to ceiling: [half width, height]. */
 const WALL: readonly (readonly [number, number])[] = [[0.84, F], [0.92, F + 0.05], [1.07, F + 0.18], [1.26, F + 0.38], [1.4, F + 0.56], [1.46, F + 0.78], [1.51, C]];
 const LINING = "paint#cdcac0";
 const TAPE = "plastic#bab7ad";
@@ -23,7 +21,6 @@ const wallAt = (y: number) => {
   return { x: a[0] + (b[0] - a[0]) * t, lean: Math.atan2(b[0] - a[0], b[1] - a[1]) };
 };
 
-/** A frame on the lining: x along the hold, y up the wall, z into the room. */
 const onWall = (side: number, y: number, s: number) => {
   const { x, lean } = wallAt(y);
   const up = new THREE.Vector3(side * Math.sin(lean), Math.cos(lean), 0);
@@ -31,12 +28,10 @@ const onWall = (side: number, y: number, s: number) => {
   return new THREE.Matrix4().makeBasis(up.clone().cross(into), up, into).setPosition(side * x, y, s);
 };
 
-/** Glass-fibre lining between two stations, a little wavy like the real sheets. */
 function sheet(k: Kit, side: number, a: number, b: number, seed: number) {
   const position: number[] = [];
   const uv: number[] = [];
   const index: number[] = [];
-  // Rows meet the corners of WALL, so that tape and stencils laid on it are never buried.
   const heights = WALL.flatMap(([, y], i) => (i ? [1, 2, 3].map((t) => WALL[i - 1]![1] + ((y - WALL[i - 1]![1]) * t) / 3) : [y]));
   const [rows, n] = [heights.length - 1, Math.max(2, Math.round((b - a) / 0.1))];
   for (const [j, y] of heights.entries()) {
@@ -63,7 +58,6 @@ function sheet(k: Kit, side: number, a: number, b: number, seed: number) {
   k.geo(LINING, g);
 }
 
-/** Tape over a joint, running up the wall at station s. */
 function tape(k: Kit, side: number, s: number) {
   for (let i = 0; i + 1 < WALL.length; i++) {
     const [a, b] = [WALL[i]!, WALL[i + 1]!];
@@ -95,7 +89,6 @@ const loadLine = drawnKey("hold_load_line", { w: 1.2, h: 0.05, pxPerM: 700, roug
   }
 } });
 
-/** Cargo net from wall to wall: webbing with hooks at ceiling and floor. `lean` pushes it along the hold where bags press on it. */
 export function cargoNet(k: Kit, s: number, lean = 0.05) {
   const web = "fabric#26303f";
   const bulge = (x: number, y: number) => s - lean * Math.cos((x / 1.5) * Math.PI * 0.5) * Math.sin(((y - F) / (C - F)) * Math.PI) - 0.008 * Math.sin(x * 9 + y * 7);
@@ -134,7 +127,6 @@ export function cargoNet(k: Kit, s: number, lean = 0.05) {
   } }), 0.15, 0.11, 0.35, F + 0.68, bulge(0.35, F + 0.68) - 0.012, { ry: Math.PI });
 }
 
-/** The lined hold itself, with its door folded up under the ceiling. */
 export function forwardHold(k: Kit) {
   const { s0, s1 } = HOLD;
   const d = DOORS.holdFront;
@@ -148,7 +140,6 @@ export function forwardHold(k: Kit) {
       for (const [p, q] of parts) sheet(k, side, p!, q!, i * 3 + side);
       if (side < 0 || a < d.s0 - 0.03 || a > d.s1 + 0.03) tape(k, side, a);
     }
-  // Floor: worn metal sheets with screw heads and tie-down pans.
   const width = 0.84 * 2;
   for (let i = 0; i + 1 < joints.length; i++) {
     const [a, b] = [joints[i]!, joints[i + 1]!];
@@ -163,7 +154,6 @@ export function forwardHold(k: Kit) {
     }
   }
   k.box("rubber#2a2b2c", width + 0.2, 0.02, s1 - s0, 0, F - 0.034, (s0 + s1) / 2, { bevel: 0 });
-  // Ceiling panels, taped, with caged lamps and a smoke detector.
   for (let i = 0; i + 1 < joints.length; i++) {
     const [a, b] = [joints[i]!, joints[i + 1]!];
     for (const x of [-0.8, 0.8]) k.box(LINING, 1.59, 0.01, b - a - 0.004, x, C, (a + b) / 2, { bevel: 0.002 });
@@ -182,7 +172,6 @@ export function forwardHold(k: Kit) {
   for (const side of [-1, 1]) k.box("alu#b7b8b3", 0.035, 0.035, s1 - s0, side * 1.492, C - 0.033, (s0 + s1) / 2, { bevel: 0.004 });
   k.cyl("paint#e2e0d8", 0.06, 0.035, 0.25, C - 0.035, 8.1, { sides: 28, bevel: 0.006 });
   k.box("rubber#17181a", 0.07, 0.008, 0.02, 0.25, C - 0.042, 8.1);
-  // Bulkheads with decompression panels.
   const shape = new THREE.Shape([...WALL.map(([x, y]) => new THREE.Vector2(x, y)), ...[...WALL].reverse().map(([x, y]) => new THREE.Vector2(-x, y))]);
   for (const [s, face, words] of [[s0, 1, "11"], [s1, -1, "12"]] as const) {
     k.extrude(LINING, shape, 0.02, { bevel: 0, matrix: new THREE.Matrix4().setPosition(0, 0, s - face * 0.01) });
@@ -193,7 +182,6 @@ export function forwardHold(k: Kit) {
     }
     k.print(stencil(words, 0.22, 0.16), 0.22, 0.16, 0, F + 0.78, s + face * 0.002, { ry: face > 0 ? 0 : Math.PI });
   }
-  // Stencils and scuffs.
   for (const side of [-1, 1])
     for (let i = 0; i + 1 < joints.length; i++) {
       const [a, b] = [joints[i]! + 0.03, joints[i + 1]! - 0.03];
@@ -208,7 +196,6 @@ export function forwardHold(k: Kit) {
   doorway(k);
 }
 
-/** Cut edge of the door opening from lining to skin, sill with rollers, and the door swung up inside. */
 function doorway(k: Kit) {
   const d = DOORS.holdFront;
   const frame = "paint#c2bf9d";
@@ -221,7 +208,6 @@ function doorway(k: Kit) {
     k.cyl("steel", 0.013, 0.08, 0.88, F + 0.004, s, { axis: "z", sides: 14 });
     for (const e of [-0.05, 0.05]) k.box("steel#8e9190", 0.03, 0.022, 0.01, 0.88, F, s + e, { bevel: 0.002 });
   }
-  // The leaf, hinged at the top and folded in under the ceiling.
   const mid = (d.s0 + d.s1) / 2;
   k.at(1.08, C - 0.1, mid, 0, () => {
     k.box("gloss#dfe1e0", 0.86, 0.018, 1.18, 0, 0.045, 0, { bevel: 0.006 });
@@ -235,7 +221,6 @@ function doorway(k: Kit) {
     k.pipe("steel#c5c8ca", [[1.42, C - 0.02, mid + z * 1.14], [0.86, C - 0.075, mid + z * 1.14]], 0.011, { sides: 12 });
     k.pipe("steel#5d6164", [[1.42, C - 0.02, mid + z * 1.14], [1.2, C - 0.047, mid + z * 1.14]], 0.018, { sides: 14 });
   }
-  // Door net, unhooked and tied back at the forward jamb.
   for (let i = 0; i < 6; i++) {
     const s = d.s0 - 0.05 + i * 0.016;
     k.strap("fabric#26303f", [[1.44 - i * 0.012, C - 0.08, s], [1.36 - i * 0.02, F + 0.62, s + 0.03], [1.22 - i * 0.008, F + 0.4, s + 0.02], [1.05 - i * 0.024, F + 0.2, s + 0.05], [0.88 - i * 0.02, F + 0.06 + i * 0.012, s + 0.03]], 0.034, [i % 2 ? 0.6 : -1, 0.4, 0.7]);
@@ -243,7 +228,6 @@ function doorway(k: Kit) {
   k.print(plateKey(["CARGO DOOR", "KEEP SILL CLEAR"], 0.2, 0.05, "#d8cf9c"), 0.2, 0.05, 0.74, F + 0.0035, d.s1 + 0.09, { rx: -Math.PI / 2, ry: -Math.PI / 2 });
 }
 
-/** Bags stacked on their backs behind the net, three high. */
 export function stowedBags(k: Kit) {
   const random = mulberry32(23);
   let n = 0;

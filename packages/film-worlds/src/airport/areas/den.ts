@@ -10,7 +10,6 @@ import { deskLamp, mug, PAGE, papers, workDesk } from "../things/office";
 import { cashBundle, keyRing, phone, printer3d, screwdriver, tracker } from "../things/props";
 import { taskChair } from "../things/security";
 
-/** The dishonest handler's spare room upstairs in the house, 4.4 x 3.8 m: window at z = 0, workbench on x = 0, bed on the other side. */
 export const DEN = { width: 4.4, depth: 3.8, height: 2.45, bench: 0.42, bed: [3.3, 0.54, 1.75] } as const;
 
 const LAMPS: Record<Daylight, [number, number, number]> = { day: [0, 0, 0], sunset: [0.6, 0.55, 0.5], night: [1, 0.95, 0.9] };
@@ -39,7 +38,6 @@ export async function den(renderer: THREE.WebGLRenderer, opts: { baked?: boolean
 const WINDOW = { a: 1.45, b: 2.75, sill: 0.85, top: 2.1 } as const;
 
 function shell(k: Kit) {
-  // Old pine boards, each its own piece with its own shade.
   for (let i = 0; i * 0.14 < W; i++) {
     let z = -((i * 7) % 5) * 0.3;
     for (let j = 0; z < D; j++) {
@@ -56,13 +54,11 @@ function shell(k: Kit) {
   k.wall(wall, -0.06, 0, -0.06, D, 0, H, 0.12);
   k.wall(wall, W + 0.06, 0, W + 0.06, D, 0, H, 0.12);
   k.floor("wall#e2dfd6", -0.1, -0.1, W + 0.1, D + 0.1, H, true);
-  // Skirting and picture-rail moulding, mitred in the corners by overlap.
   for (const [x, z, l, ry] of [[W / 2, 0.009, W, 0], [0.009, D / 2, D, Math.PI / 2], [W - 0.009, D / 2, D, Math.PI / 2], [(1.35 + W) / 2, D - 0.009, W - 1.35, 0]] as const) {
     k.box("gloss#e4e1d8", l, 0.13, 0.018, x, 0, z, { ry, bevel: 0.005 });
     k.box("gloss#e4e1d8", l, 0.05, 0.03, x, H - 0.05, z, { ry, bevel: 0.014 });
   }
   k.at(0.875, 0, D + 0.02, Math.PI, () => serviceDoor(k, 0, 0, { w: 0.8, h: 2.02, colour: "#dcd9cf" }));
-  // Sash window: box frame, two sashes with one bar, sill, outside reveal.
   const [c, w, h] = [(WINDOW.a + WINDOW.b) / 2, WINDOW.b - WINDOW.a, WINDOW.top - WINDOW.sill];
   k.at(c, WINDOW.sill, -0.06, 0, () => {
     const white = "gloss#e8e6de";
@@ -79,14 +75,12 @@ function shell(k: Kit) {
     for (const s of [-1, 1]) k.box(white, 0.075, h + 0.09, 0.018, s * (w / 2 + 0.036), 0, 0.068, { bevel: 0.006 });
     k.box(white, w + 0.15, 0.085, 0.02, 0, h, 0.069, { bevel: 0.006 });
     k.box("steel#b79a55", 0.05, 0.016, 0.03, 0, h / 2 + 0.02, 0.03, { bevel: 0.004 });
-    // Curtains drawn half back, hung in folds from a pole.
     k.cyl("wood#5c4028", 0.013, w + 0.6, 0, h + 0.17, 0.13, { axis: "x", sides: 16 });
     for (const s of [-1, 1]) {
       k.geo("wood#5c4028", new THREE.SphereGeometry(0.026, 16, 10), new THREE.Matrix4().setPosition(s * (w / 2 + 0.32), h + 0.17, 0.13));
       drape(k, s * (w / 2 + 0.03), h + 0.16, 0.13, 0.42, 1.72, s);
     }
   });
-  // Outside: the neighbour's gable and fence, a lawn.
   k.floor("grass#4a5a30", -20, -26, 24, -0.2, -2.9);
   k.box("wall#c8c2b2", 9, 6, 7, 6.5, -2.9, -14, { bevel: 0.02 });
   const gable = new THREE.Shape(([[-5, 0], [5, 0], [0, 3.4]] as const).map(([x, y]) => new THREE.Vector2(x, y)));
@@ -99,7 +93,6 @@ function shell(k: Kit) {
   for (let x = -14; x < 20; x += 0.16) k.box("timber#8d7a5f", 0.15, 1.75 + Math.sin(x * 9) * 0.012, 0.018, x, -2.9, -7, { bevel: 0.002 });
 }
 
-/** One curtain hung from y down to `drop`, gathered into `width`, falling in deep folds. */
 function drape(k: Kit, x: number, y: number, z: number, width: number, drop: number, side: number) {
   const [n, m] = [72, 12];
   const position: number[] = [];
@@ -155,13 +148,11 @@ const NOTES = drawnKey("den_rota", {
 
 function bench(stage: Stage) {
   const k = stage.kit;
-  // Workbench along x = 0; its user sits at x + and faces the wall.
   k.at(DEN.bench, 0, 1.95, Math.PI / 2, () => {
     workDesk(k, 2.3, 0.75, "#b89a72");
     k.at(-0.93, 0.74, -0.2, 0.35, () => deskLamp(k, 70, "#7d2420"));
     k.at(0.36, 0.74, 0.16, 0.2, () => papers(k, 4, 6));
     k.at(-0.55, 0.74, -0.26, 0, () => mug(k, "#d9b21c"));
-    // Tool holder, pliers, spool of filament, small parts boxes.
     for (let i = 0; i < 2; i++) k.lathe(`gloss${["#2f6fb0", "#e7e8e6"][i]}`, [[0.03, 0], [0.1, 0], [0.1, 0.004], [0.075, 0.004], [0.075, 0.056], [0.1, 0.056], [0.1, 0.06], [0.03, 0.06]], 1.02, 0.74 + i * 0.061, -0.22, { sides: 40 });
     for (let i = 0; i < 6; i++) k.box(`plastic${["#c9cdd0", "#e0b010", "#2f5a86"][i % 3]}`, 0.1, 0.055, 0.15, -0.28 + (i % 3) * 0.105, 0.74 + Math.floor(i / 3) * 0.056, -0.27, { bevel: 0.004 });
     k.box("mat#2f5f4a", 0.46, 0.003, 0.32, -0.3, 0.74, 0.12, { bevel: 0.001 });
@@ -169,7 +160,6 @@ function bench(stage: Stage) {
     k.at(0.1, 0, 0.72, -Math.PI / 2 + 0.35, () => taskChair(k, "#3a3a3c"));
   });
   printer3d(stage, [DEN.bench - 0.06, 0.74, 1.42], Math.PI / 2, 0.6);
-  // Open laptop.
   const lap = stage.piece("Laptop", (p) => {
     p.box("alu#8f9497", 0.325, 0.014, 0.225, 0, 0, 0, { bevel: 0.004 });
     p.box("plastic#1a1c1e", 0.28, 0.0008, 0.1, 0, 0.0138, -0.035, { bevel: 0 });
@@ -225,7 +215,6 @@ const sliceView = (c: CanvasRenderingContext2D, w: number, h: number, t: number)
   c.fillRect(w * 0.76, h * 0.62, w * 0.21 * 0.6, h * 0.04);
 };
 
-/** Single bed with a rumpled blanket and, open on it, a case that is not his. */
 function bed(stage: Stage) {
   const k = stage.kit;
   const [x, y, z] = DEN.bed;
@@ -247,7 +236,6 @@ function bed(stage: Stage) {
 }
 
 function furniture(k: Kit) {
-  // Bedside table with a lamp that is on when it is dark.
   k.at(2.35, 0, 0.42, 0, () => {
     k.box("wood#8a6540", 0.42, 0.03, 0.36, 0, 0.5, 0, { bevel: 0.006 });
     k.box("wood#8a6540", 0.38, 0.17, 0.32, 0, 0.33, 0, { bevel: 0.004 });
@@ -259,7 +247,6 @@ function furniture(k: Kit) {
     k.lathe("fabric#d9c9a8", [[0.151, 0.72], [0.101, 0.93], [0.099, 0.93]], 0, 0, 0, { sides: 40 });
     k.box("paint#5c2f2a", 0.12, 0.024, 0.18, 0.12, 0.53, 0.05, { bevel: 0.003, ry: 0.4 });
   });
-  // Wardrobe by the door with a jacket hung on it; rug; paper-globe ceiling lamp; poster.
   k.at(2.35, 0, D - 0.32, Math.PI, () => {
     k.box("wood#7a5636", 1.15, 1.95, 0.56, 0, 0, 0, { bevel: 0.006 });
     k.box("wood#7a5636", 1.21, 0.05, 0.62, 0, 1.95, 0, { bevel: 0.01 });
@@ -277,7 +264,6 @@ function furniture(k: Kit) {
   k.geo("mood4#ffdcae", new THREE.SphereGeometry(0.2, 36, 24), new THREE.Matrix4().makeScale(1, 0.92, 1).setPosition(2.2, H - 0.5, 2.0));
   k.box("gloss#1b1d20", 0.02, 0.62, 0.46, W - 0.012, 1.3, 2.9, { bevel: 0.004 });
   k.print(POSTER, 0.42, 0.58, W - 0.0225, 1.61, 2.9, { ry: -Math.PI / 2 });
-  // Socket with an adaptor and the bench's cables.
   k.box("gloss#e8e6de", 0.012, 0.085, 0.15, 0.006, 0.25, 0.62, { bevel: 0.004 });
   k.pipe("rubber#17181a", [[0.03, 0.29, 0.6], [0.09, 0.05, 0.68], [0.08, 0.01, 1.0], [0.07, 0.35, 1.2], [0.08, 0.7, 1.3]], 0.0035, { bend: 0.12, sides: 6 });
   k.pipe("rubber#17181a", [[0.03, 0.29, 0.65], [0.14, 0.03, 0.8], [0.12, 0.006, 1.6], [0.1, 0.4, 2.3], [0.1, 0.72, 2.4]], 0.003, { bend: 0.15, sides: 6 });

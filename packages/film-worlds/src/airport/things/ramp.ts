@@ -8,13 +8,11 @@ const YELLOW = "paint#dca413";
 const WHITE = "gloss#dfe1df";
 const DARK = "paint#2b2f33";
 
-/** Tyre and hub on both sides of an axle at height r. */
 export function axle(k: Kit, z: number, half: number, r: number, w = 0.24) {
   for (const s of [-1, 1]) k.at(0, 0, 0, 0, () => wheel(k, r, w, s * half, z));
   k.cyl(DARK, 0.06, half * 2, 0, r, z, { axis: "x", sides: 14 });
 }
 
-/** Side outline (z forward to the right, y up) given depth across x. */
 export function side(k: Kit, mat: Mat, points: readonly (readonly [number, number])[], width: number, x = 0, bevel = 0.02) {
   k.extrude(mat, polygon(points), width, { bevel, matrix: new THREE.Matrix4().makeRotationY(-Math.PI / 2).setPosition(x, 0, 0) });
 }
@@ -32,7 +30,6 @@ export function lamps(k: Kit, half: number, y: number, front: number, back: numb
   }
 }
 
-/** Driver's place: seat, wheel and dash; the driver looks to +z. */
 export function driverSeat(k: Kit, x: number, y: number, z: number) {
   k.box("leather#1b1c1e", 0.48, 0.12, 0.48, x, y, z, { bevel: 0.03 });
   k.box("leather#1b1c1e", 0.46, 0.5, 0.11, x, y + 0.1, z - 0.26, { rx: -0.15, bevel: 0.03 });
@@ -42,10 +39,6 @@ export function driverSeat(k: Kit, x: number, y: number, z: number) {
   });
 }
 
-/**
- * Belt loader after the TUG 660 data sheet: 7.6 m long, belt 0.61 wide running 0.23-0.46 m/s, boom rising towards +z. `top` is the belt height at the aircraft end.
- * The cab stands on the left (-x); the driver looks to +z.
- */
 export const LOADER = { length: 7.6, low: 0.72, width: 0.61 } as const;
 
 export function beltLoader(k: Kit, top = 1.95, number = 7) {
@@ -56,7 +49,6 @@ export function beltLoader(k: Kit, top = 1.95, number = 7) {
   side(k, YELLOW, [[-3.1, 0.42], [2.6, 0.42], [2.75, 0.6], [2.75, 0.74], [1.15, 0.78], [1.05, 0.68], [-3.1, 0.68]], 0.5, -0.78);
   side(k, YELLOW, [[-3.1, 0.42], [2.6, 0.42], [2.7, 0.66], [-3.1, 0.66]], 0.3, 0.88);
   for (const z of [1.6, -1.7]) for (const s of [-1, 1]) k.box("rubber", 0.34, 0.02, 1, s * 0.84, 0.76, z, { bevel: 0.006 });
-  // Cab with roof on four posts.
   k.box(YELLOW, 0.75, 0.55, 0.12, -0.92, 0.7, 2.45, { bevel: 0.03 });
   k.box("plastic", 0.6, 0.1, 0.2, -0.92, 1.18, 2.36, { bevel: 0.03 });
   driverSeat(k, -0.92, 0.78, 1.6);
@@ -66,7 +58,6 @@ export function beltLoader(k: Kit, top = 1.95, number = 7) {
   beacon(k, -0.92, 2.08, 1.3);
   lamps(k, 0.9, 0.62, 2.78, -3.12);
   k.print(plateKey(`BL ${String(number).padStart(2, "0")}`, 0.6, 0.18, "#dca413", "#15181b"), 0.6, 0.18, -1.032, 0.56, 0, { ry: -Math.PI / 2 });
-  // Boom.
   const rise = Math.asin((top - low) / L);
   k.with(new THREE.Matrix4().makeRotationX(-rise).setPosition(0.12, low, -L / 2 - 0.1), () => {
     k.box("rubber#1a1b1d", width, 0.008, L - 0.06, 0, -0.008, L / 2, { bevel: 0.002 });
@@ -83,7 +74,6 @@ export function beltLoader(k: Kit, top = 1.95, number = 7) {
     k.pipe("steel", [[width / 2 + 0.08, 0, 1.4], [width / 2 + 0.08, 0.9, 1.4], [width / 2 + 0.08, 0.9, L - 1.2], [width / 2 + 0.08, 0, L - 1.2]], 0.018, { bend: 0.1 });
     for (const z of [2.9, 4.4]) k.pipe("steel", [[width / 2 + 0.08, 0, z], [width / 2 + 0.08, 0.9, z]], 0.014);
   });
-  // Lift rams under the boom.
   for (const [z, at] of [[1.3, 5.4], [-1.9, 2.1]] as const) {
     const y = low + Math.sin(rise) * at - 0.18;
     for (const s of [-0.24, 0.24]) {
@@ -93,7 +83,6 @@ export function beltLoader(k: Kit, top = 1.95, number = 7) {
   }
 }
 
-/** Heavy pushback tug, 5.2 m, low cab, front towards +z. */
 export function pushbackTug(k: Kit, number = 3) {
   axle(k, 1.55, 1.02, 0.52, 0.36);
   axle(k, -1.5, 1.02, 0.52, 0.36);
@@ -111,7 +100,6 @@ export function pushbackTug(k: Kit, number = 3) {
     k.box("steel#55585a", 0.3, 0.12, 0.24, 0, 0.5, z, { bevel: 0.015 });
     k.print("print_hazard", 2.1, 0.12, 0, 0.55, z > 0 ? 2.742 : -2.742, { ry: z > 0 ? 0 : Math.PI, repeat: 1.6 });
   }
-  // Cab: glazed on all sides.
   k.box(WHITE, 1.5, 0.12, 1.45, -0.25, 1.24, 0.75, { bevel: 0.02 });
   for (const x of [-0.97, 0.47]) for (const z of [0.08, 1.42]) k.box(DARK, 0.06, 0.62, 0.06, x, 1.34, z, { bevel: 0.01 });
   k.box(WHITE, 1.6, 0.08, 1.55, -0.25, 1.95, 0.75, { bevel: 0.03 });
@@ -125,7 +113,6 @@ export function pushbackTug(k: Kit, number = 3) {
   k.print(plateKey(`T ${number}`, 0.5, 0.24, "#dfe1df", "#16304f"), 0.5, 0.24, 0, 0.92, 2.625);
 }
 
-/** Tow bar lying from the tug hook at z = 0 to the nose gear at +z. */
 export function towbar(k: Kit, length = 3.8) {
   k.cyl("paint#c9421c", 0.055, length - 0.5, 0, 0.36, length / 2, { axis: "z", sides: 18 });
   k.box("steel", 0.36, 0.08, 0.16, 0, 0.32, length - 0.1, { bevel: 0.01 });
@@ -134,7 +121,6 @@ export function towbar(k: Kit, length = 3.8) {
   k.cyl("steel", 0.025, 0.6, 0, 0.17, length * 0.55, { axis: "x", sides: 12 });
 }
 
-/** Ground power unit on a trailer, with its cable coiled on the side. */
 export function groundPower(k: Kit) {
   axle(k, 0.85, 0.7, 0.28, 0.18);
   axle(k, -0.85, 0.7, 0.28, 0.18);
@@ -156,7 +142,6 @@ export function groundPower(k: Kit) {
   k.print(plateKey("GPU 90 kVA", 0.8, 0.2, "#dca413", "#15181b"), 0.8, 0.2, 0, 1.2, 1.313);
 }
 
-/** Container loader for wide-bodies: front lift with cab, main platform on scissors, rollers. Loads towards +z. */
 export function containerLoader(k: Kit) {
   for (const z of [2.9, 0.6, -2.6]) axle(k, z, 1.35, 0.42, 0.3);
   k.box(YELLOW, 2.3, 0.4, 8.4, 0, 0.4, 0, { bevel: 0.03 });
@@ -181,7 +166,6 @@ export function containerLoader(k: Kit) {
   beacon(k, -1.75, 3.9, 3.7);
 }
 
-/** Floodlight mast. Lamps shine down and towards `ry`. */
 export function lightMast(k: Kit, h = 18, radiance = 900) {
   k.cyl("concrete#aaa8a1", 0.55, 0.7, 0, 0, 0, { sides: 32, bevel: 0.03 });
   k.cyl("steel#a5a9ab", 0.22, h - 0.7, 0, 0.7, 0, { r2: 0.12, sides: 24 });
@@ -196,7 +180,6 @@ export function lightMast(k: Kit, h = 18, radiance = 900) {
       });
 }
 
-/** Fluted steel skin of a jet bridge tunnel along +z from the origin; the floor is at y = 0. */
 function tunnel(k: Kit, length: number, w: number, h: number, colour: string) {
   for (const s of [-1, 1]) {
     k.box(`paint${colour}`, 0.05, h, length, s * (w / 2), -0.15, length / 2, { bevel: 0.006 });
@@ -209,10 +192,6 @@ function tunnel(k: Kit, length: number, w: number, h: number, colour: string) {
   k.box("paint#dcdcd7", w - 0.1, 0.01, length, 0, h - 0.2, length / 2, { bevel: 0 });
 }
 
-/**
- * Passenger boarding bridge from the terminal wall through a rotunda to the aircraft door.
- * `wall`, `rotunda` and `door` are floor points; the cab turns to face -x (the port side of a nose-in aircraft).
- */
 export function jetBridge(k: Kit, wall: V3, rotunda: V3, door: V3) {
   const skin = "#d3d6d6";
   const line = (a: V3, b: V3, draw: (length: number) => void) => {
@@ -231,13 +210,11 @@ export function jetBridge(k: Kit, wall: V3, rotunda: V3, door: V3) {
     k.print(plateKey("12", 1.2, 1.2, "#16304f", "#ffffff"), 1.2, 1.2, 1.31, 1.5, half + 3, { ry: Math.PI / 2 });
     k.print(plateKey("12", 1.2, 1.2, "#16304f", "#ffffff"), 1.2, 1.2, -1.31, 1.5, half + 3, { ry: -Math.PI / 2 });
   });
-  // Rotunda on its column.
   const [rx, ry, rz] = rotunda;
   k.cyl(`paint${skin}`, 1.55, 3, rx, ry - 0.25, rz, { sides: 40, bevel: 0.02 });
   k.cyl(`paint${skin}`, 1.75, 0.16, rx, ry + 2.75, rz, { sides: 40, bevel: 0.03 });
   k.cyl("concrete#aaa8a1", 0.5, ry - 0.2, rx, 0, rz, { sides: 32, bevel: 0.01 });
   k.cyl("concrete#aaa8a1", 0.95, 0.3, rx, 0, rz, { sides: 32, bevel: 0.03 });
-  // Drive column: two legs, crossbeam, wheel bogie.
   const t = 1 - 5.6 / toCab;
   const [dx, dy, dz] = [rotunda[0] + (cabCentre[0] - rotunda[0]) * t, rotunda[1] + (cabCentre[1] - rotunda[1]) * t, rotunda[2] + (cabCentre[2] - rotunda[2]) * t];
   k.at(dx, 0, dz, Math.atan2(cabCentre[0] - rotunda[0], cabCentre[2] - rotunda[2]), () => {
@@ -254,7 +231,6 @@ export function jetBridge(k: Kit, wall: V3, rotunda: V3, door: V3) {
     k.print("print_redwhite", 3.5, 0.16, 0, 0.86, 0.203, { repeat: 4 });
     beacon(k, 1.65, 1.6, 0.25);
   });
-  // Cab and its bellows against the fuselage.
   k.at(door[0], door[1], door[2], 0, () => {
     k.cyl(`paint${skin}`, 1.75, 2.95, 2.1, -0.3, 0, { sides: 40, bevel: 0.02 });
     k.box(`paint${skin}`, 1.6, 0.14, 3.1, 0.95, 2.5, 0, { bevel: 0.02 });
@@ -264,7 +240,6 @@ export function jetBridge(k: Kit, wall: V3, rotunda: V3, door: V3) {
     }
     k.box(DARK, 1.6, 0.22, 3, 0.9, -0.24, 0, { bevel: 0.02 });
     k.box("rubber#17181a", 0.14, 0.16, 2.9, 0.12, -0.18, 0, { bevel: 0.04 });
-    // Folded canopy: ribs of black fabric, each a little smaller.
     for (let i = 0; i < 6; i++) {
       const g = 1 - i * 0.022;
       const x = 0.55 - i * 0.1;
@@ -282,7 +257,6 @@ export function jetBridge(k: Kit, wall: V3, rotunda: V3, door: V3) {
     }
     k.box("glow5#fff1d6", 0.5, 0.02, 0.2, 1.4, 2.46, 0, { bevel: 0 });
   });
-  // Service stairs down from the cab.
   k.at(door[0] + 3.2, 0, door[2] - 1.9, 0, () => {
     const steps = Math.round(door[1] / 0.2);
     for (let i = 0; i < steps; i++) k.box("tread", 0.28, 0.03, 0.75, i * 0.25, door[1] - 0.2 - i * 0.2, 0, { bevel: 0.004 });
@@ -294,7 +268,6 @@ export function jetBridge(k: Kit, wall: V3, rotunda: V3, door: V3) {
   });
 }
 
-/** Control tower, 38 m: tapering shaft, flared cab with outward leaning glass. */
 export function controlTower(k: Kit) {
   k.lathe("concrete#c1beb5", [[4.6, 0], [4.2, 3], [3.3, 10], [2.9, 20], [3.1, 26], [4.4, 29], [6.4, 30.2], [6.6, 30.6], [6.6, 31], [0, 31]], 0, 0, 0, { sides: 16 });
   for (let a = 0; a < 4; a++) k.at(0, 0, 0, (a * Math.PI) / 2, () => {
@@ -315,12 +288,10 @@ export function controlTower(k: Kit) {
   k.geo("paint#e6e6e1", new THREE.SphereGeometry(1.1, 28, 18), new THREE.Matrix4().setPosition(-2.4, 36.3, -2.6));
 }
 
-/** Water-filled red and white barrier, 1.5 m. */
 export function barrier(k: Kit, white = false) {
   side(k, white ? "plastic#d9d9d4" : "plastic#b3271c", [[-0.22, 0], [0.22, 0], [0.2, 0.3], [0.08, 0.45], [0.07, 0.85], [-0.07, 0.85], [-0.08, 0.45], [-0.2, 0.3]], 1.48, 0, 0.02);
 }
 
-/** Two lit orange wands as the marshaller holds them, side by side, 45 cm long, tips to -z. */
 export function marshallingWands(k: Kit) {
   for (const x of [-0.06, 0.06]) {
     k.cyl("plastic#17191b", 0.019, 0.17, x, 0.02, 0.14, { axis: "z", sides: 20, bevel: 0.004 });

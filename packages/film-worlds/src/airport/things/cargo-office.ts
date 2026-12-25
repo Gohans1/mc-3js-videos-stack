@@ -4,17 +4,14 @@ import { panel, screen, text } from "../signs";
 import { serviceDoor } from "./building";
 import { taskChair } from "./security";
 
-/** Pick-up office in a corner of the cargo shed, x from 0: customers stand at z > counter, the clerk behind it. */
 export const OFFICE = { x1: 6.4, z0: 19.6, counter: 25.2, h: 2.9 } as const;
 
-/** Glazed office up to the shed's landside wall at z = depth. */
 export function cargoOffice(stage: Stage, depth: number) {
   const k = stage.kit;
   const { x1, z0, counter, h } = OFFICE;
   const z1 = depth - 0.12;
   k.floor("carpet#5d666e", 0.12, z0, x1, counter, 0.004);
   k.floor("terrazzo#b8b5ab", 0.12, counter, x1, z1, 0.004);
-  // Outer walls: solid to 1, glass to 2.2, solid above; a door to the shed in the long one.
   const wallTo = (xa: number, za: number, xb: number, zb: number, door?: number) => {
     const l = Math.hypot(xb - xa, zb - za);
     const panes: (readonly [number, number])[] = door ? [[0.5, door - 0.6], [door + 0.6, l - 0.5]] : [[0.5, l - 0.5]];
@@ -38,7 +35,6 @@ export function cargoOffice(stage: Stage, depth: number) {
       k.box("paint#e8e8e4", 1.2, 0.012, 0.3, x, h - 0.012, z, { bevel: 0.002 });
       k.box("glow26#fff8ee", 1.16, 0.006, 0.26, x, h - 0.016, z, { bevel: 0 });
     }
-  // Counter with a glass screen and a pass-through.
   const cw = x1 - 0.9;
   k.box("wood#8f7a5a", cw, 1.0, 0.5, cw / 2 + 0.12, 0, counter, { bevel: 0.004 });
   k.box("laminate#d9d7cf", cw + 0.04, 0.045, 0.72, cw / 2 + 0.12, 1.0, counter + 0.03, { bevel: 0.01 });
@@ -49,7 +45,6 @@ export function cargoOffice(stage: Stage, depth: number) {
   }
   k.box("steel", 0.9, 0.012, 0.4, 2.2, 1.045, counter + 0.04, { bevel: 0.003 });
   clerkSide(stage);
-  // Public side: sign, notices, bench.
   k.print(plateKey(["Cargo collection", "Show photo ID and air waybill"], 2.4, 0.42, "#16304f", "#ffffff"), 2.4, 0.42, 3, 2.42, counter + 0.02);
   k.box("wood#8f7a5a", 1.6, 0.05, 0.4, 4.9, 0.42, z1 - 0.33, { bevel: 0.01 });
   for (const x of [4.25, 5.55]) k.box("steel", 0.05, 0.42, 0.34, x, 0, z1 - 0.33, { bevel: 0.004 });
@@ -67,7 +62,6 @@ export function cargoOffice(stage: Stage, depth: number) {
   k.print(plateKey("Cargo office", 1.8, 0.32, "#16304f", "#ffffff"), 1.8, 0.32, x1 + 0.056, 2.55, z0 + 5, { ry: Math.PI / 2 });
 }
 
-/** Desk, chair, screen, waybill printer and files behind the counter. */
 function clerkSide(stage: Stage) {
   const k = stage.kit;
   const { z0, counter } = OFFICE;

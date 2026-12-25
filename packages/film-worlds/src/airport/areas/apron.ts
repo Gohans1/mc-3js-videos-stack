@@ -14,14 +14,9 @@ import { barrier, beltLoader, containerLoader, controlTower, groundPower, jetBri
 import { curtainWall } from "../things/terminal";
 import { plant, treeLine } from "../things/woods";
 
-/**
- * Stand 12 and what surrounds it, in site metres: the terminal is at z > -12, the runway at z = -290.
- * The aircraft is parked nose-in on x = 8; its port side, with the jet bridge, faces +x, its hold doors -x.
- */
 export const LOUNGE = { x0: -18, x1: 42, z0: -12, z1: 9, floor: 5.4, ceiling: 5 } as const;
 export const STAND = { x: 8, noseZ: -24, front: -12, taxiway: -112, runway: -290 } as const;
 
-/** From aircraft coordinates (nose tip at the origin, z to the tail) to the stand. */
 export const parked = (x: number, y: number, z: number): [number, number, number] => [STAND.x - x, y, STAND.noseZ - z];
 
 const mast = (x: number) => ({ at: [x, 17.6, -21] as [number, number, number], to: [x * 0.35 + 5, 0, -44] as [number, number, number], candela: 2200, colour: [1, 0.93, 0.8] as [number, number, number], angle: 0.95 });
@@ -49,7 +44,6 @@ export async function apron(renderer: THREE.WebGLRenderer, opts: { baked?: boole
   return stage.finish(renderer, APRON_SPEC, opts);
 }
 
-/** Everything outside the terminal; the gate lounge looks out on it. `forwardHold: false` leaves the forward hold to its own area. */
 export async function airside(stage: Stage, renderer: THREE.WebGLRenderer, { forwardHold = true } = {}) {
   const k = stage.kit;
   ground(k);
@@ -70,10 +64,8 @@ function ground(k: Kit) {
   for (let x = -150 + slab / 2; x < 150; x += slab) k.box("rubber#4c4b48", 0.022, 0.002, 88, x, -0.0008, -56, { bevel: 0 });
   for (let z = -98; z < -12; z += slab) k.box("rubber#4c4b48", 300, 0.002, 0.022, 0, -0.0008, z, { bevel: 0 });
   const paint = (w: number, d: number, x: number, z: number, colour = "#d8a512", ry = 0) => k.box(`paint${colour}`, w, 0.002, d, x, 0.0006, z, { bevel: 0, ry });
-  // Service road along the terminal.
   for (const z of [-13.2, -19.4]) paint(300, 0.15, 0, z, "#dcdcd6");
   for (let x = -148; x < 148; x += 4) paint(2, 0.12, x, -16.3, "#dcdcd6");
-  // Stand: lead-in line with stop bars, safety lines, equipment boxes, numbers.
   for (const x of [-36, STAND.x, 52]) {
     paint(0.18, 78, x, -61);
     paint(0.32, 78, x, -61.001, "#26282a");
@@ -96,7 +88,6 @@ function ground(k: Kit) {
     }
     for (let i = -3; i < 4; i++) paint(0.12, w * 0.7, x + i * 1.1, z, "#dcdcd6", 0.6);
   }
-  // Drain with its grating, hydrant pits.
   k.box("steel#5f6264", 120, 0.012, 0.4, 0, -0.008, -69.5, { bevel: 0.002 });
   for (const [x, z] of [[-5, -43], [21, -44], [-6, -52]] as const) {
     k.cyl("steel#6d7072", 0.36, 0.014, x, 0, z, { sides: 36 });
@@ -113,7 +104,6 @@ function ground(k: Kit) {
     for (const s of [-0.75, 0.75]) k.stain("stain_tyre", 0.8, 13, x + Math.cos(ry) * s, z - Math.sin(ry) * s, 0.0045, ry);
 }
 
-/** What is seen of the building from outside: bag hall doors below, the lounge behind glass above. */
 export function terminalFront(k: Kit, lounge: boolean) {
   const z = STAND.front;
   const [x0, x1] = [-62, 74];
@@ -129,13 +119,11 @@ export function terminalFront(k: Kit, lounge: boolean) {
       k.box("rubber#17181a", 0.205, 0.14, 0.205, x + s * 3.25, 0.5, z + 1.55, { bevel: 0.01 });
     }
     k.box("glow14#fff0d8", 1.6, 0.05, 0.16, x, 4.55, z + 1.7, { bevel: 0 });
-    // The lit hall behind.
     k.box("block#a7a49c", 9, 5, 0.2, x, 0, z + 11);
     k.floor("concrete", x - 5, z + 2, x + 5, z + 11, 0.002);
     for (const dz of [4, 8]) k.box("glow18#fff6ea", 2.4, 0.05, 0.14, x, 4.6, z + dz, { bevel: 0 });
   }
   for (const x of [-26, 20, 33, 60]) serviceDoor(k, x, z + 1.82, { ry: Math.PI, colour: "#6f7d86" });
-  // Upper floor overhang on columns.
   k.box("paint#d9dad5", w, 0.55, 9, cx, 4.85, z + 4.5, { bevel: 0.02 });
   for (let x = x0 + 4; x < x1; x += 8) k.box("concrete#b0ada5", 0.6, 4.9, 0.6, x, 0, z + 0.7, { bevel: 0.03 });
   const parts: [number, number][] = lounge ? [[x0, LOUNGE.x0], [LOUNGE.x1, x1]] : [[x0, x1]];
@@ -143,7 +131,6 @@ export function terminalFront(k: Kit, lounge: boolean) {
   k.box("paint#e2e3de", w + 3, 0.5, 14, cx, 10.8, z + 5, { bevel: 0.05 });
   k.box("alu", w + 3.04, 0.12, 0.1, cx, 11.3, z - 2, { bevel: 0.01 });
   if (lounge) return;
-  // The lounge seen from below: ceiling lamps, back wall, a few lit shop fronts.
   k.floor("wood#b39470", x0, z, x1, z + 12, 10.4, true);
   k.box("wall#cfccc3", w, 5, 0.2, cx, 5.4, z + 12);
   k.floor("carpet", x0, z, x1, z + 12, 5.42);
@@ -155,7 +142,6 @@ export function terminalFront(k: Kit, lounge: boolean) {
   }
 }
 
-/** The entry with its galley side, seen through the open front door; in aircraft metres. */
 export function entrySeen(k: Kit) {
   const d = DOORS.l1;
   const mid = (d.s0 + d.s1) / 2;
@@ -166,7 +152,6 @@ export function entrySeen(k: Kit) {
   k.box("glow9#fff3df", 0.7, 0.01, 0.12, -0.7, d.y0 + 2.005, mid, { bevel: 0 });
 }
 
-/** Seen through the open doors: the entry with its galley side, and both lined holds with bags. */
 function insides(k: Kit, forwardHold: boolean) {
   k.at(STAND.x, 0, STAND.noseZ, Math.PI, () => {
     entrySeen(k);
@@ -183,7 +168,6 @@ function insides(k: Kit, forwardHold: boolean) {
   });
 }
 
-/** Aircraft on the stands either side, so that no view ends in an empty apron. */
 function neighbours(k: Kit) {
   k.at(-36, 0, STAND.noseZ, Math.PI, () => airliner(k));
   k.at(52, 0, STAND.noseZ, Math.PI, () => airliner(k));
@@ -195,7 +179,6 @@ function masts(k: Kit) {
   for (const x of [-60, -17, 31, 76]) k.at(x, 0, -20.6, Math.PI, () => lightMast(k));
 }
 
-/** Taxiway, grass, runway, tower, hangars, tree line and hills. */
 function far(k: Kit) {
   const { taxiway, runway } = STAND;
   k.floor("grass", -900, -1300, 900, -100, -0.06);
@@ -214,7 +197,6 @@ function far(k: Kit) {
   }
   k.at(-172, 0, -64, 0, () => controlTower(k));
   k.box("paint#c9cbc6", 30, 7, 16, -172, 0, -46, { bevel: 0.05 });
-  // Hangars and the cargo area.
   for (const [x, z, w, h, d] of [[190, -90, 70, 19, 46], [275, -80, 80, 22, 50], [-260, -70, 70, 17, 40], [-345, -80, 60, 15, 40]] as const) {
     k.box("corrugated#b5b9ba", w, h, d, x, 0, z, { bevel: 0.05 });
     k.box("paint#7d878d", w * 0.8, h * 0.78, 0.4, x, 0, z - d / 2 - 0.2);
@@ -226,7 +208,6 @@ function far(k: Kit) {
 
 async function equipment(stage: Stage) {
   const k = stage.kit;
-  // Belt loaders at both holds, pointing +x, their ends just clear of the skin.
   const reach = LOADER.length / 2 - 0.2;
   const loaderAt = (door: typeof DOORS.holdFront | typeof DOORS.holdAft, name: string, number: number, load: readonly number[]) => {
     const at = parked(1.83, door.y0, (door.s0 + door.s1) / 2);
@@ -244,7 +225,6 @@ async function equipment(stage: Stage) {
     baggageCart(b, { covered: false, number: 352 });
     for (let n = 0; n < 4; n++) b.at(-0.95 + (n % 3) * 0.95, 0.52 + (n > 2 ? 0.29 : 0), (n % 2 ? 0.1 : -0.1), Math.PI / 2 + n * 0.06, () => lyingBag(b, { ...BAGS[(n * 5 + 2) % 14]!, seed: n + 680 }));
   }, [aft[0] - 9.9, 0, aft[2] - 1.2], Math.PI / 2 + 0.12);
-  // Cart train beside its low end, with a tug.
   const tug = await model("baggage-tractor", 2);
   const carts = [0, 3.7, 7.4];
   for (const [i, dz] of carts.entries()) {
@@ -257,7 +237,6 @@ async function equipment(stage: Stage) {
   train.add(tug.clone());
   train.position.set(at[0] - 10.2, 0, at[2] + 5.9);
   stage.add(train, "Baggage tug");
-  // A second train on the service road, driving past.
   const passing = new THREE.Group();
   passing.add(tug.clone());
   passing.rotation.y = Math.PI / 2;
@@ -277,19 +256,16 @@ async function equipment(stage: Stage) {
   const fuel = await model("fuel-truck", 3.1);
   const truck = new THREE.Group();
   truck.add(fuel);
-  // Ahead of the right wing, its hose to the coupling under the leading edge 7.6 m out (Boeing D6-58325-7, sheets 5-3 and 5-22).
   truck.position.set(-7.2, 0, -41);
   truck.rotation.y = 0.45;
   stage.add(truck, "Fuel truck");
   k.pipe("rubber#1b1c1e", [[-5.6, 0.8, -42], [-4.9, 0.06, -42.2], [-1.4, 0.06, -43.4], [0.3, 0.5, -43.2], [0.42, 2.5, -43.1]], 0.05, { bend: 0.6 });
-  // Wide-body gear waiting in the hatched boxes.
   stage.piece("Container loader", (b) => containerLoader(b), [-19, 0, -44.5], Math.PI);
   for (let i = 0; i < 3; i++)
     stage.piece(`Container dolly ${i + 1}`, (b) => {
       uldDolly(b);
       b.at(-0.22, 0.49, 0, 0, () => uldContainer(b, { code: `AKE ${40817 + i * 203} NW` }));
     }, [-19 + (i % 2) * 0.1, 0, -24.4 - i * 3.3], i === 1 ? Math.PI : 0);
-  // Chocks at the wheels, cones at the nose, wing tips, engines and tail.
   stage.piece("Chocks", (b) => {
     for (const [x, z] of [[2.86, 19.6], [-2.86, 19.6], [0, 4]] as const)
       for (const s of [-1, 1]) {

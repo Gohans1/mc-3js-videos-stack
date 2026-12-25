@@ -10,7 +10,6 @@ export type P3 = readonly [number, number, number];
 
 const FRAME = "paint#5d7f9c";
 
-/** Turns a drawing made along +x (length, y up) onto the line from a to b. */
 function along(k: Kit, a: P3, b: P3, draw: (length: number) => void) {
   const [dx, dy, dz] = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
   const flat = Math.hypot(dx, dz);
@@ -23,14 +22,12 @@ function along(k: Kit, a: P3, b: P3, draw: (length: number) => void) {
 export interface BeltOptions {
   width?: number;
   frame?: Mat;
-  /** Side guards in metres above the belt, 0 for none. */
   guard?: number | readonly [number, number];
   legs?: boolean;
   motor?: boolean;
   hazard?: boolean;
 }
 
-/** A belt conveyor whose carrying surface runs from a to b. */
 export function belt(k: Kit, a: P3, b: P3, opts: BeltOptions = {}) {
   const w = opts.width ?? 1;
   const frame = opts.frame ?? FRAME;
@@ -72,7 +69,6 @@ export function belt(k: Kit, a: P3, b: P3, opts: BeltOptions = {}) {
   }
 }
 
-/** A braced pair of legs with foot plates; `y` is where the conveyor frame sits. */
 function support(k: Kit, w: number, y: number, frame: Mat) {
   for (const s of [-1, 1]) {
     const z = s * (w / 2 + 0.01);
@@ -88,7 +84,6 @@ function support(k: Kit, w: number, y: number, frame: Mat) {
   }
 }
 
-/** A powered bend: centre (cx, cz), middle radius r, from angle a0 to a1 (radians, x towards z). */
 export function beltCurve(k: Kit, cx: number, y: number, cz: number, r: number, a0: number, a1: number, opts: BeltOptions = {}) {
   const w = opts.width ?? 1;
   const frame = opts.frame ?? FRAME;
@@ -115,7 +110,6 @@ export function beltCurve(k: Kit, cx: number, y: number, cz: number, r: number, 
     }
 }
 
-/** A closed track of two straights along x joined by half circles, measured by distance s from the start of the front straight. */
 export class Loop {
   readonly length: number;
   constructor(
@@ -126,7 +120,6 @@ export class Loop {
   ) {
     this.length = 2 * straight + 2 * Math.PI * r;
   }
-  /** Position and heading; the front straight (larger z) runs towards +x. */
   at(distance: number) {
     const s = ((distance % this.length) + this.length) % this.length;
     const { straight: l, r, cx, cz } = this;
@@ -139,7 +132,6 @@ export class Loop {
     const a = -Math.PI / 2 - (s - 2 * l - Math.PI * r) / r;
     return { x: cx - l / 2 + Math.cos(a) * r, z: cz + Math.sin(a) * r, heading: Math.PI + (s - 2 * l - Math.PI * r) / r };
   }
-  /** Outline at a distance `out` from the track's middle, as a shape in x and -z. */
   shape(out: number) {
     const s = new THREE.Shape();
     const r = this.r + out;
@@ -152,14 +144,12 @@ export class Loop {
   }
 }
 
-/** A ring-shaped slab following a loop, between two offsets, from y0 to y1. */
 export function loopRing(k: Kit, loop: Loop, mat: Mat, from: number, to: number, y0: number, y1: number, bevel = 0.004) {
   const shape = loop.shape(to);
   if (loop.r + from > 0.02) shape.holes.push(new THREE.Path(loop.shape(from).getPoints(24).reverse()));
   k.extrude(mat, shape, y1 - y0, { bevel, curveSegments: 28, matrix: new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition(loop.cx, (y0 + y1) / 2, loop.cz) });
 }
 
-/** Copies of one kit drawing that can be moved every frame at the cost of one draw per material. */
 export async function copies(name: string, count: number, draw: (k: Kit) => void) {
   const k = new Kit();
   draw(k);
@@ -185,13 +175,11 @@ export async function copies(name: string, count: number, draw: (k: Kit) => void
   };
 }
 
-/** Overlapping rubber plates running round a loop at `speed` metres per second. `tilt` leans them towards the outside. */
 export async function plates(stage: Stage, loop: Loop, opts: { width: number; y: number; speed: number; tilt?: number; name: string }) {
   const pitch = 0.24;
   const n = Math.round(loop.length / pitch);
   const step = loop.length / n;
   const w = opts.width;
-  // Wider on the outside so that the plates still cover the bends.
   const spread = (step * (loop.r + w / 2)) / loop.r;
   const plate = polygon([[-step * 0.62, -w / 2], [step * 0.62, -w / 2], [spread * 0.72, w / 2], [-spread * 0.72, w / 2]]);
   const all = await copies(opts.name, n, (k) => {
@@ -209,7 +197,6 @@ export async function plates(stage: Stage, loop: Loop, opts: { width: number; y:
   });
 }
 
-/** Bags riding a path; `where` gives their place for a distance travelled. The same t always gives the same picture. */
 export function ridingBags(
   stage: Stage,
   name: string,
@@ -237,7 +224,6 @@ export function ridingBags(
   });
 }
 
-/** Distance along straight pieces, for ridingBags. */
 export function polyline(points: readonly P3[]) {
   const legs = points.slice(1).map((b, i) => {
     const a = points[i]!;
@@ -260,7 +246,6 @@ export function polyline(points: readonly P3[]) {
   };
 }
 
-/** A steel slide from the sorter down to a make-up place, falling along +z. */
 export function chute(k: Kit, width: number, top: number, bottom: number, run: number) {
   const slope = Math.atan2(top - bottom, run);
   const l = Math.hypot(run, top - bottom);
@@ -284,7 +269,6 @@ export function chute(k: Kit, width: number, top: number, bottom: number, run: n
   k.print("print_hazard", width, 0.09, 0, bottom - 0.06, run + lip + 0.032, { repeat: width / 0.8 });
 }
 
-/** Hold-baggage scanner: a long ring-shaped machine on the belt line, running along x, belt height y. */
 export function holdScanner(k: Kit, y: number) {
   const [L, W, H] = [4.2, 2.1, 2.25];
   const body = "paint#d6d8d6";

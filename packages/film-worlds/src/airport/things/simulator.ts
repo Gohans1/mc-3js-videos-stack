@@ -4,16 +4,13 @@ import type { Stage } from "../area";
 import type { Kit, V3 } from "../kit";
 import { plateKey } from "../prints";
 
-/** Full-flight simulator: the cab's floor when level, and where the six legs meet floor and frame. */
 export const SIM = { floor: 2.75, frame: 2.15, base: 2.75, top: 2.2 } as const;
 
 const ring = (radius: number, angle: number): V3 => [Math.sin(angle) * radius, 0, Math.cos(angle) * radius];
-/** Leg i runs from FEET[i] on the floor to HEADS[i] under the frame: feet stand in three pairs, heads meet in the pairs between them. */
 const LEGS = Array.from({ length: 6 }, (_, i) => ({ pair: (Math.floor(i / 2) * 2 * Math.PI) / 3, side: i % 2 ? 1 : -1 }));
 const FEET = LEGS.map(({ pair, side }) => ring(SIM.base, pair + side * 0.14));
 const HEADS = LEGS.map(({ pair, side }) => ring(SIM.top, pair + side * (Math.PI / 3 - 0.16)));
 
-/** Rounded visual dome in front of the cab: a squashed ball, open to the cab at the back. */
 function dome(k: Kit) {
   const [a, b, c] = [2.75, 2.05, 2.5];
   const n = 0.62;
@@ -36,23 +33,19 @@ function dome(k: Kit) {
   g.setIndex(index);
   g.computeVertexNormals();
   k.geo("gloss#dfe2e2", g);
-  // Joints between the shell's moulded panels.
   const seam = (points: THREE.Vector3[]) => k.pipe("rubber#5d6265", points.map((p) => p.multiplyScalar(1.0006).toArray()), 0.005, { sides: 5, bend: 0 });
   for (const u of [-1.15, -0.4, 0.4, 1.15]) seam(Array.from({ length: 24 }, (_, j) => at(u, v0 + ((1.35 - v0) * j) / 23)));
   seam(Array.from({ length: 40 }, (_, i) => at(u0 + ((u1 - u0) * i) / 39, 0.42)));
 }
 
-/** The cab: frame and skirt, visual dome, equipment room with door, louvres, rails and ladder. Origin on the cab's floor, nose to -z. */
 export function simulatorCab(k: Kit, name = "737-800   SIM 2") {
   const white = "gloss#e3e5e4";
-  // Frame under the floor with a faceted skirt.
   const outline = new THREE.Shape(([[-1.5, -2.5], [1.5, -2.5], [2.35, -1.3], [2.35, 2.6], [-2.35, 2.6], [-2.35, -1.3]] as const).map(([x, z]) => new THREE.Vector2(x, z)));
   k.extrude(white, outline, 0.36, { bevel: 0.05, matrix: new THREE.Matrix4().makeRotationX(Math.PI / 2).setPosition(0, -0.2, 0) });
   k.extrude("paint#2a2d30", outline, 0.2, { bevel: 0.02, matrix: new THREE.Matrix4().makeScale(0.9, 0.9, 0.9).multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2)).setPosition(0, -0.47, 0) });
   for (const h of HEADS) k.box("paint#24272a", 0.34, 0.16, 0.34, h[0], -0.62, h[2], { bevel: 0.02 });
   k.at(0, 0.62, -0.55, 0, () => dome(k));
   k.box(white, 4.1, 0.9, 1.7, 0, 0, -0.2, { bevel: 0.05 });
-  // Equipment room behind the dome.
   const [w, h, z0, z1] = [3.5, 2.75, 0.3, 2.35];
   const zc = (z0 + z1) / 2;
   for (const s of [-1, 1]) {
@@ -75,13 +68,11 @@ export function simulatorCab(k: Kit, name = "737-800   SIM 2") {
   k.box(white, door, h - 2.1, 0.08, 0, 2.1, z1, { bevel: 0.01 });
   for (const s of [-1, 1]) k.box("alu#8f9497", 0.04, 2.1, 0.12, s * (door / 2 - 0.02), 0, z1, { bevel: 0.004 });
   k.print(plateKey(name, 1.5, 0.26, "#dfe2e2", "#16304f"), 1.5, 0.26, 0, 2.42, z1 + 0.042);
-  // Inside, seen through the open door: dark room, instructor's screens, the backs of the pilots' seats.
   k.floor("carpet#2b2f33", -w / 2, z0, w / 2, z1, 0.004);
   k.box("paint#25292c", w, h, 0.02, 0, 0, z0 + 0.02, { bevel: 0 });
   k.box("glow1.4#6f9fd0", 1.1, 0.5, 0.01, 0, 1.25, z0 + 0.04, { bevel: 0 });
   k.box("plastic#1a1c1f", 0.5, 0.75, 0.12, -0.3, 0.45, z0 + 0.5, { bevel: 0.04 });
   k.box("plastic#1a1c1f", 0.5, 0.75, 0.12, 0.45, 0.45, z0 + 0.5, { bevel: 0.04 });
-  // Landing round the back with rails, ladder to the roof, rail on the roof.
   k.box("tread#7f8487", 4.5, 0.03, 0.75, 0, -0.03, 2.75, { bevel: 0.004 });
   const rail = (pts: readonly V3[]) => k.pipe("paint#e9ebea", pts, 0.022, { bend: 0.08, sides: 10 });
   for (const s of [-1, 1]) {
@@ -97,7 +88,6 @@ export function simulatorCab(k: Kit, name = "737-800   SIM 2") {
   k.cyl("plastic#17191b", 0.07, 0.03, 1.3, h + 0.08, 0.6, { sides: 24 });
 }
 
-/** Ribbed flexible hose through points. */
 export function flexHose(k: Kit, mat: string, points: readonly V3[], r: number, pitch = 0.06) {
   const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
   const n = Math.round(curve.getLength() / pitch);
@@ -109,7 +99,6 @@ export function flexHose(k: Kit, mat: string, points: readonly V3[], r: number, 
   }
 }
 
-/** Foot blocks and cabling of one motion base, fixed to the hall's floor. */
 export function motionBase(k: Kit) {
   for (let i = 0; i < 6; i += 2) {
     const [a, b] = [FEET[i]!, FEET[i + 1]!];
@@ -129,7 +118,6 @@ export function motionBase(k: Kit) {
   for (let i = 0; i < 5; i++) k.pipe("rubber#1a1b1d", [[0.5 + i * 0.18, 0.28, 0.55], [0.5 + i * 0.2, 0.42, 0.8], [0.7 + i * 0.25, 0.04, 1.2 + i * 0.1], [FEET[0]![0] + i * 0.05, 0.06, 2.3]], 0.013, { bend: 0.15, sides: 8 });
 }
 
-/** One leg along +y from the origin, `length` long when level: sleeve with motor below, rod above. */
 function sleeve(k: Kit) {
   k.cyl("steel#8d9295", 0.05, 0.12, 0, 0, 0, { axis: "x", sides: 20 });
   k.cyl("paint#22252a", 0.085, 1.15, 0, 0.06, 0, { sides: 28, bevel: 0.01 });
@@ -144,7 +132,6 @@ function rod(k: Kit) {
   k.box("steel#54595c", 0.13, 0.12, 0.13, 0, -0.1, 0, { bevel: 0.02 });
 }
 
-/** A simulator at (x, 0, z) whose cab moves on its legs; `pose` gives [roll, pitch, yaw] in radians and [x, y, z] in metres. */
 export function simulator(stage: Stage, at: V3, name: string, pose: (t: number) => { turn: V3; move: V3 }) {
   const cab = stage.piece(name, (k) => simulatorCab(k), at);
   const legs = FEET.map(() => [stage.piece("", sleeve), stage.piece("", rod)] as const);

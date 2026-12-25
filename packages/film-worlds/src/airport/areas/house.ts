@@ -7,7 +7,6 @@ import { model } from "../models";
 import { plateKey } from "../prints";
 import { house, HOUSE } from "../things/house";
 
-/** Suburban street at the dishonest handler's house. The house faces -z; kerb at z = -9, road to z = -16, more houses round about. */
 export const STREET = { kerb: -9.2, far: -16.4, lamp: [7.6, 6.4, -8.6], drive: [-4.95, -1.55] } as const;
 
 const MOOD: Record<Daylight, [number, number, number]> = { day: [0.02, 0.02, 0.02], sunset: [0.55, 0.5, 0.45], night: [1, 0.95, 0.88] };
@@ -61,7 +60,6 @@ function ground(k: Kit) {
   k.floor("asphalt", -70, far, 70, kerb, -0.12);
   k.box("concrete#a19d93", 140, 0.13, 0.16, 0, -0.12, kerb + 0.08, { bevel: 0.012 });
   k.box("concrete#a19d93", 140, 0.13, 0.16, 0, -0.12, far - 0.08, { bevel: 0.012 });
-  // Pavement slabs, a grass strip, the lawn, the drive with its joints.
   for (const [z0, z1] of [[kerb + 1.5, kerb + 3.0], [far - 3, far - 1.5]] as const)
     for (let x = -48; x < 48; x += 1.5) k.box(`concrete${["#a8a49a", "#a29e94", "#aba79d"][Math.abs(Math.round(x * 2)) % 3]}`, 1.488, 0.06, z1 - z0, x + 0.75, -0.055, (z0 + z1) / 2, { bevel: 0.004 });
   const lawn = "grass#4c5a2c";
@@ -74,7 +72,6 @@ function ground(k: Kit) {
     k.box("concrete#9c988d", w - 0.008, 0.09, 1.83, drive[0] + w * (s + 0.5), -0.07, z + 0.915, { bevel: 0.004 });
   }
   for (const x of [17.5, -17.8, 33, -35]) k.box("concrete#9c988d", 3.4, 0.09, 7.4, x - 3.25, -0.07, -5.4, { bevel: 0.004 });
-  // Path from the pavement to the porch steps.
   for (let z = kerb + 3.05; z < -2.7; z += 0.8) k.box("concrete#a6a297", 1.1, 0.07, 0.78, 0.9 + Math.sin(z) * 0.02, -0.06, z + 0.39, { bevel: 0.006 });
   k.stain("stain_oil", 1.1, 1.3, -3.1, -5.2, 0.022);
   k.stain("stain_tyre", 0.4, 3.4, -2.4, -4.4, 0.022, 1.57);
@@ -86,7 +83,6 @@ function ground(k: Kit) {
 }
 
 function fences(k: Kit) {
-  // Board fences between the back gardens, set back from the front.
   const run = (x: number, z0: number, z1: number) => {
     for (let z = z0; z < z1; z += 0.155) k.box("timber#96866c", 0.018, 1.7 + Math.sin(z * 11) * 0.012, 0.145, x, 0, z, { bevel: 0.002 });
     for (let z = z0; z < z1; z += 2.4) k.box("timber#867760", 0.09, 1.82, 0.09, x + 0.06, 0, z, { bevel: 0.006 });
@@ -98,7 +94,6 @@ function fences(k: Kit) {
 }
 
 function yard(k: Kit) {
-  // Letter box, wheelie bins by the garage, a hose on its reel, a doormat's worth of clutter.
   k.at(-0.6, 0, STREET.kerb + 3.25, 0, () => {
     k.box("wood#7a6248", 0.09, 1.08, 0.09, 0, 0, 0, { bevel: 0.008 });
     k.box("wood#7a6248", 0.09, 0.07, 0.5, 0, 1.02, -0.04, { bevel: 0.006 });
@@ -114,7 +109,7 @@ function yard(k: Kit) {
     k.cyl("rubber", 0.1, 0.05, -0.22, 0.1, -0.28, { axis: "x", sides: 24 });
   });
   k.print(plateKey("48", 0.22, 0.16, "#e6e4db", "#22262a"), 0.22, 0.16, 1.78, 2.2, -0.068, { ry: Math.PI });
-  for (let i = 0; i < 6; i++) k.cyl("brick#94523f", 0.13 - i * 0.0, 0.2, 2.3 + (i % 3) * 0.55, 0.4, -1.55, { r2: 0.15, sides: 24 });
+  for (let i = 0; i < 6; i++) k.cyl("brick#94523f", 0.13, 0.2, 2.3 + (i % 3) * 0.55, 0.4, -1.55, { r2: 0.15, sides: 24 });
 }
 
 function lampPost(k: Kit) {
@@ -123,7 +118,6 @@ function lampPost(k: Kit) {
   k.pipe("steel#7d8285", [[x, 0.7, z + 0.7], [x, y + 0.12, z + 0.7], [x, y + 0.22, z - 0.2]], 0.045, { bend: 0.6, sides: 14 });
   k.box("paint#5b6063", 0.22, 0.09, 0.56, x, y + 0.13, z - 0.1, { bevel: 0.03 });
   k.box("mood60#ffc67a", 0.16, 0.01, 0.4, x, y + 0.122, z - 0.1, { bevel: 0 });
-  // Overhead lines on timber poles across the road.
   for (const px of [-22, 14, 50]) {
     k.cyl("timber#7d705c", 0.15, 9.5, px, 0, STREET.far - 0.9, { r2: 0.11, sides: 16 });
     k.box("timber#7d705c", 2.2, 0.12, 0.1, px, 8.7, STREET.far - 0.9, { bevel: 0.006 });

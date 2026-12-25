@@ -1,8 +1,5 @@
-/** Gives every triangle of a packed area its own place in one light map. Charts grow from the largest faces and are packed on shelves. */
 
-/** Texels kept free round a chart, for bilinear reading over its edge. */
 const PAD = 1;
-/** A chart thinner than one texel gets this many: it is stretched over them for the bake and read back along their middle. */
 const THIN = 2;
 
 function read(bytes) {
@@ -77,7 +74,6 @@ function chartsOf(mesh) {
   return charts;
 }
 
-/** Projects a chart along its seed's normal and turns it to its smallest upright box. */
 function lay(chart) {
   const { mesh, tris, n } = chart;
   const { position: p, index } = mesh;
@@ -135,7 +131,6 @@ function lay(chart) {
   chart.h = tall ? best.w : best.h;
 }
 
-/** Places outside the room are seen from afar: their share of the map falls with distance. */
 function shareOf(chart, { min, max }) {
   const { position: p, index } = chart.mesh;
   let near = Infinity;
@@ -153,7 +148,6 @@ const densityOf = (c, size, density) => Math.min(density * c.share, (size - 6) /
 
 const cells = (length) => (length < 1 ? THIN : Math.ceil(length) + PAD * 2);
 
-/** Shelves of falling height; short charts are stacked in columns within a shelf. */
 function pack(charts, size, density) {
   const order = charts
     .map((c) => {
@@ -185,10 +179,6 @@ function pack(charts, size, density) {
   return true;
 }
 
-/**
- * Where a point of a chart lies along one side of its cells, in texels: [for the bake, for reading].
- * Chart edges fall between texels, so that no sample is taken in the very corner where two surfaces touch.
- */
 const place = (at, length) => (length < 1 ? [(at / Math.max(length, 1e-9)) * THIN, THIN / 2] : [at + PAD, at + PAD]);
 
 export function unwrap(bytes, size, room) {

@@ -3,7 +3,6 @@ import type * as THREE from "three";
 import { type Area, type AreaSpec, type Daylight, OUTSIDE, type SkyLight, Stage } from "../area";
 import { city } from "../things/city";
 
-/** The town, its bay and the airport from the air: for cameras from 250 m up. Nothing here is meant to be seen from the street. */
 const HAZE: Record<Daylight, { colour: string; density: number }> = {
   day: { colour: "#a4b6c6", density: 0.00006 },
   sunset: { colour: "#8f8290", density: 0.00004 },
@@ -22,7 +21,6 @@ export const COAST_SPEC: AreaSpec = {
   outside: Object.fromEntries(Object.entries(OUTSIDE).map(([d, sky]) => [d, { ...sky, haze: HAZE[d as Daylight] }])) as Record<Daylight, SkyLight>,
 };
 
-/** Lit by sun and sky alone, so there is no light map to bake. */
 export async function coastline(renderer: THREE.WebGLRenderer, opts: { baked?: boolean; daylight?: Daylight } = {}): Promise<Area> {
   const stage = new Stage();
   const town = city({ day: 0, sunset: 0.35, night: 1 }[opts.daylight ?? "day"]);
