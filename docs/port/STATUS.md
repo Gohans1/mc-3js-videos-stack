@@ -16,8 +16,8 @@ Review: two separate reviewers per category, three for blood-studio. Each seat l
 
 | Category | Worker | Review | Merged |
 | --- | --- | --- | --- |
-| golden | running | - | - |
-| gpu-core | running | - | - |
+| golden | paused at 8e38a4f3, last code not built; about 2,470 of 2,668 scenes to draw because the first set went straight to the canvas; a missing object once passed the check, reviewers must look at it | - | - |
+| gpu-core | paused at 9ff677f1; compare and time the fixed shader, then report | - | - |
 | blood-core | round 1 fixes written (f8e5ffb7), last commit not compiled; waits for builds | round 1: seat B 12 blockers (ledger can be fooled, wrong done rows, args parsing, ported tests not in ci, stale programs, guide errors); seat A 7 (file lock race and hang, orphaned children, silent errors, wrong folder, js.path, lock settings); worker fixing, then two fresh reviewers | - |
 | blood-studio | running | needs 3 reviewers, one as an ordinary user | - |
 | live-studio-spec | running | - | - |
@@ -33,7 +33,7 @@ The owner listed 25 entries to study. Each gets a file in `reference-repos/`; ma
 | Survey | Repositories | State |
 | --- | --- | --- |
 | refs-water-sky | Zicore/swash, karanganesan/ocean-live, apekshik/anywater, lovisdotio/cloud-lab, Michalogene/cloud-atlas, maxliebscher WateryJS and AllWeatherJS | survey done on t3/survey-water-sky-references (f470f92f), nine categories proposed, 40 upstream.json entries; keep both sides of upstream.json when merging with refs-tools; round 1: 5 and 5 blockers, fixed in f470f92f; round 2: seat A 3, seat B 0 (seat finished); fixed in e71e5eb7; fresh seat A next |
-| refs-nature-vfx | SamG-Coder/ProcThreeTree, the other maxliebscher repositories, 00vchannel/00GameDevs-VFX-Library, kevintngo/vfx-forge, sdf-worlds | survey done on t3/survey-threejs-vfx-repos (2769aabb), nine categories: fire, trees, rock, moss, food, explosions, lightning, gaits, bridges and walls. vfx-forge never drew a picture here. Adding version records and coverage, then two reviewers |
+| refs-nature-vfx | SamG-Coder/ProcThreeTree, the other maxliebscher repositories, 00vchannel/00GameDevs-VFX-Library, kevintngo/vfx-forge, sdf-worlds | survey done on t3/survey-threejs-vfx-repos (d2693f91), nine categories: fire, trees, rock, moss, food, explosions, lightning, gaits, bridges and walls. vfx-forge never drew a picture here. Version records and coverage added; review round 1 running |
 | refs-engines | dimforge/rapier, voyager-so/physika, ycwdjb599-hub/ThreadFit, IanCadle/Gelatin, Simon8425/Bacuch-1565, meshy-dev/ThreeRT | running |
 | refs-tools | MengTo/Skills, Jakubantalik/transitions.dev, DeepanshuMishraa/sheet, azakhary/humanoit, Bndrwe/bob, NVlabs/nanolize, Baku, gokayfem/shader-skills, gokayfem/glsl-studies | **passed and merged** (d29c2d89; seat A 6, 3, 2 blockers, seat B 6, 1). Categories, best first: craft-notes, studies-refresh, skin, hair-light, small-camera, baku-ready, baku-sims, effects-lessons; studio-motion belongs to blood-studio |
 
