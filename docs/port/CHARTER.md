@@ -18,6 +18,7 @@ The owner asked for completeness over speed: time and tokens are not a reason to
 The owner decided on 2026-12-25 not to port Minecraft. This outranks every other line here, including full coverage and "no behaviour change".
 
 - Out: `packages/mc-actor`, `packages/mc-assets`, `packages/film-kit-demo`, `templates/film`, `scripts/mc`, Minecraft films, the cartoon face kit, and any command, test, panel, preview or search source that exists only for Minecraft.
+- Exception, decided by the owner on 2026-12-25: the Minecraft **sounds** stay. The files of `vault/mc-sound`, `setup:mc-sound`, and everything that finds, lists, plays or mixes them (sound browser with its Minecraft tab, `find`, `sound-kit`, Blood Studio's list) are in scope, are ported and keep their behaviour and licence labels.
 - Leave that code as it is: do not port, fix, test or optimise it. Its ledger disposition is `minecraft`.
 - The owner wants it deleted from this repository when the port is done. One agent, `minecraft-removal`, does that. Nobody else deletes it.
 - Code that serves both keeps its realistic half and is ported without the Minecraft half. List what was left out in your report.
