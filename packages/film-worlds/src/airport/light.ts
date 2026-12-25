@@ -72,9 +72,9 @@ function floorShade(area: Area): THREE.Object3D[] {
   Object.assign(light.shadow.camera, { left: -w / 2, right: w / 2, top: d / 2, bottom: -d / 2, near: 0.01, far: reach + 0.1 });
   light.castShadow = true;
   light.shadow.mapSize.set(2048, 2048);
-  light.shadow.radius = Math.min(20, (0.2 * 2048) / Math.max(w, d));
+  light.shadow.radius = Math.min(20, (0.1 * 2048) / Math.max(w, d));
   light.shadow.bias = -0.002;
-  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ color: "#0a0908", opacity: 0.75, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ color: "#0a0908", opacity: 0.75, depthWrite: false }));
   sheet.name = "floor shade";
   sheet.position.copy(middle).y += 0.004;
   sheet.receiveShadow = true;
