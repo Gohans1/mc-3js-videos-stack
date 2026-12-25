@@ -1,6 +1,7 @@
 import { PARTS as buffetParts } from "film-worlds/grand-buffet/parts";
 import { PARTS as officeParts } from "film-worlds/office-tower/parts";
 import { PARTS as savannaParts } from "film-worlds/savanna-highway/parts";
+import { drawScene } from "golden/side";
 import * as THREE from "three";
 
 import { area, boundsOf, daySky, look, sunlight, type V3 } from "../kit";
@@ -63,7 +64,7 @@ export const scenes: Scene[] = [
       stage.scene.add(world.group);
       return (t) => {
         world.update(t);
-        stage.renderer.render(stage.scene, stage.camera);
+        drawScene(stage.renderer, stage.scene, stage.camera);
       };
     }, [1]),
   ),
@@ -79,7 +80,7 @@ export const scenes: Scene[] = [
       return () => {
         world.update(second, shotAt(second));
         world.afterCamera?.(stage.camera, second);
-        stage.renderer.render(stage.scene, stage.camera);
+        drawScene(stage.renderer, stage.scene, stage.camera);
       };
     }),
   ),
@@ -95,7 +96,7 @@ export const scenes: Scene[] = [
         world.update(second);
         stage.camera.updateMatrixWorld();
         world.afterCamera(stage.camera, second);
-        stage.renderer.render(stage.scene, stage.camera);
+        drawScene(stage.renderer, stage.scene, stage.camera);
       };
     }),
   ),

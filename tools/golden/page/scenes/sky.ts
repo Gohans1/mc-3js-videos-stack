@@ -7,6 +7,7 @@ import {
 } from "film-stage/sky";
 import { createPhysicalMaterial } from "film-stage/surfaces";
 import { SKY_PRESETS as LAB_SKIES, sunDirectionFromAngles } from "repo/packages/camera-lab/src/engine/skyRig";
+import { drawScene } from "golden/side";
 import * as THREE from "three";
 
 import { area, daySky, floor, look, mesh, pinned, plain, v, yard } from "../kit";
@@ -52,7 +53,7 @@ export const scenes: Scene[] = [
         look(camera, [0, 2, 0], [0, 2.52, -1], 62);
         return (t) => {
           dome.update(t);
-          renderer.render(scene, camera);
+          drawScene(renderer, scene, camera);
         };
       },
       [0, 4, 20],
@@ -93,7 +94,7 @@ export const scenes: Scene[] = [
     return (t) => {
       layer.follow(camera);
       layer.update(t);
-      renderer.render(scene, camera);
+      drawScene(renderer, scene, camera);
     };
   }, [0, 30]),
   sky("starfield", ["createStarfield"], (stage) => {
@@ -105,7 +106,7 @@ export const scenes: Scene[] = [
     camera.far = 5000;
     return (t) => {
       stars.update(t);
-      renderer.render(scene, camera);
+      drawScene(renderer, scene, camera);
     };
   }, [0, 1.3]),
   sky("moon-texture", ["createProceduralMoonTexture"], (stage) => pinned(stage, createProceduralMoonTexture({ size: 512, seed: 3 }))),
@@ -132,7 +133,7 @@ export const scenes: Scene[] = [
     return (amount) => {
       dome.setAmount(amount);
       dome.follow(stage.camera);
-      stage.renderer.render(stage.scene, stage.camera);
+      drawScene(stage.renderer, stage.scene, stage.camera);
     };
   }, [0.3, 1]),
   sky("dual-hdri", ["createDualHdriSky"], async (stage) => {
@@ -146,7 +147,7 @@ export const scenes: Scene[] = [
     look(camera, [0, 1.5, 6], [0, 1.6, 0], 50);
     return (k) => {
       both.set(scene, { from: "day", to: "dusk", mix: k, turnFrom: 0, turnTo: 0, gainFrom: 1, gainTo: 1, haze: 0xb9c4cf, hazeAmount: 0.15 }, 1);
-      renderer.render(scene, camera);
+      drawScene(renderer, scene, camera);
     };
   }, [0, 0.5, 1]),
   day("cycle", ["createDayNightCycle"], (stage) => {
@@ -165,7 +166,7 @@ export const scenes: Scene[] = [
       sun.color.copy(now.sunColor);
       sun.intensity = now.sunIntensity;
       fill.intensity = 0.2 + now.dayFactor;
-      renderer.render(scene, camera);
+      drawScene(renderer, scene, camera);
     };
   }, [5.5, 8, 12, 19.3]),
   day("sky-probe-cache", ["createSkyProbeCache"], ({ scene, camera, renderer }) => {
@@ -189,7 +190,7 @@ export const scenes: Scene[] = [
     const strike = storm.strikesInRange(0, 60)[0]!.startTime;
     return (since) => {
       storm.at(strike + since);
-      renderer.render(scene, camera);
+      drawScene(renderer, scene, camera);
     };
   }, [0.02, 0.08, 0.6]),
 ];

@@ -25,13 +25,16 @@ pub struct Outcome {
     pub steady_ms: f64
 }
 
-/// The state of one batch.
+/// The state of one run.
 pub struct Batch {
     places: Places
     side: str
     /// Folders a file is looked for in, as (URL prefix, folder).
     shelves: Vec<(str, str)>
     waiting: Vec<Scene> = []
+    /// How long a turn with the GPU hands out scenes, and when it handed out its first; 0 before that.
+    turn_ns: u64
+    turn_from: u64 = 0
     now: Option<Scene> = .None
     /// When `now` was handed out, in monotonic nanoseconds.
     since: u64 = 0
@@ -42,6 +45,9 @@ pub struct Batch {
     /// The first thing that made the run itself pointless, such as a full disk.
     broken: str = ""
 }
+
+/// Counted from the first scene, so that a slow browser start still leaves every turn at least one.
+pub fn Batch.turn_over(batch: Batch, now: u64) -> bool { batch.turn_from != 0 && now - batch.turn_from > batch.turn_ns }
 
 /// Ends the current job and writes its record.
 pub fn Batch.finish(mut batch: Batch, outcome: Outcome) needs { std.sys.Fs, std.sys.Stdio } {
@@ -106,10 +112,13 @@ pub layer CapturePage(state: std.sync.Shared<std.sync.Mutex<Batch>>): http.App n
             match req.route_id {
                 NEXT => {
                     if batch.now.is_some() { return http.Response.text(409, "the last scene never reported") }
+                    let now = std.sys.Clock.now()
+                    if batch.turn_over(now) { return http.Response.json(200, Job { id: "", group: "" }) }
+                    if batch.turn_from == 0 { batch.turn_from = now }
                     let scene = batch.waiting.remove(0) catch { std.NotFound {} => return http.Response.json(200, Job { id: "", group: "" }) }
                     let job = Job { id: scene.id.clone(), group: scene.group.clone() }
                     batch.now = .Some(move scene)
-                    batch.since = std.sys.Clock.now()
+                    batch.since = now
                     batch.missing = []
                     batch.hashes = []
                     http.Response.json(200, job)

@@ -9,7 +9,7 @@ cd tools/golden && . ./env.sh && sh build.sh        # writes dist/golden.exe
 ./dist/golden.exe compare film-stage/sky            # exit 1 when a scene fails
 ```
 
-Every command takes id prefixes; none means all. `--json` prints JSON, `--help` lists the rest. Capture waits for the shared GPU lock, holds it for one batch (`--batch`, 40 scenes) and skips scenes that have a record, so run it again to resume. After changing code, add `--again`. Run one capture at a time.
+Every command takes id prefixes; none means all. `--json` prints JSON, `--help` lists the rest. Everything runs at idle priority. Capture waits for the shared GPU lock, draws for 3 minutes (`--minutes`), gives the lock back and pauses for 60 seconds (`--pause`). It skips scenes that have a record, so run it again to resume. After changing code, add `--again`. Run one capture at a time.
 
 ## Reading a result
 
@@ -18,6 +18,7 @@ Every command takes id prefixes; none means all. `--json` prints JSON, `--help` 
 - `light`: mean light of the port over the original. It must stay within 1.15 times either way, which finds a wrong exposure in a dark picture.
 - `detail`: how much neighbouring pixels differ, port over original. It must stay within 1.5 times either way, which finds lost rain, dust or grain that covers few pixels.
 - `shift`: mean change of red, green and blue in 8-bit steps. One large number for all three means exposure or colour space.
+- Moving a picture full of fine texture by one pixel costs up to 8 points, so such a scene can fail for that alone. The heat map then shows every edge evenly lit.
 - The two times are the median steady frame, original and port, until the GPU was done.
 - `E:/mc-webgpu/scratch/golden/work/<your checkout>/compare/<scene id>.<n>.png` shows original, port and heat map, the worst square framed. `report.json` beside them holds every number. Open the picture before you call a scene fixed.
 
@@ -31,4 +32,12 @@ Scenes are in `page/scenes/*.ts`: an id, the exports it covers, the seconds to d
 
 ## The renderer seam
 
-`page/side/port.ts` is the only file that differs from `page/side/original.ts`. It exports the type `StageRenderer`, `createStageRenderer(canvas, width, height)` and `finished(renderer)`, which resolves when the GPU is idle. When `gpu-core` has its own renderer factory, call it there. It must keep throwing when the backend is not WebGPU. A scene that needs another renderer API on the port side needs that API in the ported package, not a branch in the scene.
+`page/side/port.ts` is the only file that differs from `page/side/original.ts`. Both export:
+
+- `createStageRenderer(canvas, width, height)`: `createFilmRenderer` of the side's `film-stage/post`. The port side throws when that renderer is not WebGPU.
+- `beginFrame(renderer, t)`: the page calls it before each picture.
+- `drawScene(renderer, scene, camera)`: use it in scenes in place of `renderer.render`. It draws in linear light with 4 samples and then develops (tone mapping, sRGB) into the canvas on the original side and into `renderer.picture` on the port side, where titles, fades and transitions go on top.
+- `present(renderer)`: the canvas with the finished picture. Scenes need it only to read a picture themselves.
+- `finished(renderer)`: resolves when the GPU is idle.
+
+A scene that needs another renderer API on the port side needs that API in the ported package, not a branch in the scene.

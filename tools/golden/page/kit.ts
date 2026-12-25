@@ -1,4 +1,5 @@
 import { createPhysicalMaterial } from "film-stage/surfaces";
+import { drawScene } from "golden/side";
 import * as THREE from "three";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -211,9 +212,10 @@ export function checker(cells = 8, size = 256, light = "#ebe1d2", dark = "#20263
 }
 
 /** A texture seen flat, unlit. */
-export function pinned({ scene, camera }: Stage, texture: THREE.Texture, wide = 1, paper?: number) {
+export function pinned({ renderer, scene, camera }: Stage, texture: THREE.Texture, wide = 1, paper?: number) {
+  renderer.toneMapping = THREE.NoToneMapping;
   scene.background = new THREE.Color(paper ?? 0x1d1e22);
-  scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2 * wide, 2), new THREE.MeshBasicMaterial({ map: texture, toneMapped: false, transparent: paper !== undefined })));
+  scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2 * wide, 2), new THREE.MeshBasicMaterial({ map: texture, transparent: paper !== undefined })));
   look(camera, [0, 0, 3.6], [0, 0, 0]);
 }
 
@@ -250,7 +252,7 @@ export const materialOf = (object: THREE.Mesh) => object.material as THREE.MeshS
 /** Draws the stage after `act(t)` has moved it. */
 export const eachTime = ({ renderer, scene, camera }: Stage, act: (t: number) => void) => (t: number) => {
   act(t);
-  renderer.render(scene, camera);
+  drawScene(renderer, scene, camera);
 };
 
 /** One scene per id. */

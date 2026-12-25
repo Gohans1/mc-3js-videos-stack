@@ -20,6 +20,7 @@ import {
   applyShadowCastHierarchy, configureShadowLight, createCascadedSun, createSplitShadowRig, disablePCSS, enablePCSS, followSunShadow, installStablePCF,
   snapShadowCamera, uninstallStablePCF,
 } from "film-stage/shadows";
+import { drawScene } from "golden/side";
 import * as THREE from "three";
 
 import { area, checker, cornell, daySky, demo, eachTime, floor, look, materialOf, mesh, onBall, plain, room, sunlight, v, type V3, yard } from "../kit";
@@ -171,7 +172,7 @@ export const scenes: Scene[] = [
   light("environment/panels", ["buildEnvironmentScene"], (stage) => {
     const panels = buildEnvironmentScene("studio");
     look(stage.camera, [0, 1, 0], [0, 1.6, -4], 100);
-    return () => stage.renderer.render(panels, stage.camera);
+    return () => drawScene(stage.renderer, panels, stage.camera);
   }),
   environment("sky", ["createSkyEnvironment"], (renderer) => createSkyEnvironment(renderer, { preset: "golden-hour" })),
   environment("physical-sky", ["createPhysicalSkyEnvironment"], (renderer) => createPhysicalSkyEnvironment(renderer, { preset: "daylight" }, { preset: "cumulus", time: 3 })),
@@ -215,7 +216,7 @@ export const scenes: Scene[] = [
       if (shared) shareSkyLight();
       else unshareSkyLight();
       stage.scene.traverse((child) => void ((child as THREE.Mesh).isMesh && (materialOf(child as THREE.Mesh).needsUpdate = true)));
-      stage.renderer.render(stage.scene, stage.camera);
+      drawScene(stage.renderer, stage.scene, stage.camera);
     };
   }, [1, 0]),
 
@@ -253,7 +254,7 @@ export const scenes: Scene[] = [
     sun.shadow.radius = 4;
     stage.scene.add(sun);
     return () => {
-      stage.renderer.render(stage.scene, stage.camera);
+      drawScene(stage.renderer, stage.scene, stage.camera);
       void uninstallStablePCF;
     };
   }),
@@ -262,7 +263,7 @@ export const scenes: Scene[] = [
     posts(stage);
     stage.scene.add(sunlight(0xfff1dc, 3, [6, 7, 5], 8));
     return () => {
-      stage.renderer.render(stage.scene, stage.camera);
+      drawScene(stage.renderer, stage.scene, stage.camera);
       void disablePCSS;
     };
   }),

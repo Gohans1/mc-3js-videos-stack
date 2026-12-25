@@ -1,6 +1,7 @@
 import type { SetHandle } from "film-props/sets";
 import { preloadPropTextures } from "film-props/materials";
 import { createSkyDome } from "film-stage/sky";
+import { drawScene } from "golden/side";
 import * as THREE from "three";
 
 import { area, daySky, look, onBall, shadowed, sunlight, type V3, v } from "../kit";
@@ -76,7 +77,7 @@ const whole = <K extends Maker>(name: K, kind: Kind, { as, options, eye, times, 
       }
       return (t) => {
         set.update?.(t);
-        renderer.render(scene, camera);
+        drawScene(renderer, scene, camera);
       };
     },
     times,

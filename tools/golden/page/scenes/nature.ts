@@ -12,6 +12,7 @@ import {
   cutOutAlpha, dentReader, growAcaciaSpecies, growGardenTreeSpecies, growSpruceSpecies, jittered, loadMangroves, plantSpecies, rootedHeight, sowGrassField, tensorGrid,
   type TerrainLayerSpec, TROPICAL_GROUND_PRESETS, WORLD_LIGHTING_PRESETS,
 } from "film-stage/nature";
+import { drawScene } from "golden/side";
 import * as THREE from "three";
 
 import { area, checker, daySky, each, eachTime, floor, frameOn, look, mesh, plain, room, showcase, sunlight, v, type V3 } from "../kit";
@@ -97,7 +98,7 @@ export const scenes: Scene[] = [
     stage.scene.add(field.group, floor(plain(0x4a5a2c, 0.95), 40));
     return (t) => {
       field.update(t, 0);
-      stage.renderer.render(stage.scene, stage.camera);
+      drawScene(stage.renderer, stage.scene, stage.camera);
     };
   }, [0, 1.6]),
   grass("snowy-field", ["createGrassField", "syncTerrainSnowColor", "SNOW_COVER_COLOR"], async (stage) => {
@@ -203,7 +204,7 @@ export const scenes: Scene[] = [
     return (t) => {
       water.update(t);
       water.prepare(stage.renderer, stage.scene, stage.camera);
-      stage.renderer.render(stage.scene, stage.camera);
+      drawScene(stage.renderer, stage.scene, stage.camera);
     };
   }, [0, 2.2]),
   ...each(Object.keys(TROPICAL_GROUND_PRESETS) as (keyof typeof TROPICAL_GROUND_PRESETS)[], (id) =>
@@ -276,7 +277,7 @@ export const scenes: Scene[] = [
     camera.updateMatrixWorld();
     return (t) => {
       rig.update(t, camera, scene);
-      renderer.render(scene, camera);
+      drawScene(renderer, scene, camera);
     };
   }, [0, 1.8]),
   nature("macro-countryside", ["createMacroCountryside"], async (stage) => {

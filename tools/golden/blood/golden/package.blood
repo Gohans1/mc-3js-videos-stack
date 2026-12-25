@@ -3,6 +3,7 @@ Package {
     entry: "golden.main"
     deps: [
         Dep { name: "flip", source: .Path { path: "../flip" } },
+        Dep { name: "quiet", source: .Path { path: "../quiet" }, allow_ffi: true },
         Dep { name: "image", source: .Blood },
         Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] },
     ]

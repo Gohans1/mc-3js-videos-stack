@@ -8,6 +8,7 @@ import { registerCinemaTransitions } from "film-stage/transition-extension";
 import { makeTransitions, transitionProgress } from "film-stage/transitions";
 import { TRANSITION_EASES, TRANSITIONS } from "film-stage/transitions-meta";
 import { makeVelocity } from "film-stage/velocity";
+import { drawScene, present } from "golden/side";
 import * as THREE from "three";
 
 import { area, daylightRoom, each, look, yard } from "../kit";
@@ -39,9 +40,9 @@ const animated = (slot: "in" | "out" | "combo", fx: string, length: number): Sce
       camera.lookAt(lens.l);
       camera.rotateZ(lens.roll);
       camera.updateProjectionMatrix();
-      renderer.render(scene, camera);
+      drawScene(renderer, scene, camera);
       optics(null, lens.optics);
-      const frame = await createImageBitmap(renderer.domElement);
+      const frame = await createImageBitmap(present(renderer));
       pen.drawImage(frame, (width - wide) / 2, 0, wide - 4, height, i * wide + 2, 0, wide - 4, height);
       pen.fillStyle = `rgb(0 0 0 / ${typeof black === "number" ? Math.min(1, black) : 0})`;
       pen.fillRect(i * wide + 2, 0, wide - 4, height);
@@ -57,7 +58,7 @@ const written = (item: Record<string, unknown>): Scene["build"] => async (stage)
   const titles = makeTitles(renderer, width, height, { items: [made] });
   await titles.ready;
   return (t) => {
-    renderer.render(scene, camera);
+    drawScene(renderer, scene, camera);
     titles([made], t, camera, undefined, undefined);
   };
 };
@@ -80,8 +81,7 @@ export const scenes: Scene[] = [
       const player = makeTransitions(
         renderer,
         (_t, shot = 0) => {
-          renderer.clear();
-          renderer.render(shot === 0 ? scene : second, shot === 0 ? camera : seaside);
+          drawScene(renderer, shot === 0 ? scene : second, shot === 0 ? camera : seaside);
         },
         () => [{ t: 0 }, { t: 2, transition: { fx: id, len: 1 } }],
         () => 4,

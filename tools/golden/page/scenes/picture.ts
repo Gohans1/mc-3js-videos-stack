@@ -13,6 +13,7 @@ import { makeVelocity } from "film-stage/velocity";
 import { handheld } from "film-kit/handheld";
 import { fovOf, PRIME_LENSES } from "film-kit/lens";
 import { shake } from "film-kit/shake";
+import { drawScene } from "golden/side";
 import * as THREE from "three";
 
 import { area, daylightRoom, each, look, mesh, plain, sunlight } from "../kit";
@@ -134,7 +135,7 @@ export const scenes: Scene[] = [
     await daylightRoom(stage);
     const fade = makeFade(stage.renderer);
     return (black) => {
-      stage.renderer.render(stage.scene, stage.camera);
+      drawScene(stage.renderer, stage.scene, stage.camera);
       fade(black);
     };
   }, [0.5]),
@@ -165,7 +166,7 @@ export const scenes: Scene[] = [
       await daylightRoom(stage);
       const beat = makeVelocity(stage.renderer);
       return (phase) => {
-        stage.renderer.render(stage.scene, stage.camera);
+        drawScene(stage.renderer, stage.scene, stage.camera);
         beat({ effect: id, amount: 0.85, phase, beatIndex: 1 } as never);
       };
     }, [0.15, 0.5]),
@@ -177,7 +178,7 @@ export const scenes: Scene[] = [
     const layers = makeOpenFilmLayers(stage.renderer, [recipe]);
     await daylightRoom(stage);
     return async (t) => {
-      stage.renderer.render(stage.scene, stage.camera);
+      drawScene(stage.renderer, stage.scene, stage.camera);
       await layers.render([{ id: "one", asset: recipe.id, from: 0, to: 2 }], t);
     };
   }, [0.5, 1.5]),

@@ -1,5 +1,5 @@
-/// Captures scenes in batches. Each batch takes the shared GPU lock, opens one Chrome of its own and
-/// gives both back before the next, so other renders get their turn.
+/// Captures scenes in short turns. Each turn takes the shared GPU lock, opens one Chrome of its own, gives
+/// both back and pauses, so that other renders and the person at the computer get theirs.
 namespace golden
 
 const CHROME: str = "C:/Program Files/Google/Chrome/Application/chrome.exe"
@@ -10,7 +10,9 @@ const START_NS: u64 = 60_000_000_000
 pub struct Plan {
     side: str
     scenes: Vec<Scene>
-    batch: u64
+    /// A turn hands out no scene after this.
+    turn_s: u64
+    pause_s: u64
     /// A scene still unfinished after this is recorded as failed.
     timeout_s: u64
 }
@@ -81,7 +83,7 @@ priv fn look_at(state: std.sync.Shared<std.sync.Mutex<Batch>>, opened: u64, time
     std.sync.Shared.with_mutex(state, { mut batch =>
         if !batch.broken.is_empty() { return Watch.Broken { message: batch.broken.clone() } }
         let .Some(scene) = batch.now.clone() else {
-            if batch.waiting.is_empty() { return Watch.Finished }
+            if batch.waiting.is_empty() || batch.turn_over(now) { return Watch.Finished }
             let idle_from = std.num.max(opened, batch.since)
             if chrome_ended || now - idle_from > timeout_s * 1_000_000_000 + START_NS {
                 return Watch.Broken { message: "Chrome opened no page; is $CHROME installed and is the GPU there?" }
@@ -96,8 +98,8 @@ priv fn look_at(state: std.sync.Shared<std.sync.Mutex<Batch>>, opened: u64, time
     })
 }
 
-/// Draws everything waiting in `state`, replacing the browser when a scene hangs it.
-priv fn draw_batch(places: Places, plan: Plan, port: u16, state: std.sync.Shared<std.sync.Mutex<Batch>>)
+/// Draws what is waiting in `state` until the turn is over, replacing the browser when a scene hangs it.
+priv fn draw_turn(places: Places, plan: Plan, port: u16, state: std.sync.Shared<std.sync.Mutex<Batch>>)
     needs { std.sys.Process, std.sys.Fs, std.sys.Clock, std.sys.Stdio } fails { Stop }
 {
     loop {
@@ -139,7 +141,7 @@ pub fn capture(places: Places, plan: Plan) -> Tally needs { std.sys.Host, std.ta
         std.sys.Net.close(move listener) ?? ()
         fail Stop { message: "the page server has no port" }
     }
-    let state = std.sync.Shared.new_mutex<Batch>(Batch { places: places.clone(), side: plan.side.clone(), shelves: shelves_of(places, plan, page) })
+    let state = std.sync.Shared.new_mutex<Batch>(Batch { places: places.clone(), side: plan.side.clone(), shelves: shelves_of(places, plan, page), waiting: plan.scenes.clone(), turn_ns: plan.turn_s * 1_000_000_000 })
     defer std.sync.Shared.release_mutex(move state)
     let stopping = std.sync.Shared.new_atomic<u64>(0)
     defer std.sync.Shared.release_atomic(move stopping)
@@ -164,7 +166,7 @@ pub fn capture(places: Places, plan: Plan) -> Tally needs { std.sys.Host, std.ta
             }
         }
         let drawn: std.Result<(), str> = try {
-            run_batches(places, plan, port, state)?
+            run_turns(places, plan, port, state)?
             .Ok(())
         } catch { Stop { message } => .Err(message.clone()) }
         std.sync.Shared.with(stopping, { flag => flag.store(1, .Relaxed) })
@@ -176,22 +178,21 @@ pub fn capture(places: Places, plan: Plan) -> Tally needs { std.sys.Host, std.ta
     std.sync.Shared.with_mutex(state, { mut batch => Tally { saved: batch.saved, failed: batch.failed } })
 }
 
-priv fn run_batches(places: Places, plan: Plan, port: u16, state: std.sync.Shared<std.sync.Mutex<Batch>>)
+priv fn run_turns(places: Places, plan: Plan, port: u16, state: std.sync.Shared<std.sync.Mutex<Batch>>)
     needs { std.sys.Process, std.sys.Fs, std.sys.Clock, std.sys.Stdio } fails { Stop }
 {
-    let at: u64 = 0
-    while at < plan.scenes.len() {
-        let end = std.num.min(at + plan.batch, plan.scenes.len())
-        std.sys.Stdio.eprintln("scenes ${at + 1}-$end of ${plan.scenes.len()}: waiting for the GPU lock")
-        let helper = take_lock(places, "${plan.side} pictures ${at + 1}-$end")?
-        let waiting = plan.scenes.slice(at, end)
-        std.sync.Shared.with_mutex(state, { mut batch => batch.waiting = waiting.clone() })
+    let left = plan.scenes.len()
+    while left > 0 {
+        std.sys.Stdio.eprintln("$left of ${plan.scenes.len()} scenes left: waiting for the GPU lock")
+        let helper = take_lock(places, "${plan.side} pictures, $left left")?
+        std.sync.Shared.with_mutex(state, { mut batch => batch.turn_from = 0 })
         let drawn: std.Result<(), str> = try {
-            draw_batch(places, plan, port, state)?
+            draw_turn(places, plan, port, state)?
             .Ok(())
         } catch { Stop { message } => .Err(message.clone()) }
         give_back(move helper)
         if drawn is .Err(message) { fail Stop { message: message.clone() } }
-        at = end
+        left = std.sync.Shared.with_mutex(state, { mut batch => batch.waiting.len() })
+        if left > 0 { std.time.sleep(std.time.millis(plan.pause_s.to_i64() * 1000)) }
     }
 }

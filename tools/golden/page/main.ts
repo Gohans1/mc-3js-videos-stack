@@ -1,4 +1,4 @@
-import { createStageRenderer, finished } from "golden/side";
+import { beginFrame, createStageRenderer, drawScene, finished, present } from "golden/side";
 import * as THREE from "three";
 
 import { GROUPS } from "./scenes";
@@ -64,17 +64,19 @@ async function run(id: string, group: string) {
   stage.camera.updateProjectionMatrix();
   stage.camera.updateMatrixWorld();
   await settled();
-  const draw: Draw = made ?? (() => stage.renderer.render(stage.scene, stage.camera));
+  const draw: Draw = made ?? (() => drawScene(stage.renderer, stage.scene, stage.camera));
+  const frame = async (t: number) => {
+    beginFrame(stage.renderer, t);
+    return (await draw(t)) ?? present(stage.renderer);
+  };
   const ready = performance.now() - from;
 
   const times = scene.times ?? [0];
   let first = 0;
   for (const [i, t] of times.entries()) {
     const start = performance.now();
-    const drawn = draw(t);
-    const sheet = drawn instanceof Promise ? await drawn : drawn;
-    // Started before any await: a WebGPU canvas loses its picture when the task ends.
-    const picture = createImageBitmap(sheet ?? stage.renderer.domElement);
+    // No await between the two: a WebGPU canvas loses its picture when the task ends.
+    const picture = createImageBitmap(await frame(t));
     await finished(stage.renderer);
     if (i === 0) first = performance.now() - start;
     const sent = await fetch(`/shot/${i}/${id}`, { method: "POST", body: await png(await picture) });
@@ -84,7 +86,7 @@ async function run(id: string, group: string) {
   const steady: number[] = [];
   for (let i = 0; i < STEADY_FRAMES; i++) {
     const start = performance.now();
-    await draw(times.at(-1)!);
+    await frame(times.at(-1)!);
     await finished(stage.renderer);
     steady.push(performance.now() - start);
   }

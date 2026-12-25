@@ -1,3 +1,4 @@
+import { drawScene } from "golden/side";
 import * as THREE from "three";
 
 import { boundsOf, daySky, frameOn, mesh, plain, shadowed, type V3, v } from "./kit";
@@ -90,7 +91,7 @@ export const shelf =
       await display(stage, object, view);
       return (t) => {
         act?.(made, t);
-        stage.renderer.render(stage.scene, stage.camera);
+        drawScene(stage.renderer, stage.scene, stage.camera);
       };
     },
   });

@@ -1,0 +1,5 @@
+/// Keeps this program and everything it starts out of the way of the person at the computer.
+Package {
+    name: "quiet"
+    ffi: Ffi { symbols: ["CreateJobObjectW", "SetInformationJobObject", "AssignProcessToJobObject", "GetCurrentProcess"] }
+}

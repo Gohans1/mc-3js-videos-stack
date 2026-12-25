@@ -1,0 +1,35 @@
+/// A Windows job object that holds this process and its children at idle priority. Chrome raises the priority
+/// of its own processes, and only a job can forbid that. When this process ends, however it ends, Windows ends
+/// the rest of the job, so a stopped capture leaves no browser behind.
+namespace quiet
+
+pub extern service Kernel {
+    priv fn create_job(security: u64, name: u64) -> u64 = "CreateJobObjectW";
+    priv fn set_limits(job: u64, kind: i32, limits: [u8]) -> i32 = "SetInformationJobObject";
+    priv fn join_job(job: u64, process: u64) -> i32 = "AssignProcessToJobObject";
+    priv fn this_process() -> u64 = "GetCurrentProcess";
+}
+
+/// `JobObjectExtendedLimitInformation`; its struct is 144 bytes on 64-bit Windows.
+const EXTENDED_LIMITS: i32 = 9
+const EXTENDED_LIMITS_SIZE: u64 = 144
+const LIMIT_FLAGS_AT: u64 = 16
+const PRIORITY_CLASS_AT: u64 = 56
+const IDLE_PRIORITY_CLASS: u8 = 0x40
+
+/// The limits as Windows reads them: JOB_OBJECT_LIMIT_PRIORITY_CLASS (0x20) and KILL_ON_JOB_CLOSE (0x2000).
+pub fn idle_limits() -> Vec<u8> {
+    let bytes: Vec<u8> = Vec.with_capacity(EXTENDED_LIMITS_SIZE)
+    for _ in 0..EXTENDED_LIMITS_SIZE { bytes.push(0) }
+    bytes[LIMIT_FLAGS_AT] = 0x20
+    bytes[LIMIT_FLAGS_AT + 1] = 0x20
+    bytes[PRIORITY_CLASS_AT] = IDLE_PRIORITY_CLASS
+    bytes
+}
+
+/// False when Windows refused; then nothing changed.
+pub fn stay_idle() -> bool needs { Kernel } {
+    let job = Kernel.create_job(0, 0)
+    if job == 0 { return false }
+    Kernel.set_limits(job, EXTENDED_LIMITS, idle_limits()) != 0 && Kernel.join_job(job, Kernel.this_process()) != 0
+}

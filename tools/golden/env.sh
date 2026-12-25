@@ -7,3 +7,5 @@ kit="$root/Windows Kits/10"
 export LIB="$(cygpath -w "$msvc/lib/x64");$(cygpath -w "$kit/Lib/$sdk/ucrt/x64");$(cygpath -w "$kit/Lib/$sdk/um/x64")"
 export INCLUDE="$(cygpath -w "$msvc/include");$(cygpath -w "$kit/Include/$sdk/ucrt");$(cygpath -w "$kit/Include/$sdk/shared");$(cygpath -w "$kit/Include/$sdk/um");$(cygpath -w "$kit/Include/$sdk/winrt")"
 export BLOOD_JOBS=4
+# Builds stay out of the way of the person at the computer: this shell and what it starts run at idle priority.
+powershell -NoProfile -Command "(Get-Process -Id $(cat /proc/$$/winpid)).PriorityClass = 'Idle'"

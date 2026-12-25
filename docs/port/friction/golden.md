@@ -72,3 +72,9 @@ Blood 0.0.22, Windows 11 26300, `BLOOD_JOBS=4`, workspace `tools/golden`. Newest
 - Output: hundreds of lines about `http.*` and `tls.*` from `.blood/pkgs/`, with about a dozen about this workspace between them.
 - Expected: only workspace members, dependencies behind a flag.
 - Did instead: `blood lint 2>&1 | grep '^blood/\|^golden\.\|^flip\.'`.
+
+## 7. `std.sys.SpawnOptions` cannot start a child at a lower priority
+
+- Wanted: a capture tool that stays out of the way of the person at the computer. Its children (Chrome, Bun) should run at idle priority, and Chrome raises its own unless a job object forbids it.
+- `SpawnOptions` has `stdin`, `stdout`, `stderr`, `own_group` and `reset_sigpipe`; `blood map std.sys` lists no priority and no job object. A killed parent also leaves its children running.
+- Did instead: package `quiet`, 40 lines of `extern service` over `CreateJobObjectW`, `SetInformationJobObject` and `AssignProcessToJobObject`. Not built yet: written while heavy work was paused.

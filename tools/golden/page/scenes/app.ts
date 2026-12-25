@@ -1,3 +1,4 @@
+import { drawScene, present } from "golden/side";
 import { createViewer, type ShowOptions, type ViewerCommand, type ViewerEvent, type ViewerRecord } from "repo/packages/blood-studio/viewer/src/blood-viewer";
 import { ASSETS_CATALOG } from "repo/packages/camera-lab/src/assets/catalog";
 import { DANCE_CATALOG } from "repo/packages/camera-lab/src/dances/catalog.generated";
@@ -172,8 +173,8 @@ export const scenes: Scene[] = [
       sums.reset();
       for (let i = 0; i < 16; i++) {
         thrown.position.x = t + (i / 16) * 0.35;
-        stage.renderer.render(stage.scene, stage.camera);
-        sums.add(stage.renderer.domElement as HTMLCanvasElement);
+        drawScene(stage.renderer, stage.scene, stage.camera);
+        sums.add(present(stage.renderer));
       }
       return sums.resolve();
     };

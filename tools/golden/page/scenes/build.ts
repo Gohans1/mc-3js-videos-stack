@@ -13,6 +13,7 @@ import {
   splitMeshByPredicate, splitMeshClusters, stripBelow, TimberBuilder, wall,
 } from "film-stage/set-kit";
 import { buildVehicleRig, createTireContactShadows, createVehicleMotion, driveWaypoints } from "film-stage/vehicle-rig";
+import { drawScene } from "golden/side";
 import * as THREE from "three";
 
 import { area, checker, daySky, each, floor, look, mesh, pinned, plain, showcase, sunlight, v, type V3 } from "../kit";
@@ -214,7 +215,7 @@ export const scenes: Scene[] = [
         const { z } = rig.group.position;
         look(camera, [5, 2.4, z + 5], [0, 0.6, z]);
         camera.updateMatrixWorld();
-        renderer.render(scene, camera);
+        drawScene(renderer, scene, camera);
       };
     },
     [1, 3.2],
