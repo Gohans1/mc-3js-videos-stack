@@ -18,6 +18,7 @@ All of it is MIT code by Humanoit, for WebGL2, to be rewritten in TSL. **The ver
 | `src/skin/diffusion.js`: `shadowScatterGLSL` | Red light bleeding into the edge of a shadow | `skin.ts` |
 | `src/skin/motion.js`, `motion-glsl.js` | Creases that follow the expression | new `packages/real-actor/src/skin-creases.ts` |
 | `src/portrait/lip-relief.js`: `makeLipRelief`, `makeLipSurface` | Furrows and moisture on the lips | same |
+| `src/skin/diffusion.js`: the line with `skinFuzzWeight` | A weak bright edge from pale face hair | `skin.ts` |
 | `src/skin/diffusion.js`: `RE_Direct_Dermal` | Light through ears and fingers, from a measured thickness | `skin.ts`, and a new thickness bake |
 
 **Hair**, category `hair-light`, which also explains how it stays a function of time:
@@ -48,6 +49,8 @@ All of it is MIT code by Humanoit, for WebGL2, to be rewritten in TSL. **The ver
 | Eyelid shadow and tear line (`lid-surface.js`) | MIT | **leave** | `eyes.ts` has both |
 | Teeth shading (`dentition.js`, `crown-shadows.js`) | MIT | **leave** | It needs its own 28 generated teeth |
 | Hand veins (`src/extremities/hand-veins.js`) | MIT | **doubtful** | We have none. It needs a map of the hand for each body |
+| Pale knuckles and tendons (`src/extremities/hand-detail.js`) | MIT | **doubtful** | We have none. Tied to the points of its own hand |
+| Speech to face movement (`src/motion/voice.js`, `scripts/speech`, `services/speech.mjs`) | code MIT, models Epic's | **leave** | It moves the whole face and blinks; our `voice:lips` only shapes the mouth. But the models are Epic's, and a file it needs, `face.bin`, is not supplied |
 | Fingernails (`finger-nail-plate.js`, `finger-nails.js`) | MIT | **leave** | Runs only on the MetaHuman body |
 | Face landmarks to movement (`src/motion/face-performance.js`) | MIT, and MediaPipe's own licence | **doubtful** | We have nothing like it. Only if a film copies a real performance |
 
@@ -105,7 +108,7 @@ The skin and lip files we want are about 760 lines upstream, and the hair light 
 
 ## Fit
 
-Only people with strand hair gain from the light. Hair made of cards (`hair.ts`) stays as it is, unless `hairCardsToStrands` turns it into strands. The cuts assume a head centred at (0, 1.61, 0.01) metres, and so does `bakeStrandLight` in `strand-light.js`, which subtracts 1.61 and 0.01 when it asks how much sky a cell sees. The creases assume its own face, with the middle at 1.6 metres. The shadow edge is written for the first shadow light only, and the skin shadow from hair assumes light 0 is the key and light 1 the fill; both have to become our own. Strands and grid are fixed at rest, so a frame depends only on the pose at its time. Supports Windows. Very active: 7,600 stars, last change 24 December.
+Only people with strand hair gain from the light. Hair made of cards (`hair.ts`) stays as it is, unless `hairCardsToStrands` turns it into strands, or a trial shows that a grid filled from the cards lights them well too. Skin reaches Rocketbox hands only with a bare-skin mask, which we have to make. The cuts assume a head centred at (0, 1.61, 0.01) metres, and so does `bakeStrandLight` in `strand-light.js`, which subtracts 1.61 and 0.01 when it asks how much sky a cell sees. The creases assume its own face, with the middle at 1.6 metres. The shadow edge is written for the first shadow light only, and the skin shadow from hair assumes light 0 is the key and light 1 the fill; both have to become our own. Strands and grid are fixed at rest, so a frame depends only on the pose at its time. Supports Windows. Very active: 7,600 stars, last change 24 December.
 
 **Privacy.** The website humanoit.dev counts visitors with a random number kept in the browser. According to `docs/usage.md` an editor on your own computer is not counted.
 

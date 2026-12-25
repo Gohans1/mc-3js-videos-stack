@@ -1,6 +1,6 @@
 # Survey: tools and skills
 
-Nine repositories, read on 2026-12-25 and corrected after review rounds 1 and 2. Details, licences and commits are in `reference-repos/`; programs for the owner's computer are in `install-later/`. No product code was changed. Source sizes in those files are the files at the judged commit, without Git history.
+Nine repositories, read on 2026-12-25 and corrected after three review rounds. Details, licences and commits are in `reference-repos/`; programs for the owner's computer are in `install-later/`. No product code was changed. Source sizes in those files are the files at the judged commit, without Git history.
 
 Four long tables stand on their own: [nanolize: cards, programs, branches](refs-tools-nanolize-cards.md), [every MengTo skill](refs-tools-mengto.md), [every Humanoit folder](refs-tools-humanoit.md), and [the coverage list](refs-tools-coverage.md), which names every folder of the nine repositories down to the second level and says where its verdict is.
 
@@ -11,7 +11,7 @@ Four long tables stand on their own: [nanolize: cards, programs, branches](refs-
 | NVlabs/nanolize | Take its findings on why pictures look rendered, and the small real camera; the system cannot run here | parts | no |
 | azakhary/humanoit | Take its skin (relief, creases, shadow edges, thickness), hair light, short cuts and knit pattern; its MetaHuman people carry Epic's licence, which does not allow training or testing AI with them | parts | yes, owner and AI |
 | gokayfem/glsl-studies | Already used; move the pin from 547 to 653 studies, and repair the updater first | yes | no |
-| anomalyco/baku | Our skill equals the newest release; a coming release breaks our recipes | skill, already here | yes, AI |
+| anomalyco/baku | Our skill equals the newest release; a coming release breaks our recipes. Its smoke and liquids are worth playing in films | skill, already here; a player for its files | yes, AI |
 | MengTo/Skills | Most is already here; take lessons on judging, hands, rooms, fire and lightning, and the frost growth code | parts | no |
 | gokayfem/shader-skills | Our skill is this; add one guide and three text changes | parts | no |
 | Jakubantalik/transitions.dev | A few timing rules for Blood Studio; none of the code | numbers | no |
@@ -26,9 +26,9 @@ Four long tables stand on their own: [nanolize: cards, programs, branches](refs-
 
 - **Gain:** the AI builds with the right faults from the start, finds what gives a picture away, and stops repairing the wrong thing. It needs nothing from the port, so it can be done today.
 - **First part, the most useful:** the list "Why a frame looks rendered" in [the nanolize table](refs-tools-nanolize-cards.md). It covers order, sameness, edges, gloss, contact, colour, size and history, with the votes that limit it. Put **the wear rules** from the same table beside it: where age shows, how big a mark is, and which light shows it. The same table says which numbers were measured by the authors and which are opinions. Keep that difference in the guide.
-- **Second part:** rules for hands and poses, the walk test for rooms, frame composition, movements large enough to be seen, food, and roads.
+- **Second part:** rules for hands and poses, the walk test for rooms, frame composition, movements large enough to be seen, food, and roads. Two about movement: air, light, machines and the far distance each move with their own loop length, chosen so that they never line up; and a long take needs something new every four to five seconds.
 - **Third part, judging:** a judge must first tell known photographs from known renders. Two judges who know nothing score, and the lower score counts. One picture against one picture proves little. Change one part per round and go back if it is worse. If a flaw survives two similar changes, change the experiment. Two ways to look from nanolize's `judge/`: lay the picture beside three photographs and name at most five things that give it away, and hide one render among four pictures.
-- **Source:** nanolize `1eabee60`, under `nano-code2video/harness/`: `kit/cards/{real,density,frame,light,lens,lensfilm,motion,food,paving,fitout,assets,nature,wet,qc,sim}.md`, `kit/fitout/CARD_wear.md`, `CARD_panels.md`, `kit/flora/CARD_trees.md`, `CARD_under.md`, `kit/people/CARD.md`, `kit/closeup/README.md`, `kit/graphic/CARD.md`, `judge/{TELLS,LINEUP,COLDREAD}.md`, `judge/close/`, `roles/{READINGS,DP}.md` and `docs/{PHOTO,LIMITATIONS}.md`; MengTo `e822e1e0`, the skills marked "take" in [its table](refs-tools-mengto.md); shader-skills `6b5b79a6`, four files.
+- **Source:** nanolize `1eabee60`, under `nano-code2video/harness/`: `kit/cards/{real,density,frame,light,lens,lensfilm,motion,food,paving,fitout,assets,nature,wet,qc,sim}.md`, `kit/fitout/CARD_wear.md`, `CARD_panels.md`, `kit/flora/CARD_trees.md`, `CARD_under.md`, `kit/people/CARD.md`, `kit/closeup/README.md`, `kit/graphic/CARD.md`, `judge/{TELLS,LINEUP,COLDREAD}.md`, `judge/close/`, `roles/{READINGS,DP,MOTION,SHOT}.md` and `docs/{PHOTO,LIMITATIONS}.md`; MengTo `e822e1e0`, the skills marked "take" in [its table](refs-tools-mengto.md); shader-skills `6b5b79a6`, four files.
 - **Target:** `skill-data/core/references/film.md` (building), `review.md` (looking) and `camera.md`; `.claude/skills/compare-video/references/qa-workflow.md` (judging); `.claude/skills/analyze-ref-video/SKILL.md` (movement sheet); four files in `.claude/skills/shader-art-coding/`.
 - **New weight:** a few pages of text. No new skill. The realism list should fit on one screen, or nobody will use it.
 - **Licence:** ideas in our own words. The MIT notice for the shader texts is already here.
@@ -48,29 +48,38 @@ Four long tables stand on their own: [nanolize: cards, programs, branches](refs-
 
 ### 3. skin: furrows, creases, red shadow edges, light through ears
 
-- **Gain:** every person on screen, in every shot closer than the waist. Skin stops looking like painted plastic: real furrows instead of round pits, creases when a face moves, a warm edge where a shadow falls on it. It comes before hair because it does not depend on the kind of hair.
+- **Gain:** every person on screen, in every shot closer than the waist: face, neck and bare hands. Skin stops looking like painted plastic: real furrows instead of round pits, creases when a face moves, a warm edge where a shadow falls on it. It comes before hair because it does not depend on the kind of hair.
 - **Source:** humanoit `31ebd492`, MIT: `src/skin/relief-tile.js`, `src/skin/diffusion.js` (`shadowScatterGLSL`, `RE_Direct_Dermal`), `src/skin/motion.js` and `motion-glsl.js`, `src/portrait/lip-relief.js`. The verdict for every other skin file is in [the Humanoit table](refs-tools-humanoit.md).
-- **Target:** `packages/real-actor/src/skin.ts`; a new `skin-creases.ts` for creases and lips; the script that prepares a person, for the thickness.
+- **Target:** `packages/real-actor/src/skin.ts`; a new `skin-creases.ts` for creases and lips; the scripts that prepare a person, `scripts/real-cast/`, for the mask and the thickness; `characters.ts` and `actor-fx.ts`, so that the weave stays off bare skin.
 - **Steps, each useful alone:**
 
 | Step | What | What our people need for it |
 | --- | --- | --- |
+| 0 | **Bare-skin mask for Rocketbox bodies.** Skin goes inside it, fabric weave outside it | See "The bare-skin mask" below. Does not exist. MPFB people need none: their skin is a mesh of its own |
 | 1 | Relief tile, applied in metres from three sides; when detail gets smaller than a pixel, make the skin rougher instead of smoother | The position of each point in the rest pose, which every mesh has |
 | 2 | Red edge on shadows, for any light that casts one | The shadow map of the light, from the ported lights |
 | 3 | Creases and lip furrows | **Face coordinates**: where eyes, mouth corners, nose and chin lie on each kind of head (one set for MPFB, one for Rocketbox), and a short list from our expression names to upstream's. Neither exists |
-| 4 | Light through ears, nostrils and fingers | **A thickness for each point**, measured once by sending a line inwards through the resting mesh. Does not exist. Upstream ships only the finished numbers for its own bodies |
+| 4 | Light through ears, nostrils and fingers | **A thickness for each point**, measured once by sending a line inwards through the resting mesh. Does not exist. Upstream ships only the finished numbers for its own bodies. Baku can also bake a thickness map (`ba bake.maps`, `SKILL.md:54`), but then preparing a person needs Baku; our own small bake does not |
 
-- **How it stays a function of time:** steps 1, 2 and 4 are fixed at rest or read the current light. Step 3 reads the expression of the frame's own time.
-- **Replaces:** `raSkinPoreField`, and the guess in `raSkinBackTranslucency` once step 4 exists. The table for soft light and the oil layer stay: they equal upstream's.
-- **New weight:** no dependency. One 512 × 512 picture for step 1, eight more looks into the shadow map per skin pixel for step 2, one byte per point for step 4. Speed not measured.
+- **A small part of step 1:** pale hairs on the cheek catch light at the edge of the face. Upstream adds one line for it (`skinFuzzWeight` in `diffusion.js`). We have nothing like it on people. Take it, weak, and compare it at the edge of a cheek against a dark wall.
+- **How it stays a function of time:** steps 0, 1, 2 and 4 are fixed at rest or read the current light. Step 3 reads the expression of the frame's own time.
+- **Replaces:** `raSkinPoreField`, and the guess in `raSkinBackTranslucency` once step 4 exists. The table for soft light and the oil layer stay: they equal upstream's. The mask also ends a fault of today: `castHuman` lays twill over the whole body picture, bare hands included.
+- **New weight:** no dependency. One small one-channel picture per Rocketbox body for step 0, one 512 × 512 picture for step 1, eight more looks into the shadow map per skin pixel for step 2, one byte per point for step 4. Speed not measured.
 - **Licence:** MIT notice of "Avetis Zakharyan and Humanoit contributors". Take nothing from its maps for Epic's body, and compare on our own people, not on a MetaHuman: Epic restricts testing AI with them, see `reference-repos/azakhary__humanoit.md`.
 - **Compare:** one MPFB and one Rocketbox person: cheek and back of the hand filling the picture, half body, whole body; light from the side; neutral, smiling, frowning; an ear against the sun. Before and after each step. Pores must keep their size in millimetres on face and hand, and nothing may shimmer when the camera moves away.
-- **Needs:** `real-actor` ported to TSL. Share the shadow access with `hair-light`.
+- **Needs:** `real-actor` ported to TSL. Share the shadow access with `hair-light`. Step 0 needs neither and can start now.
+
+**The bare-skin mask.** A Rocketbox body has one material for clothes and bare skin together. `isSkinMesh` in `skin.ts` therefore refuses it, and only the head gets skin. Without a mask the new skin would never reach a hand.
+
+- **Where it comes from, most likely:** two signs together, worked out once from the untouched model. First, the bones: triangles that follow the hand, finger, neck, forearm, lower leg and foot bones may be bare. Second, the colour: of those, keep what matches the skin colour of the same person's face in the original picture. `isSkin` and `onHand` in `characters.ts` already do this by hand for a few bodies, which shows that it can work. Do it before `recolorAtlas` paints the clothes.
+- **What is stored:** one black and white picture in the layout of the body picture, with a soft edge of a few pixels, beside the prepared person.
+- **Check by eye:** draw the mask as one flat bright colour on the person, front, back and both hands close. Look at cuffs, collar, rings and watch. Then look at the finished skin in half body and hand close-up.
+- **When it fails** (gloves, skin-coloured clothes, tattoos, very dark or painted pictures): first correct the picture by hand and store that. If that does not work either, store an empty mask and note it in `cast.json`. That body then keeps today's look, weave included; its head still gets the new skin, and it is not used for close shots of hands. **When in doubt, leave a spot out:** pores on a shirt are worse than a plain wrist.
 
 ### 4. hair-light: hair that shades itself and the face
 
 - **Gain:** believable people in close shots. Hair gets a dark inside and a soft shadow on forehead, neck and collar. Now every root is equally dark, whatever lies above it.
-- **Who gains:** only people whose hair is made of strands (`growStrandHair`, `hairCardsToStrands`). Hair made of cards, which most Rocketbox and MPFB people have, stays as it is unless it is turned into strands first.
+- **Who gains:** only people whose hair is made of strands (`growStrandHair`, `hairCardsToStrands`). Hair made of cards, which most Rocketbox and MPFB people have, stays as it is unless it is turned into strands first. **One trial could change that:** the grid only needs points with some hair at them, so it can also be filled from the cards at rest, and the card material can read it. Try it on one Rocketbox head after the first step. If it looks right, most of our people gain.
 - **Source:** humanoit `31ebd492`. Light: `src/hair-studio/locks/optics.js` (`densityGrid`), `strand-light.js`, `strand-detail.js`, `strand-shadow.js`, `curves.js` (only the strand layout). Cuts: `short-cuts.js`, `src/portrait/scalp.js` (`hairline`), `src/portrait/surface.js` (`smooth`, `random`).
 - **Target:** new `packages/real-actor/src/hair-light.ts`; changes in `fur.ts`, `skin.ts`, `strand-hair.ts`; tests beside the fur tests.
 - **How it stays a function of time:** see "The hair grid" below.
@@ -145,7 +154,56 @@ Four long tables stand on their own: [nanolize: cards, programs, branches](refs-
 - **Compare:** same recipe, same model, before and after. This needs a computer with `ba`, so not this one. A dry run must list no path outside the repository except the program itself and its own settings.
 - **Needs:** the port of `scripts`. It should not port the JavaScript recipes to something else first.
 
-### 7. effects-lessons: frost, and better fire and lightning
+### 7. baku-sims: smoke and liquid worked out before the film
+
+- **Gain:** smoke that curls round things, and liquid that splashes, clings and runs down a wall. Our own fire, smoke and splashes are formulas; they do not react to the set.
+- **Separate from `baku-ready`**, which only makes setup safe. This one adds something to films.
+- **Source:** Baku v0.7.5, run as a program on the owner's own computer: `ba fluid solve`, `ba.cloth.solve`, `ba.softbody.solve`. The guide is `.claude/skills/baku/SKILL.md`, lines 115 to 170.
+
+| Part | What Baku gives | Verdict |
+| --- | --- | --- |
+| Smoke and fire | One `.vdb` file per frame, with `density`, `temperature`, `flame` and, unless switched off, `velocity` | **take, first.** `packages/film-stage/src/vdb.ts` already plays such files |
+| Liquids: water, blood, slime, honey, oil, milk and more, with foam, spray and mixing | One mesh per frame, `.bfluid`, `.ply` or `.obj` | **take, second, one liquid only.** The number of points changes in every frame, and nothing here can play that |
+| Wet walls, thin films, a puddle on a plate | A moving mesh cache of its own, `.ba_mseq` | **later**, after the first liquid is in a film |
+| Cloth | Moved points on a mesh that keeps its points | **later.** `bakeModalWindTrack` and `createWovenDrape` make cloth from time alone. Only when a film needs cloth that falls over something or folds heavily |
+| Soft bodies: flesh, foam, rubber, jelly | The same kind of result as cloth | **later**, by the same road as cloth |
+| Rigid bodies | Moved objects | **have**: `film-physics` |
+
+**Can `vdb.ts` take Baku's files? Yes, by reading both programs; not tried.** Baku's writer (`crates/ba-fluid-gpu/src/vdb_writer.rs`) is the same in v0.7.5 and in the development commit. The reader is `three-vdb-loader` 0.7.0.
+
+| Question | Answer |
+| --- | --- |
+| File version and compression | Fits. Version 224; empty cells are left out and there is no other compression. The loader reads both |
+| Precision | Fits. Baku writes 32-bit numbers, we keep 16-bit ones. The hottest value, 8,000 kelvin, is far below their limit |
+| Size and place | Fits. The loader knows the kind of transform Baku writes |
+| Grid names | `density` is found. For fire our code picks **`temperature`** before `flame`, and multiplies brightness by it. That is a number in the thousands, so fire would be far too bright. Ask for `flame` (0 to 4) with `emissionGrid` |
+| Up direction | Baku's up is Z, ours is Y, and nothing turns it. Turn the parent object, **and** repair the sky light in the shader, which takes the box's own Y for up |
+| Box of the whole take | Without `bbox` in the list file, the loader reads every frame before it shows the first. Baku writes the box of each frame, uncompressed, at the head of each grid (`file_bbox_min`, `file_bbox_max`), so the script that prepares a take can write the joint box |
+| Speed grid | We do not use it. Set `include_velocity: false`, or name only the grids we want |
+
+**One fault in our player, with any sequence:** in 16-bit mode the loader widens the range of values with each frame it has shown, and `vdb.ts` colours fire by that range. The same frame can therefore look different when frames are drawn in another order. Fix it in the port: take the range from the list file, for the whole take.
+
+**First step, smoke.** Port `vdb.ts` to TSL with the three repairs above (grid and range for fire, up direction, box). Thickness is counted per box and not per metre, so a bigger take looks thinner; count it in metres. A script then takes a folder of `.vdb` files and writes the list file. In v0.7.5 `ba fluid solve --scene smoke_plume` and `--scene fireball` write `.vdb` without any script. Smoke round our own set needs a short script in Baku's language, and that language changes with the next release.
+
+**Second step, one liquid.** How changing meshes reach a film, decided:
+
+1. A script in this repository reads `.bfluid` once, when the asset is prepared, and writes our own take: a list file and one small file per frame. `.bfluid` is the right input because it alone also holds spray. Its layout is short and written down in `crates/ba-fluid-gpu/src/export.rs`: points, normals, speeds, triangles, spray. It has a version number, 1; refuse any other. Write the reader from that description and copy no code.
+2. A new player picks the frame by its number, `at(t)`, and waits for it before drawing, `seekAsync(t)`, the way `vdb.ts` does. It never needs the frame before. Between two frames each point moves on by its own speed, which gives motion blur.
+3. Spray is drawn as many copies of one drop.
+4. The liquid gets our own water or blood material. Baku's look works only in Blender.
+
+Not chosen: one GLB with all frames, because its shapes must share the same points; reading `.bfluid` while the film plays, because a film would then depend on another program's file format.
+
+**Weight to expect:** a surface of 100,000 points and 200,000 triangles is about 6 MB per frame in `.bfluid`, so four seconds at 24 frames are about 580 MB. This is calculated, not measured. The player must keep only a few frames in memory, and the prepared files must be packed smaller. Measure one take before making a second.
+
+- **Target:** `packages/film-stage/src/vdb.ts`; a new `packages/film-stage/src/mesh-sequence.ts`; `scripts/baku.ts` for preparing a take; `skill-data/core/references/baku.md`, where line 15 is all we say about simulation today.
+- **Replaces:** nothing. `createVolumetricFire` and `createWaterSplashes` stay for everything that needs no simulation.
+- **Licence:** Baku is GPL-3.0-or-later. Run it as a program and never link it; the files it makes are the owner's.
+- **Limits:** it needs Baku on the owner's own computer. Its makers do not certify graphics drivers on Windows, the size on disk is not known, and it must not run beside a render. **On this computer only the player can be built and tested**, with sample files: small smoke files with Baku's grid names, made with `writeVDB` of `three-vdb-loader` (`compression: 'none'`), and small `.bfluid` files written from the described layout. Whether a real Baku file plays is known only after the owner's first run.
+- **Compare:** `smoke_plume` beside our own smoke, same camera and light. Then one splash beside `createWaterSplashes`. Draw the frames forwards and in shuffled order: they must be identical.
+- **Needs:** `film-stage` ported, `baku-ready` first, and one short run by the owner.
+
+### 8. effects-lessons: frost, and better fire and lightning
 
 - **Gain:** frost that grows over a window, which we do not have, and known faults to check in our fire and lightning.
 - **Source:** MengTo `e822e1e0`, `agent-skills/game-combat/`: `ice-frost-skill-vfx/assets/frost-growth.mjs` (213 lines), and the texts of `fire-smoke-skill-vfx` and `lightning-energy-skill-vfx`.
@@ -156,7 +214,7 @@ Four long tables stand on their own: [nanolize: cards, programs, branches](refs-
 - **Compare:** our fire and lightning now against the list in [the MengTo table](refs-tools-mengto.md), one change at a time.
 - **Needs:** the ported materials. **Doubt:** frost serves few films. Do the fire and lightning checks during their port and frost when somebody asks.
 
-### 8. studio-motion: a checklist, not a build
+### 9. studio-motion: a checklist, not a build
 
 Give the six timing rules in `reference-repos/Jakubantalik__transitions.dev.md` to the agent polishing Blood Studio. Use Blood's own springs. No separate category is needed.
 
@@ -179,7 +237,7 @@ That survey judges these and writes their `upstream.json` entries. The verdicts 
 | Iris and eye veins drawn from a seed | humanoit `iris-fibres.js`, `sclera.js` | `eyes.ts` has veins and a good iris effect on the model's own picture. Only if that picture is soft in an extreme close shot |
 | Finding soft or repeating textures by measuring | nanolize `texels.py`, `texturecheck.py` | Only if they keep slipping through review |
 | Small corrections of a hand near its goal | nanolize `closeup/perform.py` | `film-kit` has most of this. Compare on one grip |
-| Veins on hands | humanoit `src/extremities/hand-veins.js` | We have none. It needs a map of the hand drawn for each body. Only for very close hands |
+| Veins, pale knuckles and tendons on hands | humanoit `src/extremities/hand-veins.js`, `hand-detail.js` | We have none. They need a map of the hand drawn for each body. Only for very close hands, and after the bare-skin mask |
 | Faces copied from a filmed performance | humanoit `src/motion/face-performance.js` | We have nothing like it. It turns face landmarks from a video into movement, and needs MediaPipe and a model. Only if a film wants it |
 | Numbers that tell a render from photographs | nanolize `kit/photostats.py` | Its own notes say most render frames get no remark, and it needs about 20 fitting photographs per film |
 | Ice with light traced through it | MengTo `frost-energy.mjs`, `tide-crystal.mjs` | Few films need ice. Build it when a film asks |
@@ -201,6 +259,7 @@ No complete new skill is worth adding. Every skill has its verdict in the MengTo
 - **Coverage:** a script compared the first and second folder level of all nine repositories with the documents. 627 folders, none without a verdict now. In the version before, 374 of these names appeared nowhere. Most were inside a folder judged as a whole, but some were real gaps: Humanoit's skin, body and clothing folders, 11 nanolize texts, nanolize's judge folder, and the 13 restyled scenes in shader-skills. Folders below the second level are covered only where a table says so.
 - All 24 nanolize cards, 11 more texts like them, and the 140 MengTo skills in the six named groups were read (of two texts only the opening). A script checked that every program in nanolize's `kit/`, every file in Humanoit's `skin`, `precision`, `dynamics` and `clothing`, and every MengTo skill of the six groups has a row.
 - Epic's MetaHuman page was read on 25 December 2026.
+- Baku's writer for smoke files, its liquid file format and its command line were read at v0.7.5 and compared with `vdb.ts` and the source of `three-vdb-loader` 0.7.0.
 - `diff` shows our Baku skill equals v0.7.5, and our shader skill equals upstream `b57fd2695` plus our edits.
 - The WGSL porter was built in a scratch folder and run on 106 studies: 105 rewritten after a header change, 96 compiled in Chrome's WebGPU.
 - Humanoit's three free skin maps, Meta's body picture, Rocketbox's and MPFB's sample pictures, and both knit patterns were looked at: `E:\mc-webgpu\scratch\refs\tools\look`.
@@ -208,6 +267,8 @@ No complete new skill is worth adding. Every skill has its verdict in the MengTo
 
 **What does not work or was not done**
 
+- **No smoke or liquid file from Baku was played.** There is none on this computer. The answer that `vdb.ts` can read them comes from reading.
+- The bare-skin mask is a plan. It was not tried on any body.
 - No downloaded program was run: Baku, bob, Sheet and Humanoit are judged from source, documents and their own pictures.
 - The ported studies were compiled but not drawn. The job waited in the graphics card queue behind other agents.
 - Our people were compared through the libraries' sample pictures, not through a new render.

@@ -21,7 +21,7 @@ Paths are under `nano-code2video/harness/`. Apache-2.0. The verdict for every ca
 | `kit/people/CARD.md`, `kit/closeup/README.md` | How much feet may slide in a bend; how far finger joints go | `packages/real-actor/src/crowd.ts`, `natural-hands.ts` |
 | `kit/graphic/CARD.md`, `kit/graphic/facts.py` | Add a graphic only where it explains; check its numbers against a list of facts | `film.md`, `rewrite-script` |
 | `judge/TELLS.md`, `LINEUP.md`, `COLDREAD.md`, `close/` | Ways to look: beside three photographs, among four pictures, and retold by somebody new to it | `qa-workflow.md`, `review.md` |
-| `roles/READINGS.md`, `roles/DP.md` | Two lines: clocks do not run backwards over a cut; the camera's height has a reason | `film.md`, `camera.md` |
+| `roles/READINGS.md`, `DP.md`, `MOTION.md`, `SHOT.md` | Four lines: clocks do not run backwards over a cut; the camera's height has a reason; air, light, machines and distance move with loop lengths that never line up; a long take needs something new every four to five seconds | `film.md`, `camera.md` |
 | `docs/PHOTO.md`, `docs/LIMITATIONS.md` | A judge must first tell known photographs from known renders. One picture against one picture proves little: the same brief run twice was preferred 85:15, 5:95 and 78:22 | `.claude/skills/compare-video/references/qa-workflow.md` |
 | `kit/camlike.py`, `kit/cards/camlike.md` | Pictures that look filmed by a phone, news crew, action camera, dash camera or security camera | new `packages/film-stage/src/small-camera.ts`, with `post.ts` and `post-meta.ts` |
 | `kit/tremble.py`, its test only | Finds camera shake that repeats like a machine | `packages/film-kit` tests |
@@ -54,7 +54,7 @@ A late exposure depends on earlier frames. To keep each frame a function of time
 
 ## Evidence
 
-Read commit `1eabee60`: README, all 24 cards and the 11 further texts (of the two `operate` guides only the opening), the photograph document and parts of the limitations, four judge texts and three role texts, the camera program, and `tremble.py`, `cammount.py`, `wet.py`, `photostats.py`, `animatic/measure.py` and `closeup/perform.py`. The other programs were judged from their own description. The film branches: README files, file lists and four files. Only the shake test was run, on our nine recorded shakes: eight pass, `BIKE_ON_GRAVEL_2D` just misses. No finished film was watched. Its own document says reviewers took none of 126 frames for a photograph at first sight.
+Read commit `1eabee60`: README, all 24 cards and the 11 further texts (of the two `operate` guides only the opening), the photograph document and parts of the limitations, four judge texts and three role texts, and parts of two more, the camera program, and `tremble.py`, `cammount.py`, `wet.py`, `photostats.py`, `animatic/measure.py` and `closeup/perform.py`. The other programs were judged from their own description. The film branches: README files, file lists and four files. Only the shake test was run, on our nine recorded shakes: eight pass, `BIKE_ON_GRAVEL_2D` just misses. No finished film was watched. Its own document says reviewers took none of 126 frames for a photograph at first sight.
 
 ## Following upstream
 

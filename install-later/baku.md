@@ -4,7 +4,14 @@
 
 **What it does:** the command `ba` runs Blender 5.3 without a window. **Who uses it:** the AI. You see the models, maps and pictures it makes.
 
-**Why it helps:** it cleans downloaded models, bakes light into textures, removes light from scanned textures, simulates cloth and breakage, and draws a reference picture to compare lighting with. `scripts/baku.ts` has four ready recipes.
+**Why it helps:** it cleans downloaded models, bakes light into textures, removes light from scanned textures, simulates, and draws a reference picture to compare lighting with. `scripts/baku.ts` has four ready recipes.
+
+**What it can simulate:** smoke and fire; liquids such as water, blood, honey, slime and milk, with foam and spray; cloth; soft things such as flesh, foam and jelly; things that break.
+
+- **None of the smoke or liquid can be used in a film yet.** The category `baku-sims` of the survey builds that: smoke first, then one liquid. Installing Baku before that is still useful for models and light.
+- That work needs your help once: a short simulation on your computer, because Baku is not on the one where the code is written.
+- Its makers do not promise that simulation works with every graphics driver on Windows. Try a small one first.
+- Liquids are large. A detailed one can take several hundred megabytes for a few seconds; this is calculated, not measured.
 
 | | |
 | --- | --- |

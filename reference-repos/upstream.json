@@ -294,7 +294,8 @@
       "nano-code2video/harness/kit/cards/sim.md",
       "nano-code2video/harness/kit/flora/CARD_under.md",
       "nano-code2video/harness/kit/graphic/CARD.md",
-      "nano-code2video/harness/roles/READINGS.md"
+      "nano-code2video/harness/roles/READINGS.md",
+      "nano-code2video/harness/roles/MOTION.md"
     ],
     "ourPaths": [
       "skill-data/core/references/film.md"
@@ -420,7 +421,8 @@
     "release": "0.1.0",
     "upstreamPaths": [
       "nano-code2video/harness/kit/animatic/measure.py",
-      "nano-code2video/harness/roles/DP.md"
+      "nano-code2video/harness/roles/DP.md",
+      "nano-code2video/harness/roles/SHOT.md"
     ],
     "ourPaths": [
       "skill-data/core/references/camera.md"
@@ -478,6 +480,39 @@
     "kind": "copied",
     "status": "in-repo",
     "note": "Keep our LICENSE file."
+  },
+  {
+    "repository": "https://github.com/anomalyco/baku",
+    "branch": "dev",
+    "commit": "96647733b5438ff77f45c22152ed730d3c9187bf",
+    "commitDate": "2026-12-18",
+    "release": "v0.7.5",
+    "upstreamPaths": [
+      "crates/ba-fluid-gpu/src/vdb_writer.rs"
+    ],
+    "ourPaths": [
+      "packages/film-stage/src/vdb.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "File format only: play the smoke files that Baku writes. GPL, copy no code."
+  },
+  {
+    "repository": "https://github.com/anomalyco/baku",
+    "branch": "dev",
+    "commit": "96647733b5438ff77f45c22152ed730d3c9187bf",
+    "commitDate": "2026-12-18",
+    "release": "v0.7.5",
+    "upstreamPaths": [
+      "crates/ba-fluid-gpu/src/export.rs"
+    ],
+    "ourPaths": [
+      "scripts/baku.ts",
+      "packages/film-stage/src/mesh-sequence.ts"
+    ],
+    "kind": "idea",
+    "status": "proposed",
+    "note": "File format only: .bfluid version 1. GPL, copy no code."
   },
   {
     "repository": "https://github.com/anomalyco/baku",

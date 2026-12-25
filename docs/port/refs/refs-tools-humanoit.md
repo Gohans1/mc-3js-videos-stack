@@ -13,6 +13,7 @@ azakhary/humanoit at commit `31ebd492d41543327421d4ff33850549b15a675b`. The lice
 | `motion.js`, `motion-glsl.js` | Creases that come and go with the expression: forehead, frown, beside and under the eyes, cheek fold, nose, mouth. Made from formulas; the weights come from the current pose only | **take, third** | We have none. Our faces move while the skin stays smooth |
 | `diffusion.js`: `RE_Direct_Dermal` | Light through ears, nostrils and fingers, using a stored thickness in millimetres | **take, fourth** | `raSkinBackTranslucency` guesses thinness from curvature, so a sharp but thick edge glows too |
 | `diffusion.js`: `integrateProfile`, `diffusionMap` | Table of soft skin shading; a second oily highlight | **have** | `bakePreIntegratedSkinLUT` and the oil layer in `skin.ts` |
+| `diffusion.js`: `skinFuzzWeight`, `fuzzGLSL` | Pale face hair: a weak bright edge where skin turns away from the viewer, stronger on the lit side. Part of it steps back where real hairs are drawn | **take with the relief tile**, only the bright edge, and weak | We have none on people. One scene, `applyBossHeadSheen`, does something similar with Three.js's own sheen |
 | `body-variation.js` | Slow colour differences over the body, from a seed. Not on the face | **doubtful**, try it if bare skin looks flat | Ours has one melanin and one flush value for the whole person |
 | `micro.js` | Fades detail smaller than a pixel and makes the surface rougher in exchange. Uses Meta's studio map (Apache-2.0) | **idea only** | Ours fades the pores but does not give the loss back as roughness, so distant skin gets too smooth. Use it with the relief tile |
 | `spectrum.js` | Skin tone from measured blood and melanin | **leave** | `melanin` and `flush` do the job |
@@ -80,9 +81,9 @@ The rest of `src/portrait/` (79 files): the hair and beard files judged in `../.
 | Folder | What it is | Verdict |
 | --- | --- | --- |
 | `hair-studio` (132) | Strand hair | **take parts**, category `hair-light`. Its growing, cutting, card, game and preview code: leave |
-| `extremities` (92) | Hands, nails, veins, feet, lower legs | `hand-veins.js` doubtful, `finger-nail-plate.js` and `finger-nails.js` leave, the rest leave: all drawn on its own hand and foot |
+| `extremities` (92) | Hands, nails, veins, feet, lower legs | `hand-veins.js` doubtful. `hand-detail.js` **doubtful** too: pale knuckle tops, warm joints, tendons that rise when the fingers stretch. We have none, but it is tied to points of its own hand. `finger-nail-plate.js` and `finger-nails.js` leave, the rest leave: all drawn on its own hand and foot |
 | `head` (63) | Shaping the head, jaw, teeth, tissue under the skin | **leave**, tied to its head |
-| `motion` (47) | Playback, retargeting, seated clips | `face-performance.js` doubtful, the rest **leave**: `retarget.ts` |
+| `motion` (47) | Playback, retargeting, seated clips, recorded speech | `face-performance.js` doubtful. `voice.js` **leave**: with `scripts/speech` and `services/speech.mjs` it turns a recording into face movement and blinks, which is more than the mouth shapes of our `voice:lips`. But the models are Epic's, and `docs/companion.md` says the file `face.bin` it needs is not supplied. The rest **leave**: `retarget.ts` |
 | `studio` (55) | The view: lamps, floor, picture finish, export of maps | **leave.** `key-disk.js` and `softbox.js` soften the shadow of a lamp by its size; the port of the lights decides that for us |
 | `app` (276) | The editor's windows. `app/nixie` has its own MIT notice | **leave** |
 | `character` (51) | Runs the packed MetaHuman character | **leave**, Epic's data |
@@ -99,11 +100,12 @@ The rest of `src/portrait/` (79 files): the hair and beard files judged in `../.
 
 | Part | Needs | Do we have it? |
 | --- | --- | --- |
+| All skin on Rocketbox bodies | **A bare-skin mask**: a picture that says where hands, neck, arms and legs are bare, because clothes and skin share one material. Also keeps the fabric weave off bare hands | No. New, made from bones and skin colour when a person is prepared, stored with the person. How to check it and what to do where it fails: category `skin` in `refs-tools.md`. MPFB needs none |
 | Relief tile | The position of each point in the rest pose, in metres | The mesh has it before bones and expressions move it. It has to be passed on as its own value, and scaled for models whose file is in centimetres |
 | Red shadow edge | The shadow map and matrix of the light being shaded | From the port of lights and shadows |
 | Creases | **Face coordinates**: for each kind of head, the middle of the face, the eyes, the mouth corners and the chin in the rest pose, so that upstream's drawing in millimetres can be stretched over it. One set for MPFB and one for Rocketbox, checked on a few people | No. New, small table |
 | | Names: upstream's `browRaiseIn`, `browDown`, `eyeSquintInner`, `mouthCornerPull`, `noseWrinkle`, `mouthLipsPurse`, `mouthCornerDepress`, `jawOpen` | We use the names `browInnerUp`, `browDown`, `eyeSquint`, `mouthSmile`, `noseSneer`, `mouthPucker`, `mouthFrown`, `jawOpen`, so this is a short list |
 | Lips | The same face coordinates, for the lip edge | No |
-| Light through ears | **A thickness for each point**, measured once: send a line inwards through the resting mesh and store the distance, up to 32 mm. Upstream ships only the finished file for its own two bodies | No. New bake, made when a person is prepared, stored with the model |
+| Light through ears | **A thickness for each point**, measured once: send a line inwards through the resting mesh and store the distance, up to 32 mm. Upstream ships only the finished file for its own two bodies | No. New bake, made when a person is prepared, stored with the model. Baku's `ba bake.maps` can make a thickness map too, if Baku is installed |
 
 All of these are fixed at rest, or depend only on the pose at the frame's time. No frame needs an earlier one.

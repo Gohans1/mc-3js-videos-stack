@@ -44,14 +44,15 @@ Commit `31ebd492`, 123 folders. Details: [refs-tools-humanoit.md](refs-tools-hum
 | `src/hair-studio` | **take parts** | Category `hair-light` |
 | `src/portrait` | **take parts** | Lip relief, hairline, hair roots; iris and eye veins doubtful |
 | `src/clothing` | **take one** | `shader-wool.js`; two files never, the rest leave |
-| `src/extremities`, `src/motion` | **doubtful** | One file each: hand veins; face movement from video |
+| `src/extremities`, `src/motion` | **doubtful** | Hand veins, pale knuckles and tendons; face movement from video. Speech to face movement: leave, Epic's models |
 | `src/dynamics` | **idea only** | Finger pads, soles, carried load |
 | `src/body`, `src/head`, `src/lips`, `src/precision`, `src/studio` | **leave** | Reasons in the table |
 | `src/app`, `src/assembly`, `src/automation`, `src/character`, `src/conform`, `src/content`, `src/dna`, `src/epic`, `src/math`, `src/platform`, `src/posing`, `src/presets`, `src/rig`, `src/skirt`, `src/state`, `src/survey`, `src/wardrobe`, `src/wizard` | **leave** | Editor, Epic's data, or tied to its own body |
 | `public` with `body`, `hair-bust`, `hair-solver`, `licenses`, `studio`, `thumbs`, `wizard` | **leave** | Packed data: `body` Meta's body (Apache-2.0), `hair-solver` AnyHair (Apache-2.0) with a noncommercial model beside it, `hair-bust`, `studio` maps, `thumbs` not free, `wizard`; `licenses` was read |
 | `community` with `accessories`, `characters`, `feet`, `hands` | **leave** | Presets by users for its own characters |
-| `companion` with `macos`, `windows`; `deploy`; `mcp`; `services` with `character-body`, `character-dna`, `character-head`, `character-maps`, `character-rig`, `character-tools`, `character`, `hair-python` | **leave** | The helper program, its services, its MCP server and the website's setup |
-| `scripts` with `body`, `character-runtime`, `cloth-bake`, `clothing-cards`, `conform`, `eyes`, `face-proof`, `fit`, `hair-studio`, `head`, `lip-scan`, `portrait`, `posing`, `precision`, `qa`, `rig`, `skin`, `skirt`, `speech`, `wardrobe` | **leave** | Tools that prepare its own data. `scripts/skin` and `scripts/eyes` only take test pictures; there is no thickness bake we could use |
+| `companion` with `macos`, `windows`; `deploy`; `mcp`; `services` with `character-body`, `character-dna`, `character-head`, `character-maps`, `character-rig`, `character-tools`, `character`, `hair-python` | **leave** | The helper program, its services (among them `speech.mjs`, see `scripts/speech`), its MCP server and the website's setup |
+| `scripts/speech` | **leave** | Turns recorded speech into face movement and blinks. The models are Epic's and the file `face.bin` it needs is not supplied |
+| `scripts` with `body`, `character-runtime`, `cloth-bake`, `clothing-cards`, `conform`, `eyes`, `face-proof`, `fit`, `hair-studio`, `head`, `lip-scan`, `portrait`, `posing`, `precision`, `qa`, `rig`, `skin`, `skirt`, `wardrobe` | **leave** | Tools that prepare its own data. `scripts/skin` and `scripts/eyes` only take test pictures; there is no thickness bake we could use |
 | `skills` with `humanoit-anime`, `humanoit-body`, `humanoit-clothing`, `humanoit-face`, `humanoit-feet`, `humanoit-fitting`, `humanoit-hair`, `humanoit-hands`, `humanoit-smoothing`, `humanoit-stylization`, `humanoit-tripo`, `humanoit-wizard` | **leave** | Twelve guides that need the editor |
 | `docs` with `images` | **leave** | Guides of the program; the ones on licence, use, hair, Companion and MCP were read |
 | `tests` with `app`, `body`, `character-runtime`, `clothing`, `companion`, `conform`, `dna`, `dynamics`, `epic`, `extremities`, `fixtures`, `hair-studio`, `head`, `lips`, `motion`, `platform`, `portrait`, `posing`, `rig`, `skirt`, `state`, `studio`, `survey`, `wardrobe`, `wizard` | **leave** | Tests of the parts above. Bring over the matching test when a part is taken |
@@ -94,7 +95,9 @@ Commit `6c7a8b8b`, 75 folders. Details: [anomalyco__baku.md](../../../reference-
 | Folder | Verdict | Why |
 | --- | --- | --- |
 | `.opencode` with `skills` | **have** | Our copied skill, v0.7.5. The other skills in it: leave |
-| `crates` with `ba-anim`, `ba-bake-gpu`, `ba-bench`, `ba-bl-ops`, `ba-blend`, `ba-chaos`, `ba-cli`, `ba-cloth-gpu`, `ba-commands`, `ba-core`, `ba-daemon`, `ba-edit`, `ba-eval-gpu`, `ba-ext`, `ba-farm`, `ba-ffi`, `ba-fluid-gpu`, `ba-frames`, `ba-geonodes-gpu`, `ba-hair-gpu`, `ba-imaging`, `ba-mcp`, `ba-protocol`, `ba-remesh-gpu`, `ba-remote-edit`, `ba-rigid-gpu`, `ba-scene-graph`, `ba-shape`, `ba-snow-gpu`, `ba-spec`, `ba-supervisor`, `ba-test-support`, `ba-ui-rpc`, `ufbx-write` | **leave** | The program's source, 34 parts, GPL. We run `ba` and never link it. Judged by name |
+| `crates/ba-fluid-gpu` | **use through the program** | Smoke and liquids, category `baku-sims`. Only its file formats are read, no code is copied |
+| `crates/ba-cloth-gpu` | **later, through the program** | Cloth and soft bodies, category `baku-sims` |
+| `crates` with `ba-anim`, `ba-bake-gpu`, `ba-bench`, `ba-bl-ops`, `ba-blend`, `ba-chaos`, `ba-cli`, `ba-commands`, `ba-core`, `ba-daemon`, `ba-edit`, `ba-eval-gpu`, `ba-ext`, `ba-farm`, `ba-ffi`, `ba-frames`, `ba-geonodes-gpu`, `ba-hair-gpu`, `ba-imaging`, `ba-mcp`, `ba-protocol`, `ba-remesh-gpu`, `ba-remote-edit`, `ba-rigid-gpu`, `ba-scene-graph`, `ba-shape`, `ba-snow-gpu`, `ba-spec`, `ba-supervisor`, `ba-test-support`, `ba-ui-rpc`, `ufbx-write` | **leave** | The rest of the program's source, GPL. We run `ba` and never link it. Judged by name |
 | `bindings` with `blood` | **leave** | Its Blood link. Linking brings the GPL with it |
 | `.cargo`; `native` with `ba-cycles-worker`; `patches`; `third_party` with `iroh-blobs-0.105.0`; `tools` with `bvh`, `fbx`, `gltf` | **leave** | Parts for building the program and reading model files. Judged by name |
 | `changelog`; `docs` | **leave** | Release notes, to read before each update, and a guide to its cloud farm |
