@@ -28,6 +28,10 @@ export const ALTERATIONS = {
   "JSON spacing": onPath("/api/film.json", (r) => { r.body = Buffer.from(JSON.stringify(JSON.parse(r.body), null, 1)); }),
   "one byte of a file": onPath("/img/card.png", (r) => { r.body = Buffer.from(r.body); r.body[r.body.length - 1] ^= 1; }),
   "an error message": (r) => { if (r.status >= 400 && r.body.length) r.body = Buffer.from(r.body.toString().replace(/[a-z](?="?\}?$)/, "!")); },
+  "the Minecraft sounds missing": onPath("/api/sound", json((v) => ({ ...v, library: v.library?.filter((x) => x.kind !== "mc") }))),
+  "a mod pack's sound as the game's": onPath("/api/sound", json((v) => { for (const x of v.library ?? []) if (x.name === "mc-alexs-caves-spec-moth-idle") x.source = "minecraft"; return v; })),
+  "a Minecraft sound not suggested": onPath("/api/sound-kit/similar", (r) => { r.body = Buffer.from(r.body.toString("utf8").replaceAll("mc-ambient-cave", "sfx-ambient-cave")); }),
+  "one byte of a Minecraft sound": onPath("/api/sfx/mc-ambient-cave-1.ogg", (r) => { if (r.status === 200) { r.body = Buffer.from(r.body); r.body[r.body.length - 1] ^= 1; } }),
   "a time from the fixture": onPath("/api/notes", json((v) => { if (v[0]) v[0].at = v[0].at.replace("10:00", "10:01"); return v; })),
 };
 
@@ -40,7 +44,9 @@ const STREAMS = {
 const inPage = (kind, from, to) => (r) => {
   if (r.headers["content-type"]?.includes(kind) && r.body.includes(from)) r.body = Buffer.from(r.body.toString("utf8").replaceAll(from, to));
 };
+const PAGE = new Set(["a button's name", "three pixels in the layout", "Include Minecraft missing"]);
 Object.assign(ALTERATIONS, {
+  "Include Minecraft missing": inPage("javascript", "Include Minecraft (.ogg)", "Include sounds (.ogg)"),
   "a button's name": inPage("javascript", "Note overlays", "Note overlay"),
   "three pixels in the layout": (r) => {
     if (r.path === "/") r.body = Buffer.from(r.body.toString("utf8").replace("</head>", "<style>header,nav,main{padding-top:3px!important}</style></head>"));
@@ -59,7 +65,10 @@ net.createServer((client) => {
   client.on("data", (chunk) => {
     if (path === null) path = chunk.toString("latin1").split(" ")[1]?.split("?")[0];
     // The studio checks the port in Host, so it must see its own.
-    server.write(Buffer.from(chunk.toString("latin1").replaceAll(`:${listen}`, `:${target}`), "latin1"));
+    let text = chunk.toString("latin1").replaceAll(`:${listen}`, `:${target}`);
+    // A packed page can't be changed; no recording of a page holds the encoding of its files.
+    if (PAGE.has(name)) text = text.replace(/^accept-encoding:.*\r\n/im, "");
+    server.write(Buffer.from(text, "latin1"));
   });
   const parts = [];
   let streaming = false;

@@ -7,6 +7,7 @@ What Live Studio and Live Studio lite do, recorded from the original, and a play
 ```bash
 ( cd player && . ./env.sh && blood build -o player.exe )
 ( cd fixture/bin && . ../../player/env.sh && blood build -o netstat.exe && cp netstat.exe tailscale.exe )
+bash fixture/make-mc-sounds.sh            # the stand-ins for the Minecraft sounds, once
 bash play.sh replay                       # every scenario against the subject
 bash play.sh replay ui-lite-keys cli-notes
 bash play.sh replay -- --subject subjects/port.json
@@ -16,11 +17,13 @@ bash proof/run.sh                         # shows that small changes are noticed
 
 `play.sh` plays one scenario at a time and waits for 3 GB of free memory before each, or for the check that `SPEC_MAY_RUN` names. A full replay takes about two hours. Everything it starts runs at Idle priority.
 
+To make every recording, comparison, proof and timing in one go, with pauses while somebody uses the computer: `E:/mc-webgpu/scratch/live-studio-spec/run/run-all.ps1` (`-List` shows what is left).
+
 ## Test another implementation
 
-Copy `subjects/original.json`, change `root`, `film`, `ports`, `commands` and `env`, and set `"goldens": ["golden-without-minecraft"]`: the port has no Minecraft. Add `"not_compared": ["cli-help/skills-*/stdout"]`: those guides are `skill-data`'s text, which its own category rewrites. Nothing else knows the implementation.
+Copy `subjects/original.json`, change `root`, `film`, `ports`, `commands` and `env`, and set `"goldens": ["golden-without-minecraft"]`: the port has no Minecraft except its sounds (`docs/port/live-studio/out-of-scope.md`). Add `"not_compared": ["cli-help/skills-*/stdout"]`: those guides are `skill-data`'s text, which its own category rewrites. Nothing else knows the implementation.
 
-- The film, home, vault and shared stores are emptied and copied from `fixture/` before every scenario. **Never point a subject at a real film.**
+- The film, home, vault and shared stores are emptied and copied from `fixture/` before every scenario. **Never point a subject at a real film, nor at any folder under `films/`.**
 - `fixture/bin` stands in for `netstat` and `tailscale`, so a run neither lists nor touches this computer's other studios and routes.
 - Pictures are drawn in software: no scenario uses the graphics card or its queue.
 
@@ -30,9 +33,9 @@ Copy `subjects/original.json`, change `root`, `film`, `ports`, `commands` and `e
 | --- | --- |
 | `inventory/items.jsonl` | Everything the original shows: commands, flags, messages, routes, events, files, keys, labels. `inventory/extract.mjs <original>` writes it |
 | `inventory/not-covered.txt` | Items no recording shows yet. `player coverage` fails on a gap that is not listed here, and on a listed one that is covered |
-| `inventory/left-out.txt` | The items that only Minecraft films have: everything the extractor finds in the original and no longer finds after the removal |
+| `inventory/left-out.txt` | The items that only Minecraft films have: everything the extractor finds in the original and no longer finds after the removal. `inventory/left-out.mjs` writes it |
 | `scenarios/`, `golden/` | The steps, and what the original answered |
-| `golden-without-minecraft/` | What the original answers after the Minecraft removal, only for the scenarios where that differs. Recorded with `subjects/without-minecraft.json`, the same original with `docs/port/minecraft-removal.patch` of branch `t3/plan-minecraft-removal` applied |
+| `golden-without-minecraft/` | What the original answers after the Minecraft removal, only for the scenarios where that differs. Recorded with `subjects/without-minecraft.json`, the same original with `docs/port/minecraft-removal.patch` of branch `t3/plan-minecraft-removal` (`e4197641`) applied |
 | `normalise.json` | Every value that is allowed to vary, where, and why |
 | `ui/shots/` | Pictures of the original at the UI steps, for people |
 | `timing.json`, `timing/original.json` | What `player time` measures, and the original's numbers |

@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "runs": [
+    {
+      "id": "jev_spec00000001",
+      "cacheKey": "8150e319d44234e2ce524c48b4a2b7b80c487582",
+      "query": "cave",
+      "scope": {
+        "mode": "library",
+        "group": "mc",
+        "edition": "vanilla",
+        "label": "All Minecraft · Vanilla 26.3"
+      },
+      "scanMode": "full",
+      "limit": 30,
+      "createdAt": "2100-01-01T00:00:00.000Z",
+      "createdAtMs": 4102444800000,
+      "expiresAtMs": null,
+      "pinned": true,
+      "pinnedAt": "2100-01-01T00:00:00.000Z",
+      "stats": {
+        "totalInScope": 3,
+        "uniqueCandidates": 2,
+        "candidatesScanned": 2,
+        "apiCalls": 2,
+        "routeUsed": "OpenCode Zen free",
+        "modelUsed": "jev-1.13-free",
+        "reportedCostUsd": 0,
+        "inputTokens": 420,
+        "outputTokens": 40,
+        "durationMs": 1200
+      },
+      "results": [
+        {
+          "rank": 1,
+          "id": "mc-ambient-cave-1",
+          "title": "Ambient Cave 1",
+          "kind": "mc",
+          "category": "horror",
+          "source": "minecraft",
+          "seconds": 0.5,
+          "variantCount": 2,
+          "fit": 0.92,
+          "vote": 0.92,
+          "score": 92,
+          "tier": "high",
+          "family": "mc-ambient-cave"
+        },
+        {
+          "rank": 2,
+          "id": "mc-block-chest-open",
+          "title": "Block Chest Open",
+          "kind": "mc",
+          "category": "blocks",
+          "source": "minecraft",
+          "seconds": 0.2,
+          "variantCount": 1,
+          "fit": 0.12,
+          "vote": 0.12,
+          "score": 12,
+          "tier": "low"
+        }
+      ]
+    }
+  ]
+}

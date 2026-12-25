@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Plays scenarios one at a time and waits for free memory before each, so it can share the computer.
-# SPEC_MAY_RUN: a powershell file that exits 0 when a heavy command may start; without it, 3 GB must be free.
+# SPEC_MAY_RUN: a powershell file that exits 0 when a heavy command may start, 1 when somebody is at the computer (the run
+# ends) and anything else when it has to wait. Without it, 3 GB must be free.
 # usage: play.sh record|replay [scenario...] [-- player options]
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"; cd "$here"
@@ -14,7 +15,10 @@ while [ $# -gt 0 ]; do
 done
 [ ${#names[@]} -eq 0 ] && for f in scenarios/*.json; do names+=("$(basename "$f" .json)"); done
 may_run() {
-  if [ -n "${SPEC_MAY_RUN:-}" ]; then powershell -NoProfile -ExecutionPolicy Bypass -File "$SPEC_MAY_RUN" >/dev/null; return; fi
+  if [ -n "${SPEC_MAY_RUN:-}" ]; then powershell -NoProfile -ExecutionPolicy Bypass -File "$SPEC_MAY_RUN" >/dev/null; local code=$?
+    [ $code -eq 1 ] && { echo "stopped: somebody is at the computer"; exit 4; }
+    return $code
+  fi
   [ "$(free_mb)" -ge "${SPEC_MIN_FREE_MB:-3072}" ]
 }
 free_mb() { powershell -NoProfile -c "[int]((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory/1KB)" | tr -d '\r'; }

@@ -177,15 +177,9 @@ priv fn covered(e: Evidence, id: str) -> bool {
     }
 }
 
-/// `inventory/left-out.txt` names what the owner decided not to port: item ids or, after `file `, whole source files.
+/// `inventory/left-out.txt` holds the ids that the original no longer has after the Minecraft removal.
 priv fn left_out(lines: Vec<str>, item: Item) -> bool {
-    for i in 0..lines.len() {
-        let line = lines[i].trim().clone()
-        if line.is_empty() || line.starts_with("#") { continue }
-        if line.starts_with("file ") {
-            if item.where.starts_with("${line[5..line.len()]}:") { return true }
-        } else if line == item.id { return true }
-    }
+    for i in 0..lines.len() { if lines[i].trim() == item.id { return true } }
     false
 }
 

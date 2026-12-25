@@ -1,49 +1,75 @@
-# What the owner decided not to port: Minecraft. docs/port/live-studio/out-of-scope.md says what a user no longer sees.
-# `file ` names a whole source file of the original; any other line is one item of items.jsonl.
-file app/objects/ExpressionLibrary.tsx
-file app/objects/ExpressionPreview.tsx
-file app/objects/expression-library.ts
-file app/objects/placed-data.ts
-file render/asset-preview.ts
-file src/asset-preview-overlay.mjs
-file src/asset-preview-pure.mjs
-file src/asset-preview-spec.mjs
+# What the original has and no longer has after the Minecraft removal. The sounds are not among it.
+# Written by hand so far; inventory/left-out.mjs renews it once the changed copy of the original is installed.
+file:asset_preview.jpg
 file:picks.json
 file:placed.json
+file:player.glb
+file:steve.png
+gesture:full onKeyDown app/objects/ExpressionLibrary.tsx
+label:full Add face key at playhead
+label:full All categories
+label:full Close eyes
 label:full Couldn't list the film's blocks and mobs
-label:full Include Minecraft (.ogg)
+label:full Expression category
+label:full Expression intensity (%)
+label:full Expression preview
+label:full Expressions
+label:full Face actor
+label:full Intensity ramp
 label:full It needs a placed key file and makePlaced in its scene (bun run skills get core --ref contract).
 label:full Loading expressions
 label:full MOB
 label:full Mobs
+label:full No expressions
+label:full No matching expressions
+label:full Search expressions
+label:full Try another search or select All categories.
+label:full Uncategorized
 label:full drop a block, prop or mob on the picture
+label:full expressions and ramps
 label:full lens there. Flies like Minecraft: hold
+label:full preset
+label:full ramp
+label:full {} preview at {}% intensity{}
 message:--from applies to placed objects only; put "from" inside --props for {}
 message:--from cannot be combined with props.keys
 message:--from must be a finite non-negative number
 message:--kind for pick/unpick must be block or item (got {})
+message:--kind {} contradicts "{}"
+message:--limit must be an integer from 1 to {}, got {}
 message:--no-pick applies only to blocks
+message:--out must be a filename ending in .jpg or .png
+message:--out must be a simple filename inside renders/ ending in .jpg or .png (e.g. asset_preview.jpg), got {}
+message:--size must be a number in (0, 4], got {}
+message:--source must be a non-empty pack slug, jar, or source name
 message:--source {} matches multiple picks; choose one archive filename ({})
+message:Ambiguous asset ID {}: prefix with block: or item:, or pass --kind block|item
 message:Ambiguous block "{}" ({}); specify {}{}
+message:Ambiguous {} across packs ({}); pass --source <pack> to preview one
 message:Both block and item exist for {}:{}: prefix block: or item:
 message:Built-in gohans:{} is already bundled in mc-assets/pack and does not need picking
+message:Built-in {} is bundled in mc-assets/pack, not --source {}
 message:Cannot pick non-pack asset {}
+message:Cannot read pack/picks.json: {}
 message:Cannot remove the last keyframe of placed:{}; use bun run asset remove placed:{}
 message:Creates a new film folder in films/, installs it and, for the Minecraft template, links the vault.
 message:Downloads Minecraft entity assets from assets.mcasset.cloud into vault/mcasset/.
 message:Expected block:<ns>:<id> (got "{}")
 message:Expected block:<ns>:<id> or item:<ns>:<id> (got "{}")
+message:Invalid preview asset ID {}
+message:Invalid {} ID {}
 message:Items attach in src/scene.ts, not placed.json. Pick first: bun run asset pick item:<ns>:{} --film films/<name>
 message:Items attach in src/scene.ts, not placed.json. Pick it first: bun run asset pick {} --film films/<name>
 message:Mob "{}" has no clip "{}" (available: {})
 message:Mobs load automatically without picking: use bun run asset use {} --film films/<name>
 message:No keyframe near {} s heard ({} s scene) on placed:{}
 message:No placed object "{}" in {}
+message:No {} "{}:{}" found in --source {}
 message:Object "{}" has {} keyframes; pass --from <heard s> to edit or add a keyframe
 message:Placed object "{}" already exists
 message:Placed object "{}" already exists; use asset edit placed:{}
+message:Preview asset ID must be a string
 message:Props are not picked into picked.zip: use bun run asset use {} --film films/<name>
-message:Rebuilds local vault/mc-sound from Minecraft & resource packs.
 message:Unknown block "{}"{}
 message:Unknown built-in gohans block "{}"
 message:Unknown mob "{}"{}
@@ -51,12 +77,37 @@ message:Unknown placed control key(s): {} (allowed: {})
 message:Unsupported placed asset "{}" (expected block:<ns>:<id>, mob:<id>, or prop:global:<id>)
 message:Use bun run asset pick / unpick <id> instead of edit/remove on picks
 message:Vanilla "{}:minecraft:{}" does not need picking; pass --source <pack> only to pick a resource-pack override
+message:Vault packs folder not found ({}); run bun run setup before previewing --source {}
+message:asset preview --kind accepts block or item, got {}
+message:asset preview renders Minecraft blocks and items, not {}
 message:clip, rate, keyClip, and keyRate apply only to mob:<id> objects
+message:each preview item must be an object or block:/item: ID
+message:failed to stage vault asset
 message:keys must be a non-empty array of keyframes
+message:pack/picks.json entry {}: blocks must be an array
+message:pack/picks.json entry {}: expected a non-empty namespace
+message:pack/picks.json entry {}: invalid block ID
+message:pack/picks.json entry {}: invalid item ID
+message:pack/picks.json entry {}: items must be an array
+message:pack/picks.json entry {}: {}
+message:pack/picks.json has no picked {}; pass explicit block:/item: IDs or run bun run asset pick first
+message:pack/picks.json must be a JSON array
+message:pack/picks.json not found; pass explicit block:/item: IDs (e.g. bun run asset preview block:minecraft:oak_stairs --film ...) or pick assets first
 message:placed objects use keyframe time --from <heard s> (not --to)
 message:placed objects use keyframe time --from <heard s> (pass keys in asset edit after placing), not --to
+message:preview received empty asset IDs; pass valid block:/item: IDs or omit IDs
 message:properties applies only to block:<ns>:<id> objects
 message:props.keys replaces all keyframes and cannot be combined with single-key fields
 message:removeKey requires --from <heard s>
+message:too many preview items ({}); max is {}
 message:{} already uses {} for this film; unpick it with --source {} before selecting {}
+role:full heading
+toast:full Keyframe added to {} at {}
+toast:full Keyframe at {} deleted. Ctrl+Z to undo
+toast:full There's already an object called {}
+toast:full This film can't take objects yet: it needs a placed key file (bun run skills get core --ref contract)
 toast:full Unknown face. Pick one in Expressions, or use a custom/<name> from this film.
+toast:full {} added. Drag the arrows to move it
+toast:full {} deleted. Ctrl+Z to undo
+toast:full {} needs at least one keyframe. To take it out of the film, delete the object
+toast:full {}: {} from {}{}. Ctrl+Z to undo

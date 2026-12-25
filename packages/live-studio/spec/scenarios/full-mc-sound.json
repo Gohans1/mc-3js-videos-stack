@@ -1,0 +1,96 @@
+{
+  "name": "full-mc-sound",
+  "server": "full",
+  "about": "The Minecraft and mod-pack sounds: listing, playing, measuring, the kit, suggestions and Jev search. They stay in the port.",
+  "seed": [
+    {
+      "path": "src/timeline/audio.json",
+      "json": {
+        "narration": "narration",
+        "voice": true,
+        "voiceGain": 0,
+        "beds": [
+          {
+            "name": "hum",
+            "from": 0,
+            "to": 6,
+            "gain": -18,
+            "id": "bed-hum"
+          },
+          {
+            "name": "bgm-alexs-caves-spec-boss",
+            "from": 1,
+            "to": 3,
+            "gain": -20,
+            "id": "bed-boss"
+          }
+        ],
+        "sfx": [
+          {
+            "name": "tick",
+            "at": 1,
+            "gain": -6,
+            "id": "sfx-tick"
+          },
+          {
+            "name": "thud",
+            "at": 3,
+            "gain": -3,
+            "id": "sfx-thud"
+          },
+          {
+            "name": "mc-ambient-cave-1",
+            "at": 2,
+            "gain": -9,
+            "id": "sfx-cave"
+          }
+        ],
+        "lufs": -14,
+        "drive": 3
+      }
+    }
+  ],
+  "steps": [
+    {"id": "library", "request": {"path": "/api/sound?library=1"}},
+    {"id": "used", "request": {"path": "/api/sound?used=1"}},
+    {"id": "source-minecraft", "request": {"path": "/api/sound?library=1&source=minecraft"}},
+    {"id": "source-pack", "request": {"path": "/api/sound?library=1&source=alexs-caves"}},
+    {"id": "play-vanilla", "request": {"path": "/api/sfx/mc-ambient-cave-1.ogg"}},
+    {"id": "play-take-2", "request": {"path": "/api/sfx/mc-ambient-cave-2.ogg"}},
+    {"id": "play-modded", "request": {"path": "/api/sfx/mc-alexs-caves-spec-moth-idle.ogg"}},
+    {"id": "play-music", "request": {"path": "/api/sfx/bgm-alexs-caves-spec-boss.ogg"}},
+    {"id": "play-as-wav", "request": {"path": "/api/sfx/mc-block-chest-open.wav"}},
+    {"id": "play-range", "request": {"path": "/api/sfx/mc-ambient-cave-1.ogg", "headers": ["Range: bytes=0-63"]}},
+    {"id": "peaks-stored", "request": {"path": "/api/sfx/mc-block-chest-open/peaks"}},
+    {"id": "peaks-made", "request": {"path": "/api/sfx/mc-alexs-caves-spec-moth-idle/peaks"}},
+    {"id": "peaks-batch", "request": {"method": "POST", "path": "/api/sfx/peaks", "json": {"names": ["mc-ambient-cave-1", "mc-ambient-cave-2", "bgm-alexs-caves-spec-boss"]}}},
+    {"id": "process", "request": {"method": "POST", "path": "/api/sound/process", "json": {"name": "mc-ambient-cave-1"}}},
+    {"id": "beats", "request": {"method": "POST", "path": "/api/sound/beats", "json": {"name": "bgm-alexs-caves-spec-boss"}}},
+    {"id": "measure", "request": {"method": "POST", "path": "/api/sound/measure", "json": {"list": "sfx", "i": 2, "data": {"narration": "narration", "voice": true, "voiceGain": 0, "beds": [{"name": "hum", "from": 0, "to": 6, "gain": -18, "id": "bed-hum"}, {"name": "bgm-alexs-caves-spec-boss", "from": 1, "to": 3, "gain": -20, "id": "bed-boss"}], "sfx": [{"name": "tick", "at": 1, "gain": -6, "id": "sfx-tick"}, {"name": "thud", "at": 3, "gain": -3, "id": "sfx-thud"}, {"name": "mc-ambient-cave-1", "at": 2, "gain": -9, "id": "sfx-cave"}], "lufs": -14, "drive": 3}}}},
+    {"id": "mix", "request": {"path": "/api/mix.wav"}},
+    {"id": "kit-add", "request": {"method": "POST", "path": "/api/sound-kit/item", "json": {"id": "mc-block-chest-open", "category": "impact", "status": "core", "rating": 4, "tags": ["wood"], "note": "spec"}}},
+    {"id": "kit", "request": {"path": "/api/sound-kit"}},
+    {"id": "similar", "request": {"path": "/api/sound-kit/similar?name=mc-ambient-cave-1&limit=5"}},
+    {"id": "similar-to-film", "request": {"path": "/api/sound-kit/similar?name=hum&limit=10"}},
+    {"id": "similar-no-core", "request": {"path": "/api/sound-kit/similar?name=thud&excludeCore=1"}},
+    {"id": "recommend", "request": {"path": "/api/sound-kit/recommend?category=impact&q=chest"}},
+    {"id": "recommend-music", "request": {"path": "/api/sound-kit/recommend?category=bgm&q=boss"}},
+    {"id": "kit-ban", "request": {"method": "POST", "path": "/api/sound-kit/item", "json": {"id": "mc-alexs-caves-spec-moth-idle", "category": "impact", "status": "ban"}}},
+    {"id": "similar-banned", "request": {"path": "/api/sound-kit/similar?name=tick&limit=10"}},
+    {"id": "jev-history", "request": {"path": "/api/sound-jev/history"}},
+    {"id": "jev-all", "request": {"method": "POST", "path": "/api/sound-jev/estimate", "json": {"query": "cave", "scope": {"mode": "library", "label": "Spec", "group": "mc"}}}},
+    {"id": "jev-vanilla", "request": {"method": "POST", "path": "/api/sound-jev/estimate", "json": {"query": "cave", "scope": {"mode": "library", "label": "Spec", "group": "mc", "edition": "vanilla"}}}},
+    {"id": "jev-modded", "request": {"method": "POST", "path": "/api/sound-jev/estimate", "json": {"query": "cave", "scope": {"mode": "library", "label": "Spec", "group": "mc", "edition": "modded"}}}},
+    {"id": "jev-category", "request": {"method": "POST", "path": "/api/sound-jev/estimate", "json": {"query": "cave", "scope": {"mode": "library", "label": "Spec", "group": "mc", "leaf": "horror"}}}},
+    {"id": "jev-pack", "request": {"method": "POST", "path": "/api/sound-jev/estimate", "json": {"query": "cave", "scope": {"mode": "library", "label": "Spec", "group": "mc", "source": "alexs-caves"}}}},
+    {"id": "jev-music", "request": {"method": "POST", "path": "/api/sound-jev/estimate", "json": {"query": "boss", "scope": {"mode": "library", "label": "Spec", "group": "bgm"}}}},
+    {"id": "jev-kit", "request": {"method": "POST", "path": "/api/sound-jev/estimate", "json": {"query": "wood", "scope": {"mode": "kit", "kitTab": "core", "label": "Kit"}}}},
+    {"id": "jev-saved", "request": {"method": "POST", "path": "/api/sound-jev/run", "json": {"query": "cave", "scope": {"mode": "library", "label": "Spec", "group": "mc", "edition": "vanilla"}}}},
+    {"id": "jev-no-key", "request": {"method": "POST", "path": "/api/sound-jev/run", "json": {"query": "cave", "scope": {"mode": "library", "label": "Spec", "group": "mc", "edition": "modded"}}}},
+    {"id": "jev-unpin", "request": {"method": "PATCH", "path": "/api/sound-jev/history/jev_spec00000001", "json": {"pinned": false}}},
+    {"id": "jev-pin", "request": {"method": "PATCH", "path": "/api/sound-jev/history/jev_spec00000001", "json": {"pinned": true}}},
+    {"id": "jev-delete", "request": {"method": "DELETE", "path": "/api/sound-jev/history/jev_spec00000001"}},
+    {"id": "jev-pin-gone", "request": {"method": "PATCH", "path": "/api/sound-jev/history/jev_spec00000001", "json": {"pinned": true}}},
+    {"id": "favorite", "request": {"method": "POST", "path": "/api/favorites", "json": {"kind": "sounds", "id": "mc-ambient-cave-1", "on": true}}}
+  ]
+}

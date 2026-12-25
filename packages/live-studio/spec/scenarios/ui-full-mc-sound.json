@@ -1,0 +1,94 @@
+{
+  "name": "ui-full-mc-sound",
+  "server": "full",
+  "about": "The Minecraft and mod-pack sounds in the audio library, the kit, the swap list and Jev search, and a cue that uses one. They stay in the port.",
+  "seed": [
+    {
+      "path": "src/timeline/audio.json",
+      "json": {
+        "narration": "narration",
+        "voice": true,
+        "voiceGain": 0,
+        "beds": [
+          {
+            "name": "hum",
+            "from": 0,
+            "to": 6,
+            "gain": -18,
+            "id": "bed-hum"
+          }
+        ],
+        "sfx": [
+          {
+            "name": "tick",
+            "at": 1,
+            "gain": -6,
+            "id": "sfx-tick"
+          },
+          {
+            "name": "thud",
+            "at": 3,
+            "gain": -3,
+            "id": "sfx-thud"
+          },
+          {
+            "name": "mc-ambient-cave-1",
+            "at": 2,
+            "gain": -9,
+            "id": "sfx-cave"
+          }
+        ],
+        "lufs": -14,
+        "drive": 3
+      }
+    }
+  ],
+  "steps": [
+    {"id": "open", "page": {"path": "/"}, "act": [{"wait_for": {"role": "button", "name": "Play"}}, {"wait_gone": {"role": "button", "name": "Play", "says": "disabled=true"}}, {"wait_gone": {"role": "button", "name": "Zoom to fit", "says": "disabled=true"}}, {"pause": 2500}], "look": {"storage": true}, "shot": "open"},
+    {"id": "audio", "act": [{"click": {"role": "tab", "name": "Audio"}}, {"pause": 1200}], "look": {}, "shot": "audio"},
+    {"id": "minecraft", "act": [{"click": {"role": "radio", "name": "MC*"}}, {"pause": 1000}], "look": {}, "shot": "minecraft"},
+    {"id": "horror", "act": [{"click": {"role": "radio", "name": "Horror*"}}, {"pause": 600}], "look": {}, "shot": "horror"},
+    {"id": "all", "act": [{"click": {"role": "radio", "name": "All*", "nth": 0}}, {"pause": 600}], "look": {}},
+    {"id": "search", "act": [{"click": {"role": "searchbox", "name": "Search Minecraft"}}, {"text": "cave"}, {"pause": 700}], "look": {}, "shot": "search"},
+    {"id": "search-cleared", "act": [{"press": "Control+A"}, {"press": "Backspace"}, {"pause": 600}], "look": {}},
+    {"id": "filter", "act": [{"click": {"role": "button", "name": "Filter audio"}}, {"pause": 400}], "look": {}, "shot": "filter"},
+    {"id": "vanilla", "act": [{"click": {"role": "menuitemradio", "name": "Vanilla 26.3*"}}, {"pause": 600}], "look": {}, "shot": "vanilla"},
+    {"id": "vanilla-closed", "act": [{"press": "Escape"}, {"pause": 300}], "look": {}},
+    {"id": "filter-again", "act": [{"click": {"role": "button", "name": "Filter: *"}}, {"pause": 400}], "look": {}},
+    {"id": "modded", "act": [{"click": {"role": "menuitemradio", "name": "Modded packs*"}}, {"pause": 600}], "look": {}, "shot": "modded"},
+    {"id": "modded-closed", "act": [{"press": "Escape"}, {"pause": 300}], "look": {}},
+    {"id": "filter-third", "act": [{"click": {"role": "button", "name": "Filter: *"}}, {"pause": 400}], "look": {}},
+    {"id": "editions-all", "act": [{"click": {"role": "menuitemradio", "name": "All editions*"}}, {"pause": 600}], "look": {}},
+    {"id": "editions-closed", "act": [{"press": "Escape"}, {"pause": 300}], "look": {}},
+    {"id": "listen", "act": [{"click": {"role": "button", "name": "Preview *Cave*", "nth": 0}}, {"pause": 200}], "look": {"within": {"role": "button", "name": "*Cave*", "nth": 0}}},
+    {"id": "listen-stop", "act": [{"click": {"role": "button", "name": "*Cave*", "nth": 0}}, {"pause": 600}], "look": {"within": {"role": "button", "name": "*Cave*", "nth": 0}}},
+    {"id": "more", "act": [{"click": {"role": "button", "name": "More actions for *Cave*", "nth": 0}}, {"pause": 400}], "look": {}, "shot": "more"},
+    {"id": "more-closed", "act": [{"press": "Escape"}, {"pause": 300}], "look": {}},
+    {"id": "to-kit", "act": [{"click": {"role": "button", "name": "Add *Chest* to Core Sound Kit", "nth": 0}}, {"pause": 900}], "look": {}},
+    {"id": "to-track", "act": [{"click": {"role": "button", "name": "Add *Chest* to track", "nth": 0}}, {"pause": 700}], "look": {}, "shot": "to-track"},
+    {"id": "music", "act": [{"click": {"role": "radio", "name": "Music*"}}, {"pause": 1000}], "look": {}, "shot": "music"},
+    {"id": "music-search", "act": [{"click": {"role": "searchbox", "name": "Search music"}}, {"text": "boss"}, {"pause": 700}], "look": {}},
+    {"id": "music-cleared", "act": [{"press": "Control+A"}, {"press": "Backspace"}, {"pause": 500}], "look": {}},
+    {"id": "minecraft-again", "act": [{"click": {"role": "radio", "name": "MC*"}}, {"pause": 800}], "look": {}},
+    {"id": "jev", "act": [{"click": {"role": "button", "name": "Open JEV AI search"}}, {"pause": 900}], "look": {}, "shot": "jev"},
+    {"id": "jev-words", "act": [{"click": {"role": "textbox", "name": "*", "nth": 0, "says": "focused"}}, {"text": "cave"}, {"pause": 1200}], "look": {}, "shot": "jev-words"},
+    {"id": "jev-closed", "act": [{"press": "Escape"}, {"pause": 500}], "look": {}},
+    {"id": "jev-history", "act": [{"click": {"role": "radio", "name": "JEV"}}, {"pause": 1000}], "look": {}, "shot": "jev-history"},
+    {"id": "jev-saved", "act": [{"click": {"role": "button", "name": "cave*", "nth": 0}}, {"pause": 700}], "look": {}, "shot": "jev-saved"},
+    {"id": "on-timeline", "act": [{"click": {"role": "radio", "name": "Yours*"}}, {"pause": 700}, {"click": {"role": "radio", "name": "On timeline*"}}, {"pause": 700}], "look": {}, "shot": "on-timeline"},
+    {"id": "cue", "act": [{"click": {"role": "button", "name": "Select the clip of *Cave*", "nth": 0}}, {"pause": 900}], "look": {}, "shot": "cue"},
+    {"id": "swap", "act": [{"click": {"role": "button", "name": "Sound file"}}, {"pause": 700}], "look": {}, "shot": "swap"},
+    {"id": "swap-minecraft", "act": [{"click": {"role": "radio", "name": "MC"}}, {"pause": 600}], "look": {}, "shot": "swap-minecraft"},
+    {"id": "swap-search", "act": [{"click": {"role": "searchbox", "name": "Search sound file"}}, {"text": "chest"}, {"pause": 600}], "look": {}, "shot": "swap-search"},
+    {"id": "swapped", "act": [{"click": {"role": "button", "name": "*Chest*", "nth": 1}}, {"pause": 900}], "look": {}, "shot": "swapped"},
+    {"id": "spatial-target", "act": [{"click": {"role": "radio", "name": "Target"}}, {"pause": 700}], "look": {}, "shot": "spatial-target"},
+    {"id": "spatial-off", "act": [{"click": {"role": "radio", "name": "Off"}}, {"pause": 500}], "look": {}},
+    {"id": "confirm", "act": [{"click": {"role": "button", "name": "Confirm pending changes"}}, {"pause": 2500}], "look": {}, "files": ["film/src/timeline/audio.json"]},
+    {"id": "kit", "act": [{"click": {"role": "radio", "name": "Kit"}}, {"pause": 1000}], "look": {}},
+    {"id": "kit-inbox", "act": [{"click": {"role": "tab", "name": "Pool *"}}, {"pause": 700}], "look": {}, "shot": "kit-inbox"},
+    {"id": "kit-filter", "act": [{"click": {"role": "button", "name": "Pool & source filters"}}, {"pause": 400}], "look": {}, "shot": "kit-filter"},
+    {"id": "kit-with-minecraft", "act": [{"click": {"role": "menuitemcheckbox", "name": "Include Minecraft (.ogg)"}}, {"pause": 900}], "look": {}, "shot": "kit-with-minecraft"},
+    {"id": "kit-filter-closed", "act": [{"press": "Escape"}, {"pause": 300}], "look": {"storage": true}},
+    {"id": "kit-search", "act": [{"click": {"role": "searchbox", "name": "Filter Core Sound Kit"}}, {"text": "cave"}, {"pause": 700}], "look": {}, "shot": "kit-search"}
+  ]
+}

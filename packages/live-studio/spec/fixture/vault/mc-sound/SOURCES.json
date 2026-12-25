@@ -1,0 +1,57 @@
+{
+  "bgm-alexs-caves-spec-boss": {
+    "title": "Spec Boss — Alex's Caves",
+    "for": "Boss soundtrack (alexscaves:music/spec_boss)",
+    "license": "LGPL-3.0-only",
+    "url": "https://modrinth.com/mod/alexs-caves",
+    "source": "alexs-caves",
+    "origin": "real",
+    "kind": "bgm"
+  },
+  "mc-alexs-caves-spec-moth-idle": {
+    "title": "Spec Moth Idle",
+    "for": "Alex's Caves mobs — spec moth idle (alexscaves:entity/spec_moth/idle)",
+    "license": "LGPL-3.0-only",
+    "url": "https://modrinth.com/mod/alexs-caves",
+    "source": "alexs-caves",
+    "origin": "real",
+    "kind": "mc"
+  },
+  "mc-ambient-cave-1": {
+    "title": "Ambient Cave 1",
+    "for": "Minecraft horror — Eerie noise; ambient cave (minecraft:ambient/cave/cave1)",
+    "heard": [
+      "Eerie noise"
+    ],
+    "license": "Minecraft 26.3 Assets",
+    "source": "minecraft",
+    "kind": "mc",
+    "origin": "real",
+    "family": "mc-ambient-cave",
+    "variant": 1
+  },
+  "mc-ambient-cave-2": {
+    "title": "Ambient Cave 2",
+    "for": "Minecraft horror — Eerie noise; ambient cave (minecraft:ambient/cave/cave2)",
+    "heard": [
+      "Eerie noise"
+    ],
+    "license": "Minecraft 26.3 Assets",
+    "source": "minecraft",
+    "kind": "mc",
+    "origin": "real",
+    "family": "mc-ambient-cave",
+    "variant": 2
+  },
+  "mc-block-chest-open": {
+    "title": "Block Chest Open",
+    "for": "Minecraft blocks — Chest opens; block chest open (minecraft:block/chest/open)",
+    "heard": [
+      "Chest opens"
+    ],
+    "license": "Minecraft 26.3 Assets",
+    "source": "minecraft",
+    "kind": "mc",
+    "origin": "real"
+  }
+}

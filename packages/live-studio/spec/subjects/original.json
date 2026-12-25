@@ -1,7 +1,7 @@
 {
   "name": "original",
   "root": "E:/mc-webgpu/scratch/live-studio-spec/original",
-  "film": "E:/mc-webgpu/scratch/live-studio-spec/original/films/spec-film",
+  "film": "E:/mc-webgpu/scratch/live-studio-spec/original/spec-films/spec-film",
   "spec": "C:/Users/PC/.t3/worktrees/mc-3js-videos-stack/t3-68ba190a-59359b094849a88d/packages/live-studio/spec",
   "ports": { "full": 4811, "lite": 5811 },
   "folders": [
@@ -20,6 +20,7 @@
     { "name": "check", "argv": ["bun", "{root}/packages/live-studio/check.mjs"] },
     { "name": "collab", "argv": ["bun", "{root}/packages/live-studio/collab.mjs"] },
     { "name": "film", "argv": ["bun", "{root}/packages/live-studio/film.mjs"] },
+    { "name": "find", "argv": ["bun", "{root}/scripts/find.ts"] },
     { "name": "framecheck", "argv": ["bun", "{root}/packages/live-studio/framecheck.mjs"] },
     { "name": "help", "argv": ["bun", "{root}/packages/live-studio/help.mjs"] },
     { "name": "history", "argv": ["bun", "{root}/packages/live-studio/history.mjs"] },
@@ -41,6 +42,7 @@
     "APPDATA=E:\\mc-webgpu\\scratch\\live-studio-spec\\run\\home\\AppData\\Roaming",
     "LOCALAPPDATA=E:\\mc-webgpu\\scratch\\live-studio-spec\\run\\home\\AppData\\Local",
     "MC_VAULT_ROOT=E:/mc-webgpu/scratch/live-studio-spec/run/vault",
+    "MC_VAULT_EXTERNAL=E:/mc-webgpu/scratch/live-studio-spec/run/vault",
     "LIVE_CHROME_SWIFTSHADER=1",
     "MC_MAIN_REPO={root}",
     "SPEC_TAILSCALE_DIR=E:/mc-webgpu/scratch/live-studio-spec/run/tailscale",
