@@ -744,7 +744,7 @@ Four parts that survey left to this one. MengTo/Skills is read at `e822e1e038c94
 
 **Check numbers for a sky, from `sky.md`:** blue sky gives about 7 % of the sun's light at sea level and under 1 % at 17 km up. From 17 km the horizon lies 4.2° down and about 470 km away. I worked that last pair out again and it is right. A storm sky is about three times brighter overhead than at the horizon. No stars when the picture is exposed for something in sunlight. These come from the author's own Blender pictures, not from photographs, so they warn but do not prove.
 
-**Left out of `sky.md`:** everything about space and the edge of the Earth (`space_light`, `earth`, `stars` and `moon` seen from orbit, the thin blue line of the air), and the eclipse (`eclipse`, `umbra`). cloud-atlas's air ends far below that, and no film asks for it. If one does, the card's numbers are a start: from 400 km up the edge of the Earth lies 20° below level, and the shell of air is 60 km thick. Also left out: its painted shells for clouds from above (`cloud_deck`), its `ocean`, `dusk`, `night` and `storm`, because our sources do each of these better.
+**Left out of `sky.md`:** everything about space and the edge of the Earth (`space_light`, `earth`, `stars` and `moon` seen from orbit, the thin blue line of the air), and the eclipse (`eclipse`, `umbra`). cloud-atlas's air ends 100 km up and I did not check it from outside. No film asks for such a view. If one does, the card's numbers are a start: from 400 km up the edge of the Earth lies 20° below level, and the shell of air is 60 km thick. Also left out: its painted shells for clouds from above (`cloud_deck`), its `ocean`, `dusk`, `night` and `storm`, because our sources do each of these better.
 
 ## Order in the port
 
