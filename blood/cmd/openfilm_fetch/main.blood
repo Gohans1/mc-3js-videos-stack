@@ -22,6 +22,9 @@ const MINUTE: f64 = 60000000000.0
 
 priv fn stop(why: str) -> args.Halt { args.Halt { code: 1, err: "$why\n" } }
 
+/// One line of progress. A closed pipe does not stop the import.
+priv fn say(line: str) needs { std.sys.Stdio } { std.sys.Stdio.write_out("$line\n") ?? () }
+
 priv fn work(argv: Vec<str>) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt } {
     let given = args.read(args.Rules { help: HELP, options: ["--verify", "--minutes N"], words: .Some(0) }, argv)?
     let minutes = if given.value("--minutes") is .Some(text) { args.number("--minutes", text, args.Range { min: 1.0, max: 180.0 })? } else { 60.0 }

@@ -27,7 +27,7 @@ test "a run goes on after a cut checkpoint and fetches a damaged file again" {
         cmd.args = ["server.mjs"]
         cmd.cwd = root.clone()
         let server = std.sys.spawn_io(cmd, std.sys.SpawnOptions { stdin: .Null, stdout: .Null, stderr: .Inherit, own_group: false, reset_sigpipe: false })?
-        defer { server.abort() }
+        defer std.sys.IoChild.abort(move server)
         let until = std.sys.Clock.now() + 15 * SECOND
         while (files.read("$root\\port.txt") ?? "").is_empty() && std.sys.Clock.now() < until { std.sys.Clock.sleep(std.time.millis(20)) }
         let host = "http://127.0.0.1:${files.read("$root\\port.txt")?}"

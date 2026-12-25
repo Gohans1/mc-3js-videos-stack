@@ -121,7 +121,7 @@ pub fn convert(library: str, items: Vec<std.json.Value>, sounds: str, deadline: 
                     if new { converted += 1 }
                 },
                 .Failed { id, error } => {
-                    std.sys.Stdio.println("OpenFilm conversion failed: $id: $error")
+                    say("OpenFilm conversion failed: $id: $error")
                     failed.push(Unfinished { id, error })
                 },
                 .Late { id } => failed.push(Unfinished { id, error: "Run time limit reached; run again to resume" }),
@@ -136,7 +136,7 @@ pub fn convert(library: str, items: Vec<std.json.Value>, sounds: str, deadline: 
             fresh.clear()
             said = std.sys.Clock.now()
             if last { break }
-            std.sys.Stdio.println("OpenFilm WAV: $done/${audio.len()}, $converted converted, ${failed.len()} failed")
+            say("OpenFilm WAV: $done/${audio.len()}, $converted converted, ${failed.len()} failed")
         }
     }
     let list = js.path.resolve(sounds, "OPENFILM-FAILED.json")
@@ -145,6 +145,6 @@ pub fn convert(library: str, items: Vec<std.json.Value>, sounds: str, deadline: 
         files.write(list, "$text\n") catch { e => fail openfilm.io(e) }
         fail openfilm.Broken { why: "${failed.len()} OpenFilm sounds unfinished; see $list" }
     }
-    std.sys.Stdio.println("OpenFilm WAV: $done/${audio.len()}, $converted converted")
+    say("OpenFilm WAV: $done/${audio.len()}, $converted converted")
     files.remove_quiet(list)
 }

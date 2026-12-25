@@ -182,7 +182,7 @@ test "a sound keeps its credits and lands in our categories" {
 }
 
 test "a definition someone edited is read back, and never overwritten" {
-    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.SystemProcess, std.sys.SystemRandom } {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.SystemProcess, std.sys.Random.Live } {
         let item = std.json.Value.parse("{\"id\":\"looks/warm\",\"cat\":\"filter\",\"kind\":\"look\",\"name\":{\"en\":\"Warm\"},\"durationMs\":1500}")?
         assert write_assets([item], "C:/home/library")? == 1
         let file = "C:\\home\\library\\_definitions\\looks\\warm.json"

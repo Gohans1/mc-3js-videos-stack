@@ -125,7 +125,7 @@ pub fn fetch(root: str, host: str, paths: Vec<str>, checkpoint: str, deadline: u
                     if new { fetched += 1 }
                 },
                 .Failed { path, error } => {
-                    std.sys.Stdio.println("OpenFilm download failed: $path: $error")
+                    say("OpenFilm download failed: $path: $error")
                     failed.push(Failure { path, error })
                 },
                 .Late { path } => failed.push(Failure { path, error: "Run time limit reached; run again to resume" }),
@@ -134,7 +134,7 @@ pub fn fetch(root: str, host: str, paths: Vec<str>, checkpoint: str, deadline: u
         if !rows.is_empty() { append(checkpoint, rows)? }
         if std.sys.Clock.now() > said + 5 * SECOND {
             said = std.sys.Clock.now()
-            std.sys.Stdio.println("OpenFilm files: $done/${all.len()}, $fetched downloaded, ${failed.len()} failed")
+            say("OpenFilm files: $done/${all.len()}, $fetched downloaded, ${failed.len()} failed")
         }
     }
     let list = "$checkpoint.failed.json"
@@ -143,6 +143,6 @@ pub fn fetch(root: str, host: str, paths: Vec<str>, checkpoint: str, deadline: u
         files.write(list, "$text\n") catch { e => fail openfilm.io(e) }
         fail openfilm.Broken { why: "${failed.len()} OpenFilm files unfinished; $list; run again to resume" }
     }
-    std.sys.Stdio.println("OpenFilm files: $done/${all.len()}, $fetched downloaded")
+    say("OpenFilm files: $done/${all.len()}, $fetched downloaded")
     files.remove_quiet(list)
 }

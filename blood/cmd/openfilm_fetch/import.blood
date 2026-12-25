@@ -74,7 +74,7 @@ pub fn import(home: str, deadline: u64) -> Vec<std.json.Value>
     let items = openfilm.read_catalog(library)?
     let checkpoint = js.path.resolve(home, "fetch.jsonl")
     let paths = published(items)
-    std.sys.Stdio.println("OpenFilm ${openfilm.PIN}: ${items.len()} catalog entries, ${hashes.len()} source files")
+    say("OpenFilm ${openfilm.PIN}: ${items.len()} catalog entries, ${hashes.len()} source files")
     fetch(library, openfilm.HOST, paths, checkpoint, deadline)?
     let parts = emoji_parts(items, library)?
     fetch(library, openfilm.HOST, parts, checkpoint, deadline)?

@@ -178,5 +178,5 @@ pub fn check(home: str, sounds: str) -> Report
 pub fn verify(home: str, sounds: str)
     needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { openfilm.Broken } {
     let r = check(home, sounds)?
-    std.sys.Stdio.println("OpenFilm verified: ${r.entries} entries; ${r.native_audio} native WAVs; ${r.editable_assets} editable assets; ${r.downloaded} downloaded files checked")
+    say("OpenFilm verified: ${r.entries} entries; ${r.native_audio} native WAVs; ${r.editable_assets} editable assets; ${r.downloaded} downloaded files checked")
 }
