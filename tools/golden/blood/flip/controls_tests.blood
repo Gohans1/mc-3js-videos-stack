@@ -19,11 +19,10 @@ priv fn room() -> image.Image {
 
 test "every control is judged as it must be" {
     let picture = room()
-    let object = object_in(picture, 90)
     for control in controls() {
-        let broken = damaged(picture, control.damage, object)
-        let verdict = judge(picture, broken, compare(picture, broken))
-        assert "${control.name} ${verdict.pass}" == "${control.name} ${control.pass}"
+        let pair = damaged(picture, control.damage)
+        let verdict = judge(pair.expected, pair.actual, compare(pair.expected, pair.actual))
+        assert "${control.name}: ${if verdict.pass { "passes" } else { "fails" }}" == "${control.name}: ${if control.pass { "passes" } else { "fails" }}"
     }
 }
 
@@ -35,7 +34,7 @@ test "a wrong exposure of a dark picture fails" {
         if i % 4 != 3 { pixels[i] = pixels[i] / 12 }
     }
     let night = image.Image { w: lit.w, h: lit.h, pixels: move pixels }
-    let broken = damaged(night, .Exposed, object_in(night, 90))
+    let broken = damaged(night, .Exposed).actual
     let verdict = judge(night, broken, compare(night, broken))
     assert verdict.score > PASS_SCORE
     assert verdict.worst_score > PASS_REGION
@@ -62,7 +61,7 @@ test "lost dust fails" {
 
 test "a missing object hides in the average but not in its region" {
     let picture = room()
-    let broken = damaged(picture, .Missing, object_in(picture, 90))
+    let broken = damaged(picture, .Missing { side: 90 }).actual
     let verdict = judge(picture, broken, compare(picture, broken))
     assert verdict.score > PASS_SCORE
     assert verdict.worst_score < PASS_REGION
@@ -71,16 +70,14 @@ test "a missing object hides in the average but not in its region" {
 /// Both faults passed a review that looked at the mean over the whole picture.
 test "a slow drift hides in both scores but not in its block" {
     let picture = room()
-    let object = object_in(picture, 90)
-
-    let oval = damaged(picture, .Oval, object)
+    let oval = damaged(picture, .Oval).actual
     let glow = judge(picture, oval, compare(picture, oval))
     assert glow.score > PASS_SCORE
     assert glow.worst_score > PASS_REGION
     assert glow.drift.steps > PASS_DRIFT
     assert glow.edge_drift.steps < PASS_EDGE_DRIFT
 
-    let faded = damaged(picture, .Fading, object)
+    let faded = damaged(picture, .Fading).actual
     let frame = judge(picture, faded, compare(picture, faded))
     assert frame.score > PASS_SCORE
     assert frame.worst_score > PASS_REGION
@@ -98,7 +95,44 @@ test "half a pixel of an edge is no drift" {
             }
         }
     }
-    let (block, strip) = drifts(picture, moved)
-    assert block.steps < 1.0
-    assert strip.steps < 1.0
+    let found = drifts(picture, moved)
+    assert found.block.steps < 1.0
+    assert found.strip.steps < 1.0
+    assert found.spot.steps < 1.0
+}
+
+priv fn faults_of(damage: Damage) -> Vec<str> {
+    let pair = damaged(room(), damage)
+    judge(pair.expected, pair.actual, compare(pair.expected, pair.actual)).faults
+}
+
+/// Each of these passed the scores, the whole-picture detail and the block means.
+test "lost detail is found by the check made for it" {
+    assert faults_of(.Blurred).contains("texture")
+    assert faults_of(.Unwired).contains("lines")
+    assert faults_of(.Unlined).contains("texture")
+    assert faults_of(.Strayed).contains("spot")
+}
+
+/// A floor of planks seen flat has steps in one direction only.
+test "horizontal lines count as detail" {
+    let empty = room()
+    let striped = empty.clone()
+    for i in 0u64..striped.pixels.len() / 4 {
+        if (i / 360) % 2 == 0 {
+            for c in 0u64..3 { striped.pixels[i * 4 + c] = striped.pixels[i * 4 + c] + 20 }
+        }
+    }
+    let verdict = judge(striped, empty, compare(striped, empty))
+    assert verdict.faults.contains("detail")
+}
+
+/// Both pictures are right on their own; only the way between them is wrong.
+test "a highlight that moves elsewhere is a fault of motion" {
+    let still = room()
+    let here = damaged(still, .Strayed)
+    let moves = (still.clone(), here.expected.clone())
+    let strays = (still.clone(), here.actual.clone())
+    assert motion(moves, moves).times == 1.0
+    assert motion(moves, strays).times > PASS_MOTION
 }

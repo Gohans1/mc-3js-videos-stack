@@ -1,8 +1,6 @@
 /// Damages real baselines in known ways and asks the metric about each.
 namespace golden
 
-const OBJECT_SIDE: u64 = 90
-
 @derive(std.Json)
 pub struct ControlResult {
     pub id: str
@@ -10,6 +8,17 @@ pub struct ControlResult {
     pub verdict: flip.Verdict
     /// Whether the verdict is the one this damage deserves.
     pub right: bool
+    /// Why a wrong verdict is no news; empty when it is.
+    pub known: str
+}
+
+/// `known-controls.json`: baselines where the metric is known to misjudge a control. Anything else that is
+/// wrong, or listed here and right, needs a look.
+@derive(std.Json)
+pub struct KnownMiss {
+    pub id: str
+    pub control: str
+    pub reason: str
 }
 
 /// Pairs from real ports: the two faults that a mean over the whole picture hid from a review, and a good port.
@@ -21,20 +30,29 @@ pub fn control_examples(places: Places) -> Vec<ControlResult> needs { std.sys.Fs
         let from = "${places.golden()}/examples/$name"
         let found = difference(load_picture("$from.expected.png")?, load_picture("$from.actual.png")?)?
         save_picture("${places.work()}/controls/example.$name.png", found.picture)?
-        out.push(ControlResult { id: "example", control: name.clone(), verdict: found.verdict, right: found.verdict.pass == pass })
+        out.push(ControlResult { id: "example", control: name.clone(), verdict: found.verdict, right: found.verdict.pass == pass, known: "" })
     }
     out
 }
 
-pub fn control_scene(places: Places, id: str) -> Vec<ControlResult> needs { std.sys.Fs } fails { Stop } {
+pub fn load_known(places: Places) -> Vec<KnownMiss> needs { std.sys.Fs } fails { Stop } {
+    let path = "${places.golden()}/known-controls.json"
+    std.json.decode<Vec<KnownMiss>>(read_text(path)?) catch { std.json.Bad { .. } => fail Stop { message: "$path is not a list of known misses" } }
+}
+
+pub fn ControlResult.expected(one: ControlResult) -> bool { one.right == one.known.is_empty() }
+
+pub fn control_scene(places: Places, id: str, known: Vec<KnownMiss>) -> Vec<ControlResult> needs { std.sys.Fs } fails { Stop } {
     let source = load_picture(shot_path(places, "original", id, 0))?
-    let object = flip.object_in(source, OBJECT_SIDE)
     let out: Vec<ControlResult> = []
     for control in flip.controls() {
-        let found = difference(source, flip.damaged(source, control.damage, object))?
+        let pair = flip.damaged(source, control.damage)
+        let found = difference(pair.expected, pair.actual)?
         save_picture("${places.work()}/controls/$id.${control.name}.png", found.picture)?
         let right = found.verdict.pass == control.pass
-        out.push(ControlResult { id: id.clone(), control: control.name.clone(), verdict: found.verdict, right })
+        let miss = known.find({ one => one.id == id && one.control == control.name })
+        let reason = if miss is .Some(one) { one.reason.clone() } else { "" }
+        out.push(ControlResult { id: id.clone(), control: control.name.clone(), verdict: found.verdict, right, known: reason })
     }
     out
 }

@@ -1,0 +1,143 @@
+/// Three numbers per pixel and the sums that give the mean of any block of them at once.
+namespace flip
+
+/// Colours, squared steps, line strengths or squared changes, row by row.
+priv struct Layer {
+    wide: u64
+    tall: u64
+    values: Vec<u64>
+}
+
+priv fn layer_of(source: image.Image, value: (u64, u64, u64) -> u64) -> Layer {
+    let (wide, tall) = (source.w.to_u64(), source.h.to_u64())
+    let values: Vec<u64> = Vec.with_capacity(wide * tall * 3)
+    for y in 0..tall {
+        for x in 0..wide {
+            for c in 0u64..3 { values.push(value(x, y, c)) }
+        }
+    }
+    Layer { wide, tall, values: move values }
+}
+
+priv fn apart(a: u8, b: u8) -> u64 { if a > b { (a - b).to_u64() } else { (b - a).to_u64() } }
+
+priv fn colours_of(source: image.Image) -> Layer {
+    let wide = source.w.to_u64()
+    layer_of(source, { x, y, c => source.pixels[(y * wide + x) * 4 + c].to_u64() })
+}
+
+/// The squared step from each pixel to the one on its left, or to the one above when `down`. Squared, because
+/// blur spreads an edge over more pixels without changing the plain sum of its steps.
+priv fn steps_of(source: image.Image, down: bool) -> Layer {
+    let wide = source.w.to_u64()
+    let back = if down { wide * 4 } else { 4 }
+    layer_of(source, { x, y, c =>
+        let first = if down { y == 0 } else { x == 0 }
+        if first { return 0 }
+        let i = (y * wide + x) * 4 + c
+        let step = apart(source.pixels[i], source.pixels[i - back])
+        step * step
+    })
+}
+
+/// By how much a pixel stands out from the pixels two to each side, or two above and below: the strength of a
+/// line one or two pixels wide. An edge has none, and a line half a pixel further on keeps its sum.
+priv fn lines_of(source: image.Image) -> Layer {
+    let (wide, tall) = (source.w.to_u64(), source.h.to_u64())
+    layer_of(source, { x, y, c =>
+        let i = (y * wide + x) * 4 + c
+        let across = if x < 2 || x + 2 >= wide { 0 } else { ridge(source.pixels[i - 8], source.pixels[i], source.pixels[i + 8]) }
+        let along = if y < 2 || y + 2 >= tall { 0 } else { ridge(source.pixels[i - wide * 8], source.pixels[i], source.pixels[i + wide * 8]) }
+        std.num.max(across, along)
+    })
+}
+
+/// Weaker lines than this are grain.
+const FAINT_LINE: u64 = 8
+
+priv fn ridge(before: u8, here: u8, after: u8) -> u64 {
+    if (here > before) != (here > after) { return 0 }
+    let height = std.num.min(apart(here, before), apart(here, after))
+    if height < FAINT_LINE { 0 } else { height }
+}
+
+priv fn changes_of(before: image.Image, after: image.Image) -> Layer {
+    let wide = before.w.to_u64()
+    layer_of(before, { x, y, c =>
+        let i = (y * wide + x) * 4 + c
+        let change = apart(before.pixels[i], after.pixels[i])
+        change * change
+    })
+}
+
+/// Sums of everything above and to the left, so that the mean of any block takes four reads per channel.
+priv struct Sums {
+    across: u64
+    sums: Vec<u64>
+}
+
+/// `border` repeats the outermost pixels, so that a block can be looked at one pixel off.
+priv fn sums_of(source: Layer, border: u64) -> Sums {
+    let (wide, tall) = (source.wide, source.tall)
+    let across = wide + 2 * border + 1
+    let sums: Vec<u64> = Vec.with_capacity(across * (tall + 2 * border + 1) * 3)
+    for _ in 0..across * 3 { sums.push(0) }
+    for y in 1u64..tall + 2 * border + 1 {
+        for _ in 0u64..3 { sums.push(0) }
+        let from_y = std.num.min(std.num.max(y, border + 1) - border - 1, tall - 1)
+        for x in 1u64..across {
+            let from_x = std.num.min(std.num.max(x, border + 1) - border - 1, wide - 1)
+            let from = (from_y * wide + from_x) * 3
+            let here = (y * across + x) * 3
+            for c in 0u64..3 {
+                let above = here - across * 3 + c
+                sums.push(source.values[from + c] + sums[here - 3 + c] + sums[above] - sums[above - 3])
+            }
+        }
+    }
+    Sums { across, sums: move sums }
+}
+
+priv fn Sums.mean(s: Sums, at: Region, right: u64, down: u64, c: u64) -> f64 {
+    let left = at.x + right
+    let top = (at.y + down) * s.across
+    let bottom = (at.y + down + at.height) * s.across
+    let end = left + at.width
+    let sum = s.sums[(bottom + end) * 3 + c] + s.sums[(top + left) * 3 + c] - s.sums[(bottom + left) * 3 + c] - s.sums[(top + end) * 3 + c]
+    sum.to_f64() / (at.width * at.height).to_f64()
+}
+
+/// The lowest and highest mean that the block has within one pixel of its place. `expected` has a border of 1.
+priv fn near(expected: Sums, at: Region, c: u64) -> (f64, f64) {
+    let low = expected.mean(at, 1, 1, c)
+    let high = low
+    for down in 0u64..3 {
+        for right in 0u64..3 {
+            let mean = expected.mean(at, right, down, c)
+            low = std.num.min(low, mean)
+            high = std.num.max(high, mean)
+        }
+    }
+    (low, high)
+}
+
+priv fn steps_along(length: u64, size: u64, step: u64) -> Vec<u64> {
+    let out: Vec<u64> = []
+    let at: u64 = 0
+    while at + size < length {
+        out.push(at)
+        at += step
+    }
+    out.push(length - std.num.min(size, length))
+    out
+}
+
+/// Squares of `size` pixels that overlap by half and fill the picture.
+priv fn blocks(wide: u64, tall: u64, size: u64) -> Vec<Region> {
+    let out: Vec<Region> = []
+    let (width, height) = (std.num.min(size, wide), std.num.min(size, tall))
+    for y in steps_along(tall, height, size / 2) {
+        for x in steps_along(wide, width, size / 2) { out.push(Region { x, y, width, height }) }
+    }
+    out
+}

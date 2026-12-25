@@ -1,13 +1,14 @@
-/// Proves that nothing which draws was forgotten. `page/exports.ts` reads the packages, because they are
-/// TypeScript; `exempt.json` holds the exports that need no scene, each with its reason.
+/// Proves that nothing which draws was forgotten and nothing disappeared in the port. `page/exports.ts` reads the
+/// packages of both checkouts, because they are TypeScript. `exempt.json` holds the exports that need no scene and
+/// `removed.json` those that the port dropped, each with its reason.
 namespace golden
 
 @derive(std.Json)
 pub struct Export {
     pub id: str
     pub kind: str
-    /// How many scenes cover it.
-    pub scenes: u64
+    /// The scenes that cover it.
+    pub scenes: Vec<str>
 }
 
 @derive(std.Json)
@@ -18,11 +19,14 @@ pub struct Stray {
 
 @derive(std.Json)
 pub struct Exports {
+    /// What the original exports and draws with.
     pub exports: Vec<Export>
-    /// Constants of plain data, which draw nothing.
-    pub data: u64
+    /// Constants of plain data, which draw nothing by themselves.
+    pub data: Vec<str>
     /// `covers` entries that name no export.
     pub unknown: Vec<Stray>
+    /// Names the original exports and the port does not, as `<package>/<subpath>#<name>`.
+    pub gone: Vec<str>
 }
 
 @derive(std.Json)
@@ -40,17 +44,36 @@ pub struct Exemption {
 }
 
 @derive(std.Json)
+pub struct Removal {
+    /// Why the port does not need it, and what replaced it.
+    pub reason: str
+    /// `<package>/<subpath>#<name>`, or `<package>/<subpath>#*` for a whole file.
+    pub exports: Vec<str>
+    /// Scenes that show only what was removed, by the start of their id. They are not compared.
+    pub scenes: Vec<str>
+}
+
+@derive(std.Json)
 pub struct Coverage {
     pub drawn: u64
     pub exempt: u64
+    pub removed: u64
     pub data: u64
+    /// Covered exports whose scenes were not captured from the original yet.
+    pub waiting: u64
     /// One line for each thing to fix.
     pub gaps: Vec<str>
 }
 
-pub fn read_exports(places: Places) -> Exports needs { std.sys.Process } fails { Stop } {
+/// What is known about the baselines: the scenes that failed, and those that drew.
+pub struct Seen {
+    pub failed: Map<str, bool>
+    pub drew: Map<str, bool>
+}
+
+pub fn read_exports(places: Places, scenes: str) -> Exports needs { std.sys.Process } fails { Stop } {
     let cmd = std.sys.command("bun")
-    for arg in ["page/exports.ts", "--root", places.repo.clone(), "--scenes", "${places.work()}/list/scenes.json"] { cmd.args.push(arg.clone()) }
+    for arg in ["page/exports.ts", "--root", places.original, "--port", places.repo, "--scenes", scenes] { cmd.args.push(arg.clone()) }
     std.sys.in_dir(mut cmd, places.golden())
     let output = std.sys.Process.run(cmd) catch {
         std.sys.Nonzero { output } => fail Stop { message: "cannot read the exports:\n${output.stderr}" },
@@ -65,8 +88,51 @@ pub fn read_exemptions(places: Places) -> Vec<Exemption> needs { std.sys.Fs } fa
     std.json.decode<Vec<Exemption>>(text) catch { std.json.Bad { .. } => fail Stop { message: "$path is not a list of exemptions" } }
 }
 
-pub fn coverage(found: Exports, exemptions: Vec<Exemption>, scene_ids: Vec<str>) -> Coverage {
+pub fn read_removals(places: Places) -> Vec<Removal> needs { std.sys.Fs } fails { Stop } {
+    let path = "${places.golden()}/removed.json"
+    let text = read_text(path)?
+    std.json.decode<Vec<Removal>>(text) catch { std.json.Bad { .. } => fail Stop { message: "$path is not a list of removals" } }
+}
+
+/// Why this scene has nothing to compare with in the port; empty when it has.
+pub fn removal_of(id: str, removals: Vec<Removal>) -> str {
+    for one in removals {
+        if one.scenes.any({ start => id.starts_with(start) }) { return one.reason.clone() }
+    }
+    ""
+}
+
+pub fn seen_of(places: Places, all: Listing) -> Seen needs { std.sys.Fs } {
+    let out = Seen { failed: Map.new(), drew: Map.new() }
+    for scene in all.scenes {
+        if held(places, "original", scene, all.group_of(scene).code) is .Fresh { record } {
+            if record.error.is_empty() { out.drew.insert(scene.id.clone(), true) } else { out.failed.insert(scene.id.clone(), true) }
+        }
+    }
+    out
+}
+
+priv fn removal_gaps(gone: Vec<str>, removals: Vec<Removal>) -> (u64, Vec<str>) {
     let gaps: Vec<str> = []
+    let excused: u64 = 0
+    for name in gone {
+        let whole = "${name.split("#")[0]}#*"
+        if removals.any({ one => one.exports.contains(name) || one.exports.contains(whole) }) { excused += 1 } else {
+            gaps.push("$name: the original exports it and the port does not; removed.json has no reason")
+        }
+    }
+    for one in removals {
+        if one.reason.trim().is_empty() { gaps.push("removed.json: an entry has no reason") }
+        for name in one.exports {
+            let start = if name.ends_with("#*") { name[..name.len() - 1].clone() } else { name.clone() }
+            if !gone.any({ lost => lost == name || (name.ends_with("#*") && lost.starts_with(start)) }) { gaps.push("removed.json: the port still exports $name") }
+        }
+    }
+    (excused, gaps)
+}
+
+pub fn coverage(found: Exports, exemptions: Vec<Exemption>, removals: Vec<Removal>, scene_ids: Vec<str>, seen: Seen) -> Coverage {
+    let (removed, gaps) = removal_gaps(found.gone, removals)
     let excused: Map<str, bool> = Map.new()
     for group in exemptions {
         if group.reason.trim().is_empty() { gaps.push("exempt.json: a group has no reason") }
@@ -79,17 +145,22 @@ pub fn coverage(found: Exports, exemptions: Vec<Exemption>, scene_ids: Vec<str>)
     }
     let drawn: u64 = 0
     let exempt: u64 = 0
+    let waiting: u64 = 0
     for one in found.exports {
         let has_excuse = excused.contains(one.id)
         if has_excuse { excused.insert(one.id.clone(), true) }
-        if one.scenes > 0 {
+        if !one.scenes.is_empty() {
             drawn += 1
             if has_excuse { gaps.push("exempt.json: ${one.id} has a scene, so remove it here") }
+            if one.scenes.any({ id => seen.drew.contains(id) }) { continue }
+            if one.scenes.any({ id => !seen.failed.contains(id) }) { waiting += 1 } else {
+                gaps.push("${one.id}: every scene that covers it failed, the first is ${one.scenes[0]}")
+            }
         } else if has_excuse { exempt += 1 } else { gaps.push("${one.id}: no scene and no exemption") }
     }
     excused.for_each({ id, used =>
         if !used { gaps.push("exempt.json: $id is not exported") }
     })
     for stray in found.unknown { gaps.push("${stray.scene}: covers ${stray.cover}, which is not exported") }
-    Coverage { drawn, exempt, data: found.data, gaps: move gaps }
+    Coverage { drawn, exempt, removed, data: found.data.len(), waiting, gaps: move gaps }
 }

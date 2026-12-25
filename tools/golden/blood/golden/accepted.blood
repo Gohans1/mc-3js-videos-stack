@@ -1,0 +1,48 @@
+/// `accepted.json`: port pictures that differ from the original on purpose and are as good or better. A reviewer
+/// adds each one, never the worker who made the change. The picture is kept beside the list, so that later damage
+/// to it still fails.
+namespace golden
+
+@derive(std.Json)
+pub struct Accepted {
+    pub id: str
+    pub shot: u64
+    /// BLAKE3 of the original's PNG that the reviewer compared with, and of the accepted one.
+    pub original: str
+    pub port: str
+    pub reason: str
+    pub reviewer: str
+    /// Against the original.
+    pub verdict: flip.Verdict
+}
+
+pub fn accepted_path(places: Places, id: str, shot: u64) -> str { "${places.golden()}/accepted/$id.$shot.png" }
+
+priv fn list_path(places: Places) -> str { "${places.golden()}/accepted.json" }
+
+pub fn load_accepted(places: Places) -> Vec<Accepted> needs { std.sys.Fs } fails { Stop } {
+    let path = list_path(places)
+    std.json.decode<Vec<Accepted>>(read_text(path)?) catch { std.json.Bad { .. } => fail Stop { message: "$path is not a list of accepted pictures" } }
+}
+
+pub fn accepted_for(all: Vec<Accepted>, id: str, shot: u64) -> Option<Accepted> { all.find({ one => one.id == id && one.shot == shot }) }
+
+/// Takes the port's current picture as right from now on, in place of an older entry for the same shot.
+pub fn accept(bench: Bench, scene: Scene, shot: u64, reason: str, reviewer: str) -> Accepted needs { std.sys.Fs } fails { Stop } {
+    if reason.trim().is_empty() || reviewer.trim().is_empty() { fail Stop { message: "--reason and --reviewer are needed" } }
+    let original = baseline_of(bench, scene)?
+    let port = port_of(bench, scene)?
+    if shot >= original.shots.len() || shot >= port.shots.len() { fail Stop { message: "${scene.id} has no shot $shot" } }
+    let from = shot_path(bench.places, "port", scene.id, shot)
+    let picture = load_checked(from, port.shots[shot])?
+    let found = difference(load_checked(shot_path(bench.places, "original", scene.id, shot), original.shots[shot])?, picture)?
+    if found.verdict.pass { fail Stop { message: "${scene.id} $shot passes against the original; nothing to accept" } }
+    let entry = Accepted { id: scene.id.clone(), shot, original: original.shots[shot].clone(), port: port.shots[shot].clone(), reason: reason.clone(), reviewer: reviewer.clone(), verdict: found.verdict }
+    let bytes = std.sys.Fs.read(from) catch { std.sys.IoError { kind, .. } => fail Stop { message: "cannot read $from: $kind" } }
+    write_whole(accepted_path(bench.places, scene.id, shot), bytes)?
+    let all = bench.accepted.filter({ one => one.id != scene.id || one.shot != shot })
+    all.push(entry.clone())
+    let lines = all.map({ one => std.json.encode(one) })
+    write_whole(list_path(bench.places), std.bytes.of_str("[\n${std.text.join(lines, ",\n")}\n]\n"))?
+    entry
+}

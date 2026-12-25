@@ -1,0 +1,63 @@
+/// The folders that scenes load files from, and what each file was when it was loaded.
+namespace golden
+
+/// A file a picture was drawn with.
+@derive(std.Json)
+pub struct Asset {
+    /// As the page asked for it.
+    pub path: str
+    pub file: str
+    pub bytes: u64
+    /// Last change, in nanoseconds since 1970: the hash is taken again only when this or the size differs.
+    pub modified: i64
+    pub hash: str
+}
+
+/// (URL prefix, folder), in the order they are searched.
+pub fn shelves_of(places: Places, side: str) -> Vec<(str, str)> {
+    let root = places.root_of(side)
+    [
+        ("", "$root/templates/real-film/assets/public"),
+        ("cast/", "$root/packages/real-actor/test/fixtures/cast"),
+        ("dances/", "$root/packages/camera-lab/public/dances"),
+        ("vault/", "E:/mc_vault"),
+        ("vault-real/", "E:/mc_vault_gohans/real"),
+        ("golden/", "${places.golden()}/assets"),
+        ("repo/", root),
+    ]
+}
+
+/// The folder and the rest of `path` when one of the shelves holds it.
+pub fn found_on(shelves: Vec<(str, str)>, path: str) -> Option<(str, str)> needs { std.sys.Fs } {
+    for (prefix, folder) in shelves {
+        if !path.starts_with(prefix) { continue }
+        let rest = path[prefix.len()..].clone()
+        if rest.split("/").contains("..") { continue }
+        if (std.sys.Fs.exists("$folder/$rest") ?? false) { return .Some((folder.clone(), rest)) }
+    }
+    .None
+}
+
+pub fn hash_of(path: str) -> str needs { std.sys.Fs } {
+    try { std.enc.hex_32(std.hash.blake3(std.sys.Fs.read(path)?)) } catch { std.sys.IoError { .. } => "unreadable" }
+}
+
+pub fn asset_at(path: str, file: str) -> Asset needs { std.sys.Fs } {
+    try {
+        let now = std.sys.Fs.stat(file)?
+        Asset { path: path.clone(), file: file.clone(), bytes: now.len, modified: now.modified.ns, hash: hash_of(file) }
+    } catch {
+        std.sys.IoError { .. } => Asset { path: path.clone(), file: file.clone(), bytes: 0, modified: 0, hash: "unreadable" }
+    }
+}
+
+/// Whether the page would get the same bytes for `asset` today.
+pub fn unchanged(asset: Asset, shelves: Vec<(str, str)>) -> bool needs { std.sys.Fs } {
+    let .Some((folder, rest)) = found_on(shelves, asset.path) else { return false }
+    let file = "$folder/$rest"
+    let touched = try {
+        let now = std.sys.Fs.stat(file)?
+        file != asset.file || now.len != asset.bytes || now.modified.ns != asset.modified
+    } catch { std.sys.IoError { .. } => true }
+    !touched || hash_of(file) == asset.hash
+}

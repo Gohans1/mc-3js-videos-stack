@@ -1,36 +1,69 @@
 namespace golden
 
-priv fn export(id: str, scenes: u64) -> Export { Export { id: id.clone(), kind: "function", scenes } }
+priv fn export(id: str, scenes: Vec<str>) -> Export { Export { id: id.clone(), kind: "function", scenes: scenes.clone() } }
 
-priv fn found(exports: Vec<Export>) -> Exports { Exports { exports: exports.clone(), data: 3, unknown: [] } }
+priv fn found(exports: Vec<Export>) -> Exports { Exports { exports: exports.clone(), data: ["p/a.ts#SIZE"], unknown: [], gone: [] } }
 
 priv fn exempt(file: str, name: str, seen_in: str) -> Vec<Exemption> {
     [Exemption { reason: "numbers", seen_in: seen_in.clone(), exports: [ExemptFile { file: file.clone(), names: [name.clone()] }] }]
 }
 
+priv fn drew(id: str) -> Seen {
+    let out = Seen { failed: Map.new(), drew: Map.new() }
+    out.drew.insert(id.clone(), true)
+    out
+}
+
 test "an export with a scene or an exemption is no gap" {
-    let result = coverage(found([export("p/a.ts#draw", 2), export("p/a.ts#count", 0)]), exempt("p/a.ts", "count", "p/a/"), ["p/a/draw"])
+    let result = coverage(found([export("p/a.ts#draw", ["p/a/draw"]), export("p/a.ts#count", [])]), exempt("p/a.ts", "count", "p/a/"), [], ["p/a/draw"], drew("p/a/draw"))
     assert result.gaps.is_empty()
     assert result.drawn == 1
     assert result.exempt == 1
+    assert result.waiting == 0
 }
 
 test "a new export without a scene is a gap" {
-    let result = coverage(found([export("p/a.ts#draw", 0)]), [], ["p/a/draw"])
+    let result = coverage(found([export("p/a.ts#draw", [])]), [], [], ["p/a/draw"], drew("p/a/draw"))
     assert result.gaps == ["p/a.ts#draw: no scene and no exemption"]
 }
 
 test "an exemption must name a real export and real scenes" {
-    let result = coverage(found([export("p/a.ts#draw", 1)]), exempt("p/a.ts", "gone", "q/"), ["p/a/draw"])
+    let result = coverage(found([export("p/a.ts#draw", ["p/a/draw"])]), exempt("p/a.ts", "gone", "q/"), [], ["p/a/draw"], drew("p/a/draw"))
     assert result.gaps == ["exempt.json: no scene starts with q/", "exempt.json: p/a.ts#gone is not exported"]
 }
 
 test "an exemption for something drawn is stale" {
-    let result = coverage(found([export("p/a.ts#draw", 1)]), exempt("p/a.ts", "draw", ""), ["p/a/draw"])
+    let result = coverage(found([export("p/a.ts#draw", ["p/a/draw"])]), exempt("p/a.ts", "draw", ""), [], ["p/a/draw"], drew("p/a/draw"))
     assert result.gaps == ["exempt.json: p/a.ts#draw has a scene, so remove it here"]
 }
 
 test "a scene that covers nothing real is a gap" {
-    let exports = Exports { exports: [], data: 0, unknown: [Stray { cover: "p/a#old", scene: "p/a/draw" }] }
-    assert coverage(exports, [], ["p/a/draw"]).gaps == ["p/a/draw: covers p/a#old, which is not exported"]
+    let exports = Exports { exports: [], data: [], unknown: [Stray { cover: "p/a#old", scene: "p/a/draw" }], gone: [] }
+    assert coverage(exports, [], [], ["p/a/draw"], drew("p/a/draw")).gaps == ["p/a/draw: covers p/a#old, which is not exported"]
+}
+
+test "an export whose scenes all failed is a gap, one never captured is not" {
+    let seen = drew("p/b/draw")
+    seen.failed.insert("p/a/draw", true)
+    let failed = coverage(found([export("p/a.ts#draw", ["p/a/draw"])]), [], [], ["p/a/draw"], seen)
+    assert failed.gaps == ["p/a.ts#draw: every scene that covers it failed, the first is p/a/draw"]
+    let waiting = coverage(found([export("p/a.ts#draw", ["p/a/draw", "p/c/draw"])]), [], [], ["p/a/draw"], seen)
+    assert waiting.gaps.is_empty()
+    assert waiting.waiting == 1
+}
+
+test "an export the port dropped needs a reason" {
+    let exports = Exports { exports: [], data: [], unknown: [], gone: ["p/a#old", "p/b#one", "p/b#two"] }
+    assert coverage(exports, [], [], [], drew("")).gaps.len() == 3
+    let removals = [Removal { reason: "the renderer does it", exports: ["p/a#old", "p/b#*"], scenes: ["p/b/"] }]
+    let result = coverage(exports, [], removals, [], drew(""))
+    assert result.gaps.is_empty()
+    assert result.removed == 3
+    assert removal_of("p/b/one", removals) == "the renderer does it"
+    assert removal_of("p/a/one", removals) == ""
+}
+
+test "a removal of something still there is stale" {
+    let removals = [Removal { reason: "gone", exports: ["p/a#old"], scenes: [] }]
+    assert coverage(found([]), [], removals, [], drew("")).gaps == ["removed.json: the port still exports p/a#old"]
 }

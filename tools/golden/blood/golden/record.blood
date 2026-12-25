@@ -1,4 +1,5 @@
-/// What one capture of one scene left behind, saved beside its images.
+/// What one capture of one scene left behind, saved beside its images. A record counts only while the code and
+/// the files its pictures came from are still the same.
 namespace golden
 
 @derive(std.Json)
@@ -6,6 +7,9 @@ pub struct Record {
     pub id: str
     /// Empty when every shot was saved.
     pub error: str
+    /// The code hash of the scene's group when it was drawn.
+    pub code: str
+    pub assets: Vec<Asset>
     /// Files the page asked for and nobody has.
     pub missing: Vec<str>
     /// Console errors and warnings.
@@ -32,4 +36,30 @@ pub fn load_record(places: Places, side: str, id: str) -> Option<Record> needs {
 
 pub fn save_record(places: Places, side: str, record: Record) needs { std.sys.Fs } fails { Stop } {
     write_whole(record_path(places, side, record.id), std.bytes.of_str("${std.json.encode(record)}\n"))?
+}
+
+/// A scene that no browser needs to try: its code does not build.
+pub fn unbuilt(scene: Scene, group: Group) -> Record {
+    Record { id: scene.id.clone(), error: group.error.clone(), code: group.code.clone(), assets: [], missing: [], problems: [], shots: [], ready_ms: 0.0, first_ms: 0.0, steady_ms: 0.0 }
+}
+
+/// What a scene has on one side.
+pub enum Held {
+    Nothing
+    /// Drawn by other code or with other files than there are now.
+    Stale { why: str }
+    Fresh { record: Record }
+}
+
+pub fn held(places: Places, side: str, scene: Scene, code: str) -> Held needs { std.sys.Fs } {
+    let .Some(record) = load_record(places, side, scene.id) else { return Held.Nothing }
+    if record.code != code { return Held.Stale { why: "its code changed since" } }
+    let shelves = shelves_of(places, side)
+    for asset in record.assets {
+        if !unchanged(asset, shelves) { return Held.Stale { why: "${asset.path} changed since" } }
+    }
+    for path in record.missing {
+        if found_on(shelves, path).is_some() { return Held.Stale { why: "$path was missing and is there now" } }
+    }
+    Held.Fresh { record }
 }

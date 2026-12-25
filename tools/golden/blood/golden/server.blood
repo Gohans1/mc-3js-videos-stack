@@ -1,5 +1,5 @@
 /// What the capture page talks to: it takes a job, sends pictures back and reloads for the next.
-/// Files come from the page's bundle first, then from the asset folders.
+/// Files come from the page's bundle first, then from the shelves.
 namespace golden
 
 const NEXT: u32 = 0
@@ -29,8 +29,10 @@ pub struct Outcome {
 pub struct Batch {
     places: Places
     side: str
-    /// Folders a file is looked for in, as (URL prefix, folder).
+    /// The folder of the page's bundle.
+    page: str
     shelves: Vec<(str, str)>
+    groups: Listing
     waiting: Vec<Scene> = []
     /// How long a turn with the GPU hands out scenes, and when it handed out its first; 0 before that.
     turn_ns: u64
@@ -39,11 +41,21 @@ pub struct Batch {
     /// When `now` was handed out, in monotonic nanoseconds.
     since: u64 = 0
     missing: Vec<str> = []
+    assets: Vec<Asset> = []
+    /// Every file served so far, so that a file many scenes load is hashed once.
+    known: Map<str, Asset>
     hashes: Vec<str> = []
     saved: u64 = 0
     failed: u64 = 0
     /// The first thing that made the run itself pointless, such as a full disk.
     broken: str = ""
+}
+
+/// Takes back the scene that was being drawn, without a record: it is drawn again next time.
+pub fn Batch.put_back(mut batch: Batch) {
+    let .Some(scene) = batch.now.clone() else { return }
+    batch.now = .None
+    batch.waiting.push(scene)
 }
 
 /// Counted from the first scene, so that a slow browser start still leaves every turn at least one.
@@ -56,6 +68,8 @@ pub fn Batch.finish(mut batch: Batch, outcome: Outcome) needs { std.sys.Fs, std.
     let record = Record {
         id: scene.id.clone()
         error: outcome.error.clone()
+        code: batch.groups.group_of(scene).code
+        assets: std.mem.take(mut batch.assets)
         missing: std.mem.take(mut batch.missing)
         problems: outcome.problems.clone()
         shots: std.mem.take(mut batch.hashes)
@@ -68,7 +82,7 @@ pub fn Batch.finish(mut batch: Batch, outcome: Outcome) needs { std.sys.Fs, std.
     let first_line = record.error.lines().get_cloned(0) ?? ""
     let tail = if record.missing.is_empty() { "" } else { "  [missing ${std.text.join(record.missing, ", ")}]" }
     std.sys.Stdio.eprintln(if record.error.is_empty() { "ok      ${record.id}$tail" } else { "failed  ${record.id}: $first_line$tail" })
-    save_record(batch.places, batch.side, record) catch { Stop { message } => { batch.broken = message.clone() } }
+    save_record(batch.places, batch.side, record) catch { Stop { message, .. } => { batch.broken = message.clone() } }
 }
 
 priv fn save_shot(mut batch: Batch, req: http.Request) -> http.Response needs { std.sys.Fs } {
@@ -79,7 +93,7 @@ priv fn save_shot(mut batch: Batch, req: http.Request) -> http.Response needs { 
     for b in req.body_bytes() { bytes.push(b) }
     let hash = std.enc.hex_32(std.hash.blake3(bytes))
     write_whole(shot_path(batch.places, batch.side, scene.id, index), bytes) catch {
-        Stop { message } => {
+        Stop { message, .. } => {
             batch.broken = message.clone()
             return http.Response.text(500, message)
         }
@@ -88,15 +102,11 @@ priv fn save_shot(mut batch: Batch, req: http.Request) -> http.Response needs { 
     http.Response.no_content()
 }
 
-/// The folder and the rest of `path` when one of the shelves holds it.
-priv fn found_on(shelves: Vec<(str, str)>, path: str) -> Option<(str, str)> needs { std.sys.Fs } {
-    for (prefix, folder) in shelves {
-        if !path.starts_with(prefix) { continue }
-        let rest = path[prefix.len()..].clone()
-        if rest.split("/").contains("..") { continue }
-        if (std.sys.Fs.exists("$folder/$rest") ?? false) { return .Some((folder.clone(), rest)) }
-    }
-    .None
+/// Notes that the scene being drawn loaded `file`.
+priv fn note(mut batch: Batch, path: str, file: str) needs { std.sys.Fs } {
+    if batch.now.is_none() || batch.assets.any({ one => one.path == path }) { return }
+    if !batch.known.contains(file) { batch.known.insert(file.clone(), asset_at(path, file)) }
+    if batch.known.get_cloned(file) is .Some(asset) { batch.assets.push(Asset { path: path.clone(), ..asset }) }
 }
 
 pub layer CapturePage(state: std.sync.Shared<std.sync.Mutex<Batch>>): http.App needs { std.sys.Fs, std.sys.Clock, std.sys.Stdio } {
@@ -117,9 +127,12 @@ pub layer CapturePage(state: std.sync.Shared<std.sync.Mutex<Batch>>): http.App n
                     if batch.turn_from == 0 { batch.turn_from = now }
                     let scene = batch.waiting.remove(0) catch { std.NotFound {} => return http.Response.json(200, Job { id: "", group: "" }) }
                     let job = Job { id: scene.id.clone(), group: scene.group.clone() }
+                    // From here on its old pictures are overwritten one by one, so the old record must not count.
+                    std.sys.Fs.remove(record_path(batch.places, batch.side, scene.id)) ?? ()
                     batch.now = .Some(move scene)
                     batch.since = now
                     batch.missing = []
+                    batch.assets = []
                     batch.hashes = []
                     http.Response.json(200, job)
                 }
@@ -132,7 +145,11 @@ pub layer CapturePage(state: std.sync.Shared<std.sync.Mutex<Batch>>): http.App n
                 _ => {
                     let asked = req.param(0) ?? ""
                     let path = if asked.is_empty() { "index.html" } else { asked }
-                    if found_on(batch.shelves, path) is .Some((folder, rest)) {
+                    let bundled = found_on([("", batch.page.clone())], path)
+                    let shelved = if bundled.is_some() { .None } else { found_on(batch.shelves, path) }
+                    if shelved is .Some((folder, rest)) { note(mut batch, path, "$folder/$rest") }
+                    let there = if bundled.is_some() { bundled } else { shelved }
+                    if there is .Some((folder, rest)) {
                         let options = http.FileOptions { max_buffered_bytes: 536_870_912, symlinks: .WithinRoot, cache_control: .Some("no-cache") }
                         return http.serve_file(std.path.OsPath.from_str(folder), "/$rest", req, options)
                     }

@@ -1,4 +1,5 @@
-/// The scene list. `page/build.ts` writes it, because the scenes are TypeScript.
+/// The scene list and what each scene's code hashes to. `page/build.ts` writes both, because the scenes are
+/// TypeScript. The list always comes from the original, so that a port cannot drop a scene by losing it.
 namespace golden
 
 @derive(std.Json)
@@ -9,17 +10,44 @@ pub struct Scene {
     pub shots: u64
 }
 
-/// Runs `page/build.ts`. `list` skips the page and only writes `scenes.json`.
-pub fn build_page(places: Places, side: str, list: bool) -> str needs { std.sys.Process } fails { Stop } {
-    let out = "${places.work()}/${if list { "list" } else { "page/$side" }}"
+/// One file of `page/scenes`, bundled with one side's packages.
+@derive(std.Json)
+pub struct Group {
+    pub group: str
+    /// A hash of all code its pictures come from. Changes when any of it does.
+    pub code: str
+    /// Why it does not build or load; empty when it does.
+    pub error: str
+}
+
+pub struct Listing {
+    pub side: str
+    pub scenes: Vec<Scene>
+    pub groups: Vec<Group>
+}
+
+pub fn Listing.group_of(all: Listing, scene: Scene) -> Group {
+    let lost = Group { group: scene.group.clone(), code: "", error: "page/scenes has no group ${scene.group}" }
+    all.groups.find({ one => one.group == scene.group }) ?? lost
+}
+
+/// One line for each group that does not load.
+pub fn Listing.broken(all: Listing) -> Vec<str> {
+    let out: Vec<str> = []
+    for one in all.groups {
+        if !one.error.is_empty() { out.push("page/scenes/${one.group}.ts does not load with the ${all.side} packages: ${one.error.lines().get_cloned(0) ?? ""}") }
+    }
+    out
+}
+
+/// Runs `page/build.ts`. `list` skips the page and only writes `scenes.json` and `groups.json`.
+pub fn build_page(places: Places, side: str, list: bool) -> str
+    needs { std.sys.Process, std.sys.Clock, std.sys.Stdio } fails { Stop }
+{
+    ask_leave()?
+    let out = "${places.work()}/${if list { "list" } else { "page" }}/$side"
     let cmd = std.sys.command("bun")
-    cmd.args.push("page/build.ts")
-    cmd.args.push("--root")
-    cmd.args.push(places.root_of(side))
-    cmd.args.push("--side")
-    cmd.args.push(side.clone())
-    cmd.args.push("--out")
-    cmd.args.push(out.clone())
+    for arg in ["page/build.ts", "--root", places.root_of(side), "--side", side, "--out", out] { cmd.args.push(arg.clone()) }
     if list { cmd.args.push("--list") }
     std.sys.in_dir(mut cmd, places.golden())
     try {
@@ -31,18 +59,21 @@ pub fn build_page(places: Places, side: str, list: bool) -> str needs { std.sys.
     out
 }
 
-pub fn read_scenes(folder: str) -> Vec<Scene> needs { std.sys.Fs } fails { Stop } {
-    let path = "$folder/scenes.json"
-    let text = read_text(path)?
-    std.json.decode<Vec<Scene>>(text) catch { std.json.Bad { .. } => fail Stop { message: "$path is not a scene list" } }
+pub fn read_listing(folder: str, side: str) -> Listing needs { std.sys.Fs } fails { Stop } {
+    let scenes = std.json.decode<Vec<Scene>>(read_text("$folder/scenes.json")?) catch {
+        std.json.Bad { .. } => fail Stop { message: "$folder/scenes.json is not a scene list" }
+    }
+    let groups = std.json.decode<Vec<Group>>(read_text("$folder/groups.json")?) catch {
+        std.json.Bad { .. } => fail Stop { message: "$folder/groups.json is not a list of groups" }
+    }
+    Listing { side: side.clone(), scenes, groups }
 }
 
-/// The scenes whose id starts with one of `only`; all of them when `only` is empty.
+/// Whether an id is one of those the command line asks for; everything is when it names none.
+pub fn asked_for(id: str, only: Vec<str>) -> bool { only.is_empty() || only.any({ start => id.starts_with(start) }) }
+
 pub fn chosen(scenes: Vec<Scene>, only: Vec<str>) -> Vec<Scene> fails { Stop } {
-    let out: Vec<Scene> = []
-    for scene in scenes {
-        if only.is_empty() || only.any({ start => scene.id.starts_with(start) }) { out.push(scene.clone()) }
-    }
+    let out = scenes.filter({ scene => asked_for(scene.id, only) })
     if out.is_empty() { fail Stop { message: "no scene starts with ${std.text.join(only, " or ")}" } }
     out
 }

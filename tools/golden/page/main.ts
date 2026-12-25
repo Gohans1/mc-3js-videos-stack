@@ -3,7 +3,7 @@ import * as THREE from "three";
 
 import { GROUPS } from "./scenes";
 import { settled } from "./settle";
-import { type Draw, HEIGHT, type Stage, WIDTH } from "./stage";
+import { type Draw, HEIGHT, type Scene, type Stage, WIDTH } from "./stage";
 
 const STEADY_FRAMES = 12;
 const FIELD_OF_VIEW = 34;
@@ -52,6 +52,14 @@ async function png(picture: ImageBitmap): Promise<Blob> {
   return sheet.convertToBlob({ type: "image/png" });
 }
 
+/** A part that moves, drawn only as it starts, could be broken from its first step on. */
+function refuseUnmoved(root: THREE.Object3D, { times, still }: Scene) {
+  if (times || still) return;
+  root.traverse((child) => {
+    if (typeof child.userData.update === "function") throw new Error(`${child.name || child.type} moves (userData.update), but the scene has no times; give it some, or say in "still" why one moment is enough`);
+  });
+}
+
 const median = (values: number[]) => values.sort((a, b) => a - b)[values.length >> 1]!;
 
 async function run(id: string, group: string) {
@@ -64,6 +72,7 @@ async function run(id: string, group: string) {
   stage.camera.updateProjectionMatrix();
   stage.camera.updateMatrixWorld();
   await settled();
+  refuseUnmoved(stage.scene, scene);
   const draw: Draw = made ?? (() => drawScene(stage.renderer, stage.scene, stage.camera));
   const frame = async (t: number) => {
     beginFrame(stage.renderer, t);
@@ -76,8 +85,9 @@ async function run(id: string, group: string) {
   for (const [i, t] of times.entries()) {
     const start = performance.now();
     // No await between the two: a WebGPU canvas loses its picture when the task ends.
-    const picture = createImageBitmap(await frame(t));
-    await finished(stage.renderer);
+    const shown = await frame(t);
+    const picture = createImageBitmap(shown);
+    await finished(stage.renderer, shown);
     if (i === 0) first = performance.now() - start;
     const sent = await fetch(`/shot/${i}/${id}`, { method: "POST", body: await png(await picture) });
     if (!sent.ok) throw new Error(`the server refused shot ${i}: ${await sent.text()}`);
@@ -86,8 +96,7 @@ async function run(id: string, group: string) {
   const steady: number[] = [];
   for (let i = 0; i < STEADY_FRAMES; i++) {
     const start = performance.now();
-    await frame(times.at(-1)!);
-    await finished(stage.renderer);
+    await finished(stage.renderer, await frame(times.at(-1)!));
     steady.push(performance.now() - start);
   }
   return { ready_ms: ready, first_ms: first, steady_ms: median(steady) };
@@ -95,12 +104,18 @@ async function run(id: string, group: string) {
 
 const problems: string[] = [];
 const { error, warn } = console;
-const noted = (say: typeof error) => (...parts: unknown[]) => {
-  problems.push(parts.map((part) => (part instanceof Error ? (part.stack ?? part.message) : String(part))).join(" ").slice(0, 2000));
+const noted = (kind: "error" | "warning", say: typeof error) => (...parts: unknown[]) => {
+  problems.push(`${kind}: ${parts.map((part) => (part instanceof Error ? (part.stack ?? part.message) : String(part))).join(" ")}`.slice(0, 2000));
   say(...parts);
 };
-console.error = noted(error);
-console.warn = noted(warn);
+console.error = noted("error", error);
+console.warn = noted("warning", warn);
+
+/** three.js reports a shader or pipeline that does not compile only here, and goes on without the object. */
+function refuseErrors() {
+  const first = problems.find((one) => one.startsWith("error: "));
+  if (first) throw new Error(`the console says ${first}`);
+}
 
 const { id, ...rest } = (await (await fetch("/next")).json()) as Job;
 if (id) {
@@ -111,6 +126,7 @@ if (id) {
   });
   try {
     outcome = { error: "", ...(await Promise.race([run(id, (rest as { group: string }).group), failed])) };
+    refuseErrors();
   } catch (cause) {
     outcome = { error: cause instanceof Error ? (cause.stack ?? cause.message) : String(cause), ready_ms: 0, first_ms: 0, steady_ms: 0 };
   }

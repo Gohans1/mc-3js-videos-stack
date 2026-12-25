@@ -24,6 +24,8 @@ export type Scene = {
   covers: string[];
   /** Seconds to capture, in order. One picture at 0 when absent. */
   times?: number[];
+  /** Why one moment is enough for a part that moves by itself. Without it such a scene needs `times`. */
+  still?: string;
   /** Builds the scene. Without a returned `Draw` the page renders `stage.scene` once per time. */
   build(stage: Stage): void | Draw | Promise<void | Draw>;
 };

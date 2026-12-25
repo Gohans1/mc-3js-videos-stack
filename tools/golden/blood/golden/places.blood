@@ -12,6 +12,8 @@ pub struct Places {
 /// Any failure this program reports: one line that says what to do.
 pub struct Stop {
     message: str
+    /// The exit code: 2 for a failure, 3 when the owner needs the computer.
+    code: u8 = 2
 }
 
 pub fn Places.golden(p: Places) -> str { std.path.join(p.repo, "tools/golden") }

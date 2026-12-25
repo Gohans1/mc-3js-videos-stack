@@ -43,9 +43,15 @@ pub struct Verdict {
     pub light: f64
     /// Mean step between neighbouring pixels of actual over expected; 1 is the same amount of fine detail.
     pub detail: f64
-    /// The block and the strip along the frame whose mean colour changed most.
+    /// The block, the strip along the frame and the small square whose mean colour changed most.
     pub drift: Drift
     pub edge_drift: Drift
+    pub spot: Drift
+    /// The block whose fine detail changed most, and the one whose thin lines did.
+    pub texture: Contrast
+    pub lines: Drift
+    /// The names of the limits it broke; it passes without any.
+    pub faults: Vec<str>
     pub pass: bool
 }
 
@@ -90,16 +96,24 @@ priv fn mean_light(source: image.Image) -> f64 {
     sum / count.to_f64()
 }
 
+/// Mean step between neighbours, across and down.
 priv fn mean_step(source: image.Image) -> f64 {
-    let wide = source.w.to_u64()
-    let sum: f64 = 0.0
-    for y in 0u64..source.h.to_u64() {
-        for x in 1u64..wide {
+    let (wide, tall) = (source.w.to_u64(), source.h.to_u64())
+    let sum: u64 = 0
+    for y in 0..tall {
+        for x in 0..wide {
             let i = (y * wide + x) * 4
-            for c in 0u64..3 { sum += std.f64.abs(source.pixels[i + c].to_f64() - source.pixels[i - 4 + c].to_f64()) }
+            for c in 0u64..3 {
+                if x > 0 { sum += apart(source.pixels[i + c], source.pixels[i - 4 + c]) }
+                if y > 0 { sum += apart(source.pixels[i + c], source.pixels[i - wide * 4 + c]) }
+            }
         }
     }
-    sum / source.pixels.len().to_f64() * 4.0 / 3.0
+    sum.to_f64() / (wide * tall * 6).to_f64()
+}
+
+priv fn detail_of(expected: image.Image, actual: image.Image) -> f64 {
+    (mean_step(actual) + DETAIL_NOISE) / (mean_step(expected) + DETAIL_NOISE)
 }
 
 priv fn within(ratio: f64, limit: f64) -> bool { ratio <= limit && ratio * limit >= 1.0 }
@@ -129,10 +143,29 @@ pub fn judge(expected: image.Image, actual: image.Image, map: ErrorMap) -> Verdi
     let worst_score = score_of(worst_mean)
     let shift: Vec<f64> = [channel_shift(expected, actual, 0), channel_shift(expected, actual, 1), channel_shift(expected, actual, 2)]
     let light = (mean_light(actual) + 0.000001) / (mean_light(expected) + 0.000001)
-    let detail = (mean_step(actual) + DETAIL_NOISE) / (mean_step(expected) + DETAIL_NOISE)
-    let (drift, edge_drift) = drifts(expected, actual)
-    let pass = score >= PASS_SCORE && worst_score >= PASS_REGION && exposure_holds(light, shift) && within(detail, PASS_DETAIL)
-        && drift.steps <= PASS_DRIFT && edge_drift.steps <= PASS_EDGE_DRIFT
+    let detail = detail_of(expected, actual)
+    let finest = texture(expected, actual)
+    let thin = lines(expected, actual)
+    if aligned(expected, actual) is .Some(moved) {
+        let soft = detail_of(moved, actual)
+        if within(soft, PASS_DETAIL) { detail = soft }
+        let softer = texture(moved, actual)
+        if softer.times < finest.times { finest = softer }
+        let thinner = lines(moved, actual)
+        if thinner.steps < thin.steps { thin = thinner }
+    }
+    let found = drifts(expected, actual)
+    let faults: Vec<str> = []
+    if score < PASS_SCORE { faults.push("score") }
+    if worst_score < PASS_REGION { faults.push("region") }
+    if !exposure_holds(light, shift) { faults.push("light") }
+    if !within(detail, PASS_DETAIL) { faults.push("detail") }
+    if finest.times > PASS_TEXTURE { faults.push("texture") }
+    if thin.steps > PASS_LINES { faults.push("lines") }
+    if found.block.steps > PASS_DRIFT { faults.push("drift") }
+    if found.strip.steps > PASS_EDGE_DRIFT { faults.push("edge") }
+    if found.spot.steps > PASS_SPOT { faults.push("spot") }
+    let pass = faults.is_empty()
     Verdict {
         score
         worst_score
@@ -140,10 +173,25 @@ pub fn judge(expected: image.Image, actual: image.Image, map: ErrorMap) -> Verdi
         shift: move shift
         light
         detail
-        drift
-        edge_drift
+        drift: found.block
+        edge_drift: found.strip
+        spot: found.spot
+        texture: finest
+        lines: thin
+        faults: move faults
         pass
     }
+}
+
+/// The blocks to frame: every one that broke its limit.
+priv fn marks(verdict: Verdict) -> Vec<Region> {
+    let out: Vec<Region> = []
+    if verdict.drift.steps > PASS_DRIFT { out.push(verdict.drift.at) }
+    if verdict.edge_drift.steps > PASS_EDGE_DRIFT { out.push(verdict.edge_drift.at) }
+    if verdict.spot.steps > PASS_SPOT { out.push(verdict.spot.at) }
+    if verdict.texture.times > PASS_TEXTURE { out.push(verdict.texture.at) }
+    if verdict.lines.steps > PASS_LINES { out.push(verdict.lines.at) }
+    out
 }
 
 /// Black, purple, orange, pale yellow: brighter is a larger error.
@@ -162,10 +210,11 @@ priv fn change(before: u8, after: u8) -> u8 {
     std.f64.clamp(128.0 + (after.to_f64() - before.to_f64()) * 8.0, 0.0, 255.0).to_u8()
 }
 
-/// Expected, actual, heat map and signed change side by side. Framed: the worst region in green, the block and
-/// the strip with the worst drift in blue when they fail.
+/// Expected, actual, heat map and signed change side by side. Framed: the worst region in green, every block
+/// that broke another limit in blue.
 pub fn picture(expected: image.Image, actual: image.Image, map: ErrorMap, verdict: Verdict) -> image.Image {
     let gap: u64 = 6
+    let framed = marks(verdict)
     let wide = map.width * PANELS + gap * (PANELS - 1)
     let pixels: Vec<u8> = Vec.with_capacity(wide * map.height * 4)
     for y in 0..map.height {
@@ -176,8 +225,7 @@ pub fn picture(expected: image.Image, actual: image.Image, map: ErrorMap, verdic
                 push_pixel(mut pixels, 255, 255, 255)
                 continue
             }
-            let drifted = verdict.drift.steps > PASS_DRIFT && on_frame(verdict.drift.at, inner, y)
-            if drifted || verdict.edge_drift.steps > PASS_EDGE_DRIFT && on_frame(verdict.edge_drift.at, inner, y) {
+            if framed.any({ at => on_frame(at, inner, y) }) {
                 push_pixel(mut pixels, 40, 120, 255)
                 continue
             }

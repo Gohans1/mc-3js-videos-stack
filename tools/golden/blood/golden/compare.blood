@@ -5,9 +5,15 @@ namespace golden
 pub struct ShotResult {
     pub id: str
     pub shot: u64
+    /// Against the original, or against the accepted picture when the shot has one and differs from the original.
     pub verdict: flip.Verdict
+    /// Why a reviewer accepted a picture unlike the original; empty when the shot was judged against the original.
+    pub accepted: str
+    /// How unlike the original it moves since the shot before; 1 for the first shot.
+    pub motion: flip.Contrast
     /// Expected, actual, heat map and signed change in one PNG; empty when both files are the same bytes.
     pub picture: str
+    pub pass: bool
 }
 
 @derive(std.Json, Copy)
@@ -16,12 +22,21 @@ pub struct Speed {
     pub port_ms: f64
 }
 
+/// The same list from both sides: missing files, or console messages.
+@derive(std.Json)
+pub struct Said {
+    pub original: Vec<str>
+    pub port: Vec<str>
+}
+
 @derive(std.Json)
 pub struct SceneResult {
     pub id: str
     /// Why the scene could not be compared; empty when it was.
     pub error: str
     pub shots: Vec<ShotResult>
+    pub missing: Said
+    pub problems: Said
     pub first: Speed
     pub steady: Speed
     pub pass: bool
@@ -35,6 +50,17 @@ pub struct Difference {
 pub fn load_picture(path: str) -> image.Image needs { std.sys.Fs } fails { Stop } {
     let bytes = std.sys.Fs.read(path) catch { std.sys.IoError { kind, .. } => fail Stop { message: "cannot read $path: $kind" } }
     image.decode(bytes, image.Caps.default()) catch { _ => fail Stop { message: "$path is not a picture" } }
+}
+
+/// A PNG with alpha as it looks on black, which is how captures are taken.
+pub fn on_black(source: image.Image) -> image.Image {
+    let pixels: Vec<u8> = Vec.with_capacity(source.pixels.len())
+    for i in 0..source.pixels.len() / 4 {
+        let alpha = source.pixels[i * 4 + 3].to_u64()
+        for c in 0u64..3 { pixels.push(((source.pixels[i * 4 + c].to_u64() * alpha + 127) / 255).to_u8()) }
+        pixels.push(255)
+    }
+    image.Image { w: source.w, h: source.h, pixels: move pixels }
 }
 
 pub fn difference(expected: image.Image, actual: image.Image) -> Difference fails { Stop } {
@@ -52,42 +78,141 @@ pub fn save_picture(path: str, picture: image.Image) needs { std.sys.Fs } fails 
     write_whole(path, bytes)?
 }
 
-priv fn same() -> flip.Verdict {
-    let still = flip.Drift { steps: 0.0, at: flip.Region { x: 0, y: 0, width: 0, height: 0 } }
-    flip.Verdict { score: 100.0, worst_score: 100.0, worst: flip.Region { x: 0, y: 0, width: 0, height: 0 }, shift: [0.0, 0.0, 0.0], light: 1.0, detail: 1.0, drift: still, edge_drift: still, pass: true }
+const NOWHERE: flip.Region = flip.Region { x: 0, y: 0, width: 0, height: 0 }
+
+pub fn same() -> flip.Verdict {
+    let still = flip.Drift { steps: 0.0, at: NOWHERE }
+    flip.Verdict {
+        score: 100.0
+        worst_score: 100.0
+        worst: NOWHERE
+        shift: [0.0, 0.0, 0.0]
+        light: 1.0
+        detail: 1.0
+        drift: still
+        edge_drift: still
+        spot: still
+        texture: flip.Contrast { times: 1.0, at: NOWHERE }
+        lines: still
+        faults: []
+        pass: true
+    }
 }
 
-priv fn refused(id: str, error: str) -> SceneResult {
+pub fn refused(id: str, error: str) -> SceneResult {
     let none = Speed { original_ms: 0.0, port_ms: 0.0 }
-    SceneResult { id: id.clone(), error: error.clone(), shots: [], first: none, steady: none, pass: false }
+    SceneResult { id: id.clone(), error: error.clone(), shots: [], missing: Said { original: [], port: [] }, problems: Said { original: [], port: [] }, first: none, steady: none, pass: false }
 }
 
-pub fn compare_scene(places: Places, id: str) -> SceneResult needs { std.sys.Fs } fails { Stop } {
-    let .Some(original) = load_record(places, "original", id) else { return refused(id, "no baseline: golden capture --side original $id") }
-    let .Some(port) = load_record(places, "port", id) else { return refused(id, "not captured: golden capture --side port $id") }
-    if !original.error.is_empty() { return refused(id, "the original failed: ${original.error}") }
-    if !port.error.is_empty() { return refused(id, "the port failed: ${port.error}") }
-    if original.shots.len() != port.shots.len() { return refused(id, "the original has ${original.shots.len()} shots and the port ${port.shots.len()}") }
+/// What every scene of one run is judged by.
+pub struct Bench {
+    pub places: Places
+    pub original: Listing
+    pub port: Listing
+    pub manifest: Map<str, Baseline>
+    pub accepted: Vec<Accepted>
+}
+
+/// A picture that must still be the one its record names.
+pub fn load_checked(path: str, hash: str) -> image.Image needs { std.sys.Fs } fails { Stop } {
+    if hash_of(path) != hash { fail Stop { message: "$path is not the picture its record names; capture the scene again" } }
+    load_picture(path)?
+}
+
+/// The original's record when it is the baseline that everyone agreed on.
+pub fn baseline_of(bench: Bench, scene: Scene) -> Record needs { std.sys.Fs } fails { Stop } {
+    let again = "golden capture --side original ${scene.id}"
+    let record = match held(bench.places, "original", scene, bench.original.group_of(scene).code) {
+        .Nothing => fail Stop { message: "no baseline: $again" }
+        .Stale { why } => fail Stop { message: "the baseline is out of date, $why: $again, then golden manifest --write" }
+        .Fresh { record } => record.clone()
+    }
+    let .Some(agreed) = bench.manifest.get_cloned(scene.id) else { fail Stop { message: "manifest.json does not have this scene: golden manifest --write" } }
+    if agreed.shots != record.shots || agreed.code != record.code { fail Stop { message: "the baseline is not the one in manifest.json; golden manifest lists every such picture" } }
+    if !record.error.is_empty() { fail Stop { message: "the original failed: ${record.error}" } }
+    record
+}
+
+pub fn port_of(bench: Bench, scene: Scene) -> Record needs { std.sys.Fs } fails { Stop } {
+    let group = bench.port.group_of(scene)
+    if !group.error.is_empty() { fail Stop { message: "page/scenes/${scene.group}.ts does not build with the port: ${group.error}" } }
+    let again = "golden capture --side port ${scene.id}"
+    let record = match held(bench.places, "port", scene, group.code) {
+        .Nothing => fail Stop { message: "not captured: $again" }
+        .Stale { why } => fail Stop { message: "the picture is out of date, $why: $again" }
+        .Fresh { record } => record.clone()
+    }
+    if !record.error.is_empty() { fail Stop { message: "the port failed: ${record.error}" } }
+    record
+}
+
+/// The port's picture against what it must look like, and the picture that was.
+priv struct Judged {
+    expected: image.Image
+    result: ShotResult
+}
+
+priv fn judge_shot(bench: Bench, scene: Scene, shot: u64, original: image.Image, port: image.Image, hashes: (str, str)) -> Judged
+    needs { std.sys.Fs } fails { Stop }
+{
+    let (before, after) = hashes
+    let still = flip.Contrast { times: 1.0, at: NOWHERE }
+    let id = scene.id.clone()
+    if before == after {
+        return Judged { expected: original.clone(), result: ShotResult { id, shot, verdict: same(), accepted: "", motion: still, picture: "", pass: true } }
+    }
+    let picture = shot_path(bench.places, "compare", scene.id, shot)
+    let against_original = difference(original, port)?
+    let entry = if against_original.verdict.pass { .None } else { accepted_for(bench.accepted, scene.id, shot) }
+    let .Some(agreed) = entry else {
+        save_picture(picture, against_original.picture)?
+        let pass = against_original.verdict.pass
+        return Judged { expected: original.clone(), result: ShotResult { id, shot, verdict: against_original.verdict, accepted: "", motion: still, picture, pass } }
+    }
+    if agreed.original != before { fail Stop { message: "accepted.json accepted shot $shot against another original; a reviewer must look again" } }
+    let expected = load_checked(accepted_path(bench.places, scene.id, shot), agreed.port)?
+    let found = difference(expected, port)?
+    save_picture(picture, found.picture)?
+    let pass = found.verdict.pass
+    Judged { expected, result: ShotResult { id, shot, verdict: found.verdict, accepted: agreed.reason.clone(), motion: still, picture, pass } }
+}
+
+priv fn compare_captured(bench: Bench, scene: Scene) -> SceneResult needs { std.sys.Fs } fails { Stop } {
+    let original = baseline_of(bench, scene)?
+    let port = port_of(bench, scene)?
+    if original.shots.len() != port.shots.len() { fail Stop { message: "the original has ${original.shots.len()} shots and the port ${port.shots.len()}" } }
     let shots: Vec<ShotResult> = []
-    let pass = true
+    let lost = port.missing.filter({ path => !original.missing.contains(path) })
+    let pass = lost.is_empty()
+    let last: Option<(image.Image, image.Image)> = .None
     for i in 0..original.shots.len() {
-        let result = if original.shots[i] == port.shots[i] { ShotResult { id: id.clone(), shot: i, verdict: same(), picture: "" } } else {
-            let found = difference(load_picture(shot_path(places, "original", id, i))?, load_picture(shot_path(places, "port", id, i))?)?
-            let picture = shot_path(places, "compare", id, i)
-            save_picture(picture, found.picture)?
-            ShotResult { id: id.clone(), shot: i, verdict: found.verdict, picture }
+        let expected = load_checked(shot_path(bench.places, "original", scene.id, i), original.shots[i])?
+        let actual = load_checked(shot_path(bench.places, "port", scene.id, i), port.shots[i])?
+        let judged = judge_shot(bench, scene, i, expected, actual, (original.shots[i].clone(), port.shots[i].clone()))?
+        let result = judged.result.clone()
+        if last is .Some((expected_before, actual_before)) {
+            result.motion = flip.motion((expected_before.clone(), judged.expected.clone()), (actual_before.clone(), actual.clone()))
+            result.pass = result.pass && result.motion.times <= flip.PASS_MOTION
         }
-        pass = pass && result.verdict.pass
+        last = .Some((judged.expected.clone(), actual))
+        pass = pass && result.pass
         shots.push(move result)
     }
     SceneResult {
-        id: id.clone()
-        error: ""
+        id: scene.id.clone()
+        error: if lost.is_empty() { "" } else { "only the port misses ${std.text.join(lost, ", ")}" }
         shots: move shots
+        missing: Said { original: original.missing.clone(), port: port.missing.clone() }
+        problems: Said { original: original.problems.clone(), port: port.problems.clone() }
         first: Speed { original_ms: original.first_ms, port_ms: port.first_ms }
         steady: Speed { original_ms: original.steady_ms, port_ms: port.steady_ms }
         pass
     }
+}
+
+/// One scene never ends the run: whatever goes wrong with it is its result.
+pub fn compare_scene(bench: Bench, scene: Scene) -> SceneResult needs { std.sys.Fs } {
+    compare_captured(bench, scene) catch { Stop { message, .. } => refused(scene.id, message) }
 }
 
 /// One decimal, for people; JSON keeps every digit.
@@ -101,7 +226,44 @@ priv fn hundredths(value: f64) -> str {
     "${all / 100}.${all / 10 % 10}${all % 10}"
 }
 
-pub fn verdict_line(verdict: flip.Verdict) -> str {
-    let at = verdict.worst
-    "${if verdict.pass { "pass" } else { "FAIL" }}  score ${short(verdict.score)}  worst region ${short(verdict.worst_score)} at ${at.x},${at.y}  drift ${short(verdict.drift.steps)} at ${verdict.drift.at.x},${verdict.drift.at.y}  edge ${short(verdict.edge_drift.steps)} at ${verdict.edge_drift.at.x},${verdict.edge_drift.at.y}  light x${hundredths(verdict.light)}  detail x${hundredths(verdict.detail)}  shift ${short(verdict.shift[0])} ${short(verdict.shift[1])} ${short(verdict.shift[2])}"
+priv fn place_of(at: flip.Region) -> str { "at ${at.x},${at.y}" }
+
+pub fn verdict_line(verdict: flip.Verdict, word: str) -> str {
+    let numbers = [
+        "score ${short(verdict.score)}",
+        "region ${short(verdict.worst_score)} ${place_of(verdict.worst)}",
+        "texture x${hundredths(verdict.texture.times)} ${place_of(verdict.texture.at)}",
+        "lines ${short(verdict.lines.steps)} ${place_of(verdict.lines.at)}",
+        "drift ${short(verdict.drift.steps)} ${place_of(verdict.drift.at)}",
+        "spot ${short(verdict.spot.steps)} ${place_of(verdict.spot.at)}",
+        "edge ${short(verdict.edge_drift.steps)} ${place_of(verdict.edge_drift.at)}",
+        "light x${hundredths(verdict.light)}",
+        "detail x${hundredths(verdict.detail)}",
+        "shift ${short(verdict.shift[0])} ${short(verdict.shift[1])} ${short(verdict.shift[2])}",
+    ]
+    let broken = if verdict.faults.is_empty() { "" } else { "  over the limit: ${std.text.join(verdict.faults, ", ")}" }
+    "$word  ${std.text.join(numbers, "  ")}$broken"
+}
+
+pub fn word_for(pass: bool) -> str { if pass { "pass" } else { "FAIL" } }
+
+/// The lines `golden compare` prints for one scene.
+pub fn result_lines(result: SceneResult) -> Vec<str> {
+    let out: Vec<str> = []
+    if !result.error.is_empty() { out.push("FAIL  ${result.id}: ${result.error.lines().get_cloned(0) ?? ""}") }
+    for shot in result.shots {
+        let word = if !shot.pass { "FAIL" } else if shot.accepted.is_empty() { "pass" } else { "accepted" }
+        let motion = if shot.motion.times > 1.0 { "  motion x${hundredths(shot.motion.times)} ${place_of(shot.motion.at)}" } else { "" }
+        let slow = if shot.motion.times > flip.PASS_MOTION { " over the limit" } else { "" }
+        out.push("${verdict_line(shot.verdict, word)}$motion$slow  ${short(result.steady.original_ms)} -> ${short(result.steady.port_ms)} ms  ${shot.id} ${shot.shot}")
+        if !shot.pass { out.push("      ${shot.picture}") }
+        if !shot.accepted.is_empty() { out.push("      accepted: ${shot.accepted}") }
+    }
+    for (side, said) in [("original", result.missing.original.clone()), ("port", result.missing.port.clone())] {
+        if !said.is_empty() { out.push("      $side drew without ${std.text.join(said, ", ")}") }
+    }
+    for (side, said) in [("original", result.problems.original.clone()), ("port", result.problems.port.clone())] {
+        for one in said { out.push("      $side console: ${one.lines().get_cloned(0) ?? ""}") }
+    }
+    out
 }

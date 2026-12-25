@@ -1,7 +1,9 @@
 /**
  * Bundles the capture page for one side: `bun page/build.ts --root <checkout> --side original|port --out <dir>`.
  * Scenes import `film-stage/sky` and the like, and `repo/<path>` for files no package exports; both come from
- * `--root`, so the same scene draws with either checkout. Writes `scenes.json` beside the page.
+ * `--root`, so the same scene draws with either checkout. Writes beside the page:
+ * `scenes.json`, the scenes, and `groups.json`, a hash of all code behind each scene file or why it does not load.
+ * A scene file that does not build is left out, so that it takes no other with it.
  */
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
@@ -74,7 +76,7 @@ function installed(spec: string): string {
 const fromRoot: BunPlugin = {
   name: "golden-root",
   setup(build) {
-    build.onResolve({ filter: /^golden\/side$/ }, () => ({ path: join(here, "side", `${values.side}.ts`) }));
+    build.onResolve({ filter: /^golden\/side(\/|$)/ }, ({ path }) => ({ path: resolve(withExtension(join(here, "side", values.side!, path.slice(12) || "index"))) }));
     build.onResolve({ filter: /\?raw$/ }, ({ path, importer }) => {
       const file = path.slice(0, -4);
       return { path: resolve(importer, "..", file), namespace: "raw" };
@@ -104,16 +106,80 @@ const fromRoot: BunPlugin = {
   },
 };
 
-async function bundle(options: Partial<Parameters<typeof Bun.build>[0]> & { entrypoints: string[] }) {
-  const built = await Bun.build({ format: "esm", splitting: true, define: { "process.env.NODE_ENV": '"production"' }, plugins: [fromRoot], ...options } as never);
+type Options = Partial<Parameters<typeof Bun.build>[0]> & { entrypoints: string[] };
+
+const sceneFile = (group: string) => join(here, "scenes", `${group}.ts`);
+const groups = [...readFileSync(join(here, "scenes/index.ts"), "utf8").matchAll(/import\("\.\/([\w-]+)"\)/g)].map(([, name]) => name!);
+/** Why a scene file does not build. */
+const broken = new Map<string, string>();
+
+/** Stands in for the broken scene files: loading one throws its build error. */
+const withoutBroken: BunPlugin = {
+  name: "golden-broken",
+  setup(build) {
+    build.onLoad({ filter: /[\\/]page[\\/]scenes[\\/][\w-]+\.ts$/ }, ({ path }) => {
+      const error = resolve(path, "..") === join(here, "scenes") ? broken.get(basename(path, ".ts")) : undefined;
+      return error === undefined ? undefined : { contents: `export const scenes = []; throw new Error(${JSON.stringify(error)});`, loader: "ts" };
+    });
+  },
+};
+
+const messageOf = (cause: unknown) => (cause instanceof AggregateError ? cause.errors.map(String).join("\n") : String(cause));
+
+async function bundle(options: Options) {
+  const built = await Bun.build({ format: "esm", splitting: true, define: { "process.env.NODE_ENV": '"production"' }, plugins: [withoutBroken, fromRoot], ...options } as never);
   if (!built.success) throw new AggregateError(built.logs, `cannot bundle ${options.entrypoints}`);
   return built;
+}
+
+/** Bundles everything; when that fails, finds the scene files at fault and bundles the rest. */
+async function bundleAll(options: Options) {
+  try {
+    return await bundle(options);
+  } catch (cause) {
+    for (const group of groups)
+      if (!broken.has(group))
+        await bundle({ entrypoints: [sceneFile(group)], target: "browser" }).catch((inner) => broken.set(group, messageOf(inner)));
+    if (broken.size === 0) throw new Error(messageOf(cause));
+    return bundle(options);
+  }
+}
+
+const hashOf = (text: string) => new Bun.CryptoHasher("blake2b256").update(text).digest("hex");
+const bare = new Bun.Transpiler({ loader: "ts", deadCodeElimination: false });
+
+/** A file without its comments, so that a remark makes no picture out of date. */
+const codeOf = (file: string) => {
+  const text = readFileSync(file, "utf8");
+  return /\.ts$/.test(file) ? bare.transformSync(text) : text;
+};
+
+/** The hash of every file that `from` reaches through imports. */
+function codeHash(inputs: Bun.BuildMetafile["inputs"], from: string[], hashes: Map<string, string>): string {
+  const reached = new Set<string>();
+  const next = [...from];
+  for (let at = next.pop(); at; at = next.pop()) {
+    if (reached.has(at)) continue;
+    const input = inputs[at];
+    if (!input) throw new Error(`the bundler lists no input ${at}`);
+    reached.add(at);
+    for (const { path, entryPoint, external } of input.imports) {
+      if (entryPoint) next.push(entryPoint);
+      else if (!external) next.push(path);
+    }
+  }
+  const all = [...reached].map((path) => {
+    const known = hashes.get(path) ?? hashOf(codeOf(resolve(path.replace(/^raw:/, ""))));
+    hashes.set(path, known);
+    return known;
+  });
+  return hashOf(all.sort().join("\n"));
 }
 
 if (!values.list) {
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
-  await bundle({ entrypoints: [join(here, "main.ts")], outdir: out, target: "browser", publicPath: "/", minify: { whitespace: true, syntax: true } });
+  await bundleAll({ entrypoints: [join(here, "main.ts")], outdir: out, target: "browser", publicPath: "/", minify: { whitespace: true, syntax: true } });
   const three = join(Bun.resolveSync("three/package.json", join(root, "packages/film-stage")), "..");
   mkdirSync(join(out, "__basis"));
   for (const file of DECODERS) for (const folder of ["", "__basis"]) cpSync(join(three, "examples/jsm/libs", file), join(out, folder, basename(file)));
@@ -123,17 +189,43 @@ if (!values.list) {
 // In a folder of its own: two commands may list at the same time.
 mkdirSync(out, { recursive: true });
 const listing = mkdtempSync(join(out, "list-"));
-await bundle({ entrypoints: [join(here, "scenes/index.ts")], outdir: listing, target: "browser" });
+await bundleAll({ entrypoints: [join(here, "scenes/index.ts")], outdir: listing, target: "browser" });
+// `main.ts` draws every scene and has every group behind it, so one graph holds all the code.
+const { metafile } = await bundle({ entrypoints: [join(here, "main.ts")], target: "browser", metafile: true });
+if (!metafile) throw new Error("this Bun writes no metafile; 1.4 or later is needed");
+
+const inputs = Object.fromEntries(Object.entries(metafile.inputs).map(([path, input]) => [slashed(path), { ...input, imports: input.imports.map((one) => ({ ...one, path: slashed(one.path), entryPoint: one.entryPoint && slashed(one.entryPoint) })) }]));
+const keyOf = (file: string) => {
+  const key = Object.keys(inputs).find((path) => slashed(resolve(path)) === slashed(file));
+  if (!key) throw new Error(`the bundler lists no input for ${file}`);
+  return key;
+};
+const list = keyOf(join(here, "scenes/index.ts"));
+// The page itself reaches every scene file through the list; what a picture depends on is the rest of it.
+const shared = { ...inputs, [list]: { ...inputs[list]!, imports: [] } };
+const hashes = new Map<string, string>();
+const shell = codeHash(shared, [keyOf(join(here, "main.ts"))], hashes);
+
 const { GROUPS } = (await import(join(listing, "index.js"))) as typeof import("./scenes");
 const rows: { id: string; group: string; covers: string[]; shots: number }[] = [];
-for (const [group, load] of Object.entries(GROUPS))
-  for (const { id, covers, times } of (await load()).scenes) {
-    if (!/^[\w./-]+$/.test(id)) throw new Error(`the scene id ${id} cannot name a file`);
-    rows.push({ id, group, covers, shots: times?.length ?? 1 });
+const loaded: { group: string; code: string; error: string }[] = [];
+for (const group of groups) {
+  let error = broken.get(group) ?? "";
+  if (!error) {
+    try {
+      for (const { id, covers, times } of (await GROUPS[group]!()).scenes) {
+        if (!/^[\w./-]+$/.test(id)) throw new Error(`the scene id ${id} cannot name a file`);
+        if (rows.some((row) => row.id === id)) throw new Error(`two scenes are called ${id}`);
+        rows.push({ id, group, covers, shots: times?.length ?? 1 });
+      }
+    } catch (cause) {
+      error = messageOf(cause);
+    }
   }
-const twice = rows.find(({ id }, i) => rows.findIndex((row) => row.id === id) !== i);
-if (twice) throw new Error(`two scenes are called ${twice.id}`);
+  loaded.push({ group, error, code: hashOf([shell, error || codeHash(shared, [keyOf(sceneFile(group))], hashes)].join("\n")) });
+}
 writeFileSync(join(listing, "scenes.json"), `${JSON.stringify(rows)}\n`);
-renameSync(join(listing, "scenes.json"), join(out, "scenes.json"));
+writeFileSync(join(listing, "groups.json"), `${JSON.stringify(loaded)}\n`);
+for (const file of ["scenes.json", "groups.json"]) renameSync(join(listing, file), join(out, file));
 rmSync(listing, { recursive: true, force: true });
 process.exit(0);

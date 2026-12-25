@@ -1,0 +1,65 @@
+/// The owner comes first: heavy work runs only while nobody uses the computer. The script that knows is the
+/// same for every agent; see docs/port/CHARTER.md.
+namespace golden
+
+const MAY_RUN: str = "E:/mc-webgpu/scratch/owner/may-run.ps1"
+const OWNER_CODE: u8 = 3
+/// Memory is asked for again this often, and no longer than half an hour.
+const MEMORY_WAIT_MS: i64 = 30_000
+const MEMORY_TRIES: u64 = 60
+
+@derive(Copy)
+pub enum Leave {
+    Go
+    /// Someone is at the computer: stop now.
+    Owner
+    /// Memory is low: start nothing new.
+    Memory
+}
+
+pub fn leave() -> Leave needs { std.sys.Process } fails { Stop } {
+    let cmd = std.sys.command("powershell")
+    for arg in ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", MAY_RUN] { cmd.args.push(arg.clone()) }
+    try {
+        let _ = std.sys.Process.run(cmd)?
+        Leave.Go
+    } catch {
+        std.sys.Nonzero { output } => match output.status {
+            .Code { code: 1 } => Leave.Owner
+            .Code { code: 2 } => Leave.Memory
+            _ => fail Stop { message: "$MAY_RUN gave no answer: ${output.stderr}" }
+        },
+        std.sys.IoError { kind, .. } => fail Stop { message: "cannot run powershell: $kind" },
+    }
+}
+
+pub fn owner_is_here() -> Stop {
+    Stop { message: "stopped: someone is using the computer. What is done is kept; run the same command later to go on", code: OWNER_CODE }
+}
+
+/// Returns when heavy work may start; fails when the owner is here.
+pub fn ask_leave() needs { std.sys.Process, std.sys.Clock, std.sys.Stdio } fails { Stop } {
+    for tried in 0u64..MEMORY_TRIES {
+        match leave()? {
+            .Go => return
+            .Owner => fail owner_is_here()
+            .Memory => {
+                if tried == 0 { std.sys.Stdio.eprintln("waiting for 4 GB of free memory") }
+                std.time.sleep(std.time.millis(MEMORY_WAIT_MS))
+            }
+        }
+    }
+    fail Stop { message: "memory stayed low for half an hour; run the same command later to go on" }
+}
+
+/// Asks at most every 20 seconds, so that a long loop over pictures can call it for each one.
+pub struct Watchman {
+    asked: u64 = 0
+}
+
+pub fn Watchman.look(mut w: Watchman) needs { std.sys.Process, std.sys.Clock, std.sys.Stdio } fails { Stop } {
+    let now = std.sys.Clock.now()
+    if w.asked != 0 && now - w.asked < 20_000_000_000 { return }
+    ask_leave()?
+    w.asked = std.sys.Clock.now()
+}

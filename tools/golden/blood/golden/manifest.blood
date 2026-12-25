@@ -4,28 +4,36 @@ namespace golden
 @derive(std.Json)
 pub struct Baseline {
     pub id: str
+    /// The code hash its pictures were drawn with.
+    pub code: str
     /// BLAKE3 of each PNG, in time order; empty when the scene has no baseline.
     pub shots: Vec<str>
     /// Files the scene asked for that are on no shelf. With pictures: drawn without them. Without: why there are none.
     pub missing: Vec<str>
+    /// The first line of each console error and warning.
+    pub problems: Vec<str>
     /// The first line of the failure; empty when there are pictures.
     pub error: str
 }
 
 pub fn manifest_path(places: Places) -> str { "${places.golden()}/manifest.json" }
 
-pub fn baselines(places: Places, scenes: Vec<Scene>) -> (Vec<Baseline>, Vec<str>) needs { std.sys.Fs } {
+/// The baselines that count today, and one line for each scene that has none.
+pub fn baselines(places: Places, all: Listing) -> (Vec<Baseline>, Vec<str>) needs { std.sys.Fs } {
     let out: Vec<Baseline> = []
     let absent: Vec<str> = []
-    for scene in scenes {
-        match load_record(places, "original", scene.id) {
-            .Some(record) => out.push(Baseline {
+    for scene in all.scenes {
+        match held(places, "original", scene, all.group_of(scene).code) {
+            .Nothing => absent.push("${scene.id}: never captured")
+            .Stale { why } => absent.push("${scene.id}: out of date, $why")
+            .Fresh { record } => out.push(Baseline {
                 id: record.id.clone()
+                code: record.code.clone()
                 shots: if record.error.is_empty() { record.shots.clone() } else { [] }
                 missing: record.missing.clone()
+                problems: record.problems.map({ one => one.lines().get_cloned(0) ?? "" })
                 error: record.error.lines().get_cloned(0) ?? ""
             })
-            .None => absent.push(scene.id.clone())
         }
     }
     (move out, move absent)
@@ -49,8 +57,7 @@ pub fn altered(places: Places, all: Vec<Baseline>) -> Vec<str> needs { std.sys.F
     for one in all {
         for i in 0..one.shots.len() {
             let path = shot_path(places, "original", one.id, i)
-            let hash = try { std.enc.hex_32(std.hash.blake3(std.sys.Fs.read(path)?)) } catch { std.sys.IoError { .. } => "unreadable" }
-            if hash != one.shots[i] { out.push(path) }
+            if hash_of(path) != one.shots[i] { out.push(path) }
         }
     }
     out

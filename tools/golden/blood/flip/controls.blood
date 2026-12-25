@@ -7,16 +7,26 @@ pub enum Damage {
     None
     /// Everything one pixel to the right: a rounding difference, not a fault.
     Shifted
+    /// Everything half a pixel right and down.
+    HalfShifted
     /// A third of a stop brighter.
     Exposed
-    /// A small part of the picture lost, its surroundings in its place.
-    Missing
+    /// The part whose loss shows most, replaced by its surroundings.
+    Missing { side: u64 }
     /// sRGB encoded twice.
     WrongSpace
     /// A glow that turned from round to oval: a little lighter above and below, darker left and right.
     Oval
     /// The outer 20 pixels fade, by 16 steps at the very edge.
     Fading
+    /// The most detailed 200 x 150 pixels blurred: a lost normal map or a wrong mip level.
+    Blurred
+    /// A wire one pixel wide is gone.
+    Unwired
+    /// Every second row was 4 steps lighter and is no more.
+    Unlined
+    /// A highlight of 9 pixels sits 12 pixels further on.
+    Strayed
 }
 
 pub struct Control {
@@ -26,15 +36,26 @@ pub struct Control {
     pass: bool
 }
 
+pub struct Pair {
+    pub expected: image.Image
+    pub actual: image.Image
+}
+
 pub fn controls() -> Vec<Control> {
     [
         Control { name: "same", damage: .None, pass: true },
         Control { name: "one-pixel-shift", damage: .Shifted, pass: true },
+        Control { name: "half-pixel-shift", damage: .HalfShifted, pass: true },
         Control { name: "exposure", damage: .Exposed, pass: false },
-        Control { name: "missing-object", damage: .Missing, pass: false },
+        Control { name: "missing-object", damage: .Missing { side: 90 }, pass: false },
+        Control { name: "missing-small-object", damage: .Missing { side: 24 }, pass: false },
         Control { name: "wrong-colour-space", damage: .WrongSpace, pass: false },
         Control { name: "oval-glow", damage: .Oval, pass: false },
         Control { name: "edge-fade", damage: .Fading, pass: false },
+        Control { name: "local-blur", damage: .Blurred, pass: false },
+        Control { name: "lost-wire", damage: .Unwired, pass: false },
+        Control { name: "lost-rows", damage: .Unlined, pass: false },
+        Control { name: "moved-highlight", damage: .Strayed, pass: false },
     ]
 }
 
@@ -59,19 +80,33 @@ priv fn each_channel(source: image.Image, change: (u8) -> u8) -> image.Image {
     image.Image { w: source.w, h: source.h, pixels: move pixels }
 }
 
-/// The picture with `at` replaced by the colour around it.
+/// One channel inside `at` as its surroundings have it: the four pixels just outside in the same row and
+/// column, the nearer the heavier.
+priv fn around(source: image.Image, at: Region, x: u64, y: u64, c: u64) -> f64 {
+    let wide = source.w.to_u64()
+    let sum: f64 = 0.0
+    let weights: f64 = 0.0
+    let sides: [(u64, u64, u64); 4] = [
+        (at.x - 1, y, x + 1 - at.x),
+        (at.x + at.width, y, at.x + at.width - x),
+        (x, at.y - 1, y + 1 - at.y),
+        (x, at.y + at.height, at.y + at.height - y),
+    ]
+    for (from_x, from_y, away) in sides {
+        let weight = 1.0 / away.to_f64()
+        sum += source.pixels[(from_y * wide + from_x) * 4 + c].to_f64() * weight
+        weights += weight
+    }
+    sum / weights
+}
+
+/// The picture with `at`, which touches no side of it, replaced by the colour around it.
 pub fn without(source: image.Image, at: Region) -> image.Image {
     let wide = source.w.to_u64()
     let pixels = source.pixels.clone()
     for y in at.y..at.y + at.height {
-        let left = (y * wide + at.x - 1) * 4
-        let right = (y * wide + at.x + at.width) * 4
-        for x in 0..at.width {
-            let to = (y * wide + at.x + x) * 4
-            for c in 0u64..3 {
-                let sum = pixels[left + c].to_u64() * (at.width - x) + pixels[right + c].to_u64() * x
-                pixels[to + c] = (sum / at.width).to_u8()
-            }
+        for x in at.x..at.x + at.width {
+            for c in 0u64..3 { pixels[(y * wide + x) * 4 + c] = (around(source, at, x, y, c) + 0.5).to_u8() }
         }
     }
     image.Image { w: source.w, h: source.h, pixels: move pixels }
@@ -105,38 +140,113 @@ priv fn fading(source: image.Image, x: u64, y: u64) -> f64 {
     if from_side >= 20 { 0.0 } else { 16.0 * (1.0 - from_side.to_f64() / 20.0) }
 }
 
-pub fn damaged(source: image.Image, damage: Damage, object: Region) -> image.Image {
-    match damage {
-        .None => source.clone()
-        .Shifted => {
-            let wide = source.w.to_u64()
-            let pixels: Vec<u8> = Vec.with_capacity(source.pixels.len())
-            for i in 0..source.pixels.len() / 4 {
-                let from = if i % wide == 0 { i } else { i - 1 }
-                for c in 0u64..4 { pixels.push(source.pixels[from * 4 + c]) }
-            }
-            image.Image { w: source.w, h: source.h, pixels: move pixels }
+/// A Gaussian three times as wide to each side as `deviation`, with a sum of 1.
+priv fn gaussian(deviation: f32) -> Vec<f32> {
+    let radius = (deviation * 3.0 + 0.999).to_u64()
+    let out: Vec<f32> = []
+    let sum: f32 = 0.0
+    for i in 0..2 * radius + 1 {
+        let x = i.to_f32() - radius.to_f32()
+        let weight = std.f32.exp(-(x * x) / (2.0 * deviation * deviation))
+        out.push(weight)
+        sum += weight
+    }
+    for weight in mut out { weight = weight / sum }
+    out
+}
+
+pub fn blurred_in(source: image.Image, at: Region, deviation: f32) -> image.Image {
+    let (wide, tall) = (source.w.to_u64(), source.h.to_u64())
+    let kernel = gaussian(deviation)
+    let pixels = source.pixels.clone()
+    for c in 0u64..3 {
+        let plane: Vec<f32> = Vec.with_capacity(wide * tall)
+        for i in 0..wide * tall { plane.push(source.pixels[i * 4 + c].to_f32()) }
+        let soft = blurred(plane, wide, tall, kernel)
+        for y in at.y..at.y + at.height {
+            for x in at.x..at.x + at.width { pixels[(y * wide + x) * 4 + c] = (soft[y * wide + x] + 0.5).to_u8() }
         }
+    }
+    image.Image { w: source.w, h: source.h, pixels: move pixels }
+}
+
+/// The 200 x 150 pixels with the strongest steps between neighbours.
+pub fn busiest(source: image.Image) -> Region {
+    let (wide, tall) = (source.w.to_u64(), source.h.to_u64())
+    let across = sums_of(steps_of(source, false), 0)
+    let down = sums_of(steps_of(source, true), 0)
+    let (width, height) = (std.num.min(200, wide), std.num.min(150, tall))
+    let best = Region { x: 0, y: 0, width, height }
+    let most: f64 = 0.0
+    for y in steps_along(tall, height, BLOCK) {
+        for x in steps_along(wide, width, BLOCK) {
+            let at = Region { x, y, width, height }
+            let steps = across.mean(at, 0, 0, 1) + down.mean(at, 0, 0, 1)
+            if steps > most {
+                most = steps
+                best = at
+            }
+        }
+    }
+    best
+}
+
+priv fn wire(source: image.Image, x: u64, y: u64) -> f64 {
+    let (wide, tall) = (source.w.to_u64(), source.h.to_u64())
+    let long = std.num.min(300, wide * 3 / 4)
+    let from = (wide - long) / 2
+    if y == tall / 4 && x >= from && x < from + long { 60.0 } else { 0.0 }
+}
+
+priv fn highlight(source: image.Image, further: u64, x: u64, y: u64) -> f64 {
+    let across = x.to_f64() - (source.w.to_u64() / 2 + further).to_f64()
+    let down = y.to_f64() - (source.h.to_u64() / 2).to_f64()
+    if across * across + down * down <= 20.0 { 60.0 } else { 0.0 }
+}
+
+priv fn shifted(source: image.Image) -> image.Image {
+    let wide = source.w.to_u64()
+    let pixels: Vec<u8> = Vec.with_capacity(source.pixels.len())
+    for i in 0..source.pixels.len() / 4 {
+        let from = if i % wide == 0 { i } else { i - 1 }
+        for c in 0u64..4 { pixels.push(source.pixels[from * 4 + c]) }
+    }
+    image.Image { w: source.w, h: source.h, pixels: move pixels }
+}
+
+/// What the original and a port with this damage would look like. What a damage takes away, it first puts in.
+pub fn damaged(source: image.Image, damage: Damage) -> Pair {
+    match damage {
+        .Unwired => return Pair { expected: moved(source, { x, y => wire(source, x, y) }), actual: source.clone() }
+        .Unlined => return Pair { expected: moved(source, { _, y => if y % 2 == 0 { 4.0 } else { 0.0 } }), actual: source.clone() }
+        .Strayed => return Pair { expected: moved(source, { x, y => highlight(source, 0, x, y) }), actual: moved(source, { x, y => highlight(source, 12, x, y) }) }
+        _ => {}
+    }
+    let actual = match damage {
+        .Shifted => shifted(source)
+        .HalfShifted => half_moved(source, 1, 1)
         .Exposed => each_channel(source, { v => encoded(decoded(v) * 1.26) })
-        .Missing => without(source, object)
+        .Missing { side } => without(source, object_in(source, side))
         .WrongSpace => each_channel(source, { v => encoded(v.to_f32() / 255.0) })
         .Oval => moved(source, { x, y => oval(source, x, y) })
         .Fading => moved(source, { x, y => fading(source, x, y) })
+        .Blurred => blurred_in(source, busiest(source), 1.5)
+        _ => source.clone()
     }
+    Pair { expected: source.clone(), actual: move actual }
 }
 
 /// The square of `side` pixels whose loss changes the most: where a picture has an object to lose. Contrast
 /// alone would pick a floor line, which `without` draws again.
 pub fn object_in(source: image.Image, side: u64) -> Region
-    requires source.w.to_u64() > side + 2 && source.h.to_u64() > side
+    requires source.w.to_u64() > side + 2 && source.h.to_u64() > side + 2
 {
-    let wide = source.w.to_u64()
-    let best = Region { x: 1, y: 0, width: side, height: side }
-    let most: u64 = 0
-    let y: u64 = 0
-    while y + side <= source.h.to_u64() {
+    let best = Region { x: 1, y: 1, width: side, height: side }
+    let most: f64 = 0.0
+    let y: u64 = 1
+    while y + side < source.h.to_u64() {
         let x: u64 = 1
-        while x + side < wide {
+        while x + side < source.w.to_u64() {
             let at = Region { x, y, width: side, height: side }
             let change = loss(source, at)
             if change > most {
@@ -150,16 +260,12 @@ pub fn object_in(source: image.Image, side: u64) -> Region
     best
 }
 
-priv fn loss(source: image.Image, at: Region) -> u64 {
+priv fn loss(source: image.Image, at: Region) -> f64 {
     let wide = source.w.to_u64()
-    let sum: u64 = 0
+    let sum: f64 = 0.0
     for y in at.y..at.y + at.height {
-        let left = source.pixels[(y * wide + at.x - 1) * 4 + 1].to_u64()
-        let right = source.pixels[(y * wide + at.x + at.width) * 4 + 1].to_u64()
-        for x in 0..at.width {
-            let around = (left * (at.width - x) + right * x) / at.width
-            let here = source.pixels[(y * wide + at.x + x) * 4 + 1].to_u64()
-            sum += if here > around { here - around } else { around - here }
+        for x in at.x..at.x + at.width {
+            sum += std.f64.abs(source.pixels[(y * wide + x) * 4 + 1].to_f64() - around(source, at, x, y, 1))
         }
     }
     sum

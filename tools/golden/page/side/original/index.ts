@@ -31,10 +31,13 @@ export function drawScene(renderer: StageRenderer, scene: THREE.Scene, camera: T
 /** The canvas with everything drawn since `beginFrame`. */
 export const present = (renderer: StageRenderer): HTMLCanvasElement => renderer.domElement;
 
-/** Resolves when the GPU has finished everything sent so far. */
-export async function finished(renderer: StageRenderer): Promise<void> {
-  const gl = renderer.getContext();
-  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+/** Resolves when the GPU has drawn `picture`, by whichever renderer: some scenes bring their own. */
+export async function finished(renderer: StageRenderer, picture: HTMLCanvasElement): Promise<void> {
+  const gl = picture.getContext("webgl2") ?? (renderer.getContext() as WebGL2RenderingContext);
+  const [frame, pack] = [gl.getParameter(gl.READ_FRAMEBUFFER_BINDING), gl.getParameter(gl.PIXEL_PACK_BUFFER_BINDING)] as [WebGLFramebuffer | null, WebGLBuffer | null];
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+  gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
   gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
-  renderer.resetState();
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, frame);
+  gl.bindBuffer(gl.PIXEL_PACK_BUFFER, pack);
 }

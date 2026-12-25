@@ -1,0 +1,62 @@
+/// Fine detail block by block: a blurred sign or a lost normal map changes neither the mean colour of its block
+/// nor the detail of the whole picture.
+namespace flip
+
+/// The steps between neighbours may be this many times as strong or as weak in any block. Blur of one pixel
+/// makes an edge 1.5 times weaker, half a pixel of shift at most 1.4. Provisional: not measured yet.
+pub const PASS_TEXTURE: f64 = 1.5
+/// Between two times, any block may change this many times as much or as little as in the original. Provisional:
+/// not measured yet.
+pub const PASS_MOTION: f64 = 2.0
+/// Steps, as a root mean square, that a block may gain or lose unseen: one speck of 70 steps in a smooth block.
+const TEXTURE_NOISE: f64 = 3.0
+const MOTION_NOISE: f64 = 4.0
+
+@derive(std.Json, std.Show, Copy)
+pub struct Contrast {
+    /// How many times stronger or weaker the worst block is, never below 1.
+    pub times: f64
+    pub at: Region
+}
+
+/// `expected` and `actual` hold squares, so their means are compared as root mean squares.
+priv fn times_off(expected: Sums, actual: Sums, at: Region, noise: f64) -> f64 {
+    let low: f64 = 0.0
+    let high: f64 = 0.0
+    let mean: f64 = 0.0
+    for c in 0u64..3 {
+        let (least, most) = near(expected, at, c)
+        low += least / 3.0
+        high += most / 3.0
+        mean += actual.mean(at, 0, 0, c) / 3.0
+    }
+    let floor = noise * noise
+    let ratio = std.num.max((low + floor) / (mean + floor), (mean + floor) / (high + floor))
+    std.f64.sqrt(std.num.max(ratio, 1.0))
+}
+
+priv fn worst_contrast(expected: Layer, actual: Layer, noise: f64) -> Contrast {
+    let places = blocks(expected.wide, expected.tall, BLOCK)
+    let before = sums_of(expected, 1)
+    let after = sums_of(actual, 0)
+    let worst = Contrast { times: 1.0, at: places[0] }
+    for at in places {
+        let times = times_off(before, after, at, noise)
+        if times > worst.times { worst = Contrast { times, at } }
+    }
+    worst
+}
+
+/// The block whose fine detail changed most, across or down.
+pub fn texture(expected: image.Image, actual: image.Image) -> Contrast {
+    let across = worst_contrast(steps_of(expected, false), steps_of(actual, false), TEXTURE_NOISE)
+    let down = worst_contrast(steps_of(expected, true), steps_of(actual, true), TEXTURE_NOISE)
+    if across.times > down.times { across } else { down }
+}
+
+/// The block that moves most unlike the original from one picture to the next.
+pub fn motion(expected: (image.Image, image.Image), actual: (image.Image, image.Image)) -> Contrast {
+    let (from, to) = expected
+    let (then, now) = actual
+    worst_contrast(changes_of(from, to), changes_of(then, now), MOTION_NOISE)
+}

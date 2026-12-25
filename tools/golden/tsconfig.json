@@ -2,7 +2,8 @@
   "extends": "../../tsconfig.film.json",
   "compilerOptions": {
     "paths": {
-      "golden/side": ["./page/side/original.ts"],
+      "golden/side": ["./page/side/original/index.ts"],
+      "golden/side/*": ["./page/side/original/*"],
       "repo/*": ["../../*"],
       "film-kit/*": ["../../packages/film-kit/src/*"],
       "film-physics/*": ["../../packages/film-physics/src/*"],
