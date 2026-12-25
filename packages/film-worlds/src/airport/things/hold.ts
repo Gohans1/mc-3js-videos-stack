@@ -191,6 +191,11 @@ export function forwardHold(k: Kit) {
       if (i === 1 || i === 5) k.with(onWall(side, F + 0.47, (a + b) / 2), () => k.print(stencil(i === 1 ? "11" : "12", 0.2, 0.15), 0.2, 0.15, 0, 0, 0.006));
       const random = mulberry32(i * 7 + side + 3);
       for (let j = 0; j < 5; j++) k.with(onWall(side, F + 0.12 + random() * 0.55, a + random() * (b - a)), () => k.print(j % 2 ? "stain_scuff" : "stain_grime", 0.3 + random() * 0.4, 0.2 + random() * 0.2, 0, 0, 0.0055 + j * 0.0002, { rz: random() * 6 }));
+      for (let j = 0; j < 7; j++) {
+        const y = [0.16, 0.24, 0.33, 0.42, 0.5, 0.6, 0.7][j]!;
+        const w = 0.35 + random() * 0.55;
+        k.with(onWall(side, F + y, a + w / 2 + random() * Math.max(0, b - a - w)), () => k.print("stain_scuff", w, 0.05 + random() * 0.07, 0, 0, 0.0066 + j * 0.0001, { rz: (random() - 0.5) * 0.16 + (j % 2 ? Math.PI : 0) }));
+      }
       for (let j = 0; j < 4; j++) {
         const [w, h] = [0.05 + random() * 0.13, 0.05 + random() * 0.09];
         const s = a + w / 2 + random() * (b - a - w);

@@ -27,7 +27,8 @@ function hiVis(person: THREE.Object3D, colour: RgbColor, waist = 0.93) {
 
 function brightVest(person: THREE.Object3D, colour: RgbColor) {
   paintClothes(person, (p, rgb) => {
-    const [r, , b] = rgb;
+    const [r, g, b] = rgb;
+    if (b > r * 1.35 && b > g * 1.1) return [0.6, 0.72, 1.12].map((v) => v * (6 + lum(rgb))) as RgbColor;
     if (p.y < 0.85 || p.y > 1.58 || Math.abs(p.x) > 0.3 || r - b < r * 0.17) return null;
     const shade = Math.min(1.12, Math.max(0.62, 0.35 + lum(rgb) / 230));
     return colour.map((v) => Math.min(245, v * shade)) as RgbColor;
