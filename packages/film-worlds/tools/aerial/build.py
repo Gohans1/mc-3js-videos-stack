@@ -1,5 +1,5 @@
 """Rings of ground from fetch.py and grid.py to what the world loads: python build.py <place folder> <out folder>
-<place>/far, outer and inner lie round one centre. For each ring: <ring>.webp (photograph, alpha 0 where there is water)
+<place>/far, outer and inner lie round one centre. For each ring: <ring>.webp (photograph, alpha 128 where there is water, 255 on land)
 and <ring>.bin for mesh.mjs (heights in metres, float32, rows from the north) with <ring>.kind (1 where a building stands)."""
 import json, math, sys
 from pathlib import Path
@@ -34,16 +34,18 @@ def smooth(picture, mask, sigma):
 
 
 def fill_black(picture):
-    missing = ndimage.binary_dilation(ndimage.binary_opening(picture.max(2) < 6, iterations=3), iterations=6)
+    n = len(picture) // 8
+    missing = ndimage.binary_dilation(ndimage.binary_opening(cv2.resize(picture, (n, n), interpolation=cv2.INTER_AREA).max(2) < 6), iterations=2)
     if not missing.any():
-        return picture, missing
-    soft = picture.astype(np.float32).copy()
+        return picture, np.zeros(picture.shape[:2], bool)
+    small = cv2.resize(picture, (n, n), interpolation=cv2.INTER_AREA).astype(np.float32)
     known = ~missing
-    for sigma in (400, 150, 50, 16):
-        layer = smooth(picture, known, sigma)
+    for sigma in (50, 19, 6, 2):
         near = cv2.GaussianBlur(known.astype(np.float32), (0, 0), sigma) > 0.02
-        soft[missing & near] = layer[missing & near]
-    return np.where(missing[..., None], soft, picture).clip(0, 255).astype(np.uint8), missing
+        small[missing & near] = smooth(small, known, sigma)[missing & near]
+    size = picture.shape[1::-1]
+    hole = cv2.resize(missing.astype(np.float32), size) > 0.5
+    return np.where(hole[..., None], cv2.resize(small, size), picture).clip(0, 255).astype(np.uint8), hole
 
 
 def watery(picture):
@@ -86,17 +88,25 @@ for name, px, cells in (("far", 4096, 60), ("outer", 6144, 60), ("inner", 8192, 
         seen = ndimage.binary_closing(hits > 0, iterations=max(2, round(30 / cell)))
         blue = cv2.resize((watery(photo) | missing).astype(np.uint8), (n, n), interpolation=cv2.INTER_NEAREST) > 0
         low = top < 0.75
-        water = tidy((wet & low) | ((hits == 0) & (blue | low) & seen) | (~seen & blue), cells)
+        sea = np.zeros((n, n), bool)
+        if tone is not None:
+            km, _, wider = tone
+            a = round(len(wider) * (0.5 - about["km"] / km / 2))
+            sea = cv2.resize(ndimage.binary_erosion(wider, iterations=2)[a:len(wider) - a, a:len(wider) - a].astype(np.uint8), (n, n), interpolation=cv2.INTER_NEAREST) > 0
+        water = tidy((sea & (low | ~seen)) | (wet & low) | ((hits == 0) & (blue | low) & seen) | ((cell > 3) & blue & (top < 1)) | (~seen & blue), cells)
         kind = ((house > 0.35) & (top - ground > 2.2) & ~water).astype(np.uint8)
         kind = ndimage.median_filter(kind, 3)
         flat = ndimage.median_filter(top, 3)
+        if cell < 3:
+            flat = np.where(kind > 0, flat, np.minimum(flat, cv2.morphologyEx(flat, cv2.MORPH_OPEN, np.ones((4, 4)))))
+            flat = np.where(ndimage.binary_dilation(kind > 0), flat, cv2.GaussianBlur(flat, (0, 0), 0.8))
         lo, hi = ndimage.minimum_filter(flat, 3), ndimage.maximum_filter(flat, 3)
         step = hi - lo > 2.5
         height = np.where(step, np.where(flat - lo < hi - flat, lo, hi), flat)
         height = np.where(~seen, 2.0, height)
         height = np.where(water, 0, np.maximum(height, 0.6)).astype(np.float32)
     if tone is not None:
-        km, base = tone
+        km, base, _ = tone
         a = round(len(base) * (0.5 - about["km"] / km / 2))
         part = cv2.resize(base[a:len(base) - a, a:len(base) - a], (512, 512), interpolation=cv2.INTER_AREA).astype(np.float32)
         mine = cv2.resize(photo, (512, 512), interpolation=cv2.INTER_AREA).astype(np.float32)
@@ -112,9 +122,9 @@ for name, px, cells in (("far", 4096, 60), ("outer", 6144, 60), ("inner", 8192, 
         calm = cv2.resize(part, (px, px), interpolation=cv2.INTER_CUBIC)
         wide = cv2.resize(cv2.GaussianBlur(ndimage.binary_erosion(water, iterations=max(1, round(4 / (metres / n)))).astype(np.float32), (0, 0), 2), (px, px))[..., None]
         photo = (photo * (1 - wide) + (0.25 * photo + 0.75 * calm) * wide).clip(0, 255).astype(np.uint8)
-    tone = (about["km"], photo)
+    tone = (about["km"], photo, water)
     alpha = cv2.GaussianBlur(cv2.resize((~water).astype(np.uint8) * 255, (px, px), interpolation=cv2.INTER_LINEAR), (0, 0), 1)
-    alpha = np.maximum(alpha, 1)
+    alpha = (128 + alpha.astype(np.float32) * 127 / 255).astype(np.uint8)
     half = px // 2
     parts = [(0, 0, "")] if name != "inner" else [(i, j, f"-{j}{i}") for j in (0, 1) for i in (0, 1)]
     for i, j, tag in parts:

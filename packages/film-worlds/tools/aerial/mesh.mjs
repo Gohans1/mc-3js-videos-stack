@@ -1,16 +1,17 @@
 // Height maps from build.py to compact meshes: bun mesh.mjs <place folder> <out folder>
 // Flat ground keeps few triangles and walls keep theirs; tile borders stay put, so tiles meet.
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { MeshoptEncoder, MeshoptSimplifier } from "meshoptimizer";
 
 const [place, out] = process.argv.slice(2);
 await MeshoptSimplifier.ready;
 await MeshoptEncoder.ready;
-const RINGS = [["far", 6, 100, 0.5], ["outer", 1.2, 96, 0.3], ["inner", 0.45, 200, 0.1]];
-const about = Object.fromEntries(RINGS.map(([name]) => [name, JSON.parse(readFileSync(join(place, name, `${name}.json`), "utf8"))]));
+const RINGS = [["far", 6, 100], ["outer", 2, 96], ["inner", 0.6, 200]];
+const about = Object.fromEntries(RINGS.filter(([name]) => existsSync(join(place, name, `${name}.json`))).map(([name]) => [name, JSON.parse(readFileSync(join(place, name, `${name}.json`), "utf8"))]));
 
 for (const [r, [name, error, side]] of RINGS.entries()) {
+  if (!about[name]) continue;
   const { n, metres } = about[name];
   const cell = metres / n;
   const read = (type, ext) => {
@@ -19,7 +20,7 @@ for (const [r, [name, error, side]] of RINGS.entries()) {
   };
   const height = read(Float32Array, "bin");
   const kind = read(Uint8Array, "kind");
-  const inside = RINGS[r + 1] ? about[RINGS[r + 1][0]].metres / 2 - cell * 2 : 0;
+  const inside = about[RINGS[r + 1]?.[0]] ? about[RINGS[r + 1][0]].metres / 2 - cell * 2 : 0;
   const tiles = [];
   const parts = [];
   let bytes = 0;

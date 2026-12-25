@@ -174,7 +174,7 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 
 ## `areas/coast.ts`
 
-- **HAZE** The town, its bay and the airport from the air: for cameras from 250 m up. Nothing here is meant to be seen from the street.
+- **HAZE** The town, its bay and the airport from the air: for cameras from 200 m up. Nothing here is meant to be seen from the street.
 - **coastline** Lit by sun and sky alone, so there is no light map to bake.
 
 ## `areas/cockpit.ts`
@@ -776,26 +776,16 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - Fabric door rolled up under the top edge, with its straps.
 - **uldDolly** Low roller dolly for one container, towed towards +z. The container's underside sits at y = 0.49.
 
-## `things/city.ts`
+## `things/aerial.ts`
 
-- **CITY** City on a bay, seen from the air. North coast: sea at -z, land at +z; downtown just inland of the origin, the airport to the east.
-- **coast** Where the shore lies: land is z > coast(x).
-- **blocks** Street grid laid over the land, each block with its use.
-- **paintFields** One tile of farmland and copses, `S / 2` metres square. It repeats, and the town's ground uses the same tile, so the two meet unseen.
-- **paintGround** The ground from above, 2 m to a pixel: country, streets, yards, car parks, beach, the airport.
-- **along** Beach, then a promenade, along the water.
-- **x** A car park with its rows.
-- **road** Ring road inland and its slip into town.
-- The airport: one runway along the coast, taxiway, apron.
-- Port basins.
-- **paintNight** Lights on the ground at night: street lamps along the grid, the ring road, the airport.
-- **face** 0 plain wall, 1 windows in rows, 2 glass front.
-- **r** Woods beyond the last streets, terminal and hangars at the airport.
-- **facades** Rows of windows drawn in the wall's own metres; they fade to their average before they would shimmer, and light up with `uNight`.
-- **sea** Sea surface: three sizes of moving waves in the normal, foam where it meets the sand.
-- **city** The whole town as one group. `night` from 0 to 1 lights windows and streets.
-- **f** Rows gather at the shore, where the foam needs them.
-- **country** Farmland and hills out to thirty kilometres behind the town and along the coast.
+A real coast: St. Petersburg, Florida, from US government data in the public domain (NAIP aerial photographs, 3DEP laser heights, Census roads). In the films it is Kestrel Bay; nothing in the picture names it. Made by `tools/aerial/`, in this order: `fetch.py` for each ring, `grid.py` for the rings with laser points, `build.py`, `mesh.mjs`, `streets.py`.
+
+- **TURN** The photograph was taken with the sun in the south-south-east (azimuth 155, measured from the shadows of tall buildings). The ground is turned until those shadows fall where the area's day sun throws its own. So north on the map is not -z here: map (east x, south z) lands at (x cos + z sin, z cos - x sin) of TURN.
+- **RINGS** Three squares round one centre: `inner` 4.8 km with 1 m heights and 0.6 m photograph, `outer` 24 km with 10 m heights, `far` 100 km, flat. Each ring has a hole where the next one lies and hangs a little lower, so the seam never flickers.
+- **ground** `<ring>.ground`: JSON header, then tiles packed with meshoptimizer: x and z in cells, height in centimetres, and 1 where the laser saw a building.
+- **landAndWater** Alpha of the photograph is 255 on land and 128 on water. Steep faces of buildings get plaster or glass with rows of windows, since a photograph from above has no walls. Land bends its normals only a little, because its shading is already in the photograph. Water keeps the photograph's colour (sandbanks, sea grass) under moving waves.
+- **glows** Street and car lights: never smaller than a pixel and a half at 1080, dimmer with distance. `aAhead` makes a car's lights show to one side only.
+- **traffic** Cars drive on the right of real roads. Position follows from t alone.
 
 ## `things/clutter.ts`
 

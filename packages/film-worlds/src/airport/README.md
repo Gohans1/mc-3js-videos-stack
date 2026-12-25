@@ -51,7 +51,7 @@ Each shot in `src/timeline/shots.json` has an `area`; `src/world.ts` loads the a
 | office | agents' office with a case board | 5.4 x 4.6 | board on x 0 |
 | control | agents' control room | 15 x 12 | screens at z 0 |
 | hilltop | ground station with a 9 m dish | seen for km | dish at the origin |
-| coast | town, bay and airport from the air | km | cameras from 250 m up |
+| coast | a real town, bay and waterfront airfield from the air, traffic, lights at night | 100 km, sharp in the middle 5 km | cameras from 200 m up |
 
 Good first cameras for each area are in `views.json` beside this file, as `name:camera x,y,z,target x,y,z,lens degrees`; `name@22.8` is a view worth its moment, in seconds (the airliner touching down). What each thing follows, with its measures, is in `NOTES.md`.
 

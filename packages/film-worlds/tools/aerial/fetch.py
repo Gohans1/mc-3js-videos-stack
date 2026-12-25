@@ -117,7 +117,6 @@ o.folder.mkdir(parents=True, exist_ok=True)
 about = dict(lon=o.lon, lat=o.lat, km=o.km, box=box, stretch=stretch)
 if o.px:
     about["photo"] = photo(o.folder / "photo", box, o.px, stretch, "0,1,2", "rgb")
-    about["near"] = photo(o.folder / "photo", box, max(o.px, o.km * 1000 / 3200), stretch, "3,3,3", "nir")
     (o.folder / "about.json").write_text(json.dumps(about, indent=1))
 if o.tiles:
     about["tiles"] = tiles(o.folder / "tiles", box, o.tiles)
