@@ -1,0 +1,102 @@
+/// The daily count of paid requests, shared by every program that makes them.
+namespace semantic
+
+pub const ZONE: str = "America/Los_Angeles"
+const DAY_NS: i64 = 86400000000000
+const HOUR_NS: i64 = 3600000000000
+const LEDGER: str = "embedding_request_budget"
+
+/// The day number of a Sunday: the first of the month, or `weeks` after it.
+priv fn sunday(year: i32, month: str, weeks: i64) -> i64 {
+    let first = std.time.days_from_civil(std.time.parse_date("$year-$month-01") ?? std.time.civil_from_days(0))
+    // day 3, 1970-01-04, was a Sunday
+    first + (10 - first % 7) % 7 + weeks * 7
+}
+
+/// The date in Los Angeles: UTC-7 from the second Sunday of March to the first of November, 2:00
+/// there, else UTC-8.
+pub fn day_there(now_ns: i64) -> str {
+    let year = std.time.utc(std.time.Timestamp { ns: now_ns }).date.year
+    let starts = sunday(year, "03", 1) * DAY_NS + 10 * HOUR_NS
+    let ends = sunday(year, "11", 0) * DAY_NS + 9 * HOUR_NS
+    let hours: i64 = if now_ns >= starts && now_ns < ends { 7 } else { 8 }
+    js.iso(std.time.Timestamp { ns: now_ns - hours * HOUR_NS })[..10].clone()
+}
+
+pub struct Budget { day: str, limit: u64, used: u64 }
+
+pub fn Budget.left(b: Budget) -> u64 { b.limit - b.used.min(b.limit) }
+
+/// The day's budget is used up.
+pub struct Spent { why: str }
+
+/// Opens the ledger to write; another program's database is refused.
+priv fn open_ledger(file: str) -> bsqlite.Database needs { std.sys.Clock, std.sys.Fs } fails { store.Broken } {
+    let db = store.open(file, true, WAIT_MS)?
+    let ready = try prepare(mut db)
+    if ready is .Err(e) { db.close(); fail e }
+    db
+}
+
+priv fn prepare(mut db: bsqlite.Database) needs { std.sys.Fs } fails { store.Broken } {
+    let tables = store.tables(mut db)?
+    if !tables.is_empty() && !tables.contains(LEDGER) { fail store.Broken { why: "Database is not an embedding quota ledger; choose a separate quota path" } }
+    let _ = db.exec("CREATE TABLE IF NOT EXISTS embedding_request_budget(day TEXT PRIMARY KEY,attempts INTEGER NOT NULL)") catch { e => fail store.broken(e) }
+}
+
+priv fn used_on(mut db: bsqlite.Database, day: str) -> u64 needs { std.sys.Fs } fails { store.Broken } {
+    let params: Vec<bsqlite.OwnedVal> = [bsqlite.OwnedVal.text(day)]
+    let rows = db.query_params("SELECT attempts FROM embedding_request_budget WHERE day=?", params.view_of()) catch { e => fail store.broken(e) }
+    if rows.is_empty() { 0 } else { store.number(rows, 0, 0).to_u64() }
+}
+
+/// Counts one request before it is made.
+pub fn reserve(file: str, limit: u64) needs { std.sys.Clock, std.sys.Fs } fails { store.Broken, Spent } {
+    let day = day_there(std.sys.Clock.wall().ns)
+    let db = open_ledger(file)?
+    let done = try count_one(mut db, day, limit)
+    db.close()
+    if !done? { fail Spent { why: "Local daily embedding budget reached ($limit on $day); resumes after midnight $ZONE" } }
+}
+
+priv fn count_one(mut db: bsqlite.Database, day: str, limit: u64) -> bool needs { std.sys.Fs } fails { store.Broken } {
+    let _ = db.exec("BEGIN IMMEDIATE") catch { e => fail store.broken(e) }
+    let used = used_on(mut db, day)?
+    if used < limit {
+        let params: Vec<bsqlite.OwnedVal> = [bsqlite.OwnedVal.text(day), .Int((used + 1).to_i64())]
+        let _ = db.exec_params("INSERT OR REPLACE INTO embedding_request_budget VALUES (?,?)", params.view_of()) catch { e => fail store.broken(e) }
+    }
+    let _ = db.exec("COMMIT") catch { e => fail store.broken(e) }
+    used < limit
+}
+
+/// How much of today's budget is used.
+pub fn budget(file: str, limit: u64) -> Budget needs { std.sys.Clock, std.sys.Fs } fails { store.Broken } {
+    let day = day_there(std.sys.Clock.wall().ns)
+    if !openfilm.is_there(file) { return Budget { day, limit, used: 0 } }
+    let db = open_ledger(file)?
+    let used = try used_on(mut db, day)
+    db.close()
+    Budget { day, limit, used: used? }
+}
+
+priv fn day_at(text: str) -> str fails { std.Malformed } { day_there(std.time.parse_rfc3339(text)?.ns) }
+
+test "a day begins at midnight in Los Angeles, summer and winter" {
+    assert day_at("2026-12-26T07:59:59Z")? == "2026-12-25" && day_at("2026-12-26T08:00:00Z")? == "2026-12-26"
+    assert day_at("2026-07-01T06:59:59Z")? == "2026-06-30" && day_at("2026-07-01T07:00:00Z")? == "2026-07-01"
+    // the clock goes forward on 2026-03-08 at 10:00 UTC and back on 2026-11-01 at 9:00 UTC
+    assert day_at("2026-03-08T07:30:00Z")? == "2026-03-07" && day_at("2026-03-09T07:30:00Z")? == "2026-03-09"
+    assert day_at("2026-11-01T07:30:00Z")? == "2026-11-01" && day_at("2026-11-02T07:30:00Z")? == "2026-11-01"
+}
+
+test "requests are counted up to the limit" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed } {
+        std.sys.Fs.make_dir_all("C:\\q")?
+        assert budget("C:\\q\\r.sqlite", 2)?.left() == 2
+        reserve("C:\\q\\r.sqlite", 2)?
+        reserve("C:\\q\\r.sqlite", 2)?
+        assert (try reserve("C:\\q\\r.sqlite", 2)) is .Err(_)
+        assert budget("C:\\q\\r.sqlite", 2)?.used == 2
+    }
+}

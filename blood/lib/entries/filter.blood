@@ -173,7 +173,7 @@ pub fn tally_by(xs: Vec<Entry>, key: |Entry| -> str) -> str {
 /// `sfx 120, bgm 40`.
 pub fn counts(xs: Vec<Entry>) -> str { tally_by(xs) { x => top(x.kind) } }
 
-priv fn is_spoken(stem: str) -> bool {
+pub fn is_spoken(stem: str) -> bool {
     bm25.words("narration narrator voiceover voice speech dialogue dialog tts spoken voiceline").contains(stem)
 }
 

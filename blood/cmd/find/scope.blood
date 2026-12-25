@@ -1,0 +1,230 @@
+/// One search after every check: what was asked and the entries its filters keep.
+namespace find
+
+pub struct Scope {
+    asked: Asked
+    query: str
+    /// How many entries to print, from which one on.
+    n: u64
+    offset: u64
+    /// The kinds under their real names; empty when none was chosen.
+    kinds: Vec<str> = []
+    chosen: Option<entries.Kinds> = .None
+    sources: Vec<str> = []
+    /// The filters as they were understood; empty when not given.
+    group: str = ""
+    origin: str = ""
+    edition: str = ""
+    licence: str = ""
+    kit: str = ""
+    dur: Option<Span> = .None
+    min_rating: Option<u64> = .None
+    /// The favourites list in use, and all of them.
+    list: str
+    lists: Vec<entries.StarList>
+    /// Everything a search looks at, then what is left after `--source`, after the other filters
+    /// but the creator's marks, after `--fav`, after all of them, and after `--kind`.
+    pool: Vec<entries.Entry> = []
+    sourced: Vec<entries.Entry> = []
+    unstarred: Vec<entries.Entry> = []
+    unkitted: Vec<entries.Entry> = []
+    held: Vec<entries.Entry> = []
+    candidates: Vec<entries.Entry> = []
+}
+
+pub fn Scope.fav(s: Scope) -> bool { s.asked.has("--fav") }
+
+pub fn fav_words(list: str) -> str { if list == "default" { "--fav" } else { "--fav $list" } }
+
+pub fn Scope.fav_arg(s: Scope) -> str { fav_words(s.list) }
+
+pub fn Scope.kit_arg(s: Scope) -> str { if s.kit == "all" { "--kit" } else { "--kit ${s.kit}" } }
+
+priv fn Scope.options(s: Scope) -> Vec<str> {
+    let out: Vec<str> = []
+    if !s.origin.is_empty() { out.push("--origin ${s.origin}") }
+    if !s.edition.is_empty() { out.push("--edition ${s.edition}") }
+    if !s.licence.is_empty() { out.push("--license ${s.licence}") }
+    if s.dur.is_some() { out.push("--dur ${s.asked.value("--dur") ?? ""}") }
+    if s.fav() { out.push(s.fav_arg()) }
+    if !s.kit.is_empty() { out.push(s.kit_arg()) }
+    if s.min_rating is .Some(least) { out.push("--min-rating $least") }
+    out
+}
+
+/// What was filtered by, for a message: `--group fade --source openfilm --dur 0-1`.
+pub fn Scope.filter(s: Scope) -> str {
+    let out: Vec<str> = []
+    if !s.group.is_empty() { out.push("--group ${quoted(s.group)}") }
+    if !s.sources.is_empty() { out.push("--source ${std.text.join(s.sources, ",")}") }
+    out.append_move(s.options())
+    std.text.join(out, " ")
+}
+
+/// The filters to type again after a suggested command, a space before each.
+pub fn Scope.narrowing(s: Scope) -> str {
+    let out = ""
+    if !s.sources.is_empty() { out.push(" --source ${std.text.join(s.sources, ",")}") }
+    if !s.group.is_empty() { out.push(" --group ${quoted(s.group)}") }
+    for option in s.options() { out.push(" $option") }
+    if s.asked.has("--include-banned") { out.push(" --include-banned") }
+    out
+}
+
+pub fn Scope.kind_list(s: Scope) -> str { std.text.join(s.kinds, ",") }
+
+pub fn Scope.with_kind(s: Scope) -> str { if s.kinds.is_empty() { "" } else { " --kind ${quoted(s.kind_list())}" } }
+
+pub fn Scope.filters(s: Scope) -> str { "${s.with_kind()}${s.narrowing()}" }
+
+/// The kinds without their categories.
+pub fn Scope.kind_names(s: Scope) -> Vec<str> { [name.split("/")[0].clone() for name in s.kinds] }
+
+/// Favourites lists that hold something and are not in use.
+pub fn Scope.other_lists(s: Scope) -> Vec<entries.StarList> {
+    [entries.StarList { name: own.name, count: own.count } for own in s.lists if own.name != s.list && own.count > 0]
+}
+
+priv fn listed(lists: Vec<entries.StarList>) -> str { std.text.join(["${own.name} ${own.count}" for own in lists if own.count > 0], ", ") }
+
+pub fn Scope.lists_line(s: Scope) -> str {
+    let others = s.other_lists()
+    if others.is_empty() { return "" }
+    "other favourites lists: ${listed(others)} (this one: ${s.list}; another: bun run find --fav ${others[0].name}${if s.query.is_empty() { "" } else { " ${quoted(s.query)}" }})"
+}
+
+/// Tells of the favourites in a search that does not ask for them.
+pub fn Scope.favs_line(s: Scope) -> str {
+    let some = listed(s.lists)
+    if s.fav() || some.is_empty() { "" } else { "the creator's favourites: $some (only those: add --fav, or --fav <list>)" }
+}
+
+/// `text` under how loose words and kinds were read.
+pub fn Scope.told(s: Scope, text: str) -> str {
+    let read = if s.chosen is .Some(k) { k.read.clone() } else { [] }
+    noted(s.asked.notes, noted(read, text))
+}
+
+pub fn noted(notes: Vec<str>, text: str) -> str { if notes.is_empty() { text.clone() } else { "(${std.text.join(notes, "; ")})\n$text" } }
+
+priv fn is_from_any(x: entries.Entry, sources: Vec<str>) -> bool { sources.any { source => x.is_from(source) } }
+
+pub fn from_sources(xs: Vec<entries.Entry>, sources: Vec<str>) -> Vec<entries.Entry> {
+    if sources.is_empty() { xs.clone() } else { [x.clone() for x in xs if is_from_any(x, sources)] }
+}
+
+priv fn Scope.in_group(s: Scope, x: entries.Entry) -> bool {
+    s.group.is_empty() || entries.lower(x.group()) == s.group || entries.slug(x.group()) == s.group
+}
+
+priv fn Scope.has_licence(s: Scope, x: entries.Entry) -> bool {
+    if s.licence.is_empty() { return true }
+    if !is_sorted_by("--license", x) { return false }
+    if is_value("--license", s.licence) { x.licence() == s.licence } else { entries.has_word(x.text("license"), s.licence) }
+}
+
+priv fn is_value(option: str, value: str) -> bool { values_of(option).any { row => row.0 == value } }
+
+/// The value of a filter in lower case, other names for it read.
+priv fn read_value(mut a: Asked, option: str) -> str {
+    let said = entries.lower(a.value(option) ?? "")
+    let other = match option { "--origin" => entries.origin_alias(said), "--edition" => entries.edition_alias(said), _ => entries.license_alias(said) }
+    if other is .Some(name) {
+        a.notes.push("$option $said read as $name")
+        return name
+    }
+    said
+}
+
+/// Fills in what the filters keep of `s.pool`. `asked` is the `--kind` list as typed.
+pub fn keep(d: Desk, mut s: Scope, asked: Vec<str>) needs { std.sys.Fs } fails { args.Halt } {
+    s.pool = [x.clone() for x in s.pool if x.kind != "mocap" || !entries.is_fight(x.id, d.fights)]
+    let chosen: Option<entries.Kinds> = if asked.is_empty() { .None } else { .Some(entries.kinds(asked, s.pool)) }
+    s.sourced = from_sources(s.pool, s.sources)
+    s.group = entries.lower(s.asked.value("--group") ?? "")
+    let missing = [source.clone() for source in s.sources if !s.pool.any { x => x.is_from(source) }]
+    if !missing.is_empty() { fail wrong(no_source(d, missing, s.pool)) }
+    let scope = if chosen is .Some(k) { if k.bad.is_empty() { k.keep(s.sourced) } else { s.sourced.clone() } } else { s.sourced.clone() }
+    if !s.group.is_empty() && !scope.any { x => s.in_group(x) } { fail wrong("Unknown --group ${s.group}. ${values_said(d, "--group", scope)}") }
+    s.origin = read_value(mut s.asked, "--origin")
+    s.edition = read_value(mut s.asked, "--edition")
+    s.licence = read_value(mut s.asked, "--license")
+    if !s.origin.is_empty() && !is_value("--origin", s.origin) { fail wrong("--origin is real or synth or unknown (sfx and bgm): ${buckets("--origin", s.sourced, .All)}") }
+    if !s.edition.is_empty() && !is_value("--edition", s.edition) { fail wrong("--edition is vanilla or modded (Minecraft sounds): ${buckets("--edition", s.sourced, .All)}") }
+    if !s.origin.is_empty() && !s.edition.is_empty() {
+        fail wrong("--origin sorts sfx and bgm, --edition sorts mc: together they keep nothing. Give one: --origin ${s.origin} for sfx/bgm, --edition ${s.edition} for mc")
+    }
+    if !s.licence.is_empty() && !is_value("--license", s.licence) && !s.sourced.any { x => s.has_licence(x) } {
+        let names = std.text.join([row.0.clone() for row in values_of("--license")], ", ")
+        fail wrong("--license is $names (sounds): ${buckets("--license", s.sourced, .All)}. Or a word of a licence's own name: ${licence_names(s.sourced)}")
+    }
+    s.unstarred = [x.clone() for x in s.sourced if s.passes(x)]
+    s.unkitted = if s.fav() { [x.clone() for x in s.unstarred if x.fav] } else { s.unstarred.clone() }
+    s.held = [x.clone() for x in s.unkitted if s.in_kit(x) && s.is_rated(x)]
+    if chosen is .Some(k) {
+        if !k.bad.is_empty() {
+            let filter = s.filter()
+            fail wrong(if filter.is_empty() { std.text.join(k.bad, "\n") } else { "$filter keeps ${s.counted()}: ${std.text.join(k.bad, "; ")}" })
+        }
+        s.kinds = k.names.clone()
+        s.candidates = k.keep(s.held)
+    } else { s.candidates = s.held.clone() }
+    s.chosen = chosen
+}
+
+/// What the filters keep, by kind.
+pub fn Scope.counted(s: Scope) -> str { if s.held.is_empty() { "nothing" } else { entries.counts(s.held) } }
+
+priv fn Scope.passes(s: Scope, x: entries.Entry) -> bool {
+    if !s.in_group(x) || !s.has_licence(x) { return false }
+    if !s.origin.is_empty() && !(is_sorted_by("--origin", x) && x.origin() == s.origin) { return false }
+    if !s.edition.is_empty() && !(is_sorted_by("--edition", x) && x.edition() == s.edition) { return false }
+    if s.dur is .Some(range) { range.holds(x.secs) } else { true }
+}
+
+pub fn Scope.in_kit(s: Scope, x: entries.Entry) -> bool {
+    s.kit.is_empty() || (!x.kit.category.is_empty() && (s.kit == "all" || x.kit.category == s.kit))
+}
+
+priv fn Scope.is_rated(s: Scope, x: entries.Entry) -> bool {
+    if s.min_rating is .Some(least) { entries.is_sound(x.kind) && x.kit.rating >= least } else { true }
+}
+
+priv fn no_source(d: Desk, missing: Vec<str>, pool: Vec<entries.Entry>) -> str {
+    let names = entries.unique([entries.lower(x.src) for x in pool if !x.src.is_empty()])
+    let close: Vec<str> = []
+    for source in missing {
+        let most: u64 = if source.len() > 5 { 2 } else { 1 }
+        for name in names {
+            if name.contains(source) || source.contains(name.split("/")[0]) || distance(source, name) <= most { close.push(name.clone()) }
+        }
+    }
+    let some = first_parts(std.text.join(entries.unique(close), ", "), 6)
+    let film = if missing.contains("this-film") { "this-film is a film's own sounds: run find from its folder (cd films/<film>). " } else { "" }
+    let hint = if some.is_empty() { "" } else { " (did you mean: ${std.text.join(some, ", ")}?)" }
+    "${film}Unknown --source ${std.text.join(missing, ",")}$hint. ${values_said(d, "--source", pool)}"
+}
+
+/// The filters keep nothing of the chosen kinds: which of them cannot, and what to drop.
+pub fn Scope.nothing_left(s: Scope) -> str {
+    let kinds = s.kind_list()
+    let origin = if s.origin.is_empty() { "" } else {
+        let tracks: u64 = 0
+        for x in s.sourced { if x.kind == "bgm" && x.origin() == s.origin { tracks += 1 } }
+        " --origin sorts sfx and bgm (bgm has $tracks ${s.origin})."
+    }
+    let edition = if s.edition.is_empty() { "" } else { " --edition sorts mc." }
+    let licence = if s.licence.is_empty() { "" } else { " --license sorts sounds." }
+    let dur = if s.dur.is_none() { "" } else { " --dur keeps only what has a length (sounds, mocap clips)." }
+    let music = if s.sources.contains("minecraft") && s.kinds.any { name => name.starts_with("bgm") } { "\n$MC_MUSIC_NOTE" } else { "" }
+    "${s.filter()} keeps ${s.counted()}, none of it --kind $kinds.$origin$edition$licence$dur Drop it, or see what --kind $kinds holds: bun run find --kind $kinds$music"
+}
+
+test "suggestions repeat the filters" {
+    let a = Asked {}
+    for row in [("--fav", "horror"), ("--dur", "0-1"), ("--include-banned", "")] { a.set.insert(row.0, row.1) }
+    let s = Scope { asked: a, query: "", n: 12, offset: 0, list: "horror", lists: [entries.StarList { name: "default", count: 3 }], sources: ["mixkit"], group: "a b", kinds: ["sfx"], dur: .Some(Span { from: 0.0, to: 1.0 }) }
+    assert s.filter() == "--group 'a b' --source mixkit --dur 0-1 --fav horror"
+    assert s.filters() == " --kind sfx --source mixkit --group 'a b' --dur 0-1 --fav horror --include-banned"
+    assert s.lists_line() == "other favourites lists: default 3 (this one: horror; another: bun run find --fav default)" && s.favs_line().is_empty()
+}

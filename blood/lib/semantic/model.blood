@@ -1,0 +1,212 @@
+/// One call to the embedding model. curl carries it: the key goes through its stdin, so no command
+/// line shows it.
+namespace semantic
+
+pub const MODEL: str = "google/gemini-embedding-2"
+const RECIPE: str = "retrieval-v2:caption1000utf8:audio30-mp3-48k128:video30-1fps-up512:no-video-audio:image768png"
+const TIMEOUT_MS: u64 = 45000
+
+/// What one vector is made from.
+pub enum Part { Text { text: str }, Media { kind: str, mime: str, base64: str } }
+
+pub struct Provider { name: str, key: str }
+
+/// `auto` is Gemini; there is no fall back from one provider to the other.
+pub fn provider(v: vault.Vault, choice: str) -> Provider needs { std.sys.Env } fails { Broken } {
+    match choice {
+        "auto" | "gemini" => Provider { name: "gemini", key: v.setting("GEMINI_API_KEY") ?? (v.setting("GOOGLE_API_KEY") ?? "") }
+        "openrouter" => Provider { name: "openrouter", key: v.setting("OPENROUTER_API_KEY") ?? "" }
+        _ => fail Broken { why: "Choose provider auto, gemini or openrouter" }
+    }
+}
+
+/// The variable that holds the key.
+pub fn Provider.key_name(p: Provider) -> str { if p.name == "gemini" { "GEMINI_API_KEY" } else { "OPENROUTER_API_KEY" } }
+
+pub struct Embedding {
+    vector: Vec<f64>
+    /// What the provider says it cost, as JSON.
+    usage: str
+}
+
+/// Why a call gave no vector.
+pub struct Refused {
+    why: str
+    /// The error status of the provider; 0 when it did not answer.
+    status: u64 = 0
+    /// Which quota is used up: `day`, `minute` or `unknown`.
+    scope: str = ""
+    retry_ms: Option<f64> = .None
+}
+
+pub fn hash(text: str) -> str { std.enc.hex_32(std.crypto.sha256(text.as_bytes())) }
+
+/// The words that go with an asset, cut to 1000 bytes at a whole letter.
+pub fn document_text(title: str, text: str, has_media: bool) -> str {
+    let all = if has_media { "$title. $text" } else { "title: $title | text: $text" }
+    if all.len() <= 1000 { all } else { all[..std.bytes.utf8_safe_prefix_len(all.as_bytes(), 1000)].clone() }
+}
+
+/// `Math.hypot`, added up in the order JavaScriptCore does it, so old and new scores agree.
+priv fn norm(xs: Vec<f64>) -> f64 {
+    let most: f64 = 0.0
+    for x in xs { most = most.max(x.abs()) }
+    if most == 0.0 { return 0.0 }
+    let sum: f64 = 0.0
+    let lost: f64 = 0.0
+    for x in xs {
+        let part = x / most
+        let next = part * part - lost
+        let so_far = sum + next
+        lost = (so_far - sum) - next
+        sum = so_far
+    }
+    sum.sqrt() * most
+}
+
+/// `xs` with the length 1.
+pub fn normalize(xs: Vec<f64>, dimensions: u64) -> Vec<f64> fails { Broken } {
+    if xs.len() != dimensions { fail Broken { why: "Wrong embedding dimensions" } }
+    for x in xs { if !x.is_finite() { fail Broken { why: "Embedding must contain finite numbers" } } }
+    let length = norm(xs)
+    if length == 0.0 || !length.is_finite() { fail Broken { why: "Embedding has zero or invalid length" } }
+    [x / length for x in xs]
+}
+
+/// The request as the provider wants it.
+priv fn request_body(provider: str, dimensions: u64, parts: Vec<Part>) -> str {
+    let out: Vec<str> = []
+    if provider == "gemini" {
+        for part in parts {
+            out.push(match part {
+                .Text { text } => "{\"text\":${std.json.encode(text)}}"
+                .Media { mime, base64, .. } => "{\"inlineData\":{\"mimeType\":\"$mime\",\"data\":\"$base64\"}}"
+            })
+        }
+        return "{\"model\":\"models/gemini-embedding-2\",\"outputDimensionality\":$dimensions,\"content\":{\"parts\":[${std.text.join(out, ",")}]}}"
+    }
+    for part in parts {
+        out.push(match part {
+            .Text { text } => "{\"type\":\"text\",\"text\":${std.json.encode(text)}}"
+            .Media { kind, mime, base64 } => {
+                let url = "data:$mime;base64,$base64"
+                match kind {
+                    "audio" => "{\"type\":\"input_audio\",\"input_audio\":{\"data\":\"$url\",\"format\":\"mp3\"}}"
+                    "video" => "{\"type\":\"input_video\",\"input_video\":{\"data\":\"$url\"}}"
+                    _ => "{\"type\":\"image_url\",\"image_url\":{\"url\":\"$url\"}}"
+                }
+            }
+        })
+    }
+    "{\"model\":\"$MODEL\",\"dimensions\":$dimensions,\"encoding_format\":\"float\",\"input\":[{\"content\":[${std.text.join(out, ",")}]}]}"
+}
+
+priv fn seconds_of(text: str) -> Option<f64> {
+    if text.is_empty() || !std.text.is_ascii_digit(text.byte(0)) { return .None }
+    if (try std.num.parse_f64(text)) is .Ok(x) { .Some(x) } else { .None }
+}
+
+/// Reads an error status: which quota is used up, and how long to wait.
+priv fn refusal(provider: str, status: u64, retry_after: str, body: str) -> Refused {
+    let longest: Option<f64> = seconds_of(retry_after.trim())
+    let scope = "unknown"
+    let v = std.json.Value.parse(body) ?? std.json.Value.Null
+    for detail in openfilm.list_of(js.json.get(js.json.get(v, "error"), "details")) ?? [] {
+        for violation in openfilm.list_of(js.json.get(detail, "violations")) ?? [] {
+            let id = openfilm.text(violation, "quotaId")
+            if id.contains("PerDay") { scope = "day" } else if id.contains("PerMinute") && scope != "day" { scope = "minute" }
+        }
+        let delay = openfilm.text(detail, "retryDelay")
+        if delay.ends_with("s") { if seconds_of(delay[..delay.len() - 1]) is .Some(secs) { longest = .Some(secs.max(longest ?? 0.0)) } }
+    }
+    let reason = if status != 429 { "check provider access and retry pending work" } else {
+        match scope { "day" => "daily quota reached", "minute" => "minute rate limit reached", _ => "rate or capacity limit reached" }
+    }
+    let retry_ms: Option<f64> = if longest is .Some(secs) { .Some(secs * 1000.0) } else { .None }
+    Refused { status, scope, retry_ms, why: "$provider embeddings HTTP $status; $reason; completed work is saved" }
+}
+
+/// Reads the vector out of an answer.
+priv fn read_answer(provider: str, body: str, dimensions: u64) -> Embedding fails { Broken } {
+    let v = std.json.Value.parse(body) catch { std.json.Bad { .. } => fail Broken { why: "Failed to parse JSON" } }
+    let found = js.json.get(js.json.get(v, "embedding"), "values")
+    let usage = js.json.get(v, "usageMetadata")
+    if provider != "gemini" {
+        let rows = openfilm.list_of(js.json.get(v, "data")) ?? []
+        if rows.len() != 1 || js.json.number(rows[0], "index") != Option.Some(0.0) { fail Broken { why: "Expected one embedding result" } }
+        found = js.json.get(rows[0], "embedding")
+        usage = js.json.get(v, "usage")
+    }
+    let .Some(cells) = openfilm.list_of(found) else { fail Broken { why: "Wrong embedding dimensions" } }
+    let xs: Vec<f64> = []
+    for cell in cells {
+        let .Number(n) = cell else { fail Broken { why: "Embedding must contain finite numbers" } }
+        xs.push(std.num.parse_f64(n.text) ?? std.f64.NAN)
+    }
+    Embedding { vector: normalize(xs, dimensions)?, usage: if usage.is_null() { "{}" } else { js.stringify(usage, 0) ?? "{}" } }
+}
+
+/// Asks the provider for one vector within `limit_ms`. Count the request with `reserve` before.
+pub fn embed(p: Provider, dimensions: u64, parts: Vec<Part>, limit_ms: u64) -> Embedding
+    needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Refused } {
+    let folder = js.path.resolve(std.sys.Env.var("TEMP") ?? ".", "film-embedding-${std.sys.Process.pid()}")
+    let body = js.path.resolve(folder, "request.json")
+    try {
+        std.sys.Fs.make_dir_all(folder)?
+        files.write(body, request_body(p.name, dimensions, parts))?
+    } catch { std.sys.IoError { kind, path } => fail Refused { why: "cannot write $path ($kind)" } }
+    let done = try call(p, body, limit_ms.min(TIMEOUT_MS))
+    files.remove_quiet(body)
+    let _ = try std.sys.Fs.remove_dir(folder)
+    let out = done?
+    let cut = out.rfind("\n") ?? 0
+    let tail = out[cut + 1..].split("|")
+    let status = std.num.parse_u64(tail[0]) ?? 0
+    if status < 200 || status > 299 { fail refusal(p.name, status, tail.get_cloned(1) ?? "", out[..cut]) }
+    read_answer(p.name, out[..cut], dimensions) catch { Broken { why } => fail Refused { why } }
+}
+
+/// The body of the answer, then `status|retry-after` on a line of its own.
+priv fn call(p: Provider, body: str, limit_ms: u64) -> str needs { std.sys.Process } fails { Refused } {
+    let is_gemini = p.name == "gemini"
+    let url = if is_gemini { "https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-2:embedContent" } else { "https://openrouter.ai/api/v1/embeddings" }
+    let header = if is_gemini { "x-goog-api-key: ${p.key}" } else { "authorization: Bearer ${p.key}" }
+    let cmd = std.sys.command("curl.exe")
+    cmd.args = [
+        "--silent", "--proto", "=https", "--max-time", std.text.fmt_f64_fixed(limit_ms.to_f64() / 1000.0, 3), "--config", "-"
+        "--header", "content-type: application/json", "--data-binary", "@$body", "--write-out", "\n%{http_code}|%header{retry-after}", url
+    ]
+    cmd.timeout_ns = (limit_ms + 2000) * 1000000
+    let done = proc.feed(cmd, "header = ${std.json.encode(header)}\n") catch { std.sys.IoError { kind, .. } => fail Refused { why: "curl.exe did not run ($kind)" } }
+    let code = proc.exit_code(done.status)
+    if code != 0 { fail Refused { why: if code == 28 { "The operation timed out." } else { "Unable to connect. Is the computer able to access the url?" } } }
+    done.stdout.clone()
+}
+
+test "a caption is cut at a whole letter" {
+    assert document_text("Rain", "soft", true) == "Rain. soft" && document_text("Rain", "soft", false) == "title: Rain | text: soft"
+    let long = document_text("a", "é".repeat(600), true)
+    assert long.len() == 999 && long.ends_with("é")
+}
+
+test "each provider gets its own request" {
+    let parts: Vec<Part> = [.Text { text: "a \"b\"" }, .Media { kind: "audio", mime: "audio/mp3", base64: "AAEC" }]
+    assert request_body("gemini", 768, parts) == "{\"model\":\"models/gemini-embedding-2\",\"outputDimensionality\":768,\"content\":{\"parts\":[{\"text\":\"a \\\"b\\\"\"},{\"inlineData\":{\"mimeType\":\"audio/mp3\",\"data\":\"AAEC\"}}]}}"
+    assert request_body("openrouter", 768, parts).ends_with("\"input\":[{\"content\":[{\"type\":\"text\",\"text\":\"a \\\"b\\\"\"},{\"type\":\"input_audio\",\"input_audio\":{\"data\":\"data:audio/mp3;base64,AAEC\",\"format\":\"mp3\"}}]}]}")
+}
+
+test "a refusal says which quota is used up and how long to wait" {
+    let body = "{\"error\":{\"details\":[{\"violations\":[{\"quotaId\":\"RequestsPerMinute\"},{\"quotaId\":\"RequestsPerDayFree\"}]},{\"retryDelay\":\"2.5s\"}]}}"
+    let day = refusal("gemini", 429, "1", body)
+    assert day.scope == "day" && day.retry_ms == Option.Some(2500.0) && day.why == "gemini embeddings HTTP 429; daily quota reached; completed work is saved"
+    let down = refusal("openrouter", 503, "", "<html>")
+    assert down.why.contains("check provider access") && down.retry_ms.is_none() && down.scope == "unknown"
+}
+
+test "an answer becomes a vector of length 1" {
+    let got = read_answer("gemini", "{\"embedding\":{\"values\":[3,4]},\"usageMetadata\":{\"n\":1}}", 2)?
+    assert got.vector == [0.6, 0.8] && got.usage == "{\"n\":1}"
+    assert (try read_answer("gemini", "{\"embedding\":{\"values\":[3]}}", 2)) is .Err(_)
+    assert (try read_answer("openrouter", "{\"data\":[]}", 2)) is .Err(_)
+    assert (try normalize([0.0, 0.0], 2)) is .Err(_)
+}

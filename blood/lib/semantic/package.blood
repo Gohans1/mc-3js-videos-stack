@@ -1,0 +1,14 @@
+/// Search by meaning: vectors of names, sounds and pictures from Gemini Embedding 2, kept in one
+/// SQLite file. Nothing is sent without the caller's leave.
+Package {
+    name: "semantic"
+    deps: [
+        Dep { name: "bsqlite", source: .Blood, caps: [.Clock, .Fs, .Stdio] },
+        Dep { name: "files", source: .Path { path: "../files" }, allow_ffi: true },
+        Dep { name: "js", source: .Path { path: "../js" } },
+        Dep { name: "openfilm", source: .Path { path: "../openfilm" } },
+        Dep { name: "proc", source: .Path { path: "../proc" }, allow_ffi: true },
+        Dep { name: "store", source: .Path { path: "../store" } },
+        Dep { name: "vault", source: .Path { path: "../vault" } },
+    ]
+}

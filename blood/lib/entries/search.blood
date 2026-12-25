@@ -68,6 +68,8 @@ pub struct Found {
     /// Every hit, best first; `matches` has one per sound family.
     hits: Vec<Entry>
     matches: Vec<Entry>
+    /// The kinds of the hits by score alone, before exact ids and recordings were moved up.
+    scored: Vec<str>
 }
 
 /// `query` without the words that repeat the chosen kinds, unless an entry of `pool` has them.
@@ -103,6 +105,7 @@ pub fn search(pool: Vec<Entry>, query: str, kinds: Vec<str>, any_origin: bool) -
     let said = asked_words(pool, query, kinds)
     let asks = if said.is_empty() { query.clone() } else { std.text.join(said, " ") }
     let hits = if foreign { [] } else { rank(pool, asks, kinds.is_empty()) }
+    let scored = [x.kind.clone() for x in hits]
     let typed = [word.clone() for word in unique(bm25.plain(asks)) if !is_filler(bm25.stem(word)) && !is_digits(word)]
     let named: Vec<str> = []
     if kinds.is_empty() { for word in typed { if kind_named(bm25.stem(word)) is .Some(kind) { named.push(kind) } } }
@@ -112,7 +115,7 @@ pub fn search(pool: Vec<Entry>, query: str, kinds: Vec<str>, any_origin: bool) -
     for i in 0..hits.len() { order.push((place(hits[i], whole, names, any_origin), i)) }
     order.sort_by { (a: (i64, u64), b: (i64, u64)) -> std.Ordering => a.0.cmp(b.0) }
     let sorted = [hits[row.1].clone() for row in order]
-    Found { foreign, said, asks, typed, named: names, matches: fold_best(sorted), hits: sorted }
+    Found { foreign, said, asks, typed, named: names, matches: fold_best(sorted), hits: sorted, scored }
 }
 
 priv fn place(x: Entry, whole: str, named: Vec<str>, any_origin: bool) -> i64 {

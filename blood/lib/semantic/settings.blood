@@ -1,0 +1,27 @@
+/// Where the vectors and the count of paid requests are.
+namespace semantic
+
+pub struct Broken { why: str }
+
+pub fn broken(e: store.Broken) -> Broken { Broken { why: e.why } }
+
+pub struct Settings {
+    db: str
+    quota_db: str
+    /// The most requests in a day of `America/Los_Angeles`.
+    daily_limit: u64
+    manifest: Option<str>
+}
+
+pub fn settings(v: vault.Vault) -> Settings needs { std.sys.Env } fails { Broken } {
+    let db = js.path.resolve(v.root, v.setting("MC_SEMANTIC_DB") ?? ".studio/asset-search.sqlite")
+    let quota_db = js.path.resolve(v.root, v.setting("MC_SEMANTIC_QUOTA_DB") ?? "$db.requests.sqlite")
+    let limit = js.parse_number(v.setting("MC_SEMANTIC_DAILY_LIMIT") ?? "1000")
+    if !(limit >= 1.0 && limit <= 9007199254740991.0 && limit.floor() == limit) { fail Broken { why: "MC_SEMANTIC_DAILY_LIMIT needs a positive whole request budget" } }
+    if db == quota_db { fail Broken { why: "Vector database and quota ledger must use separate files" } }
+    let manifest: Option<str> = if v.setting("MC_SEMANTIC_MANIFEST") is .Some(path) { .Some(js.path.resolve(v.root, path)) } else { .None }
+    Settings { db, quota_db, daily_limit: limit.to_u64(), manifest }
+}
+
+/// The sizes the model gives.
+pub fn is_dimension(n: u64) -> bool { n == 768 || n == 1536 || n == 3072 }
