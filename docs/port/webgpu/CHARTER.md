@@ -4,7 +4,7 @@ Read `docs/port/CHARTER.md` first: its working rules, heavy-work queue, quiet ho
 
 ## Goal
 
-WebGPU draws every picture, with three.js r188 and TSL. The owner sees it as the future, and is afraid that it is less stable and less beautiful than today's WebGL. This branch answers that with pictures and numbers. It is second in line: Blood work goes first on the computer and in the review queue. The owner decides whether and when it is merged, so nothing in `blood-port` may depend on it.
+WebGPU draws every picture, with three.js r188 and TSL. The owner sees it as the future, and is afraid that it is less stable and less beautiful than today's WebGL. This branch answers that with pictures and numbers. The owner confirmed on 2026-12-26 that the whole repository should end on WebGPU: full effort, no hurry, every category. Blood goes first only where both want the computer or a reviewer. The owner decides when it is merged, so nothing in `blood-port` may depend on it.
 
 ## Light comes first
 

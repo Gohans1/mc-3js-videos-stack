@@ -1,6 +1,6 @@
 # WebGPU board
 
-Split off from the Blood port on 2026-12-26, see `CHARTER.md` beside this file. Second in line: at most two workers, and heavy jobs only when no Blood job waits. The owner may leave this branch lying for a long time.
+Split off from the Blood port on 2026-12-26, see `CHARTER.md` beside this file. Full effort, no hurry (owner, 2026-12-26): workers go on in every category that is not blocked, and heavy jobs fill each gap in which no Blood job is ready.
 
 **Next steps:** 1 gpu-core finishes its fixes and two fresh reviewers read it; 2 golden finishes; 3 `light-truth` (charter) before any other picture category; 4 shader-skill reviews; 5 the rest below.
 
