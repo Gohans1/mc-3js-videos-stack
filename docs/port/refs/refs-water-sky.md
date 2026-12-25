@@ -281,7 +281,7 @@ Costs marked "measured" come from a page's own counters on our RTX 3060 at 1280 
 - **Source:** WateryJS `cd086ac6`, found by following every import:
   - numbers only: `src/{reach,current,stone-head,stone-current,shedding,foam-paths}.js`
   - `src/shore-field.js`: the map of the distance to bank and stones. Four of the files above need it, and so do three of the tests
-  - drawing: `src/wake-field.js` puts the whirls into the map of the current; `src/foam-drift.js` draws the foam trails into a texture. Both take small helpers from `src/pass.js`, and the foam takes its noise and bubble pictures from `src/textures.js`
+  - drawing: `src/wake-field.js` puts the whirls into the map of the current; `src/foam-drift.js` draws the foam trails into a texture. The first takes its vertex shader from `src/pass.js`, the second its noise and bubble pictures from `src/textures.js`
   - left out: `src/contact.js`, for bodies moving through the stream. The two drawing files ask it for slots; ours stay empty. It would need earlier frames
 - **Target:** new `packages/film-stage/src/river-flow.ts`, which fills the bed texture that `createRiverWater` in `nature.ts` already reads. That material needs three new inputs: water level, foam, and the current with its whirls.
 - **Together, not instead:** our material is better than WateryJS's pictures, and theirs is better than the current our callers write by hand. MengTo's creek (see below) is weaker than both.
