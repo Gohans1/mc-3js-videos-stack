@@ -6,7 +6,7 @@ Limits: 15 agents at once, all Opus 5.6 medium. RAM is the real limit: it fell t
 
 Review: two separate reviewers per category, three for blood-studio. Each seat loops, with a fresh reviewer every round, until a round reports two blockers or fewer.
 
-**Account limit, 2026-12-25:** every agent was cut off between 08:20 and 09:40. Resumed at 09:42: blood-core, gpu-core, golden, live-studio-spec, both craft-notes reviewers, water-sky round 2 seat B. Still to resume when more than 4 GB is free, in this order: shader-skill, blood-studio, refs-engines, minecraft-removal, table-be2bbb and table-b33d6c. Water-sky round 2 seat A: 3 blockers (wave bands counted twice, boats on another sea, river sources incomplete); seat B: 0, seat finished; worker fixing, then a fresh seat A.
+**Account limit, 2026-12-25:** every agent was cut off between 08:20 and 09:40. Resumed at 09:42: blood-core, gpu-core, golden, live-studio-spec, both craft-notes reviewers, water-sky round 2 seat B. Still to resume when more than 4 GB is free, in this order: shader-skill, blood-studio, refs-engines, minecraft-removal. Water-sky round 2 seat A: 3 blockers (wave bands counted twice, boats on another sea, river sources incomplete); seat B: 0, seat finished; worker fixing, then a fresh seat A.
 
 ## Wave 0, started 2026-12-25
 
@@ -39,7 +39,7 @@ jasonkneen/sdf-worlds returns 404. The top of the list is confirmed; the bottom 
 
 | Category | From | Waits for | Worker | Review | Merged |
 | --- | --- | --- | --- | --- | --- |
-| craft-notes | refs-tools 1 | nothing; its four shader files wait for shader-skill | done, t3/craft-notes-realism-guides (c98db74d) | round 1 running; blind table test running: E:/mc-webgpu/scratch/craft-notes/COORDINATOR.md, 6 builders two at a time, then 3 judges; do not read the briefs | - |
+| craft-notes | refs-tools 1 | nothing; its four shader files wait for shader-skill | done, t3/craft-notes-realism-guides (c98db74d) | round 1: seat A 4 blockers, seat B running. The blind table test waits until the text has passed review, because its brief quotes the text; then 6 builders two at a time and 3 judges, see E:/mc-webgpu/scratch/craft-notes/COORDINATOR.md (do not read the briefs) | - |
 | studies-refresh | refs-tools 2 | shader-skill | - | - | - |
 | skin | refs-tools 3 | real-actor port; step 0, the bare-skin mask, can start with it | - | - | - |
 | hair-light | refs-tools 4 | real-actor port | - | - | - |
