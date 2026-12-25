@@ -221,7 +221,21 @@ GPU time of each step at 1920×1080 on the RTX 3060, measured with timestamp que
 | God rays | 0.77 |
 | Fused pass of the `photoreal` profile, then sharpening | 0.23 |
 
-Look at ambient occlusion first when a film renders slowly. Compare timings only from runs on an idle computer: the same scene measured 11.7 ms and 7.5 ms on the same day because of other jobs.
+Look at ambient occlusion first when a film renders slowly: its 64 depth reads per pixel are the cost, so `halfRes` or `qualityMode: "Medium"` helps and rewriting the maths does not.
+
+A whole frame against the WebGL version, same scenes, average over 60 frames sent without waiting:
+
+| Scene | WebGL ms | WebGPU ms |
+| --- | --- | --- |
+| No effects | 0.87 | 0.86 |
+| `photoreal` | 6.98 | 8.56 |
+| Depth of field | 1.74 | 2.09 |
+| God rays | 1.39 | 1.84 |
+| Grade | 2.02 | 1.64 |
+| Fog | 1.33 | 1.78 |
+| Everything at once | 10.20 | 12.59 |
+
+Compare timings only from runs on an idle computer: the same scene measured 11.7 ms and 7.5 ms on the same day because of other jobs.
 
 Effects that keep a history (TRAA, SSGI with accumulation, `AfterImage`) break `draw(t)`: the same second would depend on the frame before. Use enough samples in one frame, or accumulate sub-frames of the same `t` as ADR 0012 does.
 
