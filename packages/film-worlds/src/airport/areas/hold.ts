@@ -33,7 +33,7 @@ export async function hold(renderer: THREE.WebGLRenderer, opts: { baked?: boolea
   const stage = new Stage();
   const k = stage.kit;
   terminalFront(k, false);
-  await airside(stage, { forwardHold: false });
+  await airside(stage, renderer, { forwardHold: false });
   k.at(STAND.x, 0, STAND.noseZ, Math.PI, () => {
     forwardHold(k);
     cargoNet(k, HOLD.net);

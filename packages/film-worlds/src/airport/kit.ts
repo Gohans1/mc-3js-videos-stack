@@ -268,7 +268,7 @@ export class Kit {
     return this.geo(mat, creaseNormals(g), opts.matrix);
   }
 
-  /** Turned profile: [radius, height] pairs from the bottom up. */
+  /** Turned profile: [radius, height] pairs from the bottom up; from the top down it is seen from inside, as a bowl is. */
   lathe(mat: Mat, profile: readonly (readonly [number, number])[], x: number, y: number, z: number, opts: { sides?: number } = {}) {
     const g = new THREE.LatheGeometry(profile.map(([r, h]) => new THREE.Vector2(r, h)), opts.sides ?? 24);
     const uv = g.getAttribute("uv") as THREE.BufferAttribute;
@@ -605,3 +605,16 @@ export const roundRect = (w: number, h: number, r: number, x = 0, y = 0) => {
 };
 
 export const polygon = (points: readonly (readonly [number, number])[]) => new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y)));
+
+/** The same shape seen from inside, for bowls: faces and normals turned round. */
+export function insideOut(g: THREE.BufferGeometry) {
+  const index = g.getIndex()!;
+  for (let i = 0; i < index.count; i += 3) {
+    const a = index.getX(i);
+    index.setX(i, index.getX(i + 2));
+    index.setX(i + 2, a);
+  }
+  const n = g.getAttribute("normal");
+  for (let i = 0; i < n.count; i++) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i));
+  return g;
+}

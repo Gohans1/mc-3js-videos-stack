@@ -18,7 +18,8 @@ export function panelLamp(k: Kit, w: number, l: number, x: number, y: number, z:
 
 export function downlight(k: Kit, x: number, y: number, z: number, radiance = 30) {
   k.lathe("paint#e6e6e2", [[0.062, 0.03], [0.07, 0], [0.09, 0], [0.09, 0.006], [0.075, 0.03]], x, y - 0.004, z, { sides: 28 });
-  k.cyl(`glow${radiance}#fff1dd`, 0.06, 0.004, x, y + 0.02, z, { sides: 24 });
+  // Flush with the ring's lip: any higher and the ceiling panel itself would cover the lamp.
+  k.cyl(`glow${radiance}#fff1dd`, 0.066, 0.003, x, y - 0.004, z, { sides: 24 });
 }
 
 /** Door leaf set in a steel frame, facing +z, hung on its left. */

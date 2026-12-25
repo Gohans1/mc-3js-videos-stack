@@ -11,6 +11,7 @@ import { SECURITY } from "./areas/security";
 import { type Act, built, type Extra, type RoleName } from "./people";
 import { boothX, gateX, PASSPORT } from "./areas/passport";
 import { ARRIVE } from "./areas/arrivals";
+import { BRIDGE } from "./areas/bridge";
 import { INTERVIEW } from "./areas/interview";
 import { CAB } from "./areas/tower";
 import { BOOTH } from "./things/border";
@@ -37,6 +38,18 @@ function walks(role: RoleName, from: readonly [number, number], to: readonly [nu
   const cues: Extra["cues"] = [];
   for (let t = -(opts.delay ?? 0); t < 90; t += lasts) {
     cues.push({ t, at: [...from], act, jump: true }, { t: t + lasts - 0.05, at: [...to], act });
+  }
+  return { role, cues };
+}
+
+/** Down the boarding bridge over and over: level to the first tunnel, then along the slope to the cab. */
+function downBridge(role: RoleName, x: number, delay = 0): Extra {
+  const [top, foot] = [BRIDGE.a[0], BRIDGE.b[1]];
+  const line = [[x, BRIDGE.gate, -1], [x, BRIDGE.gate, top], [x, 0, foot], [x, 0, -23.2]] as const;
+  const cues: NonNullable<Extra["cues"]> = [];
+  for (let start = -delay; start < 90; start += 0.05) for (const [i, at] of line.entries()) {
+    if (i) start += (line[i - 1]![2] - at[2]) / 1.25;
+    cues.push({ t: start, at: [...at], act: "walk", jump: !i });
   }
   return { role, cues };
 }
@@ -230,12 +243,12 @@ export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
     walks("passenger1", [6, 29.5], [24, 29.9], { delay: 3 }),
   ],
   bridge: [
-    tows(walks("passenger6", [0.35, -1], [0.3, -23.2]), BAGS[8]!),
-    walks("passenger9", [-0.35, -1], [-0.35, -23.2], { delay: 2.6 }),
+    tows(downBridge("passenger6", 0.35), BAGS[8]!),
+    downBridge("passenger9", -0.35, 2.6),
     stands("stewardess", -2.45, -24.55, RIGHT, "stand", { size: 2048 }),
   ],
   interview: [
-    { ...sits("handler", INTERVIEW.table[0] - 0.1, INTERVIEW.table[1] - 0.93, 0, 0.46), size: 2048 },
+    { ...sits("handler", INTERVIEW.table[0] - 0.1, INTERVIEW.table[1] - 0.93, 0, 0.46), size: 2048, indoors: true },
     { ...sits("agent", INTERVIEW.table[0] - 0.25, INTERVIEW.table[1] + 0.93, AWAY, 0.46, "chat"), size: 2048 },
     { ...sits("agentTwo", INTERVIEW.table[0] + 0.45, INTERVIEW.table[1] + 1.03, AWAY + 0.2, 0.46), size: 2048 },
   ],
@@ -256,9 +269,9 @@ export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
     walks("loader", [-15, 46], [-15, 8]),
   ],
   staffroom: [
-    { ...sits("handler", STAFF.table[0] - 0.7, STAFF.table[1] + 1, AWAY, 0.46, "chat"), size: 2048 },
-    sits("sorter", STAFF.table[0] + 0.55, STAFF.table[1] - 0.58, 0.15, 0.46),
-    stands("loader", 1.05, 2.7, RIGHT, "stand"),
+    { ...sits("handler", STAFF.table[0] - 0.7, STAFF.table[1] + 1, AWAY, 0.46, "chat"), size: 2048, indoors: true },
+    { ...sits("sorter", STAFF.table[0] + 0.55, STAFF.table[1] - 0.58, 0.15, 0.46), indoors: true },
+    stands("loader", 1.05, 2.7, RIGHT, "stand", { indoors: true }),
   ],
   restroom: [walks("cleaner", [1, 7], [4.6, 3.9], { speed: 0.9 })],
   runway: [stands("mechanic", 60, -52.5, RIGHT, "arms")],

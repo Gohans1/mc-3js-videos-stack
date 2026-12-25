@@ -8,7 +8,8 @@ import { fireExtinguisher } from "../things/building";
 import { clock } from "../things/feeds";
 import { deskPhone, keyboard, MONITOR, monitor, mug, papers } from "../things/office";
 import { taskChair } from "../things/security";
-import { airfield, RUNWAY_SPEC, TOWER } from "./runway";
+import { plant } from "../things/woods";
+import { airfield, RUNWAY_SPEC, RUNWAY_TREES, TOWER } from "./runway";
 
 /**
  * The glass cab on top of the control tower: twelve sides, 31.6 m above the airfield, whose runway lies 372 m off at -x.
@@ -26,7 +27,7 @@ export const TOWER_SPEC: AreaSpec = {
   spacing: 1.6,
   near: 0.05,
   far: 6000,
-  exposure: { day: 0.95, sunset: 1.3, night: 3 },
+  exposure: { day: 1.6, sunset: 1.7, night: 3 },
   live: { centre: [-160, -20, 0], radius: 250 },
   outside: Object.fromEntries(Object.entries(RUNWAY_SPEC.outside).map(([d, sky]) => [d, { ...sky, mood: MOOD[d as Daylight] }])) as Record<Daylight, SkyLight>,
 };
@@ -39,6 +40,7 @@ const RUNWAY_SIDE = -Math.PI / 2;
 export async function towerCab(renderer: THREE.WebGLRenderer, opts: { baked?: boolean; daylight?: Daylight } = {}): Promise<Area> {
   const stage = new Stage();
   airfield(stage, opts.daylight).position.set(-TOWER.x, -CAB.height, -TOWER.z);
+  await plant(stage, renderer, RUNWAY_TREES.map(([x, y, z, h]) => [x - TOWER.x, y - CAB.height, z - TOWER.z, h] as const));
   const k = stage.kit;
   shell(k);
   desks(stage, opts.daylight === "night");
@@ -48,13 +50,13 @@ export async function towerCab(renderer: THREE.WebGLRenderer, opts: { baked?: bo
 }
 
 function shell(k: Kit) {
-  k.cyl("carpet#3a4046", 5.3, 0.02, 0, -0.02, 0, { sides: CAB.sides, bevel: 0, ry: step / 2 });
-  k.cyl("fabric#2c3034", 6.35, 0.06, 0, CAB.ceiling, 0, { sides: 48, bevel: 0 });
+  k.cyl("carpet#6b7378", 5.3, 0.02, 0, -0.02, 0, { sides: CAB.sides, bevel: 0, ry: step / 2 });
+  k.cyl("fabric#5d6266", 6.35, 0.06, 0, CAB.ceiling, 0, { sides: 48, bevel: 0 });
   k.cyl("paint#e6e6e1", 6.6, 0.4, 0, CAB.ceiling + 0.08, 0, { sides: 48, bevel: 0.08 });
   for (let i = 0; i < CAB.sides; i++)
     toward(k, (i + 0.5) * step, () => {
       const w = 2 * CAB.foot * Math.tan(Math.PI / CAB.sides);
-      k.box("fabric#4a5259", w - 0.02, CAB.sill - 0.04, 0.1, 0, 0, CAB.foot - 0.05, { bevel: 0.006 });
+      k.box("fabric#808a90", w - 0.02, CAB.sill - 0.04, 0.1, 0, 0, CAB.foot - 0.05, { bevel: 0.006 });
       k.box("paint#d9dad5", w + 0.1, CAB.sill, 0.1, 0, 0, CAB.foot + 0.06, { bevel: 0.01 });
       k.box("laminate#33393e", w + 0.02, 0.03, 0.28, 0, CAB.sill - 0.03, CAB.foot - 0.06, { bevel: 0.006 });
       k.with(new THREE.Matrix4().makeTranslation(0, CAB.sill, CAB.foot).multiply(new THREE.Matrix4().makeRotationX(CAB.lean)), () => {
@@ -180,7 +182,7 @@ function weather(c: CanvasRenderingContext2D, w: number, h: number, t: number) {
   c.lineTo(cx + Math.sin(a) * r * 0.35, cy - Math.cos(a) * r * 0.35);
   c.stroke();
   text(c, `${gust(0)}`, cx, cy, h * 0.24, { align: "center", colour: "#ffffff" });
-  for (const [i, [label, value]] of ([["RWY", "27"], ["QNH", "30.02"], ["VIS", "10 SM"], ["TEMP", "17/9"]] as const).entries()) {
+  for (const [i, [label, value]] of ([["RWY", "27"], ["ALTM", "30.02"], ["VIS", "10 SM"], ["TEMP", "17/9"]] as const).entries()) {
     text(c, label, w * 0.56, h * (0.16 + i * 0.23), h * 0.1, { colour: "#8fa3a8", weight: 500 });
     text(c, value, w * 0.97, h * (0.16 + i * 0.23), h * 0.16, { colour: i ? "#ffffff" : "#62f08c", align: "right" });
   }
@@ -211,8 +213,8 @@ function desks(stage: Stage, night: boolean) {
     toward(k, a, () => {
       k.box("laminate#8b8577", 0.94, 0.03, 0.86, 0, 0.7, desk, { bevel: 0.005 });
       k.box("wood#6f5336", 0.94, 0.034, 0.03, 0, 0.698, desk - 0.43, { bevel: 0.01 });
-      k.box("paint#2f353a", 0.9, 0.6, 0.02, 0, 0.09, desk + 0.3, { bevel: 0.002 });
-      if (Math.abs(i) % 2) k.box("paint#2f353a", 0.03, 0.7, 0.78, 0, 0, desk + 0.02, { bevel: 0.004 });
+      k.box("paint#6b7276", 0.9, 0.6, 0.02, 0, 0.09, desk + 0.3, { bevel: 0.002 });
+      if (Math.abs(i) % 2) k.box("paint#6b7276", 0.03, 0.7, 0.78, 0, 0, desk + 0.02, { bevel: 0.004 });
       // Raked face under the sill with the radio panels and phones let into it.
       k.box("paint#24292d", 0.92, 0.26, 0.03, 0, 0.73, desk + 0.42, { rx: 0.35, bevel: 0.004 });
     });
@@ -299,8 +301,8 @@ function headset(k: Kit, x: number, y: number, z: number) {
 function middle(k: Kit) {
   k.at(-0.1, 0, 0, RUNWAY_SIDE, () => {
     k.box("laminate#8b8577", 2.2, 0.03, 0.8, 0, 0.74, 0, { bevel: 0.005 });
-    k.box("paint#2f353a", 2.1, 0.7, 0.03, 0, 0.03, 0.3, { bevel: 0.004 });
-    for (const s of [-1, 1]) k.box("paint#2f353a", 0.04, 0.74, 0.76, s * 1.06, 0, 0, { bevel: 0.004 });
+    k.box("paint#6b7276", 2.1, 0.7, 0.03, 0, 0.03, 0.3, { bevel: 0.004 });
+    for (const s of [-1, 1]) k.box("paint#6b7276", 0.04, 0.74, 0.76, s * 1.06, 0, 0, { bevel: 0.004 });
     k.at(-0.45, 0.77, 0.12, Math.PI + 0.1, () => monitor(k, RADIO_LOG));
     k.at(-0.4, 0.77, -0.2, Math.PI, () => keyboard(k));
     k.at(0.75, 0.77, 0.1, Math.PI - 0.2, () => deskPhone(k));

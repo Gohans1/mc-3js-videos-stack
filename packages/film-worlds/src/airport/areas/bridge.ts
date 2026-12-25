@@ -167,14 +167,14 @@ function cab(k: Kit) {
     for (let i = 0; i < 7; i++) {
       const g = 1 - i * 0.02;
       const hoop = new THREE.Shape();
+      // Open at the foot, or the cut-out would touch the outline and the cap would close over the way through.
       hoop.moveTo(-1.42 * g, 0);
-      hoop.lineTo(1.42 * g, 0);
-      hoop.lineTo(1.42 * g, 2.1 * g);
-      hoop.quadraticCurveTo(1.36 * g, 2.5 * g, 0.95 * g, 2.52 * g);
-      hoop.lineTo(-0.95 * g, 2.52 * g);
-      hoop.quadraticCurveTo(-1.36 * g, 2.5 * g, -1.42 * g, 2.1 * g);
+      hoop.lineTo(-1.42 * g, 2.1 * g);
+      hoop.quadraticCurveTo(-1.36 * g, 2.5 * g, -0.95 * g, 2.52 * g);
+      hoop.lineTo(0.95 * g, 2.52 * g);
+      hoop.quadraticCurveTo(1.36 * g, 2.5 * g, 1.42 * g, 2.1 * g);
+      for (const [x, y] of [[1.42, 0], [1.2, 0], [1.2, 2.24], [-1.2, 2.24], [-1.2, 0]] as const) hoop.lineTo(x * g, y * g);
       hoop.closePath();
-      hoop.holes.push(new THREE.Path([[-1.2 * g, 0.02], [-1.2 * g, 2.24 * g], [1.2 * g, 2.24 * g], [1.2 * g, 0.02]].map(([a, b]) => new THREE.Vector2(a, b))));
       k.extrude("fabric#1d1f22", hoop, 0.08, { bevel: 0.03, matrix: new THREE.Matrix4().makeRotationY(Math.PI / 2).setPosition(-1.45 - i * 0.075, -0.08, 0) });
     }
   });

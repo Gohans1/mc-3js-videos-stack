@@ -1,5 +1,7 @@
 import { applyIblDiffuseScale } from "film-stage/bounce";
+import { addMaterialHook, hasMaterialHook, type MaterialHook } from "film-stage/material-hooks";
 import * as THREE from "three";
+import { Reflector } from "three/addons/objects/Reflector.js";
 
 import { attachBakedLight } from "./baked-light";
 import { Kit } from "./kit";
@@ -183,6 +185,7 @@ export function leaveGpu(root: THREE.Object3D) {
   root.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;
     drop.call(o.geometry);
+    if (o instanceof Reflector) o.getRenderTarget().dispose();
     for (const m of [o.material].flat()) for (const v of Object.values(m)) if (v instanceof THREE.Texture && !v.isRenderTargetTexture) pictures.add(v);
   });
   for (const p of pictures) unload.call(p);
@@ -209,6 +212,18 @@ export function lampsAtFullPower(root: THREE.Object3D): () => void {
 export function lightByProbes(root: THREE.Object3D) {
   root.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;
-    for (const m of [o.material].flat()) if (m instanceof THREE.MeshStandardMaterial && !m.lightMap) applyIblDiffuseScale(m, 0).value = 0;
+    for (const m of [o.material].flat()) if (m instanceof THREE.MeshStandardMaterial && !m.lightMap) {
+      applyIblDiffuseScale(m, 0).value = 0;
+      if (!hasMaterialHook(m, REACH)) addMaterialHook(m, { id: REACH, key: REACH, onBeforeCompile: reachPastTheGrid });
+    }
   });
 }
+
+const REACH = "airport-probe-reach";
+/**
+ * three.js r187 gives no probe light at all to a point whose half-cell offset along its normal leaves the grid: undersides near the
+ * floor, sides facing a wall and everything beyond the room turn black. Here they take the nearest probe.
+ */
+const reachPastTheGrid: MaterialHook["onBeforeCompile"] = (shader) => {
+  shader.fragmentShader = shader.fragmentShader.replace("#include <lights_pars_begin>", "#include <lights_pars_begin>\n#define isInsideLightProbeGrid(a, b, c, d, e) true");
+};

@@ -8,6 +8,7 @@ import { airliner } from "../things/aircraft";
 import * as F from "../things/airfield";
 import { controlTower } from "../things/ramp";
 import { crashTender } from "../things/vehicles";
+import { plant, type Spot, treeLine } from "../things/woods";
 import { terminalFront } from "./apron";
 
 /**
@@ -36,8 +37,9 @@ const { length: L, edge, taxiway: X, taxiwayHalf: W, hold: HOLD } = F.RUNWAY;
 export async function runway(renderer: THREE.WebGLRenderer, opts: { baked?: boolean; daylight?: Daylight } = {}): Promise<Area> {
   const stage = new Stage();
   airfield(stage, opts.daylight);
+  await plant(stage, renderer, RUNWAY_TREES);
   stage.piece("", (k) => k.at(TOWER.x, 0, TOWER.z, 0, () => controlTower(k)));
-  grass(stage);
+  grass(stage, opts.daylight ?? "day");
   return stage.finish(renderer, RUNWAY_SPEC, { ...opts, baked: false });
 }
 
@@ -67,7 +69,7 @@ export function airfield(stage: Stage, daylight: Daylight = "day") {
 }
 
 function paving(k: Kit) {
-  k.floor("grass#56613a", -1500, -L - 1800, 1500, 1500, -0.05);
+  k.floor("grass#5c6142", -1500, -L - 1800, 1500, 1500, -0.05);
   k.floor("asphalt#4c4b48", -F.RUNWAY.half, -L, F.RUNWAY.half, 0, 0.006);
   k.floor("asphalt#5d5c57", -edge, -L - 60, edge, 60, 0);
   // Joints of the paving lanes and patches of newer asphalt.
@@ -180,22 +182,23 @@ function buildings(k: Kit) {
   });
 }
 
+/** The wood outside the fence along the whole field, and the one behind the far end. */
+export const RUNWAY_TREES: readonly Spot[] = [...treeLine(-2100, 2100, 0, 700, 5).map(([x, y, z, h]) => [z - 250, y, -900 - x, h] as const), ...treeLine(-900, 900, -L - 420, 300, 8)];
+
 function verge(k: Kit) {
-  // Perimeter fence with its patrol track, a road and trees outside.
+  // Perimeter fence with its patrol track and a road outside.
   k.floor("gravel#8a8272", -186, -L - 300, -182, 900, -0.02);
   for (let z = 900; z > -L - 300; z -= 3) if (z > -760) k.cyl("steel#8d9190", 0.035, 2.5, -190, 0, z, { sides: 8 });
   k.sheet("mesh#8f979a", 1660, 2.4, -190, 1.25, 70, { ry: Math.PI / 2 });
   for (const y of [2.55, 2.68, 2.8]) k.box("steel#6f7375", 0.006, 0.006, 1660, -190.1, y, 70, { bevel: 0 });
   k.floor("asphalt#55554f", -212, -L - 300, -204, 1300, -0.02);
   for (let z = -900; z < 1200; z += 12) k.box("paint#d9d9d3", 0.12, 0.003, 3, -208, -0.018, z, { bevel: 0 });
-  k.with(new THREE.Matrix4().makeRotationY(Math.PI / 2).setPosition(-250, 0, -900), () => F.treeLine(k, -2100, 2100, 0, 420, 5));
-  F.treeLine(k, -900, 900, -L - 420, 230, 8);
-  F.ridge(k, -L - 1300, 130, "#4c5a4b", 3, 2600);
-  F.ridge(k, -L - 1700, 230, "#5d6d72", 9, 3600);
+  F.ridge(k, -L - 1300, 130, "#4c5a4b", 3, 5600);
+  F.ridge(k, -L - 1700, 230, "#5d6d72", 9, 5600);
 }
 
 /** Mown grass between the runway and the holding point, where a camera at eye height sees single blades. */
-function grass(stage: Stage) {
+function grass(stage: Stage, daylight: Daylight) {
   const field = createGrassField({
     center: [53, -76],
     nearCount: 120000,
@@ -205,8 +208,9 @@ function grass(stage: Stage) {
     bladeWidth: 0.011,
     bladeHeight: 0.13,
     heightVariance: 0.7,
-    baseColor: "#39431f",
-    tipColor: "#8f9355",
+    baseColor: "#6d7446",
+    tipColor: "#b9b880",
+    sunDir: RUNWAY_SPEC.outside[daylight]?.sun?.to ?? [0, 1, 0],
     windStrength: 0.4,
     maskAt: (x, z) => {
       if (z > -50 || x < edge + 1 || x > X - W - 9) return 0;

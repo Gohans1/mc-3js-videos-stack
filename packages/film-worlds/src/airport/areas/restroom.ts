@@ -1,11 +1,12 @@
 import * as THREE from "three";
 
 import { type AreaSpec, type Daylight, Stage } from "../area";
-import { type Kit, roundRect } from "../kit";
+import { insideOut, type Kit, roundRect } from "../kit";
 import { drawnKey } from "../prints";
 import { pictogram, text } from "../signs";
 import { downlight, skirting, sprinkler } from "../things/building";
 import { wasteBin, wornFloor } from "../things/clutter";
+import { mirror } from "../things/mirror";
 
 /** Public toilets of the terminal, 8.4 x 6 m: the way in at the front left (z = 6), five basins on the +x wall, five cubicles along z = 0. */
 export const RESTROOM = { width: 8.4, depth: 6, height: 2.8, cubicle: 1.02, stalls: 5, basins: 5 } as const;
@@ -21,8 +22,8 @@ export const RESTROOM_SPEC: AreaSpec = {
 };
 
 const { width: W, depth: D, height: H, cubicle: C, stalls: N } = RESTROOM;
-const TILE = "gloss#d9d8d2";
-const PANEL = "laminate#6f7f86";
+const TILE = "gloss#e2e2de";
+const PANEL = "laminate#93a3a8";
 const S0 = 0.5;
 const PITCH = C + 0.02;
 const TOP = 0.86;
@@ -45,6 +46,7 @@ export async function restroom(renderer: THREE.WebGLRenderer, opts: { baked?: bo
   for (let i = 0; i < RESTROOM.basins; i++) k.at(W, 0, 1.15 + i * 0.86, -Math.PI / 2, () => basin(k));
   counter(k);
   k.at(W - 3, 0, D - 0.28, Math.PI, () => wasteBin(k));
+  stage.put(mirror(4.34, 1.14), [W - 0.0185, 1.695, 2.875], -Math.PI / 2, "Mirrors");
   stage.piece("Wet floor sign", wetFloor, [5.4, 0, 3.1], 0.5);
   return stage.finish(renderer, RESTROOM_SPEC, opts);
 }
@@ -61,7 +63,7 @@ function tiles(k: Kit, l: number, h: number) {
 
 function shell(k: Kit) {
   k.box("rubber#6f6d68", W, 0.02, D, W / 2, -0.024, D / 2, { bevel: 0 });
-  for (let x = 0; x < W - 0.01; x += 0.6) for (let z = 0; z < D - 0.01; z += 0.6) k.box("gloss#8f8e88", 0.597, 0.006, 0.597, x + 0.3, -0.006, z + 0.3, { bevel: 0.0012 });
+  for (let x = 0; x < W - 0.01; x += 0.6) for (let z = 0; z < D - 0.01; z += 0.6) k.box("gloss#a5a49f", 0.597, 0.006, 0.597, x + 0.3, -0.006, z + 0.3, { bevel: 0.0012 });
   tiles(k, W, H);
   k.at(0, 0, D, Math.PI / 2, () => tiles(k, D, H));
   k.at(W, 0, 0, -Math.PI / 2, () => {
@@ -104,8 +106,7 @@ function toilet(k: Kit) {
   k.geo(china, new THREE.CylinderGeometry(0.18, 0.1, 0.3, 40, 1, true).scale(1, 1, 1.38), new THREE.Matrix4().setPosition(0, 0.255, 0.44));
   k.box(china, 0.3, 0.26, 0.2, 0, 0.14, 0.26, { bevel: 0.05 });
   k.extrude(china, ring(0.185, 0.25, 0.06), 0.03, { bevel: 0.008, matrix: lying(0, 0.42, 0.44), curveSegments: 32 });
-  // Mirrored in x, so the half ball shows its inside.
-  k.geo(china, new THREE.SphereGeometry(1, 32, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2).scale(-0.128, 0.2, 0.193), new THREE.Matrix4().setPosition(0, 0.42, 0.44));
+  k.geo(china, insideOut(new THREE.SphereGeometry(1, 32, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2).scale(0.128, 0.2, 0.193)), new THREE.Matrix4().setPosition(0, 0.42, 0.44));
   k.extrude("glassDark#5d7a84", oval(0.05, 0.07), 0.003, { bevel: 0, matrix: lying(0, 0.25, 0.45) });
   k.extrude("plastic#e6e6e2", ring(0.185, 0.25, 0.055), 0.018, { bevel: 0.006, matrix: lying(0, 0.446, 0.442), curveSegments: 32 });
   k.with(new THREE.Matrix4().makeTranslation(0, 0.455, 0.2).multiply(new THREE.Matrix4().makeRotationX(-0.12)), () => k.extrude("plastic#e6e6e2", roundRect(0.36, 0.43, 0.16, 0, 0.22), 0.018, { bevel: 0.006 }));
@@ -148,7 +149,7 @@ function cubicles(stage: Stage) {
 
 /** Oval bowl under the counter with its tap and soap spout; the wall is at z = 0. */
 function basin(k: Kit) {
-  k.geo("gloss#e9e9e5", new THREE.SphereGeometry(1, 36, 14, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2).scale(-0.21, 0.13, 0.155), new THREE.Matrix4().setPosition(0, TOP - 0.006, 0.31));
+  k.geo("gloss#e9e9e5", insideOut(new THREE.SphereGeometry(1, 36, 14, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2).scale(0.21, 0.13, 0.155)), new THREE.Matrix4().setPosition(0, TOP - 0.006, 0.31));
   k.cyl("chrome", 0.022, 0.004, 0, TOP - 0.133, 0.31, { sides: 24 });
   k.extrude("gloss#e9e9e5", ring(0.222, 0.167, 0.016), 0.012, { bevel: 0.004, matrix: lying(0, TOP + 0.002, 0.31), curveSegments: 36 });
   k.pipe("chrome", [[0, TOP, 0.09], [0, TOP + 0.17, 0.09], [0, TOP + 0.17, 0.24], [0, TOP + 0.13, 0.255]], 0.013, { bend: 0.05, sides: 16 });
@@ -166,8 +167,8 @@ function counter(k: Kit) {
     k.extrude("terrazzo#5f6264", slab, 0.03, { bevel: 0.003, matrix: lying(0, TOP - 0.015, 0), curveSegments: 32 });
     k.box("terrazzo#5f6264", l, 0.16, 0.025, 0, TOP - 0.17, 0.54, { bevel: 0.003 });
     k.box("laminate#4b555b", l - 0.1, 0.5, 0.02, 0, 0.16, 0.36, { rx: 0.12, bevel: 0.003 });
-    k.box("chrome#e3e6e6", l, 1.15, 0.006, 0, 1.12, 0.012, { bevel: 0 });
-    for (let i = 1; i < 4; i++) k.box("rubber#2b2d2f", 0.003, 1.15, 0.002, -l / 2 + (i * l) / 4, 1.12, 0.0155, { bevel: 0 });
+    k.box("chrome#e3e6e6", l, 1.15, 0.006, 0, 1.12, 0.01, { bevel: 0 });
+    for (let i = 1; i < 4; i++) k.box("rubber#2b2d2f", 0.003, 1.15, 0.002, -l / 2 + (i * l) / 4, 1.12, 0.0185, { bevel: 0 });
     k.box("steel", l + 0.02, 0.02, 0.05, 0, 1.1, 0.025, { bevel: 0.003 });
   });
   for (const x of [W - 1.3, W - 2.1]) k.at(x, 0, D, Math.PI, () => {

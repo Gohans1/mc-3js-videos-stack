@@ -6,12 +6,13 @@ import type { Kit } from "../kit";
 import { model } from "../models";
 import { plateKey } from "../prints";
 import { airliner, DOORS } from "../things/aircraft";
-import { ridge, treeLine } from "../things/airfield";
+import { ridge } from "../things/airfield";
 import { serviceDoor } from "../things/building";
 import { baggageCart, chock, cone, uldContainer, uldDolly } from "../things/carts";
 import { BAGS, lyingBag } from "../things/luggage";
 import { barrier, beltLoader, containerLoader, controlTower, groundPower, jetBridge, lightMast, LOADER, pushbackTug, towbar } from "../things/ramp";
 import { curtainWall } from "../things/terminal";
+import { plant, treeLine } from "../things/woods";
 
 /**
  * Stand 12 and what surrounds it, in site metres: the terminal is at z > -12, the runway at z = -290.
@@ -44,12 +45,12 @@ export const APRON_SPEC: AreaSpec = {
 export async function apron(renderer: THREE.WebGLRenderer, opts: { baked?: boolean; daylight?: Daylight } = {}) {
   const stage = new Stage();
   terminalFront(stage.kit, false);
-  await airside(stage);
+  await airside(stage, renderer);
   return stage.finish(renderer, APRON_SPEC, opts);
 }
 
 /** Everything outside the terminal; the gate lounge looks out on it. `forwardHold: false` leaves the forward hold to its own area. */
-export async function airside(stage: Stage, { forwardHold = true } = {}) {
+export async function airside(stage: Stage, renderer: THREE.WebGLRenderer, { forwardHold = true } = {}) {
   const k = stage.kit;
   ground(k);
   k.at(STAND.x, 0, STAND.noseZ, Math.PI, () => airliner(k, { open: ["l1", "holdFront", "holdAft"] }));
@@ -60,6 +61,7 @@ export async function airside(stage: Stage, { forwardHold = true } = {}) {
   far(k);
   masts(k);
   await equipment(stage);
+  await plant(stage, renderer, treeLine(-880, 880, -470, 420, 77));
 }
 
 function ground(k: Kit) {
@@ -218,7 +220,6 @@ function far(k: Kit) {
     k.box("paint#7d878d", w * 0.8, h * 0.78, 0.4, x, 0, z - d / 2 - 0.2);
     k.box("paint#8e979c", w + 1, 0.8, d + 1, x, h, z);
   }
-  treeLine(k, -880, 880, -470, 300, 77);
   ridge(k, -1000, 60, "#4c5a4b", 3);
   ridge(k, -1250, 120, "#5d6d72", 9);
 }

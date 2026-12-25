@@ -66,7 +66,7 @@ function floorShade(area: Area): THREE.Object3D[] {
   if (area.live) return [];
   for (const mesh of area.fixed) mesh.castShadow = false;
   area.loose.traverse((o) => {
-    if (o instanceof THREE.Mesh) o.castShadow = ![o.material].flat().some((m: THREE.Material) => m.transparent);
+    if (o instanceof THREE.Mesh) o.castShadow = !o.userData.noShadow && ![o.material].flat().some((m: THREE.Material) => m.transparent);
   });
   for (const thing of area.still) for (const o of thing.children) o.castShadow = false;
   const { min, max } = area.room;

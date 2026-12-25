@@ -38,7 +38,7 @@ export async function interviewRoom(renderer: THREE.WebGLRenderer, opts: { baked
   const top = 0.752;
   k.at(TX - 0.2, top, TZ + 0.22, 0.1, () => papers(k, 9, 11));
   k.at(TX + 0.42, top, TZ - 0.18, 0, () => paperCup(k));
-  k.at(TX + 0.55, top, TZ + 0.2, 0.7, () => paperCup(k, true));
+  k.at(TX + 0.55, top, TZ + 0.24, 0.7, () => paperCup(k));
   k.box("paint#7fa3b5", 0.23, 0.08, 0.12, TX - 0.42, top, TZ - 0.12, { ry: 0.3, bevel: 0.003 });
   k.box("paint#f3f2ee", 0.09, 0.05, 0.02, TX - 0.42, top + 0.075, TZ - 0.12, { ry: 0.5, rx: 0.3, bevel: 0.006 });
   wornFloor(k, 0.4, 0.4, W - 0.4, D - 0.3, 61, 0.6);

@@ -38,7 +38,7 @@ export function passportBooth(k: Kit, number: number, open = true) {
   k.print(drawnKey(`booth_${open ? "open" : "closed"}`, { w: 1.08, h: 0.38, lit: 1.1, pxPerM: 420, draw: (c, pw, ph) => {
     c.fillStyle = open ? "#12402a" : "#3a1414";
     c.fillRect(0, 0, pw, ph);
-    text(c, open ? "All passports" : "Closed", pw * 0.08, ph * 0.52, ph * 0.4, { weight: 600, colour: open ? "#c9f7d8" : "#ffc9c2" });
+    text(c, open ? "All passports" : "Closed", pw * 0.05, ph * 0.52, ph * 0.36, { weight: 600, max: pw * 0.7, colour: open ? "#c9f7d8" : "#ffc9c2" });
     if (open) pictogram.arrow!(c, pw * 0.89, ph * 0.5, ph * 0.56, "#c9f7d8");
     else pictogram.no!(c, pw * 0.88, ph * 0.5, ph * 0.6, "");
   } }), 1.08, 0.38, 0.26, 2.28, 0.0605);
@@ -137,7 +137,7 @@ export function customsChannel(k: Kit, red: boolean, w = 3.4) {
     text(c, red ? "Goods to declare" : "Nothing to declare", ph * 1.2, ph * 0.36, ph * 0.34, { weight: 700, max: pw - ph * 1.3 });
     text(c, "Customs", ph * 1.2, ph * 0.72, ph * 0.2, { weight: 500 });
   } }), w - 0.1, 0.54, 0, 2.61, 0.0815);
-  k.box(`gloss${colour}`, w, 0.002, 5, 0, 0.0005, -2.5, { bevel: 0 });
+  k.box(`gloss${colour}`, w, 0.002, 0.9, 0, 0.0005, -0.45, { bevel: 0 });
 }
 
 /** Passport open at the photo page (or shut with `closed`), invented country. */

@@ -5,12 +5,13 @@ import type { Kit } from "../kit";
 import { model, truckChassis } from "../models";
 import { drawnKey, plateKey } from "../prints";
 import { domeCamera, fireExtinguisher, linearLamp, serviceDoor, sprinkler } from "../things/building";
-import { openField, ridge, treeLine } from "../things/airfield";
+import { FIELD_TREES, openField, ridge } from "../things/airfield";
 import { cone, uldContainer, uldDolly } from "../things/carts";
 import { clipboard, gloveBox, heapedCoat, notice, paperCup, radio, wasteBin, wornFloor } from "../things/clutter";
 import { carton, cartonStack, loadedPallet, pallet, racking, valuablesCrate, woodCrate } from "../things/goods";
 import { cargoOffice } from "../things/cargo-office";
 import { truckBody } from "../things/truck";
+import { plant, treeLine } from "../things/woods";
 import { text } from "../signs";
 
 /** Cargo shed, 40 x 30 m. z = 0 opens to the apron at floor level; trucks back up to z = 30, where the yard lies 1.15 lower. */
@@ -45,6 +46,10 @@ export async function cargo(renderer: THREE.WebGLRenderer, opts: { baked?: boole
   cargoOffice(stage, D);
   airside(k);
   await traffic(stage);
+  await plant(stage, renderer, [
+    ...FIELD_TREES.map(([x, y, z, h]) => [x + W / 2, y, z, h] as const),
+    ...treeLine(-150, 150, -44, 80, 9).map(([x, , z, h]) => [W / 2 - x, YARD, D - z, h] as const),
+  ]);
   return stage.finish(renderer, CARGO_SPEC, opts);
 }
 
@@ -172,7 +177,6 @@ function yard(k: Kit) {
   k.floor("grass#4f6b34", -160, D + 30.2, W + 160, D + 260, YARD + 0.1);
   for (const [x0, x1] of [[-160, -6], [W + 6, W + 160]] as const) k.floor("grass#4f6b34", x0, D - 20, x1, D + 30.2, YARD - 0.02);
   k.at(W / 2, YARD, D, Math.PI, () => {
-    treeLine(k, -150, 150, -44, 46, 9);
     ridge(k, -250, 34, "#5d6d72", 8, 330);
   });
   // The neighbour across the road: another shed with its own docks.

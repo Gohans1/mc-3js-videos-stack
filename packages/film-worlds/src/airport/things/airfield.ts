@@ -6,6 +6,7 @@ import type { Kit } from "../kit";
 import { drawnKey } from "../prints";
 import { text } from "../signs";
 import { AIRCRAFT, airliner, mainGear, noseGear } from "./aircraft";
+import { treeLine } from "./woods";
 
 /**
  * Runway, taxiway, lights and signs in metres after FAA AC 150/5340-1M (markings), 150/5340-18 (signs) and the Aeronautical
@@ -264,27 +265,17 @@ export function localizer(k: Kit) {
   k.box("paint#d9571c", 3, 2.4, 2.4, 22, 0, -4, { bevel: 0.03 });
 }
 
-/** Ragged clumps of trees along x. */
-export function treeLine(k: Kit, x0: number, x1: number, z: number, n: number, seed: number) {
-  const random = mulberry32(seed);
-  for (let i = 0; i < n; i++) {
-    const x = x0 + (i / n) * (x1 - x0) + random() * 6;
-    const h = 7 + random() * 8;
-    k.geo(`grass${["#2f3b22", "#384628", "#29351f"][i % 3]}`, crown(h * 0.55, h, i), new THREE.Matrix4().setPosition(x, 0, z - random() * 60));
-  }
-}
-
-/** The open field as a building beside it sees it: apron slabs, one taxiway, grass, trees and a hill, all towards -z from z = 0. */
+/** The open field as a building beside it sees it: apron slabs, one taxiway, grass and a hill, all towards -z from z = 0. Its trees: FIELD_TREES. */
+export const FIELD_TREES = treeLine(-420, 420, -360, 210, 31);
 export function openField(k: Kit, y = -0.01, half = 90) {
   k.floor("slab#8f8d86", -half, -70, half, 0, y);
   for (let x = -half; x < half; x += 7.5) k.box("rubber#4c4b48", 0.022, 0.002, 70, x, y - 0.0008, -35, { bevel: 0 });
   for (let z = -67.5; z < -1; z += 7.5) k.box("rubber#4c4b48", half * 2, 0.002, 0.022, 0, y - 0.0008, z, { bevel: 0 });
   k.floor("asphalt#504f4b", -500, -100, 500, -70, y - 0.002);
   k.box("paint#d8a512", 1000, 0.003, 0.2, 0, y - 0.0015, -85, { bevel: 0 });
-  k.floor("grass#56613a", -500, -700, 500, -100, y - 0.02);
-  k.floor("grass#56613a", -500, -70, -half, 60, y - 0.02);
-  k.floor("grass#56613a", half, -70, 500, 60, y - 0.02);
-  treeLine(k, -420, 420, -360, 150, 31);
+  k.floor("grass#5c6142", -500, -700, 500, -100, y - 0.02);
+  k.floor("grass#5c6142", -500, -70, -half, 60, y - 0.02);
+  k.floor("grass#5c6142", half, -70, 500, 60, y - 0.02);
   ridge(k, -640, 60, "#5d6d72", 5, 700);
 }
 
@@ -297,19 +288,6 @@ export function ridge(k: Kit, z: number, h: number, colour: string, seed: number
   }
   shape.lineTo(half, -4);
   k.extrude(`grass${colour}`, shape, 1, { bevel: 0, matrix: new THREE.Matrix4().setPosition(0, 0, z) });
-}
-
-function crown(r: number, h: number, seed: number) {
-  const g = new THREE.IcosahedronGeometry(1, 2);
-  const p = g.getAttribute("position");
-  const v = new THREE.Vector3();
-  for (let i = 0; i < p.count; i++) {
-    v.fromBufferAttribute(p, i);
-    const n = 1 + 0.22 * Math.sin(v.x * 5 + seed) * Math.sin(v.y * 6 + seed * 1.7) + 0.16 * Math.sin(v.z * 9 + seed * 2.3);
-    p.setXYZ(i, v.x * r * n, h * 0.5 + v.y * h * 0.52 * n, v.z * r * n);
-  }
-  g.computeVertexNormals();
-  return g;
 }
 
 /** Where an aircraft is: main wheels' contact point, compass turn about y (0 flies to -z), nose-up pitch, gear 0 down to 1 up. */

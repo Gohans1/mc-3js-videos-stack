@@ -6,7 +6,7 @@ import { model } from "../models";
 import { drawnKey, plateKey } from "../prints";
 import { text } from "../signs";
 import { AIRCRAFT, airliner, DOORS, engine } from "../things/aircraft";
-import { openField } from "../things/airfield";
+import { FIELD_TREES, openField } from "../things/airfield";
 import { fireExtinguisher, serviceDoor } from "../things/building";
 import { cone } from "../things/carts";
 import { clipboard, radio, wasteBin, wornFloor } from "../things/clutter";
@@ -16,6 +16,7 @@ import { groundPower } from "../things/ramp";
 import { taskChair } from "../things/security";
 import { platform, toolChest } from "../things/workshop";
 import { passengerStairs } from "../things/vehicles";
+import { plant } from "../things/woods";
 import { entrySeen } from "./apron";
 
 /** Maintenance hangar for one 737: 48 m wide, 56 m deep, 17 m to the trusses. The doors at z = 0 stand open to the apron (-z); the aircraft faces them. */
@@ -28,7 +29,7 @@ export const HANGAR_SPEC: AreaSpec = {
   spacing: 4,
   near: 0.1,
   far: 1500,
-  exposure: { day: 1.25, sunset: 1.35, night: 1.4 },
+  exposure: { day: 1.4, sunset: 1.35, night: 1.4 },
   outside: {
     day: { ...OUTSIDE.day, haze: { colour: "#b9c6d2", density: 0.0009 } },
     sunset: { ...OUTSIDE.sunset, haze: { colour: "#c98f6a", density: 0.0014 } },
@@ -54,6 +55,7 @@ export async function hangar(renderer: THREE.WebGLRenderer, opts: { baked?: bool
   stores(k);
   glassOffice(k);
   await loose(stage);
+  await plant(stage, renderer, FIELD_TREES);
   return stage.finish(renderer, HANGAR_SPEC, opts);
 }
 
@@ -117,6 +119,9 @@ function column(k: Kit, x: number, z: number) {
 function roof(k: Kit) {
   k.box("corrugated#cfd3d2", W * 2 + 1, 0.12, D + 2, 0, H + 2.6, D / 2, { bevel: 0 });
   for (let x = -W + 1.5; x < W; x += 3) k.box("alu#a3a7a8", 0.08, 0.2, D, x, H + 2.4, D / 2, { bevel: 0 });
+  // Sheet above the wall heads closes the depth of the trusses.
+  for (const s of [-1, 1]) k.box("corrugated#c3c7c7", 0.12, 2.62, D, s * (W + 0.2), H, D / 2, { bevel: 0 });
+  for (const z of [-0.15, D + 0.2]) k.box("corrugated#c3c7c7", W * 2, 2.62, 0.12, 0, H, z, { bevel: 0 });
   const grey = "paint#cfd2cf";
   for (let z = 0.4; z <= D; z += 7.9) {
     k.pipe(grey, [[-W, H, z], [W, H, z]], 0.13, { sides: 14 });

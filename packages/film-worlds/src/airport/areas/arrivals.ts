@@ -26,7 +26,7 @@ export const ARRIVALS_SPEC: AreaSpec = {
   room: { min: [0, 0, 0], max: [ARRIVE.width, ARRIVE.high, ARRIVE.depth] },
   eye: [15, 1.7, 23],
   spacing: 2.1,
-  exposure: 1.5,
+  exposure: 2.1,
   outside: OUTSIDE,
 };
 
@@ -199,6 +199,7 @@ function desks(stage: Stage) {
   });
   k.at(15, 0, 21.6, 0, () => {
     k.lathe("laminate#e6e5df", [[1.5, 0.1], [1.5, 1.02]], 0, 0, 0, { sides: 56 });
+    k.lathe("laminate#e6e5df", [[1.46, 1.02], [1.46, 0]], 0, 0, 0, { sides: 56 });
     k.lathe("steel", [[1.47, 0], [1.47, 0.1]], 0, 0, 0, { sides: 56 });
     k.lathe("laminate#1d3a5c", [[1.505, 0.42], [1.505, 0.74]], 0, 0, 0, { sides: 56 });
     k.lathe("laminate#d8d2c4", [[1.0, 1.02], [1.62, 1.02], [1.64, 1.045], [1.62, 1.07], [1.0, 1.07], [1.0, 1.02]], 0, 0, 0, { sides: 56 });

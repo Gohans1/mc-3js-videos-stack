@@ -34,7 +34,7 @@ export async function lounge(renderer: THREE.WebGLRenderer, opts: { baked?: bool
   const stage = new Stage();
   const k = stage.kit;
   terminalFront(k, true);
-  await airside(stage);
+  await airside(stage, renderer);
   k.at(0, Y, 0, 0, () => {
     shell(k);
     chargers(k);

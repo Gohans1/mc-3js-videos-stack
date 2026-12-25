@@ -203,8 +203,8 @@ async function wearPass(person: THREE.Object3D, holder: Holder) {
   spine!.attach(thing);
 }
 
-/** A person in uniform. `size` caps the pictures: 2048 for a face near the lens, 1024 for everyone else. */
-export async function makePerson(name: RoleName, size = 1024): Promise<Performer> {
+/** A person in uniform. `size` caps the pictures: 2048 for a face near the lens, 1024 for everyone else. `indoors` leaves the ear defenders off. */
+export async function makePerson(name: RoleName, size = 1024, indoors = false): Promise<Performer> {
   const role: Role = ROLES[name];
   const look = { realism: { groomHair: true }, maxTextureSize: size };
   const person = await castPerson(worldUrl(`cast/${role.body}.glb`), look);
@@ -217,7 +217,7 @@ export async function makePerson(name: RoleName, size = 1024): Promise<Performer
   if (without) for (const o of person.getObjectsByProperty("isSkinnedMesh", true)) if ((o as unknown as THREE.SkinnedMesh<THREE.BufferGeometry, THREE.Material>).material.name.endsWith(`_${without}`)) o.removeFromParent();
   role.wear?.(person);
   person.name = role.label;
-  if (role.hang === "ears") hang(person, "Head", await built((k) => earDefenders(k)), [0, 0.075, 0.015]);
+  if (role.hang === "ears" && !indoors) hang(person, "Head", await built((k) => earDefenders(k)), [0, 0.075, 0.015]);
   if (role.pass) await wearPass(person, { face: name, name: role.pass, job: role.label });
   person.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;
@@ -236,6 +236,8 @@ export interface Extra {
   cues?: (Cue & { act: Act })[];
   seed?: number;
   size?: number;
+  /** Ear defenders left off. */
+  indoors?: boolean;
   /** Label of the vehicle this person moves with; `at` and `yaw` are then in its own metres. */
   rides?: string;
   /** Runs after the motion clip: hands onto things, eyes onto someone, things into hands. */
@@ -258,7 +260,7 @@ export async function makePeople(extras: readonly Extra[], vehicles: readonly (r
   group.name = "People";
   const everyone = await Promise.all(
     extras.map(async (x, i) => {
-      const person = await makePerson(x.role, x.size);
+      const person = await makePerson(x.role, x.size, x.indoors);
       const vehicle = x.rides ? vehicles.find(([, label]) => label === x.rides)?.[0] : undefined;
       if (x.rides && !vehicle) throw new Error(`airport: ${person.name} rides "${x.rides}", which is not in this area`);
       const seat = new THREE.Group();
