@@ -266,6 +266,22 @@ const tests = {
       clean: Object.keys(material).includes("setupPosition"),
     };
   },
+  async sameName() {
+    const material = new THREE.MeshBasicMaterial();
+    const hook = (id: string, channel: THREE.Node<"vec3">, value: number): MaterialHook => ({
+      id,
+      key: id,
+      uniforms: { uAmount: { value } },
+      nodes: (u) => ({ color: (c) => vec4(mix(c.rgb, c.rgb.mul(u.uAmount), channel), c.a) }),
+    });
+    addMaterialHook(material, hook("red", vec3(1, 0, 0), 1));
+    addMaterialHook(material, hook("green", vec3(0, 1, 0), 0));
+    const scene = stage(new THREE.Mesh(box(), material));
+    const apart = at(await shot(scene), 64, 64);
+    (getMaterialHookUniforms(material, "green").uAmount as { value: number }).value = 1;
+    (getMaterialHookUniforms(material, "red").uAmount as { value: number }).value = 0;
+    return { apart, live: at(await shot(scene), 64, 64) };
+  },
   async sharedProgram() {
     const renderer = await ready;
     const scene = stage(new THREE.Mesh(box(), new THREE.MeshBasicMaterial()));

@@ -31,6 +31,13 @@ test("hooks stack by priority, read live uniforms, clone apart and detach withou
   expect(r.clean).toBe(false);
 }, 60_000);
 
+test("two hooks that use the same uniform name keep a value each", async () => {
+  expect(await page.run<unknown>("sameName()")).toEqual({
+    apart: [255, 0, 255],
+    live: [0, 255, 255],
+  });
+}, 60_000);
+
 test("materials with the same hook key share one program and keep their own uniforms", async () => {
   expect(await page.run<unknown>("sharedProgram()")).toEqual({
     seen: ["0,0,255", "0,255,0", "255,0,0"],

@@ -133,14 +133,12 @@ interface HookEntry {
   priority: number;
   order: number;
   uniforms: HookUniforms;
-  ownedUniformKeys: string[];
   nodes: MaterialHook["nodes"];
   handle: MaterialHookHandle;
 }
 
 interface HookLayer {
   entries: HookEntry[];
-  uniforms: HookUniforms;
   nextOrder: number;
   movesVertices?: boolean;
   restore(): void;
@@ -228,7 +226,10 @@ class HookUniformNode extends THREE.Node {
   }
   private inner: THREE.Node | null = null;
 
-  constructor(readonly name: string) {
+  constructor(
+    readonly hook: number,
+    readonly name: string,
+  ) {
     super();
     this.updateType = THREE.NodeUpdateType.OBJECT;
   }
@@ -239,7 +240,7 @@ class HookUniformNode extends THREE.Node {
 
   resolve(state: { material: THREE.Material; renderer: THREE.WebGPURenderer }): THREE.Node {
     const layer = HOOK_LAYERS.get(sourceMaterial(state));
-    const entry = layer?.uniforms[this.name] as HookUniform | undefined;
+    const entry = layer?.entries[this.hook]?.uniforms[this.name] as HookUniform | undefined;
     if (!entry) return this.inner!;
     this.inner ??= uniformNodeFor(this.name, entry.value);
     if (Array.isArray(entry.value))
@@ -326,15 +327,17 @@ class HookedEnvironment extends THREE.PMREMNode {
   }
 }
 
-function hookNodes(uniforms: HookUniforms): HookNodes {
-  const nodes: HookNodes = {};
-  for (const [name, entry] of Object.entries(uniforms))
-    nodes[name] = isNode(entry) ? entry : new HookUniformNode(name);
-  return nodes;
+function hookNodes({ entries }: HookLayer): HookNodes[] {
+  const made = new Map<HookUniform | THREE.Node, THREE.Node>();
+  return entries.map(({ uniforms }, hook) => {
+    const nodes: HookNodes = {};
+    for (const [name, entry] of Object.entries(uniforms)) {
+      if (!made.has(entry)) made.set(entry, isNode(entry) ? entry : new HookUniformNode(hook, name));
+      nodes[name] = made.get(entry);
+    }
+    return nodes;
+  });
 }
-
-const sorted = (entries: readonly HookEntry[]) =>
-  [...entries].sort((a, b) => a.priority - b.priority || a.order - b.order);
 
 function stagesFor(layer: HookLayer, builder: Builder, depthOnly: boolean): MaterialStages[] {
   const built = BUILT_STAGES.get(builder);
@@ -350,8 +353,8 @@ function stagesFor(layer: HookLayer, builder: Builder, depthOnly: boolean): Mate
       return instanceMatrixOf(builder);
     },
   };
-  const uniforms = hookNodes(layer.uniforms);
-  const stages = sorted(layer.entries).map((entry) => entry.nodes(uniforms, context));
+  const uniforms = hookNodes(layer);
+  const stages = layer.entries.map((entry, hook) => entry.nodes(uniforms[hook]!, context));
   BUILT_STAGES.set(builder, stages);
   layer.movesVertices = stages.some((s) => s.position ?? s.positionPlaced ?? s.clip);
   return stages;
@@ -639,14 +642,23 @@ function surfaceOverrides(layer: HookLayer): Overrides {
 
 function hooksCacheKey(layer: HookLayer): string {
   let key = "";
-  for (const entry of sorted(layer.entries)) key += `:${entry.key.replace(/^:/, "")}`;
-  for (const [name, entry] of Object.entries(layer.uniforms)) {
-    if (isNode(entry)) key += `|${name}=${entry.getCacheKey(true)}`;
-    else if (entry.value instanceof THREE.Texture) {
-      const t = entry.value;
-      key += `|${name}=${[t.type, t.format, t.colorSpace, t.minFilter, t.magFilter, t.wrapS, t.wrapT, t.flipY].join()}`;
-    } else if (Array.isArray(entry.value)) key += `|${name}=${entry.value.length}`;
-  }
+  const seen = new Map<HookUniform | THREE.Node, string>();
+  layer.entries.forEach((hook, index) => {
+    key += `:${hook.key.replace(/^:/, "")}`;
+    for (const [name, entry] of Object.entries(hook.uniforms)) {
+      const shared = seen.get(entry);
+      if (shared !== undefined) {
+        key += `|${name}@${shared}`;
+        continue;
+      }
+      seen.set(entry, `${index}.${name}`);
+      if (isNode(entry)) key += `|${name}=${entry.getCacheKey(true)}`;
+      else if (entry.value instanceof THREE.Texture) {
+        const t = entry.value;
+        key += `|${name}=${[t.type, t.format, t.colorSpace, t.minFilter, t.magFilter, t.wrapS, t.wrapT, t.flipY].join()}`;
+      } else if (Array.isArray(entry.value)) key += `|${name}=${entry.value.length}`;
+    }
+  });
   return key;
 }
 
@@ -662,17 +674,21 @@ function cloneUniformValue(value: unknown): unknown {
   return cloneable ? value.clone() : value;
 }
 
-function cloneUniforms(uniforms: HookUniforms): HookUniforms {
-  return Object.fromEntries(
-    Object.entries(uniforms).map(([name, entry]) => [
-      name,
-      isNode(entry) ? entry : { value: cloneUniformValue(entry.value) },
-    ]),
-  );
+function uniformCloner(): (uniforms: HookUniforms) => HookUniforms {
+  const made = new Map<HookUniform, HookUniform>();
+  const cloned = (entry: HookUniform) => {
+    const copy = made.get(entry) ?? { value: cloneUniformValue(entry.value) };
+    made.set(entry, copy);
+    return copy;
+  };
+  return (uniforms) =>
+    Object.fromEntries(
+      Object.entries(uniforms).map(([name, entry]) => [name, isNode(entry) ? entry : cloned(entry)]),
+    );
 }
 
 function createLayer(material: THREE.Material): HookLayer {
-  const layer: HookLayer = { entries: [], uniforms: {}, nextOrder: 0, restore: () => {} };
+  const layer: HookLayer = { entries: [], nextOrder: 0, restore: () => {} };
   const baseKey = material.customProgramCacheKey;
   const own: Record<string, unknown> = {
     ...surfaceOverrides(layer),
@@ -683,9 +699,9 @@ function createLayer(material: THREE.Material): HookLayer {
       const copy = Object.getPrototypeOf(this).clone.call(this) as THREE.Material;
       for (const name of Object.keys(own))
         delete (copy as unknown as Record<string, unknown>)[name];
-      if (live)
-        for (const { id, key, priority, uniforms, nodes } of sorted(live.entries))
-          addMaterialHook(copy, { id, key, priority, uniforms: cloneUniforms(uniforms), nodes });
+      const cloneUniforms = uniformCloner();
+      for (const { id, key, priority, uniforms, nodes } of live?.entries ?? [])
+        addMaterialHook(copy, { id, key, priority, uniforms: cloneUniforms(uniforms), nodes });
       return copy;
     },
   };
@@ -711,16 +727,12 @@ export function addMaterialHook(material: THREE.Material, hook: MaterialHook): M
   if (existing) return existing.handle;
 
   const uniforms = hook.uniforms ?? {};
-  const ownedUniformKeys = Object.keys(uniforms).filter((k) => !(k in layer.uniforms));
-  for (const k of ownedUniformKeys) layer.uniforms[k] = uniforms[k]!;
 
   let active = true;
   const detach = () => {
     if (!active) return;
     active = false;
     layer.entries.splice(layer.entries.indexOf(entry), 1);
-    for (const k of ownedUniformKeys)
-      if (!layer.entries.some((other) => k in other.uniforms)) delete layer.uniforms[k];
     layer.movesVertices = undefined;
     if (layer.entries.length === 0) {
       layer.restore();
@@ -734,12 +746,11 @@ export function addMaterialHook(material: THREE.Material, hook: MaterialHook): M
     priority: hook.priority ?? 0,
     order: layer.nextOrder++,
     uniforms,
-    ownedUniformKeys,
     nodes: hook.nodes,
     handle: {
       id,
       key: hook.key,
-      uniforms: layer.uniforms,
+      uniforms,
       get active() {
         return active;
       },
@@ -748,6 +759,7 @@ export function addMaterialHook(material: THREE.Material, hook: MaterialHook): M
     },
   };
   layer.entries.push(entry);
+  layer.entries.sort((a, b) => a.priority - b.priority || a.order - b.order);
   layer.movesVertices = undefined;
   material.needsUpdate = true;
   return entry.handle;
@@ -759,8 +771,16 @@ export function hookedPositionWrite(material: THREE.Material): boolean | "uncomp
   return layer.movesVertices ?? "uncompiled";
 }
 
-export function getMaterialHookUniforms(material: THREE.Material): HookUniforms {
-  return HOOK_LAYERS.get(material)?.uniforms ?? {};
+export function getMaterialHookUniforms(material: THREE.Material, id?: string): HookUniforms {
+  const entries = HOOK_LAYERS.get(material)?.entries ?? [];
+  if (id !== undefined) return entries.find((e) => e.id === id)?.uniforms ?? {};
+  const all: HookUniforms = {};
+  for (const hook of entries)
+    for (const [name, entry] of Object.entries(hook.uniforms)) {
+      const clash = name in all && all[name] !== entry;
+      all[clash ? `${hook.id}.${name}` : name] = entry;
+    }
+  return all;
 }
 
 export function hasMaterialHook(material: THREE.Material, id: string): boolean {
@@ -774,7 +794,7 @@ export function removeMaterialHook(material: THREE.Material, id: string): boolea
 }
 
 export function listMaterialHookIds(material: THREE.Material): string[] {
-  return sorted(HOOK_LAYERS.get(material)?.entries ?? []).map((e) => e.id);
+  return HOOK_LAYERS.get(material)?.entries.map((e) => e.id) ?? [];
 }
 
 export function withDepthHooks(

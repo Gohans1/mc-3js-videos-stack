@@ -360,28 +360,32 @@ describe("surface effects as material hooks", () => {
     expect(disposed).toBe(1);
   });
 
-  test("hooks that name the same uniform share one, also after the first is detached", () => {
-    const material = standard();
+  test("each hook keeps its own uniforms, and hooks share one only by passing the same object", () => {
+    const hook = (id: string, uTime: HookUniform) => ({
+      id,
+      key: id,
+      uniforms: { uTime },
+      nodes: () => ({}),
+    });
     const [first, second] = [{ value: 1 }, { value: 2 }];
-    const a = addMaterialHook(material, {
-      id: "a",
-      key: "a",
-      uniforms: { uTime: first },
-      nodes: () => ({}),
-    });
-    const b = addMaterialHook(material, {
-      id: "b",
-      key: "b",
-      uniforms: { uTime: second },
-      nodes: () => ({}),
-    });
-    expect(a.uniforms.uTime).toBe(first);
-    expect(b.uniforms.uTime).toBe(first);
-    expect(uniformsOf(material).uTime).toBe(first);
-    (b.uniforms.uTime as HookUniform).value = 77;
-    expect(removeMaterialHook(material, "a")).toBe(true);
-    expect(uniformsOf(material).uTime).toBe(b.uniforms.uTime as HookUniform);
-    expect(valuesOf(material, "uTime")).toEqual([77]);
+    const apart = standard();
+    expect(addMaterialHook(apart, hook("a", first)).uniforms.uTime).toBe(first);
+    expect(addMaterialHook(apart, hook("b", second)).uniforms.uTime).toBe(second);
+    expect(getMaterialHookUniforms(apart, "b").uTime).toBe(second);
+    expect(getMaterialHookUniforms(apart)).toEqual({ uTime: first, "b.uTime": second });
+
+    const joined = standard();
+    addMaterialHook(joined, hook("a", first));
+    addMaterialHook(joined, hook("b", first));
+    expect(getMaterialHookUniforms(joined)).toEqual({ uTime: first });
+    expect(joined.customProgramCacheKey()).not.toBe(apart.customProgramCacheKey());
+    const copy = joined.clone();
+    const { uTime } = getMaterialHookUniforms(copy, "a");
+    expect(uTime).not.toBe(first);
+    expect(getMaterialHookUniforms(copy, "b").uTime).toBe(uTime!);
+
+    expect(removeMaterialHook(joined, "a")).toBe(true);
+    expect(getMaterialHookUniforms(joined)).toEqual({ uTime: first });
   });
 });
 
