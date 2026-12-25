@@ -6,6 +6,8 @@ Limits: 15 agents at once, all Opus 5.6 medium. RAM is the real limit: it fell t
 
 Review: two separate reviewers per category, three for blood-studio. Each seat loops, with a fresh reviewer every round, until a round reports two blockers or fewer.
 
+**Account limit, 2026-12-25:** every agent was cut off between 08:20 and 09:40. Resumed at 09:42: blood-core, gpu-core, golden, live-studio-spec, both craft-notes reviewers, water-sky round 2 seat B. Still to resume when more than 4 GB is free, in this order: shader-skill, blood-studio, refs-engines, minecraft-removal. Water-sky round 2 seat A: 3 blockers (wave bands counted twice, boats on another sea, river sources incomplete); seat B: 0, seat finished; worker fixing, then a fresh seat A.
+
 ## Wave 0, started 2026-12-25
 
 | Category | Worker | Review | Merged |
@@ -26,7 +28,7 @@ The owner listed 25 entries to study. Each gets a file in `reference-repos/`; ma
 
 | Survey | Repositories | State |
 | --- | --- | --- |
-| refs-water-sky | Zicore/swash, karanganesan/ocean-live, apekshik/anywater, lovisdotio/cloud-lab, Michalogene/cloud-atlas, maxliebscher WateryJS and AllWeatherJS | survey done on t3/survey-water-sky-references (491b86e7), eight categories proposed, 31 upstream.json entries; keep both sides of upstream.json when merging with refs-tools; round 1: 5 and 5 blockers, worker fixing (also takes 3 MengTo water skills and nanolize sky.md), then two fresh reviewers |
+| refs-water-sky | Zicore/swash, karanganesan/ocean-live, apekshik/anywater, lovisdotio/cloud-lab, Michalogene/cloud-atlas, maxliebscher WateryJS and AllWeatherJS | survey done on t3/survey-water-sky-references (f470f92f), nine categories proposed, 40 upstream.json entries; keep both sides of upstream.json when merging with refs-tools; round 1: 5 and 5 blockers, fixed in f470f92f; round 2: seat A 3, seat B 0 (seat finished); worker fixing, then a fresh seat A |
 | refs-nature-vfx | SamG-Coder/ProcThreeTree, the other maxliebscher repositories, 00vchannel/00GameDevs-VFX-Library, kevintngo/vfx-forge, sdf-worlds | running |
 | refs-engines | dimforge/rapier, voyager-so/physika, ycwdjb599-hub/ThreadFit, IanCadle/Gelatin, Simon8425/Bacuch-1565, meshy-dev/ThreeRT | running |
 | refs-tools | MengTo/Skills, Jakubantalik/transitions.dev, DeepanshuMishraa/sheet, azakhary/humanoit, Bndrwe/bob, NVlabs/nanolize, Baku, gokayfem/shader-skills, gokayfem/glsl-studies | **passed and merged** (d29c2d89; seat A 6, 3, 2 blockers, seat B 6, 1). Categories, best first: craft-notes, studies-refresh, skin, hair-light, small-camera, baku-ready, baku-sims, effects-lessons; studio-motion belongs to blood-studio |
@@ -37,7 +39,7 @@ jasonkneen/sdf-worlds returns 404. The top of the list is confirmed; the bottom 
 
 | Category | From | Waits for | Worker | Review | Merged |
 | --- | --- | --- | --- | --- | --- |
-| craft-notes | refs-tools 1 | nothing; its four shader files wait for shader-skill | starting | - | - |
+| craft-notes | refs-tools 1 | nothing; its four shader files wait for shader-skill | done, t3/craft-notes-realism-guides (c98db74d) | round 1: seat A 4 blockers, seat B 5; worker fixing, then two fresh reviewers. The blind table test waits until the text has passed review, because its brief quotes the text; then 6 builders two at a time and 3 judges, see E:/mc-webgpu/scratch/craft-notes/COORDINATOR.md (do not read the briefs) | - |
 | studies-refresh | refs-tools 2 | shader-skill | - | - | - |
 | skin | refs-tools 3 | real-actor port; step 0, the bare-skin mask, can start with it | - | - | - |
 | hair-light | refs-tools 4 | real-actor port | - | - | - |
@@ -57,6 +59,16 @@ jasonkneen/sdf-worlds returns 404. The top of the list is confirmed; the bottom 
 ## Scope change 2026-12-25: no Minecraft
 
 The owner dropped Minecraft; see the charter. 61 of the 68 surveyed film entries import a Minecraft package, so films-survey was stopped. No film project is ported, `airport-world` included: the port covers what this repository tracks and nothing else. Package work from other branches arrives only through `origin/master`. The owner also dropped Jeff's film project: nothing from `jeff/main` or its films is ported or merged. Its branch and files stay untouched.
+
+## Faults in our own picture code, for the category that ports it
+
+Reported by the surveys from reading or measuring; confirm before fixing. A fix changes the picture on purpose, so show it beside the original.
+
+- `createFftOcean`: waves about four times too high (4.6 m at 8 m/s; the published formula gives about 1.0 m).
+- `sampleHeight`: follows a smaller sea than the one drawn, so boats do not sit in the visible water.
+- Rain streaks have a fixed length and ignore the shutter. Rain and snow jump when the wind changes.
+- `createUnderwaterGodRays` disappears behind any object in front of its back wall.
+- `vdb.ts`: with 16-bit textures the fire colour depends on which frames were shown before.
 
 ## Decisions after blood-core
 
