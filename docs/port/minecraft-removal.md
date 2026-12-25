@@ -132,7 +132,7 @@ On the plan before the owner kept the sounds, and not repeated since:
 - Order steps 1 to 5 and 7 in a fresh clone: every command exited 0. The install of step 6 on 2026-12-25: exit 0, 51 packages removed, 1,355 lines gone from `bun.lock`, and `git checkout -- bun.lock` left a clean tree. No dependency changed since. The ceilings were not tried.
 - `drift` with changes planted named all of them: an edited file, two missing files, an `edit` and a `move` row without a hunk, a new `minecraft.blood`, a new Blood file with only `mob_sheet` in it, a new file that imports `mc-actor`. Its line still applied everything else.
 
-No test has run since the sounds came back. Never run at all: the two new tests (`--edition` and `--license minecraft` in `find.test.ts`, the `mc-sound` warning in `fresh-machine-setup.test.ts`), the rewritten test in `page.test.mjs`, and `setup:vault` and `setup:mc-sound` in their cut form.
+No test has run since the sounds came back. Never run at all: the two new tests (`--edition` and `--license minecraft` in `find.test.ts`, the `mc-sound` warning in `fresh-machine-setup.test.ts`), the rewritten test in `page.test.mjs`, `setup:vault` in its cut form, and `setup:mc-sound` with the shorter `vault-assets.json`.
 
 **The tests below ran on the first version of the plan** (`085c85ea`, 2026-12-25, one at a time). Many files changed after them, so read them as history:
 
