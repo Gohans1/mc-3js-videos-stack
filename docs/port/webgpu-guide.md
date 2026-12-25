@@ -206,7 +206,10 @@ export class Posterize extends ScreenEffect {
 - Effects are fused into one pass. One that reads its neighbours must say so with `super(name, true)`; it then gets the finished picture of the effects before it as `source`.
 - Extra targets: `frame.take(w, h)` in `prepare`. They go back to the pool after the step, and an effect that rests frees its memory at the end of the frame. Do not keep a target between frames.
 - Tone mapping, saturation, grade, dither and SMAA are ours. `postprocessing`, `n8ao` and `three-good-godrays` have no WebGPU version, and three's `GodraysNode` starts its march in the wrong place when the camera is inside the light's box.
-- God rays use your settings from the first frame. The old library drew its own defaults until a setting changed, so a density set years ago may look about twice as strong. Lower it until the picture matches.
+- God rays use your settings from the first frame. The old library drew its own defaults until a setting changed, so constant settings never showed. To keep such a picture, set `density = 0.0078125 / weight`, `maxDensity = 0.5 / weight` and `edgeStrength = 2`; the four presets with god rays already do. Settings that change over time did show: keep them.
+- `setDebugMode("false-color")` and `setFalseColor(true)` are now `post.debugMode = "false-color"`, and `"off"` ends it. `syncCamera(camera)` is gone: `post.render(camera)` hands that camera to every step.
+- The matrix for the fog's `setShadowMap` or `solarMatrix` must give x and y from -1 to 1 and depth from 0 to 1, as every camera of a WebGPU renderer does. A matrix with depth from -1 to 1 puts the shadow in the wrong place.
+- A blur into a smaller target steps by the size of the target, in both directions. Stepping by the source in one of them makes an oval glow.
 
 GPU time of each step at 1920×1080 on the RTX 3060, measured with timestamp queries:
 
