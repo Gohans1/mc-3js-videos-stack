@@ -22,7 +22,7 @@ Review: two separate reviewers per category, three for blood-studio. Each seat l
 | issue-writer | done: 19 drafts in blood-issues/, waiting for the owner; next job: mine blood-core after its merge | passed in round 3 (seat A 1 blocker, seat B 0) | yes |
 | shader-skill | running | - | - |
 | films-survey | stopped: almost all Minecraft. Branch t3/survey-film-port-needs kept, not merged | - | - |
-| minecraft-removal | listing what to delete; deletes after the port is done | - | - |
+| minecraft-removal | plan on t3/plan-minecraft-removal (085c85ea): 257 delete, 170 edit, 3 move. Proof unfinished: rerun scripts, film-stage, Live Studio tests, create a film. Clip measuring returns on a realistic body (clip-catalog category), not "gone for good". 19 Minecraft films in the owner's `films/` break `bun install` after the removal: ask before moving or deleting them | plan review before stage 2 | - |
 
 ## Reference repositories, asked for on 2026-12-25
 
@@ -41,7 +41,7 @@ jasonkneen/sdf-worlds returns 404. The top of the list is confirmed; the bottom 
 
 | Category | From | Waits for | Worker | Review | Merged |
 | --- | --- | --- | --- | --- | --- |
-| craft-notes | refs-tools 1 | nothing; its four shader files wait for shader-skill | done, t3/craft-notes-realism-guides (c98db74d) | round 1: seat A 4 blockers, seat B 5, fixed in 2eb6ba42; round 2 running. The blind table test waits until the text has passed review, because its brief quotes the text; then 6 builders two at a time and 3 judges, see E:/mc-webgpu/scratch/craft-notes/COORDINATOR.md (do not read the briefs) | - |
+| craft-notes | refs-tools 1 | nothing; its four shader files wait for shader-skill | done, t3/craft-notes-realism-guides (c98db74d) | round 1: seat A 4 blockers, seat B 5, fixed in 2eb6ba42; round 2: seat A 2 blockers (seat finished), seat B running. The blind table test waits until the text has passed review, because its brief quotes the text; then 6 builders two at a time and 3 judges, see E:/mc-webgpu/scratch/craft-notes/COORDINATOR.md (do not read the briefs) | - |
 | studies-refresh | refs-tools 2 | shader-skill | - | - | - |
 | skin | refs-tools 3 | real-actor port; step 0, the bare-skin mask, can start with it | - | - | - |
 | hair-light | refs-tools 4 | real-actor port | - | - | - |
