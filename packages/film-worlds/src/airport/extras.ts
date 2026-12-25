@@ -88,24 +88,22 @@ const drives = (role: RoleName, rides: string, seat: readonly [number, number, n
 const [CAR_SEAT, BUS_SEAT] = [[0.36, 0.4, -0.12], [0.94, 0.85, 4.42]] as const;
 const tugDriver = (role: RoleName, rides: string): Extra => ({ role, rides, at: [0, 0.39, -0.25], yaw: 0, act: "drive" });
 
-const handsOn =
-  (left: readonly [number, number, number], right: readonly [number, number, number], along: readonly [number, number, number], palm: readonly [number, number, number] = [0, -1, 0], curl = 0.25) =>
-  (b: Puppet) => {
-    for (const [side, at] of [["Left", left], ["Right", right]] as const satisfies readonly (readonly [HandSide, readonly [number, number, number]])[]) {
-      b.hands[side].to(new THREE.Vector3(...at), new THREE.Vector3(...along), new THREE.Vector3(...palm));
-      b.hands[side].curl(curl);
-    }
-  };
+type Way = readonly [number, number, number];
+const place = (b: Puppet, side: HandSide, wrist: Way, along: Way, palm: Way, curl: number) => {
+  b.hands[side].to(new THREE.Vector3(...wrist), new THREE.Vector3(...along), new THREE.Vector3(...palm));
+  b.hands[side].curl(curl);
+};
 
-const grips =
-  (left: readonly [number, number, number], right: readonly [number, number, number], along: readonly [number, number, number]) =>
-  (b: Puppet) => {
-    const across = new THREE.Vector3(...right).sub(new THREE.Vector3(...left)).normalize();
-    for (const [side, at, inward] of [["Left", left, 1], ["Right", right, -1]] as const satisfies readonly (readonly [HandSide, readonly [number, number, number], number])[]) {
-      b.hands[side].to(new THREE.Vector3(...at), new THREE.Vector3(...along), across.clone().multiplyScalar(inward));
-      b.hands[side].curl(0.35);
-    }
-  };
+const handsOn = (left: Way, right: Way, along: Way, palm: Way = [0, -1, 0], curl = 0.25) => (b: Puppet) => {
+  place(b, "Left", left, along, palm, curl);
+  place(b, "Right", right, along, palm, curl);
+};
+
+const grips = (left: Way, right: Way, along: Way) => (b: Puppet) => {
+  const across = new THREE.Vector3(...right).sub(new THREE.Vector3(...left)).normalize();
+  place(b, "Left", left, along, across.toArray(), 0.35);
+  place(b, "Right", right, along, across.negate().toArray(), 0.35);
+};
 
 const leads = (x: Extra, sniff = 0.55): Extra => ({
   ...x,
@@ -317,10 +315,21 @@ export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
     { ...sits("hijacker", HERO_SEAT.x + (HERO_SEAT.seat - 1) * 0.48, rowZ(HERO_SEAT.row + 1) + 0.02, AWAY, 0.45), size: 2048 },
     walks("stewardess", [0, 9], [0, 20], { act: "stroll", speed: 0.8 }),
   ],
-  cockpit: ([["captain", -1], ["copilot", 1]] as const).map(([role, s]) => ({
-    ...sits(role, s * DECK.seatX, DECK.hip[1], AWAY, 0.42, "drive"),
-    size: 2048,
-  })),
+  cockpit: [
+    {
+      ...sits("captain", -DECK.seatX, DECK.hip[1], AWAY, 0.42, "drive"),
+      size: 2048,
+      pose: (b) => {
+        place(b, "Left", [-DECK.yoke[0] - DECK.horn - 0.035, DECK.yoke[1], DECK.yoke[2] + 0.085], [0.15, 0.1, -1], [1, 0, 0.1], 1.25);
+        place(b, "Right", [-0.045, DECK.thrust[0] + 0.05, DECK.thrust[1] + 0.085], [0.05, -0.2, -1], [0, -1, 0], 0.9);
+      },
+    },
+    {
+      ...sits("copilot", DECK.seatX, DECK.hip[1], AWAY, 0.42, "drive"),
+      size: 2048,
+      pose: handsOn([DECK.seatX - 0.13, 0.63, 2.5], [DECK.seatX + 0.13, 0.63, 2.5], [0, -0.15, -1]),
+    },
+  ],
   cargo: [
     stands("clerk", 2.2, OFFICE.counter - 0.62, 0, "talk", { size: 2048 }),
     stands("collector", 2.3, OFFICE.counter + 0.72, AWAY, "stand", { size: 2048, pose: handsOn([2.05, 1.07, 25.5], [2.55, 1.07, 25.5], [0, -0.15, -1]) }),

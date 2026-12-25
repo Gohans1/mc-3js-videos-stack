@@ -16,10 +16,11 @@ export const DEN = { width: 4.4, depth: 3.8, height: 2.45, bench: 0.42, bed: [3.
 
 const LAMPS: Record<Daylight, [number, number, number]> = { day: [0, 0, 0], sunset: [0.7, 0.62, 0.55], night: [1, 0.95, 0.9] };
 const IN: Record<Daylight, number> = { day: 9, sunset: 4, night: 1.5 };
+const SEEN: Record<Daylight, number> = { day: 0.13, sunset: 0.4, night: 1 };
 const outside = Object.fromEntries(
   Object.entries(OUTSIDE).map(([d, { sky, sun }]) => {
     const more = IN[d as Daylight];
-    return [d, { mood: LAMPS[d as Daylight], sky: { ...sky!, strength: sky!.strength * more }, ...(sun ? { sun: { ...sun, irradiance: sun.irradiance * more * 0.7 } } : {}) }];
+    return [d, { mood: LAMPS[d as Daylight], sky: { ...sky!, strength: sky!.strength * more, seen: SEEN[d as Daylight] }, ...(sun ? { sun: { ...sun, irradiance: sun.irradiance * more * 0.7 } } : {}) }];
   }),
 ) as Record<Daylight, SkyLight>;
 
@@ -28,7 +29,7 @@ export const DEN_SPEC: AreaSpec = {
   room: { min: [0, 0, 0], max: [DEN.width, DEN.height, DEN.depth] },
   eye: [2, 1.4, 2.4],
   spacing: 0.75,
-  exposure: { day: 1.9, sunset: 2.1, night: 2.4 },
+  exposure: { day: 4.2, sunset: 2.1, night: 2.4 },
   dark: 3.4,
   outside,
 };
@@ -72,7 +73,7 @@ function shell(k: Kit) {
   k.floor("wall#e2dfd6", -0.1, -0.1, W + 0.1, D + 0.1, H, true);
   for (const [x, z, l, ry] of [[W / 2, 0.009, W, 0], [0.009, D / 2, D, Math.PI / 2], [W - 0.009, D / 2, D, Math.PI / 2], [(1.35 + W) / 2, D - 0.009, W - 1.35, 0]] as const) {
     k.box("gloss#e4e1d8", l, 0.13, 0.018, x, 0, z, { ry, bevel: 0.005 });
-    k.box("gloss#e4e1d8", l, 0.05, 0.03, x, H - 0.05, z, { ry, bevel: 0.014 });
+    k.box("gloss#e4e1d8", l, 0.05, 0.03, x, H - 0.051, z, { ry, bevel: 0.014 });
   }
   k.at(0.875, 0, D + 0.02, Math.PI, () => serviceDoor(k, 0, 0, { w: 0.8, h: 2.02, colour: "#dcd9cf" }));
   const [c, w, h] = [(WINDOW.a + WINDOW.b) / 2, WINDOW.b - WINDOW.a, WINDOW.top - WINDOW.sill];
@@ -128,7 +129,7 @@ function drape(k: Kit, x: number, y: number, z: number, width: number, drop: num
     index.push(...quad, ...[...quad].reverse().map((q) => q + (n + 1) * (m + 1)));
   }
   const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.Float32BufferAttribute([...position, ...position], 3));
+  g.setAttribute("position", new THREE.Float32BufferAttribute([...position, ...position.map((v, i) => (i % 3 === 2 ? v - 0.004 : v))], 3));
   g.setAttribute("uv", new THREE.Float32BufferAttribute([...uv, ...uv], 2));
   g.setIndex(index);
   g.computeVertexNormals();
@@ -246,9 +247,9 @@ function bed(stage: Stage) {
   k.geo("fabric#3f5a63", shellGeometry(bw + 0.06, 1.55, 0.15, 0.05, (px, py, face) => (face === 2 ? wrinkle(px, py) : 0.012 * Math.sin((px + py) * 24)), [60, 70, 8]), lying(y - 0.085, x, z + 0.24));
   k.geo("fabric#d9d5ca", shellGeometry(bw + 0.05, 0.24, 0.07, 0.03, (px, py) => wrinkle(px, py) * 0.7, [50, 14, 5]), lying(y - 0.01, x, z - 0.42));
   k.geo("fabric#e2dfd6", shellGeometry(0.66, 0.42, 0.15, 0.072, (px, py, face) => (face === 2 ? 0.012 * Math.sin(px * 11 + 1) * Math.cos(py * 9) : 0), [30, 22, 8]), lying(0.55, x + 0.05, z - 0.74, 0.08));
-  openCase(stage, { kind: "hard", size: [0.45, 0.67, 0.27], colour: "#23486b", ribs: "vertical" }, [x - 0.02, y + 0.004, z + 0.44], -Math.PI / 2 + 0.12);
-  for (let i = 0; i < 3; i++) stage.piece(i ? "" : "Cash", (p) => cashBundle(p, i + 5, i === 1), [x + 0.44 - (i === 2 ? 0.02 : 0), y + 0.012 + (i === 2 ? 0.0145 : 0), z - 0.08 + (i % 2) * 0.09], 0.25 + i * 0.2);
-  stage.piece("Tracker", tracker, [x - 0.46, y + 0.006, z - 0.02]);
+  openCase(stage, { kind: "hard", size: [0.45, 0.67, 0.27], colour: "#23486b", ribs: "vertical" }, [x + 0.16, y + 0.004, z + 0.5], 0.1);
+  for (let i = 0; i < 3; i++) stage.piece(i ? "" : "Cash", (p) => cashBundle(p, i + 5, i === 1), [x - 0.42 + (i === 2 ? 0.02 : 0), y + 0.012 + (i === 2 ? 0.0145 : 0), z + 0.38 + (i % 2) * 0.09], 0.25 + i * 0.2);
+  stage.piece("Tracker", tracker, [x - 0.4, y + 0.006, z + 0.18]);
   phone(stage, [DEN.bench + 0.18, 0.7432, 2.7], Math.PI / 2 - 0.2);
 }
 
@@ -264,16 +265,16 @@ function furniture(k: Kit) {
     k.lathe("fabric#d9c9a8", [[0.151, 0.72], [0.101, 0.93], [0.099, 0.93]], 0, 0, 0, { sides: 40 });
     k.box("paint#5c2f2a", 0.12, 0.024, 0.18, 0.12, 0.53, 0.05, { bevel: 0.003, ry: 0.4 });
   });
-  k.at(2.35, 0, D - 0.32, Math.PI, () => {
-    k.box("wood#7a5636", 1.15, 1.95, 0.56, 0, 0, 0, { bevel: 0.006 });
-    k.box("wood#7a5636", 1.21, 0.05, 0.62, 0, 1.95, 0, { bevel: 0.01 });
-    for (const s of [-1, 1]) {
-      k.box("wood#86603d", 0.55, 1.8, 0.018, s * 0.285, 0.08, 0.288, { bevel: 0.006 });
-      k.box("wood#7a5636", 0.4, 1.55, 0.006, s * 0.285, 0.2, 0.298, { bevel: 0.002 });
-      k.geo("steel#b79a55", new THREE.SphereGeometry(0.014, 16, 10), new THREE.Matrix4().setPosition(s * 0.045, 0.98, 0.31));
+  k.at(2.35, 0, D - 0.29, Math.PI, () => {
+    k.box("wood#7a5636", 0.94, 0.05, 0.46, 0, 0, 0, { bevel: 0.004 });
+    k.box("wood#7a5636", 1.0, 0.77, 0.5, 0, 0.05, 0, { bevel: 0.006 });
+    k.box("wood#86603d", 1.04, 0.026, 0.54, 0, 0.82, 0, { bevel: 0.008 });
+    for (let i = 0; i < 4; i++) {
+      k.box("wood#86603d", 0.95, 0.172, 0.016, 0, 0.068 + i * 0.186, 0.255, { bevel: 0.005 });
+      for (const s of [-1, 1]) k.geo("steel#b79a55", new THREE.SphereGeometry(0.014, 16, 10), new THREE.Matrix4().setPosition(s * 0.27, 0.155 + i * 0.186, 0.275));
     }
-    k.box("paint#a98457", 0.6, 0.28, 0.4, -0.2, 2.0, 0, { bevel: 0.006 });
-    k.box("fabric#2b3f38", 0.34, 0.2, 0.3, 0.36, 2.0, 0.02, { bevel: 0.07 });
+    k.box("paint#a98457", 0.42, 0.24, 0.34, -0.24, 0.846, -0.02, { bevel: 0.006, ry: 0.06 });
+    k.box("fabric#2b3f38", 0.34, 0.2, 0.3, 0.27, 0.846, 0, { bevel: 0.07 });
   });
   for (let i = 0; i < 44; i++) k.box(`carpet${["#7a3b33", "#8a4a3a", "#d0bf9c", "#33424d", "#7a3b33", "#a06a45"][Math.floor(i / 3) % 6]}`, 1.7, 0.009, 0.0295, 1.85, 0, 1.45 + i * 0.03, { bevel: 0.003 });
   k.cyl("fabric#e6e2d8", 0.0025, 0.32, 2.2, H - 0.32, 2.0, { sides: 6 });

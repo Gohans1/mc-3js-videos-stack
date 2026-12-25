@@ -16,7 +16,7 @@ export interface BuildOptions {
 }
 
 export interface SkyLight {
-  sky?: { file: string; strength: number };
+  sky?: { file: string; strength: number; seen?: number };
   sun?: { irradiance: number; colour: [number, number, number]; to: [number, number, number] };
   ambient?: [number, number, number];
   spots?: { at: [number, number, number]; to: [number, number, number]; candela: number; colour: [number, number, number]; angle: number }[];

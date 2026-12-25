@@ -16,6 +16,9 @@ export const DECK = {
   seatX: 0.53,
   hip: [0.5, 2.83],
   eye: [1.16, 2.72],
+  yoke: [0.5, 0.85, 2.275],
+  horn: 0.18,
+  thrust: [0.61, 2.41],
 } as const;
 
 const LINING = "laminate#b7bab7";

@@ -1,19 +1,26 @@
 import type * as THREE from "three";
 
-import { type Area, type AreaSpec, type BuildOptions, Stage } from "../area";
+import { type Area, type AreaSpec, type BuildOptions, type Daylight, type SkyLight, Stage } from "../area";
 import { DECK_DOOR, flightDeckFrame, flightDeckLeaf, partition } from "../things/cabin";
 import { cruise, displays, type FlightState } from "../things/displays";
 import { DECK, flightDeck, instruments } from "../things/flightdeck";
 import { CRUISE } from "./cabin";
+
+const { day, sunset, night: dark } = CRUISE;
+const AHEAD: Record<Daylight, SkyLight> = {
+  day: { sky: { ...day.sky!, seen: 0.22 }, sun: { ...day.sun!, irradiance: 1.7 }, mood: [1.6, 1.45, 1.25] },
+  sunset: { ...sunset, sky: { ...sunset.sky!, seen: 0.45 } },
+  night: dark,
+};
 
 export const COCKPIT_SPEC: AreaSpec = {
   name: "cockpit",
   room: { min: [-1.5, 0, 1.75], max: [1.5, 2.1, DECK.wall] },
   eye: [0, 1.2, 2.75],
   spacing: 0.4,
-  exposure: { day: 2.4, sunset: 2.4, night: 3 },
+  exposure: { day: 4.6, sunset: 2.4, night: 3 },
   live: { centre: [0, 1, 2.6], radius: 2.2 },
-  outside: CRUISE,
+  outside: AHEAD,
 };
 
 export async function cockpit(renderer: THREE.WebGLRenderer, opts: BuildOptions & { state?: (t: number) => FlightState } = {}): Promise<Area> {

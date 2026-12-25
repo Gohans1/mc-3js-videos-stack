@@ -101,9 +101,9 @@ export function lightArea(renderer: THREE.WebGLRenderer, scene: THREE.Scene, are
   for (const o of hidden) o.visible = false;
   const { sky, haze } = area.outside[area.daylight] ?? {};
   const lights = liveLights(area);
-  const showSky = (target: THREE.Scene) => {
+  const showSky = (target: THREE.Scene, gel = 1) => {
     target.background = outside;
-    target.backgroundIntensity = sky?.strength ?? 1;
+    target.backgroundIntensity = (sky?.strength ?? 1) * gel;
     target.fog = haze ? new THREE.FogExp2(haze.colour, haze.density) : null;
   };
   showSky(scene);
@@ -130,7 +130,7 @@ export function lightArea(renderer: THREE.WebGLRenderer, scene: THREE.Scene, are
     scene.remove(grid.grid);
     const shade = floorShade(area);
     const dress = (target: THREE.Scene) => {
-      showSky(target);
+      showSky(target, sky?.seen);
       target.environment = env.texture;
       target.environmentIntensity = 1;
       target.environmentRotation.set(0, 0, 0);
