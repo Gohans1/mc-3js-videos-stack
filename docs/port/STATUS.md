@@ -48,7 +48,7 @@ jasonkneen/sdf-worlds returns 404. The top of the list is confirmed; the bottom 
 | skin | refs-tools 3 | real-actor port; step 0, the bare-skin mask, can start with it | - | - | - |
 | hair-light | refs-tools 4 | real-actor port | - | - | - |
 | small-camera | refs-tools 5 | gpu-core post chain, Live Studio render pipeline | - | - | - |
-| baku-ready | refs-tools 6 | scripts port (setup) | - | - | - |
+| baku-ready | refs-tools 6; also measures one detailed prop built both ways, in Blender and in Three.js code (tokens, time, look), because the owner made Blender the default for detailed models on 2026-12-25 | scripts port (setup) | - | - | - |
 | baku-sims | refs-tools 7 | film-stage volumetrics; whoever ports `vdb.ts` must also fix its fire colour, which depends on earlier frames | - | - | - |
 | effects-lessons | refs-tools 8 | film-stage surfaces and volumetrics | - | - | - |
 | studio-motion | refs-tools, transitions.dev | part of blood-studio, already sent to its worker | - | - | - |
