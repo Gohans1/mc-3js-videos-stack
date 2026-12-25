@@ -1,0 +1,205 @@
+/// Entries as recipes: the ids `bun run asset` takes and everything its editor needs to know.
+namespace entries
+
+/// `transition/fade`, `sound/door`, `openfilm:effects/snow`; `None` for what cannot be placed.
+pub fn Entry.asset_id(x: Entry) -> Option<str> {
+    let lead = match x.kind {
+        "transition" => "transition", "look" => "filter", "text-in" => "text/in", "text-out" => "text/out", "shape" => "sticker"
+        "sfx" | "bgm" | "mc" => "sound"
+        "asset" => return if js.json.str(x.data, "upstreamId") is .Some(id) { .Some("openfilm:$id") } else { .None }
+        _ => return .None
+    }
+    .Some("$lead/${x.id}")
+}
+
+/// Whether `id` names the entry: its id or its recipe's, whatever the case.
+pub fn Entry.is_named(x: Entry, id: str) -> bool {
+    let low = lower(id)
+    if lower(x.id) == low { return true }
+    if x.asset_id() is .Some(own) { if lower(own) == low { return true } }
+    x.kind == "asset" && js.json.str(x.data, "upstreamId") is .Some(_) && lower(x.text("upstreamId")) == low
+}
+
+priv struct Fields { v: std.json.Value }
+
+/// Puts a member where it already stands, or last. `null` leaves it out.
+priv fn Fields.set(mut f: Fields, key: str, value: std.json.Value) {
+    if !value.is_null() { f.v = openfilm.with(f.v, key, value) }
+}
+
+priv fn Fields.say(mut f: Fields, key: str, value: str) { f.set(key, std.json.Value.Str { value: value.clone() }) }
+
+priv fn number_value(x: f64) -> std.json.Value { std.json.Value.parse(js.number(x)) ?? std.json.Value.Null }
+
+priv fn fields() -> Fields { Fields { v: std.json.object().finish() } }
+
+/// The recipe of an imported visual with what its page or group adds: see `nativeCatalog` in
+/// `scripts/openfilm/native.mjs`, which Studio still reads. `None` when the library is not there.
+priv fn imported(p: Place, x: Entry) -> Option<std.json.Value> needs { std.sys.Fs } fails { openfilm.Broken } {
+    let root = js.path.resolve(p.local, "openfilm/library")
+    let id = x.text("upstreamId")
+    if !is_there(js.path.resolve(root, "index.json")) { return .None }
+    let found: Option<std.json.Value> = .None
+    for item in openfilm.read_catalog(root)? { if openfilm.text(item, "id") == id { found = .Some(item) } }
+    let .Some(item) = found else { return .None }
+    if openfilm.text(item, "kind") != "page" {
+        let own = openfilm.safe_path(root, "_definitions/$id.json")?
+        if is_there(own) { item = openfilm.read_json(own)? }
+    }
+    let kind = openfilm.text(item, "kind")
+    let f = Fields { v: item }
+    f.say("title", openfilm.text(js.json.get(item, "name"), "en"))
+    f.say("render", if kind == "textstyle" || kind == "textmotion" { "page" } else { kind })
+    if kind == "page" {
+        f.say("path", "$id/files/${openfilm.text(item, "src")}")
+        let saved = if openfilm.is_emoji(item) { std.json.Value.Null } else { openfilm.read_json(openfilm.safe_path(root, "$id/saved.json")?)? }
+        let clip = js.json.get(saved, "clip")
+        f.set("props", controls(clip)?)
+        f.set("clip", clip)
+    } else if kind == "textstyle" || kind == "textmotion" {
+        f.say("path", "text/text/files/text.html")
+        f.set("props", std.json.Value.parse("[{\"name\":\"Text\",\"type\":\"text\",\"at\":\".t\"},{\"name\":\"Color\",\"type\":\"var\",\"var\":\"--color\"},{\"name\":\"Font\",\"type\":\"var\",\"var\":\"--font\"}]") ?? std.json.Value.Null)
+    } else if kind == "group" {
+        let clips = js.json.get(openfilm.read_json(openfilm.safe_path(root, "$id/saved.json")?)?, "clips")
+        f.set("clips", clips)
+        f.set("children", children(item, clips)?)
+    }
+    .Some(f.v)
+}
+
+/// The controls a page names in its `data-props`.
+priv fn controls(clip: std.json.Value) -> std.json.Value fails { openfilm.Broken } {
+    let said = js.json.str(js.json.get(clip, "attrs"), "data-props") ?? "[]"
+    std.json.Value.parse(said) catch { std.json.Bad { .. } => fail openfilm.Broken { why: "an OpenFilm page has unreadable data-props" } }
+}
+
+priv fn children(item: std.json.Value, clips: std.json.Value) -> std.json.Value fails { openfilm.Broken } {
+    let id = openfilm.text(item, "id")
+    let out: Vec<std.json.Value> = []
+    let rows = openfilm.list_of(clips) ?? []
+    for i in 0..rows.len() {
+        let clip = js.json.get(rows[i], "clip")
+        let attrs = js.json.get(clip, "attrs")
+        if !openfilm.text(attrs, "data-slot").is_empty() { continue }
+        let src = openfilm.text(clip, "src")
+        let size = js.json.get(clip, "size")
+        let length = if openfilm.list_of(js.json.get(clip, "time")) is .Some(time) { if time.len() > 1 { time[1].as_f64() ?? 3.0 } else { 3.0 } } else { 3.0 }
+        let f = fields()
+        f.say("id", "$id/clips/$i")
+        f.say("title", "${openfilm.text(js.json.get(item, "name"), "en")} / $src")
+        f.say("cat", if openfilm.text(attrs, "data-place").is_empty() { "effect" } else { "text" })
+        f.set("group", js.json.get(item, "group"))
+        f.say("render", "page")
+        f.say("path", "$id/files/$src")
+        f.set("w", js.json.get(size, "w"))
+        f.set("h", js.json.get(size, "h"))
+        f.set("durationMs", number_value(length * 1000.0))
+        f.set("props", controls(clip)?)
+        out.push(f.v)
+    }
+    std.json.Value.parse(std.json.encode(out)) ?? std.json.Value.Null
+}
+
+/// What an editor needs to place the entry; `None` for a code helper, which has no recipe.
+pub fn recipe(p: Place, x: Entry) -> Option<std.json.Value> needs { std.sys.Fs } fails { openfilm.Broken } {
+    let .Some(id) = x.asset_id() else { return .None }
+    let group = js.json.get(x.data, "group")
+    let f = fields()
+    if x.kind == "asset" {
+        let found = imported(p, x)?
+        f.v = found ?? js.json.get(x.data, "definition")
+        if !f.v.is_object() { f = fields() }
+        f.say("id", id)
+        f.say("source", x.src)
+        f.say("kind", x.cat)
+        f.set("upstreamId", js.json.get(x.data, "upstreamId"))
+        f.set("sourceFile", js.json.get(x.data, "file"))
+        f.set("sourceAvailable", std.json.Value.Bool { value: found.is_some() })
+        return .Some(f.v)
+    }
+    f.say("id", id)
+    f.say("source", "builtin")
+    f.say("title", x.title)
+    if group.is_null() { f.say("group", x.cat) } else { f.set("group", group) }
+    f.say("about", x.about)
+    if is_sound(x.kind) {
+        f.say("source", if x.text("source").is_empty() { if x.src.is_empty() { "unknown" } else { x.src.clone() } } else { x.text("source") })
+        f.set("sourceFile", js.json.get(x.data, "file"))
+        f.say("kind", "sound")
+        f.say("render", "audio")
+        if x.secs is .Some(secs) { f.set("durationMs", number_value(secs * 1000.0)) }
+        let sound = fields()
+        sound.say("name", x.id)
+        sound.say("kind", x.kind)
+        if x.secs is .Some(secs) { sound.set("seconds", number_value(secs)) }
+        for key in ["file", "license", "url", "origin"] { sound.set(key, js.json.get(x.data, key)) }
+        f.set("sound", sound.v)
+        return .Some(f.v)
+    }
+    let cut = x.src.find("/") ?? x.src.len()
+    if !x.src.is_empty() { f.say("sourceFile", if cut < x.src.len() { "packages/${x.src[..cut]}/src/${x.src[cut + 1..]}" } else { x.src.clone() }) }
+    if x.kind == "transition" {
+        f.say("kind", "transition")
+        f.say("render", "transition")
+        f.set("transition", x.data)
+        f.set("durationMs", number_value((js.json.number(x.data, "len") ?? 0.5) * 1000.0))
+    } else if x.kind == "look" {
+        f.say("kind", "filter")
+        f.say("render", "grade")
+        f.set("grade", js.json.get(x.data, "grade"))
+    } else {
+        let is_shape = x.kind == "shape"
+        f.say("kind", if is_shape { "sticker" } else { "text" })
+        f.say("render", "text")
+        let item = std.json.object()
+        item.push("kind", std.json.Value.Str { value: if is_shape { x.id.clone() } else { "text" } })
+        if !is_shape {
+            let voice = fields()
+            voice.say("fx", x.id)
+            voice.set("len", js.json.get(x.data, "len"))
+            item.push("preset", std.json.Value.Null)
+            item.push(if x.kind == "text-in" { "in" } else { "out" }, voice.v)
+        }
+        f.set("item", item.finish())
+        if !is_shape { f.set("preset", x.data) }
+    }
+    .Some(f.v)
+}
+
+/// `recipe` with example controls and the command that places it.
+pub fn asset_info(p: Place, x: Entry) -> Option<std.json.Value> needs { std.sys.Fs } fails { openfilm.Broken } {
+    let .Some(own) = recipe(p, x)? else { return .None }
+    let render = openfilm.text(own, "render")
+    let kind = openfilm.text(own, "kind")
+    let example = fields()
+    if render == "text" {
+        let is_text = openfilm.text(js.json.get(own, "item"), "kind") == "text"
+        if is_text { example.say("text", "Your words") }
+        example.set("size", number_value(if is_text { 56.0 } else { 160.0 }))
+    } else if render == "audio" { example.set("gain", number_value(0.0)) } else if kind == "text" {
+        let words = fields()
+        for prop in openfilm.list_of(js.json.get(own, "props")) ?? [] {
+            let at = openfilm.text(prop, "at")
+            if openfilm.text(prop, "type") == "text" && !at.is_empty() { words.say(at, "Your words") }
+        }
+        example.set("text", words.v)
+    }
+    let f = Fields { v: own }
+    f.set("exampleProps", example.v)
+    f.say("units", if render == "text" { "x/y: 0-1; size: pixels at 1080px short side; rotate: degrees" } else { "HEARD seconds; HTML overlay size: scale; see bun run asset --help for placement controls" })
+    let where = if kind == "transition" { "--shot 1 --from 0 --to 0.5" } else { "--from 0 --to 3" }
+    f.say("next", "bun run asset use ${openfilm.text(own, "id")} --film films/<name> $where --props-file controls.json")
+    if js.json.str(f.v, "about") is .Some(about) { f.say("about", shown_about(about)) }
+    .Some(f.v)
+}
+
+test "a recipe has the id and the controls its editor takes" {
+    provide { std.sys.MemFs } {
+        let p = Place { root: "C:\\r", local: "C:\\r\\vault", film: "C:\\r" }
+        let voice = Entry { kind: "text-in", id: "fade", cat: "Basic", title: "Fade", about: "soft; Soft", src: "film-stage/titles.ts", data: std.json.Value.parse("{\"len\":0.5}")? }
+        let info = asset_info(p, voice)? ?? std.json.Value.Null
+        assert js.stringify(info, 0)? == "{\"id\":\"text/in/fade\",\"source\":\"builtin\",\"title\":\"Fade\",\"group\":\"Basic\",\"about\":\"soft\",\"sourceFile\":\"packages/film-stage/src/titles.ts\",\"kind\":\"text\",\"render\":\"text\",\"item\":{\"kind\":\"text\",\"preset\":null,\"in\":{\"fx\":\"fade\",\"len\":0.5}},\"preset\":{\"len\":0.5},\"exampleProps\":{\"text\":\"Your words\",\"size\":56},\"units\":\"x/y: 0-1; size: pixels at 1080px short side; rotate: degrees\",\"next\":\"bun run asset use text/in/fade --film films/<name> --from 0 --to 3 --props-file controls.json\"}"
+        assert voice.is_named("TEXT/in/fade") && voice.is_named("fade") && !voice.is_named("fad")
+        assert asset_info(p, Entry { kind: "font", id: "inter" })?.is_none()
+    }
+}

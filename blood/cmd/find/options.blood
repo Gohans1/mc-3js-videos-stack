@@ -1,0 +1,185 @@
+/// Reading what was typed. `find` takes many names for one option and says how it read them.
+namespace find
+
+/// Every option with an example of its value; an empty example takes none. The first group is for
+/// every search, the second looks at how a clip's body moves.
+const OPTIONS: [(str, str); 26] = [
+    ("--help", ""), ("-h", ""), ("--jev", ""), ("--semantic", ""), ("--json", ""), ("--offline", ""), ("--yes", "")
+    ("--db", "--db path.sqlite"), ("--dimensions", "--dimensions 768"), ("--provider", "--provider auto|gemini|openrouter")
+    ("--fav", ""), ("--kit", ""), ("--min-rating", "--min-rating 4"), ("--include-banned", "")
+    ("--star", "--star dissolve"), ("--unstar", "--unstar dissolve"), ("--kind", "--kind sfx"), ("--source", "--source minecraft")
+    ("--group", "--group fade"), ("--offset", "--offset 40"), ("--origin", "--origin real"), ("--edition", "--edition vanilla")
+    ("--license", "--license free"), ("--dur", "--dur 0-1"), ("-n", "-n 20"), ("--show", "--show dissolve")
+]
+const BODY: [(str, str); 17] = [
+    ("--from", "--from stand"), ("--to", "--to sitFloor"), ("--has", "--has kneel"), ("--energy", "--energy 10-40"), ("--look", "--look 45")
+    ("--air", "--air yes"), ("--mood", "--mood scared"), ("--prop", "--prop chair"), ("--style", "--style natural"), ("--still", "")
+    ("--moves", ""), ("--loop", ""), ("--head", ""), ("--up", ""), ("--ground", ""), ("--bend", ""), ("--fights", "")
+]
+
+priv fn alias(typed: str) -> Option<str> {
+    match typed {
+        "--licence" | "--licenses" => .Some("--license")
+        "--duration" | "--length" | "--seconds" | "--secs" => .Some("--dur")
+        "--pack" | "--mod" | "--src" => .Some("--source")
+        "--type" | "--category" | "--cat" => .Some("--kind")
+        "--limit" | "--top" | "--count" => .Some("-n")
+        "--info" | "--details" => .Some("--show")
+        "--meaning" | "--ai" => .Some("--jev")
+        "--favs" | "--faves" | "--favorite" | "--favorites" | "--favourite" | "--favourites" | "--starred" | "--stars" | "--liked" => .Some("--fav")
+        "--core-kit" => .Some("--kit")
+        "--min-stars" | "--min-star" => .Some("--min-rating")
+        _ => .None
+    }
+}
+
+/// The example of an option, `None` when there is no such option.
+pub fn example_of(name: str) -> Option<str> {
+    for row in OPTIONS { if row.0 == name { return .Some(row.1.clone()) } }
+    for row in BODY { if row.0 == name { return .Some(row.1.clone()) } }
+    .None
+}
+
+pub fn is_body(name: str) -> bool { BODY.any { row => row.0 == name } }
+
+pub struct Asked {
+    /// Each option once, in the order typed; one without a value holds "".
+    set: Map<str, str> = Map.new()
+    query: str = ""
+    /// How loose words were read, for the first line of the answer.
+    notes: Vec<str> = []
+    /// Options that need a value and got none.
+    bare: Vec<str> = []
+}
+
+pub fn Asked.has(a: Asked, name: str) -> bool { a.set.contains_str(name) }
+
+pub fn Asked.value(a: Asked, name: str) -> Option<str> { a.set.lookup_str(name) }
+
+/// The options about a clip's body, in the order of `BODY`.
+pub fn Asked.body(a: Asked) -> Vec<str> { [row.0.clone() for row in BODY if a.has(row.0)] }
+
+pub fn wrong(why: str) -> args.Halt { args.Halt { code: 2, err: "$why\n" } }
+
+/// `/^--?[a-z]/i`
+priv fn is_option(word: str) -> bool {
+    let at: u64 = if word.starts_with("--") { 2 } else { 1 }
+    word.starts_with("-") && word.len() > at && std.text.is_ascii_alpha(word.byte(at))
+}
+
+/// `a, b,,` as `a` and `b`.
+pub fn comma_list(text: str) -> Vec<str> {
+    [part.trim().clone() for part in text.split(",") if !part.trim().is_empty()]
+}
+
+pub fn wants_help(argv: Vec<str>) -> bool {
+    argv.any({ word => entries.lower(word) == "--help" || entries.lower(word) == "-h" }) || (!argv.is_empty() && entries.lower(argv[0]) == "help")
+}
+
+/// An option typed inside the quotes of the search words.
+priv fn quoted_option(word: str) -> Option<str> {
+    let parts = word.trim().split_whitespace()
+    if parts.len() < 2 { return .None }
+    for part in parts {
+        let name = entries.lower(part).split("=")[0].clone()
+        if example_of(name).is_some() || alias(name).is_some() { return .Some(part.clone()) }
+    }
+    .None
+}
+
+/// Reads the words after `find`. `lists` are the names of the favourites lists.
+pub fn parse(argv: Vec<str>, lists: Vec<str>) -> Asked fails { args.Halt } {
+    let out = Asked {}
+    let rest: Vec<str> = []
+    let starring = argv.any { word => { let name = entries.lower(word).split("=")[0].clone(); name == "--star" || name == "--unstar" } }
+    let i: u64 = 0
+    while i < argv.len() {
+        let word = argv[i].clone()
+        i += 1
+        if !is_option(word) {
+            if quoted_option(word) is .Some(inside) {
+                fail wrong("$inside sits inside the quotes (\"$word\"), so it would be searched as a word: options go outside them (bun run find ${word.trim()})")
+            }
+            rest.push(word)
+            continue
+        }
+        let eq = word.find("=") ?? word.len()
+        let inline: Option<str> = if eq < word.len() { .Some(word[eq + 1..].clone()) } else { .None }
+        let typed = entries.lower(word[..eq])
+        let name = alias(typed) ?? typed.clone()
+        if name != typed { out.notes.push("$typed read as $name") }
+        if typed == "--all" || typed == "--takes" {
+            fail wrong("$typed is gone: a list shows one line per sound family, \"(N takes)\"; bun run find --show <id> names every take")
+        }
+        let .Some(example) = example_of(name) else {
+            let all = std.text.join([row.0.clone() for row in OPTIONS], " ")
+            let body = std.text.join([row.0.clone() for row in BODY], " ")
+            fail wrong("Unknown option $typed. Options: $all; mocap by body: $body. Any filter without a value lists its values.")
+        }
+        let next = if i < argv.len() { entries.lower(argv[i]) } else { "" }
+        if name == "--fav" || name == "--kit" {
+            let takes = !next.is_empty() && inline.is_none() && (if name == "--fav" { lists.contains(next) || (starring && !is_option(next)) } else { is_kit(next) })
+            if takes { i += 1 }
+            let value = if takes { next.clone() } else { entries.lower(inline ?? (if name == "--fav" { "default" } else { "all" })) }
+            if name == "--kit" && !is_kit(value) { fail wrong("Unknown --kit category \"$value\". Valid: all, ${entries.KIT_CATEGORIES}") }
+            if inline.is_none() && !takes && !next.is_empty() && !is_option(next) { if loose_word(name, next, lists) is .Some(note) { out.notes.push(note) } }
+            if out.value(name) is .Some(before) {
+                if before != value { fail wrong("$name given twice ($before, $value)${if name == "--fav" { "; a search reads one favourites list" } else { "" }}") }
+            }
+            out.set.insert(name, value)
+            continue
+        }
+        if example.is_empty() {
+            if inline.is_some() { fail wrong("$name takes no value: write $name alone") }
+            out.set.insert(name, "")
+            continue
+        }
+        let value = inline ?? (argv.get_cloned(i) ?? "")
+        if value.is_empty() || is_option(value) { out.bare.push(name); continue }
+        if inline.is_none() { i += 1 }
+        if out.value(name) is .Some(before) {
+            let several = if name == "--kind" || name == "--source" { ", with a comma list for several: $name $before,$value" } else { "" }
+            fail wrong("$name given twice; give it once$several")
+        }
+        out.set.insert(name, value)
+    }
+    out.query = std.text.join(rest, " ").trim().clone()
+    out
+}
+
+priv fn is_kit(name: str) -> bool { name == "all" || entries.KIT_CATEGORIES.split(", ").contains(name) }
+
+/// What to say of a word after `--fav` or `--kit` that names no list and no category.
+priv fn loose_word(name: str, word: str, lists: Vec<str>) -> Option<str> {
+    if name == "--fav" {
+        if lists.is_empty() { return .None }
+        return .Some("\"$word\" after --fav names no favourites list (${std.text.join(lists, ", ")}): read as a search word, the default list used")
+    }
+    for own in entries.KIT_CATEGORIES.split(", ") {
+        if own.contains(word) || distance(own, word) <= 2 {
+            return .Some("\"$word\" after --kit is not a kit category (${entries.KIT_CATEGORIES}): read as a search word, all kit categories used (did you mean --kit $own?)")
+        }
+    }
+    .None
+}
+
+priv fn halt_text(argv: Vec<str>) -> str {
+    match try parse(argv, ["default", "horror"]) { .Ok(_) => "", .Err(args.Halt { err, .. }) => err }
+}
+
+test "options have other names, and a list name may follow --fav" {
+    let a = parse(["creaky", "door", "--type", "sfx", "--fav", "Horror", "--length=0-1", "-n", "5"], ["default", "horror"])?
+    assert a.query == "creaky door" && a.value("--kind") == Option.Some("sfx") && a.value("--fav") == Option.Some("horror")
+    assert a.value("--dur") == Option.Some("0-1") && a.value("-n") == Option.Some("5")
+    assert a.notes == ["--type read as --kind", "--length read as --dur"]
+    let b = parse(["--fav", "boom", "--kind"], ["default"])?
+    assert b.query == "boom" && b.bare == ["--kind"] && b.notes.len() == 1
+}
+
+test "a wrong option says what to write" {
+    assert halt_text(["--kind", "sfx", "--kind", "bgm"]) == "--kind given twice; give it once, with a comma list for several: --kind sfx,bgm\n"
+    assert halt_text(["door --kind sfx"]).starts_with("--kind sits inside the quotes")
+    assert halt_text(["--json=1"]) == "--json takes no value: write --json alone\n"
+    assert halt_text(["--nope"]).starts_with("Unknown option --nope. Options: --help -h --jev")
+    assert halt_text(["--kit=x"]).starts_with("Unknown --kit category \"x\"")
+}

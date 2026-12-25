@@ -1,0 +1,14 @@
+/// `mc find`: searches everything a film can name and says where each goes in the film.
+Package {
+    name: "find"
+    entry: "find.main"
+    deps: [
+        Dep { name: "args", source: .Path { path: "../../lib/args" } },
+        Dep { name: "bm25", source: .Path { path: "../../lib/bm25" } },
+        Dep { name: "entries", source: .Path { path: "../../lib/entries" } },
+        Dep { name: "js", source: .Path { path: "../../lib/js" } },
+        Dep { name: "openfilm", source: .Path { path: "../../lib/openfilm" } },
+        Dep { name: "repo", source: .Path { path: "../../lib/repo" } },
+        Dep { name: "vault", source: .Path { path: "../../lib/vault" } },
+    ]
+}

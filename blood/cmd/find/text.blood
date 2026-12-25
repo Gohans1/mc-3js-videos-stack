@@ -1,0 +1,293 @@
+/// The small texts of an answer: one entry a line, words to paste, close spellings.
+namespace find
+
+/// What every part of the command reads: where things are and what the film calls its lane files.
+pub struct Desk {
+    p: entries.Place
+    /// `audio.json` and its path from where the caller is.
+    lanes: Map<str, str>
+    /// Name starts of the clips that are left out unless `--fights`.
+    fights: Vec<str>
+    /// The curves a transition, an anim and a title may name.
+    eases: Vec<str>
+    curves: Vec<str>
+    title_eases: Vec<str>
+}
+
+const LANES: [(str, str); 6] = [
+    ("audio.json", "soundTimeline"), ("shots.json", "shotsTimeline"), ("text.json", "textTimeline")
+    ("adjust.json", "adjustmentTimeline"), ("cam.json", "camTimeline"), ("timing.json", "timingTimeline")
+]
+
+pub fn lanes(p: entries.Place) -> Map<str, str> needs { std.sys.Fs } fails { entries.Broken } {
+    let conf = entries.film_config(p)?
+    let dir = if openfilm.is_there(js.path.resolve(p.film, "src/timeline")) { "src/timeline" } else { "films/<film>/src/timeline" }
+    let out: Map<str, str> = Map.new()
+    for row in LANES { out.insert(row.0.clone(), if js.json.str(conf, row.1) is .Some(own) { js.path.posix(own) } else { "$dir/${row.0}" }) }
+    out
+}
+
+pub fn Desk.lane(d: Desk, file: str) -> str { d.lanes.lookup_str(file) ?? file.clone() }
+
+/// `text` with every lane file written as this film's path to it.
+pub fn Desk.with_lanes(d: Desk, text: str) -> str {
+    let out = ""
+    let from: u64 = 0
+    let at: u64 = 0
+    while at < text.len() {
+        let hit: Option<str> = .None
+        if at == 0 || !(std.text.is_ascii_alnum(text.byte(at - 1)) || text.byte(at - 1) == '_') {
+            for row in LANES { if text[at..].starts_with(row.0) { hit = .Some(row.0.clone()) } }
+        }
+        if hit is .Some(file) {
+            out.push(text[from..at])
+            out.push(d.lane(file))
+            at += file.len()
+            from = at
+        } else { at += 1 }
+    }
+    out.push(text[from..])
+    out
+}
+
+/// Where an entry of `kind` goes in the film.
+pub fn Desk.use_of(d: Desk, kind: str) -> str {
+    let raw = if entries.is_sound(kind) { use_for("sound") } else { use_for(kind) ?? use_for(entries.top(kind)) }
+    d.with_lanes(raw ?? "")
+}
+
+/// How to make one of `kind`.
+pub fn own_of(kind: str) -> Option<str> {
+    if kind == "mocap" { return .Some(entries.MAKE_MOVE.clone()) }
+    let key = if kind != "bgm" && entries.is_sound(kind) { "sound" } else if kind.starts_with("anim-") && kind != "anim-curve" { "anim" } else if (kind.starts_with("text-") && kind != "text-preset") || kind.starts_with("shape-") { "text" } else { kind.clone() }
+    own_for(key)
+}
+
+/// `an anim`, `a transition`
+pub fn a_kind(kind: str) -> str { "a${if kind.starts_with("a") || kind.starts_with("e") || kind.starts_with("i") || kind.starts_with("o") || kind.starts_with("u") { "n" } else { "" }} $kind" }
+
+/// `text` as one PowerShell word. A `"` needs both spellings: PowerShell 5 eats native quotes.
+pub fn quoted(text: str) -> str {
+    let plain = !text.is_empty()
+    for i in 0..text.len() {
+        let c = text.byte(i)
+        let bare = std.text.is_ascii_alnum(c) || c == '_' || c == '.' || c == '/' || c == ',' || c == ':' || c == '+' || c == '=' || c == '-'
+        if !bare { plain = false }
+    }
+    if plain { return text.clone() }
+    if !text.contains("\"") && !text.ends_with("\\") { return literal(text) }
+    let old = "\""
+    let slashes: u64 = 0
+    for c in text.chars() {
+        if c == '\\' { slashes += 1; continue }
+        old.push("\\".repeat(if c == '"' { slashes * 2 } else { slashes }))
+        slashes = 0
+        if c == '"' { old.push("\"\"") } else { old.push_scalar(c) }
+    }
+    old.push("\\".repeat(slashes * 2))
+    old.push("\"")
+    "$$(if ($$PSVersionTable.PSVersion -ge [version]'7.3' -and $$PSNativeCommandArgumentPassing -ne 'Legacy') { ${literal(text)} } else { ${literal(old)} })"
+}
+
+priv fn literal(text: str) -> str { "'${text.replace("'", "''").replace("‘", "‘‘").replace("’", "’’")}'" }
+
+pub fn stills(at: str) -> str { "bun run render stills --at ${quoted(at)}" }
+
+/// The path that opens a sound from where the caller is.
+pub fn Desk.sound_path(d: Desk, file: str) -> str needs { std.sys.Fs } {
+    if openfilm.is_there(js.path.resolve(d.p.film, file)) { file.clone() } else { d.p.shown(js.path.resolve(d.p.root, file)) }
+}
+
+/// The files of the sounds in `xs`, as `earshot` takes them.
+pub fn Desk.sound_paths(d: Desk, xs: Vec<entries.Entry>) -> Vec<str> needs { std.sys.Fs } {
+    let out: Vec<str> = []
+    for x in xs { if entries.is_sound(x.kind) && !x.text("file").is_empty() { out.push(d.sound_path(x.text("file"))) } }
+    out
+}
+
+const HEAR_MAX: u64 = 8
+
+pub fn hear_them(what: str, files: Vec<str>) -> str {
+    let some = std.text.join([quoted(files[i]) for i in 0..files.len().min(HEAR_MAX)], " ")
+    "hear them (you cannot): earshot rank ${quoted(what)} $some --top 3${if files.len() > HEAR_MAX { "  (the first $HEAR_MAX of ${files.len()})" } else { "" }}"
+}
+
+/// `text` without what stands in brackets.
+priv fn unbracketed(text: str) -> str {
+    let out = ""
+    let from: u64 = 0
+    while from < text.len() {
+        let .Some(open) = (try text.find_from("(", from)).ok() else { break }
+        let .Some(close) = (try text.find_from(")", open)).ok() else { break }
+        out.push(text[from..open])
+        from = close + 1
+    }
+    out.push(text[from..])
+    out
+}
+
+/// Whether the description says two words the name does not.
+priv fn tells(x: entries.Entry) -> bool {
+    let shown = bm25.words("${x.id} ${x.title} ${x.cat} minecraft")
+    let more: u64 = 0
+    for word in bm25.words(unbracketed(x.about)) { if !entries.is_digits(word) && !shown.contains(word) { more += 1 } }
+    more >= 2
+}
+
+/// The title, after the creator's own name for the sound.
+pub fn shown_title(x: entries.Entry) -> str {
+    if !x.kit.name.is_empty() && x.kit.name != x.title { "${x.kit.name} (${x.title})" } else { x.title.clone() }
+}
+
+/// One entry on one line: kind, id, length, title, description, tags.
+pub fn line(x: entries.Entry) -> str {
+    let heard = std.text.join(entries.list(x.data, "heard"), "; ")
+    let said = if !heard.is_empty() { "heard: $heard" } else if tells(x) { entries.shown_about(x.about) } else { "" }
+    if js.text.length(said) > 90 { said = "${js.text.take(said, 89)}…" }
+    let tags: Vec<str> = []
+    if x.fav { tags.push("starred") }
+    if !x.kit.category.is_empty() { tags.push("kit:${x.kit.category}") }
+    if x.kit.rating > 0 { tags.push("${x.kit.rating}/5★") }
+    if x.kit.banned { tags.push("kit:ban") }
+    for tag in x.kit.tags { tags.push("#$tag") }
+    if !x.src.is_empty() { tags.push(x.src.clone()) }
+    if (x.kind == "sfx" || x.kind == "bgm") && x.origin() == "synth" { tags.push("made in code") }
+    if !x.note.is_empty() { tags.push(x.note.clone()) }
+    let parts: Vec<str> = [
+        if x.cat.is_empty() { x.kind.clone() } else { "${x.kind}/${x.cat}" }
+        if x.takes.len() > 1 { "${x.id} (${x.takes.len()} takes)" } else { x.id.clone() }
+    ]
+    if x.secs is .Some(secs) { if secs > 0.0 { parts.push("${std.text.fmt_f64_fixed(secs, 1)}s") } }
+    let title = if said.is_empty() || said == x.title { shown_title(x) } else { "${shown_title(x)} — $said" }
+    if !title.is_empty() { parts.push(title) }
+    if !tags.is_empty() { parts.push("[${std.text.join(tags, ", ")}]") }
+    if !x.kit.note.is_empty() { parts.push("note: ${x.kit.note}") }
+    std.text.join(parts, "  ")
+}
+
+/// How many letters must change to make `b` of `a`.
+pub fn distance(a: str, b: str) -> u64 {
+    let from = [c for c in a.chars()]
+    let to = [c for c in b.chars()]
+    let row: Vec<u64> = [j for j in 0..to.len() + 1]
+    for i in 1..from.len() + 1 {
+        let before = row[0]
+        row[0] = i
+        for j in 1..to.len() + 1 {
+            let above = row[j]
+            let change: u64 = if from[i - 1] == to[j - 1] { 0 } else { 1 }
+            row[j] = (above + 1).min(row[j - 1] + 1).min(before + change)
+            before = above
+        }
+    }
+    row[to.len()]
+}
+
+/// Every word of three letters or more in the names of `pool`, with how often it is there.
+pub fn vocabulary(pool: Vec<entries.Entry>) -> Map<str, u64> {
+    let out: Map<str, u64> = Map.new()
+    for x in pool {
+        for word in bm25.plain("${x.id} ${x.title} ${x.cat}") {
+            if word.len() < 3 || has_digit(word) { continue }
+            let at = out.ensure_default(word)
+            out.with_value_mut(at) { n => n += 1 }
+        }
+    }
+    out
+}
+
+pub fn has_digit(word: str) -> bool {
+    for i in 0..word.len() { if word.byte(i) >= '0' && word.byte(i) <= '9' { return true } }
+    false
+}
+
+/// The word people meant when `word` is misspelt.
+pub fn closest(word: str, known: Map<str, u64>) -> Option<str> {
+    let most: u64 = if word.len() >= 8 { 2 } else if word.len() >= 4 { 1 } else { 0 }
+    let best: Option<(str, u64, u64)> = .None
+    for row in known.entries() {
+        let (own, count) = row
+        if own == word { continue }
+        let gap = own.len().max(word.len()) - own.len().min(word.len())
+        let far = if word.len() >= 4 && own.starts_with(word) { 1 } else if gap > most { continue } else { distance(word, own) }
+        if far > most { continue }
+        let better = if best is .Some(b) { far < b.1 || (far == b.1 && count > b.2) } else { true }
+        if better { best = .Some((own.clone(), far, count)) }
+    }
+    if best is .Some(b) { .Some(b.0) } else { .None }
+}
+
+/// The words the entries of a long list are named by, most used first.
+pub fn named_by(xs: Vec<entries.Entry>) -> str {
+    let same: Set<str> = Set.new()
+    let count: Map<str, u64> = Map.new()
+    for x in xs {
+        for word in bm25.plain("${x.kind} ${x.cat} ${x.heading()} minecraft") { same.insert(word.clone()) }
+        for word in entries.unique(bm25.plain(x.title)) {
+            if word.len() < 3 || has_digit(word) || word == "wav" || word == "ogg" || word == "aif" || word == "aiff" || word == "flac" { continue }
+            let at = count.ensure_default(word)
+            count.with_value_mut(at) { n => n += 1 }
+        }
+    }
+    let rows = [(row.0.clone(), row.1) for row in count.entries() if !same.contains(row.0) && !entries.is_filler(bm25.stem(row.0))]
+    rows.sort_by { (a: (str, u64), b: (str, u64)) -> std.Ordering => if a.1 == b.1 { js.text.compare(a.0, b.0) } else { b.1.cmp(a.1) } }
+    std.text.join(["${rows[i].0} ${rows[i].1}" for i in 0..rows.len().min(24)], ", ")
+}
+
+/// The first `most` parts of a `tally`.
+pub fn first_parts(tally: str, most: u64) -> Vec<str> {
+    if tally.is_empty() { return [] }
+    let parts = tally.split(", ")
+    [parts[i].clone() for i in 0..parts.len().min(most)]
+}
+
+const BARS: str = "▁▂▃▄▅▆▇█"
+
+/// The loudness over time as bars, with when it starts, peaks and dies out.
+pub fn envelope(peaks: Vec<f64>, step: f64) -> str {
+    let loud: f64 = 0.0
+    for v in peaks { loud = loud.max(v) }
+    if loud <= 0.0 { return "silent" }
+    let count = peaks.len().min(32)
+    let per = peaks.len().to_f64() / count.to_f64()
+    let bars = [c for c in BARS.chars()]
+    let drawn = ""
+    for i in 0..count {
+        let from = (i.to_f64() * per).floor().to_u64()
+        let to = ((i + 1).to_f64() * per).floor().to_u64().max(from + 1).min(peaks.len())
+        let high: f64 = 0.0
+        for k in from..to { high = high.max(peaks[k]) }
+        drawn.push_scalar(bars[(high / loud * 7.0 + 0.5).floor().to_u64().min(7)])
+    }
+    let end = peaks.len() - 1
+    while end > 0 && peaks[end] <= loud * 0.003 { end -= 1 }
+    let attack: u64 = 0
+    while peaks[attack] < loud * 0.1 { attack += 1 }
+    let top: u64 = 0
+    while peaks[top] != loud { top += 1 }
+    "$drawn  attack ${second(attack, step)} s, peak ${second(top, step)} s, dies out ${second(end, step)} s"
+}
+
+priv fn second(i: u64, step: f64) -> str { std.text.fmt_f64_fixed(i.to_f64() * step, 2) }
+
+test "a word is quoted for PowerShell only when it must be" {
+    assert quoted("sfx/clicks") == "sfx/clicks" && quoted("a door") == "'a door'" && quoted("it's") == "'it''s'"
+    assert quoted("say \"hi\"").contains("else { '\"say \"\"hi\"\"\"' })")
+}
+
+test "a line says what the name does not" {
+    let x = entries.Entry { kind: "sfx", id: "door-1", cat: "foley", title: "Door", about: "heavy oak slams; heavy oak slams", src: "mixkit", secs: .Some(1.25), takes: ["door-1", "door-2"], fav: true }
+    assert line(x) == "sfx/foley  door-1 (2 takes)  1.3s  Door — heavy oak slams  [starred, mixkit]"
+}
+
+test "misspelt words are found" {
+    assert distance("whosh", "whoosh") == 1 && distance("", "abc") == 3 && distance("kitten", "sitting") == 3
+    let known: Map<str, u64> = Map.new()
+    for word in ["whoosh", "door"] { known.insert(word, 1) }
+    assert closest("whosh", known) == Option.Some("whoosh") && closest("dor", known).is_none()
+}
+
+test "loudness is drawn from its loudest point" {
+    assert envelope([0.0, 1.0, 0.5, 0.0], 0.02) == "▁█▅▁  attack 0.02 s, peak 0.02 s, dies out 0.04 s"
+    assert envelope([0.0], 0.02) == "silent"
+}

@@ -1,0 +1,95 @@
+/// What the answers say about uses, licences and making your own.
+namespace find
+
+pub const MC_MUSIC_NOTE: str = "Minecraft's own music (its soundtrack and music discs) is not in the vault: the build leaves music/ and records/ out. Mojang clears only its \"Minecraft Creator-Safe\" playlist for videos (minecraft.net/en-us/article/can-i-use-minecraft-music-), so a track is picked and added by hand, with \"Music courtesy of Mojang Studios\". Minecraft-themed music here: bun run find --kind bgm/boss (the Wither Storm mod soundtrack, credit the mod)"
+pub const BGM_MOOD: str = "a track says no more than its group (bun run find --kind bgm lists the groups): for a mood or genre a group does not name (sad, tense, upbeat), list the nearest group and let earshot rank \"<the mood>\" <its files> choose by ear"
+pub const MAKE_SOUND: str = "a sound, in the film folder: bun run sfx:get find \"<words>\" (a Freesound CC0 recording; pin it, then bun run sfx:get), earshot make \"<words>\" -o sound/sfx/<name>.wav (922 designs, no model; earshot build if missing), or earshot sfx list --kind hit then earshot sfx render <id> -o sound/sfx/<name>.wav (bank); more: the real-sound skill (licensed recordings), the earshot skill (earshot make/build/forge), bun run skills get core --ref sound"
+pub const MAKE_MUSIC: str = "music: the real-sound skill (licensed tracks from composer libraries, cut at bar lines), saved in the film's own sound folder under bgm/ (sound/sfx/bgm/<group>/<name>.wav: a bed names it), its licence a row of sound/sfx/SOURCES.json; more: bun run skills get core --ref sound"
+pub const MAKE_LOOK: str = "a named look preset: bun run find --kind look (docu-clean, teal-amber, noir-slate, warm-film, horror-cold, neon-pop, bleach-grit), mix adjust sliders (bun run find --kind adjust), or load a .cube LUT, adjust.json items[].grade.lut {\"url\",\"name\",\"amount\"}"
+pub const HOOKS: str = "src/scene.ts (hooks: bun run skills get core --ref contract)"
+pub const MOCAP_COLUMNS: str = "columns: id, seconds, postures in order (stand>kneel), travel m to his left,m ahead, turn deg, energy (mean joint speed deg/s: idle ~10, walk ~30, jump 200), look (head turn on the neck, deg), then seconds of: head (a hand at his head), up (a hand above it), ground (a hand on the floor), bend (bent over on his feet), air (off the floor); LOOP = last frame meets the first (plays on repeat); (unchecked) = nobody has looked at it yet; FLAW = a fault seen by eye"
+pub const DUR_SAYS: str = "min-max seconds, low first, for sounds and mocap clips: --dur 0-1 a short hit, 1-5, 5-30, 30-3600 a track or long ambience"
+pub const ENERGY_SAYS: str = "min-max mean joint speed in deg/s, low first, e.g. --energy 10-40 (calm idle ~10, walk ~30, jump 200)"
+pub const LOOK_SAYS: str = "the least head turn on the neck in degrees, e.g. --look 45"
+pub const AIR_SAYS: str = "yes (off the floor a while: a jump, or on furniture) or no (feet down throughout)"
+
+/// Where an entry of the kind goes in the film. Lane files are named without their folder.
+pub fn use_for(key: str) -> Option<str> {
+    match key {
+        "sound" => .Some("audio.json sfx[] {\"at\",\"name\",\"gain\"} | beds[] {\"name\",\"from\",\"to\",\"gain\",\"fadeIn\",\"fadeOut\"}")
+        "prop" => .Some("Global: bun run asset use prop:global:<id> --film films/<name> (copies to src/props/); Film: import from \"./props/<id>\"")
+        "transition" => .Some("shots.json shot.transition {\"fx\",\"len\"}")
+        "transition-ease" => .Some("shots.json shot.transition.ease")
+        "anim" => .Some("shots.json shot.anim.in|out|combo {\"fx\"} (+ \"len\" on in/out; anim-in plays as the shot starts, anim-out as it ends, anim-combo across the whole shot; one id can be all three)")
+        "anim-curve" => .Some("shots.json shot.anim.<in|out|combo>.curve")
+        "text" => .Some("text.json items[] kind \"text\": .in|.out {\"fx\",\"len\"}")
+        "text-preset" => .Some("text.json top-level {\"preset\": \"default\", \"items\": [...]} (or generate via bun run film text fromVoice / bun run beats)")
+        "shape" => .Some("text.json items[] kind arrow|circle|box|bracket|underline: .in|.out")
+        "font" => .Some("text.json items[].font")
+        "adjust" => .Some("adjust.json items[].grade.basic.<id> or shots.json shot.adjust.basic.<id>")
+        "look" => .Some("shots.json shot.adjust {\"look\":\"teal-amber\"} or adjust.json items[].grade {\"look\":\"teal-amber\"}")
+        "lens" => .Some("cam.json key {\"mm\":50,\"fstop\":2,\"focus\":\"<object name>\"} or film-kit/lens helpers in src/world.ts")
+        "shake" => .Some("cam.json key.handheld {\"preset\",\"amount\",\"speed\",\"move\"} or shots.json shot.hits[] {\"t\",\"amount\",\"decay\",\"freq\",\"max\"}")
+        "velocity" => .Some("timing.json velocity[] {\"effect\",\"music\",\"beats\",\"from\",\"to\",\"frequency\":1|2,\"speed\":\"normal|fast|veryFast\",\"intensity\":0-100}")
+        "vfx" => .Some("src/world.ts, set by film second; bun run find --show <id> for the call")
+        "beat" => .Some("src/world.ts: import from \"real-actor/beats\"; bun run find --show beat/<id> for Mixamo IDs, paired set, and snippet")
+        "ease" => .Some("cam.json key.ease")
+        "mocap" => .Some("src/world.ts: perform(person, { act: { motion: await motionLibrary(\"motion/...\"), clip } }, [{ t, at: [x, z], act: \"act\", yaw }]) from real-actor/perform; bun run find --show <mocap id> names the file")
+        "asset" => .Some("GPU texture/transition/LUT recipes; bun run find --show <id>; bun run asset use <id> --film films/<name>")
+        _ => .None
+    }
+}
+
+/// How to make one of the kind.
+pub fn own_for(key: str) -> Option<str> {
+    match key {
+        "transition" => .Some("a transition: {id, title, tip, category, glsl} passed as makeTransitions' last argument in src/scene.ts; glsl defines vec4 transition(vec2 uv) from getFromColor, getToColor and progress (copy a built-in's from packages/film-stage/src/transitions.ts)")
+        "anim" => .Some("an anim: {id, title, cat, tip, len, apply(cam, u, t, k)} added to the anims src/scene.ts passes to animate; apply moves cam.p, cam.l, cam.fov at progress u and returns how black the frame goes. Built-ins: packages/film-stage/src/animate.ts")
+        "text-preset" => .Some("built-in subtitle preset in packages/film-stage/src/titles-catalog.ts (TEXT_PRESETS); custom subtitle presets are disallowed — always use \"preset\": \"default\" for subtitles (or \"preset\": null only for non-subtitle titles/labels)")
+        "text" => .Some("a voice: {id, title, tip, len, cat, step(st, p, cfg, it)} in makeTitles' 4th argument in src/scene.ts ({items, text: {\"in\": [...], \"out\": [...]}, shape: {\"in\", \"out\"}}); step changes the look st at progress p. Built-ins: packages/film-stage/src/titles-catalog.ts, drawn by titles-look.ts")
+        "shape" => .Some("a mark: makeTitles' 4th argument in src/scene.ts, shapes: {\"<kind>\": {title, tip, measure(it, k, W, H) => {w, h}, draw(g, it, m, look)}}, then text.json items[] {\"kind\": \"<kind>\", ...}. Built-ins: packages/film-stage/src/titles.ts")
+        "font" => .Some("a font: {id, title, css} in fonts of makeTitles' 4th argument in src/scene.ts, its face loaded there (@font-face or FontFace), then text.json items[].font \"<id>\"; for every film: FONTS in packages/film-stage/src/titles-catalog.ts plus its @fontsource import in titles.ts (OFL faces only)")
+        "adjust" => .Some(MAKE_LOOK.clone())
+        "velocity" => .Some("an effect: makeVelocity(renderer, {\"<name>\": (frame, optics) => a partial CameraOptics}) in src/scene.ts. Built-ins: packages/film-stage/src/velocity.ts")
+        "beat" => .Some("a reusable acting beat under packages/real-actor/src/beats/ registered in packages/real-actor/src/beats/registry.ts")
+        "ease" => .Some("a curve: a function of t (0-1 to 0-1) added to EASES from film-stage/camera in src/scene.ts (cameraAt reads EASES by name; draw.eases is what the studio draws). Built-ins: packages/film-stage/src/camera.ts")
+        "transition-ease" => .Some("a curve: a CSS cubic-bezier [x1, y1, x2, y2] in place of the name (x1, x2 in 0-1), e.g. \"ease\": [0.2, 0, 0, 1]")
+        "anim-curve" => .Some("a curve: a CSS cubic-bezier [x1, y1, x2, y2] in place of the name (x1, x2 in 0-1), e.g. \"curve\": [0.2, 0, 0, 1]")
+        "sound" => .Some(MAKE_SOUND.clone())
+        "bgm" => .Some(MAKE_MUSIC.clone())
+        "prop" => .Some("put reusable TypeScript/GLB props in vault/props/ (Global) or film-only props in src/props/")
+        _ => .None
+    }
+}
+
+/// The values of `--origin`, `--edition` and `--license`, each with what it means.
+pub fn values_of(option: str) -> Vec<(str, str)> {
+    match option {
+        "--origin" => [("real", "Real / Studio: recordings"), ("synth", "Code-gen: made in code"), ("unknown", "Unverified recording or synthesis origin")]
+        "--edition" => [("vanilla", "Vanilla Minecraft"), ("modded", "Modded packs")]
+        "--license" => [
+            ("free", "nothing to do: no credit, no Content ID claim (CC0, Mixkit, Pixabay, earshot, repo)")
+            ("credit", "CC BY: name the author and licence in the video description")
+            ("claim", "YouTube Content ID claims the video when uploaded")
+            ("minecraft", "Mojang's own game assets: fine in a Minecraft video under Mojang's usage guidelines, not in other videos")
+            ("mod", "a mod/pack's assets under a code or custom licence (MIT, Apache, LGPL, GPL, PolyForm Shield, custom): name it and check its licence terms")
+        ]
+        _ => []
+    }
+}
+
+/// The mood tag a word stands for.
+pub fn mood_for(word: str) -> Option<str> {
+    let own = bm25.stem(word)
+    for row in MOODS_SAID.split("; ") {
+        let mood = row[..row.find(":") ?? 0].clone()
+        for said in row[mood.len() + 1..].trim().split(" ") { if bm25.stem(said) == own { return .Some(mood) } }
+    }
+    .None
+}
+
+const MOODS_SAID: str = "scared: frightened afraid fear fearful terrified; sad: unhappy upset depressed; angry: mad furious; happy: joyful glad cheerful; tired: exhausted sleepy; surprised: shocked; nervous: anxious worried; calm: relaxed; thinking: thoughtful; pain: hurt injured; sick: ill"
+
+test "a mood is found from another word for it" {
+    assert mood_for("terrified") == Option.Some("scared") && mood_for("ill") == Option.Some("sick") && mood_for("scared").is_none()
+}
