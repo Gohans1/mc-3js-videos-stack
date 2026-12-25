@@ -209,6 +209,13 @@ function far(k: Kit) {
     k.box("corrugated#b5b9ba", w, h, d, x, 0, z, { bevel: 0.05 });
     k.box("paint#7d878d", w * 0.8, h * 0.78, 0.4, x, 0, z - d / 2 - 0.2);
     k.box("paint#8e979c", w + 1, 0.8, d + 1, x, h, z);
+    k.box("paint#41637f", w + 0.3, 1.4, d + 0.3, x, h - 3, z, { bevel: 0 });
+    k.box("block#a5a299", w + 0.3, 1.6, d + 0.3, x, 0, z, { bevel: 0 });
+    for (let u = -w * 0.42; u < w * 0.42; u += 6) {
+      k.box("glassDark", 4.4, 1.3, 0.1, x + u + 3, 3.6, z + d / 2 + 0.06, { bevel: 0 });
+      k.box("paint#8b9194", 0.18, h, 0.18, x + u, 0, z + d / 2 + 0.12, { bevel: 0 });
+    }
+    for (const u of [-0.3, 0.22]) k.box("paint#6d7a82", 4.6, 4.8, 0.14, x + u * w, 0, z + d / 2 + 0.2, { bevel: 0 });
   }
   ridge(k, -1000, 60, "#4c5a4b", 3);
   ridge(k, -1250, 120, "#5d6d72", 9);
@@ -227,8 +234,8 @@ async function equipment(stage: Stage) {
     });
     return at;
   };
-  const at = loaderAt(DOORS.holdFront, "Belt loader", 7, [1.2, 3.1, 5.4]);
-  const aft = loaderAt(DOORS.holdAft, "Rear belt loader", 12, [2.2, 6.1]);
+  const at = loaderAt(DOORS.holdFront, "Belt loader", 7, [1.45, 3.3, 5.5, 0.42]);
+  const aft = loaderAt(DOORS.holdAft, "Rear belt loader", 12, [2.4, 6.1, 0.42]);
   stage.piece("Cart at the rear hold", (b) => {
     baggageCart(b, { covered: false, number: 352 });
     for (let n = 0; n < 4; n++) b.at(-0.95 + (n % 3) * 0.95, 0.52 + (n > 2 ? 0.29 : 0), (n % 2 ? 0.1 : -0.1), Math.PI / 2 + n * 0.06, () => lyingBag(b, { ...BAGS[(n * 5 + 2) % 14]!, seed: n + 680 }));
