@@ -2,9 +2,11 @@
 
 The orchestrator updates this after every change. Child threads branch from `webgpu-blood` and are merged after review.
 
-Limits: 15 agents at once, all Opus 5.6 medium. RAM is the real limit; started at 6 with 3.8 GB free. Start nothing new below 3 GB free.
+Limits: 15 agents at once, all Opus 5.6 medium. RAM is the real limit: it fell to 1 GB on 2026-12-25 with 15 agents and the airport bake. Read free RAM in one step and start agents in the next, only above 4 GB. Workers run tests one package at a time.
 
 Review: two separate reviewers per category, three for blood-studio. Each seat loops, with a fresh reviewer every round, until a round reports two blockers or fewer.
+
+**Account limit, 2026-12-25:** every agent was cut off between 08:20 and 09:40. Resumed at 09:42: blood-core, gpu-core, golden, live-studio-spec, both craft-notes reviewers, water-sky round 2 seat B. Still to resume when more than 4 GB is free, in this order: shader-skill, blood-studio, refs-engines, minecraft-removal. Water-sky round 2 seat A: 3 blockers (wave bands counted twice, boats on another sea, river sources incomplete); seat B: 0, seat finished; worker fixing, then a fresh seat A.
 
 ## Wave 0, started 2026-12-25
 
@@ -12,26 +14,40 @@ Review: two separate reviewers per category, three for blood-studio. Each seat l
 | --- | --- | --- | --- |
 | golden | running | - | - |
 | gpu-core | running | - | - |
-| blood-core | running | - | - |
+| blood-core | done, branch t3/blood-core-workspace (d04c1123) | round 1: seat B 12 blockers (ledger can be fooled, wrong done rows, args parsing, ported tests not in ci, stale programs, guide errors); seat A 7 (file lock race and hang, orphaned children, silent errors, wrong folder, js.path, lock settings); worker fixing, then two fresh reviewers | - |
 | blood-studio | running | needs 3 reviewers, one as an ordinary user | - |
 | live-studio-spec | running | - | - |
-| issue-writer | preparation done, branch t3/blood-windows-port-prep: index, guide, 21 drafts | round 1: seat A 7 blockers, seat B 7; worker fixing, then two fresh reviewers | - |
+| issue-writer | done: 19 drafts in blood-issues/, waiting for the owner; next job: mine blood-core after its merge | passed in round 3 (seat A 1 blocker, seat B 0) | yes |
 | shader-skill | running | - | - |
 | films-survey | stopped: almost all Minecraft. Branch t3/survey-film-port-needs kept, not merged | - | - |
 | minecraft-removal | listing what to delete; deletes after the port is done | - | - |
 
 ## Reference repositories, asked for on 2026-12-25
 
-The owner listed 23 entries to study. Each gets a file in `reference-repos/`; machine-wide tools go to `install-later/`. Four surveys run first. Their categories then get a worker and two reviewers each, like the rest of the port.
+The owner listed 25 entries to study. Each gets a file in `reference-repos/`; machine-wide tools go to `install-later/`. Four surveys run first. Their categories then get a worker and two reviewers each, like the rest of the port.
 
 | Survey | Repositories | State |
 | --- | --- | --- |
-| refs-water-sky | Zicore/swash, karanganesan/ocean-live, apekshik/anywater, lovisdotio/cloud-lab, Michalogene/cloud-atlas, maxliebscher WateryJS and AllWeatherJS | running |
-| refs-nature-vfx | SamG-Coder/ProcThreeTree, the other maxliebscher repositories, 00vchannel/00GameDevs-VFX-Library, kevintngo/vfx-forge, sdf-worlds | running |
+| refs-water-sky | Zicore/swash, karanganesan/ocean-live, apekshik/anywater, lovisdotio/cloud-lab, Michalogene/cloud-atlas, maxliebscher WateryJS and AllWeatherJS | survey done on t3/survey-water-sky-references (f470f92f), nine categories proposed, 40 upstream.json entries; keep both sides of upstream.json when merging with refs-tools; round 1: 5 and 5 blockers, fixed in f470f92f; round 2: seat A 3, seat B 0 (seat finished); worker fixing, then a fresh seat A |
+| refs-nature-vfx | SamG-Coder/ProcThreeTree, the other maxliebscher repositories, 00vchannel/00GameDevs-VFX-Library, kevintngo/vfx-forge, sdf-worlds | survey done on t3/survey-threejs-vfx-repos (2769aabb), nine categories: fire, trees, rock, moss, food, explosions, lightning, gaits, bridges and walls. vfx-forge never drew a picture here. Adding version records and coverage, then two reviewers |
 | refs-engines | dimforge/rapier, voyager-so/physika, ycwdjb599-hub/ThreadFit, IanCadle/Gelatin, Simon8425/Bacuch-1565, meshy-dev/ThreeRT | running |
-| refs-tools | MengTo/Skills, Jakubantalik/transitions.dev, DeepanshuMishraa/sheet, azakhary/humanoit, Bndrwe/bob, NVlabs/nanolize, Baku | running |
+| refs-tools | MengTo/Skills, Jakubantalik/transitions.dev, DeepanshuMishraa/sheet, azakhary/humanoit, Bndrwe/bob, NVlabs/nanolize, Baku, gokayfem/shader-skills, gokayfem/glsl-studies | **passed and merged** (d29c2d89; seat A 6, 3, 2 blockers, seat B 6, 1). Categories, best first: craft-notes, studies-refresh, skin, hair-light, small-camera, baku-ready, baku-sims, effects-lessons; studio-motion belongs to blood-studio |
 
-jasonkneen/sdf-worlds returns 404. The screenshots show "Load more", so the owner's list may be longer.
+jasonkneen/sdf-worlds returns 404. The top of the list is confirmed; the bottom of the screenshots shows "Load more", so there may be a few more.
+
+### Categories from passed surveys
+
+| Category | From | Waits for | Worker | Review | Merged |
+| --- | --- | --- | --- | --- | --- |
+| craft-notes | refs-tools 1 | nothing; its four shader files wait for shader-skill | done, t3/craft-notes-realism-guides (c98db74d) | round 1: seat A 4 blockers, seat B 5; worker fixing, then two fresh reviewers. The blind table test waits until the text has passed review, because its brief quotes the text; then 6 builders two at a time and 3 judges, see E:/mc-webgpu/scratch/craft-notes/COORDINATOR.md (do not read the briefs) | - |
+| studies-refresh | refs-tools 2 | shader-skill | - | - | - |
+| skin | refs-tools 3 | real-actor port; step 0, the bare-skin mask, can start with it | - | - | - |
+| hair-light | refs-tools 4 | real-actor port | - | - | - |
+| small-camera | refs-tools 5 | gpu-core post chain, Live Studio render pipeline | - | - | - |
+| baku-ready | refs-tools 6 | scripts port (setup) | - | - | - |
+| baku-sims | refs-tools 7 | film-stage volumetrics; whoever ports `vdb.ts` must also fix its fire colour, which depends on earlier frames | - | - | - |
+| effects-lessons | refs-tools 8 | film-stage surfaces and volumetrics | - | - | - |
+| studio-motion | refs-tools, transitions.dev | part of blood-studio, already sent to its worker | - | - | - |
 
 ## Waiting on wave 0
 
@@ -43,6 +59,22 @@ jasonkneen/sdf-worlds returns 404. The screenshots show "Load more", so the owne
 ## Scope change 2026-12-25: no Minecraft
 
 The owner dropped Minecraft; see the charter. 61 of the 68 surveyed film entries import a Minecraft package, so films-survey was stopped. No film project is ported, `airport-world` included: the port covers what this repository tracks and nothing else. Package work from other branches arrives only through `origin/master`. The owner also dropped Jeff's film project: nothing from `jeff/main` or its films is ported or merged. Its branch and files stay untouched.
+
+## Faults in our own picture code, for the category that ports it
+
+Reported by the surveys from reading or measuring; confirm before fixing. A fix changes the picture on purpose, so show it beside the original.
+
+- `createFftOcean`: waves about four times too high (4.6 m at 8 m/s; the published formula gives about 1.0 m).
+- `sampleHeight`: follows a smaller sea than the one drawn, so boats do not sit in the visible water.
+- Rain streaks have a fixed length and ignore the shutter. Rain and snow jump when the wind changes.
+- `createUnderwaterGodRays` disappears behind any object in front of its back wall.
+- `vdb.ts`: with 16-bit textures the fire colour depends on which frames were shown before.
+
+## Decisions after blood-core
+
+- Clip catalogue: scripts that measure clips on the Minecraft player go with Minecraft. The `clip-catalog` category must still be able to measure new clips, on a realistic body from `real-actor`.
+- Blood Studio's packages (`app`, `server`, `cli`, `desktop`, `catalog`, `protocol`) get a `studio_` prefix once the polish is merged, because names are unique across the workspace.
+- `mc blood verify` stays red until Blood Studio's 76 lint findings are fixed by its own category.
 
 ## Open points
 
