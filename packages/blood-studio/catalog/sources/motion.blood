@@ -2,6 +2,7 @@
 /// the procedural acting modules.
 namespace catalog
 
+@derive(Copy)
 pub struct Mixamo {}
 
 impl catalog.Source for catalog.Mixamo {
@@ -68,6 +69,7 @@ priv fn clip_title(clip: str) -> str {
     name.replace("_", " ")
 }
 
+@derive(Copy)
 pub struct UalClips {}
 
 impl catalog.Source for catalog.UalClips {
@@ -122,6 +124,7 @@ impl catalog.Source for catalog.UalClips {
 }
 
 /// `film-kit` modules: acting written as code.
+@derive(Copy)
 pub struct ActingModules {}
 
 impl catalog.Source for catalog.ActingModules {

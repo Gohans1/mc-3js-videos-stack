@@ -2,6 +2,7 @@
 /// name is the id, and `vault/sound/SOURCES.json` adds licence, origin and take family.
 namespace catalog
 
+@derive(Copy)
 pub struct Sounds {}
 
 impl catalog.Source for catalog.Sounds {
@@ -116,6 +117,7 @@ pub fn kit_name(id: str) -> str {
 }
 
 /// The Core Sound Kit: a triaged view over the same sounds, so it stars the sound itself.
+@derive(Copy)
 pub struct SoundKit {}
 
 impl catalog.Source for catalog.SoundKit {
@@ -158,6 +160,7 @@ impl catalog.Source for catalog.SoundKit {
     }
 }
 
+@derive(Copy)
 pub struct Voices {}
 
 impl catalog.Source for catalog.Voices {

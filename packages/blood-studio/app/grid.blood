@@ -16,7 +16,6 @@ const OVERSCAN_ROWS: u64 = 1
 
 /// Uniform-row virtualization for the card grid: a pure function of the viewport and the scroll
 /// offset, so nothing has to be kept in step with resizes.
-@derive(Copy)
 pub struct Grid {
     pub cols: u64
     pub rows: u64

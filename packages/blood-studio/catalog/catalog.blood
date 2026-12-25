@@ -156,7 +156,10 @@ pub fn open_with(move config: catalog.Config, mode: catalog.Mode) -> catalog.Cat
 /// Lines of `uid<tab>file`. No index yet means no pictures yet.
 priv fn load_pictures(file: str) -> Map<str, str> needs { std.sys.Fs } {
     let found: Map<str, str> = Map.new()
-    let text = try { std.sys.Fs.read_text(file)? } catch { _ => return found }
+    let text = try { std.sys.Fs.read_text(file)? } catch {
+        std.sys.IoError { .. } => return found,
+        std.Malformed { .. } => return found,
+    }
     for line in text.split("\n") {
         let tab = line.find("\t") catch { std.NotFound {} => continue }
         found.insert(line[0..tab].clone(), line[tab + 1..].clone())
@@ -175,7 +178,7 @@ priv fn load_roots(mut c: catalog.Catalog, mode: catalog.Mode)
             return
         }
     }
-    let exported = catalog.run_export(c.config.repo, c.config.bun, c.config.cache, "paths")
+    let exported = catalog.run_export(c.config, "paths")
     let .Some(roots) = exported.roots.clone() else {
         let why = if exported.set.problems.is_empty() { "no roots" } else { exported.set.problems[0].message.clone() }
         fail catalog.Failed { message: "cannot resolve the asset vault: $why" }
@@ -270,7 +273,7 @@ pub fn export(mut c: catalog.Catalog, mut pass: catalog.Pass, registry: str)
     let name = "export-$registry"
     if !pass.only.is_empty() && pass.only != name { return }
     if catalog.reuse(mut c, name, pass.mode) { return }
-    let exported = catalog.run_export(c.config.repo, c.config.bun, c.config.cache, registry)
+    let exported = catalog.run_export(c.config, registry)
     let set = exported.set.clone()
     catalog.shelve(mut set.records)
     catalog.save_set(c.config.cache, set)?

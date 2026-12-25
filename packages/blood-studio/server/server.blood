@@ -54,7 +54,7 @@ priv fn serve(args: Args) needs { std.sys.Host, std.os.Libc, http.HostLookup, st
 
 /// Serves until Ctrl+C, with its background tasks beside the request loop.
 priv fn run(port: u16, move config: catalog.Config, move app: server.App, move library: catalog.Catalog)
-    needs { std.sys.Host, std.os.Libc, std.tasks.Tasks, http.HostLookup, http.SseHub, http.Ticker, http.WorkerLane, http.PipeLane, http.Client }
+    needs { std.sys.Host, std.os.Libc, std.tasks.Tasks, http.SseHub, http.Ticker, http.WorkerLane, http.PipeLane, http.Client }
     fails { Stop }
 {
     let (listener, handle) = try {

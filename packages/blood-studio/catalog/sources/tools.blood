@@ -2,6 +2,7 @@
 /// never kept, only whether there is one.
 namespace catalog
 
+@derive(Copy)
 pub struct Commands {}
 
 impl catalog.Source for catalog.Commands {
@@ -34,6 +35,7 @@ impl catalog.Source for catalog.Commands {
 
 /// A tool declares itself under `"blood-studio": {"tools": [...]}` in its package's
 /// `package.json` (the repo's own for a repo-wide one). Whether it is running is the server's.
+@derive(Copy)
 pub struct ToolLinks {}
 
 impl catalog.Source for catalog.ToolLinks {
@@ -77,6 +79,7 @@ impl catalog.Source for catalog.ToolLinks {
     }
 }
 
+@derive(Copy)
 pub struct EnvKeys {}
 
 impl catalog.Source for catalog.EnvKeys {

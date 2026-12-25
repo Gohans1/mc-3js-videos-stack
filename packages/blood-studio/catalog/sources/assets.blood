@@ -1,6 +1,7 @@
 /// Downloaded assets: the external shelf, the shared packs, what films carry and the world parts.
 namespace catalog
 
+@derive(Copy)
 pub struct Shelf {}
 
 impl catalog.Source for catalog.Shelf {
@@ -72,6 +73,7 @@ priv fn shelf_record(id: str, v: std.json.Value, shelf: str, pictures: Map<str, 
     })
 }
 
+@derive(Copy)
 pub struct Packs {}
 
 impl catalog.Source for catalog.Packs {
@@ -99,6 +101,7 @@ impl catalog.Source for catalog.Packs {
 }
 
 /// Every source the films' asset and sound ledgers name, once, with the films that carry it.
+@derive(Copy)
 pub struct FilmAssets {}
 
 impl catalog.Source for catalog.FilmAssets {
@@ -222,6 +225,7 @@ priv fn ledger_record(name: str, row: std.json.Value, key: str, file: str) -> pr
 }
 
 /// The parts `film-worlds` splits its worlds into.
+@derive(Copy)
 pub struct WorldParts {}
 
 impl catalog.Source for catalog.WorldParts {
@@ -266,6 +270,7 @@ impl catalog.Source for catalog.WorldParts {
 }
 
 /// The Minecraft mod blocks and items a film picked out of the packs.
+@derive(Copy)
 pub struct PackPicks {}
 
 impl catalog.Source for catalog.PackPicks {

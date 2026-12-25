@@ -2,10 +2,10 @@ namespace catalog
 
 test "a star lands in the repo's own list file and unstarring takes it out" {
     provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.SystemEnv } {
-        catalog.set_favorite("repo", "boom", false, ["transition:fade"], true)?
+        catalog.set_favorite("repo", "boom", .Effects, ["transition:fade"], true)?
         assert std.sys.Fs.read_text("repo/favorites/boom.json")? ==
             "{\n \"sounds\": [],\n \"effects\": [\n  \"transition:fade\"\n ]\n}\n"
-        catalog.set_favorite("repo", "boom", false, ["transition:fade"], false)?
+        catalog.set_favorite("repo", "boom", .Effects, ["transition:fade"], false)?
         assert std.sys.Fs.read_text("repo/favorites/boom.json")? == "{\n \"sounds\": [],\n \"effects\": []\n}\n"
     }
 }
@@ -14,7 +14,7 @@ test "a favourites list that does not parse is refused and left as it was" {
     provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.SystemEnv } {
         std.sys.Fs.make_dir_all("repo/favorites")?
         std.sys.write_text("repo/favorites/boom.json", "{broken")?
-        let written = try catalog.set_favorite("repo", "boom", true, ["whoosh"], true)
+        let written = try catalog.set_favorite("repo", "boom", .Sounds, ["whoosh"], true)
         assert written.is_err()
         assert std.sys.Fs.read_text("repo/favorites/boom.json")? == "{broken"
         assert !std.sys.Fs.exists("repo/favorites/boom.json.lock")?

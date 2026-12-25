@@ -33,9 +33,9 @@ test "tailscale routes to a loopback root become URLs by local port" {
 }
 
 test "the tailnet name is this machine without the trailing dot" {
-    assert tailnet_name(r#"{"Peer":{},"Self":{"DNSName":"PC.tail1.ts.net."}}"#) == "pc.tail1.ts.net"
-    assert tailnet_name(r#"{"BackendState":"NeedsLogin"}"#) == ""
-    assert tailnet_name("") == ""
+    assert tailnet_name(r#"{"Peer":{},"Self":{"DNSName":"PC.tail1.ts.net."}}"#) == .Some("pc.tail1.ts.net")
+    assert tailnet_name(r#"{"BackendState":"NeedsLogin"}"#) == .None
+    assert tailnet_name("") == .None
 }
 
 test "a studio answer counts only for its own port and a film of this repo" {

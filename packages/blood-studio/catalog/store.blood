@@ -67,19 +67,19 @@ pub fn new_set(name: str) -> catalog.Snapshot { catalog.Snapshot { schema: SCHEM
 
 /// Runs one registry of `tools/export.ts`. A failed run is a set holding the reason, so the
 /// dashboard shows it instead of losing the source.
-pub fn run_export(repo: str, bun: str, cache: str, registry: str)
-    -> catalog.Export needs { std.sys.Fs, std.sys.Process }
+pub fn run_export(config: catalog.Config, registry: str) -> catalog.Export
+    needs { std.sys.Fs, std.sys.Process }
 {
     let set = catalog.new_set("export-$registry")
-    let script = "$repo/packages/blood-studio/tools/export.ts"
-    let output = "$cache/export-$registry.out"
-    let cmd = std.sys.command(bun)
+    let script = "${config.repo}/packages/blood-studio/tools/export.ts"
+    let output = "${config.cache}/export-$registry.out"
+    let cmd = std.sys.command(config.bun)
     for a in [script.clone(), registry.clone(), output.clone()] { std.sys.arg(mut cmd, a) }
-    cmd.cwd = repo.clone()
+    cmd.cwd = config.repo.clone()
     std.sys.timeout(mut cmd, EXPORT_TIMEOUT_NS)
     let failure = ""
     try {
-        std.sys.Fs.make_dir_all(cache)?
+        std.sys.Fs.make_dir_all(config.cache)?
         let _ = std.sys.Process.run(cmd)?
         let exported = std.json.decode<Exported>(std.sys.Fs.read_text(output)?)?
         std.sys.Fs.remove(output)?

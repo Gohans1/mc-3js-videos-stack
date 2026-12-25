@@ -172,7 +172,7 @@ priv fn rounded(number: f64) -> str {
 
 /// A fact in a person's words: what it measures, with its unit.
 priv fn spoken(fact: protocol.Fact) -> protocol.Fact {
-    let amount: Option<f64> = try { .Some(std.num.parse_f64(fact.value)?) } catch { _ => .None }
+    let amount: Option<f64> = try { .Some(std.num.parse_f64(fact.value)?) } catch { std.Malformed { .. } => .None }
     match fact.key {
         "MB" => protocol.Fact { key: "Size on disk", value: if amount is .Some(n) { "${rounded(n)} MB" } else { fact.value.clone() } }
         "seconds" => protocol.Fact { key: "Length", value: if amount is .Some(n) { "${rounded(n)} s" } else { fact.value.clone() } }

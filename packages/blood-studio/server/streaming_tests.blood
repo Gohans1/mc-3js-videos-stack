@@ -21,7 +21,10 @@ priv fn download(url: str, handle: http.ServerHandle) -> u64 needs { http.Client
         total_ms: 60_000
         idle_ms: 10_000
     })
-    let length: u64 = try { http.ClientResponse.text(http.Client.execute(request)?)?.len() } catch { _ => 0 }
+    let length: u64 = try { http.ClientResponse.text(http.Client.execute(request)?)?.len() } catch {
+        http.ClientError.Request { .. } => 0,
+        http.ClientError.Response { .. } => 0,
+    }
     handle.shutdown()
     length
 }
@@ -46,8 +49,10 @@ test "a file longer than the server's send queue arrives whole" {
                 let client = fork {
                     provide { std.sys.Env.Snapshot, http.DnsLookup, http.ClientFetch(loopback) } { download(url, handle) }
                 }
-                listener.run() catch { _ => {} }
-                client.join_ok()
+                let served = try listener.run()
+                let length = client.join_ok()
+                assert served.is_ok()
+                length
             }
         }
         assert received == text.len()

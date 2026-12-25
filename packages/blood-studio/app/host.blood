@@ -29,8 +29,8 @@ pub fn close_surface(handle: u64) -> bool {
 pub fn push_inbox(handle: u64, data: [u8]) -> bool {
     let .Some(s) = std.hot.try_box_take<State>(handle) else { return false }
     defer { std.hot.box_put<State>(handle, move s) }
-    let text = std.bytes.to_str(data) catch { _ => return false }
-    let inbound = std.json.decode<app.Inbound>(text) catch { _ => return false }
+    let text = std.bytes.to_str(data) catch { std.Malformed { .. } => return false }
+    let inbound = std.json.decode<app.Inbound>(text) catch { std.json.Bad { .. } => return false }
     app.receive(mut s.model, move inbound)
     s.surface.win.invalidate()
     true

@@ -249,7 +249,7 @@ pub fn Catalog.mark(mut c: catalog.Catalog, change: protocol.MarkChange) -> prot
                 if other.group == record.group && other.uid != record.uid { uids.push(catalog.star_id(other).to_owned()) }
             }
         }
-        catalog.set_favorite(c.config.repo, change.list, record.sound, uids, on)?
+        catalog.set_favorite(c.config.repo, change.list, if record.sound { .Sounds } else { .Effects }, uids, on)?
     }
     if change.note.is_some() || change.role.is_some() || change.tags.is_some() {
         catalog.set_note(c.config.repo, change)?

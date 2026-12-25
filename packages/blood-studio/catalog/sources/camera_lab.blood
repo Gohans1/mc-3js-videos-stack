@@ -12,6 +12,7 @@ pub fn by_stem(paths: Vec<str>, folder: str) -> Map<str, str> {
     out
 }
 
+@derive(Copy)
 pub struct Cameras {}
 
 impl catalog.Source for catalog.Cameras {
@@ -49,6 +50,7 @@ impl catalog.Source for catalog.Cameras {
     }
 }
 
+@derive(Copy)
 pub struct Dances {}
 
 impl catalog.Source for catalog.Dances {
@@ -109,6 +111,7 @@ impl catalog.Source for catalog.Dances {
 
 /// The lab's prop gallery. Its ids are the `find` ids of the same film-props, so these records
 /// add thumbnails to the ones the props export names.
+@derive(Copy)
 pub struct LabAssets {}
 
 impl catalog.Source for catalog.LabAssets {

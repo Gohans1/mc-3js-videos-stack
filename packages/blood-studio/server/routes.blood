@@ -44,7 +44,7 @@ pub struct App {
     pub sending: Map<u64, server.Sending> = Map.new()
 }
 
-@derive(std.Json)
+@derive(Copy, std.Json)
 priv struct Hello {
     version: u64
 }
@@ -160,7 +160,7 @@ pub layer Dashboard(
     fn on_send(_meta: http.RequestMeta, mut head: http.ResponseHead) {
         for i in 0..SECURITY_HEADERS.len() {
             let (name, value) = SECURITY_HEADERS[i]
-            if head.header(name).is_none() { head.headers.set(name, value) catch { _ => {} } }
+            if head.header(name).is_none() && (try head.headers.set(name, value)).is_err() { head.status = 500 }
         }
     }
 

@@ -35,8 +35,8 @@ pub fn catalog_query(pairs: [(str, str)]) -> protocol.Query {
             "role" => query.role = move value
             "fav" => query.fav = value == "1" || value == "true"
             "noted" => query.noted = value == "1" || value == "true"
-            "offset" => query.offset = std.num.parse_u64(value) catch { _ => 0 }
-            "limit" => query.limit = std.num.min(std.num.parse_u64(value) catch { _ => query.limit }, PAGE_LIMIT)
+            "offset" => query.offset = std.num.parse_u64(value) catch { std.Malformed { .. } => 0, std.Overflow { .. } => 0 }
+            "limit" => query.limit = std.num.min(std.num.parse_u64(value) catch { std.Malformed { .. } => query.limit, std.Overflow { .. } => query.limit }, PAGE_LIMIT)
             _ => {}
         }
     }
@@ -62,9 +62,8 @@ priv fn json_response(req: http.Request, body: str) -> http.Response {
 }
 
 priv fn query_pairs_of(req: http.Request) -> Option<Vec<(str, str)>> {
-    let raw = std.bytes.to_str(req.query()) catch { _ => return .None }
-    let pairs = http.parse_query_pairs(raw) catch { _ => return .None }
-    .Some(pairs)
+    let raw = std.bytes.to_str(req.query()) catch { std.Malformed { .. } => return .None }
+    (try http.parse_query_pairs(raw)).ok()
 }
 
 priv fn param_of(pairs: [(str, str)], key: str) -> str {
@@ -96,7 +95,7 @@ pub fn index_response(mut app: server.App, library: catalog.Catalog, req: http.R
 /// `GET /api/items?path=&kind=&q=&fav=&offset=&limit=`.
 pub fn items_response(library: catalog.Catalog, req: http.Request) -> http.Response {
     let .Some(pairs) = query_pairs_of(req) else { return error_response(400, "the query string is not valid") }
-    let raw = std.bytes.to_str(req.query()) catch { _ => return error_response(400, "the query string is not UTF-8") }
+    let raw = std.bytes.to_str(req.query()) catch { std.Malformed { .. } => return error_response(400, "the query string is not UTF-8") }
     let etag = server.etag_of(std.bytes.of_str("${library.version()} $raw"))
     if req.header("if-none-match") == .Some(etag.clone()) {
         return http.Response.empty(304).with_header("etag", etag)
@@ -152,9 +151,9 @@ pub fn record_file(library: catalog.Catalog, req: http.Request, only_part: str) 
 pub fn mark_response(mut library: catalog.Catalog, req: http.Request) -> http.Response
     needs { std.sys.Fs, std.sys.Env, std.sys.Clock, http.SseHub }
 {
-    let text = std.bytes.to_str(req.body_bytes()) catch { _ => return error_response(400, "the body is not UTF-8") }
+    let text = std.bytes.to_str(req.body_bytes()) catch { std.Malformed { .. } => return error_response(400, "the body is not UTF-8") }
     let change = std.json.decode<protocol.MarkChange>(text) catch {
-        _ => return error_response(422, "the body is not a mark change")
+        std.json.Bad { .. } => return error_response(422, "the body is not a mark change")
     }
     if library.get(change.uid).is_none() { return error_response(404, "no such item") }
     try {
@@ -183,8 +182,8 @@ pub fn studios_response(mut board: server.Board, asks: std.sync.Sink<server.Stud
 pub fn studio_action_response(mut board: server.Board, asks: std.sync.Sink<server.StudioAsk>, req: http.Request, start: bool) -> http.Response
     needs { http.SseHub }
 {
-    let text = std.bytes.to_str(req.body_bytes()) catch { _ => return error_response(400, "the body is not UTF-8") }
-    let body = std.json.decode<StudioBody>(text) catch { _ => return error_response(422, "the body is not {\"film\": name}") }
+    let text = std.bytes.to_str(req.body_bytes()) catch { std.Malformed { .. } => return error_response(400, "the body is not UTF-8") }
+    let body = std.json.decode<StudioBody>(text) catch { std.json.Bad { .. } => return error_response(422, "the body is not {\"film\": name}") }
     if !board.seen.films.contains(body.film) { return error_response(404, "no such film") }
     let .Some(ask) = server.Board.ask(mut board, body.film, start) else { return http.Response.status(204) }
     if asks.try_send(move ask).is_err() { return error_response(503, "the server is stopping") }

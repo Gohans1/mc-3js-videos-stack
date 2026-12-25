@@ -28,8 +28,8 @@ pub fn etag_of(bytes: [u8]) -> str {
     let digest = std.hash.blake3(bytes)
     let tag = "\""
     for i in 0..8 {
-        tag.push_byte(std.enc.hex_digit_lower((digest[i] >> 4).to_u64()))
-        tag.push_byte(std.enc.hex_digit_lower((digest[i] & 15).to_u64()))
+        tag.push_byte(std.enc.hex_digit_lower((digest[i] >> 4).to_u64()) & 127)
+        tag.push_byte(std.enc.hex_digit_lower((digest[i] & 15).to_u64()) & 127)
     }
     tag.push("\"")
     tag

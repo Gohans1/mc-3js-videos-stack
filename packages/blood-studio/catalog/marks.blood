@@ -17,6 +17,10 @@ pub struct Note {
     pub at: str = ""
 }
 
+/// Which half of a favourites list an item belongs to.
+@derive(Copy)
+pub enum Half { Sounds, Effects }
+
 pub struct List {
     pub name: str
     pub sounds: Set<str>
@@ -217,7 +221,7 @@ priv fn lock(file: str) -> str needs { std.sys.Fs, std.sys.Clock } fails { catal
 
 priv fn unlock(path: str) needs { std.sys.Fs } {
     // A lock that stays behind goes stale after ten seconds.
-    let _ = try std.sys.Fs.remove(path)
+    std.sys.Fs.remove(path) ?? ()
 }
 
 /// Atomic replace, retried because Windows refuses it while a reader holds the old file open.
@@ -237,7 +241,7 @@ priv fn replace_file(file: str, text: str) needs { std.sys.Fs, std.sys.Clock } f
 }
 
 /// Adds or removes `uids` in one bucket of one list.
-pub fn set_favorite(repo: str, list: str, sound: bool, uids: Vec<str>, on: bool)
+pub fn set_favorite(repo: str, list: str, half: catalog.Half, uids: Vec<str>, on: bool)
     needs { std.sys.Fs, std.sys.Env, std.sys.Clock } fails { catalog.Failed }
 {
     if !catalog.list_name_ok(list) {
@@ -253,12 +257,12 @@ pub fn set_favorite(repo: str, list: str, sound: bool, uids: Vec<str>, on: bool)
     let drop: Set<str> = Set.new()
     for i in 0..uids.len() { let _ = drop.insert(uids[i].clone()) }
     let next: Vec<str> = []
-    let bucket = if sound { stars.sounds.clone() } else { stars.effects.clone() }
+    let bucket = match half { .Sounds => stars.sounds.clone(), .Effects => stars.effects.clone() }
     for i in 0..bucket.len() {
         if !drop.contains(bucket[i]) { next.push(bucket[i].clone()) }
     }
     if on { for i in 0..uids.len() { next.push(uids[i].clone()) } }
-    if sound { stars.sounds = move next } else { stars.effects = move next }
+    match half { .Sounds => stars.sounds = move next, .Effects => stars.effects = move next }
     catalog.replace_file(file, catalog.stars_json(stars))?
 }
 
