@@ -51,7 +51,7 @@ priv fn make(item: std.json.Value, library: str, sounds: str, sources: std.json.
     let sound = openfilm.sound_of(item)?
     let raw = openfilm.safe_path(library, openfilm.text(item, "id"))?
     let file = js.path.resolve(sounds, sound.path())
-    if sources.get(sound.name) is .Ok(old) { if openfilm.text(old, "source") != "openfilm" { fail openfilm.Broken { why: "Audio name collision: ${sound.name}" } } }
+    if openfilm.member(sources, sound.name) is .Some(old) { if openfilm.text(old, "source") != "openfilm" { fail openfilm.Broken { why: "Audio name collision: ${sound.name}" } } }
     if !openfilm.is_there(raw) { fail openfilm.Broken { why: "Missing source $raw" } }
     let converted = false
     let info = header(file)

@@ -143,7 +143,7 @@ pub fn check(home: str, sounds: str) -> Report
         let list = "${openfilm.text(item, "id")}/files.json"
         expected.insert(list.clone())
         if !p.need(openfilm.safe_path(library, list)?) { continue }
-        for part in emoji_parts([item], library)? { expected.insert(part.clone()); let _ = p.need(openfilm.safe_path(library, part)?) }
+        for part in emoji_parts([item.clone()], library)? { expected.insert(part.clone()); let _ = p.need(openfilm.safe_path(library, part)?) }
     }
     for item in items {
         let named = [openfilm.text(item, "cover"), openfilm.text(item, "music"), if openfilm.text(item, "kind") == "group" { "examples/${openfilm.text(item, "id")}.mp4" } else { "" }]

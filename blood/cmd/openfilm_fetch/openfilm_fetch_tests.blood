@@ -63,7 +63,7 @@ test "a sound becomes 48 kHz PCM below -1 dBFS, and one made too loud is repaire
         put("$sounds\\SOURCES.json", "{\"existing\":{\"title\":\"Keep me\"}}")?
         std.sys.Fs.make_dir_all(js.path.parent(input))?
         ffmpeg(["-f", "lavfi", "-i", "aevalsrc=sgn(sin(2*PI*1234*t)):s=22050:d=0.15", input.clone()])?
-        convert(library, [item], sounds, FAR)?
+        convert(library, [item.clone()], sounds, FAR)?
         let file = "$sounds\\sfx\\transitions\\of-sfx-clean-whoosh-123abc.wav"
         let .Some(info) = wav.info(file)? else { assert false; return }
         assert is_vault_wav(info)
@@ -114,7 +114,7 @@ test "every downloaded file needs its own checksum, and a changed one is found" 
         let rows: Vec<str> = []
         for path in ["$id/files.json", "$id/files/emoji.html", "$id/saved.json"] {
             let .Some((bytes, sha256)) = sha_of(openfilm.safe_path(library, path)?) else { assert false; return }
-            rows.push(std.json.encode(Kept { path, bytes, sha256 }))
+            rows.push(std.json.encode(Kept { path: path.clone(), bytes, sha256 }))
         }
         let checkpoint = "$home\\fetch.jsonl"
         let all = std.text.join(rows, "\n")

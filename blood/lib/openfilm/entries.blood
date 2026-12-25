@@ -17,7 +17,10 @@ priv fn music_category(group: str) -> Option<str> {
 }
 
 /// The name without its last ending.
-priv fn stem(name: str) -> str { if name.rfind(".") is .Some(at) { if at + 1 < name.len() { name[..at].clone() } else { name.clone() } } else { name.clone() } }
+priv fn stem(name: str) -> str {
+    let at = name.rfind(".") ?? name.len()
+    if at + 1 < name.len() { name[..at].clone() } else { name.clone() }
+}
 
 /// What an item is for, in its own words.
 priv fn about(item: std.json.Value) -> str {
@@ -72,7 +75,7 @@ pub fn sound_of(item: std.json.Value) -> Sound fails { Broken } {
     put(mut o, "upstreamId", id)
     put(mut o, "upstreamCommit", PIN)
     for key in ["bpm", "energy"] { if is_truthy(js.json.get(item, key)) { o.push(key, js.json.get(item, key)) } }
-    if item.get("loop") is .Ok(repeats) { o.push("loop", repeats) }
+    if member(item, "loop") is .Some(repeats) { o.push("loop", repeats) }
     Sound { name, kind, category, row: o.finish() }
 }
 
@@ -86,12 +89,12 @@ pub fn asset_entry(item: std.json.Value, file: str) -> std.json.Value {
     put(mut data, "upstreamCommit", PIN)
     put(mut data, "license", if is_emoji(item) { "MIT (Fluent Emoji)" } else { "CC0 1.0" })
     put(mut data, "url", licence_url())
-    if item.get("group") is .Ok(group) { data.push("group", group) }
+    if member(item, "group") is .Some(group) { data.push("group", group) }
     data.push("definition", item)
     let o = std.json.object()
     put(mut o, "kind", "asset")
     put(mut o, "id", "of-${id.replace("/", "-").replace(".", "-")}")
-    if item.get("cat") is .Ok(cat) { o.push("cat", cat) }
+    if member(item, "cat") is .Some(cat) { o.push("cat", cat) }
     put(mut o, "title", text(js.json.get(item, "name"), "en"))
     put(mut o, "about", about(item))
     put(mut o, "src", "openfilm")
@@ -103,7 +106,7 @@ pub fn asset_entry(item: std.json.Value, file: str) -> std.json.Value {
 /// Where an item's editable source is: its page, or the definition `write_assets` leaves.
 priv fn source_of(item: std.json.Value, root: str) -> str fails { Broken } {
     let id = text(item, "id")
-    if text(item, "kind") == "page" { safe_path(root, "$id/files/${text(item, "src")}") } else { safe_path(root, "_definitions/$id.json") }
+    if text(item, "kind") == "page" { safe_path(root, "$id/files/${text(item, "src")}")? } else { safe_path(root, "_definitions/$id.json")? }
 }
 
 priv fn pretty<T: std.Json>(v: T) -> str fails { Broken } {
@@ -175,8 +178,8 @@ test "a sound keeps its credits and lands in our categories" {
     assert s.path() == "sfx/clicks/of-sfx-door.slam.wav"
     assert text(s.row, "for") == "a door; ui; wood"
     assert text(s.row, "origin") == "unknown"
-    assert s.row.get("bpm") is .Err(_)
-    assert s.row.get("loop") is .Ok(_)
+    assert member(s.row, "bpm") is .None
+    assert member(s.row, "loop").is_some()
     let odd = std.json.Value.parse("{\"id\":\"audio/x.mp3\",\"cat\":\"music\",\"group\":\"ui\",\"name\":{\"en\":\"X\"}}")?
     assert (try sound_of(odd)) is .Err(_)
 }
@@ -184,7 +187,7 @@ test "a sound keeps its credits and lands in our categories" {
 test "a definition someone edited is read back, and never overwritten" {
     provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.SystemProcess, std.sys.Random.Live } {
         let item = std.json.Value.parse("{\"id\":\"looks/warm\",\"cat\":\"filter\",\"kind\":\"look\",\"name\":{\"en\":\"Warm\"},\"durationMs\":1500}")?
-        assert write_assets([item], "C:/home/library")? == 1
+        assert write_assets([item.clone()], "C:/home/library")? == 1
         let file = "C:\\home\\library\\_definitions\\looks\\warm.json"
         std.sys.write_text(file, files.read(file)?.replace("Warm", "Warmer"))?
         let entry = read_assets("C:/home")?[0].clone()

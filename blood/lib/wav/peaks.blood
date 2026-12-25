@@ -7,8 +7,8 @@ const BLOCK: u64 = 262144
 priv fn level(b: [u8], at: u64, l: Layout) -> f64 {
     if l.bits == 16 { return (u16_at(b, at).to_i16().to_f64()).abs() / 32768.0 }
     if l.bits == 24 {
-        let raw = (b[at].to_u32() << 8u64) | (b[at + 1].to_u32() << 16u64) | (b[at + 2].to_u32() << 24u64)
-        return ((raw.to_i32() >> 8u64).to_f64()).abs() / 8388608.0
+        let raw = (b[at].to_u32() << 8u32) | (b[at + 1].to_u32() << 16u32) | (b[at + 2].to_u32() << 24u32)
+        return ((raw.to_i32() >> 8i32).to_f64()).abs() / 8388608.0
     }
     if l.tag != 3 { return (u32_at(b, at).to_i32().to_f64()).abs() / 2147483648.0 }
     let x = f32.from_bits(u32_at(b, at)).to_f64().abs()
@@ -26,7 +26,7 @@ pub fn peaks(path: str, step: f64, digits: u64) -> Option<Vec<f64>> needs { std.
     let frame = sample_bytes * l.channels.to_u64()
     let window = std.num.max(1, (l.rate.to_f64() * step + 0.5).floor().to_u64()) * frame
     let block = std.num.max(1, BLOCK / window) * window
-    let scale = 1.0
+    let scale: f64 = 1.0
     for _ in 0..digits { scale *= 10.0 }
     let out: Vec<f64> = []
     let at: u64 = 0
@@ -36,7 +36,7 @@ pub fn peaks(path: str, step: f64, digits: u64) -> Option<Vec<f64>> needs { std.
         let from: u64 = 0
         while from + frame <= b.len() {
             let end = std.num.min(b.len(), from + window)
-            let top = 0.0
+            let top: f64 = 0.0
             let i = from
             while i + sample_bytes <= end {
                 let x = level(b, i, l)

@@ -53,6 +53,9 @@ pub fn list_of(v: std.json.Value) -> Option<Vec<std.json.Value>> {
 
 pub fn text(v: std.json.Value, key: str) -> str { js.json.str(v, key) ?? "" }
 
+/// A member, whatever it is; `None` when there is none.
+pub fn member(v: std.json.Value, key: str) -> Option<std.json.Value> { (try v.get(key)).ok() }
+
 /// Text and members that are not empty.
 pub fn texts(v: std.json.Value, key: str) -> Vec<str> {
     let out: Vec<str> = []
