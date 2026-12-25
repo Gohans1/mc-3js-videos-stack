@@ -148,8 +148,9 @@ export class Stage {
 
 function disposeArea(group: THREE.Group, light: (() => void) | undefined, sets: MaterialSet[]) {
   light?.();
+  leaveGpu(group);
   group.traverse((o) => {
-    if (o instanceof THREE.Mesh) o.geometry.dispose();
+    if (o instanceof THREE.Mesh || o instanceof THREE.Points) o.geometry.dispose();
   });
   for (const s of sets) s.dispose();
   group.removeFromParent();
