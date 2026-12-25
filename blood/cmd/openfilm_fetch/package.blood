@@ -10,6 +10,6 @@ Package {
         Dep { name: "repo", source: .Path { path: "../../lib/repo" } },
         Dep { name: "vault", source: .Path { path: "../../lib/vault" } },
         Dep { name: "wav", source: .Path { path: "../../lib/wav" } },
-        Dep { name: "zip", source: .Blood },
+        Dep { name: "zip", source: .Blood, caps: [] },
     ]
 }
