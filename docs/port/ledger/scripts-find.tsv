@@ -2,8 +2,8 @@ path	disposition	state	note
 docs/port/ledger/scripts-find.tsv	data	done	
 favorites/default.json	data	done	
 scripts/asset-search.ts	blood	todo	leave out the block, item and mob kinds
-scripts/asset.mjs	blood	todo	leave out pick, blocks, items and mobs
-scripts/at.ts	blood	todo	
+scripts/asset.mjs	blood	todo	waits for the live-studio categories: assets.mjs, asset-preview-*, placed-lane.mjs, asset-recipes.mjs; leave out pick, blocks, items and mobs
+scripts/at.ts	blood	todo	waits for the live-studio categories: timing, notes, sound and contract modules, and the camera of film-stage; imported by framecheck.mjs, note.mjs and notes.mjs
 scripts/evals/find/cases/dev.tsv	data	done	
 scripts/evals/find/cases/holdout-a.tsv	data	done	
 scripts/evals/find/dual.ts	blood	todo	
@@ -30,33 +30,33 @@ scripts/evals/lessons/lessons/text.md	docs	done
 scripts/evals/lessons/lessons/voice.md	docs	done	
 scripts/evals/lessons/lessons/walk.md	docs	done	
 scripts/evals/lessons/lessons/world.md	docs	done	
-scripts/evals/lessons/run.ts	blood	todo	
+scripts/evals/lessons/run.ts	blood	todo	waits for the live-studio categories: tests lessonsFor of lessons.mjs
 scripts/evals/lessons/runs/history.jsonl	data	done	
-scripts/evals/load/cdp-helpers.ts	blood	todo	
-scripts/evals/load/compare.mjs	blood	todo	
+scripts/evals/load/cdp-helpers.ts	blood	todo	waits for the live-studio categories: the DevTools client of run.ts; the render needs the same one in Blood
+scripts/evals/load/compare.mjs	blood	todo	waits for the live-studio categories: reads the run files that run.ts writes, moves with it
 scripts/evals/load/fixture/.gitignore	data	done	
 scripts/evals/load/fixture/package.json	data	done	
 scripts/evals/load/fixture/src/edit.json	data	done	
 scripts/evals/load/fixture/src/edit.ts	ts-host	done	the edit of the load-test film, imported by its scene.ts
 scripts/evals/load/fixture/src/scene.ts	webgpu	todo	
 scripts/evals/load/frame-page.ts	webgpu	todo	leave out --objects, which places Minecraft blocks
-scripts/evals/load/frame.mjs	blood	todo	leave out --objects, which places Minecraft blocks
-scripts/evals/load/grade.mjs	blood	todo	
-scripts/evals/load/profile.ts	blood	todo	
-scripts/evals/load/run.ts	blood	todo	
-scripts/evals/semantic/known-item.json	data	done	about 300 of its cases look for Minecraft items; leave those out
-scripts/evals/semantic/scenes-pilot.json	data	todo	still holds the Minecraft cases
+scripts/evals/load/frame.mjs	blood	todo	waits for the live-studio categories: bundles a page with the film's scene and takes gpu-lock.mjs; leave out --objects, which places Minecraft blocks
+scripts/evals/load/grade.mjs	blood	todo	waits for the live-studio categories: opens a page through packages/film-stage/test/gpu.ts
+scripts/evals/load/profile.ts	blood	todo	waits for the live-studio categories: Chrome profile of run.ts, built on scripts/webview-profile.ts (scripts-ops)
+scripts/evals/load/run.ts	blood	todo	waits for the live-studio categories: starts live.mjs and shares gpu-lock.mjs, kill-process.mjs and chrome-path.mjs with the render
+scripts/evals/semantic/known-item.json	data	done	
+scripts/evals/semantic/scenes-pilot.json	data	done	
 scripts/evals/shelf/cases/dev.tsv	data	done	
 scripts/evals/shelf/cases/holdout.tsv	data	done	
-scripts/evals/shelf/run.ts	blood	todo	
+scripts/evals/shelf/run.ts	blood	todo	waits for scripts-assets: tests real-asset/ledger, meaning and shelf
 scripts/find.ts	blood	todo	leave out block, item, mob, recipe, vanilla effect, toon face and mc sound sources
-scripts/openfilm-use.mjs	blood	todo	
+scripts/openfilm-use.mjs	blood	todo	waits for the live-studio categories: openfilm-recipes.ts and the timeline writers of src/openfilm.mjs
 scripts/openfilm.mjs	blood	todo	
 scripts/openfilm/audio.mjs	blood	todo	
 scripts/openfilm/catalog.d.mts	delete	todo	types of a module that moves to Blood
 scripts/openfilm/catalog.mjs	blood	todo	
 scripts/openfilm/fetch.mjs	blood	todo	
-scripts/openfilm/native.mjs	blood	todo	
+scripts/openfilm/native.mjs	blood	todo	waits for the live-studio categories: imported by src/openfilm.mjs
 scripts/openfilm/verify.mjs	blood	todo	
 scripts/search/openfilm.ts	blood	todo	
 scripts/search/output.ts	blood	todo	leave out the Minecraft hint
