@@ -2,7 +2,7 @@
 
 The orchestrator updates this after every change. Child threads branch from `webgpu-blood` and are merged after review.
 
-Limits: 15 agents at once, all Opus 5.6 medium. RAM is the real limit; started at 6 with 3.8 GB free. Start nothing new below 3 GB free.
+Limits: 15 agents at once, all Opus 5.6 medium. RAM is the real limit: it fell to 1 GB on 2026-12-25 with 15 agents and the airport bake. Read free RAM in one step and start agents in the next, only above 4 GB. Workers run tests one package at a time.
 
 Review: two separate reviewers per category, three for blood-studio. Each seat loops, with a fresh reviewer every round, until a round reports two blockers or fewer.
 
@@ -12,10 +12,10 @@ Review: two separate reviewers per category, three for blood-studio. Each seat l
 | --- | --- | --- | --- |
 | golden | running | - | - |
 | gpu-core | running | - | - |
-| blood-core | running | - | - |
+| blood-core | done, branch t3/blood-core-workspace (d04c1123) | round 1: seat B 12 blockers (ledger can be fooled, wrong done rows, args parsing, ported tests not in ci, stale programs, guide errors); seat A 7 (file lock race and hang, orphaned children, silent errors, wrong folder, js.path, lock settings); worker fixing, then two fresh reviewers | - |
 | blood-studio | running | needs 3 reviewers, one as an ordinary user | - |
 | live-studio-spec | running | - | - |
-| issue-writer | branch t3/blood-windows-port-prep: index, guide, checker, 19 drafts; fixing round 2 | round 1: 7 and 7 blockers; round 2: seat A 4, seat B 3; round 3 needs two fresh reviewers | - |
+| issue-writer | done: 19 drafts in blood-issues/, waiting for the owner; next job: mine blood-core after its merge | passed in round 3 (seat A 1 blocker, seat B 0) | yes |
 | shader-skill | running | - | - |
 | films-survey | stopped: almost all Minecraft. Branch t3/survey-film-port-needs kept, not merged | - | - |
 | minecraft-removal | listing what to delete; deletes after the port is done | - | - |
@@ -26,10 +26,10 @@ The owner listed 25 entries to study. Each gets a file in `reference-repos/`; ma
 
 | Survey | Repositories | State |
 | --- | --- | --- |
-| refs-water-sky | Zicore/swash, karanganesan/ocean-live, apekshik/anywater, lovisdotio/cloud-lab, Michalogene/cloud-atlas, maxliebscher WateryJS and AllWeatherJS | running |
+| refs-water-sky | Zicore/swash, karanganesan/ocean-live, apekshik/anywater, lovisdotio/cloud-lab, Michalogene/cloud-atlas, maxliebscher WateryJS and AllWeatherJS | survey done on t3/survey-water-sky-references (491b86e7), eight categories proposed, 31 upstream.json entries; keep both sides of upstream.json when merging with refs-tools; round 1: seat B 5 blockers, seat A running |
 | refs-nature-vfx | SamG-Coder/ProcThreeTree, the other maxliebscher repositories, 00vchannel/00GameDevs-VFX-Library, kevintngo/vfx-forge, sdf-worlds | running |
 | refs-engines | dimforge/rapier, voyager-so/physika, ycwdjb599-hub/ThreadFit, IanCadle/Gelatin, Simon8425/Bacuch-1565, meshy-dev/ThreeRT | running |
-| refs-tools | MengTo/Skills, Jakubantalik/transitions.dev, DeepanshuMishraa/sheet, azakhary/humanoit, Bndrwe/bob, NVlabs/nanolize, Baku, gokayfem/shader-skills, gokayfem/glsl-studies | running |
+| refs-tools | MengTo/Skills, Jakubantalik/transitions.dev, DeepanshuMishraa/sheet, azakhary/humanoit, Bndrwe/bob, NVlabs/nanolize, Baku, gokayfem/shader-skills, gokayfem/glsl-studies | survey done on t3/research-3d-ai-tools (5f520d6e), six categories proposed; round 1: 6 and 6 blockers, fixed in e5d8741d; round 2: seat A 3 blockers, seat B 1 (seat finished); worker fixing, then a fresh seat A |
 
 jasonkneen/sdf-worlds returns 404. The top of the list is confirmed; the bottom of the screenshots shows "Load more", so there may be a few more.
 
@@ -43,6 +43,12 @@ jasonkneen/sdf-worlds returns 404. The top of the list is confirmed; the bottom 
 ## Scope change 2026-12-25: no Minecraft
 
 The owner dropped Minecraft; see the charter. 61 of the 68 surveyed film entries import a Minecraft package, so films-survey was stopped. No film project is ported, `airport-world` included: the port covers what this repository tracks and nothing else. Package work from other branches arrives only through `origin/master`. The owner also dropped Jeff's film project: nothing from `jeff/main` or its films is ported or merged. Its branch and files stay untouched.
+
+## Decisions after blood-core
+
+- Clip catalogue: scripts that measure clips on the Minecraft player go with Minecraft. The `clip-catalog` category must still be able to measure new clips, on a realistic body from `real-actor`.
+- Blood Studio's packages (`app`, `server`, `cli`, `desktop`, `catalog`, `protocol`) get a `studio_` prefix once the polish is merged, because names are unique across the workspace.
+- `mc blood verify` stays red until Blood Studio's 76 lint findings are fixed by its own category.
 
 ## Open points
 
