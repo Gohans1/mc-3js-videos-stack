@@ -1,0 +1,184 @@
+/// `mc skills [list | get <name> | path [name]]`.
+namespace skills
+
+const HELP: str = """
+    Read the guides that ship with this checkout of mc-films.
+
+    Usage: bun run skills [list | get <name> | path [name]] [options]
+
+    Start here:
+      bun run skills get core              Read the workflow, clocks, and command costs
+      bun run skills get core --ref sound  Load the sound workflow and checks
+
+    Commands:
+      list                                List available guides and repo agent skills (also the default)
+      get <name>                          Print one guide
+      path [name]                         Print the guide or repo skill directory as an absolute path
+                                          Omit the name for the skill-data directory
+
+    Options:
+      --ref <ref>                         Load one reference by path, filename, or stem. Repeat for more
+      --full                              Load the guide and all references. Use with get and omit --ref
+      --json                              Return structured output
+
+    Run bun run <command> --help for command flags.
+    """
+
+const LINE: u64 = 110
+
+@derive(std.Json)
+priv struct Listed {
+    name: str
+    description: str
+    kind: str
+    @std.Json(omit_empty: true) path: Option<str>
+}
+
+@derive(std.Json)
+priv struct Place { path: str }
+
+@derive(std.Json)
+priv struct Page { path: str, content: str }
+
+@derive(std.Json)
+priv struct Guide { name: str, description: str, references: Vec<str>, files: Vec<Page> }
+
+priv struct Ask {
+    full: bool
+    json: bool
+    refs: Vec<str>
+    here: str
+}
+
+priv fn wrong(why: str) -> args.Halt { args.Halt { code: 2, err: "$why\n" } }
+
+priv fn envelope<T: std.Json>(data: T) -> str { "{\"success\":true,\"data\":${std.json.encode(data)}}\n" }
+
+priv fn seen_from(here: str, path: str) -> str { js.path.posix(js.path.relative(here, path)) }
+
+priv fn is_space(c: u8) -> bool { c == ' ' || (c >= '\t' && c <= '\r') }
+
+/// The first sentence of `text`, cut at a word when it is long.
+priv fn one_line(text: str) -> str {
+    let first = text.clone()
+    for i in 1..text.len() {
+        let before = text.byte(i - 1)
+        if (before == '.' || before == '!' || before == '?') && is_space(text.byte(i)) {
+            first = text[..i].clone()
+            break
+        }
+    }
+    if js.text.length(first) <= LINE { return first }
+    let cut = js.text.take(first, LINE - 3)
+    let space = cut.rfind(" ") ?? 0
+    let kept = if js.text.length(cut[..space]) > LINE / 2 { cut[..space].clone() } else { cut }
+    "${kept.trim_end()}..."
+}
+
+priv fn list(shelf: Shelf, json: bool) -> str needs { std.sys.Fs } fails { args.Halt } {
+    let rows: Vec<Listed> = []
+    for name in shelf.guides {
+        let guide = about(shelf.data, name)?
+        if !guide.hidden { rows.push(Listed { name: name.clone(), description: guide.description, kind: "guide", path: .None }) }
+    }
+    for name in shelf.agent_skills {
+        let skill = about(shelf.agent, name)?
+        if skill.hidden { continue }
+        rows.push(Listed { name: name.clone(), description: skill.description, kind: "skill", path: .Some(js.path.resolve(shelf.agent, name)) })
+    }
+    if json { return envelope(rows) }
+    let out = ""
+    let width: u64 = 12
+    let skills = false
+    for row in rows {
+        if row.path is .None { out.push("${js.text.pad_end(row.name, 12)}${row.description}\n"); continue }
+        width = std.num.max(width, js.text.length(row.name) + 2)
+        skills = true
+    }
+    if skills { out.push("\nRepo agent skills (open SKILL.md directly or run bun run skills path <name>):\n") }
+    for row in rows { if row.path is .Some(_) { out.push("  ${js.text.pad_end(row.name, width)}${one_line(row.description)}\n") } }
+    out.push("next: bun run skills get core  (or --ref <topic>, --full, path <skill>)\n")
+    out
+}
+
+priv fn folder(shelf: Shelf, name: Option<str>) -> str fails { args.Halt } {
+    let .Some(asked) = name else { return shelf.data.clone() }
+    if shelf.guides.contains(asked) { return js.path.resolve(shelf.data, asked) }
+    if shelf.agent_skills.contains(asked) { return js.path.resolve(shelf.agent, asked) }
+    fail wrong("no guide or agent skill $asked; bun run skills lists guides and repo skills")
+}
+
+priv fn get(shelf: Shelf, name: Option<str>, ask: Ask) -> str needs { std.sys.Fs } fails { args.Halt } {
+    let .Some(asked) = name else {
+        fail wrong("which guide? bun run skills get ${shelf.guides.get_cloned(0) ?? "core"} (the list: bun run skills)")
+    }
+    if !shelf.guides.contains(asked) {
+        let own = js.path.resolve(shelf.agent, "$asked/SKILL.md")
+        if !is_there(own) { fail wrong("no guide $asked; the guides: ${std.text.join(shelf.guides, ", ")}") }
+        fail wrong("$asked is an agent skill of its own, not an mc-films guide: open ${seen_from(ask.here, own)}; its directory: bun run skills path $asked")
+    }
+    let all = references(shelf.data, asked)?
+    let chosen: Vec<str> = []
+    for want in ask.refs {
+        let path = pick(shelf, asked, all, want, ask.here)?
+        if !chosen.contains(path) { chosen.push(path) }
+    }
+    if ask.refs.is_empty() {
+        chosen.push("SKILL.md")
+        if ask.full { for path in all { chosen.push(path.clone()) } }
+    }
+    let files: Vec<Page> = []
+    for path in chosen { files.push(Page { path: path.clone(), content: read(js.path.resolve(shelf.data, "$asked/$path"))? }) }
+    if ask.json {
+        return envelope(Guide { name: asked.clone(), description: about(shelf.data, asked)?.description, references: all, files })
+    }
+    let out = ""
+    for file in files {
+        if files.len() > 1 { out.push("--- ${file.path} ---\n\n") }
+        out.push("${file.content.trim_end()}\n\n")
+    }
+    out
+}
+
+/// A word that is there and not empty.
+priv fn word(words: Vec<str>, i: u64) -> Option<str> {
+    let found = words.get_cloned(i) ?? ""
+    if found.is_empty() { .None } else { .Some(found) }
+}
+
+/// What the command prints; `here` is the folder relative paths in messages start from.
+priv fn answer(argv: Vec<str>, here: str) -> str needs { std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    let given = args.read(args.Rules { help: HELP, options: ["--ref NAME", "--full", "--json"], words: .Some(2) }, argv)?
+    let words = given.words
+    let ask = Ask { full: given.has("--full"), json: given.has("--json"), refs: given.values("--ref"), here: here.clone() }
+    let root = try { repo.root()? } catch { repo.Missing { tried } => fail wrong(repo.Missing { tried: tried.clone() }.text()) }
+    let shelf = shelf(root)?
+    let verb = word(words, 0) ?? "list"
+    let name = word(words, 1)
+    let picks = !ask.refs.is_empty() || ask.full
+    if verb == "list" {
+        if name.is_some() { fail wrong("list takes no guide name: bun run skills list; to read one: bun run skills get core") }
+        if picks { fail wrong("--ref and --full go with get: bun run skills get core --ref sound") }
+        return list(shelf, ask.json)?
+    }
+    if !ask.refs.is_empty() && ask.full {
+        fail wrong("choose --ref for selected references, or --full for the guide and all references; not both")
+    }
+    if verb == "path" {
+        if picks { fail wrong("--ref and --full go with get, not path") }
+        let dir = folder(shelf, name)?
+        return if ask.json { envelope(Place { path: dir }) } else { "$dir\n" }
+    }
+    if verb != "get" { fail wrong("no $verb: bun run skills (the list) or bun run skills get <guide>") }
+    get(shelf, name, ask)?
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    try {
+        std.sys.Stdio.write_out(answer(std.os.args(), std.sys.Fs.resolve(".")?)?)?
+        0
+    } catch {
+        args.Halt { code, out, err } => args.halted(code, out, err),
+        std.sys.IoError { kind, path } => args.io_failed(kind, path),
+    }
+}

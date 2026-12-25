@@ -1,0 +1,678 @@
+path	disposition	state	note
+.claude/hooks/cli-guard.ts	blood	todo	
+.claude/hooks/detached-render.ts	blood	todo	
+.claude/settings.json	data	todo	starts cli-guard.ts with bun; it becomes a Blood program
+.claude/skills/aistudio-tts/SKILL.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/aistudio-tts/references/ui-changes.md	docs	done	
+.claude/skills/aistudio-tts/references/voice-casting-and-direction.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/aistudio-tts/references/zack-d-films/README.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/aistudio-tts/references/zack-d-films/comp-takes.py	blood	todo	
+.claude/skills/aistudio-tts/references/zack-d-films/eval-report.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/aistudio-tts/references/zack-d-films/post-process.py	blood	todo	
+.claude/skills/aistudio-tts/references/zack-d-films/templates/rasalgethi-balanced.json	data	done	
+.claude/skills/aistudio-tts/references/zack-d-films/templates/rasalgethi-batch-manifest.json	data	done	
+.claude/skills/aistudio-tts/references/zack-d-films/templates/rasalgethi-batch-multiblock.json	data	done	
+.claude/skills/aistudio-tts/references/zack-d-films/templates/rasalgethi-multiblock.json	data	done	
+.claude/skills/aistudio-tts/references/zack-d-films/templates/voice-design-paid-optional.md	docs	done	
+.claude/skills/aistudio-tts/references/zack-d-films/templates/zeno-multiblock.json	data	done	
+.claude/skills/aistudio-tts/references/zack-d-films/templates/zeno-primary.json	data	done	
+.claude/skills/aistudio-tts/references/zack-d-films/test_comp_takes.py	blood	todo	
+.claude/skills/aistudio-tts/references/zack-d-films/test_post_process.py	blood	todo	
+.claude/skills/aistudio-tts/scripts/audio.test.ts	blood	todo	
+.claude/skills/aistudio-tts/scripts/audio.ts	blood	todo	
+.claude/skills/aistudio-tts/scripts/cli.ts	blood	todo	
+.claude/skills/aistudio-tts/scripts/editor.ts	blood	todo	
+.claude/skills/aistudio-tts/scripts/gemini-api.test.ts	blood	todo	
+.claude/skills/aistudio-tts/scripts/gemini-api.ts	blood	todo	
+.claude/skills/aistudio-tts/scripts/input.test.ts	blood	todo	
+.claude/skills/aistudio-tts/scripts/input.ts	blood	todo	
+.claude/skills/aistudio-tts/scripts/page-map.ts	blood	todo	
+.claude/skills/aistudio-tts/scripts/ui.ts	blood	todo	
+.claude/skills/aistudio-tts/scripts/voices.ts	blood	todo	
+.claude/skills/aistudio/SKILL.md	docs	done	
+.claude/skills/aistudio/assets/doctor-2s.mp4	data	done	
+.claude/skills/aistudio/references/development.md	docs	todo	names script files that become Blood commands
+.claude/skills/aistudio/references/ui-changes.md	docs	done	
+.claude/skills/aistudio/scripts/ask.ts	blood	todo	
+.claude/skills/aistudio/scripts/lib.test.ts	blood	todo	
+.claude/skills/aistudio/scripts/lib.ts	blood	todo	
+.claude/skills/aistudio/scripts/page-map.ts	blood	todo	
+.claude/skills/aistudio/scripts/studio.ts	blood	todo	
+.claude/skills/aistudio/scripts/win32.ts	blood	todo	
+.claude/skills/analyze-ref-video/SKILL.md	docs	done	
+.claude/skills/analyze-ref-video/references/eval-baseline.json	data	done	
+.claude/skills/analyze-ref-video/references/eval-guide.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/analyze-ref-video/references/prompt-design.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/analyze-ref-video/scripts/score-breakdown.test.ts	blood	todo	
+.claude/skills/analyze-ref-video/scripts/score-breakdown.ts	blood	todo	
+.claude/skills/analyze-ref-video/system/analyze-ref-video.md	docs	done	
+.claude/skills/baku-handoff/SKILL.md	docs	done	
+.claude/skills/baku/LICENSE	data	done	
+.claude/skills/baku/SKILL.md	docs	done	
+.claude/skills/baku/references/animation.md	docs	done	
+.claude/skills/baku/references/js.md	docs	done	
+.claude/skills/baku/references/scene.md	docs	done	
+.claude/skills/blood/LICENSE	data	done	
+.claude/skills/blood/SKILL.md	docs	done	
+.claude/skills/blood/examples/byte_keys.blood	blood	done	
+.claude/skills/blood/examples/bytes.blood	blood	done	
+.claude/skills/blood/examples/cli/main.blood	blood	done	
+.claude/skills/blood/examples/concurrency.blood	blood	done	
+.claude/skills/blood/examples/defer.blood	blood	done	
+.claude/skills/blood/examples/filter.blood	blood	done	
+.claude/skills/blood/examples/hello.blood	blood	done	
+.claude/skills/blood/examples/idioms.blood	blood	done	
+.claude/skills/blood/examples/ints.blood	blood	done	
+.claude/skills/blood/examples/io.blood	blood	done	
+.claude/skills/blood/examples/kqueue_server.blood	blood	done	
+.claude/skills/blood/examples/memfs.blood	blood	done	
+.claude/skills/blood/examples/par_bytes_tests.blood	blood	done	
+.claude/skills/blood/examples/smoke.blood	blood	done	
+.claude/skills/blood/examples/top3.blood	blood	done	
+.claude/skills/blood/examples/tour.blood	blood	done	
+.claude/skills/blood/references/errors.md	docs	done	
+.claude/skills/blood/references/language.md	docs	done	
+.claude/skills/blood/references/traps.md	docs	done	
+.claude/skills/channel-dna/SKILL.md	docs	done	
+.claude/skills/channel-dna/references/architecture.md	docs	todo	names script files that become Blood commands
+.claude/skills/channel-dna/references/eval-guide.md	docs	done	
+.claude/skills/channel-dna/references/prompt-learn-design.md	docs	done	
+.claude/skills/channel-dna/scripts/aggregate.ts	blood	todo	
+.claude/skills/channel-dna/scripts/catalog-and-collect.test.ts	blood	todo	
+.claude/skills/channel-dna/scripts/catalog-metrics.ts	blood	todo	
+.claude/skills/channel-dna/scripts/channel-dna.test.ts	blood	todo	
+.claude/skills/channel-dna/scripts/cli.ts	blood	todo	
+.claude/skills/channel-dna/scripts/collect.ts	blood	todo	
+.claude/skills/channel-dna/scripts/gemini-api.ts	blood	todo	
+.claude/skills/channel-dna/scripts/key-pool.ts	blood	todo	
+.claude/skills/channel-dna/scripts/mine.ts	blood	todo	
+.claude/skills/channel-dna/scripts/render-summary.ts	blood	todo	
+.claude/skills/channel-dna/scripts/schema.ts	blood	todo	
+.claude/skills/channel-dna/scripts/shot-spine.ts	blood	todo	
+.claude/skills/channel-dna/scripts/types.ts	blood	todo	
+.claude/skills/channel-dna/system/learn-channel-video.md	docs	done	
+.claude/skills/channel-dna/system/synthesize-channel-skill.md	docs	done	
+.claude/skills/cinetic/LICENSE.txt	data	done	
+.claude/skills/cinetic/SKILL.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/cinetic/assets/critics/detail.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/cinetic/assets/critics/director.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/cinetic/assets/critics/forensics.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/cinetic/assets/critics/sound-sync.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/cinetic/assets/critics/verifier.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/cinetic/assets/directions/directions.json	data	done	
+.claude/skills/cinetic/assets/library/techniques.json	data	done	
+.claude/skills/cinetic/assets/music/shortlist.json	data	done	
+.claude/skills/cinetic/assets/three-starter/audio/kit.json	data	done	
+.claude/skills/cinetic/assets/three-starter/audio/score.json	data	done	
+.claude/skills/cinetic/assets/three-starter/public/fonts/bricolage-grotesque/OFL.txt	data	done	
+.claude/skills/cinetic/assets/three-starter/public/fonts/bricolage-grotesque/bricolage-grotesque-latin-ext-standard-normal.woff2	data	done	
+.claude/skills/cinetic/assets/three-starter/public/fonts/bricolage-grotesque/bricolage-grotesque-latin-standard-normal.woff2	data	done	
+.claude/skills/cinetic/assets/three-starter/public/fonts/dm-sans/OFL.txt	data	done	
+.claude/skills/cinetic/assets/three-starter/public/fonts/dm-sans/dm-sans-latin-ext-opsz-normal.woff2	data	done	
+.claude/skills/cinetic/assets/three-starter/public/fonts/dm-sans/dm-sans-latin-opsz-normal.woff2	data	done	
+.claude/skills/cinetic/assets/three-starter/public/fonts/fonts.json	data	done	
+.claude/skills/cinetic/assets/three-starter/public/fonts/funnel-display/OFL.txt	data	done	
+.claude/skills/cinetic/assets/three-starter/public/fonts/funnel-display/funnel-display-latin-ext-wght-normal.woff2	data	done	
+.claude/skills/cinetic/assets/three-starter/public/fonts/funnel-display/funnel-display-latin-wght-normal.woff2	data	done	
+.claude/skills/cinetic/assets/three-starter/public/fonts/funnel-sans/OFL.txt	data	done	
+.claude/skills/cinetic/assets/three-starter/public/fonts/funnel-sans/funnel-sans-latin-ext-wght-normal.woff2	data	done	
+.claude/skills/cinetic/assets/three-starter/public/fonts/funnel-sans/funnel-sans-latin-wght-normal.woff2	data	done	
+.claude/skills/cinetic/assets/three-starter/public/fonts/geist/OFL.txt	data	done	
+.claude/skills/cinetic/assets/three-starter/public/fonts/geist/geist-latin-ext-wght-normal.woff2	data	done	
+.claude/skills/cinetic/assets/three-starter/public/fonts/geist/geist-latin-wght-normal.woff2	data	done	
+.claude/skills/cinetic/assets/three-starter/public/fonts/hanken-grotesk/OFL.txt	data	done	
+.claude/skills/cinetic/assets/three-starter/public/fonts/hanken-grotesk/hanken-grotesk-latin-ext-wght-normal.woff2	data	done	
+.claude/skills/cinetic/assets/three-starter/public/fonts/hanken-grotesk/hanken-grotesk-latin-wght-normal.woff2	data	done	
+.claude/skills/cinetic/assets/three-starter/public/fonts/host-grotesk/OFL.txt	data	done	
+.claude/skills/cinetic/assets/three-starter/public/fonts/host-grotesk/host-grotesk-latin-ext-wght-normal.woff2	data	done	
+.claude/skills/cinetic/assets/three-starter/public/fonts/host-grotesk/host-grotesk-latin-wght-normal.woff2	data	done	
+.claude/skills/cinetic/assets/three-starter/public/fonts/instrument-sans/OFL.txt	data	done	
+.claude/skills/cinetic/assets/three-starter/public/fonts/instrument-sans/instrument-sans-latin-ext-standard-normal.woff2	data	done	
+.claude/skills/cinetic/assets/three-starter/public/fonts/instrument-sans/instrument-sans-latin-standard-normal.woff2	data	done	
+.claude/skills/cinetic/assets/three-starter/public/fonts/manrope/OFL.txt	data	done	
+.claude/skills/cinetic/assets/three-starter/public/fonts/manrope/manrope-latin-ext-wght-normal.woff2	data	done	
+.claude/skills/cinetic/assets/three-starter/public/fonts/manrope/manrope-latin-wght-normal.woff2	data	done	
+.claude/skills/cinetic/assets/three-starter/public/fonts/mona-sans/OFL.txt	data	done	
+.claude/skills/cinetic/assets/three-starter/public/fonts/mona-sans/mona-sans-latin-ext-standard-normal.woff2	data	done	
+.claude/skills/cinetic/assets/three-starter/public/fonts/mona-sans/mona-sans-latin-standard-normal.woff2	data	done	
+.claude/skills/cinetic/assets/three-starter/public/fonts/schibsted-grotesk/OFL.txt	data	done	
+.claude/skills/cinetic/assets/three-starter/public/fonts/schibsted-grotesk/schibsted-grotesk-latin-ext-wght-normal.woff2	data	done	
+.claude/skills/cinetic/assets/three-starter/public/fonts/schibsted-grotesk/schibsted-grotesk-latin-wght-normal.woff2	data	done	
+.claude/skills/cinetic/assets/three-starter/src/blur.ts	ts-host	todo	SHUTTER, declared, policyAt and 3 more: film code over sync.ts, timeline.ts
+.claude/skills/cinetic/assets/three-starter/src/brand/Mark.ts	ts-host	todo	MARK, Mark, placeMark and 7 more: called in the page by src/fx/three/Logo3D.ts
+.claude/skills/cinetic/assets/three-starter/src/brand/tokens.ts	ts-host	todo	C, MASK, FONT and 10 more: called in the page by src/fx/KeyLight.ts, src/lib/measure.ts and 11 more, on its document
+.claude/skills/cinetic/assets/three-starter/src/fx/Barrel.ts	ts-host	todo	BARREL, barrelRows, barrelOpen and 2 more: film code over src/lib/anim.ts, src/lib/film.ts
+.claude/skills/cinetic/assets/three-starter/src/fx/CutFx.ts	ts-host	todo	flashCutFrames, flashCutState, FlashCut and 11 more: film code over src/brand/tokens.ts, Defocus.ts, src/lib/anim.ts and 4 more
+.claude/skills/cinetic/assets/three-starter/src/fx/Defocus.ts	ts-host	todo	DIR_BLUR, dirBlurMix, Defocus and 5 more: called in the page by Seam.ts, CutFx.ts
+.claude/skills/cinetic/assets/three-starter/src/fx/Dive.ts	ts-host	todo	diveFrames, diveState, Dive and 1 more: film code over src/brand/tokens.ts, src/lib/anim.ts, src/lib/defocus.ts and 1 more
+.claude/skills/cinetic/assets/three-starter/src/fx/Exposure.ts	ts-host	todo	exposureFrames, exposureState, Exposure and 3 more: film code over src/lib/anim.ts, src/lib/film.ts
+.claude/skills/cinetic/assets/three-starter/src/fx/FloatDepth.ts	ts-host	todo	FloatCtx, useFloat, T and 1 more: called in the page by Grounds.ts
+.claude/skills/cinetic/assets/three-starter/src/fx/Fringe.ts	ts-host	todo	FRINGE, fringeState, fringeForSpeed and 3 more: film code over src/brand/tokens.ts, src/lib/anim.ts, src/lib/film.ts
+.claude/skills/cinetic/assets/three-starter/src/fx/Gradients.ts	ts-host	todo	GRADIENTS, bayer8, ign and 19 more: called in the page by Grounds.ts, Washes.ts, on its document
+.claude/skills/cinetic/assets/three-starter/src/fx/Grounds.ts	ts-host	todo	GROUND, KEY_GROUND, GROUND_KINDS and 37 more: film code over src/brand/tokens.ts, FloatDepth.ts, Gradients.ts and 8 more, on its window
+.claude/skills/cinetic/assets/three-starter/src/fx/Iris.ts	ts-host	todo	farCorner, IRIS, IRIS_CARRY and 8 more: film code over src/brand/tokens.ts, src/lib/anim.ts, src/lib/film.ts and 1 more, on its document
+.claude/skills/cinetic/assets/three-starter/src/fx/KeyLight.ts	ts-host	todo	KEY, keyLightState, keyLightFrames and 25 more: called in the page by src/sync.ts, Grounds.ts, on its window
+.claude/skills/cinetic/assets/three-starter/src/fx/MatchCut.ts	ts-host	todo	MATCH, matchCutState, matchCutPose and 2 more: film code over src/lib/film.ts, src/lib/handoff.ts
+.claude/skills/cinetic/assets/three-starter/src/fx/Orbit.ts	ts-host	todo	ORBIT, rotationDecay, rotationSpeed and 7 more: film code over src/lib/anim.ts, src/lib/film.ts
+.claude/skills/cinetic/assets/three-starter/src/fx/RackFocus.ts	ts-host	todo	rackState, RackFocus, declares: film code over src/lib/anim.ts, src/lib/defocus.ts, src/lib/film.ts
+.claude/skills/cinetic/assets/three-starter/src/fx/Rush.ts	ts-host	todo	RUSH, rushAlong, rushState and 4 more: film code over src/lib/anim.ts, src/lib/film.ts, src/lib/handoff.ts
+.claude/skills/cinetic/assets/three-starter/src/fx/Seam.ts	ts-host	todo	SEAM, seamSpan, seamState and 3 more: film code over Defocus.ts, src/lib/anim.ts, src/lib/film.ts and 1 more
+.claude/skills/cinetic/assets/three-starter/src/fx/SnapZoom.ts	ts-host	todo	snapZoomFrames, snapZoomState, defocusPulse and 2 more: film code over src/lib/anim.ts, src/lib/defocus.ts, src/lib/film.ts
+.claude/skills/cinetic/assets/three-starter/src/fx/Washes.ts	ts-host	todo	WASH, washStops, washField and 2 more: called in the page by Grounds.ts
+.claude/skills/cinetic/assets/three-starter/src/fx/depth/index.ts	ts-host	todo	film code over math.ts, shots.ts
+.claude/skills/cinetic/assets/three-starter/src/fx/depth/math.ts	ts-host	todo	add, sub, mul and 23 more: called in the page by shots.ts, index.ts
+.claude/skills/cinetic/assets/three-starter/src/fx/depth/shots.ts	ts-host	todo	SHOT, push, pull and 19 more: called in the page by index.ts, on its window
+.claude/skills/cinetic/assets/three-starter/src/fx/light/index.ts	ts-host	todo	film code over light.ts
+.claude/skills/cinetic/assets/three-starter/src/fx/light/light.ts	ts-host	todo	keyAngle, radiusOf, roundRectPath and 11 more: called in the page by index.ts, src/fx/world/worlds.ts
+.claude/skills/cinetic/assets/three-starter/src/fx/plates.ts	ts-host	todo	lab, srgbOf, normStops and 6 more: called in the page by Grounds.ts, Gradients.ts, on its document
+.claude/skills/cinetic/assets/three-starter/src/fx/three/GlassDome.ts	webgpu	todo	
+.claude/skills/cinetic/assets/three-starter/src/fx/three/GlassTiles.ts	webgpu	todo	
+.claude/skills/cinetic/assets/three-starter/src/fx/three/HeroObject.ts	webgpu	todo	
+.claude/skills/cinetic/assets/three-starter/src/fx/three/Logo3D.ts	ts-host	todo	LOGO3D, RECIPE, logo3DEnd and 2 more: called in the page by index.ts
+.claude/skills/cinetic/assets/three-starter/src/fx/three/geo.ts	webgpu	todo	
+.claude/skills/cinetic/assets/three-starter/src/fx/three/gl.ts	webgpu	todo	
+.claude/skills/cinetic/assets/three-starter/src/fx/three/index.ts	ts-host	todo	Logo3D, logo3DEnd, logoPose and 37 more: film code over GlassDome.ts, GlassTiles.ts, HeroObject.ts and 5 more
+.claude/skills/cinetic/assets/three-starter/src/fx/three/light.ts	webgpu	todo	
+.claude/skills/cinetic/assets/three-starter/src/fx/three/stage.ts	webgpu	todo	
+.claude/skills/cinetic/assets/three-starter/src/fx/world/index.ts	ts-host	todo	film code over worlds.ts
+.claude/skills/cinetic/assets/three-starter/src/fx/world/worlds.ts	ts-host	todo	PLATES, WORLD_DEAL, BUILT and 8 more: called in the page by index.ts, on its window
+.claude/skills/cinetic/assets/three-starter/src/lib/anim.ts	ts-host	todo	tagEase, expOut, expIn and 57 more: called in the page by src/fx/depth/shots.ts, src/fx/Seam.ts and 28 more, on its window
+.claude/skills/cinetic/assets/three-starter/src/lib/cadence.ts	ts-host	todo	stepFrame, onTwos, accel and 10 more: film code over anim.ts, film.ts
+.claude/skills/cinetic/assets/three-starter/src/lib/camera-moves.ts	ts-host	todo	MOVES, peakFrame, swapAt and 13 more: film code over anim.ts, camera.ts, film.ts and 1 more, on its window
+.claude/skills/cinetic/assets/three-starter/src/lib/camera.ts	ts-host	todo	lc, camera, toScreen and 13 more: called in the page by src/fx/Grounds.ts, handoff.ts and 2 more, on its window
+.claude/skills/cinetic/assets/three-starter/src/lib/color.ts	ts-host	todo	mixColor, mixRgb, toOklch and 6 more: called in the page by moves.ts, src/fx/KeyLight.ts and 5 more
+.claude/skills/cinetic/assets/three-starter/src/lib/continuity.ts	ts-host	todo	gateMode, gateIssues, timingFail and 8 more: film code over anim.ts, film.ts
+.claude/skills/cinetic/assets/three-starter/src/lib/defocus.ts	ts-host	todo	DEFOCUS_LEVELS, DEFOCUS_SHARP, DEFOCUS_MAX_COPIES and 4 more: called in the page by src/fx/SnapZoom.ts, src/fx/CutFx.ts and 3 more
+.claude/skills/cinetic/assets/three-starter/src/lib/drift.ts	ts-host	todo	DRIFT, stageMove, stageAt and 9 more: called in the page by src/fx/FloatDepth.ts
+.claude/skills/cinetic/assets/three-starter/src/lib/film.ts	ts-host	todo	strictFilm, filmDefaults, filmField and 11 more: called in the page by src/fx/depth/shots.ts, src/fx/Seam.ts and 33 more
+.claude/skills/cinetic/assets/three-starter/src/lib/handoff.ts	ts-host	todo	SMEAR, fastRanges, smearEdge and 19 more: called in the page by src/fx/Seam.ts, handover.ts and 4 more, on its window
+.claude/skills/cinetic/assets/three-starter/src/lib/handover.ts	ts-host	todo	HANDOVER_LOOK, boxAt, underShot and 15 more: film code over src/brand/tokens.ts, anim.ts, camera.ts and 4 more, on its window
+.claude/skills/cinetic/assets/three-starter/src/lib/light.ts	ts-host	todo	FILM_LIGHT, rotX, rotY and 14 more: called in the page by src/fx/Grounds.ts, src/fx/three/light.ts, on its window
+.claude/skills/cinetic/assets/three-starter/src/lib/look.ts	ts-host	todo	NEUTRAL, COLOUR and RECIPE: the colours and type a film made from this starter imports
+.claude/skills/cinetic/assets/three-starter/src/lib/measure.ts	ts-host	todo	measureTracked, fitSize, inkBox and 3 more: called in the page by src/fx/Iris.ts, on its document
+.claude/skills/cinetic/assets/three-starter/src/lib/moves.ts	ts-host	todo	MOVES, tableAt, snapSettle and 20 more: film code over anim.ts, color.ts, film.ts
+.claude/skills/cinetic/assets/three-starter/src/lib/pace.ts	ts-host	todo	PACE, READ_WPS, wordCount and 3 more: called in the page by src/sync.ts, film.ts and 2 more, on its window
+.claude/skills/cinetic/assets/three-starter/src/lib/registry.ts	ts-host	todo	auditing, setAuditing, record and 1 more: called in the page by anim.ts
+.claude/skills/cinetic/assets/three-starter/src/lib/safe.ts	ts-host	todo	SAFE_PRESETS, presetFor, safeInsets and 1 more: called in the page by src/brand/tokens.ts
+.claude/skills/cinetic/assets/three-starter/src/lib/spine.ts	ts-host	todo	FORMS, PLACES, WORLD_STEPS and 22 more: called in the page by handover.ts, on its window
+.claude/skills/cinetic/assets/three-starter/src/lib/sync.ts	ts-host	todo	peak, delayTo, hit and 2 more: called in the page by src/sync.ts
+.claude/skills/cinetic/assets/three-starter/src/music.ts	ts-host	todo	MUSIC, bar, accentNear: called in the page by src/lib/sync.ts, timeline.ts
+.claude/skills/cinetic/assets/three-starter/src/sync.ts	ts-host	todo	declares, cues: called in the page by blur.ts
+.claude/skills/cinetic/assets/three-starter/src/timeline.ts	ts-host	todo	FPS, BPM, W and 30 more: called in the page by src/brand/tokens.ts, sync.ts and 3 more, on its window
+.claude/skills/cinetic/references/brand-and-color.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/cinetic/references/camera.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/cinetic/references/checks.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/cinetic/references/chromium-rendering.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/cinetic/references/clip-match.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/cinetic/references/concept-and-story.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/cinetic/references/craft-rules.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/cinetic/references/devices/INDEX.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/cinetic/references/devices/cadence-and-grammar.md	docs	done	
+.claude/skills/cinetic/references/devices/camera-transitions.md	docs	done	
+.claude/skills/cinetic/references/devices/camera.md	docs	done	
+.claude/skills/cinetic/references/devices/collage-and-composition.md	docs	done	
+.claude/skills/cinetic/references/devices/colour-and-light.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/cinetic/references/devices/cuts-and-seams.md	docs	done	
+.claude/skills/cinetic/references/devices/depth-and-3d.md	docs	done	
+.claude/skills/cinetic/references/devices/glass-glow-and-spectral.md	docs	done	
+.claude/skills/cinetic/references/devices/icons-and-glyphs.md	docs	done	
+.claude/skills/cinetic/references/devices/lines-layout-and-swaps.md	docs	done	
+.claude/skills/cinetic/references/devices/logo-and-end-card.md	docs	done	
+.claude/skills/cinetic/references/devices/marks-markers-and-annotations.md	docs	done	
+.claude/skills/cinetic/references/devices/morphs-and-object-handoffs.md	docs	done	
+.claude/skills/cinetic/references/devices/photos-and-footage.md	docs	done	
+.claude/skills/cinetic/references/devices/sound-and-timing.md	docs	done	
+.claude/skills/cinetic/references/devices/speed-and-rush.md	docs	done	
+.claude/skills/cinetic/references/devices/texture-grids-and-finish.md	docs	done	
+.claude/skills/cinetic/references/devices/type-arrivals.md	docs	done	
+.claude/skills/cinetic/references/devices/type-emphasis.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/cinetic/references/devices/type-exits.md	docs	done	
+.claude/skills/cinetic/references/devices/wipes-masks-and-irises.md	docs	done	
+.claude/skills/cinetic/references/finishing.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/cinetic/references/library/camera-transitions.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/cinetic/references/library/camera.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/cinetic/references/library/collage-and-composition.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/cinetic/references/library/colour-and-light.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/cinetic/references/library/cuts-and-seams.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/cinetic/references/library/depth-and-3d.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/cinetic/references/library/glass-glow-and-spectral.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/cinetic/references/library/icons-and-glyphs.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/cinetic/references/library/lines-layout-and-swaps.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/cinetic/references/library/logo-and-end-card.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/cinetic/references/library/marks-markers-and-annotations.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/cinetic/references/library/morphs-and-object-handoffs.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/cinetic/references/library/openings.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/cinetic/references/library/pacing-and-structure.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/cinetic/references/library/photos-and-footage.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/cinetic/references/library/sound-and-timing.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/cinetic/references/library/speed-and-rush.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/cinetic/references/library/texture-grids-and-finish.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/cinetic/references/library/type-arrivals.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/cinetic/references/library/type-exits.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/cinetic/references/library/wipes-masks-and-irises.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/cinetic/references/lighting.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/cinetic/references/motion-library/README.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/cinetic/references/motion-library/animations.md	docs	done	
+.claude/skills/cinetic/references/motion-library/backgrounds.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/cinetic/references/motion-library/camera-type.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/cinetic/references/motion-library/content-pacing.md	docs	done	
+.claude/skills/cinetic/references/motion-library/effects.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/cinetic/references/motion-library/sound.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/cinetic/references/motion-library/transitions.md	docs	done	
+.claude/skills/cinetic/references/motion-tokens.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/cinetic/references/music.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/cinetic/references/review-loop.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/cinetic/references/sound.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/cinetic/references/spine.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/cinetic/references/taste-and-slop.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/cinetic/references/technique-library.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/cinetic/references/three.md	docs	done	
+.claude/skills/cinetic/references/timing-grid.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/cinetic/references/transitions.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/cinetic/scripts/accumulate.py	blood	todo	
+.claude/skills/cinetic/scripts/assets.mjs	blood	todo	
+.claude/skills/cinetic/scripts/audio/actions.py	blood	todo	
+.claude/skills/cinetic/scripts/audio/credits.py	blood	todo	
+.claude/skills/cinetic/scripts/audio/draft.py	blood	todo	
+.claude/skills/cinetic/scripts/audio/dsp.py	blood	todo	
+.claude/skills/cinetic/scripts/audio/kit.py	blood	todo	
+.claude/skills/cinetic/scripts/audio/library.py	blood	todo	
+.claude/skills/cinetic/scripts/audio/listen.py	blood	todo	
+.claude/skills/cinetic/scripts/audio/master.py	blood	todo	
+.claude/skills/cinetic/scripts/audio/mixkeys.py	blood	todo	
+.claude/skills/cinetic/scripts/audio/plan.py	blood	todo	
+.claude/skills/cinetic/scripts/audio/score.py	blood	todo	
+.claude/skills/cinetic/scripts/audio/sfx-catalogue.json	data	done	
+.claude/skills/cinetic/scripts/audio/sfx.mjs	blood	todo	
+.claude/skills/cinetic/scripts/audio/track.py	blood	todo	
+.claude/skills/cinetic/scripts/av-audit.py	blood	todo	
+.claude/skills/cinetic/scripts/check-sync.py	blood	todo	
+.claude/skills/cinetic/scripts/detail-pair.py	blood	todo	
+.claude/skills/cinetic/scripts/dither-gradient.py	blood	todo	
+.claude/skills/cinetic/scripts/export-cues.ts	blood	todo	
+.claude/skills/cinetic/scripts/faces.json	data	done	
+.claude/skills/cinetic/scripts/forensics.py	blood	todo	
+.claude/skills/cinetic/scripts/grab.sh	blood	todo	
+.claude/skills/cinetic/scripts/grammar-score.mjs	blood	todo	
+.claude/skills/cinetic/scripts/grid-check.ts	blood	todo	
+.claude/skills/cinetic/scripts/like.py	blood	todo	
+.claude/skills/cinetic/scripts/logo-brands.json	data	done	
+.claude/skills/cinetic/scripts/logos.mjs	blood	todo	
+.claude/skills/cinetic/scripts/look-audit.py	blood	todo	
+.claude/skills/cinetic/scripts/measure-speed.py	blood	todo	
+.claude/skills/cinetic/scripts/music.mjs	blood	todo	
+.claude/skills/cinetic/scripts/outline-text.py	blood	todo	
+.claude/skills/cinetic/scripts/palette.py	blood	todo	
+.claude/skills/cinetic/scripts/pick.py	blood	todo	
+.claude/skills/cinetic/scripts/probe.py	blood	todo	
+.claude/skills/cinetic/scripts/py.mjs	blood	todo	
+.claude/skills/cinetic/scripts/requirements.txt	blood	todo	shrinks to the packages the kept model scripts need
+.claude/skills/cinetic/scripts/sheet.py	blood	todo	
+.claude/skills/cinetic/scripts/sound.mjs	blood	todo	
+.claude/skills/cinetic/scripts/trace-logo.py	blood	todo	
+.claude/skills/compare-video/SKILL.md	docs	done	
+.claude/skills/compare-video/references/eval-baseline.json	data	done	
+.claude/skills/compare-video/references/eval-guide.md	docs	done	
+.claude/skills/compare-video/references/prompt-design.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/compare-video/references/qa-workflow.md	docs	done	
+.claude/skills/compare-video/references/stills-field-audit.md	docs	done	
+.claude/skills/compare-video/system/compare-2-video.md	docs	done	
+.claude/skills/delete-comment/SKILL.md	docs	done	
+.claude/skills/delete-comment/references/rubric.md	docs	done	
+.claude/skills/earshot/LICENSE	data	done	
+.claude/skills/earshot/SKILL.md	docs	done	
+.claude/skills/gohans-3js-videos-skills/SKILL.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/gohans-3js-videos-skills/references/copy-reference-videos.md	docs	done	
+.claude/skills/gohans-3js-videos-skills/references/gohans-finds-and-implements-similar-things.md	docs	done	
+.claude/skills/gohans-3js-videos-skills/references/gohans-gemini-review-video.md	docs	done	
+.claude/skills/gohans-3js-videos-skills/references/gohans-threejs-stack.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/gohans-3js-videos-skills/references/tools-review-ai-videos-session.md	docs	done	
+.claude/skills/mc-films/SKILL.md	docs	done	
+.claude/skills/real-sound/LICENSE	data	done	
+.claude/skills/real-sound/SKILL.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/real-sound/references/design-format.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/real-sound/references/licences.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/real-sound/references/process.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/real-sound/references/sound-design.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/real-sound/references/troubleshooting.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/real-sound/scripts/analyze.py	blood	todo	
+.claude/skills/real-sound/scripts/arrange.py	blood	todo	
+.claude/skills/real-sound/scripts/audit.py	blood	todo	
+.claude/skills/real-sound/scripts/credits.py	blood	todo	
+.claude/skills/real-sound/scripts/licences.py	blood	todo	
+.claude/skills/real-sound/scripts/master.py	blood	todo	
+.claude/skills/real-sound/scripts/mix.py	blood	todo	
+.claude/skills/real-sound/scripts/mux.mjs	blood	todo	
+.claude/skills/real-sound/scripts/qa.py	blood	todo	
+.claude/skills/real-sound/scripts/variant.py	blood	todo	
+.claude/skills/real-sound/templates/SOUND_BRIEF.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/real-sound/templates/arc.json	data	done	
+.claude/skills/real-sound/templates/audit_entry.json	data	done	
+.claude/skills/real-sound/templates/cues.json	data	done	
+.claude/skills/real-sound/templates/design_fragment.json	data	done	
+.claude/skills/real-sound/templates/manifest_entry.json	data	done	
+.claude/skills/real-sound/templates/prompts/critic_director.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/real-sound/templates/prompts/critic_edges.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/real-sound/templates/prompts/critic_masking.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/real-sound/templates/prompts/critic_sync.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/real-sound/templates/prompts/critic_tonal.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/real-sound/templates/prompts/designer.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/real-sound/templates/prompts/fixer.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/real-sound/templates/prompts/licence_audit.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/real-sound/templates/prompts/music_supervisor.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/real-sound/templates/prompts/sourcing.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/real-sound/templates/sounddesign.json	data	done	
+.claude/skills/rewrite-script/SKILL.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/rewrite-script/evals/evals.json	data	done	
+.claude/skills/rewrite-script/references/benchmark-results.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/rewrite-script/references/copyright-and-ypp.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/rewrite-script/references/lexicon/familiar_words_en.txt	data	done	
+.claude/skills/rewrite-script/references/spoken-craft-and-sync.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/rewrite-script/scripts/alignment_core.py	blood	todo	
+.claude/skills/rewrite-script/scripts/assemble_scene_locked.py	blood	todo	
+.claude/skills/rewrite-script/scripts/audit_alignment.py	blood	todo	
+.claude/skills/rewrite-script/scripts/audit_rewrite.py	blood	todo	
+.claude/skills/rewrite-script/scripts/test_audit_rewrite.py	blood	todo	
+.claude/skills/threejs-cinematic-scenes/LICENSE	data	done	
+.claude/skills/threejs-cinematic-scenes/SKILL.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/threejs-cinematic-scenes/references/ai-reference-loop.md	docs	done	
+.claude/skills/threejs-cinematic-scenes/references/hero-materials.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/threejs-cinematic-scenes/references/lessons.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/threejs-cinematic-scenes/references/offline-render.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/threejs-cinematic-scenes/references/page-ui-delivery.md	docs	done	
+.claude/skills/threejs-cinematic-scenes/references/post-chain.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/threejs-cinematic-scenes/references/sky-clouds-atmosphere.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/threejs-cinematic-scenes/references/terrain-vegetation.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/threejs-cinematic-scenes/references/testing.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/threejs-cinematic-scenes/references/trailer-music-sound.md	docs	done	
+.claude/skills/threejs-cinematic-scenes/references/vehicles-life.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/zack-d-films/SKILL.md	docs	done	
+.claude/skills/zack-d-films/references/animation-lookdev-and-vfx.md	docs	done	
+.claude/skills/zack-d-films/references/anti-patterns-and-qa.md	docs	done	
+.claude/skills/zack-d-films/references/audio-voice-and-pacing.md	docs	done	
+.claude/skills/zack-d-films/references/cinematography-and-editing.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/catalog.json	data	done	
+.claude/skills/zack-d-films/references/corpus/checkpoint.json	data	done	
+.claude/skills/zack-d-films/references/corpus/mc-friendly-cohort.json	data	done	
+.claude/skills/zack-d-films/references/corpus/queue.json	data	done	
+.claude/skills/zack-d-films/references/corpus/resume-and-eval.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/stats-summary.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/stats.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/-U4RDElDcgA/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/-U4RDElDcgA/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/-U4RDElDcgA/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/0BZ1C83I2R4/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/0BZ1C83I2R4/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/0BZ1C83I2R4/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/0kUCy60FBeY/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/0kUCy60FBeY/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/0kUCy60FBeY/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/1Rd3_pXs6DU/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/1Rd3_pXs6DU/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/1Rd3_pXs6DU/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/320fjAdEboQ/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/320fjAdEboQ/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/320fjAdEboQ/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/4cSEqrOdliY/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/4cSEqrOdliY/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/4cSEqrOdliY/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/5ZujVDQGBkg/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/5ZujVDQGBkg/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/5ZujVDQGBkg/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/5puZlZQNArc/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/5puZlZQNArc/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/5puZlZQNArc/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/7T95lFM32DY/quarantined-1fps-2026-11-24/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/7T95lFM32DY/quarantined-1fps-2026-11-24/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/7T95lFM32DY/quarantined-1fps-2026-11-24/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/7i6ok0llYUc/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/7i6ok0llYUc/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/7i6ok0llYUc/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/8JK19FOaDNM/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/8JK19FOaDNM/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/8JK19FOaDNM/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/9h2K1ny5REg/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/9h2K1ny5REg/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/9h2K1ny5REg/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/CN1mw2c0w4c/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/CN1mw2c0w4c/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/CN1mw2c0w4c/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/CRGWDiIgMZ4/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/CRGWDiIgMZ4/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/CRGWDiIgMZ4/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/Def5vgjVZsM/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/Def5vgjVZsM/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/Def5vgjVZsM/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/EvvV1AYQxEk/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/EvvV1AYQxEk/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/EvvV1AYQxEk/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/FOgGw9BVQV8/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/FOgGw9BVQV8/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/FOgGw9BVQV8/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/HC4-katIFCU/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/HC4-katIFCU/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/HC4-katIFCU/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/HF1K91wSTTc/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/HF1K91wSTTc/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/HF1K91wSTTc/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/HP-jnxm-gAE/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/HP-jnxm-gAE/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/HP-jnxm-gAE/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/HRKMEASZSo8/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/HRKMEASZSo8/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/HRKMEASZSo8/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/IzXhk-n16XE/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/IzXhk-n16XE/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/IzXhk-n16XE/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/JJm6-F7CJus/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/JJm6-F7CJus/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/JJm6-F7CJus/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/JuMFPaEQUDk/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/JuMFPaEQUDk/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/JuMFPaEQUDk/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/K79hF7941lk/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/K79hF7941lk/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/K79hF7941lk/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/KBfPDWqZ28I/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/KBfPDWqZ28I/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/KBfPDWqZ28I/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/LjHDUQ7Htvk/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/LjHDUQ7Htvk/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/LjHDUQ7Htvk/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/MSPVq-5sbCg/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/MSPVq-5sbCg/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/MSPVq-5sbCg/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/MrscoQtABJ8/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/MrscoQtABJ8/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/MrscoQtABJ8/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/NdKRD1j9juE/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/NdKRD1j9juE/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/NdKRD1j9juE/raw-failed-a2.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/NdKRD1j9juE/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/OXRzmyOMKVw/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/OXRzmyOMKVw/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/OXRzmyOMKVw/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/O_wejh9d1C8/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/O_wejh9d1C8/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/O_wejh9d1C8/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/QXEr924US38/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/QXEr924US38/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/QXEr924US38/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/QmKa42DgAgw/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/QmKa42DgAgw/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/QmKa42DgAgw/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/SGgYDfeHYXA/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/SGgYDfeHYXA/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/SGgYDfeHYXA/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/SI2yvZdmDGE/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/SI2yvZdmDGE/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/SI2yvZdmDGE/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/UgP7_6_i1J4/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/UgP7_6_i1J4/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/UgP7_6_i1J4/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/Uzo10EjKC6w/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/Uzo10EjKC6w/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/Uzo10EjKC6w/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/WceU5A63tdI/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/WceU5A63tdI/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/WceU5A63tdI/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/XXdlABQgLMk/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/XXdlABQgLMk/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/XXdlABQgLMk/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/_3GyEyTJ8gU/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/_3GyEyTJ8gU/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/_3GyEyTJ8gU/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/_r5a3MSFIlQ/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/_r5a3MSFIlQ/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/_r5a3MSFIlQ/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/aCtYP_okkww/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/aCtYP_okkww/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/aCtYP_okkww/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/aPzLqX0NVV8/quarantined-1fps-2026-11-24/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/aPzLqX0NVV8/quarantined-1fps-2026-11-24/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/aPzLqX0NVV8/quarantined-1fps-2026-11-24/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/baY4ytRqW2g/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/baY4ytRqW2g/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/baY4ytRqW2g/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/cY_YfDaYrOc/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/cY_YfDaYrOc/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/cY_YfDaYrOc/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/ckXySOvPBTc/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/ckXySOvPBTc/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/ckXySOvPBTc/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/dC8bcgTqenk/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/dC8bcgTqenk/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/dC8bcgTqenk/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/eD4tv9bdCTg/quarantined-1fps-2026-11-24/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/eD4tv9bdCTg/quarantined-1fps-2026-11-24/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/eD4tv9bdCTg/quarantined-1fps-2026-11-24/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/epP7TB8n3ZU/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/epP7TB8n3ZU/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/epP7TB8n3ZU/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/fUmofQCc_4s/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/fUmofQCc_4s/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/fUmofQCc_4s/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/g9WiIyYQFmI/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/g9WiIyYQFmI/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/g9WiIyYQFmI/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/izGBpPSoMoU/quarantined-1fps-2026-11-24/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/izGBpPSoMoU/quarantined-1fps-2026-11-24/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/izGBpPSoMoU/quarantined-1fps-2026-11-24/raw-failed-a1.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/izGBpPSoMoU/quarantined-1fps-2026-11-24/raw-failed-a2.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/izGBpPSoMoU/quarantined-1fps-2026-11-24/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/kmULoxXqhPg/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/kmULoxXqhPg/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/kmULoxXqhPg/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/l5WJcM5D40A/quarantined-1fps-2026-11-24/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/l5WJcM5D40A/quarantined-1fps-2026-11-24/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/l5WJcM5D40A/quarantined-1fps-2026-11-24/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/lEXSVWGubLo/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/lEXSVWGubLo/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/lEXSVWGubLo/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/lsTjYvoUZ_Q/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/lsTjYvoUZ_Q/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/lsTjYvoUZ_Q/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/nDOScT_mRnM/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/nDOScT_mRnM/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/nDOScT_mRnM/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/ngiBKP1bw3I/quarantined-1fps-2026-11-24/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/ngiBKP1bw3I/quarantined-1fps-2026-11-24/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/ngiBKP1bw3I/quarantined-1fps-2026-11-24/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/obfo2M3RxJA/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/obfo2M3RxJA/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/obfo2M3RxJA/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/p832whe8hrI/quarantined-1fps-2026-11-24/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/p832whe8hrI/quarantined-1fps-2026-11-24/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/p832whe8hrI/quarantined-1fps-2026-11-24/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/q36EyQkxBzo/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/q36EyQkxBzo/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/q36EyQkxBzo/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/rPWvvcttpmk/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/rPWvvcttpmk/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/rPWvvcttpmk/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/tFbYLBxBB00/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/tFbYLBxBB00/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/tFbYLBxBB00/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/tUbCYZhhXJs/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/tUbCYZhhXJs/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/tUbCYZhhXJs/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/v8T2cSQF2Lw/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/v8T2cSQF2Lw/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/v8T2cSQF2Lw/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/vhxGX3kQMXQ/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/vhxGX3kQMXQ/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/vhxGX3kQMXQ/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/wRf3mFjqKvw/quarantined-1fps-2026-11-24/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/wRf3mFjqKvw/quarantined-1fps-2026-11-24/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/wRf3mFjqKvw/quarantined-1fps-2026-11-24/raw-failed-a1.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/wRf3mFjqKvw/quarantined-1fps-2026-11-24/raw-failed-a2.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/wRf3mFjqKvw/quarantined-1fps-2026-11-24/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/xAM65OuHgXE/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/xAM65OuHgXE/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/xAM65OuHgXE/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/yHde9ujHa_A/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/yHde9ujHa_A/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/yHde9ujHa_A/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/yVBepFa4_HA/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/yVBepFa4_HA/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/yVBepFa4_HA/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/yudJI1L8jlI/dossier.md	docs	done	
+.claude/skills/zack-d-films/references/corpus/videos/yudJI1L8jlI/meta.json	data	done	
+.claude/skills/zack-d-films/references/corpus/videos/yudJI1L8jlI/telemetry.json	data	done	
+.claude/skills/zack-d-films/references/examples/gta6-vs-gta5-blueprint.md	docs	done	
+.claude/skills/zack-d-films/references/field-notes.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+.claude/skills/zack-d-films/references/hooks-and-openings.md	docs	done	
+.claude/skills/zack-d-films/references/storytelling-and-scripts.md	docs	done	
+AGENTS.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+CAPABILITIES.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+HUMAN.md	docs	done	
+INSTALL.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+README.md	docs	done	
+REFERENCE.md	docs	done	
+docs/adr/0001-comment-ban-ratchet.md	docs	done	
+docs/adr/0002-pure-time-draw-and-prebake.md	docs	done	
+docs/adr/0003-minecraft-assets-and-vault-boundary.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+docs/adr/0004-mocap-retargeting-yxz-and-foot-ik.md	docs	done	
+docs/adr/0005-camera-optics-and-postprocessing-order.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+docs/adr/0006-claude-hooks-fail-open.md	docs	done	
+docs/adr/0007-procedural-human-motion-and-ranking.md	docs	done	
+docs/adr/0008-search-find-and-vault-archives.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+docs/adr/0009-voice-pipeline-and-film-diagnostics.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+docs/adr/0010-studio-server-contract-and-collab.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+docs/adr/0011-studio-clocks-and-timeline-model.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+docs/adr/0012-studio-render-pipeline-and-qa-checks.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+docs/adr/0013-studio-ui-state-audio-engine-and-mobile.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+docs/adr/0014-python-media-audio-pipelines-and-studio-tokens.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+docs/adr/0015-toon-face-expressions-and-intensity.md	docs	done	
+docs/comment-excuses.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+docs/frameio-decisions.md	docs	done	
+docs/port/ledger/skills.tsv	data	done	
+docs/research/camera-settings.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+docs/research/ffmpeg-skill.md	docs	done	
+docs/research/media-tools.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+human-note.tldraw	data	done	
+lessons/.gitkeep	data	done	
+lessons/General-rules.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+skill-data/core/SKILL.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+skill-data/core/references/baku.md	docs	done	
+skill-data/core/references/camera.md	docs	done	
+skill-data/core/references/cli.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+skill-data/core/references/contract.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+skill-data/core/references/film.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+skill-data/core/references/notes.md	docs	done	
+skill-data/core/references/render.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+skill-data/core/references/review.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+skill-data/core/references/setup.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+skill-data/core/references/sound.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+skill-data/core/references/voice-providers.md	docs	done	
+skill-data/core/references/voice.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+skill-data/lighting/SKILL.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+skill-data/lighting/references/cg-pbr-physics.md	docs	done	
+skill-data/lighting/references/dp-cinematography.md	docs	done	
+skill-data/lighting/references/qc-and-debugging.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+skill-data/lighting/references/recipes.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+skill-data/lighting/references/threejs-webgl2-traps.md	docs	todo	names WebGL, GLSL or script files that the port replaces
+skill-data/pbr-tables/LICENSE-Apache-2.0.txt	data	done	
+skill-data/pbr-tables/LICENSE-CC0.txt	data	done	
+skill-data/pbr-tables/jerlov-water.json	data	done	
+skill-data/pbr-tables/physically-based-materials.json	data	done	

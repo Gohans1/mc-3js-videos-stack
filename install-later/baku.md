@@ -6,7 +6,7 @@
 
 **Why it helps:** it cleans downloaded models, bakes bounced light into textures for sets that do not move, removes light from scanned textures, and simulates. `scripts/baku.ts` has four ready recipes. The one for light bakes a single object at a time.
 
-**What it is not for:** a reference picture to compare our lighting with. That comes from a path tracer inside Chrome, which draws our own scene without an export (category `path-trace` in `docs/port/refs/refs-engines.md`).
+**What it is not for:** a reference picture to compare our lighting with. That comes from a path tracer inside Chrome, which draws our own scene without an export.
 
 **What it can simulate:** smoke and fire; liquids such as water, blood, honey, slime and milk, with foam and spray; cloth; soft things such as flesh, foam and jelly; things that break.
 

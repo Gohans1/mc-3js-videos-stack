@@ -1,0 +1,77 @@
+/// Which film a command works on: a folder with `src/scene.ts`, named by path or by its name in `films/`.
+namespace film
+
+/// Why a command cannot work on the film, ready to print.
+pub struct Stop { code: u8, message: str }
+
+pub fn is_film(dir: str) -> bool needs { std.sys.Fs } {
+    try { std.sys.Fs.exists(js.path.join(dir, "src/scene.ts"))? } catch { std.sys.IoError { .. } => false }
+}
+
+/// The film `start` is in: the nearest folder at or above it.
+pub fn above(start: str) -> Option<str> needs { std.sys.Fs } {
+    let dir = js.path.resolve(start, "")
+    loop {
+        if is_film(dir) { return .Some(dir) }
+        let up = js.path.parent(dir)
+        if up == dir { return .None }
+        dir = up
+    }
+}
+
+/// The folder `spec` names from `cwd`: itself, `films/<spec>` here or in a folder above, then
+/// `films/<spec>` of this repository.
+pub fn find(spec: str, cwd: str) -> Option<str> needs { std.sys.Fs, std.sys.Process } {
+    let raw = spec.trim()
+    if raw.is_empty() { return .None }
+    let direct = js.path.resolve(cwd, raw)
+    if is_film(direct) { return .Some(direct) }
+    let dir = js.path.resolve(cwd, ".")
+    loop {
+        let candidate = js.path.resolve(dir, "films/$raw")
+        if is_film(candidate) { return .Some(candidate) }
+        let up = js.path.parent(dir)
+        if up == dir { break }
+        dir = up
+    }
+    let root = try { repo.root()? } catch { repo.Missing { .. } => return .None }
+    let own = js.path.resolve(root, "films/$raw")
+    if is_film(own) { .Some(own) } else { .None }
+}
+
+/// The film of this run: `--film` (as `args.read` found it), else LIVE_PROJECT, else the current
+/// folder. Warns on stderr of human edits in it that Studio protected.
+pub fn need(asked: Option<str>) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Stop } {
+    let dir = need_quiet(asked)?
+    warn(dir)?
+    dir
+}
+
+/// `need` without the warning, for a command whose output has no room for it or that shows the
+/// protected edits itself.
+pub fn need_quiet(asked: Option<str>) -> str needs { std.sys.Env, std.sys.Fs } fails { Stop } {
+    let named = asked.clone() ?? (std.sys.Env.var("LIVE_PROJECT") ?? "")
+    let dir = if named.is_empty() { std.sys.Fs.resolve(".") ?? "." } else { named }
+    if is_film(dir) { return dir }
+    fail Stop { code: 2, message: "$dir is not a film (no src/scene.ts): cd films/<name> first (the films: ls films) or pass --film <name>" }
+}
+
+test "a film is found by path, by name from inside the repository, and not by an empty word" {
+    provide { std.sys.MemFs, std.sys.SystemProcess } {
+        for name in ["one", "two"] {
+            std.sys.Fs.make_dir_all("C:\\r\\films\\$name\\src")?
+            std.sys.write_text("C:\\r\\films\\$name\\src\\scene.ts", "")?
+        }
+        assert find("films/one", "C:\\r") == Option.Some("C:\\r\\films\\one")
+        assert find(" two ", "C:\\r\\films\\one") == Option.Some("C:\\r\\films\\two")
+        assert find("", "C:\\r") is .None
+        assert find("three", "C:\\r") is .None
+    }
+}
+
+test "a command outside a film says where it runs" {
+    provide { std.sys.MemFs, std.sys.SystemEnv } {
+        let answer = try need_quiet(.Some("C:\\r"))
+        if answer is .Err(e) { assert e.code == 2 && e.message.contains("cd films/<name> first") } else { assert false }
+    }
+}

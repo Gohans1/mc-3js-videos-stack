@@ -1,0 +1,9 @@
+/// How every command of this repository reads its words: the rules and the exact messages of the
+/// `cliArgs` helper the JavaScript commands share.
+Package {
+    name: "args"
+    deps: [
+        Dep { name: "film", source: .Path { path: "../film" } },
+        Dep { name: "js", source: .Path { path: "../js" } },
+    ]
+}

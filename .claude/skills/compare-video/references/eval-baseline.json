@@ -474,7 +474,6 @@
       "file": ".claude/skills/compare-video/system/compare-2-video.md",
       "version": "v3-open",
       "lines": 94,
-      "styleAgnosticGuardTest": "packages/live-studio/test/skills.test.mjs",
       "recommendedModel": "gemini-4-hydrogen"
     },
     "arms": {

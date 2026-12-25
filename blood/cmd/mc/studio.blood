@@ -1,0 +1,72 @@
+/// Blood Studio's output: the wasm surface, the server, the command line, and the page around them.
+namespace mc
+
+const HOST_FILES: [str; 6] = ["abi.js", "editor.js", "host.js", "render.js", "trap.js", "window.js"]
+
+priv fn copy(from: str, to: str) needs { std.sys.Fs } fails { Stop } {
+    try { std.sys.write_text(to, std.sys.Fs.read_text(from)?)? } catch {
+        std.sys.IoError { kind, .. } => fail stop("cannot copy $from to $to: $kind"),
+        std.Malformed { .. } => fail stop("$from is not UTF-8"),
+    }
+}
+
+/// The folder of a fetched dependency, as the compiler reports it.
+priv fn dependency_dir(t: Toolchain, name: str) -> str needs { std.sys.Process } fails { Stop } {
+    let cmd = proc.inherit(t.blood, ["--json", "pkg", "info", name.clone()])
+    cmd.cwd = t.root.clone()
+    cmd.env = .Some(t.env.clone())
+    cmd.stdout = .Capture
+    let path = try {
+        let out = std.sys.Process.run_status(cmd)?
+        std.json.Cursor.new(std.bytes.of_str(out.stdout)).opt_str("cache_path")? ?? ""
+    } catch { _ => fail stop("blood pkg info $name gave no answer") }
+    if path.is_empty() { fail stop("package $name is not fetched; run: blood pkg fetch") }
+    std.path.join(t.root, path)
+}
+
+priv fn step(program: str, args: Vec<str>, cwd: str, env: Option<Vec<str>>) needs { proc.Kernel, std.sys.Process, std.sys.Signals, std.sys.Stdio } fails { Stop } {
+    let cmd = proc.inherit(program, args)
+    cmd.cwd = cwd.clone()
+    cmd.env = env.clone()
+    let line = "$program ${std.text.join(args, " ")}"
+    let code = try { proc.run(cmd)? } catch { std.sys.IoError { kind, .. } => fail stop("cannot run $line: $kind") }
+    if code != 0 { fail Stop { message: "$line failed ($code)", code } }
+}
+
+/// Builds `packages/blood-studio/dist`: what `server.exe --dir dist` serves.
+pub fn build_studio(t: Toolchain)
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Stdio, proc.Kernel } fails { Stop }
+{
+    let home = std.path.join(t.root, STUDIO)
+    let dist = std.path.join(home, "dist")
+    try { std.sys.Fs.make_dir_all(dist)? } catch { std.sys.IoError { kind, .. } => fail stop("cannot make $dist: $kind") }
+    t.run(["build", "app", "--emit", "cdylib", "--target", "wasm32-unknown-unknown", "-o", "$STUDIO/dist/surface.wasm"])?
+    build_program(t, "server.main", "$STUDIO/dist/server.exe", false)?
+    build_program(t, "cli.main", "$STUDIO/dist/blood-studio.exe", false)?
+
+    let host = std.path.join(dependency_dir(t, "ui.web")?, "js")
+    for name in HOST_FILES { copy(std.path.join(host, name), std.path.join(dist, name))? }
+    copy(std.path.join(dependency_dir(t, "ui")?, "linux/shaders.wgsl.inc"), std.path.join(dist, "ui.wgsl"))?
+    // Without a ceiling git finds the repository above dist/ and skips the files it ignores.
+    let env = try { proc.env_with(std.sys.EnvPatch.new().set("GIT_CEILING_DIRECTORIES", home)?)? } catch {
+        std.Malformed { .. } => fail stop("this environment holds a value that is not UTF-8"),
+    }
+    step("git", ["apply", "--ignore-whitespace", "../web/host.patch"], dist, .Some(env))?
+    let web = try { std.sys.Fs.list(std.path.join(home, "web"))? } catch { std.sys.IoError { kind, .. } => fail stop("cannot read web: $kind") }
+    for entry in web {
+        if entry.kind is .File && entry.name != "host.patch" {
+            copy(std.path.join(home, "web/${entry.name}"), std.path.join(dist, entry.name))?
+        }
+    }
+    step("bun", ["viewer/build.ts", "dist"], home, .None)?
+}
+
+/// Builds the native Windows program; it needs the WebView2 SDK.
+pub fn build_desktop(t: Toolchain, dev: bool)
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, proc.Kernel } fails { Stop }
+{
+    let sdk = parts(t.root)[3]
+    if !sdk.found { fail stop("${sdk.name} missing: ${sdk.path}\n  install: ${sdk.install}") }
+    let leaf = if dev { "blood-studio-desktop-dev" } else { "blood-studio-desktop" }
+    build_program(t, "desktop.main", "$STUDIO/dist/$leaf.exe", dev)?
+}

@@ -9,8 +9,9 @@ const FILES =
 const LEAD = String.raw`^[({]?\s*(?:(?:do|then|else|elif|if|while|until|!|time|nohup|timeout\s+(?:-\S+\s+)*\S+|(?:export\s+)?\w+=\S*)\s+)*`;
 const BUN_VAL_FLAGS = String.raw`(?:--(?:cwd|filter|config|env-file|preload|conditions|tsconfig-override)|-[cr])\s+\S+\s+`;
 const BUN_FLAGS = String.raw`(?:${BUN_VAL_FLAGS}|-\S+\s+)*`;
+const MC = String.raw`(?:&\s*)?(?:[^\s"']*[/\\])?mc(?:\.exe|\.cmd)?\s+(?:${NAMES})(?=[\s>)}]|$)`;
 const GUIDED = new RegExp(
-  String.raw`${LEAD}(?:\S*bun(?:\.exe)?\s+${BUN_FLAGS}run\s+${BUN_FLAGS}(?:${NAMES})(?=[\s>)}]|$)|\S*(?:bun|node|python3?|py)(?:\.exe)?\s+${BUN_FLAGS}${FILES.source}(?=[\s>)}]|$))`,
+  String.raw`${LEAD}(?:${MC}|\S*bun(?:\.exe)?\s+${BUN_FLAGS}run\s+${BUN_FLAGS}(?:${NAMES})(?=[\s>)}]|$)|\S*(?:bun|node|python3?|py)(?:\.exe)?\s+${BUN_FLAGS}${FILES.source}(?=[\s>)}]|$))`,
 );
 const TO_FILE = /[12&*]?>>?(?!&)/;
 const JSON_OUT = /\s--json(?=[\s>)}]|$)/;

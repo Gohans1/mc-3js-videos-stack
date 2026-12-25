@@ -1,0 +1,273 @@
+path	disposition	state	note
+docs/port/ledger/camera-lab.tsv	data	done	
+packages/camera-lab/.gitignore	data	done	
+packages/camera-lab/cloudflare.config.ts	ts-host	done	the Cloudflare tool imports its config as a TypeScript module and reads no other format
+packages/camera-lab/index.html	blood	todo	
+packages/camera-lab/package.json	data	todo	depends on React for a page that goes to Blood
+packages/camera-lab/public/_headers	data	done	response headers for the static file host
+packages/camera-lab/public/assets.json	data	done	
+packages/camera-lab/public/dances.json	data	done	
+packages/camera-lab/public/dances/best-mates.bin	data	done	
+packages/camera-lab/public/dances/billy-bounce.bin	data	done	
+packages/camera-lab/public/dances/boogie-down.bin	data	done	
+packages/camera-lab/public/dances/dance-outro.bin	data	done	
+packages/camera-lab/public/dances/default.bin	data	done	
+packages/camera-lab/public/dances/electro-shuffle.bin	data	done	
+packages/camera-lab/public/dances/floss.bin	data	done	
+packages/camera-lab/public/dances/fresh.bin	data	done	
+packages/camera-lab/public/dances/gangnam-style.bin	data	done	
+packages/camera-lab/public/dances/get-griddy.bin	data	done	
+packages/camera-lab/public/dances/hype.bin	data	done	
+packages/camera-lab/public/dances/laugh-it-up.bin	data	done	
+packages/camera-lab/public/dances/orange-justice.bin	data	done	
+packages/camera-lab/public/dances/renegade.bin	data	done	
+packages/camera-lab/public/dances/scenario.bin	data	done	
+packages/camera-lab/public/dances/smooth-moves.bin	data	done	
+packages/camera-lab/public/dances/take-the-l.bin	data	done	
+packages/camera-lab/public/icon.svg	data	done	
+packages/camera-lab/public/llms.txt	data	done	
+packages/camera-lab/public/manifest.webmanifest	data	done	
+packages/camera-lab/public/presets.json	data	done	
+packages/camera-lab/public/thumbs/assets/cloth-curtains.webp	data	done	
+packages/camera-lab/public/thumbs/assets/cloth-draped-tablecloth.webp	data	done	
+packages/camera-lab/public/thumbs/assets/cloth-mast-flag.webp	data	done	
+packages/camera-lab/public/thumbs/assets/construction-cement-stack.webp	data	done	
+packages/camera-lab/public/thumbs/assets/construction-site-office.webp	data	done	
+packages/camera-lab/public/thumbs/assets/construction-work-lamp.webp	data	done	
+packages/camera-lab/public/thumbs/assets/docs-cash-brick.webp	data	done	
+packages/camera-lab/public/thumbs/assets/docs-document-sheet.webp	data	done	
+packages/camera-lab/public/thumbs/assets/docs-money-stack.webp	data	done	
+packages/camera-lab/public/thumbs/assets/docs-open-book.webp	data	done	
+packages/camera-lab/public/thumbs/assets/farm-crop-rows.webp	data	done	
+packages/camera-lab/public/thumbs/assets/farm-gambrel-barn.webp	data	done	
+packages/camera-lab/public/thumbs/assets/farm-hay-feeder.webp	data	done	
+packages/camera-lab/public/thumbs/assets/farm-paddock-fence.webp	data	done	
+packages/camera-lab/public/thumbs/assets/farm-sheep-flock.webp	data	done	
+packages/camera-lab/public/thumbs/assets/farm-water-bucket.webp	data	done	
+packages/camera-lab/public/thumbs/assets/food-buffet-pan.webp	data	done	
+packages/camera-lab/public/thumbs/assets/food-chocolate-fountain.webp	data	done	
+packages/camera-lab/public/thumbs/assets/food-cup-noodle.webp	data	done	
+packages/camera-lab/public/thumbs/assets/food-egg-sandwich.webp	data	done	
+packages/camera-lab/public/thumbs/assets/food-tableware-spread.webp	data	done	
+packages/camera-lab/public/thumbs/assets/home-coffee-table.webp	data	done	
+packages/camera-lab/public/thumbs/assets/home-dining-booth.webp	data	done	
+packages/camera-lab/public/thumbs/assets/home-fire-extinguisher.webp	data	done	
+packages/camera-lab/public/thumbs/assets/home-floating-hearts.webp	data	done	
+packages/camera-lab/public/thumbs/assets/home-floor-lamp.webp	data	done	
+packages/camera-lab/public/thumbs/assets/home-framed-painting.webp	data	done	
+packages/camera-lab/public/thumbs/assets/home-framed-photo.webp	data	done	
+packages/camera-lab/public/thumbs/assets/home-futon.webp	data	done	
+packages/camera-lab/public/thumbs/assets/home-house-exterior.webp	data	done	
+packages/camera-lab/public/thumbs/assets/home-kamidana.webp	data	done	
+packages/camera-lab/public/thumbs/assets/home-kotatsu.webp	data	done	
+packages/camera-lab/public/thumbs/assets/home-potted-plant.webp	data	done	
+packages/camera-lab/public/thumbs/assets/home-roller-blinds.webp	data	done	
+packages/camera-lab/public/thumbs/assets/home-round-table.webp	data	done	
+packages/camera-lab/public/thumbs/assets/home-sliding-door.webp	data	done	
+packages/camera-lab/public/thumbs/assets/home-study-desk.webp	data	done	
+packages/camera-lab/public/thumbs/assets/home-table-lamp.webp	data	done	
+packages/camera-lab/public/thumbs/assets/home-terracotta-jar.webp	data	done	
+packages/camera-lab/public/thumbs/assets/home-wall-clock.webp	data	done	
+packages/camera-lab/public/thumbs/assets/home-window-bookcase.webp	data	done	
+packages/camera-lab/public/thumbs/assets/hw-cookware.webp	data	done	
+packages/camera-lab/public/thumbs/assets/hw-dial-timer.webp	data	done	
+packages/camera-lab/public/thumbs/assets/hw-shovel.webp	data	done	
+packages/camera-lab/public/thumbs/assets/lab-glassware-cluster.webp	data	done	
+packages/camera-lab/public/thumbs/assets/office-bookcase.webp	data	done	
+packages/camera-lab/public/thumbs/assets/office-desk-lamp.webp	data	done	
+packages/camera-lab/public/thumbs/assets/office-executive-chair.webp	data	done	
+packages/camera-lab/public/thumbs/assets/office-executive-desk.webp	data	done	
+packages/camera-lab/public/thumbs/assets/office-filing-cabinet.webp	data	done	
+packages/camera-lab/public/thumbs/assets/office-lounge-sofa.webp	data	done	
+packages/camera-lab/public/thumbs/assets/office-reception-counter.webp	data	done	
+packages/camera-lab/public/thumbs/assets/office-safe.webp	data	done	
+packages/camera-lab/public/thumbs/assets/office-service-bell.webp	data	done	
+packages/camera-lab/public/thumbs/assets/office-ticket-machine.webp	data	done	
+packages/camera-lab/public/thumbs/assets/office-trophy.webp	data	done	
+packages/camera-lab/public/thumbs/assets/office-water-cooler.webp	data	done	
+packages/camera-lab/public/thumbs/assets/office-whiteboard.webp	data	done	
+packages/camera-lab/public/thumbs/assets/outdoor-camp-tent.webp	data	done	
+packages/camera-lab/public/thumbs/assets/outdoor-campfire.webp	data	done	
+packages/camera-lab/public/thumbs/assets/outdoor-candles.webp	data	done	
+packages/camera-lab/public/thumbs/assets/outdoor-drying-rack.webp	data	done	
+packages/camera-lab/public/thumbs/assets/outdoor-enclosure-bin.webp	data	done	
+packages/camera-lab/public/thumbs/assets/outdoor-felled-log.webp	data	done	
+packages/camera-lab/public/thumbs/assets/outdoor-flotsam-patch.webp	data	done	
+packages/camera-lab/public/thumbs/assets/outdoor-flying-saucer.webp	data	done	
+packages/camera-lab/public/thumbs/assets/outdoor-hide-hut.webp	data	done	
+packages/camera-lab/public/thumbs/assets/outdoor-insect-swarm.webp	data	done	
+packages/camera-lab/public/thumbs/assets/outdoor-kicked-dust.webp	data	done	
+packages/camera-lab/public/thumbs/assets/outdoor-mangrove-litter.webp	data	done	
+packages/camera-lab/public/thumbs/assets/outdoor-raw-steak.webp	data	done	
+packages/camera-lab/public/thumbs/assets/outdoor-shore-finds.webp	data	done	
+packages/camera-lab/public/thumbs/assets/outdoor-swamp-log.webp	data	done	
+packages/camera-lab/public/thumbs/assets/outdoor-voyage-islet.webp	data	done	
+packages/camera-lab/public/thumbs/assets/outdoor-wooden-pier.webp	data	done	
+packages/camera-lab/public/thumbs/assets/set-apartment-room.webp	data	done	
+packages/camera-lab/public/thumbs/assets/set-construction-site.webp	data	done	
+packages/camera-lab/public/thumbs/assets/set-executive-office.webp	data	done	
+packages/camera-lab/public/thumbs/assets/set-farm.webp	data	done	
+packages/camera-lab/public/thumbs/assets/set-forest-clearing.webp	data	done	
+packages/camera-lab/public/thumbs/assets/set-living-room-home.webp	data	done	
+packages/camera-lab/public/thumbs/assets/set-mangrove-river.webp	data	done	
+packages/camera-lab/public/thumbs/assets/set-park.webp	data	done	
+packages/camera-lab/public/thumbs/assets/set-police-station.webp	data	done	
+packages/camera-lab/public/thumbs/assets/set-savanna-enclosure.webp	data	done	
+packages/camera-lab/public/thumbs/assets/set-savanna-plains.webp	data	done	
+packages/camera-lab/public/thumbs/assets/set-science-lab.webp	data	done	
+packages/camera-lab/public/thumbs/assets/set-tenement-corridor.webp	data	done	
+packages/camera-lab/public/thumbs/assets/set-tropical-beach.webp	data	done	
+packages/camera-lab/public/thumbs/assets/street-a-frame-sign.webp	data	done	
+packages/camera-lab/public/thumbs/assets/street-barricade.webp	data	done	
+packages/camera-lab/public/thumbs/assets/street-lamp.webp	data	done	
+packages/camera-lab/public/thumbs/assets/street-monument-sign.webp	data	done	
+packages/camera-lab/public/thumbs/assets/street-neon-sign.webp	data	done	
+packages/camera-lab/public/thumbs/assets/street-notice-board.webp	data	done	
+packages/camera-lab/public/thumbs/assets/street-park-bench.webp	data	done	
+packages/camera-lab/public/thumbs/assets/street-scaffolding-bay.webp	data	done	
+packages/camera-lab/public/thumbs/assets/street-traffic-cone.webp	data	done	
+packages/camera-lab/public/thumbs/assets/street-traffic-signal.webp	data	done	
+packages/camera-lab/public/thumbs/assets/tech-crt-tv.webp	data	done	
+packages/camera-lab/public/thumbs/assets/tech-desk-phone.webp	data	done	
+packages/camera-lab/public/thumbs/assets/tech-flashlight.webp	data	done	
+packages/camera-lab/public/thumbs/assets/tech-keyboard-mouse.webp	data	done	
+packages/camera-lab/public/thumbs/assets/tech-monitor.webp	data	done	
+packages/camera-lab/public/thumbs/assets/tech-smartphone.webp	data	done	
+packages/camera-lab/public/thumbs/assets/tech-wall-tv.webp	data	done	
+packages/camera-lab/public/thumbs/assets/urban-modular-building.webp	data	done	
+packages/camera-lab/public/thumbs/assets/urban-photo-building.webp	data	done	
+packages/camera-lab/public/thumbs/assets/urban-rooftop-pergola.webp	data	done	
+packages/camera-lab/public/thumbs/assets/urban-shopfront.webp	data	done	
+packages/camera-lab/public/thumbs/assets/urban-suburban-house.webp	data	done	
+packages/camera-lab/public/thumbs/camera/centered.webp	data	done	
+packages/camera-lab/public/thumbs/camera/crane.webp	data	done	
+packages/camera-lab/public/thumbs/camera/cu.webp	data	done	
+packages/camera-lab/public/thumbs/camera/deep-focus.webp	data	done	
+packages/camera-lab/public/thumbs/camera/dolly-in.webp	data	done	
+packages/camera-lab/public/thumbs/camera/dolly-zoom.webp	data	done	
+packages/camera-lab/public/thumbs/camera/dutch.webp	data	done	
+packages/camera-lab/public/thumbs/camera/ease-in-out.webp	data	done	
+packages/camera-lab/public/thumbs/camera/ecu.webp	data	done	
+packages/camera-lab/public/thumbs/camera/ews.webp	data	done	
+packages/camera-lab/public/thumbs/camera/eye-level.webp	data	done	
+packages/camera-lab/public/thumbs/camera/fly-through.webp	data	done	
+packages/camera-lab/public/thumbs/camera/follow.webp	data	done	
+packages/camera-lab/public/thumbs/camera/fs.webp	data	done	
+packages/camera-lab/public/thumbs/camera/gimbal.webp	data	done	
+packages/camera-lab/public/thumbs/camera/ground-level.webp	data	done	
+packages/camera-lab/public/thumbs/camera/handheld.webp	data	done	
+packages/camera-lab/public/thumbs/camera/hard-cut.webp	data	done	
+packages/camera-lab/public/thumbs/camera/high-angle.webp	data	done	
+packages/camera-lab/public/thumbs/camera/horizon-lock.webp	data	done	
+packages/camera-lab/public/thumbs/camera/linear.webp	data	done	
+packages/camera-lab/public/thumbs/camera/lock-on.webp	data	done	
+packages/camera-lab/public/thumbs/camera/locked-off.webp	data	done	
+packages/camera-lab/public/thumbs/camera/low-angle.webp	data	done	
+packages/camera-lab/public/thumbs/camera/match-cut.webp	data	done	
+packages/camera-lab/public/thumbs/camera/match-speed.webp	data	done	
+packages/camera-lab/public/thumbs/camera/mcu.webp	data	done	
+packages/camera-lab/public/thumbs/camera/ms.webp	data	done	
+packages/camera-lab/public/thumbs/camera/normal-fov.webp	data	done	
+packages/camera-lab/public/thumbs/camera/one-take.webp	data	done	
+packages/camera-lab/public/thumbs/camera/optical-zoom.webp	data	done	
+packages/camera-lab/public/thumbs/camera/orbit.webp	data	done	
+packages/camera-lab/public/thumbs/camera/ots.webp	data	done	
+packages/camera-lab/public/thumbs/camera/pan.webp	data	done	
+packages/camera-lab/public/thumbs/camera/pedestal.webp	data	done	
+packages/camera-lab/public/thumbs/camera/pov.webp	data	done	
+packages/camera-lab/public/thumbs/camera/rack-focus.webp	data	done	
+packages/camera-lab/public/thumbs/camera/roll-bank.webp	data	done	
+packages/camera-lab/public/thumbs/camera/rule-of-thirds.webp	data	done	
+packages/camera-lab/public/thumbs/camera/shallow-dof.webp	data	done	
+packages/camera-lab/public/thumbs/camera/slow-drift.webp	data	done	
+packages/camera-lab/public/thumbs/camera/speed-ramp.webp	data	done	
+packages/camera-lab/public/thumbs/camera/telephoto-fov.webp	data	done	
+packages/camera-lab/public/thumbs/camera/tilt.webp	data	done	
+packages/camera-lab/public/thumbs/camera/top-down.webp	data	done	
+packages/camera-lab/public/thumbs/camera/truck.webp	data	done	
+packages/camera-lab/public/thumbs/camera/two-shot.webp	data	done	
+packages/camera-lab/public/thumbs/camera/whip-pan.webp	data	done	
+packages/camera-lab/public/thumbs/camera/wide-fov.webp	data	done	
+packages/camera-lab/public/thumbs/camera/ws.webp	data	done	
+packages/camera-lab/public/thumbs/dances/best-mates.webp	data	done	
+packages/camera-lab/public/thumbs/dances/billy-bounce.webp	data	done	
+packages/camera-lab/public/thumbs/dances/boogie-down.webp	data	done	
+packages/camera-lab/public/thumbs/dances/dance-outro.webp	data	done	
+packages/camera-lab/public/thumbs/dances/default.webp	data	done	
+packages/camera-lab/public/thumbs/dances/electro-shuffle.webp	data	done	
+packages/camera-lab/public/thumbs/dances/floss.webp	data	done	
+packages/camera-lab/public/thumbs/dances/fresh.webp	data	done	
+packages/camera-lab/public/thumbs/dances/gangnam-style.webp	data	done	
+packages/camera-lab/public/thumbs/dances/get-griddy.webp	data	done	
+packages/camera-lab/public/thumbs/dances/hype.webp	data	done	
+packages/camera-lab/public/thumbs/dances/laugh-it-up.webp	data	done	
+packages/camera-lab/public/thumbs/dances/orange-justice.webp	data	done	
+packages/camera-lab/public/thumbs/dances/renegade.webp	data	done	
+packages/camera-lab/public/thumbs/dances/scenario.webp	data	done	
+packages/camera-lab/public/thumbs/dances/smooth-moves.webp	data	done	
+packages/camera-lab/public/thumbs/dances/take-the-l.webp	data	done	
+packages/camera-lab/scripts/bake-dances.ts	blood	todo	only sampling the TypeScript dances through three.js stays TypeScript; the DNC1 file and the catalogue are written in Blood
+packages/camera-lab/scripts/render-thumbs.ts	blood	todo	
+packages/camera-lab/scripts/serve-dist.ts	blood	todo	
+packages/camera-lab/scripts/sync-assets.ts	blood	todo	
+packages/camera-lab/src/App.tsx	blood	todo	
+packages/camera-lab/src/agent.ts	blood	todo	plain logic without three.js, used only by App.tsx
+packages/camera-lab/src/assets/AssetsStageController.ts	webgpu	todo	
+packages/camera-lab/src/assets/assets-streaming.test.ts	ts-host	todo	tests createAssetsStageController of AssetsStageController.ts; prefetchAssetModule of assetsLoader.ts, by import
+packages/camera-lab/src/assets/assets.test.ts	ts-host	todo	tests createAssetsStageController of AssetsStageController.ts; ASSET_RUNNER_IDS, disposeLoadedAsset, loadAssetById of assetsLoader.ts; ASSET_BY_ID, ASSET_CATEGORIES, ASSETS_BY_CATEGORY and 6 more of catalog.ts and 3 more modules, by import
+packages/camera-lab/src/assets/assetsLoader.ts	ts-host	todo	prefetchAssetModule, ASSET_RUNNER_IDS, loadAssetById and 1 more build three.js Vector3
+packages/camera-lab/src/assets/catalog.ts	ts-host	todo	ASSET_CATEGORIES, ASSETS_CATALOG, ASSET_BY_ID and 6 more build three.js Vector3; camera-lab/src/ui/AssetDetailStrip.tsx goes to Blood and needs ASSET_BY_ID, buildAssetImportSnippet, ASSETS_CATALOG and 5 more
+packages/camera-lab/src/assets/types.ts	ts-host	todo	the page works on live three.js Object3D, Box3
+packages/camera-lab/src/assets/vram-wave13-assets.test.ts	ts-host	todo	tests createAssetsStageController of AssetsStageController.ts, by import
+packages/camera-lab/src/catalogMeta.ts	blood	todo	plain logic without three.js, used only by camera-lab/src/ui/useLabHotkeys.ts, camera-lab/src/ui/CatalogPanel.tsx, App.tsx
+packages/camera-lab/src/dances/DanceMannequin.ts	ts-host	todo	DanceMannequin builds three.js Vector3, Color, BufferAttribute and 10 more
+packages/camera-lab/src/dances/DancesStageController.ts	webgpu	todo	
+packages/camera-lab/src/dances/catalog.generated.ts	ts-host	todo	DEFAULT_DANCE_ID, DANCE_CATALOG, DANCE_BY_ID: called in the page by clipLoader.ts, DancesStageController.ts; Blood half for camera-lab/src/App.tsx, camera-lab/scripts/render-thumbs.ts and 3 more
+packages/camera-lab/src/dances/clipLoader.ts	ts-host	todo	ClipLruCache, decodeDnc1Header, decodeDnc1Clip and 3 more build three.js QuaternionKeyframeTrack, VectorKeyframeTrack, AnimationClip
+packages/camera-lab/src/dances/dances.test.ts	ts-host	todo	tests DanceMannequin of DanceMannequin.ts; DancesStageController of DancesStageController.ts; DANCE_BY_ID, DANCE_CATALOG, DEFAULT_DANCE_ID of catalog.generated.ts and 2 more modules, by import
+packages/camera-lab/src/dances/skeletonSpec.ts	ts-host	todo	DNC1_MAGIC, DNC1_VERSION, DNC1_HEADER_BYTES and 4 more build three.js Group, Bone; camera-lab/scripts/bake-dances.ts goes to Blood and needs DANCE_BONE_NAMES, DNC1_HEADER_BYTES, DNC1_MAGIC and 2 more
+packages/camera-lab/src/domains/registry.ts	blood	todo	plain logic without three.js, used only by camera-lab/src/urlState.ts, camera-lab/src/App.tsx
+packages/camera-lab/src/domains/types.ts	webgpu	todo	
+packages/camera-lab/src/engine/CameraLabEngine.ts	webgpu	todo	
+packages/camera-lab/src/engine/director.ts	ts-host	todo	DirectorRig builds three.js BufferGeometry, BufferAttribute, LineSegments and 14 more
+packages/camera-lab/src/engine/engine.test.ts	ts-host	todo	tests advancePlaybackTime, computeCameraOrientation, computeViewportLayout and 3 more of CameraLabEngine.ts; computeCocParams of postfx.ts; PRESET_BY_ID, PRESETS of camera-lab/src/presets.ts, by import
+packages/camera-lab/src/engine/engineMath.ts	ts-host	todo	ASPECT_16_9, computeViewportLayout, advancePlaybackTime and 5 more build three.js Vector3
+packages/camera-lab/src/engine/lighting.ts	webgpu	todo	
+packages/camera-lab/src/engine/postfx.test.ts	webgpu	todo	
+packages/camera-lab/src/engine/postfx.ts	webgpu	todo	
+packages/camera-lab/src/engine/skyRig.test.ts	webgpu	todo	
+packages/camera-lab/src/engine/skyRig.ts	webgpu	todo	
+packages/camera-lab/src/engine/soundstage.ts	webgpu	todo	
+packages/camera-lab/src/engine/stageFlight.test.ts	ts-host	todo	tests attachStageMouseLook, clampFlySpeed, createStageFlight and 4 more of stageFlight.ts; PRESET_BY_ID, resolveParams of camera-lab/src/presets.ts; CameraLabState, DEFAULT_ASSET_ANGLE, DEFAULT_ASSET_ID and 5 more of camera-lab/src/types.ts, by import
+packages/camera-lab/src/engine/stageFlight.ts	ts-host	todo	STAGE_FOV, FLY_SPEED, clampFlySpeed and 12 more build three.js Vector3, Spherical; camera-lab/src/ui/TopBarMoreMenu.tsx goes to Blood and needs FLY_SPEED, prefersTouchOrbit, loadFlySpeed and 1 more
+packages/camera-lab/src/index.css	blood	todo	
+packages/camera-lab/src/main.tsx	blood	todo	
+packages/camera-lab/src/presets.test.ts	ts-host	todo	tests CATEGORIES, createEmptyCameraSample, mayaWorldX and 7 more of presets.ts; fovOf of film-kit/src/lens.ts; the Blood half gets the same cases
+packages/camera-lab/src/presets.ts	ts-host	todo	STAGE_ZONES, CATEGORIES, PARAM_DEFS and 8 more: called in the page by camera-lab/src/engine/director.ts, camera-lab/src/engine/engineMath.ts and 3 more; Blood half for camera-lab/src/ui/TopBar.tsx, App.tsx and 9 more
+packages/camera-lab/src/thumbs.test.ts	blood	todo	
+packages/camera-lab/src/thumbs.ts	blood	todo	
+packages/camera-lab/src/types.ts	ts-host	todo	DEFAULT_PRESET_ID, DEFAULT_VIEW_MODE, DEFAULT_DANCE_ANGLE and 9 more: called in the page by camera-lab/src/assets/catalog.ts, camera-lab/src/engine/engineMath.ts and 1 more; Blood half for App.tsx, camera-lab/src/ui/SkyControls.tsx and 3 more
+packages/camera-lab/src/ui/AssetDetailStrip.tsx	blood	todo	
+packages/camera-lab/src/ui/AssetsPanel.tsx	blood	todo	
+packages/camera-lab/src/ui/CatalogPanel.tsx	blood	todo	
+packages/camera-lab/src/ui/DancesPanel.tsx	blood	todo	
+packages/camera-lab/src/ui/MobileParamDrawer.tsx	blood	todo	
+packages/camera-lab/src/ui/ParamControls.tsx	blood	todo	
+packages/camera-lab/src/ui/ScrubBar.tsx	blood	todo	
+packages/camera-lab/src/ui/ShotCard.tsx	blood	todo	
+packages/camera-lab/src/ui/ShotGlyph.tsx	blood	todo	
+packages/camera-lab/src/ui/ShowcaseCard.tsx	blood	todo	
+packages/camera-lab/src/ui/SkyControls.tsx	blood	todo	
+packages/camera-lab/src/ui/StageViewport.tsx	blood	todo	
+packages/camera-lab/src/ui/TopBar.tsx	blood	todo	
+packages/camera-lab/src/ui/TopBarMoreMenu.tsx	blood	todo	
+packages/camera-lab/src/ui/ViewfinderHud.tsx	blood	todo	
+packages/camera-lab/src/ui/agent.test.ts	blood	todo	
+packages/camera-lab/src/ui/aiCopy.ts	blood	todo	
+packages/camera-lab/src/ui/showcaseNav.test.ts	blood	todo	
+packages/camera-lab/src/ui/testEngine.ts	blood	todo	
+packages/camera-lab/src/ui/useLabHotkeys.ts	blood	todo	
+packages/camera-lab/src/urlState.ts	blood	todo	plain logic without three.js, used only by camera-lab/src/ui/useLabHotkeys.ts, agent.ts, main.tsx and 1 more
+packages/camera-lab/start-hidden.vbs	blood	todo	
+packages/camera-lab/tsconfig.json	data	done	
+packages/camera-lab/vite.config.ts	ts-host	todo	Vite imports its config and plugins of the lab page as JavaScript functions

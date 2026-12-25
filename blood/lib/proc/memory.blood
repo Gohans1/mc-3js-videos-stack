@@ -1,0 +1,16 @@
+/// Free memory, asked before a heavy step so parallel work does not push this machine into swap.
+namespace proc
+
+/// Free physical memory in MiB, or `None` when the system does not say.
+pub fn free_mb() -> Option<u64> needs { Kernel } {
+    let s = MemoryStatus { length: 64, load: 0 }
+    if Kernel.memory_status(mut s) == 0 { return .None }
+    .Some(s.avail_phys / 1048576)
+}
+
+test "free memory is a believable amount" {
+    provide { Kernel } {
+        let mb = free_mb() ?? 0
+        assert mb > 50 && mb < 4000000
+    }
+}

@@ -1,0 +1,41 @@
+path	disposition	state	note
+docs/port/ledger/film-stage-light.tsv	data	done	
+packages/film-stage/src/bake-digest.ts	webgpu	todo	
+packages/film-stage/src/bounce.ts	webgpu	todo	
+packages/film-stage/src/day-night.ts	webgpu	todo	
+packages/film-stage/src/flicker.ts	ts-host	todo	flickerAt works on live three.js MathUtils
+packages/film-stage/src/flight.ts	ts-host	todo	SPRINT, createFlight, CREATIVE_FLIGHT and 3 more: called in the page by camera-lab/src/engine/stageFlight.ts, live-studio/app/picture/freecam.ts; Blood half for camera-lab/src/ui/testEngine.ts
+packages/film-stage/src/gobo.ts	ts-host	todo	ANIMATED_GOBO_PRESET_IDS, createGoboTexture, getCachedGoboTexture and 6 more build three.js DataTexture, IESLoader, Color and 7 more
+packages/film-stage/src/hdri-sun.ts	ts-host	todo	splitSun, hdriSun, unclippedHdr and 3 more build three.js Vector3, Color, HDRLoader; scripts/real-asset.ts goes to Blood and needs hdrSun, keyEdit
+packages/film-stage/src/lighting-craft.ts	ts-host	todo	KELVIN_PAIRS, stopsToExposure, exposureToStops and 6 more: called in the page by blood-studio/tools/pictures/stage/preset.ts, lights-meta.ts, on its window; Blood half for live-studio/checks/lighting.ts, live-studio/app/lighting/LightPanel.tsx and 2 more
+packages/film-stage/src/lights-meta.ts	ts-host	todo	GOBO_PRESET_IDS, KELVIN_CHIPS, kelvinToHex and 8 more: called in the page by blood-studio/tools/pictures/stage/preset.ts, gobo.ts and 3 more, on its window; Blood half for live-studio/src/film-engine/r2-curves-camera.mjs, live-studio/app/lighting/ColorKelvinField.tsx and 6 more
+packages/film-stage/src/lights.ts	webgpu	todo	
+packages/film-stage/src/shadows.ts	webgpu	todo	
+packages/film-stage/src/sky.ts	webgpu	todo	
+packages/film-stage/src/vdb.ts	webgpu	todo	
+packages/film-stage/src/volumetric-fx.ts	webgpu	todo	
+packages/film-stage/test/astra-sota-pbr-gi.test.ts	webgpu	todo	
+packages/film-stage/test/baku-lightmap.test.ts	ts-host	todo	tests clearSurfaceTextureLoader, getSurfaceTextureLoader, setSurfaceTextureLoader of film-stage/src/assets.ts; applyDirectionalLightMap, applyIblDiffuseScale, attachBakedLightmap and 2 more of film-stage/src/bounce.ts; hasMaterialHook of film-stage/src/material-hooks.ts, by import
+packages/film-stage/test/bounce.test.ts	webgpu	todo	
+packages/film-stage/test/creative-flight.test.ts	ts-host	todo	tests CREATIVE_FLIGHT, createCreativeFlight of film-stage/src/flight.ts; the Blood half gets the same cases
+packages/film-stage/test/flight.test.mjs	ts-host	todo	tests createFlight, SPRINT of film-stage/src/flight.ts; the Blood half gets the same cases
+packages/film-stage/test/gpu/baku-lightmap-page.ts	webgpu	todo	opens pages in Chrome and reads the pixels
+packages/film-stage/test/gpu/sky-page.ts	webgpu	todo	opens pages in Chrome and reads the pixels
+packages/film-stage/test/gpu/sota-optics-lighting-page.ts	webgpu	todo	opens pages in Chrome and reads the pixels
+packages/film-stage/test/lighting-craft.test.ts	ts-host	todo	tests DEFAULT_REAL_SANITIZE of film-stage/src/assets.ts; createGoboTexture, disposeGoboCache, getCachedGoboTexture and 1 more of film-stage/src/gobo.ts; applyLightingRig, applySetLight, computeDirectionalShadowBias and 12 more of film-stage/src/lights.ts and 1 more modules, by import
+packages/film-stage/test/lights-bg.test.ts	ts-host	todo	tests applyLightingRig, applySetLight, createLightingRig and 1 more of film-stage/src/lights.ts, by import
+packages/film-stage/test/lights-photoreal.test.ts	webgpu	todo	
+packages/film-stage/test/lights.test.ts	webgpu	todo	
+packages/film-stage/test/shadow-follow.test.ts	ts-host	todo	tests applyLightingRig, applySetLight, createLightingRig and 2 more of film-stage/src/lights.ts; followSunShadow, holdShotLenses, LENS_CAP and 1 more of film-stage/src/shadows.ts, by import
+packages/film-stage/test/sky-light-gpu.test.ts	webgpu	todo	opens pages in Chrome and reads the pixels
+packages/film-stage/test/sky-water-sota.test.ts	webgpu	todo	
+packages/film-stage/test/sky.test.ts	webgpu	todo	
+packages/film-stage/test/sota-optics-lighting-gpu.test.ts	webgpu	todo	opens pages in Chrome and reads the pixels
+packages/film-stage/test/sun-soft.test.ts	ts-host	todo	tests applyLightingRig, createLightingRig, DEFAULT_LIGHTS and 1 more of film-stage/src/lights.ts, by import
+packages/film-stage/test/vram-assets-lights.test.ts	webgpu	todo	
+packages/film-stage/test/vram-wave10-post-lights.test.ts	webgpu	todo	
+packages/film-stage/test/vram-wave3-post-lights.test.ts	webgpu	todo	
+packages/film-stage/test/vram-wave4-post-lights.test.ts	webgpu	todo	
+packages/film-stage/test/vram-wave7-post-lights.test.ts	webgpu	todo	
+packages/film-stage/test/vram-wave8-post-lights.test.ts	ts-host	todo	tests clearAssetCaches, loadModel, loadTexture and 2 more of film-stage/src/assets.ts; hdriSun, splitSun of film-stage/src/hdri-sun.ts; createInstancedBoxBatch of film-stage/src/set-kit.ts and 1 more modules, by import
+packages/film-stage/test/ws1-lights-post-camera.test.ts	webgpu	todo	
