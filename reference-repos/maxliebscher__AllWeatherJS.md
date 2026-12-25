@@ -17,7 +17,8 @@ A three.js weather library: clouds, rain, snow, fog, storm fronts, lightning and
 | `lightDischarge` in `src/clouds/march.js` | `packages/film-stage/src/clouds.ts` | The cloud glows from inside around the strike |
 | `src/storm-front.js` | `packages/film-stage/src/storm.ts` | Wind, rain and darkness arrive as a moving line; a plain function of time and place |
 | `src/clouds/curtain.js` | `packages/film-stage/src/clouds.ts` | The grey veil of rain under a far cloud, with `src/weather/column.js` |
-| `sunWindow` in `src/clouds/sunbeams.js` | same file | Sunbeams between clouds, wherever the camera looks: 20 steps through a cloud shadow map. The winner for beams outdoors; see "Light shafts" in the survey |
+| `sunWindow` in `src/clouds/sunbeams.js` | same file | Sunbeams between clouds, also with the sun outside the picture: 20 steps through a cloud shadow map, 8 where the view passes no cloud. Nothing beyond 63° from the sun. Its lengths fit clouds at 307 m and must be set again. The winner for beams outdoors; see "Light shafts" in the survey |
+| the "Primary bow" block in `src/clouds/march.js` | same file | A rainbow opposite the sun, with a faint second one, from view and sun only. About 15 lines; we have none |
 
 ## What we leave out
 
@@ -36,6 +37,7 @@ A three.js weather library: clouds, rain, snow, fog, storm fronts, lightning and
 | Storm front | `src/storm-front.js` |
 | Far rain | `src/clouds/curtain.js`, `src/weather/column.js`, `stormRain` in `src/storm-front.js`. It also asks `rainCell`, `weatherUV` and `cloudGrain` in `density.js` and `showerSource` in `layers.js` where rain falls; the weather map of cloud-atlas must answer that instead |
 | Sunbeams | `src/clouds/sunbeams.js` |
+| Rainbow | the block in `trace()` of `src/clouds/march.js`; its strength is set in `src/sky.js` |
 | Replaced by ours | `src/clouds/{density,layers,light,atmosphere,shadows}.js`, `src/weather/{atmosphere,solar-air}.js`: clouds, air and shadow map come from cloud-atlas and Solstice |
 
 ## Weight
@@ -46,7 +48,7 @@ Clone 278 MB, mostly videos. Source text of the parts: about 58 KB. Cost on the 
 
 - **Licence:** MIT; its media were made by the author's code.
 - **WebGPU:** yes, by translation from GLSL.
-- **Picture depends only on time:** strikes and front, yes. Beams and rain veil only if their map is drawn again for every frame: `shadows.js` keeps the old map until the clouds have moved 0.52 m or 0.185 s have passed. `createWeather.update(dt)` as a whole steps forward; leave it.
+- **Picture depends only on time:** strikes and front, yes. Beams and the rain veil near the ground (`groundShower`) only if their map is drawn again for every frame: `shadows.js` keeps the old map until the clouds have moved about 0.7 m (it compares the squared distance with 0.52) or 0.185 s have passed. `showerLight` and `localShower` read no stored map. `createWeather.update(dt)` as a whole steps forward; leave it.
 - **Seeds:** yes, no `Math.random` in `src`.
 - **Windows:** runs. **Alive:** 16 commits, 138 stars, last change 2026-12-23.
 
@@ -65,7 +67,7 @@ Clone 278 MB, mostly videos. Source text of the parts: about 58 KB. Cost on the 
 | Upstream path | Our path | Kind |
 | --- | --- | --- |
 | `src/weather/channel.js`, `strikes.js`, `lightning.js`, `src/directed-strikes.js`, `src/storm-front.js` | `packages/film-stage/src/storm.ts` | to be adapted, proposed |
-| `src/clouds/{curtain,sunbeams}.js`, `src/weather/column.js`, `lightDischarge` in `src/clouds/march.js` | `packages/film-stage/src/clouds.ts` | to be adapted, proposed |
+| `src/clouds/{curtain,sunbeams}.js`, `src/weather/column.js`, `lightDischarge` and the rainbow in `src/clouds/march.js` | `packages/film-stage/src/clouds.ts` | to be adapted, proposed |
 
 **Keep when updating:** number and times of the repeated strokes from the seed, as in `evaluateStrikeEnvelope`; our thunder delay (`thunderDelaySec`) and recorded thunder, real distances, WGSL instead of translated GLSL.
 
