@@ -1,0 +1,36 @@
+namespace film_kit
+
+/// What `code` prints with film-kit's TypeScript modules in reach.
+priv fn js_answer(code: str) -> str needs { std.sys.Process } fails { std.sys.IoError } {
+    let cmd = proc.inherit("bun", ["-e", "const kit = (name) => import('./packages/film-kit/src/' + name + '.ts'); const out = await (async () => { $code })(); process.stdout.write(JSON.stringify(out))"])
+    cmd.stdout = .Capture
+    std.sys.Process.run_status(cmd)?.stdout
+}
+
+@derive(std.Json)
+priv struct Kept { t: f64, v: Vec<f64>, stop: bool, hold: bool, linear: bool }
+
+@derive(std.Json)
+priv struct Curved { keys: Vec<Kept>, times: Vec<f64>, values: Vec<Vec<f64>> }
+
+test "curves pass where the TypeScript ones pass" {
+    provide { std.sys.Host } {
+        let text = js_answer("const { curve } = await kit('curve'); const { hash } = await kit('hash'); return Array.from({ length: 60 }, (_, c) => { const r = (i, k) => hash(i + 1, c * 10 + k); const wide = 1 + (c % 4); const keys = Array.from({ length: 1 + (c % 7) }, (_, i) => ({ t: c % 5 ? i + 3 * r(i, 1) : Math.floor(4 * r(i, 1)), v: Array.from({ length: wide }, (_, d) => r(i, 2 + d) < 0.2 ? 0 : 8 * r(i, 2 + d) - 4), stop: r(i, 7) < 0.15, hold: r(i, 8) < 0.15, linear: r(i, 9) < 0.2 })); const at = curve(keys); const times = Array.from({ length: 80 }, (_, i) => i / 8 - 0.5); return { keys, times, values: times.map((t) => at(t)) }; })")?
+        let cases = std.json.decode<Vec<Curved>>(text)?
+        assert cases.len() == 60
+        for one in cases {
+            let ours = curve([Key { t: k.t, v: k.v.clone(), stop: k.stop, hold: k.hold, linear: k.linear } for k in one.keys])
+            for i in 0..one.times.len() { assert ours.at(one.times[i]) == one.values[i] }
+        }
+    }
+}
+
+test "trauma, lenses and shake names are the TypeScript ones" {
+    provide { std.sys.Host } {
+        let theirs = js_answer("const { shake } = await kit('shake'); const lens = await kit('lens'); const { SHAKES } = await kit('handheld'); const s = shake([{ t: 2, amount: 0.7 }, { t: 1, amount: 0.6 }, { t: 1.25, amount: 0.9 }], { decay: 0.8 }); return [Array.from({ length: 50 }, (_, i) => s.trauma(i / 10)), lens.PRIME_LENSES, SHAKES, [lens.MIN_FOV, lens.MAX_FOV, lens.PAN_SECONDS]]")?
+        let hits: Vec<Hit> = [Hit { t: 2.0, amount: 0.7 }, Hit { t: 1.0, amount: 0.6 }, Hit { t: 1.25, amount: 0.9 }]
+        let levels: Vec<f64> = [trauma(hits, 0.8, i.to_f64() / 10.0) for i in 0..50]
+        let limits: Vec<f64> = [MIN_FOV, MAX_FOV, PAN_SECONDS]
+        assert theirs == "[${js.stringify(levels, 0)?},${js.stringify(primes(), 0)?},${js.stringify(shake_names(), 0)?},${js.stringify(limits, 0)?}]"
+    }
+}

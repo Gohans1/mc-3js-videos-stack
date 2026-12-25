@@ -1,0 +1,60 @@
+/// Names and limits of `src/lens.ts` and `src/handheld.ts`, and the trauma of `src/shake.ts`.
+namespace film_kit
+
+/// Narrowest and widest vertical angle of view a camera key takes, in degrees.
+pub const MIN_FOV: f64 = 0.1
+pub const MAX_FOV: f64 = 179.0
+/// A pan that crosses one frame width in fewer seconds than this judders.
+pub const PAN_SECONDS: f64 = 7.0
+
+@derive(std.Json)
+pub struct Prime { id: str, cat: str, title: str, tip: str, mm: f64, fstop: f64 }
+
+priv fn prime(mm: f64, fstop: f64, title: str, tip: str) -> Prime {
+    let id = "${js.number(mm)}mm"
+    Prime { title: "$id $title", id, cat: "Primes", tip: tip.clone(), mm, fstop }
+}
+
+pub fn primes() -> Vec<Prime> {
+    [
+        prime(14.0, 8.0, "Ultra-Wide", "Ultra-wide dramatic perspective (~72 deg V-FOV on 16:9); exaggerates speed and scale"),
+        prime(18.0, 5.6, "Super-Wide", "Super-wide architectural lens (~59 deg V-FOV on 16:9); sweeps environment cleanly"),
+        prime(24.0, 5.6, "Wide", "Wide establishing lens (~46 deg V-FOV on 16:9); exaggerates depth and spatial scale"),
+        prime(35.0, 2.8, "Story", "Natural documentary lens (~32 deg V-FOV on 16:9); character with environment context"),
+        prime(50.0, 2.0, "Standard", "Human-eye neutral prime (~23 deg V-FOV on 16:9); natural dialogue and two-shots"),
+        prime(85.0, 1.8, "Portrait", "Tight portrait lens (~14 deg V-FOV on 16:9); creamy background separation"),
+        prime(135.0, 2.0, "Telephoto", "Compressed telephoto (~9 deg V-FOV on 16:9); flattens background layers for drama"),
+    ]
+}
+
+/// The handheld takes in `data/shakify.json`.
+pub fn shake_names() -> Vec<str> {
+    [
+        "INVESTIGATION",
+        "THE_CLOSEUP",
+        "THE_WEDDING",
+        "WALK_TO_THE_STORE",
+        "HANDYCAM_RUN",
+        "OUT_CAR_WINDOW",
+        "BIKE_ON_GRAVEL_2D",
+        "SPACESHIP_SHAKE_2D",
+        "THE_ZEEK_2D",
+    ]
+}
+
+pub struct Hit { t: f64, amount: f64 }
+
+/// How strongly hits still shake the camera at `t`, 0 to 1: each adds its amount, `decay` is lost
+/// per second. The shake itself is this to the power of `ShakeOpts.power`.
+pub fn trauma(hits: Vec<Hit>, decay: f64, t: f64) -> f64 {
+    let sorted = hits.clone()
+    sorted.sort_by { a, b => a.t.cmp(b.t) }
+    let level: f64 = 0.0
+    let since: f64 = 0.0
+    for hit in sorted {
+        if hit.t > t { break }
+        level = std.f64.min(1.0, std.f64.max(0.0, level - decay * (hit.t - since)) + hit.amount)
+        since = hit.t
+    }
+    std.f64.max(0.0, level - decay * (t - since))
+}
