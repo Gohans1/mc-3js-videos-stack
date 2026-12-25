@@ -21,6 +21,25 @@ In `mc-films`, `bun run reference compare <ref> <draft>` adds local `Look per sh
 
 Use the image evidence for visual claims. Record audio findings from the local listening and measurement pass.
 
+## Judge Fairly
+
+For a vote or a score between versions of our own frame, with or without a reference. **Measured** results are NVlabs/nanolize's, with AI judges on its own films; the other rules are practice from there and from MengTo/Skills.
+
+| Rule | How | Why |
+| --- | --- | --- |
+| Test the judge first | Show it, unnamed and one at a time, at least three photographs and three renders with visible faults. One wrong answer and its verdict on ours counts as "not judged" | A judge that guesses gets all six right once in 20 times; one that calls everything a photograph is found out |
+| Do not trust one pair | Render each version two or three times, or from several cameras, and count votes over all of them | **Measured**: identical settings run twice were preferred 85:15, 5:95 and 78:22 |
+| Keep the judge blind and new | The judge did not build it and gets the pictures, the question and what to ignore, never the reasons or the round number | Whoever knows the fix sees the fix |
+| Hold everything else still | Freeze camera, seconds and size, and keep the first version and the last accepted one | Otherwise the vote is about the framing |
+| Score, then pair | Light, grounding, material, form and composition, 0-2 each. When two versions are within a point, stop scoring: name the pictures X and Y, shuffle them per view, keep the key in another folder and ask for a winner per view | Scores drift by about a point between judges |
+| Two judges only when asked for | One new reviewer a round is the rule in this repository. If the creator wants two, the lower score counts | The kinder one tends to miss what the other saw |
+| One change a round | Change one part, compare, and go back if it is worse, even when a number rose | Three "improvements" in one of MengTo's projects raised the number and spoiled the picture |
+| Change the experiment, not the amount | When a flaw survives two similar fixes, write one cause, one change and one observation that would prove the cause wrong, and test that | A third bigger dose of the wrong fix hides the cause |
+| Replace what stays stuck | No gain in three rounds: stop tuning and swap the part built in code for a scan or a real model, or report the rebuild it needs | Tuning cannot add what the part does not have |
+| Can it pass at all? | Put at most one of ours among four pictures of the same kind of place, all the same size and compression, and ask which is the render, "none" allowed | **Measured**: none of 126 frames passed at first sight, so use it for the distance left, not as a gate |
+
+How to word a finding so that it can be fixed: `bun run skills get core --ref review`, "Name what gives it away".
+
 ## Stopping Rules
 
 | Rule | Condition | Action |

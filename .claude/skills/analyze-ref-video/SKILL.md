@@ -21,6 +21,18 @@ Run external AI review when delegated.
 
 > Analyze the attached timecoded frames as one reference window. Sort by the burned timecode and cite visible evidence for every claim. Give four sections: 1. Global Craft DNA, 2. Shot & Beat Spine, 3. Craft & Blind-Spot Delta Ledger, 4. Pre-Build Traps & Local Verification Watchlist. Describe observed framing, transitions, movement, optics, lighting, staging, and effects. Bracket changes between observed frames and flag uncertain boundaries for source-frame verification. Base findings on the images supplied.
 
+## Movement Sheet
+
+For a move that has to be rebuilt on a character or a mechanism, write one row for each change of direction and each contact, from native frames on both sides of it:
+
+| Ref time | Film time | Planted | What moves, in this order: feet, hips, shoulder, elbow, hand, tip | Leads / lags | Seen | Guessed |
+| --- | --- | --- | --- | --- | --- | --- |
+
+- Keep seen and guessed apart: a hand that covers a tool hides the grip angle, so that angle is guessed.
+- Watch one thing that stands still in the picture. If it drifts, take the camera's move off the body's move first.
+- Tie the two clocks at the contacts and release points, then share what time is left between wind-up and recovery.
+- Do not copy the reference's own faults: changing anatomy, a doubled prop, a contact that never happens.
+
 ## References
 
 | Path | Purpose |

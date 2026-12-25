@@ -39,5 +39,6 @@ Use paired REF/OURS comparison for a remake with a matching reference. For origi
 | Path | Purpose |
 | --- | --- |
 | [references/stills-field-audit.md](references/stills-field-audit.md) | Current packaging, upload, recovery, and visual prompts |
+| [references/qa-workflow.md](references/qa-workflow.md#judge-fairly) | How to vote or score between versions without fooling yourself |
 | [references/prompt-design.md](references/prompt-design.md) | Historical experiments and measured still-frame results |
 | [references/eval-baseline.json](references/eval-baseline.json) | Historical model and transport baselines |
