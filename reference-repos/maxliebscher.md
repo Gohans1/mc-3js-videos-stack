@@ -15,7 +15,7 @@ All 46 public repositories on 2026-12-25 are listed below. Everything by this au
 | [WeedsJS](maxliebscher__WeedsJS.md) | `take parts`: moss, meadow flowers, grain, wall climbers |
 | [FoodsJS](maxliebscher__FoodsJS.md) | `take parts`: food material that cooks and spoils, about 30 dishes |
 | [animaJS](maxliebscher__animaJS.md) | `take parts`: measured gaits, a few insects |
-| [KonstruktJS](maxliebscher__KonstruktJS.md) | `take parts`: bridges, stone walls, assembly rig |
+| [KonstruktJS](maxliebscher__KonstruktJS.md) | `take parts`: bridges, stone and castle walls, assembly rig |
 | [AlltagJS](maxliebscher__AlltagJS.md) | `take parts`: single tools when a film needs them |
 | ProcThreeTree (fork) | See [SamG-Coder__ProcThreeTree.md](SamG-Coder__ProcThreeTree.md). The fork's own addition, a playable forest walk, is a game: `skip` |
 | fake-3d-surface-relief-apate (fork) | See [owenyuwono__apate.md](owenyuwono__apate.md) |
