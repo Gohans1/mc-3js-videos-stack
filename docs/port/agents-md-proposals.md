@@ -19,9 +19,3 @@ A line for "SYSTEM RULES for AI Agent đang BUILD project":
 A line for "Skills for AI making vids":
 
 - Worktree hoặc checkout mới: chạy `.\mc.cmd blood setup` rồi `.\mc.cmd blood build` trước; chưa build thì `bun run skills`, `bun run ci` và các lệnh Blood khác báo thiếu `dist\bin\mc.exe`.
-
-## From craft-notes
-
-A line for "Skills for AI making vids":
-
-- Trước khi bày bối cảnh hay đạo cụ cho phim real-film (phim mới lẫn phim cũ), đọc mục "Why a photoreal frame still looks rendered" trong `bun run skills get core --ref film`; soi lại từng dòng trên still ở 1:1 trước khi báo dev.

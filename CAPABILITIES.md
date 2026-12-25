@@ -9,8 +9,6 @@ Read this once when starting a new film. Every tool, workspace package export, p
 
 ### Asset Sources At A Glance
 
-Before placing anything, in a new film or an old one, read "Why a photoreal frame still looks rendered" (`bun run skills get core --ref film`).
-
 - **3D scans, HDRIs, PBR textures & decals**: `bun run real-asset shelf|search|get <words>` (Poly Haven, ambientCG, Sketchfab, Fab Megascans) -> `loadRealModel` / `loadRealSurface` (`film-stage/lookdev`).
 - **Curated binary multi-asset packs**: `bun run real-asset pack list|install <pack>` (`lion-stare`, `wildlife-actors`, `savanna-enclosure`, `savanna-plains`, `living-room-home`, `forest-clearing`, `homesick-crocodile`, `crocodile-actors`, `mangrove-trees`, `tropical-beach`, `mangrove-river`, `science-lab`).
 - **Humans, animals & mocap**: `bun run real-cast` (Rocketbox MIT + MakeHuman CC0) + `bun run real-asset shelf <words> --type motion` (Mixamo/UAL1/UAL2) -> `real-actor/{perform,characters,lion,canine,kudu,crocodile,crocodile-fall}`. Pick clips by looking, not by name: `--entry lab/clips.ts --lab clips=<name>,<name>` in a real-film writes a contact sheet (`<file>#<Clip>` shows one clip of a library).
