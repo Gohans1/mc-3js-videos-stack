@@ -54,7 +54,15 @@ export async function car(kind: CarKind, colour: string): Promise<THREE.Object3D
 const BAG_HEIGHT = { hard: 0.55, "soft-large": 0.82, "soft-cabin": 0.56, "soft-small": 0.39, shoulder: 0.51, hand: 0.66 } as const;
 export type ScannedBag = keyof typeof BAG_HEIGHT;
 export const SCANNED_BAGS = Object.keys(BAG_HEIGHT) as ScannedBag[];
-export const scannedBag = (kind: ScannedBag) => model(`bag-${kind}`, BAG_HEIGHT[kind]);
+export async function scannedBag(kind: ScannedBag) {
+  const bag = await model(`bag-${kind}`, BAG_HEIGHT[kind]);
+  // The scan's red is a toy's; polycarbonate in a hall is darker.
+  if (kind === "hard")
+    bag.traverse((o) => {
+      if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshStandardMaterial) (o.material = o.material.clone()).color.multiplyScalar(0.42);
+    });
+  return bag;
+}
 
 /** The box truck without the closed body it came with, front to +z: cargo's `truckBody` sits on it. */
 export async function truckChassis(): Promise<THREE.Object3D> {

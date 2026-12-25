@@ -20,7 +20,7 @@ export const CABIN_SPEC: AreaSpec = {
   room: { min: [-1.8, 0, CABIN.front], max: [1.8, 2.24, CABIN.back] },
   eye: [0, 1.6, 12],
   spacing: 0.9,
-  exposure: { day: 1.25, sunset: 1.5, night: 6 },
+  exposure: { day: 1.9, sunset: 2, night: 7 },
   outside: CRUISE,
 };
 
@@ -34,15 +34,21 @@ export async function cabin(renderer: THREE.WebGLRenderer, opts: { baked?: boole
   mainCabin(k);
   front(k);
   back(k);
-  seats(k);
+  seats(stage);
   heroScreen(stage);
   stage.piece("Flight deck door", (p) => p.at(-DECK_DOOR.w / 2, 0, 0, 0, () => flightDeckLeaf(p)), [DECK_DOOR.w / 2, 0, CABIN.front - 0.02]);
   return stage.finish(renderer, CABIN_SPEC, opts);
 }
 
-function seats(k: Kit) {
+/** Rows left in this many different states; neighbours never share one. */
+const STATES = 7;
+
+function seats(stage: Stage) {
+  const places = Array.from({ length: STATES }, (): [number, number, number, number][] => []);
   for (let r = 1; r <= CABIN.rows; r++)
-    for (const s of [-1, 1]) k.at(s * 1.015, 0, rowZ(r), 0, () => triple(k, r * 2 + (s > 0 ? 1 : 0), r === HERO_SEAT.row && s < 0 ? HERO_SEAT.seat : undefined));
+    for (const s of [-1, 1]) if (r !== HERO_SEAT.row || s > 0) places[(r * 3 + (s > 0 ? 2 : 0)) % STATES]!.push([s * 1.015, 0, rowZ(r), 0]);
+  for (const [i, at] of places.entries()) stage.repeat("Seats", (k) => triple(k, i + 3), at);
+  stage.repeat("Seats of row 10", (k) => triple(k, 20, HERO_SEAT.seat), [[-1.015, 0, rowZ(HERO_SEAT.row), 0]]);
 }
 
 /** The one live screen: a flight map whose aircraft creeps along its track. */
@@ -117,14 +123,17 @@ const flightMap = (t: number): Draw => (c, w, h) => {
 function front(k: Kit) {
   const { front: z0, entry } = CABIN;
   vestibule(k, z0, entry, [4.72]);
+  k.box("rubber#191a1c", 3.7, 2.4, 0.02, 0, -0.1, z0 - 0.4, { bevel: 0 });
+  k.box("rubber#191a1c", 3.7, 0.02, 0.5, 0, 2.2, z0 - 0.2, { bevel: 0 });
+  k.box("rubber#191a1c", 3.7, 0.02, 0.5, 0, -0.03, z0 - 0.2, { bevel: 0 });
   const gap = DECK_DOOR.w / 2 + 0.04;
-  partition(k, -1.76, -gap, z0 - 0.02, { h: 2.1 });
-  partition(k, gap, 1.76, z0 - 0.02, { h: 2.1 });
+  partition(k, -1.76, -gap, z0 - 0.02);
+  partition(k, gap, 1.76, z0 - 0.02);
   k.box("laminate#cfcdc6", gap * 2, 0.2, 0.035, 0, 1.9, z0 - 0.02, { bevel: 0.003 });
   k.at(0, 0, z0 - 0.02, 0, () => flightDeckFrame(k));
   // Lavatory to port, wardrobe to starboard, both only as deep as the door allows.
   for (const s of [-1, 1]) {
-    partition(k, s * 0.52, s * 1.76, z0 + 0.58, { h: 2.1 });
+    partition(k, s * 0.52, s * 1.76, z0 + 0.58);
     k.box("laminate#cfcdc6", 0.035, 2.1, 0.6, s * 0.52, 0, z0 + 0.29, { bevel: 0.003 });
     k.at(s * 0.5, 0, z0 + 0.3, (-s * Math.PI) / 2, () => {
       k.box("laminate#bfc1bf", 0.5, 1.86, 0.014, 0, 0.03, 0, { bevel: 0.004 });
@@ -138,9 +147,9 @@ function front(k: Kit) {
   }
   k.at(-1.02, 0, z0 + 0.6, 0, () => crewStation(k));
   k.at(0.94, 0, 5.27, Math.PI, () => galleyWall(k, 3));
-  partition(k, 0.44, 0.465, 5.6, { h: 2.1, thick: 0.66 });
-  partition(k, 0.42, 1.76, entry - 0.02, { h: 2.1 });
-  partition(k, -1.76, -0.46, entry - 0.02, { h: 2.1 });
+  partition(k, 0.44, 0.465, 5.6, { thick: 0.66 });
+  partition(k, 0.42, 1.76, entry - 0.02);
+  partition(k, -1.76, -0.46, entry - 0.02);
   k.box("alu#aeb2b4", 0.9, 0.03, 0.03, 0, 2.05, entry - 0.02, { bevel: 0.006 });
   curtain(k, -0.36, entry - 0.02, 0.26);
 }
@@ -150,8 +159,8 @@ function back(k: Kit) {
   const { aft, back: z1 } = CABIN;
   vestibule(k, aft, z1, [30.3]);
   for (const s of [-1, 1]) {
-    partition(k, s * 0.42, s * 1.76, aft + 0.02, { h: 2.1 });
-    partition(k, s * 0.42, s * 1.76, aft + 1.12, { h: 2.1 });
+    partition(k, s * 0.42, s * 1.76, aft + 0.02);
+    partition(k, s * 0.42, s * 1.76, aft + 1.12);
     k.box("laminate#cfcdc6", 0.035, 2.1, 1.12, s * 0.43, 0, aft + 0.57, { bevel: 0.003 });
     k.at(s * 0.41, 0, aft + 0.6, (-s * Math.PI) / 2, () => {
       k.box("laminate#bfc1bf", 0.6, 1.86, 0.014, 0, 0.03, 0, { bevel: 0.004 });

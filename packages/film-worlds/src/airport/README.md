@@ -25,7 +25,7 @@ Each shot in `src/timeline/shots.json` has an `area`; `src/world.ts` loads the a
 | kerb | drop-off, bus and taxi lanes, terminal front, car park | 76 x 22 | terminal at z 24, car park at z 46 |
 | checkin | check-in hall | 48 x 24 | desks at z 0 facing +z, doors at z 24 |
 | security | checkpoint, 4 lanes | 24 x 30 | in at z 30, out to the gates at z 0 |
-| lounge | gate lounge with shops, gate 12 | 88 x 21, floor at y 5.4 | glass and apron at -z |
+| lounge | gate lounge with shops, gate 12 | 88 x 21 | glass and apron at -z |
 | bridge | boarding bridge to the aircraft door | 25.8 long | terminal at z 0, door at -z |
 | passport | passport control, six booths, six gates | 26 x 24 | travellers walk towards -z |
 | reclaim | two carousels, baggage service desk, customs | 34 x 28 | in at x 34, out at z 28 |
@@ -36,7 +36,7 @@ Each shot in `src/timeline/shots.json` has an `area`; `src/world.ts` loads the a
 | staffroom | ground crew lockers and break room | 9 x 6.5 | lockers on x 0 |
 | cargo | cargo shed, counter, racking, valuables cage, yard | 40 x 30 | apron at z 0, truck docks at z 30 |
 | apron | stand 12 with a 737, bridge, loaders, tugs, fuel | 58 x 54, seen far beyond | nose at z -24 facing +z; hold doors on -x |
-| hold | forward hold of the 737 on the stand | 1.02 high | same metres as the apron |
+| hold | forward hold of the 737 on the stand | 1.02 high | x and z as on the apron, floor at 0 |
 | runway | runway 09-27, taxiway; a landing and a take-off play | 480 x 520, seen far beyond | runway along x at z -290 |
 | tower | control tower cab, 38 m up | 14 across | round |
 | hangar | maintenance hangar with a 737 | 48 x 56 | doors at z 0 |

@@ -20,7 +20,7 @@ export const RECLAIM_SPEC: AreaSpec = {
   room: { min: [0, 0, 0], max: [RECLAIM.width, RECLAIM.height, RECLAIM.depth] },
   eye: [24.5, 1.8, 13.4],
   spacing: 2,
-  exposure: 1.5,
+  exposure: 1.85,
   outside: { day: { ambient: [0.05, 0.055, 0.06] } },
 };
 
@@ -165,8 +165,7 @@ async function furnish(stage: Stage) {
     for (let i = 0; i < 12; i++) t.at(W - 1.6 - i * 0.24, 0, 20.4, Math.PI / 2, () => trolley(t));
     t.at(24.6, 0, 10.8, 2.7, () => trolley(t));
   });
-  k.at(W - 0.75, 0, 5, -Math.PI / 2, () => beamSeats(k, 5, "#27466b"));
-  k.at(12, 0, 0.75, 0, () => beamSeats(k, 4, "#27466b"));
+  stage.repeat("Seats", (s) => beamSeats(s, 5, "#27466b"), [[W - 0.75, 0, 5, -Math.PI / 2], [12, 0, 0.75, 0]]);
   for (const [x, z, ry] of [[23.4, 0.35, 0], [W - 0.35, 19, -Math.PI / 2], [11, D - 0.3, Math.PI]] as const) k.at(x, 0, z, ry, () => binStation(k));
   for (const [x, words, sub, colour] of [[15.7, "Nothing to declare", "Green channel", "#1f7a45"], [20.7, "Goods to declare", "Red channel", "#a8231f"]] as const) {
     k.box(`laminate${colour}`, 3.36, 0.62, 0.1, x, 2.74, D - 0.06, { bevel: 0.006 });

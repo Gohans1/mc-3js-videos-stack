@@ -52,7 +52,7 @@ export async function buildAirport(renderer: THREE.WebGLRenderer, { areas: names
     group.add(area.group);
     const extras = (people === true || (Array.isArray(people) && people.includes(name))) && EXTRAS[name];
     const crowd = extras ? await makePeople(extras, area.objects) : undefined;
-    if (crowd) area.loose.add(crowd.group);
+    if (crowd) area.cast.add(crowd.group);
     built.set(name, { area, sky: await loadOutside(area), people: crowd });
   }
   const find = (name: AreaName) => {
@@ -89,7 +89,7 @@ export async function buildAirport(renderer: THREE.WebGLRenderer, { areas: names
     far: 600,
     area: (name) => find(name).area,
     place(name, object, label) {
-      find(name).area.loose.add(object);
+      find(name).area.cast.add(object);
       if (label) objects.push([object, label]);
     },
     ready(scene, gl, hide = []) {

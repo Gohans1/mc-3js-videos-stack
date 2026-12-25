@@ -35,14 +35,16 @@ export function packForBake(targets: readonly THREE.Mesh[], occluders: readonly 
     if (radiance) add(m.name, "lamp", m.geometry, null, new THREE.Color(1, 1, 1), radiance);
     else if (!material.transparent) add(m.name, "target", m.geometry, null, new THREE.Color(1, 1, 1), 0);
   }
+  const at = new THREE.Matrix4();
   for (const root of occluders) {
     root.updateMatrixWorld(true);
     root.traverseVisible((o) => {
-      if (!(o instanceof THREE.Mesh) || o instanceof THREE.InstancedMesh || o.userData.noBake) return;
+      if (!(o instanceof THREE.Mesh) || o.userData.noBake) return;
       const material = [o.material].flat()[0] as THREE.MeshStandardMaterial;
       if (material.transparent) return;
       const lit = material instanceof THREE.MeshBasicMaterial;
-      add(o.name || "piece", lit ? "lamp" : "occluder", o.geometry, o.matrixWorld, lit ? new THREE.Color(0.5, 0.5, 0.5) : material.map ? new THREE.Color(0.35, 0.35, 0.35) : material.color, lit ? Math.min(LAMP_DRAWN, 1) : 0);
+      const places = o instanceof THREE.InstancedMesh ? Array.from({ length: o.count }, (_, i) => (o.getMatrixAt(i, at), at.clone().premultiply(o.matrixWorld))) : [o.matrixWorld];
+      for (const place of places) add(o.name || "piece", lit ? "lamp" : "occluder", o.geometry, place, lit ? new THREE.Color(0.5, 0.5, 0.5) : material.map ? new THREE.Color(0.35, 0.35, 0.35) : material.color, lit ? Math.min(LAMP_DRAWN, 1) : 0);
     });
   }
   const text = new TextEncoder().encode(JSON.stringify({ meshes: header }));

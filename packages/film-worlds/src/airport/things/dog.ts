@@ -18,23 +18,39 @@ const turn = (a: THREE.Vector3, b: THREE.Vector3) => Math.atan2(a.y * b.z - a.z 
 
 export interface Dog {
   object: THREE.Object3D;
-  /** Where the leash clips on, in the dog's own metres. */
-  collar: THREE.Vector3;
+  /** The harness ring the leash clips to. */
+  ring: THREE.Object3D;
   /** `walked`: metres covered, so that paws stay planted while the object moves along its +z; null stands still. `sniff` 0 to 1 lowers the nose. */
   pose: (t: number, walked: number | null, sniff?: number) => void;
 }
 
-/** Working dog in a marked harness, standing on y = 0, nose to +z. */
+/** Where the harness goes round the chest, metres ahead of the middle. */
+const BAND = 0.17;
+
+/** Working dog in a harness, standing on y = 0, nose to +z. */
 export async function workingDog(): Promise<Dog> {
   const object = await model("dog", 0.8);
   const k = new Kit();
-  // Harness: a dark band round the chest behind the elbows and a pale strap across the breast.
-  k.geo("fabric#15181b", new THREE.CylinderGeometry(1, 1, 0.05, 40, 1, true).rotateX(Math.PI / 2), new THREE.Matrix4().makeScale(0.118, 0.138, 1).setPosition(0, 0.485, 0.17));
-  k.box("fabric#15181b", 0.15, 0.014, 0.17, 0, 0.617, 0.13, { bevel: 0.006 });
-  k.pipe("chrome", [[-0.018, 0.632, 0.09], [0, 0.65, 0.09], [0.018, 0.632, 0.09]], 0.003, { bend: 0.01, sides: 8 });
-  const set = await loadMaterials(k.keys);
-  const harness = new THREE.Group().add(...k.build(set.get));
+  // Harness: a band round the chest behind the elbows, measured on the body, and a small saddle with the leash ring.
   object.updateMatrixWorld(true);
+  const trunk = new THREE.Box3();
+  const v = new THREE.Vector3();
+  object.traverse((o) => {
+    if (!(o instanceof THREE.SkinnedMesh)) return;
+    for (let i = 0; i < o.geometry.getAttribute("position").count; i++) {
+      o.getVertexPosition(i, v).applyMatrix4(o.matrixWorld);
+      if (Math.abs(v.z - BAND) < 0.04 && v.y > 0.34) trunk.expandByPoint(v);
+    }
+  });
+  const [wide, high] = [(trunk.max.x - trunk.min.x) / 2 + 0.005, (trunk.max.y - trunk.min.y) / 2 + 0.005];
+  k.geo("fabric#15181b", new THREE.CylinderGeometry(1, 1, 0.05, 40, 1, true).rotateX(Math.PI / 2), new THREE.Matrix4().makeScale(wide, high, 1).setPosition(0, trunk.max.y + 0.005 - high, BAND));
+  k.box("fabric#15181b", 0.075, 0.012, 0.16, 0, trunk.max.y - 0.003, BAND - 0.02, { bevel: 0.005 });
+  const ring = trunk.max.y + 0.007;
+  k.pipe("chrome", [[-0.018, ring, BAND - 0.07], [0, ring + 0.02, BAND - 0.07], [0.018, ring, BAND - 0.07]], 0.003, { bend: 0.01, sides: 8 });
+  const set = await loadMaterials(k.keys);
+  const hook = new THREE.Object3D();
+  hook.position.set(0, ring + 0.018, BAND - 0.07);
+  const harness = new THREE.Group().add(hook, ...k.build(set.get));
   const bone = (name: string) => {
     const found = object.getObjectByName(`dog_${name}`);
     if (!found) throw new Error(`dog: no bone ${name}`);
@@ -105,5 +121,5 @@ export async function workingDog(): Promise<Dog> {
     }
   };
   pose(0, null);
-  return { object, collar: new THREE.Vector3(0, 0.65, 0.09), pose };
+  return { object, ring: hook, pose };
 }

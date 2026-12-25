@@ -16,10 +16,11 @@ import { airside, APRON_SPEC, LOUNGE, terminalFront } from "./apron";
 const { x0: X0, x1: X1, z0: Z0, z1: Z1, floor: Y, ceiling: C } = LOUNGE;
 const GATE_X = 27;
 
-/** Gates 10 to 14, one floor above the apron. The group is lowered so that people stand on y = 0. */
+/** Gates 10 to 14, one floor above the apron. */
 export const LOUNGE_SPEC: AreaSpec = {
   name: "lounge",
   room: { min: [X0, Y, Z0], max: [X1, Y + C, Z1] },
+  floor: Y,
   eye: [10, Y + 1.8, -3],
   spacing: 2.4,
   far: 2000,
@@ -36,14 +37,13 @@ export async function lounge(renderer: THREE.WebGLRenderer, opts: { baked?: bool
   await airside(stage);
   k.at(0, Y, 0, 0, () => {
     shell(k);
-    seating(k);
+    chargers(k);
     gate(k);
     shops(k);
   });
+  seating(stage);
   await furnish(stage);
-  const area = await stage.finish(renderer, LOUNGE_SPEC, opts);
-  area.group.position.y = -Y;
-  return area;
+  return stage.finish(renderer, LOUNGE_SPEC, opts);
 }
 
 function shell(k: Kit) {
@@ -106,10 +106,17 @@ const ROWS: readonly { x: number; z: number; n: number; ry: number }[] = [-12.6,
   ].map((r) => ({ x, n: i > 3 ? 6 : 5, ...r })),
 );
 
-function seating(k: Kit) {
-  for (const r of ROWS) k.at(r.x + 1, 0.005, r.z, r.ry, () => beamSeats(k, r.n, "#1f4067", { table: r.n === 6 }));
-  for (const [x, z, ry] of [[35, -8.2, 0], [35, -8.95, Math.PI], [39, -8.2, 0], [39, -8.95, Math.PI], [36, -3.6, 0], [36, -4.35, Math.PI]] as const) k.at(x, 0.005, z, ry, () => beamSeats(k, 5, "#1f4067"));
-  // Charging posts between the rows.
+function seating(stage: Stage) {
+  const more = [[35, -8.2, 0], [35, -8.95, Math.PI], [39, -8.2, 0], [39, -8.95, Math.PI], [36, -3.6, 0], [36, -4.35, Math.PI]] as const;
+  for (const n of [5, 6])
+    stage.repeat("Lounge seats", (k) => beamSeats(k, n, "#1f4067", { table: n === 6 }), [
+      ...ROWS.filter((r) => r.n === n).map((r) => [r.x + 1, Y + 0.005, r.z, r.ry] as const),
+      ...(n === 5 ? more.map(([x, z, ry]) => [x, Y + 0.005, z, ry] as const) : []),
+    ]);
+}
+
+/** Charging posts between the rows. */
+function chargers(k: Kit) {
   for (const x of [-9.6, 1.6, 14.2]) {
     k.box("laminate#2c3034", 0.3, 0.72, 0.22, x, 0, -6.2, { bevel: 0.02 });
     k.box("wood#b3885a", 0.5, 0.03, 0.42, x, 0.72, -6.2, { bevel: 0.008 });

@@ -31,6 +31,8 @@ export interface AreaSpec {
   room: { min: [number, number, number]; max: [number, number, number] };
   /** Where people and loose things get their light, when that reaches past the room: a yard or pavement before its doors. */
   probes?: { min: [number, number, number]; max: [number, number, number] };
+  /** Height of the floor in the area's own metres, when that is not 0: the whole area is lowered by it, so that cameras and people have the floor at 0. */
+  floor?: number;
   /** Where the reflection picture is taken, at about eye height in the open. */
   eye: [number, number, number];
   /** Nearest and farthest metres a camera must draw here; 0.05 and 600 when left out. */
@@ -54,6 +56,10 @@ export interface Area extends Omit<AreaSpec, "exposure"> {
   fixed: THREE.Mesh[];
   /** Everything lit by probes: signs, screens, trays, bags, people. */
   loose: THREE.Group;
+  /** The loose things that never move, whose shadow is already in the baked floor. */
+  still: THREE.Group[];
+  /** Holds people and what a film adds, in the metres cameras use: floor at y 0. */
+  cast: THREE.Group;
   objects: [THREE.Object3D, string][];
   update: (t: number) => void;
   dispose: () => void;
@@ -65,6 +71,7 @@ export class Stage {
   readonly loose = new THREE.Group();
   readonly objects: [THREE.Object3D, string][] = [];
   private readonly movable: { kit: Kit; group: THREE.Group }[] = [];
+  private readonly repeated: { name: string; kit: Kit; places: readonly THREE.Matrix4[] }[] = [];
   private readonly ticks: ((t: number) => void)[] = [];
 
   /** Stands an object in the area at a place, turned about its upright axis. */
@@ -88,6 +95,16 @@ export class Stage {
     return group;
   }
 
+  /**
+   * Furniture that stands in many places [x, y, z, turn], drawn once: fine shapes that a light map would smear take their light from the probes instead.
+   * In a bake it still blocks and bounces light where it stands.
+   */
+  repeat(name: string, draw: (kit: Kit) => void, places: readonly (readonly [number, number, number, number])[]) {
+    const kit = new Kit();
+    draw(kit);
+    this.repeated.push({ name, kit, places: places.map(([x, y, z, ry]) => new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z)) });
+  }
+
   add(object: THREE.Object3D, name?: string) {
     this.loose.add(object);
     if (name) this.objects.push([object, name]);
@@ -101,7 +118,7 @@ export class Stage {
   async finish(renderer: THREE.WebGLRenderer, spec: AreaSpec, opts: { baked?: boolean; daylight?: Daylight } = {}): Promise<Area> {
     const group = new THREE.Group();
     group.name = spec.name;
-    const looseKeys = new Set(this.movable.flatMap((m) => m.kit.keys));
+    const looseKeys = new Set([...this.movable, ...this.repeated].flatMap((m) => m.kit.keys));
     const daylight = opts.daylight ?? "day";
     const mood = spec.outside[daylight]?.mood;
     const [fixedSet, looseSet] = await Promise.all([loadMaterials(this.kit.keys, mood), loadMaterials(looseKeys, mood)]);
@@ -109,6 +126,25 @@ export class Stage {
     for (const { kit, group: g } of this.movable) for (const mesh of kit.build(looseSet.get)) g.add(mesh);
     for (const mesh of fixed) group.add(mesh);
     group.add(this.loose);
+    const cast = new THREE.Group();
+    cast.name = "Cast";
+    group.position.y = -(spec.floor ?? 0);
+    cast.position.y = spec.floor ?? 0;
+    this.loose.add(cast);
+    const still = this.repeated.map(({ name, kit, places }) => {
+      const thing = new THREE.Group();
+      thing.name = name;
+      for (const mesh of kit.build(looseSet.get)) {
+        const copies = new THREE.InstancedMesh(mesh.geometry, mesh.material, places.length);
+        for (const [i, m] of places.entries()) copies.setMatrixAt(i, m);
+        copies.name = mesh.name;
+        copies.castShadow = mesh.castShadow;
+        copies.receiveShadow = true;
+        thing.add(copies);
+      }
+      this.loose.add(thing);
+      return thing;
+    });
     const light = opts.baked === false ? null : await attachBakedLight(renderer, spec.name, fixed, daylight === "day" ? "" : `-${daylight}`);
     for (const mesh of fixed) if (mesh.name.startsWith("glass")) mesh.renderOrder = 5;
     return {
@@ -118,6 +154,8 @@ export class Stage {
       group,
       fixed,
       loose: this.loose,
+      cast,
+      still,
       objects: this.objects,
       update: (t) => {
         for (const tick of this.ticks) tick(t);

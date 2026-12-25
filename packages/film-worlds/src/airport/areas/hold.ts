@@ -8,10 +8,11 @@ import { airside, APRON_SPEC, parked, STAND, terminalFront } from "./apron";
 const at = (x: number, y: number, s: number) => parked(x, y, s);
 const [a, b] = [at(1.6, HOLD.floor, HOLD.s0), at(-1.6, HOLD.ceiling, HOLD.s1)];
 
-/** The forward hold of the aircraft on stand 12, its door open on the apron. The group is lowered so that the hold floor is y = 0. */
+/** The forward hold of the aircraft on stand 12, its door open on the apron. */
 export const HOLD_SPEC: AreaSpec = {
   name: "hold",
   room: { min: [a[0], HOLD.floor, b[2]], max: [b[0], HOLD.ceiling, a[2]] },
+  floor: HOLD.floor,
   eye: at(0, 1.95, 8.6),
   spacing: 0.7,
   near: 0.03,
@@ -39,7 +40,5 @@ export async function hold(renderer: THREE.WebGLRenderer, opts: { baked?: boolea
     stowedBags(k);
     for (const [x, z, ry, i] of [[0.2, 7.1, 0.2, 0], [-0.5, 7.75, -0.3, 8], [-0.45, 6.75, 0.1, 4]] as const) k.at(x, HOLD.floor, z, ry, () => lyingBag(k, { ...BAGS[i]!, seed: 741 + i }));
   });
-  const area = await stage.finish(renderer, HOLD_SPEC, opts);
-  area.group.position.y = -HOLD.floor;
-  return area;
+  return stage.finish(renderer, HOLD_SPEC, opts);
 }

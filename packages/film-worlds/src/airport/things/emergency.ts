@@ -23,8 +23,15 @@ export function flightRecorder(k: Kit) {
     text(c, "DO NOT OPEN", w / 2, h * 0.7, h * 0.24, { align: "center", colour: "#101112", weight: 800, max: w * 0.92 });
   } });
   for (const s of [-1, 1]) {
-    const label = new THREE.CylinderGeometry(0.0626, 0.0626, 0.13, 24, 1, true, -0.72, 1.44);
-    k.geo(words, label, new THREE.Matrix4().makeRotationZ(-s * 0.55).multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0, 0, (s * Math.PI) / 2, "ZYX"))).premultiply(new THREE.Matrix4().makeRotationY((s * Math.PI) / 2)).setPosition(0, 0.09, 0.066), true);
+    // Built round +x, its lines along the drum: u runs along z, v up the curve.
+    const label = new THREE.PlaneGeometry(0.13, 1.4, 1, 24);
+    const p = label.getAttribute("position");
+    for (let i = 0; i < p.count; i++) {
+      const [along, a] = [p.getX(i), p.getY(i) + 0.45];
+      p.setXYZ(i, s * Math.cos(a) * 0.0626, Math.sin(a) * 0.0626, -s * along);
+    }
+    label.computeVertexNormals();
+    k.geo(words, label, new THREE.Matrix4().setPosition(0, 0.09, 0.066), true);
   }
   for (const s of [-1, 1]) k.box("plastic#141516", 0.016, 0.07, 0.05, s * 0.046, 0.022, 0.215, { bevel: 0.003 });
   k.cyl("steel", 0.0165, 0.1, 0, 0.058, 0.215, { axis: "x", sides: 28 });
@@ -110,7 +117,7 @@ export function lifeVest(k: Kit) {
     c.fillStyle = "#c6271d";
     c.fillRect(0, h * 0.92, w, h * 0.08);
   } });
-  k.print(label, 0.12, 0.13, -0.01, 0.0592, 0.02, { rx: -Math.PI / 2 });
+  k.print(label, 0.12, 0.13, -0.01, 0.0612, 0.02, { rx: -Math.PI / 2 });
   k.box("fabric#c6271d", 0.03, 0.0015, 0.05, 0.06, 0.052, -0.15, { bevel: 0.0005 });
 }
 
@@ -120,7 +127,7 @@ export function lifeVestInflated(k: Kit) {
   const neck = new THREE.Path();
   neck.absellipse(0, 0.12, 0.075, 0.13, 0, Math.PI * 2, true);
   outline.holes.push(neck);
-  const g = new THREE.ExtrudeGeometry(outline, { depth: 0.03, bevelEnabled: true, bevelThickness: 0.045, bevelSize: 0.05, bevelOffset: -0.05, bevelSegments: 8, curveSegments: 24 });
+  const g = new THREE.ExtrudeGeometry(outline, { depth: 0.03, bevelEnabled: true, bevelThickness: 0.045, bevelSize: 0.05, bevelOffset: -0.05, bevelSegments: 10, curveSegments: 40 });
   g.translate(0, 0, 0.045);
   k.geo("plastic#efb51a", g, FLAT);
   k.strap("fabric#15171a", [[-0.2, 0.05, 0.16], [-0.1, 0.122, 0.17], [0.1, 0.122, 0.17], [0.2, 0.05, 0.16]], 0.025);

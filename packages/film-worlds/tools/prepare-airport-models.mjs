@@ -46,15 +46,19 @@ const repaint = async (texture, change) => {
 
 const bags = await open("1b5eb2c2b5a7488fb4f42899b2caf31b");
 const material = (n) => n.getMesh().listPrimitives()[0].getMaterial().getName();
+/** Makers' emblems in the set: rectangles of the 1024 pixel picture and the colour that covers them. */
+const EMBLEMS = {
+  "bag-shoulder": [[965, 190, 1024, 235, [8, 8, 10]]],
+  "bag-hand": [[873, 219, 908, 254, [150, 151, 152]], [966, 122, 1012, 168, [120, 121, 122]]],
+};
 for (const [name, mat] of Object.entries({ "bag-hard": "Hardshell", "bag-soft-small": "LCO", "bag-soft-large": "Regular", "bag-soft-cabin": "RCO", "bag-shoulder": "EB_MAT", "bag-hand": "Handbag" }))
   await write(name, bags, (n) => material(n).includes(mat), 0, async (doc) => {
-    if (name !== "bag-shoulder") return;
-    // The one maker's emblem in the set.
-    for (const m of doc.getRoot().listMaterials()) if (m.getName().includes("EB_MAT"))
-      await repaint(m.getBaseColorTexture(), (d, { width: w, channels: c }) => {
-        const s = w / 1024;
-        for (let y = 190 * s; y < 235 * s; y++) for (let x = 965 * s; x < w; x++) d.set([8, 8, 10], (y * w + x) * c);
-      });
+    for (const m of doc.getRoot().listMaterials())
+      for (const [x0, y0, x1, y1, colour] of EMBLEMS[name] ?? [])
+        await repaint(m.getBaseColorTexture(), (d, { width: w, channels: c }) => {
+          const s = w / 1024;
+          for (let y = y0 * s; y < y1 * s; y++) for (let x = x0 * s; x < Math.min(w, x1 * s); x++) d.set(colour, (y * w + x) * c);
+        });
   });
 
 const cars = await open("20f9af9b8a404d5cb022ac6fe87f21f5");

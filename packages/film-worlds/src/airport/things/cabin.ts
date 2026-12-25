@@ -279,7 +279,7 @@ export function mainCabin(k: Kit) {
 
 /** Partition across part of the cabin, cut to the curve of the wall. */
 export function partition(k: Kit, x0: number, x1: number, z: number, opts: { h?: number; mat?: Mat; thick?: number } = {}) {
-  const h = opts.h ?? 2.1;
+  const h = opts.h ?? 2.108;
   const clip = (x: number, y: number) => Math.sign(x) * Math.min(Math.abs(x), wallX(y) + 0.02);
   const up = Array.from({ length: 15 }, (_, i) => (h * i) / 14);
   k.extrude(opts.mat ?? "laminate#cfcdc6", polygon([...up.map((y) => [clip(x1, y), y] as const), ...up.reverse().map((y) => [clip(x0, y), y] as const)]), opts.thick ?? 0.035, { bevel: 0.003, matrix: new THREE.Matrix4().setPosition(0, 0, z) });
@@ -383,6 +383,8 @@ export function vestibule(k: Kit, z0: number, z1: number, doors: readonly number
     for (let i = 0; i + 1 < cuts.length; i += 2) if (cuts[i + 1]! - cuts[i]! > 0.01) loft(k, PANEL, WALL.slice(0, 7), cuts[i]!, cuts[i + 1]!, side);
     for (const d of doors) cabinDoor(k, side, d);
     loft(k, PANEL, WALL.slice(6), z0, z1, side);
+    // The skin outside, which shuts out the sky wherever two panels only touch.
+    loft(k, "rubber#191a1c", WALL.map(([x, y]) => [x + 0.07, y + 0.03] as const), z0 - 0.4, z1, side);
   }
   k.box(PANEL, 2.5, 0.012, z1 - z0, 0, 2.1, (z0 + z1) / 2, { bevel: 0 });
   k.floor("mat#565b60", -1.7, z0, 1.7, z1, 0);

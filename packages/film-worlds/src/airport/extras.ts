@@ -76,7 +76,7 @@ const leads = (x: Extra, sniff = 0.55): Extra => ({
       dog.object.updateMatrixWorld(true);
       dog.pose(t, x.cues ? at.dot(ahead) : null, sniff);
       const from = hand.getWorldPosition(new THREE.Vector3());
-      const to = dog.object.localToWorld(dog.collar.clone());
+      const to = dog.ring.getWorldPosition(new THREE.Vector3());
       const sag = from.clone().lerp(to, 0.5);
       sag.y -= 0.22;
       const rope = new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(from, sag, to), SEGMENTS, 0.006, 6);
@@ -171,7 +171,7 @@ export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
     stands("child1", 16.9, 9.8, AWAY),
     stands("passenger6", 18.3, 9.55, AWAY, "phone"),
     stands("passenger10", 11.6, 9.7, AWAY),
-    walks("passenger5", [24, 14], [16, 26]),
+    walks("passenger5", [26, 13], [21, 27]),
     leads(walks("customs", [30, 11.2], [9, 11.4], { speed: 1.05 })),
   ],
   cabin: [
@@ -249,7 +249,7 @@ export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
     stands("passenger3", 25.4, 43.4, 0, "phone"),
     stands("policewoman", 8.2, 30, 0, "arms"),
   ],
-  hold: [{ role: "handler", at: [STAND.x + 0.15, HOLD.floor, STAND.noseZ - 8.7], yaw: 0, act: "kneel", size: 2048 }],
+  hold: [{ role: "handler", at: [STAND.x + 0.15, STAND.noseZ - 8.7], yaw: 0, act: "kneel", size: 2048 }],
   hangar: [
     stands("mechanic", 6.8, 24.6, LEFT, "arms"),
     stands("driver", -21.9, 30.6, LEFT, "stand"),

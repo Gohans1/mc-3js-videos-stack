@@ -143,10 +143,7 @@ function hall(stage: Stage) {
       k.cyl("steel", 0.06, 0.012, a, 0, b, { sides: 24 });
     }
   }
-  k.at(13.2, 0, 26.6, 0, () => beamSeats(k, 4));
-  k.at(13.2, 0, 28.1, Math.PI, () => beamSeats(k, 4));
-  k.at(17.4, 0, 26.6, 0, () => beamSeats(k, 4));
-  k.at(17.4, 0, 28.1, Math.PI, () => beamSeats(k, 4));
+  stage.repeat("Seats", (s) => beamSeats(s, 4), [[13.2, 0, 26.6, 0], [13.2, 0, 28.1, Math.PI], [17.4, 0, 26.6, 0], [17.4, 0, 28.1, Math.PI]]);
   k.at(W - 0.16, 0.14, 31.5, -Math.PI / 2, () => fireExtinguisher(k));
   serviceDoor(k, 0.075, 31.6, { ry: Math.PI / 2, colour: "#c9c8c2" });
   // Arrivals board on the wall between the doors.

@@ -21,10 +21,13 @@ export function cushion(w: number, h: number, d: number, r: number, cells: reado
   const v = new THREE.Vector3();
   const inner = new THREE.Vector3();
   // Cells crowd towards the rounded edge.
-  const ease = (t: number, s: number) => Math.sign(t) * s * (Math.abs(t) < 0.75 ? (Math.abs(t) / 0.75) * (1 - r / s) : 1 - r / s + ((Math.abs(t) - 0.75) / 0.25) * (r / s));
+  const ease = (t: number, s: number, n: number) => {
+    const [a, flat] = [Math.abs(t), Math.max(0.5, 1 - 8 / n)];
+    return Math.sign(t) * s * (a < flat ? (a / flat) * (1 - r / s) : 1 - r / s + ((a - flat) / (1 - flat)) * (r / s));
+  };
   for (let i = 0; i < p.count; i++) {
     const face = Math.abs(p.getX(i)) === 1 ? 0 : Math.abs(p.getY(i)) === 1 ? 1 : 2;
-    v.set(ease(p.getX(i), half.x), ease(p.getY(i), half.y), ease(p.getZ(i), half.z));
+    v.set(ease(p.getX(i), half.x, cells[0]), ease(p.getY(i), half.y, cells[1]), ease(p.getZ(i), half.z, cells[2]));
     inner.copy(v).clamp(half.clone().subScalar(r).negate(), half.clone().subScalar(r));
     const out = v.clone().sub(inner);
     if (out.lengthSq() > 1e-12) v.copy(inner).add(out.normalize().multiplyScalar(r));
@@ -216,7 +219,7 @@ export function triple(k: Kit, seed: number, bare?: number) {
 function seat(k: Kit, o: SeatState) {
   const w = SEAT_ROW.seat + 0.02;
   const base = new THREE.Matrix4().makeRotationX(0.05).setPosition(0, 0.4, -0.225);
-  k.geo(LEATHER, cushion(w, 0.12, 0.47, 0.045, [16, 4, 15], (v) => {
+  k.geo(LEATHER, cushion(w, 0.12, 0.47, 0.045, [20, 8, 18], (v) => {
     if (v.y > 0) {
       v.y += 0.014 * smooth(Math.abs(v.x), 0.1, 0.19) - 0.012 * groove(v.z - 0.1, 0.16) * (1 - smooth(Math.abs(v.x), 0.12, 0.2));
       v.y -= 0.006 * groove(Math.abs(v.x) - 0.15 + v.z * 0.05, 0.006);
@@ -230,7 +233,7 @@ function seat(k: Kit, o: SeatState) {
     v.y += creases(v, o.seed + 9, 0.0012);
   });
   k.with(new THREE.Matrix4().makeRotationX(SEAT_ROW.tilt + o.lean).setPosition(0, 0.43, 0), () => {
-    k.geo(LEATHER, cushion(w, 0.62, 0.085, 0.036, [16, 18, 2], (v) => {
+    k.geo(LEATHER, cushion(w, 0.62, 0.085, 0.036, [20, 24, 6], (v) => {
       if (v.z < 0) {
         v.z -= 0.026 * smooth(Math.abs(v.x), 0.12, 0.2) + 0.014 * groove(v.y + 0.14, 0.13);
         v.z += 0.007 * groove(Math.abs(v.x) - 0.152, 0.006) - creases(v, o.seed + 3);
@@ -244,7 +247,7 @@ function seat(k: Kit, o: SeatState) {
     });
     // Headrest with folding wings, on two bars when pulled up.
     k.at(0, o.raise, 0, 0, () => {
-      k.geo(LEATHER, cushion(w * 0.93, 0.2, 0.1, 0.045, [17, 10, 4], (v) => {
+      k.geo(LEATHER, cushion(w * 0.93, 0.2, 0.1, 0.045, [24, 16, 8], (v) => {
         v.z -= (0.022 + 0.045 * o.wings) * smooth(Math.abs(v.x), 0.1, 0.2);
         if (v.z < 0) v.z += 0.006 * groove(Math.abs(v.x) - 0.115, 0.006) - creases(v, o.seed + 7, 0.0028);
         v.y += 0.008 * (1 - (v.x / 0.2) ** 2) * (v.y > 0 ? 1 : 0);
@@ -267,16 +270,16 @@ function seat(k: Kit, o: SeatState) {
 /** The airline's gold cloth over the headrest: it hangs a little crooked and curls at its foot. */
 function cloth(k: Kit, o: SeatState) {
   const drop = 0.03 * Math.sin(o.seed);
-  const hang: V3[] = [[0, 0.605 - drop, -0.074], [0, 0.63 - drop, -0.069], [0, 0.68, -0.0665], [0, 0.735, -0.065], [0, 0.773, -0.054], [0, 0.7965, -0.033], [0, 0.8, -0.008], [0, 0.792, 0.02], [0, 0.77, 0.043], [0, 0.735 + drop, 0.046]];
+  const hang: V3[] = [[0, 0.605 - drop, -0.078], [0, 0.63 - drop, -0.073], [0, 0.68, -0.0705], [0, 0.735, -0.0695], [0, 0.773, -0.058], [0, 0.7985, -0.036], [0, 0.8025, -0.008], [0, 0.7945, 0.021], [0, 0.771, 0.046], [0, 0.735 + drop, 0.049]];
   k.with(new THREE.Matrix4().makeTranslation(o.slip, 0.7, 0).multiply(new THREE.Matrix4().makeRotationZ(o.askew)).multiply(new THREE.Matrix4().makeTranslation(0, -0.7, 0)), () => {
     k.strap("fabric#c79435", hang, 0.2, [0, 0, -1], 0.0016);
-    for (const x of [-0.013, 0.013]) k.box("fabric#22344c", 0.011, 0.045, 0.001, x, 0.635 - drop * 0.5, -0.0712, { rz: -0.25, bevel: 0 });
+    for (const x of [-0.013, 0.013]) k.box("fabric#22344c", 0.011, 0.045, 0.001, x, 0.635 - drop * 0.5, -0.0752, { rz: -0.25, bevel: 0 });
   });
 }
 
 /** Everything the passenger behind looks at: shell, table, screen, pocket and what is in it. */
 function back(k: Kit, o: SeatState, w: number) {
-  k.geo(SHELL, cushion(w * 0.95, 0.64, 0.045, 0.022, [13, 12, 2], (v) => {
+  k.geo(SHELL, cushion(w * 0.95, 0.64, 0.045, 0.022, [16, 16, 6], (v) => {
     v.x *= 1 - 0.1 * smooth(v.y, 0.16, 0.32) ** 1.5;
     if (v.z > 0) v.z -= 0.02 * smooth(Math.abs(v.x), 0.13, 0.22) + 0.012 * smooth(v.y, 0.2, 0.32);
   }), new THREE.Matrix4().setPosition(0, 0.35, 0.044));
@@ -305,7 +308,7 @@ function back(k: Kit, o: SeatState, w: number) {
   }
   // Pocket, pulled open by what is in it.
   const full = o.reading === "both" ? 1 : o.reading === "none" ? 0.15 : 0.55;
-  k.geo("leather#2c3442", cushion(0.4, 0.2, 0.03, 0.013, [10, 8, 2], (v) => {
+  k.geo("leather#2c3442", cushion(0.4, 0.2, 0.03, 0.013, [14, 12, 4], (v) => {
     if (v.z > 0) v.z += (0.008 + 0.016 * full) * smooth(v.y, -0.1, 0.09) * (1 - (v.x / 0.2) ** 2) + creases(v, o.seed + 11);
   }), new THREE.Matrix4().setPosition(0, 0.12, 0.06));
   const lip = 0.079 + 0.014 * full;

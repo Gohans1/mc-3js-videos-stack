@@ -45,7 +45,7 @@ const darkCap = (person: THREE.Object3D) => void paintClothes(person, (p, rgb) =
 /** The words on the chest and the cap go. */
 const plainPatch = (person: THREE.Object3D) => {
   paintClothes(person, (p, rgb) => (p.y > 1.12 && Math.abs(p.x) < 0.22 && p.z > 0 && lum(rgb) > 95 ? [24, 25, 28] : null));
-  paintClothes(person, (p, rgb) => (p.z > 0.05 && Math.abs(p.x) < 0.07 && lum(rgb) > 60 ? [24, 25, 28] : null), { materialMatch: /_hat$/ });
+  paintClothes(person, (_, rgb) => (lum(rgb) > 60 ? [24, 25, 28] : null), { materialMatch: /_hat$/ });
 };
 
 function navySkirt(person: THREE.Object3D) {
