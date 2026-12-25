@@ -17,8 +17,8 @@ Review: two separate reviewers per category, three for blood-studio. Each seat l
 | Category | Worker | Review | Merged |
 | --- | --- | --- | --- |
 | golden | 75e8d72a: all round 1 findings written, nothing compiled since dacc7684; run scripts in `E:/mc-webgpu/scratch/golden/run/`: `run-all.ps1` (20 to 40 minutes), `baseline.ps1` (2.5 to 5 hours), `cc0.ps1` (sizes, then `-Download`); the 201 old records are out of date; port side needs gpu-core; FLIP reference pair still owed | round 1: seat A 3 (local blur and lost lines pass, no way to accept an improvement, verdict not tied to baseline or code), seat B 5 (breaks when gpu-core merges, stale pictures, silent errors, 954 scenes lack files, two empty scenes); fixes written; compile, tests, `golden check`, one 3-minute capture turn and 20 scenes captured twice wait for a free computer; then two fresh reviewers | - |
-| gpu-core | f408b0bc: findings of both seats, the new warm-up and the SMAA proof written, nothing run, not even types; run `E:/mc-webgpu/scratch/gpu-core/run/run-all.ps1` (40 to 85 minutes); heavy frames were 23 % slower than WebGL at e0b002e7 | round 1: seat A 3 (halation oval, AO at frame edges, god-ray presets), seat B 4 (warm-up loses one-time work, broken shader gives a black frame, hooks share uniforms, guide gaps); worker writing fixes, runs wait; then two fresh reviewers | - |
-| blood-core | 6ae5ec5a: round 3 findings fixed, not compiled; run `E:/mc-webgpu/scratch/blood-core/run/run-all.ps1` when the computer is free (22 steps, 20 to 50 minutes); before that 165 of 165 tests and 96 of 97 skills cases passed at f65352b0 | round 1: 7 and 12; round 2: seat A 2 (finished), seat B 4; round 3: seat B 1 (eight files full of GLSL can be marked done), both seats finished; then compile, test, merge | - |
+| gpu-core | f408b0bc: findings of both seats, the new warm-up and the SMAA proof written, its run script is running since 21:10; `E:/mc-webgpu/scratch/gpu-core/run/run-all.ps1` (40 to 85 minutes); heavy frames were 23 % slower than WebGL at e0b002e7 | round 1: seat A 3 (halation oval, AO at frame edges, god-ray presets), seat B 4 (warm-up loses one-time work, broken shader gives a black frame, hooks share uniforms, guide gaps); worker writing fixes, runs wait; then two fresh reviewers | - |
+| blood-core | done: all 22 steps passed at 06683eb2, 179 of 179 Blood tests, 96 of 97 skills cases (one differs on purpose). `mc ci` cannot pass yet: the original has the same two faults (`render-pipeline-wave4.test.ts:101`, `scripts/real-cast.ts:162`) | passed: round 1: 7 and 12; round 2: seat A 2, seat B 4; round 3: seat B 1 | yes (d1857fae) |
 | blood-studio | 6fb20395: Minecraft sounds as in the original, lint findings edited, nothing compiled since 72fc22c6 (85 of 85 tests); run `E:/mc-webgpu/scratch/blood-studio/run/run-all.ps1` (14 steps, 1 to 3 hours without speed). Then: show the Content ID warning beside a sound, which until now only `find` does; report | needs 3 seats, one an ordinary user | - |
 | live-studio-spec | 79f3ec13: specification corrected for the kept Minecraft sounds, player and 39 proof cases written, nothing recorded with this version; run `E:/mc-webgpu/scratch/live-studio-spec/run/run-all.ps1` (5 to 9 hours in all, resumable); the help line of `baku` was reworded on webgpu-blood on 2026-12-25 on purpose, so that one text may differ; its two own films in scratch cover the functions that need several films | - | - |
 | issue-writer | done: 19 drafts in blood-issues/, waiting for the owner; next job: mine blood-core after its merge | passed in round 3 (seat A 1 blocker, seat B 0) | yes |
@@ -81,6 +81,20 @@ jasonkneen/sdf-worlds returns 404. The top of the list is confirmed; the bottom 
 | gaits | refs-nature-vfx 9 | film-props; real-actor for steps | - | - | - |
 
 **Tree pictures, decided 2026-12-25:** the port keeps one kind, the octahedral one (`impostor-octahedral.ts`). It takes the new trees as they are and already has a shadow caster. `buildImpostorForest` (turntable) and `createTreeImpostorAtlas` (`grass.ts`) are removed once the octahedral kind has several tree kinds in one forest, 260 m pieces and a fade for each tree. Until those three work and the pictures are at least as good, nothing is removed.
+
+## Wave 1, started 2026-12-25 21:20
+
+Needs only blood-core. Three start now, the others as memory allows. Compiles and tests go through `E:/mc-webgpu/scratch/owner/heavy.ps1`.
+
+| Category | Ledger | Worker | Review | Merged |
+| --- | --- | --- | --- | --- |
+| scripts-find | `scripts-find.tsv` | started | - | - |
+| script-desk | `script-desk.tsv` | started | - | - |
+| film-physics, film-kit | `film-physics.tsv` | started | - | - |
+| scripts-assets | `scripts-assets.tsv` | - | - | - |
+| scripts-sound | `scripts-sound.tsv` | - | - | - |
+| scripts-ops | `scripts-ops.tsv` | - | - | - |
+| clip-catalog | `clip-catalog.tsv` | - | - | - |
 
 ## Waiting on wave 0
 
