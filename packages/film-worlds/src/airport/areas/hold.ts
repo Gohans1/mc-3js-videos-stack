@@ -36,7 +36,7 @@ export async function hold(renderer: THREE.WebGLRenderer, opts: { baked?: boolea
     forwardHold(k);
     cargoNet(k, HOLD.net);
     stowedBags(k);
-    for (const [x, z, ry, i] of [[0.2, 7.1, 0.2, 0], [-0.5, 7.75, -0.3, 8], [-0.45, 6.75, 0.1, 4]] as const) k.at(x, HOLD.floor, z, ry, () => lyingBag(k, { ...BAGS[i]!, seed: 741 + i }));
+    for (const [x, z, ry, i] of [[0.2, 7.1, 0.2, 0], [-0.15, 8.1, 0.05, 8], [-0.45, 6.75, 0.1, 4]] as const) k.at(x, HOLD.floor, z, ry, () => lyingBag(k, { ...BAGS[i]!, seed: 741 + i }));
   });
   return stage.finish(renderer, HOLD_SPEC, opts);
 }

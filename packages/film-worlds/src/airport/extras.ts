@@ -89,6 +89,16 @@ const handsOn =
     }
   };
 
+const grips =
+  (left: readonly [number, number, number], right: readonly [number, number, number], along: readonly [number, number, number]) =>
+  (b: Puppet) => {
+    const across = new THREE.Vector3(...right).sub(new THREE.Vector3(...left)).normalize();
+    for (const [side, at, inward] of [["Left", left, 1], ["Right", right, -1]] as const satisfies readonly (readonly [HandSide, readonly [number, number, number], number])[]) {
+      b.hands[side].to(new THREE.Vector3(...at), new THREE.Vector3(...along), across.clone().multiplyScalar(inward));
+      b.hands[side].curl(0.35);
+    }
+  };
+
 const leads = (x: Extra, sniff = 0.55): Extra => ({
   ...x,
   async bring(person, parent) {
@@ -191,11 +201,12 @@ export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
   checkin: [
     sits("checkinAgent", DESK_X(7) + DESK.counterX, CHECKIN.deskZ - 1.35, 0, TASK, "chat"),
     sits("gateAgent", DESK_X(5) + DESK.counterX, CHECKIN.deskZ - 1.35, 0, TASK),
-    stands("passenger13", DESK_X(7) + DESK.counterX, CHECKIN.deskZ + 0.95, AWAY, "talk"),
-    stands("passenger6", DESK_X(5) + DESK.counterX, CHECKIN.deskZ + 0.95, AWAY),
+    stands("passenger13", DESK_X(7) + DESK.counterX, CHECKIN.deskZ + 0.5, AWAY, "stand", { pose: handsOn([DESK_X(7) + DESK.counterX - 0.13, 1.135, CHECKIN.deskZ - 0.06], [DESK_X(7) + DESK.counterX + 0.2, 1.135, CHECKIN.deskZ - 0.02], [0.05, -0.1, -1]) }),
+    stands("passenger6", DESK_X(5) + DESK.counterX, CHECKIN.deskZ + 0.75, AWAY),
     stands("passenger10", 24.6, 7.2, AWAY),
     stands("child2", 25.3, 7.35, AWAY + 0.4),
     stands("passenger4", 23.1, 8.4, LEFT, "phone"),
+    ...([[17.9, 8.15, LEFT, "passenger1"], [16.2, 8.1, LEFT + 0.25, "passenger8"], [14.6, 8.2, LEFT, "passenger7"], [13, 8.1, LEFT - 0.2, "passenger12"], [11.4, 8.2, LEFT, "passenger9"]] as const).map(([x, z, yaw, role], i) => stands(role, x, z, yaw, i === 2 ? "arms" : "stand")),
     tows(walks("passenger11", [38, 18.6], [10, 18.2]), BAGS[8]!),
     walks("passenger2", [8, 13.6], [34, 13.4], { act: "stroll", delay: 6 }),
     stands("passenger3", 6.95, 17.35, AWAY, "reach"),
@@ -218,6 +229,10 @@ export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
     stands("passenger6", 18.3, 9.55, AWAY, "phone"),
     stands("passenger10", 11.6, 9.7, AWAY),
     walks("passenger5", [26, 13], [21, 27]),
+    stands("passenger9", 20.6, 9.75, AWAY),
+    stands("passenger2", 9.8, 9.6, AWAY + 0.3, "arms"),
+    tows(walks("passenger12", [12.4, 12.1], [15.4, 27], { delay: 6 }), BAGS[2]!),
+    stands("passenger1", 18.2, 20.9, AWAY, "phone"),
     leads(walks("customs", [30, 11.2], [9, 11.4], { speed: 1.05 })),
   ],
   cabin: [
@@ -299,7 +314,7 @@ export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
     drives("gateAgent", "Passing coach", BUS_SEAT),
     drives("steward", "City bus", BUS_SEAT),
   ],
-  hold: [{ role: "handler", at: [STAND.x + 0.15, STAND.noseZ - 8.7], yaw: 0, act: "kneel", size: 2048 }],
+  hold: [{ role: "handler", at: [STAND.x + 0.15, STAND.noseZ - 8.7], yaw: 0, act: "kneel", size: 2048, pose: grips([STAND.x + 0.46, 0.13, STAND.noseZ - 8.22], [STAND.x - 0.16, 0.13, STAND.noseZ - 8.22], [0, -0.45, 1]) }],
   hangar: [
     stands("mechanic", 6.8, 24.6, LEFT, "arms"),
     stands("driver", -21.9, 30.6, LEFT, "stand"),

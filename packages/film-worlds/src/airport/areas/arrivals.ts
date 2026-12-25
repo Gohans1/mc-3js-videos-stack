@@ -23,7 +23,7 @@ export const ARRIVALS_SPEC: AreaSpec = {
   room: { min: [0, 0, 0], max: [ARRIVE.width, ARRIVE.high, ARRIVE.depth] },
   eye: [15, 1.7, 23],
   spacing: 2.1,
-  exposure: 2.1,
+  exposure: 2.5,
   outside: OUTSIDE,
 };
 

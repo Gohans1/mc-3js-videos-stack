@@ -20,7 +20,7 @@ export const RECLAIM_SPEC: AreaSpec = {
   room: { min: [0, 0, 0], max: [RECLAIM.width, RECLAIM.height, RECLAIM.depth] },
   eye: [24.5, 1.8, 13.4],
   spacing: 2,
-  exposure: 1.85,
+  exposure: 2,
   outside: { day: { ambient: [0.05, 0.055, 0.06] } },
 };
 
@@ -47,7 +47,7 @@ export async function reclaim(renderer: THREE.WebGLRenderer, opts: { baked?: boo
 }
 
 function shell(k: Kit) {
-  k.floor("terrazzo#8d8a84", -1, -1, W + 7, D + 6, 0);
+  k.floor("terrazzo#a29e96", -1, -1, W + 7, D + 6, 0);
   for (let z = 0; z <= D + 6; z += 0.9) k.box("rubber#5b5955", W + 7, 0.0012, 0.003, W / 2 + 3, -0.0004, z, { bevel: 0 });
   for (let x = 0; x <= W + 7; x += 0.9) k.box("rubber#5b5955", 0.003, 0.0012, D + 6, x, -0.0004, D / 2 + 3, { bevel: 0 });
   k.box("wall#d8d6cf", W, H + 0.8, 0.2, W / 2, 0, -0.1, { bevel: 0 });

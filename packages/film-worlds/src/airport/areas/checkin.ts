@@ -6,7 +6,8 @@ import type { Kit } from "../kit";
 import { scannedBag } from "../models";
 import { plateKey } from "../prints";
 import { panel, pictogram, screen, text } from "../signs";
-import { advert } from "../things/adverts";
+import { advert, wallAdvert } from "../things/adverts";
+import { passport } from "../things/border";
 import { binStation, domeCamera, downlight, fireExtinguisher, serviceDoor, skirting } from "../things/building";
 import { cone } from "../things/carts";
 import { belt, polyline, ridingBags } from "../things/conveyor";
@@ -134,7 +135,7 @@ function desks(stage: Stage) {
   for (let i = 0; i < CHECKIN.desks; i++) {
     const x = deskX(i);
     const number = CHECKIN.firstDesk + i;
-    k.at(x, 0, Z, 0, () => checkinDesk(k, number, i === 5 ? "21.4" : "0.0"));
+    k.at(x, 0, Z, 0, () => checkinDesk(k, number, i === 5 ? "21.4" : i === 7 ? "18.6" : "0.0"));
     k.at(x + DESK.counterX, 0, Z - 1.35, Math.PI + 0.3 * ((i % 3) - 1), () => taskChair(k, "#23364d"));
   }
   const cz = Z + DESK.collectorZ;
@@ -246,6 +247,16 @@ async function hall(stage: Stage) {
   for (const [x, z, ry] of [[22, 22.6, Math.PI], [26, 22.6, Math.PI], [1, 6.4, Math.PI / 2], [46.8, 21, -Math.PI / 2]] as const) k.at(x, 0, z, ry, () => binStation(k));
   for (const [i, [x, z, ry]] of ([[21.9, 18.2, 0], [26.1, 18.2, 0], [3.4, 17.6, Math.PI / 2]] as const).entries()) k.at(x, 0, z, ry, () => lightBox(k, advert((["beach", "frozen-lake", "sunrise"] as const)[i]!)));
   for (const [x, z] of [[12.1, 6], [36.1, 6], [24.1, 17]] as const) domeCamera(k, x, T - 0.1, z);
+  stage.piece("Bags in the queue", (b) => {
+    for (const [i, x, z] of [[2, 17.45, 7.85], [11, 15.75, 8.5], [5, 14.1, 7.8], [12, 12.55, 8.55], [8, 10.95, 7.85], [0, 10.6, 8.3]] as const) b.at(x, 0, z, Math.PI / 2 + ((i * 7) % 5) * 0.09, () => bag(b, { ...BAGS[i]!, seed: 220 + i, tag: false, handle: i === 8 || i === 5 ? 0.35 : 0 }));
+    b.at(deskX(7) + DESK.beltX, DESK.beltY + 0.01, Z - 0.42, Math.PI / 2, () => bag(b, { ...BAGS[1]!, seed: 240 }));
+    b.at(deskX(5) + DESK.beltX, DESK.beltY + 0.01, Z - 0.42, Math.PI / 2, () => bag(b, { ...BAGS[7]!, seed: 241 }));
+    b.at(deskX(7) + DESK.counterX + 0.08, 1.116, Z - 0.16, 0.2, () => passport(b));
+  });
+  for (const s of [0, 1]) for (const [i, z] of [6, 14, 22].entries()) {
+    const face = s ? -1 : 1;
+    k.at((s ? W : 0) + face * 0.032, 3.95, z, (face * Math.PI) / 2, () => wallAdvert(k, (["harbour", "meadow", "rocks", "beach", "sunrise", "frozen-lake"] as const)[s * 3 + i]!, 4, 2));
+  }
   stage.piece("Cone", (t) => cone(t), [31.2, 0, 17.8], 0.3);
   for (let i = 2; i < 14; i++) k.box("paint#e8a81c", 1.5, 0.0016, 0.06, deskX(i), 0, Z + 1.5, { bevel: 0 });
 }

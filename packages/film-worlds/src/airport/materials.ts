@@ -20,6 +20,7 @@ interface Surface {
   wear?: number;
   smudge?: number;
   hex?: boolean;
+  turned?: boolean;
   grey?: number;
   contrast?: number;
   side?: THREE.Side;
@@ -44,7 +45,7 @@ const SURFACES: Record<string, Surface> = {
   mat: { normal: "Rubber004/Rubber004_NormalGL.jpg", rough: "Rubber004/Rubber004_Roughness.jpg", meanRough: 151 / 255, tile: 0.75, roughness: 0.75, wear: 0.8 },
   tread: { normal: "DiamondPlate008C/DiamondPlate008C_NormalGL.jpg", rough: "DiamondPlate008C/DiamondPlate008C_Roughness.jpg", meanRough: 119 / 255, tile: 0.6, roughness: 0.45, metalness: 0.9, normalScale: 1.4, wear: 0.8 },
   wood: { colour: "oak_veneer_01/oak_veneer_01_diff_2k.jpg", normal: "oak_veneer_01/oak_veneer_01_nor_gl_2k.jpg", mean: srgb(126 / 255), tile: 1.83, roughness: 0.42, wear: 0.25, grey: 0.45, contrast: 0.9 },
-  timber: { colour: "oak_veneer_01/oak_veneer_01_diff_2k.jpg", normal: "oak_veneer_01/oak_veneer_01_nor_gl_2k.jpg", mean: srgb(126 / 255), tile: 1.2, roughness: 0.85, wear: 0.9, grey: 1, contrast: 0.42 },
+  timber: { colour: "plywood/plywood_diff_1k.jpg", normal: "plywood/plywood_nor_gl_1k.jpg", mean: 0.137, tile: 0.5, turned: true, roughness: 0.85, normalScale: 1.2, wear: 0.9, grey: 0.75, contrast: 0.85 },
   concrete: { colour: "concrete_floor_worn_001/concrete_floor_worn_001_diff_2k.jpg", normal: "concrete_floor_worn_001/concrete_floor_worn_001_nor_gl_2k.jpg", rough: "concrete_floor_worn_001/concrete_floor_worn_001_arm_2k.jpg", mean: srgb(86 / 255), meanRough: 138 / 255, tile: 3, roughness: 0.55, wear: 1, hex: true, grey: 0.6 },
   slab: { colour: "hangar_concrete_floor/hangar_concrete_floor_diff_2k.jpg", normal: "hangar_concrete_floor/hangar_concrete_floor_nor_gl_2k.jpg", rough: "hangar_concrete_floor/hangar_concrete_floor_arm_2k.jpg", mean: srgb(48 / 255), meanRough: 197 / 255, tile: 2.6, roughness: 0.8, wear: 1, hex: true, grey: 0.7 },
   block: { colour: "concrete_wall_008/concrete_wall_008_diff_2k.jpg", normal: "concrete_wall_008/concrete_wall_008_nor_gl_2k.jpg", rough: "concrete_wall_008/concrete_wall_008_arm_2k.jpg", mean: srgb(131 / 255), meanRough: 188 / 255, tile: 2.71, roughness: 0.85, wear: 0.8, grey: 0.7 },
@@ -417,6 +418,7 @@ async function makeMaterial(key: string, mood: readonly [number, number, number]
   if (s.colour) m.color.setScalar(1 / s.mean!);
   if (key === "airframe") m.normalMap = airframeNormals();
   if (normalMap) m.normalScale.setScalar(s.normalScale ?? 1);
+  if (s.turned) for (const t of [map, normalMap, roughnessMap]) if (t) t.rotation = Math.PI / 2;
   if (s.hex) applyHexTiling(m);
   if (s.grey !== undefined || s.contrast !== undefined) applyGrey(m, s.grey ?? 0, s.contrast ?? 1);
   m.userData.plainRoughness = s.roughness;

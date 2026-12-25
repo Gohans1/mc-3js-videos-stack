@@ -353,11 +353,12 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 
 ## `areas/restroom.ts`
 
-- **RESTROOM** Public toilets of the terminal, 8.4 x 6 m: the way in at the front left (z = 6), five basins on the +x wall, five cubicles along z = 0.
+- **RESTROOM** Public toilets of the terminal, 8.4 x 6 m: the way in at the front left (z = 6), five basins on the +x wall, five cubicles along z = 0, the last one `wide` for a wheelchair.
 - **tiles** Wall of 60 x 30 cm tiles with grey joints, along x from 0 to `l`, facing +z.
 - Way in: an open passage without a door, as in most terminals, and the corridor beyond it.
 - Ceiling: white metal strips, spots, a light line over the mirrors, a floor drain.
 - **toilet** Wall-hung toilet with its duct panel, flush plates, paper drum, brush and bin; back to z = 0.
+- **accessible** Grab rails beside and behind the seat of the wide cubicle, 0.86 m up, and the wall beside its toilet.
 - **cubicles** Laminate walls on steel feet; the doors are pieces that turn on their left edge.
 - **x0** Baby-change shelf beyond the last cubicle.
 - **basin** Oval bowl under the counter with its tap and soap spout; the wall is at z = 0.
@@ -485,6 +486,8 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - **downBridge** Down the boarding bridge over and over: level to the first tunnel, then along the slope to the cab.
 - **tugDriver** At the wheel of the bag tractor, in its own metres: seat top 0.86 m, floor 0.4 m.
 - **handsOn** Both hands flat on something: points in the area's metres, fingers pointing `along`, palms facing `palm`.
+- **grips** Both hands on the two sides of a thing, palms towards each other.
+- **drives** Sits in a car or bus of the area by its name and rides along; `seat` is the hip point in the vehicle's own metres. **CAR_SEAT** fits the sedan and taxi, **BUS_SEAT** the city bus.
 - **leads** Leads a working dog on a slack leash, a step ahead on the person's left. Its paws follow the ground the person covers.
 - **CREW_CASE** Black cabin trolley of the crew.
 - **tows** Pulls a case along on its two back wheels, tilted, by the right hand.
@@ -539,6 +542,7 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 
 ## `materials.ts`
 
+- **turned** The picture's grain runs across; it is turned a quarter so that every grain runs along v, which is what the kit lays along a plank.
 - **colour** Folder under textures/ and the files used from it.
 - **rough** Green channel is roughness.
 - **mean** Mean linear colour and roughness of the maps, divided out so that a tint is the real average albedo.

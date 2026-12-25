@@ -145,7 +145,7 @@ export function forwardHold(k: Kit) {
     const [a, b] = [joints[i]!, joints[i + 1]!];
     for (let c = 0; c < 3; c++) {
       const [w, x] = [width / 3, (c - 1) * (width / 3)];
-      k.box(["steel#8d9090", "steel#989a98", "steel#868a8b"][(i + c) % 3]!, w - 0.006, 0.012, b - a - 0.006, x, F - 0.012, (a + b) / 2, { bevel: 0.0015 });
+      k.box(["wall#73746f", "wall#7c7c76", "wall#6b6c68"][(i + c) % 3]!, w - 0.006, 0.012, b - a - 0.006, x, F - 0.012, (a + b) / 2, { bevel: 0.0015 });
       for (const sx of [-1, 1]) for (let j = 0; j < 5; j++) k.cyl("steel#6b6e6f", 0.006, 0.0015, x + sx * (w / 2 - 0.025), F, a + 0.06 + ((b - a - 0.12) * j) / 4, { sides: 8, bevel: 0 });
     }
     for (const side of [-1, 1]) {
@@ -191,6 +191,11 @@ export function forwardHold(k: Kit) {
       if (i === 1 || i === 5) k.with(onWall(side, F + 0.47, (a + b) / 2), () => k.print(stencil(i === 1 ? "11" : "12", 0.2, 0.15), 0.2, 0.15, 0, 0, 0.006));
       const random = mulberry32(i * 7 + side + 3);
       for (let j = 0; j < 5; j++) k.with(onWall(side, F + 0.12 + random() * 0.55, a + random() * (b - a)), () => k.print(j % 2 ? "stain_scuff" : "stain_grime", 0.3 + random() * 0.4, 0.2 + random() * 0.2, 0, 0, 0.0055 + j * 0.0002, { rz: random() * 6 }));
+      for (let j = 0; j < 4; j++) {
+        const [w, h] = [0.05 + random() * 0.13, 0.05 + random() * 0.09];
+        const s = a + w / 2 + random() * (b - a - w);
+        k.with(onWall(side, F + 0.1 + random() * 0.5, s), () => k.box(["plastic#c6c3b6", "plastic#aeaaa0", "plastic#bcb7a2"][j % 3]!, w, h, 0.0012, 0, 0, 0.0035, { rz: (random() - 0.5) * 0.08, bevel: 0.0003 }));
+      }
       if (i % 3 === 0) k.with(onWall(side, F + 0.38, a + 0.4), () => k.box("paint#dedbd0", 0.13, 0.1, 0.002, 0, 0, 0.004, { bevel: 0.0005 }));
     }
   doorway(k);
