@@ -62,6 +62,32 @@ describe("cli-guard hook", () => {
     expect(verdict("bun.exe --cwd films/demo run check")).toBeUndefined();
   });
 
+  it("guards the same commands when mc starts them", () => {
+    for (const cmd of [
+      "mc check | head",
+      "mc.exe find rock > found.txt",
+      "./mc.cmd sfx:get find rain | grep wind",
+      "OUT=$(dist/bin/mc.exe at 1.5)",
+      "cd films/a && timeout 60 ../../dist/bin/mc render stills 2> err.log",
+      "for s in 1 2; do mc at $s; done | tail -3",
+    ])
+      expect(verdict(cmd, "Bash"), cmd).toContain("Nothing in this command ran");
+    for (const cmd of [".\\mc.cmd check | Select-Object -First 5", "& .\\dist\\bin\\mc.exe check | Select-Object -First 5", "$x = mc find oak"])
+      expect(verdict(cmd, "PowerShell"), cmd).toContain("Nothing in this command ran");
+    for (const cmd of [
+      "mc check",
+      "mc check --json | head",
+      "mc render --help | head",
+      "mc skills list | head",
+      "mc blood check | tail -5",
+      "mc parity check --at 3 | head",
+      "mc ledger list | grep check",
+      "xmc check | head",
+      "echo mc check | head",
+    ])
+      expect(verdict(cmd, "Bash"), cmd).toBeUndefined();
+  });
+
   it("does not block new-film commands", () => {
     expect(verdict("bun run new-film my-short | tee setup.log")).toBeUndefined();
     expect(verdict("bun run new-film my-short > scaffold.log")).toBeUndefined();

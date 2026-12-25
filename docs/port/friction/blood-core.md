@@ -39,11 +39,10 @@ Blood 0.0.22 (#bf91a928), Windows 11, 20 threads, `BLOOD_JOBS=4`. Newest last.
 - The message is exact, but `extern service X default X` would let `main` read like every other function.
 - Did instead: `provide { proc.Kernel } { .. }` inside `main`.
 
-## 5. The hint for a needless `.to_owned()` leads to a refused `return`
+## 5. Not a problem: `.to_owned()` on a returned slice
 
-- `return rest[..n].to_owned()` with `rest: str` is refused; the hint says `s[a..b]` "already" has type `str` and to "omit it when no copy is needed".
-- `return rest[..n]` is then refused with `view_escapes`: `the view borrows local rest past its scope: write .clone()`.
-- Did instead: `return rest[..n].clone()`. The first hint could name `.clone()` for a value that is returned.
+- `fn head(rest: str, n: u64) -> str { rest[..n].to_owned() }` is refused, and the compiler's hint names `.clone()`, which is right.
+- An earlier version of this entry said the hint led to a refused `return rest[..n]`. That was a misreading. Do not report it.
 
 ## 6. `std.sys.cwd()` needs a foreign-call capability
 
@@ -71,11 +70,20 @@ Blood 0.0.22 (#bf91a928), Windows 11, 20 threads, `BLOOD_JOBS=4`. Newest last.
 - Expected: an exact package name wins, or every name that selects nothing is refused.
 - Did instead: `mc blood test` always passes folders.
 
-## 8. `std.path.join`, `normalize`, `relative`, `parent` and `file_name` are POSIX on Windows
+## 8. `std.path.join`, `relative`, `parent` and `file_name` are POSIX on Windows
 
-- `std.path.file_name("C:\\a\\b.txt")` answers `C:\a\b.txt`, `std.path.parent("C:\\a")` answers nothing, `std.path.join("C:/a", "D:/b")` answers `C:/a/D:/b`. No warning, and the guide recommends them ("Prefer `std.path.join(dir, name)`").
+- On Windows:
+
+  ```blood
+  test "std.path on Windows" {
+      assert std.path.file_name("C:\\a\\b.txt")? == "C:\\a\\b.txt"
+      assert std.path.parent("C:\\a")? == ""
+      assert std.path.join("C:/a", "D:/b") == "C:/a/D:/b"
+  }
+  ```
+- It passes. Windows would say `b.txt`, `C:\` and `D:/b`. There is no warning, and the guide recommends these functions ("Prefer `std.path.join(dir, name)`").
 - The `_in(.Windows, ..)` versions are right, except that `relative_in(.Windows, "c:/a/b", "C:/A/b/d")` answers `..\..\A\b\d` where Windows (and Node) see `d`.
-- Did instead: `js.path` in `blood/lib/js`, which wraps the `_in` functions and compares without case.
+- Did instead: `js.path` in `blood/lib/js`, checked against a table that Node wrote.
 
 ## 9. A method call on a slice cannot be passed on
 
@@ -86,9 +94,16 @@ Blood 0.0.22 (#bf91a928), Windows 11, 20 threads, `BLOOD_JOBS=4`. Newest last.
   ```
 - Did instead: `let power = shown[i + 1..].clone()` first.
 
-## 10. `is` binds no bare name
+## 10. `is` with a bare name gives a message about something else
 
-- `if word.find("=") ?? word.len() is eq && eq < word.len()` is refused with `unbound_name: eq is not bound; did you mean std.bytes.eq or std.slice.eq?`. The message points away from the cause: a pattern that is only a name.
+- Reproduction:
+
+  ```blood
+  fn cut(word: str) -> u64 { if word.find("=") ?? word.len() is eq && eq < word.len() { eq } else { 0 } }
+  ```
+
+  Refused with `unbound_name: eq is not bound; did you mean std.bytes.eq or std.slice.eq?`.
+- Expected: that `is` takes a pattern and a name alone is not one, so use `let`.
 - Did instead: a `let` before the `if`.
 
 ## 11. A function with a task pool in `needs` refuses every closure that can fail
@@ -137,3 +152,19 @@ Blood 0.0.22 (#bf91a928), Windows 11, 20 threads, `BLOOD_JOBS=4`. Newest last.
 
 - `["a", "b"].contains(x)` is refused on `[str; 2]` when nothing asks for a `Vec`, and the message gives no hint. A `const` list has the same problem: a constant cannot be a `Vec`.
 - Did instead: a function that returns `Vec<str>`.
+
+## 20. `std.sys.Env` cannot be used inside a task
+
+- A function that `needs { std.sys.Env }` cannot be called from `std.tasks.par_map` or a fork: `std.sys.Env` is not shareable. `files.with_lock` reads the environment for the lock folder, so tests that let several tasks wait for one lock had to start programs instead.
+- Unproven: no minimal reproduction yet.
+
+## 21. A closure parameter's type cannot name which failures it has
+
+- `body: || -> R fails E` works for one generic `E`. A list, `fails { std.sys.IoError, Stop }`, is refused in a closure type, though it is accepted for a function.
+- Unproven: no minimal reproduction yet.
+
+## 22. A syntax error anywhere in the workspace stops the build of every program
+
+- `blood build ledger.main` fails when an unrelated package under `packages/` has a syntax error, although `ledger` does not import it. In a shared checkout one unfinished file stops everyone.
+- Expected: only the packages the entry reaches are read.
+- Unproven: no minimal reproduction yet.

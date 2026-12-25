@@ -10,7 +10,7 @@ Rows for the table in "Bản đồ":
 | --- | --- |
 | blood/cmd/ | Chương trình Blood, mỗi thư mục một file `dist/bin/<tên>.exe`; gọi qua `mc <lệnh>` hoặc `bun run <lệnh>`. |
 | blood/lib/ | Thư viện Blood dùng chung (từ hai package trở lên): `args`, `film`, `files`, `gpu_lock`, `js`, `proc`, `repo`. |
-| mc.cmd | Chạy lần đầu trên máy mới: `mc.cmd blood setup` rồi `mc.cmd blood build`. |
+| mc.cmd | Chạy lần đầu trên máy mới: `.\mc.cmd blood setup` rồi `.\mc.cmd blood build`. |
 
 A line for "SYSTEM RULES for AI Agent đang BUILD project":
 
