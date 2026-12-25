@@ -93,6 +93,7 @@ const contents = (film, name) => {
 const plain = (film) => (text) =>
   text.replaceAll("\\", "/").replaceAll(film.replaceAll("\\", "/"), "<film>").replaceAll(subject.root, "<root>")
     .replace(/<film>\/mix-[a-z0-9_]{8}\//g, "<film>/mix-<chance>/")
+    .replace(/[A-Z]:\/[^"]*?\/Temp\/([a-z-]+-)[a-z0-9_]{8}(?=\/)/gi, "<temp>/$1<chance>")
     .replace(/\.(\d+)\.(\d{13})\.tmp/g, ".<process>.<moment>.tmp")
     .replace(/\.patch-\d+/g, ".patch-<process>")
     .replace(/(mix_cache\/(?:[\w.-]*?))[0-9a-f]{16,}/g, "$1<key>")

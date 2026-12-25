@@ -13,6 +13,17 @@ const args = process.argv.slice(2);
 const notes = join(process.env.SPEC_TAP_OUT, `${Date.now()}-${process.pid}-${name}.jsonl`);
 const note = (line) => appendFileSync(notes, `${JSON.stringify(line)}\n`);
 
+// The format and the samples only: libsndfile also writes the time of day into a WAV (its PEAK chunk).
+const samples = (path) => {
+  const bytes = readFileSync(path), sum = createHash("sha256");
+  for (let at = 12; at + 8 <= bytes.length; ) {
+    const id = bytes.toString("latin1", at, at + 4), size = bytes.readUInt32LE(at + 4);
+    if (id === "fmt " || id === "data") sum.update(id).update(bytes.subarray(at + 8, at + 8 + size));
+    at += 8 + size + (size % 2);
+  }
+  return sum.digest("hex");
+};
+
 const media = () => {
   const call = { program: name, args, cwd: process.cwd(), read: {} };
   // What the arguments only point at decides the result as much as they do.
@@ -26,7 +37,7 @@ const media = () => {
   call.sounds = {};
   for (const arg of args)
     if (/\.wav$/i.test(arg) && existsSync(arg) && statSync(arg).isFile())
-      call.sounds[arg] = createHash("sha256").update(readFileSync(arg)).digest("hex");
+      call.sounds[arg] = samples(arg);
   note(call);
   process.exit(done.status ?? 1);
 };
