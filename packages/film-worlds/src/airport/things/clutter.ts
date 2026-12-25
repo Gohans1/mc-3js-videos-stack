@@ -208,7 +208,7 @@ export function trayLoad(k: Kit, kind: number) {
     k.at(0.05, 0.018, 0.08, 1.3, () => laptop(k, "#3a3d41"));
     k.at(-0.04, 0, -0.17, 0.2, () => liquidsBag(k));
   } else if (kind === 1) {
-    k.at(0, 0, 0.05, 1.5, () => heapedCoat(k, "#4a5660", 2, 0.44, 0.3));
+    k.at(0, 0, 0.05, 1.5, () => heapedCoat(k, "#94744a", 2, 0.44, 0.3));
     k.at(0.06, 0, -0.2, 0.7, () => rolledBelt(k));
     k.box("leather#2a1c14", 0.095, 0.018, 0.11, -0.08, 0, -0.2, { ry: 0.4, bevel: 0.005 });
   } else if (kind === 2) {

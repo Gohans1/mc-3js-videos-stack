@@ -77,6 +77,8 @@ function building(k: Kit) {
 }
 
 function serviceRoad(k: Kit) {
+  k.box("corrugated#b4b8ba", W - 2, 0.12, 1.7, W / 2, 4.5, -1.1, { bevel: 0.006 });
+  k.box("paint#8b9194", W - 2, 0.2, 0.06, W / 2, 4.46, -1.96, { bevel: 0.004 });
   k.floor("asphalt", -40, -60, W + 40, 0, -0.012);
   for (const z of [-3.4, -11.4]) k.box("paint#e4e4de", W + 60, 0.0016, 0.12, W / 2, -0.012, z, { bevel: 0 });
   for (let x = -24; x < W + 24; x += 6) k.box("paint#e4e4de", 3, 0.0016, 0.12, x, -0.012, -7.4, { bevel: 0 });
@@ -214,13 +216,32 @@ async function sorting(stage: Stage) {
   }
 }
 
+function island(k: Kit) {
+  const top = 0.86;
+  const { cx, cz, straight } = carousel;
+  k.box("steel#8d9295", straight, 0.004, 0.006, cx, top, cz, { bevel: 0 });
+  for (let x = -straight / 2; x <= straight / 2 + 0.01; x += straight / 6) k.box("rubber#3a3d3f", 0.006, 0.002, 1.98, cx + x, top, cz, { bevel: 0 });
+  k.at(cx - 3.4, top, cz, 0, () => {
+    k.box("paint#8d9498", 0.6, 1.1, 0.32, 0, 0, 0, { bevel: 0.008 });
+    k.box("paint#7f868a", 0.54, 0.98, 0.012, 0, 0.06, 0.162, { bevel: 0.003 });
+    k.print("print_warning", 0.14, 0.14, 0, 0.8, 0.1695);
+    k.box("rubber#1a1b1c", 0.03, 0.09, 0.02, 0.21, 0.5, 0.17, { bevel: 0.004 });
+    k.cyl("glow3#ffb52e", 0.04, 0.07, 0.2, 1.1, 0, { sides: 20 });
+  });
+  for (const s of [-0.13, 0.13]) k.pipe("rubber#1a1b1c", [[cx - 3.05, top + 0.015, cz + s], [cx - 0.4, top + 0.015, cz + s * 1.6], [cx + 1.8, top + 0.015, cz + s]], 0.013, { bend: 0.3, sides: 8 });
+  for (const [x, z, ry] of [[-1.7, 0.5, 0.4], [0.9, -0.55, 2.1], [2.6, 0.35, 1.2], [4.1, -0.3, 0.1], [4.6, 0.6, 2.6]] as const) k.box("paint#eceae2", 0.05, 0.001, 0.36, cx + x, top + 0.002, cz + z, { ry, bevel: 0 });
+  k.stain("stain_grime", 5, 1.7, cx - 2, cz, top + 0.0012, 0.05);
+  k.stain("stain_scuff", 4, 1.6, cx + 2.6, cz, top + 0.0014, 3.1);
+}
+
 async function makeup(stage: Stage) {
   const k = stage.kit;
   loopRing(k, carousel, "steel", 0.6, 0.72, 0.1, makeupY + 0.03);
   loopRing(k, carousel, "steel", -0.72, -0.6, 0.1, makeupY + 0.03);
   loopRing(k, carousel, "rubber#17181a", 0.6, 0.76, makeupY - 0.28, makeupY - 0.16, 0.02);
   loopRing(k, carousel, "paint#2f3438", -0.7, 0.7, 0, 0.1);
-  k.extrude("paint#d8d9d5", carousel.shape(-0.73), 0.5, {
+  island(k);
+  k.extrude("tread#a3a7a8", carousel.shape(-0.73), 0.5, {
     bevel: 0.01,
     curveSegments: 28,
     matrix: new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition(carousel.cx, 0.35, carousel.cz),

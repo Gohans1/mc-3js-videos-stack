@@ -313,7 +313,7 @@ async function hall(stage: Stage) {
     for (const [i, x, z] of [[2, 17.45, 7.85], [11, 15.75, 8.5], [5, 14.1, 7.8], [12, 12.55, 8.55], [8, 10.95, 7.85], [0, 10.6, 8.3]] as const) b.at(x, 0, z, Math.PI / 2 + ((i * 7) % 5) * 0.09, () => bag(b, { ...BAGS[i]!, seed: 220 + i, tag: false, handle: i === 8 || i === 5 ? 0.35 : 0 }));
     b.at(deskX(7) + DESK.beltX, DESK.beltY + 0.01, Z - 0.42, Math.PI / 2, () => bag(b, { ...BAGS[1]!, seed: 240 }));
     b.at(deskX(5) + DESK.beltX, DESK.beltY + 0.01, Z - 0.42, Math.PI / 2, () => bag(b, { ...BAGS[7]!, seed: 241 }));
-    b.at(deskX(7) + DESK.counterX + 0.08, 1.116, Z - 0.16, 0.2, () => passport(b));
+    b.at(deskX(7) + DESK.counterX + 0.08, DESK.top + 0.001, Z - 0.16, 0.2, () => passport(b));
   });
   for (const s of [0, 1]) for (const [i, z] of [6, 14, 22].entries()) {
     const face = s ? -1 : 1;
