@@ -17,6 +17,7 @@ priv struct Summary {
     @std.Json(rename: "updatedAt") updated_at: str
 }
 
+@derive(Copy)
 pub struct Store { priv db: sqlite.Db }
 
 /// One script, open for changes.
@@ -140,18 +141,26 @@ priv fn new_id() -> str needs { std.sys.Random } fails { Refused } {
 
 priv fn now() -> str needs { std.sys.Clock } { js.iso(std.sys.Clock.wall()) }
 
-priv fn insert(db: sqlite.Db, title: str, beats: str, drafts: str, notes: str) -> str needs { sqlite.Engine, std.sys.Clock, std.sys.Random } fails { Refused } {
+/// A script to write; its lists are JSON.
+priv struct Fresh {
+    title: str
+    beats: str
+    drafts: str
+    notes: str
+}
+
+priv fn insert(db: sqlite.Db, fresh: Fresh) -> str needs { sqlite.Engine, std.sys.Clock, std.sys.Random } fails { Refused } {
     let id = new_id()?
     let at = now()
-    let own = record_of([("id", .Some(id.clone())), ("title", .Some(title.clone())), ("updatedAt", .Some(at.clone()))])
+    let own = record_of([("id", .Some(id.clone())), ("title", .Some(fresh.title.clone())), ("updatedAt", .Some(at.clone()))])
     own.put("revision", "0")
-    own.put("beats", beats.clone())
-    own.put("drafts", drafts.clone())
-    own.put("notes", notes.clone())
+    own.put("beats", fresh.beats.clone())
+    own.put("drafts", fresh.drafts.clone())
+    own.put("notes", fresh.notes.clone())
     own.put("proposals", "[]")
     own.put("snapshots", "[]")
     let content = own.json()
-    let _ = ask(db, "INSERT INTO scripts (id, title, updatedAt, content) VALUES (?, ?, ?, ?)", [id, title.clone(), at, content.clone()])?
+    let _ = ask(db, "INSERT INTO scripts (id, title, updatedAt, content) VALUES (?, ?, ?, ?)", [id, fresh.title.clone(), at, content.clone()])?
     content
 }
 
@@ -176,7 +185,7 @@ pub fn Store.create(s: Store, new: NewScript) -> str needs { sqlite.Engine, std.
         segments.put_text(id, text)
         beats.push(record_of([("id", .Some(id)), ("text", .Some(text.clone())), ("originalText", .Some(text.clone())), ("sourceId", .Some(draft.clone()))]))
     }
-    insert(s.db, new.title, list_json(beats), list_json([draft_of(draft, ORIGINAL_DRAFT, segments)]), "[]")?
+    insert(s.db, Fresh { title: new.title.clone(), beats: list_json(beats), drafts: list_json([draft_of(draft, ORIGINAL_DRAFT, segments)]), notes: "[]" })?
 }
 
 priv fn draft_of(id: str, name: str, segments: Record) -> Record {
@@ -198,7 +207,7 @@ pub fn Store.restore(s: Store, id: str, snapshot: str) -> str needs { sqlite.Eng
         let live: Option<str> = if script.beats.find_index({ b => b.text("id") == known }) is .Some(i) { script.beats[i].opt_text("originalText") } else { .None }
         beat.put_text("originalText", original_segment(drafts, known) ?? live ?? beat.text("text"))
     }
-    insert(s.db, "${script.own.text("title")} · ${saved.text("name")}", list_json(beats), saved.raw("drafts") ?? "[]", saved.raw("notes") ?? "[]")?
+    insert(s.db, Fresh { title: "${script.own.text("title")} · ${saved.text("name")}", beats: list_json(beats), drafts: saved.raw("drafts") ?? "[]", notes: saved.raw("notes") ?? "[]" })?
 }
 
 priv fn find(items: Vec<Record>, id: str, what: str) -> u64 fails { Refused } {

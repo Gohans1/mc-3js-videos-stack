@@ -11,9 +11,8 @@ pub struct Stage {
 /// Applies one event and answers all that follows from it.
 pub fn Stage.take(mut s: Stage, e: dom.Event) -> dom.Reply {
     let prevent = s.page.event(e)
-    let effects = s.page.effects.clone()
-    s.page.effects.clear()
-    dom.Reply { steps: s.shown.show(s.page.view()), effects, prevent }
+    let effects = std.mem.take(mut s.page.effects)
+    dom.Reply { steps: if s.page.still { [] } else { s.shown.show(s.page.view()) }, effects, prevent }
 }
 
 @export("page_open")

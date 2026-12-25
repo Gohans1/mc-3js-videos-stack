@@ -28,7 +28,7 @@ export async function start({ wasm, root, stored = [] }) {
   const page = instance.exports.page_open();
   let lastCall = 0;
   let scope;
-  let opener;
+  let ways = [];
   const dates = new Intl.DateTimeFormat(document.documentElement.lang, {
     dateStyle: "short",
     timeStyle: "short",
@@ -163,10 +163,17 @@ export async function start({ wasm, root, stored = [] }) {
   function moveFocus(before) {
     const now = [...root.querySelectorAll("[data-focus]")].at(-1);
     if (now === scope) return;
-    if (!scope) opener = before;
+    if (!scope) ways = waysBack(before);
     scope = now;
     if (now) (now.querySelector("[data-first]") ?? controls(now)[0] ?? now).focus();
-    else if (document.activeElement === document.body && opener?.isConnected) opener.focus();
+    else if (document.activeElement === document.body) ways.find((node) => node.isConnected && !node.matches(":disabled"))?.focus();
+  }
+
+  /** What had the focus, then what stands after it, then before: the first may be gone when the dialog closes. */
+  function waysBack(before) {
+    const page = controls(root).filter((node) => !node.closest("[data-focus]"));
+    const at = page.indexOf(before);
+    return at < 0 ? [before] : [...page.slice(at), ...page.slice(0, at).reverse()];
   }
 
   function keepInside(event) {

@@ -14,8 +14,7 @@ pub struct Problem { error: str = "" }
 /// The message for an answer that is no success.
 priv fn problem(e: dom.Event) -> str {
     if e.status == 0 { return e.body.clone() }
-    let said = try { std.json.decode<Problem>(e.body)?.error } catch { std.json.Bad { .. } => "" }
-    if said.is_empty() { "Không kết nối được Script Desk." } else { said }
+    if (try std.json.decode<Problem>(e.body)) is .Ok(said) && !said.error.is_empty() { said.error.clone() } else { "Không kết nối được Script Desk." }
 }
 
 priv fn is_fine(e: dom.Event) -> bool { e.status >= 200 && e.status < 300 }

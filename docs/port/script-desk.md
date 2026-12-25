@@ -1,6 +1,13 @@
 # Script Desk: behaviour to keep
 
-What the TypeScript version did, taken from its source and its running page. The port is checked against this file. Vietnamese texts are part of the behaviour.
+What the TypeScript version did, taken from its source and its running page. The port is checked against this file. Vietnamese texts are part of the behaviour. The code is in `packages/script-desk/blood/`: `script_text` (words and marks), `script_store` (SQLite), `script_server`, `script_desk` (the program), `script_page` (the page in WebAssembly).
+
+## Where the port differs, on purpose
+
+- The commands are words of `bun run script-desk`; there is no second program. Without a word it starts the server, so the help needs `--help`. `Dùng với AI` shows `bun run script-desk read <id>`.
+- The page is built before (`mc blood build script_desk script_page`), not at each start; a build older than its source is refused.
+- The command line names the wrong field (`Missing, empty, too long or wrong: reason. See --help.`) where it printed the validator's JSON, and says `Not valid JSON at byte 1.` where it printed the parser's text.
+- Browser agents also get `snapshot`, `query` and `act`, see the end.
 
 ## Data on disk
 
@@ -58,7 +65,7 @@ Errors are `{"error": text}`: those above; 415 `Cần gửi JSON.` when `Content
 
 ## Command line
 
-`list`, `read <id>`, `draft <id> <json|->`, `propose <id> <json|->` print JSON with two spaces; `export <id>` prints the beats with a blank line between. No word or `--help` prints the help. Errors go to stderr with exit 1: `Missing script ID. See --help.`, `Provide a JSON file or - for stdin.`, `Unknown command. See --help.`, or the store's message.
+`list`, `read <id>`, `draft <id> <json|->`, `propose <id> <json|->` print JSON with two spaces; `export <id>` prints the beats with a blank line between. `--help` prints the help. Errors go to stderr with exit 1: `Missing script ID. See --help.`, `Provide a JSON file or - for stdin.`, `Unknown command. See --help.`, or the store's message.
 
 ## Page
 

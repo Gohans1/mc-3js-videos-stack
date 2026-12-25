@@ -6,7 +6,7 @@ Package {
     ffi: Ffi { symbols: [] }
     deps: [
         Dep { name: "args", source: .Path { path: "../../../../blood/lib/args" } },
-        Dep { name: "browser", source: .Path { path: "../../../../blood/lib/browser" }, caps: [.Clock, .Env, .Process] },
+        Dep { name: "browser", source: .Path { path: "../../../../blood/lib/browser" }, caps: [.Clock, .Env, .Process, .Stdio] },
         Dep { name: "js", source: .Path { path: "../../../../blood/lib/js" } },
         Dep { name: "repo", source: .Path { path: "../../../../blood/lib/repo" } },
         Dep { name: "script_server", source: .Path { path: "../script_server" }, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler], allow_ffi: true },

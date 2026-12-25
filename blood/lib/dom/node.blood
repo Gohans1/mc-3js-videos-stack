@@ -39,7 +39,10 @@ pub fn Node.on(move n: Node, event: str, message: str) -> Node { n.attr("on:$eve
 
 pub fn Node.with(move n: Node, move kid: Node) -> Node { n.kids.push(kid); n }
 
-pub fn Node.with_all(move n: Node, move kids: Vec<Node>) -> Node { for kid in kids { n.kids.push(kid.clone()) }; n }
+pub fn Node.with_all(move n: Node, move kids: Vec<Node>) -> Node {
+    if n.kids.is_empty() { n.kids = kids } else { for kid in kids { n.kids.push(kid.clone()) } }
+    n
+}
 
 pub fn Node.text(move n: Node, text: str) -> Node { if text.is_empty() { n } else { n.with(words(text)) } }
 

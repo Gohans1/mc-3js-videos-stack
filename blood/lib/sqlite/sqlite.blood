@@ -30,6 +30,7 @@ pub struct Failed {
     pub message: str
 }
 
+@derive(Copy)
 pub struct Db { priv handle: u64 }
 
 /// The `bytes` at a C address; empty for a NULL column.
@@ -102,4 +103,4 @@ pub fn Db.writing<R>(db: Db, body: () -> R from { body } fails E) -> R needs { E
 }
 
 /// Nothing is left to undo when SQLite has already ended the transaction itself.
-priv fn undo(db: Db) needs { Engine } { db.run("ROLLBACK", []) catch { Failed { .. } => {} } }
+priv fn undo(db: Db) needs { Engine } { db.run("ROLLBACK", []) ?? () }

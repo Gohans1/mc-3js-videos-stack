@@ -179,6 +179,8 @@ pub struct Page {
     /// The script opened last time.
     last: str = ""
     touch: bool = false
+    /// The last event changed nothing, so what is shown stays.
+    still: bool = false
     effects: Vec<dom.Effect> = []
 }
 
@@ -187,8 +189,7 @@ pub fn Page.is_busy(p: Page) -> bool { p.doing is .Loading | .Working }
 pub fn Page.error(p: Page) -> str { if p.doing is .Failed(message) { message.clone() } else { "" } }
 
 pub fn Page.selected(p: Page) -> Option<Beat> {
-    let script = p.script.clone()?
-    if script.beat(p.beat) is .Some(beat) { .Some(beat.clone()) } else { script.beats.get_cloned(0) }
+    if p.script is .Some(script) { script.beats.get_cloned(script.place(p.beat) ?? 0) } else { .None }
 }
 
 pub fn Form.id(f: Form) -> str { if f.original is .Some(beat) { beat.id.clone() } else { "" } }

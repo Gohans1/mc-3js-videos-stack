@@ -288,7 +288,7 @@ pub fn Page.tab(p: Page) -> View { if p.selected().is_some() { p.view } else { .
 /// Takes one message; answers whether the browser must leave the event alone.
 pub fn Page.take(mut p: Page, m: Message, e: dom.Event) -> bool {
     match m {
-        .Hold => return true
+        .Hold => { p.still = true; return true }
         .Pick(id) => { p.picker = false; if !p.is_dirty() { p.work("/$id", .None, .Loaded(.Pick)) } }
         .Picker(open) => p.picker = open
         .New => p.show(.New)
@@ -304,15 +304,15 @@ pub fn Page.take(mut p: Page, m: Message, e: dom.Event) -> bool {
         .Edit(beat) => p.edit(beat)
         .Add => { if !p.is_busy() && !p.is_dirty() { p.start_form(Form { original: .None, text: "" }) } }
         .Typed => { p.palette = .None; if p.form is .Some(form) { p.form = .Some(Form { text: e.value.clone(), ..form.clone() }) } }
-        .FormKey => return p.form_key(e)
+        .FormKey => { let used = p.form_key(e); p.still = !used; return used }
         .Save => { p.save(); return true }
         .Cancel => p.end_form()
         .ClearMarks(beat) => p.change([("type", quoted("clearHighlights")), ("beatId", quoted(beat))], .Nothing)
         .ClearFormMarks => { if p.form is .Some(form) { p.form = .Some(Form { review: .Some(Marked { text: form.text.clone(), marks: [] }), ..form.clone() }) } }
         .TextPicked(beat) => { if !p.is_busy() { if e.collapsed { p.select(beat, "") }; p.pick(.Some(beat.clone()), e) } }
-        .TextKey(beat) => { if e.shift && !p.is_busy() { p.pick(.Some(beat.clone()), e) } }
+        .TextKey(beat) => { if e.shift && !p.is_busy() { p.pick(.Some(beat.clone()), e) } else { p.still = true } }
         .FormPicked => p.pick(.None, e)
-        .FormPickKey => { if e.shift || (e.command && std.text.lower(e.key) == "a") { p.pick(.None, e) } }
+        .FormPickKey => { if e.shift || (e.command && std.text.lower(e.key) == "a") { p.pick(.None, e) } else { p.still = true } }
         .Paint(color) => p.paint(color, e)
         .Quote => {
             let .Some(palette) = p.palette.clone() else { return false }
@@ -361,6 +361,7 @@ pub fn Page.take(mut p: Page, m: Message, e: dom.Event) -> bool {
 /// One event: the message it names, or the start of the page.
 pub fn Page.event(mut p: Page, e: dom.Event) -> bool {
     p.touch = e.touch
+    p.still = false
     if e.on == "start" { p.start(e); return false }
     let .Ok(m) = try std.json.decode<Message>(e.on) else { return false }
     let before = p.form_place()

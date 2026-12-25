@@ -77,7 +77,7 @@ pub fn Script.draft(s: Script, id: str) -> Option<Draft> {
     .Some(s.drafts[at].clone())
 }
 
-pub fn Script.draft_name(s: Script, id: str) -> str { if s.draft(id) is .Some(draft) { draft.name.clone() } else { "" } }
+pub fn Script.draft_name(s: Script, id: str) -> str { if s.drafts.find_index({ d => d.id == id }) is .Some(at) { s.drafts[at].name.clone() } else { "" } }
 
 pub fn Script.snapshot(s: Script, id: str) -> Option<Snapshot> {
     let at = s.snapshots.find_index({ item => item.id == id })?

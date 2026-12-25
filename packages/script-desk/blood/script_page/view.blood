@@ -8,7 +8,7 @@ pub fn Page.view(p: Page) -> Vec<dom.Node> {
         .with(dom.el("aside", "sidebar").attr("aria-label", "Kịch bản").flag("inert", covered)
             .with(dom.el("div", "brand").with(dom.el("span", "brand-icon").with(icon_book_open())).text("Script Desk"))
             .with_all(p.library()))
-        .with(p.top_bar())
+        .with(p.top_bar().flag("inert", covered))
         .with(p.editor().flag("inert", covered))
     if details { desk.kids.push(p.details().flag("inert", covered)) }
     let out: Vec<dom.Node> = [desk]
@@ -105,7 +105,8 @@ pub fn Page.script_editor(p: Page, script: Script) -> dom.Node {
             .with(dom.el("span", "").text("${script.beats.len()} đoạn · ${word_count(spoken(script.beats))} từ"))
             .with(dom.el("div", "row").with(press(drafts, .Compare)).with(press(more, .Draft))))
     let beats = dom.el("div", "beats")
-    for i in 0..script.beats.len() { beats.kids.push(p.beat_card(script, i)) }
+    let selected = if p.selected() is .Some(beat) { beat.id.clone() } else { "" }
+    for i in 0..script.beats.len() { beats.kids.push(p.beat_card(script, i, script.beats[i].id == selected)) }
     let out = dom.el("div", "editor").with(head)
     if p.is_adding() {
         beats.kids.push(p.new_beat(script.beats.len() + 1))
@@ -122,15 +123,15 @@ priv fn clear_button(number: u64, busy: bool, m: Message) -> dom.Node {
     press(icon_button("icon-button", "Xóa hết màu của đoạn $number", icon_eraser()).flag("disabled", busy), m)
 }
 
-pub fn Page.beat_card(p: Page, script: Script, at: u64) -> dom.Node {
+pub fn Page.beat_card(p: Page, script: Script, at: u64, selected: bool) -> dom.Node {
     let beat = script.beats[at].clone()
     let number = at + 1
     let busy = p.is_busy()
-    let selected = if p.selected() is .Some(now) { now.id == beat.id } else { false }
     let form: Option<Form> = if p.form is .Some(open) && open.id() == beat.id { .Some(open.clone()) } else { .None }
     let head = dom.el("header", "beat-meta")
         .with(press(button("beat-select", "Đoạn $number").attr("aria-pressed", yes_no(selected)), .Select(beat.id.clone())))
-    if script.draft(beat.source.clone() ?? "") is .Some(draft) { head.kids.push(dom.el("span", "source").text(draft.name)) }
+    let source = script.draft_name(beat.source.clone() ?? "")
+    if !source.is_empty() { head.kids.push(dom.el("span", "source").text(source)) }
     if beat.edited_by is .Some(who) { head.kids.push(dom.el("span", "muted").text(if who == "agent" { "AI chỉnh" } else { "Đã sửa" })) }
 
     let actions = dom.el("div", "item-actions beat-actions")

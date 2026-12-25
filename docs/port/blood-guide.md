@@ -76,6 +76,9 @@ On a fresh checkout run `.\mc.cmd blood setup`, then `.\mc.cmd blood build` (`./
 | JSON files that must stay byte-equal | `js.stringify(x, 2)`, `js.compact` (timeline files) |
 | Read loose JSON | `js.json.get`, `.str`, `.number`, `.whole` |
 | Numbers, dates and text as JavaScript prints them | `js.number`, `js.iso`, `js.text.length`, `.take`, `.pad_end` |
+| A SQLite file, also one JavaScript has open | `sqlite.open`, `db.run`, `db.rows`, `db.writing() { .. }` for one transaction |
+| A web page in Blood | `dom` (see Web pages) |
+| A real browser in a test | `browser.start`, `.open`, `.click`, `.press`, `.until`, `.eval` |
 | Windows paths, as `node:path` has them | `js.path.absolute`, `.resolve`, `.join`, `.parent`, `.name`, `.relative`; `.posix` for printing |
 
 Signatures: `blood map --sig --all args` (any namespace, `std.Vec` and `std.sys.Fs` too). Look there and in the first-party packages (`image`, `audio`, `flac`, `zip`, `bsqlite`, `http`, `svg`, `xml`, `yaml`, `watch`, `ui` and more, in `E:\mc-webgpu\ref\blood\pkg`) before writing your own.
@@ -161,9 +164,20 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.St
 - A long job writes as it goes. Give it `std.sys.Stdio` and test with `std.sys.Stdio.Null`.
 - A program that calls Windows itself (`proc.free_mb`, `gpu_lock`) wraps the body of `main` in `provide { proc.Kernel } { .. }`: `main` may not name it in `needs`.
 
+## Web pages
+
+A page is a library with a `web/index.html`; `mc blood build <page>` puts it into `dist/pages/<page>`. Model: `packages/script-desk/blood/script_page`.
+
+- A pure function turns the page's state into `dom.Node`s; `dom.Shown.show` finds what changed and `blood/lib/dom/web/dom.js` applies it. Events come back as the message given to `.on(event, message)`.
+- Fetching, copying, focus and what the browser remembers are `dom.Effect`s in the answer to an event.
+- Set `page` in the program's `Route`, and `mc` refuses to serve a page older than its source.
+- In a view borrow with `if p.script is .Some(script)`. `p.script.clone()?` copies everything, and once per row that made typing slower than React.
+- Where nothing changed, answer without building the view: a key press is three events.
+
 ## Tests
 
 - Tests sit in `<name>_tests.blood` beside the code, or as `test "…" { }` below it.
+- Blood ends every program a child left behind when the child ends. What must live on, such as a browser's daemon, starts with `SpawnOptions { detached: true, .. }`; see `blood/lib/browser`.
 - Pure file code: `provide { std.sys.MemFs } { .. }`. Real files and programs: `provide { std.sys.Host }` with `std.r#test.TempDir.with_prefix("mc-films-x-")?` and `defer dir.close_quiet()`.
 - A fake clock with real files needs your own `bundle`; see `blood/lib/gpu_lock/gpu_lock_tests.blood`.
 - While JavaScript still reads or writes the same file, one test runs the JavaScript side through `bun -e` and checks both directions; see `blood/lib/files/lock_tests.blood`. Delete it with the last JavaScript user.

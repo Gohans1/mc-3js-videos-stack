@@ -70,7 +70,7 @@ pub fn main() -> u8 needs { std.sys.Host } {
     let words = std.os.args()
     try {
         if words.get_cloned(0) == .Some("--help") { std.sys.Stdio.write_out(HELP)?; return 0 }
-        provide { sqlite.Engine, std.os.Libc, std.tasks.PoolTasks } {
+        provide { sqlite.Engine, std.os.Libc } {
             if words.is_empty() { script_server.serve("", .None)?; return 0 }
             let store = script_store.open(script_server.database(repo.root()?))?
             defer store.close()

@@ -6,6 +6,15 @@ const NOTE: str = "textarea[name='note']"
 const RELOAD: str = "button[aria-label='Tải lại dữ liệu']"
 const EDIT_FIRST: str = "button[aria-label='Sửa đoạn 1']"
 
+/// What a phone answers; the browser cannot take one's touch screen.
+const WITH_TOUCH: str = """
+    (() => {
+      const real = window.matchMedia.bind(window);
+      window.matchMedia = (query) => query === "(hover: none) and (pointer: coarse)" ? { matches: true } : real(query);
+      return true;
+    })()
+    """
+
 /// Keeps the document and gives it what a browser with WebMCP has, then loads the page into it.
 const WITH_AGENTS: str = """
     (async () => {
@@ -28,8 +37,6 @@ priv struct Desk {
     url: str
 }
 
-priv fn port() -> u64 needs { std.sys.Process } { 20000 + (std.sys.Process.pid() % 20000).to_u64() }
-
 priv fn js_text(text: str) -> str { std.json.encode(text) }
 
 priv fn button(label: str) -> str { "[...document.querySelectorAll('button')].find((node) => node.textContent.trim() === ${js_text(label)})" }
@@ -50,21 +57,20 @@ priv struct Shown {
     revision: Option<u64>
 }
 
-priv fn serve(root: str, file: str) -> std.sys.IoChild
-    needs { std.sys.Clock, std.sys.Env, std.sys.Process } fails { std.sys.IoError, std.Malformed, browser.Trouble }
+priv fn serve(root: str, file: str, port: u64) -> std.sys.IoChild
+    needs { std.sys.Env, std.sys.Process } fails { std.sys.IoError, std.Malformed, browser.Trouble }
 {
     built(root)?
-    let changes = std.sys.EnvPatch.new().set("SCRIPT_DESK_DB", file)?.set("SCRIPT_DESK_PORT", "${port()}")?.set("SCRIPT_DESK_TAILNET_ORIGIN", "")?
+    let changes = std.sys.EnvPatch.new().set("SCRIPT_DESK_DB", file)?.set("SCRIPT_DESK_PORT", "$port")?.set("SCRIPT_DESK_TAILNET_ORIGIN", "")?
     let own = std.sys.EnvMap.from_entries_in(std.sys.EnvCase.host(), std.sys.Env.vars_bytes())?
     let env: Vec<str> = []
     for entry in own.apply(changes).entries_bytes() { env.push("${entry.key.to_str()?}=${entry.value.to_str()?}") }
-    let cmd = std.sys.Command { program: js.path.join(root, "dist/bin/script_desk.exe"), args: [], cwd: root.clone(), stdout: .Null, stderr: .Null, timeout_ns: 0, env: .Some(env) }
-    let server = std.sys.spawn_io(cmd, std.sys.SpawnOptions { stdin: .Null, stdout: .Null, stderr: .Null, own_group: false, reset_sigpipe: false })?
-    std.sys.Clock.sleep(std.time.Duration { ns: 500_000_000 })
+    let cmd = std.sys.Command { program: js.path.join(root, "dist/bin/script_desk.exe"), args: [], cwd: root.clone(), stdout: .Null, stderr: .Inherit, timeout_ns: 0, env: .Some(env) }
+    let server = std.sys.spawn_io(cmd, std.sys.SpawnOptions { stdin: .Null, stdout: .Null, stderr: .Inherit, own_group: false, reset_sigpipe: false })?
     server
 }
 
-priv fn Desk.stop(d: Desk) needs { sqlite.Engine, std.sys.Process } {
+priv fn Desk.stop(d: Desk) needs { sqlite.Engine, std.sys.Process, std.sys.Stdio } {
     d.b.close()
     d.store.close()
 }
@@ -92,8 +98,8 @@ priv fn Desk.fresh(d: Desk, phone: bool) -> Shown
     d.clear()?
     let made = std.json.Value.parse(d.store.create(script_store.NewScript { title: "Kịch bản thử", text: "Đoạn đầu.\n\nĐoạn sau." })?)?
     let beats = js.json.get(made, "beats")
-    d.b.open("${d.url}/assets/styles.css")?
-    if phone { d.b.phone()? } else { d.b.size(1280, 800)? }
+    d.b.until_open("${d.url}/assets/styles.css")?
+    if phone { d.b.phone()?; let _ = d.b.eval(WITH_TOUCH)? } else { d.b.size(1280, 800)? }
     let _ = d.b.eval(WITH_AGENTS)?
     d.b.until("document.querySelector('h1')?.textContent === 'Kịch bản thử'")?
     d.b.until("!document.querySelector(\"$RELOAD\").disabled")?
@@ -132,226 +138,292 @@ priv fn Desk.pick_first_word(d: Desk) needs { std.sys.Clock, std.sys.Process } f
     d.b.until("document.querySelector(\"$NOTE\")")?
 }
 
-/// One browser and one server for all of them: a Chrome per test would take the computer.
-test "the page in a browser" {
-    provide { std.sys.Host, sqlite.Engine } {
-        let box = std.r#test.TempDir.with_prefix("script-desk-page-")?
-        defer box.close_quiet()
-        let file = js.path.join(js.path.posix(box.path()), "scripts.sqlite")
-        let server = serve(repo.root()?, file)?
-        defer std.sys.IoChild.abort(move server)
-        let d = Desk { b: browser.named("script-desk-test-${std.sys.Process.pid()}"), store: script_store.open(file)?, url: "http://127.0.0.1:${port()}" }
-        defer d.stop()
+/// Each group has a server and a browser of its own, and few enough cases for the 30 s a test may take.
+@derive(Copy)
+priv enum Group { Writing, Waiting, Notes, Agent }
 
-        // The phone keyboard adds a line to a script draft, and only the save button saves it.
-        {
-            let s = d.fresh(true)?
-            assert d.b.holds("matchMedia('(hover: none) and (pointer: coarse)').matches")?
-            d.b.click(EDIT_FIRST)?
-            d.b.until("$EDITOR && $EDITOR === document.activeElement")?
-            d.b.press("Enter")?
-            assert d.b.text("$EDITOR?.value")? == "Đoạn đầu.\n"
-            assert d.b.text("$EDITOR?.enterKeyHint")? == "enter"
-            d.b.write("Dòng mới.")?
-            assert d.beat(s.id, 0)? == "Đoạn đầu."
-            d.b.click(".beat-edit button[type=submit]")?
-            d.b.until("!$EDITOR")?
-            assert d.beat(s.id, 0)? == "Đoạn đầu.\nDòng mới."
-        }
+test "writing in the page" { provide { std.sys.Host, sqlite.Engine } { in_a_browser(.Writing) } }
 
-        // Shift+Enter adds a line and Enter saves a new paragraph.
-        {
-            let s = d.fresh(false)?
-            d.press("Thêm đoạn")?
-            d.b.until("$EDITOR && $EDITOR === document.activeElement")?
-            d.b.write("Đoạn mới.")?
-            d.b.press("Shift+Enter")?
-            d.b.write("Dòng mới.")?
-            d.b.press("Enter")?
-            d.b.until("!$EDITOR")?
-            assert d.beat(s.id, 2)? == "Đoạn mới.\nDòng mới."
-        }
+test "the page while a save or a reload is under way" { provide { std.sys.Host, sqlite.Engine } { in_a_browser(.Waiting) } }
 
-        // A reload that finds the beat or the script gone keeps the text being written.
-        for target in ["beat", "script"] {
-            let s = d.fresh(false)?
-            d.type_in_first(" Bản nháp đang sửa.")?
-            if target == "beat" { d.remove_first(s)? } else { let _ = d.store.remove(s.id, s.revision ?? 0)? }
-            d.b.click(RELOAD)?
-            d.b.until("document.body.innerText.includes('đã bị xóa')")?
-            assert d.b.text("$EDITOR?.value")? == "Đoạn đầu. Bản nháp đang sửa."
-            assert d.b.holds(button("Hủy"))?
-        }
+test "one action a turn, and an unsent note" { provide { std.sys.Host, sqlite.Engine } { in_a_browser(.Notes) } }
 
-        // A submitted dialog stays until its save finishes.
-        {
-            let s = d.fresh(false)?
-            let _ = d.b.eval("""
-                (() => {
-                  const original = window.fetch;
-                  const gate = Promise.withResolvers();
-                  window.releaseSave = gate.resolve;
-                  window.fetch = async (input, options) => {
-                    if (String(input).endsWith("/change")) await gate.promise;
-                    return original(input, options);
-                  };
-                  return true;
-                })()
-                """)?
-            d.b.click("button[aria-label='Lưu mốc']")?
-            d.b.until("document.querySelector('[role=dialog] input')")?
-            d.b.click("[role='dialog'] input")?
-            d.b.write("Mốc thử")?
-            d.b.press("Enter")?
-            d.b.until("document.querySelector('[role=dialog] button[type=submit]')?.disabled")?
-            assert d.b.holds("document.querySelector('[role=dialog] input').matches(':disabled')")?
-            d.b.press("Escape")?
-            assert d.b.text("document.querySelector('[role=dialog] input')?.value")? == "Mốc thử"
-            let _ = d.b.eval("(window.releaseSave(), true)")?
-            d.b.until("!document.querySelector('[role=dialog]')")?
-            assert js.json.str(js.json.get(d.script(s.id)?, "snapshots").at(0)?, "name") == .Some("Mốc thử")
-        }
+test "notes on changed text, and the agent's controls" { provide { std.sys.Host, sqlite.Engine } { in_a_browser(.Agent) } }
 
-        // A newer agent proposal stays when an older reload answer arrives.
-        {
-            let s = d.fresh(false)?
-            d.b.until("window.deskTools.propose_script_edit")?
-            d.press("Ghi chú")?
-            let _ = d.b.eval("""
-                (() => {
-                  const original = window.fetch;
-                  const gate = Promise.withResolvers();
-                  window.releaseReload = gate.resolve;
-                  window.fetch = async (input, options) => {
-                    if (input !== "/api/scripts/${s.id}" || options?.method) return original(input, options);
-                    window.fetch = original;
-                    const response = await original(input, options);
-                    window.reloadResponseHeld = true;
-                    await gate.promise;
-                    return response;
-                  };
-                  return true;
-                })()
-                """)?
-            d.b.click(RELOAD)?
-            d.b.until("window.reloadResponseHeld")?
-            let _ = d.b.eval("(void window.deskTools.propose_script_edit({ beatId: '${s.first}', baseText: 'Đoạn đầu.', text: 'Đề xuất mới.', reason: 'Thử tải lại' }), true)")?
-            d.b.until("document.body.innerText.includes('Đề xuất mới.')")?
-            let _ = d.b.eval("(window.releaseReload(), true)")?
-            d.b.until("!document.querySelector(\"$RELOAD\").disabled")?
-            assert d.b.holds("document.body.innerText.includes('Đề xuất mới.')")?
-        }
-
-        // A new agent revision leaves unsaved text visible after its beat is removed.
-        {
-            let s = d.fresh(false)?
-            d.b.until("window.deskTools.propose_script_edit")?
-            d.type_in_first(" Chữ chưa lưu.")?
-            d.remove_first(s)?
-            let _ = d.b.eval("window.deskTools.propose_script_edit({ beatId: '${s.second}', baseText: 'Đoạn sau.', text: 'Một đề xuất mới.' })")?
-            assert d.b.text("$EDITOR?.value")? == "Đoạn đầu. Chữ chưa lưu."
-            assert d.b.holds(button("Hủy"))?
-        }
-
-        // Only one action starts in a single event turn.
-        {
-            let _ = d.fresh(false)?
-            let second = std.json.Value.parse(d.store.create(script_store.NewScript { title: "Kịch bản thứ hai", text: "Nội dung hai." })?)?
-            let _ = d.store.create(script_store.NewScript { title: "Kịch bản thứ ba", text: "Nội dung ba." })?
-            let path = "/api/scripts/${js.json.str(second, "id") ?? ""}"
-            d.b.click(RELOAD)?
-            d.b.until("document.querySelector(\".script-link[title='Kịch bản thứ ba']\")?.matches(':enabled')")?
-            let asked = d.b.eval("""
-                (async () => {
-                  const original = window.fetch;
-                  const gate = Promise.withResolvers();
-                  const loads = [];
-                  window.fetch = async (input, options) => {
-                    loads.push(input);
-                    if (input === "$path") await gate.promise;
-                    return original(input, options);
-                  };
-                  try {
-                    document.querySelector(".script-link[title='Kịch bản thứ hai']").click();
-                    document.querySelector(".script-link[title='Kịch bản thứ ba']").click();
-                    return loads;
-                  } finally {
-                    gate.resolve();
-                    window.fetch = original;
-                  }
-                })()
-                """)?
-            assert asked.encode() == "[\"$path\"]"
-            d.b.until("document.querySelector('h1')?.textContent === 'Kịch bản thứ hai'")?
-        }
-
-        // An unsent AI note and its excerpt survive another beat and closed details.
-        {
-            let s = d.fresh(false)?
-            d.pick_first_word()?
-            d.b.click(NOTE)?
-            d.b.write("Ghi chú chưa gửi.")?
-            d.press("Đoạn 2")?
-            d.press("Đoạn 1")?
-            d.b.click("button[aria-label='Ẩn chi tiết kịch bản']")?
-            d.b.click("button[aria-label='Hiện chi tiết kịch bản']")?
-            d.press("Ghi chú")?
-            assert d.b.text("document.querySelector(\"$NOTE\")?.value")? == "Ghi chú chưa gửi."
-            assert d.b.text("document.querySelector('blockquote.excerpt')?.textContent")? == "Đoạn"
-            d.press("Lưu ghi chú")?
-            d.b.until("document.body.innerText.includes('Ghi chú chưa gửi.')")?
-            let note = js.json.get(d.script(s.id)?, "notes").at(0)?
-            assert js.json.str(note, "beatId") == .Some(s.first.clone())
-            assert js.json.str(note, "excerpt") == .Some("Đoạn")
-            assert js.json.str(note, "text") == .Some("Ghi chú chưa gửi.")
-        }
-
-        // Clearing a stale excerpt keeps the note and saves it for the whole beat.
-        {
-            let s = d.fresh(false)?
-            let draft = "Sửa nội dung của cả đoạn này."
-            d.pick_first_word()?
-            d.b.click(NOTE)?
-            d.b.write(draft)?
-            let _ = d.store.change(s.id, script_store.Change.Edit { beat: s.first.clone(), text: "Nội dung mới.", marks: .None }, s.revision)?
-            d.b.click(RELOAD)?
-            d.b.until("document.body.innerText.includes('Nội dung mới.')")?
-            d.press("Bỏ trích đoạn")?
-            assert d.b.text("document.querySelector(\"$NOTE\")?.value")? == draft
-            d.press("Lưu ghi chú")?
-            d.b.until("document.body.innerText.includes(${js_text(draft)})")?
-            let note = js.json.get(d.script(s.id)?, "notes").at(0)?
-            assert js.json.str(note, "text") == .Some(draft.clone())
-            assert js.json.str(note, "excerpt") is .None
-        }
-
-        // A beat removed elsewhere leaves its unsent AI note to copy.
-        {
-            let s = d.fresh(false)?
-            let draft = "Phần này vẫn cần AI xử lý."
-            d.press("Ghi chú")?
-            d.b.until("document.querySelector(\"$NOTE\")")?
-            d.b.click(NOTE)?
-            d.b.write(draft)?
-            d.remove_first(s)?
-            d.b.click(RELOAD)?
-            let left = "document.querySelector(\"section[aria-label='Ghi chú chưa gửi của đoạn đã xóa']\")"
-            d.b.until("$left?.textContent.includes(${js_text(draft)})")?
-            assert d.b.holds("$left?.querySelector(\"button[aria-label='Sao chép ghi chú chưa gửi']\")")?
-            assert js.json.get(d.script(s.id)?, "notes").len() == 0
-        }
-
-        // A browser agent fills a note and may not press what changes the script.
-        {
-            let s = d.fresh(false)?
-            d.b.until("window.deskTools.act")?
-            d.press("Ghi chú")?
-            let done = d.b.eval("window.deskTools.act({ steps: [{ ref: 'Ghi chú cho AI', action: 'setValue', args: ['Từ AI'] }, { ref: 'Ghi chú cho AI', action: 'expect', args: ['Từ AI'] }, { ref: 'Xóa đoạn 1', action: 'press' }] })")?
-            assert js.json.get(done, "done").as_u64() == .Some(3)
-            assert d.b.holds("document.querySelector('[role=dialog]')")?
-            let refused = d.b.eval("window.deskTools.act({ steps: [{ ref: 'Xóa', action: 'press' }] })")?
-            assert (js.json.str(refused, "error") ?? "").starts_with("Needs a person")
-            assert d.beat(s.id, 0)? == "Đoạn đầu."
-        }
+priv fn in_a_browser(group: Group) needs { std.sys.Host, sqlite.Engine } {
+    try { use_the_page(group)? } catch {
+        browser.Trouble { message } => { std.sys.Stdio.eprintln(message); assert false },
+        script_store.Refused { message, .. } => { std.sys.Stdio.eprintln(message); assert false },
+        _ => { std.sys.Stdio.eprintln("a file, a program or an answer was not as expected"); assert false },
     }
+}
+
+priv fn use_the_page(group: Group)
+    needs { std.sys.Host, sqlite.Engine }
+    fails { std.sys.IoError, std.Malformed, std.json.Bad, NotFound, repo.Missing, script_store.Refused, browser.Trouble }
+{
+    let box = std.r#test.TempDir.with_prefix("script-desk-page-")?
+    defer box.close_quiet()
+    let file = js.path.join(js.path.posix(box.path()), "scripts.sqlite")
+    let own = match group { .Writing => 0u64, .Waiting => 1, .Notes => 2, .Agent => 3 }
+    let port = 20000 + (std.sys.Process.pid() % 7000).to_u64() * 4 + own
+    let server = serve(repo.root()?, file, port)?
+    defer std.sys.IoChild.abort(move server)
+    let d = Desk { b: browser.start("script-desk-test-$port")?, store: script_store.open(file)?, url: "http://127.0.0.1:$port" }
+    defer d.stop()
+    match group {
+        .Writing => { d.phone_enter()?; d.enter_saves()?; d.reload_finds_it_gone()? },
+        .Waiting => { d.dialog_waits()?; d.newer_proposal_stays()?; d.agent_revision_keeps_text()? },
+        .Notes => { d.one_action_a_turn()?; d.focus_stays_near()?; d.note_survives()? },
+        .Agent => { d.stale_excerpt()?; d.orphan_note_stays()?; d.agent_controls()? },
+    }
+}
+
+/// The phone keyboard adds a line to a script draft, and only the save button saves it.
+priv fn Desk.phone_enter(d: Desk)
+    needs { sqlite.Engine, std.sys.Clock, std.sys.Process, std.sys.Random } fails { std.json.Bad, NotFound, script_store.Refused, browser.Trouble }
+{
+    let s = d.fresh(true)?
+    assert d.b.holds("matchMedia('(hover: none) and (pointer: coarse)').matches")?
+    d.b.click(EDIT_FIRST)?
+    d.b.until("$EDITOR && $EDITOR === document.activeElement")?
+    d.b.press("Enter")?
+    assert d.b.text("$EDITOR?.value")? == "Đoạn đầu.\n"
+    assert d.b.text("$EDITOR?.enterKeyHint")? == "enter"
+    d.b.write("Dòng mới.")?
+    assert d.beat(s.id, 0)? == "Đoạn đầu."
+    d.b.click(".beat-edit button[type=submit]")?
+    d.b.until("!$EDITOR")?
+    assert d.beat(s.id, 0)? == "Đoạn đầu.\nDòng mới."
+}
+
+/// Shift+Enter adds a line and Enter saves a new paragraph.
+priv fn Desk.enter_saves(d: Desk)
+    needs { sqlite.Engine, std.sys.Clock, std.sys.Process, std.sys.Random } fails { std.json.Bad, NotFound, script_store.Refused, browser.Trouble }
+{
+    let s = d.fresh(false)?
+    d.press("Thêm đoạn")?
+    d.b.until("$EDITOR && $EDITOR === document.activeElement")?
+    d.b.write("Đoạn mới.")?
+    d.b.press("Shift+Enter")?
+    d.b.write("Dòng mới.")?
+    d.b.press("Enter")?
+    d.b.until("!$EDITOR")?
+    assert d.beat(s.id, 2)? == "Đoạn mới.\nDòng mới."
+}
+
+/// A reload that finds the beat or the script gone keeps the text being written.
+priv fn Desk.reload_finds_it_gone(d: Desk)
+    needs { sqlite.Engine, std.sys.Clock, std.sys.Process, std.sys.Random } fails { std.json.Bad, NotFound, script_store.Refused, browser.Trouble }
+{
+    for target in ["beat", "script"] {
+        let s = d.fresh(false)?
+        d.type_in_first(" Bản nháp đang sửa.")?
+        if target == "beat" { d.remove_first(s)? } else { let _ = d.store.remove(s.id, s.revision ?? 0)? }
+        d.b.click(RELOAD)?
+        d.b.until("document.body.innerText.includes('đã bị xóa')")?
+        assert d.b.text("$EDITOR?.value")? == "Đoạn đầu. Bản nháp đang sửa."
+        assert d.b.holds(button("Hủy"))?
+    }
+}
+
+/// A submitted dialog stays until its save finishes.
+priv fn Desk.dialog_waits(d: Desk)
+    needs { sqlite.Engine, std.sys.Clock, std.sys.Process, std.sys.Random } fails { std.json.Bad, NotFound, script_store.Refused, browser.Trouble }
+{
+    let s = d.fresh(false)?
+    let _ = d.b.eval("""
+        (() => {
+          const original = window.fetch;
+          const gate = Promise.withResolvers();
+          window.releaseSave = gate.resolve;
+          window.fetch = async (input, options) => {
+            if (String(input).endsWith("/change")) await gate.promise;
+            return original(input, options);
+          };
+          return true;
+        })()
+        """)?
+    d.b.click("button[aria-label='Lưu mốc']")?
+    d.b.until("document.querySelector('[role=dialog] input')")?
+    d.b.click("[role='dialog'] input")?
+    d.b.write("Mốc thử")?
+    d.b.press("Enter")?
+    d.b.until("document.querySelector('[role=dialog] button[type=submit]')?.disabled")?
+    assert d.b.holds("document.querySelector('[role=dialog] input').matches(':disabled')")?
+    d.b.press("Escape")?
+    assert d.b.text("document.querySelector('[role=dialog] input')?.value")? == "Mốc thử"
+    let _ = d.b.eval("(window.releaseSave(), true)")?
+    d.b.until("!document.querySelector('[role=dialog]')")?
+    assert js.json.str(js.json.get(d.script(s.id)?, "snapshots").at(0)?, "name") == .Some("Mốc thử")
+}
+
+/// A newer agent proposal stays when an older reload answer arrives.
+priv fn Desk.newer_proposal_stays(d: Desk)
+    needs { sqlite.Engine, std.sys.Clock, std.sys.Process, std.sys.Random } fails { std.json.Bad, NotFound, script_store.Refused, browser.Trouble }
+{
+    let s = d.fresh(false)?
+    d.b.until("window.deskTools.propose_script_edit")?
+    d.press("Ghi chú")?
+    let _ = d.b.eval("""
+        (() => {
+          const original = window.fetch;
+          const gate = Promise.withResolvers();
+          window.releaseReload = gate.resolve;
+          window.fetch = async (input, options) => {
+            if (input !== "/api/scripts/${s.id}" || options?.method) return original(input, options);
+            window.fetch = original;
+            const response = await original(input, options);
+            window.reloadResponseHeld = true;
+            await gate.promise;
+            return response;
+          };
+          return true;
+        })()
+        """)?
+    d.b.click(RELOAD)?
+    d.b.until("window.reloadResponseHeld")?
+    let _ = d.b.eval("(void window.deskTools.propose_script_edit({ beatId: '${s.first}', baseText: 'Đoạn đầu.', text: 'Đề xuất mới.', reason: 'Thử tải lại' }), true)")?
+    d.b.until("document.body.innerText.includes('Đề xuất mới.')")?
+    let _ = d.b.eval("(window.releaseReload(), true)")?
+    d.b.until("!document.querySelector(\"$RELOAD\").disabled")?
+    assert d.b.holds("document.body.innerText.includes('Đề xuất mới.')")?
+}
+
+/// A new agent revision leaves unsaved text visible after its beat is removed.
+priv fn Desk.agent_revision_keeps_text(d: Desk)
+    needs { sqlite.Engine, std.sys.Clock, std.sys.Process, std.sys.Random } fails { std.json.Bad, NotFound, script_store.Refused, browser.Trouble }
+{
+    let s = d.fresh(false)?
+    d.b.until("window.deskTools.propose_script_edit")?
+    d.type_in_first(" Chữ chưa lưu.")?
+    d.remove_first(s)?
+    let _ = d.b.eval("window.deskTools.propose_script_edit({ beatId: '${s.second}', baseText: 'Đoạn sau.', text: 'Một đề xuất mới.' })")?
+    assert d.b.text("$EDITOR?.value")? == "Đoạn đầu. Chữ chưa lưu."
+    assert d.b.holds(button("Hủy"))?
+}
+
+/// Only one action starts in a single event turn.
+priv fn Desk.one_action_a_turn(d: Desk)
+    needs { sqlite.Engine, std.sys.Clock, std.sys.Process, std.sys.Random } fails { std.json.Bad, NotFound, script_store.Refused, browser.Trouble }
+{
+    let _ = d.fresh(false)?
+    let second = std.json.Value.parse(d.store.create(script_store.NewScript { title: "Kịch bản thứ hai", text: "Nội dung hai." })?)?
+    let _ = d.store.create(script_store.NewScript { title: "Kịch bản thứ ba", text: "Nội dung ba." })?
+    let path = "/api/scripts/${js.json.str(second, "id") ?? ""}"
+    d.b.click(RELOAD)?
+    d.b.until("document.querySelector(\".script-link[title='Kịch bản thứ ba']\")?.matches(':enabled')")?
+    let asked = d.b.eval("""
+        (async () => {
+          const original = window.fetch;
+          const gate = Promise.withResolvers();
+          const loads = [];
+          window.fetch = async (input, options) => {
+            loads.push(input);
+            if (input === "$path") await gate.promise;
+            return original(input, options);
+          };
+          try {
+            document.querySelector(".script-link[title='Kịch bản thứ hai']").click();
+            document.querySelector(".script-link[title='Kịch bản thứ ba']").click();
+            return loads;
+          } finally {
+            gate.resolve();
+            window.fetch = original;
+          }
+        })()
+        """)?
+    assert asked.encode() == "[\"$path\"]"
+    d.b.until("document.querySelector('h1')?.textContent === 'Kịch bản thứ hai'")?
+}
+
+/// A deleted beat gives the focus to what stood after its button.
+priv fn Desk.focus_stays_near(d: Desk)
+    needs { sqlite.Engine, std.sys.Clock, std.sys.Process, std.sys.Random } fails { std.json.Bad, NotFound, script_store.Refused, browser.Trouble }
+{
+    let s = d.fresh(false)?
+    d.b.click("button[aria-label='Xóa đoạn 1']")?
+    d.b.until("document.querySelector('[role=dialog]')?.contains(document.activeElement)")?
+    assert d.b.holds("document.querySelector('.topbar').matches('[inert]')")?
+    d.press("Xóa")?
+    d.b.until("!document.querySelector('[role=dialog]')")?
+    assert d.b.holds("document.activeElement.closest('article')?.innerText.includes('Đoạn sau.')")?
+    assert d.beat(s.id, 0)? == "Đoạn sau."
+}
+
+/// An unsent AI note and its excerpt survive another beat and closed details.
+priv fn Desk.note_survives(d: Desk)
+    needs { sqlite.Engine, std.sys.Clock, std.sys.Process, std.sys.Random } fails { std.json.Bad, NotFound, script_store.Refused, browser.Trouble }
+{
+    let s = d.fresh(false)?
+    d.pick_first_word()?
+    d.b.click(NOTE)?
+    d.b.write("Ghi chú chưa gửi.")?
+    d.press("Đoạn 2")?
+    d.press("Đoạn 1")?
+    d.b.click("button[aria-label='Ẩn chi tiết kịch bản']")?
+    d.b.click("button[aria-label='Hiện chi tiết kịch bản']")?
+    d.press("Ghi chú")?
+    assert d.b.text("document.querySelector(\"$NOTE\")?.value")? == "Ghi chú chưa gửi."
+    assert d.b.text("document.querySelector('blockquote.excerpt')?.textContent")? == "Đoạn"
+    d.press("Lưu ghi chú")?
+    d.b.until("document.body.innerText.includes('Ghi chú chưa gửi.')")?
+    let note = js.json.get(d.script(s.id)?, "notes").at(0)?
+    assert js.json.str(note, "beatId") == .Some(s.first.clone())
+    assert js.json.str(note, "excerpt") == .Some("Đoạn")
+    assert js.json.str(note, "text") == .Some("Ghi chú chưa gửi.")
+}
+
+/// Clearing a stale excerpt keeps the note and saves it for the whole beat.
+priv fn Desk.stale_excerpt(d: Desk)
+    needs { sqlite.Engine, std.sys.Clock, std.sys.Process, std.sys.Random } fails { std.json.Bad, NotFound, script_store.Refused, browser.Trouble }
+{
+    let s = d.fresh(false)?
+    let draft = "Sửa nội dung của cả đoạn này."
+    d.pick_first_word()?
+    d.b.click(NOTE)?
+    d.b.write(draft)?
+    let _ = d.store.change(s.id, script_store.Change.Edit { beat: s.first.clone(), text: "Nội dung mới.", marks: .None }, s.revision)?
+    d.b.click(RELOAD)?
+    d.b.until("document.body.innerText.includes('Nội dung mới.')")?
+    d.press("Bỏ trích đoạn")?
+    assert d.b.text("document.querySelector(\"$NOTE\")?.value")? == draft
+    d.press("Lưu ghi chú")?
+    d.b.until("document.body.innerText.includes(${js_text(draft)})")?
+    let note = js.json.get(d.script(s.id)?, "notes").at(0)?
+    assert js.json.str(note, "text") == .Some(draft.clone())
+    assert js.json.str(note, "excerpt") is .None
+}
+
+/// A beat removed elsewhere leaves its unsent AI note to copy.
+priv fn Desk.orphan_note_stays(d: Desk)
+    needs { sqlite.Engine, std.sys.Clock, std.sys.Process, std.sys.Random } fails { std.json.Bad, NotFound, script_store.Refused, browser.Trouble }
+{
+    let s = d.fresh(false)?
+    let draft = "Phần này vẫn cần AI xử lý."
+    d.press("Ghi chú")?
+    d.b.until("document.querySelector(\"$NOTE\")")?
+    d.b.click(NOTE)?
+    d.b.write(draft)?
+    d.remove_first(s)?
+    d.b.click(RELOAD)?
+    let left = "document.querySelector(\"section[aria-label='Ghi chú chưa gửi của đoạn đã xóa']\")"
+    d.b.until("$left?.textContent.includes(${js_text(draft)})")?
+    assert d.b.holds("$left?.querySelector(\"button[aria-label='Sao chép ghi chú chưa gửi']\")")?
+    assert js.json.get(d.script(s.id)?, "notes").len() == 0
+}
+
+/// A browser agent fills a note and may not press what changes the script.
+priv fn Desk.agent_controls(d: Desk)
+    needs { sqlite.Engine, std.sys.Clock, std.sys.Process, std.sys.Random } fails { std.json.Bad, NotFound, script_store.Refused, browser.Trouble }
+{
+    let s = d.fresh(false)?
+    d.b.until("window.deskTools.act")?
+    d.press("Ghi chú")?
+    let done = d.b.eval("window.deskTools.act({ steps: [{ ref: 'Ghi chú cho AI', action: 'setValue', args: ['Từ AI'] }, { ref: 'Ghi chú cho AI', action: 'expect', args: ['Từ AI'] }, { ref: 'Đoạn 2', action: 'press' }] })")?
+    assert js.json.get(done, "done").as_u64() == .Some(3)
+    let refused = d.b.eval("window.deskTools.act({ steps: [{ ref: 'Xóa đoạn 1', action: 'press' }] })")?
+    assert (js.json.str(refused, "error") ?? "").starts_with("Needs a person")
+    assert !d.b.holds("document.querySelector('[role=dialog]')")?
+    assert d.beat(s.id, 0)? == "Đoạn đầu."
 }
