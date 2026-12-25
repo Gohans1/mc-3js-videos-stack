@@ -17,11 +17,11 @@ export const RUNWAY_SPEC: AreaSpec = {
   spacing: 60,
   near: 0.1,
   far: 12000,
-  exposure: { day: 0.72, sunset: 1, night: 2.6 },
+  exposure: { day: 0.72, sunset: 0.66, night: 2.6 },
   live: { centre: [20, 0, -200], radius: 260 },
   outside: {
     day: { ...OUTSIDE.day, haze: { colour: "#b9c6d2", density: 0.00035 } },
-    sunset: { ...OUTSIDE.sunset, haze: { colour: "#c98f6a", density: 0.0005 } },
+    sunset: { ...OUTSIDE.sunset, haze: { colour: "#a98068", density: 0.0004 } },
     night: { ...OUTSIDE.night, haze: { colour: "#07090d", density: 0.0004 } },
   },
 };
