@@ -183,6 +183,15 @@ pub fn clips(p: Place) -> Vec<Entry> needs { std.sys.Fs } fails { Broken } {
     out
 }
 
+/// Everything but props, each take of a sound on its own: presets, sounds, clips, then OpenFilm.
+pub fn everything(p: Place, made: Presets) -> Vec<Entry> needs { std.sys.Fs, std.sys.Process } fails { Broken } {
+    let out = made.entries.clone()
+    out.append_move(sounds(p)?)
+    out.append_move(clips(p)?)
+    out.append_move(assets(p)?)
+    out
+}
+
 /// Props of every film and place, then those of the vault and of this film.
 pub fn props(p: Place, catalogued: Vec<Entry>) -> Vec<Entry> needs { std.sys.Fs } fails { Broken } {
     let out = catalogued.clone()

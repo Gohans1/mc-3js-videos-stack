@@ -22,11 +22,7 @@ priv fn stock(p: entries.Place, list: str) -> Stock needs { std.sys.Env, std.sys
         curves: [x.id.clone() for x in made.entries if x.kind == "anim-curve"]
         title_eases: made.title_eases.clone()
     }
-    let base = made.entries.clone()
-    base.append_move(entries.sounds(p)?)
-    base.append_move(entries.clips(p)?)
-    base.append_move(entries.assets(p)?)
-    Stock { d, catalogued: made.props.clone(), base, kit: entries.sound_kit(p), stars: entries.stars(p, list) }
+    Stock { d, catalogued: made.props.clone(), base: entries.everything(p, made)?, kit: entries.sound_kit(p), stars: entries.stars(p, list) }
 }
 
 /// `xs` with the creator's marks.

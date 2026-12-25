@@ -138,11 +138,7 @@ priv fn catalogue(d: Desk, only_props: bool) -> Vec<entries.Entry> needs { std.s
     try {
         let made = entries.presets(p)?
         if only_props { return entries.props(p, made.props)? }
-        let out = made.entries.clone()
-        out.append_move(entries.sounds(p)?)
-        out.append_move(entries.clips(p)?)
-        out.append_move(entries.assets(p)?)
-        out
+        entries.everything(p, made)?
     } catch { entries.Broken { why } => fail semantic.Broken { why } }
 }
 
@@ -189,7 +185,7 @@ priv fn measured(a: Asked, d: Desk) -> Answer needs { std.sys.Clock, std.sys.Env
     let path = js.path.resolve(d.here, a.value)
     let st = std.sys.Fs.stat(path) catch { e => fail no_file(e, "stat") }
     if st.len > MOST_CASES { fail stop("Evaluation cases exceed 8 MB") }
-    let set = read_cases(openfilm.read_json(path) catch { openfilm.Broken { why } => fail stop(why) })?
+    let set = semantic.read_cases(openfilm.read_json(path) catch { openfilm.Broken { why } => fail stop(why) })?
     let all = catalogue(d, a.given.has("--kind"))?
     let p = entries.Place { root: d.v.root.clone(), local: d.v.local.clone(), film: d.here.clone() }
     let fights = entries.fight_words(p) catch { entries.Broken { why } => fail stop(why) }
