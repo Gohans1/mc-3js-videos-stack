@@ -518,7 +518,7 @@ export function exportPack(
 ): PackExportReport {
   const packsDir = env.packsDir ?? PACKS_DIR;
   const film = resolveSourceFilmDir(fromArg);
-  const publicDir = join(film, "assets", "public");
+  const filmPublic = join(film, "assets", "public");
   const storage = resolvePacksStorage(env);
   const layers = expandPackLayers(packName, packsDir);
 
@@ -536,6 +536,8 @@ export function exportPack(
   for (const layer of layers) {
     const { packName: layerName, manifest } = layer;
     const layerDestRoot = join(storage.packsRoot, layerName);
+    const installed = join(filmPublic, manifest.installUnder ?? "");
+    const publicDir = existsSync(installed) ? installed : filmPublic;
 
     for (const item of manifest.local ?? []) {
       const restricted = isRestrictedAssetMeta(item.sourceMeta, item.relPath);

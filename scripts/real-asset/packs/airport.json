@@ -4,6 +4,1010 @@
   "installUnder": "worlds/airport",
   "local": [
     {
+      "relPath": "ads/beach.jpg",
+      "sourceDir": "ads",
+      "sourceKey": "beach.jpg",
+      "sourceMeta": {
+        "title": "Secluded Beach (view cut from the panorama)",
+        "author": "Greg Zaal, Rico Cilliers",
+        "url": "https://polyhaven.com/a/secluded_beach",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "ads/frozen-lake.jpg",
+      "sourceDir": "ads",
+      "sourceKey": "frozen-lake.jpg",
+      "sourceMeta": {
+        "title": "Lago d'Isola (view cut from the panorama)",
+        "author": "Andreas Mischok",
+        "url": "https://polyhaven.com/a/lago_disola",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "ads/harbour.jpg",
+      "sourceDir": "ads",
+      "sourceKey": "harbour.jpg",
+      "sourceMeta": {
+        "title": "Small Harbor 01 (view cut from the panorama)",
+        "author": "Greg Zaal",
+        "url": "https://polyhaven.com/a/small_harbor_01",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "ads/meadow.jpg",
+      "sourceDir": "ads",
+      "sourceKey": "meadow.jpg",
+      "sourceMeta": {
+        "title": "Alps Field (view cut from the panorama)",
+        "author": "Andreas Mischok",
+        "url": "https://polyhaven.com/a/alps_field",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "ads/rocks.jpg",
+      "sourceDir": "ads",
+      "sourceKey": "rocks.jpg",
+      "sourceMeta": {
+        "title": "Simon's Town Rocks (view cut from the panorama)",
+        "author": "Greg Zaal, Rico Cilliers",
+        "url": "https://polyhaven.com/a/simons_town_rocks",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "ads/sunrise.jpg",
+      "sourceDir": "ads",
+      "sourceKey": "sunrise.jpg",
+      "sourceMeta": {
+        "title": "Umhlanga Sunrise (view cut from the panorama)",
+        "author": "Greg Zaal",
+        "url": "https://polyhaven.com/a/umhlanga_sunrise",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "aerial/far-night.webp",
+      "sourceDir": "aerial",
+      "sourceKey": "far-night.webp",
+      "sourceMeta": {
+        "title": "Aerial photograph of St. Petersburg, Florida (NAIP / USGS ImageryOnly)",
+        "author": "U.S. Department of Agriculture and U.S. Geological Survey",
+        "license": "Public domain (US Government work)",
+        "url": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer",
+        "changes": "cut to a square, rings matched in tone, water marked in alpha; tools/aerial/build.py"
+      }
+    },
+    {
+      "relPath": "aerial/far.ground",
+      "sourceDir": "aerial",
+      "sourceKey": "far.ground",
+      "sourceMeta": {
+        "title": "3DEP laser heights, FL Peninsular Pinellas 2018",
+        "author": "U.S. Geological Survey",
+        "license": "Public domain (US Government work)",
+        "url": "https://registry.opendata.aws/usgs-lidar/",
+        "changes": "points to height map to simplified mesh; tools/aerial/grid.py, build.py, mesh.mjs"
+      }
+    },
+    {
+      "relPath": "aerial/far.webp",
+      "sourceDir": "aerial",
+      "sourceKey": "far.webp",
+      "sourceMeta": {
+        "title": "Aerial photograph of St. Petersburg, Florida (NAIP / USGS ImageryOnly)",
+        "author": "U.S. Department of Agriculture and U.S. Geological Survey",
+        "license": "Public domain (US Government work)",
+        "url": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer",
+        "changes": "cut to a square, rings matched in tone, water marked in alpha; tools/aerial/build.py"
+      }
+    },
+    {
+      "relPath": "aerial/inner-00.webp",
+      "sourceDir": "aerial",
+      "sourceKey": "inner-00.webp",
+      "sourceMeta": {
+        "title": "Aerial photograph of St. Petersburg, Florida (NAIP / USGS ImageryOnly)",
+        "author": "U.S. Department of Agriculture and U.S. Geological Survey",
+        "license": "Public domain (US Government work)",
+        "url": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer",
+        "changes": "cut to a square, rings matched in tone, water marked in alpha; tools/aerial/build.py"
+      }
+    },
+    {
+      "relPath": "aerial/inner-01.webp",
+      "sourceDir": "aerial",
+      "sourceKey": "inner-01.webp",
+      "sourceMeta": {
+        "title": "Aerial photograph of St. Petersburg, Florida (NAIP / USGS ImageryOnly)",
+        "author": "U.S. Department of Agriculture and U.S. Geological Survey",
+        "license": "Public domain (US Government work)",
+        "url": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer",
+        "changes": "cut to a square, rings matched in tone, water marked in alpha; tools/aerial/build.py"
+      }
+    },
+    {
+      "relPath": "aerial/inner-10.webp",
+      "sourceDir": "aerial",
+      "sourceKey": "inner-10.webp",
+      "sourceMeta": {
+        "title": "Aerial photograph of St. Petersburg, Florida (NAIP / USGS ImageryOnly)",
+        "author": "U.S. Department of Agriculture and U.S. Geological Survey",
+        "license": "Public domain (US Government work)",
+        "url": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer",
+        "changes": "cut to a square, rings matched in tone, water marked in alpha; tools/aerial/build.py"
+      }
+    },
+    {
+      "relPath": "aerial/inner-11.webp",
+      "sourceDir": "aerial",
+      "sourceKey": "inner-11.webp",
+      "sourceMeta": {
+        "title": "Aerial photograph of St. Petersburg, Florida (NAIP / USGS ImageryOnly)",
+        "author": "U.S. Department of Agriculture and U.S. Geological Survey",
+        "license": "Public domain (US Government work)",
+        "url": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer",
+        "changes": "cut to a square, rings matched in tone, water marked in alpha; tools/aerial/build.py"
+      }
+    },
+    {
+      "relPath": "aerial/inner-night.webp",
+      "sourceDir": "aerial",
+      "sourceKey": "inner-night.webp",
+      "sourceMeta": {
+        "title": "TIGER/Line roads, Pinellas and Hillsborough County",
+        "author": "U.S. Census Bureau",
+        "license": "Public domain (US Government work)",
+        "url": "https://tigerweb.geo.census.gov/",
+        "changes": "lamps and routes placed along the roads; tools/aerial/streets.py"
+      }
+    },
+    {
+      "relPath": "aerial/inner.ground",
+      "sourceDir": "aerial",
+      "sourceKey": "inner.ground",
+      "sourceMeta": {
+        "title": "3DEP laser heights, FL Peninsular Pinellas 2018",
+        "author": "U.S. Geological Survey",
+        "license": "Public domain (US Government work)",
+        "url": "https://registry.opendata.aws/usgs-lidar/",
+        "changes": "points to height map to simplified mesh; tools/aerial/grid.py, build.py, mesh.mjs"
+      }
+    },
+    {
+      "relPath": "aerial/lamps.bin",
+      "sourceDir": "aerial",
+      "sourceKey": "lamps.bin",
+      "sourceMeta": {
+        "title": "TIGER/Line roads, Pinellas and Hillsborough County",
+        "author": "U.S. Census Bureau",
+        "license": "Public domain (US Government work)",
+        "url": "https://tigerweb.geo.census.gov/",
+        "changes": "lamps and routes placed along the roads; tools/aerial/streets.py"
+      }
+    },
+    {
+      "relPath": "aerial/outer-night.webp",
+      "sourceDir": "aerial",
+      "sourceKey": "outer-night.webp",
+      "sourceMeta": {
+        "title": "TIGER/Line roads, Pinellas and Hillsborough County",
+        "author": "U.S. Census Bureau",
+        "license": "Public domain (US Government work)",
+        "url": "https://tigerweb.geo.census.gov/",
+        "changes": "lamps and routes placed along the roads; tools/aerial/streets.py"
+      }
+    },
+    {
+      "relPath": "aerial/outer.ground",
+      "sourceDir": "aerial",
+      "sourceKey": "outer.ground",
+      "sourceMeta": {
+        "title": "3DEP laser heights, FL Peninsular Pinellas 2018",
+        "author": "U.S. Geological Survey",
+        "license": "Public domain (US Government work)",
+        "url": "https://registry.opendata.aws/usgs-lidar/",
+        "changes": "points to height map to simplified mesh; tools/aerial/grid.py, build.py, mesh.mjs"
+      }
+    },
+    {
+      "relPath": "aerial/outer.webp",
+      "sourceDir": "aerial",
+      "sourceKey": "outer.webp",
+      "sourceMeta": {
+        "title": "Aerial photograph of St. Petersburg, Florida (NAIP / USGS ImageryOnly)",
+        "author": "U.S. Department of Agriculture and U.S. Geological Survey",
+        "license": "Public domain (US Government work)",
+        "url": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer",
+        "changes": "cut to a square, rings matched in tone, water marked in alpha; tools/aerial/build.py"
+      }
+    },
+    {
+      "relPath": "aerial/routes.json",
+      "sourceDir": "aerial",
+      "sourceKey": "routes.json",
+      "sourceMeta": {
+        "title": "TIGER/Line roads, Pinellas and Hillsborough County",
+        "author": "U.S. Census Bureau",
+        "license": "Public domain (US Government work)",
+        "url": "https://tigerweb.geo.census.gov/",
+        "changes": "lamps and routes placed along the roads; tools/aerial/streets.py"
+      }
+    },
+    {
+      "relPath": "cast/Business_Female_02.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Business_Female_02.glb",
+      "sourceMeta": {
+        "title": "Business_Female_02: business female",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Business_Female_02",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Business_Female_03.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Business_Female_03.glb",
+      "sourceMeta": {
+        "title": "Business_Female_03: business female",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Business_Female_03",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Business_Female_04.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Business_Female_04.glb",
+      "sourceMeta": {
+        "title": "Business_Female_04: business female",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Business_Female_04",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Business_Male_02.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Business_Male_02.glb",
+      "sourceMeta": {
+        "title": "Business_Male_02: business male",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Business_Male_02",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Business_Male_03.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Business_Male_03.glb",
+      "sourceMeta": {
+        "title": "Business_Male_03: business male",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Business_Male_03",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Business_Male_04.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Business_Male_04.glb",
+      "sourceMeta": {
+        "title": "Business_Male_04: business male",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Business_Male_04",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Business_Male_05.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Business_Male_05.glb",
+      "sourceMeta": {
+        "title": "Business_Male_05: business male",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Business_Male_05",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Business_Male_06.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Business_Male_06.glb",
+      "sourceMeta": {
+        "title": "Business_Male_06: business male",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Business_Male_06",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Construction_Female_01.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Construction_Female_01.glb",
+      "sourceMeta": {
+        "title": "Construction_Female_01: construction female",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Construction_Female_01",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Construction_Male_02.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Construction_Male_02.glb",
+      "sourceMeta": {
+        "title": "Construction_Male_02: construction male",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Construction_Male_02",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Construction_Male_07.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Construction_Male_07.glb",
+      "sourceMeta": {
+        "title": "Construction_Male_07: construction male",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Construction_Male_07",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Construction_Male_08.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Construction_Male_08.glb",
+      "sourceMeta": {
+        "title": "Construction_Male_08: construction male",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Construction_Male_08",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Delivery_Male_01.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Delivery_Male_01.glb",
+      "sourceMeta": {
+        "title": "Delivery_Male_01: delivery male",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Delivery_Male_01",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Female_Adult_01.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Female_Adult_01.glb",
+      "sourceMeta": {
+        "title": "Female_Adult_01: female adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Female_Adult_01",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Female_Adult_02.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Female_Adult_02.glb",
+      "sourceMeta": {
+        "title": "Female_Adult_02: female adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Female_Adult_02",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Female_Adult_03.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Female_Adult_03.glb",
+      "sourceMeta": {
+        "title": "Female_Adult_03: female adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Female_Adult_03",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Female_Adult_04.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Female_Adult_04.glb",
+      "sourceMeta": {
+        "title": "Female_Adult_04: female adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Female_Adult_04",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Female_Adult_05.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Female_Adult_05.glb",
+      "sourceMeta": {
+        "title": "Female_Adult_05: female adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Female_Adult_05",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Female_Adult_06.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Female_Adult_06.glb",
+      "sourceMeta": {
+        "title": "Female_Adult_06: female adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Female_Adult_06",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Female_Adult_07.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Female_Adult_07.glb",
+      "sourceMeta": {
+        "title": "Female_Adult_07: female adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Female_Adult_07",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Female_Adult_08.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Female_Adult_08.glb",
+      "sourceMeta": {
+        "title": "Female_Adult_08: female adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Female_Adult_08",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Female_Adult_09.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Female_Adult_09.glb",
+      "sourceMeta": {
+        "title": "Female_Adult_09: female adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Female_Adult_09",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Female_Adult_11.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Female_Adult_11.glb",
+      "sourceMeta": {
+        "title": "Female_Adult_11: female adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Female_Adult_11",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Female_Adult_12.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Female_Adult_12.glb",
+      "sourceMeta": {
+        "title": "Female_Adult_12: female adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Female_Adult_12",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Female_Adult_13.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Female_Adult_13.glb",
+      "sourceMeta": {
+        "title": "Female_Adult_13: female adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Female_Adult_13",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Female_Adult_14.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Female_Adult_14.glb",
+      "sourceMeta": {
+        "title": "Female_Adult_14: female adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Female_Adult_14",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Female_Adult_15.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Female_Adult_15.glb",
+      "sourceMeta": {
+        "title": "Female_Adult_15: female adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Female_Adult_15",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Female_Adult_17.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Female_Adult_17.glb",
+      "sourceMeta": {
+        "title": "Female_Adult_17: female adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Female_Adult_17",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Female_Child_01.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Female_Child_01.glb",
+      "sourceMeta": {
+        "title": "Female_Child_01: female child",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Children/Female_Child_01",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Fire_Male_01.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Fire_Male_01.glb",
+      "sourceMeta": {
+        "title": "Fire_Male_01: fire male",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Fire_Male_01",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Fire_Male_03.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Fire_Male_03.glb",
+      "sourceMeta": {
+        "title": "Fire_Male_03: fire male",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Fire_Male_03",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Male_Adult_01.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Male_Adult_01.glb",
+      "sourceMeta": {
+        "title": "Male_Adult_01: male adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_01",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Male_Adult_02.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Male_Adult_02.glb",
+      "sourceMeta": {
+        "title": "Male_Adult_02: male adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_02",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Male_Adult_03.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Male_Adult_03.glb",
+      "sourceMeta": {
+        "title": "Male_Adult_03: male adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_03",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Male_Adult_04.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Male_Adult_04.glb",
+      "sourceMeta": {
+        "title": "Male_Adult_04: male adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_04",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Male_Adult_05.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Male_Adult_05.glb",
+      "sourceMeta": {
+        "title": "Male_Adult_05: male adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_05",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Male_Adult_06.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Male_Adult_06.glb",
+      "sourceMeta": {
+        "title": "Male_Adult_06: male adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_06",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Male_Adult_07.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Male_Adult_07.glb",
+      "sourceMeta": {
+        "title": "Male_Adult_07: male adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_07",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Male_Adult_08.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Male_Adult_08.glb",
+      "sourceMeta": {
+        "title": "Male_Adult_08: male adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_08",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Male_Adult_09.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Male_Adult_09.glb",
+      "sourceMeta": {
+        "title": "Male_Adult_09: male adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_09",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Male_Adult_11.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Male_Adult_11.glb",
+      "sourceMeta": {
+        "title": "Male_Adult_11: male adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_11",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Male_Adult_12.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Male_Adult_12.glb",
+      "sourceMeta": {
+        "title": "Male_Adult_12: male adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_12",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Male_Adult_13.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Male_Adult_13.glb",
+      "sourceMeta": {
+        "title": "Male_Adult_13: male adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_13",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Male_Adult_14.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Male_Adult_14.glb",
+      "sourceMeta": {
+        "title": "Male_Adult_14: male adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_14",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Male_Adult_16.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Male_Adult_16.glb",
+      "sourceMeta": {
+        "title": "Male_Adult_16: male adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_16",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Male_Adult_17.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Male_Adult_17.glb",
+      "sourceMeta": {
+        "title": "Male_Adult_17: male adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_17",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Male_Adult_20.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Male_Adult_20.glb",
+      "sourceMeta": {
+        "title": "Male_Adult_20: male adult",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Adults/Male_Adult_20",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Male_Child_01.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Male_Child_01.glb",
+      "sourceMeta": {
+        "title": "Male_Child_01: male child",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Children/Male_Child_01",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Medical_Female_03.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Medical_Female_03.glb",
+      "sourceMeta": {
+        "title": "Medical_Female_03: medical female",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Medical_Female_03",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Medical_Male_02.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Medical_Male_02.glb",
+      "sourceMeta": {
+        "title": "Medical_Male_02: medical male",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Medical_Male_02",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Pilot_Female_01.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Pilot_Female_01.glb",
+      "sourceMeta": {
+        "title": "Pilot_Female_01: pilot female",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Pilot_Female_01",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Pilot_Male_01.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Pilot_Male_01.glb",
+      "sourceMeta": {
+        "title": "Pilot_Male_01: pilot male",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Pilot_Male_01",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Police_Female_01.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Police_Female_01.glb",
+      "sourceMeta": {
+        "title": "Police_Female_01: police female",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Police_Female_01",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Police_Male_01.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Police_Male_01.glb",
+      "sourceMeta": {
+        "title": "Police_Male_01: police male",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Police_Male_01",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Police_Male_03.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Police_Male_03.glb",
+      "sourceMeta": {
+        "title": "Police_Male_03: police male",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Police_Male_03",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Police_Male_06.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Police_Male_06.glb",
+      "sourceMeta": {
+        "title": "Police_Male_06: police male",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Police_Male_06",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Security_Female_01.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Security_Female_01.glb",
+      "sourceMeta": {
+        "title": "Security_Female_01: security female",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Security_Female_01",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/Security_Male_01.glb",
+      "sourceDir": "cast",
+      "sourceKey": "Security_Male_01.glb",
+      "sourceMeta": {
+        "title": "Security_Male_01: security male",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Security_Male_01",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+        "changes": "bones renamed to Mixamo names, face shapes to ARKit and viseme_* names (other shapes dropped), TGA to WebP; MIT notice in LICENSE-rocketbox.txt"
+      }
+    },
+    {
+      "relPath": "cast/LICENSE-rocketbox.txt",
+      "skipLedger": true,
+      "sourceMeta": {
+        "title": "LICENSE-rocketbox.txt",
+        "author": "Microsoft",
+        "license": "MIT",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox"
+      }
+    },
+    {
       "relPath": "cctv/apron.jpg",
       "sourceDir": "cctv",
       "sourceKey": "apron.jpg",
@@ -92,6 +1096,567 @@
       }
     },
     {
+      "relPath": "faces/agent.jpg",
+      "sourceDir": "faces",
+      "sourceKey": "agent.jpg",
+      "sourceMeta": {
+        "title": "ID photograph of one of the cast: agent",
+        "author": "this project",
+        "license": "own work",
+        "changes": "own render of a Microsoft Rocketbox person"
+      }
+    },
+    {
+      "relPath": "faces/agentThree.jpg",
+      "sourceDir": "faces",
+      "sourceKey": "agentThree.jpg",
+      "sourceMeta": {
+        "title": "ID photograph of one of the cast: agentThree",
+        "author": "this project",
+        "license": "own work",
+        "changes": "own render of a Microsoft Rocketbox person"
+      }
+    },
+    {
+      "relPath": "faces/agentTwo.jpg",
+      "sourceDir": "faces",
+      "sourceKey": "agentTwo.jpg",
+      "sourceMeta": {
+        "title": "ID photograph of one of the cast: agentTwo",
+        "author": "this project",
+        "license": "own work",
+        "changes": "own render of a Microsoft Rocketbox person"
+      }
+    },
+    {
+      "relPath": "faces/agentVest.jpg",
+      "sourceDir": "faces",
+      "sourceKey": "agentVest.jpg",
+      "sourceMeta": {
+        "title": "ID photograph of one of the cast: agentVest",
+        "author": "this project",
+        "license": "own work",
+        "changes": "own render of a Microsoft Rocketbox person"
+      }
+    },
+    {
+      "relPath": "faces/border.jpg",
+      "sourceDir": "faces",
+      "sourceKey": "border.jpg",
+      "sourceMeta": {
+        "title": "ID photograph of one of the cast: border",
+        "author": "this project",
+        "license": "own work",
+        "changes": "own render of a Microsoft Rocketbox person"
+      }
+    },
+    {
+      "relPath": "faces/borderTwo.jpg",
+      "sourceDir": "faces",
+      "sourceKey": "borderTwo.jpg",
+      "sourceMeta": {
+        "title": "ID photograph of one of the cast: borderTwo",
+        "author": "this project",
+        "license": "own work",
+        "changes": "own render of a Microsoft Rocketbox person"
+      }
+    },
+    {
+      "relPath": "faces/captain.jpg",
+      "sourceDir": "faces",
+      "sourceKey": "captain.jpg",
+      "sourceMeta": {
+        "title": "ID photograph of one of the cast: captain",
+        "author": "this project",
+        "license": "own work",
+        "changes": "own render of a Microsoft Rocketbox person"
+      }
+    },
+    {
+      "relPath": "faces/checkinAgent.jpg",
+      "sourceDir": "faces",
+      "sourceKey": "checkinAgent.jpg",
+      "sourceMeta": {
+        "title": "ID photograph of one of the cast: checkinAgent",
+        "author": "this project",
+        "license": "own work",
+        "changes": "own render of a Microsoft Rocketbox person"
+      }
+    },
+    {
+      "relPath": "faces/child1.jpg",
+      "sourceDir": "faces",
+      "sourceKey": "child1.jpg",
+      "sourceMeta": {
+        "title": "ID photograph of one of the cast: child1",
+        "author": "this project",
+        "license": "own work",
+        "changes": "own render of a Microsoft Rocketbox person"
+      }
+    },
+    {
+      "relPath": "faces/child2.jpg",
+      "sourceDir": "faces",
+      "sourceKey": "child2.jpg",
+      "sourceMeta": {
+        "title": "ID photograph of one of the cast: child2",
+        "author": "this project",
+        "license": "own work",
+        "changes": "own render of a Microsoft Rocketbox person"
+      }
+    },
+    {
+      "relPath": "faces/cleaner.jpg",
+      "sourceDir": "faces",
+      "sourceKey": "cleaner.jpg",
+      "sourceMeta": {
+        "title": "ID photograph of one of the cast: cleaner",
+        "author": "this project",
+        "license": "own work",
+        "changes": "own render of a Microsoft Rocketbox person"
+      }
+    },
+    {
+      "relPath": "faces/clerk.jpg",
+      "sourceDir": "faces",
+      "sourceKey": "clerk.jpg",
+      "sourceMeta": {
+        "title": "ID photograph of one of the cast: clerk",
+        "author": "this project",
+        "license": "own work",
+        "changes": "own render of a Microsoft Rocketbox person"
+      }
+    },
+    {
+      "relPath": "faces/collector.jpg",
+      "sourceDir": "faces",
+      "sourceKey": "collector.jpg",
+      "sourceMeta": {
+        "title": "ID photograph of one of the cast: collector",
+        "author": "this project",
+        "license": "own work",
+        "changes": "own render of a Microsoft Rocketbox person"
+      }
+    },
+    {
+      "relPath": "faces/controller.jpg",
+      "sourceDir": "faces",
+      "sourceKey": "controller.jpg",
+      "sourceMeta": {
+        "title": "ID photograph of one of the cast: controller",
+        "author": "this project",
+        "license": "own work",
+        "changes": "own render of a Microsoft Rocketbox person"
+      }
+    },
+    {
+      "relPath": "faces/copilot.jpg",
+      "sourceDir": "faces",
+      "sourceKey": "copilot.jpg",
+      "sourceMeta": {
+        "title": "ID photograph of one of the cast: copilot",
+        "author": "this project",
+        "license": "own work",
+        "changes": "own render of a Microsoft Rocketbox person"
+      }
+    },
+    {
+      "relPath": "faces/customs.jpg",
+      "sourceDir": "faces",
+      "sourceKey": "customs.jpg",
+      "sourceMeta": {
+        "title": "ID photograph of one of the cast: customs",
+        "author": "this project",
+        "license": "own work",
+        "changes": "own render of a Microsoft Rocketbox person"
+      }
+    },
+    {
+      "relPath": "faces/driver.jpg",
+      "sourceDir": "faces",
+      "sourceKey": "driver.jpg",
+      "sourceMeta": {
+        "title": "ID photograph of one of the cast: driver",
+        "author": "this project",
+        "license": "own work",
+        "changes": "own render of a Microsoft Rocketbox person"
+      }
+    },
+    {
+      "relPath": "faces/firefighter.jpg",
+      "sourceDir": "faces",
+      "sourceKey": "firefighter.jpg",
+      "sourceMeta": {
+        "title": "ID photograph of one of the cast: firefighter",
+        "author": "this project",
+        "license": "own work",
+        "changes": "own render of a Microsoft Rocketbox person"
+      }
+    },
+    {
+      "relPath": "faces/firefighterTwo.jpg",
+      "sourceDir": "faces",
+      "sourceKey": "firefighterTwo.jpg",
+      "sourceMeta": {
+        "title": "ID photograph of one of the cast: firefighterTwo",
+        "author": "this project",
+        "license": "own work",
+        "changes": "own render of a Microsoft Rocketbox person"
+      }
+    },
+    {
+      "relPath": "faces/gateAgent.jpg",
+      "sourceDir": "faces",
+      "sourceKey": "gateAgent.jpg",
+      "sourceMeta": {
+        "title": "ID photograph of one of the cast: gateAgent",
+        "author": "this project",
+        "license": "own work",
+        "changes": "own render of a Microsoft Rocketbox person"
+      }
+    },
+    {
+      "relPath": "faces/handler.jpg",
+      "sourceDir": "faces",
+      "sourceKey": "handler.jpg",
+      "sourceMeta": {
+        "title": "ID photograph of one of the cast: handler",
+        "author": "this project",
+        "license": "own work",
+        "changes": "own render of a Microsoft Rocketbox person"
+      }
+    },
+    {
+      "relPath": "faces/hijacker.jpg",
+      "sourceDir": "faces",
+      "sourceKey": "hijacker.jpg",
+      "sourceMeta": {
+        "title": "ID photograph of one of the cast: hijacker",
+        "author": "this project",
+        "license": "own work",
+        "changes": "own render of a Microsoft Rocketbox person"
+      }
+    },
+    {
+      "relPath": "faces/loader.jpg",
+      "sourceDir": "faces",
+      "sourceKey": "loader.jpg",
+      "sourceMeta": {
+        "title": "ID photograph of one of the cast: loader",
+        "author": "this project",
+        "license": "own work",
+        "changes": "own render of a Microsoft Rocketbox person"
+      }
+    },
+    {
+      "relPath": "faces/marshaller.jpg",
+      "sourceDir": "faces",
+      "sourceKey": "marshaller.jpg",
+      "sourceMeta": {
+        "title": "ID photograph of one of the cast: marshaller",
+        "author": "this project",
+        "license": "own work",
+        "changes": "own render of a Microsoft Rocketbox person"
+      }
+    },
+    {
+      "relPath": "faces/mechanic.jpg",
+      "sourceDir": "faces",
+      "sourceKey": "mechanic.jpg",
+      "sourceMeta": {
+        "title": "ID photograph of one of the cast: mechanic",
+        "author": "this project",
+        "license": "own work",
+        "changes": "own render of a Microsoft Rocketbox person"
+      }
+    },
+    {
+      "relPath": "faces/medic.jpg",
+      "sourceDir": "faces",
+      "sourceKey": "medic.jpg",
+      "sourceMeta": {
+        "title": "ID photograph of one of the cast: medic",
+        "author": "this project",
+        "license": "own work",
+        "changes": "own render of a Microsoft Rocketbox person"
+      }
+    },
+    {
+      "relPath": "faces/medicTwo.jpg",
+      "sourceDir": "faces",
+      "sourceKey": "medicTwo.jpg",
+      "sourceMeta": {
+        "title": "ID photograph of one of the cast: medicTwo",
+        "author": "this project",
+        "license": "own work",
+        "changes": "own render of a Microsoft Rocketbox person"
+      }
+    },
+    {
+      "relPath": "faces/officer.jpg",
+      "sourceDir": "faces",
+      "sourceKey": "officer.jpg",
+      "sourceMeta": {
+        "title": "ID photograph of one of the cast: officer",
+        "author": "this project",
+        "license": "own work",
+        "changes": "own render of a Microsoft Rocketbox person"
+      }
+    },
+    {
+      "relPath": "faces/passenger1.jpg",
+      "sourceDir": "faces",
+      "sourceKey": "passenger1.jpg",
+      "sourceMeta": {
+        "title": "ID photograph of one of the cast: passenger1",
+        "author": "this project",
+        "license": "own work",
+        "changes": "own render of a Microsoft Rocketbox person"
+      }
+    },
+    {
+      "relPath": "faces/passenger10.jpg",
+      "sourceDir": "faces",
+      "sourceKey": "passenger10.jpg",
+      "sourceMeta": {
+        "title": "ID photograph of one of the cast: passenger10",
+        "author": "this project",
+        "license": "own work",
+        "changes": "own render of a Microsoft Rocketbox person"
+      }
+    },
+    {
+      "relPath": "faces/passenger11.jpg",
+      "sourceDir": "faces",
+      "sourceKey": "passenger11.jpg",
+      "sourceMeta": {
+        "title": "ID photograph of one of the cast: passenger11",
+        "author": "this project",
+        "license": "own work",
+        "changes": "own render of a Microsoft Rocketbox person"
+      }
+    },
+    {
+      "relPath": "faces/passenger12.jpg",
+      "sourceDir": "faces",
+      "sourceKey": "passenger12.jpg",
+      "sourceMeta": {
+        "title": "ID photograph of one of the cast: passenger12",
+        "author": "this project",
+        "license": "own work",
+        "changes": "own render of a Microsoft Rocketbox person"
+      }
+    },
+    {
+      "relPath": "faces/passenger13.jpg",
+      "sourceDir": "faces",
+      "sourceKey": "passenger13.jpg",
+      "sourceMeta": {
+        "title": "ID photograph of one of the cast: passenger13",
+        "author": "this project",
+        "license": "own work",
+        "changes": "own render of a Microsoft Rocketbox person"
+      }
+    },
+    {
+      "relPath": "faces/passenger2.jpg",
+      "sourceDir": "faces",
+      "sourceKey": "passenger2.jpg",
+      "sourceMeta": {
+        "title": "ID photograph of one of the cast: passenger2",
+        "author": "this project",
+        "license": "own work",
+        "changes": "own render of a Microsoft Rocketbox person"
+      }
+    },
+    {
+      "relPath": "faces/passenger3.jpg",
+      "sourceDir": "faces",
+      "sourceKey": "passenger3.jpg",
+      "sourceMeta": {
+        "title": "ID photograph of one of the cast: passenger3",
+        "author": "this project",
+        "license": "own work",
+        "changes": "own render of a Microsoft Rocketbox person"
+      }
+    },
+    {
+      "relPath": "faces/passenger4.jpg",
+      "sourceDir": "faces",
+      "sourceKey": "passenger4.jpg",
+      "sourceMeta": {
+        "title": "ID photograph of one of the cast: passenger4",
+        "author": "this project",
+        "license": "own work",
+        "changes": "own render of a Microsoft Rocketbox person"
+      }
+    },
+    {
+      "relPath": "faces/passenger5.jpg",
+      "sourceDir": "faces",
+      "sourceKey": "passenger5.jpg",
+      "sourceMeta": {
+        "title": "ID photograph of one of the cast: passenger5",
+        "author": "this project",
+        "license": "own work",
+        "changes": "own render of a Microsoft Rocketbox person"
+      }
+    },
+    {
+      "relPath": "faces/passenger6.jpg",
+      "sourceDir": "faces",
+      "sourceKey": "passenger6.jpg",
+      "sourceMeta": {
+        "title": "ID photograph of one of the cast: passenger6",
+        "author": "this project",
+        "license": "own work",
+        "changes": "own render of a Microsoft Rocketbox person"
+      }
+    },
+    {
+      "relPath": "faces/passenger7.jpg",
+      "sourceDir": "faces",
+      "sourceKey": "passenger7.jpg",
+      "sourceMeta": {
+        "title": "ID photograph of one of the cast: passenger7",
+        "author": "this project",
+        "license": "own work",
+        "changes": "own render of a Microsoft Rocketbox person"
+      }
+    },
+    {
+      "relPath": "faces/passenger8.jpg",
+      "sourceDir": "faces",
+      "sourceKey": "passenger8.jpg",
+      "sourceMeta": {
+        "title": "ID photograph of one of the cast: passenger8",
+        "author": "this project",
+        "license": "own work",
+        "changes": "own render of a Microsoft Rocketbox person"
+      }
+    },
+    {
+      "relPath": "faces/passenger9.jpg",
+      "sourceDir": "faces",
+      "sourceKey": "passenger9.jpg",
+      "sourceMeta": {
+        "title": "ID photograph of one of the cast: passenger9",
+        "author": "this project",
+        "license": "own work",
+        "changes": "own render of a Microsoft Rocketbox person"
+      }
+    },
+    {
+      "relPath": "faces/police.jpg",
+      "sourceDir": "faces",
+      "sourceKey": "police.jpg",
+      "sourceMeta": {
+        "title": "ID photograph of one of the cast: police",
+        "author": "this project",
+        "license": "own work",
+        "changes": "own render of a Microsoft Rocketbox person"
+      }
+    },
+    {
+      "relPath": "faces/policeTwo.jpg",
+      "sourceDir": "faces",
+      "sourceKey": "policeTwo.jpg",
+      "sourceMeta": {
+        "title": "ID photograph of one of the cast: policeTwo",
+        "author": "this project",
+        "license": "own work",
+        "changes": "own render of a Microsoft Rocketbox person"
+      }
+    },
+    {
+      "relPath": "faces/policewoman.jpg",
+      "sourceDir": "faces",
+      "sourceKey": "policewoman.jpg",
+      "sourceMeta": {
+        "title": "ID photograph of one of the cast: policewoman",
+        "author": "this project",
+        "license": "own work",
+        "changes": "own render of a Microsoft Rocketbox person"
+      }
+    },
+    {
+      "relPath": "faces/screener.jpg",
+      "sourceDir": "faces",
+      "sourceKey": "screener.jpg",
+      "sourceMeta": {
+        "title": "ID photograph of one of the cast: screener",
+        "author": "this project",
+        "license": "own work",
+        "changes": "own render of a Microsoft Rocketbox person"
+      }
+    },
+    {
+      "relPath": "faces/sorter.jpg",
+      "sourceDir": "faces",
+      "sourceKey": "sorter.jpg",
+      "sourceMeta": {
+        "title": "ID photograph of one of the cast: sorter",
+        "author": "this project",
+        "license": "own work",
+        "changes": "own render of a Microsoft Rocketbox person"
+      }
+    },
+    {
+      "relPath": "faces/steward.jpg",
+      "sourceDir": "faces",
+      "sourceKey": "steward.jpg",
+      "sourceMeta": {
+        "title": "ID photograph of one of the cast: steward",
+        "author": "this project",
+        "license": "own work",
+        "changes": "own render of a Microsoft Rocketbox person"
+      }
+    },
+    {
+      "relPath": "faces/stewardess.jpg",
+      "sourceDir": "faces",
+      "sourceKey": "stewardess.jpg",
+      "sourceMeta": {
+        "title": "ID photograph of one of the cast: stewardess",
+        "author": "this project",
+        "license": "own work",
+        "changes": "own render of a Microsoft Rocketbox person"
+      }
+    },
+    {
+      "relPath": "faces/tactical.jpg",
+      "sourceDir": "faces",
+      "sourceKey": "tactical.jpg",
+      "sourceMeta": {
+        "title": "ID photograph of one of the cast: tactical",
+        "author": "this project",
+        "license": "own work",
+        "changes": "own render of a Microsoft Rocketbox person"
+      }
+    },
+    {
+      "relPath": "faces/towerController.jpg",
+      "sourceDir": "faces",
+      "sourceKey": "towerController.jpg",
+      "sourceMeta": {
+        "title": "ID photograph of one of the cast: towerController",
+        "author": "this project",
+        "license": "own work",
+        "changes": "own render of a Microsoft Rocketbox person"
+      }
+    },
+    {
+      "relPath": "faces/towerControllerTwo.jpg",
+      "sourceDir": "faces",
+      "sourceKey": "towerControllerTwo.jpg",
+      "sourceMeta": {
+        "title": "ID photograph of one of the cast: towerControllerTwo",
+        "author": "this project",
+        "license": "own work",
+        "changes": "own render of a Microsoft Rocketbox person"
+      }
+    },
+    {
       "relPath": "light/apron-night.exr",
       "sourceDir": "light",
       "sourceKey": "apron-night.exr",
@@ -136,6 +1701,28 @@
       }
     },
     {
+      "relPath": "light/arrivals.exr",
+      "sourceDir": "light",
+      "sourceKey": "arrivals.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: arrivals",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/arrivals.uv",
+      "sourceDir": "light",
+      "sourceKey": "arrivals.uv",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: arrivals",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
       "relPath": "light/baggage.exr",
       "sourceDir": "light",
       "sourceKey": "baggage.exr",
@@ -152,6 +1739,50 @@
       "sourceKey": "baggage.uv",
       "sourceMeta": {
         "title": "Baked light of the airport areas: baggage",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/bridge.exr",
+      "sourceDir": "light",
+      "sourceKey": "bridge.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: bridge",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/bridge.uv",
+      "sourceDir": "light",
+      "sourceKey": "bridge.uv",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: bridge",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/bunk.exr",
+      "sourceDir": "light",
+      "sourceKey": "bunk.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: bunk",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/bunk.uv",
+      "sourceDir": "light",
+      "sourceKey": "bunk.uv",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: bunk",
         "author": "this project",
         "license": "own work",
         "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
@@ -191,22 +1822,11 @@
       }
     },
     {
-      "relPath": "light/checkin-night.exr",
+      "relPath": "light/cargo.uv",
       "sourceDir": "light",
-      "sourceKey": "checkin-night.exr",
+      "sourceKey": "cargo.uv",
       "sourceMeta": {
-        "title": "Baked light of the airport areas: checkin-night",
-        "author": "this project",
-        "license": "own work",
-        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
-      }
-    },
-    {
-      "relPath": "light/checkin-sunset.exr",
-      "sourceDir": "light",
-      "sourceKey": "checkin-sunset.exr",
-      "sourceMeta": {
-        "title": "Baked light of the airport areas: checkin-sunset",
+        "title": "Baked light of the airport areas: cargo",
         "author": "this project",
         "license": "own work",
         "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
@@ -235,28 +1855,6 @@
       }
     },
     {
-      "relPath": "light/cockpit-night.exr",
-      "sourceDir": "light",
-      "sourceKey": "cockpit-night.exr",
-      "sourceMeta": {
-        "title": "Baked light of the airport areas: cockpit-night",
-        "author": "this project",
-        "license": "own work",
-        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
-      }
-    },
-    {
-      "relPath": "light/cockpit-sunset.exr",
-      "sourceDir": "light",
-      "sourceKey": "cockpit-sunset.exr",
-      "sourceMeta": {
-        "title": "Baked light of the airport areas: cockpit-sunset",
-        "author": "this project",
-        "license": "own work",
-        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
-      }
-    },
-    {
       "relPath": "light/cockpit.exr",
       "sourceDir": "light",
       "sourceKey": "cockpit.exr",
@@ -279,22 +1877,88 @@
       }
     },
     {
-      "relPath": "light/hold-night.exr",
+      "relPath": "light/concourse.exr",
       "sourceDir": "light",
-      "sourceKey": "hold-night.exr",
+      "sourceKey": "concourse.exr",
       "sourceMeta": {
-        "title": "Baked light of the airport areas: hold-night",
+        "title": "Baked light of the airport areas: concourse",
         "author": "this project",
         "license": "own work",
         "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
       }
     },
     {
-      "relPath": "light/hold-sunset.exr",
+      "relPath": "light/concourse.uv",
       "sourceDir": "light",
-      "sourceKey": "hold-sunset.exr",
+      "sourceKey": "concourse.uv",
       "sourceMeta": {
-        "title": "Baked light of the airport areas: hold-sunset",
+        "title": "Baked light of the airport areas: concourse",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/control.exr",
+      "sourceDir": "light",
+      "sourceKey": "control.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: control",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/control.uv",
+      "sourceDir": "light",
+      "sourceKey": "control.uv",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: control",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/den.exr",
+      "sourceDir": "light",
+      "sourceKey": "den.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: den",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/den.uv",
+      "sourceDir": "light",
+      "sourceKey": "den.uv",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: den",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/hangar.exr",
+      "sourceDir": "light",
+      "sourceKey": "hangar.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: hangar",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/hangar.uv",
+      "sourceDir": "light",
+      "sourceKey": "hangar.uv",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: hangar",
         "author": "this project",
         "license": "own work",
         "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
@@ -323,22 +1987,88 @@
       }
     },
     {
-      "relPath": "light/lounge-night.exr",
+      "relPath": "light/house.exr",
       "sourceDir": "light",
-      "sourceKey": "lounge-night.exr",
+      "sourceKey": "house.exr",
       "sourceMeta": {
-        "title": "Baked light of the airport areas: lounge-night",
+        "title": "Baked light of the airport areas: house",
         "author": "this project",
         "license": "own work",
         "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
       }
     },
     {
-      "relPath": "light/lounge-sunset.exr",
+      "relPath": "light/house.uv",
       "sourceDir": "light",
-      "sourceKey": "lounge-sunset.exr",
+      "sourceKey": "house.uv",
       "sourceMeta": {
-        "title": "Baked light of the airport areas: lounge-sunset",
+        "title": "Baked light of the airport areas: house",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/interview.exr",
+      "sourceDir": "light",
+      "sourceKey": "interview.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: interview",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/interview.uv",
+      "sourceDir": "light",
+      "sourceKey": "interview.uv",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: interview",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/kerb.exr",
+      "sourceDir": "light",
+      "sourceKey": "kerb.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: kerb",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/kerb.uv",
+      "sourceDir": "light",
+      "sourceKey": "kerb.uv",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: kerb",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/lavatory.exr",
+      "sourceDir": "light",
+      "sourceKey": "lavatory.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: lavatory",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/lavatory.uv",
+      "sourceDir": "light",
+      "sourceKey": "lavatory.uv",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: lavatory",
         "author": "this project",
         "license": "own work",
         "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
@@ -367,6 +2097,50 @@
       }
     },
     {
+      "relPath": "light/office.exr",
+      "sourceDir": "light",
+      "sourceKey": "office.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: office",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/office.uv",
+      "sourceDir": "light",
+      "sourceKey": "office.uv",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: office",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/passport.exr",
+      "sourceDir": "light",
+      "sourceKey": "passport.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: passport",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/passport.uv",
+      "sourceDir": "light",
+      "sourceKey": "passport.uv",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: passport",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
       "relPath": "light/reclaim.exr",
       "sourceDir": "light",
       "sourceKey": "reclaim.exr",
@@ -383,6 +2157,28 @@
       "sourceKey": "reclaim.uv",
       "sourceMeta": {
         "title": "Baked light of the airport areas: reclaim",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/restroom.exr",
+      "sourceDir": "light",
+      "sourceKey": "restroom.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: restroom",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/restroom.uv",
+      "sourceDir": "light",
+      "sourceKey": "restroom.uv",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: restroom",
         "author": "this project",
         "license": "own work",
         "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
@@ -411,6 +2207,141 @@
       }
     },
     {
+      "relPath": "light/simulator.exr",
+      "sourceDir": "light",
+      "sourceKey": "simulator.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: simulator",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/simulator.uv",
+      "sourceDir": "light",
+      "sourceKey": "simulator.uv",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: simulator",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/tower.exr",
+      "sourceDir": "light",
+      "sourceKey": "tower.exr",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: tower",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "light/tower.uv",
+      "sourceDir": "light",
+      "sourceKey": "tower.uv",
+      "sourceMeta": {
+        "title": "Baked light of the airport areas: tower",
+        "author": "this project",
+        "license": "own work",
+        "changes": "baked with tools/bake-airport.mjs in Blender Cycles"
+      }
+    },
+    {
+      "relPath": "models/ambulance.glb",
+      "sourceDir": "models",
+      "sourceKey": "ambulance.glb",
+      "sourceMeta": {
+        "title": "Shvan '92 Ambulance",
+        "author": "Daniel Zhabotinsky",
+        "url": "https://sketchfab.com/3d-models/shvan-92-ambulance-low-poly-model-2856dd3c61f940909dced9a5c0379484",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "badges removed"
+      }
+    },
+    {
+      "relPath": "models/bag-hand.glb",
+      "sourceDir": "models",
+      "sourceKey": "bag-hand.glb",
+      "sourceMeta": {
+        "title": "Luggages",
+        "author": "local.yany",
+        "url": "https://sketchfab.com/3d-models/luggages-1b5eb2c2b5a7488fb4f42899b2caf31b",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "one bag of the set, still, maker's emblem painted out"
+      }
+    },
+    {
+      "relPath": "models/bag-hard.glb",
+      "sourceDir": "models",
+      "sourceKey": "bag-hard.glb",
+      "sourceMeta": {
+        "title": "Luggages",
+        "author": "local.yany",
+        "url": "https://sketchfab.com/3d-models/luggages-1b5eb2c2b5a7488fb4f42899b2caf31b",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "one bag of the set, still, maker's emblem painted out"
+      }
+    },
+    {
+      "relPath": "models/bag-shoulder.glb",
+      "sourceDir": "models",
+      "sourceKey": "bag-shoulder.glb",
+      "sourceMeta": {
+        "title": "Luggages",
+        "author": "local.yany",
+        "url": "https://sketchfab.com/3d-models/luggages-1b5eb2c2b5a7488fb4f42899b2caf31b",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "one bag of the set, still, maker's emblem painted out"
+      }
+    },
+    {
+      "relPath": "models/bag-soft-cabin.glb",
+      "sourceDir": "models",
+      "sourceKey": "bag-soft-cabin.glb",
+      "sourceMeta": {
+        "title": "Luggages",
+        "author": "local.yany",
+        "url": "https://sketchfab.com/3d-models/luggages-1b5eb2c2b5a7488fb4f42899b2caf31b",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "one bag of the set, still, maker's emblem painted out"
+      }
+    },
+    {
+      "relPath": "models/bag-soft-large.glb",
+      "sourceDir": "models",
+      "sourceKey": "bag-soft-large.glb",
+      "sourceMeta": {
+        "title": "Luggages",
+        "author": "local.yany",
+        "url": "https://sketchfab.com/3d-models/luggages-1b5eb2c2b5a7488fb4f42899b2caf31b",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "one bag of the set, still, maker's emblem painted out"
+      }
+    },
+    {
+      "relPath": "models/bag-soft-small.glb",
+      "sourceDir": "models",
+      "sourceKey": "bag-soft-small.glb",
+      "sourceMeta": {
+        "title": "Luggages",
+        "author": "local.yany",
+        "url": "https://sketchfab.com/3d-models/luggages-1b5eb2c2b5a7488fb4f42899b2caf31b",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "one bag of the set, still, maker's emblem painted out"
+      }
+    },
+    {
       "relPath": "models/baggage-tractor.glb",
       "sourceDir": "models",
       "sourceKey": "baggage-tractor.glb",
@@ -432,6 +2363,282 @@
         "url": "https://sketchfab.com/3d-models/box-truck-b0e8788b6b774fe3a18eda1895a2b8fe",
         "license": "Creative Commons Attribution",
         "licenseUrl": "http://creativecommons.org/licenses/by/4.0/"
+      }
+    },
+    {
+      "relPath": "models/bus.glb",
+      "sourceDir": "models",
+      "sourceKey": "bus.glb",
+      "sourceMeta": {
+        "title": "City bus",
+        "author": "MaG80",
+        "url": "https://sketchfab.com/3d-models/city-bus-d1b260bf1af646d5a1f81921c7eae6f3",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "repainted, painted shadow removed"
+      }
+    },
+    {
+      "relPath": "models/car-compact.glb",
+      "sourceDir": "models",
+      "sourceKey": "car-compact.glb",
+      "sourceMeta": {
+        "title": "Generic passenger car pack",
+        "author": "Comrade1280",
+        "url": "https://sketchfab.com/3d-models/generic-passenger-car-pack-20f9af9b8a404d5cb022ac6fe87f21f5",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "one car of the pack, paint made white, clear coat added"
+      }
+    },
+    {
+      "relPath": "models/car-coupe.glb",
+      "sourceDir": "models",
+      "sourceKey": "car-coupe.glb",
+      "sourceMeta": {
+        "title": "Generic passenger car pack",
+        "author": "Comrade1280",
+        "url": "https://sketchfab.com/3d-models/generic-passenger-car-pack-20f9af9b8a404d5cb022ac6fe87f21f5",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "one car of the pack, paint made white, clear coat added"
+      }
+    },
+    {
+      "relPath": "models/car-hatchback.glb",
+      "sourceDir": "models",
+      "sourceKey": "car-hatchback.glb",
+      "sourceMeta": {
+        "title": "Generic passenger car pack",
+        "author": "Comrade1280",
+        "url": "https://sketchfab.com/3d-models/generic-passenger-car-pack-20f9af9b8a404d5cb022ac6fe87f21f5",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "one car of the pack, paint made white, clear coat added"
+      }
+    },
+    {
+      "relPath": "models/car-minivan.glb",
+      "sourceDir": "models",
+      "sourceKey": "car-minivan.glb",
+      "sourceMeta": {
+        "title": "Generic passenger car pack",
+        "author": "Comrade1280",
+        "url": "https://sketchfab.com/3d-models/generic-passenger-car-pack-20f9af9b8a404d5cb022ac6fe87f21f5",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "one car of the pack, paint made white, clear coat added"
+      }
+    },
+    {
+      "relPath": "models/car-offroad.glb",
+      "sourceDir": "models",
+      "sourceKey": "car-offroad.glb",
+      "sourceMeta": {
+        "title": "Generic passenger car pack",
+        "author": "Comrade1280",
+        "url": "https://sketchfab.com/3d-models/generic-passenger-car-pack-20f9af9b8a404d5cb022ac6fe87f21f5",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "one car of the pack, paint made white, clear coat added"
+      }
+    },
+    {
+      "relPath": "models/car-pickup.glb",
+      "sourceDir": "models",
+      "sourceKey": "car-pickup.glb",
+      "sourceMeta": {
+        "title": "Generic passenger car pack",
+        "author": "Comrade1280",
+        "url": "https://sketchfab.com/3d-models/generic-passenger-car-pack-20f9af9b8a404d5cb022ac6fe87f21f5",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "one car of the pack, paint made white, clear coat added"
+      }
+    },
+    {
+      "relPath": "models/car-sedan.glb",
+      "sourceDir": "models",
+      "sourceKey": "car-sedan.glb",
+      "sourceMeta": {
+        "title": "Generic passenger car pack",
+        "author": "Comrade1280",
+        "url": "https://sketchfab.com/3d-models/generic-passenger-car-pack-20f9af9b8a404d5cb022ac6fe87f21f5",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "one car of the pack, paint made white, clear coat added"
+      }
+    },
+    {
+      "relPath": "models/car-sport.glb",
+      "sourceDir": "models",
+      "sourceKey": "car-sport.glb",
+      "sourceMeta": {
+        "title": "Generic passenger car pack",
+        "author": "Comrade1280",
+        "url": "https://sketchfab.com/3d-models/generic-passenger-car-pack-20f9af9b8a404d5cb022ac6fe87f21f5",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "one car of the pack, paint made white, clear coat added"
+      }
+    },
+    {
+      "relPath": "models/car-suv.glb",
+      "sourceDir": "models",
+      "sourceKey": "car-suv.glb",
+      "sourceMeta": {
+        "title": "Generic passenger car pack",
+        "author": "Comrade1280",
+        "url": "https://sketchfab.com/3d-models/generic-passenger-car-pack-20f9af9b8a404d5cb022ac6fe87f21f5",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "one car of the pack, paint made white, clear coat added"
+      }
+    },
+    {
+      "relPath": "models/car-wagon.glb",
+      "sourceDir": "models",
+      "sourceKey": "car-wagon.glb",
+      "sourceMeta": {
+        "title": "Generic passenger car pack",
+        "author": "Comrade1280",
+        "url": "https://sketchfab.com/3d-models/generic-passenger-car-pack-20f9af9b8a404d5cb022ac6fe87f21f5",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "one car of the pack, paint made white, clear coat added"
+      }
+    },
+    {
+      "relPath": "models/carrot_cake/carrot_cake.bin",
+      "sourceDir": "models",
+      "sourceKey": "carrot_cake",
+      "sourceMeta": {
+        "title": "Carrot Cake, 1k",
+        "author": "Greg Zaal, James Ray Cock",
+        "url": "https://polyhaven.com/a/carrot_cake",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "models/carrot_cake/carrot_cake_1k.gltf",
+      "sourceDir": "models",
+      "sourceKey": "carrot_cake",
+      "sourceMeta": {
+        "title": "Carrot Cake, 1k",
+        "author": "Greg Zaal, James Ray Cock",
+        "url": "https://polyhaven.com/a/carrot_cake",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "models/carrot_cake/textures/carrot_cake_arm_1k.jpg",
+      "sourceDir": "models",
+      "sourceKey": "carrot_cake",
+      "sourceMeta": {
+        "title": "Carrot Cake, 1k",
+        "author": "Greg Zaal, James Ray Cock",
+        "url": "https://polyhaven.com/a/carrot_cake",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "models/carrot_cake/textures/carrot_cake_diff_1k.jpg",
+      "sourceDir": "models",
+      "sourceKey": "carrot_cake",
+      "sourceMeta": {
+        "title": "Carrot Cake, 1k",
+        "author": "Greg Zaal, James Ray Cock",
+        "url": "https://polyhaven.com/a/carrot_cake",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "models/carrot_cake/textures/carrot_cake_nor_gl_1k.jpg",
+      "sourceDir": "models",
+      "sourceKey": "carrot_cake",
+      "sourceMeta": {
+        "title": "Carrot Cake, 1k",
+        "author": "Greg Zaal, James Ray Cock",
+        "url": "https://polyhaven.com/a/carrot_cake",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "models/croissant/croissant.bin",
+      "sourceDir": "models",
+      "sourceKey": "croissant",
+      "sourceMeta": {
+        "title": "Croissant, 1k",
+        "author": "Greg Zaal, Dario Barresi",
+        "url": "https://polyhaven.com/a/croissant",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "models/croissant/croissant_1k.gltf",
+      "sourceDir": "models",
+      "sourceKey": "croissant",
+      "sourceMeta": {
+        "title": "Croissant, 1k",
+        "author": "Greg Zaal, Dario Barresi",
+        "url": "https://polyhaven.com/a/croissant",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "models/croissant/textures/croissant_arm_1k.jpg",
+      "sourceDir": "models",
+      "sourceKey": "croissant",
+      "sourceMeta": {
+        "title": "Croissant, 1k",
+        "author": "Greg Zaal, Dario Barresi",
+        "url": "https://polyhaven.com/a/croissant",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "models/croissant/textures/croissant_diff_1k.jpg",
+      "sourceDir": "models",
+      "sourceKey": "croissant",
+      "sourceMeta": {
+        "title": "Croissant, 1k",
+        "author": "Greg Zaal, Dario Barresi",
+        "url": "https://polyhaven.com/a/croissant",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "models/croissant/textures/croissant_nor_gl_1k.jpg",
+      "sourceDir": "models",
+      "sourceKey": "croissant",
+      "sourceMeta": {
+        "title": "Croissant, 1k",
+        "author": "Greg Zaal, Dario Barresi",
+        "url": "https://polyhaven.com/a/croissant",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "models/dog.glb",
+      "sourceDir": "models",
+      "sourceKey": "dog.glb",
+      "sourceMeta": {
+        "title": "Dog_GermanShepard_01",
+        "author": "Microsoft Rocketbox avatar library (Microsoft Research and Rocketbox)",
+        "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/master/Assets/Animals/Dog_GermanShepard_01",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/master/LICENSE.md",
+        "changes": "FBX to GLB, colour map to WebP; MIT notice in cast/LICENSE-rocketbox.txt"
       }
     },
     {
@@ -1018,6 +3225,19 @@
       }
     },
     {
+      "relPath": "models/wheelchair.glb",
+      "sourceDir": "models",
+      "sourceKey": "wheelchair.glb",
+      "sourceMeta": {
+        "title": "Wheelchair",
+        "author": "Maxence Rouillet",
+        "url": "https://sketchfab.com/3d-models/wheelchair-54911b7d81a44991804c87c6fc58c4df",
+        "license": "Creative Commons Attribution",
+        "licenseUrl": "http://creativecommons.org/licenses/by/4.0/",
+        "changes": "slimmed"
+      }
+    },
+    {
       "relPath": "motion/ual1.glb",
       "sourceDir": "motion",
       "sourceKey": "ual1.glb",
@@ -1150,37 +3370,25 @@
       }
     },
     {
-      "relPath": "textures/asphalt_02/asphalt_02_arm_2k.jpg",
+      "relPath": "textures/asphalt_pit_lane/asphalt_pit_lane_diff_1k.jpg",
       "sourceDir": "textures",
-      "sourceKey": "asphalt_02",
+      "sourceKey": "asphalt_pit_lane",
       "sourceMeta": {
-        "title": "Asphalt 02, 2k",
-        "author": "Rob Tuytel",
-        "url": "https://polyhaven.com/a/asphalt_02",
+        "title": "Asphalt Pit Lane, 1k",
+        "author": "Dimitrios Savva",
+        "url": "https://polyhaven.com/a/asphalt_pit_lane",
         "license": "CC0 1.0",
         "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
       }
     },
     {
-      "relPath": "textures/asphalt_02/asphalt_02_diff_2k.jpg",
+      "relPath": "textures/asphalt_pit_lane/asphalt_pit_lane_nor_gl_1k.jpg",
       "sourceDir": "textures",
-      "sourceKey": "asphalt_02",
+      "sourceKey": "asphalt_pit_lane",
       "sourceMeta": {
-        "title": "Asphalt 02, 2k",
-        "author": "Rob Tuytel",
-        "url": "https://polyhaven.com/a/asphalt_02",
-        "license": "CC0 1.0",
-        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
-      }
-    },
-    {
-      "relPath": "textures/asphalt_02/asphalt_02_nor_gl_2k.jpg",
-      "sourceDir": "textures",
-      "sourceKey": "asphalt_02",
-      "sourceMeta": {
-        "title": "Asphalt 02, 2k",
-        "author": "Rob Tuytel",
-        "url": "https://polyhaven.com/a/asphalt_02",
+        "title": "Asphalt Pit Lane, 1k",
+        "author": "Dimitrios Savva",
+        "url": "https://polyhaven.com/a/asphalt_pit_lane",
         "license": "CC0 1.0",
         "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
       }
@@ -1577,6 +3785,42 @@
         "title": "Oak Veneer 01, 2k",
         "author": "Jenelle van Heerden",
         "url": "https://polyhaven.com/a/oak_veneer_01",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "textures/Plastic013A/Plastic013A_NormalGL.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "Plastic013A",
+      "sourceMeta": {
+        "title": "Plastic 013 A",
+        "author": "ambientCG",
+        "url": "https://ambientcg.com/a/Plastic013A",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "textures/plywood/plywood_diff_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "plywood",
+      "sourceMeta": {
+        "title": "Plywood, 1k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/plywood",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
+      }
+    },
+    {
+      "relPath": "textures/plywood/plywood_nor_gl_1k.jpg",
+      "sourceDir": "textures",
+      "sourceKey": "plywood",
+      "sourceMeta": {
+        "title": "Plywood, 1k",
+        "author": "Rob Tuytel",
+        "url": "https://polyhaven.com/a/plywood",
         "license": "CC0 1.0",
         "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/"
       }

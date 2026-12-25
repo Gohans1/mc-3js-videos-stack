@@ -330,6 +330,10 @@ describe("real-asset pack export & install round-trip", () => {
     expect(readFileSync(join(film, "assets/public/worlds/savanna/models/deer.glb"))).toEqual(readFileSync(DEMO_ROCKS));
     const ledger = JSON.parse(readFileSync(join(film, "assets/public/worlds/savanna/models/SOURCES.json"), "utf8"));
     expect(ledger["deer.glb"].title).toBe("World deer");
+
+    const again = exportPack("world", film, { packsDir, externalDir: join(root, "ext2") });
+    expect(again.exported.map((f) => f.relPath)).toEqual(["models/deer.glb"]);
+    expect(readFileSync(join(again.packsRoot, "world/models/deer.glb"))).toEqual(readFileSync(DEMO_ROCKS));
   });
 
   test("--part installs only what that part of a place loads, licence file and motion clip included", async () => {

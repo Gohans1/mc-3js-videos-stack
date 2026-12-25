@@ -57,7 +57,7 @@ Good first cameras for each area are in `views.json` beside this file, as `name:
 
 ## People
 
-`people.ts` lists the cast in `ROLES`: ground crew, check-in, security, police, customs, crew, agents, tower, medics, firefighters, thirteen passengers, two children, the thieving `handler` and the `hijacker`. Your own cast, in place of or beside the area's people:
+`people.ts` lists the cast in `ROLES`: ground crew, check-in, security, police, customs, crew, agents, tower, medics, firefighters, thirty passengers, two children, the thieving `handler` and the `hijacker`. Your own cast, in place of or beside the area's people:
 
 ```ts
 import { makePeople } from "film-worlds/airport/people";
