@@ -8,7 +8,7 @@ Review: two separate reviewers per category, three for blood-studio. Each seat l
 
 **Account limit, 2026-12-25:** every agent was cut off between 08:20 and 09:40; all were resumed by 09:57. It can happen again after about five hours of full load: resume the same threads after the reset.
 
-**Heavy work paused, 2026-12-25 10:05:** the owner is at the computer and reported bad lag. GPU captures, builds, tests and browsers are stopped in golden, gpu-core, blood-studio, blood-core, shader-skill, live-studio-spec, minecraft-removal and refs-engines; reading and writing continue. Resume heavy work a few workers at a time, priority Idle, when the owner agrees or the computer has had no keyboard or mouse input for 20 minutes.
+**Heavy work, 2026-12-25 13:20:** the owner reported bad lag at 10:05, so heavy work runs only while nobody uses the computer. Before every heavy command a worker runs `E:/mc-webgpu/scratch/owner/may-run.ps1` (exit 0 go, 1 owner present, 2 low memory). At most one worker on the GPU and one compiling, priority Idle. Running since 13:20: gpu-core (GPU) and blood-core (compiling). Pause again as soon as the owner is back, unless the owner says otherwise.
 
 **Heavy jobs waiting, in this order:** gpu-core (a few minutes: compare and time the fixed shader), shader-skill (rebuild, three scenes, speed, redraw), blind table test, golden (capture in short turns), blood-core (check, lint, tests, compare 97 cases), blood-studio (tests, 337 pictures, benchmark), minecraft-removal (tests), live-studio-spec (recordings, two replays of two hours). Benchmarks need a quiet computer.
 
