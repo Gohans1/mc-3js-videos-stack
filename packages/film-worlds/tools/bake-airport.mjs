@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
+import { cpus } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -8,9 +9,10 @@ import { unwrap } from "./unwrap-airport.mjs";
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
-  options: { size: { type: "string", default: "4096" }, samples: { type: "string", default: "256" }, day: { type: "boolean", default: false } },
+  options: { size: { type: "string", default: "4096" }, samples: { type: "string", default: "256" }, times: { type: "string", default: "day,sunset,night" } },
 });
-if (!positionals.length) throw new Error("usage: bun bake-airport.mjs <area>... [--size 4096] [--samples 256] [--day]");
+if (!positionals.length) throw new Error("usage: bun bake-airport.mjs <area>... [--size 4096] [--samples 256] [--times day,sunset,night]");
+const times = values.times.split(",");
 const film = process.cwd();
 const here = dirname(fileURLToPath(import.meta.url));
 const env = readFileSync(resolve(here, "../../../.env.local"), "utf8");
@@ -38,6 +40,12 @@ for (const area of positionals) {
   }
 }
 
+function readLayout(file) {
+  const bytes = readFileSync(file);
+  const end = 4 + bytes.readUInt32LE(0);
+  return { ...JSON.parse(bytes.toString("utf8", 4, end)), parts: bytes.subarray(end) };
+}
+
 function bake(area) {
   const scene = join(film, "renders", `bake_${area}.bin`);
   writeFileSync(scene, gunzipSync(readFileSync(`${scene}.gz`)));
@@ -50,12 +58,19 @@ function bake(area) {
   writeFileSync(corners, laid.corners);
   writeFileSync(`${corners}.owner`, laid.owner);
 
-  let mean = 1;
+  const layout = join(light, `${area}.uv`);
+  const parts = Buffer.concat(laid.parts.map((p) => Buffer.from(p.buffer, p.byteOffset, p.byteLength)));
+  const before = existsSync(layout) ? readLayout(layout) : undefined;
+  const same = before && before.parts.equals(parts) && JSON.stringify(before.meshes) === JSON.stringify(laid.records);
+  if (!same) {
+    if (!times.includes("day")) throw new Error("its fixed things changed since the daylight was baked: bake day first");
+    rmSync(layout, { force: true });
+    for (const state of setup.states) rmSync(join(light, `${area}${state.suffix}.exr`), { force: true });
+  }
+
+  let mean = before?.mean ?? 1;
   for (const [index, state] of setup.states.entries()) {
-    if (values.day && index > 0) {
-      rmSync(join(light, `${area}${state.suffix}.exr`), { force: true });
-      continue;
-    }
+    if (!times.includes(state.suffix.slice(1) || "day")) continue;
     const job = join(work, `${area}${state.suffix}.json`);
     const report = join(work, `${area}${state.suffix}.report.json`);
     writeFileSync(
@@ -72,7 +87,7 @@ function bake(area) {
         report,
       }),
     );
-    const text = run([blender, "-b", "--factory-startup", "-P", join(here, "bake-airport.py"), "--", job], 4 * 3600);
+    const text = run([blender, "-b", "-t", String(Math.max(1, Math.floor(cpus().length / 2))), "--factory-startup", "-P", join(here, "bake-airport.py"), "--", job], 4 * 3600);
     if (!existsSync(report)) throw new Error(text.slice(-3000));
     const r = JSON.parse(readFileSync(report, "utf8"));
     console.log(`${area}${state.suffix}: ${/baked in .*/.exec(text)?.[0]}, mean ${r.mean.toFixed(3)}, p95 ${r.p95.toFixed(3)}`);
@@ -82,6 +97,6 @@ function bake(area) {
   const header = new Uint8Array(Math.ceil((text.length + 4) / 4) * 4).fill(32);
   new DataView(header.buffer).setUint32(0, header.length - 4, true);
   header.set(text, 4);
-  writeFileSync(join(light, `${area}.uv`), Buffer.concat([header, ...laid.parts.map((p) => Buffer.from(p.buffer, p.byteOffset, p.byteLength))]));
+  writeFileSync(layout, Buffer.concat([header, parts]));
   for (const file of [scene, `${scene}.gz`, corners, `${corners}.owner`]) rmSync(file, { force: true });
 }

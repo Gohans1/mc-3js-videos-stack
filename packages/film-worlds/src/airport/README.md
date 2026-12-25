@@ -96,7 +96,7 @@ Fixed things carry baked light. After any change to them the old light is refuse
 bun ../../packages/film-worlds/tools/bake-airport.mjs security baggage --samples 512
 ```
 
-`--day` bakes daylight only. People, bags and everything made with `stage.piece` or `stage.add` are lit by probes and need no new bake when they move, though their soft shadow on the floor stays in the light where they stood when it was baked.
+`--times day` bakes daylight only; `--times sunset,night` adds the others later, as long as no fixed thing has changed. Blender gets half the processor threads. People, bags and everything made with `stage.piece` or `stage.add` are lit by probes and need no new bake when they move, though their soft shadow on the floor stays in the light where they stood when it was baked.
 
 ## Rights
 

@@ -1244,7 +1244,9 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 
 ## `tools/bake-airport.mjs`
 
-- Bakes the light of airport areas (Blender Cycles on the GPU). Run inside a film that has the airport pack installed: bun ../../packages/film-worlds/tools/bake-airport.mjs security baggage [--size 4096] [--samples 256] [--day] --day bakes daylight only, for a quick look, and removes the sunset and night bakes it makes out of date.
+- Bakes the light of airport areas (Blender Cycles on the GPU). Run inside a film that has the airport pack installed: bun ../../packages/film-worlds/tools/bake-airport.mjs security baggage [--size 4096] [--samples 256] [--times day,sunset,night]
+- **times** One run can bake one time of day, so that long work can be cut into short pieces. When a fixed thing has changed, all older maps of the area go and daylight has to come first: it holds the layout the others share.
+- Blender gets half the processor threads, to leave the machine usable.
 - **run** Limits are generous: on a shared machine a job may be paused for a while.
 - The page only measures geometry, so it runs without the graphics card and its queue.
 
