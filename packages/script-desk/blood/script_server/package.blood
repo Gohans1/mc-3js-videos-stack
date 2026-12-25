@@ -1,0 +1,13 @@
+/// Script Desk's server: the page, its JSON routes and the rule for who may ask.
+Package {
+    name: "script_server"
+    /// The tests open real SQLite files.
+    ffi: Ffi { symbols: [] }
+    deps: [
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] },
+        Dep { name: "js", source: .Path { path: "../../../../blood/lib/js" } },
+        Dep { name: "repo", source: .Path { path: "../../../../blood/lib/repo" } },
+        Dep { name: "script_store", source: .Path { path: "../script_store" }, allow_ffi: true },
+        Dep { name: "sqlite", source: .Path { path: "../../../../blood/lib/sqlite" }, allow_ffi: true },
+    ]
+}

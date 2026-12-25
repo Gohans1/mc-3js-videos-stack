@@ -1,0 +1,15 @@
+/// For a shortcut or a logon task. What the server would print goes to
+/// `packages/script-desk/.data/server.log`.
+namespace script_hidden
+
+pub fn main() -> u8 needs { std.sys.Host } {
+    let words = std.os.args()
+    let dir = script_server.data_dir(repo.root() ?? ".")
+    std.sys.Fs.make_dir_all(dir) ?? ()
+    let log = js.path.join(dir, "server.log")
+    provide { sqlite.Engine, std.os.Libc, std.tasks.PoolTasks } {
+        try { script_server.serve(log, words.get_cloned(0))?; 0 } catch {
+            script_server.Stop { message } => { script_server.say(log, message); 1 },
+        }
+    }
+}

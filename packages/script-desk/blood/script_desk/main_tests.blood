@@ -1,0 +1,36 @@
+namespace script_desk
+
+priv fn failure(got: Result<str, args.Halt>) -> str { if got is .Err(h) { h.err.clone() } else { "" } }
+
+priv fn no_input(_file: str) -> str fails { args.Halt } { fail wrong("no input") }
+
+test "an agent lists, reads, drafts, proposes and exports" {
+    provide { std.sys.Host, sqlite.Engine } {
+        let s = script_store.open(":memory:")?
+        defer s.close()
+        assert run(s, ["list"], no_input)? == "[]\n"
+        let script = std.json.Value.parse(s.create(script_store.NewScript { title: "Demo", text: "Một\n\nHai" })?)?
+        let id = js.json.str(script, "id") ?? ""
+        let beat = js.json.str(js.json.get(script, "beats").at(0)?, "id") ?? ""
+        assert run(s, ["read", id.clone()], no_input)?.starts_with("{\n  \"id\": \"$id\",\n  \"title\": \"Demo\",\n")
+        assert run(s, ["export", id.clone()], no_input)? == "Một\n\nHai\n"
+
+        let draft = "{\"type\":\"edit\",\"name\":\"Bản 2\",\"segments\":[{\"beatId\":\"$beat\",\"text\":\"Một mới\"}]}"
+        assert run(s, ["draft", id.clone(), "-"], { _ => draft.clone() })?.contains("\"$beat\": \"Một mới\"")
+        let proposal = "{\"beatId\":\"$beat\",\"baseText\":\"Một\",\"text\":\"Một khác\",\"reason\":\"Ngắn\"}"
+        assert run(s, ["propose", id.clone(), "-"], { _ => proposal.clone() })?.contains("\"status\": \"pending\"")
+        assert failure(try run(s, ["draft", id.clone(), "-"], { _ => draft.clone() })) == "Tên bản nháp này đã được dùng.\n"
+        assert failure(try run(s, ["draft", id.clone(), "-"], { _ => "{}" })) == "Missing, empty, too long or wrong: name. See --help.\n"
+    }
+}
+
+test "a wrong command says what is missing" {
+    provide { std.sys.Host, sqlite.Engine } {
+        let s = script_store.open(":memory:")?
+        defer s.close()
+        assert failure(try run(s, ["read"], no_input)) == "Missing script ID. See --help.\n"
+        assert failure(try run(s, ["rename", "x"], no_input)) == "Unknown command. See --help.\n"
+        assert failure(try run(s, ["draft", "x"], no_input)) == "Provide a JSON file or - for stdin.\n"
+        assert failure(try run(s, ["read", "x"], no_input)) == "Không tìm thấy kịch bản.\n"
+    }
+}

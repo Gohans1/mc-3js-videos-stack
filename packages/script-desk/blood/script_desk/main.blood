@@ -1,0 +1,87 @@
+/// `mc script-desk`: without a word it serves the page, with one it reads or changes scripts.
+namespace script_desk
+
+const HELP: str = """
+    bun run script-desk [command]
+
+      (no command)                 Serve the editor on http://127.0.0.1:4360/ (SCRIPT_DESK_PORT)
+      list                         List scripts as JSON
+      read <script-id>             Read the current beats, drafts, notes, proposals and snapshots as JSON
+      draft <script-id> <json|->   Add a draft from a JSON file or stdin
+      propose <script-id> <json|->  Submit an edit for review
+      export <script-id>           Print the current spoken text for TTS
+
+    Draft JSON: { "name": "Bản 2", "segments": [{ "beatId": "...", "text": "..." }] }
+    Proposal JSON: { "beatId": "...", "baseText": "...", "text": "...", "reason": "..." }
+    Use the exact beat ID and current text returned by read.
+    Beat highlights use start/end text offsets and green (approved), yellow (unsure), or red (not approved or unchecked).
+    Use beats[].originalText to compare with the original or earliest saved wording.
+    Use Script Desk in the browser to delete a script or one of its items.
+    Set SCRIPT_DESK_DB to use a different SQLite file.
+
+    """
+
+priv fn wrong(message: str) -> args.Halt { args.Halt { code: 1, err: "$message\n" } }
+
+priv fn pretty(json: str) -> str fails { std.json.Bad } { "${js.stringify(std.json.Value.parse(json)?, 2)?}\n" }
+
+priv fn change_from(command: str, text: str) -> script_store.Change fails { args.Halt } {
+    let body = try { std.json.Value.parse(text)? } catch { std.json.Bad { at, .. } => fail wrong("Not valid JSON at byte $at.") }
+    try { script_store.read_as(command, body)? } catch {
+        script_store.Invalid { field } => fail wrong("Missing, empty, too long or wrong: $field. See --help."),
+    }
+}
+
+/// The answer of one command. `read_input` gives the text of a file, or of stdin for `-`.
+priv fn run(store: script_store.Store, words: Vec<str>, read_input: (str) -> str fails { args.Halt }) -> str
+    needs { sqlite.Engine, std.sys.Clock, std.sys.Random } fails { args.Halt }
+{
+    let command = words[0].clone()
+    let id = words.get_cloned(1) ?? ""
+    let file = words.get_cloned(2) ?? ""
+    try {
+        if command == "list" { return pretty(store.list()?)? }
+        if id.is_empty() { fail wrong("Missing script ID. See --help.") }
+        if command == "read" { return pretty(store.get(id)?)? }
+        if command == "export" { return "${store.spoken(id)?}\n" }
+        if command != "draft" && command != "propose" { fail wrong("Unknown command. See --help.") }
+        if file.is_empty() { fail wrong("Provide a JSON file or - for stdin.") }
+        pretty(store.change(id, change_from(command, read_input(file)?)?, .None)?)?
+    } catch {
+        script_store.Refused { message, .. } => fail wrong(message),
+        std.json.Bad { at, .. } => fail wrong("The script is not readable at byte $at."),
+        args.Halt { code, out, err } => fail args.Halt { code, out, err },
+    }
+}
+
+priv fn input(file: str) -> str needs { std.sys.Fs, std.os.Libc } fails { args.Halt } {
+    let bytes = std.bytes.Bytes.new()
+    try {
+        if file == "-" { std.os.read_stdin(mut bytes)? } else { std.sys.Fs.read_into(file, mut bytes)? }
+    } catch {
+        std.os.Errno { code } => fail wrong("Cannot read stdin ($code)."),
+        std.sys.IoError { kind, path } => fail wrong("Cannot read $path: $kind"),
+    }
+    let text = std.bytes.to_str(bytes) ?? ""
+    if text.starts_with("\u{feff}") { text["\u{feff}".len()..].clone() } else { text }
+}
+
+pub fn main() -> u8 needs { std.sys.Host } {
+    let words = std.os.args()
+    try {
+        if words.get_cloned(0) == .Some("--help") { std.sys.Stdio.write_out(HELP)?; return 0 }
+        provide { sqlite.Engine, std.os.Libc, std.tasks.PoolTasks } {
+            if words.is_empty() { script_server.serve("", .None)?; return 0 }
+            let store = script_store.open(script_server.database(repo.root()?))?
+            defer store.close()
+            std.sys.Stdio.write_out(run(store, words, { file => input(file)? })?)?
+        }
+        0
+    } catch {
+        args.Halt { code, out, err } => args.halted(code, out, err),
+        script_server.Stop { message } => args.halted(1, "", "$message\n"),
+        script_store.Refused { message, .. } => args.halted(1, "", "$message\n"),
+        repo.Missing { tried } => args.halted(1, "", "${repo.Missing { tried: tried.clone() }.text()}\n"),
+        std.sys.IoError { kind, path } => args.io_failed(kind, path),
+    }
+}

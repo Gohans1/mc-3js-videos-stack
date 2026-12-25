@@ -1,0 +1,59 @@
+namespace script_server
+
+/// One file of the built page. Its bytes change only with a build, so they are read and packed
+/// once, when the server starts.
+pub struct PageFile {
+    kind: str
+    tag: str
+    raw: Vec<u8>
+    packed: Vec<u8>
+}
+
+priv fn kind_of(name: str) -> Option<str> {
+    if name.ends_with(".html") { return .Some("text/html;charset=utf-8") }
+    if name.ends_with(".css") { return .Some("text/css;charset=utf-8") }
+    if name.ends_with(".js") { return .Some("text/javascript;charset=utf-8") }
+    if name.ends_with(".wasm") { return .Some("application/wasm") }
+    .None
+}
+
+/// The files of `dir` by request path: `/` is `index.html`, the rest stand under `/assets/`.
+pub fn page_files(dir: str) -> Map<str, PageFile> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let out: Map<str, PageFile> = Map.new()
+    for entry in std.sys.Fs.list(dir)? {
+        let .Some(kind) = kind_of(entry.name) else { continue }
+        let raw = std.sys.Fs.read(js.path.join(dir, entry.name))?
+        let tag = ""
+        std.enc.push_hex(mut tag, std.crypto.sha256(raw), 8)
+        let path = if entry.name == "index.html" { "/" } else { "/assets/${entry.name}" }
+        let packed = std.compress.gzip.compress_level(raw, 6)
+        out.insert(path, PageFile { kind, tag: "\"$tag\"", raw, packed })
+    }
+    out
+}
+
+/// `known` and `accepts` are the request's `If-None-Match` and `Accept-Encoding`.
+priv fn PageFile.respond(f: PageFile, known: str, accepts: str) -> http.Response {
+    let response = if known == f.tag {
+        http.Response.empty(304)
+    } else if accepts.contains("gzip") {
+        http.Response.bytes(200, f.packed.clone()).with_content_type(f.kind).with_header("content-encoding", "gzip")
+    } else {
+        http.Response.bytes(200, f.raw.clone()).with_content_type(f.kind)
+    }
+    response.with_header("etag", f.tag).with_header("cache-control", "no-cache").with_header("vary", "accept-encoding")
+}
+
+test "the page is served at / and its files under /assets/" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/page")?
+        for name in ["index.html", "page.js", "page.wasm", "notes.txt"] { std.sys.write_text("/page/$name", "x".repeat(200))? }
+        let files = page_files("/page")?
+        assert files.len() == 3
+        assert files.get_view("/assets/page.wasm").is_some() && files.get_view("/assets/notes.txt").is_none()
+        let .Some(page) = files.get_cloned("/") else { assert false; return }
+        assert page.respond("", "").status == 200
+        assert page.respond(page.tag, "gzip").status == 304
+        assert page.respond("", "gzip, br").header("content-encoding") == .Some("gzip")
+    }
+}

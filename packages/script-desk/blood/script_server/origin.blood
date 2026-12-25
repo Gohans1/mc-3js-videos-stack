@@ -1,0 +1,70 @@
+/// Who may ask: this computer, and the phone through `tailscale serve`.
+namespace script_server
+
+/// The tailnet address as browsers write it in `Origin`, from `SCRIPT_DESK_TAILNET_ORIGIN`. `None`
+/// when it is not `https://<name>.ts.net` alone.
+pub fn tailnet_origin(given: str) -> Option<str> {
+    let text = std.text.lower(given)
+    let whole = if text.ends_with("/") { text[..text.len() - 1].clone() } else { text }
+    if !whole.starts_with("https://") { return .None }
+    let host = whole["https://".len()..].clone()
+    let name = host[..host.find(":") ?? host.len()].clone()
+    for i in 0..name.len() {
+        let c = name.byte(i)
+        if !((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '.') { return .None }
+    }
+    if !name.ends_with(".ts.net") || name.len() == ".ts.net".len() { return .None }
+    if host.len() == name.len() { return .Some(whole) }
+    let port = std.num.parse_u64(host[name.len() + 1..]) ?? 0
+    if port == 0 || port > 65535 { return .None }
+    .Some(if port == 443 { "https://$name" } else { "https://$name:$port" })
+}
+
+/// Whether a request with these `Host` and `Origin` is answered. A page that made its own name
+/// point here has a foreign host, and a page of another site a foreign origin.
+pub fn is_allowed(host: str, origin: Option<str>, tailnet: Option<str>) -> bool {
+    let asked = std.text.lower(host)
+    let from_tailnet = tailnet.is_some() && origin == tailnet
+    if is_local(asked) { return origin.is_none() || origin == .Some("http://$asked") || from_tailnet }
+    if tailnet != .Some("https://$asked") { return false }
+    origin.is_none() || from_tailnet
+}
+
+priv fn is_local(host: str) -> bool {
+    for name in ["127.0.0.1", "localhost", "[::1]"] {
+        if host == name { return true }
+        if host.starts_with("$name:") && (std.num.parse_u64(host[name.len() + 1..]) ?? 65536) < 65536 { return true }
+    }
+    false
+}
+
+test "allows Tailscale Serve proxy requests with localhost Host and ts.net Origin" {
+    let tailnet = tailnet_origin("https://my-box.tail1234.ts.net")
+    assert is_allowed("127.0.0.1:4360", .Some("https://my-box.tail1234.ts.net"), tailnet)
+    assert is_allowed("127.0.0.1:4360", .Some("http://127.0.0.1:4360"), tailnet)
+    assert is_allowed("127.0.0.1:4360", .None, tailnet)
+    assert !is_allowed("127.0.0.1:4360", .Some("https://evil.example.com"), tailnet)
+    assert !is_allowed("127.0.0.1:4360", .Some("https://my-box.tail1234.ts.net"), .None)
+}
+
+test "a foreign host, port or name is refused" {
+    let tailnet = tailnet_origin("https://my-box.tail1234.ts.net/")
+    assert is_allowed("My-Box.tail1234.ts.net", .None, tailnet)
+    assert is_allowed("my-box.tail1234.ts.net", .Some("https://my-box.tail1234.ts.net"), tailnet)
+    assert !is_allowed("my-box.tail1234.ts.net", .Some("http://127.0.0.1:4360"), tailnet)
+    assert !is_allowed("my-box.tail1234.ts.net", .None, .None)
+    assert !is_allowed("evil.example.com", .None, tailnet)
+    assert !is_allowed("127.0.0.1.evil.example.com", .None, tailnet)
+    assert !is_allowed("localhost:4360", .Some("http://localhost:9999"), tailnet)
+    assert is_allowed("[::1]:4360", .Some("http://[::1]:4360"), tailnet)
+    assert !is_allowed("", .None, tailnet)
+}
+
+test "the tailnet address is an HTTPS name of a tailnet and nothing more" {
+    assert tailnet_origin("https://Box.ts.net:8443") == .Some("https://box.ts.net:8443")
+    assert tailnet_origin("https://box.ts.net:443/") == .Some("https://box.ts.net")
+    for bad in [
+        "", "http://box.ts.net", "https://box.ts.net/desk", "https://box.example.com", "https://.ts.net",
+        "https://user@box.ts.net", "https://box.ts.net:x", "https://box.ts.net?x",
+    ] { assert tailnet_origin(bad).is_none() }
+}

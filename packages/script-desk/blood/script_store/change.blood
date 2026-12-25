@@ -99,17 +99,21 @@ priv fn list_of(v: std.json.Value, key: str) -> Vec<std.json.Value> fails { Inva
 
 pub fn read_new(v: std.json.Value) -> NewScript fails { Invalid } { NewScript { title: name_of(v, "title")?, text: text_of(v, "text")? } }
 
-pub fn read_change(v: std.json.Value) -> Change fails { Invalid } {
-    match member(v, "type")? {
+pub fn read_change(v: std.json.Value) -> Change fails { Invalid } { read_as(member(v, "type")?, v)? }
+
+/// A change of type `kind`, whatever type `v` names itself.
+pub fn read_as(kind: str, v: std.json.Value) -> Change fails { Invalid } {
+    match kind {
         "add" => .Add { text: text_of(v, "text")?, marks: marks_of(v)? }
         "edit" => .Edit { beat: id_of(v, "beatId")?, text: text_of(v, "text")?, marks: marks_of(v)? }
         "highlight" => .Highlight { beat: id_of(v, "beatId")?, mark: mark_of(v)? }
         "clearHighlights" => .ClearHighlights(id_of(v, "beatId")?)
         "draft" => {
+            let name = name_of(v, "name")?
             let segments: Vec<Segment> = []
             for item in list_of(v, "segments")? { segments.push(Segment { beat: id_of(item, "beatId")?, text: text_of(item, "text")? }) }
             if segments.is_empty() { fail Invalid { field: "segments" } }
-            .Draft { name: name_of(v, "name")?, segments }
+            .Draft { name, segments }
         }
         "use" => .Use { beat: id_of(v, "beatId")?, draft: id_of(v, "draftId")? }
         "note" => {

@@ -1,0 +1,114 @@
+namespace script_server
+
+const DEFAULT_PORT: u64 = 4360
+/// The longest texts a change may hold, with room for their JSON.
+const LONGEST_BODY: u64 = 2_097_152
+
+pub struct Stop { pub message: str }
+
+priv fn stop(message: str) -> Stop { Stop { message: message.clone() } }
+
+priv struct Desk {
+    store: script_store.Store
+    files: Map<str, PageFile>
+    tailnet: Option<str>
+    log: str
+}
+
+pub fn data_dir(root: str) -> str { js.path.join(root, "packages/script-desk/.data") }
+
+/// The file the scripts are in.
+pub fn database(root: str) -> str needs { std.sys.Env } {
+    let given = std.sys.Env.var("SCRIPT_DESK_DB") ?? ""
+    if given.is_empty() { js.path.join(data_dir(root), "scripts.sqlite") } else { given }
+}
+
+/// Prints a line, or adds it to `log` in a program without a console.
+pub fn say(log: str, line: str) needs { std.sys.Fs, std.sys.Stdio } {
+    if log.is_empty() { std.sys.Stdio.eprintln(line); return }
+    let before = std.sys.Fs.read_text(log) ?? ""
+    std.sys.write_text(log, "$before$line\n") ?? ()
+}
+
+priv layer Routes(desk: std.sync.Shared<std.sync.Mutex<Desk>>): http.Exchange
+    needs { sqlite.Engine, std.sys.Clock, std.sys.Random, std.sys.Fs, std.sys.Stdio }
+{
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        b.add(.Get, "/*path", 0)?
+        b.add_with_plan(.Post, "/*path", 1, http.BodyPlan.Buffer { max_bytes: .Some(LONGEST_BODY) })?
+    }
+
+    /// Refuses a stranger before the body is read.
+    fn check_head(_meta: http.RequestMeta, req: http.Request) -> http.ExchangeHeadVerdict {
+        let allowed = std.sync.Shared.with_mutex(desk, { mut d => is_allowed(req.header("host") ?? "", req.header("origin"), d.tailnet) })
+        if allowed { http.ExchangeHeadVerdict.Proceed } else { http.ExchangeHeadVerdict.Reply(http.Response.text(403, "Forbidden")) }
+    }
+
+    fn handle(_meta: http.RequestMeta, mut req: http.Request, _body: http.CompletedBody) -> http.Outcome {
+        let path = std.bytes.to_str(req.path()) ?? ""
+        let method = match req.method() { .Get => "GET", .Post => "POST", _ => "" }
+        let response = std.sync.Shared.with_mutex(desk, { mut d =>
+            if path.starts_with("/api/") {
+                let body = std.bytes.to_str(req.body_bytes()) ?? ""
+                let got = answer(d.store, Ask { method, path, content_type: req.header("content-type") ?? "", body })
+                if !got.trouble.is_empty() { say(d.log, got.trouble) }
+                http.Response.text(got.status, got.json).with_content_type("application/json;charset=utf-8")
+            } else if method != "GET" {
+                http.Response.empty(405)
+            } else if d.files.get_view(path) is .Some(file) {
+                file.respond(req.header("if-none-match") ?? "", req.header("accept-encoding") ?? "")
+            } else { http.Response.empty(404) }
+        })
+        http.Outcome.Reply(response)
+    }
+}
+
+/// Serves until Ctrl-C. `log` is the file that gets what a console would show; empty prints it.
+/// `origin` replaces `SCRIPT_DESK_TAILNET_ORIGIN`.
+pub fn serve(log: str, origin: Option<str>)
+    needs { std.sys.Host, std.os.Libc, std.tasks.Tasks, sqlite.Engine } fails { Stop }
+{
+    let root = try { repo.root()? } catch { repo.Missing { tried } => fail Stop { message: repo.Missing { tried }.text() } }
+    let asked = origin.clone() ?? std.sys.Env.var("SCRIPT_DESK_TAILNET_ORIGIN") ?? ""
+    let tailnet = tailnet_origin(asked)
+    if !asked.is_empty() && tailnet.is_none() { fail stop("SCRIPT_DESK_TAILNET_ORIGIN must be an HTTPS Tailscale origin.") }
+    let wanted = std.sys.Env.var("SCRIPT_DESK_PORT") ?? ""
+    let port = if wanted.is_empty() { DEFAULT_PORT } else { std.num.parse_u64(wanted) ?? 65536 }
+    if port > 65535 { fail stop("SCRIPT_DESK_PORT must be a port number, not $wanted.") }
+    let files = try { page_files(js.path.join(root, "dist/pages/script_page"))? } catch {
+        std.sys.IoError { kind, path } => fail stop("cannot read $path: $kind; run: mc blood build script_page"),
+    }
+    let store = try { script_store.open(database(root))? } catch { script_store.Refused { message, .. } => fail Stop { message } }
+    defer store.close()
+    let desk = std.sync.Shared.new_mutex<Desk>(Desk { store, files, tailnet, log: log.clone() })
+    defer std.sync.Shared.release_mutex(move desk)
+    listen(port.to_u16(), log, desk)?
+}
+
+priv fn listen(port: u16, log: str, desk: std.sync.Shared<std.sync.Mutex<Desk>>)
+    needs { std.sys.Host, std.os.Libc, std.tasks.Tasks, sqlite.Engine } fails { Stop }
+{
+    let (listener, handle) = try {
+        http.BoundServer.bind(http.ServerConfig { port, config: http.Config { max_body: LONGEST_BODY } })?
+    } catch {
+        std.sys.IoError { kind, .. } => fail stop("cannot listen on 127.0.0.1:$port: $kind"),
+    }
+    defer http.ServerHandle.release(move handle)
+    let signals = try { std.sys.Signals.open([std.sys.Signal.Int, std.sys.Signal.Term])? } catch {
+        std.sys.IoError { kind, .. } => {
+            http.BoundServer.close(move listener)
+            fail stop("cannot watch for Ctrl-C: $kind")
+        },
+    }
+    defer { std.sys.Signals.close(move signals) ?? () }
+    let line = "Script Desk · http://127.0.0.1:${listener.port()}/"
+    if log.is_empty() { std.sys.Stdio.println(line) } else { say(log, line) }
+    try {
+        provide { Routes(desk), http.SseHub.Memory(http.SseHubConfig {}), http.Ticker.None, http.WorkerLane.None, http.PipeLane.None } {
+            listener.run_on_signals(signals)?
+        }
+    } catch {
+        std.sys.IoError { kind, .. } => fail stop("server stopped: $kind"),
+        conflict => fail stop("$conflict"),
+    }
+}

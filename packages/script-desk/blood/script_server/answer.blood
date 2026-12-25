@@ -1,0 +1,90 @@
+/// The JSON routes, apart from any connection.
+namespace script_server
+
+pub struct Ask {
+    method: str
+    path: str
+    content_type: str = ""
+    body: str = ""
+}
+
+@derive(std.Eq, std.Show)
+pub struct Answer {
+    status: u16
+    json: str
+    /// What only the log says about a failure.
+    trouble: str = ""
+}
+
+@derive(std.Json)
+priv struct Problem { error: str }
+
+/// Why a request got no answer.
+priv struct No {
+    status: u16
+    message: str
+    trouble: str = ""
+}
+
+const NO_PATH: str = "Không tìm thấy đường dẫn."
+const MALFORMED: str = "Nội dung trống, quá dài hoặc sai định dạng."
+
+priv fn no(status: u16, message: str) -> No { No { status, message: message.clone() } }
+
+/// The id and the action of `/api/scripts`, `/api/scripts/<id>` or `/api/scripts/<id>/<action>`,
+/// empty where the path has none; `None` for any other path.
+priv fn parts_of(path: str) -> Option<(str, str)> {
+    if path == "/api/scripts" { return .Some(("", "")) }
+    if !path.starts_with("/api/scripts/") { return .None }
+    let rest = path["/api/scripts/".len()..].split("/")
+    let id = rest[0].clone()
+    if id.is_empty() || rest.len() > 2 { return .None }
+    for i in 0..id.len() {
+        let c = id.byte(i)
+        if !((c >= 'a' && c <= 'f') || (c >= '0' && c <= '9') || c == '-') { return .None }
+    }
+    if rest.len() == 1 { return .Some((id, "")) }
+    if rest[1] != "change" && rest[1] != "restore" && rest[1] != "delete" { return .None }
+    .Some((id, rest[1].clone()))
+}
+
+priv fn route(store: script_store.Store, ask: Ask) -> (u16, str)
+    needs { sqlite.Engine, std.sys.Clock, std.sys.Random } fails { No, script_store.Refused, script_store.Invalid, std.json.Bad }
+{
+    let found = parts_of(ask.path)
+    if ask.method == "GET" {
+        let .Some((id, action)) = found else { fail no(404, NO_PATH) }
+        if !action.is_empty() { fail no(404, NO_PATH) }
+        return (200, if id.is_empty() { store.list()? } else { store.get(id)? })
+    }
+    if ask.method != "POST" { fail no(404, NO_PATH) }
+    if ask.content_type.split(";")[0] != "application/json" { fail no(415, "Cần gửi JSON.") }
+    let .Some((id, action)) = found else { fail no(404, NO_PATH) }
+    if !id.is_empty() && action.is_empty() { fail no(404, NO_PATH) }
+    let body = std.json.Value.parse(ask.body)?
+    match action {
+        "" => (201, store.create(script_store.read_new(body)?)?)
+        "change" => {
+            let revision = script_store.count_of(body, "revision")?
+            let .Some(change) = body.get_view("change") else { fail script_store.Invalid { field: "change" } }
+            (200, store.change(id, script_store.read_change(change)?, .Some(revision))?)
+        }
+        "restore" => (201, store.restore(id, script_store.id_of(body, "snapshotId")?)?)
+        _ => (200, store.remove(id, script_store.count_of(body, "revision")?)?)
+    }
+}
+
+pub fn answer(store: script_store.Store, ask: Ask) -> Answer needs { sqlite.Engine, std.sys.Clock, std.sys.Random } {
+    let failed = try {
+        let (status, json) = route(store, ask)?
+        return Answer { status, json }
+    } catch {
+        No { status, message, trouble } => No { status, message, trouble },
+        script_store.Refused { status, message } => {
+            if status == 500 { No { status, message: "Không lưu được dữ liệu.", trouble: message } } else { no(status, message) }
+        },
+        script_store.Invalid { .. } => no(400, MALFORMED),
+        std.json.Bad { .. } => no(400, MALFORMED),
+    }
+    Answer { status: failed.status, json: std.json.encode(Problem { error: failed.message.clone() }), trouble: failed.trouble.clone() }
+}

@@ -1,0 +1,50 @@
+namespace script_server
+
+priv fn post(path: str, body: str) -> Ask {
+    Ask { method: "POST", path: path.clone(), content_type: "application/json; charset=utf-8", body: body.clone() }
+}
+
+priv fn get(path: str) -> Ask { Ask { method: "GET", path: path.clone() } }
+
+priv fn error(status: u16, text: str) -> Answer { Answer { status, json: "{\"error\":\"$text\"}" } }
+
+test "a script goes through every route" {
+    provide { std.sys.Host, sqlite.Engine } {
+        let s = script_store.open(":memory:")?
+        defer s.close()
+        assert answer(s, get("/api/scripts")) == Answer { status: 200, json: "[]" }
+        let made = answer(s, post("/api/scripts", "{\"title\":\" Demo \",\"text\":\"Một\\n\\nHai\"}"))
+        assert made.status == 201
+        let script = std.json.Value.parse(made.json)?
+        let id = js.json.str(script, "id") ?? ""
+        assert js.json.str(script, "title") == .Some("Demo")
+        assert answer(s, get("/api/scripts/$id")) == Answer { status: 200, json: made.json.clone() }
+
+        let saved = answer(s, post("/api/scripts/$id/change", "{\"revision\":0,\"change\":{\"type\":\"snapshot\",\"name\":\"A\"}}"))
+        assert saved.status == 200
+        let snapshot = js.json.str(js.json.get(std.json.Value.parse(saved.json)?, "snapshots").at(0)?, "id") ?? ""
+        assert answer(s, post("/api/scripts/$id/change", "{\"revision\":0,\"change\":{\"type\":\"snapshot\",\"name\":\"B\"}}"))
+            == error(409, "Kịch bản vừa thay đổi. Tải lại trước khi lưu.")
+        assert answer(s, post("/api/scripts/$id/restore", "{\"snapshotId\":\"$snapshot\"}")).status == 201
+        let left = answer(s, post("/api/scripts/$id/delete", "{\"revision\":1}"))
+        assert left.status == 200 && left.json.contains("Demo · A") && !left.json.contains(id)
+        assert answer(s, get("/api/scripts/$id")) == error(404, "Không tìm thấy kịch bản.")
+    }
+}
+
+test "wrong requests get their status and words" {
+    provide { std.sys.Host, sqlite.Engine } {
+        let s = script_store.open(":memory:")?
+        defer s.close()
+        let malformed = error(400, MALFORMED)
+        assert answer(s, post("/api/scripts", "{\"title\":\"\",\"text\":\"a\"}")) == malformed
+        assert answer(s, post("/api/scripts", "not json")) == malformed
+        assert answer(s, post("/api/scripts/ab/change", "{\"revision\":-1,\"change\":{}}")) == malformed
+        assert answer(s, Ask { method: "POST", path: "/api/scripts", body: "{}" }) == error(415, "Cần gửi JSON.")
+        for path in ["/api/", "/api/scripts/", "/api/scripts/XYZ", "/api/scripts/ab/rename", "/api/scripts/ab/change/x", "/api/scripts/ab/change"] {
+            assert answer(s, get(path)) == error(404, NO_PATH)
+        }
+        assert answer(s, post("/api/scripts/ab", "{}")) == error(404, NO_PATH)
+        assert answer(s, Ask { method: "PUT", path: "/api/scripts" }) == error(404, NO_PATH)
+    }
+}
