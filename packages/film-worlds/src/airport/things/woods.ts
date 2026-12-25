@@ -1,5 +1,6 @@
 import { buildImpostorForest, type ImpostorSubject } from "film-stage/forest";
 import { createGrassField, createProceduralTree } from "film-stage/grass";
+import { addMaterialHook } from "film-stage/material-hooks";
 import { mulberry32 } from "film-stage/random";
 import * as THREE from "three";
 
@@ -48,8 +49,18 @@ export async function plant(stage: Stage, renderer: THREE.WebGLRenderer, spots: 
   stage.tick(forest.update);
 }
 
-export function lawn(stage: Stage, options: NonNullable<Parameters<typeof createGrassField>[0]>) {
-  const field = createGrassField(options);
+export function lawn(stage: Stage, options: NonNullable<Parameters<typeof createGrassField>[0]>, blend = false) {
+  const { center = [0, 0], farRadius = 36, maskAt = () => 1 } = options;
+  const fade = (x: number, z: number) => 1 - THREE.MathUtils.smoothstep(Math.hypot(x - center[0], z - center[1]), farRadius * 0.3, farRadius);
+  const field = createGrassField(blend ? { ...options, maskAt: (x, z) => maskAt(x, z) * fade(x, z) } : options);
+  if (blend) addMaterialHook(field.material, {
+    id: "airport-lawn",
+    key: "airport-lawn",
+    uniforms: {},
+    onBeforeCompile(shader) {
+      shader.fragmentShader = shader.fragmentShader.replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\nnormal = normalize(mix(normal, viewMatrix[1].xyz, 0.85));");
+    },
+  });
   field.group.traverse((o) => (o.userData.noBake = true));
   stage.add(field.group);
   stage.tick((t) => field.update(t));

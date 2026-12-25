@@ -143,7 +143,7 @@ function mast(k: Kit) {
   }
   k.box("concrete#99958a", 0.9, 0.2, 0.9, 0, -0.08, 0, { bevel: 0.02 });
   for (const [x, l] of [[-0.4, 2.2], [0.45, 1.6]] as const) k.pipe("paint#dcdcd6", [[0, h - 1, 0], [x, h - 1, 0], [x, h - 1 + l, 0]], 0.014, { bend: 0.05, sides: 8 });
-  k.lathe("glow5#ff2a1c", [[0, 0.14], [0.05, 0.12], [0.06, 0]], 0, h, 0, { sides: 16 });
+  k.lathe("glow5#ff2a1c", [[0.06, 0], [0.05, 0.12], [0, 0.14]], 0, h, 0, { sides: 16 });
 }
 
 function fence(k: Kit) {

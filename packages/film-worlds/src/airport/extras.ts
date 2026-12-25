@@ -1,3 +1,4 @@
+import { setFace } from "real-actor/face";
 import type { HandSide } from "real-actor/ik";
 import * as THREE from "three";
 
@@ -175,20 +176,73 @@ const handsUp = (b: Puppet) => {
   for (const [side, s] of [["Left", 1], ["Right", -1]] as const) b.hands[side].to(b.at(s * 0.2, 1.93, 0.08), new THREE.Vector3(0, 1, 0).addScaledVector(b.left, -s * 0.25), b.ahead.clone(), 1, b.at(s * 0.62, 1.55, 0.05));
 };
 
+type Mood = "ahead" | "phone" | "window" | "asleep" | "chat" | "screen";
+const MOODS: readonly Mood[] = ["screen", "phone", "ahead", "window", "asleep", "chat", "phone", "screen", "ahead"];
+let kept: Promise<{ belt: THREE.Group; handset: THREE.Group }> | undefined;
+const lapThings = () =>
+  (kept ??= Promise.all([
+    built((k) => {
+      for (const s of [-1, 1]) k.strap("fabric#98a0a6", [[s * 0.19, 0.5, 0], [s * 0.165, 0.6, 0.085], [s * 0.09, 0.645, 0.15], [s * 0.01, 0.65, 0.165]], 0.046, [0, 0.75, 0.65], 0.002);
+      k.at(0, 0.652, 0.169, 0, () => k.box("steel#d5d8d9", 0.062, 0.05, 0.014, 0, -0.025, 0, { rx: -0.85, bevel: 0.004 }));
+    }),
+    built((k) => {
+      k.box("gloss#15171a", 0.074, 0.152, 0.008, 0, -0.076, 0, { bevel: 0.003 });
+      k.box("glow1#bfcbdc", 0.066, 0.142, 0.0004, 0, -0.071, 0.0042, { bevel: 0 });
+    }),
+  ]).then(([belt, handset]) => ({ belt, handset })));
+
+const buckled = (x: Extra, mood: Mood, n: number, window: number): Extra => ({
+  ...x,
+  async bring(person, parent) {
+    const { belt, handset } = await lapThings();
+    const lap = belt.clone();
+    const held = mood === "phone" ? handset.clone() : null;
+    parent.add(lap);
+    if (held) parent.add(held);
+    const sway = (t: number, rate: number) => Math.sin(t * rate + n * 2.1);
+    return (b, t) => {
+      lap.position.copy(person.position);
+      lap.rotation.y = person.rotation.y;
+      b.leanTo({ ahead: -0.17, phone: -0.1, window: -0.15, asleep: -0.2, chat: -0.08, screen: -0.17 }[mood] + 0.01 * sway(t, 1.3));
+      const [yaw, pitch, roll] = {
+        ahead: [0.1 * sway(t, 0.31), 0.02, 0],
+        phone: [-0.06, 0.42 + 0.03 * sway(t, 0.4), 0],
+        window: [(window || 0.4) * 0.95, 0.08, 0],
+        asleep: [(window || 0.5) * 0.25, 0.16, (window || (n % 2 ? 1 : -1)) * -0.26],
+        chat: [(n % 2 ? 0.6 : -0.6) + 0.08 * sway(t, 0.5), 0.04, 0],
+        screen: [0, 0.16 + 0.02 * sway(t, 0.37), 0],
+      }[mood] as [number, number, number];
+      b.headTo(yaw, pitch, roll, 0.9);
+      if (mood === "asleep") setFace(person, { eyeBlinkLeft: 1, eyeBlinkRight: 1 });
+      const elbow = (s: number) => b.at(s * 0.34, 0.66, -0.12);
+      const rests = (side: HandSide, s: number, over: number) => {
+        b.hands[side].to(b.at(s * over, 0.665, 0.27), b.ahead.clone().addScaledVector(b.left, -s * 0.35).setY(-0.12), new THREE.Vector3(0, -1, 0), 1, elbow(s));
+        b.hands[side].curl(0.4);
+      };
+      const apart = 0.07 + 0.05 * ((n * 7) % 3);
+      if (mood !== "chat") rests("Left", 1, apart);
+      if (!held) {
+        if (mood !== "chat") rests("Right", -1, apart);
+        return;
+      }
+      b.hands.Right.to(b.at(-0.07, 0.82, 0.27), b.ahead.clone().setY(1.1).addScaledVector(b.left, 0.2), b.ahead.clone().negate().setY(0.7), 1, elbow(-1));
+      b.hands.Right.curl([0.5, 0.55, 0.6, 0.6, 0.55]);
+      const { at, along, palm } = b.hands.Right.basis();
+      held.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(along, palm), along, palm));
+      held.position.copy(at).addScaledVector(along, 0.115).addScaledVector(palm, 0.03);
+    };
+  },
+});
+
 const seated = (list: readonly RoleName[]): Extra[] =>
   Array.from({ length: CABIN.rows * 6 }, (_, i) => [1 + Math.floor(i / 6), i % 6] as const)
     .filter(([row, seat]) => !(row === HERO_SEAT.row + 1 && seat === HERO_SEAT.seat) && (row * 7 + seat * 5 + (row % 3) * seat) % 9 > 1)
     .map(([row, seat], n): Extra => {
       const x = (seat < 3 ? -1.015 : 1.015) + ((seat % 3) - 1) * 0.48;
       const window = seat === 0 ? 1 : seat === 5 ? -1 : 0;
-      const mood = (row * 5 + seat * 3) % 7;
-      const [yaw, pitch, roll] = ([[0, 0.05, 0], [0.12, 0.42, 0], [-0.1, 0.1, 0.05], [window * 1.1, 0.05, 0], [0.06, 0.5, 0.1], [0.3, 0, 0], [-0.08, 0.2, window * 0.3]] as const)[mood]!;
-      return {
-        ...sits(list[(n * 11 + Math.floor(n / list.length)) % list.length]!, x, rowZ(row) + 0.02, AWAY, 0.45, mood === 5 ? "chat" : "sit"),
-        size: 512,
-        seed: n * 3 + 1,
-        pose: (b, t) => b.headTo(yaw + 0.05 * Math.sin(t * 0.31 + n), pitch + 0.03 * Math.sin(t * 0.47 + n * 2), roll, 0.85),
-      };
+      const picked = MOODS[(row * 5 + seat * 4) % MOODS.length]!;
+      const mood = picked === "window" && !window ? "ahead" : picked;
+      return buckled({ ...sits(list[(n * 11 + Math.floor(n / list.length)) % list.length]!, x, rowZ(row) + 0.02, AWAY, 0.45, mood === "chat" ? "chat" : "sit"), size: 512, seed: n * 3 + 1 }, mood, n, window);
     });
 
 const LANE = SECURITY.lanes[1];

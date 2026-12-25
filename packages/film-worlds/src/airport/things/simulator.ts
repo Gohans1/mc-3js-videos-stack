@@ -84,7 +84,7 @@ export function simulatorCab(k: Kit, name = "737-800   SIM 2") {
   }
   for (let y = 0.3; y < h; y += 0.29) rail([[1.15, y, z1 + 0.15], [1.55, y, z1 + 0.15]]);
   k.box("paint#d9dcdb", 0.8, 0.45, 0.9, -0.7, h + 0.1, 1.0, { bevel: 0.03 });
-  k.lathe("glow3#ff8a2a", [[0, 0.12], [0.05, 0.1], [0.055, 0]], 1.3, h + 0.1, 0.6, { sides: 20 });
+  k.lathe("glow3#ff8a2a", [[0.055, 0], [0.05, 0.1], [0, 0.12]], 1.3, h + 0.1, 0.6, { sides: 20 });
   k.cyl("plastic#17191b", 0.07, 0.03, 1.3, h + 0.08, 0.6, { sides: 24 });
 }
 

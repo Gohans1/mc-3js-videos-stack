@@ -16,6 +16,7 @@ export const BRIDGE_SPEC: AreaSpec = {
   name: "bridge",
   room: { min: [-2, 0, -25.8], max: [2, 3.4, 0] },
   eye: [0, 1.65, -23.6],
+  ramp: [[-25.8, 0], [BRIDGE.b[1], 0], [BRIDGE.a[0], BRIDGE.gate], [0, BRIDGE.gate]],
   spacing: 1.2,
   far: 2000,
   exposure: 1.7,

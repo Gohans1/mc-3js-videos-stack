@@ -10,8 +10,8 @@ const curve = (r: number) => (DISH.depth * r * r) / (DISH.r * DISH.r);
 export function reflector(k: Kit) {
   const { r: R } = DISH;
   const rings = Array.from({ length: 15 }, (_, i) => (i / 14) * R);
-  k.lathe("paint#dcdcd6", rings.map((r) => [Math.max(r, 0.001), curve(r)] as const), 0, 0, 0, { sides: 96 });
-  k.lathe("paint#b9bab4", [...rings].reverse().map((r) => [Math.max(r, 0.001), curve(r) - 0.035] as const), 0, 0, 0, { sides: 96 });
+  k.lathe("paint#dcdcd6", [...rings].reverse().map((r) => [Math.max(r, 0.001), curve(r)] as const), 0, 0, 0, { sides: 96 });
+  k.lathe("paint#b9bab4", rings.map((r) => [Math.max(r, 0.001), curve(r) - 0.035] as const), 0, 0, 0, { sides: 96 });
   k.lathe("paint#c9cac4", [[R, curve(R) - 0.035], [R + 0.03, curve(R) - 0.03], [R + 0.03, curve(R) + 0.01], [R, curve(R)]], 0, 0, 0, { sides: 96 });
   for (const r of [1.3, 2.9]) k.pipe("rubber#77786f", Array.from({ length: 72 }, (_, i) => [Math.cos((i / 72) * Math.PI * 2) * r, curve(r) + 0.002, Math.sin((i / 72) * Math.PI * 2) * r] as const), 0.007, { closed: true, sides: 5, bend: 0 });
   for (let i = 0; i < 24; i++) {
@@ -41,7 +41,7 @@ export function reflector(k: Kit) {
     const a = Math.PI / 4 + (i * Math.PI) / 2;
     k.pipe("paint#c9cac4", [[Math.cos(a) * 0.5, 3.24, Math.sin(a) * 0.5], [Math.cos(a) * 3.1, curve(3.1), Math.sin(a) * 3.1]], 0.035, { sides: 10 });
   }
-  k.lathe("glow3#ff3a2a", [[0, 0.1], [0.05, 0.08], [0.06, 0]], 0, 3.45, 0, { sides: 16 });
+  k.lathe("glow3#ff3a2a", [[0.06, 0], [0.05, 0.08], [0, 0.1]], 0, 3.45, 0, { sides: 16 });
 }
 
 export function groundStation(k: Kit, aim: readonly [number, number]) {

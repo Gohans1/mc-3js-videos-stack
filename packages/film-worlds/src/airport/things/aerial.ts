@@ -44,12 +44,28 @@ async function ground(name: string) {
       position.set([x + packed[i * 4]! * about.cell, packed[i * 4 + 1]! / 100, z + packed[i * 4 + 2]! * about.cell], i * 3);
       house[i] = packed[i * 4 + 3]!;
     }
+    markFacades(position, index, house);
     g.setAttribute("position", new THREE.BufferAttribute(position, 3));
     g.setAttribute("aHouse", new THREE.BufferAttribute(house, 1));
     g.setIndex(new THREE.BufferAttribute(index, 1));
     return { x, z, g };
   });
   return { ...about, tiles };
+}
+
+function markFacades(position: Float32Array, index: Uint32Array, house: Uint8Array) {
+  const facades: number[] = [];
+  const corner = (i: number) => position.subarray(i * 3, i * 3 + 3);
+  for (let i = 0; i < index.length; i += 3) {
+    const at = [index[i]!, index[i + 1]!, index[i + 2]!] as const;
+    const [a, b, c] = [corner(at[0]), corner(at[1]), corner(at[2])];
+    const drop = Math.max(a[1]!, b[1]!, c[1]!) - Math.min(a[1]!, b[1]!, c[1]!);
+    if (drop < 3 || (drop < 17 && !at.some((v) => house[v]! > 127))) continue;
+    const flat = Math.abs((b[2]! - a[2]!) * (c[0]! - a[0]!) - (b[0]! - a[0]!) * (c[2]! - a[2]!));
+    const across = Math.max(Math.hypot(b[0]! - a[0]!, b[2]! - a[2]!), Math.hypot(c[0]! - a[0]!, c[2]! - a[2]!), Math.hypot(c[0]! - b[0]!, c[2]! - b[2]!));
+    if (flat < across * drop * 0.6) facades.push(...at);
+  }
+  for (const v of facades) house[v] = 255;
 }
 
 interface Clock {

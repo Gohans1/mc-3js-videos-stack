@@ -35,6 +35,7 @@ export interface AreaSpec {
   room: { min: [number, number, number]; max: [number, number, number] };
   probes?: { min: [number, number, number]; max: [number, number, number] };
   floor?: number;
+  ramp?: readonly (readonly [z: number, y: number])[];
   eye: [number, number, number];
   near?: number;
   far?: number;

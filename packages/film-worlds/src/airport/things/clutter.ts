@@ -178,7 +178,7 @@ export function wasteBin(k: Kit, full = true) {
 }
 
 export function signPost(k: Kit, words: readonly string[], colour = "#1d2730", y = 1.15) {
-  k.lathe("plastic#1f2225", [[0, 0.03], [0.03, 0.03], [0.05, 0.022], [0.17, 0.014], [0.175, 0]], 0, 0, 0, { sides: 40 });
+  k.lathe("plastic#1f2225", [[0.175, 0], [0.17, 0.014], [0.05, 0.022], [0.03, 0.03], [0, 0.03]], 0, 0, 0, { sides: 40 });
   k.cyl("alu#b4b8ba", 0.017, y, 0, 0.02, 0, { sides: 20 });
   k.box("plastic#1f2225", 0.42, 0.3, 0.016, 0, y - 0.05, 0.012, { bevel: 0.005 });
   k.print(drawnKey(`post_${words.join("_").replace(/\W+/g, "_")}`, { w: 0.4, h: 0.28, pxPerM: 900, draw: (c, w, h) => {

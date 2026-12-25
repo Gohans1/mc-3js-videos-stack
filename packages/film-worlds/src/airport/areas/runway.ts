@@ -178,24 +178,25 @@ function verge(k: Kit) {
 }
 
 function grass(stage: Stage, daylight: Daylight) {
-  for (const [i, center] of ([[53, -76], [60, -334]] as const).entries()) lawn(stage, {
+  for (const [i, center] of ([[46, -72], [53, -390]] as const).entries()) lawn(stage, {
     center,
     nearCount: 120000,
-    farCount: 90000,
-    nearRadius: 16,
-    farRadius: 46,
-    bladeWidth: 0.011,
-    bladeHeight: 0.13,
+    farCount: 120000,
+    nearRadius: 13,
+    farRadius: 55,
+    bladeWidth: 0.014,
+    bladeHeight: 0.12,
     heightVariance: 0.7,
-    baseColor: "#6d7446",
-    tipColor: "#b9b880",
+    baseColor: "#4a5033",
+    tipColor: "#7f8558",
+    translucency: 0.15,
     sunDir: RUNWAY_SPEC.outside[daylight]?.sun?.to ?? [0, 1, 0],
-    windStrength: 0.4,
+    windStrength: 0.25,
     maskAt: (x, z) => {
-      if (z > -50 || x < edge + 1 || x > X - W - 9) return 0;
+      if (z > -50 || x < edge + 0.3 || x > X - W - 9) return 0;
       if (Math.abs(z + 48) < 3 && Math.abs(x - HOLD) < 4) return 0;
-      return Math.max(0, Math.min(1, 0.6 + 1.6 * (fbm(x * 0.24, z * 0.24, 2, 4) - 0.5)));
+      return Math.max(0.35, Math.min(1, 0.75 + 1.4 * (fbm(x * 0.24, z * 0.24, 2, 4) - 0.5)));
     },
     seed: 21 + i,
-  });
+  }, true);
 }
