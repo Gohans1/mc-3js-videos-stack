@@ -4,14 +4,14 @@ packages/film-stage/src/birds.ts	webgpu	todo
 packages/film-stage/src/coastal-fx.ts	webgpu	todo	
 packages/film-stage/src/decals.ts	webgpu	todo	
 packages/film-stage/src/eyelids.ts	webgpu	todo	
-packages/film-stage/src/foliage-mips.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-stage/src/foliage-mips.ts	ts-host	todo	buildPreservedFoliageMips builds three.js DataTexture
 packages/film-stage/src/forest.ts	webgpu	todo	
 packages/film-stage/src/grass.ts	webgpu	todo	
 packages/film-stage/src/gunfire.ts	webgpu	todo	
 packages/film-stage/src/material-hooks.ts	webgpu	todo	
 packages/film-stage/src/nature.ts	webgpu	todo	
 packages/film-stage/src/particles.ts	webgpu	todo	
-packages/film-stage/src/pbr-presets.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-stage/src/pbr-presets.ts	ts-host	todo	listPhysicalMaterialNames, getPhysicalMaterialData, createCalibratedMaterial and 5 more build three.js Color, MeshPhysicalMaterial, DataTexture and 1 more
 packages/film-stage/src/procedural-pbr.ts	webgpu	todo	
 packages/film-stage/src/set-kit.ts	webgpu	todo	
 packages/film-stage/src/shaders.ts	webgpu	todo	
@@ -22,13 +22,13 @@ packages/film-stage/test/astra-sota-surfaces-water.test.ts	webgpu	todo
 packages/film-stage/test/gpu/link-ahead-page.ts	webgpu	todo	opens pages in Chrome and reads the pixels
 packages/film-stage/test/gpu/shaders-page.ts	webgpu	todo	opens pages in Chrome and reads the pixels
 packages/film-stage/test/gpu/sota-world-humans-page.ts	webgpu	todo	opens pages in Chrome and reads the pixels
-packages/film-stage/test/gunfire.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-stage/test/gunfire.test.ts	ts-host	todo	tests createCasings, createTracers of film-stage/src/particles.ts, by import
 packages/film-stage/test/hex-tiling-hooks.test.ts	webgpu	todo	
-packages/film-stage/test/leaf-atlas.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-stage/test/leaf-atlas.test.ts	ts-host	todo	tests createAcaciaTree, createSpruceTree, growGardenTreeSpecies of film-stage/src/nature.ts, by import
 packages/film-stage/test/nature-savanna.test.ts	webgpu	todo	
 packages/film-stage/test/nature-tropical.test.ts	webgpu	todo	
-packages/film-stage/test/noise.test.ts	ts-host	done	tests three.js film code by importing it, so it runs in the same JavaScript host
-packages/film-stage/test/particles.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-stage/test/noise.test.ts	ts-host	done	tests fbm, noise2 of film-stage/src/nature.ts, by import
+packages/film-stage/test/particles.test.ts	ts-host	todo	tests createParticleEmitter, createParticleField, EmitterPresetName and 1 more of film-stage/src/particles.ts, by import
 packages/film-stage/test/s1-lifts.test.ts	webgpu	todo	
 packages/film-stage/test/s1-r2-regressions.test.ts	webgpu	todo	
 packages/film-stage/test/s1-world-fx-lifts.test.ts	webgpu	todo	
@@ -40,8 +40,8 @@ packages/film-stage/test/shaders-gpu.test.ts	webgpu	todo	opens pages in Chrome a
 packages/film-stage/test/sota-contracts.test.ts	webgpu	todo	
 packages/film-stage/test/sota-world-humans-gpu.test.ts	webgpu	todo	opens pages in Chrome and reads the pixels
 packages/film-stage/test/surfaces.test.ts	webgpu	todo	
-packages/film-stage/test/t3-lifts.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
-packages/film-stage/test/vehicle-rig.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-stage/test/t3-lifts.test.ts	ts-host	todo	tests pickPart of film-stage/src/assets.ts; cameraAt of film-stage/src/camera.ts; * as stageLookdev of film-stage/src/lookdev.ts and 6 more modules, by import
+packages/film-stage/test/vehicle-rig.test.ts	ts-host	todo	tests buildVehicleRig, createTireContactShadows, createVehicleMotion and 4 more of film-stage/src/vehicle-rig.ts, by import
 packages/film-stage/test/vram-wave10-ownership.test.ts	webgpu	todo	
 packages/film-stage/test/vram-wave12-stage.test.ts	webgpu	todo	
 packages/film-stage/test/vram-wave13-stage.test.ts	webgpu	todo	

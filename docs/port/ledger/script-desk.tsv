@@ -8,7 +8,7 @@ packages/script-desk/index.html	blood	todo
 packages/script-desk/model.ts	blood	todo	
 packages/script-desk/origin.test.ts	blood	todo	
 packages/script-desk/origin.ts	blood	todo	
-packages/script-desk/package.json	data	done	
+packages/script-desk/package.json	data	todo	depends on React for a page that goes to Blood
 packages/script-desk/server.ts	blood	todo	
 packages/script-desk/src/BeatText.tsx	blood	todo	
 packages/script-desk/src/agent.ts	blood	todo	

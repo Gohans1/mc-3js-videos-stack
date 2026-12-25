@@ -42,7 +42,7 @@ packages/live-studio/app/camera/camera-optics-track.ts	blood	todo
 packages/live-studio/app/camera/camera-rail-edit.ts	blood	todo	
 packages/live-studio/app/camera/camera-rig.ts	blood	todo	
 packages/live-studio/app/camera/camline.ts	blood	todo	
-packages/live-studio/app/camera/campath.ts	ts-host	todo	reads or moves the live three.js objects of the film running in the page, which only that page's JavaScript can hold
+packages/live-studio/app/camera/campath.ts	ts-host	todo	sampleEditedPath, cameraPathHandles, chooseCameraPathHandle and 5 more build three.js Color, Scene, Group and 14 more; live-studio/app/picture/FreeCameraControls.tsx goes to Blood and needs avoidCameraWall, cameraPathHandles, chooseCameraPathHandle and 3 more
 packages/live-studio/app/camera/camrow.ts	blood	todo	
 packages/live-studio/app/camera/layers.ts	blood	todo	
 packages/live-studio/app/camera/shot-authoring.ts	blood	todo	
@@ -130,7 +130,7 @@ packages/live-studio/app/core/timed-doc.ts	blood	todo
 packages/live-studio/app/core/useFrame.ts	blood	todo	
 packages/live-studio/app/core/useFrameKey.ts	blood	todo	
 packages/live-studio/app/core/warmup.ts	blood	todo	
-packages/live-studio/app/film.d.ts	ts-host	todo	types of the film page, which stays TypeScript; leave out placed objects and toon faces
+packages/live-studio/app/film.d.ts	ts-host	todo	types of the film page (vectors, objects, cameras), read only by the TypeScript compiler; leave out placed objects and toon faces
 packages/live-studio/app/hooks/use-mobile.ts	blood	todo	
 packages/live-studio/app/index.css	blood	todo	
 packages/live-studio/app/index.html	blood	todo	
@@ -210,9 +210,9 @@ packages/live-studio/app/objects/ObjectsPanel.tsx	blood	todo	keep the film's own
 packages/live-studio/app/objects/PropLibrary.tsx	blood	todo	
 packages/live-studio/app/objects/PropModelPreview.tsx	webgpu	todo	the picture inside goes to the WebGPU stage, the panel around it to Blood
 packages/live-studio/app/objects/TargetTransformTools.tsx	blood	todo	
-packages/live-studio/app/objects/placed.ts	ts-host	todo	reads or moves the live three.js objects of the film running in the page, which only that page's JavaScript can hold; only the move, turn and scale handles stay, placed objects are Minecraft
+packages/live-studio/app/objects/placed.ts	ts-host	todo	moves, turns and scales a live three.js object with TransformControls; placed Minecraft objects go away
 packages/live-studio/app/objects/slice.ts	blood	todo	leave out placed objects and toon-face keys (placed.json, picks.json, face tracks)
-packages/live-studio/app/objects/targets.ts	ts-host	todo	reads or moves the live three.js objects of the film running in the page, which only that page's JavaScript can hold
+packages/live-studio/app/objects/targets.ts	ts-host	todo	matchesRow, inferTargetTransform, targetsForKeys and 3 more build three.js Box3, Raycaster, Vector2
 packages/live-studio/app/openfilm/Library.tsx	blood	todo	
 packages/live-studio/app/openfilm/PageInspector.tsx	blood	todo	
 packages/live-studio/app/openfilm/PageProperties.tsx	blood	todo	
@@ -248,9 +248,9 @@ packages/live-studio/app/picture/Oscilloscope.tsx	blood	todo
 packages/live-studio/app/picture/PreviewControls.tsx	blood	todo	
 packages/live-studio/app/picture/ShotList.tsx	blood	todo	
 packages/live-studio/app/picture/Stage.tsx	blood	todo	
-packages/live-studio/app/picture/camera-collision.ts	ts-host	todo	reads or moves the live three.js objects of the film running in the page, which only that page's JavaScript can hold
+packages/live-studio/app/picture/camera-collision.ts	ts-host	todo	EYE_HEIGHT, cameraSurfaces, floorAt and 1 more build three.js Vector3, Matrix4, Line3 and 1 more
 packages/live-studio/app/picture/camera-map.ts	blood	todo	
-packages/live-studio/app/picture/camera-monitor.ts	ts-host	todo	reads or moves the live three.js objects of the film running in the page, which only that page's JavaScript can hold
+packages/live-studio/app/picture/camera-monitor.ts	ts-host	todo	panStats, cutWarnings, cameraMonitor and 2 more build three.js Vector3; ShotList.tsx goes to Blood and needs cutWarnings, panStats, copyCameraInspection
 packages/live-studio/app/picture/captions.ts	blood	todo	
 packages/live-studio/app/picture/capture.ts	blood	todo	
 packages/live-studio/app/picture/color-script.ts	blood	todo	
@@ -258,18 +258,18 @@ packages/live-studio/app/picture/compare-video-model.ts	blood	todo
 packages/live-studio/app/picture/compare-video.ts	blood	todo	
 packages/live-studio/app/picture/director-eye.ts	blood	todo	
 packages/live-studio/app/picture/film-camera.ts	blood	todo	
-packages/live-studio/app/picture/filmcam.ts	ts-host	todo	reads or moves the live three.js objects of the film running in the page, which only that page's JavaScript can hold
+packages/live-studio/app/picture/filmcam.ts	ts-host	todo	filmCam, staleFilmView, drawFilmView build three.js Vector3, Quaternion; FilmView.tsx goes to Blood and needs staleFilmView, filmCam
 packages/live-studio/app/picture/frame.ts	blood	todo	
-packages/live-studio/app/picture/freecam.ts	ts-host	todo	reads or moves the live three.js objects of the film running in the page, which only that page's JavaScript can hold
+packages/live-studio/app/picture/freecam.ts	ts-host	todo	flight, fly, freeHistoryCounts and 38 more build three.js Vector3, Quaternion, Spherical; live-studio/app/notes/notes.ts goes to Blood and needs readLiveFreeView, applyFreeToKeyframe, axisView and 33 more
 packages/live-studio/app/picture/gesture.ts	blood	todo	
 packages/live-studio/app/picture/guides-math.ts	blood	todo	
 packages/live-studio/app/picture/hud.ts	blood	todo	
 packages/live-studio/app/picture/live-gpu-draft.ts	webgpu	todo	
-packages/live-studio/app/picture/look.ts	ts-host	todo	reads or moves the live three.js objects of the film running in the page, which only that page's JavaScript can hold
-packages/live-studio/app/picture/nightvision.ts	ts-host	todo	reads or moves the live three.js objects of the film running in the page, which only that page's JavaScript can hold
+packages/live-studio/app/picture/look.ts	ts-host	todo	lookAtClick, lookOnPlane build three.js Raycaster, Vector2, Vector3 and 1 more; pointer.ts goes to Blood and needs lookAtClick, lookOnPlane
+packages/live-studio/app/picture/nightvision.ts	ts-host	todo	nightVision builds three.js AmbientLight; ClipExport.tsx goes to Blood and needs nightVision
 packages/live-studio/app/picture/pointer.ts	blood	todo	
 packages/live-studio/app/picture/preview-model.ts	blood	todo	
-packages/live-studio/app/picture/preview-monitor.ts	ts-host	todo	reads or moves the live three.js objects of the film running in the page, which only that page's JavaScript can hold
+packages/live-studio/app/picture/preview-monitor.ts	ts-host	todo	renderWithMonitor, EXPOSURE, drawPreviewMonitor build three.js MeshStandardMaterial, MeshBasicMaterial; ExposureLegend.tsx goes to Blood and needs EXPOSURE
 packages/live-studio/app/picture/preview-state.ts	blood	todo	
 packages/live-studio/app/picture/release-scene.ts	webgpu	todo	
 packages/live-studio/app/picture/render.ts	webgpu	todo	
@@ -431,7 +431,7 @@ packages/live-studio/app/sound/voice-section-audition.ts	blood	todo
 packages/live-studio/app/sound/voice-setting-details.ts	blood	todo	
 packages/live-studio/app/sound/voice-tags.ts	blood	todo	
 packages/live-studio/app/sound/voice-view.ts	blood	todo	
-packages/live-studio/app/start.ts	ts-host	todo	reads or moves the live three.js objects of the film running in the page, which only that page's JavaScript can hold; leave out placed objects
+packages/live-studio/app/start.ts	ts-host	todo	start, warmPaused, needFrame work on live three.js DefaultLoadingManager; leave out placed objects
 packages/live-studio/app/studio.css	blood	todo	
 packages/live-studio/app/text/TextHeads.tsx	blood	todo	
 packages/live-studio/app/text/TextLibrary.tsx	blood	todo	
@@ -539,7 +539,7 @@ packages/live-studio/test/speed-curve-page.tsx	blood	todo
 packages/live-studio/test/splitter-layout.test.mjs	blood	todo	
 packages/live-studio/test/state-machines.test.mjs	blood	todo	
 packages/live-studio/test/take-switch-notice.test.ts	blood	todo	
-packages/live-studio/test/targets.test.mjs	ts-host	todo	tests browser-side film code by importing it; shared modules are tested in Blood as well
+packages/live-studio/test/targets.test.mjs	ts-host	todo	tests boundsOf, hitTarget, inferTargetTransform and 2 more of live-studio/app/objects/targets.ts; findTarget, targetHelp of live-studio/render/target.ts, by import
 packages/live-studio/test/text-transform.test.mjs	blood	todo	
 packages/live-studio/test/time.test.mjs	blood	todo	
 packages/live-studio/test/timeline-speed-ui.test.ts	blood	todo	

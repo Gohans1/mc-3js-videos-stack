@@ -1,75 +1,75 @@
 path	disposition	state	note
 docs/port/ledger/film-stage-screen.tsv	data	done	
 packages/film-stage/THIRD_PARTY_NOTICES.txt	data	done	
-packages/film-stage/package.json	data	done	
-packages/film-stage/src/animate-meta.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
-packages/film-stage/src/animate.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
-packages/film-stage/src/annotations.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-stage/package.json	data	todo	depends on WebGL-only packages (postprocessing and its passes)
+packages/film-stage/src/animate-meta.ts	ts-host	todo	ANIM_CATEGORIES, ANIM_CURVES, EMPTY_OPTICS and 2 more: called in the page by blood-studio/tools/pictures/stage/preset.ts, animate.ts; Blood half for live-studio/app/camera/AnimPanel.tsx, live-studio/app/camera/anim-math.ts and 2 more
+packages/film-stage/src/animate.ts	ts-host	todo	animate builds three.js Vector3; live-studio/app/camera/shot-authoring.ts goes to Blood and needs animate
+packages/film-stage/src/annotations.ts	ts-host	todo	createPathRibbon, createPulsePin, createTimedInstances build three.js Vector3, MeshStandardMaterial, MeshBasicMaterial and 11 more
 packages/film-stage/src/assets.ts	webgpu	todo	
 packages/film-stage/src/bc3.ts	webgpu	todo	
-packages/film-stage/src/camera-meta.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
-packages/film-stage/src/camera-optics.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
-packages/film-stage/src/camera-pace.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
-packages/film-stage/src/camera-path.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
-packages/film-stage/src/camera-rig.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
-packages/film-stage/src/camera.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-stage/src/camera-meta.ts	ts-host	todo	CAMERA_CHANNELS, expOut, expIn and 6 more: called in the page by transitions.ts, camera-optics.ts and 5 more; Blood half for live-studio/app/lighting/LightPanel.tsx, live-studio/src/film-engine/cam-shots.mjs and 3 more
+packages/film-stage/src/camera-optics.ts	ts-host	done	opticsKeys, focalLengthAt, sameFocus and 1 more: called in the page by camera.ts
+packages/film-stage/src/camera-pace.ts	ts-host	todo	canMatchCameraSpeed, paceSample, spatialJoinSlopes and 3 more work on live three.js Vector3
+packages/film-stage/src/camera-path.ts	ts-host	todo	CAMERA_MOTIONS, resolveCameraPoint, defaultCameraHandles and 3 more build three.js Vector3, CatmullRomCurve3, LineCurve3
+packages/film-stage/src/camera-rig.ts	ts-host	todo	ORTHOGRAPHIC_DEPTH, orthographicCamera, cameraTrackOptions and 12 more build three.js OrthographicCamera, Vector3, PerspectiveCamera and 3 more
+packages/film-stage/src/camera.ts	ts-host	todo	cameraMotionSpans, shakeAt, cameraKeyOptics and 22 more build three.js Vector3, Matrix4, Quaternion and 2 more; live-studio/app/camera/camrow.ts goes to Blood and needs cameraMotionSpans, cameraAt, PRIME_LENSES and 10 more
 packages/film-stage/src/canvas.ts	webgpu	todo	
 packages/film-stage/src/check-page.ts	webgpu	todo	
 packages/film-stage/src/dof.ts	webgpu	todo	
-packages/film-stage/src/eye-dive.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-stage/src/eye-dive.ts	ts-host	done	buildEyeDiveTrack and its helpers: film-stage API that a film calls for a camera move into an eye
 packages/film-stage/src/fade.ts	webgpu	todo	
 packages/film-stage/src/flipbook.ts	webgpu	todo	
-packages/film-stage/src/grade-color.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
-packages/film-stage/src/grade-layers.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
-packages/film-stage/src/grade-meta.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
-packages/film-stage/src/grade-secondary.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
-packages/film-stage/src/grade-wheels.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-stage/src/grade-color.ts	ts-host	todo	colorGrade, ADJUSTMENTS build three.js Matrix3, Vector3; live-studio/src/film-engine/r2-color-luts.mjs goes to Blood and needs colorGrade
+packages/film-stage/src/grade-layers.ts	ts-host	done	activeAdjustments: called in the page by templates/real-film/src/scene.ts, templates/film/src/scene.ts
+packages/film-stage/src/grade-meta.ts	ts-host	todo	WHEEL_KEYS, hasWheels, HUES and 4 more: called in the page by grade-wheels.ts, grade-secondary.ts and 1 more; Blood half for live-studio/app/camera/WheelsAdjust.tsx, live-studio/app/camera/AdjustPanel.tsx and 2 more
+packages/film-stage/src/grade-secondary.ts	ts-host	todo	secondaryGrade, curveMap, hasSecondary and 2 more work on live three.js Color, LinearSRGBColorSpace, MathUtils
+packages/film-stage/src/grade-wheels.ts	ts-host	todo	wheelGrade, hasWheels, WHEEL_KEYS build three.js Color
 packages/film-stage/src/grade.ts	webgpu	todo	
 packages/film-stage/src/impostor-octahedral.ts	webgpu	todo	
-packages/film-stage/src/looks.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-stage/src/looks.ts	ts-host	todo	SPECTRAL_FILM_LOOK_IDS, SPECTRAL_FILM_LUT_PATHS, LOOK_IDS and 8 more: called in the page by grade.ts, templates/real-film/lab/relight.ts and 1 more; Blood half for live-studio/src/film-engine/r2-color-luts.mjs, live-studio/app/camera/WheelsAdjust.tsx and 5 more
 packages/film-stage/src/lut.ts	webgpu	todo	
 packages/film-stage/src/n8ao.d.ts	delete	todo	n8ao is a WebGL ambient occlusion pass; the WebGPU post chain replaces it
-packages/film-stage/src/openfilm-page.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
-packages/film-stage/src/openfilm-recipes.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-stage/src/openfilm-page.ts	ts-host	todo	loadOpenFilmPage: called in the page by openfilm.ts, transition-extension.ts, on its document; Blood half for live-studio/app/camera/transition-math.ts, live-studio/app/camera/transitions.ts
+packages/film-stage/src/openfilm-recipes.ts	ts-host	todo	expandTemplate, resolveOpenFilmRecipe: called in the page by openfilm.ts; Blood half for live-studio/src/openfilm.mjs, live-studio/app/openfilm/Library.tsx and 3 more
 packages/film-stage/src/openfilm.ts	webgpu	todo	
-packages/film-stage/src/orbit.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
-packages/film-stage/src/page-edit.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
-packages/film-stage/src/post-meta.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-stage/src/orbit.ts	ts-host	done	orbitPoint, framePoint and fstopFor: film-stage API that a film calls for an orbiting camera
+packages/film-stage/src/page-edit.ts	ts-host	todo	pageSelector, makePageEditor: called in the page by openfilm-page.ts; Blood half for openfilm-page.ts
+packages/film-stage/src/post-meta.ts	ts-host	done	LOOKDEV_PROFILES, LOOKDEV_PROFILE_IDS, DEFAULT_NAN_SCRUB_MAX_RADIANCE and 15 more: called in the page by post.ts, post-optics.ts
 packages/film-stage/src/post-optics.ts	webgpu	todo	
 packages/film-stage/src/post.ts	webgpu	todo	
 packages/film-stage/src/programs.ts	webgpu	todo	
-packages/film-stage/src/random.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
-packages/film-stage/src/raw.d.ts	ts-host	todo	types for film code
-packages/film-stage/src/three-draw-writes.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
-packages/film-stage/src/titles-catalog.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
-packages/film-stage/src/titles-color.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
-packages/film-stage/src/titles-look.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
-packages/film-stage/src/titles-text.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
-packages/film-stage/src/titles.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
-packages/film-stage/src/tone.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-stage/src/random.ts	ts-host	done	mulberry32, noise2, fbm and 1 more: called in the page by canvas.ts, grass.ts and 13 more
+packages/film-stage/src/raw.d.ts	ts-host	todo	types of the ?raw shader imports of film-stage
+packages/film-stage/src/three-draw-writes.ts	ts-host	todo	copyOntoShadowMaterial, uniformsThreeCopiesFromMaterial work on live three.js FrontSide, BackSide, DoubleSide and 3 more
+packages/film-stage/src/titles-catalog.ts	ts-host	todo	FONTS, fontOf, DEFAULT_HIGHLIGHT_COLOR and 22 more: called in the page by blood-studio/tools/pictures/stage/preset.ts, titles.ts and 1 more; Blood half for scripts/voice/cues.ts, live-studio/src/film-engine/r2-graphics-text.mjs and 12 more
+packages/film-stage/src/titles-color.ts	ts-host	todo	parseRgb, mixColor work on live three.js Color
+packages/film-stage/src/titles-look.ts	ts-host	done	popCurve, lookOf: called in the page by titles.ts
+packages/film-stage/src/titles-text.ts	ts-host	todo	clamp01, cubicOut, hashInt and 6 more: called in the page by titles-color.ts, titles.ts and 1 more; Blood half for live-studio/src/film-engine/r2-graphics-text.mjs, live-studio/src/readable.mjs
+packages/film-stage/src/titles.ts	ts-host	todo	anchorOf, applyWordHighlight, preloadTitleFonts and 8 more build three.js Vector3, CanvasTexture, MeshBasicMaterial and 4 more
+packages/film-stage/src/tone.ts	webgpu	todo	takes ToneMappingMode from postprocessing, a WebGL library; live-studio/check.mjs reads TONE_MAPS, so Blood needs that list
 packages/film-stage/src/transition-extension.ts	webgpu	todo	
 packages/film-stage/src/transitions-meta.ts	webgpu	todo	
 packages/film-stage/src/transitions.ts	webgpu	todo	
-packages/film-stage/src/velocity-meta.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-stage/src/velocity-meta.ts	ts-host	todo	VELOCITY_EFFECTS, VELOCITY_LOOKS: called in the page by velocity.ts; Blood half for live-studio/app/timeline/VelocityPanel.tsx, live-studio/app/own/builtins.ts and 1 more
 packages/film-stage/src/velocity.ts	webgpu	todo	
-packages/film-stage/test/animate.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-stage/test/animate.test.ts	ts-host	todo	tests animate, ANIMS, CameraOptics and 1 more of film-stage/src/animate.ts, by import
 packages/film-stage/test/assets-load.test.ts	webgpu	todo	
-packages/film-stage/test/assets-lod.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
-packages/film-stage/test/assets-pick.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-stage/test/assets-lod.test.ts	ts-host	todo	tests loadModel of film-stage/src/assets.ts, by import
+packages/film-stage/test/assets-pick.test.ts	ts-host	todo	tests pickPart, scatterModel of film-stage/src/assets.ts, by import
 packages/film-stage/test/assets-retry.test.ts	webgpu	todo	
-packages/film-stage/test/assets.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
-packages/film-stage/test/camera-rig.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
-packages/film-stage/test/camera.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-stage/test/assets.test.ts	ts-host	todo	tests hdriSun, keyOffSun, metreBox and 4 more of film-stage/src/assets.ts, by import
+packages/film-stage/test/camera-rig.test.ts	ts-host	todo	tests hfovOf of film-kit/src/lens.ts; apertureOffset, applyCameraRig, cameraAt and 8 more of film-stage/src/camera.ts, by import
+packages/film-stage/test/camera.test.ts	ts-host	todo	tests fovOf, mmOf of film-kit/src/lens.ts; matchedSpanEase of film-stage/src/camera-pace.ts; applyCameraFeel, cameraAt, cameraKeyOptics and 6 more of film-stage/src/camera.ts, by import
 packages/film-stage/test/canvas-orbit.test.ts	webgpu	todo	
-packages/film-stage/test/canvas-text.test.ts	ts-host	done	tests three.js film code by importing it, so it runs in the same JavaScript host
-packages/film-stage/test/creative-player.test.ts	ts-host	done	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-stage/test/canvas-text.test.ts	ts-host	done	tests drawFittedText of film-stage/src/canvas.ts, by import
+packages/film-stage/test/creative-player.test.ts	ts-host	todo	tests CREATIVE_FLIGHT, CREATIVE_WALK, createCreativePlayer and 1 more of film-stage/src/flight.ts; the Blood half gets the same cases
 packages/film-stage/test/custom-page-gpu.test.ts	webgpu	todo	opens pages in Chrome and reads the pixels
 packages/film-stage/test/custom-transition-gpu.test.ts	webgpu	todo	opens pages in Chrome and reads the pixels
 packages/film-stage/test/dof-gpu.test.ts	webgpu	todo	opens pages in Chrome and reads the pixels
-packages/film-stage/test/eye-dive.test.ts	ts-host	done	tests three.js film code by importing it, so it runs in the same JavaScript host
-packages/film-stage/test/fade.test.ts	ts-host	done	tests three.js film code by importing it, so it runs in the same JavaScript host
-packages/film-stage/test/flipbook.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
-packages/film-stage/test/fonts.test.ts	ts-host	done	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-stage/test/eye-dive.test.ts	ts-host	done	tests buildAnimalEyeDiveTrack, buildEyeDiveTrack of film-stage/src/eye-dive.ts; THROUGH_THE_EYE, TRANSITIONS of film-stage/src/transitions-meta.ts; transitionAt of film-stage/src/transitions.ts, by import
+packages/film-stage/test/fade.test.ts	ts-host	done	tests EASES, hitPulse, lmix of film-stage/src/camera.ts; blackAt of film-stage/src/fade.ts, by import
+packages/film-stage/test/flipbook.test.ts	ts-host	todo	tests createFlipbook, flipbookFrame, flipbookGrid of film-stage/src/flipbook.ts, by import
+packages/film-stage/test/fonts.test.ts	ts-host	done	draws a page in Chrome and checks its pixels: fonts
 packages/film-stage/test/gpu.ts	webgpu	todo	opens pages in Chrome and reads the pixels
 packages/film-stage/test/gpu/custom-page.ts	webgpu	todo	opens pages in Chrome and reads the pixels
 packages/film-stage/test/gpu/custom-transition.ts	webgpu	todo	opens pages in Chrome and reads the pixels
@@ -84,26 +84,26 @@ packages/film-stage/test/gpu/programs-page.ts	webgpu	todo	opens pages in Chrome 
 packages/film-stage/test/gpu/transitions-page.ts	webgpu	todo	opens pages in Chrome and reads the pixels
 packages/film-stage/test/grade-gpu.test.ts	webgpu	todo	opens pages in Chrome and reads the pixels
 packages/film-stage/test/grade.test.ts	webgpu	todo	
-packages/film-stage/test/half-floats.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-stage/test/half-floats.test.ts	ts-host	todo	tests halfFloats of film-stage/src/hdri-sun.ts, by import
 packages/film-stage/test/lean-composer-gpu.test.ts	webgpu	todo	opens pages in Chrome and reads the pixels
-packages/film-stage/test/lut.test.ts	ts-host	done	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-stage/test/lut.test.ts	ts-host	done	tests readLUT of film-stage/src/lut.ts, by import
 packages/film-stage/test/mengto-core-upgrades.test.ts	webgpu	todo	
 packages/film-stage/test/mengto-fx-upgrades.test.ts	webgpu	todo	
-packages/film-stage/test/nature-tropical-assets.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-stage/test/nature-tropical-assets.test.ts	ts-host	todo	tests clearAssetCaches, setSurfaceTextureLoader of film-stage/src/assets.ts; createFlyingCrow of film-stage/src/birds.ts; axisSteps, createLayeredTerrain of film-stage/src/nature.ts, by import
 packages/film-stage/test/openfilm-gpu.test.ts	webgpu	todo	opens pages in Chrome and reads the pixels
 packages/film-stage/test/page-edit-gpu.test.ts	webgpu	todo	opens pages in Chrome and reads the pixels
-packages/film-stage/test/page-edit.test.ts	ts-host	done	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-stage/test/page-edit.test.ts	ts-host	done	tests overlayFramePoint, overlayPoint, resolveOpenFilmRecipe of film-stage/src/openfilm.ts, by import
 packages/film-stage/test/post-gpu.test.ts	webgpu	todo	opens pages in Chrome and reads the pixels
 packages/film-stage/test/post-link-ahead-gpu.test.ts	webgpu	todo	opens pages in Chrome and reads the pixels
 packages/film-stage/test/post-optical.test.ts	webgpu	todo	
-packages/film-stage/test/post.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-stage/test/post.test.ts	ts-host	todo	tests makeDof of film-stage/src/dof.ts; DitherEffect of film-stage/src/grade.ts; createGodraysPass of film-stage/src/lights.ts and 6 more modules, by import
 packages/film-stage/test/programs-gpu.test.ts	webgpu	todo	opens pages in Chrome and reads the pixels
 packages/film-stage/test/shaders-annotations.test.ts	webgpu	todo	
-packages/film-stage/test/titles-catalog.test.ts	ts-host	done	tests three.js film code by importing it, so it runs in the same JavaScript host
-packages/film-stage/test/titles-look.test.ts	ts-host	done	tests three.js film code by importing it, so it runs in the same JavaScript host
-packages/film-stage/test/titles.test.ts	ts-host	done	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-stage/test/titles-catalog.test.ts	ts-host	done	tests FONTS, fontsFor, resolveTextItem and 4 more of film-stage/src/titles-catalog.ts; applyWordHighlight of film-stage/src/titles.ts, by import
+packages/film-stage/test/titles-look.test.ts	ts-host	done	tests counted, lookOf, mixColor and 5 more of film-stage/src/titles.ts, by import
+packages/film-stage/test/titles.test.ts	ts-host	done	tests makeTitles of film-stage/src/titles.ts, by import
 packages/film-stage/test/transitions-gpu.test.ts	webgpu	todo	opens pages in Chrome and reads the pixels
-packages/film-stage/test/transitions.test.ts	ts-host	done	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-stage/test/transitions.test.ts	ts-host	done	tests transitionAt, transitionLength, transitionProgress and 2 more of film-stage/src/transitions.ts, by import
 packages/film-stage/test/velocity.test.ts	webgpu	todo	
 packages/film-stage/test/vram-ktx2-lifecycle.test.ts	webgpu	todo	
 packages/film-stage/test/vram-lean-composer.test.ts	webgpu	todo	

@@ -1,118 +1,118 @@
 path	disposition	state	note
 docs/port/ledger/film-worlds.tsv	data	done	
 packages/film-worlds/package.json	data	done	
-packages/film-worlds/src/bake-progress.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
-packages/film-worlds/src/grand-buffet/assets.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
-packages/film-worlds/src/grand-buffet/cast/acts.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
-packages/film-worlds/src/grand-buffet/cast/body.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
-packages/film-worlds/src/grand-buffet/cast/fatten.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
-packages/film-worlds/src/grand-buffet/cast/hands.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/bake-progress.ts	ts-host	todo	reportBakeProgress works on live three.js Scene
+packages/film-worlds/src/grand-buffet/assets.ts	ts-host	done	ASSET_ROOT, asset, MIXAMO: called in the page by materials.ts, morsels.ts and 7 more
+packages/film-worlds/src/grand-buffet/cast/acts.ts	ts-host	todo	V, MOODS, dine and 18 more build three.js Vector3, Matrix4, Group and 5 more
+packages/film-worlds/src/grand-buffet/cast/body.ts	ts-host	todo	clamp01, between, during and 4 more build three.js Vector3, Quaternion, Matrix4 and 1 more; in grand-buffet/cast
+packages/film-worlds/src/grand-buffet/cast/fatten.ts	ts-host	todo	fatten builds three.js Vector3, Box3, Matrix4 and 2 more
+packages/film-worlds/src/grand-buffet/cast/hands.ts	ts-host	todo	handTools, useTool, seat and 2 more build three.js Group, Shape, Vector2 and 7 more
 packages/film-worlds/src/grand-buffet/cast/index.ts	webgpu	todo	
-packages/film-worlds/src/grand-buffet/cast/roster.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/grand-buffet/cast/roster.ts	ts-host	todo	MEALS, HERO, ROSTER work on live three.js Object3D
 packages/film-worlds/src/grand-buffet/cast/shirts.json	data	done	
-packages/film-worlds/src/grand-buffet/cast/subdivide.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/grand-buffet/cast/subdivide.ts	ts-host	todo	roundOff builds three.js BufferAttribute, BufferGeometry, Vector3
 packages/film-worlds/src/grand-buffet/cast/wardrobe.ts	webgpu	todo	
 packages/film-worlds/src/grand-buffet/contact.ts	webgpu	todo	
-packages/film-worlds/src/grand-buffet/food.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/grand-buffet/food.ts	ts-host	todo	LIST, loadFood, dish and 14 more build three.js Color, MeshStandardMaterial, Group and 6 more
 packages/film-worlds/src/grand-buffet/gpu-models.json	data	done	
 packages/film-worlds/src/grand-buffet/gpu.ts	webgpu	todo	
-packages/film-worlds/src/grand-buffet/index.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
-packages/film-worlds/src/grand-buffet/kit.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
-packages/film-worlds/src/grand-buffet/layout.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-worlds/src/grand-buffet/index.ts	ts-host	done	contactShade, glowOn, poolOn and 19 more: called in the page by film-worlds/starters/grand-buffet/src/lookdev.ts, blood-studio/viewer/src/kinds/part.ts and 1 more
+packages/film-worlds/src/grand-buffet/kit.ts	ts-host	todo	sampler, crop, prop and 16 more build three.js Color, Vector3, Matrix4 and 16 more
+packages/film-worlds/src/grand-buffet/layout.ts	ts-host	done	HALL, KITCHEN, BACK_OF_HOUSE_Z and 12 more: called in the page by film-worlds/src/grand-buffet/sets/furniture.ts, film-worlds/src/grand-buffet/cast/roster.ts and 12 more
 packages/film-worlds/src/grand-buffet/lights.json	data	done	
-packages/film-worlds/src/grand-buffet/look.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-worlds/src/grand-buffet/look.ts	ts-host	done	LIGHTS, SET_TARGET, CAMERA and 5 more: called in the page by parts.ts, world.ts and 1 more
 packages/film-worlds/src/grand-buffet/lookdev.ts	webgpu	todo	
 packages/film-worlds/src/grand-buffet/materials.ts	webgpu	todo	
-packages/film-worlds/src/grand-buffet/morsels.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/grand-buffet/morsels.ts	ts-host	todo	loadLeaves, loadSkins, cutMorsels build three.js ImprovedNoise, Color, Vector3 and 17 more
 packages/film-worlds/src/grand-buffet/parts.json	data	done	
 packages/film-worlds/src/grand-buffet/parts.ts	webgpu	todo	
-packages/film-worlds/src/grand-buffet/recipes.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
-packages/film-worlds/src/grand-buffet/sets/back-kitchen.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
-packages/film-worlds/src/grand-buffet/sets/counter.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
-packages/film-worlds/src/grand-buffet/sets/drinks.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
-packages/film-worlds/src/grand-buffet/sets/entrance.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
-packages/film-worlds/src/grand-buffet/sets/fountain.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
-packages/film-worlds/src/grand-buffet/sets/furniture.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
-packages/film-worlds/src/grand-buffet/sets/kitchen-dressing.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
-packages/film-worlds/src/grand-buffet/sets/kitchen.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/grand-buffet/recipes.ts	ts-host	todo	RECIPES, MEAT_BOWLS, SIDES work on live three.js Group, Object3D
+packages/film-worlds/src/grand-buffet/sets/back-kitchen.ts	ts-host	todo	pitBench, dishMachine, busTub and 16 more build three.js MeshStandardMaterial, TubeGeometry, CatmullRomCurve3 and 6 more
+packages/film-worlds/src/grand-buffet/sets/counter.ts	ts-host	todo	counter, heatLamp, spill and 1 more build three.js Group, LatheGeometry, Vector2 and 2 more
+packages/film-worlds/src/grand-buffet/sets/drinks.ts	ts-host	todo	drawnCan, bottle, tumbler and 8 more build three.js MeshStandardMaterial, CylinderGeometry, Group and 1 more
+packages/film-worlds/src/grand-buffet/sets/entrance.ts	ts-host	todo	BRAND, ropeLine, frontDesk and 5 more build three.js Group, Vector3, TubeGeometry and 7 more
+packages/film-worlds/src/grand-buffet/sets/fountain.ts	ts-host	todo	chocolateFountain builds three.js BufferGeometry, Float32BufferAttribute, RingGeometry and 5 more
+packages/film-worlds/src/grand-buffet/sets/furniture.ts	ts-host	todo	bench, foldedNapkin, pendant and 10 more build three.js Group, CapsuleGeometry, BoxGeometry and 5 more
+packages/film-worlds/src/grand-buffet/sets/kitchen-dressing.ts	ts-host	todo	kitchenMat, utensilShelf, kitchenTools and 12 more build three.js MeshStandardMaterial, Group, TorusGeometry and 4 more
+packages/film-worlds/src/grand-buffet/sets/kitchen.ts	ts-host	todo	KITCHEN_PROPS, kitchenShell, passShelf and 10 more build three.js Group
 packages/film-worlds/src/grand-buffet/sets/shell.ts	webgpu	todo	
-packages/film-worlds/src/grand-buffet/sets/signs.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
-packages/film-worlds/src/grand-buffet/sets/stations.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/grand-buffet/sets/signs.ts	ts-host	todo	liveBoard builds three.js CanvasTexture, MeshStandardMaterial, Color and 2 more
+packages/film-worlds/src/grand-buffet/sets/stations.ts	ts-host	todo	stock, bowlOf, servingTool and 11 more build three.js Group, MeshStandardMaterial, CylinderGeometry and 1 more
 packages/film-worlds/src/grand-buffet/sets/street.ts	webgpu	todo	
 packages/film-worlds/src/grand-buffet/staging.json	data	done	
-packages/film-worlds/src/grand-buffet/staging.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
-packages/film-worlds/src/grand-buffet/tableware.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
-packages/film-worlds/src/grand-buffet/words.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-worlds/src/grand-buffet/staging.ts	ts-host	todo	STAGING, held, ramp and 1 more work on live three.js MathUtils
+packages/film-worlds/src/grand-buffet/tableware.ts	ts-host	todo	loadTableware works on live three.js Group
+packages/film-worlds/src/grand-buffet/words.ts	ts-host	done	setWords, say: called in the page by parts.ts, film-worlds/src/grand-buffet/sets/drinks.ts and 5 more
 packages/film-worlds/src/grand-buffet/world.ts	webgpu	todo	
-packages/film-worlds/src/office-tower/actors.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
-packages/film-worlds/src/office-tower/body.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
-packages/film-worlds/src/office-tower/bubbles.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/office-tower/actors.ts	ts-host	todo	SHOT, SEAT_DROP, COSTUMES and 3 more build three.js Vector3, MeshPhysicalMaterial, SphereGeometry and 4 more
+packages/film-worlds/src/office-tower/body.ts	ts-host	todo	clamp01, between, during and 4 more build three.js Vector3, Quaternion, Matrix4 and 1 more; in src/office-tower
+packages/film-worlds/src/office-tower/bubbles.ts	ts-host	todo	buildBubbles builds three.js Group, Mesh, PlaneGeometry and 3 more
 packages/film-worlds/src/office-tower/cast.ts	webgpu	todo	
-packages/film-worlds/src/office-tower/curtain.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/office-tower/curtain.ts	ts-host	todo	restingLead, createCurtain build three.js Group, PlaneGeometry, Mesh
 packages/film-worlds/src/office-tower/data/hook-physics.json	data	done	
 packages/film-worlds/src/office-tower/data/lights.json	data	done	
 packages/film-worlds/src/office-tower/data/shots.json	data	done	
 packages/film-worlds/src/office-tower/data/slam-physics.json	data	done	
-packages/film-worlds/src/office-tower/desks.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
-packages/film-worlds/src/office-tower/floor-shade.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
-packages/film-worlds/src/office-tower/foliage.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/office-tower/desks.ts	ts-host	todo	sheetZ, owenStation, letter and 6 more build three.js Group, Mesh, PlaneGeometry and 2 more
+packages/film-worlds/src/office-tower/floor-shade.ts	ts-host	todo	paintPatch, deskShade, roundShade and 3 more build three.js Mesh, PlaneGeometry, MeshBasicMaterial and 2 more
+packages/film-worlds/src/office-tower/foliage.ts	ts-host	todo	bleedLeaves works on live three.js Texture, Object3D, Mesh and 1 more
 packages/film-worlds/src/office-tower/glass.ts	webgpu	todo	
-packages/film-worlds/src/office-tower/hook-plan.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
-packages/film-worlds/src/office-tower/hook.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/office-tower/hook-plan.ts	ts-host	done	HOOK, KICK, SWING and 11 more: called in the page by film-worlds/src/office-tower/sets/furniture.ts, props.ts and 7 more
+packages/film-worlds/src/office-tower/hook.ts	ts-host	todo	breakingDoor, buildHook build three.js Quaternion, Vector3, CylinderGeometry and 5 more
 packages/film-worlds/src/office-tower/index.ts	webgpu	todo	
-packages/film-worlds/src/office-tower/kit.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
-packages/film-worlds/src/office-tower/layout.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
-packages/film-worlds/src/office-tower/load.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/office-tower/kit.ts	ts-host	todo	tag, asWritten, plain and 4 more build three.js MeshStandardMaterial, Mesh, PlaneGeometry and 2 more
+packages/film-worlds/src/office-tower/layout.ts	ts-host	done	DRIVE_AT, SET_TARGET, CEILING and 21 more: called in the page by hook-plan.ts, film-worlds/src/office-tower/sets/furniture.ts and 14 more
+packages/film-worlds/src/office-tower/load.ts	ts-host	todo	loadRealModel, loadRealSurface work on live three.js Material, Object3D, Mesh and 1 more
 packages/film-worlds/src/office-tower/lookdev.ts	webgpu	todo	
-packages/film-worlds/src/office-tower/materials.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
-packages/film-worlds/src/office-tower/papers.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/office-tower/materials.ts	ts-host	todo	MATERIALS, swatch build three.js Group, Mesh, PlaneGeometry and 1 more
+packages/film-worlds/src/office-tower/papers.ts	ts-host	todo	memoStack, reportPage build three.js MeshStandardMaterial, Mesh, PlaneGeometry
 packages/film-worlds/src/office-tower/parts.json	data	done	
 packages/film-worlds/src/office-tower/parts.ts	webgpu	todo	
 packages/film-worlds/src/office-tower/portraits.ts	webgpu	todo	
-packages/film-worlds/src/office-tower/props.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
-packages/film-worlds/src/office-tower/screens.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
-packages/film-worlds/src/office-tower/sets/building.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
-packages/film-worlds/src/office-tower/sets/dressing.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
-packages/film-worlds/src/office-tower/sets/elevator.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/office-tower/props.ts	ts-host	todo	createLaptop, createHardDrive, cable and 9 more build three.js Group, Mesh, PlaneGeometry and 11 more
+packages/film-worlds/src/office-tower/screens.ts	ts-host	done	PEOPLE, SCREEN, mailMark and 13 more: called in the page by stage.ts, props.ts and 4 more, on its CanvasRenderingContext2D
+packages/film-worlds/src/office-tower/sets/building.ts	ts-host	todo	CEILING_PANELS, panelTexture, ceilingPanel and 9 more build three.js CanvasTexture, Group, Mesh and 6 more
+packages/film-worlds/src/office-tower/sets/dressing.ts	ts-host	todo	roomNeeds, loadDressing, framed and 13 more build three.js ImageLoader, Group
+packages/film-worlds/src/office-tower/sets/elevator.ts	ts-host	todo	ELEVATOR, createElevator build three.js MeshPhysicalMaterial, Group, Mesh and 3 more
 packages/film-worlds/src/office-tower/sets/finishes.ts	webgpu	todo	
-packages/film-worlds/src/office-tower/sets/furniture.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
-packages/film-worlds/src/office-tower/sets/joinery.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
-packages/film-worlds/src/office-tower/sets/prison.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
-packages/film-worlds/src/office-tower/sets/shelves.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
-packages/film-worlds/src/office-tower/sets/tower.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
-packages/film-worlds/src/office-tower/slam.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/office-tower/sets/furniture.ts	ts-host	todo	loadFurniture, deskNotebook, filledTray and 8 more build three.js TextureSource, Group, Color and 4 more
+packages/film-worlds/src/office-tower/sets/joinery.ts	ts-host	todo	DOOR, closedDoor, skirtingBoard build three.js Shape, Vector2, ExtrudeGeometry and 6 more
+packages/film-worlds/src/office-tower/sets/prison.ts	ts-host	todo	CELL, GRIP_BARS, wallBunk and 5 more build three.js MeshStandardMaterial, Group, CylinderGeometry and 4 more
+packages/film-worlds/src/office-tower/sets/shelves.ts	ts-host	todo	PROP_KEYS, BOOKCASE_PROPS, loadPropKit and 9 more build three.js TextureSource, MeshStandardMaterial, Color and 12 more
+packages/film-worlds/src/office-tower/sets/tower.ts	ts-host	todo	STAFF, floorY, CARD_TIMES and 3 more build three.js MeshPhysicalMaterial, Mesh, PlaneGeometry and 5 more
+packages/film-worlds/src/office-tower/slam.ts	ts-host	todo	buildSlam works on live three.js Object3D
 packages/film-worlds/src/office-tower/stage.ts	webgpu	todo	
-packages/film-worlds/src/office-tower/story-plan.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
-packages/film-worlds/src/office-tower/texture-budget.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
-packages/film-worlds/src/office-tower/url.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-worlds/src/office-tower/story-plan.ts	ts-host	done	SCENE, MAIL_BEATS, PANIC and 11 more: called in the page by hook.ts, world.ts and 6 more
+packages/film-worlds/src/office-tower/texture-budget.ts	ts-host	todo	capTextures works on live three.js Texture, Object3D, Mesh
+packages/film-worlds/src/office-tower/url.ts	ts-host	done	WORLD_DIR, worldUrl: called in the page by index.ts, world.ts and 5 more
 packages/film-worlds/src/office-tower/world.ts	webgpu	todo	
-packages/film-worlds/src/savanna-highway/assets.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
-packages/film-worlds/src/savanna-highway/builder.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
-packages/film-worlds/src/savanna-highway/cast.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
-packages/film-worlds/src/savanna-highway/crash.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/savanna-highway/assets.ts	ts-host	done	ASSET_ROOT, asset, MIXAMO: called in the page by land.ts, cast.ts and 6 more
+packages/film-worlds/src/savanna-highway/builder.ts	ts-host	todo	BUILDER_MODEL, SITES, SOWING and 9 more build three.js Vector3, Matrix4, Quaternion and 2 more
+packages/film-worlds/src/savanna-highway/cast.ts	ts-host	todo	COUGAR_SCALE, COYOTE_SCALE, poseCougar and 8 more build three.js Vector3, Box3, Color
+packages/film-worlds/src/savanna-highway/crash.ts	ts-host	todo	crashBurst, stageCrash build three.js Vector3, Group
 packages/film-worlds/src/savanna-highway/grass.ts	webgpu	todo	
-packages/film-worlds/src/savanna-highway/index.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-worlds/src/savanna-highway/index.ts	ts-host	done	BUILD_STATES, buildSavannaHighway, LIGHTS and 12 more: called in the page by film-worlds/starters/savanna-highway/src/world.ts, blood-studio/viewer/src/kinds/part.ts
 packages/film-worlds/src/savanna-highway/land.ts	webgpu	todo	
-packages/film-worlds/src/savanna-highway/layout.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/savanna-highway/layout.ts	ts-host	todo	smooth, lerp, LANE and 37 more work on live three.js MathUtils
 packages/film-worlds/src/savanna-highway/lens.json	data	done	
-packages/film-worlds/src/savanna-highway/motion.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/savanna-highway/motion.ts	ts-host	todo	route, deerWeights, walkWeights and 1 more build three.js Vector3, CurvePath, LineCurve3 and 1 more
 packages/film-worlds/src/savanna-highway/parts.json	data	done	
 packages/film-worlds/src/savanna-highway/parts.ts	webgpu	todo	
 packages/film-worlds/src/savanna-highway/road.ts	webgpu	todo	
 packages/film-worlds/src/savanna-highway/roof.ts	webgpu	todo	
 packages/film-worlds/src/savanna-highway/sky.ts	webgpu	todo	
-packages/film-worlds/src/savanna-highway/story.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/film-worlds/src/savanna-highway/story.ts	ts-host	todo	MOODS, lightAt, END and 34 more build three.js Color, CanvasTexture, Sprite and 4 more
 packages/film-worlds/src/savanna-highway/traffic.ts	webgpu	todo	
 packages/film-worlds/src/savanna-highway/world.ts	webgpu	todo	
 packages/film-worlds/src/types.ts	webgpu	todo	
 packages/film-worlds/starters/grand-buffet/src/edit.json	data	done	
-packages/film-worlds/starters/grand-buffet/src/lookdev.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-worlds/starters/grand-buffet/src/lookdev.ts	ts-host	done	setupLookdev: film code over film-stage/src/lookdev.ts, film-worlds/src/grand-buffet/index.ts
 packages/film-worlds/starters/grand-buffet/src/timeline/cam.json	data	done	
 packages/film-worlds/starters/grand-buffet/src/timeline/lights.json	data	done	
 packages/film-worlds/starters/grand-buffet/src/timeline/shots.json	data	done	
 packages/film-worlds/starters/grand-buffet/src/world.ts	webgpu	todo	
 packages/film-worlds/starters/office-tower/src/edit.json	data	done	
-packages/film-worlds/starters/office-tower/src/lookdev.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/film-worlds/starters/office-tower/src/lookdev.ts	ts-host	done	film code over film-worlds/src/office-tower/lookdev.ts
 packages/film-worlds/starters/office-tower/src/timeline/cam.json	data	done	
 packages/film-worlds/starters/office-tower/src/timeline/lights.json	data	done	
 packages/film-worlds/starters/office-tower/src/timeline/shots.json	data	done	
@@ -122,4 +122,4 @@ packages/film-worlds/starters/savanna-highway/src/timeline/cam.json	data	done
 packages/film-worlds/starters/savanna-highway/src/timeline/lights.json	data	done	
 packages/film-worlds/starters/savanna-highway/src/timeline/shots.json	data	done	
 packages/film-worlds/starters/savanna-highway/src/world.ts	webgpu	todo	
-packages/film-worlds/test/savanna-grass.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
+packages/film-worlds/test/savanna-grass.test.ts	ts-host	todo	tests createFollowGrass of film-worlds/src/savanna-highway/grass.ts; createGrasses of film-worlds/src/savanna-highway/land.ts, by import

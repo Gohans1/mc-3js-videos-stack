@@ -48,14 +48,14 @@ scripts/real-asset/usage-error.ts	blood	todo
 scripts/real-asset/usage.ts	blood	todo	
 scripts/real-cast.ts	blood	todo	
 scripts/real-cast/browse.ts	blood	todo	
-scripts/real-cast/build.py	keep	todo	runs inside Blender's own Python (bpy); the command that starts it goes to Blood
+scripts/real-cast/build.py	keep	todo	joins a MakeHuman body, hair and clothes with bpy and bmesh, only inside Blender; Blood starts Blender
 scripts/real-cast/cast.json	data	done	
 scripts/real-cast/license.ts	blood	todo	
 scripts/real-cast/packs.json	data	done	
-scripts/real-cast/rocketbox.py	keep	todo	runs inside Blender's own Python (bpy); the command that starts it goes to Blood
+scripts/real-cast/rocketbox.py	keep	todo	renames bones and repairs materials of Rocketbox actors with bpy, only inside Blender; Blood starts Blender
 scripts/real-cast/rocketbox.ts	blood	todo	
 scripts/real-cast/setup.ts	blood	todo	
-scripts/real-cast/tailor.py	keep	todo	runs inside Blender's own Python (bpy); the command that starts it goes to Blood
+scripts/real-cast/tailor.py	keep	todo	cuts a garment onto a body with the Blender dependency graph (bpy); imported by a script that runs inside Blender
 scripts/test/baku-asset-qa.test.ts	blood	todo	
 scripts/test/baku-cli.test.ts	blood	todo	
 scripts/test/direct-tools.test.mjs	blood	todo	
@@ -98,12 +98,12 @@ scripts/test/stream5-real-asset.test.ts	blood	todo
 scripts/test/tools.test.mjs	blood	todo	
 scripts/tools/audit-glb-motion.py	blood	todo	
 scripts/tools/bake-map.py	blood	todo	
-scripts/tools/bake-physics.ts	ts-host	todo	drives the Rapier baker of film-physics (Rust as WebAssembly, no Blood runtime for it)
+scripts/tools/bake-physics.ts	blood	todo	only the calls into film-physics (Rapier, a WebAssembly module Blood cannot load) stay TypeScript, in the module the command starts
 scripts/tools/bake-spruce.py	blood	todo	
 scripts/tools/bake-trees.ts	blood	todo	
 scripts/tools/extract-ink-alpha.py	blood	todo	
-scripts/tools/pose-hand.py	keep	todo	runs inside Blender's own Python (bpy); the command that starts it goes to Blood
-scripts/tools/rig-canine.py	keep	todo	runs inside Blender's own Python (bpy); the command that starts it goes to Blood
+scripts/tools/pose-hand.py	keep	todo	bends finger bones and exports a GLB with bpy, only inside Blender; the pose table and arguments go to Blood
+scripts/tools/rig-canine.py	keep	todo	skins any four-legged mesh and bakes its walk with bpy, only inside Blender; Blood takes the arguments and starts Blender
 scripts/tools/timeline-kit.py	blood	todo	
 scripts/torrent.mjs	blood	todo	
 scripts/zip-close.d.mts	delete	todo	types of a module that moves to Blood

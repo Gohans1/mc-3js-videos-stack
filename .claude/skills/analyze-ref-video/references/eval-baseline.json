@@ -627,7 +627,6 @@
       "version": "v4-open",
       "lines": 100,
       "scorer": ".claude/skills/analyze-ref-video/scripts/score-breakdown.ts",
-      "styleAgnosticGuardTest": "packages/live-studio/test/skills.test.mjs",
       "model": "gemini-4-hydrogen",
       "activeAudioListeningFix": true
     },

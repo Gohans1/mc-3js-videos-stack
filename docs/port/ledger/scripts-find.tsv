@@ -37,7 +37,7 @@ scripts/evals/load/compare.mjs	blood	todo
 scripts/evals/load/fixture/.gitignore	data	done	
 scripts/evals/load/fixture/package.json	data	done	
 scripts/evals/load/fixture/src/edit.json	data	done	
-scripts/evals/load/fixture/src/edit.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+scripts/evals/load/fixture/src/edit.ts	ts-host	done	the edit of the load-test film, imported by its scene.ts
 scripts/evals/load/fixture/src/scene.ts	webgpu	todo	
 scripts/evals/load/frame-page.ts	webgpu	todo	leave out --objects, which places Minecraft blocks
 scripts/evals/load/frame.mjs	blood	todo	leave out --objects, which places Minecraft blocks
@@ -45,7 +45,7 @@ scripts/evals/load/grade.mjs	blood	todo
 scripts/evals/load/profile.ts	blood	todo	
 scripts/evals/load/run.ts	blood	todo	
 scripts/evals/semantic/known-item.json	data	done	about 300 of its cases look for Minecraft items; leave those out
-scripts/evals/semantic/scenes-pilot.json	data	done	leave out the Minecraft cases
+scripts/evals/semantic/scenes-pilot.json	data	todo	still holds the Minecraft cases
 scripts/evals/shelf/cases/dev.tsv	data	done	
 scripts/evals/shelf/cases/holdout.tsv	data	done	
 scripts/evals/shelf/run.ts	blood	todo	

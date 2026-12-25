@@ -14,11 +14,11 @@ scripts/comments.mjs	blood	todo
 scripts/kill-process.ts	blood	todo	
 scripts/lint/comment-nonjs.mjs	blood	todo	
 scripts/lint/comment-ratchet.json	data	done	
-scripts/lint/comment-rules.mjs	ts-host	done	oxlint loads rules only as JavaScript modules
-scripts/lint/oxlint-comment-guard.mjs	ts-host	done	oxlint loads rules only as JavaScript modules
-scripts/lint/oxlint-comments-extract.mjs	ts-host	done	oxlint loads rules only as JavaScript modules
-scripts/lint/oxlint-no-comments.mjs	ts-host	done	oxlint loads rules only as JavaScript modules
-scripts/lint/oxlint-test-guard.mjs	ts-host	done	oxlint loads rules only as JavaScript modules
+scripts/lint/comment-rules.mjs	ts-host	todo	the three comment rules of oxlint import it; comments.mjs, comment-nonjs.mjs and test-guard.mjs go to Blood and need a Blood half
+scripts/lint/oxlint-comment-guard.mjs	ts-host	done	the comment-guard rule: oxlint imports it as a JavaScript module and calls create() for each file
+scripts/lint/oxlint-comments-extract.mjs	ts-host	done	the rule that hands comments to `comments`: oxlint imports it as a JavaScript module and calls create() for each file
+scripts/lint/oxlint-no-comments.mjs	ts-host	done	the comment ratchet rule: oxlint imports it as a JavaScript module and calls create() for each file
+scripts/lint/oxlint-test-guard.mjs	ts-host	done	the mc-test rules: oxlint imports it as a JavaScript module and calls create() for each file
 scripts/lint/test-ratchet.json	data	done	
 scripts/new_film.ts	blood	todo	leave out --template film
 scripts/pack_vault.mjs	blood	todo	leave out the Minecraft archives
@@ -95,6 +95,6 @@ scripts/tools.mjs	blood	todo
 scripts/vault.d.mts	delete	todo	types of a module that moves to Blood
 scripts/vault.mjs	blood	todo	leave out the Minecraft folders
 scripts/webview-profile.ts	blood	todo	
-tsconfig.film.json	data	done	leave out mc-actor and mc-assets
-tsconfig.json	data	done	leave out mc-actor and mc-assets
+tsconfig.film.json	data	todo	still maps mc-actor and mc-assets
+tsconfig.json	data	todo	still maps mc-actor and mc-assets
 vault.json	data	done	

@@ -76,7 +76,7 @@ Intentional creator overrides (e.g., 2-beat rim glow pulse) remain strictly **ou
 
 ## Open Style-Agnostic Refactor & `gemini-4-hydrogen` Verification (2026-11-23/24)
 
-All hardcoded Minecraft/voxel/blocky/3D-only terms were purged from `compare-2-video.md` and `SKILL.md` (enforced permanently by `packages/live-studio/test/skills.test.mjs`) so AI Studio output stays 100% pure across any visual medium (3D, 2D vector, anime, claymation, voxel, live-action), with all target-style filtering handled locally in `SKILL.md` Step 5. Live verification also uncovered a **model-level central-tendency quirk** in `gemini-4-neon` (collapsing 3-tier enums to `NEEDS POLISH`/`Major`/`Med` even on `0/0/0` identical clips and blackouts), whereas `gemini-4-hydrogen` obeyed all severity and verdict contracts strictly:
+All hardcoded Minecraft/voxel/blocky/3D-only terms were purged from `compare-2-video.md` and `SKILL.md` so AI Studio output stays 100% pure across any visual medium (3D, 2D vector, anime, claymation, voxel, live-action), with all target-style filtering handled locally in `SKILL.md` Step 5. Live verification also uncovered a **model-level central-tendency quirk** in `gemini-4-neon` (collapsing 3-tier enums to `NEEDS POLISH`/`Major`/`Med` even on `0/0/0` identical clips and blackouts), whereas `gemini-4-hydrogen` obeyed all severity and verdict contracts strictly:
 
 | Verification Arm (`compare-2-video.md` open v3) | Model | Verdict & Raw B/M/m | Step-5 Verified Result |
 | --- | --- | --- | --- |

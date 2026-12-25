@@ -9,7 +9,7 @@ scripts/fetch_sound_raw.mjs	blood	todo
 scripts/gap.ts	blood	todo	
 scripts/gaps.jsonl	data	done	
 scripts/media.mjs	blood	todo	
-scripts/media/audio_sdk.py	keep	todo	audio-separator, basic-pitch, beat-this and sherpa-onnx models exist only as Python packages; cut to the model calls, the rest goes to Blood
+scripts/media/audio_sdk.py	keep	todo	calls audio-separator, basic-pitch, beat-this, sherpa-onnx and transformers models, all Python packages; ffmpeg, channel layout and reports go to Blood
 scripts/media/camera.py	blood	todo	
 scripts/media/camera_solve.py	blood	todo	
 scripts/media/ffmpeg.mjs	blood	todo	
@@ -20,13 +20,13 @@ scripts/media/job.mjs	blood	todo
 scripts/media/library.py	blood	todo	
 scripts/media/llama.py	blood	todo	
 scripts/media/native.py	blood	todo	
-scripts/media/ocr.py	keep	todo	RapidOCR models exist only as Python packages; cut to the model calls, the rest goes to Blood
+scripts/media/ocr.py	keep	todo	calls the RapidOCR model, a Python package; frame picking, caption joining and files go to Blood
 scripts/media/qc.py	blood	todo	
 scripts/media/sdk.py	blood	todo	
 scripts/media/shot_look.py	blood	todo	
 scripts/media/timeline.py	blood	todo	
 scripts/media/tools.json	data	done	
-scripts/media/tracking.py	keep	todo	TAPNet and RF-DETR models on PyTorch exist only as Python packages; cut to the model calls, the rest goes to Blood
+scripts/media/tracking.py	keep	todo	calls TAPNet and RF-DETR on PyTorch, Python packages; frame extraction, arguments and files go to Blood
 scripts/pack_sound.mjs	blood	todo	leave out mc-sound/
 scripts/render_earshot_bank.py	blood	todo	
 scripts/requirements.txt	blood	todo	shrinks to the packages the kept model scripts need
@@ -106,6 +106,6 @@ scripts/voice/playground.mjs	blood	todo
 scripts/voice/sync.ts	blood	todo	
 scripts/voice/tighten.py	blood	todo	
 scripts/voice/words-runner.ts	blood	todo	
-scripts/voice/words.py	keep	todo	a transformers speech model on PyTorch exist only as Python packages; cut to the model calls, the rest goes to Blood
+scripts/voice/words.py	keep	todo	calls a transformers speech model on PyTorch, a Python package; arguments, language choice and word files go to Blood
 sound-kit/core.json	data	done	
 sound-kit/jev-search-history.json	data	done	

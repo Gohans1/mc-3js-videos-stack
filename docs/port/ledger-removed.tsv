@@ -1,0 +1,9 @@
+path	replaced by	note
+packages/blood-studio/build.ps1	blood/cmd/mc/studio.blood	`mc blood studio`
+packages/blood-studio/desktop/build.ps1	blood/cmd/mc/studio.blood	`mc blood studio --desktop`
+packages/blood-studio/package.lock	package.lock	one lock for the whole repository
+packages/blood-studio/workspace.blood	workspace.blood	Blood Studio is a member of the one workspace
+packages/live-studio/skills.mjs	blood/cmd/skills/main.blood	`mc skills`
+packages/live-studio/test/skills.test.mjs	blood/cmd/skills/skills_tests.blood	
+scripts/ci.mjs	blood/cmd/ci/main.blood	`mc ci`
+scripts/test/ci.test.mjs	blood/cmd/ci/ci_tests.blood	

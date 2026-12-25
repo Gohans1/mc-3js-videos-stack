@@ -12,24 +12,24 @@ templates/real-film/assets/public/motion/ual1/AnimationLibrary_Godot_Standard.bi
 templates/real-film/assets/public/motion/ual1/AnimationLibrary_Godot_Standard.gltf	data	done	
 templates/real-film/assets/public/motion/ual1/LICENSE	data	done	
 templates/real-film/assets/public/motion/ual1/SOURCES.json	data	done	
-templates/real-film/lab/bake-physics.ts	ts-host	todo	Rapier is a Rust crate shipped as a WebAssembly module: Blood 0.0.22 links only C libraries and has no WebAssembly runtime
+templates/real-film/lab/bake-physics.ts	blood	todo	the film command is Blood; only the recipe it bakes stays TypeScript, because Rapier is a WebAssembly module
 templates/real-film/lab/clips.ts	webgpu	todo	
 templates/real-film/lab/parts.ts	webgpu	todo	
 templates/real-film/lab/photoreal-loop.ts	webgpu	todo	
 templates/real-film/lab/physics-track.json	data	done	
-templates/real-film/lab/physics.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
-templates/real-film/lab/piece.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
-templates/real-film/lab/relight.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
-templates/real-film/lab/scout.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+templates/real-film/lab/physics.ts	ts-host	todo	the page builds three.js Scene, Color, PerspectiveCamera and 5 more
+templates/real-film/lab/piece.ts	ts-host	todo	the page builds three.js Scene, PerspectiveCamera, Box3 and 4 more
+templates/real-film/lab/relight.ts	ts-host	done	film code over film-stage/src/lights.ts, film-stage/src/looks.ts, live-studio/render/lab.ts and 2 more, on its HTMLCanvasElement
+templates/real-film/lab/scout.ts	ts-host	todo	the page builds three.js Vector3, Box3
 templates/real-film/lab/vram.ts	webgpu	todo	
 templates/real-film/lessons/.gitkeep	data	done	
-templates/real-film/package.json	data	done	leave out setup:mc-sound
+templates/real-film/package.json	data	todo	its scripts start films with bun; they become mc commands, without setup:mc-sound
 templates/real-film/sound.py	blood	todo	
 templates/real-film/sound/sfx/SOURCES.json	data	done	
 templates/real-film/sound/sfx_list.json	data	done	
 templates/real-film/src/edit.json	data	done	
-templates/real-film/src/edit.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
-templates/real-film/src/lookdev.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+templates/real-film/src/edit.ts	ts-host	done	called in the page by world.ts, scene.ts and 1 more
+templates/real-film/src/lookdev.ts	ts-host	done	called in the page by templates/real-film/lab/physics.ts, world.ts and 3 more
 templates/real-film/src/scene.ts	webgpu	todo	
 templates/real-film/src/timeline/adjust.json	data	done	
 templates/real-film/src/timeline/audio.json	data	done	

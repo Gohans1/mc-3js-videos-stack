@@ -1,9 +1,9 @@
 path	disposition	state	note
 docs/port/ledger/camera-lab.tsv	data	done	
 packages/camera-lab/.gitignore	data	done	
-packages/camera-lab/cloudflare.config.ts	ts-host	done	the Cloudflare tool loads its config as a TypeScript module
+packages/camera-lab/cloudflare.config.ts	ts-host	done	the Cloudflare tool imports its config as a TypeScript module and reads no other format
 packages/camera-lab/index.html	blood	todo	
-packages/camera-lab/package.json	data	done	
+packages/camera-lab/package.json	data	todo	depends on React for a page that goes to Blood
 packages/camera-lab/public/_headers	data	done	
 packages/camera-lab/public/assets.json	data	done	
 packages/camera-lab/public/dances.json	data	done	
@@ -206,47 +206,47 @@ packages/camera-lab/public/thumbs/dances/renegade.webp	data	done
 packages/camera-lab/public/thumbs/dances/scenario.webp	data	done	
 packages/camera-lab/public/thumbs/dances/smooth-moves.webp	data	done	
 packages/camera-lab/public/thumbs/dances/take-the-l.webp	data	done	
-packages/camera-lab/scripts/bake-dances.ts	ts-host	todo	samples the TypeScript dance code of real-actor through three.js
+packages/camera-lab/scripts/bake-dances.ts	blood	todo	only sampling the TypeScript dances through three.js stays TypeScript; the DNC1 file and the catalogue are written in Blood
 packages/camera-lab/scripts/render-thumbs.ts	blood	todo	
 packages/camera-lab/scripts/serve-dist.ts	blood	todo	
 packages/camera-lab/scripts/sync-assets.ts	blood	todo	
 packages/camera-lab/src/App.tsx	blood	todo	
-packages/camera-lab/src/agent.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/camera-lab/src/agent.ts	blood	todo	plain logic without three.js, used only by App.tsx
 packages/camera-lab/src/assets/AssetsStageController.ts	webgpu	todo	
-packages/camera-lab/src/assets/assets-streaming.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
-packages/camera-lab/src/assets/assets.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
-packages/camera-lab/src/assets/assetsLoader.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
-packages/camera-lab/src/assets/catalog.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
-packages/camera-lab/src/assets/types.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
-packages/camera-lab/src/assets/vram-wave13-assets.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
-packages/camera-lab/src/catalogMeta.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
-packages/camera-lab/src/dances/DanceMannequin.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/camera-lab/src/assets/assets-streaming.test.ts	ts-host	todo	tests createAssetsStageController of AssetsStageController.ts; prefetchAssetModule of assetsLoader.ts, by import
+packages/camera-lab/src/assets/assets.test.ts	ts-host	todo	tests createAssetsStageController of AssetsStageController.ts; ASSET_RUNNER_IDS, disposeLoadedAsset, loadAssetById of assetsLoader.ts; ASSET_BY_ID, ASSET_CATEGORIES, ASSETS_BY_CATEGORY and 6 more of catalog.ts and 3 more modules, by import
+packages/camera-lab/src/assets/assetsLoader.ts	ts-host	todo	prefetchAssetModule, ASSET_RUNNER_IDS, loadAssetById and 1 more build three.js Vector3
+packages/camera-lab/src/assets/catalog.ts	ts-host	todo	ASSET_CATEGORIES, ASSETS_CATALOG, ASSET_BY_ID and 6 more build three.js Vector3; camera-lab/src/ui/AssetDetailStrip.tsx goes to Blood and needs ASSET_BY_ID, buildAssetImportSnippet, ASSETS_CATALOG and 5 more
+packages/camera-lab/src/assets/types.ts	ts-host	todo	the page works on live three.js Object3D, Box3
+packages/camera-lab/src/assets/vram-wave13-assets.test.ts	ts-host	todo	tests createAssetsStageController of AssetsStageController.ts, by import
+packages/camera-lab/src/catalogMeta.ts	blood	todo	plain logic without three.js, used only by camera-lab/src/ui/useLabHotkeys.ts, camera-lab/src/ui/CatalogPanel.tsx, App.tsx
+packages/camera-lab/src/dances/DanceMannequin.ts	ts-host	todo	DanceMannequin builds three.js Vector3, Color, BufferAttribute and 10 more
 packages/camera-lab/src/dances/DancesStageController.ts	webgpu	todo	
-packages/camera-lab/src/dances/catalog.generated.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
-packages/camera-lab/src/dances/clipLoader.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
-packages/camera-lab/src/dances/dances.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
-packages/camera-lab/src/dances/skeletonSpec.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
-packages/camera-lab/src/domains/registry.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/camera-lab/src/dances/catalog.generated.ts	ts-host	todo	DEFAULT_DANCE_ID, DANCE_CATALOG, DANCE_BY_ID: called in the page by clipLoader.ts, DancesStageController.ts; Blood half for camera-lab/src/App.tsx, camera-lab/scripts/render-thumbs.ts and 3 more
+packages/camera-lab/src/dances/clipLoader.ts	ts-host	todo	ClipLruCache, decodeDnc1Header, decodeDnc1Clip and 3 more build three.js QuaternionKeyframeTrack, VectorKeyframeTrack, AnimationClip
+packages/camera-lab/src/dances/dances.test.ts	ts-host	todo	tests DanceMannequin of DanceMannequin.ts; DancesStageController of DancesStageController.ts; DANCE_BY_ID, DANCE_CATALOG, DEFAULT_DANCE_ID of catalog.generated.ts and 2 more modules, by import
+packages/camera-lab/src/dances/skeletonSpec.ts	ts-host	todo	DNC1_MAGIC, DNC1_VERSION, DNC1_HEADER_BYTES and 4 more build three.js Group, Bone; camera-lab/scripts/bake-dances.ts goes to Blood and needs DANCE_BONE_NAMES, DNC1_HEADER_BYTES, DNC1_MAGIC and 2 more
+packages/camera-lab/src/domains/registry.ts	blood	todo	plain logic without three.js, used only by camera-lab/src/urlState.ts, camera-lab/src/App.tsx
 packages/camera-lab/src/domains/types.ts	webgpu	todo	
 packages/camera-lab/src/engine/CameraLabEngine.ts	webgpu	todo	
-packages/camera-lab/src/engine/director.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
-packages/camera-lab/src/engine/engine.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
-packages/camera-lab/src/engine/engineMath.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/camera-lab/src/engine/director.ts	ts-host	todo	DirectorRig builds three.js BufferGeometry, BufferAttribute, LineSegments and 14 more
+packages/camera-lab/src/engine/engine.test.ts	ts-host	todo	tests advancePlaybackTime, computeCameraOrientation, computeViewportLayout and 3 more of CameraLabEngine.ts; computeCocParams of postfx.ts; PRESET_BY_ID, PRESETS of camera-lab/src/presets.ts, by import
+packages/camera-lab/src/engine/engineMath.ts	ts-host	todo	ASPECT_16_9, computeViewportLayout, advancePlaybackTime and 5 more build three.js Vector3
 packages/camera-lab/src/engine/lighting.ts	webgpu	todo	
 packages/camera-lab/src/engine/postfx.test.ts	webgpu	todo	
 packages/camera-lab/src/engine/postfx.ts	webgpu	todo	
 packages/camera-lab/src/engine/skyRig.test.ts	webgpu	todo	
 packages/camera-lab/src/engine/skyRig.ts	webgpu	todo	
 packages/camera-lab/src/engine/soundstage.ts	webgpu	todo	
-packages/camera-lab/src/engine/stageFlight.test.ts	ts-host	todo	tests three.js film code by importing it, so it runs in the same JavaScript host
-packages/camera-lab/src/engine/stageFlight.ts	ts-host	todo	three.js film code: it builds or moves three.js objects, and three.js needs a JavaScript host
+packages/camera-lab/src/engine/stageFlight.test.ts	ts-host	todo	tests attachStageMouseLook, clampFlySpeed, createStageFlight and 4 more of stageFlight.ts; PRESET_BY_ID, resolveParams of camera-lab/src/presets.ts; CameraLabState, DEFAULT_ASSET_ANGLE, DEFAULT_ASSET_ID and 5 more of camera-lab/src/types.ts, by import
+packages/camera-lab/src/engine/stageFlight.ts	ts-host	todo	STAGE_FOV, FLY_SPEED, clampFlySpeed and 12 more build three.js Vector3, Spherical; camera-lab/src/ui/TopBarMoreMenu.tsx goes to Blood and needs FLY_SPEED, prefersTouchOrbit, loadFlySpeed and 1 more
 packages/camera-lab/src/index.css	blood	todo	
 packages/camera-lab/src/main.tsx	blood	todo	
-packages/camera-lab/src/presets.test.ts	ts-host	done	tests three.js film code by importing it, so it runs in the same JavaScript host
-packages/camera-lab/src/presets.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/camera-lab/src/presets.test.ts	ts-host	todo	tests CATEGORIES, createEmptyCameraSample, mayaWorldX and 7 more of presets.ts; fovOf of film-kit/src/lens.ts; the Blood half gets the same cases
+packages/camera-lab/src/presets.ts	ts-host	todo	STAGE_ZONES, CATEGORIES, PARAM_DEFS and 8 more: called in the page by camera-lab/src/engine/director.ts, camera-lab/src/engine/engineMath.ts and 3 more; Blood half for camera-lab/src/ui/TopBar.tsx, App.tsx and 9 more
 packages/camera-lab/src/thumbs.test.ts	blood	todo	
 packages/camera-lab/src/thumbs.ts	blood	todo	
-packages/camera-lab/src/types.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/camera-lab/src/types.ts	ts-host	todo	DEFAULT_PRESET_ID, DEFAULT_VIEW_MODE, DEFAULT_DANCE_ANGLE and 9 more: called in the page by camera-lab/src/assets/catalog.ts, camera-lab/src/engine/engineMath.ts and 1 more; Blood half for App.tsx, camera-lab/src/ui/SkyControls.tsx and 3 more
 packages/camera-lab/src/ui/AssetDetailStrip.tsx	blood	todo	
 packages/camera-lab/src/ui/AssetsPanel.tsx	blood	todo	
 packages/camera-lab/src/ui/CatalogPanel.tsx	blood	todo	
@@ -267,7 +267,7 @@ packages/camera-lab/src/ui/aiCopy.ts	blood	todo
 packages/camera-lab/src/ui/showcaseNav.test.ts	blood	todo	
 packages/camera-lab/src/ui/testEngine.ts	blood	todo	
 packages/camera-lab/src/ui/useLabHotkeys.ts	blood	todo	
-packages/camera-lab/src/urlState.ts	ts-host	done	called every frame by three.js film code in the page, so it runs in the JavaScript host
+packages/camera-lab/src/urlState.ts	blood	todo	plain logic without three.js, used only by camera-lab/src/ui/useLabHotkeys.ts, agent.ts, main.tsx and 1 more
 packages/camera-lab/start-hidden.vbs	blood	todo	
 packages/camera-lab/tsconfig.json	data	done	
-packages/camera-lab/vite.config.ts	ts-host	todo	Vite calls plugin functions in JavaScript to bundle film code for the page
+packages/camera-lab/vite.config.ts	ts-host	todo	Vite imports its config and plugins of the lab page as JavaScript functions

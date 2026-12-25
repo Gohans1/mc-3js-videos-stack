@@ -14,33 +14,33 @@ packages/live-studio/perf/render-bench/run.mjs	blood	todo
 packages/live-studio/perf/render-bench/tiny/assets/public/wall.txt	data	done	
 packages/live-studio/perf/render-bench/tiny/package.json	data	done	
 packages/live-studio/perf/render-bench/tiny/src/edit.json	data	done	
-packages/live-studio/perf/render-bench/tiny/src/edit.ts	ts-host	done	a film entry, and films stay TypeScript
+packages/live-studio/perf/render-bench/tiny/src/edit.ts	ts-host	done	EDIT: film code over live-studio/src/edit.ts
 packages/live-studio/perf/render-bench/tiny/src/scene.ts	webgpu	todo	
 packages/live-studio/render.mjs	blood	todo	its Chrome flags also change: WebGPU needs a browser with an adapter; --check touch loses its makePlayer half
 packages/live-studio/render/accum.ts	webgpu	todo	
-packages/live-studio/render/clearance.ts	ts-host	todo	runs inside the film page and reads its three.js scene; the command that starts it goes to Blood
-packages/live-studio/render/encode.ts	ts-host	todo	runs inside the film page and reads its three.js scene; the command that starts it goes to Blood
-packages/live-studio/render/lab.ts	ts-host	todo	runs inside the film page and reads its three.js scene; the command that starts it goes to Blood
-packages/live-studio/render/lens.ts	ts-host	todo	runs inside the film page and reads its three.js scene; the command that starts it goes to Blood
-packages/live-studio/render/lighting.ts	ts-host	todo	runs inside the film page and reads its three.js scene; the command that starts it goes to Blood
-packages/live-studio/render/motion.ts	ts-host	todo	runs inside the film page and reads its three.js scene; the command that starts it goes to Blood
-packages/live-studio/render/order.ts	ts-host	todo	runs inside the film page and reads its three.js scene; the command that starts it goes to Blood
+packages/live-studio/render/clearance.ts	ts-host	todo	runClearanceCheck, clearanceCheck work on live three.js Object3D
+packages/live-studio/render/encode.ts	ts-host	todo	buildVideoSourceConfig, NonEncoderRenderError, isNonEncoderError and 2 more: called in the page by page.ts
+packages/live-studio/render/lab.ts	ts-host	todo	post, log, checkLog and 5 more: called in the page by templates/real-film/lab/photoreal-loop.ts, clip-catalog/catalog_sheet.ts and 27 more, on its window
+packages/live-studio/render/lens.ts	ts-host	todo	lensCheck, draftLens build three.js Vector3
+packages/live-studio/render/lighting.ts	ts-host	todo	pushTopLightingCandidate, lightingCheck: called in the page by page.ts, on its document
+packages/live-studio/render/motion.ts	ts-host	todo	motionCheck builds three.js Vector3, Quaternion
+packages/live-studio/render/order.ts	ts-host	todo	orderCheck: called in the page by page.ts, on its HTMLCanvasElement
 packages/live-studio/render/page.ts	webgpu	todo	
-packages/live-studio/render/pick.ts	ts-host	todo	runs inside the film page and reads its three.js scene; the command that starts it goes to Blood
-packages/live-studio/render/pops-arms.ts	ts-host	todo	runs inside the film page and reads its three.js scene; the command that starts it goes to Blood
-packages/live-studio/render/pops-in-view.ts	ts-host	todo	runs inside the film page and reads its three.js scene; the command that starts it goes to Blood
+packages/live-studio/render/pick.ts	ts-host	todo	pickAt, pickCheck build three.js Matrix4, Vector3, Raycaster and 1 more
+packages/live-studio/render/pops-arms.ts	ts-host	todo	armSampler builds three.js Vector3
+packages/live-studio/render/pops-in-view.ts	ts-host	todo	partsInView builds three.js Frustum, Matrix4, Vector3
 packages/live-studio/render/pops-picture.ts	webgpu	todo	
-packages/live-studio/render/pops-rig.ts	ts-host	todo	runs inside the film page and reads its three.js scene; the command that starts it goes to Blood
-packages/live-studio/render/pops-support.ts	ts-host	todo	runs inside the film page and reads its three.js scene; the command that starts it goes to Blood
-packages/live-studio/render/pops.ts	ts-host	todo	runs inside the film page and reads its three.js scene; the command that starts it goes to Blood
-packages/live-studio/render/probe.ts	ts-host	todo	runs inside the film page and reads its three.js scene; the command that starts it goes to Blood
+packages/live-studio/render/pops-rig.ts	ts-host	todo	isBone, isSkinned, rigFinder build three.js Vector3, Sphere
+packages/live-studio/render/pops-support.ts	ts-host	todo	supportSampler builds three.js MeshBVH, Vector3, Matrix4 and 5 more
+packages/live-studio/render/pops.ts	ts-host	todo	popsCheck builds three.js Vector3, Quaternion
+packages/live-studio/render/probe.ts	ts-host	todo	projectBoundsToScreen, collectProbeTargets, computeVisibleBounds and 3 more build three.js Matrix4, Vector4, Box3 and 2 more
 packages/live-studio/render/seen.ts	webgpu	todo	
-packages/live-studio/render/spatial-position.ts	ts-host	todo	runs inside the film page and reads its three.js scene; the command that starts it goes to Blood
-packages/live-studio/render/spatial-samples.ts	ts-host	todo	runs inside the film page and reads its three.js scene; the command that starts it goes to Blood
-packages/live-studio/render/target.ts	ts-host	todo	runs inside the film page and reads its three.js scene; the command that starts it goes to Blood
-packages/live-studio/render/text.ts	ts-host	todo	runs inside the film page and reads its three.js scene; the command that starts it goes to Blood
-packages/live-studio/render/threshold-seam.ts	ts-host	todo	runs inside the film page and reads its three.js scene; the command that starts it goes to Blood
-packages/live-studio/render/touch.ts	ts-host	todo	runs inside the film page and reads its three.js scene; the command that starts it goes to Blood; leave out the makePlayer scan
+packages/live-studio/render/spatial-position.ts	ts-host	todo	sceneSpatialNames, sceneSpatialPosition, sceneSpatialCamera work on live three.js Object3D; live-studio/app/sound/scene-spatial.ts goes to Blood and needs sceneSpatialCamera, sceneSpatialNames, sceneSpatialPosition
+packages/live-studio/render/spatial-samples.ts	ts-host	todo	film code over lab.ts, spatial-position.ts, live-studio/src/frame.ts, on its HTMLCanvasElement
+packages/live-studio/render/target.ts	ts-host	todo	pairOf, findTarget, targetHelp and 6 more work on live three.js Object3D; live-studio/app/camera/camera-framing.ts goes to Blood and needs pairOf, findTarget, targetHelp
+packages/live-studio/render/text.ts	ts-host	todo	textCheck: called in the page by page.ts, on its document
+packages/live-studio/render/threshold-seam.ts	ts-host	todo	runThresholdSeamCheck, thresholdSeamCheck: called in the page by page.ts, on its HTMLCanvasElement
+packages/live-studio/render/touch.ts	ts-host	todo	touchCheck builds three.js Vector3, BufferGeometry, BufferAttribute and 3 more; leave out the makePlayer scan
 packages/live-studio/src/basis-assets.mjs	blood	todo	
 packages/live-studio/src/camera-bake-merge.ts	blood	todo	
 packages/live-studio/src/camera-bake.ts	blood	todo	uses three.js only for a Catmull-Rom curve
@@ -61,20 +61,20 @@ packages/live-studio/src/page.mjs	blood	todo	leave out the mc-actor and mc-asset
 packages/live-studio/src/patch-draft.mjs	blood	todo	
 packages/live-studio/src/render-assets.mjs	blood	todo	
 packages/live-studio/src/render-cache.mjs	blood	todo	leave out placed objects and toon-face keys (placed.json, picks.json, face tracks)
-packages/live-studio/src/render-cost.mjs	ts-host	todo	imported by film or picture-page code in the browser; the Blood half gets its own port, held equal by a cross test
-packages/live-studio/src/render-health.mjs	ts-host	todo	imported by film or picture-page code in the browser; the Blood half gets its own port, held equal by a cross test
+packages/live-studio/src/render-cost.mjs	ts-host	todo	renderCost: called in the page by live-studio/render/page.ts; Blood half for live-studio/src/film-engine/inspect.mjs
+packages/live-studio/src/render-health.mjs	ts-host	todo	PRE_HEARTBEAT_TIMEOUT_MS, HEARTBEAT_QUIET_TIMEOUT_MS, ORDER_CHECK_TIMEOUT_MS and 11 more: called in the page by live-studio/render/lens.ts, live-studio/render/page.ts; Blood half for live-studio/render.mjs
 packages/live-studio/src/render-retry.mjs	blood	todo	
 packages/live-studio/src/render-spent.mjs	blood	todo	
 packages/live-studio/src/render-stamp.mjs	blood	todo	
-packages/live-studio/src/render-state.mjs	ts-host	todo	imported by film or picture-page code in the browser; the Blood half gets its own port, held equal by a cross test
-packages/live-studio/src/scopes-math.ts	ts-host	todo	imported by film or picture-page code in the browser; the Blood half gets its own port, held equal by a cross test
-packages/live-studio/src/shutter.ts	ts-host	todo	imported by film or picture-page code in the browser; the Blood half gets its own port, held equal by a cross test
+packages/live-studio/src/render-state.mjs	ts-host	todo	checkWorkKey, buildPageConfig, pendingWorkFlags: called in the page by live-studio/render/page.ts; Blood half for live-studio/render.mjs
+packages/live-studio/src/scopes-math.ts	ts-host	todo	SKIN_TONE_DEG, VECTOR_EXTENT, DEFAULT_MAX_WIDTH and 5 more: called in the page by live-studio/checks/lighting-qc.ts; Blood half for live-studio/src/film-engine/scopes.mjs
+packages/live-studio/src/shutter.ts	ts-host	todo	SHUTTER_TIMINGS, shutterTimes, shutterBounds and 10 more: called in the page by live-studio/app/film.d.ts, live-studio/app/picture/render.ts and 1 more; Blood half for live-studio/app/camera/CameraShotSettings.tsx
 packages/live-studio/src/stale.d.mts	delete	todo	types of a .mjs module that moves to Blood
 packages/live-studio/src/stale.mjs	blood	todo	
 packages/live-studio/src/still-store.mjs	blood	todo	
 packages/live-studio/src/video.d.mts	delete	todo	types of a .mjs module that moves to Blood
 packages/live-studio/src/video.mjs	blood	todo	
-packages/live-studio/src/vite_film.mjs	ts-host	todo	Vite calls plugin functions in JavaScript to bundle film code for the page; leave out mc-actor, mc-assets and block-model-renderer
+packages/live-studio/src/vite_film.mjs	ts-host	todo	Vite calls these plugin functions while it bundles a film for the page; leave out mc-actor, mc-assets and block-model-renderer
 packages/live-studio/test/accum-page.ts	webgpu	todo	tests picture code
 packages/live-studio/test/camera-bake-cuts.test.ts	blood	todo	
 packages/live-studio/test/chrome-path.test.mjs	blood	todo	
@@ -89,25 +89,25 @@ packages/live-studio/test/helpers/chrome.mjs	blood	todo
 packages/live-studio/test/helpers/demo-film.mjs	blood	todo	
 packages/live-studio/test/join-spans.test.mjs	blood	todo	
 packages/live-studio/test/join-spans.test.ts	blood	todo	
-packages/live-studio/test/lab-parts-sheet.test.ts	ts-host	todo	tests browser-side film code by importing it; shared modules are tested in Blood as well
-packages/live-studio/test/lens-appear.test.ts	ts-host	todo	tests browser-side film code by importing it; shared modules are tested in Blood as well
-packages/live-studio/test/lens-pass.test.ts	ts-host	todo	tests browser-side film code by importing it; shared modules are tested in Blood as well
+packages/live-studio/test/lab-parts-sheet.test.ts	ts-host	todo	tests partsSheet, partsSheet of live-studio/render/lab.ts, by import
+packages/live-studio/test/lens-appear.test.ts	ts-host	todo	tests lensCheck of live-studio/render/lens.ts, by import
+packages/live-studio/test/lens-pass.test.ts	ts-host	todo	tests draftLens, lensCheck of live-studio/render/lens.ts, by import
 packages/live-studio/test/note-ui-primitives.test.mjs	blood	todo	
 packages/live-studio/test/own-tools.test.mjs	blood	todo	
 packages/live-studio/test/patch-draft.test.mjs	blood	todo	
-packages/live-studio/test/pick.test.ts	ts-host	todo	tests browser-side film code by importing it; shared modules are tested in Blood as well
-packages/live-studio/test/pops-feet.test.mjs	ts-host	todo	tests browser-side film code by importing it; shared modules are tested in Blood as well
-packages/live-studio/test/probe-print-cap.test.mjs	ts-host	todo	tests browser-side film code by importing it; shared modules are tested in Blood as well
+packages/live-studio/test/pick.test.ts	ts-host	todo	tests pickAt of live-studio/render/pick.ts, by import
+packages/live-studio/test/pops-feet.test.mjs	ts-host	todo	tests live-studio/render/pops-support.ts; live-studio/render/pops.ts, by import
+packages/live-studio/test/probe-print-cap.test.mjs	ts-host	todo	tests probeCheck of live-studio/render/probe.ts, by import
 packages/live-studio/test/render-ack.test.mjs	blood	todo	
 packages/live-studio/test/render-bench-home.test.mjs	blood	todo	
 packages/live-studio/test/render-bench-run.test.mjs	blood	todo	
 packages/live-studio/test/render-bench.test.mjs	blood	todo	
 packages/live-studio/test/render-cli.test.mjs	blood	todo	
-packages/live-studio/test/render-cost.test.mjs	ts-host	todo	tests browser-side film code by importing it; shared modules are tested in Blood as well
-packages/live-studio/test/render-encode.test.ts	ts-host	todo	tests browser-side film code by importing it; shared modules are tested in Blood as well
+packages/live-studio/test/render-cost.test.mjs	ts-host	todo	tests renderCost of live-studio/src/render-cost.mjs; the Blood half gets the same cases
+packages/live-studio/test/render-encode.test.ts	ts-host	todo	tests buildVideoSourceConfig, encodeChunkFrames, formatEncodeError of live-studio/render/encode.ts, by import
 packages/live-studio/test/render-final-pops.test.mjs	blood	todo	
 packages/live-studio/test/render-gpu-lock-run.test.mjs	blood	todo	
-packages/live-studio/test/render-health.test.ts	ts-host	todo	tests browser-side film code by importing it; shared modules are tested in Blood as well
+packages/live-studio/test/render-health.test.ts	ts-host	todo	tests createQuietClock, evaluateWatchdogTick, reportLoads of live-studio/src/render-health.mjs; the Blood half gets the same cases
 packages/live-studio/test/render-patch.test.mjs	blood	todo	
 packages/live-studio/test/render-pipeline-hardening.test.ts	blood	todo	
 packages/live-studio/test/render-pipeline-wave12.test.ts	blood	todo	
