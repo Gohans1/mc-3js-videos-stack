@@ -17,8 +17,8 @@ Review: two separate reviewers per category, three for blood-studio. Each seat l
 | Category | Worker | Review | Merged |
 | --- | --- | --- | --- |
 | golden | paused at 8e38a4f3, last code not built; about 2,470 of 2,668 scenes to draw because the first set went straight to the canvas; a missing object once passed the check, reviewers must look at it | - | - |
-| gpu-core | done at e0b002e7: 58 of 60 cases within 0.44 of 255 levels, particles differ in grain only; heavy frames 23 % slower than WebGL, read-back 1.2 to 2.6 times slower | round 1: seat A 3 (halation oval, AO fades at frame edges, four god-ray presets denser), seat B running | - |
-| blood-core | round 1 fixed and compiled (f65352b0): 165 of 165 Blood tests, 96 of 97 skills cases the same and one different on purpose; repo-wide lint and typecheck, `mc ci`, `mc blood verify` still to run | round 1: seat B 12 blockers (ledger can be fooled, wrong done rows, args parsing, ported tests not in ci, stale programs, guide errors); seat A 7 (file lock race and hang, orphaned children, silent errors, wrong folder, js.path, lock settings); fixed; round 2: seat A 2 (finished: handle leak in proc.run, skills hides read errors), seat B 4 (parity in films, ledger marks, lost work, protected-edit warning); worker fixing, then a fresh seat B | - |
+| gpu-core | 13e9d9b0: seat A findings fixed, mostly untested; heavy frames 23 % slower than WebGL | round 1: seat A 3 (halation oval, AO at frame edges, god-ray presets), seat B 4 (warm-up loses one-time work, broken shader gives a black frame, hooks share uniforms, guide gaps); worker writing fixes, runs wait; then two fresh reviewers | - |
+| blood-core | 15f1bb52: round 2 findings fixed, not compiled; before that 165 of 165 tests and 96 of 97 skills cases passed at f65352b0 | round 1: 7 and 12; round 2: seat A 2 (finished), seat B 4; then a fresh seat B | - |
 | blood-studio | running | needs 3 reviewers, one as an ordinary user | - |
 | live-studio-spec | running | - | - |
 | issue-writer | done: 19 drafts in blood-issues/, waiting for the owner; next job: mine blood-core after its merge | passed in round 3 (seat A 1 blocker, seat B 0) | yes |
