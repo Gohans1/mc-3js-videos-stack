@@ -13,6 +13,24 @@ three.js stays. Film code and the three.js picture layer stay TypeScript, becaus
 
 The owner asked for completeness over speed: time and tokens are not a reason to skip, stub, shrink or postpone work. If something truly cannot be ported, prove it (see Ledger).
 
+## Out of scope: Minecraft
+
+The owner decided on 2026-12-25 not to port Minecraft. This outranks every other line here, including full coverage and "no behaviour change".
+
+- Out: `packages/mc-actor`, `packages/mc-assets`, `packages/film-kit-demo`, `templates/film`, `scripts/mc`, Minecraft films, the cartoon face kit, and any command, test, panel, preview or search source that exists only for Minecraft.
+- Leave that code as it is: do not port, fix, test or optimise it. Its ledger disposition is `minecraft`.
+- The owner wants it deleted from this repository when the port is done. One agent, `minecraft-removal`, does that. Nobody else deletes it.
+- Code that serves both keeps its realistic half and is ported without the Minecraft half. List what was left out in your report.
+- Do not use Minecraft scenes as comparison pictures. Use realistic ones.
+
+## Out of scope: film projects
+
+The port covers only files this repository tracks. No film project is ported, and nothing of Jeff's is read, changed or moved.
+
+## This is Jeff's computer
+
+Install nothing outside this repository: no programs, global packages, drivers, services, editor or browser add-ons, and no changes to user settings, `Path` or global skill folders. Repository dependencies and files inside a worktree or `E:\mc-webgpu` are fine. Write machine-wide tools up in `install-later/`. The Blood toolchain was installed before this rule and is listed there.
+
 ## Owner requirements
 
 - 100% coverage. No file is forgotten.
@@ -44,7 +62,7 @@ The owner asked for completeness over speed: time and tokens are not a reason to
 
 ## Ledger
 
-`docs/port/ledger` accounts for every tracked file with one disposition: `blood`, `webgpu`, `ts-host`, `data`, `docs`, `delete` or `keep`.
+`docs/port/ledger` accounts for every tracked file with one disposition: `blood`, `webgpu`, `ts-host`, `data`, `docs`, `delete`, `keep` or `minecraft`.
 
 - `keep` and `ts-host` need a written reason naming the concrete blocker. "Hard", "large" and "works already" are not reasons.
 - Code that needs Blender's `bpy` or a machine-learning runtime with no native library may stay, as the thinnest possible script behind a Blood command.
@@ -54,9 +72,11 @@ The owner asked for completeness over speed: time and tokens are not a reason to
 
 - Work only in your own checkout and the paths your brief names. Need a change elsewhere? Report it.
 - The frozen original, the other checkouts under `Desktop`, and the vaults belong to other work. Never write there.
+- Leave every project that is not part of this port alone. That covers all existing films (the SCP films are Jeff's), their renders, review links and running servers: do not open, render, copy, stop or change them. Test on `templates/real-film` or a film you create in your own checkout.
 - Other agents and the owner use this computer now. Never kill a process you did not start. Never close the owner's browser.
 - GPU work takes the shared lock in `packages/live-studio/src/gpu-lock.mjs` (or its Blood successor). Never bypass it.
 - Before a heavy command, check that 3 GB of RAM is free, else wait. Set `BLOOD_JOBS=4`. Give every long command a timeout and make it resumable.
+- The owner uses this computer and it must stay smooth. Start every build, test run, render, capture and browser with priority Idle (children inherit it), one heavy command per worker. GPU turns last at most about 3 minutes with a pause between them. When the orchestrator says the owner is at the computer, stop heavy work at once and continue with reading and writing.
 - Use a named `agent-browser` session of your own and close it when done.
 - Port tests with the code. Never weaken, skip or delete an assertion to get a pass. If an old test guards WebGL internals, replace it with one that guards the same visible behaviour.
 - Verify by looking: open the rendered image or drive the real UI. A green test alone is not proof.
@@ -71,7 +91,9 @@ Write each problem, missing feature or confusing message you hit to `docs/port/f
 
 ## Review
 
-Each category has its own reviewer, who did not write the code. Findings use `Critical`, `Required`, `Optional`, `Nit` or `FYI`. `Critical` and `Required` are blockers. A category passes with two blockers or fewer; those left are still fixed before the merge or recorded with an owner.
+Each category has two reviewers (Blood Studio has three). They did not write the code, work separately, and do not see each other's findings. Findings use `Critical`, `Required`, `Optional`, `Nit` or `FYI`. `Critical` and `Required` are blockers.
+
+Each review seat has its own loop. With two blockers or fewer, that seat is finished. With three or more, the worker fixes them and a fresh reviewer takes the seat, for as many rounds as it takes. A reviewer never reviews the same category twice. A fresh reviewer first forms its own findings, and only then opens the seat's earlier findings to check that each was really fixed. A category passes when every seat is finished. Blockers that remain are still fixed before the merge.
 
 A reviewer runs the code, compares against the frozen original, and checks coverage against the ledger. Reading the diff is not enough.
 
