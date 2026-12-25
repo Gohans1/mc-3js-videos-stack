@@ -64,7 +64,7 @@ priv fn cases_in(text: str) -> Vec<Vec<str>> fails { args.Halt } {
     out
 }
 
-pub struct Said { code: u8, out: str, err: str, ms: i64 }
+pub struct Said { code: u8, out: str, err: str, ms: u64 }
 
 priv fn ask_program(program: str, words: Vec<str>, cwd: str) -> Said needs { std.sys.Clock, std.sys.Process } fails { args.Halt } {
     let cmd = proc.inherit(program, words)
@@ -78,13 +78,17 @@ priv fn ask_program(program: str, words: Vec<str>, cwd: str) -> Said needs { std
 
 /// `text` with every path into `from` pointing into `to`, as plain text and inside JSON strings.
 priv fn moved(text: str, from: str, to: str) -> str {
-    let back = { path: str => path.replace("/", "\\") }
-    let twice = { path: str => path.replace("/", "\\\\") }
-    text.replace(twice(from), twice(to)).replace(back(from), back(to)).replace(from, to)
+    text.replace(from.replace("/", "\\\\"), to.replace("/", "\\\\"))
+        .replace(from.replace("/", "\\"), to.replace("/", "\\"))
+        .replace(from, to)
 }
 
 priv fn short(line: str) -> str {
     if js.text.length(line) <= SHOWN { line.clone() } else { "${js.text.take(line, SHOWN)}..." }
+}
+
+priv fn line_at(lines: Vec<str>, i: u64) -> str {
+    if i < lines.len() { std.json.encode(short(lines[i])) } else { "(ended)" }
 }
 
 /// The first line where two texts part, or `None`.
@@ -94,8 +98,7 @@ priv fn parting(what: str, old: str, new: str) -> Option<str> {
     let b = new.split("\n")
     let i: u64 = 0
     while i < a.len() && i < b.len() && a[i] == b[i] { i += 1 }
-    let shown = { lines: Vec<str> => if i < lines.len() { std.json.encode(short(lines[i])) } else { "(ended)" } }
-    .Some("  $what line ${i + 1}\n    old: ${shown(a)}\n    new: ${shown(b)}\n")
+    .Some("  $what line ${i + 1}\n    old: ${line_at(a, i)}\n    new: ${line_at(b, i)}\n")
 }
 
 /// Whether the two said the same, and the text that says so.
@@ -150,7 +153,7 @@ priv fn answer(argv: Vec<str>, root: str, here: str) -> u8
     if different == 0 { 0 } else { 1 }
 }
 
-pub fn main() -> u8 needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
     try {
         let root = try { repo.root()? } catch { repo.Missing { tried } => fail args.Halt { code: 1, err: "${repo.Missing { tried: tried.clone() }.text()}\n" } }
         answer(std.os.args(), root, std.sys.Fs.resolve(".")?)?
@@ -164,7 +167,8 @@ test "own options end at the command, and the rest is passed on" {
     let ask = parse(["--original", "D:\\old", "skills", "--help", "--cases"])?
     assert ask.original == "D:/old" && ask.command == "skills"
     assert ask.words == ["--help", "--cases"]
-    for bad in [["--case", "x"], ["--cases"], []] { assert (try parse(bad)) is .Err(_) }
+    let wrong: Vec<Vec<str>> = [["--case", "x"], ["--cases"], []]
+    for bad in wrong { assert (try parse(bad)) is .Err(_) }
     assert (try parse(["--cases", "a.txt", "skills", "list"])) is .Err(_)
 }
 

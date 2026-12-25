@@ -15,3 +15,9 @@ Rows for the table in "Bản đồ":
 A line for "SYSTEM RULES for AI Agent đang BUILD project":
 
 - Tool, CLI, server mới viết bằng Blood: đọc `docs/port/blood-guide.md` trước, code dùng riêng cho một package thì để trong `packages/<package>/blood/`. Phim và phần vẽ three.js vẫn là TypeScript.
+
+## From craft-notes
+
+A line for "Skills for AI making vids":
+
+- Trước khi bày bối cảnh hay đạo cụ cho phim real-film (phim mới lẫn phim cũ), đọc mục "Why a photoreal frame still looks rendered" trong `bun run skills get core --ref film`; soi lại từng dòng trên still ở 1:1 trước khi báo dev.

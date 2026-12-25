@@ -6,19 +6,25 @@ Limits: 15 agents at once, all Opus 5.6 medium. RAM is the real limit: it fell t
 
 Review: two separate reviewers per category, three for blood-studio. Each seat loops, with a fresh reviewer every round, until a round reports two blockers or fewer.
 
+**Account limit, 2026-12-25:** every agent was cut off between 08:20 and 09:40; all were resumed by 09:57. It can happen again after about five hours of full load: resume the same threads after the reset.
+
+**Heavy work, 2026-12-25 13:20:** the owner reported bad lag at 10:05, so heavy work runs only while nobody uses the computer. Before every heavy command a worker runs `E:/mc-webgpu/scratch/owner/may-run.ps1` (exit 0 go, 1 owner present, 2 low memory). At most one worker on the GPU and one compiling, priority Idle. Running since 13:20: gpu-core (GPU) and blood-core (compiling). Pause again as soon as the owner is back, unless the owner says otherwise.
+
+**Heavy jobs waiting, in this order:** gpu-core (a few minutes: compare and time the fixed shader), shader-skill (rebuild, three scenes, speed, redraw), blind table test, golden (capture in short turns), blood-core (check, lint, tests, compare 97 cases), blood-studio (tests, 337 pictures, benchmark), minecraft-removal (tests), live-studio-spec (recordings, two replays of two hours). Benchmarks need a quiet computer.
+
 ## Wave 0, started 2026-12-25
 
 | Category | Worker | Review | Merged |
 | --- | --- | --- | --- |
-| golden | running | - | - |
-| gpu-core | running | - | - |
-| blood-core | done, branch t3/blood-core-workspace (d04c1123) | round 1: seat B 12 blockers (ledger can be fooled, wrong done rows, args parsing, ported tests not in ci, stale programs, guide errors); seat A 7 (file lock race and hang, orphaned children, silent errors, wrong folder, js.path, lock settings); worker fixing, then two fresh reviewers | - |
+| golden | paused at 8e38a4f3, last code not built; about 2,470 of 2,668 scenes to draw because the first set went straight to the canvas; a missing object once passed the check, reviewers must look at it | - | - |
+| gpu-core | paused at 9ff677f1; compare and time the fixed shader, then report | - | - |
+| blood-core | round 1 fixes written (f8e5ffb7), last commit not compiled; waits for builds | round 1: seat B 12 blockers (ledger can be fooled, wrong done rows, args parsing, ported tests not in ci, stale programs, guide errors); seat A 7 (file lock race and hang, orphaned children, silent errors, wrong folder, js.path, lock settings); worker fixing, then two fresh reviewers | - |
 | blood-studio | running | needs 3 reviewers, one as an ordinary user | - |
 | live-studio-spec | running | - | - |
 | issue-writer | done: 19 drafts in blood-issues/, waiting for the owner; next job: mine blood-core after its merge | passed in round 3 (seat A 1 blocker, seat B 0) | yes |
-| shader-skill | running | - | - |
+| shader-skill | paused before its last checks: 208 of 221 pairs at 98% or better; fixes for salt-marsh, volumetric-clouds, forest-lod uncommitted | - | - |
 | films-survey | stopped: almost all Minecraft. Branch t3/survey-film-port-needs kept, not merged | - | - |
-| minecraft-removal | listing what to delete; deletes after the port is done | - | - |
+| minecraft-removal | plan on t3/plan-minecraft-removal (6e584dd6): 259 delete, 217 edit, 3 move. Proof unfinished: rerun scripts, film-stage, Live Studio tests, create a film. Clip measuring returns on a realistic body (clip-catalog category), not "gone for good". 19 Minecraft films in the owner's `films/` break `bun install` after the removal: ask before moving or deleting them | plan review round 1: seat A 2 (finished), seat B 6; fixed in 986e1616; round 2 seat B: 2, both seats finished; all fixed in 6e584dd6; open tests wait for heavy work, then merge the plan. Sounds the owner picked by hand (Favourites, Core Kit, film files) stay visible. Before stage 2 the owner answers the question about removed names in the other 26 films | - |
 
 ## Reference repositories, asked for on 2026-12-25
 
@@ -26,12 +32,55 @@ The owner listed 25 entries to study. Each gets a file in `reference-repos/`; ma
 
 | Survey | Repositories | State |
 | --- | --- | --- |
-| refs-water-sky | Zicore/swash, karanganesan/ocean-live, apekshik/anywater, lovisdotio/cloud-lab, Michalogene/cloud-atlas, maxliebscher WateryJS and AllWeatherJS | survey done on t3/survey-water-sky-references (491b86e7), eight categories proposed, 31 upstream.json entries; keep both sides of upstream.json when merging with refs-tools; round 1: seat B 5 blockers, seat A running |
-| refs-nature-vfx | SamG-Coder/ProcThreeTree, the other maxliebscher repositories, 00vchannel/00GameDevs-VFX-Library, kevintngo/vfx-forge, sdf-worlds | running |
-| refs-engines | dimforge/rapier, voyager-so/physika, ycwdjb599-hub/ThreadFit, IanCadle/Gelatin, Simon8425/Bacuch-1565, meshy-dev/ThreeRT | running |
-| refs-tools | MengTo/Skills, Jakubantalik/transitions.dev, DeepanshuMishraa/sheet, azakhary/humanoit, Bndrwe/bob, NVlabs/nanolize, Baku, gokayfem/shader-skills, gokayfem/glsl-studies | survey done on t3/research-3d-ai-tools (5f520d6e), six categories proposed; round 1: 6 and 6 blockers, fixed in e5d8741d; round 2: seat A 3 blockers, seat B 1 (seat finished); worker fixing, then a fresh seat A |
+| refs-water-sky | Zicore/swash, karanganesan/ocean-live, apekshik/anywater, lovisdotio/cloud-lab, Michalogene/cloud-atlas, maxliebscher WateryJS and AllWeatherJS | **passed and merged** (987185bd; seat A 5, 3, 4, 1 blockers, seat B 5, 0). Categories in the table below. Nothing in it has been drawn yet: heights, swell and cloud rules are calculated |
+| refs-nature-vfx | SamG-Coder/ProcThreeTree, the other maxliebscher repositories, 00vchannel/00GameDevs-VFX-Library, kevintngo/vfx-forge, sdf-worlds | **passed and merged** (57319891; seat A 2 blockers, seat B 3, 2). Categories in the table below. Data measured from Pexels clips stays out; the ten tables are recorded for the owner to decide later |
+| refs-engines | dimforge/rapier, voyager-so/physika, ycwdjb599-hub/ThreadFit, IanCadle/Gelatin, Simon8425/Bacuch-1565, meshy-dev/ThreeRT | **passed and merged** (97e73473; seat A 5, 2 blockers, seat B 2). Categories in the table below. Path tracing is for reference stills only |
+| refs-tools | MengTo/Skills, Jakubantalik/transitions.dev, DeepanshuMishraa/sheet, azakhary/humanoit, Bndrwe/bob, NVlabs/nanolize, Baku, gokayfem/shader-skills, gokayfem/glsl-studies | **passed and merged** (d29c2d89; seat A 6, 3, 2 blockers, seat B 6, 1). Categories, best first: craft-notes, studies-refresh, skin, hair-light, small-camera, baku-ready, baku-sims, effects-lessons; studio-motion belongs to blood-studio |
 
 jasonkneen/sdf-worlds returns 404. The top of the list is confirmed; the bottom of the screenshots shows "Load more", so there may be a few more.
+
+### Categories from passed surveys
+
+| Category | From | Waits for | Worker | Review | Merged |
+| --- | --- | --- | --- | --- | --- |
+| craft-notes | refs-tools 1 | its four shader files wait for shader-skill | done (cb1bdaf9) | passed: seat A 4, 2; seat B 5, 2. Blind table test still to run when heavy work is allowed: E:/mc-webgpu/scratch/craft-notes/COORDINATOR.md, 6 builders two at a time, then 3 judges; do not read the briefs. A harmful result reopens the category | yes |
+| studies-refresh | refs-tools 2 | shader-skill | - | - | - |
+| skin | refs-tools 3 | real-actor port; step 0, the bare-skin mask, can start with it | - | - | - |
+| hair-light | refs-tools 4 | real-actor port | - | - | - |
+| small-camera | refs-tools 5 | gpu-core post chain, Live Studio render pipeline | - | - | - |
+| baku-ready | refs-tools 6 | scripts port (setup) | - | - | - |
+| baku-sims | refs-tools 7 | film-stage volumetrics; whoever ports `vdb.ts` must also fix its fire colour, which depends on earlier frames | - | - | - |
+| effects-lessons | refs-tools 8 | film-stage surfaces and volumetrics | - | - | - |
+| studio-motion | refs-tools, transitions.dev | part of blood-studio, already sent to its worker | - | - | - |
+| wind | refs-water-sky 1 | gpu-core; must be ready before grass, trees and rain | - | - | - |
+| sea | refs-water-sky 2 | gpu-core, wind; a photographed sky until sky-air is done | - | - | - |
+| sky-air | refs-water-sky 3 | gpu-core, film-stage lights and shadows, an agreed brightness scale | - | - | - |
+| sky-clouds | refs-water-sky 4 | sky-air, wind, a film renderer that gives colour and depth for each of its pictures | - | - | - |
+| underwater | refs-water-sky 5 and 6 | sea, shadows, a post chain with two depths; at the shore also shore | - | - | - |
+| shore | refs-water-sky 6 | sea, shadows, a store for saved states agreed with film-physics | - | - | - |
+| storm | refs-water-sky 7 | sky-clouds; the bolt and its timing can start earlier | - | - | - |
+| float | refs-water-sky 8 | sea, blood-core, film-physics | - | - | - |
+| river | refs-water-sky 9 | film-stage water (`createRiverWater`) | - | - | - |
+| cloud-light-cache | refs-water-sky 10 | film-stage volumetrics, and only if found slow | - | - | - |
+| path-trace | refs-engines 1 | film materials moved to standard, physical or node materials; reference stills only | - | - | - |
+| baked-cloth | refs-engines 2 | film-physics, `cloth.ts` | - | - | - |
+| forest-light | refs-engines 3 | film-stage nature and shadows; built together with tree-distance | - | - | - |
+| break-solids | refs-engines 4 | film-physics | - | - | - |
+| waterfall | refs-engines 5 | one picture of the upstream fall (GPU), river | - | - | - |
+| three-parts | refs-engines 6 | comes with the port of `bounce.ts` and `post.ts` (for example `GTAONode` for `n8ao`) | - | - | - |
+| fire | refs-nature-vfx 1 | gpu-core, wind, scene depth and bloom | - | - | - |
+| tree-tool | refs-nature-vfx 2a | scripts port; one oak first | - | - | - |
+| tree-look | refs-nature-vfx 2b | tree-tool, gpu-core, wind, `createFoliageMaterial`, shadows; the bark and leaf light of ProcThreeTree exist only for WebGL and are written again in TSL | - | - | - |
+| tree-distance | refs-nature-vfx 2c | tree-look; built together with forest-light | - | - | - |
+| rock | refs-nature-vfx 3 | gpu-core, the asset script | - | - | - |
+| ground-plants | refs-nature-vfx 4 | gpu-core; all but moss also wind and the ported grass | - | - | - |
+| food | refs-nature-vfx 5 | gpu-core with 3D noise, film-props | - | - | - |
+| blast-surroundings | refs-nature-vfx 6 | film-stage volumetrics and particles; dust agreed with break-solids | - | - | - |
+| water-column | refs-nature-vfx 7 | sea, particles | - | - | - |
+| bridges-walls | refs-nature-vfx 8 | film-props materials; film-physics for falling walls | - | - | - |
+| gaits | refs-nature-vfx 9 | film-props; real-actor for steps | - | - | - |
+
+**Tree pictures, decided 2026-12-25:** the port keeps one kind, the octahedral one (`impostor-octahedral.ts`). It takes the new trees as they are and already has a shadow caster. `buildImpostorForest` (turntable) and `createTreeImpostorAtlas` (`grass.ts`) are removed once the octahedral kind has several tree kinds in one forest, 260 m pieces and a fade for each tree. Until those three work and the pictures are at least as good, nothing is removed.
 
 ## Waiting on wave 0
 
@@ -44,8 +93,21 @@ jasonkneen/sdf-worlds returns 404. The top of the list is confirmed; the bottom 
 
 The owner dropped Minecraft; see the charter. 61 of the 68 surveyed film entries import a Minecraft package, so films-survey was stopped. No film project is ported, `airport-world` included: the port covers what this repository tracks and nothing else. Package work from other branches arrives only through `origin/master`. The owner also dropped Jeff's film project: nothing from `jeff/main` or its films is ported or merged. Its branch and files stay untouched.
 
+## Faults in our own picture code, for the category that ports it
+
+Reported by the surveys from reading or measuring; confirm before fixing. A fix changes the picture on purpose, so show it beside the original.
+
+- `createFftOcean`: waves about four times too high (4.6 m at 8 m/s; the published formula gives about 1.0 m).
+- `sampleHeight`: follows a smaller sea than the one drawn, so boats do not sit in the visible water.
+- Rain streaks have a fixed length and ignore the shutter. Rain and snow jump when the wind changes.
+- `createUnderwaterGodRays` disappears behind any object in front of its back wall.
+- `vdb.ts`: with 16-bit textures the fire colour depends on which frames were shown before.
+- `createTreeImpostorAtlas` (`grass.ts:832`, used by `createForest`) has a fixed lamp baked in, so its distant trees ignore the sun and shadows of the scene.
+- `forest.ts:422` lets light through leaves that are in shadow; line 474 stops distant trees receiving shadows.
+
 ## Decisions after blood-core
 
+- Technique demos in `templates/film/lab` (hidden change behind a pillar, live readout on a monitor, cut caps, X-ray rim, caustics, HTML overlay and captions) are written again for `templates/real-film/lab` before the Minecraft removal. Owner: the templates/real-film category.
 - Clip catalogue: scripts that measure clips on the Minecraft player go with Minecraft. The `clip-catalog` category must still be able to measure new clips, on a realistic body from `real-actor`.
 - Blood Studio's packages (`app`, `server`, `cli`, `desktop`, `catalog`, `protocol`) get a `studio_` prefix once the polish is merged, because names are unique across the workspace.
 - `mc blood verify` stays red until Blood Studio's 76 lint findings are fixed by its own category.
@@ -53,6 +115,6 @@ The owner dropped Minecraft; see the charter. 61 of the 68 surveyed film entries
 ## Open points
 
 - About 60 local films in the owner's `donkey-film` checkout are untracked and built on an older package layout.
-- The owner is asleep from 2026-12-25 and asked for work to continue without rushing. The running review links and Live Studio on 4377 are not ours: leave them.
+- The running review links and Live Studio on 4377 are not ours: leave them.
 - Backup made 2026-12-25 in `E:\mc-webgpu\films-legacy`: `source` is a local-only git repository with the text source of all 63 film folders, airport-world, and the uncommitted packages, scripts and templates of the film checkout. `unpushed-branches.bundle` holds donkey-film and airport-world. Assets, renders and media are not in it. No more copies: the owner said to leave unrelated projects alone.
 - `films-legacy/lion_edit` also holds the scripts and text of lion_edit's projects, scripts and pipelines (that folder is not in git). Voice takes, sound and video are not copied; files named like secrets were left out.
