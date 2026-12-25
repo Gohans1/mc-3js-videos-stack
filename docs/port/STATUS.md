@@ -8,9 +8,9 @@ Review: two separate reviewers per category, three for blood-studio. Each seat l
 
 **Account limit, 2026-12-25:** every agent was cut off between 08:20 and 09:40; all were resumed by 09:57. It can happen again after about five hours of full load: resume the same threads after the reset.
 
-**Heavy work, 2026-12-25 14:05:** stopped again. The owner said at 13:45 to go on in spite of lag; ten workers at once made the computer unusable within 15 minutes (memory below 3 GB, a queue of 20 requests on disk E:, Chrome drawing in software above normal priority). Heavy work now runs only while nobody uses the computer (10 idle minutes), at most two jobs at a time.
+**Heavy work, 2026-12-25 14:05:** stopped again. The owner said at 13:45 to go on in spite of lag; ten workers at once made the computer unusable within 15 minutes (memory below 3 GB, a queue of 20 requests on disk E:, Chrome drawing in software above normal priority). Tightened at the owner's request after Jeff, whose computer this is, complained too: one heavy job at a time, only after 20 minutes without mouse or keyboard, with CPU and GPU below 35 % for three minutes and 6 GB of memory free. It stops when somebody comes back.
 
-**Order of heavy jobs:** 1 blood-core (compile and test round 2 fixes) with gpu-core (test its fixes); 2 shader-skill `go3.sh` (speed of 18 scenes, full redraw); 3 blood-studio; 4 minecraft-removal tests; 5 golden captures; 6 blind table test (runs table-972e28 and table-077ede started, one render used by the first); 7 live-studio-spec recordings. Reviews by reading go on at any time.
+**Order of heavy jobs:** one after the other: 1 blood-core (compile and test round 2 fixes), then gpu-core (test its fixes); 2 shader-skill `go3.sh` (speed of 18 scenes, full redraw); 3 blood-studio; 4 minecraft-removal tests; 5 golden captures; 6 blind table test (runs table-972e28 and table-077ede started, one render used by the first); 7 live-studio-spec recordings. Reviews by reading go on at any time.
 
 ## Wave 0, started 2026-12-25
 
@@ -43,7 +43,7 @@ jasonkneen/sdf-worlds returns 404. The top of the list is confirmed; the bottom 
 
 | Category | From | Waits for | Worker | Review | Merged |
 | --- | --- | --- | --- | --- | --- |
-| craft-notes | refs-tools 1 | its four shader files wait for shader-skill | done (cb1bdaf9) | passed: seat A 4, 2; seat B 5, 2. Blind table test still to run when heavy work is allowed: E:/mc-webgpu/scratch/craft-notes/COORDINATOR.md, 6 builders two at a time, then 3 judges; do not read the briefs. A harmful result reopens the category | yes |
+| craft-notes | refs-tools 1 | its four shader files wait for shader-skill | done (cb1bdaf9) | passed: seat A 4, 2; seat B 5, 2. Blind table test still to run when heavy work is allowed: E:/mc-webgpu/scratch/craft-notes/COORDINATOR.md, 6 builders one at a time, then 3 judges; do not read the briefs. A harmful result reopens the category | yes |
 | studies-refresh | refs-tools 2 | shader-skill | - | - | - |
 | skin | refs-tools 3 | real-actor port; step 0, the bare-skin mask, can start with it | - | - | - |
 | hair-light | refs-tools 4 | real-actor port | - | - | - |
