@@ -144,7 +144,7 @@ export const scenes: Scene[] = [
   ),
 
   VIEWER("part/material", ["createViewer"], inViewer({ uid: "part:wood", kind: "part", import_path: "film-props/home createTableLamp", preview: { loader: "prop" } })),
-  VIEWER("part/sample", ["createViewer"], inViewer({ uid: "part:lights", kind: "part", import_path: "film-props/outdoor-kit createStringLights", preview: { loader: "prop" } })),
+  VIEWER("part/sample", ["createViewer"], inViewer({ uid: "part:lights", kind: "part", import_path: "film-props/home createStringLights", preview: { loader: "prop" } })),
   VIEWER("part/light-theme", ["createViewer"], inViewer({ uid: "part:lamp", kind: "part", import_path: "film-props/home createTableLamp", preview: { loader: "prop" } }, { commands: [{ type: "theme", theme: "light" }] })),
   VIEWER("model", ["createViewer"], inViewer(barrel)),
   ...(["front", "side", "back", "top"] as const).map((angle) => VIEWER(`model/${angle}`, ["createViewer"], inViewer(barrel, { angle }))),

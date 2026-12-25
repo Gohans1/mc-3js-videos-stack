@@ -12,6 +12,11 @@ pub const PASS_REGION: f64 = 75.0
 /// The picture may be this many times as bright or as dark. FLIP sees little in a dark picture, where a wrong
 /// exposure is still wrong.
 pub const PASS_LIGHT: f64 = 1.15
+/// Fine detail may be this many times as strong or as weak. Rain, dust and sparks cover few pixels, so losing
+/// them all moves neither score.
+pub const PASS_DETAIL: f64 = 1.5
+/// Mean step between neighbours, in 8-bit steps, that a smooth picture has from rounding.
+const DETAIL_NOISE: f64 = 0.1
 /// Below this mean change, in 8-bit steps, the light ratio of a nearly black picture is only rounding.
 const LIGHT_NOISE: f64 = 0.5
 
@@ -35,6 +40,8 @@ pub struct Verdict {
     pub shift: Vec<f64>
     /// Mean linear light of actual over expected; 1 is the same exposure.
     pub light: f64
+    /// Mean step between neighbouring pixels of actual over expected; 1 is the same amount of fine detail.
+    pub detail: f64
     pub pass: bool
 }
 
@@ -79,8 +86,22 @@ priv fn mean_light(source: image.Image) -> f64 {
     sum / count.to_f64()
 }
 
+priv fn mean_step(source: image.Image) -> f64 {
+    let wide = source.w.to_u64()
+    let sum: f64 = 0.0
+    for y in 0u64..source.h.to_u64() {
+        for x in 1u64..wide {
+            let i = (y * wide + x) * 4
+            for c in 0u64..3 { sum += std.f64.abs(source.pixels[i + c].to_f64() - source.pixels[i - 4 + c].to_f64()) }
+        }
+    }
+    sum / source.pixels.len().to_f64() * 4.0 / 3.0
+}
+
+priv fn within(ratio: f64, limit: f64) -> bool { ratio <= limit && ratio * limit >= 1.0 }
+
 priv fn exposure_holds(light: f64, shift: Vec<f64>) -> bool {
-    if light <= PASS_LIGHT && light * PASS_LIGHT >= 1.0 { return true }
+    if within(light, PASS_LIGHT) { return true }
     for channel in 0..shift.len() {
         if std.f64.abs(shift[channel]) >= LIGHT_NOISE { return false }
     }
@@ -104,13 +125,15 @@ pub fn judge(expected: image.Image, actual: image.Image, map: ErrorMap) -> Verdi
     let worst_score = score_of(worst_mean)
     let shift: Vec<f64> = [channel_shift(expected, actual, 0), channel_shift(expected, actual, 1), channel_shift(expected, actual, 2)]
     let light = (mean_light(actual) + 0.000001) / (mean_light(expected) + 0.000001)
-    let pass = score >= PASS_SCORE && worst_score >= PASS_REGION && exposure_holds(light, shift)
+    let detail = (mean_step(actual) + DETAIL_NOISE) / (mean_step(expected) + DETAIL_NOISE)
+    let pass = score >= PASS_SCORE && worst_score >= PASS_REGION && exposure_holds(light, shift) && within(detail, PASS_DETAIL)
     Verdict {
         score
         worst_score
         worst
         shift: move shift
         light
+        detail
         pass
     }
 }

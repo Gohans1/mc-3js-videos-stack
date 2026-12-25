@@ -25,7 +25,7 @@ import * as wardrobe from "real-actor/wardrobe";
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
-import { area, boundsOf, each, eachTime, mesh, PERSON, pinned, plain, relaxArms, shadowed, v, V3 } from "../kit";
+import { area, boundsOf, each, eachTime, look, mesh, PERSON, pinned, plain, relaxArms, shadowed, v, V3 } from "../kit";
 import { display } from "../shelf";
 import type { Scene, Stage } from "../stage";
 
@@ -212,11 +212,16 @@ export const scenes: Scene[] = [
   at("hair")("frayed-roots", ["frayRoots", "DEFAULT_FRAY_ROOT_BANDS"], man("head", (person) => void frayRoots(person))),
 
   ...([["fade", fadeCut], ["mop", mopCut(0.12)]] as const).map(([id, cut]) =>
-    at("strand-hair")(id, [id === "fade" ? "fadeCut" : "mopCut", "growStrandHair", "hairlineShade", "real-actor/fur#createFurCoat", "real-actor/fur#metricSkin"], man("head", (person, stage) => {
+    at("strand-hair")(id, [id === "fade" ? "fadeCut" : "mopCut", "growStrandHair", "hairlineShade", "real-actor/fur#createFurCoat", "real-actor/fur#metricSkin"], async (stage) => {
       setFurPixelScale(stage.height);
-      cardsOf(person).visible = false;
-      growStrandHair(metricSkin(headOf(person), person), { color: "#4a2f1c", seed: 7, scalp: { count: 40_000, cut, line: hairlineShade }, beard: { count: 8_000, cheek: 0.004, chin: 0.012 }, brows: 900 }, person);
-    })),
+      const person = new THREE.Group();
+      const head = ballHead();
+      person.add(...head.skeleton.bones, head);
+      const metric = metricSkin(head, person);
+      metric.skin.visible = false;
+      growStrandHair(metric, { color: "#4a2f1c", seed: 7, scalp: { count: 40_000, cut, line: hairlineShade }, beard: { count: 8_000, cheek: 0.004, chin: 0.012 }, brows: 900 }, person);
+      await closeUp(stage, person, 0.12);
+    }),
   ),
   at("fur")("cards-to-strands", ["hairCardsToStrands", "extractHairCardLocks", "setFurPixelScale"], async (stage) => {
     const head = new THREE.Group();
@@ -224,7 +229,7 @@ export const scenes: Scene[] = [
     head.add(mesh(new THREE.SphereGeometry(0.1, 64, 48), plain(0xc99a7c, 0.6)), ...cards.skeleton.bones, cards);
     setFurPixelScale(stage.height);
     hairCardsToStrands(cards, { count: 24_000, seed: 5 });
-    await display(stage, shadowed(head), { from: [0.4, 0.3, 1], room: 0.9 });
+    await closeUp(stage, head, 0);
   }),
   at("fur")("coat", ["scatterFurCoat", "createFurCoat", "setFurTime", "setFurWind", "furSharedUniforms"], man("whole", (person, stage) => {
     setFurPixelScale(stage.height);
@@ -390,6 +395,29 @@ function danceConst(id: (typeof FORTNITE_DANCE_IDS)[number]) {
   return `${id.toUpperCase().replaceAll("-", "_")}_DANCE`;
 }
 
+/** The strands' own bounds are far larger than what they draw, so the camera is placed by hand. */
+async function closeUp(stage: Stage, object: THREE.Object3D, high: number) {
+  await display(stage, shadowed(object));
+  look(stage.camera, [0.2, high + 0.12, 0.62], [0, high, 0], 32);
+}
+
+function withOneBone(geometry: THREE.BufferGeometry, material: THREE.Material) {
+  const count = geometry.getAttribute("position").count;
+  geometry.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(new Uint16Array(count * 4), 4));
+  geometry.setAttribute("skinWeight", new THREE.Float32BufferAttribute(Array.from({ length: count * 4 }, (_, k) => (k % 4 ? 0 : 1)), 4));
+  const skin = new THREE.SkinnedMesh(geometry, material);
+  skin.bind(new THREE.Skeleton([new THREE.Bone()]));
+  return skin;
+}
+
+/** Hair, beard and brows grow by the texture layout of a MakeHuman head: v runs from the crown down, u = 0.5 is the nose. No such head is at hand. */
+function ballHead() {
+  const head = new THREE.SphereGeometry(1, 128, 96).scale(0.082, 0.115, 0.1).translate(0, 0.115, 0);
+  const [spots, uv] = [head.getAttribute("position"), head.getAttribute("uv")];
+  for (let i = 0; i < spots.count; i++) uv.setXY(i, 0.5 + Math.atan2(spots.getX(i), spots.getZ(i)) / (2 * Math.PI), (0.23 - spots.getY(i)) * 2.5);
+  return withOneBone(head, plain(0xc99a7c, 0.6));
+}
+
 /** Separate bent hair cards on the upper half of a ball: the model's own hair is one fused cap, which has no locks. */
 function cardWig(radius: number) {
   const cards: THREE.BufferGeometry[] = [];
@@ -407,13 +435,9 @@ function cardWig(radius: number) {
       const spot = out.clone().multiplyScalar(radius + 0.03 * along * (1.4 - along)).addScaledVector(down, 0.06 * along).addScaledVector(across, spots.getX(k));
       spots.setXYZ(k, spot.x, spot.y, spot.z);
     }
-    card.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(new Uint16Array(spots.count * 4), 4));
-    card.setAttribute("skinWeight", new THREE.Float32BufferAttribute(Array.from({ length: spots.count * 4 }, (_, k) => (k % 4 ? 0 : 1)), 4));
     cards.push(card);
   }
-  const wig = new THREE.SkinnedMesh(mergeGeometries(cards), new THREE.MeshStandardMaterial({ color: 0x5a3620, side: THREE.DoubleSide }));
-  wig.bind(new THREE.Skeleton([new THREE.Bone()]));
-  return wig;
+  return withOneBone(mergeGeometries(cards), new THREE.MeshStandardMaterial({ color: 0x5a3620, side: THREE.DoubleSide }));
 }
 
 function stitched() {

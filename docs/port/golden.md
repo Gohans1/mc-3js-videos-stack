@@ -16,6 +16,7 @@ Every command takes id prefixes; none means all. `--json` prints JSON, `--help` 
 - `score`: 100 minus the mean FLIP error. The scene needs 93.
 - `worst region`: the same score for the worst 60 px square alone. It needs 75, so a missing object cannot hide in a good average.
 - `light`: mean light of the port over the original. It must stay within 1.15 times either way, which finds a wrong exposure in a dark picture.
+- `detail`: how much neighbouring pixels differ, port over original. It must stay within 1.5 times either way, which finds lost rain, dust or grain that covers few pixels.
 - `shift`: mean change of red, green and blue in 8-bit steps. One large number for all three means exposure or colour space.
 - The two times are the median steady frame, original and port, until the GPU was done.
 - `E:/mc-webgpu/scratch/golden/work/<your checkout>/compare/<scene id>.<n>.png` shows original, port and heat map, the worst square framed. `report.json` beside them holds every number. Open the picture before you call a scene fixed.

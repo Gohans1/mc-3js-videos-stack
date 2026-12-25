@@ -90,6 +90,8 @@ export const scenes: Scene[] = [
   ...each(keys(WATER_PRESETS), (id) =>
     surface(`water/${id}`, ["createWaterSurface", "WATER_PRESETS"], (stage) => {
       sea(stage, isDark(id));
+      // At exposure 1 its glow is one flat pink, which would hide a port without waves.
+      if (id === "lava") stage.renderer.toneMappingExposure = 0.25;
       const water = createWaterSurface({ preset: id, size: 120 });
       stage.scene.add(water.mesh, sunlight(0xfff2de, 2.4, [-10, 9, -15]));
       return eachTime(stage, water.update);
@@ -237,7 +239,7 @@ export const scenes: Scene[] = [
   }),
   gun("tracers", ["createTracers"], (stage) => {
     night(stage);
-    const tracers = createTracers([0, 1, 2, 3].map((i) => ({ at: i * 0.008, from: v(-6, 0.4 + i * 0.25, -i * 0.5), to: v(6, 0.6 + i * 0.3, -i * 0.5) })));
+    const tracers = createTracers([0, 1, 2, 3].map((i) => ({ at: i * 0.008, from: v(-6, 0.4 + i * 0.25, -i * 0.5), to: v(6, 0.6 + i * 0.3, -i * 0.5), speed: 250 })));
     stage.scene.add(tracers.mesh);
     return eachTime(stage, tracers.set);
   }, [0.03, 0.05]),
@@ -264,7 +266,7 @@ export const scenes: Scene[] = [
   }, [0.2, 0.6]),
   particle("depth-snow", ["createDepthSnowField"], (stage) => {
     night(stage, [0, 1.6, 6], [0, 1.4, 0]);
-    const snow = createDepthSnowField({ count: 3000, seed: 3, wind: 0.4, focusDistance: 5, resolution: [stage.width, stage.height], amount: 1 });
+    const snow = createDepthSnowField({ count: 6000, seed: 3, wind: 0.4, focusDistance: 5, resolution: [stage.width / 3, stage.height / 3], amount: 1 });
     stage.scene.add(snow.mesh);
     return eachTime(stage, (t) => snow.update(t, stage.camera));
   }, [0, 1.4]),
@@ -338,7 +340,7 @@ export const scenes: Scene[] = [
   volume("underwater-rays", ["createUnderwaterGodRays"], (stage) => {
     const { scene, camera } = stage;
     scene.background = new THREE.Color(0x06303c);
-    const rays = createUnderwaterGodRays({ width: 10, height: 6, depth: 8, waterSurfaceY: 3, intensity: 2, seed: 3 });
+    const rays = createUnderwaterGodRays({ width: 10, height: 6, depth: 8, waterSurfaceY: 3, intensity: 12, seed: 3 });
     scene.add(rays.mesh, mesh(new THREE.SphereGeometry(0.6, 32, 24), plain(0xc0502e), [0, -1, 0]), new THREE.HemisphereLight(0x9fd8e8, 0x113344, 1.5));
     look(camera, [0, -0.6, 7], [0, 0.4, 0], 50);
     return eachTime(stage, rays.update);

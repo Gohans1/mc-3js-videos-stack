@@ -42,6 +42,24 @@ test "a wrong exposure of a dark picture fails" {
     assert !verdict.pass
 }
 
+/// Sparse specks move neither score when they are gone; the detail ratio finds it.
+test "lost dust fails" {
+    let empty = room()
+    for i in 0u64..empty.pixels.len() / 4 {
+        let light = (70 + (i / 360) / 5).to_u8()
+        for c in 0u64..3 { empty.pixels[i * 4 + c] = light }
+    }
+    let dusty = empty.clone()
+    for i in 0u64..400 {
+        let at = (i * 7919) % (360 * 240) * 4
+        for c in 0u64..3 { dusty.pixels[at + c] = 150 }
+    }
+    let verdict = judge(dusty, empty, compare(dusty, empty))
+    assert verdict.score > PASS_SCORE
+    assert verdict.worst_score > PASS_REGION
+    assert !verdict.pass
+}
+
 test "a missing object hides in the average but not in its region" {
     let picture = room()
     let broken = damaged(picture, .Missing, object_in(picture, 90))
