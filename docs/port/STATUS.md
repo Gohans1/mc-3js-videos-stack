@@ -18,7 +18,7 @@ Review: two separate reviewers per category, three for blood-studio. Each seat l
 | --- | --- | --- | --- |
 | golden | paused at 8e38a4f3, last code not built; about 2,470 of 2,668 scenes to draw because the first set went straight to the canvas; a missing object once passed the check, reviewers must look at it | - | - |
 | gpu-core | done at e0b002e7: 58 of 60 cases within 0.44 of 255 levels, particles differ in grain only; heavy frames 23 % slower than WebGL, read-back 1.2 to 2.6 times slower | round 1: seats A and B running | - |
-| blood-core | round 1 fixes written (f8e5ffb7), compiling and testing since 13:20 | round 1: seat B 12 blockers (ledger can be fooled, wrong done rows, args parsing, ported tests not in ci, stale programs, guide errors); seat A 7 (file lock race and hang, orphaned children, silent errors, wrong folder, js.path, lock settings); worker fixing, then two fresh reviewers | - |
+| blood-core | round 1 fixed and compiled (f65352b0): 165 of 165 Blood tests, 96 of 97 skills cases the same and one different on purpose; repo-wide lint and typecheck, `mc ci`, `mc blood verify` still to run | round 1: seat B 12 blockers (ledger can be fooled, wrong done rows, args parsing, ported tests not in ci, stale programs, guide errors); seat A 7 (file lock race and hang, orphaned children, silent errors, wrong folder, js.path, lock settings); fixed; round 2: fresh seats A and B running | - |
 | blood-studio | running | needs 3 reviewers, one as an ordinary user | - |
 | live-studio-spec | running | - | - |
 | issue-writer | done: 19 drafts in blood-issues/, waiting for the owner; next job: mine blood-core after its merge | passed in round 3 (seat A 1 blocker, seat B 0) | yes |
