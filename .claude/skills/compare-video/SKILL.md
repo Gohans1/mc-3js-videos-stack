@@ -30,7 +30,7 @@ Use the image evidence for visual claims. Record audio findings from the local l
 | --- | --- | --- |
 | Verified PASS | All requested windows covered, 0 verified Blockers and fewer than 2 verified Majors | Pass and stop |
 | Progress | Verified defects remain and counts are dropping | Fix and review the affected spans |
-| Stall | Two consecutive rounds fail to reduce the verified Blocker count, or a verified defect survives two fix attempts | Report the frame evidence and suspected cause |
+| Stall | Two consecutive rounds fail to reduce the verified Blocker count, or a verified defect survives two similar fixes | Run one different experiment or swap the part ([how](references/qa-workflow.md#judge-fairly)), then report the frame evidence and suspected cause |
 
 ## Scope & References
 
@@ -39,5 +39,6 @@ Use paired REF/OURS comparison for a remake with a matching reference. For origi
 | Path | Purpose |
 | --- | --- |
 | [references/stills-field-audit.md](references/stills-field-audit.md) | Current packaging, upload, recovery, and visual prompts |
+| [references/qa-workflow.md](references/qa-workflow.md#judge-fairly) | What a vote between versions needs beyond the review loop |
 | [references/prompt-design.md](references/prompt-design.md) | Historical experiments and measured still-frame results |
 | [references/eval-baseline.json](references/eval-baseline.json) | Historical model and transport baselines |
