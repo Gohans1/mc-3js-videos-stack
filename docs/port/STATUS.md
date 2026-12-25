@@ -6,7 +6,7 @@ Limits: 15 agents at once, all Opus 5.6 medium. RAM is the real limit: it fell t
 
 Review: two separate reviewers per category, three for blood-studio. Each seat loops, with a fresh reviewer every round, until a round reports two blockers or fewer.
 
-**Paused 2026-12-25:** the Claude account reached its 5-hour limit, which resets at 09:40 (Asia/Bangkok). Many workers and reviewers stopped in the middle; the orchestrator resumes the same threads after that. Water-sky round 2 seat A: 3 blockers (wave bands counted twice, boats on another sea, river sources incomplete); seat B was cut off.
+**Account limit, 2026-12-25:** every agent was cut off between 08:20 and 09:40. Resumed at 09:42: blood-core, gpu-core, golden, live-studio-spec, both craft-notes reviewers, water-sky round 2 seat B. Still to resume when more than 4 GB is free, in this order: shader-skill, blood-studio, refs-engines, minecraft-removal, table-be2bbb and table-b33d6c. Water-sky round 2 seat A: 3 blockers (wave bands counted twice, boats on another sea, river sources incomplete); send with seat B's.
 
 ## Wave 0, started 2026-12-25
 
