@@ -14,17 +14,17 @@ On 2026-12-26 the owner split the work in two, because Blood does not touch what
 
 | Scope | Branch | Ends as |
 | --- | --- | --- |
-| Blood, first priority | `blood`, from `master` | one pull request that the owner can merge without worry |
-| WebGPU, new effects, picture guides | `webgpu`, on top of `blood` | its own pull request, which may wait for a long time |
+| Blood, first priority | `blood-port`, from `master` | one pull request that the owner can merge without worry |
+| WebGPU, new effects, picture guides | `webgpu-port`, on top of `blood-port` | its own pull request, which may wait for a long time |
 
-`webgpu` takes in `blood`. **Nothing ever goes from `webgpu` into `blood`.**
+`webgpu-port` takes in `blood-port`. **Nothing ever goes from `webgpu-port` into `blood-port`.**
 
 ## The finished video does not change
 
 This is the rule that makes the Blood branch safe to merge. It outranks full coverage and speed.
 
 - three.js stays pinned at 0.187.0, with `WebGLRenderer`, GLSL, `onBeforeCompile`, `postprocessing` and `n8ao` as they are. r188 changes ambient light, occlusion and reflections in WebGL too.
-- The picture layer is left alone, faults included: `packages/{film-stage,film-props,film-worlds,film-kit,real-actor,camera-lab}/src`, the parts of `packages/film-physics/src` that a film loads, `templates/real-film`, and the shader skill's GLSL. No faster helper, no tidier signature, no moved export. Found a fault there? Report it for the `webgpu` board.
+- The picture layer is left alone, faults included: `packages/{film-stage,film-props,film-worlds,film-kit,real-actor,camera-lab}/src`, the parts of `packages/film-physics/src` that a film loads, `templates/real-film`, and the shader skill's GLSL. No faster helper, no tidier signature, no moved export. Found a fault there? Report it for the `webgpu-port` board.
 - An existing film must open, play and render after the merge without an edit. A name that film code can import may only go when it was a tool that runs outside the page, and then it is listed in `docs/port/removed-names.md` with its replacement.
 - A program that takes part in making the video (rendering, encoding, sound, voice, mixing, cues, baking) is ported only with proof on the same input: the same pixels for every compared frame, the same sound samples, the same arguments for FFmpeg. Close is not enough. Where the old program is itself not repeatable, show that the difference is no larger than between two runs of the old one.
 - A Blood copy of picture maths needs a user in this branch and a test that fails when the two versions part.
@@ -77,7 +77,7 @@ Install nothing outside this repository: no programs, global packages, drivers, 
 
 `docs/port/ledger` accounts for every tracked file with one disposition: `blood`, `picture`, `ts-host`, `data`, `docs`, `delete`, `keep` or `minecraft`.
 
-- `picture` is the picture layer: left as it is in this branch, never counted as work to do. The `webgpu` branch owns it.
+- `picture` is the picture layer: left as it is in this branch, never counted as work to do. The `webgpu-port` branch owns it.
 - `keep` and `ts-host` need a written reason naming the concrete blocker. "Hard", "large" and "works already" are not reasons.
 - Code that needs Blender's `bpy` or a machine-learning runtime with no native library may stay, as the thinnest possible script behind a Blood command.
 - Vendored third-party code keeps its licence notice, whatever happens to it.

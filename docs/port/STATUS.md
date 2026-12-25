@@ -1,8 +1,8 @@
 # Blood port status
 
-The orchestrator updates this after every change. Child threads branch from `blood` and are merged into it after review. The WebGPU board is `docs/port/webgpu/STATUS.md` on the `webgpu` branch.
+The orchestrator updates this after every change. Child threads branch from `blood-port` and are merged into it after review. The WebGPU board is `docs/port/webgpu/STATUS.md` on the `webgpu-port` branch.
 
-**2026-12-26, split in two:** the owner is sure about Blood and unsure about WebGPU, so each has its own branch and pull request; Blood comes first. See "Two separate scopes" and "The finished video does not change" in the charter. The survey notes, realism guides and picture work that were on the shared branch moved to `webgpu`.
+**2026-12-26, split in two:** the owner is sure about Blood and unsure about WebGPU, so each has its own branch and pull request; Blood comes first. See "Two separate scopes" and "The finished video does not change" in the charter. The survey notes, realism guides and picture work that were on the shared branch moved to `webgpu-port`.
 
 Limits: 15 agents at once, all Opus 5.6 medium, at most four in the quiet hours. RAM is the real limit: read free RAM in one step and start agents in the next, only above 4 GB. The account limit cuts every agent off after about five hours of full load: resume the same threads after the reset.
 
@@ -26,7 +26,7 @@ Limits: 15 agents at once, all Opus 5.6 medium, at most four in the quiet hours.
 | scripts-sound | - | - | - |
 | scripts-ops | - | - | - |
 | clip-catalog | must still measure new clips after the Minecraft removal, on a realistic body from `real-actor` | - | - |
-| shader-tool | the shader skill's commands in Blood, its GLSL untouched. Not started; the WGSL version (19b31674) belongs to `webgpu` | - | - |
+| shader-tool | the shader skill's commands in Blood, its GLSL untouched. Not started; the WGSL version (19b31674) belongs to `webgpu-port` | - | - |
 | camera-lab server and tools | what is not picture | - | - |
 | Live Studio: render pipeline, server and CLI, full UI, lite UI, checks | need live-studio-spec | - | - |
 | skills and docs | last | - | - |
@@ -48,7 +48,7 @@ The Minecraft removal is a pull request of its own, on top of Blood: plan on t3/
 Read only from their README files, nothing run; all created after 21 December 2026.
 
 - `tuancookiez-hub/bloodyframes` (MIT, Windows first): videos from code with simple 3D scenes; its 3D drawing is C. Worth reading for the Live Studio render pipeline and sound.
-- `juanpimg/blood.3d`, `spacemandev-git/bones-games-engine`, `Joseluk/bgpu`: drawing libraries; notes on the `webgpu` branch.
+- `juanpimg/blood.3d`, `spacemandev-git/bones-games-engine`, `Joseluk/bgpu`: drawing libraries; notes on the `webgpu-port` branch.
 
 ## Open points
 
