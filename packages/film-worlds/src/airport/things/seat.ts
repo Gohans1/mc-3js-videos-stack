@@ -255,9 +255,10 @@ function seat(k: Kit, o: SeatState) {
 
 function cloth(k: Kit, o: SeatState) {
   const drop = 0.03 * Math.sin(o.seed);
-  const hang: V3[] = [[0, 0.605 - drop, -0.078], [0, 0.63 - drop, -0.073], [0, 0.68, -0.0705], [0, 0.735, -0.0695], [0, 0.773, -0.058], [0, 0.7985, -0.036], [0, 0.8025, -0.008], [0, 0.7945, 0.021], [0, 0.771, 0.046], [0, 0.735 + drop, 0.049]];
-  k.with(new THREE.Matrix4().makeTranslation(o.slip, 0.7, 0).multiply(new THREE.Matrix4().makeRotationZ(o.askew)).multiply(new THREE.Matrix4().makeTranslation(0, -0.7, 0)), () => {
-    k.strap("fabric#c79435", hang, 0.2, [0, 0, -1], 0.0016);
+  const hang: V3[] = [[0, 0.605 - drop, -0.078], [0, 0.63 - drop, -0.073], [0, 0.68, -0.0705], [0, 0.737, -0.0705], [0, 0.775, -0.0615], [0, 0.801, -0.0385], [0, 0.807, -0.008], [0, 0.7985, 0.023], [0, 0.773, 0.049], [0, 0.735 + drop, 0.0515]];
+  const soft = new THREE.CatmullRomCurve3(hang.map((p) => new THREE.Vector3(...p)), false, "centripetal").getSpacedPoints(30).map((p): V3 => [p.x, p.y, p.z]);
+  k.with(new THREE.Matrix4().makeTranslation(o.slip, 0.7, 0).multiply(new THREE.Matrix4().makeRotationZ(o.askew * 0.3)).multiply(new THREE.Matrix4().makeTranslation(0, -0.7, 0)), () => {
+    k.strap("fabric#c79435", soft, 0.2, [0, 0, -1], 0.0016);
     for (const x of [-0.013, 0.013]) k.box("fabric#22344c", 0.011, 0.045, 0.001, x, 0.635 - drop * 0.5, -0.0752, { rz: -0.25, bevel: 0 });
   });
 }

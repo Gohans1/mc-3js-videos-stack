@@ -89,7 +89,7 @@ function recorder(stage: Stage) {
     c.beginPath();
     c.arc(w * 0.1, h / 2, h * 0.2, 0, 7);
     c.fill();
-    text(c, `REC  00:${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`, w * 0.2, h * 0.54, h * 0.56, { colour: "#63e08a", font: "Courier New, monospace" });
+    text(c, `REC  00:${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`, w * 0.19, h * 0.54, h * 0.4, { colour: "#63e08a", font: "Courier New, monospace" });
   }, { x: 0.262, y: 1.03, z: TZ, ry: Math.PI / 2 }, { pxPerM: 2600, key: Math.floor, lit: 1.2 });
   stage.add(clock.mesh, "Recorder display");
   stage.tick(clock.update);
