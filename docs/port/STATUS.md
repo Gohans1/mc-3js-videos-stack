@@ -8,17 +8,17 @@ Limits: 15 agents at once, all Opus 5.6 medium, at most four in the quiet hours.
 
 **Heavy work:** one job at a time on the whole computer, through the queue in `E:/mc-webgpu/scratch/owner/`; the rules are in the charter. Blood jobs go before WebGPU jobs.
 
-**Order of heavy jobs:** 1 Blood 0.0.23; 2 film-physics, scripts-find, script-desk as they finish; 3 blood-studio; 4 live-studio-spec (5 to 9 hours, resumable); 5 the later categories; WebGPU jobs only when no Blood job waits.
+**Order of heavy jobs:** 1 Blood 0.0.23; 2 film-physics, scripts-find, script-desk as they finish; 3 blood-studio; 4 live-studio-spec (5 to 9 hours, resumable); 5 the later categories; WebGPU jobs fill every gap in which no Blood job is ready.
 
 ## Categories
 
 | Category | Worker | Review | Merged |
 | --- | --- | --- | --- |
 | blood-core | done: all 22 steps passed at 06683eb2, 179 of 179 Blood tests, 96 of 97 skills cases (one differs on purpose). `mc ci` cannot pass yet: the original has the same two faults (`render-pipeline-wave4.test.ts:101`, `scripts/real-cast.ts:162`) | passed: round 1: 7 and 12; round 2: seat A 2, seat B 4; round 3: seat B 1 | yes (d1857fae) |
-| Blood 0.0.23 and the `picture` ledger rows | blood-core's worker | one fresh reviewer | - |
-| film-physics, film-kit | cc2f26e5; changed goal: `film-kit/src` and what a film loads of `film-physics` go back to the original, only `mc physics:cues` moves to Blood | round 1: seat A 3 (all from the new argument of the helpers), seat B 4 (wrong reason in the ledger, the same argument, cue tests miss five faults, a wrong name in a rule is silent) | - |
-| scripts-find | started | - | - |
-| script-desk | started | - | - |
+| Blood 0.0.23 and the `picture` ledger rows | blood-core's worker, resumed 2026-12-26 00:55 | one fresh reviewer | - |
+| film-physics, film-kit | no code changes in this branch: films call all of it from their own page or bake script, so it stays TypeScript with a written reason for each file. The Blood cue command worked (400 random tracks as the original) but would have been a second copy of `audio.ts`, which films import; it is on `keep/physics-cues`. The faster helpers and a fix that shows the real error when Rapier traps are on `keep/film-kit-reuse`, for `webgpu-port` | round 1: seat A 3, seat B 4; nothing of the reviewed code is left, so no round 2; the orchestrator checked that the two packages equal the original | yes, ledger only |
+| scripts-find | resumed 2026-12-26 00:55 | - | - |
+| script-desk | resumed 2026-12-26 00:55 | - | - |
 | blood-studio | 6fb20395: nothing compiled since 72fc22c6 (85 of 85 tests); run `E:/mc-webgpu/scratch/blood-studio/run/run-all.ps1` (14 steps, 1 to 3 hours without speed). Then: show the Content ID warning beside a sound, which until now only `find` does; report. The viewer stays WebGL. Fix its 76 lint findings, which keep `mc blood verify` red. After the polish its packages get a `studio_` prefix | needs 3 seats, one an ordinary user | - |
 | live-studio-spec | 79f3ec13: player and 39 proof cases written, nothing recorded with this version; run `E:/mc-webgpu/scratch/live-studio-spec/run/run-all.ps1`. The help line of `baku` was reworded on purpose. Must also hold the proof that a finished video does not change: frames, sound samples and FFmpeg arguments of old and new | two reviewers after the run | - |
 | issue-writer | 33b4ae88: 7 new drafts from blood-core, 3 withdrawn, 23 in all; reproductions wait for Blood 0.0.23, then one fresh review | first 19 passed in round 3 (seat A 1, seat B 0) | first 19 |

@@ -1,15 +1,16 @@
 path	disposition	state	note
+docs/port/friction/film-physics.md	docs	done	
 docs/port/ledger/film-physics.tsv	data	done	
 packages/film-kit/.gitignore	data	done	
 packages/film-kit/data/shakify.LICENSE.txt	data	done	
 packages/film-kit/data/shakify.json	data	done	
-packages/film-kit/package.json	data	todo	still exports mcmotion
+packages/film-kit/package.json	data	done	unchanged; its mcmotion export leaves with the Minecraft removal
 packages/film-kit/src/arc.ts	picture	done	
 packages/film-kit/src/attention.ts	picture	done	
 packages/film-kit/src/balance.ts	picture	done	
 packages/film-kit/src/blinks.ts	picture	done	
 packages/film-kit/src/cartoon.ts	picture	done	
-packages/film-kit/src/curve.ts	picture	done	pchip, hermite, through and 1 more: called in the page by film-stage/src/camera-pace.ts, live-studio/src/camera-bake-merge.ts and 2 more; Blood half for live-studio/src/camera-bake.ts, live-studio/src/camera-bake-merge.ts
+packages/film-kit/src/curve.ts	picture	done	
 packages/film-kit/src/drowsy.ts	picture	done	
 packages/film-kit/src/effort.ts	picture	done	
 packages/film-kit/src/explore.ts	picture	done	
@@ -17,12 +18,12 @@ packages/film-kit/src/express.ts	picture	done
 packages/film-kit/src/freeze.ts	picture	done	
 packages/film-kit/src/gaze.ts	picture	done	
 packages/film-kit/src/handeye.ts	picture	done	
-packages/film-kit/src/handheld.ts	picture	done	SHAKES, handheld: called in the page by blood-studio/tools/pictures/stage/preset.ts, film-stage/src/camera.ts; Blood half for scripts/find.ts
+packages/film-kit/src/handheld.ts	picture	done	
 packages/film-kit/src/hash.ts	picture	done	
 packages/film-kit/src/hesitate.ts	picture	done	
 packages/film-kit/src/idle.ts	picture	done	
 packages/film-kit/src/lean.ts	picture	done	
-packages/film-kit/src/lens.ts	picture	done	PAN_SECONDS, SENSOR, PRIME_LENSES and 16 more: called in the page by camera-lab/src/presets.ts, live-studio/render/probe.ts and 10 more; Blood half for live-studio/src/note-cli.mjs, live-studio/app/camera/camera-graph.ts and 11 more
+packages/film-kit/src/lens.ts	picture	done	
 packages/film-kit/src/micro.ts	picture	done	
 packages/film-kit/src/notice.ts	picture	done	
 packages/film-kit/src/overlap.ts	picture	done	
@@ -30,7 +31,7 @@ packages/film-kit/src/pose.ts	picture	done
 packages/film-kit/src/posture.ts	picture	done	
 packages/film-kit/src/reach.ts	picture	done	
 packages/film-kit/src/safe.ts	picture	done	
-packages/film-kit/src/shake.ts	picture	done	shake: called in the page by blood-studio/tools/pictures/stage/preset.ts, film-stage/src/animate.ts; Blood half for scripts/at.ts, scripts/find.ts
+packages/film-kit/src/shake.ts	picture	done	
 packages/film-kit/src/sigh.ts	picture	done	
 packages/film-kit/src/spring.ts	picture	done	
 packages/film-kit/src/startle.ts	picture	done	
@@ -54,21 +55,21 @@ packages/film-kit/test/ws2-safety.test.ts	picture	done
 packages/film-physics/package.json	data	done	
 packages/film-physics/src/analytical.test.ts	ts-host	done	tests bakeDoorFall, sampleBallisticArc, sampleImpactShake of analytical.ts, by import
 packages/film-physics/src/analytical.ts	picture	done	
-packages/film-physics/src/audio.ts	blood	todo	plain logic without three.js, used only by templates/real-film/lab/bake-physics.ts
-packages/film-physics/src/bake.test.ts	ts-host	todo	tests bakeSim, createSim, readTrack and 1 more of bake.ts; createPhysicsTrack of play.ts, by import
-packages/film-physics/src/bake.ts	ts-host	todo	initRapier, createSim, bakeSim and 10 more loads @dimforge/rapier3d-compat
-packages/film-physics/src/crocodile-drop.test.ts	ts-host	todo	tests CROCODILE_RIG_SEGMENTS, bakeCrocodileDrop, crocodileHookSpot of crocodile-drop.ts, by import
-packages/film-physics/src/crocodile-drop.ts	ts-host	todo	CROCODILE_NATIVE_TO_METRES, CROCODILE_RIG_SEGMENTS, crocodileHookSpot and 1 more build three.js Vector3, GLTFLoader, Group and 5 more
+packages/film-physics/src/audio.ts	ts-host	done	templates/real-film/lab/bake-physics.ts, which every new film copies, imports film-physics/audio, so a film's own script may too
+packages/film-physics/src/bake.test.ts	ts-host	done	tests bakeSim, createSim, readTrack and writeTrack, which step the Rapier module in Bun
+packages/film-physics/src/bake.ts	ts-host	done	film scripts pass callbacks (at, onStep, onBreak, ctx.world) into its loop, up to 240 calls a second, and only their own JavaScript can run them. The faster SIMD build, @dimforge/rapier3d-simd-compat 0.21.0, takes 22 to 27 % less time on 170 bakes but moves baked scenes, exactly as native Rapier 0.36 does, so it is not taken
+packages/film-physics/src/crocodile-drop.test.ts	ts-host	done	tests bakeCrocodileDrop on a synthetic GLB that gltf-transform writes, through three.js and Rapier
+packages/film-physics/src/crocodile-drop.ts	ts-host	done	poses the crocodile's three.js skeleton while Rapier steps it through bake.ts, with muscles set in an onStep callback
 packages/film-physics/src/direct.ts	ts-host	done	shiftTrack, landOn, scoreRestTarget and 1 more: called in the page by bake.ts
-packages/film-physics/src/materials.ts	picture	done	MATERIALS, mulberry32, roundNum and 2 more: called in the page by direct.ts, analytical.ts and 1 more; Blood half for audio.ts
-packages/film-physics/src/play.test.ts	ts-host	todo	tests landOn, scoreRestTarget, shiftTrack and 1 more of direct.ts; MATERIALS, mulberry32, roundNum and 1 more of materials.ts; bindInstancedMesh, bindMeshes, createPhysicsTrack and 1 more of play.ts, by import
+packages/film-physics/src/materials.ts	picture	done	
+packages/film-physics/src/play.test.ts	ts-host	done	tests the page's player and its three.js bindings, direct.ts, materials.ts and audio.ts, by import
 packages/film-physics/src/play.ts	picture	done	
-packages/film-physics/src/recipes.test.ts	ts-host	todo	tests createPhysicsTrack of play.ts; bakeBuoyancy, bakeDoorKick, bakeDrop and 4 more of recipes.ts, by import
-packages/film-physics/src/recipes.ts	ts-host	todo	joins the door, prop, scatter and vehicle recipes, which step the Rapier module
-packages/film-physics/src/recipes/door.ts	ts-host	todo	bakeDoorKick steps a door and its clutter in the Rapier WebAssembly module through bake.ts
-packages/film-physics/src/recipes/props.ts	ts-host	todo	bakeDrop, bakeTopple, bakePendulum and bakeBuoyancy step props in the Rapier WebAssembly module through bake.ts
-packages/film-physics/src/recipes/scatter.ts	ts-host	todo	bakeScatter steps the scattered pieces in the Rapier WebAssembly module through bake.ts
-packages/film-physics/src/recipes/vehicle.ts	ts-host	todo	steps the vehicle body and wheels in the Rapier WebAssembly module through bake.ts
+packages/film-physics/src/recipes.test.ts	ts-host	done	tests the seven recipes by baking each with Rapier and playing it back
+packages/film-physics/src/recipes.ts	ts-host	done	the import path film-physics/recipes: joins the door, prop, scatter and vehicle recipes, whose results are Rapier bakes
+packages/film-physics/src/recipes/door.ts	ts-host	done	bakeDoorKick builds the door, its latch and clutter for bakeSim, kicks in an at callback and works on it in onStep
+packages/film-physics/src/recipes/props.ts	ts-host	done	bakeDrop, bakeTopple, bakePendulum and bakeBuoyancy; buoyancy pushes in an onStep callback, with a water height the film may pass as a function
+packages/film-physics/src/recipes/scatter.ts	ts-host	done	bakeScatter draws size, place and speed of every piece from the sim's seeded range and bakes the pile with Rapier
+packages/film-physics/src/recipes/vehicle.ts	ts-host	done	bakeVehicle hands bakeSim engineForce, steering and terrain heights that a film passes as functions
 packages/film-physics/src/types.ts	picture	done	
 packages/film-physics/test/analytical-extras.test.ts	ts-host	done	tests bakePaperBurst, samplePaperFlutter, sampleSurfaceJolt of film-physics/src/analytical.ts, by import
-packages/film-physics/test/ws2-fixes.test.ts	ts-host	todo	tests sampleBallisticArc of film-physics/src/analytical.ts; bakeSim, createSim of film-physics/src/bake.ts; shiftTrack of film-physics/src/direct.ts and 3 more modules, by import
+packages/film-physics/test/ws2-fixes.test.ts	ts-host	done	tests repairs in analytical.ts, bake.ts, direct.ts, play.ts and recipes.ts, by import
