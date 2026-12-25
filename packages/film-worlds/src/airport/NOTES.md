@@ -687,6 +687,11 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - **departure** The whole run of a departure, `t` seconds into the cycle: waits at the line, lines up behind the landing, goes once the runway is clear; then the next one rolls up.
 - **arrival** The landing of the same cycle touches down at t = 22.
 
+## `things/bag-wrap.ts`
+
+- **bagWrapper** Bag wrapping station after a photo from Boryspil: cabinet with film roll, controls and price sign at -x, table with turntable to +x, 2.8 m high with the sign; its working side faces +z.
+- **floorScale** Platform scale 60 x 45 cm with its display on a post at the back left.
+
 ## `things/board.ts`
 
 - **photo** Photographs pinned up in the case: faces of the cast, and stills from the security cameras.

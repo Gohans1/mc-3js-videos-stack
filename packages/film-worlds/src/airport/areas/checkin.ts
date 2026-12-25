@@ -7,6 +7,7 @@ import { scannedBag } from "../models";
 import { plateKey } from "../prints";
 import { panel, pictogram, screen, text } from "../signs";
 import { advert, wallAdvert } from "../things/adverts";
+import { bagWrapper, floorScale } from "../things/bag-wrap";
 import { passport } from "../things/border";
 import { binStation, domeCamera, downlight, fireExtinguisher, serviceDoor, skirting } from "../things/building";
 import { cone } from "../things/carts";
@@ -247,6 +248,8 @@ async function hall(stage: Stage) {
   for (const [x, z, ry] of [[22, 22.6, Math.PI], [26, 22.6, Math.PI], [1, 6.4, Math.PI / 2], [46.8, 21, -Math.PI / 2]] as const) k.at(x, 0, z, ry, () => binStation(k));
   for (const [i, [x, z, ry]] of ([[21.9, 18.2, 0], [26.1, 18.2, 0], [3.4, 17.6, Math.PI / 2]] as const).entries()) k.at(x, 0, z, ry, () => lightBox(k, advert((["beach", "frozen-lake", "sunrise"] as const)[i]!)));
   for (const [x, z] of [[12.1, 6], [36.1, 6], [24.1, 17]] as const) domeCamera(k, x, T - 0.1, z);
+  k.at(45.3, 0, 5.4, -Math.PI / 2, () => bagWrapper(k));
+  k.at(43.9, 0, 6.9, -Math.PI / 2 - 0.2, () => floorScale(k));
   stage.piece("Bags in the queue", (b) => {
     for (const [i, x, z] of [[2, 17.45, 7.85], [11, 15.75, 8.5], [5, 14.1, 7.8], [12, 12.55, 8.55], [8, 10.95, 7.85], [0, 10.6, 8.3]] as const) b.at(x, 0, z, Math.PI / 2 + ((i * 7) % 5) * 0.09, () => bag(b, { ...BAGS[i]!, seed: 220 + i, tag: false, handle: i === 8 || i === 5 ? 0.35 : 0 }));
     b.at(deskX(7) + DESK.beltX, DESK.beltY + 0.01, Z - 0.42, Math.PI / 2, () => bag(b, { ...BAGS[1]!, seed: 240 }));

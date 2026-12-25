@@ -5,6 +5,7 @@ import type { Kit } from "./kit";
 import { car, type CarKind, model, scannedBag, truckChassis } from "./models";
 import { airliner } from "./things/aircraft";
 import { baggageCart, chock, cone, uldContainer, uldDolly } from "./things/carts";
+import { bagWrapper, floorScale } from "./things/bag-wrap";
 import { boardingPass, customsBench, eGate, eGateCabinet, passport, passportBooth } from "./things/border";
 import { belt, holdScanner } from "./things/conveyor";
 import { groundStation, siteTrailer } from "./things/dish";
@@ -138,6 +139,8 @@ drawn("passport-closed", "hand props", "Closed passport", (k) => passport(k, tru
 drawn("boarding-pass", "hand props", "Boarding pass with its stub", (k) => boardingPass(k));
 
 loaded("wheelchair", "terminal", "Folding wheelchair", "wheelchair", 0.92);
+drawn("bag-wrapper", "terminal", "Bag wrapping machine with a wrapped case on its turntable", bagWrapper);
+drawn("floor-scale", "terminal", "Bag scale on the floor with its display on a post", floorScale);
 drawn("bag-sizer", "terminal", "Cabin-bag sizer frame with its sign", bagSizer);
 drawn("marshalling-wands", "apron", "Pair of lit marshalling wands", marshallingWands);
 drawn("binoculars", "hand props", "Rubber-armoured binoculars", binoculars);
