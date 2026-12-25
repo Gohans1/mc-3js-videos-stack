@@ -10,7 +10,7 @@ A small library without dependencies that draws one beautiful cloud, from 11 sha
 
 | Upstream | Goes to | Why |
 | --- | --- | --- |
-| `engine/bake.glsl` and the two-pass layout in `engine/index.mjs` | `packages/film-stage/src/vdb.ts` | A light cache of 96 × 72 × 96 cells holds sun through the cloud, open sky, bounced light and ground light. The sun stands still during most shots, so the cache is made once. Good for any smoke, dust or cloud volume seen from close by |
+| `engine/bake.glsl` and the two-pass layout in `engine/index.mjs` | `packages/film-stage/src/vdb.ts` | A light cache of 96 × 72 × 96 cells holds sun through the cloud, open sky, bounced light and ground light. The sun stands still during most shots, so the cache is made once; if sun or volume move, once for each frame. Good for any smoke, dust or cloud volume seen from close by |
 
 Also read `engine/trace.glsl` for how it cuts fine edges, when writing `clouds.ts`. Its detail is the target to reach.
 

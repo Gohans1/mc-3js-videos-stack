@@ -6,10 +6,10 @@
 | --- | --- |
 | What it does | Ready scenes of an ocean, a beach and an orca |
 | Who uses it | The owner, by hand, in Blender or Unreal |
-| Licence | Code MIT, orca model and recordings CC0. The brand logos in the scenes are not free to use |
+| Licence | Code MIT; whale models and the three sea recordings CC0. The whale calls come from the US National Park Service and NOAA and need their own check. The brand logos in the scenes are not free to use |
 | Size | Download from release v0.2.0: Blender 1.44 GB, Unreal 898 MB, three.js 146 MB. Orca alone: `orca.glb` 3.3 MB |
 | Running cost | None by itself; needs Blender or Unreal, neither of which this repository needs |
-| Version read | `071bc0677d5ba1b7ea256d70b07f2433492bf678`, 2026-12-21, release v0.2.0 |
+| Version read | `071bc0677d5ba1b7ea256d70b07f2433492bf678`, 2026-12-21, 2 commits after release v0.2.0 |
 
 ## Install
 

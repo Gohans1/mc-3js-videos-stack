@@ -12,13 +12,13 @@ The same ocean and beach made for three programs: Blender, Unreal and three.js, 
 | --- | --- | --- |
 | `shoreline/bake.py`, `shoreline/retention.js` and the channel table in `shoreline/README.md` | method for `packages/film-stage/src/shore/` | Proof that a beach can be baked: 192 × 320 cells of 5 cm, solved at 128 steps a second, stored as an 8-second loop of 128 frames, then drawn at any moment without history. This is the way to make swash's water usable in films |
 | the 91-point virtual hull for the camera, described in `README.md` | `packages/film-physics/src/float.ts` | A camera on a boat moves as a boat does: small waves average out, long waves lift and tilt it. Ours bobs with a sine |
-| `breakwater.flac`, `surge.flac`, `bubbles.flac` | sound shelf, through `real-sound` | Real recordings, CC0: Freesound 384360 by Ali_6868, 705058 and 705057 by Félix Blume. Fetch the originals from Freesound; these copies were made from MP3 previews |
+| `film/recordings/{breakwater,surge,bubbles}.flac` | sound shelf, through `real-sound` | Real recordings, CC0: Freesound 384360 by Ali_6868, 705058 and 705057 by Félix Blume. Fetch the originals from Freesound; these copies were made from MP3 previews |
 
 ## What we leave out
 
 - The ocean surface (`web/crests.js`, `web/vendor/sea.js`): WebGL and three r180, and it has no shore or drifting foam. Part of it derives from Ultra Water (MIT).
 - `interactions/physics.mjs`: the same idea as WateryJS `hull.js`, which is more complete and tested.
-- `dive/`: the orca film. The mesh is CC0, 3.3 MB, if a film ever needs an orca; it is in the release, not the repository.
+- `dive/`: the orca film. If a film ever needs one: `film/encounter/orca.glb` (3.3 MB) and `beluga.glb` (2.6 MB) are in the repository, models by Innerscene, CC0. The whale calls are not in the repository and are not CC0 on the author's word: the orca comes from the US National Park Service ("NPS / C. Gabriele"), the beluga from NOAA Fisheries. Check their terms and give credit before use.
 - Blender and Unreal scenes: see `../install-later/anywater-scenes.md`.
 - Brand logos in the media: not free to use.
 
@@ -29,11 +29,11 @@ The same ocean and beach made for three programs: Blender, Unreal and three.js, 
 
 ## Fit
 
-- **Licence:** code MIT; see `NOTICES.md`. Recordings and orca CC0.
+- **Licence:** code MIT; see `NOTICES.md`. The three sea recordings and both whale models are CC0; the whale calls have other sources, see above.
 - **WebGPU:** no, WebGL.
 - **Picture depends only on time:** the baked beach yes, by design.
 - **Seeds:** not needed for the bake. **Windows:** yes, by reading; scripts for PowerShell are included.
-- **Alive:** 20 commits, 238 stars, release v0.2.0 a few days old.
+- **Alive:** 20 commits, 238 stars, 2 commits after release v0.2.0.
 
 ## Evidence
 
@@ -41,11 +41,12 @@ The same ocean and beach made for three programs: Blender, Unreal and three.js, 
 - Watched the author's films: `sheets\anywater-film.jpg`, `anywater-v2.jpg`, `mixed.jpg` in `E:\mc-webgpu\scratch\refs\refs-water-sky`. The dark open sea and the orca under water convince. The three.js version is flatter.
 - Ran its two three.js pages on the RTX 3060: `any-index.png`, `any-dive.png`. The dark sea against the light is convincing. From below, the surface looks like flat blue cut-outs.
 - The beach was not run: it needs its Python build.
+- Licences of recordings and models: read in `film/recordings/README.md` and `film/encounter/{README,SCENES}.md`, not checked on Freesound or Innerscene.
 
 ## Following upstream
 
 - Repository: https://github.com/apekshik/anywater, branch `main`
-- Judged: `071bc0677d5ba1b7ea256d70b07f2433492bf678`, 2026-12-21. Release v0.2.0; `package.json` says 0.1.0.
+- Judged: `071bc0677d5ba1b7ea256d70b07f2433492bf678`, 2026-12-21, 2 commits after v0.2.0 (commit `1cee9b08`). `package.json` says 0.1.0.
 
 | Upstream path | Our path | Kind |
 | --- | --- | --- |

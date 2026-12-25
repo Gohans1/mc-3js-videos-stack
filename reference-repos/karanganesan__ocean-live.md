@@ -12,7 +12,7 @@ No code. Two ideas, both for the `underwater` category:
 
 | Upstream | Idea |
 | --- | --- |
-| `src/plume.hex` | A bubble plume is not remembered. Each bubble is worked out again from a fixed seed and the time since the splash, so any moment can be drawn directly. Films need exactly this |
+| `src/plume.hex` | Replaces the stepped bubbles of swash. A bubble plume is not remembered. Each bubble is worked out again from a fixed seed and the time since the splash, so any moment can be drawn directly. Films need exactly this |
 | `src/earline.hex`, `src/waterline.hex` | Each ear crosses the surface at its own moment, so the sound becomes dull on one side first. A good rule for mixing recorded sound when a camera dips under |
 
 ## What we leave out
