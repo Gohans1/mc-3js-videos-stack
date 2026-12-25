@@ -1,6 +1,6 @@
 # Source this before calling blood from Git Bash: clang, the MSVC CRT and the Windows SDK, as packages/blood-studio/build.ps1 finds them.
 export PATH="$(cygpath "$USERPROFILE")/scoop/apps/llvm/current/bin:$(cygpath "$LOCALAPPDATA")/Programs/Blood/bin:$PATH"
-export BLOOD_JOBS="${BLOOD_JOBS:-4}"
+export BLOOD_JOBS="${BLOOD_JOBS:-2}"
 if [ -z "$LIB" ] || [ -z "$INCLUDE" ]; then
   _sys="$LOCALAPPDATA/xwin/winsysroot"
   _msvc="$(ls -d "$_sys"/VC/Tools/MSVC/* | tail -1)"
