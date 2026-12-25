@@ -6,7 +6,7 @@ pub struct ShotResult {
     pub id: str
     pub shot: u64
     pub verdict: flip.Verdict
-    /// Expected, actual and heat map in one PNG; empty when both files are the same bytes.
+    /// Expected, actual, heat map and signed change in one PNG; empty when both files are the same bytes.
     pub picture: str
 }
 
@@ -43,7 +43,7 @@ pub fn difference(expected: image.Image, actual: image.Image) -> Difference fail
     }
     let map = flip.compare(expected, actual)
     let verdict = flip.judge(expected, actual, map)
-    let picture = flip.picture(expected, actual, map, verdict.worst)
+    let picture = flip.picture(expected, actual, map, verdict)
     Difference { verdict: move verdict, picture: move picture }
 }
 
@@ -53,7 +53,8 @@ pub fn save_picture(path: str, picture: image.Image) needs { std.sys.Fs } fails 
 }
 
 priv fn same() -> flip.Verdict {
-    flip.Verdict { score: 100.0, worst_score: 100.0, worst: flip.Region { x: 0, y: 0, width: 0, height: 0 }, shift: [0.0, 0.0, 0.0], light: 1.0, detail: 1.0, pass: true }
+    let still = flip.Drift { steps: 0.0, at: flip.Region { x: 0, y: 0, width: 0, height: 0 } }
+    flip.Verdict { score: 100.0, worst_score: 100.0, worst: flip.Region { x: 0, y: 0, width: 0, height: 0 }, shift: [0.0, 0.0, 0.0], light: 1.0, detail: 1.0, drift: still, edge_drift: still, pass: true }
 }
 
 priv fn refused(id: str, error: str) -> SceneResult {
@@ -102,5 +103,5 @@ priv fn hundredths(value: f64) -> str {
 
 pub fn verdict_line(verdict: flip.Verdict) -> str {
     let at = verdict.worst
-    "${if verdict.pass { "pass" } else { "FAIL" }}  score ${short(verdict.score)}  worst region ${short(verdict.worst_score)} at ${at.x},${at.y}  light x${hundredths(verdict.light)}  detail x${hundredths(verdict.detail)}  shift ${short(verdict.shift[0])} ${short(verdict.shift[1])} ${short(verdict.shift[2])}"
+    "${if verdict.pass { "pass" } else { "FAIL" }}  score ${short(verdict.score)}  worst region ${short(verdict.worst_score)} at ${at.x},${at.y}  drift ${short(verdict.drift.steps)} at ${verdict.drift.at.x},${verdict.drift.at.y}  edge ${short(verdict.edge_drift.steps)} at ${verdict.edge_drift.at.x},${verdict.edge_drift.at.y}  light x${hundredths(verdict.light)}  detail x${hundredths(verdict.detail)}  shift ${short(verdict.shift[0])} ${short(verdict.shift[1])} ${short(verdict.shift[2])}"
 }

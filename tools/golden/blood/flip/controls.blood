@@ -13,6 +13,10 @@ pub enum Damage {
     Missing
     /// sRGB encoded twice.
     WrongSpace
+    /// A glow that turned from round to oval: a little lighter above and below, darker left and right.
+    Oval
+    /// The outer 20 pixels fade, by 16 steps at the very edge.
+    Fading
 }
 
 pub struct Control {
@@ -29,6 +33,8 @@ pub fn controls() -> Vec<Control> {
         Control { name: "exposure", damage: .Exposed, pass: false },
         Control { name: "missing-object", damage: .Missing, pass: false },
         Control { name: "wrong-colour-space", damage: .WrongSpace, pass: false },
+        Control { name: "oval-glow", damage: .Oval, pass: false },
+        Control { name: "edge-fade", damage: .Fading, pass: false },
     ]
 }
 
@@ -71,6 +77,34 @@ pub fn without(source: image.Image, at: Region) -> image.Image {
     image.Image { w: source.w, h: source.h, pixels: move pixels }
 }
 
+/// Every channel moved by `by(x, y)` steps, away from the nearer end of the range so that nothing clips.
+priv fn moved(source: image.Image, by: (u64, u64) -> f64) -> image.Image {
+    let wide = source.w.to_u64()
+    let pixels = source.pixels.clone()
+    for i in 0..pixels.len() / 4 {
+        let change = by(i % wide, i / wide)
+        for c in 0u64..3 {
+            let v = pixels[i * 4 + c].to_f64()
+            pixels[i * 4 + c] = if v < 128.0 { v + std.f64.abs(change) + 0.5 } else { v - std.f64.abs(change) + 0.5 }.to_u8()
+        }
+    }
+    image.Image { w: source.w, h: source.h, pixels: move pixels }
+}
+
+/// Two lobes left and right and two above and below the middle, 7 steps strong, as the difference of an oval
+/// and a round glow has them.
+priv fn oval(source: image.Image, x: u64, y: u64) -> f64 {
+    let across = (x.to_f64() - source.w.to_f64() / 2.0) / 40.0
+    let down = (y.to_f64() - source.h.to_f64() / 2.0) / 40.0
+    let squares = across * across + down * down
+    19.0 * (down * down - across * across) * std.f64.exp(-squares)
+}
+
+priv fn fading(source: image.Image, x: u64, y: u64) -> f64 {
+    let from_side = std.num.min(std.num.min(x, source.w.to_u64() - 1 - x), std.num.min(y, source.h.to_u64() - 1 - y))
+    if from_side >= 20 { 0.0 } else { 16.0 * (1.0 - from_side.to_f64() / 20.0) }
+}
+
 pub fn damaged(source: image.Image, damage: Damage, object: Region) -> image.Image {
     match damage {
         .None => source.clone()
@@ -86,6 +120,8 @@ pub fn damaged(source: image.Image, damage: Damage, object: Region) -> image.Ima
         .Exposed => each_channel(source, { v => encoded(decoded(v) * 1.26) })
         .Missing => without(source, object)
         .WrongSpace => each_channel(source, { v => encoded(v.to_f32() / 255.0) })
+        .Oval => moved(source, { x, y => oval(source, x, y) })
+        .Fading => moved(source, { x, y => fading(source, x, y) })
     }
 }
 

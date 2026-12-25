@@ -17,12 +17,18 @@ Every command takes id prefixes; none means all. `--json` prints JSON, `--help` 
 - `worst region`: the same score for the worst 60 px square alone. It needs 75, so a missing object cannot hide in a good average.
 - `light`: mean light of the port over the original. It must stay within 1.15 times either way, which finds a wrong exposure in a dark picture.
 - `detail`: how much neighbouring pixels differ, port over original. It must stay within 1.5 times either way, which finds lost rain, dust or grain that covers few pixels.
+- `drift`: how far the mean colour of the worst 30 px block is off, in 8-bit steps. The limit is 2.5. It finds slow changes that every score hides, such as a glow that turned from round to oval.
+- `edge`: the same for strips 8 px deep along the frame. The limit is 3. It finds shading that fades only near the edge.
 - `shift`: mean change of red, green and blue in 8-bit steps. One large number for all three means exposure or colour space.
 - Moving a picture full of fine texture by one pixel costs up to 8 points, so such a scene can fail for that alone. The heat map then shows every edge evenly lit.
 - The two times are the median steady frame, original and port, until the GPU was done.
-- `E:/mc-webgpu/scratch/golden/work/<your checkout>/compare/<scene id>.<n>.png` shows original, port and heat map, the worst square framed. `report.json` beside them holds every number. Open the picture before you call a scene fixed.
+- `E:/mc-webgpu/scratch/golden/work/<your checkout>/compare/<scene id>.<n>.png` shows original, port, heat map and signed change (grey: none; lighter or darker: 8 times the change). Green frames the worst square, blue a block or strip over its drift limit. `report.json` beside them holds every number. Open the picture before you call a scene fixed.
 
 Baselines are in `E:/mc-webgpu/scratch/golden/original`. `golden manifest` checks them against `tools/golden/manifest.json`, which also names scenes without a baseline and the asset each one misses. Do not capture the original again unless a scene changed; then run `golden manifest --write` and commit it.
+
+`golden controls` damages baselines on purpose (object removed, exposure, colour space, oval glow, faded edge, one-pixel shift) and says whether each is judged right. It also judges the real pairs in `tools/golden/examples`. Run it after changing a limit.
+
+`golden diff A.png B.png --picture OUT.png` scores any two pictures.
 
 ## Adding or changing a scene
 

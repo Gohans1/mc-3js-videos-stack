@@ -1,0 +1,130 @@
+/// Slow changes that no pixel shows: a glow that lost its shape, a shade that ends too early at the frame.
+/// Edges and noise cancel out in the mean of a block, a changed shade does not.
+namespace flip
+
+/// A block's mean colour may differ by this many 8-bit steps. Good ports of 60 post effects reach 1.7, a glow
+/// that turned from round to oval 2.8.
+pub const PASS_DRIFT: f64 = 2.5
+/// The same for the strips along the frame, which hold fewer pixels.
+pub const PASS_EDGE_DRIFT: f64 = 3.0
+
+const BLOCK: u64 = 30
+const STRIP: u64 = 8
+const STRIP_LENGTH: u64 = 40
+
+@derive(std.Json, std.Show, Copy)
+pub struct Drift {
+    /// How far the mean colour of the worst block is off, in 8-bit steps of the worst channel.
+    pub steps: f64
+    pub at: Region
+}
+
+/// Sums of everything above and to the left, so that the mean of any block takes four reads per channel.
+priv struct Sums {
+    across: u64
+    sums: Vec<u64>
+}
+
+/// `border` repeats the outermost pixels, so that a block can be looked at one pixel off.
+priv fn sums_of(source: image.Image, border: u64) -> Sums {
+    let (wide, tall) = (source.w.to_u64(), source.h.to_u64())
+    let across = wide + 2 * border + 1
+    let sums: Vec<u64> = Vec.with_capacity(across * (tall + 2 * border + 1) * 3)
+    for _ in 0..across * 3 { sums.push(0) }
+    for y in 1u64..tall + 2 * border + 1 {
+        for _ in 0u64..3 { sums.push(0) }
+        let from_y = std.num.min(std.num.max(y, border + 1) - border - 1, tall - 1)
+        for x in 1u64..across {
+            let from_x = std.num.min(std.num.max(x, border + 1) - border - 1, wide - 1)
+            let from = (from_y * wide + from_x) * 4
+            let here = (y * across + x) * 3
+            for c in 0u64..3 {
+                let above = here - across * 3 + c
+                sums.push(source.pixels[from + c].to_u64() + sums[here - 3 + c] + sums[above] - sums[above - 3])
+            }
+        }
+    }
+    Sums { across, sums: move sums }
+}
+
+priv fn Sums.mean(s: Sums, at: Region, right: u64, down: u64, c: u64) -> f64 {
+    let left = at.x + right
+    let top = (at.y + down) * s.across
+    let bottom = (at.y + down + at.height) * s.across
+    let end = left + at.width
+    let sum = s.sums[(bottom + end) * 3 + c] + s.sums[(top + left) * 3 + c] - s.sums[(bottom + left) * 3 + c] - s.sums[(top + end) * 3 + c]
+    sum.to_f64() / (at.width * at.height).to_f64()
+}
+
+/// How far the block's mean lies outside every mean the expected picture has within one pixel of it: an edge
+/// that moved by a fraction of a pixel is no drift.
+priv fn off_by(expected: Sums, actual: Sums, at: Region) -> f64 {
+    let worst: f64 = 0.0
+    for c in 0u64..3 {
+        let mean = actual.mean(at, 0, 0, c)
+        let low = expected.mean(at, 1, 1, c)
+        let high = low
+        for down in 0u64..3 {
+            for right in 0u64..3 {
+                let near = expected.mean(at, right, down, c)
+                low = std.num.min(low, near)
+                high = std.num.max(high, near)
+            }
+        }
+        worst = std.num.max(worst, std.num.max(low - mean, mean - high))
+    }
+    worst
+}
+
+priv fn steps_along(length: u64, size: u64, step: u64) -> Vec<u64> {
+    let out: Vec<u64> = []
+    let at: u64 = 0
+    while at + size < length {
+        out.push(at)
+        at += step
+    }
+    out.push(length - std.num.min(size, length))
+    out
+}
+
+priv fn blocks(wide: u64, tall: u64) -> Vec<Region> {
+    let out: Vec<Region> = []
+    let (width, height) = (std.num.min(BLOCK, wide), std.num.min(BLOCK, tall))
+    for y in steps_along(tall, height, BLOCK / 2) {
+        for x in steps_along(wide, width, BLOCK / 2) { out.push(Region { x, y, width, height }) }
+    }
+    out
+}
+
+/// Strips flush with the four sides of the frame.
+priv fn strips(wide: u64, tall: u64) -> Vec<Region> {
+    let out: Vec<Region> = []
+    let (deep_x, deep_y) = (std.num.min(STRIP, wide), std.num.min(STRIP, tall))
+    let (width, height) = (std.num.min(STRIP_LENGTH, wide), std.num.min(STRIP_LENGTH, tall))
+    for x in steps_along(wide, width, STRIP_LENGTH / 2) {
+        out.push(Region { x, y: 0, width, height: deep_y })
+        out.push(Region { x, y: tall - deep_y, width, height: deep_y })
+    }
+    for y in steps_along(tall, height, STRIP_LENGTH / 2) {
+        out.push(Region { x: 0, y, width: deep_x, height })
+        out.push(Region { x: wide - deep_x, y, width: deep_x, height })
+    }
+    out
+}
+
+priv fn worst_of(expected: Sums, actual: Sums, places: Vec<Region>) -> Drift {
+    let worst = Drift { steps: 0.0, at: places[0] }
+    for at in places {
+        let steps = off_by(expected, actual, at)
+        if steps > worst.steps { worst = Drift { steps, at } }
+    }
+    worst
+}
+
+/// The worst block of the whole picture and the worst strip along its frame.
+pub fn drifts(expected: image.Image, actual: image.Image) -> (Drift, Drift) {
+    let before = sums_of(expected, 1)
+    let after = sums_of(actual, 0)
+    let (wide, tall) = (expected.w.to_u64(), expected.h.to_u64())
+    (worst_of(before, after, blocks(wide, tall)), worst_of(before, after, strips(wide, tall)))
+}

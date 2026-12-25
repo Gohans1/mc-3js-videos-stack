@@ -4,6 +4,7 @@ namespace flip
 /// A region is this many pixels square; regions overlap by half, so no fault sits on a border.
 pub const REGION: u64 = 60
 const STEP: u64 = 30
+const PANELS: u64 = 4
 
 /// The whole picture must reach this score.
 pub const PASS_SCORE: f64 = 93.0
@@ -42,6 +43,9 @@ pub struct Verdict {
     pub light: f64
     /// Mean step between neighbouring pixels of actual over expected; 1 is the same amount of fine detail.
     pub detail: f64
+    /// The block and the strip along the frame whose mean colour changed most.
+    pub drift: Drift
+    pub edge_drift: Drift
     pub pass: bool
 }
 
@@ -126,7 +130,9 @@ pub fn judge(expected: image.Image, actual: image.Image, map: ErrorMap) -> Verdi
     let shift: Vec<f64> = [channel_shift(expected, actual, 0), channel_shift(expected, actual, 1), channel_shift(expected, actual, 2)]
     let light = (mean_light(actual) + 0.000001) / (mean_light(expected) + 0.000001)
     let detail = (mean_step(actual) + DETAIL_NOISE) / (mean_step(expected) + DETAIL_NOISE)
+    let (drift, edge_drift) = drifts(expected, actual)
     let pass = score >= PASS_SCORE && worst_score >= PASS_REGION && exposure_holds(light, shift) && within(detail, PASS_DETAIL)
+        && drift.steps <= PASS_DRIFT && edge_drift.steps <= PASS_EDGE_DRIFT
     Verdict {
         score
         worst_score
@@ -134,6 +140,8 @@ pub fn judge(expected: image.Image, actual: image.Image, map: ErrorMap) -> Verdi
         shift: move shift
         light
         detail
+        drift
+        edge_drift
         pass
     }
 }
@@ -149,10 +157,16 @@ priv fn heat(error: f32) -> (u8, u8, u8) {
     ((r0 + (r1 - r0) * part).to_u8(), (g0 + (g1 - g0) * part).to_u8(), (b0 + (b1 - b0) * part).to_u8())
 }
 
-/// Expected, actual and heat map side by side, the worst region framed in each.
-pub fn picture(expected: image.Image, actual: image.Image, map: ErrorMap, worst: Region) -> image.Image {
+/// A change of 16 steps up is white, 16 down black: the slow drift that the heat map hides.
+priv fn change(before: u8, after: u8) -> u8 {
+    std.f64.clamp(128.0 + (after.to_f64() - before.to_f64()) * 8.0, 0.0, 255.0).to_u8()
+}
+
+/// Expected, actual, heat map and signed change side by side. Framed: the worst region in green, the block and
+/// the strip with the worst drift in blue when they fail.
+pub fn picture(expected: image.Image, actual: image.Image, map: ErrorMap, verdict: Verdict) -> image.Image {
     let gap: u64 = 6
-    let wide = map.width * 3 + gap * 2
+    let wide = map.width * PANELS + gap * (PANELS - 1)
     let pixels: Vec<u8> = Vec.with_capacity(wide * map.height * 4)
     for y in 0..map.height {
         for x in 0..wide {
@@ -162,7 +176,12 @@ pub fn picture(expected: image.Image, actual: image.Image, map: ErrorMap, worst:
                 push_pixel(mut pixels, 255, 255, 255)
                 continue
             }
-            if on_frame(worst, inner, y) {
+            let drifted = verdict.drift.steps > PASS_DRIFT && on_frame(verdict.drift.at, inner, y)
+            if drifted || verdict.edge_drift.steps > PASS_EDGE_DRIFT && on_frame(verdict.edge_drift.at, inner, y) {
+                push_pixel(mut pixels, 40, 120, 255)
+                continue
+            }
+            if on_frame(verdict.worst, inner, y) {
                 push_pixel(mut pixels, 0, 255, 120)
                 continue
             }
@@ -170,6 +189,14 @@ pub fn picture(expected: image.Image, actual: image.Image, map: ErrorMap, worst:
             if panel == 2 {
                 let (r, g, b) = heat(map.errors[at])
                 push_pixel(mut pixels, r, g, b)
+            } else if panel == 3 {
+                let i = at * 4
+                push_pixel(
+                    mut pixels
+                    change(expected.pixels[i], actual.pixels[i])
+                    change(expected.pixels[i + 1], actual.pixels[i + 1])
+                    change(expected.pixels[i + 2], actual.pixels[i + 2])
+                )
             } else {
                 let i = at * 4
                 if panel == 0 { push_pixel(mut pixels, expected.pixels[i], expected.pixels[i + 1], expected.pixels[i + 2]) } else {

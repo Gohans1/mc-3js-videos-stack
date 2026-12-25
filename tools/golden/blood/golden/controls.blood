@@ -12,6 +12,20 @@ pub struct ControlResult {
     pub right: bool
 }
 
+/// Pairs from real ports: the two faults that a mean over the whole picture hid from a review, and a good port.
+const EXAMPLES: [(str, bool); 3] = [("oval-glow", false), ("edge-fade", false), ("good-port", true)]
+
+pub fn control_examples(places: Places) -> Vec<ControlResult> needs { std.sys.Fs } fails { Stop } {
+    let out: Vec<ControlResult> = []
+    for (name, pass) in EXAMPLES {
+        let from = "${places.golden()}/examples/$name"
+        let found = difference(load_picture("$from.expected.png")?, load_picture("$from.actual.png")?)?
+        save_picture("${places.work()}/controls/example.$name.png", found.picture)?
+        out.push(ControlResult { id: "example", control: name.clone(), verdict: found.verdict, right: found.verdict.pass == pass })
+    }
+    out
+}
+
 pub fn control_scene(places: Places, id: str) -> Vec<ControlResult> needs { std.sys.Fs } fails { Stop } {
     let source = load_picture(shot_path(places, "original", id, 0))?
     let object = flip.object_in(source, OBJECT_SIDE)

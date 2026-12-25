@@ -67,3 +67,38 @@ test "a missing object hides in the average but not in its region" {
     assert verdict.score > PASS_SCORE
     assert verdict.worst_score < PASS_REGION
 }
+
+/// Both faults passed a review that looked at the mean over the whole picture.
+test "a slow drift hides in both scores but not in its block" {
+    let picture = room()
+    let object = object_in(picture, 90)
+
+    let oval = damaged(picture, .Oval, object)
+    let glow = judge(picture, oval, compare(picture, oval))
+    assert glow.score > PASS_SCORE
+    assert glow.worst_score > PASS_REGION
+    assert glow.drift.steps > PASS_DRIFT
+    assert glow.edge_drift.steps < PASS_EDGE_DRIFT
+
+    let faded = damaged(picture, .Fading, object)
+    let frame = judge(picture, faded, compare(picture, faded))
+    assert frame.score > PASS_SCORE
+    assert frame.worst_score > PASS_REGION
+    assert frame.edge_drift.steps > PASS_EDGE_DRIFT
+}
+
+test "half a pixel of an edge is no drift" {
+    let picture = room()
+    let moved = picture.clone()
+    for y in 0u64..240 {
+        for x in 1u64..360 {
+            for c in 0u64..3 {
+                let i = (y * 360 + x) * 4 + c
+                moved.pixels[i] = ((picture.pixels[i].to_u64() + picture.pixels[i - 4].to_u64()) / 2).to_u8()
+            }
+        }
+    }
+    let (block, strip) = drifts(picture, moved)
+    assert block.steps < 1.0
+    assert strip.steps < 1.0
+}

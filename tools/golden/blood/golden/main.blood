@@ -115,16 +115,18 @@ priv fn run(args: Args) -> u8 needs { std.sys.Host, std.tasks.Tasks } fails { St
             if result.gaps.is_empty() { 0 } else { 1 }
         }
         .Controls { only } => {
-            let all: Vec<ControlResult> = []
+            let all = control_examples(places)?
+            for result in all { if !args.json { say_control(result)? } }
+            let examples = all.len()
             for scene in listed(places, only)? {
                 let .Some(record) = load_record(places, "original", scene.id) else { continue }
                 if !record.error.is_empty() { continue }
                 for result in control_scene(places, scene.id)? {
-                    if !args.json { say("${if result.right { "right" } else { "WRONG" }}  ${verdict_line(result.verdict)}  ${result.id} ${result.control}")? }
+                    if !args.json { say_control(result)? }
                     all.push(result.clone())
                 }
             }
-            if all.is_empty() { fail Stop { message: "no baseline there: golden capture --side original" } }
+            if all.len() == examples { fail Stop { message: "no baseline there: golden capture --side original" } }
             let wrong = all.filter({ result => !result.right }).len()
             if args.json { say(std.json.encode(all))? } else { say("${all.len() - wrong} of ${all.len()} controls judged right")? }
             if wrong == 0 { 0 } else { 1 }
@@ -149,6 +151,10 @@ priv fn run(args: Args) -> u8 needs { std.sys.Host, std.tasks.Tasks } fails { St
             if found.verdict.pass { 0 } else { 1 }
         }
     }
+}
+
+priv fn say_control(result: ControlResult) needs { std.sys.Stdio } fails { Stop } {
+    say("${if result.right { "right" } else { "WRONG" }}  ${verdict_line(result.verdict)}  ${result.id} ${result.control}")?
 }
 
 pub fn main() -> u8 needs { std.sys.Host } {
