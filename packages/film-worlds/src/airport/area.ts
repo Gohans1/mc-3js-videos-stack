@@ -41,6 +41,7 @@ export interface AreaSpec {
 export interface Area extends Omit<AreaSpec, "exposure"> {
   exposure: number;
   daylight: Daylight;
+  mean?: number;
   group: THREE.Group;
   fixed: THREE.Mesh[];
   loose: THREE.Group;
@@ -130,6 +131,7 @@ export class Stage {
       ...spec,
       exposure: typeof spec.exposure === "number" ? spec.exposure : spec.exposure[daylight],
       daylight,
+      mean: spec.live ? undefined : light?.mean,
       group,
       fixed,
       loose: this.loose,
@@ -182,17 +184,19 @@ export function lampsAtFullPower(root: THREE.Object3D): () => void {
   };
 }
 
-export function lightByProbes(root: THREE.Object3D) {
+export function lightByProbes(root: THREE.Object3D, mean = 0) {
   root.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;
     for (const m of [o.material].flat()) if (m instanceof THREE.MeshStandardMaterial && !m.lightMap) {
       applyIblDiffuseScale(m, 0).value = 0;
-      if (!hasMaterialHook(m, REACH)) addMaterialHook(m, { id: REACH, key: REACH, onBeforeCompile: reachPastTheGrid });
+      if (!hasMaterialHook(m, REACH)) addMaterialHook(m, { id: REACH, key: REACH, uniforms: { uProbeMean: { value: mean * Math.PI } }, onBeforeCompile: reachPastTheGrid });
     }
   });
 }
 
 const REACH = "airport-probe-reach";
 const reachPastTheGrid: MaterialHook["onBeforeCompile"] = (shader) => {
-  shader.fragmentShader = shader.fragmentShader.replace("#include <lights_pars_begin>", "#include <lights_pars_begin>\n#define isInsideLightProbeGrid(a, b, c, d, e) true");
+  shader.fragmentShader = shader.fragmentShader.replace("#include <lights_pars_begin>", "#include <lights_pars_begin>\n#define isInsideLightProbeGrid(a, b, c, d, e) true\nuniform float uProbeMean;")
+    .replace("#include <lights_fragment_maps>", `#include <lights_fragment_maps>
+if (uProbeMean > 0.0) radiance *= clamp(pow(dot(irradiance, vec3(0.2126, 0.7152, 0.0722)) / uProbeMean, 0.7), 0.0, 1.15);`);
 };

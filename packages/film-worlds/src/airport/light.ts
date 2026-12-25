@@ -93,7 +93,7 @@ export function lightArea(renderer: THREE.WebGLRenderer, scene: THREE.Scene, are
     if (!(o instanceof THREE.Mesh)) return;
     for (const m of [o.material].flat()) if (m instanceof THREE.MeshStandardMaterial) applyBoxProjectedIBL(m, { boxMin, boxMax, probePos: eye });
   });
-  lightByProbes(area.group);
+  lightByProbes(area.group, area.mean);
   const restore = lampsAtFullPower(area.group);
   const mirrors: THREE.Object3D[] = [];
   area.group.traverse((o) => void (o instanceof Reflector && mirrors.push(o)));
@@ -114,9 +114,6 @@ export function lightArea(renderer: THREE.WebGLRenderer, scene: THREE.Scene, are
     const first = bakeSceneProbe(renderer, scene, { position: eye, near: 0.05, far, size: 256, sigma: 0 });
     scene.environment = first.texture;
     scene.environmentIntensity = 1;
-    const env = bakeSceneProbe(renderer, scene, { position: eye, near: 0.05, far, size: 512, sigma: 0 });
-    scene.environment = env.texture;
-    first.dispose();
     const gridMin = at((area.probes ?? area.room).min);
     const gridMax = at((area.probes ?? area.room).max);
     const grid = bakeBounceLight(renderer, scene, {
@@ -127,6 +124,9 @@ export function lightArea(renderer: THREE.WebGLRenderer, scene: THREE.Scene, are
       cubemapSize: 16,
       far: Math.max(200, far / 2),
     });
+    scene.add(grid.grid);
+    const env = bakeSceneProbe(renderer, scene, { position: eye, near: 0.05, far, size: 512, sigma: 0 });
+    first.dispose();
     scene.remove(grid.grid);
     const shade = floorShade(area);
     const dress = (target: THREE.Scene) => {

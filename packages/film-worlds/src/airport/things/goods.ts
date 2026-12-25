@@ -139,6 +139,9 @@ export function woodCrate(k: Kit, w: number, h: number, d: number, seed = 1) {
     for (const s of [-1, 1]) k.box("steel#8b8f91", 0.019, h + 0.012, 0.0008, x, 0, s * (d / 2 + 0.0006), { bevel: 0 });
     k.box("steel#8b8f91", 0.019, 0.0008, d + 0.002, x, h + 0.0105, 0, { bevel: 0 });
   }
+  if (h < 0.3) return;
+  const s = Math.min(0.42, h * 0.6, w * 0.4);
+  for (const side of [-1, 1]) k.stain("stain_crate", s * 1.5, s, 0, 0, 0, 0, new THREE.Matrix4().makeRotationY(side > 0 ? 0 : Math.PI).setPosition(0, h * 0.5, side * (d / 2 + 0.0012)));
 }
 
 export function valuablesCrate(k: Kit, number = 1, open = false) {

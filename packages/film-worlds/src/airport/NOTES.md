@@ -27,7 +27,7 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - **leaveGpu** Takes an area's pictures and shapes off the graphics card; three.js sends them again when the area is next drawn.
 - The plain versions: the asset cache puts its own dispose on a copy, which would also throw the picture away.
 - **lampsAtFullPower** Lamps are drawn dimmed; probes must see them at full strength. Returns the undo.
-- **lightByProbes** Loose things take diffuse light from the probe grid, so the reflection picture must not add its own.
+- **lightByProbes** Loose things take diffuse light from the probe grid, so the reflection picture must not add its own. Where the grid says it is darker than the area's mean, reflections are dimmed too: the reflection picture is taken from one point, so a seat back in a row would otherwise mirror lamps it cannot see. The grid is baked before the reflection picture, so that loose things are lit in it.
 - **reachPastTheGrid** three.js r187 gives no probe light at all to a point whose half-cell offset along its normal leaves the grid: undersides near the floor, sides facing a wall and everything beyond the room turn black. Here they take the nearest probe.
 
 ## `areas/apron.ts`

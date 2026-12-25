@@ -21,7 +21,7 @@ const TURN: Record<string, number> = { dog: -Math.PI / 2, ...Object.fromEntries(
 export async function model(name: string, height: number): Promise<THREE.Object3D> {
   let source = loaded.get(name);
   if (!source) {
-    source = loadRealModel(worldUrl(`models/${FILES[name] ?? `${name}.glb`}`), name);
+    source = loadRealModel(worldUrl(`models/${FILES[name] ?? `${name}.glb`}`), name, { realism: { relief: false } });
     loaded.set(name, source);
   }
   const holder = standModel(clone(await source), height);
@@ -41,6 +41,7 @@ export async function car(kind: CarKind, colour: string): Promise<THREE.Object3D
     if (!(o instanceof THREE.Mesh) || !(o.material instanceof THREE.MeshStandardMaterial) || !o.material.name.startsWith("Body")) return;
     o.material = o.material.clone();
     o.material.color.set(colour);
+    o.material.metalness *= 0.3;
   });
   return out;
 }

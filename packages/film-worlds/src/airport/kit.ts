@@ -197,7 +197,16 @@ export class Kit {
     const matrix = new THREE.Matrix4()
       .makeRotationFromEuler(new THREE.Euler(opts.rx ?? 0, opts.ry ?? 0, opts.rz ?? 0, "YXZ"))
       .setPosition(x, y + h / 2, z);
-    return this.geo(mat, bevelledBox(w, h, d, bevel), matrix);
+    const [long, across] = [Math.max(w, h, d), [w, h, d].sort((a, b) => a - b)[1]!];
+    const pieces = across < 0.03 ? Math.ceil(long / 4) : 1;
+    if (pieces === 1) return this.geo(mat, bevelledBox(w, h, d, bevel, mat.startsWith("timber") ? [w, h, d].indexOf(long) : undefined), matrix);
+    const step = (size: number) => (size === long ? size / pieces : 0);
+    const cut = (size: number) => step(size) || size;
+    for (let i = 0; i < pieces; i++) {
+      const o = i + 0.5 - pieces / 2;
+      this.geo(mat, bevelledBox(cut(w), cut(h), cut(d), bevel), matrix.clone().multiply(new THREE.Matrix4().makeTranslation(step(w) * o, step(h) * o, step(d) * o)));
+    }
+    return this;
   }
 
   cyl(
@@ -288,8 +297,8 @@ export class Kit {
     );
   }
 
-  stain(key: string, w: number, d: number, x: number, z: number, y = 0.003, ry = 0) {
-    return this.geo(key, new THREE.PlaneGeometry(w, d), new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(-Math.PI / 2, ry, 0, "YXZ")).setPosition(x, y, z), true);
+  stain(key: string, w: number, d: number, x: number, z: number, y = 0.003, ry = 0, matrix?: THREE.Matrix4) {
+    return this.geo(key, new THREE.PlaneGeometry(w, d), matrix ?? new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(-Math.PI / 2, ry, 0, "YXZ")).setPosition(x, y, z), true);
   }
 
   floor(mat: Mat, x0: number, z0: number, x1: number, z1: number, y: number, down = false) {
@@ -353,7 +362,7 @@ export class Kit {
   }
 }
 
-export function bevelledBox(w: number, h: number, d: number, bevel: number): THREE.BufferGeometry {
+export function bevelledBox(w: number, h: number, d: number, bevel: number, grain?: number): THREE.BufferGeometry {
   const half = [w / 2, h / 2, d / 2];
   const position: number[] = [];
   const normal: number[] = [];
@@ -367,7 +376,9 @@ export function bevelledBox(w: number, h: number, d: number, bevel: number): THR
   const push = (p: number[], n: readonly number[], face: (typeof AXES)[number]) => {
     position.push(...p);
     normal.push(...n);
-    uv.push(p[0]! * face.u[0] + p[1]! * face.u[1] + p[2]! * face.u[2], p[0]! * face.v[0] + p[1]! * face.v[1] + p[2]! * face.v[2]);
+    const [u, v] = [p[0]! * face.u[0] + p[1]! * face.u[1] + p[2]! * face.u[2], p[0]! * face.v[0] + p[1]! * face.v[1] + p[2]! * face.v[2]];
+    if (grain !== undefined && face.u[grain]) uv.push(v, u);
+    else uv.push(u, v);
     return position.length / 3 - 1;
   };
   for (const [f, face] of AXES.entries()) {

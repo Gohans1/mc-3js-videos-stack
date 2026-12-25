@@ -21,7 +21,7 @@ export const KERB_SPEC: AreaSpec = {
   room: { min: [-14, 0, 24], max: [62, 7.2, 46] },
   eye: [24, 1.8, 35],
   spacing: 3.2,
-  exposure: { day: 1.55, sunset: 1.6, night: 1.3 },
+  exposure: { day: 1.8, sunset: 1.8, night: 1.4 },
   live: { centre: [24, 0, 38], radius: 44 },
   outside: {
     day: { ...OUTSIDE.day, haze: { colour: "#b9c6d2", density: 0.0009 } },
@@ -123,7 +123,7 @@ function canopy(k: Kit) {
   const z1 = I1 - 0.4;
   k.box("paint#e4e5e1", WIDE, 0.45, z1 - Z + 1.4, MID, C + 0.25, (Z + z1) / 2 + 0.3, { bevel: 0.05 });
   k.box("paint#1d3a5c", WIDE + 0.02, 0.7, 0.12, MID, C + 0.12, z1 + 1, { bevel: 0.01 });
-  for (let x = X0; x < X1; x += 0.3) k.box("paint#dfe0dc", 0.285, 0.02, z1 - Z + 1.2, x + 0.15, C + 0.22, (Z + z1) / 2 + 0.3, { bevel: 0.004 });
+  for (let x = X0; x < X1; x += 0.6) k.box("paint#dfe0dc", 0.585, 0.02, z1 - Z + 1.2, x + 0.3, C + 0.22, (Z + z1) / 2 + 0.3, { bevel: 0.004 });
   for (let x = -26; x < X1; x += 10) {
     for (const z of [30.4, I0 + 1.65]) {
       k.cyl("paint#5b6165", 0.2, C - 0.6, x, 0, z, { sides: 32, bevel: 0.004 });

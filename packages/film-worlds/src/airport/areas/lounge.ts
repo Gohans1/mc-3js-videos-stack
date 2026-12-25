@@ -7,6 +7,7 @@ import type { Kit, Mat } from "../kit";
 import { model, scannedBag } from "../models";
 import { drawnKey, plateKey } from "../prints";
 import { panel, pictogram, screen, text } from "../signs";
+import { advert } from "../things/adverts";
 import { binStation, domeCamera, downlight, fireExtinguisher, serviceDoor, skirting, sprinkler } from "../things/building";
 import { bag, BAGS } from "../things/luggage";
 import { beltLine } from "../things/security";
@@ -206,6 +207,37 @@ const GOODS: Record<string, readonly string[]> = {
   food: ["#c0392b", "#e2b13c", "#3f7d43", "#e9e4d8", "#27608f", "#d36b24"],
 };
 
+const NAMES: Record<string, readonly (readonly [string, string])[]> = {
+  books: [["THE COLD", "HARBOUR"], ["Small", "Tides"], ["NINE", "DAYS"], ["The Orchard", "Year"], ["LAST", "FERRY"], ["Paper", "Birds"], ["GREY", "SIGNAL"], ["Salt &", "Stone"]],
+  gifts: [["NORTH", "No. 4"], ["Fjell", "eau de parfum"], ["COAST", "gin"], ["Maris", "silk"], ["HALVEN", "chocolate"], ["Brume", "candle"], ["TIDE", "watch"], ["Lys", "soap"]],
+  food: [["SEA SALT", "crisps"], ["Oat bar", "honey"], ["NUTS", "roasted"], ["Mint", "gum"], ["Rye", "crackers"], ["COCOA", "70 %"], ["Berry", "juice"], ["RICE", "cakes"]],
+};
+const wares = (kind: string) =>
+  drawnKey(`wares_${kind}`, { w: 0.6, h: 0.44, roughness: 0.4, pxPerM: 2200, draw: (c, w, h) => {
+    const goods = GOODS[kind]!;
+    for (const [i, [a, b]] of NAMES[kind]!.entries()) {
+      const [x, y, cw, ch] = [((i % 4) * w) / 4, (Math.floor(i / 4) * h) / 2, w / 4, h / 2];
+      const [ground, mark] = [goods[i % goods.length]!, goods[(i * 3 + 2) % goods.length]!];
+      c.fillStyle = ground;
+      c.fillRect(x, y, cw, ch);
+      c.fillStyle = mark === ground ? "#e9e4d8" : mark;
+      c.beginPath();
+      if (i % 3 === 0) c.arc(x + cw * 0.5, y + ch * 0.66, cw * 0.28, 0, 7);
+      else if (i % 3 === 1) c.rect(x, y + ch * 0.55, cw, ch * 0.28);
+      else for (const [px, py] of [[0, 1], [0, 0.72], [0.3, 0.5], [0.55, 0.7], [0.8, 0.55], [1, 0.75], [1, 1]] as const) c.lineTo(x + cw * px, y + ch * py);
+      c.fill();
+      const dark = ["#d8c9a3", "#e4e1d6", "#e3ddd0", "#d9d9d6", "#e9e4d8", "#e2b13c"].includes(ground);
+      text(c, a, x + cw / 2, y + ch * 0.17, ch * 0.13, { align: "center", weight: 800, max: cw * 0.86, colour: dark ? "#1d1f22" : "#f6f1e2" });
+      text(c, b, x + cw / 2, y + ch * 0.32, ch * 0.1, { align: "center", weight: 600, max: cw * 0.86, colour: dark ? "#1d1f22" : "#f6f1e2" });
+    }
+  } });
+function ware(k: Kit, kind: string, i: number, w: number, h: number, x: number, y: number, z: number, rx = 0) {
+  const g = new THREE.PlaneGeometry(w, h);
+  const uv = g.getAttribute("uv");
+  for (let v = 0; v < uv.count; v++) uv.setXY(v, ((i % 4) + uv.getX(v)) / 4, (1 - Math.floor(i / 4) + uv.getY(v)) / 2);
+  k.geo(wares(kind), g, new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, Math.PI, 0)).setPosition(x, y, z), true);
+}
+
 function shelves(k: Kit, w: number, kind: string, random: () => number) {
   const goods = GOODS[kind]!;
   const unit = (x: number, z: number, l: number, levels: number, turn: number) =>
@@ -219,7 +251,8 @@ function shelves(k: Kit, w: number, kind: string, random: () => number) {
         k.box("paint#f3f2ec", l, 0.03, 0.006, 0, y - 0.004, -0.213, { bevel: 0 });
         let u = -l / 2 + 0.06;
         while (u < l / 2 - 0.1) {
-          const colour = goods[Math.floor(random() * goods.length)]!;
+          const design = Math.floor(random() * 8);
+          const colour = goods[design % goods.length]!;
           const n = 2 + Math.floor(random() * 5);
           const pw = kind === "books" ? 0.13 : 0.07 + random() * 0.08;
           const ph = kind === "books" ? 0.2 + random() * 0.04 : 0.12 + random() * 0.14;
@@ -229,7 +262,13 @@ function shelves(k: Kit, w: number, kind: string, random: () => number) {
               continue;
             }
             if (kind !== "books" && ph > 0.2) k.cyl(`gloss${colour}`, pw * 0.42, ph, u + pw / 2, y + 0.024, -0.08, { sides: 12 });
-            else k.box(`gloss${colour}`, pw - 0.008, ph, kind === "books" ? 0.03 : 0.12, u + pw / 2, y + 0.024, -0.1 + (kind === "books" ? 0.05 : 0), { rx: kind === "books" ? 0.12 : 0, bevel: 0.003 });
+            else if (kind === "books") {
+              k.box("paint#e8e4d8", pw - 0.01, ph, 0.03, u + pw / 2, y + 0.024, -0.05, { rx: 0.12, bevel: 0.001 });
+              ware(k, kind, design, pw - 0.006, ph, u + pw / 2, y + 0.026 + ph / 2, -0.0657, 0.12);
+            } else {
+              k.box(`gloss${colour}`, pw - 0.008, ph, 0.12, u + pw / 2, y + 0.024, -0.1, { bevel: 0.003 });
+              ware(k, kind, design, pw - 0.014, ph - 0.006, u + pw / 2, y + 0.024 + ph / 2, -0.1606);
+            }
             u += pw;
           }
           u += 0.015;
@@ -249,7 +288,6 @@ function coffeeBar(k: Kit, w: number) {
   for (let i = 0; i < 34; i++) k.box("wood#a47a4e", 0.05, 0.96, 0.02, -3.4 + i * 0.206, 0.04, 1.84, { bevel: 0.004 });
   k.box("laminate#2a2d30", 7.1, 0.04, 0.84, 0, 1.04, 2.2, { bevel: 0.01 });
   k.box("glass#dfeae6", 2.2, 0.4, 0.6, 2, 1.08, 2.2, { bevel: 0.004 });
-  for (let i = 0; i < 12; i++) k.geo(["paint#a86a32", "paint#c99a55", "paint#6b3a1e"][i % 3]!, new THREE.SphereGeometry(0.055, 14, 8), new THREE.Matrix4().makeScale(1.3, 0.7, 1).setPosition(1.1 + (i % 6) * 0.34, 1.13 + (i > 5 ? 0.18 : 0), 2.2));
   k.at(-1.4, 1.08, 2.25, 0, () => {
     k.box("steel", 0.9, 0.42, 0.5, 0, 0.04, 0, { bevel: 0.02 });
     for (const x of [-0.25, 0.25]) k.cyl("chrome", 0.035, 0.09, x, 0.02, 0.28, { sides: 18 });
@@ -258,6 +296,9 @@ function coffeeBar(k: Kit, w: number) {
   k.box("wood#7d5a3a", w - 1, 2.2, 0.36, 0, 0.02, 5.2, { bevel: 0.006 });
   for (const y of [1.2, 1.65]) for (let i = 0; i < 26; i++) k.cyl(["gloss#eeece6", "glass#cfd8d3", "gloss#3d2a1c"][i % 3]!, 0.045, 0.12 + (i % 4) * 0.03, -4.4 + i * 0.35, y, 4.98, { sides: 14 });
   for (const y of [1.17, 1.62]) k.box("wood#a47a4e", w - 1.6, 0.03, 0.26, 0, y, 4.95, { bevel: 0.004 });
+  for (const y of [1.61, 2.1]) k.box("glow30#ffdcae", w - 1.7, 0.008, 0.02, 0, y, 4.86, { bevel: 0 });
+  k.box("glow24#ffe6c4", 2.1, 0.006, 0.02, 2, 1.465, 1.95, { bevel: 0 });
+  k.box("steel", 2.1, 0.01, 0.5, 2, 1.27, 2.2, { bevel: 0.002 });
   const menu = drawnKey("menu", { w: 3.6, h: 0.8, lit: 0.9, pxPerM: 380, draw: (c, pw, ph) => {
     c.fillStyle = "#17191a";
     c.fillRect(0, 0, pw, ph);
@@ -294,24 +335,7 @@ async function furnish(stage: Stage) {
   k.at(0, Y, 0, 0, () => {
     for (const [x, z, ry] of [[-5.4, 0.1, 0], [21.4, -0.4, 0], [8, 8.6, Math.PI]] as const) k.at(x, 0, z, ry, () => binStation(k));
     for (const [x, z, w] of [[-17, -10.8, 1.6], [22.2, 0.9, 2.4], [31.2, 0.9, 2.4], [6.4, -11, 2.4]] as const) k.at(x, 0, z, 0, () => planter(k, w, 0.7, 0.52));
-    k.at(26.8, 0, 3.6, 0, () => lightBox(k, drawnKey("ad_tessin", { w: 1.2, h: 1.8, lit: 1.3, pxPerM: 420, draw: (c, w, h) => {
-      const g = c.createLinearGradient(0, 0, 0, h);
-      g.addColorStop(0, "#f0c98a");
-      g.addColorStop(0.55, "#c9704a");
-      g.addColorStop(1, "#4a2a3c");
-      c.fillStyle = g;
-      c.fillRect(0, 0, w, h);
-      for (let i = 0; i < 5; i++) {
-        c.fillStyle = `rgba(50,24,40,${0.25 + i * 0.14})`;
-        c.beginPath();
-        c.moveTo(0, h);
-        for (let x = 0; x <= w; x += w / 24) c.lineTo(x, h * (0.56 + i * 0.09) - Math.sin(x / w * 5 + i * 2) * h * 0.05 - Math.sin(x / w * 13 + i) * h * 0.015);
-        c.lineTo(w, h);
-        c.fill();
-      }
-      text(c, "Tessin Vale", w * 0.08, h * 0.12, h * 0.075, { weight: 700 });
-      text(c, "Wake up in the hills", w * 0.08, h * 0.19, h * 0.032, { weight: 400 });
-    } })));
+    k.at(26.8, 0, 3.6, 0, () => lightBox(k, advert("sunrise")));
     serviceDoor(k, X1 - 0.06, -9, { ry: -Math.PI / 2, colour: "#a99c86" });
   });
   for (const [i, [x, z, h, name]] of ([[-17, -10.8, 1.35, "potted-plant-01"], [21.6, 0.9, 0.9, "potted-plant-02"], [22.7, 0.9, 1.4, "potted-plant-01"], [30.6, 0.9, 1.35, "potted-plant-01"], [31.8, 0.9, 0.9, "potted-plant-02"], [5.8, -11, 0.95, "potted-plant-02"], [7, -11, 0.85, "potted-plant-02"]] as const).entries()) {
@@ -319,6 +343,13 @@ async function furnish(stage: Stage) {
     plant.position.set(x, Y + 0.12, z);
     plant.rotation.y = i * 1.7;
     stage.add(plant, `Plant ${i + 1}`);
+  }
+  for (let i = 0; i < 15; i++) {
+    const cake = i > 11;
+    const pastry = await model(cake ? "carrot_cake" : "croissant", cake ? 0.075 : 0.058);
+    pastry.position.set(SHOPS[1].x + (cake ? 1.2 + (i - 12) * 0.75 : 1.1 + (i % 6) * 0.34), Y + (cake ? 1.081 : 1.281), Z1 + (i % 12 > 5 ? 2.32 : 2.06));
+    pastry.rotation.y = i * 1.3;
+    stage.add(pastry, cake ? `Cake ${i - 11}` : `Croissant ${i + 1}`);
   }
   const at = (x: number, y: number, z: number, ry = 0) => ({ x, y: Y + y, z, ry });
   const gateScreen = screen(1.06, 0.6, (c, w, h, t) => {

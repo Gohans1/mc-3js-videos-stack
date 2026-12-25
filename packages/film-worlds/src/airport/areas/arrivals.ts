@@ -6,6 +6,7 @@ import type { Kit } from "../kit";
 import { model, scannedBag } from "../models";
 import { drawnKey, plateKey } from "../prints";
 import { panel, pictogram, text } from "../signs";
+import { advert } from "../things/adverts";
 import { customsBench, customsChannel } from "../things/border";
 import { binStation, domeCamera, fireExtinguisher, glassScreen, linearLamp, serviceDoor, skirting, sprinkler } from "../things/building";
 import { clipboard, gloveBox, laptop, notice, paperCup, signPost, sprayBottle, standMat, wasteBin, wornFloor } from "../things/clutter";
@@ -258,17 +259,7 @@ async function furnish(stage: Stage) {
     plant.rotation.y = i * 1.9;
     stage.add(plant, `Plant ${i + 1}`);
   }
-  k.at(26.8, 0, 15, -Math.PI / 2, () => lightBox(k, drawnKey("ad_arrive", { w: 1.2, h: 1.8, lit: 1.3, pxPerM: 420, draw: (c, w, h) => {
-    const g = c.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, "#8fc4dd");
-    g.addColorStop(0.55, "#e8dcc0");
-    g.addColorStop(0.56, "#1f5f73");
-    g.addColorStop(1, "#0f3a4a");
-    c.fillStyle = g;
-    c.fillRect(0, 0, w, h);
-    text(c, "Welcome to Halven", w * 0.08, h * 0.12, h * 0.066, { weight: 700, max: w * 0.84 });
-    text(c, "The harbour is 20 minutes away", w * 0.08, h * 0.185, h * 0.03, { weight: 400, max: w * 0.84 });
-  } })));
+  k.at(26.8, 0, 15, -Math.PI / 2, () => lightBox(k, advert("harbour")));
   k.at(12.9, 0, M + 2.4, Math.PI, () => signPost(k, ["Please keep the", "exit clear"]));
   stage.piece("Trolley row", (t) => {
     for (let i = 0; i < 7; i++) t.at(0, 0, -i * 0.24, Math.PI, () => trolley(t));

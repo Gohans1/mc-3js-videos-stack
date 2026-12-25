@@ -44,7 +44,7 @@ const SURFACES: Record<string, Surface> = {
   mat: { normal: "Rubber004/Rubber004_NormalGL.jpg", rough: "Rubber004/Rubber004_Roughness.jpg", meanRough: 151 / 255, tile: 0.75, roughness: 0.75, wear: 0.8 },
   tread: { normal: "DiamondPlate008C/DiamondPlate008C_NormalGL.jpg", rough: "DiamondPlate008C/DiamondPlate008C_Roughness.jpg", meanRough: 119 / 255, tile: 0.6, roughness: 0.45, metalness: 0.9, normalScale: 1.4, wear: 0.8 },
   wood: { colour: "oak_veneer_01/oak_veneer_01_diff_2k.jpg", normal: "oak_veneer_01/oak_veneer_01_nor_gl_2k.jpg", mean: srgb(126 / 255), tile: 1.83, roughness: 0.42, wear: 0.25, grey: 0.45, contrast: 0.9 },
-  timber: { colour: "oak_veneer_01/oak_veneer_01_diff_2k.jpg", normal: "oak_veneer_01/oak_veneer_01_nor_gl_2k.jpg", mean: srgb(126 / 255), tile: 1.2, roughness: 0.85, wear: 0.9, grey: 1, contrast: 0.8 },
+  timber: { colour: "oak_veneer_01/oak_veneer_01_diff_2k.jpg", normal: "oak_veneer_01/oak_veneer_01_nor_gl_2k.jpg", mean: srgb(126 / 255), tile: 1.2, roughness: 0.85, wear: 0.9, grey: 1, contrast: 0.42 },
   concrete: { colour: "concrete_floor_worn_001/concrete_floor_worn_001_diff_2k.jpg", normal: "concrete_floor_worn_001/concrete_floor_worn_001_nor_gl_2k.jpg", rough: "concrete_floor_worn_001/concrete_floor_worn_001_arm_2k.jpg", mean: srgb(86 / 255), meanRough: 138 / 255, tile: 3, roughness: 0.55, wear: 1, hex: true, grey: 0.6 },
   slab: { colour: "hangar_concrete_floor/hangar_concrete_floor_diff_2k.jpg", normal: "hangar_concrete_floor/hangar_concrete_floor_nor_gl_2k.jpg", rough: "hangar_concrete_floor/hangar_concrete_floor_arm_2k.jpg", mean: srgb(48 / 255), meanRough: 197 / 255, tile: 2.6, roughness: 0.8, wear: 1, hex: true, grey: 0.7 },
   block: { colour: "concrete_wall_008/concrete_wall_008_diff_2k.jpg", normal: "concrete_wall_008/concrete_wall_008_nor_gl_2k.jpg", rough: "concrete_wall_008/concrete_wall_008_arm_2k.jpg", mean: srgb(131 / 255), meanRough: 188 / 255, tile: 2.71, roughness: 0.85, wear: 0.8, grey: 0.7 },
@@ -199,6 +199,41 @@ const STAINS: Record<string, { opacity: number; draw: (c: CanvasRenderingContext
         c.quadraticCurveTo(x + (Math.cos(a) * l) / 2, y + (Math.sin(a) * l) / 2 + l * 0.12, x + Math.cos(a) * l, y + Math.sin(a) * l);
         c.stroke();
       }
+    },
+  },
+  stain_crate: {
+    opacity: 0.82,
+    draw(c, s) {
+      c.fillStyle = c.strokeStyle = "#fff";
+      c.lineWidth = s * 0.012;
+      c.textAlign = "center";
+      c.font = `700 ${s * 0.13}px "Courier New", monospace`;
+      c.fillText("FRAGILE", s * 0.5, s * 0.16, s * 0.9);
+      c.font = `700 ${s * 0.08}px "Courier New", monospace`;
+      c.fillText("HXV - KSV    N.W. 64 KG", s * 0.5, s * 0.92, s * 0.92);
+      for (const x of [0.08, 0.2]) {
+        c.beginPath();
+        c.moveTo(s * (x + 0.045), s * 0.72);
+        for (const [px, py] of [[0.045, 0.4], [0, 0.4], [0.055, 0.28], [0.11, 0.4], [0.065, 0.4], [0.065, 0.72]] as const) c.lineTo(s * (x + px), s * py);
+        c.fill();
+      }
+      c.fillRect(s * 0.07, s * 0.75, s * 0.25, s * 0.02);
+      c.beginPath();
+      c.moveTo(s * 0.43, s * 0.28);
+      c.lineTo(s * 0.57, s * 0.28);
+      c.quadraticCurveTo(s * 0.57, s * 0.52, s * 0.5, s * 0.52);
+      c.quadraticCurveTo(s * 0.43, s * 0.52, s * 0.43, s * 0.28);
+      c.fill();
+      c.fillRect(s * 0.494, s * 0.5, s * 0.012, s * 0.2);
+      c.fillRect(s * 0.45, s * 0.7, s * 0.1, s * 0.02);
+      c.beginPath();
+      c.arc(s * 0.8, s * 0.48, s * 0.14, Math.PI, 0);
+      c.fill();
+      c.beginPath();
+      c.moveTo(s * 0.8, s * 0.46);
+      c.lineTo(s * 0.8, s * 0.7);
+      c.arc(s * 0.775, s * 0.7, s * 0.025, 0, Math.PI);
+      c.stroke();
     },
   },
   stain_grime: {

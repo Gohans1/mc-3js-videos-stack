@@ -72,6 +72,8 @@ function shell(k: Kit) {
   for (const x of [1.7, 0.02]) k.box("steel", 0.05, H, 0.16, x, 0, D + 0.02, { bevel: 0.004 });
   k.floor("terrazzo#c4c0b8", -3, D, W, D + 3.4, 0);
   k.box("wall#d0cfca", W + 3, H, 0.1, W / 2 - 1.5, 0, D + 1.9, { bevel: 0 });
+  for (const x of [-3, W]) k.box("wall#d0cfca", 0.1, H, 2, x, 0, D + 0.95, { bevel: 0 });
+  k.box("wall#d0cfca", 3, H, 0.1, -1.5, 0, D - 0.05, { bevel: 0 });
   k.floor("paint#e0dfda", -3, D, W, D + 3.4, H - 0.1, true);
   for (const x of [-0.8, 0.9, 2.8]) downlight(k, x, H - 0.105, D + 1, 34);
   k.print(drawnKey("wc_sign", { w: 0.7, h: 0.9, pxPerM: 500, draw: (c, w, h) => {

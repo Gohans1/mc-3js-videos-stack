@@ -6,6 +6,7 @@ import type { Kit } from "../kit";
 import { scannedBag } from "../models";
 import { plateKey } from "../prints";
 import { panel, pictogram, screen, text } from "../signs";
+import { wallAdvert } from "../things/adverts";
 import { binStation, domeCamera, downlight, fireExtinguisher, glassScreen, linearLamp, serviceDoor, skirting, sprinkler } from "../things/building";
 import { Loop, loopRing, plates, ridingBags } from "../things/conveyor";
 import { bag, BAGS } from "../things/luggage";
@@ -97,7 +98,7 @@ async function carousel(stage: Stage, loop: Loop, number: number) {
   ridingBags(stage, `Carousel ${number} bag`, { count: number === 1 ? 15 : 9, length: loop.length, speed: 0.4, seed: 40 + number * 3, gapJitter: 0.8 }, (d) => ({ ...loop.at(d), y: y + 0.062, roll: 0.34 }));
   k.extrude("steel", loop.shape(-0.7), 0.05, { bevel: 0.006, curveSegments: 28, matrix: new THREE.Matrix4().makeRotationX(-Math.PI / 2).setPosition(loop.cx, y + 0.3, loop.cz) });
   k.at(loop.cx - 2.2, 0, loop.cz, 0, () => {
-    k.box("steel", 3.4, 1.05, 1.7, -0.6, y + 0.32, -0.2, { bevel: 0.02 });
+    k.box("paint#d9dad6", 3.4, 1.05, 1.7, -0.6, y + 0.32, -0.2, { bevel: 0.02 });
     k.box("rubber#0d0e0f", 1.3, 0.72, 0.02, 0, y + 0.42, 0.655, { bevel: 0.004 });
     for (let i = 0; i < 11; i++) k.box("rubber#1a1b1d", 0.112, 0.7, 0.005, -0.57 + i * 0.114, y + 0.43, 0.672, { rx: ((i * 5) % 3) * 0.01, bevel: 0.001 });
     k.box("steel", 1.4, 0.03, 0.75, 0, y + 0.34, 0.98, { rx: 0.32, bevel: 0.004 });
@@ -172,6 +173,7 @@ async function furnish(stage: Stage) {
   beltLine(k, [[13.8, 25.4], [13.8, 27.4]]);
   beltLine(k, [[18.2, 25.4], [18.2, 27.4]]);
   beltLine(k, [[22.8, 25.4], [22.8, 27.4]]);
+  for (const [x, name] of [[4.6, "harbour"], [9.6, "beach"], [19.6, "meadow"]] as const) k.at(x, 1.05, 0.024, 0, () => wallAdvert(k, name, 3.2, 1.7));
   k.box("plastic#141517", 3.1, 1.76, 0.07, 26.6, 1.3, 0.05, { bevel: 0.008 });
   stage.add(panel(3, 1.66, flightTable(ARRIVALS, "Arrivals", { arrivals: true }), { x: 26.6, y: 2.18, z: 0.088 }, { lit: 1, pxPerM: 560 }), "Arrivals board");
   stage.put(await scannedBag("soft-cabin"), [15.75, 0, 9.95], 2.8, "Cabin case");

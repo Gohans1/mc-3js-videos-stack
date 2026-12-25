@@ -190,7 +190,7 @@ export function forwardHold(k: Kit) {
       if (i % 2) k.with(onWall(side, F + 0.72, (a + b) / 2), () => k.print(stencil("MAX LOADING HEIGHT", 0.42, 0.035), 0.42, 0.035, 0, 0, 0.006));
       if (i === 1 || i === 5) k.with(onWall(side, F + 0.47, (a + b) / 2), () => k.print(stencil(i === 1 ? "11" : "12", 0.2, 0.15), 0.2, 0.15, 0, 0, 0.006));
       const random = mulberry32(i * 7 + side + 3);
-      for (let j = 0; j < 5; j++) k.with(onWall(side, F + 0.12 + random() * 0.55, a + random() * (b - a)), () => k.box(random() < 0.4 ? "paint#d8d4c6" : "paint#8f8b7f", 0.02 + random() * 0.12, 0.004 + random() * 0.01, 0.001, 0, 0, 0.003, { bevel: 0, rz: (random() - 0.5) * 0.7 }));
+      for (let j = 0; j < 5; j++) k.with(onWall(side, F + 0.12 + random() * 0.55, a + random() * (b - a)), () => k.print(j % 2 ? "stain_scuff" : "stain_grime", 0.3 + random() * 0.4, 0.2 + random() * 0.2, 0, 0, 0.0055 + j * 0.0002, { rz: random() * 6 }));
       if (i % 3 === 0) k.with(onWall(side, F + 0.38, a + 0.4), () => k.box("paint#dedbd0", 0.13, 0.1, 0.002, 0, 0, 0.004, { bevel: 0.0005 }));
     }
   doorway(k);

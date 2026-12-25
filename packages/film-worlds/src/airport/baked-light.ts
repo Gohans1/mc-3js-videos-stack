@@ -17,6 +17,7 @@ export function geometryChecksum(position: ArrayLike<number>) {
 
 export interface BakedLight {
   texture: THREE.Texture;
+  mean: number;
   dispose: () => void;
 }
 
@@ -64,6 +65,7 @@ export async function attachBakedLight(renderer: THREE.WebGLRenderer, name: stri
   }
   return {
     texture,
+    mean: record.mean,
     dispose() {
       for (const r of record.meshes) {
         const m = byName.get(r.name)?.material as THREE.MeshStandardMaterial | undefined;
@@ -74,13 +76,17 @@ export async function attachBakedLight(renderer: THREE.WebGLRenderer, name: stri
   };
 }
 
+const insideOnly = (chunk: string) => chunk.replace("varying vec2 vLightMapUv", "centroid varying vec2 vLightMapUv");
+
 function lightByMapOnly(material: THREE.Material, mean: number) {
   addMaterialHook(material, {
     id: "airport-baked",
     key: "airport-baked",
     uniforms: { uBakedMean: { value: mean } },
     onBeforeCompile(shader) {
+      shader.vertexShader = shader.vertexShader.replace("#include <uv_pars_vertex>", insideOnly(THREE.ShaderChunk.uv_pars_vertex));
       shader.fragmentShader = shader.fragmentShader
+        .replace("#include <uv_pars_fragment>", insideOnly(THREE.ShaderChunk.uv_pars_fragment))
         .replace("#include <common>", "#include <common>\nuniform float uBakedMean;")
         .replace(
           "#include <lights_fragment_maps>",

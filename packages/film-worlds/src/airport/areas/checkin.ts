@@ -4,8 +4,9 @@ import { type AreaSpec, type Daylight, OUTSIDE, Stage } from "../area";
 import { AIRLINE, airlineMark, DEPARTURES, flightTable } from "../flights";
 import type { Kit } from "../kit";
 import { scannedBag } from "../models";
-import { drawnKey, plateKey } from "../prints";
+import { plateKey } from "../prints";
 import { panel, pictogram, screen, text } from "../signs";
+import { advert } from "../things/adverts";
 import { binStation, domeCamera, downlight, fireExtinguisher, serviceDoor, skirting } from "../things/building";
 import { cone } from "../things/carts";
 import { belt, polyline, ridingBags } from "../things/conveyor";
@@ -243,34 +244,7 @@ async function hall(stage: Stage) {
     });
   });
   for (const [x, z, ry] of [[22, 22.6, Math.PI], [26, 22.6, Math.PI], [1, 6.4, Math.PI / 2], [46.8, 21, -Math.PI / 2]] as const) k.at(x, 0, z, ry, () => binStation(k));
-  const advert = (name: string, top: string, low: string, a: string, b: string) =>
-    drawnKey(name, {
-      w: 1.2,
-      h: 1.8,
-      lit: 1.3,
-      pxPerM: 420,
-      draw: (c, w, h) => {
-        const g = c.createLinearGradient(0, 0, 0, h);
-        g.addColorStop(0, a);
-        g.addColorStop(1, b);
-        c.fillStyle = g;
-        c.fillRect(0, 0, w, h);
-        c.fillStyle = "#ffffff30";
-        for (let i = 0; i < 7; i++) {
-          c.beginPath();
-          c.moveTo(0, h * (0.5 + i * 0.06));
-          c.bezierCurveTo(w * 0.3, h * (0.42 + i * 0.06), w * 0.6, h * (0.62 + i * 0.05), w, h * (0.48 + i * 0.07));
-          c.lineTo(w, h);
-          c.lineTo(0, h);
-          c.fill();
-        }
-        text(c, top, w * 0.08, h * 0.13, h * 0.075, { weight: 700, max: w * 0.84 });
-        text(c, low, w * 0.08, h * 0.2, h * 0.032, { weight: 400, max: w * 0.84 });
-        pictogram.plane!(c, w * 0.7, h * 0.36, w * 0.3, "#ffffff");
-      },
-    });
-  const ads = [advert("ad_coral", "Coral Heath", "Three flights a day", "#0f6f86", "#e6b06a"), advert("ad_halden", "Halden Ridge", "Snow until April", "#27405f", "#c9d8e6")];
-  for (const [i, [x, z, ry]] of ([[21.9, 18.2, 0], [26.1, 18.2, 0], [3.4, 17.6, Math.PI / 2]] as const).entries()) k.at(x, 0, z, ry, () => lightBox(k, ads[i % 2]!));
+  for (const [i, [x, z, ry]] of ([[21.9, 18.2, 0], [26.1, 18.2, 0], [3.4, 17.6, Math.PI / 2]] as const).entries()) k.at(x, 0, z, ry, () => lightBox(k, advert((["beach", "frozen-lake", "sunrise"] as const)[i]!)));
   for (const [x, z] of [[12.1, 6], [36.1, 6], [24.1, 17]] as const) domeCamera(k, x, T - 0.1, z);
   stage.piece("Cone", (t) => cone(t), [31.2, 0, 17.8], 0.3);
   for (let i = 2; i < 14; i++) k.box("paint#e8a81c", 1.5, 0.0016, 0.06, deskX(i), 0, Z + 1.5, { bevel: 0 });

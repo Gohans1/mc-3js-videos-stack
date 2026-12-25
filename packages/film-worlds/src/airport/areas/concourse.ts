@@ -5,8 +5,9 @@ import { type AreaSpec, type Daylight, OUTSIDE, Stage } from "../area";
 import { AIRLINE, DEPARTURES, flightTable } from "../flights";
 import type { Kit } from "../kit";
 import { model } from "../models";
-import { drawnKey, plateKey } from "../prints";
+import { plateKey } from "../prints";
 import { panel, pictogram, screen, text } from "../signs";
+import { advert } from "../things/adverts";
 import { AIRCRAFT, airliner, DOORS } from "../things/aircraft";
 import { ridge } from "../things/airfield";
 import { binStation, domeCamera, downlight, fireExtinguisher, glassScreen, serviceDoor, skirting, sprinkler } from "../things/building";
@@ -280,7 +281,7 @@ async function furnish(stage: Stage) {
     for (const [x, z, ry] of [[17.5, 34.6, -Math.PI / 2], [11.2, 51.4, 0], [4.6, 52.6, Math.PI / 2]] as const) k.at(x, 0, z, ry, () => binStation(k));
     k.at(17.3, 0, 46.4, 0, () => gelStand(k));
     for (const [x, z, w] of [[13.1, 14.5, 1.7], [13.1, 27.8, 1.7]] as const) k.at(x, 0, z, 0, () => planter(k, w, 0.8, 0.52));
-    for (const [x, z, key] of [[16.4, 12, PEAKS], [16.4, 30, SAILS]] as const) k.at(x, 0, z, 0, () => lightBox(k, key));
+    for (const [x, z, key] of [[16.4, 12, "meadow"], [16.4, 30, "rocks"]] as const) k.at(x, 0, z, 0, () => lightBox(k, advert(key)));
   });
   for (const [i, [x, z, h, name]] of ([[12.7, 14.5, 1.35, "potted-plant-01"], [13.5, 14.5, 0.9, "potted-plant-02"], [12.8, 27.8, 1.4, "potted-plant-01"], [13.6, 27.8, 0.95, "potted-plant-02"]] as const).entries()) {
     const green = await model(name, h);
@@ -291,40 +292,7 @@ async function furnish(stage: Stage) {
   signs(stage);
 }
 
-const PEAKS = drawnKey("ad_glacier", { w: 1.2, h: 1.8, lit: 1.3, pxPerM: 420, draw: (c, w, h) => {
-  const g = c.createLinearGradient(0, 0, 0, h);
-  g.addColorStop(0, "#1c4f86");
-  g.addColorStop(0.6, "#9cc6de");
-  c.fillStyle = g;
-  c.fillRect(0, 0, w, h);
-  for (let i = 0; i < 4; i++) {
-    c.fillStyle = ["#dfeaf0", "#a7bfcd", "#5d7d90", "#23414f"][i]!;
-    c.beginPath();
-    c.moveTo(0, h);
-    for (let x = 0; x <= w; x += w / 40) c.lineTo(x, h * (0.5 + i * 0.11) - Math.abs(Math.sin((x / w) * (3 + i) + i * 1.7)) * h * 0.14 - Math.sin((x / w) * 31 + i) * h * 0.008);
-    c.lineTo(w, h);
-    c.fill();
-  }
-  text(c, "Vantry Alps", w * 0.08, h * 0.12, h * 0.075, { weight: 700 });
-  text(c, "First snow, first flight", w * 0.08, h * 0.19, h * 0.032, { weight: 400 });
-} });
 
-const SAILS = drawnKey("ad_bank", { w: 1.2, h: 1.8, lit: 1.3, pxPerM: 420, draw: (c, w, h) => {
-  c.fillStyle = "#e9e2d3";
-  c.fillRect(0, 0, w, h);
-  c.fillStyle = "#c2452d";
-  c.beginPath();
-  c.arc(w * 0.66, h * 0.44, w * 0.3, 0, 7);
-  c.fill();
-  c.fillStyle = "#1c2f3c";
-  c.beginPath();
-  for (const [x, y] of [[0.2, 0.72], [0.62, 0.24], [0.62, 0.72]]) c.lineTo(x! * w, y! * h);
-  c.fill();
-  c.fillStyle = "#3d6474";
-  c.fillRect(0, h * 0.74, w, h * 0.26);
-  text(c, "Your money, home before you", w * 0.08, h * 0.83, h * 0.036, { weight: 700, max: w * 0.84 });
-  text(c, "COLBOURNE SAVINGS", w * 0.08, h * 0.9, h * 0.03, { weight: 400 });
-} });
 
 function signs(stage: Stage) {
   const k = stage.kit;
