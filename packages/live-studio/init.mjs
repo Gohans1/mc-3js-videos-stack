@@ -151,7 +151,6 @@ const SCRIPTS = {
       "fetch:sfx",
       "fetch:sound-raw",
       "fetch:openfilm",
-      "script-desk",
       "camera-lab",
       "camera-lab:build",
       "voice:mobile",
