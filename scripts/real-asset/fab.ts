@@ -338,6 +338,9 @@ const CLAIM_AND_LINK = `async (uid, offerId, fileUid) => {
   return { url: (await d.json()).downloadInfo[0].downloadUrl };
 }`;
 
+export const claimAndLink = (tab: Tab, uid: string, offer: string | null, file: string) =>
+  tab.evaluate<{ url?: string; login?: boolean; error?: string }>(CLAIM_AND_LINK, uid, offer, file);
+
 export async function fabFetchInto(
   tab: Tab,
   listing: FabListing,
@@ -345,11 +348,7 @@ export async function fabFetchInto(
   folder: string,
   fetchImpl: typeof fetch = fetch,
 ): Promise<string[]> {
-  const got = await tab.evaluate<{
-    url?: string;
-    login?: boolean;
-    error?: string;
-  }>(CLAIM_AND_LINK, listing.uid, freeOffer(listing) ?? null, file.uid);
+  const got = await claimAndLink(tab, listing.uid, freeOffer(listing) ?? null, file.uid);
   if (got.login) throw loginNeeded("fab.com");
   if (!got.url) throw new Error(`${listing.title}: ${got.error}`);
   const r = await fetchImpl(got.url, { signal: AbortSignal.timeout(900_000) });
