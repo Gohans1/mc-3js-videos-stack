@@ -17,6 +17,7 @@ pub fn routes() -> Vec<Route> {
     [
         Route { name: "assets:semantic", program: "assets_semantic", stays: true },
         Route { name: "ci", program: "ci" },
+        Route { name: "comments", program: "comments" },
         Route { name: "eval:find", program: "eval_find" },
         Route { name: "fetch:openfilm", program: "openfilm_fetch" },
         Route { name: "films:commands", program: "films_commands" },
@@ -25,6 +26,7 @@ pub fn routes() -> Vec<Route> {
         Route { name: "new-film", program: "new_film" },
         Route { name: "parity", program: "parity", stays: true },
         Route { name: "skills", program: "skills" },
+        Route { name: "test:guard", program: "test_guard" },
     ]
 }
 

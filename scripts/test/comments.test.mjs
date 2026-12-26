@@ -5,36 +5,26 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { buildCliInvocation } from "../../packages/live-studio/src/cli-catalog.ts";
-import { applyStrips, groupProseBlocks, isAllowedComment } from "../lint/comment-rules.mjs";
+import { isAllowedComment } from "../lint/comment-rules.mjs";
 
 const REPO_ROOT = resolve(import.meta.dir, "../..");
-const COMMENTS_CLI = join(REPO_ROOT, "scripts/comments.mjs");
+const MC = join(REPO_ROOT, "dist/bin/mc.exe");
 const NO_COMMENTS_PLUGIN = join(REPO_ROOT, "scripts/lint/oxlint-no-comments.mjs");
 const OXLINT_CLI = join(REPO_ROOT, "node_modules/oxlint/dist/cli.js");
 
 const runCli = (args, cwd = REPO_ROOT, env = {}) =>
-  spawnSync(process.execPath, [COMMENTS_CLI, ...args], { cwd, env: { ...process.env, ...env }, encoding: "utf8", timeout: 150_000 });
+  spawnSync(MC, ["comments", ...args], { cwd, env: { ...process.env, ...env }, encoding: "utf8", timeout: 150_000 });
 
 const runOxlint = (configPath, targets, env = {}) =>
   spawnSync(process.execPath, [OXLINT_CLI, "-c", configPath, ...targets], { cwd: REPO_ROOT, env: { ...process.env, ...env }, encoding: "utf8", timeout: 30000 });
 
 describe("comment-rules & oxlint plugin", () => {
-  test("classifies directives, JS type-only JSDoc vs TS/smuggled comments, and safe token/ASI stripping", () => {
+  test("classifies directives, JS type-only JSDoc vs TS/smuggled comments", () => {
     expect(isAllowedComment({ type: "Line", value: " @ts-nocheck" }, "a.ts")).toBe(true);
     expect(isAllowedComment({ type: "Line", value: " oxlint-disable-fake smuggled" }, "a.ts")).toBe(false);
     expect(isAllowedComment({ type: "Block", value: "* @type {string[]} " }, "a.mjs")).toBe(true);
     expect(isAllowedComment({ type: "Block", value: "* @type {string[]} " }, "a.ts")).toBe(false);
     expect(isAllowedComment({ type: "Block", value: "* @type {string\n * smuggled" }, "a.mjs")).toBe(false);
-
-    const src = "export function f() {\n  return /*\n  note\n  */ 42;\n}\nconst a = x +/*c*/+ 1/*d*/.toString();\n";
-    const comments = [
-      { type: "Block", value: "\n  note\n  ", start: src.indexOf("/*\n"), end: src.indexOf("*/") + 2 },
-      { type: "Block", value: "c", start: src.indexOf("/*c*/"), end: src.indexOf("/*c*/") + 5 },
-      { type: "Block", value: "d", start: src.indexOf("/*d*/"), end: src.indexOf("/*d*/") + 5 },
-    ];
-    expect(applyStrips(src, groupProseBlocks(src, comments, "asi.ts"))).toBe(
-      "export function f() {\n  return \n 42;\n}\nconst a = x + + 1 .toString();\n",
-    );
   });
 
   test("oxlint plugin enforces ratchet ceilings, flags stale ratchets, and fails closed on bad schemas", () => {

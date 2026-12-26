@@ -168,7 +168,7 @@ const GROUPS = [
       "camera-lab:build":
         "build the Camera Lab web app into packages/camera-lab/dist (repo root)",
       verify: "lint and typecheck together",
-      lint: "oxlint, comments.mjs ratchet --check, and test-guard.mjs ratchet --check",
+      lint: "oxlint, comments ratchet --check, and test:guard ratchet --check",
       "test:guard":
         "audit and ratchet test file quality and <= 500 LOC ceiling (repo root)",
       comments:
