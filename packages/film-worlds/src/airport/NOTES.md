@@ -499,6 +499,7 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - **CREW_CASE** Black cabin trolley of the crew.
 - **tows** Pulls a case along on its two back wheels, tilted, by the right hand.
 - **buckled** A passenger in a cabin seat, leaning back with the belt on: looking ahead, at the seatback screen or the phone, out of the window, asleep, or talking to the neighbour. The clips lean forward as on a bench, so the trunk is turned back to the seat first.
+- **seatBack** The front of a row's backrest at a height. The passenger is moved until the root of the spine is 0.125 m in front of it (half a trunk), so that the back touches the seat and never comes out behind it.
 - **EXTRAS** The people who belong in each area. A film may leave them out with `people: false` and cast its own with `makePeople`.
 
 ## `flights.ts`

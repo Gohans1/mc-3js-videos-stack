@@ -88,7 +88,7 @@ export const ROLES = {
   steward: { label: "Cabin crew", body: "Business_Male_02" },
   stewardess: { label: "Cabin crew", body: "Business_Female_03", wear: navySkirt },
   checkinAgent: { label: "Check-in agent", body: "Business_Female_02", without: ["glasses"], wear: (p) => void dyeTop(p, { top: AIRLINE.navy, contrast: 0.7 }), pass: "M. SOLBERG" },
-  checkinAgentTwo: { label: "Check-in agent", body: "Business_Female_02", head: "Medical_Female_03", without: ["glasses"], wear: (p) => void dyeTop(p, { top: AIRLINE.navy, contrast: 0.7 }), pass: "L. OKORO" },
+  checkinAgentTwo: { label: "Check-in agent", body: "Business_Female_02", head: "Female_Adult_09", without: ["glasses"], wear: (p) => void dyeTop(p, { top: AIRLINE.navy, contrast: 0.7 }), pass: "L. OKORO" },
   checkinAgentThree: { label: "Check-in agent", body: "Business_Male_06", head: "Male_Adult_13", pass: "D. PETIT" },
   gateAgent: { label: "Gate agent", body: "Business_Male_06", pass: "J. ABARA" },
   agent: { label: "Federal agent", body: "Business_Male_05" },
