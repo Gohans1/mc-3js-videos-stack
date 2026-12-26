@@ -1,0 +1,171 @@
+/// The evidence WAV of a stretch of sound, cut on the sample grid of the file's own clock.
+namespace media
+
+const CLOCK: str = "async=1:min_comp=0:min_hard_comp=0.002"
+const CHANGED: str = "Changing audio frame properties on the fly is not supported"
+
+/// Which stretch, and in what form.
+@derive(Clone)
+priv struct Cut { start: f64, end: Option<f64>, rate: u64, is_mono: bool, codec: str }
+
+priv fn sample_of(seconds: f64, rate: u64) -> i64 { py.whole(seconds * rate.to_f64()) }
+
+priv fn cut_words(source: str, wav: str, c: Cut, origin: f64, layout: Option<str>) -> Vec<str> {
+    let trim = "atrim=start_sample=${sample_of(c.start, c.rate)}${if c.end is .Some(end) { ":end_sample=${sample_of(end, c.rate)}" } else { "" }}"
+    let words: Vec<str> = ["ffmpeg", "-v", "error", "-xerror", "-nostdin", "-copyts", "-reinit_filter", "0"]
+    if layout is .Some(l) { words.append_move(["-ch_layout", l.clone()]) }
+    // Resampled on the file clock before the trim, so even a slice keeps the decoder's and resampler's preroll.
+    words.append_move(["-i", source.clone(), "-vn", "-af", "asetpts=PTS-round(${py.fixed(origin, 9)}/TB),aresample=${c.rate}:$CLOCK:first_pts=0,$trim,asetpts=PTS-STARTPTS"])
+    if c.is_mono { words.append_move(["-ac", "1"]) }
+    words.append_move(["-c:a", c.codec.clone(), wav.clone()])
+    words
+}
+
+priv fn runs(words: Vec<str>, seconds: u64) -> ffmpeg.Done needs { std.sys.Clock, std.sys.Process } fails { ffmpeg.Failed } { ffmpeg.run(words[0], words[1..].to_vec(), seconds)? }
+
+/// The words between `before` and `after` in `line`.
+priv fn between(line: str, before: str, after: str) -> Option<str> {
+    let from = (line.find(before) ?? return .None) + before.len()
+    let to = line.find_from(after, from) ?? return .None
+    .Some(line[from..to].clone())
+}
+
+/// The channel layouts a sound changes between, each with its count of channels.
+priv fn layouts_in(said: str) -> Vec<(u64, str)> {
+    let out: Vec<(u64, str)> = []
+    for line in said.lines() {
+        if !line.starts_with("[Parsed_ashowinfo_") || !line.contains("] n:") { continue }
+        let count = std.num.parse_u64(between(line, " channels:", " ") ?? continue) ?? continue
+        out.push((count, between(line, " chlayout:", " rate:") ?? continue))
+    }
+    out
+}
+
+/// The one layout that holds every speaker of `wider`, from what `ffmpeg -layouts` lists.
+priv fn common_layout(wider: Vec<str>, listed: str) -> Option<str> {
+    let split = listed.find("Standard channel layouts:") ?? return .None
+    let speakers: Vec<(str, Vec<str>)> = []
+    for line in listed[split..].lines() {
+        let words = line.trim().split_whitespace()
+        if words.len() == 2 && words[1].contains("+") { speakers.push((words[0].clone(), words[1].split("+"))) }
+    }
+    let needed: Vec<str> = []
+    for name in wider {
+        let .Some(found) = speakers.find({ s => s.0 == name }) else { return .None }
+        for one in found.1 { if !needed.contains(one) { needed.push(one.clone()) } }
+    }
+    for (name, own) in speakers { if own.len() == needed.len() && own.all({ s => needed.contains(s) }) { return .Some(name.clone()) } }
+    let ordered: Vec<str> = []
+    for line in listed[..split].lines() {
+        let word = line.trim().split_whitespace().get_cloned(0) ?? continue
+        if needed.contains(word) && !ordered.contains(word) { ordered.push(word) }
+    }
+    if ordered.len() == needed.len() { .Some(std.text.join(ordered, "+")) } else { .None }
+}
+
+/// The layout a sound of several layouts is brought to; `None` when it is only ever mono.
+priv fn one_layout(source: str) -> Option<str> needs { std.sys.Clock, std.sys.Process } fails { Fault, ffmpeg.Failed } {
+    // Filter `n` starts again at every change, so `ashowinfo` names the first frame of each layout.
+    let said = ffmpeg.run("ffmpeg", ["-hide_banner", "-nostats", "-v", "info", "-xerror", "-nostdin", "-copyts", "-i", source.clone(), "-vn", "-af", "aselect=eq(n\\,0),ashowinfo", "-c:a", "pcm_f32le", "-f", "null", "-"], 120)?.said
+    let all = layouts_in(said)
+    if all.is_empty() { fail Fault { why: "Could not verify source channel layouts before normalizing audio" } }
+    let wider: Vec<str> = []
+    for (count, name) in all { if count > 1 && !wider.contains(name) { wider.push(name.clone()) } }
+    if wider.len() <= 1 { return wider.get_cloned(0) }
+    if common_layout(wider, std.text.from_utf8_lossy(ffmpeg.run("ffmpeg", ["-layouts"], 10)?.out)) is .Some(name) { return .Some(name) }
+    wider.sort()
+    fail Fault { why: "Cannot preserve channel layouts ${std.text.join(wider, ", ")} in one WAV. Normalize the channel layout explicitly first." }
+}
+
+/// Writes the stretch to `wav`; `note` is told each command as it is about to run, under its name in the report.
+priv fn decode_cut(source: str, wav: str, c: Cut, note: |str, Vec<str>| from { note } fails E) needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { Fault, ffmpeg.Failed, E } {
+    let facts = js.json.get(try { ffmpeg.probe(source, ["-show_entries", "format=start_time,format_name"], 30)? } catch { ffmpeg.NoFacts { why } => fail Fault { why }, _ => ? }, "format")
+    let origin = std.num.parse_f64(text(facts, "start_time")) ?? 0.0
+    let first = cut_words(source, wav, c, origin, .None)
+    note("decodeCommand", first)?
+    let failed = try runs(first, 120)
+    if failed is .Ok(_) { return }
+    if failed is .Err(f) { if !f.said.contains(CHANGED) { fail f } }
+
+    // The sound changes its form on the way: brought to one form first.
+    let is_raw = ["aac", "mp3"].contains(text(facts, "format_name"))
+    let resample = "aresample=${c.rate}${if c.is_mono { ":ochl=mono:rematrix_maxval=1" } else { "" }}"
+    // Raw ADTS and MP3 clocks are made up and can drift when the rate changes. Elsewhere packets past the end stay, so
+    // their times can anchor a gap.
+    let plain = "${wav.strip_suffix(".wav") ?? wav}${if is_raw { "-normalized.wav" } else { ".nut" }}"
+    let layout = if c.is_mono { Option<str>.None } else { one_layout(source)? }
+    let words: Vec<str> = ["ffmpeg", "-v", "error", "-xerror", "-nostdin", "-copyts", "-i", source.clone(), "-vn", "-af", if is_raw { resample } else { "asetpts=PTS-round(${py.fixed(origin, 9)}/TB),$resample:$CLOCK" }]
+    if c.is_mono { words.append_move(["-ac", "1"]) } else if layout is .Some(l) { words.append_move(["-ch_layout", l.clone()]) }
+    words.append_move(["-c:a", "pcm_f32le", plain.clone()])
+    note("decodePreparationCommand", words)?
+    let _ = runs(words, 120)?
+    // NUT keeps the count of samples and their times but may leave out which speaker is which.
+    let again = cut_words(plain, wav, c, 0.0, layout)
+    note("decodeCommand", again)?
+    files.remove_quiet(wav)
+    let _ = runs(again, 120)?
+}
+
+@derive(Clone)
+priv struct WavFacts { rate: u64, channels: u64, frames: u64, layout: str }
+
+priv fn wav_facts(wav: str) -> WavFacts needs { std.sys.Clock, std.sys.Process } fails { Fault, ffmpeg.Failed } {
+    let all = try { ffmpeg.probe(wav, ["-select_streams", "a:0", "-show_entries", "stream=sample_rate,channels,channel_layout,duration_ts"], 30)? } catch { ffmpeg.NoFacts { why } => fail Fault { why }, _ => ? }
+    let s = js.json.list(js.json.get(all, "streams")).get_cloned(0) ?? std.json.Value.Null
+    WavFacts { rate: std.num.parse_u64(text(s, "sample_rate")) ?? 1, channels: js.json.whole(s, "channels") ?? 0, frames: js.json.whole(s, "duration_ts") ?? 0, layout: text(s, "channel_layout") }
+}
+
+/// Gives a mono or stereo WAV of floats the header that names its speakers, which FFmpeg leaves out and effects ask for.
+priv fn name_speakers(wav: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { Fault, ffmpeg.Failed, std.sys.IoError } {
+    let facts = wav_facts(wav)?
+    if !["", "unknown", "mono", "stereo"].contains(facts.layout) || facts.channels < 1 || facts.channels > 2 { return }
+    let sound = try { samples.decode_wav(std.sys.Fs.read(wav)?)? } catch { samples.Unreadable { why } => fail Fault { why: "$wav: $why" }, _ => ? }
+    std.sys.Fs.write_atomic(wav, extensible(sound))?
+}
+
+/// `WAVE_FORMAT_EXTENSIBLE` with 32-bit floats.
+priv fn extensible(s: samples.Sound) -> Vec<u8> {
+    let bytes = s.data.len() * 4
+    let out = std.bytes.Bytes.with_capacity(80 + bytes)
+    out.push_str("RIFF")
+    out.push_u32_le((72 + bytes).to_u32())
+    out.push_str("WAVEfmt ")
+    out.push_u32_le(40)
+    out.push_u16_le(0xfffe)
+    out.push_u16_le(s.channels.to_u16())
+    out.push_u32_le(s.rate)
+    out.push_u32_le(s.rate * 4 * s.channels.to_u32())
+    out.push_u16_le(4 * s.channels.to_u16())
+    out.push_u16_le(32)
+    out.push_u16_le(22)
+    out.push_u16_le(32)
+    out.push_u32_le(if s.channels == 1 { 4 } else { 3 })
+    // KSDATAFORMAT_SUBTYPE_IEEE_FLOAT.
+    out.push_u32_le(3)
+    out.push_u32_le(0x00100000)
+    out.push_u32_le(0xaa000080)
+    out.push_u32_le(0x719b3800)
+    out.push_str("fact")
+    out.push_u32_le(4)
+    out.push_u32_le(s.frames().to_u32())
+    out.push_str("data")
+    out.push_u32_le(bytes.to_u32())
+    out.append(samples.to_bytes(s.data))
+    out.into_vec()
+}
+
+/// `media replay pcm|effects <ffmpeg arguments>`: a saved decode command again, into a file that must not exist yet.
+priv fn replay(argv: Vec<str>) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt, Fault, ffmpeg.Failed, std.sys.IoError } {
+    if argv.len() < 3 || !["pcm", "effects"].contains(argv[0]) { fail args.Halt { code: 1, err: "Use the decode command saved by the media SDK.\n" } }
+    let to = js.path.absolute(argv[argv.len() - 1])?
+    if files.exists(to) { fail Fault { why: "Audio replay output already exists: $to" } }
+    let part = "$to.${std.sys.Process.pid()}.part.wav"
+    defer files.remove_quiet(part)
+    let words: Vec<str> = if argv.contains("-nostdin") { [] } else { ["-nostdin"] }
+    words.append_cloned(argv[1..argv.len() - 1])
+    words.push(part.clone())
+    let _ = ffmpeg.run("ffmpeg", words, 120)?
+    if argv[0] == "effects" { name_speakers(part)? }
+    if files.exists(to) { fail Fault { why: "Audio replay output already exists: $to" } }
+    files.rename(part, to)?
+}
