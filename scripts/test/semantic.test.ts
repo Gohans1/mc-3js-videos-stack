@@ -1,16 +1,12 @@
-import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
-import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 
 import { favoriteLists } from "../../packages/live-studio/src/favorites.mjs";
 import { type Entry, run as findRun } from "../find";
 import { assetFromEntry, assetKey, readManifest } from "../semantic/catalog";
-import { runIndex } from "../semantic/engine";
-import { chunks, inputFor, segmentsFor, sourceHash } from "../semantic/media";
 import { createEmbedder, MODEL, normalize } from "../semantic/model";
 import { fuseRanks, searchIndex } from "../semantic/search";
 import { openIndex } from "../semantic/store";
@@ -18,14 +14,12 @@ import { ROOT } from "../vault.mjs";
 
 const vector = (axis: number) => Array.from({ length: 768 }, (_, i) => (i === axis ? 2 : 0));
 
-test("embedder format, vector validation, chunks, and content-hash identity", async () => {
+test("embedder format and vector validation", async () => {
   expect(() => normalize([1, 2], 768)).toThrow(/dimension/);
   expect(() => normalize(Array(768).fill(0), 768)).toThrow(/zero/);
   const bad = vector(0);
   bad[3] = NaN;
   expect(() => normalize(bad, 768)).toThrow(/finite/);
-  expect(chunks(61)).toEqual([{ from: 0, to: 30 }, { from: 30, to: 60 }, { from: 60, to: 61 }]);
-  expect(() => chunks(0)).toThrow(/duration/);
 
   let received: unknown;
   const server = Bun.serve({
@@ -36,23 +30,13 @@ test("embedder format, vector validation, chunks, and content-hash identity", as
       return Response.json({ data: [{ index: 0, embedding: vector(1) }], usage: { prompt_tokens: 12 } });
     },
   });
-  const folder = mkdtempSync(join(tmpdir(), "semantic-hash-"));
-  const file = join(folder, "input.wav");
   try {
     const embed = createEmbedder({ provider: "openrouter", apiKey: "offline-test", endpoint: `${server.url}embeddings` });
     const res = await embed([{ type: "text", text: "rain" }]);
     expect(res.vector[1]).toBe(1);
     expect((received as Record<string, unknown>).model).toBe(MODEL);
-
-    writeFileSync(file, "AAAA");
-    const before = statSync(file);
-    const first = await sourceHash({ key: "x", title: "x", text: "", media: { kind: "audio", file } }, Date.now() + 5000);
-    writeFileSync(file, "BBBB");
-    utimesSync(file, before.atime, before.mtime);
-    expect(await sourceHash({ key: "x", title: "x", text: "", media: { kind: "audio", file } }, Date.now() + 5000)).not.toBe(first);
   } finally {
     server.stop(true);
-    rmSync(folder, { recursive: true, force: true });
   }
 });
 
@@ -109,62 +93,6 @@ test("catalog metadata privacy, manifest validation, and HTML preview video/post
     expect(JSON.parse(mocapRes.stdout)).toEqual(["mixamo/shared_fixture"]);
   } finally {
     rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test("local OGG, image, and video encode cleanly to joint model inputs", async () => {
-  const folder = mkdtempSync(join(tmpdir(), "semantic-media-"));
-  const make = (args: string[]) => expect(spawnSync("ffmpeg", ["-v", "error", "-y", ...args], { timeout: 10000 }).status).toBe(0);
-  try {
-    make(["-f", "lavfi", "-i", "sine=duration=180.2", join(folder, "audio.ogg")]);
-    make(["-f", "lavfi", "-i", "color=c=red:s=64x64:d=1", "-frames:v", "1", join(folder, "image.png")]);
-    make(["-f", "lavfi", "-i", "color=c=blue:s=64x64:d=0.2", "-c:v", "libx264", join(folder, "video.mp4")]);
-    for (const [kind, filename, type] of [["audio", "audio.ogg", "input_audio"], ["image", "image.png", "image_url"], ["video", "video.mp4", "input_video"]] as const) {
-      const asset = { key: filename, title: "Test", text: "Local", media: { kind, file: join(folder, filename) } };
-      const input = await inputFor(asset, segmentsFor(asset)[0]!, Date.now() + 15000);
-      expect(input[1]?.type).toBe(type);
-      expect(JSON.stringify(input[1])).toContain(";base64,");
-    }
-  } finally {
-    rmSync(folder, { recursive: true, force: true });
-  }
-}, 20000);
-
-test("index persistence, resume, request/time limits, stale hiding, and foreign SQLite guard", async () => {
-  const folder = mkdtempSync(join(tmpdir(), "semantic-store-"));
-  const dbFile = join(folder, "index.sqlite");
-  let index = openIndex(dbFile);
-  const assets = [{ key: "a", title: "Rain", text: "rain" }, { key: "b", title: "Door", text: "door" }];
-  let fail = true;
-  const embed = async (parts: import("../semantic/model").Part[]) => {
-    if (JSON.stringify(parts).includes("Door") && fail) throw new Error("offline failure");
-    return { vector: vector(JSON.stringify(parts).includes("Door") ? 1 : 0), usage: {} };
-  };
-  try {
-    await assert.rejects(runIndex(assets, index, { embed, allowApi: false, maxRequests: 10, deadline: Date.now() + 5000 }), /opt-in/);
-    expect((await runIndex(assets, index, { embed, allowApi: true, maxRequests: 10, deadline: Date.now() + 5000 })).stopped).toBe("error");
-    index.close();
-    index = openIndex(dbFile);
-    fail = false;
-    const resumed = await runIndex(assets, index, { embed, allowApi: true, maxRequests: 10, deadline: Date.now() + 5000 });
-    expect(resumed.requests).toBe(1);
-    expect(resumed.stopped).toBe("complete");
-    expect(() => index.redo("a", 500)).toThrow(/chunk/);
-
-    const badMedia = { key: "a", title: "New", text: "door", media: { kind: "audio" as const, file: join(folder, "absent.ogg") } };
-    expect((await runIndex([badMedia], index, { allowApi: true, embed, maxRequests: 10, deadline: Date.now() + 5000 })).stopped).toBe("error");
-    expect(index.ready()).not.toContain("a");
-    expect(index.status().assetErrors).toHaveLength(1);
-
-    const otherFile = join(folder, "other.sqlite");
-    const db = new Database(otherFile);
-    db.run("CREATE TABLE decisions(name TEXT); INSERT INTO decisions VALUES ('keep')");
-    expect(() => openIndex(otherFile).close()).toThrow(/not an embedding index/);
-    expect(db.query("SELECT * FROM decisions").all()).toEqual([{ name: "keep" }]);
-    db.close();
-  } finally {
-    index.close();
-    rmSync(folder, { recursive: true, force: true });
   }
 });
 

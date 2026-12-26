@@ -1,0 +1,121 @@
+/// One SQLite file, open for as short as the work takes: on Windows a writer shuts every other
+/// program out until it closes. So read, close, do the slow part, then open again and write.
+namespace store
+
+pub struct Broken { why: str }
+
+pub fn broken(e: bsqlite.Error) -> Broken {
+    Broken { why: match e {
+        .Busy => "database is locked"
+        .Constraint => "constraint failed"
+        .NotFound => "no such table or file"
+        .Full => "the disk is full"
+        .Io => "the database cannot be read or written"
+        .Corrupt | .Truncated | .InvalidHeader => "file is not a database"
+        _ => "the database refused the statement ($e)"
+    } }
+}
+
+/// Opens `path`, trying for `wait_ms` while another program has it. A writer creates the file and
+/// its folder.
+pub fn open(path: str, writes: bool, wait_ms: u64) -> bsqlite.Database needs { std.sys.Clock, std.sys.Fs } fails { Broken } {
+    let until = std.sys.Clock.now() + wait_ms * 1000000
+    loop {
+        match move (try opened(path, writes)) {
+            .Ok(db) => return db,
+            .Err(e) => if !(e is .Busy) || std.sys.Clock.now() >= until { fail stuck(e, path) },
+        }
+        std.sys.Clock.sleep(std.time.millis(20))
+    }
+}
+
+/// Opens and reads once: a file somebody else holds may only say so at the first statement.
+priv fn opened(path: str, writes: bool) -> bsqlite.Database needs { std.sys.Fs } fails { bsqlite.Error } {
+    let db = if writes { bsqlite.Database.open_rw(path)? } else { bsqlite.Database.open(path)? }
+    if (try db.query("PRAGMA schema_version")) is .Err(e) { db.close(); fail e }
+    db
+}
+
+/// A program that was killed, and Bun after it only read, can leave an index of the log that shuts
+/// everybody out. Whether somebody still uses it cannot be told, so it is named and not deleted.
+priv fn stuck(e: bsqlite.Error, path: str) -> Broken needs { std.sys.Fs } {
+    let shared = "$path-shm"
+    if !(e is .Busy) || !(std.sys.Fs.exists(shared) ?? false) { return broken(e) }
+    Broken { why: "database is locked. If no program uses it, $shared was left behind: delete that file and try again" }
+}
+
+/// Copies a database to a file that is not there yet. What waits in its log goes into it first, and a
+/// copy another program wrote into meanwhile is made again.
+pub fn copy(from: str, to: str, wait_ms: u64) needs { std.sys.Clock, std.sys.Fs } fails { Broken } {
+    let until = std.sys.Clock.now() + wait_ms * 1000000
+    while true {
+        let db = open(from, true, wait_ms)?
+        let done = try db.exec("PRAGMA wal_checkpoint(TRUNCATE)")
+        db.close()
+        if done is .Err(e) { fail broken(e) }
+        try {
+            let before = std.sys.Fs.stat(from)?
+            let _ = std.sys.Fs.copy_file(from, to)?
+            let after = std.sys.Fs.stat(from)?
+            if before.len == after.len && before.modified.ns == after.modified.ns && !std.sys.Fs.exists("$from-wal")? { return }
+            std.sys.Fs.remove(to)?
+        } catch { std.sys.IoError { kind, path } => fail Broken { why: "cannot copy to $to ($kind: $path)" } }
+        if std.sys.Clock.now() >= until { fail broken(.Busy) }
+        std.sys.Clock.sleep(std.time.millis(20))
+    }
+}
+
+/// The names of the tables.
+pub fn tables(mut db: bsqlite.Database) -> Vec<str> needs { std.sys.Fs } fails { Broken } {
+    let rows = db.query("SELECT name FROM sqlite_master WHERE type='table'") catch { e => fail broken(e) }
+    [text(rows, i, 0) for i in 0..rows.len()]
+}
+
+pub fn text(rows: bsqlite.RowSet, row: u64, column: u64) -> str {
+    if rows.cell(row, column) is .Some(cell) { if cell is .Text(bytes) { return std.text.from_utf8_lossy(bytes.view_of()) } }
+    ""
+}
+
+pub fn number(rows: bsqlite.RowSet, row: u64, column: u64) -> i64 {
+    if rows.cell(row, column) is .Some(cell) { if cell is .Int(n) { return n } }
+    0
+}
+
+pub fn blob(rows: bsqlite.RowSet, row: u64, column: u64) -> Vec<u8> {
+    if rows.cell(row, column) is .Some(cell) { if cell is .Blob(bytes) { return bytes.clone() } }
+    []
+}
+
+/// What the old program did when it was killed: its rows wait in the log, the log's index stays.
+const KILLED: str = """
+    import { Database } from "bun:sqlite";
+    const db = new Database("a.sqlite");
+    db.run("PRAGMA journal_mode=WAL");
+    db.run("PRAGMA wal_autocheckpoint=0");
+    db.run("CREATE TABLE t(n INTEGER)");
+    db.run("INSERT INTO t VALUES (7)");
+    process.kill(process.pid, "SIGKILL");
+    """
+
+test "a log index left behind is named, and nothing is lost without it" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("store-left-")?
+        defer dir.close_quiet()
+        let file = "${dir.path()}\\a.sqlite"
+        let cmd = std.sys.command("bun")
+        cmd.args = ["-e", KILLED]
+        cmd.cwd = dir.path().clone()
+        let _ = std.sys.Process.run_status(cmd)?
+        assert std.sys.Fs.exists("$file-shm")? && std.sys.Fs.exists("$file-wal")?
+        for writes in [false, true] {
+            let why = try { open(file, writes, 0)?.close(); "" } catch { Broken { why } => why }
+            std.sys.Stdio.eprintln("writes $writes: [$why] shm ${std.sys.Fs.exists("$file-shm")?}")
+            assert why.starts_with("database is locked") && why.contains("a.sqlite-shm")
+        }
+        std.sys.Fs.remove("$file-shm")?
+        let again = open(file, false, 0)?
+        defer again.close()
+        let rows = again.query("SELECT n FROM t")?
+        assert number(rows, 0, 0) == 7
+    }
+}
