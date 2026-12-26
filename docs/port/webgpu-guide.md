@@ -24,7 +24,7 @@ await renderer.settled();                       // the same check without readin
 
 Working page: `packages/film-stage/test/gpu/renderer-page.ts`.
 
-- Call `beginFrame` before **every** full draw, including each motion-blur sample. `BloomNode`, `PassNode` and other nodes that update once per frame otherwise keep the picture of the previous sample.
+- Call `beginFrame` before **every** full draw, including each motion-blur sample. Since r188 three also uploads the bones of a skeleton once per frame, so a person would keep the pose of the previous sample. `BloomNode`, `PassNode` and other nodes that update once per frame otherwise keep the picture of the previous sample.
 - `picture.node` always samples the newest version. A pass may read it while writing the next one, so `copyFramebufferToTexture` is not needed.
 - A transition draws each shot with `renderer.drawInto(otherPicture, () => draw(t))`.
 - Do not read the canvas with `gl.readPixels` thinking: there is no `preserveDrawingBuffer`. `picture.read()` works at any time.
@@ -247,7 +247,7 @@ Scenes draw linear HDR into half-float targets. The post chain tone maps once, e
 
 ## What r188 changes in the light, in WebGL too
 
-These come from three.js itself, so a WebGL r188 build shows them as well. Compare against WebGL r187 and WebGL r188 before you call one a port fault. None has a switch in three, and film-stage has no setting for them yet: `light-truth` decides which ones go back to today's look.
+These come from three.js itself, so a WebGL r188 build shows them as well. The whole release is judged in `docs/port/webgpu/three-releases.md`. Compare against WebGL r187 and WebGL r188 before you call one a port fault. None has a switch in three, and film-stage has no setting for them yet: `light-truth` decides which ones go back to today's look.
 
 | Change in r188 | What you see | Where film-stage meets it |
 | --- | --- | --- |
