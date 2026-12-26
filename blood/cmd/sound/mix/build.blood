@@ -324,9 +324,15 @@ priv fn Score.make(mut s: Score, mut desk: Desk, path: str) needs { std.sys.Cloc
     s.keep_clip(mut desk, job, path)
 }
 
+/// Whether these settings call Rubber Band.
+priv fn wants_band(settings: std.json.Value) -> bool {
+    let rate = num_at(settings, "rate") ?? 1.0
+    rate != 1.0 || truthy(get(settings, "pitch")) || !list_at(settings, "timeline").is_empty()
+}
+
 /// What stopped the clip from being made.
-priv fn attempt(job: Unmade, path: str) -> Option<str> needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } {
-    try { process(job.source, path, job.settings)?; .None } catch { f => .Some("audio processing failed for ${job.label}: ${f.why}") }
+priv fn attempt(job: Unmade, path: str, band: str) -> Option<str> needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } {
+    try { process_with(job.source, path, job.settings, 32, band)?; .None } catch { f => .Some("audio processing failed for ${job.label}: ${f.why}") }
 }
 
 pub fn Score.keep_clip(mut s: Score, mut desk: Desk, job: Unmade, path: str) needs { std.sys.Fs } {
@@ -344,13 +350,15 @@ priv fn Score.make_all(mut s: Score, mut desk: Desk) needs { std.sys.Clock, std.
         first.insert(job.entry.clone(), path.clone())
         if !s.cache.take(job.entry, path) { todo.push((path.clone(), job.clone())) }
     }
+    let needs_band = todo.any({ t => wants_band(t.1.settings) })
+    let band = if needs_band { try { rubberband()? } catch { f => fail stop(f.why) } } else { "" }
     let i: u64 = 0
     while i < todo.len() {
         let a = todo[i].clone()
         let b = todo.get_cloned(i + 1)
         let (one, two) = all {
-            attempt(a.1, a.0),
-            if b is .Some(next) { attempt(next.1, next.0) } else { Option<str>.None },
+            attempt(a.1, a.0, band.clone()),
+            if b is .Some(next) { attempt(next.1, next.0, band.clone()) } else { Option<str>.None },
         }
         if one is .Some(why) { fail stop(why) }
         if two is .Some(why) { fail stop(why) }

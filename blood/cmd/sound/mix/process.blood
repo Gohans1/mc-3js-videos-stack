@@ -6,6 +6,7 @@ namespace sound
 const SETTINGS: [str; 11] = ["dialogue", "duration", "start", "rate", "pitch", "changePitch", "voiceFilter", "voiceStrength", "reverse", "loop", "timeline"]
 const FLOATS: str = "pcm_f32le"
 const HERTZ: f64 = 48000.0
+const NO_RUBBERBAND: str = "Install the Rubber Band command-line tool or set RUBBERBAND to its executable path"
 
 pub fn shaping(settings: std.json.Value) -> std.json.Value {
     let kept: Vec<(str, std.json.Value)> = []
@@ -15,7 +16,7 @@ pub fn shaping(settings: std.json.Value) -> std.json.Value {
 
 /// The Rubber Band program: `RUBBERBAND`, on the PATH, in the vault's tools or where live-studio puts its own.
 pub fn rubberband() -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Fault } {
-    let none = Fault { why: "Install the Rubber Band command-line tool or set RUBBERBAND to its executable path" }
+    let none = Fault { why: NO_RUBBERBAND }
     let asked = (std.sys.Env.var("RUBBERBAND") ?? "").trim().clone()
     if !asked.is_empty() { if files.is_file(asked) { return asked }; fail none }
     if std.sys.which("rubberband", .BinaryOnly) is .Some(path) { return path }
@@ -197,7 +198,7 @@ priv fn stretch(program: str, words: Vec<str>) needs { std.sys.Clock, std.sys.Pr
 }
 
 /// The sound along the timing edits: the played parts joined, sped up and down, and put back between the silences.
-priv fn retimed(source: str, to: str, timeline: Vec<std.json.Value>, folder: str, codec: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fault } {
+priv fn retimed(source: str, to: str, timeline: Vec<std.json.Value>, folder: str, codec: str, band: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fault } {
     let parts: Vec<Part> = [part_of(v) for v in timeline]
     let total = if parts.is_empty() { 0 } else { sample_at(parts[parts.len() - 1].to) }
     let plays = parts.filter { p => p.plays && p.to > p.from }
@@ -229,7 +230,8 @@ priv fn retimed(source: str, to: str, timeline: Vec<std.json.Value>, folder: str
             words.append_move(["-M", file])
         }
         words.append_move([cut.clone(), timed.clone()])
-        stretch(rubberband()?, words)?
+        if band.is_empty() { fail Fault { why: NO_RUBBERBAND } }
+        stretch(band.clone(), words)?
     }
     let runs: Vec<(bool, i64)> = []
     for p in parts {
@@ -258,6 +260,15 @@ priv fn retimed(source: str, to: str, timeline: Vec<std.json.Value>, folder: str
 /// Writes the clip `settings` describe to `to`, in 32-bit floats or in 16 bits.
 pub fn process(source: str, to: str, settings: std.json.Value, bits: u64 = 32) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Fault } {
     let s = shape_of(settings)?
+    let is_timed = !list_at(settings, "timeline").is_empty()
+    let is_stretched = s.rate != 1.0 || s.shift != 1.0
+    let band = if is_stretched { rubberband()? } else if is_timed { try { rubberband()? } catch { _ => "" } } else { "" }
+    process_with(source, to, settings, bits, band)
+}
+
+/// `process` with the Rubber Band path already found, so a worker needs no environment.
+priv fn process_with(source: str, to: str, settings: std.json.Value, bits: u64, band: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Fault } {
+    let s = shape_of(settings)?
     let folder = new_folder("studio-audio-process-")?
     defer remove_folder(folder)
     let codec = if bits == 16 { "pcm_s16le" } else { FLOATS }
@@ -278,7 +289,8 @@ pub fn process(source: str, to: str, settings: std.json.Value, bits: u64 = 32) n
     let quantized_last = !is_timed && s.effect.is_none() && is_stretched && bits == 16
     let timed = if s.effect.is_some() || quantized_last { js.path.resolve(folder, "timed.wav") } else { processed.clone() }
     let trimmed = js.path.resolve(folder, "trimmed.wav")
-    let program = if is_stretched { rubberband()? } else { "" }
+    if is_stretched && band.is_empty() { fail Fault { why: NO_RUBBERBAND } }
+    let program = if is_stretched { band.clone() } else { "" }
     let is_only_step = !is_timed && s.effect.is_none() && !is_stretched
     tool_shown("ffmpeg", ["-nostdin", "-xerror", "-v", "error", "-y", "-i", from, "-af", cut_filters(settings, s), "-c:a", if is_only_step { codec.clone() } else { FLOATS }, if is_stretched { trimmed.clone() } else { timed.clone() }], 120)?
     if is_stretched { stretch(program, ["-q", "-3", "--centre-focus", "-T", s.rate_text.clone(), "-f", py.number(s.shift), trimmed, timed.clone()])? }
@@ -287,7 +299,7 @@ pub fn process(source: str, to: str, settings: std.json.Value, bits: u64 = 32) n
         let graph = "[0:a]asplit[dry][wet];[wet]$effect[fx];[dry][fx]amix=inputs=2:weights='${py.number(1.0 - s.strength)} ${py.number(s.strength)}':normalize=0[out]"
         tool_shown("ffmpeg", ["-nostdin", "-v", "error", "-y", "-i", timed, "-filter_complex", graph, "-map", "[out]", "-c:a", if is_timed { FLOATS } else { codec.clone() }, processed.clone()], 120)?
     }
-    if is_timed { retimed(processed, staged, timeline, folder, codec)? }
+    if is_timed { retimed(processed, staged, timeline, folder, codec, band)? }
     let made = try { std.sys.Fs.read(staged)? } catch { std.sys.IoError { kind, path } => fail disk(kind, path) }
     put(to, made)?
 }

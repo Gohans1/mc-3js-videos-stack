@@ -103,7 +103,7 @@ pub fn listen(argv: Vec<str>) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, st
         },
     }
     score.cache.fresh = asked.fresh
-    let l = Listen { asked, duration: score.end, duration_shown: score.end_shown.clone(), final_stamp: .None, context: .None, playing: Playing { home, known: Map.new() }, score }
+    let l = Listen { asked: asked.clone(), duration: score.end, duration_shown: score.end_shown.clone(), final_stamp: .None, context: .None, playing: Playing { home: home.clone(), known: Map.new() }, score }
     if asked.final { l.take_final()? }
     l.score.ready(true)?
     if !asked.final { l.duration = l.score.end; l.duration_shown = l.score.end_shown.clone() }

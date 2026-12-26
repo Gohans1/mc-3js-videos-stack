@@ -115,7 +115,7 @@ pub fn Score.work(mut s: Score, mut onto: Option<Onto>) -> Done
         }
         onto = .Some(o)
     }
-    let folder = new_folder("mix-", .Some(s.home.root))?
+    let folder = new_folder("mix-", .Some(s.home.root.clone()))?
     defer remove_folder(folder)
     let raw = js.path.resolve(folder, "raw.wav")
     let out = js.path.resolve(folder, "mix.wav")
@@ -131,11 +131,8 @@ pub fn Score.work(mut s: Score, mut onto: Option<Onto>) -> Done
         let shown = s.home.stored(o.to)
         let cache = Cache.at(s.cache.folder.clone())
         cache.fresh = s.cache.fresh
-        // Decoding the whole picture takes as long as the sound does.
-        let (is_reused, before) = all {
-            s.build(raw, beds, sfx, How {}, .None, mut used)?,
-            checked_picture(o.video.path, shown, mut cache)?,
-        }
+        let is_reused = s.build(raw, beds, sfx, How {}, .None, mut used)?
+        let before = checked_picture(o.video.path, shown, mut cache)?
         say_reused(is_reused)
         let staged = js.path.resolve(folder, "mux.mp4")
         let fit = fit_encoded(raw, out, target, { wav => mux(o, wav, before.end, staged)?; staged.clone() })?
