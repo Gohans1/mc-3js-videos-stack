@@ -1,0 +1,13 @@
+/// Everything a film can name: sounds, clips, transitions, looks, props and more, read from the
+/// vault, the repository and the film, with the search and the filters over them.
+Package {
+    name: "entries"
+    deps: [
+        Dep { name: "bm25", source: .Path { path: "../bm25" } },
+        Dep { name: "files", source: .Path { path: "../files" } },
+        Dep { name: "js", source: .Path { path: "../js" } },
+        Dep { name: "openfilm", source: .Path { path: "../openfilm" } },
+        Dep { name: "vault", source: .Path { path: "../vault" } },
+        Dep { name: "wav", source: .Path { path: "../wav" } },
+    ]
+}

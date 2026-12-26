@@ -35,7 +35,7 @@ const GROUPS = [
       check:
         "validate film data offline after editing timelines, src/edit.json or pack/picks.json; inspect motion with render stills --check pops",
       at: "what the film has at one heard second, each with its file and row: shot, camera (optics), word, sounds, text, moving keys, notes",
-      find: "native/imported assets and code helpers; --kind face,particle,biome,recipe searches expressions and vanilla effects, climates and crafting; --kind object searches 3D; --kit searches Core Sound Kit",
+      find: "native/imported assets and code helpers; --kind prop searches 3D; --kit searches Core Sound Kit",
       "assets:semantic":
         "incremental multimodal search: plan, build/resume, query, remove/redo or backup; API only with --yes (--help)",
       asset:

@@ -1,0 +1,9 @@
+/// The OpenFilm library as `fetch:openfilm` leaves it in the vault: its catalog, its entries for
+/// search, and safe paths into it.
+Package {
+    name: "openfilm"
+    deps: [
+        Dep { name: "files", source: .Path { path: "../files" } },
+        Dep { name: "js", source: .Path { path: "../js" } },
+    ]
+}

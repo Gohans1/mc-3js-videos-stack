@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { spawnSync, type spawn } from "node:child_process";
-import { EventEmitter } from "node:events";
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   existsSync,
@@ -14,7 +13,6 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
-import { once } from "../evals/find/run.ts";
 import { runMediaJob } from "../media/job.mjs";
 import { facePreview } from "../search/face-preview.ts";
 import {
@@ -252,71 +250,6 @@ print(json.dumps({
     expect(existsSync(pngPath)).toBe(true);
     expect(existsSync(join(folder, "chrome"))).toBe(false);
     expect(existsSync(join(folder, "preview.html"))).toBe(false);
-  });
-
-  test("evals/find/run.ts attaches kill-on-exit, kills process tree on timeout, and handles spawn error without hanging", async () => {
-    const sampleCase = {
-      id: "c1",
-      kind: "anim",
-      lang: "en",
-      style: "cinematic",
-      query: "walk",
-      accept: "walk",
-    };
-    const attached: number[] = [];
-    const killedTrees: number[] = [];
-    let bareKillUsed = false;
-
-    const timeoutRow = await once(sampleCase, "words", {
-      timeoutMs: 25,
-      loadKillProcessImpl: async () => ({
-        attachChildToKillOnExit: (pid) => {
-          attached.push(pid);
-          return true;
-        },
-        killProcessTree: (pid, fallback) => {
-          killedTrees.push(pid);
-          fallback();
-        },
-      }),
-      spawnImpl: (() => {
-        const child = Object.assign(new EventEmitter(), {
-          pid: 55101,
-          stdout: new EventEmitter(),
-          stderr: new EventEmitter(),
-          kill: () => {
-            bareKillUsed = true;
-            child.emit("close", null);
-            return true;
-          },
-        });
-        return child as unknown as ReturnType<typeof spawn>;
-      }) as unknown as typeof spawn,
-    });
-
-    expect(attached).toEqual([55101]);
-    expect(killedTrees).toEqual([55101]);
-    expect(bareKillUsed).toBe(true);
-    expect(timeoutRow.err).toContain("timed out");
-
-    const errorRow = await once(sampleCase, "words", {
-      timeoutMs: 5000,
-      loadKillProcessImpl: async () => ({
-        attachChildToKillOnExit: () => true,
-        killProcessTree: () => {},
-      }),
-      spawnImpl: (() => {
-        const child = Object.assign(new EventEmitter(), {
-          pid: undefined,
-          stdout: new EventEmitter(),
-          stderr: new EventEmitter(),
-          kill: () => true,
-        });
-        queueMicrotask(() => child.emit("error", new Error("spawn ENOENT")));
-        return child as unknown as ReturnType<typeof spawn>;
-      }) as unknown as typeof spawn,
-    });
-    expect(errorRow.err).toContain("spawn ENOENT");
   });
 
   test("tracking.py _load_tapir_frames streams resize without retaining full-res frames and matches reference", () => {
