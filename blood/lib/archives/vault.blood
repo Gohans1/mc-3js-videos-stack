@@ -1,0 +1,57 @@
+/// What of the vault goes into which archive. `tools/` and `cache/` never do: a new machine installs those itself.
+namespace archives
+
+pub const CORE_DIRS: Vec<str> = ["packs", "motion", "mc-sound", "sfx", "jar", "mcasset", "mcprep", "voices", "props", "glsl-studies", "gobos", "ies", "luts", "optics"]
+pub const CORE_FILES: Vec<str> = ["packs_index.json", "packs_check.json", "favorites.json"]
+pub const HEAVY_DIRS: Vec<str> = ["sound", "openfilm", "references"]
+pub const SOUND_DIRS: Vec<str> = ["sound", "sfx", "openfilm", "mc-sound"]
+
+@derive(Copy)
+pub enum Part { Core, Heavy, All, Sound }
+
+priv fn both(a: Vec<str>, b: Vec<str>) -> Vec<str> { let out = a.clone(); out.append_cloned(b); out }
+
+priv fn Part.folders(p: Part) -> Vec<str> { match p { .Core => CORE_DIRS.clone(), .Heavy => HEAVY_DIRS.clone(), .All => both(CORE_DIRS, HEAVY_DIRS), .Sound => SOUND_DIRS.clone() } }
+
+/// Packs one part of the vault at `local`. An empty sound archive is allowed, as before.
+pub fn pack_vault(local: str, out: str, part: Part, say: Say) -> Packed
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Bad, std.sys.IoError }
+{
+    let folders = [Source { name: d.clone(), folder: js.path.join(local, d), missing: "$d: not in the vault, left out of the zip" } for d in part.folders()]
+    let loose: Vec<str> = match part { .Core => CORE_FILES.clone(), .All => CORE_FILES.clone(), _ => [] }
+    let none: Option<str> = if part is .Sound { .None } else { .Some("No matching vault assets found in $local to pack into $out") }
+    pack(folders, local, loose, out, none, say)?
+}
+
+/// Packs the realistic films' assets: `<external>/real`, and MPFB from the vault's tools.
+pub fn pack_real(local: str, external: str, out: str, say: Say) -> Packed
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Bad, std.sys.IoError }
+{
+    let (real, mpfb) = (js.path.join(external, "real"), js.path.join(local, "tools/mpfb"))
+    let folders = [
+        Source { name: "real", folder: real.clone(), missing: "real: not present at $real, left out of the zip" }
+        Source { name: "mpfb", folder: mpfb.clone(), missing: "mpfb: not present at $mpfb, left out of the zip" }
+    ]
+    pack(folders, local, [], out, .Some("No matching real-film assets found in $real or $mpfb to pack into $out"), say)?
+}
+
+pub fn restore_vault(zip: str, local: str, say: Say) -> Restored needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Bad, std.sys.IoError } {
+    restore(zip, Plan {
+        folders: [(d.clone(), local.clone()) for d in both(CORE_DIRS, HEAVY_DIRS)], loose: CORE_FILES.clone(), base: local.clone(), label: "vault archive"
+        hint: "allowed vault asset paths (tools and cache are excluded; bun run pack:vault makes one)"
+    }, say)?
+}
+
+pub fn restore_sound(zip: str, local: str, say: Say) -> Restored needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Bad, std.sys.IoError } {
+    restore(zip, Plan {
+        folders: [(d.clone(), local.clone()) for d in SOUND_DIRS], label: "sound zip"
+        hint: "${std.text.join(SOUND_DIRS, ", ")} (bun run pack:sound makes one)"
+    }, say)?
+}
+
+pub fn restore_real(zip: str, local: str, external: str, say: Say) -> Restored needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Bad, std.sys.IoError } {
+    restore(zip, Plan {
+        folders: [("real", external.clone()), ("mpfb", js.path.join(local, "tools"))], label: "real-film vault archive"
+        hint: "real/ and mpfb/ (bun run pack:vault --part real makes one)"
+    }, say)?
+}
