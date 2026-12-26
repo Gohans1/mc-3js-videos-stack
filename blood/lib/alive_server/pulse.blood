@@ -1,0 +1,77 @@
+/// Whether this server can write where it keeps things, found out by doing it.
+///
+/// Answer `GET /api/alive` with `Pulse.beat` from the thread that also takes the saves: a server
+/// that hangs then does not answer, and that is the truth.
+namespace alive_server
+
+/// Many pages ask every second; the disk is tried this often.
+const TRY_EVERY_NS: i64 = 1_500_000_000
+/// More than one of the files kept here grows by at a time, so that a disk about to be full says so.
+const ROOM: u64 = 65_536
+
+pub struct Pulse {
+    /// Where to try. A folder of its own inside the folder that is kept: a file that comes and goes
+    /// there does not look like a change to whoever watches.
+    dir: str
+    /// Files that are replaced on a save, and must not be held by another program.
+    files: Vec<str>
+    tried: Option<i64> = .None
+    why: str = ""
+}
+
+pub fn Pulse.of(kept: str, files: Vec<str>) -> alive_server.Pulse { alive_server.Pulse { dir: "$kept/.alive", files: files.clone() } }
+
+/// The end of a sentence that says why nothing can be written.
+pub fn words(kind: std.sys.IoKind) -> str {
+    match kind {
+        .Denied => "another program holds the file, or it may not be changed"
+        .Other { code } => if code == std.os.ENOSPC { "the disk is full" } else { "the disk answers “${kind.message()}”" }
+        _ => "the disk answers “${kind.message()}”"
+    }
+}
+
+priv fn attempt(p: alive_server.Pulse) needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(p.dir)?
+    let path = "${p.dir}/${std.sys.Process.pid()}.tmp"
+    defer std.sys.Fs.remove(path) ?? ()
+    std.sys.Fs.write(path, Vec.filled<u8>(ROOM, 46))?
+    for file in p.files {
+        if std.sys.Fs.exists(file)? { std.sys.Fs.close(std.sys.Fs.open(file, .Append)?)? }
+    }
+}
+
+pub fn Pulse.beat(mut p: alive_server.Pulse) -> alive.Beat needs { std.sys.Fs, std.sys.Process, std.sys.Clock } {
+    let now = std.sys.Clock.now().to_i64()
+    let known = if p.tried is .Some(at) { now - at < TRY_EVERY_NS } else { false }
+    if !known {
+        p.why = try { attempt(p)?; "" } catch { std.sys.IoError { kind, .. } => words(kind) }
+        p.tried = .Some(now)
+    }
+    alive.Beat { ok: p.why.is_empty(), why: p.why.clone() }
+}
+
+test "a folder that can be written says so and keeps nothing" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("alive")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let kept = dir.path().clone()
+        std.sys.write_text("$kept/notes", "a note")?
+        let p = Pulse.of(kept, ["$kept/notes", "$kept/not there yet"])
+        assert p.beat() == alive.Beat { ok: true }
+        assert std.sys.Fs.list("$kept/.alive")?.is_empty()
+        assert std.sys.Fs.read_text("$kept/notes")? == "a note" && !std.sys.Fs.exists("$kept/not there yet")?
+    }
+}
+
+test "a folder that cannot be made says why" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("alive")?
+        defer std.r#test.TempDir.close_quiet(move dir)
+        let kept = "${dir.path()}/taken"
+        std.sys.write_text(kept, "a file, not a folder")?
+        let beat = Pulse.of(kept, []).beat()
+        assert !beat.ok && !beat.why.is_empty()
+    }
+}
+
+test "a full disk is called one" { assert words(.Other { code: std.os.ENOSPC }) == "the disk is full" }

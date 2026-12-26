@@ -1,0 +1,169 @@
+namespace alive
+
+/// A desk whose server just answered.
+priv fn open() -> alive.Desk {
+    let d = Desk {}
+    let _ = d.line.tick(100_000)
+    d.line.heard(100_010, Beat { ok: true })
+    d
+}
+
+/// The server as it should be: one text, taken only on top of what the writer saw.
+priv struct Server { text: str, taken: u64 = 0 }
+
+priv fn Server.take(mut s: alive.Server, mut d: alive.Desk, save: alive.Save) {
+    if s.text != save.base && s.text != save.text { d.changed(save.id, s.text); return }
+    if s.text != save.text { s.taken += 1 }
+    s.text = save.text.clone()
+    d.seen(save.id, s.text)
+}
+
+test "saved is said only after the server has the words" {
+    let d = open()
+    d.write("a", "", "hello")
+    assert d.stage("a") == .Writing && d.stored("a").is_some()
+    let sent = d.send("a")
+    assert sent == .Some(Save { id: "a", base: "", text: "hello" }) && d.stage("a") == .Writing
+    assert d.send("a").is_none()
+    d.seen("a", "hello")
+    assert d.stage("a") == .Saved && d.stored("a").is_none()
+}
+
+test "words are saved every few seconds while somebody types without a stop" {
+    let d = open()
+    let server = Server { text: "" }
+    let saves: u64 = 0
+    for second in 1..=9i64 {
+        let _ = d.line.tick(100_000 + second * 1000)
+        d.line.heard(100_010 + second * 1000, Beat { ok: true })
+        d.write("a", server.text, "word $second")
+        for save in d.due() {
+            saves += 1
+            server.take(mut d, save)
+        }
+    }
+    assert saves >= 2 && server.text == "word 7" || server.text == "word 8"
+}
+
+test "a dead server locks writing, says since when, and keeps every word" {
+    let d = open()
+    d.write("a", "", "an hour of")
+    let _ = d.send("a")
+    d.lost("a")
+    let _ = d.line.missed(101_000)
+    let _ = d.line.missed(101_010)
+    assert !d.can_write() && !d.can_edit("a")
+    let .Some(notice) = d.notice() else { assert false; return }
+    assert notice.title.starts_with("Not connected") && notice.detail.starts_with("Since 00:01")
+    // The letter that was on its way when it locked.
+    d.write("a", "", "an hour of n")
+    assert d.text("a") == .Some("an hour of n") && d.stored("a").is_some()
+    assert d.due().is_empty()
+    d.line.heard(160_000, Beat { ok: true })
+    assert !d.can_write()
+    assert d.due() == [Save { id: "a", base: "", text: "an hour of n" }]
+    assert d.due().is_empty()
+    d.seen("a", "an hour of n")
+    assert d.can_write() && d.notice().is_none() && d.stage("a") == .Saved
+}
+
+test "a save the server took before it died is not written twice" {
+    let d = open()
+    let server = Server { text: "" }
+    d.write("a", "", "once")
+    let .Some(first) = d.send("a") else { assert false; return }
+    // It is on the disk, and the answer never came.
+    server.text = first.text.clone()
+    server.taken = 1
+    d.lost("a")
+    for save in d.due() { server.take(mut d, save) }
+    assert server.taken == 1 && d.stage("a") == .Saved
+}
+
+test "a reload or a crash brings the words back, and they go once" {
+    let before = open()
+    before.write("a", "old", "new words")
+    let .Some(kept) = before.stored("a") else { assert false; return }
+    let after = Desk {}
+    after.restore(kept)
+    after.restore("not json")
+    assert after.text("a") == .Some("new words") && after.due().is_empty()
+    let _ = after.line.tick(200_000)
+    after.line.heard(200_010, Beat { ok: true })
+    assert after.due() == [Save { id: "a", base: "old", text: "new words" }]
+    after.seen("a", "new words")
+    assert after.stored("a").is_none()
+}
+
+test "two versions are both kept until a person chooses" {
+    for choice in [Choice.Mine, Choice.Theirs, Choice.Both] {
+        let d = open()
+        let server = Server { text: "theirs" }
+        d.write("a", "old", "mine")
+        if d.send("a") is .Some(save) { server.take(mut d, save) }
+        assert d.stage("a") == .Changed && d.text("a") == .Some("mine") && d.theirs("a") == "theirs"
+        assert !d.can_edit("a") && d.can_write() && d.stored("a").is_some() && d.due().is_empty()
+        d.choose("a", choice, " / ")
+        for save in d.due() { server.take(mut d, save) }
+        let want = match choice { .Mine => "mine", .Theirs => "theirs", .Both => "theirs / mine" }
+        assert server.text == want && d.stage("a") == .Saved
+    }
+}
+
+test "news of my own save is no change by somebody else" {
+    let d = open()
+    d.write("a", "", "one")
+    let _ = d.send("a")
+    d.write("a", "", "one two")
+    d.seen("a", "one")
+    d.seen("a", "one")
+    assert d.stage("a") == .Writing && d.text("a") == .Some("one two")
+    assert d.send("a") == .Some(Save { id: "a", base: "one", text: "one two" })
+    d.seen("a", "one")
+    d.seen("a", "one two")
+    d.write("a", "", "one two three")
+    // The announcement of the save before arrives last.
+    d.seen("a", "one")
+    assert d.stage("a") == .Writing
+}
+
+test "somebody else's change shows at once when nothing is written here, and as a second version when something is" {
+    let d = open()
+    d.write("a", "", "mine")
+    let _ = d.send("a")
+    d.seen("a", "mine")
+    d.seen("a", "newer")
+    assert d.stage("a") == .Untouched
+    d.write("a", "newer", "newer, mine")
+    d.seen("a", "somebody's")
+    assert d.stage("a") == .Changed && d.theirs("a") == "somebody's"
+}
+
+test "a full disk locks like a dead server, until the refused words are taken" {
+    let d = open()
+    d.write("a", "", "words")
+    let _ = d.send("a")
+    d.refused("a", "the disk is full")
+    let .Some(notice) = d.notice() else { assert false; return }
+    assert !d.can_write() && notice.title == "Nothing can be saved now: the disk is full"
+    d.line.heard(102_000, Beat { ok: true })
+    assert !d.can_write() && d.due().len() == 1
+    d.seen("a", "words")
+    assert d.can_write()
+}
+
+test "a text whose place is gone stays, and does not lock the others" {
+    let d = open()
+    d.write("a", "", "words")
+    let _ = d.send("a")
+    d.orphaned("a")
+    assert d.can_write() && d.text("a") == .Some("words") && d.stored("a").is_some() && d.due().is_empty()
+}
+
+test "waking up locks without a word, and opens with the first answer" {
+    let d = open()
+    let _ = d.line.wake(500_000)
+    assert !d.can_write() && d.notice().is_none()
+    d.line.heard(500_030, Beat { ok: true })
+    assert d.can_write()
+}

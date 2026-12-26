@@ -263,7 +263,11 @@ priv fn place_open(mut model: app.Model, renewed: bool) {
     let .Some(open) = model.selected else { return }
     let at = model.rows.find(open.row.uid)
     // On a page that is not loaded nothing contradicts where it was.
-    if at.is_none() && !renewed && open.at is .Some(was) && was < model.rows.total && model.rows.at(was).is_none() { return }
+    if at.is_none() && !renewed {
+        if open.at is .Some(was) {
+            if was < model.rows.total && model.rows.at(was).is_none() { return }
+        }
+    }
     change(mut model, |mut selected| { selected.at = at })
     if at is .Some(place) { model.cursor = place }
 }

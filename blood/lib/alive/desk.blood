@@ -1,0 +1,229 @@
+/// What somebody writes, until the server has it on the disk.
+namespace alive
+
+/// While somebody types, their words go to the server at least this often.
+const SAVE_EVERY_MS: i64 = 3000
+
+@derive(Copy, Eq, Show)
+pub enum Stage {
+    /// Nobody changed it here.
+    Untouched
+    /// Written, not saved yet.
+    Writing
+    /// The server has these words on the disk.
+    Saved
+    /// The server did not take them. They go again once it can write.
+    Failed
+    /// Somebody else changed the text meanwhile: `theirs` has theirs, and a person chooses.
+    Changed
+    /// What it was written on is gone from the server. The words stay, and go nowhere.
+    Orphaned
+}
+
+priv struct Draft {
+    text: str
+    /// What the server had when this was written, so that it can tell when somebody else wrote.
+    base: str
+    /// The base before this one: its announcement may still arrive.
+    before: str
+    stage: alive.Stage = .Writing
+    /// Since when words wait to be saved.
+    since: i64 = 0
+    in_flight: Option<str> = .None
+    theirs: str = ""
+}
+
+/// What a device keeps, so that a reload or a crash loses nothing.
+@derive(std.Json)
+priv struct Stored {
+    id: str
+    text: str
+    base: str
+}
+
+/// A text to save. The server takes it only while it has `base`, or `text` already.
+@derive(Eq, Show)
+pub struct Save {
+    pub id: str
+    pub base: str
+    pub text: str
+}
+
+/// Which of two versions stays.
+@derive(Copy, Eq, Show)
+pub enum Choice { Mine, Theirs, Both }
+
+/// Why nothing can be written, for the place where somebody writes.
+@derive(Eq, Show)
+pub struct Notice {
+    pub title: str
+    pub detail: str
+}
+
+pub struct Desk {
+    pub line: alive.Line = alive.Line {}
+    priv drafts: Map<str, alive.Draft> = Map.new()
+}
+
+/// Whether fields, pens, buttons and shortcuts that write are open. They are locked while the
+/// server is unknown, gone or cannot write, and until it took what it refused before.
+pub fn Desk.can_write(d: alive.Desk) -> bool {
+    if d.line.state != .Open { return false }
+    for draft in d.drafts.values_view() { if draft.stage == .Failed { return false } }
+    true
+}
+
+/// Whether the text of `id` can be written: not while a person has to choose between two.
+pub fn Desk.can_edit(d: alive.Desk, id: str) -> bool { d.can_write() && d.stage(id) != .Changed }
+
+pub fn Desk.stage(d: alive.Desk, id: str) -> alive.Stage {
+    if d.drafts.get_view(id) is .Some(draft) { draft.stage } else { .Untouched }
+}
+
+/// What somebody wrote here, when they did.
+pub fn Desk.text(d: alive.Desk, id: str) -> Option<str> {
+    if d.drafts.get_view(id) is .Some(draft) { .Some(draft.text.clone()) } else { .None }
+}
+
+/// The other version of a `Changed` text.
+pub fn Desk.theirs(d: alive.Desk, id: str) -> str {
+    if d.drafts.get_view(id) is .Some(draft) { draft.theirs.clone() } else { "" }
+}
+
+/// Whether words of `id` are not on the server's disk.
+pub fn Desk.owes(d: alive.Desk, id: str) -> bool {
+    let stage = d.stage(id)
+    stage != .Untouched && stage != .Saved
+}
+
+/// What to say where somebody writes; nothing while all is well. A check that has just begun is not
+/// worth a word.
+pub fn Desk.notice(d: alive.Desk) -> Option<alive.Notice> {
+    let l: view alive.Line = d.line
+    let when = "Since ${alive.clock(l.since)} (${alive.lasting(l.now - l.since)})."
+    match l.state {
+        .Checking => .None
+        .Lost => .Some(alive.Notice { title: "Not connected: nothing can be written now", detail: "$when Writing opens by itself as soon as the server answers." })
+        .Refusing => .Some(alive.Notice { title: "Nothing can be saved now: ${l.why}", detail: "$when Writing opens by itself as soon as saving works again." })
+        .Open => if d.can_write() { .None } else { .Some(alive.Notice { title: "Saving again", detail: "The server answers again and is taking what it could not take before." }) }
+    }
+}
+
+/// Words typed or a drawing changed; `current` is what the server is known to have. What arrives
+/// while writing is locked is kept too: a letter already on its way must not vanish.
+pub fn Desk.write(mut d: alive.Desk, id: str, current: str, move text: str) {
+    let now = d.line.now
+    let draft = d.drafts.remove(id.clone()) ?? alive.Draft { text: "", base: current.clone(), before: current.clone(), stage: .Saved }
+    if draft.stage == .Saved {
+        draft.stage = .Writing
+        draft.since = now
+    }
+    draft.text = move text
+    d.drafts.insert(id.clone(), move draft)
+}
+
+/// The text of `id` to save now, when it may go: one save of a text at a time.
+pub fn Desk.send(mut d: alive.Desk, id: str) -> Option<alive.Save> {
+    if d.line.state != .Open { return .None }
+    let .Some(draft) = d.drafts.remove(id.clone()) else { return .None }
+    let goes = draft.in_flight.is_none() && (draft.stage == .Writing || draft.stage == .Failed)
+    if goes { draft.in_flight = .Some(draft.text.clone()) }
+    let save = alive.Save { id: id.clone(), base: draft.base.clone(), text: draft.text.clone() }
+    d.drafts.insert(id.clone(), move draft)
+    if goes { .Some(save) } else { .None }
+}
+
+/// Everything that waited long enough, or was refused before. After each `tick` and each beat.
+pub fn Desk.due(mut d: alive.Desk) -> Vec<alive.Save> {
+    let waiting: Vec<str> = []
+    for id in d.drafts.keys_view() {
+        if d.drafts.get_view(id) is .Some(draft) {
+            if draft.stage == .Failed || draft.stage == .Writing && d.line.now - draft.since >= SAVE_EVERY_MS { waiting.push(id.clone()) }
+        }
+    }
+    let out: Vec<alive.Save> = []
+    for id in waiting { if d.send(id) is .Some(save) { out.push(move save) } }
+    out
+}
+
+/// The server has `text` for `id` on the disk: the answer to a save, or news of anybody's.
+pub fn Desk.seen(mut d: alive.Desk, id: str, text: str) {
+    let now = d.line.now
+    let .Some(draft) = d.drafts.remove(id.clone()) else { return }
+    let sent = draft.in_flight == .Some(text.clone())
+    if draft.stage != .Saved && (sent || draft.text == text) {
+        if sent { draft.in_flight = .None }
+        draft.before = std.mem.replace(mut draft.base, text.clone())
+        draft.stage = if draft.text == text { .Saved } else { .Writing }
+        draft.since = now
+    } else if draft.stage == .Saved {
+        // Somebody's newer text takes the place of what was saved here.
+        if draft.text != text && draft.before != text { return }
+    } else if draft.in_flight.is_none() && text != draft.base && text != draft.before {
+        draft.stage = .Changed
+        draft.theirs = text.clone()
+    }
+    d.drafts.insert(id.clone(), move draft)
+}
+
+/// The server could not write it: `why` ends a sentence.
+pub fn Desk.refused(mut d: alive.Desk, id: str, why: str) {
+    d.fail_save(id)
+    d.line.refuse(why)
+}
+
+/// No answer came to a save. Whether the server took it shows when it goes again.
+pub fn Desk.lost(mut d: alive.Desk, id: str) { d.fail_save(id) }
+
+priv fn Desk.fail_save(mut d: alive.Desk, id: str) {
+    let .Some(draft) = d.drafts.remove(id.clone()) else { return }
+    draft.in_flight = .None
+    draft.stage = .Failed
+    d.drafts.insert(id.clone(), move draft)
+}
+
+/// The server has another text than the one this was written on.
+pub fn Desk.changed(mut d: alive.Desk, id: str, theirs: str) {
+    let .Some(draft) = d.drafts.remove(id.clone()) else { return }
+    draft.in_flight = .None
+    draft.stage = .Changed
+    draft.theirs = theirs.clone()
+    d.drafts.insert(id.clone(), move draft)
+}
+
+/// The server no longer has what `id` names.
+pub fn Desk.orphaned(mut d: alive.Desk, id: str) {
+    let .Some(draft) = d.drafts.remove(id.clone()) else { return }
+    draft.in_flight = .None
+    draft.stage = .Orphaned
+    d.drafts.insert(id.clone(), move draft)
+}
+
+/// A person chose between the two versions of `id`; `between` joins them for `Both`.
+pub fn Desk.choose(mut d: alive.Desk, id: str, choice: alive.Choice, between: str) {
+    if d.stage(id) != .Changed { return }
+    let .Some(draft) = d.drafts.remove(id.clone()) else { return }
+    if choice == .Both { draft.text = "${draft.theirs}$between${draft.text}" }
+    if choice == .Theirs { draft.text = draft.theirs.clone() }
+    draft.before = std.mem.replace(mut draft.base, draft.theirs.clone())
+    draft.stage = if draft.text == draft.theirs { .Saved } else { .Writing }
+    // Long enough ago to go with the next tick.
+    draft.since = 0
+    draft.theirs = ""
+    d.drafts.insert(id.clone(), move draft)
+}
+
+/// What the device keeps for `id`: a text for `restore`, or nothing once the server has it.
+pub fn Desk.stored(d: alive.Desk, id: str) -> Option<str> {
+    if !d.owes(id) { return .None }
+    let .Some(draft) = d.drafts.get_view(id) else { return .None }
+    .Some(std.json.encode(Stored { id: id.clone(), text: draft.text.clone(), base: draft.base.clone() }))
+}
+
+/// Takes back what the device kept from before a reload or a crash. It goes to the server with the
+/// next tick, once: the server knows a text it already has.
+pub fn Desk.restore(mut d: alive.Desk, stored: str) {
+    let kept = std.json.decode<Stored>(stored) catch { std.json.Bad { .. } => return }
+    if d.owes(kept.id) { return }
+    d.drafts.insert(kept.id.clone(), alive.Draft { text: kept.text.clone(), base: kept.base.clone(), before: kept.base.clone() })
+}
