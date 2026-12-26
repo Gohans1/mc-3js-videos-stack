@@ -54,7 +54,7 @@ pub fn Book.claim(b: Book, kind: str, category: str, name: str) -> str needs { s
 }
 
 pub fn Book.drop(mut b: Book, name: str) needs { std.sys.Fs } {
-    b.rows.remove(name)
+    let _ = b.rows.remove(name)
     for category in b.categories("sfx") { files.remove_quiet(b.place("sfx", category, name)) }
 }
 

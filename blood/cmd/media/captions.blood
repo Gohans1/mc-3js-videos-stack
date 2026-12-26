@@ -150,7 +150,7 @@ priv fn ratio(a: Vec<u32>, b: Vec<u32>) -> f64 {
     let places: Map<u32, Vec<u64>> = Map.new()
     for j in 0..b.len() { let own = places.get(b[j]) ?? []; own.push(j); places.insert(b[j], own) }
     // difflib does not start a match on a letter that fills more than a hundredth of a long text.
-    if b.len() >= 200 { for (c, own) in places.entries() { if own.len() > b.len() / 100 + 1 { places.remove(c) } } }
+    if b.len() >= 200 { for (c, own) in places.entries() { if own.len() > b.len() / 100 + 1 { let _ = places.remove(c) } } }
     let same: u64 = 0
     let open: Vec<(u64, u64, u64, u64)> = [(0, a.len(), 0, b.len())]
     while open.try_pop() is .Some((a0, a1, b0, b1)) {

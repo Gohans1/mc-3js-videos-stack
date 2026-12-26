@@ -133,7 +133,7 @@ priv fn add_mixkit(at: Places, mut book: Book)
             continue
         }
         files.remove_quiet(target)
-        book.rows.remove(id)
+        let _ = book.rows.remove(id)
         for i in 0..spans.len() {
             let name = names[i].clone()
             let take = book.claim("sfx", category_of(s), name)?

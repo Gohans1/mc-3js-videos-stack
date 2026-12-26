@@ -120,7 +120,7 @@ pub fn Cache.keep_length(mut c: Cache, path: str, seconds: f64) needs { std.sys.
     if !is_same_sound(path, hash) { return }
     // Another run may have added some since.
     let all = c.stored_lengths()
-    if c.lengths is .Some(known) { for k in keys_of(known) { let v = get(known, k); all = with(all, k, v) } }
+    if c.lengths is .Some(known) { all = merged(all, known) }
     all = with(all, hash, real(seconds))
     c.put("lengths", std.json.encode(all))
     c.lengths = .Some(all)

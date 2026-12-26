@@ -191,7 +191,7 @@ priv fn Score.trials(mut s: Score, out: str, stems: str) -> str
             let name = get(row, "name").as_str() ?? ""
             let group = groups.lookup(name) ?? []
             group.push(Placed { is_bed: kind == "beds", row: row.clone() })
-            groups.insert(name, group)
+            groups.insert(name.clone(), group)
             let all = choices.lookup(name) ?? []
             for o in options(row) { if !all.contains(o) { all.push(o.clone()) } }
             choices.insert(name, all)
@@ -248,8 +248,7 @@ priv fn Score.credits(mut s: Score) -> std.json.Value needs { std.sys.Fs } fails
     books.push((s.home.inside(js.path.resolve(s.sfx, "SOURCES.json"), "Film SOURCES.json")?, "${s.home.stored(s.sfx)}/SOURCES.json"))
     for f in books {
         if !files.exists(f.0) { continue }
-        let doc = read_object(s.home, f.0, f.1, mut s.documents)?
-        for k in keys_of(doc) { let v = get(doc, k); out = with(out, k, v) }
+        out = merged(out, read_object(s.home, f.0, f.1, mut s.documents)?)
     }
     out
 }

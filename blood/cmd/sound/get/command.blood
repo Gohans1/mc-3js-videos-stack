@@ -182,7 +182,7 @@ priv fn pins_of(doc: std.json.Value) -> Vec<Pinned> fails { Fault } {
         if has(row, "keep") && !((keep ?? 0.0) > 0.0 && (keep ?? 0.0).is_finite()) { fail Fault { why: "$place.keep must be a positive number of seconds" } }
         for flag in ["bed", "music"] { if has(row, flag) && get(row, flag).as_bool().is_none() { fail Fault { why: "$place.$flag must be true or false" } } }
         let music = is_true(row, "music")
-        out.push(Pinned { name, id, keep, bed: music || is_true(row, "bed"), music, purpose, role: .None })
+        out.push(Pinned { name: name.clone(), id, keep, bed: music || is_true(row, "bed"), music, purpose, role: .None })
     }
     out
 }

@@ -85,7 +85,7 @@ pub fn Score.scene(mut s: Score, beds: Vec<std.json.Value>, sfx: Vec<std.json.Va
         if place.target is .Some(name) {
             let all = wanted.lookup(name) ?? []
             all.push(pictures)
-            wanted.insert(name, all)
+            wanted.insert(name.clone(), all)
             if place.at.is_none() && !must.contains(name) { must.push(name) }
         } else { camera.push(pictures) }
     }

@@ -215,11 +215,11 @@ pub fn Score.add(mut s: Score, mut desk: Desk, c: Clip, end: f64, scene: Scene, 
     let name = get(c.settings, "name").as_str()
     let stored = s.home.stored(c.path)
     let hash = try {
-        used.files.insert(stored, stamp_of(c.path)?)
+        used.files.insert(stored.clone(), stamp_of(c.path)?)
         s.cache.content_of(c.path)?
     } catch { std.sys.IoError { kind, path } => fail disk(kind, path) }
-    if used.hashes.lookup(stored).is_none() { used.hashes.insert(stored, hash.clone()) }
-    if name is .Some(n) { used.names.insert(n, stored) }
+    if used.hashes.lookup(stored).is_none() { used.hashes.insert(stored.clone(), hash.clone()) }
+    if name is .Some(n) { used.names.insert(n.clone(), stored.clone()) }
     if desk.read.lookup(c.path) is .Some(was) { if was != hash { desk.has_changed = true } } else { desk.read.insert(c.path.clone(), hash.clone()) }
     let rate = rate_of(c.settings)
     let length = c.length
@@ -237,7 +237,7 @@ pub fn Score.add(mut s: Score, mut desk: Desk, c: Clip, end: f64, scene: Scene, 
         settings = shaping(settings)
         let entry = "clip-${key([hash.clone(), std.json.encode(settings), stretched_by(settings), s.maker()?])}.wav"
         path = js.path.resolve(desk.folder, "${desk.chains.len()}.wav")
-        desk.unmade.insert(path, Unmade { entry: entry.clone(), source: c.path.clone(), hash, settings, label: name ?? c.path })
+        desk.unmade.insert(path.clone(), Unmade { entry: entry.clone(), source: c.path.clone(), hash, settings, label: name ?? c.path })
         start = "0"
         sound_key = entry
     }
@@ -295,7 +295,7 @@ priv fn Score.response(mut s: Score, mut desk: Desk, space: str, mut used: Used)
     let raw = try { samples.from_bytes(ffmpeg.run("ffmpeg", ["-nostdin", "-xerror", "-v", "error", "-i", path.clone(), "-ar", "48000", "-ac", "2", "-f", "f32le", "-"], 30)?.out) } catch { f => fail stop("$said: ${f.text()}") }
     let n = raw.len() / 2
     let r = if n == 0 { Response { left: [1.0], right: [1.0] } } else { normalized(Response { left: [raw[2 * i].to_f64() for i in 0..n], right: [raw[2 * i + 1].to_f64() for i in 0..n] }) }
-    desk.rooms.insert(space, r.clone())
+    desk.rooms.insert(space.clone(), r.clone())
     r
 }
 
@@ -318,7 +318,7 @@ priv fn Score.room_file(mut s: Score, space: str) -> str needs { std.sys.Fs } fa
 /// Makes the processed clip that belongs at `path`, or takes it from the cache.
 priv fn Score.make(mut s: Score, mut desk: Desk, path: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt } {
     let .Some(job) = desk.unmade.lookup(path) else { return }
-    desk.unmade.remove(path)
+    let _ = desk.unmade.remove(path)
     if s.cache.take(job.entry, path) { return }
     if attempt(job, path) is .Some(why) { fail stop(why) }
     s.keep_clip(mut desk, job, path)
