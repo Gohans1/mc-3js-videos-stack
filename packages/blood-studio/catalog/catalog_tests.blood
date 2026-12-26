@@ -179,7 +179,7 @@ test "a tool is listed from the manifest that declares it" {
         std.sys.write_text("repo/package.json", "{\"blood-studio\":{\"tools\":[{\"id\":\"vault\",\"title\":\"Vault\",\"command\":\"bun run setup:check\"}]}}")?
         std.sys.write_text(
             "repo/packages/desk/package.json",
-            "{\"blood-studio\":{\"tools\":[{\"id\":\"desk\",\"title\":\"Desk\",\"port\":4360,\"file\":\"notes.md\"}]}}",
+            "{\"blood-studio\":{\"tools\":[{\"id\":\"desk\",\"title\":\"Desk\",\"port\":4380,\"file\":\"notes.md\"}]}}",
         )?
         let c = catalog.Catalog {
             config: catalog.Config { repo: "repo", cache: "cache" }

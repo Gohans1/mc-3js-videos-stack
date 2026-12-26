@@ -8,7 +8,6 @@ const SYMBOLS = {
   motion: "M14.5 3.5a1.8 1.8 0 1 1 0 3.6a1.8 1.8 0 1 1 0-3.6M6 11l4-2.5 3.5 1.5-2 5 3 2.5V21M11 15l-2 3-4 .5M13.5 10.5l2 2.5h3",
   sound: "M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11",
   camera: "M3.5 7.5h4l1.5-2h6l1.5 2h4v11h-17zM12 9.8a3.2 3.2 0 1 1 0 6.4a3.2 3.2 0 1 1 0-6.4",
-  words: "M6 3.5h8.5L18.5 7.5v13h-12.5zM9 10.5h6.5M9 13.5h6.5M9 16.5h4",
   film: "M3.5 5h17v14h-17zM7.5 5v14M16.5 5v14M3.5 9.7h4M3.5 14.3h4M16.5 9.7h4M16.5 14.3h4",
   tool: "M3.5 5h17v14h-17zM7 9.5l3 2.5-3 2.5M12.5 15h4.5",
   setting: "M4 7.5h9M17 7.5h3M15 5.5a2 2 0 1 1 0 4a2 2 0 1 1 0-4M4 16.5h3M11 16.5h9M9 14.5a2 2 0 1 1 0 4a2 2 0 1 1 0-4",
@@ -22,7 +21,6 @@ const PLACES: [RegExp, Tile["symbol"]][] = [
   [/^People/, "person"],
   [/^Motion/, "motion"],
   [/^Camera/, "camera"],
-  [/\/Scripts/, "words"],
   [/(^|\/)Films/, "film"],
 ];
 const HEARD = ["sfx", "bgm", "mc", "kit", "voice", "take"];
@@ -31,8 +29,6 @@ const HEARD = ["sfx", "bgm", "mc", "kit", "voice", "take"];
 export function tileOf(item: Item): Tile {
   if (item.kind === "tool" || item.kind === "setting") return { symbol: item.kind, words: "" };
   const symbol = PLACES.find(([where]) => where.test(item.path))?.[1] ?? "picture";
-  // A script is read, not looked at.
-  if (item.kind === "script") return { symbol, words: "" };
   const away = HEARD.includes(item.kind) || item.kind === "avatar";
   return { symbol, words: away ? "Not on this computer" : "No picture yet" };
 }

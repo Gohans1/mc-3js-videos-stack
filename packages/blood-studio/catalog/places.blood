@@ -47,7 +47,6 @@ pub fn moves() -> Vec<catalog.Move> {
         Move { from: "Sound/Core Kit", to: "Sound" },
         Move { from: "Sound/SFX", to: "Sound/Effects" },
         Move { from: "Voices/Takes", to: "Sound/Recorded lines" },
-        Move { from: "Scripts", to: "Films/Scripts" },
         Move { from: "Look & FX/Transitions", to: "Transitions/Pacing", kind: "transition-ease" },
         Move { from: "Look & FX/Transitions", to: "Transitions/Between shots", kind: "transition" },
         Move { from: "Look & FX/Animations", to: "Animations/In", kind: "anim-in" },
@@ -244,7 +243,6 @@ pub fn guide() -> Vec<(str, str)> {
         ("Sound/Voices", "Voices that can read a script aloud."),
         ("Sound/Recorded lines", "Lines a voice has already read."),
         ("Films", "Every film of this repository."),
-        ("Films/Scripts", "What is said in a film, from the script desk."),
         ("Tools", "Commands and settings, mostly for an AI."),
         ("Minecraft legacy", "For looking after old Minecraft films. Its sounds are free for any film their licence allows."),
     ]

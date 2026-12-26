@@ -245,33 +245,6 @@ async function takes(out: Out) {
   }
 }
 
-async function scripts(out: Out) {
-  const file = repoPath("packages/script-desk/.data/scripts.sqlite");
-  out.inputs.push(file, `${file}-wal`);
-  if (!existsSync(file)) return;
-  const db = new Database(file, { readonly: true });
-  const rows = db.query("select id, title, updatedAt, content from scripts order by updatedAt desc").all() as {
-    id: string;
-    title: string;
-    updatedAt: string;
-    content: string;
-  }[];
-  db.close();
-  for (const row of rows) {
-    const beats = (JSON.parse(row.content) as { beats?: { text?: string }[] }).beats ?? [];
-    out.records.push({
-      uid: `script:${row.id}`,
-      kind: "script",
-      path: "Scripts",
-      title: row.title || row.id,
-      about: beats.map((beat) => beat.text ?? "").join(" ").slice(0, 300),
-      cli: `bun packages/script-desk/cli.ts read ${row.id}`,
-      facts: facts({ beats: beats.length, updated: row.updatedAt }),
-      preview: { loader: "script" },
-    });
-  }
-}
-
 const LOOK_GROUPS: [prefix: string, group: string][] = [
   ["transition", "Transitions"],
   ["anim", "Animations"],
@@ -382,7 +355,6 @@ const REGISTRIES: Record<string, (out: Out) => Promise<void>> = {
   animals,
   "film-props": filmProps,
   takes,
-  scripts,
   looks,
   "film-stage": filmStage,
   minecraft,
