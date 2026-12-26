@@ -59,6 +59,8 @@ Drafts that were withdrawn on 25 and 26 December 2026, because somebody else was
 | `blood test` hides the value of an error | Since 0.0.23 `blood run` prints only the type name too, on purpose (a comment in #2652) |
 | `relative_in` compares Windows folder names with exact case | Open pull request #2983 |
 | The help of `blood lint` does not show the `allow` list | Fixed on `dev` by #6426 |
+| `x is n && n < 9` says only that `n` is not bound | 0.0.23 shows the right message, "`is` tests a pattern, not a binding" |
+| `members: ["packages/*/blood"]` says "is not a directory" | Part of #7474 |
 | No hint for `**` and `async fn` | #5817, with a patch. The other four spellings are now a comment there |
 | No hint for `.length` and `.size` | #5871 and open pull request #7328. `js-method-hints.md` keeps the other names |
 | A package name loses to a function name in `blood test A B` | #5238 and open pull request #5335. `test-target-without-tests.md` keeps what these leave out |

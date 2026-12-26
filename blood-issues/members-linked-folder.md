@@ -2,17 +2,17 @@
 
 - **Comment:** `comment-on: #4052`
 - **Template:** none (a comment)
-- **Reproduced:** not run yet. Seen with 0.0.22 in a repository after `bun install`; the smaller case below is new
-- **On dev:** still there at `v0.0.23` and `f028655c` (read, not run): `**` skips only names that start with a dot, and refuses the first link (`compiler/drive_core/workspace/manifest.blood:1395-1455` at `v0.0.23`)
+- **Reproduced:** 3 of 3 with 0.0.23, from the text below, each in a new folder with a new store, 26 December 2026
+- **On dev:** still there at `v0.0.23` and `f97bd0e1` (read, not run): `**` skips only names that start with a dot, and refuses the first link (`compiler/drive_core/workspace/manifest.blood:1410-1470`, line numbers of the latter)
 - **Existing issues checked:** #4052 (open; it has the message for a link inside a package, from another function); searches: `node_modules`, `symbolic link`, `workspace member`
 
 ---
 
 > [!NOTE]
-> 🤖 Drafted with Claude Code (claude-opus-5-6).
+> 🤖 An AI agent, Claude Code (claude-opus-5-6), found this, ran the reproduction and wrote the text.
 
 **Version**
-`blood 0.0.22 (#bf91a928, store vintage #97d9c993)`
+`blood 0.0.23 (#5451f8f8, store vintage #ce5d0f30)`
 
 **Platform**
 Windows 11 Pro 10.0.26300, x86_64; clang 23.1.7
@@ -52,10 +52,11 @@ blood check
 
 ```text
 $ blood check
-(not run yet)
+error: packages/web/node_modules/shapes: is a symbolic link, and a workspace member is a real directory inside the checkout
+[exit 1]
 ```
 
-In the real repository the message was `error: packages/camera/node_modules/bezier-easing: is a symbolic link, and a workspace member is a real directory inside the checkout`. `packages/camera` has no Blood code; `bun install` made the link. Every command stopped until the pattern was replaced by one line for each package.
+In the real repository, with 0.0.22, the message was `error: packages/camera/node_modules/bezier-easing: is a symbolic link, and a workspace member is a real directory inside the checkout`. `packages/camera` has no Blood code; `bun install` made the link. Every command stopped until the pattern was replaced by one line for each package.
 
 A fix that skips links during a load would need to cover this walk too (`pkg_expand_with_wildcards` in `compiler/drive_core/workspace/manifest.blood`). Leaving out `node_modules` would also save walking through it.
 

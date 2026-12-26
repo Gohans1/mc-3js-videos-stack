@@ -2,17 +2,17 @@
 
 - **Labels:** documentation
 - **Template:** none (documentation)
-- **Reproduced:** not run yet. The three results of the plain functions were seen in a test with 0.0.22
-- **On dev:** still there at `v0.0.23` and `f028655c` (read, not run): `skills/blood/references/language.md:100` and `skills/blood/SKILL.md:94` list the plain functions only, and no file in `docs/guide` or `skills` names `host_flavor` or the `_in` functions. That the plain ones are POSIX on every system is deliberate (`std/path/posix.blood:1`)
-- **Existing issues checked:** #2782 (Windows paths misread by some commands of `blood`), #5477 (a bug in `is_under_in`, with open PR #5497), #2983 (open PR that adds `eq_in` and changes how `relative_in` treats case; I found no guide text in it); searches: `host_flavor`, `std.path.join`, `std.path.relative`, `file_name`
+- **Reproduced:** 3 of 3 with 0.0.23, from the text below, each in a new folder with a new store, 26 December 2026
+- **On dev:** still there at `v0.0.23` and `f97bd0e1` (read, not run): `skills/blood/references/language.md:100` and `skills/blood/SKILL.md:94` list the plain functions only, and no file in `docs/guide` or `skills` names `host_flavor` or the `_in` functions. That the plain ones are POSIX on every system is deliberate (`std/path/posix.blood:1`)
+- **Existing issues checked:** #2782 (Windows paths misread by some commands of `blood`), #5477 (a bug in `is_under_in`, fixed by PR #5497), #2983 (open PR that adds `eq_in` and changes how `relative_in` treats case; I found no guide text in it); searches: `host_flavor`, `std.path.join`, `std.path.relative`, `file_name`
 
 ---
 
 > [!NOTE]
-> 🤖 Drafted with Claude Code (claude-opus-5-6).
+> 🤖 An AI agent, Claude Code (claude-opus-5-6), found this, ran the reproduction and wrote the text.
 
 **Version**
-`blood 0.0.22 (#bf91a928, store vintage #97d9c993)`
+`blood 0.0.23 (#5451f8f8, store vintage #ce5d0f30)`
 
 **Platform**
 Windows 11 Pro 10.0.26300, x86_64; clang 23.1.7
@@ -57,7 +57,10 @@ blood run
 
 ```text
 $ blood run
-(not run yet)
+file_name: [C:\a\b.txt] [b.txt]
+parent: [] [C:\]
+join: [C:/a/D:/b] [D:/b]
+[exit 0]
 ```
 
 **Why it matters**

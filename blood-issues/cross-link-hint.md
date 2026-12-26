@@ -2,17 +2,17 @@
 
 - **Comment:** `comment-on: #2296`
 - **Template:** none (a comment)
-- **Reproduced:** 3 of 3 with `check.blood`, from the text below, 25 December 2026
-- **On dev:** no hint in `compiler/drive_core/toolchain/link_toolchain.blood` covers a missing macOS SDK on another system, and `docs/targets.md:11-12` does not say that the macOS targets need one, while its iOS rows (`:21`) do say "on macOS (Xcode SDK)", at `v0.0.23` and `f028655c` (read, not run)
-- **Existing issues checked:** #2296 (its suggested fix is for ELF targets only, and its patch only for a Mac without `ld.lld`), #1973 (Fedora with a sysroot installed), #3033 (`blood run --target` on Windows; already shows the Linux half of this), #2551 (native Linux without GCC's files), #1442 (a comment there has an experimental `BLOOD_CC` wrapper that links macOS builds from Linux without an Apple SDK); searches: `lSystem`, `ld64.lld`, `macos-arm64`. None has this error for a macOS target on another system
+- **Reproduced:** 3 of 3 with 0.0.23, from the text below, each in a new folder with a new store, 26 December 2026. The runs differ only in the store paths of the cut lines
+- **On dev:** no hint in `compiler/drive_core/toolchain/link_toolchain.blood` covers a missing macOS SDK on another system, and `docs/targets.md:11-12` does not say that the macOS targets need one, while its iOS rows (`:21`) do say "on macOS (Xcode SDK)", at `v0.0.23` and `f97bd0e1` (read, not run)
+- **Existing issues checked:** #2296 (its suggested fix is for ELF targets only, and its patch only for a Mac without `ld.lld`), #1973 (fixed; Fedora with a sysroot installed), #3033 (`blood run --target` on Windows; already shows the Linux half of this), #2551 (native Linux without GCC's files), #1442 (a comment there has an experimental `BLOOD_CC` wrapper that links macOS builds from Linux without an Apple SDK); searches: `lSystem`, `ld64.lld`, `macos-arm64`. None has this error for a macOS target on another system
 
 ---
 
 > [!NOTE]
-> 🤖 Drafted with Claude Code (claude-opus-5-6).
+> 🤖 An AI agent, Claude Code (claude-opus-5-6), found this, ran the reproduction and wrote the text.
 
 **Version**
-`blood 0.0.22 (#bf91a928, store vintage #97d9c993)`
+`blood 0.0.23 (#5451f8f8, store vintage #ce5d0f30)`
 
 **Platform**
 Windows 11 Pro 10.0.26300, x86_64; clang 23.1.7
