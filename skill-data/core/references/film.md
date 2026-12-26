@@ -180,10 +180,7 @@ After every JSON edit run `bun run check`: the studio's own schemas, every sound
 ```bash
 bun run find impact --kind sfx -n 20         # BM25, then OpenFilm meaning; --offline for cached-only search
 bun run find --kind look                     # named grades (teal-amber, noir-slate); --kind lens, --kind shake too
-bun run find chair --kind object             # 3D blocks, items, mobs & props (--variants, --broken; --kind block|item|mob|prop)
-bun run find smoke --kind particle            # one spawn or a timed event; --show particle/event/campfire prints a call
-bun run find snow --kind biome                # climates from the vanilla archive; --show biome/snowy_plains prints setup
-bun run find "iron ingot" --kind recipe/smelting # crafting and cooking from the vanilla archive; --show recipe/<id> prints setup
+bun run find chair --kind prop               # 3D props of film-props, film-worlds, the vault and this film
 bun run find --show dissolve                 # one entry in full, with a line to paste
 bun run asset pick block:decor:oak_chair --film films/<name>   # add to pack/picks.json & build picked.zip
 bun run asset preview --film films/<name>                      # 3D Front + 3/4 sheet of pack/picks.json (or explicit unpicked vault IDs, optional --source) beside 1.875m Steve (defaults to SwiftShader)
@@ -293,8 +290,6 @@ Frame the item models from +Z to use their GUI display transforms, or pose the g
 For a shaped craft, use `minecraft:wooden_pickaxe` and stage a crafting table. The helper resolves item tags into concrete items. Pass `choose: (cell, items) => items.find((id) => id === "minecraft:oak_planks") ?? items[0]!` to pick oak wherever valid. Edit the group in each `ingredients[i].model` and the `output` group to reframe the composition. Call `insert.dispose()` when unloading and dispose of separately loaded station props with the set.
 
 ## Toon face acting
-
-Start with `bun run find mad --kind face --offline`. Use `--kind face/<group>`, `face/ramp`, or `face/mark` to narrow. `bun run find --show face/angry` shows the aliases, intensity family, copyable code and a PNG from the local headless Chrome.
 
 Use `tasting` for a bite being judged, then `scowl` for a sour reaction. Blend `oh` into `horrified` for a surprise that turns to fear, or `unconscious` into `dazed` as a character comes round. All five work as plain stock names in `face.json`.
 

@@ -1,0 +1,37 @@
+/// `--star` and `--unstar`.
+namespace find
+
+/// Stars what `ids` names in `list`, or takes the star off, and says what changed.
+pub fn star(d: Desk, ids: str, on: bool, kinds: Option<Vec<str>>, pool: Vec<entries.Entry>, list: str) -> str
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    let only = if kinds is .Some(asked) {
+        let k = entries.kinds(asked, pool)
+        if !k.bad.is_empty() { fail wrong(std.text.join(k.bad, "\n")) }
+        k.keep(pool)
+    } else { pool.clone() }
+    let found: Vec<entries.Entry> = []
+    for id in comma_list(ids) {
+        let low = entries.lower(id)
+        let hits = [x.clone() for x in only if entries.lower(x.id) == low]
+        if hits.is_empty() {
+            let of = if kinds is .Some(asked) { " of --kind ${std.text.join(asked, ",")}" } else { "" }
+            fail wrong("no entry$of has the id \"$id\": ids are the second column of bun run find <words> (bun run find $id searches by words)")
+        }
+        let several = entries.unique([x.kind.clone() for x in hits])
+        if several.len() > 1 {
+            fail wrong("$id is ${std.text.join([a_kind(kind) for kind in several], " and ")}: add --kind ${several[0]} (or another of them) to say which")
+        }
+        found.push(hits[0].clone())
+    }
+    let done: Vec<str> = []
+    for x in found {
+        let wanted: Vec<entries.Star> = if !on && !x.family.is_empty() { [y.star() for y in pool if y.family == x.family] } else { [x.star()] }
+        let was = entries.set_stars(d.p, list, wanted, on) catch { e => fail broken(e) }
+        let had = was.any { one => one }
+        done.push("${x.kind} ${x.id}${if on == had { " (already ${if on { "starred" } else { "not starred" }})" } else { "" }}")
+    }
+    let fav = if list == "default" { "--fav" } else { "--fav $list" }
+    let file = js.path.posix(js.path.relative(d.p.root, entries.star_file(d.p, list)))
+    let reload = if list == "default" { "; an open studio shows it after a reload" } else { "" }
+    "${if on { "starred" } else { "unstarred" }} in the $list favourites: ${std.text.join(done, ", ")} ($file, for every film$reload)\nnext: every starred entry: bun run find $fav; search only those: bun run find <words> $fav"
+}

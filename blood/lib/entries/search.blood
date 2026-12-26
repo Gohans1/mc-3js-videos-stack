@@ -1,0 +1,250 @@
+/// Searching entries by words, and folding a sound's takes into one line.
+namespace entries
+
+const FILLER: str = "a an the of by to in on for with and or at from his her their it is as into onto that this these those some something thing like when which who what how be are was were very really just quite want need i me my we you your"
+const WAYS: str = "in on to from into onto"
+
+/// The stems a search leaves out.
+pub fn is_filler(stem: str) -> bool {
+    for word in FILLER.split(" ") { if bm25.stem(word) == stem { return true } }
+    false
+}
+
+/// The words an entry is found by; its name counts three times, its category twice.
+pub fn Entry.words(x: Entry, with_kind: bool) -> Vec<str> { x.words_with(shelf_words(x), with_kind) }
+
+/// The words all entries of one kind and category share: the category's own, then the kind's.
+priv struct ShelfWords { cat: Vec<str>, kind: Vec<str> }
+
+priv fn shelf_words(x: Entry) -> ShelfWords {
+    let heading = x.heading()
+    ShelfWords {
+        cat: bm25.words("${x.cat} ${if heading == x.cat { "" } else { heading }}")
+        kind: bm25.words("${x.kind} ${kind_words(x.kind)} ${category_words(x.category())}")
+    }
+}
+
+priv fn Entry.words_with(x: Entry, shelf: ShelfWords, with_kind: bool) -> Vec<str> {
+    let head = bm25.words("${x.id} ${x.title} ${x.kit.name}")
+    let cat = shelf.cat.clone()
+    for tag in x.kit.tags { cat.append_move(bm25.words(tag)) }
+    let out: Vec<str> = []
+    for _ in 0..3 { for word in head { out.push(word.clone()) } }
+    for _ in 0..2 { for word in cat { out.push(word.clone()) } }
+    out.append_move(bm25.words("${x.about} ${x.kit.note}"))
+    if with_kind { for word in shelf.kind { out.push(word.clone()) } }
+    out
+}
+
+/// One slot per word asked for: the word, what means the same, and it joined to its neighbours.
+pub fn slots(query: str) -> Vec<Vec<str>> {
+    let asked = [word.clone() for word in unique(bm25.words(query)) if !is_filler(word)]
+    let out: Vec<Vec<str>> = []
+    for i in 0..asked.len() {
+        let slot: Vec<str> = [asked[i].clone()]
+        for word in same(asked[i]).split(" ") { if !word.is_empty() { slot.push(word.clone()) } }
+        if i > 0 { slot.push(bm25.stem("${asked[i - 1]}${asked[i]}")) }
+        if i + 1 < asked.len() { slot.push(bm25.stem("${asked[i]}${asked[i + 1]}")) }
+        out.push(unique(slot))
+    }
+    out
+}
+
+/// The words of each entry, for several searches in one pool. `with_kind` adds those of the kind and
+/// category; leave it out when the caller already chose a kind.
+pub fn documents(pool: Vec<Entry>, with_kind: bool) -> Vec<Vec<str>> {
+    let places: Map<str, u64> = Map.new()
+    let shelves: Vec<ShelfWords> = []
+    let out: Vec<Vec<str>> = []
+    for x in pool {
+        let key = "${x.kind}/${x.cat}"
+        let at = places.lookup(key) ?? shelves.len()
+        if at == shelves.len() { places.insert(key, at); shelves.push(shelf_words(x)) }
+        out.push(x.words_with(shelves[at], with_kind))
+    }
+    out
+}
+
+/// The places in `docs` that answer `query`, best first.
+pub fn rank_documents(docs: Vec<Vec<str>>, query: str) -> Vec<bm25.Hit> {
+    let asked = slots(query)
+    if asked.is_empty() { return [] }
+    let ways = [word.clone() for word in unique(bm25.words(query)) if WAYS.split(" ").contains(word)]
+    bm25.rank(docs, bm25.Query { slots: asked, extra: ways })
+}
+
+/// The entries that answer `query`, best first, each with its score.
+pub fn rank(pool: Vec<Entry>, query: str, with_kind: bool) -> Vec<Entry> {
+    let of = slots(query).len()
+    let out: Vec<Entry> = []
+    for hit in rank_documents(documents(pool, with_kind), query) {
+        let x = pool[hit.index].clone()
+        x.score = .Some(Score { value: hit.score, matched: hit.matched, of })
+        out.push(move x)
+    }
+    out
+}
+
+pub struct Found {
+    /// The query is not English, so words cannot match.
+    foreign: bool
+    /// Its words without those that only repeat the chosen kind.
+    said: Vec<str>
+    /// `said` as one text: what was searched.
+    asks: str
+    /// The words that count, each once.
+    typed: Vec<str>
+    /// Kinds the words name, when no kind was chosen.
+    named: Vec<str>
+    /// Every hit, best first; `matches` has one per sound family.
+    hits: Vec<Entry>
+    matches: Vec<Entry>
+    /// The kinds of the hits by score alone, before exact ids and recordings were moved up.
+    scored: Vec<str>
+}
+
+/// `query` without the words that repeat the chosen kinds, unless an entry of `pool` has them.
+pub fn asked_words(pool: Vec<Entry>, query: str, kinds: Vec<str>) -> Vec<str> {
+    let repeats: Set<str> = Set.new()
+    for name in kinds {
+        let kind = name.split("/")[0].clone()
+        let each: Vec<str> = if kind == "sound" { ["sfx", "bgm", "mc"] } else { [kind] }
+        for one in each {
+            for word in bm25.words("$one ${kind_words(one)}") { repeats.insert(word.clone()) }
+            for word in stems_for(one).split(" ") { if !word.is_empty() { repeats.insert(word.clone()) } }
+        }
+    }
+    let typed = bm25.plain(query)
+    let doubtful = [bm25.stem(word) for word in typed if repeats.contains(bm25.stem(word))]
+    if doubtful.is_empty() { return typed }
+    let own: Set<str> = Set.new()
+    for x in pool { for word in x.words(false) { if doubtful.contains(word) { own.insert(word.clone()) } } }
+    [word.clone() for word in typed if !repeats.contains(bm25.stem(word)) || own.contains(bm25.stem(word))]
+}
+
+/// `rank` for the words left of `query` once the kind is known.
+pub fn rank_in(pool: Vec<Entry>, query: str, kinds: Vec<str>) -> Vec<Entry> {
+    if bm25.is_foreign(query) { return [] }
+    let said = asked_words(pool, query, kinds)
+    rank(pool, if said.is_empty() { query.clone() } else { std.text.join(said, " ") }, kinds.is_empty())
+}
+
+/// Searches `pool`. An entry whose id is the query comes first; sounds made in code come after
+/// recordings unless `any_origin`.
+pub fn search(pool: Vec<Entry>, query: str, kinds: Vec<str>, any_origin: bool) -> Found {
+    let foreign = bm25.is_foreign(query)
+    let said = asked_words(pool, query, kinds)
+    let asks = if said.is_empty() { query.clone() } else { std.text.join(said, " ") }
+    let hits = if foreign { [] } else { rank(pool, asks, kinds.is_empty()) }
+    let scored = [x.kind.clone() for x in hits]
+    let typed = [word.clone() for word in unique(bm25.plain(asks)) if !is_filler(bm25.stem(word)) && !is_digits(word)]
+    let named: Vec<str> = []
+    if kinds.is_empty() { for word in typed { if kind_named(bm25.stem(word)) is .Some(kind) { named.push(kind) } } }
+    let names = unique(named)
+    let whole = std.text.join(bm25.plain(query), " ")
+    let order: Vec<(i64, u64)> = []
+    for i in 0..hits.len() { order.push((place(hits[i], whole, names, any_origin), i)) }
+    order.sort_by { (a: (i64, u64), b: (i64, u64)) -> std.Ordering => a.0.cmp(b.0) }
+    let sorted = [hits[row.1].clone() for row in order]
+    Found { foreign, said, asks, typed, named: names, matches: fold_best(sorted), hits: sorted, scored }
+}
+
+priv fn place(x: Entry, whole: str, named: Vec<str>, any_origin: bool) -> i64 {
+    if std.text.join(bm25.plain(x.id), " ") == whole { return -2 }
+    let out: i64 = 0
+    if x.kind == "mocap" && (x.secs ?? 1.0) < 0.1 { out += 2 }
+    if !named.is_empty() && !named.contains(top(x.kind)) { out += 1 }
+    if !any_origin && x.kind == "sfx" && x.origin() == "synth" { out += 3 }
+    out
+}
+
+pub fn is_digits(word: str) -> bool {
+    for i in 0..word.len() { if word.byte(i) < '0' || word.byte(i) > '9' { return false } }
+    !word.is_empty()
+}
+
+/// One entry per sound family, showing its first variant and naming all takes.
+pub fn fold(xs: Vec<Entry>) -> Vec<Entry> { fold_by(xs, true) }
+
+/// As `fold`, showing the take that comes first in `xs`.
+pub fn fold_best(xs: Vec<Entry>) -> Vec<Entry> { fold_by(xs, false) }
+
+priv fn fold_by(xs: Vec<Entry>, by_variant: bool) -> Vec<Entry> {
+    let places: Map<str, u64> = Map.new()
+    let groups: Vec<Vec<u64>> = []
+    for i in 0..xs.len() {
+        let .Some(key) = xs[i].sound_key() else { groups.push([i]); continue }
+        if places.lookup(key) is .Some(at) { groups[at].push(i); continue }
+        places.insert(key, groups.len())
+        groups.push([i])
+    }
+    [folded(xs, members, by_variant) for members in groups]
+}
+
+priv fn folded(xs: Vec<Entry>, members: Vec<u64>, by_variant: bool) -> Entry {
+    let shown = members[0]
+    if by_variant { for i in members { if xs[i].variant < xs[shown].variant { shown = i } } }
+    let out = xs[shown].clone()
+    if !is_sound(out.kind) || members.len() == 1 { return out }
+    let takes: Vec<str> = []
+    let tags: Vec<str> = []
+    let rating: u64 = 0
+    for i in members {
+        let x: view Entry = xs[i]
+        for take in x.takes { takes.push(take.clone()) }
+        for tag in x.kit.tags { tags.push(tag.clone()) }
+        rating = std.num.max(rating, x.kit.rating)
+        if x.fav { out.fav = true }
+        if out.kit.category.is_empty() && !out.kit.banned { out.kit.category = x.kit.category.clone() }
+        if out.kit.note.is_empty() { out.kit.note = x.kit.note.clone() }
+        if out.kit.name.is_empty() { out.kit.name = x.kit.name.clone() }
+    }
+    out.takes = unique(takes)
+    out.kit.tags = unique(tags)
+    out.kit.rating = if out.kit.banned { 0 } else { rating }
+    out
+}
+
+priv fn sample(kind: str, id: str, cat: str, about: str) -> Entry {
+    Entry { kind: kind.clone(), id: id.clone(), cat: cat.clone(), title: id.clone(), about: about.clone(), takes: if is_sound(kind) { [id.clone()] } else { [] } }
+}
+
+test "a kind is read from other names, a category from its start or what it holds" {
+    let pool: Vec<Entry> = [sample("sfx", "door-slam", "foley", ""), sample("sfx", "swish", "transitions", ""), sample("bgm", "calm", "chill", ""), sample("text-in", "pop", "Pop & scale", "")]
+    assert kinds(["music"], pool).read == ["--kind music read as bgm (background music)"]
+    let loose = kinds(["sfx/whoosh"], pool)
+    assert loose.read == ["--kind sfx/whoosh read as sfx/transitions"] && [x.id.clone() for x in loose.keep(pool)] == ["swish"]
+    assert [x.id.clone() for x in kinds(["sfx/tran"], pool).keep(pool)] == ["swish"]
+    assert kinds(["foley"], pool).bad == ["foley is a category, not a kind: --kind sfx/foley"]
+    assert kinds(["sfx/zebra"], pool).bad[0].starts_with("sfx has no category zebra. Its categories: sfx/foley 1, sfx/transitions 1.")
+    assert kinds(["text"], pool).names == ["text"]
+    assert kinds(["narration"], pool).bad[0].contains("voice:gen")
+}
+
+test "takes of a family are one line, and the first variant shows" {
+    let b = sample("sfx", "slam-b", "foley", "")
+    b.family = "slam"
+    b.variant = 2
+    b.fav = true
+    let a = sample("sfx", "slam-a", "foley", "")
+    a.family = "slam"
+    a.variant = 1
+    let all: Vec<Entry> = [b, a, sample("sfx", "door", "foley", "")]
+    let one = fold(all)
+    assert one.len() == 2 && one[0].id == "slam-a" && one[0].takes == ["slam-b", "slam-a"] && one[0].fav
+    assert fold_best(all)[0].id == "slam-b"
+    assert counts(all) == "sfx 2"
+}
+
+test "the chosen kind's own words are not searched for" {
+    let pool: Vec<Entry> = [sample("bgm", "calm", "chill", ""), sample("bgm", "tense", "dark", "")]
+    let found = search(pool, "calm music", ["bgm"], false)
+    assert found.asks == "calm" && found.matches.len() == 1 && found.matches[0].id == "calm"
+    assert search(pool, "calm music", [], false).named == ["bgm"]
+}
+
+test "an exact id leads, and code-made sounds follow recordings" {
+    let made = sample("sfx", "ear-door", "foley", "")
+    let pool: Vec<Entry> = [made, sample("sfx", "big-door-creak", "foley", ""), sample("sfx", "door", "foley", "")]
+    assert [x.id.clone() for x in search(pool, "door", [], false).matches] == ["door", "big-door-creak", "ear-door"]
+}

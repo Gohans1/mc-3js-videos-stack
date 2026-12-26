@@ -1,0 +1,241 @@
+/// `eval`: how often the asset a case wants is among the first ten, by words, by meaning and by
+/// both. Queries without a saved vector are counted as missing; nothing is sent.
+namespace assets_semantic
+
+/// So many hits by words are joined with those by meaning.
+const MOST_WORDS: u64 = 100
+
+@derive(std.Json)
+pub struct Top { lexical: Vec<str>, semantic: Vec<str> = [], hybrid: Vec<str> = [] }
+
+@derive(std.Json, Copy)
+pub struct Times { lexical: f64, semantic: Option<f64> = .None, hybrid: Option<f64> = .None }
+
+@derive(std.Json)
+pub struct Row {
+    @std.Json(flatten: true) case: semantic.Case
+    @std.Json(rename: "missingCatalog") missing_catalog: Vec<str>
+    @std.Json(rename: "missingEmbeddings") missing_vectors: Vec<str>
+    lexical: semantic.Metrics
+    top: Top
+    milliseconds: Times
+    @std.Json(omit_empty: true) semantic: Option<semantic.Metrics> = .None
+    @std.Json(omit_empty: true) hybrid: Option<semantic.Metrics> = .None
+    @std.Json(omit_empty: true) error: Option<str> = .None
+}
+
+@derive(std.Json, Copy)
+pub struct Latency { p50: Option<f64>, p95: Option<f64> }
+
+/// One way to search over many cases; averages are of the cases that could be scored.
+@derive(std.Json)
+pub struct Mode {
+    scored: u64
+    unscored: u64
+    /// Counts cases that could not be scored as misses.
+    @std.Json(rename: "hit5AllCases") hit5_all: f64
+    hit1: Option<f64>
+    hit5: Option<f64>
+    hit10: Option<f64>
+    mrr10: Option<f64>
+    recall10: Option<f64>
+    ndcg10: Option<f64>
+    @std.Json(rename: "latencyMs") latency: Latency
+}
+
+@derive(std.Json)
+pub struct Summary { lexical: Mode, semantic: Mode, hybrid: Mode }
+
+priv fn mode_of(scores: Vec<semantic.Metrics>, times: Vec<f64>, cases: u64) -> Mode {
+    let sum = semantic.Metrics { hit1: 0.0, hit5: 0.0, hit10: 0.0, mrr10: 0.0, recall10: 0.0, ndcg10: 0.0 }
+    for m in scores {
+        sum = semantic.Metrics {
+            hit1: sum.hit1 + m.hit1, hit5: sum.hit5 + m.hit5, hit10: sum.hit10 + m.hit10
+            mrr10: sum.mrr10 + m.mrr10, recall10: sum.recall10 + m.recall10, ndcg10: sum.ndcg10 + m.ndcg10
+        }
+    }
+    let sorted = times.clone()
+    sorted.sort_by { (a: f64, b: f64) -> std.Ordering => if a < b { .Less } else if a > b { .Greater } else { .Equal } }
+    let n = scores.len()
+    Mode {
+        scored: n, unscored: cases - n, hit5_all: sum.hit5 / cases.to_f64()
+        hit1: mean(sum.hit1, n), hit5: mean(sum.hit5, n), hit10: mean(sum.hit10, n)
+        mrr10: mean(sum.mrr10, n), recall10: mean(sum.recall10, n), ndcg10: mean(sum.ndcg10, n)
+        latency: Latency { p50: part_of(sorted, 0.5), p95: part_of(sorted, 0.95) }
+    }
+}
+
+priv fn mean(sum: f64, n: u64) -> Option<f64> { if n == 0 { .None } else { .Some(sum / n.to_f64()) } }
+
+priv fn part_of(sorted: Vec<f64>, part: f64) -> Option<f64> {
+    if sorted.is_empty() { .None } else { .Some(sorted[(sorted.len().to_f64() * part).ceil().to_u64() - 1]) }
+}
+
+pub fn summary(rows: Vec<Row>) -> Summary {
+    let scores: Vec<Vec<semantic.Metrics>> = [[], [], []]
+    let times: Vec<Vec<f64>> = [[], [], []]
+    for row in rows {
+        scores[0].push(row.lexical)
+        times[0].push(row.milliseconds.lexical)
+        if row.semantic is .Some(m) { scores[1].push(m) }
+        if row.hybrid is .Some(m) { scores[2].push(m) }
+        if row.milliseconds.semantic is .Some(ms) { times[1].push(ms) }
+        if row.milliseconds.hybrid is .Some(ms) { times[2].push(ms) }
+    }
+    Summary { lexical: mode_of(scores[0], times[0], rows.len()), semantic: mode_of(scores[1], times[1], rows.len()), hybrid: mode_of(scores[2], times[2], rows.len()) }
+}
+
+/// The summary of each group, in the order the groups first appear.
+priv fn by(rows: Vec<Row>, name: |Row| -> str) -> Map<str, Summary> {
+    let groups: Map<str, Vec<Row>> = Map.new()
+    for row in rows {
+        let at = groups.ensure_default(name(row))
+        groups.with_value_mut(at) { own => own.push(row.clone()) }
+    }
+    let out: Map<str, Summary> = Map.new()
+    for group in groups.entries() { out.insert(group.0.clone(), summary(group.1)) }
+    out
+}
+
+@derive(std.Json)
+pub struct Catalog { assets: u64, searchable: u64, definitions: Coverage }
+
+@derive(std.Json)
+pub struct Report {
+    @std.Json(rename: "labelMethod") label_method: str
+    @std.Json(rename: "apiRequests") requests: u64 = 0
+    index: Space
+    catalog: Catalog
+    cases: u64
+    @std.Json(rename: "uniqueTargets") targets: u64
+    complete: bool
+    summary: Summary
+    @std.Json(rename: "byLanguage") by_language: Map<str, Summary>
+    @std.Json(rename: "byGroup") by_group: Map<str, Summary>
+    notes: Vec<str>
+    rows: Vec<Row>
+}
+
+priv fn notes() -> Vec<str> {
+    [
+        "Cached queries only; no external requests. Latency excludes query embedding and catalog loading."
+        "Metrics use supplied judgments only; unlabelled alternatives may also be relevant."
+        "Scored-only metrics exclude missing query caches; hit5AllCases includes those misses. Complete is data readiness, not a quality pass."
+        "Repeated languages/queries for the same target are correlated; target count is not a confidence interval or a blind relevance judgment."
+        "Definitions compare against current catalog metadata, which may intentionally differ from the operational manifest. Media byte hashes are not checked; rebuild before comparing refreshed content."
+    ]
+}
+
+/// The entries one kind and source leave to a case, with their words. Many cases share one.
+priv struct Shelf { keys: Vec<str>, eligible: Set<str>, words: Vec<Vec<str>> }
+
+priv fn shelf(all: Vec<entries.Entry>, item: semantic.Case) -> Shelf {
+    let pool = [x.clone() for x in all if (item.kind ?? x.kind) == x.kind && (item.source ?? x.src) == x.src]
+    let eligible: Set<str> = Set.new()
+    for x in pool { eligible.insert(x.key()) }
+    Shelf { keys: [x.key() for x in pool], eligible, words: entries.documents(pool, true) }
+}
+
+priv fn ms_since(start: u64) -> f64 needs { std.sys.Clock } { (std.sys.Clock.now() - start).to_f64() / 1000000.0 }
+
+/// Runs every case over `all` as `find --semantic` would, without fights as it leaves them out.
+pub fn evaluate(mut db: bsqlite.Database, all: Vec<entries.Entry>, assets: Vec<semantic.Asset>, fights: Vec<str>, set: semantic.Cases, dimensions: u64) -> Report
+    needs { std.sys.Clock, std.sys.Fs } fails { semantic.Broken } {
+    let ready: Set<str> = Set.new()
+    for key in semantic.ready(mut db)? { ready.insert(key.clone()) }
+    let searched = [x.clone() for x in all if x.kind != "mocap" || !entries.is_fight(x.id, fights)]
+    let names: Vec<str> = []
+    let shelves: Vec<Shelf> = []
+    let rows: Vec<Row> = []
+    for item in set.cases {
+        let name = "${item.kind ?? ""}|${item.source ?? ""}"
+        let at = names.find_index({ known => known == name }) ?? names.len()
+        if at == names.len() {
+            names.push(name)
+            shelves.push(shelf(searched, item))
+        }
+        rows.push(row_of(mut db, item, shelves[at], ready, dimensions))
+    }
+    let keys: Set<str> = Set.new()
+    for x in all { keys.insert(x.key()) }
+    let targets: Set<str> = Set.new()
+    for item in set.cases { for key in item.relevant { targets.insert(key.clone()) } }
+    let searchable: u64 = 0
+    for key in ready.items() { if keys.contains(key) { searchable += 1 } }
+    Report {
+        label_method: set.label_method.clone()
+        index: status(mut db, dimensions)?.space
+        catalog: Catalog { assets: all.len(), searchable, definitions: coverage(mut db, assets)? }
+        cases: rows.len()
+        targets: targets.len()
+        complete: rows.all { row => row.error.is_none() && row.missing_catalog.is_empty() && row.missing_vectors.is_empty() }
+        summary: summary(rows)
+        by_language: by(rows) { row => row.case.language.clone() }
+        by_group: by(rows) { row => row.case.group.clone() ?? "ungrouped" }
+        notes: notes()
+        rows
+    }
+}
+
+priv fn first(keys: Vec<str>) -> Vec<str> { [keys[i].clone() for i in 0..std.num.min(keys.len(), semantic.FIRST)] }
+
+priv fn row_of(mut db: bsqlite.Database, item: semantic.Case, s: Shelf, ready: Set<str>, dimensions: u64) -> Row needs { std.sys.Clock, std.sys.Fs } {
+    let start = std.sys.Clock.now()
+    let hits = if bm25.is_foreign(item.query) { [] } else { entries.rank_documents(s.words, item.query) }
+    let by_words = [s.keys[hits[i].index].clone() for i in 0..std.num.min(hits.len(), MOST_WORDS)]
+    let words_ms = ms_since(start)
+    let row = Row {
+        case: item.clone()
+        missing_catalog: [key.clone() for key in item.relevant if !s.eligible.contains(key)]
+        missing_vectors: [key.clone() for key in item.relevant if s.eligible.contains(key) && !ready.contains(key)]
+        lexical: semantic.metrics(by_words, item.relevant)
+        top: Top { lexical: first(by_words) }
+        milliseconds: Times { lexical: words_ms }
+    }
+    let asked = std.sys.Clock.now()
+    match try semantic.saved_search(mut db, item.query, s.eligible, dimensions) {
+        .Err(semantic.Broken { why }) => { row.error = .Some(why.clone()) }
+        .Ok(.None) => { row.error = .Some(semantic.NOT_SAVED.clone()) }
+        .Ok(.Some(near)) => {
+            let by_meaning = [hit.key.clone() for hit in near]
+            let meaning_ms = ms_since(asked)
+            let joined = std.sys.Clock.now()
+            let both = semantic.fuse(by_words, by_meaning, MOST_WORDS)
+            row.milliseconds = Times { lexical: words_ms, semantic: .Some(meaning_ms), hybrid: .Some(words_ms + meaning_ms + ms_since(joined)) }
+            row.semantic = .Some(semantic.metrics(by_meaning, item.relevant))
+            row.hybrid = .Some(semantic.metrics(both, item.relevant))
+            row.top = Top { lexical: first(by_words), semantic: first(by_meaning), hybrid: first(both) }
+        }
+    }
+    row
+}
+
+priv fn thing(kind: str, src: str, id: str, title: str, about: str) -> entries.Entry { entries.Entry { kind: kind.clone(), src: src.clone(), id: id.clone(), title: title.clone(), about: about.clone(), cat: "x" } }
+
+test "a report joins words and meaning, and says what is missing" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed } {
+        std.sys.Fs.make_dir_all("C:\\q")?
+        let db = semantic.open_index("C:\\q\\v.sqlite", 768, true)?
+        defer db.close()
+        let all: Vec<entries.Entry> = [
+            thing("sfx", "fixture", "rain", "Rain", "rain"), thing("sfx", "fixture", "wind", "Wind", "wind")
+            thing("mocap", "mixamo", "mixamo/SwordAttack", "Sword attack", "sword attack"), thing("mocap", "mixamo", "mixamo/Walk", "Walk", "walking")
+        ]
+        let assets = [asset_from(x, "C:\\q", "C:\\q") for x in all]
+        for i in [0u64, 2, 3] {
+            stage(mut db, assets[i], "fixture", [semantic.Segment { from: 0.0, to: 0.0 }], 768)?
+            complete(mut db, pending(mut db, assets[i].key)?[0], along(0), 768)?
+        }
+        for query in ["tiếng mưa", "sword attack"] { semantic.put(mut db, "?query", semantic.hash("task: search result | query: $query"), along(0), 768)? }
+        let wanted = [std.json.encode(a.key) for a in assets]
+        let cases = semantic.read_cases(std.json.Value.parse("{\"labelMethod\":\"Fixture\",\"cases\":[{\"id\":\"cached\",\"query\":\"tiếng mưa\",\"language\":\"vi\",\"kind\":\"sfx\",\"source\":\"fixture\",\"relevant\":[${wanted[0]}]},{\"id\":\"uncached\",\"query\":\"wind\",\"language\":\"en\",\"relevant\":[${wanted[1]}]},{\"id\":\"deleted\",\"query\":\"gone\",\"language\":\"en\",\"relevant\":[\"deleted\"]},{\"id\":\"walk\",\"query\":\"sword attack\",\"language\":\"en\",\"kind\":\"mocap\",\"relevant\":[${wanted[3]}]}]}")?)?
+        let report = evaluate(mut db, all, assets, ["sword"], cases, 768)?
+        assert report.requests == 0 && !report.complete && report.catalog.searchable == 3
+        assert report.rows[0].top.hybrid == [assets[0].key.clone()]
+        assert report.rows[1].missing_vectors == [assets[1].key.clone()] && report.rows[1].error.is_some()
+        assert report.rows[2].missing_catalog == ["deleted"]
+        // the fight is left out, as find leaves it out
+        assert report.rows[3].top.hybrid == [assets[3].key.clone()]
+        assert report.summary.semantic.scored == 2 && report.by_language.keys() == ["vi", "en"]
+    }
+}

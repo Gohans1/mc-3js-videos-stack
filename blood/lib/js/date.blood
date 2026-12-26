@@ -9,6 +9,20 @@ pub fn iso(t: std.time.Timestamp) -> str {
     "${whole.strip_suffix("Z") ?? whole}.${"0".repeat(3 - ms.len())}${ms}Z"
 }
 
+/// The date of an HTTP header, `Sun, 06 Nov 1994 08:49:37 GMT`.
+pub fn http_date(text: str) -> Option<std.time.Timestamp> {
+    let w = std.text.split_whitespace(text)
+    if w.len() != 6 || w[5] != "GMT" || w[1].len() != 2 || w[2].len() != 3 { return .None }
+    let at = "JanFebMarAprMayJunJulAugSepOctNovDec".find(w[2]) ?? 1
+    if at % 3 != 0 { return .None }
+    (try std.time.parse_rfc3339("${w[3]}-${js.text.pad_start("${at / 3 + 1}", 2).replace(" ", "0")}-${w[1]}T${w[4]}Z")).ok()
+}
+
+test "an HTTP date is a moment, anything else is not" {
+    assert http_date("Sun, 06 Nov 1994 08:49:37 GMT") == Option.Some(std.time.Timestamp { ns: 784111777000000000 })
+    for odd in ["", "120", "Sun, 06 Nov 1994 08:49:37", "Sun, 06 Xyz 1994 08:49:37 GMT", "Sun, 32 Nov 1994 08:49:37 GMT"] { assert http_date(odd).is_none() }
+}
+
 test "milliseconds are there even when zero" {
     assert iso(std.time.Timestamp { ns: 0 }) == "1970-01-01T00:00:00.000Z"
     assert iso(std.time.Timestamp { ns: 1767225599007999999 }) == "2025-12-31T23:59:59.007Z"

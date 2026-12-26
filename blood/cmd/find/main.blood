@@ -1,0 +1,412 @@
+/// `mc find`: reads the words, loads what can be found, and hands over to the kind of answer asked
+/// for: `--show`, `--star`, clips by the body, a list, a search by words, by meaning, or by Jev.
+namespace find
+
+/// What the vault, the presets and the film hold, with the creator's marks.
+priv struct Stock {
+    d: Desk
+    /// The catalogued props; the others are read only when props are wanted.
+    catalogued: Vec<entries.Entry>
+    /// Everything but props, without marks.
+    base: Vec<entries.Entry>
+    kit: Map<str, std.json.Value>
+    stars: entries.Stars
+}
+
+/// Reads everything but props, which takes a walk through the vault's folders.
+priv fn stock(v: vault.Vault, p: entries.Place, list: str) -> Stock needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio, std.tasks.Tasks } fails { entries.Broken } {
+    let made = entries.presets(p)?
+    let d = Desk {
+        p: entries.Place { root: p.root.clone(), local: p.local.clone(), film: p.film.clone() }, python: python(v)?, lanes: lanes(p)?, fights: entries.fight_words(p)?
+        eases: [x.id.clone() for x in made.entries if x.kind == "transition-ease"]
+        curves: [x.id.clone() for x in made.entries if x.kind == "anim-curve"]
+        title_eases: made.title_eases.clone()
+    }
+    Stock { d, catalogued: made.props.clone(), base: entries.everything(p, made)?, kit: entries.sound_kit(p), stars: entries.stars(p, list) }
+}
+
+/// `xs` with the creator's marks.
+priv fn Stock.marked(s: Stock, move xs: Vec<entries.Entry>, banned_too: bool) -> Vec<entries.Entry> {
+    entries.mark_starred(mut xs, s.stars)
+    entries.mark_kit(xs, s.kit, banned_too)
+}
+
+priv fn Stock.props(s: Stock) -> Vec<entries.Entry> needs { std.sys.Fs } fails { args.Halt } {
+    entries.props(s.d.p, s.catalogued) catch { e => fail broken(e) }
+}
+
+/// Which entries `--kind` calls for.
+@derive(Copy)
+priv struct Wants { props: bool, others: bool }
+
+priv fn is_prop(asked: str) -> bool {
+    let kind = asked.split("/")[0]
+    (entries.kind_alias(bm25.stem(kind)) ?? kind.clone()) == "prop"
+}
+
+/// The entries `--kind` calls for; without it, all but the props. They are taken out of the stock.
+priv fn Stock.take_pool(mut s: Stock, wants: Wants, banned_too: bool) -> Vec<entries.Entry> needs { std.sys.Fs } fails { args.Halt } {
+    if !wants.props { return s.marked(std.mem.take(mut s.base), banned_too) }
+    let all: Vec<entries.Entry> = if wants.others { std.mem.take(mut s.base) } else { [] }
+    all.append_move(s.props()?)
+    s.marked(all, banned_too)
+}
+
+priv fn place() -> (vault.Vault, entries.Place) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    let root = try { repo.root()? } catch { repo.Missing { tried } => fail wrong(repo.Missing { tried: tried.clone() }.text()) }
+    let v = vault.open(root) catch { vault.Broken { why } => fail args.Halt { code: 1, err: "$why\n" } }
+    let here = std.sys.Fs.resolve(".") catch { std.sys.IoError { path, .. } => fail args.Halt { code: 1, err: "cannot read the folder $path\n" } }
+    let p = entries.Place { root: js.path.resolve(root, ""), local: v.local.clone(), film: here }
+    (v, p)
+}
+
+/// Options that do not go together, or whose value is no such thing. It needs no catalogue.
+priv fn check(a: Asked) -> (u64, u64) fails { args.Halt } {
+    let jev = a.has("--jev")
+    let body = !a.body().is_empty()
+    let by_meaning = a.has("--semantic")
+    if a.has("--offline") && (jev || a.has("--yes")) { fail wrong("--offline cannot be combined with --jev or --yes") }
+    let odd = jev || a.query.is_empty() || body
+    if a.has("--json") && odd { fail wrong("--json needs search words; use --jev or mocap body filters in a separate call") }
+    if by_meaning && odd { fail wrong("--semantic needs scene words and keeps catalog filters; use --jev or mocap body filters in a separate call") }
+    if !by_meaning && ["--yes", "--db", "--dimensions", "--provider"].any({ option => a.has(option) }) {
+        fail wrong("--yes, --db, --dimensions and --provider apply only to --semantic")
+    }
+    if by_meaning {
+        let provider = a.value("--provider") ?? "auto"
+        if provider != "auto" && provider != "gemini" && provider != "openrouter" { fail wrong("--provider is auto, gemini or openrouter") }
+        if !semantic.is_dimension(dimensions(a)) { fail wrong("--dimensions is 768, 1536 or 3072") }
+    }
+    let typed = a.value("-n") ?? "12"
+    if !entries.is_digits(typed) || typed.starts_with("0") { fail wrong("-n takes a whole number of hits, 1 or more, e.g. -n 20") }
+    let skipped = a.value("--offset") ?? "0"
+    let offset = std.num.parse_u64(skipped) ?? 9007199254740992
+    if !entries.is_digits(skipped) || offset > 9007199254740991 { fail wrong("--offset takes a whole number from 0") }
+    if offset > 0 && (jev || body) { fail wrong("--offset pages offline word searches and lists; drop it for Jev or mocap body filters") }
+    let n = std.num.parse_u64(typed) ?? LIST_ALL + 1
+    if n > LIST_ALL {
+        fail wrong("-n $typed would put $typed lines in your context; $LIST_ALL at most. Narrow instead: --kind <kind>/<category>, words, or by meaning: --jev --kind <kind> \"<the moment>\"")
+    }
+    (n, offset)
+}
+
+priv fn dimensions(a: Asked) -> u64 {
+    let x = js.parse_number(a.value("--dimensions") ?? "768")
+    if x >= 1.0 && x <= 4096.0 && x.floor() == x { x.to_u64() } else { 0 }
+}
+
+/// Options `--show` and `--star` do not take, joined; empty when there is none.
+priv fn others(a: Asked, taken: Vec<str>) -> str {
+    let extra: Vec<str> = if a.query.is_empty() { [] } else { [a.query.clone()] }
+    for option in a.set.keys() { if !taken.contains(option) { extra.push(option.clone()) } }
+    std.text.join(extra, " ")
+}
+
+/// Answers options that were typed without their value.
+priv fn needs_value(d: Desk, a: Asked, asked: Vec<str>, sources: Vec<str>, all: Vec<entries.Entry>) -> args.Halt {
+    let pool = from_sources(all, sources)
+    if !asked.is_empty() && !a.bare.contains("--kind") {
+        let k = entries.kinds(asked, all)
+        if k.bad.is_empty() { pool = k.keep(pool) }
+    }
+    let rows: Vec<str> = []
+    for option in a.bare {
+        let example = if option == "--group" && !pool.is_empty() { "--group ${quoted(pool[0].group())}" } else { example_of(option) ?? "" }
+        rows.push("$option needs a value, e.g. $example. ${values_said(d, option, pool)}".trim().clone())
+    }
+    wrong(std.text.join(rows, "\n"))
+}
+
+priv fn shown(mut s: Stock, a: Asked, ids: Vec<str>, asked: Vec<str>, sources: Vec<str>, wants: Wants) -> str
+    needs { std.sys.Env, std.sys.Fs } fails { args.Halt } {
+    let extra = others(a, ["--show", "-n", "--kind", "--source", "--offline"])
+    if !extra.is_empty() {
+        fail wrong("--show takes ids, --kind and --source only (a comma list for several: --show dissolve,push; --kind text-in for one kind's of a shared id); drop $extra")
+    }
+    let all = s.take_pool(wants, true)?
+    let missed = ids.any({ id => !all.any { x => x.is_named(entries.lower(id)) } }) || sources.any { source => !all.any { x => x.is_from(source) } }
+    if !wants.props && missed { all.append_move(s.marked(s.props()?, true)) }
+    if sources.any({ source => !all.any { x => x.is_from(source) } }) { fail wrong("Unknown --source; ${values_said(s.d, "--source", all)}") }
+    let pool = from_sources(all, sources)
+    if asked.is_empty() { return noted(a.notes, show(s.d, ids, pool)?) }
+    let k = entries.kinds(asked, pool)
+    if !k.bad.is_empty() { fail wrong(std.text.join(k.bad, "\n")) }
+    noted(a.notes, noted(k.read, show(s.d, ids, k.keep(pool))?))
+}
+
+priv fn starred(s: Stock, a: Asked, option: str, asked: Vec<str>, wants: Wants, list: str) -> str
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
+    let extra = others(a, [option.clone(), "--kind", "--fav"])
+    if !extra.is_empty() { fail wrong("$option takes ids, --kind and --fav <list> only (a comma list for several: $option boom,dissolve); drop $extra") }
+    let typed = a.value(option) ?? ""
+    let all = s.marked(s.base.clone(), true)
+    if wants.props || comma_list(typed).any({ id => !all.any { x => entries.lower(x.id) == entries.lower(id) } }) { all.append_move(s.marked(s.props()?, true)) }
+    let kinds: Option<Vec<str>> = if asked.is_empty() { .None } else { .Some(asked.clone()) }
+    noted(a.notes, star(s.d, typed, option == "--star", kinds, all, list)?)
+}
+
+/// Clips by the body, or by Jev within one `mocap/` category.
+priv fn clips_by_body(s: Stock, a: Asked, asked: Vec<str>, sources: Vec<str>, n: u64, list: str, dur: Option<Span>, k: Option<entries.Kinds>, in_category: Vec<str>) -> str
+    needs { std.sys.Process } fails { args.Halt } {
+    let body = a.body()
+    let all = std.text.join(body, " ")
+    let clips = s.marked(clips_of(s.base), false)
+    let way: Option<Way> = if in_category.is_empty() { .None } else { .Some(way_of(in_category, clips)?) }
+    if a.has("--fav") {
+        let count = [x.id.clone() for x in clips if x.fav].len()
+        let what = if body.is_empty() { "--jev --kind ${std.text.join(in_category, ",")}" } else { "the body filters ($all)" }
+        fail wrong("--fav does not combine with $what; the starred clips: bun run find --kind mocap ${fav_words(list)} ($count of them)")
+    }
+    let read: Vec<str> = []
+    if k is .Some(chosen) {
+        read = chosen.read.clone()
+        if chosen.names.any({ name => name != "mocap" && !name.starts_with("mocap/") }) {
+            if body.is_empty() { fail wrong("--jev over ${std.text.join(in_category, ",")} filters mocap clips by the body; ask the other kinds in a call of their own") }
+            let sounds = chosen.names.any { name => { let kind = name.split("/")[0].clone(); entries.is_sound(kind) || kind == "sound" } }
+            fail wrong("$all ${if body.len() > 1 { "filter" } else { "filters" }} mocap clips by the body; use --kind mocap or no --kind${if sounds && a.has("--mood") { ". For music: $BGM_MOOD" } else { "" }}")
+        }
+    }
+    let for_sounds = [option.clone() for option in ["--origin", "--license", "--edition", "--kit", "--min-rating", "--include-banned"] if a.has(option)]
+    if !for_sounds.is_empty() {
+        let one = for_sounds.len() == 1
+        fail wrong("${std.text.join(for_sounds, " ")} filter${if one { "s" } else { "" }} sounds; mocap clips have none: drop ${if one { "it" } else { "them" }} (clips filter by --source and --dur)")
+    }
+    if clips.is_empty() { fail wrong("no mocap clips are indexed (vault/motion/catalog is empty or missing); drop $all or build the mocap catalogue first") }
+    let libraries = entries.unique([x.src.clone() for x in clips])
+    let unknown = [source.clone() for source in sources if !libraries.contains(source)]
+    if !unknown.is_empty() { fail wrong("--source ${std.text.join(unknown, ",")} has no mocap clips; clips come from ${std.text.join(libraries, ", ")}") }
+    if a.has("--still") && a.has("--moves") { fail wrong("--still (stays within 0.3 m) and --moves (goes further) contradict: give one") }
+    let notes: Vec<str> = a.notes.clone()
+    let filters = body_words(a, clips, mut notes)?
+    let words: Vec<str> = if a.has("--jev") { ["--jev", a.query.clone()] } else { [word.clone() for word in bm25.plain(a.query) if !entries.is_filler(bm25.stem(word))] }
+    if !a.has("--jev") && bm25.is_foreign(a.query) {
+        fail wrong("words match English only: say the move in 1-3 plain English words (sit, kneel, look around), or by meaning in any language: bun run find --jev --kind mocap ${quoted(a.query)}")
+    }
+    if words.is_empty() && !a.query.trim().is_empty() {
+        fail wrong("\"${a.query}\" names no move (filler words only): say the move (sit, kneel, look around), or drop the words to list every clip the filters pass")
+    }
+    words.append_move(filters.clone())
+    if way is .Some(w) {
+        for end in [("--from", w.from.clone()), ("--to", w.to.clone())] {
+            let given = [filters[i + 1].clone() for i in 0..filters.len() if filters[i] == end.0]
+            if given.is_empty() { words.push(end.0.clone()); words.push(end.1.clone()); continue }
+            if given[0] != end.1 { fail wrong("--kind ${w.name} starts in ${w.from} and ends in ${w.to}: drop ${end.0} ${a.value(end.0) ?? ""} or the category") }
+        }
+        read.append_move(w.read.clone())
+    }
+    if dur.is_some() { words.push("--dur"); words.push(a.value("--dur") ?? "") }
+    if !sources.is_empty() { words.push("--lib"); words.push(std.text.join(sources, ",")) }
+    let said = ask_catalog(s.d, a, n, words, clips)?
+    noted(notes, noted(entries.unique(read), said))
+}
+
+/// Why `--kit` or `--fav` has nothing to search at all.
+priv fn no_marks(d: Desk, s: Scope) -> Option<str> {
+    let again = "      without ${if s.fav() { "--fav" } else { "--kit" }}, find searches everything: bun run find ${if s.query.is_empty() { "<words>" } else { quoted(s.query) }}"
+    if !s.kit.is_empty() && !s.pool.any({ x => s.in_kit(x) }) {
+        let file = js.path.posix(js.path.relative(d.p.root, entries.kit_file(d.p)))
+        let which = if s.kit == "all" { "" } else { " in category \"${s.kit}\"" }
+        return .Some("no approved Core Sound Kit sounds yet$which ($file).\nnext: curate in Studio's Audio Kit tab, or stage candidates with: bun run sound:kit seed\n${again.replace("without --fav", "without --kit")}")
+    }
+    if s.fav() && !s.pool.any({ x => x.fav }) {
+        let file = js.path.posix(js.path.relative(d.p.root, entries.star_file(d.p, s.list)))
+        let lists = s.lists_line()
+        return .Some("nothing is starred yet in the ${s.list} favourites ($file).\n${if lists.is_empty() { "" } else { "$lists\n" }}next: the creator stars in the studio (the star on a sound card or an effect tile), or asks you to: bun run find --star <id>${if s.list == "default" { "" } else { " --fav ${s.list}" }}\n$again")
+    }
+    .None
+}
+
+/// The JSON of a search that found nothing to look in.
+priv fn empty_json(d: Desk, s: Scope, why: str) -> str {
+    let notes = s.asked.notes.clone()
+    notes.push(why.clone())
+    if s.asked.has("--semantic") { return semantic_json(d, "keyword-fallback", s.query, notes, []) }
+    dual_json(d, Dual { query: s.query.clone(), limit: s.n, offset: s.offset, notes })
+}
+
+/// `--semantic`: the answer, or why there is none and the words are searched instead.
+priv fn by_meaning(v: vault.Vault, d: Desk, s: Scope, words: Vec<entries.Entry>) -> str
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { semantic.Broken } {
+    let own = semantic.settings(v)?
+    let db = if s.asked.value("--db") is .Some(path) { js.path.resolve(d.p.film, path) } else { own.db }
+    if !openfilm.is_there(db) { fail semantic.Broken { why: "No semantic index yet; assets:semantic plan previews preparation without requests" } }
+    let by_key: Map<str, u64> = Map.new()
+    let eligible: Set<str> = Set.new()
+    for i in 0..s.candidates.len() {
+        by_key.insert(s.candidates[i].key(), i)
+        eligible.insert(s.candidates[i].key())
+    }
+    let ask = semantic.Ask { query: s.query.clone(), db, dimensions: dimensions(s.asked), may_send: s.asked.has("--yes"), provider: s.asked.value("--provider") ?? "gemini" }
+    let hits = semantic.search(v, ask, eligible)?
+    let found: Map<str, u64> = Map.new()
+    for i in 0..hits.len() { found.insert(hits[i].key.clone(), i) }
+    let keys = semantic.fuse([x.key() for x in words], [hit.key.clone() for hit in hits], s.offset + s.n)
+    let page = [keys[i].clone() for i in std.num.min(s.offset, keys.len())..keys.len()]
+    let shown: Vec<semantic.Hit> = []
+    for key in page { if found.lookup(key) is .Some(i) { shown.push(hits[i].clone()) } }
+    let inputs = semantic.inputs(ask, shown)?
+    let near: Vec<Near> = []
+    let rows: Vec<str> = []
+    for key in page {
+        let .Some(at) = by_key.lookup(key) else { continue }
+        let x = s.candidates[at].clone()
+        let .Some(i) = found.lookup(key) else {
+            rows.push(line(x))
+            near.push(Near { x })
+            continue
+        }
+        let hit: view semantic.Hit = hits[i]
+        let is_part = hit.segment.to > hit.segment.from
+        let chunk = if is_part { "  [source chunk ${std.text.fmt_f64_fixed(hit.segment.from, 2)}–${std.text.fmt_f64_fixed(hit.segment.to, 2)}s]" } else { "" }
+        rows.push("${line(x)}$chunk")
+        let meaning = "{\"score\":${js.number(hit.score)},\"part\":${hit.part},\"input\":\"${inputs.lookup(key) ?? "text"}\"${if is_part { ",\"segment\":${hit.segment.json()}" } else { "" }}}"
+        near.push(Near { x, meaning: std.json.Value.parse(meaning) ?? std.json.Value.Null })
+    }
+    if s.asked.has("--json") { return semantic_json(d, "hybrid", s.query, s.asked.notes, near) }
+    let out: Vec<str> = ["hybrid semantic + keywords: ${near.len()} candidates (listen/view before choosing)"]
+    out.append_move(rows)
+    out.append_move(where_they_go(d, [one.x.clone() for one in near]))
+    out.push("next: bun run find --show <id> for settings, file and usage; Jev remains available for a closer fit check.")
+    s.told(std.text.join(out, "\n"))
+}
+
+/// The answer to a search that has words, once its filters are applied.
+priv fn searched(v: vault.Vault, d: Desk, mut s: Scope) -> str
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt } {
+    let json = s.asked.has("--json")
+    let is_semantic = s.asked.has("--semantic")
+    if is_semantic {
+        let words: Vec<entries.Entry> = if bm25.is_foreign(s.query) { [] } else { entries.rank(s.candidates, s.query, true) }
+        words.truncate(100)
+        match try by_meaning(v, d, s, words) {
+            .Ok(text) => return text,
+            .Err(semantic.Broken { why }) => {
+                let note = "semantic unavailable: $why; keyword results follow"
+                s.asked.notes.push(note)
+                if json {
+                    let page = [Near { x: words[i].clone() } for i in std.num.min(s.offset, words.len())..std.num.min(s.offset + s.n, words.len())]
+                    return semantic_json(d, "keyword-fallback", s.query, s.asked.notes, page)
+                }
+            },
+        }
+    }
+    let jev = s.asked.has("--jev")
+    if jev && s.kinds.len() == 1 && s.kinds[0] == "mocap" && !s.fav() && s.group.is_empty() {
+        let words: Vec<str> = ["--jev", s.query.clone()]
+        if s.dur.is_some() { words.push("--dur"); words.push(s.asked.value("--dur") ?? "") }
+        if !s.sources.is_empty() { words.push("--lib"); words.push(std.text.join(s.sources, ",")) }
+        return s.told(ask_catalog(d, s.asked, s.n, words, clips_of(s.pool))?)
+    }
+    let found = entries.search(s.candidates, s.query, s.kinds, !s.origin.is_empty())
+    let has_openfilm = s.candidates.any { x => openfilm_category(x).is_some() }
+    if jev || is_semantic || !(json || has_openfilm) { return search_words(d, s, found) }
+    let notes = s.asked.notes.clone()
+    if s.chosen is .Some(k) { notes.append_move(k.read.clone()) }
+    let dual = Dual {
+        query: s.query.clone(), matches: found.matches, limit: s.n, offset: s.offset, notes
+        outside: if has_openfilm { outside(v, s.query, s.candidates, s.asked.has("--offline")) } else { Outside {} }
+        next_page: "bun run find ${quoted(s.query)}${s.filters()} -n ${s.n} --offset ${s.offset + s.n}"
+    }
+    if json { dual_json(d, dual) } else { dual_text(d, dual) }
+}
+
+/// What the command prints.
+priv fn answer(argv: Vec<str>) -> str
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt } {
+    if wants_help(argv) { return HELP.clone() }
+    let (v, p) = place()?
+    let lists = entries.star_lists(p)
+    let a = parse(argv, [own.name.clone() for own in lists])?
+    let (n, offset) = check(a)?
+    let starring = if a.has("--star") { "--star" } else if a.has("--unstar") { "--unstar" } else { "" }
+    let list = a.value("--fav") ?? "default"
+    if !starring.is_empty() && !entries.is_list_name(list) {
+        let better = entries.slug(list)
+        fail wrong("\"$list\" cannot name a favourites list: a-z, 0-9 and - only (e.g. --fav ${if better.is_empty() { "horror" } else { better }})")
+    }
+    if starring.is_empty() && !lists.any({ own => own.name == list }) {
+        a.notes.push("no favourites list \"$list\", the default list used")
+        list = "default"
+    }
+    let asked: Vec<str> = []
+    for kind in comma_list(a.value("--kind") ?? "") {
+        let cut = kind.find("/") ?? kind.len()
+        asked.push("${entries.lower(kind[..cut])}${kind[cut..]}")
+    }
+    let sources = comma_list(entries.lower(a.value("--source") ?? ""))
+    let wants = Wants { props: asked.any({ kind => is_prop(kind) }), others: asked.is_empty() || asked.any { kind => !is_prop(kind) } }
+    for option in ["--kit", "--min-rating", "--include-banned"] {
+        if a.has(option) && wants.props && !wants.others { fail wrong("$option filters sounds only; props have none") }
+    }
+    let min_rating: Option<u64> = .None
+    if a.value("--min-rating") is .Some(typed) {
+        let digit = typed.trim()
+        if digit.len() != 1 || digit.byte(0) < '0' || digit.byte(0) > '5' { fail wrong("--min-rating must be an integer from 0 to 5, got \"$typed\"") }
+        min_rating = .Some((digit.byte(0) - '0').to_u64())
+    }
+    let s = stock(v, p, list) catch { e => fail broken(e) }
+    let banned_too = a.has("--include-banned")
+    if a.has("--fav") && asked.is_empty() && s.stars.effects.any({ id => entries.lower(id).starts_with("prop:") }) { wants = Wants { props: true, others: true } }
+    if !a.bare.is_empty() { fail needs_value(s.d, a, asked, sources, s.take_pool(wants, banned_too)?) }
+    if a.has("--kind") && asked.is_empty() { fail wrong("--kind needs a value, e.g. ${example_of("--kind") ?? ""}.") }
+    if a.has("--source") && sources.is_empty() { fail wrong("--source needs a value, e.g. ${example_of("--source") ?? ""}.") }
+    let ids = comma_list(a.value("--show") ?? "")
+    if a.has("--show") && ids.is_empty() { fail wrong("--show needs an id, e.g. --show dissolve") }
+    if !starring.is_empty() && comma_list(a.value(starring) ?? "").is_empty() { fail wrong("$starring needs an id, e.g. $starring dissolve") }
+    if !ids.is_empty() { return shown(mut s, a, ids, asked, sources, wants)? }
+    if !starring.is_empty() { return starred(s, a, starring, asked, wants, list)? }
+    let dur = span(a, "--dur")?
+    let _ = span(a, "--energy")?
+    let jev = a.has("--jev")
+    if jev && a.query.is_empty() {
+        fail wrong("--jev needs the scene in words, e.g. bun run find --jev --kind ${if asked.is_empty() { "sfx" } else { std.text.join(asked, ",") }} \"<the scene or feeling>\"")
+    }
+    let body = !a.body().is_empty()
+    if a.has("--group") && body { fail wrong("--group filters the local catalog; use --kind mocap/<category> with body filters instead") }
+    if body || (jev && !asked.is_empty()) {
+        let k: Option<entries.Kinds> = if asked.is_empty() { .None } else { .Some(entries.kinds(asked, s.marked(s.base.clone(), banned_too))) }
+        let in_category: Vec<str> = []
+        if k is .Some(chosen) {
+            if !chosen.bad.is_empty() { fail wrong(std.text.join(chosen.bad, "\n")) }
+            for name in chosen.names { if name.starts_with("mocap/") { in_category.push(name.clone()) } }
+        }
+        if body || !in_category.is_empty() { return clips_by_body(s, a, asked, sources, n, list, dur, k, in_category)? }
+    }
+    if a.query.is_empty() && !["--kind", "--source", "--origin", "--edition", "--license", "--dur", "--fav", "--kit", "--min-rating", "--group"].any({ option => a.has(option) }) {
+        if argv.is_empty() { return HELP.clone() }
+        fail wrong("find needs words, e.g. bun run find door slam, or --jev --kind sfx \"a heavy door slams\" (bun run find --help)")
+    }
+    let scope = Scope { asked: a.clone(), query: a.query.clone(), n, offset, sources, dur, min_rating, kit: a.value("--kit") ?? "", list, lists, pool: s.take_pool(wants, banned_too)? }
+    keep(s.d, mut scope, asked)?
+    if no_marks(s.d, scope) is .Some(why) {
+        return if scope.asked.has("--json") { empty_json(s.d, scope, why) } else { noted(scope.asked.notes, why) }
+    }
+    if !asked.is_empty() && scope.candidates.is_empty() && !scope.filter().is_empty() { fail wrong(scope.nothing_left()) }
+    if scope.query.is_empty() { return list_all(s.d, scope)? }
+    searched(v, s.d, mut scope)?
+}
+
+pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } {
+    try {
+        let said = provide { std.tasks.Tasks = std.tasks.PoolTasks } { answer(std.os.args())? }
+        std.sys.Stdio.write_out("$said\n")?
+        0
+    } catch {
+        args.Halt { code, out, err } => args.halted(code, out, err),
+        std.sys.IoError { kind, path } => args.io_failed(kind, path),
+    }
+}
+
+priv fn why_not(argv: Vec<str>) -> str {
+    let a = match try parse(argv, ["default"]) { .Ok(a) => a, .Err(args.Halt { err, .. }) => return err }
+    match try check(a) { .Ok(_) => "", .Err(args.Halt { err, .. }) => err }
+}
+
+test "options that do not go together say so" {
+    assert why_not(["door", "--offline", "--jev"]) == "--offline cannot be combined with --jev or --yes\n"
+    assert why_not(["--json"]).starts_with("--json needs search words")
+    assert why_not(["door", "--yes"]).contains("apply only to --semantic")
+    assert why_not(["door", "--semantic", "--dimensions", "5"]) == "--dimensions is 768, 1536 or 3072\n"
+    assert why_not(["door", "-n", "0"]).starts_with("-n takes a whole number") && why_not(["door", "-n", "201"]).starts_with("-n 201 would put 201 lines")
+    assert why_not(["door", "--offset", "x"]).starts_with("--offset takes") && why_not(["door", "-n", "200", "--offset", "3"]).is_empty()
+}

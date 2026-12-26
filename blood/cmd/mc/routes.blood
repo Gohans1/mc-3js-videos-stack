@@ -15,7 +15,11 @@ pub struct Route {
 /// Sorted by name.
 pub fn routes() -> Vec<Route> {
     [
+        Route { name: "assets:semantic", program: "assets_semantic", stays: true },
         Route { name: "ci", program: "ci" },
+        Route { name: "eval:find", program: "eval_find" },
+        Route { name: "fetch:openfilm", program: "openfilm_fetch" },
+        Route { name: "find", program: "find", stays: true },
         Route { name: "ledger", program: "ledger" },
         Route { name: "parity", program: "parity", stays: true },
         Route { name: "skills", program: "skills" },

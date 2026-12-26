@@ -1,0 +1,22 @@
+/// Small sounds for tests, here and in the packages that read sound files.
+namespace wav
+
+/// A 16-bit WAV of `samples`, interleaved when there are more channels.
+pub fn sample(channels: u16, rate: u32, samples: Vec<i16>) -> Vec<u8> {
+    let bytes = (samples.len() * 2).to_u32()
+    let out = std.bytes.Bytes.new()
+    out.push_str("RIFF")
+    out.push_u32_le(36 + bytes)
+    out.push_str("WAVEfmt ")
+    out.push_u32_le(16)
+    out.push_u16_le(1)
+    out.push_u16_le(channels)
+    out.push_u32_le(rate)
+    out.push_u32_le(rate * channels.to_u32() * 2)
+    out.push_u16_le(channels * 2)
+    out.push_u16_le(16)
+    out.push_str("data")
+    out.push_u32_le(bytes)
+    for s in samples { out.push_u16_le(s.to_u16()) }
+    out.into_vec()
+}

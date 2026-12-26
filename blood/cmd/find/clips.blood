@@ -1,0 +1,191 @@
+/// Clips by how the body moves: `packages/clip-catalog/catalog.py` filters, this checks the words
+/// and says what to try next.
+namespace find
+
+const CATALOG_NS: u64 = 180000000000
+
+/// Runs `catalog.py`; what it printed, warnings first.
+priv fn catalog(d: Desk, words: Vec<str>) -> str needs { std.sys.Process } fails { args.Halt } {
+    let cmd = std.sys.command("python")
+    cmd.args = [js.path.resolve(d.p.root, "packages/clip-catalog/catalog.py")]
+    cmd.args.append_move(words.clone())
+    cmd.env = d.python.env.clone()
+    cmd.timeout_ns = CATALOG_NS
+    let done = std.sys.Process.run_status(cmd) catch { std.sys.IoError { kind, .. } => {
+        fail no_catalog(if kind == .TimedOut { "catalog.py timed out after 180000 ms" } else { "python did not start ($kind)" })
+    } }
+    let code = proc.exit_code(done.status)
+    if code != 0 { fail no_catalog(if done.stderr.trim().is_empty() { "catalog.py exited $code" } else { done.stderr.trim().clone() }) }
+    "${done.stderr}${done.stdout}".trim().clone()
+}
+
+priv fn no_catalog(why: str) -> args.Halt {
+    args.Halt { code: 1, err: "the mocap catalogue failed: $why. Words alone still work: bun run find --kind mocap <words>\n" }
+}
+
+/// `0.42` or `-1.0`
+priv fn is_decimal(word: str) -> bool {
+    let digits = if word.starts_with("-") { word[1..].clone() } else { word.clone() }
+    let parts = digits.split(".")
+    parts.len() == 2 && entries.is_digits(parts[0]) && entries.is_digits(parts[1])
+}
+
+/// Whether a printed line is a clip, `0.93 fits 0.80 mixamo/Sit ..`, and how well Jev says it fits.
+priv fn clip_row(text: str) -> (bool, Option<f64>) {
+    if text.is_empty() || text.starts_with(" ") || text.starts_with("\t") { return (false, .None) }
+    let words = std.text.split_whitespace(text)
+    let at: u64 = 0
+    let fit: Option<f64> = .None
+    if is_decimal(words[0]) {
+        at = 1
+        if words.len() > 2 && words[1] == "fits" && is_decimal(words[2]) {
+            at = 3
+            fit = .Some(std.num.parse_f64(words[2]) ?? 0.0)
+        }
+    }
+    if at + 1 >= words.len() { return (false, .None) }
+    let slash = words[at].find("/") ?? 0
+    (slash > 0 && slash + 1 < words[at].len(), fit)
+}
+
+const BY_MEANING: str = "by meaning (Jev, paid): bun run find --jev --kind mocap \"<the move in words>\""
+
+/// Asks the catalogue and explains its answer.
+pub fn ask_catalog(d: Desk, a: Asked, n: u64, words: Vec<str>, clips: Vec<entries.Entry>) -> str needs { std.sys.Process } fails { args.Halt } {
+    let all = words.clone()
+    all.push("-n")
+    all.push("$n")
+    let said = catalog(d, all)?
+    let by_meaning = words.contains("--jev")
+    if said.split("\n").any({ row => row.starts_with("0 matches") }) {
+        let meaning = if by_meaning { "" } else { "\n      $BY_MEANING" }
+        return "$said\nnext: no clip passes every word and filter together (${std.text.join(words, " ")}). Drop one filter or widen a range (--energy, --dur), then add it back; words match from a word start in the clip's name and description.$meaning\n      ${clip_filters(clips, true, a)}\n      none fits: ${entries.MAKE_MOVE}"
+    }
+    let shown: u64 = 0
+    let flawed: u64 = 0
+    let fits: Vec<f64> = []
+    for row in said.split("\n") {
+        let (is_clip, fit) = clip_row(row)
+        if is_clip {
+            shown += 1
+            if fit is .Some(x) { fits.push(x) }
+        }
+        if (row.starts_with(" ") || row.starts_with("\t")) && row.trim().starts_with("FLAW:") { flawed += 1 }
+    }
+    let next = if by_meaning && !fits.is_empty() && fits.all({ fit => fit < FIT_NO }) {
+        "the checked clips do not fit. Rephrase the action, or make it: ${entries.MAKE_MOVE}"
+    } else {
+        let meaning = if by_meaning { "" } else { ", or $BY_MEANING" }
+        let warning = if shown > 0 && flawed == shown { "every clip shown has a FLAW seen by eye: none is clean as it is. Drop or loosen a filter (--mood, --to, --from, --dur) for a clean one$meaning; else ${entries.MAKE_MOVE}\n      " } else { "" }
+        "$warning${clip_filters(clips, true, a)}"
+    }
+    "$said\n\n$MOCAP_COLUMNS\nwhere: ${d.use_of("mocap")}\nnext: $next\n      ${more_clips(a.query)}"
+}
+
+/// A category such as `stand>sit`, which stands for `--from stand --to sit`.
+pub struct Way { name: str, from: str, to: str, read: Vec<str> }
+
+/// The way the asked `mocap/..` categories move; they must all be one.
+pub fn way_of(names: Vec<str>, clips: Vec<entries.Entry>) -> Way fails { args.Halt } {
+    let k = entries.kinds(names, clips)
+    if !k.bad.is_empty() { fail wrong(std.text.join(k.bad, "\n")) }
+    let cats = entries.unique([x.cat.clone() for x in k.keep(clips)])
+    let name = std.text.join(names, ",")
+    if cats.len() != 1 {
+        fail wrong("$name holds clips starting and ending in ${cats.len()} ways (${std.text.join(cats, ", ")}); body filters take one: --kind mocap/<one of them>, or --kind mocap with --from and --to")
+    }
+    let ends = cats[0].split(">")
+    Way { name, from: ends[0].clone(), to: ends.get_cloned(1) ?? ends[0].clone(), read: k.read.clone() }
+}
+
+/// The posture `said` names.
+priv fn posture(option: str, said: str, known: Vec<str>, mut notes: Vec<str>) -> str fails { args.Halt } {
+    if said.contains(",") { fail wrong("$option takes one posture (a clip starts and ends in one), not a list: $said") }
+    let low = entries.lower(said)
+    for own in known { if entries.lower(own) == low { return own.clone() } }
+    let short = bm25.stem(low)
+    for own in known {
+        if entries.lower(own) == short {
+            notes.push("$option $said read as $own")
+            return own.clone()
+        }
+    }
+    let start = short[..std.num.min(short.len(), 3)].clone()
+    let most: u64 = if said.len() > 4 { 2 } else { 1 }
+    let close = [own.clone() for own in known if entries.lower(own).contains(low) || entries.lower(own).starts_with(start) || distance(entries.lower(own), low) <= most]
+    fail wrong("no clip has the posture $said${if close.is_empty() { "" } else { " (close: ${std.text.join(close, ", ")})" }}. postures: ${std.text.join(known, " ")}")
+}
+
+/// The tag `said` names among those people gave.
+priv fn tag(option: str, said: str, clips: Vec<entries.Entry>, mut notes: Vec<str>) -> str fails { args.Halt } {
+    let seen = tagged(option[2..], clips)
+    let known = [part.split(" ")[0].clone() for part in seen.split(", ")]
+    let low = entries.lower(said)
+    if known.contains(low) { return low }
+    if option == "--mood" && mood_for(low) is .Some(mood) {
+        if known.contains(mood) {
+            notes.push("$option $low read as $mood")
+            return mood
+        }
+    }
+    fail wrong("no checked clip has $option $said. $option (only clips checked by eye carry it): $seen")
+}
+
+/// The words `catalog.py` takes for the body filters.
+pub fn body_words(a: Asked, clips: Vec<entries.Entry>, mut notes: Vec<str>) -> Vec<str> fails { args.Halt } {
+    let known = postures(clips)
+    let out: Vec<str> = []
+    for option in a.body() {
+        let said = a.value(option) ?? ""
+        out.push(option.clone())
+        if (example_of(option) ?? "").is_empty() { continue }
+        match option {
+            "--energy" => out.push(said),
+            "--look" => {
+                if !is_number(said) { fail wrong("--look takes $LOOK_SAYS; got $said") }
+                out.push(said)
+            },
+            "--air" => {
+                if said != "yes" && said != "no" { fail wrong("--air is $AIR_SAYS; got $said") }
+                out.push(said)
+            },
+            "--mood" | "--prop" | "--style" => out.push(tag(option, said, clips, mut notes)?),
+            _ => out.push(posture(option, said, known, mut notes)?),
+        }
+    }
+    out
+}
+
+/// `/^\d+(?:\.\d+)?$/`
+pub fn is_number(text: str) -> bool {
+    let parts = text.split(".")
+    entries.is_digits(parts[0]) && (parts.len() == 1 || (parts.len() == 2 && entries.is_digits(parts[1])))
+}
+
+/// `--dur 0-1` or `--energy 10-40`.
+pub fn span(a: Asked, option: str) -> Option<Span> fails { args.Halt } {
+    let .Some(said) = a.value(option) else { return .None }
+    let parts = said.split("-")
+    if parts.len() == 2 && is_number(parts[0]) && is_number(parts[1]) {
+        let from = std.num.parse_f64(parts[0]) ?? 0.0
+        let to = std.num.parse_f64(parts[1]) ?? 0.0
+        if from <= to { return .Some(Span { from, to }) }
+    }
+    fail wrong(if option == "--dur" {
+        "--dur takes min-max seconds, low first, e.g. --dur 0-1 (a short hit), --dur 120-600 (a long track), 3-3 for exactly 3; got $said"
+    } else { "--energy takes $ENERGY_SAYS; got $said" })
+}
+
+test "a printed clip is told from the rest" {
+    assert clip_row("mixamo/Sit  2.0s") == (true, Option<f64>.None)
+    assert clip_row("0.93  fits 0.80  mixamo/Sit  2.0s") == (true, Option.Some(0.8))
+    assert !clip_row("  FLAW: slides").0 && !clip_row("12 matches").0 && !clip_row("").0
+}
+
+test "ranges go up" {
+    let a = Asked {}
+    a.set.insert("--dur", "3-1")
+    assert (try span(a, "--dur")) is .Err(_)
+    a.set.insert("--dur", "0-1.5")
+    assert (span(a, "--dur")? ?? Span { from: 9.0, to: 9.0 }).to == 1.5
+}
