@@ -1,0 +1,4 @@
+/// A real browser for the tests of our web pages: the `agent-browser` program and its Chrome.
+Package {
+    name: "browser"
+}

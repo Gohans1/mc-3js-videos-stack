@@ -18,13 +18,15 @@ pub struct Stop {
 priv fn stop(message: str) -> Stop { Stop { message: message.clone() } }
 
 priv fn is_built(root: str, name: str) -> bool needs { std.sys.Fs } {
-    try { std.sys.Fs.exists(std.path.join(root, "dist/bin/$name.exe"))? } catch { std.sys.IoError { .. } => false }
+    is_there(std.path.join(root, "dist/bin/$name.exe")) || is_there(std.path.join(root, "${page_dir(name)}/page.wasm"))
 }
 
 /// Refuses a program whose source changed after it was built: it would answer with old code.
-priv fn need_current(root: str, program: str) needs { std.sys.Fs } fails { Stop } {
+priv fn need_current(root: str, row: Route) needs { std.sys.Fs } fails { Stop } {
     let stale: Vec<str> = []
-    for name in ["mc", program.clone()] {
+    let needed: Vec<str> = ["mc", row.program.clone()]
+    if !row.page.is_empty() { needed.push(row.page.clone()) }
+    for name in needed {
         if !is_built(root, name) { fail stop("$name is not built yet; run: mc blood build $name") }
         if !is_current(root, name) { stale.push(name.clone()) }
     }
@@ -40,7 +42,7 @@ priv fn dispatch(root: str, here: str, name: str, rest: Vec<str>) -> u8
     let program = "bun"
     let args: Vec<str> = ["run", name.clone()]
     if route(name) is .Some(row) {
-        need_current(root, row.program)?
+        need_current(root, row)?
         program = std.path.join(root, "dist/bin/${row.program}.exe")
         args = row.lead.clone()
     } else {

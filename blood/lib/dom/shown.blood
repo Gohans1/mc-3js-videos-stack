@@ -1,0 +1,278 @@
+/// What stands in the document, and the steps from there to what should.
+namespace dom
+
+/// One step for `dom.js`. `parent` and `before` are places: `before` 0 is the end.
+@derive(std.Json, std.Eq, std.Show)
+pub enum Step {
+    New { id: u64, tag: str, words: str, attrs: Vec<str>, parent: u64, before: u64 }
+    Move { id: u64, parent: u64, before: u64 }
+    Drop { id: u64 }
+    Words { id: u64, words: str }
+    Set { id: u64, name: str, value: str }
+    Unset { id: u64, name: str }
+}
+
+/// The element of the page that holds everything has this id.
+const ROOT: u64 = 1
+
+/// The parts of a page that are built again only when what they show changes, so that a long page
+/// answers a key press as fast as a short one.
+///
+/// `parts.part(beat.id, stamp) { card(beat) }` builds the card only when `stamp` is another one than
+/// at the last view. The stamp names all the card shows: a revision, whether it is selected, .. A key
+/// is unique in the whole page, and its part stays with the same parent.
+pub struct Parts {
+    priv was: Map<str, str> = Map.new()
+    priv now: Map<str, str> = Map.new()
+}
+
+pub fn Parts.part(mut p: Parts, key: str, move stamp: str, build: () -> Node) -> Node {
+    let same = if p.was.get_view(key) is .Some(before) { before == stamp } else { false }
+    let others = p.now.len()
+    p.now.insert(key.clone(), stamp)
+    // Two parts with one key.
+    assert p.now.len() > others
+    if same { return Node { tag: "", key: key.clone(), kept: true } }
+    build().keyed(key)
+}
+
+pub struct Shown {
+    kids: Vec<Node> = []
+    last: u64 = 1
+    /// For the view that `show` gets next.
+    parts: Parts = Parts {}
+}
+
+/// The steps that make the document show `next`.
+pub fn Shown.show(mut s: Shown, move next: Vec<Node>) -> Vec<Step> {
+    let steps: Vec<Step> = []
+    let last = s.last
+    match_kids(mut s.kids, mut next, ROOT, mut last, mut steps)
+    s.last = last
+    s.kids = next
+    let count = s.parts.now.len()
+    s.parts.was = std.mem.replace(mut s.parts.now, Map.with_capacity(count))
+    steps
+}
+
+priv fn create(mut n: Node, parent: u64, before: u64, mut last: u64, mut steps: Vec<Step>) {
+    // A part kept from the last view went to another parent.
+    assert !n.kept
+    last += 1
+    n.id = last
+    let attrs: Vec<str> = []
+    for (name, value) in n.attrs { attrs.push(name.clone()); attrs.push(value.clone()) }
+    steps.push(Step.New { id: n.id, tag: n.tag.clone(), words: n.words.clone(), attrs, parent, before })
+    let id = n.id
+    for kid in mut n.kids { create(mut kid, id, 0, mut last, mut steps) }
+}
+
+priv fn change(mut old: Node, mut new: Node, mut last: u64, mut steps: Vec<Step>) {
+    new.id = old.id
+    if old.words != new.words { steps.push(Step.Words { id: old.id, words: new.words.clone() }) }
+    if old.attrs != new.attrs {
+        for (name, value) in new.attrs {
+            if old.value_of(name) != .Some(value.clone()) { steps.push(Step.Set { id: old.id, name: name.clone(), value: value.clone() }) }
+        }
+        for (name, _) in old.attrs { if new.value_of(name).is_none() { steps.push(Step.Unset { id: old.id, name: name.clone() }) } }
+    }
+    match_kids(mut old.kids, mut new.kids, new.id, mut last, mut steps)
+}
+
+priv fn alike(a: Node, b: Node) -> bool { a.key == b.key && a.tag == b.tag && (a.tag != "svg" || a.words == b.words) }
+
+priv fn fits(old: Node, new: Node) -> bool { if new.kept { old.key == new.key } else { alike(old, new) } }
+
+/// The old child that becomes `new`, which stands at `i`: the one at the same place, else the one
+/// with its key, or without a key the first free one. `places` holds the keys once they are needed.
+priv fn partner(old: Vec<Node>, used: Vec<bool>, mut places: Map<str, u64>, new: Node, i: u64) -> Option<u64> {
+    if i < old.len() && !used[i] && fits(old[i], new) { return .Some(i) }
+    if new.key.is_empty() {
+        for at in 0..old.len() { if !used[at] && alike(old[at], new) { return .Some(at) } }
+        return .None
+    }
+    if places.is_empty() { for at in 0..old.len() { if !old[at].key.is_empty() { places.insert(old[at].key.clone(), at) } } }
+    let at = places.get_cloned(new.key)?
+    if !used[at] && fits(old[at], new) { .Some(at) } else { .None }
+}
+
+priv fn match_kids(mut old: Vec<Node>, mut new: Vec<Node>, parent: u64, mut last: u64, mut steps: Vec<Step>) {
+    let used: Vec<bool> = Vec.filled(old.len(), false)
+    let from: Vec<Option<u64>> = []
+    let places: Map<str, u64> = Map.new()
+    for i in 0..new.len() {
+        let at = partner(old, used, mut places, new[i], i)
+        if at is .Some(found) { used[found] = true }
+        from.push(at)
+    }
+    // The ids as they stand in the document after each step.
+    let order: Vec<u64> = []
+    for i in 0..old.len() { if used[i] { order.push(old[i].id) } else { steps.push(Step.Drop { id: old[i].id }) } }
+    for i in 0..new.len() {
+        let before = order.get_cloned(i) ?? 0
+        if from[i] is .Some(at) {
+            let id = old[at].id
+            if before != id {
+                order.retain({ other => other != id })
+                order.insert(i, id) ?? ()
+                steps.push(Step.Move { id, parent, before })
+            }
+            if new[i].kept { new[i] = std.mem.replace(mut old[at], Node { tag: "" }) } else { change(mut old[at], mut new[i], mut last, mut steps) }
+        } else {
+            create(mut new[i], parent, before, mut last, mut steps)
+            order.insert(i, new[i].id) ?? ()
+        }
+    }
+}
+
+/// The document as `dom.js` would leave it, as markup.
+priv struct Paper { rows: Vec<Row> = [] }
+
+priv struct Row {
+    id: u64
+    parent: u64
+    tag: str
+    words: str
+    attrs: Vec<(str, str)>
+}
+
+priv fn Paper.take(mut p: Paper, step: Step) {
+    match step {
+        .New { id, tag, words, attrs, parent, before } => {
+            let row = Row { id, parent, tag: tag.clone(), words: words.clone(), attrs: [] }
+            for i in 0..attrs.len() / 2 { row.attrs.push((attrs[i * 2].clone(), attrs[i * 2 + 1].clone())) }
+            p.put(row, before)
+        }
+        .Move { id, parent, before } => {
+            let at = p.at(id)
+            assert p.rows[at].parent == parent
+            let row = p.rows[at].clone()
+            let _ = p.rows.try_remove(at)
+            p.put(row, before)
+        }
+        .Drop(id) => { let _ = p.rows.try_remove(p.at(id)) }
+        .Words { id, words } => { let at = p.at(id); p.rows[at].words = words.clone() }
+        .Set { id, name, value } => {
+            let at = p.at(id)
+            p.rows[at].attrs.retain({ a => a.0 != name })
+            p.rows[at].attrs.push((name.clone(), value.clone()))
+        }
+        .Unset { id, name } => { let at = p.at(id); p.rows[at].attrs.retain({ a => a.0 != name }) }
+    }
+}
+
+priv fn Paper.at(p: Paper, id: u64) -> u64 { p.rows.find_index({ row => row.id == id }) ?? 999_999 }
+
+priv fn Paper.put(mut p: Paper, row: Row, before: u64) {
+    if before == 0 { p.rows.push(row.clone()); return }
+    assert p.rows[p.at(before)].parent == row.parent
+    p.rows.insert(p.at(before), row.clone()) ?? ()
+}
+
+priv fn Paper.markup(p: Paper, parent: u64) -> str {
+    let out = ""
+    for row in p.rows {
+        if row.parent != parent { continue }
+        if row.tag.is_empty() { out.push(row.words); continue }
+        let attrs: Vec<str> = [" ${a.0}=${a.1}" for a in row.attrs]
+        attrs.sort()
+        out.push("<${row.tag}${std.text.join(attrs, "")}>${row.words}${p.markup(row.id)}</>")
+    }
+    out
+}
+
+priv fn item(key: str, label: str) -> Node { el("li", "").keyed(key).text(label) }
+
+test "the steps turn each page into the next one" {
+    let pages: Vec<Vec<Node>> = [
+        [el("ul", "list").with_all([item("a", "A"), item("b", "B"), item("c", "C")])]
+        [el("ul", "list").with_all([item("c", "C"), item("a", "A2"), item("d", "D"), item("b", "B")])]
+        [el("ul", "").flag("hidden", true).with_all([item("d", "D")]), el("p", "").text("one").with(el("b", "").text("two"))]
+        [el("p", "").with(el("b", "").text("two")).text("three")]
+        []
+        [svg("<svg>1</svg>"), el("input", "").attr("value", "x")]
+        [svg("<svg>2</svg>"), el("input", "").attr("value", "y").on("input", "typed")]
+    ]
+    let shown = Shown {}
+    let paper = Paper {}
+    let markup: Vec<str> = []
+    for page in pages {
+        for step in shown.show(page.clone()) { paper.take(step) }
+        markup.push(paper.markup(ROOT))
+    }
+    assert markup[0] == "<ul class=list><li>A</><li>B</><li>C</></>"
+    assert markup[1] == "<ul class=list><li>C</><li>A2</><li>D</><li>B</></>"
+    assert markup[2] == "<ul hidden=><li>D</></><p>one<b>two</></>"
+    assert markup[3] == "<p><b>two</>three</>"
+    assert markup[4] == ""
+    assert markup[5] == "<svg><svg>1</svg></><input value=x></>"
+    assert markup[6] == "<svg><svg>2</svg></><input on:input=typed value=y></>"
+}
+
+test "what stays is not touched" {
+    let shown = Shown {}
+    let page: Vec<Node> = [el("ul", "").with_all([item("a", "A"), item("b", "B")])]
+    let _ = shown.show(page.clone())
+    assert shown.show(page.clone()).is_empty()
+    let steps = shown.show([el("ul", "").with_all([item("b", "B"), item("a", "A")])])
+    assert steps.len() == 1 && steps[0] is .Move { .. }
+}
+
+/// A list whose items are parts, each with how often it was built in `built`.
+priv fn list(mut parts: Parts, items: Vec<(str, str)>, mut built: u64) -> Vec<Node> {
+    let ul = el("ul", "")
+    for (key, label) in items {
+        ul.kids.push(parts.part(key, label.clone()) {
+            built += 1
+            el("li", "").text(label)
+        })
+    }
+    [ul]
+}
+
+test "a part is built only when its stamp changes, and keeps its element" {
+    let shown = Shown {}
+    let paper = Paper {}
+    let markup: Vec<str> = []
+    let built: Vec<u64> = []
+    let steps: Vec<u64> = []
+    let pages: Vec<Vec<(str, str)>> = [
+        [("a", "A"), ("b", "B"), ("c", "C")]
+        [("a", "A"), ("b", "B"), ("c", "C")]
+        [("a", "A"), ("b", "B2"), ("c", "C")]
+        [("c", "C"), ("a", "A"), ("b", "B2")]
+        [("n", "N"), ("c", "C"), ("b", "B2")]
+        [("n", "N"), ("c", "C"), ("a", "A"), ("b", "B2")]
+    ]
+    for page in pages {
+        let count: u64 = 0
+        let next = list(mut shown.parts, page, mut count)
+        let made = shown.show(next)
+        for step in made { paper.take(step) }
+        markup.push(paper.markup(ROOT))
+        built.push(count)
+        steps.push(made.len())
+    }
+    assert markup[1] == "<ul><li>A</><li>B</><li>C</></>"
+    assert markup[2] == "<ul><li>A</><li>B2</><li>C</></>"
+    assert markup[3] == "<ul><li>C</><li>A</><li>B2</></>"
+    assert markup[4] == "<ul><li>N</><li>C</><li>B2</></>"
+    assert markup[5] == "<ul><li>N</><li>C</><li>A</><li>B2</></>"
+    // One that was away is built again.
+    assert built == [3, 0, 1, 0, 1, 1]
+    // `li` with its text are two steps when it is new; else its words, a move or a drop is one.
+    assert steps == [7, 0, 1, 1, 3, 2]
+}
+
+test "a part stays when its place is taken by another element" {
+    let shown = Shown {}
+    let paper = Paper {}
+    let count: u64 = 0
+    let first = list(mut shown.parts, [("a", "A")], mut count)
+    for step in shown.show(first) { paper.take(step) }
+    let second: Vec<Node> = [el("p", "").text("above")]
+    for node in list(mut shown.parts, [("a", "A")], mut count) { second.push(node.clone()) }
+    for step in shown.show(second) { paper.take(step) }
+    assert paper.markup(ROOT) == "<p>above</><ul><li>A</></>"
+    assert count == 1
+}

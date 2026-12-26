@@ -32,6 +32,60 @@ pub fn pad_start(s: str, width: u64) -> str {
     if n >= width { s.clone() } else { "${" ".repeat(width - n)}$s" }
 }
 
+/// Where `s.slice(units)` starts, in bytes; `s.len()` past the end, and the start of a pair that
+/// `units` would split.
+pub fn byte_at(s: str, units: u64) -> u64 {
+    let at: u64 = 0
+    let seen: u64 = 0
+    for c in s.chars() {
+        seen += if c > 65535 { 2 } else { 1 }
+        if seen > units { break }
+        at += width(c)
+    }
+    at
+}
+
+/// Bytes of one character.
+priv fn width(c: u32) -> u64 { if c < 128 { 1 } else if c < 2048 { 2 } else if c < 65536 { 3 } else { 4 } }
+
+/// What `\\s` matches and `trim` removes.
+pub fn is_space(c: u32) -> bool { c == 65279 || (c != 133 && std.text.is_whitespace(std.text.Char(c))) }
+
+/// `s.trim()`; `std.text.trim` stops at a no-break space.
+pub fn trim(s: str) -> str {
+    let from = s.len()
+    let to: u64 = 0
+    let at: u64 = 0
+    for c in s.chars() {
+        let next = at + width(c)
+        if !is_space(c) {
+            if to == 0 { from = at }
+            to = next
+        }
+        at = next
+    }
+    if to == 0 { "" } else { s[from..to].clone() }
+}
+
+/// Characters whose capital is several characters, each followed by that capital.
+const LONG_CAPITALS: str = " ßSS ŉʼN ǰJ̌ ΐΪ́ ΰΫ́ ևԵՒ ẖH̱ ẗT̈ ẘW̊ ẙY̊ ẚAʾ ὐΥ̓ ὒΥ̓̀ ὔΥ̓́ ὖΥ̓͂ ᾀἈΙ ᾁἉΙ ᾂἊΙ ᾃἋΙ ᾄἌΙ ᾅἍΙ ᾆἎΙ ᾇἏΙ ᾈἈΙ ᾉἉΙ ᾊἊΙ ᾋἋΙ ᾌἌΙ ᾍἍΙ ᾎἎΙ ᾏἏΙ ᾐἨΙ ᾑἩΙ ᾒἪΙ ᾓἫΙ ᾔἬΙ ᾕἭΙ ᾖἮΙ ᾗἯΙ ᾘἨΙ ᾙἩΙ ᾚἪΙ ᾛἫΙ ᾜἬΙ ᾝἭΙ ᾞἮΙ ᾟἯΙ ᾠὨΙ ᾡὩΙ ᾢὪΙ ᾣὫΙ ᾤὬΙ ᾥὭΙ ᾦὮΙ ᾧὯΙ ᾨὨΙ ᾩὩΙ ᾪὪΙ ᾫὫΙ ᾬὬΙ ᾭὭΙ ᾮὮΙ ᾯὯΙ ᾲᾺΙ ᾳΑΙ ᾴΆΙ ᾶΑ͂ ᾷΑ͂Ι ᾼΑΙ ῂῊΙ ῃΗΙ ῄΉΙ ῆΗ͂ ῇΗ͂Ι ῌΗΙ ῒΪ̀ ΐΪ́ ῖΙ͂ ῗΪ͂ ῢΫ̀ ΰΫ́ ῤΡ̓ ῦΥ͂ ῧΫ͂ ῲῺΙ ῳΩΙ ῴΏΙ ῶΩ͂ ῷΩ͂Ι ῼΩΙ ﬀFF ﬁFI ﬂFL ﬃFFI ﬄFFL ﬅST ﬆST ﬓՄՆ ﬔՄԵ ﬕՄԻ ﬖՎՆ ﬗՄԽ "
+
+/// `s.toUpperCase()`; `std.text.upper` leaves `ß` as it is.
+pub fn upper(s: str) -> str {
+    let out = ""
+    for c in s.chars() {
+        let one = std.text.from_scalar(c)
+        let at = if c < 223 { LONG_CAPITALS.len() } else { LONG_CAPITALS.find(" $one") ?? LONG_CAPITALS.len() }
+        if at < LONG_CAPITALS.len() {
+            let from = at + 1 + one.len()
+            out.push(LONG_CAPITALS[from..LONG_CAPITALS.find_from(" ", from) ?? LONG_CAPITALS.len()])
+        } else {
+            out.push(std.text.upper(one))
+        }
+    }
+    out
+}
+
 test "text is counted in UTF-16 units" {
     assert length("phân tích") == 9
     assert length("a🩸") == 3
@@ -40,4 +94,21 @@ test "text is counted in UTF-16 units" {
     assert pad_end("é", 3) == "é  "
     assert pad_start("12", 4) == "  12"
     assert pad_end("long", 2) == "long"
+}
+
+test "a place in UTF-16 units is found in bytes" {
+    assert byte_at("Đoạn", 0) == 0
+    assert byte_at("Đoạn", 1) == 2
+    assert byte_at("Đoạn", 4) == "Đoạn".len()
+    assert byte_at("a🩸b", 2) == 1
+    assert byte_at("a🩸b", 3) == 5
+    assert byte_at("ab", 9) == 2
+}
+
+test "trimming and capitals are JavaScript's" {
+    assert trim("\u{feff}\u{a0} một hai \n\u{3000}") == "một hai"
+    assert trim(" \n") == ""
+    assert trim("\u{85}a") == "\u{85}a"
+    assert upper("đoạn ß ﬃ ŉ 🩸 z") == "ĐOẠN SS FFI ʼN 🩸 Z"
+    assert upper("ᾳ\u{390}") == "ΑΙ\u{399}\u{308}\u{301}"
 }

@@ -1,0 +1,107 @@
+/// Drives one Chrome of its own. Selectors are CSS; pages answer JavaScript with JSON.
+namespace browser
+
+const PROGRAM: str = "npm/node_modules/agent-browser/bin/agent-browser-win32-x64.exe"
+const PATIENCE_NS: u64 = 10_000_000_000
+const STEP_NS: u64 = 60_000_000_000
+
+pub struct Browser {
+    program: str
+    /// Two tests with different names never share a window.
+    session: str
+}
+
+pub struct Trouble { pub message: str }
+
+@derive(std.Json)
+priv struct Said {
+    success: bool = false
+    data: std.json.Value = std.json.Value.from_u64(0)
+    error: Option<str> = .None
+}
+
+/// Opens a browser window of its own, invisible. `close` ends it, or two minutes without a command:
+/// a failed assertion never comes to `close`.
+pub fn start(session: str) -> Browser needs { std.sys.Env, std.sys.Process } fails { Trouble } {
+    let b = Browser { program: "${std.sys.Env.var("APPDATA") ?? ""}/$PROGRAM", session: session.clone() }
+    b.start()?
+    b
+}
+
+priv fn Browser.ask(b: Browser, words: Vec<str>) -> std.json.Value needs { std.sys.Process } fails { Trouble } {
+    let args: Vec<str> = ["--session", b.session.clone(), "--json"]
+    for word in words { args.push(word.clone()) }
+    let what = "agent-browser ${words[0]}"
+    let done = try {
+        std.sys.Process.run_status(std.sys.Command { program: b.program.clone(), args, cwd: "", stdout: .Capture, stderr: .Capture, timeout_ns: STEP_NS })?
+    } catch { std.sys.IoError { kind, path } => fail Trouble { message: "$what: $kind ($path)" } }
+    let said = try { std.json.decode<Said>(done.stdout)? } catch { _ => fail Trouble { message: "$what answered ${done.stdout}${done.stderr}" } }
+    if !said.success { fail Trouble { message: "$what: ${said.error ?? "failed"}" } }
+    said.data.clone()
+}
+
+/// Starts the browser. Blood ends what a program leaves behind, so this one runs free of it until `close`.
+priv fn Browser.start(b: Browser) needs { std.sys.Env, std.sys.Process } fails { Trouble } {
+    let env: Vec<str> = ["AGENT_BROWSER_IDLE_TIMEOUT_MS=120000"]
+    for (name, value) in std.sys.Env.vars() { env.push("$name=$value") }
+    let cmd = std.sys.Command { program: b.program.clone(), args: ["--session", b.session.clone(), "open", "about:blank"], cwd: "", stdout: .Null, stderr: .Null, timeout_ns: STEP_NS, env: .Some(env) }
+    try {
+        let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions { stdin: .Null, stdout: .Null, stderr: .Null, own_group: false, reset_sigpipe: false, detached: true })?
+        let _ = std.sys.IoChild.wait(move child)?
+    } catch { std.sys.IoError { kind, path } => fail Trouble { message: "agent-browser: $kind ($path); install it with: npm install -g agent-browser" } }
+}
+
+pub fn Browser.open(b: Browser, url: str) needs { std.sys.Process } fails { Trouble } { let _ = b.ask(["open", url.clone()])? }
+
+/// Opens a page of a server that may still be starting.
+pub fn Browser.until_open(b: Browser, url: str) needs { std.sys.Clock, std.sys.Process } fails { Trouble } {
+    let end = std.sys.Clock.now() + PATIENCE_NS
+    while true {
+        if (try b.open(url)) is .Ok(_) && b.text("location.href")? == url { return }
+        if std.sys.Clock.now() > end { fail Trouble { message: "$url does not open" } }
+        std.sys.Clock.sleep(std.time.Duration { ns: 100_000_000 })
+    }
+}
+
+pub fn Browser.size(b: Browser, width: u64, height: u64) needs { std.sys.Process } fails { Trouble } {
+    let _ = b.ask(["set", "viewport", "$width", "$height"])?
+}
+
+/// Takes the size and the name of a phone until `size` is called. Media queries still see a mouse:
+/// `agent-browser` 0.26.0 cannot emulate touch.
+pub fn Browser.phone(b: Browser) needs { std.sys.Process } fails { Trouble } { let _ = b.ask(["set", "device", "iPhone 14"])? }
+
+/// The value of an expression; a promise is waited for.
+pub fn Browser.eval(b: Browser, script: str) -> std.json.Value needs { std.sys.Process } fails { Trouble } {
+    let data = b.ask(["eval", "-b", std.enc.base64_str(std.bytes.of_str(script), .Standard)])?
+    if data.get_view("result") is .Some(value) { value.to_owned() } else { data }
+}
+
+pub fn Browser.holds(b: Browser, condition: str) -> bool needs { std.sys.Process } fails { Trouble } {
+    b.eval("Boolean($condition)")?.as_bool() ?? false
+}
+
+pub fn Browser.text(b: Browser, expression: str) -> str needs { std.sys.Process } fails { Trouble } {
+    b.eval("String($expression)")?.as_str() ?? ""
+}
+
+/// Waits until the condition holds.
+pub fn Browser.until(b: Browser, condition: str) needs { std.sys.Clock, std.sys.Process } fails { Trouble } {
+    let end = std.sys.Clock.now() + PATIENCE_NS
+    while !b.holds(condition)? {
+        if std.sys.Clock.now() > end { fail Trouble { message: "still not so: $condition\npage: ${b.text("document.body.innerText") ?? ""}" } }
+        std.sys.Clock.sleep(std.time.Duration { ns: 30_000_000 })
+    }
+}
+
+pub fn Browser.click(b: Browser, selector: str) needs { std.sys.Process } fails { Trouble } { let _ = b.ask(["click", selector.clone()])? }
+
+/// A key such as `Enter`, `Escape` or `Shift+Enter`.
+pub fn Browser.press(b: Browser, key: str) needs { std.sys.Process } fails { Trouble } { let _ = b.ask(["press", key.clone()])? }
+
+/// Puts text where the caret is, as an input method does.
+pub fn Browser.write(b: Browser, text: str) needs { std.sys.Process } fails { Trouble } { let _ = b.ask(["keyboard", "inserttext", text.clone()])? }
+
+pub fn Browser.close(b: Browser) needs { std.sys.Process, std.sys.Stdio } {
+    if (try b.ask(["close"])) is .Err(e) { std.sys.Stdio.eprintln(e.message) }
+}

@@ -1,0 +1,28 @@
+/// Web pages: a library with a `web/index.html` becomes `dist/pages/<name>`, its Blood compiled to
+/// `page.wasm`. The server that shows it hands out `index.html` at `/` and the rest under `/assets/`.
+namespace mc
+
+/// Applies what the page describes; every page gets it.
+const PAGE_HOST: str = "blood/lib/dom/web"
+
+priv fn is_page(root: str, p: Package) -> bool needs { std.sys.Fs } { is_there(std.path.join(root, "${p.dir}/web/index.html")) }
+
+priv fn page_dir(name: str) -> str { "dist/pages/$name" }
+
+priv fn build_page(t: Toolchain, p: Package)
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio, proc.Kernel } fails { Stop }
+{
+    let started = std.sys.Clock.now()
+    let out = std.path.join(t.root, page_dir(p.name))
+    for dir in [out.clone(), std.path.join(t.root, HALF_BUILT)] {
+        try { std.sys.Fs.make_dir_all(dir)? } catch { std.sys.IoError { kind, .. } => fail stop("cannot make $dir: $kind") }
+    }
+    let built = "$HALF_BUILT/${std.sys.Process.pid()}-${p.name}.wasm"
+    t.run(["build", p.name.clone(), "--release", "--emit", "cdylib", "--target", "wasm32-unknown-unknown", "-o", built.clone()])?
+    publish(t.root, std.path.join(t.root, built), std.path.join(out, "page.wasm"))?
+    for from in [PAGE_HOST.clone(), "${p.dir}/web"] {
+        for name in names_in(std.path.join(t.root, from)) { copy(std.path.join(t.root, "$from/$name"), std.path.join(out, name))? }
+    }
+    let size = try { std.sys.Fs.stat(std.path.join(out, "page.wasm"))?.len } catch { std.sys.IoError { .. } => 0 }
+    std.sys.Stdio.eprintln("built ${page_dir(p.name)} (${size / 1024} KB of wasm, ${(std.sys.Clock.now() - started) / 1000000000} s)")
+}

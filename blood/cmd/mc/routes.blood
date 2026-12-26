@@ -8,6 +8,8 @@ pub struct Route {
     program: str
     /// Words passed before the user's own, for a program that answers several commands.
     lead: Vec<str> = []
+    /// The web page it serves, a package too; its files are `dist/pages/<page>`.
+    page: str = ""
     /// It runs where the caller is, whichever film or folder that is.
     stays: bool = false
 }
