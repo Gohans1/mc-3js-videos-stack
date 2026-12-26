@@ -125,12 +125,11 @@ priv fn images_like(base: str, pattern: str) -> Vec<str> needs { std.sys.Fs } {
 }
 
 /// The folders a typed name is looked up in: the one `bun run` was typed in, then the film.
-priv fn typed_from(name: str) -> Vec<str> needs { std.sys.Env, std.sys.Fs } fails { std.sys.IoError } {
-    let here = std.sys.Fs.resolve(".")?
+priv fn typed_from(name: str, here: str) -> Vec<str> needs { std.sys.Env } {
     let first = std.sys.Env.var("INIT_CWD") ?? ""
     if first.is_empty() { first = std.sys.Env.var("npm_config_local_prefix") ?? "" }
-    if first.is_empty() || js.path.relative(here, first).is_empty() || !is_inside(first, here) || std.path.is_abs_in(std.path.host_flavor(), name) { return [here] }
-    [first, here]
+    if first.is_empty() || js.path.relative(here, first).is_empty() || !is_inside(first, here) || std.path.is_abs_in(std.path.host_flavor(), name) { return [here.clone()] }
+    [first, here.clone()]
 }
 
 priv fn is_inside(path: str, folder: str) -> bool {
@@ -139,10 +138,10 @@ priv fn is_inside(path: str, folder: str) -> bool {
 }
 
 /// The files behind typed names and patterns, in the order typed.
-priv fn images_of(typed: Vec<str>) -> Vec<str> needs { std.sys.Env, std.sys.Fs } fails { args.Halt, std.sys.IoError } {
+priv fn images_of(typed: Vec<str>, here: str) -> Vec<str> needs { std.sys.Env, std.sys.Fs } fails { args.Halt } {
     let out: Vec<str> = []
     for name in typed {
-        let from = typed_from(name)?
+        let from = typed_from(name, here)
         let tried = [js.path.resolve(base, name) for base in from]
         if has_wildcard(name) {
             let found: Vec<str> = []

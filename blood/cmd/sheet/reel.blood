@@ -1,13 +1,15 @@
 /// A video with the second of each of its pictures.
 namespace sheet
 
-priv struct Reel { video: str, b: pictures.Bounds, times: Vec<f64> }
+/// `video` is the name in messages and `file` where it lies.
+priv struct Reel { video: str, file: str, b: pictures.Bounds, times: Vec<f64> }
 
 /// Fails with the video's trouble; the caller says what it was needed for.
-priv fn reel(video: str) -> Reel needs { std.sys.Clock, std.sys.Process } fails { pictures.Trouble } {
-    let b = pictures.bounds(video)?
-    let times = pictures.shown(video, b.origin)?.times
-    Reel { video: video.clone(), b, times }
+priv fn reel(video: str, here: str) -> Reel needs { std.sys.Clock, std.sys.Process } fails { pictures.Trouble } {
+    let file = js.path.resolve(here, video)
+    let b = pictures.bounds(file)?
+    let times = pictures.shown(file, b.origin)?.times
+    Reel { video: video.clone(), file, b, times }
 }
 
 /// The last moment that is still in the picture.
@@ -24,7 +26,7 @@ priv fn Reel.extract(r: Reel, picks: Vec<u64>, to: Vec<str>, exact: bool) needs 
     let shapes = r.shapes(picks)?
     for i in 0..picks.len() {
         let at = r.times[picks[i]]
-        let _ = pictures.extract(r.video, to[i], at, pictures.How { origin: r.b.origin, aspect: shapes.at(at), exact: if exact { .Some(picks[i]) } else { .None } })?
+        let _ = pictures.extract(r.file, to[i], at, pictures.How { origin: r.b.origin, aspect: shapes.at(at), exact: if exact { .Some(picks[i]) } else { .None } })?
     }
 }
 
@@ -32,5 +34,5 @@ priv fn Reel.extract(r: Reel, picks: Vec<u64>, to: Vec<str>, exact: bool) needs 
 priv fn Reel.shapes(r: Reel, picks: Vec<u64>) -> pictures.Aspects needs { std.sys.Clock, std.sys.Process } fails { pictures.Trouble } {
     let last: f64 = 0.0
     for p in picks { last = std.num.max(last, r.times[p]) }
-    pictures.aspects(r.video, r.b.origin, last)?
+    pictures.aspects(r.file, r.b.origin, last)?
 }

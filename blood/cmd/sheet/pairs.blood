@@ -14,12 +14,12 @@ priv fn film_tall(here: str) -> f64 needs { std.sys.Fs } { if js.json.str(settin
 priv fn write_ref(typed: Vec<str>, reference: str, out: str, per_sheet: Option<u64>, exact: bool, here: str)
     needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, std.sys.IoError }
 {
-    if !is_file(reference) { fail stop("no $reference: --ref takes a reference video, as references/ref.mp4") }
-    let stills = if typed.is_empty() { stills_in("$here/renders", "still_") } else { images_of(typed)? }
+    if !is_file(js.path.resolve(here, reference)) { fail stop("no $reference: --ref takes a reference video, as references/ref.mp4") }
+    let stills = if typed.is_empty() { stills_in("$here/renders", "still_") } else { images_of(typed, here)? }
     if stills.is_empty() { fail stop("no renders/still_*.jpg to pair with --ref: bun run render stills --at 1,4,8 first, or pass explicit image paths") }
     let seconds: Vec<f64> = []
     for s in stills { seconds.push(second_in(stem(s)) ?? fail stop("$s has no _<sec>s timestamp in its filename; --ref pairs timestamped stills like still_4s.jpg")) }
-    let r = reel(reference) catch { t => fail stop("$reference is no video ffprobe can read: ${t.why}") }
+    let r = reel(reference, here) catch { t => fail stop("$reference is no video ffprobe can read: ${t.why}") }
     let tmp = files.fresh_folder(std.sys.temp_dir(), "sheet-ref-")?
     defer { std.sys.Fs.remove_tree(tmp) ?? () }
     let frames = ["$tmp/ref_$i.jpg" for i in 0..stills.len()]
@@ -97,10 +97,11 @@ priv fn sorted(now: str, before: str, tall: f64, crop: Option<Crop>) -> Sorted n
 priv fn write_blind(folder: str, per_sheet: Option<u64>, crop: Option<Crop>, here: str)
     needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, std.sys.IoError }
 {
-    if !is_folder(folder) { fail stop("no folder $folder: copy renders/still_*.jpg into an empty one before the edit") }
+    let before = js.path.resolve(here, folder)
+    if !is_folder(before) { fail stop("no folder $folder: copy renders/still_*.jpg into an empty one before the edit") }
     let tall = film_tall(here)
     let now = "$here/renders"
-    let s = sorted(now, folder, tall, crop)?
+    let s = sorted(now, before, tall, crop)?
     let lists = [
         ("same as before", s.same), ("not in $folder", s.lone), ("not rendered again", s.gone)
         ("not two whole frames of one size (render without --crop at one --res; for a region, sheet blind --crop)", s.unfair)
@@ -117,7 +118,7 @@ priv fn write_blind(folder: str, per_sheet: Option<u64>, crop: Option<Crop>, her
     for i in 0..s.differ.len() {
         let name = s.differ[i]
         let one = Side { path: "$now/still_$name.jpg", cut: .Strip { tall }, crop: crop.clone(), name: "$now/still_$name.jpg" }
-        let other = Side { path: "$folder/still_$name.jpg", name: "$folder/still_$name.jpg", ..one }
+        let other = Side { path: "$before/still_$name.jpg", name: "$folder/still_$name.jpg", ..one }
         let is_first = lots[i] % 2 == 0
         let (left, right) = if is_first { (one, other) } else { (other, one) }
         tiles.push(.Two { pair: Pair { left, right, panel: BLIND_PANEL, tags: ("$name A", "$name B") } })

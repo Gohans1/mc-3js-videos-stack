@@ -123,7 +123,7 @@ priv fn read_ask(argv: Vec<str>) -> Ask needs { std.sys.Fs, std.sys.Process } fa
 priv fn is_images(a: Ask) -> bool { a.words.any { w => is_image(w) } }
 
 /// Which options go together. `mode` is what the words ask for.
-priv fn check_video(a: Ask, mode: Mode) needs { std.sys.Fs } fails { args.Halt } {
+priv fn check_video(a: Ask, mode: Mode, here: str) needs { std.sys.Fs } fails { args.Halt } {
     let is_review = mode is .Overview(_) || mode is .Frames(_)
     let is_frames = mode is .Frames(_)
     let has_video = !(mode is .Stills || mode is .Pairs)
@@ -135,9 +135,9 @@ priv fn check_video(a: Ask, mode: Mode) needs { std.sys.Fs } fails { args.Halt }
     if a.per_sheet.is_some() && (a.compare is .None || is_review) { fail stop("--per-sheet is only for image lists or --compare: bun run sheet 'renders/frame_*.jpg' --per-sheet 6") }
     if a.vs is .Some(file) {
         if !is_review { fail stop("--vs goes with frames or overview: bun run sheet renders/draft_video.mp4 frames 37-38/12 --vs references/ref.mp4") }
-        if !is_file(file) { fail stop("no $file: --vs takes the reference video in the film, as references/ref.mp4") }
+        if !is_file(js.path.resolve(here, file)) { fail stop("no $file: --vs takes the reference video in the film, as references/ref.mp4") }
     }
-    if a.compare is .Some(file) { if !is_file(file) { fail stop("no $file: --compare takes a video file, as references/ref.mp4") } }
+    if a.compare is .Some(file) { if !is_file(js.path.resolve(here, file)) { fail stop("no $file: --compare takes a video file, as references/ref.mp4") } }
     let has_two = a.vs.is_some() || a.compare.is_some()
     if a.grid.is_some() && (!is_frames || has_two) { fail stop("--grid goes with frames, one video at a time (no --vs): bun run sheet references/ref.mp4 frames 7.2 --grid 50 ...") }
     if a.crop.is_some() {
@@ -146,13 +146,13 @@ priv fn check_video(a: Ask, mode: Mode) needs { std.sys.Fs } fails { args.Halt }
     }
 }
 
-priv fn mode_of(words: Vec<str>) -> Mode needs { std.sys.Fs } fails { args.Halt } {
+priv fn mode_of(words: Vec<str>, here: str) -> Mode needs { std.sys.Fs } fails { args.Halt } {
     if words.is_empty() { return .Stills }
     let video = words[0]
     if words.len() == 1 {
         if video == "vs" { return .Pairs }
         let is_times = [video.byte(i) for i in 0..video.len()].all { b => std.text.is_ascii_digit(b) || b == '.' || b == ',' || b == ':' }
-        if !is_times && !(std.sys.Fs.exists(video) ?? false) { fail stop("no $video: bun run sheet <video> 10,20.5,30, a video from renders/ (bun run render clip makes one)") }
+        if !is_times && !(std.sys.Fs.exists(js.path.resolve(here, video)) ?? false) { fail stop("no $video: bun run sheet <video> 10,20.5,30, a video from renders/ (bun run render clip makes one)") }
         fail stop("the video needs its seconds too: $USE")
     }
     let many = "one video at a time, got ${words.len()} words"
@@ -184,13 +184,14 @@ priv fn videos_in(folder: str, inside: str, mut into: Vec<str>) needs { std.sys.
 
 priv fn source_of(a: Ask, here: str) -> Source needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt, std.sys.IoError } {
     let typed = a.words[0]
-    if is_folder(typed) { fail stop("$typed is a folder, not a video: give it a render's mp4, as renders/draft_video.mp4") }
+    let path = js.path.resolve(here, typed)
+    if is_folder(path) { fail stop("$typed is a folder, not a video: give it a render's mp4, as renders/draft_video.mp4") }
     let all: Vec<str> = []
     videos_in("$here/renders", "renders", mut all)
     all.sort()
     all.truncate(8)
     let videos = if all.is_empty() { "none yet" } else { std.text.join(all, ", ") }
-    if !is_file(typed) { fail stop("no $typed (the videos here: $videos); a new one: bun run render clip") }
+    if !is_file(path) { fail stop("no $typed (the videos here: $videos); a new one: bun run render clip") }
     let r = studio.render_context(here, typed)
     let native = if r.is_render() { r.start() } else { 0.0 }
     let start = native
@@ -203,7 +204,7 @@ priv fn source_of(a: Ask, here: str) -> Source needs { std.sys.Clock, std.sys.En
     let is_manual = (start - native).abs() > 0.000001
     if !is_manual { start = native }
     let clock: Clock = if is_manual { .Manual } else if r.is_render() { .Film } else { .File }
-    let ours = reel(js.path.resolve(here, typed)) catch { _ => fail stop("$typed is no video ffprobe can read (the videos here: $videos)") }
+    let ours = reel(path, here) catch { _ => fail stop("$typed is no video ffprobe can read (the videos here: $videos)") }
     let end = start + ours.b.stop
     let span = Span { from: py.round(start + ours.b.first, 9), to: std.num.max(end, py.round(end, 9)), clock }
     Source { ours, render: r, start, clock, span, videos }
@@ -292,7 +293,7 @@ priv fn show_video(a: Ask, s: Source, mode: Mode, here: str)
     let p = match mode { .Shots => pick_shots(s, typed)?, .Cut(number) => pick_cut(s, typed, number, here)?, .Seconds(list) => pick_seconds(s, typed, list)?, _ => return }
     let seconds = rising([py.round(std.num.min(t, before(s.span.to)), 9) for t in p.seconds])
     if a.compare is .Some(file) {
-        let other = reel(file) catch { t => fail stop("$file is no video ffprobe can read: ${t.why}") }
+        let other = reel(file, here) catch { t => fail stop("$file is no video ffprobe can read: ${t.why}") }
         write_compare(s.ours, s.start, other, seconds, a.crop, out ?? js.path.resolve(here, "renders/sheet_compare_${stem(typed)}.jpg"), a.per_sheet, a.is_exact, here)?
         return
     }
@@ -380,10 +381,10 @@ priv fn review_video(a: Ask, s: Source, mode: Mode, here: str)
     }
 }
 
-priv fn answer(argv: Vec<str>)
+/// `here` is the folder the command runs in.
+priv fn answer(argv: Vec<str>, here: str)
     needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, std.sys.IoError }
 {
-    let here = std.sys.Fs.resolve(".")?
     if argv.len() > 0 && argv[0] == "blind" && !argv.contains("--help") && !argv.contains("-h") { forget_blind(here) }
     let a = read_ask(argv)?
     if a.words.len() > 0 && a.words[0] == "blind" {
@@ -405,7 +406,7 @@ priv fn answer(argv: Vec<str>)
         if a.compare.is_some() || a.vs.is_some() { fail stop("--compare and --vs go with a video: bun run sheet renders/draft_video.mp4 1,4,8 --compare references/ref.mp4") }
         if a.is_pairs { fail stop("--pairs goes with bun run sheet vs: bun run sheet vs --pairs") }
         if a.grid.is_some() { fail stop("--grid is only for video frames: bun run sheet <video> frames <times> --grid 50") }
-        let paths = if is_list { images_of(a.words)? } else { stills_in("$here/renders", "still_") }
+        let paths = if is_list { images_of(a.words, here)? } else { stills_in("$here/renders", "still_") }
         if paths.is_empty() { fail stop("no renders/still_*.jpg to lay out: bun run render stills --at 1,4,8 first, or pass explicit image paths") }
         let page = Page {
             tiles: [Tile.Whole { path: p.clone(), crop: a.crop.clone() } for p in paths], captions: captions(paths), names: paths
@@ -414,8 +415,8 @@ priv fn answer(argv: Vec<str>)
         page.write(here)?
         return
     }
-    let mode = mode_of(a.words)?
-    check_video(a, mode)?
+    let mode = mode_of(a.words, here)?
+    check_video(a, mode, here)?
     if mode is .Stills || mode is .Pairs {
         let is_vs = mode is .Pairs
         let _ = studio.tell(here, if is_vs { "Looking at the rendered ref-vs-ours stills" } else { "Looking at the rendered stills" })
@@ -428,7 +429,7 @@ priv fn answer(argv: Vec<str>)
 }
 
 pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } {
-    try { answer(std.os.args())?; 0 } catch {
+    try { answer(std.os.args(), std.sys.Fs.resolve(".")?)?; 0 } catch {
         args.Halt { code, out, err } => args.halted(code, out, err),
         std.sys.IoError { kind, path } => args.io_failed(kind, path),
     }

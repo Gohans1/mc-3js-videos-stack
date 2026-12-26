@@ -205,7 +205,7 @@ priv fn pair_up(ours: str, reference: Option<str>, to: str) needs { std.sys.Cloc
 priv struct Reference { reel: Reel, picks: Vec<Option<u64>>, shapes: Option<pictures.Aspects> }
 
 priv fn reference_of(file: str, times: Vec<f64>) -> Reference needs { std.sys.Clock, std.sys.Process } fails { pictures.Trouble } {
-    let r = reel(file)?
+    let r = reel(file, "")?
     let picks: Vec<Option<u64>> = []
     let used: Vec<u64> = []
     for t in times {
@@ -237,7 +237,7 @@ priv fn Index.fill(mut x: Index) needs { std.sys.Clock, std.sys.Fs, std.sys.Proc
         let aspect = shapes.at(at)
         let exact = if x.job.is_exact { Option.Some(picks[i]) } else { Option<u64>.None }
         // The first tile gives the others their size.
-        let decoded = pictures.extract(ours.video, x.entries[i].file, at, pictures.How { origin: ours.b.origin, compact: x.job.is_overview, canvas: cell, aspect, exact })?
+        let decoded = pictures.extract(ours.file, x.entries[i].file, at, pictures.How { origin: ours.b.origin, compact: x.job.is_overview, canvas: cell, aspect, exact })?
         if x.job.is_overview && cell is .None { cell = .Some(pictures.image_size(x.entries[i].file)?) }
         if x.job.grid is .Some(g) { g.rule(x.entries[i].file)? }
         x.entries[i].aspect = aspect
@@ -265,7 +265,7 @@ priv fn Index.compare(x: Index, i: u64, r: Reference) -> Option<Beside> needs { 
     if r.picks[i] is .Some(n) {
         let at = r.reel.times[n]
         let aspect = if r.shapes is .Some(all) { all.at(at) } else { .None }
-        let second = pictures.extract(r.reel.video, file, at, pictures.How { origin: r.reel.b.origin, aspect, exact: if x.job.is_exact { .Some(n) } else { .None } })?
+        let second = pictures.extract(r.reel.file, file, at, pictures.How { origin: r.reel.b.origin, aspect, exact: if x.job.is_exact { .Some(n) } else { .None } })?
         out = .Some(Beside { frame: if x.job.is_overview { .None } else { .Some(file.clone()) }, pick: n, second })
     }
     pair_up(e.file, if out.is_some() { .Some(file.clone()) } else { .None }, e.beside_file)?
