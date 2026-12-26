@@ -103,24 +103,35 @@ priv fn looks(name: str) -> Vec<str> {
     if low.contains("cloud") { ["cloud"] } else { [] }
 }
 
+/// A flipbook Unity gives away: its effect, and its row in `stock/files.json`.
+priv struct UnityZip { name: str, to: str, data: std.json.Value }
+
+priv fn unity_zips(d: Desk) -> Vec<UnityZip> needs { std.sys.Fs } fails { args.Halt } {
+    let out: Vec<UnityZip> = []
+    for zip in js.json.list(read_json(js.path.join(d.v.root, "scripts/real-asset/stock/files.json"))?) {
+        let to = js.json.str(zip, "to") ?? ""
+        if !to.starts_with("unity-vfx/") || !to.ends_with("-flipbooks.zip") { continue }
+        out.push(UnityZip { name: to["unity-vfx/".len()..to.len() - "-flipbooks.zip".len()].clone(), to, data: zip.clone() })
+    }
+    out
+}
+
 /// The Unity flipbooks whose zip is on the shelf.
 priv fn flipbooks(d: Desk) -> Vec<Shelved> needs { std.sys.Fs } fails { args.Halt } {
     let out: Vec<Shelved> = []
-    for zip in js.json.list(read_json(js.path.join(d.v.root, "scripts/real-asset/stock/files.json"))?) {
-        let to = js.json.str(zip, "to") ?? ""
-        if !to.starts_with("unity-vfx/") || !to.ends_with("-flipbooks.zip") || !is_there(js.path.join(d.shelf, to)) { continue }
-        let name = to["unity-vfx/".len()..to.len() - "-flipbooks.zip".len()].clone()
+    for zip in unity_zips(d)? {
+        if !is_there(js.path.join(d.shelf, zip.to)) { continue }
         let o = std.json.object()
-        o.push("id", .Str("unity:$name"))
-        o.push("name", .Str("$name flipbook"))
+        o.push("id", .Str("unity:${zip.name}"))
+        o.push("name", .Str("${zip.name} flipbook"))
         o.push("type", .Str("texture"))
         o.push("categories", texts(["vfx flipbook"]))
-        o.push("tags", texts(looks(name)))
-        o.push("license", js.json.get(zip, "license"))
+        o.push("tags", texts(looks(zip.name)))
+        o.push("license", js.json.get(zip.data, "license"))
         o.push("author", .Str("Unity Labs"))
-        o.push("url", js.json.get(zip, "url"))
-        o.push("files", texts([to.clone()]))
-        o.push("MB", number_value(megabytes((js.json.number(zip, "size") ?? 0.0).to_u64())))
+        o.push("url", js.json.get(zip.data, "url"))
+        o.push("files", texts([zip.to.clone()]))
+        o.push("MB", number_value(megabytes((js.json.number(zip.data, "size") ?? 0.0).to_u64())))
         out.push(shelved(o.finish()))
     }
     out

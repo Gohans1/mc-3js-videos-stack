@@ -14,5 +14,6 @@ Package {
         Dep { name: "repo", source: .Path { path: "../../lib/repo" } },
         Dep { name: "sources", source: .Path { path: "../../lib/sources" } },
         Dep { name: "vault", source: .Path { path: "../../lib/vault" } },
+        Dep { name: "web", source: .Path { path: "../../lib/web" } },
     ]
 }

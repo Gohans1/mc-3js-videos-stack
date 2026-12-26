@@ -1,0 +1,248 @@
+/// `search`: what the sites have. Clips of Mixamo and contact sheets are looked up by the script.
+namespace real_asset
+
+/// Where to look, and for what.
+priv struct Scope { source: str, kind: str }
+
+priv fn scope(source: Option<str>, kind: Option<str>) -> Scope fails { args.Halt } {
+    let from = source ?? ""
+    if source.is_some() && !["polyhaven", "ambientcg", "sketchfab", "fab", "mixamo", "unity", "all"].contains(from) {
+        fail wrong("--source takes polyhaven, ambientcg, sketchfab, fab, mixamo, unity, all, got $from")
+    }
+    let what = kind ?? (if from == "ambientcg" || from == "unity" { "texture" } else if from == "mixamo" { "motion" } else { "model" })
+    if what == "motion" {
+        if from != "mixamo" {
+            fail wrong("--type takes model, hdri or texture, got motion: motion clips are searched with --source mixamo, and the ones on the shelf with bun run real-asset shelf <words> --type motion")
+        }
+    } else if !["model", "hdri", "texture"].contains(what) { fail wrong("--type takes model, hdri or texture, got $what") }
+    if source.is_none() { from = if what == "hdri" { "polyhaven" } else { "all" } }
+    if from == "sketchfab" && what != "model" { fail wrong("sketchfab is searched for models only: drop --type, or use --source polyhaven (HDRIs, textures), ambientcg or fab (textures)") }
+    if from == "fab" && what == "hdri" { fail wrong("fab has no HDRIs here: use --source polyhaven") }
+    if from == "ambientcg" && what != "texture" { fail wrong("ambientCG is searched for textures only here: add --type texture") }
+    if from == "mixamo" && what != "motion" { fail wrong("Mixamo has motion clips only: drop --type or pass --type motion") }
+    if from == "unity" && what != "texture" { fail wrong("Unity Labs flipbooks are textures only: drop --type") }
+    Scope { source: from, kind: what }
+}
+
+/// A row as it is printed, built one member at a time; what a site does not say is left out.
+priv struct RowOf { data: std.json.Value }
+
+priv fn row_of(id: str) -> RowOf { RowOf { data: js.json.set(.Null, "id", .Str(id.clone())) } }
+
+priv fn RowOf.text(mut r: RowOf, key: str, value: Option<str>) { if value is .Some(text) { r.data = js.json.set(r.data, key, .Str(text)) } }
+
+/// The member `from` of a site's answer.
+priv fn RowOf.take(mut r: RowOf, key: str, entry: std.json.Value, from: str) { if (try entry.get(from)) is .Ok(value) { r.data = js.json.set(r.data, key, value.clone()) } }
+
+/// Poly Haven's picture at the size of a contact sheet.
+priv fn haven_picture(url: str) -> str {
+    let at = url.find("?") ?? url.len()
+    let parts: Vec<str> = []
+    let sizes: [(str, str); 3] = [("width", "512"), ("height", "512"), ("format", "jpg")]
+    let done: Vec<str> = []
+    if at < url.len() {
+        for pair in url[at + 1..].split("&") {
+            let key = pair.split("=")[0].clone()
+            let set: Option<str> = .None
+            for (name, value) in sizes { if name == key { set = .Some(value.clone()) } }
+            let .Some(value) = set else { parts.push(if pair.contains("=") { pair.clone() } else { "$pair=" }); continue }
+            if !done.contains(key) { parts.push("$key=$value"); done.push(key) }
+        }
+    }
+    for (name, value) in sizes { if !done.contains(name) { parts.push("$name=$value") } }
+    "${url[..at]}?${std.text.join(parts, "&")}"
+}
+
+priv fn search_haven(d: Desk, query: str, kind: str, n: u64) -> Vec<std.json.Value> needs { web.Net, std.sys.Clock, std.sys.Env } fails { args.Halt } {
+    let all = js.json.entries(ask_site("${haven(d)}/assets?t=${kind}s", [], "")?)
+    let terms = words_of(query)
+    // Place in the list, score, downloads.
+    let found: Vec<(u64, u64, f64)> = []
+    for i in 0..all.len() {
+        let name = words_of(js.json.str(all[i].1, "name") ?? "")
+        let words = words_of(all[i].0)
+        for word in name { words.push(word.clone()) }
+        for key in ["tags", "categories"] { for text in js.json.strs(js.json.get(all[i].1, key)) { for word in words_of(text) { words.push(word.clone()) } } }
+        let score = Words { all: words, name }.score(terms)
+        if score > 0 { found.push((i, score, js.json.number(all[i].1, "download_count") ?? 0.0)) }
+    }
+    found.sort_by { (a: (u64, u64, f64), b: (u64, u64, f64)) -> std.Ordering => if a.1 != b.1 { b.1.cmp(a.1) } else { falling(a.2, b.2) } }
+    let out: Vec<std.json.Value> = []
+    for k in 0..std.num.min(n, found.len()) {
+        let (id, a) = all[found[k].0].clone()
+        let r = row_of("polyhaven:$id")
+        r.take("name", a, "name")
+        r.text("type", .Some(kind.clone()))
+        r.text("license", .Some("CC0"))
+        r.text("author", .Some(authors(a)))
+        r.text("size", metres(js.json.get(a, "dimensions")))
+        r.take("polycount", a, "polycount")
+        r.take("downloads", a, "download_count")
+        let shown = js.json.str(a, "thumbnail_url") ?? ""
+        if !shown.is_empty() { r.text("thumb", .Some(haven_picture(shown))) }
+        out.push(r.data)
+    }
+    out
+}
+
+priv fn search_acg(query: str, n: u64) -> Vec<std.json.Value> needs { web.Net, std.sys.Clock } fails { args.Halt } {
+    let out: Vec<std.json.Value> = []
+    for a in acg_sets("type=material,decal,atlas&q=${encoded(query)}&sort=popular&limit=$n")? {
+        let r = row_of("ambientcg:${js.json.str(a, "id") ?? ""}")
+        r.take("name", a, "title")
+        r.text("type", .Some("texture"))
+        r.text("license", .Some("CC0"))
+        r.text("author", .Some("ambientCG"))
+        r.text("size", acg_tile(a))
+        r.text("kind", .Some(acg_kind(a)))
+        r.take("downloads", js.json.get(a, "downloadStatistics"), "total")
+        r.take("thumb", js.json.get(a, "thumbnails"), "512-JPG-242424")
+        out.push(r.data)
+    }
+    out
+}
+
+/// What one of several questions brought, or why it failed.
+priv struct Page { found: std.json.Value, why: str = "" }
+
+priv fn page(got: std.Result<std.json.Value, args.Halt>) -> Page { match got { .Ok(found) => Page { found }, .Err(h) => Page { found: .Null, why: h.err.trim() } } }
+
+/// One page for each licence that lets a film use the model, asked together. A page that fails is
+/// said and left out, unless all fail.
+priv fn search_sketchfab(d: Desk, query: str, n: u64, share_alike: bool) -> Vec<std.json.Value>
+    needs { web.Net, std.sys.Clock, std.sys.Env, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt } {
+    let licenses: Vec<str> = if share_alike { ["cc0", "by", "by-sa"] } else { ["cc0", "by"] }
+    let pages = std.tasks.for_n_bounded<Page>(licenses.len(), licenses.len()) { i =>
+        page(try sketchfab(d, "/search?type=models&downloadable=true&count=$n&license=${licenses[i]}&q=${encoded(query)}"))
+    }
+    let results: Vec<Vec<std.json.Value>> = []
+    for i in 0..pages.len() {
+        if pages[i].why.is_empty() { results.push(js.json.list(js.json.get(pages[i].found, "results"))) } else { std.sys.Stdio.eprintln("Sketchfab ${licenses[i]} search skipped: ${pages[i].why}") }
+    }
+    if results.is_empty() { fail broken(pages[0].why) }
+    let out: Vec<std.json.Value> = []
+    for i in 0..n {
+        for list in results {
+            if i >= list.len() || out.len() == n { continue }
+            let m = list[i].clone()
+            let r = row_of("sketchfab:${js.json.str(m, "uid") ?? ""}")
+            r.take("name", m, "name")
+            r.text("type", .Some("model"))
+            r.take("license", js.json.get(m, "license"), "label")
+            r.take("author", js.json.get(m, "user"), "displayName")
+            r.take("faces", m, "faceCount")
+            let size = js.json.number(js.json.get(js.json.get(m, "archives"), "glb"), "size") ?? 0.0
+            if size != 0.0 { r.data = js.json.set(r.data, "glbMB", number_value(megabytes(size.to_u64()))) }
+            r.take("likes", m, "likeCount")
+            r.text("thumb", picture(js.json.get(js.json.get(m, "thumbnails"), "images")))
+            out.push(r.data)
+        }
+    }
+    out
+}
+
+/// The Megascans among `results` that come as glTF and are what is looked for.
+priv fn fab_rows(results: std.json.Value, kind: str, n: u64) -> Vec<std.json.Value> {
+    let out: Vec<std.json.Value> = []
+    for x in js.json.list(results) {
+        let gltf = js.json.list(js.json.get(x, "assetFormats")).any { f => js.json.str(js.json.get(f, "assetFormatType"), "code") == Option.Some("gltf") }
+        if out.len() == n || !gltf || !is_megascan(x) || is_surface(x) != (kind == "texture") { continue }
+        let r = row_of("fab:${js.json.str(x, "uid") ?? ""}")
+        r.take("name", x, "title")
+        r.text("license", .Some(FAB_LICENSE))
+        r.text("author", .Some(MEGASCANS))
+        r.take("kind", x, "listingType")
+        let rated = js.json.get(x, "ratings")
+        let total = js.json.number(rated, "total") ?? 0.0
+        if total != 0.0 { r.text("rating", .Some("${js.fixed(js.json.number(rated, "averageRating") ?? 0.0, 1)}/5 from ${js.number(total)}")) }
+        let shown = js.json.list(js.json.get(x, "thumbnails"))
+        if !shown.is_empty() { r.text("thumb", picture(js.json.get(shown[0], "images"))) }
+        out.push(r.data)
+    }
+    out
+}
+
+/// Models, or surfaces and decals in turn.
+priv fn search_fab(query: str, kind: str, n: u64) -> Vec<std.json.Value> needs { web.Net, std.tasks.Tasks } fails { args.Halt } {
+    let kinds: Vec<str> = if kind == "model" { ["3d-model"] } else { ["material", "decal"] }
+    let count = std.num.min(n * 3, 48)
+    let pages = std.tasks.for_n_bounded<Page>(kinds.len(), kinds.len()) { i =>
+        let path = "/i/listings/search?q=${encoded(query)}&is_free=1&listing_types=${kinds[i]}&seller=${encoded(MEGASCANS)}&count=$count"
+        match try fab_json(path) {
+            .Ok(.Some(found)) => Page { found },
+            .Ok(.None) => Page { found: .Null, why: "$FAB$path answered 404" },
+            .Err(h) => Page { found: .Null, why: h.err.trim() },
+        }
+    }
+    for one in pages { if !one.why.is_empty() { fail broken(one.why) } }
+    let lists = [fab_rows(js.json.get(one.found, "results"), kind, n) for one in pages]
+    let out: Vec<std.json.Value> = []
+    let seen: Set<str> = Set.new()
+    for i in 0..n {
+        for list in lists { if i < list.len() && out.len() < n && seen.insert(js.json.str(list[i], "id") ?? "") { out.push(list[i].clone()) } }
+    }
+    out
+}
+
+/// Unity's flipbooks that have every word; all of them, downloaded or not.
+priv fn search_unity(d: Desk, query: str, n: u64) -> Vec<std.json.Value> needs { std.sys.Fs } fails { args.Halt } {
+    let terms = words_of(query)
+    let out: Vec<std.json.Value> = []
+    for zip in unity_zips(d)? {
+        let tags = looks(zip.name)
+        if out.len() == n || hits(words_of("${zip.name} flipbook vfx flipbook ${std.text.join(tags, " ")}"), terms) != terms.len() { continue }
+        let r = row_of("unity:${zip.name}")
+        r.text("name", .Some("${zip.name} flipbook"))
+        r.take("license", zip.data, "license")
+        r.text("author", .Some("Unity Labs"))
+        r.text("kind", .Some("VFX flipbook, ${std.text.join(tags, " ")}"))
+        out.push(r.data)
+    }
+    out
+}
+
+/// What a site found; its failure ends the search only when it is the one asked for.
+priv fn or_left_out(got: std.Result<Vec<std.json.Value>, args.Halt>, only: bool, site: str, mut rows: Vec<std.json.Value>) needs { std.sys.Stdio } fails { args.Halt } {
+    match got {
+        .Ok(found) => { for one in found { rows.push(one.clone()) } },
+        .Err(h) => { if only { fail broken(h.err.trim()) }; std.sys.Stdio.eprintln("$site left out: ${h.err.trim()}") },
+    }
+}
+
+priv fn search_line(r: std.json.Value) -> str {
+    let truthy = { (key: str, after: str) -> str => { let value = js.json.get(r, key); if js.json.truthy(value) { "${js.json.shown(value)}$after" } else { "" } } }
+    let given = { (key: str) -> str => if (try r.get(key)) is .Ok(value) { "${js.json.shown(value)} $key" } else { "" } }
+    let rating = truthy("rating", "")
+    let parts: Vec<str> = [
+        truthy("id", ""), truthy("name", ""), truthy("license", ""), truthy("author", ""), truthy("size", ""), truthy("polycount", " polys"), truthy("faces", " faces")
+        truthy("glbMB", " MB"), truthy("kind", ""), given("likes"), given("downloads"), if rating.is_empty() { "" } else { "rated $rating" }
+    ]
+    parts.retain { part => !part.is_empty() }
+    std.text.join(parts, " | ")
+}
+
+priv fn search_command(a: Asked, d: Desk) -> str
+    needs { web.Net, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt } {
+    let query = std.text.join(a.rest, " ")
+    if query.is_empty() { fail wrong("search what? bun run real-asset search \"oil barrel\" --type model") }
+    let s = scope(a.value("--source"), a.kind())?
+    let n = count_of(a, 8, 100.0)?
+    let from = { (site: str) -> bool => s.source == "all" || s.source == site }
+    if s.source == "sketchfab" && !has_token(d) { fail wrong(no_token(d)) }
+    let in_sketchfab = from("sketchfab") && s.kind == "model"
+    if in_sketchfab && !has_token(d) { std.sys.Stdio.eprintln("Sketchfab left out: ${no_token(d)}") }
+    let rows: Vec<std.json.Value> = []
+    if from("polyhaven") { or_left_out(try search_haven(d, query, s.kind, n), s.source == "polyhaven", "Poly Haven", mut rows)? }
+    if from("ambientcg") && s.kind == "texture" { or_left_out(try search_acg(query, n), s.source == "ambientcg", "ambientCG", mut rows)? }
+    if in_sketchfab && has_token(d) { or_left_out(try search_sketchfab(d, query, n, a.has("--allow-share-alike")), s.source == "sketchfab", "Sketchfab", mut rows)? }
+    if from("fab") && s.kind != "hdri" { or_left_out(try search_fab(query, s.kind, n), s.source == "fab", "Fab", mut rows)? }
+    if from("unity") && (a.kind() ?? "texture") == "texture" { for one in search_unity(d, query, n)? { rows.push(one.clone()) } }
+    if a.json { return json(rows) }
+    if rows.is_empty() { return "nothing for \"$query\": try fewer or broader words\n" }
+    let out = [search_line(r) for r in rows]
+    let unity = [r for r in rows if (js.json.str(r, "id") ?? "").starts_with("unity:")].len()
+    let note = if unity > 0 { " (a unity: id has no info: get it straight)" } else { "" }
+    out.push(if unity == rows.len() { "next: bun run real-asset get <id>" } else { "next: bun run real-asset info <id>, then bun run real-asset get <id>$note" })
+    if rows.any { r => js.json.truthy(js.json.get(r, "thumb")) } { out.push(look_hint(a.argv)) }
+    "${std.text.join(out, "\n")}\n"
+}

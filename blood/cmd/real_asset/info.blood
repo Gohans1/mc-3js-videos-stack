@@ -1,0 +1,166 @@
+/// `info`: what one asset is, its licence, and whether a film may take it.
+namespace real_asset
+
+const SHARE_ALIKE_NOTE: str = "ShareAlike (CC BY-SA): requires --allow-share-alike and cannot mix with Fab content"
+
+/// What is said of an asset, and how to get it; no `get` when a film may not have it.
+priv struct Told { info: RowOf, get: Option<str> }
+
+/// `key: value` for each member.
+priv fn info_lines(info: std.json.Value) -> str {
+    std.text.join([if pair.1 is .List { .. } { "${pair.0}: ${std.text.join(js.json.strs(pair.1), ", ")}" } else { "${pair.0}: ${js.json.shown(pair.1)}" } for pair in js.json.entries(info)], "\n")
+}
+
+priv fn RowOf.list(mut r: RowOf, key: str, items: Vec<str>) { r.data = js.json.set(r.data, key, texts(items)) }
+
+priv fn RowOf.flag(mut r: RowOf, key: str, on: bool) { r.data = js.json.set(r.data, key, .Bool(on)) }
+
+/// `12 MB zip`, for a size in bytes.
+priv fn zip_size(entry: std.json.Value) -> str { "${js.fixed((js.json.number(entry, "size") ?? 0.0) / 1000000.0, 0)} MB zip" }
+
+priv fn haven_info(d: Desk, target: str, id: str) -> Told needs { web.Net, std.sys.Clock, std.sys.Env, std.tasks.Tasks } fails { args.Halt } {
+    let kinds: [str; 2] = ["info", "files"]
+    let got = std.tasks.for_n_bounded<std.Result<std.json.Value, args.Halt>>(2, 2) { i => try haven_json(d, kinds[i], id) }
+    let a = got[0].clone()?
+    let offered = got[1].clone()?
+    if (js.json.str(a, "name") ?? "").is_empty() { fail wrong("Poly Haven has no $id: bun run real-asset search <words>") }
+    let kind = match js.json.number(a, "type") ?? 2.0 { 0.0 => "hdri", 1.0 => "texture", _ => "model" }
+    let map = match kind { "hdri" => "hdri", "model" => "gltf", _ => colour_map(offered)? }
+    let r = row_of(target)
+    r.take("name", a, "name")
+    r.text("type", .Some(kind))
+    r.text("license", .Some("CC0 1.0"))
+    r.text("author", .Some(authors(a)))
+    r.text("size", metres(js.json.get(a, "dimensions")))
+    r.take("polycount", a, "polycount")
+    r.list("resolutions", [pair.0 for pair in js.json.entries(js.json.get(offered, map))])
+    r.text("url", .Some("https://polyhaven.com/a/$id"))
+    r.take("description", a, "description")
+    Told { info: r, get: .Some(target.clone()) }
+}
+
+priv fn acg_info(target: str, id: str) -> Told needs { web.Net, std.sys.Clock } fails { args.Halt } {
+    let a = acg_set(id)?
+    let r = row_of("ambientcg:${js.json.str(a, "id") ?? ""}")
+    r.take("name", a, "title")
+    r.text("type", .Some("texture (${acg_kind(a)})"))
+    r.text("license", .Some("CC0 1.0"))
+    r.text("author", .Some("ambientCG"))
+    r.text("size", acg_tile(a))
+    r.take("maps", a, "maps")
+    let sizes: Vec<str> = []
+    for zip in js.json.list(js.json.get(a, "downloads")) {
+        let what = js.json.str(zip, "attributes") ?? ""
+        if what.ends_with("-JPG") { sizes.push("${std.text.lower(what.split("-")[0])} (${zip_size(zip)})") }
+    }
+    r.list("resolutions", sizes)
+    r.take("url", a, "url")
+    Told { info: r, get: .Some(target.clone()) }
+}
+
+priv fn fab_info(target: str, id: str) -> Told needs { web.Net } fails { args.Halt } {
+    let listing = fab_listing(id)?
+    let zips = fab_zips(id)?
+    let free = free_offer(listing).is_some()
+    let r = row_of(target)
+    r.take("name", listing, "title")
+    r.take("type", listing, "listingType")
+    let slugs = [js.json.str(one, "slug") ?? "" for one in js.json.list(js.json.get(listing, "licenses"))]
+    r.text("license", .Some(if is_megascan(listing) { FAB_LICENSE } else { "${std.text.join(slugs, ", ")} (not a Megascan: get refuses it)" }))
+    r.flag("free", free)
+    r.take("author", js.json.get(listing, "user"), "sellerName")
+    let sizes: Vec<str> = []
+    for res in RESOLUTIONS { if fab_zip(zips, res) is .Some(zip) { sizes.push("$res (${zip_size(zip)})") } }
+    r.list("resolutions", sizes)
+    r.text("url", .Some("$FAB/listings/$id"))
+    Told { info: r, get: if free && is_megascan(listing) { .Some(target.clone()) } else { .None } }
+}
+
+priv fn allowed(license: std.json.Value) -> bool { ["cc0", "by", "by-sa"].contains(js.json.str(license, "slug") ?? "") }
+
+priv fn RowOf.share_alike(mut r: RowOf) {
+    r.flag("shareAlike", true)
+    r.text("note", .Some(SHARE_ALIKE_NOTE))
+}
+
+/// From the shelf without a token, else from Sketchfab.
+priv fn sketchfab_info(d: Desk, target: str, id: str) -> Told needs { web.Net, std.sys.Clock, std.sys.Env, std.sys.Fs } fails { args.Halt } {
+    let r = row_of(target)
+    let held = if has_token(d) { std.json.Value.Null } else { js.json.get(read_book(js.path.join(d.shelf, "catalog.json"))?, target) }
+    if js.json.truthy(held) {
+        let alike = shares_alike(js.json.str(held, "license") ?? "")
+        for key in ["name", "type", "license"] { r.take(key, held, key) }
+        r.flag("allowed", true)
+        if alike { r.share_alike() }
+        r.take("author", held, "author")
+        for key in ["categories", "tags"] { if !js.json.list(js.json.get(held, key)).is_empty() { r.take(key, held, key) } }
+        for key in ["size", "polycount", "MB", "url"] { r.take(key, held, key) }
+        return Told { info: r, get: .Some("$target${if alike { " --allow-share-alike" } else { "" }}") }
+    }
+    let m = sketchfab(d, "/models/$id")?
+    let license = js.json.get(m, "license")
+    let ok = allowed(license)
+    let alike = ok && (js.json.str(license, "slug") == Option.Some("by-sa") || shares_alike(js.json.str(license, "fullName") ?? (js.json.str(license, "label") ?? "")))
+    r.take("name", m, "name")
+    r.text("type", .Some("model"))
+    r.take("license", license, "label")
+    r.flag("allowed", ok)
+    if alike { r.share_alike() }
+    r.take("author", js.json.get(m, "user"), "displayName")
+    r.take("faces", m, "faceCount")
+    r.flag("animated", (js.json.number(m, "animationCount") ?? 0.0) > 0.0)
+    r.take("url", m, "viewerUrl")
+    Told { info: r, get: if ok { .Some("$target${if alike { " --allow-share-alike" } else { "" }}") } else { .None } }
+}
+
+/// A clip of the vault with its versions: one that travels, one that stays on the spot.
+priv fn mixamo_info(a: Asked, d: Desk, target: str, id: str) -> str needs { std.sys.Fs } fails { args.Halt } {
+    let held = [pair.clone() for pair in js.json.entries(read_book(js.path.join(d.motion, "SOURCES.json"))?) if js.json.str(pair.1, "id") == Option.Some(id.clone())]
+    if held.is_empty() { fail wrong("Mixamo clip $target is not in the vault: bun run real-asset search <words> --source mixamo lists name and in-place") }
+    let stays = { (e: std.json.Value) -> bool => js.json.truthy(js.json.get(e, "inplace")) }
+    let hits: Vec<(str, std.json.Value)> = []
+    for on_spot in [false, true] { for pair in held { if stays(pair.1) == on_spot { hits.push(pair.clone()) } } }
+    let known = read_book(js.path.join(d.motion, "_tools/facts.json"))?
+    let variants: Vec<std.json.Value> = []
+    let lines: Vec<str> = []
+    let first = hits[0].1.clone()
+    for (file, e) in hits {
+        let command = "$target${if stays(e) { " --in-place" } else { "" }}"
+        let v = RowOf { data: js.json.set(.Null, "command", .Str(command.clone())) }
+        v.text("file", .Some(file.clone()))
+        v.flag("inplace", stays(e))
+        let facts = js.json.get(known, file)
+        let does = facts_line(facts)
+        if js.json.truthy(facts) { v.text("clip", .Some(does.clone())); v.take("facts", known, file) }
+        variants.push(v.data)
+        lines.push("  $command${if does.is_empty() { "" } else { " | $does" }} ($file)")
+    }
+    let r = row_of(target)
+    r.take("name", first, "title")
+    r.text("type", .Some("motion"))
+    r.text("license", .Some(js.json.str(first, "license") ?? MIXAMO_LICENSE))
+    r.text("author", .Some(js.json.str(first, "author") ?? "Mixamo"))
+    r.take("url", first, "url")
+    if a.json {
+        r.data = js.json.set(r.data, "variants", js.json.of(variants))
+        return json(r.data)
+    }
+    let next = js.json.str(variants[0], "command") ?? ""
+    "${info_lines(r.data)}\nvariants:\n${std.text.join(lines, "\n")}\nnext: bun run real-asset get $next\n"
+}
+
+priv fn info_command(a: Asked, d: Desk) -> str needs { web.Net, std.sys.Clock, std.sys.Env, std.sys.Fs, std.tasks.Tasks } fails { args.Halt } {
+    let target = a.rest.get_cloned(0) ?? ""
+    let (site, id) = site_and_id(target)?
+    let told = match site {
+        "polyhaven" => haven_info(d, target, id)?,
+        "ambientcg" => acg_info(target, id)?,
+        "fab" => fab_info(target, id)?,
+        "sketchfab" => sketchfab_info(d, target, id)?,
+        "mixamo" => return mixamo_info(a, d, target, id)?,
+        _ => fail wrong("info is not for unity: bun run real-asset get unity:<effect> names the grid; effects: ${std.text.join([zip.name.clone() for zip in unity_zips(d)?], ", ")}"),
+    }
+    if a.json { return json(told.info.data) }
+    let next = if told.get is .Some(words) { "next: bun run real-asset get $words\n" } else { "" }
+    "${info_lines(told.info.data)}\n$next"
+}
