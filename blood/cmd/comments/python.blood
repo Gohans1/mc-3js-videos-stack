@@ -1,0 +1,60 @@
+/// Python's own tokenizer and parser say what is a comment and whether the code is still the same, so
+/// `scripts/lint/python_comments.py` asks them.
+namespace comments
+
+priv struct NoPython { why: str }
+
+/// Hands `tasks` to the script and reads one answer a line.
+priv fn ask_python(w: Work, part: str, tasks: Vec<std.json.Value>) -> Vec<std.json.Value>
+    needs { std.sys.Env, std.sys.Process } fails { NoPython, std.Malformed }
+{
+    let env = proc.env_with(std.sys.EnvPatch.new().set("PYTHONUTF8", "1")?)?
+    let input = "[${std.text.join([std.json.encode(t) for t in tasks], ",")}]"
+    let why = ""
+    for name in ["python", "python3"] {
+        let cmd = std.sys.command(name)
+        cmd.args = ["-X", "utf8", js.path.join(w.repo, "scripts/lint/python_comments.py"), part.clone()]
+        cmd.cwd = w.root.clone()
+        cmd.env = .Some(env.clone())
+        cmd.timeout_ns = 30_000_000_000
+        let done = proc.feed(cmd, input) catch { std.sys.IoError { kind, .. } => { why = "cannot run $name: ${kind.message()}"; if kind is .NotFound { continue }; break } }
+        if done.timed_out { fail NoPython { why: "python took more than 30 seconds" } }
+        let code = proc.exit_code(done.status)
+        if code != 0 { fail NoPython { why: if done.stderr.trim().is_empty() { "python exited $code" } else { done.stderr.trim().clone() } } }
+        return [std.json.Value.parse(line.trim()) ?? std.json.Value.Null for line in done.stdout.split("\n") if !line.trim().is_empty()]
+    }
+    fail NoPython { why }
+}
+
+priv fn py_sources(w: Work, paths: Vec<str>) -> Vec<Source> needs { std.sys.Env, std.sys.Process } fails { args.Halt, std.Malformed } {
+    if paths.is_empty() { return [] }
+    let told = ask_python(w, "scan", [std.json.Value.Str(p.clone()) for p in paths]) catch { NoPython { why } => fail stop("python comment scan failed: $why") }
+    let out: Vec<Source> = []
+    for r in told {
+        let file = oxlint.told(w.root, text(r, "path"))
+        if js.json.str(r, "error") is .Some(why) { fail stop("python comment scan failed: $file: $why") }
+        out.push(Source { file, lang: "py", loc: count(r, "loc"), tokens: count(r, "tokens"), directives: count(r, "directives"), blocks: blocks_of(file, r) })
+    }
+    out
+}
+
+/// The text of every file without the blocks named for it, or why it must stay as it is.
+priv fn strip_py(w: Work, picks: Vec<Pick>) -> Vec<Result<str, str>> needs { std.sys.Env, std.sys.Process } fails { args.Halt, std.Malformed } {
+    if picks.is_empty() { return [] }
+    let tasks: Vec<std.json.Value> = []
+    for p in picks {
+        let task = std.json.object()
+        task.push("file", .Str(p.file.clone()))
+        task.push("absPath", .Str(js.path.resolve(w.root, p.file)))
+        let raws = "[${std.text.join([std.json.encode(b.raw) for b in p.blocks], ",")}]"
+        task.push("blocks", std.json.Value.parse(raws) ?? std.json.Value.Null)
+        tasks.push(task.finish())
+    }
+    let told = ask_python(w, "strip", tasks) catch { NoPython { why } => fail stop("python strip failed: $why") }
+    let out: Vec<Result<str, str>> = []
+    for i in 0..picks.len() {
+        let done: Option<str> = if i < told.len() { js.json.str(told[i], "candidate") } else { .None }
+        out.push(if done is .Some(text) { .Ok(text) } else { .Err((if i < told.len() { js.json.str(told[i], "error") } else { Option<str>.None }) ?? "AST verification failed") })
+    }
+    out
+}

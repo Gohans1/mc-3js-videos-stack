@@ -1,0 +1,96 @@
+/// `comments ratchet`: how many prose comments each file may hold. The number only goes down.
+namespace comments
+
+/// A ceiling that can be one: a whole number from 1.
+priv fn ceiling(v: std.json.Value) -> Option<u64> {
+    let .Number(n) = v else { return .None }
+    let x = js.parse_number(n.text)
+    if x >= 1.0 && x == x.trunc() { .Some(x.to_u64()) } else { .None }
+}
+
+/// What the ceilings and the files say about each other.
+priv struct Compared {
+    next: Map<str, std.json.Value>
+    raised: Vec<str> = []
+    lowered: Vec<str> = []
+    gone: Vec<str> = []
+    invalid: Vec<str> = []
+}
+
+priv fn Compared.total(c: Compared) -> u64 { let n: u64 = 0; for (_, v) in c.next { n += ceiling(v) ?? 0 }; n }
+
+/// The files under `targets` that hold prose comments, and how many, in the order they were read.
+priv fn counts(w: Work, targets: Vec<str>) -> Vec<(str, u64)>
+    needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt, std.Malformed, std.sys.IoError }
+{
+    [(s.file.clone(), s.tokens) for s in sources(w, targets)? if s.tokens > 0]
+}
+
+/// `is_gone` says which files that hold no comment are no longer there or no longer looked at.
+priv fn compare(old: Vec<(str, std.json.Value)>, live: Vec<(str, u64)>, is_ours: Vec<bool>, is_gone: Vec<bool>) -> Compared {
+    let c = Compared { next: Map.new() }
+    let (now, was): (Map<str, u64>, Map<str, u64>) = (Map.new(), Map.new())
+    for (file, n) in live { now.insert(file.clone(), n) }
+    for i in 0..old.len() {
+        let (file, value) = (old[i].0.clone(), old[i].1.clone())
+        let .Some(most) = ceiling(value) else { c.invalid.push("$file=${if value is .Str(text) { text.clone() } else { std.json.encode(value) }}"); continue }
+        was.insert(file.clone(), most)
+        if !is_ours[i] { c.next.insert(file, value); continue }
+        if now.lookup_str(file).is_some() { continue }
+        if is_gone[i] { c.gone.push(file) } else { c.lowered.push("$file: $most -> 0") }
+    }
+    for (file, n) in live {
+        let most = was.lookup_str(file) ?? 0
+        if n > most { c.raised.push("$file: $most -> $n") }
+        if n < most { c.lowered.push("$file: $most -> $n") }
+        c.next.insert(file.clone(), std.json.Value.from_u64(n))
+    }
+    c
+}
+
+priv fn init(w: Work, targets: Vec<str>)
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio }
+    fails { args.Halt, std.Malformed, std.json.Bad, std.sys.IoError }
+{
+    let c = compare([], counts(w, targets)?, [], [])
+    oxlint.save(w.ratchet, [("version", 1)], c.next)?
+    say("initialized ${oxlint.told(w.root, w.ratchet)}: ${c.total()} prose comment tokens across ${c.next.len()} files")?
+}
+
+priv fn ratchet(w: Work, targets: Vec<str>, is_part: bool, is_check: bool)
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio }
+    fails { args.Halt, oxlint.BadCeilings, std.Malformed, std.json.Bad, std.sys.IoError }
+{
+    let live = counts(w, targets)?
+    if !there(w.ratchet) { fail stop("ratchet file missing (${w.ratchet}); run `bun run comments ratchet --init` to create baseline") }
+    let old = oxlint.entries(oxlint.ceilings(w.ratchet)?)
+    let scope = oxlint.Scope { root: w.root, tails: [] }
+    let ours = [!is_part || oxlint.is_under(w.root, targets, e.0) for e in old]
+    let gone = [!there(js.path.resolve(w.root, e.0)) || scope.is_ignored(e.0) for e in old]
+    let c = compare(old, live, ours, gone)
+    if is_check {
+        let wrong = ["increased: $x" for x in c.raised]
+        for x in c.lowered { wrong.push("stale ceiling (run `bun run comments ratchet`): $x") }
+        for x in c.gone { wrong.push("missing or ignored file in ratchet: $x") }
+        for x in c.invalid { wrong.push("invalid ceiling: $x") }
+        if !wrong.is_empty() { fail args.Halt { code: 1, err: oxlint.first_lines(wrong, "") } }
+        say("ratchet ok: ${c.total()} prose comment tokens across ${c.next.len()} files")?
+        return
+    }
+    if !c.invalid.is_empty() { fail args.Halt { code: 1, err: "Invalid entries in comment ratchet file:\n${oxlint.first_lines(c.invalid, "  ")}" } }
+    if !c.raised.is_empty() {
+        fail args.Halt { code: 1, err: "Refusing to raise comment ratchet ceilings:\n${oxlint.first_lines(c.raised, "  ")}Delete the added comments instead of raising the ratchet.\n" }
+    }
+    oxlint.save(w.ratchet, [("version", 1)], c.next)?
+    say("tightened ratchet: lowered ${c.lowered.len()} files, pruned ${c.gone.len()} deleted/ignored files -> ${c.total()} tokens across ${c.next.len()} files")?
+    say("next: bun run lint")?
+}
+
+test "a ceiling only goes down" {
+    let n = { x: u64 => std.json.Value.from_u64(x) }
+    let old: Vec<(str, std.json.Value)> = [("a", n(2)), ("b", n(2)), ("c", n(1)), ("d", n(1)), ("e", .Str("1")), ("f", n(0)), ("g", n(4))]
+    let c = compare(old, [("a", 1), ("b", 3), ("e", 1)], [true, true, true, true, true, true, false], [false, false, true, false, false, false, false])
+    assert c.raised == ["b: 2 -> 3", "e: 0 -> 1"] && c.lowered == ["d: 1 -> 0", "a: 2 -> 1"]
+    assert c.gone == ["c"] && c.invalid == ["e=1", "f=0"]
+    assert c.total() == 9 && c.next.len() == 4
+}

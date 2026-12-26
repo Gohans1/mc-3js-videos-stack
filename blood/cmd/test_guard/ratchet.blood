@@ -1,0 +1,102 @@
+/// `test-guard ratchet`: the ceilings of files that are too long or hold a weak test. They only go down.
+namespace test_guard
+
+/// The ceilings one file needs; none when it is clean.
+priv fn entry(t: Tests, most: u64) -> Option<std.json.Value> {
+    let out = std.json.object()
+    let n: u64 = 0
+    if t.loc > most { out.push("loc", whole(t.loc)); n += 1 }
+    for i in 0..METRICS.len() { if t.counts[i] > 0 { out.push(METRICS[i], whole(t.counts[i])); n += 1 } }
+    if n == 0 { .None } else { .Some(out.finish()) }
+}
+
+priv struct Compared {
+    next: Map<str, std.json.Value>
+    worse: Vec<str> = []
+    better: Vec<str> = []
+    gone: Vec<str> = []
+}
+
+/// `is_ours` says which old entries this run looks at, `is_gone` which of them name a file that is not there.
+priv fn compare(old: Vec<(str, std.json.Value)>, live: Vec<Tests>, most: u64, is_ours: Vec<bool>, is_gone: Vec<bool>) -> Compared {
+    let c = Compared { next: Map.new() }
+    let (was, seen): (Map<str, std.json.Value>, Set<str>) = (Map.new(), Set.new())
+    for t in live { seen.insert(t.file.clone()) }
+    for i in 0..old.len() {
+        let (file, value) = (old[i].0.clone(), old[i].1.clone())
+        was.insert(file.clone(), value.clone())
+        if !is_ours[i] { c.next.insert(file, value); continue }
+        if seen.contains(file) { continue }
+        if is_gone[i] { c.gone.push(file) } else { c.better.push("$file: removed from ratchet (clean)") }
+    }
+    for t in live {
+        let own = was.lookup_str(t.file) ?? std.json.Value.Null
+        let had = js.json.whole(own, "loc") ?? 0
+        let limit = std.num.max(had, most)
+        if t.loc > limit {
+            c.worse.push("${t.file}: ${t.loc} LOC exceeds ceiling $limit (split into focused behavioral test files <= $most LOC instead of adding mega-file bloat)")
+        } else if had > 0 && t.loc < had { c.better.push("${t.file}: LOC $had -> ${t.loc}") }
+        for i in 0..METRICS.len() {
+            let (now, cap) = (t.counts[i], js.json.whole(own, METRICS[i]) ?? 0)
+            if now > cap { c.worse.push("${t.file}: ${METRICS[i]} increased $cap -> $now (fix the anti-pattern instead of raising the ratchet)") }
+            if now < cap { c.better.push("${t.file}: ${METRICS[i]} $cap -> $now") }
+        }
+        if entry(t, most) is .Some(value) { c.next.insert(t.file.clone(), value) }
+    }
+    c
+}
+
+priv fn init(w: Work, live: Vec<Tests>)
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { std.json.Bad, std.sys.IoError }
+{
+    let next = compare([], live, MOST_LINES, [], []).next
+    oxlint.save(w.ratchet, [("version", 1), ("maxNewFileLoc", MOST_LINES)], next)?
+    say("initialized ${oxlint.told(w.root, w.ratchet)}: ${next.len()} ratcheted test files")?
+}
+
+priv fn ratchet(w: Work, targets: Vec<str>, live: Vec<Tests>, is_part: bool, is_check: bool, is_strict: bool)
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio }
+    fails { args.Halt, oxlint.BadCeilings, std.json.Bad, std.sys.IoError }
+{
+    if !there(w.ratchet) { fail stop("ratchet file missing (${w.ratchet}); run `bun run test:guard ratchet --init`") }
+    let doc = oxlint.ceilings(w.ratchet)?
+    let old = oxlint.entries(doc)
+    let named = js.json.whole(doc, "maxNewFileLoc") ?? 0
+    let most = if named > 0 { named } else { MOST_LINES }
+    let looks = scope(w)
+    let ours = [!is_part || oxlint.is_under(w.root, targets, e.0) for e in old]
+    let gone = [!there(js.path.resolve(w.root, e.0)) || looks.is_ignored(e.0) for e in old]
+    let c = compare(old, live, most, ours, gone)
+    let loose = c.better.len() + c.gone.len()
+    if is_check {
+        if !c.worse.is_empty() { fail args.Halt { code: 1, err: oxlint.first_lines(c.worse, "") } }
+        if is_strict && loose > 0 {
+            let lines = ["stale ratchet: $x" for x in c.better]
+            for f in c.gone { lines.push("stale ratchet: missing/clean: $f") }
+            let shown = std.text.join([lines[i].clone() for i in 0..std.num.min(lines.len(), 30)], "\n")
+            fail stop("$shown\nRun `bun run test:guard ratchet` to lock in the tighter ceiling.")
+        }
+        let note = if loose > 0 { " ($loose ceilings can be tightened via `bun run test:guard ratchet`)" } else { "" }
+        say("test-guard ok: ${live.len()} test files checked, 0 regressions$note")?
+        return
+    }
+    if !c.worse.is_empty() {
+        fail stop("Refusing to raise test-guard ratchet ceilings:\n${std.text.join(["  ${c.worse[i]}" for i in 0..std.num.min(c.worse.len(), 30)], "\n")}")
+    }
+    oxlint.save(w.ratchet, [("version", 1), ("maxNewFileLoc", most)], c.next)?
+    say("tightened test-guard ratchet: ${c.better.len()} improvements, ${c.gone.len()} deleted files pruned -> ${c.next.len()} files still ratcheted")?
+}
+
+test "a ceiling only goes down" {
+    let of = { (file: str, loc: u64, grep: u64) -> Tests => Tests { file, loc, tests: 1, counts: [grep, 0, 0, 0, 0, 0] } }
+    let old: Vec<(str, std.json.Value)> = [
+        ("a", std.json.Value.parse("{\"loc\":700,\"sourceGrep\":2}")?), ("b", std.json.Value.parse("{\"sourceGrep\":1}")?), ("c", std.json.Value.parse("{\"loc\":600}")?), ("d", std.json.Value.parse("{\"loc\":600}")?)
+    ]
+    let c = compare(old, [of("a", 650, 3), of("e", 501, 0), of("f", 500, 0)], 500, [true, true, true, false], [false, true, false, false])
+    assert c.worse == [
+        "a: sourceGrep increased 2 -> 3 (fix the anti-pattern instead of raising the ratchet)"
+        "e: 501 LOC exceeds ceiling 500 (split into focused behavioral test files <= 500 LOC instead of adding mega-file bloat)"
+    ]
+    assert c.better == ["c: removed from ratchet (clean)", "a: LOC 700 -> 650"] && c.gone == ["b"]
+    assert c.next.len() == 3 && std.json.encode(c.next["a"]) == "{\"loc\":650,\"sourceGrep\":3}"
+}

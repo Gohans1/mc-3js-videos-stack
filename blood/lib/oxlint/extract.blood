@@ -1,0 +1,66 @@
+/// Runs one of the repository's own oxlint rules that writes what it finds to a file, one JSON line for each source.
+namespace oxlint
+
+pub struct Job {
+    repo: str
+    /// The folder oxlint works in; targets are told from it.
+    root: str
+    /// The rule's file in `scripts/lint`, and its name.
+    plugin: str
+    rule: str
+    /// What oxlint passes over.
+    ignores: Vec<str>
+    targets: Vec<str>
+    per_call: u64
+    /// The variable that tells the rule where to write, and what else it reads from the environment.
+    out: str
+    env: Vec<(str, str)>
+    /// Whether the other calls still run after one that failed.
+    goes_on: bool = false
+}
+
+pub struct Ran {
+    code: u8
+    /// What oxlint said about a call that failed.
+    said: str
+    records: Vec<std.json.Value>
+}
+
+pub fn run(job: Job) -> Ran
+    needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.Malformed, std.sys.IoError }
+{
+    let ran = Ran { code: 0, said: "", records: [] }
+    if job.targets.is_empty() { return ran }
+    let box = files.fresh_folder(js.path.posix(std.sys.Env.var("TEMP") ?? "."), "mc-oxlint-")?
+    defer std.sys.Fs.remove_tree(box) ?? ()
+    let (out, config) = ("$box/out.jsonl", "$box/.oxlintrc.json")
+    std.sys.write_text(out, "")?
+    let plugin = js.path.posix(js.path.join(job.repo, "scripts/lint/${job.plugin}"))
+    std.sys.write_text(config, "{\"plugins\":[],\"jsPlugins\":[${std.json.encode(std.json.Value.Str(plugin))}],\"rules\":{\"${job.rule}\":\"warn\"}}")?
+    let changes = std.sys.EnvPatch.new().set(job.out, out)?
+    for (name, value) in job.env { changes = changes.set(name, value)? }
+    let first = [js.path.join(job.repo, "node_modules/oxlint/dist/cli.js"), "-c", config, "--disable-nested-config", "--threads", "1", "-A", "all"]
+    for pattern in job.ignores { first.push("--ignore-pattern"); first.push(pattern.clone()) }
+    let at: u64 = 0
+    while at < job.targets.len() {
+        let end = std.num.min(at + job.per_call, job.targets.len())
+        let cmd = std.sys.command("bun")
+        cmd.args = first.clone()
+        for i in at..end { cmd.args.push(job.targets[i].clone()) }
+        cmd.cwd = job.root.clone()
+        cmd.env = .Some(proc.env_with(changes)?)
+        cmd.timeout_ns = 120_000_000_000
+        at = end
+        let done = std.sys.Process.run(cmd)?
+        let code = if done.timed_out { 1 } else { proc.exit_code(done.status) }
+        if code == 0 { continue }
+        ran.code = code
+        if ran.said.is_empty() && std.sys.Fs.read_text(out)?.trim().is_empty() || !job.goes_on { ran.said = (if done.stderr.is_empty() { done.stdout } else { done.stderr }).trim().clone() }
+        if !job.goes_on { return ran }
+    }
+    for line in std.sys.Fs.read_text(out)?.split("\n") {
+        if line.trim().is_empty() { continue }
+        ran.records.push(std.json.Value.parse(line.trim()) catch { _: std.json.Bad => fail std.sys.io(.Invalid, out) })
+    }
+    ran
+}

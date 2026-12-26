@@ -1,0 +1,96 @@
+/// `comments list` and `comments stats`.
+namespace comments
+
+priv fn list(w: Work, targets: Vec<str>, out: Option<str>)
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, std.Malformed, std.sys.IoError }
+{
+    let all: Vec<Block> = []
+    for s in sources(w, targets)? { all.append_cloned(s.blocks) }
+    all.sort_by { (a: Block, b: Block) -> std.Ordering => if a.file == b.file { a.line.cmp(b.line) } else { a.file.cmp(b.file) } }
+    let text = ""
+    for b in all { text.push("${b.shown()}\n") }
+    let .Some(file) = out else { std.sys.Stdio.write_out(text)?; return }
+    let path = js.path.resolve(w.root, file)
+    std.sys.Fs.make_dir_all(js.path.parent(path))?
+    files.write(path, text)?
+    say("wrote ${all.len()} blocks to $file")?
+}
+
+/// One line of the list.
+priv fn Block.shown(b: Block) -> str {
+    let out = std.json.object()
+    out.push("file", .Str(b.file.clone()))
+    out.push("line", std.json.Value.from_u64(b.line))
+    out.push("end", std.json.Value.from_u64(b.end))
+    out.push("tokens", std.json.Value.from_u64(b.tokens))
+    out.push("shedLines", std.json.Value.from_u64(b.shed))
+    out.push("trailing", .Bool(b.trailing))
+    out.push("kind", .Str(b.kind.clone()))
+    out.push("text", .Str(b.text.clone()))
+    std.json.encode(out.finish())
+}
+
+@derive(Copy)
+priv struct Sum { files: u64 = 0, commented: u64 = 0, loc: u64 = 0, blocks: u64 = 0, tokens: u64 = 0, directives: u64 = 0, shed: u64 = 0 }
+
+priv fn Sum.plus(a: Sum, b: Sum) -> Sum {
+    Sum { files: a.files + b.files, commented: a.commented + b.commented, loc: a.loc + b.loc, blocks: a.blocks + b.blocks, tokens: a.tokens + b.tokens, directives: a.directives + b.directives, shed: a.shed + b.shed }
+}
+
+priv fn sum_of(s: Source) -> Sum {
+    Sum { files: 1, commented: if s.tokens > 0 { 1 } else { 0 }, loc: s.loc, blocks: s.blocks.len(), tokens: s.tokens, directives: s.directives, shed: s.shed() }
+}
+
+priv fn table(rows: Vec<(str, u64)>) -> std.json.Value {
+    let out = std.json.object()
+    for (key, n) in rows { out.push(key, std.json.Value.from_u64(n)) }
+    out.finish()
+}
+
+priv fn Sum.json(s: Sum) -> std.json.Value {
+    table([("files", s.files), ("filesWithComments", s.commented), ("loc", s.loc), ("blocks", s.blocks), ("tokens", s.tokens), ("directives", s.directives), ("shedLines", s.shed)])
+}
+
+/// How many files the ceilings name, and how many comments they allow.
+priv fn allowed(w: Work) -> (u64, u64) needs { std.sys.Fs } fails { oxlint.BadCeilings, std.sys.IoError } {
+    if !there(w.ratchet) { return (0, 0) }
+    let (n, total): (u64, u64) = (0, 0)
+    for (_, value) in oxlint.entries(oxlint.ceilings(w.ratchet)?) { n += 1; total += ceiling(value) ?? 0 }
+    (n, total)
+}
+
+priv fn stats(w: Work, targets: Vec<str>, is_json: bool)
+    needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio }
+    fails { args.Halt, oxlint.BadCeilings, std.Malformed, std.json.Bad, std.sys.IoError }
+{
+    let (scripts, others, scopes): (Sum, Sum, Vec<(str, Sum)>) = (Sum {}, Sum {}, [])
+    for s in sources(w, targets)? {
+        let one = sum_of(s)
+        let name = oxlint.area(s.file)
+        if s.lang.is_empty() { scripts = scripts.plus(one) } else { others = others.plus(one); name = "$name (${s.lang})" }
+        let at = scopes.find_index { x => x.0 == name }
+        if at is .Some(i) { scopes[i].1 = scopes[i].1.plus(one) } else { scopes.push((name, one)) }
+    }
+    scopes.sort_by { (a: (str, Sum), b: (str, Sum)) -> std.Ordering => b.1.tokens.cmp(a.1.tokens) }
+    let total = scripts.plus(others)
+    let (files_named, tokens_named) = allowed(w)?
+    if is_json {
+        let by_scope = std.json.object()
+        for (name, s) in scopes { by_scope.push(name, s.json()) }
+        let doc = std.json.object()
+        doc.push("jsTs", scripts.json())
+        doc.push("pyCss", others.json())
+        doc.push("total", total.json())
+        doc.push("ratchet", table([("files", files_named), ("tokens", tokens_named)]))
+        doc.push("byScope", by_scope.finish())
+        say(js.stringify(doc.finish(), 2)?)?
+        return
+    }
+    let right = { (n: u64, width: u64) -> str => js.text.pad_start("$n", width) }
+    for (name, s) in scopes {
+        say("${js.text.pad_end(name, 28)} files:${right(s.files, 4)} (w/:${right(s.commented, 3)}) blocks:${right(s.blocks, 4)} tokens:${right(s.tokens, 4)} shed:${right(s.shed, 4)}L")?
+    }
+    let share = if total.loc > 0 { js.fixed(total.shed.to_f64() / total.loc.to_f64() * 100.0, 2) } else { "0.00" }
+    say("TOTAL: ${total.files} files (${total.commented} w/ prose comments), ${total.blocks} blocks, ${total.tokens} tokens, ~${total.shed} sheddable lines ($share% of ${total.loc} LOC); ratchet=$tokens_named tokens across $files_named files")?
+    say("next: bun run comments list [paths...]  |  bun run comments ratchet --check")?
+}

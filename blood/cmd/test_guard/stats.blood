@@ -1,0 +1,82 @@
+/// `test-guard stats`.
+namespace test_guard
+
+priv struct Sum { files: u64 = 0, loc: u64 = 0, tests: u64 = 0, bloated: u64 = 0, counts: Vec<u64> }
+
+priv fn empty() -> Sum { Sum { counts: [0 for _ in METRICS] } }
+
+priv fn Sum.add(mut s: Sum, t: Tests) {
+    s.files += 1
+    s.loc += t.loc
+    s.tests += t.tests
+    if t.loc > MOST_LINES { s.bloated += 1 }
+    for i in 0..METRICS.len() { s.counts[i] += t.counts[i] }
+}
+
+priv fn Sum.violations(s: Sum) -> u64 { let n: u64 = 0; for c in s.counts { n += c }; n }
+priv fn Sum.parts(s: Sum) -> str { std.text.join(["${SHORT[i]}:${s.counts[i]}" for i in 0..SHORT.len()], " ") }
+
+priv fn whole(n: u64) -> std.json.Value { std.json.Value.from_u64(n) }
+
+priv fn Sum.json(s: Sum) -> std.json.Value {
+    let out = std.json.object()
+    for (key, n) in [("files", s.files), ("loc", s.loc), ("tests", s.tests), ("bloatedFiles", s.bloated)] { out.push(key, whole(n)) }
+    for i in 0..METRICS.len() { out.push(METRICS[i], whole(s.counts[i])) }
+    out.push("totalViolations", whole(s.violations()))
+    out.finish()
+}
+
+/// The 20 longest files over the limit.
+priv fn longest(all: Vec<Tests>) -> Vec<Tests> {
+    let long = [t.clone() for t in all if t.loc > MOST_LINES]
+    long.sort_by { (a: Tests, b: Tests) -> std.Ordering => b.loc.cmp(a.loc) }
+    [long[i].clone() for i in 0..std.num.min(long.len(), 20)]
+}
+
+priv fn report(all: Vec<Tests>) -> (Sum, Vec<(str, Sum)>) {
+    let (total, areas): (Sum, Vec<(str, Sum)>) = (empty(), [])
+    for t in all {
+        total.add(t)
+        let name = oxlint.area(t.file)
+        let at = areas.find_index { a => a.0 == name }
+        if at is .Some(i) { areas[i].1.add(t) } else { let one = empty(); one.add(t); areas.push((name, one)) }
+    }
+    areas.sort_by { (a: (str, Sum), b: (str, Sum)) -> std.Ordering => b.1.loc.cmp(a.1.loc) }
+    (total, areas)
+}
+
+priv fn stats(all: Vec<Tests>, is_json: bool) needs { std.sys.Stdio } fails { std.json.Bad, std.sys.IoError } {
+    let (total, areas) = report(all)
+    if is_json {
+        let by_area = std.json.object()
+        for (name, s) in areas { by_area.push(name, s.json()) }
+        let long: Vec<str> = []
+        for t in longest(all) {
+            let one = std.json.object()
+            one.push("file", .Str(t.file.clone()))
+            one.push("loc", whole(t.loc))
+            one.push("tests", whole(t.tests))
+            long.push(std.json.encode(one.finish()))
+        }
+        let doc = std.json.object()
+        doc.push("maxNewFileLoc", whole(MOST_LINES))
+        doc.push("total", total.json())
+        doc.push("byArea", by_area.finish())
+        doc.push("bloatedTop", std.json.Value.parse("[${std.text.join(long, ",")}]")?)
+        say(js.stringify(doc.finish(), 2)?)?
+        return
+    }
+    let right = { (n: u64, width: u64) -> str => js.text.pad_start("$n", width) }
+    for (name, s) in areas {
+        say("${js.text.pad_end(name, 24)} files:${right(s.files, 4)} loc:${right(s.loc, 7)} tests:${right(s.tests, 5)} >500L:${right(s.bloated, 3)} viol:${right(s.violations(), 4)} (${s.parts()})")?
+    }
+    say("TOTAL: ${total.files} files, ${total.loc} LOC, ${total.tests} tests, ${total.bloated} bloated (>${MOST_LINES}L), ${total.violations()} violations (${total.parts()})")?
+}
+
+test "files are added up by package, the largest first" {
+    let of = { (file: str, loc: u64, grep: u64) -> Tests => Tests { file, loc, tests: 2, counts: [grep, 0, 0, 0, 0, 1] } }
+    let all = [of("scripts/a.test.ts", 10, 1), of("packages/x/a.test.ts", 600, 0), of("packages/x/b.test.ts", 501, 2)]
+    let (total, areas) = report(all)
+    assert total.files == 3 && total.bloated == 2 && total.violations() == 6 && total.parts() == "grep:3 wait:0 taut:0 skip:0 mock:0 loop:3"
+    assert [a.0 for a in areas] == ["packages/x", "scripts"] && [t.loc for t in longest(all)] == [600, 501]
+}

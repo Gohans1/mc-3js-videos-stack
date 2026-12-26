@@ -1,0 +1,92 @@
+/// `mc comments list|stats|strip|ratchet`.
+namespace comments
+
+const DEFAULTS: Vec<str> = ["packages", "scripts", "templates", ".claude/hooks"]
+
+const HELP: str = """
+    Inspect, safely strip, and ratchet code comments across the repository.
+
+    Usage:
+      bun run comments list [paths...] [--out <file>]       Emit UTF-8 JSONL of prose comment blocks (excludes tool directives)
+      bun run comments stats [paths...] [--json]            Show per-package comment counts and sheddable LOC estimate
+      bun run comments strip <jsonl> [--dry-run]            Safely strip selected blocks after AST/token verification
+      bun run comments ratchet [--check|--init] [paths...]  Tighten or check scripts/lint/comment-ratchet.json
+
+    Defaults to: packages scripts templates .claude/hooks
+    """
+
+/// The folders a run works with.
+priv struct Work {
+    /// This repository, whose rules and scripts do the reading.
+    repo: str
+    /// The folder paths are told from; `MC_COMMENTS_ROOT` moves it.
+    root: str
+    /// The file of ceilings; `MC_COMMENTS_RATCHET` moves it.
+    ratchet: str
+}
+
+priv fn stop(why: str, code: u8 = 1) -> args.Halt { args.Halt { code, err: "$why\n" } }
+
+priv fn say(text: str) needs { std.sys.Stdio } fails { std.sys.IoError } { std.sys.Stdio.write_out("$text\n")? }
+priv fn warn(text: str) needs { std.sys.Stdio } { std.sys.Stdio.eprintln(text) ?? () }
+
+priv fn there(path: str) -> bool needs { std.sys.Fs } { std.sys.Fs.exists(path) ?? false }
+
+priv fn work() -> Work needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt, std.sys.IoError } {
+    let repo = repo.root() catch { m: repo.Missing => fail stop(m.text()) }
+    let root = if std.sys.Env.var("MC_COMMENTS_ROOT") is .Some(set) && !set.is_empty() { js.path.absolute(set)? } else { repo.clone() }
+    let ratchet = if std.sys.Env.var("MC_COMMENTS_RATCHET") is .Some(set) && !set.is_empty() { js.path.absolute(set)? } else { js.path.join(repo, "scripts/lint/comment-ratchet.json") }
+    Work { repo, root, ratchet }
+}
+
+/// The paths a command was given, or the usual ones.
+priv fn targets(w: Work, paths: Vec<str>) -> Vec<str> needs { std.sys.Fs } fails { args.Halt } {
+    if paths.is_empty() { return [t.clone() for t in DEFAULTS if there(js.path.resolve(w.root, t))] }
+    for t in paths { if !there(js.path.resolve(w.root, t)) { fail stop("target path not found: $t", 2) } }
+    paths.clone()
+}
+
+priv fn answer(argv: Vec<str>) -> u8
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio }
+    fails { args.Halt, oxlint.BadCeilings, std.Malformed, std.json.Bad, std.sys.IoError }
+{
+    let part = argv.get_cloned(0) ?? ""
+    if part.is_empty() || part == "help" || argv.any({ a => a == "-h" || a == "--help" }) { say(HELP.trim())?; return 0 }
+    let rest: Vec<str> = [argv[i].clone() for i in 1..argv.len()]
+    let w = work()?
+    match part {
+        "list" => {
+            let given = args.read(args.Rules { help: HELP, options: ["--out <file>"], help_word: false }, rest)?
+            let out = given.value("--out")
+            if out is .Some(file) && file.trim().is_empty() { fail stop("--out requires a non-empty file path", 2) }
+            list(w, targets(w, given.words)?, out)?
+        },
+        "stats" => {
+            let given = args.read(args.Rules { help: HELP, options: ["--json"], help_word: false }, rest)?
+            stats(w, targets(w, given.words)?, given.has("--json"))?
+        },
+        "strip" => {
+            let given = args.read(args.Rules { help: HELP, options: ["--dry-run"], words: .Some(1), help_word: false }, rest)?
+            if given.words.is_empty() { fail stop("strip requires one JSONL file path (--help for usage)", 2) }
+            strip(w, given.words[0], given.has("--dry-run"))?
+        },
+        "ratchet" => {
+            let given = args.read(args.Rules { help: HELP, options: ["--check", "--init"], help_word: false }, rest)?
+            if given.has("--check") && given.has("--init") { fail stop("cannot combine --check and --init", 2) }
+            let all = targets(w, given.words)?
+            if given.has("--init") { init(w, all)? } else { ratchet(w, all, !given.words.is_empty(), given.has("--check"))? }
+        },
+        other => fail stop("unknown subcommand $other: expected list, stats, strip or ratchet (--help for usage)", 2),
+    }
+    0
+}
+
+pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } {
+    try { answer(std.os.args())? } catch {
+        args.Halt { code, out, err } => args.halted(code, out, err),
+        oxlint.BadCeilings { why } => args.halted(1, "", "$why\n"),
+        std.Malformed { .. } => args.halted(1, "", "a file or the environment is not UTF-8\n"),
+        bad: std.json.Bad => args.halted(1, "", "${bad.format()}\n"),
+        std.sys.IoError { kind, path } => args.io_failed(kind, path),
+    }
+}
