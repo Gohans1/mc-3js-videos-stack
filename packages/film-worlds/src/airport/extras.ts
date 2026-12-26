@@ -415,7 +415,7 @@ export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
   ],
   control: [
     ...([[0, "controller"], [1, "agentThree"], [2, "agentTwo"]] as const).map(([i, role]) => sits(role, [-3.2, 0, 3.2][i]!, 4.3, AWAY, TASK)),
-    stands("agent", 1.2, 6.4, AWAY, "arms", { size: 2048 }),
+    stands("agent", 1.2, 7.9, AWAY, "arms", { size: 2048 }),
   ],
   office: [
     stands("agent", 1.35, 2.2, RIGHT, "arms", { size: 2048 }),
@@ -498,7 +498,7 @@ export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
     stands("loader", 1.05, 2.7, RIGHT, "stand", { indoors: true }),
   ],
   restroom: [walks("cleaner", [1, 7], [4.6, 3.9], { speed: 0.9 })],
-  runway: [stands("mechanic", 60, -52.5, RIGHT, "arms")],
+  runway: [stands("mechanic", 60, -52.5, RIGHT, "arms", { at: [60, -0.05, -52.5] })],
   tower: [
     ...(["towerController", "towerControllerTwo"] as const).map((role, i): Extra => {
       const a = -Math.PI / 2 - CAB.seats[i]!;
@@ -506,6 +506,6 @@ export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
     }),
     stands("towerSupervisor", 0.7, -0.9, RIGHT, "arms"),
   ],
-  hilltop: [stands("agentThree", 5.4, 4.6, AWAY + 0.7, "phone")],
+  hilltop: [stands("agentThree", 5.4, 4.6, AWAY + 0.7, "phone", { at: [5.4, 0.07, 4.6] })],
   house: [walks("handlerOff", [0.9, -10.6], [0.9, -4.9], { speed: 1.1 })],
 };
