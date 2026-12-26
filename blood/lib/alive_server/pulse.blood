@@ -69,7 +69,8 @@ test "a folder that cannot be made says why" {
         defer std.r#test.TempDir.close_quiet(move dir)
         let kept = "${dir.path()}/taken"
         std.sys.write_text(kept, "a file, not a folder")?
-        let beat = Pulse.of(kept, []).beat()
+        let pulse = Pulse.of(kept, [])
+        let beat = pulse.beat()
         assert !beat.ok && !beat.why.is_empty()
     }
 }

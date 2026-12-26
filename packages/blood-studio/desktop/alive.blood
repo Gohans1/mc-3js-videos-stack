@@ -110,7 +110,7 @@ pub fn Drafts.restore(d: desktop.Drafts, mut model: app.Model) needs { std.sys.F
 test "a draft is there after a restart, and gone once it is saved" {
     provide { std.sys.MemFs, std.sys.Stdio.Capture } {
         let drafts = Drafts { dir: "data/drafts" }
-        let model = app.Model {}
+        let model = app.Model.native()
         drafts.restore(mut model)
         drafts.keep("prop:a/b", "{\"id\":\"prop:a/b\",\"text\":\"words\",\"base\":\"\"}")
         drafts.restore(mut model)

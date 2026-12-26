@@ -48,7 +48,7 @@ pub struct Model {
     /// What went wrong, while it is; empty when all is well.
     pub trouble: str = ""
     /// Whether the server can write, and the notes it does not have yet.
-    pub desk: alive.Desk = alive.Desk {}
+    pub desk: alive.Desk = alive.Desk.new()
     /// The clipboard took the text named by `copy_of` a moment ago.
     pub copied: bool = false
     pub copy_of: str = ""

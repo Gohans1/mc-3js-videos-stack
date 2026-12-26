@@ -67,6 +67,8 @@ pub struct Desk {
     priv drafts: Map<str, alive.Draft> = Map.new()
 }
 
+pub fn Desk.new() -> alive.Desk { alive.Desk {} }
+
 /// Whether fields, pens, buttons and shortcuts that write are open: while there is no `notice`. A
 /// check that has just begun closes nothing, so that coming back to a page does not take the
 /// keyboard away; what is written meanwhile is a draft, and goes nowhere before the answer.
