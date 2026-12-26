@@ -63,6 +63,13 @@ Install nothing outside this repository: no programs, global packages, drivers, 
   - `bun run studio:lite` stays, with its flags: inside a film it opens Blood Studio on that film; `--status` and `--stop` speak about the one server.
   - Lite plays rendered MP4 files. How the native window shows them (Blood's own picture path fed by a decoder, or the system's web view for that one area, as its 3D viewer does) is decided by a small trial that must hold sound and picture together, jump to an exact frame and draw notes over it.
   - The full Live Studio, which draws films with three.js while they are made, stays its own program and can be opened from a film in Blood Studio.
+- **Nobody writes into a dead app** (owner, 2026-12-26: "an hour of notes, and only then you see that nothing was saved"). Wherever a person writes or draws something that a server keeps (notes and drawings on films, notes and stars in Blood Studio, Script Desk, Live Studio), on PC, phone, native window and web alike:
+  - The page knows within about 3 seconds that the server is dead, hung or out of reach, also while nobody types, and checks before the first letter after a phone wakes up or a tab comes back. An open connection alone is no proof: the server must answer that it can write.
+  - From then on writing is **blocked**: field, pen, buttons and shortcuts are locked, and a message that cannot be missed stands where the person is looking: not connected, nothing can be written now, and since when. No small toast, no colour alone.
+  - What was already typed or drawn is not lost: it stays visible and can be copied, is kept on the device through a reload or crash of the page, and is sent once when the server is back. If the note was changed elsewhere meanwhile, both versions are kept and shown.
+  - "Saved" appears only after the server has the text on the disk. While somebody types, it is saved every few seconds, not only at the end. A save that fails (disk full, file locked) blocks in the same way.
+  - When the server is back, writing opens by itself. The native window starts a dead server again by itself.
+  - One shared piece of code does this for all of them. Tests kill the server, freeze it, cut the network, fill the disk and put the phone to sleep in the middle of a sentence; a reviewer tries each by hand.
 - **Blood Studio** gets a full polish: looks, speed, animation, clarity, grouping, sizing, no visual defects. It needs three reviewers, one of whom uses the app as an ordinary person would.
 - AI first: small modules, plain names, one way to do each thing, machine-readable output, exact error text.
 - No backward compatibility. Delete the old path in the commit that replaces it.
