@@ -143,6 +143,7 @@ const CREW_CASE: BagSpec = { kind: "soft", size: [0.36, 0.52, 0.22], colour: "#1
 
 export const tows = (x: Extra, spec: BagSpec): Extra => ({
   ...x,
+  busy: "Right",
   async bring(_, parent) {
     const PULL = 0.42;
     const [, h, d] = spec.size;

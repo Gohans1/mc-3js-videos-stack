@@ -360,6 +360,7 @@ export interface Extra {
   rides?: string;
   pose?: (body: Puppet, t: number, person: Performer) => void;
   bring?: (person: Performer, parent: THREE.Object3D) => Promise<(body: Puppet, t: number) => void>;
+  busy?: HandSide;
 }
 
 export interface People {
@@ -379,7 +380,7 @@ export const newHandset = async () =>
 
 const SIDES: readonly [HandSide, number][] = [["Left", 1], ["Right", -1]];
 
-async function onThePhone(person: THREE.Object3D, body: Puppet, parent: THREE.Object3D) {
+async function onThePhone(person: THREE.Object3D, body: Puppet, parent: THREE.Object3D, busy?: HandSide) {
   const phone = await newHandset();
   parent.add(phone);
   const upright = body.head.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(person.getWorldQuaternion(new THREE.Quaternion()));
@@ -391,7 +392,7 @@ async function onThePhone(person: THREE.Object3D, body: Puppet, parent: THREE.Ob
     if (!talking) return;
     body.head.getWorldPosition(joint);
     body.head.getWorldQuaternion(turn).multiply(upright);
-    const [side, s] = (near ??= [...SIDES].sort((a, b) => body.hands[a[0]].basis().at.distanceTo(joint) - body.hands[b[0]].basis().at.distanceTo(joint))[0]!);
+    const [side, s] = (near ??= SIDES.filter(([hand]) => hand !== busy).sort((a, b) => body.hands[a[0]].basis().at.distanceTo(joint) - body.hands[b[0]].basis().at.distanceTo(joint))[0]!);
     const seen = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).applyQuaternion(turn);
     const [up, inward] = [seen(-s * 0.1, 0.8, -0.58).normalize(), seen(-s, -0.12, 0).normalize()];
     const centre = seen(s * 0.094, 0.045, 0.05).add(joint);
@@ -419,7 +420,7 @@ export async function makePeople(extras: readonly Extra[], vehicles: readonly (r
       const cues = x.cues ?? [{ t: 0, at: x.at ?? [0, 0], yaw: x.yaw ?? 0, act: x.act ?? "stand" }];
       const playing = perform(person, await acts([...new Set(cues.map((c) => c.act as Act))]), cues, { seed: x.seed ?? i + 1 });
       const body = puppet(person);
-      const call = cues.some((c) => c.act === "phone") ? await onThePhone(person, body, group) : undefined;
+      const call = cues.some((c) => c.act === "phone") ? await onThePhone(person, body, group, x.busy) : undefined;
       const brought = await x.bring?.(person, group);
       return {
         person,
