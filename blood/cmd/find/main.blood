@@ -242,7 +242,9 @@ priv fn by_meaning(v: vault.Vault, d: Desk, s: Scope, words: Vec<entries.Entry>)
     for i in 0..hits.len() { found.insert(hits[i].key.clone(), i) }
     let keys = semantic.fuse([x.key() for x in words], [hit.key.clone() for hit in hits], s.offset + s.n)
     let page = [keys[i].clone() for i in std.num.min(s.offset, keys.len())..keys.len()]
-    let inputs = semantic.inputs(ask, [hits[found.lookup(key) ?? 0].clone() for key in page if found.contains(key)])?
+    let shown: Vec<semantic.Hit> = []
+    for key in page { if found.lookup(key) is .Some(i) { shown.push(hits[i].clone()) } }
+    let inputs = semantic.inputs(ask, shown)?
     let near: Vec<Near> = []
     let rows: Vec<str> = []
     for key in page {

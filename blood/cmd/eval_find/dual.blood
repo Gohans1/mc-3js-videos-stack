@@ -36,7 +36,7 @@ pub struct DualRow {
 @derive(std.Json)
 priv struct Averages { hit1: Option<f64>, hit5: Option<f64>, hit10: Option<f64>, mrr10: Option<f64>, recall10: Option<f64>, ndcg10: Option<f64> }
 
-@derive(std.Json)
+@derive(std.Json, Copy)
 priv struct Latency { p50: Option<f64>, p95: Option<f64> }
 
 @derive(std.Json)
@@ -54,7 +54,7 @@ priv struct DualSummary {
     @std.Json(rename: "latencyMs") latency: Latency
 }
 
-@derive(std.Json)
+@derive(std.Json, Copy)
 priv struct Sizes { folded: u64, unfolded: u64 }
 
 @derive(std.Json)

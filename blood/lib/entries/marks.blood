@@ -91,11 +91,11 @@ pub fn Stars.has(s: Stars, star: Star) -> bool { if star.is_sound { s.sounds.con
 
 /// Marks what is starred; one starred take stars its whole family.
 pub fn mark_starred(mut xs: Vec<Entry>, s: Stars) {
-    if s.sounds.is_empty() && s.effects.is_empty() { for i in 0..xs.len() { xs[i].fav = false }; return }
+    if s.sounds.is_empty() && s.effects.is_empty() { for x in mut xs { x.fav = false }; return }
     let families: Set<str> = Set.new()
     for x in xs { if is_sound(x.kind) && x.takes.any({ take => s.sounds.contains(take) }) { families.insert(x.sound_key() ?? "") } }
-    for i in 0..xs.len() {
-        xs[i].fav = if xs[i].sound_key() is .Some(key) { families.contains(key) } else { s.has(xs[i].star()) }
+    for x in mut xs {
+        x.fav = if x.sound_key() is .Some(key) { families.contains(key) } else { s.has(x.star()) }
     }
 }
 
@@ -129,7 +129,7 @@ pub fn set_stars(p: Place, list: str, wanted: Vec<Star>, on: bool) -> Vec<bool>
 /// Studio's own lock for these files (`withFileLock` in `sound-kit.mjs`): an empty
 /// `<file>.lock`, left by a dead program when it is older than 10 s. Not `files.with_lock`, whose
 /// lock has another name.
-priv fn take_lock(lock: str) needs { std.sys.Clock, std.sys.Fs } fails { Broken, std.sys.IoError } {
+priv fn take_lock(lock: str) needs { std.sys.Clock, std.sys.Fs } fails { Broken } {
     for _ in 0..350 {
         if (try files.create(lock, "")) is .Ok(_) { return }
         let age = if (try std.sys.Fs.stat(lock)) is .Ok(found) { (std.sys.Clock.wall().ns - found.modified.ns) / 1000000 } else { 0 }

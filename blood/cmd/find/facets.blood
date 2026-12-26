@@ -17,6 +17,7 @@ pub fn value_under(option: str, x: entries.Entry) -> str {
     match option { "--origin" => x.origin(), "--edition" => x.edition(), _ => x.licence() }
 }
 
+@derive(Copy)
 pub enum Style { All, Held, Terse }
 
 /// `real 12 (Real / Studio: recordings), synth 3 (..)`. `Held` leaves out empty values, `Terse` the

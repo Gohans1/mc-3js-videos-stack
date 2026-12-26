@@ -33,7 +33,7 @@ pub fn is_plain(name: str) -> bool {
 
 pub fn read_json(path: str) -> std.json.Value needs { std.sys.Fs } fails { Broken } {
     let text = try { files.read(path)? } catch {
-        std.sys.IoError { kind, path } => fail Broken { why: "$kind: $path" },
+        std.sys.IoError { kind, path: at } => fail Broken { why: "$kind: $at" },
         std.Malformed { .. } => fail Broken { why: "$path is not UTF-8" },
     }
     std.json.Value.parse(text) catch { std.json.Bad { .. } => fail Broken { why: "$path is not JSON" } }

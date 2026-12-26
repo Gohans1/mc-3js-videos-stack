@@ -24,7 +24,7 @@ pub struct Row {
     @std.Json(omit_empty: true) error: Option<str> = .None
 }
 
-@derive(std.Json)
+@derive(std.Json, Copy)
 pub struct Latency { p50: Option<f64>, p95: Option<f64> }
 
 /// One way to search over many cases; averages are of the cases that could be scored.
@@ -154,7 +154,7 @@ pub fn evaluate(mut db: bsqlite.Database, all: Vec<entries.Entry>, assets: Vec<s
             names.push(name)
             shelves.push(shelf(searched, item))
         }
-        rows.push(row_of(mut db, item, shelves[at], ready, dimensions)?)
+        rows.push(row_of(mut db, item, shelves[at], ready, dimensions))
     }
     let keys: Set<str> = Set.new()
     for x in all { keys.insert(x.key()) }
@@ -179,7 +179,7 @@ pub fn evaluate(mut db: bsqlite.Database, all: Vec<entries.Entry>, assets: Vec<s
 
 priv fn first(keys: Vec<str>) -> Vec<str> { [keys[i].clone() for i in 0..std.num.min(keys.len(), semantic.FIRST)] }
 
-priv fn row_of(mut db: bsqlite.Database, item: semantic.Case, s: Shelf, ready: Set<str>, dimensions: u64) -> Row needs { std.sys.Clock, std.sys.Fs } fails { semantic.Broken } {
+priv fn row_of(mut db: bsqlite.Database, item: semantic.Case, s: Shelf, ready: Set<str>, dimensions: u64) -> Row needs { std.sys.Clock, std.sys.Fs } {
     let start = std.sys.Clock.now()
     let hits = if bm25.is_foreign(item.query) { [] } else { entries.rank_documents(s.words, item.query) }
     let by_words = [s.keys[hits[i].index].clone() for i in 0..std.num.min(hits.len(), MOST_WORDS)]

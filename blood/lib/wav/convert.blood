@@ -6,6 +6,7 @@ const SECOND: u64 = 1000000000
 
 pub struct Failed { why: str }
 
+@derive(Copy)
 pub struct Pcm {
     rate: u32 = 44100
     /// `None` keeps the file's own.

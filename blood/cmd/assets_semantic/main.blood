@@ -154,7 +154,7 @@ priv fn chosen(a: Asked, d: Desk) -> Vec<semantic.Asset> needs { std.sys.Fs, std
 }
 
 priv fn planned(a: Asked, d: Desk, given: Vec<semantic.Asset>) -> Answer
-    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt, semantic.Broken } {
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, semantic.Broken } {
     let key = a.given.value("--key")
     let assets = [x.clone() for x in given if (key ?? x.key) == x.key]
     if key.is_some() && assets.is_empty() { fail usage("No asset has that exact key") }
@@ -185,7 +185,7 @@ priv fn paid_for(p: semantic.Provider, quota: str, daily: u64, dimensions: u64, 
     semantic.embed(p, dimensions, parts, ms)?
 }
 
-priv fn measured(a: Asked, d: Desk) -> Answer needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.tasks.Tasks } fails { semantic.Broken } {
+priv fn measured(a: Asked, d: Desk) -> Answer needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.tasks.Tasks } fails { semantic.Broken } {
     let path = js.path.resolve(d.here, a.value)
     let st = std.sys.Fs.stat(path) catch { e => fail no_file(e, "stat") }
     if st.len > MOST_CASES { fail stop("Evaluation cases exceed 8 MB") }

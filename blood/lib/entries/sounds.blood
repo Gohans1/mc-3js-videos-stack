@@ -111,7 +111,7 @@ priv fn sound_entry(name: str, wave: Wave, row: std.json.Value, length: f64, sou
     }
 }
 
-@derive(std.Json)
+@derive(std.Json, Copy)
 priv struct Length { seconds: Option<f64> = .None }
 
 /// What is read of one folder of the vault, each on its own thread.

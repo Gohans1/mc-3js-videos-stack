@@ -15,7 +15,7 @@ pub fn plain(text: str) -> Vec<str> {
             out.push(word)
             word = ""
         }
-        if counts { word.push_byte(std.text.ascii_lower(c)) }
+        if counts { word.push_byte(std.text.ascii_lower(c) & 127) }
         after_small = small
     }
     if !word.is_empty() { out.push(word) }

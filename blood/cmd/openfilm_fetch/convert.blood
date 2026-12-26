@@ -2,8 +2,8 @@
 namespace openfilm_fetch
 
 const WORKERS: u64 = 4
-/// Sounds between two writes of the vault's lists.
-const BATCH: u64 = 16
+/// Sounds handed out at once. The workers wait for the slowest of each batch, so a small one leaves them idle.
+const BATCH: u64 = 128
 /// -1 dBFS, and what rounding adds to it.
 const LOUDEST: f64 = 0.893
 
@@ -98,7 +98,7 @@ pub fn convert(library: str, items: Vec<std.json.Value>, sounds: str, deadline: 
     let failed: Vec<Unfinished> = []
     let done: u64 = 0
     let converted: u64 = 0
-    let said = std.sys.Clock.now()
+    let next = std.sys.Clock.now() + 5 * SECOND
     let rows: Vec<(str, std.json.Value)> = []
     let fresh: Vec<(str, std.json.Value)> = []
     let at: u64 = 0
@@ -127,14 +127,16 @@ pub fn convert(library: str, items: Vec<std.json.Value>, sounds: str, deadline: 
                 .Late { id } => failed.push(Unfinished { id, error: "Run time limit reached; run again to resume" }),
             }
         }
-        // Both lists hold every sound of the vault: too long to write after each batch.
+        // Both lists hold every sound of the vault and nothing converts meanwhile, so writing gets a tenth of the time.
         let last = at == audio.len()
-        if last || std.sys.Clock.now() > said + 5 * SECOND {
+        let began = std.sys.Clock.now()
+        if last || began > next {
             merge(sources_file, rows)?
             merge(waves_file, fresh)?
             rows.clear()
             fresh.clear()
-            said = std.sys.Clock.now()
+            let now = std.sys.Clock.now()
+            next = now + std.num.max(5 * SECOND, 10 * (now - began))
             if last { break }
             say("OpenFilm WAV: $done/${audio.len()}, $converted converted, ${failed.len()} failed")
         }

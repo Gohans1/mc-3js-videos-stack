@@ -135,7 +135,7 @@ priv fn read_value(mut a: Asked, option: str) -> str {
 }
 
 /// Fills in what the filters keep of `s.pool`. `asked` is the `--kind` list as typed.
-pub fn keep(d: Desk, mut s: Scope, asked: Vec<str>) needs { std.sys.Fs } fails { args.Halt } {
+pub fn keep(d: Desk, mut s: Scope, asked: Vec<str>) fails { args.Halt } {
     s.fights = [x.clone() for x in s.pool if x.kind == "mocap" && entries.is_fight(x.id, d.fights)]
     if !s.fights.is_empty() { s.pool.retain { x => x.kind != "mocap" || !entries.is_fight(x.id, d.fights) } }
     let chosen: Option<entries.Kinds> = if asked.is_empty() { .None } else { .Some(entries.kinds(asked, s.pool)) }

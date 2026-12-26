@@ -63,7 +63,7 @@ pub fn once(root: str, c: Case, mode: str) -> Row needs { std.sys.Clock, std.sys
     row
 }
 
-@derive(std.Json)
+@derive(std.Json, Copy)
 pub struct Tally { n: u64 = 0, ok: u64 = 0, acc: f64 = 0.0 }
 
 /// Per cent with one decimal.
@@ -80,7 +80,7 @@ priv fn tally(rows: Vec<Row>, key: |Row| -> str) -> Map<str, Tally> {
     out
 }
 
-@derive(std.Json)
+@derive(std.Json, Copy)
 priv struct Seconds { mean: f64, max: f64 }
 
 /// One line of `runs/history.jsonl`.

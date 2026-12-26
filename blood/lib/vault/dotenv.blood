@@ -4,6 +4,7 @@ namespace vault
 /// A `\$` inside double quotes, until every name is replaced.
 const ESCAPED: str = "\u{e000}"
 
+@derive(Copy)
 priv enum Quote { None, Single, Double, Backtick }
 
 priv struct Entry { text: str, quote: Quote }

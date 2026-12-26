@@ -199,8 +199,8 @@ pub fn props(p: Place, catalogued: Vec<Entry>) -> Vec<Entry> needs { std.sys.Fs 
     let out = catalogued.clone()
     out.append_move(prop_makers(p, catalogued)?)
     out.append_move(world_parts(p)?)
-    out.append_move(own_props("global", js.path.resolve(p.local, "props"))?)
-    if is_there(js.path.resolve(p.film, "src/scene.ts")) { out.append_move(own_props("film", js.path.resolve(p.film, "src/props"))?) }
+    out.append_move(own_props("global", js.path.resolve(p.local, "props")))
+    if is_there(js.path.resolve(p.film, "src/scene.ts")) { out.append_move(own_props("film", js.path.resolve(p.film, "src/props"))) }
     out
 }
 
@@ -231,9 +231,9 @@ priv fn spaced(name: str) -> str {
     let out = ""
     for i in 0..name.len() {
         let c = name.byte(i)
-        let splits = i > 0 && c >= 'A' && c <= 'Z' && !(name.byte(i - 1) >= 'A' && name.byte(i - 1) <= 'Z')
+        let splits = i > 0 && c >= 'A' && c <= 'Z' && name.byte(i - 1) != '_' && !(name.byte(i - 1) >= 'A' && name.byte(i - 1) <= 'Z')
         if splits { out.push(" ") }
-        out.push_byte(c)
+        out.push_byte(c & 127)
     }
     out
 }
@@ -315,7 +315,7 @@ priv fn world_parts(p: Place) -> Vec<Entry> needs { std.sys.Fs } fails { Broken 
 priv struct PropFiles { source: str = "", model: str = "", image: str = "" }
 
 /// The props a person put in `vault/props` or a film's `src/props`: files of one name are one prop.
-priv fn own_props(scope: str, dir: str) -> Vec<Entry> needs { std.sys.Fs } fails { Broken } {
+priv fn own_props(scope: str, dir: str) -> Vec<Entry> needs { std.sys.Fs } {
     let found: Map<str, PropFiles> = Map.new()
     for path in below(dir) {
         if path.split("/").any({ part => part.starts_with(".") || part.contains(":") }) { continue }

@@ -5,6 +5,7 @@ namespace assets_semantic
 /// The scope of a refusal by our own daily budget; no request was made.
 pub const OUR_BUDGET: str = "local"
 
+@derive(Copy)
 pub struct Limits {
     requests: u64
     /// `std.sys.Clock.now()` when it ends.
@@ -143,7 +144,7 @@ priv fn in_part(e: semantic.Broken) -> semantic.Refused { semantic.Refused { why
 
 /// Sends one part and keeps its vector; `false` when no time is left to send it.
 priv fn one_try(mut w: Work, a: semantic.Asset, job: Job, mut input: Vec<semantic.Part>, embed: |Vec<semantic.Part>, u64| -> Result<semantic.Embedding, semantic.Refused>) -> bool
-    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { semantic.Refused } {
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { semantic.Refused } {
     if input.is_empty() { input = input_of(a, job.spec, w.limits.deadline) catch { e => fail in_part(e) } }
     if w.limits.rpm > 0.0 {
         let now = std.sys.Clock.now()
