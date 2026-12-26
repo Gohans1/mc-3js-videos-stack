@@ -2,7 +2,7 @@
 namespace mc
 
 /// The port keeps its compilers here, one folder per version, with their own build cache, so checkouts
-/// on another version and other projects keep working. A computer without it uses the normal install.
+/// on another version and other projects keep working.
 const TOOLS: str = "E:/mc-webgpu/toolchain"
 const HEAVY_FREE_MB: u64 = 3000
 const HEAVY_WAIT_SECONDS: u64 = 900
@@ -51,19 +51,30 @@ priv fn pinned(root: str) -> str needs { std.sys.Fs } {
 
 priv fn how_to_get(version: str, home: str) -> str {
     let zip = "blood-$version-windows-x86_64.zip"
-    "download $zip and SHA256SUMS.txt from https://github.com/anomalyco/blood/releases/tag/v$version, compare the sum (certutil -hashfile $zip SHA256), and unpack the zip into $home; no installer is needed"
+    "download $zip and SHA256SUMS.txt from https://github.com/anomalyco/blood/releases/tag/v$version, compare the sum (certutil -hashfile $zip SHA256), delete $home if it is there, and unpack the zip into it; no installer is needed"
+}
+
+/// Where compilers are kept on this computer: never the folder of Blood's own installer, which other
+/// projects share.
+priv fn tools() -> str needs { std.sys.Env, std.sys.Fs } {
+    if is_there(TOOLS) { TOOLS } else { "${local("LOCALAPPDATA")}/Programs/blood-toolchain" }
+}
+
+/// Whether the zip is there whole. It unpacks in the order of its names: `uninstall.ps1` comes last.
+priv fn is_whole(home: str) -> bool needs { std.sys.Fs } {
+    is_there("$home/bin/blood.exe") && is_there("$home/share/blood/std-store") && is_there("$home/uninstall.ps1")
 }
 
 /// Everything a build needs, whether or not it is installed.
 pub fn parts(root: str) -> Vec<Part> needs { std.sys.Env, std.sys.Fs } {
     let version = pinned(root)
-    let home = if is_there(TOOLS) { "$TOOLS/blood-$version" } else { "${local("LOCALAPPDATA")}/Programs/Blood" }
+    let home = "${tools()}/blood-$version"
     let blood = "$home/bin/blood.exe"
     let clang = "${local("USERPROFILE")}/scoop/apps/llvm/current/bin/clang.exe"
     let msvc = "${sysroot()}/VC/Tools/MSVC"
     let webview2 = "${webview2_home(root)}/build/native/include/WebView2.h"
     [
-        Part { name: "blood $version", path: blood, found: is_there(blood), install: how_to_get(version, home) },
+        Part { name: "blood $version", path: blood, found: is_whole(home), install: how_to_get(version, home) },
         Part { name: "clang, lld-link, wasm-ld", path: clang, found: is_there(clang), install: "scoop install llvm" },
         Part {
             name: "Windows libraries", path: msvc, found: is_there(msvc)
@@ -116,9 +127,7 @@ pub fn toolchain(root: str, timeout_seconds: u64) -> Toolchain needs { std.sys.E
             .set("LIB", libs.replace("/", "\\"))?
             .set("INCLUDE", includes.replace("/", "\\"))?
             .set("BLOOD_JOBS", std.sys.Env.var("BLOOD_JOBS") ?? "4")?
-        if need[0].path.starts_with(TOOLS) {
-            changes = changes.set("BLOOD_CACHE_DIR", std.sys.Env.var("BLOOD_CACHE_DIR") ?? "$TOOLS/cache".replace("/", "\\"))?
-        }
+            .set("BLOOD_CACHE_DIR", std.sys.Env.var("BLOOD_CACHE_DIR") ?? "${tools()}/cache".replace("/", "\\"))?
         proc.env_with(changes)?
     } catch { std.Malformed { .. } => fail stop("this environment holds a value that is not UTF-8") }
     Toolchain { root: root.clone(), blood: need[0].path.clone(), env, timeout_ns: timeout_seconds * 1000000000 }
@@ -178,11 +187,17 @@ test "the compiler of the pinned version is looked for in one folder and its abs
     provide { std.sys.MemFs, std.sys.SystemEnv } {
         std.sys.Fs.make_dir_all("/r")?
         std.sys.write_text("/r/workspace.blood", "Workspace {\n    toolchain: \"1.2.3\"\n}\n")?
-        assert parts("/r")[0].path.ends_with("/Programs/Blood/bin/blood.exe")
+        assert parts("/r")[0].path.ends_with("/Programs/blood-toolchain/blood-1.2.3/bin/blood.exe")
         std.sys.Fs.make_dir_all("$TOOLS/blood-1.2.2/bin")?
         std.sys.write_text("$TOOLS/blood-1.2.2/bin/blood.exe", "")?
         let blood = parts("/r")[0]
         assert !blood.found && blood.name == "blood 1.2.3" && blood.path == "$TOOLS/blood-1.2.3/bin/blood.exe"
-        for part in ["blood-1.2.3-windows-x86_64.zip", "releases/tag/v1.2.3", "SHA256SUMS.txt", "into $TOOLS/blood-1.2.3;"] { assert blood.install.contains(part) }
+        for part in ["blood-1.2.3-windows-x86_64.zip", "releases/tag/v1.2.3", "SHA256SUMS.txt", "delete $TOOLS/blood-1.2.3 "] { assert blood.install.contains(part) }
+        for part in ["bin/blood.exe", "share/blood/std-store/sysroot.k2", "uninstall.ps1"] {
+            assert !parts("/r")[0].found
+            std.sys.Fs.make_dir_all(folder("$TOOLS/blood-1.2.3/$part"))?
+            std.sys.write_text("$TOOLS/blood-1.2.3/$part", "")?
+        }
+        assert parts("/r")[0].found
     }
 }

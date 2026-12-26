@@ -17,7 +17,7 @@ User environment changes: `LIBCLANG_PATH` = `...\llvm\current\bin`, `LLVM_LIB_DI
 
 ## Install
 
-`workspace.blood` names the version (`toolchain`). Take `blood-<version>-windows-x86_64.zip` and `SHA256SUMS.txt` from <https://github.com/anomalyco/blood/releases>, compare the sum with `certutil -hashfile <zip> SHA256`, and unpack the zip into `E:\mc-webgpu\toolchain\blood-<version>`. On a computer without `E:\mc-webgpu\toolchain`, use `%LOCALAPPDATA%\Programs\Blood`. `.\mc.cmd blood setup` then says what is missing.
+`workspace.blood` names the version (`toolchain`). Take `blood-<version>-windows-x86_64.zip` and `SHA256SUMS.txt` from <https://github.com/anomalyco/blood/releases>, compare the sum with `certutil -hashfile <zip> SHA256`, and unpack the zip into `E:\mc-webgpu\toolchain\blood-<version>`. On a computer without `E:\mc-webgpu\toolchain`, use `%LOCALAPPDATA%\Programs\blood-toolchain\blood-<version>`, never `%LOCALAPPDATA%\Programs\Blood`, which belongs to Blood's own installer. A folder that was only half unpacked is refused: delete it and unpack again. `.\mc.cmd blood setup` then says what is missing.
 
 `blood/cmd/mc/toolchain.blood` shows how `LIB` and `INCLUDE` point to the Windows files. A computer with Visual Studio Build Tools may not need xwin; this was not tested.
 
