@@ -1,0 +1,154 @@
+/// Keeps what an implementation does apart from the frame around it: where controls sit, in what order they come, what
+/// else is on the page, and when a file is loaded or written. A subject that names a `frame` is compared without those.
+namespace player
+
+/// An implementation whose controls live in another frame.
+@derive(std.Json)
+pub struct Frame {
+    /// How a person gets from the server's address to what the original shows at `/`.
+    pub full: Entry = Entry {},
+    pub lite: Entry = Entry {},
+    /// Lines of the original's pages that belong to its own frame and have no counterpart, such as `button "Library"*`.
+    pub left_out: Vec<str> = [],
+}
+
+@derive(std.Json)
+pub struct Entry {
+    pub path: str = "/",
+    /// Done once the page is open: open the editor, ask for the live picture.
+    pub acts: Vec<Act> = [],
+}
+
+/// A page's line without its place and depth.
+priv fn bare(line: str) -> str { line.split(" @ ")[0].trim_start().clone() }
+
+priv fn outside(line: str, left_out: Vec<str>) -> bool {
+    if line.starts_with("RootWebArea ") { return true }
+    for i in 0..left_out.len() { if glob(left_out[i].replace("/", "|"), line.replace("/", "|")) { return true } }
+    false
+}
+
+/// The items of the list at `key`; what is no string, such as a changed file, as JSON.
+priv fn words_at(step: std.json.Value, key: str) -> Vec<str> {
+    let out: Vec<str> = []
+    if at_path(step, key) is .Some(.List { items }) {
+        for i in 0..items.len() {
+            match items.get(i) { .Str { value: s } => out.push(s.clone()), other => out.push(std.json.encode(other)) }
+        }
+    }
+    out
+}
+
+priv fn lines_at(step: std.json.Value, key: str, left_out: Vec<str>) -> Vec<str> {
+    let out: Vec<str> = []
+    let all = words_at(step, key)
+    for i in 0..all.len() {
+        let line = bare(all[i])
+        if !outside(line, left_out) { out.push(line) }
+    }
+    out
+}
+
+/// What is left of `all` once every line of `known` took one equal line away.
+priv fn minus(all: Vec<str>, known: Vec<str>) -> Vec<str> {
+    let left: Map<str, u64> = Map.new()
+    for i in 0..known.len() { left.insert(known[i].clone(), (left.lookup(known[i]) ?? 0) + 1) }
+    let out: Vec<str> = []
+    for i in 0..all.len() {
+        let n = left.lookup(all[i]) ?? 0
+        if n > 0 { left.insert(all[i].clone(), n - 1) } else { out.push(all[i].clone()) }
+    }
+    out
+}
+
+priv fn tell(path: str, what: str, lines: Vec<str>, mut out: Vec<str>) {
+    for i in 0..lines.len() { out.push("$path: $what ${lines[i]}") }
+}
+
+/// `step` without the fields that `unlike` compares itself.
+priv fn others(step: std.json.Value) -> std.json.Value {
+    let .Object { keys, values } = step else { return step.clone() }
+    let out = std.json.object()
+    let mine: Vec<str> = ["shows", "gone", "new", "effects", "sent"]
+    for i in 0..keys.len() {
+        if !mine.contains(keys.get(i)) { out.push(keys.get(i).clone(), values.get(i).clone()) }
+    }
+    out.finish()
+}
+
+/// Every difference between two recordings of a scenario that its frame does not explain. `aside` gets what it does explain.
+pub fn unlike(sc: Scenario, want: std.json.Value, got: std.json.Value, frame: Frame, limit: u64, mut aside: Vec<str>) -> Vec<str> {
+    let out: Vec<str> = []
+    // What opening the page wrote and sent: another implementation may do that when the function that needs it is used.
+    let owed: Vec<str> = []
+    for i in 0..sc.steps.len() {
+        let id = str_at(sc.steps[i], "id")
+        let w = at_path(want, id) ?? .Null
+        let g = at_path(got, id) ?? .Null
+        let opening = at_path(sc.steps[i], "page").is_some()
+        diff(others(w), others(g), "/$id", limit, mut out)
+        let old_gone = lines_at(w, "gone", frame.left_out)
+        let old_new = lines_at(w, "new", frame.left_out)
+        let new_gone = lines_at(g, "gone", frame.left_out)
+        let new_new = lines_at(g, "new", frame.left_out)
+        // A control in both lists only moved.
+        for (key, a, b) in [
+            ("gone", minus(old_gone, old_new), minus(new_gone, new_new)),
+            ("new", minus(old_new, old_gone), minus(new_new, new_gone)),
+        ] {
+            tell("/$id/$key", "missing", minus(a, b), mut out)
+            tell("/$id/$key", "unexpected", minus(b, a), mut out)
+        }
+        let old_shows = lines_at(w, "shows", frame.left_out)
+        let new_shows = lines_at(g, "shows", frame.left_out)
+        tell("/$id/shows", "missing", minus(old_shows, new_shows), mut out)
+        let more = minus(new_shows, old_shows)
+        let part = at_path(sc.steps[i], "look/within") is .Some(.Object { .. })
+        if part { tell("/$id/shows", "unexpected", more, mut out) } else { tell("/$id/shows", "also on the page", more, mut aside) }
+        for key in ["effects", "sent"] {
+            let a = words_at(w, key)
+            let b = words_at(g, key)
+            let missing = minus(a, b)
+            let extra = minus(b, a)
+            if opening {
+                for k in 0..missing.len() { owed.push(missing[k].clone()) }
+                tell("/$id/$key", "not yet", missing, mut aside)
+            } else {
+                tell("/$id/$key", "missing", missing, mut out)
+            }
+            let new_ones = minus(extra, owed)
+            let paid = minus(extra, new_ones)
+            owed = minus(owed, paid)
+            tell("/$id/$key", "only now", paid, mut aside)
+            tell("/$id/$key", "unexpected", new_ones, mut out)
+        }
+    }
+    let starts = ["(start)", "(stop)"]
+    for i in 0..starts.len() {
+        diff(at_path(want, starts[i]) ?? .Null, at_path(got, starts[i]) ?? .Null, "/${starts[i]}", limit, mut out)
+    }
+    out
+}
+
+priv const OPENED: str = "{\"open\":{\"shows\":[\"RootWebArea \\\"a\\\" @ 0,0 9x9\",\"  button \\\"Play\\\" @ 1,1 9x9\",\"  button \\\"Fold\\\" @ 2,2 9x9\"],\"effects\":[{\"path\":\"p\"}],\"sent\":[\"POST /a\"]},\"play\":{\"gone\":[\"button \\\"Play\\\" @ 1,1 9x9\",\"text \\\"x\\\" @ 1,1 9x9\"],\"new\":[\"button \\\"Pause\\\" @ 1,1 9x9\",\"text \\\"x\\\" @ 5,1 9x9\"],\"effects\":[]}}"
+
+priv fn parsed(s: str) -> std.json.Value { std.json.decode<std.json.Value>(s) catch { _ => .Null } }
+
+priv fn judged(got: str, left_out: Vec<str>) -> (u64, u64) {
+    let sc = Scenario { name: "x", steps: [parsed("{\"id\":\"open\",\"page\":{\"path\":\"/\"}}"), parsed("{\"id\":\"play\",\"look\":{}}")] }
+    let aside: Vec<str> = []
+    let out = unlike(sc, parsed(OPENED), parsed(got), Frame { left_out: left_out.clone() }, 40, mut aside)
+    (out.len(), aside.len())
+}
+
+test "another frame, order and moment are no difference" {
+    assert judged(OPENED, []) == (0, 0)
+    assert judged("{\"open\":{\"shows\":[\"RootWebArea \\\"b\\\"\",\"button \\\"Rooms\\\" @ 1,1 9x9\",\"    button \\\"Play\\\" @ 700,1 9x9\"]},\"play\":{\"gone\":[\"button \\\"Play\\\" @ 1,1 9x9\"],\"new\":[\"button \\\"Pause\\\" @ 1,1 9x9\"],\"effects\":[{\"path\":\"p\"}],\"sent\":[\"POST /a\"]}}", ["button \"Fold\"*"]) == (0, 5)
+}
+
+test "a control, a file and a request that differ are found" {
+    assert judged(OPENED, ["button \"Fold\"*"]) == (0, 0)
+    assert judged(OPENED.replace("Pause", "Stop"), []) == (2, 0)
+    assert judged(OPENED.replace("  button \\\"Fold\\\"", "  button \\\"Hide\\\""), []) == (1, 1)
+    assert judged(OPENED.replace("\"effects\":[]", "\"effects\":[{\"path\":\"q\"}]"), []) == (1, 0)
+}

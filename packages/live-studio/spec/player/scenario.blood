@@ -130,4 +130,6 @@ pub struct Subject {
     pub goldens: Vec<str> = [],
     /// Paths, from the scenario's name down, that this subject may answer otherwise.
     pub not_compared: Vec<str> = [],
+    /// Set when its controls live in another frame than the original's: `frame.blood` says what is then not compared.
+    pub frame: Option<Frame>,
 }

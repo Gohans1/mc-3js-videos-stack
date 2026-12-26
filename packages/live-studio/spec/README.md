@@ -27,6 +27,32 @@ Copy `subjects/original.json`, change `root`, `film`, `ports`, `commands` and `e
 - `fixture/bin` stands in for `netstat`, `tailscale` and `git worktree list`, so a run neither lists nor touches this computer's other studios, routes and checkouts. Keep `SPEC_WORKTREE={root}/films`: the ports list shows that folder's name.
 - Pictures are drawn in software: no scenario uses the graphics card or its queue.
 
+## Another frame
+
+The full studio and lite become rooms of Blood Studio, so three things may differ and nothing else: the frame around the controls, when something is loaded, and how long it takes. A subject that says so gets them compared apart:
+
+```json
+"frame": {
+  "full": { "path": "/?film=spec-film", "acts": [{ "click": { "role": "button", "name": "Edit" } }] },
+  "lite": { "path": "/?film=spec-film" },
+  "left_out": ["button \"Zoom to fit\"*"]
+}
+```
+
+- `path` and `acts` are the way from the server's address to what the original shows at `/`: open the editor, ask for the live picture. A film's address and the names of those buttons are the implementation's own; the ones above are examples.
+- Still compared: every control's role, name, state and value, what comes and goes after each action, every changing request, every file written, every error, every answer of a route or command.
+- Not compared: where a control sits, its order and depth, the page's title, and more controls on a whole page. A control that is missing is a difference, unless `left_out` names it: that list says what the old frame had, and a reviewer reads it.
+- What the original writes and sends on opening a page may come at any later step, with the same contents. Printed as `not yet` and `only now`.
+- Everything set aside is printed as `frame: …`, so it can be read.
+
+A subject without `frame` is compared with all of it. No golden holds a time; those are in `timing/` and `entry/` only.
+
+`entry/` measures what entering costs: files, calls, workers, watchers, programs, sounds, graphics, long blocks and memory, until ready and 30 seconds later (`docs/port/live-studio/entry.md`). `entry/marks.json` says when each server's page is ready, in words of the original's page; another implementation needs its own.
+
+```bash
+bun entry/measure.mjs subjects/original.json --out <folder> && bun entry/report.mjs <folder> entry/original.json
+```
+
 ## The finished video does not change
 
 `video/` holds the proof the charter asks for before a program that takes part in making a video is replaced. It renders and mixes a small film made from `templates/real-film` (sky, person, rocks, a cut to a shallow lens, a dissolve, a title; a voice, a ducked bed, panned, stretched, placed and keyed sounds) with the subject's `render` and `mix`, and holds:
@@ -55,6 +81,7 @@ bun video/prove.mjs compare ... --fault sound|picture                      # has
 | `golden-without-minecraft/` | What the original answers after the Minecraft removal, only for the scenarios where that differs. Recorded with `subjects/without-minecraft.json`, the same original with `docs/port/minecraft-removal.patch` of branch `t3/plan-minecraft-removal` (`e4197641`) applied |
 | `normalise.json` | Every value that is allowed to vary, where, and why |
 | `ui/shots/` | Pictures of the original at the UI steps, for people |
+| `entry/`, `entry/original.json` | What entering costs, and the original's numbers |
 | `timing.json`, `timing/original.json` | What `player time` measures, and the original's numbers |
 
 ## A scenario step

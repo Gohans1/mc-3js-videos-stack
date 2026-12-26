@@ -505,9 +505,11 @@ pub fn play(stage: Stage, sc: Scenario) -> std.json.Value needs { std.sys.Host }
         if step.page is .Some(how) {
             if browser.is_empty() { browser = browser_address(stage) }
             drop_page(std.mem.replace(mut page, .None))
+            let entry = Entry { path: how.path.clone() }
+            if s.frame is .Some(f) { entry = if sc.server == "lite" { f.lite.clone() } else { f.full.clone() } }
             // The browser itself can fail on a busy computer; that says nothing about the subject.
             for left in 0..3 {
-                let opened: Option<Page> = try { .Some(Page.open(browser, "http://127.0.0.1:$port${how.path}", how)?) } catch {
+                let opened: Option<Page> = try { .Some(Page.open(browser, "http://127.0.0.1:$port${entry.path}", how)?) } catch {
                     Failed { message } => {
                         if left == 2 { out.push("page did not open", failed(message)) } else { browser = browser_address(stage) }
                         .None
@@ -516,6 +518,14 @@ pub fn play(stage: Stage, sc: Scenario) -> std.json.Value needs { std.sys.Host }
                 let ready = opened.is_some()
                 drop_page(std.mem.replace(mut page, move opened))
                 if ready { break }
+            }
+            // The way in is part of opening, so nothing of it is recorded.
+            let opened = std.mem.replace(mut page, .None)
+            if move opened is .Some(p) {
+                for k in 0..entry.acts.len() {
+                    try { Page.act(mut p, entry.acts[k])? } catch { Failed { message } => { out.push("way in $k", failed(message)); break } }
+                }
+                drop_page(std.mem.replace(mut page, .Some(move p)))
             }
         }
         if !step.act.is_empty() || step.look.is_some() || !step.shot.is_empty() {

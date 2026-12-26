@@ -191,7 +191,11 @@ priv fn run(a: Asked) -> u8 needs { std.sys.Host } fails { Failed } {
         let want = blanked(read_json<std.json.Value>(golden_of(a.spec, own, sc.name))?, not_compared, mut [sc.name.clone()])
         got = blanked(got, not_compared, mut [sc.name.clone()])
         let found: Vec<str> = []
-        diff(want, got, "", 40, mut found)
+        let aside: Vec<str> = []
+        match stage.subject.frame {
+            .Some(frame) => found = unlike(sc, want, got, frame, 40, mut aside),
+            .None => diff(want, got, "", 40, mut found),
+        }
         if found.is_empty() {
             say("same     ${sc.name}  ${sc.steps.len()} steps  ${timer.elapsed_ms()} ms")
         } else {
@@ -199,6 +203,7 @@ priv fn run(a: Asked) -> u8 needs { std.sys.Host } fails { Failed } {
             say("DIFFERS  ${sc.name}  ${found.len()} differences")
             for k in 0..found.len() { say("  ${found[k]}") }
         }
+        for k in 0..aside.len() { say("  frame: ${aside[k]}") }
     }
     if a.names.is_empty() {
         for r in 0..n.hits.len() {

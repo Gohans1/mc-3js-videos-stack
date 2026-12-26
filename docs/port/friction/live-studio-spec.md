@@ -62,3 +62,8 @@ Blood 0.0.22 on Windows 11, from Git Bash. One entry per problem, newest last.
 - Command: `blood build -o player.exe` while `player.exe` runs
 - Output: `errno 13`
 - Instead: build to another name and move it. A line saying the output file is in use would explain it.
+
+## Fixed-size lists and stored closures
+
+- `["a", "b"].contains(x)` is refused: `no method .contains on [str; 2]`. `Vec<str>` has it, so the list needs a typed `let` first. The error could say so.
+- `let f: |str| -> T = { s => … }` is refused; the hint is good. A named `fn` instead.
