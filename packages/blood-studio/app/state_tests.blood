@@ -385,7 +385,7 @@ test "the open item has its own place in new results, or none" {
     assert model.selected is .Some(gone) && gone.at.is_none()
 }
 
-priv fn told(mut model: app.Model) -> Vec<str> {
+priv fn told_now(mut model: app.Model) -> Vec<str> {
     app.plan(mut model, WIDTH, HEIGHT)
     let out: Vec<str> = []
     for effect in std.mem.take(mut model.outbox) {
@@ -398,15 +398,15 @@ priv fn told(mut model: app.Model) -> Vec<str> {
 test "the window is named after what is open, and what changes by itself is said once" {
     let model = loaded(50)
     alive_at(mut model, 100_000)
-    let _ = told(mut model)
+    let _ = told_now(mut model)
     app.update(mut model, .Open(3))
-    assert told(mut model) == ["Item 3 – Blood Studio"]
+    assert told_now(mut model) == ["Item 3 – Blood Studio"]
     app.receive(mut model, .Missed { now: 101_000 })
     app.receive(mut model, .Missed { now: 101_010 })
-    assert told(mut model) == ["Not connected: nothing can be written now"]
-    assert told(mut model).is_empty()
+    assert told_now(mut model) == ["Not connected: nothing can be written now"]
+    assert told_now(mut model).is_empty()
     alive_at(mut model, 102_000)
-    assert told(mut model) == ["Connected. Writing is open again."]
+    assert told_now(mut model) == ["Connected. Writing is open again."]
 }
 
 test "a note whose item is gone stays until the clipboard has it" {
