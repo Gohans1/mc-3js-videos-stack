@@ -164,17 +164,17 @@ priv fn page_of(who: Speaker, page: u64) -> std.json.Value needs { std.sys.Clock
             } else {
                 let is_passing = got.status == 429 || got.status >= 500
                 if !is_passing || attempt == PAGE_RETRIES {
-                    fail PageGone { status: got.status, why: "Shared voices API ${got.status} on page $page: ${plain(if got.body.is_empty() { got.reason } else { got.body }, who)}" }
+                    fail PageGone { status: got.status, why: "Shared voices API ${got.status} on page $page: ${shortened(if got.body.is_empty() { got.reason } else { got.body }, who)}" }
                 }
                 if wait_asked(got.header("retry-after") ?? "") is .Some(asked) { wait = asked }
             }
         }
         if attempt < PAGE_RETRIES { std.sys.Clock.sleep(std.time.millis(uneven(std.num.min(wait, 10000)))) }
     }
-    fail PageGone { why: "Shared voices request failed on page $page: ${plain(why, who)}" }
+    fail PageGone { why: "Shared voices request failed on page $page: ${shortened(why, who)}" }
 }
 
-priv fn plain(text: str, who: Speaker) -> str { js.text.take(without_keys(text, [who.key.clone()]).replace("[REDACTED]", "[redacted]"), 300) }
+priv fn shortened(text: str, who: Speaker) -> str { js.text.take(without_keys(text, [who.key.clone()]).replace("[REDACTED]", "[redacted]"), 300) }
 
 /// The milliseconds a server asks to wait: seconds or a date, at most 15 s.
 priv fn wait_asked(header: str) -> Option<i64> needs { std.sys.Clock } {

@@ -126,10 +126,10 @@ priv fn shown_picture(line: str) -> Option<Stamp> {
 
 /// The pictures by decoding them all, for packets without times.
 priv fn decoded(video: str, stream: str) -> (Ratio, Vec<Stamp>) needs { std.sys.Clock, std.sys.Process } fails { Trouble } {
-    let done = ffmpeg.run("ffmpeg", ["-nostdin", "-xerror", "-hide_banner", "-nostats", "-v", "info", "-copyts", "-i", video.clone(), "-map", "0:$stream", "-vf", "showinfo=checksum=0", "-fps_mode", "passthrough", "-f", "null", "-"], 600) catch { f =>
+    let done = ffmpeg.run("ffmpeg", ["-nostdin", "-xerror", "-hide_banner", "-nostats", "-v", "info", "-copyts", "-i", video.clone(), "-map", "0:$stream", "-vf", "showinfo=checksum=0", "-fps_mode", "passthrough", "-f", "null", "-"], 600) catch { f => {
         let said = f.said.trim()
         fail Trouble { why: "FFmpeg could not decode picture timestamps: ${if said.is_empty() { f.text() } else { said[said.floor_char_boundary(said.len() - std.num.min(said.len(), 500))..].clone() }}" }
-    }
+    } }
     let base: Option<Ratio> = .None
     let out: Vec<Stamp> = []
     for line in done.said.lines() {

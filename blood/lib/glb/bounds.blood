@@ -22,7 +22,7 @@ pub fn multiply(a: Mat4, b: Mat4) -> Mat4 {
 }
 
 pub fn compose(t: [f64; 3], r: [f64; 4], s: [f64; 3]) -> Mat4 {
-    let [x, y, z, w] = r
+    let (x, y, z, w) = (r[0], r[1], r[2], r[3])
     [
         (1.0 - 2.0 * (y * y + z * z)) * s[0], 2.0 * (x * y + z * w) * s[0], 2.0 * (x * z - y * w) * s[0], 0.0
         2.0 * (x * y - z * w) * s[1], (1.0 - 2.0 * (x * x + z * z)) * s[1], 2.0 * (y * z + x * w) * s[1], 0.0

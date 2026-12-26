@@ -20,12 +20,13 @@ pub fn beats_command(argv: Vec<str>) needs { std.sys.Clock, std.sys.Env, std.sys
 
 /// One line of JSON.
 priv fn beats_of(source: str, settings: std.json.Value, python: str) -> str needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Fault } {
-    if shape_of(settings)?.duration == 0.0 { return "{\"bpm\": 0.0, \"beats\": []}" }
+    let seconds = shape_of(settings)?.duration
+    if seconds == 0.0 { return "{\"bpm\": 0.0, \"beats\": []}" }
     let root = try { repo.root()? } catch { m => fail Fault { why: m.text() } }
     let folder = new_folder("studio-beats-")?
     defer remove_folder(folder)
     let clip = js.path.resolve(folder, "clip.wav")
     process(source, clip, shaping(settings))?
-    let done = try { ffmpeg.run(python, [js.path.resolve(root, "scripts/sound/beats.py"), clip, py.number(shape_of(settings)?.duration)], 120)? } catch { _ => ?, f => fail Fault { why: f.last_line(f.text()) },}
+    let done = try { ffmpeg.run(python, [js.path.resolve(root, "scripts/sound/beats.py"), clip, py.number(seconds)], 120)? } catch { f => fail Fault { why: f.last_line(f.text()) } }
     std.text.from_utf8_lossy(done.out).trim().clone()
 }

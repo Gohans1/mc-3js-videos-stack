@@ -89,18 +89,19 @@ priv fn pictures(ask: Ask) -> (Vec<u8>, u64) needs { std.sys.Clock, std.sys.Proc
     (all, size)
 }
 
+priv fn unread(why: str) -> str { "narration not read ($why): the holds are said without it; bun run voice:cues says why" }
+
 /// The words the narration plans to say, or a line on why they are not known. Asks `voice:cues`.
 priv fn words_of(project: str) -> (Vec<Word>, Option<str>) needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
-    let missing = { why: str => (Vec<Word>.new(), Option.Some("narration not read ($why): the holds are said without it; bun run voice:cues says why")) }
-    let root = (try repo.root()?).ok() ?? return missing("this repository was not found")
+    let root = (try repo.root()?).ok() ?? return (Vec<Word>.new(), .Some(unread("this repository was not found")))
     let cmd = std.sys.command("bun")
     cmd.args = [js.path.resolve(root, "scripts/voice/cues.ts"), "--json"]
     cmd.cwd = project.clone()
-    cmd.env = (try proc.env_with(std.sys.EnvPatch.new().set("LIVE_PROJECT", project)?)?).ok() ?? return missing("the environment is not UTF-8")
+    cmd.env = (try proc.env_with(std.sys.EnvPatch.new().set("LIVE_PROJECT", project)?)?).ok() ?? return (Vec<Word>.new(), .Some(unread("the environment is not UTF-8")))
     cmd.timeout_ns = 60_000_000_000
-    let done = (try std.sys.Process.run_status(cmd)).ok() ?? return missing("bun could not run")
-    if !(done.status is .Code { code: 0 }) { return missing([line.clone() for line in done.stderr.lines()].get_cloned(0) ?? "it failed") }
-    let doc = std.json.Value.parse(done.stdout) ?? return missing("it wrote no JSON")
+    let done = (try std.sys.Process.run_status(cmd)).ok() ?? return (Vec<Word>.new(), .Some(unread("bun could not run")))
+    if !(done.status is .Code { code: 0 }) { return (Vec<Word>.new(), .Some(unread([line.clone() for line in done.stderr.lines()].get_cloned(0) ?? "it failed"))) }
+    let doc = std.json.Value.parse(done.stdout) ?? return (Vec<Word>.new(), .Some(unread("it wrote no JSON")))
     for no in ["voiceOff", "voiceMuted", "audioFault"] {
         let v = js.json.get(doc, no)
         if !(v is .Null || v is .Bool(false)) { return ([], .None) }
@@ -117,6 +118,12 @@ priv fn words_of(project: str) -> (Vec<Word>, Option<str>) needs { std.sys.Env, 
     (out, .None)
 }
 
+/// Ends the job in the Studio and answers the halt that says why.
+priv fn ended(job: studio.Job, shown: str, why: str) -> args.Halt needs { std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Process } {
+    let _ = job.end("Could not measure pace of $shown", studio.About { level: .Some(.Fail) })
+    stop(1, why)
+}
+
 /// Measures the film and answers what to print.
 priv fn answer(argv: Vec<str>) -> str
     needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio } fails { args.Halt }
@@ -124,15 +131,11 @@ priv fn answer(argv: Vec<str>) -> str
     let given = args.read(args.Rules { help: HELP, options: ["--hold S"], words: .Some(1) }, argv)?
     let ask = read_ask(given)?
     let job = studio.start(ask.project, "pace", "Measuring the pace of ${ask.shown}")
-    let failed = { why: str =>
-        let _ = job.end("Could not measure pace of ${ask.shown}", studio.About { level: .Some(.Fail) })
-        stop(1, why)
-    }
-    let (frames, size) = pictures(ask) catch { f =>
+    let (frames, size) = pictures(ask) catch { f => {
         let said = f.said.trim()
-        fail failed("ffmpeg could not read ${ask.shown}: ${if said.is_empty() { f.text() } else { said.clone() }}")
-    }
-    if frames.is_empty() { fail failed("${ask.shown} has no frames to measure: bun run render clip makes it again") }
+        fail ended(job, ask.shown, "ffmpeg could not read ${ask.shown}: ${if said.is_empty() { f.text() } else { said.clone() }}")
+    } }
+    if frames.is_empty() { fail ended(job, ask.shown, "${ask.shown} has no frames to measure: bun run render clip makes it again") }
     let (words, why) = words_of(ask.project)
     let out = ""
     if !words.is_empty() { out.push("Words are planned narration from voice:cues. Check the encoded audio separately.\n") }
