@@ -62,3 +62,18 @@ pub fn repr(v: std.json.Value) -> str {
 test "JSON prints as Python's own values" {
     assert repr(std.json.Value.parse("{\"a\":[1,1.0,null,true,\"x\"]}")?) == "{'a': [1, 1.0, None, True, 'x']}"
 }
+
+/// `str(pathlib.Path(text))` on Windows: backslashes, without `.` steps or doubled separators.
+pub fn path(text: str) -> str {
+    let slashed = text.replace("/", "\\")
+    let lead = if slashed.starts_with("\\\\") { "\\\\" } else if slashed.starts_with("\\") { "\\" } else { "" }
+    let parts: Vec<str> = [part.clone() for part in slashed.split("\\") if !part.is_empty() && part != "."]
+    if parts.is_empty() { return if lead.is_empty() { "." } else { lead.clone() } }
+    let joined = std.text.join(parts, "\\")
+    if parts.len() == 1 && joined.len() == 2 && joined.ends_with(":") && slashed.len() > 2 { "$joined\\" } else { "$lead$joined" }
+}
+
+test "a path prints as pathlib prints it on Windows" {
+    let cases: Vec<(str, str)> = [("voice/takes/vo.wav", "voice\\takes\\vo.wav"), ("./a//b/", "a\\b"), ("C:/x/y", "C:\\x\\y"), ("C:/", "C:\\"), ("", "."), ("../a", "..\\a"), ("/a", "\\a")]
+    for c in cases { assert path(c.0) == c.1 }
+}

@@ -2,6 +2,7 @@
 Package {
     name: "ffmpeg"
     deps: [
+        Dep { name: "js", source: .Path { path: "../js" } },
         Dep { name: "py", source: .Path { path: "../py" } },
         Dep { name: "samples", source: .Path { path: "../samples" } },
     ]
