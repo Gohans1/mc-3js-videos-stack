@@ -103,7 +103,7 @@ priv fn strip_css(whole_text: str, blocks: Vec<Block>, file: str) -> Result<str,
         let (left, right) = (text[first..b.start].clone(), text[b.stop..last].clone())
         let next = std.num.min(last + (if last < text.len() && text.byte(last) == '\r' { 2 } else { 1 }), text.len())
         if left.trim().is_empty() && right.trim().is_empty() {
-            text = if last == text.len() { "${without_break(text[..first])}" } else { "${text[..first]}${text[next..]}" }
+            text = if last == text.len() { without_break(text[..first].clone()) } else { "${text[..first]}${text[next..]}" }
         } else if right.trim().is_empty() {
             text = "${text[..first]}${trim_blanks(left)}${text[last..]}"
         } else if left.trim().is_empty() {

@@ -174,10 +174,12 @@ test "a selection cannot name a file outside the root" {
     assert own_file("C:/r", "a\\b.ts") == Option.Some("a/b.ts") && own_file("C:/r", "a/../b.ts") == Option.Some("b.ts")
 }
 
+priv fn pick(line: u64, text: Option<str>) -> Wanted { Wanted { file: "a.ts", line, text: text.clone() } }
+
 test "a chosen block must still say the same" {
     let b = Block { file: "a.ts", line: 3, end: 3, tokens: 1, shed: 1, trailing: false, kind: "line", text: "// a" }
     let source = Source { file: "a.ts", lang: "", loc: 9, tokens: 1, directives: 0, blocks: [b] }
-    let pick: fn(u64, Option<str>) -> Wanted = { (line: u64, text: Option<str>) -> Wanted => Wanted { file: "a.ts", line, text: text.clone() } }
+
     assert matching(source, [pick(3, .Some("// a"))]).0.len() == 1 && matching(source, [pick(3, .None)]).0.len() == 1
     assert matching(source, [pick(3, .Some("// b"))]).1 == ["skipped a.ts:3: comment text changed since inventory"]
     assert matching(source, [pick(4, .None), pick(3, .None), pick(3, .None)]).1 == ["skipped a.ts:4: no comment block starts on line 4", "skipped a.ts:3: no comment block starts on line 3"]

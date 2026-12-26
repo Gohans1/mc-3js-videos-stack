@@ -43,7 +43,7 @@ priv fn strip_script(whole_text: str, blocks: Vec<Block>) -> str {
         let (no_left, no_right) = (left.trim().is_empty(), right.trim().is_empty())
         if no_left && no_right {
             let next = std.num.min(last + (if last < text.len() && text.byte(last) == '\r' { 2 } else { 1 }), text.len())
-            text = if last == text.len() { without_break(text[..first]) } else { "${text[..first]}${text[next..]}" }
+            text = if last == text.len() { without_break(text[..first].clone()) } else { "${text[..first]}${text[next..]}" }
             continue
         }
         let kept = if no_right { trim_blanks(left) } else { left.clone() }

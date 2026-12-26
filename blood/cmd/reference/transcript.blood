@@ -79,7 +79,8 @@ priv fn decoded(bytes: Vec<u8>) -> Option<str> {
         return (try std.sys.utf16_to_utf8(units)).ok()
     }
     let has_mark = bytes.len() >= 3 && bytes[0] == 0xef && bytes[1] == 0xbb && bytes[2] == 0xbf
-    (try std.text.from_utf8_slice(bytes[(if has_mark { 3 } else { 0 })..])).ok()
+    let from: u64 = if has_mark { 3 } else { 0 }
+    (try std.text.from_utf8_slice(bytes[from..])).ok()
 }
 
 /// The segments of a `.vtt`, `.srt` or `.json` file, by their start.

@@ -240,7 +240,7 @@ priv fn meeting(here: str, n: u64, cuts: u64) -> str needs { std.sys.Fs } {
     let file = js.json.str(settings_of(here), "shotsTimeline") ?? return ""
     let .Some(.List { items }) = json_file(js.path.resolve(here, file)) else { return "" }
     if items.len() != cuts + 1 { return "" }
-    let (a, b) = (items.get(n), items.get(n + 1))
+    let (a, b) = (items.get(n).clone(), items.get(n + 1).clone())
     if !(a is .Object && b is .Object) { return "" }
     let row = "$file [${n + 1}].transition"
     let change = js.json.get(b, "transition")

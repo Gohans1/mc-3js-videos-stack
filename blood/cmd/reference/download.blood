@@ -143,7 +143,7 @@ priv fn remote_source(url: str, out: str, a: Access, text_only: bool, has_transc
             r.save(out)?
             return r
         }
-        let facts = object([(key, js.json.get(info, key)) for key in ["id", "title", "extractor", "webpage_url", "language", "duration", "license"]])
+        let facts = object([(key.clone(), js.json.get(info, key)) for key in ["id", "title", "extractor", "webpage_url", "language", "duration", "license"]])
         files.write("$out\\metadata.json", written(facts))?
         r.metadata = .Some(facts)
         r.save(out)?

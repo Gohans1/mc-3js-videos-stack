@@ -343,7 +343,7 @@ priv fn Index.draw(mut x: Index, video: str, b: pictures.Bounds, limit: pictures
         let n = written_files.len()
         let to = "${x.out}\\frame_${three(n)}.jpg"
         let aspect = shapes.at(seek)
-        x.entries[i].file = to
+        x.entries[i].file = to.clone()
         if aspect is .Some(shape) { x.entries[i].aspect = .Some(shape.text()) }
         x.entries[i].got = .Some(pictures.extract(video, to, seek, pictures.How { origin: b.origin, aspect, limit })?)
         written_files.push(to)
@@ -398,7 +398,7 @@ priv fn inspect(argv_in: Vec<str>, here: str) -> u8
         if look.expected.is_some() && look.expected != sha { fail bad("source SHA-256 mismatch: $file; run a fresh inspection for the new media") }
     }
     let segments: Vec<Segment> = []
-    if look.transcript is .Some(file) { segments = read_transcript(file) catch { Unreadable { why } => fail bad(why), _ => ? } }
+    if look.transcript is .Some(file) { segments = read_transcript(file) catch { Unreadable { why } => fail bad(why) } }
     let b: Option<pictures.Bounds> = .None
     let trouble: Option<str> = .None
     if path is .Some(file) {

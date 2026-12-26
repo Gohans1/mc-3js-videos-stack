@@ -57,7 +57,7 @@ test "pictures come one by one from the asked one on" {
         let child = play(clip, r, 7, .Some(3), ["-pix_fmt", "gray"])?
         let held = std.bytes.Bytes.new()
         let greys: Vec<u8> = []
-        while picture(mut child, mut held, 32)? is .Some(p) { greys.push(p[0]) }
+        while (picture(mut child, mut held, 32) ?? .None) is .Some(p) { greys.push(p[0]) }
         let _ = child.close()?
         assert greys == [56, 64, 72]
     }

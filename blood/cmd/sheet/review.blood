@@ -264,7 +264,7 @@ priv fn Index.compare(x: Index, i: u64, r: Reference) -> Option<Beside> needs { 
     let out: Option<Beside> = .None
     if r.picks[i] is .Some(n) {
         let at = r.reel.times[n]
-        let aspect = if r.shapes is .Some(all) { all.at(at) } else { .None }
+        let aspect: Option<pictures.Ratio> = if r.shapes is .Some(all) { all.at(at) } else { .None }
         let exact: Option<u64> = if x.job.is_exact { .Some(n) } else { .None }
         let second = pictures.extract(r.reel.file, file, at, pictures.How { origin: r.reel.b.origin, aspect, exact })?
         let frame: Option<str> = if x.job.is_overview { .None } else { .Some(file.clone()) }
@@ -341,9 +341,10 @@ pub fn Job.run(j: Job, context: Context, folder: Option<str>, here: str) -> Vec<
 /// A name with only plain letters, and not a long one.
 priv fn safe(name: str) -> str {
     let out = ""
+    let line: u32 = '_'
     for c in name.chars() {
-        let plain = c < 128 && (std.text.is_ascii_alnum(c.to_u8()) || c == '_'.to_u32() || c == '-'.to_u32())
-        out.push_char(if plain { std.text.Char(c) } else { std.text.Char('_'.to_u32()) })
+        let plain = c < 128 && (std.text.is_ascii_alnum(c.to_u8()) || c == line || c == '-')
+        out.push_char(std.text.Char(if plain { c } else { line }))
     }
     if out.len() > 60 { out[..60].clone() } else { out }
 }

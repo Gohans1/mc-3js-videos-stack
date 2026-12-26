@@ -98,7 +98,7 @@ pub fn read_answer(text: str) -> Option<Answer> {
         let head = text[rest..]
         let end = head.find("\r\n\r\n") ?? head.len()
         let line = head[..head.find("\r\n") ?? head.len()]
-        let parts: Vec<str> = [part.clone() for part in line.split(" ")]
+        let parts: Vec<str> = line.clone().split(" ")
         if parts.len() < 2 { return .None }
         let status = std.num.parse_u64(parts[1]) ?? 0
         let at = parts[0].len() + parts[1].len() + 2

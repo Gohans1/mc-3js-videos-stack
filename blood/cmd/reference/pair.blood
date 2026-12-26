@@ -249,7 +249,7 @@ priv fn both(is_frames: bool, ask: Ask, first: str, second: str, here: str)
     let from_here = js.path.posix(js.path.relative(here, two.theirs))
     let layout = if is_beside { "hstack" } else { "vstack" }
     doc.push("start", std.json.Value.from_f64(start))
-    doc.push("compareLayout", .Str(layout))
+    doc.push("compareLayout", .Str(layout.clone()))
     doc.push("compareAudio", .Str(sound.clone()))
     doc.push("compareOurs", our_name)
     doc.push("compareReferenceInput", their_name)

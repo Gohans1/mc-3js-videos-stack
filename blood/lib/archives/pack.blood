@@ -72,7 +72,7 @@ pub fn pack(folders: Vec<Source>, base: str, loose: Vec<str>, out: str, none: Op
             parts.push(name.clone())
         }
     }
-    if found.is_empty() { if none is .Some(why) { fail Bad { why } } }
+    if found.is_empty() { if none is .Some(why) { fail Bad { why: why.clone() } } }
 
     std.sys.Fs.make_dir_all(js.path.parent(out))?
     let partial = "$out.${std.sys.Process.pid()}.part"

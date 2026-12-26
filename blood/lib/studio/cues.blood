@@ -10,7 +10,7 @@ pub fn cues(project: str, seconds: u64 = 60) -> std.json.Value needs { std.sys.E
     let cmd = std.sys.command("bun")
     cmd.args = [js.path.resolve(root, "scripts/voice/cues.ts"), "--json"]
     cmd.cwd = project.clone()
-    cmd.env = try { proc.env_with(std.sys.EnvPatch.new().set("LIVE_PROJECT", project)?)? } catch { _ => fail NoCues { why: "the environment is not UTF-8" } }
+    cmd.env = .Some(try { proc.env_with(std.sys.EnvPatch.new().set("LIVE_PROJECT", project)?)? } catch { _ => fail NoCues { why: "the environment is not UTF-8" } })
     cmd.timeout_ns = seconds * 1_000_000_000
     let done = (try std.sys.Process.run_status(cmd)).ok() ?? fail NoCues { why: "bun could not run" }
     if done.timed_out { fail NoCues { why: "it took more than $seconds seconds" } }

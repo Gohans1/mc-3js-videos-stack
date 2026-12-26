@@ -79,19 +79,22 @@ priv fn within(value: i64, low: i64, high: i64) -> u64 { std.num.max(low, std.nu
 /// The two sides next to each other in the left one's shape, each with its tag.
 pub fn Pair.open(p: Pair) -> image.Image needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { args.Halt, canvas.Unusable } {
     let left = p.left.open(.None)?
-    let right = p.right.open(.Some(left))?
+    let right = p.right.open(.Some(left.clone()))?
     let (w, h) = (canvas.wide(left).to_f64(), canvas.high(left).to_f64())
     let height = within(py.whole(p.panel.to_f64() * h / w), 120, 960)
     let width = std.num.min(p.panel, std.num.max(1, py.whole(height.to_f64() * w / h)).to_u64())
     let out = canvas.blank(width * 2 + GAP, height, PAPER)
     let (first, second) = p.tags
-    let labels: Vec<canvas.Label> = []
-    for (from, side, tag) in [(0u64, left, first), (width + GAP, right, second)] {
-        let (sw, sh) = fitted(side, width, height)
-        canvas.paste(mut out, canvas.scaled(side, sw, sh)?, from + (width - sw) / 2, (height - sh) / 2)
-        labels.push(canvas.Label { text: tag.clone(), x: from + 7, y: 9, size: 16, color: INK, plate: .Some(3) })
-    }
+    let labels = [lay(mut out, left, 0, width, first)?, lay(mut out, right, width + GAP, width, second)?]
     canvas.with_words(out, labels)?
+}
+
+/// Puts `side` in the middle of the `width` from `x` on, and answers its tag.
+priv fn lay(mut out: image.Image, side: image.Image, x: u64, width: u64, tag: str) -> canvas.Label fails { canvas.Unusable } {
+    let height = canvas.high(out)
+    let (w, h) = fitted(side, width, height)
+    canvas.paste(mut out, canvas.scaled(side, w, h)?, x + (width - w) / 2, (height - h) / 2)
+    canvas.Label { text: tag.clone(), x: x + 7, y: 9, size: 16, color: INK, plate: .Some(3) }
 }
 
 priv fn columns_for(count: u64) -> u64 {

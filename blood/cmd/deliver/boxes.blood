@@ -169,7 +169,7 @@ test "an edit list that shifts a track is found, however its box is written" {
     let cases: Vec<(str, Vec<u8>, bool)> = [
         ("the last list runs to the end", box("trak", join([media("vide"), to_end("edts", old(500, 65536))])), true)
         ("the last track runs to the end", to_end("trak", join([media("vide"), box("edts", old(500, 65536))])), true)
-        ("plain", shifts, true)
+        ("plain", shifts.clone(), true)
         ("a 64-bit size", box("trak", join([media("vide"), wide("edts", old(500, 65536))])), true)
         ("nothing, and AAC priming", join([box("trak", join([media("vide"), box("edts", new(0))])), box("trak", join([media("soun"), box("edts", new(1024))]))]), false)
         ("a shifted picture", box("trak", join([media("vide"), box("edts", new(512))])), true)

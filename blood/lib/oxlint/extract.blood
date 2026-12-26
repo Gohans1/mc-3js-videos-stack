@@ -51,7 +51,7 @@ pub fn run(job: Job) -> Ran
         cmd.env = .Some(proc.env_with(changes)?)
         cmd.timeout_ns = 120_000_000_000
         at = end
-        let done = std.sys.Process.run(cmd)?
+        let done = std.sys.Process.run_status(cmd)?
         let code = if done.timed_out { 1 } else { proc.exit_code(done.status) }
         if code == 0 { continue }
         ran.code = code
