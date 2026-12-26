@@ -9322,7 +9322,7 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     label: "new-film",
     category: "setup",
     summary:
-      "Scaffold films/<name> from templates/real-film (default photoreal) or templates/film (legacy Minecraft), install links, and assign studio port.",
+      "Scaffold films/<name> from templates/real-film, install dependencies, and assign studio port.",
     runner: "bun-script",
     target: "new-film",
     cwdModes: ["root"],
@@ -9352,22 +9352,13 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         hint: "Set live-studio.ratio on creation (default 9:16; use 16:9 for landscape).",
       },
       {
-        key: "--template",
-        flag: "--template",
-        label: "Template",
-        type: "enum",
-        options: ["real-film", "film"],
-        tier: "common",
-        hint: "real-film: photoreal GLB/HDRI starter, no vault (default). film: Minecraft blocks, mobs and vault (legacy).",
-      },
-      {
         key: "--world",
         flag: "--world",
         label: "Finished Place",
         type: "enum",
         options: ["grand-buffet", "office-tower", "savanna-highway"],
         tier: "common",
-        hint: "Open a real-film inside a finished place of packages/film-worlds, with its light, look and files.",
+        hint: "Open the film inside a finished place of packages/film-worlds, with its light, look and files.",
       },
     ],
     meta: {

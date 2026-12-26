@@ -1,0 +1,11 @@
+/// `mc films:commands`: run once when the commands of a repository move, for the films it has.
+Package {
+    name: "films_commands"
+    entry: "films_commands.main"
+    deps: [
+        Dep { name: "args", source: .Path { path: "../../lib/args" } },
+        Dep { name: "files", source: .Path { path: "../../lib/files" } },
+        Dep { name: "js", source: .Path { path: "../../lib/js" } },
+        Dep { name: "repo", source: .Path { path: "../../lib/repo" } },
+    ]
+}
