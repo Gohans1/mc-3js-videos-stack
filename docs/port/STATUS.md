@@ -8,6 +8,8 @@ Limits: 15 agents at once, all Opus 5.6 medium, at most four in the quiet hours.
 
 **Heavy work:** one job at a time on the whole computer, through the queue in `E:/mc-webgpu/scratch/owner/`; the rules are in the charter. Since 2026-12-26 it is first come, first served; before, a step could wait 79 minutes while others passed it. Start run scripts detached: a background command of an agent ends after two hours. Blood jobs go before WebGPU jobs.
 
+**Evening of 2026-12-26:** the Bloodshot trial goes first. The ultimate app (thread 514d3158) holds its heavy jobs until our "ends" message, at the latest until 21:00; if we need longer, write to it before 21:00. Its session B may still have jobs in the queue.
+
 **Order of heavy jobs:** 1 Blood 0.0.23; 2 film-physics, scripts-find as they finish; 3 blood-studio; 4 live-studio-spec (5 to 9 hours, resumable); 5 the later categories; WebGPU jobs fill every gap in which no Blood job is ready.
 
 ## Categories
