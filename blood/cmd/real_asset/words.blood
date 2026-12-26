@@ -5,14 +5,14 @@ namespace real_asset
 priv fn words_of(text: str) -> Vec<str> {
     let apart = ""
     let before: u32 = 0
-    for c in text.chars() {
+    for c: u32 in text.chars() {
         if c >= 'A' && c <= 'Z' && before >= 'a' && before <= 'z' { apart.push(" ") }
         apart.push_char(std.text.Char(c))
         before = c
     }
     let out: Vec<str> = []
     let word = ""
-    for c in std.text.lower(apart).chars() {
+    for c: u32 in std.text.lower(apart).chars() {
         if (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') { word.push_char(std.text.Char(c)); continue }
         if !word.is_empty() { out.push(word.clone()); word = "" }
     }
@@ -21,7 +21,7 @@ priv fn words_of(text: str) -> Vec<str> {
 }
 
 /// The words of a thing: all of them, and those of its name.
-priv struct Words { all: Vec<str>, name: Vec<str> }
+pub struct Words { all: Vec<str>, name: Vec<str> }
 
 priv fn hits(words: Vec<str>, terms: Vec<str>) -> u64 {
     let n: u64 = 0
@@ -37,7 +37,7 @@ priv fn whole_hits(words: Vec<str>, terms: Vec<str>) -> u64 {
 }
 
 /// How well `terms` fit: whole words and the name count for more.
-priv fn Words.score(w: Words, terms: Vec<str>) -> u64 {
+pub fn Words.score(w: Words, terms: Vec<str>) -> u64 {
     hits(w.all, terms) + 2 * whole_hits(w.all, terms) + 2 * hits(w.name, terms) + 3 * whole_hits(w.name, terms)
 }
 

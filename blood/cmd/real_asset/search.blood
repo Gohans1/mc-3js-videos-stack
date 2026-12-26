@@ -2,19 +2,21 @@
 namespace real_asset
 
 /// Where to look, and for what.
-priv struct Scope { source: str, kind: str }
+pub struct Scope { source: str, kind: str }
+
+priv fn Scope.asks(s: Scope, site: str) -> bool { s.source == "all" || s.source == site }
 
 priv fn scope_of(source: Option<str>, kind: Option<str>) -> Scope fails { args.Halt } {
-    let from = source ?? ""
-    if source.is_some() && !["polyhaven", "ambientcg", "sketchfab", "fab", "mixamo", "unity", "all"].contains(from) {
+    let from = source.clone() ?? ""
+    if source.is_some() && !one_of(from, "polyhaven ambientcg sketchfab fab mixamo unity all") {
         fail wrong("--source takes polyhaven, ambientcg, sketchfab, fab, mixamo, unity, all, got $from")
     }
-    let what = kind ?? (if from == "ambientcg" || from == "unity" { "texture" } else if from == "mixamo" { "motion" } else { "model" })
+    let what = kind.clone() ?? (if from == "ambientcg" || from == "unity" { "texture" } else if from == "mixamo" { "motion" } else { "model" })
     if what == "motion" {
         if from != "mixamo" {
             fail wrong("--type takes model, hdri or texture, got motion: motion clips are searched with --source mixamo, and the ones on the shelf with bun run real-asset shelf <words> --type motion")
         }
-    } else if !["model", "hdri", "texture"].contains(what) { fail wrong("--type takes model, hdri or texture, got $what") }
+    } else if !one_of(what, "model hdri texture") { fail wrong("--type takes model, hdri or texture, got $what") }
     if source.is_none() { from = if what == "hdri" { "polyhaven" } else { "all" } }
     if from == "sketchfab" && what != "model" { fail wrong("sketchfab is searched for models only: drop --type, or use --source polyhaven (HDRIs, textures), ambientcg or fab (textures)") }
     if from == "fab" && what == "hdri" { fail wrong("fab has no HDRIs here: use --source polyhaven") }
@@ -25,14 +27,14 @@ priv fn scope_of(source: Option<str>, kind: Option<str>) -> Scope fails { args.H
 }
 
 /// A row as it is printed, built one member at a time; what a site does not say is left out.
-priv struct RowOf { data: std.json.Value }
+pub struct RowOf { data: std.json.Value }
 
 priv fn row_of(id: str) -> RowOf { RowOf { data: js.json.set(.Null, "id", .Str(id.clone())) } }
 
-priv fn RowOf.text(mut r: RowOf, key: str, value: Option<str>) { if value is .Some(text) { r.data = js.json.set(r.data, key, .Str(text)) } }
+pub fn RowOf.text(mut r: RowOf, key: str, value: Option<str>) { if value is .Some(text) { r.data = js.json.set(r.data, key, .Str(text.clone())) } }
 
 /// The member `from` of a site's answer.
-priv fn RowOf.take(mut r: RowOf, key: str, entry: std.json.Value, from: str) { if (try entry.get(from)) is .Ok(value) { r.data = js.json.set(r.data, key, value.clone()) } }
+pub fn RowOf.take(mut r: RowOf, key: str, entry: std.json.Value, from: str) { if (try entry.get(from)) is .Ok(value) { r.data = js.json.set(r.data, key, value.clone()) } }
 
 /// Poly Haven's picture at the size of a contact sheet.
 priv fn haven_picture(url: str) -> str {
@@ -112,8 +114,9 @@ priv fn page(got: std.Result<std.json.Value, args.Halt>) -> Page { match got { .
 priv fn search_sketchfab(d: Desk, query: str, n: u64, share_alike: bool) -> Vec<std.json.Value>
     needs { web.Net, std.sys.Clock, std.sys.Env, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt } {
     let licenses: Vec<str> = if share_alike { ["cc0", "by", "by-sa"] } else { ["cc0", "by"] }
+    let door = sketchfab_door(d)?
     let pages = std.tasks.for_n_bounded<Page>(licenses.len(), licenses.len()) { i =>
-        page(try sketchfab(d, "/search?type=models&downloadable=true&count=$n&license=${licenses[i]}&q=${encoded(query)}"))
+        page(try sketchfab(door, "/search?type=models&downloadable=true&count=$n&license=${licenses[i]}&q=${encoded(query)}"))
     }
     let results: Vec<Vec<std.json.Value>> = []
     for i in 0..pages.len() {
@@ -209,13 +212,21 @@ priv fn or_left_out(got: std.Result<Vec<std.json.Value>, args.Halt>, only: bool,
     }
 }
 
+/// The member `key` and what goes after it, `""` for what JavaScript takes for false.
+priv fn part(r: std.json.Value, key: str, after: str) -> str {
+    let text = js.json.text(r, key)
+    if text.is_empty() { "" } else { "$text$after" }
+}
+
+/// `12 likes`; a 0 is said too.
+priv fn counted(r: std.json.Value, key: str) -> str { if (try r.get(key)) is .Ok(value) { "${js.json.shown(value)} $key" } else { "" } }
+
 priv fn search_line(r: std.json.Value) -> str {
-    let truthy = { (key: str, after: str) -> str => { let value = js.json.get(r, key); if js.json.truthy(value) { "${js.json.shown(value)}$after" } else { "" } } }
-    let given = { (key: str) -> str => if (try r.get(key)) is .Ok(value) { "${js.json.shown(value)} $key" } else { "" } }
-    let rating = truthy("rating", "")
+    let rating = js.json.text(r, "rating")
     let parts: Vec<str> = [
-        truthy("id", ""), truthy("name", ""), truthy("license", ""), truthy("author", ""), truthy("size", ""), truthy("polycount", " polys"), truthy("faces", " faces")
-        truthy("glbMB", " MB"), truthy("kind", ""), given("likes"), given("downloads"), if rating.is_empty() { "" } else { "rated $rating" }
+        js.json.text(r, "id"), js.json.text(r, "name"), js.json.text(r, "license"), js.json.text(r, "author"), js.json.text(r, "size")
+        part(r, "polycount", " polys"), part(r, "faces", " faces"), part(r, "glbMB", " MB"), js.json.text(r, "kind"), counted(r, "likes"), counted(r, "downloads")
+        if rating.is_empty() { "" } else { "rated $rating" }
     ]
     parts.retain { part => !part.is_empty() }
     std.text.join(parts, " | ")
@@ -227,20 +238,19 @@ priv fn search_command(a: Asked, d: Desk) -> str
     if query.is_empty() { fail wrong("search what? bun run real-asset search \"oil barrel\" --type model") }
     let s = scope_of(a.value("--source"), a.kind())?
     let n = count_of(a, 8, 100.0)?
-    let from = { (site: str) -> bool => s.source == "all" || s.source == site }
     if s.source == "sketchfab" && !has_token(d) { fail wrong(no_token(d)) }
-    let in_sketchfab = from("sketchfab") && s.kind == "model"
+    let in_sketchfab = s.asks("sketchfab") && s.kind == "model"
     if in_sketchfab && !has_token(d) { std.sys.Stdio.eprintln("Sketchfab left out: ${no_token(d)}") }
     let rows: Vec<std.json.Value> = []
-    if from("polyhaven") { or_left_out(try search_haven(d, query, s.kind, n), s.source == "polyhaven", "Poly Haven", mut rows)? }
-    if from("ambientcg") && s.kind == "texture" { or_left_out(try search_acg(query, n), s.source == "ambientcg", "ambientCG", mut rows)? }
+    if s.asks("polyhaven") { or_left_out(try search_haven(d, query, s.kind, n), s.source == "polyhaven", "Poly Haven", mut rows)? }
+    if s.asks("ambientcg") && s.kind == "texture" { or_left_out(try search_acg(query, n), s.source == "ambientcg", "ambientCG", mut rows)? }
     if in_sketchfab && has_token(d) { or_left_out(try search_sketchfab(d, query, n, a.has("--allow-share-alike")), s.source == "sketchfab", "Sketchfab", mut rows)? }
-    if from("fab") && s.kind != "hdri" { or_left_out(try search_fab(query, s.kind, n), s.source == "fab", "Fab", mut rows)? }
-    if from("unity") && (a.kind() ?? "texture") == "texture" { for one in search_unity(d, query, n)? { rows.push(one.clone()) } }
+    if s.asks("fab") && s.kind != "hdri" { or_left_out(try search_fab(query, s.kind, n), s.source == "fab", "Fab", mut rows)? }
+    if s.asks("unity") && (a.kind() ?? "texture") == "texture" { for one in search_unity(d, query, n)? { rows.push(one.clone()) } }
     if a.json { return json(rows) }
     if rows.is_empty() { return "nothing for \"$query\": try fewer or broader words\n" }
     let out = [search_line(r) for r in rows]
-    let unity = [r for r in rows if (js.json.str(r, "id") ?? "").starts_with("unity:")].len()
+    let unity = rows.iter().filter({ r => (js.json.str(r, "id") ?? "").starts_with("unity:") }).count()
     let note = if unity > 0 { " (a unity: id has no info: get it straight)" } else { "" }
     out.push(if unity == rows.len() { "next: bun run real-asset get <id>" } else { "next: bun run real-asset info <id>, then bun run real-asset get <id>$note" })
     if rows.any({ r => js.json.truthy(js.json.get(r, "thumb")) }) { out.push(look_hint(a.argv)) }

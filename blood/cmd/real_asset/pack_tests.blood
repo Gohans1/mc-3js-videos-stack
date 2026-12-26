@@ -25,7 +25,7 @@ test "a list with a mistake says which" {
     assert refusal("{}") == "1 pack manifest is missing \"name\""
     assert refusal("{\"name\":\"a/b\"}") == "2 invalid pack name \"a/b\": use letters, digits, dot, dash or underscore"
     assert refusal("{\"name\":\"q\"}") == "1 pack manifest name \"q\" does not match filename \"p.json\""
-    let more = { (rest: str) -> str => refusal("{\"name\":\"p\",$rest}") }
+    let more: fn(str) -> str = { (rest: str) -> str => refusal("{\"name\":\"p\",$rest}") }
     assert more("\"includes\":[1]") == "1 pack \"p\" has invalid \"includes\" array"
     assert more("\"assets\":{}") == "1 pack \"p\" has invalid \"assets\" array"
     assert more("\"assets\":[{}]") == "1 pack \"p\" has asset entry missing \"id\""

@@ -7,7 +7,7 @@ const RANK_K: f64 = 60.0
 const DEPTH: u64 = 100
 
 /// What a row is ranked by.
-priv struct Ranked {
+pub struct Ranked {
     words: Words
     /// A held pose goes after a motion that fits as well.
     pose: bool

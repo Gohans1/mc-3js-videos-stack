@@ -15,7 +15,7 @@ priv struct Template {
 }
 
 /// The paths a template can become.
-priv struct Reach {
+pub struct Reach {
     /// The template as written, for messages.
     by: str
     parts: Vec<str>
@@ -23,7 +23,7 @@ priv struct Reach {
     to_end: bool
 }
 
-priv struct Code {
+pub struct Code {
     /// Of the film itself.
     own: str
     /// With what it imports and its choices.
@@ -71,16 +71,18 @@ priv fn places_of(text: str, word: str) -> Vec<u64> {
     out
 }
 
+/// Whether nothing of a path stands before `at`.
+priv fn starts_at(code: str, at: u64) -> bool { at == 0 || !is_in(code.byte(at - 1), "._/-") }
+
 /// Whether `code` holds the path `rel`, whole: `./`, `/` or `assets/public/` may stand before it.
 priv fn mentions_path(code: str, rel: str) -> bool {
-    let free = { (at: u64) -> bool => at == 0 || !is_in(code.byte(at - 1), "._/-") }
     let raw = std.bytes.of_str(code)
     for at in places_of(code, rel) {
         let end = at + rel.len()
         if end < code.len() && is_in(code.byte(end), "._-") { continue }
-        if free(at) { return true }
+        if starts_at(code, at) { return true }
         for lead in ["./", "/", "assets/public/"] {
-            if at >= lead.len() && raw[at - lead.len()..at] == std.bytes.of_str(lead) && free(at - lead.len()) { return true }
+            if at >= lead.len() && raw[at - lead.len()..at] == std.bytes.of_str(lead) && starts_at(code, at - lead.len()) { return true }
         }
     }
     false
@@ -224,7 +226,7 @@ priv fn ends_as(path: str, parts: Vec<str>) -> bool {
     false
 }
 
-priv fn Reach.holds(r: Reach, path: str) -> bool { fits(std.bytes.of_str(path), 0, r.parts, 0, true, r.to_end) }
+pub fn Reach.holds(r: Reach, path: str) -> bool { fits(std.bytes.of_str(path), 0, r.parts, 0, true, r.to_end) }
 
 priv fn read_code(own: str, all: str) -> Code fails { regex.Refused } {
     let found = templates(own)

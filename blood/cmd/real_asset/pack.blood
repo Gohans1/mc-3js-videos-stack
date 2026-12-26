@@ -16,7 +16,7 @@ priv struct Pack {
 }
 
 /// Where the files of packs lie: the shelf, or the vault while the shelf's drive is not there.
-priv struct Storage { root: str, fallback: str, using_fallback: bool }
+pub struct Storage { root: str, fallback: str, using_fallback: bool }
 
 priv fn storage(d: Desk) -> Storage needs { std.sys.Fs } {
     let fallback = js.path.join(d.v.local, "real-packs")
@@ -24,7 +24,7 @@ priv fn storage(d: Desk) -> Storage needs { std.sys.Fs } {
     Storage { root: fallback.clone(), fallback, using_fallback: true }
 }
 
-priv fn Storage.holds(s: Storage, packs: Vec<str>, file: str) -> bool needs { std.sys.Fs } {
+pub fn Storage.holds(s: Storage, packs: Vec<str>, file: str) -> bool needs { std.sys.Fs } {
     for root in [s.root.clone(), s.fallback.clone()] {
         for pack in packs { if is_there(js.path.join(js.path.join(root, pack), file)) { return true } }
     }
@@ -134,10 +134,10 @@ priv fn layers_of(dir: str, name: str) -> Vec<Pack> needs { std.sys.Fs } fails {
 }
 
 @derive(std.Json)
-priv struct Counts { assets: u64, cast: u64, local: u64 }
+pub struct Counts { assets: u64, cast: u64, local: u64 }
 
 @derive(std.Json)
-priv struct Ready {
+pub struct Ready {
     @std.Json(rename: "assetsReady") assets: u64 = 0
     @std.Json(rename: "assetsTotal") assets_total: u64 = 0
     @std.Json(rename: "localReady") local: u64 = 0
@@ -148,7 +148,7 @@ priv struct Ready {
 }
 
 @derive(std.Json)
-priv struct Listed {
+pub struct Listed {
     name: str
     description: str
     includes: Vec<str>
@@ -186,8 +186,7 @@ priv fn listed(d: Desk, at: Storage, catalog: std.json.Value, name: str) -> List
     for layer in layers {
         let from: Vec<str> = [layer.name.clone(), name.clone()]
         for one in layer.assets {
-            let text = { (key: str) -> str => js.json.str(one, key) ?? "" }
-            if !seen.insert("asset ${text("id")}|${text("rename")}|${text("dir")}") { continue }
+            if !seen.insert("asset ${js.json.text(one, "id")}|${js.json.text(one, "rename")}|${js.json.text(one, "dir")}") { continue }
             counts.assets += 1
             if !needed(one) { continue }
             shelf.assets_total += 1
@@ -214,7 +213,7 @@ priv fn listed(d: Desk, at: Storage, catalog: std.json.Value, name: str) -> List
     Listed { name: own.name.clone(), description: own.description.clone(), includes: own.includes.clone(), counts, shelf }
 }
 
-priv fn Listed.line(p: Listed) -> str {
+pub fn Listed.line(p: Listed) -> str {
     let s = p.shelf
     let state = if s.ready { "ready" } else { "assets ${s.assets}/${s.assets_total}, cast ${s.cast}/${s.cast_total}, local ${s.local}/${s.local_total}" }
     let with = if p.includes.is_empty() { "" } else { " includes=[${std.text.join(p.includes, ", ")}]" }

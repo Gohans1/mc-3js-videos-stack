@@ -108,51 +108,64 @@ priv fn hex(x: f64) -> str {
     "${digits[n / 16..n / 16 + 1]}${digits[n % 16..n % 16 + 1]}"
 }
 
+/// Channel `c` of point `i`.
+priv fn light(p: Hdr, step: Vec<f64>, i: u64, c: u64) -> f64 { single(p.rgbe[4 * i + c].to_f64() * step[p.rgbe[4 * i + 3].to_u64()]) }
+
+/// Where the rows and columns of a sky look.
+priv struct Angles { row_cos: Vec<f64>, row_sin: Vec<f64>, col_cos: Vec<f64>, col_sin: Vec<f64> }
+
+priv fn angles(width: u64, height: u64) -> Angles {
+    let ups = [(0.5 - (row.to_f64() + 0.5) / height.to_f64()) * PI for row in 0..height]
+    let rounds = [((col.to_f64() + 0.5) / width.to_f64() - 0.5) * 2.0 * PI for col in 0..width]
+    Angles {
+        row_cos: [std.f64.cos(x) for x in ups], row_sin: [std.f64.sin(x) for x in ups]
+        col_cos: [std.f64.cos(x) for x in rounds], col_sin: [std.f64.sin(x) for x in rounds]
+    }
+}
+
+/// The cosine between a point of the sky and the direction `to`.
+priv fn toward(a: Angles, row: u64, col: u64, to: (f64, f64, f64)) -> f64 {
+    a.row_cos[row] * a.col_cos[col] * to.0 + a.row_sin[row] * to.1 + a.row_cos[row] * a.col_sin[col] * to.2
+}
+
 priv fn sun_of(p: Hdr) -> Sun {
     let (width, height) = (p.width, p.height)
     let count = width * height
     let step = steps()
-    let light = { (i: u64, c: u64) -> f64 => single(p.rgbe[4 * i + c].to_f64() * step[p.rgbe[4 * i + 3].to_u64()]) }
     let point = 2.0 * PI / width.to_f64() * (PI / height.to_f64())
-    let up_at = { (row: u64) -> f64 => (0.5 - (row.to_f64() + 0.5) / height.to_f64()) * PI }
-    let row_cos = [std.f64.cos(up_at(row)) for row in 0..height]
-    let row_sin = [std.f64.sin(up_at(row)) for row in 0..height]
-    let round_at = { (col: u64) -> f64 => ((col.to_f64() + 0.5) / width.to_f64() - 0.5) * 2.0 * PI }
-    let col_cos = [std.f64.cos(round_at(col)) for col in 0..width]
-    let col_sin = [std.f64.sin(round_at(col)) for col in 0..width]
+    let a = angles(width, height)
 
     let lum: Vec<f64> = Vec.with_capacity(count)
     let brightest: u64 = 0
     for i in 0..count {
-        lum.push(single(0.2126 * light(i, 0) + 0.7152 * light(i, 1) + 0.0722 * light(i, 2)))
+        lum.push(single(0.2126 * light(p, step, i, 0) + 0.7152 * light(p, step, i, 1) + 0.0722 * light(p, step, i, 2)))
         if lum[i] > lum[brightest] { brightest = i }
     }
     let (peak_row, peak_col) = (brightest / width, brightest % width)
-    let (px, py, pz) = (row_cos[peak_row] * col_cos[peak_col], row_sin[peak_row], row_cos[peak_row] * col_sin[peak_col])
+    let (px, py, pz) = (a.row_cos[peak_row] * a.col_cos[peak_col], a.row_sin[peak_row], a.row_cos[peak_row] * a.col_sin[peak_col])
     let near = std.f64.cos(SUN_RADIUS * (PI / 180.0))
-    let is_near = { (row: u64, col: u64) -> bool => row_cos[row] * col_cos[col] * px + row_sin[row] * py + row_cos[row] * col_sin[col] * pz >= near }
     let cap = 0.0
-    for row in 0..height { for col in 0..width { if !is_near(row, col) { cap = cap.max(lum[row * width + col]) } } }
+    for row in 0..height { for col in 0..width { if toward(a, row, col, (px, py, pz)) < near { cap = cap.max(lum[row * width + col]) } } }
 
     let (x, y, z) = (0.0, 0.0, 0.0)
     let rgb: [f64; 3] = [0.0, 0.0, 0.0]
     let (total, on_ground, flux, flux_on_ground) = (0.0, 0.0, 0.0, 0.0)
     for row in 0..height {
-        let up = row_sin[row].max(0.0)
-        let area = point * row_cos[row]
+        let up = a.row_sin[row].max(0.0)
+        let area = point * a.row_cos[row]
         for col in 0..width {
             let i = row * width + col
             total += lum[i] * area
             on_ground += lum[i] * area * up
-            if lum[i] <= cap || !is_near(row, col) { continue }
+            if lum[i] <= cap || toward(a, row, col, (px, py, pz)) < near { continue }
             let keep = cap / lum[i]
-            for c in 0..3 { rgb[c] += light(i, c) * (1.0 - keep) * area }
+            for c in 0..3 { rgb[c] += light(p, step, i, c) * (1.0 - keep) * area }
             let more = (lum[i] - cap) * area
             flux += more
             flux_on_ground += more * up
-            x += row_cos[row] * col_cos[col] * more
-            y += row_sin[row] * more
-            z += row_cos[row] * col_sin[col] * more
+            x += a.row_cos[row] * a.col_cos[col] * more
+            y += a.row_sin[row] * more
+            z += a.row_cos[row] * a.col_sin[col] * more
         }
     }
     let (dx, dy, dz) = if flux == 0.0 { (px, py, pz) } else {
@@ -173,7 +186,7 @@ priv fn sun_of(p: Hdr) -> Sun {
 
 /// A sky of 64 by 32 points with a small sun, its lines run-length coded when `coded`.
 priv fn sky(coded: bool) -> Vec<u8> {
-    let out = std.bytes.of_str("#?RADIANCE\n# a sky\nFORMAT=32-bit_rle_rgbe\n\n-Y 32 +X 64\n").to_vec()
+    let out = std.bytes.of_str("#?RADIANCE\n# a sky\nFORMAT=32-bit_rle_rgbe\n\n-Y 32 +X 64\n")
     for row in 0..32 {
         let line: Vec<u8> = []
         for col in 0..64 {
@@ -209,16 +222,16 @@ test "the sun is the one the film's own code finds" {
             let cmd = std.sys.Command { program: "bun", args: ["-e", code], cwd: root.clone(), stdout: .Capture, stderr: .Inherit, timeout_ns: 0 }
             let theirs = std.json.Value.parse(proc.feed(cmd, "")?.stdout)?
             let ours = sun_of(read_hdr(sky(coded))?)
-            let same = { (key: str, x: f64) -> bool => ((js.json.number(theirs, key) ?? std.f64.NAN) - x).abs() < 0.000000001 }
             assert ours.hard && js.json.str(theirs, "color") == Option.Some(ours.color.clone())
-            assert same("azimuth", ours.azimuth) && same("elevation", ours.elevation) && same("share", ours.share)
-            assert same("intensity", ours.intensity) && same("groundShadow", ours.ground_shadow)
+            for (key, x) in [("azimuth", ours.azimuth), ("elevation", ours.elevation), ("share", ours.share), ("intensity", ours.intensity), ("groundShadow", ours.ground_shadow)] {
+                assert ((js.json.number(theirs, key) ?? std.f64.NAN) - x).abs() < 0.000000001
+            }
         }
     }
 }
 
 test "a file that is no sky photo says what is wrong with it" {
-    let why = { (text: str) -> str => match try read_hdr(std.bytes.of_str(text)) { .Ok(_) => "", .Err(e) => e.why.clone() } }
+    let why: fn(str) -> str = { (text: str) -> str => match try read_hdr(std.bytes.of_str(text)) { .Ok(_) => "", .Err(e) => e.why.clone() } }
     assert why("") == "THREE.HDRLoader: Read Error: no header found"
     assert why("hello\n") == "THREE.HDRLoader: Bad File Format: bad initial token"
     assert why("#?RADIANCE\n-Y 1 +X 1\n") == "THREE.HDRLoader: Bad File Format: missing format specifier"

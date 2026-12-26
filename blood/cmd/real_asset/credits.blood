@@ -4,7 +4,7 @@ namespace real_asset
 priv const SOUND_ENDS: [str; 6] = [".wav", ".mp3", ".ogg", ".flac", ".m4a", ".webm"]
 
 /// What a licence book says of one file.
-priv struct Row {
+pub struct Row {
     file: str
     /// `{ file, ...entry }`, as it is printed.
     data: std.json.Value
@@ -12,7 +12,7 @@ priv struct Row {
     vault_name: Option<str> = .None
 }
 
-priv struct Credits {
+pub struct Credits {
     must: Vec<Row>
     /// `(row, whether it must be named)`, in the order of the books.
     rows: Vec<(Row, bool)>
@@ -57,7 +57,6 @@ priv fn sound_stem(name: str) -> str {
 
 /// `"Title" by Author (url), licensed under Licence (url), changes: ..`
 priv fn credit_line(r: std.json.Value) -> str {
-    let one = { (key: str) -> str => { let value = js.json.get(r, key); if js.json.truthy(value) { js.json.shown(value) } else { "" } } }
     let title = js.json.get(r, "title")
     let author = "unknown"
     for key in ["author", "by", "source"] {
@@ -66,10 +65,10 @@ priv fn credit_line(r: std.json.Value) -> str {
         author = js.json.shown(value)
         break
     }
-    let url = one("url")
-    let license = one("license")
-    let terms = one("licenseUrl")
-    let changes = one("changes")
+    let url = js.json.text(r, "url")
+    let license = js.json.text(r, "license")
+    let terms = js.json.text(r, "licenseUrl")
+    let changes = js.json.text(r, "changes")
     let out = "\"${if title is .Null { "undefined" } else { js.json.shown(title) }}\" by $author${if url.is_empty() { "" } else { " ($url)" }}"
     if !license.is_empty() { out.push(", licensed under $license${if terms.is_empty() { "" } else { " ($terms)" }}") }
     if !changes.is_empty() { out.push(", changes: $changes") }
@@ -187,7 +186,7 @@ priv fn credits_of(film: str, d: Desk, used: bool) -> Credits needs { std.sys.Fs
     out
 }
 
-priv fn Credits.add(mut c: Credits, one: Row, must: bool) {
+pub fn Credits.add(mut c: Credits, one: Row, must: bool) {
     if must { c.must.push(one.clone()) }
     c.rows.push((one.clone(), must))
 }
@@ -245,7 +244,7 @@ test "a licence that asks for a credit is told by its words" {
 }
 
 test "a credit line names who, where, the licence and the changes" {
-    let line = { (text: str) -> str => credit_line(std.json.Value.parse(text) ?? std.json.Value.Null) }
+    let line: fn(str) -> str = { (text: str) -> str => credit_line(doc(text)) }
     assert line("{\"title\":\"Barrel\",\"author\":\"Ann\",\"url\":\"https://x\",\"license\":\"CC BY\",\"licenseUrl\":\"https://y\",\"changes\":\"cut\"}")
         == "\"Barrel\" by Ann (https://x), licensed under CC BY (https://y), changes: cut"
     assert line("{\"title\":\"Rain\",\"by\":\"Bo\",\"source\":\"mixkit\"}") == "\"Rain\" by Bo"
@@ -255,13 +254,12 @@ test "a credit line names who, where, the licence and the changes" {
 }
 
 test "the clip the creator picked is the one that counts" {
-    let of = { (text: str) -> std.json.Value => std.json.Value.parse(text) ?? std.json.Value.Null }
-    let clip = of("{\"name\":\" hit \",\"try\":[\"hit\",\"bang\"]}")
+    let clip = doc("{\"name\":\" hit \",\"try\":[\"hit\",\"bang\"]}")
     assert picked(clip, .Null) == "hit"
-    assert picked(clip, of("{\"hit\":{\"set\":\"bang\"}}")) == "bang"
-    assert picked(clip, of("{\"sound\":{\"hit\":{\"set\":\"bang\"}}}")) == "bang"
-    assert picked(clip, of("{\"hit\":{\"set\":\"boom\"}}")) == "hit"
-    assert picked(clip, of("{\"hit\":{\"set\":\"off\"}}")) == ""
+    assert picked(clip, doc("{\"hit\":{\"set\":\"bang\"}}")) == "bang"
+    assert picked(clip, doc("{\"sound\":{\"hit\":{\"set\":\"bang\"}}}")) == "bang"
+    assert picked(clip, doc("{\"hit\":{\"set\":\"boom\"}}")) == "hit"
+    assert picked(clip, doc("{\"hit\":{\"set\":\"off\"}}")) == ""
 }
 
 test "the vault speaks for sounds the film has no row for" {

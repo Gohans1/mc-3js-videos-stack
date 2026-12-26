@@ -1,7 +1,7 @@
 /// Which of a film's files its code loads. A file it may load counts as in doubt, never as unused.
 namespace real_asset
 
-priv struct Use {
+pub struct Use {
     film: str
     code: Code
     warnings: Vec<str>
@@ -14,7 +14,7 @@ priv struct Use {
 }
 
 /// A file or folder, with everything in it, by `/` paths.
-priv struct Spot { path: str, folder: bool, all: Vec<str> }
+pub struct Spot { path: str, folder: bool, all: Vec<str> }
 
 priv fn spot(path: str) -> Spot needs { std.sys.Fs } {
     let folder = is_folder(path)
@@ -28,7 +28,7 @@ priv fn text_of(path: str) -> str needs { std.sys.Fs } fails { args.Halt } {
     std.text.from_utf8_lossy(std.sys.Fs.read(path) catch { e => fail unread(e) })
 }
 
-priv fn Code.loads(c: Code, s: Spot) -> bool {
+pub fn Code.loads(c: Code, s: Spot) -> bool {
     if names_asset(c.all, s.path, s.folder) { return true }
     for path in s.all {
         if c.places.any({ place => path.contains(place) }) { return true }
@@ -39,7 +39,7 @@ priv fn Code.loads(c: Code, s: Spot) -> bool {
 }
 
 /// The built path that reaches `s`.
-priv fn Code.built_by(c: Code, s: Spot) -> Option<str> {
+pub fn Code.built_by(c: Code, s: Spot) -> Option<str> {
     let public: Vec<str> = []
     for path in s.all {
         let parts = path.split("/assets/public/")
@@ -97,7 +97,7 @@ priv fn use_of(film: str, root: str, sourced: Vec<str>) -> Use needs { std.sys.F
 }
 
 /// Finds the models in use that no book names.
-priv fn Use.find_unrowed(mut u: Use, sourced: Vec<str>) needs { std.sys.Fs } fails { args.Halt } {
+pub fn Use.find_unrowed(mut u: Use, sourced: Vec<str>) needs { std.sys.Fs } fails { args.Halt } {
     let public = js.path.join(u.film, "assets/public")
     if !is_there(public) { return }
     let stems: Set<str> = Set.new()
@@ -105,7 +105,7 @@ priv fn Use.find_unrowed(mut u: Use, sourced: Vec<str>) needs { std.sys.Fs } fai
     let names = files.walk(public) catch { e => fail unread(e) }
     for name in names {
         let end = std.text.lower(ending(name))
-        if ![".glb", ".gltf", ".fbx", ".hdr", ".exr"].contains(end) || stems.contains(stem(name)) { continue }
+        if !one_of(end, ".glb .gltf .fbx .hdr .exr") || stems.contains(stem(name)) { continue }
         let path = js.path.join(public, name)
         if sourced.any({ row => path == row || path.starts_with("$row\\") }) { continue }
         let s = spot(path)
@@ -118,7 +118,7 @@ priv fn Use.find_unrowed(mut u: Use, sourced: Vec<str>) needs { std.sys.Fs } fai
 }
 
 /// Why a file the code does not load may be needed all the same. `credited`: its licence asks for a credit.
-priv fn Use.doubt(u: Use, s: Spot, credited: bool) -> Option<str> {
+pub fn Use.doubt(u: Use, s: Spot, credited: bool) -> Option<str> {
     if u.code.built_by(s) is .Some(by) { return .Some("$by is built at run time") }
     if u.meshes.is_empty() || !credited { return .None }
     let more = if u.meshes.len() > 1 { " and ${u.meshes.len() - 1} more" } else { "" }

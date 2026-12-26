@@ -17,7 +17,7 @@ priv struct Desk {
 }
 
 /// The words, checked.
-priv struct Asked {
+pub struct Asked {
     /// As typed, for the hint that hands the command back.
     argv: Vec<str>
     given: args.Given
@@ -27,15 +27,15 @@ priv struct Asked {
 }
 
 /// The last value given to `flag`: a flag typed twice counts as typed last.
-priv fn Asked.value(a: Asked, flag: str) -> Option<str> {
+pub fn Asked.value(a: Asked, flag: str) -> Option<str> {
     let all = a.given.values(flag)
     if all.is_empty() { .None } else { .Some(all[all.len() - 1].clone()) }
 }
 
-priv fn Asked.has(a: Asked, flag: str) -> bool { a.given.has(flag) }
+pub fn Asked.has(a: Asked, flag: str) -> bool { a.given.has(flag) }
 
 /// `--type`, or its other name `--kind`.
-priv fn Asked.kind(a: Asked) -> Option<str> { if a.value("--type") is .Some(kind) { .Some(kind) } else { a.value("--kind") } }
+pub fn Asked.kind(a: Asked) -> Option<str> { if a.value("--type") is .Some(kind) { .Some(kind) } else { a.value("--kind") } }
 
 /// A wrong word or a missing condition.
 priv fn wrong(why: str) -> args.Halt { args.Halt { code: 2, err: "$why\n" } }
@@ -44,6 +44,9 @@ priv fn broken(why: str) -> args.Halt { args.Halt { code: 1, err: "$why\n" } }
 
 /// A file that could not be read or written.
 priv fn unread(e: std.sys.IoError) -> args.Halt { broken("${e.path}: ${e.kind.message()}") }
+
+/// Whether `word` is one of `all`, which are written with a space between them.
+priv fn one_of(word: str, all: str) -> bool { all.split(" ").contains(word) }
 
 priv fn json<T: std.Json>(x: T) -> str { "${js.stringify(x, 2) ?? "null"}\n" }
 
@@ -115,7 +118,7 @@ pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Proc
         let from_mixamo = false
         if !is_login { let a = read(argv)?; command = a.command.clone(); sub = a.rest.get_cloned(0) ?? ""; from_mixamo = a.value("--source") == Option.Some("mixamo") }
         // Contact sheets are drawn by the script, and Mixamo is asked through its browser.
-        let in_script = IN_SCRIPT.split(" ").contains(command) || (["search", "shelf"].contains(command) && argv.contains("--look")) || (command == "pack" && sub == "install") || (command == "search" && from_mixamo)
+        let in_script = IN_SCRIPT.split(" ").contains(command) || (one_of(command, "search shelf") && argv.contains("--look")) || (command == "pack" && sub == "install") || (command == "search" && from_mixamo)
         if in_script { return provide { proc.Kernel } { from_script(argv)? } }
         std.sys.Stdio.write_out(provide { web.Net.Curl, std.tasks.PoolTasks } { run(read(argv)?, desk()?)? })?
         0

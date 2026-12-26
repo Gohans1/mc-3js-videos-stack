@@ -107,13 +107,13 @@ pub fn Glb.numbers(g: Glb, index: u64) -> Vec<f64> fails { Bad } {
     let size = bytes_of(component)
     if size == 0 || width == 0 { fail Bad { why: "accessor $index has a type glTF does not have" } }
     if accessor.get_view("sparse").is_some() { fail Bad { why: "accessor $index is sparse" } }
-    let .Some(from) = accessor.get_view("bufferView").and_then({ v => v.as_u64() }) else { return [0.0 for _ in 0..count * width] }
+    let .Some(from) = accessor.get_view("bufferView").and_then({ move v => v.as_u64() }) else { return [0.0 for _ in 0..count * width] }
     let .Some(range) = member(g.doc, "bufferViews", from) else { fail Bad { why: "no bufferView $from" } }
     if whole(range, "buffer") != 0 || range.get_view("extensions").is_some() { fail Bad { why: "accessor $index is compressed or in another file" } }
     let start = whole(range, "byteOffset") + whole(accessor, "byteOffset")
     let stride = std.num.max(whole(range, "byteStride"), size * width)
     if count > 0 && start + stride * (count - 1) + size * width > g.bin.len() { fail Bad { why: "accessor $index points outside the file" } }
-    let is_normalized = accessor.get_view("normalized").and_then({ v => v.as_bool() }) ?? false
+    let is_normalized = accessor.get_view("normalized").and_then({ move v => v.as_bool() }) ?? false
     let out: Vec<f64> = Vec.with_capacity(count * width)
     for i in 0..count {
         for k in 0..width {

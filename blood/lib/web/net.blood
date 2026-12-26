@@ -28,7 +28,7 @@ pub shareable service Net {
 }
 
 pub layer Net.Curl: Net needs { std.sys.Process } {
-    fn ask(ask: Ask) -> Answer { curl(ask)? }
+    fn ask(ask: Ask) -> Answer fails { Down } { curl(ask)? }
 }
 
 /// A value in curl's config file.

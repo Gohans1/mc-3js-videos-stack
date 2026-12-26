@@ -5,7 +5,7 @@ namespace real_asset
 const MEANING_FLOOR: f64 = 0.25
 
 /// An entry of the shelf's catalogue, a clip or a flipbook, and what is asked of it.
-priv struct Shelved {
+pub struct Shelved {
     data: std.json.Value
     id: str
     name: str
@@ -16,37 +16,38 @@ priv struct Shelved {
     sun: str
 }
 
+priv fn degrees(sun: std.json.Value, key: str) -> str { js.fixed(js.json.number(sun, key) ?? std.f64.NAN, 0) }
+
 priv fn sun_tag(sun: std.json.Value) -> str {
     if !js.json.truthy(sun) { return "" }
     if !js.json.truthy(js.json.get(sun, "hard")) { return "soft light" }
-    let angle = { (key: str) -> str => js.fixed(js.json.number(sun, key) ?? std.f64.NAN, 0) }
-    "hard sun at azimuth ${angle("azimuth")}, elevation ${angle("elevation")}"
+    "hard sun at azimuth ${degrees(sun, "azimuth")}, elevation ${degrees(sun, "elevation")}"
 }
 
 priv fn shelved(data: std.json.Value) -> Shelved {
-    let text = { (key: str) -> str => js.json.str(data, key) ?? "" }
     Shelved {
-        id: text("id"), name: text("name"), kind: text("type"), license: text("license")
+        id: js.json.str(data, "id") ?? "", name: js.json.str(data, "name") ?? "", kind: js.json.str(data, "type") ?? "", license: js.json.str(data, "license") ?? ""
         inplace: js.json.truthy(js.json.get(data, "inplace")), sun: sun_tag(js.json.get(data, "sun")), data: data.clone()
     }
 }
 
 priv fn is_pose(facts: std.json.Value) -> bool { js.json.truthy(js.json.get(facts, "pose")) }
 
+priv fn fact(facts: std.json.Value, key: str) -> str { js.json.shown(js.json.get(facts, key)) }
+
 /// What a clip does, in one line.
 priv fn facts_line(f: std.json.Value) -> str {
     if !js.json.truthy(f) { return "" }
-    let text = { (key: str) -> str => js.json.shown(js.json.get(f, key)) }
     let pose = is_pose(f)
-    let moves = text("moves")
+    let moves = fact(f, "moves")
     let rise = js.json.number(f, "rise") ?? 0.0
     let turn = js.json.get(f, "turn")
-    let parts: Vec<str> = [if pose { "a held pose" } else { "${text("seconds")} s" }]
+    let parts: Vec<str> = [if pose { "a held pose" } else { "${fact(f, "seconds")} s" }]
     if !pose {
-        parts.push(if moves == "in place" { moves } else { "$moves ${text("speed")} m/s" })
+        parts.push(if moves == "in place" { moves } else { "$moves ${fact(f, "speed")} m/s" })
         parts.push(if js.json.truthy(js.json.get(f, "loops")) { "loops" } else { "once" })
     }
-    parts.push(if text("from") == text("to") { text("from") } else { "${text("from")} to ${text("to")}" })
+    parts.push(if fact(f, "from") == fact(f, "to") { fact(f, "from") } else { "${fact(f, "from")} to ${fact(f, "to")}" })
     if rise != 0.0 { parts.push("${if rise > 0.0 { "rises" } else { "drops" }} ${js.number(rise.abs())} m") }
     if js.json.truthy(turn) { parts.push("turns ${js.json.shown(turn)}°") }
     std.text.join(parts, ", ")
@@ -142,7 +143,7 @@ priv fn catalogue(d: Desk) -> Vec<Shelved> needs { std.sys.Fs } fails { args.Hal
     [shelved(pair.1) for pair in js.json.entries(read_book(js.path.join(d.shelf, "catalog.json"))?)]
 }
 
-priv fn Shelved.ranked(e: Shelved) -> Ranked {
+pub fn Shelved.ranked(e: Shelved) -> Ranked {
     let all: Vec<str> = []
     for text in [e.id.clone(), e.name.clone(), e.kind.clone(), e.sun.clone()] { for word in words_of(text) { all.push(word.clone()) } }
     for key in ["categories", "tags"] { for text in js.json.strs(js.json.get(e.data, key)) { for word in words_of(text) { all.push(word.clone()) } } }
@@ -167,13 +168,12 @@ priv fn shares_alike(license: str) -> bool {
     low.contains("sharealike") || low.contains("by-sa")
 }
 
-priv fn Shelved.line(e: Shelved, by_words: bool) -> str {
-    let text = { (key: str) -> str => { let value = js.json.get(e.data, key); if js.json.truthy(value) { js.json.shown(value) } else { "" } } }
+pub fn Shelved.line(e: Shelved, by_words: bool) -> str {
     let flag = if e.inplace { " --in-place" } else if e.id.starts_with("sketchfab:") && shares_alike(e.license) { " --allow-share-alike" } else { "" }
-    let polys = text("polycount")
+    let polys = js.json.text(e.data, "polycount")
     let parts: Vec<str> = [
         "${e.id}$flag", e.name.clone(), e.kind.clone(), std.text.join(js.json.strs(js.json.get(e.data, "categories")), "/")
-        text("res"), text("size"), if polys.is_empty() { "" } else { "$polys polys" }, e.sun.clone(), facts_line(js.json.get(e.data, "facts"))
+        js.json.text(e.data, "res"), js.json.text(e.data, "size"), if polys.is_empty() { "" } else { "$polys polys" }, e.sun.clone(), facts_line(js.json.get(e.data, "facts"))
         "${js.json.shown(js.json.get(e.data, "MB"))} MB", if by_words { "" } else { "close in meaning, no query word" }
     ]
     parts.retain { part => !part.is_empty() }
@@ -190,7 +190,7 @@ priv fn count_of(a: Asked, normal: u64, most: f64) -> u64 fails { args.Halt } {
 priv fn shelf_command(a: Asked, d: Desk) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt } {
     let query = std.text.join(a.rest, " ").trim()
     let kind = a.kind() ?? ""
-    if !kind.is_empty() && !["model", "hdri", "texture", "motion"].contains(kind) { fail wrong("shelf --type takes model, hdri, texture or motion, got $kind") }
+    if !kind.is_empty() && !one_of(kind, "model hdri texture motion") { fail wrong("shelf --type takes model, hdri, texture or motion, got $kind") }
     let from = a.value("--source") ?? ""
     let known: Vec<str> = ["polyhaven", "ambientcg", "sketchfab", "fab", "mixamo", "unity"]
     if !from.is_empty() && !known.contains(from) { fail wrong("shelf --source takes ${std.text.join(known, ", ")}, got $from") }
@@ -222,6 +222,16 @@ priv fn shelf_command(a: Asked, d: Desk) -> str needs { std.sys.Env, std.sys.Fs,
     "${std.text.join(out, "\n")}\n"
 }
 
+/// `/\s/`
+priv fn has_space(text: str) -> bool {
+    for c: u32 in text.chars() {
+        if c == 32 || (c >= 9 && c <= 13) || c == 160 || c == 5760 || (c >= 8192 && c <= 8202) || c == 8232 || c == 8233 || c == 8239 || c == 8287 || c == 12288 || c == 65279 { return true }
+    }
+    false
+}
+
+priv fn holds_any(word: str, marks: Vec<str>) -> bool { marks.any({ mark => word.contains(mark) }) }
+
 /// One word of a command, quoted so that PowerShell and bash both read it back; `None` when no
 /// quoting does that.
 priv fn shell_word(word: str) -> Option<str> {
@@ -230,11 +240,9 @@ priv fn shell_word(word: str) -> Option<str> {
     // PowerShell cuts `-a.b` at the dot.
     if word.starts_with("-") { let dash = word[1..].find("-") ?? word.len(); if (word[1..].find(".") ?? word.len()) < dash { plain = false } }
     if plain { return .Some(word.clone()) }
-    let spaced = word.chars().any { c => c == 32 || (c >= 9 && c <= 13) || c == 160 || c == 5760 || (c >= 8192 && c <= 8202) || c == 8232 || c == 8233 || c == 8239 || c == 8287 || c == 12288 || c == 65279 }
-    if word.is_empty() || word.contains("\"") || (spaced && word.ends_with("\\")) { return .None }
-    let holds = { (marks: Vec<str>) -> bool => marks.any { mark => word.contains(mark) } }
-    if !holds(["'", "‘", "’", "‚", "‛"]) { return .Some("'$word'") }
-    if holds(["“", "”", "„", "$$", "`", "\\\\"]) || word.ends_with("\\") { .None } else { .Some("\"$word\"") }
+    if word.is_empty() || word.contains("\"") || (has_space(word) && word.ends_with("\\")) { return .None }
+    if !holds_any(word, ["'", "‘", "’", "‚", "‛"]) { return .Some("'$word'") }
+    if holds_any(word, ["“", "”", "„", "$$", "`", "\\\\"]) || word.ends_with("\\") { .None } else { .Some("\"$word\"") }
 }
 
 /// Hands the same command back with `--look`.
@@ -248,7 +256,7 @@ priv fn look_hint(argv: Vec<str>) -> str {
 }
 
 test "the same command comes back quoted for both shells" {
-    let hint = { (argv: Vec<str>) -> str => look_hint(argv).split("sheet: ")[1].clone() }
+    let hint: fn(Vec<str>) -> str = { (argv: Vec<str>) -> str => look_hint(argv).split("sheet: ")[1].clone() }
     assert hint(["shelf", "rock", "--type", "model"]) == "bun run real-asset shelf rock --type model --look"
     assert hint(["search", "mossy rock", "-n", "3"]) == "bun run real-asset search 'mossy rock' -n 3 --look"
     assert hint(["search", "$$mossy rock"]) == "bun run real-asset search '$$mossy rock' --look"
@@ -258,11 +266,10 @@ test "the same command comes back quoted for both shells" {
 }
 
 test "a clip and a sky are described in one line" {
-    let of = { (text: str) -> std.json.Value => std.json.Value.parse(text) ?? std.json.Value.Null }
-    assert facts_line(of("{\"seconds\":1.2,\"moves\":\"forward\",\"speed\":1.5,\"loops\":true,\"from\":\"stand\",\"to\":\"low\",\"rise\":-0.4,\"turn\":90}"))
+    assert facts_line(doc("{\"seconds\":1.2,\"moves\":\"forward\",\"speed\":1.5,\"loops\":true,\"from\":\"stand\",\"to\":\"low\",\"rise\":-0.4,\"turn\":90}"))
         == "1.2 s, forward 1.5 m/s, loops, stand to low, drops 0.4 m, turns 90°"
-    assert facts_line(of("{\"seconds\":0,\"moves\":\"in place\",\"pose\":true,\"from\":\"low\",\"to\":\"low\",\"rise\":0,\"turn\":0}")) == "a held pose, low"
+    assert facts_line(doc("{\"seconds\":0,\"moves\":\"in place\",\"pose\":true,\"from\":\"low\",\"to\":\"low\",\"rise\":0,\"turn\":0}")) == "a held pose, low"
     assert facts_line(.Null).is_empty()
-    assert sun_tag(of("{\"hard\":true,\"azimuth\":-0.4,\"elevation\":31.5}")) == "hard sun at azimuth -0, elevation 32"
-    assert sun_tag(of("{\"hard\":false}")) == "soft light" && sun_tag(.Null).is_empty()
+    assert sun_tag(doc("{\"hard\":true,\"azimuth\":-0.4,\"elevation\":31.5}")) == "hard sun at azimuth -0, elevation 32"
+    assert sun_tag(doc("{\"hard\":false}")) == "soft light" && sun_tag(.Null).is_empty()
 }

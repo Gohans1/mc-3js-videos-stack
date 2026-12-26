@@ -13,7 +13,7 @@ priv fn answer(line: Vec<str>, d: Desk) -> str
     needs { web.Net, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt } { run(read(line)?, d)? }
 
 test "a source is searched only for what it has" {
-    let of = { (source: str, kind: str) -> str =>
+    let of: fn(str, str) -> str = { (source: str, kind: str) -> str =>
         match try scope_of(if source.is_empty() { .None } else { .Some(source) }, if kind.is_empty() { .None } else { .Some(kind) }) { .Ok(s) => "${s.source} ${s.kind}", .Err(h) => h.err.split(":")[0].trim() }
     }
     assert of("", "") == "all model" && of("", "hdri") == "polyhaven hdri" && of("", "texture") == "all texture"
@@ -74,6 +74,8 @@ test "Sketchfab is asked for each licence a film may use, by-sa only when allowe
 
 priv fn listing(uid: str, kind: str, seller: str) -> str { "{\"uid\":\"$uid\",\"title\":\"$uid\",\"listingType\":\"$kind\",\"user\":{\"sellerName\":\"$seller\"},\"assetFormats\":[{\"assetFormatType\":{\"code\":\"gltf\"}}]}" }
 
+priv fn ids(rows: Vec<std.json.Value>) -> Vec<str> { [js.json.str(row, "id") ?? "" for row in rows] }
+
 test "Fab gives free Megascans: surfaces and decals in turn, each once" {
     let q = MEGASCANS
     let replies = answers([
@@ -82,7 +84,6 @@ test "Fab gives free Megascans: surfaces and decals in turn, each once" {
         ("listing_types=3d-model", "{\"results\":[${listing("rock", "3d-model", q)}]}"),
     ])
     provide { web.Net.Recorded(replies), std.sys.MemFs, std.tasks.PoolTasks } {
-        let ids = { (rows: Vec<std.json.Value>) -> Vec<str> => [js.json.str(row, "id") ?? "" for row in rows] }
         assert ids(search_fab("brick", "texture", 4)?) == ["fab:mat-1", "fab:dec-1", "fab:shared", "fab:dec-2"]
         assert ids(search_fab("mossy rock", "model", 4)?) == ["fab:rock"]
         assert web.Asked.asked()[2] == "https://www.fab.com/i/listings/search?q=mossy%20rock&is_free=1&listing_types=3d-model&seller=Quixel%20Megascans&count=12 User-Agent: Mozilla/5.0"
