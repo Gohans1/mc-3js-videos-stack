@@ -1,10 +1,10 @@
-/// Pictures in memory: open, crop, scale, compose, write on and save.
+/// Pictures in memory, over Blood's `image`: open, crop, compose, write words on and save.
 Package {
-    name: "image"
+    name: "canvas"
     deps: [
         Dep { name: "ffmpeg", source: .Path { path: "../ffmpeg" } },
         Dep { name: "files", source: .Path { path: "../files" } },
+        Dep { name: "image", source: .Blood, caps: [] },
         Dep { name: "js", source: .Path { path: "../js" } },
-        Dep { name: "py", source: .Path { path: "../py" } },
     ]
 }
