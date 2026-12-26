@@ -1,5 +1,5 @@
 import { setFace } from "real-actor/face";
-import type { HandSide } from "real-actor/ik";
+import { type HandSide, legReach } from "real-actor/ik";
 import * as THREE from "three";
 
 import type { Puppet } from "../office-tower/body";
@@ -107,6 +107,25 @@ const grips = (left: Way, right: Way, along: Way) => (b: Puppet) => {
   place(b, "Left", left, along, across.toArray(), 0.35);
   place(b, "Right", right, along, across.negate().toArray(), 0.35);
 };
+
+const lifts = (role: RoleName, x: number, z: number): Extra => ({
+  ...sits(role, x, z - 0.86, 0, 1.01, "drive"),
+  pose(b) {
+    place(b, "Left", [x + 0.225, 1.24, z - 0.5], [-0.1, 0.45, 0.9], [-1, 0, 0], 0.9);
+    place(b, "Right", [x - 0.15, 1.25, z - 0.66], [0, -0.3, 0.95], [0, -1, -0.3], 0.7);
+  },
+  async bring(person) {
+    const legs = (["Left", "Right"] as const).map((side) => ({ foot: person.getObjectByName(`mixamorig${side}Foot`)!, knee: person.getObjectByName(`mixamorig${side}Leg`)!, reach: legReach(person, side) }));
+    return (b) => {
+      for (const { foot, knee, reach } of legs) {
+        const turned = foot.getWorldQuaternion(new THREE.Quaternion());
+        reach(foot.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.11, 0)).addScaledVector(b.ahead, 0.06), knee.getWorldPosition(new THREE.Vector3()).addScaledVector(b.ahead, 0.5));
+        foot.quaternion.copy(foot.parent!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(turned));
+        foot.updateMatrixWorld(true);
+      }
+    };
+  },
+});
 
 const leads = (x: Extra, sniff = 0.55): Extra => ({
   ...x,
@@ -347,7 +366,7 @@ export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
     stands("gateAgent", 24.35, -7.95, 0, "talk"),
     stands("stewardess", 25.5, -7.95, 0),
     ...([[1, 1, "passenger1"], [1, 2, "passenger18", "chat"], [2, 3, "passenger16"], [3, 0, "passenger24"], [4, 3, "passenger20"], [5, 1, "passenger5"], [7, 3, "passenger21", "chat"], [7, 4, "passenger2"], [8, 1, "passenger28"], [9, 2, "passenger17"], [11, 0, "passenger8"], [11, 1, "passenger26"], [12, 3, "passenger22"], [13, 2, "passenger12"], [13, 3, "child1"], [14, 1, "passenger3"], [15, 1, "passenger6"], [16, 2, "passenger10"], [17, 1, "passenger15", "chat"], [18, 0, "passenger14"], [19, 2, "passenger9"], [19, 3, "passenger7", "chat"], [21, 1, "passenger13"], [22, 2, "passenger29"]] as const).map(([row, seat, role, act]) => waits(role, row, seat, act)),
-    stands("passenger4", 6.4, -11.2, AWAY, "phone"),
+    stands("passenger4", 8.4, -11.2, AWAY, "phone"),
     tows(walks("passenger11", [-4, -0.6], [22, -0.9]), BAGS[10]!),
     tows(walks("copilot", [30, 0.4], [4, 0.2], { delay: 5 }), CREW_CASE),
   ],
@@ -389,9 +408,9 @@ export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
     },
   ],
   cargo: [
-    stands("clerk", 2.2, OFFICE.counter - 0.62, 0, "talk", { size: 2048 }),
+    { ...sits("clerk", 2.1, OFFICE.counter - 1.55, 0.15, TASK, "chat"), size: 2048 },
     stands("collector", 2.3, OFFICE.counter + 0.72, AWAY, "stand", { size: 2048, pose: handsOn([2.05, 1.07, 25.5], [2.55, 1.07, 25.5], [0, -0.15, -1]) }),
-    sits("loader", 19.1, 23.2, 0, 1.02, "drive"),
+    lifts("loader", 19.1, 23.6),
     walks("driver", [30, 17], [10, 17.4]),
   ],
   control: [
@@ -432,7 +451,7 @@ export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
     stands("passenger8", 16.4, 19.4, AWAY),
     stands("child1", 17, 19.3, AWAY),
     stands("passenger11", 21.6, 19.6, AWAY, "phone"),
-    stands("steward", 14.8, 21.2, 0, "talk"),
+    stands("steward", 14.8, 22.05, 0, "talk"),
     stands("passenger30", 20.35, 20.1, AWAY + 0.05, "stand", { pose: grips([20.16, 1.16, 19.78], [20.54, 1.16, 19.76], [0, 0.6, -0.8]) }),
     stands("passenger26", 23.2, 19.2, AWAY + 0.5),
     stands("passenger19", 23.8, 19.5, AWAY + 0.35, "arms"),
@@ -469,7 +488,7 @@ export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
   ],
   hold: [{ role: "handler", at: [STAND.x + 0.15, STAND.noseZ - 8.7], yaw: 0, act: "kneel", size: 2048, pose: grips([STAND.x + 0.46, 0.13, STAND.noseZ - 8.22], [STAND.x - 0.16, 0.13, STAND.noseZ - 8.22], [0, -0.45, 1]) }],
   hangar: [
-    stands("mechanic", 6.8, 24.6, LEFT, "arms"),
+    stands("mechanic", 6.8, 24.6, LEFT, "arms", { at: [6.8, 1.05, 24.6] }),
     stands("driver", -21.9, 30.6, LEFT, "stand"),
     walks("loader", [-15, 46], [-15, 8]),
   ],
