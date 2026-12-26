@@ -86,3 +86,11 @@ The page has to receive each frame (to lay pictures over surfaces) and to call t
 ## The web host has no field of several lines
 
 `ui.editor` has no `textarea` behind it on the web, so a longer note can only be typed in one line. Did instead: the field stays one line and the whole note stands under it in a box that grows. Wanted: `editor` on the web host.
+
+## A field cannot be read-only
+
+`ui.FieldSpec` has no disabled or read-only state. While the server cannot write, the note must stay in sight and take no letters. Did instead: the field is replaced by drawn text with the reason beside it, so the words cannot be selected there, only copied with a button. Wanted: `read_only: true`, kept by both hosts.
+
+## A pressed button cannot shrink
+
+`ui.Style` has colours for hover and press and no scale. Did instead: a pressed colour. Wanted: `pressed_scale`.
