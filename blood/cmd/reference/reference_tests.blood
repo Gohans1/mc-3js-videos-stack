@@ -122,11 +122,11 @@ test "a study finds the cut and keeps earlier reports, and a comparison claims n
         let here = std.sys.Fs.resolve(box.path())?
         let video = "$here/clip with spaces.mkv"
         ff(["-f", "lavfi", "-i", "color=black:s=128x72:r=30:d=2,drawbox=color=white:t=fill:enable='gte(t,1)'", "-c:v", "ffv1", video.clone()])?
-        let first = run(here, ["study", video])?
+        let first = run(here, ["study", video.clone()])?
         assert first.code == 0
         let cuts = js.json.get(js.json.get(std.json.Value.parse(files.read("${reports_of(first)}/study.json")?)?, "picture"), "cuts")
         assert std.json.encode(cuts) == "[{\"at\":1,\"frame\":30}]"
-        let second = run(here, ["study", video])?
+        let second = run(here, ["study", video.clone()])?
         assert second.code == 0 && reports_of(second) != reports_of(first) && is_file("${reports_of(first)}/study.json")
         let both = run(here, ["compare", video, video, "--out", "$here/comparison output"])?
         assert both.code <= 1 && std.text.lower("${both.out}${both.err}").contains("not a quality gate")
@@ -175,7 +175,7 @@ test "two videos side by side are found by the Studio, which sees when one chang
         let chunk = "renders/chunks/c0.mp4"
         std.sys.Fs.make_dir_all("$here/renders/chunks")?
         let _ = std.sys.Fs.copy_file(draft, "$here/$chunk")?
-        assert run(here, ["sidebyside", "references/ref.mp4", chunk, "--short-edge", "144"])?.code == 0
+        assert run(here, ["sidebyside", "references/ref.mp4", chunk.clone(), "--short-edge", "144"])?.code == 0
         let stale = "[row('renders/reference/ref_vs_c0.mp4').staleReason?.includes('$chunk') ?? null, row('$chunk') ?? null]"
         assert studio_says(here, stale)? == "[null,null]"
         std.sys.Fs.write("$here/$chunk", std.sys.Fs.read("$here/$out")?)?
@@ -193,7 +193,7 @@ test "a pair that fails or runs out of time leaves the earlier one" {
         let kept = "$here/kept.mp4"
         put_file(kept, "prior-bytes")?
         std.sys.Fs.make_dir_all("$kept.review.json")?
-        assert run(here, ["sidebyside", video, video, "--out", kept])?.code == 1
+        assert run(here, ["sidebyside", video.clone(), video.clone(), "--out", kept])?.code == 1
         assert files.read(kept)? == "prior-bytes"
         std.sys.Fs.remove_tree("$kept.review.json")?
         ff(["-stream_loop", "120", "-i", video, "-c", "copy", "$here/long.mp4"])?

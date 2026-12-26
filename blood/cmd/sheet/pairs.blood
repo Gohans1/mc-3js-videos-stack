@@ -31,7 +31,7 @@ priv fn write_ref(typed: Vec<str>, reference: str, out: str, per_sheet: Option<u
         tiles.push(.Two { pair: Pair { left, right, panel: PANEL, tags: ("REF", "OURS") } })
     }
     let captions = ["${stem(stills[i])} (${pictures.second_text(seconds[i])}s)" for i in 0..stills.len()]
-    Page { tiles, captions, names: stills, out, per_sheet: .Some(per_sheet ?? 6), tile_width: PAIR_TILE }.write(here)?
+    Page { tiles, captions, names: stills, out: out.clone(), per_sheet: .Some(per_sheet ?? 6), tile_width: PAIR_TILE }.write(here)?
 }
 
 /// `--compare`: two videos at the same seconds. `start` is where the film's clock stands at our first picture.
@@ -55,7 +55,7 @@ priv fn write_compare(ours: Reel, start: f64, other: Reel, seconds: Vec<f64>, cr
         tiles.push(.Two { pair: Pair { left, right, panel: PANEL, tags: ("REF", "OURS") } })
     }
     let captions = ["${pictures.second_text(s)}s" for s in seconds]
-    Page { tiles, captions, names: [ours.video.clone() for _ in seconds], out, per_sheet: .Some(per_sheet ?? 6), tile_width: PAIR_TILE, is_cropped: crop.is_some() }.write(here)?
+    Page { tiles, captions, names: [ours.video.clone() for _ in seconds], out: out.clone(), per_sheet: .Some(per_sheet ?? 6), tile_width: PAIR_TILE, is_cropped: crop.is_some() }.write(here)?
 }
 
 /// What a still shows of the film; `None` for one that is no whole frame.
@@ -118,7 +118,7 @@ priv fn write_blind(folder: str, per_sheet: Option<u64>, crop: Option<Crop>, her
     for i in 0..s.differ.len() {
         let name = s.differ[i]
         let one = Side { path: "$now/still_$name.jpg", cut: .Strip { tall }, crop: crop.clone(), name: "$now/still_$name.jpg" }
-        let other = Side { path: "$before/still_$name.jpg", name: "$folder/still_$name.jpg", ..one }
+        let other = Side { path: "$before/still_$name.jpg", name: "$folder/still_$name.jpg", ..one.clone() }
         let is_first = lots[i] % 2 == 0
         let (left, right) = if is_first { (one, other) } else { (other, one) }
         tiles.push(.Two { pair: Pair { left, right, panel: BLIND_PANEL, tags: ("$name A", "$name B") } })

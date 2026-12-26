@@ -179,7 +179,7 @@ test "a sheet holds its pictures in order, cropped and side by side" {
         assert sheet.w == 2 * 200 + 3 * 4 && sheet.h == 100 + 34 + 2 * 4
         assert canvas.at(sheet, 50, 50) == red && canvas.at(sheet, 160, 50) == blue && canvas.at(sheet, 308, 60) == blue
         let ours = Side { path: "${box.path()}/draft.png", cut: .Strip { tall: 16.0 / 9.0 }, name: "ours" }
-        let pair = Pair { left: ours, right: ours, panel: 100, tags: ("REF", "OURS") }.open()?
+        let pair = Pair { left: ours.clone(), right: ours, panel: 100, tags: ("REF", "OURS") }.open()?
         assert pair.w == 2 * 100 + 4 && pair.h == 178 && canvas.at(pair, 150, 170) == blue
     }
 }
