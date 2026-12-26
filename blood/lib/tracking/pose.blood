@@ -1,0 +1,265 @@
+/// Where a camera stood, from places whose position is known and where each shows in the picture.
+namespace tracking
+
+pub type Vec3 = [f64; 3]
+
+/// `turn` holds three rows: the camera's right, its down and the way it looks.
+@derive(Clone, Copy)
+pub struct Pose { turn: [f64; 9], eye: Vec3 }
+
+/// A pinhole camera: its focal length and the middle of the picture, in pixels.
+@derive(Clone, Copy)
+pub struct Lens { focal: f64, middle: Point }
+
+/// A place in the world and in the picture.
+@derive(Clone, Copy)
+pub struct Seen { place: Vec3, at: Point }
+
+/// Holds the heading near a direction: the corners of a flat label fit a frontal camera and a mirrored one about as well.
+@derive(Clone, Copy)
+pub struct Aim { yaw: f64, weight: f64 }
+
+pub fn lens(fov: f64, width: u64, height: u64) -> Lens {
+    Lens { focal: height.to_f64() / 2.0 / (fov * std.f64.PI / 360.0).tan(), middle: Point { x: width.to_f64() / 2.0, y: height.to_f64() / 2.0 } }
+}
+
+pub fn minus(a: Vec3, b: Vec3) -> Vec3 { [a[0] - b[0], a[1] - b[1], a[2] - b[2]] }
+
+pub fn dot(a: Vec3, b: Vec3) -> f64 { a[0] * b[0] + a[1] * b[1] + a[2] * b[2] }
+
+pub fn size(a: Vec3) -> f64 { dot(a, a).sqrt() }
+
+/// `a` with `b` added `k` times.
+pub fn plus(a: Vec3, b: Vec3, k: f64) -> Vec3 { [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k] }
+
+priv fn cross(a: Vec3, b: Vec3) -> Vec3 { [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]] }
+
+priv fn unit(a: Vec3) -> Vec3 { plus([0.0, 0.0, 0.0], a, 1.0 / size(a)) }
+
+priv fn Pose.row(p: Pose, i: u64) -> Vec3 { [p.turn[i * 3], p.turn[i * 3 + 1], p.turn[i * 3 + 2]] }
+
+pub fn Pose.ahead(p: Pose) -> Vec3 { p.row(2) }
+
+/// A level camera's right for a way of looking.
+priv fn level_right(ahead: Vec3) -> Vec3 { unit(cross(ahead, [0.0, 1.0, 0.0])) }
+
+/// Radians about the way it looks, from a level camera.
+pub fn Pose.roll(p: Pose) -> f64 {
+    let ahead = p.ahead()
+    let up = plus([0.0, 0.0, 0.0], p.row(1), -1.0)
+    let right = level_right(ahead)
+    std.f64.atan2(-dot(up, right), dot(up, cross(right, ahead)))
+}
+
+priv fn turn_of(yaw: f64, pitch: f64, roll: f64) -> [f64; 9] {
+    let f: Vec3 = [pitch.cos() * yaw.sin(), pitch.sin(), pitch.cos() * yaw.cos()]
+    let r = level_right(f)
+    let u = cross(r, f)
+    let (c, s) = (roll.cos(), roll.sin())
+    let right = plus(plus([0.0, 0.0, 0.0], r, c), u, s)
+    let up = plus(plus([0.0, 0.0, 0.0], u, c), r, -s)
+    [right[0], right[1], right[2], -up[0], -up[1], -up[2], f[0], f[1], f[2]]
+}
+
+/// `turn` turned on by the vector `w`: its direction is the axis, its length the angle.
+priv fn turned(turn: [f64; 9], w: Vec3) -> [f64; 9] {
+    let angle = size(w)
+    if angle < 1e-300 { return turn }
+    let k = unit(w)
+    let (c, s) = (angle.cos(), angle.sin())
+    let out = turn
+    for column in 0..3 {
+        let v: Vec3 = [turn[column], turn[3 + column], turn[6 + column]]
+        let to = plus(plus(plus([0.0, 0.0, 0.0], v, c), cross(k, v), s), k, dot(k, v) * (1.0 - c))
+        for i in 0..3 { out[i * 3 + column] = to[i] }
+    }
+    out
+}
+
+/// Where a place shows, or `None` when it lies behind the camera.
+pub fn Pose.shows(p: Pose, l: Lens, place: Vec3) -> Option<Point> {
+    let d = minus(place, p.eye)
+    let z = dot(p.row(2), d)
+    if z < 1e-6 { return .None }
+    .Some(Point { x: l.middle.x + l.focal * dot(p.row(0), d) / z, y: l.middle.y + l.focal * dot(p.row(1), d) / z })
+}
+
+/// How far each place shows from where it was seen, x and y in turn.
+priv fn Pose.misses(p: Pose, l: Lens, seen: [Seen]) -> Vec<f64> {
+    let out: Vec<f64> = []
+    for s in seen {
+        if p.shows(l, s.place) is .Some(at) { out.push(at.x - s.at.x); out.push(at.y - s.at.y) } else { out.push(1e6); out.push(1e6) }
+    }
+    out
+}
+
+/// The mean distance between where the places show and where they were seen (root mean square, pixels).
+pub fn Pose.error(p: Pose, l: Lens, seen: [Seen]) -> f64 { (cost(p.misses(l, seen)) / seen.len.to_f64()).sqrt() }
+
+priv fn cost(misses: [f64]) -> f64 {
+    let sum: f64 = 0.0
+    for m in misses { sum += m * m }
+    sum
+}
+
+/// Solves `a x = b` for a small square `a`, row after row; `None` when it has no single answer.
+priv fn solved(a: Vec<f64>, b: Vec<f64>) -> Option<Vec<f64>> {
+    let n = b.len()
+    let (m, x) = (a.clone(), b.clone())
+    for i in 0..n {
+        let top = i
+        for j in i + 1..n { if m[j * n + i].abs() > m[top * n + i].abs() { top = j } }
+        let lead = m[top * n + i]
+        if lead.abs() < 1e-300 || !lead.is_finite() { return .None }
+        if top != i {
+            for k in 0..n { let held = m[i * n + k]; m[i * n + k] = m[top * n + k]; m[top * n + k] = held }
+            let held = x[i]
+            x[i] = x[top]
+            x[top] = held
+        }
+        for j in 0..n {
+            if j == i { continue }
+            let share = m[j * n + i] / lead
+            if share == 0.0 { continue }
+            for k in i..n { m[j * n + k] -= share * m[i * n + k] }
+            x[j] -= share * x[i]
+        }
+    }
+    .Some([x[i] / m[i * n + i] for i in 0..n])
+}
+
+/// The `x` near `start` with the smallest sum of squared `misses` (Levenberg and Marquardt).
+priv fn least(start: Vec<f64>, misses: |[f64]| -> Vec<f64>) -> Vec<f64> {
+    let n = start.len()
+    let x = start.clone()
+    let now = misses(x)
+    let sum = cost(now)
+    let damping: f64 = 1e-3
+    for _ in 0..200 {
+        if sum < 1e-20 { break }
+        let slopes: Vec<Vec<f64>> = []
+        for k in 0..n {
+            let h = 1e-6 * std.num.max(1.0, x[k].abs())
+            let (more, less) = (x.clone(), x.clone())
+            more[k] += h
+            less[k] -= h
+            let (up, down) = (misses(more), misses(less))
+            slopes.push([(up[i] - down[i]) / (2.0 * h) for i in 0..up.len()])
+        }
+        let square: Vec<f64> = Vec.filled(n * n, 0.0)
+        let pull: Vec<f64> = Vec.filled(n, 0.0)
+        for i in 0..n {
+            for m in 0..now.len() { pull[i] -= slopes[i][m] * now[m] }
+            for j in 0..n { for m in 0..now.len() { square[i * n + j] += slopes[i][m] * slopes[j][m] } }
+        }
+        let gain: f64 = 0.0
+        while damping < 1e14 {
+            let damped = square.clone()
+            for i in 0..n { damped[i * n + i] += damping * std.num.max(square[i * n + i], 1e-12) }
+            damping *= 10.0
+            let step = solved(damped, pull) ?? continue
+            let next: Vec<f64> = [x[i] + step[i] for i in 0..n]
+            let there = misses(next)
+            let less = cost(there)
+            if !(less < sum) { continue }
+            gain = (sum - less) / sum
+            x = next
+            now = there
+            sum = less
+            damping = std.num.max(damping * 0.03, 1e-12)
+            break
+        }
+        if gain < 1e-14 { break }
+    }
+    x
+}
+
+/// The pose nearest to what was seen, starting from `guess`.
+priv fn refined(seen: [Seen], l: Lens, guess: Pose) -> Pose {
+    let x = least([0.0, 0.0, 0.0, guess.eye[0], guess.eye[1], guess.eye[2]], { x => Pose { turn: turned(guess.turn, [x[0], x[1], x[2]]), eye: [x[3], x[4], x[5]] }.misses(l, seen) })
+    Pose { turn: turned(guess.turn, [x[0], x[1], x[2]]), eye: [x[3], x[4], x[5]] }
+}
+
+priv fn middle_of(seen: [Seen]) -> Vec3 {
+    let sum: Vec3 = [0.0, 0.0, 0.0]
+    for s in seen { sum = plus(sum, s.place, 1.0 / seen.len.to_f64()) }
+    sum
+}
+
+/// Level cameras all around the places, each at the distance that shows them as large as they were seen.
+priv fn first_guesses(seen: [Seen], l: Lens) -> Vec<Pose> {
+    let n = seen.len.to_f64()
+    let middle = middle_of(seen)
+    let shown = Point { x: 0.0, y: 0.0 }
+    for s in seen { shown = Point { x: shown.x + s.at.x / n, y: shown.y + s.at.y / n } }
+    let (wide, large): (f64, f64) = (0.0, 0.0)
+    for s in seen { let d = size(minus(s.place, middle)); wide += d * d; let e = far(s.at, shown); large += e * e }
+    let away = l.focal * wide.sqrt() / std.num.max(large.sqrt(), 1e-9)
+    let out: Vec<Pose> = []
+    for pitch in [-75.0, -40.0, -10.0, 20.0, 60.0] {
+        for step in 0..12 {
+            let turn = turn_of(step.to_f64() * std.f64.PI / 6.0, pitch * std.f64.PI / 180.0, 0.0)
+            let (x, y) = ((shown.x - l.middle.x) / l.focal, (shown.y - l.middle.y) / l.focal)
+            let eye = middle
+            for i in 0..3 { eye[i] -= away * (turn[i] * x + turn[3 + i] * y + turn[6 + i]) }
+            out.push(Pose { turn, eye })
+        }
+    }
+    out
+}
+
+/// The camera that saw four places or more. Without a guess it looks from all around them.
+pub fn pose(seen: [Seen], l: Lens, guess: Option<Pose>) -> Pose requires seen.len >= 4 {
+    if guess is .Some(g) { return refined(seen, l, g) }
+    let best: Option<(Pose, f64)> = .None
+    for g in first_guesses(seen, l) {
+        let p = refined(seen, l, g)
+        let error = p.error(l, seen)
+        if error < (if best is .Some(b) { b.1 } else { std.f64.INFINITY }) { best = .Some((p, error)) }
+    }
+    if best is .Some(b) { b.0 } else { first_guesses(seen, l)[0] }
+}
+
+/// The pose again with its roll held near level, `roll_weight` pixels of error a radian (places on one line leave the roll about
+/// it free), and with `aim` its heading.
+pub fn held(seen: [Seen], l: Lens, from: Pose, roll_weight: f64, aim: Option<Aim>) -> Pose {
+    let f = from.ahead()
+    let (yaw, pitch) = (std.f64.atan2(f[0], f[2]), std.num.clamp(f[1], -1.0, 1.0).asin())
+    let eye = from.eye
+    if aim is .Some(a) {
+        let middle = middle_of(seen)
+        yaw = a.yaw
+        let turn = turn_of(yaw, pitch, 0.0)
+        eye = plus(middle, [turn[6], turn[7], turn[8]], -size(minus(middle, from.eye)))
+    }
+    let x = least([eye[0], eye[1], eye[2], yaw, pitch, from.roll()], { x => 
+        let out = Pose { turn: turn_of(x[3], x[4], x[5]), eye: [x[0], x[1], x[2]] }.misses(l, seen)
+        out.push(roll_weight * x[5])
+        if aim is .Some(a) {
+            let (off, round) = (x[3] - a.yaw, 2.0 * std.f64.PI)
+            out.push(a.weight * (off - round * (off / round).round_ties_even()))
+        }
+        out
+    })
+    Pose { turn: turn_of(x[3], x[4], x[5]), eye: [x[0], x[1], x[2]] }
+}
+
+/// The camera's place from two or three places, turned as `near` is.
+pub fn placed(seen: [Seen], l: Lens, near: Pose) -> Pose {
+    let x = least([near.eye[0], near.eye[1], near.eye[2]], { x => Pose { turn: near.turn, eye: [x[0], x[1], x[2]] }.misses(l, seen) })
+    Pose { turn: near.turn, eye: [x[0], x[1], x[2]] }
+}
+
+test "a rolled camera is found again from what it saw, without a guess" {
+    let l = lens(40.0, 1080, 1920)
+    let places: Vec<Vec3> = [[0.0, 0.8, 0.0], [1.2, 0.8, 0.0], [1.2, 0.8, 0.6], [0.0, 0.8, 0.6], [0.3, 1.1, 0.2], [0.9, 1.25, 0.4], [0.6, 0.0, 0.3]]
+    let from = Pose { turn: turn_of(0.3, -0.35, 0.1), eye: [-0.4, 2.1, -3.0] }
+    let seen: Vec<Seen> = [Seen { place, at: from.shows(l, place) ?? Point { x: 0.0, y: 0.0 } } for place in places]
+    assert (from.roll() - 0.1).abs() < 1e-12
+    let p = pose(seen, l, .None)
+    assert size(minus(p.eye, from.eye)) < 1e-5 && (p.roll() - 0.1).abs() < 1e-5 && p.error(l, seen) < 1e-4
+    let flat = held(seen, l, p, 1e7, .None)
+    assert flat.roll().abs() < 1e-3 && flat.error(l, seen) > 1.0
+    let moved = placed(seen[..3], l, Pose { turn: from.turn, eye: [0.0, 2.0, -2.5] })
+    assert size(minus(moved.eye, from.eye)) < 1e-5
+}

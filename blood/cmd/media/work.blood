@@ -82,7 +82,7 @@ priv fn work(root: str, t: Tool, argv: Vec<str>)  -> u8
     let k = Keep { folder, report: Doc.of([("schemaVersion", whole(1)), ("status", .Str("partial")), ("plan", plan.about.v.clone())]) }
     let failed: Option<str> = try {
         match t.id {
-            "camera" => camera(t, argv, mut k)?,
+            "camera" => camera(argv, mut k)?,
             "foley" => foley(root, t, argv, mut k)?,
             "ocr" => ocr(root, t, argv, mut k)?,
             "qc" => qc(root, argv, mut k)?,

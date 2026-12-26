@@ -111,6 +111,7 @@ priv fn run(argv: Vec<str>) -> u8
     let root = root_folder()?
     if verb == "ffmpeg" { return vendor(root, rest)? }
     if verb == "replay" { replay(rest)?; return 0 }
+    if verb == "look" { look(rest)?; return 0 }
     let tools = all_tools(root)?
     let help = help_of(tools)
     if ["help", "--help", "-h"].contains(verb) { say(help); return 0 }

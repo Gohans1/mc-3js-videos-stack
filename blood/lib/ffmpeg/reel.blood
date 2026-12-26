@@ -1,0 +1,66 @@
+/// A video's pictures one after another, as raw bytes, so a long video never lies in memory as a whole.
+namespace ffmpeg
+
+/// A video's pictures as FFmpeg shows them: a turned phone video has its sides swapped.
+pub struct Reel { width: u64, height: u64, fps: f64 }
+
+priv fn rate(text: str) -> f64 {
+    let parts = text.split("/")
+    if parts.len() != 2 { return 0.0 }
+    let (a, b) = (std.num.parse_f64(parts[0]) ?? 0.0, std.num.parse_f64(parts[1]) ?? 0.0)
+    if a > 0.0 && b > 0.0 { a / b } else { 0.0 }
+}
+
+/// Fails when the file has no picture, or one without a rate.
+pub fn reel(path: str) -> Reel needs { std.sys.Clock, std.sys.Process } fails { Failed, NoFacts } {
+    let facts = probe(path, ["-select_streams", "V:0", "-show_entries", "stream=width,height,r_frame_rate,avg_frame_rate:stream_side_data=rotation"])?
+    let s = js.json.list(js.json.get(facts, "streams")).get_cloned(0) ?? fail NoFacts { why: "no picture in the source" }
+    let (fps, mean) = (rate(js.json.str(s, "r_frame_rate") ?? ""), rate(js.json.str(s, "avg_frame_rate") ?? ""))
+    // Some files state the rate of their clock, not of their pictures.
+    if mean > 0.0 && mean < 70.0 && fps > 210.0 { fps = mean }
+    if fps == 0.0 { fail NoFacts { why: "no frame rate in the source" } }
+    let (width, height) = (js.json.whole(s, "width") ?? 0, js.json.whole(s, "height") ?? 0)
+    let turns = [js.json.number(d, "rotation") ?? 0.0 for d in js.json.list(js.json.get(s, "side_data_list"))]
+    if turns.any({ t => t.abs() % 180.0 == 90.0 }) { Reel { width: height, height: width, fps } } else { Reel { width, height, fps } }
+}
+
+/// Starts a tool whose pictures `picture` reads: `ffmpeg -i <path> <words> -f rawvideo -`, from picture number `first` on, at
+/// most `most` of them. `words` say the size and `-pix_fmt`.
+pub fn play(path: str, r: Reel, first: u64, most: Option<u64>, words: Vec<str>) -> std.sys.IoChild needs { std.sys.Process } fails { std.sys.IoError } {
+    let cmd = std.sys.command("ffmpeg")
+    cmd.args = ["-nostdin", "-v", "error"]
+    // Half a picture early, so rounding never skips the asked one.
+    if first > 0 { cmd.args.append_move(["-ss", "${(first.to_f64() - 0.5) / r.fps}"]) }
+    cmd.args.append_move(["-i", path.clone(), "-map", "0:V:0", "-fps_mode", "passthrough"])
+    if most is .Some(n) { cmd.args.append_move(["-frames:v", "$n"]) }
+    cmd.args.append_cloned(words)
+    cmd.args.append_move(["-f", "rawvideo", "-"])
+    std.sys.spawn_io(cmd, std.sys.SpawnOptions { stdin: .Null, stdout: .Pipe, stderr: .Capture, own_group: false, reset_sigpipe: false })?
+}
+
+/// The next picture of `size` bytes, or `None` after the last one; `held` keeps what came after it.
+pub fn picture(mut child: std.sys.IoChild, mut held: std.bytes.Bytes, size: u64) -> Option<Vec<u8>> fails { std.sys.IoError } {
+    while held.len() < size { if child.read_stdout_some(mut held)? == 0 { return .None } }
+    let all = held.as_slice()
+    let (out, rest) = (all[..size].to_vec(), all[size..].to_vec())
+    held.clear()
+    held.append(rest)
+    .Some(out)
+}
+
+test "pictures come one by one from the asked one on" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("reel-")?
+        defer dir.close_quiet()
+        let clip = "${dir.path()}/clip.mkv"
+        let _ = run("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "color=black:s=8x4:r=30:d=1", "-vf", "format=gray,geq=lum=N*8", "-c:v", "ffv1", clip.clone()], 60)?
+        let r = reel(clip)?
+        assert r.width == 8 && r.height == 4 && r.fps == 30.0
+        let child = play(clip, r, 7, .Some(3), ["-pix_fmt", "gray"])?
+        let held = std.bytes.Bytes.new()
+        let greys: Vec<u8> = []
+        while picture(mut child, mut held, 32)? is .Some(p) { greys.push(p[0]) }
+        let _ = child.close()?
+        assert greys == [56, 64, 72]
+    }
+}

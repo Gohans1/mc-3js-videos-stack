@@ -1,0 +1,116 @@
+/// A grey picture in five sizes, each half the one before. Whole coordinates are the centres of pixels; x goes right, y down.
+namespace tracking
+
+/// So many pixels are mirrored around each picture: a window at the edge, or a point that leaves by less, still sees one.
+pub const MARGIN: u64 = 96
+const SIZES: u64 = 5
+
+@derive(Clone, Copy, Eq, Show)
+pub struct Point { x: f64, y: f64 }
+
+struct Level { width: u64, height: u64, pixels: Vec<u8> }
+
+pub struct Frame {
+    /// The picture's own size, without the margin.
+    width: u64
+    height: u64
+    levels: Vec<Level>
+}
+
+/// Where column or row `i` of the picture with its margin comes from. The edge itself is not repeated.
+priv fn mirrored(i: u64, size: u64) -> u64 {
+    if size == 1 { return 0 }
+    let period = 2 * (size - 1)
+    let at = (i + period * (MARGIN / period + 1) - MARGIN) % period
+    if at < size { at } else { period - at }
+}
+
+pub fn frame(pixels: [u8], width: u64, height: u64) -> Frame requires pixels.len == width * height && width > 0 && height > 0 {
+    let (w, h) = (width + 2 * MARGIN, height + 2 * MARGIN)
+    let base: Vec<u8> = Vec.with_capacity(w * h)
+    let columns: Vec<u64> = [mirrored(x, width) for x in 0..w]
+    for y in 0..h {
+        let row = mirrored(y, height) * width
+        for x in columns { base.push(pixels[row + x]) }
+    }
+    let levels: Vec<Level> = [Level { width: w, height: h, pixels: base }]
+    while levels.len() < SIZES { let next = halved(levels[levels.len() - 1]); levels.push(next) }
+    Frame { width, height, levels }
+}
+
+/// Smooths by [1 4 6 4 1] both ways and keeps every second pixel, so a point's coordinates halve exactly.
+priv fn halved(l: Level) -> Level {
+    let (w, h) = (l.width, l.height)
+    let (dw, dh) = ((w + 1) / 2, (h + 1) / 2)
+    let across: Vec<u16> = Vec.with_capacity(dw * h)
+    for y in 0..h {
+        let row = y * w
+        for i in 0..dw {
+            let x = 2 * i
+            let (a, b) = (std.num.max(x, 2) - 2, std.num.max(x, 1) - 1)
+            let (d, e) = (std.num.min(x + 1, w - 1), std.num.min(x + 2, w - 1))
+            across.push(l.pixels[row + a].to_u16() + l.pixels[row + e].to_u16() + 6 * l.pixels[row + x].to_u16() + 4 * (l.pixels[row + b].to_u16() + l.pixels[row + d].to_u16()))
+        }
+    }
+    let out: Vec<u8> = Vec.with_capacity(dw * dh)
+    for j in 0..dh {
+        let y = 2 * j
+        let (a, b, c) = ((std.num.max(y, 2) - 2) * dw, (std.num.max(y, 1) - 1) * dw, y * dw)
+        let (d, e) = (std.num.min(y + 1, h - 1) * dw, std.num.min(y + 2, h - 1) * dw)
+        for i in 0..dw {
+            let sum = across[a + i].to_u32() + across[e + i].to_u32() + 6 * across[c + i].to_u32() + 4 * (across[b + i].to_u32() + across[d + i].to_u32())
+            out.push(((sum + 128) / 256).to_u8())
+        }
+    }
+    Level { width: dw, height: dh, pixels: out }
+}
+
+/// Which pixels may be followed. A corner counts only when its whole window may: otherwise the edge of a still caption is
+/// followed instead of the moving picture behind it.
+pub struct Mask {
+    width: u64
+    height: u64
+    /// How many closed pixels lie above and left of each place.
+    closed: Vec<u32>
+}
+
+pub fn mask(open: [bool], width: u64, height: u64) -> Mask requires open.len == width * height {
+    let w = width + 1
+    let closed: Vec<u32> = Vec.filled(w * (height + 1), 0)
+    for y in 0..height {
+        let row: u32 = 0
+        for x in 0..width {
+            if !open[y * width + x] { row += 1 }
+            closed[(y + 1) * w + x + 1] = closed[y * w + x + 1] + row
+        }
+    }
+    Mask { width, height, closed }
+}
+
+/// Whether every pixel up to `radius` away is open; what lies outside the picture counts as open.
+priv fn Mask.is_open(m: Mask, x: u64, y: u64, radius: u64) -> bool {
+    let w = m.width + 1
+    let (left, top) = (std.num.max(x, radius) - radius, std.num.max(y, radius) - radius)
+    let (right, bottom) = (std.num.min(x + radius + 1, m.width), std.num.min(y + radius + 1, m.height))
+    m.closed[bottom * w + right] + m.closed[top * w + left] == m.closed[top * w + right] + m.closed[bottom * w + left]
+}
+
+test "a frame is mirrored around its edges and halves by the exact weights" {
+    let f = frame([1, 2, 3, 4, 5, 6], 3, 2)
+    let w = f.levels[0].width
+    let at = MARGIN * w + MARGIN
+    assert w == 3 + 2 * MARGIN && f.levels.len() == 5
+    assert f.levels[0].pixels[at - 2..at + 5].to_vec() == [3, 2, 1, 2, 3, 2, 1]
+    assert f.levels[0].pixels[at + w] == 4 && f.levels[0].pixels[at - w] == 4 && f.levels[0].pixels[at + 2 * w] == 1
+    let dot: Vec<u8> = Vec.filled(63, 0)
+    dot[2 * 9 + 4] = 255
+    let half = halved(Level { width: 9, height: 7, pixels: dot })
+    assert half.width == 5 && half.height == 4 && half.pixels[7] == 36 && half.pixels[6] == 6 && half.pixels[1] == 1 && half.pixels[0] == 0
+}
+
+test "a closed pixel closes every window that holds it" {
+    let open: Vec<bool> = Vec.filled(100, true)
+    open[5 * 10 + 5] = false
+    let m = mask(open, 10, 10)
+    assert !m.is_open(5, 5, 0) && !m.is_open(3, 7, 2) && m.is_open(2, 5, 2) && m.is_open(9, 9, 3) && !m.is_open(9, 9, 4)
+}

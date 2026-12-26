@@ -1,0 +1,103 @@
+/// A made camera over a table of seven points, seen through a known lens.
+namespace media
+
+const TABLE: str = "0 0.8 0,1.2 0.8 0,1.2 0.8 0.6,0 0.8 0.6,0.3 1.1 0.2,0.9 1.25 0.4,0.6 0 0.3"
+
+priv fn table() -> Vec<tracking.Vec3> {
+    let out: Vec<tracking.Vec3> = []
+    for p in TABLE.split(",") {
+        let v = [std.num.parse_f64(x) ?? 0.0 for x in p.split(" ")]
+        out.push([v[0], v[1], v[2]])
+    }
+    out
+}
+
+priv fn eye_at(frame: u64, shake: f64) -> tracking.Vec3 { [0.6 + 0.02 * frame.to_f64(), 1.6 + shake * (frame.to_f64() * 0.9).sin(), -2.5] }
+
+/// A place in a 640x360 picture of a 40 degree lens that looks at the table from `c`.
+priv fn seen_from(c: tracking.Vec3, p: tracking.Vec3) -> (f64, f64) {
+    let f = tracking.minus([0.6, 0.9, 0.3], c)
+    let ahead = tracking.plus([0.0, 0.0, 0.0], f, 1.0 / tracking.size(f))
+    let flat = std.f64.hypot(ahead[0], ahead[2])
+    // Ahead across (0, 1, 0), then that across ahead.
+    let right: tracking.Vec3 = [-ahead[2] / flat, 0.0, ahead[0] / flat]
+    let up: tracking.Vec3 = [-right[2] * ahead[1], right[2] * ahead[0] - right[0] * ahead[2], right[0] * ahead[1]]
+    let d = tracking.minus(p, c)
+    let focal = 180.0 / (20.0 * std.f64.PI / 180.0).tan()
+    let z = tracking.dot(d, ahead)
+    (320.0 + focal * tracking.dot(d, right) / z, 180.0 - focal * tracking.dot(d, up) / z)
+}
+
+priv fn table_shot(frames: Vec<u64>, is_followed: bool, shake: f64) -> Shot fails { Fault } {
+    let points: Vec<std.json.Value> = []
+    for p in table() {
+        let uv: Vec<(str, std.json.Value)> = []
+        for f in frames {
+            let (x, y) = seen_from(eye_at(f, shake), p)
+            uv.push((js.number(f.to_f64() / 30.0), reals([x, y])))
+        }
+        points.push(object([("name", .Str("p${points.len()}")), ("xyz", reals([p[0], p[1], p[2]])), ("track", .Bool(is_followed)), ("uv", object(uv))]))
+    }
+    shot_of(object([("name", .Str("table")), ("from", whole(0)), ("to", py.real(0.4)), ("fov", .Null), ("cut", .Bool(true)), ("points", row(points))]))?
+}
+
+test "a known camera path and lens are found again" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("solve-")?
+        defer dir.close_quiet()
+        let clip = js.path.resolve(dir.path(), "ref.mkv")
+        made(clip, ["-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=1", "-c:v", "ffv1"])?
+        let k = Keep { folder: dir.path().clone(), report: Doc.of([]) }
+        let report = solve(clip, table_shot([0, 3, 6, 9, 12], false, 0.0)?, k)?
+        assert ((js.json.number(report, "fov") ?? 0.0) - 40.0).abs() < 0.5
+        assert js.json.whole(js.json.get(report, "summary"), "solved") == Option.Some(13)
+        assert (js.json.number(js.json.list(js.json.get(report, "frames"))[6], "err") ?? 9.0) < 0.5
+        let keys = js.json.list(js.json.get(report, "keys"))
+        let p = numbers(js.json.get(keys[6], "p"))
+        assert (p[0] - eye_at(6, 0.0)[0]).abs() < 0.05 && (p[1] - 1.6).abs() < 0.05 && (p[2] + 2.5).abs() < 0.05
+        assert files.is_file(k.at("sheet.jpg")) && js.json.truthy(js.json.get(keys[0], "cut"))
+    }
+}
+
+/// Thirty pictures of soft white dots where the points are.
+priv fn dots(shake: f64) -> Vec<u8> {
+    let raw: Vec<u8> = Vec.filled(640 * 360 * 30, 0)
+    for f in 0..30 {
+        for p in table() {
+            let (u, v) = seen_from(eye_at(f, shake), p)
+            for y in (v.floor() - 8.0).to_i64()..(v.ceil() + 9.0).to_i64() {
+                for x in (u.floor() - 8.0).to_i64()..(u.ceil() + 9.0).to_i64() {
+                    if x < 0 || y < 0 || x >= 640 || y >= 360 { continue }
+                    let at = f * 640 * 360 + y.to_u64() * 640 + x.to_u64()
+                    let off = (x.to_f64() - u).pow(2.0) + (y.to_f64() - v).pow(2.0)
+                    raw[at] = std.num.max(raw[at], (255.0 * (-off / 12.5).exp()).round().to_u8())
+                }
+            }
+        }
+    }
+    raw
+}
+
+test "points are followed through the frames between two keys" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("solve-track-")?
+        defer dir.close_quiet()
+        let clip = js.path.resolve(dir.path(), "dots.mkv")
+        let _ = ffmpeg.feed("ffmpeg", ["-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "gray", "-s", "640x360", "-r", "30", "-i", "-", "-c:v", "ffv1", clip.clone()], dots(0.08), 60)?
+        let k = Keep { folder: dir.path().clone(), report: Doc.of([]) }
+        let report = solve(clip, table_shot([0, 12], true, 0.08)?, k)?
+        assert js.json.whole(js.json.get(report, "summary"), "solved") == Option.Some(13)
+        let keys = js.json.list(js.json.get(report, "keys"))
+        for f in 0..13 {
+            let p = numbers(js.json.get(keys[f], "p"))
+            assert tracking.size(tracking.minus([p[0], p[1], p[2]], eye_at(f, 0.08))) < 0.01
+        }
+    }
+}
+
+test "a shot file says what it lacks" {
+    let bad = try shot_of(object([("name", .Str("a b")), ("from", whole(0)), ("to", whole(1)), ("points", row([]))]))
+    assert bad is .Err(f) && f.why == "name takes letters, digits, - and _"
+    let less = try shot_of(object([("name", .Str("a"))]))
+    assert less is .Err(f) && f.why == "the shot file lacks from, to, points"
+}

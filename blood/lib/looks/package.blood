@@ -1,0 +1,11 @@
+/// How a video looks every half second: the camera's move, what moves on its own, brightness, warmth and focus. For
+/// `reference compare`, which sets two videos side by side.
+Package {
+    name: "looks"
+    deps: [
+        Dep { name: "ffmpeg", source: .Path { path: "../ffmpeg" } },
+        Dep { name: "js", source: .Path { path: "../js" } },
+        Dep { name: "py", source: .Path { path: "../py" } },
+        Dep { name: "tracking", source: .Path { path: "../tracking" } },
+    ]
+}
