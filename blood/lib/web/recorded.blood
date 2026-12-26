@@ -43,6 +43,6 @@ pub layer Net.Recorded(replies: Vec<Reply>): Net, Asked needs { std.sys.Fs } {
 priv fn pick(replies: Vec<Reply>, url: str, earlier: Vec<str>) -> Option<Reply> {
     let fitting = [i for i in 0..replies.len() if url.contains(replies[i].url)]
     if fitting.is_empty() { return .None }
-    let used = [line for line in earlier if line == url || line.starts_with("$url ")].len()
+    let used = [line.clone() for line in earlier if line == url || line.starts_with("$url ")].len()
     .Some(replies[fitting[std.num.min(used, fitting.len() - 1)]].clone())
 }

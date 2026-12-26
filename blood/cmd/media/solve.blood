@@ -48,7 +48,7 @@ priv fn mark_of(p: std.json.Value) -> Mark fails { Fault } {
 }
 
 priv fn shot_of(v: std.json.Value) -> Shot fails { Fault } {
-    let lacks: Vec<str> = [key for key in ["name", "from", "to", "points"] if !js.json.has(v, key)]
+    let lacks: Vec<str> = [key.clone() for key in ["name", "from", "to", "points"] if !js.json.has(v, key)]
     if !lacks.is_empty() { fail Fault { why: "the shot file lacks ${std.text.join(lacks, ", ")}" } }
     let name = text(v, "name")
     let is_name = !name.is_empty() && std.text.is_ascii_alnum(name.byte(0)) && std.bytes.of_str(name).all({ c => std.text.is_ascii_alnum(c) || c == '_' || c == '-' })

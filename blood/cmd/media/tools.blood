@@ -67,7 +67,7 @@ priv fn versions_of(programs: Vec<str>) -> (std.json.Value, bool) needs { std.sy
     for program in programs {
         let said = try { Option<str>.Some(std.text.from_utf8_lossy(ffmpeg.run(program, [if program == "python" { "--version" } else { "-version" }], 10)?.out)) } catch { _ => Option<str>.None }
         if said.is_none() { is_all = false }
-        out.push((program.clone(), object([("available", .Bool(said.is_some())), ("version", some_str(if said is .Some(s) { [l for l in s.lines()].get_cloned(0) } else { .None }))])))
+        out.push((program.clone(), object([("available", .Bool(said.is_some())), ("version", some_str(if said is .Some(s) { [l.clone() for l in s.lines()].get_cloned(0) } else { .None }))])))
     }
     (object(out), is_all)
 }

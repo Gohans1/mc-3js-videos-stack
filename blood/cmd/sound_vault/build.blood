@@ -168,7 +168,7 @@ test "a pack is filed by its rules, levelled, named, cut at silences, and what n
         let book = document("$root/vault/sound/SOURCES.json")?
         assert text(js.json.get(book, "ken-ui-click-002"), "family") == "ken-ui-click" && text(js.json.get(book, "ken-ui-round-1"), "title") == "Round 1" && text(js.json.get(book, "ken-ui-round-1"), "family") == ""
         assert text(js.json.get(book, "ken-ui-efx-int-rope-creak-taut-03"), "title") == "Rope, creak, taut" && text(js.json.get(book, "ken-ui-error-001"), "title") == "Error beep"
-        assert book.get("ken-ui-drone-001") is .None && book.get("ken-ui-shots-01-take-2") is .Some(_) && book.get("ken-ui-shots-01-take-3") is .None
+        assert !js.json.has(book, "ken-ui-drone-001") && js.json.has(book, "ken-ui-shots-01-take-2") && !js.json.has(book, "ken-ui-shots-01-take-3")
         let quiet: f64 = 0.0
         for x in wav.peaks("$root/vault/sound/sfx/clicks/ken-ui-click-002.wav", 0.02, 3)? ?? [] { quiet = std.num.max(quiet, x) }
         assert quiet > 0.8 && quiet < 0.92

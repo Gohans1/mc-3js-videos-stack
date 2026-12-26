@@ -99,7 +99,7 @@ priv fn add_mixkit(at: Places, mut book: Book)
     let to_cut: Vec<str> = []
     for s in kept {
         let name = "${text(s, "id")}.wav"
-        let seconds = if here.contains(name) { if cache.rows.get(name) is .Some(row) { row.seconds ?? 0.0 } else { 0.0 } } else { 0.0 }
+        let seconds = if here.contains(name) { if cache.rows.lookup(name) is .Some(row) { row.seconds ?? 0.0 } else { 0.0 } } else { 0.0 }
         let is_long = seconds > limit_of(s)
         long.push(if is_long { seconds } else { 0.0 })
         if is_long && seconds <= CUT_MOST_S { to_cut.push(name) }
