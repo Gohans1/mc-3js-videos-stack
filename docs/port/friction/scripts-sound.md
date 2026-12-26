@@ -16,3 +16,13 @@ let g = { x: f64 => py.general(x) }
 A closure exists only as an argument of a call (`second_class_closure`; `docs/blood-style.md`: "never store a capturing closure in a local or field"). Found by reading the guide after 97 of them were written, for the first compile was still waiting. A closure without captures and failures may be stored where the type is written: `let g: fn(f64) -> str = { x => .. }`.
 
 Did instead: a `priv fn` that takes what the closure would have captured.
+
+## 3. A catch arm for one type looks like a binding with a type
+
+```blood
+try { load(path)? } catch { f: std.sys.IoError => none(f), _ => stop() }
+```
+
+The first compile answered about 40 of these with a parse error, one per file, so the next mistake in a file stayed hidden. An arm names the type and takes its fields: `std.sys.IoError { kind, path } => ..`. Only the last arm may bind the whole fault (`f => ..`), and then `f` is the one type that is left. The same run refused four other forms that read naturally: a trailing closure in the head of an `if` (`if xs.any { x => .. } {`; write `.any({ x => .. })`), the slice pattern `let [x, y] = r`, `||=`, and `'$$'` for the character (`'$'`; the doubled form is for strings only).
+
+Did instead: a small script over the catch arms, the rest by hand.
