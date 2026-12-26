@@ -336,7 +336,7 @@ describe("real-asset pack export & install round-trip", () => {
     expect(readFileSync(join(again.packsRoot, "world/models/deer.glb"))).toEqual(readFileSync(DEMO_ROCKS));
   });
 
-  test("--part installs only what that part of a place loads, licence file and motion clip included", async () => {
+  test("--part and --area install only what that piece of a place loads, licence file and motion clip included", async () => {
     const root = tempDir("ra-part-");
     const ext = join(root, "ext");
     const packsDir = join(root, "packs");
@@ -377,8 +377,17 @@ describe("real-asset pack export & install round-trip", () => {
         ghost: part(["models/not-in-the-pack.glb"]),
       }),
     );
-    const install = (id: string) =>
-      installPack("plaza", { film, part: id }, {
+    const area = (files: string[]) => ({ label: "x", about: "x", size: [1, 1, 1], faces: "x", view: "x", still: "x", files, mb: 1 });
+    writeFileSync(
+      join(worldsDir, "plaza/areas.json"),
+      JSON.stringify({
+        gate: area(["cast/guard.glb"]),
+        garden: area(["models/bench.glb", "textures/bark/surface.json"]),
+        roof: area([]),
+      }),
+    );
+    const install = (id: string, areas?: string[]) =>
+      installPack("plaza", { film, ...(areas ? { areas } : { part: id }) }, {
         packsDir,
         worldsDir,
         externalDir: ext,
@@ -403,5 +412,15 @@ describe("real-asset pack export & install round-trip", () => {
     expect(existsSync(join(film, "assets/public/worlds/plaza/models/bench.glb"))).toBe(false);
     await expect(install("ghost")).rejects.toThrow("models/not-in-the-pack.glb");
     await expect(install("fountain")).rejects.toThrow('no part "fountain"');
+
+    const both = await install("", ["gate", "garden"]);
+    expect(both.installedLocal.map((l) => l.relPath)).toEqual([
+      "worlds/plaza/cast/guard.glb",
+      "worlds/plaza/models/bench.glb",
+      "worlds/plaza/cast/LICENSE-cast.txt",
+    ]);
+    expect(both.installedAssets.map((a) => a.loadPath)).toEqual(["worlds/plaza/textures/bark/surface.json"]);
+    await expect(install("", ["cellar"])).rejects.toThrow('no area "cellar" (gate, garden, roof)');
+    await expect(install("", ["roof"])).rejects.toThrow('which files area "roof" loads');
   });
 });

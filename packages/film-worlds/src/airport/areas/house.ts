@@ -65,7 +65,7 @@ const PARKED = [
   ["hatchback", "#a9b4ba", 27, -15.2, Math.PI / 2],
 ] as const;
 
-function ground(k: Kit) {
+export function ground(k: Kit) {
   const { kerb, far, drive } = STREET;
   const [near, off] = [57.5, 64.5];
   k.floor("asphalt", -near, far, near, kerb, -0.12);
@@ -101,7 +101,7 @@ function ground(k: Kit) {
   k.box("steel#4b4e50", 0.75, 0.03, 0.3, 6.2, -0.13, kerb - 0.17, { bevel: 0.004 });
 }
 
-function fences(k: Kit) {
+export function fences(k: Kit) {
   const run = (x: number, z0: number, z1: number) => {
     for (let z = z0; z < z1; z += 0.155) k.box("timber#96866c", 0.018, 1.7 + Math.sin(z * 11) * 0.012, 0.145, x, 0, z, { bevel: 0.002 });
     for (let z = z0; z < z1; z += 2.4) k.box("timber#867760", 0.09, 1.82, 0.09, x + 0.06, 0, z, { bevel: 0.006 });
@@ -112,7 +112,7 @@ function fences(k: Kit) {
   for (const [x0, x1] of [[5.6, 8.6], [-8.8, -5.6]] as const) for (let x = x0; x < x1; x += 0.155) k.box("timber#96866c", 0.145, 1.7 + Math.sin(x * 9) * 0.012, 0.018, x, 0, 2.5, { bevel: 0.002 });
 }
 
-function yard(k: Kit) {
+export function yard(k: Kit) {
   k.at(-0.6, 0, STREET.kerb + 3.25, 0, () => {
     k.box("wood#7a6248", 0.09, 1.08, 0.09, 0, 0, 0, { bevel: 0.008 });
     k.box("wood#7a6248", 0.09, 0.07, 0.5, 0, 1.02, -0.04, { bevel: 0.006 });
@@ -134,7 +134,7 @@ function yard(k: Kit) {
   }
 }
 
-function lampPost(k: Kit) {
+export function lampPost(k: Kit) {
   const [x, y, z] = STREET.lamp;
   k.cyl("steel#7d8285", 0.09, 0.8, x, 0, z + 0.7, { sides: 20 });
   k.pipe("steel#7d8285", [[x, 0.7, z + 0.7], [x, y + 0.12, z + 0.7], [x, y + 0.22, z - 0.2]], 0.045, { bend: 0.6, sides: 14 });
@@ -150,7 +150,7 @@ function lampPost(k: Kit) {
 
 const POTS = [2.3, 2.85, 3.4] as const;
 
-async function planting(stage: Stage) {
+export async function planting(stage: Stage) {
   for (const [i, x] of POTS.entries()) stage.put(await model("shrub", 0.42 + (i % 2) * 0.08), [x, 0.53, -1.55], i * 2.1);
   const trees = [[8.4, 9.5, -6.3, 0.4], [-9.5, 8, -5.6, 2.1], [-6, 12, 15, 3.3], [9, 13, 17, 5.2], [24, 10, -6.5, 1.2], [-27, 11, -5.8, 4.1], [-4, 11, -31, 2.7], [15, 10, -21.5, 0.9], [53, 13, -5.6, 3.9], [68.6, 12, -20.5, 0.2], [-54, 13, -5.8, 2.4], [-69, 12, -5, 5.6], [36, 14, 14, 1.7], [-22, 14, 18, 4.9]] as const;
   for (const [x, h, z, ry] of trees) {

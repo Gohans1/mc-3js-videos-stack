@@ -87,7 +87,7 @@ function shell(k: Kit) {
   k.at(0.16, 0.14, 13, Math.PI / 2, () => fireExtinguisher(k));
 }
 
-async function carousel(stage: Stage, loop: Loop, number: number) {
+export async function carousel(stage: Stage, loop: Loop, number: number) {
   const k = stage.kit;
   const y = plateY;
   loopRing(k, loop, "steel", 0.56, 0.66, 0.1, y - 0.17, 0.012);

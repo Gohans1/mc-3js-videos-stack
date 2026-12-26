@@ -1,0 +1,422 @@
+{
+ "kerb": {
+  "label": "Drop-off kerb",
+  "about": "arriving at the airport: drop-off, bus and taxi lanes, terminal front, trolleys, bag check at the kerb, car park",
+  "size": [
+   76,
+   7.2,
+   22
+  ],
+  "faces": "terminal at z 24, car park at z 46",
+  "view": "walk",
+  "still": "stills/area-kerb.webp",
+  "files": [],
+  "mb": 0.0
+ },
+ "checkin": {
+  "label": "Check-in hall",
+  "about": "sixteen check-in desks with scales and belts, baggage drop, queues, self check-in kiosks, departures board",
+  "size": [
+   48,
+   6.6,
+   24
+  ],
+  "faces": "desks at z 0 facing +z, doors at z 24",
+  "view": "kerb",
+  "still": "stills/area-checkin.webp",
+  "files": [],
+  "mb": 0.0
+ },
+ "security": {
+  "label": "Security checkpoint",
+  "about": "scanning point: queue, ID check, four lanes with X-ray bag scanners, trays, body scanner and metal detectors, bag search",
+  "size": [
+   24,
+   5.2,
+   30
+  ],
+  "faces": "in at z 30, out to the gates at z 0",
+  "view": "lane",
+  "still": "stills/area-security.webp",
+  "files": [],
+  "mb": 0.0
+ },
+ "lounge": {
+  "label": "Gate lounge",
+  "about": "waiting for boarding: seats, gate 12 with desk and boarding lanes, shops, coffee bar, aircraft behind the glass",
+  "size": [
+   60,
+   5,
+   21
+  ],
+  "faces": "glass and apron at -z",
+  "view": "seats",
+  "still": "stills/area-lounge.webp",
+  "files": [],
+  "mb": 0.0
+ },
+ "concourse": {
+  "label": "Pier with moving walkways",
+  "about": "the way to the gates: moving walkways, escalators, lifts, shops, gates 14 and 16, 5.4 m up",
+  "size": [
+   18,
+   4.8,
+   72
+  ],
+  "faces": "from security at z 72 towards the gates at -z; aircraft on -x",
+  "view": "pier",
+  "still": "stills/area-concourse.webp",
+  "files": [],
+  "mb": 0.0
+ },
+ "bridge": {
+  "label": "Boarding bridge",
+  "about": "boarding: the tunnel from the gate to the aircraft door",
+  "size": [
+   4,
+   3.4,
+   25.8
+  ],
+  "faces": "terminal at z 0, door at -z",
+  "view": "in",
+  "still": "stills/area-bridge.webp",
+  "files": [],
+  "mb": 0.0
+ },
+ "passport": {
+  "label": "Passport control",
+  "about": "border: queue, six booths with officers, six automatic gates",
+  "size": [
+   26,
+   3.7,
+   24
+  ],
+  "faces": "travellers walk towards -z",
+  "view": "hall",
+  "still": "stills/area-passport.webp",
+  "files": [],
+  "mb": 0.0
+ },
+ "reclaim": {
+  "label": "Baggage reclaim",
+  "about": "two carousels with riding bags, waiting passengers, lost baggage desk, customs dog",
+  "size": [
+   34,
+   4.1,
+   28
+  ],
+  "faces": "in at x 34, out at z 28",
+  "view": "belt",
+  "still": "stills/area-reclaim.webp",
+  "files": [],
+  "mb": 0.0
+ },
+ "arrivals": {
+  "label": "Customs and arrivals hall",
+  "about": "customs channels with search bench, sliding doors, people meeting travellers, car hire",
+  "size": [
+   30,
+   5.4,
+   34
+  ],
+  "faces": "out towards +z",
+  "view": "hall",
+  "still": "stills/area-arrivals.webp",
+  "files": [],
+  "mb": 0.0
+ },
+ "restroom": {
+  "label": "Public toilets",
+  "about": "basins, mirrors and stalls",
+  "size": [
+   8.4,
+   2.8,
+   6
+  ],
+  "faces": "door at z 6",
+  "view": "in",
+  "still": "stills/area-restroom.webp",
+  "files": [],
+  "mb": 0.0
+ },
+ "interview": {
+  "label": "Interview room",
+  "about": "airport police question the baggage handler behind one-way glass",
+  "size": [
+   4.2,
+   2.55,
+   3.4
+  ],
+  "faces": "one-way glass on +x",
+  "view": "in",
+  "still": "stills/area-interview.webp",
+  "files": [],
+  "mb": 0.0
+ },
+ "baggage": {
+  "label": "Baggage hall",
+  "about": "behind check-in: bag scanner, sorter, chutes, make-up belts with carts, hand loading station, search room",
+  "size": [
+   48,
+   5.6,
+   32
+  ],
+  "faces": "service road at z 0",
+  "view": "over",
+  "still": "stills/area-baggage.webp",
+  "files": [],
+  "mb": 0.0
+ },
+ "staffroom": {
+  "label": "Ground crew room",
+  "about": "lockers, break table and kitchen of the baggage handlers",
+  "size": [
+   9,
+   2.7,
+   6.5
+  ],
+  "faces": "lockers on x 0",
+  "view": "in",
+  "still": "stills/area-staffroom.webp",
+  "files": [],
+  "mb": 0.0
+ },
+ "cargo": {
+  "label": "Cargo shed",
+  "about": "cargo counter, racking, pallets, forklift, valuables cage, truck docks and yard",
+  "size": [
+   40,
+   8,
+   30
+  ],
+  "faces": "apron at z 0, truck docks at z 30",
+  "view": "racks",
+  "still": "stills/area-cargo.webp",
+  "files": [],
+  "mb": 0.0
+ },
+ "apron": {
+  "label": "Aircraft on the stand",
+  "about": "loading: stand 12 with a 737, boarding bridge, belt loaders, baggage tugs and carts, fuel truck",
+  "size": [
+   58,
+   9,
+   54
+  ],
+  "faces": "nose at z -24 facing +z; hold doors on -x; seen far beyond",
+  "view": "over",
+  "still": "stills/area-apron.webp",
+  "files": [],
+  "mb": 0.0
+ },
+ "hold": {
+  "label": "Forward hold of the aircraft",
+  "about": "loading: cargo hold with stowed bags and net, seen by a hidden camera",
+  "size": [
+   3.2,
+   1.02,
+   7.1
+  ],
+  "faces": "x and z as on the apron, floor at 0",
+  "view": "cctv",
+  "still": "stills/area-hold.webp",
+  "files": [],
+  "mb": 0.0
+ },
+ "runway": {
+  "label": "Runway",
+  "about": "a landing and a take-off, taxiway, lamps, signs",
+  "size": [
+   480,
+   60,
+   520
+  ],
+  "faces": "runway along x at z -290; seen far beyond",
+  "view": "hold",
+  "still": "stills/area-runway.webp",
+  "files": [],
+  "mb": 0.0
+ },
+ "tower": {
+  "label": "Control tower cab",
+  "about": "controllers at their desks over the field, 38 m up",
+  "size": [
+   14,
+   3.55,
+   14
+  ],
+  "faces": "round",
+  "view": "in",
+  "still": "stills/area-tower.webp",
+  "files": [],
+  "mb": 0.0
+ },
+ "hangar": {
+  "label": "Maintenance hangar",
+  "about": "a 737 between docks, stairs, engine on its stand, workbenches",
+  "size": [
+   48,
+   17,
+   56
+  ],
+  "faces": "doors at z 0",
+  "view": "wide",
+  "still": "stills/area-hangar.webp",
+  "files": [],
+  "mb": 0.0
+ },
+ "cabin": {
+  "label": "Aircraft cabin",
+  "about": "inside the plane: 737 cabin with passengers, front and rear galley, row 6 to 32, seatback screens",
+  "size": [
+   3.6,
+   2.24,
+   27.78
+  ],
+  "faces": "nose at -z",
+  "view": "aisle",
+  "still": "stills/area-cabin.webp",
+  "files": [],
+  "mb": 0.0
+ },
+ "lavatory": {
+  "label": "Aircraft lavatory",
+  "about": "inside the plane: basin, mirror and toilet",
+  "size": [
+   0.88,
+   1.95,
+   0.98
+  ],
+  "faces": "door at z 0",
+  "view": "in",
+  "still": "stills/area-lavatory.webp",
+  "files": [],
+  "mb": 0.0
+ },
+ "cockpit": {
+  "label": "Flight deck",
+  "about": "inside the plane: two pilots in cruise, live displays, yokes, overhead panel",
+  "size": [
+   3,
+   2.1,
+   1.8
+  ],
+  "faces": "seats face -z",
+  "view": "in",
+  "still": "stills/area-cockpit.webp",
+  "files": [],
+  "mb": 0.0
+ },
+ "bunk": {
+  "label": "Crew rest",
+  "about": "hidden bunks for the crew of a long-range aircraft, not a 737",
+  "size": [
+   3.9,
+   1.32,
+   6.3
+  ],
+  "faces": "way in at z 0",
+  "view": "in",
+  "still": "stills/area-bunk.webp",
+  "files": [],
+  "mb": 0.0
+ },
+ "simulator": {
+  "label": "Flight simulator hall",
+  "about": "two full-motion simulators on six legs, bridges",
+  "size": [
+   27,
+   10,
+   19
+  ],
+  "faces": "cabs face -z",
+  "view": "wide",
+  "still": "stills/area-simulator.webp",
+  "files": [],
+  "mb": 0.0
+ },
+ "house": {
+  "label": "House front and street",
+  "about": "suburban home with drive, porch, lawn, neighbours and street",
+  "size": [
+   28,
+   9,
+   27
+  ],
+  "faces": "front faces -z",
+  "view": "front",
+  "still": "stills/area-house.webp",
+  "files": [],
+  "mb": 0.0
+ },
+ "den": {
+  "label": "Spare room with a workbench",
+  "about": "at home: electronics bench, 3D printer, bed, window",
+  "size": [
+   4.4,
+   2.45,
+   3.8
+  ],
+  "faces": "window at z 0",
+  "view": "in",
+  "still": "stills/area-den.webp",
+  "files": [],
+  "mb": 0.0
+ },
+ "office": {
+  "label": "Agents' office",
+  "about": "case board with photos and string, desks",
+  "size": [
+   5.4,
+   2.75,
+   4.6
+  ],
+  "faces": "board on x 0",
+  "view": "in",
+  "still": "stills/area-office.webp",
+  "files": [],
+  "mb": 0.0
+ },
+ "control": {
+  "label": "Agents' control room",
+  "about": "video wall, desks, agents watching",
+  "size": [
+   15,
+   3.9,
+   12
+  ],
+  "faces": "screens at z 0",
+  "view": "in",
+  "still": "stills/area-control.webp",
+  "files": [],
+  "mb": 0.0
+ },
+ "hilltop": {
+  "label": "Ground station",
+  "about": "nine-metre satellite dish, mast and trailer on a hill",
+  "size": [
+   32,
+   12,
+   32
+  ],
+  "faces": "dish at the origin; seen for km",
+  "view": "wide",
+  "still": "stills/area-hilltop.webp",
+  "files": [],
+  "mb": 0.0
+ },
+ "coast": {
+  "label": "City and coast from the air",
+  "about": "a real town, bay and waterfront airfield, traffic, lights at night",
+  "size": [
+   6000,
+   1500,
+   6000
+  ],
+  "faces": "cameras from 200 m up; sharp in the middle 5 km",
+  "view": "bay",
+  "still": "stills/area-coast.webp",
+  "files": [],
+  "mb": 0.0
+ }
+}

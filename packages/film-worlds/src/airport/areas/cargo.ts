@@ -238,7 +238,7 @@ function inUse(k: Kit) {
   notice(k, "keys", 16.9, 1.6, D - 0.111, { ry: Math.PI, tilt: 0.02 });
 }
 
-function cage(stage: Stage) {
+export function cage(stage: Stage) {
   const k = stage.kit;
   const { x0, z0, h } = CAGE;
   const frame = "paint#5c6468";

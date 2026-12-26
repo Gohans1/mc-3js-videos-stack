@@ -2,6 +2,40 @@
 
 An invented airport, Halven International, with its airline Northway, one Boeing 737-800 and the places around the story. Every area is a room of its own at its own origin, in metres, y up. One area is on screen at a time and each takes loading time, so a film names only those its shots show. The last three shown stay on the graphics card.
 
+## Take only what you need
+
+The whole airport is about 1 GB. It comes apart in three sizes; each brings only its own files. `bun run find queue --kind prop/airport` (or scanner, boarding, loading, reclaim, house) lists all three with their size, and `bun run find --show <id>` prints the command.
+
+**An area**: one whole place with its baked light, sky, people and motion. The names and the size of each on disk are in [Areas](#areas); several go with commas.
+
+```
+bun run new-film myfilm --world airport --area house
+bun run real-asset pack install airport --area security,lounge --film films/myfilm
+```
+
+```ts
+const airport = await buildAirport(renderer, { areas: ["security"], people: true });
+```
+
+**A corner**: a small working piece of an area, standing on its own round 0,0,0, for a set of your own. Your film lights it; it has no floor of its own unless its line says so. The people come with it, `{ people: false }` leaves them out.
+
+```
+bun run real-asset pack install airport --part queue --film films/myfilm
+```
+
+```ts
+import { loadPart } from "film-worlds/airport";
+const queue = await loadPart(renderer, "queue");
+scene.add(queue);
+// every frame: queue.userData.update(t)
+```
+
+Corners: `queue`, `id-check`, `security-lane`, `bag-search`, `checkin-desks`, `kiosks`, `boarding-gate`, `gate-seats`, `passport-control`, `baggage-carousel`, `makeup-belt`, `loading-station`, `aircraft-stand`, `cabin-rows`, `aircraft-galley`, `house-front`, `taxi-dropoff`, `interview-table`, `valuables-cage`, `cargo-counter`. What happens in each is in `corners.ts` and in `find`.
+
+**A single thing**: one bag, machine, vehicle or person, with the same command and the same `loadPart`; see [Single things](#single-things).
+
+A film that shows a piece whose files it does not have stops with an error that names the command to run. The data behind all this is `parts.json` (corners and things) and `areas.json` (areas), each with one picture for areas and corners in `stills/`.
+
 ## Open a film in it
 
 ```
@@ -20,38 +54,40 @@ Each shot in `src/timeline/shots.json` has an `area`; `src/world.ts` loads the a
 
 ## Areas
 
-| Area | What | Size (m) | Orientation |
-|---|---|---|---|
-| kerb | drop-off, bus and taxi lanes, terminal front, car park | 76 x 22 | terminal at z 24, car park at z 46 |
-| checkin | check-in hall | 48 x 24 | desks at z 0 facing +z, doors at z 24 |
-| security | checkpoint, 4 lanes | 24 x 30 | in at z 30, out to the gates at z 0 |
-| lounge | gate lounge with shops, gate 12 | 88 x 21 | glass and apron at -z |
-| concourse | pier with moving walkways, escalators, lifts, gates 14 and 16 | 18 x 72, 5.4 m up | from security at z 72 towards the gates at -z; aircraft on -x |
-| bridge | boarding bridge to the aircraft door | 25.8 long | terminal at z 0, door at -z |
-| passport | passport control, six booths, six gates | 26 x 24 | travellers walk towards -z |
-| reclaim | two carousels, baggage service desk, customs | 34 x 28 | in at x 34, out at z 28 |
-| arrivals | customs channels and arrivals hall | 30 x 34 | out towards +z |
-| restroom | public toilets | 8.4 x 6 | door at z 6 |
-| interview | airport police interview room | 4.2 x 3.4 | one-way glass on +x |
-| baggage | baggage hall: scanner, sorter, make-up belts, search room | 48 x 32 | service road at z 0 |
-| staffroom | ground crew lockers and break room | 9 x 6.5 | lockers on x 0 |
-| cargo | cargo shed, counter, racking, valuables cage, yard | 40 x 30 | apron at z 0, truck docks at z 30 |
-| apron | stand 12 with a 737, bridge, loaders, tugs, fuel | 58 x 54, seen far beyond | nose at z -24 facing +z; hold doors on -x |
-| hold | forward hold of the 737 on the stand | 1.02 high | x and z as on the apron, floor at 0 |
-| runway | runway 09-27, taxiway; a landing and a take-off play | 480 x 520, seen far beyond | runway along x at z -290 |
-| tower | control tower cab, 38 m up | 14 across | round |
-| hangar | maintenance hangar with a 737 | 48 x 56 | doors at z 0 |
-| cabin | 737 cabin, galley side, row 6 to 32 | 3.54 wide | nose at -z |
-| lavatory | aircraft lavatory | 0.88 x 0.98 | door at z 0 |
-| cockpit | flight deck in cruise | 3 x 2 | seats face -z |
-| bunk | crew rest (long-range aircraft, not a 737) | | |
-| simulator | hall with full-motion simulators | 27 x 19 | cabs face -z |
-| house | suburban house front and street | | front faces -z |
-| den | spare room with workbench and printer | 4.4 x 3.8 | window at z 0 |
-| office | agents' office with a case board | 5.4 x 4.6 | board on x 0 |
-| control | agents' control room | 15 x 12 | screens at z 0 |
-| hilltop | ground station with a 9 m dish | seen for km | dish at the origin |
-| coast | a real town, bay and waterfront airfield from the air, traffic, lights at night | 100 km, sharp in the middle 5 km | cameras from 200 m up |
+<!-- areas.json -->
+| Area | What happens there | Size x, y, z (m) | Orientation | On disk |
+|---|---|---|---|---|
+| kerb | **Drop-off kerb**: arriving at the airport: drop-off, bus and taxi lanes, terminal front, trolleys, bag check at the kerb, car park | 76 x 7.2 x 22 | terminal at z 24, car park at z 46 | not recorded yet |
+| checkin | **Check-in hall**: sixteen check-in desks with scales and belts, baggage drop, queues, self check-in kiosks, departures board | 48 x 6.6 x 24 | desks at z 0 facing +z, doors at z 24 | not recorded yet |
+| security | **Security checkpoint**: scanning point: queue, ID check, four lanes with X-ray bag scanners, trays, body scanner and metal detectors, bag search | 24 x 5.2 x 30 | in at z 30, out to the gates at z 0 | not recorded yet |
+| lounge | **Gate lounge**: waiting for boarding: seats, gate 12 with desk and boarding lanes, shops, coffee bar, aircraft behind the glass | 60 x 5 x 21 | glass and apron at -z | not recorded yet |
+| concourse | **Pier with moving walkways**: the way to the gates: moving walkways, escalators, lifts, shops, gates 14 and 16, 5.4 m up | 18 x 4.8 x 72 | from security at z 72 towards the gates at -z; aircraft on -x | not recorded yet |
+| bridge | **Boarding bridge**: boarding: the tunnel from the gate to the aircraft door | 4 x 3.4 x 25.8 | terminal at z 0, door at -z | not recorded yet |
+| passport | **Passport control**: border: queue, six booths with officers, six automatic gates | 26 x 3.7 x 24 | travellers walk towards -z | not recorded yet |
+| reclaim | **Baggage reclaim**: two carousels with riding bags, waiting passengers, lost baggage desk, customs dog | 34 x 4.1 x 28 | in at x 34, out at z 28 | not recorded yet |
+| arrivals | **Customs and arrivals hall**: customs channels with search bench, sliding doors, people meeting travellers, car hire | 30 x 5.4 x 34 | out towards +z | not recorded yet |
+| restroom | **Public toilets**: basins, mirrors and stalls | 8.4 x 2.8 x 6 | door at z 6 | not recorded yet |
+| interview | **Interview room**: airport police question the baggage handler behind one-way glass | 4.2 x 2.55 x 3.4 | one-way glass on +x | not recorded yet |
+| baggage | **Baggage hall**: behind check-in: bag scanner, sorter, chutes, make-up belts with carts, hand loading station, search room | 48 x 5.6 x 32 | service road at z 0 | not recorded yet |
+| staffroom | **Ground crew room**: lockers, break table and kitchen of the baggage handlers | 9 x 2.7 x 6.5 | lockers on x 0 | not recorded yet |
+| cargo | **Cargo shed**: cargo counter, racking, pallets, forklift, valuables cage, truck docks and yard | 40 x 8 x 30 | apron at z 0, truck docks at z 30 | not recorded yet |
+| apron | **Aircraft on the stand**: loading: stand 12 with a 737, boarding bridge, belt loaders, baggage tugs and carts, fuel truck | 58 x 9 x 54 | nose at z -24 facing +z; hold doors on -x; seen far beyond | not recorded yet |
+| hold | **Forward hold of the aircraft**: loading: cargo hold with stowed bags and net, seen by a hidden camera | 3.2 x 1.02 x 7.1 | x and z as on the apron, floor at 0 | not recorded yet |
+| runway | **Runway**: a landing and a take-off, taxiway, lamps, signs | 480 x 60 x 520 | runway along x at z -290; seen far beyond | not recorded yet |
+| tower | **Control tower cab**: controllers at their desks over the field, 38 m up | 14 x 3.55 x 14 | round | not recorded yet |
+| hangar | **Maintenance hangar**: a 737 between docks, stairs, engine on its stand, workbenches | 48 x 17 x 56 | doors at z 0 | not recorded yet |
+| cabin | **Aircraft cabin**: inside the plane: 737 cabin with passengers, front and rear galley, row 6 to 32, seatback screens | 3.6 x 2.24 x 27.78 | nose at -z | not recorded yet |
+| lavatory | **Aircraft lavatory**: inside the plane: basin, mirror and toilet | 0.88 x 1.95 x 0.98 | door at z 0 | not recorded yet |
+| cockpit | **Flight deck**: inside the plane: two pilots in cruise, live displays, yokes, overhead panel | 3 x 2.1 x 1.8 | seats face -z | not recorded yet |
+| bunk | **Crew rest**: hidden bunks for the crew of a long-range aircraft, not a 737 | 3.9 x 1.32 x 6.3 | way in at z 0 | not recorded yet |
+| simulator | **Flight simulator hall**: two full-motion simulators on six legs, bridges | 27 x 10 x 19 | cabs face -z | not recorded yet |
+| house | **House front and street**: suburban home with drive, porch, lawn, neighbours and street | 28 x 9 x 27 | front faces -z | not recorded yet |
+| den | **Spare room with a workbench**: at home: electronics bench, 3D printer, bed, window | 4.4 x 2.45 x 3.8 | window at z 0 | not recorded yet |
+| office | **Agents' office**: case board with photos and string, desks | 5.4 x 2.75 x 4.6 | board on x 0 | not recorded yet |
+| control | **Agents' control room**: video wall, desks, agents watching | 15 x 3.9 x 12 | screens at z 0 | not recorded yet |
+| hilltop | **Ground station**: nine-metre satellite dish, mast and trailer on a hill | 32 x 12 x 32 | dish at the origin; seen for km | not recorded yet |
+| coast | **City and coast from the air**: a real town, bay and waterfront airfield, traffic, lights at night | 6000 x 1500 x 6000 | cameras from 200 m up; sharp in the middle 5 km | not recorded yet |
+<!-- end -->
 
 Good first cameras for each area are in `views.json` beside this file, as `name:camera x,y,z,target x,y,z,lens degrees`; `name@22.8` is a view worth its moment, in seconds (the airliner touching down). What each thing follows, with its measures, is in `NOTES.md`.
 
@@ -76,7 +112,7 @@ People who walk through an area start again from their first place when they rea
 
 ## Single things
 
-Every prop, bag, vehicle, machine and person is a part that any film can load:
+Every prop, bag, vehicle, machine and person is a part that any film can load, just like a corner:
 
 ```
 bun run find suitcase --kind prop

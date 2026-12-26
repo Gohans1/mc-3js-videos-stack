@@ -19,6 +19,7 @@ function makeFixture() {
     "scripts/new_film.ts",
     "scripts/link.ts",
     "scripts/vault.mjs",
+    "scripts/world-areas.ts",
     "packages/live-studio/init.mjs",
     "packages/mc-assets/pick.mjs",
     "packages/mc-assets/src/catalog.ts",

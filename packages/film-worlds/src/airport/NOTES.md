@@ -2,6 +2,19 @@
 
 What the code follows and why, by file and name. Metres unless said otherwise. Sources and photographs of each thing are in the film `films/airport-world/FACTS.md`; how to use the world is in `README.md`.
 
+## `corners.ts`
+
+- **CORNERS** Working pieces of the areas for a film's own set, drawn by the same functions as the areas, in the area's own metres; `middle` is the point that comes to 0,0,0, its y the lowest ground of the piece.
+- **about** What happens there, in the words somebody looks for; `find` searches it.
+- **from** The area's own people who stay inside the box x0, z0, x1, z1 at every cue.
+- **cornerPart** Hands and eyes of the people aim at points in the area's metres. So the corner is taken out of the scene and put on its area place while the people are posed, and put back after; the film may place and turn it freely.
+- **aircraft-stand** The passing tug and its carts are left out, they cross 90 m; stairs take the place of the boarding bridge, which hangs on the terminal wall.
+
+## `areas.json`, `parts.json`, `stills/`
+
+- **areas.json** `label`, `about`, `faces` and `view` are written by hand; `size`, `files` and `mb` come from `lab/areas.ts` and `tools/parts.py` of the film `films/airport-world`, which also write the README's table. `view` is a camera of `views.json`: the still is taken there and `new-film --area` opens there.
+- **parts.json** Objects and corners, recorded by `lab/parts.ts`. Corners have `area` "corners", `about` and `still`.
+
 ## `area.ts`
 
 - **haze** Haze over distance: colour and density per metre.

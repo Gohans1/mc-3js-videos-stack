@@ -253,7 +253,7 @@ function island(k: Kit) {
   k.stain("stain_scuff", 4, 1.6, cx + 2.6, cz, top + 0.0014, 3.1);
 }
 
-async function makeup(stage: Stage) {
+export async function makeup(stage: Stage) {
   const k = stage.kit;
   loopRing(k, carousel, "steel", 0.6, 0.72, 0.1, makeupY + 0.03);
   loopRing(k, carousel, "steel", -0.72, -0.6, 0.1, makeupY + 0.03);
@@ -289,7 +289,7 @@ async function makeup(stage: Stage) {
   });
 }
 
-function handStation(stage: Stage) {
+export function handStation(stage: Stage) {
   const k = stage.kit;
   k.at(7.2, 0, TABLE.z, Math.PI / 2, () => {
     for (let i = 0; i < 74; i++) k.cyl("steel", 0.025, 0.78, 0, 0.72, -3.4 + i * 0.092, { axis: "x", sides: 14 });

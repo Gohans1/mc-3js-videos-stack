@@ -30,11 +30,11 @@ import { LANE_TOP, XRAY } from "./things/security";
 import { escalatorTrack, STEP } from "./things/walkways";
 
 type Yaw = number;
-const [AWAY, LEFT, RIGHT] = [Math.PI, Math.PI / 2, -Math.PI / 2];
+export const [AWAY, LEFT, RIGHT] = [Math.PI, Math.PI / 2, -Math.PI / 2];
 
 const CLIP_SEAT = 0.47;
-const sits = (role: RoleName, x: number, z: number, yaw: Yaw, seat: number, act: Act = "sit"): Extra => ({ role, at: [x, seat - CLIP_SEAT, z], yaw, act });
-const stands = (role: RoleName, x: number, z: number, yaw: Yaw, act: Act = "stand", more: Partial<Extra> = {}): Extra => ({ role, at: [x, z], yaw, act, ...more });
+export const sits = (role: RoleName, x: number, z: number, yaw: Yaw, seat: number, act: Act = "sit"): Extra => ({ role, at: [x, seat - CLIP_SEAT, z], yaw, act });
+export const stands = (role: RoleName, x: number, z: number, yaw: Yaw, act: Act = "stand", more: Partial<Extra> = {}): Extra => ({ role, at: [x, z], yaw, act, ...more });
 const PACE = 1.15;
 function walks(role: RoleName, from: readonly [number, number], to: readonly [number, number], opts: { act?: Act; speed?: number; delay?: number } = {}): Extra {
   const far = Math.hypot(to[0] - from[0], to[1] - from[1]);
@@ -87,8 +87,8 @@ function waits(role: RoleName, row: number, seat: number, act?: Act): Extra {
   return sits(role, x + 1 + (seat - (n - 1) / 2) * 0.6 * Math.cos(ry), z + 0.02 * Math.cos(ry), ry, 0.455, act);
 }
 
-const drives = (role: RoleName, rides: string, seat: readonly [number, number, number]): Extra => ({ role, rides, at: [seat[0], seat[1] - CLIP_SEAT, seat[2]], yaw: 0, act: "drive" });
-const [CAR_SEAT, BUS_SEAT] = [[0.36, 0.4, -0.12], [0.94, 0.85, 4.42]] as const;
+export const drives = (role: RoleName, rides: string, seat: readonly [number, number, number]): Extra => ({ role, rides, at: [seat[0], seat[1] - CLIP_SEAT, seat[2]], yaw: 0, act: "drive" });
+export const [CAR_SEAT, BUS_SEAT] = [[0.36, 0.4, -0.12], [0.94, 0.85, 4.42]] as const;
 const tugDriver = (role: RoleName, rides: string): Extra => ({ role, rides, at: [0, 0.39, -0.25], yaw: 0, act: "drive" });
 
 type Way = readonly [number, number, number];
@@ -97,7 +97,7 @@ const place = (b: Puppet, side: HandSide, wrist: Way, along: Way, palm: Way, cur
   b.hands[side].curl(curl);
 };
 
-const handsOn = (left: Way, right: Way, along: Way, palm: Way = [0, -1, 0], curl = 0.25) => (b: Puppet) => {
+export const handsOn = (left: Way, right: Way, along: Way, palm: Way = [0, -1, 0], curl = 0.25) => (b: Puppet) => {
   place(b, "Left", left, along, palm, curl);
   place(b, "Right", right, along, palm, curl);
 };
@@ -141,7 +141,7 @@ const leads = (x: Extra, sniff = 0.55): Extra => ({
 
 const CREW_CASE: BagSpec = { kind: "soft", size: [0.36, 0.52, 0.22], colour: "#17191d", seed: 77 };
 
-const tows = (x: Extra, spec: BagSpec): Extra => ({
+export const tows = (x: Extra, spec: BagSpec): Extra => ({
   ...x,
   async bring(_, parent) {
     const PULL = 0.42;
@@ -167,7 +167,7 @@ const tows = (x: Extra, spec: BagSpec): Extra => ({
 
 type Luggage = `#${string}` | number | undefined;
 type InLine = readonly [x: number, role: RoleName, luggage?: Luggage, act?: Act];
-const queueing = (z: number, yaw: Yaw, people: readonly InLine[]): Extra[] =>
+export const queueing = (z: number, yaw: Yaw, people: readonly InLine[]): Extra[] =>
   people.map(([x, role, luggage, act], i) => {
     const wobble = Math.sin(x * 7.3 + z);
     const person = stands(role, x, z + wobble * 0.12, yaw + wobble * 0.22, act ?? (["stand", "phone", "stand", "arms"] as const)[(i * 3 + Math.round(z)) % 4]!, typeof luggage === "string" ? { pack: luggage } : {});
@@ -248,13 +248,13 @@ const seated = (list: readonly RoleName[]): Extra[] =>
       return buckled({ ...sits(list[(n * 11 + Math.floor(n / list.length)) % list.length]!, x, rowZ(row) + 0.02, AWAY, 0.45, mood === "chat" ? "chat" : "sit"), size: 512, seed: n * 3 + 1 }, mood, n, window, row);
     });
 
-const LANE = SECURITY.lanes[1];
-const [ENTRY, LEAVE] = [SECURITY.xrayZ + XRAY.length / 2 + 0.28, SECURITY.xrayZ - XRAY.length / 2 - 0.28];
+export const LANE = SECURITY.lanes[1];
+export const [ENTRY, LEAVE] = [SECURITY.xrayZ + XRAY.length / 2 + 0.28, SECURITY.xrayZ - XRAY.length / 2 - 0.28];
 const atTheTray = (role: RoleName, lane: number, z: number, pack?: string): Extra =>
   stands(role, SECURITY.lanes[lane]! - 0.6, z, LEFT, "stand", { pack, pose: handsOn([SECURITY.lanes[lane]! - 0.27, LANE_TOP + 0.13, z - 0.14], [SECURITY.lanes[lane]! - 0.27, LANE_TOP + 0.13, z + 0.16], [1, -0.4, 0]) });
 const TRAVELLERS = (Object.keys(ROLES) as RoleName[]).filter((role) => role.startsWith("passenger"));
 const DESK_X = (i: number) => CHECKIN.width / 2 + (i - (CHECKIN.desks - 1) / 2) * DESK.pitch;
-const TASK = 0.53;
+export const TASK = 0.53;
 
 export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
   concourse: [

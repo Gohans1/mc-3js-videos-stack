@@ -102,7 +102,7 @@ function recorder(stage: Stage) {
   });
 }
 
-function table(k: Kit) {
+export function table(k: Kit) {
   k.box("laminate#c9c2b0", 1.5, 0.032, 0.8, 0, 0.72, 0, { bevel: 0.006 });
   k.box("rubber#2a2c2e", 1.506, 0.026, 0.806, 0, 0.723, 0, { bevel: 0.006 });
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {

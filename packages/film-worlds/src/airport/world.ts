@@ -8,6 +8,7 @@ import { type AreaLight, lightArea, loadOutside } from "./light";
 import type { LookdevHandle } from "./lookdev";
 import { makePeople, type People } from "./people";
 import { reword } from "./signs";
+import { orInstall } from "./url";
 
 const ON_GPU = 3;
 
@@ -37,7 +38,7 @@ export async function buildAirport(renderer: THREE.WebGLRenderer, { areas: names
   const group = new THREE.Group();
   group.name = "Airport";
   const built = new Map<AreaName, { area: Area; sky: THREE.DataTexture | null; people?: People; light?: AreaLight }>();
-  for (const name of new Set(names)) {
+  const load = async (name: AreaName) => {
     const hour = typeof daylight === "string" ? daylight : daylight[name];
     const area = await AREAS[name].build(renderer, hour === "dark" ? { daylight: "night", lampsOff: true } : { daylight: hour });
     area.group.visible = false;
@@ -46,7 +47,8 @@ export async function buildAirport(renderer: THREE.WebGLRenderer, { areas: names
     const crowd = extras ? await makePeople(extras, area.objects) : undefined;
     if (crowd) area.cast.add(crowd.group);
     built.set(name, { area, sky: await loadOutside(area), people: crowd });
-  }
+  };
+  for (const name of new Set(names)) await orInstall(`--area ${name}`, load(name));
   const find = (name: AreaName) => {
     const entry = built.get(name);
     if (!entry) throw new Error(`airport: "${name}" was not built; add it to areas`);

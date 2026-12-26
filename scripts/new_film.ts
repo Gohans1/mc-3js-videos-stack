@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 
 import { cliArgs, jsonFile } from "../packages/live-studio/src/cli.mjs";
 import { checkVault } from "./vault.mjs";
+import { worldAreas } from "./world-areas";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const FILMS = join(ROOT, "films");
@@ -20,14 +21,17 @@ const STARTERS = join(ROOT, "packages", "film-worlds", "starters");
 const WORLDS = existsSync(STARTERS) ? readdirSync(STARTERS) : [];
 const HELP = `A new film from a template, from the repo root: copies templates/<template> into films/<name>, connects it to the studio
 (package.json link and scripts, bun install). The Minecraft template also links the vault into it and builds its empty picks zip.
-  bun run new-film <name> [studio port] [--ratio 16:9|9:16] [--template film|real-film] [--world <place>]
+  bun run new-film <name> [studio port] [--ratio 16:9|9:16] [--template film|real-film] [--world <place> [--area <names>]]
   name: lowercase-with-dashes; port: studio's (default one above films' highest)
   --template real-film  realistic film (default): GLB models, HDRI light, no Minecraft code or vault links
   --template film       Minecraft film (legacy): mc-actor, mc-assets, block models, the Minecraft vault
   --world <place>       real-film that opens inside a finished place of packages/film-worlds, with its light, look and
                         files (${WORLDS.join(", ")}); then change src/world.ts, cameras and acting
+  --area <names>        with --world airport: only these areas, comma-separated; brings only their files and opens with
+                        one shot in each
 Example: bun run new-film river-crossing | bun run new-film cave-escape 47920 --template film
   bun run new-film lunch-rush --world grand-buffet
+  bun run new-film the-theft --world airport --area house,baggage
 Both templates open with a portrait demo. Use --ratio 16:9 for a wide film.
 The Minecraft template requires a prepared vault (new machine: bun run setup). Downloads dependencies; each child step has a 5-minute limit.
 The film name must also be unused by any existing workspace package.
@@ -58,12 +62,13 @@ export function parseNewFilmArgs(argv: string[]): {
   template?: string;
   duplicateTemplate?: boolean;
   world?: string;
+  area?: string;
 } {
   const words: string[] = [];
-  const flags: { ratio?: string; template?: string; world?: string } = {};
+  const flags: { ratio?: string; template?: string; world?: string; area?: string } = {};
   const duplicates = new Set<string>();
   for (let i = 0; i < argv.length; i++) {
-    const flag = (["ratio", "template", "world"] as const).find((f) => argv[i] === `--${f}`);
+    const flag = (["ratio", "template", "world", "area"] as const).find((f) => argv[i] === `--${f}`);
     if (flag) {
       if (flag in flags) duplicates.add(flag);
       flags[flag] = argv[++i];
@@ -114,8 +119,28 @@ function detectTailscaleHost(runCmd: TailscaleRunner = spawnSync): string | null
   }
 }
 
+const SHOT = 4;
+export function openingShots(world: string, areas: readonly string[]) {
+  const records = worldAreas(world, areas);
+  const views = jsonFile(join(ROOT, "packages/film-worlds/src", world, "views.json"), ROOT) as Record<string, string>;
+  const shots: object[] = [];
+  const cam: object[] = [];
+  for (const [i, { label, about, view }] of records.entries()) {
+    const spec = views[areas[i]!]!.split(";").find((v) => v.split(/[:@]/)[0] === view);
+    if (!spec) throw new Error(`views.json of ${world} has no view "${view}" for ${areas[i]}`);
+    const [title, numbers] = spec.split(":") as [string, string];
+    const [px, py, pz, lx, ly, lz, fov] = numbers.split(",").map(Number) as [number, number, number, number, number, number, number];
+    const t = i * SHOT;
+    shots.push({ t, name: label, area: areas[i], size: "wide (WS)", what: about, clock: Number(title.split("@")[1] ?? SHOT), id: crypto.randomUUID() });
+    const near = (from: number, to: number) => Number((from + (to - from) * 0.03).toFixed(3));
+    const key = { l: [lx, ly, lz], fov, wave: 0 };
+    cam.push({ t, p: [px, py, pz], ...key, cut: true, id: crypto.randomUUID() }, { t: t + SHOT - 0.01, p: [near(px, lx), near(py, ly), near(pz, lz)], ...key, id: crypto.randomUUID() });
+  }
+  return { shots, cam, end: areas.length * SHOT };
+}
+
 function main() {
-  const argv = cliArgs(HELP, ["--ratio RATIO", "--template TEMPLATE", "--world PLACE"], 2);
+  const argv = cliArgs(HELP, ["--ratio RATIO", "--template TEMPLATE", "--world PLACE", "--area NAMES"], 2);
   const {
     name,
     portArg,
@@ -124,6 +149,7 @@ function main() {
     template: templateArg = "real-film",
     duplicateTemplate,
     world,
+    area,
   } = parseNewFilmArgs(argv);
   if (
     !name ||
@@ -158,6 +184,17 @@ function main() {
   if (world !== undefined && (templateArg !== "real-film" || !WORLDS.includes(world))) {
     console.error(`--world takes ${WORLDS.join(" or ")} with --template real-film, got ${JSON.stringify(world)}`);
     process.exit(2);
+  }
+  const areas = area?.split(",") ?? [];
+  let opening: ReturnType<typeof openingShots> | undefined;
+  if (areas.length) {
+    try {
+      if (!world) throw new Error("--area names areas of a place: add --world airport");
+      opening = openingShots(world, areas);
+    } catch (e) {
+      console.error(e instanceof Error ? e.message : e);
+      process.exit(2);
+    }
   }
   const template = templateArg as FilmTemplate;
   const minecraft = template === "film";
@@ -223,6 +260,16 @@ function main() {
     filter: shouldCopyTemplateEntry,
   });
   if (world) cpSync(join(STARTERS, world), film, { recursive: true });
+  if (opening) {
+    const { shots, cam, end } = opening;
+    const edit = join(film, "src/edit.json");
+    for (const [file, data] of [
+      [edit, { ...jsonFile(edit, ROOT), end }],
+      [join(film, "src/timeline/shots.json"), shots],
+      [join(film, "src/timeline/cam.json"), cam],
+    ] as const)
+      writeFileSync(file, `${JSON.stringify(data, null, 1)}\n`);
+  }
   mkdirSync(join(film, "assets/public"), { recursive: true });
   const pkg = join(film, "package.json");
   const pkgText = readFileSync(pkg, "utf8")
@@ -253,7 +300,7 @@ function main() {
   };
   run("bun", [join(studio, "init.mjs"), film], ROOT);
   if (minecraft) run("bun", ["scripts/link.ts", name], ROOT);
-  if (world) run("bun", ["scripts/real-asset.ts", "pack", "install", world, "--film", film], ROOT);
+  if (world) run("bun", ["scripts/real-asset.ts", "pack", "install", world, ...(area ? ["--area", area] : []), "--film", film], ROOT);
   const guide = minecraft
     ? "read ../../CAPABILITIES.md (package, acting, VFX and skill atlas)"
     : world

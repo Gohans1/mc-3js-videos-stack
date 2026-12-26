@@ -117,7 +117,7 @@ function chargers(k: Kit) {
   }
 }
 
-function gate(k: Kit) {
+export function gate(k: Kit) {
   k.at(GATE_X, 0, Z0, 0, () => {
     slidingDoors(k, 3.98, 2.68, 1.6);
     k.box("mat", 3.2, 0.01, 1.6, 0, 0, 1.2, { bevel: 0.003 });

@@ -196,6 +196,7 @@ REAL_BROWSER_PORT, REAL_BROWSER_PROFILE and REAL_BROWSER_CHROME change the port,
   bun run real-asset pack export lion-stare --from films/lion-stare
   bun run real-asset pack install lion-stare --film films/my-film
   bun run real-asset pack install grand-buffet --part lobster-platter --film films/my-film
+  bun run real-asset pack install airport --area security,lounge --film films/my-film
   bun run real-asset credits
 
 login <fab|mixamo>  Open Fab (https://www.fab.com) or Mixamo (https://www.mixamo.com) in a visible Chrome window
@@ -307,7 +308,7 @@ metalrough <file>   Convert KHR_materials_pbrSpecularGlossiness materials in a .
 pack list           List shared binary asset packs in scripts/real-asset/packs/ with counts & shelf readiness.
 pack export <pack> --from <film>
                     Copy local pack files from <film>/assets/public/ into <shelf>/packs/<pack>/ (refuses restricted/Fab Personal licenses).
-pack install <pack> [--part <id>] [--film <dir>] [--skip-fab]
+pack install <pack> [--part <id>] [--area <names>] [--film <dir>] [--skip-fab]
                     Install a pack's API/shelf assets, Rocketbox MIT cast GLBs, and local files into <film>/assets/public/ and merge SOURCES.json.
 unused              List assets/public entries no string in the film names: its src/, lab/, tools/ and the
                     workspace modules they import are read; a file stem or folder name counts, and so does a
@@ -362,6 +363,8 @@ credits             Every SOURCES.json under assets/public and sound/ as attribu
 --from <path>       Source film folder for pack export.
 --part <id>         Only what one part of a film-worlds place loads (pack install; bun run find <word> --kind prop
                     lists them as film-worlds:<place>:<part>).
+--area <names>      Only what the named areas of a film-worlds place load, with their light, people and sky
+                    (pack install; areas.json of the place lists them): --area security,lounge
 --skip-fab          Skip Fab Standard License assets during pack install.
 --look              Download each result's picture and lay them out numbered in list order on contact sheets
                     (search and shelf; at most 36, 12 per sheet, in the system temp folder; open the printed sheet
@@ -412,6 +415,7 @@ const argv = import.meta.main
         "--from PATH",
         "--skip-fab",
         "--part ID",
+        "--area NAMES",
         "--json",
         "--allow-share-alike",
         "--in-place",
@@ -450,6 +454,7 @@ let values: {
   from?: string;
   "skip-fab"?: boolean;
   part?: string;
+  area?: string;
   json?: boolean;
   "allow-share-alike"?: boolean;
   "in-place"?: boolean;
@@ -490,6 +495,7 @@ if (import.meta.main) {
         from: { type: "string" },
         "skip-fab": { type: "boolean" },
         part: { type: "string" },
+        area: { type: "string" },
         json: { type: "boolean" },
         "allow-share-alike": { type: "boolean" },
         "in-place": { type: "boolean" },
@@ -2952,12 +2958,12 @@ try {
       }
     } else if (sub === "install") {
       const packName = rest[1];
-      if (!packName || rest.length > 2) usageFail("pack install takes <pack> [--part <id>] [--film <dir>] [--skip-fab]");
+      if (!packName || rest.length > 2) usageFail("pack install takes <pack> [--part <id>] [--area <names>] [--film <dir>] [--skip-fab]");
       const getAssetForPack: GetAssetFn = async (id, opts) =>
         getAsset(id, { ...opts, quiet: true });
       const report = await installPack(
         packName,
-        { film: values.film, skipFab: Boolean(values["skip-fab"]), part: values.part },
+        { film: values.film, skipFab: Boolean(values["skip-fab"]), part: values.part, areas: values.area?.split(",") },
         { getAsset: getAssetForPack },
       );
       if (json) {
@@ -2972,7 +2978,7 @@ try {
         console.log("next: bun run real-asset credits --used");
       }
     } else {
-      usageFail("pack takes list, export <pack> --from <filmDir>, or install <pack> [--part <id>] [--film <dir>] [--skip-fab]");
+      usageFail("pack takes list, export <pack> --from <filmDir>, or install <pack> [--part <id>] [--area <names>] [--film <dir>] [--skip-fab]");
     }
   } else if (command === "stock") {
     if (!target) usageFail("stock what? bun run real-asset stock <list.json>");

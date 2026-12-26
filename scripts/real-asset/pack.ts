@@ -22,6 +22,7 @@ import {
   writeAtomic,
 } from "./ledger";
 import { EXTERNAL, LOCAL, ROOT } from "../vault.mjs";
+import { worldAreas } from "../world-areas";
 import { UsageError } from "./usage-error";
 
 export type PackSourceMeta = {
@@ -726,14 +727,17 @@ export function defaultBuildRocketbox(
 const inside = (under: string, path: string) =>
   relative(under || ".", path).replaceAll("\\", "/");
 
-function keepPart(layers: PackResolvedLayer[], world: string, part: string, worldsDir: string): PackResolvedLayer[] {
+function worldPart(world: string, part: string, worldsDir: string): WorldPartRecord {
   const file = join(worldsDir, world, "parts.json");
   if (!existsSync(file)) throw new Error(`pack "${world}" has no parts: --part is for the places in film-worlds`);
   const parts = parseJsonSafe(readFileSync(file, "utf8")) as Record<string, WorldPartRecord>;
   if (!Object.hasOwn(parts, part)) {
     throw new Error(`"${world}" has no part "${part}": bun run find <word> --kind prop lists film-worlds:${world}:<part>`);
   }
-  const files = parts[part]!.files;
+  return parts[part]!;
+}
+
+function keepFiles(layers: PackResolvedLayer[], world: string, files: readonly string[]): PackResolvedLayer[] {
   const unclaimed = new Set(files);
   const claim = (match: (file: string) => boolean) => {
     const hits = files.filter(match);
@@ -760,14 +764,14 @@ function keepPart(layers: PackResolvedLayer[], world: string, part: string, worl
     };
   });
   if (unclaimed.size) {
-    throw new Error(`pack "${world}" does not carry what "${part}" loads:\n${[...unclaimed].map((f) => `  - ${f}`).join("\n")}`);
+    throw new Error(`pack "${world}" does not carry these files; pack it again (bun run real-asset pack export ${world} --from <film>):\n${[...unclaimed].map((f) => `  - ${f}`).join("\n")}`);
   }
   return kept;
 }
 
 export async function installPack(
   packName: string,
-  opts: { film?: string; skipFab?: boolean; part?: string } = {},
+  opts: { film?: string; skipFab?: boolean; part?: string; areas?: readonly string[] } = {},
   env: PackRuntimeEnv = {},
 ): Promise<PackInstallReport> {
   if (!env.getAsset) {
@@ -779,7 +783,9 @@ export async function installPack(
   mkdirSync(publicDir, { recursive: true });
   const storage = resolvePacksStorage(env);
   const whole = expandPackLayers(packName, packsDir);
-  const layers = opts.part ? keepPart(whole, packName, opts.part, env.worldsDir ?? WORLDS_DIR) : whole;
+  const worldsDir = env.worldsDir ?? WORLDS_DIR;
+  const pieces = [...(opts.part ? [worldPart(packName, opts.part, worldsDir)] : []), ...(opts.areas ? worldAreas(packName, opts.areas, worldsDir) : [])];
+  const layers = pieces.length ? keepFiles(whole, packName, [...new Set(pieces.flatMap((p) => p.files))]) : whole;
 
   const assetList: { spec: PackAssetSpec; pack: string }[] = [];
   const assetIndex = new Map<string, number>();

@@ -162,7 +162,7 @@ export function terminalFront(k: Kit, lounge: boolean, gate?: number) {
   }
 }
 
-function insides(k: Kit, forwardHold: boolean) {
+export function insides(k: Kit, forwardHold: boolean) {
   k.at(STAND.x, 0, STAND.noseZ, Math.PI, () => {
     entrySeen(k);
     for (const [h, y1] of [[DOORS.holdFront, 2.42], [DOORS.holdAft, 2.42]] as const) {
@@ -223,7 +223,7 @@ export function far(k: Kit) {
   ridge(k, -1250, 120, "#5d6d72", 9);
 }
 
-async function equipment(stage: Stage) {
+export async function equipment(stage: Stage) {
   const k = stage.kit;
   const reach = LOADER.length / 2 - 0.2;
   const loaderAt = (door: typeof DOORS.holdFront | typeof DOORS.holdAft, name: string, number: number, load: readonly number[]) => {

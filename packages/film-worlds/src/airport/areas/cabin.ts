@@ -124,7 +124,7 @@ const flightMap = (t: number): Draw => (c, w, h) => {
   }
 };
 
-function front(k: Kit) {
+export function front(k: Kit) {
   const { front: z0, entry } = CABIN;
   vestibule(k, z0, entry, [4.72]);
   k.box("rubber#191a1c", 3.7, 2.4, 0.02, 0, -0.1, z0 - 0.4, { bevel: 0 });

@@ -56,7 +56,7 @@ import {
   matchesMcPackSource,
   type McAssetItem,
 } from "../packages/mc-assets/src/catalog.ts";
-import type { WorldPartRecord } from "../packages/film-worlds/src/types";
+import type { WorldAreaRecord, WorldPartRecord } from "../packages/film-worlds/src/types";
 import type { BiomeEnvironment } from "../packages/mc-assets/src/environment";
 import type { MinecraftRecipe } from "../packages/mc-assets/src/recipes";
 import { listActingBeats, type ActingBeatMeta } from "../packages/real-actor/src/beats/index.ts";
@@ -1573,19 +1573,30 @@ export const filmPropsEntries = (): Entry[] => {
 const filmWorldEntries = (): Entry[] => {
   const worlds = join(ROOT, "packages", "film-worlds", "src");
   if (!existsSync(worlds)) return [];
+  const metres = (size: readonly number[]) => `${size.map((m) => m.toFixed(2)).join(" x ")} m`;
   return readdirSync(worlds, { withFileTypes: true }).flatMap((dir) => {
-    const file = join(worlds, dir.name, "parts.json");
-    if (!dir.isDirectory() || !existsSync(file)) return [];
-    const parts = parseFileJson(readFileSync(file, "utf8")) as Record<string, WorldPartRecord>;
-    return Object.entries(parts).map(([part, { label, area, size }]): Entry => ({
-      kind: "prop",
-      id: `film-worlds:${dir.name}:${part}`,
-      cat: dir.name,
-      title: label,
-      about: `${part.replaceAll("-", " ")}, ${area}, ${size.map((m) => m.toFixed(2)).join(" x ")} m, from film-worlds/${dir.name}`,
-      src: "film-worlds",
-      data: { source: "film-worlds", scope: "film-worlds", world: dir.name, part, renderable: true },
-    }));
+    const read = <T>(name: string): [string, T][] => {
+      const file = join(worlds, dir.name, name);
+      return existsSync(file) ? Object.entries(parseFileJson(readFileSync(file, "utf8")) as Record<string, T>) : [];
+    };
+    const base = { kind: "prop", cat: dir.name, src: "film-worlds" } as const;
+    const data = { source: "film-worlds", scope: "film-worlds", world: dir.name };
+    return [
+      ...read<WorldAreaRecord>("areas.json").map(([name, { label, about, size }]): Entry => ({
+        ...base,
+        id: `film-worlds:${dir.name}:area:${name}`,
+        title: label,
+        about: `whole area ${name}: ${about}, ${metres(size)}, from film-worlds/${dir.name}`,
+        data: { ...data, areaName: name },
+      })),
+      ...read<WorldPartRecord>("parts.json").map(([part, { label, about, area, size }]): Entry => ({
+        ...base,
+        id: `film-worlds:${dir.name}:${part}`,
+        title: label,
+        about: `${part.replaceAll("-", " ")}, ${about ? `corner: ${about}` : area}, ${metres(size)}, from film-worlds/${dir.name}`,
+        data: { ...data, part, renderable: true },
+      })),
+    ];
   });
 };
 
@@ -2511,6 +2522,12 @@ function details(x: Entry): string[] {
       if (files.length) out.push(files.join("; "));
       if (scopeName === "film-props" && typeof d.subpath === "string" && typeof d.factory === "string") {
         out.push(`use: import { ${d.factory} } from "film-props/${d.subpath}";`);
+      } else if (typeof d.areaName === "string") {
+        out.push(
+          `new film: bun run new-film <name> --world ${d.world} --area ${d.areaName}`,
+          `files: bun run real-asset pack install ${d.world} --area ${d.areaName} --film films/<name>`,
+          `use: import { buildAirport } from "film-worlds/${d.world}"; const place = await buildAirport(renderer, { areas: ["${d.areaName}"], people: true });`,
+        );
       } else if (scopeName === "film-worlds") {
         out.push(
           `files: bun run real-asset pack install ${d.world} --part ${d.part} --film films/<name>  (without --part: the whole place)`,

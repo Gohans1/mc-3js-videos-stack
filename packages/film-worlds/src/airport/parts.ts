@@ -1,6 +1,6 @@
 import type { WorldPart } from "../types";
 import { Stage } from "./area";
-import { type AreaName, AREAS } from "./areas";
+import { cornerPart, CORNERS } from "./corners";
 import type { Kit } from "./kit";
 import { car, type CarKind, model, scannedBag, truckChassis } from "./models";
 import { airliner } from "./things/aircraft";
@@ -236,7 +236,6 @@ drawn("satellite-dish", "off-airport", "Nine-metre ground station dish", (k) => 
 drawn("site-trailer", "off-airport", "Site office trailer", siteTrailer);
 staged("flight-simulator", "off-airport", "Full-motion flight simulator on six legs", (stage) => void simulator(stage, [0, 0, 0], "737-800   SIM 2", () => ({ turn: [0, 0, 0], move: [0, 0, 0] })));
 
-for (const name of Object.keys(AREAS) as AreaName[])
-  PARTS[`area-${name}`] = { label: `The whole ${name} area; use buildAirport for its real light`, area: "areas", load: async (renderer) => (await AREAS[name].build(renderer, { baked: false })).group };
+for (const id of Object.keys(CORNERS)) PARTS[id] = cornerPart(id);
 for (const role of Object.keys(ROLES) as RoleName[])
   PARTS[`person-${role.replace(/[A-Z0-9]+/g, (s) => `-${s.toLowerCase()}`)}`] = { label: `${ROLES[role].label}, rigged person; \`makePeople\` in people.ts gives acts and walks`, area: "people", load: () => makePerson(role, 2048) };

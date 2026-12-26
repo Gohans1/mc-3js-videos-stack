@@ -115,7 +115,7 @@ function shell(k: Kit) {
   k.at(W - 0.3, 0, 3, -Math.PI / 2, () => binStation(k));
 }
 
-function lane(stage: Stage, x: number, i: number) {
+export function lane(stage: Stage, x: number, i: number) {
   const k = stage.kit;
   const z = SECURITY.xrayZ;
   const entry = z + XRAY.length / 2 + 0.28;
@@ -232,7 +232,7 @@ function inUse(k: Kit) {
   wornFloor(k, 1.4, 0.4, 22.6, 7, 7, 0.9);
 }
 
-function queue(stage: Stage) {
+export function queue(stage: Stage) {
   const k = stage.kit;
   for (const [n, z] of [23.2, 24.8, 26.4, 28].entries()) {
     const open = n % 2 === 0;
