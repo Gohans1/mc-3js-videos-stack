@@ -32,6 +32,21 @@ const answers: Record<string, (ask: any) => unknown> = {
       }
     });
   },
+  "pose-strips": async ({ clips }: { clips: { path: string; to: string }[] }) => {
+    const { fbxPoseStrip } = await import("../../packages/real-actor/src/pose-strip");
+    const { default: sharp } = await import("sharp");
+    return Promise.all(
+      clips.map(async ({ path, to }) => {
+        try {
+          const strip = fbxPoseStrip(new Uint8Array(readFileSync(path)).buffer);
+          await sharp(Buffer.from(strip)).png().toFile(to);
+          return {};
+        } catch (e) {
+          return { error: e instanceof Error ? e.message : String(e) };
+        }
+      }),
+    );
+  },
   parts: async ({ path }) => (await import("./parts")).modelParts(path),
   "check-model": async ({ path, ...opts }) => (await import("./check")).checkModel(path, opts),
   "check-surface": async ({ folder }) => (await import("./check")).inspectSurfaceDir(folder),

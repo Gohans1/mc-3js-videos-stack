@@ -1,8 +1,8 @@
 import { createInterface } from "node:readline";
 
-import { BrowserBlocked, closeActiveBrowsers, LoginNeeded, loginNeeded, openLoggedInTab, type Tab } from "./browser";
+import { BROWSER_PORT, BROWSER_PROFILE, BrowserBlocked, closeActiveBrowsers, LoginNeeded, loginNeeded, openLoggedInTab, type Tab } from "./browser";
 import { claimAndLink } from "./fab";
-import { exportMixamo, MIXAMO, onMixamo } from "./mixamo";
+import { exportMixamo, MIXAMO, onMixamo, searchMixamo } from "./mixamo";
 
 const FAB = "https://www.fab.com";
 const tabs = new Map<string, Tab>();
@@ -28,6 +28,12 @@ const answers: Record<string, (ask: any) => Promise<unknown>> = {
     return got;
   },
   "mixamo-export": ({ id, inplace }) => onMixamo(mixamoTab, (tab) => exportMixamo(tab, id, inplace)),
+  "mixamo-search": ({ query, n }) => onMixamo(mixamoTab, (tab) => searchMixamo(tab, query, n)),
+  login: async ({ url }) => {
+    await tabOf(url);
+    keepBrowser = true;
+    return { port: BROWSER_PORT, profile: BROWSER_PROFILE };
+  },
 };
 
 let closing: Promise<void> | undefined;
