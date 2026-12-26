@@ -22,8 +22,8 @@ priv fn download(url: str, handle: http.ServerHandle) -> str needs { http.Client
         idle_ms: 10_000
     })
     let body: str = try { http.ClientResponse.text(http.Client.execute(request)?)? } catch {
-        http.ClientError.Request { .. } => "",
-        http.ClientError.Response { .. } => "",
+        http.ClientError.Request { .. } => "no answer",
+        http.ClientError.Response { .. } => "the answer broke off",
     }
     handle.shutdown()
     body

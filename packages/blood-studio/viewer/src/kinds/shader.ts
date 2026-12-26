@@ -1,7 +1,7 @@
 import { Clock } from "../clock";
 import type { Control } from "../messages";
 import { type Opener, type ViewCommand, ViewerError } from "../session";
-import { download, range, unknownControl } from "./common";
+import { download, range, unknownControl } from "./plain";
 
 const VERTEX = `#version 300 es
 void main() { gl_Position = vec4(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ? 3. : -1., 0., 1.); }`;

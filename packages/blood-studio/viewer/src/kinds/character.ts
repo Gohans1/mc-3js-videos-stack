@@ -22,14 +22,8 @@ import type { Control, ViewerRecord } from "../messages";
 import { loadMotion } from "../motion";
 import { type OpenContext, type Opener, type ViewCommand, ViewerError } from "../session";
 import { angleDirection, type Stage } from "../stage";
-import {
-  angleChoices,
-  download,
-  meshFacts,
-  range,
-  requireStage,
-  unknownControl,
-} from "./common";
+import { angleChoices, meshFacts, requireStage } from "./common";
+import { download, range, unknownControl } from "./plain";
 
 const MOTION_LOADERS = ["fbx-clip", "ual-clip", "dance"];
 const isMotion = (record: ViewerRecord) => MOTION_LOADERS.includes(record.preview?.loader ?? "");

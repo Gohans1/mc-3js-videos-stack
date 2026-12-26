@@ -4,7 +4,8 @@ import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 
 import { disposeTree } from "../dispose";
 import { type Opener, type ViewCommand, ViewerError } from "../session";
-import { download, range, requireStage, still, unknownControl } from "./common";
+import { requireStage } from "./common";
+import { download, range, still, unknownControl } from "./plain";
 
 const BALLS = [
   { color: 0xffffff, metalness: 1, roughness: 0.02 },

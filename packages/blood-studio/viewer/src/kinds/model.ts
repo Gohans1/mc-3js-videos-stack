@@ -8,18 +8,8 @@ import { parseGltf } from "../gltf";
 import type { Control } from "../messages";
 import type { Opener, ViewCommand } from "../session";
 import { angleDirection } from "../stage";
-import {
-  angleChoices,
-  applyAngle,
-  castShadows,
-  download,
-  meshFacts,
-  preciseBox,
-  range,
-  requireStage,
-  sizeFact,
-  unknownControl,
-} from "./common";
+import { angleChoices, applyAngle, castShadows, meshFacts, preciseBox, requireStage, sizeFact } from "./common";
+import { download, range, unknownControl } from "./plain";
 
 const BOUND_SAMPLES = 8;
 const BOUND_VERTICES = 800_000;

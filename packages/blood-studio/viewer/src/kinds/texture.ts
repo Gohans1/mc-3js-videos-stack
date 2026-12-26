@@ -4,7 +4,8 @@ import * as THREE from "three";
 import { disposeTexture, disposeTree } from "../dispose";
 import { type Opener, type ViewCommand, ViewerError } from "../session";
 import { angleDirection } from "../stage";
-import { angleChoices, applyAngle, download, range, requireStage, still, unknownControl } from "./common";
+import { angleChoices, applyAngle, requireStage } from "./common";
+import { download, range, still, unknownControl } from "./plain";
 
 const SHAPES: Record<string, { label: string; build(): THREE.BufferGeometry }> = {
   sphere: { label: "Sphere", build: () => new THREE.SphereGeometry(0.5, 96, 64) },

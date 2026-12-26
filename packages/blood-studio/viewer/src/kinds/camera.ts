@@ -6,7 +6,7 @@ import type { ParamKey, PresetId, SkyPresetId, ViewMode } from "../../../../came
 
 import type { Control } from "../messages";
 import { type Opener, type ViewCommand, ViewerError } from "../session";
-import { range, unknownControl } from "./common";
+import { range, unknownControl } from "./plain";
 
 const VIEWS: readonly { id: ViewMode; label: string }[] = [
   { id: "cam", label: "Camera" },

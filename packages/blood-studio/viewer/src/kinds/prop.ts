@@ -8,7 +8,8 @@ import type { Control } from "../messages";
 import { type Opener, type ViewCommand, ViewerError } from "../session";
 import { releaseTextures } from "../dispose";
 import { angleDirection } from "../stage";
-import { angleChoices, requireStage, unknownControl } from "./common";
+import { angleChoices, requireStage } from "./common";
+import { unknownControl } from "./plain";
 
 const CUTAWAY_VIEW = new THREE.Vector3(0.46, 0.62, 0.64).normalize();
 

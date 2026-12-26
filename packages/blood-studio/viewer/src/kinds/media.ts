@@ -3,7 +3,7 @@ import { LOOK } from "../look";
 import { fetchBytes, type FilePart, fileUrl, refusal } from "../files";
 import type { Control, Fact } from "../messages";
 import { type OpenContext, type Opener, type View, type ViewCommand, ViewerError } from "../session";
-import { still, unknownControl } from "./common";
+import { still, unknownControl } from "./plain";
 
 const WAVEFORM_BYTES = 2 * 1024 * 1024;
 

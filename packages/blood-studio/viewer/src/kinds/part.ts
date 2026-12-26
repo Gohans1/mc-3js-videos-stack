@@ -5,7 +5,8 @@ import type { ViewerRecord } from "../messages";
 import { type Opener, type ViewCommand, ViewerError } from "../session";
 import { angleDirection } from "../stage";
 import { FACES_DOWN, PART_SAMPLES } from "./part-samples";
-import { angleChoices, applyAngle, castShadows, meshFacts, preciseBox, range, requireStage, sizeFact, still, unknownControl } from "./common";
+import { angleChoices, applyAngle, castShadows, meshFacts, preciseBox, requireStage, sizeFact } from "./common";
+import { range, still, unknownControl } from "./plain";
 
 type Module = Record<string, unknown>;
 type LoadPart = (renderer: THREE.WebGLRenderer, id: string) => Promise<THREE.Object3D>;

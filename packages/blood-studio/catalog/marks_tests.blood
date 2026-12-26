@@ -47,7 +47,7 @@ test "a note is taken only on top of the one it was written on, and once" {
         let theirs = ""
         catalog.set_note("repo", on("", "other")) catch {
             catalog.Changed { theirs: now } => { theirs = now }
-            catalog.Failed { .. } => {}
+            catalog.Failed { message } => { theirs = message.clone() }
         }
         assert theirs == "one"
         catalog.set_note("repo", on("one", "two"))?

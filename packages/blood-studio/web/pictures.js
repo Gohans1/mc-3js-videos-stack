@@ -73,9 +73,10 @@ export function createPictures(layer) {
     image.style.display = 'none'
     if (image.state === 'loading') {
       loading -= 1
-      image.state = 'idle'
       image.removeAttribute('src')
     }
+    // Also one still waiting: nobody looks at it any more, so it is not loaded.
+    if (image.state !== 'shown') image.state = 'idle'
     const { name } = image.dataset
     if (image.state === 'shown' && !spare.has(name)) spare.set(name, image)
     else image.remove()
