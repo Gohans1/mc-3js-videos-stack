@@ -2,13 +2,16 @@
 namespace script_page
 
 pub fn Page.details(p: Page) -> dom.Node {
-    let .Some(script) = p.script.clone() else { return dom.words("") }
+    if p.script is .Some(script) { p.details_of(script) } else { dom.words("") }
+}
+
+pub fn Page.details_of(p: Page, script: Script) -> dom.Node {
     let selected = p.selected()
     let title = if selected is .Some(beat) { "Đoạn ${(script.place(beat.id) ?? 0) + 1}" } else { "Chi tiết kịch bản" }
     let reference = dom.el("div", "inspector-reference").with(dom.el("div", "inspector-head").with(dom.el("h2", "").text(title)))
     if selected is .Some(beat) { reference.kids.push(p.original_card(script, beat)) }
 
-    let pending = script.proposals.filter({ item => item.status == "pending" }).len()
+    let pending = script.proposals.count({ item => item.status == "pending" })
     let none = selected.is_none()
     let tabs = dom.el("div", "tabs").attr("role", "tablist").attr("aria-label", "Chi tiết đoạn").on("keydown", send(.TabKey))
         .with(p.tab_button(.Drafts, "Phương án", none))
@@ -33,11 +36,11 @@ pub fn Page.tab_button(p: Page, view: View, label: str, disabled: bool) -> dom.N
     press(if open { tab.attr("aria-controls", "panel-$name") } else { tab }, .Show(view))
 }
 
-/// The draft that still holds the beat's original words.
-priv fn original_draft(script: Script, beat: Beat) -> Option<Draft> {
+/// The id of the draft that still holds the beat's original words.
+priv fn original_draft(script: Script, beat: Beat) -> Option<str> {
     let original = beat.original.clone() ?? beat.text
     let at = script.drafts.find_index({ d => d.name == ORIGINAL_DRAFT && d.segments.get_cloned(beat.id) == .Some(original.clone()) })?
-    .Some(script.drafts[at].clone())
+    .Some(script.drafts[at].id.clone())
 }
 
 pub fn Page.original_card(p: Page, script: Script, beat: Beat) -> dom.Node {
@@ -49,12 +52,12 @@ pub fn Page.original_card(p: Page, script: Script, beat: Beat) -> dom.Node {
         .with(dom.el("p", "").keyed(beat.id).attr("tabindex", "0").attr("aria-label", "Nội dung bản gốc").text(original))
     let .Some(draft) = original_draft(script, beat) else { return card }
     if original == beat.text { return card }
-    card.with(press(person(button("button quiet small", "Dùng bản gốc"), "Thay chữ của đoạn đang chọn").flag("disabled", busy), .Use { beat: beat.id.clone(), draft: draft.id.clone() }))
+    card.with(press(person(button("button quiet small", "Dùng bản gốc"), "Thay chữ của đoạn đang chọn").flag("disabled", busy), .Use { beat: beat.id.clone(), draft }))
 }
 
 pub fn Page.variants(p: Page, script: Script, beat: Beat) -> Vec<dom.Node> {
     let busy = p.is_busy()
-    let shown = if original_draft(script, beat) is .Some(draft) { draft.id.clone() } else { "" }
+    let shown = original_draft(script, beat) ?? ""
     let out: Vec<dom.Node> = []
     for draft in script.drafts {
         let text = draft.words(beat.id)
@@ -97,13 +100,17 @@ pub fn Page.notes(p: Page, script: Script, beat: Beat) -> Vec<dom.Node> {
             press(button("button quiet small", "Đánh dấu đã xử lý").flag("disabled", busy), .Resolve(note.id.clone()))
         }))
     }
-    let pending = script.proposals.filter({ item => item.status == "pending" })
-    let reviewed = script.proposals.filter({ item => item.status != "pending" })
+    let pending: Vec<dom.Node> = []
+    let reviewed: Vec<dom.Node> = []
+    for item in script.proposals {
+        let card = p.proposal_card(script, item)
+        if item.status == "pending" { pending.push(card) } else { reviewed.push(card) }
+    }
     if !pending.is_empty() { out.push(dom.el("h3", "").text("Đề xuất của AI")) }
-    for item in pending { out.push(p.proposal_card(script, item)) }
+    out.append_move(pending)
     if !reviewed.is_empty() {
         out.push(dom.el("details", "reviewed-proposals").with(dom.el("summary", "").text("Đề xuất đã duyệt · ${reviewed.len()}"))
-            .with_all([p.proposal_card(script, item) for item in reviewed]))
+            .with_all(reviewed))
     }
     out
 }

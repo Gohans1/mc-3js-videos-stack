@@ -112,6 +112,7 @@ async function take({ ref, action, args = [] }) {
   if (confirm) throw new Error(`Needs a person: ${confirm}.`);
   if (action === "press") node.click();
   else if (action === "setValue" && isField(node)) {
+    if (node.readOnly) throw new Error(`"${ref}" cannot be changed now.`);
     node.focus();
     node.value = String(args[0] ?? "");
     node.dispatchEvent(new Event("input", { bubbles: true }));

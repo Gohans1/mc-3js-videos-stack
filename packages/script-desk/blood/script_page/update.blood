@@ -10,7 +10,7 @@ pub fn Page.done(mut p: Page, message: str) { p.doing = .Done(message.clone()) }
 
 pub fn Page.clear_error(mut p: Page) { if p.doing is .Failed { .. } { p.doing = .Idle } }
 
-pub fn Page.focus(mut p: Page, selector: str) { p.effects.push(dom.Effect.Focus { selector: selector.clone(), caret: .None }) }
+pub fn Page.focus(mut p: Page, selector: str) { p.effects.push(dom.Effect.Focus { selector: selector.clone(), caret: .None, scroll: false }) }
 
 priv fn text_of_beat(beat: str) -> str { "[data-beat-text=\"$beat\"]" }
 
@@ -132,7 +132,7 @@ pub fn Page.paint(mut p: Page, color: str, e: dom.Event) {
     let .Some(form) = p.form.clone() else { return }
     form.review = .Some(Marked { text: form.text.clone(), marks: script_text.paint(form.marks(), mark) })
     p.form = .Some(form.clone())
-    p.effects.push(dom.Effect.Focus { selector: FORM_FIELD, caret: .Some(mark.end) })
+    p.effects.push(dom.Effect.Focus { selector: FORM_FIELD, caret: .Some(mark.end), scroll: false })
 }
 
 pub fn Page.uppercase(mut p: Page) {
@@ -146,7 +146,7 @@ pub fn Page.uppercase(mut p: Page) {
         p.form = .Some(form.clone())
     }
     p.palette = .None
-    p.effects.push(dom.Effect.Focus { selector: FORM_FIELD, caret: .Some(raised.end) })
+    p.effects.push(dom.Effect.Focus { selector: FORM_FIELD, caret: .Some(raised.end), scroll: false })
 }
 
 /// Whether the browser must leave the key alone.
@@ -272,11 +272,12 @@ pub fn Page.submit_draft(mut p: Page, e: dom.Event) {
     p.change([("type", quoted("draft")), ("name", quoted(e.field("name"))), ("segments", "[${std.text.join(segments, ",")}]")], .Drafted)
 }
 
-pub fn Page.next_tab(mut p: Page, key: str) -> bool {
+pub fn Page.next_tab(mut p: Page, e: dom.Event) -> bool {
+    if e.alt || e.command || e.shift { return false }
     let tabs: Vec<View> = if p.selected().is_some() { [.Drafts, .Notes, .Snapshots] } else { [.Snapshots] }
     let at = tabs.find_index({ tab => tab == p.tab() }) ?? 0
     let n = tabs.len()
-    let to = match key { "ArrowRight" => (at + 1) % n, "ArrowLeft" => (at + n - 1) % n, "Home" => 0, "End" => n - 1, _ => return false }
+    let to = match e.key { "ArrowRight" => (at + 1) % n, "ArrowLeft" => (at + n - 1) % n, "Home" => 0, "End" => n - 1, _ => return false }
     p.view = tabs[to]
     p.focus("[role=tab][aria-selected=true]")
     true
@@ -328,7 +329,7 @@ pub fn Page.take(mut p: Page, m: Message, e: dom.Event) -> bool {
             p.palette = .None
         }
         .Show(view) => p.view = view
-        .TabKey => return p.next_tab(e.key)
+        .TabKey => return p.next_tab(e)
         .ShowSnapshot(id) => p.snapshot = id.clone()
         .Use { beat, draft } => p.change([("type", quoted("use")), ("beatId", quoted(beat)), ("draftId", quoted(draft))], .Nothing)
         .Resolve(note) => p.change([("type", quoted("resolve")), ("noteId", quoted(note))], .Nothing)
@@ -368,7 +369,7 @@ pub fn Page.event(mut p: Page, e: dom.Event) -> bool {
     let prevent = p.take(m, e)
     let after = p.form_place()
     if after != before && p.form is .Some(form) {
-        p.effects.push(dom.Effect.Focus { selector: FORM_FIELD, caret: .Some(js.text.length(form.text)) })
+        p.effects.push(dom.Effect.Focus { selector: FORM_FIELD, caret: .Some(js.text.length(form.text)), scroll: true })
     }
     prevent
 }

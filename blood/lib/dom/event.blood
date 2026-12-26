@@ -29,6 +29,7 @@ pub struct Event {
     shift: bool = false
     /// Ctrl or Command.
     command: bool = false
+    alt: bool = false
     /// An input method is writing: the key belongs to it.
     composing: bool = false
     /// A click made with the keyboard.
@@ -63,8 +64,9 @@ pub enum Effect {
     Copy { text: str, on: str }
     /// Remembers a value in this browser; an empty one is forgotten.
     Keep { key: str, value: str }
-    /// Moves focus without scrolling; `caret` also puts the caret there, in UTF-16 units.
-    Focus { selector: str, caret: Option<u64> }
+    /// Moves focus; `caret` also puts the caret there, in UTF-16 units. Without `scroll` the page
+    /// stays where it is, also when the element is out of sight.
+    Focus { selector: str, caret: Option<u64>, scroll: bool }
     /// Scrolls these elements and the window to the top.
     ScrollTop { selector: str }
     /// Selects nothing.

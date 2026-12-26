@@ -10,6 +10,9 @@
  *   data-focus       "trap" keeps focus inside and gives it back when the element goes; "menu" only
  *                    gives it back
  *   data-first       gets the focus when its data-focus element appears; else the first control does
+ *
+ * When the page's module fails, what is on the page stays, so that a text in a field can still be
+ * copied, and `broken` is shown over it with the class `page-broken`.
  */
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -19,14 +22,38 @@ const TEXT_FIELDS = "textarea,input";
 const GAP = 8;
 const TOUCH = matchMedia("(hover: none) and (pointer: coarse)");
 
-export async function start({ wasm, root, stored = [] }) {
+/** An input method is writing, so the key belongs to it; Safari ends the writing before the key. */
+const isWriting = (event) => event.isComposing || event.keyCode === 229;
+
+export async function start(options) {
+  try {
+    await open(options);
+  } catch (error) {
+    showBroken(error, options.broken);
+  }
+}
+
+function showBroken(error, words) {
+  console.error(error);
+  const note = document.createElement("p");
+  note.className = "page-broken";
+  note.setAttribute("role", "alert");
+  note.textContent = words;
+  document.body.append(note);
+}
+
+async function open({ wasm, root, broken, stored = [] }) {
   const { instance } = await WebAssembly.instantiateStreaming(fetch(wasm), {});
   const nodes = new Map([[1, root]]);
   const ids = new WeakMap();
   const handlers = new Map();
   const calls = new Map();
+  // The elements that ask for something that happens elsewhere, oldest first.
+  const waiting = { away: new Set(), leave: new Set(), escape: new Set(), moved: new Set() };
   const page = instance.exports.page_open();
   let lastCall = 0;
+  let applying = false;
+  let dead = false;
   let scope;
   let ways = [];
   const dates = new Intl.DateTimeFormat(document.documentElement.lang, {
@@ -34,25 +61,42 @@ export async function start({ wasm, root, stored = [] }) {
     timeStyle: "short",
   });
 
+  /** Tells the page and shows what it answers; true when the browser must not do its part. */
   function send(message) {
+    if (dead) return false;
+    let reply;
+    applying = true;
+    try {
+      reply = answerTo(message);
+      const focused = document.activeElement;
+      const placed = new Set();
+      for (const step of reply.steps) apply(step, placed);
+      for (const node of placed) if (node.isConnected) place(node);
+      moveFocus(focused);
+    } catch (error) {
+      dead = true;
+      showBroken(error, broken);
+      return false;
+    } finally {
+      applying = false;
+    }
+    for (const effect of reply.effects) run(effect);
+    return reply.prevent;
+  }
+
+  function answerTo(message) {
     const { memory, blood_alloc, blood_free, page_event, page_reply } = instance.exports;
     const input = encoder.encode(JSON.stringify({ ...message, touch: TOUCH.matches }));
     const at = blood_alloc(input.length, 16) >>> 0;
     new Uint8Array(memory.buffer, at, input.length).set(input);
     const size = page_event(page, at, input.length) >>> 0;
     blood_free(at, input.length);
+    if (!size) throw new Error(`The page did not understand ${JSON.stringify(message)}.`);
     const out = blood_alloc(size, 16) >>> 0;
     page_reply(page, out, size);
     const reply = JSON.parse(decoder.decode(new Uint8Array(memory.buffer, out, size)));
     blood_free(out, size);
-
-    const focused = document.activeElement;
-    const placed = new Set();
-    for (const step of reply.steps) apply(step, placed);
-    for (const node of placed) if (node.isConnected) place(node);
-    moveFocus(focused);
-    for (const effect of reply.effects) run(effect);
-    return reply.prevent;
+    return reply;
   }
 
   function apply(step, placed) {
@@ -93,8 +137,10 @@ export async function start({ wasm, root, stored = [] }) {
   }
 
   function unset(node, id, name) {
-    if (name.startsWith("on:")) handlers.get(id)?.set(name.slice(3), undefined);
-    else node.removeAttribute(name);
+    if (!name.startsWith("on:")) return node.removeAttribute(name);
+    const type = name.slice(3);
+    handlers.get(id)?.set(type, undefined);
+    waiting[type]?.delete(node);
   }
 
   function drop(node) {
@@ -102,43 +148,45 @@ export async function start({ wasm, root, stored = [] }) {
     if (id) {
       nodes.delete(id);
       handlers.delete(id);
+      for (const nodes of Object.values(waiting)) nodes.delete(node);
     }
     for (const kid of [...node.childNodes]) drop(kid);
     node.remove();
   }
-
-  // The elements that ask for something that happens elsewhere, oldest first.
-  const waiting = (type) =>
-    [...handlers].filter(([, own]) => own.get(type) !== undefined).map(([id]) => nodes.get(id));
 
   function listen(node, id, type, message) {
     let own = handlers.get(id);
     if (!own) handlers.set(id, (own = new Map()));
     const known = own.has(type);
     own.set(type, message);
-    if (known || type === "away" || type === "escape" || type === "moved") return;
+    if (waiting[type]) return void waiting[type].add(node);
+    if (known) return;
     node.addEventListener(type, (event) => {
+      // The browser would load the page anew and lose what is written.
+      if (type === "submit") event.preventDefault();
       const on = handlers.get(id)?.get(type);
       if (on !== undefined && send({ on, ...read(event, node) })) event.preventDefault();
     });
   }
 
-  const tell = (node, type) => send({ on: handlers.get(ids.get(node)).get(type) });
+  /** Tells the elements that wait for `type`; one that goes meanwhile is not told. */
+  function tell(type, who = () => true) {
+    for (const node of [...waiting[type]])
+      if (waiting[type].has(node) && who(node)) send({ on: handlers.get(ids.get(node)).get(type) });
+  }
 
-  document.addEventListener(
-    "pointerdown",
-    (event) => {
-      for (const node of waiting("away")) if (!node.contains(event.target)) tell(node, "away");
-    },
-    true,
-  );
+  document.addEventListener("pointerdown", (event) => tell("away", (node) => !node.contains(event.target)), true);
+  document.addEventListener("focusin", (event) => {
+    if (!applying) tell("leave", (node) => !node.contains(event.target));
+  });
   document.addEventListener("keydown", (event) => {
+    if (isWriting(event)) return;
     if (event.key === "Tab" && scope?.dataset.focus === "trap") keepInside(event);
     if (event.key !== "Escape" || event.defaultPrevented) return;
-    const node = waiting("escape").at(-1);
-    if (node) tell(node, "escape");
+    const newest = [...waiting.escape].at(-1);
+    if (newest) tell("escape", (node) => node === newest);
   });
-  const moved = () => waiting("moved").forEach((node) => tell(node, "moved"));
+  const moved = () => tell("moved");
   document.addEventListener("scroll", moved, true);
   window.addEventListener("resize", moved);
 
@@ -149,7 +197,8 @@ export async function start({ wasm, root, stored = [] }) {
       key: event.key ?? "",
       shift: Boolean(event.shiftKey),
       command: Boolean(event.ctrlKey || event.metaKey),
-      composing: Boolean(event.isComposing),
+      alt: Boolean(event.altKey),
+      composing: isWriting(event),
       by_key: event.type === "click" && event.detail === 0,
       in_field: Boolean(field),
     };
@@ -195,7 +244,7 @@ export async function start({ wasm, root, stored = [] }) {
       else localStorage.removeItem(e.key);
     } else if (kind === "Focus") {
       const node = document.querySelector(e.selector);
-      node?.focus({ preventScroll: true });
+      node?.focus({ preventScroll: !e.scroll });
       if (e.caret != null) node?.setSelectionRange(e.caret, e.caret);
     } else if (kind === "ScrollTop") {
       for (const node of document.querySelectorAll(e.selector)) node.scrollTo(0, 0);

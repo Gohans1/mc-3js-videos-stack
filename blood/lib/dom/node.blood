@@ -11,6 +11,8 @@ pub struct Node {
     attrs: Vec<(str, str)> = []
     kids: Vec<Node> = []
     priv id: u64 = 0
+    /// Stands for the part with this key as it is shown already; see `Parts`.
+    priv kept: bool = false
 }
 
 /// An element; an empty `class` leaves it out.
@@ -33,14 +35,15 @@ pub fn Node.attr(move n: Node, name: str, value: str) -> Node { n.attrs.push((na
 pub fn Node.flag(move n: Node, name: str, on: bool) -> Node { if on { n.attr(name, "") } else { n } }
 
 /// Sends `message` when `event` happens. Beside the browser's events there are `away` (a press
-/// outside the element), `escape` (Escape that no field used, to the newest element that asks) and
-/// `moved` (anything scrolled, or the window changed size).
+/// outside the element), `leave` (the person moved the focus to something outside it), `escape`
+/// (Escape that no field used, to the newest element that asks) and `moved` (anything scrolled, or
+/// the window changed size).
 pub fn Node.on(move n: Node, event: str, message: str) -> Node { n.attr("on:$event", message) }
 
 pub fn Node.with(move n: Node, move kid: Node) -> Node { n.kids.push(kid); n }
 
 pub fn Node.with_all(move n: Node, move kids: Vec<Node>) -> Node {
-    if n.kids.is_empty() { n.kids = kids } else { for kid in kids { n.kids.push(kid.clone()) } }
+    n.kids.append_move(kids)
     n
 }
 

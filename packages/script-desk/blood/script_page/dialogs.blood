@@ -20,8 +20,13 @@ pub fn Page.dialog(p: Page) -> Option<dom.Node> {
         ]
         return .Some(dialog_box("new", "modal", "Kịch bản mới", [desk_form(Submit { label: "Tạo kịch bản", does: "Tạo kịch bản mới", error, busy, on: .SubmitNew }, fields)]))
     }
-    let script = p.script.clone()?
-    .Some(match window {
+    if p.script is .Some(script) { .Some(p.script_dialog(window, script)) } else { .None }
+}
+
+pub fn Page.script_dialog(p: Page, window: Window, script: Script) -> dom.Node {
+    let busy = p.is_busy()
+    let error = p.error()
+    match window {
         .Draft => {
             let fields: Vec<dom.Node> = [
                 text_field(Input { label: "Tên bản nháp", name: "name", hint: "Ví dụ Bản 4 · ngắn hơn" })
@@ -39,7 +44,7 @@ pub fn Page.dialog(p: Page) -> Option<dom.Node> {
         )])
         .Remove { label, detail, .. } => p.remove_dialog(label, detail)
         _ => p.compare_dialog(script)
-    })
+    }
 }
 
 pub fn Page.remove_dialog(p: Page, label: str, detail: str) -> dom.Node {
@@ -63,7 +68,7 @@ pub fn Page.compare_dialog(p: Page, script: Script) -> dom.Node {
     }
     let rows = dom.el("tbody", "")
     for i in 0..script.beats.len() {
-        let beat = script.beats[i].clone()
+        let beat: view Beat = script.beats[i]
         let row = dom.el("tr", "").keyed(beat.id)
             .with(dom.el("th", "").attr("scope", "row").with(dom.el("span", "muted").text("Đoạn ${i + 1}")).with(dom.el("p", "").text(beat.text)))
         for draft in script.drafts { row.kids.push(variant_cell(i + 1, beat, draft, busy)) }
