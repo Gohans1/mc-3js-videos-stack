@@ -69,6 +69,16 @@ function pilotShirt(person: THREE.Object3D, stripes: number) {
   });
 }
 
+function pilotTie(person: THREE.Object3D) {
+  paintClothes(person, (p, rgb) => {
+    if (p.z <= 0 || p.y < 1.02 || p.y > 1.485) return null;
+    const half = p.y > 1.44 ? 0.018 : 0.012 + (1.44 - p.y) * 0.05;
+    if (Math.abs(p.x) > half) return null;
+    const shade = Math.min(1.15, Math.max(0.7, 0.55 + lum(rgb) / 260));
+    return [21 * shade, 22 * shade, 26 * shade];
+  });
+}
+
 const serviceShirt = (person: THREE.Object3D, tint: RgbColor = [1, 1, 1]) =>
   void paintClothes(person, (p, rgb) => {
     if (isSkin(rgb)) return null;
@@ -115,8 +125,8 @@ export const ROLES = {
   screener: { label: "Security officer", body: "Security_Female_01", without: ["pistol"] },
   captain: { label: "Captain", body: "Pilot_Male_01", head: "Male_Adult_05" },
   captainFlying: { label: "Captain at the controls", body: "Security_Male_01", head: "Male_Adult_05", without: ["equipment"], wear: (p) => pilotShirt(p, 4), hang: "headset" },
-  copilot: { label: "First officer", body: "Pilot_Female_01", without: ["hat"] },
-  copilotFlying: { label: "First officer at the controls", body: "Pilot_Female_01", without: ["hat"], hang: "headset" },
+  copilot: { label: "First officer", body: "Pilot_Female_01", without: ["hat"], wear: pilotTie },
+  copilotFlying: { label: "First officer at the controls", body: "Pilot_Female_01", without: ["hat"], wear: pilotTie, hang: "headset" },
   steward: { label: "Cabin crew", body: "Business_Male_02" },
   stewardess: { label: "Cabin crew", body: "Business_Female_03", wear: navySkirt },
   checkinAgent: { label: "Check-in agent", body: "Business_Female_02", without: ["glasses"], wear: (p) => void dyeTop(p, { top: AIRLINE.navy, contrast: 0.7 }), pass: "M. SOLBERG" },

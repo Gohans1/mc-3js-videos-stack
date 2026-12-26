@@ -660,6 +660,7 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - **makePeople** `vehicles` are the objects an extra may ride, by label.
 - **newHandset**, **onThePhone** Everybody whose act is `phone` holds a handset at the ear; nothing has to be asked for. A hand that is `busy`, such as with a case it pulls, is left alone and the other one takes the call.
 - **pilotShirt**, **serviceShirt** White or tinted shirt painted over what the body wears: collar, tie, shoulder bars with their stripes. **firmMark** takes a maker's badge away.
+- **pilotTie** Black tie painted on the open-collar white shirt of the first officer, knot under the collar and blade down the chest.
 - **wearPlate** Two words on the chest: BORDER CONTROL, CUSTOMS. It is laid on the cloth with the arm hanging, because the chest moves with the shoulder and would swallow the outer half.
 - **captainFlying**, **copilotFlying** The same two pilots in shirt sleeves with headsets, for the flight deck; `captain` and `copilot` wear their jackets.
 
@@ -807,7 +808,7 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - **shortCabin** The first `rows` of the cabin behind the entry, for places that only look into it: the jet bridge door and the lavatory.
 - Shadow gap at every second window.
 - **mid** Return-air grille along the floor.
-- Carpet, glow strips along the aisle, covers over the seat tracks.
+- Carpet in a lighter blue-grey so the aisle reads at night, glow strips along the aisle, covers over the seat tracks.
 - **partition** Partition across part of the cabin, cut to the curve of the wall.
 - **flightDeckFrame** Frame of the flight-deck door with its keypad, seen from the cabin (+z).
 - **flightDeckLeaf** The reinforced leaf, 45 mm thick with bolts on the flight-deck side (-z); its hinge line is x = +w/2.

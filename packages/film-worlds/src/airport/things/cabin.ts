@@ -258,7 +258,7 @@ export function mainCabin(k: Kit, aft: number = CABIN.aft) {
   bins(k, entry, aft);
   for (const z of [entry - 0.02, aft + 0.02]) k.box(PANEL, 2.5, 0.2, 0.035, 0, 2.08, z, { bevel: 0 });
   for (let row = 1; row <= CABIN.rows && CABIN.row1 + row * CABIN.pitch < aft; row++) for (const side of [-1, 1]) serviceUnit(k, side, row);
-  k.floor("carpet#39424f", -1.7, entry, 1.7, aft, 0);
+  k.floor("carpet#4c5869", -1.7, entry, 1.7, aft, 0);
   for (const side of [-1, 1]) {
     k.box("plastic#c3cfa4", 0.022, 0.0025, aft - entry, side * 0.236, 0, (entry + aft) / 2, { bevel: 0.0008 });
     k.box("rubber#2b2f33", 0.045, 0.002, aft - entry, side * 0.236, -0.0002, (entry + aft) / 2, { bevel: 0 });
