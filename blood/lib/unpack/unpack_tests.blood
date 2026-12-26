@@ -117,7 +117,7 @@ test "a cut or damaged archive says so and leaves no half file" {
         assert bad == "bad.zip: corrupt zip entry big.bin"
         assert !std.sys.Fs.exists("${dir.path()}/c/out/big.bin")?
         for page in ["", "<html>502 Bad Gateway</html>"] {
-            let (_, said) = unpacked(std.bytes.of_str(page), "${dir.path()}/d", "page.zip")?
+            let (_, said) = unpacked(std.bytes.of_str(page).clone(), "${dir.path()}/d", "page.zip")?
             assert said.starts_with("page.zip: invalid zip data")
         }
         let two = zipped([Made { name: "a.txt", plain: "alpha", deflated: false }, Made { name: "b.txt", plain: "beta", deflated: false }], false)
