@@ -7,15 +7,15 @@ import path from "node:path";
 import test from "node:test";
 
 const REPO = path.resolve(import.meta.dirname, "../..");
-const SCRIPT = path.join(REPO, "scripts/sound/get_sfx.py");
+const SOUND = path.join(REPO, "dist/bin/sound.exe");
 
 function runCli(args, { cwd = REPO, env = {} } = {}) {
-  return spawnSync("python", [SCRIPT, ...args], { cwd, env: { ...process.env, ...env }, encoding: "utf8" });
+  return spawnSync(SOUND, ["get", ...args], { cwd, env: { ...process.env, ...env }, encoding: "utf8" });
 }
 
 function runCliAsync(args, { cwd = REPO, env = {} } = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn("python", [SCRIPT, ...args], { cwd, env: { ...process.env, ...env }, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(SOUND, ["get", ...args], { cwd, env: { ...process.env, ...env }, stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "", stderr = "";
     child.stdout.setEncoding("utf8");
     child.stderr.setEncoding("utf8");
@@ -215,7 +215,6 @@ test("sfx:get find saves each hit's preview, ranks them in next:, and pinning re
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "cli-sfx-pre-"));
   t.after(() => fs.rmSync(work, { recursive: true, force: true }));
   const tone = makeMp3Buffer(work, "tone.mp3", ["-f", "lavfi", "-i", "sine=frequency=440:duration=1"]);
-  const python = spawnSync("python", ["-c", "import sys;print(sys.executable)"], { encoding: "utf8" }).stdout.trim();
   const tools = path.dirname(spawnSync(process.platform === "win32" ? "where" : "which", ["ffmpeg"], { encoding: "utf8" }).stdout.split(/\r?\n/)[0]);
   const ears = path.join(work, "ears");
   fs.mkdirSync(ears);
@@ -241,7 +240,7 @@ test("sfx:get find saves each hit's preview, ranks them in next:, and pinning re
   const sfx = (args, pathDirs) =>
     new Promise((resolve) => {
       const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => k.toUpperCase() !== "PATH"));
-      const child = spawn(python, [SCRIPT, ...args], { cwd: dir, env: { ...env, PATH: pathDirs.join(path.delimiter), TMPDIR: cache, TEMP: cache, TMP: cache, FREESOUND_BASE: base } });
+      const child = spawn(SOUND, ["get", ...args], { cwd: dir, env: { ...env, PATH: pathDirs.join(path.delimiter), TMPDIR: cache, TEMP: cache, TMP: cache, FREESOUND_BASE: base } });
       let stdout = "", stderr = "";
       child.stdout.setEncoding("utf8").on("data", (c) => (stdout += c));
       child.stderr.setEncoding("utf8").on("data", (c) => (stderr += c));

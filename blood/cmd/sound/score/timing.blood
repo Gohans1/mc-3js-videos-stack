@@ -68,7 +68,7 @@ priv fn Score.voice_clips(mut s: Score, rows: Vec<std.json.Value>) -> std.json.V
 }
 
 /// The shots' starts, and which of them keep the camera on the film's clock.
-priv fn Score.shots(mut s: Score) -> std.json.Value needs { std.sys.Fs } fails { args.Halt } {
+pub fn Score.shots(mut s: Score) -> std.json.Value needs { std.sys.Fs } fails { args.Halt } {
     let out: Vec<std.json.Value> = []
     for shot in list(s.timeline("shotsTimeline", "")?) {
         let .Some(t) = num_at(shot, "t") else { continue }

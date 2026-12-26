@@ -50,3 +50,20 @@ test "nothing outside the film, nothing internal, and nothing at all when one fi
         assert std.sys.Fs.read_text("$film/.studio/meta.json")? == "{   }" && std.sys.Fs.read_text("$film/../secret.json")? == "{   }"
     }
 }
+
+test "what fits in 140 columns stays on one line, and longer lists take a line for each entry" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("timeline-")?
+        defer dir.close_quiet()
+        let film = js.path.resolve(dir.path(), "")
+        std.sys.Fs.make_dir_all("$film/src/timeline")?
+        for count in [25u64, 60] {
+            let numbers: Vec<str> = ["$i" for i in 0..count]
+            std.sys.write_text(at(film, "cam"), "{\"a\":[${std.text.join(numbers, ",")}],\"b\":{\"nested\":[1,2,3]}}")?
+            format(film, ["cam"])?
+            let list = if count == 25 { "[${std.text.join(numbers, ", ")}], " } else { "[\n  ${std.text.join(numbers, ",\n  ")}\n ],\n " }
+            let (open, close) = if count == 25 { ("{", "}\n") } else { ("{\n ", "\n}\n") }
+            assert std.sys.Fs.read_text(at(film, "cam"))? == "$open\"a\": $list\"b\": {\"nested\": [1, 2, 3]}$close"
+        }
+    }
+}

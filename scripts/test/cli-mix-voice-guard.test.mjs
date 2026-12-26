@@ -6,7 +6,7 @@ import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 
 const ROOT = resolve(import.meta.dirname, "../..");
-const MIX = join(ROOT, "scripts/sound/mix.py");
+const SOUND = join(ROOT, "dist/bin/sound.exe");
 
 const makeWav = (path, dur = 0.5) => {
   mkdirSync(dirname(path), { recursive: true });
@@ -52,9 +52,9 @@ const setupFilm = (t, audio) => {
 };
 
 const runMix = (cwd, args = []) =>
-  spawnSync("python", [MIX, ...args], { cwd, encoding: "utf8", timeout: 30_000 });
+  spawnSync(SOUND, ["mix", ...args], { cwd, encoding: "utf8", timeout: 30_000 });
 
-test("mix.py refuses silent mute-voice renders when voice is enabled with narration set but sfx has no active narration clip", (t) => {
+test("mix refuses silent mute-voice renders when voice is enabled with narration set but sfx has no active narration clip", (t) => {
   const missing = setupFilm(t, { narration: "narration", voice: true, beds: [], sfx: [] });
   const rMissing = runMix(missing);
   assert.equal(rMissing.status, 1, rMissing.stdout + rMissing.stderr);

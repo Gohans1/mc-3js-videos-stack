@@ -250,3 +250,54 @@ test "a picture that decoded whole is not decoded again until it changes" {
         assert kept(dir.path(), "picture-").len() == 2
     }
 }
+
+const HOLD: str = "import sys,time\nf=open(sys.argv[1],'r+b')\nopen(sys.argv[2],'w').close()\ntime.sleep(float(sys.argv[3]))"
+
+/// Replaces `to` with `from` once `mark` is there, and answers what stopped it.
+priv fn replaced_after(mark: str, from: str, to: str) -> str needs { std.sys.Clock, std.sys.Fs } {
+    for _ in 0..1000 { if files.exists(mark) { break }; std.sys.Clock.sleep(std.time.millis(20)) }
+    try { replace(from, to)?; "" } catch { Fault { why } => why }
+}
+
+test "a video another program holds for a moment is waited for, one it keeps is named" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let dir = std.r#test.TempDir.with_prefix("mc-publish-held-")?
+        defer dir.close_quiet()
+        let (from, to) = (js.path.resolve(dir.path(), "new.mp4"), js.path.resolve(dir.path(), "draft.mp4"))
+        for (seconds, is_moved) in [("0.4", true), ("5", false)] {
+            let mark = js.path.resolve(dir.path(), "held-$seconds")
+            std.sys.write_text(from, "new")?
+            std.sys.write_text(to, "old")?
+            let (_, why) = all { tool("python", ["-c", HOLD, to, mark, seconds], 60)?, replaced_after(mark, from, to) }
+            assert why.is_empty() == is_moved && (is_moved || why.starts_with("could not replace locked file $to"))
+            assert files.read(to)? == (if is_moved { "new" } else { "old" })
+        }
+    }
+}
+
+test "Rubber Band is found in a versioned folder of the user's tools" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("mc-rubberband-")?
+        defer dir.close_quiet()
+        let folder = js.path.resolve(dir.path(), ".local/share/live-studio/tools/rubberband-4.1.0")
+        std.sys.Fs.make_dir_all(folder)?
+        std.sys.write_text(js.path.resolve(folder, "rubberband.exe"), "stub")?
+        let patch = std.sys.EnvPatch.new().set("USERPROFILE", dir.path())?.set("HOME", dir.path())?.set("RUBBERBAND", "")?.set("PATH", "")?.set("MC_VAULT_ROOT", js.path.resolve(dir.path(), "none"))?
+        provide { std.sys.Env.Overlay(patch) } { assert rubberband()? == js.path.resolve(folder, "rubberband.exe") }
+    }
+}
+
+test "the shots reach the timing edits at their warped seconds" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("mc-shots-")?
+        defer dir.close_quiet()
+        made_film(dir.path(), [
+            ("package.json", "{'live-studio': {'shotsTimeline': 'src/timeline/shots.json'}}")
+            ("src/edit.json", "{'end': 4, 'voice': {'warp': [[0, 0], [2, 3], [4, 5]], 'lines': []}}")
+            ("src/timeline/shots.json", "[{'t': 0, 'name': 's0'}, {'t': 2, 'name': 's1', 'cameraClock': 'output'}]")
+            ("src/timeline/audio.json", "{'voice': false, 'beds': [], 'sfx': []}")
+        ])?
+        let s = Score.read(Home.of(dir.path())?, .None)?
+        assert std.json.encode(s.shots()?) == std.json.encode(json_of("[{\"t\":0.0},{\"t\":3.0,\"cameraClock\":\"output\"}]"))
+    }
+}

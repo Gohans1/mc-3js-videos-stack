@@ -51,7 +51,8 @@ priv fn starts(dir: str, said: str) -> (bool, u64) needs { std.sys.Clock, std.sy
     std.sys.Fs.remove(log) ?? ()
     std.sys.Fs.write(tool, "@echo off\r\nif exist \"%~dp0log\" (echo x>>\"%~dp0log\" & exit /b 0)\r\necho x>>\"%~dp0log\"\r\necho $said 1>&2\r\nexit /b 1\r\n")?
     let done = (try run("cmd.exe", ["/d", "/c", tool.replace("/", "\\")], 30)) is .Ok(_)
-    (done, std.sys.Fs.read_text(log)?.lines().count())
+    let runs: Vec<str> = [l.clone() for l in std.text.from_utf8_lossy(std.sys.Fs.read(log)?).lines()]
+    (done, runs.len())
 }
 
 test "a start the shim could not make is tried once more, any other failure is not" {

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 
-const TIGHTEN = resolve(import.meta.dirname, "../voice/tighten.py");
+const VOICE = resolve(import.meta.dirname, "../../dist/bin/voice.exe");
 const RATE = 48_000;
 
 const speechWithPause = (path, spans, seconds) => {
@@ -35,7 +35,7 @@ const speechWithPause = (path, spans, seconds) => {
 };
 const wavSeconds = (path) => (readFileSync(path).length - 44) / 2 / RATE;
 const wavSamples = (seconds) => Math.floor(RATE * seconds);
-const run = (args, cwd) => spawnSync("python", [TIGHTEN, ...args], { cwd, encoding: "utf8" });
+const run = (args, cwd) => spawnSync(VOICE, ["tighten", ...args], { cwd, encoding: "utf8" });
 
 test("a long pause between two words is cut to the kept length and the later word's timing moves with it", () => {
   const dir = mkdtempSync(join(tmpdir(), "tighten-"));

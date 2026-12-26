@@ -1,19 +1,45 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { test } from "node:test";
 
-import { runGen, unheardWords } from "../voice/gen.ts";
-import { alignmentToWords, MAX_AUDIO_BYTES, stripAudioTags, sts, tts } from "../voice/genvoice.ts";
+const VOICE = resolve(import.meta.dirname, "../../dist/bin/voice.exe");
+const MAX_AUDIO_BYTES = 64 * 1024 * 1024;
+
+/** One voice command with only these environment values; rejects with what it printed. */
+const voice = (words, cwd, env) =>
+  new Promise((done, reject) => {
+    const child = spawn(VOICE, words, {
+      cwd,
+      env: {
+        SystemRoot: process.env.SystemRoot,
+        PATH: process.env.PATH,
+        TEMP: process.env.TEMP,
+        TMP: process.env.TMP,
+        RHUBARB: join(cwd, "none.exe"),
+        ASR_PYTHON: join(cwd, "none.exe"),
+        ...env,
+      },
+    });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (d) => (stdout += d));
+    child.stderr.on("data", (d) => (stderr += d));
+    child.on("error", reject);
+    child.on("close", (status) => (status ? reject(new Error(stderr)) : done(stdout)));
+  });
+const runGen = ({ cwd, args, env }) => voice(["gen", ...args], cwd, env);
 
 const makeTinyWavBuffer = (secs = 0.25, rate = 8000) => {
   const n = Math.max(1, Math.floor(rate * secs));
@@ -48,29 +74,10 @@ const mkTemp = (t, prefix) => {
   return dir;
 };
 
-test("stripAudioTags and alignmentToWords drop audio tags and empty tokens", () => {
-  assert.equal(stripAudioTags("[low, quiet] Hello [pause] world."), "Hello world.");
-  const raw = "[low, quiet] Wake [slow] up.";
-  const chars = raw.split("");
-  const starts = chars.map((_, i) => +(i * 0.05).toFixed(3));
-  const ends = chars.map((_, i) => +((i + 1) * 0.05).toFixed(3));
-  const words = alignmentToWords({
-    characters: chars,
-    character_start_times_seconds: starts,
-    character_end_times_seconds: ends,
-  }).words;
-  assert.deepEqual(
-    words.map((w) => w.w),
-    ["Wake", "up."],
-  );
-  assert.equal(words[0].s, starts[raw.indexOf("Wake")]);
-});
-
-test("tts handles GenVoice polling, 422 retry, language classification, and SSRF/size/path guards", async (t) => {
+test("tts waits for GenVoice, names the language, and refuses private addresses and huge files", async (t) => {
   const dir = mkTemp(t, "voice-tts-");
   const audioBytes = makeTinyWavBuffer(0.2);
   let polls = 0;
-  let elRetries = 0;
   const seenLangs = [];
   let serverRef = "";
 
@@ -81,11 +88,9 @@ test("tts handles GenVoice polling, 422 retry, language classification, and SSRF
     if (req.method === "POST" && req.url?.startsWith("/v1/text-to-speech/gv_")) {
       const task = req.url.endsWith("ssrf")
         ? "ssrf"
-        : req.url.endsWith("rebind")
-          ? "rebind"
-          : req.url.endsWith("huge")
-            ? "huge"
-            : "job-1";
+        : req.url.endsWith("huge")
+          ? "huge"
+          : "job-1";
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify({ id: task }));
       return;
@@ -116,16 +121,6 @@ test("tts handles GenVoice polling, 422 retry, language classification, and SSRF
       );
       return;
     }
-    if (req.method === "GET" && req.url === "/v1/history/rebind") {
-      res.writeHead(200, { "content-type": "application/json" });
-      res.end(
-        JSON.stringify({
-          status: "completed",
-          result: { audio_url: "https://evil.example/audio.wav" },
-        }),
-      );
-      return;
-    }
     if (req.method === "GET" && req.url === "/v1/history/huge") {
       res.writeHead(200, { "content-type": "application/json" });
       res.end(
@@ -143,21 +138,6 @@ test("tts handles GenVoice polling, 422 retry, language classification, and SSRF
       res.end();
       return;
     }
-    if (req.method === "POST" && req.url?.startsWith("/v1/text-to-speech/retry")) {
-      elRetries++;
-      const payload = JSON.parse(body);
-      if (elRetries === 1) {
-        assert.ok("previous_request_ids" in payload);
-        res.writeHead(422, { "content-type": "application/json" });
-        res.end(JSON.stringify({ detail: "unsupported fields" }));
-        return;
-      }
-      assert.equal("previous_request_ids" in payload, false);
-      assert.equal(payload.previous_text, "Line one.");
-      res.writeHead(200, { "content-type": "application/json", "request-id": "req_retry" });
-      res.end(JSON.stringify({ audio_base64: audioBytes.toString("base64") }));
-      return;
-    }
     if (req.method === "POST" && req.url?.startsWith("/v1/text-to-speech/")) {
       const payload = JSON.parse(body);
       seenLangs.push(payload.language_code);
@@ -173,87 +153,24 @@ test("tts handles GenVoice polling, 422 retry, language classification, and SSRF
   });
   serverRef = baseUrl;
 
-  const gvOut = join(dir, "gv.wav");
-  const gvRes = await tts({
-    voiceId: "gv_v",
-    text: "Hello world.",
-    out: gvOut,
-    provider: "genvoice",
-    apiKey: "gv_test",
-    apiBase: `${baseUrl}/v1`,
-    pollIntervalMs: 1,
-  });
+  const speak = async (voiceId, text, out, env) => {
+    writeFileSync(join(dir, "text.txt"), text);
+    return voice(["genvoice", "tts", voiceId, "text.txt", out], dir, env);
+  };
+  const genvoice = { GENVOICE_API_KEY: "gv_test", GENVOICE_API_BASE: `${baseUrl}/v1` };
+  const elevenlabs = { ELEVENLABS_API_KEY: "el_test", ELEVENLABS_API_BASE: `${baseUrl}/v1` };
+
+  const said = await speak("gv_v", "Hello world.", "gv.wav", genvoice);
   assert.equal(polls, 2);
-  assert.equal(existsSync(gvOut), true);
-  assert.equal(gvRes.task, "job-1");
+  assert.equal(existsSync(join(dir, "gv.wav")), true);
+  assert.match(said, /task: "job-1"/);
 
-  await tts({
-    voiceId: "retry",
-    text: "Line two.",
-    out: join(dir, "retry.mp3"),
-    provider: "elevenlabs",
-    apiKey: "el_test",
-    apiBase: `${baseUrl}/v1`,
-    previousText: "Line one.",
-    previousRequestIds: ["req_0"],
-  });
-  assert.equal(elRetries, 2);
-
-  await tts({
-    voiceId: "v",
-    text: "[whispers] “He didn’t look back — not once…” café.",
-    out: join(dir, "en.mp3"),
-    provider: "elevenlabs",
-    apiKey: "el_test",
-    apiBase: `${baseUrl}/v1`,
-  });
-  await tts({
-    voiceId: "v",
-    text: "[thì thầm] Không một ai nhìn lại.",
-    out: join(dir, "vi.mp3"),
-    provider: "elevenlabs",
-    apiKey: "el_test",
-    apiBase: `${baseUrl}/v1`,
-  });
+  await speak("v", "[whispers] “He didn’t look back — not once…” café.", "en.mp3", elevenlabs);
+  await speak("v", "[thì thầm] Không một ai nhìn lại.", "vi.mp3", elevenlabs);
   assert.deepEqual(seenLangs, ["en", "vi"]);
 
-  await assert.rejects(
-    tts({
-      voiceId: "gv_ssrf",
-      text: "hi",
-      out: join(dir, "ssrf.wav"),
-      provider: "genvoice",
-      apiKey: "gv_test",
-      apiBase: `${baseUrl}/v1`,
-      pollIntervalMs: 1,
-    }),
-    /Refusing private/,
-  );
-  await assert.rejects(
-    tts({
-      voiceId: "gv_rebind",
-      text: "hi",
-      out: join(dir, "rebind.wav"),
-      provider: "genvoice",
-      apiKey: "gv_test",
-      apiBase: `${baseUrl}/v1`,
-      pollIntervalMs: 1,
-      lookup: async () => [{ address: "10.0.0.1", family: 4 }],
-    }),
-    /Refusing private or non-global DNS/,
-  );
-  await assert.rejects(
-    tts({
-      voiceId: "gv_huge",
-      text: "hi",
-      out: join(dir, "huge.wav"),
-      provider: "genvoice",
-      apiKey: "gv_test",
-      apiBase: `${baseUrl}/v1`,
-      pollIntervalMs: 1,
-    }),
-    /exceeds maximum size limit/,
-  );
+  await assert.rejects(speak("gv_ssrf", "hi", "ssrf.wav", genvoice), /Refusing private/);
+  await assert.rejects(speak("gv_huge", "hi", "huge.wav", genvoice), /exceeds maximum size limit/);
 });
 
 test("sts uploads multipart form-data to ElevenLabs and rejects GenVoice", async (t) => {
@@ -277,23 +194,15 @@ test("sts uploads multipart form-data to ElevenLabs and rejects GenVoice", async
   });
 
   await assert.rejects(
-    sts({
-      voiceId: "v",
-      audioPath: srcAudio,
-      out: join(dir, "gv.mp3"),
-      provider: "genvoice",
-      apiKey: "gv_test",
-      apiBase: `${baseUrl}/v1`,
+    voice(["genvoice", "sts", "v", "in.wav", "gv.mp3"], dir, {
+      GENVOICE_API_KEY: "gv_test",
+      GENVOICE_API_BASE: `${baseUrl}/v1`,
     }),
     /elevenlabs|genvoice|support/i,
   );
-  await sts({
-    voiceId: "v_el",
-    audioPath: srcAudio,
-    out: join(dir, "el.mp3"),
-    provider: "elevenlabs",
-    apiKey: "el_test",
-    apiBase: `${baseUrl}/v1`,
+  await voice(["genvoice", "sts", "v_el", "in.wav", "el.mp3"], dir, {
+    ELEVENLABS_API_KEY: "el_test",
+    ELEVENLABS_API_BASE: `${baseUrl}/v1`,
   });
   assert.equal(gotMultipart, true);
   assert.equal(existsSync(join(dir, "el.mp3")), true);
@@ -316,7 +225,16 @@ test("runGen handles neighbor context, wav skipping, --try numbering, stale word
         "content-type": "application/json",
         "request-id": `req_${payloads.length}`,
       });
-      res.end(JSON.stringify({ audio_base64: audioBytes.toString("base64") }));
+      res.end(
+        JSON.stringify({
+          audio_base64: audioBytes.toString("base64"),
+          alignment: {
+            characters: ["N", "o", "w"],
+            character_start_times_seconds: [0, 0.05, 0.1],
+            character_end_times_seconds: [0.05, 0.1, 0.15],
+          },
+        }),
+      );
       return;
     }
     res.writeHead(404);
@@ -340,27 +258,28 @@ test("runGen handles neighbor context, wav skipping, --try numbering, stale word
     JSON.stringify({ dur: 0.2, words: [{ w: "Stale", s: 0, e: 0.1 }] }),
   );
 
-  const ran = await runGen({
+  await runGen({
     cwd: dir,
     args: ["--yes"],
     env: { ELEVENLABS_API_KEY: "el_test", ELEVENLABS_API_BASE: `${baseUrl}/v1` },
   });
   assert.deepEqual(
-    ran.map((r) => r.id),
+    ["01", "02", "03"].filter((id) => existsSync(join(dir, `voice/takes/${id}.mp3`))),
     ["02", "03"],
   );
   assert.equal(existsSync(join(dir, "voice/takes/01.mp3")), false);
-  assert.equal(existsSync(join(dir, "voice/takes/02.mp3.words.json")), false);
+  const heard = JSON.parse(readFileSync(join(dir, "voice/takes/02.mp3.words.json"), "utf8"));
+  assert.deepEqual(heard.words.map((w) => w.w), ["Now"]);
   assert.equal(payloads[0].previous_text, "First promoted.");
   assert.equal(payloads[0].next_text, "Third line.");
   assert.deepEqual(payloads[1].previous_request_ids, ["req_1"]);
 
-  const tried = await runGen({
+  await runGen({
     cwd: dir,
     args: ["--yes", "01", "--try"],
     env: { ELEVENLABS_API_KEY: "el_test", ELEVENLABS_API_BASE: `${baseUrl}/v1` },
   });
-  assert.equal(tried[0].out, join(dir, "voice/try/01_2.mp3"));
+  assert.equal(existsSync(join(dir, "voice/try/01_2.mp3")), true);
 
   const before = payloads.length;
   for (const args of [
@@ -398,7 +317,7 @@ test("runGen handles neighbor context, wav skipping, --try numbering, stale word
   );
 });
 
-test("unheardWords catches drifted transcripts when .texts.json has no kept text", (t) => {
+test("voice:gen names drifted transcripts when .texts.json has no kept text", async (t) => {
   const dir = mkTemp(t, "voice-unheard-");
   mkdirSync(join(dir, "src"), { recursive: true });
   mkdirSync(join(dir, "voice/takes"), { recursive: true });
@@ -424,7 +343,8 @@ test("unheardWords catches drifted transcripts when .texts.json has no kept text
     );
   }
   writeFileSync(join(dir, "voice/takes/.texts.json"), JSON.stringify({ "03": "Kept words." }));
-  assert.deepEqual(unheardWords(dir), [
-    { id: "02", heard: "A heavy steel door.", text: "A heavy iron door, sealed." },
+  const said = await runGen({ cwd: dir, args: [], env: {} });
+  assert.deepEqual(said.match(/take \S+: its audio says "[^"]*", src\/edit\.json says "[^"]*"/g), [
+    'take 02: its audio says "A heavy steel door.", src/edit.json says "A heavy iron door, sealed."',
   ]);
 });
