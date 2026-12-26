@@ -1,0 +1,210 @@
+/// The tools that are programs of their own: they hear, speak, name and clean sound, or look at one frame.
+namespace media
+
+const NATIVE_TAIL: str = """
+    Each result retains its native stdout, input hash, parameters and artifacts.
+    Native binaries/models are installed by media setup, never downloaded by this worker.
+    No film clock conversions or source edits.
+      --out DIR --minutes N    the run's evidence folder and deadline (bun run media --help)
+      --dry-run                check and print the plan only
+    """
+
+/// What a tool is for, its command line and its options.
+priv fn native_rules(id: str) -> args.Rules {
+    let (what, use_, options): (str, str, Vec<str>) = match id {
+        "denoise" => ("Enhance noisy speech locally at 48 kHz; --from/--to use input-file seconds.", "<source> [--from S] [--to S]", ["--from S", "--to S"]),
+        "ced" => ("Classify audio with tiny AudioSet CPU model; --from/--to use input-file seconds. Scores are independent, not onset times.", "<source> [--from S] [--to S] [--top-k 5] [--threads 4] [--model FILE]", ["--threads N", "--from S", "--to S", "--model FILE", "--top-k N"]),
+        "midi" => ("Render editable MIDI into offline WAV audio with FluidSynth and a licensed SoundFont.", "<source.mid> [--soundfont FILE]", ["--soundfont FILE"]),
+        "fingerprint" => ("Generate local Chromaprint audio fingerprints without network lookup; --from/--to/--length use input-file seconds.", "<source> [--from S] [--to S] [--length 120]", ["--from S", "--to S", "--length S"]),
+        "tts" => ("Generate local English/other supported voice drafts with Kokoro CPU (no Vietnamese preset or forced alignment).", "--text \"...\" | --text-file FILE [--voice af_heart] [--language en-us] [--seed 0] [--threads 4] [--model FILE]", ["--threads N", "--model FILE", "--text TEXT", "--text-file FILE", "--voice NAME", "--language CODE", "--seed N"]),
+        "caption" => ("Experimental local audio captioning (MiDashengLM CPU); --from/--to use input-file seconds. Treat text as unverified.", "<source> [--from S] [--to S] [--prompt TEXT] [--tokens 96] [--context 4096] [--threads 4] [--model FILE] [--projector FILE]", ["--threads N", "--from S", "--to S", "--model FILE", "--projector FILE", "--prompt TEXT", "--tokens N", "--context N"]),
+        "vision" => ("Experimental local single-frame description (SmolVLM2 CPU); --at uses input-file seconds. Verify text against retained frames.", "<source> [--at S] [--prompt TEXT] [--tokens 96] [--context 4096] [--threads 4] [--model FILE] [--projector FILE]", ["--threads N", "--model FILE", "--projector FILE", "--prompt TEXT", "--tokens N", "--context N", "--at S"]),
+        _ => ("Read and export Broadcast WAV metadata XML with BWF MetaEdit without modifying the source.", "<source.wav>", []),
+    }
+    options.push("--dry-run")
+    args.Rules { help: "bun run media $id $use_\n$what\n$NATIVE_TAIL", options, words: .Some(if id == "tts" { 0 } else { 1 }) }
+}
+
+priv struct NativeAsk { source: Option<str>, start: f64, end: Option<f64>, at: f64, length: f64, threads: u64, top_k: u64, tokens: u64, context: u64, prompt: str, text: str, voice: str, language: str, seed: u64, model: Option<str>, projector: Option<str>, soundfont: Option<str>, given: args.Given }
+
+priv fn native_ask(t: Tool, argv: Vec<str>) -> NativeAsk needs { std.sys.Fs, std.sys.Process } fails { args.Halt, Fault, std.sys.IoError } {
+    let g = args.read(native_rules(t.id), argv)?
+    let (start, end) = span_of(g)?
+    let source: Option<str> = if t.id == "tts" { .None } else { .Some(source_of(g)?) }
+    if t.id == "midi" && ![".mid", ".midi"].contains(suffix(source ?? "")) { fail args.wrong("midi takes a .mid or .midi file") }
+    let words = g.value("--text") ?? ""
+    if t.id == "tts" {
+        if g.has("--text") == g.has("--text-file") { fail args.wrong("tts takes one of --text and --text-file") }
+        if g.value("--text-file") is .Some(path) { words = files.read(path) catch { _ => fail args.wrong("--text-file must exist") } }
+        if words.trim().is_empty() { fail args.wrong("speech text must not be empty") }
+    }
+    let top_k = count(g, "--top-k", 5)?
+    if top_k > 527 { fail args.wrong("--top-k must be between 1 and 527") }
+    let length = if g.value("--length") is .Some(raw) { second("--length", raw)? } else { 120.0 }
+    if length <= 0.0 { fail args.wrong("--length must be positive") }
+    NativeAsk {
+        source, start, end, at: if g.value("--at") is .Some(raw) { second("--at", raw)? } else { 0.0 }, length
+        threads: count(g, "--threads", 4)?, top_k, tokens: count(g, "--tokens", 96)?, context: count(g, "--context", 4096)?
+        prompt: g.value("--prompt") ?? (if t.id == "caption" { "Describe only the sounds you hear." } else { "Describe only what is visible in this image." })
+        text: words, voice: g.value("--voice") ?? "af_heart", language: g.value("--language") ?? "en-us"
+        seed: if g.value("--seed") is .Some(raw) { args.number("--seed", raw, args.Range { min: 0.0, whole: true })?.to_u64() } else { 0 }
+        model: t.weights(g.value("--model"), "defaultModel")?, projector: t.weights(g.value("--projector"), "defaultProjector")?, soundfont: t.weights(g.value("--soundfont"), "defaultSoundfont")?, given: g
+    }
+}
+
+priv fn native_plan(t: Tool, argv: Vec<str>) -> Plan needs { std.sys.Fs, std.sys.Process } fails { args.Halt, Fault, std.sys.IoError } {
+    let a = native_ask(t, argv)?
+    let needed: Vec<str> = [t.at(t.text("binary"))]
+    for path in [a.model, a.projector, a.soundfont] { if path is .Some(p) { needed.push(p.clone()) } }
+    for path in js.json.strs(js.json.get(t.about, "requiredFiles")) { needed.push(t.at(path)) }
+    let about = Doc.of([
+        ("tool", .Str(t.id.clone())), ("source", some_str(a.source)), ("clock", .Str("input-file seconds")), ("fromSeconds", py.real(a.start)), ("toSeconds", some_real(a.end))
+        ("requiredFiles", strings(needed)), ("parameters", native_parameters(t.id, a))
+    ])
+    Plan { about, needed }
+}
+
+/// Every option the tool has, with what it was given or its usual value.
+priv fn native_parameters(id: str, a: NativeAsk) -> std.json.Value {
+    let out: Vec<(str, std.json.Value)> = []
+    if a.source.is_some() { out.push(("source", some_str(a.source))) }
+    for option in native_rules(id).options {
+        let flag = option.split(" ")[0]
+        let asked = some_str(a.given.value(flag))
+        match flag {
+            "--threads" => out.push(("threads", whole(a.threads))),
+            "--from" => out.push(("start", py.real(a.start))),
+            "--to" => out.push(("end", some_real(a.end))),
+            "--at" => out.push(("at", py.real(a.at))),
+            "--length" => out.push(("length", py.real(a.length))),
+            "--top-k" => out.push(("top_k", whole(a.top_k))),
+            "--tokens" => out.push(("tokens", whole(a.tokens))),
+            "--context" => out.push(("context", whole(a.context))),
+            "--prompt" => out.push(("prompt", .Str(a.prompt.clone()))),
+            "--voice" => out.push(("voice", .Str(a.voice.clone()))),
+            "--language" => out.push(("language", .Str(a.language.clone()))),
+            "--seed" => out.push(("seed", whole(a.seed))),
+            "--dry-run" => {},
+            _ => out.push((flag[2..].replace("-", "_"), asked)),
+        }
+    }
+    object(out)
+}
+
+/// `0.87 Speech` lines as labels with scores.
+priv fn tags_of(said: str) -> Vec<std.json.Value> {
+    let out: Vec<std.json.Value> = []
+    for line in said.lines() {
+        let words = line.trim().split_whitespace()
+        if words.len() < 2 { continue }
+        let parts = words[0].split(".")
+        let digits = parts.len() <= 2 && parts.all { p => !p.is_empty() && p.bytes().all { c => c >= '0' && c <= '9' } }
+        let score = std.num.parse_f64(words[0]) ?? 2.0
+        if !digits || !["0", "1"].contains(parts[0]) || score > 1.0 { continue }
+        out.push(object([("label", .Str(line.trim()[words[0].len()..].trim().clone())), ("score", py.real(score))]))
+    }
+    out
+}
+
+priv fn native(t: Tool, argv: Vec<str>, mut k: Keep)
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, Fault, ffmpeg.Failed, std.sys.IoError }
+{
+    let a = native_ask(t, argv)?
+    let source = a.source ?? ""
+    let program = t.at(t.text("binary"))
+    let about = Doc.of([("name", js.json.get(t.about, "name")), ("version", js.json.get(t.about, "version")), ("codeLicense", js.json.get(t.about, "codeLicense")), ("modelLicense", js.json.get(t.about, "modelLicense"))])
+    k.report.set("backend", about.v.clone())
+    k.save()?
+    if a.source.is_some() { k.report.set("sourceSha256", .Str(digest(source)?)) }
+    for (key, path) in [("modelSha256", a.model), ("projectorSha256", a.projector), ("soundfontSha256", a.soundfont)] { if path is .Some(p) { about.set(key, .Str(digest(p)?)) } }
+    k.report.set("backend", about.v.clone())
+    let audio = k.at("input.wav")
+    let said = { => std.sys.Fs.read_text(k.at("native.stdout.txt")) catch { _ => fail Fault { why: "the tool's answer is not UTF-8; inspect native.stdout.txt" } } }
+    if ["denoise", "ced", "fingerprint", "caption"].contains(t.id) {
+        let words: Vec<str> = ["ffmpeg", "-v", "error", "-nostdin", "-ss", py.number(a.start), "-i", source.clone(), "-vn"]
+        let length = if a.end is .Some(end) { Option.Some(end - a.start) } else if t.id == "fingerprint" { .Some(a.length) } else { .None }
+        if length is .Some(s) { words.append_move(["-t", py.number(s)]) }
+        words.append_move(["-ar", "48000", "-c:a", "pcm_s16le", audio.clone()])
+        k.run(words, "decode.stdout.txt", 1800)?
+    }
+    match t.id {
+        "denoise" => {
+            k.run([program, "-D", "-o", k.at("denoised"), audio], "native.stdout.txt", 1800)?
+            let made: Vec<str> = ["denoised/${e.name}" for e in std.sys.Fs.list(k.at("denoised")) ?? [] if suffix(e.name) == ".wav"]
+            if made.is_empty() { fail Fault { why: "denoiser returned no WAV" } }
+            k.report.set("audio", strings(made))
+        },
+        "ced" => {
+            k.run([program, "classify", a.model ?? "", audio, "--top-k", "${a.top_k}", "--threads", "${a.threads}"], "native.stdout.txt", 1800)?
+            let tags = tags_of(said())
+            if tags.is_empty() { fail Fault { why: "CED returned no recognizable scores; inspect native.stdout.txt" } }
+            k.report.set("tags", row(tags))
+        },
+        "fingerprint" => {
+            k.run([program, "-json", "-raw", "-length", py.number(a.length), audio], "native.stdout.txt", 1800)?
+            k.report.set("fingerprint", read_json(k.at("native.stdout.txt"))?)
+        },
+        "midi" => {
+            k.run([program, "-ni", "-F", "music.wav", "-T", "wav", "-O", "s16", "-r", "48000", a.soundfont ?? "", source], "native.stdout.txt", 1800)?
+            k.report.set("audio", .Str("music.wav"))
+        },
+        "tts" => {
+            std.sys.write_text(k.at("text.txt"), a.text)?
+            let library = t.at(t.text("espeakDirectory"))
+            let env = try { proc.env_with(std.sys.EnvPatch.new().set("PATH", "$library;${std.sys.Env.var("PATH") ?? ""}")?.set("ESPEAK_DATA_PATH", library)?)? } catch { _ => fail Fault { why: "the environment is not UTF-8" } }
+            k.run([
+                program, "--task", "tts", "--family", "kokoro_tts", "--model", a.model ?? "", "--backend", "cpu", "--threads", "${a.threads}", "--language", a.language.clone()
+                "--voice-id", a.voice.clone(), "--request-option", "seed=${a.seed}", "--text", a.text.clone(), "--out", "voice.wav"
+            ], "native.stdout.txt", 1800, .Some(env))?
+            k.report.set("audio", .Str("voice.wav"))
+        },
+        "caption" | "vision" => {
+            let media = audio
+            if t.id == "vision" {
+                let is_picture = [".png", ".jpg", ".jpeg", ".webp", ".bmp"].contains(suffix(source))
+                let name = if is_picture { "frame${suffix(source)}" } else { "frame.png" }
+                media = k.at(name)
+                if is_picture { let _ = std.sys.Fs.copy_file(source, media)? } else { k.run(["ffmpeg", "-v", "error", "-nostdin", "-ss", py.number(a.at), "-i", source, "-frames:v", "1", "-update", "1", "frame.png"], "decode.stdout.txt", 1800)? }
+                k.report.set("frame", .Str(name))
+                k.report.set("sourceSecond", if is_picture { .Null } else { py.real(a.at) })
+            }
+            let (answer, command) = asked_of_model(program, a, t.id == "caption", media, k)?
+            k.report.set("command", strings(command))
+            k.report.set("verification", .Str("unverified model hypothesis; compare with retained source media"))
+            let choice = js.json.list(js.json.get(answer, "choices")).get_cloned(0) ?? std.json.Value.Null
+            let .Some(words) = js.json.str(js.json.get(choice, "message"), "content") else { fail Fault { why: "model response has no text content; inspect response.json" } }
+            k.report.set("text", .Str(words))
+        },
+        _ => {
+            k.run([program, "--out-xml=metadata.xml", source.clone()], "native.stdout.txt", 1800)?
+            k.report.set("metadata", .Str("metadata.xml"))
+            if js.json.str(k.report.v, "sourceSha256") != Option.Some(digest(source)?) { fail Fault { why: "source changed during metadata inspection" } }
+        },
+    }
+}
+
+test "scores are read line by line" {
+    let tags = tags_of("model loaded in 0.3 s\n 0.8731  Speech\n0.12 Music, piano\n1.0 Silence\n1.5 Wrong\n0 Inside\n")
+    assert py.dumps(row(tags))? == "[{\"label\": \"Speech\", \"score\": 0.8731}, {\"label\": \"Music, piano\", \"score\": 0.12}, {\"label\": \"Silence\", \"score\": 1.0}, {\"label\": \"Inside\", \"score\": 0.0}]"
+}
+
+test "a plan names what must be there and refuses what makes no sense" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("media-native-")?
+        defer dir.close_quiet()
+        let source = js.path.resolve(dir.path(), "a.wav")
+        std.sys.write_text(source, "x")?
+        let about = std.json.Value.parse("{\"binary\":\"bin/ced.exe\",\"defaultModel\":\"models/m.gguf\"}")?
+        let ced = Tool { id: "ced", about, home: js.path.resolve(dir.path(), "home") }
+        let plan = native_plan(ced, [source.clone(), "--from", "0:01.5", "--threads", "2"])?
+        assert plan.needed == [ced.at("bin/ced.exe"), ced.at("models/m.gguf")]
+        assert py.dumps(js.json.get(plan.about.v, "parameters"))?.ends_with("\"threads\": 2, \"start\": 1.5, \"end\": null, \"model\": null, \"top_k\": 5}")
+        for bad in [["--from", "2", "--to", "1"], ["--top-k", "528"], ["--threads", "0"], ["--seed", "1"]] {
+            let words = [source.clone()]
+            words.append_cloned(bad)
+            assert (try native_plan(ced, words)) is .Err(_)
+        }
+        let speak = Tool { id: "tts", about, home: ced.home.clone() }
+        assert (try native_plan(speak, ["--text", " "])) is .Err(_) && (try native_plan(speak, [])) is .Err(_) && (try native_plan(speak, ["--text", "Hi", "--text-file", source])) is .Err(_)
+    }
+}

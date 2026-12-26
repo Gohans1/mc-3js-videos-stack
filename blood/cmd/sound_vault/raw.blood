@@ -63,14 +63,14 @@ priv fn write_mark(folder: str, key: str, pin: str, count: u64, from: str) needs
 /// Unpacks `zip` in place of `folder`, without what macOS adds; how many files that is.
 priv fn unpack_pack(zip: str, folder: str) -> u64 needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { unpack.Bad, std.sys.IoError } {
     let part = "$folder.${std.sys.Process.pid()}.part"
-    std.sys.Fs.remove_all(part) ?? ()
-    defer { std.sys.Fs.remove_all(part) ?? () }
+    std.sys.Fs.remove_tree(part) ?? ()
+    defer { std.sys.Fs.remove_tree(part) ?? () }
     let count: u64 = 0
     for name in unpack.to_folder(zip, part, js.path.name(zip))? {
         if js.path.posix(name).split("/").any { p => p == "__MACOSX" || p.starts_with("._") } { std.sys.Fs.remove(js.path.resolve(part, name))? } else { count += 1 }
     }
-    std.sys.Fs.remove_all("$part/__MACOSX") ?? ()
-    std.sys.Fs.remove_all(folder) ?? ()
+    std.sys.Fs.remove_tree("$part/__MACOSX") ?? ()
+    std.sys.Fs.remove_tree(folder) ?? ()
     files.rename(part, folder)?
     count
 }
@@ -102,7 +102,7 @@ priv fn fetch(at: Places, has_torrents: bool, tell: |str| from { tell }, downloa
                     if torrent.btih != pin { fail Fault { why: "$found is torrent ${torrent.btih}, not the pinned $pin" } }
                     let file = js.path.resolve(raw, "$source/.torrents/$id.torrent")
                     std.sys.Fs.make_dir_all(js.path.parent(file))?
-                    std.sys.Fs.copy_file(found, file)?
+                    let _ = std.sys.Fs.copy_file(found, file)?
                     if !has_torrents {
                         r.waiting.push("$title: bun run fetch:sound-raw downloads it (hours; start it detached, stop any time, a rerun resumes), then bun run setup:sound")
                         continue
@@ -120,7 +120,7 @@ priv fn fetch(at: Places, has_torrents: bool, tell: |str| from { tell }, downloa
                         continue
                     }
                     std.sys.Fs.make_dir_all(js.path.parent(zip))?
-                    std.sys.Fs.copy_file(found, zip)?
+                    let _ = std.sys.Fs.copy_file(found, zip)?
                 }
                 let count = unpack_pack(zip, folder)?
                 write_mark(folder, "sha256", files.sha256(std.sys.Fs.read(zip)?), count, js.json.str(p, "file") ?? page)?

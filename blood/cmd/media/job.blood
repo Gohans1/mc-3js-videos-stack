@@ -1,0 +1,106 @@
+/// One run of a tool in a fresh folder that keeps what it was, what it said and what it made.
+namespace media
+
+priv struct Job {
+    tool: str
+    command: Vec<str>
+    /// The parent of the new `run-*` folder.
+    out: str
+    minutes: f64
+    env: Vec<(str, str)> = []
+    /// Keeps what the tool prints in this file instead of the log.
+    stdout_file: Option<str> = .None
+}
+
+priv struct Ran { folder: str, status: str, report: Doc }
+
+/// How often the end, the deadline and Ctrl-C are looked at.
+const LOOK_NS: u64 = 100000000
+
+priv fn Ran.names(r: Ran) -> Vec<str> { js.json.strs(js.json.get(r.report.v, "artifacts")) }
+
+/// The exit code of a command that is only this run.
+priv fn Ran.code(r: Ran) -> u8 { match r.status { "completed" => 0, "interrupted" => 130, _ => 1 } }
+
+priv fn now() -> str needs { std.sys.Clock } { js.iso(std.sys.Clock.wall()) }
+
+/// A folder nobody has, `run-` and eight letters.
+priv fn fresh_folder(parent: str) -> str needs { std.sys.Fs, std.sys.Random } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(parent)?
+    let id = try { std.Uuid.v4()?.text() } catch { std.os.Errno { code } => fail std.sys.io_of(code, parent) }
+    let folder = js.path.resolve(parent, "run-${id[..8]}")
+    std.sys.Fs.create_dir(folder)?
+    folder
+}
+
+/// Runs the tool to its end, its deadline or Ctrl-C, whichever is first. What it started ends with it.
+priv fn run_job(job: Job) -> Ran needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Signals, std.sys.Stdio } fails { std.sys.IoError } {
+    let folder = fresh_folder(job.out)?
+    let file = js.path.resolve(folder, "job.json")
+    let report = Doc.of([
+        ("schemaVersion", num(1.0)), ("tool", .Str(job.tool.clone())), ("folder", .Str(folder.clone())), ("command", strings(job.command))
+        ("cwd", .Str(js.path.absolute(".")?)), ("minutes", num(job.minutes)), ("startedAt", .Str(now())), ("status", .Str("running"))
+    ])
+    report.save(file)?
+    let status = try {
+        let (code, stopped) = watched(job, folder)?
+        report.set("exitCode", if code is .Some(c) { num(c.to_f64()) } else { .Null })
+        stopped ?? (if code == Option.Some(0) { "completed" } else { "failed" })
+    } catch { std.sys.IoError { kind, path } => { report.set("error", .Str("$path: ${kind.message()}")); "failed" } }
+    report.set("status", .Str(status.clone()))
+    report.set("finishedAt", .Str(now()))
+    let made: Vec<str> = [e.name.clone() for e in std.sys.Fs.list(folder)? if e.name != "job.json"]
+    made.sort_by { (a: str, b: str) -> std.Ordering => js.text.compare(a, b) }
+    report.set("artifacts", strings(made))
+    report.save(file)?
+    Ran { folder, status, report }
+}
+
+/// Its exit code, and why it was ended when it did not end itself.
+priv fn watched(job: Job, folder: str) -> (Option<u8>, Option<str>) needs { std.sys.Clock, std.sys.Env, std.sys.Process, std.sys.Signals } fails { std.sys.IoError } {
+    let log = std.sys.Stream.File { path: js.path.resolve(folder, "process.log"), append: true }
+    let cmd = std.sys.command(job.command[0])
+    cmd.args = job.command[1..].to_vec()
+    cmd.env = .Some(env_of(job, folder)?)
+    cmd.stdout = if job.stdout_file is .Some(name) { .File { path: js.path.resolve(folder, name) } } else { log.clone() }
+    cmd.stderr = log.clone()
+    let interrupts = std.sys.Signals.open([std.sys.Signal.Int])?
+    defer { std.sys.Signals.close(move interrupts) ?? () }
+    let child = std.sys.spawn_io(cmd, std.sys.SpawnOptions { stdin: .Null, stdout: cmd.stdout.clone(), stderr: log, own_group: true, reset_sigpipe: false })?
+    let until = std.sys.Clock.now() + (job.minutes * 60e9).to_u64()
+    let stopped: Option<str> = .None
+    loop {
+        if child.wait_within(LOOK_NS)? is .Some(exit) {
+            let _ = child.close() ?? return (.None, stopped)
+            return (.Some(proc.exit_code(exit)), stopped)
+        }
+        if std.sys.Signals.try_recv(interrupts)? is .Some(_) { stopped = .Some("interrupted") } else if std.sys.Clock.now() > until { stopped = .Some("timed_out") }
+        if stopped.is_some() { child.abort(); return (.None, stopped) }
+    }
+}
+
+priv fn env_of(job: Job, folder: str) -> Vec<str> needs { std.sys.Env } fails { std.sys.IoError } {
+    try {
+        let changes = std.sys.EnvPatch.new().set("PYTHONIOENCODING", "utf-8")?.set("MC_MEDIA_RUN_DIR", folder)?
+        for (key, value) in job.env { changes = changes.set(key, value)? }
+        proc.env_with(changes)?
+    } catch { _ => fail std.sys.io(.Invalid, "the environment") }
+}
+
+test "a run keeps its log, its result and what it was, and ends at its deadline" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("media-job-")?
+        defer dir.close_quiet()
+        let job = { words: str, minutes: f64, file: Option<str> => run_job(Job { tool: "t", command: ["cmd", "/d", "/c", words.clone()], out: dir.path(), minutes, stdout_file: file })? }
+        let good = job("echo hello& echo said>&2", 1.0, .None)
+        assert good.status == "completed" && good.code() == 0 && good.names() == ["process.log"]
+        assert std.sys.Fs.read_text("${good.folder}/process.log")?.contains("hello") && std.sys.Fs.read_text("${good.folder}/process.log")?.contains("said")
+        assert text(read_json("${good.folder}/job.json")?, "status") == "completed"
+        let kept = job("echo {}& exit 3", 1.0, .Some("native.json"))
+        assert kept.status == "failed" && js.json.whole(kept.report.v, "exitCode") == Option.Some(3) && std.sys.Fs.read_text("${kept.folder}/native.json")?.trim() == "{}"
+        let late = job("ping -n 20 127.0.0.1", 0.01, .None)
+        assert late.status == "timed_out" && late.code() == 1
+        let none = run_job(Job { tool: "t", command: ["no-such-program"], out: dir.path(), minutes: 1.0 })?
+        assert none.status == "failed" && js.json.str(none.report.v, "error").is_some()
+    }
+}

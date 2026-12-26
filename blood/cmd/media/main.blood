@@ -1,0 +1,138 @@
+/// `mc media <verb>`: the list of tools, their setup, and running one of them with its evidence.
+namespace media
+
+priv fn help_of(tools: Vec<Tool>) -> str {
+    let head = """
+        Optional local media tools for AI, with independent environments and retained evidence.
+          bun run media list [--json]             Available tools and upstream/license information
+          bun run media doctor [tool] [--json]    Installed packages, binaries and runtimes; does not load/download models
+          bun run media setup <tool>              Install pinned packages or verified Windows binaries/models
+          bun run media <tool> --help             Tool-specific inputs, outputs and native configuration
+          bun run media <tool> <arguments>        Run a structured local adapter
+          bun run media ffmpeg --help             Pinned FFmpeg finishing/inspection backend, native contract
+          --out DIR       Parent for fresh run-* evidence folders (default renders/media/<tool>)
+          --minutes N     Wall-clock deadline (default 5; setup default 10). Logs and finished files survive failure.
+        Tools (bun run media <tool> --help for syntax and limits):
+        """
+    let tail = """
+        MC_MEDIA_HOME overrides the environment/model cache root (default vault/tools/media).
+        setup uses the network; execution is local, free and does not upload media. First model
+        use may download official weights, as each tool's help says. Models remain cached.
+        Output: job.json/process.log plus tool artifacts, preserving all previous runs.
+        Examples: bun run media doctor --json
+                  bun run media ocr reference.mp4 --at 5,10 --language vi
+                  bun run media separate clip.mp4 --from 0 --to 20
+                  bun run media ffmpeg probe -- clip.mp4 --keyframes-near 1,3
+        Built-ins are conveniences; native configuration and custom creative code stay available.
+        """
+    "${head.trim_end()}\n${tool_lines(tools)}\n${tail.trim_end()}"
+}
+
+priv fn bad_use(why: str) -> args.Halt { args.Halt { code: 2, err: "$why; bun run media --help\n" } }
+
+/// The run's own controls, and the words left for the tool.
+priv struct Controls { out: str, minutes: f64, rest: Vec<str> }
+
+priv fn controls_of(id: str, argv: Vec<str>, usual: f64) -> Controls needs { std.sys.Fs } fails { args.Halt, std.sys.IoError } {
+    let c = Controls { out: js.path.absolute("renders/media/$id")?, minutes: usual, rest: [] }
+    let i: u64 = 0
+    while i < argv.len() {
+        let word = argv[i].clone()
+        i += 1
+        if word.starts_with("--") && (word.find("=") ?? 0) > 2 { fail bad_use("write ${word.replacen("=", " ", 1)}: a space between an option and its value, instead of =") }
+        if word != "--out" && word != "--minutes" { c.rest.push(word); continue }
+        let value = argv.get_cloned(i) ?? ""
+        i += 1
+        if value.is_empty() || value.starts_with("--") { fail bad_use("$word needs a value") }
+        if word == "--out" { c.out = js.path.absolute(value)? } else { c.minutes = args.number("--minutes", value, args.Range { min: 5e-324 })? }
+    }
+    c
+}
+
+/// Downloads the tool's packages and pinned files, each step a run of its own.
+priv fn setup(root: str, t: Tool, argv: Vec<str>, help: str) -> u8
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Signals, std.sys.Stdio } fails { args.Halt, std.sys.IoError }
+{
+    let c = controls_of(t.id, argv, 10.0)?
+    let _ = args.read(args.Rules { help, options: [], words: .Some(0) }, c.rest)?
+    let steps: Vec<Vec<str>> = []
+    let pip = { packages: Vec<str> => let words = ["uv", "pip", "install", "--python", t.python()]; words.append_cloned(packages); words }
+    if !t.packages().is_empty() {
+        if !files.exists(t.python()) { steps.push(["uv", "venv", "--python", t.text("python"), t.at("env")]) }
+        let cpu = js.json.strs(js.json.get(t.about, "cpuPackages"))
+        if !cpu.is_empty() { cpu.append_move(["--index-url", "https://download.pytorch.org/whl/cpu"]); steps.push(pip(cpu)) }
+        steps.push(pip(t.packages()))
+    }
+    if !js.json.list(js.json.get(t.about, "assets")).is_empty() || js.json.get(t.about, "build").is_object() { steps.push([own_program(root), "install", t.id.clone()]) }
+    for command in steps {
+        let ran = run_job(Job { tool: "setup:${t.id}", command, out: c.out.clone(), minutes: c.minutes })?
+        say(ran.report.text())
+        if ran.status != "completed" { return 1 }
+    }
+    0
+}
+
+priv fn own_program(root: str) -> str { js.path.resolve(root, "dist/bin/media.exe") }
+
+/// Checks the words, then runs the tool in a child with a deadline and keeps what it did.
+priv fn run_tool(root: str, t: Tool, argv: Vec<str>) -> u8
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Signals, std.sys.Stdio } fails { args.Halt, Fault, std.sys.IoError }
+{
+    let c = controls_of(t.id, argv, 5.0)?
+    let plan = planned(root, t, c.rest)?
+    if c.rest.contains("--dry-run") { say(py.dumps(plan.about.v, py.Json { ascii: false }) ?? "{}"); return 0 }
+    for path in plan.needed { if !files.exists(path) { fail bad_use("missing $path: bun run media setup ${t.id}") } }
+    if !t.packages().is_empty() && !files.exists(t.python()) { fail bad_use("tool ${t.id} is not installed: bun run media setup ${t.id}") }
+    std.sys.Fs.make_dir_all(t.models())?
+    std.sys.Stdio.eprintln("Running ${t.text("name")}; deadline ${js.number(c.minutes)} min; evidence parent: ${c.out}")
+    let command = [own_program(root), "work", t.id.clone()]
+    command.append_cloned(c.rest)
+    let ran = run_job(Job { tool: t.id.clone(), command, out: c.out, minutes: c.minutes, env: [("MC_MEDIA_TIMEOUT_SECONDS", js.number(c.minutes * 60.0))] })?
+    let result = js.path.resolve(ran.folder, "result.json")
+    if LISTENERS.contains(t.id) && files.exists(result) {
+        let said = read_json(result)?
+        for key in ["audioCoverage", "error"] { if js.json.truthy(js.json.get(said, key)) { ran.report.set(key, js.json.get(said, key)) } }
+    }
+    say(ran.report.text())
+    ran.code()
+}
+
+priv fn run(argv: Vec<str>) -> u8
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Signals, std.sys.Stdio, std.tasks.Tasks }
+    fails { args.Halt, Fault, ffmpeg.Failed, std.sys.IoError }
+{
+    let verb = argv.get_cloned(0) ?? "help"
+    let rest: Vec<str> = if argv.is_empty() { [] } else { argv[1..].to_vec() }
+    let root = root_folder()?
+    if verb == "ffmpeg" { return vendor(root, rest)? }
+    let tools = all_tools(root)?
+    let help = help_of(tools)
+    if ["help", "--help", "-h"].contains(verb) { say(help); return 0 }
+    if verb == "list" || verb == "doctor" {
+        let given = args.read(args.Rules { help, options: ["--json"], words: .Some(if verb == "doctor" { 1 } else { 0 }) }, rest)?
+        let asked = given.words.get_cloned(0)
+        if asked is .Some(id) { if id != "ffmpeg" && !tools.any({ t => t.id == id }) { fail bad_use("unknown tool $id") } }
+        return if catalogue(tools, asked, verb == "doctor", given.has("--json")) { 0 } else { 1 }
+    }
+    let has_id = ["setup", "install", "work"].contains(verb)
+    if verb == "setup" && (rest.any({ w => w == "--help" || w == "-h" }) || rest.get_cloned(0) == Option.Some("help")) { say(help); return 0 }
+    let id = if has_id { rest.get_cloned(0) ?? "(missing)" } else { verb.clone() }
+    let own: Vec<str> = if has_id && !rest.is_empty() { rest[1..].to_vec() } else { rest }
+    let .Some(t) = tools.find({ t => t.id == id }) else { fail bad_use("unknown tool $id; available: ${std.text.join([t.id.clone() for t in tools], ", ")}") }
+    match verb {
+        "setup" => setup(root, t, own, help)?,
+        "install" => { install(t)?; 0 },
+        "work" => work(root, t, own)?,
+        _ => run_tool(root, t, own)?,
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Signals, std.sys.Stdio } {
+    let failed = { why: str => { std.sys.Stdio.eprintln(why); 1 } }
+    try { provide { std.tasks.PoolTasks } { run(std.os.args())? } } catch {
+        args.Halt { code, out, err } => args.halted(code, out, err),
+        Fault { why } => failed(why),
+        f: ffmpeg.Failed => failed("${f.said.trim()}\n${f.text()}"),
+        std.sys.IoError { kind, path } => failed("$path: ${kind.message()}"),
+    }
+}

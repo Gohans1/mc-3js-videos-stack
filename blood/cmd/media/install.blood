@@ -1,0 +1,112 @@
+/// `mc media setup`: the pinned binaries, models and sources of a tool.
+namespace media
+
+/// Downloads, checks, unpacks and builds what `t` pins. A download goes on where it stopped; a file that is there and
+/// differs is left alone and named.
+priv fn install(t: Tool) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Fault, ffmpeg.Failed, std.sys.IoError } {
+    std.sys.Fs.make_dir_all(t.home)?
+    let done: Vec<std.json.Value> = []
+    let receipt = { status: str => Doc.of([("tool", .Str(t.id.clone())), ("status", .Str(status.clone())), ("assets", row(done))]).save(t.at("installed.json"))? }
+    for asset in js.json.list(js.json.get(t.about, "assets")) {
+        let (url, sha) = (text(asset, "url"), text(asset, "sha256"))
+        let size = js.json.whole(asset, "size") ?? 0
+        if !url.starts_with("https://") { fail Fault { why: "native asset URLs require HTTPS" } }
+        let target = inside_home(t, text(asset, "path"))?
+        if (std.sys.Fs.stat(target)?.len catch { _ => 0 }) != size || !files.is_file(target) {
+            std.sys.Fs.make_dir_all(js.path.parent(target))?
+            let _ = ffmpeg.run("curl.exe", ["--fail", "--location", "--retry", "2", "--connect-timeout", "20", "--max-time", "300", "--continue-at", "-", "--output", target.clone(), url], 330)?
+        }
+        if std.sys.Fs.stat(target)?.len != size || digest(target)? != sha { fail Fault { why: "size/SHA-256 mismatch; retained for inspection: $target" } }
+        if js.json.str(asset, "unpackTo") is .Some(folder) { unpack_checked(target, inside_home(t, folder)?)? }
+        done.push(js.json.set(asset, "verified", .Bool(true)))
+        receipt("partial")
+        say("verified: $target")
+    }
+    let build = js.json.get(t.about, "build")
+    if build.is_object() {
+        let (source, folder) = (t.at("source"), t.at("build"))
+        checked_out(text(build, "repository"), text(build, "revision"), source)?
+        let _ = ffmpeg.run("cmake", ["-S", source, "-B", folder.clone(), "-G", "MinGW Makefiles", "-DGGML_NATIVE=OFF", "-DGGML_CUDA=OFF", "-DLLAMA_CURL=OFF", "-DCMAKE_BUILD_TYPE=Release"], 180)?
+        let _ = ffmpeg.run("cmake", ["--build", folder, "--target", text(build, "target"), "--parallel", "2"], 900)?
+    }
+    receipt("completed")
+}
+
+priv fn inside_home(t: Tool, path: str) -> str needs { std.sys.Fs } fails { Fault } {
+    try { files.inside(t.home, path)? } catch { files.Outside { .. } => fail Fault { why: "asset path must stay in its tool cache" } }
+}
+
+/// Unpacks what is not there yet. Nothing is written when a name leaves the folder or a file there is another one.
+priv fn unpack_checked(archive: str, folder: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { Fault, std.sys.IoError } {
+    let label = js.path.name(archive)
+    try {
+        let zip = unpack.open(archive, label)?
+        defer zip.close()
+        for entry in zip.entries {
+            if entry.is_folder() { continue }
+            let target = unpack.inside(entry.name, folder, label)?
+            if files.is_file(target) && !std.bytes.eq(std.sys.Fs.read(target)?, zip.bytes(entry)?) { fail Fault { why: "existing file changed; left intact: $target" } }
+        }
+        for entry in zip.entries {
+            let target = unpack.inside(entry.name, folder, label)?
+            if entry.is_folder() { std.sys.Fs.make_dir_all(target)?; continue }
+            if files.exists(target) { continue }
+            std.sys.Fs.make_dir_all(js.path.parent(target))?
+            let part = "$target.${std.sys.Process.pid()}.part"
+            defer files.remove_quiet(part)
+            std.sys.Fs.write(part, zip.bytes(entry)?)?
+            files.rename(part, target)?
+        }
+    } catch { unpack.Bad { why } => fail Fault { why }, _ => ? }
+}
+
+/// The repository's files at `revision` in `source`, cloned without its other history.
+priv fn checked_out(repository: str, revision: str, source: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { ffmpeg.Failed } {
+    if !files.exists(source) { let _ = ffmpeg.run("git", ["-c", "core.symlinks=false", "clone", "--filter=blob:none", "--no-checkout", repository, source.clone()], 180)? }
+    let head = try { std.text.from_utf8_lossy(ffmpeg.run("git", ["-C", source.clone(), "rev-parse", "HEAD"], 15)?.out).trim().clone() } catch { _ => "" }
+    if head != revision { let _ = ffmpeg.run("git", ["-C", source.clone(), "fetch", "--depth", "1", "origin", revision.clone()], 180)? }
+    let _ = ffmpeg.run("git", ["-C", source, "checkout", "--detach", revision], 180)?
+}
+
+test "an archive goes in whole or not at all, and only what is missing is written" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("media-install-")?
+        defer dir.close_quiet()
+        let at = { name: str => js.path.resolve(dir.path(), name) }
+        let zip = { name: str, entry: str, body: str =>
+            std.sys.write_text(at("body.txt"), body)?
+            let _ = ffmpeg.run("python", ["-c", "import sys,zipfile; zipfile.ZipFile(sys.argv[1],'w').write(sys.argv[2],sys.argv[3])", at(name), at("body.txt"), entry.clone()], 30)?
+        }
+        std.sys.write_text(at("keep"), "kept")?
+        zip("bad.zip", "../keep", "evil")
+        assert (try unpack_checked(at("bad.zip"), at("out"))) is .Err(_)
+        assert std.sys.Fs.read_text(at("keep"))? == "kept" && !files.exists(at("out"))
+        zip("good.zip", "runtime.dll", "a".repeat(300000))
+        unpack_checked(at("good.zip"), at("out"))?
+        assert std.sys.Fs.read_text(at("out/runtime.dll"))?.len() == 300000
+        unpack_checked(at("good.zip"), at("out"))?
+        std.sys.write_text(at("out/runtime.dll"), "mine")?
+        assert (try unpack_checked(at("good.zip"), at("out"))) is .Err(_) && std.sys.Fs.read_text(at("out/runtime.dll"))? == "mine"
+    }
+}
+
+test "a new clone and one that stopped half way both hold the pinned files" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("media-source-")?
+        defer dir.close_quiet()
+        let origin = js.path.resolve(dir.path(), "origin")
+        std.sys.Fs.make_dir_all(origin)?
+        std.sys.write_text("$origin/CMakeLists.txt", "project(test)")?
+        let git = { words: Vec<str> => let all = ["-C", origin.clone()]; all.append_cloned(words); std.text.from_utf8_lossy(ffmpeg.run("git", all, 30)?.out).trim().clone() }
+        let _ = git(["init"])
+        let _ = git(["add", "."])
+        let _ = git(["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-m", "fixture"])
+        let pin = git(["rev-parse", "HEAD"])
+        for name in ["fresh", "resumed"] {
+            let source = js.path.resolve(dir.path(), name)
+            if name == "resumed" { let _ = ffmpeg.run("git", ["clone", "--no-checkout", origin.clone(), source.clone()], 30)? }
+            checked_out(origin, pin, source)?
+            assert std.sys.Fs.read_text("$source/CMakeLists.txt")? == "project(test)"
+        }
+    }
+}

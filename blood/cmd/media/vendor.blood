@@ -1,0 +1,130 @@
+/// `mc media ffmpeg`: the pinned ffmpeg-skill, whose scripts keep their own arguments.
+namespace media
+
+const VENDOR_HELP: str = """
+    Pinned ffmpeg-skill backend; optional tools, no imported skill workflow.
+      bun run media ffmpeg list [--json]                  Compact tool/overlap inventory
+      bun run media ffmpeg schema <tool>                 One native tool spec, without global contract
+      bun run media ffmpeg contract -- --static --tool cut  Parser-derived native contract
+      bun run media ffmpeg doctor [--minutes 1]           Actual FFmpeg capabilities and evidence
+      bun run media ffmpeg <tool> --help                  Native parser help, no processing
+      bun run media ffmpeg <tool> [--out DIR] [--minutes N] -- <native arguments>
+    Use -- to separate wrapper controls from ALL native arguments; native -o/--output is a FILE.
+    Default deadline: 5 minutes, maximum: 1440. Each run keeps job.json, native.json,
+    process.log and result.json under a fresh run-* folder. Native output paths are unchanged:
+    pass -o explicitly, or read the native help for its default (often beside the source).
+    Native --dry-run can analyze media; verify ignores it; speech models may download.
+    An exit 0 records execution only: inspect native.verified, unverified, source_carry,
+    warnings, skipped and fallbacks. No semantic listening/viewing or film-clock conversion.
+    Examples: bun run media ffmpeg probe -- clip.mp4 --keyframes-near 1,3
+              bun run media ffmpeg export --minutes 10 -- clip.mp4 --preset prores -o master.mov
+              bun run media ffmpeg check -- draft.mp4 --compare old.mp4 --expect-changed 1-3
+    """
+
+priv fn bad_vendor_use(why: str) -> args.Halt { args.Halt { code: 2, err: "$why; bun run media ffmpeg --help\n" } }
+
+/// Runs a script of the skill and hands on what it said and its exit code.
+priv fn hand_on(words: Vec<str>) -> args.Halt needs { std.sys.Clock, std.sys.Process } {
+    let all: Vec<str> = ["-B"]
+    all.append_cloned(words)
+    let cmd = std.sys.command("python")
+    cmd.args = all
+    cmd.timeout_ns = 30000000000
+    try {
+        let done = std.sys.Process.run_status(cmd)?
+        args.Halt { code: proc.exit_code(done.status), out: done.stdout, err: done.stderr }
+    } catch { std.sys.IoError { kind, .. } => args.Halt { code: 1, err: "python: ${kind.message()}\n" } }
+}
+
+/// Whole numbers JavaScript cannot hold, as texts; the skill's hashes and offsets can be that big.
+priv fn safe_numbers(v: std.json.Value) -> std.json.Value {
+    match v {
+        .Number(n) => {
+            let digits = n.text.strip_prefix("-") ?? n.text
+            let is_big = !digits.is_empty() && digits.bytes().all({ c => c >= '0' && c <= '9' }) && (std.num.parse_f64(digits) ?? 0.0) > 9007199254740991.0
+            if is_big { .Str(n.text.clone()) } else { v.clone() }
+        },
+        .List(_) => row([safe_numbers(x) for x in js.json.list(v)]),
+        .Object { .. } => object([(key.clone(), safe_numbers(x)) for (key, x) in js.json.entries(v)]),
+        _ => v.clone(),
+    }
+}
+
+/// What the tool printed: a document, lines of documents, or neither.
+priv fn native_of(said: str) -> (std.json.Value, str) {
+    if std.json.Value.parse(said) is .Ok(v) { return (safe_numbers(v), "json") }
+    let lines: Vec<str> = [l.clone() for l in said.trim().lines()]
+    let rows: Vec<std.json.Value> = []
+    for line in lines { if std.json.Value.parse(line) is .Ok(v) { rows.push(safe_numbers(v)) } }
+    if lines.len() > 1 && rows.len() == lines.len() { return (row(rows), "jsonl") }
+    (.Null, if said.trim().is_empty() { "empty" } else { "text" })
+}
+
+priv fn vendor(root: str, argv: Vec<str>) -> u8
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Signals, std.sys.Stdio } fails { args.Halt, Fault, std.sys.IoError }
+{
+    let tool = argv.get_cloned(0) ?? "help"
+    if ["help", "-h", "--help"].contains(tool) { say(VENDOR_HELP.trim()); return 0 }
+    let rest = argv[1..].to_vec()
+    let split = rest.find_index({ w => w == "--" })
+    let controls = rest[..split ?? rest.len()].to_vec()
+    let native: Vec<str> = if split is .Some(at) { rest[at + 1..].to_vec() } else { [] }
+    let home = js.path.resolve(root, "third-party/ffmpeg-skill")
+    let contract = js.path.resolve(home, "scripts/_contract.py")
+    let read = { options: Vec<str>, words: u64 => args.read(args.Rules { help: VENDOR_HELP, options, words: .Some(words) }, controls)? }
+    if tool == "contract" {
+        let _ = read([], 0)
+        let words = [contract]
+        words.append_cloned(native)
+        fail hand_on(words)
+    }
+    let inventory = hand_on([contract.clone(), "--static"])
+    if inventory.code != 0 { fail inventory }
+    let specs = js.json.list(js.json.get(std.json.Value.parse(inventory.out) ?? .Null, "tools"))
+    let spec = { name: str => specs.find { s => text(s, "name") == name } }
+    if tool == "schema" {
+        let given = read([], 1)
+        if !native.is_empty() { fail bad_vendor_use("schema takes one tool name before any -- separator") }
+        let .Some(found) = spec(given.words.get_cloned(0) ?? "") else { fail bad_vendor_use("schema needs a native tool name, e.g. schema cut") }
+        say(js.stringify(found, 2) ?? "{}")
+        return 0
+    }
+    if tool == "list" {
+        let given = read(["--json"], 0)
+        if !native.is_empty() { fail bad_vendor_use("list takes no native arguments") }
+        let taken = read_json(js.path.resolve(home, "adoption.json"))?
+        let rows: Vec<std.json.Value> = [object([
+            ("name", js.json.get(s, "name")), ("summary", js.json.get(s, "description")), ("adoption", js.json.get(taken, text(s, "name"))), ("reencodesAudio", js.json.get(s, "reencodes_audio"))
+            ("reencodesVideo", js.json.get(s, "reencodes_video")), ("dryRun", js.json.get(s, "dry_run")), ("unverified", js.json.get(s, "unverified_properties"))
+        ]) for s in specs]
+        say(if given.has("--json") { js.stringify(row(rows), 2) ?? "[]" } else { std.text.join(["${text(r, "name")}: ${text(r, "adoption")}\n  ${text(r, "summary")}" for r in rows], "\n") })
+        return 0
+    }
+    if tool != "doctor" && spec(tool).is_none() { fail bad_vendor_use("unknown native tool $tool") }
+    let script = if tool == "doctor" { contract } else { js.path.resolve(home, "scripts/$tool.py") }
+    if tool != "doctor" && (controls.any({ w => w == "-h" || w == "--help" }) || controls.get_cloned(0) == Option.Some("help")) { fail hand_on([script, "--help"]) }
+    let given = read(["--out DIR", "--minutes N"], 0)
+    let minutes = if given.value("--minutes") is .Some(raw) { args.number("--minutes", raw, args.Range { min: 1.0 / 60.0, max: 1440.0 })? } else { 5.0 }
+    let out = js.path.absolute(given.value("--out") ?? "renders/media/ffmpeg/$tool")?
+    if tool != "doctor" && split.is_none() { fail bad_vendor_use("native arguments require a -- separator") }
+    let command: Vec<str> = ["python", "-B", script]
+    if tool == "doctor" { command.push("doctor") }
+    command.push("--json")
+    command.append_cloned(native)
+    std.sys.Stdio.eprintln("Running ffmpeg-skill $tool; deadline ${js.number(minutes)} min; evidence parent: $out")
+    let ran = run_job(Job { tool: "ffmpeg:$tool", command, out, minutes, stdout_file: .Some("native.json") })?
+    let result = js.path.resolve(ran.folder, "result.json")
+    let (said, format) = native_of(std.text.from_utf8_lossy(std.sys.Fs.read(js.path.resolve(ran.folder, "native.json")) ?? []))
+    ran.report.set("resultFile", .Str(result.clone()))
+    if format.starts_with("json") { ran.report.set("native", said) }
+    ran.report.set("nativeFormat", .Str(format))
+    ran.report.save(result)?
+    say(ran.report.text())
+    ran.code()
+}
+
+test "what a native tool printed is a document, lines of them, or text" {
+    let (v, format) = native_of("{\"offset\": 12345678901234567890, \"n\": -5, \"x\": 1.5}\n")
+    assert format == "json" && js.stringify(v, 0)? == "{\"offset\":\"12345678901234567890\",\"n\":-5,\"x\":1.5}"
+    assert native_of("{\"a\":1}\r\n{\"a\":2}\n").1 == "jsonl" && native_of("done").1 == "text" && native_of(" \n").1 == "empty"
+}
