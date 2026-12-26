@@ -100,10 +100,13 @@ const ENCODER: str = "mediabunny"
 
 /// The fields of a manifest that may change, and those that are compared name by name. Every other
 /// field has to be the original one.
-const FREE_FIELDS: [str; 3] = ["scripts", "blood-studio", "live-studio"]
-const LISTS: [str; 5] = ["exports", "dependencies", "devDependencies", "optionalDependencies", "peerDependencies"]
+const FREE_FIELDS: [str; 3] = ["scripts", "blood-studio", "live-studio.sound"]
+const LISTS: [str; 6] = ["live-studio", "exports", "dependencies", "devDependencies", "optionalDependencies", "peerDependencies"]
 /// The exports no page imports: they may go once `NAMES` says what does their work.
 const TOOLS_OUTSIDE: [str; 3] = ["live-studio/camera-bake", "live-studio/src/live.mjs", "live-studio/src/lite.mjs"]
+
+/// Whether `name` is a package of this repository that a film's page gets.
+priv fn is_ours(name: str) -> bool { name == "live-studio" || PACKAGES.any({ package => package == name }) }
 
 priv fn rule(path: str) -> str {
     for row in RULES { if path == row.0 || (row.0.ends_with("/") && path.starts_with(row.0)) { return row.1.clone() } }
@@ -241,7 +244,8 @@ pub fn pin_faults(pairs: Vec<Pair>, names: str) -> Vec<str> fails { std.json.Bad
             if !LISTS.any({ list => list == field.0 }) { out.push("${pair.path}: ${field.0} was ${field.1} in the original"); continue }
             for m in moved(js.json.get(old, field.0), js.json.get(now, field.0)) {
                 if field.0 != "exports" {
-                    if used.contains(m.0) { out.push("${pair.path}: ${field.0}: ${m.0} was ${m.1} in the original") }
+                    if FREE_FIELDS.any({ free => free == "${field.0}.${m.0}" }) { continue }
+                    if field.0 == "live-studio" || used.contains(m.0) || is_ours(m.0) { out.push("${pair.path}: ${field.0}: ${m.0} was ${m.1} in the original") }
                     continue
                 }
                 let name = "$package${m.0.strip_prefix(".") ?? ""}"
@@ -293,7 +297,7 @@ test "the charter's folders are picture whatever a row says, and nothing new get
 
 test "versions, patches and exports are held to the original" {
     let stage = "{\"name\":\"film-stage\",\"exports\":{\"./post\":\"./src/post.ts\"},\"dependencies\":{\"n8ao\":\"catalog:\",\"film-kit\":\"workspace:*\"},\"peerDependencies\":{\"three\":\"catalog:\"}}"
-    let film = "{\"name\":\"__NAME__\",\"scripts\":{\"at\":\"bun at.ts\"},\"dependencies\":{\"three\":\"catalog:\",\"react\":\"1.0.0\"}}"
+    let film = "{\"name\":\"__NAME__\",\"scripts\":{\"at\":\"bun at.ts\"},\"dependencies\":{\"three\":\"catalog:\",\"react\":\"1.0.0\",\"film-stage\":\"workspace:*\"},\"live-studio\":{\"ratio\":\"9:16\",\"sound\":[\"mix.py\"]}}"
     let root = "{\"workspaces\":{\"catalog\":{\"three\":\"0.187.0\",\"n8ao\":\"2.0.1\",\"vite\":\"8.4.4\"}},\"patchedDependencies\":{\"n8ao@2.0.1\":\"patches/n8ao@2.0.1.patch\"}}"
     let lock = """
             "n8ao": ["n8ao@2.0.1", "", { "dependencies": { "bvh.js": "^0.0.13" } }, "sha512-a"],
@@ -316,6 +320,8 @@ test "versions, patches and exports are held to the original" {
         ("packages/live-studio/package.json", ",\"./camera-bake\":\"./src/camera-bake.ts\"", "", "film scripts import live-studio/camera-bake")
         ("packages/live-studio/package.json", "1.65.1", "1.60.0", "mediabunny was"), ("packages/live-studio/package.json", "\"vite\":\"catalog:\",", "", "")
         ("templates/real-film/package.json", "\"three\":\"catalog:\"", "\"three\":\"0.188.0\"", "three was")
+        ("templates/real-film/package.json", ",\"film-stage\":\"workspace:*\"", "", "film-stage was \"workspace:*\""), ("packages/film-stage/package.json", ",\"film-kit\":\"workspace:*\"", "", "film-kit was")
+        ("templates/real-film/package.json", "9:16", "16:9", "live-studio: ratio was"), ("templates/real-film/package.json", "mix.py", "mc mix", "")
         ("templates/real-film/package.json", "bun at.ts", "mc at", ""), ("templates/real-film/package.json", ",\"react\":\"1.0.0\"", "", "")
     ]
     let files: Vec<(str, str)> = [("packages/film-stage/package.json", stage), ("packages/live-studio/package.json", studio), ("templates/real-film/package.json", film), ("package.json", root), ("bun.lock", lock)]

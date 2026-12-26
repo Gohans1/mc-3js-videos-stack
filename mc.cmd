@@ -31,6 +31,9 @@ set "PATH=%USERPROFILE%\scoop\apps\llvm\current\bin;%BLOOD%\bin;%PATH%"
 if not defined BLOOD_JOBS set BLOOD_JOBS=4
 pushd "%~dp0"
 if not exist dist\bin mkdir dist\bin
+rem A build does not download the packages of package.lock. With all of them there this takes a moment and no network.
+blood pkg fetch >&2
+if errorlevel 1 echo mc: the packages of package.lock could not be fetched into %BLOOD_CACHE_DIR% %HELP%>&2& popd & exit /b 1
 set /a TRIES=0
 :memory
 set FREE=3000

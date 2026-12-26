@@ -1,8 +1,8 @@
 # Blood friction: blood-core
 
-Blood 0.0.22 (#bf91a928), Windows 11, 20 threads, `BLOOD_JOBS=4`. Newest last.
+Blood 0.0.23 (#5451f8f8), Windows 11, 20 threads, `BLOOD_JOBS=4`. Newest last.
 
-Tried again on Blood 0.0.23 (#5451f8f8) with the reproductions below: entry 1 is fixed (`blood build good` builds `good.main`). Entries 2, 5 to 10, 13, 14 and 17 to 22 behave as written. For 11 see its last line. 3, 4, 12, 15 and 16 were not tried again.
+Entries 1 to 22 were found on 0.0.22 (#bf91a928) and tried again on 0.0.23 with the reproductions below: entry 1 is fixed (`blood build good` builds `good.main`). Entries 2, 5 to 10, 13, 14 and 17 to 22 behave as written. For 11 see its last line. 3, 4, 12, 15 and 16 were not tried again.
 
 ## 1. `blood build <package>` works for minutes before it refuses a wrong entry
 
