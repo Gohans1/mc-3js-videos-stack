@@ -65,7 +65,7 @@ function shell(k: Kit) {
       k.box("alu#8d9194", 0.045, 1.33, 0.06, 0, 0.97, -0.05, { bevel: 0.004 });
       k.box("glass#d3e2df", w - 0.1, 1.33, 0.008, 0, 0.97, -0.06, { bevel: 0 });
       k.box("laminate#cfcbc0", w + 0.1, 0.03, 0.26, 0, 0.89, 0.09, { bevel: 0.008 });
-      k.at(0, 2.33, 0.065, 0, () => blind(k, w - 0.04, 1.33, a < 1 ? 0.55 : 0.8));
+      k.at(0, 2.33, 0.065, 0, () => blind(k, w - 0.04, 1.33, a < 1 ? 0.55 : 0.62));
     });
     for (let i = 0; i < 16; i++) k.box("paint#dedbd1", 0.05, 0.56, 0.055, c - 0.6 + i * 0.08, 0.16, 0.2, { bevel: 0.018 });
     for (const y of [0.19, 0.67]) k.cyl("paint#dedbd1", 0.018, 1.3, c, y, 0.2, { axis: "x", sides: 14 });

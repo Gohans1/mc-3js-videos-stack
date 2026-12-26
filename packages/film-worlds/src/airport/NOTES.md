@@ -658,7 +658,7 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - **makePeople** `vehicles` are the objects an extra may ride, by label.
 - **newHandset**, **onThePhone** Everybody whose act is `phone` holds a handset at the ear; nothing has to be asked for.
 - **pilotShirt**, **serviceShirt** White or tinted shirt painted over what the body wears: collar, tie, shoulder bars with their stripes. **firmMark** takes a maker's badge away.
-- **wearPlate** Two words on the chest: BORDER CONTROL, CUSTOMS.
+- **wearPlate** Two words on the chest: BORDER CONTROL, CUSTOMS. It is laid on the cloth with the arm hanging, because the chest moves with the shoulder and would swallow the outer half.
 - **captainFlying**, **copilotFlying** The same two pilots in shirt sleeves with headsets, for the flight deck; `captain` and `copilot` wear their jackets.
 
 ## `prints.ts`

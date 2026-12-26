@@ -110,7 +110,7 @@ drawn("escape-slide", "aircraft", "Inflated escape slide, top at a 737's door si
 
 drawn("tray", "security", "Checkpoint tray, 60 x 42 cm", (k) => tray(k));
 drawn("tray-stack", "security", "Stack of twelve trays", (k) => trayStack(k, 12));
-drawn("roller-bed", "security", "Two metres of roller table", (k) => rollerBed(k, 0, 2));
+drawn("roller-bed", "security", "Two metres of roller table", (k) => rollerBed(k, 1, -1));
 drawn("search-table", "security", "Steel search table", (k) => steelTable(k, 1.8, 0.8, 0.85));
 drawn("xray", "security", "Cabin-bag X-ray with lead curtains", (k) => xray(k));
 drawn("xray-desk", "security", "X-ray operator's desk with two screens", operatorDesk);

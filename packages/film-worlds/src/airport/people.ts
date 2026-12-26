@@ -295,21 +295,27 @@ async function wearPass(person: THREE.Object3D, holder: Holder) {
 }
 
 async function wearPlate(person: THREE.Object3D, words: string) {
+  const arm = person.getObjectByName("mixamorigLeftArm")!;
+  const rest = arm.quaternion.clone();
+  const shoulder = arm.parent!.getWorldQuaternion(new THREE.Quaternion());
+  const down = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -0.95);
+  arm.quaternion.premultiply(shoulder.clone().invert().multiply(down).multiply(shoulder));
   person.updateMatrixWorld(true);
-  const [x, y] = [0.095, 1.41];
+  const [x, y] = [0.085, 1.41];
   const cloth = person.getObjectsByProperty("isSkinnedMesh", true).filter((o) => (o as unknown as THREE.SkinnedMesh<THREE.BufferGeometry, THREE.Material>).material.name.endsWith("_body"));
   const chest = (dx: number, dy: number) => new THREE.Raycaster(new THREE.Vector3(x + dx, y + dy, 1), new THREE.Vector3(0, 0, -1)).intersectObjects(cloth, false)[0]?.point;
   const under = [-1, -0.5, 0, 0.5, 1].flatMap((i) => [-1, 0, 1].map((j) => chest(i * 0.039, j * 0.011)));
   if (!under.every((p) => p)) throw new Error(`${person.name}: no chest to pin "${words}" on`);
   const [middle, left, right, low, high] = [7, 1, 13, 6, 8].map((i) => under[i]!) as [THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3];
   const n = right.clone().sub(left).cross(high.clone().sub(low)).normalize();
-  const at = middle.clone().addScaledVector(n, Math.max(...under.map((p) => p!.clone().sub(middle).dot(n))));
+  const at = middle.clone().addScaledVector(n, 0.0015 + Math.max(...under.map((p) => p!.clone().sub(middle).dot(n))));
   const thing = await built((k) =>
     k.with(new THREE.Matrix4().lookAt(n, new THREE.Vector3(), new THREE.Vector3(0, 1, 0)).setPosition(at), () => {
       k.box("paint#c9ccd0", 0.078, 0.022, 0.003, 0, -0.011, 0.002, { bevel: 0.001 });
       k.print(plateKey(words, 0.074, 0.018, "#16233a", "#f2f2ee"), 0.074, 0.018, 0, 0, 0.0037);
     }));
   person.getObjectByName("mixamorigSpine2")!.attach(thing);
+  arm.quaternion.copy(rest);
 }
 
 export async function makePerson(name: RoleName, size = 1024, indoors = false): Promise<Performer> {

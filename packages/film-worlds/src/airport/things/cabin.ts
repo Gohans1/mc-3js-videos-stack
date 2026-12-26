@@ -390,12 +390,12 @@ export function vestibule(k: Kit, z0: number, z1: number, doors: readonly number
   }
 }
 
-export function curtain(k: Kit, x: number, z: number, width: number) {
-  const folds = 7;
+export function curtain(k: Kit, x: number, z: number, width: number, drawn = false) {
+  const folds = drawn ? 15 : 7;
   const rows: V3[][] = [];
   for (let j = 0; j <= 10; j++) {
     const y = 0.22 + (j / 10) * 1.72;
-    const pinch = 1 - 0.35 * Math.exp(-(((y - 0.95) / 0.16) ** 2));
+    const pinch = 1 - (drawn ? 0 : 0.35) * Math.exp(-(((y - 0.95) / 0.16) ** 2));
     rows.push(Array.from({ length: folds * 8 + 1 }, (_, i) => {
       const u = i / (folds * 8);
       return [x + (u - 0.5) * width * pinch, y, z + Math.sin(u * folds * Math.PI * 2) * 0.026 * (0.7 + 0.3 * Math.sin(j + i))] as const;
@@ -403,5 +403,5 @@ export function curtain(k: Kit, x: number, z: number, width: number) {
   }
   grid(k, "fabric#2b4664", rows, false);
   grid(k, "fabric#2b4664", rows.map((r) => r.map(([a, b, c]) => [a, b, c - 0.002] as const)), true);
-  k.strap("fabric#1d3148", [[x - width * 0.34, 0.95, z + 0.034], [x, 0.94, z + 0.045], [x + width * 0.34, 0.95, z + 0.034]], 0.05, [0, 0, 1]);
+  if (!drawn) k.strap("fabric#1d3148", [[x - width * 0.34, 0.95, z + 0.034], [x, 0.94, z + 0.045], [x + width * 0.34, 0.95, z + 0.034]], 0.05, [0, 0, 1]);
 }

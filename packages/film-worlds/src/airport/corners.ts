@@ -19,7 +19,7 @@ import { type Extra, makePeople } from "./people";
 import { airliner, DOORS } from "./things/aircraft";
 import { EGATE, eGate, eGateCabinet, passport, passportBooth } from "./things/border";
 import { binStation } from "./things/building";
-import { CABIN, DECK_DOOR, flightDeckLeaf, shortCabin } from "./things/cabin";
+import { CABIN, curtain, DECK_DOOR, flightDeckLeaf, partition, shortCabin } from "./things/cabin";
 import { cargoOffice } from "./things/cargo-office";
 import { clipboard, gloveBox, paperCup, radio, signPost, sprayBottle, trayLoad, wasteBin } from "./things/clutter";
 import { belt, polyline, ridingBags } from "./things/conveyor";
@@ -240,10 +240,12 @@ export const CORNERS: Record<string, Corner> = {
   },
   "aircraft-galley": {
     label: "Aircraft entrance with galley",
-    about: "inside the plane, front door, kitchen with ovens and trolleys, crew seat, lavatory door, locked flight deck door, cabin crew at work",
+    about: "inside the plane, front door, kitchen with ovens and trolleys, crew seat, lavatory door, locked flight deck door, cabin crew at work; the curtain to the cabin is drawn, so every side is closed",
     middle: [0, -0.01, 4.8],
     set(stage) {
       front(stage.kit);
+      curtain(stage.kit, -0.01, CABIN.entry + 0.02, 0.92, true);
+      partition(stage.kit, -0.5, 0.48, CABIN.entry + 0.07);
       stage.piece("Flight deck door", (p) => p.at(-DECK_DOOR.w / 2, 0, 0, 0, () => flightDeckLeaf(p)), [DECK_DOOR.w / 2, 0, CABIN.front - 0.02]);
     },
     people: [stands("stewardess", 0.9, 4.72, 0, "reach")],
