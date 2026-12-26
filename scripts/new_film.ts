@@ -253,7 +253,7 @@ function main() {
   };
   run("bun", [join(studio, "init.mjs"), film], ROOT);
   if (minecraft) run("bun", ["scripts/link.ts", name], ROOT);
-  if (world) run("bun", ["scripts/real-asset.ts", "pack", "install", world, "--film", film], ROOT);
+  if (world) run("bun", ["run", "real-asset", "pack", "install", world, "--film", film], ROOT);
   const guide = minecraft
     ? "read ../../CAPABILITIES.md (package, acting, VFX and skill atlas)"
     : world

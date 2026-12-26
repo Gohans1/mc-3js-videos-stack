@@ -10,31 +10,31 @@ const LISTS = join(ROOT, "scripts", "real-asset", "stock");
 const STEPS = {
   chrome: {
     what: "Chrome for Testing chrome-headless-shell into vault/tools/chrome-headless-shell (about 270 MB)",
-    argv: ["scripts/setup_chrome.ts"],
+    argv: ["bun", "scripts/setup_chrome.ts"],
     hours: 1,
     needsExternal: false,
   },
   optics: {
     what: "MIT/CC0 gobos, IES profiles, spectral film LUTs, lens dirt, and GLSL studies index (about 32 MB)",
-    argv: ["scripts/setup_optics.ts"],
+    argv: ["bun", "scripts/setup_optics.ts"],
     hours: 1,
     needsExternal: false,
   },
   mpfb: {
     what: "MPFB in Blender plus 35 MakeHuman packs (about 2 GB) for bun run real-cast recipe people",
-    argv: ["scripts/real-cast.ts", "--setup"],
+    argv: ["dist/bin/mc.exe", "real-cast", "--setup"],
     hours: 1,
     needsExternal: false,
   },
   files: {
     what: "Unity VFX flipbooks and misc files (about 120 MB)",
-    argv: ["scripts/real-asset.ts", "stock", join(LISTS, "files.json")],
+    argv: ["dist/bin/mc.exe", "real-asset", "stock", join(LISTS, "files.json")],
     hours: 1,
     needsExternal: true,
   },
   shelf: {
     what: "the Poly Haven, ambientCG and Sketchfab assets in shelf.json (~12-24 GB with Rocketbox/Fab; Sketchfab needs SKETCHFAB_API_TOKEN in .env.local)",
-    argv: ["scripts/real-asset.ts", "stock", join(LISTS, "shelf.json")],
+    argv: ["dist/bin/mc.exe", "real-asset", "stock", join(LISTS, "shelf.json")],
     hours: 4,
     needsExternal: true,
   },
@@ -127,7 +127,7 @@ const failed: Step[] = [];
 for (const name of picked as Step[]) {
   const step = STEPS[name];
   console.log(`\n== ${name}: ${step.what}`);
-  const run = spawnSync(process.execPath, step.argv, {
+  const run = spawnSync(step.argv[0], step.argv.slice(1), {
     cwd: ROOT,
     stdio: "inherit",
     windowsHide: true,

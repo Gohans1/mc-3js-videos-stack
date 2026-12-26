@@ -57,7 +57,7 @@ priv fn avatars(shelf: str) -> Vec<Avatar> needs { web.Net, std.sys.Clock, std.s
     let kept = js.path.join(shelf, "tree-${SHA[..8]}.json")
     if !is_there(kept) {
         let url = "https://api.github.com/repos/microsoft/Microsoft-Rocketbox/git/trees/$SHA?recursive=1"
-        let got = web.get_json(url, [("Accept", "application/vnd.github+json"), ("User-Agent", "mc-films-real-cast")]) catch {
+        let got = web.get_json(url, [("Accept", "application/vnd.github+json")]) catch {
             web.Refused { status, .. } => fail broken("GitHub tree of Microsoft Rocketbox: HTTP $status"),
             web.Down { why } => fail broken(why),
         }

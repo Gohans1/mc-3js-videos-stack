@@ -15,7 +15,7 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
 import { cliArgs } from "../packages/live-studio/src/cli.mjs";
-import { renameWithRetrySync } from "./real-asset/ledger.ts";
+import { renameWithRetrySync } from "./real-asset/atomic.ts";
 import { LOCAL } from "./vault.mjs";
 import { awaitZipClose, trackZipClose } from "./zip-close.mjs";
 

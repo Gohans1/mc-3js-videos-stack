@@ -15,7 +15,6 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { CLI_COMMANDS } from "../../packages/live-studio/src/cli-catalog.ts";
-import { defaultBlender } from "../real-cast.ts";
 import {
   extractNonEmptyEnvKeys,
   gmnConfigHasKeys,
@@ -24,6 +23,7 @@ import {
   secretEnvFileHasKey,
   type ToolProbe,
 } from "../setup_check.ts";
+import { defaultBlender } from "../setup_check_probes.ts";
 import { resolveExternalRoot } from "../vault.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));

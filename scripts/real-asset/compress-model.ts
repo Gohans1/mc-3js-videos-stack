@@ -10,7 +10,7 @@ import sharp from "sharp";
 import { isKtx2Bytes } from "./check";
 import { bleedPngBuffer, encodeImageToKtx2, needKtx2, scratchDir, shouldKeepRawForReadback } from "./compress";
 import { reduceToTriangles, SPEC_GLOSS } from "./glb";
-import { parseJsonSafe, partPath, renameWithRetrySync, writeAtomic } from "./ledger";
+import { parseJsonSafe, partPath, renameWithRetrySync, writeAtomic } from "./atomic";
 import { UsageError } from "./usage-error";
 
 const gltfUriPaths = (gltfPath: string, list: "images" | "buffers") =>

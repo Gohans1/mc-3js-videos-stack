@@ -2,10 +2,38 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+import type { HdriSun } from "../../packages/film-stage/src/hdri-sun";
 import type { ClipFacts } from "../../packages/real-actor/src/clip-facts";
 import { LOCAL } from "../vault.mjs";
-import { writeAtomic } from "./ledger";
-import { entryKey, type ShelfEntry, sunTag } from "./shelf";
+import { writeAtomic } from "./atomic";
+
+type ShelfEntry = {
+  id: string;
+  facts?: ClipFacts;
+  sun?: HdriSun;
+  name: string;
+  type: "model" | "hdri" | "texture" | "motion";
+  inplace?: boolean;
+  res?: string;
+  categories: string[];
+  tags: string[];
+  size?: string;
+  polycount?: number;
+  license: string;
+  licenseUrl?: string;
+  author?: string;
+  url: string;
+  files: string[];
+  MB: number;
+};
+
+const sunTag = (sun?: HdriSun) =>
+  sun &&
+  (sun.hard
+    ? `hard sun at azimuth ${sun.azimuth.toFixed(0)}, elevation ${sun.elevation.toFixed(0)}`
+    : "soft light");
+
+const entryKey = (e: ShelfEntry) => `${e.id}${e.inplace ? "#in-place" : ""}`;
 
 export const MODELS = {
   "Snowflake/snowflake-arctic-embed-m-v1.5": {

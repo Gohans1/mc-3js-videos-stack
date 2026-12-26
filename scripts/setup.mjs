@@ -188,7 +188,7 @@ const attemptPythonRequirements = () => {
 };
 
 const attemptBakuSetup = () => {
-  const res = spawnSync("bun", ["scripts/baku.ts", "setup"], {
+  const res = spawnSync(join(ROOT, "dist/bin/mc.exe"), ["setup:baku"], {
     cwd: ROOT,
     stdio: "inherit",
     windowsHide: true,

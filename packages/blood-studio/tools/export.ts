@@ -1,4 +1,5 @@
 import { Database } from "bun:sqlite";
+import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { ROOT } from "../../../scripts/vault.mjs";
@@ -103,9 +104,14 @@ async function characters(out: Out) {
 }
 
 async function wardrobe(out: Out) {
-  const { findMpfbDataDir, scanMpfbAssets, MPFB_KINDS } = await import("../../../scripts/real-cast/browse.ts");
-  const dir = findMpfbDataDir();
-  if (!dir) {
+  const ask = (...args: string[]) => {
+    const run = spawnSync(join(ROOT, "dist/bin/mc.exe"), ["real-cast", "--assets", ...args, "--json"], { encoding: "utf8", maxBuffer: 64e6 });
+    if (run.error) throw run.error;
+    return run.status === 0 ? JSON.parse(run.stdout) : undefined;
+  };
+  type Garment = { kind: string; name: string; tags: string[]; author: string; license?: string; thumb?: string };
+  const all: { dataDir: string; kinds: { kind: string }[] } | undefined = ask();
+  if (!all) {
     out.problems.push({
       source: "export-wardrobe",
       severity: "warning",
@@ -114,8 +120,8 @@ async function wardrobe(out: Out) {
     });
     return;
   }
-  out.inputs.push(slashed(dir), ...MPFB_KINDS.map((kind) => slashed(join(dir, kind))));
-  for (const asset of scanMpfbAssets(dir).filter((a) => a.ok)) {
+  out.inputs.push(slashed(all.dataDir), ...all.kinds.map(({ kind }) => slashed(join(all.dataDir, kind))));
+  for (const asset of ask("all").items as Garment[]) {
     out.records.push({
       uid: `wardrobe:${asset.kind}/${asset.name}`,
       kind: "wardrobe",

@@ -6,7 +6,7 @@ import { basename, dirname, extname, join, resolve } from "node:path";
 
 import sharp from "sharp";
 
-import { partPath, renameWithRetrySync } from "./ledger";
+import { partPath, renameWithRetrySync } from "./atomic";
 import { UsageError } from "./usage-error";
 
 export function bleedRgba(

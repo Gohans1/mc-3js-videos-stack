@@ -252,6 +252,10 @@ describe("cli-catalog structure & bidirectional repo drift", () => {
         const pkg = readJson(join(REPO_ROOT, cmd.packageDir, "package.json"));
         expect(typeof pkg.scripts?.[cmd.target]).toBe("string");
         recordScriptBody(pkg.scripts[cmd.target], cmd.packageDir);
+      } else if (cmd.runner === "mc") {
+        expect(
+          readFileSync(join(REPO_ROOT, "blood/cmd/mc/routes.blood"), "utf8"),
+        ).toContain(`name: "${cmd.target}"`);
       } else if (
         cmd.runner === "bun-file" ||
         cmd.runner === "python-file" ||
@@ -295,7 +299,7 @@ describe("cli-catalog structure & bidirectional repo drift", () => {
       "packages/blood-studio/tools/pictures/run.ts",
       ...pList("packages/blood-studio/viewer/", "build fixture/server", ".ts"),
       ...pList("scripts/voice/", "words fs_utils"),
-      "scripts/tools/bake-spruce.py",
+      ...pList("scripts/tools/", "pose-hand rig-canine"),
       ...pList("packages/real-actor/scripts/", "lion-skin rig-canine"),
       ...pList(
         "scripts/review/",

@@ -30,7 +30,7 @@ function makeFixture() {
     }
   }
   cpSync(join(REPO, "packages/live-studio/demo"), join(root, "packages/live-studio/demo"), { recursive: true });
-  put(root, "package.json", { private: true, workspaces: ["packages/*", "films/*"] });
+  put(root, "package.json", { private: true, workspaces: ["packages/*", "films/*"], scripts: { "real-asset": "bun real-asset.ts" } });
   put(root, "packages/live-studio/package.json", { name: "live-studio", type: "module" });
   symlinkSync(
     join(REPO, "packages/live-studio/src"),
@@ -166,7 +166,7 @@ test("new_film --template real-film copies that template and skips the Minecraft
     expect(pkg["live-studio"]).toMatchObject({ template: "real-film" });
 
     put(root, "packages/film-worlds/starters/plaza/src/edit.json", JSON.stringify({ place: "plaza" }));
-    put(root, "scripts/real-asset.ts", 'await Bun.write("installed.json", JSON.stringify(process.argv.slice(2)));');
+    put(root, "real-asset.ts", 'await Bun.write("installed.json", JSON.stringify(process.argv.slice(2)));');
     const elsewhere = runNew(["lost-vid", "--world", "nowhere"]);
     expect(elsewhere.status).toBe(2);
     expect(elsewhere.stderr).toContain("plaza");

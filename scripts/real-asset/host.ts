@@ -1,13 +1,16 @@
 import { readFileSync, writeFileSync } from "node:fs";
 
-import { filmFiles } from "./usage";
+import { filmFiles } from "./film-code";
 import { UsageError } from "./usage-error";
 
 const answers: Record<string, (ask: any) => unknown> = {
   "film-code": ({ film }) => filmFiles(film),
-  meaning: async ({ entries, query }) => {
+  meaning: async ({ entries, queries, model }) => {
     const { openMeaning } = await import("./meaning");
-    return [...(await (await openMeaning(entries)).scores(query))];
+    const meaning = await openMeaning(entries, { model });
+    const answers: number[][] = [];
+    for (const query of queries) answers.push([...(await meaning.scores(query))]);
+    return answers;
   },
   "metal-rough": async ({ path }) => (await import("./glb")).toMetalRough(path),
   slim: async ({ path, folder }) => {
