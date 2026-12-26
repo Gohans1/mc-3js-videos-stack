@@ -142,9 +142,8 @@ priv fn spans_of(values: Vec<f64>, start: f64, step: f64, threshold: f64, durati
     out
 }
 
-/// Runs the model's script, which leaves its answer in `details.json`.
-priv fn details_of(root: str, t: Tool, script: str, words: Vec<str>, ask: std.json.Value, k: Keep) -> std.json.Value
-    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fault, std.sys.IoError }
+/// Runs a model's script with `ask` on its standard input. Why it failed is its last line.
+priv fn run_model(root: str, t: Tool, script: str, words: Vec<str>, ask: std.json.Value) needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fault, std.sys.IoError }
 {
     let cmd = std.sys.command(t.python())
     cmd.args = ["-B", js.path.resolve(root, script)]
@@ -158,6 +157,13 @@ priv fn details_of(root: str, t: Tool, script: str, words: Vec<str>, ask: std.js
         let lines = [l for l in done.stderr.trim().lines()]
         fail Fault { why: if done.stderr.trim().is_empty() { "$script ended with exit status ${proc.exit_code(done.status)}" } else { lines[lines.len() - 1].clone() } }
     }
+}
+
+/// `run_model` for a script that leaves its answer in `details.json`.
+priv fn details_of(root: str, t: Tool, script: str, words: Vec<str>, ask: std.json.Value, k: Keep) -> std.json.Value
+    needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fault, std.sys.IoError }
+{
+    run_model(root, t, script, words, ask)?
     let said = read_json(k.at("details.json"))?
     files.remove_quiet(k.at("details.json"))
     said
