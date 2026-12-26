@@ -1,0 +1,13 @@
+{
+  "full": {
+    "controls on the page": "[...document.querySelectorAll('button')].some((b) => (b.ariaLabel ?? b.textContent).trim() === 'Play')",
+    "play can be pressed": "[...document.querySelectorAll('button')].some((b) => (b.ariaLabel ?? b.textContent).trim() === 'Play' && !b.disabled)",
+    "first picture": "!!window.__live",
+    "all panels loaded": "!!window.__readyAt"
+  },
+  "lite": {
+    "controls on the page": "!!document.querySelector('[role=slider][aria-label=Playhead], input[aria-label=Playhead]')",
+    "first picture": "(document.querySelector('video')?.readyState ?? 0) >= 2",
+    "video can play": "(document.querySelector('video')?.readyState ?? 0) >= 4"
+  }
+}
