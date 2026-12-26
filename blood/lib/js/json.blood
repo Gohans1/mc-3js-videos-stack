@@ -66,7 +66,7 @@ priv fn index_key(key: str) -> Option<u64> {
 
 /// Where each member is, in the order JavaScript walks them: whole-number keys rising, then the
 /// rest as written. A key written twice keeps its first place and its last value.
-priv fn key_order(keys: buf<str>) -> Vec<u64> {
+pub fn key_order(keys: buf<str>) -> Vec<u64> {
     let numbered: Vec<(u64, u64)> = []
     let named: Vec<u64> = []
     let seen: Map<str, u64> = Map.new()
