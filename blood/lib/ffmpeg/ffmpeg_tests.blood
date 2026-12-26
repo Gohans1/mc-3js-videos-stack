@@ -1,0 +1,46 @@
+/// Against the real ffmpeg.
+namespace ffmpeg
+
+/// One second of a 1 kHz tone, made by ffmpeg.
+priv fn tone(path: str) needs { std.sys.Clock, std.sys.Process } fails { Failed } {
+    let _ = run("ffmpeg", ["-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=1000:sample_rate=48000:duration=1", "-ac", "2", "-c:a", "pcm_f32le", path.clone()], 60)?
+}
+
+test "a tone is levelled to its target and decodes to its samples" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("mc-ffmpeg-")?
+        defer dir.close_quiet()
+        let (raw, out) = ("${dir.path()}/raw.wav", "${dir.path()}/out.wav")
+        tone(raw)?
+        assert length(raw)? == Option.Some(1.0)
+        assert decode(raw, .Some(1), .Some(48000))?.len() == 48000
+        assert level(raw, out, -20.0)? == 0.0
+        let l = loudness(out)?
+        assert ((l.integrated ?? 0.0) + 20.0).abs() <= 0.1
+        assert momentary(out, .Some(1.0))?.len() == 10
+        let facts = probe(out, ["-select_streams", "a:0", "-show_entries", "stream=sample_rate,channels"])?
+        assert std.json.encode(facts).contains("\"48000\"")
+    }
+}
+
+test "samples go in on standard input" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("mc-ffmpeg-")?
+        defer dir.close_quiet()
+        let out = "${dir.path()}/a.wav"
+        let data: Vec<f32> = [0.25; 9600]
+        let _ = feed("ffmpeg", ["-v", "error", "-y", "-f", "f32le", "-ar", "48000", "-ac", "2", "-i", "-", "-c:a", "pcm_f32le", out.clone()], samples.to_bytes(data), 60)?
+        assert decode(out, .None, .None)? == data
+    }
+}
+
+test "a failure says what ran and why it ended" {
+    provide { std.sys.Host } {
+        let f = match (try run("ffmpeg", ["-v", "error", "-i", "no-such-file.wav", "-f", "null", "-"], 60)) { .Err(f) => f, .Ok(_) => { assert false; return } }
+        assert f.text().starts_with("Command '['ffmpeg', '-v', 'error', '-i', 'no-such-file.wav'")
+        assert f.last_line("").contains("no-such-file.wav")
+        assert (try run("no-such-tool", [], 5)) is .Err(_)
+        let why = match (try loudness("no-such-file.wav")) { .Err(e) => e.why, .Ok(_) => "" }
+        assert why.starts_with("ffmpeg ebur128 failed on no-such-file.wav: ")
+    }
+}

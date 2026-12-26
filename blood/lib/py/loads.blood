@@ -1,0 +1,164 @@
+/// `json.loads`, with the line, column and words Python names a fault by.
+namespace py
+
+pub struct BadJson { why: str, line: u64, column: u64 }
+
+pub fn loads(text: str) -> std.json.Value fails { BadJson } {
+    try { std.json.Value.parse(text)? } catch {
+        std.json.Bad { at, .. } => {
+            let s = Scan { text: text.clone(), at: 0, why: "" }
+            s.document()
+            // A document only `std.json` refuses is nested too deep or repeats what Python takes.
+            let (why, pos) = if s.why.is_empty() { ("Expecting value", at) } else { (s.why.clone(), s.at) }
+            fail place(text, pos, why)
+        },
+    }
+}
+
+/// Python counts characters, not bytes.
+priv fn place(text: str, at: u64, why: str) -> BadJson {
+    let before = text[..text.floor_char_boundary(std.num.min(at, text.len()))]
+    let start: u64 = if (try before.rfind("\n")) is .Ok(i) { i + 1 } else { 0 }
+    let column: u64 = 1
+    for _ in before[start..].chars() { column += 1 }
+    let line: u64 = 1
+    for i in 0..before.len() { if before.byte(i) == '\n' { line += 1 } }
+    BadJson { why, line, column }
+}
+
+/// Walks a document as CPython's scanner does and stops at the first fault: `why` is then set and `at` is its place.
+priv struct Scan { text: str, at: u64, why: str }
+
+priv fn Scan.peek(s: Scan) -> u8 { if s.at < s.text.len() { s.text.byte(s.at) } else { 0 } }
+
+priv fn Scan.blank(mut s: Scan) {
+    while s.at < s.text.len() {
+        let c = s.text.byte(s.at)
+        if c != ' ' && c != '\t' && c != '\n' && c != '\r' { return }
+        s.at += 1
+    }
+}
+
+/// Whether the scan may go on.
+priv fn Scan.stop(mut s: Scan, why: str, at: u64) -> bool { s.why = why.clone(); s.at = at; false }
+
+priv fn Scan.document(mut s: Scan) {
+    s.blank()
+    if !s.value() { return }
+    s.blank()
+    if s.at < s.text.len() { let _ = s.stop("Extra data", s.at) }
+}
+
+priv fn Scan.value(mut s: Scan) -> bool {
+    let from = s.at
+    let c = s.peek()
+    if c == '"' { return s.string() }
+    if c == '{' { return s.object() }
+    if c == '[' { return s.array() }
+    for word in ["null", "true", "false", "NaN", "Infinity", "-Infinity"] {
+        if s.text[from..].starts_with(word) { s.at += word.len(); return true }
+    }
+    if c == '-' { s.at += 1 }
+    let first = s.peek()
+    if first < '0' || first > '9' { return s.stop("Expecting value", from) }
+    s.at += 1
+    if first != '0' { s.digits() }
+    if s.peek() == '.' && s.is_digit(s.at + 1) { s.at += 1; s.digits() }
+    if s.peek() == 'e' || s.peek() == 'E' {
+        let sign: u64 = if s.at + 1 < s.text.len() && (s.text.byte(s.at + 1) == '+' || s.text.byte(s.at + 1) == '-') { 1 } else { 0 }
+        if s.is_digit(s.at + 1 + sign) { s.at += 1 + sign; s.digits() }
+    }
+    true
+}
+
+priv fn Scan.is_digit(s: Scan, at: u64) -> bool { at < s.text.len() && s.text.byte(at) >= '0' && s.text.byte(at) <= '9' }
+
+priv fn Scan.digits(mut s: Scan) { while s.is_digit(s.at) { s.at += 1 } }
+
+priv fn Scan.string(mut s: Scan) -> bool {
+    let from = s.at
+    s.at += 1
+    while s.at < s.text.len() {
+        let c = s.text.byte(s.at)
+        if c == '"' { s.at += 1; return true }
+        if c < 32 { return s.stop("Invalid control character at", s.at) }
+        if c != '\\' { s.at += 1; continue }
+        if s.at + 1 >= s.text.len() { break }
+        let kind = s.text.byte(s.at + 1)
+        if kind == 'u' {
+            for k in 2..6u64 { if !s.is_hex(s.at + k) { return s.stop("Invalid \\uXXXX escape", s.at + 1) } }
+            s.at += 6
+            continue
+        }
+        let known = kind == '"' || kind == '\\' || kind == '/' || kind == 'b' || kind == 'f' || kind == 'n' || kind == 'r' || kind == 't'
+        if !known { return s.stop("Invalid \\escape", s.at) }
+        s.at += 2
+    }
+    s.stop("Unterminated string starting at", from)
+}
+
+priv fn Scan.is_hex(s: Scan, at: u64) -> bool {
+    if s.is_digit(at) { return true }
+    if at >= s.text.len() { return false }
+    let c = s.text.byte(at)
+    (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')
+}
+
+priv fn Scan.object(mut s: Scan) -> bool {
+    let no_name = "Expecting property name enclosed in double quotes"
+    s.at += 1
+    s.blank()
+    if s.peek() == '}' { s.at += 1; return true }
+    while true {
+        if s.peek() != '"' { return s.stop(no_name, s.at) }
+        if !s.string() { return false }
+        s.blank()
+        if s.peek() != ':' { return s.stop("Expecting ':' delimiter", s.at) }
+        s.at += 1
+        s.blank()
+        if !s.value() { return false }
+        s.blank()
+        if s.peek() == '}' { s.at += 1; return true }
+        if s.peek() != ',' { return s.stop("Expecting ',' delimiter", s.at) }
+        s.at += 1
+        s.blank()
+    }
+    true
+}
+
+priv fn Scan.array(mut s: Scan) -> bool {
+    s.at += 1
+    s.blank()
+    if s.peek() == ']' { s.at += 1; return true }
+    while true {
+        if !s.value() { return false }
+        s.blank()
+        if s.peek() == ']' { s.at += 1; return true }
+        if s.peek() != ',' { return s.stop("Expecting ',' delimiter", s.at) }
+        s.at += 1
+        s.blank()
+    }
+    true
+}
+
+test "a fault is named as Python names it" {
+    let cases: Vec<(str, str, u64, u64)> = [
+        ("{\"a\":1,}", "Expecting property name enclosed in double quotes", 1, 8)
+        ("{\"a\" 1}", "Expecting ':' delimiter", 1, 6)
+        ("[1,2", "Expecting ',' delimiter", 1, 5)
+        ("", "Expecting value", 1, 1)
+        ("{\"a\":tru}", "Expecting value", 1, 6)
+        ("[1,]", "Expecting value", 1, 4)
+        ("{\"é\":\"x", "Unterminated string starting at", 1, 6)
+        ("{\"a\":\"x\ny\"}", "Invalid control character at", 1, 8)
+        ("{} x", "Extra data", 1, 4)
+        ("{\"a\":\"\\q\"}", "Invalid \\escape", 1, 7)
+        ("{\"a\":\"\\u12\"}", "Invalid \\uXXXX escape", 1, 8)
+        ("{\"a\":01}", "Expecting ',' delimiter", 1, 7)
+        ("[1,\n 2,\n }", "Expecting value", 3, 2)
+    ]
+    for c in cases {
+        if (try loads(c.0)) is .Err(e) { assert e.why == c.1 && e.line == c.2 && e.column == c.3 } else { assert false }
+    }
+    assert loads("[1]")?.len() == 1
+}

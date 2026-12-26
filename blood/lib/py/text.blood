@@ -1,0 +1,30 @@
+/// Python's `repr` of text.
+namespace py
+
+/// `repr(s)`: single quotes, unless the text holds one and no double quote.
+pub fn quoted(s: str) -> str {
+    let mark = if s.contains("'") && !s.contains("\"") { "\"" } else { "'" }
+    let out = mark.clone()
+    for c in s.chars() {
+        if c == '\\' { out.push("\\\\") }
+        else if c == '\n' { out.push("\\n") }
+        else if c == '\r' { out.push("\\r") }
+        else if c == '\t' { out.push("\\t") }
+        else if c == '\'' && mark == "'" { out.push("\\'") }
+        else if c < 32 || (c >= 127 && c < 161) || c == 173 { out.push("\\x${hex4(c)[2..]}") }
+        else { out.push_char(std.text.Char(c)) }
+    }
+    out.push(mark)
+    out
+}
+
+/// `repr` of a list of text, as error messages show a command.
+pub fn list(items: [str]) -> str { "[${std.text.join([quoted(item) for item in items], ", ")}]" }
+
+test "text prints as repr prints it" {
+    assert quoted("a b") == "'a b'"
+    assert quoted("it's") == "\"it's\""
+    assert quoted("it's \"so\"") == "'it\\'s \"so\"'"
+    assert quoted("C:\\x\n\u{7f}é") == "'C:\\\\x\\n\\x7fé'"
+    assert list(["ffmpeg", "-i"]) == "['ffmpeg', '-i']"
+}
