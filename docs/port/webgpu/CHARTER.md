@@ -10,6 +10,8 @@ WebGPU draws every picture, with three.js r188 and TSL. The owner sees it as the
 
 The owner's own words for a film's light are "extremely real and beautiful". Today that light is made in three.js, not in Blender: HDRI surroundings, soft sun shadows, bounce light in a probe grid, corner shade, fog and light shafts, skin and glass, the film look at the end. All of it must be there afterwards, with the same knobs.
 
+The bar is what he has published: the realistic films of December 2026 on his YouTube channel @gohans3d (six with contact sheets in `E:/mc-webgpu/scratch/owner-channel`). In his words (2026-12-26) a picture need not be mistaken for reality, but viewers must see that it is carefully made and close to real life, as good as those films or better, with light and shadow first and no feature lost. So comparisons use scenes like his: a room with a person and sun through the window, a sunny road with trees, dry grass and traffic, sea by day and at sunset, night with lamps, fur, fire, a crowd, always with motion blur and the final grade.
+
 Two changes happen at once and must be judged apart, because each alone can change the light:
 
 1. **three.js r187 to r188**, which changes WebGL as well. From the official migration guide:
