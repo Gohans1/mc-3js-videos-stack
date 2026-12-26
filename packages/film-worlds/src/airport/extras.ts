@@ -35,9 +35,10 @@ const [AWAY, LEFT, RIGHT] = [Math.PI, Math.PI / 2, -Math.PI / 2];
 const CLIP_SEAT = 0.47;
 const sits = (role: RoleName, x: number, z: number, yaw: Yaw, seat: number, act: Act = "sit"): Extra => ({ role, at: [x, seat - CLIP_SEAT, z], yaw, act });
 const stands = (role: RoleName, x: number, z: number, yaw: Yaw, act: Act = "stand", more: Partial<Extra> = {}): Extra => ({ role, at: [x, z], yaw, act, ...more });
+const PACE = 1.15;
 function walks(role: RoleName, from: readonly [number, number], to: readonly [number, number], opts: { act?: Act; speed?: number; delay?: number } = {}): Extra {
   const far = Math.hypot(to[0] - from[0], to[1] - from[1]);
-  const lasts = far / (opts.speed ?? 1.25);
+  const lasts = far / (opts.speed ?? PACE);
   const act = opts.act ?? "walk";
   const cues: Extra["cues"] = [];
   for (let t = -(opts.delay ?? 0); t < 90; t += lasts) {
@@ -51,7 +52,7 @@ function downBridge(role: RoleName, x: number, delay = 0): Extra {
   const line = [[x, BRIDGE.gate, -1], [x, BRIDGE.gate, top], [x, 0, foot], [x, 0, -23.2]] as const;
   const cues: NonNullable<Extra["cues"]> = [];
   for (let start = -delay; start < 90; start += 0.05) for (const [i, at] of line.entries()) {
-    if (i) start += (line[i - 1]![2] - at[2]) / 1.25;
+    if (i) start += (line[i - 1]![2] - at[2]) / PACE;
     cues.push({ t: start, at: [...at], act: "walk", jump: !i });
   }
   return { role, cues };
@@ -361,7 +362,7 @@ export const EXTRAS: Partial<Record<AreaName, readonly Extra[]>> = {
     stands("passenger1", 18.2, 21.75, AWAY, "phone"),
     stands("passenger23", 14.4, 21.8, AWAY),
     leads(walks("customs", [30, 12.6], [7, 12.9], { speed: 1.05 })),
-    walks("cleaner", [31, 23.6], [24, 23.2], { speed: 0.7 }),
+    walks("cleaner", [31, 23.6], [24, 23.2], { speed: 0.8 }),
     tows(walks("passenger25", [28, 9], [21.4, 27.2], { delay: 14 }), BAGS[7]!),
     tows(walks("passenger30", [24.8, 16.4], [16.2, 27.2], { delay: 3 }), BAGS[0]!),
     tows(walks("passenger16", [22.4, 21.8], [15.4, 27.2], { delay: 5 }), BAGS[5]!),

@@ -9,7 +9,7 @@ bun run new-film myfilm --world airport
 cd films/myfilm
 ```
 
-Each shot in `src/timeline/shots.json` has an `area`; `src/world.ts` loads the areas named there and shows the right one. Cameras are in `src/timeline/cam.json`, in the area's own metres.
+Each shot in `src/timeline/shots.json` has an `area`; `src/world.ts` loads the areas named there and shows the right one. `clock` is the area's own time in seconds at the start of the shot (0 when left out): it picks the moment, such as 46 on the runway for a landing seen from the holding point. Cameras are in `src/timeline/cam.json`, in the area's own metres.
 
 `buildAirport(renderer, options)` in `src/world.ts`:
 
@@ -71,6 +71,8 @@ airport.place("baggage", people.group, "Cast"); // before airport.ready(scene, r
 ```
 
 `yaw` 0 looks towards +z. Acts: stand, talk, phone, arms, walk, stroll, carry, push, lift, kneel, sit, chat, drive, reach. A seated person's `at` is `[x, seat height - 0.47, z]`. `size: 2048` gives a face for close-ups; 1024 is enough further away. `pose(body, t)` puts hands and eyes on things after the motion; `rides: "Baggage tug"` seats a driver. `extras.ts` holds worked examples: hands on a tray, a case pulled along, a dog on a leash, a tug driver.
+
+People who walk through an area start again from their first place when they reach the last one; they jump there. Their rounds go on for 90 seconds, longer than any shot. Set the shot's `clock` so that no jump is in view, or cast that person yourself.
 
 ## Single things
 
