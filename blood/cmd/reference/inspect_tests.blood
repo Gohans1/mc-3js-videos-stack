@@ -28,7 +28,7 @@ priv fn command(v: std.json.Value) -> Vec<str> {
 }
 
 /// The mean colour of a picture: red, green, blue.
-priv fn mean(file: str) -> Vec<u8> needs { std.sys.Clock, std.sys.Process } fails { ffmpeg.Failed } {
+priv fn average_color(file: str) -> Vec<u8> needs { std.sys.Clock, std.sys.Process } fails { ffmpeg.Failed } {
     ffmpeg.run("ffmpeg", ["-v", "error", "-i", file.clone(), "-vf", "scale=1:1", "-frames:v", "1", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"], 60)?.out
 }
 
@@ -39,15 +39,15 @@ test "words lead to their pictures, and a video that changed since is refused" {
         let here = std.sys.Fs.resolve(box.path())?
         let video = "$here/reference with spaces.mkv"
         red_then_blue(video)?
-        put("$here/dialogue.vtt", "WEBVTT\n\n00:00.125 --> 00:01.500\n<v Steve>Door!\n\n00:00.250 --> 00:01.000\n<v Alex>Door!\n")?
+        put_file("$here/dialogue.vtt", "WEBVTT\n\n00:00.125 --> 00:01.500\n<v Steve>Door!\n\n00:00.250 --> 00:01.000\n<v Alex>Door!\n")?
         let index = done(run(here, ["inspect", video, "--transcript", "$here/dialogue.vtt", "--at", "0.25,0.9999995,1,1.25", "--frames", "4", "--find", "door"])?)?
         let all = entries(index)
-        assert all.len() == 4 && mean(word(all[1], "frame"))?[0] > 220 && mean(word(all[2], "frame"))?[2] > 220
+        assert all.len() == 4 && average_color(word(all[1], "frame"))?[0] > 220 && average_color(word(all[2], "frame"))?[2] > 220
         let follow = command(js.json.list(js.json.get(js.json.get(index, "transcript"), "matches"))[0])
         ff(["-f", "lavfi", "-i", "color=white:s=320x180:r=30:d=4", "-c:v", "ffv1", video.clone()])?
         assert run(here, follow)?.err.contains("source SHA-256 mismatch")
         ff(["-itsoffset", "1", "-f", "lavfi", "-i", "color=red:s=160x90:r=4:d=1,select='not(mod(n,2))',setpts=4*PTS", "-f", "lavfi", "-i", "anullsrc=d=4", "-map", "0:v", "-map", "1:a", "-fps_mode", "vfr", "-c:v", "libx264", "-c:a", "aac", "$here/held.mp4"])?
-        put("$here/speech.vtt", "WEBVTT\n\n00:00.250 --> 00:00.750\nGate before\n\n00:02.600 --> 00:02.900\nGate during\n")?
+        put_file("$here/speech.vtt", "WEBVTT\n\n00:00.250 --> 00:00.750\nGate before\n\n00:02.600 --> 00:02.900\nGate during\n")?
         let held = done(run(here, ["inspect", "$here/held.mp4", "--transcript", "$here/speech.vtt", "--at", "2.8", "--frames", "1", "--find", "Gate"])?)?
         assert [word(c, "text") for c in js.json.list(js.json.get(entries(held)[0], "transcript"))] == ["Gate during"]
         let before = js.json.list(js.json.get(js.json.get(held, "transcript"), "matches"))[0].clone()
@@ -66,7 +66,7 @@ test "wrong ranges write nothing, and words after the last picture lead nowhere"
         for words in wrong { let all: Vec<str> = ["inspect", video.clone()]; all.append_cloned(words); assert run(here, all)?.code == 2 }
         assert std.sys.Fs.list(here)?.len() == 1
         ff(["-f", "lavfi", "-i", "color=green:s=192x108:r=24:d=2", "-f", "lavfi", "-i", "sine=f=444:r=48000:d=3", "-c:v", "libx264", "-c:a", "aac", "-output_ts_offset", "5", "$here/late.mp4"])?
-        put("$here/tail.srt", "1\n00:00:00,000 --> 00:00:00,700\nOpening cue\n\n2\n00:00:02,100 --> 00:00:02,800\nAfter picture\n")?
+        put_file("$here/tail.srt", "1\n00:00:00,000 --> 00:00:00,700\nOpening cue\n\n2\n00:00:02,100 --> 00:00:02,800\nAfter picture\n")?
         let whole = done(run(here, ["inspect", "$here/late.mp4", "--transcript", "$here/tail.srt", "--find", "After", "--frames", "2"])?)?
         assert entries(whole).all({ e => (js.json.number(e, "requestedTime") ?? 9.0) < 2.1 })
         assert js.json.get(js.json.list(js.json.get(js.json.get(whole, "transcript"), "matches"))[0], "commands") is .Null
@@ -86,8 +86,8 @@ test "a cut is drawn to, any folder name will do, and words outlive a broken vid
         let out = js.path.resolve(here, "ký tự 100% và %03d")
         let file = word(entries(done(run(here, ["inspect", video, "--at", "0.5", "--frames", "1", "--out", out])?)?)[0], "frame")
         assert is_file(file) && file.starts_with(out)
-        put("$here/corrupt.mkv", "not a video")?
-        put("$here/speech.json", "[{\"start\":0.125,\"end\":1.5,\"text\":\"survives\"}]")?
+        put_file("$here/corrupt.mkv", "not a video")?
+        put_file("$here/speech.json", "[{\"start\":0.125,\"end\":1.5,\"text\":\"survives\"}]")?
         let failed = run(here, ["inspect", "$here/corrupt.mkv", "--transcript", "$here/speech.json"])?
         assert failed.code == 1
         let index = index_of(failed)?
@@ -100,13 +100,13 @@ test "a chunk is looked at on its own clock, up to its last picture" {
         let box = std.r#test.TempDir.with_prefix("mc-inspect-chunk-")?
         defer box.close_quiet()
         let here = std.sys.Fs.resolve(box.path())?
-        put("$here/src/scene.ts", "export {};\n")?
-        clip("$here/renders/chunks/c02.mp4", "color=blue:s=128x72:r=30:d=2", 2, 0)?
-        put("$here/renders/cuts.json", "[30,60]")?
+        put_file("$here/src/scene.ts", "export {};\n")?
+        film_clip("$here/renders/chunks/c02.mp4", "color=blue:s=128x72:r=30:d=2", 2, 0)?
+        put_file("$here/renders/cuts.json", "[30,60]")?
         let looked = done(run(here, ["inspect", "$here/renders/chunks/c02.mp4", "--at", "0.5", "--frames", "1"])?)?
         let followed = entries(done(run(here, command(entries(looked)[0]))?)?)
         assert js.json.get(followed[0], "narration") is .Null && js.json.get(followed[0], "shot") is .Null
-        clip("$here/short.mp4", "color=red:s=128x72:r=30:d=0.2", 1, 0)?
+        film_clip("$here/short.mp4", "color=red:s=128x72:r=30:d=0.2", 1, 0)?
         let last = js.json.number(entries(done(run(here, ["inspect", "$here/short.mp4", "--at", "0.199", "--frames", "1"])?)?)[0], "sourceTime") ?? 0.0
         assert last >= 0.16 && last <= 0.199
     }
@@ -119,8 +119,8 @@ test "captions of a page are kept when its video is gone" {
         let box = std.r#test.TempDir.with_prefix("mc-inspect-page-")?
         defer box.close_quiet()
         let here = std.sys.Fs.resolve(box.path())?
-        put("$here/site/speech.vtt", "WEBVTT\n\n00:00.125 --> 00:01.500\nNative caption\n")?
-        put("$here/site/index.html", "<html><video src=\"missing.mp4\"><track kind=\"subtitles\" src=\"speech.vtt\" srclang=\"en\"></video></html>")?
+        put_file("$here/site/speech.vtt", "WEBVTT\n\n00:00.125 --> 00:01.500\nNative caption\n")?
+        put_file("$here/site/index.html", "<html><video src=\"missing.mp4\"><track kind=\"subtitles\" src=\"speech.vtt\" srclang=\"en\"></video></html>")?
         let cmd = std.sys.command("python")
         cmd.args = ["-c", SERVER, "$here/site"]
         let server = std.sys.spawn_io(cmd, std.sys.SpawnOptions { stdin: .Null, stdout: .Pipe, stderr: .Null, own_group: false, reset_sigpipe: false })?

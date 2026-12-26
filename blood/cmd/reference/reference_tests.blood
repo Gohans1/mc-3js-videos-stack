@@ -21,7 +21,7 @@ priv fn ff(words: Vec<str>) needs { std.sys.Clock, std.sys.Process } fails { ffm
 }
 
 /// A video of `seconds` from an FFmpeg source, with a tone when `tone` is not 0.
-priv fn clip(file: str, source: str, seconds: u64, tone: u64) needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { ffmpeg.Failed, std.sys.IoError } {
+priv fn film_clip(file: str, source: str, seconds: u64, tone: u64) needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { ffmpeg.Failed, std.sys.IoError } {
     std.sys.Fs.make_dir_all(js.path.parent(file))?
     let words: Vec<str> = ["-f", "lavfi", "-i", source.clone()]
     if tone > 0 { words.append_move(["-f", "lavfi", "-i", "sine=f=$tone:d=$seconds"]) }
@@ -31,7 +31,7 @@ priv fn clip(file: str, source: str, seconds: u64, tone: u64) needs { std.sys.Cl
     ff(words)?
 }
 
-priv fn put(file: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+priv fn put_file(file: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
     std.sys.Fs.make_dir_all(js.path.parent(file))?
     std.sys.write_text(file, text)?
 }
@@ -80,9 +80,9 @@ test "frames go into lists without the draft's strip, and a list is cut again" {
         let box = std.r#test.TempDir.with_prefix("mc-reference-frames-")?
         defer box.close_quiet()
         let here = std.sys.Fs.resolve(box.path())?
-        put("$here/package.json", "{\"name\":\"draft\",\"live-studio\":{\"ratio\":\"16:9\"}}")?
+        put_file("$here/package.json", "{\"name\":\"draft\",\"live-studio\":{\"ratio\":\"16:9\"}}")?
         let draft = "$here/renders/draft_video.mp4"
-        clip(draft, "color=c=navy:s=320x220:r=10:d=1", 1, 0)?
+        film_clip(draft, "color=c=navy:s=320x220:r=10:d=1", 1, 0)?
         record(draft, .None)?
         let r = run(here, ["frames", draft, "--fps", "5", "--label", "OURS", "--out", "$here/batches"])?
         assert r.code == 0 && r.err.contains("--samples 1")
@@ -92,12 +92,12 @@ test "frames go into lists without the draft's strip, and a list is cut again" {
         assert images.len() == 5
         for file in images { assert is_file(file) }
         assert size_of(images[0])? == "320x208"
-        clip("$here/renders/span_10-12.mp4", "color=c=navy:s=160x90:r=10:d=1", 1, 0)?
+        film_clip("$here/renders/span_10-12.mp4", "color=c=navy:s=160x90:r=10:d=1", 1, 0)?
         let outside = run(here, ["frames", "renders/span_10-12.mp4", "--range", "0,1", "--fps", "5", "--out", "$here/batches"])?
         assert outside.code == 2 && outside.err.contains("outside the video window")
         let stills = [js.path.resolve(here, name) for name in ["f000021.jpg", "f000022.jpg", "f000023.jpg"]]
-        for file in stills { put(file, "existing frame")? }
-        put("$here/list-002.txt", "${std.text.join(stills, "\r\n")}\r\n")?
+        for file in stills { put_file(file, "existing frame")? }
+        put_file("$here/list-002.txt", "${std.text.join(stills, "\r\n")}\r\n")?
         let again = run(here, ["frames", "--relist", "$here/list-002.txt", "--batch-size", "2"])?
         assert again.code == 0
         let lists: Vec<Vec<str>> = []
@@ -139,7 +139,7 @@ test "a timecode goes on a copy, 720 wide unless --full" {
         defer box.close_quiet()
         let here = std.sys.Fs.resolve(box.path())?
         let video = "$here/references/ref.mp4"
-        clip(video, "testsrc2=s=1080x1920:r=15:d=1", 1, 440)?
+        film_clip(video, "testsrc2=s=1080x1920:r=15:d=1", 1, 440)?
         let before = std.sys.Fs.read(video)?
         assert run(here, ["timecode", "references/ref.mp4"])?.code == 0
         assert std.sys.Fs.read(video)? == before
@@ -160,10 +160,10 @@ test "two videos side by side are found by the Studio, which sees when one chang
         let box = std.r#test.TempDir.with_prefix("mc-reference-pair-")?
         defer box.close_quiet()
         let here = std.sys.Fs.resolve(box.path())?
-        put("$here/package.json", "{\"name\":\"pair\",\"live-studio\":{\"ratio\":\"9:16\"}}")?
+        put_file("$here/package.json", "{\"name\":\"pair\",\"live-studio\":{\"ratio\":\"9:16\"}}")?
         let draft = "$here/renders/draft.mp4"
-        clip("$here/references/ref.mp4", "color=c=#cc2020:s=180x320:r=15:d=1", 1, 440)?
-        clip(draft, "color=c=#2040cc:s=180x356:r=15:d=1,drawbox=x=0:y=320:w=180:h=36:color=black:t=fill", 1, 880)?
+        film_clip("$here/references/ref.mp4", "color=c=#cc2020:s=180x320:r=15:d=1", 1, 440)?
+        film_clip(draft, "color=c=#2040cc:s=180x356:r=15:d=1,drawbox=x=0:y=320:w=180:h=36:color=black:t=fill", 1, 880)?
         let r = run(here, ["sidebyside", "references/ref.mp4", "renders/draft.mp4"])?
         assert r.code == 0 && r.out.contains("stripped draft bar") && r.out.contains("hstack REF | OURS")
         let out = "renders/reference/ref_vs_draft.mp4"
@@ -189,9 +189,9 @@ test "a pair that fails or runs out of time leaves the earlier one" {
         defer box.close_quiet()
         let here = std.sys.Fs.resolve(box.path())?
         let video = "$here/references/ref.mp4"
-        clip(video, "color=c=#cc2020:s=180x320:r=15:d=1", 1, 440)?
+        film_clip(video, "color=c=#cc2020:s=180x320:r=15:d=1", 1, 440)?
         let kept = "$here/kept.mp4"
-        put(kept, "prior-bytes")?
+        put_file(kept, "prior-bytes")?
         std.sys.Fs.make_dir_all("$kept.review.json")?
         assert run(here, ["sidebyside", video, video, "--out", kept])?.code == 1
         assert files.read(kept)? == "prior-bytes"
@@ -211,10 +211,10 @@ test "a span without motion blur is refused beside a reference unless that is al
         let box = std.r#test.TempDir.with_prefix("mc-reference-span-")?
         defer box.close_quiet()
         let here = std.sys.Fs.resolve(box.path())?
-        put("$here/package.json", "{\"name\":\"pair\",\"live-studio\":{\"ratio\":\"16:9\"}}")?
+        put_file("$here/package.json", "{\"name\":\"pair\",\"live-studio\":{\"ratio\":\"16:9\"}}")?
         let span = "$here/renders/span_2-3.mp4"
-        clip(span, "color=c=#2040cc:s=320x180:r=15:d=1", 1, 880)?
-        clip("$here/references/wide.mp4", "color=c=#cc2020:s=320x180:r=15:d=4", 4, 440)?
+        film_clip(span, "color=c=#2040cc:s=320x180:r=15:d=1", 1, 880)?
+        film_clip("$here/references/wide.mp4", "color=c=#cc2020:s=320x180:r=15:d=4", 4, 440)?
         record(span, .Some("2"))?
         let words = ["sidebyside", "references/wide.mp4", span.clone(), "--audio", "ref", "--out", "$here/renders/reference/pair.mp4"]
         let refused = run(here, words)?

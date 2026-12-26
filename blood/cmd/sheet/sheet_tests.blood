@@ -57,11 +57,11 @@ priv fn seen(file: str, x: f64, y: f64) -> canvas.Color needs { std.sys.Fs } fai
     canvas.at(i, (canvas.wide(i).to_f64() * x).to_u64(), (canvas.high(i).to_f64() * y).to_u64())
 }
 
-/// How many pixels of the picture `test` holds for.
-priv fn count_in(file: str, test: fn(canvas.Color) -> bool) -> u64 needs { std.sys.Fs } fails { canvas.Unusable } {
+/// How many pixels of the picture `fits_it` holds for.
+priv fn count_in(file: str, fits_it: fn(canvas.Color) -> bool) -> u64 needs { std.sys.Fs } fails { canvas.Unusable } {
     let i = canvas.open(file)?
     let n: u64 = 0
-    for y in 0..canvas.high(i) { for x in 0..canvas.wide(i) { if test(canvas.at(i, x, y)) { n += 1 } } }
+    for y in 0..canvas.high(i) { for x in 0..canvas.wide(i) { if fits_it(canvas.at(i, x, y)) { n += 1 } } }
     n
 }
 
