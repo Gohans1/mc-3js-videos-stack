@@ -14,12 +14,16 @@ export type CliCost = "free" | "optional-paid" | "paid";
 export type CliSpeed = "instant" | "short" | "long";
 export type CliHelpMode = "flag" | "subcommand" | "none";
 export type CliCwdMode = "film" | "root";
+/** The program that answers the commands written in Blood, from the repository's root. */
+export const MC = "dist/bin/mc.exe";
+
 export type CliRunnerKind =
   | "bun-script"
   | "earshot"
   | "bun-file"
   | "python-file"
   | "bash-file"
+  | "mc"
   | "package-script";
 
 export type CliChoiceSource =
@@ -3039,9 +3043,9 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     label: "voice:genvoice",
     category: "voice",
     summary:
-      "Direct ElevenLabs / GenVoice v4 client: search voices, list models, inspect credits, or run single-shot TTS/STS (scripts/voice/genvoice.ts).",
-    runner: "bun-file",
-    target: "scripts/voice/genvoice.ts",
+      "Direct ElevenLabs / GenVoice v4 client: search voices, list models, inspect credits, or run single-shot TTS/STS.",
+    runner: "bun-script",
+    target: "voice:genvoice",
     cwdModes: ["root"],
     subcommandRequired: true,
     meta: {
@@ -5200,46 +5204,6 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         },
       },
     ],
-  },
-  {
-    id: "sound:render-earshot-bank",
-    label: "sound:render-earshot-bank",
-    category: "sound",
-    summary:
-      "Render Earshot's 252 DSP sound-bank recipes into vault/sound/sfx/<category>/*.wav (48 kHz PCM16).",
-    runner: "python-file",
-    target: "scripts/render_earshot_bank.py",
-    cwdModes: ["root"],
-    args: [
-      {
-        key: "earshotDir",
-        label: "Earshot Repo Dir",
-        type: "string",
-        required: true,
-        placeholder: "../earshot",
-      },
-      {
-        key: "vaultSoundDir",
-        label: "Vault Sound Dir",
-        type: "string",
-        required: true,
-        placeholder: "vault/sound",
-      },
-    ],
-    meta: {
-      effect: "write",
-      cost: "free",
-      speed: "short",
-      cancellable: true,
-      helpMode: "flag",
-      confirm: {
-        mode: "always",
-        message:
-          "Renders Earshot's 252 DSP bank WAVs into <vaultSoundDir>/sfx/<category>/.",
-      },
-      outputsHint:
-        "Prints JSON render counts + sources map and writes vault/sound/sfx/*.wav",
-    },
   },
   {
     id: "sound:mc-peaks",
@@ -11319,8 +11283,8 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
     category: "pipeline",
     summary:
       "Format src/timeline/*.json files using compactJson (skips Studio-protected files when no targets are passed).",
-    runner: "bun-file",
-    target: "scripts/timeline_fmt.ts",
+    runner: "mc",
+    target: "timeline:fmt",
     cwdModes: ["film"],
     args: [
       {
@@ -11331,23 +11295,6 @@ export const CLI_COMMANDS: readonly CliCommand[] = [
         placeholder: "cast lights or src/timeline/cast.json",
       },
     ],
-    meta: {
-      effect: "write",
-      cost: "free",
-      speed: "instant",
-      cancellable: false,
-      helpMode: "flag",
-    },
-  },
-  {
-    id: "timeline:fmt-py",
-    label: "timeline:fmt-py",
-    category: "pipeline",
-    summary:
-      "Legacy Python timeline JSON formatter superseded by timeline:fmt (scripts/timeline_fmt.py).",
-    runner: "python-file",
-    target: "scripts/timeline_fmt.py",
-    cwdModes: ["film"],
     meta: {
       effect: "write",
       cost: "free",
@@ -12678,6 +12625,12 @@ export function buildCliInvocation(
       : command.target;
   let baseParts: readonly string[];
   switch (command.runner) {
+    case "mc":
+      baseParts = [
+        cwdMode === "film" ? `${context?.repoRoot ?? "../.."}/${MC}` : MC,
+        command.target,
+      ];
+      break;
     case "bun-script":
     case "package-script":
       baseParts = ["bun", "run", command.target];

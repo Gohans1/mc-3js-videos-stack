@@ -252,6 +252,10 @@ describe("cli-catalog structure & bidirectional repo drift", () => {
         const pkg = readJson(join(REPO_ROOT, cmd.packageDir, "package.json"));
         expect(typeof pkg.scripts?.[cmd.target]).toBe("string");
         recordScriptBody(pkg.scripts[cmd.target], cmd.packageDir);
+      } else if (cmd.runner === "mc") {
+        expect(
+          readFileSync(join(REPO_ROOT, "blood/cmd/mc/routes.blood"), "utf8"),
+        ).toContain(`name: "${cmd.target}"`);
       } else if (
         cmd.runner === "bun-file" ||
         cmd.runner === "python-file" ||
@@ -261,13 +265,6 @@ describe("cli-catalog structure & bidirectional repo drift", () => {
         scriptRunFiles.add(cmd.target);
       }
     }
-    expect(
-      CLI_COMMANDS.some(
-        (c) =>
-          c.runner === "python-file" &&
-          c.target === "scripts/render_earshot_bank.py",
-      ),
-    ).toBe(true);
     expect(findCliCommand("studio:init")?.args?.[0]?.choiceSource).toBe(
       "filmDirs",
     );
@@ -285,7 +282,7 @@ describe("cli-catalog structure & bidirectional repo drift", () => {
       ...pList("scripts/", "studio_tell seconds spawn"),
       ...pList(
         "scripts/",
-        "evals/load/compare evals/load/frame review/reference_video media/ffmpeg",
+        "evals/load/compare evals/load/frame review/reference_video",
         ".mjs",
       ),
       "packages/live-studio/perf/render-bench/job.py",
@@ -294,7 +291,7 @@ describe("cli-catalog structure & bidirectional repo drift", () => {
       "scripts/find-presets.ts",
       "packages/blood-studio/tools/pictures/run.ts",
       ...pList("packages/blood-studio/viewer/", "build fixture/server", ".ts"),
-      ...pList("scripts/voice/", "words fs_utils"),
+      "scripts/voice/words.py",
       "scripts/tools/bake-spruce.py",
       ...pList("packages/real-actor/scripts/", "lion-skin rig-canine"),
       ...pList(
@@ -303,9 +300,10 @@ describe("cli-catalog structure & bidirectional repo drift", () => {
       ),
       ...pList(
         "scripts/media/",
-        "ocr qc native install sdk audio_sdk timeline tracking camera camera_solve shot_look library llama fs_utils",
+        "ocr audio_sdk timeline tracking",
       ),
-      ...pList("scripts/sound/", "beats match_ref ir process spatial mix_cache"),
+      ...pList("scripts/sound/", "beats ears"),
+      "scripts/earshot_bank.py",
       ...pList("scripts/real-cast/", "build rocketbox tailor"),
       ...pList(
         "packages/real-actor/scripts/",

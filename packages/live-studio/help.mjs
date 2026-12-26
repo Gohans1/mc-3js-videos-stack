@@ -70,6 +70,8 @@ const GROUPS = [
         "cut the pauses between a take's words to 0.05 s without changing speed or pitch; writes the new take and its word timings",
       "voice:lips":
         'lip sync: mouth shapes for the takes a character says on screen ("by"; Rhubarb, local and free)',
+      "voice:genvoice":
+        "GenVoice and ElevenLabs without a film: search voices, list models, credits, one speech from a text file, one voice changed (tts and sts spend credits)",
       "voice:assemble":
         "lays the takes onto the film: full_voice.wav, voice.lines, Phrase Bricks",
       "voice:cues":
