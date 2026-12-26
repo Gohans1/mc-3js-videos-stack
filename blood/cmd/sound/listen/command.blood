@@ -113,8 +113,8 @@ pub fn listen(argv: Vec<str>) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, st
     let job = studio.start(home.root, "listen", "Listening to the mix${if asked.at is .Some(at) { " at ${py.general(at)} s" } else { "" }}", studio.About { at: asked.at })
     let halted: Option<args.Halt> = .None
     try { let end = l.work()?; let _ = job.end(end.say, end.about) } catch {
-        h: args.Halt => { halted = .Some(h) },
-        f: Fault => { halted = .Some(stop("listen failed: ${f.why}")) },
+        Fault { why } => { halted = .Some(stop("listen failed: $why")) },
+        h => { halted = .Some(h) },
     }
     if halted is .Some(h) {
         let _ = job.end("Listening stopped: ${h.err.trim()}", studio.About { level: .Some(.Fail) })
@@ -127,7 +127,7 @@ priv fn Listen.take_final(mut l: Listen) needs { std.sys.Clock, std.sys.Env, std
     let home = l.score.home.clone()
     if (try stamp_of(home.at(FINAL))) is .Ok(stamp) { l.final_stamp = .Some(stamp) }
     let context = studio.render_context(home.root, FINAL)
-    l.duration = try { sound_length(home, FINAL, context)? } catch { f: Fault => fail stop(f.why) }
+    l.duration = try { sound_length(home, FINAL, context)? } catch { f => fail stop(f.why) }
     l.duration_shown = py.number(l.duration)
     if !context.has_mix_evidence || context.start() != 0.0 { fail stop("no matching mixer evidence for $FINAL; bun run mix renders/final_video.mp4 records it") }
     l.context = .Some(context)
@@ -182,7 +182,7 @@ priv fn written(v: std.json.Value, indent: u64) -> str fails { Fault } {
 }
 
 priv fn peak_of(path: str, duration: f64) -> f64 needs { std.sys.Clock, std.sys.Process } fails { Fault } {
-    try { ffmpeg.loudness(path, .Some(duration))?.peak } catch { n: ffmpeg.NoLevel => fail Fault { why: n.why } }
+    try { ffmpeg.loudness(path, .Some(duration))?.peak } catch { n => fail Fault { why: n.why } }
 }
 
 /// The finished file must still be the one this run measured against.
@@ -227,7 +227,7 @@ priv fn Listen.sheet(l: Listen, stems: Stems, cuts: Vec<f64>, video: Option<str>
     if video is .Some(path) { ask.push("--video"); ask.push(path.clone()) }
     if !cuts.is_empty() { ask.push("--cues"); ask.push(std.text.join([a2(c) for c in cuts], ",")) }
     try { let _ = ffmpeg.run(earshot, ask, 900)? } catch {
-        f: ffmpeg.Failed => { std.sys.Stdio.eprintln("earshot sheet failed: ${f.last_line(f.text())}"); return .None },
+        f => { std.sys.Stdio.eprintln("earshot sheet failed: ${f.last_line(f.text())}"); return .None },
     }
     try { .Some(std.sys.Fs.read(png)?) } catch { std.sys.IoError { kind, path } => fail disk(kind, path) }
 }

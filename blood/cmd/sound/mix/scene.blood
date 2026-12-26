@@ -92,11 +92,11 @@ pub fn Score.scene(mut s: Score, beds: Vec<std.json.Value>, sfx: Vec<std.json.Va
     must.sort()
     names.sort()
     let scene = try { draw(s.home.root, py.dumps(asked, py.Json { tight: true })?)? } catch {
-        f: Fault => {
+        Fault { why } => {
             let is_camera = needs_scene == Option.Some(true)
             let subject = if is_camera { "spatial listener camera" } else { "spatial scene targets (${std.text.join(if must.is_empty() { names } else { must }, ", ")})" }
-            if is_camera || !must.is_empty() { fail stop("cannot resolve $subject: ${f.why}") }
-            std.sys.Stdio.eprintln("Warning: cannot resolve $subject: ${f.why}; using authored XYZ fallback.")
+            if is_camera || !must.is_empty() { fail stop("cannot resolve $subject: ${why}") }
+            std.sys.Stdio.eprintln("Warning: cannot resolve $subject: ${why}; using authored XYZ fallback.")
             return Scene.none()
         },
         std.json.Bad { .. } => fail stop("cannot ask the scene for its places"),
@@ -109,7 +109,7 @@ pub fn Score.scene(mut s: Score, beds: Vec<std.json.Value>, sfx: Vec<std.json.Va
 priv fn draw(film: str, asked: str) -> Scene needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Fault } {
     if !files.is_file(js.path.resolve(film, "src/scene.ts")) { fail Fault { why: "src/scene.ts is missing" } }
     if std.sys.which("bun", .BinaryOnly).is_none() { fail Fault { why: "Bun is required to sample a film's named scene targets" } }
-    let studio = try { js.path.resolve(repo.root()?, "packages/live-studio") } catch { m: repo.Missing => fail Fault { why: m.text() } }
+    let studio = try { js.path.resolve(repo.root()?, "packages/live-studio") } catch { m => fail Fault { why: m.text() } }
     let cmd = std.sys.command("bun")
     cmd.args = [js.path.resolve(studio, "render.mjs"), "stills", "--entry", js.path.resolve(studio, "render/spatial-samples.ts"), "--check", "spatial-samples", "--lab", "spatial=$asked"]
     cmd.cwd = film.clone()
@@ -237,7 +237,7 @@ priv fn Score.authored(s: Score, keys: Vec<std.json.Value>, times: Vec<f64>) -> 
     ordered.sort_by { a, b => if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater } else { .Equal } }
     let aspect = if get(s.config, "ratio").as_str() == Option.Some("9:16") { 9.0 / 16.0 } else { 16.0 / 9.0 }
     let asked = object([("keys", listed([k.1.clone() for k in ordered])), ("times", listed([real(t) for t in times])), ("aspect", real(aspect))])
-    let root = try { repo.root()? } catch { m: repo.Missing => fail stop(m.text()) }
+    let root = try { repo.root()? } catch { m => fail stop(m.text()) }
     let cmd = std.sys.command("bun")
     cmd.args = [js.path.resolve(root, "packages/live-studio/src/spatial-camera-cli.ts")]
     cmd.timeout_ns = 30000000000

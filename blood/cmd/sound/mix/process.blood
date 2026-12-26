@@ -92,8 +92,8 @@ priv fn cut_filters(settings: std.json.Value, s: Shape) -> str {
 /// power over 1.5 s, or a quarter of a short file. `None` when the file alone is long enough.
 pub fn looped(source: str, seconds: f64) -> Option<samples.Sound> needs { std.sys.Clock, std.sys.Process } fails { Fault } {
     let facts = try { ffmpeg.probe(source, ["-select_streams", "a:0", "-show_entries", "stream=channels,sample_rate"], 60)? } catch {
-        f: ffmpeg.Failed => fail Fault { why: f.last_line(f.text()) },
-        n: ffmpeg.NoFacts => fail Fault { why: n.why },
+        ffmpeg.NoFacts { why } => fail Fault { why: why },
+        f => fail Fault { why: f.last_line(f.text()) },
     }
     let streams = list_at(facts, "streams")
     if streams.is_empty() { fail Fault { why: "No audio stream found in $source" } }
@@ -193,7 +193,7 @@ priv fn map_lines(points: Vec<(i64, i64)>, input: i64) -> str {
 }
 
 priv fn stretch(program: str, words: Vec<str>) needs { std.sys.Clock, std.sys.Process } fails { Fault } {
-    let _ = try { ffmpeg.run(program, words, 120)? } catch { f: ffmpeg.Failed => fail Fault { why: "rubberband failed: ${if f.said.trim().is_empty() { f.text() } else { f.said.trim().clone() }}" } }
+    let _ = try { ffmpeg.run(program, words, 120)? } catch { f => fail Fault { why: "rubberband failed: ${if f.said.trim().is_empty() { f.text() } else { f.said.trim().clone() }}" } }
 }
 
 /// The sound along the timing edits: the played parts joined, sped up and down, and put back between the silences.
@@ -219,7 +219,7 @@ priv fn retimed(source: str, to: str, timeline: Vec<std.json.Value>, folder: str
     tool_shown("ffmpeg", ["-nostdin", "-xerror", "-v", "error", "-y", "-i", source.clone(), "-filter_complex", std.text.join(graph, ";"), "-map", "[cut]", "-c:a", FLOATS, cut.clone()], 120)?
     let (points, input, output) = time_map(plays)
     let timed = cut.clone()
-    if output > 0 && input > 0 && points.any { p => p.0 != p.1 } {
+    if output > 0 && input > 0 && points.any({ p => p.0 != p.1 }) {
         timed = js.path.resolve(folder, "sequence-timed.wav")
         let words: Vec<str> = ["-q", "-3", "--centre-focus", "-D", py.number(output.to_f64() / HERTZ)]
         let lines = map_lines(points, input)
@@ -302,7 +302,7 @@ pub fn process_command(argv: Vec<str>) needs { std.sys.Clock, std.sys.Env, std.s
     if !settings.is_object() { fail args.Halt { code: 2, err: "sound:process: settings JSON must be an object\n" } }
     if !files.is_file(given.words[0]) { fail stop("sound:process: missing source file ${given.words[0]}") }
     let to = try { js.path.absolute(given.words[1])? } catch { std.sys.IoError { kind, .. } => fail stop("sound:process: ${kind.message()}") }
-    try { process(given.words[0], to, shaping(settings), if bits == "16" { 16 } else { 32 })? } catch { f: Fault => fail stop("sound:process: ${f.why}") }
+    try { process(given.words[0], to, shaping(settings), if bits == "16" { 16 } else { 32 })? } catch { f => fail stop("sound:process: ${f.why}") }
 }
 
 test "a loop fades its passes into one another with equal power" {

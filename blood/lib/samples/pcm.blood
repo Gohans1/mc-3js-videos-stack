@@ -89,7 +89,8 @@ pub fn fade_ramp(n: u64) -> Vec<f32> {
 test "a take is written as Python's wave writes it" {
     let file = encode_wav16(Sound { rate: 48000, channels: 1, data: [0.0, 1.5, -1.5, 0.5, -0.5, 0.00004] })
     assert file.len() == 56 && std.bytes.load_u32_le(file, 4) == 48 && std.bytes.load_u32_le(file, 40) == 12
-    assert file[44..].to_vec() == ([0, 0, 255, 127, 1, 128, 255, 63, 1, 192, 1, 0]: Vec<u8>)
+    let samples: Vec<u8> = [0, 0, 255, 127, 1, 128, 255, 63, 1, 192, 1, 0]
+    assert file[44..].to_vec() == samples
 }
 
 test "a fade and a mean are numpy's, bit for bit" {

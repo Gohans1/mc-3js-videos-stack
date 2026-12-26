@@ -86,13 +86,13 @@ priv fn Score.finish(mut s: Score, video: Option<Video>, start: Option<f64>)
         let _ = job.end("Mixed the sound$words: ${end.status}", studio.About { level: .Some(if end.is_warning { .Warn } else { .Ok }) })
         say(end.after)
     } catch {
-        h: args.Halt => {
+        Fault { why } => {
+            let _ = job.end("Mix failed: $why", studio.About { level: .Some(.Fail) })
+            failed = .Some(stop("mix failed: $why"))
+        },
+        h => {
             let _ = job.end("Mix stopped: ${if h.err.trim().is_empty() { "mix stopped" } else { h.err.trim().clone() }}", studio.About { level: .Some(.Fail) })
             failed = .Some(h)
-        },
-        f: Fault => {
-            let _ = job.end("Mix failed: ${f.why}", studio.About { level: .Some(.Fail) })
-            failed = .Some(stop("mix failed: ${f.why}"))
         },
     }
     if failed is .Some(h) {
@@ -186,7 +186,7 @@ priv fn mux(o: Onto, wav: str, end: f64, to: str) needs { std.sys.Clock, std.sys
     let words: Vec<str> = ["-nostdin", "-xerror", "-v", "error", "-y", "-i", o.video.path.clone(), "-ss", py.fixed(o.start, 9), "-i", wav.clone(), "-map", "0:v", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac"]
     words.append_move(["-profile:a", "aac_low", "-ar", "48000", "-ac", "2", "-aac_pns", "disable", "-b:a", if o.is_final { "384k" } else { "192k" }, "-af", "apad,atrim=duration=${py.fixed(end, 9)}", "-movflags", "+faststart", to.clone()])
     try { ffmpeg.run_shown("ffmpeg", words, 300)? } catch {
-        f: ffmpeg.Failed => fail stop(match f.how {
+        f => fail stop(match f.how {
             .Exit(code) => "ffmpeg mux failed (exit $code)",
             .Late(_) => "ffmpeg mux timed out",
             .NotStarted(_) => f.text(),

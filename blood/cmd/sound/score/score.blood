@@ -74,7 +74,7 @@ priv fn read_object(home: Home, path: str, label: str, mut documents: Map<str, O
 }
 
 priv fn inside(home: Home, target: str, label: str) -> str needs { std.sys.Fs } fails { args.Halt } {
-    try { home.inside(target, label)? } catch { f: Fault => fail halt(f) }
+    try { home.inside(target, label)? } catch { f => fail halt(f) }
 }
 
 /// Reads the film in `home`. `given` is a sound timeline from elsewhere: the studio measures a clip it has

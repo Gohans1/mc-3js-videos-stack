@@ -193,9 +193,9 @@ priv fn add_pack(source: Source, pack: std.json.Value, folder: str, mut book: Bo
                 to_wav("$folder/${p.file}", target, Shape { is_levelled: true, span: p.span })?
                 .Ok(true)
             } catch {
-                f: ffmpeg.Failed => .Err(Fault { why: "${f.text()}\n${f.said.trim()}" }),
                 std.sys.IoError { kind, path } => .Err(Fault { why: "$path: ${kind.message()}" }),
-                f: Fault => .Err(f),
+                Fault { why } => .Err(Fault { why }),
+                f => .Err(Fault { why: "${f.text()}\n${f.said.trim()}" }),
             }
         }
         for d in move done { if d? { converted += 1 } }

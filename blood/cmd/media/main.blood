@@ -142,7 +142,7 @@ pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net,
     try { provide { std.tasks.PoolTasks } { run(std.os.args())? } } catch {
         args.Halt { code, out, err } => args.halted(code, out, err),
         Fault { why } => failed(why),
-        f: ffmpeg.Failed => failed("${f.said.trim()}\n${f.text()}"),
         std.sys.IoError { kind, path } => failed("$path: ${kind.message()}"),
+        f => failed("${f.said.trim()}\n${f.text()}"),
     }
 }

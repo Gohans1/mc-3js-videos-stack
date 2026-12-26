@@ -34,7 +34,7 @@ priv fn run(argv: Vec<str>)
     fails { args.Halt, Fault, ffmpeg.Failed, std.sys.IoError, web.Down }
 {
     let rest: Vec<str> = if argv.is_empty() { [] } else { argv[1..].to_vec() }
-    let root = try { repo.root()? } catch { m: repo.Missing => fail Fault { why: m.text() } }
+    let root = try { repo.root()? } catch { m => fail Fault { why: m.text() } }
     let v = try { vault.open(root)? } catch { vault.Broken { why } => fail Fault { why } }
     match argv.get_cloned(0) ?? "" {
         "build" => { nothing_given(BUILD_HELP, rest)?; let _ = build(Places.of(v), Parts {})? },
@@ -53,8 +53,8 @@ pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Proc
     try { provide { proc.Kernel, std.tasks.PoolTasks } { run(std.os.args())? }; 0 } catch {
         args.Halt { code, out, err } => args.halted(code, out, err),
         Fault { why } => failed(why),
-        f: ffmpeg.Failed => failed("${f.text()}\n${f.said.trim()}"),
         std.sys.IoError { kind, path } => failed("$path: ${kind.message()}"),
         web.Down { why } => failed(why),
+        f => failed("${f.text()}\n${f.said.trim()}"),
     }
 }

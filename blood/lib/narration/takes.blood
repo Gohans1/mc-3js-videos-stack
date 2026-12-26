@@ -39,7 +39,7 @@ pub fn json_file(film: str, path: str) -> std.json.Value needs { std.sys.Fs } fa
     try { std.json.Value.parse(files.read(path)?)? } catch {
         std.sys.IoError { kind, .. } => fail Fault { why: "$shown: ${kind.message()}" },
         std.Malformed { .. } => fail Fault { why: "$shown is not UTF-8" },
-        bad: std.json.Bad => fail Fault { why: "$shown is not valid JSON (${bad.format()}): fix it, bun run check says where" },
+        bad => fail Fault { why: "$shown is not valid JSON (${bad.format()}): fix it, bun run check says where" },
     }
 }
 
@@ -147,7 +147,7 @@ pub fn is_vietnamese(text: str) -> bool {
 pub fn language(entry: std.json.Value) -> str {
     let named = std.text.lower((js.json.str(entry, "language") ?? "").trim())
     let base = named[..std.num.min(named.find("-") ?? named.len(), named.find("_") ?? named.len())].clone()
-    if (base.len() == 2 || base.len() == 3) && base.bytes().all { c => std.text.is_ascii_lower(c) } { return base }
+    if (base.len() == 2 || base.len() == 3) && base.bytes().all({ c => std.text.is_ascii_lower(c) }) { return base }
     if is_vietnamese(js.json.str(entry, "text") ?? "") { "vi" } else { "en" }
 }
 

@@ -32,7 +32,7 @@ priv fn ended(fault: narration.Fault) -> args.Halt { stop(fault.why) }
 priv fn take_list(film: str) -> Vec<std.json.Value> needs { std.sys.Fs } fails { args.Halt } {
     let path = js.path.resolve(film, "src/edit.json")
     if !files.exists(path) { fail args.Halt { code: 2, err: "no src/edit.json in $film: make a take list first.\nnext: bun run voice:gen\n" } }
-    let edit = try { narration.json_file(film, path)? } catch { f: narration.Fault => fail stop("src/edit.json: ${f.why}") }
+    let edit = try { narration.json_file(film, path)? } catch { f => fail stop("src/edit.json: ${f.why}") }
     let listed = js.json.get(edit, "takes")
     if !(listed is .List(_)) { fail stop("src/edit.json must have a \"takes\" list: fix src/edit.json, then run bun run voice:lips again") }
     let rows = js.json.list(listed)
@@ -70,7 +70,7 @@ pub fn lips(argv: Vec<str>) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.
         for part in ["src/edit.json", "voice", "voice/takes", "src/timeline", narration.MOUTH_MAP] {
             if (try std.sys.Fs.stat(js.path.resolve(film, part))) is .Ok(_) { let _ = narration.inside(film, part, part)? }
         }
-    } catch { f: narration.Fault => fail ended(f) }
+    } catch { f => fail ended(f) }
     let rows = take_list(film)?
     let said = narration.spoken(film)
     let silent: Vec<str> = []
@@ -91,7 +91,7 @@ pub fn lips(argv: Vec<str>) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.
         fail refused("cannot lip-sync ${std.text.join(unknown, "; ")}. Takes with \"by\" and audio in voice/takes: ${if able.is_empty() { "none" } else { names(able) }}")
     }
     if said.is_empty() {
-        if files.exists(js.path.resolve(film, narration.MOUTH_MAP)) { try { let _ = narration.write_mouth_map(film)? } catch { f: narration.Fault => fail ended(f) } }
+        if files.exists(js.path.resolve(film, narration.MOUTH_MAP)) { try { let _ = narration.write_mouth_map(film)? } catch { f => fail ended(f) } }
         if !silent.is_empty() {
             let one = silent.len() == 1
             say("${if one { "take" } else { "takes" }} ${names(silent)} ${if one { "has" } else { "have" }} \"by\" in src/edit.json but no audio in voice/takes yet.\nnext: bun run voice:gen")
@@ -114,10 +114,10 @@ pub fn lips(argv: Vec<str>) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.
         try {
             let count = narration.shape(k, program)?
             say("take ${k.id} (by ${k.by}): $count mouth shapes in ${js.fixed((std.sys.Clock.now() - started).to_f64() / 1e9, 1)} s")
-        } catch { f: narration.Fault => { failed.push(k.id.clone()); std.sys.Stdio.eprintln("take ${k.id}: ${f.why}") } }
+        } catch { f => { failed.push(k.id.clone()); std.sys.Stdio.eprintln("take ${k.id}: ${f.why}") } }
     }
     let laid: u64 = try { narration.write_mouth_map(film)? } catch {
-        f: narration.Fault => {
+        f => {
             if job is .Some(j) { let _ = j.end("Mouth shapes failed: ${f.why}", studio.About { level: .Some(.Fail) }) }
             fail ended(f)
         },

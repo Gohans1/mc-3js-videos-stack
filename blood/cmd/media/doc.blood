@@ -40,8 +40,8 @@ priv fn say(line: str) needs { std.sys.Stdio } { std.sys.Stdio.println(line) }
 priv fn read_json(path: str) -> std.json.Value needs { std.sys.Fs } fails { Fault } {
     try { std.json.Value.parse(files.read(path)?)? } catch {
         std.sys.IoError { kind, .. } => fail Fault { why: "$path: ${kind.message()}" },
-        bad: std.json.Bad => fail Fault { why: "$path is not valid JSON (${bad.format()})" },
         std.Malformed { .. } => fail Fault { why: "$path is not UTF-8" },
+        bad => fail Fault { why: "$path is not valid JSON (${bad.format()})" },
     }
 }
 

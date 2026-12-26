@@ -56,7 +56,7 @@ priv fn piece_of(typed: str) -> Piece {
     let .Ok(at) = (try typed.rfind(":")) else { return whole }
     let ends = [part.clone() for part in typed[at + 1..].split("-")]
     if at == 0 || ends.len() != 2 { return whole }
-    for e in ends { if e.is_empty() || !e.bytes().all { c => std.text.is_ascii_digit(c) } { return whole } }
+    for e in ends { if e.is_empty() || !e.bytes().all({ c => std.text.is_ascii_digit(c) }) { return whole } }
     let (.Ok(first), .Ok(last)) = ((try std.num.parse_u64(ends[0])), (try std.num.parse_u64(ends[1]))) else { return whole }
     Piece { typed: typed.clone(), file: typed[..at].clone(), range: .Some((first, last)) }
 }
@@ -116,7 +116,7 @@ priv fn decode_limit() -> u64 needs { std.sys.Env } {
 
 priv fn load(path: str) -> Vec<f32> needs { std.sys.Clock, std.sys.Env, std.sys.Process } fails { args.Halt } {
     try { ffmpeg.decode(path, .Some(1), .Some(48000), decode_limit())? } catch {
-        f: ffmpeg.Failed => match f.how {
+        f => match f.how {
             .Late(seconds) => fail refused("ffmpeg timed out reading $path after ${seconds}s"),
             .Exit(_) => fail refused("ffmpeg could not read $path: ${f.said.trim()}"),
             .NotStarted(_) => fail refused(f.text()),

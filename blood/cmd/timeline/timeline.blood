@@ -66,7 +66,7 @@ priv fn all_targets(film: str) -> Vec<Target> needs { std.sys.Fs } fails { Fault
 priv fn formatted(t: Target) -> str needs { std.sys.Fs } fails { Fault, std.sys.IoError } {
     let raw = try { files.read(t.path)? } catch { std.Malformed { .. } => fail Fault { why: "${t.rel} is not UTF-8" }, _ => ? }
     let body = if raw.starts_with("\u{feff}") { raw["\u{feff}".len()..].clone() } else { raw }
-    try { "${js.compact(std.json.Value.parse(body)?)?}\n" } catch { bad: std.json.Bad => fail Fault { why: "${t.rel} is not valid JSON (${bad.format()})" } }
+    try { "${js.compact(std.json.Value.parse(body)?)?}\n" } catch { bad => fail Fault { why: "${t.rel} is not valid JSON (${bad.format()})" } }
 }
 
 /// Formats what `words` name in the film `film`, or every file nobody guards.

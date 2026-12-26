@@ -111,7 +111,7 @@ priv fn ocr_ask(argv: Vec<str>) -> OcrAsk needs { std.sys.Clock, std.sys.Fs, std
     if is_image {
         if has_pins || start != 0.0 || g.has("--to") || is_captions { fail args.wrong("images do not take video times") }
     } else {
-        let facts = try { ffmpeg.probe(source, ["-show_entries", "format=duration"], 15)? } catch { ffmpeg.NoFacts { why } => fail args.wrong(why), f: ffmpeg.Failed => fail args.wrong(f.last_line(f.text())) }
+        let facts = try { ffmpeg.probe(source, ["-show_entries", "format=duration"], 15)? } catch { ffmpeg.NoFacts { why } => fail args.wrong(why), f => fail args.wrong(f.last_line(f.text())) }
         let duration = py.float(text(js.json.get(facts, "format"), "duration")) ?? std.f64.NAN
         if !duration.is_finite() { fail args.wrong("video duration is not finite") }
         end = if g.value("--to") is .Some(raw) { second("--to", raw)? } else { duration }

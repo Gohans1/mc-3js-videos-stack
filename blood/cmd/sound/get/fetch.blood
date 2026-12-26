@@ -122,7 +122,7 @@ priv fn cut(p: Pinned, raw: str, to: str, heard: str) needs { std.sys.Clock, std
     let again = "dropped the cached mp3, run again to fetch it"
     for lead in leads {
         try { let _ = ffmpeg.run("ffmpeg", ["-nostdin", "-v", "error", "-y", "-i", raw, "-ac", if p.bed { "2" } else { "1" }, "-ar", "48000", "-af", "$lead$trim$FADES", to], 120)? } catch {
-            f: ffmpeg.Failed => {
+            f => {
                 if f.how is .Late { .. } { fail Fault { why: "${p.name}: ffmpeg timed out decoding sound ${p.id}" } }
                 files.remove_quiet(raw)
                 files.remove_quiet(heard)

@@ -61,7 +61,7 @@ pub fn momentary(path: str, duration: Option<f64>) -> Vec<Reading> needs { std.s
     let words: Vec<str> = []
     words.append_cloned(QUIET)
     words.append_move(["-nostats", "-i", path.clone(), "-af", "${window}ebur128=metadata=1,ametadata=print:key=lavfi.r128.M:file=-", "-f", "null", "-"])
-    let done = try { run("ffmpeg", words, 600)? } catch { f: Failed => fail no_level("ebur128 ", path, f) }
+    let done = try { run("ffmpeg", words, 600)? } catch { f => fail no_level("ebur128 ", path, f) }
     readings(std.text.from_utf8_lossy(done.out), duration)
 }
 
@@ -96,7 +96,7 @@ pub fn loudness(path: str, duration: Option<f64> = .None) -> Loudness needs { st
     let words: Vec<str> = []
     words.append_cloned(QUIET)
     words.append_move(["-nostats", "-i", path.clone(), "-map", "0:a:0", "-af", "${started(duration)}ebur128=peak=true", "-f", "null", "-"])
-    let done = try { run("ffmpeg", words, 600)? } catch { f: Failed => fail no_level("ebur128", path, f) }
+    let done = try { run("ffmpeg", words, 600)? } catch { f => fail no_level("ebur128", path, f) }
     summary(done.said, path)?
 }
 

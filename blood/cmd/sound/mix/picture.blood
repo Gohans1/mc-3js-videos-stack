@@ -19,7 +19,7 @@ pub fn picture_of(path: str, decode: bool) -> Picture needs { std.sys.Clock, std
     let words: Vec<str> = ["-v", "error", "-select_streams", "v", "-count_packets"]
     if decode { words.push("-count_frames") }
     words.append_move(["-show_entries", "stream=index,nb_read_packets,nb_read_frames,duration,start_time:stream_disposition=attached_pic:format=start_time,format_name", "-of", "json", path.clone()])
-    let done = try { ffmpeg.run("ffprobe", words, if decode { 600 } else { 120 })? } catch { f: ffmpeg.Failed => fail damaged(path, f.said) }
+    let done = try { ffmpeg.run("ffprobe", words, if decode { 600 } else { 120 })? } catch { f => fail damaged(path, f.said) }
     if !done.said.trim().is_empty() { fail damaged(path, done.said) }
     let doc = std.json.Value.parse(std.text.from_utf8_lossy(done.out)) ?? std.json.Value.Null
     let container = get(doc, "format")
@@ -35,7 +35,7 @@ pub fn picture_of(path: str, decode: bool) -> Picture needs { std.sys.Clock, std
                 let seen = pictures.shown(path, origin, index)?
                 let (_, stop) = pictures.picture_bounds(seen, seconds_at(stream, "start_time"), seconds_at(stream, "duration"), pictures.is_observed(format), origin)?
                 (seen, stop)
-            } catch { t: pictures.Trouble => fail Fault { why: t.why } }
+            } catch { t => fail Fault { why: t.why } }
             track.end = seen.end
             track.times = seen.times.clone()
             out.end = std.num.max(out.end, stop)
@@ -58,7 +58,7 @@ priv fn damaged(path: str, said: str) -> Fault {
 pub fn checked_picture(path: str, replacing: str, mut cache: Cache) -> Picture needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Fault } {
     let stamp = { () => try { let s = stamp_of(path)?; "${s.size}|${s.ns}" } catch { std.sys.IoError { .. } => "" } }
     let was = stamp()
-    let maker = try { cache.maker()? } catch { f: ffmpeg.Failed => fail Fault { why: f.text() } }
+    let maker = try { cache.maker()? } catch { f => fail Fault { why: f.text() } }
     let entry = "picture-${key([path.clone(), was.clone(), maker])}"
     if cache.get(entry) is .Some(kept) { if (try std.json.decode<Picture>(std.text.from_utf8_lossy(kept))) is .Ok(p) { return p } }
     std.sys.Stdio.eprintln("Checking picture before replacing $replacing (full decode; it may take several minutes) ...")

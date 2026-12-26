@@ -42,8 +42,8 @@ priv struct Place { scheme: str, host: str }
 /// `None` for an address that curl and this check could read differently: with a user name, an escaped host, a backslash.
 priv fn place_of(url: str) -> Option<Place> {
     let at = url.find("://") ?? return .None
-    if at == 0 || !url[..at].bytes().all { c => std.text.is_ascii_alnum(c) || c == '+' || c == '-' || c == '.' } { return .None }
-    if url.bytes().any { c => c <= ' ' || c == '\\' || c == 127 } { return .None }
+    if at == 0 || !url[..at].bytes().all({ c => std.text.is_ascii_alnum(c) || c == '+' || c == '-' || c == '.' }) { return .None }
+    if url.bytes().any({ c => c <= ' ' || c == '\\' || c == 127 }) { return .None }
     let whole = web.host(url)
     let bare = whole.clone()
     if whole.starts_with("[") {
@@ -55,7 +55,7 @@ priv fn place_of(url: str) -> Option<Place> {
         let colon = whole.find(":") ?? whole.len()
         bare = whole[..colon].clone()
         if colon < whole.len() && !is_port(whole[colon..].clone()) { return .None }
-        if bare.is_empty() || bare.ends_with(".") || !bare.bytes().all { c => std.text.is_ascii_alnum(c) || c == '.' || c == '-' || c == '_' } { return .None }
+        if bare.is_empty() || bare.ends_with(".") || !bare.bytes().all({ c => std.text.is_ascii_alnum(c) || c == '.' || c == '-' || c == '_' }) { return .None }
     }
     .Some(Place { scheme: std.text.lower(url[..at]), host: bare })
 }

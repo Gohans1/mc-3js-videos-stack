@@ -37,7 +37,7 @@ pub fn exact_placements(film: str, gap: Option<f64>) -> Vec<Placed> needs { std.
     let edit = json_file(film, path)?
     let listed = js.json.get(edit, "takes")
     if !(edit is .Object { .. }) || !(listed is .List(_) || listed is .Null) { fail Fault { why: "Invalid src/edit.json in \"$film\": expected an object with a takes array" } }
-    let folder = try { inside(film, "voice/takes", "Voice folders")? } catch { f: Fault => fail Fault { why: "Voice folders must stay inside the film directory (${f.why})" } }
+    let folder = try { inside(film, "voice/takes", "Voice folders")? } catch { f => fail Fault { why: "Voice folders must stay inside the film directory (${f.why})" } }
     let rows = js.json.list(listed)
     let seen: Vec<str> = []
     for row in rows {

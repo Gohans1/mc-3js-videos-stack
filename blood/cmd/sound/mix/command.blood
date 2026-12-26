@@ -71,7 +71,7 @@ priv struct Video {
 }
 
 priv fn video_of(home: Home, named: str) -> Video needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { args.Halt } {
-    let path = try { home.inside(named, "Video")? } catch { f: Fault => fail bad_use(f.why) }
+    let path = try { home.inside(named, "Video")? } catch { f => fail bad_use(f.why) }
     let there: Vec<str> = ["renders/${e.name}" for e in std.sys.Fs.list(home.at("renders")) ?? [] if e.name.ends_with("_video.mp4")]
     let pictures = std.text.join(there, ", ")
     if !files.is_file(path) { fail bad_use("no $named (the pictures here: ${if there.is_empty() { "none yet" } else { pictures }}); $DRAFTS") }
@@ -100,7 +100,7 @@ pub fn mix(argv: Vec<str>) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.s
         .Resolve => resolve(s)?,
         .Measure { kind, index } => {
             s.prepare(true, true)?
-            let answer = try { s.measured(kind, index)? } catch { f: Fault => fail stop(f.why) }
+            let answer = try { s.measured(kind, index)? } catch { f => fail stop(f.why) }
             say(py.dumps(answer) ?? "{}")
         },
         .Raw { out, live } => s.raw(out, live)?,
@@ -171,7 +171,7 @@ priv fn Score.raw(mut s: Score, named: str, live: bool) needs { std.sys.Clock, s
             remove_folder(stems)
             put(beside, "{}")?
         } else { put(beside, s.trials(out, stems)?)? }
-    } catch { f: Fault => fail stop(f.why) }
+    } catch { f => fail stop(f.why) }
 }
 
 /// A row and whether it is a bed.

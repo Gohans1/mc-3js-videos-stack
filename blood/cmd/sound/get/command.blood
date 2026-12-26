@@ -63,7 +63,7 @@ pub fn get_sounds(argv: Vec<str>) needs { std.sys.Clock, std.sys.Env, std.sys.Fs
         if o.count.is_some() { fail bad_use("-n only goes with find") }
         if !o.words.is_empty() && o.words != ["sweeteners"] { fail bad_use("usage: $GET_USE; got ${std.text.join(o.words, " ")}") }
         fetch_all(o)?
-    } catch { f: Fault => fail stop(f.why) }
+    } catch { f => fail stop(f.why) }
 }
 
 /// What to search for, and the longest sound to show.

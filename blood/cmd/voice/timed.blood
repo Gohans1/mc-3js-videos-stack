@@ -53,10 +53,10 @@ priv fn time_words(film: str, job: Job, python: str) -> Timing
         cmd.env = proc.env_with(std.sys.EnvPatch.new().set("ASR_LANGS", if job.langs.is_empty() { "" } else { std.json.encode(langs.finish()) })?.set("PYTHONUTF8", "1")?.set("PYTHONIOENCODING", "utf-8")?)?
         gpu_lock.with_gpu(ask, { _ => proc.run_listening(cmd, minutes * 60)? })?
     } catch {
-        m: repo.Missing => return unfinished(m.text()),
         gpu_lock.NoTurn { text, .. } => return unfinished(text),
         std.sys.IoError { kind, .. } => return unfinished("$program: ${kind.message()}"),
         std.Malformed { .. } => return unfinished("the environment is not UTF-8"),
+        m => return unfinished(m.text()),
     }
     if said.code == Option.Some(0) { return .Done }
     let lines: Vec<str> = [l.clone() for l in said.err.trim().lines()]

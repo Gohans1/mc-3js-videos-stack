@@ -114,7 +114,7 @@ pub fn shape(take: Spoken, program: str) -> u64 needs { std.sys.Clock, std.sys.F
         let _ = ffmpeg.run("ffmpeg", ["-v", "error", "-y", "-i", take.audio.clone(), "-ac", "1", sound.clone()], 120)?
     } catch {
         std.sys.IoError { kind, path } => fail Fault { why: "$path: ${kind.message()}" },
-        f: ffmpeg.Failed => {
+        f => {
             let why = if f.how is .Exit(code) { if f.said.trim().is_empty() { "exit $code" } else { f.said.trim().clone() } } else { f.text() }
             fail Fault { why: "ffmpeg could not read ${take.audio}: $why" }
         },
@@ -126,7 +126,7 @@ pub fn shape(take: Spoken, program: str) -> u64 needs { std.sys.Clock, std.sys.F
     if !line.is_empty() { words.append_move(["-d", line_file]) }
     words.append_move(["-o", out.clone(), sound])
     try { let _ = ffmpeg.run(program, words, 600)? } catch {
-        f: ffmpeg.Failed => {
+        f => {
             let why = if f.how is .Exit(code) { "failed: ${if f.said.trim().is_empty() { "exit $code" } else { f.said.trim().clone() }}" } else { "did not finish (${f.text()})" }
             fail Fault { why: "Rhubarb $why" }
         },

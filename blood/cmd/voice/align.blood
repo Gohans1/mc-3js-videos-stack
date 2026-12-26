@@ -58,7 +58,7 @@ priv fn align_files(film: str, paths: Vec<str>, lang: Option<str>)
 priv fn checked_takes(film: str) -> Vec<std.json.Value> needs { std.sys.Fs } fails { args.Halt } {
     let path = js.path.resolve(film, "src/edit.json")
     if !files.exists(path) { fail stop("Missing src/edit.json in \"$film\"") }
-    let edit = try { narration.json_file(film, path)? } catch { f: narration.Fault => fail ended(f) }
+    let edit = try { narration.json_file(film, path)? } catch { f => fail ended(f) }
     if !(edit is .Object { .. }) { fail stop("src/edit.json must be a JSON object: fix it, then run bun run voice:align again") }
     let listed = js.json.get(edit, "takes")
     if !(listed is .List(_) || listed is .Null) { fail stop("src/edit.json \"takes\" must be an array") }
@@ -80,7 +80,7 @@ priv fn align_takes(film: str, ids: Vec<str>, lang: Option<str>)
         for (part, label) in [("voice", "Voice directory"), ("voice/takes", "Voice takes directory")] {
             if (try std.sys.Fs.stat(js.path.resolve(film, part))) is .Ok(_) { let _ = narration.inside(film, part, label)? }
         }
-    } catch { f: narration.Fault => fail ended(f) }
+    } catch { f => fail ended(f) }
     let all: Vec<narration.Take> = []
     for t in narration.takes(film) { if !all.any({ x => x.id == t.id }) { all.push(t.clone()) } }
     let unknown: Vec<str> = [id.clone() for id in ids if !all.any({ x => x.id == id })]

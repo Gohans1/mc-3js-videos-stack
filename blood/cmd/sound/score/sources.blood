@@ -66,7 +66,7 @@ priv fn own_vault(home: Home, named: str) -> Vec<str> needs { std.sys.Fs } fails
         break
     }
     let real = js.path.resolve(files.real_of(whole), "")
-    if !allowed.any { base => real == base || files.is_under(base, real) } { fail stop("soundVault escapes allowed root: ${py.quoted(named)}") }
+    if !allowed.any({ base => real == base || files.is_under(base, real) }) { fail stop("soundVault escapes allowed root: ${py.quoted(named)}") }
     if files.exists(real) { [real] } else { [] }
 }
 
@@ -133,7 +133,7 @@ pub fn Score.recording(mut s: Score, name: str) -> str needs { std.sys.Fs } fail
 
 /// `recording`, which must be there.
 pub fn Score.present(mut s: Score, name: str) -> str needs { std.sys.Fs } fails { args.Halt } {
-    let path = try { s.recording(name)? } catch { f: Fault => fail halt(f) }
+    let path = try { s.recording(name)? } catch { f => fail halt(f) }
     if files.exists(path) { return path }
     fail stop("no sound \"$name\" in ${s.home.stored(s.sfx)}/ or the vault: bun run check names every missing one, a near name or another film that has it, and how to replace it")
 }
@@ -165,7 +165,7 @@ pub fn Score.seconds(mut s: Score, name: str) -> f64 needs { std.sys.Clock, std.
 
 priv fn probed_seconds(path: str) -> f64 needs { std.sys.Clock, std.sys.Process } fails { args.Halt } {
     let done = try { ffmpeg.run("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path.clone()], 30)? } catch {
-        f: ffmpeg.Failed => fail stop("$path: could not probe duration (${f.last_line("ffprobe failed")})"),
+        f => fail stop("$path: could not probe duration (${f.last_line("ffprobe failed")})"),
     }
     let .Some(length) = py.float(std.text.from_utf8_lossy(done.out)) else { fail stop("$path: unreadable or corrupt audio file (missing duration)") }
     if !length.is_finite() || length < 0.0 { fail stop("$path: invalid audio duration (${py.number(length)})") }
@@ -176,7 +176,7 @@ priv fn probed_seconds(path: str) -> f64 needs { std.sys.Clock, std.sys.Process 
 pub fn Score.mean_level(mut s: Score, name: str) -> f64 needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { args.Halt } {
     let path = s.present(name)?
     let done = try { ffmpeg.run("ffmpeg", ["-nostdin", "-xerror", "-v", "info", "-i", path.clone(), "-af", "volumedetect", "-f", "null", "-"], 30)? } catch {
-        f: ffmpeg.Failed => fail stop("$path: could not read loudness (${f.last_line("ffmpeg failed")})"),
+        f => fail stop("$path: could not read loudness (${f.last_line("ffmpeg failed")})"),
     }
     let .Ok(at) = (try done.said.find("mean_volume: ")) else { return -91.0 }
     py.float(done.said[at + 13..].split_whitespace().get_cloned(0) ?? "") ?? -91.0

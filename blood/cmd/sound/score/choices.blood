@@ -59,7 +59,7 @@ pub fn Score.choose(mut s: Score, keep_off: bool) needs { std.sys.Clock, std.sys
     let narration = get(s.audio, "narration").as_str() ?? ""
     if !narration.is_empty() {
         // The narration may be played by another sound from here on, so its rows are marked.
-        let rows = s.rows("sfx").map { row => if get(row, "name").as_str() == Option.Some(narration) { with(row, "_narration", boolean(true)) } else { row.clone() } }
+        let rows = s.rows("sfx").map({ row => if get(row, "name").as_str() == Option.Some(narration) { with(row, "_narration", boolean(true)) } else { row.clone() } })
         if !rows.is_empty() { s.audio = with(s.audio, "sfx", listed(rows)) }
         let read = rows.filter { row => is_true(row, "_narration") }
         let set = get(get(s.choices, narration), "set").as_str() ?? ""

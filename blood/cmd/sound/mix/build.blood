@@ -108,7 +108,7 @@ pub fn Score.build(mut s: Score, out: str, beds: Vec<std.json.Value>, sfx: Vec<s
 }
 
 priv fn Score.maker(mut s: Score) -> str needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { args.Halt } {
-    try { s.cache.maker()? } catch { f: ffmpeg.Failed => fail stop("ffmpeg does not run: ${f.last_line(f.text())}") }
+    try { s.cache.maker()? } catch { f => fail stop("ffmpeg does not run: ${f.last_line(f.text())}") }
 }
 
 priv fn render(graph: Vec<str>, inputs: Vec<str>, codec: Vec<str>, out: str, seconds: u64) needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { args.Halt, Fault } {
@@ -121,7 +121,7 @@ priv fn render(graph: Vec<str>, inputs: Vec<str>, codec: Vec<str>, out: str, sec
     words.append_cloned(codec)
     words.push(out.clone())
     let _ = try { ffmpeg.run("ffmpeg", words, seconds)? } catch {
-        f: ffmpeg.Failed => {
+        f => {
             if f.how is .Late { .. } { fail stop("ffmpeg mix timed out") }
             fail stop("ffmpeg mix failed${reading(f.said, inputs)}: ${f.said.lines().get_cloned(0) ?? f.text()}")
         },
@@ -271,11 +271,11 @@ priv fn Score.in_place(mut s: Score, mut desk: Desk, path: str, filters: Vec<str
     let script = js.path.resolve(desk.folder, "dry.graph.txt")
     try { std.sys.Fs.write_atomic(script, "[0:a]${std.text.join(filters, ",")}[p]")? } catch { std.sys.IoError { kind, path: at } => fail disk(kind, at) }
     let _ = try { ffmpeg.run("ffmpeg", ["-nostdin", "-xerror", "-v", "error", "-y", "-i", path.clone(), "-/filter_complex", script, "-map", "[p]", "-ar", "48000", "-ac", "2", "-c:a", FLOATS, dry.clone()], 120)? } catch {
-        f: ffmpeg.Failed => fail stop("ffmpeg spatial pre-render failed for $path: ${f.said.lines().get_cloned(0) ?? f.text()}"),
+        f => fail stop("ffmpeg spatial pre-render failed for $path: ${f.said.lines().get_cloned(0) ?? f.text()}"),
     }
     let heard = try { samples.decode_wav(std.sys.Fs.read(dry)?)?.data } catch {
         std.sys.IoError { kind, path: at } => fail disk(kind, at),
-        u: samples.Unreadable => fail Fault { why: "$dry: ${u.why}" },
+        samples.Unreadable { why } => fail Fault { why: "$dry: ${why}" },
     }
     if place is .Some(p) { heard = s.heard_from(heard, c.at, length, end, p, scene)? }
     if c.reverb is .Some(room) { heard = with_reverb(heard, s.response(mut desk, room.space, mut used)?, room.wet, room.delay_ms) }
@@ -286,13 +286,13 @@ priv fn Score.in_place(mut s: Score, mut desk: Desk, path: str, filters: Vec<str
 priv fn Score.response(mut s: Score, mut desk: Desk, space: str, mut used: Used) -> Response needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { args.Halt } {
     if desk.rooms.lookup(space) is .Some(known) { return known }
     if made_response(space) is .Some(made) { desk.rooms.insert(space, made.clone()); return made }
-    let path = try { s.room_file(space)? } catch { f: Fault => fail stop(f.why) }
+    let path = try { s.room_file(space)? } catch { f => fail stop(f.why) }
     let said = "failed reading reverb IR '$space'"
     try {
         used.files.insert(s.home.stored(path), stamp_of(path)?)
         used.hashes.insert(s.home.stored(path), s.cache.content_of(path)?)
     } catch { std.sys.IoError { kind, .. } => fail stop("$said: ${kind.message()}") }
-    let raw = try { samples.from_bytes(ffmpeg.run("ffmpeg", ["-nostdin", "-xerror", "-v", "error", "-i", path.clone(), "-ar", "48000", "-ac", "2", "-f", "f32le", "-"], 30)?.out) } catch { f: ffmpeg.Failed => fail stop("$said: ${f.text()}") }
+    let raw = try { samples.from_bytes(ffmpeg.run("ffmpeg", ["-nostdin", "-xerror", "-v", "error", "-i", path.clone(), "-ar", "48000", "-ac", "2", "-f", "f32le", "-"], 30)?.out) } catch { f => fail stop("$said: ${f.text()}") }
     let n = raw.len() / 2
     let r = if n == 0 { Response { left: [1.0], right: [1.0] } } else { normalized(Response { left: [raw[2 * i].to_f64() for i in 0..n], right: [raw[2 * i + 1].to_f64() for i in 0..n] }) }
     desk.rooms.insert(space, r.clone())
@@ -326,7 +326,7 @@ priv fn Score.make(mut s: Score, mut desk: Desk, path: str) needs { std.sys.Cloc
 
 /// What stopped the clip from being made.
 priv fn attempt(job: Unmade, path: str) -> Option<str> needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } {
-    try { process(job.source, path, job.settings)?; .None } catch { f: Fault => .Some("audio processing failed for ${job.label}: ${f.why}") }
+    try { process(job.source, path, job.settings)?; .None } catch { f => .Some("audio processing failed for ${job.label}: ${f.why}") }
 }
 
 priv fn Score.keep_clip(mut s: Score, mut desk: Desk, job: Unmade, path: str) needs { std.sys.Fs } {

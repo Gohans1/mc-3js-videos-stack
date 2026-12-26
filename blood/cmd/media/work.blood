@@ -93,9 +93,9 @@ priv fn work(root: str, t: Tool, argv: Vec<str>)  -> u8
         .None
     } catch {
         Fault { why } => .Some(why),
-        f: ffmpeg.Failed => { std.sys.Stdio.eprintln(f.said.trim()); .Some(f.text()) },
         std.sys.IoError { kind, path } => .Some("$path: ${kind.message()}"),
-        h: args.Halt => fail h,
+        args.Halt { code, out, err } => fail args.Halt { code, out, err },
+        f => { std.sys.Stdio.eprintln(f.said.trim()); .Some(f.text()) },
     }
     k.report.set("status", .Str(if failed.is_none() { "completed" } else { "failed" }))
     if failed is .Some(why) { k.report.set("error", .Str(why.clone())); std.sys.Stdio.eprintln(why) }

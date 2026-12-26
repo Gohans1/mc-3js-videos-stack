@@ -189,7 +189,7 @@ priv fn Listen.encoded(l: Listen, at: f64, cuts: Vec<f64>) -> str needs { std.sy
     let length = l.duration
     if !l.asked.final {
         let home = l.score.home.clone()
-        length = try { sound_length(home, video, studio.render_context(home.root, video))? } catch { f: Fault => return "Rendered audio follow-up unavailable: ${f.why}" }
+        length = try { sound_length(home, video, studio.render_context(home.root, video))? } catch { f => return "Rendered audio follow-up unavailable: ${f.why}" }
     }
     let (a, b) = (std.num.max(0.0, at - 2.0), std.num.min(length, at + 2.0))
     if at > length || b <= a { return "$video audio ends at ${py.general(length)} s; mix the current cut and retry" }

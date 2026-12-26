@@ -50,7 +50,7 @@ priv struct Order {
 priv fn Order.guide_of(o: Order, line: Line) -> Option<str> { if o.guide.is_some() { o.guide.clone() } else { line.guide.clone() } }
 
 priv fn Order.path(o: Order, name: str, label: str) -> str needs { std.sys.Fs } fails { args.Halt } {
-    try { narration.inside(o.film, name, label)? } catch { f: narration.Fault => fail ended(f) }
+    try { narration.inside(o.film, name, label)? } catch { f => fail ended(f) }
 }
 
 /// Whether the text changed since the take was made.
@@ -101,7 +101,7 @@ priv fn again(argv: Vec<str>) -> str {
         i += 1
         if word == "--film" { i += 1; continue }
         if word == "--yes" || word == "--dry-run" || word.starts_with("--film=") { continue }
-        out.push(if word.bytes().any { c => c <= ' ' || c == '"' || c == '\'' || c == '$$' || c == '`' } {
+        out.push(if word.bytes().any({ c => c <= ' ' || c == '"' || c == '\'' || c == '$' || c == '`' }) {
             "\"${word.replace("\"", "\\\"").replace("$$", "\\$$").replace("`", "\\`")}\""
         } else { word })
     }
@@ -137,7 +137,7 @@ priv fn order_of(film: str, given: args.Given) -> Order needs { std.sys.Env, std
     }
     let texts = must_be_file(order, TEXTS, "Take texts file")?
     if files.exists(texts) {
-        order.texts = try { narration.json_file(film, texts)? } catch { f: narration.Fault => fail ended(f) }
+        order.texts = try { narration.json_file(film, texts)? } catch { f => fail ended(f) }
         if !(order.texts is .Object { .. }) { fail stop("$TEXTS must be a JSON object") }
     }
     if !order.is_named { order.ids = [l.id.clone() for l in order.lines if !has_audio(film, "voice/takes/${l.id}") || order.is_reworded(l)] }
@@ -192,10 +192,10 @@ priv fn free_tries(film: str, id: str, count: u64) -> Vec<str> needs { std.sys.F
 }
 
 priv fn lines_of(film: str) -> Vec<Line> needs { std.sys.Fs } fails { args.Halt } {
-    let path = try { narration.inside(film, "src/edit.json", "src/edit.json")? } catch { f: narration.Fault => fail ended(f) }
+    let path = try { narration.inside(film, "src/edit.json", "src/edit.json")? } catch { f => fail ended(f) }
     if !files.exists(path) { fail stop("Missing src/edit.json: create it with \"takes\": [{\"id\": \"01\", \"text\": \"...\"}] (compare templates/film/src/edit.json)") }
     if !files.is_file(path) { fail stop("src/edit.json must be a file, not a directory") }
-    let edit = try { narration.json_file(film, path)? } catch { f: narration.Fault => fail ended(f) }
+    let edit = try { narration.json_file(film, path)? } catch { f => fail ended(f) }
     if !(edit is .Object { .. }) { fail stop("src/edit.json must be a JSON object") }
     let rows = edit.get("takes") ?? return []
     if !(rows is .List(_)) { fail stop("src/edit.json \"takes\" must be an array") }
@@ -244,7 +244,7 @@ priv fn send(order: Order)
     fails { args.Halt }
 {
     if order.ids.is_empty() { return nothing_left(order)? }
-    let who = try { speaker_of(seller())? } catch { f: narration.Fault => fail ended(f) }
+    let who = try { speaker_of(seller())? } catch { f => fail ended(f) }
     can_pay(order, who)?
     let requests = requests_of(order)?
     let made: Vec<(str, str)> = []

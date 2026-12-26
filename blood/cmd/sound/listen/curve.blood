@@ -88,15 +88,15 @@ priv fn phrases(curve: Vec<Moment>, stretches: Vec<Span>) -> Vec<Span> {
 }
 
 /// Effects that begin together are one hit.
-priv struct Hit { at: f64, length: f64, name: str }
+priv struct Strike { at: f64, length: f64, name: str }
 
-priv fn together(cues: Vec<Cue>) -> Vec<Hit> {
-    let out: Vec<Hit> = []
+priv fn together(cues: Vec<Cue>) -> Vec<Strike> {
+    let out: Vec<Strike> = []
     for c in cues {
         let length = if c.length == 0.0 { 1.0 } else { c.length }
         if out.find_index({ h => (h.at - c.at).abs() < 0.05 }) is .Some(i) {
-            out[i] = Hit { at: out[i].at, length: std.num.max(out[i].length, length), name: "${out[i].name} + ${c.name}" }
-        } else { out.push(Hit { at: c.at, length, name: c.name.clone() }) }
+            out[i] = Strike { at: out[i].at, length: std.num.max(out[i].length, length), name: "${out[i].name} + ${c.name}" }
+        } else { out.push(Strike { at: c.at, length, name: c.name.clone() }) }
     }
     out
 }
@@ -108,7 +108,7 @@ priv fn sorted(cues: Vec<Cue>) -> Vec<Cue> {
 }
 
 /// The hits nobody hears: under the narration's usual level, or not over the quietest moment of the second before them.
-priv fn faint(curve: Vec<Moment>, hits: Vec<Hit>, usual: Option<f64>) -> (Vec<Faint>, Vec<Faint>) {
+priv fn faint(curve: Vec<Moment>, hits: Vec<Strike>, usual: Option<f64>) -> (Vec<Faint>, Vec<Faint>) {
     let (buried, quiet): (Vec<Faint>, Vec<Faint>) = ([], [])
     for i in 0..hits.len() {
         let h = hits[i].clone()

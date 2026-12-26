@@ -3,12 +3,12 @@ namespace sound
 
 /// Runs a tool; what it complained about ends up in the fault.
 pub fn tool(program: str, words: Vec<str>, seconds: u64) -> ffmpeg.Done needs { std.sys.Clock, std.sys.Process } fails { Fault } {
-    try { ffmpeg.run(program, words, seconds)? } catch { f: ffmpeg.Failed => fail Fault { why: f.last_line(f.text()) } }
+    try { ffmpeg.run(program, words, seconds)? } catch { f => fail Fault { why: f.last_line(f.text()) } }
 }
 
 /// `tool` that passes its complaints on to the user and answers nothing.
 pub fn tool_shown(program: str, words: Vec<str>, seconds: u64) needs { std.sys.Clock, std.sys.Process, std.sys.Stdio } fails { Fault } {
-    try { ffmpeg.run_shown(program, words, seconds)? } catch { f: ffmpeg.Failed => fail Fault { why: f.text() } }
+    try { ffmpeg.run_shown(program, words, seconds)? } catch { f => fail Fault { why: f.text() } }
 }
 
 /// What went wrong with a file, in words for the user.

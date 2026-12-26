@@ -66,14 +66,14 @@ pub fn match_ref(argv: Vec<str>) needs { std.sys.Clock, std.sys.Env, std.sys.Fs,
     let plan = try {
         let doc = object_file(home.at(named[0]), named[0])?
         if doc is .Some(v) { plan_of(home, v)? } else { fail Fault { why: "no such file: ${named[0]}" } }
-    } catch { f: Fault => fail bad_use("bun run mix match-ref: ${f.why}") }
+    } catch { f => fail bad_use("bun run mix match-ref: ${f.why}") }
     let .Some(python) = ears_python() else { fail stop("Earshot Python is unavailable. Set EARSHOT_PYTHON to its installed environment's interpreter.") }
     std.sys.Stdio.eprintln("Matching reference cues locally, up to $seconds seconds. Completed cues and Earshot's cache survive a retry.")
     let started = std.sys.Clock.now()
-    let ears = Ears { child: try { hear(python, seconds)? } catch { f: Fault => fail stop(f.why) }, said: std.bytes.Bytes.new() }
+    let ears = Ears { child: try { hear(python, seconds)? } catch { f => fail stop(f.why) }, said: std.bytes.Bytes.new() }
     let failed: Option<args.Halt> = .None
     try { say(plan.matched(home, mut ears)?) } catch {
-        f: Fault => { failed = .Some(stop("match-ref failed: ${f.why}")) },
+        Fault { why } => { failed = .Some(stop("match-ref failed: ${why}")) },
         Gone {} => {
             let is_late = (std.sys.Clock.now() - started) / 1000000000 + 1 >= seconds
             failed = .Some(if is_late { args.Halt { code: 124, err: "match-ref timed out; rerun the same plan to continue from the saved cues.\n" } } else { stop("match-ref failed: Earshot's Python ended early ($python)") })
@@ -85,7 +85,7 @@ pub fn match_ref(argv: Vec<str>) needs { std.sys.Clock, std.sys.Env, std.sys.Fs,
 }
 
 priv fn hear(python: str, seconds: u64) -> std.sys.Child needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Fault } {
-    let root = try { repo.root()? } catch { m: repo.Missing => fail Fault { why: m.text() } }
+    let root = try { repo.root()? } catch { m => fail Fault { why: m.text() } }
     let cmd = std.sys.command(python)
     cmd.args = ["-I", "-u", js.path.resolve(root, "scripts/sound/ears.py"), "$seconds"]
     cmd.env = try { proc.env_with(std.sys.EnvPatch.new().set("HF_HUB_OFFLINE", "1")?.set("PYTHONIOENCODING", "utf-8")?)? } catch { std.Malformed { .. } => fail Fault { why: "the environment is not UTF-8" } }

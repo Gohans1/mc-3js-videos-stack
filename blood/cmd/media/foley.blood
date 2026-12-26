@@ -34,7 +34,7 @@ priv fn foley_ask(argv: Vec<str>) -> FoleyAsk needs { std.sys.Clock, std.sys.Fs,
     if !["index", "search", "status", "describe"].contains(action) { fail args.wrong("foley takes index, search, status or describe") }
     let .Some(file) = g.value("--config") else { fail args.wrong("foley needs --config FILE") }
     let config = js.path.absolute(file)?
-    let said = try { std.text.from_utf8_lossy(ffmpeg.run("python", ["-c", TOML, config.clone()], 15)?.out) } catch { f: ffmpeg.Failed => fail args.wrong(f.last_line(f.text())) }
+    let said = try { std.text.from_utf8_lossy(ffmpeg.run("python", ["-c", TOML, config.clone()], 15)?.out) } catch { f => fail args.wrong(f.last_line(f.text())) }
     let settings = std.json.Value.parse(said) ?? std.json.Value.Null
     let library = path_in(settings, "library", "root")?
     let storage = path_in(settings, "storage", "data_dir")?

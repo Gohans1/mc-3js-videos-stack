@@ -51,7 +51,7 @@ priv fn one(video: str, to: str, seek: f64, how: How, from: From) -> f64 needs {
     let words = ["-nostdin", "-xerror", "-v", "info", "-y"]
     words.append_move(start)
     words.append_move(["-copyts", "-i", video.clone(), "-map", "0:V:0", "-frames:v", "1", "-q:v", "2", "-vf", "${filters}showinfo=checksum=0", "-noautoscale", "-fps_mode", "passthrough", "-update", "1", to.clone()])
-    let done = ffmpeg.run("ffmpeg", words, how.limit.seconds(most, "FFmpeg frame extraction")?) catch { f: ffmpeg.Failed => fail trouble(f) }
+    let done = ffmpeg.run("ffmpeg", words, how.limit.seconds(most, "FFmpeg frame extraction")?) catch { f => fail trouble(f) }
     if !(std.sys.Fs.exists(to) ?? false) { fail Trouble { why: "no picture at ${py.general(seek)} source seconds" } }
     let base: Option<Ratio> = .None
     let first: Option<Stamp> = .None

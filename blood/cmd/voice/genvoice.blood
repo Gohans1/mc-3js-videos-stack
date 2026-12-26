@@ -41,7 +41,7 @@ priv fn genvoice_command(argv: Vec<str>)
                 say("}")
             },
         }
-    } catch { f: narration.Fault => fail ended(f) }
+    } catch { f => fail ended(f) }
 }
 
 priv fn word_or(words: Vec<str>, i: u64, other: str) -> str {
