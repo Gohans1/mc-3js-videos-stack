@@ -44,7 +44,7 @@ Limits: 15 agents at once, all Opus 5.6 medium, at most four in the quiet hours.
 4. The ledger has no row left to do; `mc ci` passes, or fails only where the original does.
 5. The script that rewrites old command lines in the films' `package.json` works on copies of films from before the port, and those films then open and render as before.
 6. Remove `docs/port`, after moving what later agents need (the Blood guide) into the lasting docs.
-7. Show the owner the pull request text. Push only after the owner says so.
+7. Show the owner the pull request text. Push only after the owner says so. Push and open it as Gohans1, through `C:/Users/PC/AppData/Local/ultimate-work/as-gohans.sh` (read its head); plain `git` and `gh` on this computer are somebody else's account.
 
 The Minecraft removal is a pull request of its own, on top of Blood: plan on t3/plan-minecraft-removal (e4197641: 253 delete, 182 edit, 3 move, all sounds stay), both plan reviews finished, tests `all.sh` still to run through the queue. 19 Minecraft films in the owner's `films/` break `bun install` after it: ask before moving or deleting them. Before stage 2 the owner answers the question about removed names in the other 26 films. Technique demos in `templates/film/lab` are first written again for `templates/real-film/lab`.
 
