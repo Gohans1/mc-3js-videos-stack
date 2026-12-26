@@ -6,9 +6,9 @@ const SEAM: u64 = 4
 
 /// A stretch of the film's clock.
 @derive(Copy)
-priv struct Range { from: f64, to: f64 }
+pub struct Range { from: f64, to: f64 }
 
-priv fn Range.text(r: Range, between: str) -> str { "${js.number(r.from)}$between${js.number(r.to)}" }
+pub fn Range.text(r: Range, between: str) -> str { "${js.number(r.from)}$between${js.number(r.to)}" }
 
 /// What was asked of either command.
 priv struct Ask {
@@ -121,11 +121,11 @@ priv fn heard_in(m: Media, range: Option<Range>, seek: f64) -> Option<std.json.V
 }
 
 /// How the panels lie, and the bar under them.
-priv struct Board { is_beside: bool, width: u64, height: u64, head: u64, bar: Bar, first: u64, total: u64 }
+pub struct Board { is_beside: bool, width: u64, height: u64, head: u64, bar: Bar, first: u64, total: u64 }
 
 priv fn Board.wide(b: Board) -> u64 { if b.is_beside { b.width * 2 + SEAM } else { b.width } }
 priv fn Board.high(b: Board) -> u64 { b.head + b.height + b.bar.height + (if b.is_beside { 0 } else { b.height + SEAM + b.head }) }
-priv fn Board.name(b: Board) -> str { if b.is_beside { "REF | OURS" } else { "REF / OURS" } }
+pub fn Board.name(b: Board) -> str { if b.is_beside { "REF | OURS" } else { "REF / OURS" } }
 
 /// One video scaled into its panel, `total` pictures long.
 priv fn panel(input: str, crop: Option<str>, b: Board, fps: u64, pad: Option<f64>) -> str {

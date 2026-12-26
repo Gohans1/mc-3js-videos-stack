@@ -2,7 +2,7 @@
 namespace deliver
 
 /// What a decoded picture is made of.
-priv struct Shape { width: u64, height: u64, aspect: str, rest: str }
+pub struct Shape { width: u64, height: u64, aspect: str, rest: str }
 
 /// A format and the second it begins.
 priv struct Part { from: f64, shape: Shape }
@@ -18,7 +18,7 @@ priv struct Cadence {
 
 priv fn known(row: Vec<str>, i: u64) -> str { let text = row.get_cloned(i) ?? ""; if text == "N/A" { "" } else { text } }
 
-priv fn Shape.text(s: Shape) -> str { "${s.width}x${s.height} ${s.aspect} ${s.rest}" }
+pub fn Shape.text(s: Shape) -> str { "${s.width}x${s.height} ${s.aspect} ${s.rest}" }
 
 /// Whether spacings of `short` and `long` ticks are one rate rounded to whole ticks.
 priv fn is_rounding(short: i64, long: i64, rate: Option<pictures.Ratio>, tick: pictures.Ratio) -> bool {

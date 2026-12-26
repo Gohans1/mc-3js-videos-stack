@@ -2,9 +2,9 @@
 namespace reference
 
 /// How a worker ended.
-priv struct Worked { code: u8, stopped: bool }
+pub struct Worked { code: u8, stopped: bool }
 
-priv fn Worked.is_done(w: Worked) -> bool { w.code == 0 && !w.stopped }
+pub fn Worked.is_done(w: Worked) -> bool { w.code == 0 && !w.stopped }
 
 /// The command ends with this message; 2 is a wrong request, 1 is work that failed.
 priv fn stop(why: str, code: u8 = 1) -> args.Halt { args.Halt { code, err: "$why\n" } }
@@ -30,12 +30,12 @@ priv fn worker(program: str, words: Vec<str>, minutes: f64) -> Worked needs { st
 }
 
 /// A clock that starts when the command does.
-priv struct Deadline { began: u64, minutes: f64 }
+pub struct Deadline { began: u64, minutes: f64 }
 
 priv fn deadline(minutes: f64) -> Deadline needs { std.sys.Clock } { Deadline { began: std.sys.Clock.now(), minutes } }
 
 /// Minutes left, never quite none.
-priv fn Deadline.left(d: Deadline) -> f64 needs { std.sys.Clock } { std.num.max(0.01, d.minutes - d.gone()) }
+pub fn Deadline.left(d: Deadline) -> f64 needs { std.sys.Clock } { std.num.max(0.01, d.minutes - d.gone()) }
 
 priv fn Deadline.gone(d: Deadline) -> f64 needs { std.sys.Clock } { (std.sys.Clock.now() - d.began).to_f64() / 6e10 }
 

@@ -41,7 +41,7 @@ pub fn play(path: str, r: Reel, first: u64, most: Option<u64>, words: Vec<str>) 
 /// The next picture of `size` bytes, or `None` after the last one; `held` keeps what came after it.
 pub fn picture(mut child: std.sys.IoChild, mut held: std.bytes.Bytes, size: u64) -> Option<Vec<u8>> fails { std.sys.IoError } {
     while held.len() < size { if child.read_stdout_some(mut held)? == 0 { return .None } }
-    let all = held.as_slice()
+    let all = held.view_of()
     let (out, rest) = (all[..size].to_vec(), all[size..].to_vec())
     held.clear()
     held.append(rest)

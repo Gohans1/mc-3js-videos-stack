@@ -3,9 +3,9 @@ namespace sheet
 
 const TIMELINE_S: u64 = 30
 
-priv struct Line { text: str, from: std.json.Value, to: std.json.Value }
+pub struct Line { text: str, from: std.json.Value, to: std.json.Value }
 
-priv struct Context {
+pub struct Context {
     status: str
     reason: str
     /// The file the cuts come from; `None` when shots cannot be told.
@@ -65,7 +65,7 @@ priv fn context_of(here: str, r: studio.Render, clock: Clock) -> Context needs {
 priv fn number_of(v: std.json.Value) -> f64 { if v is .Number(n) { std.num.parse_f64(n.text) ?? 0.0 } else { 0.0 } }
 
 /// The line heard at `second`.
-priv fn Context.line_at(c: Context, second: f64) -> Option<Line> {
+pub fn Context.line_at(c: Context, second: f64) -> Option<Line> {
     for l in c.lines { if number_of(l.from) <= second && second < number_of(l.to) { return .Some(l.clone()) } }
     .None
 }

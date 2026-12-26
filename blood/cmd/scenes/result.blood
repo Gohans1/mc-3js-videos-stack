@@ -1,7 +1,7 @@
 /// `result.json`: what was asked, how far the run came and what it found.
 namespace scenes
 
-priv struct Report {
+pub struct Report {
     source: str
     bytes: u64
     modified_ns: i64
@@ -95,7 +95,7 @@ priv fn Report.doc(r: Report) -> std.json.Value {
     out.finish()
 }
 
-priv fn Report.save(r: Report, file: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError } {
+pub fn Report.save(r: Report, file: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError } {
     let shown = py.dumps(r.doc(), py.Json { indent: 2, ascii: false }) ?? "{}"
     files.write(file, "$shown\n")?
 }

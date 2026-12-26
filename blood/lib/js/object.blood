@@ -28,6 +28,12 @@ pub fn without(v: std.json.Value, keys: Vec<str>) -> std.json.Value {
 /// `` `${v}` `` for a text, a number, a boolean or nothing.
 pub fn shown(v: std.json.Value) -> str { if v is .Str(text) { text.clone() } else { js.stringify(v, 0) ?? "" } }
 
+/// `` `${v[key] || ""}` ``
+pub fn text(v: std.json.Value, key: str) -> str {
+    let value = get(v, key)
+    if truthy(value) { shown(value) } else { "" }
+}
+
 /// `Object.entries(v)`, in JavaScript's order; nothing for what is no object.
 pub fn entries(v: std.json.Value) -> Vec<(str, std.json.Value)> {
     let .Object { keys, values } = v else { return [] }
@@ -41,7 +47,7 @@ pub fn list(v: std.json.Value) -> Vec<std.json.Value> {
 }
 
 /// The texts in a list; other members are left out.
-pub fn strs(v: std.json.Value) -> Vec<str> { [text for item in list(v) if item is .Str(text)] }
+pub fn strs(v: std.json.Value) -> Vec<str> { [text.clone() for item in list(v) if item is .Str(text)] }
 
 /// `Boolean(v)`.
 pub fn truthy(v: std.json.Value) -> bool {
@@ -61,7 +67,7 @@ test "a member keeps its place when it is set again, and a new one goes last" {
     let v = std.json.Value.parse("{\"b\":1,\"a\":2}")?
     assert js.stringify(set(set(v, "b", .Str("x")), "c", .Null), 0)? == "{\"b\":\"x\",\"a\":2,\"c\":null}"
     assert js.stringify(set(.Null, "c", .Bool(true)), 0)? == "{\"c\":true}"
-    let keys = [pair.0 for pair in entries(std.json.Value.parse("{\"b\":1,\"10\":2,\"9\":3}")?)]
+    let keys = [pair.0.clone() for pair in entries(std.json.Value.parse("{\"b\":1,\"10\":2,\"9\":3}")?)]
     assert keys == ["9", "10", "b"]
 }
 
@@ -74,5 +80,7 @@ test "members are taken out by name" {
 test "what JavaScript takes for false" {
     for text in ["null", "false", "\"\"", "0", "-0.0"] { assert !truthy(std.json.Value.parse(text)?) }
     for text in ["true", "\"0\"", "[]", "{}", "0.1"] { assert truthy(std.json.Value.parse(text)?) }
+    let v = std.json.Value.parse("{\"a\":0,\"b\":1.5,\"c\":\"x\"}")?
+    assert [text(v, key) for key in ["a", "b", "c", "d"]] == ["", "1.5", "x", ""]
     assert strs(std.json.Value.parse("[\"a\",1,\"b\"]")?) == ["a", "b"]
 }

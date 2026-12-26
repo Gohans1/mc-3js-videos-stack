@@ -49,7 +49,7 @@ test "ceilings are written sorted and read back in order" {
         all.insert("a.ts", std.json.Value.from_u64(1))
         save(path, [("version", 1)], all)?
         assert std.sys.Fs.read_text(path)? == "{\n  \"version\": 1,\n  \"files\": {\n    \"a.ts\": 1,\n    \"b.ts\": 2\n  }\n}\n"
-        assert [e.0 for e in entries(ceilings(path)?)] == ["a.ts", "b.ts"]
+        assert [e.0.clone() for e in entries(ceilings(path)?)] == ["a.ts", "b.ts"]
         std.sys.write_text(path, "{\"files\":[]}")?
         assert (try ceilings(path)) is .Err(_)
         std.sys.write_text(path, "{")?

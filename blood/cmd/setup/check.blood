@@ -14,7 +14,7 @@ const CHECK_HELP: str = """
     """
 
 /// One thing that was checked.
-priv struct Item {
+pub struct Item {
     id: str
     label: str
     /// `ok`, `warn` or `fail`; what fails blocks.
@@ -30,10 +30,10 @@ priv struct Item {
     is_extra: bool = false
 }
 
-priv fn Item.is_ok(i: Item) -> bool { i.status == "ok" }
-priv fn Item.blocks(i: Item) -> bool { i.status == "fail" }
+pub fn Item.is_ok(i: Item) -> bool { i.status == "ok" }
+pub fn Item.blocks(i: Item) -> bool { i.status == "fail" }
 
-priv fn Item.json(i: Item) -> std.json.Value {
+pub fn Item.json(i: Item) -> std.json.Value {
     let out: Vec<(str, std.json.Value)> = [("id", .Str(i.id.clone())), ("label", .Str(i.label.clone())), ("status", .Str(i.status.clone())), ("blocking", .Bool(i.blocks()))]
     if i.is_extra { out.push(("detail", .Str(i.detail.clone()))) }
     if i.path is .Some(v) { out.push(("path", v.clone())) }
@@ -47,7 +47,7 @@ priv fn Item.json(i: Item) -> std.json.Value {
 /// `text` when something is not right.
 priv fn unless(is_ok: bool, text: str) -> Option<str> { if is_ok { .None } else { .Some(text.clone()) } }
 
-priv struct Report { core: Vec<Item>, film: Vec<Item>, keys: Vec<Key>, extra: Vec<Item> }
+pub struct Report { core: Vec<Item>, film: Vec<Item>, keys: Vec<Key>, extra: Vec<Item> }
 
 priv fn Report.all(r: Report) -> Vec<Item> { let out = r.core.clone(); out.append_cloned(r.film); out.append_cloned(r.extra); out }
 priv fn Report.blocking(r: Report) -> Vec<Item> { [i.clone() for i in r.all() if i.blocks()] }
@@ -69,7 +69,7 @@ priv fn Report.actions(r: Report) -> Vec<(str, str, str, str)> {
     out
 }
 
-priv fn Report.json(r: Report) -> std.json.Value {
+pub fn Report.json(r: Report) -> std.json.Value {
     let (blocking, fixes, actions) = (r.blocking().len(), r.fixes(), r.actions())
     object([
         ("ok", .Bool(blocking == 0))
@@ -91,7 +91,7 @@ priv fn section(name: str, items: Vec<Item>) -> str {
     "  ${js.text.pad_end(name, 16)} ${std.text.join(count, " ")}"
 }
 
-priv fn Report.text(r: Report) -> str {
+pub fn Report.text(r: Report) -> str {
     let (blocking, warnings, fixes, actions) = (r.blocking(), r.warnings(), r.fixes(), r.actions())
     let keys = "${r.have_keys()}/${r.keys.len()}"
     let out: Vec<str> = [

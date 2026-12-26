@@ -12,9 +12,9 @@ const PICTURES: u64 = 6
 
 /// One sampled picture of the preview's grid.
 @derive(Copy)
-priv struct Sample { n: u64, before: f64, after: f64 }
+pub struct Sample { n: u64, before: f64, after: f64 }
 
-priv fn Sample.gain(s: Sample) -> f64 { s.after - s.before }
+pub fn Sample.gain(s: Sample) -> f64 { s.after - s.before }
 
 /// Whole seconds in a row that band, and the worst picture in them.
 @derive(Copy)

@@ -1,7 +1,7 @@
 /// The part of a picture `--crop` names.
 namespace sheet
 
-priv enum Crop {
+pub enum Crop {
     /// `x,y,w,h` as shares of the picture.
     Share { x: f64, y: f64, w: f64, h: f64 }
     /// `x0,y0,x1,y1` in pixels.
@@ -30,7 +30,7 @@ priv fn crop_of(typed: str) -> Crop fails { args.Halt } {
     .Pixels { box: canvas.Box { x0: n[0].to_u64(), y0: n[1].to_u64(), x1: n[2].to_u64(), y1: n[3].to_u64() } }
 }
 
-priv fn Crop.text(c: Crop) -> str {
+pub fn Crop.text(c: Crop) -> str {
     match c {
         .Share { x, y, w, h } => "${py.number(x)},${py.number(y)},${py.number(w)},${py.number(h)}",
         .Pixels { box } => box_text(box),
@@ -43,7 +43,7 @@ priv fn box_text(b: canvas.Box) -> str { "${b.x0},${b.y0},${b.x1},${b.y1}" }
 priv fn part(share: f64, all: u64) -> u64 { std.num.min(all, py.whole(share * all.to_f64()).to_u64()) }
 
 /// The part in a picture of this size, cut off at its edges.
-priv fn Crop.box(c: Crop, width: u64, height: u64, name: str) -> canvas.Box fails { args.Halt } {
+pub fn Crop.box(c: Crop, width: u64, height: u64, name: str) -> canvas.Box fails { args.Halt } {
     let b = match c {
         .Share { x, y, w, h } => canvas.Box { x0: part(x, width), y0: part(y, height), x1: part(x + w, width), y1: part(y + h, height) },
         .Pixels { box } => canvas.Box { x0: std.num.min(box.x0, width), y0: std.num.min(box.y0, height), x1: std.num.min(box.x1, width), y1: std.num.min(box.y1, height) },

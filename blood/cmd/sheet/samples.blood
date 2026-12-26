@@ -7,23 +7,23 @@ const A_PAGE: u64 = 16
 
 /// What a second counts from.
 @derive(Copy, Eq)
-priv enum Clock { Film, File, Manual }
+pub enum Clock { Film, File, Manual }
 
-priv fn Clock.word(c: Clock) -> str { match c { .Film => "film", .File => "file", .Manual => "manual" } }
+pub fn Clock.word(c: Clock) -> str { match c { .Film => "film", .File => "file", .Manual => "manual" } }
 
 /// The picture on the clock in use.
 @derive(Copy)
-priv struct Span { from: f64, to: f64, clock: Clock }
+pub struct Span { from: f64, to: f64, clock: Clock }
 
-priv struct Refused { why: str }
+pub struct Refused { why: str }
 
 /// `65`, `65s`, `1:05` or `01:05.250`.
 priv fn second_of(text: str) -> Option<f64> { (try args.second("", text, "", 0.0, 1e12)).ok() }
 
-priv fn Span.text(s: Span) -> str { "${pictures.second_text(s.from)}-${pictures.second_text(s.to)}" }
+pub fn Span.text(s: Span) -> str { "${pictures.second_text(s.from)}-${pictures.second_text(s.to)}" }
 
 /// A word for someone who counted from the clip's own start.
-priv fn Span.hint(s: Span, asked: Vec<Option<f64>>) -> str {
+pub fn Span.hint(s: Span, asked: Vec<Option<f64>>) -> str {
     let known = [a ?? 0.0 for a in asked if a.is_some()]
     let long = s.to - s.from
     if s.from <= 0.0 || long <= 0.0 || known.is_empty() || !known.all({ t => t <= long + 1e-9 }) { return "" }
@@ -54,7 +54,7 @@ priv fn Span.range(s: Span, item: str, usual: u64, most: u64) -> Vec<f64> fails 
 }
 
 /// The seconds of `overview [A-B[/N]]`.
-priv fn Span.overview(s: Span, asked: Option<str>) -> Vec<f64> fails { Refused } {
+pub fn Span.overview(s: Span, asked: Option<str>) -> Vec<f64> fails { Refused } {
     let .Some(item) = asked else {
         let pages = std.num.max(1.0, std.num.min(6.0, ((s.to - s.from) / 160.0 + 0.5).floor())).to_u64()
         return spread(s.from, s.to, A_PAGE * pages)
@@ -65,7 +65,7 @@ priv fn Span.overview(s: Span, asked: Option<str>) -> Vec<f64> fails { Refused }
 }
 
 /// The seconds of `frames 10,20-21/8`, rising and each once.
-priv fn Span.frames(s: Span, asked: str) -> Vec<f64> fails { Refused } {
+pub fn Span.frames(s: Span, asked: str) -> Vec<f64> fails { Refused } {
     let out: Vec<f64> = []
     for item in asked.split(",") {
         if item.contains("-") { out.append_move(s.range(item, 4, 40)?) } else {

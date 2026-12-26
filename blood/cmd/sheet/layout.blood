@@ -5,7 +5,7 @@ const ROW: u64 = 3
 const A_SHEET: u64 = 6
 
 /// Which stills go on the sheets and what those are called.
-priv struct Stills {
+pub struct Stills {
     folder: str
     prefix: str
     /// The sheets are `renders/<name><n>.jpg`, unless `out` says otherwise.
@@ -32,7 +32,7 @@ priv fn tile_filters(count: u64, fit: str, width: u64, height: u64) -> (Vec<str>
 }
 
 /// Writes the sheets and answers how many stills are on them.
-priv fn Stills.write(s: Stills, here: str) -> u64 needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt, std.sys.IoError } {
+pub fn Stills.write(s: Stills, here: str) -> u64 needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt, std.sys.IoError } {
     let stills = stills_in(s.folder, s.prefix)
     if stills.is_empty() {
         fail stop(if s.prefix == "vs_still_" { "no renders/vs_still_*.jpg to lay out: bun run render stills --at 1,4,8 --ref references/ref.mp4 first" } else {

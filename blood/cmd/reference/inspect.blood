@@ -168,7 +168,7 @@ priv fn select(start: f64, end: f64, budget: u64, pins: Vec<f64>, cuts: Vec<f64>
 }
 
 /// Everything found so far, written to `index.json` after each step so that a run cut short leaves what it had.
-priv struct Index {
+pub struct Index {
     look: Look
     out: str
     /// This program with the words `reference inspect`, for the commands that follow up.
@@ -211,7 +211,7 @@ priv fn Index.frame_command(x: Index, t: f64) -> std.json.Value {
 }
 
 /// The command that inspects the source again.
-priv fn Index.again(x: Index) -> Vec<str> {
+pub fn Index.again(x: Index) -> Vec<str> {
     let words = x.program.clone()
     words.push(x.path ?? x.look.source)
     if x.raw is .Some(file) { words.append_move(["--transcript", file.clone()]) }
@@ -247,7 +247,7 @@ priv fn Index.entry(x: Index, e: Entry) -> std.json.Value {
 /// The entry has a picture that is not written yet.
 priv fn Index.is_drawing(_x: Index, e: Entry) -> bool { e.seek.is_some() }
 
-priv fn Index.save(x: Index) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError } {
+pub fn Index.save(x: Index) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError } {
     let source: Vec<(str, std.json.Value)> = [("input", .Str(x.look.source.clone())), ("path", text_or_null(x.path)), ("clock", .Str("source"))]
     if x.look.is_remote { source.push(("metadata", x.metadata ?? std.json.Value.Null)) }
     if x.sha is .Some(sha) { source.push(("sha256", .Str(sha.clone()))) }
@@ -477,6 +477,6 @@ test "seconds are spread, pinned and drawn to the cuts" {
     assert [p.t for p in pinned] == [1.0, 2.0, 3.0] && pinned[0].reasons == ["explicit", "coverage"]
     let cut = select(0.0, 10.0, 4, [], [1.0, 1.1, 9.0])?
     assert [p.t for p in cut] == [1.0, 2.5, 7.5, 9.0]
-    assert [p.reasons for p in cut] == [["scene-estimate"], ["coverage"], ["coverage"], ["scene-estimate"]]
+    assert [p.reasons.clone() for p in cut] == [["scene-estimate"], ["coverage"], ["coverage"], ["scene-estimate"]]
     assert (try select(0.0, 4.0, 1, [1.0, 2.0], [])) is .Err(_)
 }

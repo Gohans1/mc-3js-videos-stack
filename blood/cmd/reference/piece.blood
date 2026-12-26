@@ -5,7 +5,7 @@ namespace reference
 /// Shutter samples from which a render has the final's motion blur.
 const REVIEW_SAMPLES: u64 = 8
 
-priv struct Made {
+pub struct Made {
     piece: Option<studio.Piece> = .None
     /// The part that is the film's picture, when a draft's strip stands under it.
     picture: Option<pictures.Size> = .None
@@ -13,13 +13,13 @@ priv struct Made {
 }
 
 /// Where the film's clock stands at the first picture of a chunk or span; `None` for any other video.
-priv fn Made.window(m: Made) -> Option<f64> {
+pub fn Made.window(m: Made) -> Option<f64> {
     let p = m.piece ?? return .None
     if p.kind is .Whole { .None } else { .Some(p.start) }
 }
 
 /// The filter that cuts the strip off.
-priv fn Made.crop(m: Made) -> Option<str> { if m.picture is .Some(p) { .Some("crop=${p.width}:${p.height}:0:0") } else { .None } }
+pub fn Made.crop(m: Made) -> Option<str> { if m.picture is .Some(p) { .Some("crop=${p.width}:${p.height}:0:0") } else { .None } }
 
 /// The film's picture in a frame of this size; `None` when it fills the frame.
 priv fn film_picture(project: str, width: u64, height: u64) -> Option<pictures.Size> needs { std.sys.Fs } {
@@ -66,7 +66,7 @@ priv fn made(file: str, m: Media, here: str) -> Made needs { std.sys.Fs } {
 }
 
 /// The command that renders this piece again with motion blur.
-priv fn Made.again(m: Made) -> str {
+pub fn Made.again(m: Made) -> str {
     let kind = if m.piece is .Some(p) { p.kind.clone() } else { studio.Kind.Whole }
     match kind {
         .Span { from, to } => "bun run render clip --span $from,$to --samples $REVIEW_SAMPLES",
@@ -75,7 +75,7 @@ priv fn Made.again(m: Made) -> str {
     }
 }
 
-priv fn Made.warning(m: Made, file: str) -> Option<str> {
+pub fn Made.warning(m: Made, file: str) -> Option<str> {
     if m.samples != Option.Some(1) { return .None }
     .Some("warning: ${js.path.name(file)} was rendered with --samples 1 (no shutter motion blur); for motion-blur/whip review render with --samples 8")
 }

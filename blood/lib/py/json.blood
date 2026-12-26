@@ -44,7 +44,7 @@ priv fn write(v: std.json.Value, how: Json, depth: u64, mut out: str) {
         .Object { keys, values } => {
             if keys.len() == 0 { out.push("{}"); return }
             let order: Vec<u64> = [i for i in 0..keys.len()]
-            if how.sort_keys { order.sort_by { a, b => keys.get(a).cmp(keys.get(b)) } }
+            if how.sort_keys { order.sort_by { (a: u64, b: u64) -> std.Ordering => keys.get(a).cmp(keys.get(b)) } }
             out.push("{")
             for i in 0..order.len() {
                 if i > 0 { out.push(comma) }

@@ -279,7 +279,7 @@ priv fn key_of(out: str) -> Vec<(str, str)> {
     for word in out.replace(",", "").split_whitespace() {
         if word.starts_with("new=") && found.len() > 0 && found[found.len() - 1].1.is_empty() { found[found.len() - 1].1 = word[4..].clone() } else { found.push((word.clone(), "")) }
     }
-    found.iter().filter({ pair => !pair.1.is_empty() }).collect()
+    [(pair.0.clone(), pair.1.clone()) for pair in found if !pair.1.is_empty()]
 }
 
 priv fn names_in_key(out: str) -> Vec<str> { [name.clone() for (name, _) in key_of(out)] }

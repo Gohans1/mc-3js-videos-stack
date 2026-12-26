@@ -14,9 +14,9 @@ priv fn is_folder(path: str) -> bool needs { std.sys.Fs } { if (try std.sys.Fs.s
 priv fn names_in(folder: str) -> Vec<str> needs { std.sys.Fs } { let all = std.sys.Fs.list(folder) ?? []; [e.name.clone() for e in all] }
 
 /// How a step ended; `why` when it could not run or took too long.
-priv struct Ended { code: u8, why: str = "" }
+pub struct Ended { code: u8, why: str = "" }
 
-priv fn Ended.is_ok(e: Ended) -> bool { e.code == 0 && e.why.is_empty() }
+pub fn Ended.is_ok(e: Ended) -> bool { e.code == 0 && e.why.is_empty() }
 
 /// Runs a program in the repository on this command's console. After `minutes` it and all it started are ended.
 priv fn step(root: str, program: str, words: Vec<str>, minutes: u64) -> Ended needs { std.sys.Process } {

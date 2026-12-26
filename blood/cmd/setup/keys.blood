@@ -1,7 +1,7 @@
 /// Which keys and logins are set. Only whether, and where: never the key.
 namespace setup
 
-priv struct Key {
+pub struct Key {
     id: str
     label: str
     is_login: bool = false
@@ -11,7 +11,7 @@ priv struct Key {
     how: str
 }
 
-priv fn Key.json(k: Key) -> std.json.Value {
+pub fn Key.json(k: Key) -> std.json.Value {
     let is_set = k.source.is_some()
     object([
         ("id", .Str(k.id.clone())), ("label", .Str(k.label.clone())), ("kind", .Str(if k.is_login { "chrome-profile" } else { "api-key" })), ("configured", .Bool(is_set))

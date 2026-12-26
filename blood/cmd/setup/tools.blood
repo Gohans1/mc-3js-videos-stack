@@ -2,10 +2,10 @@
 namespace setup
 
 /// A program that was looked for and tried.
-priv struct Tool { path: str, version: Option<str> = .None, code: u32 = 0 }
+pub struct Tool { path: str, version: Option<str> = .None, code: u32 = 0 }
 
-priv fn Tool.is_ok(t: Tool) -> bool { t.code == 0 }
-priv fn Tool.shown(t: Tool) -> str { t.version ?? "installed" }
+pub fn Tool.is_ok(t: Tool) -> bool { t.code == 0 }
+pub fn Tool.shown(t: Tool) -> str { t.version ?? "installed" }
 
 /// Windows has a `python` that only opens the Store.
 priv fn is_store_stub(path: str) -> bool { std.text.lower(path.replace("/", "\\")).contains("\\microsoft\\windowsapps\\") }

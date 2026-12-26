@@ -79,7 +79,7 @@ test "files keep their folders and their bytes, and folder entries are dropped" 
         defer dir.close_quiet()
         for wide in [false, true] {
             let at = "${dir.path()}/$wide"
-            let files = [made("standard/", ""), made("standard/é.gltf", "ab".repeat(70000)), Made { name: "stored.bin", plain: "s", deflated: false }, made("empty.txt", ""), made("..valid.txt", "ok")]
+            let files: Vec<Made> = [made("standard/", ""), made("standard/é.gltf", "ab".repeat(70000)), Made { name: "stored.bin", plain: "s", deflated: false }, made("empty.txt", ""), made("..valid.txt", "ok")]
             let (names, why) = unpacked(zipped(files, wide), at, "pack.zip")?
             assert why == ""
             assert names == ["standard/é.gltf", "stored.bin", "empty.txt", "..valid.txt"]
@@ -107,7 +107,7 @@ test "a cut or damaged archive says so and leaves no half file" {
         let dir = std.r#test.TempDir.with_prefix("unpack-")?
         defer dir.close_quiet()
         let whole = zipped([made("big.bin", "A".repeat(65536))], false)
-        let (_, cut) = unpacked(whole.slice(0, whole.len() / 2).to_vec(), "${dir.path()}/a", "cut.zip")?
+        let (_, cut) = unpacked(whole.slice(0, whole.len() / 2), "${dir.path()}/a", "cut.zip")?
         assert cut == "cut.zip: invalid zip data (missing end of central directory)"
         let (_, small) = unpacked([1, 2, 3], "${dir.path()}/b", "small.zip")?
         assert small == "small.zip: invalid zip data (file too small)"

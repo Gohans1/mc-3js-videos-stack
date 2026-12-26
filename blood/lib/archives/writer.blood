@@ -9,13 +9,13 @@ const MOST_PACKED: u64 = 1 << 30
 
 priv struct Stored { name: str, method: u64, time: u64, crc: u64, packed: u64, size: u64, at: u64 }
 
-priv linear struct Writer { fd: std.os.Fd, path: str, at: u64, entries: Vec<Stored> }
+pub linear struct Writer { fd: std.os.Fd, path: str, at: u64, entries: Vec<Stored> }
 
 priv fn writer(path: str) -> Writer needs { std.sys.Fs } fails { std.sys.IoError } {
     Writer { fd: std.sys.Fs.open(path, .Truncate)?, path: path.clone(), at: 0, entries: [] }
 }
 
-priv fn Writer.close(move w: Writer) needs { std.sys.Fs } {
+pub fn Writer.close(move w: Writer) needs { std.sys.Fs } {
     let Writer { fd, .. } = move w
     std.sys.Fs.close_quiet(move fd)
 }
@@ -69,7 +69,7 @@ priv fn head(e: Stored) -> Vec<u8> {
 }
 
 /// Adds the file at `path` under `name`, packed when `is_packed`; answers its size.
-priv fn Writer.add(mut w: Writer, path: str, name: str, is_packed: bool) -> u64 needs { std.sys.Fs } fails { std.sys.IoError } {
+pub fn Writer.add(mut w: Writer, path: str, name: str, is_packed: bool) -> u64 needs { std.sys.Fs } fails { std.sys.IoError } {
     let stat = std.sys.Fs.stat(path)?
     let e = Stored { name: name.clone(), method: 0, time: dos_time(stat.modified), crc: 0, packed: stat.len, size: stat.len, at: w.at }
     if is_packed && stat.len <= MOST_PACKED {
@@ -103,7 +103,7 @@ priv fn Writer.add(mut w: Writer, path: str, name: str, is_packed: bool) -> u64 
 }
 
 /// The list of all entries, which ends the archive.
-priv fn Writer.finish(mut w: Writer) needs { std.sys.Fs } fails { std.sys.IoError } {
+pub fn Writer.finish(mut w: Writer) needs { std.sys.Fs } fails { std.sys.IoError } {
     let start = w.at
     let list: Vec<u8> = []
     for e in w.entries {

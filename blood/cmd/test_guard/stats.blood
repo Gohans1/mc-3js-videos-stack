@@ -78,5 +78,5 @@ test "files are added up by package, the largest first" {
     let all = [of("scripts/a.test.ts", 10, 1), of("packages/x/a.test.ts", 600, 0), of("packages/x/b.test.ts", 501, 2)]
     let (total, areas) = report(all)
     assert total.files == 3 && total.bloated == 2 && total.violations() == 6 && total.parts() == "grep:3 wait:0 taut:0 skip:0 mock:0 loop:3"
-    assert [a.0 for a in areas] == ["packages/x", "scripts"] && [t.loc for t in longest(all)] == [600, 501]
+    assert [a.0.clone() for a in areas] == ["packages/x", "scripts"] && [t.loc for t in longest(all)] == [600, 501]
 }

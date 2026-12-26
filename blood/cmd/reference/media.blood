@@ -72,7 +72,7 @@ priv fn fit(width: u64, height: u64, short: Option<u64>) -> Fit {
 priv fn bar_height(picture: u64) -> u64 { std.num.max(28, even(picture.to_f64() * 0.028)) }
 
 /// The bar: the time and the picture's number at the left, a label at the right, in letters that fit.
-priv struct Bar { height: u64, margin: u64, size: u64, label_size: u64, label: str }
+pub struct Bar { height: u64, margin: u64, size: u64, label_size: u64, label: str }
 
 priv fn bar(width: u64, height: u64, left: u64, label: str) -> Bar {
     let (w, h) = (width.to_f64(), height.to_f64())
@@ -97,14 +97,14 @@ priv fn font() -> str needs { std.sys.Fs } {
 priv fn Bar.y(b: Bar) -> str { "h-${b.height}+(${b.height}-text_h)/2" }
 
 /// The time and the number of the picture. `shift` is added to the time, `first` to the number.
-priv fn Bar.clock(b: Bar, font: str, shift: Option<f64>, first: u64) -> str {
+pub fn Bar.clock(b: Bar, font: str, shift: Option<f64>, first: u64) -> str {
     let time = if shift is .Some(s) { "%{pts\\:hms\\:${js.fixed(s, 6)}}" } else { "%{pts\\:hms}" }
     let number = if first > 0 { "f%{eif\\:n+$first\\:d}" } else { "f%{n}" }
     "drawtext=$font:text='$time  $number':fontcolor=white:fontsize=${b.size}:x=${b.margin}:y=${b.y()}"
 }
 
 /// The label. It goes through a file in `folder`, so that no letter in it means anything to FFmpeg.
-priv fn Bar.tag(b: Bar, font: str, folder: str) -> Option<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+pub fn Bar.tag(b: Bar, font: str, folder: str) -> Option<str> needs { std.sys.Fs } fails { std.sys.IoError } {
     if b.label.is_empty() { return .None }
     let file = js.path.join(folder, "label.txt")
     std.sys.write_text(file, b.label)?

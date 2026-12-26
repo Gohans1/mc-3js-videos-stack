@@ -22,7 +22,7 @@ priv fn ff(words: Vec<str>) needs { std.sys.Clock, std.sys.Process } fails { ffm
 
 const TONE: str = "aevalsrc=0.2*sin(2*PI*997*t)|0.2*sin(2*PI*997*t):s=48000"
 
-priv struct Clip {
+pub struct Clip {
     size: str = "1920x1080"
     seconds: f64 = 1.0
     preset: str = "superfast"
@@ -32,7 +32,7 @@ priv struct Clip {
 }
 
 /// Writes a clip as the renderer writes its files: H.264 High, BT.709, 30 pictures a second.
-priv fn Clip.write(c: Clip, file: str) needs { std.sys.Clock, std.sys.Process } fails { ffmpeg.Failed } {
+pub fn Clip.write(c: Clip, file: str) needs { std.sys.Clock, std.sys.Process } fails { ffmpeg.Failed } {
     let words: Vec<str> = ["-f", "lavfi", "-i", "color=c=navy:s=${c.size}:r=30:d=${c.seconds},setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv"]
     if !c.sound.is_empty() { words.append_move(["-f", "lavfi", "-i", "$TONE:d=${c.seconds}"]) }
     words.append_move(["-c:v", "libx264", "-preset", c.preset.clone(), "-profile:v", "high", "-pix_fmt", "yuv420p"])

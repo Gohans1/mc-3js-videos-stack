@@ -24,7 +24,7 @@ priv struct Block {
     raw: std.json.Value = .Null
 }
 
-priv struct Source {
+pub struct Source {
     file: str
     /// `py` or `css`; empty for what oxlint reads.
     lang: str
@@ -37,7 +37,7 @@ priv struct Source {
     hash: str = ""
 }
 
-priv fn Source.shed(s: Source) -> u64 { let n: u64 = 0; for b in s.blocks { n += b.shed }; n }
+pub fn Source.shed(s: Source) -> u64 { let n: u64 = 0; for b in s.blocks { n += b.shed }; n }
 
 priv fn count(v: std.json.Value, key: str) -> u64 { js.json.whole(v, key) ?? 0 }
 priv fn text(v: std.json.Value, key: str) -> str { js.json.str(v, key) ?? "" }

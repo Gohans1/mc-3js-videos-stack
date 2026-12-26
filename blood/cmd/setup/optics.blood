@@ -19,7 +19,7 @@ const OPTICS_HELP: str = """
     """
 
 @derive(std.Json)
-priv struct Group {
+pub struct Group {
     group: str
     dir: str
     ok: bool = false
@@ -156,7 +156,7 @@ priv fn study_group(local: str, spec: std.json.Value, checks: bool, line: archiv
 }
 
 /// A group as `--check` prints it.
-priv fn Group.line(g: Group) -> str {
+pub fn Group.line(g: Group) -> str {
     let detail = "${g.present}/${g.total}"
     if !g.ok {
         detail = "present $detail"

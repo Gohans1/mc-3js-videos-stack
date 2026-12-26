@@ -2,7 +2,7 @@
 namespace sheet
 
 /// `video` is the name in messages and `file` where it lies.
-priv struct Reel { video: str, file: str, b: pictures.Bounds, times: Vec<f64> }
+pub struct Reel { video: str, file: str, b: pictures.Bounds, times: Vec<f64> }
 
 /// Fails with the video's trouble; the caller says what it was needed for.
 priv fn reel(video: str, here: str) -> Reel needs { std.sys.Clock, std.sys.Process } fails { pictures.Trouble } {
@@ -18,12 +18,12 @@ priv fn reel(video: str, here: str) -> Reel needs { std.sys.Clock, std.sys.Proce
 priv fn before(second: f64) -> f64 { py.next_down(second) }
 
 /// The picture on screen at a file second; one before or after the picture counts as its first or last moment.
-priv fn Reel.nearest(r: Reel, second: f64) -> u64 fails { pictures.Trouble } {
+pub fn Reel.nearest(r: Reel, second: f64) -> u64 fails { pictures.Trouble } {
     pictures.index_at(r.times, std.num.min(std.num.max(second, r.b.first), before(r.b.stop)))?
 }
 
 /// Writes picture `picks[i]` to `to[i]`.
-priv fn Reel.extract(r: Reel, picks: Vec<u64>, to: Vec<str>, exact: bool) needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { pictures.Trouble } {
+pub fn Reel.extract(r: Reel, picks: Vec<u64>, to: Vec<str>, exact: bool) needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { pictures.Trouble } {
     if picks.is_empty() { return }
     let shapes = r.shapes(picks)?
     for i in 0..picks.len() {
@@ -33,7 +33,7 @@ priv fn Reel.extract(r: Reel, picks: Vec<u64>, to: Vec<str>, exact: bool) needs 
 }
 
 /// The pixel shapes up to the last of `picks`.
-priv fn Reel.shapes(r: Reel, picks: Vec<u64>) -> pictures.Aspects needs { std.sys.Clock, std.sys.Process } fails { pictures.Trouble } {
+pub fn Reel.shapes(r: Reel, picks: Vec<u64>) -> pictures.Aspects needs { std.sys.Clock, std.sys.Process } fails { pictures.Trouble } {
     let last: f64 = 0.0
     for p in picks { last = std.num.max(last, r.times[p]) }
     pictures.aspects(r.file, r.b.origin, last)?

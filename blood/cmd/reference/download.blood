@@ -12,7 +12,7 @@ priv fn Access.words(a: Access) -> Vec<str> {
 }
 
 /// What was found out about the captions, for the index. `status` is `missing`, `pending`, `available` or `failed`.
-priv struct Captions {
+pub struct Captions {
     status: str = "missing"
     reason: Option<str> = .None
     code: Option<str> = .None
@@ -22,7 +22,7 @@ priv struct Captions {
 }
 
 /// The members as the index lists them.
-priv fn Captions.members(c: Captions) -> Vec<(str, std.json.Value)> {
+pub fn Captions.members(c: Captions) -> Vec<(str, std.json.Value)> {
     let out: Vec<(str, std.json.Value)> = [("status", .Str(c.status.clone()))]
     if c.code is .Some(code) {
         out.push(("language", .Str(code.clone())))
@@ -34,14 +34,14 @@ priv fn Captions.members(c: Captions) -> Vec<(str, std.json.Value)> {
     out
 }
 
-priv struct Remote { path: Option<str> = .None, transcript: Option<str> = .None, captions: Captions = Captions {}, metadata: Option<std.json.Value> = .None, errors: Vec<str> = [] }
+pub struct Remote { path: Option<str> = .None, transcript: Option<str> = .None, captions: Captions = Captions {}, metadata: Option<std.json.Value> = .None, errors: Vec<str> = [] }
 
 priv fn texts(all: Vec<str>) -> std.json.Value { std.json.Value.parse(std.json.encode(all)) ?? std.json.Value.Null }
 
 priv fn text_or_null(x: Option<str>) -> std.json.Value { if x is .Some(text) { .Str(text.clone()) } else { .Null } }
 
 /// `acquisition.json`: how far the run came.
-priv fn Remote.save(r: Remote, out: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError } {
+pub fn Remote.save(r: Remote, out: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError } {
     let doc = std.json.object()
     doc.push("path", text_or_null(r.path))
     doc.push("transcript", text_or_null(r.transcript))

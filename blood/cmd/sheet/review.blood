@@ -9,7 +9,7 @@ const MARK: canvas.Color = canvas.Color { r: 255, g: 255, b: 0 }
 /// `--grid` and `--crop` on frames.
 priv struct Grid { step: Option<u64>, box: canvas.Box }
 
-priv struct Job {
+pub struct Job {
     ours: Reel
     /// Where the clock stands at the file's second 0.
     start: f64
@@ -43,7 +43,7 @@ priv struct Entry {
     line: Option<Line> = .None
 }
 
-priv struct Index { job: Job, context: Context, entries: Vec<Entry>, folder: str, film_end: f64, is_complete: bool = false }
+pub struct Index { job: Job, context: Context, entries: Vec<Entry>, folder: str, film_end: f64, is_complete: bool = false }
 
 priv fn text(s: str) -> std.json.Value { .Str(s.clone()) }
 priv fn raw(shown: str) -> std.json.Value { std.json.Value.parse(shown) ?? std.json.Value.Null }
@@ -130,9 +130,9 @@ priv fn Context.json(c: Context) -> std.json.Value {
     out.finish()
 }
 
-priv fn Index.path(x: Index) -> str { js.path.join(x.folder, "index.json") }
+pub fn Index.path(x: Index) -> str { js.path.join(x.folder, "index.json") }
 
-priv fn Index.save(x: Index) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError } {
+pub fn Index.save(x: Index) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError } {
     let j = x.job
     let b = j.ours.b
     let source = std.json.object()
@@ -220,7 +220,7 @@ priv fn reference_of(file: str, times: Vec<f64>) -> Reference needs { std.sys.Cl
 }
 
 /// Writes every picture and fills the index in on the way.
-priv fn Index.fill(mut x: Index) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { pictures.Trouble, canvas.Unusable, std.sys.IoError } {
+pub fn Index.fill(mut x: Index) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { pictures.Trouble, canvas.Unusable, std.sys.IoError } {
     let ours = x.job.ours
     let picks: Vec<u64> = []
     for i in 0..x.entries.len() {
@@ -288,7 +288,7 @@ priv fn Index.tile(x: Index) needs { std.sys.Clock, std.sys.Fs, std.sys.Process,
 priv fn three(n: u64) -> str { js.text.pad_start("$n", 3).replace(" ", "0") }
 
 /// Runs `overview` or `frames`; answers the pictures to look at, in order.
-priv fn Job.run(j: Job, context: Context, folder: Option<str>, here: str) -> Vec<str>
+pub fn Job.run(j: Job, context: Context, folder: Option<str>, here: str) -> Vec<str>
     needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, std.sys.IoError }
 {
     if context.status != "ready" { std.sys.Stdio.write_err_bytes("context ${context.status}: ${context.reason}\n")? }
