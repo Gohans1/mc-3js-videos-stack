@@ -203,7 +203,7 @@ priv fn add_pack(source: Source, pack: std.json.Value, folder: str, mut book: Bo
     let names: Map<str, bool> = Map.new()
     for p in kept { names.insert(p.name.clone(), true) }
     let old: Vec<str> = []
-    for (name, row) in book.rows.entries() { if text(row, "pack") == id && names.get(name).is_none() { old.push(name.clone()) } }
+    for (name, row) in book.rows.entries() { if text(row, "pack") == id && names.lookup(name).is_none() { old.push(name.clone()) } }
     for name in old { book.drop(name) }
     let so_far: Map<str, u64> = Map.new()
     for p in kept {

@@ -8,7 +8,7 @@ priv fn spans_json(spans: Vec<Span>) -> std.json.Value { listed([listed([real(x.
 
 /// Chooses the options and moves every row to where the timing edits put it. A timeline with a fault stays as it is:
 /// `unfit` says what is wrong with it. `choose` is false for the studio, which wants every option.
-pub fn Score.prepare(mut s: Score, choose: bool, keep_off: bool) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt } {
+pub fn Score.prepare(mut s: Score, choose: bool, keep_off: bool) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt } {
     if s.unfit().is_some() { return }
     if choose { s.choose(keep_off)? }
     let named = get(s.config, "timingTimeline")
@@ -51,7 +51,7 @@ pub fn Score.prepare(mut s: Score, choose: bool, keep_off: bool) needs { std.sys
     s.camera_clock = get(result, "camSegments")
 }
 
-priv fn Score.voice_clips(mut s: Score, rows: Vec<std.json.Value>) -> std.json.Value needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { args.Halt } {
+priv fn Score.voice_clips(mut s: Score, rows: Vec<std.json.Value>) -> std.json.Value needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt } {
     let clips: Vec<std.json.Value> = []
     for row in rows {
         if !s.is_voice(row) { continue }

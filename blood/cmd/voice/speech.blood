@@ -263,7 +263,7 @@ priv fn loose_base64(text: str) -> Vec<u8> {
         if c == '=' { break }
         if std.text.is_ascii_alnum(c) || c == '+' || c == '/' { kept.push(c) } else if c == '-' { kept.push('+') } else if c == '_' { kept.push('/') }
     }
-    if kept.len() % 4 == 1 { let _ = kept.pop() }
+    if kept.len() % 4 == 1 { kept.truncate(kept.len() - 1) }
     std.enc.base64_decode_vec_with(kept, .StandardNoPad, .Lenient) ?? []
 }
 

@@ -75,7 +75,7 @@ priv fn vendor(root: str, argv: Vec<str>) -> u8
     let contract = js.path.resolve(home, "scripts/_contract.py")
     if tool == "contract" {
         let _ = args.read(vendor_rules([], 0), controls)?
-        let words = [contract]
+        let words: Vec<str> = [contract.clone()]
         words.append_cloned(native)
         fail hand_on(words)
     }

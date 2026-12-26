@@ -160,7 +160,7 @@ priv fn replay(argv: Vec<str>) needs { std.sys.Clock, std.sys.Fs, std.sys.Proces
     let part = "$to.${std.sys.Process.pid()}.part.wav"
     defer files.remove_quiet(part)
     let words: Vec<str> = if argv.contains("-nostdin") { [] } else { ["-nostdin"] }
-    words.append_cloned(argv[1..argv.len() - 1])
+    words.append_move(argv[1..argv.len() - 1].to_vec())
     words.push(part.clone())
     let _ = ffmpeg.run("ffmpeg", words, 120)?
     if argv[0] == "effects" { name_speakers(part)? }

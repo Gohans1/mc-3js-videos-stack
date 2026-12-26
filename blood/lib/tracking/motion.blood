@@ -38,7 +38,7 @@ pub fn Fit.share(f: Fit) -> f64 { f.agrees.count({ yes => yes }).to_f64() / f.ag
 /// The corners of `a` found again in `b`; `None` for too few.
 pub fn follow_corners(a: Frame, b: Frame, m: Mask, grid: u64 = 1) -> Option<Vec<Pair>> {
     let out: Vec<Pair> = []
-    for p in corners(a, .Some(m), grid) {
+    for p in corners(a, .Some(m.clone()), grid) {
         let to = follow(a, b, p) ?? continue
         let back = follow(b, a, to) ?? continue
         if far(p, back) <= ROUND_TRIP { out.push(Pair { from: p, to }) }
@@ -111,7 +111,7 @@ pub fn fit(pairs: Vec<Pair>) -> Option<Fit> {
         if many < FEWEST { return .None }
         agrees = near
     }
-    .Some(Fit { motion, pairs, agrees })
+    .Some(Fit { motion, pairs: pairs.clone(), agrees })
 }
 
 /// What changes over the last pictures: a pixel whose values spread by three greys or more. Captions and logos do not.

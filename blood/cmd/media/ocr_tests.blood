@@ -70,7 +70,7 @@ test "a stopped run goes on from what it read, and never from another source or 
         let plan = "{\"source\": ${std.json.encode(source)}, \"times\": [null], \"language\": null, \"config\": null, \"scoreThreshold\": null, \"crop\": [0, 0.5, 1, 0.5]}"
         std.sys.write_text("$here/prior/result.json", "{\"schemaVersion\": 1, \"status\": \"partial\", \"sourceSha256\": \"${digest(source)?}\", \"plan\": $plan, \"backend\": {\"name\": \"RapidOCR\", \"version\": \"1\", \"onnxruntime\": \"1\", \"params\": $threads}}")?
 
-        let words = [source.clone(), "--crop", "0,0.5,1,0.5", "--resume", js.path.resolve(here, "prior")]
+        let words: Vec<str> = [source.clone(), "--crop", "0,0.5,1,0.5", "--resume", js.path.resolve(here, "prior")]
         let k = Keep { folder: js.path.resolve(here, "new"), report: Doc.of([("plan", ocr_plan(words)?.about.v)]) }
         let root = root_folder()?
         let reader = std.sys.command("python")

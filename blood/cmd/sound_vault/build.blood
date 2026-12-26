@@ -175,6 +175,6 @@ test "a pack is filed by its rules, levelled, named, cut at silences, and what n
         assert js.json.entries(document("$root/vault/sound/PEAKS.json")?).len() == js.json.entries(book).len()
         sorted_by(root, rules[0])?
         let _ = build(at, own)?
-        assert document("$root/vault/sound/SOURCES.json")?.get("ken-ui-error-001") is .None && !files.exists("$root/vault/sound/sfx/notifications/ken-ui-error-001.wav")
+        assert !js.json.has(document("$root/vault/sound/SOURCES.json")?, "ken-ui-error-001") && !files.exists("$root/vault/sound/sfx/notifications/ken-ui-error-001.wav")
     }
 }

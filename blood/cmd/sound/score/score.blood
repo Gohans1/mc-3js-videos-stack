@@ -126,9 +126,10 @@ pub fn Score.read(home: Home, given: Option<std.json.Value>) -> Score needs { st
     }
     let vaults = find_vaults(home, config, mut documents)?
     let source_end = warped(edit, num_at(edit, "end") ?? 0.0)
+    let end_shown = shown_end(get(edit, "end"), source_end)
     let cache = Cache.at((try home.inside("renders/mix_cache", "Mix cache")).ok())
     Score {
-        home, sound_rel, audio, edit, choices, choices_name, choices_stamp, muted, tracks, documents, vaults, cache
+        home: home.clone(), sound_rel, audio, edit, choices, choices_name, choices_stamp, muted, tracks, documents, vaults, cache
         config: if config.is_null() { object([]) } else { config }
         sfx: home.at(sfx.as_str() ?? "sound/sfx")
         index: .None
@@ -137,7 +138,7 @@ pub fn Score.read(home: Home, given: Option<std.json.Value>) -> Score needs { st
         live_lanes: false
         source_end
         end: source_end
-        end_shown: shown_end(get(edit, "end"), source_end)
+        end_shown
         voice: .None
         legacy_timeline: std.json.Value.Null
         camera_clock: std.json.Value.Null

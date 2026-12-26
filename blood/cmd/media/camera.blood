@@ -49,7 +49,7 @@ priv fn camera_ask(argv: Vec<str>) -> CameraAsk needs { std.sys.Fs, std.sys.Proc
     if action != "motion" && action != "solve" { fail args.wrong("camera takes motion or solve") }
     let source = js.path.absolute(g.words.get_cloned(1) ?? fail args.wrong("which video?"))?
     if !files.is_file(source) { fail args.wrong("source must be a local video file") }
-    let about = Doc.of([("tool", .Str("camera")), ("action", .Str(action)), ("source", .Str(source.clone())), ("requiredFiles", row([]))])
+    let about = Doc.of([("tool", .Str("camera")), ("action", .Str(action.clone())), ("source", .Str(source.clone())), ("requiredFiles", row([]))])
     if action == "motion" {
         let (start, end) = span_of(g)?
         about.set("parameters", object([("from", py.real(start)), ("to", some_real(end))]))

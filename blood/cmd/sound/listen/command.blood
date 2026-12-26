@@ -78,7 +78,7 @@ pub fn Listen.video(l: Listen) -> str { if l.asked.final { FINAL } else { DRAFT 
 priv fn sound_length(home: Home, video: str, context: studio.Render) -> f64 needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { Fault } {
     let stem = if video == FINAL { "final" } else { "draft" }
     if !files.is_file(home.at(video)) { fail Fault { why: "no mixed $stem; bun run mix renders/${stem}_video.mp4 makes it" } }
-    if context.trouble is .Some(why) { fail Fault { why } }
+    if context.trouble is .Some(why) { fail Fault { why: why.clone() } }
     if context.why_stale() is .Some(why) { fail Fault { why } }
     if !context.is_render() { fail Fault { why: "$video is outside the film render paths" } }
     let doc = try { ffmpeg.probe(home.at(video), ["-select_streams", "a:0", "-show_entries", "stream=duration"], 30)? } catch { _ => std.json.Value.Null }
@@ -218,11 +218,11 @@ priv fn Listen.sheet(l: Listen, stems: Stems, cuts: Vec<f64>, video: Option<str>
         return .None
     }
     let (full, png) = (js.path.resolve(folder, "full.wav"), js.path.resolve(folder, "listen_sheet.png"))
-    let words: Vec<str> = ["-nostdin", "-v", "error", "-y", "-i", stems.voice, "-i", stems.rest, "-filter_complex", "amix=inputs=2:normalize=0"]
+    let words: Vec<str> = ["-nostdin", "-v", "error", "-y", "-i", stems.voice.clone(), "-i", stems.rest.clone(), "-filter_complex", "amix=inputs=2:normalize=0"]
     if l.asked.final { words.push("-t"); words.push(py.fixed(l.duration, 9)) }
     words.push(full.clone())
     tool_shown("ffmpeg", words, 300)?
-    let ask: Vec<str> = ["sheet", full, "-o", png]
+    let ask: Vec<str> = ["sheet", full, "-o", png.clone()]
     if l.asked.at is .Some(at) { ask.append_move(["--from", py.general(std.num.max(0.0, at - 2.0)), "--to", py.general(std.num.min(l.duration, at + 2.0))]) }
     if video is .Some(path) { ask.push("--video"); ask.push(path.clone()) }
     if !cuts.is_empty() { ask.push("--cues"); ask.push(std.text.join([a2(c) for c in cuts], ",")) }

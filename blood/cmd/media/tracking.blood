@@ -54,7 +54,7 @@ priv fn track_ask(t: Tool, argv: Vec<str>) -> TrackAsk needs { std.sys.Fs, std.s
     TrackAsk { source, start, end, fps, frames, threads, model, points, query, threshold, classes, shown: object(shown) }
 }
 
-priv fn track_plan(t: Tool, argv: Vec<str>) -> Plan needs { std.sys.Fs } fails { args.Halt, std.sys.IoError } {
+priv fn track_plan(t: Tool, argv: Vec<str>) -> Plan needs { std.sys.Fs, std.sys.Process } fails { args.Halt, std.sys.IoError } {
     let a = track_ask(t, argv)?
     Plan { about: Doc.of([("tool", .Str(t.id.clone())), ("source", .Str(a.source)), ("model", .Str(a.model.clone())), ("requiredFiles", strings([a.model.clone()])), ("parameters", a.shown)]), needed: [a.model] }
 }

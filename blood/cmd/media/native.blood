@@ -85,7 +85,7 @@ priv fn native_parameters(id: str, a: NativeAsk) -> std.json.Value {
             "--language" => out.push(("language", .Str(a.language.clone()))),
             "--seed" => out.push(("seed", whole(a.seed))),
             "--dry-run" => {},
-            _ => out.push((flag[2..].replace("-", "_"), asked)),
+            _ => out.push((flag[2..].replace("-", "_").clone(), asked.clone())),
         }
     }
     object(out)
@@ -126,7 +126,7 @@ priv fn native(t: Tool, argv: Vec<str>, mut k: Keep)
     let audio = k.at("input.wav")
     if ["denoise", "ced", "fingerprint", "caption"].any({ s => s == t.id }) {
         let words: Vec<str> = ["ffmpeg", "-v", "error", "-nostdin", "-ss", py.number(a.start), "-i", source.clone(), "-vn"]
-        let length = if a.end is .Some(end) { Option.Some(end - a.start) } else if t.id == "fingerprint" { .Some(a.length) } else { .None }
+        let length = if a.end is .Some(end) { Option<f64>.Some(end - a.start) } else if t.id == "fingerprint" { Option<f64>.Some(a.length) } else { Option<f64>.None }
         if length is .Some(s) { words.append_move(["-t", py.number(s)]) }
         words.append_move(["-ar", "48000", "-c:a", "pcm_s16le", audio.clone()])
         k.run(words, "decode.stdout.txt", 1800)?
@@ -199,12 +199,13 @@ test "a plan names what must be there and refuses what makes no sense" {
         let source = js.path.resolve(dir.path(), "a.wav")
         std.sys.write_text(source, "x")?
         let about = std.json.Value.parse("{\"binary\":\"bin/ced.exe\",\"defaultModel\":\"models/m.gguf\"}")?
-        let ced = Tool { id: "ced", about, home: js.path.resolve(dir.path(), "home") }
+        let ced = Tool { id: "ced", about: about.clone(), home: js.path.resolve(dir.path(), "home") }
         let plan = native_plan(ced, [source.clone(), "--from", "0:01.5", "--threads", "2"])?
         assert plan.needed == [ced.at("bin/ced.exe"), ced.at("models/m.gguf")]
         assert py.dumps(js.json.get(plan.about.v, "parameters"))?.ends_with("\"threads\": 2, \"start\": 1.5, \"end\": null, \"model\": null, \"top_k\": 5}")
-        for bad in [["--from", "2", "--to", "1"], ["--top-k", "528"], ["--threads", "0"], ["--seed", "1"]] {
-            let words = [source.clone()]
+        let senseless: Vec<Vec<str>> = [["--from", "2", "--to", "1"], ["--top-k", "528"], ["--threads", "0"], ["--seed", "1"]]
+        for bad in senseless {
+            let words: Vec<str> = [source.clone()]
             words.append_cloned(bad)
             assert (try native_plan(ced, words)) is .Err(_)
         }

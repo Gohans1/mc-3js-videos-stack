@@ -60,7 +60,7 @@ priv fn setup(root: str, t: Tool, argv: Vec<str>, help: str) -> u8
     needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Signals, std.sys.Stdio } fails { args.Halt, std.sys.IoError }
 {
     let c = controls_of(t.id, argv, 10.0)?
-    let _ = args.read(args.Rules { help, options: [], words: .Some(0) }, c.rest)?
+    let _ = args.read(args.Rules { help: help.clone(), options: [], words: .Some(0) }, c.rest)?
     let steps: Vec<Vec<str>> = []
     if !t.packages().is_empty() {
         if !files.exists(t.python()) { steps.push(["uv", "venv", "--python", t.text("python"), t.at("env")]) }
@@ -70,7 +70,7 @@ priv fn setup(root: str, t: Tool, argv: Vec<str>, help: str) -> u8
     }
     if !js.json.list(js.json.get(t.about, "assets")).is_empty() || js.json.get(t.about, "build").is_object() { steps.push([own_program(root), "install", t.id.clone()]) }
     for command in steps {
-        let ran = run_job(Job { tool: "setup:${t.id}", command, out: c.out.clone(), minutes: c.minutes })?
+        let ran = run_job(Job { tool: "setup:${t.id}", command: command.clone(), out: c.out.clone(), minutes: c.minutes })?
         say(ran.report.text())
         if ran.status != "completed" { return 1 }
     }
@@ -90,7 +90,7 @@ priv fn run_tool(root: str, t: Tool, argv: Vec<str>) -> u8
     if !t.packages().is_empty() && !files.exists(t.python()) { fail bad_use("tool ${t.id} is not installed: bun run media setup ${t.id}") }
     std.sys.Fs.make_dir_all(t.models())?
     std.sys.Stdio.eprintln("Running ${t.text("name")}; deadline ${js.number(c.minutes)} min; evidence parent: ${c.out}")
-    let command = [own_program(root), "work", t.id.clone()]
+    let command: Vec<str> = [own_program(root), "work", t.id.clone()]
     command.append_cloned(c.rest)
     let ran = run_job(Job { tool: t.id.clone(), command, out: c.out, minutes: c.minutes, env: [("MC_MEDIA_TIMEOUT_SECONDS", js.number(c.minutes * 60.0))] })?
     let result = js.path.resolve(ran.folder, "result.json")

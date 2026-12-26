@@ -134,7 +134,7 @@ priv fn likeness(a: str, b: str) -> f64 {
 
 priv fn scalars(s: str) -> Vec<u32> {
     let out: Vec<u32> = []
-    for c in s.chars() { out.push(c) }
+    for c: u32 in s.chars() { out.push(c) }
     out
 }
 
@@ -187,7 +187,7 @@ priv fn longest(a: Vec<u32>, b: Vec<u32>, places: Map<u32, Vec<u64>>, a0: u64, a
 priv fn strays(s: str) -> u64 {
     let count: u64 = 0
     for w in s.split_whitespace() {
-        let letters = [c for c in w.chars()]
+        let letters: Vec<u32> = [c for c: u32 in w.chars()]
         if letters.len() == 1 && std.text.is_alphabetic(std.text.Char(letters[0])) && !["a", "i"].any({ s => s == std.text.lower(w) }) { count += 1 }
     }
     count
@@ -301,7 +301,7 @@ priv fn without_marks(s: str) -> str {
         // Em dash, en dash, ellipsis.
         let is_space = c == ' ' || c == '\t' || c == 0x2014 || c == 0x2013 || c == 0x2026 || ((c == '.' || c == '-') && (before == c || after == c))
         if is_space {
-            if !is_start && !out.is_empty() && out[out.len() - 1] != ' ' && out[out.len() - 1] != '\n' { out.push(' '.to_u32()) }
+            if !is_start && !out.is_empty() && out[out.len() - 1] != ' ' && out[out.len() - 1] != '\n' { out.push(32) }
             continue
         }
         let is_kept = if c == '.' || c == ',' || c == ':' { in_number } else if c == '-' {

@@ -31,7 +31,7 @@ test "leveling stops under the peak limit, and lower again when the encoded file
         assert held > 1.0 && l.peak <= -1.4
         assert std.text.join(level_report(l, -14.0, held, 0.0, false, false), "\n").contains("  stopped ${py.fixed(held, 1)} dB short")
         let square = toned(dir.path(), "raw.wav", "0.03*sin(2*PI*440*t)+between(t\\,4\\,4.05)*0.6*sgn(sin(2*PI*900*t))", 8)?
-        let fit = fit_encoded(square, out, -14.0, { wav: str -> str => encoded(wav)? })?
+        let fit = fit_encoded(square, out, -14.0, { wav => encoded(wav)? })?
         assert fit.taken > 0.0 && fit.encoded.peak <= -1.0
         assert heard(js.path.resolve(dir.path(), "out.m4a"))?.peak <= -1.0
     }

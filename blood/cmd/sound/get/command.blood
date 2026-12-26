@@ -208,7 +208,7 @@ priv fn shelf_of(home: Home, out: Option<str>) -> Shelf needs { std.sys.Fs } fai
         folder = home.inside(named, named)?
         for part in ["raw", "SOURCES.json"] { let _ = home.inside("$named/$part", "$named/$part")? }
     }
-    let shelf = Shelf { out: folder, raw: js.path.resolve(folder, "raw"), shown: js.path.posix(home.stored(folder)) }
+    let shelf = Shelf { out: folder.clone(), raw: js.path.resolve(folder, "raw"), shown: js.path.posix(home.stored(folder)) }
     for (path, label) in [(shelf.out, shelf.shown), (shelf.raw, "${shelf.shown}/raw")] {
         if files.exists(path) && !files.is_folder(path) { fail Fault { why: "$label must be a directory, got a file: $path" } }
     }

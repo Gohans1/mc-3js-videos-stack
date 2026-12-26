@@ -46,9 +46,9 @@ priv struct Clip {
 }
 
 /// A processed clip that is made only when something reads it: a mix taken from the cache reads none.
-priv struct Unmade { entry: str, source: str, hash: str, settings: std.json.Value, label: str }
+pub struct Unmade { entry: str, source: str, hash: str, settings: std.json.Value, label: str }
 
-priv struct Desk {
+pub struct Desk {
     folder: str
     /// The file of each chain and what stands for it in the mix's key.
     paths: Vec<str>
@@ -139,7 +139,7 @@ priv fn reading(said: str, inputs: Vec<str>) -> str {
 }
 
 /// Every sound of the mix, in the order it is added up.
-priv fn Score.clips(mut s: Score, beds: Vec<std.json.Value>, sfx: Vec<std.json.Value>, with_voice: bool) -> Vec<Clip> needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt, Fault } {
+priv fn Score.clips(mut s: Score, beds: Vec<std.json.Value>, sfx: Vec<std.json.Value>, with_voice: bool) -> Vec<Clip> needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt, Fault } {
     let out: Vec<Clip> = []
     if with_voice && s.has_voice_file() {
         out.push(Clip {
@@ -199,7 +199,7 @@ priv fn pan_of(row: std.json.Value) -> Option<str> {
 }
 
 /// Whether FFmpeg's `atrim` alone cannot make the clip.
-priv fn Score.needs_processing(mut s: Score, c: Clip, rate: f64) -> bool needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { args.Halt } {
+priv fn Score.needs_processing(mut s: Score, c: Clip, rate: f64) -> bool needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt } {
     let row = c.settings.clone()
     if !c.timeline.is_null() || truthy(get(row, "dialogue")) || rate != 1.0 || truthy(get(row, "pitch")) || truthy(get(row, "reverse")) { return true }
     let effect = get(row, "voiceFilter").as_str() ?? "none"
@@ -329,7 +329,7 @@ priv fn attempt(job: Unmade, path: str) -> Option<str> needs { std.sys.Clock, st
     try { process(job.source, path, job.settings)?; .None } catch { f => .Some("audio processing failed for ${job.label}: ${f.why}") }
 }
 
-priv fn Score.keep_clip(mut s: Score, mut desk: Desk, job: Unmade, path: str) needs { std.sys.Fs } {
+pub fn Score.keep_clip(mut s: Score, mut desk: Desk, job: Unmade, path: str) needs { std.sys.Fs } {
     // A recording that changed meanwhile must not go into the cache under its old content.
     if is_same_sound(job.source, job.hash) { s.cache.keep(job.entry, path) } else { desk.has_changed = true }
 }

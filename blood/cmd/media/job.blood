@@ -91,7 +91,7 @@ priv fn env_of(job: Job, folder: str) -> Vec<str> needs { std.sys.Env } fails { 
 priv fn shell_job(out: str, words: str, minutes: f64, file: Option<str>) -> Ran
     needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Signals, std.sys.Stdio } fails { std.sys.IoError }
 {
-    run_job(Job { tool: "t", command: ["cmd", "/d", "/c", words.clone()], out: out.clone(), minutes, stdout_file: file })?
+    run_job(Job { tool: "t", command: ["cmd", "/d", "/c", words.clone()], out: out.clone(), minutes, stdout_file: file.clone() })?
 }
 
 test "a run keeps its log, its result and what it was, and ends at its deadline" {

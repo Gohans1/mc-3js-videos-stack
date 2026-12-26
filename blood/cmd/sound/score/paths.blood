@@ -42,7 +42,7 @@ test "a film's files stay in the film" {
         let dir = std.r#test.TempDir.with_prefix("mc-sound-")?
         defer dir.close_quiet()
         let root = js.path.resolve(dir.path(), "")
-        let h = Home { root, real: js.path.resolve(files.real_of(dir.path()), "") }
+        let h = Home { root: root.clone(), real: js.path.resolve(files.real_of(dir.path()), "") }
         assert h.inside("src/a.json", "File")? == js.path.resolve(root, "src/a.json")
         assert h.stored(js.path.resolve(root, "src/a.json")) == "src/a.json"
         if (try h.inside("../a.json", "File")) is .Err(e) { assert e.why == "File escapes film directory: '..\\\\a.json'" } else { assert false }

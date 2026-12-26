@@ -100,7 +100,7 @@ pub fn mix(argv: Vec<str>) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.s
         .Resolve => resolve(mut s)?,
         .Measure { kind, index } => {
             s.prepare(true, true)?
-            let answer = try { s.measured(kind, index)? } catch { f => fail stop(f.why) }
+            let answer = try { s.measured(kind, index)? } catch { Fault { why } => fail stop(why), _ => ? }
             say(py.dumps(answer) ?? "{}")
         },
         .Raw { out, live } => s.raw(out, live)?,
@@ -123,7 +123,7 @@ priv fn resolve(mut s: Score) needs { std.sys.Fs, std.sys.Stdio } fails { args.H
 }
 
 /// Stops on the first fault, then makes the rows final.
-pub fn Score.ready(mut s: Score, choose: bool) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt } {
+pub fn Score.ready(mut s: Score, choose: bool) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt } {
     if s.unfit() is .Some(why) { fail stop(why) }
     s.prepare(choose, false)?
 }

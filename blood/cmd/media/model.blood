@@ -51,7 +51,7 @@ priv fn asked_of_model(program: str, a: NativeAsk, is_sound: bool, media: str, k
     if failed is .Some(why) { fail Fault { why } }
     let said = std.json.Value.parse(std.text.from_utf8_lossy(answer?.out)) catch { _ => fail Fault { why: "the model server's answer is no JSON" } }
     write_doc(k.at("response.json"), said)?
-    let command = [program.clone()]
+    let command: Vec<str> = [program.clone()]
     command.append_move(words)
     (said, command)
 }

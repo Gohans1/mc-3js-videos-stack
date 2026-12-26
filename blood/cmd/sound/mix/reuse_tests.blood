@@ -14,7 +14,7 @@ priv fn reuse_film(dir: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process 
 }
 
 /// The film as a new run of the program reads it.
-pub fn opened(dir: str) -> Score needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt } {
+pub fn opened(dir: str) -> Score needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt } {
     let s = Score.read(Home.of(dir)?, .None)?
     s.ready(true)?
     s
@@ -90,7 +90,7 @@ test "another program, reverb file or drawn place builds again" {
 
         let room = "sound/room.wav"
         made_sound(dir.path(), room, "0.3*sin(2*PI*500*t):s=48000:d=0.2")?
-        let wet: Vec<std.json.Value> = [with(hit, "reverb", object([("space", .Str(room)), ("wet", real(0.5))]))]
+        let wet: Vec<std.json.Value> = [with(hit, "reverb", object([("space", .Str(room.clone())), ("wet", real(0.5))]))]
         let _ = built(mut s, [], wet)?
         assert built(mut s, [], wet)?.0
         std.sys.Fs.remove(js.path.resolve(dir.path(), room))?
@@ -99,7 +99,8 @@ test "another program, reverb file or drawn place builds again" {
 
         let bird: Vec<std.json.Value> = [with(hit, "spatial", object([("target", .Str("bird"))]))]
         let used = Used.none()
-        for (side, is_kept) in [(2.0, false), (2.0, true), (-2.0, false)] {
+        let sides: Vec<(f64, bool)> = [(2.0, false), (2.0, true), (-2.0, false)]
+        for (side, is_kept) in sides {
             let track: Map<str, Point> = Map.new()
             for i in 0..91 { track.insert("$i", Point { x: side, y: 0.0, z: 0.0 }) }
             let scene = Scene.none()
@@ -115,14 +116,16 @@ test "a sound's length is measured once for each content" {
         defer dir.close_quiet()
         reuse_film(dir.path())?
         let hit = js.path.resolve(dir.path(), "sound/sfx/hit.wav")
-        assert (opened(dir.path())?.seconds("hit")? - 0.4).abs() < 0.001
+        let first = opened(dir.path())?
+        assert (first.seconds("hit")? - 0.4).abs() < 0.001
         let again = opened(dir.path())?
         let by = again.maker()?
         assert again.cache.length_of(hit, by).is_some()
         std.sys.Fs.remove(hit)?
         made_sound(dir.path(), "sound/sfx/hit.wav", "0:s=48000:d=0.8")?
-        assert opened(dir.path())?.cache.length_of(hit, by).is_none()
-        assert (opened(dir.path())?.seconds("hit")? - 0.8).abs() < 0.001
+        let changed = opened(dir.path())?
+        assert changed.cache.length_of(hit, by).is_none()
+        assert (changed.seconds("hit")? - 0.8).abs() < 0.001
     }
 }
 
@@ -131,7 +134,7 @@ test "what was kept stays under its bound, the least used going first" {
         let dir = std.r#test.TempDir.with_prefix("mc-reuse-bound-")?
         defer dir.close_quiet()
         let folder = js.path.resolve(dir.path(), "kept")
-        let c = Cache.at(.Some(folder))
+        let c = Cache.at(.Some(folder.clone()))
         let blob = Vec.filled(1000, 0u8)
         let age: i64 = 0
         for name in ["c", "b", "a"] {
@@ -213,8 +216,10 @@ test "listen's stems are made again when a sound or the program is another one" 
         let dir = std.r#test.TempDir.with_prefix("mc-reuse-stems-")?
         defer dir.close_quiet()
         reuse_film(dir.path())?
-        assert !opened(dir.path())?.stems()?.is_kept
-        assert opened(dir.path())?.stems()?.is_kept
+        let first = opened(dir.path())?
+        assert !first.stems()?.is_kept
+        let second = opened(dir.path())?
+        assert second.stems()?.is_kept
         // Same size and time: only the bytes tell.
         let hit = js.path.resolve(dir.path(), "sound/sfx/hit.wav")
         let was = std.sys.Fs.stat(hit)?
@@ -223,7 +228,8 @@ test "listen's stems are made again when a sound or the program is another one" 
         std.sys.Fs.write(hit, bytes)?
         let when = std.sys.FileTime.At(was.modified)
         std.sys.Fs.set_times(hit, when, when)?
-        assert !opened(dir.path())?.stems()?.is_kept
+        let changed = opened(dir.path())?
+        assert !changed.stems()?.is_kept
         let other = opened(dir.path())?
         other.cache.made_by = .Some("other")
         assert !other.stems()?.is_kept
@@ -268,7 +274,7 @@ test "a video another program holds for a moment is waited for, one it keeps is 
             let mark = js.path.resolve(dir.path(), "held-$seconds")
             std.sys.write_text(from, "new")?
             std.sys.write_text(to, "old")?
-            let (_, why) = all { tool("python", ["-c", HOLD, to, mark, seconds], 60)?, replaced_after(mark, from, to) }
+            let (_, why) = all { tool("python", ["-c", HOLD, to.clone(), mark.clone(), seconds.clone()], 60)?, replaced_after(mark, from, to) }
             assert why.is_empty() == is_moved && (is_moved || why.starts_with("could not replace locked file $to"))
             assert files.read(to)? == (if is_moved { "new" } else { "old" })
         }

@@ -54,7 +54,8 @@ priv struct Piece { typed: str, file: str, range: Option<(u64, u64)> }
 priv fn piece_of(typed: str) -> Piece {
     let whole = Piece { typed: typed.clone(), file: typed.clone(), range: .None }
     let .Ok(at) = (try typed.rfind(":")) else { return whole }
-    let ends = [part.clone() for part in typed[at + 1..].split("-")]
+    let span = typed[at + 1..].clone()
+    let ends: Vec<str> = [part.clone() for part in span.split("-")]
     if at == 0 || ends.len() != 2 { return whole }
     for e in ends { if e.is_empty() || !std.bytes.of_str(e).all({ c => std.text.is_ascii_digit(c) }) { return whole } }
     let first = std.num.parse_u64(ends[0]) ?? return whole

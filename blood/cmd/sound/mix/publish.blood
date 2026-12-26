@@ -57,7 +57,7 @@ priv fn Score.onto(s: Score, video: Video, asked: Option<f64>) -> Onto needs { s
     if start >= s.end { fail bad_use("mix starts at ${py.general(start)} s, past the soundtrack (${py.general(s.end)} s)") }
     if render.why_stale() is .Some(why) { std.sys.Stdio.eprintln("STALE: $why") }
     let is_final = is_whole && is_true(render.render, "final")
-    Onto { video, start, is_whole, is_final, render, to: "", run: .None }
+    Onto { video: video.clone(), start, is_whole, is_final, render, to: "", run: .None }
 }
 
 /// A sound meant only as a guide must not go out.
@@ -105,7 +105,8 @@ priv struct Done { status: str, is_warning: bool, after: str }
 
 pub fn Score.work(mut s: Score, mut onto: Option<Onto>) -> Done
     needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { args.Halt, Fault } {
-    if onto is .Some(o) {
+    if onto is .Some(found) {
+        let o = found.clone()
         let folder = s.home.inside("renders", "Mux output directory")?
         if o.is_whole { o.to = s.home.inside(if o.is_final { "renders/final.mp4" } else { "renders/draft.mp4" }, "Muxed mp4 output")? } else {
             let run = new_folder("mixed_", .Some(folder))?

@@ -55,7 +55,7 @@ priv fn moved_line(line: str, table: Vec<Moved>) -> str {
                 continue
             }
         }
-        out.push(word)
+        out.push(word.clone())
     }
     std.text.join(out, " ")
 }

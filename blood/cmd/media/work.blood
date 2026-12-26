@@ -34,7 +34,7 @@ pub fn Keep.run(mut k: Keep, words: Vec<str>, out: str, seconds: u64, env: Optio
     let cmd = std.sys.command(words[0])
     cmd.args = words[1..].to_vec()
     cmd.cwd = k.folder.clone()
-    cmd.env = env
+    cmd.env = env.clone()
     cmd.stdout = .File { path: k.at(out) }
     cmd.stderr = .Inherit
     cmd.timeout_ns = seconds * 1000000000

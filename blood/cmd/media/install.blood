@@ -65,10 +65,10 @@ priv fn unpack_checked(archive: str, folder: str) needs { std.sys.Clock, std.sys
 
 /// The repository's files at `revision` in `source`, cloned without its other history.
 priv fn checked_out(repository: str, revision: str, source: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { ffmpeg.Failed } {
-    if !files.exists(source) { let _ = ffmpeg.run("git", ["-c", "core.symlinks=false", "clone", "--filter=blob:none", "--no-checkout", repository, source.clone()], 180)? }
+    if !files.exists(source) { let _ = ffmpeg.run("git", ["-c", "core.symlinks=false", "clone", "--filter=blob:none", "--no-checkout", repository.clone(), source.clone()], 180)? }
     let head = try { std.text.from_utf8_lossy(ffmpeg.run("git", ["-C", source.clone(), "rev-parse", "HEAD"], 15)?.out).trim().clone() } catch { _ => "" }
     if head != revision { let _ = ffmpeg.run("git", ["-C", source.clone(), "fetch", "--depth", "1", "origin", revision.clone()], 180)? }
-    let _ = ffmpeg.run("git", ["-C", source, "checkout", "--detach", revision], 180)?
+    let _ = ffmpeg.run("git", ["-C", source.clone(), "checkout", "--detach", revision.clone()], 180)?
 }
 
 priv fn zipped(folder: str, name: str, entry: str, body: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { ffmpeg.Failed, std.sys.IoError } {

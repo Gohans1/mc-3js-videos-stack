@@ -40,7 +40,7 @@ priv fn plan_of(home: Home, doc: std.json.Value) -> Plan needs { std.sys.Fs } fa
         let pool = get(row, "pool").as_str() ?? ""
         if !pools.any({ p => p.0 == pool }) { fail Fault { why: "$id: pool must name a candidate list" } }
         let at = if keys_of(row).contains("at") { get(row, "at") } else { get(row, "from") }
-        let c = Wish { id, pool, from: get(row, "from"), to: get(row, "to"), at }
+        let c = Wish { id: id.clone(), pool, from: get(row, "from"), to: get(row, "to"), at }
         for v in [c.from.clone(), c.to.clone(), c.at.clone()] { if !((num(v) ?? -1.0) >= 0.0 && (num(v) ?? 0.0).is_finite()) { fail Fault { why: "$id: from, to and at must be nonnegative seconds" } } }
         let length = (num(c.to) ?? 0.0) - (num(c.from) ?? 0.0)
         if length < 0.02 || length > 10.0 { fail Fault { why: "$id: from must come before to with a duration of 0.02 to 10 seconds" } }

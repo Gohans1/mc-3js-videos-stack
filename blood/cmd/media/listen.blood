@@ -196,7 +196,7 @@ priv fn listen_to(root: str, t: Tool, argv: Vec<str>, mut k: Keep)
     }
     decode_cut(a.source, wav, cut, { key, words =>
         let saved: Vec<str> = [own_program(root), "replay", if is_effects && key == "decodeCommand" { "effects" } else { "pcm" }]
-        saved.append_cloned(words[1..])
+        saved.append_move(words[1..].to_vec())
         k.report.set(key, strings(saved))
         k.save()?
     })?

@@ -183,7 +183,7 @@ test "a subject that crosses a still background keeps its own direction" {
     for step in [3i64, -3i64] {
         let (bin, eye) = (Bin { t: 0.0 }, Eye.of(360, 202))
         for i in 0..45 {
-            let left: i64 = (if step > 0 { 30 } else { 230 }) + step * i
+            let left: i64 = (if step > 0 { 30 } else { 230 }) + step * i.to_i64()
             let grey = back.clone()
             for y in 0..68 { for x in 0..68 { grey[(54 + y) * 360 + left.to_u64() + x] = front[y * 68 + x] } }
             eye.see(grey, mut bin)

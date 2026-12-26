@@ -15,7 +15,7 @@ priv fn curve_of(path: str, duration: f64) -> Vec<ffmpeg.Reading> needs { std.sy
 priv fn folded(path: str, wide: Vec<ffmpeg.Reading>, stem: str, folder: str, duration: f64) -> (f64, Vec<Cancelled>) needs { std.sys.Clock, std.sys.Process, std.sys.Stdio } fails { Fault } {
     let most = if stem == "voice" { 1.5 } else { 6.0 }
     let one = js.path.resolve(folder, "$stem.wav")
-    tool_shown("ffmpeg", ["-nostdin", "-v", "error", "-y", "-i", path, "-af", "pan=stereo|c0=0.5*c0+0.5*c1|c1=0.5*c0+0.5*c1", one], 600)?
+    tool_shown("ffmpeg", ["-nostdin", "-v", "error", "-y", "-i", path.clone(), "-af", "pan=stereo|c0=0.5*c0+0.5*c1|c1=0.5*c0+0.5*c1", one.clone()], 600)?
     lost(wide, curve_of(one, duration)?, stem, most)
 }
 

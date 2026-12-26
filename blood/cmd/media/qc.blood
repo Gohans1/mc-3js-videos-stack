@@ -54,7 +54,12 @@ priv fn qc(root: str, argv: Vec<str>, mut k: Keep)
     let plain = k.at("request.plain.json")
     std.sys.write_text(plain, files.read(k.at("request.json")) catch { _ => fail Fault { why: "the request is not UTF-8" } })?
     defer files.remove_quiet(plain)
-    let ended = try k.run(["python", "-m", "qc_skill.cli", "run", plain, "--json", "--workspace", k.folder.clone(), "--no-cache"], "native.json", 86400, .Some(qc_env(root)?))
-    if read_json(k.at("native.json")) is .Ok(said) { k.report.set("native", said) }
-    ended?
+    let env = qc_env(root)?
+    let folder = k.folder.clone()
+    let ended = try { k.run(["python", "-m", "qc_skill.cli", "run", plain.clone(), "--json", "--workspace", folder, "--no-cache"], "native.json", 86400, .Some(env))?; Option<str>.None } catch {
+        Fault { why } => Option<str>.Some(why),
+        _ => ?
+    }
+    if (try read_json(k.at("native.json"))) is .Ok(said) { k.report.set("native", said) }
+    if ended is .Some(why) { fail Fault { why } }
 }

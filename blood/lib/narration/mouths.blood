@@ -136,11 +136,10 @@ pub fn shape(take: Spoken, program: str) -> u64 needs { std.sys.Clock, std.sys.E
     if !(heard is .List(_)) { fail Fault { why: "Rhubarb produced invalid output JSON for ${take.id}" } }
     let pairs: Vec<std.json.Value> = []
     for c in js.json.list(heard) {
-        let pair: Vec<std.json.Value> = [js.json.get(c, "start"), js.json.get(c, "value")]
-        pairs.push(std.json.Value.List { items: pair.into_buf() })
+        pairs.push(js.json.array([js.json.get(c, "start"), js.json.get(c, "value")]))
     }
     let count = pairs.len()
-    let cues = std.json.Value.List { items: pairs.into_buf() }
+    let cues = js.json.array(pairs)
     if !are_cues(cues) { fail Fault { why: "Rhubarb produced no usable mouth cues for ${take.id}" } }
     let doc = std.json.object()
     doc.push("tool", .Str("Rhubarb Lip Sync"))
@@ -175,7 +174,7 @@ test "a program that writes no cues leaves no shapes behind" {
         defer dir.close_quiet()
         let audio = "${dir.path()}/hi.wav"
         std.sys.Fs.write_atomic(audio, wav.sample(1, 8000, Vec.filled(2000, 0)))?
-        let take = Spoken { id: "hi", by: "steve", text: "Hello", language: "", audio, shapes: "$audio.mouth.json", is_fresh: false }
+        let take = Spoken { id: "hi", by: "steve", text: "Hello", language: "", audio: audio.clone(), shapes: "$audio.mouth.json", is_fresh: false }
         // `where` ends with an error; `hostname` succeeds without writing the file it was given.
         if (try shape(take, "where")) is .Err(f) { assert f.why.starts_with("Rhubarb ") } else { assert false }
         assert !files.exists(take.shapes)

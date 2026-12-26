@@ -87,7 +87,7 @@ test "a guide is sent as a file and comes back in the other voice" {
         let guide = "${dir.path()}/guide.wav"
         std.sys.write_text(guide, "RIFF")?
         provide { std.sys.Dns.Memory, web.Net.Recorded([told("/speech-to-speech/el", 200, "ID3sts")]) } {
-            let made = speak(eleven(), Wish { voice: "el", guide: .Some(guide) }, "${dir.path()}/sts.mp3")?
+            let made = speak(eleven(), Wish { voice: "el", guide: .Some(guide.clone()) }, "${dir.path()}/sts.mp3")?
             assert made.request == Option.Some("r1") && files.read("${dir.path()}/sts.mp3")? == "ID3sts"
             assert (try speak(genvoice(), Wish { voice: "el", guide: .Some(guide) }, "${dir.path()}/no.mp3")) is .Err(_)
         }

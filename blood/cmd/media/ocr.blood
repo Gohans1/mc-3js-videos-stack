@@ -347,6 +347,9 @@ priv fn ocr(root: str, t: Tool, argv: Vec<str>, mut k: Keep)
     read_text(root, cmd, ocr_ask(argv)?, mut k)?
 }
 
+/// How the reading ended; the reader is closed before a failure goes on.
+priv enum Ending { Read, Wrong(Fault), Disk(std.sys.IoError), Tool(ffmpeg.Failed) }
+
 /// `reader` starts the program that reads images.
 priv fn read_text(root: str, reader: std.sys.Command, a: OcrAsk, mut k: Keep)
     needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Fault, ffmpeg.Failed, std.sys.IoError }
@@ -355,9 +358,18 @@ priv fn read_text(root: str, reader: std.sys.Command, a: OcrAsk, mut k: Keep)
     k.report.set("frames", row([]))
     k.save()?
     let child = std.sys.spawn_io(reader, std.sys.SpawnOptions { stdin: .Pipe, stdout: .Capture, stderr: .Inherit, own_group: false, reset_sigpipe: false })?
-    let done = try read_with(root, mut child, a, mut k)
-    if done is .Ok(_) { child.close_stdin(); let _ = child.close_exit()? } else { child.abort() }
-    done?
+    let end = try { read_with(root, mut child, a, mut k)?; Ending.Read } catch {
+        Fault { why } => Ending.Wrong(Fault { why }),
+        std.sys.IoError { kind, path } => Ending.Disk(std.sys.IoError { kind, path }),
+        f => Ending.Tool(f),
+    }
+    if end is .Read { child.close_stdin(); let _ = child.close_exit()? } else { child.abort() }
+    match end {
+        .Read => {},
+        .Wrong(f) => fail f,
+        .Disk(f) => fail f,
+        .Tool(f) => fail f,
+    }
 }
 
 priv fn read_with(root: str, mut child: std.sys.IoChild, a: OcrAsk, mut k: Keep)

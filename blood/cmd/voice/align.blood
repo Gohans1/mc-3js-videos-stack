@@ -42,7 +42,7 @@ priv fn align_files(film: str, paths: Vec<str>, lang: Option<str>)
     let python = model_python()
     if program_at(python) is .None { fail stop("no ASR python at $python: $NO_PYTHON") }
     say("aligning ${paths.len()} file${many(paths.len())} with Cohere Transcribe 2 Nano; torch and the model load first (about 15 s, much longer off a busy hard disk)")
-    let result = time_words(film, Job { audio: paths.clone(), lang, langs: [] }, python)
+    let result = time_words(film, Job { audio: paths.clone(), lang: lang.clone(), langs: [] }, python)
     let unwritten: Vec<str> = [p.clone() for p in paths if !files.exists("$p.words.json")]
     let why = match result {
         .Done => if unwritten.is_empty() { "" } else { "failed (exit 0)" },
@@ -108,7 +108,7 @@ priv fn align_takes(film: str, ids: Vec<str>, lang: Option<str>)
     let langs: Vec<(str, str)> = []
     if lang is .None { for x in todo { langs.push((x.audio.clone(), narration.language(rows.find({ r => js.json.str(r, "id") == Option.Some(x.id.clone()) }) ?? std.json.Value.Null))) } }
     let job = studio.start(film, "voice:align", "Aligning the words of take$s ${names(listed)}", studio.About { surface: "sound" })
-    let result = time_words(film, Job { audio, lang, langs }, python)
+    let result = time_words(film, Job { audio, lang: lang.clone(), langs }, python)
     let left: Vec<str> = []
     for i in 0..todo.len() {
         let x = todo[i].clone()

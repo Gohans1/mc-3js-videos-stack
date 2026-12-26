@@ -214,7 +214,7 @@ test "a zip is checked, unpacked without what macOS adds, and not asked for agai
         defer dir.close_quiet()
         let root = js.path.posix(dir.path())
         let zips = "$root/ext/sound-raw/kenney/.zips"
-        for made in ["$root/scripts", zips, "$root/downloads"] { std.sys.Fs.make_dir_all(made)? }
+        for made in ["$root/scripts", zips.clone(), "$root/downloads"] { std.sys.Fs.make_dir_all(made)? }
         let good = stored_zip([("Audio/click.ogg", "ogg"), ("__MACOSX/Audio/._click.ogg", "mac")])
         let out = stored_zip([("../../escape.ogg", "x")])
         std.sys.Fs.write("$zips/ui.zip", good)?

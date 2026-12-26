@@ -59,7 +59,7 @@ pub fn Score.choose(mut s: Score, keep_off: bool) needs { std.sys.Clock, std.sys
     let narration = get(s.audio, "narration").as_str() ?? ""
     if !narration.is_empty() {
         // The narration may be played by another sound from here on, so its rows are marked.
-        let rows = s.rows("sfx").map({ row => if get(row, "name").as_str() == Option.Some(narration) { with(row, "_narration", boolean(true)) } else { row.clone() } })
+        let rows = s.rows("sfx").map({ row => if get(row, "name").as_str() == Option.Some(narration.clone()) { with(row, "_narration", boolean(true)) } else { row.clone() } })
         if !rows.is_empty() { s.audio = with(s.audio, "sfx", listed(rows)) }
         let read = rows.filter { row => is_true(row, "_narration") }
         let set = get(get(s.choices, narration), "set").as_str() ?? ""
@@ -76,14 +76,14 @@ pub fn Score.choose(mut s: Score, keep_off: bool) needs { std.sys.Clock, std.sys
 }
 
 /// How long an effect is heard, in film seconds.
-pub fn Score.row_length(mut s: Score, row: std.json.Value) -> f64 needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { args.Halt } {
+pub fn Score.row_length(mut s: Score, row: std.json.Value) -> f64 needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt } {
     let left = s.seconds(get(row, "name").as_str() ?? "")? - (num_at(row, "start") ?? 0.0)
     if left <= 0.0 { return 0.0 }
     num_at(row, "length") ?? left / rate_of(row)
 }
 
 /// The longest any of the row's options is heard.
-pub fn Score.options_length(mut s: Score, row: std.json.Value) -> f64 needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { args.Halt } {
+pub fn Score.options_length(mut s: Score, row: std.json.Value) -> f64 needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt } {
     let stated = num_at(row, "length")
     if stated is .Some(length) { if !is_true(row, "_auto_length") { return length } }
     let own = get(row, "name").as_str() ?? ""
@@ -130,7 +130,7 @@ pub fn span_of(v: std.json.Value) -> Span {
 }
 
 /// When a clip speaks: the narration line by line, any other from its beginning to its end.
-pub fn Score.clip_speech(mut s: Score, row: std.json.Value) -> Vec<Span> needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { args.Halt } {
+pub fn Score.clip_speech(mut s: Score, row: std.json.Value) -> Vec<Span> needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt } {
     let rate = rate_of(row)
     let start = num_at(row, "start") ?? 0.0
     let left = std.num.max(0.0, (s.seconds(get(row, "name").as_str() ?? "")? - start) / rate)
@@ -152,7 +152,7 @@ pub fn Score.clip_speech(mut s: Score, row: std.json.Value) -> Vec<Span> needs {
 }
 
 /// When anybody speaks, before the timing edits.
-pub fn Score.speech(mut s: Score) -> Vec<Span> needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { args.Halt } {
+pub fn Score.speech(mut s: Score) -> Vec<Span> needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { args.Halt } {
     let out: Vec<Span> = if s.has_voice_file() { s.lines() } else { [] }
     for row in s.rows("sfx") { if s.is_voice(row) { out.append_move(s.clip_speech(row)?) } }
     out

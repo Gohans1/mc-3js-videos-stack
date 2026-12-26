@@ -189,7 +189,7 @@ priv fn add_music(at: Places, mut book: Book)
                 if url.is_empty() { continue }
                 let bare = std.text.lower(url.split("?")[0])
                 for ending in ["ogg", "flac", "wav", "m4a"] { if bare.ends_with(".$ending") { raw = "$cache/$id.$ending" } }
-                let referer = if id == "code-switch" { Option<str>.Some("https://www.free-stock-music.com/punch-deck-code-switch.html") } else { .None }
+                let referer = if id == "code-switch" { Option<str>.Some("https://www.free-stock-music.com/punch-deck-code-switch.html") } else { Option<str>.None }
                 let _ = web.bring(url, raw, referer, { p => is_audio(p) })?
             }
             to_wav(raw, target, Shape { rate: 44100, channels: .Some(2) })?
