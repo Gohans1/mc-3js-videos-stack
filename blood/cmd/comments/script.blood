@@ -17,7 +17,7 @@ priv fn in_bytes(text: str, blocks: Vec<Block>) -> Vec<Block> {
         bytes += if c > 65535 { 4 } else if c > 2047 { 3 } else if c > 127 { 2 } else { 1 }
     }
     while next < wanted.len() { at.insert(wanted[next], bytes); next += 1 }
-    [Block { start: at[b.start], stop: at[b.stop], ..b.clone() } for b in blocks]
+    [Block { start: at.lookup(b.start) ?? 0, stop: at.lookup(b.stop) ?? 0, ..b.clone() } for b in blocks]
 }
 
 /// Whether the two sides need a space between them to stay two tokens.

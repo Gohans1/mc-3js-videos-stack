@@ -17,7 +17,7 @@ priv struct Compared {
     invalid: Vec<str> = []
 }
 
-priv fn Compared.total(c: Compared) -> u64 { let n: u64 = 0; for (_, v) in c.next { n += ceiling(v) ?? 0 }; n }
+priv fn Compared.total(c: Compared) -> u64 { let n: u64 = 0; for v in c.next.values() { n += ceiling(v) ?? 0 }; n }
 
 /// The files under `targets` that hold prose comments, and how many, in the order they were read.
 priv fn counts(w: Work, targets: Vec<str>) -> Vec<(str, u64)>

@@ -74,7 +74,7 @@ priv fn read(w: Work, targets: Vec<str>) -> Vec<Tests>
         let counts = js.json.get(r, "counts")
         by_file.insert(file.clone(), Tests { file, loc: js.json.whole(r, "loc") ?? 0, tests: js.json.whole(r, "tests") ?? 0, counts: [js.json.whole(counts, m) ?? 0 for m in METRICS] })
     }
-    let out = [t.clone() for (_, t) in by_file]
+    let out = by_file.values()
     out.sort_by { (a: Tests, b: Tests) -> std.Ordering => a.file.cmp(b.file) }
     out
 }

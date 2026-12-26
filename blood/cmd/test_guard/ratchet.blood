@@ -98,5 +98,5 @@ test "a ceiling only goes down" {
         "e: 501 LOC exceeds ceiling 500 (split into focused behavioral test files <= 500 LOC instead of adding mega-file bloat)"
     ]
     assert c.better == ["c: removed from ratchet (clean)", "a: LOC 700 -> 650"] && c.gone == ["b"]
-    assert c.next.len() == 3 && std.json.encode(c.next["a"]) == "{\"loc\":650,\"sourceGrep\":3}"
+    assert c.next.len() == 3 && std.json.encode(c.next.lookup_str("a") ?? std.json.Value.Null) == "{\"loc\":650,\"sourceGrep\":3}"
 }

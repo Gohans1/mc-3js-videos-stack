@@ -20,10 +20,10 @@ pub fn entries(doc: std.json.Value) -> Vec<(str, std.json.Value)> {
 pub fn save(path: str, head: Vec<(str, u64)>, all: Map<str, std.json.Value>)
     needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.json.Bad, std.sys.IoError }
 {
-    let names = [k.clone() for (k, _) in all]
+    let names = all.keys()
     names.sort()
     let table = std.json.object()
-    for name in names { table.push(name, all[name].clone()) }
+    for name in names { table.push(name, (all.lookup_str(name) ?? std.json.Value.Null)) }
     let doc = std.json.object()
     for (key, n) in head { doc.push(key, std.json.Value.from_u64(n)) }
     doc.push("files", table.finish())
