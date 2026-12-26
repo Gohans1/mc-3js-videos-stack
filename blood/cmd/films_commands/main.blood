@@ -57,18 +57,15 @@ priv fn walk(home: str, write: bool) -> Report
         let file = js.path.resolve(home, "$name/package.json")
         if !(std.sys.Fs.exists(file)?) { continue }
         r.films += 1
-        let read = try {
+        let read: Option<(str, std.json.Value)> = try {
             let text = files.read(file)?
             let doc = std.json.Value.parse(text)?
             (text, doc)
         }
-        let (text, doc) = match read {
-            .Ok(pair) => pair,
-            .Err(_) => {
-                r.trouble += 1
-                r.text.push("$name: package.json cannot be read as JSON; nothing changed\n")
-                continue
-            },
+        let .Some((text, doc)) = read else {
+            r.trouble += 1
+            r.text.push("$name: package.json cannot be read as JSON; nothing changed\n")
+            continue
         }
         let found = changes(doc, moved())
         if !found.is_empty() {

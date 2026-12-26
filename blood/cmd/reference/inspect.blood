@@ -49,7 +49,7 @@ priv fn read_look(argv: Vec<str>, here: str) -> Look needs { std.sys.Fs, std.sys
     }, argv)?
     let minutes = if last(given, "--minutes") is .Some(typed) { args.number("--minutes", typed, args.Range { min: 0.01, max: 60.0 })? } else { 5.0 }
     let typed = given.words.get_cloned(0) ?? fail bad("name the video or its URL")
-    let is_remote = [typed.starts_with("http://"), typed.starts_with("https://")].contains(true) && !typed.ends_with("://")
+    let is_remote = (typed.starts_with("http://") || typed.starts_with("https://")) && !typed.ends_with("://")
     let file = if is_remote { typed } else { js.path.resolve(here, typed) }
     if !is_remote && !is_file(file) { fail bad("no local video: $file") }
     let detail = last(given, "--detail") ?? "overview"
@@ -144,13 +144,13 @@ priv fn select(start: f64, end: f64, budget: u64, pins: Vec<f64>, cuts: Vec<f64>
         if all.any({ p => p.t == t }) { let _ = note(mut all, t, "scene-estimate") } else if start <= t && t < end { left.push(t) }
     }
     while !left.is_empty() && all.len() < budget {
-        let (best, far) = (0, -1.0)
+        let (best, far): (u64, f64) = (0, -1.0)
         for i in 0..left.len() {
             let near = end - start
             for k in 0..all.len() { let d = (left[i] - all[k].t).abs(); if k == 0 || d < near { near = d } }
-            if near > far { (best, far) = (i, near) }
+            if near > far { best = i; far = near }
         }
-        let _ = note(mut all, left.remove(best), "scene-estimate")
+        let _ = note(mut all, left.remove(best) ?? 0.0, "scene-estimate")
     }
     while all.len() < budget {
         let edges = [p.t for p in all]
@@ -158,7 +158,7 @@ priv fn select(start: f64, end: f64, budget: u64, pins: Vec<f64>, cuts: Vec<f64>
         edges.push(end)
         edges = in_order(edges)
         let (from, to) = (edges[0], edges[1])
-        for i in 1..edges.len() { if edges[i] - edges[i - 1] > to - from { (from, to) = (edges[i - 1], edges[i]) } }
+        for i in 1..edges.len() { if edges[i] - edges[i - 1] > to - from { from = edges[i - 1]; to = edges[i] } }
         let middle = py.round((from + to) / 2.0, 9)
         if all.any({ p => p.t == middle }) || !(start <= middle && middle < end) { break }
         all.push(Pick { t: middle, reasons: ["coverage"] })
@@ -205,7 +205,7 @@ priv fn argv(words: Vec<str>) -> std.json.Value { object([("argv", texts(words))
 /// The command that shows one second again.
 priv fn Index.frame_command(x: Index, t: f64) -> std.json.Value {
     let words = x.program.clone()
-    words.append_move([x.path ?? "", "--at", pictures.second_text(t), "--frames", "1", "--expect-source-sha256", x.sha ?? ""])
+    words.append_move([x.path.clone() ?? "", "--at", pictures.second_text(t), "--frames", "1", "--expect-source-sha256", x.sha.clone() ?? ""])
     if x.raw is .Some(file) { words.append_move(["--transcript", file.clone()]) }
     argv(words)
 }
@@ -213,12 +213,12 @@ priv fn Index.frame_command(x: Index, t: f64) -> std.json.Value {
 /// The command that inspects the source again.
 pub fn Index.again(x: Index) -> Vec<str> {
     let words = x.program.clone()
-    words.push(x.path ?? x.look.source)
+    words.push(x.path.clone() ?? x.look.source.clone())
     if x.raw is .Some(file) { words.append_move(["--transcript", file.clone()]) }
     if x.sha is .Some(sha) { words.append_move(["--expect-source-sha256", sha.clone()]) }
     if x.path is .None {
-        let a = x.look.access
-        for (flag, value) in [("--js-runtime", a.runtime), ("--language", a.language), ("--cookies", a.cookies), ("--cookies-from-browser", a.browser)] {
+        let a = x.look.access.clone()
+        for (flag, value) in [("--js-runtime", a.runtime.clone()), ("--language", a.language.clone()), ("--cookies", a.cookies.clone()), ("--cookies-from-browser", a.browser.clone())] {
             if value is .Some(text) { words.append_move([flag.clone(), text.clone()]) }
         }
     }
@@ -249,12 +249,13 @@ priv fn Index.is_drawing(_x: Index, e: Entry) -> bool { e.seek.is_some() }
 
 pub fn Index.save(x: Index) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError } {
     let source: Vec<(str, std.json.Value)> = [("input", .Str(x.look.source.clone())), ("path", text_or_null(x.path)), ("clock", .Str("source"))]
-    if x.look.is_remote { source.push(("metadata", x.metadata ?? std.json.Value.Null)) }
+    if x.look.is_remote { source.push(("metadata", x.metadata.clone() ?? std.json.Value.Null)) }
     if x.sha is .Some(sha) { source.push(("sha256", .Str(sha.clone()))) }
     set(mut source, x.facts)
     let captions = x.captions.clone()
-    captions.insert(1, ("count", std.json.Value.from_u64(x.count)))
-    captions.insert(2, ("matches", list(x.matches)))
+    // The status is always the first member.
+    captions.insert(1, ("count", std.json.Value.from_u64(x.count))) ?? ()
+    captions.insert(2, ("matches", list(x.matches))) ?? ()
     let doc: Vec<(str, std.json.Value)> = [
         ("schemaVersion", std.json.Value.from_u64(1)), ("complete", .Bool(x.is_complete)), ("source", object(source))
         ("range", object([("start", decimal(x.look.start)), ("end", if x.end is .Some(e) { decimal(e) } else { .Null })]))
@@ -283,7 +284,7 @@ priv fn Index.take_captions(mut x: Index, file: str, b: Option<pictures.Bounds>,
 }
 
 priv fn Index.find_words(mut x: Index, b: Option<pictures.Bounds>, end: f64) {
-    let words = std.text.lower(x.look.find ?? return)
+    let words = std.text.lower(x.look.find.clone() ?? return)
     if words.is_empty() { return }
     let (start, out) = (x.look.start, Vec<std.json.Value>.new())
     for s in x.segments {
@@ -331,7 +332,7 @@ priv fn Index.draw(mut x: Index, video: str, b: pictures.Bounds, limit: pictures
             ("status", .Str(if is_empty { "empty-range" } else { "empty-selection" }))
             ("reason", .Str(if is_empty { "no picture in the requested source range" } else { "all sample slots are reserved for timestamps without picture" }))
         ])
-        if blind.is_empty() && !["available", "empty-range"].contains(x.status()) { x.errors.push("no picture or transcript evidence in the requested source range") }
+        if blind.is_empty() && !["available", "empty-range"].any({ w => w == x.status() }) { x.errors.push("no picture or transcript evidence in the requested source range") }
         return
     }
     x.save()?
@@ -397,7 +398,7 @@ priv fn inspect(argv_in: Vec<str>, here: str) -> u8
         if look.expected.is_some() && look.expected != sha { fail bad("source SHA-256 mismatch: $file; run a fresh inspection for the new media") }
     }
     let segments: Vec<Segment> = []
-    if look.transcript is .Some(file) { segments = read_transcript(file) catch { Unreadable { why } => fail bad(why) } }
+    if look.transcript is .Some(file) { segments = read_transcript(file) catch { Unreadable { why } => fail bad(why), _ => ? } }
     let b: Option<pictures.Bounds> = .None
     let trouble: Option<str> = .None
     if path is .Some(file) {
@@ -436,7 +437,7 @@ priv fn inspect(argv_in: Vec<str>, here: str) -> u8
     if b is .None && trouble is .None {
         if x.path is .Some(file) {
             // A word found in the captions leads to its picture, so the picture's range is needed then too.
-            let words = std.text.lower(x.look.find ?? "")
+            let words = std.text.lower(x.look.find.clone() ?? "")
             let is_found = !words.is_empty() && x.segments.any({ s => std.text.lower(s.text).contains(words) })
             if !x.look.text_only || is_found { try { b = .Some(pictures.bounds(file, !x.look.text_only)?) } catch { t => { trouble = .Some(t.why.clone()) } } }
         }
@@ -444,7 +445,7 @@ priv fn inspect(argv_in: Vec<str>, here: str) -> u8
     if x.end is .None {
         let last_word: Option<f64> = .None
         for s in x.segments { last_word = .Some(std.num.max(last_word ?? s.end, s.end)) }
-        let length = js.json.number(x.metadata ?? std.json.Value.Null, "duration")
+        let length = js.json.number(x.metadata.clone() ?? std.json.Value.Null, "duration")
         x.end = .Some(if b is .Some(p) && !x.look.text_only { p.source_duration } else { std.num.max(x.look.start, last_word ?? (length ?? x.look.start)) })
     }
     if text is .Some(file) { if x.status() != "failed" { x.take_captions(file, b, !x.look.is_remote || x.look.transcript.is_some())? } }
@@ -452,10 +453,10 @@ priv fn inspect(argv_in: Vec<str>, here: str) -> u8
     let is_late = false
     try {
         if !x.look.text_only {
-            let file = x.path ?? fail pictures.Trouble { why: "no completed local media; transcript evidence is retained" }
+            let file = x.path.clone() ?? fail pictures.Trouble { why: "no completed local media; transcript evidence is retained" }
             let p = b ?? fail pictures.Trouble { why: trouble ?? "no completed local media; transcript evidence is retained" }
             x.draw(file, p, limit)?
-        } else if !["available", "empty-range"].contains(x.status()) { x.errors.push("no transcript evidence; provide --transcript or choose an available --language") }
+        } else if !["available", "empty-range"].any({ w => w == x.status() }) { x.errors.push("no transcript evidence; provide --transcript or choose an available --language") }
         x.is_complete = x.errors.is_empty()
     } catch { pictures.Trouble { why, late } => {
         is_late = late

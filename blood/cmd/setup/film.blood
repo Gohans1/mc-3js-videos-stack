@@ -42,7 +42,8 @@ priv fn mpfb_data(v: vault.Vault) -> Option<str> needs { std.sys.Env, std.sys.Fs
 /// The small files of light and lens: which groups of the list are not all there.
 priv fn optics_item(v: vault.Vault) -> Item needs { std.sys.Fs } {
     let wanted = optics_list(v.root)
-    let (have, total, missing) = (0, 0, Vec<str>.new())
+    let (have, total): (u64, u64) = (0, 0)
+    let missing: Vec<str> = []
     for name in GROUPS {
         if name == "glsl-studies" { continue }
         let spec = js.json.get(js.json.get(wanted, "groups"), name)

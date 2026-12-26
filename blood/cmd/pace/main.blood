@@ -47,7 +47,7 @@ priv fn is_short(project: str) -> bool needs { std.sys.Fs } fails { args.Halt } 
 
 /// Whether ffprobe finds a moving picture in the file.
 priv fn is_video(file: str) -> bool needs { std.sys.Clock, std.sys.Process } {
-    let facts = (try ffmpeg.probe(file, ["-select_streams", "V:0", "-show_entries", "stream=r_frame_rate,avg_frame_rate:format=format_name"], 30)?).ok() ?? return false
+    let facts = ffmpeg.probe(file, ["-select_streams", "V:0", "-show_entries", "stream=r_frame_rate,avg_frame_rate:format=format_name"], 30) ?? return false
     let .List { items } = js.json.get(facts, "streams") else { return false }
     let form = js.json.str(js.json.get(facts, "format"), "format_name") ?? ""
     items.len() > 0 && !form.starts_with("image2") && !form.ends_with("_pipe")
@@ -80,7 +80,7 @@ priv fn read_ask(given: args.Given) -> Ask
 /// The film's pictures in grey, `WIDTH` wide, `FPS` a second, and the size of one. The bars below a render that is
 /// taller than its film are cut away.
 priv fn pictures(ask: Ask) -> (Vec<u8>, u64) needs { std.sys.Clock, std.sys.Process } fails { ffmpeg.Failed } {
-    let (tall, height) = if ask.short { ("16/9", 114) } else { ("9/16", 36) }
+    let (tall, height): (str, u64) = if ask.short { ("16/9", 114) } else { ("9/16", 36) }
     let filter = "fps=$FPS,crop=iw:min(ih\\,trunc(iw*$tall/2)*2):0:0,scale=$WIDTH:$height:flags=area,format=gray"
     let done = ffmpeg.run("ffmpeg", ["-nostdin", "-xerror", "-v", "error", "-i", ask.file.clone(), "-map", "0:V:0", "-vf", filter, "-f", "rawvideo", "-"], 600)?
     let size = WIDTH * height

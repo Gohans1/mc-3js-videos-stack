@@ -88,7 +88,7 @@ priv fn ratchet(w: Work, targets: Vec<str>, live: Vec<Tests>, is_part: bool, is_
 }
 
 test "a ceiling only goes down" {
-    let of = { (file: str, loc: u64, grep: u64) -> Tests => Tests { file, loc, tests: 1, counts: [grep, 0, 0, 0, 0, 0] } }
+    let of: fn(str, u64, u64) -> Tests = { (file: str, loc: u64, grep: u64) -> Tests => Tests { file: file.clone(), loc, tests: 1, counts: [grep, 0, 0, 0, 0, 0] } }
     let old: Vec<(str, std.json.Value)> = [
         ("a", std.json.Value.parse("{\"loc\":700,\"sourceGrep\":2}")?), ("b", std.json.Value.parse("{\"sourceGrep\":1}")?), ("c", std.json.Value.parse("{\"loc\":600}")?), ("d", std.json.Value.parse("{\"loc\":600}")?)
     ]

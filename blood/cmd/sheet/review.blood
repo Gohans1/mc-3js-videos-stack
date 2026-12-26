@@ -122,7 +122,7 @@ priv fn Context.json(c: Context) -> std.json.Value {
     out.push("status", text(c.status))
     out.push("reason", text(c.reason))
     out.push("basis", text("current timeline at requestedTime, not verified encoded audio"))
-    out.push("shots", text(c.shots ?? "unavailable"))
+    out.push("shots", text(c.shots.clone() ?? "unavailable"))
     if c.is_fresh {
         out.push("timeline", text("fresh"))
         if c.shots.is_some() { out.push("cutStatus", text(c.cut_status)) } else { out.push("shotReason", text(c.shot_reason)) }
@@ -265,8 +265,10 @@ priv fn Index.compare(x: Index, i: u64, r: Reference) -> Option<Beside> needs { 
     if r.picks[i] is .Some(n) {
         let at = r.reel.times[n]
         let aspect = if r.shapes is .Some(all) { all.at(at) } else { .None }
-        let second = pictures.extract(r.reel.file, file, at, pictures.How { origin: r.reel.b.origin, aspect, exact: if x.job.is_exact { .Some(n) } else { .None } })?
-        out = .Some(Beside { frame: if x.job.is_overview { .None } else { .Some(file.clone()) }, pick: n, second })
+        let exact: Option<u64> = if x.job.is_exact { .Some(n) } else { .None }
+        let second = pictures.extract(r.reel.file, file, at, pictures.How { origin: r.reel.b.origin, aspect, exact })?
+        let frame: Option<str> = if x.job.is_overview { .None } else { .Some(file.clone()) }
+        out = .Some(Beside { frame, pick: n, second })
     }
     pair_up(e.file, if out.is_some() { .Some(file.clone()) } else { .None }, e.beside_file)?
     if x.job.is_overview {
@@ -340,7 +342,7 @@ pub fn Job.run(j: Job, context: Context, folder: Option<str>, here: str) -> Vec<
 priv fn safe(name: str) -> str {
     let out = ""
     for c in name.chars() {
-        let plain = c < 128 && (std.text.is_ascii_alnum(c.to_u8()) || c == '_' || c == '-')
+        let plain = c < 128 && (std.text.is_ascii_alnum(c.to_u8()) || c == '_'.to_u32() || c == '-'.to_u32())
         out.push_char(if plain { std.text.Char(c) } else { std.text.Char('_'.to_u32()) })
     }
     if out.len() > 60 { out[..60].clone() } else { out }

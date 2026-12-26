@@ -84,7 +84,7 @@ priv fn css_sources(w: Work, paths: Vec<str>) -> Vec<Source> needs { std.sys.Fs 
     let out: Vec<Source> = []
     for path in paths {
         let file = oxlint.told(w.root, path)
-        let css = read_css(bare(files.read(path)?), file) catch { BadCss { why } => fail stop("css comment scan failed: $file: $why") }
+        let css = read_css(bare(files.read(path)?), file) catch { BadCss { why } => fail stop("css comment scan failed: $file: $why"), _ => ? }
         out.push(css.source)
     }
     out

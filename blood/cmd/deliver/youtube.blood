@@ -2,7 +2,7 @@
 namespace deliver
 
 /// A path in the film as it is printed.
-priv fn Stretch.near(s: Stretch, path: str) -> str { path.replace("${s.project}/", "") }
+pub fn Stretch.near(s: Stretch, path: str) -> str { path.replace("${s.project}/", "") }
 
 /// How a preview ended: the stretches that band, or `None` when it could not be made or measured.
 priv struct Previewed { bands: Option<Vec<(f64, f64)>> }
@@ -63,7 +63,7 @@ priv fn compare(s: Stretch, g: Grid, preview: str, times: Vec<f64>, folder: str,
     }
     let all = try {
         let before = cambi(g.source, g.settings, g.filter, g.deadline, "$tmp/cambi_upload.json")?
-        let whole = ["-t", py.number(s.stop - s.first + 1.0 / g.rate)]
+        let whole: Vec<str> = ["-t", py.number(s.stop - s.first + 1.0 / g.rate)]
         let after = cambi(preview, whole, g.scale, g.deadline, "$tmp/cambi_preview.json")?
         compared(before, after, g, s)
     } catch { Failure { why } => return failed("CAMBI banding measurement failed: $why") }

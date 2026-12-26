@@ -7,13 +7,13 @@ priv fn red_then_blue(file: str) needs { std.sys.Clock, std.sys.Process } fails 
 }
 
 /// The index the command wrote, whatever its exit code.
-priv fn index_of(r: Said) -> std.json.Value needs { std.sys.Fs } fails { std.json.Bad, std.sys.IoError } {
+priv fn index_of(r: Said) -> std.json.Value needs { std.sys.Fs } fails { std.Malformed, std.json.Bad, std.sys.IoError } {
     let path = ""
     for line in r.out.lines() { if line.starts_with("index: ") { path = line[7..].trim().clone() } }
     std.json.Value.parse(files.read(path)?)?
 }
 
-priv fn done(r: Said) -> std.json.Value needs { std.sys.Fs } fails { std.json.Bad, std.sys.IoError } { assert r.code == 0; index_of(r)? }
+priv fn done(r: Said) -> std.json.Value needs { std.sys.Fs } fails { std.Malformed, std.json.Bad, std.sys.IoError } { assert r.code == 0; index_of(r)? }
 
 priv fn entries(index: std.json.Value) -> Vec<std.json.Value> { js.json.list(js.json.get(index, "entries")) }
 
@@ -123,10 +123,10 @@ test "captions of a page are kept when its video is gone" {
         put_file("$here/site/index.html", "<html><video src=\"missing.mp4\"><track kind=\"subtitles\" src=\"speech.vtt\" srclang=\"en\"></video></html>")?
         let cmd = std.sys.command("python")
         cmd.args = ["-c", SERVER, "$here/site"]
-        let server = std.sys.spawn_io(cmd, std.sys.SpawnOptions { stdin: .Null, stdout: .Pipe, stderr: .Null, own_group: false, reset_sigpipe: false })?
+        let server = std.sys.spawn_io(cmd, std.sys.SpawnOptions { stdin: .Null, stdout: .Capture, stderr: .Null, own_group: false, reset_sigpipe: false })?
         let told = std.bytes.Bytes.new()
         let _ = server.read_stdout_some(mut told)?
-        let port = std.text.from_utf8_lossy(told.as_slice().to_vec()).trim().clone()
+        let port = std.text.from_utf8_lossy(told.view_of()).trim().clone()
         let r = run(here, ["inspect", "http://127.0.0.1:$port/index.html", "--language", "en", "--detail", "transcript", "--find", "Native"])?
         server.abort()
         let index = done(r)?

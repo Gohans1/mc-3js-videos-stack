@@ -67,7 +67,7 @@ priv fn halt(why: str) -> args.Halt { args.Halt { code: 2, err: "$why\n" } }
 
 /// The video, or a halt that says which ones there are.
 priv fn video_of(ask: Ask, here: str) -> str needs { std.sys.Fs } fails { args.Halt } {
-    let video = ask.video ?? "renders/final.mp4"
+    let video = ask.video.clone() ?? "renders/final.mp4"
     let file = js.path.resolve(here, video)
     if exists(file, .Dir) { fail halt("$video is a folder: give it the video, as ${js.path.posix(js.path.join(video, "final.mp4"))}") }
     if exists(file, .File) { return video }
@@ -122,10 +122,10 @@ priv fn in_picture(span: (f64, f64), b: pictures.Bounds) -> (f64, f64) fails { a
 priv fn print_findings(v: Verdict, r: studio.Render, is_whole: bool, project: str) -> u64
     needs { proc.Kernel, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError }
 {
-    let out = ["${v.summary}"]
+    let out: Vec<str> = ["${v.summary}"]
     let all: Vec<Finding> = []
-    if r.trouble is .Some(why) { all.push(Finding { fix: false, words: why }) }
-    if r.why_stale() is .Some(why) { all.push(Finding { fix: true, words: why }) }
+    if r.trouble is .Some(why) { all.push(Finding { fix: false, words: why.clone() }) }
+    if r.why_stale() is .Some(why) { all.push(Finding { fix: true, words: why.clone() }) }
     all.append_cloned(v.found)
     for f in all { out.push("${if f.fix { "FIX" } else { "ADVICE" }} ${f.words}") }
     let count = all.count { f => f.fix }

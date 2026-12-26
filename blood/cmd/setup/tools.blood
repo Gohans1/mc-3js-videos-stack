@@ -5,7 +5,7 @@ namespace setup
 pub struct Tool { path: str, version: Option<str> = .None, code: u32 = 0 }
 
 pub fn Tool.is_ok(t: Tool) -> bool { t.code == 0 }
-pub fn Tool.shown(t: Tool) -> str { t.version ?? "installed" }
+pub fn Tool.shown(t: Tool) -> str { t.version.clone() ?? "installed" }
 
 /// Windows has a `python` that only opens the Store.
 priv fn is_store_stub(path: str) -> bool { std.text.lower(path.replace("/", "\\")).contains("\\microsoft\\windowsapps\\") }
@@ -114,7 +114,7 @@ priv fn rubberband_in(folder: str) -> Option<str> needs { std.sys.Fs } {
     let plain = js.path.join(folder, "rubberband/rubberband.exe")
     if there(plain) { return .Some(plain) }
     let named: Vec<str> = []
-    for name in names_in(folder) { if std.text.lower(name).starts_with("rubberband-") { named.push(name) } }
+    for name in names_in(folder) { if std.text.lower(name).starts_with("rubberband-") { named.push(name.clone()) } }
     for name in newest_first(named) {
         for sub in ["rubberband.exe", "bin/rubberband.exe"] { let exe = js.path.join(folder, "$name/$sub"); if there(exe) { return .Some(exe) } }
     }
@@ -156,7 +156,7 @@ priv fn missing_tools(v: vault.Vault) -> Missing needs { std.sys.Env, std.sys.Fs
     }
     if std.sys.which("scoop", .AllowScripts).is_none() {
         let line = "scoop (installs the rest): see https://scoop.sh"
-        if !out.stop.is_empty() { out.stop.insert(0, line) } else if !out.later.is_empty() { out.later.insert(0, line) }
+        if !out.stop.is_empty() { out.stop.insert(0, line) ?? () } else if !out.later.is_empty() { out.later.insert(0, line) ?? () }
     }
     out
 }

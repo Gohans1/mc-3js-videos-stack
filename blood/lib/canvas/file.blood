@@ -32,7 +32,7 @@ pub fn text_width(text: str, size: u64) -> u64 { js.text.length(text) * ((size *
 
 /// `text`, or as much of it as fits with `...` behind it.
 pub fn fitted(text: str, size: u64, width: u64) -> str {
-    if text_width(text, size) <= width { return text }
+    if text_width(text, size) <= width { return text.clone() }
     let letters = js.text.length(text)
     while letters > 1 && text_width("${js.text.take(text, letters)}...", size) > width { letters -= 1 }
     "${js.text.take(text, letters)}..."
@@ -79,7 +79,7 @@ pub fn with_words(i: image.Image, labels: Vec<Label>) -> image.Image needs { std
     let face = font()
     let filters = [l.filter(face) for l in labels if !l.text.is_empty()]
     if filters.is_empty() { return i.clone() }
-    let words = ["-v", "error", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", "${i.w}x${i.h}", "-i", "-", "-vf", std.text.join(filters, ","), "-frames:v", "1", "-pix_fmt", "rgba", "-f", "rawvideo", "-"]
+    let words: Vec<str> = ["-v", "error", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", "${i.w}x${i.h}", "-i", "-", "-vf", std.text.join(filters, ","), "-frames:v", "1", "-pix_fmt", "rgba", "-f", "rawvideo", "-"]
     let done = ffmpeg.feed("ffmpeg", words, i.pixels, SECONDS) catch { f => fail Unusable { why: f.last_line(f.text()) } }
     if done.out.len() != i.pixels.len() { fail Unusable { why: "FFmpeg wrote no picture" } }
     image.Image { w: i.w, h: i.h, pixels: done.out }

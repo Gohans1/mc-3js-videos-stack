@@ -54,7 +54,7 @@ pub shareable service Net {
 }
 
 pub layer Net.Curl: Net needs { std.sys.Process } {
-    fn ask(ask: Ask) -> Answer { curl(ask)? }
+    fn ask(ask: Ask) -> Answer fails { Down } { curl(ask)? }
 }
 
 /// A value in curl's config file.
@@ -69,7 +69,7 @@ pub fn config_of(ask: Ask) -> str {
     if ask.pin is .Some(address) {
         let own = host(ask.url)
         let shown = if address.contains(":") { "[$address]" } else { address.clone() }
-        lines.push("resolve = ${quoted("${if own.contains(":") { own } else { "$own:${if ask.url.starts_with("http:") { 80 } else { 443 }}" }}:$shown")}")
+        lines.push("resolve = ${quoted("${if own.contains(":") { own } else { "$own:${if ask.url.starts_with("http:") { "80" } else { "443" }}" }}:$shown")}")
     } else { lines.push("location") }
     if ask.most_bytes is .Some(most) { lines.push("max-filesize = $most") }
     match ask.body {
@@ -98,7 +98,7 @@ pub fn read_answer(text: str) -> Option<Answer> {
         let head = text[rest..]
         let end = head.find("\r\n\r\n") ?? head.len()
         let line = head[..head.find("\r\n") ?? head.len()]
-        let parts = line.split(" ")
+        let parts: Vec<str> = [part.clone() for part in line.split(" ")]
         if parts.len() < 2 { return .None }
         let status = std.num.parse_u64(parts[1]) ?? 0
         let at = parts[0].len() + parts[1].len() + 2

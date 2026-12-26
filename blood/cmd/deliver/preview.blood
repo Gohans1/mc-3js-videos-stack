@@ -102,14 +102,14 @@ priv fn sound_words(s: Stretch) -> (Vec<str>, Vec<str>) {
         let from = py.fixed(s.origin + s.first, 9)
         filter = "atrim=start=$from:end=${py.fixed(s.origin + s.stop, 9)},asetpts=PTS-($from/TB),$filter"
     }
-    let map = ["-map", "${if input.is_empty() { 0 } else { 1 }}:${index_of(sound)}", "-af", filter]
+    let map: Vec<str> = ["-map", "${if input.is_empty() { "0" } else { "1" }}:${index_of(sound)}", "-af", filter]
     (input, map)
 }
 
 /// Writes the preview and answers when each of its pictures is shown.
 priv fn encode(s: Stretch, g: Grid, bitrate: str, to: str) -> Vec<f64> needs { std.sys.Clock, std.sys.Process } fails { Failure, pictures.Trouble } {
     let (sound, sound_map) = sound_words(s)
-    let words = ["-nostdin", "-xerror", "-v", "error", "-y"]
+    let words: Vec<str> = ["-nostdin", "-xerror", "-v", "error", "-y"]
     words.append_cloned(g.settings)
     words.append_move(["-i", g.source.clone()])
     words.append_move(sound)

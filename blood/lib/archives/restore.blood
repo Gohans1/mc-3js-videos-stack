@@ -47,7 +47,9 @@ priv fn check_folders(base: str, name: str) needs { std.sys.Fs } fails { Bad } {
 priv fn crc_of(path: str) -> u32 needs { std.sys.Fs } fails { std.sys.IoError } {
     let fd = std.sys.Fs.open(path, .Read)?
     defer std.sys.Fs.close_quiet(move fd)
-    let (size, at, crc) = (std.sys.Fs.size(fd)?, 0, std.hash.crc32([]))
+    let size = std.sys.Fs.size(fd)?
+    let at: u64 = 0
+    let crc = std.hash.crc32([])
     while at < size {
         let piece = std.bytes.Bytes.with_capacity(PIECE)
         let got = std.sys.Fs.read_at(fd, at, std.num.min(PIECE, size - at), mut piece)?
@@ -70,11 +72,12 @@ pub fn restore(zip: str, plan: Plan, say: Say) -> Restored
     for e in archive.entries {
         if plan.place(e.name) is .None { fail Bad { why: "$zip is not a ${plan.label}: ${e.name} lies outside ${plan.hint}" } }
     }
-    let (written, kept, parts) = (0, 0, Vec<str>.new())
+    let (written, kept): (u64, u64) = (0, 0)
+    let parts: Vec<str> = []
     for e in archive.entries {
         if e.is_folder() { continue }
         let (base, top) = plan.place(e.name) ?? continue
-        if !parts.contains(top) { parts.push(top) }
+        if !parts.contains(top) { parts.push(top.clone()) }
         let target = js.path.resolve(base, e.name)
         check_folders(base, e.name)?
         if kind_at(target) is .Some(stat) {

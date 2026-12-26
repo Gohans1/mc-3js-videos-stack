@@ -28,7 +28,7 @@ priv fn ask_python(w: Work, part: str, tasks: Vec<std.json.Value>) -> Vec<std.js
 
 priv fn py_sources(w: Work, paths: Vec<str>) -> Vec<Source> needs { std.sys.Env, std.sys.Process } fails { args.Halt, std.Malformed } {
     if paths.is_empty() { return [] }
-    let told = ask_python(w, "scan", [std.json.Value.Str(p.clone()) for p in paths]) catch { NoPython { why } => fail stop("python comment scan failed: $why") }
+    let told = ask_python(w, "scan", [std.json.Value.Str(p.clone()) for p in paths]) catch { NoPython { why } => fail stop("python comment scan failed: $why"), _ => ? }
     let out: Vec<Source> = []
     for r in told {
         let file = oxlint.told(w.root, text(r, "path"))
@@ -50,7 +50,7 @@ priv fn strip_py(w: Work, picks: Vec<Pick>) -> Vec<Result<str, str>> needs { std
         task.push("blocks", std.json.Value.parse(raws) ?? std.json.Value.Null)
         tasks.push(task.finish())
     }
-    let told = ask_python(w, "strip", tasks) catch { NoPython { why } => fail stop("python strip failed: $why") }
+    let told = ask_python(w, "strip", tasks) catch { NoPython { why } => fail stop("python strip failed: $why"), _ => ? }
     let out: Vec<Result<str, str>> = []
     for i in 0..picks.len() {
         let done: Option<str> = if i < told.len() { js.json.str(told[i], "candidate") } else { .None }

@@ -95,7 +95,7 @@ priv fn once(given: args.Given, flag: str) -> Option<str> fails { args.Halt } {
 }
 
 priv fn read_ask(argv: Vec<str>) -> Ask needs { std.sys.Fs, std.sys.Process } fails { args.Halt } {
-    let options = ["--out FILE", "--per-sheet N", "--width PX", "--vs VIDEO", "--ref VIDEO", "--compare VIDEO", "--grid PX", "--crop BOX", "--start S", "--pairs", "--no-diff", "--exact-frames"]
+    let options: Vec<str> = ["--out FILE", "--per-sheet N", "--width PX", "--vs VIDEO", "--ref VIDEO", "--compare VIDEO", "--grid PX", "--crop BOX", "--start S", "--pairs", "--no-diff", "--exact-frames"]
     let given = args.read(args.Rules { help: HELP, options }, argv)?
     let per_sheet: Option<u64> = .None
     if once(given, "--per-sheet")? is .Some(typed) {
@@ -217,7 +217,7 @@ priv struct Picked { seconds: Vec<f64>, header: str = "", after: str = "", what:
 priv fn cuts_of(s: Source, typed: str) -> Vec<f64> fails { args.Halt } {
     let r = s.render
     if !r.is_render() || r.why_stale().is_some() || s.clock == .Manual {
-        let why = r.trouble ?? (r.why_stale() ?? "no current cut context for this source and offset")
+        let why = r.trouble.clone() ?? (r.why_stale() ?? "no current cut context for this source and offset")
         fail stop("$why; use bun run sheet \"$typed\" overview or frames TIMES")
     }
     r.cut_times() ?? fail stop(js.json.str(r.cuts, "reason") ?? "cut metadata unavailable", if js.json.str(r.cuts, "status") == Option.Some("invalid") { 1 } else { 2 })
@@ -257,7 +257,7 @@ priv fn pick_cut(s: Source, typed: str, number: str, here: str) -> Picked needs 
     if c < s.span.from || c >= s.span.to { fail stop("cut $n is at ${py.fixed(c, 2)} s, outside $typed (film seconds ${py.general(s.start)}-${pictures.second_text(s.span.to)})") }
     let at = pictures.second_text(c)
     Picked {
-        seconds: [std.num.min(std.num.max(c + d, s.span.from), before(s.span.to)) for d in [-0.25, -0.15, -0.05, 0.05, 0.15, 0.35]]
+        seconds: [std.num.min(std.num.max(c + d, s.span.from), before(s.span.to)) for d in [-0.25f64, -0.15, -0.05, 0.05, 0.15, 0.35]]
         header: "cut $n at ${py.fixed(c, 2)} s${meeting(here, n, cuts.len())}; frames from 0.25 s before to 0.35 s after"
         after: if c < film_length(here) { "; bun run at $at names every row that places it" } else { "; bun run render stills --at $at --list shows the live scene there" }
         what: "cut $number", tag: "cut${number}_"
@@ -330,7 +330,7 @@ priv fn finish(s: Stills, after: str, here: str) needs { std.sys.Clock, std.sys.
 priv enum Place { Fresh, Folder { path: str }, Picture { path: str } }
 
 priv fn place_of(a: Ask, mode: str, here: str) -> Place needs { std.sys.Fs } fails { args.Halt } {
-    let typed = a.out ?? return .Fresh
+    let typed = a.out.clone() ?? return .Fresh
     let path = writable(typed, here)?
     if is_image(path) {
         if is_folder(path) { fail stop("--out must name a file, got ${py.quoted(typed)}") }
@@ -398,7 +398,7 @@ priv fn answer(argv: Vec<str>, here: str)
     if a.reference is .Some(file) {
         if !a.words.is_empty() && !is_list { fail stop("--ref pairs stills (or explicit timestamped images) with a reference video: bun run sheet --ref references/ref.mp4") }
         if a.vs.is_some() || a.compare.is_some() || a.grid.is_some() || a.crop.is_some() || a.start.is_some() || a.width.is_some() { fail stop("--ref cannot be combined with --vs, --compare, --grid, --crop, --start, or --width") }
-        write_ref(a.words, file, out_file(a.out ?? "renders/sheet_vs.jpg", here)?, a.per_sheet, a.is_exact, here)?
+        write_ref(a.words, file, out_file(a.out.clone() ?? "renders/sheet_vs.jpg", here)?, a.per_sheet, a.is_exact, here)?
         return
     }
     if is_list || (a.words.is_empty() && !a.is_pairs && (a.out.is_some() || a.per_sheet.is_some() || a.width.is_some() || a.crop.is_some())) {
@@ -410,7 +410,7 @@ priv fn answer(argv: Vec<str>, here: str)
         if paths.is_empty() { fail stop("no renders/still_*.jpg to lay out: bun run render stills --at 1,4,8 first, or pass explicit image paths") }
         let page = Page {
             tiles: [Tile.Whole { path: p.clone(), crop: a.crop.clone() } for p in paths], captions: captions(paths), names: paths
-            out: out_file(a.out ?? "renders/sheet_custom.jpg", here)?, per_sheet: a.per_sheet, tile_width: a.width ?? 640, is_cropped: a.crop.is_some()
+            out: out_file(a.out.clone() ?? "renders/sheet_custom.jpg", here)?, per_sheet: a.per_sheet, tile_width: a.width ?? 640, is_cropped: a.crop.is_some()
         }
         page.write(here)?
         return

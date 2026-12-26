@@ -47,7 +47,7 @@ priv fn baku_risks(path: str) -> Vec<str> needs { std.sys.Fs } {
     let doc = std.json.Value.parse(text) catch { bad => return ["invalid JSON: ${bad.format()}"] }
     let .Object { keys, .. } = doc else { return ["expected JSON object"] }
     let out: Vec<str> = []
-    if keys.contains("farm") { out.push("deprecated farm key present (omit farm from host config)") }
+    if doc.get_view("farm").is_some() { out.push("deprecated farm key present (omit farm from host config)") }
     for name in ["gpu_slots", "max_gpu_sessions"] {
         let n = js.json.number(doc, name)
         if n == Option.Some(1.0) { continue }
@@ -105,26 +105,36 @@ priv fn baku_items(v: vault.Vault) -> Vec<Item> needs { std.sys.Env, std.sys.Fs,
     ]
 }
 
+/// `found`, or the usual place when the program is there.
+priv fn either(found: Option<str>, usual: str) -> Option<str> needs { std.sys.Fs } {
+    if found is .Some(path) { return .Some(path.clone()) }
+    if there(usual) { .Some(usual.clone()) } else { .None }
+}
+
 priv fn extra_items(v: vault.Vault) -> Vec<Item> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
     let me = home()
-    let listen = on_path("earshot") ?? first_there([js.path.join(me, ".local/bin/earshot.exe")])
-    let listen_home = named_by(v, "EARSHOT_HOME") ?? first_there([js.path.join(v.local, "tools/earshot-home-win")])
-    let listen_python = named_by(v, "EARSHOT_PYTHON") ?? first_there([js.path.join(me, ".local/share/earshot-venv/Scripts/python.exe")])
+    let listen = either(on_path("earshot"), js.path.join(me, ".local/bin/earshot.exe"))
+    let listen_home = either(named_by(v, "EARSHOT_HOME"), js.path.join(v.local, "tools/earshot-home-win"))
+    let listen_python = either(named_by(v, "EARSHOT_PYTHON"), js.path.join(me, ".local/share/earshot-venv/Scripts/python.exe"))
     let (asr, is_old) = asr_python(v)
     let asr_detail = if asr is .Some(path) { if is_old { "legacy E:/threejs_lab fallback active ($path); prefer vault/tools/asr-venv or ASR_PYTHON" } else { "asr-venv ready ($path)" } } else { "not installed (see INSTALL.md for Cohere Transcribe 2 Nano venv)" }
-    let agent = named_by(v, "AGENT_BROWSER_EXE") ?? (on_path("agent-browser") ?? first_there([js.path.join(me, ".bun/bin/agent-browser.exe")]))
-    let glslang = on_path("glslangValidator") ?? first_there([js.path.join(me, "scoop/apps/glslang/current/bin/glslangValidator.exe")])
+    let agent = named_by(v, "AGENT_BROWSER_EXE")
+    if agent is .None { agent = either(on_path("agent-browser"), js.path.join(me, ".bun/bin/agent-browser.exe")) }
+    let glslang = either(on_path("glslangValidator"), js.path.join(me, "scoop/apps/glslang/current/bin/glslangValidator.exe"))
+    let stretch = named_by(v, "RUBBERBAND")
+    if stretch is .None { stretch = on_path("rubberband") }
+    if stretch is .None { stretch = rubberband(v) }
     let (cmake, mingw) = (on_path("cmake").is_some(), on_path("mingw32-make").is_some() || on_path("gcc").is_some())
     let (first, second) = program_folders()
     let bash = first_there([js.path.join(first, "Git/bin/bash.exe"), js.path.join(second ?? first, "Git/bin/bash.exe")])
     let is_utf8 = v.setting("PYTHONUTF8") == Option.Some("1")
     let media = js.path.resolve(v.root, v.setting("MC_MEDIA_HOME") ?? js.path.join(v.local, "tools/media"))
-    let kits: Vec<str> = if read_json(js.path.join(v.root, "scripts/media/tools.json")) is .Object { keys, .. } { [keys.get(i) for i in 0..keys.len()] } else { [] }
+    let kits: Vec<str> = if read_json(js.path.join(v.root, "scripts/media/tools.json")) is .Object { keys, .. } { [keys.get(i).clone() for i in 0..keys.len()] } else { [] }
     let have = kits.count { k => there(js.path.join(media, k)) }
-    let out = [
+    let out: Vec<Item> = [
         Item { path: .Some(or_null(listen)), ..extra("earshot", "earshot + EARSHOT_HOME + EARSHOT_PYTHON", listen.is_some() && listen_home.is_some(), "cli=${yes(listen.is_some())}, EARSHOT_HOME=${yes(listen_home.is_some())}, EARSHOT_PYTHON=${yes(listen_python.is_some())}") }
         found_item("rhubarb", "Rhubarb Lip Sync (voice:lips)", "rhubarb", rhubarb(v), "not installed (download Rhubarb Lip Sync into vault/tools/ or set RHUBARB)")
-        found_item("rubberband", "Rubber Band (tempo/pitch stretch)", "rubberband", named_by(v, "RUBBERBAND") ?? (on_path("rubberband") ?? rubberband(v)), "not installed (optional for mix.py speed/pitch)")
+        found_item("rubberband", "Rubber Band (tempo/pitch stretch)", "rubberband", stretch, "not installed (optional for mix.py speed/pitch)")
         Item { path: .Some(or_null(asr)), ..extra("asr-venv", "ASR venv (voice:align)", asr.is_some() && !is_old, asr_detail) }
         tool_item("yt-dlp", "yt-dlp (reference / channel-dna)", "yt-dlp", probe("yt-dlp"), "not installed (scoop install yt-dlp)")
         found_item("aria2c", "aria2c (Sonniss torrents)", "aria2c", on_path("aria2c"), "not installed (scoop install aria2)")

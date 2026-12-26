@@ -46,7 +46,7 @@ priv fn measured(rows: Vec<Vec<str>>, tick: pictures.Ratio, rate: Option<picture
         if known(row, 0) == "1" { keys.push(tick.times(at)) }
         let shape = Shape {
             width: std.num.parse_u64(known(row, 2)) ?? 0, height: std.num.parse_u64(known(row, 3)) ?? 0, aspect: known(row, 5)
-            rest: std.text.join([known(row, i) for i in [4, 6, 7, 8, 9, 10]], " ")
+            rest: std.text.join([known(row, i) for i in [4u64, 6, 7, 8, 9, 10]], " ")
         }
         if formats.is_empty() || formats[formats.len() - 1].shape.text() != shape.text() { formats.push(Part { from: py.round(tick.times(at) - origin, 9), shape }) }
     }
@@ -77,7 +77,7 @@ priv fn row(key: str, at: i64, size: str) -> Vec<str> { "$key,$at,$size,yuv420p,
 test "a rate that whole ticks cannot hold is even, a jump is not" {
     let milli = pictures.Ratio { num: 1, den: 1000 }
     let thirty = pictures.ratio("30/1")
-    let film = [row("1", 0, "64,36"), row("0", 33, "64,36"), row("0", 67, "64,36"), row("1", 100, "64,36")]
+    let film: Vec<Vec<str>> = [row("1", 0, "64,36"), row("0", 33, "64,36"), row("0", 67, "64,36"), row("1", 100, "64,36")]
     let c = measured(film, milli, thirty, 0.133, 0.0)?
     assert c.uneven.is_none() && c.formats.len() == 1 && (c.gap - 0.1).abs() < 1e-9
     assert measured(film, milli, pictures.ratio("25/1"), 0.133, 0.0)?.uneven == Option.Some((0.033, 0.034))

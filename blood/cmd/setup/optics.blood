@@ -73,10 +73,14 @@ priv fn file_group(local: str, name: str, spec: std.json.Value, checks: bool, li
         let is_there = there(to)
         if is_there && not_it(to, asset).is_none() { g.present += 1; continue }
         if checks { if is_there { g.mismatched.push(file) } else { g.missing.push(file) }; continue }
-        let done = try bring_asset(asset, to)
-        if done is .Err(e) {
+        let why: Option<str> = .None
+        bring_asset(asset, to) catch {
+            args.Halt { err, .. } => { why = .Some(err.trim().clone()) },
+            std.sys.IoError { kind, path } => { why = .Some("${kind.message()}: $path") },
+        }
+        if why.is_some() {
             g.missing.push(file)
-            g.error = .Some(match e { args.Halt { err, .. } => err.trim(), std.sys.IoError { kind, path } => "${kind.message()}: $path" })
+            g.error = why
             return g
         }
         g.downloaded += 1
@@ -84,8 +88,8 @@ priv fn file_group(local: str, name: str, spec: std.json.Value, checks: bool, li
     }
     if !checks {
         std.sys.Fs.make_dir_all(g.dir)?
-        let credit = [("license", js.json.get(spec, "license"))]
-        if js.json.str(spec, "source") is .Some(from) { credit.push(("source", .Str(from))) }
+        let credit: Vec<(str, std.json.Value)> = [("license", js.json.get(spec, "license"))]
+        if js.json.str(spec, "source") is .Some(from) { credit.push(("source", .Str(from.clone()))) }
         credit.push(("assets", js.json.get(spec, "assets")))
         files.write(js.path.join(g.dir, "ATTRIBUTION.json"), "${js.stringify(object(credit), 2) ?? "null"}\n")?
         line.line("$name: ${g.present}/${g.total} verified (${g.downloaded} downloaded)")
@@ -188,7 +192,7 @@ priv fn optics(v: vault.Vault, argv: Vec<str>) -> u8
         if !done.ok { say("next: bun run setup:optics") }
     } else if !done.ok {
         let failed: Vec<str> = []
-        for g in done.groups { if !g.ok { failed.push(g.group.clone()); std.sys.Stdio.eprintln("${g.group} failed: ${g.error ?? "incomplete"}") } }
+        for g in done.groups { if !g.ok { failed.push(g.group.clone()); std.sys.Stdio.eprintln("${g.group} failed: ${g.error.clone() ?? "incomplete"}") } }
         std.sys.Stdio.eprintln("next: bun run setup:optics --only ${std.text.join(failed, ",")}")
     }
     if done.ok { 0 } else { 1 }
@@ -205,7 +209,7 @@ test "files are checked, brought when missing and refused when they are not the 
             let before = file_group(root, "gobos", spec, true, .Nowhere)?
             assert !before.ok && before.missing == ["sub/a.png"] && before.line() == "gobos          missing  present 0/1 missing=1"
             let wrong = file_group(root, "gobos", spec, false, .Nowhere)?
-            assert !wrong.ok && (wrong.error ?? "").starts_with("sub/a.png SHA-256 mismatch (got ") && names_in("$root/gobos/sub").is_empty()
+            assert !wrong.ok && (wrong.error.clone() ?? "").starts_with("sub/a.png SHA-256 mismatch (got ") && names_in("$root/gobos/sub").is_empty()
             let right = file_group(root, "gobos", spec, false, .Nowhere)?
             assert right.ok && right.downloaded == 1 && std.sys.Fs.read_text("$root/gobos/sub/a.png")? == "abc"
             assert file_group(root, "gobos", spec, false, .Nowhere)?.downloaded == 0

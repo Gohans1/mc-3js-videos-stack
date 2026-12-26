@@ -76,18 +76,18 @@ priv fn sorted(now: str, before: str, tall: f64, crop: Option<Crop>) -> Sorted n
     let out = Sorted { differ: [], same: [], lone: [], gone: [], unfair: [], is_wide: false }
     let stills = [stem(p)[6..].clone() for p in stills_in(now, "still_")]
     if stills.is_empty() { fail stop("no renders/still_*.jpg: bun run render stills --at <s> first") }
-    for name in [stem(p)[6..].clone() for p in stills_in(before, "still_")] { if !stills.contains(name) { out.gone.push(name) } }
+    for name in [stem(p)[6..].clone() for p in stills_in(before, "still_")] { if !stills.contains(name) { out.gone.push(name.clone()) } }
     for name in stills {
         let old = "$before/still_$name.jpg"
-        if !is_file(old) { out.lone.push(name); continue }
+        if !is_file(old) { out.lone.push(name.clone()); continue }
         let (a, b) = (whole_frame(old, tall, crop)?, whole_frame("$now/still_$name.jpg", tall, crop)?)
         if a is .Some(was) && b is .Some(is_now) && was.width == is_now.width && was.height == is_now.height {
-            if was.picture.pixels == is_now.picture.pixels { out.same.push(name) } else {
-                out.differ.push(name)
+            if was.picture.pixels == is_now.picture.pixels { out.same.push(name.clone()) } else {
+                out.differ.push(name.clone())
                 out.is_wide = was.picture.w > was.picture.h
             }
         } else {
-            out.unfair.push(name)
+            out.unfair.push(name.clone())
         }
     }
     out
@@ -102,9 +102,9 @@ priv fn write_blind(folder: str, per_sheet: Option<u64>, crop: Option<Crop>, her
     let tall = film_tall(here)
     let now = "$here/renders"
     let s = sorted(now, before, tall, crop)?
-    let lists = [
-        ("same as before", s.same), ("not in $folder", s.lone), ("not rendered again", s.gone)
-        ("not two whole frames of one size (render without --crop at one --res; for a region, sheet blind --crop)", s.unfair)
+    let lists: Vec<(str, Vec<str>)> = [
+        ("same as before", s.same.clone()), ("not in $folder", s.lone.clone()), ("not rendered again", s.gone.clone())
+        ("not two whole frames of one size (render without --crop at one --res; for a region, sheet blind --crop)", s.unfair.clone())
     ]
     for (what, names) in lists { if !names.is_empty() { std.sys.Stdio.write_out("$what: ${std.text.join(names, ", ")}\n")? } }
     if s.differ.is_empty() {

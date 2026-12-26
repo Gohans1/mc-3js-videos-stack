@@ -28,7 +28,7 @@ priv struct Work {
 priv fn stop(why: str, code: u8 = 1) -> args.Halt { args.Halt { code, err: "$why\n" } }
 
 priv fn say(text: str) needs { std.sys.Stdio } fails { std.sys.IoError } { std.sys.Stdio.write_out("$text\n")? }
-priv fn warn(text: str) needs { std.sys.Stdio } { std.sys.Stdio.eprintln(text) ?? () }
+priv fn warn(text: str) needs { std.sys.Stdio } { std.sys.Stdio.eprintln(text) }
 
 priv fn there(path: str) -> bool needs { std.sys.Fs } { std.sys.Fs.exists(path) ?? false }
 

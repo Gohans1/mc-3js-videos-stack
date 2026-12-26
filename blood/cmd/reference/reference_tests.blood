@@ -216,7 +216,7 @@ test "a span without motion blur is refused beside a reference unless that is al
         film_clip(span, "color=c=#2040cc:s=320x180:r=15:d=1", 1, 880)?
         film_clip("$here/references/wide.mp4", "color=c=#cc2020:s=320x180:r=15:d=4", 4, 440)?
         record(span, .Some("2"))?
-        let words = ["sidebyside", "references/wide.mp4", span.clone(), "--audio", "ref", "--out", "$here/renders/reference/pair.mp4"]
+        let words: Vec<str> = ["sidebyside", "references/wide.mp4", span.clone(), "--audio", "ref", "--out", "$here/renders/reference/pair.mp4"]
         let refused = run(here, words)?
         assert refused.code == 2 && refused.err.contains("render clip --span 2,3 --samples 8") && !is_file("$here/renders/reference/pair.mp4")
         words.push("--allow-no-blur")

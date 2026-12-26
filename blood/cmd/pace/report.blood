@@ -88,7 +88,7 @@ priv fn quarters(shots: Vec<Stretch>, length: f64) -> str {
     let out: Vec<str> = []
     for q in 0..4 {
         let (from, to) = (q.to_f64() * length / 4.0, (q + 1).to_f64() * length / 4.0)
-        let (sum, n) = (0.0, 0.0)
+        let (sum, n): (f64, f64) = (0.0, 0.0)
         for s in shots {
             let middle = (s.a + s.b) / 2.0
             if middle >= from && middle < to { sum += s.len(); n += 1.0 }
@@ -99,7 +99,7 @@ priv fn quarters(shots: Vec<Stretch>, length: f64) -> str {
 }
 
 priv fn report(m: Measured) -> Vec<str> {
-    let edges = [0.0]
+    let edges: Vec<f64> = [0.0]
     for c in m.cuts { if c > 0.0 && c < m.length { edges.push(c) } }
     edges.push(m.length)
     let shots: Vec<Stretch> = [Stretch { a: edges[i], b: edges[i + 1] } for i in 0..edges.len() - 1]

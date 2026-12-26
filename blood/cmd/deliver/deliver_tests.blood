@@ -4,8 +4,8 @@ namespace deliver
 priv struct Said { code: u8, out: str, err: str }
 
 /// `deliver <words>` typed in the folder `here`.
-priv fn run(here: str, words: Vec<str>) -> Said needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random } fails { std.Malformed } {
-    provide { proc.Kernel, std.sys.Stdio.Capture } {
+priv fn run(here: str, words: Vec<str>) -> Said needs { proc.Kernel, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random } fails { std.Malformed } {
+    provide { std.sys.Stdio.Capture } {
         let (code, more) = try { (answer(words, here)?, "") } catch {
             args.Halt { code, out, err } => (code, "$out$err"),
             std.sys.IoError { path, .. } => (1u8, "could not use $path"),
@@ -63,7 +63,7 @@ priv fn preview_in(out: str) -> str {
 }
 
 test "a file that meets the profile passes, and each fault has its fix" {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, proc.Kernel } {
         let box = std.r#test.TempDir.with_prefix("mc-deliver-spec-")?
         defer box.close_quiet()
         let here = std.sys.Fs.resolve(box.path())?
@@ -80,7 +80,7 @@ test "a file that meets the profile passes, and each fault has its fix" {
 }
 
 test "loudness, a late sound and an older picture are told" {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, proc.Kernel } {
         let box = std.r#test.TempDir.with_prefix("mc-deliver-gate-")?
         defer box.close_quiet()
         let here = std.sys.Fs.resolve(box.path())?
@@ -100,7 +100,7 @@ test "loudness, a late sound and an older picture are told" {
 }
 
 test "a cut or damaged file is refused" {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, proc.Kernel } {
         let box = std.r#test.TempDir.with_prefix("mc-deliver-broken-")?
         defer box.close_quiet()
         let here = std.sys.Fs.resolve(box.path())?
@@ -123,7 +123,7 @@ test "a cut or damaged file is refused" {
 }
 
 test "uneven pictures, a second sound and a file without pictures are told" {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, proc.Kernel } {
         let box = std.r#test.TempDir.with_prefix("mc-deliver-tracks-")?
         defer box.close_quiet()
         let here = std.sys.Fs.resolve(box.path())?
@@ -139,7 +139,7 @@ test "uneven pictures, a second sound and a file without pictures are told" {
 }
 
 test "a mixed final has its sound reviewed with the film's cuts" {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, proc.Kernel } {
         let box = std.r#test.TempDir.with_prefix("mc-deliver-review-")?
         defer box.close_quiet()
         let here = std.sys.Fs.resolve(box.path())?
@@ -169,7 +169,7 @@ test "a mixed final has its sound reviewed with the film's cuts" {
 }
 
 test "a preview shows where the re-encode bands, unless the picture is too small to tell" {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, proc.Kernel } {
         let box = std.r#test.TempDir.with_prefix("mc-deliver-youtube-")?
         defer box.close_quiet()
         let here = std.sys.Fs.resolve(box.path())?
@@ -188,7 +188,7 @@ test "a preview shows where the re-encode bands, unless the picture is too small
 }
 
 test "a stretch is previewed from held pictures and from far behind a key picture" {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, proc.Kernel } {
         let box = std.r#test.TempDir.with_prefix("mc-deliver-gop-")?
         defer box.close_quiet()
         let here = std.sys.Fs.resolve(box.path())?
@@ -203,7 +203,7 @@ test "a stretch is previewed from held pictures and from far behind a key pictur
 }
 
 test "an upright video passes at 1440 and 2160 wide, is advised at 1080 and refused below" {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, proc.Kernel } {
         let box = std.r#test.TempDir.with_prefix("mc-deliver-upright-")?
         defer box.close_quiet()
         let here = std.sys.Fs.resolve(box.path())?
@@ -225,11 +225,11 @@ test "an upright video passes at 1440 and 2160 wide, is advised at 1080 and refu
 }
 
 test "an upright preview keeps its size and its colours" {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, proc.Kernel } {
         let box = std.r#test.TempDir.with_prefix("mc-deliver-colors-")?
         defer box.close_quiet()
         let here = std.sys.Fs.resolve(box.path())?
-        for (width, height, bitrate) in [(1440, 2560, "3Mbps"), (1080, 1920, "1.5Mbps")] {
+        for (width, height, bitrate) in [(1440u64, 2560u64, "3Mbps"), (1080, 1920, "1.5Mbps")] {
             Clip { preset: "ultrafast", ..upright("${width}x$height") }.write("$here/a.mp4")?
             let r = run(here, ["a.mp4", "--youtube", "0-0.5"])?
             assert r.code == 0 && r.err.contains("AV1 $bitrate, $width wide")

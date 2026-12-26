@@ -27,7 +27,7 @@ priv fn port_in(line: str) -> Option<u64> {
     let tail = line[at + "live.mjs ".len()..].clone()
     let digits: u64 = 0
     while digits < tail.len() && std.text.is_ascii_digit(tail.byte(digits)) { digits += 1 }
-    (try std.num.parse_u64(tail[..digits])).ok()
+    .Some(std.num.parse_u64(tail[..digits]) ?? return .None)
 }
 
 /// The asked port or one above the films' highest; refused when a film has it or the name is a package's.
@@ -60,7 +60,7 @@ priv fn free_port(root: str, films: Vec<str>, ask: Ask) -> u64 needs { std.sys.F
 priv fn copy_tree(from: str, to: str) needs { std.sys.Fs } fails { std.sys.IoError } {
     std.sys.Fs.make_dir_all(to)?
     for entry in std.sys.Fs.list(from)? {
-        if LEFT_OUT.view_of().contains(entry.name) { continue }
+        if LEFT_OUT.any({ w => w == entry.name }) { continue }
         let source = js.path.resolve(from, entry.name)
         let target = js.path.resolve(to, entry.name)
         if entry.kind is .Dir { copy_tree(source, target)? } else { let _ = std.sys.Fs.copy_file(source, target)? }

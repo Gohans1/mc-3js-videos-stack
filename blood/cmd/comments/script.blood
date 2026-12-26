@@ -20,14 +20,17 @@ priv fn in_bytes(text: str, blocks: Vec<Block>) -> Vec<Block> {
     [Block { start: at.lookup(b.start) ?? 0, stop: at.lookup(b.stop) ?? 0, ..b.clone() } for b in blocks]
 }
 
+/// A byte of a JavaScript name.
+priv fn is_name(c: u8) -> bool { (is_ident(c) && c != '-' && c < 0x80) || c == '$' }
+
 /// Whether the two sides need a space between them to stay two tokens.
 priv fn js_joins(left: str, right: str) -> bool {
     if left.is_empty() || right.is_empty() { return false }
     let (a, b) = (left.byte(left.len() - 1), right.byte(0))
-    let is_name = { c: u8 => (is_ident(c) && c != '-' && c < 0x80) || c == '$' }
+
     if is_name(a) && is_name(b) { return true }
     if is_digit(a) && b == '.' { return true }
-    a < 0x80 && b < 0x80 && PAIRS.contains("${left[left.len() - 1..]}${right[..1]}")
+    a < 0x80 && b < 0x80 && PAIRS.any({ w => w == "${left[left.len() - 1..]}${right[..1]}" })
 }
 
 /// `text` without `blocks`, whose offsets are bytes.
@@ -59,13 +62,13 @@ priv fn found(text: str, part: str, line: u64, end: u64) -> Block {
 
 test "code keeps its line breaks and its tokens" {
     let text = "export function f() {\n  return /*\n  note\n  */ 42;\n}\nconst a = x +/*c*/+ 1/*d*/.toString();\n"
-    let blocks = [found(text, "/*\n  note\n  */", 2, 4), found(text, "/*c*/", 6, 6), found(text, "/*d*/", 6, 6)]
+    let blocks: Vec<Block> = [found(text, "/*\n  note\n  */", 2, 4), found(text, "/*c*/", 6, 6), found(text, "/*d*/", 6, 6)]
     assert strip_script(text, blocks) == "export function f() {\n  return \n 42;\n}\nconst a = x + + 1 .toString();\n"
 }
 
 test "a comment alone takes its line along" {
     let text = "a;\r\n  /* x */\r\nb; /* y */\r\n/* z */"
-    let blocks = [found(text, "/* x */", 2, 2), found(text, "/* y */", 3, 3), found(text, "/* z */", 4, 4)]
+    let blocks: Vec<Block> = [found(text, "/* x */", 2, 2), found(text, "/* y */", 3, 3), found(text, "/* z */", 4, 4)]
     assert strip_script(text, blocks) == "a;\r\nb;"
 }
 

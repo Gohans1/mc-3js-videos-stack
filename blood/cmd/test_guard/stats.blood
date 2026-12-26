@@ -45,6 +45,8 @@ priv fn report(all: Vec<Tests>) -> (Sum, Vec<(str, Sum)>) {
     (total, areas)
 }
 
+priv fn right(n: u64, width: u64) -> str { js.text.pad_start("$n", width) }
+
 priv fn stats(all: Vec<Tests>, is_json: bool) needs { std.sys.Stdio } fails { std.json.Bad, std.sys.IoError } {
     let (total, areas) = report(all)
     if is_json {
@@ -66,7 +68,7 @@ priv fn stats(all: Vec<Tests>, is_json: bool) needs { std.sys.Stdio } fails { st
         say(js.stringify(doc.finish(), 2)?)?
         return
     }
-    let right = { (n: u64, width: u64) -> str => js.text.pad_start("$n", width) }
+
     for (name, s) in areas {
         say("${js.text.pad_end(name, 24)} files:${right(s.files, 4)} loc:${right(s.loc, 7)} tests:${right(s.tests, 5)} >500L:${right(s.bloated, 3)} viol:${right(s.violations(), 4)} (${s.parts()})")?
     }
@@ -74,8 +76,8 @@ priv fn stats(all: Vec<Tests>, is_json: bool) needs { std.sys.Stdio } fails { st
 }
 
 test "files are added up by package, the largest first" {
-    let of = { (file: str, loc: u64, grep: u64) -> Tests => Tests { file, loc, tests: 2, counts: [grep, 0, 0, 0, 0, 1] } }
-    let all = [of("scripts/a.test.ts", 10, 1), of("packages/x/a.test.ts", 600, 0), of("packages/x/b.test.ts", 501, 2)]
+    let of: fn(str, u64, u64) -> Tests = { (file: str, loc: u64, grep: u64) -> Tests => Tests { file: file.clone(), loc, tests: 2, counts: [grep, 0, 0, 0, 0, 1] } }
+    let all: Vec<Tests> = [of("scripts/a.test.ts", 10, 1), of("packages/x/a.test.ts", 600, 0), of("packages/x/b.test.ts", 501, 2)]
     let (total, areas) = report(all)
     assert total.files == 3 && total.bloated == 2 && total.violations() == 6 && total.parts() == "grep:3 wait:0 taut:0 skip:0 mock:0 loop:3"
     assert [a.0.clone() for a in areas] == ["packages/x", "scripts"] && [t.loc for t in longest(all)] == [600, 501]

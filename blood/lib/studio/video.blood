@@ -31,7 +31,7 @@ pub fn record_file(video: str) -> str { "$video.review.json" }
 pub fn record(video: str) -> Option<std.json.Value> needs { std.sys.Fs } {
     if !(std.sys.Fs.exists(record_file(video)) ?? false) { return .None }
     let empty = std.json.object().finish()
-    let doc = (try std.json.Value.parse(files.read(record_file(video))?)?).ok() ?? return .Some(empty)
+    let doc = std.json.Value.parse(files.read(record_file(video)) ?? "") ?? return .Some(empty)
     let now = (try version(video)).ok() ?? return .Some(empty)
     let is_same = js.json.number(doc, "size") == Option.Some(now.size.to_f64()) && js.json.number(doc, "mtimeMs") == Option.Some(now.mtime_ms.to_f64())
     .Some(if is_same { doc } else { empty })
@@ -56,7 +56,8 @@ priv fn is_plain(text: str) -> bool {
 /// `span_10-12.5.mp4`, `span_10-12.5_2.mp4`
 priv fn span_of(name: str) -> Option<Kind> {
     if !name.starts_with("span_") || !name.ends_with(".mp4") { return .None }
-    let parts = name["span_".len()..name.len() - ".mp4".len()].split("_")
+    let middle = name["span_".len()..name.len() - ".mp4".len()].clone()
+    let parts = middle.split("_")
     if parts.len() > 2 || (parts.len() == 2 && (!is_plain(parts[1]) || parts[1].contains("."))) { return .None }
     let ends = parts[0].split("-")
     if ends.len() != 2 || !is_plain(ends[0]) || !is_plain(ends[1]) { return .None }
@@ -78,7 +79,7 @@ pub fn piece(project: str, video: str) -> Option<Piece> needs { std.sys.Fs } {
     let name = js.path.name(file)
     let folder = place[..place.len() - name.len()].clone()
     let kind = match folder {
-        "renders/" => if ["draft.mp4", "final.mp4", "draft_video.mp4", "final_video.mp4"].contains(name) { Kind.Whole } else { span_of(name) ?? return .None },
+        "renders/" => if ["draft.mp4", "final.mp4", "draft_video.mp4", "final_video.mp4"].any({ w => w == name }) { Kind.Whole } else { span_of(name) ?? return .None },
         "renders/final_spans/" => span_of(name) ?? return .None,
         "renders/chunks/" | "renders/final_chunks/" => chunk_of(name) ?? return .None,
         _ => return .None,
@@ -96,7 +97,7 @@ test "a file is a piece of the film by its name and place" {
         let box = std.r#test.TempDir.with_prefix("mc-studio-")?
         defer box.close_quiet()
         let film = std.sys.Fs.resolve(box.path())?
-        let put = ["renders/draft.mp4", "renders/span_10-12.5_2.mp4", "renders/final_chunks/c02.mp4", "renders/draft_v2.mp4", "renders/span_1-.mp4"]
+        let put: Vec<str> = ["renders/draft.mp4", "renders/span_10-12.5_2.mp4", "renders/final_chunks/c02.mp4", "renders/draft_v2.mp4", "renders/span_1-.mp4"]
         for p in put {
             std.sys.Fs.make_dir_all(js.path.parent("$film/$p"))?
             std.sys.write_text("$film/$p", "x")?

@@ -43,7 +43,7 @@ test "films made from the template before the move get the new lines and nothing
 
 test "a folder that is not there is said" {
     provide { std.sys.Host } {
-        let r = try answer("C:\\", ["no-such-films-folder"])
-        if r is .Err(args.Halt { code, err, .. }) { assert code == 1 && err.contains("no-such-films-folder") } else { assert false }
+        let (code, said) = answer("C:\\", ["no-such-films-folder"]) catch { args.Halt { code, err, .. } => (code, err), _ => (0, "another failure") }
+        assert code == 1 && said.contains("no-such-films-folder")
     }
 }

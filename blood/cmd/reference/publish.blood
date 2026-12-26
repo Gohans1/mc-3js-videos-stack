@@ -27,7 +27,7 @@ priv fn mp4_out(typed: Option<str>, fallback: str, inputs: Vec<str>, conflict: s
 
 /// Puts the record in place before the video, and the old record back when the video cannot follow.
 priv fn put(from: str, to: str, record: Option<std.json.Value>) needs { std.sys.Clock, std.sys.Fs } fails { args.Halt, std.sys.IoError } {
-    let doc = record ?? { files.rename(from, to)?; return }
+    let doc = record.clone() ?? { files.rename(from, to)?; return }
     let (fresh, target) = (studio.record_file(from), studio.record_file(to))
     let old = "$fresh.previous"
     defer files.remove_quiet(fresh)
@@ -90,7 +90,8 @@ test "a video and its record go in place together or not at all" {
         std.sys.Fs.remove(studio.record_file(to))?
         std.sys.Fs.make_dir_all(studio.record_file(to))?
         std.sys.write_text(from, "two")?
-        assert (try put(from, to, .Some(record))) is .Err(_)
+        let again: Option<()> = try put(from, to, .Some(record))
+        assert again is .None
         assert files.read(to)? == "one" && !is_file("${studio.record_file(from)}.previous") && !is_file(studio.record_file(from))
     }
 }

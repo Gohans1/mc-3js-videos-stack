@@ -73,28 +73,36 @@ priv fn tracks(collection: std.json.Value) -> Vec<str> {
     out
 }
 
+/// `code` as it is offered, or as the video's original track.
+priv fn offered(all: Vec<str>, code: str) -> Option<str> {
+    let original = "$code-orig"
+    if all.contains(code) { .Some(code.clone()) } else if all.contains(original) { .Some(original) } else { .None }
+}
+
 /// The one caption track that is meant: the language asked for, else the video's own, else the only one there is.
 priv fn caption_track(info: std.json.Value, language: Option<str>) -> Captions {
     let manual = tracks(js.json.get(info, "subtitles"))
     let all = manual.clone()
-    for code in tracks(js.json.get(info, "automatic_captions")) { if !all.contains(code) { all.push(code) } }
+    for code in tracks(js.json.get(info, "automatic_captions")) { if !all.contains(code) { all.push(code.clone()) } }
     all.sort()
     let found: Option<str> = .None
-    if language is .Some(asked) { found = [asked.clone(), "$asked-orig"].find({ c => all.contains(c) }) } else {
-        if js.json.str(info, "language") is .Some(own) { if !own.is_empty() { found = [own.clone(), "$own-orig"].find({ c => all.contains(c) }) } }
+    if language is .Some(asked) { found = offered(all, asked) } else {
+        if js.json.str(info, "language") is .Some(own) { if !own.is_empty() { found = offered(all, own) } }
         let originals = [c.clone() for c in all if c.ends_with("-orig")]
         if found is .None && originals.len() == 1 { found = .Some(originals[0].clone()) }
         if found is .None && all.len() == 1 { found = .Some(all[0].clone()) }
     }
     let code = found ?? return Captions { reason: .Some("no unambiguous matching caption track; choose --language"), available: .Some(all) }
-    Captions { status: "pending", provenance: if manual.contains(code) { "manual" } else { "automatic" }, code: .Some(code), source_language: js.json.get(info, "language"), available: .Some(all) }
+    let provenance = if manual.contains(code) { "manual" } else { "automatic" }
+    Captions { status: "pending", provenance, code: .Some(code), source_language: js.json.get(info, "language"), available: .Some(all) }
 }
 
 /// Runs yt-dlp for one video and answers what it printed.
 priv fn yt_dlp(words: Vec<str>, limit: pictures.Limit) -> str needs { std.sys.Clock, std.sys.Process } fails { pictures.Trouble } {
     let all: Vec<str> = ["--ignore-config", "--no-playlist", "--playlist-items", "1", "--socket-timeout", "20", "--retries", "1", "--fragment-retries", "1", "--no-progress"]
     all.append_cloned(words)
-    let done = ffmpeg.run("yt-dlp", all, limit.seconds(120, "yt-dlp")?) catch { f => {
+    let most = limit.seconds(120, "yt-dlp")?
+    let done = ffmpeg.run("yt-dlp", all, most) catch { f => {
         if f.how is .Exit(_) { fail pictures.Trouble { why: if f.said.is_empty() { "yt-dlp failed" } else { f.said[f.said.floor_char_boundary(f.said.len() - std.num.min(f.said.len(), 4000))..].clone() } } }
         fail pictures.Trouble { why: f.text(), late: f.how is .Late(_) }
     } }
@@ -147,17 +155,18 @@ priv fn remote_source(url: str, out: str, a: Access, text_only: bool, has_transc
                     r.captions.status = "available"
                 } catch {
                     pictures.Trouble { why, .. } => { r.captions.status = "failed"; r.captions.reason = .Some(why.clone()); r.errors.push("captions: $why") },
+                    _ => ?,
                 }
             }
             r.save(out)?
         }
-    } catch { pictures.Trouble { why, .. } => { r.errors.push("source metadata: $why"); r.save(out)? } }
+    } catch { pictures.Trouble { why, .. } => { r.errors.push("source metadata: $why"); r.save(out)? }, _ => ? }
     if text_only { return r }
     try {
         let ask = a.words()
         ask.append_move(["--no-simulate", "--print", "after_move:filepath", "-f", "bv*[height<=720]+ba/b[height<=720]/b", "--merge-output-format", "mp4", "-o", "$out\\source.%(ext)s", "--", url.clone()])
         let paths = [js.path.resolve(out, line.trim()) for line in yt_dlp(ask, limit)?.lines() if !line.trim().is_empty()]
-        if paths.len() != 1 || js.path.parent(paths[0]) != out || !is_file(paths[0]) || [".part", ".ytdl"].contains(ending(paths[0])) {
+        if paths.len() != 1 || js.path.parent(paths[0]) != out || !is_file(paths[0]) || [".part", ".ytdl"].any({ w => w == ending(paths[0]) }) {
             fail pictures.Trouble { why: "download did not report one completed media file inside this run" }
         }
         r.path = .Some(paths[0].clone())

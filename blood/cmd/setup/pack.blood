@@ -56,7 +56,7 @@ priv fn pack(v: vault.Vault, argv: Vec<str>) -> u8 needs { std.sys.Clock, std.sy
     let asked = given.values("--part")
     if asked.len() > 1 { fail stop("--part may only be given once (--help for everything)", 2) }
     let part = asked.get_cloned(0) ?? "split"
-    if !["split", "core", "heavy", "all", "real"].contains(part) { fail stop("unknown --part ${std.json.encode(part)}: expected split, core, heavy, all, or real (--help for everything)", 2) }
+    if !["split", "core", "heavy", "all", "real"].any({ w => w == part }) { fail stop("unknown --part ${std.json.encode(part)}: expected split, core, heavy, all, or real (--help for everything)", 2) }
     let target = target_of(v, given.words.get_cloned(0), part)?
     let line: archives.Say = if given.has("--json") { .Err } else { .Out }
     let date = js.iso(std.sys.Clock.wall())[..10].clone()
@@ -64,7 +64,7 @@ priv fn pack(v: vault.Vault, argv: Vec<str>) -> u8 needs { std.sys.Clock, std.sy
     let made: Vec<(str, str, archives.Packed)> = []
     let names: Vec<str> = if part == "split" { ["core", "heavy"] } else { [part.clone()] }
     for name in names {
-        let out = target.file ?? js.path.join(target.folder, "mc-films-vault-$name-$date.zip")
+        let out = target.file.clone() ?? js.path.join(target.folder, "mc-films-vault-$name-$date.zip")
         let done = try {
             match name {
                 "real" => archives.pack_real(v.local, v.external, out, line)?,
@@ -85,7 +85,7 @@ priv fn pack(v: vault.Vault, argv: Vec<str>) -> u8 needs { std.sys.Clock, std.sy
     if made.is_empty() { fail archives.Bad { why: "No matching vault assets found in ${v.local}." } }
     let next = if part == "real" { "bun run setup --real-zip ${shown(made[0].1)}" } else { "bun run setup ${std.text.join(["--vault-zip ${shown(m.1)}" for m in made], " ")}" }
     if given.has("--json") {
-        let all = [object([("part", .Str(m.0.clone())), ("out", .Str(m.1.clone())), ("files", whole(m.2.files)), ("bytes", whole(m.2.bytes)), ("parts", texts(m.2.parts))]) for m in made]
+        let all: Vec<std.json.Value> = [object([("part", .Str(m.0.clone())), ("out", .Str(m.1.clone())), ("files", whole(m.2.files)), ("bytes", whole(m.2.bytes)), ("parts", texts(m.2.parts))]) for m in made]
         say(js.stringify(object([("archives", list(all)), ("next", .Str(next))]), 0) ?? "null")
     } else { say("next: $next") }
     0

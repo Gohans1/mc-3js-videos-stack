@@ -23,7 +23,7 @@ priv struct Shell { is_there: bool, exe: str, folder: str, version: Option<str> 
 /// The shell installed in the vault at `local`; `asks` lets it be started to learn a version nobody wrote down.
 priv fn shell_in(local: str, asks: bool) -> Shell needs { std.sys.Fs, std.sys.Process } {
     let folder = js.path.join(local, "tools/chrome-headless-shell")
-    let s = Shell { is_there: false, exe: js.path.join(folder, SHELL), folder }
+    let s = Shell { is_there: false, exe: js.path.join(folder, SHELL), folder: folder.clone() }
     s.is_there = is_file(s.exe)
     if !s.is_there { return s }
     let stamp = (std.sys.Fs.read_text(js.path.join(folder, ".version")) ?? "").trim()
@@ -62,7 +62,7 @@ priv fn swap(stage: str, folder: str, old: str) needs { std.sys.Clock, std.sys.F
     let moved = try files.rename(stage, folder)
     if moved is .Err(e) {
         if had && !there(folder) { files.rename(old, folder)? }
-        fail e
+        fail std.sys.io(e.kind, e.path)
     }
     if had { std.sys.Fs.remove_tree(old) ?? () }
 }
@@ -103,23 +103,27 @@ priv fn chrome(v: vault.Vault, argv: Vec<str>) -> u8
         if now.is_there && !given.has("--force") {
             line.line("chrome-headless-shell already installed${if now.version is .Some(x) { " ($x)" } else { "" }}: ${now.exe}")
         } else {
-            let done = try install_shell(v.local, line)
-            match done {
-                .Ok(version) => { (is_ok, is_new) = (true, true); now.is_there = true; now.version = .Some(version) },
-                .Err(e) => {
-                    is_ok = false
-                    error = .Some(match e { args.Halt { err, .. } => err.trim(), std.sys.IoError { kind, path } => "${kind.message()}: $path" })
-                    now = shell_in(v.local, false)
-                },
+            try {
+                now.version = .Some(install_shell(v.local, line)?)
+                now.is_there = true
+                is_ok = true
+                is_new = true
+            } catch {
+                args.Halt { err, .. } => { error = .Some(err.trim().clone()) },
+                std.sys.IoError { kind, path } => { error = .Some("${kind.message()}: $path") },
+            }
+            if error.is_some() {
+                is_ok = false
+                now = shell_in(v.local, false)
             }
         }
     }
     if as_json {
-        let doc = [
+        let doc: Vec<(str, std.json.Value)> = [
             ("installed", std.json.Value.Bool(now.is_there)), ("binaryPath", .Str(now.exe.clone())), ("installDir", .Str(now.folder.clone())), ("version", or_null(now.version))
             ("platformTag", .Str("win64")), ("ok", .Bool(is_ok)), ("checkOnly", .Bool(checks)), ("downloaded", .Bool(is_new))
         ]
-        if error is .Some(why) { doc.push(("error", .Str(why))) }
+        if error is .Some(why) { doc.push(("error", .Str(why.clone()))) }
         say(js.stringify(object(doc), 2) ?? "null")
     } else if checks {
         say(if now.is_there { "chrome-headless-shell ok${if now.version is .Some(x) { " ($x)" } else { "" }}: ${now.exe}" } else { "chrome-headless-shell missing: ${now.exe}\nnext: bun run setup:chrome" })

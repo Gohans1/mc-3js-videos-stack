@@ -67,11 +67,11 @@ priv fn fill(v: vault.Vault, argv: Vec<str>) -> u8 needs { std.sys.Clock, std.sy
     let tools = missing_tools(v)
     if !tools.stop.is_empty() { fail stop("Install these first, then run bun run setup:vault again:\n  ${std.text.join(tools.stop, "\n  ")}") }
     let waiting = ["install $t" for t in tools.later]
-    for o in given.options { if no_archive(o.value ?? "", "vault archive")? is .Some(why) { fail stop(why) } }
+    for o in given.options { if no_archive(o.value.clone() ?? "", "vault archive")? is .Some(why) { fail stop(why) } }
 
     let restored: Vec<str> = []
     for o in given.options {
-        let (zip, is_mine) = archive(v, o.value ?? "", o.flag, "mc-films-archive")?
+        let (zip, is_mine) = archive(v, o.value.clone() ?? "", o.flag, "mc-films-archive")?
         defer { if is_mine { files.remove_quiet(zip) } }
         let done = if o.flag == "--sound-zip" { archives.restore_sound(zip, v.local, .Out)? } else { archives.restore_vault(zip, v.local, .Out)? }
         for p in done.parts { if !restored.contains(p) { restored.push(p.clone()) } }

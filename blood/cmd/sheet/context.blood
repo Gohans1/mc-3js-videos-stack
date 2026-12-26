@@ -46,13 +46,15 @@ priv fn context_of(here: str, r: studio.Render, clock: Clock) -> Context needs {
     } }
     let muted = js.json.get(doc, "voiceMuted")
     let lines = js.json.get(doc, "lines")
-    (out.status, out.reason) = if known(js.json.get(doc, "voiceOff")) { ("off", "narration is disabled in the current timeline") } else if known(muted) {
+    let (status, reason): (str, str) = if known(js.json.get(doc, "voiceOff")) { ("off", "narration is disabled in the current timeline") } else if known(muted) {
         ("muted", "narration track ${if muted is .Str(name) { name.clone() } else { std.json.encode(muted) }} is muted")
     } else if known(js.json.get(doc, "unlaid")) || known(js.json.get(doc, "unplaced")) {
         ("planning", "takes are not assembled; bun run voice:assemble then voice:cues")
     } else if known(js.json.get(doc, "audioFault")) { ("unavailable", js.json.str(doc, "audioFault") ?? "") } else if !known(lines) {
         ("unavailable", "no narration timing available; bun run voice:cues explains it")
     } else { ("ready", "narration positions from bun run voice:cues --json") }
+    out.status = status
+    out.reason = reason
     if out.status == "ready" && lines is .List { items } {
         for i in 0..items.len() {
             let one = items.get(i)
@@ -73,7 +75,7 @@ pub fn Context.line_at(c: Context, second: f64) -> Option<Line> {
 /// How long the film plays, 0 when nobody knows. Asks `scripts/at.ts`.
 priv fn film_length(here: str) -> f64 needs { std.sys.Fs, std.sys.Process } {
     if !is_file("$here/src/scene.ts") { return 0.0 }
-    let root = (try repo.root()?).ok() ?? return 0.0
+    let root = repo.root() ?? return 0.0
     let cmd = std.sys.command("bun")
     cmd.args = ["-e", "import { whatsAt } from ${std.json.encode(js.path.posix(js.path.resolve(root, "scripts/at.ts")))}; console.log(whatsAt(process.cwd(), 0).length)"]
     cmd.cwd = here.clone()

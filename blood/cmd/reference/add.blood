@@ -38,7 +38,8 @@ priv fn add(argv: Vec<str>, here: str)
     let folder = js.path.join(project, "references")
     let picture = js.path.join(folder, "$name.mp4")
     let kept = js.path.join(folder, "$name-source${kept_ending(video)}")
-    let taken = [file.clone() for file in (if is_ready { [picture.clone()] } else { [picture.clone(), kept.clone()] }) if std.sys.Fs.exists(file) ?? false]
+    let made: Vec<str> = if is_ready { [picture.clone()] } else { [picture.clone(), kept.clone()] }
+    let taken: Vec<str> = [file.clone() for file in made if std.sys.Fs.exists(file) ?? false]
     if !taken.is_empty() { fail usage("${std.text.join(taken, ", ")} already exists: pick another --name; nothing was copied") }
     std.sys.Fs.make_dir_all(folder)?
     let from = js.path.name(video)

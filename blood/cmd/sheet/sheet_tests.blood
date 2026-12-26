@@ -155,7 +155,7 @@ test "pairs lose the difference panel, and a still stands beside the reference's
         defer box.close_quiet()
         let here = std.sys.Fs.resolve(box.path())?
         let three = canvas.blank(294, 196, canvas.Color { r: 24, g: 24, b: 28 })
-        for (x, color) in [(0, canvas.Color { r: 220, g: 40, b: 40 }), (102, canvas.Color { r: 40, g: 40, b: 220 }), (204, canvas.Color { r: 40, g: 220, b: 40 })] {
+        for (x, color) in [(0u64, canvas.Color { r: 220, g: 40, b: 40 }), (102, canvas.Color { r: 40, g: 40, b: 220 }), (204, canvas.Color { r: 40, g: 220, b: 40 })] {
             canvas.fill(mut three, canvas.Box { x0: x, y0: 36, x1: x + 90, y1: 196 }, color)
         }
         for name in ["vs_still_1s.jpg", "vs_still_2s.jpg"] { canvas.save(three, "$here/renders/$name")? }
@@ -290,7 +290,7 @@ test "a blind sheet shuffles the sides and its key says which is new" {
         defer box.close_quiet()
         let here = std.sys.Fs.resolve(box.path())?
         put("$here/package.json", "{\"live-studio\":{\"ratio\":\"9:16\"}}")?
-        let pairs = [("1s", GREEN, RED), ("2s", BLUE, GREEN), ("3s", RED, BLUE), ("4s", GREEN, BLUE)]
+        let pairs: Vec<(str, canvas.Color, canvas.Color)> = [("1s", GREEN, RED), ("2s", BLUE, GREEN), ("3s", RED, BLUE), ("4s", GREEN, BLUE)]
         for (name, fresh, old) in pairs {
             still("$here/renders/still_$name.jpg", fresh, 160, 0)?
             still("$here/before/still_$name.jpg", old, 160, 0)?
@@ -326,7 +326,7 @@ test "a blind sheet neither shows nor compares the strip of a draft" {
         still("$here/before/still_2s.jpg", BLUE, 168, 0)?
         let r = run(here, ["blind", "before"])?
         assert r.code == 0 && r.out.contains("same as before: 2s") && names_in_key(r.out) == ["1s"]
-        for x in [0.25, 0.75] {
+        for x in [0.25f64, 0.75] {
             let c = seen("$here/renders/sheet_blind.jpg", x, 0.95)?
             assert is_near(c, GREEN) || is_near(c, RED)
         }

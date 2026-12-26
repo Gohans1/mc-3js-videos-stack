@@ -83,10 +83,10 @@ test "the studies are cloned at their commit, or not kept at all" {
         let source = js.path.join(root, "source")
         std.sys.Fs.make_dir_all("$source/water/lib")?
         std.sys.write_text("$source/water/lib/01_wave.glsl", "#version 300 es\nvoid main(){}\n")?
-        let author = ["-c", "user.name=test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false"]
+        let author: Vec<str> = ["-c", "user.name=test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false"]
         assert git(["init", "-q"], source).0 && git(["add", "."], source).0
         let commit = author.clone()
-        commit.append_move(["commit", "-q", "-m", "one"])
+        commit.append_cloned(["commit", "-q", "-m", "one"])
         assert git(commit, source).0
         let head = git(["rev-parse", "HEAD"], source).1
         let address = "file:///${js.path.posix(source)}"
@@ -94,7 +94,7 @@ test "the studies are cloned at their commit, or not kept at all" {
         let before = study_group(local, study_spec(address, head), true, .Nowhere)?
         assert !before.ok && before.missing == ["glsl-studies"]
         let wrong = study_group(local, study_spec(address, "0".repeat(40)), false, .Nowhere)?
-        assert !wrong.ok && (wrong.error ?? "").contains("git fetch pinned commit") && !there("$local/glsl-studies")
+        assert !wrong.ok && (wrong.error.clone() ?? "").contains("git fetch pinned commit") && !there("$local/glsl-studies")
         let right = study_group(local, study_spec(address, head), false, .Nowhere)?
         assert right.ok && right.downloaded == 1 && right.index_count == Option.Some(1)
         let after = study_group(local, study_spec(address, head), true, .Nowhere)?

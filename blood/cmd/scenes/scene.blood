@@ -89,12 +89,12 @@ test "frames are counted from zero and a start without a frame is dropped" {
 }
 
 test "bounds move onto pictures, and the last one onto the end" {
-    let times = [0.0, 0.033333, 0.066667, 0.1]
-    let all = [Scene { number: 1, start_frame: 0, end_frame: 2, start: 0.0, end: 0.067 }, Scene { number: 2, start_frame: 2, end_frame: 4, start: 0.067, end: 0.1 }]
+    let times: Vec<f64> = [0.0, 0.033333, 0.066667, 0.1]
+    let all: Vec<Scene> = [Scene { number: 1, start_frame: 0, end_frame: 2, start: 0.0, end: 0.067 }, Scene { number: 2, start_frame: 2, end_frame: 4, start: 0.067, end: 0.1 }]
     align(mut all, times, 0.0, 0.133333)
     assert all[0].end == 0.066667 && all[0].end_frame == 2 && all[0].end_matched
     assert all[1].start_frame == 2 && all[1].end == 0.133333 && all[1].end_frame == 4
-    let lost = [Scene { number: 1, start_frame: 0, end_frame: 2, start: 0.0, end: 0.05 }, Scene { number: 2, start_frame: 2, end_frame: 4, start: 0.05, end: 0.1 }]
+    let lost: Vec<Scene> = [Scene { number: 1, start_frame: 0, end_frame: 2, start: 0.0, end: 0.05 }, Scene { number: 2, start_frame: 2, end_frame: 4, start: 0.05, end: 0.1 }]
     align(mut lost, times, 0.0, 0.133333)
     assert !lost[0].end_matched && lost[0].end == 0.05 && !lost[1].start_matched
 }

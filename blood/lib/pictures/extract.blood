@@ -31,7 +31,7 @@ pub fn compact_filter(box: Size, pad: bool) -> str {
 
 /// Writes the picture at `seek` to `to` and answers the second of the picture that was decoded.
 priv fn one(video: str, to: str, seek: f64, how: How, from: From) -> f64 needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { Trouble } {
-    let filters = if how.compact { "${compact_filter(how.canvas ?? Size { width: 320, height: 320 }, how.canvas.is_some())}," } else { "" }
+    let filters = if how.compact { "${compact_filter(how.canvas.clone() ?? Size { width: 320, height: 320 }, how.canvas.is_some())}," } else { "" }
     if how.aspect is .Some(shape) { filters = "setsar=${shape.text()}:max=1000000,$filters" }
     let start: Vec<str> = []
     let most: u64 = 60
@@ -49,10 +49,11 @@ priv fn one(video: str, to: str, seek: f64, how: How, from: From) -> f64 needs {
             filters = "select=between(t\\,${py.fixed(at - 0.000005, 9)}\\,${py.fixed(at + 0.000005, 9)}),$filters"
         }
     }
-    let words = ["-nostdin", "-xerror", "-v", "info", "-y"]
+    let words: Vec<str> = ["-nostdin", "-xerror", "-v", "info", "-y"]
     words.append_move(start)
     words.append_move(["-copyts", "-i", video.clone(), "-map", "0:V:0", "-frames:v", "1", "-q:v", "2", "-vf", "${filters}showinfo=checksum=0", "-noautoscale", "-fps_mode", "passthrough", "-update", "1", to.clone()])
-    let done = ffmpeg.run("ffmpeg", words, how.limit.seconds(most, "FFmpeg frame extraction")?) catch { f => fail trouble(f) }
+    let seconds = how.limit.seconds(most, "FFmpeg frame extraction")?
+    let done = ffmpeg.run("ffmpeg", words, seconds) catch { f => fail trouble(f) }
     if !(std.sys.Fs.exists(to) ?? false) { fail Trouble { why: "no picture at ${py.general(seek)} source seconds" } }
     let base: Option<Ratio> = .None
     let first: Option<Stamp> = .None
@@ -104,7 +105,7 @@ test "each picture of a clip is found, whatever its keyframes" {
         let all = shown(clip, b.origin)?
         assert all.times.len() == 80
         let shapes = aspects(clip, b.origin, 7.0)?
-        for second in [0.0, 1.23, 7.04] {
+        for second in [0.0f64, 1.23, 7.04] {
             let i = index_at(all.times, second)?
             let to = "${box.path()}/a.jpg"
             assert (extract(clip, to, all.times[i], How { origin: b.origin, aspect: shapes.at(all.times[i]) })? - all.times[i]).abs() < 1e-6

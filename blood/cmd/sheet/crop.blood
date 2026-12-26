@@ -11,9 +11,9 @@ pub enum Crop {
 /// Digits with at most one point, which may come first.
 priv fn plain(text: str) -> Option<f64> {
     let parts = text.split(".")
-    if parts.len() == 1 { return if is_digits(text) { std.num.parse_f64(text).ok() } else { .None } }
+    if parts.len() == 1 { return if is_digits(text) { .Some(std.num.parse_f64(text) ?? return .None) } else { .None } }
     if parts.len() > 2 || !is_digits(parts[1]) || !(parts[0].is_empty() || is_digits(parts[0])) { return .None }
-    std.num.parse_f64("0$text").ok()
+    .Some(std.num.parse_f64("0$text") ?? return .None)
 }
 
 priv fn crop_of(typed: str) -> Crop fails { args.Halt } {

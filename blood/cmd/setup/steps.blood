@@ -47,7 +47,7 @@ priv fn object(members: Vec<(str, std.json.Value)>) -> std.json.Value {
 priv fn list(all: Vec<std.json.Value>) -> std.json.Value { std.json.Value.parse("[${std.text.join([std.json.encode(v) for v in all], ",")}]") ?? std.json.Value.Null }
 priv fn texts(all: Vec<str>) -> std.json.Value { list([std.json.Value.Str(t.clone()) for t in all]) }
 priv fn whole(n: u64) -> std.json.Value { std.json.Value.from_u64(n) }
-priv fn or_null(text: Option<str>) -> std.json.Value { if text is .Some(t) { .Str(t) } else { .Null } }
+priv fn or_null(text: Option<str>) -> std.json.Value { if text is .Some(t) { .Str(t.clone()) } else { .Null } }
 
 /// The document in `path`, or null when there is none.
 priv fn read_json(path: str) -> std.json.Value needs { std.sys.Fs } {

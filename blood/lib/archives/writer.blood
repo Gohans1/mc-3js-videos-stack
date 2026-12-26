@@ -27,7 +27,7 @@ priv fn Writer.put_at(w: Writer, at: u64, bytes: [u8]) needs { std.sys.Fs } fail
     let done: u64 = 0
     while done < bytes.len() {
         let wrote = std.sys.Fs.write_at(w.fd, at + done, bytes[done..bytes.len()])?
-        if wrote == 0 { fail std.sys.io(.Other, w.path) }
+        if wrote == 0 { fail std.sys.io(.Other { code: 0 }, w.path) }
         done += wrote
     }
 }
@@ -40,7 +40,7 @@ priv fn Writer.put(mut w: Writer, bytes: [u8]) needs { std.sys.Fs } fails { std.
 /// A moment as zip keeps it, to two seconds; before 1980 it is the first day it can name.
 priv fn dos_time(t: std.time.Timestamp) -> u64 {
     let text = js.iso(t)
-    let part = [std.num.parse_u64(text[from..to]) ?? 0 for (from, to) in [(0, 4), (5, 7), (8, 10), (11, 13), (14, 16), (17, 19)]]
+    let part: Vec<u64> = [std.num.parse_u64(text[from..to]) ?? 0 for (from, to) in [(0u64, 4u64), (5, 7), (8, 10), (11, 13), (14, 16), (17, 19)]]
     if text.len() != 24 || part[0] < 1980 || part[0] > 2107 { return (1 << 21) | (1 << 16) }
     ((part[0] - 1980) << 25) | (part[1] << 21) | (part[2] << 16) | (part[3] << 11) | (part[4] << 5) | (part[5] / 2)
 }
@@ -82,7 +82,8 @@ pub fn Writer.add(mut w: Writer, path: str, name: str, is_packed: bool) -> u64 n
         w.put(head(e))?
         let fd = std.sys.Fs.open(path, .Read)?
         defer std.sys.Fs.close_quiet(move fd)
-        let (crc, done) = (std.hash.crc32([]), 0)
+        let crc = std.hash.crc32([])
+        let done: u64 = 0
         while done < stat.len {
             let piece = std.bytes.Bytes.with_capacity(PIECE)
             let got = std.sys.Fs.read_at(fd, done, std.num.min(PIECE, stat.len - done), mut piece)?

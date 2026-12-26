@@ -7,7 +7,7 @@ priv fn two_colors(file: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process
 }
 
 /// The index the command wrote; its place is the line `index: ..`.
-priv fn index_of(r: Said) -> std.json.Value needs { std.sys.Fs } fails { std.json.Bad, std.sys.IoError } {
+priv fn index_of(r: Said) -> std.json.Value needs { std.sys.Fs } fails { std.Malformed, std.json.Bad, std.sys.IoError } {
     assert r.code == 0
     let path = ""
     for line in r.out.lines() { if line.starts_with("index: ") { path = line[7..].trim().clone() } }
@@ -32,7 +32,7 @@ test "seconds and stretches give their pictures, and broken ones nothing" {
         let video = "renders/draft_video.mp4"
         two_colors("$here/$video")?
         let wrong: Vec<Vec<str>> = [["frames", "1-0/4"], ["frames", "0-2/41"], ["overview", "1"], ["frames", "0:75"]]
-        for words in wrong { let all = [video.clone()]; all.append_cloned(words); assert run(here, all)?.code == 2 }
+        for words in wrong { let all: Vec<str> = [video.clone()]; all.append_cloned(words); assert run(here, all)?.code == 2 }
         assert [e.name.clone() for e in std.sys.Fs.list("$here/renders")?] == ["draft_video.mp4"]
         let index = index_of(run(here, [video, "frames", "0.5,1-2/2"])?)?
         assert numbers(index, "requestedTime") == [0.5, 1.25, 1.75]
@@ -72,10 +72,10 @@ test "pictures keep their own shape where size, pixels or rotation change" {
         let box = std.r#test.TempDir.with_prefix("mc-sheet-shape-")?
         defer box.close_quiet()
         let here = std.sys.Fs.resolve(box.path())?
-        let encode = ["-c:v", "libx264", "-g", "25", "-x264-params", "repeat-headers=1"]
+        let encode: Vec<str> = ["-c:v", "libx264", "-g", "25", "-x264-params", "repeat-headers=1"]
         let sources: Vec<(str, str, str)> = [("landscape", "red:s=320x180", "null"), ("portrait", "blue:s=180x320", "null"), ("wide", "blue:s=320x180", "setsar=2/1")]
         for (name, color, filter) in sources {
-            let words = ["-f", "lavfi", "-i", "color=$color:r=25:d=1", "-vf", filter.clone()]
+            let words: Vec<str> = ["-f", "lavfi", "-i", "color=$color:r=25:d=1", "-vf", filter.clone()]
             words.append_cloned(encode)
             film_of("$here/$name.mkv", words)?
         }

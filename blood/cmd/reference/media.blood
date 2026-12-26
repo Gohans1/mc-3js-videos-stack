@@ -23,7 +23,7 @@ priv fn rate(text: Option<str>) -> f64 {
 }
 
 /// A number that `ffprobe` prints as text.
-priv fn stated(v: std.json.Value, key: str) -> Option<f64> { std.num.parse_f64(js.json.str(v, key) ?? "").ok() }
+priv fn stated(v: std.json.Value, key: str) -> Option<f64> { .Some(std.num.parse_f64(js.json.str(v, key) ?? "") ?? return .None) }
 
 priv fn media(file: str) -> Media needs { std.sys.Clock, std.sys.Process } fails { args.Halt } {
     let asked = "stream=codec_type,codec_name,width,height,r_frame_rate,avg_frame_rate,start_time,duration,time_base,nb_frames:stream_disposition=attached_pic:stream_side_data=rotation:format=start_time,duration"
@@ -43,7 +43,7 @@ priv fn media(file: str) -> Media needs { std.sys.Clock, std.sys.Process } fails
     let v = video ?? fail none
     let (w, h) = (js.json.whole(v, "width") ?? 0, js.json.whole(v, "height") ?? 0)
     if w == 0 || h == 0 { fail none }
-    if pictures.turned(v) { (w, h) = (h, w) }
+    if pictures.turned(v) { std.mem.swap(mut w, mut h) }
     let format = js.json.get(info, "format")
     let file_start = stated(format, "start_time") ?? 0.0
     let average = rate(js.json.str(v, "avg_frame_rate"))

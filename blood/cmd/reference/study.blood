@@ -9,7 +9,7 @@ priv fn append(path: str, text: str) needs { std.sys.Clock, std.sys.Fs, std.sys.
     rewrite(path, "$before$text")?
 }
 
-priv fn report(path: str) -> std.json.Value needs { std.sys.Fs } { (try std.json.Value.parse(files.read(path)?)?).ok() ?? std.json.Value.Null }
+priv fn report(path: str) -> std.json.Value needs { std.sys.Fs } { std.json.Value.parse(files.read(path) ?? "") ?? std.json.Value.Null }
 
 /// A report with more members after its own; one of the same name is replaced.
 priv fn with_more(doc: std.json.Value, more: Vec<(str, std.json.Value)>) -> std.json.Value {
@@ -106,7 +106,7 @@ priv fn add_motion(out: str, video: str, root: str, minutes: f64)
     }
     let folder = "$out/camera"
     defer { std.sys.Fs.remove_tree(folder) ?? () }
-    let words = ["-B", js.path.resolve(root, "scripts/media/camera.py"), "motion", video.clone(), "--out", folder.clone()]
+    let words: Vec<str> = ["-B", js.path.resolve(root, "scripts/media/camera.py"), "motion", video.clone(), "--out", folder.clone()]
     let why = try { let _ = ffmpeg.run(python, words, std.num.max(1.0, minutes * 60.0).to_u64())?; "it wrote no motion.json" } catch { f => said(f.said, f.text()) }
     let found = report("$folder/motion.json")
     if !(found is .Object) {
@@ -159,7 +159,7 @@ priv fn study(argv: Vec<str>, here: str) -> u8
             std.sys.Stdio.eprintln("reference: comparing ${given.words[2]}'s picture (${p.width}x${p.height}), without the draft's strip under it")
         } else { std.sys.Stdio.eprintln("reference: could not cut the draft's strip off (exit ${w.code}); comparing the whole frame") }
     }
-    let words = [js.path.resolve(root, "third-party/openfilm-replicate/measure.mjs"), command.clone()]
+    let words: Vec<str> = [js.path.resolve(root, "third-party/openfilm-replicate/measure.mjs"), command.clone()]
     words.append_cloned(measured)
     words.append_move(["--out", out.clone()])
     if given.has("--fit") { words.push("--fit") }
@@ -193,7 +193,7 @@ priv fn renamed(doc: std.json.Value, video: str, picture: std.json.Value) -> std
     if doc is .Object { keys, values } {
         for i in 0..keys.len() { out.push(keys.get(i), if keys.get(i) == "remake" { .Str(video.clone()) } else { values.get(i).clone() }) }
     }
-    with_more(out.finish(), [("remakePicture", picture)])
+    with_more(out.finish(), [("remakePicture", picture.clone())])
 }
 
 test "a whip around a cut is a whip transition" {

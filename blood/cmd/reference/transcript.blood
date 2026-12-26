@@ -76,10 +76,10 @@ priv fn decoded(bytes: Vec<u8>) -> Option<str> {
             let (a, b) = (bytes[i * 2].to_u16(), bytes[i * 2 + 1].to_u16())
             units.push(if is_little { b * 256 + a } else { a * 256 + b })
         }
-        return std.sys.utf16_to_utf8(units).ok()
+        return (try std.sys.utf16_to_utf8(units)).ok()
     }
     let has_mark = bytes.len() >= 3 && bytes[0] == 0xef && bytes[1] == 0xbb && bytes[2] == 0xbf
-    std.text.from_utf8_slice(bytes[(if has_mark { 3 } else { 0 })..]).ok()
+    (try std.text.from_utf8_slice(bytes[(if has_mark { 3 } else { 0 })..])).ok()
 }
 
 /// The segments of a `.vtt`, `.srt` or `.json` file, by their start.

@@ -20,7 +20,7 @@ pub fn Scope.is_ignored(s: Scope, rel: str) -> bool {
     let parts = js.path.posix(rel).split("/")
     if parts[0] == "vault" || parts[0] == "films" { return true }
     for i in 0..parts.len() {
-        if SKIPPED.contains(parts[i]) || s.skipped.contains(parts[i]) { return true }
+        if SKIPPED.any({ w => w == parts[i] }) || s.skipped.contains(parts[i]) { return true }
         if i > 0 && parts[i] == "fixtures" && parts[i - 1] == "test" { return true }
     }
     false
@@ -87,7 +87,7 @@ test "files are found once, sorted, whatever names them" {
         let root = js.path.join(box.path(), "repo")
         for folder in ["packages/a/node_modules", "packages/b"] { std.sys.Fs.make_dir_all(js.path.join(root, folder))? }
         for file in ["packages/b/z.TS", "packages/a/x.ts", "packages/a/x.css", "packages/a/node_modules/y.ts"] { std.sys.write_text(js.path.join(root, file), "")? }
-        let s = Scope { root, tails: [".ts"] }
+        let s = Scope { root: root.clone(), tails: [".ts"] }
         let found = [told(root, f) for f in s.files(["packages", "packages/a", "packages/a/x.ts", "gone"])]
         assert found == ["packages/a/x.ts", "packages/b/z.TS"]
     }

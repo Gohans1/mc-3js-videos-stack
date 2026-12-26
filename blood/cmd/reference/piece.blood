@@ -14,7 +14,7 @@ pub struct Made {
 
 /// Where the film's clock stands at the first picture of a chunk or span; `None` for any other video.
 pub fn Made.window(m: Made) -> Option<f64> {
-    let p = m.piece ?? return .None
+    let p = m.piece.clone() ?? return .None
     if p.kind is .Whole { .None } else { .Some(p.start) }
 }
 
@@ -23,18 +23,18 @@ pub fn Made.crop(m: Made) -> Option<str> { if m.picture is .Some(p) { .Some("cro
 
 /// The film's picture in a frame of this size; `None` when it fills the frame.
 priv fn film_picture(project: str, width: u64, height: u64) -> Option<pictures.Size> needs { std.sys.Fs } {
-    let doc = (try std.json.Value.parse(files.read(js.path.join(project, "package.json"))?)?).ok() ?? std.json.Value.Null
+    let doc = std.json.Value.parse(files.read(js.path.join(project, "package.json")) ?? "") ?? std.json.Value.Null
     let is_upright = js.json.str(js.json.get(doc, "live-studio"), "ratio") == Option.Some("9:16")
     let tall = if is_upright { width * 16 / 9 } else { width * 9 / 16 }
     let own = tall / 2 * 2
     if own < height { .Some(pictures.Size { width, height: own }) } else { .None }
 }
 
-priv fn samples_in(record: Option<std.json.Value>) -> Option<u64> { js.json.whole(record ?? std.json.Value.Null, "samples") }
+priv fn samples_in(record: Option<std.json.Value>) -> Option<u64> { js.json.whole(record.clone() ?? std.json.Value.Null, "samples") }
 
 /// Looks for the film from the folder of the command, then from the video's own folder up.
 priv fn made(file: str, m: Media, here: str) -> Made needs { std.sys.Fs } {
-    let folders = [here.clone()]
+    let folders: Vec<str> = [here.clone()]
     let folder = js.path.parent(file)
     for _ in 0..4 {
         folders.push(folder.clone())
@@ -57,8 +57,8 @@ priv fn made(file: str, m: Media, here: str) -> Made needs { std.sys.Fs } {
         // The mixed file's record may name the silent render its picture came from.
         let silent = js.path.join(js.path.parent(file), if js.path.name(file) == "final.mp4" { "final_video.mp4" } else { "draft_video.mp4" })
         let record = studio.record(silent)
-        let input = js.json.get(own ?? std.json.Value.Null, "pictureInput")
-        let theirs = record ?? std.json.Value.Null
+        let input = js.json.get(own.clone() ?? std.json.Value.Null, "pictureInput")
+        let theirs = record.clone() ?? std.json.Value.Null
         let is_same = !(input is .Object) || (js.json.number(input, "size") == js.json.number(theirs, "size") && js.json.number(input, "mtimeMs") == js.json.number(theirs, "mtimeMs"))
         if is_same { out.samples = samples_in(record) }
     }

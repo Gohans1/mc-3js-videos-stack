@@ -96,7 +96,7 @@ test "seconds are taken from single ones and from ranges" {
     assert film.frames("0-2.5/4")? == [0.25, 0.75, 1.25, 1.75] && film.overview(.Some("0-2.5/4"))?.len() == 4
     assert film.overview(.None)?.len() == 16 && Span { from: 0.0, to: 400.0, clock: .Film }.overview(.None)?.len() == 48
     for bad in ["1-0/4", "0-2/41", "0-2/0", "0:75", "0-3.5/4", "2.1-2.5/4", "2.5", "1-2/x", "-1", "1-", "x"] { assert (try film.frames(bad)) is .Err(_) }
-    for bad in ["1", "0-1,1-2", "0-2/97"] { assert (try film.overview(.Some(bad))) is .Err(_) }
+    for bad in ["1", "0-1,1-2", "0-2/97"] { assert (try film.overview(.Some(bad.clone()))) is .Err(_) }
     assert (try film.frames("0-2/40,0-2/40,0-2/40")) is .Err(_)
 }
 

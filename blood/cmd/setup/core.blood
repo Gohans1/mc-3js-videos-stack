@@ -21,7 +21,7 @@ priv fn is_at_least(version: Option<str>, major: u64, minor: u64) -> bool {
 
 /// Which of `modules` the Python at `path` can import.
 priv fn modules_of(path: str, modules: Vec<str>) -> Vec<str> needs { std.sys.Process } {
-    let words = ["-B", "-c", "import importlib.util, json, sys; print(json.dumps([m for m in sys.argv[1:] if importlib.util.find_spec(m)]))"]
+    let words: Vec<str> = ["-B", "-c", "import importlib.util, json, sys; print(json.dumps([m for m in sys.argv[1:] if importlib.util.find_spec(m)]))"]
     words.append_cloned(modules)
     let (code, text) = ask(path, words, 15) ?? return []
     if code == 0 { strings(std.json.Value.parse(text) ?? std.json.Value.Null) } else { [] }
@@ -74,7 +74,7 @@ priv fn module_report(have: Vec<str>, has_scenes: bool, has_python: bool, qc: Op
 priv fn main_checkout(root: str) -> Option<str> needs { std.sys.Fs } {
     let text = std.sys.Fs.read_text(js.path.join(root, ".git")) catch { _ => return .None }
     if !text.starts_with("gitdir:") { return .None }
-    let common = js.path.parent(js.path.parent(js.path.resolve(root, text[7..].split("\n")[0].trim())))
+    let common = js.path.parent(js.path.parent(js.path.resolve(root, text[7..(text.find("\n") ?? text.len())].trim())))
     if js.path.name(common) == ".git" { .Some(js.path.parent(common)) } else { .None }
 }
 
@@ -90,8 +90,9 @@ priv fn login_chrome(v: vault.Vault) -> Option<str> needs { std.sys.Env, std.sys
 }
 
 priv fn program_folders() -> (str, Option<str>) needs { std.sys.Env } {
-    let first = std.sys.Env.var("ProgramFiles")
-    (first ?? "C:/Program Files", std.sys.Env.var("ProgramFiles(x86)") ?? (if first.is_some() { Option<str>.None } else { Option.Some("C:/Program Files (x86)") }))
+    let (first, second) = (std.sys.Env.var("ProgramFiles"), std.sys.Env.var("ProgramFiles(x86)"))
+    if first.is_none() && second.is_none() { second = .Some("C:/Program Files (x86)") }
+    (first ?? "C:/Program Files", second)
 }
 
 /// Headless Chrome for renders: this vault's, the main checkout's, the one `CHROME` names, or the login browser at worst.
@@ -131,7 +132,7 @@ priv fn external_item(v: vault.Vault) -> Item needs { std.sys.Env, std.sys.Fs } 
 
 priv fn ffmpeg_item(tool: Option<Tool>, how: str) -> Item {
     let (is_ok, detail) = if tool is .Some(t) {
-        if !t.is_ok() { (false, "ffmpeg exited with status ${t.code}") } else if is_at_least(t.version, 7, 0) { (true, "ffmpeg ${t.shown()}") } else { (false, "ffmpeg ${t.version ?? "unknown"} is older than 7.0") }
+        if !t.is_ok() { (false, "ffmpeg exited with status ${t.code}") } else if is_at_least(t.version, 7, 0) { (true, "ffmpeg ${t.shown()}") } else { (false, "ffmpeg ${t.version.clone() ?? "unknown"} is older than 7.0") }
     } else { (false, "missing ffmpeg on PATH") }
     program_item("ffmpeg", "FFmpeg (>= 7)", tool, is_ok, detail, "Install FFmpeg >= 7: $how")
 }
@@ -148,7 +149,7 @@ priv fn core_items(v: vault.Vault, chrome_exe: Option<str>) -> Vec<Item> needs {
     let python_row = python_item(python)
     let path: Option<str> = if python is .Some(t) && python_row.is_ok() { .Some(t.path.clone()) } else { .None }
     let get_ffmpeg = "scoop install ffmpeg (or winget install Gyan.FFmpeg)"
-    let out = [
+    let out: Vec<Item> = [
         plain_item("bun", "Bun runtime", probe("bun"), true, "Install Bun: https://bun.sh (powershell: irm bun.sh/install.ps1 | iex)")
         plain_item("git", "Git", probe("git"), true, "Install Git (>= 2.54): winget install Git.Git")
         ffmpeg_item(probe("ffmpeg"), get_ffmpeg)
@@ -192,7 +193,7 @@ test "an old Python and the stub of the Store do not count" {
 }
 
 test "only scenedetect may live in another Python, and the modules of qc must live together" {
-    let most = ["numpy", "PIL", "scipy", "librosa", "soundfile"]
+    let most: Vec<str> = ["numpy", "PIL", "scipy", "librosa", "soundfile"]
     let good = module_report(most, true, true, .Some("C:/venv/python.exe"))
     assert good[0].is_ok() && good[1].is_ok() && good[1].detail == "co-located in C:/venv/python.exe"
     let bad = module_report(["PIL", "scipy", "librosa", "soundfile"], true, true, .None)

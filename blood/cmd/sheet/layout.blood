@@ -47,15 +47,17 @@ pub fn Stills.write(s: Stills, here: str) -> u64 needs { std.sys.Clock, std.sys.
     }
     let failed = "could not lay out frames from ${s.folder}"
     let size = pictures.image_size(stills[0]) catch { t => fail stop("$failed: ${t.why}", 1) }
-    let (w, h, width) = (size.width, size.height, 640)
+    let (w, h, width): (u64, u64, u64) = (size.width, size.height, 640)
     let cut = ""
     if s.crop is .Some(c) {
         let b = c.box(w, h, stills[0])?
-        (w, h) = (b.width(), b.height())
+        w = b.width()
+        h = b.height()
         cut = "crop=$w:$h:${b.x0}:${b.y0},"
     }
     if s.is_pairs {
-        (w, width) = (std.num.max(2, (2 * w - 12) / 3), 800)
+        w = std.num.max(2, (2 * w - 12) / 3)
+        width = 800
         cut = "crop=trunc((2*iw-12)/3):ih:0:0,"
     }
     let height = std.num.max(2, py.whole((width * h).to_f64() / w.to_f64() / 2.0) * 2).to_u64()
@@ -66,7 +68,7 @@ pub fn Stills.write(s: Stills, here: str) -> u64 needs { std.sys.Clock, std.sys.
         let to = if s.out is .Some(out) { if sheets == 1 { out.clone() } else { numbered(out, "$n") } } else { js.path.resolve(here, "renders/${s.name}$n.jpg") }
         let tmp = js.path.join(js.path.parent(to), ".${std.sys.Process.pid()}.${js.path.name(to)}")
         let (fillers, filter) = tile_filters(here_are.len(), fit, width, height)
-        let words = ["-nostdin", "-v", "error", "-y"]
+        let words: Vec<str> = ["-nostdin", "-v", "error", "-y"]
         for path in here_are { words.append_move(["-i", path.clone()]) }
         words.append_move(fillers)
         words.append_move(["-filter_complex", filter, "-frames:v", "1", tmp.clone()])

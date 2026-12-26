@@ -30,11 +30,11 @@ priv fn must(done: Ended, what: str, rerun: str) fails { args.Halt } {
 priv fn python_packages(root: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
     let wanted = "scripts/requirements.txt"
     if !is_file("$root/$wanted") || !works("uv") || !works("python") { return }
-    let done = step(root, "uv", ["pip", "install", "--system", "-r", wanted], 10)
+    let done = step(root, "uv", ["pip", "install", "--system", "-r", wanted.clone()], 10)
     if !done.is_ok() { std.sys.Stdio.eprintln("warning: uv pip install --system -r $wanted exited with ${done.code}; setup:check will report any missing Python modules.") }
     let own = js.path.join(root, ".venv/Scripts/python.exe")
     if !is_file(own) { return }
-    let more = step(root, "uv", ["pip", "install", "--python", own, "-r", wanted], 10)
+    let more = step(root, "uv", ["pip", "install", "--python", own.clone(), "-r", wanted.clone()], 10)
     if !more.is_ok() { std.sys.Stdio.eprintln("warning: uv pip install --python $own -r $wanted exited with ${more.code}.") }
 }
 
@@ -69,7 +69,7 @@ priv fn everything(v: vault.Vault, argv: Vec<str>) -> u8 needs { std.sys.Clock, 
         std.sys.Stdio.eprintln("warning: optional bun run setup:baku exited with ${baku.code}$why; run bun run setup:baku later to finish Baku setup.")
     }
     let words: Vec<str> = ["setup:vault"]
-    for o in given.options { if o.flag != "--real-zip" { words.push(o.flag.clone()); words.push(o.value ?? "") } }
+    for o in given.options { if o.flag != "--real-zip" { words.push(o.flag.clone()); words.push(o.value.clone() ?? "") } }
     must(command(v.root, words, 60), "bun run setup:vault", rerun)?
 
     let checked = command(v.root, ["setup:check"], 2)

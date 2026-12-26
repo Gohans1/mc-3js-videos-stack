@@ -50,8 +50,8 @@ priv fn level_text(l: ffmpeg.Loudness) -> str {
 }
 
 priv struct Findings { all: Vec<Finding> }
-priv fn Findings.fix(mut f: Findings, words: str) { f.all.push(Finding { fix: true, words }) }
-priv fn Findings.advise(mut f: Findings, words: str) { f.all.push(Finding { fix: false, words }) }
+priv fn Findings.fix(mut f: Findings, words: str) { f.all.push(Finding { fix: true, words: words.clone() }) }
+priv fn Findings.advise(mut f: Findings, words: str) { f.all.push(Finding { fix: false, words: words.clone() }) }
 
 priv fn check_tracks(mut out: Findings, t: Tracks) {
     let first = index_of(t.pictures[0])

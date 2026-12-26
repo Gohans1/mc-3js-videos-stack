@@ -48,7 +48,8 @@ priv fn children(b: [u8], from: u64, to: u64) -> Children {
         let (size, head): (u64, u64) = (big(b, at, 4), 8)
         if size == 1 {
             if at + 16 > to { return Children { all, whole: false } }
-            (size, head) = (big(b, at + 8, 8), 16)
+            size = big(b, at + 8, 8)
+            head = 16
         } else if size == 0 {
             size = to - at
         }
@@ -130,7 +131,8 @@ priv fn boxes(video: str) -> Boxes needs { std.sys.Fs } fails { std.sys.IoError,
         let from: u64 = 8
         if size == 1 {
             if head.len() < 16 { fail Broken { why: "truncated MP4 $kind box header" } }
-            (size, from) = (big(head, 8, 8), 16)
+            size = big(head, 8, 8)
+            from = 16
         } else if size == 0 {
             size = end - at
         }

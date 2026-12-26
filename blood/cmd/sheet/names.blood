@@ -16,7 +16,7 @@ priv fn ending(path: str) -> str {
 /// The file name without its ending.
 priv fn stem(path: str) -> str { let name = js.path.name(path); name[..name.len() - ending(path).len()].clone() }
 
-priv fn is_image(path: str) -> bool { KINDS.contains(ending(path)) }
+priv fn is_image(path: str) -> bool { KINDS.any({ w => w == ending(path) }) }
 
 priv fn is_file(path: str) -> bool needs { std.sys.Fs } { let s = try std.sys.Fs.stat(path); if s is .Ok(stat) { stat.kind is .File } else { false } }
 priv fn is_folder(path: str) -> bool needs { std.sys.Fs } { let s = try std.sys.Fs.stat(path); if s is .Ok(stat) { stat.kind is .Dir } else { false } }
@@ -32,24 +32,23 @@ priv fn second_in(name: str) -> Option<f64> {
 priv fn plain_number(text: str) -> Option<f64> {
     let parts = (if text.starts_with("-") { text[1..].clone() } else { text.clone() }).split(".")
     if parts.len() > 2 || !parts.all({ p => is_digits(p) }) { return .None }
-    std.num.parse_f64(text).ok()
+    .Some(std.num.parse_f64(text) ?? return .None)
 }
 
 priv fn is_digits(text: str) -> bool { !text.is_empty() && [text.byte(i) for i in 0..text.len()].all { b => std.text.is_ascii_digit(b) } }
 
 /// A whole number from 1 without a leading zero.
-priv fn count_of(text: str) -> Option<u64> { if is_digits(text) && !text.starts_with("0") { std.num.parse_u64(text).ok() } else { .None } }
+priv fn count_of(text: str) -> Option<u64> { if is_digits(text) && !text.starts_with("0") { .Some(std.num.parse_u64(text) ?? return .None) } else { .None } }
 
 priv fn by_second(a: (Option<f64>, str), b: (Option<f64>, str)) -> std.Ordering {
-    let ((x, p), (y, q)) = (a, b)
-    if x is .Some(s) {
-        let t = y ?? return .Less
+    if a.0 is .Some(s) {
+        let t = b.0 ?? return .Less
         if s < t { return .Less }
         if s > t { return .Greater }
-    } else if y.is_some() {
+    } else if b.0.is_some() {
         return .Greater
     }
-    if p < q { .Less } else if p > q { .Greater } else { .Equal }
+    if a.1 < b.1 { .Less } else if a.1 > b.1 { .Greater } else { .Equal }
 }
 
 /// `<prefix><second>s.jpg` in `folder`, by their seconds.
@@ -184,10 +183,10 @@ priv fn real(path: str) -> str needs { std.sys.Fs } {
     let there = path.clone()
     while !(std.sys.Fs.exists(there) ?? false) {
         let up = js.path.parent(there)
-        if up == there { return path }
+        if up == there { return path.clone() }
         there = up
     }
-    let base = std.sys.Fs.resolve(there) ?? return path
+    let base = std.sys.Fs.resolve(there) ?? return path.clone()
     js.path.resolve(base, js.path.relative(there, path))
 }
 
@@ -223,7 +222,7 @@ priv fn settings_of(folder: str) -> std.json.Value needs { std.sys.Fs } {
 priv fn json_file(path: str) -> Option<std.json.Value> needs { std.sys.Fs } {
     let text = files.read(path) ?? return .None
     if text.starts_with("\u{feff}") { text = text[3..].clone() }
-    std.json.Value.parse(text).ok()
+    .Some(std.json.Value.parse(text) ?? return .None)
 }
 
 /// The file `--out` names, `.jpg` when it has no ending.

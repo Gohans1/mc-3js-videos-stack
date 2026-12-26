@@ -22,7 +22,7 @@ priv struct Band { first: u64, last: u64, peak: Sample }
 
 /// The score of every fifth picture, by its number.
 priv fn cambi(video: str, settings: Vec<str>, filter: str, seconds: u64, log: str) -> Map<u64, f64> needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { Failure } {
-    let words = ["-nostdin", "-xerror", "-v", "error", "-y"]
+    let words: Vec<str> = ["-nostdin", "-xerror", "-v", "error", "-y"]
     words.append_cloned(settings)
     let graph = "[0:V:0]$filter,format=yuv420p,split[a][b];[a][b]libvmaf=feature=name=cambi:n_subsample=5:log_fmt=json:log_path=${ffmpeg.graph_text(js.path.posix(log))}"
     words.append_move(["-i", video.clone(), "-lavfi", graph, "-f", "null", "-"])
@@ -78,7 +78,7 @@ priv fn band_picture(s: Stretch, g: Grid, preview: str, preview_times: Vec<f64>,
 }
 
 test "seconds in a row are one band with its worst picture" {
-    let all = [
+    let all: Vec<Sample> = [
         Sample { n: 0, before: 0.0, after: 9.0 }, Sample { n: 5, before: 0.0, after: 4.9 }, Sample { n: 10, before: 1.0, after: 12.0 }
         Sample { n: 20, before: 8.0, after: 10.0 }, Sample { n: 40, before: 0.0, after: 6.0 }
     ]

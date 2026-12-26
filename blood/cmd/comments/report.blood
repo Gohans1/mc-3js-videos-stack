@@ -8,7 +8,7 @@ priv fn list(w: Work, targets: Vec<str>, out: Option<str>)
     for s in sources(w, targets)? { all.append_cloned(s.blocks) }
     all.sort_by { (a: Block, b: Block) -> std.Ordering => if a.file == b.file { a.line.cmp(b.line) } else { a.file.cmp(b.file) } }
     let text = ""
-    for b in all { text.push("${b.shown()}\n") }
+    for b in all { text.push("${shown(b)}\n") }
     let .Some(file) = out else { std.sys.Stdio.write_out(text)?; return }
     let path = js.path.resolve(w.root, file)
     std.sys.Fs.make_dir_all(js.path.parent(path))?
@@ -17,7 +17,7 @@ priv fn list(w: Work, targets: Vec<str>, out: Option<str>)
 }
 
 /// One line of the list.
-priv fn Block.shown(b: Block) -> str {
+priv fn shown(b: Block) -> str {
     let out = std.json.object()
     out.push("file", .Str(b.file.clone()))
     out.push("line", std.json.Value.from_u64(b.line))
@@ -59,6 +59,8 @@ priv fn allowed(w: Work) -> (u64, u64) needs { std.sys.Fs } fails { oxlint.BadCe
     (n, total)
 }
 
+priv fn right(n: u64, width: u64) -> str { js.text.pad_start("$n", width) }
+
 priv fn stats(w: Work, targets: Vec<str>, is_json: bool)
     needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio }
     fails { args.Halt, oxlint.BadCeilings, std.Malformed, std.json.Bad, std.sys.IoError }
@@ -86,7 +88,7 @@ priv fn stats(w: Work, targets: Vec<str>, is_json: bool)
         say(js.stringify(doc.finish(), 2)?)?
         return
     }
-    let right = { (n: u64, width: u64) -> str => js.text.pad_start("$n", width) }
+
     for (name, s) in scopes {
         say("${js.text.pad_end(name, 28)} files:${right(s.files, 4)} (w/:${right(s.commented, 3)}) blocks:${right(s.blocks, 4)} tokens:${right(s.tokens, 4)} shed:${right(s.shed, 4)}L")?
     }

@@ -87,7 +87,7 @@ priv fn ratchet(w: Work, targets: Vec<str>, is_part: bool, is_check: bool)
 }
 
 test "a ceiling only goes down" {
-    let n = { x: u64 => std.json.Value.from_u64(x) }
+    let n: fn(u64) -> std.json.Value = { x: u64 => std.json.Value.from_u64(x) }
     let old: Vec<(str, std.json.Value)> = [("a", n(2)), ("b", n(2)), ("c", n(1)), ("d", n(1)), ("e", .Str("1")), ("f", n(0)), ("g", n(4))]
     let c = compare(old, [("a", 1), ("b", 3), ("e", 1)], [true, true, true, true, true, true, false], [false, false, true, false, false, false, false])
     assert c.raised == ["b: 2 -> 3", "e: 0 -> 1"] && c.lowered == ["d: 1 -> 0", "a: 2 -> 1"]

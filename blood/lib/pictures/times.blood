@@ -75,7 +75,7 @@ priv fn first_of(doc: std.json.Value, list: str) -> Option<std.json.Value> {
 }
 
 /// A number ffprobe writes as text; `None` for `N/A`.
-priv fn stated(v: std.json.Value, key: str) -> Option<f64> { std.num.parse_f64(js.json.str(v, key) ?? return .None).ok() }
+priv fn stated(v: std.json.Value, key: str) -> Option<f64> { .Some(std.num.parse_f64(js.json.str(v, key) ?? return .None) ?? return .None) }
 
 priv fn column(row: Vec<str>, i: u64) -> str { let text = row.get_cloned(i) ?? ""; if text == "N/A" { "" } else { text } }
 
@@ -108,7 +108,7 @@ priv fn number_after(line: str, key: str) -> Option<i64> {
     let rest = line[at + key.len()..].trim_start()
     let end: u64 = if rest.starts_with("-") { 1 } else { 0 }
     while end < rest.len() && std.text.is_ascii_digit(rest.byte(end)) { end += 1 }
-    std.num.parse_i64(rest[..end]).ok()
+    .Some(std.num.parse_i64(rest[..end]) ?? return .None)
 }
 
 /// The time base `showinfo` names.
@@ -120,7 +120,7 @@ priv fn base_in(line: str) -> Option<Ratio> {
 
 /// The time of a picture `showinfo` lists: `n:   3 pts:   1500 .. duration: 512`.
 priv fn shown_picture(line: str) -> Option<Stamp> {
-    if line.find(" n:") is .Err(_) { return .None }
+    if !line.contains(" n:") { return .None }
     let pts = number_after(line, " pts:") ?? return .None
     .Some(Stamp { pts, ticks: number_after(line, " duration:") ?? 0 })
 }
@@ -147,7 +147,9 @@ pub fn shown(video: str, origin: f64, stream: str = "V:0") -> Shown needs { std.
     let base = ratio(js.json.str(info, "time_base") ?? "") ?? fail Trouble { why: "no time base for stream $stream" }
     let stamps: Vec<Stamp> = []
     if packets(video, stream)? is .Some(all) { stamps = all } else if js.json.str(info, "codec_type") == Option.Some("video") {
-        (base, stamps) = decoded(video, stream)?
+        let (its_base, all) = decoded(video, stream)?
+        base = its_base
+        stamps = all
     } else {
         stamps = sound_frames(video, stream)?
     }
@@ -171,7 +173,7 @@ pub fn turned(stream: std.json.Value) -> bool {
     false
 }
 
-priv fn contains(all: [str], one: str) -> bool { all.contains(one) }
+priv fn contains(all: [str], one: str) -> bool { all.any({ x => x == one }) }
 
 /// The picture's bounds and size; with `with_sound` also the end of its sound tracks.
 pub fn bounds(video: str, with_sound: bool = false) -> Bounds needs { std.sys.Clock, std.sys.Process } fails { Trouble } {
@@ -184,7 +186,7 @@ pub fn bounds(video: str, with_sound: bool = false) -> Bounds needs { std.sys.Cl
     let seen = shown(video, origin)?
     let (first, stop) = picture_bounds(seen, stated(stream, "start_time"), stated(stream, "duration"), contains(USE_PRESENTATION_BOUNDS, format), origin)?
     let (w, h) = (js.json.whole(stream, "width") ?? 0, js.json.whole(stream, "height") ?? 0)
-    if turned(stream) { (w, h) = (h, w) }
+    if turned(stream) { std.mem.swap(mut w, mut h) }
     let all = if with_sound { std.num.max(stop, sound_end(video, origin, format)?) } else { stop }
     Bounds { first, stop, origin, width: w, height: h, format, rate: js.json.str(stream, "r_frame_rate") ?? "", source_duration: std.num.max(all, py.round(all, 9)) }
 }
@@ -267,7 +269,7 @@ pub fn aspects(video: str, origin: f64, through: f64, limit: Limit = Limit {}) -
     let tick = ratio(js.json.str(stream, "time_base") ?? "") ?? fail Trouble { why: "no time base for the picture" }
     let is_turned = turned(stream)
     let out: Map<str, Ratio> = Map.new()
-    let args = ["-v", "error", "-select_streams", "V:0", "-read_intervals", "%${py.fixed(origin + through + 1.0, 9)}", "-show_entries", "frame=best_effort_timestamp,sample_aspect_ratio", "-of", "csv=p=0", video.clone()]
+    let args: Vec<str> = ["-v", "error", "-select_streams", "V:0", "-read_intervals", "%${py.fixed(origin + through + 1.0, 9)}", "-show_entries", "frame=best_effort_timestamp,sample_aspect_ratio", "-of", "csv=p=0", video.clone()]
     for row in rows(args, limit.seconds(600, "FFprobe frame metadata")?)? {
         let pts = std.num.parse_i64(column(row, 0)) ?? continue
         let shape = ratio(column(row, 1)) ?? Ratio { num: 1, den: 1 }
@@ -286,7 +288,7 @@ pub fn second_text(t: f64) -> str {
 }
 
 test "the picture on screen is the last one that began" {
-    let times = [0.0, 0.1, 0.2]
+    let times: Vec<f64> = [0.0, 0.1, 0.2]
     assert index_at(times, 0.0)? == 0 && index_at(times, 0.1)? == 1 && index_at(times, 0.1999)? == 1 && index_at(times, 9.0)? == 2
     let before = try index_at(times, -0.5)
     if before is .Err(e) { assert e.why == "no frame is displayed at -0.5 source seconds" } else { assert false }

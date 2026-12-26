@@ -28,7 +28,7 @@ pub fn pack_real(local: str, external: str, out: str, say: Say) -> Packed
     needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Bad, std.sys.IoError }
 {
     let (real, mpfb) = (js.path.join(external, "real"), js.path.join(local, "tools/mpfb"))
-    let folders = [
+    let folders: Vec<Source> = [
         Source { name: "real", folder: real.clone(), missing: "real: not present at $real, left out of the zip" }
         Source { name: "mpfb", folder: mpfb.clone(), missing: "mpfb: not present at $mpfb, left out of the zip" }
     ]

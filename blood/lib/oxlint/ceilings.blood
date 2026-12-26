@@ -6,7 +6,8 @@ pub struct BadCeilings { why: str }
 
 /// The document, whose `files` is a table.
 pub fn ceilings(path: str) -> std.json.Value needs { std.sys.Fs } fails { BadCeilings, std.sys.IoError } {
-    let doc = std.json.Value.parse(std.sys.Fs.read_text(path)?) catch { bad => fail BadCeilings { why: "invalid JSON in ratchet file ($path): ${bad.format()}" } }
+    let text = std.sys.Fs.read_text(path)?
+    let doc = std.json.Value.parse(text) catch { bad => fail BadCeilings { why: "invalid JSON in ratchet file ($path): ${bad.format()}" } }
     if !(js.json.get(doc, "files") is .Object { .. }) { fail BadCeilings { why: "invalid ratchet schema in $path: expected \"files\" object" } }
     doc
 }
@@ -51,9 +52,11 @@ test "ceilings are written sorted and read back in order" {
         assert std.sys.Fs.read_text(path)? == "{\n  \"version\": 1,\n  \"files\": {\n    \"a.ts\": 1,\n    \"b.ts\": 2\n  }\n}\n"
         assert [e.0.clone() for e in entries(ceilings(path)?)] == ["a.ts", "b.ts"]
         std.sys.write_text(path, "{\"files\":[]}")?
-        assert (try ceilings(path)) is .Err(_)
+        let listed: Option<std.json.Value> = try ceilings(path)
+        assert listed is .None
         std.sys.write_text(path, "{")?
-        assert (try ceilings(path)) is .Err(_)
+        let broken: Option<std.json.Value> = try ceilings(path)
+        assert broken is .None
     }
     assert first_lines(["x" for _ in 0..32], " ").ends_with(" ...and 2 more\n")
 }

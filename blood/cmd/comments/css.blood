@@ -29,7 +29,8 @@ priv fn line_count(text: str) -> u64 {
 
 /// Reads `text`, which has no byte order mark.
 priv fn read_css(text: str, file: str) -> Css fails { BadCss } {
-    let (n, i, line) = (text.len(), 0, 1)
+    let n = text.len()
+    let (i, line): (u64, u64) = (0, 1)
     let (quote, quote_line): (u8, u64) = (0, 0)
     let out = Css { source: Source { file: file.clone(), lang: "css", loc: line_count(text), tokens: 0, directives: 0, blocks: [] }, opens: 0, closes: 0 }
     while i < n {

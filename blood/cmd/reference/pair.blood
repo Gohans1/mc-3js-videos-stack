@@ -48,7 +48,7 @@ priv fn compare_two(is_frames: bool, argv: Vec<str>, here: str)
         batch = args.number("--batch-size", given.value("--batch-size") ?? "$fallback", args.Range { min: 1.0, max: BATCH.to_f64(), whole: true })?.to_u64()
     }
     if given.value("--relist") is .Some(list) {
-        if !given.words.is_empty() || given.options.any({ o => !["--relist", "--batch-size", "--out"].contains(o.flag) }) { fail usage("--relist takes only --batch-size and --out") }
+        if !given.words.is_empty() || given.options.any({ o => !["--relist", "--batch-size", "--out"].any({ w => w == o.flag }) }) { fail usage("--relist takes only --batch-size and --out") }
         relist(list, given.value("--out"), batch, here)?
         return
     }
@@ -59,9 +59,9 @@ priv fn compare_two(is_frames: bool, argv: Vec<str>, here: str)
     if is_single && given.has("--start") { fail usage("Use --range <from,to> for single-video reference frames <video>") }
     if given.has("--full") && given.has("--short-edge") { fail usage("Use either --full or --short-edge, not both") }
     let audio = if is_frames { "none" } else { given.value("--audio") ?? "ours" }
-    if !["ours", "ref", "none"].contains(audio) { fail usage("--audio takes ours, ref, or none") }
+    if !["ours", "ref", "none"].any({ w => w == audio }) { fail usage("--audio takes ours, ref, or none") }
     let layout = given.value("--layout") ?? (if is_frames { "hstack" } else { "auto" })
-    if !["auto", "hstack", "vstack"].contains(layout) { fail usage("--layout takes auto, hstack, or vstack") }
+    if !["auto", "hstack", "vstack"].any({ w => w == layout }) { fail usage("--layout takes auto, hstack, or vstack") }
     let ask = Ask { out: given.value("--out"), layout, audio, batch, short: short_edge(given)?, crf: quality(given)?, minutes: minutes_of(given, 10.0)?, label: label_of(given), allows_sharp: given.has("--allow-no-blur") }
     if is_frames {
         let typed = given.value("--fps") ?? "15"
@@ -165,7 +165,7 @@ priv fn named(file: str, here: str) -> std.json.Value needs { std.sys.Fs } {
     let path = js.path.posix(js.path.relative(here, file))
     let is_plain = [path.byte(i) for i in 0..path.len()].all { c => c >= 32 && c != 127 && c != ':' }
     if !is_plain || path != path.trim() || path.split("/").any({ part => part.is_empty() || part.starts_with(".") }) { return .Null }
-    let v = (try studio.version(file)).ok() ?? return .Null
+    let v = studio.version(file) ?? return .Null
     let out = std.json.object()
     out.push("path", .Str(path))
     out.push("size", std.json.Value.from_u64(v.size))

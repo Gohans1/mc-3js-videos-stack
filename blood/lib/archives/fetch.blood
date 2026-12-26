@@ -16,7 +16,8 @@ pub fn drive_url(link: str) -> str {
     let rest = link[at..].clone()
     let id = ""
     if rest.starts_with("file/d/") { id = id_at(rest, 7) } else if rest.starts_with("open?") || rest.starts_with("uc?") {
-        for part in rest[(rest.find("?") ?? 0) + 1..].split("&") { if part.starts_with("id=") { id = id_at(part, 3) } }
+        let query = rest[(rest.find("?") ?? 0) + 1..].clone()
+        for part in query.split("&") { if part.starts_with("id=") { id = id_at(part, 3) } }
     }
     if id.is_empty() { link.clone() } else { "https://drive.usercontent.google.com/download?id=$id&export=download&confirm=t" }
 }

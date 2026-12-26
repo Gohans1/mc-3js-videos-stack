@@ -76,10 +76,10 @@ test "words that make no sense end before a folder is made" {
             ("--min-scene 0", "--min-scene takes a positive finite number")
         ]
         for c in cases {
-            let words = [file.clone(), "--out", "${box.path()}/out"]
+            let words: Vec<str> = [file.clone(), "--out", "${box.path()}/out"]
             words.append_move(c.0.split(" "))
-            let r = try answer(words)
-            if r is .Err(args.Halt { code, err, .. }) { assert code == 2 && err.contains(c.1) } else { assert false }
+            let (code, said) = try { (answer(words)?, "no refusal") } catch { args.Halt { code, err, .. } => (code, err), _ => (0, "another failure") }
+            assert code == 2 && said.contains(c.1)
         }
         assert !(std.sys.Fs.exists("${box.path()}/out")?)
     }

@@ -19,7 +19,7 @@ priv fn page_head(video: str) -> str {
 priv fn write_gallery(s: Source, run: str, mut all: Vec<Scene>, from: f64, to: Option<f64>, limit: pictures.Limit)
     needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { pictures.Trouble, std.sys.IoError }
 {
-    let page = [page_head(s.video)]
+    let page: Vec<str> = [page_head(s.video)]
     if !all.is_empty() {
         let last = s.times[s.times.len() - 1]
         let shapes = pictures.aspects(s.video, s.origin, std.num.min(to ?? last, last), limit)?

@@ -119,9 +119,9 @@ priv fn runs(pairs: Vec<Pair>, bin: f64, status_of: (Bin, Bin) -> Option<str>) -
     for p in pairs {
         let status: Option<str> = if p.ours is .Some(o) { status_of(p.r, o) } else { .None }
         if status is .Some(s) {
-            if before == status && (p.t - last - bin).abs() < 1e-6 {
+            if before == Option.Some(s.clone()) && (p.t - last - bin).abs() < 1e-6 {
                 all[all.len() - 1].pairs.push(p)
-            } else { all.push(Run { status: s, pairs: [p] }) }
+            } else { all.push(Run { status: s.clone(), pairs: [p] }) }
             last = p.t
         }
         before = status
@@ -136,7 +136,7 @@ priv fn runs(pairs: Vec<Pair>, bin: f64, status_of: (Bin, Bin) -> Option<str>) -
 
 /// One axis summed over a run, in the reference and in ours.
 priv fn travelled(run: Run, axis: Axis) -> (f64, f64) {
-    let (r, o) = (0.0, 0.0)
+    let (r, o): (f64, f64) = (0.0, 0.0)
     for p in run.pairs {
         r += axis.of(p.r.camera ?? Move {})
         o += axis.of((p.ours ?? Bin {}).camera ?? Move {})
@@ -186,7 +186,7 @@ priv fn heading(dx: f64, dy: f64) -> str {
 
 /// Where the subject went through a run, and how far.
 priv fn went(run: Run, in_ours: bool) -> str {
-    let (dx, dy) = (0.0, 0.0)
+    let (dx, dy): (f64, f64) = (0.0, 0.0)
     for p in run.pairs {
         let s = (if in_ours { p.ours ?? Bin {} } else { p.r }).subject ?? Subject {}
         dx += s.dx
@@ -209,7 +209,7 @@ priv fn subject_findings(pairs: Vec<Pair>, bin: f64) -> Vec<Finding> {
 }
 
 priv fn mean(bins: Vec<Bin>, of: (Bin) -> f64) -> f64 {
-    let (total, frames) = (0.0, 0.0)
+    let (total, frames): (f64, f64) = (0.0, 0.0)
     for b in bins { total += of(b) * b.frames; frames += b.frames }
     total / frames
 }
@@ -310,7 +310,7 @@ priv fn look_text(all: Vec<Shot>) -> str {
     let lines: Vec<str> = ["## Look per shot", "", LOOK_HEAD, ""]
     for k in 0..all.len() {
         let s = all[k]
-        let said = s.skipped ?? std.text.join(["${f.kind} ${f.say}" for f in s.findings], "; ")
+        let said = s.skipped.clone() ?? std.text.join(["${f.kind} ${f.say}" for f in s.findings], "; ")
         if !said.is_empty() { lines.push("- shot ${k + 1} ${stretch(s.from, s.to)}: $said") }
     }
     lines.push("")

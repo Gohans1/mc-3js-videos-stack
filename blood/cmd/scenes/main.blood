@@ -73,7 +73,7 @@ priv fn threshold_of(given: args.Given, method: str) -> Option<f64> fails { args
 }
 
 priv fn read_ask(argv: Vec<str>) -> Ask needs { std.sys.Fs, std.sys.Process } fails { args.Halt } {
-    let options = ["--method METHOD", "--threshold N", "--from S", "--to S", "--min-scene S", "--minutes N", "--out DIR", "--no-images"]
+    let options: Vec<str> = ["--method METHOD", "--threshold N", "--from S", "--to S", "--min-scene S", "--minutes N", "--out DIR", "--no-images"]
     let given = args.read(args.Rules { help: HELP, options, words: .Some(1) }, argv)?
     if given.words.is_empty() { fail args.wrong("which video? bun run scenes <video>") }
     let video = source_of(given.words[0])?
@@ -142,7 +142,7 @@ priv fn study(mut r: Report, b: pictures.Bounds, times: Vec<f64>, run: str)
     r.stage = .Some("source-decode")
     r.save(report)?
     try {
-        let decode = ["-nostdin", "-xerror", "-v", "error", "-i", r.source.clone(), "-map", "0:V:0", "-fps_mode", "passthrough", "-f", "null", "-"]
+        let decode: Vec<str> = ["-nostdin", "-xerror", "-v", "error", "-i", r.source.clone(), "-map", "0:V:0", "-fps_mode", "passthrough", "-f", "null", "-"]
         let _ = ffmpeg.run("ffmpeg", decode, limit.seconds(3600, "FFmpeg picture decode")?)?
         r.stage = .None
         let version = ffmpeg.run(r.python, ["-c", "import importlib.metadata; print(importlib.metadata.version('scenedetect'))"], limit.seconds(10, "scenedetect version")?)?
@@ -173,7 +173,7 @@ priv fn study(mut r: Report, b: pictures.Bounds, times: Vec<f64>, run: str)
 priv fn begin(ask: Ask, run: str, picture_from: Option<f64>) -> Report needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
     let with = python()
     let threshold = if ask.threshold is .Some(n) { py.number(n) } else if ask.method == "adaptive" { "3" } else if ask.method == "content" { "27" } else { "12" }
-    let command = [
+    let command: Vec<str> = [
         with.clone(), "-m", "scenedetect", "-c", js.path.resolve(run, "scenedetect.cfg"), "-i", ask.video.clone(), "-o", run.clone(), "-b", "opencv"
         "-m", "${py.number(ask.min_scene)}s", "-s", js.path.resolve(run, "metrics.csv"), "detect-${ask.method}", "--threshold", threshold.clone()
         "list-scenes", "--skip-cuts", "--filename", "scenes.csv"

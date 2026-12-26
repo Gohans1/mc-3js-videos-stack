@@ -10,7 +10,7 @@ pub fn port(project: str) -> Option<u64> needs { std.sys.Fs, std.sys.Process } {
 }
 
 priv fn read_port(project: str, file: str) -> Option<u64> needs { std.sys.Fs, std.sys.Process } {
-    let info = (try std.json.Value.parse(files.read(file)?)?).ok() ?? return .None
+    let info = std.json.Value.parse(files.read(file) ?? "") ?? return .None
     let found = js.json.whole(info, "port") ?? (std.num.parse_u64(js.json.str(info, "port") ?? "") ?? 0)
     if found < 1 || found > 65535 { return .None }
     if js.json.whole(info, "pid") is .Some(pid) { if !proc.alive(pid) { return .None } }

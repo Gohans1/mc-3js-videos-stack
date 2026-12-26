@@ -90,7 +90,7 @@ priv fn keys_of(v: vault.Vault) -> Vec<Key> needs { std.sys.Env, std.sys.Fs } {
         if !file.is_empty() && holds(js.path.join(secrets, file), names) { source = .Some("~/.secrets/$file") }
         if names.any({ n => v.setting(n).is_some() }) { source = .Some("env") }
         if gives(own, names) { source = .Some(".env.local") }
-        out.push(Key { id, label, source, unlocks, how })
+        out.push(Key { id: id.clone(), label: label.clone(), source, unlocks: unlocks.clone(), how: how.clone() })
     }
     let profiles = js.path.join(home(), ".agent-browser/profiles")
     let assets = v.setting("REAL_BROWSER_PROFILE") ?? js.path.join(profiles, "assets")
@@ -119,7 +119,7 @@ test "a key is found where commands look for it, and its value is never told" {
         std.sys.write_text("C:\\me\\.config\\gmn\\config.json", "{\"keys\":[{\"key\":\"hidden-value\"}]}")?
         std.sys.write_text("C:\\me\\.agent-browser\\profiles\\assets\\Default\\Preferences", "{}")?
         let all = keys_of(vault.open("C:/repo")?)
-        let sources = [k.source ?? "-" for k in all]
+        let sources = [k.source.clone() ?? "-" for k in all]
         assert sources[..6] == [".env.local", "~/.secrets/genvoice.env", "-", "~/.config/gmn/config.json", "-", "env"][..6]
         assert all[6].source.is_some() && all[7].source.is_none()
         for k in all { assert !std.json.encode(k.json()).contains("hidden-value") }
