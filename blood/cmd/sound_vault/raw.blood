@@ -1,0 +1,259 @@
+/// Bringing in the raw packs of `scripts/sound-raw.json`.
+namespace sound_vault
+
+const RAW_HELP: str = """
+    Downloads the raw sound packs listed in scripts/sound-raw.json into <externalRoot>/sound-raw/<source>/<pack>/
+    (vault.json, default E:/mc_vault). Every zip is checked against its pinned sha256 and unpacked; a torrent pack is
+    checked against its pinned info hash and downloaded by aria2c (scoop install aria2), every file under a name Windows
+    accepts. A pack already there is kept, so a rerun downloads nothing. From the repo root:
+      bun run fetch:sound-raw
+    A pack its site hands only to a browser (a zip, or a .torrent behind a bot check) is named at the end with its page:
+    download it there and run this again (it is taken from Downloads or sound-raw/inbox). Torrents run for hours: stop any
+    time, the next run resumes. Adding a pack = adding its line to scripts/sound-raw.json.
+      --no-torrents    leave the torrents for later: they are named at the end
+      --json           what was unpacked, kept, waits for you and failed, as JSON
+    """
+
+/// Windows' classic path limit is 260; the rest is left for the pack's own folder.
+const LONGEST_PATH: u64 = 240
+
+@derive(std.Json)
+priv struct Fetched { unpacked: Vec<str> = [], kept: Vec<str> = [], waiting: Vec<str> = [], failed: Vec<str> = [] }
+
+/// A torrent whose files are wanted: their paths in `folder` and their sizes.
+priv struct Queued { id: str, page: str, btih: str, folder: str, file: str, paths: Vec<str>, sizes: Vec<u64> }
+
+priv fn raw(v: vault.Vault, rest: Vec<str>)
+    needs { proc.Kernel, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Stdio }
+    fails { args.Halt, Fault, std.sys.IoError }
+{
+    let given = args.read(args.Rules { help: RAW_HELP, options: ["--no-torrents", "--json"], words: .Some(0) }, rest)?
+    if !files.exists(v.external) { fail Fault { why: "${v.external} is not there: mount it, or set vault.json \"externalRoot\" (or MC_VAULT_EXTERNAL) to a drive with room" } }
+    let is_json = given.has("--json")
+    let tell = { line: str => if is_json { std.sys.Stdio.eprintln(line) } else { say(line) } }
+    let r = fetch(Places.of(v), !given.has("--no-torrents"), { line => tell(line) }, { input => aria2(input)? })?
+    if is_json { say(js.stringify(r, 2) ?? "{}") } else {
+        say("Sound packs in ${js.path.resolve(v.external, "sound-raw")}: ${r.unpacked.len()} unpacked, ${r.kept.len()} already there.")
+        for w in r.waiting { say("Waiting for you: $w") }
+    }
+    if !r.failed.is_empty() { fail Fault { why: "${r.failed.len()} failed: ${std.text.join(r.failed, ", ")}. Run bun run fetch:sound-raw again." } }
+}
+
+/// The file somebody downloaded with a browser: `Sounds (1).zip` serves for `sounds.zip`.
+priv fn by_hand(folders: Vec<str>, name: str) -> Option<str> needs { std.sys.Fs } {
+    let low = std.text.lower(name)
+    let dot = low.rfind(".") catch { _ => low.len() }
+    for folder in folders {
+        let hits: Vec<str> = []
+        for e in std.sys.Fs.list(folder) ?? [] {
+            let other = std.text.lower(e.name)
+            if other.starts_with(low[..dot]) && other.ends_with(low[dot..]) { hits.push(e.name.clone()) }
+        }
+        hits.sort_by { (a: str, b: str) -> std.Ordering => js.text.compare(a, b) }
+        if hits.get_cloned(0) is .Some(hit) { return .Some(js.path.resolve(folder, hit)) }
+    }
+    .None
+}
+
+priv fn write_mark(folder: str, key: str, pin: str, count: u64, from: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let mark = object([(key, .Str(pin.clone())), ("files", amount(count.to_f64())), ("from", .Str(from.clone()))])
+    std.sys.write_text("$folder/.pack.json", "${js.stringify(mark, 2) ?? "{}"}\n")?
+}
+
+/// Unpacks `zip` in place of `folder`, without what macOS adds; how many files that is.
+priv fn unpack_pack(zip: str, folder: str) -> u64 needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { unpack.Bad, std.sys.IoError } {
+    let part = "$folder.${std.sys.Process.pid()}.part"
+    std.sys.Fs.remove_all(part) ?? ()
+    defer { std.sys.Fs.remove_all(part) ?? () }
+    let count: u64 = 0
+    for name in unpack.to_folder(zip, part, js.path.name(zip))? {
+        if js.path.posix(name).split("/").any { p => p == "__MACOSX" || p.starts_with("._") } { std.sys.Fs.remove(js.path.resolve(part, name))? } else { count += 1 }
+    }
+    std.sys.Fs.remove_all("$part/__MACOSX") ?? ()
+    std.sys.Fs.remove_all(folder) ?? ()
+    files.rename(part, folder)?
+    count
+}
+
+/// `download` is given the list aria2c reads, and comes back when it ended.
+priv fn fetch(at: Places, has_torrents: bool, tell: |str| from { tell }, download: |str| from { download } fails E) -> Fetched
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { Fault, std.sys.IoError, E }
+{
+    let raw = js.path.resolve(at.external, "sound-raw")
+    let inbox = js.path.resolve(raw, "inbox")
+    let r = Fetched {}
+    let queued: Vec<Queued> = []
+    for (source, row) in js.json.entries(js.json.get(document("${at.root}/scripts/sound-raw.json")?, "sources")) {
+        for p in js.json.list(js.json.get(row, "packs")) {
+            let (id, title, page) = (text(p, "id"), text(p, "title"), text(p, "page"))
+            let folder = js.path.resolve(raw, "$source/$id")
+            let zip = js.path.resolve(raw, "$source/.zips/$id.zip")
+            let failed = { why: str => tell("$source/$id: $why"); r.failed.push(id.clone()) }
+            try {
+                let pin = js.json.str(p, "btih") ?? text(p, "sha256")
+                let mark = document("$folder/.pack.json")?
+                if files.exists("$folder/.pack.json") && (pin.is_empty() || (js.json.str(mark, "btih") ?? text(mark, "sha256")) == pin) { r.kept.push(id.clone()); continue }
+                if js.json.str(p, "torrent") is .Some(name) {
+                    let .Some(found) = by_hand([inbox.clone(), at.downloads.clone()], name) else {
+                        r.waiting.push("$title: open $page, press its official torrent link, leave $name in Downloads or $inbox")
+                        continue
+                    }
+                    let torrent = read_torrent(std.sys.Fs.read(found)?)?
+                    if torrent.btih != pin { fail Fault { why: "$found is torrent ${torrent.btih}, not the pinned $pin" } }
+                    let file = js.path.resolve(raw, "$source/.torrents/$id.torrent")
+                    std.sys.Fs.make_dir_all(js.path.parent(file))?
+                    std.sys.Fs.copy_file(found, file)?
+                    if !has_torrents {
+                        r.waiting.push("$title: bun run fetch:sound-raw downloads it (hours; start it detached, stop any time, a rerun resumes), then bun run setup:sound")
+                        continue
+                    }
+                    let budget = LONGEST_PATH - std.num.min(LONGEST_PATH - 1, js.text.length(folder)) - 1
+                    queued.push(Queued { id: id.clone(), page, btih: pin, folder, file, paths: torrent_paths(torrent, budget), sizes: [f.length for f in torrent.files] })
+                    continue
+                }
+                if js.json.str(p, "file") is .Some(url) {
+                    let _ = web.bring(url, zip, .None, { path => (files.sha256(std.sys.Fs.read(path)?) catch { std.sys.IoError { .. } => "" }) == pin })?
+                } else {
+                    let name = text(p, "byHand")
+                    let .Some(found) = by_hand([inbox.clone(), at.downloads.clone()], name) else {
+                        r.waiting.push("$title: open $page, press Download, leave $name in Downloads or $inbox")
+                        continue
+                    }
+                    std.sys.Fs.make_dir_all(js.path.parent(zip))?
+                    std.sys.Fs.copy_file(found, zip)?
+                }
+                let count = unpack_pack(zip, folder)?
+                write_mark(folder, "sha256", files.sha256(std.sys.Fs.read(zip)?), count, js.json.str(p, "file") ?? page)?
+                r.unpacked.push(id.clone())
+                tell("$source/$id: $count files")
+            } catch {
+                Fault { why } => failed(why),
+                NoTorrent {} => failed("not a .torrent file"),
+                unpack.Bad { why } => failed(why),
+                web.Down { why } => failed(why),
+                std.sys.IoError { kind, path } => failed("$path: ${kind.message()}"),
+            }
+        }
+    }
+    if !queued.is_empty() { torrents(queued, mut r, { line => tell(line) }, { input => download(input)? })? }
+    r
+}
+
+/// All in one aria2c, two torrents at a time.
+priv fn torrents(all: Vec<Queued>, mut r: Fetched, tell: |str| from { tell }, download: |str| from { download } fails E)
+    needs { std.sys.Fs } fails { std.sys.IoError, E }
+{
+    tell("Downloading ${all.len()} torrent packs with aria2c, 2 at a time (stop any time; a rerun resumes)")
+    let list = ""
+    for q in all {
+        list.push("${q.file}\n  dir=${q.folder}\n")
+        for i in 0..q.paths.len() { list.push("  index-out=${i + 1}=${q.paths[i]}\n") }
+    }
+    let input = "${js.path.parent(js.path.parent(js.path.parent(all[0].file)))}/.aria2.txt"
+    std.sys.write_text(input, list)?
+    download(input)?
+    for q in all {
+        let missing: u64 = 0
+        for i in 0..q.paths.len() {
+            let is_whole = (std.sys.Fs.stat(js.path.resolve(q.folder, q.paths[i]))?.len == q.sizes[i]) catch { std.sys.IoError { .. } => false }
+            if !is_whole { missing += 1 }
+        }
+        let is_going = (std.sys.Fs.list(q.folder) ?? []).any { e => e.name.ends_with(".aria2") }
+        if missing > 0 || is_going {
+            tell("${q.id}: ${if missing > 0 { "$missing" } else { "some" }} of ${q.paths.len()} files not finished yet")
+            r.failed.push(q.id.clone())
+            continue
+        }
+        write_mark(q.folder, "btih", q.btih, q.paths.len(), q.page)?
+        r.unpacked.push(q.id.clone())
+        tell("${q.id}: ${q.paths.len()} files")
+    }
+}
+
+/// How it ended is not asked: the files say what is there.
+priv fn aria2(input: str) needs { proc.Kernel, std.sys.Process, std.sys.Signals, std.sys.Stdio } fails { std.sys.IoError } {
+    let cmd = std.sys.command("aria2c")
+    cmd.args = ["--input-file=$input", "--max-concurrent-downloads=2", "--continue=true", "--seed-time=0", "--file-allocation=none", "--summary-interval=60", "--console-log-level=warn"]
+    if !std.sys.Stdio.is_tty(1) { cmd.args.push("--show-console-readout=false") }
+    let _ = proc.run(cmd) catch { std.sys.IoError { kind, .. } => {
+        std.sys.Stdio.eprintln("aria2c could not start (${kind.message()}): install it (scoop install aria2, brew install aria2, apt install aria2)")
+        1
+    } }
+}
+
+/// A zip that stores its files as they are.
+priv fn stored_zip(all: Vec<(str, str)>) -> Vec<u8> {
+    let le = { value: u64, width: u64 => [((value >> (8 * i)) & 255).to_u8() for i in 0..width] }
+    let (out, list): (Vec<u8>, Vec<u8>) = ([], [])
+    for (name, plain) in all {
+        let (at, crc) = (out.len(), std.hash.crc32(std.bytes.of_str(plain)).to_u64())
+        for (value, width) in [(0x04034b50, 4), (20, 2), (0, 4), (0, 4), (crc, 4), (plain.len(), 4), (plain.len(), 4), (name.len(), 2), (0, 2)] { out.append_move(le(value, width)) }
+        out.push_bytes(name)
+        out.push_bytes(plain)
+        for (value, width) in [(0x02014b50, 4), (20, 2), (20, 2), (0, 4), (0, 4), (crc, 4), (plain.len(), 4), (plain.len(), 4), (name.len(), 2), (0, 2), (0, 2), (0, 2), (0, 2), (0, 4), (at, 4)] { list.append_move(le(value, width)) }
+        list.push_bytes(name)
+    }
+    let start = out.len()
+    let size = list.len()
+    out.append_move(list)
+    for (value, width) in [(0x06054b50, 4), (0, 4), (all.len(), 2), (all.len(), 2), (size, 4), (start, 4), (0, 2)] { out.append_move(le(value, width)) }
+    out
+}
+
+test "a zip is checked, unpacked without what macOS adds, and not asked for again" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("sound-raw-")?
+        defer dir.close_quiet()
+        let root = js.path.posix(dir.path())
+        let zips = "$root/ext/sound-raw/kenney/.zips"
+        for made in ["$root/scripts", zips, "$root/downloads"] { std.sys.Fs.make_dir_all(made)? }
+        let good = stored_zip([("Audio/click.ogg", "ogg"), ("__MACOSX/Audio/._click.ogg", "mac")])
+        let out = stored_zip([("../../escape.ogg", "x")])
+        std.sys.Fs.write("$zips/ui.zip", good)?
+        std.sys.Fs.write("$zips/bad.zip", good)?
+        std.sys.Fs.write("$zips/escape.zip", out)?
+        let row = { id: str, pin: str => "{\"id\":\"$id\",\"title\":\"$id\",\"file\":\"http://127.0.0.1:9/$id.zip\",\"sha256\":\"$pin\"}" }
+        let packs = std.text.join([row("ui", files.sha256(good)), row("bad", "0".repeat(64)), row("escape", files.sha256(out)), "{\"id\":\"hand\",\"title\":\"Hand\",\"page\":\"P\",\"byHand\":\"Hand.zip\"}"], ",")
+        std.sys.write_text("$root/scripts/sound-raw.json", "{\"sources\":{\"kenney\":{\"licence\":\"CC0 1.0\",\"packs\":[$packs]}}}")?
+        let at = Places { root: root.clone(), local: "$root/vault", external: "$root/ext", downloads: "$root/downloads" }
+        let again = { => fetch(at, true, { _ => }, { _ => })? }
+        let first = again()
+        assert first.unpacked == ["ui"] && first.failed == ["bad", "escape"] && first.waiting[0].contains("leave Hand.zip in Downloads")
+        assert std.sys.Fs.read_text("$root/ext/sound-raw/kenney/ui/Audio/click.ogg")? == "ogg"
+        assert !files.exists("$root/ext/sound-raw/kenney/ui/__MACOSX") && !files.exists("$root/ext/sound-raw/escape.ogg") && !files.exists("$root/ext/escape.ogg")
+        std.sys.Fs.remove("$zips/ui.zip")?
+        std.sys.Fs.write("$root/downloads/hand (1).zip", good)?
+        let second = again()
+        assert second.kept == ["ui"] && second.unpacked == ["hand"]
+    }
+}
+
+test "a torrent must be the pinned one, is downloaded once, and waits when torrents are left out" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("sound-raw-")?
+        defer dir.close_quiet()
+        let root = js.path.posix(dir.path())
+        for made in ["$root/scripts", "$root/downloads"] { std.sys.Fs.make_dir_all(made)? }
+        let (raw, btih) = made_torrent([["Lib ", "hit.wav"]])
+        std.sys.write_text("$root/scripts/sound-raw.json", "{\"sources\":{\"sonniss\":{\"packs\":[{\"id\":\"gdc-2016\",\"title\":\"GDC\",\"torrent\":\"GDC.torrent\",\"btih\":\"$btih\"}]}}}")?
+        let at = Places { root: root.clone(), local: "$root/vault", external: "$root/ext", downloads: "$root/downloads" }
+        let lib = "$root/ext/sound-raw/sonniss/gdc-2016/Lib"
+        let runs: u64 = 0
+        let again = { is_whole: bool, has_torrents: bool =>
+            fetch(at, has_torrents, { _ => }, { input =>
+                runs += 1
+                assert std.sys.Fs.read_text(input)?.ends_with("  index-out=1=Lib/hit.wav\n")
+                std.sys.Fs.make_dir_all(lib)?
+                std.sys.write_text("$lib/hit.wav", if is_whole { "x" } else { "" })?
+            })?
+        }
+        assert again(true, true).waiting[0].contains("GDC.torrent")
+        std.sys.write_text("$root/downloads/GDC.torrent", made_torrent([["other", "y.wav"]]).0)?
+        assert again(true, true).failed == ["gdc-2016"] && runs == 0
+        std.sys.write_text("$root/downloads/GDC.torrent", raw)?
+        assert again(true, false).waiting[0].contains("fetch:sound-raw") && runs == 0
+        assert again(false, true).failed == ["gdc-2016"]
+        assert again(true, true).unpacked == ["gdc-2016"]
+        assert again(true, true).kept == ["gdc-2016"] && runs == 2
+    }
+}

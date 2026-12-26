@@ -1,0 +1,207 @@
+/// Checking, cutting and levelling recordings.
+namespace sound_vault
+
+/// Boosting more than this brings up noise only.
+const MOST_BOOST_DB: f64 = 30.0
+
+/// Starts as a WAV and holds more than a header.
+priv fn is_wav(path: str) -> bool needs { std.sys.Fs } {
+    try {
+        let fd = std.sys.Fs.open(path, .Read)?
+        defer std.sys.Fs.close_quiet(move fd)
+        if std.sys.Fs.stat(path)?.len <= 44 { return false }
+        let head = std.bytes.Bytes.new()
+        let _ = std.sys.Fs.read_at(fd, 0, 12, mut head)?
+        let h = head.into_vec()
+        h.len() == 12 && std.bytes.eq(h[0..4], std.bytes.of_str("RIFF")) && std.bytes.eq(h[8..12], std.bytes.of_str("WAVE"))
+    } catch { _ => false }
+}
+
+/// A download that plays.
+priv fn is_audio(path: str) -> bool needs { std.sys.Clock, std.sys.Fs, std.sys.Process } {
+    if !files.is_file(path) || (std.sys.Fs.stat(path)?.len catch { _ => 0 }) < 44 { return false }
+    (ffmpeg.length(path, 30) catch { _ => Option<f64>.None } ?? 0.0) > 0.0
+}
+
+priv fn seconds_of(path: str) -> f64 needs { std.sys.Clock, std.sys.Process } fails { ffmpeg.Failed } {
+    js.parse_number(std.text.from_utf8_lossy(ffmpeg.run("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path.clone()], 30)?.out).trim())
+}
+
+/// The loudest sample in dBFS, as FFmpeg's `astats` measures it; -1 when it says nothing.
+priv fn peak_db(path: str, part: Vec<str>) -> f64 needs { std.sys.Clock, std.sys.Process } fails { ffmpeg.Failed } {
+    let words: Vec<str> = ["-nostdin"]
+    words.append_cloned(part)
+    words.append_move(["-i", path.clone(), "-af", "astats=metadata=0:reset=0", "-f", "null", "-"])
+    let top: Option<f64> = .None
+    for line in ffmpeg.run("ffmpeg", words, 120)?.said.lines() {
+        let at = line.find("Peak level dB:") ?? continue
+        let x = js.parse_number(line[at + "Peak level dB:".len()..].trim())
+        if x.is_finite() { top = .Some(if top is .Some(t) { std.num.max(t, x) } else { x }) }
+    }
+    top ?? -1.0
+}
+
+/// How a recording becomes a 16-bit WAV of the vault.
+priv struct Shape {
+    rate: u64 = 48000
+    channels: Option<u64> = .None
+    /// Brought to -1 dBFS; else only what is louder is turned down to that.
+    is_levelled: bool = false
+    /// Only these seconds of it, with short fades at the cuts.
+    span: Option<(f64, f64)> = .None
+}
+
+priv fn to_wav(raw: str, target: str, shape: Shape) needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { Fault, ffmpeg.Failed, std.sys.IoError } {
+    std.sys.Fs.make_dir_all(js.path.parent(target))?
+    let part = "$target.${std.sys.Process.pid()}.part.wav"
+    defer files.remove_quiet(part)
+    let seek: Vec<str> = if shape.span is .Some(s) { ["-ss", js.fixed(s.0, 3), "-to", js.fixed(s.1, 3)] } else { [] }
+    let peak = peak_db(raw, seek)?
+    let gain = if shape.is_levelled { std.num.min(-1.0 - peak, MOST_BOOST_DB) } else if peak > -1.0 { -1.0 - peak } else { 0.0 }
+    let filters: Vec<str> = []
+    if gain != 0.0 { filters.push("volume=${js.fixed(gain, 2)}dB") }
+    if shape.span is .Some(s) { filters.push("afade=t=in:d=0.003"); filters.push("afade=t=out:st=${js.fixed(s.1 - s.0 - 0.01, 3)}:d=0.01") }
+    let words: Vec<str> = ["-nostdin", "-v", "error", "-y"]
+    words.append_move(seek)
+    words.append_move(["-i", raw.clone()])
+    if !filters.is_empty() { words.append_move(["-af", std.text.join(filters, ",")]) }
+    words.append_move(["-ar", "${shape.rate}"])
+    if shape.channels is .Some(n) { words.append_move(["-ac", "$n"]) }
+    words.append_move(["-c:a", "pcm_s16le", part.clone()])
+    let _ = ffmpeg.run("ffmpeg", words, 90)?
+    if !is_wav(part) { fail Fault { why: "Invalid WAV converted from $raw" } }
+    files.rename(part, target)?
+}
+
+/// A recording with several takes in it is cut in its silences, blocks of 5 ms.
+const TAKE_RATE: u32 = 16000
+const BLOCK_S: f64 = 0.005
+const BLOCK: u64 = 80
+/// These numbers as the cache writes them: another set makes it start over.
+const TAKE_RULES: str = "{\"rate\":16000,\"blockS\":0.005,\"gapDb\":45,\"gapS\":0.35,\"edgeDb\":40,\"preS\":0.01,\"releaseS\":0.02,\"tailMaxS\":0.5,\"shortestS\":0.05}"
+
+/// The takes of a recording, from and to in seconds.
+priv fn takes_of(path: str) -> Vec<(f64, f64)> needs { std.sys.Clock, std.sys.Process } fails { ffmpeg.Failed } { takes_in(ffmpeg.decode(path, .Some(1), .Some(TAKE_RATE), 300)?) }
+
+priv fn takes_in(sound: Vec<f32>) -> Vec<(f64, f64)> {
+    let level: Vec<f64> = []
+    let at: u64 = 0
+    while at < sound.len() {
+        let top: f64 = 0.0
+        for x in sound[at..std.num.min(sound.len(), at + BLOCK)] { top = std.num.max(top, x.to_f64().abs()) }
+        level.push(top)
+        at += BLOCK
+    }
+    let loudest = { from: u64, to: u64 => { let top: f64 = 0.0; for x in level[from..to + 1] { top = std.num.max(top, x) }; top } }
+    if level.is_empty() { return [] }
+    let peak = loudest(0, level.len() - 1)
+    let below = { db: f64 => peak * samples.gain(-db) }
+    let runs: Vec<(u64, u64)> = []
+    for b in 0..level.len() {
+        if level[b] <= below(45.0) { continue }
+        let last = runs.len()
+        if last > 0 && b - runs[last - 1].1 <= 70 { runs[last - 1].1 = b } else { runs.push((b, b)) }
+    }
+    let out: Vec<(f64, f64)> = []
+    for i in 0..runs.len() {
+        let (a, z) = runs[i]
+        let top = loudest(a, z)
+        if top < below(MOST_BOOST_DB) { continue }
+        let from = if i > 0 { (runs[i - 1].1 + a + 1) / 2 } else { 0 }
+        let to = std.num.min(if i + 1 < runs.len() { (z + runs[i + 1].0) / 2 } else { level.len() - 1 }, z + 100)
+        let edge = top * samples.gain(-40.0)
+        while a > from && level[a - 1] > edge { a -= 1 }
+        while z < to && level[z + 1] > edge { z += 1 }
+        let start = std.num.max(from.to_f64() * BLOCK_S, a.to_f64() * BLOCK_S - 0.01)
+        let end = std.num.min(std.num.min((to + 1).to_f64() * BLOCK_S, sound.len().to_f64() / 16000.0), (z + 1).to_f64() * BLOCK_S + 0.02)
+        if end - start >= 0.05 { out.push((start, end)) }
+    }
+    out
+}
+
+/// What was measured of the recordings in a folder, kept in `.sort-cache.json` beside them.
+priv struct Cache { folder: str, rows: Map<str, Measured> }
+
+@derive(Clone)
+priv struct Measured { size: u64, changed: f64, seconds: Option<f64>, takes: Option<Vec<(f64, f64)>> }
+
+priv fn Cache.of(folder: str) -> Cache needs { std.sys.Fs } {
+    let rows: Map<str, Measured> = Map.new()
+    let doc = document(js.path.resolve(folder, ".sort-cache.json")) catch { _ => std.json.Value.Null }
+    if js.json.str(doc, "params") == Option.Some(TAKE_RULES) {
+        for (name, row) in js.json.entries(js.json.get(doc, "files")) {
+            let takes: Option<Vec<(f64, f64)>> = if js.json.get(row, "takes") is .List(_) {
+                .Some([(js.json.list(t)[0].as_f64() ?? 0.0, js.json.list(t)[1].as_f64() ?? 0.0) for t in js.json.list(js.json.get(row, "takes")) if js.json.list(t).len() == 2])
+            } else { .None }
+            rows.insert(name.clone(), Measured { size: (js.json.number(row, "size") ?? 0.0).to_u64(), changed: js.json.number(row, "mtimeMs") ?? 0.0, seconds: js.json.number(row, "seconds"), takes })
+        }
+    }
+    Cache { folder: folder.clone(), rows }
+}
+
+/// What is known of a file as it is now.
+priv fn Cache.row(c: Cache, name: str) -> Measured needs { std.sys.Fs } fails { std.sys.IoError } {
+    let s = files.followed(js.path.resolve(c.folder, name))?
+    let changed = s.modified.ns.to_f64() / 1000000.0
+    if c.rows.get(name) is .Some(row) { if row.size == s.len && (row.changed - changed).abs() < 0.001 { return row.clone() } }
+    Measured { size: s.len, changed, seconds: .None, takes: .None }
+}
+
+priv fn Cache.save(c: Cache) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError } {
+    let names: Vec<str> = [k.clone() for k in c.rows.keys()]
+    names.sort()
+    let rows = std.json.object()
+    for name in names {
+        let m = c.rows.get(name) ?? continue
+        let takes = if m.takes is .Some(t) { listed([listed([amount(x.0), amount(x.1)]) for x in t]) } else { std.json.Value.Null }
+        rows.push(name, object([("size", amount(m.size.to_f64())), ("mtimeMs", amount(m.changed)), ("seconds", if m.seconds is .Some(s) { amount(s) } else { .Null }), ("takes", takes)]))
+    }
+    files.write(js.path.resolve(c.folder, ".sort-cache.json"), "${js.compact(object([("params", .Str(TAKE_RULES)), ("files", rows.finish())])) ?? "{}"}\n")?
+}
+
+/// How many recordings are worked on at once.
+const AT_ONCE: u64 = 6
+
+priv enum Asked { Seconds, Takes }
+
+/// Measures the files that nothing is known of yet, and saves the cache as it goes: a pack is hours of audio.
+priv fn Cache.learn(mut c: Cache, names: Vec<str>, what: Asked)
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.tasks.Tasks } fails { ffmpeg.Failed, std.sys.IoError }
+{
+    let todo: Vec<(str, Measured)> = []
+    for name in names {
+        let row = c.row(name)?
+        if if what is .Seconds { row.seconds.is_some() } else { row.takes.is_some() } { c.rows.insert(name.clone(), row) } else { todo.push((name.clone(), row)) }
+    }
+    let at: u64 = 0
+    while at < todo.len() {
+        let from = at
+        let got = std.tasks.for_n_bounded<std.Result<Measured, ffmpeg.Failed>>(std.num.min(if what is .Seconds { 240 } else { 24 }, todo.len() - from), AT_ONCE) { i =>
+            let (name, row) = todo[from + i].clone()
+            let path = js.path.resolve(c.folder, name)
+            try { if what is .Seconds { row.seconds = .Some(seconds_of(path)?) } else { row.takes = .Some(takes_of(path)?) }; row }
+        }
+        for row in move got { c.rows.insert(todo[at].0.clone(), row?); at += 1 }
+        c.save()?
+    }
+}
+
+/// The cuts of a recording longer than `limit`, when its silences part it into takes that all fit.
+priv fn Cache.cuts(c: Cache, name: str, limit: f64) -> Vec<(f64, f64)> {
+    let takes = (c.rows.get(name) ?? return []).takes.clone() ?? return []
+    if takes.len() < 2 || takes.any({ t => t.1 - t.0 > limit }) { return [] }
+    [(thousandth(t.0), thousandth(t.1)) for t in takes]
+}
+
+priv fn thousandth(x: f64) -> f64 { (x * 1000.0 + 0.5).floor() / 1000.0 }
+
+test "silence of a third of a second parts takes, and a faint one is no take" {
+    let sound: Vec<f32> = Vec.filled(36800, 0.0)
+    let tone = { mut s: Vec<f32>, from: f64, to: f64, level: f64 => for i in (from * 16000.0).to_u64()..(to * 16000.0).to_u64() { s[i] = (level * std.f64.sin(i.to_f64() * 0.1727)).to_f32() } }
+    tone(mut sound, 0.0, 0.3, 0.3)
+    tone(mut sound, 0.9, 1.2, 0.3)
+    tone(mut sound, 2.0, 2.1, 0.003)
+    let takes = takes_in(sound)
+    assert takes.len() == 2 && takes[0].0 == 0.0 && (takes[0].1 - 0.32).abs() < 0.006 && (takes[1].0 - 0.89).abs() < 0.006
+    assert takes_in([]).is_empty()
+}

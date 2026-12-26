@@ -1,0 +1,179 @@
+/// `setup:sound`: every source of sounds filed as WAVs in `vault/sound`, with their licences and waveforms.
+namespace sound_vault
+
+const BUILD_HELP: str = """
+    Rebuilds vault/sound/{bgm,sfx}/<category>/ (WAV, -1 dBFS peaks) with SOURCES.json (title, licence, url) and PEAKS.json
+    from the downloaded Mixkit, Freesound CC0, Earshot bank and Cinetic BGM sources, and from the raw packs that
+    bun run fetch:sound-raw unpacked, filed by each pack's sort rules in scripts/sound-raw.json. From the repo root:
+      bun run setup:sound
+    A rebuild that re-files a sound moves it, so it never sits in two categories; a raw pack's sound its rules no longer
+    take leaves the vault. Look a sound up: bun run find <words>.
+    """
+
+priv struct Places { root: str, local: str, external: str, downloads: str }
+
+priv fn Places.of(v: vault.Vault) -> Places needs { std.sys.Env } {
+    Places { root: v.root.clone(), local: v.local.clone(), external: v.external.clone(), downloads: js.path.resolve(home(), "Downloads") }
+}
+
+priv fn home() -> str needs { std.sys.Env } { std.sys.Env.var("USERPROFILE") ?? "" }
+
+/// Which sources a build reads; a test leaves some out.
+priv struct Parts { has_earshot: bool = true, has_freesound: bool = true, has_music: bool = true }
+
+/// `SOURCES.json`: what is known of each sound, by its name.
+priv struct Book { folder: str, rows: Map<str, std.json.Value> }
+
+priv fn Book.save(b: Book) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError } {
+    let names: Vec<str> = [k.clone() for k in b.rows.keys()]
+    names.sort_by { (x: str, y: str) -> std.Ordering => js.text.compare(x, y) }
+    let out = std.json.object()
+    for name in names { if b.rows.get(name) is .Some(row) { out.push(name, row.clone()) } }
+    files.write("${b.folder}/SOURCES.json", "${js.stringify(out.finish(), 2) ?? "{}"}\n")?
+}
+
+/// The categories of `sfx` or `bgm`.
+priv fn Book.categories(b: Book, kind: str) -> Vec<str> needs { std.sys.Fs } {
+    [e.name.clone() for e in std.sys.Fs.list("${b.folder}/$kind") ?? [] if e.kind == .Dir]
+}
+
+priv fn Book.place(b: Book, kind: str, category: str, name: str) -> str { js.path.resolve(b.folder, "$kind/$category/$name.wav") }
+
+/// Where the sound goes. One filed in another category before is moved there.
+priv fn Book.claim(b: Book, kind: str, category: str, name: str) -> str needs { std.sys.Clock, std.sys.Fs } fails { std.sys.IoError } {
+    let target = b.place(kind, category, name)
+    if files.exists(target) { return target }
+    for other in b.categories(kind) {
+        let old = b.place(kind, other, name)
+        if !files.exists(old) { continue }
+        std.sys.Fs.make_dir_all(js.path.parent(target))?
+        files.rename(old, target)?
+        break
+    }
+    target
+}
+
+priv fn Book.drop(mut b: Book, name: str) needs { std.sys.Fs } {
+    b.rows.remove(name)
+    for category in b.categories("sfx") { files.remove_quiet(b.place("sfx", category, name)) }
+}
+
+/// The seconds the sound was cut from its recording at, as they were kept; `""` for a whole one.
+priv fn Book.span(b: Book, name: str) -> str {
+    let row = b.rows.get(name) ?? return ""
+    let span = js.json.list(js.json.get(row, "span"))
+    if span.len() == 2 { shown_span((span[0].as_f64() ?? 0.0, span[1].as_f64() ?? 0.0)) } else { "" }
+}
+
+priv fn shown_span(s: (f64, f64)) -> str { "${js.number(s.0)},${js.number(s.1)}" }
+
+priv fn span_json(s: (f64, f64)) -> std.json.Value { listed([amount(s.0), amount(s.1)]) }
+
+/// Rebuilds the vault's sounds; answers how many it holds.
+priv fn build(at: Places, parts: Parts) -> u64
+    needs { proc.Kernel, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks }
+    fails { Fault, ffmpeg.Failed, std.sys.IoError, web.Down }
+{
+    let book = Book { folder: js.path.resolve(at.local, "sound"), rows: Map.new() }
+    for (name, row) in js.json.entries(document("${book.folder}/SOURCES.json")?) { book.rows.insert(name.clone(), row.clone()) }
+    add_mixkit(at, mut book)?
+    if parts.has_earshot { add_earshot(at, mut book)? }
+    if parts.has_freesound { add_freesound(at, mut book)? }
+    if parts.has_music { add_music(at, mut book)? }
+    add_packs(at, mut book)?
+    book.save()?
+    keep_peaks(book.folder)?
+    book.rows.len()
+}
+
+/// The waveform of every WAV in the vault, for the Studio; only new and changed files are read.
+priv fn keep_peaks(folder: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.tasks.Tasks } fails { std.sys.IoError } {
+    let before = document("$folder/PEAKS.json") catch { _ => std.json.Value.Null }
+    let old: Map<str, std.json.Value> = Map.new()
+    for (name, row) in js.json.entries(before) { old.insert(name.clone(), row.clone()) }
+    let paths = wavs_in(folder)
+    let rows = std.tasks.for_n_bounded<Option<std.json.Value>>(paths.len(), AT_ONCE) { i => peaks_of(paths[i], old) }
+    let out = std.json.object()
+    for i in 0..paths.len() { if rows[i] is .Some(row) { out.push(stem(paths[i]), row.clone()) } }
+    files.write("$folder/PEAKS.json", "${js.compact(out.finish()) ?? "{}"}\n")?
+}
+
+priv fn peaks_of(path: str, old: Map<str, std.json.Value>) -> Option<std.json.Value> needs { std.sys.Fs } {
+    let s = files.followed(path) catch { _ => return .None }
+    let changed = (s.modified.ns.to_f64() / 1000000.0 + 0.5).floor()
+    if old.get(stem(path)) is .Some(row) {
+        let is_same = js.json.number(row, "size") == Option.Some(s.len.to_f64()) && js.json.number(row, "mtimeMs") == Option.Some(changed)
+        if is_same && js.json.number(row, "seconds").is_some() && js.json.get(row, "peaks") is .List(_) { return .Some(row.clone()) }
+    }
+    let about = wav.info(path) catch { _ => Option<wav.Info>.None }
+    let peaks = wav.peaks(path, 0.02, 3) catch { _ => Option<Vec<f64>>.None }
+    let (.Some(info), .Some(p)) = (about, peaks) else { return .None }
+    .Some(object([
+        ("seconds", amount(js.rounded(info.seconds, 3))), ("step", amount(0.02)), ("peaks", listed([amount(x) for x in p]))
+        ("size", amount(s.len.to_f64())), ("mtimeMs", amount(changed))
+    ]))
+}
+
+priv fn stem(path: str) -> str {
+    let name = js.path.name(path)
+    name[..name.rfind(".") ?? name.len()].clone()
+}
+
+priv fn wavs_in(folder: str) -> Vec<str> needs { std.sys.Fs } {
+    let all = std.sys.Fs.list(folder) ?? []
+    all.sort_by { (a: std.sys.DirEntry, b: std.sys.DirEntry) -> std.Ordering => js.text.compare(a.name, b.name) }
+    let out: Vec<str> = []
+    for e in all {
+        if e.name.starts_with(".") { continue }
+        let path = js.path.resolve(folder, e.name)
+        if e.kind == .Dir { out.append_move(wavs_in(path)) } else if std.text.lower(e.name).ends_with(".wav") { out.push(path) }
+    }
+    out
+}
+
+/// Tones to test with: `made` names a file and its FFmpeg source.
+priv fn test_tone(path: str, source: str, seconds: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { ffmpeg.Failed, std.sys.IoError } {
+    std.sys.Fs.make_dir_all(js.path.parent(path))?
+    let _ = ffmpeg.run("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "aevalsrc=$source:s=44100:d=$seconds", "-c:a", "libvorbis", path.clone()], 60)?
+}
+
+test "a pack is filed by its rules, levelled, named, cut at silences, and what no rule takes leaves" {
+    provide { std.sys.Host, std.tasks.PoolTasks, proc.Kernel } {
+        let dir = std.r#test.TempDir.with_prefix("sound-vault-")?
+        defer dir.close_quiet()
+        let root = js.path.posix(dir.path())
+        let pack = "$root/ext/sound-raw/kenney/ui"
+        let tone = { name: str, level: str, hz: str, seconds: str => test_tone("$pack/$name", "$level*sin(2*PI*$hz*t)", seconds)? }
+        for (name, level, hz, seconds) in [
+            ("Audio/click_001.ogg", "0.7079", "660", "0.2"), ("Audio/click_002.ogg", "0.03162", "880", "0.2"), ("Audio/error_001.ogg", "0.7079", "220", "0.2")
+            ("Audio/round_1.ogg", "0.7079", "660", "0.2"), ("Audio/round_2.ogg", "0.7079", "660", "0.2"), ("Audio/drone_001.ogg", "0.7079", "110", "2.5")
+            ("Lib/EFX INT Rope,creak,taut 03.M.ogg", "0.7079", "660", "0.2"), ("Preview.ogg", "0.7079", "660", "0.2")
+        ] { tone(name, level, hz, seconds) }
+        test_tone("$pack/Lib/shots_01.ogg", "sin(2*PI*440*t)*(0.3*lt(mod(t\\,0.9)\\,0.3)*lt(t\\,1.5)+0.003*between(t\\,2.0\\,2.1))", "2.3")?
+        std.sys.write_text("$pack/.pack.json", "{}")?
+        std.sys.Fs.make_dir_all("$root/scripts")?
+        std.sys.write_text("$root/scripts/sfx-catalogue.json", "{\"sounds\":[]}")?
+        let rules = [
+            "{\"match\":\"/click_\",\"category\":\"clicks\",\"for\":\"a UI click\"}", "{\"match\":\"/error_\",\"category\":\"notifications\",\"title\":\"{name} beep\",\"for\":\"a UI error\"}"
+            "{\"match\":\"/round_\",\"category\":\"voices\",\"takes\":false,\"for\":\"an announcer\"}", "{\"match\":\"(?i:rope)\",\"category\":\"foley\",\"for\":\"a rope\"}"
+            "{\"match\":\"/shots_\",\"category\":\"weapons\",\"for\":\"a shot\"}", "{\"match\":\"/drone_\",\"category\":\"sci-fi\",\"for\":\"a drone\"}"
+        ]
+        let list = { some: str => std.sys.write_text("$root/scripts/sound-raw.json", "{\"sources\":{\"kenney\":{\"licence\":\"CC0 1.0\",\"prefix\":\"ken\",\"skip\":\"(^|/)Preview[^/]*$$\",\"titleDrop\":\"(?i:(?<![a-z])(efx|int)(?![a-z]))\",\"maxSeconds\":1,\"packs\":[{\"id\":\"ui\",\"key\":\"ui\",\"title\":\"UI\",\"page\":\"https://kenney.nl/ui\",\"sort\":[$some]}]}}}")? }
+        let at = Places { root: root.clone(), local: "$root/vault", external: "$root/ext", downloads: "$root/none" }
+        let own = Parts { has_earshot: false, has_freesound: false, has_music: false }
+        list(std.text.join(rules, ","))
+        let _ = build(at, own)?
+        let book = document("$root/vault/sound/SOURCES.json")?
+        let of = { name: str, key: str => text(js.json.get(book, name), key) }
+        assert of("ken-ui-click-002", "family") == "ken-ui-click" && of("ken-ui-round-1", "title") == "Round 1" && of("ken-ui-round-1", "family") == ""
+        assert of("ken-ui-efx-int-rope-creak-taut-03", "title") == "Rope, creak, taut" && of("ken-ui-error-001", "title") == "Error beep"
+        assert book.get("ken-ui-drone-001") is .None && book.get("ken-ui-shots-01-take-2") is .Some(_) && book.get("ken-ui-shots-01-take-3") is .None
+        let quiet: f64 = 0.0
+        for x in wav.peaks("$root/vault/sound/sfx/clicks/ken-ui-click-002.wav", 0.02, 3)? ?? [] { quiet = std.num.max(quiet, x) }
+        assert quiet > 0.8 && quiet < 0.92
+        assert js.json.entries(document("$root/vault/sound/PEAKS.json")?).len() == js.json.entries(book).len()
+        list(rules[0].clone())
+        let _ = build(at, own)?
+        assert document("$root/vault/sound/SOURCES.json")?.get("ken-ui-error-001") is .None && !files.exists("$root/vault/sound/sfx/notifications/ken-ui-error-001.wav")
+    }
+}

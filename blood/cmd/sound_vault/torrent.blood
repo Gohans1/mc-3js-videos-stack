@@ -1,0 +1,174 @@
+/// Reading a .torrent: its pinned hash and its files, each under a name Windows accepts.
+namespace sound_vault
+
+priv struct NoTorrent { }
+
+priv const DEEPEST: u64 = 64
+
+priv enum Node {
+    Whole { x: u64 }
+    /// Where its bytes are in the file.
+    Text { from: u64, to: u64 }
+    List { items: Vec<Node> }
+    /// Every member with where its value starts and ends.
+    Dict { members: Vec<(str, Node, u64, u64)> }
+}
+
+priv struct TorrentFile { path: Vec<str>, length: u64 }
+
+priv struct Torrent { btih: str, files: Vec<TorrentFile> }
+
+/// Where `mark` comes next at or after `from`.
+priv fn next_mark(raw: [u8], from: u64, mark: u8) -> u64 fails { NoTorrent } {
+    for i in from..raw.len { if raw[i] == mark { return i } }
+    fail NoTorrent {}
+}
+
+/// The value at `at` and where the next one starts.
+priv fn node_at(raw: [u8], at: u64, depth: u64) -> (Node, u64) fails { NoTorrent } {
+    if depth > DEEPEST || at >= raw.len { fail NoTorrent {} }
+    let digits = { from: u64, to: u64 =>
+        let whole = std.text.from_utf8_lossy(raw[from..to])
+        if whole.is_empty() || !whole.bytes().all { c => c >= '0' && c <= '9' } { fail NoTorrent {} }
+        std.num.parse_u64(whole) catch { _ => fail NoTorrent {} }
+    }
+    if raw[at] == 'i' {
+        let end = next_mark(raw, at + 1, 'e')?
+        let is_below = raw[at + 1] == '-'
+        let x = digits(if is_below { at + 2 } else { at + 1 }, end)
+        return (.Whole { x: if is_below { 0 } else { x } }, end + 1)
+    }
+    if raw[at] == 'l' || raw[at] == 'd' {
+        let items: Vec<Node> = []
+        let members: Vec<(str, Node, u64, u64)> = []
+        let i = at + 1
+        while i < raw.len && raw[i] != 'e' {
+            let (first, after) = node_at(raw, i, depth + 1)?
+            if raw[at] == 'l' { items.push(first); i = after; continue }
+            let .Text { from, to } = first else { fail NoTorrent {} }
+            let key = std.text.from_utf8_lossy(raw[from..to])
+            let (value, end) = node_at(raw, after, depth + 1)?
+            members.push((key, value, after, end))
+            i = end
+        }
+        if i >= raw.len { fail NoTorrent {} }
+        return (if raw[at] == 'l' { .List { items } } else { .Dict { members } }, i + 1)
+    }
+    let colon = next_mark(raw, at, ':')?
+    let length = digits(at, colon)
+    if length > raw.len - colon - 1 { fail NoTorrent {} }
+    (.Text { from: colon + 1, to: colon + 1 + length }, colon + 1 + length)
+}
+
+priv fn Node.member(n: Node, key: str) -> Option<Node> {
+    let .Dict { members } = n else { return .None }
+    for m in members { if m.0 == key { return .Some(m.1.clone()) } }
+    .None
+}
+
+priv fn read_torrent(raw: [u8]) -> Torrent fails { NoTorrent } {
+    let (whole, _) = node_at(raw, 0, 0)?
+    let .Dict { members } = whole else { fail NoTorrent {} }
+    let words = { n: Node => if n is .Text { from, to } { std.text.from_utf8_lossy(raw[from..to]) } else { fail NoTorrent {} } }
+    let size = { n: Node => if n.member("length") is .Some(.Whole { x }) { x } else { fail NoTorrent {} } }
+    for (key, info, from, to) in members {
+        if key != "info" { continue }
+        let list: Vec<TorrentFile> = []
+        if info.member("files") is .Some(.List { items }) {
+            for f in items {
+                let .Some(.List { items: parts }) = f.member("path.utf-8") ?? f.member("path") else { fail NoTorrent {} }
+                list.push(TorrentFile { path: [words(p) for p in parts], length: size(f) })
+            }
+        } else {
+            let .Some(name) = info.member("name.utf-8") ?? info.member("name") else { fail NoTorrent {} }
+            list.push(TorrentFile { path: [words(name)], length: size(info) })
+        }
+        let btih = ""
+        std.enc.push_hex(mut btih, std.crypto.sha1(raw[from..to]), 20)
+        return Torrent { btih, files: list }
+    }
+    fail NoTorrent {}
+}
+
+/// `name` without what Windows refuses: some signs, a space or dot at the end, the old device names. libtorrent does
+/// the same (blog.libtorrent.org/2014/12/filenames).
+priv fn safe_name(name: str) -> str {
+    let clean = ""
+    for c in name.chars() {
+        let is_bad = c.0 < 32 || (c.0 >= 127 && c.0 < 160) || (c.0 < 128 && "<>:\"/\\|?*".bytes().any { b => b.to_u32() == c.0 })
+        if is_bad { clean.push("_") } else { clean.push_char(c) }
+    }
+    let out = without_end(std.text.join(clean.split_whitespace(), " "))
+    if out.is_empty() { return "_" }
+    let low = std.text.lower(out)
+    let first = low.split(".").get_cloned(0) ?? ""
+    let is_port = first.len() == 4 && (first.starts_with("com") || first.starts_with("lpt")) && first.byte(3) >= '0' && first.byte(3) <= '9'
+    if is_port || ["con", "prn", "aux", "nul"].contains(first) { "_$out" } else { out }
+}
+
+priv fn without_end(s: str) -> str {
+    let end = s.len()
+    while end > 0 && (s.byte(end - 1) == '.' || s.byte(end - 1) == ' ') { end -= 1 }
+    s[..end].clone()
+}
+
+/// `.wav` of `hit.wav`; empty when what follows the last dot is no ending.
+priv fn ending_of(name: str) -> str {
+    let at = name.rfind(".") catch { _ => return "" }
+    let end = name[at + 1..]
+    if end.len() >= 1 && end.len() <= 5 && end.bytes().all { c => std.text.is_ascii_alphanumeric(c) } { name[at..].clone() } else { "" }
+}
+
+priv fn cut_name(name: str, most: u64) -> str {
+    if js.text.length(name) <= most { return name.clone() }
+    let end = ending_of(name)
+    "${without_end(js.text.take(name, if most > end.len() { most - end.len() } else { 1 }))}$end"
+}
+
+/// Where every file of a torrent goes in its folder, in the torrent's order, each path at most `budget` long.
+priv fn torrent_paths(t: Torrent, budget: u64) -> Vec<str> {
+    let taken: Map<str, bool> = Map.new()
+    let out: Vec<str> = []
+    for f in t.files {
+        let last = if f.path.is_empty() { 0 } else { f.path.len() - 1 }
+        let prefix = ""
+        for d in f.path[..last] { prefix.push("${cut_name(safe_name(d), 80)}/") }
+        let left = { less: u64 => let used = js.text.length(prefix) + less; if budget > used { budget - used } else { 0 } }
+        let base = cut_name(safe_name(f.path.get_cloned(last) ?? ""), std.num.max(24, left(0)))
+        let path = "$prefix$base"
+        let n: u64 = 2
+        while taken.get(std.text.lower(path)).is_some() {
+            let end = ending_of(base)
+            path = "$prefix${cut_name(base[..base.len() - end.len()].clone(), left(end.len() + 4 + "$n".len()))} ($n)$end"
+            n += 1
+        }
+        taken.insert(std.text.lower(path), true)
+        out.push(path)
+    }
+    out
+}
+
+/// A string as a .torrent writes it.
+priv fn coded(s: str) -> str { "${s.len()}:$s" }
+
+/// A torrent of these files, one byte each, and its hash.
+priv fn made_torrent(paths: Vec<Vec<str>>) -> (str, str) {
+    let list = std.text.join(["d6:lengthi1e4:pathl${std.text.join([coded(p) for p in path], "")}ee" for path in paths], "")
+    let info = "d5:filesl${list}e4:name${coded("Sonniss.com - GDC 2016")}12:piece lengthi16384e6:pieces${coded("x".repeat(20))}e"
+    let btih = ""
+    std.enc.push_hex(mut btih, std.crypto.sha1(std.bytes.of_str(info)), 20)
+    ("d8:announce7:udp://t4:info${info}e", btih)
+}
+
+test "a torrent's hash, and its files under names Windows takes" {
+    let long = "${"Crowd,Military,Army,Squad,Medium Distant,".repeat(6)}end.wav"
+    let (raw, btih) = made_torrent([["1964 Mercury ", "drive_03.wav"], ["Lib", long], ["Lib", "a:b.wav"], ["Lib", "a?b.wav"], ["Lib", "con.wav"], ["..", "escape.wav"]])
+    let t = read_torrent(std.bytes.of_str(raw))?
+    assert t.btih == btih && t.files.all { f => f.length == 1 }
+    let paths = torrent_paths(t, 200)
+    assert paths[0] == "1964 Mercury/drive_03.wav" && paths[1].len() <= 200 && paths[1].ends_with(".wav")
+    assert paths[2..].to_vec() == ["Lib/a_b.wav", "Lib/a_b (2).wav", "Lib/_con.wav", "_/escape.wav"]
+    for bad in ["", "x", "d4:infoi1e", "i-e", "d4:infod4:name3:abee", "9:abc", "l".repeat(70), "di1ei1ee"] {
+        assert (try read_torrent(std.bytes.of_str(bad))) is .Err(_)
+    }
+}

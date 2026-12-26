@@ -1,0 +1,139 @@
+/// Mixkit's free effects: the cinetic kit's list and this repository's own picks.
+namespace sound_vault
+
+const MIXKIT_HELP: str = """
+    Downloads the Mixkit sound effects listed in scripts/sfx-catalogue.json (the cinetic kit's) and scripts/sfx-picks.json
+    (the vault's own) into the local vault's sfx/mixkit/ (8 at a time, each checked as WAV; a file already there and valid is
+    kept). From the repo root:
+      bun run fetch:sfx
+    A sound that fails is named at the end: run it again to retry those. Then bun run setup:sound files them by category.
+    """
+
+/// Longer recordings hold several sounds and are cut, unless a pick says otherwise.
+const MIXKIT_MOST_S: f64 = 12.0
+/// What is longer than this is no list of takes.
+const CUT_MOST_S: f64 = 300.0
+
+/// The category of a sound by its role in the cinetic kit.
+priv fn mixkit_category(id: str, role: str) -> str {
+    match id { "mixkit-1107" => return "notifications", "mixkit-154" => return "foley", _ => {} }
+    match role {
+        "whoosh.short" | "whoosh.medium" | "whoosh.long" | "riser" | "reverse" => "transitions",
+        "impact" | "sub" | "lockup" => "impacts",
+        "click.hard" | "click.soft" | "pop" => "clicks",
+        "key" | "typing" => "typing",
+        "notification" => "notifications",
+        "note" | "glass" => "musical",
+        "shutter" => "shutter",
+        _ => "foley",
+    }
+}
+
+/// Sounds that sweeten a cut under another one.
+priv fn sweetener(id: str) -> str {
+    match id { "mixkit-790" | "mixkit-784" => "riser", "mixkit-2908" | "mixkit-2299" | "mixkit-2182" => "impact", _ => "" }
+}
+
+priv fn catalogue(root: str) -> (std.json.Value, Vec<std.json.Value>) needs { std.sys.Fs } fails { Fault } {
+    let own = document("$root/scripts/sfx-catalogue.json")?
+    let all = js.json.list(js.json.get(own, "sounds"))
+    all.append_move(js.json.list(js.json.get(document("$root/scripts/sfx-picks.json")?, "sounds")))
+    (own, all)
+}
+
+/// A WAV that plays.
+priv fn is_playable_wav(path: str) -> bool needs { std.sys.Clock, std.sys.Fs, std.sys.Process } { is_wav(path) && is_audio(path) }
+
+/// `fetch:sfx`.
+priv fn mixkit(v: vault.Vault) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { Fault, std.sys.IoError } {
+    let (own, all) = catalogue(v.root)?
+    let folder = js.path.resolve(v.local, "sfx/mixkit")
+    files.write("$folder/catalogue.json", js.stringify(own, 2) ?? "{}")?
+    let got = std.tasks.for_n_bounded<std.Result<bool, str>>(all.len(), 8) { i =>
+        let id = text(all[i], "id")
+        if id.is_empty() || !id.bytes().all { c => std.text.is_ascii_lower(c) || (c >= '0' && c <= '9') || c == '-' } { return .Err("Invalid sound id: $id") }
+        try { .Ok(web.bring(text(all[i], "file_url"), "$folder/$id.wav", .None, { p => is_playable_wav(p) })?) } catch {
+            web.Down { why } => .Err(why),
+            std.sys.IoError { kind, path } => .Err("$path: ${kind.message()}"),
+        }
+    }
+    let failed: Vec<str> = []
+    let count: u64 = 0
+    for i in 0..all.len() {
+        match got[i] {
+            .Ok(is_new) => if is_new { count += 1 },
+            .Err(why) => { failed.push(text(all[i], "id")); std.sys.Stdio.eprintln("${text(all[i], "id")}: $why") },
+        }
+    }
+    if !failed.is_empty() { fail Fault { why: "${failed.len()} sounds unavailable: ${std.text.join(failed, ", ")}. Run fetch:sfx again to retry." } }
+    say("${all.len()} WAVs verified in $folder; $count downloaded.")
+}
+
+priv fn add_mixkit(at: Places, mut book: Book)
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { Fault, ffmpeg.Failed, std.sys.IoError, web.Down }
+{
+    // As in a map filled in order: a later one of the same id takes the first one's place.
+    let kept: Vec<std.json.Value> = []
+    for s in catalogue(at.root)?.1 {
+        if kept.find_index({ k => text(k, "id") == text(s, "id") }) is .Some(i) { kept[i] = s.clone() } else { kept.push(s.clone()) }
+    }
+    let folder = js.path.resolve(at.local, "sfx/mixkit")
+    let category = { s: std.json.Value => js.json.str(s, "category") ?? mixkit_category(text(s, "id"), text(s, "role")) }
+    let fetched: Vec<str> = []
+    for s in kept {
+        let id = text(s, "id")
+        let target = book.claim("sfx", category(s), id)?
+        for other in book.categories("sfx") { if other != category(s) { files.remove_quiet(book.place("sfx", other, id)) } }
+        if is_wav(target) || is_wav("$folder/$id.wav") { continue }
+        let _ = web.bring(text(s, "file_url"), "$folder/$id.wav", .None, { p => is_playable_wav(p) })?
+        fetched.push(id)
+    }
+    let cache = Cache.of(folder)
+    let here: Vec<str> = ["${text(s, "id")}.wav" for s in kept if is_wav("$folder/${text(s, "id")}.wav")]
+    cache.learn(here, .Seconds)?
+    let limit = { s: std.json.Value => js.json.number(s, "maxSeconds") ?? MIXKIT_MOST_S }
+    let long = { s: std.json.Value => { let name = "${text(s, "id")}.wav"; let row = cache.rows.get(name) ?? return 0.0; let x = row.seconds ?? 0.0; if here.contains(name) && x > limit(s) { x } else { 0.0 } } }
+    let to_cut: Vec<str> = ["${text(s, "id")}.wav" for s in kept if long(s) > 0.0 && long(s) <= CUT_MOST_S]
+    cache.learn(to_cut, .Takes)?
+    let (linked, reused, cut, takes, whole): (u64, u64, u64, u64, u64) = (0, 0, 0, 0, 0)
+    for s in kept {
+        let id = text(s, "id")
+        let (target, raw) = (book.place("sfx", category(s), id), "$folder/$id.wav")
+        let ear = js.json.get(s, "ear")
+        let about: Vec<(str, std.json.Value)> = [
+            ("title", js.json.get(s, "title")), ("license", .Str("Mixkit Sound Effects Free License")), ("url", js.json.get(s, "page"))
+            ("for", if js.json.get(s, "for") is .Null { if js.json.get(ear, "query") is .Null { js.json.get(s, "role") } else { js.json.get(ear, "query") } } else { js.json.get(s, "for") })
+            ("source", .Str("mixkit")), ("kind", .Str("sfx")), ("origin", .Str("real")), ("role", if sweetener(id).is_empty() { std.json.Value.Null } else { .Str(sweetener(id)) })
+        ]
+        let spans = if long(s) > 0.0 { cache.cuts("$id.wav", limit(s)) } else { [] }
+        if long(s) > 0.0 { if spans.is_empty() { whole += 1 } else { cut += 1; takes += spans.len() } }
+        let names: Vec<str> = ["$id-take-${i + 1}" for i in 0..spans.len()]
+        let old: Vec<str> = []
+        for (name, row) in book.rows { if text(row, "source") == "mixkit" && text(row, "family") == id && !names.contains(name) { old.push(name.clone()) } }
+        for name in old { book.drop(name) }
+        if spans.is_empty() {
+            if is_wav(target) { reused += 1 } else {
+                std.sys.Fs.make_dir_all(js.path.parent(target))?
+                // One file under two names where the disk can do that.
+                if (try std.sys.Fs.link_os(std.path.OsPath.from_str(raw), std.path.OsPath.from_str(target))) is .Err(_) { let _ = std.sys.Fs.copy_file(raw, target)? }
+                if !fetched.contains(id) { linked += 1 }
+            }
+            book.rows.insert(id, object(about))
+            continue
+        }
+        files.remove_quiet(target)
+        book.rows.remove(id)
+        for i in 0..spans.len() {
+            let name = names[i].clone()
+            let take = book.claim("sfx", category(s), name)?
+            if !is_wav(take) || book.span(name) != shown_span(spans[i]) { to_wav(raw, take, Shape { span: .Some(spans[i]) })? }
+            let row = about.clone()
+            row.append_move([("family", .Str(id.clone())), ("variant", amount((i + 1).to_f64())), ("span", span_json(spans[i]))])
+            book.rows.insert(name, object(row))
+        }
+    }
+    book.save()?
+    say("Mixkit SFX: ${kept.len()} curated ($linked linked, ${fetched.len()} fetched, $reused reused)")
+    if cut > 0 { say("Mixkit SFX: $cut long sounds cut into $takes takes") }
+    if whole > 0 { say("Mixkit SFX: $whole sounds longer than their limit kept whole: no silences cut them into takes that fit (a pick's maxSeconds in scripts/sfx-picks.json says it is meant to be long)") }
+}

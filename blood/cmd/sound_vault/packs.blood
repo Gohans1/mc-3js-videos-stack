@@ -1,0 +1,256 @@
+/// Filing the raw packs by the rules in `scripts/sound-raw.json`.
+namespace sound_vault
+
+/// A rule of `sort`: which files it takes, and what they become.
+priv struct Rule {
+    fits: pattern.Pattern
+    is_skip: bool
+    category: str
+    title: str
+    use_for: std.json.Value
+    /// `takes: false`: numbered files are different sounds, not takes of one.
+    has_takes: bool
+    limit: Option<f64>
+}
+
+priv struct Source { id: str, prefix: str, licence: std.json.Value, limit: Option<f64>, rules: Vec<Rule>, skip: Option<pattern.Pattern>, title_drop: Option<pattern.Pattern> }
+
+/// A file a rule took. `name` is its name in the vault, `family` what its takes share.
+@derive(Clone)
+priv struct Pick { file: str, rule: u64, limit: Option<f64>, name: str, family: str, title: str, span: Option<(f64, f64)> = .None }
+
+priv fn pattern_of(raw: str, where_: str) -> pattern.Pattern fails { Fault } {
+    try { pattern.of(raw)? } catch { pattern.Bad { why } => fail Fault { why: "scripts/sound-raw.json, $where_: $why in $raw" } }
+}
+
+priv fn rules_of(rows: std.json.Value, where_: str) -> Vec<Rule> fails { Fault } {
+    let out: Vec<Rule> = []
+    for row in js.json.list(rows) {
+        out.push(Rule {
+            fits: pattern_of(text(row, "match"), where_)?, is_skip: js.json.truthy(js.json.get(row, "skip")), category: text(row, "category")
+            title: js.json.str(row, "title") ?? "{name}", use_for: js.json.get(row, "for")
+            has_takes: js.json.get(row, "takes").as_bool() != Option.Some(false), limit: js.json.number(row, "maxSeconds")
+        })
+    }
+    out
+}
+
+priv fn is_separator(c: u8) -> bool { c == '_' || c == '-' || c == ' ' || (c >= 9 && c <= 13) }
+
+/// `s` with `mark` between a small letter and the capital after it.
+priv fn split_capitals(s: str, mark: str) -> str {
+    let out = ""
+    for i in 0..s.len() {
+        if i > 0 && std.text.is_ascii_upper(s.byte(i)) && std.text.is_ascii_lower(s.byte(i - 1)) { out.push(s[..i]); out.push(mark); out.push(split_capitals(s[i..].clone(), mark)); return out }
+    }
+    s.clone()
+}
+
+/// `Door Slam_02` as `door-slam-02`.
+priv fn slug(s: str) -> str {
+    let out = ""
+    for c in std.text.lower(split_capitals(s, "-")).chars() {
+        if (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') { out.push_char(std.text.Char(c)) } else if !out.ends_with("-") { out.push("-") }
+    }
+    if out.starts_with("-") { out = out[1..].clone() }
+    if out.ends_with("-") { out = out[..out.len() - 1].clone() }
+    out
+}
+
+/// A file's name as a title: words with spaces, only the first one with a capital.
+priv fn humanize(s: str) -> str {
+    let spaced = ""
+    for part in split_capitals(s, " ").split(",") { if !spaced.is_empty() { spaced.push(", ") }; spaced.push(part.trim()) }
+    let words: Vec<str> = []
+    for word in spaced.replace("_", " ").replace("-", " ").split_whitespace() {
+        let is_code = word.len() >= 2 && word.bytes().all { c => std.text.is_ascii_upper(c) || (c >= '0' && c <= '9') }
+        words.push(if is_code { word.clone() } else { std.text.lower(word) })
+    }
+    capital(std.text.join(words, " "))
+}
+
+/// The name without the number at its end, which counts takes.
+priv fn base_of(stem: str) -> str {
+    let end = stem.len()
+    while end > 0 && stem.byte(end - 1) >= '0' && stem.byte(end - 1) <= '9' { end -= 1 }
+    if end == stem.len() { return stem.clone() }
+    while end > 0 && is_separator(stem.byte(end - 1)) { end -= 1 }
+    if end == 0 || (stem.byte(end - 1) >= '0' && stem.byte(end - 1) <= '9') { stem.clone() } else { stem[..end].clone() }
+}
+
+priv fn is_raw_audio(name: str) -> bool { let low = std.text.lower(name); [".ogg", ".wav", ".mp3", ".flac"].any { e => low.ends_with(e) } }
+
+/// A file's name without its ending, and without the `.M` or `.MS` that says how it was recorded.
+priv fn raw_stem(file: str) -> str {
+    let name = stem(file)
+    let low = std.text.lower(name)
+    if low.ends_with(".m") { name[..name.len() - 2].clone() } else if low.ends_with(".ms") { name[..name.len() - 3].clone() } else { name }
+}
+
+/// How `Intl.Collator` with `numeric` orders a name: marks, numbers by their value, letters.
+priv fn order_key(name: str) -> Vec<u32> {
+    let marks = "_-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$$"
+    let out: Vec<u32> = []
+    let bytes = std.bytes.of_str(std.text.lower(name))
+    let i: u64 = 0
+    while i < bytes.len() {
+        let c = bytes[i]
+        if c >= '0' && c <= '9' {
+            while i + 1 < bytes.len() && bytes[i] == '0' && bytes[i + 1] >= '0' && bytes[i + 1] <= '9' { i += 1 }
+            let end = i
+            while end < bytes.len() && bytes[end] >= '0' && bytes[end] <= '9' { end += 1 }
+            out.push(100)
+            out.push((end - i).to_u32())
+            for d in bytes[i..end] { out.push(d.to_u32()) }
+            i = end
+            continue
+        }
+        out.push(if c >= 'a' { c.to_u32() + 1000 } else if c == ' ' { 1 } else { (marks.find(std.text.from_utf8_lossy([c])) ?? 90).to_u32() + 2 })
+        i += 1
+    }
+    out
+}
+
+priv fn in_order(a: Vec<u32>, b: Vec<u32>) -> std.Ordering {
+    for i in 0..std.num.min(a.len(), b.len()) { if a[i] != b[i] { return a[i].cmp(b[i]) } }
+    a.len().cmp(b.len())
+}
+
+/// The recordings under `folder`, by their paths in it.
+priv fn recordings(folder: str, at: str = "") -> Vec<(str, Vec<u32>)> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let out: Vec<(str, Vec<u32>)> = []
+    for e in std.sys.Fs.list(if at.is_empty() { folder.clone() } else { "$folder/$at" })? {
+        if e.name.starts_with(".") { continue }
+        let path = if at.is_empty() { e.name.clone() } else { "$at/${e.name}" }
+        if e.kind == .Dir { out.append_move(recordings(folder, path)?) } else if is_raw_audio(e.name) { let key = order_key(path); out.push((path, key)) }
+    }
+    if at.is_empty() { out.sort_by { (a: (str, Vec<u32>), b: (str, Vec<u32>)) -> std.Ordering => in_order(a.1, b.1).then(js.text.compare(a.0, b.0)) } }
+    out
+}
+
+priv fn add_packs(at: Places, mut book: Book)
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { Fault, ffmpeg.Failed, std.sys.IoError }
+{
+    for (id, row) in js.json.entries(js.json.get(document("${at.root}/scripts/sound-raw.json")?, "sources")) {
+        let one = { key: str => if js.json.str(row, key) is .Some(raw) { Option<pattern.Pattern>.Some(pattern_of(raw, "$id $key")?) } else { .None } }
+        let source = Source { id: id.clone(), prefix: text(row, "prefix"), licence: js.json.get(row, "licence"), limit: js.json.number(row, "maxSeconds"), rules: rules_of(js.json.get(row, "sort"), id)?, skip: one("skip"), title_drop: one("titleDrop") }
+        for pack in js.json.list(js.json.get(row, "packs")) {
+            let folder = js.path.resolve(at.external, "sound-raw/$id/${text(pack, "id")}")
+            if !files.exists("$folder/.pack.json") { say("$id/${text(pack, "id")}: not downloaded yet (bun run fetch:sound-raw)"); continue }
+            add_pack(source, pack, folder, mut book)?
+        }
+    }
+}
+
+priv fn add_pack(source: Source, pack: std.json.Value, folder: str, mut book: Book)
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks } fails { Fault, ffmpeg.Failed, std.sys.IoError }
+{
+    let id = "${source.id}/${text(pack, "id")}"
+    let own = rules_of(js.json.get(pack, "sort"), id)?
+    let rule_at = { i: u64 => if i < own.len() { own[i] } else { source.rules[i - own.len()] } }
+    let count = own.len() + source.rules.len()
+    let found: Vec<str> = [f.0 for f in recordings(folder)? if if source.skip is .Some(skip) { !skip.is_in(f.0) } else { true }]
+    let stems: Map<str, u64> = Map.new()
+    for file in found { let s = raw_stem(file); stems.insert(s.clone(), (stems.get(s) ?? 0) + 1) }
+    // Matching a big pack against sixty rules is most of a rebuild that converts nothing.
+    let taken = std.tasks.for_n_bounded<u64>(found.len(), AT_ONCE) { i =>
+        let name = js.path.name(found[i])
+        for r in 0..count { if rule_at(r).fits.is_in(name) { return r } }
+        for r in 0..count { if rule_at(r).fits.is_in(found[i]) { return r } }
+        count
+    }
+    let unsorted: Vec<str> = [found[i].clone() for i in 0..found.len() if taken[i] == count]
+    let picked: Vec<Pick> = []
+    for i in 0..found.len() {
+        if taken[i] == count || rule_at(taken[i]).is_skip { continue }
+        let (file, rule) = (found[i].clone(), rule_at(taken[i]))
+        let s = raw_stem(file)
+        let base = if rule.has_takes { base_of(s) } else { s.clone() }
+        let whole = if (stems.get(s) ?? 0) > 1 { "${js.path.name(js.path.parent(file))}-$s" } else { s.clone() }
+        let prefix = "${source.prefix}-${text(pack, "key")}"
+        let shown = humanize(if source.title_drop is .Some(drop) { drop.replace(base, " ") } else { base.clone() })
+        picked.push(Pick {
+            file, rule: taken[i], limit: if rule.limit.is_some() { rule.limit } else { source.limit }
+            name: "$prefix-${slug(whole)}", family: "$prefix-${slug(if rule.has_takes { base } else { whole })}", title: rule.title.replace("{name}", shown)
+        })
+    }
+    let (kept, cut, takes, left_out) = fitting(folder, picked)?
+    let families: Map<str, u64> = Map.new()
+    for p in kept { families.insert(p.family.clone(), (families.get(p.family) ?? 0) + 1) }
+    let converted: u64 = 0
+    let at: u64 = 0
+    while at < kept.len() {
+        let from = at
+        let done = std.tasks.for_n_bounded<std.Result<bool, Fault>>(std.num.min(48, kept.len() - from), AT_ONCE) { i =>
+            let p = kept[from + i].clone()
+            try {
+                let target = book.claim("sfx", rule_at(p.rule).category, p.name)?
+                if is_wav(target) && book.span(p.name) == (if p.span is .Some(s) { shown_span(s) } else { "" }) { return .Ok(false) }
+                to_wav("$folder/${p.file}", target, Shape { is_levelled: true, span: p.span })?
+                .Ok(true)
+            } catch {
+                f: ffmpeg.Failed => .Err(Fault { why: "${f.text()}\n${f.said.trim()}" }),
+                std.sys.IoError { kind, path } => .Err(Fault { why: "$path: ${kind.message()}" }),
+                f: Fault => .Err(f),
+            }
+        }
+        for d in move done { if d? { converted += 1 } }
+        at = std.num.min(at + 48, kept.len())
+    }
+    let names: Map<str, bool> = Map.new()
+    for p in kept { names.insert(p.name.clone(), true) }
+    let old: Vec<str> = []
+    for (name, row) in book.rows { if text(row, "pack") == id && names.get(name).is_none() { old.push(name.clone()) } }
+    for name in old { book.drop(name) }
+    let so_far: Map<str, u64> = Map.new()
+    for p in kept {
+        let n = (so_far.get(p.family) ?? 0) + 1
+        so_far.insert(p.family.clone(), n)
+        let has_family = (families.get(p.family) ?? 0) > 1
+        book.rows.insert(p.name.clone(), object([
+            ("title", .Str(p.title.clone())), ("license", source.licence.clone()), ("url", js.json.get(pack, "page")), ("for", rule_at(p.rule).use_for.clone())
+            ("source", .Str(source.id.clone())), ("kind", .Str("sfx")), ("origin", .Str("real"))
+            ("family", if has_family { .Str(p.family.clone()) } else { std.json.Value.Null }), ("variant", if has_family { amount(n.to_f64()) } else { std.json.Value.Null })
+            ("pack", .Str(id.clone())), ("span", if p.span is .Some(s) { span_json(s) } else { std.json.Value.Null })
+        ]))
+    }
+    say("$id: ${kept.len()} sounds in ${families.len()} families ($converted converted)")
+    if cut > 0 { say("$id: $cut files cut into $takes takes") }
+    if left_out > 0 { say("$id: $left_out files longer than its limit left out (maxSeconds in scripts/sound-raw.json)") }
+    if !unsorted.is_empty() {
+        say("$id: ${unsorted.len()} files no sort rule takes (add a rule, or one with \"skip\"): ${std.text.join(unsorted[..std.num.min(20, unsorted.len())].to_vec(), ", ")}${if unsorted.len() > 20 { ", ..." } else { "" }}")
+    }
+}
+
+/// The picks no longer than their limit; a longer one is cut into its takes, or left out. Also how many files were cut,
+/// into how many takes, and how many were left out.
+priv fn fitting(folder: str, picked: Vec<Pick>) -> (Vec<Pick>, u64, u64, u64)
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random, std.tasks.Tasks } fails { ffmpeg.Failed, std.sys.IoError }
+{
+    let cache = Cache.of(folder)
+    cache.learn([p.file.clone() for p in picked if p.limit.is_some()], .Seconds)?
+    let seconds = { p: Pick => (cache.rows.get(p.file) ?? return 0.0).seconds ?? std.f64.INFINITY }
+    let is_long = { p: Pick => if p.limit is .Some(limit) { !(seconds(p) <= limit) } else { false } }
+    cache.learn([p.file.clone() for p in picked if is_long(p) && seconds(p) <= CUT_MOST_S], .Takes)?
+    let out: Vec<Pick> = []
+    let (cut, takes, left_out): (u64, u64, u64) = (0, 0, 0)
+    for p in picked {
+        if !is_long(p) { out.push(p.clone()); continue }
+        let spans = if seconds(p) <= CUT_MOST_S { cache.cuts(p.file, p.limit ?? 0.0) } else { [] }
+        if spans.is_empty() { left_out += 1; continue }
+        cut += 1
+        takes += spans.len()
+        for i in 0..spans.len() { let one = p.clone(); one.name = "${p.name}-take-${i + 1}"; one.span = .Some(spans[i]); out.push(one) }
+    }
+    (out, cut, takes, left_out)
+}
+
+test "names, titles and takes" {
+    assert slug("Door Slam_02 (big)") == "door-slam-02-big" && slug("laserLarge_000") == "laser-large-000"
+    assert humanize("Rope,creak , taut") == "Rope, creak, taut" && humanize("DOOR Slam-hard UIClick") == "DOOR slam hard uiclick"
+    assert base_of("hit_03") == "hit" && base_of("hit 2 03") == "hit 2 03" && base_of("007") == "007" && base_of("hit") == "hit"
+    assert raw_stem("a/b/Rope 03.M.ogg") == "Rope 03" && raw_stem("x.MS.wav") == "x"
+    let names: Vec<str> = ["a/hit_10.ogg", "a/hit_2.ogg", "a/Hit_1.ogg", "a b/x.ogg", "a/hit_02b.ogg"]
+    names.sort_by { (a: str, b: str) -> std.Ordering => in_order(order_key(a), order_key(b)) }
+    assert names == ["a b/x.ogg", "a/Hit_1.ogg", "a/hit_2.ogg", "a/hit_02b.ogg", "a/hit_10.ogg"]
+}

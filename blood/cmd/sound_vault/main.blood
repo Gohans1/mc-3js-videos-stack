@@ -1,0 +1,56 @@
+/// The programs behind `setup:sound`, `fetch:sfx` and `fetch:sound-raw`. The first word says which one.
+namespace sound_vault
+
+/// Why a command stops, in words for the user.
+pub struct Fault { why: str }
+
+priv fn say(line: str) needs { std.sys.Stdio } { std.sys.Stdio.println(line) }
+
+/// A file another program wrote, or `Null` when it is missing.
+priv fn document(path: str) -> std.json.Value needs { std.sys.Fs } fails { Fault } {
+    if !files.exists(path) { return .Null }
+    try { std.json.Value.parse(files.read(path)?)? } catch { _ => fail Fault { why: "$path is not valid JSON" } }
+}
+
+priv fn text(v: std.json.Value, key: str) -> str { js.json.str(v, key) ?? "" }
+
+priv fn amount(x: f64) -> std.json.Value { std.json.Value.parse(js.number(x)) ?? std.json.Value.Null }
+
+/// `Object` of these members, in this order; a `Null` one is left out.
+priv fn object(members: Vec<(str, std.json.Value)>) -> std.json.Value {
+    let out = std.json.object()
+    for (key, value) in members { if !(value is .Null) { out.push(key, value.clone()) } }
+    out.finish()
+}
+
+priv fn listed(items: Vec<std.json.Value>) -> std.json.Value { std.json.Value.List { items: items.clone().into_buf() } }
+
+priv fn nothing_given(help: str, argv: Vec<str>) needs { std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    let _ = args.read(args.Rules { help, options: [], words: .Some(0) }, argv)?
+}
+
+priv fn run(argv: Vec<str>)
+    needs { proc.Kernel, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Signals, std.sys.Stdio, std.tasks.Tasks }
+    fails { args.Halt, Fault, ffmpeg.Failed, std.sys.IoError, web.Down }
+{
+    let rest: Vec<str> = if argv.is_empty() { [] } else { argv[1..].to_vec() }
+    let root = try { repo.root()? } catch { m: repo.Missing => fail Fault { why: m.text() } }
+    let v = try { vault.open(root)? } catch { vault.Broken { why } => fail Fault { why } }
+    match argv.get_cloned(0) ?? "" {
+        "build" => { nothing_given(BUILD_HELP, rest)?; let _ = build(Places.of(v), Parts {})? },
+        "mixkit" => { nothing_given(MIXKIT_HELP, rest)?; mixkit(v)? },
+        "raw" => raw(v, rest)?,
+        _ => fail args.wrong("sound_vault knows: build, mixkit, raw"),
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Signals, std.sys.Stdio } {
+    let failed = { why: str => { std.sys.Stdio.eprintln(why); 1 } }
+    try { provide { proc.Kernel, std.tasks.PoolTasks } { run(std.os.args())? }; 0 } catch {
+        args.Halt { code, out, err } => args.halted(code, out, err),
+        Fault { why } => failed(why),
+        f: ffmpeg.Failed => failed("${f.text()}\n${f.said.trim()}"),
+        std.sys.IoError { kind, path } => failed("$path: ${kind.message()}"),
+        web.Down { why } => failed(why),
+    }
+}
