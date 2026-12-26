@@ -3,7 +3,7 @@ namespace real_asset
 
 const OPTIONS: str = "--source SOURCE|--type TYPE|--kind TYPE|-n COUNT|--limit COUNT|--res RES|--as NAME|--dir DIR|--film PATH|--from PATH|--skip-fab|--part ID|--json|--allow-share-alike|--in-place|--slim|--skip-existing|--dry-run|--dry|--force|--used|--look|--again|--all|--out PATH|--no-render|--max-size PX|--max-data-size PX|--triangles N|--ktx2|--keep-raw-manifest|--keep-raw PATTERNS"
 /// What `scripts/real-asset.ts` still answers.
-const IN_SCRIPT: str = "login search info get pack stock facts parts check pack-surface compress metalrough"
+const IN_SCRIPT: str = "login search info get stock facts parts check pack-surface compress metalrough"
 
 /// What a run works with.
 priv struct Desk {
@@ -98,6 +98,7 @@ priv fn run(a: Asked, d: Desk) -> str
         "unused" | "prune" => unused_command(a, d)?
         "shelf" => shelf_command(a, d)?
         "sun" => sun_command(a, d)?
+        "pack" => pack_command(a, d)?
         "" => fail args.Halt { code: 2, err: "${HELP.trim()}\n" }
         other => fail wrong("no $other: login, search, info, get, stock, shelf, facts, parts, check, pack, pack-surface, compress, metalrough, unused, prune, credits or sun (--help for everything)")
     }
@@ -107,9 +108,11 @@ pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Proc
     let argv = std.os.args()
     try {
         let is_login = (argv.get_cloned(0) ?? "") == "login"
-        let command = if is_login { "login" } else { read(argv)?.command }
+        let command = "login"
+        let sub = ""
+        if !is_login { let a = read(argv)?; command = a.command.clone(); sub = a.rest.get_cloned(0) ?? "" }
         // Contact sheets are drawn by the script.
-        let in_script = IN_SCRIPT.split(" ").contains(command) || (command == "shelf" && argv.contains("--look"))
+        let in_script = IN_SCRIPT.split(" ").contains(command) || (command == "shelf" && argv.contains("--look")) || (command == "pack" && sub == "install")
         if in_script { return provide { proc.Kernel } { from_script(argv)? } }
         std.sys.Stdio.write_out(run(read(argv)?, desk()?)?)?
         0

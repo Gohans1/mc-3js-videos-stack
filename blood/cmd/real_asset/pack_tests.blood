@@ -1,0 +1,102 @@
+namespace real_asset
+
+priv fn doc(text: str) -> std.json.Value { std.json.Value.parse(text) ?? std.json.Value.Null }
+
+priv fn kept_out(meta: str, file: str) -> str { why_kept_out(doc(meta), file) catch { h => h.err } }
+
+test "what a source forbids to share stays out of packs" {
+    for license in ["Fab Standard License (Personal tier)", "FABstandard", "Adobe Mixamo", "CC BY-NC 4.0", "cc by nd", "Non-Commercial", "noncommercial", "No Derivatives", "Editorial use", "Proprietary"] {
+        assert kept_out("{\"license\":\"$license\"}", "a.glb") == "restricted license \"$license\" cannot be exported or shared in packs"
+    }
+    for license in ["CC0 1.0", "MIT", "CC BY 4.0", "CC BY-SA 4.0", "Creative Commons Attribution", "Concord", "SYNC"] { assert kept_out("{\"license\":\"$license\"}", "a.glb").is_empty() }
+    for url in ["https://www.fab.com/listings/a", "https://fab.com/x", "fab.com/x", "https://www.mixamo.com"] {
+        assert kept_out("{\"license\":\"MIT\",\"url\":\"$url\"}", "a.glb") == "restricted source URL \"$url\" cannot be exported or shared in packs"
+    }
+    assert kept_out("{\"license\":\"MIT\",\"url\":\"https://prefab.com/x\"}", "a.glb").is_empty()
+    assert kept_out("null", "a.glb") == "missing license metadata"
+    assert kept_out("{\"license\":\" \"}", "a.glb") == "missing license field"
+    assert kept_out("{\"license\":\"MIT\"}", "Motion/Mixamo/Walk.fbx") == "Mixamo clip \"Motion/Mixamo/Walk.fbx\" cannot be placed in a shared pack"
+}
+
+priv fn refusal(text: str) -> str { match try read_pack(doc(text), "p") { .Ok(_) => "", .Err(h) => "${h.code} ${h.err.trim()}" } }
+
+test "a list with a mistake says which" {
+    assert refusal("[]") == "1 pack manifest must be a JSON object"
+    assert refusal("{}") == "1 pack manifest is missing \"name\""
+    assert refusal("{\"name\":\"a/b\"}") == "2 invalid pack name \"a/b\": use letters, digits, dot, dash or underscore"
+    assert refusal("{\"name\":\"q\"}") == "1 pack manifest name \"q\" does not match filename \"p.json\""
+    let more = { (rest: str) -> str => refusal("{\"name\":\"p\",$rest}") }
+    assert more("\"includes\":[1]") == "1 pack \"p\" has invalid \"includes\" array"
+    assert more("\"assets\":{}") == "1 pack \"p\" has invalid \"assets\" array"
+    assert more("\"assets\":[{}]") == "1 pack \"p\" has asset entry missing \"id\""
+    assert more("\"assets\":[{\"id\":\"mixamo:x\"}]") == "1 pack \"p\" lists Mixamo clip mixamo:x under \"assets\": put it under \"clips\""
+    assert more("\"cast\":[null]") == "1 pack \"p\" has cast entry missing \"name\""
+    assert more("\"local\":[1]") == "1 pack \"p\" has invalid local entry"
+    assert more("\"local\":[{}]") == "1 pack \"p\" has local entry missing \"relPath\""
+    for path in ["../a", "/a", ".a", "a//b", "a/../b", "a b", "a\\\\b", "a/"] { assert more("\"local\":[{\"relPath\":\"$path\"}]").contains("has unsafe relPath") }
+    assert more("\"local\":[{\"relPath\":\"a/b.glb\"}]") == "2 pack \"p\" local \"a/b.glb\": missing license metadata"
+    assert more("\"clips\":[{\"id\":\"mixamo:x\",\"file\":\"x.glb\"}]") == "1 pack \"p\" has a clip without a mixamo: \"id\" and an .fbx \"file\""
+    assert more("\"installUnder\":3") == "1 pack \"p\" has invalid \"installUnder\""
+    assert more("\"installUnder\":\"worlds/p\",\"local\":[{\"relPath\":\"a/b.glb\",\"sourceMeta\":{\"license\":\"MIT\"}}]") == ""
+}
+
+/// A repository, a shelf and films in memory.
+priv fn desk_with(rows: Vec<(str, str)>) -> Desk needs { std.sys.Env, std.sys.Fs } fails { std.sys.IoError, vault.Broken } {
+    for dir in ["C:\\ext", "C:\\r"] { std.sys.Fs.make_dir_all(dir)? }
+    std.sys.write_text("C:\\r\\vault.json", "{\"root\":\"./vault\",\"externalRoot\":\"C:/ext\",\"requiredFiles\":[]}")?
+    for (path, text) in rows {
+        std.sys.Fs.make_dir_all(js.path.parent(path))?
+        std.sys.write_text(path, text)?
+    }
+    Desk { shelf: "C:\\ext\\real", motion: "C:\\r\\vault\\motion\\mixamo", here: "C:\\r", v: vault.open("C:/r")? }
+}
+
+const PACKS: str = "C:\\r\\scripts\\real-asset\\packs"
+const PUBLIC: str = "C:\\f\\assets\\public"
+
+test "an export copies the files with their licences, and the list then says ready" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Env.Test, std.sys.SystemProcess, std.sys.Random.Live } {
+        let d = desk_with([
+            ("$PACKS\\actors.json", "{\"name\":\"actors\",\"local\":[{\"relPath\":\"models/lion.glb\",\"sourceMeta\":{\"title\":\"Lion\",\"author\":\"A\",\"license\":\"MIT\"}},{\"relPath\":\"models/no.glb\",\"optional\":true,\"sourceMeta\":{\"license\":\"MIT\"}}],\"cast\":[{\"name\":\"Bo\",\"licenseFile\":\"cast/LICENSE.txt\"}]}"),
+            ("$PACKS\\all.json", "{\"name\":\"all\",\"includes\":[\"actors\"],\"assets\":[{\"id\":\"polyhaven:bark\",\"res\":\"2k\"}]}"),
+            ("C:\\ext\\real\\catalog.json", "{\"polyhaven:bark\":{\"res\":\"2k\",\"files\":[\"bark.jpg\"]}}"),
+            ("C:\\ext\\real\\bark.jpg", "x"),
+            ("$PUBLIC\\models\\lion.glb", "lion"),
+            ("$PUBLIC\\cast\\Bo.glb", "bo"),
+            ("$PUBLIC\\cast\\LICENSE.txt", "MIT"),
+            ("$PUBLIC\\models\\SOURCES.json", "{\"lion.glb\":{\"license\":\"MIT\",\"changes\":\"cut\",\"kind\":\"animal\"}}"),
+            ("$PUBLIC\\cast\\SOURCES.json", "{\"Bo.glb\":{\"title\":\"Bo\",\"license\":\"MIT\"}}"),
+        ])?
+        let before = list_packs(d)?
+        assert [one.name.clone() for one in before.packs] == ["actors", "all"]
+        assert before.packs[1].line() == "  all                   4 items (1 api, 1 cast, 2 local) | assets 1/1, cast 0/1, local 0/1 includes=[actors]"
+        let done = export_pack(d, "all", "C:\\f")?
+        assert [one.file.clone() for one in done.exported] == ["models/lion.glb", "cast/Bo.glb", "cast/LICENSE.txt"]
+        assert [one.file.clone() for one in done.skipped] == ["models/no.glb"]
+        assert list_packs(d)?.packs[1].shelf.ready
+        let book = doc(files.read("C:\\ext\\real\\packs\\actors\\pack-ledger.json")?)
+        assert js.stringify(js.json.get(book, "sources"), 0)? == "{\"models\":{\"lion.glb\":{\"title\":\"Lion\",\"author\":\"A\",\"license\":\"MIT\",\"changes\":\"cut\",\"kind\":\"animal\"}},\"cast\":{\"Bo.glb\":{\"title\":\"Bo\",\"license\":\"MIT\"}}}"
+        assert files.read("C:\\ext\\real\\packs\\actors\\cast\\Bo.glb")? == "bo"
+    }
+}
+
+test "a film's own book can forbid what the list calls free, and then nothing is copied" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, std.sys.Env.Test, std.sys.SystemProcess, std.sys.Random.Live } {
+        let d = desk_with([
+            ("$PACKS\\p.json", "{\"name\":\"p\",\"local\":[{\"relPath\":\"models/s.glb\",\"sourceMeta\":{\"license\":\"CC0 1.0\"}}]}"),
+            ("$PUBLIC\\models\\s.glb", "x"),
+            ("$PUBLIC\\models\\SOURCES.json", "{\"s.glb\":{\"license\":\"Fab Standard License (Personal tier)\"}}"),
+        ])?
+        let said = match try export_pack(d, "p", "C:\\f") { .Ok(_) => "", .Err(h) => h.err }
+        assert said.starts_with("refusing to export \"models/s.glb\" (s.glb in SOURCES.json): restricted license")
+        assert !is_there("C:\\ext\\real\\packs")
+    }
+}
+
+test "packs that include each other are refused" {
+    provide { std.sys.MemFs, std.sys.Env.Test } {
+        let d = desk_with([("$PACKS\\a.json", "{\"name\":\"a\",\"includes\":[\"b\"]}"), ("$PACKS\\b.json", "{\"name\":\"b\",\"includes\":[\"a\"]}")])?
+        let said = match try layers_of(packs_dir(d), "a") { .Ok(_) => "", .Err(h) => h.err }
+        assert said == "circular pack include involving \"a\"\n"
+    }
+}
