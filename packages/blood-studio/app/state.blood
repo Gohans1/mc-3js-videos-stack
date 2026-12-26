@@ -77,6 +77,8 @@ pub struct Model {
     priv told_title: str = ""
     priv told_alarm: str = ""
     priv told_news: str = ""
+    /// The colours changed in this very moment: nothing glides from the old ones to the new.
+    pub changing_look: bool = false
     priv edits: u64 = 0
     priv copies: u64 = 0
 }
@@ -122,6 +124,8 @@ pub enum Msg {
     CopyShown(u64)
     ToggleDrawer
     ToggleLight
+    /// Sent a moment after a `ToggleLight`.
+    LookShown
     Dismiss
 }
 
@@ -443,8 +447,10 @@ pub fn update(mut model: app.Model, move msg: app.Msg) {
         .ToggleDrawer => { model.drawer = !model.drawer }
         .ToggleLight => {
             model.light = !model.light
+            model.changing_look = true
             model.outbox.push(.KeepLook { light: model.light })
         }
+        .LookShown => { model.changing_look = false }
         .Dismiss => {
             if model.drawer {
                 model.drawer = false
@@ -459,17 +465,21 @@ pub fn update(mut model: app.Model, move msg: app.Msg) {
 
 const SAVE_AFTER_MS: i64 = 600
 const COPIED_FOR_MS: i64 = 1600
+/// A few frames.
+const LOOK_SHOWN_AFTER_MS: i64 = 60
 
 /// `update` with the timers it needs: what a host passes to its window.
 pub fn step(mut model: app.Model, move msg: app.Msg, mut cmds: ui.Cmds<app.Msg>) {
     let typing = msg is .Note(_)
     let copying = msg is .Copy { .. }
     let searching = msg is .FocusSearch
+    let dressing = msg is .ToggleLight
     let landing = msg is .FocusCard
     let going = msg is .Go { from: .Some(_), .. } || msg is .Go { .. } && model.selected.is_none()
     let was_open = model.selected.is_some()
     app.update(mut model, move msg)
     if typing { cmds.after(std.time.millis(SAVE_AFTER_MS), .SaveNote(model.edits)) }
+    if dressing { cmds.after(std.time.millis(LOOK_SHOWN_AFTER_MS), .LookShown) }
     if searching { cmds.focus(app.search_field()) }
     if landing { cmds.focus(app.card_id(model, model.cursor)) }
     // The keyboard goes to the card it moved to, and stays on a card that the panel moves to another

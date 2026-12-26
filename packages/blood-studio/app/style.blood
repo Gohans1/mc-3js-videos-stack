@@ -153,21 +153,22 @@ priv fn letters(type_: app.Type, color: u32) -> ui.Style {
 }
 
 /// Something to press, at rest, under the pointer and held.
-priv fn pressable(c: Colors, rest: Option<u32>, hover: u32, held: u32) -> ui.Style {
+priv fn pressable(c: Colors, glide: ui.Transition, rest: Option<u32>, hover: u32, held: u32) -> ui.Style {
     ui.Style {
         bg: if rest is .Some(color) { .Some(rgb(color)) } else { .None }
         hover_bg: .Some(rgb(hover))
         pressed_bg: .Some(rgb(held))
         radius: RADIUS
-        transition: ui.Transition.Curve(ui.motion.SWIFT.enter)
+        transition: glide
         text_align: .Some(.Center)
         ..letters(app.BODY, c.ink)
     }
 }
 
-pub fn palette(mut v: ui.View<app.Msg>, light: bool) -> app.Palette {
+/// `changing`: from one set to the other just now, so that nothing glides.
+pub fn palette(mut v: ui.View<app.Msg>, light: bool, changing: bool) -> app.Palette {
     let c = if light { LIGHT } else { DARK }
-    let swift = ui.Transition.Curve(ui.motion.SWIFT.enter)
+    let swift: ui.Transition = if changing { .Snap } else { .Curve(ui.motion.SWIFT.enter) }
     app.Palette {
         screen: v.style(ui.Style { bg: .Some(rgb(c.ground)) })
         ink: v.style(letters(app.BODY, c.ink))
@@ -175,17 +176,17 @@ pub fn palette(mut v: ui.View<app.Msg>, light: bool) -> app.Palette {
         line: v.style(ui.Style { bg: .Some(rgb(c.line)) })
         panel: v.style(ui.Style { clip_children: true, fade_enter: true, transition: swift })
         arriving: v.style(ui.Style { fade_enter: true, transition: swift })
-        card: v.style(ui.Style { radius: CARD_RADIUS, ..pressable(c, .None, c.raised, c.lifted) })
-        card_on: v.style(ui.Style { radius: CARD_RADIUS, border_w: 2.0, border: .Some(rgb(c.accent_line)), ..pressable(c, .Some(c.chosen), c.chosen, c.chosen) })
+        card: v.style(ui.Style { radius: CARD_RADIUS, ..pressable(c, swift, .None, c.raised, c.lifted) })
+        card_on: v.style(ui.Style { radius: CARD_RADIUS, border_w: 2.0, border: .Some(rgb(c.accent_line)), ..pressable(c, swift, .Some(c.chosen), c.chosen, c.chosen) })
         picture: v.style(ui.Style { bg: .Some(rgb(BACKDROP)), radius: RADIUS })
-        row: v.style(pressable(c, .None, c.raised, c.lifted))
-        row_on: v.style(pressable(c, .Some(c.chosen), c.chosen, c.chosen))
-        quiet: v.style(pressable(c, .None, c.lifted, c.held))
-        button: v.style(pressable(c, .Some(c.lifted), c.held, c.lifted))
-        button_on: v.style(ui.Style { color: .Some(rgb(c.favorite)), ..pressable(c, .Some(c.lifted), c.held, c.lifted) })
-        accent: v.style(ui.Style { color: .Some(rgb(c.on_accent)), font: ui.Font.sized(app.STRONG.size, ui.FACE_SEMIBOLD), ..pressable(c, .Some(c.accent), c.accent_hover, c.accent_held) })
-        chip: v.style(ui.Style { radius: app.CHIP_H / 2.0, ..pressable(c, .Some(c.raised), c.lifted, c.held) })
-        chip_on: v.style(ui.Style { radius: app.CHIP_H / 2.0, ..pressable(c, .Some(c.chosen), c.chosen, c.chosen) })
+        row: v.style(pressable(c, swift, .None, c.raised, c.lifted))
+        row_on: v.style(pressable(c, swift, .Some(c.chosen), c.chosen, c.chosen))
+        quiet: v.style(pressable(c, swift, .None, c.lifted, c.held))
+        button: v.style(pressable(c, swift, .Some(c.lifted), c.held, c.lifted))
+        button_on: v.style(ui.Style { color: .Some(rgb(c.favorite)), ..pressable(c, swift, .Some(c.lifted), c.held, c.lifted) })
+        accent: v.style(ui.Style { color: .Some(rgb(c.on_accent)), font: ui.Font.sized(app.STRONG.size, ui.FACE_SEMIBOLD), ..pressable(c, swift, .Some(c.accent), c.accent_hover, c.accent_held) })
+        chip: v.style(ui.Style { radius: app.CHIP_H / 2.0, ..pressable(c, swift, .Some(c.raised), c.lifted, c.held) })
+        chip_on: v.style(ui.Style { radius: app.CHIP_H / 2.0, ..pressable(c, swift, .Some(c.chosen), c.chosen, c.chosen) })
         box: v.style(ui.Style { bg: .Some(rgb(c.raised)), radius: RADIUS, border_w: 1.0, border: .Some(rgb(c.edge)), ..letters(app.BODY, c.ink) })
         field: v.style(ui.Style { bg: .Some(rgb(c.raised)), radius: RADIUS, ..letters(app.BODY, c.ink) })
         toast: v.style(ui.Style { bg: .Some(rgb(c.held)), radius: RADIUS, overlay: true, blocks_input: false, fade_enter: true, fade_exit: true, shadow_blur: 24.0, shadow_dy: 6.0, shadow_alpha: 0.5, transition: swift })

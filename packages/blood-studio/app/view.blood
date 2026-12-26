@@ -78,7 +78,7 @@ priv fn banner(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, width: 
 }
 
 pub fn draw(s: app.Model, mut v: ui.View<app.Msg>) {
-    let look = app.palette(mut v, s.light)
+    let look = app.palette(mut v, s.light, s.changing_look)
     let width = v.width()
     let height = v.height()
     let frame = app.frame_of(s, width)

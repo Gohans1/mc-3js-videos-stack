@@ -114,7 +114,7 @@ priv fn nothing(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, width:
     let (what, why) = if away {
         ("Blood Studio's server does not answer", "It may still be starting. This page goes on by itself as soon as it answers.")
     } else if searched {
-        ("Nothing found", "Nothing in ${app.scope_title(s.scope)} matches “${s.query}”.")
+        ("Nothing found", if s.scope == .All { "Nothing matches “${s.query}”. Try one shorter word." } else { "Nothing in ${app.scope_title(s.scope)} matches “${s.query}”." })
     } else if s.scope == .Noted {
         ("No notes yet", "Open an item and write a note. It is listed here.")
     } else if s.scope == .Favorites {
