@@ -8,8 +8,10 @@ const SIZES: u64 = 5
 @derive(Clone, Copy, Eq, Show)
 pub struct Point { x: f64, y: f64 }
 
+@derive(Clone)
 struct Level { width: u64, height: u64, pixels: Vec<u8> }
 
+@derive(Clone)
 pub struct Frame {
     /// The picture's own size, without the margin.
     width: u64
