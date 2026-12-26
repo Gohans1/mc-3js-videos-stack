@@ -14,7 +14,7 @@ priv fn reuse_film(dir: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process 
 }
 
 /// The film as a new run of the program reads it.
-priv fn opened(dir: str) -> Score needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt } {
+pub fn opened(dir: str) -> Score needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt } {
     let s = Score.read(Home.of(dir)?, .None)?
     s.ready(true)?
     s

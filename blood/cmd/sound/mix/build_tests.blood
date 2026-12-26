@@ -37,7 +37,7 @@ priv fn unmastered() -> How { How { master: false, floats: true } }
 /// The left sample at a second.
 priv fn left(x: [f32], at: f64) -> f64 { x[(at * PER_SECOND).round().to_u64() * 2].to_f64() }
 
-priv fn rms(x: [f32], from: f64, to: f64) -> f64 {
+pub fn rms(x: [f32], from: f64, to: f64) -> f64 {
     let (first, last) = ((from * PER_SECOND).round().to_u64(), (to * PER_SECOND).round().to_u64())
     let sum = 0.0
     for i in first..last { let v = x[i * 2].to_f64(); sum += v * v }
