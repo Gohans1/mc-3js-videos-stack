@@ -33,7 +33,7 @@ priv fn warn(text: str) needs { std.sys.Stdio } { std.sys.Stdio.eprintln(text) ?
 priv fn there(path: str) -> bool needs { std.sys.Fs } { std.sys.Fs.exists(path) ?? false }
 
 priv fn work() -> Work needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt, std.sys.IoError } {
-    let repo = repo.root() catch { m: repo.Missing => fail stop(m.text()) }
+    let repo = repo.root() catch { m => fail stop(m.text()) }
     let root = if std.sys.Env.var("MC_COMMENTS_ROOT") is .Some(set) && !set.is_empty() { js.path.absolute(set)? } else { repo.clone() }
     let ratchet = if std.sys.Env.var("MC_COMMENTS_RATCHET") is .Some(set) && !set.is_empty() { js.path.absolute(set)? } else { js.path.join(repo, "scripts/lint/comment-ratchet.json") }
     Work { repo, root, ratchet }
@@ -86,7 +86,7 @@ pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Proc
         args.Halt { code, out, err } => args.halted(code, out, err),
         oxlint.BadCeilings { why } => args.halted(1, "", "$why\n"),
         std.Malformed { .. } => args.halted(1, "", "a file or the environment is not UTF-8\n"),
-        bad: std.json.Bad => args.halted(1, "", "${bad.format()}\n"),
         std.sys.IoError { kind, path } => args.io_failed(kind, path),
+        bad => args.halted(1, "", "${bad.format()}\n"),
     }
 }

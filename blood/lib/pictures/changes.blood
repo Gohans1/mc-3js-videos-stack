@@ -17,7 +17,7 @@ pub fn changes(video: str, b: Bounds, times: Vec<f64>, from: f64, to: f64, limit
     let scan = (if b.is_sequential() { to } else { to - base }) + 0.25
     let filters = "select=gt(scene\\,$CHANGE)*gte(t\\,${py.fixed(b.origin + from - 0.000001, 9)})*lt(t\\,${py.fixed(b.origin + to, 9)}),showinfo=checksum=0"
     words.append_move(["-t", py.number(scan), "-i", video.clone(), "-map", "0:V:0", "-vf", filters, "-an", "-f", "null", "-"])
-    let done = ffmpeg.run("ffmpeg", words, limit.seconds(600, "FFmpeg scene scan")?) catch { f: ffmpeg.Failed => fail trouble(f) }
+    let done = ffmpeg.run("ffmpeg", words, limit.seconds(600, "FFmpeg scene scan")?) catch { f => fail trouble(f) }
     let tick: Option<Ratio> = .None
     let out: Vec<f64> = []
     for line in done.said.lines() {

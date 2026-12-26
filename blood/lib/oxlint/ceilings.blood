@@ -6,7 +6,7 @@ pub struct BadCeilings { why: str }
 
 /// The document, whose `files` is a table.
 pub fn ceilings(path: str) -> std.json.Value needs { std.sys.Fs } fails { BadCeilings, std.sys.IoError } {
-    let doc = std.json.Value.parse(std.sys.Fs.read_text(path)?) catch { bad: std.json.Bad => fail BadCeilings { why: "invalid JSON in ratchet file ($path): ${bad.format()}" } }
+    let doc = std.json.Value.parse(std.sys.Fs.read_text(path)?) catch { bad => fail BadCeilings { why: "invalid JSON in ratchet file ($path): ${bad.format()}" } }
     if !(js.json.get(doc, "files") is .Object { .. }) { fail BadCeilings { why: "invalid ratchet schema in $path: expected \"files\" object" } }
     doc
 }

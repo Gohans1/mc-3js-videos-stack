@@ -292,7 +292,7 @@ priv fn show_video(a: Ask, s: Source, mode: Mode, here: str)
     let p = match mode { .Shots => pick_shots(s, typed)?, .Cut(number) => pick_cut(s, typed, number, here)?, .Seconds(list) => pick_seconds(s, typed, list)?, _ => return }
     let seconds = rising([py.round(std.num.min(t, before(s.span.to)), 9) for t in p.seconds])
     if a.compare is .Some(file) {
-        let other = reel(file) catch { t: pictures.Trouble => fail stop("$file is no video ffprobe can read: ${t.why}") }
+        let other = reel(file) catch { t => fail stop("$file is no video ffprobe can read: ${t.why}") }
         write_compare(s.ours, s.start, other, seconds, a.crop, out ?? js.path.resolve(here, "renders/sheet_compare_${stem(typed)}.jpg"), a.per_sheet, a.is_exact, here)?
         return
     }
@@ -313,7 +313,7 @@ priv fn show_video(a: Ask, s: Source, mode: Mode, here: str)
     try {
         let picks = [pictures.index_at(s.ours.times, t - s.start)? for t in seconds]
         s.ours.extract(picks, ["$tmp/still_${pictures.second_text(t)}s.jpg" for t in seconds], a.is_exact)?
-    } catch { t: pictures.Trouble => fail stop("ffmpeg could not read frames from $typed: ${t.why}", 1) }
+    } catch { t => fail stop("ffmpeg could not read frames from $typed: ${t.why}", 1) }
     finish(Stills { folder: tmp, prefix: "still_", name: "sheet_${stem(typed)}_${p.tag}", out, crop: a.crop }, p.after, here)?
 }
 

@@ -162,10 +162,10 @@ priv fn study(mut r: Report, b: pictures.Bounds, times: Vec<f64>, run: str)
             r.found = .Some(kept)
         }
     } catch {
-        t: pictures.Trouble => fail from_trouble(t),
-        f: ffmpeg.Failed => fail from_tool(f),
+        pictures.Trouble { why, late } => fail Stopped { why, late },
         Stopped { why, late } => fail Stopped { why: why.clone(), late },
         std.sys.IoError { kind, path } => fail std.sys.io(kind, path),
+        f => fail from_tool(f),
     }
     r.status = "completed"
 }
@@ -212,9 +212,9 @@ priv fn answer(argv: Vec<str>) -> u8
             let times = pictures.shown(ask.video, b.origin)?.times
             study(mut r, b, times, run)?
         } catch {
-            t: pictures.Trouble => { stopped = .Some(from_trouble(t)) },
             Stopped { why, late } => { stopped = .Some(Stopped { why: why.clone(), late }) },
             std.sys.IoError { kind, path } => { stopped = .Some(Stopped { why: "$path: ${kind.message()}" }) },
+            t => { stopped = .Some(from_trouble(t)) },
         },
     }
     if stopped is .Some(s) {

@@ -52,11 +52,11 @@ priv fn add(argv: Vec<str>, here: str)
         let is_aac = js.json.str(m.audio ?? std.json.Value.Null, "codec_name") == Option.Some("aac")
         words.append_move(if is_aac { ["-c:a", "copy"] } else { ["-c:a", "aac", "-b:a", "256k"] })
         words.push(picture.clone())
-        let _ = ffmpeg.run("ffmpeg", words, std.num.max(1.0, minutes * 60.0).to_u64()) catch { f: ffmpeg.Failed =>
+        let _ = ffmpeg.run("ffmpeg", words, std.num.max(1.0, minutes * 60.0).to_u64()) catch { f => {
             files.remove_quiet(kept)
             files.remove_quiet(picture)
             fail stop("reference add: the H.264 copy failed (${said(f.said, f.text())}); nothing was kept in references/")
-        }
+        } }
         let sound = if is_aac { "copied" } else if m.audio.is_some() { "AAC 256k" } else { "none" }
         std.sys.Stdio.write_out("kept $from as references/${js.path.name(kept)}; references/$name.mp4 is an H.264 copy (CRF 18, $width wide, audio $sound) for the repo's tools\n")?
     }

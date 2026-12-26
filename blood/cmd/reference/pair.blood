@@ -30,7 +30,7 @@ priv struct Ask {
 
 priv fn read_range(typed: str) -> Range fails { args.Halt } {
     let parts = typed.split(",")
-    if parts.len() != 2 || parts.any { p => p.trim().is_empty() } { fail usage("--range takes from,to in film seconds") }
+    if parts.len() != 2 || parts.any({ p => p.trim().is_empty() }) { fail usage("--range takes from,to in film seconds") }
     let r = Range { from: args.second("--range", parts[0].trim(), "heard", 0.0, std.f64.INFINITY)?, to: args.second("--range", parts[1].trim(), "heard", 0.0, std.f64.INFINITY)? }
     if r.from >= r.to { fail usage("--range requires from before to") }
     r

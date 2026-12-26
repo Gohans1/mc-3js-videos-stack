@@ -107,7 +107,7 @@ priv fn add_motion(out: str, video: str, root: str, minutes: f64)
     let folder = "$out/camera"
     defer { std.sys.Fs.remove_tree(folder) ?? () }
     let words = ["-B", js.path.resolve(root, "scripts/media/camera.py"), "motion", video.clone(), "--out", folder.clone()]
-    let why = try { let _ = ffmpeg.run(python, words, std.num.max(1.0, minutes * 60.0).to_u64())?; "it wrote no motion.json" } catch { f: ffmpeg.Failed => said(f.said, f.text()) }
+    let why = try { let _ = ffmpeg.run(python, words, std.num.max(1.0, minutes * 60.0).to_u64())?; "it wrote no motion.json" } catch { f => said(f.said, f.text()) }
     let found = report("$folder/motion.json")
     if !(found is .Object) {
         std.sys.Stdio.eprintln("reference: the camera's motion was not measured ($why); cuts and changes stand")
@@ -132,7 +132,7 @@ priv fn study(argv: Vec<str>, here: str) -> u8
     let videos = [source(given.words[i], here)? for i in 1..given.words.len()]
     let page: Option<str> = if given.value("--film") is .Some(typed) { .Some(source(typed, here)?) } else { .None }
     let base = js.path.resolve(here, given.value("--out") ?? "renders/reference/${if is_compare { "compare" } else { stem(videos[0]) }}")
-    let root = repo.root() catch { m: repo.Missing => fail stop(m.text()) }
+    let root = repo.root() catch { m => fail stop(m.text()) }
     let run = files.fresh_folder(base, "run-${std.sys.Clock.wall().ns / 1_000_000}-") catch { std.sys.IoError { kind, .. } => fail stop("reference: cannot create report folder $base: ${kind.message()}") }
     let out = js.path.resolve(base, run)
     std.sys.Stdio.eprintln("Reference analysis (not a quality gate); stops after ${js.number(time.minutes)} minute(s). Reports: $out")

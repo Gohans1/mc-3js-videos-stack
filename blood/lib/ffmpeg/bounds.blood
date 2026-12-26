@@ -34,7 +34,7 @@ priv fn said_so(f: Failed) -> NoFacts {
 
 /// `run` for a tool that must stay silent: anything on stderr is a fault.
 priv fn rows(args: Vec<str>, seconds: u64) -> Vec<Vec<str>> needs { std.sys.Clock, std.sys.Process } fails { NoFacts } {
-    let done = try { run("ffprobe", args, seconds)? } catch { f: Failed => fail said_so(f) }
+    let done = try { run("ffprobe", args, seconds)? } catch { f => fail said_so(f) }
     if !done.said.trim().is_empty() { fail NoFacts { why: tail(done.said, 500) } }
     let out: Vec<Vec<str>> = []
     for line in std.text.from_utf8_lossy(done.out).lines() {
@@ -54,7 +54,7 @@ priv fn text_at(v: std.json.Value, key: str) -> Option<str> {
 
 /// Every picture or sound of `stream` (`V:0`, `a:0`, or its number).
 pub fn shown(path: str, origin: f64, stream: str) -> Shown needs { std.sys.Clock, std.sys.Process } fails { NoFacts } {
-    let head = try { run("ffprobe", ["-v", "error", "-select_streams", stream.clone(), "-show_streams", "-show_entries", "stream=time_base,codec_type", "-of", "json", path.clone()], 30)? } catch { f: Failed => fail said_so(f) }
+    let head = try { run("ffprobe", ["-v", "error", "-select_streams", stream.clone(), "-show_streams", "-show_entries", "stream=time_base,codec_type", "-of", "json", path.clone()], 30)? } catch { f => fail said_so(f) }
     let nothing = NoFacts { why: "no presentation timestamps found for stream $stream" }
     let facts = std.json.Value.parse(std.text.from_utf8_lossy(head.out)) ?? std.json.Value.Null
     let .Ok(streams) = (try facts.get("streams")) else { fail nothing }
@@ -110,7 +110,7 @@ priv fn number_after(line: str, key: str) -> Option<i64> {
 priv fn decoded(path: str, stream: str, mut into: Vec<Stamp>) -> Tick needs { std.sys.Clock, std.sys.Process } fails { NoFacts } {
     let words: Vec<str> = ["-nostdin", "-xerror", "-hide_banner", "-nostats", "-v", "info", "-copyts", "-i", path.clone(), "-map", "0:$stream", "-vf", "showinfo=checksum=0", "-fps_mode", "passthrough", "-f", "null", "-"]
     let done = try { run("ffmpeg", words, DECODE_S)? } catch {
-        f: Failed => fail if f.how is .Exit(_) { NoFacts { why: "FFmpeg could not decode picture timestamps: ${tail(f.said, 500)}" } } else { NoFacts { why: f.text() } },
+        f => fail if f.how is .Exit(_) { NoFacts { why: "FFmpeg could not decode picture timestamps: ${tail(f.said, 500)}" } } else { NoFacts { why: f.text() } },
     }
     let tick: Option<Tick> = .None
     for line in done.said.lines() {

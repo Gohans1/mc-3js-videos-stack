@@ -6,7 +6,7 @@ priv fn answer(argv: Vec<str>) -> u8
     needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio }
     fails { archives.Bad, args.Halt, std.sys.IoError, vault.Broken }
 {
-    let v = vault.open(repo.root() catch { m: repo.Missing => fail stop(m.text()) })?
+    let v = vault.open(repo.root() catch { m => fail stop(m.text()) })?
     let rest: Vec<str> = [argv[i].clone() for i in 1..argv.len()]
     provide { web.Net.Curl } {
         match argv.get_cloned(0) ?? "" {

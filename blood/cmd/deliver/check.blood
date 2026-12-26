@@ -174,10 +174,10 @@ priv fn check(video: str, t: Tracks, source: Source) -> Verdict needs { std.sys.
         return Verdict { summary: "$video: no picture", found: [Finding { fix: true, words: "no video stream; supply a file with a picture track" }], bounds: .None, formats: [] }
     }
     try { checked(video, t, source)? } catch {
-        t: pictures.Trouble => fail Unreadable { why: t.why.clone() },
         Broken { why } => fail Unreadable { why: why.clone() },
         ffmpeg.NoLevel { why } => fail Unreadable { why: why.clone() },
         std.sys.IoError { kind, path } => fail Unreadable { why: "$path: ${kind.message()}" },
+        t => fail Unreadable { why: t.why.clone() },
     }
 }
 

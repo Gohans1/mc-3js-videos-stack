@@ -40,7 +40,7 @@ priv fn is_short(project: str) -> bool needs { std.sys.Fs } fails { args.Halt } 
     let doc = try { std.json.Value.parse(files.read(js.path.resolve(project, "package.json"))?)? } catch {
         std.sys.IoError { kind, .. } => fail stop(1, "cannot read package.json: ${kind.message()}"),
         std.Malformed { .. } => fail stop(1, "package.json is not UTF-8"),
-        bad: std.json.Bad => fail stop(1, "package.json is not valid JSON (${bad.format()}): fix it, bun run check says where"),
+        bad => fail stop(1, "package.json is not valid JSON (${bad.format()}): fix it, bun run check says where"),
     }
     js.json.str(js.json.get(doc, "live-studio"), "ratio") == Option.Some("9:16")
 }
@@ -121,10 +121,10 @@ priv fn answer(argv: Vec<str>) -> str
     let given = args.read(args.Rules { help: HELP, options: ["--hold S"], words: .Some(1) }, argv)?
     let ask = read_ask(given)?
     let job = studio.start(ask.project, "pace", "Measuring the pace of ${ask.shown}")
-    let (frames, size) = pictures(ask) catch { f: ffmpeg.Failed =>
+    let (frames, size) = pictures(ask) catch { f => {
         let said = f.said.trim()
         fail ended(job, ask.shown, "ffmpeg could not read ${ask.shown}: ${if said.is_empty() { f.text() } else { said.clone() }}")
-    }
+    } }
     if frames.is_empty() { fail ended(job, ask.shown, "${ask.shown} has no frames to measure: bun run render clip makes it again") }
     let (words, why) = words_of(ask.project)
     let out = ""

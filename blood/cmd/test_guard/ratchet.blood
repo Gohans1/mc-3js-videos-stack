@@ -63,7 +63,7 @@ priv fn ratchet(w: Work, targets: Vec<str>, live: Vec<Tests>, is_part: bool, is_
     let old = oxlint.entries(doc)
     let named = js.json.whole(doc, "maxNewFileLoc") ?? 0
     let most = if named > 0 { named } else { MOST_LINES }
-    let looks = scope(w)
+    let looks = our_scope(w)
     let ours = [!is_part || oxlint.is_under(w.root, targets, e.0) for e in old]
     let gone = [!there(js.path.resolve(w.root, e.0)) || looks.is_ignored(e.0) for e in old]
     let c = compare(old, live, most, ours, gone)

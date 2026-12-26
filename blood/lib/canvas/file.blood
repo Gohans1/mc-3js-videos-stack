@@ -64,14 +64,14 @@ priv fn said(e: image.Error) -> str {
 /// Opens a PNG, JPEG, WebP, GIF or BMP. What is see-through lies over `under`; without it the colours count as stored.
 pub fn open(path: str, under: Option<Color> = .None) -> image.Image needs { std.sys.Fs } fails { Unusable } {
     let bytes = std.sys.Fs.read(path) catch { std.sys.IoError { kind, .. } => fail Unusable { why: "$path: ${kind.message()}" } }
-    let i = image.decode(bytes.view_of(), MOST) catch { e: image.Error => fail Unusable { why: "$path: ${said(e)}" } }
+    let i = image.decode(bytes.view_of(), MOST) catch { e => fail Unusable { why: "$path: ${said(e)}" } }
     let .Some(c) = under else { return i }
-    image.flatten_rgba(i, c.r.to_u32() * 65536 + c.g.to_u32() * 256 + c.b.to_u32()) catch { e: image.Error => fail Unusable { why: "$path: ${said(e)}" } }
+    image.flatten_rgba(i, c.r.to_u32() * 65536 + c.g.to_u32() * 256 + c.b.to_u32()) catch { e => fail Unusable { why: "$path: ${said(e)}" } }
 }
 
 /// The same picture at another size, with the bytes Pillow's Lanczos gives.
 pub fn scaled(i: image.Image, width: u64, height: u64, filter: image.Filter = .Lanczos) -> image.Image fails { Unusable } {
-    image.resample(i, width.to_u32(), height.to_u32(), filter) catch { e: image.Error => fail Unusable { why: said(e) } }
+    image.resample(i, width.to_u32(), height.to_u32(), filter) catch { e => fail Unusable { why: said(e) } }
 }
 
 /// The picture with `labels` on it.
@@ -80,7 +80,7 @@ pub fn with_words(i: image.Image, labels: Vec<Label>) -> image.Image needs { std
     let filters = [l.filter(face) for l in labels if !l.text.is_empty()]
     if filters.is_empty() { return i.clone() }
     let words = ["-v", "error", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", "${i.w}x${i.h}", "-i", "-", "-vf", std.text.join(filters, ","), "-frames:v", "1", "-pix_fmt", "rgba", "-f", "rawvideo", "-"]
-    let done = ffmpeg.feed("ffmpeg", words, i.pixels, SECONDS) catch { f: ffmpeg.Failed => fail Unusable { why: f.last_line(f.text()) } }
+    let done = ffmpeg.feed("ffmpeg", words, i.pixels, SECONDS) catch { f => fail Unusable { why: f.last_line(f.text()) } }
     if done.out.len() != i.pixels.len() { fail Unusable { why: "FFmpeg wrote no picture" } }
     image.Image { w: i.w, h: i.h, pixels: done.out }
 }
@@ -89,7 +89,7 @@ pub fn with_words(i: image.Image, labels: Vec<Label>) -> image.Image needs { std
 pub fn save(i: image.Image, path: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { Unusable } {
     let name = std.text.lower(path)
     let bytes = try { if name.ends_with(".png") { image.png_encode(i)? } else if name.ends_with(".webp") { image.webp_encode(i)? } else { image.jpeg_encode_420(i, QUALITY)? } } catch {
-        e: image.Error => fail Unusable { why: "$path: ${said(e)}" },
+        e => fail Unusable { why: "$path: ${said(e)}" },
     }
     let folder = js.path.parent(path)
     let tmp = js.path.join(folder, ".${std.sys.Process.pid()}.${js.path.name(path)}")

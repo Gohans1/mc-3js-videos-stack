@@ -27,7 +27,7 @@ priv fn stated(v: std.json.Value, key: str) -> Option<f64> { std.num.parse_f64(j
 
 priv fn media(file: str) -> Media needs { std.sys.Clock, std.sys.Process } fails { args.Halt } {
     let asked = "stream=codec_type,codec_name,width,height,r_frame_rate,avg_frame_rate,start_time,duration,time_base,nb_frames:stream_disposition=attached_pic:stream_side_data=rotation:format=start_time,duration"
-    let done = ffmpeg.run("ffprobe", ["-v", "error", "-show_entries", asked, "-of", "json", file.clone()], 60) catch { f: ffmpeg.Failed => fail stop("no video stream in $file (${said(f.said, f.text())})") }
+    let done = ffmpeg.run("ffprobe", ["-v", "error", "-show_entries", asked, "-of", "json", file.clone()], 60) catch { f => fail stop("no video stream in $file (${said(f.said, f.text())})") }
     let info = std.json.Value.parse(std.text.from_utf8_lossy(done.out)) ?? std.json.Value.Null
     let video: Option<std.json.Value> = .None
     let audio: Option<std.json.Value> = .None

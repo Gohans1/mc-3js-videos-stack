@@ -40,10 +40,10 @@ priv fn context_of(here: str, r: studio.Render, clock: Clock) -> Context needs {
     } else {
         out.shot_reason = js.json.str(r.cuts, "reason") ?? "no current cut metadata"
     }
-    let doc = studio.cues(here, TIMELINE_S) catch { studio.NoCues { why } =>
+    let doc = studio.cues(here, TIMELINE_S) catch { studio.NoCues { why } => {
         out.reason = "narration context unavailable: $why; bun run voice:cues --json"
         return out
-    }
+    } }
     let muted = js.json.get(doc, "voiceMuted")
     let lines = js.json.get(doc, "lines")
     (out.status, out.reason) = if known(js.json.get(doc, "voiceOff")) { ("off", "narration is disabled in the current timeline") } else if known(muted) {

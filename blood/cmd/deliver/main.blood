@@ -82,10 +82,10 @@ priv fn video_of(ask: Ask) -> str needs { std.sys.Fs } fails { args.Halt } {
 }
 
 priv fn probe(video: str) -> std.json.Value needs { std.sys.Clock, std.sys.Process } fails { args.Halt } {
-    let done = ffmpeg.run("ffprobe", ["-v", "error", "-show_streams", "-show_format", "-of", "json", video.clone()], 120) catch { f: ffmpeg.Failed =>
+    let done = ffmpeg.run("ffprobe", ["-v", "error", "-show_streams", "-show_format", "-of", "json", video.clone()], 120) catch { f => {
         if f.how is .NotStarted(_) { fail args.Halt { code: 1, err: "no ffprobe on PATH: INSTALL.md says how to set up ffmpeg\n" } }
         fail args.Halt { code: 2, err: "$video is no video ffprobe can read: ${f.last_line(f.text())}\n" }
-    }
+    } }
     std.json.Value.parse(std.text.lossy(done.out)) ?? fail args.Halt { code: 2, err: "$video is no video ffprobe can read: it wrote no JSON\n" }
 }
 
@@ -103,8 +103,8 @@ priv fn review_mix() needs { proc.Kernel, std.sys.Env, std.sys.Fs, std.sys.Proce
         }
     } catch {
         std.sys.IoError { kind, .. } => "ADVICE could not start film audio review: ${kind.message()}",
-        m: repo.Missing => "ADVICE could not start film audio review: ${m.text()}",
         std.Malformed { .. } => "ADVICE could not start film audio review: the environment is not UTF-8",
+        m => "ADVICE could not start film audio review: ${m.text()}",
     }
     std.sys.Stdio.write_out("$ended\n")?
 }
@@ -146,7 +146,7 @@ priv fn answer(argv: Vec<str>) -> u8
     let video = video_of(ask)?
     let t = tracks(probe(video)?)
     if ask.span is .Some(span) && !t.pictures.is_empty() {
-        let b = pictures.bounds(video) catch { e: pictures.Trouble => fail args.Halt { code: 1, err: "could not determine picture duration of $video: ${e.why}\n" } }
+        let b = pictures.bounds(video) catch { e => fail args.Halt { code: 1, err: "could not determine picture duration of $video: ${e.why}\n" } }
         let _ = in_picture(span, b)?
     }
     let project = std.sys.Fs.resolve(".")?
@@ -156,10 +156,10 @@ priv fn answer(argv: Vec<str>) -> u8
     let is_whole = r.is_render() && r.kind() is .None && r.why_stale() is .None
     std.sys.Stdio.write_err("Checking the selected picture and audio streams (full decode; longer files can take several minutes) ...\n")?
     let source: Source = if !r.is_render() { .Other } else if r.kind().is_some() { .Piece } else if js.json.get(r.render, "final") is .Bool(true) { .Final } else { .Draft }
-    let v = check(video, t, source) catch { Unreadable { why } =>
+    let v = check(video, t, source) catch { Unreadable { why } => {
         let _ = job.end("Delivery check failed for $shown", studio.About { level: .Some(.Fail) })
         fail args.Halt { code: 1, err: "could not check $video: $why\n" }
-    }
+    } }
     let fixes = print_findings(v, r, is_whole)?
     std.sys.Stdio.write_out(if t.sound.is_some() { "Use sheet for picture and earshot timeline \"$shown\" for sound choice and precise timing.\n" } else { "For picture content and timing, inspect the encoded file with sheet.\n" })?
     let bands: Vec<(f64, f64)> = []

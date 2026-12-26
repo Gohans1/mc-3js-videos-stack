@@ -94,10 +94,10 @@ priv fn caption_track(info: std.json.Value, language: Option<str>) -> Captions {
 priv fn yt_dlp(words: Vec<str>, limit: pictures.Limit) -> str needs { std.sys.Clock, std.sys.Process } fails { pictures.Trouble } {
     let all: Vec<str> = ["--ignore-config", "--no-playlist", "--playlist-items", "1", "--socket-timeout", "20", "--retries", "1", "--fragment-retries", "1", "--no-progress"]
     all.append_cloned(words)
-    let done = ffmpeg.run("yt-dlp", all, limit.seconds(120, "yt-dlp")?) catch { f: ffmpeg.Failed =>
+    let done = ffmpeg.run("yt-dlp", all, limit.seconds(120, "yt-dlp")?) catch { f => {
         if f.how is .Exit(_) { fail pictures.Trouble { why: if f.said.is_empty() { "yt-dlp failed" } else { f.said[f.said.floor_char_boundary(f.said.len() - std.num.min(f.said.len(), 4000))..].clone() } } }
         fail pictures.Trouble { why: f.text(), late: f.how is .Late(_) }
-    }
+    } }
     std.text.from_utf8_lossy(done.out)
 }
 

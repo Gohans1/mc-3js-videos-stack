@@ -280,7 +280,7 @@ priv fn Index.compare(x: Index, i: u64, r: Reference) -> Option<Beside> needs { 
 priv fn Index.tile(x: Index) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { pictures.Trouble, std.sys.IoError } {
     let tiles = js.path.join(x.folder, "tile_%03d.jpg").replace("\\", "/")
     let sheets = js.path.join(x.folder, "overview_%02d.jpg").replace("\\", "/")
-    let _ = ffmpeg.run("ffmpeg", ["-nostdin", "-v", "error", "-y", "-framerate", "1", "-i", tiles, "-vf", "tile=4x4", "-q:v", "2", sheets], 30) catch { f: ffmpeg.Failed => fail pictures.trouble(f) }
+    let _ = ffmpeg.run("ffmpeg", ["-nostdin", "-v", "error", "-y", "-framerate", "1", "-i", tiles, "-vf", "tile=4x4", "-q:v", "2", sheets], 30) catch { f => fail pictures.trouble(f) }
     let last = ""
     for e in x.entries { if e.sheet != last { std.sys.Stdio.write_out("${e.sheet}\n")?; last = e.sheet.clone() } }
 }
@@ -313,9 +313,9 @@ priv fn Job.run(j: Job, context: Context, folder: Option<str>, here: str) -> Vec
     let told = studio.start(here, "sheet", "Extracting $count $mode samples from ${js.path.name(j.ours.video)}")
     let broken: Option<str> = .None
     try { x.fill()? } catch {
-        t: pictures.Trouble => { broken = .Some(t.why.clone()) },
         canvas.Unusable { why } => { broken = .Some(why.clone()) },
         std.sys.IoError { kind, path } => { broken = .Some("$path: ${kind.message()}") },
+        t => { broken = .Some(t.why.clone()) },
     }
     x.is_complete = broken is .None
     x.save()?
@@ -324,7 +324,7 @@ priv fn Job.run(j: Job, context: Context, folder: Option<str>, here: str) -> Vec
         fail stop("frame extraction failed: $why; partial output kept at ${x.path()}; inspect the source and retry with bun run sheet --help", 1)
     }
     let _ = told.end("Extracted $count $mode samples")
-    let rows = if j.times.any { t => t < film_end } { "use commands.at to locate timeline rows" } else { "timeline rows are unavailable at these times" }
+    let rows = if j.times.any({ t => t < film_end }) { "use commands.at to locate timeline rows" } else { "timeline rows are unavailable at these times" }
     std.sys.Stdio.write_out(if j.is_overview {
         "$count samples; cells read left to right, top to bottom\nnext: open every sheet and ${x.path()}; use each entry commands.frames for detail; $rows\n"
     } else { "$count native frames\nnext: open every frame and ${x.path()}; $rows\n" })?

@@ -11,10 +11,10 @@ priv fn solve(argv: Vec<str>, here: str)
     let shot = source(typed, here)?
     let video = source(given.value("--video") ?? "references/ref.mp4", here)?
     let text = files.read(shot) catch { _ => fail usage("$typed is not JSON (it cannot be read as UTF-8)") }
-    let doc = std.json.Value.parse(text) catch { e: std.json.Bad => fail usage("$typed is not JSON (${e.format()})") }
+    let doc = std.json.Value.parse(text) catch { e => fail usage("$typed is not JSON (${e.format()})") }
     let name = js.json.str(doc, "name") ?? ""
     if !is_plain_name(name) { fail usage("$typed: name takes letters, digits, - and _") }
-    let root = repo.root() catch { m: repo.Missing => fail stop(m.text()) }
+    let root = repo.root() catch { m => fail stop(m.text()) }
     let python = media_python(root, "camera")
     if !is_file(python) { fail stop("reference solve: needs bun run media setup camera first; nothing was solved") }
 

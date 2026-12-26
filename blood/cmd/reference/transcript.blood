@@ -17,7 +17,7 @@ priv fn stamp(typed: str) -> f64 fails { Unreadable } {
     for i in 0..parts.len() {
         let pieces = parts[i].split(".")
         let n = std.num.parse_f64(parts[i]) ?? -1.0
-        if pieces.len() > 2 || !pieces.all { p => is_digits(p) } || (i > 0 && n >= 60.0) { fail Unreadable { why: "invalid subtitle timestamp: $typed" } }
+        if pieces.len() > 2 || !pieces.all({ p => is_digits(p) }) || (i > 0 && n >= 60.0) { fail Unreadable { why: "invalid subtitle timestamp: $typed" } }
         total = total * 60.0 + n
     }
     if parts.len() != 2 && parts.len() != 3 { fail Unreadable { why: "invalid subtitle timestamp: $typed" } }

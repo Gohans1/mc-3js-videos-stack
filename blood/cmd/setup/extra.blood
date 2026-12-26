@@ -44,7 +44,7 @@ priv fn asr_python(v: vault.Vault) -> (Option<str>, bool) needs { std.sys.Env, s
 priv fn baku_risks(path: str) -> Vec<str> needs { std.sys.Fs } {
     if !there(path) { return ["missing host config"] }
     let text = text_in(path).replace("\u{feff}", "")
-    let doc = std.json.Value.parse(text) catch { bad: std.json.Bad => return ["invalid JSON: ${bad.format()}"] }
+    let doc = std.json.Value.parse(text) catch { bad => return ["invalid JSON: ${bad.format()}"] }
     let .Object { keys, .. } = doc else { return ["expected JSON object"] }
     let out: Vec<str> = []
     if keys.contains("farm") { out.push("deprecated farm key present (omit farm from host config)") }

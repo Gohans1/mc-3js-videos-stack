@@ -26,7 +26,7 @@ priv fn Span.text(s: Span) -> str { "${pictures.second_text(s.from)}-${pictures.
 priv fn Span.hint(s: Span, asked: Vec<Option<f64>>) -> str {
     let known = [a ?? 0.0 for a in asked if a.is_some()]
     let long = s.to - s.from
-    if s.from <= 0.0 || long <= 0.0 || known.is_empty() || !known.all { t => t <= long + 1e-9 } { return "" }
+    if s.from <= 0.0 || long <= 0.0 || known.is_empty() || !known.all({ t => t <= long + 1e-9 }) { return "" }
     " (looks like clip-relative seconds: add +${py.general(s.from)} for ${s.clock.word()} seconds ${s.text()}, or pass --start 0)"
 }
 

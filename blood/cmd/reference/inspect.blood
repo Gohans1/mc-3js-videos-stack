@@ -153,7 +153,10 @@ priv fn select(start: f64, end: f64, budget: u64, pins: Vec<f64>, cuts: Vec<f64>
         let _ = note(mut all, left.remove(best), "scene-estimate")
     }
     while all.len() < budget {
-        let edges = in_order([start, ..[p.t for p in all], end])
+        let edges = [p.t for p in all]
+        edges.push(start)
+        edges.push(end)
+        edges = in_order(edges)
         let (from, to) = (edges[0], edges[1])
         for i in 1..edges.len() { if edges[i] - edges[i - 1] > to - from { (from, to) = (edges[i - 1], edges[i]) } }
         let middle = py.round((from + to) / 2.0, 9)
@@ -399,7 +402,7 @@ priv fn inspect(argv_in: Vec<str>, here: str) -> u8
     let trouble: Option<str> = .None
     if path is .Some(file) {
         if !look.text_only {
-            try { b = .Some(pictures.bounds(file, true)?) } catch { t: pictures.Trouble => { trouble = .Some(t.why.clone()) } }
+            try { b = .Some(pictures.bounds(file, true)?) } catch { t => { trouble = .Some(t.why.clone()) } }
             if b is .Some(p) {
                 let end = look.end ?? p.source_duration
                 if !(look.start < end && end <= p.source_duration) || look.pins.any({ t => t >= p.source_duration }) { fail bad("range and explicit timestamps must be inside the source") }
@@ -407,7 +410,7 @@ priv fn inspect(argv_in: Vec<str>, here: str) -> u8
         }
     }
     let run = files.fresh_folder(look.out, "run-")?
-    let program = std.sys.Fs.resolve(js.path.join(repo.root() catch { m: repo.Missing => fail stop(m.text()) }, "dist/bin/mc.exe")) ?? "mc"
+    let program = std.sys.Fs.resolve(js.path.join(repo.root() catch { m => fail stop(m.text()) }, "dist/bin/mc.exe")) ?? "mc"
     let x = Index {
         out: js.path.resolve(look.out, run), program: [program, "reference", "inspect"], path, sha, end: look.end, segments
         visual: [("status", .Str(if look.text_only { "skipped" } else { "pending" }))], captions: [("status", .Str("missing"))], look
@@ -435,7 +438,7 @@ priv fn inspect(argv_in: Vec<str>, here: str) -> u8
             // A word found in the captions leads to its picture, so the picture's range is needed then too.
             let words = std.text.lower(x.look.find ?? "")
             let is_found = !words.is_empty() && x.segments.any({ s => std.text.lower(s.text).contains(words) })
-            if !x.look.text_only || is_found { try { b = .Some(pictures.bounds(file, !x.look.text_only)?) } catch { t: pictures.Trouble => { trouble = .Some(t.why.clone()) } } }
+            if !x.look.text_only || is_found { try { b = .Some(pictures.bounds(file, !x.look.text_only)?) } catch { t => { trouble = .Some(t.why.clone()) } } }
         }
     }
     if x.end is .None {

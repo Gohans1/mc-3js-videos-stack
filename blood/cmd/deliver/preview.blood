@@ -47,7 +47,7 @@ priv struct Failure { why: str }
 priv fn even(x: f64) -> u64 { std.num.max(2, py.whole(x / 2.0) * 2).to_u64() }
 
 priv fn tool(args: Vec<str>, seconds: u64) needs { std.sys.Clock, std.sys.Process } fails { Failure } {
-    let _ = ffmpeg.run("ffmpeg", args, seconds) catch { f: ffmpeg.Failed => fail Failure { why: "${f.said}${f.text()}" } }
+    let _ = ffmpeg.run("ffmpeg", args, seconds) catch { f => fail Failure { why: "${f.said}${f.text()}" } }
 }
 
 priv fn target(shown: pictures.Size) -> Target { if shown.width >= shown.height { WIDE } else if shown.width >= 1440 { UPRIGHT } else { UPRIGHT_1080 } }

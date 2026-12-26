@@ -5,6 +5,6 @@ pub fn track_loudness(path: str, index: u64) -> Loudness needs { std.sys.Clock, 
     let words: Vec<str> = []
     words.append_cloned(QUIET)
     words.append_move(["-nostats", "-i", path.clone(), "-map", "0:$index", "-af", "ebur128=peak=true", "-f", "null", "-"])
-    let done = try { run("ffmpeg", words, 600)? } catch { f: Failed => fail no_level("ebur128", path, f) }
+    let done = try { run("ffmpeg", words, 600)? } catch { f => fail no_level("ebur128", path, f) }
     summary(done.said, path)?
 }

@@ -36,7 +36,7 @@ priv fn free_port(root: str, films: Vec<str>, ask: Ask) -> u64 needs { std.sys.F
     let taken = false
     for dir in films {
         let doc = package_of(root, js.path.resolve(dir, "package.json"))?
-        taken ||= js.json.str(doc, "name") == Option.Some(ask.name.clone())
+        if js.json.str(doc, "name") == Option.Some(ask.name.clone()) { taken = true }
         if port_in(js.json.str(js.json.get(doc, "scripts"), "studio") ?? "") is .Some(port) { used.push(port) }
     }
     let packages = js.path.resolve(root, "packages")

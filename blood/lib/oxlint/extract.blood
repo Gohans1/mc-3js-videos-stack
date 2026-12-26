@@ -60,7 +60,7 @@ pub fn run(job: Job) -> Ran
     }
     for line in std.sys.Fs.read_text(out)?.split("\n") {
         if line.trim().is_empty() { continue }
-        ran.records.push(std.json.Value.parse(line.trim()) catch { _: std.json.Bad => fail std.sys.io(.Invalid, out) })
+        ran.records.push(std.json.Value.parse(line.trim()) catch { _ => fail std.sys.io(.Invalid, out) })
     }
     ran
 }

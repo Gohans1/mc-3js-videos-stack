@@ -31,7 +31,7 @@ priv fn second_in(name: str) -> Option<f64> {
 /// `-?\d+(\.\d+)?`
 priv fn plain_number(text: str) -> Option<f64> {
     let parts = (if text.starts_with("-") { text[1..].clone() } else { text.clone() }).split(".")
-    if parts.len() > 2 || !parts.all { p => is_digits(p) } { return .None }
+    if parts.len() > 2 || !parts.all({ p => is_digits(p) }) { return .None }
     std.num.parse_f64(text).ok()
 }
 
@@ -199,8 +199,8 @@ priv fn writable(typed: str, here: str) -> str needs { std.sys.Fs } fails { args
     let path = real(js.path.resolve(here, typed))
     let roots: Vec<str> = [here.clone()]
     if film_above(here) is .Some(film) { roots.push(film) }
-    if !roots.any { root => is_inside(path, root) } { fail stop("--out must stay inside the current folder ($here), got $shown") }
-    if roots.any { root => js.path.relative(root, path).is_empty() } { fail stop("--out must name a file, got $shown") }
+    if !roots.any({ root => is_inside(path, root) }) { fail stop("--out must stay inside the current folder ($here), got $shown") }
+    if roots.any({ root => js.path.relative(root, path).is_empty() }) { fail stop("--out must name a file, got $shown") }
     path
 }
 

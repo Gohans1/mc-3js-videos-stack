@@ -39,7 +39,7 @@ priv fn youtube(s: Stretch, film: Option<studio.Render>) -> Previewed
     defer { std.sys.Fs.remove_tree(tmp) ?? () }
     let made = try { let g = grid(s, size, tmp)?; let times = encode(s, g, to.bitrate, preview)?; Result<(Grid, Vec<f64>), str>.Ok((g, times)) } catch {
         Failure { why } => .Err(why.clone()),
-        t: pictures.Trouble => .Err(t.why.clone()),
+        t => .Err(t.why.clone()),
     }
     match made {
         .Ok((g, times)) => compare(s, g, preview, times, folder, tmp, film)?,
@@ -81,7 +81,7 @@ priv fn compare(s: Stretch, g: Grid, preview: str, times: Vec<f64>, folder: str,
         let picture = "$folder/youtube_bands_0$i.png"
         try { band_picture(s, g, preview, times, at, tmp, picture)? } catch {
             Failure { why } => return failed("band comparison image failed: $why"),
-            t: pictures.Trouble => return failed("band comparison image failed: ${t.why}"),
+            t => return failed("band comparison image failed: ${t.why}"),
         }
         let (from, to) = ranges[i]
         std.sys.Stdio.write_out("BANDS ${py.general(from)}-${py.general(to)} s${shot_of(film, at)}: the re-encode scores ${py.fixed(peak.after, 1)} where the upload has ${py.fixed(peak.before, 1)} at ${py.general(at)} s; look: $picture (top: source | preview, bottom: steps of light x16)\n")?

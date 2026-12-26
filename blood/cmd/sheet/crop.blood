@@ -22,7 +22,7 @@ priv fn crop_of(typed: str) -> Crop fails { args.Halt } {
     if parts.len() != 4 { fail wrong }
     let n: Vec<f64> = []
     for p in parts { n.push(plain(p) ?? fail wrong) }
-    if n.all { v => v <= 1.0 } || !parts.all { p => is_digits(p) } {
+    if n.all({ v => v <= 1.0 }) || !parts.all({ p => is_digits(p) }) {
         if n[0] >= 1.0 || n[1] >= 1.0 || n[2] <= 0.0 || n[2] > 1.0 || n[3] <= 0.0 || n[3] > 1.0 { fail stop("normalized --crop x,y,w,h must satisfy 0<=x,y<1 and 0<w,h<=1, got $typed") }
         return .Share { x: n[0], y: n[1], w: n[2], h: n[3] }
     }
