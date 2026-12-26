@@ -69,13 +69,13 @@ pub fn match_ref(argv: Vec<str>) needs { std.sys.Clock, std.sys.Env, std.sys.Fs,
     } catch { f: Fault => fail bad_use("bun run mix match-ref: ${f.why}") }
     let .Some(python) = ears_python() else { fail stop("Earshot Python is unavailable. Set EARSHOT_PYTHON to its installed environment's interpreter.") }
     std.sys.Stdio.eprintln("Matching reference cues locally, up to $seconds seconds. Completed cues and Earshot's cache survive a retry.")
-    let started = std.sys.Clock.monotonic()
+    let started = std.sys.Clock.now()
     let ears = Ears { child: try { hear(python, seconds)? } catch { f: Fault => fail stop(f.why) }, said: std.bytes.Bytes.new() }
     let failed: Option<args.Halt> = .None
     try { say(plan.matched(home, mut ears)?) } catch {
         f: Fault => { failed = .Some(stop("match-ref failed: ${f.why}")) },
         Gone {} => {
-            let is_late = started.elapsed().as_secs() + 1 >= seconds
+            let is_late = (std.sys.Clock.now() - started) / 1000000000 + 1 >= seconds
             failed = .Some(if is_late { args.Halt { code: 124, err: "match-ref timed out; rerun the same plan to continue from the saved cues.\n" } } else { stop("match-ref failed: Earshot's Python ended early ($python)") })
         },
     }

@@ -188,7 +188,7 @@ priv fn join_pieces(pieces: Vec<Piece>, out: str) -> str needs { std.sys.Clock, 
 priv fn plain(word: str) -> str {
     let out = ""
     for c in std.text.lower(word).chars() {
-        let is_kept = c == '\'' || std.text.is_alphabetic(std.text.Char(c)) || (c >= '0' && c <= '9')
+        let is_kept = c == '\'' || std.text.is_alphanumeric(std.text.Char(c))
         if is_kept { out.push_char(std.text.Char(c)) }
     }
     out

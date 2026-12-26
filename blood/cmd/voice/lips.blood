@@ -110,10 +110,10 @@ pub fn lips(argv: Vec<str>) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.
     let job: Option<studio.Job> = if todo.is_empty() { .None } else { .Some(studio.start(film, "voice:lips", "Shaping the mouths of take${many(todo.len())} ${names(wanted)}", studio.About { surface: "sound" })) }
     let failed: Vec<str> = []
     for k in todo {
-        let started = std.sys.Clock.monotonic()
+        let started = std.sys.Clock.now()
         try {
             let count = narration.shape(k, program)?
-            say("take ${k.id} (by ${k.by}): $count mouth shapes in ${js.fixed(started.elapsed().as_millis().to_f64() / 1000.0, 1)} s")
+            say("take ${k.id} (by ${k.by}): $count mouth shapes in ${js.fixed((std.sys.Clock.now() - started).to_f64() / 1e9, 1)} s")
         } catch { f: narration.Fault => { failed.push(k.id.clone()); std.sys.Stdio.eprintln("take ${k.id}: ${f.why}") } }
     }
     let laid: u64 = try { narration.write_mouth_map(film)? } catch {
