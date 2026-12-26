@@ -28,7 +28,7 @@ Limits: 15 agents at once, all Opus 5.6 medium, at most four in the quiet hours.
 | clip-catalog | must still measure new clips after the Minecraft removal, on a realistic body from `real-actor` | - | - |
 | shader-tool | the shader skill's commands in Blood, its GLSL untouched. Not started; the WGSL version (19b31674) belongs to `webgpu-port` | - | - |
 | camera-lab interface, server and tools | what is not picture | - | - |
-| Live Studio Lite | a category of its own, first of the Live Studio ones once its recordings exist (`lite-*`, `ui-lite-*`, phone included): 35 files; web, phone, native window, Tailscale, see the charter. The parts of the server that it needs come with it | two seats, one of them on a phone-sized screen and over Tailscale | - |
+| Live Studio Lite | a category of its own, first of the Live Studio ones once its recordings exist (`lite-*`, `ui-lite-*`, phone included): 35 files; web, phone, native window, Tailscale, one Lite for every film, see the charter. Steps: 1 equal to the original with one film, 2 many films, 3 native window. The parts of the server that it needs come with it | two seats, one of them on a phone-sized screen and over Tailscale | - |
 | Live Studio: render pipeline, server and CLI, full UI, checks | need live-studio-spec | - | - |
 | skills and docs | last | - | - |
 | third-party notices | last | - | - |
