@@ -128,6 +128,7 @@ function column(k: Kit, x: number, z: number) {
 
 function ceiling(k: Kit) {
   k.floor("paint#dfe0dc", 0, 0, W, L + 0.1, C, true);
+  k.box("paint#dfe0dc", W + 0.2, 0.2, L + 0.2, W / 2, C + 0.02, L / 2, { bevel: 0 });
   const pitch = 1.8;
   const step = pitch * Math.sin(Math.PI / 3);
   const black = "rubber#191b1c";

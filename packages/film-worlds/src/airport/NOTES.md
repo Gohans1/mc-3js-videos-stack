@@ -36,6 +36,7 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - **fixed** Everything in the light map, one mesh per material.
 - **loose** Everything lit by probes: signs, screens, trays, bags, people.
 - **still** The loose things that never move, whose shadow is already in the baked floor.
+- **ceiling** `floor(..., true)` is one sheet with open sky above it. Where a beam ends flush with it, lay a slab 2 cm above, or the bake draws a bright line along the beam.
 - **cast** Holds people and what a film adds, in the metres cameras use: floor at y 0.
 - **Stage** What an area draws with: `kit` goes into the light map, `loose` stays movable.
 - **put** Stands an object in the area at a place, turned about its upright axis.
@@ -573,7 +574,7 @@ What the code follows and why, by file and name. Metres unless said otherwise. S
 - **activate** Makes this area's probes and reflections the ones the scene uses.
 - **dress** Sky, haze and reflections again, for a film whose light timeline also writes them every frame.
 - **loadOutside** The sky seen through windows and over the apron, or null for a closed room.
-- **liveLights** Sun, floodlights and reading lamps as real lights. Up to 35 m round, a 4096 shadow map gives 17 mm per texel; larger areas take 8192. The shadow maps leave the graphics card when the area is left.
+- **liveLights** Sun, floodlights and reading lamps as real lights. Up to 35 m round, a 4096 shadow map gives 17 mm per texel; larger areas take 8192. The shadow maps leave the graphics card when the area is left. Both sides of every surface throw a shadow: a wall is often one sheet, and with only its back drawn the sun came through at the corners.
 - about 1 cm of the sun's 300 m range
 - **gel** Dark see-through sheet for a window; hidden while light is measured, so it only changes the picture.
 - **sunbox** Middle and radius of the space the sun's shadow map covers.

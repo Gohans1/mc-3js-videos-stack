@@ -55,7 +55,6 @@ function liveLights(area: Area): (THREE.DirectionalLight | THREE.SpotLight)[] {
   const setShadow = (light: THREE.DirectionalLight | THREE.SpotLight, size: number, bias: number) => {
     light.castShadow = true;
     light.shadow.mapSize.set(size, size);
-    light.shadow.bias = -0.00003;
     light.shadow.normalBias = bias;
   };
   if (sun) {
@@ -103,7 +102,11 @@ export function lightArea(renderer: THREE.WebGLRenderer, scene: THREE.Scene, are
   const far = Math.max(400, area.far ?? 0);
   area.group.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;
-    for (const m of [o.material].flat()) if (m instanceof THREE.MeshStandardMaterial) applyBoxProjectedIBL(m, { boxMin, boxMax, probePos: eye });
+    for (const m of [o.material].flat()) {
+      if (!(m instanceof THREE.MeshStandardMaterial)) continue;
+      applyBoxProjectedIBL(m, { boxMin, boxMax, probePos: eye });
+      m.shadowSide = THREE.DoubleSide;
+    }
   });
   area.loose.traverse((o) => {
     if (o instanceof THREE.Mesh) o.castShadow = !o.userData.noShadow && ![o.material].flat().some((m: THREE.Material) => m.transparent);

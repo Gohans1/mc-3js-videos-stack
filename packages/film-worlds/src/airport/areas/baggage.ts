@@ -100,6 +100,7 @@ function serviceRoad(k: Kit) {
 
 function frame(k: Kit) {
   k.floor("block#cfcdc4", 0, 0, W, D, H, true);
+  k.box("block#cfcdc4", W + 0.4, 0.2, D + 0.4, W / 2, H + 0.02, D / 2, { bevel: 0 });
   for (let x = 8; x < W; x += 8) {
     k.box("block#cfcdc4", 0.5, 0.55, D, x, H - 0.55, D / 2, { bevel: 0.01 });
     for (const z of [10.8, 24.6]) {
