@@ -218,6 +218,12 @@ export const METRIC_DEFS: MetricDef[] = [
     text: "Injected click or key (SendInput) to the first presented frame in which the named region differs from before (Desktop Duplication LastPresentTime, one refresh of granularity).",
   },
   {
+    match: /^screen\.input\..*\.heardMs$/,
+    unit: "ms",
+    better: "lower",
+    text: "Injected click (SendInput) to the moment the meter of the loudspeaker leaves zero, asked every millisecond; Windows moves the meter every 10 ms.",
+  },
+  {
     match: /^screen\.input\..*\.resultMs$/,
     unit: "ms",
     better: "lower",

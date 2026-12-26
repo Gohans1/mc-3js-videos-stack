@@ -1,0 +1,103 @@
+/// The sounds of the window: `sound.Player` plays them, and the app draws what it says.
+namespace desktop
+
+const DAMAGED: str = "This file cannot be played here: it may be damaged, or of a kind this computer does not know."
+const NO_OUTPUT: str = "No loudspeaker or headphones answer. Connect some, then press play."
+
+pub struct Speaker {
+    /// For the wavs made of what Windows does not read; emptied by the first one of each start.
+    dir: str
+    uid: str = ""
+    file: str = ""
+    volume: f32 = 1.0
+    status: sound.Status = .None
+    /// What plays was made by `convert`: a second try would end the same.
+    made: bool = false
+    makes: u64 = 0
+    /// When the person pressed, until the sound is heard.
+    pressed_us: Option<u64> = .None
+}
+
+pub fn Speaker.play(mut s: desktop.Speaker, uid: str, file: str, volume: f32, wishes: std.sync.Channel<desktop.Job>) needs { sound.Player, desktop.Glue } {
+    s.uid = uid.clone()
+    s.volume = volume
+    s.made = false
+    s.pressed_us = .Some(desktop.Glue.uptime_us() - desktop.Glue.since_input_ms() * 1000)
+    s.start(file, wishes)
+}
+
+priv fn Speaker.start(mut s: desktop.Speaker, file: str, wishes: std.sync.Channel<desktop.Job>) needs { sound.Player } {
+    s.file = file.clone()
+    s.status = .Opening
+    let path = std.bytes.of_str(file)
+    sound.Player.open(path.view_of(), s.volume)
+    let _ = wishes.try_send(.Wave { uid: s.uid.clone(), file: file.clone() })
+}
+
+pub fn Speaker.set(mut s: desktop.Speaker, playing: bool, seek: Option<f32>, volume: f32) needs { sound.Player } {
+    s.volume = volume
+    // One that failed tries again, and says again how that went.
+    if s.status == .NoOutput || s.status == .Unreadable { s.status = .None }
+    sound.set(playing, seek, volume)
+}
+
+pub fn Speaker.stop(mut s: desktop.Speaker) needs { sound.Player } {
+    sound.Player.close()
+    s.uid = ""
+    s.status = .None
+    s.pressed_us = .None
+}
+
+/// Plays the wav that was made of a file, unless something else is open by now.
+pub fn Speaker.made_of(mut s: desktop.Speaker, uid: str, wav: Option<str>, wishes: std.sync.Channel<desktop.Job>) -> Option<app.Inbound> needs { sound.Player } {
+    if uid != s.uid { return .None }
+    let .Some(file) = wav else { return .Some(.SoundFailed { why: DAMAGED }) }
+    s.made = true
+    s.start(file, wishes)
+    .None
+}
+
+/// What the app has to hear of the sound now, after each turn.
+pub fn Speaker.news(mut s: desktop.Speaker, jobs: std.sync.Channel<desktop.Job>, timing: bool) -> Option<app.Inbound> needs { sound.Player, desktop.Glue, std.sys.Stdio } {
+    if s.uid.is_empty() { return .None }
+    let now = sound.state()
+    let is_new = now.status != s.status
+    s.status = now.status
+    match now.status {
+        .Playing | .Paused => {
+            if s.pressed_us is .Some(at) && now.status == .Playing {
+                if timing { std.sys.Stdio.eprintln("sound heard ${(desktop.Glue.uptime_us() - at) / 1000} ms after the press") }
+                s.pressed_us = .None
+            }
+            .Some(.Sound { playing: now.status == .Playing, time: now.time, duration: now.duration })
+        }
+        .Unreadable if is_new => {
+            if s.made { return .Some(.SoundFailed { why: DAMAGED }) }
+            s.makes += 1
+            let _ = jobs.try_send(.Convert { uid: s.uid.clone(), file: s.file.clone(), dir: s.dir.clone(), turn: s.makes })
+            .None
+        }
+        .NoOutput if is_new => .Some(.SoundFailed { why: NO_OUTPUT })
+        _ => .None
+    }
+}
+
+/// On a worker: the wav `file` becomes, or nothing.
+priv fn converted(file: str, dir: str, turn: u64) -> Option<str> needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    try {
+        if turn == 1 && std.sys.Fs.exists(dir)? { std.sys.Fs.remove_tree(dir)? }
+        std.sys.Fs.make_dir_all(dir)?
+        let wav = std.path.join(dir, "$turn.wav")
+        sound.convert(file, wav)?
+        .Some(wav)
+    } catch {
+        std.sys.IoError { kind, .. } => {
+            std.sys.Stdio.eprintln("ffmpeg did not start: $kind")
+            .None
+        }
+        std.sys.Nonzero { .. } => {
+            std.sys.Stdio.eprintln("ffmpeg does not read $file")
+            .None
+        }
+    }
+}

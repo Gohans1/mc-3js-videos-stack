@@ -30,4 +30,8 @@ test "every pair of colours that meets on the screen is far enough apart" {
     assert std.text.join(weak_in(DARK), "; ") == ""
     assert std.text.join(weak_in(LIGHT), "; ") == ""
     assert ui.tokens.contrast_ratio(ON_BACKDROP, BACKDROP) >= 4.5
+    // The player: its bars, what of them was heard, and its sign on a pressed button.
+    for (fore, over) in [(BASE_300, BACKDROP), (BLUE_400, BACKDROP), (BASE_600, BACKDROP), (BASE_200, BASE_800)] {
+        assert ui.tokens.contrast_ratio(fore, over) >= 3.0
+    }
 }

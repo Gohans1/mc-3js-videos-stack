@@ -1,0 +1,136 @@
+namespace sound
+
+@derive(Copy, Eq, Show)
+pub enum Status {
+    /// Nothing plays and nothing is held.
+    None
+    /// Being read; nothing is heard yet.
+    Opening
+    Playing
+    Paused
+    /// Windows does not read this file.
+    Unreadable
+    /// No loudspeaker answers. Playing again tries again.
+    NoOutput
+}
+
+/// What the player does now, in seconds. `duration` is 0 until it is known.
+@derive(Copy, Eq, Show)
+pub struct State {
+    pub status: sound.Status = .None
+    pub time: f32 = 0.0
+    pub duration: f32 = 0.0
+}
+
+/// One sound at a time, round and round. Only the thread of the window calls it; it blocks nothing.
+pub extern service Player {
+    /// Plays a file or a web address from its start, in place of what played before.
+    fn open(path: [u8], volume: f32) = "sound_open";
+    /// A `seek_us` below 0 stays where it is.
+    priv fn set(play: u32, seek_us: i64, volume: f32) = "sound_set";
+    /// Ends it and gives the loudspeaker back.
+    fn close() = "sound_close";
+    priv fn read_state(mut out: [u64]) = "sound_state";
+}
+
+/// Reads sounds and plays none.
+pub shareable extern service Reader {
+    priv fn read_peaks(path: [u8], from_us: i64, mut out: [f32]) -> u64 = "sound_peaks";
+}
+
+priv fn status_of(code: u64) -> sound.Status {
+    match code {
+        1 => .Opening
+        2 => .Playing
+        3 => .Paused
+        4 => .Unreadable
+        5 => .NoOutput
+        _ => .None
+    }
+}
+
+pub fn state() -> sound.State needs { sound.Player } {
+    let now: Vec<u64> = [0, 0, 0]
+    sound.Player.read_state(mut now)
+    sound.State { status: status_of(now[0]), time: now[1].to_f32() / 1_000_000.0, duration: now[2].to_f32() / 1_000_000.0 }
+}
+
+/// `seek` in seconds from the start; `.None` stays where it is.
+pub fn set(playing: bool, seek: Option<f32>, volume: f32) needs { sound.Player } {
+    let to: i64 = if seek is .Some(seconds) { (std.num.max(seconds, 0.0) * 1_000_000.0).to_i64() } else { -1 }
+    sound.Player.set(if playing { 1u32 } else { 0u32 }, to, volume)
+}
+
+/// The loudest of each of `count` equal parts of the sound, from 0 to 1. Empty when Windows does not read it.
+pub fn peaks(file: str, count: u64) -> Vec<f32> needs { sound.Reader } {
+    let out: Vec<f32> = []
+    for _ in 0..count { out.push(0.0) }
+    let path = std.bytes.of_str(file)
+    if sound.Reader.read_peaks(path.view_of(), 0, mut out) == 0 { return [] }
+    out
+}
+
+/// Makes a wav of a file that Windows does not read.
+pub fn convert(file: str, wav: str) needs { std.sys.Process } fails { std.sys.IoError, std.sys.Nonzero } {
+    let _ = std.sys.Process.run(std.sys.argv_command(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", file.clone(), "-vn", "-c:a", "pcm_s16le", wav.clone()]))?
+}
+
+priv fn frames(file: str, from_us: i64) -> u64 needs { sound.Reader } {
+    let path = std.bytes.of_str(file)
+    let out: Vec<f32> = [0.0]
+    sound.Reader.read_peaks(path.view_of(), from_us, mut out)
+}
+
+/// `samples/` holds the same half second at 44,100 Hz in each kind.
+test "Windows reads wav, flac, mp3 and m4a, to the frame where the kind allows it" {
+    provide { sound.Reader } {
+        assert frames("samples/tone.wav", 0) == 22_050
+        assert frames("samples/tone.flac", 0) == 22_050
+        // What these two add in front and behind is part of their kind.
+        for file in ["samples/tone.mp3", "samples/tone.m4a"] {
+            let n = frames(file, 0)
+            assert n >= 22_050 && n < 26_500
+        }
+        assert frames("samples/none.wav", 0) == 0
+        assert frames("package.blood", 0) == 0
+    }
+}
+
+test "what Windows may not read becomes a wav" {
+    try {
+        provide { std.sys.SystemFs, std.sys.SystemProcess, sound.Reader } {
+            let dir = std.r#test.TempDir.with_prefix("sound")?
+            defer std.r#test.TempDir.close_quiet(move dir)
+            let wav = dir.join("tone.wav")?
+            sound.convert("samples/tone.ogg", wav)?
+            assert frames(wav, 0) == 22_050
+        }
+    } catch {
+        std.sys.IoError { path, .. } => assert path == "no failure"
+        std.sys.Nonzero { .. } => assert false
+    }
+}
+
+test "a sound goes on from the very place that was asked for" {
+    provide { sound.Reader } {
+        assert frames("samples/tone.wav", 250_000) == 11_025
+        assert frames("samples/tone.flac", 250_000) == 11_025
+    }
+}
+
+test "the picture of a tone is as loud everywhere" {
+    provide { sound.Reader } {
+        let tone = sound.peaks("samples/tone.wav", 40)
+        assert tone.len() == 40
+        for peak in tone { assert peak > 0.12 && peak < 0.13 }
+        assert sound.peaks("samples/none.wav", 40).is_empty()
+    }
+}
+
+test "nothing plays before the first sound" {
+    provide { sound.Player } {
+        sound.set(true, .Some(3.0), 1.0)
+        sound.Player.close()
+        assert sound.state() == sound.State {}
+    }
+}

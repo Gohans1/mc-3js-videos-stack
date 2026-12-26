@@ -178,8 +178,8 @@ priv fn request_pictures(
 }
 
 /// Hands the app's effects to the workers and the page; returns the text to put on the clipboard.
-priv fn perform(mut model: app.Model, mut viewer: Viewer, jobs: std.sync.Channel<desktop.Job>, asks: std.sync.Channel<()>, drafts: desktop.Drafts, choice: desktop.Choice) -> Option<str>
-    needs { desktop.Glue, std.sys.Fs, std.sys.Stdio }
+priv fn perform(mut model: app.Model, mut viewer: Viewer, mut speaker: desktop.Speaker, jobs: std.sync.Channel<desktop.Job>, wishes: std.sync.Channel<desktop.Job>, asks: std.sync.Channel<()>, drafts: desktop.Drafts, choice: desktop.Choice) -> Option<str>
+    needs { desktop.Glue, std.sys.Fs, std.sys.Stdio, sound.Player }
 {
     let copied: Option<str> = .None
     for effect in model.outbox {
@@ -201,6 +201,9 @@ priv fn perform(mut model: app.Model, mut viewer: Viewer, jobs: std.sync.Channel
             .Ask => { let _ = asks.try_send(()) }
             .Keep { id, draft } => drafts.keep(id, draft)
             .KeepLook { light } => choice.keep(light)
+            .PlaySound { uid, file, volume } => speaker.play(uid, file, volume, wishes)
+            .SetSound { playing, seek, volume } => speaker.set(playing, seek, volume)
+            .StopSound => speaker.stop()
             .Copy { text } => { copied = .Some(text.clone()) }
             .Visit { url } => {
                 let address = std.bytes.of_str(url)
@@ -217,7 +220,7 @@ priv fn perform(mut model: app.Model, mut viewer: Viewer, jobs: std.sync.Channel
 }
 
 priv fn window_loop(args: Args, jobs: std.sync.Channel<desktop.Job>, wishes: std.sync.Channel<desktop.Job>, asks: std.sync.Channel<()>, replies: std.sync.Channel<desktop.Reply>) -> u8
-    needs { ui.WindowHost, desktop.Glue, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio }
+    needs { ui.WindowHost, desktop.Glue, sound.Player, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio }
 {
     let r = ui.app.Runner.open<ui.app.Main, app.Msg>()
     defer r.close()
@@ -230,6 +233,8 @@ priv fn window_loop(args: Args, jobs: std.sync.Channel<desktop.Job>, wishes: std
     // The frame of the window, which Windows draws.
     let framed_light = false
     let gallery = Gallery {}
+    let speaker = desktop.Speaker { dir: std.path.join(home, "sounds") }
+    defer sound.Player.close()
     let bench = Bench { on: args.timing }
     let viewer = Viewer { line: std.bytes.Bytes.with_capacity(PAGE_LINE) }
     for _ in 0..PAGE_LINE { viewer.line.push_byte(0) }
@@ -266,7 +271,8 @@ priv fn window_loop(args: Args, jobs: std.sync.Channel<desktop.Job>, wishes: std
         }
         if drain_page(mut model, mut viewer, args.timing) { changed = true }
         if r.window(ui.app.MAIN) is .Some(info) { app.plan(mut model, info.w, info.h) }
-        let copied = perform(mut model, mut viewer, jobs, asks, drafts, choice)
+        let copied = perform(mut model, mut viewer, mut speaker, jobs, wishes, asks, drafts, choice)
+        if speaker.news(jobs, args.timing) is .Some(heard) { if app.hear(mut model, heard) { changed = true } }
         if r.find_slot(ui.app.MAIN) is .Some(ix) {
             let leased = r.take_slot(ix)
             if move leased is .Some(lw) {
@@ -294,8 +300,12 @@ priv fn window_loop(args: Args, jobs: std.sync.Channel<desktop.Job>, wishes: std
                             let _ = gallery.pending.remove(name)
                             let _ = gallery.broken.insert(name)
                         }
+                        .Converted { uid, wav } => {
+                            if speaker.made_of(uid, wav, wishes) is .Some(failed) { app.receive(mut model, failed) }
+                        }
                         .Show { uid, command } => {
-                            if model.selected is .Some(open) && open.row.uid == uid { viewer.command = move command }
+                            // A sound plays here already.
+                            if model.sound.is_none() && model.selected is .Some(open) && open.row.uid == uid { viewer.command = move command }
                         }
                     }
                 }
@@ -319,7 +329,7 @@ pub fn main() -> u8 needs { std.sys.Host } {
     let args: Args = try { cli.try_parse_env_as<Args>("blood-studio-desktop", "")? } catch { u => return cli.report(u) }
     let base = "http://127.0.0.1:${args.port}"
     let config = http.ClientFetchConfig { allow_http: true, allow_private_ips: true }
-    provide { desktop.Glue, desktop.Waker, ui.WindowHost, http.DnsLookup, std.tasks.PoolTasks } {
+    provide { desktop.Glue, desktop.Waker, sound.Player, sound.Reader, ui.WindowHost, http.DnsLookup, std.tasks.PoolTasks } {
         let title = std.bytes.of_str(TITLE)
         if desktop.Glue.single_instance(title.view_of()) == 0 { return 0 }
         provide { http.ClientFetch(config), http.TlsNone } {

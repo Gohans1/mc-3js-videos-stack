@@ -14,6 +14,8 @@ pub extern service Glue {
     fn attach(window: u64, user_data: [u8]) -> u32 = "bsd_attach";
     /// Microseconds since the process was created.
     fn uptime_us() -> u64 = "bsd_uptime_us";
+    /// Milliseconds since the last key or press of the person.
+    fn since_input_ms() -> u64 = "bsd_since_input_ms";
     fn web_sync(
         url: [u8], x: f32, y: f32, w: f32, h: f32,
         clip_x: f32, clip_y: f32, clip_w: f32, clip_h: f32, flags: u32,

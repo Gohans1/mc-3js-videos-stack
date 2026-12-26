@@ -10,12 +10,17 @@ pub enum Job {
     Mark { change: protocol.MarkChange }
     /// Fetch, decode and scale a card's picture to `w` by `h` pixels.
     Picture { name: str, w: u32, h: u32 }
+    /// Draw how loud a sound is.
+    Wave { uid: str, file: str }
+    /// Make a wav in `dir` of a sound that Windows does not read; the `turn`th of this window.
+    Convert { uid: str, file: str, dir: str, turn: u64 }
 }
 
 pub enum Reply {
     Inbound { data: app.Inbound }
     Picture { name: str, w: u32, h: u32, rgba: Vec<u8>, decode_us: u64 }
     PictureFailed { name: str }
+    Converted { uid: str, wav: Option<str> }
     /// A `viewer/src/messages.ts` command that shows `uid`.
     Show { uid: str, command: str }
 }
@@ -109,7 +114,7 @@ priv fn show_command(detail: protocol.Detail) -> str {
 }
 
 pub fn work(base: str, zone: i64, jobs: std.sync.Channel<desktop.Job>, replies: std.sync.Channel<desktop.Reply>)
-    needs { http.Client, std.sys.Clock, desktop.Waker }
+    needs { http.Client, std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio, desktop.Waker, sound.Reader }
 {
     loop {
         let job = try { jobs.recv()? } catch { std.sync.ChannelClosed {} => break }
@@ -170,6 +175,14 @@ pub fn work(base: str, zone: i64, jobs: std.sync.Channel<desktop.Job>, replies: 
                 }
             }
             .Picture { name, w, h } => post(replies, picture(base, name, w, h))
+            .Wave { uid, file } => {
+                let peaks = sound.peaks(file, app.WAVE)
+                if !peaks.is_empty() { tell(replies, .Wave { uid, peaks }) }
+            }
+            .Convert { uid, file, dir, turn } => {
+                let wav = converted(file, dir, turn)
+                post(replies, .Converted { uid, wav })
+            }
         }
     }
 }

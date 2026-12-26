@@ -11,6 +11,7 @@ packages/blood-studio/app/host.blood	blood	done
 packages/blood-studio/app/layout.blood	blood	done	
 packages/blood-studio/app/package.blood	blood	done	
 packages/blood-studio/app/panel.blood	blood	done	
+packages/blood-studio/app/player.blood	blood	done	
 packages/blood-studio/app/rows.blood	blood	done	
 packages/blood-studio/app/sidebar.blood	blood	done	
 packages/blood-studio/app/state.blood	blood	done	
@@ -47,6 +48,7 @@ packages/blood-studio/desktop/jobs.blood	blood	done
 packages/blood-studio/desktop/main.blood	blood	done	
 packages/blood-studio/desktop/native/host.c	keep	done	calls WebView2 over COM, through tables of function pointers; Blood calls C functions by name only
 packages/blood-studio/desktop/package.blood	blood	done	
+packages/blood-studio/desktop/speaker.blood	blood	done	
 packages/blood-studio/perf/baseline/run1/react-slowed.pc.json	data	done	
 packages/blood-studio/perf/baseline/run1/react-slowed.pixel6.json	data	done	
 packages/blood-studio/perf/baseline/run1/react.pc.json	data	done	
@@ -104,6 +106,9 @@ packages/blood-studio/server/tailnet.blood	blood	done
 packages/blood-studio/server/tailnet_tests.blood	blood	done	
 packages/blood-studio/server/watch.blood	blood	done	
 packages/blood-studio/server/watch_tests.blood	blood	done	
+packages/blood-studio/sound/native/sound.c	keep	done	calls Media Foundation and WASAPI over COM, as host.c does WebView2
+packages/blood-studio/sound/package.blood	blood	done	
+packages/blood-studio/sound/sound.blood	blood	done	
 packages/blood-studio/tools/animals.test.ts	blood	todo	
 packages/blood-studio/tools/animals.ts	blood	todo	
 packages/blood-studio/tools/export.test.ts	blood	todo	leave out the Minecraft cases

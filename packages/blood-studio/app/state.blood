@@ -71,6 +71,10 @@ pub struct Model {
     /// Web slots whose content the host already shows beneath the surface, so they need no placeholder.
     pub live: Set<u32> = Set.new()
     pub native: bool = false
+    /// The sound of the open item, where the host plays it itself.
+    pub sound: Option<app.Sound> = .None
+    /// From 0 to 1, for every sound from now on.
+    pub volume: f32 = 1.0
     /// Dark until the person chooses light; the host keeps the choice on this device.
     pub light: bool = false
     /// The note a person copies to let go of it.
@@ -124,6 +128,12 @@ pub enum Msg {
     Visit(str)
     /// Sent a moment after a `Copy`; only the newest one puts the button back.
     CopyShown(u64)
+    TogglePlay
+    /// A place in the open sound, from 0 to 1.
+    SeekTo(f32)
+    /// Forwards, or backwards below 0, by a part of the open sound.
+    SeekBy(f32)
+    Volume(f32)
     ToggleDrawer
     ToggleLight
     /// Sent a moment after a `ToggleLight`.
@@ -163,6 +173,11 @@ pub enum Inbound {
     NoteGone { uid: str }
     /// `why` is empty when nothing answered.
     FavoriteFailed { uid: str, favorite: bool, why: str }
+    /// The state of the sound that an earlier `PlaySound` began; times in seconds.
+    Sound { playing: bool, time: f32, duration: f32 }
+    SoundFailed { why: str }
+    /// How loud each of `app.WAVE` equal parts of it is, from 0 to 1.
+    Wave { uid: str, peaks: Vec<f32> }
     Copied
     /// What an earlier `KeepLook` stored.
     Look { light: bool }
@@ -187,6 +202,12 @@ pub enum Effect {
     Keep { id: str, draft: str }
     /// Store on this device which colours the person chose, and use them outside the app's surface too.
     KeepLook { light: bool }
+    /// Only for a native host: play `file`, a path or a web address, from its start, round and round,
+    /// in place of the sound before. Answer with `Sound` or `SoundFailed`, and with `Wave`.
+    PlaySound { uid: str, file: str, volume: f32 }
+    /// `seek` in seconds from the start; without it, it stays where it is.
+    SetSound { playing: bool, seek: Option<f32>, volume: f32 }
+    StopSound
     Copy { text: str }
     /// Open a web page outside the app.
     Visit { url: str }
@@ -304,12 +325,20 @@ priv fn place_open(mut model: app.Model, renewed: bool) {
     if at is .Some(place) { model.cursor = place }
 }
 
+/// Before another item opens, or none.
+priv fn leave(mut model: app.Model) {
+    send_note(mut model)
+    if model.sound.is_none() { return }
+    model.sound = .None
+    model.outbox.push(.StopSound)
+}
+
 priv fn select(mut model: app.Model, at: u64) {
     let row: protocol.Row = match model.rows.at(at) {
         .Some(row) => row.to_owned()
         .None => return
     }
-    send_note(mut model)
+    leave(mut model)
     let before = grid_now(model)
     model.outbox.push(.Open { uid: row.uid.clone() })
     model.outbox.push(.Address { path: "item/${row.uid}" })
@@ -320,7 +349,7 @@ priv fn select(mut model: app.Model, at: u64) {
 
 priv fn close(mut model: app.Model) {
     if model.selected.is_none() { return }
-    send_note(mut model)
+    leave(mut model)
     let before = grid_now(model)
     let at = if model.selected is .Some(selected) { selected.at } else { Option<u64>.None }
     model.selected = .None
@@ -447,6 +476,16 @@ pub fn update(mut model: app.Model, move msg: app.Msg) {
         }
         .Visit(url) => { if url.starts_with("http") { model.outbox.push(.Visit { url }) } }
         .CopyShown(copy) => if copy == model.copies { model.copied = false }
+        .TogglePlay => app.steer(mut model, |mut sound| {
+            sound.playing = !sound.playing
+            Option<f32>.None
+        })
+        .SeekTo(ratio) => app.steer(mut model, |mut sound| Option<f32>.Some(ratio * sound.duration))
+        .SeekBy(part) => app.steer(mut model, |mut sound| Option<f32>.Some(sound.time + part * sound.duration))
+        .Volume(volume) => {
+            model.volume = std.num.clamp(volume, 0.0, 1.0)
+            app.steer(mut model, |mut _sound| Option<f32>.None)
+        }
         .ToggleDrawer => { model.drawer = !model.drawer }
         .ToggleLight => {
             model.light = !model.light
@@ -500,7 +539,7 @@ priv fn open_address(mut model: app.Model, path: str) {
             reveal(mut model, at)
             return
         }
-        send_note(mut model)
+        leave(mut model)
         model.outbox.push(.Open { uid: uid.clone() })
         show(mut model, protocol.Row { uid, kind: "", path: "", title: "" }, .None)
         return
@@ -523,6 +562,11 @@ priv fn open_address(mut model: app.Model, path: str) {
 pub fn hear(mut model: app.Model, move inbound: app.Inbound) -> bool {
     let quiet = inbound is .Tick { .. } || inbound is .Woke { .. } || inbound is .Heard { .. } || inbound is .Missed { .. }
     let before: Option<alive.Notice> = if quiet { model.desk.notice() } else { .None }
+    let before_sound = model.sound.clone()
+    if inbound is .Sound { .. } {
+        app.receive(mut model, move inbound)
+        return model.sound != before_sound
+    }
     app.receive(mut model, move inbound)
     !quiet || model.desk.notice() != before
 }
@@ -549,9 +593,12 @@ pub fn receive(mut model: app.Model, move inbound: app.Inbound) {
                 selected.row.path = detail.record.path.clone()
                 selected.row.title = detail.record.title.clone()
                 selected.row.picture = detail.picture.clone()
+                selected.row.audio = !detail.record.preview.audio.is_empty()
+                selected.row.video = !detail.record.preview.video.is_empty()
                 selected.mark(detail.mine)
                 selected.detail = .Some(detail.clone())
             })
+            app.play_open(mut model)
         }
         .Marked { uid, mine } => {
             change(mut model, |mut selected| { if selected.row.uid == uid { selected.mark(mine) } })
@@ -590,6 +637,13 @@ pub fn receive(mut model: app.Model, move inbound: app.Inbound) {
             change(mut model, |mut selected| { if selected.row.uid == uid { selected.row.favorite = was } })
             model.rows.star(uid, was)
             if !why.is_empty() { model.desk.line.refuse(why) }
+        }
+        .Sound { playing, time, duration } => app.sound_now(mut model, playing, time, duration)
+        .SoundFailed { why } => {
+            if model.sound is .Some(sound) { model.sound = .Some(app.Sound { playing: false, trouble: why, ..sound }) }
+        }
+        .Wave { uid, peaks } => {
+            if model.sound is .Some(sound) && sound.uid == uid { model.sound = .Some(app.Sound { peaks, ..sound }) }
         }
         .Copied => {
             model.copied = true

@@ -136,6 +136,11 @@ pub struct Palette {
     pub small_center: ui.StyleId
     /// Words where a picture is missing.
     pub on_picture: ui.StyleId
+    /// Something to press on the ground of the pictures, how far a sound is, and how loud.
+    pub on_dark: ui.StyleId
+    pub time: ui.StyleId
+    pub track: ui.StyleId
+    pub track_on: ui.StyleId
     /// A letter that stands for a picture.
     pub sign: ui.StyleId
     /// What a row does, shown while the pointer is on the row.
@@ -208,6 +213,10 @@ pub fn palette(s: app.Model, mut v: ui.View<app.Msg>) -> app.Palette {
         small_right: v.style(ui.Style { text_align: .Some(.Right), ..letters(app.SMALL, c.faint) })
         small_center: v.style(ui.Style { text_align: .Some(.Center), ..letters(app.SMALL, c.faint) })
         on_picture: v.style(ui.Style { text_align: .Some(.Center), ..letters(app.SMALL, ON_BACKDROP) })
+        on_dark: v.style(ui.Style { hover_bg: .Some(rgb(BASE_850)), pressed_bg: .Some(rgb(BASE_800)), radius: RADIUS, transition: swift })
+        time: v.style(letters(app.SMALL, BASE_200))
+        track: v.style(ui.Style { bg: .Some(rgb(BASE_600)), radius: 2.0 })
+        track_on: v.style(ui.Style { bg: .Some(rgb(BLUE_400)), radius: 2.0 })
         sign: v.style(ui.Style { text_align: .Some(.Center), ..letters(app.SIGN, c.faint) })
         hint: v.style(ui.Style { opacity: 0.0, hover_opacity: .Some(1.0), inherit_hover: true, text_align: .Some(.Right), ..letters(app.SMALL, c.soft) })
         label: v.style(letters(app.LABEL, c.faint))

@@ -462,3 +462,62 @@ test "a sign of life draws nothing, and its end does" {
     assert !app.hear(mut model, .Tick { now: 103_000 })
     assert app.hear(mut model, .Heard { now: 104_000, beat: alive.Beat { ok: true } })
 }
+
+priv fn sound_open(native: bool) -> app.Model {
+    let model = app.Model { native }
+    let record = protocol.Record { uid: "door", kind: "sfx", path: "Sound/Effects", title: "Door", preview: protocol.Preview { audio: "C:/s/door.wav" } }
+    app.receive(mut model, .Route { path: "item/door" })
+    app.receive(mut model, .Item { detail: protocol.Detail { record } })
+    model
+}
+
+priv fn sound_asks(mut model: app.Model) -> Vec<app.Effect> {
+    let out: Vec<app.Effect> = []
+    for effect in std.mem.take(mut model.outbox) { if effect is .PlaySound { .. } || effect is .SetSound { .. } || effect is .StopSound { out.push(effect.clone()) } }
+    out
+}
+
+test "a native window plays a sound itself, and a page leaves it to its viewer" {
+    let page = sound_open(false)
+    assert sound_asks(mut page).is_empty() && page.sound.is_none()
+    let model = sound_open(true)
+    assert sound_asks(mut model) == [.PlaySound { uid: "door", file: "C:/s/door.wav", volume: 1.0 }]
+    // The answer to a favourite brings the item again: the sound does not start again.
+    if model.selected is .Some(open) && open.detail is .Some(detail) { app.receive(mut model, .Item { detail: detail.clone() }) }
+    assert sound_asks(mut model).is_empty()
+}
+
+test "a sound is paused, moved and made quieter, and ends with its item" {
+    let model = sound_open(true)
+    let _ = sound_asks(mut model)
+    assert app.hear(mut model, .Sound { playing: true, time: 0.5, duration: 4.0 })
+    assert !app.hear(mut model, .Sound { playing: true, time: 0.5, duration: 4.0 })
+    app.update(mut model, .TogglePlay)
+    app.update(mut model, .SeekTo(0.5))
+    app.update(mut model, .SeekBy(1.0))
+    app.update(mut model, .Volume(-0.2))
+    assert sound_asks(mut model) == [
+        .SetSound { playing: false, seek: .None, volume: 1.0 }
+        .SetSound { playing: false, seek: .Some(2.0), volume: 1.0 }
+        .SetSound { playing: false, seek: .Some(4.0), volume: 1.0 }
+        .SetSound { playing: false, seek: .None, volume: 0.0 }
+    ]
+    app.update(mut model, .CloseDetail)
+    assert sound_asks(mut model) == [.StopSound] && model.sound.is_none()
+    // It was on its way.
+    app.receive(mut model, .Sound { playing: true, time: 0.6, duration: 4.0 })
+    assert model.sound.is_none()
+}
+
+test "a sound that cannot be played says why until it is tried again" {
+    let model = sound_open(true)
+    app.receive(mut model, .SoundFailed { why: "No loudspeaker" })
+    assert model.sound is .Some(sound) && sound.trouble == "No loudspeaker" && !sound.playing
+    app.update(mut model, .TogglePlay)
+    assert model.sound is .Some(again) && again.trouble.is_empty() && again.playing
+}
+
+test "the time of a sound reads as the page writes it" {
+    assert app.clock(0.44, true) == "0.4 s"
+    assert app.clock(65.9, false) == "1:05"
+}

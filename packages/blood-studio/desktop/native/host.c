@@ -18,6 +18,8 @@
 // Non-static helpers of pkg/ui/win/shell_win.c (declared in ui_win.h); it has no public accessor.
 void *ui_win_hwnd_for_host(uint64_t host);
 uint64_t ui_win_post_wake(uint64_t host);
+// ../../sound/native/sound.c
+void sound_on(void (*changed)(void), void (*moved)(void));
 
 #define CLIP_CLASS L"BloodStudioWebClip"
 #define INSTANCE_MUTEX L"Local\\BloodStudioDesktop"
@@ -292,20 +294,26 @@ uint32_t bsd_single_instance(const uint8_t *title, uint64_t title_len) {
     return 0;
 }
 
-uint32_t bsd_attach(uint64_t host, const uint8_t *user_data, uint64_t user_data_len) {
-    g_hwnd = ui_win_hwnd_for_host(host);
-    if (!g_hwnd) return 0;
-    g_host = host;
-    utf8_to_wide(user_data, user_data_len, g_user_data, MAX_PATH);
-    WNDCLASSW wc = {.lpfnWndProc = DefWindowProcW, .hInstance = GetModuleHandleW(NULL), .lpszClassName = CLIP_CLASS};
-    RegisterClassW(&wc);
-    return SetWindowSubclass(g_hwnd, parent_proc, 1, 0) ? 1 : 0;
-}
-
 // Callable from any thread. The host's wake flag, unlike a posted message, survives the message
 // pump that runs before its wait.
 void bsd_wake(void) {
     if (g_host) ui_win_post_wake(g_host);
+}
+
+// For what is only seen: a minimised window draws nothing.
+static void wake_shown(void) {
+    if (g_host && !IsIconic(g_hwnd)) ui_win_post_wake(g_host);
+}
+
+uint32_t bsd_attach(uint64_t host, const uint8_t *user_data, uint64_t user_data_len) {
+    g_hwnd = ui_win_hwnd_for_host(host);
+    if (!g_hwnd) return 0;
+    g_host = host;
+    sound_on(bsd_wake, wake_shown);
+    utf8_to_wide(user_data, user_data_len, g_user_data, MAX_PATH);
+    WNDCLASSW wc = {.lpfnWndProc = DefWindowProcW, .hInstance = GetModuleHandleW(NULL), .lpszClassName = CLIP_CLASS};
+    RegisterClassW(&wc);
+    return SetWindowSubclass(g_hwnd, parent_proc, 1, 0) ? 1 : 0;
 }
 
 uint64_t bsd_uptime_us(void) {
@@ -315,6 +323,11 @@ uint64_t bsd_uptime_us(void) {
     ULARGE_INTEGER a = {.LowPart = created.dwLowDateTime, .HighPart = created.dwHighDateTime};
     ULARGE_INTEGER b = {.LowPart = now.dwLowDateTime, .HighPart = now.dwHighDateTime};
     return (b.QuadPart - a.QuadPart) / 10;
+}
+
+uint64_t bsd_since_input_ms(void) {
+    LASTINPUTINFO last = {.cbSize = sizeof(last)};
+    return GetLastInputInfo(&last) ? GetTickCount() - last.dwTime : 0;
 }
 
 // Geometry is in window points. The first visible placement creates the browser.

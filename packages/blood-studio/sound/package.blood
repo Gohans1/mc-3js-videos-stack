@@ -1,0 +1,12 @@
+/// Plays a sound in a native window, with nothing but what Windows has: `native/sound.c`.
+Package {
+    name: "sound"
+    ffi: Ffi {
+        symbols: ["sound_*"]
+        windows: Link {
+            c_sources: ["native/sound.c"]
+            c_flags: ["-std=c23", "-DUNICODE", "-D_UNICODE", "-DNOMINMAX", "-DWIN32_LEAN_AND_MEAN"]
+            libs: ["ole32"]
+        }
+    }
+}

@@ -10,15 +10,21 @@ const MEASURE: f32 = 490.0
 /// Around a line of facts, so that its hover shows.
 const FACT_PAD: f32 = 8.0
 
-/// A rectangle the host fills with web content. The native window composes it beneath Blood's own
+/// Where the item shows: a rectangle the host fills with web content, or the player of a sound. The native window composes it beneath Blood's own
 /// layer, so nothing may paint behind it: the panel's background is drawn around it, not under it.
-priv fn web_slot(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, key: str, slot: u32, height: f32) {
-    v.row(key, ui.Box { w: .Fill, h: .Fixed(height) }, |mut v| {
+priv fn show_place(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, row: protocol.Row, w: f32, height: f32) {
+    v.row("viewer", ui.Box { w: .Fill, h: .Fixed(height) }, |mut v| {
         v.rect("left", ui.Box { w: .Fixed(PAD), h: .Fill, style: look.side })
         v.stack("middle", ui.Box.fill(), |mut v| {
+            if app.is_played_here(s, row) {
+                app.player(s, mut v, look, row, w, height)
+                return
+            }
             // A rect of its own: the native renderer does not paint a surface's style.
-            if !s.live.contains(slot) { v.rect("placeholder", ui.Box { w: .Fill, h: .Fill, style: look.picture }) }
-            v.surface_styled("web", slot, .Fill, .Fill, look.picture)
+            if !s.live.contains(app.VIEWER_SLOT) { v.rect("placeholder", ui.Box { w: .Fill, h: .Fill, style: look.picture }) }
+            // An item that came from an address says later what it is, and a sound needs no web view.
+            if s.native && row.kind.is_empty() { return }
+            v.surface_styled("web", app.VIEWER_SLOT, .Fill, .Fill, look.picture)
         })
         v.rect("right", ui.Box { w: .Fixed(PAD), h: .Fill, style: look.side })
     })
@@ -240,7 +246,7 @@ pub fn panel(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, selected:
     let inner = w - PAD * 2.0
     v.col("detail", ui.Box { w: .Fixed(w), h: .Fill, style: look.panel }, |mut v| {
         title_bar(s, mut v, look, selected, inner)
-        web_slot(s, mut v, look, "viewer", app.VIEWER_SLOT, std.f32.round(std.num.min(inner * 0.8, s.height * 0.48)))
+        show_place(s, mut v, look, row, inner, std.f32.round(std.num.min(inner * 0.8, s.height * 0.48)))
         v.col("under", ui.Box { w: .Fill, h: .Fill, gap: 10.0, style: look.side, pad: ui.Insets { left: PAD, top: 14.0, right: PAD, bottom: 0.0, specified: true } }, |mut v| {
             v.row("actions", ui.Box { h: .Fixed(36.0), gap: 8.0 }, |mut v| {
                 if selected.detail is .Some(known) {

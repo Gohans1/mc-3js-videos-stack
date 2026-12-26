@@ -1,5 +1,5 @@
 /// The native Windows front end: `pkg/ui` (Direct3D 12 + DirectWrite) over the shared `app` core,
-/// with WebView2 children for the three.js and video panes.
+/// with WebView2 children for the three.js and video panes, and sounds by `sound`.
 Package {
     name: "desktop"
     entry: "desktop.main"
@@ -7,6 +7,7 @@ Package {
         Dep { name: "protocol", source: .Path { path: "../protocol" } },
         Dep { name: "app", source: .Path { path: "../app" } },
         Dep { name: "alive", source: .Path { path: "../../../blood/lib/alive" } },
+        Dep { name: "sound", source: .Path { path: "../sound" }, allow_ffi: true },
         Dep { name: "ui.tokens", source: .Blood },
         Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] },
         Dep { name: "ui.app", source: .Blood, allow_ffi: true },

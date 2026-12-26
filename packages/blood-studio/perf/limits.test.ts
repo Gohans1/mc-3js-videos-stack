@@ -19,7 +19,7 @@ test("a budget that was missed or never measured is not kept", () => {
 });
 
 test("every limited number is one the benchmark defines", () => {
-  const names = ["load.warm.screenMs", "load.warm.longestTaskMs", "screen.launch.usableMs", "screen.idle.cpuMsPerS", "idle.default.cpuMsPerS",
+  const names = ["load.warm.screenMs", "load.warm.longestTaskMs", "screen.launch.usableMs", "screen.input.playSound.heardMs", "screen.mem.afterSound.processes", "screen.idle.cpuMsPerS", "idle.default.cpuMsPerS",
     "input.search.resultMs", "input.search.feedbackMs", "input.search.longestTaskMs", "input.playSound.heardMs", "input.playSound.webglContexts", "input.leaveStage.webglContextsLeft"];
   for (const { metric } of LIMITS) {
     const name = names.find((n) => metric.test(n));

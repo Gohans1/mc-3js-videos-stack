@@ -15,6 +15,7 @@ export const LIMITS: Limit[] = [
   { metric: /^load\.warm\.screenMs$/, most: 300, why: "the first screen can be used" },
   { metric: /^screen\.launch\.usableMs$/, most: 500, why: "the native window can be used" },
   { metric: /^input\.(switchCategory|openItem|leaveStage|search|findSound)\.resultMs$/, most: 100, why: "another folder, an opened item, results" },
+  { metric: /^screen\.input\.playSound\.heardMs$/, most: 100, why: "a sound is heard after the press, in the native window" },
   { metric: /^input\.playSound\.heardMs$/, most: 100, why: "a sound is heard after the press" },
   { metric: /^input\..*\.(feedbackMs|eventTimingMs)$/, most: 50, why: "every press is answered" },
   // The 3D stage may block longer; everything before an item is opened, and a sound, may not.
@@ -23,6 +24,7 @@ export const LIMITS: Limit[] = [
   // The charter says 0 %. Of twelve threads this is 0.04 %: what no tool shows, not what may be used.
   { metric: /^idle\.default\.cpuMsPerS$/, most: 5, why: "at rest nothing runs" },
   { metric: /^screen\.idle\.cpuMsPerS$/, most: 5, why: "at rest nothing runs" },
+  { metric: /^screen\.mem\.afterSound\.processes$/, most: 1, why: "a sound in the native window starts no browser" },
   { metric: /^input\.playSound\.webglContexts$/, most: 0, why: "a sound starts no 3D" },
   { metric: /^input\.leaveStage\.webglContextsLeft$/, most: 0, why: "3D is given back after leaving it" },
 ];
