@@ -224,7 +224,7 @@ packages/camera-lab/src/dances/DanceMannequin.ts	picture	done
 packages/camera-lab/src/dances/DancesStageController.ts	picture	done	
 packages/camera-lab/src/dances/catalog.generated.ts	picture	done	DEFAULT_DANCE_ID, DANCE_CATALOG, DANCE_BY_ID: called in the page by clipLoader.ts, DancesStageController.ts; Blood half for camera-lab/src/App.tsx, camera-lab/scripts/render-thumbs.ts and 3 more
 packages/camera-lab/src/dances/clipLoader.ts	picture	done	
-packages/camera-lab/src/dances/dances.test.ts	picture	done	
+packages/camera-lab/src/dances/dances.test.ts	ts-host	todo	tests DanceMannequin of DanceMannequin.ts; DancesStageController of DancesStageController.ts; DANCE_BY_ID, DANCE_CATALOG, DEFAULT_DANCE_ID of catalog.generated.ts and 2 more modules, by import; imports domains/registry.ts, which goes to Blood
 packages/camera-lab/src/dances/skeletonSpec.ts	picture	done	DNC1_MAGIC, DNC1_VERSION, DNC1_HEADER_BYTES and 4 more build three.js Group, Bone; camera-lab/scripts/bake-dances.ts goes to Blood and needs DANCE_BONE_NAMES, DNC1_HEADER_BYTES, DNC1_MAGIC and 2 more
 packages/camera-lab/src/domains/registry.ts	blood	todo	plain logic without three.js, used only by camera-lab/src/urlState.ts, camera-lab/src/App.tsx
 packages/camera-lab/src/domains/types.ts	picture	done	
@@ -238,7 +238,7 @@ packages/camera-lab/src/engine/postfx.ts	picture	done
 packages/camera-lab/src/engine/skyRig.test.ts	picture	done	
 packages/camera-lab/src/engine/skyRig.ts	picture	done	
 packages/camera-lab/src/engine/soundstage.ts	picture	done	
-packages/camera-lab/src/engine/stageFlight.test.ts	picture	done	
+packages/camera-lab/src/engine/stageFlight.test.ts	ts-host	todo	tests attachStageMouseLook, clampFlySpeed, createStageFlight and 4 more of stageFlight.ts; PRESET_BY_ID, resolveParams of camera-lab/src/presets.ts; CameraLabState, DEFAULT_ASSET_ANGLE, DEFAULT_ASSET_ID and 5 more of camera-lab/src/types.ts, by import; names App.tsx, which goes to Blood
 packages/camera-lab/src/engine/stageFlight.ts	picture	done	STAGE_FOV, FLY_SPEED, clampFlySpeed and 12 more build three.js Vector3, Spherical; camera-lab/src/ui/TopBarMoreMenu.tsx goes to Blood and needs FLY_SPEED, prefersTouchOrbit, loadFlySpeed and 1 more
 packages/camera-lab/src/index.css	blood	todo	
 packages/camera-lab/src/main.tsx	blood	todo	

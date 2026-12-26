@@ -62,7 +62,7 @@ packages/film-physics/src/crocodile-drop.test.ts	picture	done	tests bakeCrocodil
 packages/film-physics/src/crocodile-drop.ts	picture	done	poses the crocodile's three.js skeleton while Rapier steps it through bake.ts, with muscles set in an onStep callback
 packages/film-physics/src/direct.ts	picture	done	shiftTrack, landOn, scoreRestTarget and 1 more: called in the page by bake.ts
 packages/film-physics/src/materials.ts	picture	done	MATERIALS and toQuat feed the Rapier baker, mulberry32 and roundNum run in the page through analytical.ts
-packages/film-physics/src/play.test.ts	picture	done	tests the page's player and its three.js bindings, direct.ts, materials.ts and audio.ts, by import
+packages/film-physics/src/play.test.ts	ts-host	todo	tests the page's player and its three.js bindings, direct.ts, materials.ts and audio.ts, by import; also SoundTimeline of live-studio/src/contract.ts, which goes to Blood
 packages/film-physics/src/play.ts	picture	done	poses three.js objects and InstancedMesh matrices from a baked track on every frame of the page
 packages/film-physics/src/recipes.test.ts	picture	done	tests the seven recipes by baking each with Rapier and playing it back
 packages/film-physics/src/recipes.ts	picture	done	the import path film-physics/recipes: joins the door, prop, scatter and vehicle recipes, whose results are Rapier bakes

@@ -197,8 +197,8 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.St
 - `minecraft`, and code marked `data`, `docs` or `delete`, without a reason. An ending the ledger does not know counts as code;
 - `done` while the note says "leave out" or a document names a removed file;
 - a `picture` file whose content differs from the original commit, line endings aside, that is new, or that is gone. Put it back;
-- another disposition for a file in a folder films load their pictures from (`PICTURE` in `blood/cmd/ledger/picture.blood`), so a changed row or a new file does not get around the rule above;
-- another version, `bun.lock` entry or patch of a library the picture packages use, or another export of those packages. An export of `live-studio` may go once `docs/port/removed-names.md` names it as `` `live-studio/<name>` ``;
+- a file films load that breaks its row in `RULES` (`blood/cmd/ledger/picture.blood`): `picture` keeps both its content and its disposition, `same` keeps its content whatever its row says. The `same` rows of `live-studio` are what a film's page runs; they stay `ts-host` where Blood needs its own half;
+- another version, patch, `bun.lock` build or manifest field for what a film's page gets, indirect dependencies included. Only `live-studio/camera-bake`, `live-studio/src/live.mjs` and `live-studio/src/lite.mjs` may go from the exports, once `docs/port/removed-names.md` names them in backticks;
 - a removed file that films name in their `package.json`, `sound.py` or imports, until `docs/port/removed-names.md` has its path in backticks and says what does its work now.
 
 Each category has its own file in `docs/port/ledger`, so workers do not collide. New files go to the category that owns them, not to `blood-core`.

@@ -220,6 +220,35 @@ test "a picture file stays what it was, line endings aside" {
         assert say("set src/new.ts --as picture --category one", root)?.out.contains("src/new.ts: picture, but the original has no such file")
         std.sys.Fs.remove("$root/src/new.ts")?
         std.sys.Fs.remove("$root/src/sky.frag")?
-        assert say("removed src/sky.frag --by src/post.ts", root)?.out.contains("src/sky.frag: picture files stay: put it back")
+        assert say("removed src/sky.frag --by src/post.ts", root)?.out.contains("src/sky.frag: films load it, so it stays: put it back")
+    }
+}
+
+test "check also looks at the versions films get and at the files they name" {
+    provide { std.sys.Host } {
+        let box = std.r#test.TempDir.with_prefix("mc-films-ledger-")?
+        defer box.close_quiet()
+        let root = js.path.posix(box.path())
+        git_in(root, ["init", "-q"])?
+        for dir in ["docs/port/ledger", "packages/film-kit", "templates/real-film", "scripts"] { std.sys.Fs.make_dir_all("$root/$dir")? }
+        std.sys.write_text("$root/docs/port/ledger/one.tsv", "$HEADER\n")?
+        std.sys.write_text("$root/packages/film-kit/package.json", "{\"peerDependencies\":{\"three\":\"0.187.0\"}}")?
+        std.sys.write_text("$root/templates/real-film/package.json", "{\"scripts\":{\"at\":\"bun ../../scripts/at.ts\"},\"dependencies\":{\"three\":\"0.187.0\"}}")?
+        std.sys.write_text("$root/scripts/at.ts", "")?
+        git_in(root, ["add", "."])?
+        git_in(root, ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "all"])?
+        for path in ["packages/film-kit/package.json", "templates/real-film/package.json"] { let _ = say("set $path --as data --category one", root)? }
+        assert say("set scripts/at.ts --as blood --category one", root)?.code == 0
+
+        std.sys.write_text("$root/packages/film-kit/package.json", "{\"peerDependencies\":{\"three\":\"0.188.0\"}}")?
+        assert answer([], root, "HEAD")?.out.contains("packages/film-kit/package.json: peerDependencies: three was \"0.187.0\"")
+        std.sys.write_text("$root/packages/film-kit/package.json", "{\"peerDependencies\":{\"three\":\"0.187.0\"}}")?
+
+        std.sys.Fs.remove("$root/scripts/at.ts")?
+        std.sys.write_text("$root/at.blood", "")?
+        let _ = say("removed scripts/at.ts --by at.blood", root)?
+        assert say("sync --category one", root)?.out.contains("scripts/at.ts: films name it")
+        std.sys.write_text("$root/docs/port/removed-names.md", "| `scripts/at.ts` | `mc at` |\n")?
+        assert !answer([], root, "HEAD")?.out.contains("films name it")
     }
 }
