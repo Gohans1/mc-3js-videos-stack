@@ -35,3 +35,9 @@ test "every pair of colours that meets on the screen is far enough apart" {
         assert ui.tokens.contrast_ratio(fore, over) >= 3.0
     }
 }
+
+test "a button without a colour at rest is clear, not the colour of Blood's own theme" {
+    for c in [DARK, LIGHT] {
+        assert pressable(c, .Snap, .None, c.lifted, c.held).bg is .Some(rest) && rest.a == 0.0
+    }
+}

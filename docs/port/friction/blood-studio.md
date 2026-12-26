@@ -94,3 +94,7 @@ The page has to receive each frame (to lay pictures over surfaces) and to call t
 ## A pressed button cannot shrink
 
 `ui.Style` has colours for hover and press and no scale. Did instead: a pressed colour. Wanted: `pressed_scale`.
+
+## A button that names no background is painted near-black
+
+`resolve_quad_fill` paints a `Button` with `bg: .None` in the colour of the theme, while every other node stays clear, and the web host never leaves the dark theme. In light colours a button with only `hover_bg` was a black square with a black sign on it. Did instead: `bg: .Some(ui.Color.clear())`. Wanted: `.None` clear as soon as the style names any other colour, or a way to set the theme on the web host.

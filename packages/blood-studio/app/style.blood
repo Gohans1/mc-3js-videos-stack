@@ -157,10 +157,11 @@ priv fn letters(type_: app.Type, color: u32) -> ui.Style {
     ui.Style { color: .Some(rgb(color)), font: ui.Font.sized(type_.size, if type_.strong { ui.FACE_SEMIBOLD } else { ui.FACE_REGULAR }) }
 }
 
-/// Something to press, at rest, under the pointer and held.
+/// Something to press, at rest, under the pointer and held. Without a colour at rest it is clear and says so: a button
+/// that names none gets the near-black of Blood's own theme, in both looks.
 priv fn pressable(c: Colors, glide: ui.Transition, rest: Option<u32>, hover: u32, held: u32) -> ui.Style {
     ui.Style {
-        bg: if rest is .Some(color) { .Some(rgb(color)) } else { .None }
+        bg: .Some(if rest is .Some(color) { rgb(color) } else { ui.Color.clear() })
         hover_bg: .Some(rgb(hover))
         pressed_bg: .Some(rgb(held))
         radius: RADIUS
