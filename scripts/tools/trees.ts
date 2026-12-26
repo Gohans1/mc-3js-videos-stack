@@ -1,6 +1,6 @@
-import { existsSync, mkdirSync } from "node:fs";
-import { basename, dirname, extname, join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { mkdirSync } from "node:fs";
+import { dirname } from "node:path";
+
 import {
   type Accessor,
   Document,
@@ -20,24 +20,6 @@ export interface TreeSoup {
   col: Float32Array;
   index: Uint32Array;
 }
-
-const HELP = `bake-trees.ts — Generalized glTF foliage/tree LOD, ground-roots, alpha-cutout & voxel AO baker
-
-Usage:
-  bun run scripts/tools/bake-trees.ts --input tree.glb --out baked/tree.glb
-  bun run scripts/tools/bake-trees.ts --input tree.glb --out baked-lods/ --levels 1.0,0.45,0.16,0.04 --ao --ground-roots
-  bun run scripts/tools/bake-trees.ts --help
-
-Options:
-  --input FILE         Input tree .glb/.gltf model
-  --out PATH           Output .glb file (single baked LOD) or directory (multi-LOD lod0..lodN)
-  --levels CSV         Triangle ratio levels (default: 1.0,0.45,0.16)
-  --ground-roots       Lock root ring vertices to y=0 and reduce base cylinder ring density
-  --ao                 Bake 3D voxel occupancy ambient occlusion into COLOR_0
-  --ao-res N           Voxel grid resolution per axis for AO (default: 24)
-  --webp-quality N     Texture WebP compression quality (default: 92, 0 disables recompression)
-  -h, --help           Show this help text
-`;
 
 export function readPrimitiveSoup(prim: Primitive): TreeSoup | null {
   const posAcc = prim.getAttribute("POSITION");
@@ -304,110 +286,26 @@ export async function bakeTreeDocument(
   return { doc: outDoc, trianglesBefore, trianglesAfter };
 }
 
-export function parseTreeCliArgs(argv: string[]) {
-  if (argv.includes("-h") || argv.includes("--help") || argv.length === 0) {
-    return { help: true as const };
-  }
-  let input: string | null = null;
-  let out: string | null = null;
-  let levels = [1.0, 0.45, 0.16];
-  let doGroundRoots = false;
-  let doAo = false;
-  let aoRes = 24;
-  let webpQuality = 92;
-
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i]!;
-    if (a === "--input" && argv[i + 1]) input = argv[++i]!;
-    else if (a === "--out" && argv[i + 1]) out = argv[++i]!;
-    else if (a === "--levels" && argv[i + 1]) {
-      levels = argv[++i]!
-        .split(",")
-        .map((n) => Number(n.trim()))
-        .filter((n) => Number.isFinite(n) && n > 0 && n <= 1);
-    } else if (a === "--ground-roots") doGroundRoots = true;
-    else if (a === "--ao") doAo = true;
-    else if (a === "--ao-res" && argv[i + 1]) aoRes = Number(argv[++i]!);
-    else if (a === "--webp-quality" && argv[i + 1]) webpQuality = Number(argv[++i]!);
-    else throw new Error(`unknown option: ${a}`);
-  }
-  if (!input || !out) throw new Error("--input and --out are required");
-  if (!levels.length) throw new Error("--levels must list ratios in (0, 1]");
-  return {
-    help: false as const,
-    input,
-    out,
-    levels,
-    groundRoots: doGroundRoots,
-    ao: doAo,
-    aoRes,
-    webpQuality,
-  };
-}
-
-async function runCli(argv: string[]): Promise<number> {
-  const parsed = parseTreeCliArgs(argv);
-  if (parsed.help) {
-    process.stdout.write(HELP);
-    return 0;
-  }
-  const absIn = resolve(parsed.input);
-  if (!existsSync(absIn)) throw new Error(`missing input file: ${absIn}`);
-
+export async function bakeTrees({
+  input,
+  outputs,
+  ...opts
+}: {
+  input: string;
+  outputs: { path: string; ratio: number }[];
+  groundRoots: boolean;
+  ao: boolean;
+  aoRes: number;
+  webpQuality: number;
+}) {
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
-  const inDoc = await io.read(absIn);
-  const absOut = resolve(parsed.out);
-  const singleFile = extname(absOut).toLowerCase() === ".glb";
-  const outputs: Array<{ path: string; ratio: number; trianglesBefore: number; trianglesAfter: number }> = [];
-
-  if (singleFile) {
-    mkdirSync(dirname(absOut), { recursive: true });
-    const baked = await bakeTreeDocument(inDoc, {
-      ratio: parsed.levels[0]!,
-      groundRoots: parsed.groundRoots,
-      ao: parsed.ao,
-      aoRes: parsed.aoRes,
-      webpQuality: parsed.webpQuality,
-    });
-    await io.write(absOut, baked.doc);
-    outputs.push({
-      path: absOut,
-      ratio: parsed.levels[0]!,
-      trianglesBefore: baked.trianglesBefore,
-      trianglesAfter: baked.trianglesAfter,
-    });
-  } else {
-    mkdirSync(absOut, { recursive: true });
-    const stem = basename(absIn, extname(absIn));
-    for (let idx = 0; idx < parsed.levels.length; idx++) {
-      const ratio = parsed.levels[idx]!;
-      const baked = await bakeTreeDocument(inDoc, {
-        ratio,
-        groundRoots: parsed.groundRoots,
-        ao: parsed.ao,
-        aoRes: parsed.aoRes,
-        webpQuality: parsed.webpQuality,
-      });
-      const dest = join(absOut, `${stem}_lod${idx}.glb`);
-      await io.write(dest, baked.doc);
-      outputs.push({
-        path: dest,
-        ratio,
-        trianglesBefore: baked.trianglesBefore,
-        trianglesAfter: baked.trianglesAfter,
-      });
-    }
+  const source = await io.read(input);
+  const made = [];
+  for (const { path, ratio } of outputs) {
+    const { doc, ...triangles } = await bakeTreeDocument(source, { ratio, ...opts });
+    mkdirSync(dirname(path), { recursive: true });
+    await io.write(path, doc);
+    made.push({ path, ratio, ...triangles });
   }
-  process.stdout.write(`${JSON.stringify({ outputs }, null, 2)}\n`);
-  return 0;
-}
-
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  runCli(process.argv.slice(2)).then(
-    (code) => process.exit(code),
-    (err) => {
-      process.stderr.write(`${err instanceof Error ? err.message : String(err)}\n`);
-      process.exit(1);
-    },
-  );
+  return { outputs: made };
 }

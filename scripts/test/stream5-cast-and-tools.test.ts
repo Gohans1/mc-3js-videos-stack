@@ -5,8 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
 import { defaultBlender } from "../real-cast.ts";
-import { bakePhysicsConfig, trimSettledPoses } from "../tools/bake-physics.ts";
-import { computeVoxelAo, groundRoots, simplifySoup, type TreeSoup } from "../tools/bake-trees.ts";
+import { bakePhysicsConfig, trimSettledPoses } from "../tools/physics.ts";
+import { computeVoxelAo, groundRoots, simplifySoup, type TreeSoup } from "../tools/trees.ts";
 
 const tempDirs: string[] = [];
 

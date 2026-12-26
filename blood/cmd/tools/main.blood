@@ -1,0 +1,115 @@
+/// `mc tools:<name>`: `mc` passes the name as the first word.
+namespace tools
+
+priv struct Tool {
+    name: str
+    help: str
+    /// As `args.Rules` takes them, with `|` between them.
+    options: str
+    words: u64 = 0
+}
+
+priv fn tool(name: str) -> Option<Tool> {
+    let all: Vec<Tool> = [
+        Tool { name: "trees", help: TREES_HELP, options: "--input <file>|--out <path>|--levels <csv>|--ground-roots|--ao|--ao-res <n>|--webp-quality <n>" }
+        Tool { name: "physics", help: PHYSICS_HELP, options: "--config <file>|--out <file>|--duration <s>|--hz <n>|--seed <n>|--trim-rest|--compact" }
+        Tool { name: "map", help: MAP_HELP, options: "--bbox <minLon,minLat,maxLon,maxLat>|--zoom <n>|--cols <n>|--rows <n>|--width-m <n>|--exaggeration <n>|--tile-dir <dir>|--cache-dir <dir>|--out-glb <file>|--out-heightmap <file>|--out-meta <file>" }
+        Tool { name: "timeline-kit", help: TIMELINE_HELP, options: "--box <min>|--dir <x,y,z>|--fov <n>|--aspect <n>|--margin <n>|--subject <x,y,z>|--out <dir>|--duration <s>", words: 2 }
+        Tool { name: "audit-glb-motion", help: AUDIT_HELP, options: "--rest-cut <a:b>|--rest-cuts <file>|--check-loops|--max-jump-deg <n>|--max-strain-p99 <n>|--strict|--json", words: 1 }
+        Tool { name: "extract-ink-alpha", help: INK_HELP, options: "--top-color <hex>|--bottom-color <hex>|--polarity <word>|--bg-margin <n>|--ink-cutoff <n>|--gamma <n>|--pad <n>|--max-width <n>|--quality <n>|--json", words: 2 }
+        Tool { name: "bake-spruce", help: SPRUCE_HELP, options: "", words: 2 }
+        Tool { name: "pose-hand", help: HAND_HELP, options: "--input <file>|--out <file>|--pose <name>|--pose-json <file>|--side <word>|--frame <n>|--list-poses" }
+        Tool { name: "rig-canine", help: CANINE_HELP, options: "--input <file>|--out <file>|--action <name>|--fps <n>|--duration <s>|--dump-layout" }
+    ]
+    for one in all { if one.name == name { return .Some(one.clone()) } }
+    .None
+}
+
+priv fn wrong(why: str) -> args.Halt { args.Halt { code: 2, err: "$why\n" } }
+
+priv fn broken(why: str) -> args.Halt { args.Halt { code: 1, err: "$why\n" } }
+
+/// The last value of `flag`, as argparse takes it.
+priv fn last(g: args.Given, flag: str) -> Option<str> {
+    let all = g.values(flag)
+    if all.is_empty() { .None } else { .Some(all[all.len() - 1].clone()) }
+}
+
+priv fn need(g: args.Given, flag: str) -> str fails { args.Halt } {
+    let .Some(value) = last(g, flag) else { fail wrong("$flag is required (--help for everything)") }
+    value
+}
+
+priv fn number(g: args.Given, flag: str, or: f64, range: args.Range = args.Range {}) -> f64 fails { args.Halt } {
+    if last(g, flag) is .Some(text) { args.number(flag, text, range)? } else { or }
+}
+
+/// `items` is the words it may be, with `|` between them.
+priv fn choice(g: args.Given, flag: str, or: str, items: str) -> str fails { args.Halt } {
+    let value = last(g, flag) ?? or
+    if !items.split("|").contains(value) { fail wrong("$flag takes ${items.replace("|", ", ")}, got ${std.json.encode(value)}") }
+    value
+}
+
+/// `json.dumps(x, indent=2)` and a line end.
+priv fn python(x: std.json.Value) -> str { "${py.dumps(x, py.Json { indent: 2 }) ?? "null"}\n" }
+
+priv fn reals(items: Vec<f64>) -> std.json.Value { .List { items: [py.real(x) for x in items] } }
+
+priv fn root() -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    repo.root() catch { m => fail wrong(m.text()) }
+}
+
+/// Asks `scripts/tools/host.ts` for `work`: glTF-Transform and meshoptimizer for trees, Rapier (a WebAssembly module)
+/// for physics, sharp for pictures, whose pixels Pillow's and sharp's libjpeg and libwebp agree on and FFmpeg's do not.
+priv fn ask_host(work: str, ask: std.json.Value) -> std.json.Value needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    let script = js.path.join(root()?, "scripts/tools/host.ts")
+    let cmd = std.sys.Command { program: "bun", args: [script, work.clone()], cwd: "", stdout: .Capture, stderr: .Inherit, timeout_ns: 0 }
+    let done = proc.feed(cmd, js.stringify(ask, 0) ?? "null") catch { e => fail broken("bun did not run (${e.kind.message()})") }
+    let answer = std.json.Value.parse(done.stdout) catch { _ => fail broken("scripts/tools/host.ts $work ended with ${proc.exit_code(done.status)} and no answer") }
+    if js.json.str(answer, "error") is .Some(why) { fail broken(why) }
+    js.json.get(answer, "answer")
+}
+
+priv fn run(name: str, g: args.Given) -> str
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, web.Net } fails { args.Halt, std.sys.IoError } {
+    match name {
+        "trees" => trees(g)?
+        "physics" => physics(g)?
+        "map" => map(g)?
+        "timeline-kit" => timeline(g)?
+        "audit-glb-motion" => audit(g)?
+        "extract-ink-alpha" => ink(g)?
+        "bake-spruce" => spruce(g)?
+        "pose-hand" => pose_hand(g)?
+        _ => rig_canine(g)?
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } {
+    try {
+        let argv = std.os.args()
+        let name = argv.get_cloned(0) ?? ""
+        let .Some(t) = tool(name) else { fail wrong("no tool ${std.json.encode(name)}: bun run help lists them") }
+        let rest: Vec<str> = [argv[i].clone() for i in 1..argv.len()]
+        // The first two printed their help without words; the others say what is missing.
+        if rest.is_empty() && (name == "trees" || name == "physics" || name == "timeline-kit") { rest.push("--help") }
+        let options: Vec<str> = [option.clone() for option in t.options.split("|") if !option.is_empty()]
+        let given = args.read(args.Rules { help: t.help, options, words: .Some(t.words) }, rest)?
+        let said = provide { web.Net.Curl } { run(name, given)? }
+        std.sys.Stdio.write_out(said)?
+        0
+    } catch {
+        args.Halt { code, out, err } => args.halted(code, out, err),
+        std.sys.IoError { kind, path } => args.io_failed(kind, path),
+    }
+}
+
+test "the last value counts, and a word must be one of the list" {
+    provide { std.sys.MemFs, std.sys.SystemProcess } {
+        let rules = args.Rules { help: "", options: ["--side <word>", "--fov <n>"] }
+        let g = args.read(rules, ["--side", "up", "--side", "left", "--fov", "20"])?
+        assert last(g, "--side") == Option.Some("left") && choice(g, "--side", "right", "left|right")? == "left" && number(g, "--fov", 50.0)? == 20.0 && number(g, "--x", 50.0)? == 50.0
+        assert (try choice(g, "--side", "right", "up|down")) is .Err(_) && (try need(g, "--out")) is .Err(_)
+    }
+}

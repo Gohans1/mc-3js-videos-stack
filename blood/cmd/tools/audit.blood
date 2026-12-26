@@ -1,0 +1,491 @@
+/// `tools:audit-glb-motion`: jumps between clips, bones that turn too far between two keys, and shapes that tear a mesh.
+namespace tools
+
+const AUDIT_HELP: str = """
+    bun run tools:audit-glb-motion <model.glb> [options]   does a model move cleanly? the answer is JSON
+
+      --rest-cut <a:b>     clip b may follow clip a: the end of a must be the start of b (may be repeated; a->b too)
+      --rest-cuts <file>   the same as JSON: [["a", "b"], …]
+      --check-loops        every clip must end where it starts
+      --max-jump-deg <n>   a bone that turns more than this between two keys is a warning (90)
+      --max-strain-p99 <n> so is a shape that stretches 1 % of the edges by more than this (0.25)
+      --strict             a warning ends with 1 too, not only an error
+
+    The model must not be compressed: run it on the file before real-asset compress.
+    """
+
+const EASED: str = "LINEAR STEP CUBICSPLINE"
+
+/// Why the file cannot be judged.
+priv struct Unfit { why: str }
+
+/// The numbers of an accessor. `single` says they are stored as f32: numpy then counts in f32.
+priv struct Table { rows: u64, width: u64, data: Vec<f64>, single: bool }
+
+priv fn Table.row(t: Table, i: u64) -> Vec<f64> { [t.data[i * t.width + k] for k in 0..t.width] }
+
+priv fn Table.is_finite(t: Table) -> bool {
+    for x in t.data { if !x.is_finite() { return false } }
+    true
+}
+
+priv fn check(ok: bool, why: str) fails { Unfit } { if !ok { fail Unfit { why } } }
+
+priv fn file_of(bytes: Vec<u8>) -> glb.Glb fails { Unfit } {
+    let size = bytes.len()
+    check(size >= 20, "File too small to be a GLB 2.0 container")?
+    let json = glb.le(bytes, 12, 4)
+    check(glb.le(bytes, 0, 4) == 0x46546c67 && glb.le(bytes, 4, 4) == 2 && glb.le(bytes, 16, 4) == 0x4e4f534a && glb.le(bytes, 8, 4) == size, "Invalid GLB 2.0 header")?
+    check(20 + json <= size, "Truncated JSON chunk")?
+    let at = 20 + json
+    if at < size {
+        check(at + 8 <= size, "Truncated BIN chunk header")?
+        check(glb.le(bytes, at + 4, 4) == 0x004e4942 && at + 8 + glb.le(bytes, at, 4) <= size, "Invalid BIN chunk")?
+    }
+    glb.parse(bytes) catch { glb.Bad { why } => fail Unfit { why } }
+}
+
+/// A key glTF asks for; Python's own words when it is missing.
+priv fn whole_of(v: std.json.Value, key: str) -> u64 fails { Unfit } {
+    let .Some(found) = v.get_view(key) else { fail Unfit { why: "'$key'" } }
+    found.as_u64() ?? 0
+}
+
+/// `rows` times `width` numbers of a buffer view.
+priv fn stored(g: glb.Glb, view_at: u64, offset: u64, rows: u64, width: u64, component: u64) -> Vec<f64> fails { Unfit } {
+    let .Some(range) = glb.member(g.doc, "bufferViews", view_at) else { fail Unfit { why: "list index out of range" } }
+    let squeezed = if range.get_view("extensions") is .Some(more) { more.get_view("EXT_meshopt_compression").is_some() } else { false }
+    check(glb.whole(range, "buffer") == 0 && !squeezed, "Compressed bufferView unsupported; inspect an uncompressed GLB")?
+    let size = glb.bytes_of(component)
+    let stride = if range.get_view("byteStride").is_some() { glb.whole(range, "byteStride") } else { size * width }
+    let from = glb.whole(range, "byteOffset")
+    let end = from + whole_of(range, "byteLength")?
+    let start = from + offset
+    check(stride >= size * width && rows > 0 && start + (rows - 1) * stride + size * width <= end && end <= g.bin.len(), "Accessor buffer range out of bounds")?
+    let out: Vec<f64> = Vec.with_capacity(rows * width)
+    for i in 0..rows { for k in 0..width { out.push(glb.number_at(g.bin, start + i * stride + k * size, component)) } }
+    out
+}
+
+/// `kind` is the type it must have, `""` for any.
+priv fn table(g: glb.Glb, index: u64, kind: str) -> Table fails { Unfit } {
+    let .Some(accessor) = glb.member(g.doc, "accessors", index) else { fail Unfit { why: "list index out of range" } }
+    let is = js.json.str(accessor, "type") ?? ""
+    check(kind.is_empty() || kind == is, "Expected $kind accessor, got $is")?
+    let component = whole_of(accessor, "componentType")?
+    let rows = whole_of(accessor, "count")?
+    let width = glb.width_of(is)
+    check(width > 0 && is != "MAT2" && is != "MAT3", py.quoted(is))?
+    check(rows > 0 && rows <= 10000000, "Invalid accessor count: $rows")?
+    let data: Vec<f64> = []
+    if accessor.get_view("bufferView").is_some() {
+        check(glb.bytes_of(component) > 0, "Unsupported accessor componentType $component")?
+        data = stored(g, glb.whole(accessor, "bufferView"), glb.whole(accessor, "byteOffset"), rows, width, component)?
+    } else {
+        check(component == 5126, "Zero-filled accessor without bufferView must be float32, got $component")?
+        data = [0.0 for _ in 0..rows * width]
+    }
+    if accessor.get_view("sparse") is .Some(sparse) {
+        check(component == 5126, "Sparse accessor values must be float32")?
+        let some = whole_of(sparse, "count")?
+        let .Some(places) = sparse.get_view("indices") else { fail Unfit { why: "'indices'" } }
+        let .Some(values) = sparse.get_view("values") else { fail Unfit { why: "'values'" } }
+        let small = whole_of(places, "componentType")?
+        check(small == 5121 || small == 5123 || small == 5125, "Unsupported sparse index componentType $small")?
+        let ids = stored(g, whole_of(places, "bufferView")?, glb.whole(places, "byteOffset"), some, 1, small)?
+        for i in 0..some { check(ids[i] < rows.to_f64() && (i == 0 || ids[i] > ids[i - 1]), "Invalid sparse indices")? }
+        let own = stored(g, whole_of(values, "bufferView")?, glb.whole(values, "byteOffset"), some, width, 5126)?
+        for i in 0..some { for k in 0..width { data[ids[i].to_u64() * width + k] = own[i * width + k] } }
+    }
+    let is_scaled = (accessor.get_view("normalized").and_then({ move v => v.as_bool() }) ?? false) && component >= 5120 && component <= 5123
+    if is_scaled { data = [glb.normalized(component, x) for x in data] }
+    Table { rows, width, data, single: component == 5126 }
+}
+
+priv fn length_of(v: Vec<f64>) -> f64 {
+    let sum = 0.0
+    for x in v { sum += x * x }
+    sum.sqrt()
+}
+
+/// The angle between two turns, in degrees; a turn and its opposite are the same.
+priv fn angle_between(a: Vec<f64>, b: Vec<f64>) -> f64 {
+    let (m, n) = (length_of(a), length_of(b))
+    if m <= 1e-12 || n <= 1e-12 { return 0.0 }
+    let sum = 0.0
+    for i in 0..a.len() { sum += a[i] * b[i] }
+    2.0 * std.num.min(1.0, sum.abs() / (m * n)).acos() * 180.0 / std.f64.PI
+}
+
+/// How far each turn's length is from 1 at most, and the turns made as long as 1, counted as numpy counts them.
+priv fn units(t: Table) -> (f64, Vec<Vec<f64>>) {
+    let off = 0.0
+    let out: Vec<Vec<f64>> = []
+    for i in 0..t.rows {
+        let row = t.row(i)
+        let long = length_of(row)
+        if t.single {
+            let sum: f32 = 0.0
+            for x in row { let s = x.to_f32(); sum += s * s }
+            long = sum.sqrt().to_f64()
+        }
+        off = std.num.max(off, (long - 1.0).abs())
+        out.push([x / std.num.max(long, 1e-12) for x in row])
+    }
+    (off, out)
+}
+
+/// The first and the last value of a channel.
+priv struct End { node: u64, path: str, first: Vec<f64>, last: Vec<f64> }
+
+priv struct Clip { name: str, seconds: f64 = 0.0, ends: Vec<End> = [], morphs: Vec<str> = [], turn: f64 = 0.0, joint: str = "" }
+
+priv fn Clip.json(c: Clip) -> std.json.Value {
+    let o = std.json.object()
+    o.push("seconds", py.real(py.round(c.seconds, 5)))
+    o.push("channels", js.json.of(c.ends.len()))
+    o.push("morphs", js.json.of(c.morphs))
+    o.push("largestRotationStepDeg", py.real(py.round(c.turn, 4)))
+    o.push("joint", .Str(c.joint.clone()))
+    o.finish()
+}
+
+priv struct Report {
+    clips: Vec<Clip> = []
+    jumps: Vec<std.json.Value> = []
+    cuts: Vec<std.json.Value> = []
+    strains: Vec<std.json.Value> = []
+    warnings: Vec<str> = []
+    errors: Vec<str> = []
+}
+
+priv struct Limits { jump: f64 = 90.0, strain: f64 = 0.25 }
+
+/// The keys of a channel, one row for each time.
+priv fn values_at(t: Table, times: u64, is_cubic: bool, clip: str, joint: str) -> Table fails { Unfit } {
+    let size = t.data.len()
+    if is_cubic {
+        check(size % (3 * times) == 0, "$clip: invalid CUBICSPLINE output length on $joint")?
+        let width = size / (3 * times)
+        let middles: Vec<f64> = []
+        for i in 0..times { for k in 0..width { middles.push(t.data[(3 * i + 1) * width + k]) } }
+        return Table { rows: times, width, data: middles, single: t.single }
+    }
+    check(size % times == 0, "$clip: invalid output length on $joint")?
+    Table { rows: times, width: size / times, data: t.data.clone(), single: t.single }
+}
+
+priv fn read_channel(g: glb.Glb, clip: std.json.Value, channel: std.json.Value, limits: Limits, mut c: Clip, mut r: Report) fails { Unfit } {
+    let .Some(target) = channel.get_view("target") else { return }
+    if target.get_view("node").is_none() || target.get_view("path").is_none() { return }
+    let node = glb.whole(target, "node")
+    let path = js.json.str(target, "path") ?? ""
+    let .Some(held) = glb.member(g.doc, "nodes", node) else { r.errors.push("${c.name}: node index $node out of range"); return }
+    let joint = js.json.str(held, "name") ?? "node_$node"
+    if c.ends.any({ e => e.node == node && e.path == path }) { r.errors.push("${c.name}: duplicate channel for $joint.$path"); return }
+    let .Some(sampler) = glb.member(clip, "samplers", whole_of(channel, "sampler")?) else { fail Unfit { why: "list index out of range" } }
+    let kind = js.json.str(sampler, "interpolation") ?? "LINEAR"
+    if !EASED.split(" ").contains(kind) { r.errors.push("${c.name}: unsupported interpolation ${py.quoted(kind)} on $joint.$path"); return }
+    let times = table(g, whole_of(sampler, "input")?, "SCALAR")?
+    let is_rising = times.is_finite() && times.data[0] >= -1e-7
+    for i in 1..times.rows { if !(times.data[i] > times.data[i - 1]) { is_rising = false } }
+    if !is_rising { r.errors.push("${c.name}: invalid or non-monotonic key times on $joint.$path") }
+    c.seconds = std.num.max(c.seconds, times.data[times.rows - 1])
+    let output = whole_of(sampler, "output")?
+    let raw = table(g, output, "")?
+    if !raw.is_finite() { r.errors.push("${c.name}: non-finite channel values on $joint.$path"); return }
+    let y = values_at(raw, times.rows, kind == "CUBICSPLINE", c.name, joint)?
+    if path == "rotation" {
+        if y.width != 4 { r.errors.push("${c.name}: rotation channel on $joint is not VEC4"); return }
+        let is_byte = if glb.member(g.doc, "accessors", output) is .Some(a) { (a.get_view("normalized").and_then({ move v => v.as_bool() }) ?? false) && glb.whole(a, "componentType") <= 5121 } else { false }
+        let (off, turns) = units(y)
+        if off >= (if is_byte { 0.012 } else { 0.002 }) { r.errors.push("${c.name}: unnormalized quaternion on $joint") }
+        let peak = 0.0
+        for i in 1..turns.len() {
+            let sum = 0.0
+            for k in 0..4u64 { sum += turns[i][k] * turns[i - 1][k] }
+            peak = std.num.max(peak, 2.0 * std.num.min(1.0, sum.abs()).acos() * 180.0 / std.f64.PI)
+        }
+        if peak > c.turn { c.turn = peak; c.joint = joint.clone() }
+        if peak > limits.jump {
+            let o = std.json.object()
+            o.push("clip", .Str(c.name.clone()))
+            o.push("joint", .Str(joint.clone()))
+            o.push("deg", py.real(py.round(peak, 4)))
+            r.jumps.push(o.finish())
+            r.warnings.push("${c.name}: quaternion step ${py.fixed(peak, 2)} deg on $joint exceeds ${py.general(limits.jump)} deg")
+        }
+    } else if path == "weights" {
+        if !c.morphs.contains(joint) { c.morphs.push(joint.clone()) }
+        if held.get_view("mesh").is_some() && targets_of(g, glb.whole(held, "mesh")) is .Some(count) {
+            if count != y.width { r.errors.push("${c.name}: weight width mismatch on $joint") }
+        }
+    } else if (path == "translation" || path == "scale") && y.width != 3 {
+        r.errors.push("${c.name}: $path channel on $joint is not VEC3")
+        return
+    }
+    c.ends.push(End { node, path, first: y.row(0), last: y.row(y.rows - 1) })
+}
+
+/// How many shapes the first part of a mesh has; `None` when it says nothing of them.
+priv fn targets_of(g: glb.Glb, mesh: u64) -> Option<u64> {
+    let .Some(held) = glb.member(g.doc, "meshes", mesh) else { return .None }
+    let .Some(first) = glb.member(held, "primitives", 0) else { return .None }
+    if first.get_view("targets").is_none() { return .None }
+    .Some(js.json.list(js.json.get(first, "targets")).len())
+}
+
+priv fn worst_of(a: Clip, b: Clip, path: str) -> f64 {
+    let worst = 0.0
+    for end in a.ends {
+        if end.path != path { continue }
+        for start in b.ends {
+            if start.node != end.node || start.path != path || start.first.len() != end.last.len() { continue }
+            let (u, v) = (end.last, start.first)
+            let gap: Vec<f64> = [(u[i] - v[i]).abs() for i in 0..u.len()]
+            let most = 0.0
+            for x in gap { most = std.num.max(most, x) }
+            worst = std.num.max(worst, match path { "rotation" => angle_between(u, v), "translation" => length_of(gap) * 1000.0, _ => most })
+        }
+    }
+    worst
+}
+
+/// Whether clip `b` starts where clip `a` ends.
+priv fn compare_cut(a: Clip, b: Clip, mut r: Report) {
+    let shared: u64 = 0
+    for end in a.ends { if b.ends.any({ start => start.node == end.node && start.path == end.path }) { shared += 1 } }
+    let o = std.json.object()
+    o.push("from", .Str(a.name.clone()))
+    o.push("to", .Str(b.name.clone()))
+    o.push("sharedChannels", js.json.of(shared))
+    let broken_by: Vec<std.json.Value> = []
+    for (path, label, most) in [("translation", "translationMm", 0.1), ("rotation", "rotationDeg", 0.1), ("weights", "weights", 0.001), ("scale", "scale", 0.0001)] {
+        let worst = worst_of(a, b, path)
+        let shown = py.round(worst, 6)
+        o.push(label, py.real(shown))
+        if worst > most {
+            let one = std.json.object()
+            one.push("channel", .Str(path.clone()))
+            one.push("delta", py.real(shown))
+            one.push("tolerance", py.real(most))
+            broken_by.push(one.finish())
+            r.errors.push("Rest cut ${a.name} -> ${b.name} $path jump ${py.number(shown)} > ${py.number(most)}")
+        }
+    }
+    o.push("ok", .Bool(broken_by.is_empty()))
+    o.push("violations", .List { items: broken_by })
+    r.cuts.push(o.finish())
+}
+
+/// The edges of a mesh longer than 2 mm (or any that have a length), each once, and how long they are.
+priv fn edges_of(points: Table, corners: Vec<u64>) -> Vec<(u64, u64, f64)> {
+    let pairs: Vec<(u64, u64)> = []
+    for t in 0..corners.len() / 3 {
+        for (i, j) in [(0u64, 1u64), (1u64, 2u64), (2u64, 0u64)] {
+            let (a, b) = (corners[t * 3 + i], corners[t * 3 + j])
+            pairs.push(if a < b { (a, b) } else { (b, a) })
+        }
+    }
+    pairs.sort()
+    let all: Vec<(u64, u64, f64)> = []
+    for i in 0..pairs.len() {
+        if i > 0 && pairs[i] == pairs[i - 1] { continue }
+        let (a, b) = pairs[i]
+        all.push((a, b, distance(points.data, a, b)))
+    }
+    let long: Vec<(u64, u64, f64)> = [e for e in all if e.2 > 0.002]
+    if long.is_empty() { [e for e in all if e.2 > 1e-6] } else { long }
+}
+
+priv fn distance(points: Vec<f64>, a: u64, b: u64) -> f64 {
+    let sum = 0.0
+    for k in 0..3u64 { let d = points[a * 3 + k] - points[b * 3 + k]; sum += d * d }
+    sum.sqrt()
+}
+
+/// `numpy.percentile(sorted, 99)`.
+priv fn percentile99(sorted: Vec<f64>) -> f64 {
+    let at = (sorted.len() - 1).to_f64() * 0.99
+    let low = at.floor().to_u64()
+    let (a, b) = (sorted[low], sorted[std.num.min(low + 1, sorted.len() - 1)])
+    let t = at - at.floor()
+    if t >= 0.5 { b - (b - a) * (1.0 - t) } else { a + (b - a) * t }
+}
+
+/// How far each shape of the meshes stretches their edges.
+priv fn measure_shapes(g: glb.Glb, most: f64, mut r: Report) fails { Unfit } {
+    let meshes = js.json.list(js.json.get(g.doc, "meshes"))
+    for m in 0..meshes.len() {
+        let given = js.json.str(meshes[m], "name") ?? ""
+        let mesh = if given.is_empty() { "mesh_$m" } else { given }
+        let names = js.json.list(js.json.get(js.json.get(meshes[m], "extras"), "targetNames"))
+        let parts = js.json.list(js.json.get(meshes[m], "primitives"))
+        for p in 0..parts.len() {
+            let targets = js.json.list(js.json.get(parts[p], "targets"))
+            let place = js.json.get(parts[p], "attributes")
+            if targets.is_empty() || (js.json.whole(parts[p], "mode") ?? 4) != 4 || place.get_view("POSITION").is_none() { continue }
+            let points = table(g, glb.whole(place, "POSITION"), "VEC3")?
+            check(points.is_finite(), "Non-finite base positions on $mesh[$p]")?
+            let corners: Vec<u64> = [i for i in 0..points.rows]
+            if parts[p].get_view("indices").is_some() { corners = [x.to_u64() for x in table(g, glb.whole(parts[p], "indices"), "SCALAR")?.data] }
+            for c in corners { check(c < points.rows, "index $c is out of bounds for axis 0 with size ${points.rows}")? }
+            let edges = edges_of(points, corners)
+            if edges.is_empty() { continue }
+            for t in 0..targets.len() {
+                if targets[t].get_view("POSITION").is_none() { continue }
+                let shape = table(g, glb.whole(targets[t], "POSITION"), "VEC3")?
+                check(shape.is_finite(), "Non-finite morph delta on $mesh[$p] target $t")?
+                check(shape.rows == points.rows, "operands could not be broadcast together with shapes (${points.rows},3) (${shape.rows},3) ")?
+                let posed: Vec<f64> = [points.data[i] + shape.data[i] for i in 0..points.data.len()]
+                let strain: Vec<f64> = [(distance(posed, e.0, e.1) / e.2 - 1.0).abs() for e in edges]
+                strain.sort_by { (a: f64, b: f64) -> std.Ordering => if a < b { .Less } else if a > b { .Greater } else { .Equal } }
+                let p99 = percentile99(strain)
+                let name = if t < names.len() { js.json.shown(names[t]) } else { "target_$t" }
+                let o = std.json.object()
+                o.push("mesh", .Str(mesh.clone()))
+                o.push("primitive", js.json.of(p))
+                o.push("target", .Str(name.clone()))
+                o.push("edges", js.json.of(edges.len()))
+                o.push("meanStrain", py.real(py.round(py.sum(strain) / strain.len().to_f64(), 6)))
+                o.push("p99Strain", py.real(py.round(p99, 6)))
+                o.push("maxStrain", py.real(py.round(strain[strain.len() - 1], 6)))
+                o.push("warn", .Bool(p99 > most))
+                r.strains.push(o.finish())
+                if p99 > most { r.warnings.push("$mesh:$name edge strain p99=${py.number(py.round(p99, 6))} exceeds ${py.general(most)}") }
+            }
+        }
+    }
+}
+
+priv fn report_of(g: glb.Glb, asked: Vec<(str, str)>, loops: bool, limits: Limits) -> Report fails { Unfit } {
+    let r = Report {}
+    let clips = js.json.list(js.json.get(g.doc, "animations"))
+    for i in 0..clips.len() {
+        let given = js.json.str(clips[i], "name") ?? ""
+        let c = Clip { name: if given.is_empty() { "clip_$i" } else { given } }
+        for channel in js.json.list(js.json.get(clips[i], "channels")) { read_channel(g, clips[i], channel, limits, mut c, mut r)? }
+        c.morphs.sort()
+        // Of two clips with one name the last counts, in the place of the first.
+        let at = r.clips.find_index({ other => other.name == c.name })
+        if at is .Some(n) { r.clips[n] = c } else { r.clips.push(c) }
+    }
+    let cuts = asked.clone()
+    if loops { for c in r.clips { cuts.push((c.name.clone(), c.name.clone())) } }
+    let clips_now = r.clips.clone()
+    for (a, b) in cuts {
+        let from = clips_now.find_index({ c => c.name == a })
+        let to = clips_now.find_index({ c => c.name == b })
+        if from is .Some(i) && to is .Some(j) { compare_cut(clips_now[i], clips_now[j], mut r) } else { r.errors.push("Rest cut references missing clip: $a -> $b") }
+    }
+    measure_shapes(g, limits.strain, mut r)?
+    r
+}
+
+priv fn Report.json(r: Report, path: str) -> std.json.Value {
+    let clips = std.json.object()
+    for c in r.clips { clips.push(c.name, c.json()) }
+    let o = std.json.object()
+    o.push("ok", .Bool(r.errors.is_empty()))
+    o.push("file", .Str(py.path(path)))
+    o.push("clips", clips.finish())
+    o.push("over90DegSteps", .List { items: r.jumps.clone() })
+    o.push("restCuts", .List { items: r.cuts.clone() })
+    o.push("morphStrain", .List { items: r.strains.clone() })
+    o.push("warnings", js.json.of(r.warnings))
+    o.push("errors", js.json.of(r.errors))
+    o.finish()
+}
+
+priv fn cuts_of(typed: Vec<str>, listed: Option<std.json.Value>) -> Vec<(str, str)> fails { Unfit } {
+    let out: Vec<(str, str)> = []
+    for word in typed {
+        let mark = if word.contains("->") { "->" } else { ":" }
+        let at = word.find(mark) ?? word.len()
+        check(at < word.len(), "--rest-cut must be A:B or A->B, got ${py.quoted(word)}")?
+        out.push((word[..at].trim().clone(), word[at + mark.len()..].trim().clone()))
+    }
+    if listed is .Some(rows) {
+        check(rows is .List { .. }, "--rest-cuts file must contain a JSON array of [from, to] pairs")?
+        for row in js.json.list(rows) {
+            let pair = js.json.list(row)
+            check(pair.len() == 2, "Invalid rest cut entry: ${py.repr(row)}")?
+            out.push((js.json.shown(pair[0]), js.json.shown(pair[1])))
+        }
+    }
+    out
+}
+
+priv fn audit(g: args.Given) -> str needs { std.sys.Fs } fails { args.Halt } {
+    let .Some(path) = g.words.get_cloned(0) else { fail wrong("tools:audit-glb-motion takes a .glb (--help for everything)") }
+    let limits = Limits { jump: number(g, "--max-jump-deg", 90.0)?, strain: number(g, "--max-strain-p99", 0.25)? }
+    let r = try {
+        let listed: Option<std.json.Value> = if last(g, "--rest-cuts") is .Some(file) { .Some(py.loads(without_mark(files.read(file)?))?) } else { .None }
+        report_of(file_of(std.sys.Fs.read(path)?)?, cuts_of(g.values("--rest-cut"), listed)?, g.has("--check-loops"), limits)?
+    } catch {
+        Unfit { why } => fail unfit(why),
+        py.BadJson { why, line, column } => fail unfit("$why: line $line column $column"),
+        std.Malformed { .. } => fail unfit("the list of cuts is not UTF-8 text"),
+        std.sys.IoError { kind, path: at } => fail unfit(if kind == .NotFound { "[Errno 2] No such file or directory: ${py.quoted(py.path(at))}" } else { "$at: ${kind.message()}" }),
+    }
+    let said = python(r.json(path))
+    if !r.errors.is_empty() || (g.has("--strict") && !r.warnings.is_empty()) { fail args.Halt { code: 1, out: said } }
+    said
+}
+
+priv fn without_mark(text: str) -> str { text.strip_prefix("\u{feff}") ?? text }
+
+priv fn unfit(why: str) -> args.Halt {
+    let o = std.json.object()
+    o.push("ok", .Bool(false))
+    o.push("error", .Str(why.clone()))
+    args.Halt { code: 1, out: python(o.finish()) }
+}
+
+/// A quad with one shape, and two clips that turn a bone by `degrees` and end `gap` metres apart.
+priv fn sample(degrees: f64, gap: f64, shape: f64) -> Vec<u8> {
+    let bin: Vec<u8> = []
+    let half = degrees * std.f64.PI / 360.0
+    let rows: Vec<Vec<f64>> = [
+        [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0]
+        [0.0, 0.0, 0.0, shape, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+        [0.0, 1.0]
+        [0.0, 0.0, 0.0, 1.0, 0.0, half.sin(), 0.0, half.cos()]
+        [0.0, 0.0, 0.0, 0.0, 1.0, 0.0]
+        [0.0, 1.0 + gap, 0.0, 0.0, 1.0, 0.0]
+    ]
+    let views: Vec<str> = []
+    let accessors: Vec<str> = []
+    let kinds: Vec<str> = ["VEC3", "VEC3", "SCALAR", "VEC4", "VEC3", "VEC3"]
+    for i in 0..rows.len() {
+        views.push("{\"buffer\":0,\"byteOffset\":${bin.len()},\"byteLength\":${rows[i].len() * 4}}")
+        accessors.push("{\"bufferView\":$i,\"componentType\":5126,\"count\":${rows[i].len() / glb.width_of(kinds[i])},\"type\":\"${kinds[i]}\"}")
+        for x in rows[i] { push_single(mut bin, x) }
+    }
+    views.push("{\"buffer\":0,\"byteOffset\":${bin.len()},\"byteLength\":6}")
+    accessors.push("{\"bufferView\":6,\"componentType\":5123,\"count\":6,\"type\":\"SCALAR\"}")
+    views[6] = views[6].replace("\"byteLength\":6", "\"byteLength\":12")
+    for i in [0u16, 1u16, 2u16, 2u16, 1u16, 3u16] { bin.push_u16_le(i) }
+    let one = "{\"name\":\"enter\",\"samplers\":[{\"input\":2,\"output\":3},{\"input\":2,\"output\":4}],\"channels\":[{\"sampler\":0,\"target\":{\"node\":0,\"path\":\"rotation\"}},{\"sampler\":1,\"target\":{\"node\":0,\"path\":\"translation\"}}]}"
+    let two = "{\"name\":\"hold\",\"samplers\":[{\"input\":2,\"output\":5}],\"channels\":[{\"sampler\":0,\"target\":{\"node\":0,\"path\":\"translation\"}}]}"
+    let mesh = "{\"name\":\"face\",\"extras\":{\"targetNames\":[\"smile\"]},\"primitives\":[{\"attributes\":{\"POSITION\":0},\"indices\":6,\"targets\":[{\"POSITION\":1}]}]}"
+    glb.to_bytes("{\"nodes\":[{\"name\":\"hip\"}],\"meshes\":[$mesh],\"animations\":[$one,$two],\"bufferViews\":[${std.text.join(views, ",")}],\"accessors\":[${std.text.join(accessors, ",")}]}", bin)
+}
+
+test "a clean model has nothing to say, and a bad one says what and where" {
+    let good = report_of(file_of(sample(20.0, 0.00001, 0.02))?, cuts_of(["enter:hold"], .None)?, false, Limits {})?
+    assert good.errors.is_empty() && good.warnings.is_empty() && good.clips[0].joint == "hip" && (good.clips[0].turn - 20.0).abs() < 0.001
+    assert js.json.truthy(js.json.get(good.cuts[0], "ok")) && js.json.number(good.strains[0], "edges") == Option.Some(5.0)
+    let bad = report_of(file_of(sample(120.0, 0.005, 1.5))?, cuts_of(["enter -> hold", "enter:gone"], .None)?, true, Limits {})?
+    assert bad.jumps.len() == 1 && bad.warnings[0] == "enter: quaternion step 120.00 deg on hip exceeds 90 deg" && bad.warnings[1].starts_with("face:smile edge strain p99=")
+    assert bad.errors[0].starts_with("Rest cut enter -> hold translation jump ") && ((js.json.number(bad.cuts[0], "translationMm") ?? 0.0) - 5.0).abs() < 0.001 && bad.errors.contains("Rest cut references missing clip: enter -> gone") && bad.cuts.len() == 3
+}
+
+test "a file that cannot be judged says why" {
+    assert (try file_of([1, 2, 3])) is .Err(e) && e.why == "File too small to be a GLB 2.0 container"
+    let whole = sample(20.0, 0.0, 0.0)
+    whole.push(0)
+    assert (try file_of(whole)) is .Err(e) && e.why == "Invalid GLB 2.0 header"
+    assert (try cuts_of(["a"], .None)) is .Err(e) && e.why == "--rest-cut must be A:B or A->B, got 'a'"
+    assert percentile99([0.0, 1.0, 2.0]) == 1.98
+}

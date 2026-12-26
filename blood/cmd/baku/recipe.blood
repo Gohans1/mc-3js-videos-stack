@@ -3,6 +3,11 @@ namespace baku
 
 const RECIPES: [str; 4] = ["hero-prop", "lightmap-bake", "delight-pbr", "lint-glb"]
 
+priv fn is_recipe(name: str) -> bool {
+    for one in RECIPES { if one == name { return true } }
+    false
+}
+
 priv struct Recipe { name: str, script_path: str, script: str, manifest_path: str, manifest: std.json.Value, hints: Vec<str> }
 
 pub fn Recipe.json(r: Recipe, written: Vec<str>) -> std.json.Value {

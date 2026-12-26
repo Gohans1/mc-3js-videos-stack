@@ -1,0 +1,155 @@
+/// `tools:extract-ink-alpha`: brush lettering on paper, as a picture that is only the ink.
+namespace tools
+
+const INK_HELP: str = """
+    bun run tools:extract-ink-alpha <plate> <out.webp|out.png> [options]   lifts brush lettering off its paper, without a pale edge
+
+      --top-color <hex>, --bottom-color <hex>   the ink's new colour from top to bottom (#fffdf7, #ebd39c)
+      --polarity <word>    auto (the border of the plate tells), dark-on-light or light-on-dark
+      --bg-margin <n>      how far from the paper's brightness ink begins (0.08)
+      --ink-cutoff <n>     how near to pure ink is opaque (0.16)
+      --gamma <n>          below 1 keeps the thin hairs of the brush (0.88)
+      --pad <n>            pixels left free around the ink (12)
+      --max-width <n>      a wider plate is made smaller first (1200); 0 keeps it
+      --quality <n>        of a WebP, 1 to 100 (92)
+      --json               what was made, as JSON
+    """
+
+priv struct Asked { top: [u8; 3], bottom: [u8; 3], polarity: str, margin: f64, cutoff: f64, gamma: f64, pad: u64, max_width: u64 }
+
+priv struct Lifted { picture: Raw, mode: str, floor: f64, ceiling: f64 }
+
+priv fn color(text: str) -> [u8; 3] fails { Unfit } {
+    let hex = text.trim()
+    while hex.starts_with("#") { hex = hex[1..] }
+    let full = ""
+    for i in 0..hex.len() { full.push_str(hex[i..i + 1]); if hex.len() == 3 { full.push_str(hex[i..i + 1]) } }
+    let out: [u8; 3] = [0, 0, 0]
+    let n: u64 = 0
+    for i in 0..full.len() {
+        let .Ok(digit) = (try "0123456789abcdef".find(std.text.lower(full[i..i + 1]))) else { fail Unfit { why: "Invalid hex color: $text" } }
+        n = n * 16 + digit
+    }
+    if full.len() != 6 { fail Unfit { why: "Invalid hex color: $text" } }
+    for i in 0..3u64 { out[i] = ((n >> (16 - 8 * i)) & 255).to_u8() }
+    out
+}
+
+/// Counts in f32, as numpy does with the pixels.
+priv fn lift(p: Raw, a: Asked) -> Lifted fails { Unfit } {
+    let (w, h) = (p.width, p.height)
+    let luma: Vec<f32> = [0.299 * (p.data[i * 3].to_f32() / 255.0) + 0.587 * (p.data[i * 3 + 1].to_f32() / 255.0) + 0.114 * (p.data[i * 3 + 2].to_f32() / 255.0) for i in 0..w * h]
+    let border: Vec<f32> = []
+    let across = std.num.max(1, w / 120)
+    let down = std.num.max(1, h / 120)
+    let x: u64 = 0
+    while x < w { border.push(luma[x]); border.push(luma[(h - 1) * w + x]); x += across }
+    let y: u64 = 0
+    while y < h { border.push(luma[y * w]); border.push(luma[y * w + w - 1]); y += down }
+    border.sort_by { (m: f32, n: f32) -> std.Ordering => if m < n { .Less } else if m > n { .Greater } else { .Equal } }
+    let paper = border[border.len() / 2].to_f64()
+    let mode = if a.polarity != "auto" { a.polarity.clone() } else if paper >= 0.5 { "dark-on-light" } else { "light-on-dark" }
+    let is_dark = mode == "dark-on-light"
+    let share = if is_dark { 0.10 } else { 0.90 }
+    let edge = border[(border.len().to_f64() * share).to_u64()].to_f64()
+    let floor = if is_dark { std.num.min(0.98, std.num.max(0.55, edge - a.margin)) } else { std.num.max(0.02, std.num.min(0.45, edge + a.margin)) }
+    let ceiling = if is_dark { std.num.min(floor - 0.15, a.cutoff) } else { std.num.max(floor + 0.15, 1.0 - a.cutoff) }
+    let base = floor.to_f32()
+    let range = std.num.max(0.0001, (floor - ceiling).abs()).to_f32()
+    let alpha: Vec<u8> = Vec.with_capacity(w * h)
+    let (x0, y0, x1, y1) = (w, h, 0u64, 0u64)
+    for i in 0..w * h {
+        let raw: f32 = (if is_dark { base - luma[i] } else { luma[i] - base }) / range
+        let v = (std.num.max(0.0, std.num.min(1.0, raw)).pow(a.gamma.to_f32()) * 255.0).round_ties_even().to_u8()
+        alpha.push(v)
+        if v > 8 {
+            x0 = std.num.min(x0, i % w)
+            x1 = std.num.max(x1, i % w)
+            y0 = std.num.min(y0, i / w)
+            y1 = std.num.max(y1, i / w)
+        }
+    }
+    if x0 == w { fail Unfit { why: "No ink strokes detected (mode=$mode, bg_med=${py.fixed(paper, 2)})." } }
+    x0 = if x0 > a.pad { x0 - a.pad } else { 0 }
+    y0 = if y0 > a.pad { y0 - a.pad } else { 0 }
+    x1 = std.num.min(w, x1 + 1 + a.pad)
+    y1 = std.num.min(h, y1 + 1 + a.pad)
+    let (cw, ch) = (x1 - x0, y1 - y0)
+    let data: Vec<u8> = Vec.with_capacity(cw * ch * 4)
+    for row in 0..ch {
+        // `numpy.linspace(0, 1, ch, dtype=float32)`: the steps are counted in f64, and the last is exactly 1.
+        let t = if ch == 1 { 0.0 } else if row + 1 == ch { 1.0 } else { (row.to_f64() * (1.0 / (ch - 1).to_f64())).to_f32() }
+        let u = t * t * (3.0 - 2.0 * t)
+        let ink: [u8; 3] = [0, 0, 0]
+        for k in 0..3u64 { ink[k] = (a.top[k].to_f32() + (a.bottom[k].to_f32() - a.top[k].to_f32()) * u).round_ties_even().to_u8() }
+        for column in 0..cw {
+            for k in 0..3u64 { data.push(ink[k]) }
+            data.push(alpha[(y0 + row) * w + x0 + column])
+        }
+    }
+    Lifted { picture: Raw { width: cw, height: ch, channels: 4, data }, mode, floor, ceiling }
+}
+
+priv fn ink(g: args.Given) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt, std.sys.IoError } {
+    if g.words.len() < 2 { fail wrong("tools:extract-ink-alpha takes the plate and the file to write (--help for everything)") }
+    let (input, out) = (g.words[0].clone(), g.words[1].clone())
+    let gamma = number(g, "--gamma", 0.88)?
+    if gamma <= 0.0 { fail lost("gamma must be positive, got ${py.number(gamma)}") }
+    let quality = number(g, "--quality", 92.0, args.Range { min: 1.0, max: 100.0, whole: true })?.to_u64()
+    let is_webp = std.text.lower(out).ends_with(".webp")
+    let temp = temp_folder()?
+    defer { std.sys.Fs.remove_tree(temp) ?? () }
+    let lifted = try {
+        let asked = Asked {
+            top: color(last(g, "--top-color") ?? "#fffdf7")?, bottom: color(last(g, "--bottom-color") ?? "#ebd39c")?
+            polarity: choice(g, "--polarity", "auto", "auto|dark-on-light|light-on-dark")?
+            margin: number(g, "--bg-margin", 0.08)?, cutoff: number(g, "--ink-cutoff", 0.16)?, gamma
+            pad: number(g, "--pad", 12.0, args.Range { min: 0.0, whole: true })?.to_u64()
+            max_width: number(g, "--max-width", 1200.0, args.Range { min: 0.0, whole: true })?.to_u64()
+        }
+        if !std.sys.Fs.exists(input)? { fail Unfit { why: "[Errno 2] No such file or directory: ${py.quoted(input)}" } }
+        let seen = pictures([input.clone()], temp)?[0].clone()
+        let plate = Raw { width: seen.width, height: seen.height, channels: 3, data: seen.rgb }
+        if asked.max_width > 0 && plate.width > asked.max_width {
+            let share = asked.max_width.to_f64() / plate.width.to_f64()
+            plate = plate.resized(asked.max_width, std.num.max(1, (plate.height.to_f64() * share).to_u64()))
+        }
+        lift(plate, asked)?
+    } catch { Unfit { why } => fail lost(why) }
+    // Pillow writes a PNG under any other name; the host goes by the ending.
+    let place = js.path.absolute(out)?
+    let bytes = save(lifted.picture, place, quality, temp)?
+    let shown = py.path(out)
+    let (w, h) = (lifted.picture.width, lifted.picture.height)
+    if !g.has("--json") { return "Saved $shown (${w}x$h, ${py.fixed(bytes.to_f64() / 1024.0, 1)} KB, detected=${lifted.mode})\n" }
+    let o = std.json.object()
+    o.push("output", .Str(shown))
+    for (name, n) in [("width", w), ("height", h), ("bytes", bytes)] { o.push(name, js.json.of(n)) }
+    o.push("mode", .Str(lifted.mode.clone()))
+    o.push("bgFloor", py.real(py.round(lifted.floor, 4)))
+    o.push("inkCeil", py.real(py.round(lifted.ceiling, 4)))
+    "${py.dumps(o.finish()) ?? "null"}\n"
+}
+
+priv fn lost(why: str) -> args.Halt { broken("extract-ink-alpha failed: $why") }
+
+test "ink keeps its soft edge and takes the new colour" {
+    let data: Vec<u8> = []
+    for y in 0..64u64 {
+        for x in 0..64u64 {
+            let is_ink = x >= 20 && x < 44 && y >= 20 && y < 44
+            let v: u8 = if !is_ink { 250 } else if x == 20 || x == 43 { 130 } else { 10 }
+            for _ in 0..3u64 { data.push(v) }
+        }
+    }
+    let asked = Asked { top: color("#ff0000")?, bottom: color("#00f")?, polarity: "auto", margin: 0.08, cutoff: 0.16, gamma: 0.88, pad: 4, max_width: 1200 }
+    let made = lift(Raw { width: 64, height: 64, channels: 3, data }, asked)?
+    let p = made.picture
+    assert made.mode == "dark-on-light" && p.width == 32 && p.height == 32 && p.data[3] == 0 && p.data[0] > 200
+    let edge = (16 * 32 + 4) * 4
+    let center = (16 * 32 + 16) * 4
+    assert p.data[edge + 3] > 0 && p.data[edge + 3] < 255 && p.data[edge + 1] == 0 && p.data[center + 3] == 255 && p.data[center] > 80 && p.data[center + 1] == 0
+    assert (try color("#12345")) is .Err(e) && e.why == "Invalid hex color: #12345"
+    let blank: Vec<u8> = [250 for _ in 0..300]
+    assert (try lift(Raw { width: 10, height: 10, channels: 3, data: blank }, asked)) is .Err(e) && e.why.starts_with("No ink strokes detected (mode=dark-on-light, bg_med=0.98)")
+}

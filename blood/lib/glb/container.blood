@@ -88,7 +88,7 @@ pub fn normalized(component: u64, v: f64) -> f64 {
     }
 }
 
-priv fn number_at(bytes: [u8], at: u64, component: u64) -> f64 {
+pub fn number_at(bytes: [u8], at: u64, component: u64) -> f64 {
     let raw = le(bytes, at, bytes_of(component))
     match component {
         5120 => if raw > 127 { raw.to_f64() - 256.0 } else { raw.to_f64() },

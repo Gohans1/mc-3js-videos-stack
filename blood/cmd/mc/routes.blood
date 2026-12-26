@@ -27,6 +27,15 @@ pub fn routes() -> Vec<Route> {
         Route { name: "real-cast", program: "real_cast", stays: true },
         Route { name: "setup:baku", program: "baku", lead: ["setup"], stays: true },
         Route { name: "skills", program: "skills" },
+        Route { name: "tools:audit-glb-motion", program: "tools", lead: ["audit-glb-motion"], stays: true },
+        Route { name: "tools:bake-spruce", program: "tools", lead: ["bake-spruce"], stays: true },
+        Route { name: "tools:extract-ink-alpha", program: "tools", lead: ["extract-ink-alpha"], stays: true },
+        Route { name: "tools:map", program: "tools", lead: ["map"], stays: true },
+        Route { name: "tools:physics", program: "tools", lead: ["physics"], stays: true },
+        Route { name: "tools:pose-hand", program: "tools", lead: ["pose-hand"], stays: true },
+        Route { name: "tools:rig-canine", program: "tools", lead: ["rig-canine"], stays: true },
+        Route { name: "tools:timeline-kit", program: "tools", lead: ["timeline-kit"], stays: true },
+        Route { name: "tools:trees", program: "tools", lead: ["trees"], stays: true },
     ]
 }
 

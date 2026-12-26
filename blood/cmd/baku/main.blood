@@ -51,7 +51,7 @@ priv fn film_of(g: args.Given, d: Desk) -> str needs { std.sys.Env, std.sys.Fs, 
 
 priv fn recipe_command(g: args.Given, d: Desk) -> str needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { args.Halt } {
     let name = g.words.get_cloned(1) ?? ""
-    if !RECIPES.contains(name) { fail wrong("unknown recipe ${std.json.encode(name)}: expected ${std.text.join([one.clone() for one in RECIPES], " | ")}") }
+    if !is_recipe(name) { fail wrong("unknown recipe ${std.json.encode(name)}: expected ${std.text.join([one.clone() for one in RECIPES], " | ")}") }
     let home = film_of(g, d)?
     let given = last(g, "--out")
     if g.has("--write") && given.is_none() && home.is_empty() { fail wrong("recipe --write outside a film requires --film <name|path> or --out <dir>") }
