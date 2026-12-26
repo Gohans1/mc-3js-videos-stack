@@ -86,7 +86,7 @@ pub fn Score.scene(mut s: Score, beds: Vec<std.json.Value>, sfx: Vec<std.json.Va
         } else { camera.push(pictures) }
     }
     if wanted.len() == 0 && camera.is_empty() { return Scene.none() }
-    let names: Vec<str> = [name.clone() for (name, _) in wanted]
+    let names: Vec<str> = wanted.keys()
     let targets: Vec<(str, std.json.Value)> = [(name.clone(), merged(wanted.lookup(name) ?? [])) for name in names]
     let asked = object([("targets", object(targets)), ("camera", merged(camera))])
     must.sort()

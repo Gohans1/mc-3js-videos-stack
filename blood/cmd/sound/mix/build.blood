@@ -101,7 +101,7 @@ pub fn Score.build(mut s: Score, out: str, beds: Vec<std.json.Value>, sfx: Vec<s
     s.make_all(mut desk)?
     render(graph, inputs, codec, out, if how.floats { 120 } else { 300 })?
     let is_whole = !desk.has_changed
-    for (path, hash) in desk.read { if is_whole && !is_same_sound(path, hash) { is_whole = false } }
+    for (path, hash) in desk.read.entries() { if is_whole && !is_same_sound(path, hash) { is_whole = false } }
     if is_whole { s.cache.keep(entry, out) }
     s.cache.prune()
     false
@@ -339,7 +339,7 @@ priv fn Score.make_all(mut s: Score, mut desk: Desk) needs { std.sys.Clock, std.
     let first: Map<str, str> = Map.new()
     let todo: Vec<(str, Unmade)> = []
     let same: Vec<(str, str)> = []
-    for (path, job) in desk.unmade {
+    for (path, job) in desk.unmade.entries() {
         if first.lookup(job.entry) is .Some(made) { same.push((made, path.clone())); continue }
         first.insert(job.entry, path.clone())
         if !s.cache.take(job.entry, path) { todo.push((path.clone(), job.clone())) }
