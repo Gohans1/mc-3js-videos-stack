@@ -1,0 +1,50 @@
+namespace timeline
+
+const CAST: str = "[\n  {\n    \"t\": 0,\n    \"at\": [ 1,   2, 3 ]\n  }\n]"
+const PROPS: str = "{\n  \"crate\":   [\n    { \"t\": 0,  \"at\": [0, 0, 0] }\n  ]\n}"
+const CAST_FORMATTED: str = "[{\"t\": 0, \"at\": [1, 2, 3]}]\n"
+
+/// Keeps `text` as Studio's record on `rel`.
+priv fn guard(film: str, rel: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all("$film/.studio/collaboration")?
+    std.sys.write_text("$film/.studio/collaboration/${files.sha256(std.bytes.of_str(rel))}.json", text)?
+}
+
+test "only what is asked for changes, and what a person edited waits to be named" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("timeline-")?
+        defer dir.close_quiet()
+        let film = js.path.resolve(dir.path(), "")
+        let at = { name: str => "$film\\src\\timeline\\$name.json" }
+        std.sys.Fs.make_dir_all("$film/src/timeline")?
+        for (name, text) in [("Cam", CAST), ("shots", "[{ \"t\": 0 }]"), ("props", PROPS), ("cast", CAST)] { std.sys.write_text(at(name), text)? }
+        format(film, ["cast"])?
+        assert std.sys.Fs.read_text(at("cast"))? == CAST_FORMATTED && std.sys.Fs.read_text(at("props"))? == PROPS
+        guard(film, "src/timeline/cam.json", "{\"guards\":[{\"path\":[],\"value\":[]}]}")?
+        guard(film, "src/timeline/shots.json", "{corrupt json")?
+        format(film, [])?
+        assert std.sys.Fs.read_text(at("Cam"))? == CAST && std.sys.Fs.read_text(at("shots"))? == "[{ \"t\": 0 }]"
+        assert std.sys.Fs.read_text(at("props"))? == "{\"crate\": [{\"t\": 0, \"at\": [0, 0, 0]}]}\n"
+        format(film, ["CAM"])?
+        assert std.sys.Fs.read_text(at("Cam"))? == CAST_FORMATTED
+        assert std.sys.Fs.list("$film/src/timeline")?.any { e => e.name == "Cam.json" }
+    }
+}
+
+test "nothing outside the film, nothing internal, and nothing at all when one file is broken" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("timeline-")?
+        defer dir.close_quiet()
+        let film = js.path.resolve(dir.path(), "film")
+        for made in ["src/timeline/dir.json", ".studio"] { std.sys.Fs.make_dir_all("$film/$made")? }
+        std.sys.write_text("$film/src/timeline/cast.json", CAST)?
+        std.sys.write_text("$film/src/timeline/z.json", "{broken")?
+        std.sys.write_text("$film/.studio/meta.json", "{   }")?
+        std.sys.write_text("$film/../secret.json", "{   }")?
+        for words in [["cast", "../secret.json"], ["cast", js.path.resolve(film, "../secret.json")], ["cast", ".studio/meta.json"], ["src/timeline/dir.json"], ["cast", "none"], ["cast", "z"], []] {
+            assert (try format(film, words)) is .Err(_)
+            assert std.sys.Fs.read_text("$film/src/timeline/cast.json")? == CAST
+        }
+        assert std.sys.Fs.read_text("$film/.studio/meta.json")? == "{   }" && std.sys.Fs.read_text("$film/../secret.json")? == "{   }"
+    }
+}
