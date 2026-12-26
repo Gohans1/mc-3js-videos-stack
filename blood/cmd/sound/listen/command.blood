@@ -178,7 +178,7 @@ priv fn Listen.work(mut l: Listen) -> Finished
 }
 
 priv fn written(v: std.json.Value, indent: u64) -> str fails { Fault } {
-    try { if indent == 0 { py.dumps(v)? } else { py.dumps(v, py.Json { indent: .Some(indent) })? } } catch { std.json.Bad { .. } => fail Fault { why: "the report cannot be written down" } }
+    try { py.dumps(v, py.Json { indent })? } catch { std.json.Bad { .. } => fail Fault { why: "the report cannot be written down" } }
 }
 
 priv fn peak_of(path: str, duration: f64) -> f64 needs { std.sys.Clock, std.sys.Process } fails { Fault } {
