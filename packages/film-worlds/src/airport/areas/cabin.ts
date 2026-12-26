@@ -31,7 +31,7 @@ export const CABIN_SPEC: AreaSpec = {
   room: { min: [-1.8, 0, CABIN.front], max: [1.8, 2.24, CABIN.back] },
   eye: [0, 1.6, 12],
   spacing: 0.9,
-  exposure: { day: 1.9, sunset: 2, night: 7 },
+  exposure: { day: 3, sunset: 2, night: 7 },
   outside: { day: { ...CRUISE.day, spots }, sunset: { ...CRUISE.sunset, spots }, night: { ...CRUISE.night, spots } },
 };
 
