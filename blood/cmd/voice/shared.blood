@@ -1,0 +1,300 @@
+/// `setup:voices`: the English voices of the shared library, kept in the vault for the studio's voice picker.
+namespace voice
+
+const VOICES_HELP: str = """
+    Sync all English voices (including ElevenLabs v4 flags & facets) from GenVoice / ElevenLabs into the local vault cache (vault/voices/shared-en.json). From the repo root:
+      bun run setup:voices         download & index English voices into vault/voices/shared-en.json
+    Uses ElevenLabs when ELEVENLABS_API_KEY is set, otherwise GenVoice via GENVOICE_API_KEY (ELEVENLABS_API_BASE / GENVOICE_API_BASE override endpoints).
+    Free catalog sync (spends no voice credits); usually finishes in seconds to a minute.
+    Next: pick a voice in a film's studio (cd films/<name> && bun run studio), or set "voice" in src/edit.json and run bun run voice:gen.
+    """
+
+const PAGE_SIZE: u64 = 100
+const MOST_PAGES: u64 = 500
+/// Pages asked for at once.
+const PAGES_AT_ONCE: u64 = 4
+const PAGE_RETRIES: u64 = 4
+const MS: i64 = 1000000
+
+priv struct PageGone { status: u64 = 0, why: str }
+
+/// The library as it is read, page by page.
+priv struct Library {
+    seen: Set<str> = Set.new()
+    voices: Vec<std.json.Value> = []
+    pages: u64 = 0
+    scanned: u64 = 0
+    v4: u64 = 0
+    /// A page with nothing new on it: the server gives the same one again and again.
+    is_looping: bool = false
+}
+
+/// `setup:voices` with these words.
+priv fn setup_voices(argv: Vec<str>)
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio, std.tasks.Tasks, web.Net } fails { args.Halt }
+{
+    args.read(args.Rules { help: VOICES_HELP, options: [], words: .Some(0) }, argv)?
+    let here = std.sys.Fs.resolve(".") ?? "."
+    if files.exists(js.path.resolve(here, "src/scene.ts")) {
+        let up = js.path.relative(here, repo.root() ?? here)
+        if up.is_empty() { up = "." }
+        fail args.Halt { code: 2, err: "setup:voices works on the whole repo, not one film: cd $up && bun run setup:voices --help first, to see what it does\nnext: cd $up && bun run setup:voices\n" }
+    }
+    let cache = cache_file(here)?
+    let who = library_speaker()?
+    must_be_writable(cache) catch { narration.Fault { why } =>
+        fail told_next("Cannot write voice cache $cache ($why): check folder permissions or vault.json \"root\".", "fix the cache path and run bun run setup:voices")
+    }
+    let source = if who.seller == .ElevenLabs { "elevenlabs" } else { "genvoice" }
+    say("Syncing shared English voices ($source) -> $cache")
+    let started = std.sys.Clock.now()
+    let library = Library {}
+    let is_cut = try { read_library(who, mut library)? } catch { PageGone { status, why } => {
+        let key = "${if who.seller == .ElevenLabs { "ELEVENLABS" } else { "GENVOICE" }}_API_KEY"
+        if status == 401 || status == 403 { fail told_next("Voice sync failed ($why): verify $key is valid and active.", "update $key and run bun run setup:voices") }
+        fail told_next("Voice sync failed ($why).", "check your network/endpoint and run bun run setup:voices")
+    } }
+    keep_library(cache, source, library, is_cut) catch { std.sys.IoError { kind, path } =>
+        fail told_next("Cannot write voice cache $cache (${kind.message()}: $path): check folder permissions or vault.json \"root\".", "fix the cache path and run bun run setup:voices")
+    }
+    let seconds = js.fixed((std.sys.Clock.now() - started).to_f64() / 1000000000.0, 1)
+    say("Done in ${seconds}s: ${library.voices.len()} English voices (${library.v4} ElevenLabs v4) from ${library.scanned} total scanned -> $cache")
+    if is_cut {
+        fail told_next("Voice sync stopped early before upstream exhaustion (page limit or repeating pages); some English voices may be omitted from $cache.", "check your endpoint/network and run bun run setup:voices again")
+    }
+    say("next: pick a voice in a film's studio (cd films/<name> && bun run studio), or set \"voice\" in src/edit.json and run bun run voice:gen")
+}
+
+priv fn told_next(why: str, next: str, code: u8 = 1) -> args.Halt { args.Halt { code, err: "$why\nnext: $next\n" } }
+
+/// `voices/shared-en.json` in the vault the nearest `vault.json` names, or in the repository's own.
+priv fn cache_file(here: str) -> str needs { std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    let folder = js.path.resolve(here, "")
+    while true {
+        let file = js.path.resolve(folder, "vault.json")
+        if files.exists(file) {
+            let doc = std.json.Value.parse(files.read(file) ?? "") ?? std.json.Value.Null
+            if !(doc is .Object { .. }) { fail told_next("$file is not valid JSON (expected a JSON object): fix vault.json before syncing.", "bun run setup:voices") }
+            return js.path.resolve(js.path.resolve(folder, js.json.str(doc, "root") ?? "vault"), "voices/shared-en.json")
+        }
+        let up = js.path.parent(folder)
+        if up == folder { break }
+        folder = up
+    }
+    js.path.resolve(repo.root() ?? here, "vault/voices/shared-en.json")
+}
+
+priv fn library_speaker() -> Speaker needs { std.sys.Env } fails { args.Halt } {
+    let seller = seller()
+    let name = if seller == .ElevenLabs { "ELEVENLABS" } else { "GENVOICE" }
+    if setting("${name}_API_KEY").is_none() { fail told_next("Missing API key: set GENVOICE_API_KEY (or ELEVENLABS_API_KEY) in environment.", "set GENVOICE_API_KEY and run bun run setup:voices") }
+    try { speaker_of(seller)? } catch { narration.Fault { .. } =>
+        fail told_next("${name}_API_BASE must be a valid http(s) URL, got ${std.json.encode(setting("${name}_API_BASE") ?? "")}.", "fix ${name}_API_BASE and run bun run setup:voices", code: 2)
+    }
+}
+
+/// Asked before the first request, so a long sync does not end at a file it may not replace.
+priv fn must_be_writable(file: str) needs { std.sys.Fs } fails { narration.Fault } {
+    if files.is_folder(file) { fail narration.Fault { why: "target path is a directory ($file)" } }
+    if files.exists(file) {
+        let fd = try { std.sys.Fs.open(file, .Append)? } catch { std.sys.IoError { kind, path } => fail cannot(kind, path) }
+        std.sys.Fs.close_quiet(move fd)
+    }
+    let folder = js.path.parent(file)
+    while !files.exists(folder) && js.path.parent(folder) != folder { folder = js.path.parent(folder) }
+    if !files.is_folder(folder) { fail narration.Fault { why: "parent path is not a directory ($folder)" } }
+}
+
+/// Reads every page into `library`; whether it stopped before the end.
+priv fn read_library(who: Speaker, mut library: Library) -> bool needs { std.sys.Clock, std.sys.Random, std.sys.Stdio, std.tasks.Tasks, web.Net } fails { PageGone } {
+    let is_more = library.take_page(page_of(who, 0)?)
+    let told_at = std.sys.Clock.now()
+    let next: u64 = 1
+    while is_more && next < MOST_PAGES {
+        let count = std.num.min(PAGES_AT_ONCE, MOST_PAGES - next)
+        let pages = std.tasks.for_n_bounded<std.Result<std.json.Value, PageGone>>(count, count) { i => try page_of(who, next + i) }
+        next += count
+        for page in pages {
+            match page {
+                .Ok(doc) => { is_more = library.take_page(doc); if !is_more { break } },
+                .Err(gone) => {
+                    // A page past the last one.
+                    if gone.status != 404 { fail PageGone { status: gone.status, why: gone.why.clone() } }
+                    is_more = false
+                    break
+                },
+            }
+        }
+        if std.sys.Clock.now() - told_at >= 5000 * MS {
+            told_at = std.sys.Clock.now()
+            say("  pages=${library.pages} scanned=${library.scanned} en=${library.voices.len()} v4=${library.v4}")
+        }
+    }
+    is_more || library.is_looping
+}
+
+/// Adds the voices of a page; whether another may follow.
+priv fn Library.take_page(mut l: Library, page: std.json.Value) -> bool {
+    let rows = js.json.list(js.json.get(page, "voices"))
+    l.pages += 1
+    l.scanned += rows.len()
+    let fresh: u64 = 0
+    for row in rows {
+        let id = (js.json.str(row, "voice_id") ?? "").trim().clone()
+        if id.is_empty() || l.seen.contains(id) { continue }
+        l.seen.insert(id)
+        fresh += 1
+        let voice = shared_voice(row) ?? continue
+        if js.json.truthy(js.json.get(voice, "v4")) { l.v4 += 1 }
+        l.voices.push(voice)
+    }
+    if !rows.is_empty() && fresh == 0 { l.is_looping = true; return false }
+    !rows.is_empty() && !(js.json.get(page, "has_more") is .Bool(false))
+}
+
+priv fn page_of(who: Speaker, page: u64) -> std.json.Value needs { std.sys.Clock, std.sys.Random, web.Net } fails { PageGone } {
+    let path = "shared-voices?page_size=$PAGE_SIZE&page=$page&language=en"
+    let why = ""
+    for attempt in 0..=PAGE_RETRIES {
+        let wait: i64 = 400 << attempt.to_u32()
+        let answer: Option<web.Answer> = try { .Some(ask_speaker(who, path, .Nothing, 45)?) } catch { narration.Fault { why: text } => { why = text; .None } }
+        if answer is .Some(got) {
+            if got.ok() {
+                match (try std.json.Value.parse(got.body)) { .Ok(doc) => return doc, .Err(bad) => why = bad.format() }
+            } else {
+                let is_passing = got.status == 429 || got.status >= 500
+                if !is_passing || attempt == PAGE_RETRIES {
+                    fail PageGone { status: got.status, why: "Shared voices API ${got.status} on page $page: ${plain(if got.body.is_empty() { got.reason } else { got.body }, who)}" }
+                }
+                if wait_asked(got.header("retry-after") ?? "") is .Some(asked) { wait = asked }
+            }
+        }
+        if attempt < PAGE_RETRIES { std.sys.Clock.sleep(std.time.millis(uneven(std.num.min(wait, 10000)))) }
+    }
+    fail PageGone { why: "Shared voices request failed on page $page: ${plain(why, who)}" }
+}
+
+priv fn plain(text: str, who: Speaker) -> str { js.text.take(without_keys(text, [who.key.clone()]).replace("[REDACTED]", "[redacted]"), 300) }
+
+/// The milliseconds a server asks to wait: seconds or a date, at most 15 s.
+priv fn wait_asked(header: str) -> Option<i64> needs { std.sys.Clock } {
+    let text = header.trim().clone()
+    if text.is_empty() { return .None }
+    let seconds = js.parse_number(text)
+    if seconds.is_finite() && seconds >= 0.0 { return .Some((std.num.min(seconds, 15.0) * 1000.0).to_i64()) }
+    let at = js.http_date(text) ?? return .None
+    .Some(std.num.max(0, std.num.min((at.ns - std.sys.Clock.wall().ns) / MS, 15000)))
+}
+
+/// 85 to 115 % of a wait, so requests that failed together do not come back together.
+priv fn uneven(ms: i64) -> i64 needs { std.sys.Random } {
+    let dice = std.sys.Random.bytes(1) ?? [128]
+    ms * (850 + dice[0].to_i64() * 300 / 255) / 1000
+}
+
+/// A name for a facet: `Narrative Story` is `narrative_story`.
+priv fn facet(row: std.json.Value, name: str) -> str {
+    let out = ""
+    let is_gap = false
+    for c in std.text.lower((js.json.str(row, name) ?? "").trim()).chars() {
+        if c == ' ' || c == '-' || (c >= 9 && c <= 13) { is_gap = true; continue }
+        if is_gap { out.push("_"); is_gap = false }
+        out.push_char(std.text.Char(c))
+    }
+    if is_gap { out.push("_") }
+    out
+}
+
+priv fn or_other(text: str) -> str { if text.is_empty() { "other" } else { text.clone() } }
+
+priv fn is_english(tag: str) -> bool { tag == "en" || tag.starts_with("en_") }
+
+priv fn https_url(row: std.json.Value, name: str) -> str {
+    let url = (try std.url.parse((js.json.str(row, name) ?? "").trim())) ?? return ""
+    let text = url.href()
+    if text.starts_with("https:") { text } else { "" }
+}
+
+priv fn tally(row: std.json.Value, name: str) -> std.json.Value {
+    let x = js.json.number(row, name) ?? 0.0
+    amount(if x.is_finite() && x >= 0.0 { x.trunc() } else { 0.0 })
+}
+
+/// A voice as the studio keeps it; `None` when it does not speak English.
+priv fn shared_voice(row: std.json.Value) -> Option<std.json.Value> {
+    let id = (js.json.str(row, "voice_id") ?? "").trim().clone()
+    let name = (js.json.str(row, "name") ?? "").trim().clone()
+    if id.is_empty() || name.is_empty() { return .None }
+    let tag = facet(row, "language")
+    if !is_english(if tag.is_empty() { facet(row, "locale") } else { tag }) { return .None }
+    let models: Vec<str> = []
+    let preview = https_url(row, "preview_url")
+    let v4_preview = ""
+    for entry in js.json.list(js.json.get(row, "verified_languages")) {
+        let model = std.text.lower((js.json.str(entry, "model_id") ?? "").trim())
+        if !is_english(facet(entry, "language")) || !model.starts_with("eleven_v4") { continue }
+        if v4_preview.is_empty() { v4_preview = https_url(entry, "preview_url") }
+        models.push(model)
+    }
+    let about = (js.json.str(row, "description") ?? "").trim().clone()
+    if js.text.length(about) > 500 { about = "${js.text.take(about, 499)}…" }
+    let rate = js.json.number(row, "rate") ?? 1.0
+    let out = std.json.object()
+    out.push("id", .Str(id))
+    out.push("name", .Str(name))
+    if js.json.str(row, "public_owner_id") is .Some(owner) { out.push("creatorId", .Str(owner)) }
+    out.push("category", .Str(or_other(facet(row, "category"))))
+    out.push("useCase", .Str(or_other(facet(row, "use_case"))))
+    for facet_name in ["gender", "age", "accent", "descriptive"] { out.push(facet_name, .Str(facet(row, facet_name))) }
+    out.push("description", .Str(about))
+    out.push("previewUrl", .Str(if preview.is_empty() { v4_preview } else { preview }))
+    out.push("v4", .Bool(!models.is_empty()))
+    for (key, model) in [("v4Post", "eleven_v4_post_trained"), ("v4Turbo", "eleven_v4_turbo"), ("v4Fast", "eleven_v4_fast")] { out.push(key, .Bool(models.contains(model))) }
+    out.push("rate", amount(if rate.is_finite() && rate > 0.0 { rate } else { 1.0 }))
+    out.push("free", .Bool(js.json.truthy(js.json.get(row, "free_users_allowed"))))
+    out.push("usage1y", tally(row, "usage_character_count_1y"))
+    out.push("usage7d", tally(row, "usage_character_count_7d"))
+    out.push("clones", tally(row, "cloned_by_count"))
+    out.push("likes", tally(row, "liked_by_count"))
+    out.push("featured", .Bool(js.json.truthy(js.json.get(row, "featured"))))
+    out.push("addedAt", tally(row, "date_unix"))
+    .Some(out.finish())
+}
+
+/// Writes the library, and beside it the short file `voice-library.mjs` reads to show the numbers without opening it.
+priv fn keep_library(file: str, source: str, library: Library, is_cut: bool)
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError }
+{
+    let facts: Vec<(str, std.json.Value)> = [
+        ("syncedAt", .Str(js.iso(std.sys.Clock.wall()))), ("totalScanned", js.json.of(library.scanned)), ("totalEnglish", js.json.of(library.voices.len()))
+        ("totalEnglishV4", js.json.of(library.v4)), ("truncated", .Bool(is_cut)), ("source", .Str(source.clone()))
+    ]
+    let doc = std.json.object()
+    doc.push("version", amount(1.0))
+    for (name, value) in facts { doc.push(name, value.clone()) }
+    doc.push("voices", .List(library.voices.clone()))
+    files.write(file, js.compact(doc.finish()) ?? "{}")?
+    let stat = std.sys.Fs.stat(file)?
+    let meta = std.json.object()
+    meta.push("version", amount(1.0))
+    meta.push("size", js.json.of(stat.len))
+    meta.push("mtimeMs", amount(stat.modified.ns.to_f64() / 1000000.0))
+    for (name, value) in facts { meta.push(name, value.clone()) }
+    files.write("$file.meta.json", js.compact(meta.finish()) ?? "{}") ?? ()
+}
+
+test "a voice keeps its facets, and one of another language is left out" {
+    let row = std.json.Value.parse("{\"voice_id\":\" v1 \",\"name\":\"Ann\",\"language\":\"en-US\",\"category\":\"Professional\",\"use_case\":\"Narrative  Story\",\"verified_languages\":[{\"language\":\"en\",\"model_id\":\"eleven_v4_turbo\",\"preview_url\":\"https://a.example/x.mp3\"},{\"language\":\"fr\",\"model_id\":\"eleven_v4_fast\"}],\"preview_url\":\"http://a.example/y.mp3\",\"rate\":0,\"cloned_by_count\":3.7}")?
+    assert js.compact(shared_voice(row) ?? std.json.Value.Null)? == "{\"id\":\"v1\",\"name\":\"Ann\",\"category\":\"professional\",\"useCase\":\"narrative_story\",\"gender\":\"\",\"age\":\"\",\"accent\":\"\",\"descriptive\":\"\",\"description\":\"\",\"previewUrl\":\"https://a.example/x.mp3\",\"v4\":true,\"v4Post\":false,\"v4Turbo\":true,\"v4Fast\":false,\"rate\":1,\"free\":false,\"usage1y\":0,\"usage7d\":0,\"clones\":3,\"likes\":0,\"featured\":false,\"addedAt\":0}"
+    assert shared_voice(std.json.Value.parse("{\"voice_id\":\"v\",\"name\":\"n\",\"language\":\"fr\"}")?).is_none()
+}
+
+test "reading stops at the last page, and at a page that comes again" {
+    let library = Library {}
+    assert library.take_page(one_voice("a", true))
+    assert !library.take_page(one_voice("b", false)) && !library.is_looping
+    assert !library.take_page(one_voice("a", true)) && library.is_looping
+    assert library.voices.len() == 2 && library.scanned == 3 && library.pages == 3
+}
+
+priv fn one_voice(id: str, more: bool) -> std.json.Value { std.json.Value.parse("{\"has_more\":$more,\"voices\":[{\"voice_id\":\"$id\",\"name\":\"n\",\"language\":\"en\"}]}") ?? std.json.Value.Null }

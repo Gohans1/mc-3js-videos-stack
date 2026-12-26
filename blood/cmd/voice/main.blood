@@ -11,8 +11,9 @@ priv fn run(argv: Vec<str>)
         "gen" => gen(rest)?,
         "genvoice" => genvoice_command(rest)?,
         "lips" => lips(rest)?,
+        "setup" => setup_voices(rest)?,
         "tighten" => tighten(rest)?,
-        _ => fail args.wrong("voice knows: align, gen, genvoice, lips, tighten"),
+        _ => fail args.wrong("voice knows: align, gen, genvoice, lips, setup, tighten"),
     }
 }
 
