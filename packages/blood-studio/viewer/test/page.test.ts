@@ -26,6 +26,7 @@ function startOf(entry: string): string[] {
 
 test("the page starts with its own parts alone: no viewer, no 3D, no room", () => {
   expect(startOf("web/boot.js")).toEqual([
+    "web/abi.js",
     "web/alive.js",
     "web/boot.js",
     "web/host.js",

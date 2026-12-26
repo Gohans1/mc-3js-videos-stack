@@ -11,7 +11,7 @@ import * as THREE from "three";
 
 import { disposeTree } from "./dispose";
 import { parseGltf } from "./gltf";
-import { download } from "./kinds/common";
+import { download } from "./kinds/plain";
 import type { ViewerRecord } from "./messages";
 import { type OpenContext, ViewerError } from "./session";
 
