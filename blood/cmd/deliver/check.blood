@@ -1,0 +1,212 @@
+/// The findings on one file: container, picture, sound.
+namespace deliver
+
+/// What YouTube plays at, in LUFS.
+const YOUTUBE: f64 = -14.0
+const SHORTS_LONGEST: f64 = 180.0
+
+priv struct Finding { fix: bool, words: str }
+
+/// The tracks that count: the first picture that is no cover, and the default sound or the first.
+priv struct Tracks { pictures: Vec<std.json.Value>, sound: Option<std.json.Value>, sounds: u64, format: std.json.Value }
+
+priv struct Verdict { summary: str, found: Vec<Finding>, bounds: Option<pictures.Bounds>, formats: Vec<Part> }
+
+/// Which film a file is a render of, as far as the advice needs it.
+@derive(Copy)
+priv enum Source { Other, Draft, Final, Piece }
+
+priv struct Unreadable { why: str }
+
+priv fn field(v: std.json.Value, key: str) -> str { js.json.str(v, key) ?? "" }
+priv fn index_of(v: std.json.Value) -> u64 { js.json.whole(v, "index") ?? 0 }
+priv fn has_mark(v: std.json.Value, name: str) -> bool { (js.json.number(js.json.get(v, "disposition"), name) ?? 0.0) != 0.0 }
+priv fn number_in(v: std.json.Value, key: str) -> f64 { py.float(field(v, key)) ?? 0.0 }
+
+priv fn tracks(info: std.json.Value) -> Tracks {
+    let out = Tracks { pictures: [], sound: .None, sounds: 0, format: js.json.get(info, "format") }
+    let has_default = false
+    let .List { items } = js.json.get(info, "streams") else { return out }
+    for i in 0..items.len() {
+        let one = items.get(i).clone()
+        let kind = field(one, "codec_type")
+        if kind == "video" && !has_mark(one, "attached_pic") { out.pictures.push(one) } else if kind == "audio" {
+            out.sounds += 1
+            let is_default = has_mark(one, "default") && !has_default
+            has_default = has_default || is_default
+            if is_default || out.sound is .None { out.sound = .Some(one) }
+        }
+    }
+    out
+}
+
+/// Pictures a second as the header averages them; 0 when it does not say.
+priv fn rate(text: str) -> f64 { if pictures.ratio(text) is .Some(r) { r.times(1) } else { 0.0 } }
+
+/// The other way to say a level: `-14.2 LUFS, peak -1.4 dBTP`.
+priv fn level_text(l: ffmpeg.Loudness) -> str {
+    let level = if l.integrated is .Some(i) { "${py.fixed(i, 1)} LUFS" } else { "integrated loudness unavailable (EBU gate)" }
+    "$level, peak ${py.signed(l.peak, 1)} dBTP"
+}
+
+priv struct Findings { all: Vec<Finding> }
+priv fn Findings.fix(mut f: Findings, words: str) { f.all.push(Finding { fix: true, words }) }
+priv fn Findings.advise(mut f: Findings, words: str) { f.all.push(Finding { fix: false, words }) }
+
+priv fn check_tracks(mut out: Findings, t: Tracks) {
+    let first = index_of(t.pictures[0])
+    if t.pictures.len() > 1 {
+        let main: Option<u64> = .None
+        for p in t.pictures { if main is .None && has_mark(p, "default") { main = .Some(index_of(p)) } }
+        let extra = if main is .Some(n) { if n != first { " (default is #$n)" } else { "" } } else { "" }
+        out.advise("${t.pictures.len()} picture streams; checked and previewed only first picture stream #$first$extra.")
+    }
+    if t.sound is .Some(s) {
+        if t.sounds > 1 { out.advise("${t.sounds} audio streams; only stream #${index_of(s)} was checked (default or first). Use media ffmpeg probe to inspect the track list.") }
+    }
+}
+
+priv fn check_container(mut out: Findings, video: str, format: std.json.Value) needs { std.sys.Fs } fails { std.sys.IoError, Broken } {
+    let remux = "ffmpeg -n -i \"$video\" -map 0 -c copy -movflags +faststart <out>.mp4 (if all streams fit MP4)"
+    let name = field(format, "format_name")
+    let brand = field(js.json.get(format, "tags"), "major_brand").trim().clone()
+    let is_mp4 = name.split(",").any { n => n == "mp4" }
+    if !is_mp4 || brand == "qt" || brand.starts_with("3gp") || brand.starts_with("3g2") || brand.starts_with("mj2") {
+        out.fix("container ${if name.is_empty() { "unknown" } else { name }} $brand: project profile targets MP4. Use media ffmpeg export to inspect carry, or $remux")
+        return
+    }
+    let b = boxes(video)?
+    let index = b.order.find_index { kind => kind == "moov" }
+    let media = b.order.find_index { kind => kind == "mdat" }
+    if index is .Some(i) && media is .Some(m) {
+        if i > m { out.fix("the moov atom sits after the media (Fast Start places it first): $remux") }
+    } else {
+        out.fix("MP4 is missing required moov or mdat boxes")
+    }
+    if b.edits { out.advise("MP4 has an edit list. YouTube recommends avoiding them; verify A/V timing before retiming or remuxing.") }
+}
+
+/// What the header says of the picture's coding and colour.
+priv fn check_coding(mut out: Findings, pic: std.json.Value, draw: str) {
+    if field(pic, "codec_name") != "h264" || field(pic, "profile") != "High" { out.advise("${codec(pic)} ${field(pic, "profile")}: target H.264 High$draw") }
+    if field(pic, "pix_fmt") != "yuv420p" { out.advise("${js.json.str(pic, "pix_fmt") ?? "None"}: YouTube asks 8-bit 4:2:0 (yuv420p) for SDR") }
+    let tags: Vec<str> = []
+    for key in ["color_primaries", "color_transfer", "color_space"] {
+        let tag = js.json.str(pic, key) ?? "unknown"
+        if !tags.contains(tag) { tags.push(tag) }
+    }
+    tags.sort()
+    let range = js.json.str(pic, "color_range")
+    if tags != ["bt709"] || (range ?? "tv") != "tv" {
+        let shown = if range is .Some(r) { " $r" } else { "" }
+        out.advise("colour tagged ${std.text.join(tags, "/")}$shown: target BT.709 limited range for SDR. Confirm the source color space before converting or correcting tags.")
+    }
+}
+
+priv fn codec(pic: std.json.Value) -> str { let name = field(pic, "codec_name"); if name == "h264" { "H.264" } else { name } }
+
+priv fn check_cadence(mut out: Findings, c: Cadence) {
+    if c.formats.len() > 1 { out.advise("decoded picture format changes; use a constant-format range for the preview") }
+    if c.uneven is .Some((short, long)) {
+        if short <= 0.0 {
+            out.advise("duplicate or out-of-order picture timestamps; inspect the stream before delivery")
+        } else {
+            out.advise("variable frame rate: decoded frame spacing ${py.fixed(short * 1000.0, 2)}-${py.fixed(long * 1000.0, 2)} ms; the project targets constant cadence")
+        }
+    }
+    if c.gap > 1.01 { out.advise("keyframes ${py.fixed(c.gap, 1)} s apart at most: YouTube asks a closed GOP of half the frame rate (0.5 s); render final keys every 0.5 s") }
+}
+
+priv fn check_size(mut out: Findings, w: u64, h: u64, long: f64, draw: str) {
+    if w % 2 != 0 || h % 2 != 0 { out.fix("${w}x$h has an odd side: 4:2:0 needs both even") }
+    let least = std.num.min(w, h)
+    if h > w {
+        if w < 1080 || h * 9 != w * 16 {
+            out.fix("${w}x$h upright: target 9:16 at least 1080x1920 (default master 1440x2560)$draw")
+        } else if w < 1440 {
+            out.advise("${w}x$h: project default Shorts master is 1440x2560 (triggers YouTube VP9/AV1 on all channels); 1080p is fine for TikTok/Reels$draw")
+        }
+        if long > SHORTS_LONGEST { out.fix("${py.fixed(long, 0)} s upright: a Short is 3 min at most, longer plays as an ordinary video") }
+    } else if least < 1080 {
+        out.fix("${w}x$h (${least}p) is below the project's landscape minimum (1080p)$draw")
+    } else if least < 1440 {
+        out.advise("${least}p: this project's default landscape master is 1440p$draw")
+    }
+}
+
+/// `at` is where the sound begins and ends on the file's clock.
+priv fn check_sound(mut out: Findings, sound: std.json.Value, at: (f64, f64), b: pictures.Bounds, l: ffmpeg.Loudness, cure: str) {
+    let (from, to) = at
+    if field(sound, "codec_name") != "aac" { out.advise("${field(sound, "codec_name")} sound: target AAC-LC$cure") }
+    if js.json.whole(sound, "channels") == Option.Some(1) { out.fix("mono sound: target stereo or 5.1$cure") }
+    let hz = number_in(sound, "sample_rate")
+    if hz != 48000.0 && hz != 96000.0 { out.advise("${py.general(hz / 1000.0)} kHz: target 48 or 96 kHz$cure") }
+    if std.num.max((from - b.first).abs(), (to - b.stop).abs()) > 0.1 {
+        out.fix("audio covers ${py.general(from)}-${py.general(to)} s and picture covers ${py.general(b.first)}-${py.general(b.stop)} s on the file clock$cure")
+    }
+    let goal = py.general(YOUTUBE)
+    if l.peak == -std.f64.INFINITY {
+        out.fix("selected audio stream is silent$cure")
+    } else if l.integrated is .Some(i) {
+        if i < YOUTUBE - 1.0 {
+            out.fix("${py.fixed(i, 1)} LUFS: ${py.fixed(YOUTUBE - i, 1)} LU quieter than the project target ($goal LUFS)$cure")
+        } else if i > YOUTUBE + 1.0 {
+            out.advise("${py.fixed(i, 1)} LUFS: above the project target ($goal LUFS)$cure")
+        }
+    } else if to - from >= 0.4 - 1e-6 {
+        out.fix("no 400 ms audio block clears the EBU gate; selected track misses the $goal LUFS target$cure")
+    } else {
+        out.advise("integrated loudness needs a 400 ms audio window; inspect the true peak for this short track")
+    }
+    if l.peak > -1.0 { out.fix("true peak ${py.signed(l.peak, 1)} dBTP: exceeds the project's -1 dBTP ceiling$cure") }
+}
+
+priv fn sound_text(sound: std.json.Value, l: ffmpeg.Loudness) -> str {
+    let channels = js.json.whole(sound, "channels")
+    let shown = if channels == Option.Some(2) { "stereo" } else if channels is .Some(n) { "$n ch" } else { "None ch" }
+    let khz = py.general(number_in(sound, "sample_rate") / 1000.0)
+    ", ${std.text.upper(field(sound, "codec_name"))} $khz kHz $shown ${py.fixed(number_in(sound, "bit_rate") / 1000.0, 0)} kbps, ${level_text(l)}"
+}
+
+/// Decodes the picture and the sound and says what is wrong for an upload.
+priv fn check(video: str, t: Tracks, source: Source) -> Verdict needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { Unreadable } {
+    if t.pictures.is_empty() {
+        return Verdict { summary: "$video: no picture", found: [Finding { fix: true, words: "no video stream; supply a file with a picture track" }], bounds: .None, formats: [] }
+    }
+    try { checked(video, t, source)? } catch {
+        t: pictures.Trouble => fail Unreadable { why: t.why.clone() },
+        Broken { why } => fail Unreadable { why: why.clone() },
+        ffmpeg.NoLevel { why } => fail Unreadable { why: why.clone() },
+        std.sys.IoError { kind, path } => fail Unreadable { why: "$path: ${kind.message()}" },
+    }
+}
+
+priv fn checked(video: str, t: Tracks, source: Source) -> Verdict
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { pictures.Trouble, Broken, ffmpeg.NoLevel, std.sys.IoError }
+{
+    let pic = t.pictures[0]
+    let draw = if source is .Other { "" } else { "; bun run render final writes that profile" }
+    let mix = match source { .Draft => "bun run mix renders/draft_video.mp4", .Final => "bun run mix renders/final_video.mp4", .Other | .Piece => "" }
+    let out = Findings { all: [] }
+    check_tracks(mut out, t)
+    check_container(mut out, video, t.format)?
+    check_coding(mut out, pic, draw)
+    let b = pictures.bounds(video)?
+    let c = cadence(video, b, field(pic, "time_base"))?
+    check_cadence(mut out, c)
+    let long = b.stop - b.first
+    check_size(mut out, b.width, b.height, long, draw)
+    let heard = ", no sound"
+    if t.sound is .Some(sound) {
+        let at = pictures.sound_bounds(video, b.origin, sound, field(t.format, "format_name"))?
+        let l = ffmpeg.track_loudness(video, index_of(sound))?
+        check_sound(mut out, sound, at, b, l, if mix.is_empty() { "" } else { "; $mix" })
+        heard = sound_text(sound, l)
+    } else {
+        out.fix(if mix.is_empty() { "no sound: supply or add the intended audio track" } else { "no sound: $mix puts the soundtrack on the picture" })
+    }
+    let own = number_in(pic, "bit_rate")
+    let mbps = (if own > 0.0 { own } else { number_in(t.format, "bit_rate") }) / 1e6
+    let summary = "$video: ${b.width}x${b.height} ${py.general(rate(field(pic, "avg_frame_rate")))} fps ${codec(pic)} ${field(pic, "profile")} ${py.fixed(mbps, 1)} Mbps$heard, ${py.fixed(long, 1)} s"
+    Verdict { summary, found: out.all, bounds: .Some(b), formats: c.formats }
+}

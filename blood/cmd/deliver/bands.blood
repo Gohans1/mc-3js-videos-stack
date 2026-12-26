@@ -1,0 +1,96 @@
+/// Where a re-encode adds steps to smooth light, measured with Netflix CAMBI.
+namespace deliver
+
+/// A preview with this score bands where one can see it.
+const BANDS: f64 = 5.0
+/// How much worse than the source it must be.
+const ADDED: f64 = 3.0
+/// CAMBI needs one side of at least this many pixels.
+const SMALLEST: u64 = 216
+/// How many stretches get a picture.
+const PICTURES: u64 = 6
+
+/// One sampled picture of the preview's grid.
+@derive(Copy)
+priv struct Sample { n: u64, before: f64, after: f64 }
+
+priv fn Sample.gain(s: Sample) -> f64 { s.after - s.before }
+
+/// Whole seconds in a row that band, and the worst picture in them.
+@derive(Copy)
+priv struct Band { first: u64, last: u64, peak: Sample }
+
+/// A path inside a filter graph: escaped for the option, then quoted for the graph.
+priv fn in_graph(path: str) -> str {
+    let option = js.path.posix(path).replace("'", "\\'").replace(":", "\\:")
+    "'${option.replace("'", "'\\''")}'"
+}
+
+/// The score of every fifth picture, by its number.
+priv fn cambi(video: str, settings: Vec<str>, filter: str, seconds: u64, log: str) -> Map<u64, f64> needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { Failure } {
+    let words = ["-nostdin", "-xerror", "-v", "error", "-y"]
+    words.append_cloned(settings)
+    let graph = "[0:V:0]$filter,format=yuv420p,split[a][b];[a][b]libvmaf=feature=name=cambi:n_subsample=5:log_fmt=json:log_path=${in_graph(log)}"
+    words.append_move(["-i", video.clone(), "-lavfi", graph, "-f", "null", "-"])
+    tool(words, seconds)?
+    let text = files.read(log) catch { _ => fail Failure { why: "libvmaf wrote no log" } }
+    let doc = std.json.Value.parse(text) ?? fail Failure { why: "libvmaf wrote no JSON" }
+    let out: Map<u64, f64> = Map.new()
+    if js.json.get(doc, "frames") is .List { items } {
+        for i in 0..items.len() {
+            let one = items.get(i)
+            if js.json.number(js.json.get(one, "metrics"), "cambi") is .Some(score) { out.insert(js.json.whole(one, "frameNum") ?? 0, score) }
+        }
+    }
+    out
+}
+
+/// The pictures measured on both sides that lie in the stretch, in order.
+priv fn compared(before: Map<u64, f64>, after: Map<u64, f64>, g: Grid, s: Stretch) -> Vec<Sample> {
+    let out: Vec<Sample> = []
+    for n in 0..g.samples {
+        if s.first + n.to_f64() / g.rate >= s.stop { break }
+        if before.lookup(n) is .Some(b) { if after.lookup(n) is .Some(a) { out.push(Sample { n, before: b, after: a }) } }
+    }
+    out
+}
+
+priv fn bands_in(all: Vec<Sample>, first: f64, rate: f64) -> Vec<Band> {
+    let out: Vec<Band> = []
+    for s in all {
+        if s.gain() < ADDED || s.after < BANDS { continue }
+        let second = (first + s.n.to_f64() / rate).to_u64()
+        let last = out.len()
+        if last > 0 && second <= out[last - 1].last + 1 {
+            out[last - 1].last = second
+            if s.gain() > out[last - 1].peak.gain() { out[last - 1].peak = s }
+        } else {
+            out.push(Band { first: second, last: second, peak: s })
+        }
+    }
+    out
+}
+
+/// Source and preview side by side at one second; the row below shows each less its blur, 16 times as strong, so a band
+/// is a contour line.
+priv fn band_picture(s: Stretch, g: Grid, preview: str, preview_times: Vec<f64>, at: f64, tmp: str, to: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { Failure, pictures.Trouble } {
+    let height = std.num.max(2, py.whole((960 * g.size.height).to_f64() / g.size.width.to_f64() / 2.0) * 2)
+    let scale = "scale=960:$height:reset_sar=1,format=gray"
+    let graph = "[0:v:0]$scale,split[a][a2];[1:v:0]$scale,split[b][b2];[a2]split[x][y];[y]gblur=sigma=8[yb];[x][yb]blend=all_expr='128+(A-B)*16'[ae];[b2]split[p][q];[q]gblur=sigma=8[qb];[p][qb]blend=all_expr='128+(A-B)*16'[be];[a][b]hstack[top];[ae][be]hstack[bottom];[top][bottom]vstack"
+    let (left, right) = ("$tmp/source.png", "$tmp/preview.png")
+    let _ = pictures.extract(s.video, left, g.source_times[pictures.index_at(g.source_times, at)?], pictures.How { origin: s.origin })?
+    let _ = pictures.extract(preview, right, preview_times[pictures.index_at(preview_times, at - s.first)?], pictures.How {})?
+    tool(["-nostdin", "-v", "error", "-y", "-i", left, "-i", right, "-lavfi", graph, "-frames:v", "1", to.clone()], 120)?
+}
+
+test "seconds in a row are one band with its worst picture" {
+    let all = [
+        Sample { n: 0, before: 0.0, after: 9.0 }, Sample { n: 5, before: 0.0, after: 4.9 }, Sample { n: 10, before: 1.0, after: 12.0 }
+        Sample { n: 20, before: 8.0, after: 10.0 }, Sample { n: 40, before: 0.0, after: 6.0 }
+    ]
+    let found = bands_in(all, 3.0, 10.0)
+    assert found.len() == 2
+    assert found[0].first == 3 && found[0].last == 4 && found[0].peak.n == 10
+    assert found[1].first == 7 && found[1].last == 7
+    assert in_graph("C:\\a b\\it's.json") == "'C\\:/a b/it\\'\\''s.json'"
+}

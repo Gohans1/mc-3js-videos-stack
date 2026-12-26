@@ -104,23 +104,6 @@ priv fn python() -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
     "python"
 }
 
-/// A folder of its own for this run.
-priv fn new_run(out: str) -> str needs { std.sys.Fs, std.sys.Random } fails { std.sys.IoError } {
-    let home = js.path.absolute(out)?
-    std.sys.Fs.make_dir_all(home)?
-    for _ in 0..20 {
-        let id = ""
-        let some: Vec<u8> = std.sys.Random.bytes(8) ?? []
-        for b in some {
-            let at = (b % 36).to_u64()
-            id.push("abcdefghijklmnopqrstuvwxyz0123456789"[at..at + 1])
-        }
-        let dir = js.path.resolve(home, "run-$id")
-        if (try std.sys.Fs.create_dir(dir)) is .Ok(_) { return dir }
-    }
-    fail std.sys.io(.Exists, home)
-}
-
 priv fn from_trouble(t: pictures.Trouble) -> Stopped { Stopped { why: t.why.clone(), late: t.late } }
 
 priv fn from_tool(f: ffmpeg.Failed) -> Stopped {
@@ -215,7 +198,7 @@ priv fn answer(argv: Vec<str>) -> u8
         if ask.to is .Some(end) { if end <= b.first { fail args.wrong("--to must be after the first picture") } }
         if ask.from >= b.stop { fail args.wrong("--from must be before the picture ends") }
     }
-    let run = new_run(ask.out)?
+    let run = files.fresh_folder(js.path.absolute(ask.out)?, "run-")?
     std.sys.write_text(js.path.resolve(run, "scenedetect.cfg"), "[global]\n")?
     let report = js.path.resolve(run, "result.json")
     let r = begin(ask, run, picture_from)?

@@ -89,9 +89,9 @@ pub fn extract(video: str, to: str, seek: f64, how: How) -> f64 needs { std.sys.
 
 /// The size of an image.
 pub fn image_size(image: str) -> Size needs { std.sys.Clock, std.sys.Process } fails { Trouble } {
-    let rows = rows_of(["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", image.clone()], 30)?
-    if rows.is_empty() || rows[0].len() < 2 { fail Trouble { why: "ffprobe states no size for $image" } }
-    Size { width: std.num.parse_u64(rows[0][0]) ?? 0, height: std.num.parse_u64(rows[0][1]) ?? 0 }
+    let found = rows(["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", image.clone()], 30)?
+    if found.is_empty() || found[0].len() < 2 { fail Trouble { why: "ffprobe states no size for $image" } }
+    Size { width: std.num.parse_u64(found[0][0]) ?? 0, height: std.num.parse_u64(found[0][1]) ?? 0 }
 }
 
 test "each picture of a clip is found, whatever its keyframes" {

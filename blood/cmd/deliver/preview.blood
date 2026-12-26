@@ -1,0 +1,147 @@
+/// A re-encode on this computer at a fixed low bitrate, near to what YouTube does to an upload.
+namespace deliver
+
+/// The most a preview may be apart from its own frame grid, in seconds.
+const OFF_GRID: f64 = 0.001
+
+/// The width and bitrate of a preview.
+@derive(Copy)
+priv struct Target { width: u64, bitrate: str }
+
+const WIDE: Target = Target { width: 2560, bitrate: "4M" }
+const UPRIGHT: Target = Target { width: 1440, bitrate: "3M" }
+const UPRIGHT_1080: Target = Target { width: 1080, bitrate: "1.5M" }
+
+/// What is compared: a stretch of one video.
+priv struct Stretch {
+    video: str
+    first: f64
+    stop: f64
+    /// The file's zero on its own clock.
+    origin: f64
+    pic: std.json.Value
+    sound: Option<std.json.Value>
+    formats: Vec<Part>
+    /// The file cannot be cut by its packets: decode from the start.
+    sequential: bool
+}
+
+/// How both sides are cut into the same pictures.
+priv struct Grid {
+    source: str
+    /// What goes before `-i source`.
+    settings: Vec<str>
+    /// Cuts the source to the stretch, on even seconds, at the preview's size.
+    filter: str
+    scale: str
+    size: pictures.Size
+    rate: f64
+    samples: u64
+    /// Seconds a run of FFmpeg may take.
+    deadline: u64
+    source_times: Vec<f64>
+}
+
+priv struct Failure { why: str }
+
+priv fn even(x: f64) -> u64 { std.num.max(2, py.whole(x / 2.0) * 2).to_u64() }
+
+priv fn tool(args: Vec<str>, seconds: u64) needs { std.sys.Clock, std.sys.Process } fails { Failure } {
+    let _ = ffmpeg.run("ffmpeg", args, seconds) catch { f: ffmpeg.Failed => fail Failure { why: "${f.said}${f.text()}" } }
+}
+
+priv fn target(shown: pictures.Size) -> Target { if shown.width >= shown.height { WIDE } else if shown.width >= 1440 { UPRIGHT } else { UPRIGHT_1080 } }
+
+/// The size on screen of a stored format, with square pixels.
+priv fn shown_size(shape: Shape, pic: std.json.Value) -> pictures.Size {
+    let aspect = 1.0
+    if pictures.ratio(shape.aspect) is .Some(r) { if r.num != 0 { aspect = r.times(1) } }
+    let square = even(shape.width.to_f64() * aspect)
+    if pictures.turned(pic) { pictures.Size { width: shape.height, height: square } } else { pictures.Size { width: square, height: shape.height } }
+}
+
+priv fn grid(s: Stretch, size: pictures.Size, tmp: str) -> Grid needs { std.sys.Clock, std.sys.Process } fails { Failure, pictures.Trouble } {
+    let length = s.stop - s.first
+    let times = pictures.shown(s.video, s.origin)?.times
+    let base = times[pictures.index_at(times, s.first)?]
+    let seek = std.num.max(0.0, base - 0.000002)
+    let nominal = rate(field(s.pic, "r_frame_rate"))
+    let per_second = std.num.min(60.0, std.num.max(24.0, if nominal == 0.0 { 30.0 } else { nominal }))
+    let samples = std.num.max(1.0, (length * per_second - 1e-9).ceil()).to_u64()
+    let scale = "scale=${size.width}:${size.height}:flags=lanczos:reset_sar=1:out_color_matrix=bt709:out_range=tv,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv"
+    let source = s.video.clone()
+    let settings: Vec<str> = ["-ss", py.number(seek), "-t", py.number(s.stop - seek)]
+    let window = ""
+    if s.sequential {
+        settings = ["-copyts"]
+        window = "trim=start=${py.fixed(s.origin + base - 0.000005, 9)}:end=${py.fixed(s.origin + s.stop, 9)},"
+    }
+    let deadline = (600.0 + length * 20.0 + (if s.sequential { s.first * 2.0 } else { 0.0 })).to_u64()
+    if s.formats.len() > 1 {
+        // Isolates the chosen format before filters that buffer frames.
+        source = "$tmp/picture.nut"
+        tool(["-nostdin", "-xerror", "-v", "error", "-y", "-copyts", "-i", s.video.clone(), "-map", "0:${index_of(s.pic)}", "-vf", "${window}setpts=PTS-STARTPTS,$scale", "-c:v", "ffv1", "-enc_time_base", "filter", "-fps_mode", "passthrough", source.clone()], deadline)?
+        window = ""
+    }
+    let offset = py.fixed(std.num.max(0.0, s.first - base), 9)
+    let filter = "${window}settb=AVTB,setpts=PTS-STARTPTS-($offset/TB),fps=${py.fixed(per_second, 9)}:start_time=0:round=up,tpad=stop_mode=clone:stop_duration=${py.fixed(length, 9)},trim=end_frame=$samples,setpts=PTS-STARTPTS,$scale"
+    Grid { source, settings, filter, scale, size, rate: per_second, samples, deadline, source_times: times }
+}
+
+/// The words that bring the sound of the stretch, and where it goes.
+priv fn sound_words(s: Stretch) -> (Vec<str>, Vec<str>) {
+    let .Some(sound) = s.sound else { return ([], []) }
+    let staged = s.formats.len() > 1
+    let length = s.stop - s.first
+    let input: Vec<str> = if staged { ["-i", s.video.clone()] } else if s.sequential { [] } else { ["-ss", py.number(s.first), "-t", py.number(length), "-i", s.video.clone()] }
+    let filter = "aresample=async=1:first_pts=0,apad,atrim=duration=${py.number(length)}"
+    if s.sequential {
+        let from = py.fixed(s.origin + s.first, 9)
+        filter = "atrim=start=$from:end=${py.fixed(s.origin + s.stop, 9)},asetpts=PTS-($from/TB),$filter"
+    }
+    let map = ["-map", "${if input.is_empty() { 0 } else { 1 }}:${index_of(sound)}", "-af", filter]
+    (input, map)
+}
+
+/// Writes the preview and answers when each of its pictures is shown.
+priv fn encode(s: Stretch, g: Grid, bitrate: str, to: str) -> Vec<f64> needs { std.sys.Clock, std.sys.Process } fails { Failure, pictures.Trouble } {
+    let (sound, sound_map) = sound_words(s)
+    let words = ["-nostdin", "-xerror", "-v", "error", "-y"]
+    words.append_cloned(g.settings)
+    words.append_move(["-i", g.source.clone()])
+    words.append_move(sound)
+    words.append_move(["-map", "0:${if s.formats.len() > 1 { 0 } else { index_of(s.pic) }}"])
+    words.append_move(sound_map)
+    words.append_move(["-vf", g.filter.clone(), "-c:v", "libsvtav1", "-preset", "10", "-b:v", bitrate.clone(), "-c:a", "aac", "-aac_pns", "disable", "-b:a", "128k", to.clone()])
+    tool(words, g.deadline)?
+    let times = pictures.shown(to, 0.0)?.times
+    let off = times.len() != g.samples
+    for i in 0..times.len() { if (times[i] - i.to_f64() / g.rate).abs() > OFF_GRID { off = true } }
+    if off { fail Failure { why: "preview did not match the ${g.samples}-frame sample grid; output kept for investigation" } }
+    times
+}
+
+test "a stretch is cut the way its file allows" {
+    let sound = std.json.Value.parse("{\"index\":1}")?
+    let s = Stretch { video: "a.ts", first: 2.0, stop: 3.5, origin: 1.0, pic: std.json.Value.parse("{\"index\":0}")?, sound: .Some(sound), formats: [], sequential: false }
+    let (input, map) = sound_words(s)
+    assert input == ["-ss", "2.0", "-t", "1.5", "-i", "a.ts"]
+    assert map == ["-map", "1:1", "-af", "aresample=async=1:first_pts=0,apad,atrim=duration=1.5"]
+    s.sequential = true
+    let (none, from_start) = sound_words(s)
+    assert none.is_empty() && from_start[1] == "0:1"
+    assert from_start[3] == "atrim=start=3.000000000:end=4.500000000,asetpts=PTS-(3.000000000/TB),aresample=async=1:first_pts=0,apad,atrim=duration=1.5"
+    s.sound = .None
+    assert sound_words(s) == ([], [])
+}
+
+test "a preview has the size and bitrate of its shape" {
+    let flat = std.json.Value.parse("{}")?
+    let turned = std.json.Value.parse("{\"side_data_list\":[{\"rotation\":-90}]}")?
+    let shape = { width: u64, height: u64, aspect: str => Shape { width, height, aspect: aspect.clone(), rest: "" } }
+    let wide = shown_size(shape(1440, 1080, "4:3"), flat)
+    assert wide.width == 1920 && wide.height == 1080 && target(wide).bitrate == "4M"
+    let up = shown_size(shape(1920, 1080, "1:1"), turned)
+    assert up.width == 1080 && up.height == 1920 && target(up).bitrate == "1.5M"
+    assert target(shown_size(shape(1440, 2560, ""), flat)).bitrate == "3M"
+}

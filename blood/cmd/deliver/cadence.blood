@@ -1,0 +1,88 @@
+/// How the decoded pictures follow one another, and where their format changes.
+namespace deliver
+
+/// What a decoded picture is made of.
+priv struct Shape { width: u64, height: u64, aspect: str, rest: str }
+
+/// A format and the second it begins.
+priv struct Part { from: f64, shape: Shape }
+
+priv struct Cadence {
+    /// The longest time without a keyframe.
+    gap: f64
+    /// The shortest and longest time between pictures, when they are not even.
+    uneven: Option<(f64, f64)>
+    /// Never empty.
+    formats: Vec<Part>
+}
+
+priv fn known(row: Vec<str>, i: u64) -> str { let text = row.get_cloned(i) ?? ""; if text == "N/A" { "" } else { text } }
+
+priv fn Shape.text(s: Shape) -> str { "${s.width}x${s.height} ${s.aspect} ${s.rest}" }
+
+/// Whether spacings of `short` and `long` ticks are one rate rounded to whole ticks.
+priv fn is_rounding(short: i64, long: i64, rate: Option<pictures.Ratio>, tick: pictures.Ratio) -> bool {
+    let .Some(r) = rate else { return false }
+    let (num, den) = (r.den * tick.den, r.num * tick.num)
+    if long - short != 1 || num <= 0 || den <= 0 { return false }
+    num / den == short && (num + den - 1) / den == long
+}
+
+priv fn cadence(video: str, b: pictures.Bounds, time_base: str) -> Cadence needs { std.sys.Clock, std.sys.Process } fails { pictures.Trouble } {
+    let entries = "frame=key_frame,best_effort_timestamp,width,height,pix_fmt,sample_aspect_ratio,color_range,color_space,color_primaries,color_transfer,chroma_location"
+    let rows = pictures.rows(["-v", "error", "-select_streams", "V:0", "-show_entries", entries, "-of", "csv=p=0", video.clone()], 600)?
+    let tick = pictures.ratio(time_base) ?? fail pictures.Trouble { why: "ffprobe states no time base for the picture" }
+    measured(rows, tick, pictures.ratio(b.rate), b.stop - b.first, b.origin)?
+}
+
+priv fn measured(rows: Vec<Vec<str>>, tick: pictures.Ratio, rate: Option<pictures.Ratio>, duration: f64, origin: f64) -> Cadence fails { pictures.Trouble } {
+    let stamps: Vec<i64> = []
+    let keys: Vec<f64> = []
+    let formats: Vec<Part> = []
+    for row in rows {
+        if row.len() < 6 { continue }
+        let at = std.num.parse_i64(known(row, 1)) ?? continue
+        stamps.push(at)
+        if known(row, 0) == "1" { keys.push(tick.times(at)) }
+        let shape = Shape {
+            width: std.num.parse_u64(known(row, 2)) ?? 0, height: std.num.parse_u64(known(row, 3)) ?? 0, aspect: known(row, 5)
+            rest: std.text.join([known(row, i) for i in [4, 6, 7, 8, 9, 10]], " ")
+        }
+        if formats.is_empty() || formats[formats.len() - 1].shape.text() != shape.text() { formats.push(Part { from: py.round(tick.times(at) - origin, 9), shape }) }
+    }
+    if stamps.is_empty() { fail pictures.Trouble { why: "ffprobe found no decoded picture timestamps" } }
+    let (gap, before): (f64, f64) = (0.0, tick.times(stamps[0]))
+    keys.push(before + duration)
+    for k in keys { gap = std.num.max(gap, k - before); before = k }
+    if stamps.len() < 2 { return Cadence { gap, uneven: .None, formats } }
+    let (short, long) = (stamps[1] - stamps[0], stamps[1] - stamps[0])
+    for i in 2..stamps.len() {
+        let step = stamps[i] - stamps[i - 1]
+        short = std.num.min(short, step)
+        long = std.num.max(long, step)
+    }
+    let even = short == long || is_rounding(short, long, rate, tick)
+    Cadence { gap, uneven: if even { .None } else { .Some((tick.times(short), tick.times(long))) }, formats }
+}
+
+/// The format on screen at `second`.
+priv fn format_at(formats: Vec<Part>, second: f64) -> Shape {
+    let out = formats[0].shape.clone()
+    for part in formats { if part.from <= py.round(second, 9) { out = part.shape.clone() } }
+    out
+}
+
+test "a rate that whole ticks cannot hold is even, a jump is not" {
+    let row = { key: str, at: i64, size: str => "$key,$at,$size,yuv420p,1:1,tv,bt709,bt709,bt709,left".split(",") }
+    let milli = pictures.Ratio { num: 1, den: 1000 }
+    let thirty = pictures.ratio("30/1")
+    let film = [row("1", 0, "64,36"), row("0", 33, "64,36"), row("0", 67, "64,36"), row("1", 100, "64,36")]
+    let c = measured(film, milli, thirty, 0.133, 0.0)?
+    assert c.uneven.is_none() && c.formats.len() == 1 && (c.gap - 0.1).abs() < 1e-9
+    assert measured(film, milli, pictures.ratio("25/1"), 0.133, 0.0)?.uneven == Option.Some((0.033, 0.034))
+    film.push(row("0", 200, "72,36"))
+    let jump = measured(film, milli, thirty, 0.233, 0.0)?
+    assert jump.uneven == Option.Some((0.033, 0.1)) && jump.formats.len() == 2 && jump.formats[1].from == 0.2
+    assert format_at(jump.formats, 0.19).width == 64 && format_at(jump.formats, 0.2).width == 72
+    assert (try measured([], milli, thirty, 1.0, 0.0)) is .Err(_)
+}

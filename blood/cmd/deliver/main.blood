@@ -1,0 +1,206 @@
+/// `mc deliver [<video>]`. Checks the encoded file; `--youtube` also shows what a re-encode does to it.
+namespace deliver
+
+const HELP: str = """
+    Technical upload checks for an encoded file. Uses this project's delivery profile and YouTube's recommendations.
+    Decodes the selected picture and audio streams and checks MP4 structure, timing and loudness. A current final from the
+    film mixer also runs the pre-master audio review (advisory, up to five minutes). Use sheet/earshot for creative intent.
+      bun run deliver                  renders/final.mp4, the file to upload (bun run mix renders/final_video.mp4 makes it)
+      bun run deliver <video>          any other video
+      bun run deliver --youtube        approximate LOCAL compression preview: renders/youtube_*/preview.mp4 (AV1 at
+                                       4 Mbps, 1440 lines; Shorts 1440x2560 at 3 Mbps, 1080x1920 at 1.5 Mbps). No upload or actual YouTube rendition.
+                                       Measures where this fixed-bitrate local re-encode adds bands to smooth light
+                                       (Netflix CAMBI, 0 none, 5 a little, 24 unwatchable), each with a picture of it. About 3x the
+                                       video's length on this PC: a 10 min film takes half an hour, so name seconds
+      bun run deliver --youtube 9-15   the same for file seconds 9-15. Choose one range per picture format.
+    The project targets MP4 Fast Start, H.264 High 8-bit 4:2:0 BT.709 SDR, frames at a constant rate and keys
+    at most 1 s apart. Landscape and portrait minimum 1080p (default master 1440p: 2560x1440 / 1440x2560; 2160p supported). Audio target AAC stereo
+    48 kHz, matching track duration, -14 LUFS integrated and at most -1 dBTP. Track duration alone cannot establish sync.
+    Checks use the default audio track, or the first if none is marked default.
+    Exit 0 passes the configured checks, 1 has a FIX finding or check/preview failure, 2 is invalid input. Why these numbers: bun run skills get core --ref render.
+    """
+const REVIEW_NS: u64 = 300_000_000_000
+
+/// `span` is the stretch named after `--youtube`.
+priv struct Ask { video: Option<str>, preview: bool, span: Option<(f64, f64)> }
+
+priv fn looks_like_range(text: str) -> bool {
+    let dash = text.find("-") ?? return false
+    dash > 0 && std.text.is_ascii_digit(text.byte(0)) && [text.byte(i) for i in 0..dash].all { b => std.text.is_ascii_digit(b) || b == ':' || b == '.' }
+}
+
+priv fn heard(text: str) -> f64 fails { args.Halt } { args.second("--youtube", text, "heard", 0.0, 1e9)? }
+
+/// Takes `9-15` after `--youtube` out of `argv`, for the word there may also be the video.
+priv fn take_span(argv: Vec<str>) -> (Vec<str>, Option<(f64, f64)>) needs { std.sys.Fs } fails { args.Halt } {
+    let rest: Vec<str> = []
+    let span: Option<(f64, f64)> = .None
+    let i: u64 = 0
+    while i < argv.len() {
+        let word = argv[i].clone()
+        i += 1
+        rest.push(word.clone())
+        if word != "--youtube" { continue }
+        let next = argv.get_cloned(i) ?? ""
+        if next.starts_with("-") { continue }
+        let ends = next.split("-")
+        if looks_like_range(next) && !(std.sys.Fs.exists(next) ?? false) {
+            if ends.len() != 2 { fail args.wrong("--youtube takes heard seconds as <from>-<to> (65, 1:05 or 01:05.250 each), like --youtube 9-15; got $next") }
+            let (from, to) = (heard(ends[0])?, heard(ends[1])?)
+            if from >= to { fail args.wrong("--youtube $next: the first second must come before the second one, like --youtube 9-15") }
+            span = .Some((from, to))
+            i += 1
+        }
+    }
+    (rest, span)
+}
+
+priv fn read_ask(argv: Vec<str>) -> Ask needs { std.sys.Fs, std.sys.Process } fails { args.Halt } {
+    let (rest, span) = take_span(argv)?
+    let given = args.read(args.Rules { help: HELP, options: ["--youtube"], words: .Some(1) }, rest)?
+    Ask { video: given.words.get_cloned(0), preview: given.has("--youtube"), span }
+}
+
+priv fn exists(path: str, kind: std.sys.FileKind) -> bool needs { std.sys.Fs } { let stat = try std.sys.Fs.stat(path); if stat is .Ok(s) { s.kind == kind } else { false } }
+
+/// The video, or a halt that says which ones there are.
+priv fn video_of(ask: Ask) -> str needs { std.sys.Fs } fails { args.Halt } {
+    let video = ask.video ?? "renders/final.mp4"
+    let halt = { why: str => args.Halt { code: 2, err: "$why\n" } }
+    if exists(video, .Dir) { fail halt("$video is a folder: give it the video, as ${js.path.posix(js.path.join(video, "final.mp4"))}") }
+    if exists(video, .File) { return video }
+    let here: Vec<str> = []
+    let entries = try std.sys.Fs.list("renders")
+    if entries is .Ok(all) { for e in all { if e.name.ends_with(".mp4") { here.push("renders/${e.name}") } } }
+    here.sort()
+    let picture = "renders/final_video.mp4"
+    let hint = if ask.video.is_some() && !here.is_empty() { "; videos here: ${std.text.join(here, ", ")}" } else if exists(picture, .File) { "; $picture is there: bun run mix $picture makes renders/final.mp4" } else {
+        ": bun run render final, then bun run mix renders/final_video.mp4 makes renders/final.mp4"
+    }
+    fail halt("$video does not exist$hint")
+}
+
+priv fn probe(video: str) -> std.json.Value needs { std.sys.Clock, std.sys.Process } fails { args.Halt } {
+    let done = ffmpeg.run("ffprobe", ["-v", "error", "-show_streams", "-show_format", "-of", "json", video.clone()], 120) catch { f: ffmpeg.Failed =>
+        if f.how is .NotStarted(_) { fail args.Halt { code: 1, err: "no ffprobe on PATH: INSTALL.md says how to set up ffmpeg\n" } }
+        fail args.Halt { code: 2, err: "$video is no video ffprobe can read: ${f.last_line(f.text())}\n" }
+    }
+    std.json.Value.parse(std.text.lossy(done.out)) ?? fail args.Halt { code: 2, err: "$video is no video ffprobe can read: it wrote no JSON\n" }
+}
+
+/// The review of the film's sound before mastering. It advises: whatever happens here, the upload check stands.
+priv fn review_mix() needs { proc.Kernel, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("Film audio review before mastering (advisory, up to five minutes):\n")?
+    let project = std.sys.Fs.resolve(".")?
+    let ended = try {
+        let cmd = proc.inherit("python", ["-u", js.path.resolve(repo.root()?, "scripts/sound/listen.py"), "--final"])
+        cmd.env = .Some(proc.env_with(std.sys.EnvPatch.new().set("LIVE_PROJECT", project)?.set("PYTHONIOENCODING", "utf-8")?)?)
+        cmd.timeout_ns = REVIEW_NS
+        let done = std.sys.Process.run_status(cmd)?
+        if done.timed_out { "ADVICE film audio review timed out after five minutes; run bun run listen --final separately" } else if done.status is .Code { code: 0 } { "Film audio findings: renders/listen.json. Inspect flagged times in the encoded final." } else {
+            "ADVICE film audio review did not finish; run bun run listen --final for details"
+        }
+    } catch {
+        std.sys.IoError { kind, .. } => "ADVICE could not start film audio review: ${kind.message()}",
+        m: repo.Missing => "ADVICE could not start film audio review: ${m.text()}",
+        std.Malformed { .. } => "ADVICE could not start film audio review: the environment is not UTF-8",
+    }
+    std.sys.Stdio.write_out("$ended\n")?
+}
+
+/// The stretch to preview, checked against the picture; the whole picture when none was named.
+priv fn in_picture(span: (f64, f64), b: pictures.Bounds) -> (f64, f64) fails { args.Halt } {
+    let (from, to) = span
+    if !(b.first <= from && from < b.stop && to <= b.stop + 0.05) {
+        fail args.Halt { code: 2, err: "--youtube ${py.general(from)}-${py.general(to)} is outside the picture range ${py.general(b.first)}-${py.fixed(b.stop, 2)} file seconds\n" }
+    }
+    (from, std.num.min(to, b.stop))
+}
+
+priv fn print_findings(v: Verdict, r: studio.Render, is_whole: bool) -> u64
+    needs { proc.Kernel, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError }
+{
+    let out = ["${v.summary}"]
+    let count: u64 = 0
+    let advised = false
+    let tell = { f: Finding =>
+        if f.fix { count += 1 } else { advised = true }
+        out.push("${if f.fix { "FIX" } else { "ADVICE" }} ${f.words}")
+    }
+    if r.trouble is .Some(why) { tell(Finding { fix: false, words: why }) }
+    if r.why_stale() is .Some(why) { tell(Finding { fix: true, words: why }) }
+    for f in v.found { tell(f) }
+    out.push(if count > 0 { "$count to fix before upload" } else { "passes configured technical upload checks${if advised { " (review the ADVICE lines)" } else { "" }}" })
+    std.sys.Stdio.write_out("${std.text.join(out, "\n")}\n")?
+    let is_mixed_final = js.json.get(r.render, "final") is .Bool(true) && js.json.get(r.render, "mixed") is .Bool(true) && r.start() == 0.0
+    if count == 0 && is_whole && is_mixed_final {
+        if r.has_mix_evidence { review_mix()? } else { std.sys.Stdio.write_out("ADVICE no matching mixer evidence for this final; inspect its encoded soundtrack directly\n")? }
+    }
+    count
+}
+
+/// Runs the command; answers its exit code.
+priv fn answer(argv: Vec<str>) -> u8
+    needs { proc.Kernel, std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, std.sys.IoError }
+{
+    let ask = read_ask(argv)?
+    let video = video_of(ask)?
+    let t = tracks(probe(video)?)
+    if ask.span is .Some(span) && !t.pictures.is_empty() {
+        let b = pictures.bounds(video) catch { e: pictures.Trouble => fail args.Halt { code: 1, err: "could not determine picture duration of $video: ${e.why}\n" } }
+        let _ = in_picture(span, b)?
+    }
+    let project = std.sys.Fs.resolve(".")?
+    let shown = js.path.posix(video)
+    let job = studio.start(project, "deliver", "Checking $shown for upload${if ask.preview { " and a local compression preview" } else { "" }}")
+    let r = studio.render_context(project, video)
+    let is_whole = r.is_render() && r.kind() is .None && r.why_stale() is .None
+    std.sys.Stdio.write_err("Checking the selected picture and audio streams (full decode; longer files can take several minutes) ...\n")?
+    let source: Source = if !r.is_render() { .Other } else if r.kind().is_some() { .Piece } else if js.json.get(r.render, "final") is .Bool(true) { .Final } else { .Draft }
+    let v = check(video, t, source) catch { Unreadable { why } =>
+        let _ = job.end("Delivery check failed for $shown", studio.About { level: .Some(.Fail) })
+        fail args.Halt { code: 1, err: "could not check $video: $why\n" }
+    }
+    let fixes = print_findings(v, r, is_whole)?
+    std.sys.Stdio.write_out(if t.sound.is_some() { "Use sheet for picture and earshot timeline \"$shown\" for sound choice and precise timing.\n" } else { "For picture content and timing, inspect the encoded file with sheet.\n" })?
+    let bands: Vec<(f64, f64)> = []
+    if ask.preview && v.bounds is .Some(b) {
+        let (first, stop) = if ask.span is .Some(span) { in_picture(span, b)? } else { (b.first, b.stop) }
+        let sequential = b.format == "mpeg" || b.format == "mpegts" || v.formats.len() > 1
+        let s = Stretch { video: video.clone(), first, stop, origin: b.origin, pic: t.pictures[0].clone(), sound: t.sound.clone(), formats: v.formats.clone(), sequential }
+        let .Some(found) = youtube(s, if is_whole { .Some(r.clone()) } else { .None })?.bands else {
+            let _ = job.end("Stopped checking $shown", studio.About { level: .Some(.Fail) })
+            return 1
+        }
+        bands = found
+    } else {
+        std.sys.Stdio.write_out("next: ${next_step(ask, video, fixes, v.bounds)}\n")?
+    }
+    std.sys.Stdio.write_out("credits: run `bun run real-asset credits --used` before publishing to list third-party asset and sound attributions\n")?
+    let _ = job.end(last_words(shown, fixes, bands.len()), studio.About {
+        level: .Some(if fixes > 0 { .Fail } else if bands.is_empty() { .Ok } else { .Warn })
+        marks: if is_whole { [studio.Mark { at: a, to: .Some(z), say: "BANDS after YouTube's re-encode" } for (a, z) in bands] } else { [] }
+    })
+    if fixes > 0 { 1 } else { 0 }
+}
+
+priv fn next_step(ask: Ask, video: str, fixes: u64, bounds: Option<pictures.Bounds>) -> str {
+    let named = if video.contains(" ") || video.contains("\t") { "\"$video\"" } else { video.clone() }
+    if fixes > 0 { return "review the FIX lines, then bun run deliver $named again" }
+    let long = if bounds is .Some(b) { b.stop - b.first } else { 0.0 }
+    let hint = if long > 60.0 { "; a few seconds judge it as well: --youtube <from>-<to>" } else { "" }
+    "bun run deliver ${if ask.video.is_some() { "$named " } else { "" }}--youtube makes an approximate local compression preview and shows where it bands (about ${wait_text(long)} s here$hint)"
+}
+
+priv fn last_words(video: str, fixes: u64, bands: u64) -> str {
+    if fixes > 0 { return "$video: $fixes to fix before upload" }
+    let more = if bands > 0 { "; local preview bands $bands stretch${if bands > 1 { "es" } else { "" }}" } else { "" }
+    "$video: technical checks pass$more"
+}
+
+pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } {
+    try { provide { proc.Kernel } { answer(std.os.args())? } } catch {
+        args.Halt { code, out, err } => args.halted(code, out, err),
+        std.sys.IoError { kind, path } => args.io_failed(kind, path),
+    }
+}

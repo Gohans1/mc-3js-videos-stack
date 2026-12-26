@@ -56,7 +56,7 @@ priv fn json_of(args: Vec<str>, seconds: u64) -> std.json.Value needs { std.sys.
 }
 
 /// The rows of a CSV listing. A complaint on stderr counts as a failure: such a listing has holes.
-priv fn rows_of(args: Vec<str>, seconds: u64) -> Vec<Vec<str>> needs { std.sys.Clock, std.sys.Process } fails { Trouble } {
+pub fn rows(args: Vec<str>, seconds: u64) -> Vec<Vec<str>> needs { std.sys.Clock, std.sys.Process } fails { Trouble } {
     let done = ffmpeg.run("ffprobe", args, seconds) catch { f: ffmpeg.Failed => fail trouble(f) }
     let said = done.said.trim()
     if !said.is_empty() { fail Trouble { why: said[said.floor_char_boundary(said.len() - std.num.min(said.len(), 500))..].clone() } }
@@ -85,7 +85,7 @@ priv struct Stamp { pts: i64, ticks: i64 }
 /// The packets of a stream; `None` when one has no presentation time. Packets the decoder drops are left out.
 priv fn packets(video: str, stream: str) -> Option<Vec<Stamp>> needs { std.sys.Clock, std.sys.Process } fails { Trouble } {
     let out: Vec<Stamp> = []
-    for row in rows_of(["-v", "error", "-select_streams", stream.clone(), "-show_packets", "-show_entries", "packet=pts,duration,flags", "-of", "csv=p=0", video.clone()], 120)? {
+    for row in rows(["-v", "error", "-select_streams", stream.clone(), "-show_packets", "-show_entries", "packet=pts,duration,flags", "-of", "csv=p=0", video.clone()], 120)? {
         if column(row, 2).contains("D") { continue }
         let pts = std.num.parse_i64(column(row, 0)) ?? return .None
         out.push(Stamp { pts, ticks: std.num.parse_i64(column(row, 1)) ?? 0 })
@@ -95,7 +95,7 @@ priv fn packets(video: str, stream: str) -> Option<Vec<Stamp>> needs { std.sys.C
 
 priv fn sound_frames(video: str, stream: str) -> Vec<Stamp> needs { std.sys.Clock, std.sys.Process } fails { Trouble } {
     let out: Vec<Stamp> = []
-    for row in rows_of(["-v", "error", "-select_streams", stream.clone(), "-show_frames", "-show_entries", "frame=best_effort_timestamp,duration", "-of", "csv=p=0", video.clone()], 600)? {
+    for row in rows(["-v", "error", "-select_streams", stream.clone(), "-show_frames", "-show_entries", "frame=best_effort_timestamp,duration", "-of", "csv=p=0", video.clone()], 600)? {
         let pts = std.num.parse_i64(column(row, 0)) ?? continue
         out.push(Stamp { pts, ticks: std.num.parse_i64(column(row, 1)) ?? 0 })
     }
@@ -159,7 +159,8 @@ pub fn shown(video: str, origin: f64, stream: str = "V:0") -> Shown needs { std.
     Shown { times, end }
 }
 
-priv fn turned(stream: std.json.Value) -> bool {
+/// Whether the picture is shown a quarter turn from how it is stored.
+pub fn turned(stream: std.json.Value) -> bool {
     let .List { items } = js.json.get(stream, "side_data_list") else { return false }
     for i in 0..items.len() {
         if js.json.number(items.get(i), "rotation") is .Some(angle) {
@@ -267,7 +268,7 @@ pub fn aspects(video: str, origin: f64, through: f64, limit: Limit = Limit {}) -
     let is_turned = turned(stream)
     let out: Map<str, Ratio> = Map.new()
     let args = ["-v", "error", "-select_streams", "V:0", "-read_intervals", "%${py.fixed(origin + through + 1.0, 9)}", "-show_entries", "frame=best_effort_timestamp,sample_aspect_ratio", "-of", "csv=p=0", video.clone()]
-    for row in rows_of(args, limit.seconds(600, "FFprobe frame metadata")?)? {
+    for row in rows(args, limit.seconds(600, "FFprobe frame metadata")?)? {
         let pts = std.num.parse_i64(column(row, 0)) ?? continue
         let shape = ratio(column(row, 1)) ?? Ratio { num: 1, den: 1 }
         if shape.num == 0 { shape = Ratio { num: 1, den: 1 } }
