@@ -75,8 +75,8 @@ blood/lib/wav/sample.blood	blood	done
 docs/port/friction/scripts-find.md	docs	done	
 docs/port/ledger/scripts-find.tsv	data	done	
 favorites/default.json	data	done	
-scripts/asset.mjs	blood	todo	waits for the live-studio categories: assets.mjs, asset-preview-*, placed-lane.mjs, asset-recipes.mjs; leave out pick, blocks, items and mobs
-scripts/at.ts	blood	todo	waits for the live-studio categories: timing, notes, sound and contract modules, and the camera of film-stage; imported by framecheck.mjs, note.mjs and notes.mjs
+scripts/asset.mjs	blood	todo	waits for the live-studio categories: assets.mjs, asset-preview-*, placed-lane.mjs, asset-recipes.mjs; leave out pick, blocks, items and mobs; films run it by path: a line in removed-names.md before it goes
+scripts/at.ts	blood	todo	waits for the live-studio categories: timing, notes, sound and contract modules, and the camera of film-stage; imported by framecheck.mjs, note.mjs and notes.mjs; films run it by path: a line in removed-names.md before it goes
 scripts/evals/find/cases/dev.tsv	data	done	
 scripts/evals/find/cases/holdout-a.tsv	data	done	
 scripts/evals/find/runs/dev.jev.jsonl	data	done	
@@ -109,8 +109,8 @@ scripts/evals/load/fixture/.gitignore	data	done
 scripts/evals/load/fixture/package.json	data	done	
 scripts/evals/load/fixture/src/edit.json	data	done	
 scripts/evals/load/fixture/src/edit.ts	ts-host	done	the edit of the load-test film, imported by its scene.ts
-scripts/evals/load/fixture/src/scene.ts	webgpu	todo	picture side of eval:load: draws with WebGL, so it stays as it is on this branch; see webgpu-port. eval:load itself waits for the live-studio categories
-scripts/evals/load/frame-page.ts	webgpu	todo	picture side of eval:load: draws with WebGL, so it stays as it is on this branch; see webgpu-port. eval:load itself waits for the live-studio categories
+scripts/evals/load/fixture/src/scene.ts	picture	done	
+scripts/evals/load/frame-page.ts	ts-host	todo	times the film's WebGL renderer in the page with EXT_disjoint_timer_query; leave out --objects, which places Minecraft blocks
 scripts/evals/load/frame.mjs	blood	todo	waits for the live-studio categories: bundles a page with the film's scene and takes gpu-lock.mjs; leave out --objects, which places Minecraft blocks
 scripts/evals/load/grade.mjs	blood	todo	waits for the live-studio categories: opens a page through packages/film-stage/test/gpu.ts
 scripts/evals/load/profile.ts	blood	todo	waits for the live-studio categories: Chrome profile of run.ts, built on scripts/webview-profile.ts (scripts-ops)
@@ -121,8 +121,8 @@ scripts/evals/shelf/cases/dev.tsv	data	done
 scripts/evals/shelf/cases/holdout.tsv	data	done	
 scripts/evals/shelf/run.ts	blood	todo	waits for scripts-assets: tests real-asset/ledger, meaning and shelf
 scripts/find-presets.ts	ts-host	done	imports the TypeScript tables of film-stage and film-props, which films import too, to write blood/lib/entries/presets.json
-scripts/find.ts	blood	todo	ported: blood/cmd/find with blood/lib/entries. The file stays while blood-studio/tools/export.ts, scripts/sound-kit.ts, scripts/asset.mjs, scripts/search/{faces,recipes,vanilla-effects}.ts and the Minecraft template import or run it
-scripts/openfilm-use.mjs	blood	todo	waits for the live-studio categories: openfilm-recipes.ts and the timeline writers of src/openfilm.mjs
+scripts/find.ts	blood	todo	ported: blood/cmd/find with blood/lib/entries. The file stays while blood-studio/tools/export.ts, scripts/sound-kit.ts, scripts/asset.mjs, scripts/search/{faces,recipes,vanilla-effects}.ts and the Minecraft template import or run it; films run it by path: a line in removed-names.md before it goes
+scripts/openfilm-use.mjs	blood	todo	waits for the live-studio categories: openfilm-recipes.ts and the timeline writers of src/openfilm.mjs; films run it by path: a line in removed-names.md before it goes
 scripts/openfilm/catalog.d.mts	delete	todo	ported: blood/lib/openfilm; stays while live-studio/src/openfilm-assets.mjs, native.mjs and scripts/find.ts import it
 scripts/openfilm/catalog.mjs	blood	todo	ported: blood/lib/openfilm; stays while live-studio/src/openfilm-assets.mjs, native.mjs and scripts/find.ts import it
 scripts/openfilm/native.mjs	blood	todo	waits for the live-studio categories: imported by src/openfilm.mjs

@@ -1,8 +1,8 @@
 path	disposition	state	note
 docs/port/ledger/scripts-assets.tsv	data	done	
-scripts/baku.ts	blood	todo	
+scripts/baku.ts	blood	todo	films run it by path: a line in removed-names.md before it goes
 scripts/download.mjs	blood	todo	
-scripts/real-asset.ts	blood	todo	
+scripts/real-asset.ts	blood	todo	films run it by path: a line in removed-names.md before it goes
 scripts/real-asset/ambientcg.ts	blood	todo	
 scripts/real-asset/browser.ts	blood	todo	
 scripts/real-asset/check.ts	blood	todo	
@@ -46,7 +46,7 @@ scripts/real-asset/unity.ts	blood	todo
 scripts/real-asset/unzip.ts	blood	todo	
 scripts/real-asset/usage-error.ts	blood	todo	
 scripts/real-asset/usage.ts	blood	todo	
-scripts/real-cast.ts	blood	todo	
+scripts/real-cast.ts	blood	todo	films run it by path: a line in removed-names.md before it goes
 scripts/real-cast/browse.ts	blood	todo	
 scripts/real-cast/build.py	keep	todo	joins a MakeHuman body, hair and clothes with bpy and bmesh, only inside Blender; Blood starts Blender
 scripts/real-cast/cast.json	data	done	
@@ -97,10 +97,10 @@ scripts/test/stream5-cast-and-tools.test.ts	blood	todo
 scripts/test/stream5-real-asset.test.ts	blood	todo	
 scripts/test/tools.test.mjs	blood	todo	
 scripts/tools/audit-glb-motion.py	blood	todo	
-scripts/tools/bake-map.py	blood	todo	
-scripts/tools/bake-physics.ts	blood	todo	only the calls into film-physics (Rapier, a WebAssembly module Blood cannot load) stay TypeScript, in the module the command starts
+scripts/tools/bake-map.py	blood	todo	films run it by path: a line in removed-names.md before it goes
+scripts/tools/bake-physics.ts	blood	todo	only the calls into film-physics (Rapier, a WebAssembly module Blood cannot load) stay TypeScript, in the module the command starts; films run it by path: a line in removed-names.md before it goes
 scripts/tools/bake-spruce.py	blood	todo	
-scripts/tools/bake-trees.ts	blood	todo	
+scripts/tools/bake-trees.ts	blood	todo	films run it by path: a line in removed-names.md before it goes
 scripts/tools/extract-ink-alpha.py	blood	todo	
 scripts/tools/pose-hand.py	keep	todo	bends finger bones and exports a GLB with bpy, only inside Blender; the pose table and arguments go to Blood
 scripts/tools/rig-canine.py	keep	todo	skins any four-legged mesh and bakes its walk with bpy, only inside Blender; Blood takes the arguments and starts Blender

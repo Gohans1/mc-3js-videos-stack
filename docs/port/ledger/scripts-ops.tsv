@@ -22,21 +22,21 @@ scripts/lint/oxlint-test-guard.mjs	ts-host	done	the mc-test rules: oxlint import
 scripts/lint/test-ratchet.json	data	done	
 scripts/new_film.ts	blood	todo	leave out --template film
 scripts/pack_vault.mjs	blood	todo	leave out the Minecraft archives
-scripts/review/deliver.py	blood	todo	
+scripts/review/deliver.py	blood	todo	films run it by path: a line in removed-names.md before it goes
 scripts/review/frame_metrics.py	blood	todo	
 scripts/review/gemini-video-input.ts	blood	todo	
 scripts/review/lighting.ts	blood	todo	
 scripts/review/look.mjs	blood	todo	
-scripts/review/pace.ts	blood	todo	
+scripts/review/pace.ts	blood	todo	films run it by path: a line in removed-names.md before it goes
 scripts/review/qc.ts	blood	todo	
-scripts/review/reference.mjs	blood	todo	
+scripts/review/reference.mjs	blood	todo	films run it by path: a line in removed-names.md before it goes
 scripts/review/reference_inspect.py	blood	todo	
 scripts/review/reference_source.py	blood	todo	
 scripts/review/reference_transcript.py	blood	todo	
 scripts/review/reference_video.mjs	blood	todo	
 scripts/review/requirements.txt	blood	todo	shrinks to the packages the kept model scripts need
-scripts/review/scenes.py	blood	todo	
-scripts/review/sheet.py	blood	todo	
+scripts/review/scenes.py	blood	todo	films run it by path: a line in removed-names.md before it goes
+scripts/review/sheet.py	blood	todo	films run it by path: a line in removed-names.md before it goes
 scripts/review/sheet_view.py	blood	todo	
 scripts/review/stale.py	blood	todo	
 scripts/seconds.py	blood	todo	

@@ -54,7 +54,7 @@ Install nothing outside this repository: no programs, global packages, drivers, 
 
 - 100% coverage. No file is forgotten.
 - Faster than before. Record before and after numbers from the same machine and scene.
-- **Live Studio becomes all Blood with no behaviour change at all**, and so does all that Live Studio Lite does: same commands, flags, output, routes, payloads, files on disk, shortcuts, gestures, layout and timing. The embedded picture stage is the only JavaScript left in them, and it stays WebGL.
+- **Live Studio becomes all Blood with no behaviour change** except where the points below say so, and so does all that Live Studio Lite does: same commands, flags, output, routes, payloads, files on disk, shortcuts, gestures, layout and timing. The embedded picture stage is the only JavaScript left in them, and it stays WebGL.
 - **Live Studio Lite becomes a part of Blood Studio** (owner, 2026-12-26), not an app of its own: one program, one server, one address, one look. This outranks "no behaviour change" for Lite's shell only: every function, shortcut, gesture, note format and file of Lite stays and is proved against its recordings, while the frame around it is Blood Studio's.
   - **Films**: Blood Studio's Films place lists every film and opens it: video, notes, drawing on the picture, scrubbing, sound, states. The assets are one click away, and something found there can be put into a note for the AI.
   - **Three faces, one Blood code**: a native Windows window, the page in a PC browser, the page on a phone (installable on the home screen; no store app). All work here and over Tailscale from another device, with the address found and shown as `tailscale-route.mjs` does today, and changes shared live between them.
@@ -62,7 +62,15 @@ Install nothing outside this repository: no programs, global packages, drivers, 
   - **As light as Lite**: opening a film loads neither the asset catalogue nor three.js, starts no file watcher on the film, and is ready at least as fast as Lite today, on the phone too.
   - `bun run studio:lite` stays, with its flags: inside a film it opens Blood Studio on that film; `--status` and `--stop` speak about the one server.
   - Lite plays rendered MP4 files. How the native window shows them (Blood's own picture path fed by a decoder, or the system's web view for that one area, as its 3D viewer does) is decided by a small trial that must hold sound and picture together, jump to an exact frame and draw notes over it.
-  - The full Live Studio, which draws films with three.js while they are made, stays its own program and can be opened from a film in Blood Studio.
+- **The full Live Studio becomes a part of Blood Studio too** (owner, 2026-12-26: "one app"). He finds today's Live Studio bloated and very slow to enter on the PC, and wants an app that is extremely light. This outranks "no behaviour change" for its frame, its loading and its timing; every function, command, shortcut, route, note and file format stays and is proved against the recordings. No function is dropped as "bloat" without asking him: what is rarely used goes out of sight, not out of the app.
+  - **Rooms.** Blood Studio is a small core (frame, search, theme, connection, sound player) and rooms: assets, sounds, Films, the film editor, the 3D stage, camera-lab, renders. The core knows a room only by its name, icon and address. A room's code, data, fonts, workers and connections load when it is opened, never before, and never "in advance to be quick later" unless the person points at it.
+  - **Nobody waits for something else** (owner: "whatever I use must be quick; do not make me carry or wait for things I am not using"). This holds for each single function, inside a room too: it loads only what it needs itself, and is usable as soon as that is there, never after "everything has loaded". Hearing a sound does not wait for the rest of the catalogue, for pictures, waveforms or other sounds; writing a note does not wait for the video; the timeline does not wait for the 3D scene. There is no loading screen for the whole app. A slow or broken part shows that in its own place only. Reviewers slow down and break one part at a time and use the others meanwhile.
+  - **A film opens light**: the rendered video and the notes, as Lite does. The editor (timeline, tracks, sound, text) loads when it is opened. The 3D stage, with three.js, the film's own code and its models, starts only when the person asks for the live picture, with a visible state while it loads; meanwhile everything else stays usable.
+  - **What is heavy lives outside**: page builds, file watchers, catalogue reading, waveforms, thumbnails and rendering run in processes of their own below normal priority, started on demand and ended when no longer used. The 3D stage has a page of its own, so that building a scene cannot freeze the app and a crash there costs neither the app nor a note.
+  - **Leaving gives it back**: closing the stage or a room frees its graphics memory, sound, workers and processes; a short grace period for coming back is allowed. A hidden or minimised app draws nothing. A still picture is not drawn again.
+  - **Budgets**, on this PC, warm start, median of 15 runs, checked by `perf` on every merge that touches the app. First values, to be tightened after the first quiet measurement and loosened only with a reason written here: first usable screen 300 ms in the browser and 500 ms for the native window; another room, search results or an opened item 100 ms; every press answered in the next frame, 50 ms at worst; a sound is heard 100 ms after the press; no block of the main thread over 50 ms outside the 3D stage; at rest 0% processor and graphics card.
+  - **Guards that need no clock** and therefore always run: opening the app and playing a sound fetches no file of another room, starts no process and no watcher, and creates no WebGL context; the bytes of the start do not grow when a room is added; after leaving the stage its processes and its WebGL context are gone.
+  - `bun run studio` stays, with its flags: it opens Blood Studio on that film in the editor. There is one server for all; `render` and the other commands work without it.
 - **Nobody writes into a dead app** (owner, 2026-12-26: "an hour of notes, and only then you see that nothing was saved"). Wherever a person writes or draws something that a server keeps (notes and drawings on films, notes and stars in Blood Studio, Live Studio), on PC, phone, native window and web alike:
   - The page knows within about 3 seconds that the server is dead, hung or out of reach, also while nobody types, and checks before the first letter after a phone wakes up or a tab comes back. An open connection alone is no proof: the server must answer that it can write.
   - From then on writing is **blocked**: field, pen, buttons and shortcuts are locked, and a message that cannot be missed stands where the person is looking: not connected, nothing can be written now, and since when. No small toast, no colour alone.
@@ -86,7 +94,8 @@ Install nothing outside this repository: no programs, global packages, drivers, 
 | --- | --- |
 | Frozen original (read only, commit 656263ad) | `E:\mc-webgpu\repo` |
 | Blood source, docs and packages (read only) | `E:\mc-webgpu\ref\blood` |
-| Blood 0.0.22 | `%LOCALAPPDATA%\Programs\Blood\bin\blood.exe` |
+| Blood 0.0.23 (version pinned in `workspace.blood`) | `E:\mc-webgpu\toolchain\blood-0.0.23\bin\blood.exe`; `mc blood` finds it. The `blood` in `Path` is 0.0.22: do not use it here |
+| Build cache of Blood | `E:\mc-webgpu\toolchain\cache` |
 | clang, lld-link, wasm-ld | `%USERPROFILE%\scoop\apps\llvm\current\bin` |
 | Windows libraries | `%LOCALAPPDATA%\xwin\winsysroot` (`mc blood` sets `LIB` and `INCLUDE`) |
 | Large scratch output | `E:\mc-webgpu\scratch\<category>` |
@@ -94,7 +103,7 @@ Install nothing outside this repository: no programs, global packages, drivers, 
 
 ## Facts measured on this machine
 
-- Blood 0.0.22 tests, builds and runs a native Windows program here.
+- Blood 0.0.23 tests, builds and runs a native Windows program here.
 
 ## Ledger
 

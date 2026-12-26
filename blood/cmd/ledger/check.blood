@@ -28,7 +28,7 @@ pub fn faults(rows: Vec<Row>, tracked: Set<str>) -> Vec<str> {
             if reasons.get_view(row.note) is .Some(other) { out.push("$at: the same reason as $other; say what is true of this file") }
             reasons.insert(row.note.clone(), row.path.clone())
         }
-        if row.state == "done" && row.disposition != "minecraft" && std.text.lower(row.note).contains("leave out") {
+        if row.state == "done" && !is_outside(row.disposition) && std.text.lower(row.note).contains("leave out") {
             out.push("$at: done, but its note still names something to leave out")
         }
         let ported = row.path.ends_with(".blood")
@@ -55,7 +55,7 @@ pub struct Total {
 
 priv fn Total.add(mut t: Total, row: Row) {
     t.files += 1
-    if row.disposition != "minecraft" { if row.state == "done" { t.done += 1 } else { t.todo += 1 } }
+    if !is_outside(row.disposition) { if row.state == "done" { t.done += 1 } else { t.todo += 1 } }
     for i in 0..dispositions().len() { if dispositions()[i] == row.disposition { t.by[i] += 1 } }
 }
 

@@ -24,7 +24,7 @@ packages/live-studio/app/lite/types.ts	blood	todo
 packages/live-studio/src/lite-api.mjs	blood	todo	
 packages/live-studio/src/lite-page.mjs	blood	todo	
 packages/live-studio/src/lite-preview.mjs	blood	todo	
-packages/live-studio/src/lite.mjs	blood	todo	
+packages/live-studio/src/lite.mjs	blood	todo	films may import live-studio/src/lite.mjs: a line in removed-names.md before it goes
 packages/live-studio/test/lite-api.test.ts	blood	todo	
 packages/live-studio/test/lite-cli.test.ts	blood	todo	
 packages/live-studio/test/lite-page.test.ts	blood	todo	
