@@ -17,7 +17,7 @@
 **Platform**
 Windows 11 Pro 10.0.26300, x86_64; clang 23.1.7
 
-More names for the conversion hint suggested above. On 0.0.23 `f32`, `u64` and `str` get a wrong suggestion, like `f64("12")` above, and `i32` gets none:
+Four more names for the conversion hint that the comment above suggests for scalar names in a call. On 0.0.23 `f32`, `u64` and `str` get a wrong suggestion, like `f64("12")` above, and `i32` gets none:
 
 `package.blood`:
 

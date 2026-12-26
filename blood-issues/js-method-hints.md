@@ -1,4 +1,4 @@
-# [compiler] No hint for JavaScript names such as `.startsWith`, `.indexOf`, `.toFixed`, `Math.sin` and `JSON.stringify`
+# [compiler] No hint for names from other languages, such as `.startsWith`, `.indexOf`, `.toFixed`, `Math.sin` and `JSON.stringify`
 
 - **Labels:** bug, compiler
 - **Template:** compiler_bug.md
@@ -88,6 +88,8 @@ fn c(n: u64) -> str { JSON.stringify(n) }
 | `Math.sin(x)` | `x.sin()` |
 | `parseFloat(s)` | `std.num.parse_f64(s)?` |
 | `JSON.stringify(x)` | `std.json.encode(x)` |
+
+`m.remove(k)` returns the removed value as an `Option`, so as the last line of a function without a result it needs `let _ = m.remove(k)`.
 
 <details><summary>Full output</summary>
 

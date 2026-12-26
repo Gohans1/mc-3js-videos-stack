@@ -74,7 +74,7 @@ If an open issue already covers it but you have something new, such as a smaller
 
 ## Diagnostics and syntax hints
 
-Blood's `AGENTS.md` asks for formatting, diagnostic and syntax changes to be tested on agent evals, and #4166 and #4287 chose their hints from 500 generated programs. So say how you met the problem. If you typed the forms on purpose, say that, and never write "common" without a count. Post only a few of these at a time, strongest first.
+Blood's `AGENTS.md` asks for formatting, diagnostic and syntax changes to be tested on agent evals, and #4166 and #4287 chose their hints from 500 generated programs. So say how you met the problem. If you typed the forms on purpose, say that, and never write "common" without a count. File them as soon as they are fully checked, strongest first.
 
 ## Writing it
 

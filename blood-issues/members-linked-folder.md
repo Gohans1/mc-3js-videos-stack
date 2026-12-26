@@ -56,7 +56,9 @@ error: packages/web/node_modules/shapes: is a symbolic link, and a workspace mem
 [exit 1]
 ```
 
-In the real repository, with 0.0.22, the message was `error: packages/camera/node_modules/bezier-easing: is a symbolic link, and a workspace member is a real directory inside the checkout`. `packages/camera` has no Blood code; `bun install` made the link. Every command stopped until the pattern was replaced by one line for each package.
+I met this with 0.0.22 in a repository where `bun install` had made such links in a folder without Blood code. Every command stopped.
+
+`members: ["packages/*"]` avoids it here, because it looks only one level down. Packages at different depths need `**` or a list. `/*` refuses links too, if the link is directly in that folder.
 
 A fix that skips links during a load would need to cover this walk too (`pkg_expand_with_wildcards` in `compiler/drive_core/workspace/manifest.blood`). Leaving out `node_modules` would also save walking through it.
 

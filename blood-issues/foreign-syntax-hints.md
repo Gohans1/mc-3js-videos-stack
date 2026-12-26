@@ -17,7 +17,7 @@
 **Platform**
 Windows 11 Pro 10.0.26300, x86_64; clang 23.1.7
 
-These four are not in the table above, and by reading the patch I found no case for them in it. They end in the same bare parser errors.
+These four are not in the table above, and by reading the patch I found no case for them in it. They end in bare parser errors too.
 
 `package.blood`:
 

@@ -36,10 +36,13 @@ pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
     let name_in = std.path.file_name_in(.Windows, file) ?? "none"
     let parent = std.path.parent("C:\\a") ?? "none"
     let parent_in = std.path.parent_in(.Windows, "C:\\a") ?? "none"
+    let rel = std.path.relative("C:\\a", "C:\\a\\b")
+    let rel_in = std.path.relative_in(std.path.host_flavor(), "C:\\a", "C:\\a\\b")
     let joined = std.path.join("C:/a", "D:/b")
     let joined_in = std.path.join_in(.Windows, "C:/a", "D:/b")
     std.sys.Stdio.write_out("file_name: [$name] [$name_in]\n")?
     std.sys.Stdio.write_out("parent: [$parent] [$parent_in]\n")?
+    std.sys.Stdio.write_out("relative: [$rel] [$rel_in]\n")?
     std.sys.Stdio.write_out("join: [$joined] [$joined_in]\n")?
 }
 ```
@@ -53,21 +56,22 @@ blood run
 **Expected vs actual**
 
 - Expected: the guides say that these functions read every path as POSIX, and that a program for Windows calls `std.path.join_in(std.path.host_flavor(), dir, name)` and its neighbours.
-- Actual: `language.md` recommends `std.path.join(dir, name)`, `normalize` and `relative` in place of `"$dir/$name"`, with no word about Windows. There, `file_name` gives the whole path back, `parent` gives an empty text, and `join` gives `C:/a/D:/b`.
+- Actual: `language.md` recommends `std.path.join(dir, name)`, `normalize` and `relative` in place of `"$dir/$name"`, with no word about Windows. There, `file_name` gives the whole path back, `parent` gives an empty text, `relative` gives `../C:\a\b`, and `join` gives `C:/a/D:/b`.
 
 ```text
 $ blood run
 file_name: [C:\a\b.txt] [b.txt]
 parent: [] [C:\]
+relative: [../C:\a\b] [b]
 join: [C:/a/D:/b] [D:/b]
 [exit 0]
 ```
 
 **Why it matters**
-The functions compile and run on Windows, and `join("a", "b")` gives a path that works there. They go wrong with a path that a user or another program writes with `\`. The docs in the source do say it, at `relative` and at the top of `std/path/posix.blood`, but the guides are what one reads first.
+The functions compile and run on Windows, and `join("a", "b")` gives a path that works there. They go wrong with a path that has `\`, and `join` also with a second path that starts with a drive letter. The docs in the source do say it, at `relative` and at the top of `std/path/posix.blood`, but the guides are what one reads first.
 
 **Workaround**
-The `_in` functions with `std.path.host_flavor()`.
+The `_in` functions with `std.path.host_flavor()`, or `OsPath`: `p.join_str(seg)`, in the same row of `language.md`, follows the host system.
 
 **Related**
 #2782

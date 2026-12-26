@@ -52,7 +52,7 @@ ok: built demo.main -> demo.exe
 From reading the source: the name also matches the namespace `demo`, so all its functions count as entries. That fits another run: with `main` as the only function in the package, `blood build demo` works. It stops working when someone adds a second function.
 
 **Why it matters**
-`blood check demo` accepts the name, so I expected the same here. In a larger workspace, with 0.0.22, the refusal also came late: after 5 min 28 s with a cold store and 6 min 18 s the second time. `blood build cli.main` then took 10.8 s. A name that can never work could be refused before any other work.
+`blood check demo` accepts the name, so one expects the same here. In a larger workspace, with 0.0.22, the refusal also came late: after 5 min 28 s with a cold store and 6 min 18 s the second time. The full name of the entry then took 10.8 s. It would help to refuse such a name before the long work.
 
 **Workaround**
 The full name of the entry, or the package's folder.
@@ -62,6 +62,6 @@ The full name of the entry, or the package's folder.
 - Rejected code that should be accepted, or a misleading diagnostic
 
 **Related**
-#2412, #4509, #6986, #7421
+#2412 is the opposite case of the same check: there nothing matches, here too much does. Its proposed text ("entry `repro.main` not found") would not fit here. Also near: #4509, #6986, #7421.
 
 Reported by Gohans1, drafted with Claude Code (claude-opus-5-6).
