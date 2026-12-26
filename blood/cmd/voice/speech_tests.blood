@@ -1,0 +1,106 @@
+namespace voice
+
+priv fn eleven() -> Speaker { Speaker { seller: .ElevenLabs, key: "el_secret", base: "http://127.0.0.1:1/v1" } }
+
+priv fn genvoice() -> Speaker { Speaker { seller: .GenVoice, key: "gv_secret", base: "https://api.genvoice.pro/v1" } }
+
+priv fn told(url: str, status: u64, body: str) -> web.Reply { web.Reply { url: url.clone(), status, body: body.clone(), head: "request-id: r1" } }
+
+test "letters become words, without tags and without times that are none" {
+    let letters = std.json.Value.parse("{\"characters\":[\"a\",\"b\",\" \",\"c\"],\"character_start_times_seconds\":[-0.2,0.1,0.2,null],\"character_end_times_seconds\":[-0.5,-0.1,0.2,-1]}")?
+    let sheet = words_of_letters(letters) ?? std.json.Value.Null
+    assert js.compact(sheet)? == "{\"text\":\"ab c\",\"dur\":0.2,\"words\":[{\"w\":\"ab\",\"s\":0,\"e\":0},{\"w\":\"c\",\"s\":0,\"e\":0}]}"
+    let tagged = std.json.Value.parse("{\"characters\":[\"[\",\"x\",\"]\",\"H\",\"i\",\"[\",\"]\"],\"character_start_times_seconds\":[0,0,0,0.5,0.6,0.7,0.8],\"character_end_times_seconds\":[0,0,0.5,0.6,0.7,0.8,0.9]}")?
+    assert js.json.str(words_of_letters(tagged) ?? std.json.Value.Null, "text") == Option.Some("Hi[]")
+    assert words_of_letters(std.json.Value.Null).is_none()
+}
+
+test "keys do not reach a message" {
+    assert without_keys("Unauthorized xi-api-key: el_secret, Bearer abc.def x", ["el_secret"]) == "Unauthorized xi-api-key: [REDACTED], Bearer [REDACTED] x"
+    assert without_keys("GET /a?key=12&b=3 el_secret", ["el_secret"]) == "GET /a?key=[REDACTED]&b=3 [REDACTED]"
+    assert without_keys("the bearer", ["abc"]) == "the bearer" && without_keys("xi-api-key missing", []) == "xi-api-key missing"
+}
+
+test "a recording is only fetched from the public internet" {
+    provide { std.sys.Dns.Memory } {
+        std.sys.DnsTable.set("cdn.example", ["93.184.216.34"])
+        std.sys.DnsTable.set("inside.example", ["93.184.216.34", "10.0.0.1"])
+        let api = "https://api.genvoice.pro/v1"
+        assert (if way_to("https://cdn.example/a.mp3", api)? is .Pinned(address) { address == "93.184.216.34" } else { false })
+        assert way_to("http://127.0.0.1:9/a.mp3", "http://127.0.0.1:9")? is .Local
+        for bad in [
+            "http://cdn.example/a", "https://inside.example/a", "https://169.254.169.254/x", "https://[::1]/x", "https://a.localhost/x", "http://127.0.0.1/a"
+            "https://unknown.example/x", "https://me@cdn.example/x", "https://%63dn.example/x", "https://cdn.example\\@10.0.0.1/", "file:///c:/x", "x"
+        ] { assert (try way_to(bad, api)) is .Err(_) }
+    }
+}
+
+test "ElevenLabs' recording and timings are written, and stale ids are left out the second time" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("speech-")?
+        defer dir.close_quiet()
+        let out = "${dir.path()}/takes/01.mp3"
+        let good = "{\"audio_base64\":\"SUQzbXAz\",\"alignment\":{\"characters\":[\"H\",\"i\"],\"character_start_times_seconds\":[0,0.1],\"character_end_times_seconds\":[0.1,0.2]}}"
+        provide { web.Net.Recorded([told("/text-to-speech/v1/with", 422, "{}"), told("/text-to-speech/v1/with", 200, good)]) } {
+            let made = speak(eleven(), Wish { voice: "v1", text: "Hi", before: "[sad] Before.", ids_before: ["old"] }, out)?
+            assert made.request == Option.Some("r1") && files.read(out)? == "ID3mp3"
+            assert files.read("$out.words.json")? == "{\n \"text\": \"Hi\",\n \"dur\": 0.2,\n \"words\": [\n  {\n   \"w\": \"Hi\",\n   \"s\": 0,\n   \"e\": 0.2\n  }\n ]\n}\n"
+            let asked = web.Asked.asked()
+            assert asked.len() == 2 && asked[0].contains("\"previous_request_ids\":[\"old\"]") && !asked[1].contains("request_ids") && asked[1].contains("\"previous_text\":\"Before.\"")
+        }
+        provide { web.Net.Recorded([told("/text-to-speech/", 200, "{\"audio_base64\":\"!!!\"}")]) } {
+            let said = try { let _ = speak(eleven(), Wish { voice: "bad", text: "Hi" }, "${dir.path()}/bad.mp3")?; "" } catch { narration.Fault { why } => why }
+            assert said.contains("empty audio") && !files.exists("${dir.path()}/bad.mp3")
+        }
+        provide { web.Net.Recorded([told("/text-to-speech/", 401, "{\"detail\":\"Unauthorized xi-api-key: el_secret\"}")]) } {
+            let said = try { let _ = speak(eleven(), Wish { voice: "v", text: "Hi" }, out)?; "" } catch { narration.Fault { why } => why }
+            assert said == "ElevenLabs TTS failed (401): {\"detail\":\"Unauthorized xi-api-key: [REDACTED]\"}"
+        }
+    }
+}
+
+test "a GenVoice job is waited for, a cancelled one ends at once, and the key stays with the API" {
+    provide { std.sys.Host, std.sys.Clock.Test, std.sys.Dns.Memory } {
+        let dir = std.r#test.TempDir.with_prefix("speech-")?
+        defer dir.close_quiet()
+        std.sys.DnsTable.set("cdn.example", ["93.184.216.34"])
+        let out = "${dir.path()}/01.mp3"
+        std.sys.write_text("$out.words.json", "{}")?
+        let done = "{\"status\":\"completed\",\"credits_deducted\":2,\"result\":{\"audio_url\":\"https://cdn.example/a.mp3\"}}"
+        provide { web.Net.Recorded([told("/text-to-speech/v", 200, "{\"id\":\"t1\"}"), told("/history/t1", 200, "{\"status\":\"processing\"}"), told("/history/t1", 200, done), told("cdn.example", 200, "ID3gv")]) } {
+            let made = speak(genvoice(), Wish { voice: "v", text: "Hi" }, out)?
+            assert js.compact(made.json())? == "{\"provider\":\"genvoice\",\"task\":\"t1\",\"credits\":2}"
+            let asked = web.Asked.asked()
+            assert files.read(out)? == "ID3gv" && !files.exists("$out.words.json") && asked.len() == 4 && !asked[3].contains("gv_secret")
+        }
+        provide { web.Net.Recorded([told("/text-to-speech/v", 200, "{\"id\":\"t2\"}"), told("/history/t2", 200, "{\"status\":\"cancelled\",\"error\":\"aborted\"}")]) } {
+            let said = try { let _ = speak(genvoice(), Wish { voice: "v", text: "Hi" }, out)?; "" } catch { narration.Fault { why } => why }
+            assert said == "GenVoice task t2 cancelled: aborted" && web.Asked.asked().len() == 2
+        }
+    }
+}
+
+test "a guide is sent as a file and comes back in the other voice" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("speech-")?
+        defer dir.close_quiet()
+        let guide = "${dir.path()}/guide.wav"
+        std.sys.write_text(guide, "RIFF")?
+        provide { std.sys.Dns.Memory, web.Net.Recorded([told("/speech-to-speech/el", 200, "ID3sts")]) } {
+            let made = speak(eleven(), Wish { voice: "el", guide: .Some(guide) }, "${dir.path()}/sts.mp3")?
+            assert made.request == Option.Some("r1") && files.read("${dir.path()}/sts.mp3")? == "ID3sts"
+            assert (try speak(genvoice(), Wish { voice: "el", guide: .Some(guide) }, "${dir.path()}/no.mp3")) is .Err(_)
+        }
+    }
+}
+
+test "the seller is the one with a key, and its address is checked" {
+    provide { std.sys.Env.Test } {
+        std.sys.Env.TestControl.set("ELEVENLABS_API_KEY", "  ")
+        std.sys.Env.TestControl.set("GENVOICE_API_KEY", "  gv  ")
+        assert seller() == .GenVoice && speaker_of(.GenVoice)?.key == "gv"
+        std.sys.Env.TestControl.set("GENVOICE_API_BASE", "ftp://bad")
+        let said = try { let _ = speaker_of(.GenVoice)?; "" } catch { narration.Fault { why } => why }
+        assert said == "Invalid GENVOICE_API_BASE protocol: ftp:"
+    }
+}

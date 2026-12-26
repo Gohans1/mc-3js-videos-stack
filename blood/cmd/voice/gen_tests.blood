@@ -1,0 +1,80 @@
+namespace voice
+
+/// What `voice:gen` refuses these words with, or `""` once it only shows what it would do.
+priv fn refusal(film: str, words: Vec<str>) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    try {
+        let given = args.read(args.Rules { help: GEN_HELP, options: ["--try", "--takes N", "--guide FILE", "--dry-run", "--yes"] }, words)?
+        let _ = preview(order_of(film, given)?)?
+        ""
+    } catch { args.Halt { code, err, .. } => "$code $err" }
+}
+
+test "voice:gen refuses what cannot be made before it asks anybody" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("gen-")?
+        defer dir.close_quiet()
+        let film = dir.path()
+        narration.test_film(film, "{broken", [])?
+        assert refusal(film, ["--takes", "1"]).starts_with("2 --takes N makes") && refusal(film, ["--takes", "21", "--try", "01"]).starts_with("2 --takes requires")
+        assert refusal(film, ["--guide", "g.wav", "01", "02"]).starts_with("2 --guide requires exactly") && refusal(film, ["--try"]).starts_with("2 --try needs")
+        assert refusal(film, []).starts_with("1 src/edit.json is not valid JSON")
+        let with = { edit: str, words: Vec<str> => { std.sys.write_text("$film/src/edit.json", edit) ?? (); refusal(film, words) } }
+        assert with("{\"takes\":[{\"id\":\"01\",\"voice\":\"v\",\"text\":\"Hi.\"},{\"id\":\"02\",\"text\":\"Yo.\"},{\"id\":\"03\",\"guide\":\"g.wav\"}]}", []).contains("Take \"02\", \"03\" has no voice")
+        assert with("{\"takes\":[{\"id\":\"01\",\"voice\":\"v\",\"text\":\" \"}]}", []).contains("missing non-empty text")
+        assert with("{\"takes\":[{\"id\":\"01\"},{\"id\":\"01\"}]}", []).contains("Duplicate take id")
+        assert with("{\"takes\":[{\"id\":7}]}", []).contains("Invalid take id \"7\"")
+        assert with("{\"takes\":[{\"id\":\"01\",\"voice\":\"v\",\"text\":\"a\",\"stability\":2}]}", []).contains("between 0 and 1")
+        assert with("{\"takes\":[{\"id\":\"01\",\"voice\":\"v\",\"guide\":\"../g.wav\"}]}", []).contains("escapes film directory")
+        assert with("{\"takes\":[{\"id\":\"01\",\"voice\":\"v\",\"guide\":\"g.wav\"}]}", []).contains("Guide audio file not found")
+        assert with("{\"takes\":[]}", ["09"]).starts_with("2 Unknown take id \"09\"")
+        std.sys.Fs.make_dir_all("$film/voice/takes/01.mp3")?
+        assert with("{\"takes\":[{\"id\":\"01\",\"voice\":\"v\",\"text\":\"a\"}]}", []).contains("directory or non-file")
+    }
+}
+
+test "a preview names every file and its cost, and the command that sends it" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("gen-")?
+        defer dir.close_quiet()
+        let film = dir.path()
+        narration.test_film(film, "{\"takes\":[{\"id\":\"01\",\"voice\":\"v\",\"text\":\"Hello.\"},{\"id\":\"02\",\"voice\":\"v\",\"text\":\"New.\"},{\"id\":\"03\",\"voice\":\"v\",\"text\":\"Same.\"}]}", ["02.mp3", "03.wav"])?
+        std.sys.write_text("$film/$TEXTS", "{\"02\":\"Old.\",\"03\":\"Same.\"}")?
+        let rows = preview(order_of(film, args.Given { words: [], options: [], film: .None })?)?
+        assert rows.len() == 2 && rows[0].1 == "voice/takes/01.mp3" && js.compact(rows[0].2)? == "{\"chars\":6,\"voice\":\"v\"}"
+        assert rows[1].1 == "voice/takes/02.mp3, replacing its audio: its words changed since"
+        std.sys.Fs.make_dir_all("$film/voice/try")?
+        std.sys.write_text("$film/voice/try/01_1.mp3", "x")?
+        let tries = preview(order_of(film, args.Given { words: ["01"], options: [args.Typed { flag: "--try" }, args.Typed { flag: "--takes", value: .Some("2") }], film: .None })?)?
+        assert tries.len() == 2 && tries[0].1 == "voice/try/01_2.mp3" && tries[1].1 == "voice/try/01_3.mp3"
+    }
+    assert again(["--dry-run", "02", "--film", "x", "--guide", "voice/my guide.wav"]) == "02 --guide \"voice/my guide.wav\" --yes"
+}
+
+test "a take continues the lines of its own voice, by request while ElevenLabs knows it" {
+    provide { std.sys.MemFs, std.sys.Clock.Test } {
+        let line = { id: str, voice: str => Line { id, text: .Some("text $id"), voice, model: .None, language: .None, speed: .None, stability: .None, guide: .None } }
+        let order = Order { film: "C:\\film", lines: [line("a", "v"), line("x", "w"), line("b", "v"), line("c", "v")], ids: ["b"], is_named: true, tries: 0, guide: .None, texts: .Null }
+        let now = now_ms()
+        let known = std.json.Value.parse("{\"a\":{\"id\":\"ra\",\"at\":$now,\"voiceId\":\"v\",\"model\":\"eleven_v4\"},\"c\":{\"id\":\"rc\",\"at\":${now - 7000000},\"voiceId\":\"v\",\"model\":\"eleven_v4\"}}")?
+        let wish = wish_of(order, 2, known)?
+        assert wish.before == "text a" && wish.after == "text c" && wish.ids_before == ["ra"] && wish.ids_after.is_empty()
+    }
+}
+
+test "a sent take is written with its text and request, and what belonged to the old audio goes" {
+    provide { std.sys.Host, std.sys.Env.Overlay(std.sys.EnvPatch.new().set("ELEVENLABS_API_KEY", "el")?.set("ELEVENLABS_API_BASE", "http://127.0.0.1:1")?.set("RHUBARB", "C:/none/rhubarb.exe")?), std.sys.Dns.Memory, proc.Kernel, gpu_lock.Machine.Live, std.tasks.PoolTasks } {
+        let dir = std.r#test.TempDir.with_prefix("gen-")?
+        defer dir.close_quiet()
+        let film = dir.path()
+        narration.test_film(film, "{\"takes\":[{\"id\":\"01\",\"voice\":\"v\",\"text\":\"Hi\",\"by\":\"hero\"}]}", ["01.wav", "01.wav.words.json", "01.mp3.mouth.json"])?
+        std.sys.write_text("$film/$REQUESTS", "null")?
+        let answer = "{\"audio_base64\":\"SUQzbXAz\",\"alignment\":{\"characters\":[\"H\",\"i\"],\"character_start_times_seconds\":[0,0.1],\"character_end_times_seconds\":[0.1,0.2]}}"
+        provide { web.Net.Recorded([web.Reply { url: "/text-to-speech/v/", status: 200, body: answer, head: "request-id: r1" }]) } {
+            send(order_of(film, args.Given { words: ["01"], options: [], film: .None })?)?
+        }
+        let left: Vec<str> = [e.name.clone() for e in std.sys.Fs.list("$film/voice/takes")?]
+        left.sort()
+        assert left == [".request_ids.json", ".texts.json", "01.mp3", "01.mp3.words.json"]
+        assert files.read("$film/$TEXTS")? == "{\n \"01\": \"Hi\"\n}\n" && files.read("$film/$REQUESTS")?.contains("\"id\": \"r1\"")
+    }
+}
