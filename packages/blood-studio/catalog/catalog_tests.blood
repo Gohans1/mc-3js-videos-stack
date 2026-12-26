@@ -167,7 +167,7 @@ test "the people of a world sit with the avatars, its other parts with the props
         let pass = catalog.Pass { mode: .Fresh }
         catalog.step<catalog.WorldParts>(mut c, mut pass)?
         reindex(mut c)
-        let people = c.query(protocol.Query { path: "People/World casts" })
+        let people = c.query(protocol.Query { path: "People/People by place" })
         assert people.total == 1 && people.items[0].uid == "film-worlds:buffet:chef"
         assert c.query(protocol.Query { path: "World parts" }).total == 1
     }
@@ -305,6 +305,8 @@ test "a sound YouTube claims says so on its card, in its kit view and in what is
         for row in c.query(protocol.Query { q: "theme" }).items { assert row.content_id }
         assert c.get("theme") is .Some(theme) && theme.record.content_id && theme.copy.contains("YouTube Content ID: claimed if uploaded")
         assert c.get("kit:theme") is .Some(kit) && kit.record.content_id && kit.record.license == "CC BY 4.0"
+        let marked = c.mark(protocol.MarkChange { uid: "kit:theme", note: .Some("nice") })?
+        assert marked.record.content_id && marked.record.license == "CC BY 4.0" && marked.copy.contains("YouTube Content ID")
         assert c.get("chest") is .Some(chest) && !chest.record.content_id && chest.record.redistribute == "minecraft"
     }
 }
@@ -373,12 +375,115 @@ test "facts read as a person writes them" {
 }
 
 test "a sound of the kit is named without its store, its shelf and its hash" {
-    assert catalog.kit_name("of-bgm-accelerating-toms-alarm-e1adae") == "Accelerating toms alarm"
-    assert catalog.kit_name("bgm-amalgam") == "Amalgam"
-    assert catalog.kit_name("mixkit-1473") == "Mixkit 1473"
+    assert catalog.kit_name("of-bgm-accelerating-toms-alarm-e1adae", "bgm", ["tense"]) == "Accelerating toms alarm"
+    assert catalog.kit_name("bgm-amalgam", "bgm", []) == "Amalgam"
+    assert catalog.kit_name("sfx-card-drop", "comedy-glitch", []) == "Card drop"
+    assert catalog.kit_name("mixkit-1473", "whoosh", ["medium", "whoosh"]) == "Whoosh, medium 1473"
+    assert catalog.kit_name("mixkit-1430", "pop-ui", ["shutter"]) == "Click, shutter 1430"
+    assert catalog.kit_name("mixkit-2608", "whoosh", []) == "Whoosh 2608"
 }
 
 test "an id keeps its letters where a sentence gets a capital" {
     assert catalog.capitalized("rapid clip-ons: near, then far") == "Rapid clip-ons: near, then far"
     assert catalog.capitalized("block:oak_log") == "block:oak_log"
+}
+
+test "an id with capitals comes first when it is typed" {
+    let c = catalog.Catalog {
+        config: catalog.Config { repo: "repo", cache: "cache" }
+        roots: catalog.Roots { repo: "repo", local: "repo/vault", external: "external" }
+    }
+    let records: Vec<protocol.Record> = [
+        protocol.Record { uid: "other", kind: "prop", path: "Props", title: "mocap:ual1/Idle" },
+        protocol.Record { uid: "mocap:ual1/Idle", kind: "clip", path: "Motion", title: "Standing" },
+    ]
+    c.sets.push(catalog.Snapshot { schema: 1, name: "all", records: move records })
+    reindex(mut c)
+    assert c.query(protocol.Query { q: "mocap:ual1/Idle" }).items[0].uid == "mocap:ual1/Idle"
+}
+
+test "a claimed track a film downloaded warns there too" {
+    let c = catalog.Catalog {
+        config: catalog.Config { repo: "repo", cache: "cache" }
+        roots: catalog.Roots { repo: "repo", local: "repo/vault", external: "external" }
+    }
+    let records: Vec<protocol.Record> = [
+        protocol.Record { uid: "theme", kind: "bgm", path: "Sound/Music", title: "Theme", url: "https://a/theme", content_id: true, sound: true },
+        protocol.Record { uid: "film-asset:1", kind: "film-asset", path: "Used in films/Sounds", title: "Theme", url: "https://a/theme" },
+        protocol.Record { uid: "film-asset:2", kind: "film-asset", path: "Used in films/Sounds", title: "Rain", url: "https://a/rain" },
+    ]
+    c.sets.push(catalog.Snapshot { schema: 1, name: "all", records: move records })
+    reindex(mut c)
+    for row in c.query(protocol.Query { path: "Used in films" }).items { assert row.content_id == (row.uid == "film-asset:1") }
+    assert c.get("film-asset:1") is .Some(used) && used.copy.contains("YouTube Content ID")
+}
+
+test "everything opens with one picture of every folder" {
+    let c = catalog.Catalog {
+        config: catalog.Config { repo: "repo", cache: "cache" }
+        roots: catalog.Roots { repo: "repo", local: "repo/vault", external: "external" }
+    }
+    let records: Vec<protocol.Record> = [
+        protocol.Record { uid: "a", kind: "prop", path: "Props/Office", title: "Desk" },
+        protocol.Record { uid: "b", kind: "prop", path: "Props/Office", title: "Chair" },
+        protocol.Record { uid: "c", kind: "prop", path: "Props/Food", title: "Bread" },
+        protocol.Record { uid: "old", kind: "block", path: "Minecraft legacy/Blocks", title: "Oak" },
+    ]
+    for uid in ["b", "c", "old"] { c.pictures.insert(uid.clone(), "$uid.webp") }
+    c.sets.push(catalog.Snapshot { schema: 1, name: "all", records: move records })
+    reindex(mut c)
+    let page = c.query(protocol.Query {})
+    let order: Vec<str> = []
+    for i in 0..page.items.len() { order.push(page.items[i].uid.clone()) }
+    assert order == ["b", "c", "a", "old"]
+    assert c.query(protocol.Query { path: "Props" }).items[0].uid == "a"
+}
+
+test "the folders of a shelf stand in the guide's order, with their line" {
+    let c = catalog.Catalog {
+        config: catalog.Config { repo: "repo", cache: "cache" }
+        roots: catalog.Roots { repo: "repo", local: "repo/vault", external: "external" }
+    }
+    let records: Vec<protocol.Record> = [
+        protocol.Record { uid: "agx-look:golden", kind: "agx-look", path: "Look & FX/AgX looks", title: "Golden" },
+        protocol.Record { uid: "gobo:ies-cone", kind: "gobo", path: "Look & FX/Gobos", title: "Ies cone" },
+        protocol.Record { uid: "sky-preset:dusk", kind: "sky-preset", path: "Look & FX/Sky", title: "Dusk" },
+        protocol.Record { uid: "look:noir", kind: "look", path: "Look & FX/Looks", title: "Noir", about: "Deep blacks" },
+    ]
+    catalog.shelve(mut records)
+    assert records[0].path == records[3].path && records[0].about == "Contrast of the film curve alone" && records[3].about == "Deep blacks"
+    assert records[1].title == "Cone of a ceiling lamp"
+    c.sets.push(catalog.Snapshot { schema: 1, name: "all", records: move records })
+    reindex(mut c)
+    let tree = c.tree()
+    assert tree[0].title == "Light & sky" && tree[0].children[0].title == "Skies" && tree[0].children[1].title == "Light patterns"
+    assert tree[0].children[1].about.contains("gobos") && tree[1].children.len() == 1
+}
+
+test "the guide names only shelves there are, each folder once" {
+    let shelves = catalog.shelves()
+    let seen: Set<str> = Set.new()
+    for (path, about) in catalog.guide() {
+        assert !about.is_empty() && seen.insert(path.clone())
+        let known = false
+        for k in 0..shelves.len() { if catalog.below_node(path, shelves[k].0) { known = true } }
+        assert known
+    }
+}
+
+test "acting modules say what one sees, and helpers are left out" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed } {
+        std.sys.Fs.make_dir_all("repo/packages/film-kit/src")?
+        for name in ["blinks", "hash", "newcomer"] { std.sys.write_text("repo/packages/film-kit/src/$name.ts", "")? }
+        let c = catalog.Catalog {
+            config: catalog.Config { repo: "repo", cache: "cache" }
+            roots: catalog.Roots { repo: "repo", local: "repo/vault", external: "external" }
+        }
+        let pass = catalog.Pass { mode: .Fresh }
+        catalog.step<catalog.ActingModules>(mut c, mut pass)?
+        reindex(mut c)
+        assert c.get("film-kit:blinks") is .Some(blinks) && blinks.record.title == "Blinking" && !blinks.record.about.is_empty()
+        assert c.get("film-kit:hash").is_none() && c.get("film-kit:newcomer").is_some()
+        assert c.sets[0].problems.len() == 1
+    }
 }

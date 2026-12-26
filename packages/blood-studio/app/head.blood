@@ -18,7 +18,7 @@ pub fn input(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, key: str,
     v.stack(key, ui.Box { w, h: .Fixed(INPUT_H), style: look.box }, |mut v| {
         v.row("inner", ui.Box { w: .Fill, h: .Fill, align: .Center, pad: ui.Insets { left: 10.0, top: 0.0, right: 10.0, bottom: 0.0, specified: true } }, |mut v| {
             // The field's own text starts 10 points in.
-            v.text_box("sign", sign, .Fixed(lead - 20.0), .Fixed(24.0), look.sign_large)
+            v.text_box("sign", sign, .Fixed(lead - 20.0), .Fixed(24.0), look.sign)
             v.field("field", hint, value, ui.FieldSpec { w: .Fill, h: .Fixed(INPUT_H), style: look.field }, send)
         })
         if value.is_empty() && !s.native {
@@ -77,8 +77,18 @@ priv fn chip(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, chip: app
         v.on_click(.Pick(.Folder { path: chip.path.clone() }))
         v.describe(ui.SELECTABLE | if chip.on { ui.SELECTED } else { 0u8 }, "${chip.label}, ${chip.count} ${if chip.count == "1" { "item" } else { "items" }}")
         v.text_box("label", chip.label, .Fixed(s.fonts.width(chip.label, app.BODY)), .Fixed(18.0), look.body)
-        v.text_box("count", chip.count, .Fill, .Fixed(16.0), look.small)
+        v.text_box("count", chip.count, .Fill, .Fixed(16.0), if chip.on { look.small_on } else { look.small })
     })
+}
+
+/// One line on what is listed, for whoever does not know the name over it.
+priv fn about_scope(s: app.Model) -> str {
+    match s.scope {
+        .All => "One picture from every folder comes first. Choose a folder on the left, or search for a word."
+        .Favorites => "What you starred, for quick use."
+        .Noted => "What you wrote a note on. An AI reads the notes too."
+        .Folder { path } => app.about_folder(s.folders, path)
+    }
 }
 
 priv fn found(s: app.Model) -> str {
@@ -100,9 +110,15 @@ pub fn head(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, frame: app
             if !small {
                 let count = found(s)
                 let count_w = s.fonts.width(count, app.BODY)
-                title(s, mut v, look, inner - folders_w - clear_w - search_w - count_w - 60.0)
-                v.text_box("found", count, .Fixed(count_w + 6.0), .Fixed(18.0), look.soft)
-                v.spacer("space", .Fill, .Fixed(1.0))
+                let room = inner - folders_w - clear_w - search_w - 40.0
+                v.col("where", ui.Box { w: .Fill, h: .Fixed(46.0), justify: .Center }, |mut v| {
+                    v.row("names", ui.Box { h: .Fixed(28.0), gap: GAP, align: .Center }, |mut v| {
+                        title(s, mut v, look, room - count_w - 20.0)
+                        v.text_box("found", count, .Fixed(count_w + 6.0), .Fixed(18.0), look.soft)
+                    })
+                    let about = about_scope(s)
+                    if !about.is_empty() { v.text_box("about", s.fonts.fitted(about, room, app.BODY), .Fill, .Fixed(18.0), look.soft) }
+                })
             }
             if clear_w > 0.0 { v.button_box("clear", "Clear", .Fixed(clear_w), .Fixed(INPUT_H), look.quiet, .Query("")) }
             let hint = match s.scope {

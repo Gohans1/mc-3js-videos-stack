@@ -6,14 +6,14 @@ const ROW_H: f32 = 28.0
 const ROW_TOUCH_H: f32 = 44.0
 const SIDE_PAD: f32 = 10.0
 /// Kept free before every name, so that names line up whether or not a folder opens.
-const ARROW_W: f32 = 22.0
+const ARROW_W: f32 = 28.0
 const INDENT: f32 = 14.0
 const COUNT_W: f32 = 44.0
 
 priv fn insets(left: f32, top: f32, right: f32, bottom: f32) -> ui.Insets { ui.Insets { left, top, right, bottom, specified: true } }
 
-priv fn count_text(mut v: ui.View<app.Msg>, look: app.Palette, count: u64) {
-    v.text_box("count", if count == 0 { "" } else { app.counted(count) }, .Fixed(COUNT_W), .Fixed(16.0), look.small_right)
+priv fn count_text(mut v: ui.View<app.Msg>, look: app.Palette, on: bool, count: u64) {
+    v.text_box("count", if count == 0 { "" } else { app.counted(count) }, .Fixed(COUNT_W), .Fixed(16.0), if on { look.small_right_on } else { look.small_right })
 }
 
 priv fn list_row(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, h: f32, key: str, sign: str, label: str, count: u64, move scope: app.Scope) {
@@ -23,7 +23,7 @@ priv fn list_row(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, h: f3
         v.describe(ui.SELECTABLE | if on { ui.SELECTED } else { 0u8 }, label)
         v.text_box("sign", sign, .Fixed(ARROW_W), .Fixed(18.0), look.sign)
         v.text_box("label", label, .Fill, .Fixed(18.0), if on { look.strong } else { look.body })
-        count_text(mut v, look, count)
+        count_text(mut v, look, on, count)
     })
 }
 
@@ -46,7 +46,21 @@ priv fn folder_row(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, h: 
             v.spacer("fold", .Fixed(ARROW_W), .Fill)
         }
         v.text_box("label", s.fonts.fitted(folder.title, room, if on { app.STRONG } else { app.BODY }), .Fill, .Fixed(18.0), if on { look.strong } else { look.body })
-        count_text(mut v, look, folder.count)
+        count_text(mut v, look, on, folder.count)
+    })
+}
+
+/// What the keyboard does, where it is always in sight.
+priv fn shortcuts(mut v: ui.View<app.Msg>, look: app.Palette) {
+    let keys: [(str, str); 3] = [("Search", "Ctrl K"), ("Next item", "← ↑ ↓ →"), ("Close", "Esc")]
+    v.rect("line over keys", ui.Box { h: .Fixed(1.0), style: look.line })
+    v.col("keys", ui.Box { pad: insets(SIDE_PAD + ARROW_W, 10.0, SIDE_PAD + 10.0, 12.0) }, |mut v| {
+        for (does, key) in keys {
+            v.row(does, ui.Box { h: .Fixed(20.0), align: .Center }, |mut v| {
+                v.text_box("does", does, .Fill, .Fixed(16.0), look.small)
+                v.text_box("key", key, .Fixed(72.0), .Fixed(16.0), look.small_right)
+            })
+        }
     })
 }
 
@@ -74,6 +88,7 @@ pub fn sidebar(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, touch: 
                 folder_row(s, mut v, look, h, i)
             }
         })
+        if !touch { shortcuts(mut v, look) }
     })
 }
 

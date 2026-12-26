@@ -67,7 +67,7 @@ priv fn starts_word(text: str, word: str) -> bool {
 /// word in the title, every word in the title or folder, or only somewhere in the description.
 priv fn distance(q: str, words: Vec<str>, r: protocol.Record) -> u64 {
     let title = std.text.lower(r.title)
-    if title == q || r.uid == q { return 0 }
+    if title == q || std.text.lower(r.uid) == q { return 0 }
     if title.starts_with(q) { return 1 }
     let named = true
     let near = true
@@ -92,6 +92,9 @@ pub fn Catalog.query(c: catalog.Catalog, q: protocol.Query) -> protocol.Page {
     let phrase = std.text.join(words, " ")
     let page = protocol.Page { version: c.revision, total: 0 }
     let tiers: Vec<Vec<u64>> = [[], [], [], [], [], [], [], [], [], []]
+    // Everything at once opens with one picture of every folder, then the rest.
+    let whole = words.is_empty() && q.path.is_empty() && q.kind.is_empty() && q.role.is_empty() && !q.fav && !q.noted
+    let shown: Set<str> = Set.new()
     for k in 0..c.items.len() {
         let r: view protocol.Record = record_of(c, k)
         if !q.kind.is_empty() && r.kind != q.kind { continue }
@@ -101,12 +104,14 @@ pub fn Catalog.query(c: catalog.Catalog, q: protocol.Query) -> protocol.Page {
         if q.noted && note.is_none() { continue }
         if !q.role.is_empty() && !(note is .Some(found) && found.role == q.role) { continue }
         if words.is_empty() {
-            tiers[0].push(k)
+            let sample = whole && !catalog.is_legacy(r.path) && c.pictures.contains(r.uid) && shown.insert(r.path.clone())
+            let tier: u64 = if whole && !sample { 1 } else { 0 }
+            tiers[tier].push(k)
             continue
         }
         let written = if note is .Some(found) { std.text.lower(found.text) } else { "" }
         if !catalog.words_in(words, c.items[k].haystack, written) { continue }
-        let behind = if catalog.is_legacy(r.path) && !r.sound && r.uid != phrase { 5 } else { 0 }
+        let behind = if catalog.is_legacy(r.path) && !r.sound && std.text.lower(r.uid) != phrase { 5 } else { 0 }
         tiers[catalog.distance(phrase, words, r) + behind].push(k)
     }
     for t in 0..tiers.len() {
@@ -125,6 +130,13 @@ priv fn is_favorite(c: catalog.Catalog, list: Option<u64>, groups: Set<str>, r: 
     catalog.starred(c.marks.lists[i], r) || !r.group.is_empty() && groups.contains(r.group)
 }
 
+/// Whether YouTube claims this sound, the one it is a second view of, or the download a film's
+/// ledger names by the same address.
+priv fn is_claimed(c: catalog.Catalog, r: protocol.Record) -> bool {
+    r.content_id || !r.url.is_empty() && c.claimed.contains(r.url) ||
+        !r.star.is_empty() && c.by_uid.lookup(r.star.clone()) is .Some(other) && record_of(c, other).content_id
+}
+
 priv fn row_of(c: catalog.Catalog, k: u64, list: Option<u64>, groups: Set<str>) -> protocol.Row {
     let r: view protocol.Record = record_of(c, k)
     let row = protocol.Row {
@@ -135,13 +147,12 @@ priv fn row_of(c: catalog.Catalog, k: u64, list: Option<u64>, groups: Set<str>) 
         about: catalog.shortened(r.about, 160)
         origin: r.origin.clone()
         license: r.license.clone()
-        content_id: r.content_id
+        content_id: catalog.is_claimed(c, r)
         picture: c.pictures.lookup(r.uid.clone()) ?? ""
         audio: !r.preview.audio.is_empty()
         video: !r.preview.video.is_empty()
         favorite: catalog.is_favorite(c, list, groups, r)
     }
-    if !r.star.is_empty() && c.by_uid.lookup(r.star.clone()) is .Some(other) && record_of(c, other).content_id { row.content_id = true }
     if c.marks.notes.get_view(r.uid.clone()) is .Some(found) {
         row.note = found.text.clone()
         row.role = found.role.clone()
@@ -154,29 +165,29 @@ pub fn shortened(text: str, max: u64) -> str {
     "${text[0..text.floor_char_boundary(max)]}..."
 }
 
-/// The full item. Its films include every film whose ledger names the same source URL.
+/// The full item.
 pub fn Catalog.get(c: catalog.Catalog, uid: str) -> Option<protocol.Detail> {
     let .Some(k) = c.by_uid.lookup(uid.clone()) else { return .None }
-    let record = record_of(c, k).to_owned()
+    .Some(catalog.detail_of(c, record_of(c, k).to_owned()))
+}
+
+/// An item with what other places know of it: every film whose ledger names the same source, and
+/// for a second view of a sound the recording it stars, under the same rights.
+priv fn detail_of(c: catalog.Catalog, move record: protocol.Record) -> protocol.Detail {
     if !record.url.is_empty() && c.films_of_url.get_view(record.url.clone()) is .Some(films) {
         for i in 0..films.len() {
             if !record.films.contains(films[i]) { record.films.push(films[i].clone()) }
         }
     }
-    // A second view of a sound plays the recording it stars, under the same rights.
     if record.preview.audio.is_empty() && !record.star.is_empty() && c.by_uid.lookup(record.star.clone()) is .Some(other) {
         let played: view protocol.Record = record_of(c, other)
         record.preview.audio = played.preview.audio.clone()
-        record.content_id = played.content_id
         if record.license.is_empty() {
             record.license = played.license.clone()
             record.redistribute = played.redistribute.clone()
         }
     }
-    .Some(catalog.detail_of(c, move record))
-}
-
-priv fn detail_of(c: catalog.Catalog, move record: protocol.Record) -> protocol.Detail {
+    record.content_id = catalog.is_claimed(c, record)
     let mine = catalog.mine_of(c, record)
     let picture = c.pictures.lookup(record.uid.clone()) ?? ""
     let detail = protocol.Detail { record: move record, mine, picture }
@@ -187,12 +198,13 @@ priv fn detail_of(c: catalog.Catalog, move record: protocol.Record) -> protocol.
 priv struct Branch {
     title: str
     path: str
+    about: str = ""
     count: u64 = 0
     children: Vec<u64> = []
 }
 
 priv fn node_of(branches: Vec<catalog.Branch>, at: u64) -> protocol.Node {
-    let node = protocol.Node { path: branches[at].path.clone(), title: branches[at].title.clone(), count: branches[at].count }
+    let node = protocol.Node { path: branches[at].path.clone(), title: branches[at].title.clone(), about: branches[at].about.clone(), count: branches[at].count }
     for i in 0..branches[at].children.len() { node.children.push(catalog.node_of(branches, branches[at].children[i])) }
     node
 }
@@ -232,6 +244,9 @@ pub fn Catalog.tree(c: catalog.Catalog) -> Vec<protocol.Node> {
     }
     let out: Vec<protocol.Node> = []
     let shelves = catalog.shelves()
+    for (path, about) in catalog.guide() {
+        if found.lookup(path.clone()) is .Some(at) { branches[at].about = about.clone() }
+    }
     for i in 0..roots.len() {
         let node = catalog.node_of(branches, roots[i])
         node.section = catalog.section_of(shelves, node.title)

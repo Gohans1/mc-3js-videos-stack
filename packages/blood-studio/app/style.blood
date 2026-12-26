@@ -2,7 +2,7 @@
 /// declares no colour of its own.
 ///
 /// Surfaces rise in steps from the ground the pictures lie on. Text has three strengths. The accent
-/// marks what is chosen and the one main action; amber marks a favourite or a warning.
+/// marks what is chosen and the one main action, amber a favourite, coral a warning.
 namespace app
 
 const GROUND: u32 = 0x0F1012
@@ -14,11 +14,13 @@ const HELD: u32 = 0x32343C
 const LINE: u32 = 0x2A2B31
 const INK: u32 = 0xECEDF0
 const SOFT: u32 = 0xA8ABB6
-const FAINT: u32 = 0x858995
-const ACCENT: u32 = 0x5562D6
+const FAINT: u32 = 0x9094A0
+const ACCENT: u32 = 0x4F5BCB
+const ACCENT_LINE: u32 = 0x7C88F0
 const ACCENT_INK: u32 = 0xB4BDFF
 const CHOSEN: u32 = 0x282C47
 const AMBER: u32 = 0xF2C14E
+const CORAL: u32 = 0xFF9D7A
 
 const RADIUS: f32 = 7.0
 const CARD_RADIUS: f32 = 12.0
@@ -53,18 +55,21 @@ pub struct Palette {
     pub soft: ui.StyleId
     pub small: ui.StyleId
     pub small_right: ui.StyleId
+    /// Small text on what is chosen.
+    pub small_on: ui.StyleId
+    pub small_right_on: ui.StyleId
+    /// A small text that leads somewhere.
+    pub small_link: ui.StyleId
     pub warning: ui.StyleId
+    pub warning_body: ui.StyleId
     pub small_center: ui.StyleId
     /// A letter that stands for a picture.
     pub sign: ui.StyleId
-    pub sign_large: ui.StyleId
     /// What a row does, shown while the pointer is on the row.
     pub hint: ui.StyleId
     pub label: ui.StyleId
     pub star: ui.StyleId
     pub link: ui.StyleId
-    /// A second line on a chosen card.
-    pub on_accent: ui.StyleId
     pub grip: ui.StyleId
 }
 
@@ -97,14 +102,14 @@ pub fn palette(mut v: ui.View<app.Msg>) -> app.Palette {
         panel: v.style(ui.Style { clip_children: true, fade_enter: true, transition: swift })
         arriving: v.style(ui.Style { fade_enter: true, transition: swift })
         card: v.style(ui.Style { radius: CARD_RADIUS, ..pressable(.None, RAISED, LIFTED) })
-        card_on: v.style(ui.Style { radius: CARD_RADIUS, ..pressable(.Some(ACCENT), ACCENT, ACCENT) })
+        card_on: v.style(ui.Style { radius: CARD_RADIUS, border_w: 2.0, border: .Some(rgb(ACCENT_LINE)), ..pressable(.Some(CHOSEN), CHOSEN, CHOSEN) })
         picture: v.style(ui.Style { bg: .Some(rgb(RAISED)), radius: RADIUS })
         row: v.style(pressable(.None, RAISED, LIFTED))
         row_on: v.style(pressable(.Some(CHOSEN), CHOSEN, CHOSEN))
         quiet: v.style(pressable(.None, LIFTED, HELD))
         button: v.style(pressable(.Some(LIFTED), HELD, LIFTED))
         button_on: v.style(ui.Style { color: .Some(rgb(AMBER)), ..pressable(.Some(LIFTED), HELD, LIFTED) })
-        accent: v.style(ui.Style { font: ui.Font.sized(app.STRONG.size, ui.FACE_SEMIBOLD), ..pressable(.Some(ACCENT), 0x6470E4, 0x4853BE) })
+        accent: v.style(ui.Style { font: ui.Font.sized(app.STRONG.size, ui.FACE_SEMIBOLD), ..pressable(.Some(ACCENT), 0x4852BB, 0x414AA8) })
         chip: v.style(ui.Style { radius: app.CHIP_H / 2.0, ..pressable(.Some(RAISED), LIFTED, HELD) })
         chip_on: v.style(ui.Style { radius: app.CHIP_H / 2.0, ..pressable(.Some(CHOSEN), CHOSEN, CHOSEN) })
         box: v.style(ui.Style { bg: .Some(rgb(RAISED)), radius: RADIUS, ..letters(app.BODY, INK) })
@@ -117,16 +122,18 @@ pub fn palette(mut v: ui.View<app.Msg>) -> app.Palette {
         body: v.style(letters(app.BODY, INK))
         soft: v.style(letters(app.BODY, SOFT))
         small: v.style(letters(app.SMALL, FAINT))
-        warning: v.style(letters(app.SMALL, AMBER))
+        small_on: v.style(letters(app.SMALL, SOFT))
+        small_right_on: v.style(ui.Style { text_align: .Some(.Right), ..letters(app.SMALL, SOFT) })
+        small_link: v.style(ui.Style { hover_color: .Some(rgb(INK)), inherit_hover: true, ..letters(app.SMALL, FAINT) })
+        warning: v.style(letters(app.SMALL, CORAL))
+        warning_body: v.style(letters(app.BODY, CORAL))
         small_right: v.style(ui.Style { text_align: .Some(.Right), ..letters(app.SMALL, FAINT) })
         small_center: v.style(ui.Style { text_align: .Some(.Center), ..letters(app.SMALL, FAINT) })
         sign: v.style(ui.Style { text_align: .Some(.Center), ..letters(app.SIGN, FAINT) })
-        sign_large: v.style(ui.Style { text_align: .Some(.Center), ..letters(app.SIGN_LARGE, FAINT) })
         hint: v.style(ui.Style { opacity: 0.0, hover_opacity: .Some(1.0), inherit_hover: true, text_align: .Some(.Right), ..letters(app.SMALL, SOFT) })
         label: v.style(letters(app.LABEL, FAINT))
         star: v.style(letters(app.BODY, AMBER))
         link: v.style(letters(app.BODY, ACCENT_INK))
-        on_accent: v.style(letters(app.SMALL, 0xDDE1FF))
         grip: v.style(ui.Style { bg: .Some(rgb(HELD)), hover_bg: .Some(rgb(0x555866)), inherit_hover: true, radius: 3.0 })
     }
 }

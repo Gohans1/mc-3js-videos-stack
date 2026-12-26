@@ -23,8 +23,7 @@ pub struct Type {
 }
 
 pub const HEAD: app.Type = app.Type { size: 18.0, strong: true }
-pub const SIGN: app.Type = app.Type { size: 15.0 }
-pub const SIGN_LARGE: app.Type = app.Type { size: 20.0 }
+pub const SIGN: app.Type = app.Type { size: 17.0 }
 /// The folders above the one the head names.
 pub const CRUMB: app.Type = app.Type { size: 18.0 }
 pub const NAME: app.Type = app.Type { size: 15.0, strong: true }

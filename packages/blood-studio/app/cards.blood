@@ -28,13 +28,28 @@ pub fn kind_name(kind: str) -> str {
     "$first${words[1..]}"
 }
 
-/// What a card says under its name: a person's note, or YouTube's claim on a sound, or the rest of a long name, or what sets the
-/// item apart, or else the folder it is in.
-priv fn second_line(row: protocol.Row, rest: str) -> str {
+/// `a/b/c` as `b › c`.
+priv fn near_path(path: str) -> str {
+    let from: u64 = 0
+    let last: u64 = 0
+    for i in 0..path.len() {
+        if path.byte(i) != '/' { continue }
+        from = last
+        last = i + 1
+    }
+    path[from..].replace("/", " › ")
+}
+
+/// What a card says under its name: a person's note, or YouTube's claim on a sound, or the rest of a
+/// long name, or what sets the item apart, or else the folder it is in, unless that is the open one.
+/// Everything at once shows folders by a picture each, so there the folder comes first.
+priv fn second_line(s: app.Model, row: protocol.Row, rest: str) -> str {
     if !row.note.is_empty() { return "✎ ${row.note}" }
     if row.content_id { return "© Claimed by Content ID" }
+    if s.scope == .All && s.query.is_empty() { return near_path(row.path) }
     if !rest.is_empty() { return rest.clone() }
     if !row.about.is_empty() { return row.about.clone() }
+    if s.scope is .Folder { path } && path == row.path { return "" }
     app.scope_title(.Folder { path: row.path.clone() })
 }
 
@@ -72,9 +87,9 @@ priv fn card(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, grid: app
                 v.text_box("title", if lines.is_empty() { "" } else { lines[0].clone() }, .Fill, .Fixed(18.0), look.body)
                 if row.favorite { v.text_box("star", "★", .Fixed(star_w), .Fixed(18.0), look.star) }
             })
-            let line = second_line(row, if lines.len() > 1 { lines[1].clone() } else { "" })
+            let line = second_line(s, row, if lines.len() > 1 { lines[1].clone() } else { "" })
             let warned = row.content_id && row.note.is_empty()
-            v.text_box("line", s.fonts.fitted(line, grid.picture_w - 8.0, app.SMALL), .Fill, .Fixed(16.0), if selected { look.on_accent } else if warned { look.warning } else { look.small })
+            v.text_box("line", s.fonts.fitted(line, grid.picture_w - 8.0, app.SMALL), .Fill, .Fixed(16.0), if warned { look.warning } else if selected { look.small_on } else { look.small })
         })
     })
 }
@@ -94,7 +109,10 @@ pub fn scrollbar(mut v: ui.View<app.Msg>, look: app.Palette, grid: app.Grid) {
 
 priv fn nothing(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, width: f32) {
     let searched = !s.query.is_empty()
-    let (what, why) = if searched {
+    let away = s.offline && !s.rows.known
+    let (what, why) = if away {
+        ("Blood Studio's server does not answer", "It may still be starting. This page goes on by itself as soon as it answers.")
+    } else if searched {
         ("Nothing found", "Nothing in ${app.scope_title(s.scope)} matches “${s.query}”.")
     } else if s.scope == .Noted {
         ("No notes yet", "Open an item and write a note. It is listed here.")
@@ -107,6 +125,7 @@ priv fn nothing(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, width:
         v.text_box("what", what, .Fixed(s.fonts.width(what, app.HEAD)), .Fixed(24.0), look.head)
         let line = s.fonts.fitted(why, width - 48.0, app.BODY)
         v.text_box("why", line, .Fixed(s.fonts.width(line, app.BODY)), .Fixed(18.0), look.soft)
+        if away { return }
         v.row("ways out", ui.Box { w: .Hug, h: .Fixed(46.0), gap: 8.0, align: .End }, |mut v| {
             if searched && s.scope != .All { v.button_box("everywhere", "Search everything", .Fixed(148.0), .Fixed(app.INPUT_H), look.accent, .SearchEverywhere) }
             if searched { v.button_box("clear", "Clear search", .Fixed(112.0), .Fixed(app.INPUT_H), look.button, .Query("")) }
@@ -118,7 +137,7 @@ priv fn nothing(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, width:
 pub fn cards(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, frame: app.Frame, grid: app.Grid) {
     v.col("viewport", ui.Box { w: .Fill, h: .Fill }, |mut v| {
         v.describe(0u8, "Results")
-        if s.rows.known && s.rows.total == 0 {
+        if s.rows.known && s.rows.total == 0 || s.offline && !s.rows.known {
             nothing(s, mut v, look, frame.main_w)
             return
         }

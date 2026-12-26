@@ -47,7 +47,7 @@ priv fn fact_row(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, fact:
         v.col("lines", ui.Box.fill(), |mut v| {
             for i in 0..fact.lines.len() {
                 v.row_ix(i, ui.Box { h: .Fixed(LINE_H) }, |mut v| {
-                    v.text_box("line", fact.lines[i], .Fill, .Fixed(LINE_H), if link { look.link } else if fact.warns { look.star } else { look.body })
+                    v.text_box("line", fact.lines[i], .Fill, .Fixed(LINE_H), if link { look.link } else if fact.warns { look.warning_body } else { look.body })
                 })
             }
         })
@@ -135,10 +135,20 @@ priv fn title_bar(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, sele
     let place = if selected.at is .Some(at) && s.rows.known { "${app.counted(at + 1)} of ${app.counted(s.rows.total)}" } else { "" }
     let place_w: f32 = if listed { s.fonts.width(place, app.SMALL) + 8.0 } else { 0.0 }
     let room = inner - place_w - if listed { 104.0 } else { 40.0 }
-    v.row("head", ui.Box { w: .Fill, h: .Fixed(app.BAR_H), gap: 4.0, align: .Center, style: look.side, pad: ui.Insets { left: PAD, top: 0.0, right: PAD - 8.0, bottom: 0.0, specified: true } }, |mut v| {
+    let names = if row.title.is_empty() { ["Opening…"] } else { s.fonts.wrapped(row.title, room, app.NAME, 3) }
+    let more = (names.len() - 1).to_f32() * 20.0
+    v.row("head", ui.Box { w: .Fill, h: .Fixed(app.BAR_H + more), gap: 4.0, align: .Center, style: look.side, pad: ui.Insets { left: PAD, top: 0.0, right: PAD - 8.0, bottom: 0.0, specified: true } }, |mut v| {
         v.col("words", ui.Box { w: .Fill, gap: 2.0 }, |mut v| {
-            v.text_box("name", if row.title.is_empty() { "Opening…" } else { s.fonts.fitted(row.title, room, app.NAME) }, .Fill, .Fixed(20.0), look.name)
-            v.text_box("where", s.fonts.fitted(row.path.replace("/", " › "), room, app.SMALL), .Fill, .Fixed(16.0), look.small)
+            for i in 0..names.len() {
+                v.row_ix(i, ui.Box { h: .Fixed(20.0) }, |mut v| { v.text_box("name", names[i], .Fill, .Fixed(20.0), look.name) })
+            }
+            v.row("where", ui.Box { h: .Fixed(16.0) }, |mut v| {
+                if !row.path.is_empty() {
+                    v.on_click(.Pick(.Folder { path: row.path.clone() }))
+                    v.describe(0u8, "Go to this folder")
+                }
+                v.text_box("path", s.fonts.fitted(row.path.replace("/", " › "), room, app.SMALL), .Fill, .Fixed(16.0), look.small_link)
+            })
         })
         if listed {
             v.text_box("place", place, .Fixed(place_w), .Fixed(16.0), look.small_center)
@@ -149,6 +159,36 @@ priv fn title_bar(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, sele
         }
         v.button_box("close", "✕", button, button, look.quiet, .CloseDetail)
         v.describe(0u8, "Close")
+    })
+}
+
+/// The note, in one box that grows with it: the line one types in, and under it the whole of a note
+/// too long for that line, since the web host has no field of several lines.
+priv fn note(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, selected: app.Selected, inner: f32) {
+    let state = match selected.kept {
+        .Same => ""
+        .Typed | .Sent => "Saving…"
+        .Saved => "Saved"
+        .Refused => "Not saved"
+    }
+    let refused = selected.kept == .Refused
+    let state_w: f32 = if state.is_empty() { 0.0 } else { 64.0 }
+    let again_w: f32 = if refused { 84.0 } else { 0.0 }
+    let whole = s.fonts.wrapped(selected.draft, inner - 24.0, app.BODY, std.num.max((s.height * 0.25 / LINE_H).to_u64(), 3))
+    v.col("note box", ui.Box { style: look.box }, |mut v| {
+        v.row("note row", ui.Box { h: .Fixed(app.INPUT_H), align: .Center, gap: 4.0 }, |mut v| {
+            app.input(s, mut v, look, "note", .Fill, "✎", "Write a note for the AI", selected.draft, inner - state_w - again_w, |move text| .Note(move text))
+            if state_w > 0.0 { v.text_box("state", state, .Fixed(state_w), .Fixed(16.0), if refused { look.warning } else { look.small_right }) }
+            if refused { v.button_box("again", "Try again", .Fixed(again_w), .Fixed(app.INPUT_H - 6.0), look.button, .SaveAgain) }
+            v.spacer("end", .Fixed(6.0), .Fill)
+        })
+        if whole.len() > 1 {
+            v.col("whole", ui.Box { pad: ui.Insets { left: 12.0, top: 2.0, right: 12.0, bottom: 10.0, specified: true } }, |mut v| {
+                for i in 0..whole.len() {
+                    v.row_ix(i, ui.Box { h: .Fixed(LINE_H) }, |mut v| { v.text_box("line", whole[i], .Fill, .Fixed(LINE_H), look.soft) })
+                }
+            })
+        }
     })
 }
 
@@ -168,18 +208,10 @@ pub fn panel(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, selected:
                 }
                 v.button_box("favorite", if row.favorite { "★ Favourite" } else { "☆ Favourite" }, .Fixed(132.0), .Fill, if row.favorite { look.button_on } else { look.button }, .ToggleFavorite)
             })
-            let state = if selected.dirty { "Saving…" } else if selected.saved { "Saved" } else { "" }
-            let state_w: f32 = if state.is_empty() { 0.0 } else { 56.0 }
-            v.row("note row", ui.Box { h: .Fixed(app.INPUT_H), align: .Center }, |mut v| {
-                app.input(s, mut v, look, "note", .Fill, "✎", "Write a note for the AI", selected.draft, inner - state_w, |move text| .Note(move text))
-                if state_w > 0.0 { v.text_box("state", state, .Fixed(state_w), .Fixed(16.0), look.small_right) }
-            })
+            note(s, mut v, look, selected, inner)
             v.scroll("facts", ui.Box { h: .Fill, pad: ui.Insets { left: 0.0, top: 4.0, right: 0.0, bottom: 28.0, specified: true } }, |mut v| {
                 if selected.detail is .Some(known) {
                     v.col("known", ui.Box { gap: 14.0, style: look.arriving }, |mut v| {
-                        // A note longer than its field is read here in full.
-                        let note = s.fonts.wrapped(selected.draft, inner - FACT_PAD * 2.0, app.BODY, 0)
-                        if note.len() > 1 { paragraph(mut v, "note", note, look.body) }
                         facts(s, mut v, look, inner, known)
                     })
                 }

@@ -113,6 +113,8 @@ pub struct Page {
 pub struct Node {
     pub path: str
     pub title: str
+    /// What is in it, for whoever does not know the name.
+    pub about: str = ""
     pub count: u64 = 0
     pub children: Vec<protocol.Node> = []
     /// The heading a top folder is listed under.

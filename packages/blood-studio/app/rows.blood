@@ -76,6 +76,9 @@ pub fn Rows.take(mut r: app.Rows, generation: u64, offset: u64, total: u64, move
     true
 }
 
+/// Whether the rows shown answer an older query than the one asked.
+pub fn Rows.is_outdated(r: app.Rows) -> bool { r.outdated }
+
 /// Which pages to ask for so that rows `first..end` can be drawn, nearest first.
 pub fn Rows.wanted(mut r: app.Rows, first: u64, end: u64) -> Vec<u64> {
     let out: Vec<u64> = []
@@ -121,15 +124,21 @@ priv fn Rows.forget_far(mut r: app.Rows, around: u64) {
 
 /// Applies what someone marked on an item to every place it is shown.
 pub fn Rows.mark(mut r: app.Rows, uid: str, favorite: bool, note: str) {
+    r.edit(uid, |mut row| {
+        row.favorite = favorite
+        row.note = note.clone()
+    })
+}
+
+pub fn Rows.star(mut r: app.Rows, uid: str, favorite: bool) { r.edit(uid, |mut row| { row.favorite = favorite }) }
+
+priv fn Rows.edit(mut r: app.Rows, uid: str, change: |mut protocol.Row|) {
     let pages: Vec<u64> = []
     for page in r.pages.keys_view() { pages.push(page) }
     for page in pages {
         let .Some(items) = r.pages.remove(page) else { continue }
         for row in mut items {
-            if row.uid == uid {
-                row.favorite = favorite
-                row.note = note.clone()
-            }
+            if row.uid == uid { change(mut row) }
         }
         r.pages.insert(page, move items)
     }

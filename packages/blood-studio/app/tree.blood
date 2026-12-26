@@ -4,6 +4,7 @@ namespace app
 pub struct Folder {
     pub path: str
     pub title: str
+    pub about: str
     pub count: u64
     pub depth: u64
     pub parent: bool
@@ -18,6 +19,7 @@ priv fn flatten(nodes: Vec<protocol.Node>, depth: u64, inside: Option<u64>, mut 
         out.push(app.Folder {
             path: nodes[i].path.clone()
             title: nodes[i].title.clone()
+            about: nodes[i].about.clone()
             count: nodes[i].count
             depth
             parent: !nodes[i].children.is_empty()
@@ -52,6 +54,15 @@ pub fn unfolded(folders: Vec<app.Folder>, open: Set<str>) -> Vec<u64> {
 pub fn folder_at(folders: Vec<app.Folder>, path: str) -> Option<u64> {
     for i in 0..folders.len() { if folders[i].path == path { return .Some(i) } }
     .None
+}
+
+/// What the folder at `path` holds; one without words of its own borrows those of the one it is in.
+pub fn about_folder(folders: Vec<app.Folder>, path: str) -> str {
+    loop (at: Option<u64> = app.folder_at(folders, path)) {
+        let .Some(i) = at else { return "" }
+        if !folders[i].about.is_empty() { return folders[i].about.clone() }
+        continue(folders[i].inside)
+    }
 }
 
 /// The folders directly inside `at`, in order.

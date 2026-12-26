@@ -64,6 +64,8 @@ pub struct Catalog {
     /// Records more than one source described, merged.
     priv merged: Map<str, protocol.Record> = Map.new()
     priv films_of_url: Map<str, Vec<str>> = Map.new()
+    /// Addresses of sounds that YouTube's Content ID claims.
+    priv claimed: Set<str> = Set.new()
     priv checks: Vec<protocol.Problem> = []
 }
 
@@ -487,6 +489,7 @@ priv fn reindex(mut c: catalog.Catalog) {
     let by_uid: Map<str, u64> = Map.new()
     let merged: Map<str, protocol.Record> = Map.new()
     let films_of_url: Map<str, Vec<str>> = Map.new()
+    let claimed: Set<str> = Set.new()
     let checks: Vec<protocol.Problem> = []
     for s in 0..c.sets.len() {
         for i in 0..c.sets[s].records.len() {
@@ -502,6 +505,7 @@ priv fn reindex(mut c: catalog.Catalog) {
             }
             if c.sets[s].records[i].url.is_empty() { continue }
             let url = c.sets[s].records[i].url.clone()
+            if c.sets[s].records[i].content_id { let _ = claimed.insert(url.clone()) }
             let films = films_of_url.remove(url.clone()) ?? []
             for k in 0..c.sets[s].records[i].films.len() {
                 if !films.contains(c.sets[s].records[i].films[k]) { films.push(c.sets[s].records[i].films[k].clone()) }
@@ -528,12 +532,22 @@ priv fn reindex(mut c: catalog.Catalog) {
         }
     }
     if !items.is_empty() { catalog.lacks(mut checks, c.sets[source].name, lack) }
-    // In the sidebar's order; items of one shelf keep the registry's.
+    // In the sidebar's order; items of one folder keep the registry's.
     let shelves = catalog.shelves()
+    let guide = catalog.guide()
+    let ranks: Map<str, u64> = Map.new()
     let ranked: Vec<Vec<catalog.Item>> = []
-    for _ in 0..=shelves.len() * 2 { ranked.push([]) }
+    for _ in 0..(shelves.len() * 2 + 1) * (guide.len() + 1) { ranked.push([]) }
     for item in move items {
-        let rank = catalog.shelf_rank(shelves, c.sets[item.at.set].records[item.at.record].path)
+        let path: view str = c.sets[item.at.set].records[item.at.record].path
+        let rank = match ranks.lookup(path.to_owned()) {
+            .Some(known) => known
+            .None => {
+                let rank = catalog.shelf_rank(shelves, path) * (guide.len() + 1) + catalog.guide_rank(guide, path)
+                ranks.insert(path.to_owned(), rank)
+                rank
+            }
+        }
         ranked[rank].push(move item)
     }
     let ordered: Vec<catalog.Item> = []
@@ -548,6 +562,7 @@ priv fn reindex(mut c: catalog.Catalog) {
     c.by_uid = move by_uid
     c.merged = move merged
     c.films_of_url = move films_of_url
+    c.claimed = move claimed
     c.checks = move checks
 }
 

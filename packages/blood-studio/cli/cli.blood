@@ -17,7 +17,7 @@ priv struct Filters {
 priv enum Verb {
     @cli.Command(help: "print the items under a sidebar node")
     List {
-        @cli.Command(positional: true, default: "", help: "a node from `tree`, e.g. Sound/SFX") path: str,
+        @cli.Command(positional: true, default: "", help: "a node from `tree`, e.g. Sound/Effects") path: str,
         filters: cli.Filters,
     },
     @cli.Command(help: "print the items matching every word")
@@ -99,6 +99,7 @@ priv fn row_line(row: protocol.Row) -> str {
     let mark = if row.favorite { "*" } else { "-" }
     let line = "$mark ${row.uid}  [${row.kind}]  ${flat(row.title)}  (${row.path})"
     if !row.license.is_empty() { line.push("  license: ${flat(row.license)}") }
+    if row.content_id { line.push("  YouTube Content ID: claimed if uploaded") }
     if !row.role.is_empty() { line.push("  role: ${row.role}") }
     if !row.note.is_empty() { line.push("  note: ${flat(row.note)}") }
     line

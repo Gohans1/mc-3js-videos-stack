@@ -224,6 +224,14 @@ priv fn ledger_record(name: str, row: std.json.Value, key: str, file: str) -> pr
     }
 }
 
+/// `1.348` as `1.35`, `2.0` as `2`.
+priv fn metres(length: f64) -> str {
+    let cm = std.f64.round(length * 100.0).to_i64()
+    if cm % 100 == 0 { return "${cm / 100}" }
+    if cm % 10 == 0 { return "${cm / 100}.${cm % 100 / 10}" }
+    "${cm / 100}.${if cm % 100 < 10 { "0" } else { "" }}${cm % 100}"
+}
+
 /// The parts `film-worlds` splits its worlds into.
 @derive(Copy)
 pub struct WorldParts {}
@@ -244,8 +252,8 @@ impl catalog.Source for catalog.WorldParts {
                 if p.get_view("size") is .Some(s) {
                     for k in 0..s.len() {
                         if s.at_view(k) is .Some(x) {
-                            if !size.is_empty() { size.push(" x ") }
-                            size.push("${x.as_f64() ?? 0.0}")
+                            if !size.is_empty() { size.push(" × ") }
+                            size.push(catalog.metres(x.as_f64() ?? 0.0))
                         }
                     }
                 }

@@ -107,8 +107,15 @@ pub fn frame_of(s: app.Model, width: f32) -> app.Frame {
 /// Empty cards standing in for a folder whose first page is on its way.
 const PLACEHOLDERS: u64 = 48
 
+/// How many cards to stand in: the folder says how many are coming.
+priv fn expected(s: app.Model) -> u64 {
+    if s.offline { return 0 }
+    if s.scope is .Folder { path } && app.folder_at(s.folders, path) is .Some(i) { return std.num.min(s.folders[i].count, PLACEHOLDERS) }
+    PLACEHOLDERS
+}
+
 pub fn grid_of(s: app.Model, frame: app.Frame, height: f32) -> app.Grid {
-    let count = if s.rows.known { s.rows.total } else { PLACEHOLDERS }
+    let count = if s.rows.known { s.rows.total } else { app.expected(s) }
     app.Grid.of(count, frame.main_w, height - frame.head_h, s.scroll)
 }
 

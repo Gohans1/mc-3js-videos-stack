@@ -9,6 +9,19 @@ pub enum Scope {
     Folder { path: str }
 }
 
+/// How far a note got.
+@derive(Copy, Eq, Show)
+pub enum Kept {
+    /// What the server has.
+    Same
+    Typed
+    Sent
+    /// The server answered with these words after they were sent.
+    Saved
+    /// The server did not take them. They stay in the field and go again with the next chance.
+    Refused
+}
+
 /// The item in the detail panel. `row` shows at once; `detail` follows from the server.
 pub struct Selected {
     pub row: protocol.Row
@@ -17,9 +30,7 @@ pub struct Selected {
     pub detail: Option<protocol.Detail> = .None
     /// The note as typed; saved a moment after the last key.
     pub draft: str = ""
-    pub dirty: bool = false
-    /// The draft went to the server after it was last changed.
-    pub saved: bool = false
+    pub kept: app.Kept = .Same
 }
 
 /// Which way an arrow key goes in the grid.
@@ -31,11 +42,15 @@ pub enum Way {
     Down
 }
 
-/// What someone attached to the item, here or elsewhere. A note being typed is not overwritten.
+/// What someone attached to the item, here or elsewhere. A note on its way there is not overwritten.
 priv fn Selected.mark(mut s: app.Selected, mine: protocol.Mine) {
     s.row.favorite = !mine.lists.is_empty()
     s.row.note = mine.note.clone()
-    if !s.dirty { s.draft = mine.note.clone() }
+    if s.kept == .Same || s.kept == .Saved {
+        s.draft = mine.note.clone()
+    } else if s.kept == .Sent && s.draft == mine.note {
+        s.kept = .Saved
+    }
 }
 
 pub struct Model {
@@ -53,6 +68,10 @@ pub struct Model {
     pub drawer: bool = false
     /// What went wrong, while it is; empty when all is well.
     pub trouble: str = ""
+    /// The server does not answer.
+    pub offline: bool = false
+    /// Notes the server did not take, by item.
+    pub refused: Map<str, str> = Map.new()
     /// The clipboard took the text named by `copy_of` a moment ago.
     pub copied: bool = false
     pub copy_of: str = ""
@@ -104,6 +123,8 @@ pub enum Msg {
     Note(str)
     /// Sent a moment after a `Note`; only the newest one saves.
     SaveNote(u64)
+    /// Sends a note the server refused once more.
+    SaveAgain
     /// Puts `text` on the clipboard; `of` names the button that says so.
     Copy { of: str, text: str }
     Visit(str)
@@ -128,6 +149,11 @@ pub enum Inbound {
     Route { path: str }
     /// What went wrong, or an empty text once it is over.
     Trouble { text: str }
+    /// Whether the server answers.
+    Online { yes: bool }
+    /// A `SetFavorite` or `SetNote` that did not reach the server's files.
+    FavoriteFailed { uid: str, favorite: bool }
+    NoteFailed { uid: str, note: str }
     Copied
     /// The advances of the host's interface font at one point, from the space to the tilde, in its
     /// regular and its semibold weight.
@@ -218,15 +244,28 @@ priv fn change(mut model: app.Model, edit: |mut app.Selected|) {
 }
 
 priv fn save_note(mut model: app.Model) {
-    if !(model.selected is .Some(open) && open.dirty) { return }
-    change(mut model, |mut selected| {
-        selected.dirty = false
-        selected.saved = true
-        selected.row.note = selected.draft.clone()
-    })
     let .Some(open) = model.selected else { return }
-    model.rows.mark(open.row.uid, open.row.favorite, open.row.note)
-    model.outbox.push(.SetNote { uid: open.row.uid.clone(), note: open.row.note.clone() })
+    if open.kept != .Typed && open.kept != .Refused { return }
+    let _ = model.refused.remove(open.row.uid.clone())
+    model.outbox.push(.SetNote { uid: open.row.uid.clone(), note: open.draft.clone() })
+    change(mut model, |mut selected| { selected.kept = .Sent })
+}
+
+/// Opens `row` with the note as it is, or as it was typed before the server refused it.
+priv fn show(mut model: app.Model, move row: protocol.Row, at: Option<u64>) {
+    let kept: app.Kept = if model.refused.get_view(row.uid.clone()).is_some() { .Refused } else { .Same }
+    let draft = model.refused.lookup(row.uid.clone()) ?? row.note.clone()
+    model.selected = .Some(app.Selected { row, at, draft, kept })
+}
+
+/// New rows may hold the open item at another place, or not at all.
+priv fn place_open(mut model: app.Model, renewed: bool) {
+    let .Some(open) = model.selected else { return }
+    let at = model.rows.find(open.row.uid)
+    // On a page that is not loaded nothing contradicts where it was.
+    if at.is_none() && !renewed && open.at is .Some(was) && was < model.rows.total && model.rows.at(was).is_none() { return }
+    change(mut model, |mut selected| { selected.at = at })
+    if at is .Some(place) { model.cursor = place }
 }
 
 priv fn select(mut model: app.Model, at: u64) {
@@ -238,9 +277,8 @@ priv fn select(mut model: app.Model, at: u64) {
     let before = grid_now(model)
     model.outbox.push(.Open { uid: row.uid.clone() })
     model.outbox.push(.Address { path: "item/${row.uid}" })
-    let draft = row.note.clone()
     model.cursor = at
-    model.selected = .Some(app.Selected { row, at: .Some(at), draft })
+    show(mut model, row, .Some(at))
     hold(mut model, at, before)
 }
 
@@ -342,17 +380,17 @@ pub fn update(mut model: app.Model, move msg: app.Msg) {
         .ToggleFavorite => {
             change(mut model, |mut selected| { selected.row.favorite = !selected.row.favorite })
             let .Some(open) = model.selected else { return }
-            model.rows.mark(open.row.uid, open.row.favorite, open.row.note)
+            model.rows.star(open.row.uid, open.row.favorite)
             model.outbox.push(.SetFavorite { uid: open.row.uid.clone(), favorite: open.row.favorite })
         }
         .Note(text) => {
             change(mut model, |mut selected| {
                 selected.draft = text.clone()
-                selected.dirty = true
-                selected.saved = false
+                selected.kept = .Typed
             })
             model.edits += 1
         }
+        .SaveAgain => save_note(mut model)
         .SaveNote(edit) => if edit == model.edits { save_note(mut model) }
         .Copy { of, text } => {
             model.copies += 1
@@ -407,7 +445,7 @@ priv fn open_address(mut model: app.Model, path: str) {
         }
         save_note(mut model)
         model.outbox.push(.Open { uid: uid.clone() })
-        model.selected = .Some(app.Selected { row: protocol.Row { uid, kind: "", path: "", title: "" } })
+        show(mut model, protocol.Row { uid, kind: "", path: "", title: "" }, .None)
         return
     }
     close(mut model)
@@ -430,17 +468,23 @@ pub fn receive(mut model: app.Model, move inbound: app.Inbound) {
             model.favorites = favorites
             model.noted = noted
         }
-        .Rows { generation, offset, total, items } => { let _ = model.rows.take(generation, offset, total, items) }
+        .Rows { generation, offset, total, items } => {
+            let renewed = model.rows.is_outdated()
+            if model.rows.take(generation, offset, total, items) { place_open(mut model, renewed) }
+        }
         .RowsFailed { generation, offset } => model.rows.failed(generation, offset)
-        .Item { detail } => change(mut model, |mut selected| {
-            if selected.row.uid != detail.record.uid { return }
-            selected.row.kind = detail.record.kind.clone()
-            selected.row.path = detail.record.path.clone()
-            selected.row.title = detail.record.title.clone()
-            selected.row.picture = detail.picture.clone()
-            selected.mark(detail.mine)
-            selected.detail = .Some(detail.clone())
-        })
+        .Item { detail } => {
+            model.rows.mark(detail.record.uid, !detail.mine.lists.is_empty(), detail.mine.note)
+            change(mut model, |mut selected| {
+                if selected.row.uid != detail.record.uid { return }
+                selected.row.kind = detail.record.kind.clone()
+                selected.row.path = detail.record.path.clone()
+                selected.row.title = detail.record.title.clone()
+                selected.row.picture = detail.picture.clone()
+                selected.mark(detail.mine)
+                selected.detail = .Some(detail.clone())
+            })
+        }
         .Marked { uid, mine } => {
             change(mut model, |mut selected| { if selected.row.uid == uid { selected.mark(mine) } })
             model.rows.mark(uid, !mine.lists.is_empty(), mine.note)
@@ -448,6 +492,30 @@ pub fn receive(mut model: app.Model, move inbound: app.Inbound) {
         .Changed => model.rows.expire()
         .Route { path } => open_address(mut model, path)
         .Trouble { text } => { model.trouble = move text }
+        .Online { yes } => {
+            model.offline = !yes
+            if !yes { return }
+            save_note(mut model)
+            let waiting: Vec<str> = []
+            for uid in model.refused.keys_view() { waiting.push(uid.to_owned()) }
+            for uid in move waiting {
+                let .Some(note) = model.refused.remove(uid.clone()) else { continue }
+                model.outbox.push(.SetNote { uid, note })
+            }
+        }
+        .FavoriteFailed { uid, favorite } => {
+            let known = Option<bool>.None
+            if model.selected is .Some(open) && open.row.uid == uid && open.detail is .Some(detail) { known = .Some(!detail.mine.lists.is_empty()) }
+            let was = known ?? !favorite
+            change(mut model, |mut selected| { if selected.row.uid == uid { selected.row.favorite = was } })
+            model.rows.star(uid, was)
+        }
+        .NoteFailed { uid, note } => {
+            // Words typed since then are on their way already.
+            if model.selected is .Some(open) && open.row.uid == uid && open.draft != note { return }
+            change(mut model, |mut selected| { if selected.row.uid == uid { selected.kept = .Refused } })
+            model.refused.insert(uid, note)
+        }
         .Copied => { model.copied = true }
         .Fonts { regular, semibold } => {
             if regular.len() == 95 { model.fonts.regular.ascii = move regular }

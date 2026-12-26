@@ -5,7 +5,6 @@ import { bindTouchScroll, bindShortcuts } from './input.js'
 const RETRY_MS = 2000
 const TROUBLE_MS = 6000
 const COUNT_AGAIN_MS = 300
-const NO_ANSWER = 'The studio server does not answer. Trying again…'
 const NO_CLIPBOARD = 'Nothing was copied: the browser keeps this page from the clipboard.'
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
@@ -48,6 +47,14 @@ function push(inbound) {
 }
 
 let trouble = 0
+let online = true
+
+/** Says so once each time it changes; the app keeps what could not be saved until the server is back. */
+function reachable(yes) {
+  if (online === yes) return
+  online = yes
+  push({ Online: { yes } })
+}
 
 function tell(text) {
   clearTimeout(trouble)
@@ -55,8 +62,9 @@ function tell(text) {
 }
 
 function report(error) {
-  // The browser words it "Failed to fetch".
-  tell(/failed to fetch/i.test(error.message) ? NO_ANSWER : error.message)
+  // `fetch` throws this when nothing answers at all.
+  if (error instanceof TypeError) return reachable(false)
+  tell(error.message)
   trouble = setTimeout(tell, TROUBLE_MS, '')
 }
 
@@ -85,8 +93,15 @@ function drain(capacity = 4096) {
 
 async function readJson(path, signal) {
   const response = await fetch(path, { signal })
+  reachable(true)
   if (!response.ok) throw Error(`The studio server refused this (${response.status})`)
   return response.json()
+}
+
+/** The server's own words when it has some. */
+async function reasonIn(response) {
+  const said = await response.json().catch(() => null)
+  return said?.message ?? `The change was not saved (${response.status})`
 }
 
 async function mark(change) {
@@ -95,7 +110,7 @@ async function mark(change) {
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ ...change, by: 'human' }),
   })
-  if (!response.ok) throw Error((await response.json()).message)
+  if (!response.ok) throw Error(await reasonIn(response))
   push({ Item: { detail: await response.json() } })
 }
 
@@ -148,8 +163,14 @@ const PERFORM = {
     opening.abort()
     portals.clear()
   },
-  SetFavorite: change => mark(change).catch(report),
-  SetNote: change => mark(change).catch(report),
+  SetFavorite: change => mark(change).catch(error => {
+    push({ FavoriteFailed: change })
+    report(error)
+  }),
+  SetNote: change => mark(change).catch(error => {
+    push({ NoteFailed: change })
+    report(error)
+  }),
   Copy: ({ text }) => navigator.clipboard.writeText(text).then(() => push('Copied'), () => report(Error(NO_CLIPBOARD))),
   Visit: ({ url }) => { window.open(url, '_blank', 'noopener') },
   Address({ path }) {
@@ -175,7 +196,14 @@ addEventListener('keydown', () => usesPointer(false), { capture: true })
 if (document.activeElement === document.body) surface.focus({ preventScroll: true })
 bindTouchScroll(surface, app.send)
 bindShortcuts(surface, app.send)
-const route = () => push({ Route: { path: decodeURIComponent(location.hash.replace(/^#\/?/, '')) } })
+/** An address nobody can read opens the start, like one that names nothing. */
+function route() {
+  let path = ''
+  try {
+    path = decodeURIComponent(location.hash.replace(/^#\/?/, ''))
+  } catch {}
+  push({ Route: { path } })
+}
 addEventListener('popstate', route)
 
 async function readFolders() {
@@ -186,7 +214,8 @@ async function readFolders() {
 
 measureFonts()
 if (location.hash) route()
-let version = await readFolders()
+// Without an answer now, the first event names a version that is not this one, and it is read then.
+let version = await readFolders().catch(report)
 
 async function catalogChanged(next) {
   if (next === version) return
@@ -203,9 +232,17 @@ function marked(event) {
 
 document.documentElement.dataset.ready = 'true'
 
-const events = new EventSource('api/events')
-events.addEventListener('mark', marked)
-events.addEventListener('hello', event => catalogChanged(JSON.parse(event.data).version).catch(report))
-events.addEventListener('catalog', event => catalogChanged(JSON.parse(event.data).version).catch(report))
-events.onopen = () => tell('')
-events.onerror = () => tell(NO_ANSWER)
+function listen() {
+  const events = new EventSource('api/events')
+  events.addEventListener('mark', marked)
+  events.addEventListener('hello', event => catalogChanged(JSON.parse(event.data).version).catch(report))
+  events.addEventListener('catalog', event => catalogChanged(JSON.parse(event.data).version).catch(report))
+  events.onopen = () => reachable(true)
+  events.onerror = () => {
+    reachable(false)
+    // The browser tries again by itself, but not after an answer that was no event stream.
+    if (events.readyState === EventSource.CLOSED) setTimeout(listen, RETRY_MS)
+  }
+}
+
+listen()

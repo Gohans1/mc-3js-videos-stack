@@ -123,7 +123,41 @@ impl catalog.Source for catalog.UalClips {
     }
 }
 
-/// `film-kit` modules: acting written as code.
+/// `film-kit` modules that make a figure look alive: the module, its name and what one sees.
+priv fn lifelike() -> [(str, str, str); 26] {
+    [
+        ("idle", "Breathing and swaying", "The chest rises and the weight shifts while somebody stands still."),
+        ("blinks", "Blinking", "The eyes blink at natural moments."),
+        ("gaze", "Looking", "The eyes jump from point to point, and the head follows."),
+        ("attention", "Turning to look", "The eyes turn first, then the head, then the body."),
+        ("notice", "Noticing", "A short look at something that happens nearby."),
+        ("explore", "Looking around", "The eyes wander over a new place, then settle."),
+        ("express", "Changing feelings", "One facial expression becomes another at the speed of that feeling."),
+        ("posture", "Posture and mood", "Sadness lowers the head, anger bends the arms."),
+        ("effort", "Tense or tired", "The same movement, tense, calm or tired."),
+        ("drowsy", "Drowsy", "Heavy eyelids and slow blinks."),
+        ("yawn", "Yawning", "A yawn that comes, grows and passes."),
+        ("sigh", "Sighing", "One deeper breath between the others."),
+        ("startle", "Startled", "The whole body jerks at a sudden event."),
+        ("freeze", "Freezing", "Somebody goes still for a moment, then moves again."),
+        ("hesitate", "Hesitating", "A movement starts late and stops halfway."),
+        ("reach", "Reaching", "A hand speeds up, slows down and arrives."),
+        ("handeye", "Eyes before hands", "The eyes go to a thing before the hand does."),
+        ("touch", "Touching the face", "A hand goes to the chin, the nose or the hair now and then."),
+        ("tremor", "Trembling", "Hands and arms shake a little."),
+        ("micro", "Tiny movements", "No joint is ever completely still."),
+        ("overlap", "Loose limbs", "Arms and head follow the body a moment later."),
+        ("cartoon", "Cartoon exaggeration", "A small wind-up before a movement and a little too far after it."),
+        ("balance", "Balance", "The body leans to keep its weight over its feet."),
+        ("lean", "Leaning into a turn", "The body tilts as it speeds up and turns."),
+        ("steer", "Turning while walking", "The head looks into a turn before the body goes there."),
+        ("steady", "Steady head", "The head stays level while the body moves under it."),
+    ]
+}
+
+/// The rest of `film-kit`: curves, camera helpers and Minecraft movement, which nobody can look at.
+const KIT_HELPERS: [str; 12] = ["arc", "curve", "handheld", "hash", "lens", "mcmotion", "pose", "safe", "shake", "spring", "steps", "transition"]
+
 @derive(Copy)
 pub struct ActingModules {}
 
@@ -133,15 +167,30 @@ impl catalog.Source for catalog.ActingModules {
     fn inputs() -> Vec<catalog.Input> { [catalog.list("{repo}/packages/film-kit/src/*.ts")] }
 
     fn records(files: catalog.Files, mut out: catalog.Out) {
+        let known = lifelike()
         for i in 0..files.paths.len() {
             let path: view str = files.paths[i]
             let module = catalog.stem(path).to_owned()
             if module.ends_with(".test") || module.ends_with(".d") || module == "index" { continue }
+            let helps = false
+            for helper in KIT_HELPERS { if module == helper { helps = true } }
+            if helps { continue }
+            let title = catalog.words(module)
+            let about = ""
+            for (name, called, seen) in known {
+                if module == name {
+                    title = called.clone()
+                    about = seen.clone()
+                }
+            }
+            if about.is_empty() { out.warn("say in motion.blood what film-kit/$module looks like, or that it is a helper", path.to_owned()) }
             out.add(protocol.Record {
                 uid: "film-kit:$module"
                 kind: "acting"
-                path: "Motion/Procedural acting"
-                title: catalog.words(module)
+                path: "Motion/Lifelike details"
+                title: move title
+                about: move about
+                aliases: [module.clone()]
                 origin: "home-made"
                 import_path: "film-kit/$module"
                 file: path.to_owned()

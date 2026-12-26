@@ -3,35 +3,51 @@
 namespace catalog
 
 /// Items whose source path is `from` or below it, and whose kind is `kind` when that is given, move
-/// below `to`. The first match wins.
+/// below `to`. The first match wins. `says` describes an item whose source has no words for it.
 pub struct Move {
     from: str
     to: str
     kind: str = ""
+    says: str = ""
 }
 
 pub fn moves() -> Vec<catalog.Move> {
     [
+        Move { from: "People/World casts", to: "People/People by place" },
+        Move { from: "People/Character presets", to: "People/Dressed characters" },
+        Move { from: "Motion/Mixamo", to: "Motion/Mixamo library" },
+        Move { from: "Motion/UAL", to: "Motion/Quaternius library" },
         Move { from: "Animals", to: "Animals", kind: "animal" },
+        Move { from: "Camera/Presets/Size", to: "Camera/Shot sizes" },
+        Move { from: "Camera/Presets/Angle", to: "Camera/Angles" },
+        Move { from: "Camera/Presets/Motion", to: "Camera/Moves" },
+        Move { from: "Camera/Presets/Lens", to: "Camera/Lenses" },
         Move { from: "Camera/Presets", to: "Camera" },
-        Move { from: "Camera/Sky", to: "Light & sky/Camera Lab skies" },
+        Move { from: "Camera/Sky", to: "Light & sky/Skies", says: "Sky and sun of the Camera Lab" },
         Move { from: "Assets/Props/Film props/Sets", to: "Sets" },
         Move { from: "Assets/Props/Film props/Docs", to: "Props/Documents" },
         Move { from: "Assets/Props/Film props/Tech", to: "Props/Electronics" },
         Move { from: "Assets/Props/Film props/Outdoor kit", to: "Props/Outdoor" },
+        Move { from: "Assets/Props/Film props/Swarm", to: "Props/Outdoor" },
+        Move { from: "Assets/Props/Film props/Wildlife", to: "Props/Outdoor" },
         Move { from: "Assets/Props/Film props/Coastal kit", to: "Props/Coast" },
+        Move { from: "Assets/Props/Film props/Lab glassware", to: "Props/Hardware" },
         Move { from: "Assets/Props/Film props", to: "Props" },
         Move { from: "Assets/Props/Film worlds", to: "World parts" },
         Move { from: "Assets/Shelf/Models", to: "Models & textures/Models", kind: "model" },
         Move { from: "Assets/Shelf/Textures", to: "Models & textures/Textures", kind: "texture" },
-        Move { from: "Assets/Shelf/HDRI", to: "Models & textures/HDRI skies", kind: "hdri" },
+        Move { from: "Assets/Shelf/HDRI", to: "Light & sky/Skies", kind: "hdri", says: "Photographed sky that also lights the scene" },
         Move { from: "Assets/Shelf", to: "Models & textures" },
-        Move { from: "Assets/Used in films/HDRI", to: "Used in films/HDRI skies" },
+        Move { from: "Assets/Used in films/HDRI", to: "Used in films/Skies" },
         Move { from: "Assets/Used in films/Audio", to: "Used in films/Sounds" },
         Move { from: "Assets/Used in films", to: "Used in films" },
         Move { from: "Assets/Packs", to: "Asset packs" },
-        Move { from: "Sound/Core Kit", to: "Sound/Core kit" },
+        // The kit's music is a second view of tracks that Music lists already.
+        Move { from: "Sound/Core Kit/Music", to: "Sound/Music/Core kit" },
+        Move { from: "Sound/Core Kit", to: "Sound" },
         Move { from: "Sound/SFX", to: "Sound/Effects" },
+        Move { from: "Voices/Takes", to: "Sound/Recorded lines" },
+        Move { from: "Scripts", to: "Films/Scripts" },
         Move { from: "Look & FX/Transitions", to: "Transitions/Pacing", kind: "transition-ease" },
         Move { from: "Look & FX/Transitions", to: "Transitions/Between shots", kind: "transition" },
         Move { from: "Look & FX/Animations", to: "Animations/In", kind: "anim-in" },
@@ -40,39 +56,41 @@ pub fn moves() -> Vec<catalog.Move> {
         Move { from: "Look & FX/Animations", to: "Animations/Curves", kind: "anim-curve" },
         Move { from: "Look & FX/Text", to: "Text & shapes/Text in", kind: "text-in" },
         Move { from: "Look & FX/Text", to: "Text & shapes/Text out", kind: "text-out" },
-        Move { from: "Look & FX/Text", to: "Text & shapes/Text presets", kind: "text-preset" },
-        Move { from: "Look & FX/Fonts", to: "Text & shapes/Fonts" },
+        Move { from: "Look & FX/Text", to: "Text & shapes/Fonts & styles", kind: "text-preset" },
+        Move { from: "Look & FX/Fonts", to: "Text & shapes/Fonts & styles" },
         Move { from: "Look & FX/Shapes", to: "Text & shapes/Shapes in", kind: "shape-in" },
         Move { from: "Look & FX/Shapes", to: "Text & shapes/Shapes out", kind: "shape-out" },
         Move { from: "Look & FX/Shapes", to: "Text & shapes/Shapes" },
         Move { from: "Look & FX/Eases", to: "Timing/Eases" },
         Move { from: "Look & FX/Velocity", to: "Timing/Beat effects" },
-        Move { from: "Look & FX/Lenses", to: "Camera/Focal lengths" },
+        Move { from: "Look & FX/Lenses", to: "Camera/Lenses" },
         Move { from: "Look & FX/Camera shake", to: "Camera/Shake" },
         Move { from: "Look & FX/Adjustments", to: "Colour/Adjustments" },
         Move { from: "Look & FX/Looks", to: "Colour/Looks" },
-        Move { from: "Look & FX/AgX looks", to: "Colour/AgX looks" },
-        Move { from: "Look & FX/Lookdev", to: "Colour/Look presets" },
+        Move { from: "Look & FX/AgX looks", to: "Colour/Looks", says: "Contrast of the film curve alone" },
+        Move { from: "Look & FX/Lookdev", to: "Colour/Looks", says: "Colour, contrast, glow and grain together" },
         Move { from: "Look & FX/Screen effects", to: "Colour/Screen effects" },
-        Move { from: "Look & FX/Kelvin chips", to: "Light & sky/Colour temperature" },
-        Move { from: "Look & FX/Kelvin pairs", to: "Light & sky/Colour temperature pairs" },
+        Move { from: "Look & FX/Kelvin chips", to: "Light & sky/Colour temperature", says: "One lamp colour" },
+        Move { from: "Look & FX/Kelvin pairs", to: "Light & sky/Colour temperature", says: "Two lamp colours that go together" },
         Move { from: "Look & FX/Lights", to: "Light & sky/Light setups" },
-        Move { from: "Look & FX/World lighting", to: "Light & sky/World lighting" },
-        Move { from: "Look & FX/Gobos", to: "Light & sky/Gobos" },
-        Move { from: "Look & FX/Environment", to: "Light & sky/Environments" },
-        Move { from: "Look & FX/Sky", to: "Light & sky/Skies" },
-        Move { from: "Look & FX/Physical sky", to: "Light & sky/Physical skies" },
+        Move { from: "Look & FX/World lighting", to: "Light & sky/Light setups", says: "The light of one whole place" },
+        Move { from: "Look & FX/Gobos", to: "Light & sky/Light patterns", kind: "animated-gobo", says: "Moving pattern" },
+        Move { from: "Look & FX/Gobos", to: "Light & sky/Light patterns", says: "Still pattern" },
+        Move { from: "Look & FX/Environment", to: "Light & sky/Skies", says: "Surroundings that light and mirror in things" },
+        Move { from: "Look & FX/Sky", to: "Light & sky/Skies", says: "Painted sky" },
+        Move { from: "Look & FX/Physical sky", to: "Light & sky/Skies", says: "Sky worked out from the air and the sun" },
         Move { from: "Look & FX/Clouds", to: "Light & sky/Clouds" },
         Move { from: "Look & FX/Backdrops", to: "Light & sky/Backdrops" },
         Move { from: "Look & FX/Materials", to: "Materials/Surfaces" },
         Move { from: "Look & FX/Skin scattering", to: "Materials/Skin & wax" },
         Move { from: "Look & FX/X-ray", to: "Materials/X-ray" },
-        Move { from: "Look & FX/Water", to: "Effects/Water", kind: "water" },
-        Move { from: "Look & FX/Water", to: "Effects/Wave formulas", kind: "analytic-water" },
-        Move { from: "Look & FX/Water", to: "Effects/Water clarity (Jerlov)", kind: "jerlov" },
-        Move { from: "Look & FX/Tropical water", to: "Effects/Tropical water" },
-        Move { from: "Look & FX/Tropical ground", to: "Effects/Tropical ground" },
-        Move { from: "Look & FX/Forest tree", to: "Effects/Forest trees" },
+        Move { from: "Look & FX/Water", to: "Effects/Water", kind: "water", says: "Surface that mirrors what is around it" },
+        Move { from: "Look & FX/Water", to: "Effects/Water", kind: "analytic-water", says: "Real waves out to the horizon" },
+        Move { from: "Look & FX/Water", to: "Effects/Water clarity", kind: "jerlov" },
+        Move { from: "Look & FX/Tropical water", to: "Effects/Water", says: "Water of the tropical places" },
+        Move { from: "Look & FX/Tropical ground", to: "Effects/Ground" },
+        Move { from: "Look & FX/Forest tree", to: "Effects/Trees" },
+        Move { from: "Look & FX/Emitters", to: "Effects/Bursts" },
         Move { from: "Look & FX/Vfx", to: "Effects/Gunfire" },
         Move { from: "Look & FX/Shaders/Fungi marine", to: "Shaders/Fungi & marine" },
         Move { from: "Look & FX/Shaders/Vfx animated", to: "Shaders/Effects, animated" },
@@ -87,6 +105,148 @@ pub fn moves() -> Vec<catalog.Move> {
         Move { from: "Tools and settings/Tools", to: "Tools/Reports" },
         Move { from: "Tools and settings/Env keys", to: "Tools/Environment keys" },
         Move { from: "Tools and settings", to: "Tools" },
+    ]
+}
+
+/// Titles a source makes out of an id that says nothing to a person.
+priv fn names() -> Map<str, str> {
+    let out: Map<str, str> = Map.new()
+    let table: [(str, str); 44] = [
+        ("jerlov:I", "Open sea I, the clearest"),
+        ("jerlov:IA", "Open sea IA"),
+        ("jerlov:IB", "Open sea IB"),
+        ("jerlov:II", "Open sea II"),
+        ("jerlov:III", "Open sea III, the least clear"),
+        ("jerlov:1C", "Coast 1C, the clearest"),
+        ("jerlov:3C", "Coast 3C"),
+        ("jerlov:5C", "Coast 5C"),
+        ("jerlov:7C", "Coast 7C"),
+        ("jerlov:9C", "Coast 9C, the murkiest"),
+        ("gobo:ies-cone", "Cone of a ceiling lamp"),
+        ("gobo:ies-wallwash", "Lamp washing a wall"),
+        ("gobo:foliage", "Leaves"),
+        ("animated-gobo:tvFlicker", "TV flicker"),
+        ("animated-gobo:blindsWind", "Blinds in the wind"),
+        ("animated-gobo:windowRain", "Rain on a window"),
+        ("animated-gobo:discoMirror", "Mirror ball"),
+        ("screen-effect:cctv", "Security camera"),
+        ("screen-effect:vhs-crt", "VHS tape"),
+        ("screen-effect:badJpeg", "Broken JPEG"),
+        ("screen-effect:halftoneCmyk", "Printed dots"),
+        ("lookdev:xray-cutaway", "X-ray cutaway"),
+        ("xray:xray-cyan", "X-ray, cyan"),
+        ("xray:xray-amber", "X-ray, amber"),
+        ("xray:xray-red", "X-ray, red"),
+        ("particle:smoke-steam", "Smoke and steam"),
+        ("particle:sand-ash", "Sand and ash"),
+        ("particle:marine-snow", "Specks in deep water"),
+        ("ease:inout", "In and out"),
+        ("ease:expo", "Hard build"),
+        ("ease:snapOut", "Snap out"),
+        ("ease:glideOut", "Glide out"),
+        ("ease:settleOut", "Settle out"),
+        ("ease:softOut", "Soft out"),
+        ("ease:liftOut", "Lift out"),
+        ("ease:xpArrive", "Sharp arrival"),
+        ("ease:stdInOut", "Quick in and out"),
+        ("ease:strongInOut", "Strong in and out"),
+        ("ease:whipBuild", "Whip build"),
+        ("ease:xpTravel", "Fast, slow, fast"),
+        ("ease:softIn", "Soft in"),
+        ("ease:buildIn", "Build in"),
+        ("ease:launchIn", "Launch in"),
+        ("ease:xpLeave", "Sharp departure"),
+    ]
+    for (uid, title) in table { out.insert(uid.clone(), title.clone()) }
+    out
+}
+
+/// What a folder holds, for whoever does not know its name. Folders of one shelf stand in this
+/// order; one that is missing here comes after them.
+pub fn guide() -> Vec<(str, str)> {
+    [
+        ("People", "Who stands in front of the camera, and what they wear, feel and do with their hands."),
+        ("People/Dressed characters", "Characters of our films, dressed and ready."),
+        ("People/Avatars", "People to cast: adults, children and professions."),
+        ("People/People by place", "Who belongs to each of our ready-made places."),
+        ("People/Face expressions", "One face for each feeling."),
+        ("People/Hands", "One hand for each gesture."),
+        ("People/Wardrobe", "Clothes, hair and other things to put on a person."),
+        ("Motion", "How people move."),
+        ("Motion/Acting beats", "Short pieces of acting, ready to play."),
+        ("Motion/Dances", "Whole dances."),
+        ("Motion/Mixamo library", "Recorded movements from Adobe's library."),
+        ("Motion/Quaternius library", "Recorded walks, jumps, fights and everyday moves."),
+        ("Motion/Lifelike details", "Small things that make a figure look alive: breathing, blinking, hesitating."),
+        ("Animals", "Animals, alone and in groups."),
+        ("Sets", "Whole places, ready to film in."),
+        ("Props", "Single things to put into a scene."),
+        ("World parts", "What our ready-made places are built from: rooms, walls, furniture."),
+        ("Models & textures", "Downloaded things and surfaces, each with its licence."),
+        ("Asset packs", "Everything one film collected, as one pack."),
+        ("Used in films", "Downloads that a film already uses, with their licences."),
+        ("Used in films/Openfilm library", "Building blocks for text, charts and maps."),
+        ("Camera", "Where the camera stands and how it moves."),
+        ("Camera/Shot sizes", "How much of a person the picture shows."),
+        ("Camera/Angles", "How high the camera stands and which way it looks."),
+        ("Camera/Framing", "Where things stand in the picture."),
+        ("Camera/Moves", "How the camera travels."),
+        ("Camera/Lenses", "Wide lenses show the whole room, long ones bring a face close."),
+        ("Camera/Speed", "How fast the camera goes from one place to the next."),
+        ("Camera/Shake", "Recorded and made-up movements of a camera held by hand."),
+        ("Light & sky", "What lights a scene and what stands behind it."),
+        ("Light & sky/Skies", "Every sky and every surrounding, by day and by night."),
+        ("Light & sky/Clouds", "Clouds to put into a sky."),
+        ("Light & sky/Light setups", "Whole sets of lamps, already placed."),
+        ("Light & sky/Light patterns", "Shapes that a light throws on a wall. Film crews call them gobos."),
+        ("Light & sky/Colour temperature", "How warm or cold light is: 1900K is a candle, 9000K a blue shadow."),
+        ("Light & sky/Backdrops", "Plain studio walls to put behind one thing."),
+        ("Colour", "What is done to the finished picture."),
+        ("Colour/Looks", "One look for a whole film."),
+        ("Colour/Adjustments", "One change at a time, before on the left and after on the right."),
+        ("Colour/Screen effects", "The picture as if seen on an old screen or in print."),
+        ("Materials", "What things are made of."),
+        ("Materials/Surfaces", "Metal, glass, cloth and more, to put on anything."),
+        ("Materials/Skin & wax", "Materials that light shines into."),
+        ("Materials/X-ray", "See-through bodies."),
+        ("Effects", "Fire, water, weather and other things that move by themselves."),
+        ("Effects/Particles", "Many small things in the air or in water: rain, snow, dust."),
+        ("Effects/Bursts", "One short burst: sparks, a splash, confetti."),
+        ("Effects/Flames", "Fire, from a candle to a wildfire."),
+        ("Effects/Gunfire", "What a shot leaves in the picture."),
+        ("Effects/Water", "Seas, lakes, rivers and a few that are not water."),
+        ("Effects/Water clarity", "How clear the sea is, from the open ocean to a murky coast (Jerlov's types)."),
+        ("Effects/Ground", "Sand and mud."),
+        ("Effects/Trees", "Trees and bushes that are grown by code."),
+        ("Shaders", "Surfaces and pictures worked out by code, with no file behind them."),
+        ("Transitions", "How one shot becomes the next."),
+        ("Transitions/Between shots", "The effect itself."),
+        ("Transitions/Pacing", "How the effect speeds up and slows down."),
+        ("Animations", "Movements for a whole shot. Each picture shows its start, middle and end."),
+        ("Animations/In", "How a shot arrives."),
+        ("Animations/Out", "How a shot leaves."),
+        ("Animations/Whole shot", "A movement that lasts from the first to the last picture."),
+        ("Animations/Curves", "How such a movement speeds up and slows down."),
+        ("Text & shapes", "Words and marks over the picture."),
+        ("Timing", "When and how fast things happen."),
+        ("Timing/Eases", "How any movement speeds up and slows down. The dots show it."),
+        ("Timing/Beat effects", "What the picture does on each beat of the music."),
+        ("Sound", "Everything one hears."),
+        ("Sound/Music", "Tracks to lay under a film. A coloured line warns of a claim on YouTube."),
+        ("Sound/Effects", "Recorded noises, sorted by what makes them."),
+        ("Sound/Whooshes", "Air rushing past, for fast moves and cuts."),
+        ("Sound/Impacts", "Hits and booms."),
+        ("Sound/Risers", "Sounds that build up to a moment."),
+        ("Sound/Pops & clicks", "Small sounds for text and buttons."),
+        ("Sound/Foley", "Small everyday noises: cloth, paper, things put down."),
+        ("Sound/Ambience", "The sound of a place, to lay under a scene."),
+        ("Sound/Comedy & glitch", "Funny and broken sounds."),
+        ("Sound/Voices", "Voices that can read a script aloud."),
+        ("Sound/Recorded lines", "Lines a voice has already read."),
+        ("Films", "Every film of this repository."),
+        ("Films/Scripts", "What is said in a film, from the script desk."),
+        ("Tools", "Commands and settings, mostly for an AI."),
+        ("Minecraft legacy", "For looking after old Minecraft films. Its sounds are free for any film their licence allows."),
     ]
 }
 
@@ -137,14 +297,34 @@ pub fn section_of(shelves: Vec<(str, str)>, top: str) -> str {
     "Project"
 }
 
-pub fn placed(moves: Vec<catalog.Move>, path: str, kind: str) -> str {
+priv fn rule_for(moves: Vec<catalog.Move>, path: str, kind: str) -> Option<u64> {
     for i in 0..moves.len() {
-        let rule: view catalog.Move = moves[i]
-        if !rule.kind.is_empty() && rule.kind != kind || !catalog.below_node(path, rule.from) { continue }
-        // A rule for one kind says where exactly its items go: what the source had below is dropped.
-        return if rule.kind.is_empty() { "${rule.to}${path[rule.from.len()..]}" } else { rule.to.clone() }
+        if (moves[i].kind.is_empty() || moves[i].kind == kind) && catalog.below_node(path, moves[i].from) { return .Some(i) }
     }
+    .None
+}
+
+priv fn Move.place(rule: catalog.Move, path: str) -> str {
+    // A rule for one kind says where exactly its items go: what the source had below is dropped.
+    if rule.kind.is_empty() { "${rule.to}${path[rule.from.len()..]}" } else { rule.to.clone() }
+}
+
+pub fn placed(moves: Vec<catalog.Move>, path: str, kind: str) -> str {
+    if catalog.rule_for(moves, path, kind) is .Some(i) { moves[i].place(path) } else { path.clone() }
+}
+
+/// `a/b/c` as `a/b`.
+priv fn folder_of(path: str) -> str {
+    let from = path.find("/") catch { std.NotFound {} => return path.clone() }
+    for i in from + 1..path.len() { if path.byte(i) == '/' { return path[0..i].clone() } }
     path.clone()
+}
+
+/// Where in the guide the folder of `path` stands; one it does not name comes last.
+pub fn guide_rank(guide: Vec<(str, str)>, path: str) -> u64 {
+    let folder = catalog.folder_of(path)
+    for i in 0..guide.len() { if guide[i].0 == folder { return i } }
+    guide.len()
 }
 
 /// Kinds titled by their maker's id, which reads as code: commands and environment keys keep it.
@@ -185,8 +365,13 @@ priv fn spoken(fact: protocol.Fact) -> protocol.Fact {
 /// Files every record of a source where it belongs, in words a person reads.
 pub fn shelve(mut records: Vec<protocol.Record>) {
     let moves = catalog.moves()
+    let names = catalog.names()
     for record in mut records {
-        record.path = catalog.placed(moves, record.path, record.kind)
+        if catalog.rule_for(moves, record.path, record.kind) is .Some(i) {
+            record.path = moves[i].place(record.path)
+            if record.about.is_empty() { record.about = moves[i].says.clone() }
+        }
+        if names.lookup(record.uid.clone()) is .Some(name) { record.title = move name }
         record.redistribute = catalog.redistribute(record.license)
         let facts: Vec<protocol.Fact> = []
         for i in 0..record.facts.len() {

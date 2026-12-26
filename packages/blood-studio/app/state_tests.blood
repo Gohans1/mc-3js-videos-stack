@@ -274,3 +274,75 @@ test "folder chips fit their row, and the rest are a click away" {
     app.update(mut model, .Pick(.Folder { path: "Sound/Folder 3" }))
     assert app.frame_of(model, WIDTH).chips.rows[0][4].on
 }
+
+test "a note is called saved only once the server answers with it" {
+    let model = loaded(50)
+    app.update(mut model, .Open(3))
+    app.update(mut model, .Note("keep me"))
+    app.update(mut model, .SaveNote(model.edits))
+    assert model.selected is .Some(sent) && sent.kept == .Sent
+    app.receive(mut model, .Marked { uid: "item-3", mine: protocol.Mine { note: "older" } })
+    assert model.selected is .Some(waiting) && waiting.kept == .Sent && waiting.draft == "keep me"
+    app.receive(mut model, .Marked { uid: "item-3", mine: protocol.Mine { note: "keep me" } })
+    assert model.selected is .Some(taken) && taken.kept == .Saved
+    assert model.rows.at(3) is .Some(card) && card.note == "keep me"
+}
+
+test "a note the server refused stays, and goes again when the server is back" {
+    let model = loaded(50)
+    app.update(mut model, .Open(3))
+    app.update(mut model, .Note("keep me"))
+    app.update(mut model, .CloseDetail)
+    app.receive(mut model, .NoteFailed { uid: "item-3", note: "keep me" })
+    app.update(mut model, .Open(3))
+    assert model.selected is .Some(open) && open.kept == .Refused && open.draft == "keep me"
+    model.outbox.clear()
+    app.update(mut model, .SaveAgain)
+    assert model.outbox == [.SetNote { uid: "item-3", note: "keep me" }]
+    app.receive(mut model, .NoteFailed { uid: "item-3", note: "keep me" })
+    app.receive(mut model, .NoteFailed { uid: "item-9", note: "other" })
+    model.outbox.clear()
+    app.receive(mut model, .Online { yes: true })
+    assert model.outbox == [.SetNote { uid: "item-3", note: "keep me" }, .SetNote { uid: "item-9", note: "other" }]
+    assert model.refused.is_empty()
+}
+
+test "words typed after a refused note are not marked refused" {
+    let model = loaded(50)
+    app.update(mut model, .Open(3))
+    app.update(mut model, .Note("one"))
+    app.update(mut model, .SaveNote(model.edits))
+    app.update(mut model, .Note("one two"))
+    app.receive(mut model, .NoteFailed { uid: "item-3", note: "one" })
+    assert model.selected is .Some(open) && open.kept == .Typed && open.draft == "one two"
+}
+
+test "a favourite the server refused goes back to what it was" {
+    let model = loaded(50)
+    app.update(mut model, .Open(3))
+    app.update(mut model, .ToggleFavorite)
+    app.receive(mut model, .FavoriteFailed { uid: "item-3", favorite: true })
+    assert model.selected is .Some(open) && !open.row.favorite
+    assert model.rows.at(3) is .Some(card) && !card.favorite
+}
+
+/// Answers the waiting search with `items`.
+priv fn answer(mut model: app.Model, total: u64, items: Vec<protocol.Row>) {
+    app.plan(mut model, WIDTH, HEIGHT)
+    for effect in std.mem.take(mut model.outbox) {
+        if effect is .Load { generation, offset: 0, .. } {
+            app.receive(mut model, .Rows { generation, offset: 0, total, items: items.clone() })
+        }
+    }
+}
+
+test "the open item has its own place in new results, or none" {
+    let model = loaded(50)
+    app.update(mut model, .Open(5))
+    app.update(mut model, .Query("item"))
+    answer(mut model, 2, [row(30), row(5)])
+    assert model.selected is .Some(found) && found.row.uid == "item-5" && found.at == .Some(1) && model.cursor == 1
+    app.update(mut model, .Query("thirty"))
+    answer(mut model, 200, [row(30)])
+    assert model.selected is .Some(gone) && gone.at.is_none()
+}

@@ -78,3 +78,11 @@ The page has to receive each frame (to lay pictures over surfaces) and to call t
 ## No command scrolls a node into view
 
 `v.scroll` keeps its own position and `ui.Cmds` has `focus` but no way to scroll. A folder opened by its address, not by a click in the list, is marked in the sidebar and can lie outside what is visible. Did instead: nothing; the result grid avoids it by keeping its own scroll position. Wanted: `cmds.reveal(id)`.
+
+## The web host draws no icon
+
+`v.icon` shows nothing on the web, in silence, while the desktop draws it. Did instead: signs that the font has (a star, arrows, a cross), one size for all. Wanted: the same icon set on both hosts, or a diagnostic on the web build.
+
+## The web host has no field of several lines
+
+`ui.editor` has no `textarea` behind it on the web, so a longer note can only be typed in one line. Did instead: the field stays one line and the whole note stands under it in a box that grows. Wanted: `editor` on the web host.

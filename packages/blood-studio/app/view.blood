@@ -7,11 +7,13 @@ pub const VIEWER_SLOT: u32 = 0x4000_0000
 
 /// What is wrong, over everything and in nobody's way.
 priv fn toast(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette) {
-    if s.trouble.is_empty() { return }
-    let text = s.fonts.fitted(s.trouble, std.num.min(s.width - 80.0, 560.0), app.BODY)
+    // Without any rows the message stands where they would be.
+    let lost = s.offline && s.rows.known
+    if s.trouble.is_empty() && !lost { return }
+    let text = s.fonts.fitted(if lost { "The studio server does not answer. Trying again…" } else { s.trouble.clone() }, std.num.min(s.width - 80.0, 560.0), app.BODY)
     v.col("toast place", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .End, pad: ui.Insets.all(24.0) }, |mut v| {
         v.row("toast", ui.Box { w: .Fixed(s.fonts.width(text, app.BODY) + 32.0), h: .Fixed(38.0), align: .Center, pad: ui.Insets.xy(16.0, 0.0), style: look.toast }, |mut v| {
-            v.text_box("text", text, .Fill, .Fixed(18.0), look.star)
+            v.text_box("text", text, .Fill, .Fixed(18.0), look.warning_body)
         })
     })
 }

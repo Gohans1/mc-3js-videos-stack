@@ -21,7 +21,6 @@ pub enum Reply {
 }
 
 const RETRY_S: i64 = 2
-const UNREACHED: str = "The studio server does not answer. Trying again…"
 
 /// The data of the `mark` event.
 @derive(std.Json)
@@ -120,7 +119,7 @@ pub fn work(base: str, jobs: std.sync.Channel<desktop.Job>, replies: std.sync.Ch
                     post(replies, .Show { uid: uid.clone(), command })
                 } catch {
                     http.ClientError.Response { .. } => tell(replies, .Trouble { text: "This item is no longer in the catalog." })
-                    http.ClientError.Request { .. } => tell(replies, .Trouble { text: UNREACHED })
+                    http.ClientError.Request { .. } => tell(replies, .Online { yes: false })
                 }
             }
             .Mark { change } => {
@@ -130,7 +129,11 @@ pub fn work(base: str, jobs: std.sync.Channel<desktop.Job>, replies: std.sync.Ch
                     let detail = response.json<protocol.Detail>()?
                     tell(replies, .Item { detail })
                 } catch {
-                    http.ClientError.Request { .. } | http.ClientError.Response { .. } => tell(replies, .Trouble { text: "The change was not saved." })
+                    http.ClientError.Request { .. } | http.ClientError.Response { .. } => {
+                        if change.favorite is .Some(favorite) { tell(replies, .FavoriteFailed { uid: change.uid.clone(), favorite }) }
+                        if change.note is .Some(note) { tell(replies, .NoteFailed { uid: change.uid.clone(), note: note.clone() }) }
+                        tell(replies, .Trouble { text: "The change was not saved." })
+                    }
                 }
             }
             .Picture { name, w, h } => post(replies, picture(base, name, w, h))
@@ -146,7 +149,7 @@ priv fn read_events(base: str, jobs: std.sync.Channel<desktop.Job>, replies: std
     let config = http.StreamConfig { allow_http: true, allow_private_ips: true }
     let stream = http.HttpStream.open(request, config)?
     defer http.HttpStream.close(move stream)
-    tell(replies, .Trouble { text: "" })
+    tell(replies, .Online { yes: true })
     let parser = http.SseParser.new()
     loop {
         let .Some(event) = stream.next_sse(mut parser)? else { break }
@@ -178,7 +181,7 @@ pub fn listen(base: str, jobs: std.sync.Channel<desktop.Job>, replies: std.sync.
     let version = 0u64
     while !std.tasks.scope_cancelled() {
         try { read_events(base, jobs, replies, mut version)? } catch {
-            http.ClientError.Request { .. } | http.ClientError.Response { .. } => tell(replies, .Trouble { text: UNREACHED })
+            http.ClientError.Request { .. } | http.ClientError.Response { .. } => tell(replies, .Online { yes: false })
         }
         std.sys.Clock.sleep(std.time.seconds(1))
     }
