@@ -1,0 +1,205 @@
+/// `reference study` and `reference compare`: OpenFilm's measurements, and what this repository's camera kit adds.
+namespace reference
+
+/// Writes `text` over a report in one step.
+priv fn rewrite(path: str, text: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError } { files.write(path, text)? }
+
+priv fn append(path: str, text: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError } {
+    let before = files.read(path) catch { std.sys.IoError { kind, path: file } => fail std.sys.io(kind, file), _ => fail std.sys.io(.Invalid, path) }
+    rewrite(path, "$before$text")?
+}
+
+priv fn report(path: str) -> std.json.Value needs { std.sys.Fs } { (try std.json.Value.parse(files.read(path)?)?).ok() ?? std.json.Value.Null }
+
+/// A report with more members after its own; one of the same name is replaced.
+priv fn with_more(doc: std.json.Value, more: Vec<(str, std.json.Value)>) -> std.json.Value {
+    let out = std.json.object()
+    if doc is .Object { keys, values } {
+        for i in 0..keys.len() { if !more.any({ m => m.0 == keys.get(i) }) { out.push(keys.get(i), values.get(i).clone()) } }
+    }
+    for (key, value) in more { out.push(key, value.clone()) }
+    out.finish()
+}
+
+priv fn text_of(doc: std.json.Value, indent: u64) -> str { js.stringify(doc, indent) ?? "null" }
+
+/// Adds each shot's camera, subject, light and focus to `compare.json` and `compare.md`.
+priv fn add_look(out: str, videos: Vec<str>, root: str, minutes: f64)
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { std.sys.IoError }
+{
+    let python = media_python(root, "camera")
+    if !is_file(python) {
+        std.sys.Stdio.eprintln("reference: each shot's look (camera move, subject motion, light, focus) needs bun run media setup camera; the rest stands")
+        return
+    }
+    let compared = report("$out/compare.json")
+    let shots: Vec<(f64, f64)> = []
+    if js.json.get(js.json.get(compared, "pictures"), "shots") is .List { items } {
+        for i in 0..items.len() { shots.push((js.json.number(items.get(i), "from") ?? 0.0, js.json.number(items.get(i), "to") ?? 0.0)) }
+    }
+    if shots.is_empty() { return }
+    let tmp = files.fresh_folder(out, "look-")?
+    defer { std.sys.Fs.remove_tree(tmp) ?? () }
+    let w = worker(python, ["-B", js.path.resolve(root, "scripts/media/shot_look.py"), videos[0].clone(), videos[1].clone(), "--out", "$tmp/look.json"], minutes)
+    if !w.is_done() {
+        std.sys.Stdio.eprintln("reference: each shot's look was not measured (${if w.stopped { "out of time: give --minutes more" } else { "exit ${w.code}" }}); the rest stands")
+        return
+    }
+    let measured = js.json.get(report("$tmp/look.json"), "videos")
+    if !(measured is .List) || measured.len() != 2 {
+        std.sys.Stdio.eprintln("reference: each shot's look was not measured (look.json has no two videos); the rest stands")
+        return
+    }
+    let (theirs, ours) = (measured.at(0) ?? std.json.Value.Null, measured.at(1) ?? std.json.Value.Null)
+    let bin = js.json.number(theirs, "bin") ?? 0.5
+    let scale = js.json.number(compared, "scale") ?? 1.0
+    let look = compare_looks(shots, bin, scale, bins_of(js.json.get(theirs, "bins")), bins_of(js.json.get(ours, "bins")))
+    let part = std.json.object()
+    part.push("clock", .Str("reference seconds; remake motion integrated over each reference interval times scale"))
+    part.push("bin", std.json.Value.from_f64(bin))
+    part.push("scale", std.json.Value.from_f64(scale))
+    part.push("shots", std.json.Value.parse(std.json.encode(look)) ?? std.json.Value.Null)
+    part.push("reference", js.json.get(theirs, "bins"))
+    part.push("remake", js.json.get(ours, "bins"))
+    rewrite("$out/compare.json", "${text_of(with_more(compared, [("look", part.finish())]), 1)}\n")?
+    if is_file("$out/compare.md") { append("$out/compare.md", "\n${look_text(look)}\n")? }
+    std.sys.Stdio.eprintln("reference: look differences flagged in ${flagged(look)} of ${look.len()} shots (camera, subject, light, focus; compare.md \"Look per shot\")")
+}
+
+/// The whip pans as `study.md` lists them. A whip around a cut is given that cut.
+priv fn whips(motion: std.json.Value, cuts: std.json.Value) -> (std.json.Value, Vec<str>) {
+    let near = 1.5 / (js.json.number(motion, "fps") ?? 30.0)
+    let lines: Vec<str> = []
+    let all: Vec<str> = []
+    if js.json.get(motion, "whips") is .List { items } {
+        for i in 0..items.len() {
+            let w = items.get(i)
+            let (from, to) = (js.json.number(w, "from") ?? 0.0, js.json.number(w, "to") ?? 0.0)
+            let cut: Option<f64> = .None
+            if cuts is .List { items: found } {
+                for k in 0..found.len() {
+                    let at = js.json.number(found.get(k), "at") ?? continue
+                    if cut is .None && at >= from - near && at <= to + near { cut = .Some(at) }
+                }
+            }
+            let through = if cut is .Some(at) { ", a whip transition through the cut at ${js.fixed(at, 3)}" } else { "" }
+            let lost = js.json.number(w, "lostFrames") ?? 0.0
+            let smeared = if lost > 0.0 { ", ${js.number(lost)} frame(s) too smeared to track" } else { "" }
+            lines.push("- ${js.fixed(from, 3)}–${js.fixed(to, 3)}: the camera ${js.json.str(w, "camera") ?? ""}$through$smeared")
+            all.push(std.json.encode(if cut is .Some(at) { with_more(w, [("cut", std.json.Value.from_f64(at))]) } else { w.clone() }))
+        }
+    }
+    let marked = std.json.Value.parse("[${std.text.join(all, ",")}]") ?? std.json.Value.Null
+    (with_more(motion, [("whips", marked)]), lines)
+}
+
+const WHIP_HEAD: str = "The camera moving over 6% of the frame (or zooming 6%) a frame for 2 frames or more, from tracked corners; a whip around a cut is a whip transition. study.json motion.frames has dx, dy, zoom, turn and inliers for every frame."
+
+/// Adds the camera's motion to `study.json` and `study.md`.
+priv fn add_motion(out: str, video: str, root: str, minutes: f64)
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { std.sys.IoError }
+{
+    let python = media_python(root, "camera")
+    if !is_file(python) {
+        std.sys.Stdio.eprintln("reference: whip pans and camera motion need bun run media setup camera; cuts and changes stand")
+        return
+    }
+    let folder = "$out/camera"
+    defer { std.sys.Fs.remove_tree(folder) ?? () }
+    let words = ["-B", js.path.resolve(root, "scripts/media/camera.py"), "motion", video.clone(), "--out", folder.clone()]
+    let why = try { let _ = ffmpeg.run(python, words, std.num.max(1.0, minutes * 60.0).to_u64())?; "it wrote no motion.json" } catch { f: ffmpeg.Failed => said(f.said, f.text()) }
+    let found = report("$folder/motion.json")
+    if !(found is .Object) {
+        std.sys.Stdio.eprintln("reference: the camera's motion was not measured ($why); cuts and changes stand")
+        return
+    }
+    let studied = report("$out/study.json")
+    let (motion, lines) = whips(found, js.json.get(js.json.get(studied, "picture"), "cuts"))
+    rewrite("$out/study.json", text_of(with_more(studied, [("motion", motion)]), 0))?
+    append("$out/study.md", "\n## Whips (${lines.len()})\n\n$WHIP_HEAD\n\n${if lines.is_empty() { "None." } else { std.text.join(lines, "\n") }}\n")?
+    std.sys.Stdio.write_out("${lines.len()} whip pan${if lines.len() == 1 { "" } else { "s" }}\n")?
+}
+
+priv fn study(argv: Vec<str>, here: str) -> u8
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, std.sys.IoError }
+{
+    let given = args.read(args.Rules { help: HELP, options: ["--out folder", "--fit", "--film file", "--minutes N"], words: .Some(3) }, argv)?
+    let command = given.words.get_cloned(0) ?? ""
+    let is_compare = command == "compare"
+    if !(is_compare && given.words.len() == 3) && !(command == "study" && given.words.len() == 2) { fail usage("Choose study <video> or compare <reference> <remake>") }
+    if !is_compare && (given.has("--fit") || given.has("--film")) { fail usage("--fit and --film belong to compare") }
+    let time = deadline(minutes_of(given, 5.0)?)
+    let videos = [source(given.words[i], here)? for i in 1..given.words.len()]
+    let page: Option<str> = if given.value("--film") is .Some(typed) { .Some(source(typed, here)?) } else { .None }
+    let base = js.path.resolve(here, given.value("--out") ?? "renders/reference/${if is_compare { "compare" } else { stem(videos[0]) }}")
+    let root = repo.root() catch { m: repo.Missing => fail stop(m.text()) }
+    let run = files.fresh_folder(base, "run-${std.sys.Clock.wall().ns / 1_000_000}-") catch { std.sys.IoError { kind, .. } => fail stop("reference: cannot create report folder $base: ${kind.message()}") }
+    let out = js.path.resolve(base, run)
+    std.sys.Stdio.eprintln("Reference analysis (not a quality gate); stops after ${js.number(time.minutes)} minute(s). Reports: $out")
+    let job = studio.start(here, "reference $command", "Measuring ${js.path.name(videos[0])}")
+
+    let picture: Option<pictures.Size> = .None
+    let measured = videos.clone()
+    let cropped = "$out/remake-picture"
+    defer { if is_compare { std.sys.Fs.remove_tree(cropped) ?? () } }
+    if is_compare {
+        // Only a render of the film this command stands in can have a draft's strip.
+        if studio.piece(here, videos[1]).is_some() { if (try media(videos[1])) is .Ok(m) { picture = film_picture(here, m.width, m.height) } }
+    }
+    if picture is .Some(p) {
+        std.sys.Fs.make_dir_all(cropped)?
+        let to = "$cropped/${js.path.name(videos[1])}"
+        let w = worker("ffmpeg", ["-nostdin", "-v", "error", "-y", "-i", videos[1].clone(), "-map", "0:V:0", "-map", "0:a?", "-vf", "crop=${p.width}:${p.height}:0:0", "-c:v", "libx264", "-crf", "12", "-preset", "veryfast", "-c:a", "copy", to.clone()], time.left())
+        if w.stopped {
+            let _ = job.end("Reference $command stopped", studio.About { level: .Some(.Warn) })
+            fail stop("reference: stopped after ${js.number(time.minutes)} minute(s) cutting the draft's strip off")
+        }
+        if w.code == 0 {
+            measured[1] = to
+            std.sys.Stdio.eprintln("reference: comparing ${given.words[2]}'s picture (${p.width}x${p.height}), without the draft's strip under it")
+        } else { std.sys.Stdio.eprintln("reference: could not cut the draft's strip off (exit ${w.code}); comparing the whole frame") }
+    }
+    let words = [js.path.resolve(root, "third-party/openfilm-replicate/measure.mjs"), command.clone()]
+    words.append_cloned(measured)
+    words.append_move(["--out", out.clone()])
+    if given.has("--fit") { words.push("--fit") }
+    if page is .Some(file) { words.append_move(["--film", file.clone()]) }
+    let w = worker("bun", words, time.left())
+    if is_compare && !w.stopped && is_file("$out/compare.json") {
+        if (try add_look(out, measured, root, time.left())) is .Err(e) { std.sys.Stdio.eprintln("reference: each shot's look was not measured (${e.kind.message()}, ${e.path}); the rest stands") }
+    }
+    if picture is .Some(p) {
+        if is_file("$out/compare.json") {
+            let size = std.json.object()
+            size.push("width", std.json.Value.from_u64(p.width))
+            size.push("height", std.json.Value.from_u64(p.height))
+            let kept = if measured[1] == videos[1] { std.json.Value.Null } else { size.finish() }
+            rewrite("$out/compare.json", "${text_of(renamed(report("$out/compare.json"), videos[1], kept), 1)}\n")?
+        }
+    }
+    if w.stopped { std.sys.Stdio.eprintln("reference: stopped before completion; completed reports remain, decoding must restart") }
+    if !is_compare && w.is_done() && is_file("$out/study.json") { add_motion(out, videos[0], root, time.left())? }
+    let _ = job.end("Reference $command ${if w.code == 0 { "finished" } else { "needs attention" }}", studio.About { level: .Some(if w.code == 0 { .Ok } else { .Warn }) })
+    let is_complete = !w.stopped && w.code <= 1 && is_file("$out/$command.json") && is_file("$out/$command.md")
+    std.sys.Stdio.write_out(if is_complete { "next: read $out/$command.json and $out/$command.md; inspect comparison PNGs before deciding what to change\n" } else {
+        "next: fix the error above and rerun the same reference command; partial files from this attempt only: $out\n"
+    })?
+    if is_complete { w.code } else { 1 }
+}
+
+/// The report of a cropped copy, naming the file that was asked for in the same place.
+priv fn renamed(doc: std.json.Value, video: str, picture: std.json.Value) -> std.json.Value {
+    let out = std.json.object()
+    if doc is .Object { keys, values } {
+        for i in 0..keys.len() { out.push(keys.get(i), if keys.get(i) == "remake" { .Str(video.clone()) } else { values.get(i).clone() }) }
+    }
+    with_more(out.finish(), [("remakePicture", picture)])
+}
+
+test "a whip around a cut is a whip transition" {
+    let motion = std.json.Value.parse("{\"fps\":30,\"whips\":[{\"from\":1,\"to\":1.2,\"camera\":\"pans right\"},{\"from\":3,\"to\":3.1,\"camera\":\"tilts up\",\"lostFrames\":2}]}")?
+    let cuts = std.json.Value.parse("[{\"at\":1.24,\"frame\":37}]")?
+    let (doc, lines) = whips(motion, cuts)
+    assert lines == ["- 1.000–1.200: the camera pans right, a whip transition through the cut at 1.240", "- 3.000–3.100: the camera tilts up, 2 frame(s) too smeared to track"]
+    assert text_of(doc, 0) == "{\"fps\":30,\"whips\":[{\"from\":1,\"to\":1.2,\"camera\":\"pans right\",\"cut\":1.24},{\"from\":3,\"to\":3.1,\"camera\":\"tilts up\",\"lostFrames\":2}]}"
+}

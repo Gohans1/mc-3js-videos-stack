@@ -1,0 +1,40 @@
+/// `reference solve`: one shot's camera from points of our set, by `scripts/media/camera.py`.
+namespace reference
+
+priv fn solve(argv: Vec<str>, here: str)
+    needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { args.Halt, std.sys.IoError }
+{
+    let given = args.read(args.Rules { help: SOLVE_HELP, options: ["--video file", "--write", "--minutes N"], words: .Some(1) }, argv)?
+    let typed = given.words.get_cloned(0) ?? fail usage("Choose solve <shot.json>")
+    let minutes = minutes_of(given, 10.0)?
+    let project = film_of(given)?
+    let shot = source(typed, here)?
+    let video = source(given.value("--video") ?? "references/ref.mp4", here)?
+    let text = files.read(shot) catch { _ => fail usage("$typed is not JSON (it cannot be read as UTF-8)") }
+    let doc = std.json.Value.parse(text) catch { e: std.json.Bad => fail usage("$typed is not JSON (${e.format()})") }
+    let name = js.json.str(doc, "name") ?? ""
+    if !is_plain_name(name) { fail usage("$typed: name takes letters, digits, - and _") }
+    let root = repo.root() catch { m: repo.Missing => fail stop(m.text()) }
+    let python = media_python(root, "camera")
+    if !is_file(python) { fail stop("reference solve: needs bun run media setup camera first; nothing was solved") }
+
+    let base = js.path.join(project, "renders/reference/solve/$name")
+    let out = js.path.join(base, files.fresh_folder(base, "run-${std.sys.Clock.wall().ns / 1_000_000}-")?)
+    std.sys.Stdio.eprintln("Solving $name; stops after ${js.number(minutes)} minute(s). Evidence: $out")
+    let job = studio.start(project, "reference solve $name", "Matchmoving $name")
+    let w = worker(python, ["-B", js.path.resolve(root, "scripts/media/camera.py"), "solve", video, "--shot", shot, "--out", out.clone()], minutes)
+    let file = js.path.join(out, "solve.json")
+    let is_solved = w.is_done() && is_file(file)
+    let _ = job.end("Matchmove $name ${if is_solved { "solved" } else { "needs attention" }}", studio.About { level: .Some(if is_solved { .Ok } else { .Warn }) })
+    if !is_solved { fail stop("reference solve: ${if w.stopped { "deadline reached" } else { "the solve failed (exit ${w.code})" }}; cam.json is unchanged") }
+    std.sys.Stdio.write_out("solve: $file\nsheet: ${js.path.join(out, "sheet.jpg")}\n")?
+    if given.has("--write") {
+        // The camera timeline is written through the Studio's own editor, which lives in packages/live-studio.
+        let kept = worker("bun", [js.path.resolve(root, "scripts/review/solve-keys.mjs"), project, name, file], 1.0)
+        if !kept.is_done() { fail args.Halt { code: 1 } }
+        std.sys.Stdio.write_out("next: look at sheet.jpg, then bun run check and a still of the shot\n")?
+        return
+    }
+    let count = js.json.get(report(file), "keys").len()
+    std.sys.Stdio.write_out("next: look at sheet.jpg; rerun with --write to put the $count keys into the camera timeline\n")?
+}

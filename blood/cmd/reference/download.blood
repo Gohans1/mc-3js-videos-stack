@@ -1,0 +1,178 @@
+/// A video and its captions from a web address, through yt-dlp. No speech model, and no browser looked for.
+namespace reference
+
+/// The yt-dlp options a run was given.
+priv struct Access { cookies: Option<str>, browser: Option<str>, runtime: Option<str>, language: Option<str> }
+
+priv fn Access.words(a: Access) -> Vec<str> {
+    let out: Vec<str> = []
+    if a.cookies is .Some(file) { out.append_move(["--cookies", file.clone()]) } else if a.browser is .Some(name) { out.append_move(["--cookies-from-browser", name.clone()]) }
+    if a.runtime is .Some(name) { out.append_move(["--js-runtimes", name.clone()]) }
+    out
+}
+
+/// What was found out about the captions, for the index. `status` is `missing`, `pending`, `available` or `failed`.
+priv struct Captions {
+    status: str = "missing"
+    reason: Option<str> = .None
+    code: Option<str> = .None
+    provenance: str = ""
+    source_language: std.json.Value = .Null
+    available: Option<Vec<str>> = .None
+}
+
+/// The members as the index lists them.
+priv fn Captions.members(c: Captions) -> Vec<(str, std.json.Value)> {
+    let out: Vec<(str, std.json.Value)> = [("status", .Str(c.status.clone()))]
+    if c.code is .Some(code) {
+        out.push(("language", .Str(code.clone())))
+        out.push(("provenance", .Str(c.provenance.clone())))
+        out.push(("sourceLanguage", c.source_language.clone()))
+    } else if c.reason is .Some(why) { out.push(("reason", .Str(why.clone()))) }
+    if c.available is .Some(all) { out.push(("availableLanguages", texts(all))) }
+    if c.code.is_some() && c.reason is .Some(why) { out.push(("reason", .Str(why.clone()))) }
+    out
+}
+
+priv struct Remote { path: Option<str> = .None, transcript: Option<str> = .None, captions: Captions = Captions {}, metadata: Option<std.json.Value> = .None, errors: Vec<str> = [] }
+
+priv fn texts(all: Vec<str>) -> std.json.Value { std.json.Value.parse(std.json.encode(all)) ?? std.json.Value.Null }
+
+priv fn text_or_null(x: Option<str>) -> std.json.Value { if x is .Some(text) { .Str(text.clone()) } else { .Null } }
+
+/// `acquisition.json`: how far the run came.
+priv fn Remote.save(r: Remote, out: str) needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError } {
+    let doc = std.json.object()
+    doc.push("path", text_or_null(r.path))
+    doc.push("transcript", text_or_null(r.transcript))
+    doc.push("captions", object(r.captions.members()))
+    doc.push("errors", texts(r.errors))
+    if r.metadata is .Some(m) { doc.push("metadata", m.clone()) }
+    files.write("$out\\acquisition.json", written(doc.finish()))?
+}
+
+priv fn object(members: Vec<(str, std.json.Value)>) -> std.json.Value {
+    let out = std.json.object()
+    for (key, value) in members { out.push(key, value.clone()) }
+    out.finish()
+}
+
+/// JSON as the files of an inspection hold it.
+priv fn written(doc: std.json.Value) -> str { py.dumps(doc, py.Json { indent: 2, ascii: false }) ?? "null" }
+
+/// The languages with a track, by name.
+priv fn tracks(collection: std.json.Value) -> Vec<str> {
+    let out: Vec<str> = []
+    if collection is .Object { keys, values } {
+        for i in 0..keys.len() {
+            let code = keys.get(i)
+            let is_plain = !code.is_empty() && [code.byte(k) for k in 0..code.len()].all { c => std.text.is_ascii_alnum(c) || c == '_' || c == '-' }
+            if is_plain && code != "live_chat" && values.get(i).len() > 0 { out.push(code.clone()) }
+        }
+    }
+    out
+}
+
+/// The one caption track that is meant: the language asked for, else the video's own, else the only one there is.
+priv fn caption_track(info: std.json.Value, language: Option<str>) -> Captions {
+    let manual = tracks(js.json.get(info, "subtitles"))
+    let all = manual.clone()
+    for code in tracks(js.json.get(info, "automatic_captions")) { if !all.contains(code) { all.push(code) } }
+    all.sort()
+    let found: Option<str> = .None
+    if language is .Some(asked) { found = [asked.clone(), "$asked-orig"].find({ c => all.contains(c) }) } else {
+        if js.json.str(info, "language") is .Some(own) { if !own.is_empty() { found = [own.clone(), "$own-orig"].find({ c => all.contains(c) }) } }
+        let originals = [c.clone() for c in all if c.ends_with("-orig")]
+        if found is .None && originals.len() == 1 { found = .Some(originals[0].clone()) }
+        if found is .None && all.len() == 1 { found = .Some(all[0].clone()) }
+    }
+    let code = found ?? return Captions { reason: .Some("no unambiguous matching caption track; choose --language"), available: .Some(all) }
+    Captions { status: "pending", provenance: if manual.contains(code) { "manual" } else { "automatic" }, code: .Some(code), source_language: js.json.get(info, "language"), available: .Some(all) }
+}
+
+/// Runs yt-dlp for one video and answers what it printed.
+priv fn yt_dlp(words: Vec<str>, limit: pictures.Limit) -> str needs { std.sys.Clock, std.sys.Process } fails { pictures.Trouble } {
+    let all: Vec<str> = ["--ignore-config", "--no-playlist", "--playlist-items", "1", "--socket-timeout", "20", "--retries", "1", "--fragment-retries", "1", "--no-progress"]
+    all.append_cloned(words)
+    let done = ffmpeg.run("yt-dlp", all, limit.seconds(120, "yt-dlp")?) catch { f: ffmpeg.Failed =>
+        if f.how is .Exit(_) { fail pictures.Trouble { why: if f.said.is_empty() { "yt-dlp failed" } else { f.said[f.said.floor_char_boundary(f.said.len() - std.num.min(f.said.len(), 4000))..].clone() } } }
+        fail pictures.Trouble { why: f.text(), late: f.how is .Late(_) }
+    }
+    std.text.from_utf8_lossy(done.out)
+}
+
+/// A language code as part of yt-dlp's pattern: `-` is the only letter in it that needs a `\`.
+priv fn track_pattern(code: str) -> str { "^${code.replace("-", "\\-")}$$" }
+
+priv fn fetch_captions(url: str, folder: str, c: Captions, a: Access, limit: pictures.Limit) -> str
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { pictures.Trouble, std.sys.IoError }
+{
+    std.sys.Fs.make_dir_all(folder)?
+    let words = a.words()
+    words.append_move(["--skip-download", "--no-simulate"])
+    words.append_move(if c.provenance == "manual" { ["--write-subs", "--no-write-auto-subs"] } else { ["--no-write-subs", "--write-auto-subs"] })
+    words.append_move(["--sub-langs", track_pattern(c.code ?? ""), "--sub-format", "vtt/srt", "-o", "$folder\\captions.%(ext)s", "--", url.clone()])
+    let _ = yt_dlp(words, limit)?
+    let got = ["$folder\\${e.name}" for e in std.sys.Fs.list(folder)? if e.name.ends_with(".vtt") || e.name.ends_with(".srt")]
+    if got.len() != 1 { fail pictures.Trouble { why: "selected caption track did not produce one VTT/SRT file" } }
+    got[0].clone()
+}
+
+/// Asks for the video's facts, its captions unless `has_transcript`, and the video unless `text_only`. What fails is
+/// written down, and the rest goes on.
+priv fn remote_source(url: str, out: str, a: Access, text_only: bool, has_transcript: bool, limit: pictures.Limit) -> Remote
+    needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Random } fails { std.sys.IoError }
+{
+    let r = Remote {}
+    r.save(out)?
+    try {
+        let ask = a.words()
+        ask.append_move(["--dump-single-json", "--skip-download", "--write-subs", "--write-auto-subs", "--sub-langs", "all", "--", url.clone()])
+        let info = std.json.Value.parse(yt_dlp(ask, limit)?) ?? fail pictures.Trouble { why: "yt-dlp wrote no JSON" }
+        let kind = js.json.str(info, "_type") ?? "video"
+        if !(js.json.get(info, "entries") is .Null) || (kind != "video" && kind != "url_transparent") {
+            r.errors.push("give one video URL, not a collection")
+            r.save(out)?
+            return r
+        }
+        let facts = object([(key, js.json.get(info, key)) for key in ["id", "title", "extractor", "webpage_url", "language", "duration", "license"]])
+        files.write("$out\\metadata.json", written(facts))?
+        r.metadata = .Some(facts)
+        r.save(out)?
+        if !has_transcript {
+            r.captions = caption_track(info, a.language)
+            if r.captions.code.is_some() {
+                try {
+                    r.transcript = .Some(fetch_captions(url, "$out\\captions", r.captions, a, limit)?)
+                    r.captions.status = "available"
+                } catch {
+                    pictures.Trouble { why, .. } => { r.captions.status = "failed"; r.captions.reason = .Some(why.clone()); r.errors.push("captions: $why") },
+                }
+            }
+            r.save(out)?
+        }
+    } catch { pictures.Trouble { why, .. } => { r.errors.push("source metadata: $why"); r.save(out)? } }
+    if text_only { return r }
+    try {
+        let ask = a.words()
+        ask.append_move(["--no-simulate", "--print", "after_move:filepath", "-f", "bv*[height<=720]+ba/b[height<=720]/b", "--merge-output-format", "mp4", "-o", "$out\\source.%(ext)s", "--", url.clone()])
+        let paths = [js.path.resolve(out, line.trim()) for line in yt_dlp(ask, limit)?.lines() if !line.trim().is_empty()]
+        if paths.len() != 1 || js.path.parent(paths[0]) != out || !is_file(paths[0]) || [".part", ".ytdl"].contains(ending(paths[0])) {
+            fail pictures.Trouble { why: "download did not report one completed media file inside this run" }
+        }
+        r.path = .Some(paths[0].clone())
+    } catch { pictures.Trouble { why, .. } => r.errors.push("media: $why") }
+    r.save(out)?
+    r
+}
+
+test "the caption track is the one meant, or none" {
+    let two = "\"ar-orig\":[{\"ext\":\"vtt\"}],\"en-orig\":[{\"ext\":\"vtt\"}]"
+    let own = caption_track(std.json.Value.parse("{\"language\":\"en\",\"automatic_captions\":{$two}}")?, .None)
+    assert own.code == Option.Some("en-orig") && own.provenance == "automatic" && own.available == Option.Some(["ar-orig", "en-orig"])
+    let unclear = caption_track(std.json.Value.parse("{\"automatic_captions\":{$two}}")?, .None)
+    assert unclear.code is .None && unclear.status == "missing"
+    let asked = caption_track(std.json.Value.parse("{\"subtitles\":{\"vi\":[{\"ext\":\"vtt\"}],\"fr\":[]},\"automatic_captions\":{$two}}")?, .Some("vi"))
+    assert asked.code == Option.Some("vi") && asked.provenance == "manual" && !(asked.available ?? []).contains("fr")
+    assert track_pattern("en-orig") == "^en\\-orig$$"
+}
