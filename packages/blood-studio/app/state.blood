@@ -476,15 +476,15 @@ pub fn update(mut model: app.Model, move msg: app.Msg) {
         }
         .Visit(url) => { if url.starts_with("http") { model.outbox.push(.Visit { url }) } }
         .CopyShown(copy) => if copy == model.copies { model.copied = false }
-        .TogglePlay => app.steer(mut model, |mut sound| {
+        .TogglePlay => steer(mut model, |mut sound| {
             sound.playing = !sound.playing
             Option<f32>.None
         })
-        .SeekTo(ratio) => app.steer(mut model, |mut sound| Option<f32>.Some(ratio * sound.duration))
-        .SeekBy(part) => app.steer(mut model, |mut sound| Option<f32>.Some(sound.time + part * sound.duration))
+        .SeekTo(ratio) => steer(mut model, |mut sound| Option<f32>.Some(ratio * sound.duration))
+        .SeekBy(part) => steer(mut model, |mut sound| Option<f32>.Some(sound.time + part * sound.duration))
         .Volume(volume) => {
             model.volume = std.num.clamp(volume, 0.0, 1.0)
-            app.steer(mut model, |mut _sound| Option<f32>.None)
+            steer(mut model, |mut _sound| Option<f32>.None)
         }
         .ToggleDrawer => { model.drawer = !model.drawer }
         .ToggleLight => {
@@ -598,7 +598,7 @@ pub fn receive(mut model: app.Model, move inbound: app.Inbound) {
                 selected.mark(detail.mine)
                 selected.detail = .Some(detail.clone())
             })
-            app.play_open(mut model)
+            play_open(mut model)
         }
         .Marked { uid, mine } => {
             change(mut model, |mut selected| { if selected.row.uid == uid { selected.mark(mine) } })
@@ -638,7 +638,7 @@ pub fn receive(mut model: app.Model, move inbound: app.Inbound) {
             model.rows.star(uid, was)
             if !why.is_empty() { model.desk.line.refuse(why) }
         }
-        .Sound { playing, time, duration } => app.sound_now(mut model, playing, time, duration)
+        .Sound { playing, time, duration } => sound_now(mut model, playing, time, duration)
         .SoundFailed { why } => {
             if model.sound is .Some(sound) { model.sound = .Some(app.Sound { playing: false, trouble: why, ..sound }) }
         }

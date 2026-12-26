@@ -16,8 +16,8 @@ priv fn show_place(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, row
     v.row("viewer", ui.Box { w: .Fill, h: .Fixed(height) }, |mut v| {
         v.rect("left", ui.Box { w: .Fixed(PAD), h: .Fill, style: look.side })
         v.stack("middle", ui.Box.fill(), |mut v| {
-            if app.is_played_here(s, row) {
-                app.player(s, mut v, look, row, w, height)
+            if is_played_here(s, row) {
+                player(s, mut v, look, row, w, height)
                 return
             }
             // A rect of its own: the native renderer does not paint a surface's style.

@@ -8,36 +8,53 @@ pub struct Speaker {
     /// For the wavs made of what Windows does not read; emptied by the first one of each start.
     dir: str
     uid: str = ""
-    file: str = ""
+    /// What the item names; what plays may be a wav made of it.
+    source: str = ""
+    playing: bool = true
     volume: f32 = 1.0
     status: sound.Status = .None
     /// What plays was made by `convert`: a second try would end the same.
     made: bool = false
     makes: u64 = 0
+    failed: bool = false
     /// When the person pressed, until the sound is heard.
     pressed_us: Option<u64> = .None
 }
 
-pub fn Speaker.play(mut s: desktop.Speaker, uid: str, file: str, volume: f32, wishes: std.sync.Channel<desktop.Job>) needs { sound.Player, desktop.Glue } {
+pub fn Speaker.play(mut s: desktop.Speaker, uid: str, file: str, volume: f32, jobs: std.sync.Channel<desktop.Job>, wishes: std.sync.Channel<desktop.Job>) needs { sound.Player, desktop.Glue } {
     s.uid = uid.clone()
+    s.source = file.clone()
+    s.playing = true
     s.volume = volume
     s.made = false
+    s.failed = false
     s.pressed_us = .Some(desktop.Glue.uptime_us() - desktop.Glue.since_input_ms() * 1000)
-    s.start(file, wishes)
+    // Windows reads none of these, and takes up to 60 ms to say so.
+    if file.ends_with(".ogg") { s.make(jobs) } else { s.start(file, wishes) }
 }
 
 priv fn Speaker.start(mut s: desktop.Speaker, file: str, wishes: std.sync.Channel<desktop.Job>) needs { sound.Player } {
-    s.file = file.clone()
     s.status = .Opening
     let path = std.bytes.of_str(file)
     sound.Player.open(path.view_of(), s.volume)
+    if !s.playing { sound.set(false, .None, s.volume) }
     let _ = wishes.try_send(.Wave { uid: s.uid.clone(), file: file.clone() })
 }
 
-pub fn Speaker.set(mut s: desktop.Speaker, playing: bool, seek: Option<f32>, volume: f32) needs { sound.Player } {
+priv fn Speaker.make(mut s: desktop.Speaker, jobs: std.sync.Channel<desktop.Job>) {
+    s.makes += 1
+    let _ = jobs.try_send(.Convert { uid: s.uid.clone(), file: s.source.clone(), dir: s.dir.clone(), turn: s.makes })
+}
+
+pub fn Speaker.set(mut s: desktop.Speaker, playing: bool, seek: Option<f32>, volume: f32, jobs: std.sync.Channel<desktop.Job>, wishes: std.sync.Channel<desktop.Job>) needs { sound.Player, desktop.Glue } {
     s.volume = volume
-    // One that failed tries again, and says again how that went.
-    if s.status == .NoOutput || s.status == .Unreadable { s.status = .None }
+    s.playing = playing
+    if s.failed {
+        if playing { s.play(s.uid.clone(), s.source.clone(), volume, jobs, wishes) }
+        return
+    }
+    // The player tries a loudspeaker that did not answer again, and says again how that went.
+    if s.status == .NoOutput { s.status = .Opening }
     sound.set(playing, seek, volume)
 }
 
@@ -48,10 +65,15 @@ pub fn Speaker.stop(mut s: desktop.Speaker) needs { sound.Player } {
     s.pressed_us = .None
 }
 
+priv fn Speaker.give_up(mut s: desktop.Speaker) -> app.Inbound {
+    s.failed = true
+    .SoundFailed { why: DAMAGED }
+}
+
 /// Plays the wav that was made of a file, unless something else is open by now.
 pub fn Speaker.made_of(mut s: desktop.Speaker, uid: str, wav: Option<str>, wishes: std.sync.Channel<desktop.Job>) -> Option<app.Inbound> needs { sound.Player } {
     if uid != s.uid { return .None }
-    let .Some(file) = wav else { return .Some(.SoundFailed { why: DAMAGED }) }
+    let .Some(file) = wav else { return .Some(s.give_up()) }
     s.made = true
     s.start(file, wishes)
     .None
@@ -72,9 +94,8 @@ pub fn Speaker.news(mut s: desktop.Speaker, jobs: std.sync.Channel<desktop.Job>,
             .Some(.Sound { playing: now.status == .Playing, time: now.time, duration: now.duration })
         }
         .Unreadable if is_new => {
-            if s.made { return .Some(.SoundFailed { why: DAMAGED }) }
-            s.makes += 1
-            let _ = jobs.try_send(.Convert { uid: s.uid.clone(), file: s.file.clone(), dir: s.dir.clone(), turn: s.makes })
+            if s.made { return .Some(s.give_up()) }
+            s.make(jobs)
             .None
         }
         .NoOutput if is_new => .Some(.SoundFailed { why: NO_OUTPUT })

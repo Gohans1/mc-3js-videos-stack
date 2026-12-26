@@ -201,8 +201,8 @@ priv fn perform(mut model: app.Model, mut viewer: Viewer, mut speaker: desktop.S
             .Ask => { let _ = asks.try_send(()) }
             .Keep { id, draft } => drafts.keep(id, draft)
             .KeepLook { light } => choice.keep(light)
-            .PlaySound { uid, file, volume } => speaker.play(uid, file, volume, wishes)
-            .SetSound { playing, seek, volume } => speaker.set(playing, seek, volume)
+            .PlaySound { uid, file, volume } => speaker.play(uid, file, volume, jobs, wishes)
+            .SetSound { playing, seek, volume } => speaker.set(playing, seek, volume, jobs, wishes)
             .StopSound => speaker.stop()
             .Copy { text } => { copied = .Some(text.clone()) }
             .Visit { url } => {

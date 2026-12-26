@@ -75,8 +75,7 @@ priv fn clock(seconds: f32, tenths: bool) -> str {
 
 /// The picture of the sound, which is also the way to a place in it.
 priv fn wave(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, row: protocol.Row, w: f32, h: f32) {
-    let none = app.Sound { uid: "" }
-    let sound: view app.Sound = if s.sound is .Some(open) { open } else { none }
+    let sound = if s.sound is .Some(open) { open.clone() } else { app.Sound { uid: "" } }
     let done = if sound.duration > 0.0 { std.num.clamp(sound.time / sound.duration, 0.0, 1.0) } else { 0.0 }
     v.stack("wave", ui.Box { w: .Fixed(w), h: .Fixed(h) }, |mut v| {
         if !sound.trouble.is_empty() {
@@ -129,11 +128,12 @@ priv fn volume(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette) {
 
 priv fn player(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, row: protocol.Row, w: f32, h: f32) {
     let playing = if s.sound is .Some(sound) { sound.playing && sound.trouble.is_empty() } else { true }
-    let (time, duration) = if s.sound is .Some(sound) { (sound.time, sound.duration) } else { (0.0, 0.0) }
+    let time: f32 = if s.sound is .Some(sound) { sound.time } else { 0.0 }
+    let duration: f32 = if s.sound is .Some(sound) { sound.duration } else { 0.0 }
     let short = duration < 10.0
     let label = if duration > 0.0 { "${clock(time, short)} / ${clock(duration, short)}" } else { "" }
     v.col("player", ui.Box { style: look.picture }, |mut v| {
-        app.wave(s, mut v, look, row, w, h - TRANSPORT_H)
+        wave(s, mut v, look, row, w, h - TRANSPORT_H)
         v.row("transport", ui.Box { h: .Fixed(TRANSPORT_H), align: .Center, gap: 8.0, pad: ui.Insets { left: 6.0, top: 0.0, right: 14.0, bottom: 0.0, specified: true } }, |mut v| {
             v.col("play", ui.Box { w: .Fixed(TRANSPORT_H), h: .Fill, align: .Center, justify: .Center, style: look.on_dark }, |mut v| {
                 v.on_click(.TogglePlay)
@@ -141,7 +141,7 @@ priv fn player(s: app.Model, mut v: ui.View<app.Msg>, look: app.Palette, row: pr
                 v.icon("sign", if playing { "pause.fill" } else { "play.fill" }, ui.Size { w: 20.0, h: 20.0 }, ui.IconSpec { tint: .Color { color: rgb(BASE_200) } })
             })
             v.text_box("time", label, .Fill, .Fixed(16.0), look.time)
-            app.volume(s, mut v, look)
+            volume(s, mut v, look)
         })
     })
 }

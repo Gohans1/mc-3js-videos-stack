@@ -81,28 +81,30 @@ priv fn frames(file: str, from_us: i64) -> u64 needs { sound.Reader } {
     sound.Reader.read_peaks(path.view_of(), from_us, mut out)
 }
 
-/// `samples/` holds the same half second at 44,100 Hz in each kind.
+/// The same half second at 44,100 Hz in each kind. Tests run in the root of the repository.
+const SAMPLES: str = "packages/blood-studio/sound/samples"
+
 test "Windows reads wav, flac, mp3 and m4a, to the frame where the kind allows it" {
     provide { sound.Reader } {
-        assert frames("samples/tone.wav", 0) == 22_050
-        assert frames("samples/tone.flac", 0) == 22_050
+        assert frames("$SAMPLES/tone.wav", 0) == 22_050
+        assert frames("$SAMPLES/tone.flac", 0) == 22_050
         // What these two add in front and behind is part of their kind.
-        for file in ["samples/tone.mp3", "samples/tone.m4a"] {
+        for file in ["$SAMPLES/tone.mp3", "$SAMPLES/tone.m4a"] {
             let n = frames(file, 0)
             assert n >= 22_050 && n < 26_500
         }
-        assert frames("samples/none.wav", 0) == 0
-        assert frames("package.blood", 0) == 0
+        assert frames("$SAMPLES/none.wav", 0) == 0
+        assert frames("workspace.blood", 0) == 0
     }
 }
 
 test "what Windows may not read becomes a wav" {
     try {
-        provide { std.sys.SystemFs, std.sys.SystemProcess, sound.Reader } {
+        provide { std.sys.Host, sound.Reader } {
             let dir = std.r#test.TempDir.with_prefix("sound")?
             defer std.r#test.TempDir.close_quiet(move dir)
             let wav = dir.join("tone.wav")?
-            sound.convert("samples/tone.ogg", wav)?
+            sound.convert("$SAMPLES/tone.ogg", wav)?
             assert frames(wav, 0) == 22_050
         }
     } catch {
@@ -113,17 +115,17 @@ test "what Windows may not read becomes a wav" {
 
 test "a sound goes on from the very place that was asked for" {
     provide { sound.Reader } {
-        assert frames("samples/tone.wav", 250_000) == 11_025
-        assert frames("samples/tone.flac", 250_000) == 11_025
+        assert frames("$SAMPLES/tone.wav", 250_000) == 11_025
+        assert frames("$SAMPLES/tone.flac", 250_000) == 11_025
     }
 }
 
 test "the picture of a tone is as loud everywhere" {
     provide { sound.Reader } {
-        let tone = sound.peaks("samples/tone.wav", 40)
+        let tone = sound.peaks("$SAMPLES/tone.wav", 40)
         assert tone.len() == 40
         for peak in tone { assert peak > 0.12 && peak < 0.13 }
-        assert sound.peaks("samples/none.wav", 40).is_empty()
+        assert sound.peaks("$SAMPLES/none.wav", 40).is_empty()
     }
 }
 

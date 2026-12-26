@@ -518,6 +518,6 @@ test "a sound that cannot be played says why until it is tried again" {
 }
 
 test "the time of a sound reads as the page writes it" {
-    assert app.clock(0.44, true) == "0.4 s"
-    assert app.clock(65.9, false) == "1:05"
+    assert clock(0.44, true) == "0.4 s"
+    assert clock(65.9, false) == "1:05"
 }
